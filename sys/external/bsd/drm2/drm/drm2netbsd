@@ -31,6 +31,11 @@ drm_client_sysrq.c	# Linux magic SysRq
 drm_privacy_screen_x86.c	# Linux ACPI/thinkpad_acpi hooks
 '
 
+# Not enabled (so not listed):
+#   CONFIG_DRM_PRIVACY_SCREEN -- provider side embeds a Linux struct
+#	device and only serves ThinkPad/Chromebook privacy-screen drivers;
+#	with it unset, the consumer API in drm_connector.c is stubbed.
+
 objs=$(cd dist/drm && env \
 	CONFIG_ACPI=y \
 	CONFIG_COMPAT=y \
@@ -46,7 +51,6 @@ objs=$(cd dist/drm && env \
 	CONFIG_DRM_KMS_HELPER=y \
 	CONFIG_DRM_PANEL=y \
 	CONFIG_DRM_PANEL_ORIENTATION_QUIRKS=y \
-	CONFIG_DRM_PRIVACY_SCREEN=y \
 	CONFIG_DRM_SUBALLOC_HELPER=y \
 	CONFIG_DRM_TTM_HELPER=y \
 	CONFIG_PCI=y \
@@ -56,6 +60,10 @@ __drm2netbsd:
 	@echo $(foreach o,$(filter %.o,$(obj-y)),$(or $($(o:.o=-y)),$(o)))
 EOF
 )
+
+# The GPU buddy allocator, which drm_buddy.c wraps, lives outside
+# drivers/gpu/drm upstream (drivers/gpu/buddy.c -> dist/gpu/buddy.c).
+printf 'file\t%s\t%s\n' "$drmkms_top/dist/gpu/buddy.c" "$drmkms_flag"
 
 printf '%s\n' $objs \
 | sed -e 's,\.o$,.c,' \

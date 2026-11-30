@@ -84,4 +84,7 @@ gfpflags_allow_blocking(gfp_t gfp)
 	return (gfp & (__GFP_WAIT|__GFP_NORETRY)) == __GFP_WAIT;
 }
 
+/* No memory cgroups: accounted allocations are ordinary ones.  */
+#define	GFP_KERNEL_ACCOUNT	GFP_KERNEL
+
 #endif	/* _LINUX_GFP_H_ */

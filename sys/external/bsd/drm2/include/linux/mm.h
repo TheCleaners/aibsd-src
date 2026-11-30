@@ -175,4 +175,11 @@ set_page_dirty(struct page *page)
 	((__typeof__(VAR) *)kvcalloc((N), sizeof(VAR),			      \
 	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
 
+static inline void *
+kvrealloc(const void *ptr, size_t size, gfp_t gfp)
+{
+	/* kvmalloc is kmalloc here (see above), so krealloc applies.  */
+	return krealloc(__UNCONST(ptr), size, gfp);
+}
+
 #endif  /* _LINUX_MM_H_ */

@@ -5,10 +5,10 @@ Current import: Linux v7.3.7 (commit c75c928bb4af).
 Layout
 ------
 
-dist/		Pristine Linux sources, byte-identical to the imported tag:
+dist/		Pristine Linux sources, byte-identical to the imported tag,
+		mapped as listed in tools/paths, e.g.
 		  drivers/gpu/drm	-> dist/drm
 		  include/drm		-> dist/include/drm
-		  include/uapi/drm	-> dist/include/uapi/drm
 		Never edit files here.
 linux/, include/linux/
 		The Linux kernel API compatibility layer, implemented on

@@ -61,9 +61,24 @@
 
 #define	oops_in_progress	(panicstr != NULL)
 
-#define	IS_BUILTIN(option)	(1) /* Probably... */
-#define	IS_ENABLED(option)	(option)
-#define	IS_REACHABLE(option)	(option)
+/*
+ * IS_ENABLED(CONFIG_FOO) etc., with Linux's semantics: 1 if CONFIG_FOO
+ * is defined as 1, else 0 -- including when it is not defined at all,
+ * or defined as 0 (as some NetBSD build flags do).  Usable both in #if
+ * and in C expressions.  There are no loadable-module variants of
+ * options here, so IS_MODULE is always 0.
+ */
+#define	__LINUX_ARG_PLACEHOLDER_1	0,
+#define	__linux_take_second(ignored, val, ...)	val
+#define	__linux_is_defined(x)		___linux_is_defined(x)
+#define	___linux_is_defined(val)	____linux_is_defined(__LINUX_ARG_PLACEHOLDER_##val)
+#define	____linux_is_defined(arg1_or_junk)				      \
+	__linux_take_second(arg1_or_junk 1, 0, 0)
+
+#define	IS_BUILTIN(option)	__linux_is_defined(option)
+#define	IS_MODULE(option)	0
+#define	IS_ENABLED(option)	IS_BUILTIN(option)
+#define	IS_REACHABLE(option)	IS_BUILTIN(option)
 
 #define	might_sleep	ASSERT_SLEEPABLE
 #define	might_sleep_if(C) do						      \
@@ -288,5 +303,14 @@ sscanf(const char *fmt, ...)
 #define	_THIS_IP_	({ __label__ __here; __here: (unsigned long)&&__here; })
 
 #include <linux/err.h>
+
+/*
+ * Linux's ALIGN(x, a): round x up to a multiple of the power of two a.
+ * Replaces NetBSD's one-argument ALIGN(p) from <sys/param.h>, which
+ * Linux code never means.
+ */
+#undef	ALIGN
+#define	ALIGN(x, a)							      \
+	(((x) + ((__typeof__(x))(a) - 1)) & ~((__typeof__(x))(a) - 1))
 
 #endif  /* _LINUX_KERNEL_H_ */

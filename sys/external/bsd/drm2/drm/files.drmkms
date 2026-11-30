@@ -96,6 +96,7 @@ file	external/bsd/drm2/dist/drm/scheduler/sched_fence.c	drmkms_sched
 file	external/bsd/drm2/dist/drm/scheduler/sched_main.c	drmkms_sched
 
 # Generated from drm2netbsd.
+file	external/bsd/drm2/dist/gpu/buddy.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic_state_helper.c	drmkms
@@ -153,8 +154,6 @@ file	external/bsd/drm2/dist/drm/drm_plane.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_plane_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_prime.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_print.c	drmkms
-file	external/bsd/drm2/dist/drm/drm_privacy_screen.c	drmkms
-#file	external/bsd/drm2/dist/drm/drm_privacy_screen_x86.c	drmkms	# skipped
 file	external/bsd/drm2/dist/drm/drm_probe_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_property.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_rect.c	drmkms
