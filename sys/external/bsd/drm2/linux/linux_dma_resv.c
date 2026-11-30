@@ -213,7 +213,7 @@ bool
 dma_resv_trylock(struct dma_resv *robj)
 {
 
-	return ww_mutex_trylock(&robj->lock);
+	return ww_mutex_trylock(&robj->lock, NULL);
 }
 
 /*

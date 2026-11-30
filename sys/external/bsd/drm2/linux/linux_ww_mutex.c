@@ -985,18 +985,38 @@ out:	KASSERTMSG((ret == 0 || ret == -EINTR), "ret=%d", ret);
 }
 
 /*
- * ww_mutex_trylock(mutex)
+ * ww_mutex_trylock(mutex, ctx)
  *
  *	Tro to acquire mutex and return 1, but if it can't be done
  *	immediately, return 0.
  */
 int
-ww_mutex_trylock(struct ww_mutex *mutex)
+ww_mutex_trylock(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 {
 	int ret;
 
 	mutex_enter(&mutex->wwm_lock);
-	if (mutex->wwm_state == WW_UNLOCKED) {
+	if (mutex->wwm_state == WW_UNLOCKED && ctx != NULL) {
+		/*
+		 * With a context, a successful trylock joins it, as if
+		 * acquired by ww_mutex_lock(mutex, ctx); there is no
+		 * wait/wound since we never block.
+		 */
+		KASSERTMSG((ctx->wwx_owner == curlwp),
+		    "ctx %p owned by %p, not self (%p)", ctx, ctx->wwx_owner,
+		    curlwp);
+		KASSERTMSG((ctx->wwx_class == mutex->wwm_class),
+		    "ww mutex class mismatch: %p != %p",
+		    ctx->wwx_class, mutex->wwm_class);
+		KASSERTMSG((ctx->wwx_acquired != ~0U),
+		    "ctx %p finished, can't be used any more", ctx);
+		mutex->wwm_state = WW_CTX;
+		mutex->wwm_u.ctx = ctx;
+		WW_WANTLOCK(mutex, NULL);
+		WW_LOCKED(mutex, NULL);
+		ctx->wwx_acquired++;
+		ret = 1;
+	} else if (mutex->wwm_state == WW_UNLOCKED) {
 		mutex->wwm_state = WW_OWNED;
 		mutex->wwm_u.owner = curlwp;
 		WW_WANTLOCK(mutex, NULL);

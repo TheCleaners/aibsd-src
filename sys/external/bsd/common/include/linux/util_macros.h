@@ -31,4 +31,7 @@
 
 #include <linux/kernel.h>
 
+/* Use in for_each-style macros to skip elements: for (...) for_each_if(c) */
+#define	for_each_if(cond)	if (!(cond)) {} else
+
 #endif	/* _LINUX_UTIL_MACROS_H_ */

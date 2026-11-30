@@ -161,4 +161,18 @@ set_page_dirty(struct page *page)
 	}
 }
 
+/* As k{m,z}alloc_obj{,s} in <linux/slab.h>, for large objects.  */
+#define	kvmalloc_obj(VAR, ...)						      \
+	((__typeof__(VAR) *)kvmalloc(sizeof(VAR),			      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kvzalloc_obj(VAR, ...)						      \
+	((__typeof__(VAR) *)kvzalloc(sizeof(VAR),			      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kvmalloc_objs(VAR, N, ...)					      \
+	((__typeof__(VAR) *)kvmalloc_array((N), sizeof(VAR),		      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kvzalloc_objs(VAR, N, ...)					      \
+	((__typeof__(VAR) *)kvcalloc((N), sizeof(VAR),			      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+
 #endif  /* _LINUX_MM_H_ */

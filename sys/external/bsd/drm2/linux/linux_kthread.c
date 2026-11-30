@@ -315,3 +315,56 @@ kthread_parkme(void)
 	mutex_exit(&T->kt_lock);
 	spin_lock(T->kt_interlock);
 }
+
+/*
+ * kthread_worker, as an ordered workqueue; see <linux/kthread.h>.
+ */
+
+static void
+linux_kthread_work_trampoline(struct work_struct *work)
+{
+	struct kthread_work *kwork = container_of(work, struct kthread_work,
+	    kw_work);
+
+	(*kwork->kw_func)(kwork);
+}
+
+void
+linux_kthread_init_work(struct kthread_work *kwork, kthread_work_func_t *func)
+{
+
+	INIT_WORK(&kwork->kw_work, &linux_kthread_work_trampoline);
+	kwork->kw_func = func;
+}
+
+struct kthread_worker *
+linux_kthread_run_worker(unsigned flags, const char *fmt, ...)
+{
+	struct kthread_worker *worker;
+	va_list va;
+
+	(void)flags;		/* only CPU-affinity flags exist */
+
+	worker = kmem_zalloc(sizeof(*worker), KM_SLEEP);
+	va_start(va, fmt);
+	vsnprintf(worker->kw_name, sizeof(worker->kw_name), fmt, va);
+	va_end(va);
+
+	worker->kw_wq = alloc_ordered_workqueue(worker->kw_name, 0);
+	if (worker->kw_wq == NULL) {
+		kmem_free(worker, sizeof(*worker));
+		return ERR_PTR(-ENOMEM);
+	}
+	worker->task = NULL;
+
+	return worker;
+}
+
+void
+linux_kthread_destroy_worker(struct kthread_worker *worker)
+{
+
+	flush_workqueue(worker->kw_wq);
+	destroy_workqueue(worker->kw_wq);
+	kmem_free(worker, sizeof(*worker));
+}

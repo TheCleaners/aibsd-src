@@ -136,4 +136,10 @@ time_before_eq(unsigned long a, unsigned long b)
 	return __linux_time_compare(a, <=, b);
 }
 
+static inline unsigned long
+secs_to_jiffies(unsigned int secs)
+{
+	return (unsigned long)secs * hz;
+}
+
 #endif  /* _LINUX_JIFFIES_H_ */

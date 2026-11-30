@@ -62,4 +62,59 @@ void kthread_parkme(void);
 int linux_kthread_init(void);
 void linux_kthread_fini(void);
 
+/*
+ * kthread_worker: a thread running queued kthread_work items one at a
+ * time, in order -- implemented as an ordered Linux workqueue.
+ */
+
+#include <linux/workqueue.h>
+
+struct kthread_work;
+typedef void kthread_work_func_t(struct kthread_work *);
+
+struct kthread_work {
+	struct work_struct	kw_work;
+	kthread_work_func_t	*kw_func;
+};
+
+struct kthread_worker {
+	struct workqueue_struct	*kw_wq;
+	struct task_struct	*task;	/* Linux code reads it; always NULL */
+	char			kw_name[32];
+};
+
+#define	kthread_init_work	linux_kthread_init_work
+#define	kthread_run_worker	linux_kthread_run_worker
+#define	kthread_create_worker	linux_kthread_run_worker
+#define	kthread_destroy_worker	linux_kthread_destroy_worker
+
+void	kthread_init_work(struct kthread_work *, kthread_work_func_t *);
+struct kthread_worker *
+	kthread_run_worker(unsigned, const char *, ...) __printflike(2, 3);
+void	kthread_destroy_worker(struct kthread_worker *);
+
+static inline bool
+kthread_queue_work(struct kthread_worker *worker, struct kthread_work *work)
+{
+	return queue_work(worker->kw_wq, &work->kw_work);
+}
+
+static inline void
+kthread_flush_worker(struct kthread_worker *worker)
+{
+	flush_workqueue(worker->kw_wq);
+}
+
+static inline bool
+kthread_flush_work(struct kthread_work *work)
+{
+	return flush_work(&work->kw_work);
+}
+
+static inline bool
+kthread_cancel_work_sync(struct kthread_work *work)
+{
+	return cancel_work_sync(&work->kw_work);
+}
+
 #endif  /* _LINUX_KTHREAD_H_ */

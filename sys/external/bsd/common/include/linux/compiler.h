@@ -92,4 +92,9 @@
 #define	__nonstring	__attribute__((__nonstring__))
 #endif
 
+/* Function returns fresh memory not aliased by any other pointer.  */
+#ifndef	__malloc
+#define	__malloc	__attribute__((__malloc__))
+#endif
+
 #endif	/* _LINUX_COMPILER_H_ */

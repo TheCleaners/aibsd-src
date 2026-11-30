@@ -46,6 +46,7 @@
 #include <linux/list.h>
 #include <linux/mutex.h>
 #include <linux/pm.h>
+#include <linux/module.h>
 
 #define	dev_crit(DEV, FMT, ...)	do {					      \
 	if (DEV)							      \
@@ -61,7 +62,6 @@
 		aprint_error("error: " FMT, ##__VA_ARGS__);		      \
 } while (0)
 
-#define	dev_err_once	dev_err	/* XXX rate-limit */
 
 #define	dev_warn(DEV, FMT, ...)	do {					      \
 	if (DEV)							      \
@@ -102,6 +102,25 @@
 static inline void
 dev_pm_set_driver_flags(struct device *dev, uint32_t flags)
 {
+}
+
+/* Print at most once per call site.  */
+#define	__dev_once(PRINT, DEV, FMT, ...)	do {			      \
+	static bool __dev_once_done;					      \
+	if (!__dev_once_done) {						      \
+		__dev_once_done = true;					      \
+		PRINT(DEV, FMT, ##__VA_ARGS__);				      \
+	}								      \
+} while (0)
+#define	dev_err_once(DEV, FMT, ...)	__dev_once(dev_err, DEV, FMT, ##__VA_ARGS__)
+#define	dev_warn_once(DEV, FMT, ...)	__dev_once(dev_warn, DEV, FMT, ##__VA_ARGS__)
+#define	dev_info_once(DEV, FMT, ...)	__dev_once(dev_info, DEV, FMT, ##__VA_ARGS__)
+
+/* Name of the driver bound to DEV, e.g. for log prefixes.  */
+static inline const char *
+dev_driver_string(const struct device *dev)
+{
+	return device_cfdriver(__UNCONST(dev))->cd_name;
 }
 
 #endif  /* _LINUX_DEVICE_H_ */

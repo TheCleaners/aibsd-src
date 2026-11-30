@@ -115,6 +115,18 @@ strscpy(char *dst, const char *src, size_t dstsize)
 	return dstsize - n;
 }
 
+/* strscpy, then zero the rest of DST so no stale bytes leak out.  */
+static inline ssize_t
+strscpy_pad(char *dst, const char *src, size_t dstsize)
+{
+	ssize_t ret = strscpy(dst, src, dstsize);
+	size_t len = (ret < 0) ? (dstsize ? dstsize - 1 : 0) : (size_t)ret;
+
+	if (dstsize > len + 1)
+		memset(dst + len + 1, 0, dstsize - len - 1);
+	return ret;
+}
+
 static inline void *
 memset32(uint32_t *buf, uint32_t v, size_t n)
 {

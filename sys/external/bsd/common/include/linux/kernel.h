@@ -287,4 +287,6 @@ sscanf(const char *fmt, ...)
 /* Address of the current instruction, for lock/debug bookkeeping.  */
 #define	_THIS_IP_	({ __label__ __here; __here: (unsigned long)&&__here; })
 
+#include <linux/err.h>
+
 #endif  /* _LINUX_KERNEL_H_ */

@@ -134,4 +134,16 @@ sched_setscheduler(struct proc *p, int class, struct sched_param *param)
 	lwp_unlock(curlwp);
 }
 
+/*
+ * Make a thread real-time FIFO.  XXX Not done: kthread_workers run on
+ * ordinary workqueue threads, which may add latency to vblank work.
+ */
+struct task_struct;
+
+static inline void
+sched_set_fifo(struct task_struct *task)
+{
+	(void)task;
+}
+
 #endif  /* _LINUX_SCHED_H_ */

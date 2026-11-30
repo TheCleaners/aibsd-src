@@ -103,6 +103,8 @@ struct list_head {
 };
 
 /* Types used by Linux userland ABI headers (uapi), e.g. <uapi/drm/drm.h>.  */
+#include <sys/null.h>
+
 typedef size_t		__kernel_size_t;
 typedef ssize_t		__kernel_ssize_t;
 typedef long		__kernel_long_t;
