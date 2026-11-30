@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2018 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -33,109 +34,145 @@
 __KERNEL_RCSID(0, "$NetBSD: linux_dma_resv.c,v 1.22 2022/02/15 22:51:03 riastradh Exp $");
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/poll.h>
 #include <sys/select.h>
 
 #include <linux/dma-fence.h>
+#include <linux/dma-fence-array.h>
 #include <linux/dma-resv.h>
-#include <linux/seqlock.h>
+#include <linux/slab.h>
 #include <linux/ww_mutex.h>
+
+/*
+ * Reservation objects hold a ww_mutex and a list of fences, each tagged
+ * with an enum dma_resv_usage.  See <linux/dma-resv.h> for the data
+ * layout and the reader/writer protocol:
+ *
+ * - Writers hold the lock.  They append (fill the slot, then publish
+ *   the count with a release store), replace entries in place (one
+ *   atomic store of the packed fence/usage word), or install a new
+ *   list (release store of obj->fences; the old list's memory is freed
+ *   after an RCU grace period).
+ *
+ * - Lockless readers load obj->fences and entries under RCU and take a
+ *   fence reference with dma_fence_get_rcu, which fails if the fence is
+ *   on its way out; fence memory itself is freed after RCU, so the
+ *   attempt is safe.  If the list is replaced, they restart.
+ */
 
 DEFINE_WW_CLASS(reservation_ww_class __cacheline_aligned);
 
+#define	USAGE_MASK	((uintptr_t)3)
+CTASSERT(DMA_RESV_USAGE_BOOKKEEP <= USAGE_MASK);
+
+static inline uintptr_t
+entry_pack(struct dma_fence *fence, enum dma_resv_usage usage)
+{
+
+	KASSERT(((uintptr_t)fence & USAGE_MASK) == 0);
+	return (uintptr_t)fence | (uintptr_t)usage;
+}
+
+static inline struct dma_fence *
+entry_fence(uintptr_t e)
+{
+
+	return (struct dma_fence *)(e & ~USAGE_MASK);
+}
+
+static inline enum dma_resv_usage
+entry_usage(uintptr_t e)
+{
+
+	return (enum dma_resv_usage)(e & USAGE_MASK);
+}
+
 static struct dma_resv_list *
-objlist_tryalloc(uint32_t n)
+list_alloc(uint32_t max)
 {
 	struct dma_resv_list *list;
 
-	list = kmem_alloc(offsetof(typeof(*list), shared[n]), KM_NOSLEEP);
+	list = kmalloc(offsetof(struct dma_resv_list, table[max]), GFP_KERNEL);
 	if (list == NULL)
 		return NULL;
-	list->shared_max = n;
-
-	return list;
-}
-
-static struct dma_resv_list *
-objlist_alloc(uint32_t n)
-{
-	struct dma_resv_list *list;
-
-	list = kmem_alloc(offsetof(typeof(*list), shared[n]), KM_SLEEP);
-	list->shared_max = n;
-
+	list->num_fences = 0;
+	list->max_fences = max;
 	return list;
 }
 
 static void
-objlist_free(struct dma_resv_list *list)
+list_free_cb(struct rcu_head *rcu)
 {
-	uint32_t n = list->shared_max;
+	struct dma_resv_list *list = container_of(rcu, struct dma_resv_list,
+	    rol_rcu);
 
-	kmem_free(list, offsetof(typeof(*list), shared[n]));
+	kfree(list);
 }
 
+/* Free a list's memory once lockless readers are done with it.  */
 static void
-objlist_free_cb(struct rcu_head *rcu)
+list_defer_free(struct dma_resv_list *list)
 {
-	struct dma_resv_list *list = container_of(rcu,
-	    struct dma_resv_list, rol_rcu);
 
-	objlist_free(list);
+	call_rcu(&list->rol_rcu, &list_free_cb);
 }
 
+/* Drop the references a list holds.  Caller has exclusive access.  */
 static void
-objlist_defer_free(struct dma_resv_list *list)
+list_put_fences(struct dma_resv_list *list)
+{
+	uint32_t i;
+
+	for (i = 0; i < list->num_fences; i++)
+		dma_fence_put(entry_fence(list->table[i]));
+}
+
+static inline struct dma_resv_list *
+dma_resv_list_locked(struct dma_resv *obj)
 {
 
-	call_rcu(&list->rol_rcu, objlist_free_cb);
+	return obj->fences;
+}
+
+static inline bool
+fence_is_later_or_same(struct dma_fence *f1, struct dma_fence *f2)
+{
+
+	return f1 == f2 || dma_fence_is_later(f1, f2);
 }
 
 /*
- * dma_resv_init(robj)
+ * dma_resv_init(obj)
  *
- *	Initialize a reservation object.  Caller must later destroy it
- *	with dma_resv_fini.
+ *	Initialize a reservation object.  Destroy with dma_resv_fini.
  */
 void
-dma_resv_init(struct dma_resv *robj)
+dma_resv_init(struct dma_resv *obj)
 {
 
-	ww_mutex_init(&robj->lock, &reservation_ww_class);
-	seqcount_init(&robj->seq);
-	robj->fence_excl = NULL;
-	robj->fence = NULL;
-	robj->robj_prealloc = NULL;
+	ww_mutex_init(&obj->lock, &reservation_ww_class);
+	obj->fences = NULL;
 }
 
 /*
- * dma_resv_fini(robj)
+ * dma_resv_fini(obj)
  *
- *	Destroy a reservation object, freeing any memory that had been
- *	allocated for it.  Caller must have exclusive access to it.
+ *	Destroy a reservation object, dropping its fences.  Caller must
+ *	have exclusive access.
  */
 void
-dma_resv_fini(struct dma_resv *robj)
+dma_resv_fini(struct dma_resv *obj)
 {
-	unsigned i;
+	struct dma_resv_list *list = obj->fences;
 
-	if (robj->robj_prealloc) {
-		objlist_free(robj->robj_prealloc);
-		robj->robj_prealloc = NULL; /* paranoia */
+	if (list != NULL) {
+		list_put_fences(list);
+		/* Exclusive access: nobody can be reading it.  */
+		kfree(list);
+		obj->fences = NULL;
 	}
-	if (robj->fence) {
-		for (i = 0; i < robj->fence->shared_count; i++) {
-			dma_fence_put(robj->fence->shared[i]);
-			robj->fence->shared[i] = NULL; /* paranoia */
-		}
-		objlist_free(robj->fence);
-		robj->fence = NULL; /* paranoia */
-	}
-	if (robj->fence_excl) {
-		dma_fence_put(robj->fence_excl);
-		robj->fence_excl = NULL; /* paranoia */
-	}
-	ww_mutex_destroy(&robj->lock);
+	ww_mutex_destroy(&obj->lock);
 }
 
 /*
@@ -279,949 +316,505 @@ dma_resv_assert_held(struct dma_resv *robj)
 }
 
 /*
- * dma_resv_get_excl(robj)
+ * dma_resv_reserve_fences(obj, num)
  *
- *	Return a pointer to the exclusive fence of the reservation
- *	object robj.
+ *	Make room for num more dma_resv_add_fence calls, so they cannot
+ *	fail.  Caller must hold the lock.  Returns 0 or -ENOMEM.
  *
- *	Caller must have robj locked.
- */
-struct dma_fence *
-dma_resv_get_excl(struct dma_resv *robj)
-{
-
-	KASSERT(dma_resv_held(robj));
-	return robj->fence_excl;
-}
-
-/*
- * dma_resv_get_list(robj)
- *
- *	Return a pointer to the shared fence list of the reservation
- *	object robj.
- *
- *	Caller must have robj locked.
- */
-struct dma_resv_list *
-dma_resv_get_list(struct dma_resv *robj)
-{
-
-	KASSERT(dma_resv_held(robj));
-	return robj->fence;
-}
-
-/*
- * dma_resv_reserve_shared(robj, num_fences)
- *
- *	Reserve space in robj to add num_fences shared fences.  To be
- *	used only once before calling dma_resv_add_shared_fence.
- *
- *	Caller must have robj locked.
- *
- *	Internally, we start with room for four entries and double if
- *	we don't have enough.  This is not guaranteed.
+ *	When it must grow the list, signalled fences are left behind in
+ *	the old one, so lists do not fill up with finished work.
  */
 int
-dma_resv_reserve_shared(struct dma_resv *robj, unsigned int num_fences)
+dma_resv_reserve_fences(struct dma_resv *obj, unsigned num)
 {
-	struct dma_resv_list *list, *prealloc;
-	uint32_t n, nalloc;
+	struct dma_resv_list *old, *new;
+	uint32_t i, j, max;
 
-	KASSERT(dma_resv_held(robj));
+	dma_resv_assert_held(obj);
 
-	list = robj->fence;
-	prealloc = robj->robj_prealloc;
+	old = dma_resv_list_locked(obj);
+	if (old != NULL && old->max_fences - old->num_fences >= num)
+		return 0;
 
-	/* If there's an existing list, check it for space.  */
-	if (list) {
-		/* If there's too many already, give up.  */
-		if (list->shared_count > UINT32_MAX - num_fences)
-			return -ENOMEM;
+	max = (old ? old->num_fences : 0) + num;
+	if (old != NULL && max < 2*old->max_fences)
+		max = 2*old->max_fences;
+	if (max < 4)
+		max = 4;
+	if (max < num)		/* overflow */
+		return -ENOMEM;
 
-		/* Add some more. */
-		n = list->shared_count + num_fences;
+	new = list_alloc(max);
+	if (new == NULL)
+		return -ENOMEM;
 
-		/* If there's enough for one more, we're done.  */
-		if (n <= list->shared_max)
-			return 0;
-	} else {
-		/* No list already.  We need space for num_fences.  */
-		n = num_fences;
+	for (i = j = 0; old != NULL && i < old->num_fences; i++) {
+		struct dma_fence *fence = entry_fence(old->table[i]);
+
+		if (dma_fence_is_signaled(fence)) {
+			/* Readers may still look; they use get_rcu.  */
+			dma_fence_put(fence);
+			continue;
+		}
+		new->table[j++] = old->table[i];
 	}
+	new->num_fences = j;
 
-	/* If not, maybe there's a preallocated list ready.  */
-	if (prealloc != NULL) {
-		/* If there's enough room in it, stop here.  */
-		if (n <= prealloc->shared_max)
-			return 0;
-
-		/* Try to double its capacity.  */
-		nalloc = n > UINT32_MAX/2 ? UINT32_MAX : 2*n;
-		prealloc = objlist_alloc(nalloc);
-
-		/* Swap the new preallocated list and free the old one.  */
-		objlist_free(robj->robj_prealloc);
-		robj->robj_prealloc = prealloc;
-	} else {
-		/* Start with some spare.  */
-		nalloc = n > UINT32_MAX/2 ? UINT32_MAX : MAX(2*n, 4);
-		prealloc = objlist_alloc(nalloc);
-
-		/* Save the new preallocated list.  */
-		robj->robj_prealloc = prealloc;
-	}
-
-	/* Success!  */
+	atomic_store_release(&obj->fences, new);
+	if (old != NULL)
+		list_defer_free(old);
 	return 0;
 }
 
-struct dma_resv_write_ticket {
-};
-
 /*
- * dma_resv_write_begin(robj, ticket)
+ * dma_resv_add_fence(obj, fence, usage)
  *
- *	Begin an atomic batch of writes to robj, and initialize opaque
- *	ticket for it.  The ticket must be passed to
- *	dma_resv_write_commit to commit the writes.
+ *	Add fence to obj with the given usage, taking a reference.  Caller
+ *	must hold the lock and have reserved a slot.
  *
- *	Caller must have robj locked.
- *
- *	Implies membar_producer, i.e. store-before-store barrier.  Does
- *	NOT serve as an acquire operation, however.
+ *	An existing entry is replaced instead if its fence has signalled,
+ *	or if it comes from the same context as the new fence, is no
+ *	later than it, and has a usage at least as weak -- so that every
+ *	query that saw the old fence sees the new one, which signals no
+ *	earlier.
  */
-static void
-dma_resv_write_begin(struct dma_resv *robj,
-    struct dma_resv_write_ticket *ticket)
-{
-
-	KASSERT(dma_resv_held(robj));
-
-	write_seqcount_begin(&robj->seq);
-}
-
-/*
- * dma_resv_write_commit(robj, ticket)
- *
- *	Commit an atomic batch of writes to robj begun with the call to
- *	dma_resv_write_begin that returned ticket.
- *
- *	Caller must have robj locked.
- *
- *	Implies membar_producer, i.e. store-before-store barrier.  Does
- *	NOT serve as a release operation, however.
- */
-static void
-dma_resv_write_commit(struct dma_resv *robj,
-    struct dma_resv_write_ticket *ticket)
-{
-
-	KASSERT(dma_resv_held(robj));
-
-	write_seqcount_end(&robj->seq);
-}
-
-struct dma_resv_read_ticket {
-	unsigned version;
-};
-
-/*
- * dma_resv_read_begin(robj, ticket)
- *
- *	Begin a read section, and initialize opaque ticket for it.  The
- *	ticket must be passed to dma_resv_read_exit, and the
- *	caller must be prepared to retry reading if it fails.
- */
-static void
-dma_resv_read_begin(const struct dma_resv *robj,
-    struct dma_resv_read_ticket *ticket)
-{
-
-	ticket->version = read_seqcount_begin(&robj->seq);
-}
-
-/*
- * dma_resv_read_valid(robj, ticket)
- *
- *	Test whether the read sections are valid.  Return true on
- *	success, or false on failure if the read ticket has been
- *	invalidated.
- */
-static bool
-dma_resv_read_valid(const struct dma_resv *robj,
-    struct dma_resv_read_ticket *ticket)
-{
-
-	return !read_seqcount_retry(&robj->seq, ticket->version);
-}
-
-/*
- * dma_resv_get_shared_reader(robj, listp, shared_countp, ticket)
- *
- *	Set *listp and *shared_countp to a snapshot of the pointer to
- *	and length of the shared fence list of robj and return true, or
- *	set them to NULL/0 and return false if a writer intervened so
- *	the caller must start over.
- *
- *	Both *listp and *shared_countp are unconditionally initialized
- *	on return.  They may be NULL/0 even on success, if there is no
- *	shared list at the moment.  Does not take any fence references.
- */
-static bool
-dma_resv_get_shared_reader(const struct dma_resv *robj,
-    const struct dma_resv_list **listp, unsigned *shared_countp,
-    struct dma_resv_read_ticket *ticket)
+void
+dma_resv_add_fence(struct dma_resv *obj, struct dma_fence *fence,
+    enum dma_resv_usage usage)
 {
 	struct dma_resv_list *list;
-	unsigned shared_count = 0;
+	uint32_t i, n;
 
-	/*
-	 * Get the list and, if it is present, its length.  If the list
-	 * is present, it has a valid length.  The atomic_load_consume
-	 * pairs with the membar_producer in dma_resv_write_begin.
-	 */
-	list = atomic_load_consume(&robj->fence);
-	shared_count = list ? atomic_load_relaxed(&list->shared_count) : 0;
+	dma_resv_assert_held(obj);
+	KASSERT(usage <= DMA_RESV_USAGE_BOOKKEEP);
 
-	/*
-	 * We are done reading from robj and list.  Validate our
-	 * parking ticket.  If it's invalid, do not pass go and do not
-	 * collect $200.
-	 */
-	if (!dma_resv_read_valid(robj, ticket))
-		goto fail;
+	dma_fence_get(fence);
 
-	/* Success!  */
-	*listp = list;
-	*shared_countp = shared_count;
-	return true;
+	list = dma_resv_list_locked(obj);
+	KASSERTMSG(list != NULL && list->num_fences < list->max_fences,
+	    "dma_resv_add_fence without dma_resv_reserve_fences");
 
-fail:	*listp = NULL;
-	*shared_countp = 0;
-	return false;
-}
+	n = list->num_fences;
+	for (i = 0; i < n; i++) {
+		uintptr_t e = list->table[i];
+		struct dma_fence *old = entry_fence(e);
 
-/*
- * dma_resv_get_excl_reader(robj, fencep, ticket)
- *
- *	Set *fencep to the exclusive fence of robj and return true, or
- *	set it to NULL and return false if either
- *	(a) a writer intervened, or
- *	(b) the fence is scheduled to be destroyed after this RCU grace
- *	    period,
- *	in either case meaning the caller must restart.
- *
- *	The value of *fencep is unconditionally initialized on return.
- *	It may be NULL, if there is no exclusive fence at the moment.
- *	If nonnull, *fencep is referenced; caller must dma_fence_put.
- */
-static bool
-dma_resv_get_excl_reader(const struct dma_resv *robj,
-    struct dma_fence **fencep,
-    struct dma_resv_read_ticket *ticket)
-{
-	struct dma_fence *fence;
-
-	/*
-	 * Get the candidate fence pointer.  The atomic_load_consume
-	 * pairs with the membar_consumer in dma_resv_write_begin.
-	 */
-	fence = atomic_load_consume(&robj->fence_excl);
-
-	/*
-	 * The load of robj->fence_excl is atomic, but the caller may
-	 * have previously loaded the shared fence list and should
-	 * restart if its view of the entire dma_resv object is not a
-	 * consistent snapshot.
-	 */
-	if (!dma_resv_read_valid(robj, ticket))
-		goto fail;
-
-	/*
-	 * If the fence is already scheduled to away after this RCU
-	 * read section, give up.  Otherwise, take a reference so it
-	 * won't go away until after dma_fence_put.
-	 */
-	if (fence != NULL &&
-	    (fence = dma_fence_get_rcu(fence)) == NULL)
-		goto fail;
-
-	/* Success!  */
-	*fencep = fence;
-	return true;
-
-fail:	*fencep = NULL;
-	return false;
-}
-
-/*
- * dma_resv_add_excl_fence(robj, fence)
- *
- *	Empty and release all of robj's shared fences, and clear and
- *	release its exclusive fence.  If fence is nonnull, acquire a
- *	reference to it and save it as robj's exclusive fence.
- *
- *	Caller must have robj locked.
- */
-void
-dma_resv_add_excl_fence(struct dma_resv *robj,
-    struct dma_fence *fence)
-{
-	struct dma_fence *old_fence = robj->fence_excl;
-	struct dma_resv_list *old_list = robj->fence;
-	uint32_t old_shared_count;
-	struct dma_resv_write_ticket ticket;
-
-	KASSERT(dma_resv_held(robj));
-
-	/*
-	 * If we are setting rather than just removing a fence, acquire
-	 * a reference for ourselves.
-	 */
-	if (fence)
-		(void)dma_fence_get(fence);
-
-	/* If there are any shared fences, remember how many.  */
-	if (old_list)
-		old_shared_count = old_list->shared_count;
-
-	/* Begin an update.  Implies membar_producer for fence.  */
-	dma_resv_write_begin(robj, &ticket);
-
-	/* Replace the fence and zero the shared count.  */
-	atomic_store_relaxed(&robj->fence_excl, fence);
-	if (old_list)
-		old_list->shared_count = 0;
-
-	/* Commit the update.  */
-	dma_resv_write_commit(robj, &ticket);
-
-	/* Release the old exclusive fence, if any.  */
-	if (old_fence) {
-		dma_fence_put(old_fence);
-		old_fence = NULL; /* paranoia */
-	}
-
-	/* Release any old shared fences.  */
-	if (old_list) {
-		while (old_shared_count--) {
-			dma_fence_put(old_list->shared[old_shared_count]);
-			/* paranoia */
-			old_list->shared[old_shared_count] = NULL;
+		if ((old->context == fence->context &&
+			entry_usage(e) >= usage &&
+			fence_is_later_or_same(fence, old)) ||
+		    dma_fence_is_signaled(old)) {
+			atomic_store_release(&list->table[i],
+			    entry_pack(fence, usage));
+			dma_fence_put(old);
+			return;
 		}
 	}
+
+	list->table[n] = entry_pack(fence, usage);
+	atomic_store_release(&list->num_fences, n + 1);
 }
 
 /*
- * dma_resv_add_shared_fence(robj, fence)
+ * dma_resv_replace_fences(obj, context, replacement, usage)
  *
- *	Acquire a reference to fence and add it to robj's shared list.
- *	If any fence was already added with the same context number,
- *	release it and replace it by this one.
- *
- *	Caller must have robj locked, and must have preceded with a
- *	call to dma_resv_reserve_shared for each shared fence
- *	added.
+ *	Replace every fence from the given context with replacement, at
+ *	the given usage.  Caller must hold the lock.
  */
 void
-dma_resv_add_shared_fence(struct dma_resv *robj,
-    struct dma_fence *fence)
+dma_resv_replace_fences(struct dma_resv *obj, uint64_t context,
+    struct dma_fence *replacement, enum dma_resv_usage usage)
 {
-	struct dma_resv_list *list = robj->fence;
-	struct dma_resv_list *prealloc = robj->robj_prealloc;
-	struct dma_resv_write_ticket ticket;
-	struct dma_fence *replace = NULL;
+	struct dma_resv_list *list;
 	uint32_t i;
 
-	KASSERT(dma_resv_held(robj));
+	dma_resv_assert_held(obj);
 
-	/* Acquire a reference to the fence.  */
-	KASSERT(fence != NULL);
-	(void)dma_fence_get(fence);
+	list = dma_resv_list_locked(obj);
+	for (i = 0; list != NULL && i < list->num_fences; i++) {
+		struct dma_fence *old = entry_fence(list->table[i]);
 
-	/* Check for a preallocated replacement list.  */
-	if (prealloc == NULL) {
-		/*
-		 * If there is no preallocated replacement list, then
-		 * there must be room in the current list.
-		 */
-		KASSERT(list != NULL);
-		KASSERT(list->shared_count < list->shared_max);
-
-		/* Begin an update.  Implies membar_producer for fence.  */
-		dma_resv_write_begin(robj, &ticket);
-
-		/* Find a fence with the same context number.  */
-		for (i = 0; i < list->shared_count; i++) {
-			if (list->shared[i]->context == fence->context) {
-				replace = list->shared[i];
-				atomic_store_relaxed(&list->shared[i], fence);
-				break;
-			}
-		}
-
-		/* If we didn't find one, add it at the end.  */
-		if (i == list->shared_count) {
-			atomic_store_relaxed(&list->shared[list->shared_count],
-			    fence);
-			atomic_store_relaxed(&list->shared_count,
-			    list->shared_count + 1);
-		}
-
-		/* Commit the update.  */
-		dma_resv_write_commit(robj, &ticket);
-	} else {
-		/*
-		 * There is a preallocated replacement list.  There may
-		 * not be a current list.  If not, treat it as a zero-
-		 * length list.
-		 */
-		uint32_t shared_count = (list == NULL? 0 : list->shared_count);
-
-		/* There had better be room in the preallocated list.  */
-		KASSERT(shared_count < prealloc->shared_max);
-
-		/*
-		 * Copy the fences over, but replace if we find one
-		 * with the same context number.
-		 */
-		for (i = 0; i < shared_count; i++) {
-			if (replace == NULL &&
-			    list->shared[i]->context == fence->context) {
-				replace = list->shared[i];
-				prealloc->shared[i] = fence;
-			} else {
-				prealloc->shared[i] = list->shared[i];
-			}
-		}
-		prealloc->shared_count = shared_count;
-
-		/* If we didn't find one, add it at the end.  */
-		if (replace == NULL) {
-			KASSERT(prealloc->shared_count < prealloc->shared_max);
-			prealloc->shared[prealloc->shared_count++] = fence;
-		}
-
-		/*
-		 * Now ready to replace the list.  Begin an update.
-		 * Implies membar_producer for fence and prealloc.
-		 */
-		dma_resv_write_begin(robj, &ticket);
-
-		/* Replace the list.  */
-		atomic_store_relaxed(&robj->fence, prealloc);
-		robj->robj_prealloc = NULL;
-
-		/* Commit the update.  */
-		dma_resv_write_commit(robj, &ticket);
-
-		/*
-		 * If there is an old list, free it when convenient.
-		 * (We are not in a position at this point to sleep
-		 * waiting for activity on all CPUs.)
-		 */
-		if (list)
-			objlist_defer_free(list);
-	}
-
-	/* Release a fence if we replaced it.  */
-	if (replace) {
-		dma_fence_put(replace);
-		replace = NULL;	/* paranoia */
+		if (old->context != context)
+			continue;
+		atomic_store_release(&list->table[i],
+		    entry_pack(dma_fence_get(replacement), usage));
+		dma_fence_put(old);
 	}
 }
 
 /*
- * dma_resv_get_excl_rcu(robj)
- *
- *	Note: Caller need not call this from an RCU read section.
+ * Lockless iteration.
  */
+
+static void
+iter_restart_unlocked(struct dma_resv_iter *cursor)
+{
+
+	cursor->index = 0;
+	cursor->is_restarted = true;
+	cursor->fences = atomic_load_consume(&cursor->obj->fences);
+	cursor->num_fences = cursor->fences == NULL ? 0 :
+	    atomic_load_acquire(&cursor->fences->num_fences);
+}
+
+/*
+ * Find the next unsignalled fence with matching usage, starting at
+ * cursor->index, and take a reference to it.  Caller holds
+ * rcu_read_lock.  Restarts if the list was replaced or a fence was
+ * already on its way out.
+ */
+static struct dma_fence *
+iter_walk_unlocked(struct dma_resv_iter *cursor)
+{
+
+	for (;;) {
+		if (cursor->fences != atomic_load_consume(&cursor->obj->fences)) {
+			iter_restart_unlocked(cursor);
+			continue;
+		}
+		while (cursor->index < cursor->num_fences) {
+			uintptr_t e = atomic_load_consume(
+			    &cursor->fences->table[cursor->index++]);
+			struct dma_fence *fence;
+
+			if (entry_usage(e) > cursor->usage)
+				continue;
+			fence = dma_fence_get_rcu(entry_fence(e));
+			if (fence == NULL)
+				goto restart;
+			if (dma_fence_is_signaled(fence)) {
+				dma_fence_put(fence);
+				continue;
+			}
+			cursor->fence = fence;
+			cursor->fence_usage = entry_usage(e);
+			return fence;
+		}
+		return NULL;
+restart:	iter_restart_unlocked(cursor);
+	}
+}
+
 struct dma_fence *
-dma_resv_get_excl_rcu(const struct dma_resv *robj)
+dma_resv_iter_first_unlocked(struct dma_resv_iter *cursor)
 {
 	struct dma_fence *fence;
 
+	dma_fence_put(cursor->fence);
+	cursor->fence = NULL;
+
 	rcu_read_lock();
-	fence = dma_fence_get_rcu_safe(&robj->fence_excl);
+	iter_restart_unlocked(cursor);
+	fence = iter_walk_unlocked(cursor);
+	rcu_read_unlock();
+
+	return fence;
+}
+
+struct dma_fence *
+dma_resv_iter_next_unlocked(struct dma_resv_iter *cursor)
+{
+	struct dma_fence *fence;
+
+	dma_fence_put(cursor->fence);
+	cursor->fence = NULL;
+
+	rcu_read_lock();
+	cursor->is_restarted = false;
+	fence = iter_walk_unlocked(cursor);
 	rcu_read_unlock();
 
 	return fence;
 }
 
 /*
- * dma_resv_get_fences_rcu(robj, fencep, nsharedp, sharedp)
+ * Locked iteration: every matching fence, signalled or not, without
+ * taking references.
+ */
+
+static struct dma_fence *
+iter_walk_locked(struct dma_resv_iter *cursor)
+{
+
+	while (cursor->index < cursor->num_fences) {
+		uintptr_t e = cursor->fences->table[cursor->index++];
+
+		if (entry_usage(e) > cursor->usage)
+			continue;
+		cursor->fence_usage = entry_usage(e);
+		return entry_fence(e);
+	}
+	return NULL;
+}
+
+struct dma_fence *
+dma_resv_iter_first(struct dma_resv_iter *cursor)
+{
+
+	dma_resv_assert_held(cursor->obj);
+
+	cursor->index = 0;
+	cursor->is_restarted = true;
+	cursor->fences = dma_resv_list_locked(cursor->obj);
+	cursor->num_fences = cursor->fences ? cursor->fences->num_fences : 0;
+
+	return iter_walk_locked(cursor);
+}
+
+struct dma_fence *
+dma_resv_iter_next(struct dma_resv_iter *cursor)
+{
+
+	dma_resv_assert_held(cursor->obj);
+	cursor->is_restarted = false;
+
+	return iter_walk_locked(cursor);
+}
+
+/*
+ * snapshot(obj, usage, &n, &fences, &usages)
  *
- *	Get a snapshot of the exclusive and shared fences of robj.  The
- *	shared fences are returned as a pointer *sharedp to an array,
- *	to be freed by the caller with kfree, of *nsharedp elements.
- *	If fencep is null, then add the exclusive fence, if any, at the
- *	end of the array instead.
+ *	Collect references to the unsignalled fences of obj with usage
+ *	at most `usage', without the lock.  usages may be NULL.  Returns
+ *	0 or -ENOMEM; on success caller owns the arrays and references.
+ */
+static int
+snapshot(struct dma_resv *obj, enum dma_resv_usage usage, unsigned *np,
+    struct dma_fence ***fencesp, enum dma_resv_usage **usagesp)
+{
+	struct dma_resv_iter cursor;
+	struct dma_fence *fence;
+	struct dma_fence **fences = NULL;
+	enum dma_resv_usage *usages = NULL;
+	unsigned n = 0, max = 0;
+
+	dma_resv_iter_begin(&cursor, obj, usage);
+	dma_resv_for_each_fence_unlocked(&cursor, fence) {
+		if (dma_resv_iter_is_restarted(&cursor)) {
+			while (n)
+				dma_fence_put(fences[--n]);
+		}
+		if (n == max) {
+			unsigned newmax = max ? 2*max : 4;
+			struct dma_fence **nf;
+			enum dma_resv_usage *nu = NULL;
+
+			nf = krealloc(fences, newmax*sizeof(*nf), GFP_KERNEL);
+			if (nf != NULL)
+				fences = nf;
+			if (nf != NULL && usagesp != NULL) {
+				nu = krealloc(usages, newmax*sizeof(*nu),
+				    GFP_KERNEL);
+				if (nu != NULL)
+					usages = nu;
+			}
+			if (nf == NULL || (usagesp != NULL && nu == NULL)) {
+				dma_resv_iter_end(&cursor);
+				while (n)
+					dma_fence_put(fences[--n]);
+				kfree(fences);
+				kfree(usages);
+				return -ENOMEM;
+			}
+			max = newmax;
+		}
+		if (usages != NULL)
+			usages[n] = dma_resv_iter_usage(&cursor);
+		fences[n++] = dma_fence_get(fence);
+	}
+	dma_resv_iter_end(&cursor);
+
+	*np = n;
+	*fencesp = fences;
+	if (usagesp != NULL)
+		*usagesp = usages;
+	return 0;
+}
+
+/*
+ * dma_resv_get_fences(obj, usage, &num, &fences)
  *
- *	Returns zero on success, negative (Linux-style) error code on
- *	failure.  On failure, *fencep, *nsharedp, and *sharedp are
- *	untouched.
+ *	Return a kmalloc'd array of references to obj's unsignalled
+ *	fences with usage at most `usage'.  Caller must dma_fence_put
+ *	each and kfree the array.  *fences is NULL when *num is 0.
  */
 int
-dma_resv_get_fences_rcu(const struct dma_resv *robj,
-    struct dma_fence **fencep, unsigned *nsharedp, struct dma_fence ***sharedp)
+dma_resv_get_fences(struct dma_resv *obj, enum dma_resv_usage usage,
+    unsigned *nump, struct dma_fence ***fencesp)
 {
-	const struct dma_resv_list *list = NULL;
-	struct dma_fence *fence = NULL;
-	struct dma_fence **shared = NULL;
-	unsigned shared_alloc = 0, shared_count, i;
-	struct dma_resv_read_ticket ticket;
+	unsigned n;
+	struct dma_fence **fences;
+	int ret;
 
-top:	KASSERT(fence == NULL);
-
-	/* Enter an RCU read section and get a read ticket.  */
-	rcu_read_lock();
-	dma_resv_read_begin(robj, &ticket);
-
-	/* If there is a shared list, grab it.  */
-	if (!dma_resv_get_shared_reader(robj, &list, &shared_count, &ticket))
-		goto restart;
-	if (list != NULL) {
-
-		/*
-		 * Avoid arithmetic overflow with `+ 1' below.
-		 * Strictly speaking we don't need this if the caller
-		 * specified fencep or if there is no exclusive fence,
-		 * but it is simpler to not have to consider those
-		 * cases.
-		 */
-		KASSERT(shared_count <= list->shared_max);
-		if (list->shared_max == UINT_MAX)
-			return -ENOMEM;
-
-		/* Check whether we have a buffer.  */
-		if (shared == NULL) {
-			/*
-			 * We don't have a buffer yet.  Try to allocate
-			 * one without waiting.
-			 */
-			shared_alloc = list->shared_max + 1;
-			shared = kcalloc(shared_alloc, sizeof(shared[0]),
-			    GFP_NOWAIT);
-			if (shared == NULL) {
-				/*
-				 * Couldn't do it immediately.  Back
-				 * out of RCU and allocate one with
-				 * waiting.
-				 */
-				rcu_read_unlock();
-				shared = kcalloc(shared_alloc,
-				    sizeof(shared[0]), GFP_KERNEL);
-				if (shared == NULL)
-					return -ENOMEM;
-				goto top;
-			}
-		} else if (shared_alloc < list->shared_max + 1) {
-			/*
-			 * We have a buffer but it's too small.  We're
-			 * already racing in this case, so just back
-			 * out and wait to allocate a bigger one.
-			 */
-			shared_alloc = list->shared_max + 1;
-			rcu_read_unlock();
-			kfree(shared);
-			shared = kcalloc(shared_alloc, sizeof(shared[0]),
-			    GFP_KERNEL);
-			if (shared == NULL)
-				return -ENOMEM;
-			goto top;
-		}
-
-		/*
-		 * We got a buffer large enough.  Copy into the buffer
-		 * and record the number of elements.  Could safely use
-		 * memcpy here, because even if we race with a writer
-		 * it'll invalidate the read ticket and we'll start
-		 * over, but atomic_load in a loop will pacify kcsan.
-		 */
-		for (i = 0; i < shared_count; i++)
-			shared[i] = atomic_load_relaxed(&list->shared[i]);
-
-		/* If anything changed while we were copying, restart.  */
-		if (!dma_resv_read_valid(robj, &ticket))
-			goto restart;
+	ret = snapshot(obj, usage, &n, &fences, NULL);
+	if (ret)
+		return ret;
+	if (n == 0) {
+		kfree(fences);
+		fences = NULL;
 	}
-
-	/* If there is an exclusive fence, grab it.  */
-	KASSERT(fence == NULL);
-	if (!dma_resv_get_excl_reader(robj, &fence, &ticket))
-		goto restart;
-
-	/*
-	 * Try to get a reference to all of the shared fences.
-	 */
-	for (i = 0; i < shared_count; i++) {
-		if (dma_fence_get_rcu(atomic_load_relaxed(&shared[i])) == NULL)
-			goto put_restart;
-	}
-
-	/* Success!  */
-	rcu_read_unlock();
-	KASSERT(shared_count <= shared_alloc);
-	KASSERT(shared_alloc == 0 || shared_count < shared_alloc);
-	KASSERT(shared_alloc <= UINT_MAX);
-	if (fencep) {
-		*fencep = fence;
-	} else if (fence) {
-		if (shared_count) {
-			shared[shared_count++] = fence;
-		} else {
-			shared = kmalloc(sizeof(shared[0]), GFP_KERNEL);
-			shared[0] = fence;
-			shared_count = 1;
-		}
-	}
-	*nsharedp = shared_count;
-	*sharedp = shared;
+	*nump = n;
+	*fencesp = fences;
 	return 0;
+}
 
-put_restart:
-	/* Back out.  */
-	while (i --> 0) {
-		dma_fence_put(shared[i]);
-		shared[i] = NULL; /* paranoia */
+/*
+ * dma_resv_get_singleton(obj, usage, &fence)
+ *
+ *	Return in *fence one fence that signals when all of obj's fences
+ *	with usage at most `usage' have: NULL if there are none, the
+ *	fence itself if there is one, else a new fence array.  Caller
+ *	must dma_fence_put the result.  Returns 0 or -ENOMEM.
+ */
+int
+dma_resv_get_singleton(struct dma_resv *obj, enum dma_resv_usage usage,
+    struct dma_fence **fencep)
+{
+	struct dma_fence_array *array;
+	struct dma_fence **fences;
+	unsigned n, i;
+	int ret;
+
+	ret = dma_resv_get_fences(obj, usage, &n, &fences);
+	if (ret)
+		return ret;
+
+	if (n == 0) {
+		*fencep = NULL;
+		return 0;
 	}
-	if (fence) {
-		dma_fence_put(fence);
-		fence = NULL;
+	if (n == 1) {
+		*fencep = fences[0];
+		kfree(fences);
+		return 0;
 	}
 
-restart:
-	KASSERT(fence == NULL);
-	rcu_read_unlock();
-	goto top;
+	/* The array takes over fences[] and the references in it.  */
+	array = dma_fence_array_create(n, fences, dma_fence_context_alloc(1),
+	    1, false);
+	if (array == NULL) {
+		for (i = 0; i < n; i++)
+			dma_fence_put(fences[i]);
+		kfree(fences);
+		return -ENOMEM;
+	}
+	*fencep = &array->base;
+	return 0;
 }
 
 /*
  * dma_resv_copy_fences(dst, src)
  *
- *	Copy the exclusive fence and all the shared fences from src to
- *	dst.
- *
- *	Caller must have dst locked.
+ *	Make dst's fences a copy of src's unsignalled ones (all usages),
+ *	dropping dst's old fences.  Caller must hold dst's lock; src is
+ *	read without its lock.  Returns 0 or -ENOMEM.
  */
 int
-dma_resv_copy_fences(struct dma_resv *dst_robj,
-    const struct dma_resv *src_robj)
+dma_resv_copy_fences(struct dma_resv *dst, struct dma_resv *src)
 {
-	const struct dma_resv_list *src_list;
-	struct dma_resv_list *dst_list = NULL;
-	struct dma_resv_list *old_list;
-	struct dma_fence *fence = NULL;
-	struct dma_fence *old_fence;
-	uint32_t shared_count, i;
-	struct dma_resv_read_ticket read_ticket;
-	struct dma_resv_write_ticket write_ticket;
+	struct dma_resv_list *new = NULL, *old;
+	struct dma_fence **fences;
+	enum dma_resv_usage *usages;
+	unsigned n, i;
+	int ret;
 
-	KASSERT(dma_resv_held(dst_robj));
+	dma_resv_assert_held(dst);
 
-top:	KASSERT(fence == NULL);
+	ret = snapshot(src, DMA_RESV_USAGE_BOOKKEEP, &n, &fences, &usages);
+	if (ret)
+		return ret;
 
-	/* Enter an RCU read section and get a read ticket.  */
-	rcu_read_lock();
-	dma_resv_read_begin(src_robj, &read_ticket);
-
-	/* Get the shared list.  */
-	if (!dma_resv_get_shared_reader(src_robj, &src_list, &shared_count,
-		&read_ticket))
-		goto restart;
-	if (src_list) {
-		/* Allocate a new list, if necessary.  */
-		if (dst_list == NULL)
-			dst_list = objlist_tryalloc(shared_count);
-		if (dst_list == NULL || dst_list->shared_max < shared_count) {
-			rcu_read_unlock();
-			if (dst_list) {
-				objlist_free(dst_list);
-				dst_list = NULL;
-			}
-			dst_list = objlist_alloc(shared_count);
-			dst_list->shared_count = 0; /* paranoia */
-			goto top;
+	if (n != 0) {
+		new = list_alloc(n);
+		if (new == NULL) {
+			for (i = 0; i < n; i++)
+				dma_fence_put(fences[i]);
+			ret = -ENOMEM;
+			goto out;
 		}
-
-		/* Copy over all fences that are not yet signalled.  */
-		dst_list->shared_count = 0;
-		for (i = 0; i < shared_count; i++) {
-			KASSERT(fence == NULL);
-			fence = atomic_load_relaxed(&src_list->shared[i]);
-			if ((fence = dma_fence_get_rcu(fence)) == NULL)
-				goto restart;
-			if (dma_fence_is_signaled(fence)) {
-				dma_fence_put(fence);
-				fence = NULL;
-				continue;
-			}
-			dst_list->shared[dst_list->shared_count++] = fence;
-			fence = NULL;
-		}
-
-		/* If anything changed while we were copying, restart.  */
-		if (!dma_resv_read_valid(src_robj, &read_ticket))
-			goto restart;
+		for (i = 0; i < n; i++)
+			new->table[i] = entry_pack(fences[i], usages[i]);
+		new->num_fences = n;
 	}
 
-	/* Get the exclusive fence.  */
-	KASSERT(fence == NULL);
-	if (!dma_resv_get_excl_reader(src_robj, &fence, &read_ticket))
-		goto restart;
-
-	/* All done with src; exit the RCU read section.  */
-	rcu_read_unlock();
-
-	/*
-	 * We now have a snapshot of the shared and exclusive fences of
-	 * src_robj and we have acquired references to them so they
-	 * won't go away.  Transfer them over to dst_robj, releasing
-	 * references to any that were there.
-	 */
-
-	/* Get the old shared and exclusive fences, if any.  */
-	old_list = dst_robj->fence;
-	old_fence = dst_robj->fence_excl;
-
-	/*
-	 * Begin an update.  Implies membar_producer for dst_list and
-	 * fence.
-	 */
-	dma_resv_write_begin(dst_robj, &write_ticket);
-
-	/* Replace the fences.  */
-	atomic_store_relaxed(&dst_robj->fence, dst_list);
-	atomic_store_relaxed(&dst_robj->fence_excl, fence);
-
-	/* Commit the update.  */
-	dma_resv_write_commit(dst_robj, &write_ticket);
-
-	/* Release the old exclusive fence, if any.  */
-	if (old_fence) {
-		dma_fence_put(old_fence);
-		old_fence = NULL; /* paranoia */
+	old = dma_resv_list_locked(dst);
+	atomic_store_release(&dst->fences, new);
+	if (old != NULL) {
+		list_put_fences(old);
+		list_defer_free(old);
 	}
 
-	/* Release any old shared fences.  */
-	if (old_list) {
-		for (i = old_list->shared_count; i --> 0;) {
-			dma_fence_put(old_list->shared[i]);
-			old_list->shared[i] = NULL; /* paranoia */
-		}
-		objlist_free(old_list);
-		old_list = NULL; /* paranoia */
-	}
-
-	/* Success!  */
-	return 0;
-
-restart:
-	KASSERT(fence == NULL);
-	rcu_read_unlock();
-	if (dst_list) {
-		for (i = dst_list->shared_count; i --> 0;) {
-			dma_fence_put(dst_list->shared[i]);
-			dst_list->shared[i] = NULL; /* paranoia */
-		}
-		/* reuse dst_list allocation for the next attempt */
-	}
-	goto top;
+out:	kfree(fences);
+	kfree(usages);
+	return ret;
 }
 
 /*
- * dma_resv_test_signaled_rcu(robj, shared)
+ * dma_resv_test_signaled(obj, usage)
  *
- *	If shared is true, test whether all of the shared fences are
- *	signalled, or if there are none, test whether the exclusive
- *	fence is signalled.  If shared is false, test only whether the
- *	exclusive fence is signalled.
- *
- *	XXX Why does this _not_ test the exclusive fence if shared is
- *	true only if there are no shared fences?  This makes no sense.
+ *	True if every fence of obj with usage at most `usage' has
+ *	signalled.  Needs no lock.
  */
 bool
-dma_resv_test_signaled_rcu(const struct dma_resv *robj,
-    bool shared)
+dma_resv_test_signaled(struct dma_resv *obj, enum dma_resv_usage usage)
 {
-	struct dma_resv_read_ticket ticket;
-	const struct dma_resv_list *list;
-	struct dma_fence *fence = NULL;
-	uint32_t i, shared_count;
+	struct dma_resv_iter cursor;
+	struct dma_fence *fence;
 	bool signaled = true;
 
-top:	KASSERT(fence == NULL);
-
-	/* Enter an RCU read section and get a read ticket.  */
-	rcu_read_lock();
-	dma_resv_read_begin(robj, &ticket);
-
-	/* If shared is requested and there is a shared list, test it.  */
-	if (shared) {
-		if (!dma_resv_get_shared_reader(robj, &list, &shared_count,
-			&ticket))
-			goto restart;
-	} else {
-		list = NULL;
-		shared_count = 0;
+	dma_resv_iter_begin(&cursor, obj, usage);
+	dma_resv_for_each_fence_unlocked(&cursor, fence) {
+		/* The iterator only yields unsignalled fences.  */
+		signaled = false;
+		break;
 	}
-	if (list != NULL) {
-		/*
-		 * For each fence, if it is going away, restart.
-		 * Otherwise, acquire a reference to it to test whether
-		 * it is signalled.  Stop if we find any that is not
-		 * signalled.
-		 */
-		for (i = 0; i < shared_count; i++) {
-			KASSERT(fence == NULL);
-			fence = atomic_load_relaxed(&list->shared[i]);
-			if ((fence = dma_fence_get_rcu(fence)) == NULL)
-				goto restart;
-			signaled &= dma_fence_is_signaled(fence);
-			dma_fence_put(fence);
-			fence = NULL;
-			if (!signaled)
-				goto out;
-		}
+	dma_resv_iter_end(&cursor);
 
-		/* If anything changed while we were testing, restart.  */
-		if (!dma_resv_read_valid(robj, &ticket))
-			goto restart;
-	}
-	if (shared_count)
-		goto out;
-
-	/* If there is an exclusive fence, test it.  */
-	KASSERT(fence == NULL);
-	if (!dma_resv_get_excl_reader(robj, &fence, &ticket))
-		goto restart;
-	if (fence != NULL) {
-		/* Test whether it is signalled.  If no, stop.  */
-		signaled &= dma_fence_is_signaled(fence);
-		dma_fence_put(fence);
-		fence = NULL;
-		if (!signaled)
-			goto out;
-	}
-
-out:	KASSERT(fence == NULL);
-	rcu_read_unlock();
 	return signaled;
-
-restart:
-	KASSERT(fence == NULL);
-	rcu_read_unlock();
-	goto top;
 }
 
 /*
- * dma_resv_wait_timeout_rcu(robj, shared, intr, timeout)
+ * dma_resv_wait_timeout(obj, usage, intr, timeout)
  *
- *	If shared is true, wait for all of the shared fences to be
- *	signalled, or if there are none, wait for the exclusive fence
- *	to be signalled.  If shared is false, wait only for the
- *	exclusive fence to be signalled.  If timeout is zero, don't
- *	wait, only test.
- *
- *	XXX Why does this _not_ wait for the exclusive fence if shared
- *	is true only if there are no shared fences?  This makes no
- *	sense.
+ *	Wait for every fence of obj with usage at most `usage', for up to
+ *	timeout ticks in total.  Needs no lock.  Returns the time left
+ *	(> 0) on success -- 1 if timeout was 0 and all were signalled --,
+ *	0 on timeout, or -ERESTARTSYS if intr and interrupted.
  */
 long
-dma_resv_wait_timeout_rcu(const struct dma_resv *robj,
-    bool shared, bool intr, unsigned long timeout)
+dma_resv_wait_timeout(struct dma_resv *obj, enum dma_resv_usage usage,
+    bool intr, unsigned long timeout)
 {
-	struct dma_resv_read_ticket ticket;
-	const struct dma_resv_list *list;
-	struct dma_fence *fence = NULL;
-	uint32_t i, shared_count;
-	long ret;
+	struct dma_resv_iter cursor;
+	struct dma_fence *fence;
+	long ret = timeout ? (long)MIN(timeout, (unsigned long)LONG_MAX) : 1;
 
-	if (timeout == 0)
-		return dma_resv_test_signaled_rcu(robj, shared);
-
-top:	KASSERT(fence == NULL);
-
-	/* Enter an RCU read section and get a read ticket.  */
-	rcu_read_lock();
-	dma_resv_read_begin(robj, &ticket);
-
-	/* If shared is requested and there is a shared list, wait on it.  */
-	if (shared) {
-		if (!dma_resv_get_shared_reader(robj, &list, &shared_count,
-			&ticket))
-			goto restart;
-	} else {
-		list = NULL;
-		shared_count = 0;
+	dma_resv_iter_begin(&cursor, obj, usage);
+	dma_resv_for_each_fence_unlocked(&cursor, fence) {
+		ret = dma_fence_wait_timeout(fence, intr, ret);
+		if (ret <= 0)
+			break;
 	}
-	if (list != NULL) {
-		/*
-		 * For each fence, if it is going away, restart.
-		 * Otherwise, acquire a reference to it to test whether
-		 * it is signalled.  Stop and wait if we find any that
-		 * is not signalled.
-		 */
-		for (i = 0; i < shared_count; i++) {
-			KASSERT(fence == NULL);
-			fence = atomic_load_relaxed(&list->shared[i]);
-			if ((fence = dma_fence_get_rcu(fence)) == NULL)
-				goto restart;
-			if (!dma_fence_is_signaled(fence))
-				goto wait;
-			dma_fence_put(fence);
-			fence = NULL;
-		}
+	dma_resv_iter_end(&cursor);
 
-		/* If anything changed while we were testing, restart.  */
-		if (!dma_resv_read_valid(robj, &ticket))
-			goto restart;
-	}
-	if (shared_count)
-		goto out;
-
-	/* If there is an exclusive fence, test it.  */
-	KASSERT(fence == NULL);
-	if (!dma_resv_get_excl_reader(robj, &fence, &ticket))
-		goto restart;
-	if (fence != NULL) {
-		/* Test whether it is signalled.  If no, wait.  */
-		if (!dma_fence_is_signaled(fence))
-			goto wait;
-		dma_fence_put(fence);
-		fence = NULL;
-	}
-
-out:	/* Success!  Return the number of ticks left.  */
-	rcu_read_unlock();
-	KASSERT(fence == NULL);
-	return timeout;
-
-restart:
-	KASSERT(fence == NULL);
-	rcu_read_unlock();
-	goto top;
-
-wait:
-	/*
-	 * Exit the RCU read section, wait for it, and release the
-	 * fence when we're done.  If we time out or fail, bail.
-	 * Otherwise, go back to the top.
-	 */
-	KASSERT(fence != NULL);
-	rcu_read_unlock();
-	ret = dma_fence_wait_timeout(fence, intr, timeout);
-	dma_fence_put(fence);
-	fence = NULL;
-	if (ret <= 0)
-		return ret;
-	KASSERT(ret <= timeout);
-	timeout = ret;
-	goto top;
+	return ret;
 }
 
 /*
- * dma_resv_poll_init(rpoll, lock)
+ * dma_resv_describe(obj, seq)
+ *
+ *	Describe obj's fences for debugfs.  NetBSD has no debugfs, so
+ *	there is nothing to write to.
+ */
+void
+dma_resv_describe(struct dma_resv *obj, struct seq_file *seq)
+{
+
+	(void)obj;
+	(void)seq;
+}
+
+/*
+ * dma_resv_poll_init(rpoll)
  *
  *	Initialize reservation poll state.
  */
@@ -1253,10 +846,8 @@ dma_resv_poll_fini(struct dma_resv_poll *rpoll)
  *
  *	Callback to notify a reservation poll that a fence has
  *	completed.  Notify any waiters and allow the next poller to
- *	claim the callback.
- *
- *	If one thread is waiting for the exclusive fence only, and we
- *	spuriously notify them about a shared fence, tough.
+ *	claim the callback.  Waiters for other events may be woken
+ *	spuriously; they will poll again.
  */
 static void
 dma_resv_poll_cb(struct dma_fence *fence, struct dma_fence_cb *fcb)
@@ -1271,201 +862,122 @@ dma_resv_poll_cb(struct dma_fence *fence, struct dma_fence_cb *fcb)
 }
 
 /*
- * dma_resv_do_poll(robj, events, rpoll)
+ * First unsignalled fence of obj with usage at most `usage', with a
+ * reference, or NULL if there is none.
+ */
+static struct dma_fence *
+first_unsignaled(struct dma_resv *obj, enum dma_resv_usage usage)
+{
+	struct dma_resv_iter cursor;
+	struct dma_fence *fence;
+
+	dma_resv_iter_begin(&cursor, obj, usage);
+	fence = dma_resv_iter_first_unlocked(&cursor);
+	cursor.fence = NULL;	/* keep the reference for the caller */
+	dma_resv_iter_end(&cursor);
+
+	return fence;
+}
+
+/*
+ * dma_resv_do_poll(obj, events, rpoll)
  *
  *	Poll for reservation object events using the reservation poll
  *	state in rpoll:
  *
- *	- POLLOUT	wait for all fences shared and exclusive
- *	- POLLIN	wait for the exclusive fence
+ *	- POLLIN	ready to read: writers' fences (WRITE) are done
+ *	- POLLOUT	ready to write: all readers' and writers' fences
+ *			(READ) are done
  *
- *	Return the subset of events in events that are ready.  If any
- *	are requested but not ready, arrange to be notified with
- *	selnotify when they are.
+ *	Return the subset of events in events that are ready.  If none
+ *	is ready, arrange to be notified with selnotify when one might
+ *	be: a single fence callback per rpoll is shared by all pollers;
+ *	whoever claims it installs it on an unsignalled fence.
  */
 int
-dma_resv_do_poll(const struct dma_resv *robj, int events,
+dma_resv_do_poll(struct dma_resv *obj, int events,
     struct dma_resv_poll *rpoll)
 {
-	struct dma_resv_read_ticket ticket;
-	const struct dma_resv_list *list;
 	struct dma_fence *fence = NULL;
-	uint32_t i, shared_count;
 	int revents;
 	bool recorded = false;	/* curlwp is on the selq */
 	bool claimed = false;	/* we claimed the callback */
 	bool callback = false;	/* we requested a callback */
 
-	/*
-	 * Start with the maximal set of events that could be ready.
-	 * We will eliminate the events that are definitely not ready
-	 * as we go at the same time as we add callbacks to notify us
-	 * that they may be ready.
-	 */
-	revents = events & (POLLIN|POLLOUT);
-	if (revents == 0)
+	events &= POLLIN|POLLOUT;
+	if (events == 0)
 		return 0;
 
 top:	KASSERT(fence == NULL);
-
-	/* Enter an RCU read section and get a read ticket.  */
-	rcu_read_lock();
-	dma_resv_read_begin(robj, &ticket);
-
-	/* If we want to wait for all fences, get the shared list.  */
-	if (events & POLLOUT) {
-		if (!dma_resv_get_shared_reader(robj, &list, &shared_count,
-			&ticket))
-			goto restart;
-	} else {
-		list = NULL;
-		shared_count = 0;
+	revents = 0;
+	if (events & POLLIN) {
+		fence = first_unsignaled(obj, DMA_RESV_USAGE_WRITE);
+		if (fence == NULL)
+			revents |= POLLIN;
 	}
-	if (list != NULL) do {
-		/*
-		 * For each fence, if it is going away, restart.
-		 * Otherwise, acquire a reference to it to test whether
-		 * it is signalled.  Stop and request a callback if we
-		 * find any that is not signalled.
-		 */
-		for (i = 0; i < shared_count; i++) {
-			KASSERT(fence == NULL);
-			fence = atomic_load_relaxed(&list->shared[i]);
-			if ((fence = dma_fence_get_rcu(fence)) == NULL)
-				goto restart;
-			if (!dma_fence_is_signaled(fence)) {
-				dma_fence_put(fence);
-				fence = NULL;
-				break;
-			}
-			dma_fence_put(fence);
-			fence = NULL;
-		}
+	if (events & POLLOUT) {
+		struct dma_fence *f = first_unsignaled(obj,
+		    DMA_RESV_USAGE_READ);
 
-		/* If all shared fences have been signalled, move on.  */
-		if (i == shared_count)
-			break;
+		if (f == NULL)
+			revents |= POLLOUT;
+		else if (fence == NULL)
+			fence = f;
+		else
+			dma_fence_put(f);
+	}
 
-		/* Put ourselves on the selq if we haven't already.  */
-		if (!recorded)
-			goto record;
-
-		/*
-		 * If someone else claimed the callback, or we already
-		 * requested it, we're guaranteed to be notified, so
-		 * assume the event is not ready.
-		 */
-		if (!claimed || callback) {
-			revents &= ~POLLOUT;
-			break;
-		}
-
-		/*
-		 * Otherwise, find the first fence that is not
-		 * signalled, request the callback, and clear POLLOUT
-		 * from the possible ready events.  If they are all
-		 * signalled, leave POLLOUT set; we will simulate the
-		 * callback later.
-		 */
-		for (i = 0; i < shared_count; i++) {
-			KASSERT(fence == NULL);
-			fence = atomic_load_relaxed(&list->shared[i]);
-			if ((fence = dma_fence_get_rcu(fence)) == NULL)
-				goto restart;
-			if (!dma_fence_add_callback(fence, &rpoll->rp_fcb,
-				dma_resv_poll_cb)) {
-				dma_fence_put(fence);
-				fence = NULL;
-				revents &= ~POLLOUT;
-				callback = true;
-				break;
-			}
-			dma_fence_put(fence);
-			fence = NULL;
-		}
-	} while (0);
-
-	/* We always wait for at least the exclusive fence, so get it.  */
-	KASSERT(fence == NULL);
-	if (!dma_resv_get_excl_reader(robj, &fence, &ticket))
-		goto restart;
-	if (fence != NULL) do {
-		/*
-		 * Test whether it is signalled.  If not, stop and
-		 * request a callback.
-		 */
-		if (dma_fence_is_signaled(fence))
-			break;
-
-		/* Put ourselves on the selq if we haven't already.  */
-		if (!recorded) {
-			dma_fence_put(fence);
-			fence = NULL;
-			goto record;
-		}
-
-		/*
-		 * If someone else claimed the callback, or we already
-		 * requested it, we're guaranteed to be notified, so
-		 * assume the event is not ready.
-		 */
-		if (!claimed || callback) {
-			revents = 0;
-			break;
-		}
-
-		/*
-		 * Otherwise, try to request the callback, and clear
-		 * all possible ready events.  If the fence has been
-		 * signalled in the interim, leave the events set; we
-		 * will simulate the callback later.
-		 */
-		if (!dma_fence_add_callback(fence, &rpoll->rp_fcb,
-			dma_resv_poll_cb)) {
-			revents = 0;
-			callback = true;
-			break;
-		}
-	} while (0);
-	if (fence != NULL) {
+	if (revents != 0 || fence == NULL) {
+		/* Something is ready; no need to wait.  */
 		dma_fence_put(fence);
 		fence = NULL;
+		goto out;
 	}
 
-	/* All done reading the fences.  */
-	rcu_read_unlock();
+	/* Nothing ready.  Put ourselves on the selq, then look again.  */
+	if (!recorded) {
+		dma_fence_put(fence);
+		fence = NULL;
+		mutex_enter(&rpoll->rp_lock);
+		selrecord(curlwp, &rpoll->rp_selq);
+		if (!rpoll->rp_claimed)
+			claimed = rpoll->rp_claimed = true;
+		mutex_exit(&rpoll->rp_lock);
+		recorded = true;
+		goto top;
+	}
 
+	/*
+	 * If someone else holds the callback, they will notify us.
+	 * Otherwise request it on this fence; if the fence signalled
+	 * meanwhile, look again.
+	 */
 	if (claimed && !callback) {
+		if (dma_fence_add_callback(fence, &rpoll->rp_fcb,
+			dma_resv_poll_cb) == 0) {
+			callback = true;
+		} else {
+			dma_fence_put(fence);
+			fence = NULL;
+			goto top;
+		}
+	}
+	dma_fence_put(fence);
+	fence = NULL;
+
+out:	if (claimed && !callback) {
 		/*
-		 * We claimed the callback but we didn't actually
-		 * request it because a fence was signalled while we
-		 * were claiming it.  Call it ourselves now.  The
-		 * callback doesn't use the fence nor rely on holding
-		 * any of the fence locks, so this is safe.
+		 * We claimed the callback but did not install it, because
+		 * something became ready.  Release it, waking other
+		 * pollers so one of them can claim it.
 		 */
 		dma_resv_poll_cb(NULL, &rpoll->rp_fcb);
 	}
 	return revents;
-
-restart:
-	KASSERT(fence == NULL);
-	rcu_read_unlock();
-	goto top;
-
-record:
-	KASSERT(fence == NULL);
-	rcu_read_unlock();
-	mutex_enter(&rpoll->rp_lock);
-	selrecord(curlwp, &rpoll->rp_selq);
-	if (!rpoll->rp_claimed)
-		claimed = rpoll->rp_claimed = true;
-	mutex_exit(&rpoll->rp_lock);
-	recorded = true;
-	goto top;
 }
 
 /*
- * dma_resv_kqfilter(robj, kn, rpoll)
+ * dma_resv_kqfilter(obj, kn, rpoll)
  *
  *	Kqueue filter for reservation objects.  Currently not
  *	implemented because the logic to implement it is nontrivial,
@@ -1473,8 +985,8 @@ record:
  *	dangerous to add never-tested complex code paths to the kernel.
  */
 int
-dma_resv_kqfilter(const struct dma_resv *robj,
-    struct knote *kn, struct dma_resv_poll *rpoll)
+dma_resv_kqfilter(struct dma_resv *obj, struct knote *kn,
+    struct dma_resv_poll *rpoll)
 {
 
 	return EINVAL;
