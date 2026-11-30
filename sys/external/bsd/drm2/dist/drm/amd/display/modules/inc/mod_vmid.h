@@ -1,5 +1,3 @@
-/*	$NetBSD: mod_vmid.h,v 1.2 2021/12/18 23:45:07 riastradh Exp $	*/
-
 /*
  * Copyright 2019 Advanced Micro Devices, Inc.
  *

@@ -1,5 +1,3 @@
-/*	$NetBSD: user.h,v 1.3 2021/12/18 23:45:35 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVKM_DMA_USER_H__
 #define __NVKM_DMA_USER_H__

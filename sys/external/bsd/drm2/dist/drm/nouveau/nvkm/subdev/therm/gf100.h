@@ -1,5 +1,3 @@
-/*	$NetBSD: gf100.h,v 1.2 2021/12/18 23:45:41 riastradh Exp $	*/
-
 /*
  * Copyright 2018 Red Hat Inc.
  *

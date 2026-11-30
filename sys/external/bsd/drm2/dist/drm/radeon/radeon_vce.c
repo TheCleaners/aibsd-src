@@ -1,5 +1,3 @@
-/*	$NetBSD: radeon_vce.c,v 1.5 2021/12/18 23:45:43 riastradh Exp $	*/
-
 /*
  * Copyright 2013 Advanced Micro Devices, Inc.
  * All Rights Reserved.
@@ -27,9 +25,6 @@
  * Authors: Christian König <christian.koenig@amd.com>
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: radeon_vce.c,v 1.5 2021/12/18 23:45:43 riastradh Exp $");
-
 #include <linux/firmware.h>
 #include <linux/module.h>
 
@@ -50,44 +45,6 @@ MODULE_FIRMWARE(FIRMWARE_TAHITI);
 MODULE_FIRMWARE(FIRMWARE_BONAIRE);
 
 static void radeon_vce_idle_work_handler(struct work_struct *work);
-
-#ifdef __NetBSD__		/* XXX Ugh!  */
-static bool
-scan_2dec_uint(const char **sp, char delim, unsigned int *uintp)
-{
-	u_int val = 0, n;
-	char c;
-
-	for (n = 0; n < 2; n++) {
-		c = *(*sp)++;
-		if (!isdigit((unsigned char)c))
-			return false;
-		if (n != 0)
-			val *= 10;
-		val += (c - '0');
-		if (*(*sp) == delim)
-			break;
-	}
-	if (*(*sp) != delim)
-		return false;
-
-	(*sp)++;
-	*uintp = val;
-	return true;
-}
-
-static bool
-scan_2dec_u8(const char **sp, char delim, uint8_t *u8p)
-{
-	unsigned int val;
-
-	if (!scan_2dec_uint(sp, delim, &val))
-		return false;
-
-	*u8p = (uint8_t)val;
-	return true;
-}
-#endif
 
 /**
  * radeon_vce_init - allocate memory, load vce firmware
@@ -111,7 +68,6 @@ int radeon_vce_init(struct radeon_device *rdev)
 	case CHIP_TAHITI:
 	case CHIP_PITCAIRN:
 	case CHIP_VERDE:
-	case CHIP_OLAND:
 	case CHIP_ARUBA:
 		fw_name = FIRMWARE_TAHITI;
 		break;
@@ -130,7 +86,7 @@ int radeon_vce_init(struct radeon_device *rdev)
 
 	r = request_firmware(&rdev->vce_fw, fw_name, rdev->dev);
 	if (r) {
-		dev_err(rdev->dev, "radeon_vce: Can't load firmware \"%s\"\n",
+		dev_err(rdev->dev, "radeon_vce: can't load firmware \"%s\"\n",
 			fw_name);
 		return r;
 	}
@@ -139,7 +95,7 @@ int radeon_vce_init(struct radeon_device *rdev)
 
 	size = rdev->vce_fw->size - strlen(fw_version) - 9;
 	c = rdev->vce_fw->data;
-	for (;size > 0; --size, ++c)
+	for (; size > 0; --size, ++c)
 		if (strncmp(c, fw_version, strlen(fw_version)) == 0)
 			break;
 
@@ -147,23 +103,14 @@ int radeon_vce_init(struct radeon_device *rdev)
 		return -EINVAL;
 
 	c += strlen(fw_version);
-#ifdef __NetBSD__
-	if (!scan_2dec_u8(&c, '.', &start))
-		return -EINVAL;
-	if (!scan_2dec_u8(&c, '.', &mid))
-		return -EINVAL;
-	if (!scan_2dec_u8(&c, ']', &end))
-		return -EINVAL;
-#else
 	if (sscanf(c, "%2hhd.%2hhd.%2hhd]", &start, &mid, &end) != 3)
 		return -EINVAL;
-#endif
 
 	/* search for feedback version */
 
 	size = rdev->vce_fw->size - strlen(fb_version) - 3;
 	c = rdev->vce_fw->data;
-	for (;size > 0; --size, ++c)
+	for (; size > 0; --size, ++c)
 		if (strncmp(c, fb_version, strlen(fb_version)) == 0)
 			break;
 
@@ -171,20 +118,16 @@ int radeon_vce_init(struct radeon_device *rdev)
 		return -EINVAL;
 
 	c += strlen(fb_version);
-#ifdef __NetBSD__
-	if (!scan_2dec_uint(&c, ']', &rdev->vce.fb_version))
-		return -EINVAL;
-#else
 	if (sscanf(c, "%2u]", &rdev->vce.fb_version) != 1)
 		return -EINVAL;
-#endif
 
-	DRM_INFO("Found VCE firmware/feedback version %hhd.%hhd.%hhd / %d!\n",
-		 start, mid, end, rdev->vce.fb_version);
+	drm_info(&rdev->ddev,
+			"Found VCE firmware/feedback version %d.%d.%d / %d!\n",
+			start, mid, end, rdev->vce.fb_version);
 
 	rdev->vce.fw_version = (start << 24) | (mid << 16) | (end << 8);
 
-	/* we can only work with this fw version for now */
+	/* we can only work with these fw versions for now */
 	if ((rdev->vce.fw_version != ((40 << 24) | (2 << 16) | (2 << 8))) &&
 	    (rdev->vce.fw_version != ((50 << 24) | (0 << 16) | (1 << 8))) &&
 	    (rdev->vce.fw_version != ((50 << 24) | (1 << 16) | (2 << 8))))
@@ -339,7 +282,7 @@ static void radeon_vce_idle_work_handler(struct work_struct *work)
  *
  * @rdev: radeon_device pointer
  *
- * Make sure VCE is powerd up when we want to use it
+ * Make sure VCE is powered up when we want to use it
  */
 void radeon_vce_note_usage(struct radeon_device *rdev)
 {
@@ -551,7 +494,7 @@ int radeon_vce_cs_reloc(struct radeon_cs_parser *p, int lo, int hi,
 	p->ib.ptr[hi] = start >> 32;
 
 	if (end <= start) {
-		DRM_ERROR("invalid reloc offset %"PRIX64"!\n", offset);
+		DRM_ERROR("invalid reloc offset %llX!\n", offset);
 		return -EINVAL;
 	}
 	if ((end - start) < size) {
@@ -571,7 +514,7 @@ int radeon_vce_cs_reloc(struct radeon_cs_parser *p, int lo, int hi,
  * @allocated: allocated a new handle?
  *
  * Validates the handle and return the found session index or -EINVAL
- * we we don't have another free session index.
+ * we don't have another free session index.
  */
 static int radeon_vce_validate_handle(struct radeon_cs_parser *p,
 				      uint32_t handle, bool *allocated)
@@ -615,7 +558,7 @@ int radeon_vce_cs_parse(struct radeon_cs_parser *p)
 {
 	int session_idx = -1;
 	bool destroyed = false, created = false, allocated = false;
-	uint32_t tmp, handle = 0;
+	uint32_t tmp = 0, handle = 0;
 	uint32_t *size = &tmp;
 	int i, r = 0;
 

@@ -1,5 +1,3 @@
-/*	$NetBSD: ummu.h,v 1.2 2021/12/18 23:45:41 riastradh Exp $	*/
-
 #ifndef __NVKM_UMMU_H__
 #define __NVKM_UMMU_H__
 #define nvkm_ummu(p) container_of((p), struct nvkm_ummu, object)

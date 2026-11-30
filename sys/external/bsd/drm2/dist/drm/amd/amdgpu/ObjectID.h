@@ -1,5 +1,3 @@
-/*	$NetBSD: ObjectID.h,v 1.3 2021/12/18 23:44:58 riastradh Exp $	*/
-
 /*
 * Copyright 2006-2007 Advanced Micro Devices, Inc.  
 *
@@ -121,6 +119,7 @@
 #define CONNECTOR_OBJECT_ID_eDP                   0x14
 #define CONNECTOR_OBJECT_ID_MXM                   0x15
 #define CONNECTOR_OBJECT_ID_LVDS_eDP              0x16
+#define CONNECTOR_OBJECT_ID_USBC                  0x17
 
 /* deleted */
 

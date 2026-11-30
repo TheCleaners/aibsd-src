@@ -1,7 +1,6 @@
-/*	$NetBSD: kfd_module.c,v 1.3 2021/12/18 23:44:59 riastradh Exp $	*/
-
+// SPDX-License-Identifier: GPL-2.0 OR MIT
 /*
- * Copyright 2014 Advanced Micro Devices, Inc.
+ * Copyright 2014-2022 Advanced Micro Devices, Inc.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
  * copy of this software and associated documentation files (the "Software"),
@@ -21,9 +20,6 @@
  * ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
  * OTHER DEALINGS IN THE SOFTWARE.
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: kfd_module.c,v 1.3 2021/12/18 23:44:59 riastradh Exp $");
 
 #include <linux/sched.h>
 #include <linux/device.h>
@@ -75,13 +71,15 @@ err_create_wq:
 err_topology:
 	kfd_chardev_exit();
 err_ioctl:
+	pr_err("KFD is disabled due to module initialization failure\n");
 	return err;
 }
 
 static void kfd_exit(void)
 {
-	kfd_debugfs_fini();
+	kfd_cleanup_processes();
 	kfd_process_destroy_wq();
+	kfd_debugfs_fini();
 	kfd_procfs_shutdown();
 	kfd_topology_shutdown();
 	kfd_chardev_exit();

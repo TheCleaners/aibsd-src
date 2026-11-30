@@ -1,12 +1,7 @@
-/*	$NetBSD: igt_atomic.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 // SPDX-License-Identifier: MIT
 /*
  * Copyright © 2018 Intel Corporation
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: igt_atomic.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $");
 
 #include <linux/preempt.h>
 #include <linux/bottom_half.h>

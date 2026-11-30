@@ -1,13 +1,8 @@
-/*	$NetBSD: mock_timeline.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 /*
  * SPDX-License-Identifier: MIT
  *
  * Copyright © 2017-2018 Intel Corporation
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: mock_timeline.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $");
 
 #include "../intel_timeline.h"
 

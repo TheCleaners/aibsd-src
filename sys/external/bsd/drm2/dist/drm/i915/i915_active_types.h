@@ -1,5 +1,3 @@
-/*	$NetBSD: i915_active_types.h,v 1.3 2021/12/19 11:52:07 riastradh Exp $	*/
-
 /*
  * SPDX-License-Identifier: MIT
  *
@@ -17,29 +15,18 @@
 #include <linux/rcupdate.h>
 #include <linux/workqueue.h>
 
-#include <drm/drm_wait_netbsd.h> /* XXX */
-
-#include "i915_utils.h"
-
 struct i915_active_fence {
 	struct dma_fence __rcu *fence;
 	struct dma_fence_cb cb;
-	struct llist_node llist;
 };
 
 struct active_node;
-
-#define I915_ACTIVE_MAY_SLEEP BIT(0)
-
-#define __i915_active_call __aligned(4)
-#define i915_active_may_sleep(fn) ptr_pack_bits(&(fn), I915_ACTIVE_MAY_SLEEP, 2)
 
 struct i915_active {
 	atomic_t count;
 	struct mutex mutex;
 
 	spinlock_t tree_lock;
-	drm_waitqueue_t tree_wq;
 	struct active_node *cache;
 	struct rb_root tree;
 

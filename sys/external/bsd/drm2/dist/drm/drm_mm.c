@@ -1,5 +1,3 @@
-/*	$NetBSD: drm_mm.c,v 1.20 2022/09/01 11:48:59 riastradh Exp $	*/
-
 /**************************************************************************
  *
  * Copyright 2006 Tungsten Graphics, Inc., Bismarck, ND., USA.
@@ -44,9 +42,6 @@
  * Thomas Hellström <thomas-at-tungstengraphics-dot-com>
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: drm_mm.c,v 1.20 2022/09/01 11:48:59 riastradh Exp $");
-
 #include <linux/export.h>
 #include <linux/interval_tree_generic.h>
 #include <linux/seq_file.h>
@@ -54,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_mm.c,v 1.20 2022/09/01 11:48:59 riastradh Exp $"
 #include <linux/stacktrace.h>
 
 #include <drm/drm_mm.h>
+#include <drm/drm_print.h>
 
 /**
  * DOC: Overview
@@ -123,8 +119,6 @@ static noinline void save_stack(struct drm_mm_node *node)
 static void show_leaks(struct drm_mm *mm)
 {
 	struct drm_mm_node *node;
-	unsigned long *entries;
-	unsigned int nr_entries;
 	char *buf;
 
 	buf = kmalloc(BUFSZ, GFP_KERNEL);
@@ -133,14 +127,13 @@ static void show_leaks(struct drm_mm *mm)
 
 	list_for_each_entry(node, drm_mm_nodes(mm), node_list) {
 		if (!node->stack) {
-			DRM_ERROR("node [%08"PRIx64" + %08"PRIx64"]: unknown owner\n",
+			DRM_ERROR("node [%08llx + %08llx]: unknown owner\n",
 				  node->start, node->size);
 			continue;
 		}
 
-		nr_entries = stack_depot_fetch(node->stack, &entries);
-		stack_trace_snprint(buf, BUFSZ, entries, nr_entries, 0);
-		DRM_ERROR("node [%08"PRIx64" + %08"PRIx64"]: inserted at\n%s",
+		stack_depot_snprint(node->stack, buf, BUFSZ, 0);
+		DRM_ERROR("node [%08llx + %08llx]: inserted at\n%s",
 			  node->start, node->size, buf);
 	}
 
@@ -157,31 +150,18 @@ static void show_leaks(struct drm_mm *mm) { }
 #define START(node) ((node)->start)
 #define LAST(node)  ((node)->start + (node)->size - 1)
 
-#ifndef __NetBSD__
 INTERVAL_TREE_DEFINE(struct drm_mm_node, rb,
 		     u64, __subtree_last,
-		     START, LAST, static inline, drm_mm_interval_tree)
-#endif
+		     START, LAST, static inline __maybe_unused, drm_mm_interval_tree)
 
 struct drm_mm_node *
-__drm_mm_interval_first(const struct drm_mm *mm_const, u64 start, u64 last)
+__drm_mm_interval_first(const struct drm_mm *mm, u64 start, u64 last)
 {
-	struct drm_mm *mm = __UNCONST(mm_const);
-#ifdef __NetBSD__
-	struct drm_mm_node *node;
-	list_for_each_entry(node, &mm->head_node.node_list, node_list) {
-		if (start <= LAST(node) && START(node) <= last)
-			return node;
-	}
-	return &mm->head_node;
-#else
 	return drm_mm_interval_tree_iter_first((struct rb_root_cached *)&mm->interval_tree,
 					       start, last) ?: (struct drm_mm_node *)&mm->head_node;
-#endif
 }
 EXPORT_SYMBOL(__drm_mm_interval_first);
 
-#ifndef __NetBSD__
 static void drm_mm_interval_tree_add_node(struct drm_mm_node *hole_node,
 					  struct drm_mm_node *node)
 {
@@ -229,68 +209,6 @@ static void drm_mm_interval_tree_add_node(struct drm_mm_node *hole_node,
 	rb_insert_augmented_cached(&node->rb, &mm->interval_tree, leftmost,
 				   &drm_mm_interval_tree_augment);
 }
-#endif
-
-#ifdef __NetBSD__
-
-static int
-compare_hole_addrs(void *cookie, const void *va, const void *vb)
-{
-	const struct drm_mm_node *a = va, *b = vb;
-	const u64 aa = __drm_mm_hole_node_start(a);
-	const u64 ba = __drm_mm_hole_node_start(b);
-
-	KASSERTMSG((aa == ba ||
-		aa + a->hole_size <= ba ||
-		aa >= ba + b->hole_size),
-	    "overlapping holes: [0x%"PRIx64", 0x%"PRIx64"),"
-	    " [0x%"PRIx64", 0x%"PRIx64")",
-	    aa, aa + a->hole_size,
-	    ba, ba + b->hole_size);
-	if (aa < ba)
-		return -1;
-	if (aa > ba)
-		return +1;
-	return 0;
-}
-
-static int
-compare_hole_addr_key(void *cookie, const void *vn, const void *vk)
-{
-	const struct drm_mm_node *n = vn;
-	const u64 a = __drm_mm_hole_node_start(n);
-	const u64 *k = vk;
-
-	if (a < *k)
-		return -1;
-	if (a + n->hole_size >= *k) /* allows range lookups */
-		return +1;
-	return 0;
-}
-
-static const rb_tree_ops_t holes_addr_rb_ops = {
-	.rbto_compare_nodes = compare_hole_addrs,
-	.rbto_compare_key = compare_hole_addr_key,
-	.rbto_node_offset = offsetof(struct drm_mm_node, rb_hole_addr),
-};
-
-#else
-
-#define RB_INSERT(root, member, expr) do { \
-	struct rb_node **link = &root.rb_node, *rb = NULL; \
-	u64 x = expr(node); \
-	while (*link) { \
-		rb = *link; \
-		if (x < expr(rb_entry(rb, struct drm_mm_node, member))) \
-			link = &rb->rb_left; \
-		else \
-			link = &rb->rb_right; \
-	} \
-	rb_link_node(&node->member, rb, link); \
-	rb_insert_color(&node->member, &root); \
-} while (0)
-
-#endif
 
 #define HOLE_SIZE(NODE) ((NODE)->hole_size)
 #define HOLE_ADDR(NODE) (__drm_mm_hole_node_start(NODE))
@@ -300,45 +218,9 @@ static u64 rb_to_hole_size(struct rb_node *rb)
 	return rb_entry(rb, struct drm_mm_node, rb_hole_size)->hole_size;
 }
 
-static int
-compare_hole_sizes(void *cookie, const void *va, const void *vb)
-{
-	const struct drm_mm_node *a = va, *b = vb;
-
-	if (a->hole_size > b->hole_size)
-		return -1;
-	if (a->hole_size < b->hole_size)
-		return +1;
-	return (a < b ? -1 : a > b ? +1 : 0);
-}
-
-static int
-compare_hole_size_key(void *cookie, const void *vn, const void *vk)
-{
-	const struct drm_mm_node *n = vn;
-	const u64 *k = vk;
-
-	if (n->hole_size > *k)
-		return -1;
-	if (n->hole_size < *k)
-		return +1;
-	return 0;
-}
-
-static const rb_tree_ops_t holes_size_rb_ops = {
-	.rbto_compare_nodes = compare_hole_sizes,
-	.rbto_compare_key = compare_hole_size_key,
-	.rbto_node_offset = offsetof(struct drm_mm_node, rb_hole_size),
-};
-
 static void insert_hole_size(struct rb_root_cached *root,
 			     struct drm_mm_node *node)
 {
-#ifdef __NetBSD__
-	struct drm_mm_node *collision __diagused;
-	collision = rb_tree_insert_node(&root->rb_root.rbr_tree, node);
-	KASSERT(collision == node);
-#else
 	struct rb_node **link = &root->rb_root.rb_node, *rb = NULL;
 	u64 x = node->hole_size;
 	bool first = true;
@@ -355,7 +237,31 @@ static void insert_hole_size(struct rb_root_cached *root,
 
 	rb_link_node(&node->rb_hole_size, rb, link);
 	rb_insert_color_cached(&node->rb_hole_size, root, first);
-#endif
+}
+
+RB_DECLARE_CALLBACKS_MAX(static, augment_callbacks,
+			 struct drm_mm_node, rb_hole_addr,
+			 u64, subtree_max_hole, HOLE_SIZE)
+
+static void insert_hole_addr(struct rb_root *root, struct drm_mm_node *node)
+{
+	struct rb_node **link = &root->rb_node, *rb_parent = NULL;
+	u64 start = HOLE_ADDR(node), subtree_max_hole = node->subtree_max_hole;
+	struct drm_mm_node *parent;
+
+	while (*link) {
+		rb_parent = *link;
+		parent = rb_entry(rb_parent, struct drm_mm_node, rb_hole_addr);
+		if (parent->subtree_max_hole < subtree_max_hole)
+			parent->subtree_max_hole = subtree_max_hole;
+		if (start < HOLE_ADDR(parent))
+			link = &parent->rb_hole_addr.rb_left;
+		else
+			link = &parent->rb_hole_addr.rb_right;
+	}
+
+	rb_link_node(&node->rb_hole_addr, rb_parent, link);
+	rb_insert_augmented(&node->rb_hole_addr, root, &augment_callbacks);
 }
 
 static void add_hole(struct drm_mm_node *node)
@@ -364,16 +270,11 @@ static void add_hole(struct drm_mm_node *node)
 
 	node->hole_size =
 		__drm_mm_hole_node_end(node) - __drm_mm_hole_node_start(node);
+	node->subtree_max_hole = node->hole_size;
 	DRM_MM_BUG_ON(!drm_mm_hole_follows(node));
 
 	insert_hole_size(&mm->holes_size, node);
-#ifdef __NetBSD__
-	struct drm_mm_node *collision __diagused;
-	collision = rb_tree_insert_node(&mm->holes_addr.rbr_tree, node);
-	KASSERT(collision == node);
-#else
-	RB_INSERT(mm->holes_addr, rb_hole_addr, HOLE_ADDR);
-#endif
+	insert_hole_addr(&mm->holes_addr, node);
 
 	list_add(&node->hole_stack, &mm->hole_stack);
 }
@@ -384,8 +285,10 @@ static void rm_hole(struct drm_mm_node *node)
 
 	list_del(&node->hole_stack);
 	rb_erase_cached(&node->rb_hole_size, &node->mm->holes_size);
-	rb_erase(&node->rb_hole_addr, &node->mm->holes_addr);
+	rb_erase_augmented(&node->rb_hole_addr, &node->mm->holes_addr,
+			   &augment_callbacks);
 	node->hole_size = 0;
+	node->subtree_max_hole = 0;
 
 	DRM_MM_BUG_ON(drm_mm_hole_follows(node));
 }
@@ -400,21 +303,8 @@ static inline struct drm_mm_node *rb_hole_addr_to_node(struct rb_node *rb)
 	return rb_entry_safe(rb, struct drm_mm_node, rb_hole_addr);
 }
 
-static inline u64 rb_hole_size(struct rb_node *rb)
-{
-	return rb_entry(rb, struct drm_mm_node, rb_hole_size)->hole_size;
-}
-
 static struct drm_mm_node *best_hole(struct drm_mm *mm, u64 size)
 {
-#ifdef __NetBSD__
-	struct drm_mm_node *best;
-
-	best = rb_tree_find_node_leq(&mm->holes_size.rb_root.rbr_tree, &size);
-	KASSERT(best == NULL || size <= best->hole_size);
-
-	return best;
-#else
 	struct rb_node *rb = mm->holes_size.rb_root.rb_node;
 	struct drm_mm_node *best = NULL;
 
@@ -431,20 +321,23 @@ static struct drm_mm_node *best_hole(struct drm_mm *mm, u64 size)
 	} while (rb);
 
 	return best;
-#endif
 }
 
-static struct drm_mm_node *find_hole(struct drm_mm *mm, u64 addr)
+static bool usable_hole_addr(struct rb_node *rb, u64 size)
 {
-#ifdef __NetBSD__
-	struct rb_node *rb = mm->holes_addr.rbr_tree.rbt_root;
-#else
+	return rb && rb_hole_addr_to_node(rb)->subtree_max_hole >= size;
+}
+
+static struct drm_mm_node *find_hole_addr(struct drm_mm *mm, u64 addr, u64 size)
+{
 	struct rb_node *rb = mm->holes_addr.rb_node;
-#endif
 	struct drm_mm_node *node = NULL;
 
 	while (rb) {
 		u64 hole_start;
+
+		if (!usable_hole_addr(rb, size))
+			break;
 
 		node = rb_hole_addr_to_node(rb);
 		hole_start = __drm_mm_hole_node_start(node);
@@ -471,10 +364,10 @@ first_hole(struct drm_mm *mm,
 		return best_hole(mm, size);
 
 	case DRM_MM_INSERT_LOW:
-		return find_hole(mm, start);
+		return find_hole_addr(mm, start, size);
 
 	case DRM_MM_INSERT_HIGH:
-		return find_hole(mm, end);
+		return find_hole_addr(mm, end, size);
 
 	case DRM_MM_INSERT_EVICT:
 		return list_first_entry_or_null(&mm->hole_stack,
@@ -483,33 +376,57 @@ first_hole(struct drm_mm *mm,
 	}
 }
 
+/**
+ * DECLARE_NEXT_HOLE_ADDR - macro to declare next hole functions
+ * @name: name of function to declare
+ * @first: first rb member to traverse (either rb_left or rb_right).
+ * @last: last rb member to traverse (either rb_right or rb_left).
+ *
+ * This macro declares a function to return the next hole of the addr rb tree.
+ * While traversing the tree we take the searched size into account and only
+ * visit branches with potential big enough holes.
+ */
+
+#define DECLARE_NEXT_HOLE_ADDR(name, first, last)			\
+static struct drm_mm_node *name(struct drm_mm_node *entry, u64 size)	\
+{									\
+	struct rb_node *parent, *node = &entry->rb_hole_addr;		\
+									\
+	if (!entry || RB_EMPTY_NODE(node))				\
+		return NULL;						\
+									\
+	if (usable_hole_addr(node->first, size)) {			\
+		node = node->first;					\
+		while (usable_hole_addr(node->last, size))		\
+			node = node->last;				\
+		return rb_hole_addr_to_node(node);			\
+	}								\
+									\
+	while ((parent = rb_parent(node)) && node == parent->first)	\
+		node = parent;						\
+									\
+	return rb_hole_addr_to_node(parent);				\
+}
+
+DECLARE_NEXT_HOLE_ADDR(next_hole_high_addr, rb_left, rb_right)
+DECLARE_NEXT_HOLE_ADDR(next_hole_low_addr, rb_right, rb_left)
+
 static struct drm_mm_node *
 next_hole(struct drm_mm *mm,
 	  struct drm_mm_node *node,
+	  u64 size,
 	  enum drm_mm_insert_mode mode)
 {
 	switch (mode) {
 	default:
 	case DRM_MM_INSERT_BEST:
-#ifdef __NetBSD__
-		return RB_TREE_PREV(&mm->holes_size.rb_root.rbr_tree, node);
-#else
 		return rb_hole_size_to_node(rb_prev(&node->rb_hole_size));
-#endif
 
 	case DRM_MM_INSERT_LOW:
-#ifdef __NetBSD__
-		return RB_TREE_NEXT(&mm->holes_addr.rbr_tree, node);
-#else
-		return rb_hole_addr_to_node(rb_next(&node->rb_hole_addr));
-#endif
+		return next_hole_low_addr(node, size);
 
 	case DRM_MM_INSERT_HIGH:
-#ifdef __NetBSD__
-		return RB_TREE_PREV(&mm->holes_addr.rbr_tree, node);
-#else
-		return rb_hole_addr_to_node(rb_prev(&node->rb_hole_addr));
-#endif
+		return next_hole_high_addr(node, size);
 
 	case DRM_MM_INSERT_EVICT:
 		node = list_next_entry(node, hole_stack);
@@ -533,17 +450,17 @@ next_hole(struct drm_mm *mm,
  */
 int drm_mm_reserve_node(struct drm_mm *mm, struct drm_mm_node *node)
 {
-	u64 end = node->start + node->size;
 	struct drm_mm_node *hole;
 	u64 hole_start, hole_end;
 	u64 adj_start, adj_end;
+	u64 end;
 
 	end = node->start + node->size;
 	if (unlikely(end <= node->start))
 		return -ENOSPC;
 
 	/* Find the relevant hole to add our node to */
-	hole = find_hole(mm, node->start);
+	hole = find_hole_addr(mm, node->start, 0);
 	if (!hole)
 		return -ENOSPC;
 
@@ -560,9 +477,7 @@ int drm_mm_reserve_node(struct drm_mm *mm, struct drm_mm_node *node)
 
 	__set_bit(DRM_MM_NODE_ALLOCATED_BIT, &node->flags);
 	list_add(&node->node_list, &hole->node_list);
-#ifndef __NetBSD__
 	drm_mm_interval_tree_add_node(hole, node);
-#endif
 	node->hole_size = 0;
 
 	rm_hole(hole);
@@ -625,7 +540,7 @@ int drm_mm_insert_node_in_range(struct drm_mm * const mm,
 	remainder_mask = is_power_of_2(alignment) ? alignment - 1 : 0;
 	for (hole = first_hole(mm, range_start, range_end, size, mode);
 	     hole;
-	     hole = once ? NULL : next_hole(mm, hole, mode)) {
+	     hole = once ? NULL : next_hole(mm, hole, size, mode)) {
 		u64 hole_start = __drm_mm_hole_node_start(hole);
 		u64 hole_end = hole_start + hole->hole_size;
 		u64 adj_start, adj_end;
@@ -681,9 +596,7 @@ int drm_mm_insert_node_in_range(struct drm_mm * const mm,
 
 		__set_bit(DRM_MM_NODE_ALLOCATED_BIT, &node->flags);
 		list_add(&node->node_list, &hole->node_list);
-#ifndef __NetBSD__
 		drm_mm_interval_tree_add_node(hole, node);
-#endif
 
 		rm_hole(hole);
 		if (adj_start > hole_start)
@@ -699,7 +612,7 @@ int drm_mm_insert_node_in_range(struct drm_mm * const mm,
 }
 EXPORT_SYMBOL(drm_mm_insert_node_in_range);
 
-static inline bool drm_mm_node_scanned_block(const struct drm_mm_node *node)
+static inline __maybe_unused bool drm_mm_node_scanned_block(const struct drm_mm_node *node)
 {
 	return test_bit(DRM_MM_NODE_SCANNED_BIT, &node->flags);
 }
@@ -725,11 +638,7 @@ void drm_mm_remove_node(struct drm_mm_node *node)
 	if (drm_mm_hole_follows(node))
 		rm_hole(node);
 
-#ifdef __NetBSD__
-	__USE(mm);
-#else
 	drm_mm_interval_tree_remove(node, &mm->interval_tree);
-#endif
 	list_del(&node->node_list);
 
 	if (drm_mm_hole_follows(prev_node))
@@ -739,43 +648,6 @@ void drm_mm_remove_node(struct drm_mm_node *node)
 	clear_bit_unlock(DRM_MM_NODE_ALLOCATED_BIT, &node->flags);
 }
 EXPORT_SYMBOL(drm_mm_remove_node);
-
-/**
- * drm_mm_replace_node - move an allocation from @old to @new
- * @old: drm_mm_node to remove from the allocator
- * @new: drm_mm_node which should inherit @old's allocation
- *
- * This is useful for when drivers embed the drm_mm_node structure and hence
- * can't move allocations by reassigning pointers. It's a combination of remove
- * and insert with the guarantee that the allocation start will match.
- */
-void drm_mm_replace_node(struct drm_mm_node *old, struct drm_mm_node *new)
-{
-	struct drm_mm *mm = old->mm;
-
-	DRM_MM_BUG_ON(!drm_mm_node_allocated(old));
-
-	*new = *old;
-
-	__set_bit(DRM_MM_NODE_ALLOCATED_BIT, &new->flags);
-	list_replace(&old->node_list, &new->node_list);
-#ifndef __NetBSD__
-	rb_replace_node_cached(&old->rb, &new->rb, &mm->interval_tree);
-#endif
-
-	if (drm_mm_hole_follows(old)) {
-		list_replace(&old->hole_stack, &new->hole_stack);
-		rb_replace_node_cached(&old->rb_hole_size,
-				       &new->rb_hole_size,
-				       &mm->holes_size);
-		rb_replace_node(&old->rb_hole_addr,
-				&new->rb_hole_addr,
-				&mm->holes_addr);
-	}
-
-	clear_bit_unlock(DRM_MM_NODE_ALLOCATED_BIT, &old->flags);
-}
-EXPORT_SYMBOL(drm_mm_replace_node);
 
 /**
  * DOC: lru scan roster
@@ -791,7 +663,7 @@ EXPORT_SYMBOL(drm_mm_replace_node);
  * interfaces. First a scan operation needs to be initialized with
  * drm_mm_scan_init() or drm_mm_scan_init_with_range(). The driver adds
  * objects to the roster, probably by walking an LRU list, but this can be
- * freely implemented. Eviction candiates are added using
+ * freely implemented. Eviction candidates are added using
  * drm_mm_scan_add_block() until a suitable hole is found or there are no
  * further evictable objects. Eviction roster metadata is tracked in &struct
  * drm_mm_scan.
@@ -1061,15 +933,9 @@ void drm_mm_init(struct drm_mm *mm, u64 start, u64 size)
 	mm->color_adjust = NULL;
 
 	INIT_LIST_HEAD(&mm->hole_stack);
-#ifdef __NetBSD__
-	/* XXX interval tree */
-	rb_tree_init(&mm->holes_size.rb_root.rbr_tree, &holes_size_rb_ops);
-	rb_tree_init(&mm->holes_addr.rbr_tree, &holes_addr_rb_ops);
-#else
 	mm->interval_tree = RB_ROOT_CACHED;
 	mm->holes_size = RB_ROOT_CACHED;
 	mm->holes_addr = RB_ROOT;
-#endif
 
 	/* Clever trick to avoid a special case in the free hole tracking. */
 	INIT_LIST_HEAD(&mm->head_node.node_list);
@@ -1080,6 +946,10 @@ void drm_mm_init(struct drm_mm *mm, u64 start, u64 size)
 	add_hole(&mm->head_node);
 
 	mm->scan_active = 0;
+
+#ifdef CONFIG_DRM_DEBUG_MM
+	stack_depot_init();
+#endif
 }
 EXPORT_SYMBOL(drm_mm_init);
 
@@ -1105,7 +975,7 @@ static u64 drm_mm_dump_hole(struct drm_printer *p, const struct drm_mm_node *ent
 	size = entry->hole_size;
 	if (size) {
 		start = drm_mm_hole_node_start(entry);
-		drm_printf(p, "%#018"PRIx64"-%#018"PRIx64": %"PRIu64": free\n",
+		drm_printf(p, "%#018llx-%#018llx: %llu: free\n",
 			   start, start + size, size);
 	}
 
@@ -1124,14 +994,14 @@ void drm_mm_print(const struct drm_mm *mm, struct drm_printer *p)
 	total_free += drm_mm_dump_hole(p, &mm->head_node);
 
 	drm_mm_for_each_node(entry, mm) {
-		drm_printf(p, "%#018"PRIx64"-%#018"PRIx64": %"PRIu64": used\n", entry->start,
+		drm_printf(p, "%#018llx-%#018llx: %llu: used\n", entry->start,
 			   entry->start + entry->size, entry->size);
 		total_used += entry->size;
 		total_free += drm_mm_dump_hole(p, entry);
 	}
 	total = total_free + total_used;
 
-	drm_printf(p, "total: %"PRIu64", used %"PRIu64" free %"PRIu64"\n", total,
+	drm_printf(p, "total: %llu, used %llu free %llu\n", total,
 		   total_used, total_free);
 }
 EXPORT_SYMBOL(drm_mm_print);

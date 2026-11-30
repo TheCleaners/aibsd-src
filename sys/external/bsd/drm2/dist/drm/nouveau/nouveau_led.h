@@ -1,5 +1,3 @@
-/*	$NetBSD: nouveau_led.h,v 1.3 2021/12/19 10:50:13 riastradh Exp $	*/
-
 /*
  * Copyright 2015 Martin Peres
  *
@@ -29,14 +27,12 @@
 
 #include "nouveau_drv.h"
 
-struct led_classdev;
+#include <linux/leds.h>
 
 struct nouveau_led {
 	struct drm_device *dev;
 
-#if IS_REACHABLE(CONFIG_LEDS_CLASS)
 	struct led_classdev led;
-#endif
 };
 
 static inline struct nouveau_led *

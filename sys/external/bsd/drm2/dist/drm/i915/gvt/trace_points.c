@@ -1,5 +1,3 @@
-/*	$NetBSD: trace_points.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 /*
  * Copyright(c) 2011-2016 Intel Corporation. All rights reserved.
  *
@@ -30,10 +28,9 @@
  *
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: trace_points.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $");
-
 #ifndef __CHECKER__
 #define CREATE_TRACE_POINTS
+
 #include "trace.h"
+
 #endif

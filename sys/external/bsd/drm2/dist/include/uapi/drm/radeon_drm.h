@@ -1,5 +1,3 @@
-/*	$NetBSD: radeon_drm.h,v 1.2 2021/12/18 23:45:46 riastradh Exp $	*/
-
 /* radeon_drm.h -- Public header for the radeon driver -*- linux-c -*-
  *
  * Copyright 2000 Precision Insight, Inc., Cedar Park, Texas.

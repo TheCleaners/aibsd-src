@@ -1,5 +1,3 @@
-/*	$NetBSD: gf100.fuc3.h,v 1.3 2021/12/18 23:45:34 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 static uint32_t gf100_ce_data[] = {
 /* 0x0000: ctx_object */

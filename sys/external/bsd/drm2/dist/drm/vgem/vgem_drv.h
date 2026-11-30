@@ -1,5 +1,3 @@
-/*	$NetBSD: vgem_drv.h,v 1.3 2021/12/18 23:45:44 riastradh Exp $	*/
-
 /*
  * Copyright © 2012 Intel Corporation
  * Copyright © 2014 The Chromium OS Authors
@@ -39,17 +37,6 @@
 struct vgem_file {
 	struct idr fence_idr;
 	struct mutex fence_mutex;
-};
-
-#define to_vgem_bo(x) container_of(x, struct drm_vgem_gem_object, base)
-struct drm_vgem_gem_object {
-	struct drm_gem_object base;
-
-	struct page **pages;
-	unsigned int pages_pin_count;
-	struct mutex pages_lock;
-
-	struct sg_table *table;
 };
 
 int vgem_fence_open(struct vgem_file *file);

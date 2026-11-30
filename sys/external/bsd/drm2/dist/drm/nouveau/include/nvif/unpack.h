@@ -1,5 +1,3 @@
-/*	$NetBSD: unpack.h,v 1.4 2021/12/18 23:45:33 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVIF_UNPACK_H__
 #define __NVIF_UNPACK_H__

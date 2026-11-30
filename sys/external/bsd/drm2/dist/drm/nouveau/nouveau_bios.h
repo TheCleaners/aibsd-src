@@ -1,5 +1,3 @@
-/*	$NetBSD: nouveau_bios.h,v 1.5 2021/12/18 23:45:32 riastradh Exp $	*/
-
 /*
  * Copyright 2007-2008 Nouveau Project
  *
@@ -50,6 +48,7 @@ struct bit_entry {
 
 int bit_table(struct drm_device *, u8 id, struct bit_entry *);
 
+#include <subdev/bios.h>
 #include <subdev/bios/dcb.h>
 #include <subdev/bios/conn.h>
 

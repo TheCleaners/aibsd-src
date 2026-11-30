@@ -1,5 +1,3 @@
-/*	$NetBSD: xen_drm_front_cfg.c,v 1.2 2021/12/18 23:45:45 riastradh Exp $	*/
-
 // SPDX-License-Identifier: GPL-2.0 OR MIT
 
 /*
@@ -9,9 +7,6 @@
  *
  * Author: Oleksandr Andrushchenko <oleksandr_andrushchenko@epam.com>
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: xen_drm_front_cfg.c,v 1.2 2021/12/18 23:45:45 riastradh Exp $");
 
 #include <linux/device.h>
 

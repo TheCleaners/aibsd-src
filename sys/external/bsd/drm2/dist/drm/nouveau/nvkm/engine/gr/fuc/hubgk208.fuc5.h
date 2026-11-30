@@ -1,5 +1,3 @@
-/*	$NetBSD: hubgk208.fuc5.h,v 1.3 2021/12/18 23:45:36 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 static uint32_t gk208_grhub_data[] = {
 /* 0x0000: hub_mmio_list_head */

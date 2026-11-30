@@ -1,5 +1,3 @@
-/*	$NetBSD: drm_rect.c,v 1.4 2021/12/19 01:15:00 riastradh Exp $	*/
-
 /*
  * Copyright (C) 2011-2013 Intel Corporation
  *
@@ -23,13 +21,9 @@
  * SOFTWARE.
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: drm_rect.c,v 1.4 2021/12/19 01:15:00 riastradh Exp $");
-
 #include <linux/errno.h>
 #include <linux/export.h>
 #include <linux/kernel.h>
-#include <linux/math64.h>
 
 #include <drm/drm_mode.h>
 #include <drm/drm_print.h>
@@ -86,12 +80,11 @@ static u32 clip_scaled(int src, int dst, int *clip)
  * @dst: destination window rectangle
  * @clip: clip rectangle
  *
- * Clip rectangle @dst by rectangle @clip. Clip rectangle @src by the
+ * Clip rectangle @dst by rectangle @clip. Clip rectangle @src by
  * the corresponding amounts, retaining the vertical and horizontal scaling
  * factors from @src to @dst.
  *
  * RETURNS:
- *
  * %true if rectangle @dst is still visible after being clipped,
  * %false otherwise.
  */

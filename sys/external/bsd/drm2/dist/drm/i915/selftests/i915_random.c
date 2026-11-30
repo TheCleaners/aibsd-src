@@ -1,5 +1,3 @@
-/*	$NetBSD: i915_random.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 /*
  * Copyright © 2016 Intel Corporation
  *
@@ -23,9 +21,6 @@
  * IN THE SOFTWARE.
  *
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: i915_random.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $");
 
 #include <linux/bitops.h>
 #include <linux/kernel.h>

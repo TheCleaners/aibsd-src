@@ -1,5 +1,3 @@
-/*	$NetBSD: gpcgk110.fuc3.h,v 1.3 2021/12/18 23:45:36 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 static uint32_t gk110_grgpc_data[] = {
 /* 0x0000: gpc_mmio_list_head */

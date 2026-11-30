@@ -1,5 +1,3 @@
-/*	$NetBSD: dmabuf.h,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 /*
  * Copyright(c) 2017 Intel Corporation. All rights reserved.
  *
@@ -32,7 +30,12 @@
 
 #ifndef _GVT_DMABUF_H_
 #define _GVT_DMABUF_H_
-#include <linux/vfio.h>
+
+#include <linux/kref.h>
+#include <linux/types.h>
+
+struct intel_vgpu;
+struct intel_vgpu_dmabuf_obj;
 
 struct intel_vgpu_fb_info {
 	__u64 start;
@@ -50,7 +53,7 @@ struct intel_vgpu_fb_info {
 	struct intel_vgpu_dmabuf_obj *obj;
 };
 
-/**
+/*
  * struct intel_vgpu_dmabuf_obj- Intel vGPU device buffer object
  */
 struct intel_vgpu_dmabuf_obj {

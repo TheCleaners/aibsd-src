@@ -1,5 +1,3 @@
-/*	$NetBSD: gf119.fuc4.h,v 1.3 2021/12/18 23:45:41 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 static uint32_t gf119_pmu_data[] = {
 /* 0x0000: proc_kern */

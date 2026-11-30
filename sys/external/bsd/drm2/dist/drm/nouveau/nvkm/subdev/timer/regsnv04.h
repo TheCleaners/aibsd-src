@@ -1,5 +1,3 @@
-/*	$NetBSD: regsnv04.h,v 1.3 2021/12/18 23:45:42 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #define NV04_PTIMER_INTR_0      0x009100
 #define NV04_PTIMER_INTR_EN_0   0x009140

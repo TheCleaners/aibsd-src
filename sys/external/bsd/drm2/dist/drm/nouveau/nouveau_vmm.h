@@ -1,5 +1,3 @@
-/*	$NetBSD: nouveau_vmm.h,v 1.2 2021/12/18 23:45:32 riastradh Exp $	*/
-
 #ifndef __NOUVEAU_VMA_H__
 #define __NOUVEAU_VMA_H__
 #include <nvif/vmm.h>

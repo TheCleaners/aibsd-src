@@ -1,5 +1,3 @@
-/*	$NetBSD: i915_sw_fence.h,v 1.6 2021/12/19 11:36:08 riastradh Exp $	*/
-
 /*
  * SPDX-License-Identifier: MIT
  *
@@ -19,27 +17,7 @@
 
 struct completion;
 struct dma_resv;
-
-struct i915_sw_fence_waiter {
-	struct list_head entry;
-	int flags;
-	int (*func)(struct i915_sw_fence_waiter *, unsigned, int, void *);
-	void *private;
-};
-
-struct i915_sw_fence {
-	struct i915_sw_fence_queue {
-		spinlock_t lock;
-		struct list_head head;
-	} wait;
-	unsigned long flags;
-	atomic_t pending;
-	int error;
-};
-
-#define I915_SW_FENCE_CHECKED_BIT	0 /* used internally for DAG checking */
-#define I915_SW_FENCE_PRIVATE_BIT	1 /* available for use by owner */
-#define I915_SW_FENCE_MASK		(~3)
+struct i915_sw_fence;
 
 enum i915_sw_fence_notify {
 	FENCE_COMPLETE,
@@ -48,39 +26,52 @@ enum i915_sw_fence_notify {
 
 typedef int (*i915_sw_fence_notify_t)(struct i915_sw_fence *,
 				      enum i915_sw_fence_notify state);
-#define __i915_sw_fence_call __aligned(4)
+
+struct i915_sw_fence {
+	wait_queue_head_t wait;
+	i915_sw_fence_notify_t fn;
+#ifdef CONFIG_DRM_I915_SW_FENCE_CHECK_DAG
+	unsigned long flags;
+#endif
+	atomic_t pending;
+	int error;
+};
+
+#define I915_SW_FENCE_CHECKED_BIT	0 /* used internally for DAG checking */
 
 void __i915_sw_fence_init(struct i915_sw_fence *fence,
 			  i915_sw_fence_notify_t fn,
 			  const char *name,
 			  struct lock_class_key *key);
-#if IS_ENABLED(CONFIG_LOCKDEP)
+#ifdef CONFIG_LOCKDEP
 #define i915_sw_fence_init(fence, fn)				\
 do {								\
 	static struct lock_class_key __key;			\
 								\
+	BUILD_BUG_ON((fn) == NULL);				\
 	__i915_sw_fence_init((fence), (fn), #fence, &__key);	\
 } while (0)
 #else
 #define i915_sw_fence_init(fence, fn)				\
-	__i915_sw_fence_init((fence), (fn), NULL, NULL)
+do {								\
+	BUILD_BUG_ON((fn) == NULL);				\
+	__i915_sw_fence_init((fence), (fn), NULL, NULL);	\
+} while (0)
 #endif
 
 void i915_sw_fence_reinit(struct i915_sw_fence *fence);
 
+#ifdef CONFIG_DRM_I915_SW_FENCE_DEBUG_OBJECTS
 void i915_sw_fence_fini(struct i915_sw_fence *fence);
+#else
+static inline void i915_sw_fence_fini(struct i915_sw_fence *fence) {}
+#endif
 
 void i915_sw_fence_commit(struct i915_sw_fence *fence);
 
-#ifdef __NetBSD__
-int i915_sw_fence_await_sw_fence(struct i915_sw_fence *,
-				 struct i915_sw_fence *,
-				 struct i915_sw_fence_waiter *);
-#else
 int i915_sw_fence_await_sw_fence(struct i915_sw_fence *fence,
 				 struct i915_sw_fence *after,
 				 wait_queue_entry_t *wq);
-#endif
 int i915_sw_fence_await_sw_fence_gfp(struct i915_sw_fence *fence,
 				     struct i915_sw_fence *after,
 				     gfp_t gfp);
@@ -100,12 +91,11 @@ int i915_sw_fence_await_dma_fence(struct i915_sw_fence *fence,
 
 int i915_sw_fence_await_reservation(struct i915_sw_fence *fence,
 				    struct dma_resv *resv,
-				    const struct dma_fence_ops *exclude,
 				    bool write,
 				    unsigned long timeout,
 				    gfp_t gfp);
 
-void i915_sw_fence_await(struct i915_sw_fence *fence);
+bool i915_sw_fence_await(struct i915_sw_fence *fence);
 void i915_sw_fence_complete(struct i915_sw_fence *fence);
 
 static inline bool i915_sw_fence_signaled(const struct i915_sw_fence *fence)
@@ -118,14 +108,10 @@ static inline bool i915_sw_fence_done(const struct i915_sw_fence *fence)
 	return atomic_read(&fence->pending) < 0;
 }
 
-#ifdef __NetBSD__
-void i915_sw_fence_wait(struct i915_sw_fence *);
-#else
 static inline void i915_sw_fence_wait(struct i915_sw_fence *fence)
 {
 	wait_event(fence->wait, i915_sw_fence_done(fence));
 }
-#endif
 
 static inline void
 i915_sw_fence_set_error_once(struct i915_sw_fence *fence, int error)

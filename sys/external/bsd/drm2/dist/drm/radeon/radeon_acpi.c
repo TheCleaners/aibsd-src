@@ -1,5 +1,3 @@
-/*	$NetBSD: radeon_acpi.c,v 1.6 2024/04/18 23:33:15 riastradh Exp $	*/
-
 /*
  * Copyright 2012 Advanced Micro Devices, Inc.
  *
@@ -23,10 +21,8 @@
  *
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: radeon_acpi.c,v 1.6 2024/04/18 23:33:15 riastradh Exp $");
-
 #include <linux/acpi.h>
+#include <linux/backlight.h>
 #include <linux/pci.h>
 #include <linux/pm_runtime.h>
 #include <linux/power_supply.h>
@@ -35,32 +31,18 @@ __KERNEL_RCSID(0, "$NetBSD: radeon_acpi.c,v 1.6 2024/04/18 23:33:15 riastradh Ex
 #include <acpi/acpi_bus.h>
 #include <acpi/video.h>
 
-#include <drm/drm_crtc_helper.h>
 #include <drm/drm_probe_helper.h>
 
 #include "atom.h"
 #include "radeon.h"
 #include "radeon_acpi.h"
+#include "radeon_pm.h"
 
-#ifdef __NetBSD__
-#include <dev/acpi/acpi_pci.h>
-#include <dev/acpi/acpireg.h>
-#define	_COMPONENT	ACPI_DISPLAY_COMPONENT
-ACPI_MODULE_NAME("radeon_acpi")
-#include <linux/nbsd-namespace-acpi.h>
-#endif
-
-#ifndef __NetBSD__		/* XXX radeon acpi */
 #if defined(CONFIG_VGA_SWITCHEROO)
 bool radeon_atpx_dgpu_req_power_for_displays(void);
 #else
 static inline bool radeon_atpx_dgpu_req_power_for_displays(void) { return false; }
 #endif
-#endif
-
-#define ACPI_AC_CLASS           "ac_adapter"
-
-extern void radeon_pm_acpi_event_handler(struct radeon_device *rdev);
 
 struct atif_verify_interface {
 	u16 size;		/* structure size in bytes (includes size field) */
@@ -157,7 +139,7 @@ static union acpi_object *radeon_atif_call(acpi_handle handle, int function,
 	if (ACPI_FAILURE(status) && status != AE_NOT_FOUND) {
 		DRM_DEBUG_DRIVER("failed to evaluate ATIF got %s\n",
 				 acpi_format_exception(status));
-		ACPI_FREE(buffer.pointer);
+		kfree(buffer.pointer);
 		return NULL;
 	}
 
@@ -253,7 +235,7 @@ static int radeon_atif_verify_interface(acpi_handle handle,
 	radeon_atif_parse_functions(&atif->functions, output.function_bits);
 
 out:
-	ACPI_FREE(info);
+	kfree(info);
 	return err;
 }
 
@@ -316,11 +298,9 @@ out:
 	DRM_DEBUG_DRIVER("Notification %s, command code = %#x\n",
 			(n->enabled ? "enabled" : "disabled"),
 			n->command_code);
-	ACPI_FREE(info);
+	kfree(info);
 	return err;
 }
-
-#ifndef __NetBSD__		/* XXX radeon acpi */
 
 /**
  * radeon_atif_get_sbios_requests - get requested sbios event
@@ -358,7 +338,7 @@ static int radeon_atif_get_sbios_requests(acpi_handle handle,
 	count = hweight32(req->pending);
 
 out:
-	ACPI_FREE(info);
+	kfree(info);
 	return count;
 }
 
@@ -409,7 +389,6 @@ static int radeon_atif_handler(struct radeon_device *rdev,
 
 			radeon_set_backlight_level(rdev, enc, req.backlight_level);
 
-#if defined(CONFIG_BACKLIGHT_CLASS_DEVICE) || defined(CONFIG_BACKLIGHT_CLASS_DEVICE_MODULE)
 			if (rdev->is_atom_bios) {
 				struct radeon_encoder_atom_dig *dig = enc->enc_priv;
 				backlight_force_update(dig->bl_dev,
@@ -419,17 +398,15 @@ static int radeon_atif_handler(struct radeon_device *rdev,
 				backlight_force_update(dig->bl_dev,
 						       BACKLIGHT_UPDATE_HOTKEY);
 			}
-#endif
 		}
 	}
 	if (req.pending & ATIF_DGPU_DISPLAY_EVENT) {
 		if ((rdev->flags & RADEON_IS_PX) &&
 		    radeon_atpx_dgpu_req_power_for_displays()) {
-			pm_runtime_get_sync(rdev->ddev->dev);
+			pm_runtime_get_sync(rdev_to_drm(rdev)->dev);
 			/* Just fire off a uevent and let userspace tell us what to do */
-			drm_helper_hpd_irq_event(rdev->ddev);
-			pm_runtime_mark_last_busy(rdev->ddev->dev);
-			pm_runtime_put_autosuspend(rdev->ddev->dev);
+			drm_helper_hpd_irq_event(rdev_to_drm(rdev));
+			pm_runtime_put_autosuspend(rdev_to_drm(rdev)->dev);
 		}
 	}
 	/* TODO: check other events */
@@ -441,8 +418,6 @@ static int radeon_atif_handler(struct radeon_device *rdev,
 	 */
 	return NOTIFY_BAD;
 }
-
-#endif	/* __NetBSD__ */
 
 /* Call the ATCS method
  */
@@ -486,7 +461,7 @@ static union acpi_object *radeon_atcs_call(acpi_handle handle, int function,
 	if (ACPI_FAILURE(status) && status != AE_NOT_FOUND) {
 		DRM_DEBUG_DRIVER("failed to evaluate ATCS got %s\n",
 				 acpi_format_exception(status));
-		ACPI_FREE(buffer.pointer);
+		kfree(buffer.pointer);
 		return NULL;
 	}
 
@@ -552,7 +527,7 @@ static int radeon_atcs_verify_interface(acpi_handle handle,
 	radeon_atcs_parse_functions(&atcs->functions, output.function_bits);
 
 out:
-	ACPI_FREE(info);
+	kfree(info);
 	return err;
 }
 
@@ -591,17 +566,7 @@ int radeon_acpi_pcie_notify_device_ready(struct radeon_device *rdev)
 	struct radeon_atcs *atcs = &rdev->atcs;
 
 	/* Get the device handle */
-#ifdef __NetBSD__
-	const struct pci_attach_args *pa = &rdev->pdev->pd_pa;
-	struct acpi_devnode *const d =
-	    acpi_pcidev_find(pci_get_segment(pa->pa_pc),
-		pa->pa_bus, pa->pa_device, pa->pa_function);
-	if (d == NULL)
-		return -EINVAL;
-	handle = d->ad_handle;
-#else
 	handle = ACPI_HANDLE(&rdev->pdev->dev);
-#endif
 	if (!handle)
 		return -EINVAL;
 
@@ -612,7 +577,7 @@ int radeon_acpi_pcie_notify_device_ready(struct radeon_device *rdev)
 	if (!info)
 		return -EIO;
 
-	ACPI_FREE(info);
+	kfree(info);
 
 	return 0;
 }
@@ -641,17 +606,7 @@ int radeon_acpi_pcie_performance_request(struct radeon_device *rdev,
 	u32 retry = 3;
 
 	/* Get the device handle */
-#ifdef __NetBSD__
-	const struct pci_attach_args *pa = &rdev->pdev->pd_pa;
-	struct acpi_devnode *const d =
-	    acpi_pcidev_find(pci_get_segment(pa->pa_pc),
-		pa->pa_bus, pa->pa_device, pa->pa_function);
-	if (d == NULL)
-		return -EINVAL;
-	handle = d->ad_handle;
-#else
 	handle = ACPI_HANDLE(&rdev->pdev->dev);
-#endif
 	if (!handle)
 		return -EINVAL;
 
@@ -660,7 +615,7 @@ int radeon_acpi_pcie_performance_request(struct radeon_device *rdev,
 
 	atcs_input.size = sizeof(struct atcs_pref_req_input);
 	/* client id (bit 2-0: func num, 7-3: dev num, 15-8: bus num) */
-	atcs_input.client_id = rdev->pdev->devfn | (rdev->pdev->bus->number << 8);
+	atcs_input.client_id = pci_dev_id(rdev->pdev);
 	atcs_input.valid_flags_mask = ATCS_VALID_FLAGS_MASK;
 	atcs_input.flags = ATCS_WAIT_FOR_COMPLETION;
 	if (advertise)
@@ -681,14 +636,14 @@ int radeon_acpi_pcie_performance_request(struct radeon_device *rdev,
 		size = *(u16 *) info->buffer.pointer;
 		if (size < 3) {
 			DRM_INFO("ATCS buffer is too small: %zu\n", size);
-			ACPI_FREE(info);
+			kfree(info);
 			return -EINVAL;
 		}
 		size = min(sizeof(atcs_output), size);
 
 		memcpy(&atcs_output, info->buffer.pointer, size);
 
-		ACPI_FREE(info);
+		kfree(info);
 
 		switch (atcs_output.ret_val) {
 		case ATCS_REQUEST_REFUSED:
@@ -716,7 +671,6 @@ int radeon_acpi_pcie_performance_request(struct radeon_device *rdev,
  * acpi events.
  * Returns NOTIFY code
  */
-#ifndef __NetBSD__		/* XXX radeon acpi */
 static int radeon_acpi_event(struct notifier_block *nb,
 			     unsigned long val,
 			     void *data)
@@ -736,7 +690,6 @@ static int radeon_acpi_event(struct notifier_block *nb,
 	/* Check for pending SBIOS requests */
 	return radeon_atif_handler(rdev, entry);
 }
-#endif
 
 /* Call all ACPI methods here */
 /**
@@ -756,17 +709,7 @@ int radeon_acpi_init(struct radeon_device *rdev)
 	int ret;
 
 	/* Get the device handle */
-#ifdef __NetBSD__
-	const struct pci_attach_args *pa = &rdev->pdev->pd_pa;
-	struct acpi_devnode *const d =
-	    acpi_pcidev_find(pci_get_segment(pa->pa_pc),
-		pa->pa_bus, pa->pa_device, pa->pa_function);
-	if (d == NULL)
-		return -EINVAL;
-	handle = d->ad_handle;
-#else
 	handle = ACPI_HANDLE(&rdev->pdev->dev);
-#endif
 
 	/* No need to proceed if we're sure that ATIF is not supported */
 	if (!ASIC_IS_AVIVO(rdev) || !rdev->bios || !handle)
@@ -790,7 +733,7 @@ int radeon_acpi_init(struct radeon_device *rdev)
 		struct radeon_encoder *target = NULL;
 
 		/* Find the encoder controlling the brightness */
-		list_for_each_entry(tmp, &rdev->ddev->mode_config.encoder_list,
+		list_for_each_entry(tmp, &rdev_to_drm(rdev)->mode_config.encoder_list,
 				head) {
 			struct radeon_encoder *enc = to_radeon_encoder(tmp);
 
@@ -835,10 +778,8 @@ int radeon_acpi_init(struct radeon_device *rdev)
 	}
 
 out:
-#ifndef __NetBSD__		/* XXX radeon acpi */
 	rdev->acpi_nb.notifier_call = radeon_acpi_event;
 	register_acpi_notifier(&rdev->acpi_nb);
-#endif
 
 	return ret;
 }
@@ -852,7 +793,5 @@ out:
  */
 void radeon_acpi_fini(struct radeon_device *rdev)
 {
-#ifndef __NetBSD__		/* XXX radeon acpi */
 	unregister_acpi_notifier(&rdev->acpi_nb);
-#endif
 }

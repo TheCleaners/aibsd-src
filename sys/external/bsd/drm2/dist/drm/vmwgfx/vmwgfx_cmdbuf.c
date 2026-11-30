@@ -1,9 +1,7 @@
-/*	$NetBSD: vmwgfx_cmdbuf.c,v 1.7 2022/10/25 23:35:29 riastradh Exp $	*/
-
 // SPDX-License-Identifier: GPL-2.0 OR MIT
 /**************************************************************************
  *
- * Copyright 2015 VMware, Inc., Palo Alto, CA., USA
+ * Copyright 2015-2023 VMware, Inc., Palo Alto, CA., USA
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
  * copy of this software and associated documentation files (the
@@ -27,17 +25,13 @@
  *
  **************************************************************************/
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: vmwgfx_cmdbuf.c,v 1.7 2022/10/25 23:35:29 riastradh Exp $");
+#include "vmwgfx_bo.h"
+#include "vmwgfx_drv.h"
+
+#include <drm/ttm/ttm_bo.h>
 
 #include <linux/dmapool.h>
 #include <linux/pci.h>
-
-#include <drm/ttm/ttm_bo_api.h>
-
-#include "vmwgfx_drv.h"
-
-#include <linux/nbsd-namespace.h>
 
 /*
  * Size of inline command buffers. Try to make sure that a page size is a
@@ -55,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD: vmwgfx_cmdbuf.c,v 1.7 2022/10/25 23:35:29 riastradh 
  * @hw_submitted: List of command buffers submitted to hardware.
  * @preempted: List of preempted command buffers.
  * @num_hw_submitted: Number of buffers currently being processed by hardware
+ * @block_submission: Identifies a block command submission.
  */
 struct vmw_cmdbuf_context {
 	struct list_head submitted;
@@ -65,7 +60,7 @@ struct vmw_cmdbuf_context {
 };
 
 /**
- * struct vmw_cmdbuf_man: - Command buffer manager
+ * struct vmw_cmdbuf_man - Command buffer manager
  *
  * @cur_mutex: Mutex protecting the command buffer used for incremental small
  * kernel command submissions, @cur.
@@ -85,7 +80,6 @@ struct vmw_cmdbuf_context {
  * frees are protected by @lock.
  * @cmd_space: Buffer object for the command buffer space, unless we were
  * able to make a contigous coherent DMA memory allocation, @handle. Immutable.
- * @map_obj: Mapping state for @cmd_space. Immutable.
  * @map: Pointer to command buffer space. May be a mapped buffer object or
  * a contigous coherent DMA memory allocation. Immutable.
  * @cur: Command buffer for small kernel command submissions. Protected by
@@ -95,7 +89,7 @@ struct vmw_cmdbuf_context {
  * @max_hw_submitted: Max number of in-flight command buffers the device can
  * handle. Immutable.
  * @lock: Spinlock protecting command submission queues.
- * @header: Pool of DMA memory for device command buffer headers.
+ * @headers: Pool of DMA memory for device command buffer headers.
  * Internal protection.
  * @dheaders: Pool of DMA memory for device command buffer headers with trailing
  * space for inline data. Internal protection.
@@ -111,6 +105,7 @@ struct vmw_cmdbuf_context {
  * @handle: DMA address handle for the command buffer space if @using_mob is
  * false. Immutable.
  * @size: The size of the command buffer space. Immutable.
+ * @id: Monotonically increasing ID of the last cmdbuf submitted.
  * @num_contexts: Number of contexts actually enabled.
  */
 struct vmw_cmdbuf_man {
@@ -122,8 +117,7 @@ struct vmw_cmdbuf_man {
 	struct vmw_cmdbuf_context ctx[SVGA_CB_CONTEXT_MAX];
 	struct list_head error;
 	struct drm_mm mm;
-	struct ttm_buffer_object *cmd_space;
-	struct ttm_bo_kmap_obj map_obj;
+	struct vmw_bo *cmd_space;
 	u8 *map;
 	struct vmw_cmdbuf_header *cur;
 	size_t cur_pos;
@@ -132,17 +126,14 @@ struct vmw_cmdbuf_man {
 	spinlock_t lock;
 	struct dma_pool *headers;
 	struct dma_pool *dheaders;
-	drm_waitqueue_t alloc_queue;
-	drm_waitqueue_t idle_queue;
+	wait_queue_head_t alloc_queue;
+	wait_queue_head_t idle_queue;
 	bool irq_on;
 	bool using_mob;
 	bool has_pool;
-#ifdef __NetBSD__
-	bus_dmamap_t dmamap;
-	bus_dma_segment_t dmaseg;
-#endif
 	dma_addr_t handle;
 	size_t size;
+	u64 id;
 	u32 num_contexts;
 };
 
@@ -154,7 +145,7 @@ struct vmw_cmdbuf_man {
  * @cb_context: The device command buffer context.
  * @list: List head for attaching to the manager lists.
  * @node: The range manager node.
- * @handle. The DMA address of @cb_header. Handed to the device on command
+ * @handle: The DMA address of @cb_header. Handed to the device on command
  * buffer submission.
  * @cmd: Pointer to the command buffer space of this buffer.
  * @size: Size of the command buffer space of this buffer.
@@ -260,7 +251,7 @@ static void vmw_cmdbuf_header_inline_free(struct vmw_cmdbuf_header *header)
  * __vmw_cmdbuf_header_free - Free a struct vmw_cmdbuf_header  and its
  * associated structures.
  *
- * header: Pointer to the header to free.
+ * @header: Pointer to the header to free.
  *
  * For internal use. Must be called with man::lock held.
  */
@@ -276,7 +267,7 @@ static void __vmw_cmdbuf_header_free(struct vmw_cmdbuf_header *header)
 	}
 
 	drm_mm_remove_node(&header->node);
-	DRM_SPIN_WAKEUP_ALL(&man->alloc_queue, &man->lock); /* XXX */
+	wake_up_all(&man->alloc_queue);
 	if (header->cb_header)
 		dma_pool_free(man->headers, header->cb_header,
 			      header->handle);
@@ -305,7 +296,7 @@ void vmw_cmdbuf_header_free(struct vmw_cmdbuf_header *header)
 
 
 /**
- * vmw_cmbuf_header_submit: Submit a command buffer to hardware.
+ * vmw_cmdbuf_header_submit: Submit a command buffer to hardware.
  *
  * @header: The header of the buffer to submit.
  */
@@ -313,6 +304,8 @@ static int vmw_cmdbuf_header_submit(struct vmw_cmdbuf_header *header)
 {
 	struct vmw_cmdbuf_man *man = header->man;
 	u32 val;
+
+	header->cb_header->id = man->id++;
 
 	val = upper_32_bits(header->handle);
 	vmw_write(man->dev_priv, SVGA_REG_COMMAND_HIGH, val);
@@ -368,18 +361,18 @@ static void vmw_cmdbuf_ctx_submit(struct vmw_cmdbuf_man *man,
 			break;
 		}
 
-		list_del(&entry->list);
-		list_add_tail(&entry->list, &ctx->hw_submitted);
+		list_move_tail(&entry->list, &ctx->hw_submitted);
 		ctx->num_hw_submitted++;
 	}
 
 }
 
 /**
- * vmw_cmdbuf_ctx_submit: Process a command buffer context.
+ * vmw_cmdbuf_ctx_process - Process a command buffer context.
  *
  * @man: The command buffer manager.
  * @ctx: The command buffer context.
+ * @notempty: Pass back count of non-empty command submitted lists.
  *
  * Submit command buffers to hardware if possible, and process finished
  * buffers. Typically freeing them, but on preemption or error take
@@ -391,8 +384,6 @@ static void vmw_cmdbuf_ctx_process(struct vmw_cmdbuf_man *man,
 {
 	struct vmw_cmdbuf_header *entry, *next;
 
-	assert_spin_locked(&man->lock);
-
 	vmw_cmdbuf_ctx_submit(man, ctx);
 
 	list_for_each_entry_safe(entry, next, &ctx->hw_submitted, list) {
@@ -402,7 +393,7 @@ static void vmw_cmdbuf_ctx_process(struct vmw_cmdbuf_man *man,
 			break;
 
 		list_del(&entry->list);
-		DRM_SPIN_WAKEUP_ONE(&man->idle_queue, &man->lock);
+		wake_up_all(&man->idle_queue);
 		ctx->num_hw_submitted--;
 		switch (status) {
 		case SVGA_CB_STATUS_COMPLETED:
@@ -449,8 +440,6 @@ static void vmw_cmdbuf_man_process(struct vmw_cmdbuf_man *man)
 	int notempty;
 	struct vmw_cmdbuf_context *ctx;
 	int i;
-
-	assert_spin_locked(&man->lock);
 
 retry:
 	notempty = 0;
@@ -529,7 +518,7 @@ static void vmw_cmdbuf_work_func(struct work_struct *work)
 	struct vmw_cmdbuf_man *man =
 		container_of(work, struct vmw_cmdbuf_man, work);
 	struct vmw_cmdbuf_header *entry, *next;
-	uint32_t dummy;
+	uint32_t dummy = 0;
 	bool send_fence = false;
 	struct list_head restart_head[SVGA_CB_CONTEXT_MAX];
 	int i;
@@ -625,17 +614,15 @@ static void vmw_cmdbuf_work_func(struct work_struct *work)
 
 	/* Send a new fence in case one was removed */
 	if (send_fence) {
-		vmw_fifo_send_fence(man->dev_priv, &dummy);
-		spin_lock(&man->lock);
-		DRM_SPIN_WAKEUP_ALL(&man->idle_queue, &man->lock);
-		spin_unlock(&man->lock);
+		vmw_cmd_send_fence(man->dev_priv, &dummy);
+		wake_up_all(&man->idle_queue);
 	}
 
 	mutex_unlock(&man->error_mutex);
 }
 
 /**
- * vmw_cmdbuf_man idle - Check whether the command buffer manager is idle.
+ * vmw_cmdbuf_man_idle - Check whether the command buffer manager is idle.
  *
  * @man: The command buffer manager.
  * @check_preempted: Check also the preempted queue for pending command buffers.
@@ -648,19 +635,20 @@ static bool vmw_cmdbuf_man_idle(struct vmw_cmdbuf_man *man,
 	bool idle = false;
 	int i;
 
-	assert_spin_locked(&man->lock);
-
+	spin_lock(&man->lock);
 	vmw_cmdbuf_man_process(man);
 	for_each_cmdbuf_ctx(man, i, ctx) {
 		if (!list_empty(&ctx->submitted) ||
 		    !list_empty(&ctx->hw_submitted) ||
 		    (check_preempted && !list_empty(&ctx->preempted)))
-			goto out;
+			goto out_unlock;
 	}
 
 	idle = list_empty(&man->error);
 
-out:
+out_unlock:
+	spin_unlock(&man->lock);
+
 	return idle;
 }
 
@@ -737,17 +725,18 @@ int vmw_cmdbuf_idle(struct vmw_cmdbuf_man *man, bool interruptible,
 	int ret;
 
 	ret = vmw_cmdbuf_cur_flush(man, interruptible);
-	spin_lock(&man->lock);
 	vmw_generic_waiter_add(man->dev_priv,
 			       SVGA_IRQFLAG_COMMAND_BUFFER,
 			       &man->dev_priv->cmdbuf_waiters);
+
 	if (interruptible) {
-		DRM_SPIN_TIMED_WAIT_UNTIL(ret, &man->idle_queue, &man->lock,
-		    timeout, vmw_cmdbuf_man_idle(man, true));
+		ret = wait_event_interruptible_timeout
+			(man->idle_queue, vmw_cmdbuf_man_idle(man, true),
+			 timeout);
 	} else {
-		DRM_SPIN_TIMED_WAIT_NOINTR_UNTIL(ret, &man->idle_queue,
-		    &man->lock,
-		    timeout, vmw_cmdbuf_man_idle(man, true));
+		ret = wait_event_timeout
+			(man->idle_queue, vmw_cmdbuf_man_idle(man, true),
+			 timeout);
 	}
 	vmw_generic_waiter_remove(man->dev_priv,
 				  SVGA_IRQFLAG_COMMAND_BUFFER,
@@ -758,7 +747,6 @@ int vmw_cmdbuf_idle(struct vmw_cmdbuf_man *man, bool interruptible,
 		else
 			ret = 0;
 	}
-	spin_unlock(&man->lock);
 	if (ret > 0)
 		ret = 0;
 
@@ -816,7 +804,7 @@ static int vmw_cmdbuf_alloc_space(struct vmw_cmdbuf_man *man,
 {
 	struct vmw_cmdbuf_alloc_info info;
 
-	info.page_size = PAGE_ALIGN(size) >> PAGE_SHIFT;
+	info.page_size = PFN_UP(size);
 	info.node = node;
 	info.done = false;
 
@@ -830,7 +818,6 @@ static int vmw_cmdbuf_alloc_space(struct vmw_cmdbuf_man *man,
 	} else {
 		mutex_lock(&man->space_mutex);
 	}
-	spin_lock(&man->lock);
 
 	/* Try to allocate space without waiting. */
 	if (vmw_cmdbuf_try_alloc(man, &info))
@@ -843,29 +830,23 @@ static int vmw_cmdbuf_alloc_space(struct vmw_cmdbuf_man *man,
 	if (interruptible) {
 		int ret;
 
-		DRM_SPIN_WAIT_UNTIL(ret, &man->alloc_queue, &man->lock,
-		    vmw_cmdbuf_try_alloc(man, &info));
+		ret = wait_event_interruptible
+			(man->alloc_queue, vmw_cmdbuf_try_alloc(man, &info));
 		if (ret) {
 			vmw_generic_waiter_remove
 				(man->dev_priv, SVGA_IRQFLAG_COMMAND_BUFFER,
 				 &man->dev_priv->cmdbuf_waiters);
-			spin_unlock(&man->lock);
 			mutex_unlock(&man->space_mutex);
 			return ret;
 		}
 	} else {
-		int ret;
-
-		DRM_SPIN_WAIT_NOINTR_UNTIL(ret, &man->alloc_queue, &man->lock,
-		    vmw_cmdbuf_try_alloc(man, &info));
-		BUG_ON(ret);
+		wait_event(man->alloc_queue, vmw_cmdbuf_try_alloc(man, &info));
 	}
 	vmw_generic_waiter_remove(man->dev_priv,
 				  SVGA_IRQFLAG_COMMAND_BUFFER,
 				  &man->dev_priv->cmdbuf_waiters);
 
 out_unlock:
-	spin_unlock(&man->lock);
 	mutex_unlock(&man->space_mutex);
 
 	return 0;
@@ -910,7 +891,7 @@ static int vmw_cmdbuf_space_pool(struct vmw_cmdbuf_man *man,
 	header->cmd = man->map + offset;
 	if (man->using_mob) {
 		cb_hdr->flags = SVGA_CB_FLAG_MOB;
-		cb_hdr->ptr.mob.mobid = man->cmd_space->mem.start;
+		cb_hdr->ptr.mob.mobid = man->cmd_space->tbo.resource->start;
 		cb_hdr->ptr.mob.mobOffset = offset;
 	} else {
 		cb_hdr->ptr.pa = (u64)man->handle + (u64)offset;
@@ -984,7 +965,7 @@ void *vmw_cmdbuf_alloc(struct vmw_cmdbuf_man *man,
 
 	*p_header = NULL;
 
-	header = kzalloc(sizeof(*header), GFP_KERNEL);
+	header = kzalloc_obj(*header);
 	if (!header)
 		return ERR_PTR(-ENOMEM);
 
@@ -1184,6 +1165,7 @@ static int vmw_cmdbuf_send_device_command(struct vmw_cmdbuf_man *man,
  * context.
  *
  * @man: The command buffer manager.
+ * @context: Device context to pass command through.
  *
  * Synchronously sends a preempt command.
  */
@@ -1207,6 +1189,7 @@ static int vmw_cmdbuf_preempt(struct vmw_cmdbuf_man *man, u32 context)
  * context.
  *
  * @man: The command buffer manager.
+ * @context: Device context to start/stop.
  * @enable: Whether to enable or disable the context.
  *
  * Synchronously sends a device start / stop context command.
@@ -1231,21 +1214,16 @@ static int vmw_cmdbuf_startstop(struct vmw_cmdbuf_man *man, u32 context,
  *
  * @man: The command buffer manager.
  * @size: The size of the main space pool.
- * @default_size: The default size of the command buffer for small kernel
- * submissions.
  *
- * Set the size and allocate the main command buffer space pool,
- * as well as the default size of the command buffer for
- * small kernel submissions. If successful, this enables large command
- * submissions. Note that this function requires that rudimentary command
+ * Set the size and allocate the main command buffer space pool.
+ * If successful, this enables large command submissions.
+ * Note that this function requires that rudimentary command
  * submission is already available and that the MOB memory manager is alive.
  * Returns 0 on success. Negative error code on failure.
  */
-int vmw_cmdbuf_set_pool_size(struct vmw_cmdbuf_man *man,
-			     size_t size, size_t default_size)
+int vmw_cmdbuf_set_pool_size(struct vmw_cmdbuf_man *man, size_t size)
 {
 	struct vmw_private *dev_priv = man->dev_priv;
-	bool dummy;
 	int ret;
 
 	if (man->has_pool)
@@ -1253,71 +1231,34 @@ int vmw_cmdbuf_set_pool_size(struct vmw_cmdbuf_man *man,
 
 	/* First, try to allocate a huge chunk of DMA memory */
 	size = PAGE_ALIGN(size);
-#ifdef __NetBSD__
-	int error, nseg, alloced = 0,  mapped = 0, loaded = 0;
-
-	do {
-		error = bus_dmamap_create(dev_priv->dev->dmat, size, 1, size,
-		    0, BUS_DMA_ALLOCNOW|BUS_DMA_WAITOK, &man->dmamap);
-		if (error)
-			break;
-		error = bus_dmamem_alloc(dev_priv->dev->dmat, size, 1, 0,
-		    &man->dmaseg, 1, &nseg, BUS_DMA_WAITOK);
-		if (error)
-			break;
-		KASSERT(nseg == 1);
-		alloced = 1;
-		error = bus_dmamem_map(dev_priv->dev->dmat, &man->dmaseg, 1,
-		    size, (void *)&man->map, BUS_DMA_COHERENT|BUS_DMA_WAITOK);
-		if (error)
-			break;
-		mapped = 1;
-		error = bus_dmamap_load(dev_priv->dev->dmat, man->dmamap,
-		    man->map, size, NULL, BUS_DMA_WAITOK);
-		if (error)
-			break;
-		loaded = 1;
-	} while (0);
-	if (error) {
-		if (loaded)
-			bus_dmamap_unload(dev_priv->dev->dmat, man->dmamap);
-		if (mapped)
-			bus_dmamem_unmap(dev_priv->dev->dmat, man->map, size);
-		if (alloced)
-			bus_dmamem_free(dev_priv->dev->dmat, &man->dmaseg, 1);
-		if (man->dmamap)
-			bus_dmamap_destroy(dev_priv->dev->dmat, man->dmamap);
-		man->map = NULL;
-	}
-#else
-	man->map = dma_alloc_coherent(&dev_priv->dev->pdev->dev, size,
+	man->map = dma_alloc_coherent(dev_priv->drm.dev, size,
 				      &man->handle, GFP_KERNEL);
-#endif
 	if (man->map) {
 		man->using_mob = false;
 	} else {
+		struct vmw_bo_params bo_params = {
+			.domain = VMW_BO_DOMAIN_MOB,
+			.busy_domain = VMW_BO_DOMAIN_MOB,
+			.bo_type = ttm_bo_type_kernel,
+			.size = size,
+			.pin = true
+		};
 		/*
 		 * DMA memory failed. If we can have command buffers in a
 		 * MOB, try to use that instead. Note that this will
 		 * actually call into the already enabled manager, when
 		 * binding the MOB.
 		 */
-		if (!(dev_priv->capabilities & SVGA_CAP_DX))
+		if (!(dev_priv->capabilities & SVGA_CAP_DX) ||
+		    !dev_priv->has_mob)
 			return -ENOMEM;
 
-		ret = ttm_bo_create(&dev_priv->bdev, size, ttm_bo_type_device,
-				    &vmw_mob_ne_placement, 0, false,
-				    &man->cmd_space);
+		ret = vmw_bo_create(dev_priv, &bo_params, &man->cmd_space);
 		if (ret)
 			return ret;
 
-		man->using_mob = true;
-		ret = ttm_bo_kmap(man->cmd_space, 0, size >> PAGE_SHIFT,
-				  &man->map_obj);
-		if (ret)
-			goto out_no_map;
-
-		man->map = ttm_kmap_obj_virtual(&man->map_obj, &dummy);
+		man->map = vmw_bo_map_and_cache(man->cmd_space);
+		man->using_mob = man->map;
 	}
 
 	man->size = size;
@@ -1332,18 +1273,11 @@ int vmw_cmdbuf_set_pool_size(struct vmw_cmdbuf_man *man,
 	 * submissions to be able to free up space.
 	 */
 	man->default_size = VMW_CMDBUF_INLINE_SIZE;
-	DRM_INFO("Using command buffers with %s pool.\n",
+	drm_info(&dev_priv->drm,
+		 "Using command buffers with %s pool.\n",
 		 (man->using_mob) ? "MOB" : "DMA");
 
 	return 0;
-
-out_no_map:
-	if (man->using_mob) {
-		ttm_bo_put(man->cmd_space);
-		man->cmd_space = NULL;
-	}
-
-	return ret;
 }
 
 /**
@@ -1366,18 +1300,14 @@ struct vmw_cmdbuf_man *vmw_cmdbuf_man_create(struct vmw_private *dev_priv)
 	if (!(dev_priv->capabilities & SVGA_CAP_COMMAND_BUFFERS))
 		return ERR_PTR(-ENOSYS);
 
-	man = kzalloc(sizeof(*man), GFP_KERNEL);
+	man = kzalloc_obj(*man);
 	if (!man)
 		return ERR_PTR(-ENOMEM);
 
 	man->num_contexts = (dev_priv->capabilities & SVGA_CAP_HP_CMD_QUEUE) ?
 		2 : 1;
 	man->headers = dma_pool_create("vmwgfx cmdbuf",
-#ifdef __NetBSD__
-				       dev_priv->dev->dmat,
-#else
-				       &dev_priv->dev->pdev->dev,
-#endif
+				       dev_priv->drm.dev,
 				       sizeof(SVGACBHeader),
 				       64, PAGE_SIZE);
 	if (!man->headers) {
@@ -1386,11 +1316,7 @@ struct vmw_cmdbuf_man *vmw_cmdbuf_man_create(struct vmw_private *dev_priv)
 	}
 
 	man->dheaders = dma_pool_create("vmwgfx inline cmdbuf",
-#ifdef __NetBSD__
-					dev_priv->dev->dmat,
-#else
-					&dev_priv->dev->pdev->dev,
-#endif
+					dev_priv->drm.dev,
 					sizeof(struct vmw_cmdbuf_dheader),
 					64, PAGE_SIZE);
 	if (!man->dheaders) {
@@ -1407,8 +1333,8 @@ struct vmw_cmdbuf_man *vmw_cmdbuf_man_create(struct vmw_private *dev_priv)
 	mutex_init(&man->space_mutex);
 	mutex_init(&man->error_mutex);
 	man->default_size = VMW_CMDBUF_INLINE_SIZE;
-	DRM_INIT_WAITQUEUE(&man->alloc_queue, "vmwgfxaq");
-	DRM_INIT_WAITQUEUE(&man->idle_queue, "vmwgfxiq");
+	init_waitqueue_head(&man->alloc_queue);
+	init_waitqueue_head(&man->idle_queue);
 	man->dev_priv = dev_priv;
 	man->max_hw_submitted = SVGA_CB_MAX_QUEUED_PER_CONTEXT - 1;
 	INIT_WORK(&man->work, &vmw_cmdbuf_work_func);
@@ -1450,22 +1376,11 @@ void vmw_cmdbuf_remove_pool(struct vmw_cmdbuf_man *man)
 	man->has_pool = false;
 	man->default_size = VMW_CMDBUF_INLINE_SIZE;
 	(void) vmw_cmdbuf_idle(man, false, 10*HZ);
-	if (man->using_mob) {
-		(void) ttm_bo_kunmap(&man->map_obj);
-		ttm_bo_put(man->cmd_space);
-		man->cmd_space = NULL;
-	} else {
-#ifdef __NetBSD__
-		const bus_dma_tag_t dmat = man->dev_priv->dev->dmat;
-		bus_dmamap_unload(dmat, man->dmamap);
-		bus_dmamem_unmap(dmat, man->map, man->size);
-		bus_dmamem_free(dmat, &man->dmaseg, 1);
-		bus_dmamap_destroy(dmat, man->dmamap);
-#else
-		dma_free_coherent(&man->dev_priv->dev->pdev->dev,
+	if (man->using_mob)
+		vmw_bo_unreference(&man->cmd_space);
+	else
+		dma_free_coherent(man->dev_priv->drm.dev,
 				  man->size, man->map, man->handle);
-#endif
-	}
 }
 
 /**
@@ -1488,11 +1403,8 @@ void vmw_cmdbuf_man_destroy(struct vmw_cmdbuf_man *man)
 	(void) cancel_work_sync(&man->work);
 	dma_pool_destroy(man->dheaders);
 	dma_pool_destroy(man->headers);
-	DRM_DESTROY_WAITQUEUE(&man->idle_queue);
-	DRM_DESTROY_WAITQUEUE(&man->alloc_queue);
 	mutex_destroy(&man->cur_mutex);
 	mutex_destroy(&man->space_mutex);
 	mutex_destroy(&man->error_mutex);
-	spin_lock_destroy(&man->lock);
 	kfree(man);
 }

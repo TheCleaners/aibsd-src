@@ -1,5 +1,3 @@
-/*	$NetBSD: nv50_display.h,v 1.4 2021/12/19 10:48:54 riastradh Exp $	*/
-
 /*
  * Copyright (C) 2008 Maarten Maathuis.
  * All Rights Reserved.
@@ -33,4 +31,5 @@
 #include "nouveau_reg.h"
 
 int  nv50_display_create(struct drm_device *);
+
 #endif /* __NV50_DISPLAY_H__ */

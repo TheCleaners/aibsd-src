@@ -1,5 +1,3 @@
-/*	$NetBSD: hdmi.h,v 1.2 2021/12/18 23:45:35 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVKM_DISP_HDMI_H__
 #define __NVKM_DISP_HDMI_H__

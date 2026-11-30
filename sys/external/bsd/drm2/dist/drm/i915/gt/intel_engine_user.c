@@ -1,76 +1,23 @@
-/*	$NetBSD: intel_engine_user.c,v 1.5 2021/12/19 11:59:11 riastradh Exp $	*/
-
+// SPDX-License-Identifier: MIT
 /*
- * SPDX-License-Identifier: MIT
- *
  * Copyright © 2019 Intel Corporation
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: intel_engine_user.c,v 1.5 2021/12/19 11:59:11 riastradh Exp $");
 
 #include <linux/list.h>
 #include <linux/list_sort.h>
 #include <linux/llist.h>
 
+#include <drm/drm_print.h>
+
 #include "i915_drv.h"
 #include "intel_engine.h"
 #include "intel_engine_user.h"
 #include "intel_gt.h"
-
-#include <linux/nbsd-namespace.h>
-
-#ifdef __NetBSD__
-
-static int
-compare_engines(void *cookie, const void *va, const void *vb)
-{
-	const struct intel_engine_cs *csa = va;
-	const struct intel_engine_cs *csb = vb;
-
-	if (csa->uabi_class < csb->uabi_class)
-		return -1;
-	if (csa->uabi_class > csb->uabi_class)
-		return +1;
-	if (csa->uabi_instance < csb->uabi_instance)
-		return -1;
-	if (csa->uabi_instance > csb->uabi_instance)
-		return +1;
-	return 0;
-}
-
-static int
-compare_engine_key(void *cookie, const void *vn, const void *vk)
-{
-	const struct intel_engine_cs *cs = vn;
-	const u8 *k = vk;
-
-	if (cs->uabi_class < k[0])
-		return -1;
-	if (cs->uabi_class > k[0])
-		return +1;
-	if (cs->uabi_instance < k[1])
-		return -1;
-	if (cs->uabi_instance > k[1])
-		return +1;
-	return 0;
-}
-
-static const rb_tree_ops_t engine_ops = {
-	.rbto_compare_nodes = compare_engines,
-	.rbto_compare_key = compare_engine_key,
-	.rbto_node_offset = offsetof(struct intel_engine_cs, uabi_node.rbtree),
-};
-
-#endif
+#include "uc/intel_guc_submission.h"
 
 struct intel_engine_cs *
 intel_engine_lookup_user(struct drm_i915_private *i915, u8 class, u8 instance)
 {
-#ifdef __NetBSD__
-	const u8 key[2] = {class, instance};
-	return rb_tree_find_node(&i915->uabi_engines.rbr_tree, key);
-#else
 	struct rb_node *p = i915->uabi_engines.rb_node;
 
 	while (p) {
@@ -89,27 +36,31 @@ intel_engine_lookup_user(struct drm_i915_private *i915, u8 class, u8 instance)
 	}
 
 	return NULL;
-#endif
 }
 
 void intel_engine_add_user(struct intel_engine_cs *engine)
 {
-	llist_add(&engine->uabi_node.llist, &engine->i915->uabi_engines_llist);
+	llist_add(&engine->uabi_llist, &engine->i915->uabi_engines_llist);
 }
 
-static const u8 uabi_classes[] = {
+#define I915_NO_UABI_CLASS ((u16)(-1))
+
+static const u16 uabi_classes[] = {
 	[RENDER_CLASS] = I915_ENGINE_CLASS_RENDER,
 	[COPY_ENGINE_CLASS] = I915_ENGINE_CLASS_COPY,
 	[VIDEO_DECODE_CLASS] = I915_ENGINE_CLASS_VIDEO,
 	[VIDEO_ENHANCEMENT_CLASS] = I915_ENGINE_CLASS_VIDEO_ENHANCE,
+	[COMPUTE_CLASS] = I915_ENGINE_CLASS_COMPUTE,
+	[OTHER_CLASS] = I915_NO_UABI_CLASS, /* Not exposed to users, no uabi class. */
 };
 
-static int engine_cmp(void *priv, struct list_head *A, struct list_head *B)
+static int engine_cmp(void *priv, const struct list_head *A,
+		      const struct list_head *B)
 {
 	const struct intel_engine_cs *a =
-		container_of(A, typeof(*a), uabi_node.list);
+		container_of(A, typeof(*a), uabi_list);
 	const struct intel_engine_cs *b =
-		container_of(B, typeof(*b), uabi_node.list);
+		container_of(B, typeof(*b), uabi_list);
 
 	if (uabi_classes[a->class] < uabi_classes[b->class])
 		return -1;
@@ -136,8 +87,8 @@ static void sort_engines(struct drm_i915_private *i915,
 
 	llist_for_each_safe(pos, next, get_engines(i915)) {
 		struct intel_engine_cs *engine =
-			llist_entry(pos, typeof(*engine), uabi_node.llist);
-		list_add(&engine->uabi_node.list, engines);
+			container_of(pos, typeof(*engine), uabi_llist);
+		list_add(&engine->uabi_list, engines);
 	}
 	list_sort(NULL, engines, engine_cmp);
 }
@@ -162,12 +113,15 @@ static void set_scheduler_caps(struct drm_i915_private *i915)
 	for_each_uabi_engine(engine, i915) { /* all engines must agree! */
 		int i;
 
-		if (engine->schedule)
+		if (engine->sched_engine->schedule)
 			enabled |= (I915_SCHEDULER_CAP_ENABLED |
 				    I915_SCHEDULER_CAP_PRIORITY);
 		else
 			disabled |= (I915_SCHEDULER_CAP_ENABLED |
 				     I915_SCHEDULER_CAP_PRIORITY);
+
+		if (intel_uc_uses_guc_submission(&engine->gt->uc))
+			enabled |= I915_SCHEDULER_CAP_STATIC_PRIORITY_MAP;
 
 		for (i = 0; i < ARRAY_SIZE(map); i++) {
 			if (engine->flags & BIT(map[i].engine))
@@ -189,6 +143,8 @@ const char *intel_engine_class_repr(u8 class)
 		[COPY_ENGINE_CLASS] = "bcs",
 		[VIDEO_DECODE_CLASS] = "vcs",
 		[VIDEO_ENHANCEMENT_CLASS] = "vecs",
+		[OTHER_CLASS] = "other",
+		[COMPUTE_CLASS] = "ccs",
 	};
 
 	if (class >= ARRAY_SIZE(uabi_names) || !uabi_names[class])
@@ -212,6 +168,7 @@ static int legacy_ring_idx(const struct legacy_ring *ring)
 		[COPY_ENGINE_CLASS] = { BCS0, 1 },
 		[VIDEO_DECODE_CLASS] = { VCS0, I915_MAX_VCS },
 		[VIDEO_ENHANCEMENT_CLASS] = { VECS0, I915_MAX_VECS },
+		[COMPUTE_CLASS] = { CCS0, I915_MAX_CCS },
 	};
 
 	if (GEM_DEBUG_WARN_ON(ring->class >= ARRAY_SIZE(map)))
@@ -237,54 +194,59 @@ static void add_legacy_ring(struct legacy_ring *ring,
 		ring->instance++;
 }
 
+static void engine_rename(struct intel_engine_cs *engine, const char *name, u16 instance)
+{
+	char old[sizeof(engine->name)];
+
+	memcpy(old, engine->name, sizeof(engine->name));
+	scnprintf(engine->name, sizeof(engine->name), "%s%u", name, instance);
+	drm_dbg(&engine->i915->drm, "renamed %s to %s\n", old, engine->name);
+}
+
 void intel_engines_driver_register(struct drm_i915_private *i915)
 {
+	u16 name_instance, other_instance = 0;
 	struct legacy_ring ring = {};
-	u8 uabi_instances[4] = {};
 	struct list_head *it, *next;
 	struct rb_node **p, *prev;
 	LIST_HEAD(engines);
 
 	sort_engines(i915, &engines);
 
-#ifdef __NetBSD__
-	__USE(prev);
-	__USE(p);
-	rb_tree_init(&i915->uabi_engines.rbr_tree, &engine_ops);
-#else
 	prev = NULL;
 	p = &i915->uabi_engines.rb_node;
-#endif
 	list_for_each_safe(it, next, &engines) {
 		struct intel_engine_cs *engine =
-			container_of(it, typeof(*engine), uabi_node.list);
-		char old[sizeof(engine->name)];
+			container_of(it, typeof(*engine), uabi_list);
 
-		if (intel_gt_has_init_error(engine->gt))
+		if (intel_gt_has_unrecoverable_error(engine->gt))
 			continue; /* ignore incomplete engines */
 
 		GEM_BUG_ON(engine->class >= ARRAY_SIZE(uabi_classes));
 		engine->uabi_class = uabi_classes[engine->class];
+		if (engine->uabi_class == I915_NO_UABI_CLASS) {
+			name_instance = other_instance++;
+		} else {
+			GEM_BUG_ON(engine->uabi_class >=
+				   ARRAY_SIZE(i915->engine_uabi_class_count));
+			name_instance =
+				i915->engine_uabi_class_count[engine->uabi_class]++;
+		}
+		engine->uabi_instance = name_instance;
 
-		GEM_BUG_ON(engine->uabi_class >= ARRAY_SIZE(uabi_instances));
-		engine->uabi_instance = uabi_instances[engine->uabi_class]++;
+		/*
+		 * Replace the internal name with the final user and log facing
+		 * name.
+		 */
+		engine_rename(engine,
+			      intel_engine_class_repr(engine->class),
+			      name_instance);
 
-		/* Replace the internal name with the final user facing name */
-		memcpy(old, engine->name, sizeof(engine->name));
-		scnprintf(engine->name, sizeof(engine->name), "%s%u",
-			  intel_engine_class_repr(engine->class),
-			  engine->uabi_instance);
-		DRM_DEBUG_DRIVER("renamed %s to %s\n", old, engine->name);
+		if (engine->uabi_class == I915_NO_UABI_CLASS)
+			continue;
 
-#ifdef __NetBSD__
-		struct intel_engine_cs *collision __diagused;
-		collision = rb_tree_insert_node(&i915->uabi_engines.rbr_tree,
-		    engine);
-		KASSERT(collision == engine);
-#else
 		rb_link_node(&engine->uabi_node, prev, p);
 		rb_insert_color(&engine->uabi_node, &i915->uabi_engines);
-#endif
 
 		GEM_BUG_ON(intel_engine_lookup_user(i915,
 						    engine->uabi_class,
@@ -293,10 +255,8 @@ void intel_engines_driver_register(struct drm_i915_private *i915)
 		/* Fix up the mapping to match default execbuf::user_map[] */
 		add_legacy_ring(&ring, engine);
 
-#ifndef __NetBSD__
 		prev = &engine->uabi_node;
 		p = &prev->rb_right;
-#endif
 	}
 
 	if (IS_ENABLED(CONFIG_DRM_I915_SELFTEST) &&
@@ -306,8 +266,8 @@ void intel_engines_driver_register(struct drm_i915_private *i915)
 		int class, inst;
 		int errors = 0;
 
-		for (class = 0; class < ARRAY_SIZE(uabi_instances); class++) {
-			for (inst = 0; inst < uabi_instances[class]; inst++) {
+		for (class = 0; class < ARRAY_SIZE(i915->engine_uabi_class_count); class++) {
+			for (inst = 0; inst < i915->engine_uabi_class_count[class]; inst++) {
 				engine = intel_engine_lookup_user(i915,
 								  class, inst);
 				if (!engine) {
@@ -346,13 +306,9 @@ void intel_engines_driver_register(struct drm_i915_private *i915)
 			}
 		}
 
-		if (WARN(errors, "Invalid UABI engine mapping found"))
-#ifdef __NetBSD__
-			rb_tree_init(&i915->uabi_engines.rbr_tree,
-			    &engine_ops);
-#else
+		if (drm_WARN(&i915->drm, errors,
+			     "Invalid UABI engine mapping found"))
 			i915->uabi_engines = RB_ROOT;
-#endif
 	}
 
 	set_scheduler_caps(i915);
