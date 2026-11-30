@@ -1,6 +1,6 @@
 Linux DRM/KMS graphics driver subsystem.
 
-Current import: Linux v7.3 (commit c03c1a14507d).
+Current import: Linux v7.3.7 (commit c75c928bb4af).
 
 Layout
 ------
