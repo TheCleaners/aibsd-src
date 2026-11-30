@@ -45,8 +45,5 @@ CPPFLAGS+=	-DCONFIG_PCI=1
 
 CWARNFLAGS+=	-Wno-missing-field-initializers
 
-# Needed for drmums modules.
-CPPFLAGS+=	-DCONFIG_DRM_LEGACY
-
 # XXX Is this the right place to set this?
 CPPFLAGS+=	-DDIAGNOSTIC

@@ -479,9 +479,6 @@ pcppi0		at isa?
 #nouveau*	at pci? dev ? function ?
 #nouveaufb*	at nouveaufbbus?
 
-# DRMUMS drivers
-#viadrmums*	at drm?
-
 #options 	DRM_MAX_RESOLUTION_HORIZONTAL=1920	# Limit DRM size in horizontal dimension
 #options 	DRM_MAX_RESOLUTION_VERTICAL=1080	# Limit DRM size in vertical dimension
 

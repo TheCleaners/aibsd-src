@@ -385,7 +385,6 @@ SUBDIR+=	compat_linux
 SUBDIR+=	drmkms_agp
 SUBDIR+=	i915drm
 SUBDIR+=	i915drmkms
-SUBDIR+=	viadrmums
 #
 # ISA modules
 #

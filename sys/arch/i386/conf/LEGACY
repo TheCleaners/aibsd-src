@@ -19,8 +19,6 @@ no radeondrmkmsfb*	at radeonfbbus?
 no nouveau*		at pci?
 no nouveaufb*		at nouveaufbbus?
 
-no options		DRM_LEGACY
-
 # No AGP support
 no agp*
 

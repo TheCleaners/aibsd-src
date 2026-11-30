@@ -38,9 +38,6 @@
 .Cd "rkdrm*                 at fdt? pass 5"
 .Cd "sunxidrm*              at fdt? pass 5"
 .Cd "tegradrm*              at fdt? pass 5"
-.Ss Legacy user mode-setting options and drivers
-.Cd "options                DRM_LEGACY"
-.Cd "viadrmums*             at drm?"
 .Ss Options
 .Cd "options        DRM_MAX_RESOLUTION_HORIZONTAL=integer"
 .Cd "options        DRM_MAX_RESOLUTION_VERTICAL=integer"
@@ -91,13 +88,6 @@ Display configuration from userland requires the
 option
 .Pq see Xr options 4
 to allow userland access to device registers.
-.Pp
-The
-.Dv DRM_LEGACY
-option allows legacy
-.Tn UMS
-drivers to be loaded as modules
-.Pq see Xr module 7 .
 .El
 .Pp
 The
@@ -122,9 +112,6 @@ Older
 .Tn AMD
 .Pq including formerly Tn ATI
 Radeon graphics devices.
-.It viadrmums Po legacy Tn UMS Pc
-.Tn VIA
-graphics devices.
 .El
 .Pp
 With some drivers

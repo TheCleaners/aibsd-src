@@ -44,14 +44,6 @@ COPTS.drm_ioctl.c+=		-Wno-shadow
 COPTS.drm_mm.c+=		${${ACTIVE_CC} == clang :? -Wno-unused-function :}
 COPTS.drm_modes.c+=		-Wno-shadow
 
-# Legacy user-mode setting
-SRCS+=	drm_bufs.c
-SRCS+=	drm_context.c
-SRCS+=	drm_dma.c
-SRCS+=	drm_legacy_misc.c
-SRCS+=	drm_lock.c
-SRCS+=	drm_scatter.c
-
 # GPU scheduler is separatd out into drmkms_sched.kmod
 
 # Upstream source files.

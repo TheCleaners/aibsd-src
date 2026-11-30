@@ -22,4 +22,3 @@ options 	MEMORY_DISK_RBFLAGS=RB_SINGLE	# boot in single-user mode
 no i915drmkms*     at pci?
 no radeon*         at pci?
 no nouveau*	   at pci?
-no options 	DRM_LEGACY
