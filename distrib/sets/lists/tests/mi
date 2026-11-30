@@ -28,6 +28,7 @@
 ./usr/libdata/debug/usr/tests/dev/cgd			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/dev/cgd/h_img2cgd		tests-obsolete		obsolete
 ./usr/libdata/debug/usr/tests/dev/clock_subr		tests-fs-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/dev/drm			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/dev/fss			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/dev/md			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/dev/scsipi		tests-fs-debug		compattestfile,atf
@@ -1520,6 +1521,10 @@
 ./usr/tests/dev/clock_subr/Atffile			tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/clock_subr/Kyuafile			tests-fs-tests		compattestfile,atf,kyua
 ./usr/tests/dev/clock_subr/t_clock_subr			tests-fs-tests		compattestfile,atf
+./usr/tests/dev/drm					tests-fs-tests		compattestfile,atf
+./usr/tests/dev/drm/Atffile				tests-fs-tests		atf,rump
+./usr/tests/dev/drm/Kyuafile				tests-fs-tests		atf,rump,kyua
+./usr/tests/dev/drm/t_linux_rbtree			tests-fs-tests		atf,rump
 ./usr/tests/dev/fss					tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/fss/Atffile				tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/fss/Kyuafile				tests-fs-tests		compattestfile,atf,kyua

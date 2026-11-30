@@ -7,7 +7,7 @@ TESTSDIR=	${TESTSBASE}/dev
 
 TESTS_SUBDIRS+=	cgd clock_subr fss raidframe
 .if (${MKRUMP} != "no") && !defined(BSD_MK_COMPAT_FILE) 
-TESTS_SUBDIRS+=	audio md scsipi sysmon usb
+TESTS_SUBDIRS+=	audio drm md scsipi sysmon usb
 .endif
 
 
