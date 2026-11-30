@@ -1,14 +1,12 @@
 #!/bin/sh
-#	$NetBSD$
-#
 # Replace sys/external/bsd/drm2/dist with pristine Linux DRM sources.
 #
 # usage: import LINUX_GIT_DIR TAG
 #
-# Run from sys/external/bsd/drm2.  The tree is copied byte for byte: no
-# RCS ids, no renames, no edits.  Commit the result on its own, with
-# the tag and commit id in the log message, before changing anything
-# else, so that dist/ always corresponds to exactly one upstream tag.
+# Run from sys/external/bsd/drm2, on the vendor/linux-drm branch.  The
+# tree is copied byte for byte: no RCS ids, no renames, no edits.
+# Commit the result there on its own, with the tag and commit id in the
+# log message, tag it, and merge it into the working branch; see README.
 
 set -Ceu
 
@@ -42,4 +40,5 @@ mv "$tmp/include/drm" dist/include/drm
 mv "$tmp/include/uapi/drm" dist/include/uapi/drm
 
 echo "Imported $tag ($commit)."
-echo "Next: tools/verify-dist $linux $tag && commit dist/ alone."
+echo "Next: tools/verify-dist $linux $tag, commit dist/ alone on"
+echo "vendor/linux-drm, tag it linux-drm-$tag, and merge it (see README)."

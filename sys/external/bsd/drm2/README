@@ -43,14 +43,28 @@ Rules
 Importing a new version
 -----------------------
 
-From sys/external/bsd/drm2, with a Linux git checkout at $LINUX:
+Pristine imports live on the git branch vendor/linux-drm, which only
+ever changes dist/.  Each import is one commit there, tagged
+linux-drm-<tag> (e.g. linux-drm-v7.3.7), and is then merged into the
+working branch.  Because dist/ carries no local changes, these merges
+never conflict, and `git diff linux-drm-vA linux-drm-vB' shows exactly
+what upstream changed between imports.
 
-	tools/import $LINUX vX.Y
-	tools/verify-dist $LINUX vX.Y
+With a Linux git checkout at $LINUX (stable tags come from
+linux-stable, not Linus's tree):
 
-Commit dist/ by itself, with the tag and full commit id in the log
-message, before changing anything else.  Then update the glue and
-compat layer, and the `Current import' line above.
+	git switch vendor/linux-drm
+	cd sys/external/bsd/drm2
+	tools/import $LINUX vX.Y.Z
+	tools/verify-dist $LINUX vX.Y.Z
+	git add -A dist
+	git commit -m 'Import drm from Linux vX.Y.Z (commit <id>) as pristine source.'
+	git tag linux-drm-vX.Y.Z
+	git switch <working branch>
+	git merge --no-ff linux-drm-vX.Y.Z
+
+Then update the glue and compat layer for the new version, and the
+`Current import' line above.
 
 Licensing
 ---------

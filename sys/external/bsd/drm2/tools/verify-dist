@@ -1,6 +1,4 @@
 #!/bin/sh
-#	$NetBSD$
-#
 # Check that sys/external/bsd/drm2/dist is byte-identical to a Linux tag.
 #
 # usage: verify-dist LINUX_GIT_DIR TAG

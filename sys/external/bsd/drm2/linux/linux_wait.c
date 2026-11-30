@@ -1,5 +1,3 @@
-/*	$NetBSD$	*/
-
 /*-
  * SPDX-License-Identifier: BSD-2-Clause
  *
@@ -29,7 +27,6 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/condvar.h>

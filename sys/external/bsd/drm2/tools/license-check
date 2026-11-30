@@ -1,6 +1,4 @@
 #!/bin/sh
-#	$NetBSD$
-#
 # Classify the license of DRM source files and flag GPL-only ones.
 #
 # usage: license-check [-a ALLOWLIST] [-s] [FILE ...]
