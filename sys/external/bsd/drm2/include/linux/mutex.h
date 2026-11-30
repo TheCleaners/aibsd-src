@@ -70,6 +70,22 @@ linux_mutex_destroy(struct mutex *mutex)
 	mutex_destroy(&mutex->mtx_lock);
 }
 
+/*
+ * Linux's mutex_init(struct mutex *) and mutex_destroy(struct mutex *)
+ * collide with NetBSD's mutex_init(kmutex_t *, type, ipl) and
+ * mutex_destroy(kmutex_t *).  Dispatch on the argument type, so both
+ * keep working unchanged in the same file.  (Function names in
+ * parentheses are not macro-expanded, so these call the real ones.)
+ */
+#define	mutex_init(m, ...)						      \
+	_Generic((m),							      \
+	    struct mutex *: linux_mutex_init,				      \
+	    default: (mutex_init))((m), ##__VA_ARGS__)
+#define	mutex_destroy(m)						      \
+	_Generic((m),							      \
+	    struct mutex *: linux_mutex_destroy,			      \
+	    default: (mutex_destroy))(m)
+
 static inline void
 mutex_lock(struct mutex *mutex)
 {

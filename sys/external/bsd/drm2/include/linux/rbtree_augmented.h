@@ -121,7 +121,7 @@ RBSTATIC const struct rb_augment_callbacks RBNAME = {			      \
 	.propagate = RBNAME ## _propagate,				      \
 	.copy = RBNAME ## _copy,					      \
 	.rotate = RBNAME ## _rotate,					      \
-}
+};
 
 /*
  * RB_DECLARE_CALLBACKS_MAX(RBSTATIC, RBNAME, RBSTRUCT, RBFIELD, RBTYPE,

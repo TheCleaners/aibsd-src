@@ -33,9 +33,9 @@
 
 #include <linux/of.h>
 
-/* No device tree (see <linux/of.h>): no timings to find.  */
+#include <video/display_timing.h>
 
-struct display_timing;
+/* No device tree (see <linux/of.h>): no timings to find.  */
 
 static inline int
 of_get_display_timing(const struct device_node *np, const char *name,

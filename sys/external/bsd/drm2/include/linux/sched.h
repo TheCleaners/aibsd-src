@@ -64,6 +64,20 @@ task_pid_nr(struct proc *p)
 	return p->p_pid;
 }
 
+/* A task's thread group, i.e. its process: here the proc itself.  */
+static inline struct proc *
+task_tgid(struct proc *p)
+{
+	return p;
+}
+
+/* No pid namespaces: the pid seen from the caller's namespace.  */
+static inline pid_t
+task_pid_vnr(struct proc *p)
+{
+	return p->p_pid;
+}
+
 static inline long
 schedule_timeout_uninterruptible(long timeout)
 {

@@ -303,4 +303,12 @@ kmem_cache_shrink(struct kmem_cache *kc)
 	((__typeof__(VAR) *)kcalloc((N), sizeof(VAR),			      \
 	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
 
+static inline void *
+krealloc_array(void *ptr, size_t n, size_t size, gfp_t gfp)
+{
+	if (size != 0 && n > SIZE_MAX/size)
+		return NULL;
+	return krealloc(ptr, n*size, gfp);
+}
+
 #endif  /* _LINUX_SLAB_H_ */

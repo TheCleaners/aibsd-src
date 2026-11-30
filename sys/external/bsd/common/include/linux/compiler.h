@@ -97,4 +97,9 @@
 #define	__malloc	__attribute__((__malloc__))
 #endif
 
+/* Marks an intended fall-through to the next case label.  */
+#ifndef	fallthrough
+#define	fallthrough	__attribute__((__fallthrough__))
+#endif
+
 #endif	/* _LINUX_COMPILER_H_ */

@@ -191,4 +191,17 @@ match_string(const char *const *haystack, size_t n, const char *needle)
 	return -EINVAL;
 }
 
+/* True if the n bytes at s are all zero.  */
+static inline bool
+mem_is_zero(const void *s, size_t n)
+{
+	const unsigned char *p = s;
+
+	while (n--) {
+		if (*p++ != 0)
+			return false;
+	}
+	return true;
+}
+
 #endif  /* _LINUX_STRING_H_ */

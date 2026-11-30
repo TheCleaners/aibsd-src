@@ -55,6 +55,22 @@
 
 #define	LIST_HEAD_INIT(name)	{ .prev = &(name), .next = &(name) }
 
+/*
+ * LIST_HEAD(name) defines an empty Linux list; NetBSD's <sys/queue.h>
+ * LIST_HEAD(name, type) declares a queue(3) list type.  Pick by the
+ * number of arguments, so both work in the same file.
+ */
+#include <sys/queue.h>
+#undef	LIST_HEAD
+#define	__LINUX_LIST_HEAD(name)						      \
+	struct list_head name = LIST_HEAD_INIT(name)
+#define	__NETBSD_LIST_HEAD(name, type)					      \
+	struct name { struct type *lh_first; }
+#define	__LIST_HEAD_SELECT(_1, _2, which, ...)	which
+#define	LIST_HEAD(...)							      \
+	__LIST_HEAD_SELECT(__VA_ARGS__, __NETBSD_LIST_HEAD,		      \
+	    __LINUX_LIST_HEAD, _)(__VA_ARGS__)
+
 #define	LINUX_LIST_HEAD(name)	struct list_head name = LIST_HEAD_INIT(name)
 
 static inline void

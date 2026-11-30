@@ -46,6 +46,7 @@
 #include <sys/types.h>
 #include <sys/null.h>
 #include <sys/rbtree.h>
+#include <sys/tree.h>		/* first, so its RB_ROOT() is replaced for good */
 #include <sys/stdbool.h>
 
 #include <linux/container_of.h>
@@ -59,7 +60,7 @@ struct rb_root_cached {
 	struct rb_node	*rb_leftmost;
 };
 
-#ifdef	RB_ROOT			/* <sys/tree.h> has an unrelated RB_ROOT() */
+#ifdef	RB_ROOT			/* <sys/tree.h> has an unrelated RB_ROOT(head) */
 #undef	RB_ROOT
 #endif
 #define	RB_ROOT			((struct rb_root) { NULL })

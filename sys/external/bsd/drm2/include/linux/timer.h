@@ -42,6 +42,7 @@ struct timer_list {
 };
 
 #define	from_timer(V, T, F)	container_of(T, __typeof__(*(V)), F)
+#define	timer_container_of(V, T, F)	from_timer(V, T, F)
 
 #define	TIMER_IRQSAFE		__BIT(0)
 
@@ -135,5 +136,8 @@ round_jiffies_up_relative(unsigned long j)
 {
 	return roundup(j, hz);
 }
+
+#define	timer_delete_sync(T)	del_timer_sync(T)
+#define	timer_delete(T)		del_timer(T)
 
 #endif  /* _LINUX_TIMER_H_ */

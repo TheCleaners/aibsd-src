@@ -313,4 +313,30 @@ sscanf(const char *fmt, ...)
 #define	ALIGN(x, a)							      \
 	(((x) + ((__typeof__(x))(a) - 1)) & ~((__typeof__(x))(a) - 1))
 
+/* Like max_t/min_t, but usable in constant expressions.  */
+#define	MAX_T(t, a, b)	((t)(a) > (t)(b) ? (t)(a) : (t)(b))
+#define	MIN_T(t, a, b)	((t)(a) < (t)(b) ? (t)(a) : (t)(b))
+
+/*
+ * The NetBSD kernel has no sprintf.  Linux code sizes its buffers for
+ * the output, so give it Linux's unbounded semantics.
+ */
+static inline int __printflike(2, 3)
+sprintf(char *buf, const char *fmt, ...)
+{
+	va_list va;
+	int ret;
+
+	va_start(va, fmt);
+	ret = vsnprintf(buf, INT_MAX, fmt, va);
+	va_end(va);
+	return ret;
+}
+
+/* May page in user memory, so may sleep.  */
+#define	might_fault()		might_sleep()
+
+/* uid reported where a real one cannot be represented.  */
+#define	overflowuid		((uid_t)65534)
+
 #endif  /* _LINUX_KERNEL_H_ */

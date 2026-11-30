@@ -74,6 +74,9 @@ struct spinlock;
 
 #define	SINGLE_DEPTH_NESTING	0
 
+#define	lockdep_assert(c)		KDASSERT(c)
+#define	lockdep_assert_once(c)		KDASSERT(c)
+
 struct pin_cookie {
 	int	dummy;
 };
