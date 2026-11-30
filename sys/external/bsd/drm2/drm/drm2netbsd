@@ -2,47 +2,76 @@
 
 #	$NetBSD: drm2netbsd,v 1.6 2024/07/02 20:09:30 riastradh Exp $
 #
-# $ /path/to/drm2netbsd > /path/to/files.drm.new
+# $ /path/to/drm2netbsd > /path/to/files.drmkms.list
 #
-# Run from the directory that came from drivers/gpu/drm.
+# Run from sys/external/bsd/drm2.  Reads the Linux Kbuild makefile in
+# dist/drm to find the objects of the DRM core (drm.ko,
+# drm_kms_helper.ko and the small standalone helper modules) and emits
+# config(5) `file' lines for them.
+#
+# Upstream files are never edited.  If drm/<name>.c exists, it is a
+# NetBSD replacement for dist/drm/<name>.c and is listed instead.
+# Files in the `skip' list below are not built at all.
+#
+# Needs GNU make (devel/gmake) to evaluate the Kbuild makefile.
 
 set -Ceu
 
-# Location of the DRMKMS sources relative to $NETBSDSRCDIR.
-drmkms_top=external/bsd/drm2/dist/drm
+: ${GMAKE:=gmake}
+command -v "$GMAKE" >/dev/null 2>&1 || GMAKE=make
 
-# config(5) flag for the DRMKMS driver.
+drmkms_top=external/bsd/drm2
 drmkms_flag=drmkms
 
-env CONFIG_COMPAT=y \
-env CONFIG_DRM=y \
-env CONFIG_DRM_BUDDY=y \
-env CONFIG_DRM_EXEC=y \
-env CONFIG_DRM_FBDEV_EMULATION=y \
-env CONFIG_DRM_GEM_CMA_HELPER=y \
-env CONFIG_DRM_GEM_DMA_HELPER=y \
-env CONFIG_DRM_GEM_SHMEM_HELPER=y \
-env CONFIG_DRM_KMS_HELPER=y \
-env CONFIG_DRM_LEGACY=y \
-env CONFIG_DRM_MIPI_DBI=y \
-env CONFIG_DRM_MIPI_DSI=y \
-env CONFIG_DRM_PANEL=y \
-env CONFIG_DRM_PANEL_ORIENTATION_QUIRKS=y \
-env CONFIG_DRM_PRIVACY_SCREEN=y \
-env CONFIG_DRM_SCHED=y \
-env CONFIG_DRM_SUBALLOC_HELPER=y \
-env CONFIG_DRM_VM=y \
-env CONFIG_DRM_VRAM_HELPER=y \
-env CONFIG_OF=y \
-env CONFIG_PCI=y \
-make -f Makefile -V '$(drm-y)' -V '$(drm_kms_helper-y)' \
-| tr ' ' '\n' \
-| grep -v '^$' \
-| {
-	sed -e 's,\.o$,.c,'
-	# Separate objects.
-	echo drm_panel_orientation_quirks.c
-} | sort -u \
+# Objects not built on NetBSD, with the reason.
+skip='
+drm_ioc32.c		# Linux 32-bit compat ioctls; NetBSD uses compat_netbsd32
+drm_trace_points.c	# Linux tracepoints
+drm_client_sysrq.c	# Linux magic SysRq
+drm_privacy_screen_x86.c	# Linux ACPI/thinkpad_acpi hooks
+'
+
+objs=$(cd dist/drm && env \
+	CONFIG_ACPI=y \
+	CONFIG_COMPAT=y \
+	CONFIG_DRM=y \
+	CONFIG_DRM_BUDDY=y \
+	CONFIG_DRM_CLIENT=y \
+	CONFIG_DRM_CLIENT_LIB=y \
+	CONFIG_DRM_CLIENT_SELECTION=y \
+	CONFIG_DRM_DISPLAY_HELPER=y \
+	CONFIG_DRM_EXEC=y \
+	CONFIG_DRM_FBDEV_EMULATION=y \
+	CONFIG_DRM_GPUVM=y \
+	CONFIG_DRM_KMS_HELPER=y \
+	CONFIG_DRM_PANEL=y \
+	CONFIG_DRM_PANEL_ORIENTATION_QUIRKS=y \
+	CONFIG_DRM_PRIVACY_SCREEN=y \
+	CONFIG_DRM_SUBALLOC_HELPER=y \
+	CONFIG_DRM_TTM_HELPER=y \
+	CONFIG_PCI=y \
+	CONFIG_X86=y \
+	"$GMAKE" -s -f Makefile -f - __drm2netbsd 2>/dev/null <<'EOF'
+__drm2netbsd:
+	@echo $(foreach o,$(filter %.o,$(obj-y)),$(or $($(o:.o=-y)),$(o)))
+EOF
+)
+
+printf '%s\n' $objs \
+| sed -e 's,\.o$,.c,' \
+| sort -u \
 | while read f; do
-	printf 'file\t%s\t%s\n' "$drmkms_top/$f" "$drmkms_flag"
+	if printf '%s\n' "$skip" | grep -q "^$f[ 	]"; then
+		printf '#file\t%s\t%s\t# skipped\n' \
+		    "$drmkms_top/dist/drm/$f" "$drmkms_flag"
+	elif [ -f "drm/$f" ]; then
+		printf 'file\t%s\t%s\t# NetBSD replacement\n' \
+		    "$drmkms_top/drm/$f" "$drmkms_flag"
+	elif [ -f "dist/drm/$f" ]; then
+		printf 'file\t%s\t%s\n' "$drmkms_top/dist/drm/$f" "$drmkms_flag"
+	else
+		# No source by that name; resolve by hand.
+		printf '#file\t%s\t%s\t# XXX no such source\n' \
+		    "$drmkms_top/dist/drm/$f" "$drmkms_flag"
+	fi
 done
