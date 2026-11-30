@@ -102,4 +102,14 @@ struct list_head {
 	struct list_head *next;
 };
 
+/* Types used by Linux userland ABI headers (uapi), e.g. <uapi/drm/drm.h>.  */
+typedef size_t		__kernel_size_t;
+typedef ssize_t		__kernel_ssize_t;
+typedef long		__kernel_long_t;
+typedef unsigned long	__kernel_ulong_t;
+typedef int64_t		__kernel_time64_t;
+
+/* Mask of EPOLL* events returned by a poll method.  */
+typedef unsigned int	__poll_t;
+
 #endif  /* _LINUX_TYPES_H_ */

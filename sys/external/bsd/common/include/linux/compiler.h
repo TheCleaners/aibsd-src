@@ -87,4 +87,9 @@
 	(X) = __write_once_tmp;						      \
 } while (0)
 
+/* Character array not necessarily NUL-terminated (silences GCC).  */
+#ifndef	__nonstring
+#define	__nonstring	__attribute__((__nonstring__))
+#endif
+
 #endif	/* _LINUX_COMPILER_H_ */

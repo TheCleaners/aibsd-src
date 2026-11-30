@@ -132,6 +132,28 @@ spin_lock_destroy(spinlock_t *spinlock)
 	mutex_destroy(&spinlock->sl_lock);
 }
 
+/*
+ * Raw spin locks: on Linux these stay spinning even in PREEMPT_RT
+ * kernels.  NetBSD spin mutexes always spin, so they are the same as
+ * spinlock_t here, but a distinct type as on Linux.
+ */
+typedef struct raw_spinlock {
+	kmutex_t sl_lock;
+} raw_spinlock_t;
+
+#define	raw_spin_lock_init(L)						      \
+	mutex_init(&(L)->sl_lock, MUTEX_DEFAULT, IPL_VM)
+#define	raw_spin_lock_destroy(L)	mutex_destroy(&(L)->sl_lock)
+#define	raw_spin_lock(L)		mutex_enter(&(L)->sl_lock)
+#define	raw_spin_unlock(L)		mutex_exit(&(L)->sl_lock)
+#define	raw_spin_trylock(L)		mutex_tryenter(&(L)->sl_lock)
+#define	raw_spin_lock_irqsave(L, FLAGS)					      \
+	do { (FLAGS) = 0; mutex_enter(&(L)->sl_lock); } while (0)
+#define	raw_spin_trylock_irqsave(L, FLAGS)				      \
+	((FLAGS) = 0, mutex_tryenter(&(L)->sl_lock))
+#define	raw_spin_unlock_irqrestore(L, FLAGS)				      \
+	do { (void)(FLAGS); mutex_exit(&(L)->sl_lock); } while (0)
+
 /* This is a macro to make the panic message clearer.  */
 #define	assert_spin_locked(spinlock)	\
 	KASSERT(mutex_owned(&(spinlock)->sl_lock))

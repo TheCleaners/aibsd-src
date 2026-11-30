@@ -279,4 +279,28 @@ kmem_cache_shrink(struct kmem_cache *kc)
 	pool_cache_reclaim(kc->kc_pool_cache);
 }
 
+/*
+ * k{m,z}alloc_obj(VAR[, gfp])
+ *	Allocate one object of the type of the expression VAR (usually
+ *	*ptr), uninitialized/zeroed; GFP defaults to GFP_KERNEL.
+ * k{m,z}alloc_objs(VAR, n[, gfp])
+ *	Same for an array of N such objects, with overflow checking.
+ */
+#define	__LINUX_GFP_OR_KERNEL_(dummy, gfp, ...)	(gfp)
+#define	__LINUX_GFP_OR_KERNEL(...)					      \
+	__LINUX_GFP_OR_KERNEL_(dummy, ##__VA_ARGS__, GFP_KERNEL)
+
+#define	kmalloc_obj(VAR, ...)						      \
+	((__typeof__(VAR) *)kmalloc(sizeof(VAR),			      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kzalloc_obj(VAR, ...)						      \
+	((__typeof__(VAR) *)kzalloc(sizeof(VAR),			      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kmalloc_objs(VAR, N, ...)					      \
+	((__typeof__(VAR) *)kmalloc_array((N), sizeof(VAR),		      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kzalloc_objs(VAR, N, ...)					      \
+	((__typeof__(VAR) *)kcalloc((N), sizeof(VAR),			      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+
 #endif  /* _LINUX_SLAB_H_ */

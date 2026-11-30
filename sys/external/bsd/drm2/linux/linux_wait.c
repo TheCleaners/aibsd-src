@@ -1,0 +1,166 @@
+/*	$NetBSD$	*/
+
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+#include <sys/cdefs.h>
+__KERNEL_RCSID(0, "$NetBSD$");
+
+#include <sys/param.h>
+#include <sys/condvar.h>
+#include <sys/kernel.h>
+#include <sys/mutex.h>
+#include <sys/poll.h>
+#include <sys/select.h>
+
+#include <linux/wait.h>
+
+/*
+ * Implementation of <linux/wait.h>; see the comment there.
+ */
+
+void
+linux_init_waitqueue_head(wait_queue_head_t *wq)
+{
+
+	mutex_init(&wq->lock.sl_lock, MUTEX_NODEBUG, IPL_VM);
+	cv_init(&wq->cv, "lnxwaitq");
+	wq->gen = 0;
+	wq->selinfo = NULL;
+}
+
+static void
+wake_locked(wait_queue_head_t *wq)
+{
+
+	KASSERT(mutex_owned(&wq->lock.sl_lock));
+	wq->gen++;
+	cv_broadcast(&wq->cv);
+}
+
+/*
+ * The caller holds wq->lock, so selnotify -- which may run kqueue
+ * filters taking other locks -- happens under it.  Only used by Linux
+ * code that already holds the queue lock; poll queues normally see
+ * linux___wake_up_all, which notifies after unlocking.
+ */
+void
+linux___wake_up_all_locked(wait_queue_head_t *wq)
+{
+
+	wake_locked(wq);
+	if (wq->selinfo != NULL)
+		selnotify(wq->selinfo, POLLIN|POLLRDNORM, NOTE_SUBMIT);
+}
+
+void
+linux___wake_up_all(wait_queue_head_t *wq)
+{
+	struct selinfo *sel;
+
+	mutex_spin_enter(&wq->lock.sl_lock);
+	wake_locked(wq);
+	sel = wq->selinfo;
+	mutex_spin_exit(&wq->lock.sl_lock);
+
+	if (sel != NULL)
+		selnotify(sel, POLLIN|POLLRDNORM, 0);
+}
+
+uint64_t
+linux___waitqueue_gen(wait_queue_head_t *wq)
+{
+	uint64_t gen;
+
+	mutex_spin_enter(&wq->lock.sl_lock);
+	gen = wq->gen;
+	mutex_spin_exit(&wq->lock.sl_lock);
+
+	return gen;
+}
+
+/*
+ * linux___waitqueue_sleep(wq, gen, intr, timeoutp, extlock, locked)
+ *
+ *	Sleep until wq->gen differs from gen (a wakeup happened since the
+ *	caller's snapshot), the timeout expires, or, if intr, a signal
+ *	arrives.  Releases extlock, if any, while asleep.  If locked, the
+ *	caller already holds wq->lock and keeps holding it on return.
+ *
+ *	timeoutp is NULL for no timeout; otherwise *timeoutp is the
+ *	remaining time in ticks, updated on return.  Values of
+ *	MAX_SCHEDULE_TIMEOUT or more mean `forever'.
+ *
+ *	Returns 0, or -ERESTARTSYS if interrupted by a signal.  An
+ *	expired timeout returns 0 with *timeoutp == 0.
+ */
+int
+linux___waitqueue_sleep(wait_queue_head_t *wq, uint64_t gen, bool intr,
+    long *timeoutp, spinlock_t *extlock, bool locked)
+{
+	int error = 0;
+
+	if (!locked)
+		mutex_spin_enter(&wq->lock.sl_lock);
+	if (extlock != NULL)
+		spin_unlock(extlock);
+
+	while (wq->gen == gen) {
+		if (timeoutp == NULL || *timeoutp >= MAX_SCHEDULE_TIMEOUT) {
+			error = intr ? cv_wait_sig(&wq->cv, &wq->lock.sl_lock) :
+			    (cv_wait(&wq->cv, &wq->lock.sl_lock), 0);
+		} else {
+			const int start = getticks();
+			const int ticks = MAX(1, MIN(*timeoutp, INT_MAX/2));
+			int end;
+
+			error = intr ?
+			    cv_timedwait_sig(&wq->cv, &wq->lock.sl_lock, ticks) :
+			    cv_timedwait(&wq->cv, &wq->lock.sl_lock, ticks);
+			end = getticks();
+			*timeoutp -= MIN(*timeoutp, (long)(unsigned)(end - start));
+			if (error == EWOULDBLOCK) {
+				*timeoutp = 0;
+				error = 0;
+				break;
+			}
+		}
+		if (error)
+			break;
+	}
+
+	if (!locked)
+		mutex_spin_exit(&wq->lock.sl_lock);
+	if (extlock != NULL)
+		spin_lock(extlock);
+
+	if (error == EINTR || error == ERESTART)
+		return -ERESTARTSYS;
+	KASSERTMSG(error == 0, "error=%d", error);
+	return 0;
+}

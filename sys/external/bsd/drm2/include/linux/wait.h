@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -31,5 +32,150 @@
 
 #ifndef _LINUX_WAIT_H_
 #define _LINUX_WAIT_H_
+
+/*
+ * Linux wait queues on NetBSD condition variables.
+ *
+ * A wait queue is a spin lock (wq->lock, which Linux code may take
+ * directly, e.g. for the *_locked variants), a condvar, and a wakeup
+ * generation counter wq->gen, which every wake_up increments under the
+ * lock.
+ *
+ * wait_event*(wq, cond) loops: snapshot gen, evaluate cond *without*
+ * holding wq->lock, and if false, sleep until gen changes.  A wakeup
+ * between the snapshot and the sleep changes gen, so it is never lost,
+ * provided -- as Linux requires -- the waker makes cond true before
+ * calling wake_up.  Not holding wq->lock while evaluating cond means
+ * cond may take other locks without lock-order trouble against wakers
+ * that call wake_up with those locks held.
+ *
+ * Every wake_up wakes all waiters (Linux may wake only one `exclusive'
+ * waiter); waiters recheck cond, so this costs time, not correctness.
+ *
+ * Linux never destroys wait queues, so the lock is MUTEX_NODEBUG and
+ * nothing needs tearing down when the containing object is freed.
+ *
+ * If wq->selinfo is set (by NetBSD glue for a file's poll queue),
+ * every wakeup also does selnotify on it.
+ */
+
+#include <sys/types.h>
+#include <sys/condvar.h>
+#include <sys/mutex.h>
+#include <sys/select.h>
+
+#include <linux/errno.h>
+#include <linux/sched.h>
+#include <linux/spinlock.h>
+
+typedef struct wait_queue_head {
+	spinlock_t		lock;
+	kcondvar_t		cv;
+	uint64_t		gen;
+	struct selinfo		*selinfo;
+} wait_queue_head_t;
+
+#define	init_waitqueue_head	linux_init_waitqueue_head
+#define	__wake_up_all		linux___wake_up_all
+#define	__wake_up_all_locked	linux___wake_up_all_locked
+#define	__waitqueue_gen		linux___waitqueue_gen
+#define	__waitqueue_sleep	linux___waitqueue_sleep
+
+void	init_waitqueue_head(wait_queue_head_t *);
+void	__wake_up_all(wait_queue_head_t *);
+void	__wake_up_all_locked(wait_queue_head_t *);
+uint64_t __waitqueue_gen(wait_queue_head_t *);
+int	__waitqueue_sleep(wait_queue_head_t *, uint64_t, bool, long *,
+	    spinlock_t *, bool);
+
+#define	wake_up(wq)				__wake_up_all(wq)
+#define	wake_up_all(wq)				__wake_up_all(wq)
+#define	wake_up_nr(wq, n)			((void)(n), __wake_up_all(wq))
+#define	wake_up_interruptible(wq)		__wake_up_all(wq)
+#define	wake_up_interruptible_all(wq)		__wake_up_all(wq)
+#define	wake_up_poll(wq, mask)			((void)(mask), __wake_up_all(wq))
+#define	wake_up_interruptible_poll(wq, mask)	((void)(mask), __wake_up_all(wq))
+#define	wake_up_locked(wq)			__wake_up_all_locked(wq)
+#define	wake_up_all_locked(wq)			__wake_up_all_locked(wq)
+
+/*
+ * Linux uses this to skip wake_up when nobody waits, which needs
+ * careful barriers; always answering `yes' is correct and simple.
+ */
+static inline bool
+waitqueue_active(wait_queue_head_t *wq)
+{
+	(void)wq;
+	return true;
+}
+#define	wq_has_sleeper(wq)	waitqueue_active(wq)
+
+/*
+ * __wait_event(wq, cond, intr, timeout, extlock, locked)
+ *
+ *	Common loop.  timeout < 0 means no timeout; otherwise it is in
+ *	ticks (jiffies).  extlock, if non-NULL, is a spin lock the caller
+ *	holds while evaluating cond, released while asleep.  locked means
+ *	the caller holds wq->lock itself.
+ *
+ *	Value: with a timeout, 0 if it expired with cond still false,
+ *	else the remaining ticks, at least 1; without one, 0.  If intr
+ *	and a signal arrived, -ERESTARTSYS.
+ */
+#define	__wait_event(wq, cond, intr, timeout, extlock, locked)		      \
+	({								      \
+		long __we_timeout = (timeout);				      \
+		const bool __we_timed = __we_timeout >= 0;		      \
+		long __we_ret;						      \
+		for (;;) {						      \
+			const uint64_t __we_gen = (locked) ? (wq)->gen :     \
+			    __waitqueue_gen(wq);			      \
+			if (cond) {					      \
+				__we_ret = __we_timed ?			      \
+				    MAX(__we_timeout, 1) : 0;		      \
+				break;					      \
+			}						      \
+			if (__we_timed && __we_timeout == 0) {		      \
+				__we_ret = 0;				      \
+				break;					      \
+			}						      \
+			__we_ret = __waitqueue_sleep((wq), __we_gen, (intr), \
+			    __we_timed ? &__we_timeout : NULL, (extlock),     \
+			    (locked));					      \
+			if (__we_ret)					      \
+				break;					      \
+		}							      \
+		__we_ret;						      \
+	})
+
+#define	wait_event(wq, cond)						      \
+	((void)__wait_event(&(wq), cond, false, -1L, NULL, false))
+#define	wait_event_timeout(wq, cond, timeout)				      \
+	__wait_event(&(wq), cond, false, (long)(timeout), NULL, false)
+#define	wait_event_interruptible(wq, cond)				      \
+	((int)__wait_event(&(wq), cond, true, -1L, NULL, false))
+#define	wait_event_interruptible_timeout(wq, cond, timeout)		      \
+	__wait_event(&(wq), cond, true, (long)(timeout), NULL, false)
+/* No separate notion of fatal signals here: any signal interrupts.  */
+#define	wait_event_killable(wq, cond)					      \
+	wait_event_interruptible(wq, cond)
+#define	wait_event_killable_timeout(wq, cond, timeout)			      \
+	wait_event_interruptible_timeout(wq, cond, timeout)
+
+/* Caller holds LOCK (a spinlock_t) while evaluating cond.  */
+#define	wait_event_lock_irq(wq, cond, lock)				      \
+	((void)__wait_event(&(wq), cond, false, -1L, &(lock), false))
+#define	wait_event_lock_irq_timeout(wq, cond, lock, timeout)		      \
+	__wait_event(&(wq), cond, false, (long)(timeout), &(lock), false)
+#define	wait_event_interruptible_lock_irq(wq, cond, lock)		      \
+	((int)__wait_event(&(wq), cond, true, -1L, &(lock), false))
+#define	wait_event_interruptible_lock_irq_timeout(wq, cond, lock, timeout)  \
+	__wait_event(&(wq), cond, true, (long)(timeout), &(lock), false)
+
+/* Caller holds wq.lock while evaluating cond.  */
+#define	wait_event_interruptible_locked(wq, cond)			      \
+	((int)__wait_event(&(wq), cond, true, -1L, NULL, true))
+#define	wait_event_interruptible_locked_irq(wq, cond)			      \
+	wait_event_interruptible_locked(wq, cond)
 
 #endif  /* _LINUX_WAIT_H_ */

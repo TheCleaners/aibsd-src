@@ -32,6 +32,14 @@
 #ifndef _LINUX_PM_H_
 #define _LINUX_PM_H_
 
+/* Linux's <linux/pm.h> pulls these in; DRM headers rely on it.  */
+#include <linux/completion.h>
+#include <linux/mutex.h>
+#include <linux/spinlock.h>
+#include <linux/util_macros.h>
+#include <linux/wait.h>
+#include <linux/workqueue.h>
+
 /* Silly stub for i915_suspend.  */
 
 typedef struct {

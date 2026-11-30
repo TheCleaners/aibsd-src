@@ -148,7 +148,20 @@ memset_p(void **buf, void *v, size_t n)
 	return buf;
 }
 
-#define str_has_prefix(str, prefix) strncmp(str, prefix, strlen(prefix))
+/*
+ * str_has_prefix(str, prefix)
+ *
+ *	If STR starts with PREFIX, return the length of PREFIX; otherwise
+ *	return 0.  (The previous macro returned strncmp's result, which is
+ *	0 exactly when STR *does* start with PREFIX -- inverted.)
+ */
+static inline size_t
+str_has_prefix(const char *str, const char *prefix)
+{
+	size_t len = strlen(prefix);
+
+	return strncmp(str, prefix, len) == 0 ? len : 0;
+}
 
 static inline int
 match_string(const char *const *haystack, size_t n, const char *needle)

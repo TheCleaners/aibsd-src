@@ -49,6 +49,7 @@ SRCS+=	linux_rwsem.c
 SRCS+=	linux_sgt.c
 SRCS+=	linux_stop_machine.c
 SRCS+=	linux_sync_file.c
+SRCS+=	linux_wait.c
 SRCS+=	linux_wait_bit.c
 SRCS+=	linux_writecomb.c
 SRCS+=	linux_ww_mutex.c

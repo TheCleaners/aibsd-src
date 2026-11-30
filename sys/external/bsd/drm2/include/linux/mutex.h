@@ -141,4 +141,8 @@ mutex_trylock_recursive(struct mutex *mutex)
 		return MUTEX_TRYLOCK_FAILED;
 }
 
+#include <linux/cleanup.h>
+
+DEFINE_GUARD(mutex, struct mutex *, mutex_lock(_T), mutex_unlock(_T))
+
 #endif  /* _LINUX_MUTEX_H_ */

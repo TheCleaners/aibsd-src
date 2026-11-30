@@ -39,6 +39,14 @@
 #include <linux/hrtimer.h>
 #include <linux/ratelimit.h>
 
+/* Linux's <linux/device.h> pulls these in; DRM headers rely on it.  */
+#include <linux/atomic.h>
+#include <linux/cleanup.h>
+#include <linux/gfp.h>
+#include <linux/list.h>
+#include <linux/mutex.h>
+#include <linux/pm.h>
+
 #define	dev_crit(DEV, FMT, ...)	do {					      \
 	if (DEV)							      \
 		aprint_error_dev((DEV), "critical: " FMT, ##__VA_ARGS__);     \
