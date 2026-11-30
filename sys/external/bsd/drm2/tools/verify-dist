@@ -13,16 +13,36 @@ set -Ceu
 linux=$1
 tag=$2
 
+paths=$(dirname "$0")/paths
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT HUP INT TERM
 
-git -C "$linux" archive "$tag" drivers/gpu/drm include/drm include/uapi/drm \
+grep -v -e '^#' -e '^[[:space:]]*$' "$paths" | awk '{print $1}' \
+| xargs git -C "$linux" archive "$tag" \
 | tar -x -f - -C "$tmp"
 
 status=0
-diff -r "$tmp/drivers/gpu/drm" dist/drm || status=1
-diff -r "$tmp/include/drm" dist/include/drm || status=1
-diff -r "$tmp/include/uapi/drm" dist/include/uapi/drm || status=1
+# Every mapped upstream path must match...
+while read -r up local; do
+	diff -r "$tmp/$up" "dist/$local" || status=1
+done <<EOT
+$(grep -v -e '^#' -e '^[[:space:]]*$' "$paths")
+EOT
+# ...and dist/ must hold nothing else.
+grep -v -e '^#' -e '^[[:space:]]*$' "$paths" | while read -r up local; do
+	if [ -d "$tmp/$up" ]; then
+		(cd "$tmp/$up" && find . -type f) | sed "s,^\.,dist/$local,"
+	else
+		echo "dist/$local"
+	fi
+done | sort > "$tmp/.expected"
+find dist -type f | sort > "$tmp/.actual"
+comm -13 "$tmp/.expected" "$tmp/.actual" > "$tmp/.extra"
+if [ -s "$tmp/.extra" ]; then
+	echo "Files in dist/ not from upstream:" >&2
+	cat "$tmp/.extra" >&2
+	status=1
+fi
 
 if [ $status -eq 0 ]; then
 	echo "dist/ is identical to $tag."

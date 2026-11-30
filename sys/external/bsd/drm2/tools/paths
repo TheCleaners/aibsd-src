@@ -1,0 +1,10 @@
+# Upstream Linux path			-> path under dist/
+#
+# Read by tools/import and tools/verify-dist.  Directories and single
+# files are both allowed.  Keep this list to what the NetBSD build uses
+# or may soon use; see ../README.
+drivers/gpu/drm				drm
+drivers/gpu/buddy.c			gpu/buddy.c
+include/drm				include/drm
+include/uapi/drm			include/uapi/drm
+include/linux/gpu_buddy.h		include/linux/gpu_buddy.h
