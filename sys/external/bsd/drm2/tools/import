@@ -1,0 +1,45 @@
+#!/bin/sh
+#	$NetBSD$
+#
+# Replace sys/external/bsd/drm2/dist with pristine Linux DRM sources.
+#
+# usage: import LINUX_GIT_DIR TAG
+#
+# Run from sys/external/bsd/drm2.  The tree is copied byte for byte: no
+# RCS ids, no renames, no edits.  Commit the result on its own, with
+# the tag and commit id in the log message, before changing anything
+# else, so that dist/ always corresponds to exactly one upstream tag.
+
+set -Ceu
+
+usage()
+{
+	echo "usage: ${0##*/} LINUX_GIT_DIR TAG" >&2
+	exit 1
+}
+
+[ $# -eq 2 ] || usage
+linux=$1
+tag=$2
+
+[ -d dist ] || {
+	echo "${0##*/}: run from sys/external/bsd/drm2" >&2
+	exit 1
+}
+
+commit=$(git -C "$linux" rev-parse --verify "$tag^{commit}")
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT HUP INT TERM
+
+git -C "$linux" archive "$commit" drivers/gpu/drm include/drm include/uapi/drm \
+| tar -x -f - -C "$tmp"
+
+rm -rf dist
+mkdir -p dist/include/uapi
+mv "$tmp/drivers/gpu/drm" dist/drm
+mv "$tmp/include/drm" dist/include/drm
+mv "$tmp/include/uapi/drm" dist/include/uapi/drm
+
+echo "Imported $tag ($commit)."
+echo "Next: tools/verify-dist $linux $tag && commit dist/ alone."

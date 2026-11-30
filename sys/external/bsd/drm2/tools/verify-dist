@@ -1,0 +1,32 @@
+#!/bin/sh
+#	$NetBSD$
+#
+# Check that sys/external/bsd/drm2/dist is byte-identical to a Linux tag.
+#
+# usage: verify-dist LINUX_GIT_DIR TAG
+#
+# Run from sys/external/bsd/drm2.  Prints any difference and exits
+# nonzero if dist/ has drifted from upstream: local changes belong in
+# the linux compat layer or the drm2 glue, never in dist/.
+
+set -Ceu
+
+[ $# -eq 2 ] || { echo "usage: ${0##*/} LINUX_GIT_DIR TAG" >&2; exit 1; }
+linux=$1
+tag=$2
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT HUP INT TERM
+
+git -C "$linux" archive "$tag" drivers/gpu/drm include/drm include/uapi/drm \
+| tar -x -f - -C "$tmp"
+
+status=0
+diff -r "$tmp/drivers/gpu/drm" dist/drm || status=1
+diff -r "$tmp/include/drm" dist/include/drm || status=1
+diff -r "$tmp/include/uapi/drm" dist/include/uapi/drm || status=1
+
+if [ $status -eq 0 ]; then
+	echo "dist/ is identical to $tag."
+fi
+exit $status

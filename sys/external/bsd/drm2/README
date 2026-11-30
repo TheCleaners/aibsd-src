@@ -1,14 +1,63 @@
 Linux DRM/KMS graphics driver subsystem.
 
-To import a new version, follow the instructions at the top of
-prepare-import.sh.  TODO(riastradh): Elaborate.
+Current import: Linux v7.3 (commit c03c1a14507d).
 
-prepare-import.sh       script to add RCS tags and stuff
-drm/
-  drm2netbsd            script to generate files.drmkms draft
-nouveau/
-  nouveau2netbsd        script to uniquify nouveau files and emit files.nouveau
+Layout
+------
 
-TODO(riastradh): Uniquify the radeon and amdgpu file names like we do
-with nouveau, because currently radeon and amdgpu fight over some
-files.
+dist/		Pristine Linux sources, byte-identical to the imported tag:
+		  drivers/gpu/drm	-> dist/drm
+		  include/drm		-> dist/include/drm
+		  include/uapi/drm	-> dist/include/uapi/drm
+		Never edit files here.
+linux/, include/linux/
+		The Linux kernel API compatibility layer, implemented on
+		NetBSD kernel facilities.
+drm/, pci/, i2c/, ttm/, amdgpu/, i915drm/, nouveau/, radeon/, vmwgfx/
+		NetBSD glue: autoconf attachment, cdevsw, mmap/UVM, config(5)
+		files lists.
+tools/		Import, verification and license tools (see below).
+
+Rules
+-----
+
+1. dist/ stays identical to upstream.  tools/verify-dist must pass.
+   Anything NetBSD needs is done, in order of preference:
+     a. in the compat layer, so every driver benefits;
+     b. in drm2 glue outside dist/;
+     c. only if the code cannot work otherwise (e.g. the UVM fault
+        path), as a separate file outside dist/ that replaces the
+        upstream one in the build, with a comment saying why.
+2. File renames needed by config(8) (duplicate basenames across
+   drivers) are done by generated wrapper files that #include the
+   dist/ source, not by renaming files in dist/.
+3. Compat-layer code must be BSD/MIT licensed and written from the
+   documented behaviour of the Linux API, not translated from GPL
+   Linux sources.
+
+Importing a new version
+-----------------------
+
+From sys/external/bsd/drm2, with a Linux git checkout at $LINUX:
+
+	tools/import $LINUX vX.Y
+	tools/verify-dist $LINUX vX.Y
+
+Commit dist/ by itself, with the tag and full commit id in the log
+message, before changing anything else.  Then update the glue and
+compat layer, and the `Current import' line above.
+
+Licensing
+---------
+
+Most of Linux DRM is MIT or dual GPL/MIT licensed; some files are
+GPL-only.  tools/license-check classifies files by SPDX tag:
+
+	find dist -name '*.[ch]' | tools/license-check -s
+
+Given the list of files the kernel actually compiles, it prints the
+GPL-only ones and fails unless each is in the allowlist given with -a.
+GPL-only files may be built, but only deliberately: they must be
+listed, and kept behind the build switch that lets GPL-free kernels
+be built without them.  BSD-licensed replacements are preferred over
+time, drm_managed first.
