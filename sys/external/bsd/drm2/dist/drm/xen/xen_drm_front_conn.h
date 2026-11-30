@@ -1,5 +1,3 @@
-/*	$NetBSD: xen_drm_front_conn.h,v 1.2 2021/12/18 23:45:45 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: GPL-2.0 OR MIT */
 
 /*
@@ -18,7 +16,6 @@
 struct drm_connector;
 struct xen_drm_front_drm_info;
 
-struct xen_drm_front_drm_info;
 
 int xen_drm_front_conn_init(struct xen_drm_front_drm_info *drm_info,
 			    struct drm_connector *connector);

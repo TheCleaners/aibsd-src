@@ -1,5 +1,3 @@
-/*	$NetBSD: hw.h,v 1.3 2021/12/18 23:45:32 riastradh Exp $	*/
-
 /*
  * Copyright 2008 Stuart Bennett
  *

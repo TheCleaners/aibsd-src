@@ -1,5 +1,3 @@
-/*	$NetBSD: cl0002.h,v 1.2 2021/12/18 23:45:33 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVIF_CL0002_H__
 #define __NVIF_CL0002_H__

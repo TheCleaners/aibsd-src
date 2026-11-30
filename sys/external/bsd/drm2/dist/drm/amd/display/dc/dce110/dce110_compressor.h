@@ -1,5 +1,3 @@
-/*	$NetBSD: dce110_compressor.h,v 1.2 2021/12/18 23:45:02 riastradh Exp $	*/
-
 /* Copyright 2012-15 Advanced Micro Devices, Inc.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
@@ -76,8 +74,6 @@ void dce110_compressor_program_lpt_control(struct compressor *cp,
 	struct compr_addr_and_pitch_params *params);
 
 bool dce110_compressor_is_lpt_enabled_in_hw(struct compressor *cp);
-
-void get_max_support_fbc_buffersize(unsigned int *max_x, unsigned int *max_y);
 
 #endif
 

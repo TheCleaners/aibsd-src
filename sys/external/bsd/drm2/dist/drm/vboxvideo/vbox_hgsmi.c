@@ -1,19 +1,14 @@
-/*	$NetBSD: vbox_hgsmi.c,v 1.2 2021/12/18 23:45:44 riastradh Exp $	*/
-
 // SPDX-License-Identifier: MIT
 /*
  * Copyright (C) 2017 Oracle Corporation
  * Authors: Hans de Goede <hdegoede@redhat.com>
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: vbox_hgsmi.c,v 1.2 2021/12/18 23:45:44 riastradh Exp $");
-
 #include "vbox_drv.h"
 #include "vboxvideo_vbe.h"
 #include "hgsmi_defs.h"
 
-/* One-at-a-Time Hash from http://www.burtleburtle.net/bob/hash/doobs.html */
+/* One-at-a-Time Hash from https://www.burtleburtle.net/bob/hash/doobs.html */
 static u32 hgsmi_hash_process(u32 hash, const u8 *data, int size)
 {
 	while (size--) {

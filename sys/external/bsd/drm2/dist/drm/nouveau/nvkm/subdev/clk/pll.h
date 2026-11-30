@@ -1,5 +1,3 @@
-/*	$NetBSD: pll.h,v 1.3 2021/12/18 23:45:39 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVKM_PLL_H__
 #define __NVKM_PLL_H__

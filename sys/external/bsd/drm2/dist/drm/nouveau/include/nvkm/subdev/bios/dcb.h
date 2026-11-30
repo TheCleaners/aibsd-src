@@ -1,5 +1,3 @@
-/*	$NetBSD: dcb.h,v 1.3 2021/12/18 23:45:33 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVBIOS_DCB_H__
 #define __NVBIOS_DCB_H__
@@ -12,7 +10,6 @@ enum dcb_output_type {
 	DCB_OUTPUT_WFD		= 0x8,
 	DCB_OUTPUT_EOL		= 0xe,
 	DCB_OUTPUT_UNUSED	= 0xf,
-	DCB_OUTPUT_MERGED	= 100,
 	DCB_OUTPUT_ANY = -1,
 };
 
@@ -57,6 +54,7 @@ struct dcb_output {
 		} tmdsconf;
 	};
 	bool i2c_upper_default;
+	int id;
 };
 
 u16 dcb_table(struct nvkm_bios *, u8 *ver, u8 *hdr, u8 *ent, u8 *len);

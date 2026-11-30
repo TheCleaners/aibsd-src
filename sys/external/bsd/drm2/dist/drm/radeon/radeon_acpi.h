@@ -1,5 +1,3 @@
-/*	$NetBSD: radeon_acpi.h,v 1.3 2021/12/18 23:45:43 riastradh Exp $	*/
-
 /*
  * Copyright 2012 Advanced Micro Devices, Inc.
  *
@@ -454,5 +452,14 @@ struct acpi_bus_event;
  * WORD  - structure size in bytes (includes size field)
  * BYTE  - number of active lanes
  */
+
+#if defined(CONFIG_VGA_SWITCHEROO)
+void radeon_register_atpx_handler(void);
+void radeon_unregister_atpx_handler(void);
+bool radeon_has_atpx_dgpu_power_cntl(void);
+bool radeon_is_atpx_hybrid(void);
+bool radeon_has_atpx(void);
+bool radeon_atpx_dgpu_req_power_for_displays(void);
+#endif
 
 #endif

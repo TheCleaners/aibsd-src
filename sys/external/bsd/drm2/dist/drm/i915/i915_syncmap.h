@@ -1,5 +1,3 @@
-/*	$NetBSD: i915_syncmap.h,v 1.2 2021/12/18 23:45:28 riastradh Exp $	*/
-
 /*
  * Copyright © 2017 Intel Corporation
  *

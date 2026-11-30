@@ -1,5 +1,3 @@
-/*	$NetBSD: memory.h,v 1.5 2021/12/19 10:51:56 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVKM_MEMORY_H__
 #define __NVKM_MEMORY_H__
@@ -14,6 +12,7 @@ struct nvkm_tags {
 };
 
 enum nvkm_memory_target {
+	NVKM_MEM_TARGET_INST_SR_LOST, /* instance memory - not preserved across suspend */
 	NVKM_MEM_TARGET_INST, /* instance memory */
 	NVKM_MEM_TARGET_VRAM, /* video memory */
 	NVKM_MEM_TARGET_HOST, /* coherent system memory */
@@ -27,11 +26,6 @@ struct nvkm_memory {
 	struct nvkm_tags *tags;
 };
 
-#ifdef __NetBSD__
-#  define	__nvkm_memory_iomem
-#  define	__iomem			__nvkm_memory_iomem
-#endif
-
 struct nvkm_memory_func {
 	void *(*dtor)(struct nvkm_memory *);
 	enum nvkm_memory_target (*target)(struct nvkm_memory *);
@@ -44,16 +38,13 @@ struct nvkm_memory_func {
 	void (*release)(struct nvkm_memory *);
 	int (*map)(struct nvkm_memory *, u64 offset, struct nvkm_vmm *,
 		   struct nvkm_vma *, void *argv, u32 argc);
+	int (*kmap)(struct nvkm_memory *, struct nvkm_memory **);
 };
 
 struct nvkm_memory_ptrs {
 	u32 (*rd32)(struct nvkm_memory *, u64 offset);
 	void (*wr32)(struct nvkm_memory *, u64 offset, u32 data);
 };
-
-#ifdef __NetBSD__
-#  undef	__iomem
-#endif
 
 void nvkm_memory_ctor(const struct nvkm_memory_func *, struct nvkm_memory *);
 int nvkm_memory_new(struct nvkm_device *, enum nvkm_memory_target,
@@ -74,6 +65,7 @@ void nvkm_memory_tags_put(struct nvkm_memory *, struct nvkm_device *,
 #define nvkm_memory_boot(p,v) (p)->func->boot((p),(v))
 #define nvkm_memory_map(p,o,vm,va,av,ac)                                       \
 	(p)->func->map((p),(o),(vm),(va),(av),(ac))
+#define nvkm_memory_kmap(p,i) ((p)->func->kmap ? (p)->func->kmap((p), (i)) : -ENOSYS)
 
 /* accessor macros - kmap()/done() must bracket use of the other accessor
  * macros to guarantee correct behaviour across all chipsets
@@ -104,23 +96,13 @@ void nvkm_memory_tags_put(struct nvkm_memory *, struct nvkm_device *,
 } while(0)
 
 #define nvkm_wobj(o,a,p,s) do {                                                \
-	u32 _addr = (a), _size = (s) >> 2;                                     \
-	const u32 *_data = (const void *)(p);                                  \
+	u32 _addr = (a), _size = (s) >> 2, *_data = (void *)(p);               \
 	while (_size--) {                                                      \
 		nvkm_wo32((o), _addr, *(_data++));                             \
 		_addr += 4;                                                    \
 	}                                                                      \
 } while(0)
 
-#ifdef __NetBSD__		/* XXX */
-#define nvkm_fill(t,s,o,a,d,c) do {                                            \
-	u64 _a = (a), _c = (c), _d = (d);                                      \
-	(void)nvkm_kmap(o);                                                    \
-	for (; _c; _c--, _a += BIT(s))                                         \
-		nvkm_wo##t((o), _a, _d);                                       \
-	nvkm_done(o);                                                          \
-} while(0)
-#else
 #define nvkm_fill(t,s,o,a,d,c) do {                                            \
 	u64 _a = (a), _c = (c), _d = (d), _o = _a >> s, _s = _c << s;          \
 	u##t __iomem *_m = nvkm_kmap(o);                                       \
@@ -137,7 +119,6 @@ void nvkm_memory_tags_put(struct nvkm_memory *, struct nvkm_device *,
 	}                                                                      \
 	nvkm_done(o);                                                          \
 } while(0)
-#endif
 #define nvkm_fo32(o,a,d,c) nvkm_fill(32, 2, (o), (a), (d), (c))
 #define nvkm_fo64(o,a,d,c) nvkm_fill(64, 3, (o), (a), (d), (c))
 #endif

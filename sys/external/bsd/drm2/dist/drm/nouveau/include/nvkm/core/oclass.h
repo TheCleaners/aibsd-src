@@ -1,5 +1,3 @@
-/*	$NetBSD: oclass.h,v 1.2 2021/12/18 23:45:33 riastradh Exp $	*/
-
 #ifndef __NVKM_OCLASS_H__
 #define __NVKM_OCLASS_H__
 #include <core/os.h>
@@ -23,8 +21,6 @@ struct nvkm_oclass {
 	const void *priv;
 	const void *engn;
 	u32 handle;
-	u8  route;
-	u64 token;
 	u64 object;
 	struct nvkm_client *client;
 	struct nvkm_object *parent;

@@ -1,8 +1,5 @@
-/*	$NetBSD: intel_ring_types.h,v 1.2 2021/12/18 23:45:30 riastradh Exp $	*/
-
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- *
  * Copyright © 2019 Intel Corporation
  */
 

@@ -1,5 +1,3 @@
-/*	$NetBSD: mock_request.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 /*
  * Copyright © 2016 Intel Corporation
  *
@@ -24,9 +22,6 @@
  *
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: mock_request.c,v 1.2 2021/12/18 23:45:31 riastradh Exp $");
-
 #include "gem/selftests/igt_gem_utils.h"
 #include "gt/mock_engine.h"
 
@@ -40,7 +35,7 @@ mock_request(struct intel_context *ce, unsigned long delay)
 	/* NB the i915->requests slab cache is enlarged to fit mock_request */
 	request = intel_context_create_request(ce);
 	if (IS_ERR(request))
-		return NULL;
+		return request;
 
 	request->mock.delay = delay;
 	return request;

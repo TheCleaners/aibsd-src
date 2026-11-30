@@ -1,5 +1,3 @@
-/*	$NetBSD: vc4_drm.h,v 1.2 2021/12/18 23:45:46 riastradh Exp $	*/
-
 /*
  * Copyright © 2014-2015 Broadcom
  *

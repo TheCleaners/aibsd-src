@@ -1,5 +1,3 @@
-/*	$NetBSD: acp_gfx_if.h,v 1.2 2021/12/18 23:44:57 riastradh Exp $	*/
-
 /*
  * Copyright 2015 Advanced Micro Devices, Inc.
  *
@@ -21,7 +19,7 @@
  * ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
  * OTHER DEALINGS IN THE SOFTWARE.
  *
-*/
+ */
 
 #ifndef _ACP_GFX_IF_H
 #define _ACP_GFX_IF_H

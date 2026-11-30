@@ -1,5 +1,3 @@
-/*	$NetBSD: radeon_asic.c,v 1.5 2021/12/18 23:45:43 riastradh Exp $	*/
-
 /*
  * Copyright 2008 Advanced Micro Devices, Inc.
  * Copyright 2008 Red Hat Inc.
@@ -28,14 +26,10 @@
  *          Jerome Glisse
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: radeon_asic.c,v 1.5 2021/12/18 23:45:43 riastradh Exp $");
-
 #include <linux/console.h>
 #include <linux/pci.h>
 #include <linux/vgaarb.h>
 
-#include <drm/drm_crtc_helper.h>
 #include <drm/radeon_drm.h>
 
 #include "atom.h"
@@ -1101,9 +1095,7 @@ static struct radeon_asic rv6xx_asic = {
 		.get_sclk = &rv6xx_dpm_get_sclk,
 		.get_mclk = &rv6xx_dpm_get_mclk,
 		.print_power_state = &rv6xx_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &rv6xx_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &rv6xx_dpm_force_performance_level,
 		.get_current_sclk = &rv6xx_dpm_get_current_sclk,
 		.get_current_mclk = &rv6xx_dpm_get_current_mclk,
@@ -1196,9 +1188,7 @@ static struct radeon_asic rs780_asic = {
 		.get_sclk = &rs780_dpm_get_sclk,
 		.get_mclk = &rs780_dpm_get_mclk,
 		.print_power_state = &rs780_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &rs780_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &rs780_dpm_force_performance_level,
 		.get_current_sclk = &rs780_dpm_get_current_sclk,
 		.get_current_mclk = &rs780_dpm_get_current_mclk,
@@ -1304,9 +1294,7 @@ static struct radeon_asic rv770_asic = {
 		.get_sclk = &rv770_dpm_get_sclk,
 		.get_mclk = &rv770_dpm_get_mclk,
 		.print_power_state = &rv770_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &rv770_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &rv770_dpm_force_performance_level,
 		.vblank_too_short = &rv770_dpm_vblank_too_short,
 		.get_current_sclk = &rv770_dpm_get_current_sclk,
@@ -1426,9 +1414,7 @@ static struct radeon_asic evergreen_asic = {
 		.get_sclk = &rv770_dpm_get_sclk,
 		.get_mclk = &rv770_dpm_get_mclk,
 		.print_power_state = &rv770_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &rv770_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &rv770_dpm_force_performance_level,
 		.vblank_too_short = &cypress_dpm_vblank_too_short,
 		.get_current_sclk = &rv770_dpm_get_current_sclk,
@@ -1522,12 +1508,11 @@ static struct radeon_asic sumo_asic = {
 		.get_sclk = &sumo_dpm_get_sclk,
 		.get_mclk = &sumo_dpm_get_mclk,
 		.print_power_state = &sumo_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &sumo_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &sumo_dpm_force_performance_level,
 		.get_current_sclk = &sumo_dpm_get_current_sclk,
 		.get_current_mclk = &sumo_dpm_get_current_mclk,
+		.get_current_vddc = &sumo_dpm_get_current_vddc,
 	},
 	.pflip = {
 		.page_flip = &evergreen_page_flip,
@@ -1617,9 +1602,7 @@ static struct radeon_asic btc_asic = {
 		.get_sclk = &btc_dpm_get_sclk,
 		.get_mclk = &btc_dpm_get_mclk,
 		.print_power_state = &rv770_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &btc_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &rv770_dpm_force_performance_level,
 		.vblank_too_short = &btc_dpm_vblank_too_short,
 		.get_current_sclk = &btc_dpm_get_current_sclk,
@@ -1767,9 +1750,7 @@ static struct radeon_asic cayman_asic = {
 		.get_sclk = &ni_dpm_get_sclk,
 		.get_mclk = &ni_dpm_get_mclk,
 		.print_power_state = &ni_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &ni_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &ni_dpm_force_performance_level,
 		.vblank_too_short = &ni_dpm_vblank_too_short,
 		.get_current_sclk = &ni_dpm_get_current_sclk,
@@ -1890,9 +1871,7 @@ static struct radeon_asic trinity_asic = {
 		.get_sclk = &trinity_dpm_get_sclk,
 		.get_mclk = &trinity_dpm_get_mclk,
 		.print_power_state = &trinity_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &trinity_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &trinity_dpm_force_performance_level,
 		.enable_bapm = &trinity_dpm_enable_bapm,
 		.get_current_sclk = &trinity_dpm_get_current_sclk,
@@ -2030,9 +2009,7 @@ static struct radeon_asic si_asic = {
 		.get_sclk = &ni_dpm_get_sclk,
 		.get_mclk = &ni_dpm_get_mclk,
 		.print_power_state = &ni_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &si_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &si_dpm_force_performance_level,
 		.vblank_too_short = &ni_dpm_vblank_too_short,
 		.fan_ctrl_set_mode = &si_fan_ctrl_set_mode,
@@ -2202,9 +2179,7 @@ static struct radeon_asic ci_asic = {
 		.get_sclk = &ci_dpm_get_sclk,
 		.get_mclk = &ci_dpm_get_mclk,
 		.print_power_state = &ci_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &ci_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &ci_dpm_force_performance_level,
 		.vblank_too_short = &ci_dpm_vblank_too_short,
 		.powergate_uvd = &ci_dpm_powergate_uvd,
@@ -2317,9 +2292,7 @@ static struct radeon_asic kv_asic = {
 		.get_sclk = &kv_dpm_get_sclk,
 		.get_mclk = &kv_dpm_get_mclk,
 		.print_power_state = &kv_dpm_print_power_state,
-#ifdef CONFIG_DEBUG_FS
 		.debugfs_print_current_performance_level = &kv_dpm_debugfs_print_current_performance_level,
-#endif
 		.force_performance_level = &kv_dpm_force_performance_level,
 		.powergate_uvd = &kv_dpm_powergate_uvd,
 		.enable_bapm = &kv_dpm_enable_bapm,
@@ -2427,10 +2400,10 @@ int radeon_asic_init(struct radeon_device *rdev)
 	case CHIP_RS880:
 		rdev->asic = &rs780_asic;
 		/* 760G/780V/880V don't have UVD */
-		if ((rdev->pdev->device == 0x9616)||
-		    (rdev->pdev->device == 0x9611)||
-		    (rdev->pdev->device == 0x9613)||
-		    (rdev->pdev->device == 0x9711)||
+		if ((rdev->pdev->device == 0x9616) ||
+		    (rdev->pdev->device == 0x9611) ||
+		    (rdev->pdev->device == 0x9613) ||
+		    (rdev->pdev->device == 0x9711) ||
 		    (rdev->pdev->device == 0x9713))
 			rdev->has_uvd = false;
 		else
@@ -2503,6 +2476,9 @@ int radeon_asic_init(struct radeon_device *rdev)
 			rdev->num_crtc = 6;
 		if (rdev->family == CHIP_HAINAN) {
 			rdev->has_uvd = false;
+			rdev->has_vce = false;
+		} else if (rdev->family == CHIP_OLAND) {
+			rdev->has_uvd = true;
 			rdev->has_vce = false;
 		} else {
 			rdev->has_uvd = true;

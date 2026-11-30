@@ -1,5 +1,3 @@
-/*	$NetBSD: qxl_image.c,v 1.3 2021/12/18 23:45:42 riastradh Exp $	*/
-
 /*
  * Copyright 2013 Red Hat Inc.
  *
@@ -25,11 +23,10 @@
  *          Alon Levy
  */
 
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: qxl_image.c,v 1.3 2021/12/18 23:45:42 riastradh Exp $");
-
 #include <linux/gfp.h>
 #include <linux/slab.h>
+
+#include <drm/drm_print.h>
 
 #include "qxl_drv.h"
 #include "qxl_object.h"
@@ -43,7 +40,7 @@ qxl_allocate_chunk(struct qxl_device *qdev,
 	struct qxl_drm_chunk *chunk;
 	int ret;
 
-	chunk = kmalloc(sizeof(struct qxl_drm_chunk), GFP_KERNEL);
+	chunk = kmalloc_obj(struct qxl_drm_chunk);
 	if (!chunk)
 		return -ENOMEM;
 
@@ -66,7 +63,7 @@ qxl_image_alloc_objects(struct qxl_device *qdev,
 	struct qxl_drm_image *image;
 	int ret;
 
-	image = kmalloc(sizeof(struct qxl_drm_image), GFP_KERNEL);
+	image = kmalloc_obj(struct qxl_drm_image);
 	if (!image)
 		return -ENOMEM;
 
@@ -191,7 +188,7 @@ qxl_image_init_helper(struct qxl_device *qdev,
 			}
 		}
 	}
-	qxl_bo_kunmap(chunk_bo);
+	qxl_bo_vunmap_locked(chunk_bo);
 
 	image_bo = dimage->bo;
 	ptr = qxl_bo_kmap_atomic_page(qdev, image_bo, 0);
@@ -217,7 +214,8 @@ qxl_image_init_helper(struct qxl_device *qdev,
 		break;
 	default:
 		DRM_ERROR("unsupported image bit depth\n");
-		return -EINVAL; /* TODO: cleanup */
+		qxl_bo_kunmap_atomic_page(qdev, image_bo, ptr);
+		return -EINVAL;
 	}
 	image->u.bitmap.flags = QXL_BITMAP_TOP_DOWN;
 	image->u.bitmap.x = width;

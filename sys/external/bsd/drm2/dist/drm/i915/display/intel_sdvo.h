@@ -1,5 +1,3 @@
-/*	$NetBSD: intel_sdvo.h,v 1.3 2021/12/19 11:38:03 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 /*
  * Copyright © 2019 Intel Corporation
@@ -10,20 +8,28 @@
 
 #include <linux/types.h>
 
-#include <drm/i915_drm.h>
+#include "intel_display_reg_defs.h"
 
-#include "i915_reg.h"
-
-#include <sys/file.h>
-#define	pipe	pipe_drmhack	/* see intel_display.h */
-
-struct drm_i915_private;
 enum pipe;
 enum port;
+struct intel_display;
 
-bool intel_sdvo_port_enabled(struct drm_i915_private *dev_priv,
-			     i915_reg_t sdvo_reg, enum pipe *pipe);
-bool intel_sdvo_init(struct drm_i915_private *dev_priv,
-		     i915_reg_t reg, enum port port);
+#ifdef I915
+bool intel_sdvo_port_enabled(struct intel_display *display,
+			     intel_reg_t sdvo_reg, enum pipe *pipe);
+bool intel_sdvo_init(struct intel_display *display,
+		     intel_reg_t reg, enum port port);
+#else
+static inline bool intel_sdvo_port_enabled(struct intel_display *display,
+					   intel_reg_t sdvo_reg, enum pipe *pipe)
+{
+	return false;
+}
+static inline bool intel_sdvo_init(struct intel_display *display,
+				   intel_reg_t reg, enum port port)
+{
+	return false;
+}
+#endif
 
 #endif /* __INTEL_SDVO_H__ */

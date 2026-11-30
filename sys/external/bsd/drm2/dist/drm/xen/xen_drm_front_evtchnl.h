@@ -1,5 +1,3 @@
-/*	$NetBSD: xen_drm_front_evtchnl.h,v 1.2 2021/12/18 23:45:45 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: GPL-2.0 OR MIT */
 
 /*

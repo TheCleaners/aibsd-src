@@ -1,5 +1,3 @@
-/*	$NetBSD: nouveau_platform.h,v 1.3 2021/12/18 23:45:32 riastradh Exp $	*/
-
 /*
  * Copyright (c) 2014, NVIDIA CORPORATION. All rights reserved.
  *

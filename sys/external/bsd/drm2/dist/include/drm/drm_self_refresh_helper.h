@@ -1,5 +1,3 @@
-/*	$NetBSD: drm_self_refresh_helper.h,v 1.2 2021/12/18 23:45:46 riastradh Exp $	*/
-
 // SPDX-License-Identifier: MIT
 /*
  * Copyright (C) 2019 Google, Inc.
@@ -10,11 +8,11 @@
 #ifndef DRM_SELF_REFRESH_HELPER_H_
 #define DRM_SELF_REFRESH_HELPER_H_
 
-struct drm_atomic_state;
+struct drm_atomic_commit;
 struct drm_crtc;
 
-void drm_self_refresh_helper_alter_state(struct drm_atomic_state *state);
-void drm_self_refresh_helper_update_avg_times(struct drm_atomic_state *state,
+void drm_self_refresh_helper_alter_state(struct drm_atomic_commit *state);
+void drm_self_refresh_helper_update_avg_times(struct drm_atomic_commit *state,
 					unsigned int commit_time_ms,
 					unsigned int new_self_refresh_mask);
 

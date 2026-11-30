@@ -1,5 +1,3 @@
-/*	$NetBSD: fw.h,v 1.2 2021/12/18 23:45:32 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVFW_FW_H__
 #define __NVFW_FW_H__

@@ -1,5 +1,3 @@
-/*	$NetBSD: i915_random.h,v 1.2 2021/12/18 23:45:31 riastradh Exp $	*/
-
 /*
  * Copyright © 2016 Intel Corporation
  *
@@ -28,7 +26,7 @@
 #define __I915_SELFTESTS_RANDOM_H__
 
 #include <linux/math64.h>
-#include <linux/random.h>
+#include <linux/prandom.h>
 
 #include "../i915_selftest.h"
 

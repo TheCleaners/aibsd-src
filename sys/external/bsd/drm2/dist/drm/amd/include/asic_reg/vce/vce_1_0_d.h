@@ -1,5 +1,3 @@
-/*	$NetBSD: vce_1_0_d.h,v 1.2 2021/12/18 23:45:24 riastradh Exp $	*/
-
 /*
  *
  * Copyright (C) 2016 Advanced Micro Devices, Inc.
@@ -62,5 +60,10 @@
 #define mmVCE_VCPU_CACHE_SIZE1 0x800C
 #define mmVCE_VCPU_CACHE_SIZE2 0x800E
 #define mmVCE_VCPU_CNTL 0x8005
+#define mmVCE_VCPU_SCRATCH7 0x8037
+#define mmVCE_FW_REG_STATUS 0x8384
+#define mmVCE_LMI_FW_PERIODIC_CTRL 0x8388
+#define mmVCE_LMI_FW_START_KEYSEL 0x8386
+
 
 #endif

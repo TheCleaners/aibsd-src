@@ -1,5 +1,3 @@
-/*	$NetBSD: uvmm.h,v 1.2 2021/12/18 23:45:41 riastradh Exp $	*/
-
 #ifndef __NVKM_UVMM_H__
 #define __NVKM_UVMM_H__
 #define nvkm_uvmm(p) container_of((p), struct nvkm_uvmm, object)

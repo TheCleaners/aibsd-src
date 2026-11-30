@@ -1,5 +1,3 @@
-/*	$NetBSD: if0008.h,v 1.2 2021/12/18 23:45:33 riastradh Exp $	*/
-
 #ifndef __NVIF_IF0008_H__
 #define __NVIF_IF0008_H__
 struct nvif_mmu_v0 {

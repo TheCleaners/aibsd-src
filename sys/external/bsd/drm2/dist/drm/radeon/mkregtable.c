@@ -1,5 +1,3 @@
-/*	$NetBSD: mkregtable.c,v 1.3 2021/12/18 23:45:42 riastradh Exp $	*/
-
 // SPDX-License-Identifier: MIT
 /* utility to create the register check tables
  * this includes inlined list.h safe for userspace.
@@ -11,9 +9,6 @@
  * 	Jerome Glisse
  * 	Dave Airlie
  */
-
-#include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: mkregtable.c,v 1.3 2021/12/18 23:45:42 riastradh Exp $");
 
 #include <sys/types.h>
 #include <stdlib.h>

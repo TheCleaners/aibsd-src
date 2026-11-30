@@ -1,5 +1,3 @@
-/*	$NetBSD: i915_switcheroo.h,v 1.2 2021/12/18 23:45:28 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 /*
  * Copyright © 2019 Intel Corporation

@@ -1,5 +1,3 @@
-/*	$NetBSD: g98.fuc0s.h,v 1.3 2021/12/18 23:45:37 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 static uint32_t g98_sec_data[] = {
 /* 0x0000: ctx_dma */

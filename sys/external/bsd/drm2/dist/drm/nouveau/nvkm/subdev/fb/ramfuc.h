@@ -1,5 +1,3 @@
-/*	$NetBSD: ramfuc.h,v 1.3 2021/12/18 23:45:39 riastradh Exp $	*/
-
 /* SPDX-License-Identifier: MIT */
 #ifndef __NVKM_FBRAM_FUC_H__
 #define __NVKM_FBRAM_FUC_H__

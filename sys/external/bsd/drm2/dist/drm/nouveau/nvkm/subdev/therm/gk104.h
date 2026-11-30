@@ -1,5 +1,3 @@
-/*	$NetBSD: gk104.h,v 1.2 2021/12/18 23:45:41 riastradh Exp $	*/
-
 /*
  * Copyright 2018 Red Hat Inc.
  *
@@ -33,7 +31,8 @@
 #include "gf100.h"
 
 struct gk104_clkgate_engine_info {
-	enum nvkm_devidx engine;
+	enum nvkm_subdev_type type;
+	int inst;
 	u8 offset;
 };
 
