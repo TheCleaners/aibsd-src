@@ -31,7 +31,12 @@ Rules
 2. File renames needed by config(8) (duplicate basenames across
    drivers) are done by generated wrapper files that #include the
    dist/ source, not by renaming files in dist/.
-3. Compat-layer code must be BSD/MIT licensed and written from the
+3. Files Linux generates at build time (e.g. radeon's *_reg_safe.h
+   from mkregtable) are generated or committed outside dist/, as in
+   include/radeon/.  dist/ carries Linux's own .gitignore files, which
+   would silently keep such files out of git; tools/verify-dist also
+   fails on any file added to dist/.
+4. Compat-layer code must be BSD/MIT licensed and written from the
    documented behaviour of the Linux API, not translated from GPL
    Linux sources.
 
