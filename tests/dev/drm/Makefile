@@ -9,5 +9,7 @@ SUBDIR=		liblinux .WAIT
 TESTSDIR=	${TESTSBASE}/dev/drm
 
 TESTS_SUBDIRS=	t_linux_rbtree
+TESTS_SUBDIRS+=	t_linux_xarray
+TESTS_SUBDIRS+=	t_linux_dma_fence
 
 .include <bsd.test.mk>

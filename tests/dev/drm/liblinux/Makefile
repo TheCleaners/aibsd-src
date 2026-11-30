@@ -7,11 +7,20 @@
 
 RUMPTOP=	${NETBSDSRCDIR}/sys/rump
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/linux
+.PATH:		${NETBSDSRCDIR}/sys/external/bsd/common/linux
 
 LIB=		rumpdev_drm_linux
 LIBISPRIVATE=	yes
 
 SRCS=		linux_rbtree.c
+SRCS+=		linux_static_init.c
+SRCS+=		linux_xa.c
+SRCS+=		linux_dma_fence.c
+SRCS+=		linux_rcu.c
+
+# Kernel-side test code (see drm_linux_tests.h).
+SRCS+=		linux_xarray_test.c
+SRCS+=		linux_dma_fence_test.c
 
 # Same include order as files.drmkms_linux.
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include

@@ -1,0 +1,36 @@
+/*
+ * Kernel-side test entry points in the private rump library.  Each
+ * returns NULL on success or a message describing the first failure.
+ * Called from the ATF programs as rumpns_<name>.
+ */
+#ifndef	DRM_LINUX_TESTS_H
+#define	DRM_LINUX_TESTS_H
+
+#define	DRM_LINUX_TESTS(X)						      \
+	X(drm_linux_test_xa_basic)					      \
+	X(drm_linux_test_xa_load_under_lock)				      \
+	X(drm_linux_test_xa_alloc_limits)				      \
+	X(drm_linux_test_xa_iterate)					      \
+	X(drm_linux_test_xa_static)					      \
+	X(drm_linux_test_fence_callbacks)				      \
+	X(drm_linux_test_fence_status)					      \
+	X(drm_linux_test_fence_seqno)					      \
+	X(drm_linux_test_fence_stubs)					      \
+	X(drm_linux_test_fence_wait)					      \
+	X(drm_linux_test_fence_wait_any)				      \
+	X(drm_linux_test_fence_stress)
+
+/* Kernel side: the functions; ATF side: their rump names.  */
+#ifdef _KERNEL
+#define	DRM_LINUX_TEST_DECL(name)	const char *name(void);
+#else
+#define	DRM_LINUX_TEST_DECL(name)	const char *rumpns_##name(void);
+#endif
+DRM_LINUX_TESTS(DRM_LINUX_TEST_DECL)
+#undef	DRM_LINUX_TEST_DECL
+
+#ifdef _KERNEL
+void	drm_linux_test_setup(void);
+#endif
+
+#endif	/* DRM_LINUX_TESTS_H */

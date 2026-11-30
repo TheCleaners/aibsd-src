@@ -82,13 +82,72 @@ static const rb_tree_ops_t xa_rb_ops = {
 
 const struct xa_limit xa_limit_32b = { .min = 0, .max = UINT32_MAX };
 
+/*
+ * Take xa_lock unless the current thread holds it already (see
+ * <linux/xarray.h>).  Returns whether we took it, for xa_exit.
+ */
+static bool
+xa_enter(struct xarray *xa)
+{
+
+	if (xa->xa_owner == curlwp)
+		return false;
+	xa_lock(xa);
+	return true;
+}
+
+static void
+xa_exit(struct xarray *xa, bool took)
+{
+
+	if (took)
+		xa_unlock(xa);
+}
+
+/* May we sleep to allocate?  Never while the caller holds xa_lock.  */
+static int
+xa_kmflags(struct xarray *xa, gfp_t gfp)
+{
+
+	if (xa->xa_owner == curlwp)
+		return KM_NOSLEEP;
+	return (gfp & __GFP_WAIT) ? KM_SLEEP : KM_NOSLEEP;
+}
+
 void
 xa_init_flags(struct xarray *xa, gfp_t gfp)
 {
 
 	mutex_init(&xa->xa_lock, MUTEX_DEFAULT, IPL_VM);
+	xa->xa_owner = NULL;
 	rb_tree_init(&xa->xa_tree, &xa_rb_ops);
 	xa->xa_gfp = gfp;
+}
+
+void
+xa_init_static(struct xarray *xa)
+{
+
+	xa_init_flags(xa, 0);
+}
+
+void
+xa_fini_static(struct xarray *xa)
+{
+
+	xa_destroy(xa);
+}
+
+bool
+xa_empty(struct xarray *xa)
+{
+	bool took, empty;
+
+	took = xa_enter(xa);
+	empty = RB_TREE_MIN(&xa->xa_tree) == NULL;
+	xa_exit(xa, took);
+
+	return empty;
 }
 
 void
@@ -113,10 +172,11 @@ xa_load(struct xarray *xa, unsigned long key)
 	const uint64_t key64 = key;
 	struct node *n;
 
-	/* XXX pserialize */
-	mutex_enter(&xa->xa_lock);
+	bool took;
+
+	took = xa_enter(xa);
 	n = rb_tree_find_node(&xa->xa_tree, &key64);
-	mutex_exit(&xa->xa_lock);
+	xa_exit(xa, took);
 
 	return n ? n->n_datum : NULL;
 }
@@ -125,24 +185,26 @@ void *
 xa_store(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
 {
 	struct node *n, *collision, *recollision;
+	bool took;
 
 	KASSERT(datum != NULL);
 	KASSERT(((uintptr_t)datum & 0x3) == 0);
 
-	n = kmem_zalloc(sizeof(*n), gfp & __GFP_WAIT ? KM_SLEEP : KM_NOSLEEP);
+	n = kmem_zalloc(sizeof(*n), xa_kmflags(xa, gfp));
 	if (n == NULL)
 		return XA_ERROR(-ENOMEM);
 	n->n_key = key;
 	n->n_datum = datum;
 
-	mutex_enter(&xa->xa_lock);
+	took = xa_enter(xa);
 	collision = rb_tree_insert_node(&xa->xa_tree, n);
 	if (collision != n) {
-		rb_tree_remove_node(&xa->xa_tree, n);
+		/* Key taken: replace the existing node with ours.  */
+		rb_tree_remove_node(&xa->xa_tree, collision);
 		recollision = rb_tree_insert_node(&xa->xa_tree, n);
 		KASSERT(recollision == n);
 	}
-	mutex_exit(&xa->xa_lock);
+	xa_exit(xa, took);
 
 	if (collision != n) {
 		datum = collision->n_datum;
@@ -157,17 +219,18 @@ xa_alloc(struct xarray *xa, uint32_t *idp, void *datum, struct xa_limit limit,
 {
 	uint64_t key64 = limit.min;
 	struct node *n, *n1, *collision __diagused;
+	bool took;
 	int error;
 
 	KASSERTMSG(limit.min < limit.max, "min=%"PRIu32" max=%"PRIu32,
 	    limit.min, limit.max);
 
-	n = kmem_zalloc(sizeof(*n), gfp & __GFP_WAIT ? KM_SLEEP : KM_NOSLEEP);
+	n = kmem_zalloc(sizeof(*n), xa_kmflags(xa, gfp));
 	if (n == NULL)
 		return -ENOMEM;
 	n->n_datum = datum;
 
-	mutex_enter(&xa->xa_lock);
+	took = xa_enter(xa);
 	while ((n1 = rb_tree_find_node_geq(&xa->xa_tree, &key64)) != NULL &&
 	    n1->n_key == key64) {
 		if (key64 == limit.max) {
@@ -183,10 +246,12 @@ xa_alloc(struct xarray *xa, uint32_t *idp, void *datum, struct xa_limit limit,
 	collision = rb_tree_insert_node(&xa->xa_tree, n);
 	KASSERT(collision == n);
 	error = 0;
-out:	mutex_exit(&xa->xa_lock);
+out:	xa_exit(xa, took);
 
-	if (error)
+	if (error) {
+		kmem_free(n, sizeof(*n));
 		return error;
+	}
 	*idp = key64;
 	return 0;
 }
@@ -197,12 +262,13 @@ xa_find(struct xarray *xa, unsigned long *startp, unsigned long max,
 {
 	uint64_t key64 = *startp;
 	struct node *n = NULL;
+	bool took;
 
 	KASSERT(tagmask == -1);	/* not yet supported */
 
-	mutex_enter(&xa->xa_lock);
+	took = xa_enter(xa);
 	n = rb_tree_find_node_geq(&xa->xa_tree, &key64);
-	mutex_exit(&xa->xa_lock);
+	xa_exit(xa, took);
 
 	if (n == NULL || n->n_key > max)
 		return NULL;
@@ -215,11 +281,13 @@ void *
 xa_find_after(struct xarray *xa, unsigned long *startp, unsigned long max,
     unsigned tagmask)
 {
-	unsigned long start = *startp + 1;
+	unsigned long start;
 	void *found;
 
-	if (start == max)
+	/* max is inclusive; and never wrap around past ULONG_MAX.  */
+	if (*startp >= max)
 		return NULL;
+	start = *startp + 1;
 	found = xa_find(xa, &start, max, tagmask);
 	if (found)
 		*startp = start;
@@ -232,12 +300,13 @@ xa_erase(struct xarray *xa, unsigned long key)
 	uint64_t key64 = key;
 	struct node *n;
 	void *datum = NULL;
+	bool took;
 
-	mutex_enter(&xa->xa_lock);
+	took = xa_enter(xa);
 	n = rb_tree_find_node(&xa->xa_tree, &key64);
 	if (n)
 		rb_tree_remove_node(&xa->xa_tree, n);
-	mutex_exit(&xa->xa_lock);
+	xa_exit(xa, took);
 
 	if (n) {
 		datum = n->n_datum;

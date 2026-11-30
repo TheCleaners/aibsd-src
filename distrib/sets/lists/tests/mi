@@ -1524,7 +1524,9 @@
 ./usr/tests/dev/drm					tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/drm/Atffile				tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/Kyuafile				tests-fs-tests		atf,rump,kyua
+./usr/tests/dev/drm/t_linux_dma_fence			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_linux_rbtree			tests-fs-tests		atf,rump
+./usr/tests/dev/drm/t_linux_xarray			tests-fs-tests		atf,rump
 ./usr/tests/dev/fss					tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/fss/Atffile				tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/fss/Kyuafile				tests-fs-tests		compattestfile,atf,kyua

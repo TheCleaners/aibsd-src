@@ -67,6 +67,20 @@ ns_to_ktime(int64_t nsec)
 	return nsec;
 }
 
+/* secs seconds plus nsecs nanoseconds.  */
+static inline ktime_t
+ktime_set(int64_t secs, unsigned long nsecs)
+{
+	return ns_to_ktime(secs * 1000000000LL + nsecs);
+}
+
+/* <0, 0, >0 as a is before, the same as, or after b.  */
+static inline int
+ktime_compare(ktime_t a, ktime_t b)
+{
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
 static inline ktime_t
 ktime_add(ktime_t a, ktime_t b)
 {

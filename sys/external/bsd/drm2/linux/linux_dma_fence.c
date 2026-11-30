@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2018 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -35,7 +36,6 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_fence.c,v 1.42 2022/09/01 09:37:06 riastra
 #include <sys/atomic.h>
 #include <sys/condvar.h>
 #include <sys/lock.h>
-#include <sys/queue.h>
 #include <sys/sdt.h>
 
 #include <linux/atomic.h>
@@ -43,10 +43,26 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_fence.c,v 1.42 2022/09/01 09:37:06 riastra
 #include <linux/errno.h>
 #include <linux/kref.h>
 #include <linux/sched.h>
+#include <linux/slab.h>
 #include <linux/spinlock.h>
 
 #define	FENCE_MAGIC_GOOD	0x607ba424048c37e5ULL
 #define	FENCE_MAGIC_BAD		0x7641ca721344505fULL
+
+#define	FENCE_LOCK(f)		dma_fence_spinlock(f)
+#define	FENCE_SIGNALED(f)						      \
+	((atomic_load_relaxed(&(f)->flags) &				      \
+	    (1ul << DMA_FENCE_FLAG_SIGNALED_BIT)) != 0)
+
+/* The fence's ops, or NULL once it has detached after signalling.  */
+static inline const struct dma_fence_ops *
+fence_ops(struct dma_fence *fence)
+{
+
+	return atomic_load_consume(&fence->ops);
+}
+
+static bool	dma_fence_signal_ts_locked(struct dma_fence *, ktime_t);
 
 SDT_PROBE_DEFINE1(sdt, drm, fence, init,
     "struct dma_fence *"/*fence*/);
@@ -107,6 +123,13 @@ static const char *dma_fence_stub_name(struct dma_fence *f)
 	return "stub";
 }
 
+static const char *
+dma_fence_stub_name_any(struct dma_fence *f)
+{
+
+	return "stub";
+}
+
 static void
 dma_fence_stub_release(struct dma_fence *f)
 {
@@ -129,13 +152,11 @@ static const struct dma_fence_ops dma_fence_stub_ops = {
 void
 linux_dma_fences_init(void)
 {
-	int error __diagused;
 
 	spin_lock_init(&dma_fence_stub.lock);
 	dma_fence_init(&dma_fence_stub.fence, &dma_fence_stub_ops,
 	    &dma_fence_stub.lock, /*context*/0, /*seqno*/0);
-	error = dma_fence_signal(&dma_fence_stub.fence);
-	KASSERTMSG(error == 0, "error=%d", error);
+	dma_fence_signal(&dma_fence_stub.fence);
 }
 
 void
@@ -165,24 +186,36 @@ dma_fence_referenced_p(struct dma_fence *fence)
 }
 
 /*
- * dma_fence_init(fence, ops, lock, context, seqno)
+ * dma_fence_init_common(fence, ops, lock, context, seqno, flags)
  *
- *	Initialize fence.  Caller should call dma_fence_destroy when
- *	done, after all references have been released.
+ *	Initialize fence.  If lock is NULL, the fence uses its own lock.
+ *	The resources are released when the last reference goes away
+ *	(dma_fence_release), before the driver's release callback.
  */
-void
-dma_fence_init(struct dma_fence *fence, const struct dma_fence_ops *ops,
-    spinlock_t *lock, uint64_t context, uint64_t seqno)
+static void
+dma_fence_init_common(struct dma_fence *fence,
+    const struct dma_fence_ops *ops, spinlock_t *lock, uint64_t context,
+    uint64_t seqno, unsigned long flags)
 {
 
+	KASSERT(ops != NULL);
+	KASSERT(ops->get_driver_name != NULL);
+	KASSERT(ops->get_timeline_name != NULL);
+
 	kref_init(&fence->refcount);
-	fence->lock = lock;
-	fence->flags = 0;
+	flags |= 1ul << DMA_FENCE_FLAG_INITIALIZED_BIT;
+	if (lock == NULL) {
+		spin_lock_init(&fence->inline_lock);
+		flags |= 1ul << DMA_FENCE_FLAG_INLINE_LOCK_BIT;
+	} else {
+		fence->extern_lock = lock;
+	}
+	fence->flags = flags;
 	fence->context = context;
 	fence->seqno = seqno;
 	fence->ops = ops;
 	fence->error = 0;
-	TAILQ_INIT(&fence->f_callbacks);
+	INIT_LIST_HEAD(&fence->cb_list);
 	cv_init(&fence->f_cv, "dmafence");
 
 #ifdef DIAGNOSTIC
@@ -190,6 +223,35 @@ dma_fence_init(struct dma_fence *fence, const struct dma_fence_ops *ops,
 #endif
 
 	SDT_PROBE1(sdt, drm, fence, init,  fence);
+}
+
+/*
+ * dma_fence_init(fence, ops, lock, context, seqno)
+ *
+ *	Initialize fence with a 32-bit sequence number, which wraps
+ *	around (see dma_fence_is_later).
+ */
+void
+dma_fence_init(struct dma_fence *fence, const struct dma_fence_ops *ops,
+    spinlock_t *lock, uint64_t context, uint64_t seqno)
+{
+
+	dma_fence_init_common(fence, ops, lock, context, seqno, 0);
+}
+
+/*
+ * dma_fence_init64(fence, ops, lock, context, seqno)
+ *
+ *	Initialize fence with a 64-bit sequence number, which does not
+ *	wrap around.
+ */
+void
+dma_fence_init64(struct dma_fence *fence, const struct dma_fence_ops *ops,
+    spinlock_t *lock, uint64_t context, uint64_t seqno)
+{
+
+	dma_fence_init_common(fence, ops, lock, context, seqno,
+	    1ul << DMA_FENCE_FLAG_SEQNO64_BIT);
 }
 
 /*
@@ -210,12 +272,23 @@ dma_fence_reset(struct dma_fence *fence, const struct dma_fence_ops *ops,
 	KASSERTMSG(fence->f_magic == FENCE_MAGIC_GOOD, "fence %p", fence);
 	KASSERT(kref_read(&fence->refcount) == 0 ||
 	    kref_read(&fence->refcount) == 1);
-	KASSERT(TAILQ_EMPTY(&fence->f_callbacks));
-	KASSERT(fence->lock == lock);
-	KASSERT(fence->ops == ops);
+	KASSERT(list_empty(&fence->cb_list));
+	KASSERT(lock == NULL ||
+	    (!test_bit(DMA_FENCE_FLAG_INLINE_LOCK_BIT, &fence->flags) &&
+		fence->extern_lock == lock));
+
+	if (kref_read(&fence->refcount) == 0) {
+		/* Released: resources are gone; start over.  */
+		dma_fence_init_common(fence, ops, lock, context, seqno,
+		    fence->flags & (1ul << DMA_FENCE_FLAG_SEQNO64_BIT));
+		return;
+	}
 
 	kref_init(&fence->refcount);
-	fence->flags = 0;
+	fence->flags &= (1ul << DMA_FENCE_FLAG_INITIALIZED_BIT) |
+	    (1ul << DMA_FENCE_FLAG_INLINE_LOCK_BIT) |
+	    (1ul << DMA_FENCE_FLAG_SEQNO64_BIT);
+	fence->ops = ops;
 	fence->context = context;
 	fence->seqno = seqno;
 	fence->error = 0;
@@ -226,8 +299,11 @@ dma_fence_reset(struct dma_fence *fence, const struct dma_fence_ops *ops,
 /*
  * dma_fence_destroy(fence)
  *
- *	Clean up memory initialized with dma_fence_init.  This is meant
- *	to be used after a fence release callback.
+ *	Mark a released fence's memory as dead, to catch use after
+ *	free in DIAGNOSTIC kernels.  Optional: dma_fence_release already
+ *	released the fence's resources.  Only call it when no RCU reader
+ *	can still look at the fence (dma_fence_free does, after a grace
+ *	period).
  *
  *	XXX extension to Linux API
  */
@@ -242,9 +318,6 @@ dma_fence_destroy(struct dma_fence *fence)
 #ifdef DIAGNOSTIC
 	fence->f_magic = FENCE_MAGIC_BAD;
 #endif
-
-	KASSERT(TAILQ_EMPTY(&fence->f_callbacks));
-	cv_destroy(&fence->f_cv);
 }
 
 static void
@@ -307,26 +380,25 @@ dma_fence_context_alloc(unsigned n)
 }
 
 /*
- * __dma_fence_is_later(a, b, ops)
+ * __dma_fence_is_later(fence, a, b)
  *
- *	True if sequence number a is later than sequence number b,
- *	according to the given fence ops.
+ *	True if sequence number a is later than sequence number b in
+ *	fence's timeline.
  *
- *	- For fence ops with 64-bit sequence numbers, this is simply
- *	  defined to be a > b as unsigned 64-bit integers.
+ *	- With 64-bit sequence numbers (dma_fence_init64), this is
+ *	  simply a > b as unsigned 64-bit integers.
  *
- *	- For fence ops with 32-bit sequence numbers, this is defined
- *	  to mean that the 32-bit unsigned difference a - b is less
- *	  than INT_MAX.
+ *	- With 32-bit sequence numbers, this means the 32-bit unsigned
+ *	  difference a - b is nonzero and less than INT_MAX.
  */
 bool
-__dma_fence_is_later(uint64_t a, uint64_t b, const struct dma_fence_ops *ops)
+__dma_fence_is_later(struct dma_fence *fence, uint64_t a, uint64_t b)
 {
 
-	if (ops->use_64bit_seqno)
+	if (test_bit(DMA_FENCE_FLAG_SEQNO64_BIT, &fence->flags))
 		return a > b;
 	else
-		return (unsigned)a - (unsigned)b < INT_MAX;
+		return (unsigned)a - (unsigned)b - 1 < INT_MAX;
 }
 
 /*
@@ -353,7 +425,7 @@ dma_fence_is_later(struct dma_fence *a, struct dma_fence *b)
 	    ": %"PRIu64" @ %p =/= %"PRIu64" @ %p",
 	    a->context, a, b->context, b);
 
-	return __dma_fence_is_later(a->seqno, b->seqno, a->ops);
+	return __dma_fence_is_later(a, a->seqno, b->seqno);
 }
 
 /*
@@ -366,6 +438,41 @@ dma_fence_get_stub(void)
 {
 
 	return dma_fence_get(&dma_fence_stub.fence);
+}
+
+static void
+dma_fence_private_stub_release(struct dma_fence *fence)
+{
+
+	dma_fence_free(fence);
+}
+
+static const struct dma_fence_ops dma_fence_private_stub_ops = {
+	.get_driver_name = dma_fence_stub_name_any,
+	.get_timeline_name = dma_fence_stub_name_any,
+	.release = dma_fence_private_stub_release,
+};
+
+/*
+ * dma_fence_allocate_private_stub(timestamp)
+ *
+ *	Return a new fence of its own, already signalled at timestamp,
+ *	or NULL if out of memory.
+ */
+struct dma_fence *
+dma_fence_allocate_private_stub(ktime_t timestamp)
+{
+	struct dma_fence *fence;
+
+	fence = kzalloc(sizeof(*fence), GFP_KERNEL);
+	if (fence == NULL)
+		return NULL;
+	dma_fence_init(fence, &dma_fence_private_stub_ops, NULL,
+	    dma_fence_context_alloc(1), 0);
+	set_bit(DMA_FENCE_FLAG_ENABLE_SIGNAL_BIT, &fence->flags);
+	dma_fence_signal_timestamp(fence, timestamp);
+
+	return fence;
 }
 
 /*
@@ -448,20 +555,34 @@ retry:
 	return fence;
 }
 
-static void
+/*
+ * dma_fence_release(refcount)
+ *
+ *	Called when the last reference goes away.  Release the
+ *	resources NetBSD needs (condvar, inline lock) -- Linux has no
+ *	destroy step, and drivers free fences themselves -- then call
+ *	the driver's release callback, or free the fence after an RCU
+ *	grace period.
+ */
+void
 dma_fence_release(struct kref *refcount)
 {
 	struct dma_fence *fence = container_of(refcount, struct dma_fence,
 	    refcount);
+	const struct dma_fence_ops *ops = fence_ops(fence);
 
-	KASSERTMSG(TAILQ_EMPTY(&fence->f_callbacks),
+	KASSERTMSG(list_empty(&fence->cb_list),
 	    "fence %p has pending callbacks", fence);
 	KASSERT(!dma_fence_referenced_p(fence));
 
 	SDT_PROBE1(sdt, drm, fence, release,  fence);
 
-	if (fence->ops->release)
-		(*fence->ops->release)(fence);
+	cv_destroy(&fence->f_cv);
+	if (test_bit(DMA_FENCE_FLAG_INLINE_LOCK_BIT, &fence->flags))
+		spin_lock_destroy(&fence->inline_lock);
+
+	if (ops != NULL && ops->release)
+		(*ops->release)(fence);
 	else
 		dma_fence_free(fence);
 }
@@ -499,7 +620,7 @@ dma_fence_ensure_signal_enabled(struct dma_fence *fence)
 	bool already_enabled;
 
 	KASSERT(dma_fence_referenced_p(fence));
-	KASSERT(spin_is_locked(fence->lock));
+	KASSERT(spin_is_locked(FENCE_LOCK(fence)));
 
 	/* Determine whether signalling was enabled, and enable it.  */
 	already_enabled = test_and_set_bit(DMA_FENCE_FLAG_ENABLE_SIGNAL_BIT,
@@ -554,7 +675,7 @@ dma_fence_add_callback(struct dma_fence *fence, struct dma_fence_cb *fcb,
 	}
 
 	/* Acquire the lock.  */
-	spin_lock(fence->lock);
+	spin_lock(FENCE_LOCK(fence));
 
 	/* Ensure signalling is enabled, or fail if we can't.  */
 	ret = dma_fence_ensure_signal_enabled(fence);
@@ -564,15 +685,15 @@ dma_fence_add_callback(struct dma_fence *fence, struct dma_fence_cb *fcb,
 	/* Insert the callback.  */
 	SDT_PROBE2(sdt, drm, fence, add_callback,  fence, fcb);
 	fcb->func = fn;
-	TAILQ_INSERT_TAIL(&fence->f_callbacks, fcb, fcb_entry);
-	fcb->fcb_onqueue = true;
+	list_add_tail(&fcb->node, &fence->cb_list);
 	ret = 0;
 
 	/* Release the lock and we're done.  */
-out1:	spin_unlock(fence->lock);
+out1:	spin_unlock(FENCE_LOCK(fence));
 out0:	if (ret) {
+		/* As on Linux: not queued, so removal reports false.  */
+		INIT_LIST_HEAD(&fcb->node);
 		fcb->func = NULL;
-		fcb->fcb_onqueue = false;
 	}
 	return ret;
 }
@@ -592,20 +713,19 @@ dma_fence_remove_callback(struct dma_fence *fence, struct dma_fence_cb *fcb)
 
 	KASSERT(dma_fence_referenced_p(fence));
 
-	spin_lock(fence->lock);
-	onqueue = fcb->fcb_onqueue;
+	spin_lock(FENCE_LOCK(fence));
+	onqueue = !list_empty(&fcb->node);
 	if (onqueue) {
 		SDT_PROBE2(sdt, drm, fence, remove_callback,  fence, fcb);
-		TAILQ_REMOVE(&fence->f_callbacks, fcb, fcb_entry);
-		fcb->fcb_onqueue = false;
+		list_del_init(&fcb->node);
 	}
-	spin_unlock(fence->lock);
+	spin_unlock(FENCE_LOCK(fence));
 
 	return onqueue;
 }
 
 /*
- * dma_fence_enable_sw_signaling(fence)
+ * dma_fence_enable_signaling(fence)
  *
  *	If it hasn't been called yet and the fence hasn't been
  *	signalled yet, call the fence's enable_sw_signaling callback.
@@ -613,15 +733,15 @@ dma_fence_remove_callback(struct dma_fence *fence, struct dma_fence_cb *fcb)
  *	returning false, signal the fence.
  */
 void
-dma_fence_enable_sw_signaling(struct dma_fence *fence)
+dma_fence_enable_signaling(struct dma_fence *fence)
 {
 
 	KASSERT(dma_fence_referenced_p(fence));
 
-	spin_lock(fence->lock);
+	spin_lock(FENCE_LOCK(fence));
 	if ((fence->flags & (1u << DMA_FENCE_FLAG_SIGNALED_BIT)) == 0)
 		(void)dma_fence_ensure_signal_enabled(fence);
-	spin_unlock(fence->lock);
+	spin_unlock(FENCE_LOCK(fence));
 }
 
 /*
@@ -640,9 +760,9 @@ dma_fence_is_signaled(struct dma_fence *fence)
 
 	KASSERT(dma_fence_referenced_p(fence));
 
-	spin_lock(fence->lock);
+	spin_lock(FENCE_LOCK(fence));
 	signaled = dma_fence_is_signaled_locked(fence);
-	spin_unlock(fence->lock);
+	spin_unlock(FENCE_LOCK(fence));
 
 	return signaled;
 }
@@ -658,7 +778,7 @@ dma_fence_is_signaled_locked(struct dma_fence *fence)
 {
 
 	KASSERT(dma_fence_referenced_p(fence));
-	KASSERT(spin_is_locked(fence->lock));
+	KASSERT(spin_is_locked(FENCE_LOCK(fence)));
 
 	/* Check whether we already set the signalled bit.  */
 	if (fence->flags & (1u << DMA_FENCE_FLAG_SIGNALED_BIT))
@@ -717,80 +837,210 @@ dma_fence_get_status(struct dma_fence *fence)
 	KASSERTMSG(fence->f_magic != FENCE_MAGIC_BAD, "fence %p", fence);
 	KASSERTMSG(fence->f_magic == FENCE_MAGIC_GOOD, "fence %p", fence);
 
-	spin_lock(fence->lock);
-	if (!dma_fence_is_signaled_locked(fence)) {
-		ret = 0;
-	} else if (fence->error) {
-		ret = fence->error;
-		KASSERTMSG(ret < 0, "%d", ret);
-	} else {
-		ret = 1;
-	}
-	spin_unlock(fence->lock);
+	spin_lock(FENCE_LOCK(fence));
+	ret = dma_fence_get_status_locked(fence);
+	spin_unlock(FENCE_LOCK(fence));
 
 	return ret;
 }
 
 /*
- * dma_fence_signal(fence)
+ * dma_fence_get_status_locked(fence)
  *
- *	Signal the fence.  If it has already been signalled, return
- *	-EINVAL.  If it has not been signalled, call the enable
- *	signalling callback if it hasn't been called yet, and remove
- *	each registered callback from the queue and call it; then
- *	return 0.
+ *	Like dma_fence_get_status, with the fence's lock held.
  */
 int
-dma_fence_signal(struct dma_fence *fence)
+dma_fence_get_status_locked(struct dma_fence *fence)
 {
-	int ret;
 
-	KASSERT(dma_fence_referenced_p(fence));
+	KASSERT(spin_is_locked(FENCE_LOCK(fence)));
 
-	spin_lock(fence->lock);
-	ret = dma_fence_signal_locked(fence);
-	spin_unlock(fence->lock);
-
-	return ret;
+	if (!dma_fence_is_signaled_locked(fence))
+		return 0;
+	if (fence->error) {
+		KASSERTMSG(fence->error < 0, "%d", fence->error);
+		return fence->error;
+	}
+	return 1;
 }
 
 /*
- * dma_fence_signal_locked(fence)
+ * dma_fence_run_callbacks(fence)
  *
- *	Signal the fence.  Like dma_fence_signal, but caller already
- *	holds the fence's lock.
+ *	Wake waiters, then dequeue each callback and call it, with the
+ *	fence's lock held.  Then, if the driver's ops have neither wait
+ *	nor release, detach from them so that the module providing them
+ *	may go away (see <linux/dma-fence.h>).
  */
-int
-dma_fence_signal_locked(struct dma_fence *fence)
+static void
+dma_fence_run_callbacks(struct dma_fence *fence)
 {
 	struct dma_fence_cb *fcb, *next;
+	const struct dma_fence_ops *ops;
 
-	KASSERT(dma_fence_referenced_p(fence));
-	KASSERT(spin_is_locked(fence->lock));
+	KASSERT(spin_is_locked(FENCE_LOCK(fence)));
 
-	/* If it's been signalled, fail; otherwise set the signalled bit.  */
-	if (test_and_set_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags))
-		return -EINVAL;
-
-	SDT_PROBE1(sdt, drm, fence, signal,  fence);
-
-	/* Set the timestamp.  */
-	fence->timestamp = ktime_get();
-	set_bit(DMA_FENCE_FLAG_TIMESTAMP_BIT, &fence->flags);
-
-	/* Wake waiters.  */
 	cv_broadcast(&fence->f_cv);
 
-	/* Remove and call the callbacks.  */
-	TAILQ_FOREACH_SAFE(fcb, &fence->f_callbacks, fcb_entry, next) {
+	list_for_each_entry_safe(fcb, next, &fence->cb_list, node) {
 		SDT_PROBE2(sdt, drm, fence, callback,  fence, fcb);
-		TAILQ_REMOVE(&fence->f_callbacks, fcb, fcb_entry);
-		fcb->fcb_onqueue = false;
+		list_del_init(&fcb->node);
 		(*fcb->func)(fence, fcb);
 	}
 
-	/* Success! */
-	return 0;
+	ops = fence_ops(fence);
+	if (ops != NULL && ops->wait == NULL && ops->release == NULL)
+		atomic_store_release(&fence->ops, NULL);
+}
+
+/*
+ * dma_fence_signal_ts_locked(fence, timestamp)
+ *
+ *	Signal the fence at the given time, with its lock held.  Return
+ *	true if it had already been signalled (then nothing changes).
+ */
+static bool
+dma_fence_signal_ts_locked(struct dma_fence *fence, ktime_t timestamp)
+{
+
+	KASSERT(dma_fence_referenced_p(fence));
+	KASSERT(spin_is_locked(FENCE_LOCK(fence)));
+
+	if (test_and_set_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags))
+		return true;
+
+	SDT_PROBE1(sdt, drm, fence, signal,  fence);
+
+	fence->timestamp = timestamp;
+	set_bit(DMA_FENCE_FLAG_TIMESTAMP_BIT, &fence->flags);
+
+	dma_fence_run_callbacks(fence);
+	return false;
+}
+
+/*
+ * dma_fence_signal(fence), dma_fence_signal_locked(fence)
+ *
+ *	Signal the fence now: wake waiters and run the callbacks.  Only
+ *	the first signal has any effect.  The _locked variant requires
+ *	the fence's lock to be held.
+ */
+void
+dma_fence_signal(struct dma_fence *fence)
+{
+
+	(void)dma_fence_check_and_signal(fence);
+}
+
+void
+dma_fence_signal_locked(struct dma_fence *fence)
+{
+
+	(void)dma_fence_signal_ts_locked(fence, ktime_get());
+}
+
+/*
+ * dma_fence_signal_timestamp(fence, ts), dma_fence_signal_timestamp_locked
+ *
+ *	Signal the fence, recording ts (CLOCK_MONOTONIC) as the time it
+ *	completed.
+ */
+void
+dma_fence_signal_timestamp(struct dma_fence *fence, ktime_t timestamp)
+{
+
+	spin_lock(FENCE_LOCK(fence));
+	(void)dma_fence_signal_ts_locked(fence, timestamp);
+	spin_unlock(FENCE_LOCK(fence));
+}
+
+void
+dma_fence_signal_timestamp_locked(struct dma_fence *fence, ktime_t timestamp)
+{
+
+	(void)dma_fence_signal_ts_locked(fence, timestamp);
+}
+
+/*
+ * dma_fence_check_and_signal(fence), dma_fence_check_and_signal_locked
+ *
+ *	Signal the fence unless already signalled.  Return true if it
+ *	had already been signalled, false if this call signalled it.
+ */
+bool
+dma_fence_check_and_signal(struct dma_fence *fence)
+{
+	bool already;
+
+	spin_lock(FENCE_LOCK(fence));
+	already = dma_fence_signal_ts_locked(fence, ktime_get());
+	spin_unlock(FENCE_LOCK(fence));
+
+	return already;
+}
+
+bool
+dma_fence_check_and_signal_locked(struct dma_fence *fence)
+{
+
+	return dma_fence_signal_ts_locked(fence, ktime_get());
+}
+
+/*
+ * dma_fence_set_deadline(fence, deadline)
+ *
+ *	Tell the signaller we would like the fence signalled by
+ *	deadline, if it cares.  Called without the fence's lock.
+ */
+void
+dma_fence_set_deadline(struct dma_fence *fence, ktime_t deadline)
+{
+	const struct dma_fence_ops *ops;
+
+	rcu_read_lock();
+	ops = fence_ops(fence);
+	if (ops != NULL && ops->set_deadline != NULL &&
+	    !dma_fence_test_signaled_flag(fence))
+		(*ops->set_deadline)(fence, deadline);
+	rcu_read_unlock();
+}
+
+/*
+ * dma_fence_driver_name(fence), dma_fence_timeline_name(fence)
+ *
+ *	The names the driver gives the fence, or placeholders once it
+ *	has detached.  Caller must be in an RCU read section and use
+ *	the string only within it.
+ */
+const char *
+dma_fence_driver_name(struct dma_fence *fence)
+{
+	const struct dma_fence_ops *ops = fence_ops(fence);
+
+	return ops != NULL ? (*ops->get_driver_name)(fence) :
+	    "detached-driver";
+}
+
+const char *
+dma_fence_timeline_name(struct dma_fence *fence)
+{
+	const struct dma_fence_ops *ops = fence_ops(fence);
+
+	return ops != NULL ? (*ops->get_timeline_name)(fence) :
+	    "signaled-timeline";
+}
+
+/*
+ * dma_fence_describe(fence, seq)
+ *
+ *	Describe fence for debugfs; NetBSD has none.
+ */
+void
+dma_fence_describe(struct dma_fence *fence, struct seq_file *seq)
+{
+
+	(void)fence;
+	(void)seq;
 }
 
 struct wait_any {
@@ -952,7 +1202,7 @@ dma_fence_wait_any_timeout(struct dma_fence **fences, uint32_t nfences,
 	 * have, return success.
 	 */
 	for (j = 0; j < nfences; j++) {
-		if (dma_fence_is_signaled(fences[i])) {
+		if (dma_fence_is_signaled(fences[j])) {
 			if (ip)
 				*ip = j;
 			ret = MAX(1, timeout);
@@ -990,6 +1240,7 @@ out:	while (i --> 0)
 long
 dma_fence_wait_timeout(struct dma_fence *fence, bool intr, long timeout)
 {
+	const struct dma_fence_ops *ops;
 	long ret;
 
 	KASSERT(dma_fence_referenced_p(fence));
@@ -997,8 +1248,9 @@ dma_fence_wait_timeout(struct dma_fence *fence, bool intr, long timeout)
 	KASSERTMSG(timeout <= MAX_SCHEDULE_TIMEOUT, "timeout %ld", timeout);
 
 	SDT_PROBE3(sdt, drm, fence, wait_start,  fence, intr, timeout);
-	if (fence->ops->wait)
-		ret = (*fence->ops->wait)(fence, intr, timeout);
+	ops = fence_ops(fence);
+	if (ops != NULL && ops->wait != NULL)
+		ret = (*ops->wait)(fence, intr, timeout);
 	else
 		ret = dma_fence_default_wait(fence, intr, timeout);
 	SDT_PROBE2(sdt, drm, fence, wait_done,  fence, ret);
@@ -1044,7 +1296,7 @@ long
 dma_fence_default_wait(struct dma_fence *fence, bool intr, long timeout)
 {
 	int starttime = 0, now = 0, deadline = 0; /* XXXGCC */
-	kmutex_t *lock = &fence->lock->sl_lock;
+	kmutex_t *lock = &FENCE_LOCK(fence)->sl_lock;
 	long ret = 0;
 
 	KASSERT(dma_fence_referenced_p(fence));
@@ -1057,7 +1309,7 @@ dma_fence_default_wait(struct dma_fence *fence, bool intr, long timeout)
 		return MAX(1, timeout);
 
 	/* Acquire the lock.  */
-	spin_lock(fence->lock);
+	spin_lock(FENCE_LOCK(fence));
 
 	/* Ensure signalling is enabled, or stop if already completed.  */
 	if (dma_fence_ensure_signal_enabled(fence) != 0) {
@@ -1144,7 +1396,7 @@ dma_fence_default_wait(struct dma_fence *fence, bool intr, long timeout)
 	}
 
 out:	/* All done.  Release the lock.  */
-	spin_unlock(fence->lock);
+	spin_unlock(FENCE_LOCK(fence));
 	return ret;
 }
 
@@ -1177,30 +1429,20 @@ __dma_fence_signal(struct dma_fence *fence)
 void
 __dma_fence_signal_wake(struct dma_fence *fence, ktime_t timestamp)
 {
-	struct dma_fence_cb *fcb, *next;
 
 	KASSERTMSG(fence->f_magic != FENCE_MAGIC_BAD, "fence %p", fence);
 	KASSERTMSG(fence->f_magic == FENCE_MAGIC_GOOD, "fence %p", fence);
 
-	spin_lock(fence->lock);
+	spin_lock(FENCE_LOCK(fence));
 
-	KASSERT(fence->flags & DMA_FENCE_FLAG_SIGNALED_BIT);
+	KASSERT(dma_fence_test_signaled_flag(fence));
 
 	SDT_PROBE1(sdt, drm, fence, signal,  fence);
 
-	/* Set the timestamp.  */
 	fence->timestamp = timestamp;
 	set_bit(DMA_FENCE_FLAG_TIMESTAMP_BIT, &fence->flags);
 
-	/* Wake waiters.  */
-	cv_broadcast(&fence->f_cv);
+	dma_fence_run_callbacks(fence);
 
-	/* Remove and call the callbacks.  */
-	TAILQ_FOREACH_SAFE(fcb, &fence->f_callbacks, fcb_entry, next) {
-		TAILQ_REMOVE(&fence->f_callbacks, fcb, fcb_entry);
-		fcb->fcb_onqueue = false;
-		(*fcb->func)(fence, fcb);
-	}
-
-	spin_unlock(fence->lock);
+	spin_unlock(FENCE_LOCK(fence));
 }

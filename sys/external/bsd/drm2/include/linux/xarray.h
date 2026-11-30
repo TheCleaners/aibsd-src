@@ -30,8 +30,11 @@
 #define	_LINUX_XARRAY_H_
 
 #include <sys/rbtree.h>
+#include <sys/lwp.h>
+#include <sys/mutex.h>
 
 #include <linux/slab.h>
+#include <linux/static_init_netbsd.h>
 
 struct xarray;
 struct xa_limit;
@@ -41,16 +44,51 @@ struct xa_limit {
 	uint32_t	min;
 };
 
+/*
+ * xa_lock is the array's lock, which Linux callers may also take
+ * themselves with xa_lock() to make several operations atomic -- e.g.
+ * xa_load and taking a reference before anyone can xa_erase.  Every
+ * operation takes it unless the current thread already holds it
+ * (xa_owner), which also gives Linux's __xa_* variants (for callers
+ * holding the lock) their meaning.  Under a held lock, allocations do
+ * not sleep.
+ */
 struct xarray {
 	kmutex_t		xa_lock;
+	struct lwp		*xa_owner;
 	struct rb_tree		xa_tree;
 	gfp_t			xa_gfp;
 };
 
+static inline void
+xa_lock(struct xarray *xa)
+{
+	mutex_spin_enter(&xa->xa_lock);
+	xa->xa_owner = curlwp;
+}
+
+static inline void
+xa_unlock(struct xarray *xa)
+{
+	KASSERT(xa->xa_owner == curlwp);
+	xa->xa_owner = NULL;
+	mutex_spin_exit(&xa->xa_lock);
+}
+
+#define	xa_lock_irq(xa)			xa_lock(xa)
+#define	xa_unlock_irq(xa)		xa_unlock(xa)
+#define	xa_lock_bh(xa)			xa_lock(xa)
+#define	xa_unlock_bh(xa)		xa_unlock(xa)
+#define	xa_lock_irqsave(xa, flags)	((flags) = 0, xa_lock(xa))
+#define	xa_unlock_irqrestore(xa, flags)	((void)(flags), xa_unlock(xa))
+
+#define	xa_for_each_start(XA, INDEX, ENTRY, START)			      \
+	for ((INDEX) = (START),						      \
+		 (ENTRY) = xa_find((XA), &(INDEX), ULONG_MAX, -1);	      \
+	     (ENTRY) != NULL;						      \
+	     (ENTRY) = xa_find_after((XA), &(INDEX), ULONG_MAX, -1))
 #define	xa_for_each(XA, INDEX, ENTRY)					      \
-	for ((INDEX) = 0, (ENTRY) = xa_find((XA), &(INDEX), ULONG_MAX, -1);   \
-		(ENTRY) != NULL;					      \
-		(ENTRY) = xa_find_after((XA), &(INDEX), ULONG_MAX, -1))
+	xa_for_each_start(XA, INDEX, ENTRY, 0)
 
 #define	XA_ERROR(error)	((void *)(((uintptr_t)error << 2) | 2))
 
@@ -64,9 +102,25 @@ xa_err(void *cookie)
 	return (uintptr_t)cookie >> 2;
 }
 
+/* True if entry is an error returned in place of an entry.  */
+static inline bool
+xa_is_err(const void *entry)
+{
+	return ((uintptr_t)entry & 3) == 2;
+}
+
 #define	XA_FLAGS_ALLOC	0
+#define	XA_FLAGS_ALLOC1	0	/* XXX lowest id 1 not distinguished */
+
+/* Range of ids for xa_alloc, inclusive.  */
+#define	XA_LIMIT(lo, hi)	((struct xa_limit) { .min = (lo), .max = (hi) })
+
+#define	xa_init(xa)		xa_init_flags((xa), 0)
 
 #define	xa_alloc	linux_xa_alloc
+#define	xa_empty	linux_xa_empty
+#define	xa_fini_static	linux_xa_fini_static
+#define	xa_init_static	linux_xa_init_static
 #define	xa_destroy	linux_xa_destroy
 #define	xa_erase	linux_xa_erase
 #define	xa_find		linux_xa_find
@@ -88,6 +142,23 @@ void *	xa_find(struct xarray *, unsigned long *, unsigned long, unsigned);
 void *	xa_find_after(struct xarray *, unsigned long *, unsigned long,
 	    unsigned);
 
+bool	xa_empty(struct xarray *);
+
 extern const struct xa_limit xa_limit_32b;
+
+/* For callers holding xa_lock: the same functions work.  */
+#define	__xa_store	xa_store
+#define	__xa_erase	xa_erase
+#define	__xa_alloc	xa_alloc
+
+/* Statically defined arrays; see <linux/static_init_netbsd.h>.  */
+void	xa_init_static(struct xarray *);
+void	xa_fini_static(struct xarray *);
+#define	DEFINE_XARRAY_FLAGS(name, flags)				      \
+	struct xarray name						      \
+	__LINUX_STATIC_INIT(name, xa_init_static, xa_fini_static)
+#define	DEFINE_XARRAY(name)		DEFINE_XARRAY_FLAGS(name, 0)
+#define	DEFINE_XARRAY_ALLOC(name)	DEFINE_XARRAY_FLAGS(name, XA_FLAGS_ALLOC)
+#define	DEFINE_XARRAY_ALLOC1(name)	DEFINE_XARRAY_FLAGS(name, XA_FLAGS_ALLOC1)
 
 #endif	/* _LINUX_XARRAY_H_ */

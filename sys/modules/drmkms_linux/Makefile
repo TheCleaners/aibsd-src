@@ -48,6 +48,7 @@ SRCS+=	linux_radixtree.c
 SRCS+=	linux_rbtree.c
 SRCS+=	linux_rwsem.c
 SRCS+=	linux_sgt.c
+SRCS+=	linux_static_init.c
 SRCS+=	linux_stop_machine.c
 SRCS+=	linux_sync_file.c
 SRCS+=	linux_wait.c
