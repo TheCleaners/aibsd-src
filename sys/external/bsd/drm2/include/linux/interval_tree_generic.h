@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2018 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -32,104 +33,142 @@
 #ifndef	_LINUX_INTERVAL_TREE_GENERIC_H_
 #define	_LINUX_INTERVAL_TREE_GENERIC_H_
 
-/* XXX See interval_tree.h for warnings. */
+/*
+ * INTERVAL_TREE_DEFINE(ITSTRUCT, ITRB, ITTYPE, ITSUBTREE, ITSTART, ITLAST,
+ *     ITSTATIC, ITPREFIX)
+ *
+ *	Generate an interval tree of ITSTRUCT nodes, linked through the
+ *	struct rb_node ITRB, holding closed intervals
+ *	[ITSTART(node), ITLAST(node)] of type ITTYPE, ordered by start.
+ *	Each node caches in ITSUBTREE the largest ITLAST in its subtree
+ *	(an augmented red-black tree), so overlap queries can prune.
+ *	Defines, with linkage ITSTATIC:
+ *
+ *	ITPREFIX_insert(node, root)		root: struct rb_root_cached *
+ *	ITPREFIX_remove(node, root)
+ *	ITPREFIX_iter_first(root, start, last)	first node overlapping
+ *						[start, last], by start
+ *	ITPREFIX_iter_next(node, start, last)	next such node after node
+ *
+ *	and the augment callbacks ITPREFIX_augment, for callers that
+ *	insert by hand.
+ */
 
-#include <sys/rbtree.h>
+#include <linux/rbtree_augmented.h>
 
-#define	INTERVAL_TREE_DEFINE(T, F, KT, KLAST, NSTART, NLAST, QUAL, PREFIX)    \
+#define	INTERVAL_TREE_DEFINE(ITSTRUCT, ITRB, ITTYPE, ITSUBTREE, ITSTART,     \
+	    ITLAST, ITSTATIC, ITPREFIX)					      \
 									      \
-static inline int							      \
-PREFIX##__compare_nodes(void *__cookie, const void *__va, const void *__vb)   \
+RB_DECLARE_CALLBACKS_MAX(static, ITPREFIX ## _augment, ITSTRUCT, ITRB,	      \
+    ITTYPE, ITSUBTREE, ITLAST);						      \
+									      \
+ITSTATIC void								      \
+ITPREFIX ## _insert(ITSTRUCT *node, struct rb_root_cached *root)	      \
 {									      \
-	const T *__na = __va;						      \
-	const T *__nb = __vb;						      \
-	const KT __astart = START(__na), __alast = LAST(__na);		      \
-	const KT __bstart = START(__nb), __blast = LAST(__nb);		      \
+	struct rb_node **link = &root->rb_root.rb_node, *rb_parent = NULL;    \
+	ITTYPE start = ITSTART(node), last = ITLAST(node);		      \
+	ITSTRUCT *parent;						      \
+	bool leftmost = true;						      \
 									      \
-	if (__astart < __bstart)					      \
-		return -1;						      \
-	if (__astart > __bstart)					      \
-		return +1;						      \
-	if (__alast < __blast)						      \
-		return -1;						      \
-	if (__alast > __blast)						      \
-		return +1;						      \
-	return 0;		       					      \
+	while (*link != NULL) {						      \
+		rb_parent = *link;					      \
+		parent = rb_entry(rb_parent, ITSTRUCT, ITRB);		      \
+		if (parent->ITSUBTREE < last)				      \
+			parent->ITSUBTREE = last;			      \
+		if (start < ITSTART(parent)) {				      \
+			link = &parent->ITRB.rb_left;			      \
+		} else {						      \
+			link = &parent->ITRB.rb_right;			      \
+			leftmost = false;				      \
+		}							      \
+	}								      \
+	node->ITSUBTREE = last;						      \
+	rb_link_node(&node->ITRB, rb_parent, link);			      \
+	rb_insert_augmented_cached(&node->ITRB, root, leftmost,		      \
+	    &ITPREFIX ## _augment);					      \
 }									      \
 									      \
-static inline int							      \
-PREFIX##__compare_key(void *__cookie, const void *__vn, const void *__vk)     \
+ITSTATIC void								      \
+ITPREFIX ## _remove(ITSTRUCT *node, struct rb_root_cached *root)	      \
 {									      \
-	const T *__n = __vn;						      \
-	const KT *__k = __vk;						      \
-	const KT __nstart = START(__n), __nlast = LAST(__n);		      \
-									      \
-	if (__nlast < *__k)						      \
-		return -1;						      \
-	if (*__k < __nstart)						      \
-		return +1;						      \
-	return 0;							      \
+	rb_erase_augmented_cached(&node->ITRB, root, &ITPREFIX ## _augment); \
 }									      \
 									      \
-static const rb_tree_ops_t PREFIX##__rbtree_ops = {			      \
-	.rbto_compare_nodes = PREFIX##__compare_nodes,			      \
-	.rbto_compare_key = PREFIX##__compare_key,			      \
-	.rbto_node_offset = offsetof(T, F),				      \
-};									      \
-									      \
-/* Not in Linux API, needed for us.  */					      \
-QUAL void								      \
-PREFIX##_init(struct rb_root_cached *__root)				      \
+/*									      \
+ * Leftmost node in node's subtree overlapping [start, last].  Caller	      \
+ * ensures start <= node->ITSUBTREE.  If the left subtree reaches start,  \
+ * any overlap there sorts first; otherwise only node and its right	      \
+ * subtree can overlap, and none can if node starts after last.		      \
+ */									      \
+static ITSTRUCT *							      \
+ITPREFIX ## _subtree_search(ITSTRUCT *node, ITTYPE start, ITTYPE last)	      \
 {									      \
-	rb_tree_init(&__root->rb_root.rbr_tree, &PREFIX##__rbtree_ops);	      \
+	for (;;) {							      \
+		if (node->ITRB.rb_left != NULL) {			      \
+			ITSTRUCT *left = rb_entry(node->ITRB.rb_left,	      \
+			    ITSTRUCT, ITRB);				      \
+			if (start <= left->ITSUBTREE) {			      \
+				node = left;				      \
+				continue;				      \
+			}						      \
+		}							      \
+		if (ITSTART(node) > last)				      \
+			return NULL;					      \
+		if (start <= ITLAST(node))				      \
+			return node;					      \
+		if (node->ITRB.rb_right == NULL)			      \
+			return NULL;					      \
+		node = rb_entry(node->ITRB.rb_right, ITSTRUCT, ITRB);	      \
+		if (start > node->ITSUBTREE)				      \
+			return NULL;					      \
+	}								      \
 }									      \
 									      \
-QUAL void								      \
-PREFIX##_insert(T *__node, struct rb_root_cached *__root)		      \
+ITSTATIC ITSTRUCT *							      \
+ITPREFIX ## _iter_first(struct rb_root_cached *root, ITTYPE start,	      \
+    ITTYPE last)							      \
 {									      \
-	T *__collision __diagused;					      \
+	ITSTRUCT *node, *leftmost;					      \
 									      \
-	__collision = rb_tree_insert_node(&__root->rb_root.rbr_tree, __node); \
-	KASSERT(__collision == __node);					      \
-}									      \
-									      \
-QUAL void								      \
-PREFIX##_remove(T *__node, struct rb_root_cached *__root)		      \
-{									      \
-	rb_tree_remove_node(&__root->rb_root.rbr_tree, __node);		      \
-}									      \
-									      \
-QUAL T *								      \
-PREFIX##_iter_first(struct rb_root_cached *__root, KT __start, KT __last)     \
-{									      \
-	T *__node;							      \
-									      \
-	__node = rb_tree_find_node_geq(&__root->rb_root.rbr_tree, &__start);  \
-	if (__node == NULL)						      \
+	if (root->rb_root.rb_node == NULL)				      \
 		return NULL;						      \
-	KASSERT(__start <= START(__node));				      \
-	if (__last < START(__node))					      \
+	node = rb_entry(root->rb_root.rb_node, ITSTRUCT, ITRB);		      \
+	if (node->ITSUBTREE < start)	/* everything ends too early */      \
 		return NULL;						      \
-									      \
-	return __node;							      \
+	leftmost = rb_entry(root->rb_leftmost, ITSTRUCT, ITRB);		      \
+	if (ITSTART(leftmost) > last)	/* everything starts too late */     \
+		return NULL;						      \
+	return ITPREFIX ## _subtree_search(node, start, last);		      \
 }									      \
 									      \
-QUAL T *								      \
-PREFIX##_iter_next(struct rb_root_cached *__root, T *__node,		      \
-    KT __start, KT __last)						      \
+ITSTATIC ITSTRUCT *							      \
+ITPREFIX ## _iter_next(ITSTRUCT *node, ITTYPE start, ITTYPE last)	      \
 {									      \
-	T *__next;							      \
+	struct rb_node *rb = node->ITRB.rb_right, *prev;		      \
 									      \
-	KASSERT(__node != NULL);					      \
-	__next = rb_tree_iterate(&__root->rb_root.rbr_tree, __node,	      \
-	    RB_DIR_RIGHT);						      \
-	if (__next == NULL)						      \
-		return NULL;						      \
-	if (__last < START(__next))					      \
-		return NULL;						      \
-	KASSERT(LAST(__next) >= __start);				      \
-									      \
-	return __next;							      \
+	for (;;) {							      \
+		/* Successors in the right subtree come first.  */	      \
+		if (rb != NULL) {					      \
+			ITSTRUCT *right = rb_entry(rb, ITSTRUCT, ITRB);	      \
+			if (start <= right->ITSUBTREE)			      \
+				return ITPREFIX ## _subtree_search(right,     \
+				    start, last);			      \
+		}							      \
+		/* Climb to the first ancestor we reach from the left.  */  \
+		do {							      \
+			rb = rb_parent(&node->ITRB);			      \
+			if (rb == NULL)					      \
+				return NULL;				      \
+			prev = &node->ITRB;				      \
+			node = rb_entry(rb, ITSTRUCT, ITRB);		      \
+			rb = node->ITRB.rb_right;			      \
+		} while (prev == rb);					      \
+		/* Sorted by start: past last, nothing more overlaps.  */  \
+		if (ITSTART(node) > last)				      \
+			return NULL;					      \
+		if (start <= ITLAST(node))				      \
+			return node;					      \
+	}								      \
 }
 
 #endif	/* _LINUX_INTERVAL_TREE_GENERIC_H_ */

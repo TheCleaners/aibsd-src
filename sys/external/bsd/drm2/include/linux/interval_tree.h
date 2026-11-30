@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2018 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -40,113 +41,34 @@
 #ifndef	_LINUX_INTERVAL_TREE_H_
 #define	_LINUX_INTERVAL_TREE_H_
 
+/*
+ * Interval tree of struct interval_tree_node; see
+ * <linux/interval_tree_generic.h>.  Intervals are closed: [start, last].
+ */
+
 #include <linux/rbtree.h>
 
 struct interval_tree_node {
 	struct rb_node	rb;
-	unsigned long	start;	/* inclusive */
-	unsigned long	last;	/* inclusive */
+	unsigned long	start;
+	unsigned long	last;
+	unsigned long	__subtree_last;
 };
 
-static inline int
-interval_tree_compare_nodes(void *cookie, const void *va, const void *vb)
-{
-	const struct interval_tree_node *na = va;
-	const struct interval_tree_node *nb = vb;
+#define	interval_tree_insert		linux_interval_tree_insert
+#define	interval_tree_remove		linux_interval_tree_remove
+#define	interval_tree_iter_first	linux_interval_tree_iter_first
+#define	interval_tree_iter_next		linux_interval_tree_iter_next
 
-	if (na->start < nb->start)
-		return -1;
-	if (na->start > nb->start)
-		return +1;
-	if (na->last < nb->last)
-		return -1;
-	if (na->last > nb->last)
-		return +1;
-	return 0;
-}
-
-static inline int
-interval_tree_compare_key(void *cookie, const void *vn, const void *vk)
-{
-	const struct interval_tree_node *n = vn;
-	const unsigned long *k = vk;
-
-	if (n->start < *k)
-		return -1;
-	if (*k < n->start)
-		return +1;
-	return 0;
-}
-
-static const rb_tree_ops_t interval_tree_ops = {
-	.rbto_compare_nodes = interval_tree_compare_nodes,
-	.rbto_compare_key = interval_tree_compare_key,
-	.rbto_node_offset = offsetof(struct interval_tree_node, rb),
-};
-
-static inline void
-interval_tree_init(struct rb_root_cached *root)
-{
-
-	rb_tree_init(&root->rb_root.rbr_tree, &interval_tree_ops);
-}
-
-static inline void
-interval_tree_insert(struct interval_tree_node *node,
-    struct rb_root_cached *root)
-{
-	struct interval_tree_node *collision __diagused;
-
-	collision = rb_tree_insert_node(&root->rb_root.rbr_tree, node);
-	KASSERT(collision == node);
-}
-
-static inline void
-interval_tree_remove(struct interval_tree_node *node,
-    struct rb_root_cached *root)
-{
-
-	rb_tree_remove_node(&root->rb_root.rbr_tree, node);
-}
-
-static inline struct interval_tree_node *
-interval_tree_iter_first(struct rb_root_cached *root, unsigned long start,
-    unsigned long last)
-{
-	struct interval_tree_node *node;
-
-	node = rb_tree_find_node_geq(&root->rb_root.rbr_tree, &start);
-	if (node == NULL)
-		return NULL;
-	if (last < node->start)
-		return NULL;
-	KASSERT(node->start <= last);
-	KASSERT(node->last >= start);
-
-	return node;
-}
-
-/*
- * XXX Linux's interval_tree_iter_next doesn't take the root as an
- * argument, which makes this difficult.  So we'll just patch those
- * uses.
- */
-static inline struct interval_tree_node *
-interval_tree_iter_next(struct rb_root_cached *root,
-    struct interval_tree_node *node, unsigned long start, unsigned long last)
-{
-	struct interval_tree_node *next;
-
-	KASSERT(node != NULL);
-	next = rb_tree_iterate(&root->rb_root.rbr_tree, node, RB_DIR_RIGHT);
-	if (next == NULL)
-		return NULL;
-	if (last < next->start)
-		return NULL;
-	KASSERT(next->start <= last);
-	KASSERT(next->last >= start);
-
-	return next;
-}
+void	interval_tree_insert(struct interval_tree_node *,
+	    struct rb_root_cached *);
+void	interval_tree_remove(struct interval_tree_node *,
+	    struct rb_root_cached *);
+struct interval_tree_node *
+	interval_tree_iter_first(struct rb_root_cached *, unsigned long,
+	    unsigned long);
+struct interval_tree_node *
+	interval_tree_iter_next(struct interval_tree_node *, unsigned long,
+	    unsigned long);
 
 #endif	/* _LINUX_INTERVAL_TREE_H_ */
