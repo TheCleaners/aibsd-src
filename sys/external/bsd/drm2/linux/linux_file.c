@@ -1,0 +1,682 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * Linux files on NetBSD.
+ *
+ * A Linux struct file is its own object: created by Linux code
+ * (anon_inode_getfile) or by NetBSD glue opening a Linux character
+ * device, refcounted (get_file/fput), released through its
+ * file_operations when the last reference goes.
+ *
+ * Installing one in a descriptor (fd_install) attaches it to a NetBSD
+ * file_t whose fileops (linux_fileops, below) call the Linux
+ * file_operations; the file_t holds one reference, dropped when NetBSD
+ * closes it.  Descriptor numbers are reserved first, as in Linux:
+ * get_unused_fd_flags() takes both a number and a file_t from NetBSD
+ * (fd_allocfile), kept on the calling task until fd_install() affixes
+ * it or put_unused_fd() aborts it.
+ *
+ * ioctl: NetBSD has already copied the argument into a kernel buffer;
+ * the Linux ioctl gets that buffer's address as its "user" pointer, and
+ * copy_from_user/copy_to_user serve that range from the buffer (see
+ * <asm/uaccess.h>).
+ *
+ * poll: the file's selinfo is attached to the wait queues its poll
+ * method names (poll_wait), whose wakeups selnotify it.
+ *
+ * Not yet: mmap (comes with GEM storage) and kqueue.
+ */
+
+#include <sys/cdefs.h>
+
+#include <sys/param.h>
+#include <sys/types.h>
+#include <sys/fcntl.h>
+#include <sys/file.h>
+#include <sys/filedesc.h>
+#include <sys/ioccom.h>
+#include <sys/kmem.h>
+#include <sys/poll.h>
+#include <sys/proc.h>
+#include <sys/select.h>
+#include <sys/stat.h>
+#include <sys/systm.h>
+#include <sys/uio.h>
+
+#include <uvm/uvm_extern.h>
+
+#include <asm/uaccess.h>
+
+#include <linux/anon_inodes.h>
+#include <linux/err.h>
+#include <linux/file.h>
+#include <linux/fs.h>
+#include <linux/list.h>
+#include <linux/poll.h>
+#include <linux/sched.h>
+#include <linux/slab.h>
+#include <linux/wait.h>
+#include <linux/workqueue.h>
+
+static const struct fileops linux_fileops;
+
+/*
+ * Inodes
+ */
+
+static struct inode anon_inode;
+
+static void
+inode_init(struct inode *ip)
+{
+
+	ip->i_count = 1;
+	ip->i_mapping = &ip->i_data;
+	ip->i_data.host = ip;
+}
+
+struct inode *
+alloc_anon_inode(struct super_block *sb)
+{
+	struct inode *ip;
+
+	ip = kzalloc(sizeof(*ip), GFP_KERNEL);
+	if (ip == NULL)
+		return ERR_PTR(-ENOMEM);
+	inode_init(ip);
+	return ip;
+}
+
+struct inode *
+igrab(struct inode *ip)
+{
+
+	atomic_inc_uint(&ip->i_count);
+	return ip;
+}
+
+void
+iput(struct inode *ip)
+{
+
+	if (ip == NULL || ip->i_static)
+		return;
+	if (atomic_dec_uint_nv(&ip->i_count) == 0)
+		kfree(ip);
+}
+
+/*
+ * Files
+ */
+
+static fmode_t
+flags_to_fmode(unsigned flags)
+{
+
+	switch (flags & O_ACCMODE) {
+	case O_RDONLY:
+		return FMODE_READ | FMODE_LSEEK | FMODE_PREAD | FMODE_PWRITE;
+	case O_WRONLY:
+		return FMODE_WRITE | FMODE_LSEEK | FMODE_PREAD | FMODE_PWRITE;
+	default:
+		return FMODE_READ | FMODE_WRITE | FMODE_LSEEK |
+		    FMODE_PREAD | FMODE_PWRITE;
+	}
+}
+
+/*
+ * linux_file_alloc(fops, priv, flags, inode)
+ *
+ *	A new Linux file with one reference, for NetBSD glue that opens
+ *	Linux character devices and for anon_inode_getfile.
+ */
+struct file *
+linux_file_alloc(const struct file_operations *fops, void *priv,
+    unsigned flags, struct inode *inode)
+{
+	struct file *f;
+
+	f = kzalloc(sizeof(*f), GFP_KERNEL);
+	if (f == NULL)
+		return NULL;
+	f->f_count = 1;
+	f->f_op = fops;
+	f->private_data = priv;
+	f->f_inode = igrab(inode);
+	f->f_mapping = inode->i_mapping;
+	f->f_flags = flags;
+	f->f_mode = flags_to_fmode(flags);
+	selinit(&f->f_sel);
+	mutex_init(&f->f_lock, MUTEX_DEFAULT, IPL_NONE);
+	return f;
+}
+
+/* Stop poll wakeups from reaching this file's selinfo.  */
+static void
+file_detach_poll(struct file *f)
+{
+	unsigned i;
+
+	mutex_enter(&f->f_lock);
+	for (i = 0; i < __arraycount(f->f_pollwq); i++) {
+		wait_queue_head_t *wq = f->f_pollwq[i];
+
+		if (wq == NULL)
+			continue;
+		spin_lock(&wq->lock);
+		if (wq->selinfo == &f->f_sel)
+			wq->selinfo = NULL;
+		spin_unlock(&wq->lock);
+		f->f_pollwq[i] = NULL;
+	}
+	mutex_exit(&f->f_lock);
+}
+
+static void
+file_release(struct file *f)
+{
+
+	KASSERT(f->f_bsdfile == NULL);
+	/* Before release: it may free the wait queues we are on.  */
+	file_detach_poll(f);
+	if (f->f_op != NULL && f->f_op->release != NULL)
+		(*f->f_op->release)(f->f_inode, f);
+	iput(f->f_inode);
+	seldestroy(&f->f_sel);
+	mutex_destroy(&f->f_lock);
+	kfree(f);
+}
+
+struct file_release_work {
+	struct work_struct	work;
+	struct file		*file;
+};
+
+static void
+file_release_work(struct work_struct *work)
+{
+	struct file_release_work *w = container_of(work,
+	    struct file_release_work, work);
+
+	file_release(w->file);
+	kfree(w);
+}
+
+/*
+ * fput(f)
+ *
+ *	Drop a reference.  The last one releases the file -- now, if the
+ *	caller may sleep (release methods may), else from a workqueue, as
+ *	Linux defers it too.
+ */
+void
+fput(struct file *f)
+{
+	struct file_release_work *w;
+
+	if (f == NULL)
+		return;
+	membar_release();
+	if (atomic_dec_uint_nv(&f->f_count) != 0)
+		return;
+	membar_acquire();
+	if (linux_can_sleep()) {
+		file_release(f);
+		return;
+	}
+	w = kmalloc(sizeof(*w), GFP_ATOMIC);
+	if (w == NULL)
+		panic("fput: no memory to defer release of %p", f);
+	INIT_WORK(&w->work, file_release_work);
+	w->file = f;
+	schedule_work(&w->work);
+}
+
+struct file *
+anon_inode_getfile(const char *name, const struct file_operations *fops,
+    void *priv, int flags)
+{
+	struct file *f;
+
+	f = linux_file_alloc(fops, priv, flags & (O_ACCMODE | O_NONBLOCK),
+	    &anon_inode);
+	if (f == NULL)
+		return ERR_PTR(-ENOMEM);
+	return f;
+}
+
+int
+anon_inode_getfd(const char *name, const struct file_operations *fops,
+    void *priv, int flags)
+{
+	struct file *f;
+	int fd;
+
+	fd = get_unused_fd_flags(flags);
+	if (fd < 0)
+		return fd;
+	f = anon_inode_getfile(name, fops, priv, flags);
+	if (IS_ERR(f)) {
+		put_unused_fd(fd);
+		return PTR_ERR(f);
+	}
+	fd_install(fd, f);
+	return fd;
+}
+
+int
+simple_open(struct inode *inode, struct file *f)
+{
+
+	if (inode->i_private != NULL)
+		f->private_data = inode->i_private;
+	return 0;
+}
+
+int
+nonseekable_open(struct inode *inode, struct file *f)
+{
+
+	f->f_mode &= ~(FMODE_LSEEK | FMODE_PREAD | FMODE_PWRITE);
+	return 0;
+}
+
+int
+stream_open(struct inode *inode, struct file *f)
+{
+
+	return nonseekable_open(inode, f);
+}
+
+loff_t
+noop_llseek(struct file *f, loff_t offset, int whence)
+{
+
+	return f->f_pos;
+}
+
+/*
+ * Descriptors
+ */
+
+struct fd_reservation {
+	struct list_head	link;
+	file_t			*fp;
+	int			fd;
+	bool			cloexec;
+};
+
+static struct fd_reservation *
+fd_reservation_find(unsigned fd)
+{
+	struct fd_reservation *r;
+
+	list_for_each_entry(r, &current->t_fd_reserved, link) {
+		if (r->fd == (int)fd)
+			return r;
+	}
+	return NULL;
+}
+
+int
+get_unused_fd_flags(unsigned flags)
+{
+	struct fd_reservation *r;
+	file_t *fp;
+	int fd, error;
+
+	r = kmem_alloc(sizeof(*r), KM_SLEEP);
+	error = fd_allocfile(&fp, &fd);
+	if (error) {
+		kmem_free(r, sizeof(*r));
+		return -error;
+	}
+	r->fp = fp;
+	r->fd = fd;
+	r->cloexec = (flags & O_CLOEXEC) != 0;
+	list_add(&r->link, &current->t_fd_reserved);
+	return fd;
+}
+
+void
+put_unused_fd(unsigned fd)
+{
+	struct fd_reservation *r = fd_reservation_find(fd);
+
+	KASSERTMSG(r != NULL, "fd %u not reserved by this thread", fd);
+	list_del(&r->link);
+	fd_abort(curproc, r->fp, fd);
+	kmem_free(r, sizeof(*r));
+}
+
+/*
+ * fd_install(fd, f)
+ *
+ *	Make descriptor fd (from get_unused_fd_flags) refer to f.  The
+ *	caller's reference to f passes to the descriptor.
+ */
+void
+fd_install(unsigned fd, struct file *f)
+{
+	struct fd_reservation *r = fd_reservation_find(fd);
+	file_t *fp;
+
+	KASSERTMSG(r != NULL, "fd %u not reserved by this thread", fd);
+	KASSERT(f->f_bsdfile == NULL);
+	list_del(&r->link);
+	fp = r->fp;
+
+	fp->f_flag = ((f->f_mode & FMODE_READ) ? FREAD : 0) |
+	    ((f->f_mode & FMODE_WRITE) ? FWRITE : 0) |
+	    ((f->f_flags & O_NONBLOCK) ? FNONBLOCK : 0);
+	fp->f_type = DTYPE_MISC;
+	fp->f_ops = &linux_fileops;
+	fp->f_data = f;
+	f->f_bsdfile = fp;
+	if (r->cloexec)
+		fd_set_exclose(curlwp, fd, true);
+	fd_affix(curproc, fp, fd);
+	kmem_free(r, sizeof(*r));
+}
+
+/*
+ * fget(fd)
+ *
+ *	A new reference to the Linux file behind descriptor fd, or NULL
+ *	if there is none or it is not a Linux file.
+ */
+struct file *
+fget(unsigned fd)
+{
+	file_t *fp;
+	struct file *f = NULL;
+
+	if ((fp = fd_getfile(fd)) == NULL)
+		return NULL;
+	if (fp->f_ops == &linux_fileops)
+		f = get_file(fp->f_data);
+	fd_putfile(fd);
+	return f;
+}
+
+/*
+ * poll_wait(f, wq, pt)
+ *
+ *	From a poll method: f becomes ready when wq is woken.
+ */
+void
+poll_wait(struct file *f, wait_queue_head_t *wq, poll_table *pt)
+{
+	struct selinfo *sel;
+	unsigned i, free = __arraycount(f->f_pollwq);
+
+	if (pt == NULL)
+		return;
+
+	mutex_enter(&f->f_lock);
+	for (i = 0; i < __arraycount(f->f_pollwq); i++) {
+		if (f->f_pollwq[i] == wq)
+			break;
+		if (f->f_pollwq[i] == NULL && free == __arraycount(f->f_pollwq))
+			free = i;
+	}
+	if (i == __arraycount(f->f_pollwq)) {
+		KASSERTMSG(free < __arraycount(f->f_pollwq),
+		    "file %p polls more than %u wait queues", f,
+		    (unsigned)__arraycount(f->f_pollwq));
+		f->f_pollwq[free] = wq;
+	}
+	mutex_exit(&f->f_lock);
+
+	/*
+	 * Attach our selinfo unless another file's already is: wakeups
+	 * notify whichever is attached, and we record on that one.
+	 */
+	spin_lock(&wq->lock);
+	if (wq->selinfo == NULL)
+		wq->selinfo = &f->f_sel;
+	sel = wq->selinfo;
+	spin_unlock(&wq->lock);
+	selrecord(curlwp, sel);
+}
+
+/*
+ * The ioctl window (see <asm/uaccess.h>).
+ */
+void *
+linux_ioctl_window(const void *uaddr, size_t len)
+{
+	struct task_struct *t;
+	uintptr_t u = (uintptr_t)uaddr, b;
+
+	/* Only kernel addresses can be in it: cheap test first.  */
+	if (u < VM_MAXUSER_ADDRESS)
+		return NULL;
+	t = current;
+	if (t->t_ioctl_buf == NULL)
+		return NULL;
+	b = (uintptr_t)t->t_ioctl_buf;
+	if (u < b || len > t->t_ioctl_len || u - b > t->t_ioctl_len - len)
+		return NULL;
+	return __UNCONST(uaddr);
+}
+
+/*
+ * NetBSD fileops for installed Linux files.
+ */
+
+static int
+linux_errno(long ret)
+{
+
+	if (ret == -ERESTARTSYS)
+		return ERESTART;
+	return -ret;
+}
+
+static void
+sync_nonblock(file_t *fp, struct file *f)
+{
+
+	if (fp->f_flag & FNONBLOCK)
+		f->f_flags |= O_NONBLOCK;
+	else
+		f->f_flags &= ~O_NONBLOCK;
+}
+
+static int
+linux_fop_rw(file_t *fp, off_t *offp, struct uio *uio, int flags,
+    bool write)
+{
+	struct file *f = fp->f_data;
+	loff_t pos = *offp;
+	size_t done = 0;
+	int error = 0;
+
+	if (write ? f->f_op->write == NULL : f->f_op->read == NULL)
+		return EINVAL;
+	if (VMSPACE_IS_KERNEL_P(uio->uio_vmspace))
+		return EOPNOTSUPP;	/* Linux methods take user pointers */
+	sync_nonblock(fp, f);
+
+	while (uio->uio_resid > 0) {
+		struct iovec *iov = uio->uio_iov;
+		ssize_t n;
+
+		if (iov->iov_len == 0) {
+			uio->uio_iov++;
+			uio->uio_iovcnt--;
+			continue;
+		}
+		n = write ?
+		    (*f->f_op->write)(f, iov->iov_base, iov->iov_len, &pos) :
+		    (*f->f_op->read)(f, iov->iov_base, iov->iov_len, &pos);
+		if (n < 0) {
+			/* Report what was transferred, if anything.  */
+			if (done == 0)
+				error = linux_errno(n);
+			break;
+		}
+		KASSERT((size_t)n <= iov->iov_len);
+		iov->iov_base = (char *)iov->iov_base + n;
+		iov->iov_len -= n;
+		uio->uio_resid -= n;
+		uio->uio_offset += n;
+		done += n;
+		if (n == 0 || iov->iov_len != 0)
+			break;		/* end of file, or short transfer */
+	}
+	if (flags & FOF_UPDATE_OFFSET)
+		*offp = pos;
+	return error;
+}
+
+static int
+linux_fop_read(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
+    int flags)
+{
+
+	return linux_fop_rw(fp, offp, uio, flags, false);
+}
+
+static int
+linux_fop_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
+    int flags)
+{
+
+	return linux_fop_rw(fp, offp, uio, flags, true);
+}
+
+static int
+linux_fop_ioctl(file_t *fp, u_long cmd, void *data)
+{
+	struct file *f = fp->f_data;
+	struct task_struct *t;
+	void *obuf;
+	size_t olen;
+	unsigned long arg;
+	long ret;
+
+	switch (cmd) {
+	case FIONBIO:
+		sync_nonblock(fp, f);
+		return 0;
+	case FIOASYNC:
+		return (*(int *)data != 0) ? EOPNOTSUPP : 0;
+	}
+	if (f->f_op->unlocked_ioctl == NULL)
+		return ENOTTY;
+
+	/* Commands without a payload carry the user's argument itself.  */
+	if ((cmd & IOC_DIRMASK) == IOC_VOID && IOCPARM_LEN(cmd) == 0)
+		arg = (unsigned long)*(void **)data;
+	else
+		arg = (unsigned long)data;
+
+	t = current;
+	obuf = t->t_ioctl_buf;
+	olen = t->t_ioctl_len;
+	if (cmd & (IOC_IN | IOC_OUT)) {
+		t->t_ioctl_buf = data;
+		t->t_ioctl_len = IOCPARM_LEN(cmd);
+	} else {
+		t->t_ioctl_buf = NULL;
+		t->t_ioctl_len = 0;
+	}
+	ret = (*f->f_op->unlocked_ioctl)(f, cmd, arg);
+	t->t_ioctl_buf = obuf;
+	t->t_ioctl_len = olen;
+
+	return ret < 0 ? linux_errno(ret) : 0;
+}
+
+static int
+linux_fop_poll(file_t *fp, int events)
+{
+	struct file *f = fp->f_data;
+	poll_table pt = { .pt_events = events };
+	__poll_t mask;
+
+	if (f->f_op->poll == NULL)
+		return events & (POLLIN | POLLOUT | POLLRDNORM | POLLWRNORM);
+	mask = (*f->f_op->poll)(f, &pt);
+	return mask & (events | POLLERR | POLLHUP | POLLNVAL);
+}
+
+static int
+linux_fop_stat(file_t *fp, struct stat *st)
+{
+	struct file *f = fp->f_data;
+	struct inode *ip = f->f_inode;
+
+	memset(st, 0, sizeof(*st));
+	st->st_rdev = ip->i_rdev;
+	st->st_mode = (ip->i_rdev != 0 ? S_IFCHR : S_IFREG) | 0600;
+	st->st_size = ip->i_size;
+	st->st_uid = kauth_cred_geteuid(fp->f_cred);
+	st->st_gid = kauth_cred_getegid(fp->f_cred);
+	return 0;
+}
+
+static int
+linux_fop_close(file_t *fp)
+{
+	struct file *f = fp->f_data;
+
+	fp->f_data = NULL;
+	f->f_bsdfile = NULL;
+	fput(f);
+	return 0;
+}
+
+static const struct fileops linux_fileops = {
+	.fo_name = "linux",
+	.fo_read = linux_fop_read,
+	.fo_write = linux_fop_write,
+	.fo_ioctl = linux_fop_ioctl,
+	.fo_fcntl = fnullop_fcntl,
+	.fo_poll = linux_fop_poll,
+	.fo_stat = linux_fop_stat,
+	.fo_close = linux_fop_close,
+	.fo_kqfilter = fnullop_kqfilter,
+	.fo_restart = fnullop_restart,
+};
+
+void
+linux_file_init(void)
+{
+
+	inode_init(&anon_inode);
+	anon_inode.i_static = true;
+}
+
+void
+linux_file_fini(void)
+{
+}

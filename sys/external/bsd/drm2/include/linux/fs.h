@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -32,17 +33,170 @@
 #ifndef _LINUX_FS_H_
 #define _LINUX_FS_H_
 
+/*
+ * Linux files and inodes.  A struct file here is Linux's (see
+ * <linux/file_netbsd.h> for the name): Linux code creates them
+ * (anon_inode_getfile) and they live by their own reference count.
+ * Installing one in a descriptor (fd_install) attaches it to a NetBSD
+ * file_t whose fileops call the Linux file_operations; that file_t
+ * holds one reference.  See linux_file.c.
+ */
+
+#include <linux/file_netbsd.h>
+
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/file.h>
+#include <sys/select.h>
 
 #include <linux/capability.h>
 #include <linux/err.h>
+#include <linux/types.h>
 #include <linux/wait_bit.h>
 
-static inline struct uvm_object *
-file_inode(struct uvm_object *uobj)
+struct kiocb;
+struct module;
+struct poll_table_struct;
+struct seq_file;
+struct vm_area_struct;
+struct wait_queue_head;
+
+typedef unsigned int __poll_t;
+typedef unsigned int fmode_t;
+typedef unsigned int fop_flags_t;
+
+#define	FMODE_READ	0x1
+#define	FMODE_WRITE	0x2
+#define	FMODE_LSEEK	0x4
+#define	FMODE_PREAD	0x8
+#define	FMODE_PWRITE	0x10
+
+#define	FOP_UNSIGNED_OFFSET	0x1	/* fop_flags */
+
+/* Not a real file system: pages of shmem objects (GEM) come later.  */
+struct address_space {
+	struct inode		*host;
+	void			*private_data;
+};
+
+struct inode {
+	volatile unsigned	i_count;
+	dev_t			i_rdev;		/* character devices */
+	umode_t			i_mode;
+	loff_t			i_size;
+	void			*i_private;
+	struct address_space	*i_mapping;
+	struct address_space	i_data;
+	bool			i_static;	/* never freed */
+};
+
+struct file_operations {
+	struct module	*owner;
+	fop_flags_t	fop_flags;
+	loff_t		(*llseek)(struct file *, loff_t, int);
+	ssize_t		(*read)(struct file *, char __user *, size_t, loff_t *);
+	ssize_t		(*write)(struct file *, const char __user *, size_t,
+			    loff_t *);
+	__poll_t	(*poll)(struct file *, struct poll_table_struct *);
+	long		(*unlocked_ioctl)(struct file *, unsigned int,
+			    unsigned long);
+	long		(*compat_ioctl)(struct file *, unsigned int,
+			    unsigned long);
+	int		(*mmap)(struct file *, struct vm_area_struct *);
+	int		(*open)(struct inode *, struct file *);
+	int		(*flush)(struct file *, void *);
+	int		(*release)(struct inode *, struct file *);
+	int		(*fsync)(struct file *, loff_t, loff_t, int);
+	int		(*fasync)(int, struct file *, int);
+	unsigned long	(*get_unmapped_area)(struct file *, unsigned long,
+			    unsigned long, unsigned long, unsigned long);
+	void		(*show_fdinfo)(struct seq_file *, struct file *);
+};
+
+#define	LINUX_FILE_POLLWQ	4
+
+struct file {
+	volatile unsigned		f_count;
+	const struct file_operations	*f_op;
+	void				*private_data;
+	struct inode			*f_inode;
+	struct address_space		*f_mapping;
+	unsigned int			f_flags;	/* O_* */
+	fmode_t				f_mode;		/* FMODE_* */
+	loff_t				f_pos;
+
+	/* NetBSD */
+	file_t				*f_bsdfile;	/* once installed */
+	struct selinfo			f_sel;		/* poll */
+	struct wait_queue_head		*f_pollwq[LINUX_FILE_POLLWQ];
+	kmutex_t			f_lock;		/* f_pollwq */
+};
+
+static inline struct inode *
+file_inode(const struct file *f)
 {
-	return uobj;
+
+	return f->f_inode;
 }
+
+static inline unsigned
+iminor(const struct inode *inode)
+{
+
+	return minor(inode->i_rdev);
+}
+
+static inline unsigned
+imajor(const struct inode *inode)
+{
+
+	return major(inode->i_rdev);
+}
+
+static inline struct file *
+get_file(struct file *f)
+{
+
+	atomic_inc_uint(&f->f_count);
+	return f;
+}
+
+static inline long
+file_count(struct file *f)
+{
+
+	return atomic_load_relaxed(&f->f_count);
+}
+
+#define	alloc_anon_inode	linux_alloc_anon_inode
+#define	fput			linux_fput
+#define	igrab			linux_igrab
+#define	iput			linux_iput
+#define	noop_llseek		linux_noop_llseek
+#define	no_llseek		NULL
+#define	nonseekable_open	linux_nonseekable_open
+#define	simple_open		linux_simple_open
+#define	stream_open		linux_stream_open
+
+struct super_block;
+
+void	fput(struct file *);
+
+/* For NetBSD glue opening Linux character devices; linux_module.c.  */
+#define	linux_file_alloc	linux_linux_file_alloc
+struct file *
+	linux_file_alloc(const struct file_operations *, void *, unsigned,
+	    struct inode *);
+void	linux_file_init(void);
+void	linux_file_fini(void);
+struct inode *
+	alloc_anon_inode(struct super_block *);
+struct inode *
+	igrab(struct inode *);
+void	iput(struct inode *);
+int	simple_open(struct inode *, struct file *);
+int	nonseekable_open(struct inode *, struct file *);
+int	stream_open(struct inode *, struct file *);
+loff_t	noop_llseek(struct file *, loff_t, int);
 
 #endif  /* _LINUX_FS_H_ */

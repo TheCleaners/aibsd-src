@@ -49,6 +49,7 @@
 
 #include <linux/device.h>
 #include <linux/errno.h>
+#include <linux/list.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
 
@@ -90,6 +91,9 @@ struct task_struct {
 	struct pid		*t_pid;		/* process task only */
 	struct linux_kthread	*t_kthread;	/* from kthread_run */
 	volatile unsigned	t_refs;		/* get/put_task_struct */
+	void			*t_ioctl_buf;	/* see <asm/uaccess.h> */
+	size_t			t_ioctl_len;
+	struct list_head	t_fd_reserved;	/* see linux_file.c */
 	bool			t_static;	/* never freed */
 	struct rcu_head		t_rcu;
 };
@@ -228,6 +232,10 @@ sched_set_fifo(struct task_struct *task)
 {
 	(void)task;
 }
+
+/* Whether the caller may sleep (thread context, no spin lock, ...).  */
+#define	linux_can_sleep		linux_linux_can_sleep
+bool	linux_can_sleep(void);
 
 /* For linux_module.c.  */
 int	linux_sched_init(void);

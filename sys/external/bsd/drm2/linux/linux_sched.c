@@ -158,8 +158,8 @@ pid_task(struct pid *pid, enum pid_type type)
 
 static void	task_refresh(struct task_struct *);
 
-static bool
-sleepable(void)
+bool
+linux_can_sleep(void)
 {
 
 	if (cold)
@@ -220,6 +220,7 @@ proc_task(struct proc *p)
 		t->group_leader = t;
 		t->t_proc = p;
 		t->t_pid = pid;
+		INIT_LIST_HEAD(&t->t_fd_reserved);
 		task_set_comm(t, p->p_comm);
 		if (p == &proc0)
 			t->flags |= PF_KTHREAD;
@@ -247,6 +248,7 @@ linux_task_alloc(struct proc *p)
 	t->group_leader = proc_task(p);
 	t->pid = t->tgid = p->p_pid;
 	t->t_refs = 1;
+	INIT_LIST_HEAD(&t->t_fd_reserved);
 	return t;
 }
 
@@ -308,7 +310,7 @@ get_current(void)
 
 	t = lwp_getspecific(task_lwp_key);
 	if (__predict_false(t == NULL)) {
-		if (!sleepable())
+		if (!linux_can_sleep())
 			return &unknown_task;
 		t = linux_task_alloc(curproc);
 		linux_task_set(t);
@@ -324,6 +326,7 @@ linux_sched_init(void)
 	int error;
 
 	mutex_init(&task_lock, MUTEX_DEFAULT, IPL_NONE);
+	INIT_LIST_HEAD(&unknown_task.t_fd_reserved);
 	error = lwp_specific_key_create(&task_lwp_key, lwp_task_dtor);
 	if (error)
 		goto fail0;

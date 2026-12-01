@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -32,7 +33,46 @@
 #ifndef _LINUX_POLL_H_
 #define _LINUX_POLL_H_
 
+/*
+ * poll(2) for Linux files.  A file's poll method calls poll_wait() for
+ * each wait queue it may become ready on, and returns the events ready
+ * now.  Here poll_wait attaches the file's selinfo to the queue (whose
+ * wakeups then selnotify it, see <linux/wait.h>) and records the
+ * polling thread.  See linux_file.c.
+ */
+
+#include <sys/poll.h>
+
+#include <linux/file_netbsd.h>
+
 #include <linux/fs.h>
 #include <linux/uaccess.h>
+#include <linux/wait.h>
+
+#define	EPOLLIN		POLLIN
+#define	EPOLLPRI	POLLPRI
+#define	EPOLLOUT	POLLOUT
+#define	EPOLLERR	POLLERR
+#define	EPOLLHUP	POLLHUP
+#define	EPOLLNVAL	POLLNVAL
+#define	EPOLLRDNORM	POLLRDNORM
+#define	EPOLLRDBAND	POLLRDBAND
+#define	EPOLLWRNORM	POLLWRNORM
+#define	EPOLLWRBAND	POLLWRBAND
+
+typedef struct poll_table_struct {
+	int		pt_events;	/* requested */
+} poll_table;
+
+#define	poll_wait	linux_poll_wait
+
+void	poll_wait(struct file *, wait_queue_head_t *, poll_table *);
+
+static inline bool
+poll_does_not_wait(const poll_table *p)
+{
+
+	return p == NULL;
+}
 
 #endif  /* _LINUX_POLL_H_ */

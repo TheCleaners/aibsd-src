@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/io.h>
 #include <linux/irq_work.h>
 #include <linux/kthread.h>
+#include <linux/fs.h>
 #include <linux/sched.h>
 #include <linux/static_init_netbsd.h>
 #include <linux/mutex.h>
@@ -125,6 +126,7 @@ linux_init(void)
 
 	linux_irq_work_init();
 	linux_dma_fences_init();
+	linux_file_init();
 
 	return 0;
 
@@ -160,6 +162,7 @@ static void
 linux_fini(void)
 {
 
+	linux_file_fini();
 	linux_dma_fences_fini();
 	linux_irq_work_fini();
 	linux_kthread_fini();

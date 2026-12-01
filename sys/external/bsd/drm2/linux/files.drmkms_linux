@@ -16,6 +16,7 @@ file	external/bsd/drm2/linux/linux_dma_fence_array.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_fence_chain.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_resv.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dmi.c		drmkms_linux
+file	external/bsd/drm2/linux/linux_file.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_firmware.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_hdmi.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_hrtimer.c		drmkms_linux

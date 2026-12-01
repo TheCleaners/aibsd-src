@@ -50,9 +50,28 @@ access_ok(const void *uaddr __unused, size_t nbytes __unused)
 #define	__copy_from_user	copy_from_user
 #define	__copy_to_user		copy_to_user
 
+/*
+ * The ioctl window.  NetBSD's sys_ioctl copies an ioctl's argument
+ * into a kernel buffer before calling the driver; Linux drivers expect
+ * a user pointer and copy themselves.  So while a Linux ioctl runs
+ * (linux_file.c), the calling task records the kernel buffer, and the
+ * driver is handed the buffer's own address as its "user" pointer --
+ * never a valid user address, so unambiguous.  Copies within that
+ * range are served from the buffer; all others go to user space.
+ * Returns the kernel address for [uaddr, uaddr + len), or NULL.
+ */
+#define	linux_ioctl_window	linux_linux_ioctl_window
+void	*linux_ioctl_window(const void *, size_t);
+
 static inline int
 copy_from_user(void *kernel_addr, const void *user_addr, size_t len)
 {
+	const void *k;
+
+	if ((k = linux_ioctl_window(user_addr, len)) != NULL) {
+		memcpy(kernel_addr, k, len);
+		return 0;
+	}
 	/* XXX errno NetBSD->Linux */
 	return -copyin(user_addr, kernel_addr, len);
 }
@@ -65,6 +84,18 @@ strncpy_from_user(char *kernel_addr, const void *user_addr, long len)
 
 	if (len <= 0)
 		return 0;
+	if (linux_ioctl_window(user_addr, 1) != NULL) {
+		const char *k = linux_ioctl_window(user_addr, 1);
+		long n;
+
+		for (n = 0; n < len; n++) {
+			if (linux_ioctl_window(k + n, 1) == NULL)
+				return -EFAULT;
+			if ((kernel_addr[n] = k[n]) == '\0')
+				return n;
+		}
+		return len;
+	}
 	error = copyinstr(user_addr, kernel_addr, len, &done);
 	if (error)
 		return error;
@@ -76,6 +107,12 @@ strncpy_from_user(char *kernel_addr, const void *user_addr, long len)
 static inline int
 copy_to_user(void *user_addr, const void *kernel_addr, size_t len)
 {
+	void *k;
+
+	if ((k = linux_ioctl_window(user_addr, len)) != NULL) {
+		memcpy(k, kernel_addr, len);
+		return 0;
+	}
 	/* XXX errno NetBSD->Linux */
 	return -copyout(kernel_addr, user_addr, len);
 }
@@ -105,6 +142,12 @@ clear_user(void __user *user_ptr, size_t size)
 {
 	char __user *p = user_ptr;
 	size_t n = size;
+	void *k;
+
+	if ((k = linux_ioctl_window(user_ptr, size)) != NULL) {
+		memset(k, 0, size);
+		return 0;
+	}
 
 	/*
 	 * This loop which sets up a fault handler on every iteration

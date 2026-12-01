@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -32,47 +33,53 @@
 #ifndef _LINUX_FILE_H_
 #define _LINUX_FILE_H_
 
-#include <sys/param.h>
-#include <sys/file.h>
-#include <sys/filedesc.h>
-#include <sys/proc.h>
+/*
+ * Descriptors for Linux files.  Linux reserves a descriptor number
+ * first (get_unused_fd_flags), creates the file independently, then
+ * installs it (fd_install) or gives the number back (put_unused_fd).
+ * See linux_file.c for how this maps onto NetBSD's fd_allocfile,
+ * fd_affix and fd_abort.
+ */
 
-struct file;
+#include <linux/file_netbsd.h>
 
+#include <linux/cleanup.h>
+#include <linux/fs.h>
+
+#define	fd_install		linux_fd_install
+#define	fget			linux_fget
+#define	get_unused_fd_flags	linux_get_unused_fd_flags
+#define	put_unused_fd		linux_put_unused_fd
+
+int	get_unused_fd_flags(unsigned);
+void	put_unused_fd(unsigned);
+void	fd_install(unsigned, struct file *);
+struct file *
+	fget(unsigned);
+
+/* A borrowed reference to the Linux file behind a descriptor.  */
 struct fd {
 	struct file	*file;
-	int		fd_number;
 };
 
 static inline struct fd
-fdget(int number)
+fdget(unsigned fd)
 {
-	struct fd fd;
 
-	fd.file = fd_getfile(number);
-	fd.fd_number = number;
-
-	return fd;
+	return (struct fd){ .file = fget(fd) };
 }
 
 static inline void
-fdput(struct fd fd)
+fdput(struct fd f)
 {
 
-	fd_putfile(fd.fd_number);
+	if (f.file != NULL)
+		fput(f.file);
 }
 
-/* fget translates; fput(fp) doesn't because we have fd_putfile(fd).  */
-static inline struct file *
-fget(int fd)
-{
-	return fd_getfile(fd);
-}
+#define	fd_file(f)	((f).file)
+#define	fd_empty(f)	((f).file == NULL)
 
-static inline void
-fd_install(int fd, struct file *fp)
-{
-	fd_affix(curproc, fp, fd);
-}
+DEFINE_CLASS(fd, struct fd, fdput(_T), fdget(fd), int fd)
 
 #endif  /* _LINUX_FILE_H_ */

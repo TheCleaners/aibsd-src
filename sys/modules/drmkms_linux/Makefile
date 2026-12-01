@@ -36,6 +36,7 @@ SRCS+=	linux_dma_fence_array.c
 SRCS+=	linux_dma_fence_chain.c
 SRCS+=	linux_dma_resv.c
 SRCS+=	linux_dmi.c
+SRCS+=	linux_file.c
 SRCS+=	linux_firmware.c
 SRCS+=	linux_hrtimer.c
 SRCS+=	linux_i2c.c

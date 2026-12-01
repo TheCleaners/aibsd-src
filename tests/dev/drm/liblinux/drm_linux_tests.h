@@ -30,7 +30,8 @@
 	X(drm_linux_test_misc_static)					      \
 	X(drm_linux_test_device_lifetime)				      \
 	X(drm_linux_test_device_devres)					      \
-	X(drm_linux_test_device_sysfs)
+	X(drm_linux_test_device_sysfs)					      \
+	X(drm_linux_test_file_basic)
 
 /* Kernel side: the functions; ATF side: their rump names.  */
 #ifdef _KERNEL
