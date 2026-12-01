@@ -39,13 +39,14 @@
  * page daemon may page it out to swap.  Wirings count, so references
  * nest.  folio_lock is the page's busy bit.
  *
- * Truncation frees resident pages and their swap.  Swap of pages that
- * are paged out at that moment is freed with the object (uao_put frees
- * only resident pages); TTM drops a backed-up page after reading it
- * back, so in practice the pages it truncates are resident.
+ * Truncation frees resident pages (pgo_put) and the swap copies of the
+ * range (uao_dropswap_range), whether the pages are resident or not.
  *
- * Pages are allocated wherever UVM finds them: __GFP_DMA32 on a shmem
- * mapping is not honoured (only devices with 32-bit DMA need it).
+ * The anonymous object's pager allocates pages wherever UVM finds them.
+ * A read with __GFP_DMA32 (devices that can only address 4GB) moves a
+ * page above 4GB into a page below it, as Linux's shmem_replace_folio
+ * moves pages into the zone the mapping needs; a page that comes back
+ * from swap is checked again on its next read.
  */
 
 #include <sys/cdefs.h>
@@ -59,6 +60,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <uvm/uvm.h>
 #include <uvm/uvm_extern.h>
+#include <uvm/uvm_aobj.h>
 
 #include <linux/err.h>
 #include <linux/fs.h>
@@ -174,9 +176,54 @@ shmem_file_setup_with_mnt(struct vfsmount *mnt __unused, const char *name,
 	return shmem_file_setup(name, size, flags);
 }
 
+#define	DMA32_LIMIT	((paddr_t)1 << 32)
+
+/*
+ * Move the page at off, wired once (by us), below 4GB: copy it into a
+ * new page and put that in the object in its place.  If someone else
+ * holds the page too, it cannot move; leave it.
+ */
+static int
+shmem_move_below_4g(struct uvm_object *uobj, voff_t off)
+{
+	struct vm_page *pg, *npg;
+	struct pglist pl;
+	int error;
+
+	TAILQ_INIT(&pl);
+	error = uvm_pglistalloc(PAGE_SIZE, 0, DMA32_LIMIT, PAGE_SIZE, 0, &pl,
+	    1, 1);
+	if (error)
+		return error;
+	npg = TAILQ_FIRST(&pl);
+
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	pg = uvm_pagelookup(uobj, off);
+	KASSERT(pg != NULL);
+	while (pg->flags & PG_BUSY) {
+		uvm_pagewait(pg, uobj->vmobjlock, "shmem32");
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+	}
+	if (VM_PAGE_TO_PHYS(pg) < DMA32_LIMIT || pg->wire_count != 1) {
+		rw_exit(uobj->vmobjlock);
+		uvm_pagefree(npg);
+		return 0;
+	}
+	uvm_pagecopy(pg, npg);
+	pmap_page_protect(pg, VM_PROT_NONE);
+	uvm_pagelock2(pg, npg);
+	uvm_pagereplace(pg, npg);
+	uvm_pagewire(npg);		/* our reference moves along */
+	uvm_pageunlock2(pg, npg);
+	uvm_pagemarkdirty(npg, UVM_PAGE_STATUS_DIRTY);
+	rw_exit(uobj->vmobjlock);
+	uvm_pagefree(pg);		/* unowned now; drops its wiring */
+	return 0;
+}
+
 struct folio *
 shmem_read_folio_gfp(struct address_space *mapping, pgoff_t index,
-    gfp_t gfp __unused)
+    gfp_t gfp)
 {
 	struct uvm_object *uobj = mapping->a_obj;
 	const voff_t off = ptoa((voff_t)index);
@@ -189,6 +236,11 @@ shmem_read_folio_gfp(struct address_space *mapping, pgoff_t index,
 	error = uvm_obj_wirepages(uobj, off, off + PAGE_SIZE, NULL);
 	if (error)
 		return ERR_PTR(-error);
+	if ((gfp & __GFP_DMA32) &&
+	    (error = shmem_move_below_4g(uobj, off)) != 0) {
+		uvm_obj_unwirepages(uobj, off, off + PAGE_SIZE);
+		return ERR_PTR(-error);
+	}
 	rw_enter(uobj->vmobjlock, RW_READER);
 	pg = uvm_pagelookup(uobj, off);
 	rw_exit(uobj->vmobjlock);
@@ -241,7 +293,10 @@ shmem_truncate_range(struct inode *inode, loff_t lstart, loff_t lend)
 		return;
 	rw_enter(uobj->vmobjlock, RW_WRITER);
 	(void)(*uobj->pgops->pgo_put)(uobj, start, end, PGO_FREE);
-	/* pgo_put released the lock.  */
+	/* pgo_put released the lock; it freed only resident pages.  */
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	uao_dropswap_range(uobj, atop(start), atop(end));	/* in pages */
+	rw_exit(uobj->vmobjlock);
 }
 
 /* Leave writing out to the page daemon; the caller unlocks the folio.  */
