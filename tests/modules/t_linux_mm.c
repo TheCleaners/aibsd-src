@@ -103,8 +103,11 @@ TC(ioremap, 9, "ioremap/ioremap_wc map device memory uncached/"
 TC(shmem, 10, "shmem files: data kept across references, references "
     "nest, truncation frees whole pages and zeroes partial ones")
 TC(shmem_swap, 11, "shmem pages go to swap under memory pressure and "
-    "come back intact; reading one page keeps the others' swap copies "
-    "(needs swap; holds most free memory for a while)")
+    "come back intact; reading a page frees its own swap copy and no "
+    "other; truncation frees the swap of paged-out pages (needs swap; "
+    "holds most free memory for a while)")
+TC(shmem_dma32, 12, "a read with __GFP_DMA32 moves a page above 4GB "
+    "below it, contents intact")
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -120,5 +123,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ioremap);
 	ATF_TP_ADD_TC(tp, shmem);
 	ATF_TP_ADD_TC(tp, shmem_swap);
+	ATF_TP_ADD_TC(tp, shmem_dma32);
 	return atf_no_error();
 }

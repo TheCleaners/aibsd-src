@@ -54,6 +54,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/kernel.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_aobj.h>
 
 #include <machine/pmap.h>
 #include <machine/pmap_private.h>
@@ -668,41 +669,46 @@ out:	if (f != NULL && !IS_ERR(f))
 		fput(f);
 }
 
+/* How many of the file's pages [from, to) have a swap copy.  */
+static int
+shmem_swapped(struct file *f, int from, int to)
+{
+	struct uvm_object *uobj = f->f_mapping->a_obj;
+	int i, n = 0;
+
+	rw_enter(uobj->vmobjlock, RW_READER);
+	for (i = from; i < to; i++)
+		if (uao_find_swslot(uobj, i) != 0)
+			n++;
+	rw_exit(uobj->vmobjlock);
+	return n;
+}
+
 /*
- * 11. shmem pages go to swap when unreferenced and come back intact.
- * Memory pressure is made by holding free pages until the page daemon
- * has paged the file out.  Then page 20 alone is read back before page
- * 0: reading a page must not drop another page's swap copy.
+ * Make the page daemon page the file out: deactivate its pages, then
+ * hold free pages until none of the file's pages is resident (or time
+ * runs out).  Returns the number still resident.
  */
 #define	SHM_SWAP_SECONDS	120
 
-static void
-test_shmem_swap(void)
+static int
+shmem_page_out(struct file *f, unsigned long *held)
 {
-	struct file *f = NULL;
+	struct uvm_object *uobj = f->f_mapping->a_obj;
 	struct pglist hoard;
 	struct vm_page *pg;
-	unsigned long n = 0;
-	int start, i, b, resident = SHM_NPAGES;
+	int start, resident = SHM_NPAGES;
 
 	TAILQ_INIT(&hoard);
-	if (uvmexp.swpages == 0) {
-		strlcpy(result, "skip: no swap configured", sizeof(result));
-		return;
-	}
-	f = shmem_file_setup("test", ptoa(SHM_NPAGES), EMPTY_VMA_FLAGS);
-	CHECK(!IS_ERR(f));
-	CHECK(shmem_fill(f) == 0);
-	rw_enter(f->f_mapping->a_obj->vmobjlock, RW_WRITER);
-	(*f->f_mapping->a_obj->pgops->pgo_put)(f->f_mapping->a_obj, 0, 0,
-	    PGO_DEACTIVATE | PGO_ALLPAGES);
-
+	*held = 0;
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	(*uobj->pgops->pgo_put)(uobj, 0, 0, PGO_DEACTIVATE | PGO_ALLPAGES);
 	start = getticks();
 	while (getticks() - start < SHM_SWAP_SECONDS * hz) {
 		pg = uvm_pagealloc(NULL, 0, NULL, 0);
 		if (pg != NULL) {
 			TAILQ_INSERT_TAIL(&hoard, pg, pageq.queue);
-			if (++n % 4096 != 0)
+			if (++*held % 4096 != 0)
 				continue;
 		} else
 			kpause("hoard", false, 1, NULL);
@@ -713,25 +719,123 @@ test_shmem_swap(void)
 		TAILQ_REMOVE(&hoard, pg, pageq.queue);
 		uvm_pagefree(pg);
 	}
-	if (resident != 0)
+	return resident;
+}
+
+/*
+ * 11. shmem pages go to swap when unreferenced and come back intact.
+ * Reading a page frees its own swap copy and no other page's; page 20
+ * alone is read first.  Truncating paged-out pages frees their swap.
+ */
+static void
+test_shmem_swap(void)
+{
+	struct file *f = NULL;
+	unsigned long held;
+	int i, b, r;
+
+	if (uvmexp.swpages == 0) {
+		strlcpy(result, "skip: no swap configured", sizeof(result));
+		return;
+	}
+	f = shmem_file_setup("test", ptoa(SHM_NPAGES), EMPTY_VMA_FLAGS);
+	CHECK(!IS_ERR(f));
+	CHECK(shmem_fill(f) == 0);
+	if ((r = shmem_page_out(f, &held)) != 0)
 		FAIL("%d of %d pages still resident after %d s, %lu pages held",
-		    resident, SHM_NPAGES, SHM_SWAP_SECONDS, n);
+		    r, SHM_NPAGES, SHM_SWAP_SECONDS, held);
+	if ((r = shmem_swapped(f, 0, SHM_NPAGES)) != SHM_NPAGES) {
+		char map[SHM_NPAGES + 1];
+
+		for (i = 0; i < SHM_NPAGES; i++) {
+			rw_enter(f->f_mapping->a_obj->vmobjlock, RW_READER);
+			b = uao_find_swslot(f->f_mapping->a_obj, i);
+			rw_exit(f->f_mapping->a_obj->vmobjlock);
+			map[i] = b == 0 ? '0' : b < 0 ? '-' : 's';
+		}
+		map[SHM_NPAGES] = '\0';
+		FAIL("paged out, but only %d with swap: %s", r, map);
+	}
 
 	b = shmem_byte(f, 20);
 	if (b != 21)
 		FAIL("page 20 came back from swap as %d", b);
+	CHECK(shmem_swapped(f, 20, 21) == 0);	/* its own copy freed */
+	CHECK(shmem_swapped(f, 0, 20) == 20);	/* nobody else's */
 	for (i = 0; i < SHM_NPAGES; i++) {
 		b = shmem_byte(f, i);
 		if (b != i + 1)
 			FAIL("page %d came back from swap as %d, not %d "
 			    "(after page 20 was read)", i, b, i + 1);
 	}
-	strlcpy(result, "ok", sizeof(result));
-out:	while ((pg = TAILQ_FIRST(&hoard)) != NULL) {
-		TAILQ_REMOVE(&hoard, pg, pageq.queue);
-		uvm_pagefree(pg);
+	CHECK(shmem_swapped(f, 0, SHM_NPAGES) == 0);
+
+	/* Out again; truncate the first half while it is on swap.  */
+	if ((r = shmem_page_out(f, &held)) != 0)
+		FAIL("second page-out: %d pages still resident", r);
+	CHECK(shmem_swapped(f, 0, SHM_NPAGES) == SHM_NPAGES);
+	shmem_truncate_range(file_inode(f), 0, ptoa(SHM_NPAGES / 2) - 1);
+	CHECK(shmem_swapped(f, 0, SHM_NPAGES / 2) == 0);
+	CHECK(shmem_swapped(f, SHM_NPAGES / 2, SHM_NPAGES) == SHM_NPAGES / 2);
+	for (i = 0; i < SHM_NPAGES; i++) {
+		b = shmem_byte(f, i);
+		if (b != (i < SHM_NPAGES / 2 ? 0 : i + 1))
+			FAIL("page %d after truncation: %d", i, b);
 	}
-	if (f != NULL && !IS_ERR(f))
+	strlcpy(result, "ok", sizeof(result));
+out:	if (f != NULL && !IS_ERR(f))
+		fput(f);
+}
+
+/*
+ * 12. Reading with __GFP_DMA32 moves a page that is above 4GB below it,
+ * keeping its contents.
+ */
+static void
+test_shmem_dma32(void)
+{
+	struct file *f = NULL;
+	struct folio *folio;
+	const unsigned char *va;
+	int i, high = 0;
+
+	f = shmem_file_setup("test", ptoa(SHM_NPAGES), EMPTY_VMA_FLAGS);
+	CHECK(!IS_ERR(f));
+	CHECK(shmem_fill(f) == 0);
+	for (i = 0; i < SHM_NPAGES; i++) {
+		struct vm_page *pg;
+
+		rw_enter(f->f_mapping->a_obj->vmobjlock, RW_READER);
+		pg = uvm_pagelookup(f->f_mapping->a_obj, ptoa(i));
+		if (pg != NULL && VM_PAGE_TO_PHYS(pg) >= DMA_BIT_MASK(32))
+			high++;
+		rw_exit(f->f_mapping->a_obj->vmobjlock);
+	}
+	mapping_set_gfp_mask(f->f_mapping, GFP_KERNEL | __GFP_DMA32);
+	for (i = 0; i < SHM_NPAGES; i++) {
+		folio = shmem_read_folio_gfp(f->f_mapping, i,
+		    mapping_gfp_mask(f->f_mapping));
+		CHECK(!IS_ERR(folio));
+		if (ptoa((paddr_t)folio_pfn(folio)) + PAGE_SIZE - 1 >
+		    DMA_BIT_MASK(32)) {
+			folio_put(folio);
+			FAIL("page %d above 4GB after a DMA32 read", i);
+		}
+		va = kmap_local_page(&folio->page);
+		if (va[0] != i + 1 || va[PAGE_SIZE - 1] != i + 1) {
+			kunmap_local(va);
+			folio_put(folio);
+			FAIL("page %d lost its contents moving below 4GB", i);
+		}
+		kunmap_local(va);
+		folio_put(folio);
+	}
+	if (high == 0)
+		strlcpy(result, "skip: no page was above 4GB to move",
+		    sizeof(result));
+	else
+		strlcpy(result, "ok", sizeof(result));
+out:	if (f != NULL && !IS_ERR(f))
 		fput(f);
 }
 
@@ -752,6 +856,7 @@ run_test(int n)
 	case 9:	test_ioremap();		break;
 	case 10: test_shmem();		break;
 	case 11: test_shmem_swap();	break;
+	case 12: test_shmem_dma32();	break;
 	default: return EINVAL;
 	}
 	return 0;
