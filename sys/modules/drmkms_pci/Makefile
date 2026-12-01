@@ -8,6 +8,7 @@
 .PATH:	${S}/external/bsd/drm2/dist/drm
 
 KMOD=	drmkms_pci
+MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 SRCS+=	drmfb_pci.c
 

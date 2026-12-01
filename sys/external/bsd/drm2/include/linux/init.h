@@ -145,15 +145,27 @@ int	linux_initcalls_run(const char *, const void *const *,
 void	linux_exitcalls_run(const char *, const void *const *,
 	    const void *const *);
 
-__link_set_decl(linux_initcalls, const struct linux_initcall);
-
+/*
+ * The link set is declared only where it is run: __link_set_decl emits a
+ * weak reference to its end, which the kernel's module linker rejects
+ * when the set is empty -- as it is in modules that include this header
+ * but have no entries.
+ */
 #define	LINUX_INITCALLS_RUN()						      \
-	linux_initcalls_run(NULL,					      \
-	    (const void *const *)__link_set_start(linux_initcalls),	      \
-	    (const void *const *)__link_set_end(linux_initcalls))
+	({								      \
+		__link_set_decl(linux_initcalls,			      \
+		    const struct linux_initcall);			      \
+		linux_initcalls_run(NULL,				      \
+		    (const void *const *)__link_set_start(linux_initcalls),   \
+		    (const void *const *)__link_set_end(linux_initcalls));    \
+	})
 #define	LINUX_EXITCALLS_RUN()						      \
-	linux_exitcalls_run(NULL,					      \
-	    (const void *const *)__link_set_start(linux_initcalls),	      \
-	    (const void *const *)__link_set_end(linux_initcalls))
+	({								      \
+		__link_set_decl(linux_initcalls,			      \
+		    const struct linux_initcall);			      \
+		linux_exitcalls_run(NULL,				      \
+		    (const void *const *)__link_set_start(linux_initcalls),   \
+		    (const void *const *)__link_set_end(linux_initcalls));    \
+	})
 
 #endif  /* _LINUX_INIT_H_ */

@@ -19,6 +19,7 @@ CPPFLAGS+=	-DDIAGNOSTIC
 CPPFLAGS+=	-DKBUILD_MODNAME_ID=${KMOD}
 
 KMOD=	drmkms_linux
+MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 # common/linux
 SRCS+=	linux_rcu.c

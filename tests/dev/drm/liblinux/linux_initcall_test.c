@@ -75,6 +75,8 @@ core_initcall(t_core);
 subsys_initcall(t_subsys);
 module_exit(t_exit);
 
+__link_set_decl(linux_initcalls, const struct linux_initcall);
+
 /* The test library is one link set holding two "modules": pick one.  */
 #define	RUN(name)							      \
 	linux_initcalls_run(name,					      \

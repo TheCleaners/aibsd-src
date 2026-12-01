@@ -84,15 +84,27 @@ struct linux_static_init {
 void	linux_static_init_run(const void *const *, const void *const *);
 void	linux_static_fini_run(const void *const *, const void *const *);
 
-__link_set_decl(linux_static_init, const struct linux_static_init);
-
+/*
+ * The link set is declared only where it is run: __link_set_decl emits a
+ * weak reference to its end, which the kernel's module linker rejects
+ * when the set is empty -- as it is in modules that include this header
+ * but have no entries.
+ */
 #define	LINUX_STATIC_INIT_RUN()						      \
-	linux_static_init_run(						      \
-	    (const void *const *)__link_set_start(linux_static_init),	      \
-	    (const void *const *)__link_set_end(linux_static_init))
+	({								      \
+		__link_set_decl(linux_static_init,			      \
+		    const struct linux_static_init);			      \
+		linux_static_init_run(					      \
+		    (const void *const *)__link_set_start(linux_static_init), \
+		    (const void *const *)__link_set_end(linux_static_init));  \
+	})
 #define	LINUX_STATIC_FINI_RUN()						      \
-	linux_static_fini_run(						      \
-	    (const void *const *)__link_set_start(linux_static_init),	      \
-	    (const void *const *)__link_set_end(linux_static_init))
+	({								      \
+		__link_set_decl(linux_static_init,			      \
+		    const struct linux_static_init);			      \
+		linux_static_fini_run(					      \
+		    (const void *const *)__link_set_start(linux_static_init), \
+		    (const void *const *)__link_set_end(linux_static_init));  \
+	})
 
 #endif	/* _LINUX_STATIC_INIT_NETBSD_H_ */

@@ -4,6 +4,7 @@
 .include "../drmkms/Makefile.inc"
 
 KMOD=	drmkms_ttm
+MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 .PATH:	${S}/external/bsd/drm2/ttm
 .PATH:	${S}/external/bsd/drm2/dist/drm/ttm

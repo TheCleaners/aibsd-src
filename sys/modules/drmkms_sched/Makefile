@@ -7,6 +7,7 @@
 .PATH:	${S}/external/bsd/drm2/drm
 
 KMOD=	drmkms_sched
+MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 SRCS+=	sched_entity.c
 SRCS+=	sched_fence.c
