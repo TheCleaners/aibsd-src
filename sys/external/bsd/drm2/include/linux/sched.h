@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -37,7 +38,9 @@
 #include <sys/cdefs.h>
 #include <sys/kernel.h>
 #include <sys/lwp.h>
+#include <sys/atomic.h>
 #include <sys/proc.h>
+#include <sys/systm.h>
 #include <sys/sched.h>
 
 #include <asm/barrier.h>
@@ -46,36 +49,103 @@
 
 #include <linux/device.h>
 #include <linux/errno.h>
+#include <linux/pid.h>
+#include <linux/rcupdate.h>
 
 struct seq_file;
+struct linux_kthread;
 
-#define	TASK_COMM_LEN	MAXCOMLEN
+#define	TASK_COMM_LEN	16
 
 #define	MAX_SCHEDULE_TIMEOUT	(INT_MAX/2)	/* paranoia */
 
 #define	TASK_UNINTERRUPTIBLE	__BIT(0)
 #define	TASK_INTERRUPTIBLE	__BIT(1)
 
-#define	current	curproc
+/* task_struct flags */
+#define	PF_EXITING	0x00000004	/* process is exiting */
+#define	PF_KTHREAD	0x00200000	/* kernel thread */
+
+/*
+ * Tasks: one per thread (lwp), made on first use of `current' and freed
+ * when the lwp exits; see linux_sched.c.  The fields Linux code reads
+ * directly are refreshed from the lwp and its process each time
+ * `current' is evaluated, so they describe the calling thread.
+ *
+ * group_leader is a task for the whole process (its own group_leader),
+ * which owns the process's struct pid.  Tasks are freed after an RCU
+ * grace period, so pid_task() results may be used under rcu_read_lock.
+ */
+struct task_struct {
+	char			comm[TASK_COMM_LEN];
+	pid_t			pid;
+	pid_t			tgid;
+	unsigned		flags;		/* PF_* */
+	int			exit_code;	/* while PF_EXITING */
+	struct task_struct	*group_leader;
+
+	/* NetBSD */
+	struct lwp		*t_lwp;		/* NULL for a process task */
+	struct proc		*t_proc;
+	struct pid		*t_pid;		/* process task only */
+	struct linux_kthread	*t_kthread;	/* from kthread_run */
+	volatile unsigned	t_refs;		/* get/put_task_struct */
+	bool			t_static;	/* never freed */
+	struct rcu_head		t_rcu;
+};
+
+#define	get_current	linux_get_current
+#define	put_task_struct	linux_put_task_struct
+
+struct task_struct *get_current(void);
+void	put_task_struct(struct task_struct *);
+
+static inline struct task_struct *
+get_task_struct(struct task_struct *t)
+{
+
+	atomic_inc_uint(&t->t_refs);
+	return t;
+}
+#define	current		get_current()
 
 static inline pid_t
-task_pid_nr(struct proc *p)
+task_pid_nr(struct task_struct *t)
 {
-	return p->p_pid;
-}
-
-/* A task's thread group, i.e. its process: here the proc itself.  */
-static inline struct proc *
-task_tgid(struct proc *p)
-{
-	return p;
+	return t->pid;
 }
 
 /* No pid namespaces: the pid seen from the caller's namespace.  */
 static inline pid_t
-task_pid_vnr(struct proc *p)
+task_pid_vnr(struct task_struct *t)
 {
-	return p->p_pid;
+	return t->pid;
+}
+
+static inline pid_t
+task_tgid_nr(struct task_struct *t)
+{
+	return t->tgid;
+}
+
+/* The process's pid; reference it with get_pid to keep it.  */
+static inline struct pid *
+task_tgid(struct task_struct *t)
+{
+	return t->group_leader->t_pid;
+}
+
+static inline char *
+get_task_comm(char *buf, struct task_struct *t)
+{
+	strlcpy(buf, t->comm, TASK_COMM_LEN);
+	return buf;
+}
+
+static inline bool
+same_thread_group(struct task_struct *a, struct task_struct *b)
+{
+	return a->group_leader == b->group_leader;
 }
 
 static inline long
@@ -124,7 +194,7 @@ cond_resched(void)
 }
 
 static inline bool
-signal_pending_state(int state, struct proc *p)
+signal_pending_state(int state, struct task_struct *p)
 {
 
 	KASSERT(p == current);
@@ -135,10 +205,11 @@ signal_pending_state(int state, struct proc *p)
 }
 
 static inline void
-sched_setscheduler(struct proc *p, int class, struct sched_param *param)
+sched_setscheduler(struct task_struct *p, int class,
+    struct sched_param *param)
 {
 
-	KASSERT(p == curproc);
+	KASSERT(p == current);
 	KASSERT(class == SCHED_FIFO);
 	KASSERT(param->sched_priority == 1);
 
@@ -152,12 +223,21 @@ sched_setscheduler(struct proc *p, int class, struct sched_param *param)
  * Make a thread real-time FIFO.  XXX Not done: kthread_workers run on
  * ordinary workqueue threads, which may add latency to vblank work.
  */
-struct task_struct;
-
 static inline void
 sched_set_fifo(struct task_struct *task)
 {
 	(void)task;
 }
+
+/* For linux_module.c.  */
+int	linux_sched_init(void);
+void	linux_sched_fini(void);
+
+/*
+ * For linux_kthread.c: make the task of a kthread before it runs (one
+ * reference, the caller's), then attach it from the kthread.
+ */
+struct task_struct *linux_task_alloc(struct proc *);
+void	linux_task_set(struct task_struct *);
 
 #endif  /* _LINUX_SCHED_H_ */

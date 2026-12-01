@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/io.h>
 #include <linux/irq_work.h>
 #include <linux/kthread.h>
+#include <linux/sched.h>
 #include <linux/mutex.h>
 #include <linux/rcupdate.h>
 #include <linux/tasklet.h>
@@ -106,10 +107,16 @@ linux_init(void)
 		goto fail7;
 	}
 
+	error = linux_sched_init();
+	if (error) {
+		printf("linux: unable to initialize tasks: %d\n", error);
+		goto fail8;
+	}
+
 	error = linux_kthread_init();
 	if (error) {
 		printf("linux: unable to initialize kthread: %d\n", error);
-		goto fail8;
+		goto fail9;
 	}
 
 	linux_irq_work_init();
@@ -117,8 +124,9 @@ linux_init(void)
 
 	return 0;
 
-fail9: __unused
+fail10: __unused
 	linux_kthread_fini();
+fail9:	linux_sched_fini();
 fail8:	linux_wait_bit_fini();
 fail7:	linux_tasklets_fini();
 fail6:	linux_atomic64_fini();
@@ -150,6 +158,7 @@ linux_fini(void)
 	linux_dma_fences_fini();
 	linux_irq_work_fini();
 	linux_kthread_fini();
+	linux_sched_fini();
 	linux_wait_bit_fini();
 	linux_tasklets_fini();
 	linux_atomic64_fini();

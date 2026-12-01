@@ -43,11 +43,18 @@ __KERNEL_RCSID(0, "$NetBSD: linux_kthread.c,v 1.9 2021/12/19 12:43:05 riastradh 
 
 #include <linux/err.h>
 #include <linux/kthread.h>
+#include <linux/sched.h>
 #include <linux/spinlock.h>
 
 #include <drm/drm_wait_netbsd.h>
 
-struct task_struct {
+/*
+ * State of a thread made by kthread_run.  It holds a reference to the
+ * thread's task (returned to the caller), dropped by kthread_stop, so
+ * the task outlives the thread's exit until then.
+ */
+struct linux_kthread {
+	struct task_struct *kt_task;
 	kmutex_t	kt_lock;
 	kcondvar_t	kt_cv;
 	bool		kt_shouldstop:1;
@@ -63,42 +70,25 @@ struct task_struct {
 	struct lwp	*kt_lwp;
 };
 
-static specificdata_key_t linux_kthread_key __read_mostly = -1;
-
 int
 linux_kthread_init(void)
 {
-	int error;
 
-	error = lwp_specific_key_create(&linux_kthread_key, NULL);
-	if (error)
-		goto out;
-
-	/* Success!  */
-	error = 0;
-
-out:	if (error)
-		linux_kthread_fini();
-	return error;
+	return 0;
 }
 
 void
 linux_kthread_fini(void)
 {
-
-	if (linux_kthread_key != -1) {
-		lwp_specific_key_delete(linux_kthread_key);
-		linux_kthread_key = -1;
-	}
 }
 
 #define	linux_kthread()	_linux_kthread(__func__)
-static struct task_struct *
+static struct linux_kthread *
 _linux_kthread(const char *caller)
 {
-	struct task_struct *T;
+	struct linux_kthread *T;
 
-	T = lwp_getspecific(linux_kthread_key);
+	T = current->t_kthread;
 	KASSERTMSG(T != NULL, "%s must be called from Linux kthread", caller);
 
 	return T;
@@ -107,10 +97,10 @@ _linux_kthread(const char *caller)
 static void
 linux_kthread_start(void *cookie)
 {
-	struct task_struct *T = cookie;
+	struct linux_kthread *T = cookie;
 	int ret;
 
-	lwp_setspecific(linux_kthread_key, T);
+	linux_task_set(T->kt_task);
 
 	ret = (*T->kt_func)(T->kt_cookie);
 
@@ -128,13 +118,15 @@ linux_kthread_start(void *cookie)
 	kthread_exit(0);
 }
 
-static struct task_struct *
+static struct linux_kthread *
 kthread_alloc(int (*func)(void *), void *cookie, spinlock_t *interlock,
     drm_waitqueue_t *wq)
 {
-	struct task_struct *T;
+	struct linux_kthread *T;
 
 	T = kmem_zalloc(sizeof(*T), KM_SLEEP);
+	T->kt_task = linux_task_alloc(&proc0);
+	T->kt_task->t_kthread = T;
 
 	mutex_init(&T->kt_lock, MUTEX_DEFAULT, IPL_VM);
 	cv_init(&T->kt_cv, "lnxkthrd");
@@ -154,11 +146,11 @@ kthread_alloc(int (*func)(void *), void *cookie, spinlock_t *interlock,
 }
 
 static void
-kthread_free(struct task_struct *T)
+kthread_free(struct linux_kthread *T)
 {
 
-	KASSERT(T->kt_exited);
-
+	T->kt_task->t_kthread = NULL;
+	put_task_struct(T->kt_task);
 	cv_destroy(&T->kt_cv);
 	mutex_destroy(&T->kt_lock);
 	kmem_free(T, sizeof(*T));
@@ -168,7 +160,7 @@ struct task_struct *
 kthread_run(int (*func)(void *), void *cookie, const char *name,
     spinlock_t *interlock, drm_waitqueue_t *wq)
 {
-	struct task_struct *T;
+	struct linux_kthread *T;
 	int error;
 
 	T = kthread_alloc(func, cookie, interlock, wq);
@@ -179,12 +171,13 @@ kthread_run(int (*func)(void *), void *cookie, const char *name,
 		return ERR_PTR(-error); /* XXX errno NetBSD->Linux */
 	}
 
-	return T;
+	return T->kt_task;
 }
 
 int
-kthread_stop(struct task_struct *T)
+kthread_stop(struct task_struct *task)
 {
+	struct linux_kthread *T = task->t_kthread;
 	int ret;
 
 	/* Lock order: interlock, then kthread lock.  */
@@ -221,7 +214,7 @@ kthread_stop(struct task_struct *T)
 int
 kthread_should_stop(void)
 {
-	struct task_struct *T = linux_kthread();
+	struct linux_kthread *T = linux_kthread();
 	bool shouldstop;
 
 	mutex_enter(&T->kt_lock);
@@ -232,8 +225,9 @@ kthread_should_stop(void)
 }
 
 void
-kthread_park(struct task_struct *T)
+kthread_park(struct task_struct *task)
 {
+	struct linux_kthread *T = task->t_kthread;
 
 	/* Lock order: interlock, then kthread lock.  */
 	spin_lock(T->kt_interlock);
@@ -268,8 +262,9 @@ kthread_park(struct task_struct *T)
 }
 
 void
-kthread_unpark(struct task_struct *T)
+kthread_unpark(struct task_struct *task)
 {
+	struct linux_kthread *T = task->t_kthread;
 
 	mutex_enter(&T->kt_lock);
 	T->kt_shouldpark = false;
@@ -278,8 +273,9 @@ kthread_unpark(struct task_struct *T)
 }
 
 int
-__kthread_should_park(struct task_struct *T)
+__kthread_should_park(struct task_struct *task)
 {
+	struct linux_kthread *T = task->t_kthread;
 	bool shouldpark;
 
 	mutex_enter(&T->kt_lock);
@@ -292,15 +288,14 @@ __kthread_should_park(struct task_struct *T)
 int
 kthread_should_park(void)
 {
-	struct task_struct *T = linux_kthread();
 
-	return __kthread_should_park(T);
+	return __kthread_should_park(current);
 }
 
 void
 kthread_parkme(void)
 {
-	struct task_struct *T = linux_kthread();
+	struct linux_kthread *T = linux_kthread();
 
 	assert_spin_locked(T->kt_interlock);
 

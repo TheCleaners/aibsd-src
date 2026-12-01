@@ -1,0 +1,257 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * Kernel-side tests of the drm2 Linux tasks (linux_sched.c) and the
+ * kthreads built on them (linux_kthread.c); see drm_linux_tests.h.
+ */
+
+#include <sys/cdefs.h>
+
+#include <sys/param.h>
+#include <sys/kthread.h>
+#include <sys/mutex.h>
+#include <sys/proc.h>
+#include <sys/systm.h>
+
+#include <linux/kthread.h>
+#include <linux/pid.h>
+#include <linux/rcupdate.h>
+#include <linux/sched.h>
+#include <linux/spinlock.h>
+
+#include <drm/drm_wait_netbsd.h>
+
+#include <rump/rump.h>
+#include <rump-sys/kern_if.h>
+
+#include "drm_linux_tests.h"
+
+#define	CHECK(cond)							      \
+	do {								      \
+		if (!(cond))						      \
+			return __FILE__ ":" ___STRING(__LINE__) ": " #cond;   \
+	} while (0)
+
+/* `current' describes the calling thread and is stable for it.  */
+const char *
+drm_linux_test_task_current(void)
+{
+	struct task_struct *t;
+	struct pid *pid;
+
+	drm_linux_test_setup();
+	t = current;
+	CHECK(t != NULL);
+	CHECK(current == t);
+	CHECK(t->t_lwp == curlwp);
+	CHECK(t->pid == curproc->p_pid);
+	CHECK(task_pid_nr(t) == curproc->p_pid);
+	CHECK(t->tgid == curproc->p_pid);
+	CHECK((t->flags & PF_EXITING) == 0);
+	CHECK(t->group_leader != NULL && t->group_leader != t);
+	CHECK(t->group_leader->group_leader == t->group_leader);
+	CHECK(same_thread_group(t, t->group_leader));
+
+	pid = task_tgid(t);
+	CHECK(pid != NULL);
+	CHECK(pid_nr(pid) == curproc->p_pid);
+	rcu_read_lock();
+	CHECK(pid_task(pid, PIDTYPE_TGID) == t->group_leader);
+	rcu_read_unlock();
+	CHECK(get_pid(pid) == pid);
+	put_pid(pid);
+	put_pid(NULL);
+	return NULL;
+}
+
+/*
+ * Kthreads: their own tasks, named after the thread, PF_KTHREAD; the
+ * placeholder for a first `current' in atomic context.
+ */
+struct kthrec {
+	struct task_struct	*atomic;	/* first current, atomic */
+	struct task_struct	*task;		/* then */
+	char			comm[TASK_COMM_LEN];
+	unsigned		flags;
+};
+
+static void
+kthrec_main(void *cookie)
+{
+	struct kthrec *r = cookie;
+
+	/*
+	 * Atomic context.  (Not a spin mutex: a rump kernel's mutexes are
+	 * host mutexes, so it does not count spin mutexes held.)
+	 */
+	kpreempt_disable();
+	r->atomic = current;
+	kpreempt_enable();
+	r->task = current;
+	strlcpy(r->comm, r->task->comm, sizeof(r->comm));
+	r->flags = r->task->flags;
+	kthread_exit(0);
+}
+
+struct runrec {
+	spinlock_t		lock;
+	drm_waitqueue_t		wq;
+	struct task_struct	*self;
+	volatile unsigned	started;
+};
+
+static int
+runrec_main(void *cookie)
+{
+	struct runrec *r = cookie;
+
+	int ret;
+
+	r->self = current;
+	atomic_store_release(&r->started, 1);
+	spin_lock(&r->lock);
+	DRM_SPIN_WAIT_NOINTR_UNTIL(ret, &r->wq, &r->lock,
+	    kthread_should_stop());
+	spin_unlock(&r->lock);
+	return ret == 0 ? 42 : -1;
+}
+
+const char *
+drm_linux_test_task_kthread(void)
+{
+	struct kthrec r;
+	struct runrec rr;
+	struct task_struct *t;
+	struct lwp *l;
+
+	drm_linux_test_setup();
+
+	memset(&r, 0, sizeof(r));
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+		kthrec_main, &r, &l, "tasktest") == 0);
+	CHECK(kthread_join(l) == 0);
+	/* First use in atomic context: the placeholder.  */
+	CHECK(r.atomic != NULL && r.atomic != r.task);
+	CHECK(strcmp(r.atomic->comm, "?") == 0);
+	/* Then its own task.  */
+	CHECK(r.task != current);
+	CHECK(strcmp(r.comm, "tasktest") == 0);
+	CHECK(r.flags & PF_KTHREAD);
+
+	/* kthread_run: the task outlives the thread until kthread_stop.  */
+	memset(&rr, 0, sizeof(rr));
+	spin_lock_init(&rr.lock);
+	DRM_INIT_WAITQUEUE(&rr.wq, "tasktest");
+	t = kthread_run(runrec_main, &rr, "lnxtest", &rr.lock, &rr.wq);
+	CHECK(!IS_ERR(t));
+	while (!atomic_load_acquire(&rr.started))
+		kpause("tasktest", false, 1, NULL);
+	CHECK(rr.self == t);
+	CHECK(strcmp(t->comm, "lnxtest") == 0);
+	CHECK(t->flags & PF_KTHREAD);
+	CHECK(kthread_stop(t) == 42);
+	DRM_DESTROY_WAITQUEUE(&rr.wq);
+	spin_lock_destroy(&rr.lock);
+	return NULL;
+}
+
+/*
+ * A pid outlives its process: after exit, pid_task() answers NULL and
+ * the pid stays usable until the last put_pid.
+ */
+/*
+ * The calling thread's lwp, asked of rump each time: this test switches
+ * lwps, and rump's __thread curlwp is __attribute__((const)), so the
+ * compiler may reuse an earlier value of curlwp within a function.
+ */
+static struct lwp *
+lwp_now(void)
+{
+
+	return rump_lwproc_curlwp();
+}
+
+/* The body runs in a kthread: the test's own (implicit) lwp cannot be
+ * switched back to after rump_lwproc_rfork.  */
+static const char *
+task_pid_body(void)
+{
+	struct lwp *orig = lwp_now();
+	struct task_struct *t;
+	struct pid *pid;
+	pid_t nr;
+
+	CHECK(orig != NULL);
+	CHECK(rump_lwproc_rfork(RUMP_RFCFDG) == 0);
+	CHECK(lwp_now() != orig);
+	t = current;
+	CHECK(t->t_lwp == lwp_now());
+	CHECK(t->pid == lwp_now()->l_proc->p_pid);
+	CHECK(t->pid != orig->l_proc->p_pid);
+	pid = get_pid(task_tgid(t));
+	nr = pid_nr(pid);
+	CHECK(nr == t->pid);
+	rcu_read_lock();
+	CHECK(pid_task(pid, PIDTYPE_TGID) == t->group_leader);
+	rcu_read_unlock();
+
+	/* The process exits.  */
+	rump_lwproc_releaselwp();
+	rump_lwproc_switch(orig);
+	CHECK(lwp_now() == orig);
+
+	CHECK(pid_nr(pid) == nr);
+	rcu_read_lock();
+	CHECK(pid_task(pid, PIDTYPE_TGID) == NULL);
+	rcu_read_unlock();
+	put_pid(pid);
+	return NULL;
+}
+
+static void
+task_pid_thread(void *cookie)
+{
+	const char **msgp = cookie;
+
+	*msgp = task_pid_body();
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_task_pid(void)
+{
+	const char *msg = "not run";
+	struct lwp *l;
+
+	drm_linux_test_setup();
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+		task_pid_thread, &msg, &l, "taskpid") == 0);
+	CHECK(kthread_join(l) == 0);
+	return msg;
+}

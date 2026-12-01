@@ -1697,6 +1697,7 @@
 ./usr/libdata/debug/usr/tests/dev/drm/t_linux_dma_fence.debug		tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/drm/t_linux_dma_resv.debug		tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/drm/t_linux_rbtree.debug		tests-fs-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/dev/drm/t_linux_task.debug		tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/drm/t_linux_xarray.debug		tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/md/h_mdserv.debug					tests-fs-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/scsipi/t_cd.debug			tests-fs-debug		debug,atf,rump

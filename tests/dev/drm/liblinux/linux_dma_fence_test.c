@@ -40,6 +40,8 @@
 
 #include <linux/dma-fence.h>
 #include <linux/irq_work.h>
+#include <linux/sched.h>
+#include <linux/workqueue.h>
 #include <linux/rcupdate.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
@@ -85,6 +87,8 @@ drm_linux_test_setup(void)
 	if (done)
 		return;
 	linux_rcu_gc_init();
+	linux_workqueue_init();
+	linux_sched_init();
 	linux_irq_work_init();
 	linux_dma_fences_init();
 	done = true;
