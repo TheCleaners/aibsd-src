@@ -59,6 +59,8 @@ SRCS+=		linux_srcu.c
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/include
 CPPFLAGS+=	-DKBUILD_MODNAME_ID=drm_linux_test
+# As the kernel build: compiler attributes and Linux's integer model.
+CPPFLAGS+=	-include ${NETBSDSRCDIR}/sys/external/bsd/common/include/linux/compiler_types.h
 
 .include "${RUMPTOP}/Makefile.rump"
 .include <bsd.lib.mk>

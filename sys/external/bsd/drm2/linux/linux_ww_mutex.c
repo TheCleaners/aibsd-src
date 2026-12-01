@@ -368,14 +368,15 @@ ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 	    "ww mutex class mismatch: %p != %p",
 	    ctx->wwx_class, mutex->wwm_u.ctx->wwx_class);
 	KASSERTMSG((mutex->wwm_u.ctx->wwx_ticket != ctx->wwx_ticket),
-	    "ticket number reused: %"PRId64" (%p) %"PRId64" (%p)",
-	    ctx->wwx_ticket, ctx,
-	    mutex->wwm_u.ctx->wwx_ticket, mutex->wwm_u.ctx);
+	    "ticket number reused: %lld (%p) %lld (%p)",
+	    (long long)ctx->wwx_ticket, ctx,
+	    (long long)mutex->wwm_u.ctx->wwx_ticket, mutex->wwm_u.ctx);
 
 	collision = rb_tree_insert_node(&mutex->wwm_waiters, ctx);
 	KASSERTMSG((collision == ctx),
-	    "ticket number reused: %"PRId64" (%p) %"PRId64" (%p)",
-	    ctx->wwx_ticket, ctx, collision->wwx_ticket, collision);
+	    "ticket number reused: %lld (%p) %lld (%p)",
+	    (long long)ctx->wwx_ticket, ctx,
+	    (long long)collision->wwx_ticket, collision);
 
 	for (;;) {
 		cv_wait(&mutex->wwm_cv, &mutex->wwm_lock);
@@ -422,14 +423,15 @@ ww_mutex_lock_wait_sig(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 	    "ww mutex class mismatch: %p != %p",
 	    ctx->wwx_class, mutex->wwm_u.ctx->wwx_class);
 	KASSERTMSG((mutex->wwm_u.ctx->wwx_ticket != ctx->wwx_ticket),
-	    "ticket number reused: %"PRId64" (%p) %"PRId64" (%p)",
-	    ctx->wwx_ticket, ctx,
-	    mutex->wwm_u.ctx->wwx_ticket, mutex->wwm_u.ctx);
+	    "ticket number reused: %lld (%p) %lld (%p)",
+	    (long long)ctx->wwx_ticket, ctx,
+	    (long long)mutex->wwm_u.ctx->wwx_ticket, mutex->wwm_u.ctx);
 
 	collision = rb_tree_insert_node(&mutex->wwm_waiters, ctx);
 	KASSERTMSG((collision == ctx),
-	    "ticket number reused: %"PRId64" (%p) %"PRId64" (%p)",
-	    ctx->wwx_ticket, ctx, collision->wwx_ticket, collision);
+	    "ticket number reused: %lld (%p) %lld (%p)",
+	    (long long)ctx->wwx_ticket, ctx,
+	    (long long)collision->wwx_ticket, collision);
 
 	for (;;) {
 		/* XXX errno NetBSD->Linux */

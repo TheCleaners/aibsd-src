@@ -30,6 +30,24 @@
 #define	_LINUX_COMPILER_TYPES_H_
 
 /*
+ * Linux's integer model.  In Linux, 64-bit integers are long long on
+ * every architecture: u64, uint64_t and unsigned long long are one
+ * type, and Linux code uses them interchangeably, through pointers too.
+ * NetBSD's int64_t is long on 64-bit architectures -- the same size and
+ * representation, but a different type, which breaks such code.  So
+ * DRM sources are compiled with long long as NetBSD's 64-bit type too
+ * (sys/common_int_types.h takes it from these compiler macros).  This
+ * header comes first in every DRM source, before any system header.
+ * The ABI does not change: long and long long are alike on LP64.
+ */
+#if defined(__INT64_TYPE__) && defined(__UINT64_TYPE__)
+#undef	__INT64_TYPE__
+#define	__INT64_TYPE__		long long int
+#undef	__UINT64_TYPE__
+#define	__UINT64_TYPE__		long long unsigned int
+#endif
+
+/*
  * Linux's build force-includes compiler_types.h in every file (Kbuild
  * passes -include), so Linux code uses compiler attributes such as
  * __must_check without including anything.  The DRM build does the

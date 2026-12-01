@@ -302,7 +302,8 @@ DMA_FENCE_TRACE(struct dma_fence *f, const char *fmt, ...)
 
 	if (__predict_false(linux_dma_fence_trace)) {
 		va_start(va, fmt);
-		printf("fence %"PRIu64"@%"PRIu64": ", f->context, f->seqno);
+		printf("fence %llu@%llu: ", (unsigned long long)f->context,
+		    (unsigned long long)f->seqno);
 		vprintf(fmt, va);
 		va_end(va);
 	}

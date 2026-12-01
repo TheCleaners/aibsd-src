@@ -422,8 +422,9 @@ dma_fence_is_later(struct dma_fence *a, struct dma_fence *b)
 	KASSERTMSG(b->f_magic != FENCE_MAGIC_BAD, "fence %p", b);
 	KASSERTMSG(b->f_magic == FENCE_MAGIC_GOOD, "fence %p", b);
 	KASSERTMSG(a->context == b->context, "incommensurate fences"
-	    ": %"PRIu64" @ %p =/= %"PRIu64" @ %p",
-	    a->context, a, b->context, b);
+	    ": %llu @ %p =/= %llu @ %p",
+	    (unsigned long long)a->context, a,
+	    (unsigned long long)b->context, b);
 
 	return __dma_fence_is_later(a, a->seqno, b->seqno);
 }

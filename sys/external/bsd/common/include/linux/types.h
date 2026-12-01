@@ -40,11 +40,10 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 /*
- * u64 is uint64_t (unsigned long on LP64), not Linux's unsigned long
- * long: Linux code uses u64 and uint64_t interchangeably, also through
- * pointers, and here uint64_t is NetBSD's.  Its "%llu" formats for u64
- * therefore draw -Wformat warnings, which DRM_LINUX_CWARNFLAGS turns
- * off for upstream sources; the sizes agree.
+ * u64 is uint64_t, which in DRM sources is unsigned long long, as in
+ * Linux, on every architecture: see Linux's integer model in
+ * <linux/compiler_types.h>.  Linux code uses u64, uint64_t and unsigned
+ * long long interchangeably, also through pointers.
  */
 typedef uint64_t u64;
 
@@ -121,6 +120,9 @@ struct list_head {
 
 /* Types used by Linux userland ABI headers (uapi), e.g. <uapi/drm/drm.h>.  */
 #include <sys/null.h>
+
+typedef int64_t		time64_t;	/* seconds */
+typedef void		*fl_owner_t;	/* file lock owner: a file table */
 
 typedef size_t		__kernel_size_t;
 typedef ssize_t		__kernel_ssize_t;
