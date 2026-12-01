@@ -94,6 +94,17 @@ struct pmap_page {
 #define PP_ATTRS_A	0x02	/* Accessed */
 #define PP_ATTRS_W	0x04	/* Writable */
 
+/*
+ * The page's cache mode, which every mapping of it must use (see
+ * pmap_cacheattr.c); kept across the resets of D/A/W above.
+ */
+#define	PP_ATTRS_CACHE_MASK	0xc0
+#define	PP_ATTRS_CACHE_SHIFT	6
+#define	PP_ATTRS_CACHE_WB	0	/* the default */
+#define	PP_ATTRS_CACHE_WC	1
+#define	PP_ATTRS_CACHE_UCMINUS	2
+#define	PP_ATTRS_CACHE_UC	3
+
 #define	PMAP_PAGE_INIT(pp) \
 do { \
 	LIST_INIT(&(pp)->pp_pvlist); \

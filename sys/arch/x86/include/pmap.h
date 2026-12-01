@@ -125,6 +125,18 @@ void		pmap_pv_untrack(paddr_t, psize_t);
 
 u_int		x86_mmap_flags(paddr_t);
 
+/*
+ * Per-page cache attributes (pmap_cacheattr.c).  A page's mode -- one of
+ * PMAP_WRITE_BACK, PMAP_WRITE_COMBINE, PMAP_NOCACHE, PMAP_NOCACHE_OVR --
+ * applies to its direct-map alias and to every later mapping of it.
+ */
+#define	__HAVE_PMAP_CACHEATTR	1
+int		pmap_page_set_cacheattr(struct vm_page **, size_t, u_int);
+u_int		pmap_page_cacheattr(struct vm_page *);
+int		pmap_kva_set_cacheattr(vaddr_t, vsize_t, u_int);
+void		pmap_page_free_cacheattr(struct vm_page *);
+#define	PMAP_PAGE_FREE(pg)	pmap_page_free_cacheattr(pg)
+
 #define PMAP_GROWKERNEL		/* turn on pmap_growkernel interface */
 #define PMAP_FORK		/* turn on pmap_fork interface */
 

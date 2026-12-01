@@ -971,7 +971,7 @@ pat_init(struct cpu_info *ci)
 #endif
 }
 
-static pt_entry_t
+pt_entry_t
 pmap_pat_flags(u_int flags)
 {
 	u_int cacheflags = (flags & PMAP_CACHE_MASK);
@@ -4833,7 +4833,8 @@ pmap_clear_attrs(struct vm_page *pg, unsigned clearbits)
 		KASSERT(atomic_load_relaxed(&pp->pp_pte.pte_va) == 0);
 		KASSERT(atomic_load_relaxed(&pp->pp_pte.pte_ptp) == NULL);
 		KASSERT(atomic_load_relaxed(&pp->pp_pvlist.lh_first) == NULL);
-		atomic_store_relaxed(&pp->pp_attrs, 0);
+		atomic_store_relaxed(&pp->pp_attrs,
+		    atomic_load_relaxed(&pp->pp_attrs) & PP_ATTRS_CACHE_MASK);
 		return false;
 	} else {
 		return pmap_pp_clear_attrs(pp, pa, clearbits);
@@ -5117,6 +5118,16 @@ pmap_enter_ma(struct pmap *pmap, vaddr_t va, paddr_t ma, paddr_t pa,
 		npte |= PTE_PVLIST;
 		new_pp = VM_PAGE_TO_PP(new_pg);
 		PMAP_CHECK_PP(new_pp);
+
+		/*
+		 * A page with a cache mode keeps it in every mapping, so
+		 * that no two mappings of it disagree (pmap_cacheattr.c).
+		 */
+		if (__predict_false((atomic_load_relaxed(&new_pp->pp_attrs) &
+		    PP_ATTRS_CACHE_MASK) != 0)) {
+			npte &= ~(pt_entry_t)(PTE_PWT | PTE_PCD);
+			npte |= pmap_pat_flags(pmap_page_cacheattr(new_pg));
+		}
 	} else if ((new_pp = pmap_pv_tracked(pa)) != NULL) {
 		/* This is an unmanaged pv-tracked page */
 		npte |= PTE_PVLIST;

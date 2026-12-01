@@ -105,6 +105,7 @@ file	arch/x86/x86/mtrr_i686.c	mtrr & !xenpv
 file 	arch/x86/x86/patch.c		machdep & !xenpv
 file	dev/smbios_platform.c		machdep
 file 	arch/x86/x86/pmap.c		machdep
+file 	arch/x86/x86/pmap_cacheattr.c	machdep
 file 	arch/x86/x86/x86_tlb.c		machdep
 file	arch/x86/x86/procfs_machdep.c	procfs
 file 	arch/x86/x86/svs.c		machdep & svs

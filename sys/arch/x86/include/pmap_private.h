@@ -286,6 +286,7 @@ void		pmap_tlb_init(void);
 void		pmap_tlb_cpu_init(struct cpu_info *);
 void		pmap_tlb_shootdown(pmap_t, vaddr_t, pt_entry_t, tlbwhy_t);
 void		pmap_tlb_shootnow(void);
+pt_entry_t	pmap_pat_flags(u_int);	/* PMAP_* cache flags -> PTE bits */
 void		pmap_tlb_intr(void);
 
 /*
