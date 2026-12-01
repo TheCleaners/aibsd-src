@@ -100,6 +100,11 @@ TC(vmap, 8, "vmap maps pages contiguously; a write-combining page is "
     "mapped write-combining whatever the protection says")
 TC(ioremap, 9, "ioremap/ioremap_wc map device memory uncached/"
     "write-combining, refuse RAM; memremap(WB) of RAM is the direct map")
+TC(shmem, 10, "shmem files: data kept across references, references "
+    "nest, truncation frees whole pages and zeroes partial ones")
+TC(shmem_swap, 11, "shmem pages go to swap under memory pressure and "
+    "come back intact; reading one page keeps the others' swap copies "
+    "(needs swap; holds most free memory for a while)")
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -113,5 +118,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, page_fields);
 	ATF_TP_ADD_TC(tp, vmap);
 	ATF_TP_ADD_TC(tp, ioremap);
+	ATF_TP_ADD_TC(tp, shmem);
+	ATF_TP_ADD_TC(tp, shmem_swap);
 	return atf_no_error();
 }
