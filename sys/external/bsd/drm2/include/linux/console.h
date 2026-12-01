@@ -42,4 +42,10 @@ console_unlock(void)
 {
 }
 
+static inline int
+console_trylock(void)
+{
+	return 1;
+}
+
 #endif  /* _LINUX_CONSOLE_H_ */

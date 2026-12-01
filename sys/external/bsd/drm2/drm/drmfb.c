@@ -260,7 +260,13 @@ drmfb_genfb_enable_polling(void *cookie)
 	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
 	    sc_genfb);
 
-	return drm_fb_helper_debug_enter_fb(sc->sc_da.da_fb_helper);
+	/*
+	 * Linux 7.3 dropped the kgdb hooks (drm_fb_helper_debug_enter)
+	 * that switched the display to the console for ddb.  Until the
+	 * console glue is redone (M6; drm_panic may serve), nothing.
+	 */
+	(void)sc;
+	return 0;
 }
 
 static int
@@ -270,7 +276,8 @@ drmfb_genfb_disable_polling(void *cookie)
 	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
 	    sc_genfb);
 
-	return drm_fb_helper_debug_leave_fb(sc->sc_da.da_fb_helper);
+	(void)sc;
+	return 0;
 }
 
 static bool
@@ -281,7 +288,7 @@ drmfb_genfb_setmode(struct genfb_softc *genfb, int mode)
 	struct drm_fb_helper *fb_helper = sc->sc_da.da_fb_helper;
 
 	if (mode == WSDISPLAYIO_MODE_EMUL)
-		drm_fb_helper_restore_fbdev_mode_unlocked(fb_helper);
+		drm_fb_helper_restore_fbdev_mode_unlocked(fb_helper, false);
 
 	return true;
 }
