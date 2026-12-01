@@ -71,6 +71,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/anon_inodes.h>
 #include <linux/fs.h>
 #include <linux/io.h>
+#include <linux/mm.h>
 #include <linux/shmem_fs.h>
 #include <linux/vmalloc.h>
 
@@ -876,6 +877,9 @@ run_test(int n)
  *	page 6	first fault: VM_FAULT_NOPAGE without entering anything
  *	>= 8	VM_FAULT_SIGBUS
  * The _remap file enters all pages at mmap time (remap_pfn_range).
+ * Writing page i to .mmap_revoke "moves" it (or all pages, for -1):
+ * later faults map a second set of pages holding 'A' + i, and
+ * unmap_mapping_range revokes the old mappings.
  * .mmap_stats counts what happened; .ptebits takes a user address of
  * the reading process and gives its cache mode (0 write-back,
  * 1 write-combining, 2 other, -1 not mapped).
@@ -884,12 +888,16 @@ run_test(int n)
 
 struct mt_file {
 	struct page	*mf_pages[MT_NPAGES];
+	struct page	*mf_moved[MT_NPAGES];	/* 'A' + i */
+	bool		mf_ismoved[MT_NPAGES];
+	struct address_space *mf_mapping;
 	bool		mf_remap;
 	bool		mf_retried;
 	bool		mf_nopaged;
 };
 
 static volatile unsigned mt_live;
+static struct mt_file *mt_cur;		/* the latest test file */
 static volatile unsigned mt_mmaps, mt_opens, mt_closes, mt_faults,
     mt_retries, mt_nopages, mt_prefaults, mt_releases;
 static char mt_stats[128];
@@ -928,11 +936,13 @@ mt_vm_fault(struct vm_fault *vmf)
 		return VM_FAULT_NOPAGE;
 	}
 	ret = vmf_insert_pfn(vmf->vma, vmf->address,
-	    page_to_pfn(mf->mf_pages[i]));
+	    page_to_pfn(mf->mf_ismoved[i] ? mf->mf_moved[i] :
+		mf->mf_pages[i]));
 	if (i == 2 && !(ret & VM_FAULT_ERROR)) {
 		atomic_inc_uint(&mt_prefaults);
 		(void)vmf_insert_pfn(vmf->vma, vmf->address + PAGE_SIZE,
-		    page_to_pfn(mf->mf_pages[3]));
+		    page_to_pfn(mf->mf_ismoved[3] ? mf->mf_moved[3] :
+			mf->mf_pages[3]));
 	}
 	return ret;
 }
@@ -953,6 +963,7 @@ mt_mmap(struct file *file, struct vm_area_struct *vma)
 	if (vma_is_cow_mapping(vma))
 		return -EINVAL;
 	atomic_inc_uint(&mt_mmaps);
+	mf->mf_mapping = vma->vm_file->f_mapping;
 	vma->vm_ops = &mt_vm_ops;
 	vma->vm_private_data = mf;
 	vm_flags_set(vma, VM_IO | VM_DONTEXPAND | VM_DONTDUMP);
@@ -975,8 +986,12 @@ mt_release(struct inode *inode, struct file *file)
 	int i;
 
 	set_pages_array_wb(&mf->mf_pages[MT_NPAGES - 1], 1);
-	for (i = 0; i < MT_NPAGES; i++)
+	for (i = 0; i < MT_NPAGES; i++) {
 		__free_page(mf->mf_pages[i]);
+		__free_page(mf->mf_moved[i]);
+	}
+	if (mt_cur == mf)
+		mt_cur = NULL;
 	kfree(mf);
 	atomic_inc_uint(&mt_releases);
 	atomic_dec_uint(&mt_live);
@@ -999,12 +1014,15 @@ mt_newfd(bool remap)
 	for (i = 0; i < MT_NPAGES; i++) {
 		mf->mf_pages[i] = alloc_page(GFP_KERNEL);
 		memset(page_address(mf->mf_pages[i]), 'a' + i, PAGE_SIZE);
+		mf->mf_moved[i] = alloc_page(GFP_KERNEL);
+		memset(page_address(mf->mf_moved[i]), 'A' + i, PAGE_SIZE);
 	}
 	if (set_pages_array_wc(&mf->mf_pages[MT_NPAGES - 1], 1) != 0)
 		printf("mt_newfd: set_pages_array_wc failed\n");
 	mt_mmaps = mt_opens = mt_closes = mt_faults = mt_retries =
 	    mt_nopages = mt_prefaults = mt_releases = 0;
 	atomic_inc_uint(&mt_live);
+	mt_cur = mf;
 	fd = anon_inode_getfd("mt", &mt_fops, mf, O_RDWR);
 	if (fd < 0) {
 		mt_release(NULL, &(struct file){ .private_data = mf });
@@ -1039,6 +1057,31 @@ sysctl_mmap_stats(SYSCTLFN_ARGS)
 	    mt_faults, mt_retries, mt_nopages, mt_prefaults, mt_releases);
 	node.sysctl_data = mt_stats;
 	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static int
+sysctl_mmap_revoke(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct mt_file *mf = mt_cur;
+	int i = 0, k, error;
+
+	node.sysctl_data = &i;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (mf == NULL || mf->mf_mapping == NULL)
+		return ENOENT;
+	if (i == -1) {
+		for (k = 0; k < MT_NPAGES; k++)
+			mf->mf_ismoved[k] = true;
+		unmap_mapping_range(mf->mf_mapping, 0, 0, 1);
+	} else if (i >= 0 && i < MT_NPAGES) {
+		mf->mf_ismoved[i] = true;
+		unmap_mapping_range(mf->mf_mapping, ptoa(i), PAGE_SIZE, 1);
+	} else
+		return EINVAL;
+	return 0;
 }
 
 static int64_t mt_ptebits = -1;
@@ -1137,6 +1180,12 @@ linux_mm_tester_modcmd(modcmd_t cmd, void *arg __unused)
 			    SYSCTL_DESCR("mmap test counters"),
 			    sysctl_mmap_stats, 0, NULL, 0, CTL_CREATE,
 			    CTL_EOL);
+		if (error == 0)
+			error = sysctl_createv(&clog, 0, &rnode, NULL,
+			    CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+			    CTLTYPE_INT, "mmap_revoke",
+			    SYSCTL_DESCR("Move page N (-1: all) and revoke"),
+			    sysctl_mmap_revoke, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 		if (error == 0)
 			error = sysctl_createv(&clog, 0, &rnode, NULL,
 			    CTLFLAG_PERMANENT | CTLFLAG_READWRITE,

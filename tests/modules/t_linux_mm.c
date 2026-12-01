@@ -44,6 +44,7 @@ __RCSID("$NetBSD$");
 
 #include <errno.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -341,6 +342,136 @@ ATF_TC_BODY(mmap_remap, tc)
 	ATF_CHECK_EQ(stat("releases"), 1);
 }
 
+/* Move page i (-1: all) in the test file and revoke its mappings.  */
+static void
+revoke_page(int i)
+{
+	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.linux_mm_test.mmap_revoke",
+		NULL, NULL, &i, sizeof(i)), 0, "revoke: %s", strerror(errno));
+}
+
+static void
+check_moved(const char *p, int i, bool moved)
+{
+	char want = (moved ? 'A' : 'a') + i;
+
+	ATF_CHECK_EQ_MSG(p[i * pgsz], want, "page %d: %c, want %c", i,
+	    p[i * pgsz], want);
+}
+
+ATF_TC(mmap_revoke);
+ATF_TC_HEAD(mmap_revoke, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "unmap_mapping_range removes the "
+	    "mappings of a range: the next access faults and sees the moved "
+	    "page; the rest stays mapped");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_revoke, tc)
+{
+	char *p;
+	int fd, i;
+
+	fd = newfd("mmapfd");
+	p = mmap(NULL, NPAGES * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	for (i = 0; i < NPAGES; i++)
+		check_page(p, i);
+	revoke_page(2);
+	for (i = 0; i < NPAGES; i++)
+		check_moved(p, i, i == 2);
+	revoke_page(-1);
+	for (i = 0; i < NPAGES; i++)
+		check_moved(p, i, true);
+	ATF_REQUIRE_EQ(munmap(p, NPAGES * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
+ATF_TC(mmap_revoke_fork_split);
+ATF_TC_HEAD(mmap_revoke_fork_split, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "revocation reaches a forked child's "
+	    "mapping and both pieces of a mapping split by munmap");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_revoke_fork_split, tc)
+{
+	char *p;
+	int fd, i, tochild[2], toparent[2], status;
+	char c;
+	pid_t pid;
+
+	fd = newfd("mmapfd");
+	p = mmap(NULL, NPAGES * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	ATF_REQUIRE_EQ(munmap(p + 3 * pgsz, pgsz), 0);	/* split */
+	for (i = 0; i < NPAGES; i++)
+		if (i != 3)
+			check_page(p, i);
+	ATF_REQUIRE_EQ(pipe(tochild), 0);
+	ATF_REQUIRE_EQ(pipe(toparent), 0);
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		/* Fault everything in, report, wait, check the moves.  */
+		for (i = 0; i < NPAGES; i++)
+			if (i != 3 && p[i * pgsz] != 'a' + i)
+				_exit(1);
+		(void)write(toparent[1], "x", 1);
+		if (read(tochild[0], &c, 1) != 1)
+			_exit(2);
+		for (i = 0; i < NPAGES; i++)
+			if (i != 3 && p[i * pgsz] != 'A' + i)
+				_exit(3);
+		_exit(0);
+	}
+	ATF_REQUIRE_EQ(read(toparent[0], &c, 1), 1);
+	revoke_page(-1);
+	ATF_REQUIRE_EQ(write(tochild[1], "x", 1), 1);
+	ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "child saw stale pages (status %#x)", status);
+	for (i = 0; i < NPAGES; i++)
+		if (i != 3)
+			check_moved(p, i, true);
+	ATF_REQUIRE_EQ(munmap(p, NPAGES * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("closes"), stat("opens") + 1);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
+ATF_TC(mmap_revoke_mremap);
+ATF_TC_HEAD(mmap_revoke_mremap, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "revocation follows a mapping moved "
+	    "by mremap");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_revoke_mremap, tc)
+{
+	char *p, *q;
+	int fd, i;
+
+	fd = newfd("mmapfd");
+	p = mmap(NULL, NPAGES * pgsz, PROT_READ, MAP_SHARED, fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	for (i = 0; i < NPAGES; i++)
+		check_page(p, i);
+	q = mremap(p, NPAGES * pgsz, NULL, NPAGES * pgsz, 0);
+	ATF_REQUIRE_MSG(q != MAP_FAILED, "mremap: %s", strerror(errno));
+	for (i = 0; i < NPAGES; i++)
+		check_page(q, i);
+	revoke_page(5);
+	for (i = 0; i < NPAGES; i++)
+		check_moved(q, i, i == 5);
+	ATF_REQUIRE_EQ(munmap(q, NPAGES * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -360,5 +491,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mmap_sigbus);
 	ATF_TP_ADD_TC(tp, mmap_split_fork);
 	ATF_TP_ADD_TC(tp, mmap_remap);
+	ATF_TP_ADD_TC(tp, mmap_revoke);
+	ATF_TP_ADD_TC(tp, mmap_revoke_fork_split);
+	ATF_TP_ADD_TC(tp, mmap_revoke_mremap);
 	return atf_no_error();
 }
