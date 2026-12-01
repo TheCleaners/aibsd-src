@@ -133,14 +133,14 @@ krealloc(void *ptr, size_t size, gfp_t gfp)
 }
 
 static inline void
-kfree(void *ptr)
+kfree(const void *ptr)
 {
 	struct linux_malloc *lm;
 
 	if (ptr == NULL)
 		return;
 
-	lm = (struct linux_malloc *)ptr - 1;
+	lm = (struct linux_malloc *)__UNCONST(ptr) - 1;
 	kmem_intr_free(lm, sizeof(*lm) + lm->lm_size);
 }
 
@@ -308,6 +308,6 @@ ksize(const void *p)
 
 /* Never pointing into read-only data here: always a copy.  */
 #define	kstrdup_const(s, gfp)	kstrdup((s), (gfp))
-#define	kfree_const(p)		kfree(__UNCONST(p))
+#define	kfree_const(p)		kfree(p)
 
 #endif  /* _LINUX_SLAB_H_ */

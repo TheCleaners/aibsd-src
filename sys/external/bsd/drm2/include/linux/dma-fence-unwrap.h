@@ -32,6 +32,34 @@
 #include <linux/dma-fence.h>
 
 /*
+ * Iterating over the fences a fence stands for: a dma_fence_chain is
+ * walked link by link, a dma_fence_array element by element, and any
+ * other fence is itself.  The iterator holds a reference to the chain
+ * link it is in, dropped as it moves on; leaving the loop early leaves
+ * that reference held (cursor.chain), as on Linux.
+ */
+struct dma_fence_unwrap {
+	struct dma_fence	*chain;		/* current link, referenced */
+	struct dma_fence	*array;		/* its fence, if an array */
+	unsigned		index;		/* in the array */
+};
+
+#define	dma_fence_unwrap_first		linux_dma_fence_unwrap_first
+#define	dma_fence_unwrap_next		linux_dma_fence_unwrap_next
+#define	dma_fence_dedup_array		linux_dma_fence_dedup_array
+
+struct dma_fence *
+	dma_fence_unwrap_first(struct dma_fence *, struct dma_fence_unwrap *);
+struct dma_fence *
+	dma_fence_unwrap_next(struct dma_fence_unwrap *);
+int	dma_fence_dedup_array(struct dma_fence **, int);
+
+#define	dma_fence_unwrap_for_each(FENCE, CURSOR, HEAD)			      \
+	for ((FENCE) = dma_fence_unwrap_first((HEAD), (CURSOR));	      \
+	     (FENCE) != NULL;						      \
+	     (FENCE) = dma_fence_unwrap_next(CURSOR))
+
+/*
  * dma_fence_unwrap_merge(f1, f2, ...)
  *
  *	Return a fence that signals once all the given fences have

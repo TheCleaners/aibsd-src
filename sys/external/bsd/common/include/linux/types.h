@@ -39,6 +39,13 @@
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
+/*
+ * u64 is uint64_t (unsigned long on LP64), not Linux's unsigned long
+ * long: Linux code uses u64 and uint64_t interchangeably, also through
+ * pointers, and here uint64_t is NetBSD's.  Its "%llu" formats for u64
+ * therefore draw -Wformat warnings, which DRM_LINUX_CWARNFLAGS turns
+ * off for upstream sources; the sizes agree.
+ */
 typedef uint64_t u64;
 
 typedef uint8_t __u8;
@@ -97,6 +104,15 @@ typedef unsigned short umode_t;
 
 /* Definition copied in <linux/kernel.h> for convenience.  */
 #define	__user
+
+/*
+ * Structures Linux headers use in prototypes and get declared through
+ * deep include chains (debugfs, device tree, poll); declared here so
+ * that the upstream headers compile with our shallower ones.
+ */
+struct dentry;
+struct device_node;
+struct poll_table_struct;
 
 struct list_head {
 	struct list_head *prev;

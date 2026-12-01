@@ -40,6 +40,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_hdmi.c,v 1.10 2022/07/10 13:56:44 riastradh Ex
 
 #include <lib/libkern/libkern.h>
 
+#include <linux/device.h>
 #include <linux/hdmi.h>
 
 /* Infoframe headers */
@@ -720,5 +721,5 @@ hdmi_infoframe_log(const char *level, struct device *device,
     const union hdmi_infoframe *frame)
 {
 
-	hexdump(printf, device_xname(device), frame, sizeof(*frame));
+	hexdump(printf, dev_name(device), frame, sizeof(*frame));
 }
