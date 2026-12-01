@@ -105,7 +105,11 @@ drm_sysctl_get_type(const struct linux_module_param_info *p)
 	case MTYPE_bool:
 		return CTLTYPE_BOOL;
 	case MTYPE_int:
+	case MTYPE_bint:
+	case MTYPE_hexint:
 		return CTLTYPE_INT;
+	case MTYPE_ullong:
+		return CTLTYPE_QUAD;
 	case MTYPE_charp:
 		return CTLTYPE_STRING;
 	case MTYPE_uint:

@@ -47,6 +47,9 @@ struct linux_module_param_info {
 #define MTYPE_charp	2
 #define MTYPE_uint	3
 #define MTYPE_ulong	4
+#define MTYPE_bint	5	/* a bool kept in an int */
+#define MTYPE_hexint	6	/* an unsigned int, shown in hex in Linux */
+#define MTYPE_ullong	7
 
 /*
  * In case of accidental cpp expansion, break glass to raise alarm and

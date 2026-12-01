@@ -101,6 +101,25 @@ struct kobj_attribute {
 	__ATTR(_name, (_mode), _name##_show, _name##_store)
 #define	__ATTR_NULL		{ .attr = { .name = NULL } }
 
+#define	__BIN_ATTR(_name, _mode, _read, _write, _size) {		      \
+	.attr = { .name = __stringify(_name), .mode = (_mode) },	      \
+	.read = (_read),						      \
+	.write = (_write),						      \
+	.size = (_size),						      \
+}
+#define	BIN_ATTR(_name, _mode, _read, _write, _size)			      \
+	struct bin_attribute bin_attr_##_name =				      \
+	    __BIN_ATTR(_name, _mode, _read, _write, _size)
+#define	BIN_ATTR_RO(_name, _size)					      \
+	BIN_ATTR(_name, 0444, _name##_read, NULL, _size)
+#define	BIN_ATTR_WO(_name, _size)					      \
+	BIN_ATTR(_name, 0200, NULL, _name##_write, _size)
+#define	BIN_ATTR_RW(_name, _size)					      \
+	BIN_ATTR(_name, 0644, _name##_read, _name##_write, _size)
+
+/* For lock debugging in Linux; nothing to do here.  */
+#define	sysfs_bin_attr_init(attr)	((void)(attr))
+
 #define	__ATTRIBUTE_GROUPS(_name)					      \
 	static const struct attribute_group *_name##_groups[] = {	      \
 		&_name##_group,						      \
@@ -226,5 +245,21 @@ sysfs_streq(const char *s1, const char *s2)
 #define	sysfs_emit_at		linux_sysfs_emit_at
 int	sysfs_emit(char *, const char *, ...) __printflike(2, 3);
 int	sysfs_emit_at(char *, int, const char *, ...) __printflike(3, 4);
+
+/* No sysfs: adding to and removing from a group succeed.  */
+static inline int
+sysfs_add_file_to_group(struct kobject *kobj, const struct attribute *attr,
+    const char *group)
+{
+	(void)kobj; (void)attr; (void)group;
+	return 0;
+}
+
+static inline void
+sysfs_remove_file_from_group(struct kobject *kobj,
+    const struct attribute *attr, const char *group)
+{
+	(void)kobj; (void)attr; (void)group;
+}
 
 #endif  /* _LINUX_SYSFS_H_ */

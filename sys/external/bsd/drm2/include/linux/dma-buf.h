@@ -101,7 +101,8 @@ struct dma_buf {
 
 struct dma_buf_attach_ops {
 	bool	allow_peer2peer;
-	void	(*move_notify)(struct dma_buf_attachment *);
+	/* The exporter moved the buffer: drop mappings (resv held).  */
+	void	(*invalidate_mappings)(struct dma_buf_attachment *);
 };
 
 struct dma_buf_attachment {
@@ -128,6 +129,7 @@ struct dma_buf_export_info {
 	struct dma_buf_export_info name = { .exp_name = "unknown" }
 
 #define	dma_buf_attach			linux_dma_buf_attach
+#define	dma_buf_invalidate_mappings	linux_dma_buf_invalidate_mappings
 #define	dma_buf_begin_cpu_access	linux_dma_buf_begin_cpu_access
 #define	dma_buf_detach			linux_dma_buf_detach
 #define	dma_buf_dynamic_attach		linux_dma_buf_dynamic_attach
@@ -161,6 +163,7 @@ void	get_dma_buf(struct dma_buf *);
 void	dma_buf_put(struct dma_buf *);
 bool	is_dma_buf_file(struct file *);
 
+void	dma_buf_invalidate_mappings(struct dma_buf *);
 struct dma_buf_attachment *
 	dma_buf_attach(struct dma_buf *, struct device *);
 struct dma_buf_attachment *

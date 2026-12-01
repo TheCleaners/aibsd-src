@@ -33,10 +33,42 @@
 #define _LINUX_SUSPEND_H_
 
 #include <sys/cdefs.h>
+#include <sys/stdbool.h>
 
 #define	ksys_sync_helper()	__nothing
 
+/*
+ * Notifiers for system sleep and hibernation: not called (NetBSD's
+ * drivers learn of sleep through pmf(9), the bridge calls dev_pm_ops).
+ */
 #define	register_pm_notifier(n)		__nothing
 #define	unregister_pm_notifier(n)	__nothing
+
+#define	PM_HIBERNATION_PREPARE	0x0001
+#define	PM_POST_HIBERNATION	0x0002
+#define	PM_SUSPEND_PREPARE	0x0003
+#define	PM_POST_SUSPEND		0x0004
+#define	PM_RESTORE_PREPARE	0x0005
+#define	PM_POST_RESTORE		0x0006
+
+/*
+ * System sleep states.  NetBSD suspends to RAM (ACPI S3); it has no
+ * suspend-to-idle (s2idle) and no hibernation, so the target state of a
+ * suspend is always PM_SUSPEND_MEM and resume always comes back through
+ * the firmware.
+ */
+typedef int suspend_state_t;
+
+#define	PM_SUSPEND_ON		0
+#define	PM_SUSPEND_TO_IDLE	1
+#define	PM_SUSPEND_STANDBY	2
+#define	PM_SUSPEND_MEM		3
+#define	PM_SUSPEND_MAX		4
+
+#define	pm_suspend_target_state		PM_SUSPEND_MEM
+#define	pm_resume_via_firmware()	true
+#define	pm_suspend_via_firmware()	true
+#define	pm_hibernate_is_recovering()	false
+#define	pm_hibernation_mode_is_suspend() false
 
 #endif  /* _LINUX_SUSPEND_H_ */

@@ -41,6 +41,8 @@
 #include <sys/stdarg.h>
 
 #include <linux/kref.h>
+#include <linux/list.h>
+#include <linux/spinlock.h>
 #include <linux/sysfs.h>
 
 struct kobject;
@@ -51,14 +53,53 @@ struct kobj_type {
 	const struct attribute_group	**default_groups;
 };
 
+struct kset;
+struct kernfs_node;
+
 struct kobject {
 	char			*name;
 	struct kobject		*parent;
 	const struct kobj_type	*ktype;
+	struct kset		*kset;		/* set it belongs to, or NULL */
+	struct list_head	entry;		/* in kset->list */
+	struct kernfs_node	*sd;		/* no sysfs: always NULL */
 	struct kref		kref;
 	bool			state_initialized:1;
 	bool			state_in_sysfs:1;	/* added */
 };
+
+/*
+ * A kset: a kobject that groups kobjects.  A kobject whose kset is set
+ * when it is added joins the kset's list, and its parent defaults to
+ * the kset's own kobject.
+ */
+struct kset_uevent_ops;
+
+struct kset {
+	struct list_head		list;
+	spinlock_t			list_lock;
+	struct kobject			kobj;
+	const struct kset_uevent_ops	*uevent_ops;
+};
+
+static inline struct kset *
+to_kset(struct kobject *kobj)
+{
+
+	return kobj != NULL ? container_of(kobj, struct kset, kobj) : NULL;
+}
+
+#define	kset_init		linux_kset_init
+#define	kset_register		linux_kset_register
+#define	kset_unregister		linux_kset_unregister
+#define	kobj_sysfs_ops		linux_kobj_sysfs_ops
+
+void	kset_init(struct kset *);
+int	kset_register(struct kset *);
+void	kset_unregister(struct kset *);
+
+/* Show and store through the attribute's own kobj_attribute methods.  */
+extern const struct sysfs_ops kobj_sysfs_ops;
 
 enum kobject_action {
 	KOBJ_ADD,

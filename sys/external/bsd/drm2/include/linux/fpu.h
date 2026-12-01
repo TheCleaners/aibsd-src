@@ -29,6 +29,8 @@
 #ifndef _LINUX_FPU_H_
 #define _LINUX_FPU_H_
 
+#include <linux/preempt.h>
+#include <linux/percpu.h>
 #include <sys/stdbool.h>
 
 #if defined(__i386__) || defined(__x86_64__)

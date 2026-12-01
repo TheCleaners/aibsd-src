@@ -95,6 +95,17 @@ struct dev_pm_ops {
 	int	(*runtime_resume)(struct device *);
 };
 
+/*
+ * Hints a driver gives the PM core about its system-sleep callbacks
+ * (skip them if runtime-suspended, ...), set with dev_pm_set_driver_flags
+ * (<linux/device.h>).  Nothing reads them here.
+ */
+#define	DPM_FLAG_NO_DIRECT_COMPLETE	__BIT(0)
+#define	DPM_FLAG_SMART_PREPARE		__BIT(1)
+#define	DPM_FLAG_SMART_SUSPEND		__BIT(2)
+#define	DPM_FLAG_MAY_SKIP_RESUME	__BIT(3)
+
+
 /* CONFIG_PM and CONFIG_PM_SLEEP are on.  */
 #define	pm_ptr(p)		(p)
 #define	pm_sleep_ptr(p)		(p)

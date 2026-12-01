@@ -32,16 +32,103 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: linux_backlight.c,v 1.1 2021/12/19 10:46:55 riastradh Exp $");
 
-#include <linux/backlight.h>
+#include <sys/param.h>
+#include <sys/errno.h>
 
-int
-backlight_enable(struct backlight_device *backlight)
+#include <linux/backlight.h>
+#include <linux/err.h>
+#include <linux/slab.h>
+
+static void
+backlight_device_release(struct device *dev)
 {
-	return 0;
+	struct backlight_device *bd = container_of(dev,
+	    struct backlight_device, dev);
+
+	mutex_destroy(&bd->update_lock);
+	mutex_destroy(&bd->ops_lock);
+	kfree(bd);
+}
+
+/*
+ * A backlight device named name, child of parent, with the driver's
+ * data devdata, methods ops and initial properties props.
+ */
+struct backlight_device *
+backlight_device_register(const char *name, struct device *parent,
+    void *devdata, const struct backlight_ops *ops,
+    const struct backlight_properties *props)
+{
+	struct backlight_device *bd;
+	int error;
+
+	bd = kzalloc(sizeof(*bd), GFP_KERNEL);
+	if (bd == NULL)
+		return ERR_PTR(-ENOMEM);
+	mutex_init(&bd->ops_lock);
+	mutex_init(&bd->update_lock);
+	if (props != NULL)
+		bd->props = *props;
+	if (bd->props.type == 0)
+		bd->props.type = BACKLIGHT_RAW;
+	bd->ops = ops;
+	device_initialize(&bd->dev);
+	bd->dev.parent = parent;
+	bd->dev.release = backlight_device_release;
+	dev_set_drvdata(&bd->dev, devdata);
+	error = dev_set_name(&bd->dev, "%s", name);
+	if (error) {
+		put_device(&bd->dev);
+		return ERR_PTR(error);
+	}
+	return bd;
+}
+
+void
+backlight_device_unregister(struct backlight_device *bd)
+{
+
+	if (bd == NULL)
+		return;
+	mutex_lock(&bd->ops_lock);
+	bd->ops = NULL;
+	mutex_unlock(&bd->ops_lock);
+	put_device(&bd->dev);
+}
+
+/* Apply props through the driver.  */
+int
+backlight_update_status(struct backlight_device *bd)
+{
+	int ret = -ENXIO;
+
+	mutex_lock(&bd->update_lock);
+	mutex_lock(&bd->ops_lock);
+	if (bd->ops != NULL && bd->ops->update_status != NULL)
+		ret = (*bd->ops->update_status)(bd);
+	mutex_unlock(&bd->ops_lock);
+	mutex_unlock(&bd->update_lock);
+	return ret;
 }
 
 int
-backlight_disable(struct backlight_device *backlight)
+backlight_enable(struct backlight_device *bd)
 {
-	return 0;
+
+	if (bd == NULL)
+		return 0;
+	bd->props.power = BACKLIGHT_POWER_ON;
+	bd->props.state &= ~BL_CORE_FBBLANK;
+	return backlight_update_status(bd);
+}
+
+int
+backlight_disable(struct backlight_device *bd)
+{
+
+	if (bd == NULL)
+		return 0;
+	bd->props.power = BACKLIGHT_POWER_OFF;
+	bd->props.state |= BL_CORE_FBBLANK;
+	return backlight_update_status(bd);
 }

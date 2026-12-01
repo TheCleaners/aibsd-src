@@ -292,7 +292,7 @@ dma_buf_dynamic_attach(struct dma_buf *dmabuf, struct device *dev,
 
 	if (dmabuf == NULL || dev == NULL)
 		return ERR_PTR(-EINVAL);
-	if (importer_ops != NULL && importer_ops->move_notify == NULL)
+	if (importer_ops != NULL && importer_ops->invalidate_mappings == NULL)
 		return ERR_PTR(-EINVAL);
 
 	attach = kmem_zalloc(sizeof(*attach), KM_SLEEP);
@@ -314,6 +314,23 @@ dma_buf_dynamic_attach(struct dma_buf *dmabuf, struct device *dev,
 	list_add(&attach->node, &dmabuf->attachments);
 	dma_resv_unlock(dmabuf->resv);
 	return attach;
+}
+
+/*
+ * The exporter is moving dmabuf: tell each dynamic importer to drop its
+ * mappings, which it remaps on next use.  The caller holds the
+ * reservation, which also protects the list of attachments here.
+ */
+void
+dma_buf_invalidate_mappings(struct dma_buf *dmabuf)
+{
+	struct dma_buf_attachment *attach;
+
+	dma_resv_assert_held(dmabuf->resv);
+	list_for_each_entry(attach, &dmabuf->attachments, node) {
+		if (attach->importer_ops != NULL)
+			(*attach->importer_ops->invalidate_mappings)(attach);
+	}
 }
 
 struct dma_buf_attachment *

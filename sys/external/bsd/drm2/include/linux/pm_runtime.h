@@ -32,6 +32,10 @@
 #ifndef _LINUX_PM_RUNTIME_H_
 #define _LINUX_PM_RUNTIME_H_
 
+#include <sys/types.h>
+#include <sys/errno.h>
+#include <sys/stdbool.h>
+
 #include <linux/device_netbsd.h>
 #include <linux/notifier.h>
 
@@ -120,6 +124,66 @@ static inline int
 pm_runtime_get_if_in_use(struct device *dev __unused)
 {
 	return 1;
+}
+
+/*
+ * Runtime power management -- powering an idle device down while the
+ * system runs -- is not implemented (plan, core change 6): devices are
+ * always active, so they are never suspended at runtime and resuming
+ * succeeds at once.
+ */
+static inline void
+pm_runtime_enable(struct device *dev __unused)
+{
+}
+
+static inline int
+pm_runtime_resume_and_get(struct device *dev __unused)
+{
+	return 0;
+}
+
+/* The device is active: count a use and say so (1).  */
+static inline int
+pm_runtime_get_if_active(struct device *dev __unused)
+{
+	return 1;
+}
+
+static inline int
+pm_runtime_resume(struct device *dev __unused)
+{
+	return 0;
+}
+
+static inline int
+pm_runtime_suspend(struct device *dev __unused)
+{
+	return -EAGAIN;
+}
+
+static inline int
+pm_runtime_autosuspend(struct device *dev __unused)
+{
+	return -EAGAIN;
+}
+
+static inline bool
+pm_runtime_suspended(struct device *dev __unused)
+{
+	return false;
+}
+
+static inline bool
+pm_runtime_status_suspended(struct device *dev __unused)
+{
+	return false;
+}
+
+static inline uint64_t
+pm_runtime_autosuspend_expiration(struct device *dev __unused)
+{
+	return 0;
 }
 
 #endif  /* _LINUX_PM_RUNTIME_H_ */

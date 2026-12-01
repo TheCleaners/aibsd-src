@@ -403,4 +403,20 @@ devm_kcalloc(struct device *dev, size_t n, size_t size, gfp_t gfp)
 	return devm_kmalloc_array(dev, n, size, gfp | __GFP_ZERO);
 }
 
+/* No sysfs: attribute groups of a device are accepted and not shown.  */
+static inline int
+devm_device_add_group(struct device *dev, const struct attribute_group *grp)
+{
+	(void)dev; (void)grp;
+	return 0;
+}
+
+static inline int
+devm_device_add_groups(struct device *dev,
+    const struct attribute_group **groups)
+{
+	(void)dev; (void)groups;
+	return 0;
+}
+
 #endif  /* _LINUX_DEVICE_H_ */

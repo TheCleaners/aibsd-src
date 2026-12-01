@@ -29,15 +29,13 @@
 #ifndef _LINUX_SECURITY_H_
 #define _LINUX_SECURITY_H_
 
-#include <sys/param.h>
-#include <sys/errno.h>
-#include <sys/systm.h>
-
 /*
  * Kernel lockdown: Linux can forbid features that let root change the
- * running kernel (raw PCI and register access, ...).  NetBSD's
- * equivalent is the securelevel: above 0, the same kinds of access are
- * refused.
+ * running kernel, such as raw register access through debugfs.  The
+ * only callers here are such debugfs files, which are never created
+ * (there is no debugfs), so nothing is locked down.  If those
+ * interfaces are ever exposed, they must answer to NetBSD's securelevel
+ * through kauth(9) instead.
  */
 enum lockdown_reason {
 	LOCKDOWN_NONE,
@@ -53,7 +51,7 @@ static inline int
 security_locked_down(enum lockdown_reason what)
 {
 	(void)what;
-	return securelevel > 0 ? -EPERM : 0;
+	return 0;
 }
 
 #endif	/* _LINUX_SECURITY_H_ */

@@ -63,6 +63,7 @@ kobject_init(struct kobject *kobj, const struct kobj_type *ktype)
 	KASSERT(ktype != NULL);
 	memset(kobj, 0, sizeof(*kobj));
 	kref_init(&kobj->kref);
+	INIT_LIST_HEAD(&kobj->entry);
 	kobj->ktype = ktype;
 	kobj->state_initialized = true;
 }
@@ -94,6 +95,22 @@ kobject_set_name(struct kobject *kobj, const char *fmt, ...)
 	return ret;
 }
 
+/* Link kobj under parent, or its kset's kobject, and into its kset.  */
+static void
+kobject_add_internal(struct kobject *kobj, struct kobject *parent)
+{
+
+	if (kobj->kset != NULL) {
+		if (parent == NULL)
+			parent = &kobj->kset->kobj;
+		spin_lock(&kobj->kset->list_lock);
+		list_add_tail(&kobj->entry, &kobj->kset->list);
+		spin_unlock(&kobj->kset->list_lock);
+	}
+	kobj->parent = kobject_get(parent);
+	kobj->state_in_sysfs = true;
+}
+
 static int
 kobject_add_vargs(struct kobject *kobj, struct kobject *parent,
     const char *fmt, va_list va)
@@ -106,8 +123,7 @@ kobject_add_vargs(struct kobject *kobj, struct kobject *parent,
 	ret = kobject_set_name_vargs(kobj, fmt, va);
 	if (ret)
 		return ret;
-	kobj->parent = kobject_get(parent);
-	kobj->state_in_sysfs = true;
+	kobject_add_internal(kobj, parent);
 	return 0;
 }
 
@@ -145,11 +161,79 @@ kobject_del(struct kobject *kobj)
 
 	if (kobj == NULL || !kobj->state_in_sysfs)
 		return;
+	if (kobj->kset != NULL) {
+		spin_lock(&kobj->kset->list_lock);
+		list_del_init(&kobj->entry);
+		spin_unlock(&kobj->kset->list_lock);
+	}
 	parent = kobj->parent;
 	kobj->parent = NULL;
 	kobj->state_in_sysfs = false;
 	kobject_put(parent);
 }
+
+/*
+ * ksets.  The caller fills in kset->kobj's name, ktype and kset before
+ * registering, so initializing must keep them (as Linux's does).
+ */
+void
+kset_init(struct kset *kset)
+{
+	struct kobject *kobj = &kset->kobj;
+
+	kref_init(&kobj->kref);
+	INIT_LIST_HEAD(&kobj->entry);
+	kobj->state_initialized = true;
+	INIT_LIST_HEAD(&kset->list);
+	spin_lock_init(&kset->list_lock);
+}
+
+int
+kset_register(struct kset *kset)
+{
+
+	if (kset == NULL || kset->kobj.ktype == NULL)
+		return -EINVAL;
+	kset_init(kset);
+	if (kset->kobj.state_in_sysfs)
+		return -EINVAL;
+	kobject_add_internal(&kset->kobj, kset->kobj.parent);
+	return 0;
+}
+
+void
+kset_unregister(struct kset *kset)
+{
+
+	if (kset == NULL)
+		return;
+	kobject_del(&kset->kobj);
+	kobject_put(&kset->kobj);
+}
+
+static ssize_t
+kobj_attr_show(struct kobject *kobj, struct attribute *attr, char *buf)
+{
+	struct kobj_attribute *ka = container_of(attr, struct kobj_attribute,
+	    attr);
+
+	return ka->show != NULL ? (*ka->show)(kobj, ka, buf) : -EIO;
+}
+
+static ssize_t
+kobj_attr_store(struct kobject *kobj, struct attribute *attr,
+    const char *buf, size_t count)
+{
+	struct kobj_attribute *ka = container_of(attr, struct kobj_attribute,
+	    attr);
+
+	return ka->store != NULL ? (*ka->store)(kobj, ka, buf, count) : -EIO;
+}
+
+const struct sysfs_ops kobj_sysfs_ops = {
+	.show = kobj_attr_show,
+	.store = kobj_attr_store,
+};
 
 struct kobject *
 kobject_get(struct kobject *kobj)

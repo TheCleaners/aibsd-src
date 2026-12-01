@@ -32,12 +32,90 @@
 #ifndef _LINUX_BACKLIGHT_H_
 #define _LINUX_BACKLIGHT_H_
 
+#include <linux/device.h>
+#include <linux/mutex.h>
+
+/*
+ * Backlights: a driver registers a backlight device with its brightness
+ * range and the methods to apply and read the brightness.  Here the
+ * device exists and the methods work through backlight_update_status;
+ * XXX nothing outside the driver sets the brightness yet (it should be
+ * wsdisplay's brightness parameter, with the console bridge).
+ */
+enum backlight_type {
+	BACKLIGHT_RAW = 1,	/* the hardware's own register */
+	BACKLIGHT_PLATFORM,
+	BACKLIGHT_FIRMWARE,
+	BACKLIGHT_TYPE_MAX,
+};
+
+enum backlight_scale {
+	BACKLIGHT_SCALE_UNKNOWN = 0,
+	BACKLIGHT_SCALE_LINEAR,
+	BACKLIGHT_SCALE_NON_LINEAR,
+};
+
+#define	BACKLIGHT_POWER_ON	0
+#define	BACKLIGHT_POWER_REDUCED	1
+#define	BACKLIGHT_POWER_OFF	4
+
+#define	BL_CORE_SUSPENDED	__BIT(0)
+#define	BL_CORE_FBBLANK		__BIT(1)
+#define	BL_CORE_SUSPENDRESUME	__BIT(0)	/* ops->options */
+
+struct backlight_properties {
+	int			brightness;
+	int			max_brightness;
+	int			power;		/* BACKLIGHT_POWER_* */
+	enum backlight_type	type;
+	unsigned int		state;		/* BL_CORE_* */
+	enum backlight_scale	scale;
+};
+
 struct backlight_device;
 
-#define	backlight_disable	linux_backlight_disable
-#define	backlight_enable	linux_backlight_enable
+struct backlight_ops {
+	unsigned int	options;
+	int	(*update_status)(struct backlight_device *);
+	int	(*get_brightness)(struct backlight_device *);
+	bool	(*controls_device)(struct backlight_device *, struct device *);
+};
 
+struct backlight_device {
+	struct backlight_properties	props;
+	const struct backlight_ops	*ops;
+	struct mutex			ops_lock;
+	struct mutex			update_lock;
+	struct device			dev;
+};
+
+#define	backlight_device_register	linux_backlight_device_register
+#define	backlight_device_unregister	linux_backlight_device_unregister
+#define	backlight_disable		linux_backlight_disable
+#define	backlight_enable		linux_backlight_enable
+#define	backlight_update_status		linux_backlight_update_status
+
+struct backlight_device *
+	backlight_device_register(const char *, struct device *, void *,
+	    const struct backlight_ops *, const struct backlight_properties *);
+void	backlight_device_unregister(struct backlight_device *);
+int	backlight_update_status(struct backlight_device *);
 int	backlight_disable(struct backlight_device *);
 int	backlight_enable(struct backlight_device *);
+
+static inline void *
+bl_get_data(struct backlight_device *bd)
+{
+
+	return dev_get_drvdata(&bd->dev);
+}
+
+static inline int
+backlight_get_brightness(const struct backlight_device *bd)
+{
+
+	return bd->props.power == BACKLIGHT_POWER_ON ? bd->props.brightness :
+	    0;
+}
 
 #endif  /* _LINUX_BACKLIGHT_H_ */

@@ -38,6 +38,8 @@ SRCS+=	linux_dma_fence.c
 SRCS+=	linux_dma_fence_array.c
 SRCS+=	linux_dma_fence_chain.c
 SRCS+=	linux_dma_fence_unwrap.c
+SRCS+=	linux_hwmon.c
+SRCS+=	linux_irq.c
 SRCS+=	linux_mempool.c
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 SRCS+=	linux_x86.c
