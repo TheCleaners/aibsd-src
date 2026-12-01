@@ -104,4 +104,11 @@ invalidate_mapping_pages(struct address_space *mapping __unused,
 	return 0;
 }
 
+/* The page offset, in the mapped file, of user address ADDRESS.  */
+static inline pgoff_t
+linear_page_index(const struct vm_area_struct *vma, unsigned long address)
+{
+	return ((address - vma->vm_start) >> PAGE_SHIFT) + vma->vm_pgoff;
+}
+
 #endif  /* _LINUX_PAGEMAP_H_ */

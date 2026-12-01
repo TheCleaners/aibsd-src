@@ -29,7 +29,22 @@
 #ifndef	_LINUX_NUMA_H_
 #define	_LINUX_NUMA_H_
 
-/* NUMA nodes: not exposed; all allocations are "any node".  */
+/*
+ * NUMA nodes: NetBSD's page allocator does not expose them, so the
+ * compat layer presents one node, 0, holding all memory: per-node
+ * tables have one entry, allocations name node 0 or NUMA_NO_NODE.
+ */
 #define	NUMA_NO_NODE	(-1)
+#define	MAX_NUMNODES	1
+#define	first_online_node	0
+
+#define	for_each_node(node)						      	for ((node) = 0; (node) < MAX_NUMNODES; (node)++)
+#define	for_each_online_node(node)	for_each_node(node)
+
+static inline int
+numa_node_id(void)
+{
+	return 0;
+}
 
 #endif	/* _LINUX_NUMA_H_ */

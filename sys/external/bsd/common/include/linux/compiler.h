@@ -53,6 +53,16 @@
 #define	__always_unused	__unused
 #define	__maybe_unused	__unused
 #define	noinline	__noinline
+
+/*
+ * Linux's __always_inline includes the inline keyword; NetBSD's is the
+ * attribute alone, and NetBSD code writes "__inline __always_inline".
+ * Linux headers write "static __always_inline" and would otherwise
+ * define non-inline static functions (unused-function warnings).  C
+ * allows a function specifier to appear twice.
+ */
+#undef	__always_inline
+#define	__always_inline	inline __attribute__((__always_inline__))
 #define	__deprecated	/* nothing */
 #define	__acquire(X)	/* nothing */
 #define	__release(X)	/* nothing */

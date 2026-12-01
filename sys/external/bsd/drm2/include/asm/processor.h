@@ -39,6 +39,23 @@
 #define	cpu_relax()	SPINLOCK_BACKOFF_HOOK
 
 #if defined(__i386__) || defined(__x86_64__)
+#include <machine/cpu.h>
+#include <x86/specialreg.h>
+
+/*
+ * The boot CPU's identification.  Only the family (x86) is provided;
+ * Linux code tests it to tell 386-class CPUs (family 3), which lack
+ * per-page cache control, from later ones.
+ */
+struct cpuinfo_x86 {
+	uint8_t	x86;		/* family */
+};
+
+#define	boot_cpu_data							      \
+	((const struct cpuinfo_x86) {					      \
+		.x86 = CPUID_TO_FAMILY(cpu_info_primary.ci_signature),	      \
+	})
+
 static inline void
 clflushopt(void *p)
 {

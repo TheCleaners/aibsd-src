@@ -39,6 +39,7 @@
 
 #include <asm/page.h>
 
+#include <linux/vmstat.h>
 #include <linux/pfn.h>
 #include <linux/shrinker.h>
 #include <linux/slab.h>
@@ -411,6 +412,18 @@ vma_end_pgoff(const struct vm_area_struct *vma)
 	return vma->vm_pgoff + vma_pages(vma);
 }
 
+/*
+ * A fault handler may drop the mmap lock and ask for a retry
+ * (VM_FAULT_RETRY) once: when the fault allows retrying and is not
+ * already the retry.
+ */
+static inline bool
+fault_flag_allow_retry_first(unsigned int flags)
+{
+	return (flags & FAULT_FLAG_ALLOW_RETRY) != 0 &&
+	    (flags & FAULT_FLAG_TRIED) == 0;
+}
+
 /* Private, writable: copy-on-write.  Refused by every DRM mmap.  */
 static inline bool
 vma_is_cow_mapping(const struct vm_area_struct *vma)
@@ -507,5 +520,43 @@ void	linux_mmap_fini(void);
 #define	linux_file_mmap		linux_linux_file_mmap
 int	linux_file_mmap(struct file *, off_t *, size_t, int, int *, int *,
 	    struct uvm_object **, int *);
+
+/* All pages are on node 0 (<linux/numa.h>).  */
+static inline int
+page_to_nid(const struct page *page)
+{
+	(void)page;
+	return 0;
+}
+
+/*
+ * split_page: make the pages of a 2^order run from alloc_pages freeable
+ * one at a time.  Each page of a run is an ordinary vm_page, which
+ * __free_pages(page, 0) can free alone, so there is nothing to do.
+ */
+static inline void
+split_page(struct page *page, unsigned int order)
+{
+	(void)page;
+	(void)order;
+}
+
+/*
+ * Linux can zero pages when they are freed (init_on_free=1, off by
+ * default), and code that clears pages itself skips that work if so.
+ * UVM zeroes pages when they are allocated zeroed, not when freed.
+ */
+static inline bool
+want_init_on_free(void)
+{
+	return false;
+}
+
+/* Zero one page through a kernel address.  */
+static inline void
+clear_page(void *addr)
+{
+	memset(addr, 0, PAGE_SIZE);
+}
 
 #endif  /* _LINUX_MM_H_ */

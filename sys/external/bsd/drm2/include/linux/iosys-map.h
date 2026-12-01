@@ -33,6 +33,7 @@
 #include <sys/systm.h>
 
 #include <asm/io.h>
+#include <linux/io.h>
 
 #ifndef	__iomem
 #ifndef	__iomem

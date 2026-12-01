@@ -138,6 +138,9 @@ linux_alloc_run(gfp_t gfp, unsigned int order, bool canwait)
 	return pg;
 }
 
+/* The one NUMA node (<linux/numa.h>, <linux/mmzone.h>).  */
+pg_data_t linux_node_data;
+
 struct page *
 alloc_pages(gfp_t gfp, unsigned int order)
 {

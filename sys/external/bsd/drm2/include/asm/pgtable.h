@@ -38,6 +38,8 @@
 
 #include <uvm/uvm_extern.h>
 
+#include <asm/processor.h>
+
 #include <linux/mm_types.h>
 
 #define	__pgprot(x)		((pgprot_t)(x))

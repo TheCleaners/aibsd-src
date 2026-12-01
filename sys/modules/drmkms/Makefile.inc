@@ -40,7 +40,7 @@ CWARNFLAGS+=	-Wno-missing-field-initializers
 
 # Linux's warning profile, for upstream sources (srcs.mk applies it);
 # see files.drmkms.
-DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings
+DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare
 
 # XXX Is this the right place to set this?
 CPPFLAGS+=	-DDIAGNOSTIC

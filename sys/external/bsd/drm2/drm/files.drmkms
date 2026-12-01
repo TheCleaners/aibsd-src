@@ -58,8 +58,9 @@ makeoptions	drmkms	"CWARNFLAGS.drmkms"+="-Wno-missing-field-initializers"
 # W=2; it turns -Wmaybe-uninitialized off.  -Wno-format: Linux prints
 # u64 with %llu, and our u64 is unsigned long (see <linux/types.h>).
 # -Wno-write-strings: string literals are not const in Linux's build.
+# -Wno-sign-compare: Linux builds C without -Wextra, which enables it.
 # The generated list below applies it to the upstream files only.
-makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings"
+makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare"
 
 # NetBSD additions.
 file	external/bsd/drm2/drm/drm_cdevsw.c		drmkms

@@ -283,6 +283,17 @@ kmem_cache_shrink(struct kmem_cache *kc)
 #define	kzalloc_objs(VAR, N, ...)					      \
 	((__typeof__(VAR) *)kcalloc((N), sizeof(VAR),			      \
 	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+/*
+ * k{m,z}alloc_flex(VAR, FAM, n[, gfp])
+ *	Allocate one object like VAR whose flexible array member FAM
+ *	has N elements, with overflow checking.
+ */
+#define	kmalloc_flex(VAR, FAM, N, ...)					      \
+	((__typeof__(VAR) *)kmalloc(struct_size(&(VAR), FAM, (N)),	      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kzalloc_flex(VAR, FAM, N, ...)					      \
+	((__typeof__(VAR) *)kzalloc(struct_size(&(VAR), FAM, (N)),	      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
 
 static inline void *
 krealloc_array(void *ptr, size_t n, size_t size, gfp_t gfp)

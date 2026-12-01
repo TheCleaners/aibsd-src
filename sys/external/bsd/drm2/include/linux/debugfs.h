@@ -59,6 +59,7 @@ struct debugfs_regset32 {
  */
 
 #include <linux/err.h>
+#include <linux/atomic.h>
 #include <linux/types.h>
 
 struct dentry;
@@ -94,5 +95,12 @@ debugfs_remove(struct dentry *dentry)
 }
 
 #define	debugfs_remove_recursive	debugfs_remove
+
+static inline void
+debugfs_create_atomic_t(const char *name, umode_t mode, struct dentry *parent,
+    atomic_t *value)
+{
+	(void)name; (void)mode; (void)parent; (void)value;
+}
 
 #endif  /* _LINUX_DEBUGFS_H_ */

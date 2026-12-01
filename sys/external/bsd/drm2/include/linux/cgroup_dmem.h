@@ -30,6 +30,7 @@
 #define	_LINUX_CGROUP_DMEM_H_
 
 #include <sys/types.h>
+#include <sys/stdbool.h>
 
 /* No device-memory cgroup controller: regions are never registered.  */
 
@@ -56,6 +57,75 @@ static inline void
 dmem_cgroup_unregister_region(struct dmem_cgroup_region *region)
 {
 	(void)region;
+}
+
+/*
+ * Charging: with no controller every charge succeeds and yields no
+ * pool, so eviction is never limited or protected by a cgroup.
+ */
+static inline int
+dmem_cgroup_try_charge(struct dmem_cgroup_region *region, uint64_t size,
+    struct dmem_cgroup_pool_state **ret_pool,
+    struct dmem_cgroup_pool_state **ret_limit_pool)
+{
+	(void)region;
+	(void)size;
+	*ret_pool = NULL;
+	if (ret_limit_pool)
+		*ret_limit_pool = NULL;
+	return 0;
+}
+
+static inline void
+dmem_cgroup_uncharge(struct dmem_cgroup_pool_state *pool, uint64_t size)
+{
+	(void)pool;
+	(void)size;
+}
+
+static inline bool
+dmem_cgroup_state_evict_valuable(struct dmem_cgroup_pool_state *limit_pool,
+    struct dmem_cgroup_pool_state *test_pool, bool ignore_low,
+    bool *ret_hit_low)
+{
+	(void)limit_pool;
+	(void)test_pool;
+	(void)ignore_low;
+	(void)ret_hit_low;
+	return true;
+}
+
+static inline void
+dmem_cgroup_pool_state_put(struct dmem_cgroup_pool_state *pool)
+{
+	(void)pool;
+}
+
+static inline bool
+dmem_cgroup_below_min(struct dmem_cgroup_pool_state *root,
+    struct dmem_cgroup_pool_state *test)
+{
+	(void)root;
+	(void)test;
+	return false;
+}
+
+static inline bool
+dmem_cgroup_below_low(struct dmem_cgroup_pool_state *root,
+    struct dmem_cgroup_pool_state *test)
+{
+	(void)root;
+	(void)test;
+	return false;
+}
+
+static inline struct dmem_cgroup_pool_state *
+dmem_cgroup_get_common_ancestor(struct dmem_cgroup_pool_state *a,
+    struct dmem_cgroup_pool_state *b)
+{
+	(void)a;
+	(void)b;
+	return NULL;
 }
 
 #endif	/* _LINUX_CGROUP_DMEM_H_ */

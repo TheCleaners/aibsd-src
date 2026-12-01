@@ -76,6 +76,13 @@ fls(int x)
 	return fls32(x);
 }
 
+/* Index of the most significant set bit, zero-based; x = 0 undefined.  */
+static inline unsigned long
+__fls(unsigned long x)
+{
+	return sizeof(x)*NBBY - 1 - __builtin_clzl(x);
+}
+
 static inline unsigned int
 hweight8(uint8_t w)
 {

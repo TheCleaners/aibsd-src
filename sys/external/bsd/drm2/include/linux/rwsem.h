@@ -76,4 +76,10 @@ void up_read(struct rw_semaphore *);
 void up_write(struct rw_semaphore *);
 void downgrade_write(struct rw_semaphore *);
 
+/* Statically defined rwsems; see <linux/static_init_netbsd.h>.  */
+#include <linux/static_init_netbsd.h>
+#define	DECLARE_RWSEM(name)						      \
+	struct rw_semaphore name					      \
+	__LINUX_STATIC_INIT(name, linux_init_rwsem, linux_destroy_rwsem)
+
 #endif  /* _LINUX_RWSEM_H_ */

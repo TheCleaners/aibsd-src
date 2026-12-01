@@ -454,6 +454,20 @@ atomic_long_set(struct atomic_long *a, long v)
 	a->al_v = v;
 }
 
+static inline void
+atomic_long_add(long addend, struct atomic_long *a)
+{
+	/* no membar */
+	atomic_add_long(&a->al_v, addend);
+}
+
+static inline void
+atomic_long_sub(long subtrahend, struct atomic_long *a)
+{
+	/* no membar */
+	atomic_add_long(&a->al_v, -subtrahend);
+}
+
 static inline long
 atomic_long_add_unless(struct atomic_long *a, long addend, long zero)
 {
