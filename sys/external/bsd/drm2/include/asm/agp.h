@@ -32,18 +32,25 @@
 #ifndef _ASM_AGP_H_
 #define _ASM_AGP_H_
 
+#include <asm/set_memory.h>
+
 struct page;
 
+/* The AGP aperture maps the page uncached; so must everything else.  */
 static inline void
 map_page_into_agp(struct page *p)
 {
-	/* XXX Linux does set_pages_uc here.  */
+#ifdef __HAVE_PMAP_CACHEATTR
+	(void)set_pages_uc(p, 1);
+#endif
 }
 
 static inline void
 unmap_page_from_agp(struct page *p)
 {
-	/* XXX Linux does set_pages_wb here.  */
+#ifdef __HAVE_PMAP_CACHEATTR
+	(void)set_pages_wb(p, 1);
+#endif
 }
 
 #endif  /* _ASM_AGP_H_ */

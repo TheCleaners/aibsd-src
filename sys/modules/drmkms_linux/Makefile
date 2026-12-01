@@ -54,6 +54,7 @@ SRCS+=	linux_radixtree.c
 SRCS+=	linux_rbtree.c
 SRCS+=	linux_rwsem.c
 SRCS+=	linux_sched.c
+SRCS+=	linux_set_memory.c
 SRCS+=	linux_sgt.c
 SRCS+=	linux_static_init.c
 SRCS+=	linux_stop_machine.c
