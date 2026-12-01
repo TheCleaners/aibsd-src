@@ -59,6 +59,16 @@ void	unmap_mapping_range(struct address_space *, loff_t, loff_t, int);
 #undef	PAGE_MASK
 #define	PAGE_MASK	(~(PAGE_SIZE-1))
 
+/*
+ * UVM's round_page and trunc_page are written with NetBSD's PAGE_MASK
+ * (PAGE_SIZE - 1); with Linux's above they would silently compute
+ * garbage (round_page(12289) == 1).  Define them without it.
+ */
+#undef	round_page
+#undef	trunc_page
+#define	round_page(x)	(((x) + (PAGE_SIZE - 1)) & ~(PAGE_SIZE - 1))
+#define	trunc_page(x)	((x) & ~(PAGE_SIZE - 1))
+
 #define	PAGE_ALIGN(x)		(((x) + (PAGE_SIZE-1)) & ~(PAGE_SIZE-1))
 #define	offset_in_page(x)	((uintptr_t)(x) & (PAGE_SIZE-1))
 
