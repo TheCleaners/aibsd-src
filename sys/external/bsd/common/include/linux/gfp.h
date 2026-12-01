@@ -62,6 +62,16 @@ typedef int gfp_t;
 #define	__GFP_RECLAIMABLE	__BIT(10)
 #define	__GFP_WAIT		__BIT(11)
 #define	__GFP_ZERO		__BIT(12)
+#define	__GFP_RETRY_MAYFAIL	__BIT(13)
+#define	__GFP_KSWAPD_RECLAIM	__BIT(14)
+#define	__GFP_NOMEMALLOC	__BIT(15)
+#define	__GFP_THISNODE		__BIT(16)
+#define	__GFP_MOVABLE		__BIT(17)
+#define	__GFP_ACCOUNT		__BIT(18)
+
+/* Linux's "may sleep to reclaim" is our __GFP_WAIT.  */
+#define	__GFP_DIRECT_RECLAIM	__GFP_WAIT
+#define	__GFP_RECLAIM		(__GFP_DIRECT_RECLAIM | __GFP_KSWAPD_RECLAIM)
 
 /*
  * XXX Linux sez nobody should be using this in new code.  We never
@@ -70,11 +80,11 @@ typedef int gfp_t;
 #define	__GFP_NOFAIL		0
 
 /*
- * Pretend these are the same.  __GFP_RETRY_MAYFAIL is supposed to do
- * more than just __GFP_NORETRY, but should not hang forever like
- * __GFP_WAIT.
+ * __GFP_NORETRY: one attempt, do not wait.  __GFP_RETRY_MAYFAIL: wait
+ * for reclaim while it can still free memory, then fail rather than
+ * wait forever (alloc_pages); kmalloc treats it as a sleeping
+ * allocation, since kmem(9) has no bounded wait.
  */
-#define	__GFP_RETRY_MAYFAIL	__GFP_NORETRY
 
 struct page;
 
@@ -85,6 +95,6 @@ gfpflags_allow_blocking(gfp_t gfp)
 }
 
 /* No memory cgroups: accounted allocations are ordinary ones.  */
-#define	GFP_KERNEL_ACCOUNT	GFP_KERNEL
+#define	GFP_KERNEL_ACCOUNT	(GFP_KERNEL | __GFP_ACCOUNT)
 
 #endif	/* _LINUX_GFP_H_ */

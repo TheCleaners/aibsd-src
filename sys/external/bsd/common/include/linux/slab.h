@@ -51,41 +51,19 @@ struct linux_malloc {
 	size_t	lm_size;
 } __aligned(ALIGNBYTES + 1);
 
+/*
+ * kmem(9) knows only "may sleep" or not.  Everything else in gfp is a
+ * hint (zeroing is done by the caller): __GFP_NORETRY means one attempt,
+ * so no sleeping; __GFP_RETRY_MAYFAIL sleeps, as kmem(9) cannot bound a
+ * wait.
+ */
 static inline int
 linux_gfp_to_kmem(gfp_t gfp)
 {
-	int flags = 0;
 
-	/* This has no meaning to us.  */
-	gfp &= ~__GFP_NOWARN;
-	gfp &= ~__GFP_RECLAIMABLE;
-
-	/* Pretend this was the same as not passing __GFP_WAIT.  */
-	if (ISSET(gfp, __GFP_NORETRY)) {
-		gfp &= ~__GFP_NORETRY;
-		gfp &= ~__GFP_WAIT;
-	}
-
-	if (ISSET(gfp, __GFP_ZERO)) {
-		gfp &= ~__GFP_ZERO;
-	}
-
-	/*
-	 * XXX Handle other cases as they arise -- prefer to fail early
-	 * rather than allocate memory without respecting parameters we
-	 * don't understand.
-	 */
-	KASSERT((gfp == GFP_ATOMIC) || (gfp == GFP_NOWAIT) ||
-	    ((gfp & ~__GFP_WAIT) == (GFP_KERNEL & ~__GFP_WAIT)));
-
-	if (ISSET(gfp, __GFP_WAIT)) {
-		flags |= KM_SLEEP;
-		gfp &= ~__GFP_WAIT;
-	} else {
-		flags |= KM_NOSLEEP;
-	}
-
-	return flags;
+	if (ISSET(gfp, __GFP_WAIT) && !ISSET(gfp, __GFP_NORETRY))
+		return KM_SLEEP;
+	return KM_NOSLEEP;
 }
 
 /*
