@@ -80,6 +80,9 @@ TC(misc_static, "DEFINE_MUTEX, DEFINE_SPINLOCK and DEFINE_STATIC_SRCU "
 TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
     "ida_alloc_min, pseudo-fs pins, hrtimer expiry, strtomem_pad")
 
+TC(misc_initcalls, "initcalls run per module by level; module_exit "
+    "undoes; a failed init unwinds without its own exit")
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -87,6 +90,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_lists);
 	ATF_TP_ADD_TC(tp, misc_static);
 	ATF_TP_ADD_TC(tp, misc_small);
+	ATF_TP_ADD_TC(tp, misc_initcalls);
 
 	return atf_no_error();
 }

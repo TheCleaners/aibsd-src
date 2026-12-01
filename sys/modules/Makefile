@@ -382,7 +382,6 @@ SUBDIR+=	drmkms_ttm
     ${MACHINE_ARCH} == "x86_64"
 SUBDIR+=	drm
 SUBDIR+=	compat_linux
-SUBDIR+=	drmkms_agp
 SUBDIR+=	i915drm
 SUBDIR+=	i915drmkms
 #

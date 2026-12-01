@@ -39,6 +39,8 @@ SRCS+=		linux_dma_fence_test.c
 SRCS+=		linux_dma_resv_test.c
 SRCS+=		linux_sched_test.c
 SRCS+=		linux_misc_test.c
+SRCS+=		linux_initcall_test.c
+SRCS+=		linux_initcall_fail_test.c
 SRCS+=		linux_device_test.c
 SRCS+=		linux_file_test.c
 SRCS+=		linux_dma_buf_test.c
@@ -47,6 +49,7 @@ SRCS+=		linux_srcu.c
 # Same include order as files.drmkms_linux.
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/include
+CPPFLAGS+=	-DKBUILD_MODNAME_ID=drm_linux_test
 
 .include "${RUMPTOP}/Makefile.rump"
 .include <bsd.lib.mk>

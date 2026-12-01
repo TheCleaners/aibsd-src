@@ -4,6 +4,7 @@ define	drmkms_linux: i2cexec, i2c_bitbang
 
 makeoptions 	drmkms_linux	"CPPFLAGS.drmkms_linux"+="-I$S/external/bsd/common/include"
 makeoptions 	drmkms_linux	"CPPFLAGS.drmkms_linux"+="-I$S/external/bsd/drm2/include"
+makeoptions 	drmkms_linux	"CPPFLAGS.drmkms_linux"+="-DKBUILD_MODNAME_ID=drmkms_linux"
 
 file	external/bsd/drm2/linux/linux_acpi.c		drmkms_linux & acpi
 file	external/bsd/drm2/linux/linux_atomic64.c	drmkms_linux

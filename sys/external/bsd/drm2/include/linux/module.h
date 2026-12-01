@@ -43,9 +43,6 @@
 #include <linux/rbtree.h>
 #include <linux/stringify.h>
 
-#define	module_init(INIT)
-#define	module_exit(EXIT)
-
 #define	MODULE_AUTHOR(AUTHOR)
 #define	MODULE_DESCRIPTION(DESCRIPTION)
 #define	MODULE_DEVICE_TABLE(DESCRIPTION, IDLIST)
@@ -63,7 +60,6 @@
 #define	MODULE_SOFTDEP(DEP)
 
 #define	THIS_MODULE	0
-#define	KBUILD_MODNAME	__file__
 
 #define	__MODULE_STRING(x)	__STRING(x)
 

@@ -16,6 +16,7 @@ CPPFLAGS+=	-I${S}/external/bsd/drm2/include
 
 # XXX Kludge!
 CPPFLAGS+=	-DDIAGNOSTIC
+CPPFLAGS+=	-DKBUILD_MODNAME_ID=${KMOD}
 
 KMOD=	drmkms_linux
 

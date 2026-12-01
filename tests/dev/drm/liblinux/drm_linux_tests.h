@@ -30,6 +30,7 @@
 	X(drm_linux_test_misc_lists)					      \
 	X(drm_linux_test_misc_static)					      \
 	X(drm_linux_test_misc_small)					      \
+	X(drm_linux_test_misc_initcalls)				      \
 	X(drm_linux_test_device_lifetime)				      \
 	X(drm_linux_test_device_devres)					      \
 	X(drm_linux_test_device_sysfs)					      \

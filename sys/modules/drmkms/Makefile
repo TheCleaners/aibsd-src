@@ -14,7 +14,6 @@ MKLDSCRIPT=yes
 .PATH:	${S}/external/bsd/drm2/dist/drm/scheduler
 
 # NetBSD additions.
-SRCS+=	drm_agp_hook.c
 SRCS+=	drm_cdevsw.c
 SRCS+=	drm_gem_vm.c
 SRCS+=	drm_module.c
@@ -47,7 +46,6 @@ COPTS.drm_modes.c+=		-Wno-shadow
 # GPU scheduler is separatd out into drmkms_sched.kmod
 
 # Upstream source files.
-#SRCS+=	drm_agpsupport.c
 SRCS+=	drm_atomic.c
 SRCS+=	drm_atomic_helper.c
 SRCS+=	drm_atomic_state_helper.c

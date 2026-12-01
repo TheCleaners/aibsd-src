@@ -51,6 +51,7 @@ elifdef alpha
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-Ualpha"
 endif
 
+makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DKBUILD_MODNAME_ID=drmkms"
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_BACKLIGHT_CLASS_DEVICE=0"
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_BACKLIGHT_CLASS_DEVICE_MODULE=0"
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_DRM_CLIENT=1"
@@ -64,7 +65,6 @@ makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_PCI=1"
 makeoptions	drmkms	"CWARNFLAGS.drmkms"+="-Wno-missing-field-initializers"
 
 # NetBSD additions.
-file	external/bsd/drm2/drm/drm_agp_hook.c		drmkms
 file	external/bsd/drm2/drm/drm_cdevsw.c		drmkms
 file	external/bsd/drm2/drm/drm_gem_vm.c		drmkms
 file	external/bsd/drm2/drm/drm_module.c		drmkms
