@@ -47,6 +47,8 @@
 #define	rcu_access_pointer(P) 	atomic_load_relaxed(&(P))
 
 #define	rcu_dereference_raw	rcu_dereference
+/* The condition is a lockdep annotation; there is no lockdep.  */
+#define	rcu_dereference_check(P, C)	rcu_dereference(P)
 
 #define	rcu_dereference_protected(P, C) ({				      \
 	WARN_ON(!(C));							      \

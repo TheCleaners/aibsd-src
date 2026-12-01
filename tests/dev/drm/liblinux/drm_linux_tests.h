@@ -24,7 +24,10 @@
 	X(drm_linux_test_resv_stress)					      \
 	X(drm_linux_test_task_current)					      \
 	X(drm_linux_test_task_kthread)					      \
-	X(drm_linux_test_task_pid)
+	X(drm_linux_test_task_pid)					      \
+	X(drm_linux_test_misc_strings)					      \
+	X(drm_linux_test_misc_lists)					      \
+	X(drm_linux_test_misc_static)
 
 /* Kernel side: the functions; ATF side: their rump names.  */
 #ifdef _KERNEL

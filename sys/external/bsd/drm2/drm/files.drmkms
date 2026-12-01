@@ -29,6 +29,9 @@ makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/drm2/dist/include/uapi
 
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-D__KERNEL__"
 
+# Like Kbuild: compiler attributes available everywhere without includes.
+makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/common/include/linux/compiler_types.h"
+
 ifdef i386
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86"
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86_PAT"

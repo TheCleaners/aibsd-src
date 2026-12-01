@@ -299,6 +299,28 @@ list_del_init(struct list_head *node)
 #define	list_prev_entry(ENTRY, FIELD)					\
 	list_entry(list_prev(&(ENTRY)->FIELD), typeof(*(ENTRY)), FIELD)
 
+/*
+ * list_cut_before(list, head, entry): move the entries of head before
+ * entry (not including it) to list, which must be empty.  If entry is
+ * head itself, move all of them.
+ */
+static inline void
+list_cut_before(struct list_head *list, struct list_head *head,
+    struct list_head *entry)
+{
+
+	if (head->next == entry) {
+		INIT_LIST_HEAD(list);
+		return;
+	}
+	list->next = head->next;
+	list->next->prev = list;
+	list->prev = entry->prev;
+	list->prev->next = list;
+	head->next = entry;
+	entry->prev = head;
+}
+
 #define	list_for_each(VAR, HEAD)					\
 	for ((VAR) = list_first((HEAD));				\
 		(VAR) != (HEAD);					\

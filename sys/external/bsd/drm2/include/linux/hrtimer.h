@@ -61,6 +61,7 @@ enum hrtimer_restart {
 #define	hrtimer_active		linux_hrtimer_active
 #define	hrtimer_add_expires_ns	linux_hrtimer_add_expires_ns
 #define	hrtimer_cancel		linux_hrtimer_cancel
+#define	hrtimer_try_to_cancel	linux_hrtimer_try_to_cancel
 #define	hrtimer_forward		linux_hrtimer_forward
 #define	hrtimer_forward_now	linux_hrtimer_forward_now
 #define	hrtimer_init		linux_hrtimer_init
@@ -69,6 +70,18 @@ enum hrtimer_restart {
 #define	hrtimer_start_range_ns	linux_hrtimer_start_range_ns
 
 void hrtimer_init(struct hrtimer *, clockid_t, enum hrtimer_mode);
+int hrtimer_try_to_cancel(struct hrtimer *);
+
+/* Linux 6.13+: init and set the callback in one.  */
+static inline void
+hrtimer_setup(struct hrtimer *timer,
+    enum hrtimer_restart (*function)(struct hrtimer *), clockid_t clock,
+    enum hrtimer_mode mode)
+{
+
+	hrtimer_init(timer, clock, mode);
+	timer->function = function;
+}
 void hrtimer_set_expires(struct hrtimer *, ktime_t);
 void hrtimer_add_expires_ns(struct hrtimer *, uint64_t);
 void hrtimer_start(struct hrtimer *, ktime_t, enum hrtimer_mode);

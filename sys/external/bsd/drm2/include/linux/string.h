@@ -36,7 +36,10 @@
 #include <sys/cdefs.h>
 #include <sys/errno.h>
 #include <sys/null.h>
+#include <sys/systm.h>
 
+#include <linux/compiler.h>
+#include <linux/err.h>
 #include <linux/slab.h>
 
 static inline void *
@@ -95,7 +98,7 @@ kstrdup(const char *src, gfp_t gfp)
 }
 
 static inline ssize_t
-strscpy(char *dst, const char *src, size_t dstsize)
+__strscpy(char *dst, const char *src, size_t dstsize)
 {
 	size_t n = dstsize;
 
@@ -117,14 +120,81 @@ strscpy(char *dst, const char *src, size_t dstsize)
 
 /* strscpy, then zero the rest of DST so no stale bytes leak out.  */
 static inline ssize_t
-strscpy_pad(char *dst, const char *src, size_t dstsize)
+__strscpy_pad(char *dst, const char *src, size_t dstsize)
 {
-	ssize_t ret = strscpy(dst, src, dstsize);
+	ssize_t ret = __strscpy(dst, src, dstsize);
 	size_t len = (ret < 0) ? (dstsize ? dstsize - 1 : 0) : (size_t)ret;
 
 	if (dstsize > len + 1)
 		memset(dst + len + 1, 0, dstsize - len - 1);
 	return ret;
+}
+
+/*
+ * strscpy(dst, src[, size]): without a size (Linux 6.8+), dst must be
+ * an array and its size is used.
+ */
+#define	__strscpy_array(dst, src)					      \
+	__strscpy((dst), (src), sizeof(dst) + __must_be_array(dst))
+#define	__strscpy_sel(_1, _2, _3, NAME, ...)	NAME
+#define	strscpy(...)							      \
+	__strscpy_sel(__VA_ARGS__, __strscpy, __strscpy_array, x)(__VA_ARGS__)
+#define	__strscpy_pad_array(dst, src)					      \
+	__strscpy_pad((dst), (src), sizeof(dst) + __must_be_array(dst))
+#define	strscpy_pad(...)						      \
+	__strscpy_sel(__VA_ARGS__, __strscpy_pad, __strscpy_pad_array,	      \
+	    x)(__VA_ARGS__)
+
+/* The first c in the first count bytes of s, or NULL.  */
+static inline char *
+strnchr(const char *s, size_t count, int c)
+{
+
+	for (; count-- && *s != '\0'; s++) {
+		if (*s == (char)c)
+			return __UNCONST(s);
+	}
+	return NULL;
+}
+
+/*
+ * memdup_user(ubuf, len), memdup_user_nul(ubuf, len): a kmalloc'd copy
+ * of len bytes from user space, the second NUL-terminated; an
+ * ERR_PTR on failure.
+ */
+static inline void *
+memdup_user(const void *ubuf, size_t len)
+{
+	void *buf;
+	int error;
+
+	buf = kmalloc(len, GFP_KERNEL);
+	if (buf == NULL)
+		return ERR_PTR(-ENOMEM);
+	if ((error = copyin(ubuf, buf, len)) != 0) {
+		kfree(buf);
+		return ERR_PTR(-error);
+	}
+	return buf;
+}
+
+static inline char *
+memdup_user_nul(const void *ubuf, size_t len)
+{
+	char *buf;
+	int error;
+
+	if (len == SIZE_MAX)
+		return ERR_PTR(-ENOMEM);
+	buf = kmalloc(len + 1, GFP_KERNEL);
+	if (buf == NULL)
+		return ERR_PTR(-ENOMEM);
+	if ((error = copyin(ubuf, buf, len)) != 0) {
+		kfree(buf);
+		return ERR_PTR(-error);
+	}
+	buf[len] = '\0';
+	return buf;
 }
 
 static inline void *

@@ -36,6 +36,7 @@
 #include <sys/stdbool.h>
 
 #include <linux/kernel.h>	/* container_of */
+#include <linux/list.h>
 #include <linux/stringify.h>
 
 #define	INIT_DELAYED_WORK		linux_INIT_DELAYED_WORK
@@ -80,6 +81,9 @@ struct work_struct {
 
 struct delayed_work {
 	struct work_struct		work; /* Linux API name */
+	struct {
+		unsigned long		expires; /* in ticks, while pending */
+	}				timer;	/* Linux API name */
 	struct callout			dw_callout;
 	TAILQ_ENTRY(delayed_work)	dw_entry;
 	int				dw_resched;

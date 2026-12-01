@@ -103,4 +103,9 @@ lockdep_set_subclass(void *m, unsigned subclass)
 {
 }
 
+/* Lock-ordering annotations with no lockdep: nothing to check.  */
+#ifndef lockdep_assert_none_held_once
+#define	lockdep_assert_none_held_once()	do {} while (0)
+#endif
+
 #endif	/* _LINUX_LOCKDEP_H_ */

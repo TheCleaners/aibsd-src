@@ -30,6 +30,8 @@ SRCS+=		linux_xarray_test.c
 SRCS+=		linux_dma_fence_test.c
 SRCS+=		linux_dma_resv_test.c
 SRCS+=		linux_sched_test.c
+SRCS+=		linux_misc_test.c
+SRCS+=		linux_srcu.c
 
 # Same include order as files.drmkms_linux.
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include

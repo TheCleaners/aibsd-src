@@ -263,4 +263,11 @@ _atomic_dec_and_lock_irqsave(atomic_t *atomic, spinlock_t *lock,
 	return false;
 }
 
+/* Statically defined spin locks; see <linux/static_init_netbsd.h>.  */
+#include <linux/static_init_netbsd.h>
+#define	DEFINE_SPINLOCK(name)						      \
+	spinlock_t name							      \
+	__LINUX_STATIC_INIT(name, spin_lock_init, spin_lock_destroy)
+#define	DEFINE_RAW_SPINLOCK(name)	DEFINE_SPINLOCK(name)
+
 #endif  /* _LINUX_SPINLOCK_H_ */

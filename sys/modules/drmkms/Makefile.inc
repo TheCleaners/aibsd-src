@@ -20,6 +20,9 @@ CPPFLAGS+=	-I${S}/external/bsd/drm2/dist/include/uapi
 
 CPPFLAGS+=	-D__KERNEL__
 
+# Like Kbuild: compiler attributes available everywhere without includes.
+CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/compiler_types.h
+
 .if ${MACHINE_ARCH} == "i386"
 CPPFLAGS+=	-DCONFIG_X86
 CPPFLAGS+=	-DCONFIG_X86_PAT

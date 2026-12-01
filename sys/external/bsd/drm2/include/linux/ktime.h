@@ -231,6 +231,12 @@ ktime_after(ktime_t a, ktime_t b)
 	return ktime_to_ns(a) > ktime_to_ns(b);
 }
 
+static inline bool
+ktime_before(ktime_t a, ktime_t b)
+{
+	return ktime_to_ns(a) < ktime_to_ns(b);
+}
+
 static inline time_t
 ktime_get_real_seconds(void)
 {

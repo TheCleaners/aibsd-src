@@ -114,6 +114,25 @@ hrtimer_start_range_ns(struct hrtimer *hrt, ktime_t expires, uint64_t range_ns,
 	_hrtimer_schedule(hrt);
 }
 
+/*
+ * hrtimer_try_to_cancel(hrt)
+ *
+ *	Cancel hrt without waiting: 1 if it was pending and is now
+ *	stopped, 0 if it was not scheduled, -1 if it had fired already
+ *	and its callback may still be running.  (NetBSD cannot tell a
+ *	running callback from a finished one here, so -1 is the
+ *	conservative answer; callers loop on hrtimer_active.)
+ */
+int
+hrtimer_try_to_cancel(struct hrtimer *hrt)
+{
+	bool pending = callout_pending(&hrt->hrt_ch);
+
+	if (callout_stop(&hrt->hrt_ch))
+		return -1;
+	return pending ? 1 : 0;
+}
+
 int
 hrtimer_cancel(struct hrtimer *hrt)
 {

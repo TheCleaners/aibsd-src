@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_work.c,v 1.61 2022/04/09 23:43:31 riastradh Ex
 #include <sys/condvar.h>
 #include <sys/errno.h>
 #include <sys/kmem.h>
+#include <sys/kernel.h>
 #include <sys/kthread.h>
 #include <sys/lwp.h>
 #include <sys/mutex.h>
@@ -135,6 +136,18 @@ atomic_cas_uintptr(volatile uintptr_t *p, uintptr_t old, uintptr_t new)
 	return (uintptr_t)atomic_cas_ptr(p, (void *)old, (void *)new);
 }
 
+
+/*
+ * Arm dw's callout ticks from now, and record when it will fire where
+ * Linux code looks for it (dw->timer.expires).
+ */
+static void
+dw_callout_schedule(struct delayed_work *dw, int ticks)
+{
+
+	dw->timer.expires = getticks() + (unsigned long)ticks;
+	callout_schedule(&dw->dw_callout, ticks);
+}
 /*
  * linux_workqueue_init()
  *
@@ -508,7 +521,7 @@ linux_workqueue_timeout(void *cookie)
 		break;
 	case DELAYED_WORK_RESCHEDULED:
 		KASSERT(dw->dw_resched >= 0);
-		callout_schedule(&dw->dw_callout, dw->dw_resched);
+		dw_callout_schedule(dw, dw->dw_resched);
 		dw->dw_state = DELAYED_WORK_SCHEDULED;
 		dw->dw_resched = -1;
 		break;
@@ -993,7 +1006,7 @@ queue_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 			 * after a delay.
 			 */
 			dw_callout_init(wq, dw);
-			callout_schedule(&dw->dw_callout, MIN(INT_MAX, ticks));
+			dw_callout_schedule(dw, MIN(INT_MAX, ticks));
 			SDT_PROBE3(sdt, linux, work, schedule,  dw, wq, ticks);
 		}
 		newly_queued = true;
@@ -1070,7 +1083,7 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 			 * after a delay.
 			 */
 			dw_callout_init(wq, dw);
-			callout_schedule(&dw->dw_callout, MIN(INT_MAX, ticks));
+			dw_callout_schedule(dw, MIN(INT_MAX, ticks));
 			SDT_PROBE3(sdt, linux, work, schedule,  dw, wq, ticks);
 		}
 		timer_modified = false;
@@ -1090,7 +1103,7 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 				TAILQ_REMOVE(&wq->wq_dqueue, &dw->work,
 				    work_entry);
 				dw_callout_init(wq, dw);
-				callout_schedule(&dw->dw_callout,
+				dw_callout_schedule(dw,
 				    MIN(INT_MAX, ticks));
 				SDT_PROBE2(sdt, linux, work, cancel,
 				    &dw->work, wq);
@@ -1150,7 +1163,7 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 					 * Reschedule the callout.  No
 					 * state change.
 					 */
-					callout_schedule(&dw->dw_callout,
+					dw_callout_schedule(dw,
 					    MIN(INT_MAX, ticks));
 					SDT_PROBE2(sdt, linux, work, cancel,
 					    &dw->work, wq);

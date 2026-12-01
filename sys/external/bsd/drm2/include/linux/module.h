@@ -38,6 +38,7 @@
 #include <sys/cdefs.h>
 
 #include <linux/export.h>
+#include <linux/init.h>
 #include <linux/moduleparam.h>
 #include <linux/rbtree.h>
 #include <linux/stringify.h>
@@ -51,6 +52,10 @@
 #define	MODULE_FIRMWARE(FIRMWARE)
 #define	MODULE_LICENSE(LICENSE)
 #define	MODULE_VERSION(VERSION)
+#define	MODULE_ALIAS(ALIAS)
+#define	MODULE_IMPORT_NS(NS)		/* symbol namespaces: none */
+#define	MODULE_INFO(TAG, INFO)
+#define	MODULE_SOFTDEP(DEP)
 
 #define	THIS_MODULE	0
 #define	KBUILD_MODNAME	__file__

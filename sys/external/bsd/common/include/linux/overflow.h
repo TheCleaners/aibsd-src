@@ -84,4 +84,29 @@ __struct_size(size_t basesize, size_t elemsize, size_t nelem)
 	__struct_size(sizeof(*(p)), sizeof((p)->member[0]), (n));	      \
 })
 
+/*
+ * Whether [start, start + size) does not fit in [0, max): start is at
+ * or past max, or size more than what remains.  Without wrapping.
+ */
+#define	range_overflows(start, size, max) ({				      \
+	__typeof__(start) __ro_start = (start);				      \
+	__typeof__(size) __ro_size = (size);				      \
+	__typeof__(max) __ro_max = (max);				      \
+	(void)(&__ro_start == &__ro_size);				      \
+	(void)(&__ro_start == &__ro_max);				      \
+	__ro_start >= __ro_max || __ro_size > __ro_max - __ro_start;	      \
+})
+#define	range_overflows_t(type, start, size, max)			      \
+	range_overflows((type)(start), (type)(size), (type)(max))
+#define	range_end_overflows(start, size, max) ({			      \
+	__typeof__(start) __reo_start = (start);			      \
+	__typeof__(size) __reo_size = (size);				      \
+	__typeof__(max) __reo_max = (max);				      \
+	(void)(&__reo_start == &__reo_size);				      \
+	(void)(&__reo_start == &__reo_max);				      \
+	__reo_start > __reo_max || __reo_size > __reo_max - __reo_start;	      \
+})
+#define	range_end_overflows_t(type, start, size, max)			      \
+	range_end_overflows((type)(start), (type)(size), (type)(max))
+
 #endif  /* _LINUX_OVERFLOW_H_ */

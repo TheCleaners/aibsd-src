@@ -32,4 +32,17 @@
 #ifndef _ASM_IOCTL_H_
 #define _ASM_IOCTL_H_
 
+#include <sys/ioccom.h>
+
+/*
+ * Taking ioctl commands apart.  NetBSD's encoding differs from Linux's
+ * in the direction and size fields, but both keep the command number
+ * in the low 8 bits and the group (type) in the next 8.
+ */
+#define	_IOC_NRBITS	8
+#define	_IOC_TYPEBITS	8
+#define	_IOC_NR(cmd)	((cmd) & 0xff)
+#define	_IOC_TYPE(cmd)	IOCGROUP(cmd)
+#define	_IOC_SIZE(cmd)	IOCPARM_LEN(cmd)
+
 #endif  /* _ASM_IOCTL_H_ */

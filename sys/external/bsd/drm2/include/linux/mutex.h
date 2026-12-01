@@ -161,4 +161,10 @@ mutex_trylock_recursive(struct mutex *mutex)
 
 DEFINE_GUARD(mutex, struct mutex *, mutex_lock(_T), mutex_unlock(_T))
 
+/* Statically defined mutexes; see <linux/static_init_netbsd.h>.  */
+#include <linux/static_init_netbsd.h>
+#define	DEFINE_MUTEX(name)						      \
+	struct mutex name						      \
+	__LINUX_STATIC_INIT(name, linux_mutex_init, linux_mutex_destroy)
+
 #endif  /* _LINUX_MUTEX_H_ */

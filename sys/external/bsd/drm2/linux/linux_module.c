@@ -45,6 +45,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/irq_work.h>
 #include <linux/kthread.h>
 #include <linux/sched.h>
+#include <linux/static_init_netbsd.h>
 #include <linux/mutex.h>
 #include <linux/rcupdate.h>
 #include <linux/tasklet.h>
@@ -57,6 +58,9 @@ static int
 linux_init(void)
 {
 	int error;
+
+	/* Statically defined objects first: any code may use them.  */
+	LINUX_STATIC_INIT_RUN();
 
 	error = linux_idr_module_init();
 	if (error) {
@@ -135,7 +139,8 @@ fail4:	linux_workqueue_fini();
 fail3:	linux_rcu_gc_fini();
 fail2:	linux_kmap_fini();
 fail1:	linux_idr_module_fini();
-fail0:	return error;
+fail0:	LINUX_STATIC_FINI_RUN();
+	return error;
 }
 
 int	linux_guarantee_initialized(void); /* XXX */
@@ -167,6 +172,7 @@ linux_fini(void)
 	linux_rcu_gc_fini();
 	linux_kmap_fini();
 	linux_idr_module_fini();
+	LINUX_STATIC_FINI_RUN();
 }
 
 static int

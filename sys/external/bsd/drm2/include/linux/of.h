@@ -43,6 +43,13 @@
  */
 
 struct device_node;
+
+/* A graph endpoint (port and endpoint number).  No device tree here.  */
+struct of_endpoint {
+	unsigned int			port;
+	unsigned int			id;
+	const struct device_node	*local_node;
+};
 struct property;
 
 static inline struct device_node *

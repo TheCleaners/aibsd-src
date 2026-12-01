@@ -67,4 +67,17 @@ void	srcu_read_unlock(struct srcu_struct *, int);
 void	synchronize_srcu(struct srcu_struct *);
 void	synchronize_srcu_expedited(struct srcu_struct *);
 
+/* Statically defined SRCU domains; see <linux/static_init_netbsd.h>.  */
+#include <linux/static_init_netbsd.h>
+static inline void
+__srcu_init_static(struct srcu_struct *srcu)
+{
+
+	_init_srcu_struct(srcu, "srcu");
+}
+#define	DEFINE_SRCU(name)						      \
+	struct srcu_struct name						      \
+	__LINUX_STATIC_INIT(name, __srcu_init_static, cleanup_srcu_struct)
+#define	DEFINE_STATIC_SRCU(name)	static DEFINE_SRCU(name)
+
 #endif	/* _LINUX_SRCU_H_ */

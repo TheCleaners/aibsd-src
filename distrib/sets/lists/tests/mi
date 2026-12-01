@@ -1526,6 +1526,7 @@
 ./usr/tests/dev/drm/Kyuafile				tests-fs-tests		atf,rump,kyua
 ./usr/tests/dev/drm/t_linux_dma_fence			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_linux_dma_resv			tests-fs-tests		atf,rump
+./usr/tests/dev/drm/t_linux_misc			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_linux_rbtree			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_linux_task			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_linux_xarray			tests-fs-tests		atf,rump

@@ -48,6 +48,13 @@
 #include <linux/pm.h>
 #include <linux/module.h>
 
+/*
+ * Linux code gets these through device.h's long include chains (e.g.
+ * kobject.h, bitmap.h); ours are short.
+ */
+#include <linux/seq_file.h>
+#include <linux/string.h>
+
 #define	dev_crit(DEV, FMT, ...)	do {					      \
 	if (DEV)							      \
 		aprint_error_dev((DEV), "critical: " FMT, ##__VA_ARGS__);     \

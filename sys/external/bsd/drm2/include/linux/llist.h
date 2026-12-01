@@ -43,6 +43,21 @@ struct llist_node {
 	struct llist_node	*next;
 };
 
+/* A node points to itself while on no list (Linux 6.x).  */
+static inline void
+init_llist_node(struct llist_node *node)
+{
+
+	node->next = node;
+}
+
+static inline bool
+llist_on_list(const struct llist_node *node)
+{
+
+	return node->next != node;
+}
+
 static inline void
 init_llist_head(struct llist_head *head)
 {

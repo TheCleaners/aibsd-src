@@ -35,6 +35,37 @@
 #include <linux/capability.h>
 #include <linux/string.h>
 
-struct seq_file;
+/*
+ * seq_file is how Linux writes debugfs and procfs files, which NetBSD
+ * does not have: the structure exists for code that is compiled but
+ * never handed one, and output goes nowhere.
+ */
+struct seq_file {
+	void	*private;
+};
+
+static inline void
+seq_puts(struct seq_file *m, const char *s)
+{
+	(void)m; (void)s;
+}
+
+static inline void
+seq_putc(struct seq_file *m, char c)
+{
+	(void)m; (void)c;
+}
+
+static inline void
+seq_write(struct seq_file *m, const void *data, size_t len)
+{
+	(void)m; (void)data; (void)len;
+}
+
+static inline void __printflike(2, 3)
+seq_printf(struct seq_file *m, const char *fmt, ...)
+{
+	(void)m; (void)fmt;
+}
 
 #endif  /* _LINUX_SEQ_FILE_H_ */

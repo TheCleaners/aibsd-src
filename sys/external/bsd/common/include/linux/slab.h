@@ -32,6 +32,7 @@
 #ifndef _LINUX_SLAB_H_
 #define _LINUX_SLAB_H_
 
+#include <sys/param.h>
 #include <sys/kmem.h>
 
 #include <machine/limits.h>
@@ -43,6 +44,8 @@
 #include <linux/rcupdate.h>
 
 #define	ARCH_KMALLOC_MINALIGN	4 /* XXX ??? */
+/* Alignment that keeps a kmalloc'd object alone in its cache lines.  */
+#define	ARCH_DMA_MINALIGN	COHERENCY_UNIT
 
 struct linux_malloc {
 	size_t	lm_size;

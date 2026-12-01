@@ -81,11 +81,19 @@
 	smp_mb();							      \
 } while (0)
 
-#define	smp_store_release(X, V)	do {					      \
-	typeof(X) __smp_store_release_tmp = (V);			      \
+/* Store V through pointer P, ordered after all earlier memory accesses. */
+#define	smp_store_release(P, V)	do {					      \
+	typeof(*(P)) __smp_store_release_tmp = (V);			      \
 	membar_release();						      \
-	(X) = __write_once_tmp;						      \
+	WRITE_ONCE(*(P), __smp_store_release_tmp);			      \
 } while (0)
+
+/* Load through pointer P, ordered before all later memory accesses.  */
+#define	smp_load_acquire(P)	({					      \
+	typeof(*(P)) __smp_load_acquire_tmp = READ_ONCE(*(P));		      \
+	membar_acquire();						      \
+	__smp_load_acquire_tmp;						      \
+})
 
 /* Character array not necessarily NUL-terminated (silences GCC).  */
 #ifndef	__nonstring
