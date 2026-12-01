@@ -32,6 +32,8 @@
 #ifndef _LINUX_MM_TYPES_H_
 #define _LINUX_MM_TYPES_H_
 
+#include <linux/file_netbsd.h>	/* struct file is Linux's */
+
 #include <sys/types.h>		/* for uvm_page.h */
 
 #include <uvm/uvm_page.h>	/* XXX don't expose this */

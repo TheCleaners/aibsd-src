@@ -47,6 +47,7 @@
 #include <sys/param.h>
 #include <sys/atomic.h>
 #include <sys/file.h>
+#include <sys/queue.h>
 #include <sys/select.h>
 
 #include <linux/capability.h>
@@ -83,6 +84,7 @@ typedef unsigned int fop_flags_t;
  * Not a real file system.  A shmem file's pages live in a UVM anonymous
  * object (a_obj), which the inode holds; see linux_shmem.c.
  */
+struct linux_vma;
 struct uvm_object;
 
 struct address_space {
@@ -91,6 +93,7 @@ struct address_space {
 	struct uvm_object	*a_obj;		/* shmem: the pages */
 	gfp_t			a_gfp;		/* mapping_gfp_mask */
 	unsigned long		a_flags;	/* AS_* */
+	LIST_HEAD(, linux_vma)	a_vmas;		/* mmaps; linux_mmap.c */
 };
 
 struct inode {

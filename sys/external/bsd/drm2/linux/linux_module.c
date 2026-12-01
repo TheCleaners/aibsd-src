@@ -40,6 +40,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/atomic.h>
 #include <linux/dma-fence.h>
 #include <linux/highmem.h>
+#include <linux/mm.h>
 #include <linux/vmalloc.h>
 #include <linux/idr.h>
 #include <linux/io.h>
@@ -129,6 +130,7 @@ linux_init(void)
 	linux_dma_fences_init();
 	linux_file_init();
 	linux_page_init();
+	linux_mmap_init();
 
 	return 0;
 
@@ -164,6 +166,7 @@ static void
 linux_fini(void)
 {
 
+	linux_mmap_fini();
 	linux_page_fini();
 	linux_file_fini();
 	linux_dma_fences_fini();

@@ -50,7 +50,6 @@ SRCS+=	linux_page.c
 SRCS+=	linux_shmem.c
 SRCS+=	linux_kthread.c
 SRCS+=	linux_list_sort.c
-SRCS+=	linux_mm.c
 SRCS+=	linux_mmap.c
 SRCS+=	linux_module.c
 SRCS+=	linux_notifier.c

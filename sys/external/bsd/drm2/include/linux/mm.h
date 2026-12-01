@@ -49,10 +49,10 @@ struct file;
 struct address_space;
 
 /*
- * Remove user mappings of [holebegin, holebegin + holelen) of a file's
- * address space (for DRM: the device's mmap offset space), e.g. when
- * TTM moves a buffer.  NOT YET IMPLEMENTED: panics, rather than leave
- * stale mappings behind silently.  See linux_mm.c.
+ * Remove user mappings of [holebegin, holebegin + holelen) (to the end
+ * if holelen is 0) of a file's address space -- for DRM the device's
+ * mmap offset space -- so that the next access faults again, e.g. when
+ * TTM moves a buffer.  linux_mmap.c.
  */
 #define	unmap_mapping_range	linux_unmap_mapping_range
 void	unmap_mapping_range(struct address_space *, loff_t, loff_t, int);
@@ -499,6 +499,9 @@ vmf_insert_pfn_pmd(struct vm_fault *vmf __unused, unsigned long pfn __unused,
 {
 	return VM_FAULT_FALLBACK;
 }
+
+void	linux_mmap_init(void);
+void	linux_mmap_fini(void);
 
 /* For linux_file.c: fo_mmap of a Linux file.  */
 #define	linux_file_mmap		linux_linux_file_mmap

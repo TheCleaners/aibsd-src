@@ -60,6 +60,22 @@
  * Pages entered at mmap time (remap_pfn_range) are recorded and entered
  * at fault time, since there is no address yet.
  *
+ * Revocation.  unmap_mapping_range(mapping, ...) must remove every user
+ * mapping of a range of a file's address space (TTM before it moves a
+ * buffer), as Linux does by walking the VMAs on the mapping.  So each
+ * address_space lists the VMAs mapping it (a_vmas), and each VMA records
+ * where it was faulted in: the process, its vmspace and the faulting
+ * map entry's range (a "span").  Revoking looks those spans up again --
+ * the process must still have that vmspace, the entries there must still
+ * map this VMA's object -- and pmap_removes the range's pages from them.
+ * Spans can be stale (the range unmapped, or split); removing too much
+ * only causes faults.  Nothing is missed: a fault records its span
+ * before entering pages, and drivers serialize faults and revocation of
+ * a buffer with the buffer's lock (TTM: the reservation lock).  This
+ * works for RAM and device memory alike, needing no pv tracking.
+ * Faults in another process's address space (debugger access) are
+ * refused: their span could not be found again.
+ *
  * Copy-on-write (private, writable) mappings: the handlers refuse them,
  * as on Linux; a fault in one is SIGBUS.
  */
@@ -97,11 +113,41 @@ struct linux_vma_remap {
 	pgprot_t	lr_prot;
 };
 
+/* Where a VMA was faulted in.  */
+struct linux_vma_span {
+	SLIST_ENTRY(linux_vma_span) ls_next;
+	pid_t			ls_pid;
+	struct vmspace		*ls_vm;		/* not a reference */
+	vaddr_t			ls_start;
+	vaddr_t			ls_end;
+};
+
 struct linux_vma {
 	struct uvm_object		lv_uobj;	/* first */
 	struct vm_area_struct		lv_vma;
 	SLIST_HEAD(, linux_vma_remap)	lv_remaps;
+
+	/* linux_vma_lock */
+	struct address_space		*lv_mapping;	/* registered on */
+	LIST_ENTRY(linux_vma)		lv_list;	/* a_vmas */
+	SLIST_HEAD(, linux_vma_span)	lv_spans;
 };
+
+static kmutex_t linux_vma_lock;	/* a_vmas lists, spans */
+
+void
+linux_mmap_init(void)
+{
+
+	mutex_init(&linux_vma_lock, MUTEX_DEFAULT, IPL_NONE);
+}
+
+void
+linux_mmap_fini(void)
+{
+
+	mutex_destroy(&linux_vma_lock);
+}
 
 /* The fault in progress on this thread (current->t_vmfault).  */
 struct linux_vmfault {
@@ -167,6 +213,7 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 	lv = kmem_zalloc(sizeof(*lv), KM_SLEEP);
 	uvm_obj_init(&lv->lv_uobj, &linux_vma_pagerops, true, 1);
 	SLIST_INIT(&lv->lv_remaps);
+	SLIST_INIT(&lv->lv_spans);
 	vma = &lv->lv_vma;
 	vma->vm_start = 0;
 	vma->vm_end = round_page(size);
@@ -182,6 +229,14 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 		vma->vm_ops = NULL;	/* a failed mmap is never closed */
 		linux_vma_detach(&lv->lv_uobj);
 		return error;
+	}
+
+	/* The handler may have switched the file (dma-buf): register now.  */
+	if (vma->vm_file->f_mapping != NULL) {
+		mutex_enter(&linux_vma_lock);
+		lv->lv_mapping = vma->vm_file->f_mapping;
+		LIST_INSERT_HEAD(&lv->lv_mapping->a_vmas, lv, lv_list);
+		mutex_exit(&linux_vma_lock);
 	}
 
 	*offp = 0;			/* object offsets = mapping offsets */
@@ -207,6 +262,7 @@ linux_vma_detach(struct uvm_object *uobj)
 {
 	struct linux_vma *lv = uobj_to_lv(uobj);
 	struct linux_vma_remap *lr;
+	struct linux_vma_span *ls;
 
 	/*
 	 * Every reference is a VMA: close it.  (linux_file_mmap's failure
@@ -216,6 +272,15 @@ linux_vma_detach(struct uvm_object *uobj)
 		(*lv->lv_vma.vm_ops->close)(&lv->lv_vma);
 	if (atomic_dec_uint_nv(&uobj->uo_refs) > 0)
 		return;
+	if (lv->lv_mapping != NULL) {
+		mutex_enter(&linux_vma_lock);
+		LIST_REMOVE(lv, lv_list);
+		mutex_exit(&linux_vma_lock);
+	}
+	while ((ls = SLIST_FIRST(&lv->lv_spans)) != NULL) {
+		SLIST_REMOVE_HEAD(&lv->lv_spans, ls_next);
+		kmem_free(ls, sizeof(*ls));
+	}
 	while ((lr = SLIST_FIRST(&lv->lv_remaps)) != NULL) {
 		SLIST_REMOVE_HEAD(&lv->lv_remaps, lr_next);
 		kmem_free(lr, sizeof(*lr));
@@ -387,6 +452,38 @@ linux_vma_remapped(struct linux_vma *lv, unsigned long off, paddr_t *pap,
 	return false;
 }
 
+/* Remember that lv is mapped by entry of the current process.  */
+static void
+linux_vma_record(struct linux_vma *lv, struct vm_map_entry *entry)
+{
+	struct proc *p = curproc;
+	struct linux_vma_span *ls, *new;
+
+	new = kmem_alloc(sizeof(*new), KM_SLEEP);
+	mutex_enter(&linux_vma_lock);
+	SLIST_FOREACH(ls, &lv->lv_spans, ls_next) {
+		if (ls->ls_pid != p->p_pid || ls->ls_vm != p->p_vmspace)
+			continue;
+		if (entry->start > ls->ls_end || entry->end < ls->ls_start)
+			continue;
+		/* Overlapping or adjacent: one span covers both.  */
+		ls->ls_start = MIN(ls->ls_start, entry->start);
+		ls->ls_end = MAX(ls->ls_end, entry->end);
+		break;
+	}
+	if (ls == NULL) {
+		new->ls_pid = p->p_pid;
+		new->ls_vm = p->p_vmspace;
+		new->ls_start = entry->start;
+		new->ls_end = entry->end;
+		SLIST_INSERT_HEAD(&lv->lv_spans, new, ls_next);
+		new = NULL;
+	}
+	mutex_exit(&linux_vma_lock);
+	if (new != NULL)
+		kmem_free(new, sizeof(*new));
+}
+
 static int
 linux_vma_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr,
     struct vm_page **pps, int npages, int centeridx, vm_prot_t access_type,
@@ -410,6 +507,11 @@ linux_vma_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr,
 		uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap, NULL);
 		return EINVAL;			/* SIGBUS */
 	}
+	if (ufi->orig_map != &curproc->p_vmspace->vm_map) {
+		uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap, NULL);
+		return EFAULT;			/* another process's map */
+	}
+	linux_vma_record(lv, ufi->entry);
 
 	off = ufi->entry->offset +
 	    (vaddr + ptoa(centeridx) - ufi->entry->start);
@@ -469,4 +571,125 @@ linux_vma_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr,
 		pmap_update(ufi->orig_map->pmap);
 	uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap, NULL);
 	return error;
+}
+
+/*
+ * Revocation
+ */
+
+struct linux_revoke {
+	pid_t			lr_pid;
+	struct vmspace		*lr_vm;
+	vaddr_t			lr_start, lr_end;	/* span */
+	struct uvm_object	*lr_uobj;
+	voff_t			lr_off, lr_offend;	/* object offsets */
+};
+
+/* Collect what to revoke; returns how many there are (maybe > max).  */
+static size_t
+linux_revoke_collect(struct address_space *mapping, unsigned long first,
+    unsigned long last, struct linux_revoke *lrv, size_t max)
+{
+	struct linux_vma *lv;
+	struct linux_vma_span *ls;
+	size_t n = 0;
+
+	KASSERT(mutex_owned(&linux_vma_lock));
+	LIST_FOREACH(lv, &mapping->a_vmas, lv_list) {
+		const struct vm_area_struct *vma = &lv->lv_vma;
+		unsigned long lo = MAX(first, vma->vm_pgoff);
+		unsigned long hi = MIN(last, vma_end_pgoff(vma));
+
+		if (lo >= hi)
+			continue;
+		SLIST_FOREACH(ls, &lv->lv_spans, ls_next) {
+			if (n < max) {
+				lrv[n].lr_pid = ls->ls_pid;
+				lrv[n].lr_vm = ls->ls_vm;
+				lrv[n].lr_start = ls->ls_start;
+				lrv[n].lr_end = ls->ls_end;
+				lrv[n].lr_uobj = &lv->lv_uobj;
+				lrv[n].lr_off = ptoa((voff_t)(lo - vma->vm_pgoff));
+				lrv[n].lr_offend =
+				    ptoa((voff_t)(hi - vma->vm_pgoff));
+			}
+			n++;
+		}
+	}
+	return n;
+}
+
+/* Remove the object range's pages from the entries of one span.  */
+static void
+linux_revoke_one(const struct linux_revoke *lr)
+{
+	struct vm_map *map;
+	struct vm_map_entry *entry;
+	struct proc *p;
+	bool alive, removed = false;
+
+	/* Only if the process still has that address space.  */
+	mutex_enter(&proc_lock);
+	p = proc_find(lr->lr_pid);
+	alive = p != NULL && p->p_vmspace == lr->lr_vm;
+	if (alive)
+		uvmspace_addref(lr->lr_vm);
+	mutex_exit(&proc_lock);
+	if (!alive)
+		return;
+
+	map = &lr->lr_vm->vm_map;
+	vm_map_lock_read(map);
+	if (!uvm_map_lookup_entry(map, lr->lr_start, &entry))
+		entry = entry->next;
+	for (; entry != &map->header && entry->start < lr->lr_end;
+	     entry = entry->next) {
+		voff_t eoff, eend, a, b;
+
+		if (UVM_ET_ISSUBMAP(entry) ||
+		    entry->object.uvm_obj != lr->lr_uobj)
+			continue;
+		eoff = entry->offset;
+		eend = eoff + (entry->end - entry->start);
+		a = MAX(lr->lr_off, eoff);
+		b = MIN(lr->lr_offend, eend);
+		if (a >= b)
+			continue;
+		pmap_remove(vm_map_pmap(map), entry->start + (a - eoff),
+		    entry->start + (b - eoff));
+		removed = true;
+	}
+	if (removed)
+		pmap_update(vm_map_pmap(map));
+	vm_map_unlock_read(map);
+	uvmspace_free(lr->lr_vm);
+}
+
+void
+unmap_mapping_range(struct address_space *mapping, loff_t holebegin,
+    loff_t holelen, int even_cows __unused)
+{
+	const unsigned long first = holebegin >> PAGE_SHIFT;
+	const unsigned long last = holelen == 0 ? ULONG_MAX :
+	    (unsigned long)((holebegin + holelen + PAGE_SIZE - 1) >>
+		PAGE_SHIFT);
+	struct linux_revoke *lrv = NULL;
+	size_t n, max = 0, i;
+
+	/* Snapshot under the lock; revoke without it (maps lock first).  */
+	for (;;) {
+		mutex_enter(&linux_vma_lock);
+		n = linux_revoke_collect(mapping, first, last, lrv, max);
+		mutex_exit(&linux_vma_lock);
+		if (n <= max)
+			break;
+		if (lrv != NULL)
+			kmem_free(lrv, max * sizeof(*lrv));
+		max = n + 4;
+		lrv = kmem_alloc(max * sizeof(*lrv), KM_SLEEP);
+	}
+	for (i = 0; i < n; i++)
+		linux_revoke_one(&lrv[i]);
+	if (lrv != NULL)
+		kmem_free(lrv, max * sizeof(*lrv));
 }
