@@ -55,6 +55,7 @@
 #include <linux/wait_bit.h>
 
 struct kiocb;
+struct knote;
 struct module;
 struct poll_table_struct;
 struct seq_file;
@@ -111,6 +112,9 @@ struct file_operations {
 	unsigned long	(*get_unmapped_area)(struct file *, unsigned long,
 			    unsigned long, unsigned long, unsigned long);
 	void		(*show_fdinfo)(struct seq_file *, struct file *);
+
+	/* NetBSD only (Linux has no kqueue); Linux code leaves it NULL.  */
+	int		(*netbsd_kqfilter)(struct file *, struct knote *);
 };
 
 #define	LINUX_FILE_POLLWQ	4

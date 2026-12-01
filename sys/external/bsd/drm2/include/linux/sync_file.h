@@ -32,6 +32,8 @@
 #ifndef	_LINUX_SYNC_FILE_H_
 #define	_LINUX_SYNC_FILE_H_
 
+#include <linux/file_netbsd.h>
+
 #include <sys/mutex.h>
 #include <sys/select.h>
 
@@ -58,7 +60,7 @@ struct sync_file {
 };
 
 struct sync_file *
-	sync_file_create(struct dma_fence *, struct file *);
+	sync_file_create(struct dma_fence *);
 struct dma_fence *
 	sync_file_get_fence(int);
 

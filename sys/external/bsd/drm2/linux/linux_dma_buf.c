@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2018 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -32,313 +33,480 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: linux_dma_buf.c,v 1.17 2024/05/20 11:35:10 riastradh Exp $");
 
+/*
+ * dma-bufs on Linux files.
+ *
+ * A dma-buf owns a Linux file made with its own file_operations
+ * (dma_buf_fops): get_dma_buf/dma_buf_put are the file's references,
+ * and when the last goes, the file's release calls the exporter's
+ * ops->release and frees the dma-buf.  dma_buf_fd installs the file
+ * in a descriptor; dma_buf_get finds it again by its file_operations.
+ * poll and kqueue wait on the reservation object (dma_resv_do_poll,
+ * dma_resv_kqfilter); lseek(SEEK_END) reports the size (libdrm
+ * relies on it).  mmap waits for GEM storage.
+ *
+ * Locking, as in Linux: dma_buf_map_attachment and dma_buf_vmap
+ * require the reservation lock; the _unlocked variants take it.
+ */
+
+#include <sys/param.h>
 #include <sys/types.h>
 #include <sys/atomic.h>
-#include <sys/file.h>
-#include <sys/filedesc.h>
+#include <sys/fcntl.h>
 #include <sys/kmem.h>
 #include <sys/mutex.h>
+#include <sys/systm.h>
 
+#include <linux/anon_inodes.h>
 #include <linux/dma-buf.h>
-#include <linux/err.h>
 #include <linux/dma-resv.h>
+#include <linux/err.h>
+#include <linux/file.h>
+#include <linux/fs.h>
+#include <linux/poll.h>
+#include <linux/slab.h>
 
-static int	dmabuf_fop_poll(struct file *, int);
-static int	dmabuf_fop_close(struct file *);
-static int	dmabuf_fop_kqfilter(struct file *, struct knote *);
-static int	dmabuf_fop_mmap(struct file *, off_t *, size_t, int, int *,
-		    int *, struct uvm_object **, int *);
-static int	dmabuf_fop_seek(struct file *fp, off_t delta, int whence,
-		    off_t *newoffp, int flags);
+static const struct file_operations dma_buf_fops;
 
-static const struct fileops dmabuf_fileops = {
-	.fo_name = "dmabuf",
-	.fo_read = fbadop_read,
-	.fo_write = fbadop_write,
-	.fo_ioctl = fbadop_ioctl,
-	.fo_fcntl = fnullop_fcntl,
-	.fo_poll = dmabuf_fop_poll,
-	.fo_stat = fbadop_stat,
-	.fo_close = dmabuf_fop_close,
-	.fo_kqfilter = dmabuf_fop_kqfilter,
-	.fo_restart = fnullop_restart,
-	.fo_mmap = dmabuf_fop_mmap,
-	.fo_seek = dmabuf_fop_seek,
+static size_t
+dma_buf_alloc_size(bool internal_resv)
+{
+
+	return internal_resv ? offsetof(struct dma_buf, db_resv_int[1]) :
+	    sizeof(struct dma_buf);
+}
+
+static bool
+dma_buf_has_internal_resv(struct dma_buf *dmabuf)
+{
+
+	return dmabuf->resv == &dmabuf->db_resv_int[0];
+}
+
+/* The file's release: the last reference is gone.  */
+static int
+dma_buf_file_release(struct inode *inode, struct file *file)
+{
+	struct dma_buf *dmabuf = file->private_data;
+	bool internal = dma_buf_has_internal_resv(dmabuf);
+
+	KASSERTMSG(list_empty(&dmabuf->attachments),
+	    "dma-buf %p released with attachments", dmabuf);
+	KASSERT(dmabuf->vmapping_counter == 0);
+
+	(*dmabuf->ops->release)(dmabuf);
+
+	dma_resv_poll_fini(&dmabuf->db_resv_poll);
+	mutex_destroy(&dmabuf->db_lock);
+	if (internal)
+		dma_resv_fini(dmabuf->resv);
+	kmem_free(dmabuf, dma_buf_alloc_size(internal));
+	return 0;
+}
+
+static __poll_t
+dma_buf_file_poll(struct file *file, poll_table *pt)
+{
+	struct dma_buf *dmabuf = file->private_data;
+
+	return dma_resv_do_poll(dmabuf->resv, pt ? pt->pt_events : 0,
+	    &dmabuf->db_resv_poll);
+}
+
+static int
+dma_buf_file_kqfilter(struct file *file, struct knote *kn)
+{
+	struct dma_buf *dmabuf = file->private_data;
+
+	return dma_resv_kqfilter(dmabuf->resv, kn, &dmabuf->db_resv_poll);
+}
+
+/* Only offset 0 from the start or the end: how user space gets the size. */
+static loff_t
+dma_buf_file_llseek(struct file *file, loff_t offset, int whence)
+{
+	struct dma_buf *dmabuf = file->private_data;
+
+	if (offset != 0)
+		return -EINVAL;
+	switch (whence) {
+	case SEEK_SET:
+		return 0;
+	case SEEK_END:
+		return dmabuf->size;
+	default:
+		return -EINVAL;
+	}
+}
+
+static const struct file_operations dma_buf_fops = {
+	.release = dma_buf_file_release,
+	.poll = dma_buf_file_poll,
+	.llseek = dma_buf_file_llseek,
+	.netbsd_kqfilter = dma_buf_file_kqfilter,
 };
 
+bool
+is_dma_buf_file(struct file *file)
+{
+
+	return file->f_op == &dma_buf_fops;
+}
+
+/*
+ * dma_buf_export(info)
+ *
+ *	Make a dma-buf of the exporter's buffer info->priv, with one
+ *	reference for the caller.  Uses info->resv, or a reservation
+ *	object of its own.
+ */
 struct dma_buf *
-dma_buf_export(struct dma_buf_export_info *info)
+dma_buf_export(const struct dma_buf_export_info *info)
 {
 	struct dma_buf *dmabuf;
+	struct inode *inode;
+	struct file *file;
+	bool internal = (info->resv == NULL);
 
-	if (info->resv == NULL) {
-		dmabuf = kmem_zalloc(offsetof(struct dma_buf, db_resv_int[1]),
-		    KM_SLEEP);
-	} else {
-		dmabuf = kmem_zalloc(sizeof(*dmabuf), KM_SLEEP);
-	}
+	if (info->ops == NULL || info->ops->map_dma_buf == NULL ||
+	    info->ops->unmap_dma_buf == NULL || info->ops->release == NULL)
+		return ERR_PTR(-EINVAL);
+	if ((info->ops->pin == NULL) != (info->ops->unpin == NULL))
+		return ERR_PTR(-EINVAL);
 
+	inode = alloc_anon_inode(NULL);
+	if (IS_ERR(inode))
+		return ERR_CAST(inode);
+	inode->i_size = info->size;
+
+	dmabuf = kmem_zalloc(dma_buf_alloc_size(internal), KM_SLEEP);
 	dmabuf->priv = info->priv;
 	dmabuf->ops = info->ops;
 	dmabuf->size = info->size;
-	dmabuf->resv = info->resv;
-
+	dmabuf->exp_name = info->exp_name;
+	dmabuf->owner = info->owner;
+	INIT_LIST_HEAD(&dmabuf->attachments);
 	mutex_init(&dmabuf->db_lock, MUTEX_DEFAULT, IPL_NONE);
-	dmabuf->db_refcnt = 1;
 	dma_resv_poll_init(&dmabuf->db_resv_poll);
-
-	if (dmabuf->resv == NULL) {
+	if (internal) {
 		dmabuf->resv = &dmabuf->db_resv_int[0];
 		dma_resv_init(dmabuf->resv);
+	} else {
+		dmabuf->resv = info->resv;
 	}
 
+	file = linux_file_alloc(&dma_buf_fops, dmabuf,
+	    O_RDWR | (info->flags & O_NONBLOCK), inode);
+	iput(inode);		/* the file holds it now */
+	if (file == NULL) {
+		dma_resv_poll_fini(&dmabuf->db_resv_poll);
+		mutex_destroy(&dmabuf->db_lock);
+		if (internal)
+			dma_resv_fini(dmabuf->resv);
+		kmem_free(dmabuf, dma_buf_alloc_size(internal));
+		return ERR_PTR(-ENOMEM);
+	}
+	dmabuf->file = file;
 	return dmabuf;
+}
+
+/* Install in descriptor fd (from get_unused_fd_flags), passing a ref. */
+void
+dma_buf_fd_install(struct dma_buf *dmabuf, int fd)
+{
+
+	fd_install(fd, dmabuf->file);
 }
 
 int
 dma_buf_fd(struct dma_buf *dmabuf, int flags)
 {
-	struct file *file;
 	int fd;
-	unsigned refcnt __diagused;
-	int ret;
 
-	/* XXX errno NetBSD->Linux */
-	ret = -fd_allocfile(&file, &fd);
-	if (ret)
-		goto out0;
-
-	refcnt = atomic_inc_uint_nv(&dmabuf->db_refcnt);
-	KASSERT(refcnt > 1);
-
-	file->f_type = DTYPE_MISC;
-	file->f_flag = 0;	/* XXX DRM code allows only O_CLOEXEC.  */
-	file->f_ops = &dmabuf_fileops;
-	file->f_data = dmabuf;
-	fd_set_exclose(curlwp, fd, (flags & O_CLOEXEC) != 0);
-	fd_affix(curproc, file, fd);
-
-	ret = fd;
-out0:	return ret;
+	if (dmabuf == NULL || dmabuf->file == NULL)
+		return -EINVAL;
+	fd = get_unused_fd_flags(flags);
+	if (fd < 0)
+		return fd;
+	dma_buf_fd_install(dmabuf, fd);
+	return fd;
 }
 
+/* The dma-buf behind descriptor fd, with a new reference.  */
 struct dma_buf *
 dma_buf_get(int fd)
 {
 	struct file *file;
-	struct dma_buf *dmabuf;
-	unsigned refcnt __diagused;
-	int error;
 
-	if ((file = fd_getfile(fd)) == NULL) {
-		error = EBADF;
-		goto fail0;
+	if ((file = fget(fd)) == NULL)
+		return ERR_PTR(-EBADF);
+	if (!is_dma_buf_file(file)) {
+		fput(file);
+		return ERR_PTR(-EINVAL);
 	}
-	if (file->f_type != DTYPE_MISC || file->f_ops != &dmabuf_fileops) {
-		error = EINVAL;
-		goto fail1;
-	}
-
-	dmabuf = file->f_data;
-	refcnt = atomic_inc_uint_nv(&dmabuf->db_refcnt);
-	KASSERT(refcnt > 1);
-	fd_putfile(fd);
-	return dmabuf;
-
-fail1:	fd_putfile(fd);
-fail0:	KASSERT(error);
-	return ERR_PTR(-error);
+	return file->private_data;
 }
 
 void
 get_dma_buf(struct dma_buf *dmabuf)
 {
-	unsigned refcnt __diagused;
 
-	refcnt = atomic_inc_uint_nv(&dmabuf->db_refcnt);
-	KASSERT(refcnt > 1);
+	get_file(dmabuf->file);
 }
 
 void
 dma_buf_put(struct dma_buf *dmabuf)
 {
 
-	membar_release();
-	if (atomic_dec_uint_nv(&dmabuf->db_refcnt) != 0)
+	if (dmabuf == NULL)
 		return;
-	membar_acquire();
-
-	dma_resv_poll_fini(&dmabuf->db_resv_poll);
-	mutex_destroy(&dmabuf->db_lock);
-	if (dmabuf->resv == &dmabuf->db_resv_int[0]) {
-		dma_resv_fini(dmabuf->resv);
-		kmem_free(dmabuf, offsetof(struct dma_buf, db_resv_int[1]));
-	} else {
-		kmem_free(dmabuf, sizeof(*dmabuf));
-	}
+	fput(dmabuf->file);
 }
 
+/*
+ * Attachments
+ */
+
 struct dma_buf_attachment *
-dma_buf_dynamic_attach(struct dma_buf *dmabuf, bus_dma_tag_t dmat,
-    bool dynamic_mapping)
+dma_buf_dynamic_attach(struct dma_buf *dmabuf, struct device *dev,
+    const struct dma_buf_attach_ops *importer_ops, void *importer_priv)
 {
 	struct dma_buf_attachment *attach;
-	int ret = 0;
+	int ret;
+
+	if (dmabuf == NULL || dev == NULL)
+		return ERR_PTR(-EINVAL);
+	if (importer_ops != NULL && importer_ops->move_notify == NULL)
+		return ERR_PTR(-EINVAL);
 
 	attach = kmem_zalloc(sizeof(*attach), KM_SLEEP);
 	attach->dmabuf = dmabuf;
-	attach->dev = dmat;
-	attach->dynamic_mapping = dynamic_mapping;
+	attach->dev = dev;
+	attach->importer_ops = importer_ops;
+	attach->importer_priv = importer_priv;
+	attach->peer2peer = importer_ops != NULL &&
+	    importer_ops->allow_peer2peer;
 
-	mutex_enter(&dmabuf->db_lock);
-	if (dmabuf->ops->attach)
-		ret = dmabuf->ops->attach(dmabuf, attach);
-	mutex_exit(&dmabuf->db_lock);
-	if (ret)
-		goto fail0;
-
-	if (attach->dynamic_mapping != dmabuf->ops->dynamic_mapping)
-		panic("%s: NYI", __func__);
-
+	if (dmabuf->ops->attach != NULL) {
+		ret = (*dmabuf->ops->attach)(dmabuf, attach);
+		if (ret) {
+			kmem_free(attach, sizeof(*attach));
+			return ERR_PTR(ret);
+		}
+	}
+	dma_resv_lock(dmabuf->resv, NULL);
+	list_add(&attach->node, &dmabuf->attachments);
+	dma_resv_unlock(dmabuf->resv);
 	return attach;
-
-fail0:	kmem_free(attach, sizeof(*attach));
-	return ERR_PTR(ret);
 }
 
 struct dma_buf_attachment *
-dma_buf_attach(struct dma_buf *dmabuf, bus_dma_tag_t dmat)
+dma_buf_attach(struct dma_buf *dmabuf, struct device *dev)
 {
 
-	return dma_buf_dynamic_attach(dmabuf, dmat, /*dynamic_mapping*/false);
+	return dma_buf_dynamic_attach(dmabuf, dev, NULL, NULL);
 }
 
 void
 dma_buf_detach(struct dma_buf *dmabuf, struct dma_buf_attachment *attach)
 {
 
-	mutex_enter(&dmabuf->db_lock);
-	if (dmabuf->ops->detach)
-		dmabuf->ops->detach(dmabuf, attach);
-	mutex_exit(&dmabuf->db_lock);
-
+	if (dmabuf == NULL || attach == NULL)
+		return;
+	KASSERT(attach->dmabuf == dmabuf);
+	dma_resv_lock(dmabuf->resv, NULL);
+	list_del(&attach->node);
+	dma_resv_unlock(dmabuf->resv);
+	if (dmabuf->ops->detach != NULL)
+		(*dmabuf->ops->detach)(dmabuf, attach);
 	kmem_free(attach, sizeof(*attach));
 }
 
+/* Keep the buffer where it is (dynamic importers).  Lock held.  */
+int
+dma_buf_pin(struct dma_buf_attachment *attach)
+{
+	struct dma_buf *dmabuf = attach->dmabuf;
+
+	dma_resv_assert_held(dmabuf->resv);
+	if (dmabuf->ops->pin == NULL)
+		return 0;
+	return (*dmabuf->ops->pin)(attach);
+}
+
+void
+dma_buf_unpin(struct dma_buf_attachment *attach)
+{
+	struct dma_buf *dmabuf = attach->dmabuf;
+
+	dma_resv_assert_held(dmabuf->resv);
+	if (dmabuf->ops->unpin != NULL)
+		(*dmabuf->ops->unpin)(attach);
+}
+
+/*
+ * Map for the importer's device.  Caller holds the reservation lock.
+ * A non-dynamic importer of a dynamic exporter's buffer cannot follow
+ * moves, so the buffer is pinned while mapped.
+ */
 struct sg_table *
 dma_buf_map_attachment(struct dma_buf_attachment *attach,
     enum dma_data_direction dir)
 {
-	struct sg_table *sg;
+	struct dma_buf *dmabuf = attach->dmabuf;
+	struct sg_table *sgt;
+	bool pin = !dma_buf_attachment_is_dynamic(attach) &&
+	    dma_buf_is_dynamic(dmabuf);
+	int ret;
 
-	if (attach->dmabuf->ops->dynamic_mapping)
-		dma_resv_lock(attach->dmabuf->resv, NULL);
-	sg = attach->dmabuf->ops->map_dma_buf(attach, dir);
-	if (attach->dmabuf->ops->dynamic_mapping)
-		dma_resv_unlock(attach->dmabuf->resv);
+	dma_resv_assert_held(dmabuf->resv);
+	if (pin) {
+		ret = dma_buf_pin(attach);
+		if (ret)
+			return ERR_PTR(ret);
+	}
+	sgt = (*dmabuf->ops->map_dma_buf)(attach, dir);
+	if (sgt == NULL)
+		sgt = ERR_PTR(-ENOMEM);
+	if (IS_ERR(sgt) && pin)
+		dma_buf_unpin(attach);
+	return sgt;
+}
 
-	return sg;
+struct sg_table *
+dma_buf_map_attachment_unlocked(struct dma_buf_attachment *attach,
+    enum dma_data_direction dir)
+{
+	struct sg_table *sgt;
+
+	dma_resv_lock(attach->dmabuf->resv, NULL);
+	sgt = dma_buf_map_attachment(attach, dir);
+	dma_resv_unlock(attach->dmabuf->resv);
+	return sgt;
 }
 
 void
 dma_buf_unmap_attachment(struct dma_buf_attachment *attach,
-    struct sg_table *sg, enum dma_data_direction dir)
+    struct sg_table *sgt, enum dma_data_direction dir)
 {
+	struct dma_buf *dmabuf = attach->dmabuf;
 
-	if (attach->dmabuf->ops->dynamic_mapping)
-		dma_resv_lock(attach->dmabuf->resv, NULL);
-	attach->dmabuf->ops->unmap_dma_buf(attach, sg, dir);
-	if (attach->dmabuf->ops->dynamic_mapping)
-		dma_resv_unlock(attach->dmabuf->resv);
+	dma_resv_assert_held(dmabuf->resv);
+	(*dmabuf->ops->unmap_dma_buf)(attach, sgt, dir);
+	if (!dma_buf_attachment_is_dynamic(attach) &&
+	    dma_buf_is_dynamic(dmabuf))
+		dma_buf_unpin(attach);
 }
 
-static int
-dmabuf_fop_close(struct file *file)
+void
+dma_buf_unmap_attachment_unlocked(struct dma_buf_attachment *attach,
+    struct sg_table *sgt, enum dma_data_direction dir)
 {
-	struct dma_buf *dmabuf = file->f_data;
 
-	dma_buf_put(dmabuf);
-	return 0;
-}
-
-static int
-dmabuf_fop_poll(struct file *file, int events)
-{
-	struct dma_buf *dmabuf = file->f_data;
-	struct dma_resv_poll *rpoll = &dmabuf->db_resv_poll;
-
-	return dma_resv_do_poll(dmabuf->resv, events, rpoll);
-}
-
-static int
-dmabuf_fop_kqfilter(struct file *file, struct knote *kn)
-{
-	struct dma_buf *dmabuf = file->f_data;
-	struct dma_resv_poll *rpoll = &dmabuf->db_resv_poll;
-
-	return dma_resv_kqfilter(dmabuf->resv, kn, rpoll);
-}
-
-static int
-dmabuf_fop_mmap(struct file *file, off_t *offp, size_t size, int prot,
-    int *flagsp, int *advicep, struct uvm_object **uobjp, int *maxprotp)
-{
-	struct dma_buf *dmabuf = file->f_data;
-
-	if (size > dmabuf->size || *offp < 0 || *offp > dmabuf->size - size)
-		return EINVAL;
-
-	return dmabuf->ops->mmap(dmabuf, offp, size, prot, flagsp, advicep,
-	    uobjp, maxprotp);
+	dma_resv_lock(attach->dmabuf->resv, NULL);
+	dma_buf_unmap_attachment(attach, sgt, dir);
+	dma_resv_unlock(attach->dmabuf->resv);
 }
 
 /*
- * We don't actually do anything with the file offset; this is just how
- * libdrm_amdgpu expects to find the size of the DMA buf.  (Why it
- * doesn't use fstat is unclear, but it doesn't really matter.)
+ * CPU access
  */
-static int
-dmabuf_fop_seek(struct file *fp, off_t delta, int whence, off_t *newoffp,
-    int flags)
+
+int
+dma_buf_begin_cpu_access(struct dma_buf *dmabuf,
+    enum dma_data_direction dir)
 {
-	const off_t OFF_MAX = __type_max(off_t);
-	struct dma_buf *dmabuf = fp->f_data;
-	off_t base, newoff;
-	int error;
 
-	mutex_enter(&fp->f_lock);
+	if (dmabuf->ops->begin_cpu_access == NULL)
+		return 0;
+	return (*dmabuf->ops->begin_cpu_access)(dmabuf, dir);
+}
 
-	switch (whence) {
-	case SEEK_CUR:
-		base = fp->f_offset;
-		break;
-	case SEEK_END:
-		base = dmabuf->size;
-		break;
-	case SEEK_SET:
-		base = 0;
-		break;
-	default:
-		error = EINVAL;
-		goto out;
+int
+dma_buf_end_cpu_access(struct dma_buf *dmabuf, enum dma_data_direction dir)
+{
+
+	if (dmabuf->ops->end_cpu_access == NULL)
+		return 0;
+	return (*dmabuf->ops->end_cpu_access)(dmabuf, dir);
+}
+
+/*
+ * dma_buf_vmap(dmabuf, map)
+ *
+ *	A kernel mapping of the whole buffer, shared and counted.
+ *	Caller holds the reservation lock.
+ */
+int
+dma_buf_vmap(struct dma_buf *dmabuf, struct iosys_map *map)
+{
+	struct iosys_map ptr;
+	int ret;
+
+	iosys_map_clear(map);
+	if (dmabuf->ops->vmap == NULL)
+		return -EINVAL;
+	dma_resv_assert_held(dmabuf->resv);
+
+	if (dmabuf->vmapping_counter != 0) {
+		dmabuf->vmapping_counter++;
+		KASSERT(!iosys_map_is_null(&dmabuf->vmap_ptr));
+		*map = dmabuf->vmap_ptr;
+		return 0;
 	}
+	ret = (*dmabuf->ops->vmap)(dmabuf, &ptr);
+	if (ret)
+		return ret;
+	dmabuf->vmap_ptr = ptr;
+	dmabuf->vmapping_counter = 1;
+	*map = ptr;
+	return 0;
+}
 
-	/* Check for arithmetic overflow and reject negative offsets.  */
-	if (base < 0 || delta > OFF_MAX - base || base + delta < 0) {
-		error = EINVAL;
-		goto out;
+void
+dma_buf_vunmap(struct dma_buf *dmabuf, struct iosys_map *map)
+{
+
+	dma_resv_assert_held(dmabuf->resv);
+	KASSERT(dmabuf->vmapping_counter > 0);
+	KASSERT(iosys_map_is_equal(&dmabuf->vmap_ptr, map));
+	if (--dmabuf->vmapping_counter == 0) {
+		if (dmabuf->ops->vunmap != NULL)
+			(*dmabuf->ops->vunmap)(dmabuf, map);
+		iosys_map_clear(&dmabuf->vmap_ptr);
 	}
+}
 
-	/* Compute the new offset.  */
-	newoff = base + delta;
+int
+dma_buf_vmap_unlocked(struct dma_buf *dmabuf, struct iosys_map *map)
+{
+	int ret;
 
-	/* Success!  */
-	if (newoffp)
-		*newoffp = newoff;
-	if (flags & FOF_UPDATE_OFFSET)
-		fp->f_offset = newoff;
-	error = 0;
+	dma_resv_lock(dmabuf->resv, NULL);
+	ret = dma_buf_vmap(dmabuf, map);
+	dma_resv_unlock(dmabuf->resv);
+	return ret;
+}
 
-out:	mutex_exit(&fp->f_lock);
-	return error;
+void
+dma_buf_vunmap_unlocked(struct dma_buf *dmabuf, struct iosys_map *map)
+{
+
+	dma_resv_lock(dmabuf->resv, NULL);
+	dma_buf_vunmap(dmabuf, map);
+	dma_resv_unlock(dmabuf->resv);
+}
+
+/*
+ * dma_buf_mmap(dmabuf, vma, pgoff)
+ *
+ *	Map into a user address space.  Needs Linux's vm_area_struct on
+ *	UVM, which comes with GEM storage: fail cleanly until then.
+ */
+int
+dma_buf_mmap(struct dma_buf *dmabuf, struct vm_area_struct *vma,
+    unsigned long pgoff)
+{
+
+	return -ENODEV;
 }

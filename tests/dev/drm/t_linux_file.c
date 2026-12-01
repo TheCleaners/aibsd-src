@@ -28,8 +28,9 @@
 
 /*
  * Tests of the drm2 Linux file layer: Linux files, descriptors, the
- * ioctl window, poll.  The tests run inside the rump kernel
- * (liblinux/linux_file_test.c); this program calls them and reports.
+ * ioctl window, poll; dma-bufs and sync files on it.  The tests run inside
+ * the rump kernel (liblinux/linux_file_test.c, linux_dma_buf_test.c);
+ * this program calls them and reports.
  */
 
 #include <sys/cdefs.h>
@@ -71,6 +72,10 @@ run(const char *(*test)(void))
 		run(rumpns_drm_linux_test_##name);			      \
 	}
 
+TC(dmabuf_basic, "dma-bufs on Linux files: export, fd, get, attach and "
+    "map, shared kernel mappings, size by lseek and fstat, release once; "
+    "sync files: create, install, get fence, poll; each kind refused as "
+    "the other")
 TC(file_basic, "file references and release, descriptor reservations, "
     "fget, ioctl through NetBSD fileops with the argument window, "
     "IOC_VOID arguments, poll attach and detach, close")
@@ -78,6 +83,7 @@ TC(file_basic, "file references and release, descriptor reservations, "
 ATF_TP_ADD_TCS(tp)
 {
 
+	ATF_TP_ADD_TC(tp, dmabuf_basic);
 	ATF_TP_ADD_TC(tp, file_basic);
 
 	return atf_no_error();

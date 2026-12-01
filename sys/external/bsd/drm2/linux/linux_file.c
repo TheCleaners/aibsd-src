@@ -645,6 +645,39 @@ linux_fop_stat(file_t *fp, struct stat *st)
 }
 
 static int
+linux_fop_kqfilter(file_t *fp, struct knote *kn)
+{
+	struct file *f = fp->f_data;
+
+	if (f->f_op->netbsd_kqfilter == NULL)
+		return fnullop_kqfilter(fp, kn);
+	return (*f->f_op->netbsd_kqfilter)(f, kn);
+}
+
+/* lseek(2) through the Linux llseek method, if any.  */
+static int
+linux_fop_seek(file_t *fp, off_t delta, int whence, off_t *newoffp,
+    int flags)
+{
+	struct file *f = fp->f_data;
+	loff_t off;
+
+	if (f->f_op->llseek == NULL)
+		return ESPIPE;
+	mutex_enter(&fp->f_lock);
+	f->f_pos = fp->f_offset;
+	off = (*f->f_op->llseek)(f, delta, whence);
+	if (off >= 0) {
+		if (newoffp != NULL)
+			*newoffp = off;
+		if (flags & FOF_UPDATE_OFFSET)
+			fp->f_offset = off;
+	}
+	mutex_exit(&fp->f_lock);
+	return off < 0 ? linux_errno(off) : 0;
+}
+
+static int
 linux_fop_close(file_t *fp)
 {
 	struct file *f = fp->f_data;
@@ -664,8 +697,9 @@ static const struct fileops linux_fileops = {
 	.fo_poll = linux_fop_poll,
 	.fo_stat = linux_fop_stat,
 	.fo_close = linux_fop_close,
-	.fo_kqfilter = fnullop_kqfilter,
+	.fo_kqfilter = linux_fop_kqfilter,
 	.fo_restart = fnullop_restart,
+	.fo_seek = linux_fop_seek,
 };
 
 void

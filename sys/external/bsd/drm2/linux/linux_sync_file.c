@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2020 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -39,37 +40,58 @@ __KERNEL_RCSID(0, "$NetBSD: linux_sync_file.c,v 1.3 2024/04/28 15:35:39 riastrad
 #include <sys/select.h>
 #include <sys/queue.h>
 
+#include <linux/anon_inodes.h>
 #include <linux/dma-fence.h>
+#include <linux/err.h>
+#include <linux/file.h>
+#include <linux/fs.h>
+#include <linux/poll.h>
 #include <linux/sync_file.h>
 
-static const struct fileops sync_file_ops;
+/*
+ * Sync files: a fence as a file descriptor.  Each owns a Linux file
+ * (see <linux/fs.h>) made with sync_file_fops; the file's release frees
+ * it.  poll and kqueue wait for the fence with a fence callback.
+ */
 
+static const struct file_operations sync_file_fops;
+
+/*
+ * sync_file_create(fence)
+ *
+ *	A sync file for fence, holding a reference to it, with one
+ *	reference to its file for the caller: fd_install(fd,
+ *	sync_file->file) passes that to a descriptor; fput drops it.
+ */
 struct sync_file *
-sync_file_create(struct dma_fence *fence, struct file *fp)
+sync_file_create(struct dma_fence *fence)
 {
 	struct sync_file *sf;
+	struct file *file;
 
 	sf = kmem_zalloc(sizeof(*sf), KM_SLEEP);
-	sf->file = fp;
-
 	mutex_init(&sf->sf_lock, MUTEX_DEFAULT, IPL_VM);
 	selinit(&sf->sf_selq);
 	sf->sf_polling = false;
 	sf->sf_signalled = false;
 	sf->sf_fence = dma_fence_get(fence);
 
-	fp->f_type = DTYPE_MISC;
-	fp->f_flag = FREAD | FWRITE;
-	fp->f_ops = &sync_file_ops;
-	fp->f_data = sf;
-
+	file = anon_inode_getfile("sync_file", &sync_file_fops, sf, O_RDWR);
+	if (IS_ERR(file)) {
+		dma_fence_put(sf->sf_fence);
+		seldestroy(&sf->sf_selq);
+		mutex_destroy(&sf->sf_lock);
+		kmem_free(sf, sizeof(*sf));
+		return NULL;
+	}
+	sf->file = file;
 	return sf;
 }
 
 static int
-sync_file_close(struct file *fp)
+sync_file_release(struct inode *inode, struct file *file)
 {
-	struct sync_file *sf = fp->f_data;
+	struct sync_file *sf = file->private_data;
 
 	if (sf->sf_polling)
 		dma_fence_remove_callback(sf->sf_fence, &sf->sf_fcb);
@@ -94,10 +116,11 @@ sync_file_fence_cb(struct dma_fence *fence, struct dma_fence_cb *fcb)
 	mutex_exit(&sf->sf_lock);
 }
 
-static int
-sync_file_poll(struct file *fp, int events)
+static __poll_t
+sync_file_poll(struct file *file, poll_table *pt)
 {
-	struct sync_file *sf = fp->f_data;
+	struct sync_file *sf = file->private_data;
+	int events = pt ? pt->pt_events : POLLIN;
 	int revents = 0;
 	int ret;
 
@@ -131,9 +154,9 @@ sync_file_poll(struct file *fp, int events)
 static const struct filterops sync_file_filtops;
 
 static int
-sync_file_kqfilter(struct file *fp, struct knote *kn)
+sync_file_kqfilter(struct file *file, struct knote *kn)
 {
-	struct sync_file *sf = fp->f_data;
+	struct sync_file *sf = file->private_data;
 
 	switch (kn->kn_filter) {
 	case EVFILT_READ:
@@ -206,32 +229,33 @@ static const struct filterops sync_file_filtops = {
 	.f_event = filt_sync_file_event,
 };
 
+/*
+ * sync_file_get_fence(fd)
+ *
+ *	A reference to the fence of the sync file behind fd, or NULL if
+ *	fd is not a sync file.
+ */
 struct dma_fence *
 sync_file_get_fence(int fd)
 {
-	struct file *fp;
+	struct file *file;
 	struct sync_file *sf;
 	struct dma_fence *fence;
 
-	if ((fp = fd_getfile(fd)) == NULL)
+	if ((file = fget(fd)) == NULL)
 		return NULL;
-	sf = fp->f_data;
+	if (file->f_op != &sync_file_fops) {
+		fput(file);
+		return NULL;
+	}
+	sf = file->private_data;
 	fence = dma_fence_get(sf->sf_fence);
-	fd_putfile(fd);
-
+	fput(file);
 	return fence;
 }
 
-static const struct fileops sync_file_ops = {
-	.fo_name = "linux_sync_file",
-	.fo_read = fbadop_read,
-	.fo_write = fbadop_write,
-	.fo_ioctl = fbadop_ioctl,
-	.fo_fcntl = fnullop_fcntl,
-	.fo_poll = sync_file_poll,
-	.fo_stat = fbadop_stat,	/* XXX */
-	.fo_close = sync_file_close,
-	.fo_kqfilter = sync_file_kqfilter,
-	.fo_restart = fnullop_restart,
-	.fo_mmap = NULL,
+static const struct file_operations sync_file_fops = {
+	.release = sync_file_release,
+	.poll = sync_file_poll,
+	.netbsd_kqfilter = sync_file_kqfilter,
 };

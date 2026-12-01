@@ -38,7 +38,7 @@
 #include <linux/string.h>
 #include <linux/vmalloc.h>
 
-#define	memcpy_fromio(d,s,n)	memcpy((d),__UNVOLATILE(s),(n))
+#define	memcpy_fromio(d,s,n)	memcpy((d),(const void *)(uintptr_t)(s),(n))
 #define	memcpy_toio(d,s,n)	memcpy(__UNVOLATILE(d),(s),(n))
 
 #if defined(__NetBSD__) && defined(__aarch64__)

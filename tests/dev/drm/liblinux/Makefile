@@ -25,6 +25,8 @@ SRCS+=		linux_dma_resv.c
 SRCS+=		linux_device.c
 SRCS+=		linux_devres.c
 SRCS+=		linux_file.c
+SRCS+=		linux_dma_buf.c
+SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c
 SRCS+=		linux_kthread.c
 SRCS+=		linux_sched.c
@@ -37,6 +39,7 @@ SRCS+=		linux_sched_test.c
 SRCS+=		linux_misc_test.c
 SRCS+=		linux_device_test.c
 SRCS+=		linux_file_test.c
+SRCS+=		linux_dma_buf_test.c
 SRCS+=		linux_srcu.c
 
 # Same include order as files.drmkms_linux.
