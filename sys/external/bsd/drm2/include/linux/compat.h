@@ -32,4 +32,45 @@
 #ifndef _LINUX_COMPAT_H_
 #define _LINUX_COMPAT_H_
 
+/*
+ * 32-bit processes on a 64-bit kernel (COMPAT_NETBSD32).  Their ioctls
+ * on Linux files go to f_op->compat_ioctl, as on Linux (linux_file.c),
+ * which reads 32-bit structures and widens 32-bit user pointers.
+ */
+
+#include <sys/types.h>
+#include <sys/proc.h>
+
+#include <linux/types.h>
+
+typedef u32	compat_uptr_t;
+typedef u32	compat_ulong_t;
+typedef s32	compat_long_t;
+typedef s32	compat_int_t;
+typedef u32	compat_uint_t;
+typedef u32	compat_size_t;
+typedef u32	compat_caddr_t;
+
+static inline void __user *
+compat_ptr(compat_uptr_t uptr)
+{
+	return (void __user *)(uintptr_t)uptr;
+}
+
+static inline compat_uptr_t
+ptr_to_compat(const void __user *uptr)
+{
+	return (compat_uptr_t)(uintptr_t)uptr;
+}
+
+static inline bool
+in_compat_syscall(void)
+{
+#ifdef _LP64
+	return (curproc->p_flag & PK_32) != 0;
+#else
+	return false;
+#endif
+}
+
 #endif  /* _LINUX_COMPAT_H_ */

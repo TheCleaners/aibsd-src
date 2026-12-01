@@ -739,6 +739,7 @@ linux_fop_ioctl(file_t *fp, u_long cmd, void *data)
 {
 	struct file *f = fp->f_data;
 	struct task_struct *t;
+	long (*ioctlfn)(struct file *, unsigned int, unsigned long);
 	void *obuf;
 	size_t olen;
 	unsigned long arg;
@@ -751,7 +752,13 @@ linux_fop_ioctl(file_t *fp, u_long cmd, void *data)
 	case FIOASYNC:
 		return (*(int *)data != 0) ? EOPNOTSUPP : 0;
 	}
-	if (f->f_op->unlocked_ioctl == NULL)
+	/* A 32-bit process's ioctls go to compat_ioctl, as on Linux.  */
+	ioctlfn = f->f_op->unlocked_ioctl;
+#ifdef _LP64
+	if (curproc->p_flag & PK_32)
+		ioctlfn = f->f_op->compat_ioctl;
+#endif
+	if (ioctlfn == NULL)
 		return ENOTTY;
 
 	/* Commands without a payload carry the user's argument itself.  */
@@ -770,7 +777,7 @@ linux_fop_ioctl(file_t *fp, u_long cmd, void *data)
 		t->t_ioctl_buf = NULL;
 		t->t_ioctl_len = 0;
 	}
-	ret = (*f->f_op->unlocked_ioctl)(f, cmd, arg);
+	ret = (*ioctlfn)(f, cmd, arg);
 	t->t_ioctl_buf = obuf;
 	t->t_ioctl_len = olen;
 
