@@ -33,6 +33,7 @@ SRCS+=		linux_sched.c
 SRCS+=		linux_idr.c
 SRCS+=		linux_hrtimer.c
 SRCS+=		linux_pci_driver.c
+SRCS+=		linux_shrinker.c
 
 # Kernel-side test code (see drm_linux_tests.h).
 SRCS+=		linux_xarray_test.c
@@ -41,6 +42,7 @@ SRCS+=		linux_dma_resv_test.c
 SRCS+=		linux_sched_test.c
 SRCS+=		linux_misc_test.c
 SRCS+=		linux_pci_test.c
+SRCS+=		linux_shrinker_test.c
 SRCS+=		linux_initcall_test.c
 SRCS+=		linux_initcall_fail_test.c
 SRCS+=		linux_device_test.c

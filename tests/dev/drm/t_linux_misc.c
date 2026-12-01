@@ -83,6 +83,11 @@ TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
 TC(misc_initcalls, "initcalls run per module by level; module_exit "
     "undoes; a failed init unwinds without its own exit")
 
+TC(shrinker_list_lru, "LRU lists: add, del, count, and walks that "
+    "remove, rotate, skip and stop, within the walk limit")
+TC(shrinker_reclaim, "shrinkers on UVM reclaim hooks: batches, "
+    "proportional shares, SHRINK_STOP, SHRINK_EMPTY, unregistering")
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -91,6 +96,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_static);
 	ATF_TP_ADD_TC(tp, misc_small);
 	ATF_TP_ADD_TC(tp, misc_initcalls);
+	ATF_TP_ADD_TC(tp, shrinker_list_lru);
+	ATF_TP_ADD_TC(tp, shrinker_reclaim);
 
 	return atf_no_error();
 }

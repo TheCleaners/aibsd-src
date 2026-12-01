@@ -32,37 +32,66 @@
 #ifndef _LINUX_SHRINKER_H_
 #define _LINUX_SHRINKER_H_
 
+/*
+ * Shrinkers: callbacks the memory manager uses to make a subsystem give
+ * memory back.  Each registered shrinker is a UVM reclaim hook
+ * (uvm/uvm_reclaim.h): count_objects is its count and scan_objects, in
+ * batches, its reclaim, objects counted as pages (DRM's shrinkers count
+ * pages).  One NUMA node.  linux_shrinker.c.
+ */
+
+#include <sys/types.h>
+
 #include <uvm/uvm.h>
+#include <uvm/uvm_reclaim.h>
+
+#include <linux/gfp.h>
+
+struct mem_cgroup;
 
 struct shrink_control {
-	unsigned long	nr_to_scan;
-	unsigned long	nr_scanned;
+	gfp_t			gfp_mask;
+	int			nid;
+	unsigned long		nr_to_scan;
+	unsigned long		nr_scanned;
+	struct mem_cgroup	*memcg;
 };
 
 struct shrinker {
-	int		(*shrink)(struct shrinker *, struct shrink_control *);
 	unsigned long	(*count_objects)(struct shrinker *,
 			    struct shrink_control *);
 	unsigned long	(*scan_objects)(struct shrinker *,
 			    struct shrink_control *);
+	long		batch;		/* 0: SHRINK_BATCH */
 	int		seeks;
-	size_t		batch;
+	unsigned	flags;
+	void		*private_data;
+
+	/* NetBSD */
+	struct uvm_reclaim_hook	s_hook;
+	char		*s_name;
+	bool		s_registered;
 };
 
 #define	SHRINK_STOP	(~0UL)
+#define	SHRINK_EMPTY	(~0UL - 1)
+#define	SHRINK_BATCH	128
+#define	DEFAULT_SEEKS	2
 
-#define	DEFAULT_SEEKS	2	/* XXX cargo-culted from Linux */
+#define	SHRINKER_NUMA_AWARE	__BIT(0)
+#define	SHRINKER_MEMCG_AWARE	__BIT(1)
+#define	SHRINKER_NONSLAB	__BIT(2)
 
-static inline int
-register_shrinker(struct shrinker *shrinker __unused)
-{
-	return 0;
-}
+#define	shrinker_alloc		linux_shrinker_alloc
+#define	shrinker_free		linux_shrinker_free
+#define	shrinker_register	linux_shrinker_register
+#define	synchronize_shrinkers	linux_synchronize_shrinkers
 
-static inline void
-unregister_shrinker(struct shrinker *shrinker __unused)
-{
-}
+struct shrinker *
+	shrinker_alloc(unsigned, const char *, ...) __printflike(2, 3);
+void	shrinker_register(struct shrinker *);
+void	shrinker_free(struct shrinker *);
+void	synchronize_shrinkers(void);
 
 static inline bool
 current_is_kswapd(void)
