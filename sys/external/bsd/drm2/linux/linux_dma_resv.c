@@ -348,21 +348,30 @@ dma_resv_reserve_fences(struct dma_resv *obj, unsigned num)
 	if (new == NULL)
 		return -ENOMEM;
 
+	/*
+	 * Carry over the unsignalled fences.  The signalled ones are
+	 * dropped only after the new list is published, so lockless
+	 * readers do not keep finding dying fences in the current list
+	 * (they would restart until it is replaced).
+	 */
 	for (i = j = 0; old != NULL && i < old->num_fences; i++) {
-		struct dma_fence *fence = entry_fence(old->table[i]);
-
-		if (dma_fence_is_signaled(fence)) {
-			/* Readers may still look; they use get_rcu.  */
-			dma_fence_put(fence);
-			continue;
-		}
-		new->table[j++] = old->table[i];
+		if (!dma_fence_is_signaled(entry_fence(old->table[i])))
+			new->table[j++] = old->table[i];
 	}
 	new->num_fences = j;
 
 	atomic_store_release(&obj->fences, new);
-	if (old != NULL)
+	if (old != NULL) {
+		/* The old list holds every reference not moved over.  */
+		for (i = j = 0; i < old->num_fences; i++) {
+			if (j < new->num_fences &&
+			    old->table[i] == new->table[j])
+				j++;
+			else
+				dma_fence_put(entry_fence(old->table[i]));
+		}
 		list_defer_free(old);
+	}
 	return 0;
 }
 
@@ -690,7 +699,7 @@ dma_resv_get_singleton(struct dma_resv *obj, enum dma_resv_usage usage,
 
 	/* The array takes over fences[] and the references in it.  */
 	array = dma_fence_array_create(n, fences, dma_fence_context_alloc(1),
-	    1, false);
+	    1);
 	if (array == NULL) {
 		for (i = 0; i < n; i++)
 			dma_fence_put(fences[i]);

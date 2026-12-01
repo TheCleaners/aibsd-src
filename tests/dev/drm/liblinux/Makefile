@@ -17,10 +17,15 @@ SRCS+=		linux_static_init.c
 SRCS+=		linux_xa.c
 SRCS+=		linux_dma_fence.c
 SRCS+=		linux_rcu.c
+SRCS+=		linux_irq_work.c
+SRCS+=		linux_ww_mutex.c
+SRCS+=		linux_dma_fence_array.c
+SRCS+=		linux_dma_resv.c
 
 # Kernel-side test code (see drm_linux_tests.h).
 SRCS+=		linux_xarray_test.c
 SRCS+=		linux_dma_fence_test.c
+SRCS+=		linux_dma_resv_test.c
 
 # Same include order as files.drmkms_linux.
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include
