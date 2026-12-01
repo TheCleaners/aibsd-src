@@ -255,3 +255,90 @@ drm_linux_test_task_pid(void)
 	CHECK(kthread_join(l) == 0);
 	return msg;
 }
+
+/*
+ * Sleeping Linux's way: set_current_state, check, schedule; a waker
+ * sets the condition and calls wake_up_process.
+ */
+struct pingpong {
+	struct task_struct	*task[2];
+	volatile unsigned	turn;		/* whose move */
+	volatile unsigned	ids;		/* to number the threads */
+	volatile unsigned	ready;		/* threads with task[] set */
+	unsigned		rounds;
+	unsigned		timeouts;
+};
+
+static void
+pingpong_main(void *cookie)
+{
+	struct pingpong *pp = cookie;
+	unsigned me = atomic_inc_uint_nv(&pp->ids) - 1, i;
+
+	/*
+	 * Publish our task, with a reference -- the other thread may wake
+	 * us after we have exited -- before saying we are ready.
+	 */
+	pp->task[me] = get_task_struct(current);
+	membar_release();
+	atomic_inc_uint(&pp->ready);
+	while (atomic_load_acquire(&pp->ready) < 2)
+		kpause("ppstart", false, 1, NULL);
+
+	for (i = 0; i < pp->rounds; i++) {
+		for (;;) {
+			set_current_state(TASK_UNINTERRUPTIBLE);
+			if (atomic_load_acquire(&pp->turn) == me)
+				break;
+			/* A lost wakeup would show up as a timeout.  */
+			if (schedule_timeout(hz) == 0)
+				atomic_inc_uint(&pp->timeouts);
+		}
+		__set_current_state(TASK_RUNNING);
+		atomic_store_release(&pp->turn, !me);
+		(void)wake_up_process(pp->task[!me]);
+	}
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_task_sleep(void)
+{
+	static struct pingpong pp;
+	struct task_struct *t;
+	struct lwp *l[2];
+	long left;
+	int i;
+
+	drm_linux_test_setup();
+	t = current;
+	CHECK(t->__state == TASK_RUNNING);
+
+	/* Woken before sleeping: schedule_timeout returns at once.  */
+	set_current_state(TASK_UNINTERRUPTIBLE);
+	CHECK(wake_up_process(t) == 1);
+	CHECK(t->__state == TASK_RUNNING);
+	CHECK(schedule_timeout(10 * hz) == 10 * hz);
+
+	/* Nobody wakes us: a timeout, then running.  */
+	set_current_state(TASK_UNINTERRUPTIBLE);
+	left = schedule_timeout(1);
+	CHECK(left == 0);
+	CHECK(t->__state == TASK_RUNNING);
+
+	/* Waking a running task does nothing.  */
+	CHECK(wake_up_process(t) == 0);
+
+	/* Two threads handing a token back and forth, 2000 times.  */
+	memset(&pp, 0, sizeof(pp));
+	pp.rounds = 1000;
+	for (i = 0; i < 2; i++)
+		CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN,
+			NULL, pingpong_main, &pp, &l[i], "pingpong") == 0);
+	for (i = 0; i < 2; i++)
+		CHECK(kthread_join(l[i]) == 0);
+	for (i = 0; i < 2; i++)
+		put_task_struct(pp.task[i]);
+	CHECK(pp.timeouts == 0);
+	return NULL;
+}

@@ -39,6 +39,8 @@
 #include <sys/kernel.h>
 #include <sys/lwp.h>
 #include <sys/atomic.h>
+#include <sys/condvar.h>
+#include <sys/mutex.h>
 #include <sys/proc.h>
 #include <sys/systm.h>
 #include <sys/sched.h>
@@ -60,8 +62,19 @@ struct linux_kthread;
 
 #define	MAX_SCHEDULE_TIMEOUT	(INT_MAX/2)	/* paranoia */
 
+/*
+ * Task states, for sleeping Linux's way: set_current_state(), check the
+ * condition, schedule(); a waker sets the condition and calls
+ * wake_up_process().  See linux_sched.c.
+ */
+#define	TASK_RUNNING		0
 #define	TASK_UNINTERRUPTIBLE	__BIT(0)
 #define	TASK_INTERRUPTIBLE	__BIT(1)
+#define	TASK_WAKEKILL		__BIT(2)
+#define	TASK_NOLOAD		__BIT(3)
+#define	TASK_KILLABLE		(TASK_WAKEKILL | TASK_UNINTERRUPTIBLE)
+#define	TASK_IDLE		(TASK_UNINTERRUPTIBLE | TASK_NOLOAD)
+#define	TASK_NORMAL		(TASK_INTERRUPTIBLE | TASK_UNINTERRUPTIBLE)
 
 /* task_struct flags */
 #define	PF_EXITING	0x00000004	/* process is exiting */
@@ -82,6 +95,7 @@ struct task_struct {
 	pid_t			pid;
 	pid_t			tgid;
 	unsigned		flags;		/* PF_* */
+	unsigned		__state;	/* TASK_* */
 	int			exit_code;	/* while PF_EXITING */
 	struct task_struct	*group_leader;
 
@@ -94,6 +108,8 @@ struct task_struct {
 	void			*t_ioctl_buf;	/* see <asm/uaccess.h> */
 	size_t			t_ioctl_len;
 	struct list_head	t_fd_reserved;	/* see linux_file.c */
+	kmutex_t		t_sleep_lock;	/* __state; spin */
+	kcondvar_t		t_sleep_cv;
 	bool			t_static;	/* never freed */
 	struct rcu_head		t_rcu;
 };
@@ -152,37 +168,6 @@ same_thread_group(struct task_struct *a, struct task_struct *b)
 	return a->group_leader == b->group_leader;
 }
 
-static inline long
-schedule_timeout_uninterruptible(long timeout)
-{
-	unsigned start, end;
-
-	KASSERT(timeout >= 0);
-	KASSERT(timeout < MAX_SCHEDULE_TIMEOUT);
-
-	if (cold) {
-		unsigned us;
-		if (hz <= 1000) {
-			unsigned ms = hztoms(MIN((unsigned long)timeout,
-			    mstohz(INT_MAX/2)));
-			us = MIN(ms, INT_MAX/1000)*1000;
-		} else if (hz <= 1000000) {
-			us = MIN(timeout, (INT_MAX/1000000)/hz)*hz*1000000;
-		} else {
-			us = timeout/(1000000/hz);
-		}
-		DELAY(us);
-		return 0;
-	}
-
-	start = getticks();
-	/* Caller is expected to loop anyway, so no harm in truncating.  */
-	(void)kpause("loonix", /*intr*/false, MIN(timeout, INT_MAX/2), NULL);
-	end = getticks();
-
-	return timeout - MIN(timeout, (end - start));
-}
-
 static inline bool
 need_resched(void)
 {
@@ -236,6 +221,45 @@ sched_set_fifo(struct task_struct *task)
 /* Whether the caller may sleep (thread context, no spin lock, ...).  */
 #define	linux_can_sleep		linux_linux_can_sleep
 bool	linux_can_sleep(void);
+
+#define	__set_current_state	linux___set_current_state
+#define	io_schedule_timeout	linux_schedule_timeout
+#define	schedule		linux_schedule
+#define	schedule_timeout	linux_schedule_timeout
+#define	set_current_state	linux_set_current_state
+#define	wake_up_process		linux_wake_up_process
+#define	wake_up_state		linux_wake_up_state
+
+void	set_current_state(unsigned);
+void	__set_current_state(unsigned);
+void	schedule(void);
+long	schedule_timeout(long);
+int	wake_up_process(struct task_struct *);
+int	wake_up_state(struct task_struct *, unsigned);
+
+static inline long
+schedule_timeout_interruptible(long timeout)
+{
+
+	set_current_state(TASK_INTERRUPTIBLE);
+	return schedule_timeout(timeout);
+}
+
+static inline long
+schedule_timeout_uninterruptible(long timeout)
+{
+
+	set_current_state(TASK_UNINTERRUPTIBLE);
+	return schedule_timeout(timeout);
+}
+
+static inline long
+schedule_timeout_killable(long timeout)
+{
+
+	set_current_state(TASK_KILLABLE);
+	return schedule_timeout(timeout);
+}
 
 /* For linux_module.c.  */
 int	linux_sched_init(void);

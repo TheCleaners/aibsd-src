@@ -87,9 +87,21 @@ static struct task_struct unknown_task = {
 };
 
 static void
+task_sleep_init(struct task_struct *t)
+{
+
+	t->__state = TASK_RUNNING;
+	mutex_init(&t->t_sleep_lock, MUTEX_DEFAULT, IPL_SCHED);
+	cv_init(&t->t_sleep_cv, "lnxtask");
+}
+
+static void
 task_free_cb(struct rcu_head *rcu)
 {
 	struct task_struct *t = container_of(rcu, struct task_struct, t_rcu);
+
+	cv_destroy(&t->t_sleep_cv);
+	mutex_destroy(&t->t_sleep_lock);
 
 	kmem_free(t, sizeof(*t));
 }
@@ -221,6 +233,7 @@ proc_task(struct proc *p)
 		t->t_proc = p;
 		t->t_pid = pid;
 		INIT_LIST_HEAD(&t->t_fd_reserved);
+		task_sleep_init(t);
 		task_set_comm(t, p->p_comm);
 		if (p == &proc0)
 			t->flags |= PF_KTHREAD;
@@ -249,6 +262,7 @@ linux_task_alloc(struct proc *p)
 	t->pid = t->tgid = p->p_pid;
 	t->t_refs = 1;
 	INIT_LIST_HEAD(&t->t_fd_reserved);
+	task_sleep_init(t);
 	return t;
 }
 
@@ -320,6 +334,127 @@ get_current(void)
 	return t;
 }
 
+/*
+ * Sleeping Linux's way.  A thread announces it is going to sleep
+ * (set_current_state), checks its condition, then sleeps
+ * (schedule/schedule_timeout); a waker makes the condition true, then
+ * wake_up_process() puts the task back to TASK_RUNNING and wakes it.
+ * schedule_timeout does not sleep if the task is running again, which
+ * closes the window between checking and sleeping.  Sleeps may also end
+ * spuriously, as in Linux: callers loop.  The lock is a spin lock at
+ * IPL_SCHED because wakeups come from fence callbacks in interrupt
+ * context.
+ */
+
+void
+set_current_state(unsigned state)
+{
+	struct task_struct *t = current;
+
+	mutex_spin_enter(&t->t_sleep_lock);	/* also a full barrier */
+	t->__state = state;
+	mutex_spin_exit(&t->t_sleep_lock);
+}
+
+void
+__set_current_state(unsigned state)
+{
+
+	set_current_state(state);
+}
+
+/*
+ * schedule_timeout(timeout)
+ *
+ *	Sleep in the state set before, until woken, interrupted (if
+ *	TASK_INTERRUPTIBLE) or timeout ticks pass.  Returns the ticks
+ *	left (0 on timeout); MAX_SCHEDULE_TIMEOUT means forever.  The
+ *	task is TASK_RUNNING afterwards.
+ */
+long
+schedule_timeout(long timeout)
+{
+	struct task_struct *t = current;
+	unsigned start, elapsed;
+	int ticks, error = 0;
+
+	KASSERT(timeout >= 0);
+	KASSERTMSG(!t->t_static, "sleeping without a task (atomic context?)");
+
+	if (__predict_false(cold)) {
+		/* Early boot: no sleeping; delay instead.  */
+		if (timeout != MAX_SCHEDULE_TIMEOUT)
+			DELAY(MIN((unsigned long)timeout,
+			    (unsigned long)INT_MAX / 1000000) * 1000000 / hz);
+		__set_current_state(TASK_RUNNING);
+		return 0;
+	}
+
+	ticks = timeout >= MAX_SCHEDULE_TIMEOUT ? 0 :
+	    (int)MAX(1, MIN(timeout, INT_MAX));
+	start = getticks();
+
+	mutex_spin_enter(&t->t_sleep_lock);
+	if (t->__state != TASK_RUNNING) {
+		if (t->__state & TASK_INTERRUPTIBLE)
+			error = cv_timedwait_sig(&t->t_sleep_cv,
+			    &t->t_sleep_lock, ticks);
+		else
+			error = cv_timedwait(&t->t_sleep_cv,
+			    &t->t_sleep_lock, ticks);
+	}
+	t->__state = TASK_RUNNING;
+	mutex_spin_exit(&t->t_sleep_lock);
+
+	if (timeout >= MAX_SCHEDULE_TIMEOUT)
+		return MAX_SCHEDULE_TIMEOUT;
+	/*
+	 * Timed out: 0, whatever the tick counter says -- it may not
+	 * have visibly advanced yet when a one-tick wait expires.
+	 */
+	if (error == EWOULDBLOCK)
+		return 0;
+	elapsed = getticks() - start;
+	return timeout - MIN((unsigned long)timeout, elapsed);
+}
+
+void
+schedule(void)
+{
+
+	(void)schedule_timeout(MAX_SCHEDULE_TIMEOUT);
+}
+
+/*
+ * wake_up_state(t, state)
+ *
+ *	If t is sleeping (or about to) in one of the given states, make
+ *	it TASK_RUNNING and wake it.  Returns 1 if it did.  Any context.
+ */
+int
+wake_up_state(struct task_struct *t, unsigned state)
+{
+	int woken = 0;
+
+	if (t->t_static)
+		return 0;
+	mutex_spin_enter(&t->t_sleep_lock);
+	if (t->__state != TASK_RUNNING && (t->__state & state) != 0) {
+		t->__state = TASK_RUNNING;
+		cv_broadcast(&t->t_sleep_cv);
+		woken = 1;
+	}
+	mutex_spin_exit(&t->t_sleep_lock);
+	return woken;
+}
+
+int
+wake_up_process(struct task_struct *t)
+{
+
+	return wake_up_state(t, TASK_NORMAL);
+}
+
 int
 linux_sched_init(void)
 {
@@ -327,6 +462,7 @@ linux_sched_init(void)
 
 	mutex_init(&task_lock, MUTEX_DEFAULT, IPL_NONE);
 	INIT_LIST_HEAD(&unknown_task.t_fd_reserved);
+	task_sleep_init(&unknown_task);
 	error = lwp_specific_key_create(&task_lwp_key, lwp_task_dtor);
 	if (error)
 		goto fail0;

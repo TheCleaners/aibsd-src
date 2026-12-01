@@ -25,6 +25,7 @@
 	X(drm_linux_test_task_current)					      \
 	X(drm_linux_test_task_kthread)					      \
 	X(drm_linux_test_task_pid)					      \
+	X(drm_linux_test_task_sleep)					      \
 	X(drm_linux_test_misc_strings)					      \
 	X(drm_linux_test_misc_lists)					      \
 	X(drm_linux_test_misc_static)					      \

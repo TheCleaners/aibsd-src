@@ -32,13 +32,23 @@
 #include <linux/rculist.h>
 #include <linux/sched.h>
 
+/* Signals pending for task p, which must be the caller.  */
 static inline bool
-signal_pending(struct proc *p)
+signal_pending(struct task_struct *p)
 {
 
-	KASSERT(p == curproc);
+	KASSERT(p == current);
 	return __predict_false(curlwp->l_flag & LW_PENDSIG) &&
 	    sigispending(curlwp, 0);
+}
+
+static inline bool
+fatal_signal_pending(struct task_struct *p)
+{
+
+	KASSERT(p == current);
+	return __predict_false(curlwp->l_flag & LW_PENDSIG) &&
+	    sigispending(curlwp, SIGKILL);
 }
 
 #endif	/* _LINUX_SCHED_SIGNAL_H_ */

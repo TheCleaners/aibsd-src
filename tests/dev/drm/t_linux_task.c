@@ -75,6 +75,9 @@ TC(task_current, "current describes the calling thread; task_tgid and "
     "pid_task round-trip")
 TC(task_kthread, "kthreads get their own task, named after the thread; "
     "a placeholder in atomic context; kthread_run/kthread_stop")
+TC(task_sleep, "set_current_state/schedule_timeout/wake_up_process: early "
+    "wakeup, timeout, and two threads handing a token back and forth "
+    "without lost wakeups")
 TC(task_pid, "a pid outlives its process: pid_task answers NULL after "
     "exit, the pid stays valid until the last put_pid")
 
@@ -84,6 +87,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, task_current);
 	ATF_TP_ADD_TC(tp, task_kthread);
 	ATF_TP_ADD_TC(tp, task_pid);
+	ATF_TP_ADD_TC(tp, task_sleep);
 
 	return atf_no_error();
 }
