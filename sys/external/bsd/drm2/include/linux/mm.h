@@ -32,6 +32,8 @@
 #ifndef _LINUX_MM_H_
 #define _LINUX_MM_H_
 
+#include <dev/mm.h>
+
 #include <uvm/uvm_extern.h>
 #include <uvm/uvm_object.h>
 
@@ -201,6 +203,45 @@ kvrealloc(const void *ptr, size_t size, gfp_t gfp)
 {
 	/* kvmalloc is kmalloc here (see above), so krealloc applies.  */
 	return krealloc(__UNCONST(ptr), size, gfp);
+}
+
+/*
+ * Page <-> kernel address, through the direct map (RAM only; NULL where
+ * there is none -- use kmap there).
+ */
+static inline void *
+page_address(struct page *page)
+{
+#ifdef __HAVE_MM_MD_DIRECT_MAPPED_PHYS
+	vaddr_t va;
+
+	if (mm_md_direct_mapped_phys(VM_PAGE_TO_PHYS(&page->p_vmp), &va))
+		return (void *)va;
+#endif
+	return NULL;
+}
+
+static inline struct page *
+virt_to_page(const void *va)
+{
+	paddr_t pa;
+	struct vm_page *pg;
+
+	if (!pmap_extract(pmap_kernel(), (vaddr_t)va, &pa))
+		return NULL;
+	pg = PHYS_TO_VM_PAGE(trunc_page(pa));
+	return pg == NULL ? NULL : container_of(pg, struct page, p_vmp);
+}
+
+/* The n-th page after page, in physical memory.  */
+static inline struct page *
+nth_page(struct page *page, unsigned long n)
+{
+	struct vm_page *pg;
+
+	pg = PHYS_TO_VM_PAGE(VM_PAGE_TO_PHYS(&page->p_vmp) + ptoa(n));
+	KASSERT(pg != NULL);
+	return container_of(pg, struct page, p_vmp);
 }
 
 #endif  /* _LINUX_MM_H_ */

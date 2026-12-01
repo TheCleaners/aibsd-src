@@ -74,7 +74,11 @@ drm_clflush_pages(struct page **pages, unsigned long npages)
 void
 drm_clflush_sg(struct sg_table *sgt)
 {
-	drm_clflush_pages(sgt->sgl->sg_pgs, sgt->sgl->sg_npgs);
+	struct sg_page_iter it;
+
+	for_each_sgtable_page(sgt, &it, 0)
+		drm_clflush_pages((struct page *[]){ sg_page_iter_page(&it) },
+		    1);
 }
 
 void

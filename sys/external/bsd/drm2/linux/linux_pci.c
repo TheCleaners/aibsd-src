@@ -186,6 +186,9 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	pdev->pd_rom_vaddr = NULL;
 	pdev->pd_dev = dev;
 	pci_dev_linux_init(pdev, dev);
+	/* The bus's DMA tags, for the Linux DMA API (linux_dma.c).  */
+	(void)linux_dma_init(&pdev->dev, pa->pa_dmat,
+	    pci_dma64_available(pa) ? pa->pa_dmat64 : NULL);
 #if (NACPICA > 0)
 	const int seg = pci_get_segment(pa->pa_pc);
 	pdev->pd_ad = acpi_pcidev_find(seg, pa->pa_bus,
@@ -1032,6 +1035,7 @@ linux_pci_dev_destroy(struct pci_dev *pdev)
 
 	/* Release what the driver managed, and unregister.  */
 	devres_release_all(&pdev->dev);
+	linux_dma_fini(&pdev->dev);
 	device_del(&pdev->dev);
 	put_device(&pdev->dev);
 
