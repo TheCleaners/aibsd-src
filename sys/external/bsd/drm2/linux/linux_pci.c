@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp
 
 #include <linux/list.h>
 #include <linux/mutex.h>
+#include <linux/interrupt.h>
 #include <linux/pci.h>
 
 #include <drm/drm_agp_netbsd.h>
@@ -215,6 +216,19 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	}
 	pdev->bus->self = alloc_fake_parent_device(parent, pa);
 	pdev->devfn = PCI_DEVFN(pa->pa_device, pa->pa_function);
+	{
+		int off;
+
+		if (pci_get_capability(pa->pa_pc, pa->pa_tag, PCI_CAP_MSI,
+			&off, NULL))
+			pdev->msi_cap = off;
+		if (pci_get_capability(pa->pa_pc, pa->pa_tag, PCI_CAP_MSIX,
+			&off, NULL))
+			pdev->msix_cap = off;
+		if (pci_get_capability(pa->pa_pc, pa->pa_tag,
+			PCI_CAP_PCIEXPRESS, &off, NULL))
+			pdev->pcie_cap = off;
+	}
 	pdev->vendor = PCI_VENDOR(pa->pa_id);
 	pdev->device = PCI_PRODUCT(pa->pa_id);
 	pdev->subsystem_vendor = PCI_SUBSYS_VENDOR(subsystem_id);
@@ -398,25 +412,138 @@ pci_bus_write_config_byte(struct pci_bus *bus, unsigned devfn, int reg,
 int
 pci_enable_msi(struct pci_dev *pdev)
 {
-	const struct pci_attach_args *const pa = &pdev->pd_pa;
+	int n;
 
-	if (pci_msi_alloc_exact(pa, &pdev->pd_intr_handles, 1))
-		return -EINVAL;
-
-	pdev->msi_enabled = 1;
-	return 0;
+	n = pci_alloc_irq_vectors(pdev, 1, 1, PCI_IRQ_MSI);
+	return n < 0 ? n : 0;
 }
 
 void
-pci_disable_msi(struct pci_dev *pdev __unused)
+pci_disable_msi(struct pci_dev *pdev)
+{
+
+	pci_free_irq_vectors(pdev);
+}
+
+/*
+ * Interrupt vectors.  Tries MSI, then MSI-X, then INTx, as flags allow,
+ * each with as many vectors as possible between min and max.  The
+ * handles get Linux interrupt numbers (linux_irq.c), consecutive from
+ * pdev->irq.
+ *
+ * Linux prefers MSI-X.  Here MSI comes first because a device reset
+ * can clear the MSI-X vector table, which lives in a BAR and which
+ * NetBSD cannot reprogram (pci_restore_msi_state below), while MSI's
+ * address and data are configuration registers that pci_restore_state
+ * restores.  So MSI-X serves only drivers that need more vectors than
+ * MSI gives (up to 32), or devices without MSI.
+ */
+static int
+linux_pci_alloc_exact(struct pci_dev *pdev, unsigned type, unsigned n)
 {
 	const struct pci_attach_args *const pa = &pdev->pd_pa;
 
-	if (pdev->pd_intr_handles != NULL) {
-		pci_intr_release(pa->pa_pc, pdev->pd_intr_handles, 1);
-		pdev->pd_intr_handles = NULL;
+	switch (type) {
+	case PCI_IRQ_MSIX:
+		return pci_msix_alloc_exact(pa, &pdev->pd_intr_handles, n);
+	case PCI_IRQ_MSI:
+		return pci_msi_alloc_exact(pa, &pdev->pd_intr_handles, n);
+	case PCI_IRQ_INTX:
+		return n == 1 ? pci_intx_alloc(pa, &pdev->pd_intr_handles) :
+		    EINVAL;
+	default:
+		return EINVAL;
 	}
-	pdev->msi_enabled = 0;
+}
+
+int
+pci_alloc_irq_vectors(struct pci_dev *pdev, unsigned min, unsigned max,
+    unsigned flags)
+{
+	const struct pci_attach_args *const pa = &pdev->pd_pa;
+	static const unsigned order[] = { PCI_IRQ_MSI, PCI_IRQ_MSIX,
+	    PCI_IRQ_INTX };
+	unsigned i, n, avail;
+	int base;
+
+	if (pdev->pd_intr_handles != NULL)
+		return -EBUSY;
+	if (min == 0 || min > max)
+		return -EINVAL;
+	for (i = 0; i < __arraycount(order); i++) {
+		if (!(flags & order[i]))
+			continue;
+		switch (order[i]) {
+		case PCI_IRQ_MSIX:
+			avail = pci_msix_count(pa->pa_pc, pa->pa_tag);
+			break;
+		case PCI_IRQ_MSI:
+			avail = pci_msi_count(pa->pa_pc, pa->pa_tag);
+			break;
+		default:
+			avail = 1;
+			break;
+		}
+		for (n = MIN(max, avail); n >= min && n > 0; n--) {
+			if (linux_pci_alloc_exact(pdev, order[i], n) == 0)
+				goto found;
+		}
+	}
+	return -ENOSPC;
+
+found:	base = linux_irq_alloc(pa->pa_pc, pdev->pd_intr_handles, n);
+	if (base < 0) {
+		pci_intr_release(pa->pa_pc, pdev->pd_intr_handles, n);
+		pdev->pd_intr_handles = NULL;
+		return base;
+	}
+	pdev->irq = base;
+	pdev->pd_nvecs = n;
+	pdev->msix_enabled = order[i] == PCI_IRQ_MSIX;
+	pdev->msi_enabled = order[i] == PCI_IRQ_MSI;
+	return n;
+}
+
+/* Their handlers must have been freed (free_irq).  */
+void
+pci_free_irq_vectors(struct pci_dev *pdev)
+{
+	const struct pci_attach_args *const pa = &pdev->pd_pa;
+
+	if (pdev->pd_intr_handles == NULL)
+		return;
+	linux_irq_free(pdev->irq, pdev->pd_nvecs);
+	pci_intr_release(pa->pa_pc, pdev->pd_intr_handles, pdev->pd_nvecs);
+	pdev->pd_intr_handles = NULL;
+	pdev->pd_nvecs = 0;
+	pdev->irq = 0;
+	pdev->msi_enabled = pdev->msix_enabled = false;
+}
+
+int
+pci_irq_vector(struct pci_dev *pdev, unsigned nr)
+{
+
+	if (pdev->pd_intr_handles == NULL || nr >= (unsigned)pdev->pd_nvecs)
+		return -EINVAL;
+	return pdev->irq + nr;
+}
+
+/*
+ * After a reset: MSI's address, data and mask are configuration
+ * registers, restored by pci_restore_state, which drivers call first.
+ * The MSI-X vector table is in a BAR, and NetBSD has no way to
+ * reprogram it: a device using MSI-X loses its interrupts across a
+ * reset.  That is why pci_alloc_irq_vectors prefers MSI; say so if it
+ * happens anyway.
+ */
+void
+pci_restore_msi_state(struct pci_dev *pdev)
+{
+
+	if (pdev->msix_enabled)
+		dev_warn(&pdev->dev, "MSI-X vectors not restored after reset;"
+		    " interrupts may stop\n");
 }
 
 void
@@ -917,13 +1044,18 @@ pci_iounmap(struct pci_dev *pdev, void __pci_iomem *kva)
 	    pdev->pd_resources[i].size);
 }
 
+/*
+ * The saved configuration: as in Linux, saving again replaces it, and
+ * restoring keeps it (a device may be restored more than once).  Freed
+ * with the device.
+ */
 void
 pci_save_state(struct pci_dev *pdev)
 {
 
-	KASSERT(pdev->pd_saved_state == NULL);
-	pdev->pd_saved_state = kmem_alloc(sizeof(*pdev->pd_saved_state),
-	    KM_SLEEP);
+	if (pdev->pd_saved_state == NULL)
+		pdev->pd_saved_state = kmem_alloc(sizeof(*pdev->pd_saved_state),
+		    KM_SLEEP);
 	pci_conf_capture(pdev->pd_pa.pa_pc, pdev->pd_pa.pa_tag,
 	    pdev->pd_saved_state);
 }
@@ -932,11 +1064,248 @@ void
 pci_restore_state(struct pci_dev *pdev)
 {
 
-	KASSERT(pdev->pd_saved_state != NULL);
+	if (pdev->pd_saved_state == NULL)
+		return;
 	pci_conf_restore(pdev->pd_pa.pa_pc, pdev->pd_pa.pa_tag,
 	    pdev->pd_saved_state);
-	kmem_free(pdev->pd_saved_state, sizeof(*pdev->pd_saved_state));
-	pdev->pd_saved_state = NULL;
+}
+
+struct pci_saved_state {
+	struct pci_conf_state	pss_conf;
+};
+
+/* A copy of the saved configuration, or NULL if none was saved.  */
+struct pci_saved_state *
+pci_store_saved_state(struct pci_dev *pdev)
+{
+	struct pci_saved_state *pss;
+
+	if (pdev->pd_saved_state == NULL)
+		return NULL;
+	pss = kmalloc(sizeof(*pss), GFP_KERNEL);
+	if (pss != NULL)
+		pss->pss_conf = *pdev->pd_saved_state;
+	return pss;
+}
+
+/* Make the copy the saved configuration (pss NULL: none).  */
+int
+pci_load_saved_state(struct pci_dev *pdev, struct pci_saved_state *pss)
+{
+
+	if (pss == NULL) {
+		if (pdev->pd_saved_state != NULL) {
+			kmem_free(pdev->pd_saved_state,
+			    sizeof(*pdev->pd_saved_state));
+			pdev->pd_saved_state = NULL;
+		}
+		return 0;
+	}
+	if (pdev->pd_saved_state == NULL)
+		pdev->pd_saved_state = kmem_alloc(sizeof(*pdev->pd_saved_state),
+		    KM_SLEEP);
+	*pdev->pd_saved_state = pss->pss_conf;
+	return 0;
+}
+
+bool
+pci_is_enabled(struct pci_dev *pdev)
+{
+
+	return pdev->pd_enablecnt > 0;
+}
+
+/* Offset of extended capability cap, or 0.  */
+int
+pci_find_ext_capability(struct pci_dev *pdev, int cap)
+{
+	int off;
+
+	if (pci_get_ext_capability(pdev->pd_pa.pa_pc, pdev->pd_pa.pa_tag, cap,
+		&off, NULL) == 0)
+		return 0;
+	return off;
+}
+
+/* The PCIe port type (PCI_EXP_TYPE_*), from the capability's flags.  */
+int
+pci_pcie_type(struct pci_dev *pdev)
+{
+	uint16_t flags;
+
+	if (pcie_capability_read_word(pdev, PCI_EXP_FLAGS, &flags))
+		return -1;
+	return (flags & PCI_EXP_FLAGS_TYPE) >> 4;
+}
+
+/* The bridge above the device, or NULL on a root bus.  */
+struct pci_dev *
+pci_upstream_bridge(struct pci_dev *pdev)
+{
+
+	if (pdev->bus == NULL)
+		return NULL;
+	return pdev->bus->self;
+}
+
+/*
+ * The root port above the device, or NULL.  XXX Only the bridge
+ * directly above is known (a device behind a switch finds none).
+ */
+struct pci_dev *
+pcie_find_root_port(struct pci_dev *pdev)
+{
+	struct pci_dev *bridge = pci_upstream_bridge(pdev);
+
+	if (bridge != NULL && pci_is_pcie(bridge) &&
+	    pci_pcie_type(bridge) == PCI_EXP_TYPE_ROOT_PORT)
+		return bridge;
+	return NULL;
+}
+
+/* Wait up to about a second for outstanding transactions; 1 if none.  */
+int
+pci_wait_for_pending_transaction(struct pci_dev *pdev)
+{
+	uint16_t sta;
+	int i, ms;
+
+	for (i = 0; i < 4; i++) {
+		if (pcie_capability_read_word(pdev, PCI_EXP_DEVSTA, &sta))
+			return 1;	/* not PCIe */
+		if (!(sta & PCI_EXP_DEVSTA_TRPND))
+			return 1;
+		ms = 100 << i;
+		kpause("pcitrpnd", false, MAX(1, mstohz(ms)), NULL);
+	}
+	return 0;
+}
+
+/*
+ * Device power state, through the PCI power management capability.
+ * D3cold -- power removed -- needs the platform (ACPI), so D3cold
+ * means D3hot here.
+ */
+int
+pci_set_power_state(struct pci_dev *pdev, pci_power_t state)
+{
+	static const pcireg_t pmcsr[] = {
+		[PCI_D0] = PCI_PMCSR_STATE_D0,
+		[PCI_D1] = PCI_PMCSR_STATE_D1,
+		[PCI_D2] = PCI_PMCSR_STATE_D2,
+		[PCI_D3hot] = PCI_PMCSR_STATE_D3,
+		[PCI_D3cold] = PCI_PMCSR_STATE_D3,
+	};
+
+	if (state < PCI_D0 || state > PCI_D3cold)
+		return -EINVAL;
+	if (pci_set_powerstate(pdev->pd_pa.pa_pc, pdev->pd_pa.pa_tag,
+		pmcsr[state]))
+		return -EIO;
+	return 0;
+}
+
+/* Wake-up from D3 (PME) is not set up: the device cannot wake us.  */
+int
+pci_wake_from_d3(struct pci_dev *pdev __unused, bool enable)
+{
+
+	return enable ? -EINVAL : 0;
+}
+
+/*
+ * Reset the function alone, by function-level reset when the device
+ * has it, keeping its configuration.
+ */
+int
+pci_reset_function(struct pci_dev *pdev)
+{
+	uint32_t cap;
+	uint16_t ctl;
+
+	if (pcie_capability_read_dword(pdev, PCI_EXP_DEVCAP, &cap) ||
+	    !(cap & PCIE_DCAP_FLR))
+		return -ENOTTY;
+	pci_save_state(pdev);
+	(void)pci_wait_for_pending_transaction(pdev);
+	(void)pcie_capability_read_word(pdev, PCI_EXP_DEVCTL, &ctl);
+	(void)pcie_capability_write_word(pdev, PCI_EXP_DEVCTL,
+	    ctl | PCIE_DCSR_INITIATE_FLR);
+	kpause("pciflr", false, MAX(1, mstohz(100)), NULL);
+	pci_restore_state(pdev);
+	return 0;
+}
+
+/* Whether the device still answers (a vendor ID other than all ones).  */
+bool
+pci_device_is_present(struct pci_dev *pdev)
+{
+	uint16_t vendor;
+
+	pci_read_config_word(pdev, PCI_VENDOR_ID, &vendor);
+	return !PCI_POSSIBLE_ERROR(vendor);
+}
+
+bool
+pcie_aspm_enabled(struct pci_dev *pdev)
+{
+	uint16_t ctl;
+
+	if (pcie_capability_read_word(pdev, PCI_EXP_LNKCTL, &ctl))
+		return false;
+	return (ctl & (PCIE_LCSR_ASPM_L0S | PCIE_LCSR_ASPM_L1)) != 0;
+}
+
+/* Maximum payload size in bytes (128 to 4096).  */
+int
+pcie_get_mps(struct pci_dev *pdev)
+{
+	uint16_t ctl;
+
+	if (pcie_capability_read_word(pdev, PCI_EXP_DEVCTL, &ctl))
+		return 128;
+	return 128 << __SHIFTOUT(ctl, PCIE_DCSR_MAX_PAYLOAD);
+}
+
+enum pcie_link_width
+pcie_get_width_cap(struct pci_dev *pdev)
+{
+	uint32_t cap;
+
+	if (pcie_capability_read_dword(pdev, PCI_EXP_LNKCAP, &cap))
+		return PCIE_LNK_WIDTH_UNKNOWN;
+	return __SHIFTOUT(cap, PCIE_LCAP_MAX_WIDTH);
+}
+
+/*
+ * Resizable BAR.  Changing a BAR's size means moving bridge windows,
+ * which NetBSD cannot do yet (plan, core change 9): the BAR keeps the
+ * size the firmware gave it.  The size encoding is the capability's:
+ * log2(bytes) - 20.
+ */
+int
+pci_rebar_bytes_to_size(uint64_t bytes)
+{
+	int size;
+
+	bytes = MAX(bytes, (uint64_t)1 << 20);
+	size = ilog2(roundup_pow_of_two(bytes)) - 20;
+	return MIN(size, 31);
+}
+
+int
+pci_rebar_get_max_size(struct pci_dev *pdev __unused, int bar __unused)
+{
+
+	return -ENOTSUPP;
+}
+
+int
+pci_resize_resource(struct pci_dev *pdev __unused, int bar __unused,
+    int size __unused, uint32_t exclude_bars __unused)
+{
+
+	return -ENOTSUPP;
 }
 
 bool
@@ -980,11 +1349,9 @@ pci_domain_nr(struct pci_bus *bus)
 }
 
 /*
- * We explicitly rename pci_enable/disable_device so that you have to
- * review each use of them, since NetBSD's PCI API does _not_ respect
- * our local enablecnt here, but there are different parts of NetBSD
- * that automatically enable/disable like PMF, so you have to decide
- * for each one whether to call it or not.
+ * pci_enable_device/pci_disable_device, counted as in Linux.  NetBSD's
+ * own PCI code (pmf) does not count, so the device can be enabled
+ * behind this count's back; drivers' calls (probe, resume) balance.
  */
 
 int
@@ -1057,8 +1424,12 @@ linux_pci_dev_destroy(struct pci_dev *pdev)
 		    pdev->pd_resources[i].bsh, pdev->pd_resources[i].size);
 	}
 
-	/* There is no way these should be still in use.  */
-	KASSERT(pdev->pd_saved_state == NULL);
+	if (pdev->pd_saved_state != NULL) {
+		kmem_free(pdev->pd_saved_state, sizeof(*pdev->pd_saved_state));
+		pdev->pd_saved_state = NULL;
+	}
+
+	/* The driver must have freed its interrupt vectors.  */
 	KASSERT(pdev->pd_intr_handles == NULL);
 }
 

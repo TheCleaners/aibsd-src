@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <sys/once.h>
 #endif
 
+#include <linux/interrupt.h>
 #include <asm/processor.h>
 #include <linux/atomic.h>
 #include <linux/dma-fence.h>
@@ -69,6 +70,7 @@ linux_init(void)
 #if defined(__i386__) || defined(__x86_64__)
 	linux_x86_init();
 #endif
+	linux_irq_init();
 
 	error = linux_idr_module_init();
 	if (error) {
@@ -171,6 +173,7 @@ static void
 linux_fini(void)
 {
 
+	linux_irq_fini();
 	linux_mmap_fini();
 	linux_page_fini();
 	linux_file_fini();

@@ -149,6 +149,44 @@ CTASSERT(PCI_CLASS_BRIDGE_ISA == 0x0601);
 #define PCI_EXP_LNKCAP			PCIE_LCAP
 #define  PCI_EXP_LNKCAP_CLKPM		PCIE_LCAP_CLOCK_PM
 #define PCI_EXP_DEVCAP2_ATOMIC_COMP32	PCIE_DCAP2_32ATOM
+#define PCI_EXP_FLAGS			0x02	/* capability version, type */
+#define  PCI_EXP_FLAGS_TYPE		0x00f0
+#define PCI_EXP_DEVCAP			PCIE_DCAP
+#define PCI_EXP_DEVCTL			PCIE_DCSR
+#define PCI_EXP_LNKSTA			(PCIE_LCSR + 2)
+#define PCI_EXP_TYPE_ENDPOINT		PCIE_XCAP_TYPE_PCIE_DEV
+#define PCI_EXP_TYPE_ROOT_PORT		PCIE_XCAP_TYPE_RP
+#define PCI_EXP_TYPE_UPSTREAM		PCIE_XCAP_TYPE_UP
+#define PCI_EXP_TYPE_DOWNSTREAM		PCIE_XCAP_TYPE_DOWN
+
+/* Configuration space header, as Linux names it.  */
+#define	PCI_VENDOR_ID			0x00
+#define	PCI_DEVICE_ID			0x02
+#define	PCI_COMMAND			0x04
+#define	 PCI_COMMAND_IO			0x0001
+#define	 PCI_COMMAND_MEMORY		0x0002
+#define	 PCI_COMMAND_MASTER		0x0004
+#define	PCI_PRIMARY_BUS			0x18	/* bridges */
+
+/* Extended capabilities and the error-reporting registers amdgpu reads.  */
+#define	PCI_EXT_CAP_ID_ERR		0x01
+#define	PCI_EXT_CAP_ID_VNDR		0x0b
+#define	PCI_EXT_CAP_ID_REBAR		0x15
+#define	PCI_ERR_UNCOR_STATUS		0x04
+#define	PCI_ERR_COR_STATUS		0x10
+
+#define	PCI_MSIX_FLAGS			0x02
+#define	 PCI_MSIX_FLAGS_ENABLE		0x8000
+
+#define	PCI_ROM_RESOURCE		6
+#define	IORESOURCE_ROM_SHADOW		__BIT(17)
+
+#define	PCI_VENDOR_ID_AMD		0x1022
+#define	PCI_CLASS_ACCELERATOR_PROCESSING 0x1200
+#define	PCI_CLASS_SERIAL_USB_XHCI	0x0c0330
+
+/* A config read from a device that is gone returns all ones.  */
+#define	PCI_POSSIBLE_ERROR(val)		((val) == (__typeof__(val))~0ULL)
 #define PCI_EXP_DEVCAP2_ATOMIC_COMP64	PCIE_DCAP2_64ATOM
 
 
@@ -201,7 +239,13 @@ struct pci_dev {
 	uint8_t			revision;
 	uint32_t		class;
 	bool			msi_enabled;
+	bool			msix_enabled;
 	bool			no_64bit_msi;
+	uint8_t			msi_cap;	/* capability offsets, or 0 */
+	uint8_t			msix_cap;
+	uint8_t			pcie_cap;
+	int			irq;		/* first vector's number */
+	int			pd_nvecs;	/* allocated vectors */
 	struct pci_driver	*driver;	/* bound driver, if any */
 };
 
@@ -241,6 +285,141 @@ const struct pci_device_id *
 	pci_match_id(const struct pci_device_id *, struct pci_dev *);
 int	pci_register_driver(struct pci_driver *);
 void	pci_unregister_driver(struct pci_driver *);
+
+/*
+ * Interrupt vectors: pci_alloc_irq_vectors allocates between min and max
+ * vectors of the kinds flags allows (MSI-X, then MSI, then INTx) and
+ * returns how many; pci_irq_vector(pdev, i) is the interrupt number for
+ * request_irq (<linux/interrupt.h>).
+ */
+#define	PCI_IRQ_INTX		__BIT(0)
+#define	PCI_IRQ_LEGACY		PCI_IRQ_INTX
+#define	PCI_IRQ_MSI		__BIT(1)
+#define	PCI_IRQ_MSIX		__BIT(2)
+#define	PCI_IRQ_AFFINITY	__BIT(3)
+#define	PCI_IRQ_ALL_TYPES	(PCI_IRQ_INTX | PCI_IRQ_MSI | PCI_IRQ_MSIX)
+
+#define	pci_alloc_irq_vectors	linux_pci_alloc_irq_vectors
+#define	pci_free_irq_vectors	linux_pci_free_irq_vectors
+#define	pci_irq_vector		linux_pci_irq_vector
+#define	pci_restore_msi_state	linux_pci_restore_msi_state
+
+int	pci_alloc_irq_vectors(struct pci_dev *, unsigned int, unsigned int,
+	    unsigned int);
+void	pci_free_irq_vectors(struct pci_dev *);
+int	pci_irq_vector(struct pci_dev *, unsigned int);
+void	pci_restore_msi_state(struct pci_dev *);
+
+/*
+ * Error recovery (AER): what a driver's error handlers are told and
+ * answer.  NetBSD reports no PCIe errors to drivers, so they are not
+ * called.
+ */
+typedef unsigned int pci_channel_state_t;
+enum pci_channel_state {
+	pci_channel_io_normal = 1,
+	pci_channel_io_frozen = 2,
+	pci_channel_io_perm_failure = 3,
+};
+
+typedef unsigned int pci_ers_result_t;
+enum pci_ers_result {
+	PCI_ERS_RESULT_NONE = 1,
+	PCI_ERS_RESULT_CAN_RECOVER = 2,
+	PCI_ERS_RESULT_NEED_RESET = 3,
+	PCI_ERS_RESULT_DISCONNECT = 4,
+	PCI_ERS_RESULT_RECOVERED = 5,
+	PCI_ERS_RESULT_NO_AER_DRIVER = 6,
+};
+
+struct pci_error_handlers {
+	pci_ers_result_t (*error_detected)(struct pci_dev *,
+	    pci_channel_state_t);
+	pci_ers_result_t (*mmio_enabled)(struct pci_dev *);
+	pci_ers_result_t (*slot_reset)(struct pci_dev *);
+	void	(*reset_prepare)(struct pci_dev *);
+	void	(*reset_done)(struct pci_dev *);
+	void	(*resume)(struct pci_dev *);
+	void	(*cor_error_detected)(struct pci_dev *);
+};
+
+/* A saved copy of a device's configuration, for pci_load_saved_state.  */
+struct pci_saved_state;
+
+#define	pci_enable_device	linux_pci_enable_device
+#define	pci_disable_device	linux_pci_disable_device
+#define	pci_is_enabled		linux_pci_is_enabled
+#define	pci_find_ext_capability	linux_pci_find_ext_capability
+#define	pci_pcie_type		linux_pci_pcie_type
+#define	pci_upstream_bridge	linux_pci_upstream_bridge
+#define	pcie_find_root_port	linux_pcie_find_root_port
+#define	pci_wait_for_pending_transaction linux_pci_wait_for_pending_transaction
+#define	pci_set_power_state	linux_pci_set_power_state
+#define	pci_wake_from_d3	linux_pci_wake_from_d3
+#define	pci_reset_function	linux_pci_reset_function
+#define	pci_store_saved_state	linux_pci_store_saved_state
+#define	pci_load_saved_state	linux_pci_load_saved_state
+#define	pci_device_is_present	linux_pci_device_is_present
+#define	pcie_aspm_enabled	linux_pcie_aspm_enabled
+#define	pcie_get_mps		linux_pcie_get_mps
+#define	pcie_get_width_cap	linux_pcie_get_width_cap
+#define	pci_rebar_get_max_size	linux_pci_rebar_get_max_size
+#define	pci_rebar_bytes_to_size	linux_pci_rebar_bytes_to_size
+#define	pci_resize_resource	linux_pci_resize_resource
+
+bool	pci_is_enabled(struct pci_dev *);
+int	pci_find_ext_capability(struct pci_dev *, int);
+int	pci_pcie_type(struct pci_dev *);
+struct pci_dev *
+	pci_upstream_bridge(struct pci_dev *);
+struct pci_dev *
+	pcie_find_root_port(struct pci_dev *);
+int	pci_wait_for_pending_transaction(struct pci_dev *);
+int	pci_set_power_state(struct pci_dev *, pci_power_t);
+int	pci_wake_from_d3(struct pci_dev *, bool);
+int	pci_reset_function(struct pci_dev *);
+struct pci_saved_state *
+	pci_store_saved_state(struct pci_dev *);
+int	pci_load_saved_state(struct pci_dev *, struct pci_saved_state *);
+bool	pci_device_is_present(struct pci_dev *);
+bool	pcie_aspm_enabled(struct pci_dev *);
+int	pcie_get_mps(struct pci_dev *);
+enum pcie_link_width
+	pcie_get_width_cap(struct pci_dev *);
+int	pci_rebar_get_max_size(struct pci_dev *, int);
+int	pci_rebar_bytes_to_size(uint64_t);
+int	pci_resize_resource(struct pci_dev *, int, int, uint32_t);
+
+/* A device that disappeared (surprise removal): never reported here.  */
+static inline bool
+pci_dev_is_disconnected(const struct pci_dev *pdev)
+{
+	(void)pdev;
+	return false;
+}
+
+/* ACPI power resources for D3cold (_PR3): no ACPI power management.  */
+static inline bool
+pci_pr3_present(struct pci_dev *pdev)
+{
+	(void)pdev;
+	return false;
+}
+
+/* Keep the hotplug driver from acting on the slot: nothing to keep.  */
+static inline void
+pci_ignore_hotplug(struct pci_dev *pdev)
+{
+	(void)pdev;
+}
+
+/*
+ * Bridge windows of a bus.  Not tracked, so the loop runs no times and
+ * leaves res NULL: callers see no window (amdgpu then does not try to
+ * resize its BAR, which NetBSD cannot yet do).
+ */
+#define	pci_bus_for_each_resource(bus, res, i)				      \
+	for ((void)(bus), (i) = 0, (res) = NULL; (res) != NULL; (i)++)
 
 /* The NetBSD side: a cfattach's softc and methods.  */
 struct linux_pci_softc {
@@ -304,6 +483,7 @@ struct pci_bus {
 	/* Linux API */
 	u_int			number;
 	enum pci_bus_speed	max_bus_speed;
+	struct pci_bus		*parent;	/* NULL: a root bus */
 
 	struct pci_dev		*self;
 };

@@ -42,8 +42,6 @@ enum irqreturn {
 
 #define	DRM_IRQ_ARGS	void *arg
 
-#define	IRQF_SHARED	0	/* XXX */
-
 #define	IPL_DRM		IPL_VM	/* XXX */
 
 #endif  /* _DRM_DRM_IRQ_NETBSD_H_ */

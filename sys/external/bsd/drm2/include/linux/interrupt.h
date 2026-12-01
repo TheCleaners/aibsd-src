@@ -37,6 +37,8 @@
 
 #include <sys/cpu.h>
 
+#include <dev/pci/pcivar.h>
+
 #include <linux/irqreturn.h>
 #include <linux/hardirq.h>
 #include <linux/kernel.h>
@@ -44,12 +46,38 @@
 
 #define	in_interrupt()	(cpu_intr_p() || cpu_softintr_p())
 
+/*
+ * Interrupts.  Linux names an interrupt by a number; a driver gets one
+ * per vector from pci_alloc_irq_vectors and pci_irq_vector, and attaches
+ * its handler with request_irq.  Here a number names a NetBSD interrupt
+ * handle (linux_irq.c); request_irq establishes it, MP-safe, at IPL_VM,
+ * and the handler runs as in Linux, handler(irq, dev_id).
+ */
+typedef irqreturn_t (*irq_handler_t)(int, void *);
+
+#define	IRQF_SHARED	0x00000080	/* line may be shared: always here */
+#define	IRQF_NO_SUSPEND	0x00004000
+
+#define	request_irq		linux_request_irq
+#define	free_irq		linux_free_irq
 #define	disable_irq		linux_disable_irq
+#define	disable_irq_nosync	linux_disable_irq_nosync
 #define	enable_irq		linux_enable_irq
+#define	synchronize_irq		linux_synchronize_irq
 
-typedef irqreturn_t (*irq_handler_t)(void *);
+int	request_irq(unsigned int, irq_handler_t, unsigned long, const char *,
+	    void *);
+const void *
+	free_irq(unsigned int, void *);
+void	disable_irq(unsigned int);
+void	disable_irq_nosync(unsigned int);
+void	enable_irq(unsigned int);
+void	synchronize_irq(unsigned int);
 
-void	disable_irq(int);
-void	enable_irq(int);
+/* For the PCI glue: numbers for n allocated handles, and their release.  */
+int	linux_irq_alloc(pci_chipset_tag_t, const pci_intr_handle_t *, int);
+void	linux_irq_free(int, int);
+void	linux_irq_init(void);
+void	linux_irq_fini(void);
 
 #endif  /* _LINUX_INTERRUPT_H_ */
