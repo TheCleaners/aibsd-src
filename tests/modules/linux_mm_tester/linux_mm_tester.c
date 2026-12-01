@@ -51,6 +51,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/mutex.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
+#include <sys/atomic.h>
+#include <sys/proc.h>
 #include <sys/kernel.h>
 
 #include <uvm/uvm.h>
@@ -66,6 +68,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/device.h>
 #include <linux/gfp.h>
 #include <linux/highmem.h>
+#include <linux/anon_inodes.h>
+#include <linux/fs.h>
 #include <linux/io.h>
 #include <linux/shmem_fs.h>
 #include <linux/vmalloc.h>
@@ -862,6 +866,212 @@ run_test(int n)
 	return 0;
 }
 
+/*
+ * mmap of Linux files (linux_mmap.c): kern.linux_mm_test.mmapfd and
+ * .mmapfd_remap each create a Linux file in the reading process and
+ * return its descriptor.  Its 8 pages hold the bytes 'a' + i; page 7
+ * is write-combining.  The fault handler (mmapfd) behaves:
+ *	page 2	also enters page 3 (prefault)
+ *	page 5	first fault: mmap_read_unlock + VM_FAULT_RETRY
+ *	page 6	first fault: VM_FAULT_NOPAGE without entering anything
+ *	>= 8	VM_FAULT_SIGBUS
+ * The _remap file enters all pages at mmap time (remap_pfn_range).
+ * .mmap_stats counts what happened; .ptebits takes a user address of
+ * the reading process and gives its cache mode (0 write-back,
+ * 1 write-combining, 2 other, -1 not mapped).
+ */
+#define	MT_NPAGES	8
+
+struct mt_file {
+	struct page	*mf_pages[MT_NPAGES];
+	bool		mf_remap;
+	bool		mf_retried;
+	bool		mf_nopaged;
+};
+
+static volatile unsigned mt_live;
+static volatile unsigned mt_mmaps, mt_opens, mt_closes, mt_faults,
+    mt_retries, mt_nopages, mt_prefaults, mt_releases;
+static char mt_stats[128];
+
+static void
+mt_vm_open(struct vm_area_struct *vma)
+{
+	atomic_inc_uint(&mt_opens);
+}
+
+static void
+mt_vm_close(struct vm_area_struct *vma)
+{
+	atomic_inc_uint(&mt_closes);
+}
+
+static vm_fault_t
+mt_vm_fault(struct vm_fault *vmf)
+{
+	struct mt_file *mf = vmf->vma->vm_private_data;
+	pgoff_t i = vmf->pgoff;
+	vm_fault_t ret;
+
+	atomic_inc_uint(&mt_faults);
+	if (i >= MT_NPAGES)
+		return VM_FAULT_SIGBUS;
+	if (i == 5 && !mf->mf_retried) {
+		mf->mf_retried = true;
+		atomic_inc_uint(&mt_retries);
+		mmap_read_unlock(vmf->vma->vm_mm);
+		return VM_FAULT_RETRY;
+	}
+	if (i == 6 && !mf->mf_nopaged) {
+		mf->mf_nopaged = true;
+		atomic_inc_uint(&mt_nopages);
+		return VM_FAULT_NOPAGE;
+	}
+	ret = vmf_insert_pfn(vmf->vma, vmf->address,
+	    page_to_pfn(mf->mf_pages[i]));
+	if (i == 2 && !(ret & VM_FAULT_ERROR)) {
+		atomic_inc_uint(&mt_prefaults);
+		(void)vmf_insert_pfn(vmf->vma, vmf->address + PAGE_SIZE,
+		    page_to_pfn(mf->mf_pages[3]));
+	}
+	return ret;
+}
+
+static const struct vm_operations_struct mt_vm_ops = {
+	.open = mt_vm_open,
+	.close = mt_vm_close,
+	.fault = mt_vm_fault,
+};
+
+static int
+mt_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	struct mt_file *mf = file->private_data;
+	unsigned long i;
+	int error;
+
+	if (vma_is_cow_mapping(vma))
+		return -EINVAL;
+	atomic_inc_uint(&mt_mmaps);
+	vma->vm_ops = &mt_vm_ops;
+	vma->vm_private_data = mf;
+	vm_flags_set(vma, VM_IO | VM_DONTEXPAND | VM_DONTDUMP);
+	if (!mf->mf_remap)
+		return 0;
+	for (i = 0; i < vma_pages(vma) && vma->vm_pgoff + i < MT_NPAGES; i++) {
+		error = remap_pfn_range(vma, vma->vm_start + ptoa(i),
+		    page_to_pfn(mf->mf_pages[vma->vm_pgoff + i]), PAGE_SIZE,
+		    vma->vm_page_prot);
+		if (error)
+			return error;
+	}
+	return 0;
+}
+
+static int
+mt_release(struct inode *inode, struct file *file)
+{
+	struct mt_file *mf = file->private_data;
+	int i;
+
+	set_pages_array_wb(&mf->mf_pages[MT_NPAGES - 1], 1);
+	for (i = 0; i < MT_NPAGES; i++)
+		__free_page(mf->mf_pages[i]);
+	kfree(mf);
+	atomic_inc_uint(&mt_releases);
+	atomic_dec_uint(&mt_live);
+	return 0;
+}
+
+static const struct file_operations mt_fops = {
+	.mmap = mt_mmap,
+	.release = mt_release,
+};
+
+static int
+mt_newfd(bool remap)
+{
+	struct mt_file *mf;
+	int i, fd;
+
+	mf = kzalloc(sizeof(*mf), GFP_KERNEL);
+	mf->mf_remap = remap;
+	for (i = 0; i < MT_NPAGES; i++) {
+		mf->mf_pages[i] = alloc_page(GFP_KERNEL);
+		memset(page_address(mf->mf_pages[i]), 'a' + i, PAGE_SIZE);
+	}
+	if (set_pages_array_wc(&mf->mf_pages[MT_NPAGES - 1], 1) != 0)
+		printf("mt_newfd: set_pages_array_wc failed\n");
+	mt_mmaps = mt_opens = mt_closes = mt_faults = mt_retries =
+	    mt_nopages = mt_prefaults = mt_releases = 0;
+	atomic_inc_uint(&mt_live);
+	fd = anon_inode_getfd("mt", &mt_fops, mf, O_RDWR);
+	if (fd < 0) {
+		mt_release(NULL, &(struct file){ .private_data = mf });
+		return -1;
+	}
+	return fd;
+}
+
+static int
+sysctl_mmapfd(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int fd;
+
+	if (newp != NULL)
+		return EPERM;
+	fd = mt_newfd(rnode->sysctl_data == (void *)1);
+	if (fd < 0)
+		return ENOMEM;
+	node.sysctl_data = &fd;
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static int
+sysctl_mmap_stats(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+
+	snprintf(mt_stats, sizeof(mt_stats),
+	    "mmaps %u opens %u closes %u faults %u retries %u nopages %u "
+	    "prefaults %u releases %u", mt_mmaps, mt_opens, mt_closes,
+	    mt_faults, mt_retries, mt_nopages, mt_prefaults, mt_releases);
+	node.sysctl_data = mt_stats;
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static int64_t mt_ptebits = -1;
+
+static int
+sysctl_ptebits(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int64_t va = 0;
+	int error;
+
+	node.sysctl_data = &va;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL) {
+		if (newp == NULL) {
+			node.sysctl_data = &mt_ptebits;
+			return sysctl_lookup(SYSCTLFN_CALL(&node));
+		}
+		return error;
+	}
+	if (!pmap_extract(vm_map_pmap(&curproc->p_vmspace->vm_map),
+		(vaddr_t)va, NULL))
+		mt_ptebits = -1;
+	else {
+		pt_entry_t bits = *vtopte((vaddr_t)va) &
+		    (PTE_PWT | PTE_PCD | PTE_PAT);
+
+		mt_ptebits = bits == pmap_pat_flags(PMAP_WRITE_BACK) ? 0 :
+		    bits == pmap_pat_flags(PMAP_WRITE_COMBINE) ? 1 : 2;
+	}
+	return 0;
+}
+
 static kmutex_t run_lock;
 
 static int
@@ -909,12 +1119,38 @@ linux_mm_tester_modcmd(modcmd_t cmd, void *arg __unused)
 			    SYSCTL_DESCR("Outcome"),
 			    NULL, 0, result, sizeof(result), CTL_CREATE,
 			    CTL_EOL);
+		if (error == 0)
+			error = sysctl_createv(&clog, 0, &rnode, NULL,
+			    CTLFLAG_PERMANENT, CTLTYPE_INT, "mmapfd",
+			    SYSCTL_DESCR("New mmap test file (fault)"),
+			    sysctl_mmapfd, 0, (void *)0, 0, CTL_CREATE,
+			    CTL_EOL);
+		if (error == 0)
+			error = sysctl_createv(&clog, 0, &rnode, NULL,
+			    CTLFLAG_PERMANENT, CTLTYPE_INT, "mmapfd_remap",
+			    SYSCTL_DESCR("New mmap test file (remap)"),
+			    sysctl_mmapfd, 0, (void *)1, 0, CTL_CREATE,
+			    CTL_EOL);
+		if (error == 0)
+			error = sysctl_createv(&clog, 0, &rnode, NULL,
+			    CTLFLAG_PERMANENT, CTLTYPE_STRING, "mmap_stats",
+			    SYSCTL_DESCR("mmap test counters"),
+			    sysctl_mmap_stats, 0, NULL, 0, CTL_CREATE,
+			    CTL_EOL);
+		if (error == 0)
+			error = sysctl_createv(&clog, 0, &rnode, NULL,
+			    CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+			    CTLTYPE_QUAD, "ptebits",
+			    SYSCTL_DESCR("Cache mode of a user address"),
+			    sysctl_ptebits, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 		if (error) {
 			sysctl_teardown(&clog);
 			mutex_destroy(&run_lock);
 		}
 		return error;
 	case MODULE_CMD_FINI:
+		if (mt_live != 0)
+			return EBUSY;		/* test files still open */
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;

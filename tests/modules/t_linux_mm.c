@@ -37,11 +37,18 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD$");
 
+#include <sys/mman.h>
 #include <sys/module.h>
 #include <sys/sysctl.h>
+#include <sys/wait.h>
 
 #include <errno.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <atf-c.h>
 
@@ -49,18 +56,25 @@ __RCSID("$NetBSD$");
 #define	MODULE_NAME	"linux_mm_tester"
 
 static void
-run(int n)
+load(void)
 {
 	modctl_load_t params = {
 		.ml_filename = MODULE_PATH,
 		.ml_flags = MODCTL_NO_PROP,
 	};
-	char result[256];
-	size_t len = sizeof(result);
 
 	if (modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
 		atf_tc_skip("loading '%s' module failed: %s", MODULE_NAME,
 		    strerror(errno));
+}
+
+static void
+run(int n)
+{
+	char result[256];
+	size_t len = sizeof(result);
+
+	load();
 	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.linux_mm_test.run", NULL,
 		NULL, &n, sizeof(n)), 0, "run: %s", strerror(errno));
 	ATF_REQUIRE_EQ(sysctlbyname("kern.linux_mm_test.result", result,
@@ -109,6 +123,224 @@ TC(shmem_swap, 11, "shmem pages go to swap under memory pressure and "
 TC(shmem_dma32, 12, "a read with __GFP_DMA32 moves a page above 4GB "
     "below it, contents intact")
 
+/*
+ * mmap of Linux files: the module's test file (see linux_mm_tester.c)
+ * mapped and faulted from user space.
+ */
+#define	NPAGES	8
+
+static long pgsz;
+
+static int
+newfd(const char *node)
+{
+	char name[64];
+	size_t len;
+	int fd;
+
+	load();
+	pgsz = sysconf(_SC_PAGESIZE);
+	snprintf(name, sizeof(name), "kern.linux_mm_test.%s", node);
+	len = sizeof(fd);
+	ATF_REQUIRE_EQ_MSG(sysctlbyname(name, &fd, &len, NULL, 0), 0,
+	    "%s: %s", name, strerror(errno));
+	return fd;
+}
+
+/* The value of counter `what' in the module's mmap_stats.  */
+static unsigned
+stat(const char *what)
+{
+	char buf[256], *p;
+	size_t len = sizeof(buf);
+
+	ATF_REQUIRE_EQ(sysctlbyname("kern.linux_mm_test.mmap_stats", buf,
+		&len, NULL, 0), 0);
+	p = strstr(buf, what);
+	ATF_REQUIRE_MSG(p != NULL, "%s not in \"%s\"", what, buf);
+	return (unsigned)strtoul(p + strlen(what) + 1, NULL, 10);
+}
+
+static int64_t
+cachemode(const void *va)
+{
+	int64_t v = (int64_t)(uintptr_t)va, r;
+	size_t len = sizeof(r);
+
+	ATF_REQUIRE_EQ(sysctlbyname("kern.linux_mm_test.ptebits", NULL, NULL,
+		&v, sizeof(v)), 0);
+	ATF_REQUIRE_EQ(sysctlbyname("kern.linux_mm_test.ptebits", &r, &len,
+		NULL, 0), 0);
+	return r;
+}
+
+static void
+check_page(const char *p, int i)
+{
+	ATF_CHECK_EQ_MSG(p[i * pgsz], 'a' + i, "page %d: %#x", i,
+	    (unsigned char)p[i * pgsz]);
+	ATF_CHECK_EQ(p[i * pgsz + pgsz - 1], 'a' + i);
+}
+
+/* Run fn in a child; return the signal that killed it, or 0.  */
+static int
+in_child(void (*fn)(char *), char *p)
+{
+	pid_t pid;
+	int status;
+
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		(*fn)(p);
+		_exit(0);
+	}
+	ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
+	if (WIFSIGNALED(status))
+		return WTERMSIG(status);
+	ATF_REQUIRE_EQ_MSG(WEXITSTATUS(status), 0, "child failed");
+	return 0;
+}
+
+ATF_TC(mmap_fault);
+ATF_TC_HEAD(mmap_fault, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "mmap of a Linux file: ->fault "
+	    "enters pages (prefault, retry after mmap_read_unlock, NOPAGE), "
+	    "writes go through, a write-combining page is mapped so, "
+	    "->close and release balance");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_fault, tc)
+{
+	char *p;
+	int fd, i;
+
+	fd = newfd("mmapfd");
+	p = mmap(NULL, NPAGES * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	for (i = 0; i < NPAGES; i++)
+		check_page(p, i);
+	p[pgsz + 10] = 'X';
+	ATF_CHECK_EQ(p[pgsz + 10], 'X');
+	ATF_CHECK_EQ(cachemode(p), 0);
+	ATF_CHECK_EQ(cachemode(p + 7 * pgsz), 1);
+	ATF_CHECK_EQ(stat("retries"), 1);
+	ATF_CHECK_EQ(stat("nopages"), 1);
+	ATF_CHECK_EQ(stat("prefaults"), 1);
+	ATF_REQUIRE_EQ(munmap(p, NPAGES * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("mmaps"), 1);
+	ATF_CHECK_EQ(stat("closes"), stat("opens") + 1);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
+static void
+touch_page8(char *p)
+{
+	volatile char c = p[8 * pgsz];
+
+	(void)c;
+}
+
+ATF_TC(mmap_sigbus);
+ATF_TC_HEAD(mmap_sigbus, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "a fault the handler refuses "
+	    "(VM_FAULT_SIGBUS) is SIGBUS; private writable mappings refused");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_sigbus, tc)
+{
+	char *p;
+	int fd;
+
+	fd = newfd("mmapfd");
+	ATF_CHECK(mmap(NULL, pgsz, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd,
+	    0) == MAP_FAILED);
+	p = mmap(NULL, (NPAGES + 1) * pgsz, PROT_READ, MAP_SHARED, fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	ATF_CHECK_EQ(in_child(touch_page8, p), SIGBUS);
+	check_page(p, 0);
+	ATF_REQUIRE_EQ(munmap(p, (NPAGES + 1) * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
+static void
+read_all_but_3(char *p)
+{
+	int i;
+
+	for (i = 0; i < NPAGES; i++)
+		if (i != 3 && p[i * pgsz] != 'a' + i)
+			_exit(1);
+}
+
+static void
+touch_page3(char *p)
+{
+	volatile char c = p[3 * pgsz];
+
+	(void)c;
+}
+
+ATF_TC(mmap_split_fork);
+ATF_TC_HEAD(mmap_split_fork, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "a mapping split by munmap and "
+	    "mprotect and copied by fork keeps working; a prefault into the "
+	    "unmapped hole is skipped; every ->open has its ->close");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_split_fork, tc)
+{
+	char *p;
+	int fd, i;
+
+	fd = newfd("mmapfd");
+	p = mmap(NULL, NPAGES * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	ATF_REQUIRE_EQ(munmap(p + 3 * pgsz, pgsz), 0);
+	ATF_REQUIRE_EQ(mprotect(p + 5 * pgsz, pgsz, PROT_READ), 0);
+	check_page(p, 2);		/* prefaults page 3: not mapped */
+	ATF_CHECK_EQ(in_child(touch_page3, p), SIGSEGV);
+	ATF_CHECK_EQ(in_child(read_all_but_3, p), 0);
+	for (i = 0; i < NPAGES; i++)
+		if (i != 3)
+			check_page(p, i);
+	ATF_CHECK(stat("opens") >= 2);
+	ATF_REQUIRE_EQ(munmap(p, NPAGES * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("closes"), stat("opens") + 1);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
+ATF_TC(mmap_remap);
+ATF_TC_HEAD(mmap_remap, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "pages entered at mmap time "
+	    "(remap_pfn_range) are mapped at fault time without ->fault");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(mmap_remap, tc)
+{
+	char *p;
+	int fd, i;
+
+	fd = newfd("mmapfd_remap");
+	p = mmap(NULL, NPAGES * pgsz, PROT_READ, MAP_SHARED, fd, 0);
+	ATF_REQUIRE_MSG(p != MAP_FAILED, "mmap: %s", strerror(errno));
+	for (i = 0; i < NPAGES; i++)
+		check_page(p, i);
+	ATF_CHECK_EQ(stat("faults"), 0);
+	ATF_REQUIRE_EQ(munmap(p, NPAGES * pgsz), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+	ATF_CHECK_EQ(stat("releases"), 1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -124,5 +356,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, shmem);
 	ATF_TP_ADD_TC(tp, shmem_swap);
 	ATF_TP_ADD_TC(tp, shmem_dma32);
+	ATF_TP_ADD_TC(tp, mmap_fault);
+	ATF_TP_ADD_TC(tp, mmap_sigbus);
+	ATF_TP_ADD_TC(tp, mmap_split_fork);
+	ATF_TP_ADD_TC(tp, mmap_remap);
 	return atf_no_error();
 }
