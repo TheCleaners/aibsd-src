@@ -35,37 +35,46 @@
 #include <sys/atomic.h>
 #include <sys/stdbool.h>
 #include <sys/time.h>
+#include <sys/kernel.h>
+#include <sys/lock.h>
+#include <sys/systm.h>
 
 #define	ratelimit_state	linux_ratelimit_state
 
+/*
+ * Rate limits: at most burst events per interval ticks; the rest are
+ * counted as missed.  An interval of 0 means no limit.
+ */
 struct ratelimit_state {
-	volatile int		missed;
-
 	volatile unsigned	rl_lock;
-	struct timeval		rl_lasttime;
-	int			rl_curpps;
-	unsigned		rl_maxpps;
+	int			interval;	/* ticks */
+	int			burst;
+	int			printed;	/* in this interval */
+	volatile int		missed;
+	unsigned		begin;		/* ticks */
+	bool			started;	/* begin is set */
+	unsigned long		flags;
 };
 
 enum {
-	RATELIMIT_MSG_ON_RELEASE,
+	RATELIMIT_MSG_ON_RELEASE = 1,
 };
 
-/*
- * XXX Assumes hz=100 so this works in static initializers, and/or
- * hopes the caller just uses DEFAULT_RATELIMIT_INTERVAL and doesn't
- * mention hz.
- */
-#define	DEFAULT_RATELIMIT_INTERVAL	(5*100)
+#define	DEFAULT_RATELIMIT_INTERVAL	(5*hz)
 #define	DEFAULT_RATELIMIT_BURST		10
 
+/*
+ * Statically defined rate limits.  Their interval is in ticks, written
+ * with HZ (5*HZ), which is the kernel's hz here and so not a constant a
+ * static initializer can use: they get the default interval, 5 seconds,
+ * computed when first used.  (Linux's static limits nearly all pass the
+ * default anyway.)
+ */
+#define	RATELIMIT_INTERVAL_DEFAULT	(-1)
 #define	DEFINE_RATELIMIT_STATE(n, i, b)					      \
 	struct ratelimit_state n = {					      \
-		.missed = 0,						      \
-		.rl_lock = 0,						      \
-		.rl_lasttime = { .tv_sec = 0, .tv_usec = 0 },		      \
-		.rl_curpps = 0,						      \
-		.rl_maxpps = (b)/((i)/100),				      \
+		.interval = RATELIMIT_INTERVAL_DEFAULT,			      \
+		.burst = (b),						      \
 	}
 
 static inline void
@@ -73,29 +82,59 @@ ratelimit_state_init(struct ratelimit_state *r, int interval, int burst)
 {
 
 	memset(r, 0, sizeof(*r));
-	r->rl_maxpps = burst/(interval/hz);
+	r->interval = interval;
+	r->burst = burst;
 }
 
 static inline void
 ratelimit_set_flags(struct ratelimit_state *r, unsigned long flags)
 {
+
+	r->flags = flags;
 }
 
+static inline void
+ratelimit_state_reset_interval(struct ratelimit_state *r, int interval)
+{
+
+	while (atomic_swap_uint(&r->rl_lock, 1))
+		SPINLOCK_BACKOFF_HOOK;
+	membar_acquire();
+	r->interval = interval;
+	r->started = false;
+	r->printed = 0;
+	atomic_store_release(&r->rl_lock, 0);
+}
+
+/* True if the event may go ahead.  Contention counts as a miss.  */
 static inline bool
 __ratelimit(struct ratelimit_state *r)
 {
-	int ok;
+	unsigned now;
+	bool ok;
 
+	if (r->interval == 0)
+		return true;
+	if (r->interval == RATELIMIT_INTERVAL_DEFAULT)
+		r->interval = DEFAULT_RATELIMIT_INTERVAL;
 	if (atomic_swap_uint(&r->rl_lock, 1)) {
 		ok = false;
 		goto out;
 	}
 	membar_acquire();
-	ok = ppsratecheck(&r->rl_lasttime, &r->rl_curpps, r->rl_maxpps);
+	now = (unsigned)getticks();	/* wraps: compare differences */
+	if (!r->started || now - r->begin >= (unsigned)r->interval) {
+		r->begin = now;
+		r->started = true;
+		r->printed = 0;
+	}
+	ok = r->printed < r->burst;
+	if (ok)
+		r->printed++;
 	atomic_store_release(&r->rl_lock, 0);
 
 out:	if (!ok)
-		atomic_store_relaxed(&r->missed, 1);
+		atomic_inc_uint((volatile unsigned *)&r->missed);
 	return ok;
 }
 

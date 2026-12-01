@@ -39,10 +39,22 @@
 #include <linux/gfp.h>
 #include <linux/slab.h>
 
+/*
+ * FIFOs of bytes.  The ring holds kfm_len bytes from index kfm_head
+ * (read) to kfm_tail (write), wrapping at kfm_nbytes; its own lock
+ * makes each operation atomic, so the _spinlocked forms, whose lock
+ * Linux takes around them, are the plain ones.  As in Linux, kfifo_in
+ * and kfifo_out copy as much as fits or is there and say how much.
+ *
+ * Sizes count bytes: right for struct kfifo, whose elements are bytes.
+ * XXX Typed FIFOs (DECLARE_KFIFO with a wider type) count elements in
+ * Linux; here they count bytes.
+ */
 struct kfifo_meta {
 	kmutex_t	kfm_lock;
 	size_t		kfm_head;
 	size_t		kfm_tail;
+	size_t		kfm_len;
 	size_t		kfm_nbytes;
 };
 
@@ -78,6 +90,7 @@ _init_kfifo(struct kfifo_meta *meta, size_t nbytes)
 	mutex_init(&meta->kfm_lock, MUTEX_DEFAULT, IPL_VM);
 	meta->kfm_head = 0;
 	meta->kfm_tail = 0;
+	meta->kfm_len = 0;
 	meta->kfm_nbytes = nbytes;
 }
 
@@ -98,6 +111,8 @@ _kfifo_alloc(struct kfifo_meta *meta, void *bufp, size_t nbytes, gfp_t gfp)
 {
 	void *buf;
 
+	if (nbytes == 0)
+		return -EINVAL;
 	buf = kmalloc(nbytes, gfp);
 	if (buf == NULL)
 		return -ENOMEM;
@@ -128,127 +143,91 @@ _kfifo_free(struct kfifo_meta *meta, void *bufp)
 	memcpy(bufp, &buf, sizeof(void *));
 }
 
+#define	kfifo_len(FIFO)		((FIFO)->kf_meta.kfm_len)
+#define	kfifo_size(FIFO)	((FIFO)->kf_meta.kfm_nbytes)
+#define	kfifo_avail(FIFO)	(kfifo_size(FIFO) - kfifo_len(FIFO))
 #define	kfifo_is_empty(FIFO)	(kfifo_len(FIFO) == 0)
-#define	kfifo_len(FIFO)		_kfifo_len(&(FIFO)->kf_meta)
+#define	kfifo_is_full(FIFO)	(kfifo_avail(FIFO) == 0)
 
-static inline size_t
-_kfifo_len(struct kfifo_meta *meta)
+#define	kfifo_reset(FIFO)	_kfifo_reset(&(FIFO)->kf_meta)
+
+static inline void
+_kfifo_reset(struct kfifo_meta *meta)
 {
-	const size_t head = meta->kfm_head;
-	const size_t tail = meta->kfm_tail;
-	const size_t nbytes = meta->kfm_nbytes;
 
-	return (head <= tail ? tail - head : nbytes + tail - head);
+	mutex_spin_enter(&meta->kfm_lock);
+	meta->kfm_head = meta->kfm_tail = meta->kfm_len = 0;
+	mutex_spin_exit(&meta->kfm_lock);
+}
+
+/* Copy n bytes out of the ring from index from; caller holds the lock.  */
+static inline void
+_kfifo_copy_out(const struct kfifo_meta *meta, const void *buf, size_t from,
+    void *ptr, size_t n)
+{
+	const size_t first = MIN(n, meta->kfm_nbytes - from);
+
+	memcpy(ptr, (const char *)buf + from, first);
+	memcpy((char *)ptr + first, buf, n - first);
 }
 
 #define	kfifo_out_peek(FIFO, PTR, SIZE)					      \
 	_kfifo_out_peek(&(FIFO)->kf_meta, (FIFO)->kf_buf, (PTR), (SIZE))
 
 static inline size_t
-_kfifo_out_peek(struct kfifo_meta *meta, void *buf, void *ptr, size_t size)
+_kfifo_out_peek(struct kfifo_meta *meta, const void *buf, void *ptr,
+    size_t size)
 {
-	const char *src = buf;
-	char *dst = ptr;
-	size_t copied = 0;
+	size_t n;
 
 	mutex_spin_enter(&meta->kfm_lock);
-	const size_t head = meta->kfm_head;
-	const size_t tail = meta->kfm_tail;
-	const size_t nbytes = meta->kfm_nbytes;
-	if (head <= tail) {
-		if (size <= tail - head) {
-			memcpy(dst, src + head, size);
-			copied = size;
-		}
-	} else {
-		if (size <= nbytes - head) {
-			memcpy(dst, src + head, size);
-			copied = size;
-		} else if (size <= nbytes + tail - head) {
-			memcpy(dst, src + head, nbytes - head);
-			memcpy(dst + nbytes - head, src,
-			    size - (nbytes - head));
-			copied = size;
-		}
-	}
+	n = MIN(size, meta->kfm_len);
+	_kfifo_copy_out(meta, buf, meta->kfm_head, ptr, n);
 	mutex_spin_exit(&meta->kfm_lock);
 
-	return copied;
+	return n;
 }
 
 #define	kfifo_out(FIFO, PTR, SIZE)					      \
 	_kfifo_out(&(FIFO)->kf_meta, (FIFO)->kf_buf, (PTR), (SIZE))
+#define	kfifo_out_spinlocked(FIFO, PTR, SIZE, LOCK)			      \
+	((void)(LOCK), kfifo_out(FIFO, PTR, SIZE))
 
 static inline size_t
 _kfifo_out(struct kfifo_meta *meta, const void *buf, void *ptr, size_t size)
 {
-	const char *src = buf;
-	char *dst = ptr;
-	size_t copied = 0;
+	size_t n;
 
 	mutex_spin_enter(&meta->kfm_lock);
-	const size_t head = meta->kfm_head;
-	const size_t tail = meta->kfm_tail;
-	const size_t nbytes = meta->kfm_nbytes;
-	if (head <= tail) {
-		if (size <= tail - head) {
-			memcpy(dst, src + head, size);
-			meta->kfm_head = head + size;
-			copied = size;
-		}
-	} else {
-		if (size <= nbytes - head) {
-			memcpy(dst, src + head, size);
-			meta->kfm_head = head + size;
-			copied = size;
-		} else if (size <= nbytes + tail - head) {
-			memcpy(dst, src + head, nbytes - head);
-			memcpy(dst + nbytes - head, src,
-			    size - (nbytes - head));
-			meta->kfm_head = size - (nbytes - head);
-			copied = size;
-		}
-	}
+	n = MIN(size, meta->kfm_len);
+	_kfifo_copy_out(meta, buf, meta->kfm_head, ptr, n);
+	meta->kfm_head = (meta->kfm_head + n) % meta->kfm_nbytes;
+	meta->kfm_len -= n;
 	mutex_spin_exit(&meta->kfm_lock);
 
-	return copied;
+	return n;
 }
 
 #define	kfifo_in(FIFO, PTR, SIZE)					      \
 	_kfifo_in(&(FIFO)->kf_meta, (FIFO)->kf_buf, (PTR), (SIZE))
+#define	kfifo_in_spinlocked(FIFO, PTR, SIZE, LOCK)			      \
+	((void)(LOCK), kfifo_in(FIFO, PTR, SIZE))
 
 static inline size_t
 _kfifo_in(struct kfifo_meta *meta, void *buf, const void *ptr, size_t size)
 {
-	const char *src = ptr;
-	char *dst = buf;
-	size_t copied = 0;
+	size_t n, first;
 
 	mutex_spin_enter(&meta->kfm_lock);
-	const size_t head = meta->kfm_head;
-	const size_t tail = meta->kfm_tail;
-	const size_t nbytes = meta->kfm_nbytes;
-	if (tail <= head) {
-		if (size <= head - tail) {
-			memcpy(dst + tail, src, size);
-			meta->kfm_tail = tail + size;
-			copied = size;
-		}
-	} else {
-		if (size <= nbytes - tail) {
-			memcpy(dst + tail, src, size);
-			meta->kfm_tail = tail + size;
-		} else if (size <= nbytes + tail - head) {
-			memcpy(dst + tail, src, nbytes - tail);
-			memcpy(dst, src + nbytes - tail,
-			    size - (nbytes - tail));
-			meta->kfm_tail = size - (nbytes - tail);
-			copied = size;
-		}
-	}
+	n = MIN(size, meta->kfm_nbytes - meta->kfm_len);
+	first = MIN(n, meta->kfm_nbytes - meta->kfm_tail);
+	memcpy((char *)buf + meta->kfm_tail, ptr, first);
+	memcpy(buf, (const char *)ptr + first, n - first);
+	meta->kfm_tail = (meta->kfm_tail + n) % meta->kfm_nbytes;
+	meta->kfm_len += n;
 	mutex_spin_exit(&meta->kfm_lock);
 
-	return copied;
+	return n;
 }
 
 #endif	/* _LINUX_KFIFO_H_ */
