@@ -37,6 +37,7 @@
 	X(drm_linux_test_file_basic)					      \
 	X(drm_linux_test_file_chrdev)					      \
 	X(drm_linux_test_pci_bridge)					      \
+	X(drm_linux_test_platform_bus)					      \
 	X(drm_linux_test_shrinker_list_lru)				      \
 	X(drm_linux_test_shrinker_reclaim)				      \
 	X(drm_linux_test_dmabuf_basic)

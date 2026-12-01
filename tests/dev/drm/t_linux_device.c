@@ -81,6 +81,10 @@ TC(pci_bridge, "Linux PCI drivers: id matching as Linux does, "
     "registration, system sleep through dev_pm_ops in Linux order with "
     "unwinding")
 
+TC(platform_bus, "platform devices and drivers: matching by id_table "
+    "or name in either order, probe/remove, platform data copied, "
+    "automatic ids, failing probes")
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -88,6 +92,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, device_devres);
 	ATF_TP_ADD_TC(tp, device_sysfs);
 	ATF_TP_ADD_TC(tp, pci_bridge);
+	ATF_TP_ADD_TC(tp, platform_bus);
 
 	return atf_no_error();
 }
