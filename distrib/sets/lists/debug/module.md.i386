@@ -70,6 +70,8 @@
 ./usr/libdata/debug/@MODULEDIR@/drm/drm.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/drmkms				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/drmkms/drmkms.kmod.debug		modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/drmkms_display			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/drmkms_display/drmkms_display.kmod.debug	modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/drmkms_agp			base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/drmkms_agp/drmkms_agp.kmod.debug	base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/drmkms_linux			modules-base-kernel	kmod,debug

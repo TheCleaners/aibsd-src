@@ -39,6 +39,8 @@
 
 #include <dev/i2c/i2cvar.h>
 
+#include <linux/device.h>
+#include <linux/err.h>
 #include <linux/mod_devicetable.h>
 #include <linux/pm.h>
 #include <linux/module.h>
@@ -59,10 +61,12 @@ struct i2c_msg;
 #define	I2C_M_STOP		0x08 /* send stop after msg */
 
 /*
- * I2C_CLASS_*: i2c_adapter classes
+ * I2C_CLASS_*: i2c_adapter classes, which kinds of devices may be probed
+ * on the bus
  */
-#define	I2C_CLASS_DDC	0x01
-#define	I2C_CLASS_SPD	0x02
+#define	I2C_CLASS_HWMON	0x01
+#define	I2C_CLASS_DDC	0x08
+#define	I2C_CLASS_SPD	0x80
 
 /*
  * I2C_FUNC_*: i2c_adapter functionality bits
@@ -86,20 +90,50 @@ struct i2c_msg {
 };
 
 /*
- * struct i2c_adapter: An i2c bus controller.
+ * struct i2c_adapter_quirks: what an adapter cannot do -- message
+ * combinations and lengths -- which transfers must respect.
+ */
+struct i2c_adapter_quirks {
+	uint64_t	flags;		/* I2C_AQ_* */
+	int		max_num_msgs;
+	uint16_t	max_write_len;
+	uint16_t	max_read_len;
+	uint16_t	max_comb_1st_msg_len;
+	uint16_t	max_comb_2nd_msg_len;
+};
+
+#define	I2C_AQ_COMB			__BIT(0) /* two messages at most */
+#define	I2C_AQ_COMB_WRITE_FIRST		__BIT(1) /* first is a write */
+#define	I2C_AQ_COMB_READ_SECOND		__BIT(2) /* second is a read */
+#define	I2C_AQ_COMB_SAME_ADDR		__BIT(3) /* both to one address */
+#define	I2C_AQ_COMB_WRITE_THEN_READ					      \
+	(I2C_AQ_COMB | I2C_AQ_COMB_WRITE_FIRST | I2C_AQ_COMB_READ_SECOND |   \
+	    I2C_AQ_COMB_SAME_ADDR)
+#define	I2C_AQ_NO_CLK_STRETCH		__BIT(4)
+#define	I2C_AQ_NO_ZERO_LEN_READ		__BIT(5)
+#define	I2C_AQ_NO_ZERO_LEN_WRITE	__BIT(6)
+#define	I2C_AQ_NO_ZERO_LEN						      \
+	(I2C_AQ_NO_ZERO_LEN_READ | I2C_AQ_NO_ZERO_LEN_WRITE)
+#define	I2C_AQ_NO_REP_START		__BIT(7)
+
+/*
+ * struct i2c_adapter: An i2c bus controller.  As in Linux, it is a
+ * device of the driver model (dev), named i2c-N once added, child of
+ * the device the driver sets as dev.parent; adapter data is its driver
+ * data.  Adapters are not attached to NetBSD's iic(4).
  */
 struct i2c_adapter {
-	char		 		name[I2C_NAME_SIZE];
+	struct module			*owner;
+	unsigned int			class;	/* I2C_CLASS_* */
 	const struct i2c_algorithm	*algo;
 	void				*algo_data;
 	const struct i2c_lock_operations *lock_ops;
+	int				timeout;	/* ticks */
 	int				retries;
-	struct module			*owner;
-	unsigned int			class; /* I2C_CLASS_* */
-	struct {
-		device_t	parent;
-	}				dev;
-	void				*i2ca_adapdata;
+	struct device			dev;
+	int				nr;
+	char		 		name[48];
+	const struct i2c_adapter_quirks	*quirks;
 };
 
 /*
@@ -170,33 +204,30 @@ struct i2c_driver {
 };
 
 /*
- * Adapter management.  We don't register these in a global database
- * like Linux, so these are just stubs.
+ * Adapter management: an adapter's device is initialized and named when
+ * it is added, and released when it is deleted.  There is no global
+ * list of adapters, so no client devices are probed on them.
  */
-static inline int
-i2c_add_adapter(struct i2c_adapter *adapter __unused)
-{
+#define	i2c_add_adapter		linux_i2c_add_adapter
+#define	i2c_del_adapter		linux_i2c_del_adapter
+#define	devm_i2c_add_adapter	linux_devm_i2c_add_adapter
 
-	return 0;
-}
-
-static inline void
-i2c_del_adapter(struct i2c_adapter *adapter __unused)
-{
-}
+int	i2c_add_adapter(struct i2c_adapter *);
+void	i2c_del_adapter(struct i2c_adapter *);
+int	devm_i2c_add_adapter(struct device *, struct i2c_adapter *);
 
 static inline void *
 i2c_get_adapdata(const struct i2c_adapter *adapter)
 {
 
-	return adapter->i2ca_adapdata;
+	return dev_get_drvdata(&adapter->dev);
 }
 
 static inline void
 i2c_set_adapdata(struct i2c_adapter *adapter, void *data)
 {
 
-	adapter->i2ca_adapdata = data;
+	dev_set_drvdata(&adapter->dev, data);
 }
 
 /* XXX Make the nm output a little more greppable...  */
@@ -214,5 +245,15 @@ struct i2c_client *
 int	__i2c_transfer(struct i2c_adapter *, struct i2c_msg *, int);
 int	i2c_transfer(struct i2c_adapter *, struct i2c_msg *, int);
 void	i2c_unregister_device(struct i2c_client *);
+
+/* A client device: as i2c_new_device, but failure is an error pointer.  */
+static inline struct i2c_client *
+i2c_new_client_device(struct i2c_adapter *adapter,
+    const struct i2c_board_info *info)
+{
+	struct i2c_client *client = i2c_new_device(adapter, info);
+
+	return client != NULL ? client : ERR_PTR(-ENOMEM);
+}
 
 #endif  /* _LINUX_I2C_H_ */

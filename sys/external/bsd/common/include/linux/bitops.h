@@ -76,6 +76,9 @@ fls(int x)
 	return fls32(x);
 }
 
+/* Index of the least significant clear bit, zero-based; ~0 undefined.  */
+#define	ffz(x)	__ffs(~(unsigned long)(x))
+
 /* Index of the most significant set bit, zero-based; x = 0 undefined.  */
 static inline unsigned long
 __fls(unsigned long x)

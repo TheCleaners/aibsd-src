@@ -32,6 +32,9 @@
 #include <sys/cdefs.h>
 
 #define	FIELD_GET(MASK, VAR)	__SHIFTOUT(VAR, MASK)
+#define	FIELD_PREP(MASK, VAL)	__SHIFTIN(VAL, MASK)
+#define	FIELD_MAX(MASK)		__SHIFTOUT(MASK, MASK)
+#define	FIELD_FIT(MASK, VAL)	(((VAL) & ~FIELD_MAX(MASK)) == 0)
 
 #define	__bf_shf(X)		(__builtin_ffsll(X) - 1)
 

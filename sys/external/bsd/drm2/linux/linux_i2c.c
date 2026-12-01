@@ -34,6 +34,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_i2c.c,v 1.7 2022/05/22 18:41:14 riastradh Exp 
 
 #include <sys/types.h>
 #include <sys/errno.h>
+#include <sys/atomic.h>
+#include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/queue.h>		/* XXX include order botch: i2cvar.h needs */
 
@@ -57,6 +59,63 @@ static int	linux_i2cbb_initiate_xfer(void *, i2c_addr_t, int);
 static int	linux_i2cbb_read_byte(void *, uint8_t *, int);
 static int	linux_i2cbb_write_byte(void *, uint8_t, int);
 
+/*
+ * Adapter operations.
+ */
+
+static volatile unsigned linux_i2c_adapter_nr;
+
+/* The adapter's memory belongs to its driver: nothing to free.  */
+static void
+linux_i2c_adapter_release(struct device *dev __unused)
+{
+}
+
+int
+i2c_add_adapter(struct i2c_adapter *adapter)
+{
+	int error;
+
+	adapter->nr = (int)atomic_inc_uint_nv(&linux_i2c_adapter_nr) - 1;
+	if (adapter->timeout == 0)
+		adapter->timeout = hz;
+	device_initialize(&adapter->dev);
+	adapter->dev.release = linux_i2c_adapter_release;
+	error = dev_set_name(&adapter->dev, "i2c-%d", adapter->nr);
+	if (error) {
+		put_device(&adapter->dev);
+		return error;
+	}
+	return 0;
+}
+
+void
+i2c_del_adapter(struct i2c_adapter *adapter)
+{
+
+	put_device(&adapter->dev);
+}
+
+static void
+linux_i2c_del_adapter_action(void *adapter)
+{
+
+	i2c_del_adapter(adapter);
+}
+
+/* i2c_add_adapter, with i2c_del_adapter when dev's driver detaches.  */
+int
+devm_i2c_add_adapter(struct device *dev, struct i2c_adapter *adapter)
+{
+	int error;
+
+	error = i2c_add_adapter(adapter);
+	if (error)
+		return error;
+	return devm_add_action_or_reset(dev, linux_i2c_del_adapter_action,
+	    adapter);
+}
+
 /*
  * Client operations: operations with a particular i2c slave device.
  */
@@ -127,7 +186,7 @@ i2c_master_recv(const struct i2c_client *client, char *buf, int count)
 int
 __i2c_transfer(struct i2c_adapter *adapter, struct i2c_msg *msgs, int n)
 {
-	unsigned timeout = hz;	/* XXX adapter->timeout */
+	unsigned timeout = adapter->timeout > 0 ? adapter->timeout : hz;
 	unsigned start = getticks();
 	int ret, nretries = 0;
 

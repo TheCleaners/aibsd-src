@@ -91,6 +91,30 @@ makeoptions	drmkms_sched	"CWARNFLAGS.sched_fence.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms_sched	"CWARNFLAGS.sched_main.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms_sched	"CWARNFLAGS.sched_rq.c"+="${DRM_LINUX_CWARNFLAGS}"
 
+# Display helpers (DisplayPort, MST, DSC, HDCP, HDMI), as Linux's
+# drm_display_helper.ko.  Generated from drm2netbsd -d.
+define	drmkms_display: drmkms
+makeoptions	drmkms_display	"CPPFLAGS.drmkms_display"+="${CPPFLAGS.drmkms}"
+file	external/bsd/drm2/drm/drm_display_netbsd.c		drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_display_helper_mod.c	drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_dp_dual_mode_helper.c	drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_dp_helper.c	drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_dp_mst_topology.c	drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_dsc_helper.c	drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_hdcp_helper.c	drmkms_display & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/display/drm_hdmi_helper.c	drmkms_display
+file	external/bsd/drm2/dist/drm/display/drm_scdc_helper.c	drmkms_display
+
+# Upstream sources get Linux's warning profile.
+makeoptions	drmkms_display	"CWARNFLAGS.drm_display_helper_mod.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_dp_dual_mode_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_dp_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_dp_mst_topology.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_dsc_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_hdcp_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_hdmi_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_display	"CWARNFLAGS.drm_scdc_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+
 # Generated from drm2netbsd.
 file	external/bsd/drm2/dist/gpu/buddy.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic.c	drmkms

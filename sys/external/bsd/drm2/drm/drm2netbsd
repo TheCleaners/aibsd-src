@@ -5,11 +5,14 @@
 # $ /path/to/drm2netbsd > /path/to/files.drmkms.list
 # $ /path/to/drm2netbsd -m > sys/modules/drmkms/srcs.mk
 # $ /path/to/drm2netbsd -l		# GPL-only sources, and their status
+# $ /path/to/drm2netbsd -d [-m]	# the same for the display helpers
 #
 # Run from sys/external/bsd/drm2.  Reads the Linux Kbuild makefile in
 # dist/drm to find the objects of the DRM core (drm.ko,
 # drm_kms_helper.ko and the small standalone helper modules) and emits
-# config(5) `file' lines for them.
+# config(5) `file' lines for them.  With -d, reads dist/drm/display
+# instead, for the display helpers (drm_display_helper.ko: DisplayPort,
+# MST, DSC, HDCP, HDMI), which are the drmkms_display module.
 #
 # Upstream files are never edited.  If drm/<name>.c exists, it is a
 # NetBSD replacement for dist/drm/<name>.c and is listed instead.
@@ -26,12 +29,15 @@
 set -Ceu
 
 mode=files
-case ${1:-} in
--m)	mode=make;;
--l)	mode=license;;
-'')	;;
-*)	echo "usage: $0 [-m | -l]" >&2; exit 1;;
-esac
+part=core
+while getopts dlm opt; do
+	case $opt in
+	d)	part=display;;
+	l)	mode=license;;
+	m)	mode=make;;
+	*)	echo "usage: $0 [-d] [-m | -l]" >&2; exit 1;;
+	esac
+done
 
 # GPL-only: an SPDX line naming the GPL and neither MIT nor BSD, or no
 # SPDX line but the GPL's text and not the MIT permission notice.
@@ -55,7 +61,10 @@ gpl_only()
 command -v "$GMAKE" >/dev/null 2>&1 || GMAKE=make
 
 drmkms_top=external/bsd/drm2
-drmkms_flag=drmkms
+case $part in
+core)		drmkms_flag=drmkms;	sub=drm;;
+display)	drmkms_flag=drmkms_display;	sub=drm/display;;
+esac
 
 # Objects not built on NetBSD, with the reason.
 skip='
@@ -75,34 +84,44 @@ drm_gem_ttm_helper.c	# built with TTM (drmkms_ttm), like the drm_ttm_helper modu
 kconfig=$(sed -n 's/^#define[ 	]*\(CONFIG_[A-Za-z0-9_]*\)[ 	]*1$/\1=y/p' \
 	include/linux/kconfig_netbsd.h)
 
-objs=$(cd dist/drm && env $kconfig \
+case $part in
+core)	objs=$(cd dist/drm && env $kconfig \
 	"$GMAKE" -s -f Makefile -f - __drm2netbsd 2>/dev/null <<'EOF'
 __drm2netbsd:
 	@echo $(foreach o,$(filter %.o,$(obj-y)),$(or $($(o:.o=-y)),$(o)))
 EOF
-)
+);;
+display) objs=$(cd dist/drm/display && env $kconfig \
+	"$GMAKE" -s -f Makefile -f - __drm2netbsd 2>/dev/null <<'EOF'
+__drm2netbsd:
+	@echo $(drm_display_helper-y)
+EOF
+);;
+esac
 
 # One line per source: kind (skip, repl, gpl, src, none) and path.
 classify()
 {
 	# The GPU buddy allocator, which drm_buddy.c wraps, lives outside
 	# drivers/gpu/drm upstream (drivers/gpu/buddy.c -> dist/gpu/buddy.c).
-	printf 'src dist/gpu/buddy.c\n'
+	if [ $part = core ]; then
+		printf 'src dist/gpu/buddy.c\n'
+	fi
 
 	printf '%s\n' $objs \
 	| sed -e 's,\.o$,.c,' \
 	| sort -u \
 	| while read f; do
 		if printf '%s\n' "$skip" | grep -q "^$f[ 	]"; then
-			printf 'skip dist/drm/%s\n' "$f"
-		elif [ -f "drm/$f" ]; then
-			printf 'repl drm/%s\n' "$f"
-		elif [ -f "dist/drm/$f" ] && gpl_only "dist/drm/$f"; then
-			printf 'gpl dist/drm/%s\n' "$f"
-		elif [ -f "dist/drm/$f" ]; then
-			printf 'src dist/drm/%s\n' "$f"
+			printf 'skip dist/%s/%s\n' $sub "$f"
+		elif [ -f "$sub/$f" ]; then
+			printf 'repl %s/%s\n' $sub "$f"
+		elif [ -f "dist/$sub/$f" ] && gpl_only "dist/$sub/$f"; then
+			printf 'gpl dist/%s/%s\n' $sub "$f"
+		elif [ -f "dist/$sub/$f" ]; then
+			printf 'src dist/%s/%s\n' $sub "$f"
 		else
-			printf 'none dist/drm/%s\n' "$f"
+			printf 'none dist/%s/%s\n' $sub "$f"
 		fi
 	done
 }

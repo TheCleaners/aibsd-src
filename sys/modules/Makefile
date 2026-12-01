@@ -374,6 +374,7 @@ SUBDIR+=	amdgpu
 SUBDIR+=	drmkms
 SUBDIR+=	drmkms_linux
 SUBDIR+=	drmkms_pci
+SUBDIR+=	drmkms_display
 SUBDIR+=	drmkms_sched
 SUBDIR+=	drmkms_ttm
 .endif

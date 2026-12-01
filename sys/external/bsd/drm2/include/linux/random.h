@@ -77,4 +77,11 @@ prandom_u32_max(uint32_t bound)
 	return v % bound;
 }
 
+/* len bytes from the kernel's strong random number generator.  */
+static inline void
+get_random_bytes(void *buf, size_t len)
+{
+	cprng_strong(kern_cprng, buf, len, 0);
+}
+
 #endif	/* _LINUX_RANDOM_H_ */

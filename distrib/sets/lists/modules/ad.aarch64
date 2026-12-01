@@ -64,6 +64,8 @@
 ./@MODULEDIR@/compat_netbsd32_sysvipc_50/compat_netbsd32_sysvipc_50.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms				modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms/drmkms.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/drmkms_display			modules-base-kernel	kmod
+./@MODULEDIR@/drmkms_display/drmkms_display.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms_linux			modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms_linux/drmkms_linux.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms_pci			modules-base-kernel	kmod

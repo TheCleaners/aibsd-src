@@ -80,6 +80,8 @@
 ./@MODULEDIR@/drm/drm.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms				modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms/drmkms.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/drmkms_display			modules-base-kernel	kmod
+./@MODULEDIR@/drmkms_display/drmkms_display.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/drmkms_agp			base-obsolete		obsolete
 ./@MODULEDIR@/drmkms_agp/drmkms_agp.kmod	base-obsolete		obsolete
 ./@MODULEDIR@/drmkms_linux			modules-base-kernel	kmod
