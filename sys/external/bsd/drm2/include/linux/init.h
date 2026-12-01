@@ -41,6 +41,8 @@
 #include <sys/cdefs.h>
 #include <sys/stdbool.h>
 
+#include <linux/static_init_netbsd.h>
+
 #define	__exit			/* call at module unload time */
 #define	__initconst		/* ??? */
 #define	__init			/* call at module load time */
@@ -146,13 +148,12 @@ void	linux_exitcalls_run(const char *, const void *const *,
 	    const void *const *);
 
 /*
- * The link set is declared only where it is run: __link_set_decl emits a
- * weak reference to its end, which the kernel's module linker rejects
- * when the set is empty -- as it is in modules that include this header
- * but have no entries.
+ * The link set is declared only where it is run; see
+ * __LINUX_LINK_SET_ANCHOR in <linux/static_init_netbsd.h>.
  */
 #define	LINUX_INITCALLS_RUN()						      \
 	({								      \
+		__LINUX_LINK_SET_ANCHOR(linux_initcalls);		      \
 		__link_set_decl(linux_initcalls,			      \
 		    const struct linux_initcall);			      \
 		linux_initcalls_run(NULL,				      \
@@ -161,6 +162,7 @@ void	linux_exitcalls_run(const char *, const void *const *,
 	})
 #define	LINUX_EXITCALLS_RUN()						      \
 	({								      \
+		__LINUX_LINK_SET_ANCHOR(linux_initcalls);		      \
 		__link_set_decl(linux_initcalls,			      \
 		    const struct linux_initcall);			      \
 		linux_exitcalls_run(NULL,				      \

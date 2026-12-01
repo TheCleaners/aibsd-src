@@ -38,6 +38,9 @@
  * Run the init functions of a module's linux_static_init link set,
  * once per entry; see <linux/static_init_netbsd.h>.
  */
+/* What anchor entries point to (<linux/static_init_netbsd.h>).  */
+const char linux_link_set_anchor[1];
+
 void
 linux_static_init_run(const void *const *start, const void *const *end)
 {
@@ -46,6 +49,8 @@ linux_static_init_run(const void *const *start, const void *const *end)
 	for (p = start; p < end; p++) {
 		const struct linux_static_init *lsi = *p;
 
+		if (*p == linux_link_set_anchor)
+			continue;
 		if (*lsi->lsi_done)
 			continue;
 		(*lsi->lsi_init)(lsi->lsi_obj);
@@ -62,6 +67,8 @@ linux_static_fini_run(const void *const *start, const void *const *end)
 	for (p = end; p-- > start;) {
 		const struct linux_static_init *lsi = *p;
 
+		if (*p == linux_link_set_anchor)
+			continue;
 		if (!*lsi->lsi_done)
 			continue;
 		(*lsi->lsi_fini)(lsi->lsi_obj);
@@ -92,6 +99,8 @@ linux_initcalls_run(const char *modname, const void *const *start,
 	for (p = start; p < end; p++) {
 		const struct linux_initcall *li = *p;
 
+		if (*p == linux_link_set_anchor)
+			continue;
 		if (li->li_init != NULL && initcall_match(li, modname))
 			li->li_unit->liu_has_init = true;
 	}
@@ -100,6 +109,8 @@ linux_initcalls_run(const char *modname, const void *const *start,
 		for (p = start; p < end; p++) {
 			const struct linux_initcall *li = *p;
 
+			if (*p == linux_link_set_anchor)
+				continue;
 			if (li->li_init == NULL || li->li_level != level ||
 			    !initcall_match(li, modname) ||
 			    *li->li_ran)
@@ -137,8 +148,11 @@ linux_exitcalls_run(const char *modname, const void *const *start,
 
 	for (p = end; p-- > start;) {
 		const struct linux_initcall *li = *p;
-		const struct linux_initcall_unit *u = li->li_unit;
+		const struct linux_initcall_unit *u;
 
+		if (*p == linux_link_set_anchor)
+			continue;
+		u = li->li_unit;
 		if (li->li_exit == NULL || !initcall_match(li, modname))
 			continue;
 		if (u->liu_has_init && (!u->liu_ran || u->liu_failed))
@@ -148,6 +162,8 @@ linux_exitcalls_run(const char *modname, const void *const *start,
 	for (p = start; p < end; p++) {
 		const struct linux_initcall *li = *p;
 
+		if (*p == linux_link_set_anchor)
+			continue;
 		if (!initcall_match(li, modname))
 			continue;
 		*li->li_ran = false;

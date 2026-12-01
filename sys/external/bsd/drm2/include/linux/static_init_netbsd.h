@@ -87,11 +87,19 @@ void	linux_static_fini_run(const void *const *, const void *const *);
 /*
  * The link set is declared only where it is run: __link_set_decl emits a
  * weak reference to its end, which the kernel's module linker rejects
- * when the set is empty -- as it is in modules that include this header
- * but have no entries.
+ * when unresolved.  So that a module with no entries (TTM has no
+ * module_init) still has the set, running it adds an anchor entry,
+ * pointing to linux_link_set_anchor, which the run loops skip.  (Not a
+ * null pointer: a module's linker script lists only the sets whose
+ * entries have relocations; see sys/conf/mkldscript.sh.)
  */
+extern const char linux_link_set_anchor[];
+#define	__LINUX_LINK_SET_ANCHOR(set)					      \
+	static const void *const __linux_link_set_anchor_##set		      \
+	    __section("link_set_" #set) __used = linux_link_set_anchor
 #define	LINUX_STATIC_INIT_RUN()						      \
 	({								      \
+		__LINUX_LINK_SET_ANCHOR(linux_static_init);		      \
 		__link_set_decl(linux_static_init,			      \
 		    const struct linux_static_init);			      \
 		linux_static_init_run(					      \
@@ -100,6 +108,7 @@ void	linux_static_fini_run(const void *const *, const void *const *);
 	})
 #define	LINUX_STATIC_FINI_RUN()						      \
 	({								      \
+		__LINUX_LINK_SET_ANCHOR(linux_static_init);		      \
 		__link_set_decl(linux_static_init,			      \
 		    const struct linux_static_init);			      \
 		linux_static_fini_run(					      \
