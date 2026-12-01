@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2020 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -29,39 +30,83 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: drm_writeback.c,v 1.1 2021/12/19 10:46:02 riastradh Exp $");
 
+#include <sys/systm.h>
+
+#include <linux/errno.h>
+
+#include <drm/drm_framebuffer.h>
 #include <drm/drm_writeback.h>
 
-struct drm_writeback_connector *
-drm_connector_to_writeback(struct drm_connector *connector)
+/*
+ * BSD replacement for Linux's drm_writeback.c (GPL-2.0), for kernels
+ * built without GPL DRM code.  Creating a writeback connector fails
+ * with -ENODEV, which drivers treat as no writeback support; so no
+ * writeback jobs can exist, and the job functions are never reached.
+ * They assert as much.
+ */
+
+int
+drm_writeback_connector_init(struct drm_device *dev,
+    struct drm_writeback_connector *wb_connector,
+    const struct drm_connector_funcs *con_funcs,
+    const struct drm_encoder_helper_funcs *enc_helper_funcs,
+    const u32 *formats, int n_formats, u32 possible_crtcs)
 {
 
-	return container_of(connector, struct drm_writeback_connector, base);
-}
-
-struct dma_fence *
-drm_writeback_get_out_fence(struct drm_writeback_connector *wbconn)
-{
-	panic("writeback connectors not implemented");
-	return NULL;
+	return -ENODEV;
 }
 
 int
-drm_writeback_prepare_job(struct drm_writeback_job *wbj)
+drmm_writeback_connector_init(struct drm_device *dev,
+    struct drm_writeback_connector *wb_connector,
+    const struct drm_connector_funcs *con_funcs,
+    struct drm_encoder *encoder, const u32 *formats, int n_formats)
 {
-	panic("writeback connectors not implemented");
-	return -ENXIO;
-}
 
-void
-drm_writeback_cleanup_job(struct drm_writeback_job *job)
-{
-	panic("writeback connectors not implemented");
+	return -ENODEV;
 }
 
 int
 drm_writeback_set_fb(struct drm_connector_state *state,
     struct drm_framebuffer *fb)
 {
-	panic("writeback connectors not implemented");
-	return -ENXIO;
+
+	panic("%s: no writeback connectors", __func__);
+}
+
+int
+drm_writeback_prepare_job(struct drm_writeback_job *job)
+{
+
+	panic("%s: no writeback connectors", __func__);
+}
+
+void
+drm_writeback_queue_job(struct drm_writeback_connector *wb_connector,
+    struct drm_connector_state *conn_state)
+{
+
+	panic("%s: no writeback connectors", __func__);
+}
+
+void
+drm_writeback_cleanup_job(struct drm_writeback_job *job)
+{
+
+	panic("%s: no writeback connectors", __func__);
+}
+
+void
+drm_writeback_signal_completion(struct drm_writeback_connector *wb_connector,
+    int status)
+{
+
+	panic("%s: no writeback connectors", __func__);
+}
+
+struct dma_fence *
+drm_writeback_get_out_fence(struct drm_writeback_connector *wb_connector)
+{
+
+	panic("%s: no writeback connectors", __func__);
 }

@@ -110,7 +110,7 @@ file	external/bsd/drm2/dist/drm/drm_bridge.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_bridge_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_buddy.c	drmkms
 file	external/bsd/drm2/drm/drm_cache.c	drmkms	# NetBSD replacement
-file	external/bsd/drm2/drm/drm_client.c	drmkms	# NetBSD replacement
+file	external/bsd/drm2/dist/drm/drm_client.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_client_event.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_client_modeset.c	drmkms
 #file	external/bsd/drm2/dist/drm/drm_client_sysrq.c	drmkms	# skipped
@@ -170,5 +170,5 @@ file	external/bsd/drm2/dist/drm/drm_timeout.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vblank.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vblank_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vblank_work.c	drmkms
-file	external/bsd/drm2/drm/drm_vma_manager.c	drmkms	# NetBSD replacement
+file	external/bsd/drm2/dist/drm/drm_vma_manager.c	drmkms
 file	external/bsd/drm2/drm/drm_writeback.c	drmkms	# NetBSD replacement

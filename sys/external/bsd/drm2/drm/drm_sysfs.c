@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -38,11 +39,52 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
 
 #include "../dist/drm/drm_internal.h"
 
+/*
+ * BSD replacement for Linux's drm_sysfs.c (GPL-2.0).  Linux publishes
+ * DRM devices and connectors in sysfs and sends udev events; NetBSD
+ * has neither, so these do nothing yet.  drm_sysfs_minor_alloc is not
+ * here: it creates a Linux driver-model device for each minor, which
+ * waits for the compat layer's device model.
+ */
+
+int
+drm_sysfs_init(void)
+{
+	return 0;
+}
+
+void
+drm_sysfs_destroy(void)
+{
+}
+
+int
+drm_class_device_register(struct device *dev)
+{
+	return 0;
+}
+
+void
+drm_class_device_unregister(struct device *dev)
+{
+}
+
 int
 drm_sysfs_connector_add(struct drm_connector *connector)
 {
 	connector->kdev = connector->dev->dev; /* XXX */
 	return 0;
+}
+
+int
+drm_sysfs_connector_add_late(struct drm_connector *connector)
+{
+	return 0;
+}
+
+void
+drm_sysfs_connector_remove_early(struct drm_connector *connector)
+{
 }
 
 void
@@ -56,7 +98,17 @@ drm_sysfs_hotplug_event(struct drm_device *dev)
 }
 
 void
-drm_sysfs_connector_status_event(struct drm_connector *connector,
-    struct drm_property *prop)
+drm_sysfs_connector_hotplug_event(struct drm_connector *connector)
+{
+}
+
+void
+drm_sysfs_connector_property_event(struct drm_connector *connector,
+    struct drm_property *property)
+{
+}
+
+void
+drm_sysfs_lease_event(struct drm_device *dev)
 {
 }

@@ -41,8 +41,19 @@
 #include <linux/shrinker.h>
 #include <linux/slab.h>
 #include <linux/sizes.h>
+#include <linux/types.h>
 
 struct file;
+struct address_space;
+
+/*
+ * Remove user mappings of [holebegin, holebegin + holelen) of a file's
+ * address space (for DRM: the device's mmap offset space), e.g. when
+ * TTM moves a buffer.  NOT YET IMPLEMENTED: panics, rather than leave
+ * stale mappings behind silently.  See linux_mm.c.
+ */
+#define	unmap_mapping_range	linux_unmap_mapping_range
+void	unmap_mapping_range(struct address_space *, loff_t, loff_t, int);
 
 /* XXX Ugh bletch!  Whattakludge!  Linux's sense is reversed...  */
 #undef	PAGE_MASK

@@ -68,6 +68,7 @@
 #define	system_unbound_wq		linux_system_unbound_wq
 #define	system_wq			linux_system_wq
 #define	system_percpu_wq		linux_system_wq	/* Linux 6.17 name */
+#define	system_dfl_wq			linux_system_unbound_wq /* Linux 6.17 name */
 #define	to_delayed_work			linux_to_delayed_work
 #define	work_pending			linux_work_pending
 
