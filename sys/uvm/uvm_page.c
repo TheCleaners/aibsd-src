@@ -1430,6 +1430,14 @@ uvm_pagefree(struct vm_page *pg)
 	KASSERT(pg->uobject != NULL || pg->uanon == NULL ||
 		rw_write_held(pg->uanon->an_lock));
 
+#ifdef PMAP_PAGE_FREE
+	/*
+	 * let the pmap restore machine-dependent state of the page, such
+	 * as a cache mode, before the page is reused.
+	 */
+	PMAP_PAGE_FREE(pg);
+#endif
+
 	/*
 	 * remove the page from the object's tree before acquiring any page
 	 * interlocks: this can acquire locks to free radixtree nodes.
