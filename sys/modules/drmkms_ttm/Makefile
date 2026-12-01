@@ -1,35 +1,32 @@
-# $NetBSD: Makefile,v 1.2 2023/06/03 09:09:14 lukem Exp $
+#	$NetBSD$
 
 .include "../Makefile.inc"
 .include "../drmkms/Makefile.inc"
+
+# TTM, as Linux's ttm.ko, and the GEM helper on top (drm_ttm_helper.ko);
+# see sys/external/bsd/drm2/ttm/files.ttm.
 
 KMOD=	drmkms_ttm
 MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 .PATH:	${S}/external/bsd/drm2/ttm
 .PATH:	${S}/external/bsd/drm2/dist/drm/ttm
+.PATH:	${S}/external/bsd/drm2/dist/drm
 
+CPPFLAGS+=	-DKBUILD_MODNAME_ID=drmkms_ttm
 
-WARNS=	3
+SRCS+=	ttm_netbsd.c
 
-COPTS.ttm_bo.c+=	${CC_WNO_IMPLICIT_FALLTHROUGH}
+TTM_LINUX_SRCS=	ttm_backup.c ttm_bo.c ttm_bo_util.c ttm_bo_vm.c ttm_device.c \
+		ttm_execbuf_util.c ttm_module.c ttm_pool.c ttm_range_manager.c \
+		ttm_resource.c ttm_sys_manager.c ttm_tt.c
+.if ${MKDRM_GPL:Uyes} != "no"
+TTM_LINUX_SRCS+=	drm_gem_ttm_helper.c	# GPL only
+.endif
 
-CWARNFLAGS+=		-Wno-missing-field-initializers
-CWARNFLAGS+=		-Wno-shadow
-
-SRCS+=	ttm_agp_backend.c
-SRCS+=	ttm_memory.c
-SRCS+=	ttm_tt.c
-SRCS+=	ttm_bo.c
-SRCS+=	ttm_bo_util.c
-SRCS+=	ttm_bo_vm.c
-SRCS+=	ttm_module.c
-#SRCS+=	ttm_object.c
-#SRCS+=	ttm_lock.c
-SRCS+=	ttm_execbuf_util.c
-#SRCS+=	ttm_page_alloc.c
-SRCS+=	ttm_bo_manager.c
-#SRCS+=	ttm_page_alloc_dma.c
-SRCS+=	ttm_bus_dma.c
+SRCS+=	${TTM_LINUX_SRCS}
+.for f in ${TTM_LINUX_SRCS}
+COPTS.${f}+=	${DRM_LINUX_CWARNFLAGS}
+.endfor
 
 .include <bsd.kmodule.mk>

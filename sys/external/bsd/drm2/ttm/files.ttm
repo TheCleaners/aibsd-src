@@ -1,32 +1,38 @@
-#	$NetBSD: files.ttm,v 1.10 2023/06/03 21:30:22 lukem Exp $
+#	$NetBSD$
 
-# TTM, the texture and tiling manager.
-
-version	20180827
+# TTM, DRM's memory manager for devices with their own memory, as
+# Linux's ttm.ko, and the GEM helper on top (drm_ttm_helper.ko).  The
+# upstream sources are built with Linux's warning profile (files.drmkms).
 
 define	drmkms_ttm: drmkms
 makeoptions	drmkms_ttm	"CPPFLAGS.drmkms_ttm"+="${CPPFLAGS.drmkms}"
 
-makeoptions	drmkms		"CWARNFLAGS.ttm_bo.c"+="${CC_WNO_IMPLICIT_FALLTHROUGH}"
-makeoptions	drmkms_ttm	"CWARNFLAGS.drmkms_ttm"+="-Wno-missing-field-initializers"
-makeoptions	drmkms_ttm	"CWARNFLAGS.drmkms_ttm"+="-Wno-shadow"
+file	external/bsd/drm2/ttm/ttm_netbsd.c			drmkms_ttm
 
-file	external/bsd/drm2/ttm/ttm_agp_backend.c			drmkms_ttm
-file	external/bsd/drm2/dist/drm/ttm/ttm_memory.c		drmkms_ttm
-file	external/bsd/drm2/dist/drm/ttm/ttm_tt.c			drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_backup.c		drmkms_ttm
 file	external/bsd/drm2/dist/drm/ttm/ttm_bo.c			drmkms_ttm
 file	external/bsd/drm2/dist/drm/ttm/ttm_bo_util.c		drmkms_ttm
-file	external/bsd/drm2/ttm/ttm_bo_vm.c			drmkms_ttm
-file	external/bsd/drm2/ttm/ttm_module.c			drmkms_ttm
-# Used only by vmwgfx.  Needs porting for rcu -> pserialize.
-#file	external/bsd/drm2/dist/drm/ttm/ttm_object.c		drmkms_ttm
-# Used only by vmwgfx.  Needs porting.  Does silly things like SIGKILL.
-#file	external/bsd/drm2/dist/drm/ttm/ttm_lock.c		drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_bo_vm.c		drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_device.c		drmkms_ttm
 file	external/bsd/drm2/dist/drm/ttm/ttm_execbuf_util.c	drmkms_ttm
-# Replaced locally by ttm_bus_dma.c.
-#file	external/bsd/drm2/dist/drm/ttm/ttm_page_alloc.c		drmkms_ttm
-file	external/bsd/drm2/dist/drm/ttm/ttm_bo_manager.c		drmkms_ttm
-# Replaced locally by ttm_bus_dma.c.
-#file	external/bsd/drm2/dist/drm/ttm/ttm_page_alloc_dma.c	drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_module.c		drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_pool.c		drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_range_manager.c	drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_resource.c		drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_sys_manager.c	drmkms_ttm
+file	external/bsd/drm2/dist/drm/ttm/ttm_tt.c			drmkms_ttm
+file	external/bsd/drm2/dist/drm/drm_gem_ttm_helper.c		drmkms_ttm & !drm_no_gpl	# GPL only
 
-file	external/bsd/drm2/ttm/ttm_bus_dma.c			drmkms_ttm
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_backup.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_bo.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_bo_util.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_bo_vm.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_device.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_execbuf_util.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_module.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_pool.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_range_manager.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_resource.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_sys_manager.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.ttm_tt.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_ttm	"CWARNFLAGS.drm_gem_ttm_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
