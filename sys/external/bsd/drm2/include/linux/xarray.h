@@ -111,6 +111,20 @@ xa_is_err(const void *entry)
 
 #define	XA_FLAGS_ALLOC	0
 #define	XA_FLAGS_ALLOC1	0	/* XXX lowest id 1 not distinguished */
+#define	XA_FLAGS_LOCK_IRQ 0	/* the lock is a spin lock anyway */
+#define	XA_FLAGS_LOCK_BH 0
+
+/*
+ * Marks.  Only XA_PRESENT (any entry) is supported as a search filter,
+ * and XA_FREE_MARK (no entry) for xas_find_marked; arrays carry no
+ * other marks.
+ */
+typedef unsigned xa_mark_t;
+#define	XA_PRESENT	((xa_mark_t)-1)
+#define	XA_FREE_MARK	((xa_mark_t)0)
+#define	XA_MARK_0	((xa_mark_t)0)
+#define	XA_MARK_1	((xa_mark_t)1)
+#define	XA_MARK_2	((xa_mark_t)2)
 
 /* Range of ids for xa_alloc, inclusive.  */
 #define	XA_LIMIT(lo, hi)	((struct xa_limit) { .min = (lo), .max = (hi) })
@@ -129,6 +143,11 @@ xa_is_err(const void *entry)
 #define	xa_limit_32b	linux_xa_limit_32b
 #define	xa_load		linux_xa_load
 #define	xa_store	linux_xa_store
+#define	xa_alloc_cyclic	linux_xa_alloc_cyclic
+#define	xa_cmpxchg	linux_xa_cmpxchg
+#define	xa_insert	linux_xa_insert
+#define	xa_extract	linux_xa_extract
+#define	xas_find_marked	linux_xas_find_marked
 
 void	xa_init_flags(struct xarray *, gfp_t);
 void	xa_destroy(struct xarray *);
@@ -142,7 +161,51 @@ void *	xa_find(struct xarray *, unsigned long *, unsigned long, unsigned);
 void *	xa_find_after(struct xarray *, unsigned long *, unsigned long,
 	    unsigned);
 
+
 bool	xa_empty(struct xarray *);
+
+/*
+ * An id from limit for entry, searching from *next and wrapping around
+ * to limit.min; *next becomes the id after.  0, 1 if it wrapped, or a
+ * negative errno.
+ */
+int	xa_alloc_cyclic(struct xarray *, uint32_t *, void *, struct xa_limit,
+	    uint32_t *, gfp_t);
+/* Replace index's entry with entry if it is old; the entry it had.  */
+void *	xa_cmpxchg(struct xarray *, unsigned long, void *, void *, gfp_t);
+/* Store entry at index unless there is one already (-EBUSY).  */
+int	xa_insert(struct xarray *, unsigned long, void *, gfp_t);
+/* Copy up to n entries with indices in [start, max] to dst; how many.  */
+unsigned	xa_extract(struct xarray *, void **, unsigned long,
+	    unsigned long, unsigned, xa_mark_t);
+
+#define	xa_alloc_cyclic_irq	xa_alloc_cyclic
+#define	xa_erase_irq		xa_erase
+#define	xa_insert_irq		xa_insert
+#define	xa_store_irq		xa_store
+
+/*
+ * The cursor API, as far as callers use it: xas_find_marked with
+ * XA_FREE_MARK finds the first index without an entry, from the
+ * cursor's index (amdgpu uses it as the count of entries filled from
+ * index 0).  Entries are never retried (no concurrent restructuring).
+ */
+struct xa_state {
+	struct xarray	*xa;
+	unsigned long	xa_index;
+};
+
+#define	XA_STATE(name, array, index)					      \
+	struct xa_state name = { .xa = (array), .xa_index = (index) }
+
+void *	xas_find_marked(struct xa_state *, unsigned long, xa_mark_t);
+
+static inline bool
+xas_retry(struct xa_state *xas, const void *entry)
+{
+	(void)xas; (void)entry;
+	return false;
+}
 
 extern const struct xa_limit xa_limit_32b;
 

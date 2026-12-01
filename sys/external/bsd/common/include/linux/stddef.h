@@ -29,6 +29,17 @@
 #ifndef	_LINUX_STDDEF_H_
 #define	_LINUX_STDDEF_H_
 
+/*
+ * A flexible array member where C allows none on its own -- alone in a
+ * union or a struct.  An empty struct before it makes it legal.
+ */
+#define	DECLARE_FLEX_ARRAY(TYPE, NAME)					      \
+	struct {							      \
+		struct { } __empty_##NAME;				      \
+		TYPE NAME[];						      \
+	}
+#define	__DECLARE_FLEX_ARRAY(TYPE, NAME)	DECLARE_FLEX_ARRAY(TYPE, NAME)
+
 #include <lib/libkern/libkern.h>
 
 #define	sizeof_field(T, F)	sizeof(((T *)0)->F)

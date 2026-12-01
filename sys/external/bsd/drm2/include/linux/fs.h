@@ -42,6 +42,7 @@
  * holds one reference.  See linux_file.c.
  */
 
+#include <asm/uaccess.h>
 #include <linux/file_netbsd.h>
 
 #include <sys/param.h>
@@ -266,5 +267,42 @@ int	simple_open(struct inode *, struct file *);
 int	nonseekable_open(struct inode *, struct file *);
 int	stream_open(struct inode *, struct file *);
 loff_t	noop_llseek(struct file *, loff_t, int);
+
+struct dentry;
+
+/* The inode of a dentry: there are no dentries here.  */
+static inline struct inode *
+d_inode(const struct dentry *dentry)
+{
+	(void)dentry;
+	return NULL;
+}
+
+/* Seek within a file of unknown size: any position at or after 0.  */
+static inline loff_t
+default_llseek(struct file *file, loff_t offset, int whence)
+{
+	(void)file; (void)offset; (void)whence;
+	return -ESPIPE;
+}
+
+/* Copy from the buffer from, of available bytes, at *ppos, to user to.  */
+static inline ssize_t
+simple_read_from_buffer(void *to, size_t count, loff_t *ppos,
+    const void *from, size_t available)
+{
+	loff_t pos = *ppos;
+	size_t n;
+
+	if (pos < 0)
+		return -EINVAL;
+	if ((size_t)pos >= available || count == 0)
+		return 0;
+	n = MIN(count, available - (size_t)pos);
+	if (copy_to_user(to, (const char *)from + pos, n))
+		return -EFAULT;
+	*ppos = pos + n;
+	return n;
+}
 
 #endif  /* _LINUX_FS_H_ */

@@ -178,7 +178,7 @@ CTASSERT(PCI_CLASS_BRIDGE_ISA == 0x0601);
 #define	PCI_MSIX_FLAGS			0x02
 #define	 PCI_MSIX_FLAGS_ENABLE		0x8000
 
-#define	PCI_ROM_RESOURCE		6
+#define	PCI_ROM_RESOURCE		PCI_NUM_RESOURCES
 #define	IORESOURCE_ROM_SHADOW		__BIT(17)
 
 #define	PCI_VENDOR_ID_AMD		0x1022
@@ -246,6 +246,13 @@ struct pci_dev {
 	uint8_t			pcie_cap;
 	int			irq;		/* first vector's number */
 	int			pd_nvecs;	/* allocated vectors */
+	/* The BARs and the ROM (PCI_ROM_RESOURCE), as Linux describes them.  */
+	struct resource		resource[PCI_NUM_RESOURCES + 1];
+	/* A ROM image the platform provides instead of the device: none.  */
+	paddr_t			rom;
+	size_t			romlen;
+	/* The header as last saved (pci_save_state).  */
+	uint32_t		saved_config_space[16];
 	struct pci_driver	*driver;	/* bound driver, if any */
 };
 
@@ -636,7 +643,7 @@ void __pci_iomem *
 		pci_iomap(struct pci_dev *, unsigned, bus_size_t);
 void		pci_iounmap(struct pci_dev *, void __pci_iomem *);
 
-void		pci_save_state(struct pci_dev *);
+int		pci_save_state(struct pci_dev *);
 void		pci_restore_state(struct pci_dev *);
 
 enum pci_bus_speed pcie_get_speed_cap(struct pci_dev *dev);

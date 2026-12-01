@@ -62,4 +62,9 @@ bool acpi_check_dsm(acpi_handle, const guid_t *, uint64_t, uint64_t);
 
 #endif	/* NACPICA > 0 */
 
+struct acpi_device;
+
+/* The ACPI node of a device: none (DRM is built without CONFIG_ACPI).  */
+#define	ACPI_COMPANION(dev)	((void)(dev), (struct acpi_device *)NULL)
+
 #endif  /* _LINUX_ACPI_H_ */

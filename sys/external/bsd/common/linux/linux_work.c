@@ -884,6 +884,7 @@ INIT_DELAYED_WORK(struct delayed_work *dw, void (*fn)(struct work_struct *))
 	INIT_WORK(&dw->work, fn);
 	dw->dw_state = DELAYED_WORK_IDLE;
 	dw->dw_resched = -1;
+	dw->dw_disabled = 0;
 
 	/*
 	 * Defer callout_init until we are going to schedule the
@@ -988,6 +989,8 @@ queue_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 {
 	bool newly_queued;
 
+	if (dw->dw_disabled)
+		return false;
 	mutex_enter(&wq->wq_lock);
 	if (__predict_true(acquire_work(&dw->work, wq))) {
 		/*
@@ -1061,6 +1064,8 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 {
 	bool timer_modified;
 
+	if (dw->dw_disabled)
+		return false;
 	mutex_enter(&wq->wq_lock);
 	if (acquire_work(&dw->work, wq)) {
 		/*
@@ -1686,4 +1691,27 @@ queue_rcu_work(struct workqueue_struct *wq, struct rcu_work *rw)
 		call_rcu(&rw->rw_rcu, &queue_rcu_work_cb);
 	}
 	mutex_exit(&wq->wq_lock);
+}
+
+/* Disable dw: it cannot be queued until enabled; whether it was pending.  */
+bool
+disable_delayed_work_sync(struct delayed_work *dw)
+{
+
+	atomic_inc_uint(&dw->dw_disabled);
+	return cancel_delayed_work_sync(dw);
+}
+
+/* Undo one disable; true when dw can be queued again.  */
+bool
+enable_delayed_work(struct delayed_work *dw)
+{
+	unsigned old;
+
+	do {
+		old = dw->dw_disabled;
+		if (old == 0)
+			return true;
+	} while (atomic_cas_uint(&dw->dw_disabled, old, old - 1) != old);
+	return old == 1;
 }

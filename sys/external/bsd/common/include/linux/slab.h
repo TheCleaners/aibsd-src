@@ -294,6 +294,15 @@ kmem_cache_shrink(struct kmem_cache *kc)
 #define	kzalloc_flex(VAR, FAM, N, ...)					      \
 	((__typeof__(VAR) *)kzalloc(struct_size(&(VAR), FAM, (N)),	      \
 	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kvmalloc_flex(VAR, FAM, N, ...)					      \
+	((__typeof__(VAR) *)kvmalloc(struct_size(&(VAR), FAM, (N)),	      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kvzalloc_flex(VAR, FAM, N, ...)					      \
+	((__typeof__(VAR) *)kvzalloc(struct_size(&(VAR), FAM, (N)),	      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
+#define	kvmalloc_objs(VAR, N, ...)					      \
+	((__typeof__(VAR) *)kvmalloc_array((N), sizeof(VAR),		      \
+	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
 
 static inline void *
 krealloc_array(void *ptr, size_t n, size_t size, gfp_t gfp)
@@ -323,5 +332,10 @@ ksize(const void *p)
 
 /* kmalloc(0) returns NULL here, so this is a null test.  */
 #define	ZERO_OR_NULL_PTR(p)	((p) == NULL)
+
+#include <linux/cleanup.h>
+
+/* For pointer variables declared __free(kfree): freed on scope exit.  */
+DEFINE_FREE(kfree, void *, if (_T != NULL) kfree(_T))
 
 #endif  /* _LINUX_SLAB_H_ */

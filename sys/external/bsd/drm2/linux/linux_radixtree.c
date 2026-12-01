@@ -201,3 +201,64 @@ radix_tree_iter_delete(struct radix_tree_root *root, struct radix_tree_iter *I,
 
 	KASSERT(kludge0 == kludge);
 }
+
+void *
+radix_tree_tag_set(struct radix_tree_root *root, unsigned long key,
+    unsigned tag)
+{
+	struct kludge *kludge;
+
+	KASSERT(tag < RADIX_TREE_MAX_TAGS);
+	__cpu_simple_lock(&root->rtr_lock);
+	kludge = radix_tree_lookup_node(&root->rtr_tree, key);
+	if (kludge != NULL)
+		radix_tree_set_tag(&root->rtr_tree, key, 1U << tag);
+	__cpu_simple_unlock(&root->rtr_lock);
+	return kludge != NULL ? kludge->k_datum : NULL;
+}
+
+void *
+radix_tree_tag_clear(struct radix_tree_root *root, unsigned long key,
+    unsigned tag)
+{
+	struct kludge *kludge;
+
+	KASSERT(tag < RADIX_TREE_MAX_TAGS);
+	__cpu_simple_lock(&root->rtr_lock);
+	kludge = radix_tree_lookup_node(&root->rtr_tree, key);
+	if (kludge != NULL)
+		radix_tree_clear_tag(&root->rtr_tree, key, 1U << tag);
+	__cpu_simple_unlock(&root->rtr_lock);
+	return kludge != NULL ? kludge->k_datum : NULL;
+}
+
+int
+radix_tree_tag_get(const struct radix_tree_root *root, unsigned long key,
+    unsigned tag)
+{
+	int set;
+
+	KASSERT(tag < RADIX_TREE_MAX_TAGS);
+	__cpu_simple_lock(__UNVOLANST(&root->rtr_lock));
+	set = radix_tree_get_tag(__UNVOLANST(&root->rtr_tree), key,
+	    1U << tag) != 0;
+	__cpu_simple_unlock(__UNVOLANST(&root->rtr_lock));
+	return set;
+}
+
+/* Up to max entries tagged tag, from index first, in index order.  */
+unsigned
+radix_tree_gang_lookup_tag(const struct radix_tree_root *root, void **results,
+    unsigned long first, unsigned max, unsigned tag)
+{
+	unsigned i, n;
+
+	KASSERT(tag < RADIX_TREE_MAX_TAGS);
+	__cpu_simple_lock(__UNVOLANST(&root->rtr_lock));
+	n = radix_tree_gang_lookup_tagged_node(__UNVOLANST(&root->rtr_tree),
+	    first, results, max, false, 1U << tag);
+	for (i = 0; i < n; i++)
+		results[i] = ((struct kludge *)results[i])->k_datum;
+	__cpu_simple_unlock(__UNVOLANST(&root->rtr_lock));
+	return n;
+}

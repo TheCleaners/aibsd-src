@@ -34,15 +34,15 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dmi.c,v 1.2 2018/08/27 06:45:44 riastradh Exp 
 
 #include <linux/dmi.h>
 
-bool
-dmi_match(enum dmi_field slot, const char *text)
+/* The firmware string for slot, from pmf(9)'s platform data, or NULL.  */
+static const char *
+dmi_lookup(enum dmi_field slot)
 {
 	const char *p = NULL;
 
 	switch (slot) {
 	case DMI_NONE:
-		aprint_error("%s: dmi_match on none makes no sense", __func__);
-		return false;
+		return NULL;
 	case DMI_BIOS_VENDOR:
 		p = pmf_get_platform("bios-vendor");
 		break;
@@ -87,16 +87,29 @@ dmi_match(enum dmi_field slot, const char *text)
 	case DMI_CHASSIS_VERSION:
 	case DMI_CHASSIS_SERIAL:
 	case DMI_CHASSIS_ASSET_TAG:
-		return false;
+		return NULL;
 	case DMI_STRING_MAX:
 	default:
 		aprint_error("%s: unknown DMI field(%d)\n", __func__, slot);
-		return false;
+		return NULL;
 	}
-	if (p == NULL || strcmp(p, text))
-		return false;
+	return p;
+}
 
-	return true;
+bool
+dmi_match(enum dmi_field slot, const char *text)
+{
+	const char *p = dmi_lookup(slot);
+
+	return p != NULL && strcmp(p, text) == 0;
+}
+
+/* The firmware's string for field, or NULL if unknown.  */
+const char *
+dmi_get_system_info(int field)
+{
+
+	return dmi_lookup(field);
 }
 
 static bool

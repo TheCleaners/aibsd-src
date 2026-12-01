@@ -37,6 +37,7 @@
 #include <sys/condvar.h>
 #include <sys/kernel.h>
 
+#include <linux/wait.h>
 #include <linux/bitops.h>
 #include <linux/err.h>
 #include <linux/kref.h>

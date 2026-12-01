@@ -110,6 +110,7 @@ typedef unsigned short umode_t;
  * that the upstream headers compile with our shallower ones.
  */
 struct dentry;
+struct inode;
 struct device_node;
 struct poll_table_struct;
 

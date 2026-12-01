@@ -32,6 +32,8 @@
 #ifndef _LINUX_DEBUGFS_H_
 #define _LINUX_DEBUGFS_H_
 
+#include <linux/fs.h>
+#include <linux/uaccess.h>
 #include <linux/compiler.h>
 
 /*
@@ -101,6 +103,46 @@ debugfs_create_atomic_t(const char *name, umode_t mode, struct dentry *parent,
     atomic_t *value)
 {
 	(void)name; (void)mode; (void)parent; (void)value;
+}
+
+static inline void
+debugfs_create_bool(const char *name, umode_t mode, struct dentry *parent,
+    bool *value)
+{
+	(void)name; (void)mode; (void)parent; (void)value;
+}
+
+static inline void
+debugfs_create_u32(const char *name, umode_t mode, struct dentry *parent,
+    uint32_t *value)
+{
+	(void)name; (void)mode; (void)parent; (void)value;
+}
+
+static inline void
+debugfs_create_x32(const char *name, umode_t mode, struct dentry *parent,
+    uint32_t *value)
+{
+	(void)name; (void)mode; (void)parent; (void)value;
+}
+
+static inline void
+debugfs_create_u64(const char *name, umode_t mode, struct dentry *parent,
+    uint64_t *value)
+{
+	(void)name; (void)mode; (void)parent; (void)value;
+}
+
+struct debugfs_blob_wrapper {
+	void		*data;
+	unsigned long	size;
+};
+
+static inline void
+debugfs_create_blob(const char *name, umode_t mode, struct dentry *parent,
+    struct debugfs_blob_wrapper *blob)
+{
+	(void)name; (void)mode; (void)parent; (void)blob;
 }
 
 #endif  /* _LINUX_DEBUGFS_H_ */

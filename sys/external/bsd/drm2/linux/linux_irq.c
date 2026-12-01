@@ -47,6 +47,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <dev/pci/pcivar.h>
 
 #include <linux/interrupt.h>
+#include <linux/irqdomain.h>
+#include <linux/slab.h>
 
 #define	LINUX_NIRQ	512
 
@@ -59,6 +61,7 @@ struct linux_irq {
 	void			*li_dev_id;
 	const char		*li_name;
 	volatile bool		li_disabled;
+	bool			li_soft;	/* IRQ domain: no handle */
 };
 
 static kmutex_t linux_irq_lock;
@@ -106,7 +109,9 @@ linux_irq_alloc(pci_chipset_tag_t pc, const pci_intr_handle_t *ihs, int n)
 		memset(li, 0, sizeof(*li));
 		li->li_used = true;
 		li->li_pc = pc;
-		li->li_ih = ihs[i];
+		li->li_soft = ihs == NULL;
+		if (ihs != NULL)
+			li->li_ih = ihs[i];
 	}
 	mutex_exit(&linux_irq_lock);
 	return base;
@@ -173,11 +178,15 @@ request_irq(unsigned int irq, irq_handler_t handler, unsigned long flags,
 	ih = li->li_ih;
 	mutex_exit(&linux_irq_lock);
 
-	pci_intr_setattr(li->li_pc, &ih, PCI_INTR_MPSAFE, true);
-	cookie = pci_intr_establish_xname(li->li_pc, ih, IPL_VM,
-	    linux_irq_intr, li, name);
-	if (cookie == NULL)
-		return -EINVAL;
+	if (li->li_soft) {
+		cookie = li;	/* delivered by linux_irq_soft_handle */
+	} else {
+		pci_intr_setattr(li->li_pc, &ih, PCI_INTR_MPSAFE, true);
+		cookie = pci_intr_establish_xname(li->li_pc, ih, IPL_VM,
+		    linux_irq_intr, li, name);
+		if (cookie == NULL)
+			return -EINVAL;
+	}
 
 	mutex_enter(&linux_irq_lock);
 	li->li_cookie = cookie;
@@ -204,7 +213,10 @@ free_irq(unsigned int irq, void *dev_id)
 	mutex_exit(&linux_irq_lock);
 
 	/* Waits for a running handler to return.  */
-	pci_intr_disestablish(li->li_pc, cookie);
+	if (li->li_soft)
+		synchronize_irq(irq);
+	else
+		pci_intr_disestablish(li->li_pc, cookie);
 
 	mutex_enter(&linux_irq_lock);
 	li->li_cookie = NULL;
@@ -250,4 +262,95 @@ enable_irq(unsigned int irq)
 
 	if (li != NULL)
 		li->li_disabled = false;
+}
+
+/*
+ * IRQ domains (<linux/irqdomain.h>): a domain maps its hardware sources
+ * to software entries, whose handlers generic_handle_domain_irq calls
+ * from the domain owner's interrupt handler.
+ */
+void
+handle_simple_irq(struct irq_desc *desc __unused)
+{
+}
+
+struct irq_domain *
+irq_domain_create_linear(struct fwnode_handle *fwnode __unused,
+    unsigned int size, const struct irq_domain_ops *ops, void *host_data)
+{
+	struct irq_domain *d;
+
+	d = kzalloc(sizeof(*d), GFP_KERNEL);
+	if (d == NULL)
+		return NULL;
+	d->map = kcalloc(size, sizeof(d->map[0]), GFP_KERNEL);
+	if (d->map == NULL) {
+		kfree(d);
+		return NULL;
+	}
+	d->ops = ops;
+	d->host_data = host_data;
+	d->size = size;
+	return d;
+}
+
+void
+irq_domain_remove(struct irq_domain *d)
+{
+	unsigned int hwirq;
+
+	for (hwirq = 0; hwirq < d->size; hwirq++) {
+		if (d->map[hwirq] != 0)
+			linux_irq_free(d->map[hwirq], 1);
+	}
+	kfree(d->map);
+	kfree(d);
+}
+
+/* The interrupt number for source hwirq, created if new; 0 on failure.  */
+unsigned int
+irq_create_mapping(struct irq_domain *d, irq_hw_number_t hwirq)
+{
+	int irq;
+
+	if (hwirq >= d->size)
+		return 0;
+	if (d->map[hwirq] != 0)
+		return d->map[hwirq];
+	irq = linux_irq_alloc(NULL, NULL, 1);
+	if (irq < 0)
+		return 0;
+	if (d->ops->map != NULL && (*d->ops->map)(d, irq, hwirq) != 0) {
+		linux_irq_free(irq, 1);
+		return 0;
+	}
+	d->map[hwirq] = irq;
+	return irq;
+}
+
+unsigned int
+irq_find_mapping(struct irq_domain *d, irq_hw_number_t hwirq)
+{
+
+	return hwirq < d->size ? d->map[hwirq] : 0;
+}
+
+void
+irq_dispose_mapping(unsigned int irq __unused)
+{
+	/* Freed with the domain.  */
+}
+
+/* Run the handler attached to source hwirq's interrupt.  */
+int
+generic_handle_domain_irq(struct irq_domain *d, irq_hw_number_t hwirq)
+{
+	struct linux_irq *li;
+	unsigned int irq = irq_find_mapping(d, hwirq);
+
+	if (irq == 0 || (li = linux_irq_lookup(irq)) == NULL)
+		return -EINVAL;
+	if (li->li_handler != NULL && !li->li_disabled)
+		(void)(*li->li_handler)(irq, li->li_dev_id);
+	return 0;
 }

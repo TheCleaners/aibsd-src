@@ -92,6 +92,25 @@ writel(uint32_t v, volatile void __iomem *addr)
 	__linux_mmio(uint32_t, addr) = htole32(v);
 }
 
+#ifdef _LP64
+static inline void
+writeq(uint64_t v, volatile void __iomem *addr)
+{
+	membar_release();
+	__linux_mmio(uint64_t, addr) = htole64(v);
+}
+
+static inline uint64_t
+readq(const volatile void __iomem *addr)
+{
+	uint64_t v;
+
+	v = le64toh(__linux_mmio(const uint64_t, addr));
+	membar_acquire();
+	return v;
+}
+#endif
+
 #define	arch_phys_wc_add		linux_arch_phys_wc_add
 #define	arch_phys_wc_del		linux_arch_phys_wc_del
 #define	arch_phys_wc_index		linux_arch_phys_wc_index

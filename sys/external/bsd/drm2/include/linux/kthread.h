@@ -42,12 +42,15 @@ struct task_struct;
 #define	kthread_park		linux_kthread_park
 #define	kthread_parkme		linux_kthread_parkme
 #define	kthread_run		linux_kthread_run
+#define	kthread_run_wq		linux_kthread_run_wq
 #define	kthread_should_park	linux_kthread_should_park
 #define	kthread_should_stop	linux_kthread_should_stop
 #define	kthread_stop		linux_kthread_stop
 #define	kthread_unpark		linux_kthread_unpark
 
-struct task_struct *kthread_run(int (*)(void *), void *, const char *,
+struct task_struct *kthread_run(int (*)(void *), void *, const char *, ...)
+    __printflike(3, 4);
+struct task_struct *kthread_run_wq(int (*)(void *), void *, const char *,
     spinlock_t *, drm_waitqueue_t *);
 
 int kthread_stop(struct task_struct *);

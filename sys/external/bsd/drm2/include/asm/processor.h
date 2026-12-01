@@ -32,6 +32,7 @@
 #ifndef _ASM_PROCESSOR_H_
 #define _ASM_PROCESSOR_H_
 
+#include <asm/cpufeature.h>
 #include <sys/param.h>
 
 #include <sys/lock.h>
@@ -41,6 +42,9 @@
 #if defined(__i386__) || defined(__x86_64__)
 #include <machine/cpu.h>
 #include <x86/specialreg.h>
+
+#include <asm/cpufeature.h>
+#include <asm/hypervisor.h>
 
 /*
  * CPU identification, as Linux keeps it: vendor (X86_VENDOR_*), family,
@@ -69,7 +73,7 @@ struct cpuinfo_x86 {
 #define	X86_VENDOR_UNKNOWN	0xff
 
 #define	boot_cpu_data		linux_boot_cpu_data
-#define	cpu_data(cpu)		((void)(cpu), linux_boot_cpu_data)
+#define	cpu_data(cpu)		(*((void)(cpu), &linux_boot_cpu_data))
 
 extern struct cpuinfo_x86	linux_boot_cpu_data;
 

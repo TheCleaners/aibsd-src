@@ -64,6 +64,12 @@ spin_unlock(spinlock_t *spinlock)
 	mutex_exit(&spinlock->sl_lock);
 }
 
+static inline int
+spin_trylock(spinlock_t *spinlock)
+{
+	return mutex_tryenter(&spinlock->sl_lock);
+}
+
 static inline void
 spin_lock_bh(spinlock_t *spinlock)
 {
@@ -273,5 +279,12 @@ _atomic_dec_and_lock_irqsave(atomic_t *atomic, spinlock_t *lock,
 	spinlock_t name							      \
 	__LINUX_STATIC_INIT(name, spin_lock_init, spin_lock_destroy)
 #define	DEFINE_RAW_SPINLOCK(name)	DEFINE_SPINLOCK(name)
+
+/* guard(spinlock)(&lock) and friends (<linux/cleanup.h>).  */
+#include <linux/cleanup.h>
+DEFINE_GUARD(spinlock, spinlock_t *, spin_lock(_T), spin_unlock(_T))
+DEFINE_GUARD(spinlock_irq, spinlock_t *, spin_lock(_T), spin_unlock(_T))
+/* A spin lock blocks interrupts up to its IPL: irqsave is spin_lock.  */
+DEFINE_GUARD(spinlock_irqsave, spinlock_t *, spin_lock(_T), spin_unlock(_T))
 
 #endif  /* _LINUX_SPINLOCK_H_ */

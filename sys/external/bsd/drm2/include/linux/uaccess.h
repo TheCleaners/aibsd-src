@@ -34,4 +34,21 @@
 
 #include <asm/uaccess.h>
 
+#include <linux/kernel.h>
+
+/* A number written by a user: up to count bytes at ubuf.  */
+static inline int
+kstrtouint_from_user(const char *ubuf, size_t count, unsigned base,
+    unsigned *vp)
+{
+	char buf[32];
+
+	if (count >= sizeof(buf))
+		return -EINVAL;
+	if (copy_from_user(buf, ubuf, count))
+		return -EFAULT;
+	buf[count] = '\0';
+	return kstrtouint(buf, base, vp);
+}
+
 #endif  /* _LINUX_UACCESS_H_ */

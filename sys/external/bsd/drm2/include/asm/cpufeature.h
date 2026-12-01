@@ -37,12 +37,14 @@
 #if defined(__i386__) || defined(__x86_64__)
 
 #include <x86/specialreg.h>
+#include <machine/cpu.h>
 
 #define	cpu_has_clflush	((cpu_info_primary.ci_feat_val[0] & CPUID_CLFSH) != 0)
 #define	cpu_has_pat	((cpu_info_primary.ci_feat_val[0] & CPUID_PAT) != 0)
 
 #define	X86_FEATURE_CLFLUSH	0
 #define	X86_FEATURE_PAT		1
+#define	X86_FEATURE_HYPERVISOR	2	/* running in a virtual machine */
 
 static inline bool
 static_cpu_has(int feature)
@@ -52,6 +54,8 @@ static_cpu_has(int feature)
 		return cpu_has_clflush;
 	case X86_FEATURE_PAT:
 		return cpu_has_pat;
+	case X86_FEATURE_HYPERVISOR:
+		return vm_guest != VM_GUEST_NO;
 	default:
 		return false;
 	}

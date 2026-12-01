@@ -50,6 +50,48 @@ struct pci_dev;
 
 #define	VGA_SWITCHEROO_CAN_SWITCH_DDC	__BIT(0)
 
+/*
+ * Hybrid graphics: switching the display between a laptop's GPUs and
+ * powering the idle one off.  Not provided (plan, core change 6):
+ * clients register and are never switched.
+ */
+enum vga_switcheroo_state {
+	VGA_SWITCHEROO_OFF,
+	VGA_SWITCHEROO_ON,
+	VGA_SWITCHEROO_NOT_FOUND,
+};
+
+struct vga_switcheroo_client_ops {
+	void	(*set_gpu_state)(struct pci_dev *, enum vga_switcheroo_state);
+	void	(*reprobe)(struct pci_dev *);
+	bool	(*can_switch)(struct pci_dev *);
+	void	(*gpu_bound)(struct pci_dev *, int);
+};
+
+struct dev_pm_domain;
+
+static inline int
+vga_switcheroo_register_client(struct pci_dev *pdev,
+    const struct vga_switcheroo_client_ops *ops, bool driver_power_control)
+{
+	(void)pdev; (void)ops; (void)driver_power_control;
+	return 0;
+}
+
+static inline void
+vga_switcheroo_unregister_client(struct pci_dev *pdev)
+{
+	(void)pdev;
+}
+
+static inline int
+vga_switcheroo_init_domain_pm_ops(struct device *dev,
+    struct dev_pm_domain *domain)
+{
+	(void)dev; (void)domain;
+	return -EINVAL;
+}
+
 static inline int
 vga_switcheroo_handler_flags(void)
 {

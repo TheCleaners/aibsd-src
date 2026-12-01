@@ -72,8 +72,17 @@ struct dmi_system_id {
 
 #define	dmi_check_system	linux_dmi_check_system
 #define	dmi_match		linux_dmi_match
+#define	dmi_get_system_info	linux_dmi_get_system_info
+
+/* The header of each SMBIOS structure.  */
+struct dmi_header {
+	uint8_t		type;
+	uint8_t		length;
+	uint16_t	handle;
+} __packed;
 
 int dmi_check_system(const struct dmi_system_id *list);
 bool dmi_match(enum dmi_field, const char[]);
+const char *dmi_get_system_info(int);
 
 #endif  /* _LINUX_DMI_H_ */

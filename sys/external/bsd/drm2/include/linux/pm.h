@@ -33,6 +33,7 @@
 #define _LINUX_PM_H_
 
 /* Linux's <linux/pm.h> pulls these in; DRM headers rely on it.  */
+#include <linux/suspend.h>
 #include <linux/device_netbsd.h>
 #include <sys/stdbool.h>
 

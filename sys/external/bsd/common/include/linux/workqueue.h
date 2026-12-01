@@ -88,6 +88,7 @@ struct delayed_work {
 	struct callout			dw_callout;
 	TAILQ_ENTRY(delayed_work)	dw_entry;
 	int				dw_resched;
+	volatile unsigned		dw_disabled;	/* disable count */
 	enum {
 		DELAYED_WORK_IDLE,
 		DELAYED_WORK_SCHEDULED,
@@ -137,6 +138,15 @@ void	flush_scheduled_work(void);
 
 void	INIT_WORK(struct work_struct *, void (*)(struct work_struct *));
 bool	schedule_work(struct work_struct *);
+/*
+ * Disabling delayed work: while disabled, queueing it does nothing; a
+ * disable waits for it to finish if running.  Disables nest.
+ */
+#define	disable_delayed_work_sync	linux_disable_delayed_work_sync
+#define	enable_delayed_work		linux_enable_delayed_work
+bool	disable_delayed_work_sync(struct delayed_work *);
+bool	enable_delayed_work(struct delayed_work *);
+
 bool	queue_work(struct workqueue_struct *, struct work_struct *);
 
 /* Work for a NUMA node: there is one node (<linux/numa.h>).  */

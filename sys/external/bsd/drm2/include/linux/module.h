@@ -33,7 +33,6 @@
 #define _LINUX_MODULE_H_
 
 /* XXX Get this first so we don't nuke the module_init declaration.  */
-#include <sys/module.h>
 
 #include <sys/cdefs.h>
 
@@ -42,6 +41,7 @@
 #include <linux/moduleparam.h>
 #include <linux/rbtree.h>
 #include <linux/stringify.h>
+#include <linux/mutex.h>
 
 #define	MODULE_AUTHOR(AUTHOR)
 #define	MODULE_DESCRIPTION(DESCRIPTION)
@@ -59,6 +59,12 @@
 #define	MODULE_INFO(TAG, INFO)
 #define	MODULE_SOFTDEP(DEP)
 
+/*
+ * Linux's MODULE means "built as a loadable module"; NetBSD's <sys/module.h>
+ * defines MODULE() as the module declaration macro.  So that upstream
+ * code sees Linux's meaning (undefined: as if built in), compat headers
+ * do not include <sys/module.h>; NetBSD glue includes it itself.
+ */
 #define	THIS_MODULE	0
 
 #define	__MODULE_STRING(x)	__STRING(x)

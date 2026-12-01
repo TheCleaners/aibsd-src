@@ -53,4 +53,7 @@
 #define	ECHRNG		ERANGE	/* XXX ??? */
 #define	EHWPOISON	EIO
 
+#define	EBADSLT		(ELAST+3)	/* invalid slot */
+#define	ESTRPIPE	(ELAST+4)	/* streams pipe error */
+
 #endif  /* _LINUX_ERRNO_H_ */

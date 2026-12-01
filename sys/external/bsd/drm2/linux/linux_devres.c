@@ -315,3 +315,144 @@ devm_release_action(struct device *dev, void (*action)(void *), void *data)
 	(*action)(data);
 	devres_free(p);
 }
+
+/*
+ * Groups: markers in the list bound a group's entries -- the open
+ * marker before them, the close marker (if closed) after.  The list is
+ * newest first, so a group's entries lie between its close marker (or
+ * the head) and its open marker.
+ */
+struct devres_group {
+	void	*id;
+	bool	close;
+};
+
+static void
+devres_group_release(struct device *dev __unused, void *res __unused)
+{
+	/* A marker: nothing to do.  */
+}
+
+static bool
+devres_is_marker(const struct devres *dr, void *id, bool close)
+{
+	const struct devres_group *g = (const void *)dr->data;
+
+	return dr->release == devres_group_release && g->id == id &&
+	    g->close == close;
+}
+
+static void *
+devres_group_marker(struct device *dev, void *id, bool close, gfp_t gfp)
+{
+	struct devres_group *g;
+
+	g = devres_alloc(devres_group_release, sizeof(*g), gfp);
+	if (g == NULL)
+		return NULL;
+	g->id = id != NULL ? id : g;
+	g->close = close;
+	devres_add(dev, g);
+	return g->id;
+}
+
+void *
+devres_open_group(struct device *dev, void *id, gfp_t gfp)
+{
+
+	return devres_group_marker(dev, id, false, gfp);
+}
+
+void
+devres_close_group(struct device *dev, void *id)
+{
+
+	(void)devres_group_marker(dev, id, true, GFP_KERNEL);
+}
+
+/*
+ * Take group id's markers off dev's list, and with take_entries its
+ * entries too, onto *list in list order (newest first).  The markers go
+ * onto *markers.  False if there is no such group.
+ */
+static bool
+devres_group_take(struct device *dev, void *id, bool take_entries,
+    struct list_head *list, struct list_head *markers)
+{
+	struct devres *open = NULL, *close = NULL, *dr, *next;
+	bool in_group;
+
+	spin_lock(&dev->devres_lock);
+	list_for_each_entry(dr, &dev->devres_head, entry) {
+		if (close == NULL && devres_is_marker(dr, id, true))
+			close = dr;
+		if (devres_is_marker(dr, id, false)) {
+			open = dr;
+			break;
+		}
+	}
+	if (open == NULL) {
+		spin_unlock(&dev->devres_lock);
+		return false;
+	}
+	in_group = close == NULL;	/* not closed: from the newest */
+	list_for_each_entry_safe(dr, next, &dev->devres_head, entry) {
+		if (dr == close) {
+			list_move_tail(&dr->entry, markers);
+			in_group = true;
+			continue;
+		}
+		if (dr == open) {
+			list_move_tail(&dr->entry, markers);
+			break;
+		}
+		if (in_group && take_entries)
+			list_move_tail(&dr->entry, list);
+	}
+	spin_unlock(&dev->devres_lock);
+	return true;
+}
+
+static void
+devres_free_list(struct device *dev, struct list_head *list, bool release)
+{
+	struct devres *dr, *next;
+
+	list_for_each_entry_safe(dr, next, list, entry) {
+		list_del(&dr->entry);
+		if (release && dr->release != NULL)
+			(*dr->release)(dev, dr->data);
+		kfree(dr);
+	}
+}
+
+/* Release group id's resources, newest first; how many there were.  */
+int
+devres_release_group(struct device *dev, void *id)
+{
+	struct list_head list, markers;
+	struct devres *dr;
+	int n = 0;
+
+	INIT_LIST_HEAD(&list);
+	INIT_LIST_HEAD(&markers);
+	if (!devres_group_take(dev, id, true, &list, &markers))
+		return -ENOENT;
+	list_for_each_entry(dr, &list, entry)
+		n++;
+	devres_free_list(dev, &list, true);
+	devres_free_list(dev, &markers, false);
+	return n;
+}
+
+/* Forget the group, keeping its resources on the device.  */
+void
+devres_remove_group(struct device *dev, void *id)
+{
+	struct list_head list, markers;
+
+	INIT_LIST_HEAD(&list);
+	INIT_LIST_HEAD(&markers);
+	(void)devres_group_take(dev, id, false, &list, &markers);
+	devres_free_list(dev, &markers, false);
+}

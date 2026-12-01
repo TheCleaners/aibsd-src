@@ -43,6 +43,7 @@
 #include <linux/hardirq.h>
 #include <linux/kernel.h>
 #include <linux/tasklet.h>
+#include <linux/workqueue.h>
 
 #define	in_interrupt()	(cpu_intr_p() || cpu_softintr_p())
 

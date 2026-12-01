@@ -47,4 +47,7 @@ numa_node_id(void)
 	return 0;
 }
 
+#define	num_online_nodes()	1
+#define	num_possible_nodes()	1
+
 #endif	/* _LINUX_NUMA_H_ */

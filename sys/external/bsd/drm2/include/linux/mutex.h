@@ -45,6 +45,13 @@ struct mutex {
 	kmutex_t mtx_lock;
 };
 
+/*
+ * Linux initializes some mutexes statically inside larger structures.
+ * A NetBSD kmutex needs mutex_init, so this is only valid for objects
+ * that are also set up with mutex_init (or DEFINE_MUTEX) before use.
+ */
+#define	__MUTEX_INITIALIZER(name)	{}
+
 struct lock_class_key {
 };
 

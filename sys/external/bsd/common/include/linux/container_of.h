@@ -31,6 +31,20 @@
 
 #include <sys/container_of.h>
 
+/*
+ * Linux's container_of accepts a void * as well as a pointer to the
+ * member's type (NetBSD's rejects void *).
+ */
+#undef	container_of
+#define	container_of(PTR, TYPE, FIELD)	({				      \
+	void *__co_ptr = (void *)(PTR);					      \
+	_Static_assert(__builtin_types_compatible_p(__typeof__(*(PTR)),	      \
+		__typeof__(((TYPE *)0)->FIELD)) ||			      \
+	    __builtin_types_compatible_p(__typeof__(*(PTR)), void),	      \
+	    "pointer type mismatch in container_of()");		      \
+	((TYPE *)((char *)__co_ptr - offsetof(TYPE, FIELD)));		      \
+})
+
 /* Like container_of, but keeps the const qualifier of PTR.  */
 #define	container_of_const(PTR, TYPE, FIELD)				      \
 	_Generic((PTR),							      \

@@ -98,6 +98,7 @@ struct task_struct {
 	unsigned		__state;	/* TASK_* */
 	int			exit_code;	/* while PF_EXITING */
 	struct task_struct	*group_leader;
+	struct vmspace		*mm;		/* NULL for kernel threads */
 
 	/* NetBSD */
 	struct lwp		*t_lwp;		/* NULL for a process task */

@@ -79,7 +79,9 @@ void	unmap_mapping_range(struct address_space *, loff_t, loff_t, int);
 
 struct sysinfo {
 	unsigned long totalram;
-	unsigned long totalhigh;
+	unsigned long freeram;
+	unsigned long totalhigh;	/* no high memory: 0 */
+	unsigned long freehigh;
 	uint32_t mem_unit;
 };
 
@@ -88,7 +90,9 @@ si_meminfo(struct sysinfo *si)
 {
 
 	si->totalram = uvmexp.npages;
+	si->freeram = uvmexp.free;
 	si->totalhigh = 0;
+	si->freehigh = 0;
 	si->mem_unit = PAGE_SIZE;
 	/* XXX Fill in more as needed.  */
 }
@@ -558,5 +562,28 @@ clear_page(void *addr)
 {
 	memset(addr, 0, PAGE_SIZE);
 }
+
+/* The kernel address of a page (direct map).  */
+#define	page_to_virt(page)	page_address(page)
+
+/* Whether frame pfn is RAM that UVM manages.  */
+static inline bool
+page_is_ram(unsigned long pfn)
+{
+	return PHYS_TO_VM_PAGE(ptoa((paddr_t)pfn)) != NULL;
+}
+
+static inline int
+pfn_to_nid(unsigned long pfn)
+{
+	(void)pfn;
+	return 0;
+}
+
+/* The mapping permission bits of vm_flags.  */
+#define	VM_ACCESS_FLAGS		(VM_READ | VM_WRITE | VM_EXEC)
+
+#include <linux/cleanup.h>
+DEFINE_FREE(kvfree, void *, if (_T != NULL) kvfree(_T))
 
 #endif  /* _LINUX_MM_H_ */

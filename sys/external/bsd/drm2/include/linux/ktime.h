@@ -268,4 +268,10 @@ ktime_get_ts64(struct timespec64 *ts)
 	nanotime(ts);
 }
 
+static inline int64_t
+ktime_divns(ktime_t kt, int64_t div)
+{
+	return ktime_to_ns(kt) / div;
+}
+
 #endif  /* _LINUX_KTIME_H_ */

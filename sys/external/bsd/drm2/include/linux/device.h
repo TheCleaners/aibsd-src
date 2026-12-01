@@ -346,6 +346,10 @@ void	linux_dev_printf(enum linux_dev_level, const struct device *,
  */
 #define	devres_add		linux_devres_add
 #define	devres_alloc		linux_devres_alloc
+#define	devres_open_group	linux_devres_open_group
+#define	devres_close_group	linux_devres_close_group
+#define	devres_release_group	linux_devres_release_group
+#define	devres_remove_group	linux_devres_remove_group
 #define	devres_destroy		linux_devres_destroy
 #define	devres_find		linux_devres_find
 #define	devres_free		linux_devres_free
@@ -363,6 +367,15 @@ typedef void (*dr_release_t)(struct device *, void *);
 typedef int (*dr_match_t)(struct device *, void *, void *);
 
 void	*devres_alloc(dr_release_t, size_t, gfp_t);
+
+/*
+ * Groups of managed resources, released together (an initialization
+ * step that can be undone without detaching the device).
+ */
+void	*devres_open_group(struct device *, void *, gfp_t);
+void	devres_close_group(struct device *, void *);
+int	devres_release_group(struct device *, void *);
+void	devres_remove_group(struct device *, void *);
 void	devres_free(void *);
 void	devres_add(struct device *, void *);
 void	*devres_find(struct device *, dr_release_t, dr_match_t, void *);
@@ -417,6 +430,51 @@ devm_device_add_groups(struct device *dev,
 {
 	(void)dev; (void)groups;
 	return 0;
+}
+
+/* A device that can be unplugged (USB4/Thunderbolt): not tracked.  */
+static inline bool
+dev_is_removable(struct device *dev)
+{
+	(void)dev;
+	return false;
+}
+
+/*
+ * Device links make the driver core order two devices' probing and
+ * power management (a GPU's audio function after the GPU).  Not
+ * provided: no link is made, and callers proceed without one.
+ */
+#define	DL_FLAG_STATELESS		__BIT(0)
+#define	DL_FLAG_AUTOREMOVE_CONSUMER	__BIT(1)
+#define	DL_FLAG_PM_RUNTIME		__BIT(2)
+#define	DL_FLAG_RPM_ACTIVE		__BIT(3)
+#define	DL_FLAG_AUTOREMOVE_SUPPLIER	__BIT(4)
+
+struct device_link;
+
+static inline struct device_link *
+device_link_add(struct device *consumer, struct device *supplier,
+    uint32_t flags)
+{
+	(void)consumer; (void)supplier; (void)flags;
+	return NULL;
+}
+
+static inline void
+device_link_del(struct device_link *link)
+{
+	(void)link;
+}
+
+static inline void *
+devm_kmemdup(struct device *dev, const void *src, size_t len, gfp_t gfp)
+{
+	void *p = devm_kmalloc(dev, len, gfp);
+
+	if (p != NULL)
+		memcpy(p, src, len);
+	return p;
 }
 
 #endif  /* _LINUX_DEVICE_H_ */

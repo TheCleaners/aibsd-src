@@ -36,7 +36,6 @@
  * NetBSD's <sys/module.h> declares its own module_init(): get it before
  * the macro below, so that including it later is harmless.
  */
-#include <sys/module.h>
 
 #include <sys/cdefs.h>
 #include <sys/stdbool.h>

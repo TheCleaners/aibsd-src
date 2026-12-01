@@ -112,4 +112,10 @@ mul_u64_u32_shr(uint64_t a, uint32_t b, unsigned c)
 	}
 }
 
+static inline unsigned long
+div64_ul(unsigned long dividend, unsigned long divisor)
+{
+	return dividend / divisor;
+}
+
 #endif  /* _LINUX_MATH64_H_ */

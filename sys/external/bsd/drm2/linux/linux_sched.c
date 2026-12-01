@@ -292,6 +292,8 @@ task_refresh(struct task_struct *t)
 	struct proc *p = t->t_proc;
 	unsigned flags = t->flags & ~(PF_EXITING|PF_KTHREAD);
 
+	/* Exec replaces the vmspace: read it each time.  */
+	t->mm = (l->l_flag & LW_SYSTEM) ? NULL : p->p_vmspace;
 	if (l->l_flag & LW_SYSTEM) {
 		flags |= PF_KTHREAD;
 		if (l->l_name != NULL)

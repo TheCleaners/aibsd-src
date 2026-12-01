@@ -34,15 +34,38 @@
 
 #include <sys/types.h>
 #include <sys/errno.h>
+#include <sys/stdbool.h>
 
 struct pci_dev;
 
+/*
+ * The VGA arbiter shares the legacy VGA ranges among several VGA
+ * devices.  Not provided: NetBSD's console owns VGA, and no device is
+ * the arbiter's default.
+ */
+#define	VGA_RSRC_NONE		0x00
+#define	VGA_RSRC_LEGACY_IO	0x01
+#define	VGA_RSRC_LEGACY_MEM	0x02
+#define	VGA_RSRC_LEGACY_MASK	(VGA_RSRC_LEGACY_IO | VGA_RSRC_LEGACY_MEM)
+#define	VGA_RSRC_NORMAL_IO	0x04
+#define	VGA_RSRC_NORMAL_MEM	0x08
+
 static inline int
-vga_client_register(struct pci_dev *pdev __unused, void *cookie __unused,
-    void (*irq_set_state)(void *, bool) __unused,
-    unsigned int (*set_vga_decode)(void *, bool) __unused)
+vga_client_register(struct pci_dev *pdev __unused,
+    unsigned int (*set_decode)(struct pci_dev *, bool) __unused)
 {
-	return -ENOSYS;
+	return 0;
+}
+
+static inline void
+vga_client_unregister(struct pci_dev *pdev __unused)
+{
+}
+
+static inline struct pci_dev *
+vga_default_device(void)
+{
+	return NULL;
 }
 
 static inline int

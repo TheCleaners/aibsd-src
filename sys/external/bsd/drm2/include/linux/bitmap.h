@@ -267,4 +267,98 @@ bitmap_free(unsigned long *bitmap)
 	kfree(bitmap);
 }
 
+static inline bool
+__linux_bitmap_test(const unsigned long *bitmap, size_t bit)
+{
+	const size_t bpl = NBBY * sizeof(*bitmap);
+
+	return (bitmap[bit / bpl] >> (bit % bpl)) & 1;
+}
+
+static inline void
+__linux_bitmap_assign(unsigned long *bitmap, size_t bit, bool value)
+{
+	const size_t bpl = NBBY * sizeof(*bitmap);
+
+	if (value)
+		bitmap[bit / bpl] |= 1UL << (bit % bpl);
+	else
+		bitmap[bit / bpl] &= ~(1UL << (bit % bpl));
+}
+
+/* Set all nbits bits.  */
+static inline void
+bitmap_fill(unsigned long *bitmap, size_t nbits)
+{
+	bitmap_set(bitmap, 0, nbits);
+}
+
+/* Whether all nbits bits are set.  */
+static inline bool
+bitmap_full(const unsigned long *bitmap, size_t nbits)
+{
+	return (size_t)bitmap_weight(bitmap, nbits) == nbits;
+}
+
+/* Whether a and b have a set bit in common among the first nbits.  */
+static inline bool
+bitmap_intersects(const unsigned long *a, const unsigned long *b,
+    size_t nbits)
+{
+	size_t i;
+
+	for (i = 0; i < nbits; i++) {
+		if (__linux_bitmap_test(a, i) && __linux_bitmap_test(b, i))
+			return true;
+	}
+	return false;
+}
+
+/* From and to arrays of 32-bit words, bit i of the bitmap being bit
+ * i%32 of word i/32.  */
+static inline void
+bitmap_from_arr32(unsigned long *bitmap, const uint32_t *arr, size_t nbits)
+{
+	size_t i;
+
+	for (i = 0; i < nbits; i++)
+		__linux_bitmap_assign(bitmap, i, (arr[i / 32] >> (i % 32)) & 1);
+}
+
+static inline void
+bitmap_to_arr32(uint32_t *arr, const unsigned long *bitmap, size_t nbits)
+{
+	size_t i;
+
+	for (i = 0; i < howmany(nbits, 32); i++)
+		arr[i] = 0;
+	for (i = 0; i < nbits; i++) {
+		if (__linux_bitmap_test(bitmap, i))
+			arr[i / 32] |= 1U << (i % 32);
+	}
+}
+
+/* The nbits (at most a long's) bits from start, as a number.  */
+static inline unsigned long
+bitmap_read(const unsigned long *bitmap, size_t start, size_t nbits)
+{
+	unsigned long v = 0;
+	size_t i;
+
+	for (i = 0; i < nbits; i++)
+		v |= (unsigned long)__linux_bitmap_test(bitmap, start + i) << i;
+	return v;
+}
+
+/* Store value's low nbits bits at start.  */
+static inline void
+bitmap_write(unsigned long *bitmap, unsigned long value, size_t start,
+    size_t nbits)
+{
+	size_t i;
+
+	for (i = 0; i < nbits; i++)
+		__linux_bitmap_assign(bitmap, start + i, (value >> i) & 1);
+}
+
 #endif  /* _LINUX_BITMAP_H_ */

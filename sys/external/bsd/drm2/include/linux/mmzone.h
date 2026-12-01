@@ -78,4 +78,6 @@ enum node_stat_item {
 	NR_VM_NODE_STAT_ITEMS
 };
 
+#include <linux/topology.h>
+
 #endif	/* _LINUX_MMZONE_H_ */

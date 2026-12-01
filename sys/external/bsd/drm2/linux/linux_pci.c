@@ -253,6 +253,24 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 		}
 		pdev->pd_resources[i].kva = NULL;
 		pdev->pd_resources[i].mapped = false;
+
+		/* Linux's view of the BAR.  */
+		if (pdev->pd_resources[i].size != 0) {
+			const pcireg_t type = pdev->pd_resources[i].type;
+			struct resource *r = &pdev->resource[i];
+
+			r->start = pdev->pd_resources[i].addr;
+			r->end = r->start + pdev->pd_resources[i].size - 1;
+			r->flags = PCI_MAPREG_TYPE(type) == PCI_MAPREG_TYPE_IO ?
+			    IORESOURCE_IO : IORESOURCE_MEM;
+			if (PCI_MAPREG_TYPE(type) == PCI_MAPREG_TYPE_MEM &&
+			    PCI_MAPREG_MEM_TYPE(type) ==
+			    PCI_MAPREG_MEM_TYPE_64BIT)
+				r->flags |= IORESOURCE_MEM_64;
+			if (pdev->pd_resources[i].flags &
+			    BUS_SPACE_MAP_PREFETCHABLE)
+				r->flags |= IORESOURCE_PREFETCH;
+		}
 	}
 
 	/* Registered, as a Linux PCI device is once found.  */
@@ -1049,7 +1067,7 @@ pci_iounmap(struct pci_dev *pdev, void __pci_iomem *kva)
  * restoring keeps it (a device may be restored more than once).  Freed
  * with the device.
  */
-void
+int
 pci_save_state(struct pci_dev *pdev)
 {
 
@@ -1058,6 +1076,11 @@ pci_save_state(struct pci_dev *pdev)
 		    KM_SLEEP);
 	pci_conf_capture(pdev->pd_pa.pa_pc, pdev->pd_pa.pa_tag,
 	    pdev->pd_saved_state);
+	CTASSERT(sizeof(pdev->saved_config_space) ==
+	    sizeof(pdev->pd_saved_state->reg));
+	memcpy(pdev->saved_config_space, pdev->pd_saved_state->reg,
+	    sizeof(pdev->saved_config_space));
+	return 0;
 }
 
 void

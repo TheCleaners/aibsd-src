@@ -41,6 +41,8 @@
 #define	IORESOURCE_MEM		__BIT(1)
 #define	IORESOURCE_IRQ		__BIT(2)
 #define	IORESOURCE_UNSET	__BIT(3)
+#define	IORESOURCE_MEM_64	__BIT(4)
+#define	IORESOURCE_PREFETCH	__BIT(5)
 
 struct resource {
 	bus_addr_t start;

@@ -70,4 +70,22 @@ memalloc_nofs_restore(unsigned flags)
 	KASSERT(flags == 0xeb13162c);
 }
 
+/*
+ * Allocations that must not recurse into reclaim (the caller is part of
+ * reclaim).  UVM has no per-thread flag for that; reclaim hooks run from
+ * the page daemon, not from the allocating thread, so there is no
+ * recursion to prevent.
+ */
+static inline unsigned
+memalloc_noreclaim_save(void)
+{
+	return 0;
+}
+
+static inline void
+memalloc_noreclaim_restore(unsigned flags)
+{
+	(void)flags;
+}
+
 #endif	/* _LINUX_SCHED_MM_H_ */

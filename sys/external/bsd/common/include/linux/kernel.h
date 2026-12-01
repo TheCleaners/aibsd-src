@@ -52,6 +52,9 @@
 #include <linux/printk.h>
 #include <linux/slab.h>
 
+#define U8_MAX UINT8_MAX
+#define S8_MIN INT8_MIN
+#define S8_MAX INT8_MAX
 #define U16_MAX UINT16_MAX
 #define U32_MAX UINT32_MAX
 #define U64_MAX UINT64_MAX
@@ -206,17 +209,126 @@ scnprintf(char *buf, size_t size, const char *fmt, ...)
 	return ret;
 }
 
-static __inline int
-kstrtol(const char *s, unsigned base, long *vp)
+/*
+ * kstrto*: a whole string as a number -- base 0 detects 0x and 0
+ * prefixes -- with at most one trailing newline.  -EINVAL if it is not
+ * one, -ERANGE if it does not fit.
+ */
+static inline int
+__linux_kstrtoull(const char *s, unsigned base, unsigned long long *vp)
 {
-	long long v;
+	unsigned long long v = 0;
+	unsigned d;
+	bool any = false;
 
-	v = strtoll(s, NULL, base);
-	if (v < LONG_MIN || LONG_MAX < v)
+	if (*s == '+')
+		s++;
+	if (base == 0 || base == 16) {
+		if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X') &&
+		    ((s[2] >= '0' && s[2] <= '9') ||
+		     ((s[2] | 0x20) >= 'a' && (s[2] | 0x20) <= 'f'))) {
+			s += 2;
+			base = 16;
+		} else if (base == 0)
+			base = s[0] == '0' ? 8 : 10;
+	}
+	for (;; s++) {
+		if (*s >= '0' && *s <= '9')
+			d = *s - '0';
+		else if ((*s | 0x20) >= 'a' && (*s | 0x20) <= 'z')
+			d = (*s | 0x20) - 'a' + 10;
+		else
+			break;
+		if (d >= base)
+			break;
+		if (__builtin_mul_overflow(v, base, &v) ||
+		    __builtin_add_overflow(v, d, &v))
+			return -ERANGE;
+		any = true;
+	}
+	if (*s == '\n')
+		s++;
+	if (!any || *s != '\0')
+		return -EINVAL;
+	*vp = v;
+	return 0;
+}
+
+static inline int
+__linux_kstrtoll(const char *s, unsigned base, long long *vp)
+{
+	unsigned long long v;
+	int error;
+
+	if (*s == '-') {
+		error = __linux_kstrtoull(s + 1, base, &v);
+		if (error)
+			return error;
+		if (v > (unsigned long long)LLONG_MAX + 1)
+			return -ERANGE;
+		*vp = -(long long)v;
+		return 0;
+	}
+	error = __linux_kstrtoull(s, base, &v);
+	if (error)
+		return error;
+	if (v > LLONG_MAX)
 		return -ERANGE;
 	*vp = v;
 	return 0;
 }
+
+#define	__LINUX_KSTRTO_U(name, type, max)				      \
+static inline int							      \
+name(const char *s, unsigned base, type *vp)				      \
+{									      \
+	unsigned long long v;						      \
+	int error = __linux_kstrtoull(s, base, &v);			      \
+									      \
+	if (error)							      \
+		return error;						      \
+	if (v > (max))							      \
+		return -ERANGE;						      \
+	*vp = (type)v;							      \
+	return 0;							      \
+}
+#define	__LINUX_KSTRTO_S(name, type, min, max)				      \
+static inline int							      \
+name(const char *s, unsigned base, type *vp)				      \
+{									      \
+	long long v;							      \
+	int error = __linux_kstrtoll(s, base, &v);			      \
+									      \
+	if (error)							      \
+		return error;						      \
+	if (v < (min) || v > (max))					      \
+		return -ERANGE;						      \
+	*vp = (type)v;							      \
+	return 0;							      \
+}
+
+static inline int
+kstrtoull(const char *s, unsigned base, unsigned long long *vp)
+{
+	return __linux_kstrtoull(s, base, vp);
+}
+
+static inline int
+kstrtoll(const char *s, unsigned base, long long *vp)
+{
+	return __linux_kstrtoll(s, base, vp);
+}
+
+__LINUX_KSTRTO_U(kstrtoul, unsigned long, ULONG_MAX)
+__LINUX_KSTRTO_U(kstrtouint, unsigned int, UINT_MAX)
+__LINUX_KSTRTO_U(kstrtou64, uint64_t, UINT64_MAX)
+__LINUX_KSTRTO_U(kstrtou32, uint32_t, UINT32_MAX)
+__LINUX_KSTRTO_U(kstrtou16, uint16_t, UINT16_MAX)
+__LINUX_KSTRTO_U(kstrtou8, uint8_t, UINT8_MAX)
+__LINUX_KSTRTO_S(kstrtol, long, LONG_MIN, LONG_MAX)
+__LINUX_KSTRTO_S(kstrtoint, int, INT_MIN, INT_MAX)
+__LINUX_KSTRTO_S(kstrtos64, int64_t, INT64_MIN, INT64_MAX)
+__LINUX_KSTRTO_S(kstrtos32, int32_t, INT32_MIN, INT32_MAX)
 
 static inline long
 simple_strtol(const char *s, char **endp, unsigned base)
@@ -344,9 +456,6 @@ sprintf(char *buf, const char *fmt, ...)
 	__typeof__(y) __mnz_y = (y);					      \
 	__mnz_x == 0 ? __mnz_y : (__mnz_y == 0 ? __mnz_x : min(__mnz_x, __mnz_y)); \
 })
-
-/* A system that cannot go on: reboot now.  */
-#define	emergency_restart()	cpu_reboot(RB_AUTOBOOT | RB_NOSYNC, NULL)
 
 /* What the system is doing: running, or shutting down.  */
 enum system_states {

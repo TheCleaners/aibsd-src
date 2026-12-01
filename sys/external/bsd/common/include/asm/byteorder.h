@@ -63,4 +63,11 @@
 #define	le32_to_cpup	le32dec
 #define	le64_to_cpup	le64dec
 
+/* Add to a little/big-endian value in place.  */
+#define	le16_add_cpu(p, v)	(*(p) = cpu_to_le16(le16_to_cpu(*(p)) + (v)))
+#define	le32_add_cpu(p, v)	(*(p) = cpu_to_le32(le32_to_cpu(*(p)) + (v)))
+#define	le64_add_cpu(p, v)	(*(p) = cpu_to_le64(le64_to_cpu(*(p)) + (v)))
+#define	be16_add_cpu(p, v)	(*(p) = cpu_to_be16(be16_to_cpu(*(p)) + (v)))
+#define	be32_add_cpu(p, v)	(*(p) = cpu_to_be32(be32_to_cpu(*(p)) + (v)))
+
 #endif	/* _ASM_BYTEORDER_H_ */

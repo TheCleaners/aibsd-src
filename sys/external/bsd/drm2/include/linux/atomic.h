@@ -73,6 +73,12 @@ atomic_read(const atomic_t *atomic)
 	return atomic->a_u.au_int;
 }
 
+static inline int
+atomic_read_acquire(const atomic_t *atomic)
+{
+	return atomic_load_acquire(&atomic->a_u.au_int);
+}
+
 static inline void
 atomic_set(atomic_t *atomic, int value)
 {

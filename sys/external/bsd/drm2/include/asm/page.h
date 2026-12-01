@@ -57,6 +57,16 @@ page_to_pfn(struct page *page)
 	return (page_to_phys(page) >> PAGE_SHIFT);
 }
 
+/* The page with frame number pfn, which must be RAM UVM manages.  */
+static inline struct page *
+pfn_to_page(unsigned long pfn)
+{
+	struct vm_page *pg = PHYS_TO_VM_PAGE(ptoa((paddr_t)pfn));
+
+	KASSERT(pg != NULL);
+	return container_of(pg, struct page, p_vmp);
+}
+
 static inline size_t
 get_order(size_t n)
 {

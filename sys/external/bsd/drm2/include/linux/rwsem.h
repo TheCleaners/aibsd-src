@@ -82,4 +82,15 @@ void downgrade_write(struct rw_semaphore *);
 	struct rw_semaphore name					      \
 	__LINUX_STATIC_INIT(name, linux_init_rwsem, linux_destroy_rwsem)
 
+/* Whether a writer is waiting.  */
+static inline int
+rwsem_is_contended(struct rw_semaphore *rwsem)
+{
+	return rwsem->rws_writewanted;
+}
+
+#include <linux/cleanup.h>
+DEFINE_GUARD(rwsem_read, struct rw_semaphore *, down_read(_T), up_read(_T))
+DEFINE_GUARD(rwsem_write, struct rw_semaphore *, down_write(_T), up_write(_T))
+
 #endif  /* _LINUX_RWSEM_H_ */

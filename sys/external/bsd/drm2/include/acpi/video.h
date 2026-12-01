@@ -44,4 +44,35 @@ acpi_video_unregister(void)
 {
 }
 
+/*
+ * ACPI video: laptops' backlight and LCD EDID through ACPI methods.
+ * DRM is built without CONFIG_ACPI, so as in Linux without ACPI video,
+ * drivers use their native backlight and there is no ACPI EDID.
+ */
+#define	ACPI_VIDEO_DISPLAY_CRT		1
+#define	ACPI_VIDEO_DISPLAY_TV		2
+#define	ACPI_VIDEO_DISPLAY_DVI		3
+#define	ACPI_VIDEO_DISPLAY_LCD		4
+
+static inline bool
+acpi_video_backlight_use_native(void)
+{
+	return true;
+}
+
+static inline void
+acpi_video_register_backlight(void)
+{
+}
+
+struct acpi_device;
+
+static inline int
+acpi_video_get_edid(struct acpi_device *device, int type, int device_id,
+    void **edid)
+{
+	(void)device; (void)type; (void)device_id; (void)edid;
+	return -ENODEV;
+}
+
 #endif  /* _DRM2_COMPAT_ACPI_VIDEO_H_ */

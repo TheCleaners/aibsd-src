@@ -44,6 +44,10 @@
 #define	radix_tree_lookup		linux_radix_tree_lookup
 #define	radix_tree_next_chunk		linux_radix_tree_next_chunk
 #define	radix_tree_next_slot		linux_radix_tree_next_slot
+#define	radix_tree_tag_set		linux_radix_tree_tag_set
+#define	radix_tree_tag_clear		linux_radix_tree_tag_clear
+#define	radix_tree_tag_get		linux_radix_tree_tag_get
+#define	radix_tree_gang_lookup_tag	linux_radix_tree_gang_lookup_tag
 
 struct radix_tree_root {
 	struct radix_tree	rtr_tree;
@@ -70,6 +74,19 @@ void **	radix_tree_next_chunk(const struct radix_tree_root *,
 void **	radix_tree_next_slot(void **, struct radix_tree_iter *, unsigned);
 void	radix_tree_iter_delete(struct radix_tree_root *,
 	    struct radix_tree_iter *, void **);
+
+/*
+ * Tags, on NetBSD's radix tree's own: tag numbers below
+ * RADIX_TREE_MAX_TAGS, on entries that exist.
+ */
+#define	RADIX_TREE_MAX_TAGS	RADIX_TREE_TAG_ID_MAX
+void *	radix_tree_tag_set(struct radix_tree_root *, unsigned long, unsigned);
+void *	radix_tree_tag_clear(struct radix_tree_root *, unsigned long,
+	    unsigned);
+int	radix_tree_tag_get(const struct radix_tree_root *, unsigned long,
+	    unsigned);
+unsigned	radix_tree_gang_lookup_tag(const struct radix_tree_root *,
+	    void **, unsigned long, unsigned, unsigned);
 
 #define	radix_tree_for_each_slot(N, T, I, S)				      \
 	for ((N) = radix_tree_iter_init((I), (S));			      \

@@ -150,4 +150,63 @@ time_after32(uint32_t a, uint32_t b)
 	return (int32_t)(b - a) < 0;
 }
 
+/* Broken-down time, as Linux's struct tm (years since 1900).  */
+struct tm {
+	int	tm_sec;
+	int	tm_min;
+	int	tm_hour;
+	int	tm_mday;
+	int	tm_mon;		/* 0-11 */
+	long	tm_year;	/* since 1900 */
+	int	tm_wday;	/* 0-6, Sunday 0 */
+	int	tm_yday;	/* 0-365 */
+};
+
+/* UTC calendar time of t seconds since the epoch, plus offset seconds.  */
+static inline void
+time64_to_tm(time64_t t, int offset, struct tm *tm)
+{
+	static const int days[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31,
+	    30, 31 };
+	int64_t secs = t + offset, day, rem;
+	long year = 1970;
+	int mon, leap;
+
+	day = secs / 86400;
+	rem = secs % 86400;
+	if (rem < 0) {
+		rem += 86400;
+		day--;
+	}
+	tm->tm_hour = rem / 3600;
+	tm->tm_min = (rem % 3600) / 60;
+	tm->tm_sec = rem % 60;
+	tm->tm_wday = (int)(((day % 7) + 7 + 4) % 7);	/* 1970-01-01: Thu */
+	for (;;) {
+		leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+		if (day < 0) {
+			year--;
+			leap = (year % 4 == 0 && year % 100 != 0) ||
+			    year % 400 == 0;
+			day += 365 + leap;
+			continue;
+		}
+		if (day < 365 + leap)
+			break;
+		day -= 365 + leap;
+		year++;
+	}
+	tm->tm_year = year - 1900;
+	tm->tm_yday = (int)day;
+	for (mon = 0; mon < 12; mon++) {
+		int n = days[mon] + (mon == 1 ? leap : 0);
+
+		if (day < n)
+			break;
+		day -= n;
+	}
+	tm->tm_mon = mon;
+	tm->tm_mday = (int)day + 1;
+}
+
 #endif  /* _LINUX_TIME_H_ */

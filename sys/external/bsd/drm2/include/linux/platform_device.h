@@ -95,6 +95,15 @@ struct platform_device *
 	platform_device_register_data(struct device *, const char *, int,
 	    const void *, size_t);
 void	platform_device_unregister(struct platform_device *);
+
+/* A platform device without parent or data, with resources res.  */
+static inline struct platform_device *
+platform_device_register_simple(const char *name, int id,
+    const struct resource *res, unsigned int nres)
+{
+	return platform_device_register_resndata(NULL, name, id, res, nres,
+	    NULL, 0);
+}
 int	__platform_driver_register(struct platform_driver *, struct module *);
 void	platform_driver_unregister(struct platform_driver *);
 struct resource *

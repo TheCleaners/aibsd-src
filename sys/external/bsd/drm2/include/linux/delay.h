@@ -49,7 +49,11 @@ udelay(unsigned int usec)
 static inline void
 usleep_range(unsigned long minimum, unsigned long maximum __unused)
 {
-	DELAY(minimum);
+	/* Sleep as msleep does; spin when cold or for less than a tick.  */
+	if (cold || minimum < 1000000/(unsigned long)hz)
+		DELAY(minimum);
+	else
+		kpause("lnxusleep", false, MAX(1, mstohz(minimum/1000)), NULL);
 }
 
 static inline void
@@ -79,5 +83,19 @@ ndelay(unsigned int nsec)
 
 	DELAY((nsec + 999) / 1000);
 }
+
+/* Sleep or spin for about usecs microseconds, as suits the length.  */
+static inline void
+fsleep(unsigned long usecs)
+{
+	if (usecs <= 10)
+		DELAY(usecs);
+	else
+		usleep_range(usecs, 2*usecs);
+}
+
+/* The task state is for the scheduler; sleeping is uninterruptible.  */
+#define	usleep_range_state(min, max, state)				      \
+	((void)(state), usleep_range((min), (max)))
 
 #endif  /* _LINUX_DELAY_H_ */

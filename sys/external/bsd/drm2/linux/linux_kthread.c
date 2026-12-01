@@ -40,9 +40,12 @@ __KERNEL_RCSID(0, "$NetBSD: linux_kthread.c,v 1.9 2021/12/19 12:43:05 riastradh 
 #include <sys/lwp.h>
 #include <sys/mutex.h>
 #include <sys/specificdata.h>
+#include <sys/stdarg.h>
+#include <sys/systm.h>
 
 #include <linux/err.h>
 #include <linux/kthread.h>
+#include <linux/sched.h>
 #include <linux/sched.h>
 #include <linux/spinlock.h>
 
@@ -156,8 +159,15 @@ kthread_free(struct linux_kthread *T)
 	kmem_free(T, sizeof(*T));
 }
 
-struct task_struct *
-kthread_run(int (*func)(void *), void *cookie, const char *name,
+/*
+ * kthread_run_wq(func, cookie, name, interlock, wq)
+ *
+ *	The NetBSD form: func's thread sleeps on wq under interlock, which
+ *	kthread_stop and kthread_park wake; kthread_parkme is called with
+ *	interlock held.
+ */
+static struct task_struct *
+linux_kthread_create(int (*func)(void *), void *cookie, const char *name,
     spinlock_t *interlock, drm_waitqueue_t *wq)
 {
 	struct linux_kthread *T;
@@ -174,6 +184,34 @@ kthread_run(int (*func)(void *), void *cookie, const char *name,
 	return T->kt_task;
 }
 
+struct task_struct *
+kthread_run_wq(int (*func)(void *), void *cookie, const char *name,
+    spinlock_t *interlock, drm_waitqueue_t *wq)
+{
+
+	KASSERT(interlock != NULL && wq != NULL);
+	return linux_kthread_create(func, cookie, name, interlock, wq);
+}
+
+/*
+ * kthread_run(func, cookie, fmt, ...)
+ *
+ *	Linux's form.  kthread_stop and kthread_park wake the thread with
+ *	wake_up_process, which ends a schedule_timeout sleep; a thread
+ *	blocked in wait_event notices on its next wakeup or timeout.
+ */
+struct task_struct *
+kthread_run(int (*func)(void *), void *cookie, const char *fmt, ...)
+{
+	char name[MAXCOMLEN];
+	va_list va;
+
+	va_start(va, fmt);
+	vsnprintf(name, sizeof(name), fmt, va);
+	va_end(va);
+	return linux_kthread_create(func, cookie, name, NULL, NULL);
+}
+
 int
 kthread_stop(struct task_struct *task)
 {
@@ -181,20 +219,26 @@ kthread_stop(struct task_struct *task)
 	int ret;
 
 	/* Lock order: interlock, then kthread lock.  */
-	spin_lock(T->kt_interlock);
+	if (T->kt_interlock != NULL)
+		spin_lock(T->kt_interlock);
 	mutex_enter(&T->kt_lock);
 
 	/*
 	 * Notify the thread that it's stopping, and wake it if it's
-	 * parked or sleeping on its own waitqueue.
+	 * parked or sleeping on its own waitqueue, or (Linux form) in
+	 * schedule_timeout.
 	 */
 	T->kt_shouldpark = false;
 	T->kt_shouldstop = true;
 	cv_broadcast(&T->kt_cv);
-	DRM_SPIN_WAKEUP_ALL(T->kt_wq, T->kt_interlock);
+	if (T->kt_wq != NULL)
+		DRM_SPIN_WAKEUP_ALL(T->kt_wq, T->kt_interlock);
+	else
+		wake_up_process(task);
 
 	/* Release the interlock while we wait for thread to finish.  */
-	spin_unlock(T->kt_interlock);
+	if (T->kt_interlock != NULL)
+		spin_unlock(T->kt_interlock);
 
 	/* Wait for the thread to finish.  */
 	while (!T->kt_exited)
@@ -230,7 +274,8 @@ kthread_park(struct task_struct *task)
 	struct linux_kthread *T = task->t_kthread;
 
 	/* Lock order: interlock, then kthread lock.  */
-	spin_lock(T->kt_interlock);
+	if (T->kt_interlock != NULL)
+		spin_lock(T->kt_interlock);
 	mutex_enter(&T->kt_lock);
 
 	/* Caller must not ask to park if they've already asked to stop.  */
@@ -244,8 +289,12 @@ kthread_park(struct task_struct *task)
 	 * this point, we are done with the interlock, which we must
 	 * not hold while we wait on the kthread condvar.
 	 */
-	DRM_SPIN_WAKEUP_ALL(T->kt_wq, T->kt_interlock);
-	spin_unlock(T->kt_interlock);
+	if (T->kt_wq != NULL) {
+		DRM_SPIN_WAKEUP_ALL(T->kt_wq, T->kt_interlock);
+		spin_unlock(T->kt_interlock);
+	} else {
+		wake_up_process(task);
+	}
 
 	/*
 	 * Wait until the thread has issued kthread_parkme, unless we
@@ -297,9 +346,11 @@ kthread_parkme(void)
 {
 	struct linux_kthread *T = linux_kthread();
 
-	assert_spin_locked(T->kt_interlock);
-
-	spin_unlock(T->kt_interlock);
+	/* NetBSD form: called with the interlock held (Linux's: none).  */
+	if (T->kt_interlock != NULL) {
+		assert_spin_locked(T->kt_interlock);
+		spin_unlock(T->kt_interlock);
+	}
 	mutex_enter(&T->kt_lock);
 	while (T->kt_shouldpark) {
 		T->kt_parked = true;
@@ -308,7 +359,8 @@ kthread_parkme(void)
 		T->kt_parked = false;
 	}
 	mutex_exit(&T->kt_lock);
-	spin_lock(T->kt_interlock);
+	if (T->kt_interlock != NULL)
+		spin_lock(T->kt_interlock);
 }
 
 /*

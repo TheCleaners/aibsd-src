@@ -32,6 +32,7 @@
 #ifndef _LINUX_SUSPEND_H_
 #define _LINUX_SUSPEND_H_
 
+#include <linux/reboot.h>
 #include <sys/cdefs.h>
 #include <sys/stdbool.h>
 
@@ -41,8 +42,21 @@
  * Notifiers for system sleep and hibernation: not called (NetBSD's
  * drivers learn of sleep through pmf(9), the bridge calls dev_pm_ops).
  */
-#define	register_pm_notifier(n)		__nothing
-#define	unregister_pm_notifier(n)	__nothing
+struct notifier_block;
+
+static inline int
+register_pm_notifier(struct notifier_block *nb)
+{
+	(void)nb;
+	return 0;
+}
+
+static inline int
+unregister_pm_notifier(struct notifier_block *nb)
+{
+	(void)nb;
+	return 0;
+}
 
 #define	PM_HIBERNATION_PREPARE	0x0001
 #define	PM_POST_HIBERNATION	0x0002

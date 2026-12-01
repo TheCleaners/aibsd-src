@@ -222,7 +222,7 @@ xa_alloc(struct xarray *xa, uint32_t *idp, void *datum, struct xa_limit limit,
 	bool took;
 	int error;
 
-	KASSERTMSG(limit.min < limit.max, "min=%"PRIu32" max=%"PRIu32,
+	KASSERTMSG(limit.min <= limit.max, "min=%"PRIu32" max=%"PRIu32,
 	    limit.min, limit.max);
 
 	n = kmem_zalloc(sizeof(*n), xa_kmflags(xa, gfp));
@@ -313,4 +313,104 @@ xa_erase(struct xarray *xa, unsigned long key)
 		kmem_free(n, sizeof(*n));
 	}
 	return datum;
+}
+
+int
+xa_alloc_cyclic(struct xarray *xa, uint32_t *idp, void *datum,
+    struct xa_limit limit, uint32_t *nextp, gfp_t gfp)
+{
+	struct xa_limit upper = limit;
+	int error;
+
+	if (*nextp > limit.min && *nextp <= limit.max) {
+		upper.min = *nextp;
+		error = xa_alloc(xa, idp, datum, upper, gfp);
+		if (error != -EBUSY)
+			goto out;
+	}
+	error = xa_alloc(xa, idp, datum, limit, gfp);
+	if (error == 0 && *nextp > limit.min)
+		error = 1;		/* wrapped */
+out:	if (error >= 0)
+		*nextp = *idp == limit.max ? limit.min : *idp + 1;
+	return error;
+}
+
+void *
+xa_cmpxchg(struct xarray *xa, unsigned long key, void *old, void *datum,
+    gfp_t gfp)
+{
+	void *cur, *ret;
+	bool took;
+
+	took = xa_enter(xa);
+	cur = xa_load(xa, key);
+	ret = cur;
+	if (cur == old) {
+		if (datum == NULL)
+			(void)xa_erase(xa, key);
+		else {
+			ret = xa_store(xa, key, datum, gfp);
+			if (!xa_is_err(ret))
+				ret = cur;
+		}
+	}
+	xa_exit(xa, took);
+	return ret;
+}
+
+int
+xa_insert(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
+{
+	void *ret;
+	bool took;
+	int error = 0;
+
+	KASSERT(datum != NULL);
+	took = xa_enter(xa);
+	if (xa_load(xa, key) != NULL) {
+		error = -EBUSY;
+	} else {
+		ret = xa_store(xa, key, datum, gfp);
+		if (xa_is_err(ret))
+			error = xa_err(ret);
+	}
+	xa_exit(xa, took);
+	return error;
+}
+
+unsigned
+xa_extract(struct xarray *xa, void **dst, unsigned long start,
+    unsigned long max, unsigned n, xa_mark_t filter)
+{
+	unsigned long index = start;
+	unsigned i = 0;
+	void *datum;
+	bool took;
+
+	KASSERT(filter == XA_PRESENT);
+	took = xa_enter(xa);
+	for (datum = xa_find(xa, &index, max, filter);
+	     datum != NULL && i < n;
+	     datum = xa_find_after(xa, &index, max, filter))
+		dst[i++] = datum;
+	xa_exit(xa, took);
+	return i;
+}
+
+/* Only XA_FREE_MARK: the first index without an entry.  */
+void *
+xas_find_marked(struct xa_state *xas, unsigned long max, xa_mark_t mark)
+{
+	struct xarray *xa = xas->xa;
+	unsigned long index = xas->xa_index;
+	bool took;
+
+	KASSERT(mark == XA_FREE_MARK);
+	took = xa_enter(xa);
+	while (index <= max && xa_load(xa, index) != NULL)
+		index++;
+	xa_exit(xa, took);
+	xas->xa_index = index;
+	return NULL;
 }
