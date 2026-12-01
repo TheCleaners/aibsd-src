@@ -13,6 +13,9 @@
 ./usr/tests/lib/libnvmm/h_mem_assist		tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libnvmm/t_io_assist		tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libnvmm/t_mem_assist		tests-lib-tests	compattestfile,atf
+./usr/tests/modules/cacheattr_tester		tests-sys-tests	atf,kmod,rump
+./usr/tests/modules/cacheattr_tester/cacheattr_tester.kmod	tests-sys-tests	atf,kmod,rump
+./usr/tests/modules/t_cacheattr			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/t_x86_pte			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/x86_pte_tester		tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/x86_pte_tester/x86_pte_tester.kmod	tests-sys-tests	atf,kmod,rump

@@ -22,6 +22,7 @@ LDADD.${i}+=	-lrumpfs_kernfs ${LIBRUMPBASE}
 
 .if ${MACHINE} == "amd64"
 TESTS_C+=	t_x86_pte
+TESTS_C+=	t_cacheattr
 .endif
 
 TESTS_SH=	t_abi_uvm
@@ -37,6 +38,7 @@ SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
 .if ${MACHINE} == "amd64"
 SUBDIR+=	x86_pte_tester
+SUBDIR+=	cacheattr_tester
 .endif
 
 .include <bsd.test.mk>
