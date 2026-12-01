@@ -23,37 +23,24 @@ CPPFLAGS+=	-DKBUILD_MODNAME_ID=${KMOD}
 
 # Like Kbuild: compiler attributes available everywhere without includes.
 CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/compiler_types.h
+# The Linux configuration DRM is built with (Linux's autoconf.h).
+CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/kconfig_netbsd.h
 # Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/device_netbsd.h
 # Likewise struct file; see <linux/file_netbsd.h>.
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/file_netbsd.h
 
-.if ${MACHINE_ARCH} == "i386"
-CPPFLAGS+=	-DCONFIG_X86
-CPPFLAGS+=	-DCONFIG_X86_PAT
-.elif ${MACHINE_ARCH} == "x86_64"
-CPPFLAGS+=	-DCONFIG_X86
-CPPFLAGS+=	-DCONFIG_X86_64
-CPPFLAGS+=	-DCONFIG_X86_PAT
-.elif ${MACHINE} == "evbarm"
-CPPFLAGS+=	-DCONFIG_ARM
-.elif ${MACHINE_ARCH} == "aarch64"
-CPPFLAGS+=	-DCONFIG_ARM64
-.elif ${MACHINE_ARCH} == "alpha"
+# Linux code uses `alpha' as an identifier.
+.if ${MACHINE_ARCH} == "alpha"
 CPPFLAGS+=	-Ualpha
 .endif
 
-CPPFLAGS+=	-DCONFIG_BACKLIGHT_CLASS_DEVICE=0
-CPPFLAGS+=	-DCONFIG_BACKLIGHT_CLASS_DEVICE_MODULE=0
-CPPFLAGS+=	-DCONFIG_DRM_FBDEV_EMULATION=1
-CPPFLAGS+=	-DCONFIG_DRM_FBDEV_OVERALLOC=100
-CPPFLAGS+=	-DCONFIG_DRM_PANEL=1
-CPPFLAGS+=	-DCONFIG_FB_DEFERRED_IO=1
-CPPFLAGS+=	-DCONFIG_FB=0
-CPPFLAGS+=	-DCONFIG_LOCKDEP=0
-CPPFLAGS+=	-DCONFIG_PCI=1
 
 CWARNFLAGS+=	-Wno-missing-field-initializers
+
+# Linux's warning profile, for upstream sources (srcs.mk applies it);
+# see files.drmkms.
+DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings
 
 # XXX Is this the right place to set this?
 CPPFLAGS+=	-DDIAGNOSTIC

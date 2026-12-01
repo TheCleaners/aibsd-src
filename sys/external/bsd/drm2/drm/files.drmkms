@@ -31,23 +31,15 @@ makeoptions	drmkms	"CPPFLAGS.drmkms"+="-D__KERNEL__"
 
 # Like Kbuild: compiler attributes available everywhere without includes.
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/common/include/linux/compiler_types.h"
+# The Linux configuration DRM is built with (Linux's autoconf.h).
+makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/kconfig_netbsd.h"
 # Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/device_netbsd.h"
 # Likewise struct file; see <linux/file_netbsd.h>.
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/file_netbsd.h"
 
-ifdef i386
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86_PAT"
-elifdef amd64
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86_64"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86_PAT"
-elifdef arm
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_ARM"
-elifdef aarch64
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_ARM64"
-elifdef alpha
+# Linux code uses `alpha' as an identifier.
+ifdef alpha
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-Ualpha"
 endif
 
@@ -57,23 +49,21 @@ endif
 defflag	opt_drm.h	DRM_NO_GPL
 
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DKBUILD_MODNAME_ID=drmkms"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_BACKLIGHT_CLASS_DEVICE=0"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_BACKLIGHT_CLASS_DEVICE_MODULE=0"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_DRM_CLIENT=1"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_DRM_FBDEV_EMULATION=1"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_DRM_FBDEV_OVERALLOC=100"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_DRM_PANEL=1"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_FB_DEFERRED_IO=1"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_FB=0"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_LOCKDEP=0"
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_PCI=1"
 
 makeoptions	drmkms	"CWARNFLAGS.drmkms"+="-Wno-missing-field-initializers"
+
+# Upstream Linux sources are built with Linux's warning profile, not
+# NetBSD's stricter one: Linux uses GNU void * arithmetic, casts away
+# const, and enables -Wshadow and -Wmissing-field-initializers only at
+# W=2; it turns -Wmaybe-uninitialized off.  -Wno-format: Linux prints
+# u64 with %llu, and our u64 is unsigned long (see <linux/types.h>).
+# -Wno-write-strings: string literals are not const in Linux's build.
+# The generated list below applies it to the upstream files only.
+makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings"
 
 # NetBSD additions.
 file	external/bsd/drm2/drm/drm_cdevsw.c		drmkms
 file	external/bsd/drm2/drm/drm_module.c		drmkms
-file	external/bsd/drm2/drm/drm_stub.c		!drmkms & !drmbase
 file	external/bsd/drm2/drm/drm_sysctl.c		drmkms
 
 # Generic, unaccelerated kms framebuffer.
@@ -84,18 +74,7 @@ makeoptions	drmfb	"CPPFLAGS.drmfb"+="${CPPFLAGS.drmkms}"
 
 include "external/bsd/drm2/ttm/files.ttm"
 
-makeoptions 	drmkms 	"CWARNFLAGS.drm_atomic_helper.c"+="-Wno-shadow"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_bufs.c"+="-Wno-pointer-arith"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_crtc.c"+="-Wno-missing-field-initializers"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_crtc.c"+="-Wno-pointer-arith"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_crtc.c"+="-Wno-shadow"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_client_modeset.c"+="-Wno-shadow"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_dp_helper.c"+="-Wno-pointer-arith"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_fb_helper.c"+="-Wno-shadow"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_edid.c"+="-Wno-shadow"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_ioctl.c"+="-Wno-shadow"
 makeoptions	drmkms	"CWARNFLAGS.drm_mm.c"+="${${ACTIVE_CC} == clang :? -Wno-unused-function :}"
-makeoptions 	drmkms 	"CWARNFLAGS.drm_modes.c"+="-Wno-shadow"
 
 # GPU scheduler
 define	drmkms_sched: drmkms
@@ -144,9 +123,9 @@ file	external/bsd/drm2/dist/drm/drm_framebuffer.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_gem.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_gem_atomic_helper.c	drmkms & !drm_no_gpl	# GPL only
 file	external/bsd/drm2/dist/drm/drm_gem_framebuffer_helper.c	drmkms & !drm_no_gpl	# GPL only
-file	external/bsd/drm2/dist/drm/drm_gem_ttm_helper.c	drmkms & !drm_no_gpl	# GPL only
+#file	external/bsd/drm2/dist/drm/drm_gem_ttm_helper.c	drmkms	# skipped
 file	external/bsd/drm2/dist/drm/drm_gpuvm.c	drmkms
-#file	external/bsd/drm2/dist/drm/drm_ioc32.c	drmkms	# skipped
+file	external/bsd/drm2/dist/drm/drm_ioc32.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_ioctl.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_kms_helper_common.c	drmkms
 file	external/bsd/drm2/drm/drm_lease.c	drmkms	# NetBSD replacement
@@ -179,3 +158,71 @@ file	external/bsd/drm2/dist/drm/drm_vblank_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vblank_work.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vma_manager.c	drmkms
 file	external/bsd/drm2/drm/drm_writeback.c	drmkms	# NetBSD replacement
+
+# Upstream sources get Linux's warning profile.
+makeoptions	drmkms	"CWARNFLAGS.buddy.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_atomic.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_atomic_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_atomic_state_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_atomic_uapi.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_auth.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_blend.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_bridge.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_bridge_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_buddy.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_client.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_client_event.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_client_modeset.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_color_mgmt.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_colorop.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_connector.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_crtc.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_crtc_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_damage_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_displayid.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_dumb_buffers.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_edid.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_eld.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_encoder.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_exec.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_fb_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_fbdev_ttm.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_file.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_flip_work.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_format_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_fourcc.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_framebuffer.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_gem.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_gem_atomic_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_gem_framebuffer_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_gpuvm.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_ioc32.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_ioctl.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_kms_helper_common.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_managed.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_mm.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_mode_config.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_mode_object.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_modes.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_modeset_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_modeset_lock.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_panel.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_panel_orientation_quirks.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_pci.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_plane.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_plane_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_prime.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_print.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_probe_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_property.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_rect.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_self_refresh_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_simple_kms_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_suballoc.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_syncobj.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_timeout.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_vblank.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_vblank_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_vblank_work.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_vma_manager.c"+="${DRM_LINUX_CWARNFLAGS}"

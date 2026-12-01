@@ -1,0 +1,91 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+#ifndef _LINUX_KCONFIG_NETBSD_H_
+#define _LINUX_KCONFIG_NETBSD_H_
+
+/*
+ * The Linux kernel configuration the DRM core is built with -- what
+ * Linux's Kconfig writes into include/generated/autoconf.h.  Included
+ * into every DRM source (-include, files.drmkms and the module
+ * Makefiles), and read by drm2netbsd to choose the sources to build,
+ * so that the two cannot disagree.
+ *
+ * As in Linux, an option that is off is not defined at all: never
+ * define one as 0, which #ifdef CONFIG_FOO would take as on.
+ * IS_ENABLED(CONFIG_FOO) is 1 for options defined as 1 (<linux/kernel.h>).
+ *
+ * Driver options (amdgpu, i915, ...) are in the drivers' own
+ * configuration files.
+ */
+
+/* DRM core and helpers */
+#define	CONFIG_DRM				1
+#define	CONFIG_DRM_BUDDY			1
+#define	CONFIG_DRM_CLIENT			1
+#define	CONFIG_DRM_CLIENT_LIB			1
+#define	CONFIG_DRM_CLIENT_SELECTION		1
+#define	CONFIG_DRM_DISPLAY_HELPER		1
+#define	CONFIG_DRM_EXEC				1
+#define	CONFIG_DRM_FBDEV_EMULATION		1
+#define	CONFIG_DRM_FBDEV_OVERALLOC		100
+#define	CONFIG_DRM_GPUVM			1
+#define	CONFIG_DRM_KMS_HELPER			1
+#define	CONFIG_DRM_PANEL			1
+#define	CONFIG_DRM_PANEL_ORIENTATION_QUIRKS	1
+#define	CONFIG_DRM_SUBALLOC_HELPER		1
+#define	CONFIG_DRM_TTM_HELPER			1
+
+/*
+ * The rest of the kernel, as far as DRM asks.  Not CONFIG_ACPI yet,
+ * although x86 Linux always has it: it switches on ACPI code (video,
+ * backlight) that needs compat work of its own.
+ */
+#define	CONFIG_FB_DEFERRED_IO			1
+#define	CONFIG_PCI				1
+
+/* 32-bit processes on 64-bit kernels (COMPAT_NETBSD32): drm_ioc32.c.  */
+#ifdef _LP64
+#define	CONFIG_COMPAT				1
+#endif
+
+/* Architecture */
+#if defined(__x86_64__)
+#define	CONFIG_X86				1
+#define	CONFIG_X86_64				1
+#define	CONFIG_X86_PAT				1
+#elif defined(__i386__)
+#define	CONFIG_X86				1
+#define	CONFIG_X86_PAT				1
+#elif defined(__aarch64__)
+#define	CONFIG_ARM64				1
+#elif defined(__arm__)
+#define	CONFIG_ARM				1
+#endif
+
+#endif	/* _LINUX_KCONFIG_NETBSD_H_ */

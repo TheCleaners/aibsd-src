@@ -27,18 +27,7 @@ SRCS+=	drmfb.c
 CPPFLAGS+=	-I.
 
 # XXX CWARNFLAGS.foo.c doesn't work.
-COPTS.drm_atomic_helper.c+=	-Wno-shadow
-COPTS.drm_bufs.c+=		-Wno-pointer-arith
-COPTS.drm_crtc.c+=		-Wno-missing-field-initializers
-COPTS.drm_crtc.c+=		-Wno-pointer-arith
-COPTS.drm_crtc.c+=		-Wno-shadow
-COPTS.drm_client_modeset.c+=	-Wno-shadow
-COPTS.drm_dp_helper.c+=		-Wno-pointer-arith
-COPTS.drm_fb_helper.c+=		-Wno-shadow
-COPTS.drm_edid.c+=		-Wno-shadow
-COPTS.drm_ioctl.c+=		-Wno-shadow
 COPTS.drm_mm.c+=		${${ACTIVE_CC} == clang :? -Wno-unused-function :}
-COPTS.drm_modes.c+=		-Wno-shadow
 
 # GPU scheduler is separatd out into drmkms_sched.kmod
 
