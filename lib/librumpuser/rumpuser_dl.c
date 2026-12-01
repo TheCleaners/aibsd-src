@@ -45,7 +45,6 @@ __RCSID("$NetBSD: rumpuser_dl.c,v 1.34 2022/04/19 20:32:17 rillig Exp $");
 
 #include <sys/types.h>
 #include <sys/time.h>
-#include <sys/evcnt.h>
 
 #include <assert.h>
 
@@ -304,6 +303,7 @@ getsymbols(struct link_map *map, int ismainobj)
 	/* iterate over all symbols in current symtab */
 	for (i = 0; i < cursymcount; i++) {
 		const char *cursymname;
+		size_t namelen;
 		int shndx, name;
 		uintptr_t value;
 		void *csym;
@@ -341,8 +341,19 @@ getsymbols(struct link_map *map, int ismainobj)
 		SYMn_SETMEMBER(csym, 0, st_value,(intptr_t)(value+map->l_addr));
 		symtaboff += SYM_GETSIZE();
 
-		strcpy(strtab + strtaboff, cursymname);
-		strtaboff += strlen(cursymname)+1;
+		/*
+		 * Reserve per name: linkers share common suffixes between
+		 * strings, so the names copied out can need more room than
+		 * the string table they came from.
+		 */
+		namelen = strlen(cursymname) + 1;
+		strtab = reservespace(strtab, &strtabsize, strtaboff, namelen);
+		if (strtab == NULL) {
+			fprintf(stderr, "failed to reserve memory");
+			return ENOMEM;
+		}
+		memcpy(strtab + strtaboff, cursymname, namelen);
+		strtaboff += namelen;
 	}
 
 	return 0;

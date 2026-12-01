@@ -33,9 +33,12 @@ __KERNEL_RCSID(0, "$NetBSD: threads.c,v 1.28 2023/10/04 21:56:15 ad Exp $");
 
 #include <sys/param.h>
 #include <sys/atomic.h>
+#include <sys/condvar.h>
 #include <sys/kmem.h>
 #include <sys/kthread.h>
 #include <sys/malloc.h>
+#include <sys/mutex.h>
+#include <sys/once.h>
 #include <sys/systm.h>
 #include <sys/queue.h>
 
@@ -56,6 +59,25 @@ static bool threads_are_go;
 static struct rumpuser_mtx *thrmtx;
 static struct rumpuser_cv *thrcv;
 static TAILQ_HEAD(, thrdesc) newthr;
+
+/*
+ * Joining, as in kern_kthread.c: a KTHREAD_MUSTJOIN thread waits in
+ * kthread_exit until its joiner has arrived, because exiting frees the
+ * lwp -- the joiner must not touch it afterwards.  Initialized on
+ * first use: rump_thread_init runs before kernel mutexes are usable.
+ */
+static kmutex_t kthread_lock;
+static kcondvar_t kthread_cv;
+static ONCE_DECL(kthread_join_once);
+
+static int
+kthread_join_init(void)
+{
+
+	mutex_init(&kthread_lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&kthread_cv, "kthrwait");
+	return 0;
+}
 
 static void *
 threadbouncer(void *arg)
@@ -203,6 +225,11 @@ kthread_create(pri_t pri, int flags, struct cpu_info *ci,
 		l->l_pflag |= LP_BOUND;
 		l->l_target_cpu = ci;
 	}
+	if (flags & KTHREAD_MUSTJOIN) {
+		RUN_ONCE(&kthread_join_once, kthread_join_init);
+		l->l_pflag |= LP_MUSTJOIN;
+		l->l_private = NULL;
+	}
 	if (thrname) {
 		l->l_name = kmem_alloc(MAXCOMLEN, KM_SLEEP);
 		strlcpy(l->l_name, thrname, MAXCOMLEN);
@@ -227,8 +254,24 @@ void
 kthread_exit(int ecode)
 {
 
-	if ((curlwp->l_pflag & LP_MPSAFE) == 0)
+	struct lwp *l = curlwp;
+
+	if ((l->l_pflag & LP_MPSAFE) == 0)
 		KERNEL_UNLOCK_LAST(NULL);
+
+	/* Barrier for joining: wait for the joiner, then let it go.  */
+	if (l->l_pflag & LP_MUSTJOIN) {
+		bool *exitedp;
+
+		mutex_enter(&kthread_lock);
+		while ((exitedp = l->l_private) == NULL)
+			cv_wait(&kthread_cv, &kthread_lock);
+		KASSERT(!*exitedp);
+		*exitedp = true;
+		cv_broadcast(&kthread_cv);
+		mutex_exit(&kthread_lock);
+	}
+
 	rump_lwproc_releaselwp();
 	/* unschedule includes membar */
 	rump_unschedule();
@@ -238,10 +281,28 @@ kthread_exit(int ecode)
 int
 kthread_join(struct lwp *l)
 {
+	bool exited = false;
+	void *ctxlink;
 	int rv;
 
+	KASSERT((l->l_pflag & LP_MUSTJOIN) != 0);
 	KASSERT(l->l_ctxlink != NULL);
-	rv = rumpuser_thread_join(l->l_ctxlink);
+
+	/*
+	 * Take what we need from l while the thread is still waiting
+	 * for us in kthread_exit; once it has written `exited', l may
+	 * be freed.  Then reap the host thread.
+	 */
+	ctxlink = l->l_ctxlink;
+	mutex_enter(&kthread_lock);
+	KASSERT(l->l_private == NULL);
+	l->l_private = &exited;
+	cv_broadcast(&kthread_cv);
+	while (!exited)
+		cv_wait(&kthread_cv, &kthread_lock);
+	mutex_exit(&kthread_lock);
+
+	rv = rumpuser_thread_join(ctxlink);
 	membar_consumer();
 
 	return rv;
