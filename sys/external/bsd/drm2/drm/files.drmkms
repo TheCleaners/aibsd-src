@@ -81,9 +81,15 @@ makeoptions	drmkms	"CWARNFLAGS.drm_mm.c"+="${${ACTIVE_CC} == clang :? -Wno-unuse
 define	drmkms_sched: drmkms
 makeoptions	drmkms_sched	"CPPFLAGS.drmkms_sched"+="${CPPFLAGS.drmkms}"
 
+file	external/bsd/drm2/drm/drm_sched_netbsd.c			drmkms_sched
 file	external/bsd/drm2/dist/drm/scheduler/sched_entity.c	drmkms_sched
 file	external/bsd/drm2/dist/drm/scheduler/sched_fence.c	drmkms_sched
 file	external/bsd/drm2/dist/drm/scheduler/sched_main.c	drmkms_sched
+file	external/bsd/drm2/dist/drm/scheduler/sched_rq.c	drmkms_sched
+makeoptions	drmkms_sched	"CWARNFLAGS.sched_entity.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_sched	"CWARNFLAGS.sched_fence.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_sched	"CWARNFLAGS.sched_main.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms_sched	"CWARNFLAGS.sched_rq.c"+="${DRM_LINUX_CWARNFLAGS}"
 
 # Generated from drm2netbsd.
 file	external/bsd/drm2/dist/gpu/buddy.c	drmkms

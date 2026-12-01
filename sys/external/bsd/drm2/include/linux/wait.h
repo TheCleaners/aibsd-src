@@ -153,7 +153,8 @@ waitqueue_active(wait_queue_head_t *wq)
 #define	wait_event_timeout(wq, cond, timeout)				      \
 	__wait_event(&(wq), cond, false, (long)(timeout), NULL, false)
 #define	wait_event_interruptible(wq, cond)				      \
-	((int)__wait_event(&(wq), cond, true, -1L, NULL, false))
+	({ int __wei_ret = __wait_event(&(wq), cond, true, -1L, NULL, false); \
+	   __wei_ret; })
 #define	wait_event_interruptible_timeout(wq, cond, timeout)		      \
 	__wait_event(&(wq), cond, true, (long)(timeout), NULL, false)
 /* No separate notion of fatal signals here: any signal interrupts.  */
@@ -168,13 +169,13 @@ waitqueue_active(wait_queue_head_t *wq)
 #define	wait_event_lock_irq_timeout(wq, cond, lock, timeout)		      \
 	__wait_event(&(wq), cond, false, (long)(timeout), &(lock), false)
 #define	wait_event_interruptible_lock_irq(wq, cond, lock)		      \
-	((int)__wait_event(&(wq), cond, true, -1L, &(lock), false))
+	({ int __wei_ret = __wait_event(&(wq), cond, true, -1L, &(lock), false); __wei_ret; })
 #define	wait_event_interruptible_lock_irq_timeout(wq, cond, lock, timeout)  \
 	__wait_event(&(wq), cond, true, (long)(timeout), &(lock), false)
 
 /* Caller holds wq.lock while evaluating cond.  */
 #define	wait_event_interruptible_locked(wq, cond)			      \
-	((int)__wait_event(&(wq), cond, true, -1L, NULL, true))
+	({ int __wei_ret = __wait_event(&(wq), cond, true, -1L, NULL, true); __wei_ret; })
 #define	wait_event_interruptible_locked_irq(wq, cond)			      \
 	wait_event_interruptible_locked(wq, cond)
 

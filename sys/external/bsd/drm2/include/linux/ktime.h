@@ -67,6 +67,18 @@ ns_to_ktime(int64_t nsec)
 	return nsec;
 }
 
+static inline ktime_t
+us_to_ktime(uint64_t usec)
+{
+	return (ktime_t)(usec * 1000);
+}
+
+static inline ktime_t
+ms_to_ktime(uint64_t msec)
+{
+	return (ktime_t)(msec * 1000000);
+}
+
 /* secs seconds plus nsecs nanoseconds.  */
 static inline ktime_t
 ktime_set(int64_t secs, unsigned long nsecs)
@@ -170,6 +182,12 @@ static inline uint64_t
 ktime_get_ns(void)
 {
 	return ktime_to_ns(ktime_get());
+}
+
+static inline uint64_t
+ktime_get_boottime_ns(void)
+{
+	return ktime_to_ns(ktime_get_boottime());
 }
 
 static inline uint64_t
