@@ -38,6 +38,11 @@
 #include <lib/libkern/libkern.h>
 
 struct lock_class_key;
+
+/* Lockdep is not implemented: a map is only a name.  */
+struct lockdep_map {
+	const char	*name;
+};
 struct mutex;
 struct spinlock;
 

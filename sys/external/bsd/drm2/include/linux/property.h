@@ -41,7 +41,15 @@
  * NetBSD's ACPI or FDT yet: nothing has properties or references.
  */
 struct device;
-struct fwnode_handle;
+struct fwnode_operations;
+
+/* Linux's layout; nothing creates firmware nodes yet.  */
+struct fwnode_handle {
+	struct fwnode_handle		*secondary;
+	const struct fwnode_operations	*ops;
+	struct device			*dev;
+	unsigned long			flags;
+};
 
 static inline struct fwnode_handle *
 dev_fwnode(const struct device *dev)
