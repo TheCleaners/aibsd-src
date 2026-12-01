@@ -41,6 +41,10 @@
 
 #define	__printf	__printflike
 #define	__user
+#define	__iomem
+
+/* True if x is a compile-time constant that is true.  */
+#define	const_true(x)	(__builtin_constant_p(x) && (x))
 #if __GNUC_PREREQ__(4,0)	/* not sure when but this will work */
 #define	__must_check	__attribute__((warn_unused_result))
 #else

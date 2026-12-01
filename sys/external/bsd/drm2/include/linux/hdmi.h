@@ -226,7 +226,7 @@ enum hdmi_metadata_type {
 	HDMI_STATIC_METADATA_TYPE1		= 1,
 };
 
-struct hdmi_type1 {
+struct hdr_static_metadata {
 	enum hdmi_eotf			eotf;
 	enum hdmi_metadata_type		metadata_type;
 	uint16_t			min_cll;
@@ -235,7 +235,7 @@ struct hdmi_type1 {
 };
 
 struct hdr_sink_metadata {
-	struct hdmi_type1		hdmi_type1;
+	struct hdr_static_metadata	hdmi_type1;
 };
 
 #define	HDMI_INFOFRAME_SIZE(TYPE)					      \

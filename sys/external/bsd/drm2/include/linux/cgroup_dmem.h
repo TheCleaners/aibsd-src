@@ -33,13 +33,21 @@
 
 /* No device-memory cgroup controller: regions are never registered.  */
 
+struct dmem_cgroup_ops;
 struct dmem_cgroup_region;
 struct dmem_cgroup_pool_state;
 
+struct dmem_cgroup_init {
+	uint64_t			size;
+	const struct dmem_cgroup_ops	*ops;
+	void				*reclaim_priv;
+};
+
 static inline struct dmem_cgroup_region *
-dmem_cgroup_register_region(uint64_t size, const char *fmt, ...)
+dmem_cgroup_register_region(const struct dmem_cgroup_init *init,
+    const char *fmt, ...)
 {
-	(void)size;
+	(void)init;
 	(void)fmt;
 	return NULL;
 }

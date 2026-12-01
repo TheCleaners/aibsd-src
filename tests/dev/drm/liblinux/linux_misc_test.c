@@ -37,15 +37,24 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 
+#include <linux/atomic.h>
 #include <linux/compiler.h>
+#include <linux/fs.h>
+#include <linux/hrtimer.h>
+#include <linux/idr.h>
+#include <linux/kdev_t.h>
 #include <linux/list.h>
 #include <linux/llist.h>
 #include <linux/mutex.h>
 #include <linux/overflow.h>
+#include <linux/pseudo_fs.h>
+#include <linux/seq_file.h>
+#include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/srcu.h>
 #include <linux/static_init_netbsd.h>
 #include <linux/string.h>
+#include <linux/string_helpers.h>
 
 #include "drm_linux_tests.h"
 
@@ -77,6 +86,97 @@ drm_linux_test_misc_strings(void)
 	CHECK(strnchr(s, 3, '=') == NULL);
 	CHECK(strnchr(s, 100, 'z') == NULL);
 	CHECK(strnchr(s, 100, 'f') == s + 6);
+
+	/* strtomem_pad fills a fixed array without a NUL, then pads.  */
+	{
+		char mem[4];
+
+		strtomem_pad(mem, "ab", ' ');
+		CHECK(memcmp(mem, "ab  ", 4) == 0);
+		strtomem_pad(mem, "abcdef", 0);
+		CHECK(memcmp(mem, "abcd", 4) == 0);
+	}
+	CHECK(strcmp(str_yes_no(true), "yes") == 0);
+	CHECK(strcmp(str_no_yes(true), "no") == 0);
+	CHECK(strcmp(str_plural(1), "") == 0);
+	CHECK(strcmp(str_plural(2), "s") == 0);
+	return NULL;
+}
+
+/*
+ * Small APIs from the 7.3 gaps batch: atomic_dec_and_mutex_lock,
+ * ksize, device numbers, ida_alloc_min, pseudo-fs pins, hrtimer expiry.
+ */
+static int
+dummy_show(struct seq_file *m, void *v)
+{
+	(void)m; (void)v;
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(dummy);
+
+const char *
+drm_linux_test_misc_small(void)
+{
+	struct mutex lock;
+	atomic_t count;
+	void *p;
+	struct ida ida;
+	struct file_system_type fstype = { .name = "test" };
+	struct vfsmount *mnt = NULL;
+	int pins = 0, id;
+	struct hrtimer hrt;
+
+	drm_linux_test_setup();
+
+	/* Only the last decrement takes the lock, and returns holding it. */
+	mutex_init(&lock);
+	atomic_set(&count, 2);
+	CHECK(!atomic_dec_and_mutex_lock(&count, &lock));
+	CHECK(!mutex_is_locked(&lock));
+	CHECK(atomic_dec_and_mutex_lock(&count, &lock));
+	CHECK(mutex_is_locked(&lock));
+	CHECK(atomic_read(&count) == 0);
+	mutex_unlock(&lock);
+	mutex_destroy(&lock);
+
+	/* ksize reports at least what kmalloc was asked for.  */
+	p = kmalloc(37, GFP_KERNEL);
+	CHECK(p != NULL && ksize(p) >= 37);
+	kfree(p);
+	CHECK(ksize(NULL) == 0);
+
+	/* Device numbers.  */
+	CHECK(MAJOR(MKDEV(226, 128)) == 226);
+	CHECK(MINOR(MKDEV(226, 128)) == 128);
+	CHECK(old_encode_dev(MKDEV(226, 1)) == ((226 << 8) | 1));
+	CHECK(((1 << MINORBITS) - 1) == MINORMASK);
+
+	/* ida_alloc_min starts at min.  */
+	ida_init(&ida);
+	id = ida_alloc_min(&ida, 192, GFP_KERNEL);
+	CHECK(id == 192);
+	CHECK(ida_alloc_min(&ida, 192, GFP_KERNEL) == 193);
+	ida_free(&ida, 193);
+	ida_free(&ida, 192);
+	ida_destroy(&ida);
+
+	/* Pseudo-fs pins count, and the mount has a superblock.  */
+	CHECK(simple_pin_fs(&fstype, &mnt, &pins) == 0);
+	CHECK(mnt != NULL && mnt->mnt_sb != NULL && pins == 1);
+	CHECK(simple_pin_fs(&fstype, &mnt, &pins) == 0 && pins == 2);
+	simple_release_fs(&mnt, &pins);
+	CHECK(mnt != NULL && pins == 1);
+	simple_release_fs(&mnt, &pins);
+	CHECK(mnt == NULL && pins == 0);
+
+	/* The expiry is where Linux code reads it.  */
+	hrtimer_setup(&hrt, NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_set_expires(&hrt, ns_to_ktime(5000000));
+	CHECK(ktime_to_ms(hrt.node.expires) == 5);
+	hrtimer_cancel(&hrt);
+
+	(void)&dummy_fops;	/* no debugfs: compiles, inert */
 	return NULL;
 }
 

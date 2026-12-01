@@ -34,6 +34,7 @@
 
 #include <linux/capability.h>
 #include <linux/string.h>
+#include <linux/string_helpers.h>
 
 /*
  * seq_file is how Linux writes debugfs and procfs files, which NetBSD
@@ -67,5 +68,15 @@ seq_printf(struct seq_file *m, const char *fmt, ...)
 {
 	(void)m; (void)fmt;
 }
+
+/*
+ * A debugfs file showing name##_show's output.  With no debugfs, the
+ * file operations exist only to be passed to debugfs_create_file, and
+ * keep name##_show referenced.
+ */
+#define	DEFINE_SHOW_ATTRIBUTE(name)					      \
+static int (*const name##_show_fn)(struct seq_file *, void *) __unused =      \
+    name##_show;							      \
+static const struct file_operations name##_fops __unused = {}
 
 #endif  /* _LINUX_SEQ_FILE_H_ */

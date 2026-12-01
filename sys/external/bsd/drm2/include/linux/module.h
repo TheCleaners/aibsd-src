@@ -52,6 +52,11 @@
 #define	MODULE_FIRMWARE(FIRMWARE)
 #define	MODULE_LICENSE(LICENSE)
 #define	MODULE_VERSION(VERSION)
+/* Module references are NetBSD's (module(9)); Linux code's are no-ops. */
+#define	try_module_get(m)	((void)(m), true)
+#define	module_put(m)		((void)(m))
+#define	__module_get(m)		((void)(m))
+
 #define	MODULE_ALIAS(ALIAS)
 #define	MODULE_IMPORT_NS(NS)		/* symbol namespaces: none */
 #define	MODULE_INFO(TAG, INFO)

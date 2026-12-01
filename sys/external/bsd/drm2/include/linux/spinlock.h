@@ -206,6 +206,10 @@ write_unlock_irq(rwlock_t *rw)
 	mutex_spin_exit(&rw->rw_lock);
 }
 
+/* Spin locks at IPL_VM already block the interrupts that matter.  */
+#define	write_lock(rw)		write_lock_irq(rw)
+#define	write_unlock(rw)	write_unlock_irq(rw)
+
 static inline void
 read_lock(rwlock_t *rw)
 {

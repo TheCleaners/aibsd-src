@@ -314,4 +314,22 @@ krealloc_array(void *ptr, size_t n, size_t size, gfp_t gfp)
 	return krealloc(ptr, n*size, gfp);
 }
 
+/* The size kmalloc was asked for (it records it).  */
+static inline size_t
+ksize(const void *p)
+{
+	const struct linux_malloc *lm;
+
+	if (p == NULL)
+		return 0;
+	lm = (const struct linux_malloc *)p - 1;
+	return lm->lm_size;
+}
+
+#define	kmalloc_node_track_caller(size, gfp, node)	kmalloc((size), (gfp))
+
+/* Never pointing into read-only data here: always a copy.  */
+#define	kstrdup_const(s, gfp)	kstrdup((s), (gfp))
+#define	kfree_const(p)		kfree(__UNCONST(p))
+
 #endif  /* _LINUX_SLAB_H_ */

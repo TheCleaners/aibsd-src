@@ -32,4 +32,67 @@
 #ifndef _LINUX_DEBUGFS_H_
 #define _LINUX_DEBUGFS_H_
 
+#include <linux/compiler.h>
+
+/*
+ * NetBSD has no debugfs.  Register sets for dumping (drm_print_regset32
+ * works with any printer) are all that is here so far.
+ */
+
+struct device;
+
+struct debugfs_reg32 {
+	char		*name;
+	unsigned long	offset;
+};
+
+struct debugfs_regset32 {
+	const struct debugfs_reg32	*regs;
+	int				nregs;
+	void __iomem			*base;
+	struct device			*dev;
+};
+
+/*
+ * Creating debugfs files and directories fails with -ENODEV, as in
+ * Linux without CONFIG_DEBUG_FS; callers ignore it.
+ */
+
+#include <linux/err.h>
+#include <linux/types.h>
+
+struct dentry;
+struct file_operations;
+
+static inline struct dentry *
+debugfs_create_dir(const char *name, struct dentry *parent)
+{
+	(void)name; (void)parent;
+	return ERR_PTR(-ENODEV);
+}
+
+static inline struct dentry *
+debugfs_create_file(const char *name, umode_t mode, struct dentry *parent,
+    void *data, const struct file_operations *fops)
+{
+	(void)name; (void)mode; (void)parent; (void)data; (void)fops;
+	return ERR_PTR(-ENODEV);
+}
+
+static inline struct dentry *
+debugfs_create_symlink(const char *name, struct dentry *parent,
+    const char *target)
+{
+	(void)name; (void)parent; (void)target;
+	return ERR_PTR(-ENODEV);
+}
+
+static inline void
+debugfs_remove(struct dentry *dentry)
+{
+	(void)dentry;
+}
+
+#define	debugfs_remove_recursive	debugfs_remove
+
 #endif  /* _LINUX_DEBUGFS_H_ */

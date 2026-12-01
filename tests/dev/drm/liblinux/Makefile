@@ -30,6 +30,8 @@ SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c
 SRCS+=		linux_kthread.c
 SRCS+=		linux_sched.c
+SRCS+=		linux_idr.c
+SRCS+=		linux_hrtimer.c
 
 # Kernel-side test code (see drm_linux_tests.h).
 SRCS+=		linux_xarray_test.c

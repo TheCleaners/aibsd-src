@@ -157,6 +157,25 @@ mutex_trylock_recursive(struct mutex *mutex)
 		return MUTEX_TRYLOCK_FAILED;
 }
 
+#include <linux/atomic.h>
+
+/*
+ * Decrement *a; if it reaches zero, return true with the mutex held.
+ * The common case -- not the last reference -- takes no lock.
+ */
+static inline bool
+atomic_dec_and_mutex_lock(atomic_t *a, struct mutex *mutex)
+{
+
+	if (atomic_add_unless(a, -1, 1))
+		return false;
+	mutex_lock(mutex);
+	if (atomic_dec_return(a) == 0)
+		return true;
+	mutex_unlock(mutex);
+	return false;
+}
+
 #include <linux/cleanup.h>
 
 DEFINE_GUARD(mutex, struct mutex *, mutex_lock(_T), mutex_unlock(_T))

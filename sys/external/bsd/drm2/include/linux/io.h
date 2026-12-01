@@ -32,10 +32,65 @@
 #ifndef _LINUX_IO_H_
 #define _LINUX_IO_H_
 
+#include <sys/atomic.h>
+#include <sys/endian.h>
+
+#include <linux/compiler.h>
 #include <linux/types.h>
 #include <linux/err.h>
 
 #include <asm/io.h>
+
+/*
+ * Register access through a mapped (ioremap/pci_iomap) pointer.
+ * Little-endian, as PCI registers are.
+ */
+#define	__linux_mmio(T, addr)	(*(volatile T *)(uintptr_t)(addr))
+
+static inline uint8_t
+readb(const volatile void __iomem *addr)
+{
+	uint8_t v = __linux_mmio(uint8_t, addr);
+	membar_acquire();
+	return v;
+}
+
+static inline uint16_t
+readw(const volatile void __iomem *addr)
+{
+	uint16_t v = le16toh(__linux_mmio(uint16_t, addr));
+	membar_acquire();
+	return v;
+}
+
+static inline uint32_t
+readl(const volatile void __iomem *addr)
+{
+	uint32_t v = le32toh(__linux_mmio(uint32_t, addr));
+	membar_acquire();
+	return v;
+}
+
+static inline void
+writeb(uint8_t v, volatile void __iomem *addr)
+{
+	membar_release();
+	__linux_mmio(uint8_t, addr) = v;
+}
+
+static inline void
+writew(uint16_t v, volatile void __iomem *addr)
+{
+	membar_release();
+	__linux_mmio(uint16_t, addr) = htole16(v);
+}
+
+static inline void
+writel(uint32_t v, volatile void __iomem *addr)
+{
+	membar_release();
+	__linux_mmio(uint32_t, addr) = htole32(v);
+}
 
 #define	arch_phys_wc_add		linux_arch_phys_wc_add
 #define	arch_phys_wc_del		linux_arch_phys_wc_del

@@ -77,12 +77,16 @@ TC(misc_lists, "list_cut_before, llist node states, range_overflows, "
 TC(misc_static, "DEFINE_MUTEX, DEFINE_SPINLOCK and DEFINE_STATIC_SRCU "
     "work after the static initializers run")
 
+TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
+    "ida_alloc_min, pseudo-fs pins, hrtimer expiry, strtomem_pad")
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, misc_strings);
 	ATF_TP_ADD_TC(tp, misc_lists);
 	ATF_TP_ADD_TC(tp, misc_static);
+	ATF_TP_ADD_TC(tp, misc_small);
 
 	return atf_no_error();
 }

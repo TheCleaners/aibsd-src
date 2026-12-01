@@ -58,7 +58,7 @@ _hrtimer_schedule(struct hrtimer *hrt)
 		panic("absolute hrtimer NYI");
 		break;
 	case HRTIMER_MODE_REL:
-		delta = ktime_to_ms(hrt->hrt_expires);
+		delta = ktime_to_ms(hrt->node.expires);
 		break;
 	default:
 		panic("invalid hrtimer mode %d", hrt->hrt_mode);
@@ -86,14 +86,14 @@ void
 hrtimer_set_expires(struct hrtimer *hrt, ktime_t expires)
 {
 
-	hrt->hrt_expires = expires;
+	hrt->node.expires = expires;
 }
 
 void
 hrtimer_add_expires_ns(struct hrtimer *hrt, uint64_t ns)
 {
 
-	hrt->hrt_expires = ktime_add_ns(hrt->hrt_expires, ns);
+	hrt->node.expires = ktime_add_ns(hrt->node.expires, ns);
 }
 
 void
@@ -108,7 +108,7 @@ hrtimer_start_range_ns(struct hrtimer *hrt, ktime_t expires, uint64_t range_ns,
     enum hrtimer_mode mode)
 {
 
-	hrt->hrt_expires = expires;
+	hrt->node.expires = expires;
 	(void)range_ns;
 	hrt->hrt_mode = mode;
 	_hrtimer_schedule(hrt);
@@ -185,7 +185,7 @@ hrtimer_forward(struct hrtimer *hrt, ktime_t now, ktime_t period)
 	 */
 	now_ms = ktime_to_ms(now);
 	period_ms = ktime_to_ms(period);
-	expires_ms = ktime_to_ms(hrt->hrt_expires);
+	expires_ms = ktime_to_ms(hrt->node.expires);
 
 	/* If it hasn't yet expired, no overruns.  */
 	if (now_ms < expires_ms)
@@ -194,7 +194,7 @@ hrtimer_forward(struct hrtimer *hrt, ktime_t now, ktime_t period)
 	/* Advance it by as many periods as it should have fired.  */
 	/* XXX fenceposts */
 	nperiods = howmany(now_ms - expires_ms, period_ms);
-	hrt->hrt_expires = ktime_add_ns(hrt->hrt_expires,
+	hrt->node.expires = ktime_add_ns(hrt->node.expires,
 	    1000000*nperiods*period_ms);
 
 	return nperiods;

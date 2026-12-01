@@ -274,4 +274,23 @@ mem_is_zero(const void *s, size_t n)
 	return true;
 }
 
+/*
+ * Copy string src into the char array dest (not NUL-terminated), padding
+ * the rest with pad (strtomem_pad) or leaving it (strtomem).  dest must
+ * be an array: its size is taken with sizeof.
+ */
+#define	strtomem_pad(dest, src, pad)	do {				      \
+	const size_t __stm_size = sizeof(dest);				      \
+	const char *__stm_src = (src);					      \
+	const size_t __stm_len = strnlen(__stm_src, __stm_size);	      \
+	memcpy((dest), __stm_src, __stm_len);				      \
+	memset((char *)(dest) + __stm_len, (pad), __stm_size - __stm_len);    \
+} while (0)
+
+#define	strtomem(dest, src)	do {					      \
+	const size_t __stm_size = sizeof(dest);				      \
+	const char *__stm_src = (src);					      \
+	memcpy((dest), __stm_src, strnlen(__stm_src, __stm_size));	      \
+} while (0)
+
 #endif  /* _LINUX_STRING_H_ */

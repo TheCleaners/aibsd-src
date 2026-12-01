@@ -55,11 +55,13 @@
 
 /* Linux's <linux/device.h> pulls these in; DRM headers rely on it.  */
 #include <linux/atomic.h>
+#include <linux/bitmap.h>
 #include <linux/cleanup.h>
 #include <linux/gfp.h>
 #include <linux/kobject.h>
 #include <linux/list.h>
 #include <linux/mutex.h>
+#include <linux/numa.h>
 #include <linux/pm.h>
 #include <linux/module.h>
 #include <linux/spinlock.h>
@@ -203,6 +205,13 @@ device_is_registered(struct device *dev)
 {
 
 	return dev->kobj.state_in_sysfs;
+}
+
+static inline int
+dev_to_node(const struct device *dev)
+{
+	(void)dev;
+	return NUMA_NO_NODE;
 }
 
 static inline void *

@@ -35,7 +35,9 @@
 #include <asm/io.h>
 
 #ifndef	__iomem
+#ifndef	__iomem
 #define	__iomem
+#endif
 #endif
 
 /*

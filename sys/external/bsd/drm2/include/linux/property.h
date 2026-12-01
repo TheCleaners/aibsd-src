@@ -43,6 +43,14 @@
 struct device;
 struct fwnode_handle;
 
+static inline struct fwnode_handle *
+dev_fwnode(const struct device *dev)
+{
+	(void)dev;
+	return NULL;
+}
+struct fwnode_handle;
+
 static inline void
 fwnode_handle_put(struct fwnode_handle *fwnode)
 {

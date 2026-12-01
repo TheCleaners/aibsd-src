@@ -32,10 +32,21 @@
 #ifndef _LINUX_VGA_SWITCHEROO_H_
 #define _LINUX_VGA_SWITCHEROO_H_
 
-#include <sys/types.h>
+#include <linux/device_netbsd.h>
 
+#include <sys/types.h>
 #include <sys/cdefs.h>
-#include <sys/device_if.h>
+
+#include <linux/errno.h>
+#include <linux/fb.h>
+
+/*
+ * Switching between integrated and discrete GPUs (hybrid laptops):
+ * not supported; there is never a switcheroo handler.
+ */
+
+struct device;
+struct pci_dev;
 
 #define	VGA_SWITCHEROO_CAN_SWITCH_DDC	__BIT(0)
 
@@ -46,8 +57,26 @@ vga_switcheroo_handler_flags(void)
 }
 
 static inline void
-vga_switcheroo_fini_domain_pm_ops(device_t dev)
+vga_switcheroo_fini_domain_pm_ops(struct device *dev)
 {
+}
+
+static inline int
+vga_switcheroo_lock_ddc(struct pci_dev *pdev)
+{
+	return -ENODEV;
+}
+
+static inline int
+vga_switcheroo_unlock_ddc(struct pci_dev *pdev)
+{
+	return -ENODEV;
+}
+
+static inline int
+vga_switcheroo_process_delayed_switch(void)
+{
+	return -ENODEV;
 }
 
 #endif  /* _LINUX_VGA_SWITCHEROO_H_ */

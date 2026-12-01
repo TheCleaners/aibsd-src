@@ -32,4 +32,11 @@
 #ifndef _LINUX_MOUNT_H_
 #define _LINUX_MOUNT_H_
 
+struct super_block;
+
+/* A mounted (pseudo) file system; see <linux/pseudo_fs.h>.  */
+struct vfsmount {
+	struct super_block	*mnt_sb;
+};
+
 #endif  /* _LINUX_MOUNT_H_ */

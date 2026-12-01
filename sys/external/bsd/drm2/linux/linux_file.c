@@ -79,6 +79,7 @@
 #include <linux/fs.h>
 #include <linux/list.h>
 #include <linux/poll.h>
+#include <linux/pseudo_fs.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
 #include <linux/wait.h>
@@ -319,6 +320,63 @@ noop_llseek(struct file *f, loff_t offset, int whence)
 {
 
 	return f->f_pos;
+}
+
+/*
+ * Pseudo file systems and character devices.  Linux code mounts a
+ * private pseudo file system to get inodes (DRM does, for one per
+ * device); inodes here need none, so there is one shared dummy mount.
+ * Character device numbers and nodes belong to NetBSD's cdevsw glue,
+ * so registering a Linux chrdev records nothing.
+ */
+
+static struct super_block pseudo_sb;
+static struct vfsmount pseudo_mnt = { .mnt_sb = &pseudo_sb };
+
+struct pseudo_fs_context *
+init_pseudo(struct fs_context *fc, unsigned long magic)
+{
+	static struct pseudo_fs_context ctx;
+
+	ctx.magic = magic;
+	return &ctx;
+}
+
+int
+simple_pin_fs(struct file_system_type *type, struct vfsmount **mnt,
+    int *count)
+{
+
+	*mnt = &pseudo_mnt;
+	(*count)++;
+	return 0;
+}
+
+void
+simple_release_fs(struct vfsmount **mnt, int *count)
+{
+
+	KASSERT(*count > 0);
+	if (--*count == 0)
+		*mnt = NULL;
+}
+
+void
+kill_anon_super(struct super_block *sb)
+{
+}
+
+int
+register_chrdev(unsigned major, const char *name,
+    const struct file_operations *fops)
+{
+
+	return 0;
+}
+
+void
+unregister_chrdev(unsigned major, const char *name)
+{
 }
 
 /*

@@ -51,6 +51,7 @@
 
 #include <linux/capability.h>
 #include <linux/err.h>
+#include <linux/kdev_t.h>
 #include <linux/types.h>
 #include <linux/wait_bit.h>
 
@@ -182,7 +183,46 @@ file_count(struct file *f)
 #define	simple_open		linux_simple_open
 #define	stream_open		linux_stream_open
 
-struct super_block;
+struct super_block {
+	unsigned long	s_magic;
+};
+
+struct fs_context;
+struct vfsmount;
+
+struct file_system_type {
+	const char	*name;
+	struct module	*owner;
+	int		(*init_fs_context)(struct fs_context *);
+	void		(*kill_sb)(struct super_block *);
+};
+
+struct fs_context {
+	struct file_system_type	*fs_type;
+	void			*fs_private;
+};
+
+#define	kill_anon_super		linux_kill_anon_super
+#define	register_chrdev		linux_register_chrdev
+#define	simple_pin_fs		linux_simple_pin_fs
+#define	simple_release_fs	linux_simple_release_fs
+#define	unregister_chrdev	linux_unregister_chrdev
+
+void	kill_anon_super(struct super_block *);
+int	simple_pin_fs(struct file_system_type *, struct vfsmount **, int *);
+void	simple_release_fs(struct vfsmount **, int *);
+int	register_chrdev(unsigned, const char *,
+	    const struct file_operations *);
+void	unregister_chrdev(unsigned, const char *);
+
+/* Module references are NetBSD's business (module(9)): no-ops.  */
+#define	fops_get(fops)		(fops)
+#define	fops_put(fops)		((void)(fops))
+#define	replace_fops(f, fops)	do {					      \
+	struct file *__rf_file = (f);					      \
+	fops_put(__rf_file->f_op);					      \
+	__rf_file->f_op = (fops);					      \
+} while (0)
 
 void	fput(struct file *);
 

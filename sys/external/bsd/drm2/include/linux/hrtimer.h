@@ -50,7 +50,9 @@ struct hrtimer {
 
 	struct callout		hrt_ch;
 	enum hrtimer_mode	hrt_mode;
-	ktime_t			hrt_expires;
+	struct {
+		ktime_t		expires;
+	}			node;		/* Linux's name */
 };
 
 enum hrtimer_restart {

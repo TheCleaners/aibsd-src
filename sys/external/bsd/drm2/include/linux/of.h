@@ -35,6 +35,8 @@
 #include <sys/stdbool.h>
 #include <sys/types.h>
 
+#include <linux/property.h>
+
 #include <linux/cleanup.h>
 
 /*
