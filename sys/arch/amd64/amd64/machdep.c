@@ -2665,15 +2665,26 @@ mm_md_direct_mapped_io(void *addr, paddr_t *paddr)
 	return false;
 }
 
+/*
+ * Only RAM is in the direct map (see pmap_init_directmap): device and
+ * firmware memory must be mapped with the right attributes instead.
+ */
 bool
 mm_md_direct_mapped_phys(paddr_t paddr, vaddr_t *vaddr)
 {
 #ifdef __HAVE_DIRECT_MAP
-	*vaddr = PMAP_DIRECT_MAP(paddr);
-	return true;
-#else
-	return false;
+	int i;
+
+	for (i = 0; i < mem_cluster_cnt; i++) {
+		const phys_ram_seg_t *mc = &mem_clusters[i];
+
+		if (mc->start <= paddr && paddr - mc->start < mc->size) {
+			*vaddr = PMAP_DIRECT_MAP(paddr);
+			return true;
+		}
+	}
 #endif
+	return false;
 }
 
 static void

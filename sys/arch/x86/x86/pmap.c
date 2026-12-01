@@ -1681,9 +1681,59 @@ randomize_hole(size_t *randholep, vaddr_t *randvap)
 }
 
 /*
- * Create the amd64 direct map. Called only once at boot time. We map all of
- * the physical memory contiguously using 2MB large pages, with RW permissions.
- * However there is a hole: the kernel is mapped with RO permissions.
+ * How much of the 2MB physical region starting at pa is RAM, i.e. lies
+ * in the memory clusters: NBPD_L2 if all of it, 0 if none.
+ */
+static psize_t
+pmap_directmap_ram_in(paddr_t pa)
+{
+	extern phys_ram_seg_t mem_clusters[];
+	extern int mem_cluster_cnt;
+	const paddr_t end = pa + NBPD_L2;
+	psize_t n = 0;
+	int i;
+
+	for (i = 0; i < mem_cluster_cnt; i++) {
+		const phys_ram_seg_t *mc = &mem_clusters[i];
+		const paddr_t s = MAX(pa, mc->start);
+		const paddr_t e = MIN(end, mc->start + mc->size);
+
+		if (s < e)
+			n += e - s;
+	}
+	KASSERT(n <= NBPD_L2);
+	return n;
+}
+
+/*
+ * Is the page at pa RAM (in a memory cluster)?
+ */
+static bool
+pmap_directmap_page_is_ram(paddr_t pa)
+{
+	extern phys_ram_seg_t mem_clusters[];
+	extern int mem_cluster_cnt;
+	int i;
+
+	for (i = 0; i < mem_cluster_cnt; i++) {
+		const phys_ram_seg_t *mc = &mem_clusters[i];
+
+		if (mc->start <= pa && pa - mc->start < mc->size)
+			return true;
+	}
+	return false;
+}
+
+/*
+ * Create the amd64 direct map. Called only once at boot time. We map the
+ * physical memory -- RAM only -- using 2MB large pages, with RW
+ * permissions; the kernel is mapped with RO permissions.
+ *
+ * Addresses that are not RAM (the PCI window, firmware-reserved ranges,
+ * ACPI tables, the ISA hole) are not mapped: a write-back alias of device
+ * memory is undefined behaviour, and such memory is reached through
+ * bus_space(9) mappings with the right attributes instead.  A 2MB region
+ * that is only partly RAM is mapped with 4KB pages.
  */
 static void
 pmap_init_directmap(struct pmap *kpm)
@@ -1768,17 +1818,38 @@ pmap_init_directmap(struct pmap *kpm)
 	L2e_idx = pl2_i(startva);
 	nL2e = pmap_pagetree_nentries_range(startva, endva, NBPD_L2);
 	for (i = 0; i < nL2e; i++) {
+		pd_entry_t flags;
+		psize_t ram;
+
 		KASSERT(L2_BASE[L2e_idx+i] == 0);
 
 		pa = (paddr_t)(i * NBPD_L2);
+		flags = (spahole <= pa && pa < epahole) ?
+		    holepteflags : pteflags;
 
-		if (spahole <= pa && pa < epahole) {
-			L2_BASE[L2e_idx+i] = pa | holepteflags | PTE_A |
+		ram = pmap_directmap_ram_in(pa);
+		if (ram == NBPD_L2) {
+			L2_BASE[L2e_idx+i] = pa | flags | PTE_A |
 			    PTE_PS | pmap_pg_g;
-		} else {
-			L2_BASE[L2e_idx+i] = pa | pteflags | PTE_A |
-			    PTE_PS | pmap_pg_g;
+		} else if (ram != 0) {
+			/* Partly RAM: a page table with only the RAM.  */
+			pt_entry_t *ptes = (pt_entry_t *)tmpva;
+			paddr_t ptppa = pmap_bootstrap_palloc(1);
+			size_t j;
+
+			*pte = (ptppa & PTE_FRAME) | pteflags;
+			pmap_update_pg(tmpva);
+			memset(PAGE_ALIGNED(tmpva), 0, PAGE_SIZE);
+			for (j = 0; j < NBPD_L2 / NBPD_L1; j++) {
+				const paddr_t ppa = pa + j * PAGE_SIZE;
+
+				if (pmap_directmap_page_is_ram(ppa))
+					ptes[j] = ppa | flags | PTE_A |
+					    pmap_pg_g;
+			}
+			L2_BASE[L2e_idx+i] = ptppa | pteflags | PTE_A;
 		}
+		/* else: no RAM, not mapped.  */
 	}
 
 	*pte = 0;
