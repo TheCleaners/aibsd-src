@@ -1,11 +1,8 @@
-/*	$NetBSD: kobject.h,v 1.2 2014/03/18 18:20:43 riastradh Exp $	*/
-
 /*-
- * Copyright (c) 2013 The NetBSD Foundation, Inc.
- * All rights reserved.
+ * SPDX-License-Identifier: BSD-2-Clause
  *
- * This code is derived from software contributed to The NetBSD Foundation
- * by Taylor R. Campbell.
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -16,20 +13,111 @@
  *    notice, this list of conditions and the following disclaimer in the
  *    documentation and/or other materials provided with the distribution.
  *
- * THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
- * ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
- * TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
- * PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
- * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
- * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
- * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
- * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
- * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
- * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
- * POSSIBILITY OF SUCH DAMAGE.
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
  */
 
 #ifndef _LINUX_KOBJECT_H_
 #define _LINUX_KOBJECT_H_
+
+/*
+ * Kernel objects: named, refcounted, with a parent and a type whose
+ * release function runs when the last reference goes.  Linux exports
+ * them to user space through sysfs and uevents, which NetBSD does not
+ * have; here they are only the lifetime part.  See linux_device.c.
+ */
+
+#include <sys/types.h>
+#include <sys/cdefs.h>
+#include <sys/stdarg.h>
+
+#include <linux/kref.h>
+#include <linux/sysfs.h>
+
+struct kobject;
+
+struct kobj_type {
+	void				(*release)(struct kobject *);
+	const struct sysfs_ops		*sysfs_ops;
+	const struct attribute_group	**default_groups;
+};
+
+struct kobject {
+	char			*name;
+	struct kobject		*parent;
+	const struct kobj_type	*ktype;
+	struct kref		kref;
+	bool			state_initialized:1;
+	bool			state_in_sysfs:1;	/* added */
+};
+
+enum kobject_action {
+	KOBJ_ADD,
+	KOBJ_REMOVE,
+	KOBJ_CHANGE,
+	KOBJ_MOVE,
+	KOBJ_ONLINE,
+	KOBJ_OFFLINE,
+	KOBJ_BIND,
+	KOBJ_UNBIND,
+};
+
+#define	kobject_add		linux_kobject_add
+#define	kobject_create_and_add	linux_kobject_create_and_add
+#define	kobject_del		linux_kobject_del
+#define	kobject_get		linux_kobject_get
+#define	kobject_init		linux_kobject_init
+#define	kobject_init_and_add	linux_kobject_init_and_add
+#define	kobject_put		linux_kobject_put
+#define	kobject_set_name	linux_kobject_set_name
+#define	kobject_set_name_vargs	linux_kobject_set_name_vargs
+
+void	kobject_init(struct kobject *, const struct kobj_type *);
+int	kobject_add(struct kobject *, struct kobject *, const char *, ...)
+	    __printflike(3, 4);
+int	kobject_init_and_add(struct kobject *, const struct kobj_type *,
+	    struct kobject *, const char *, ...) __printflike(4, 5);
+struct kobject *
+	kobject_create_and_add(const char *, struct kobject *);
+void	kobject_del(struct kobject *);
+struct kobject *
+	kobject_get(struct kobject *);
+void	kobject_put(struct kobject *);
+int	kobject_set_name(struct kobject *, const char *, ...)
+	    __printflike(2, 3);
+int	kobject_set_name_vargs(struct kobject *, const char *, va_list)
+	    __printflike(2, 0);
+
+static inline const char *
+kobject_name(const struct kobject *kobj)
+{
+
+	return kobj->name;
+}
+
+/* No uevents (udev) on NetBSD.  */
+static inline int
+kobject_uevent(struct kobject *kobj, enum kobject_action action)
+{
+
+	return 0;
+}
+
+static inline int
+kobject_uevent_env(struct kobject *kobj, enum kobject_action action,
+    char *envp[])
+{
+
+	return 0;
+}
 
 #endif  /* _LINUX_KOBJECT_H_ */

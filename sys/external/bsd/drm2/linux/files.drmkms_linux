@@ -8,6 +8,8 @@ makeoptions 	drmkms_linux	"CPPFLAGS.drmkms_linux"+="-I$S/external/bsd/drm2/inclu
 file	external/bsd/drm2/linux/linux_acpi.c		drmkms_linux & acpi
 file	external/bsd/drm2/linux/linux_atomic64.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_backlight.c	drmkms_linux
+file	external/bsd/drm2/linux/linux_device.c		drmkms_linux
+file	external/bsd/drm2/linux/linux_devres.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_buf.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_fence.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_fence_array.c	drmkms_linux

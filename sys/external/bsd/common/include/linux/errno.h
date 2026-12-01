@@ -47,6 +47,7 @@
 #include <sys/errno.h>
 
 #define	ERESTARTSYS	(ELAST+1)	/* XXX */
+#define	EPROBE_DEFER	(ELAST+2)	/* driver wants to be probed again later */
 #define	ENOTSUPP	ENOTSUP	/* XXX ???  */
 #define	EREMOTEIO	EIO	/* XXX Urk...  */
 #define	ECHRNG		ERANGE	/* XXX ??? */

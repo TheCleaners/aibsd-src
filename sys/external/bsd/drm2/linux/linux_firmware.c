@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_firmware.c,v 1.2 2021/12/19 12:01:04 riastradh
 #include <sys/module.h>
 #include <sys/systm.h>
 
+#include <linux/device.h>
 #include <linux/firmware.h>
 #include <linux/slab.h>
 #include <linux/string.h>
@@ -68,7 +69,8 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 	 * just foo/bar.bin.  This leaves open the possibility of name
 	 * collisions.  Let's hope upstream is sensible about this.
 	 */
-	drvname = device_cfdriver(dev)->cd_name;
+	KASSERT(linux_device_bsddev(dev) != NULL);
+	drvname = device_cfdriver(linux_device_bsddev(dev))->cd_name;
 	if ((strncmp(drvname, image_name, strlen(drvname)) == 0) &&
 	    (image_name[strlen(drvname)] == '/'))
 		image_name += (strlen(drvname) + 1);

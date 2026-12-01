@@ -32,6 +32,7 @@
 #ifndef _LINUX_FIRMWARE_H_
 #define _LINUX_FIRMWARE_H_
 
+#include <linux/device_netbsd.h>
 #include <sys/types.h>
 
 #include <dev/firmload.h>

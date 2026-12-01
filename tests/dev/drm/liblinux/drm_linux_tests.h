@@ -27,7 +27,10 @@
 	X(drm_linux_test_task_pid)					      \
 	X(drm_linux_test_misc_strings)					      \
 	X(drm_linux_test_misc_lists)					      \
-	X(drm_linux_test_misc_static)
+	X(drm_linux_test_misc_static)					      \
+	X(drm_linux_test_device_lifetime)				      \
+	X(drm_linux_test_device_devres)					      \
+	X(drm_linux_test_device_sysfs)
 
 /* Kernel side: the functions; ATF side: their rump names.  */
 #ifdef _KERNEL

@@ -3,6 +3,7 @@
 #ifndef _I915_MEI_HDCP_INTERFACE_H_
 #define _I915_MEI_HDCP_INTERFACE_H_
 
+#include <linux/device_netbsd.h>
 #include <drm/drm_hdcp.h>
 
 enum hdcp_wired_protocol {

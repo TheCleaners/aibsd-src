@@ -1,0 +1,440 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * Linux kernel objects and devices: lifetime, names, messages.
+ *
+ * A kobject is named and refcounted; when the last reference goes, its
+ * type's release function frees it.  There is no sysfs: kobject_add
+ * only records the parent (holding a reference to it) and marks the
+ * object added.  A device's lifetime is its kobject's; releasing a
+ * device first releases its managed resources (linux_devres.c), then
+ * calls the device's, its type's or its class's release function.
+ * Modelled on FreeBSD's LinuxKPI.
+ */
+
+#include <sys/cdefs.h>
+
+#include <sys/param.h>
+#include <sys/device.h>
+#include <sys/stdarg.h>
+#include <sys/systm.h>
+
+#include <linux/device.h>
+#include <linux/kernel.h>
+#include <linux/kobject.h>
+#include <linux/kref.h>
+#include <linux/slab.h>
+#include <linux/sysfs.h>
+
+/*
+ * Kobjects
+ */
+
+void
+kobject_init(struct kobject *kobj, const struct kobj_type *ktype)
+{
+
+	KASSERT(ktype != NULL);
+	memset(kobj, 0, sizeof(*kobj));
+	kref_init(&kobj->kref);
+	kobj->ktype = ktype;
+	kobj->state_initialized = true;
+}
+
+int
+kobject_set_name_vargs(struct kobject *kobj, const char *fmt, va_list va)
+{
+	char *name;
+
+	if (fmt == NULL)
+		return 0;
+	name = kvasprintf(GFP_KERNEL, fmt, va);
+	if (name == NULL)
+		return -ENOMEM;
+	kfree(kobj->name);
+	kobj->name = name;
+	return 0;
+}
+
+int
+kobject_set_name(struct kobject *kobj, const char *fmt, ...)
+{
+	va_list va;
+	int ret;
+
+	va_start(va, fmt);
+	ret = kobject_set_name_vargs(kobj, fmt, va);
+	va_end(va);
+	return ret;
+}
+
+static int
+kobject_add_vargs(struct kobject *kobj, struct kobject *parent,
+    const char *fmt, va_list va)
+{
+	int ret;
+
+	KASSERT(kobj->state_initialized);
+	if (kobj->state_in_sysfs)
+		return -EINVAL;
+	ret = kobject_set_name_vargs(kobj, fmt, va);
+	if (ret)
+		return ret;
+	kobj->parent = kobject_get(parent);
+	kobj->state_in_sysfs = true;
+	return 0;
+}
+
+int
+kobject_add(struct kobject *kobj, struct kobject *parent, const char *fmt,
+    ...)
+{
+	va_list va;
+	int ret;
+
+	va_start(va, fmt);
+	ret = kobject_add_vargs(kobj, parent, fmt, va);
+	va_end(va);
+	return ret;
+}
+
+int
+kobject_init_and_add(struct kobject *kobj, const struct kobj_type *ktype,
+    struct kobject *parent, const char *fmt, ...)
+{
+	va_list va;
+	int ret;
+
+	kobject_init(kobj, ktype);
+	va_start(va, fmt);
+	ret = kobject_add_vargs(kobj, parent, fmt, va);
+	va_end(va);
+	return ret;
+}
+
+void
+kobject_del(struct kobject *kobj)
+{
+	struct kobject *parent;
+
+	if (kobj == NULL || !kobj->state_in_sysfs)
+		return;
+	parent = kobj->parent;
+	kobj->parent = NULL;
+	kobj->state_in_sysfs = false;
+	kobject_put(parent);
+}
+
+struct kobject *
+kobject_get(struct kobject *kobj)
+{
+
+	if (kobj != NULL)
+		kref_get(&kobj->kref);
+	return kobj;
+}
+
+static void
+kobject_release(struct kref *kref)
+{
+	struct kobject *kobj = container_of(kref, struct kobject, kref);
+	char *name = kobj->name;
+
+	kobject_del(kobj);
+	/* The release function may free kobj; free the name after.  */
+	if (kobj->ktype->release != NULL)
+		(*kobj->ktype->release)(kobj);
+	kfree(name);
+}
+
+void
+kobject_put(struct kobject *kobj)
+{
+
+	if (kobj == NULL)
+		return;
+	KASSERT(kobj->state_initialized);
+	kref_put(&kobj->kref, kobject_release);
+}
+
+static void
+dynamic_kobj_release(struct kobject *kobj)
+{
+
+	kfree(kobj);
+}
+
+static const struct kobj_type dynamic_kobj_ktype = {
+	.release = dynamic_kobj_release,
+};
+
+struct kobject *
+kobject_create_and_add(const char *name, struct kobject *parent)
+{
+	struct kobject *kobj;
+
+	kobj = kzalloc(sizeof(*kobj), GFP_KERNEL);
+	if (kobj == NULL)
+		return NULL;
+	if (kobject_init_and_add(kobj, &dynamic_kobj_ktype, parent, "%s",
+		name)) {
+		kobject_put(kobj);
+		return NULL;
+	}
+	return kobj;
+}
+
+/*
+ * Devices
+ */
+
+static void
+linux_device_release(struct kobject *kobj)
+{
+	struct device *dev = kobj_to_dev(kobj);
+
+	devres_release_all(dev);
+	spin_lock_destroy(&dev->devres_lock);
+	if (dev->release != NULL)
+		(*dev->release)(dev);
+	else if (dev->type != NULL && dev->type->release != NULL)
+		(*dev->type->release)(dev);
+	else if (dev->class != NULL && dev->class->dev_release != NULL)
+		(*dev->class->dev_release)(dev);
+	else
+		printf("linux device `%s': no release function\n",
+		    kobj->name ? kobj->name : "?");
+}
+
+static const struct kobj_type device_ktype = {
+	.release = linux_device_release,
+};
+
+void
+device_initialize(struct device *dev)
+{
+	device_t bsddev = dev->bsddev;
+
+	/*
+	 * Linux callers fill in fields (parent, type, release, ...)
+	 * before or after this; only the kobject is reset.
+	 */
+	kobject_init(&dev->kobj, &device_ktype);
+	dev->bsddev = bsddev;
+	spin_lock_init(&dev->devres_lock);
+	INIT_LIST_HEAD(&dev->devres_head);
+}
+
+int
+dev_set_name(struct device *dev, const char *fmt, ...)
+{
+	va_list va;
+	int ret;
+
+	va_start(va, fmt);
+	ret = kobject_set_name_vargs(&dev->kobj, fmt, va);
+	va_end(va);
+	return ret;
+}
+
+int
+device_add(struct device *dev)
+{
+	const char *name;
+	int ret;
+
+	if (dev->init_name != NULL) {
+		ret = dev_set_name(dev, "%s", dev->init_name);
+		if (ret)
+			return ret;
+		dev->init_name = NULL;
+	}
+	name = dev->kobj.name;
+	if (name == NULL && dev->bsddev != NULL)
+		name = device_xname(dev->bsddev);
+	if (name == NULL)
+		return -EINVAL;
+	ret = kobject_add(&dev->kobj,
+	    dev->parent != NULL ? &dev->parent->kobj : NULL, "%s", name);
+	if (ret)
+		return ret;
+	/* Keep the parent alive as long as we are added.  */
+	get_device(dev->parent);
+	return 0;
+}
+
+int
+device_register(struct device *dev)
+{
+
+	device_initialize(dev);
+	return device_add(dev);
+}
+
+void
+device_del(struct device *dev)
+{
+	struct device *parent = dev->parent;
+
+	if (!device_is_registered(dev))
+		return;
+	kobject_del(&dev->kobj);
+	put_device(parent);
+}
+
+void
+device_unregister(struct device *dev)
+{
+
+	device_del(dev);
+	put_device(dev);
+}
+
+struct device *
+get_device(struct device *dev)
+{
+
+	if (dev != NULL)
+		kobject_get(&dev->kobj);
+	return dev;
+}
+
+void
+put_device(struct device *dev)
+{
+
+	if (dev != NULL)
+		kobject_put(&dev->kobj);
+}
+
+const char *
+dev_name(const struct device *dev)
+{
+
+	if (dev->kobj.name != NULL)
+		return dev->kobj.name;
+	if (dev->init_name != NULL)
+		return dev->init_name;
+	if (dev->bsddev != NULL)
+		return device_xname(dev->bsddev);
+	return "";
+}
+
+const char *
+dev_driver_string(const struct device *dev)
+{
+
+	if (dev->driver != NULL && dev->driver->name != NULL)
+		return dev->driver->name;
+	if (dev->bsddev != NULL)
+		return device_cfdriver(dev->bsddev)->cd_name;
+	return "";
+}
+
+/*
+ * Messages
+ */
+
+void
+linux_dev_printf(enum linux_dev_level level, const struct device *dev,
+    const char *fmt, ...)
+{
+	static const char *const prefix[] = {
+		[LINUX_DEV_DEBUG] = "debug: ",
+		[LINUX_DEV_INFO] = "",
+		[LINUX_DEV_NOTICE] = "notice: ",
+		[LINUX_DEV_WARN] = "warn: ",
+		[LINUX_DEV_ERR] = "error: ",
+		[LINUX_DEV_CRIT] = "critical: ",
+	};
+	char buf[256];
+	va_list va;
+
+	va_start(va, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, va);
+	va_end(va);
+
+	if (dev != NULL && dev->bsddev != NULL) {
+		switch (level) {
+		case LINUX_DEV_DEBUG:
+			aprint_debug_dev(dev->bsddev, "%s%s", prefix[level],
+			    buf);
+			break;
+		case LINUX_DEV_ERR:
+		case LINUX_DEV_CRIT:
+			aprint_error_dev(dev->bsddev, "%s%s", prefix[level],
+			    buf);
+			break;
+		default:
+			aprint_normal_dev(dev->bsddev, "%s%s", prefix[level],
+			    buf);
+			break;
+		}
+		return;
+	}
+	if (level == LINUX_DEV_DEBUG) {
+		aprint_debug("%s: %s%s", dev ? dev_name(dev) : "?",
+		    prefix[level], buf);
+		return;
+	}
+	printf("%s: %s%s", dev ? dev_name(dev) : "?", prefix[level], buf);
+}
+
+/*
+ * sysfs show helpers: format into a page-sized buffer.
+ */
+
+int
+sysfs_emit(char *buf, const char *fmt, ...)
+{
+	va_list va;
+	int len;
+
+	/* Like Linux: only into a show buffer, which is page-aligned.  */
+	if ((uintptr_t)buf & PAGE_MASK)
+		return 0;
+	va_start(va, fmt);
+	len = vscnprintf(buf, PAGE_SIZE, fmt, va);
+	va_end(va);
+	return len;
+}
+
+int
+sysfs_emit_at(char *buf, int at, const char *fmt, ...)
+{
+	va_list va;
+	int len;
+
+	if (((uintptr_t)buf & PAGE_MASK) || at < 0 || at >= PAGE_SIZE)
+		return 0;
+	va_start(va, fmt);
+	len = vscnprintf(buf + at, PAGE_SIZE - at, fmt, va);
+	va_end(va);
+	return len;
+}

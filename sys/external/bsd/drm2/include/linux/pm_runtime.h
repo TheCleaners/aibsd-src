@@ -32,6 +32,7 @@
 #ifndef _LINUX_PM_RUNTIME_H_
 #define _LINUX_PM_RUNTIME_H_
 
+#include <linux/device_netbsd.h>
 #include <linux/notifier.h>
 
 struct device;

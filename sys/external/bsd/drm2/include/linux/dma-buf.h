@@ -32,6 +32,7 @@
 #ifndef _LINUX_DMA_BUF_H_
 #define _LINUX_DMA_BUF_H_
 
+#include <linux/device_netbsd.h>
 #include <sys/types.h>
 #include <sys/bus.h>
 #include <sys/mutex.h>

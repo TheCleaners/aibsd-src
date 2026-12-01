@@ -32,6 +32,7 @@
 #ifndef _LINUX_PLATFORM_DEVICE_H_
 #define _LINUX_PLATFORM_DEVICE_H_
 
+#include <linux/device_netbsd.h>
 #include <sys/device.h>
 #include <sys/bus.h>
 

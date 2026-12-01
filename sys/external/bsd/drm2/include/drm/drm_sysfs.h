@@ -37,6 +37,7 @@
  * NetBSD counterpart).  See drm/drm_sysfs.c.
  */
 
+#include <linux/device_netbsd.h>
 struct device;
 struct drm_connector;
 struct drm_device;

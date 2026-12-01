@@ -32,6 +32,7 @@
 #ifndef	_LINUX_HDMI_H_
 #define	_LINUX_HDMI_H_
 
+#include <linux/device_netbsd.h>
 #include <sys/types.h>
 
 struct device;

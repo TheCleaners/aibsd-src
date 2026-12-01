@@ -29,6 +29,7 @@
 #ifndef	_LINUX_OF_H_
 #define	_LINUX_OF_H_
 
+#include <linux/device_netbsd.h>
 #include <sys/errno.h>
 #include <sys/null.h>
 #include <sys/stdbool.h>

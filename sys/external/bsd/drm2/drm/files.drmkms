@@ -31,6 +31,8 @@ makeoptions	drmkms	"CPPFLAGS.drmkms"+="-D__KERNEL__"
 
 # Like Kbuild: compiler attributes available everywhere without includes.
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/common/include/linux/compiler_types.h"
+# Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
+makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/device_netbsd.h"
 
 ifdef i386
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DCONFIG_X86"

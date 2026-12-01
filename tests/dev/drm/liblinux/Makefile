@@ -22,6 +22,8 @@ SRCS+=		linux_irq_work.c
 SRCS+=		linux_ww_mutex.c
 SRCS+=		linux_dma_fence_array.c
 SRCS+=		linux_dma_resv.c
+SRCS+=		linux_device.c
+SRCS+=		linux_devres.c
 SRCS+=		linux_kthread.c
 SRCS+=		linux_sched.c
 
@@ -31,6 +33,7 @@ SRCS+=		linux_dma_fence_test.c
 SRCS+=		linux_dma_resv_test.c
 SRCS+=		linux_sched_test.c
 SRCS+=		linux_misc_test.c
+SRCS+=		linux_device_test.c
 SRCS+=		linux_srcu.c
 
 # Same include order as files.drmkms_linux.

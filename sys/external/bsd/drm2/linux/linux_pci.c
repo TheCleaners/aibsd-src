@@ -56,13 +56,13 @@ pci_dev_dev(struct pci_dev *pdev)
 void
 pci_set_drvdata(struct pci_dev *pdev, void *drvdata)
 {
-	pdev->pd_drvdata = drvdata;
+	dev_set_drvdata(&pdev->dev, drvdata);
 }
 
 void *
 pci_get_drvdata(struct pci_dev *pdev)
 {
-	return pdev->pd_drvdata;
+	return dev_get_drvdata(&pdev->dev);
 }
 
 const char *
@@ -71,6 +71,33 @@ pci_name(struct pci_dev *pdev)
 
 	/* XXX not sure this has the right format */
 	return device_xname(pci_dev_dev(pdev));
+}
+
+const struct bus_type linux_pci_bus_type = {
+	.name = "pci",
+};
+
+/* A pci_dev's storage belongs to NetBSD glue or to pci_dev_put.  */
+static void
+pci_dev_release(struct device *dev)
+{
+}
+
+/*
+ * Give pdev its Linux device, standing for the NetBSD device bsddev.
+ * Not added (registered) yet.
+ */
+static void
+pci_dev_linux_init(struct pci_dev *pdev, device_t bsddev)
+{
+
+	pdev->dev.bsddev = bsddev;
+	device_initialize(&pdev->dev);
+	pdev->dev.bus = &linux_pci_bus_type;
+	pdev->dev.release = pci_dev_release;
+	pdev->dma_mask = DMA_BIT_MASK(32);
+	pdev->dev.dma_mask = &pdev->dma_mask;
+	pdev->dev.coherent_dma_mask = DMA_BIT_MASK(32);
 }
 
 /*
@@ -128,6 +155,7 @@ alloc_fake_parent_device(device_t parent, const struct pci_attach_args *pa)
 	npa->pa_intrpin = PCI_INTERRUPT_PIN_NONE;
 
 	parentdev->pd_dev = parent;
+	pci_dev_linux_init(parentdev, parent);
 
 	parentdev->bus = NULL;
 	parentdev->devfn = device << 3 | function;
@@ -155,6 +183,7 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	pdev->pd_kludges = kludges;
 	pdev->pd_rom_vaddr = NULL;
 	pdev->pd_dev = dev;
+	pci_dev_linux_init(pdev, dev);
 #if (NACPICA > 0)
 	const int seg = pci_get_segment(pa->pa_pc);
 	pdev->pd_ad = acpi_pcidev_find(seg, pa->pa_bus,
@@ -164,7 +193,6 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 #endif
 	pdev->pd_saved_state = NULL;
 	pdev->pd_intr_handles = NULL;
-	pdev->pd_drvdata = NULL;
 	pdev->bus = kmem_zalloc(sizeof(*pdev->bus), KM_NOSLEEP);
 	pdev->bus->pb_pc = pa->pa_pc;
 	pdev->bus->pb_dev = parent;
@@ -207,6 +235,10 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 		pdev->pd_resources[i].kva = NULL;
 		pdev->pd_resources[i].mapped = false;
 	}
+
+	/* Registered, as a Linux PCI device is once found.  */
+	if (device_add(&pdev->dev))
+		aprint_error_dev(dev, "unable to add Linux device\n");
 }
 
 int
@@ -996,7 +1028,12 @@ linux_pci_dev_destroy(struct pci_dev *pdev)
 {
 	unsigned i;
 
-	if (pdev->bus->self != NULL) {
+	/* Release what the driver managed, and unregister.  */
+	devres_release_all(&pdev->dev);
+	device_del(&pdev->dev);
+	put_device(&pdev->dev);
+
+	if (pdev->bus != NULL && pdev->bus->self != NULL) {
 		kmem_free(pdev->bus->self, sizeof(*pdev->bus->self));
 	}
 	if (pdev->bus != NULL) {

@@ -33,6 +33,21 @@
 #define _LINUX_PM_H_
 
 /* Linux's <linux/pm.h> pulls these in; DRM headers rely on it.  */
+#include <linux/device_netbsd.h>
+#include <sys/stdbool.h>
+
+/*
+ * Per-device power-management state; NetBSD's pmf(9) does the work.
+ * Defined before the includes: <linux/device.h> embeds it, and some of
+ * them lead back there.
+ */
+struct dev_pm_info {
+	bool		is_prepared;
+	bool		is_suspended;
+	bool		runtime_auto;
+	int		runtime_status;
+};
+
 #include <linux/completion.h>
 #include <linux/mutex.h>
 #include <linux/spinlock.h>

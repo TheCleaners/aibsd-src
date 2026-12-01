@@ -2,6 +2,7 @@
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -32,6 +33,19 @@
 #ifndef _LINUX_DEVICE_H_
 #define _LINUX_DEVICE_H_
 
+/*
+ * Linux devices.  A struct device here is Linux's (see
+ * <linux/device_netbsd.h> for the name), with the fields Linux code
+ * uses, plus bsddev: the NetBSD device it stands for, if any (a PCI
+ * device's, say), or NULL for devices Linux code creates for itself (a
+ * DRM minor's, a connector's).  Lifetime is the embedded kobject's;
+ * managed resources (devm_*) are released when the device is, or when
+ * NetBSD glue detaches the driver (devres_release_all).  Modelled on
+ * FreeBSD's LinuxKPI.  See linux_device.c.
+ */
+
+#include <linux/device_netbsd.h>
+
 #include <sys/types.h>
 #include <sys/device.h>
 #include <sys/systm.h>
@@ -43,10 +57,13 @@
 #include <linux/atomic.h>
 #include <linux/cleanup.h>
 #include <linux/gfp.h>
+#include <linux/kobject.h>
 #include <linux/list.h>
 #include <linux/mutex.h>
 #include <linux/pm.h>
 #include <linux/module.h>
+#include <linux/spinlock.h>
+#include <linux/sysfs.h>
 
 /*
  * Linux code gets these through device.h's long include chains (e.g.
@@ -55,61 +72,228 @@
 #include <linux/seq_file.h>
 #include <linux/string.h>
 
-#define	dev_crit(DEV, FMT, ...)	do {					      \
-	if (DEV)							      \
-		aprint_error_dev((DEV), "critical: " FMT, ##__VA_ARGS__);     \
-	else								      \
-		aprint_error("critical: " FMT, ##__VA_ARGS__);		      \
-} while (0)
+struct bus_type;
+struct class;
+struct device_driver;
+struct device_node;
+struct fwnode_handle;
 
-#define	dev_err(DEV, FMT, ...)	do {					      \
-	if (DEV)							      \
-		aprint_error_dev((DEV), "error: " FMT, ##__VA_ARGS__);	      \
-	else								      \
-		aprint_error("error: " FMT, ##__VA_ARGS__);		      \
-} while (0)
+struct device_type {
+	const char			*name;
+	const struct attribute_group	**groups;
+	void				(*release)(struct device *);
+	const struct dev_pm_ops		*pm;
+};
 
+struct bus_type {
+	const char			*name;
+	const struct dev_pm_ops		*pm;
+};
 
-#define	dev_warn(DEV, FMT, ...)	do {					      \
-	if (DEV)							      \
-		aprint_normal_dev((DEV), "warn: " FMT, ##__VA_ARGS__);	      \
-	else								      \
-		aprint_normal("warn: " FMT, ##__VA_ARGS__);		      \
-} while (0)
-#define	dev_WARN	dev_warn
+struct device_driver {
+	const char			*name;
+	const struct bus_type		*bus;
+	struct module			*owner;
+	const struct dev_pm_ops		*pm;
+};
 
-#define	dev_notice(DEV, FMT, ...)	do {				      \
-	if (DEV)							      \
-		aprint_normal_dev((DEV), "notice: " FMT, ##__VA_ARGS__);      \
-	else								      \
-		aprint_normal("notice: " FMT, ##__VA_ARGS__);		      \
-} while (0)
+struct class {
+	const char			*name;
+	const struct attribute_group	**class_groups;
+	const struct attribute_group	**dev_groups;
+	void				(*class_release)(const struct class *);
+	void				(*dev_release)(struct device *);
+	const struct dev_pm_ops		*pm;
+};
 
-#define	dev_info(DEV, FMT, ...)	do {					      \
-	if (DEV)							      \
-		aprint_normal_dev((DEV), FMT, ##__VA_ARGS__);		      \
-	else								      \
-		aprint_normal(FMT, ##__VA_ARGS__);			      \
-} while (0)
+struct device_attribute {
+	struct attribute	attr;
+	ssize_t	(*show)(struct device *, struct device_attribute *, char *);
+	ssize_t	(*store)(struct device *, struct device_attribute *,
+		    const char *, size_t);
+};
 
-#define	dev_dbg(DEV, FMT, ...)	do {					      \
-	if (DEV)							      \
-		aprint_debug_dev((DEV), "debug: " FMT, ##__VA_ARGS__);	      \
-	else								      \
-		aprint_debug("debug: " FMT, ##__VA_ARGS__);		      \
-} while (0)
+#define	DEVICE_ATTR(_name, _mode, _show, _store)			      \
+	struct device_attribute dev_attr_##_name =			      \
+	    __ATTR(_name, _mode, _show, _store)
+#define	DEVICE_ATTR_RO(_name)						      \
+	struct device_attribute dev_attr_##_name = __ATTR_RO(_name)
+#define	DEVICE_ATTR_WO(_name)						      \
+	struct device_attribute dev_attr_##_name = __ATTR_WO(_name)
+#define	DEVICE_ATTR_RW(_name)						      \
+	struct device_attribute dev_attr_##_name = __ATTR_RW(_name)
+#define	DEVICE_ATTR_ADMIN_RO(_name)					      \
+	struct device_attribute dev_attr_##_name =			      \
+	    __ATTR_RO_MODE(_name, 0400)
+#define	DEVICE_ATTR_ADMIN_RW(_name)					      \
+	struct device_attribute dev_attr_##_name =			      \
+	    __ATTR_RW_MODE(_name, 0600)
 
-#define	dev_name	device_xname
-#define	get_device(x)	(x)
+struct device {
+	struct kobject			kobj;
+	struct device			*parent;
+	const char			*init_name;
+	const struct device_type	*type;
+	const struct bus_type		*bus;
+	struct device_driver		*driver;
+	void				*platform_data;
+	void				*driver_data;
+	struct dev_pm_info		power;
+	u64				*dma_mask;
+	u64				coherent_dma_mask;
+	struct device_node		*of_node;
+	struct fwnode_handle		*fwnode;
+	dev_t				devt;
+	const struct class		*class;
+	const struct attribute_group	**groups;
+	void				(*release)(struct device *);
 
-#define	DPM_FLAG_NEVER_SKIP	0
+	/* NetBSD */
+	device_t			bsddev;	/* NULL if Linux-only */
+	spinlock_t			devres_lock;
+	struct list_head		devres_head;
+};
 
-#define	dev_warn_ratelimited	dev_warn
+static inline struct device *
+kobj_to_dev(struct kobject *kobj)
+{
+
+	return container_of(kobj, struct device, kobj);
+}
+
+#define	dev_name		linux_dev_name
+#define	dev_set_name		linux_dev_set_name
+#define	dev_driver_string	linux_dev_driver_string
+#define	device_add		linux_device_add
+#define	device_del		linux_device_del
+#define	device_initialize	linux_device_initialize
+#define	device_register		linux_device_register
+#define	device_unregister	linux_device_unregister
+#define	get_device		linux_get_device
+#define	put_device		linux_put_device
+
+void	device_initialize(struct device *);
+int	device_add(struct device *);
+void	device_del(struct device *);
+int	device_register(struct device *);
+void	device_unregister(struct device *);
+struct device *
+	get_device(struct device *);
+void	put_device(struct device *);
+int	dev_set_name(struct device *, const char *, ...) __printflike(2, 3);
+const char *
+	dev_name(const struct device *);
+const char *
+	dev_driver_string(const struct device *);
+
+/* The NetBSD device dev stands for, or its nearest ancestor's.  */
+static inline device_t
+linux_device_bsddev(const struct device *dev)
+{
+
+	for (; dev != NULL; dev = dev->parent) {
+		if (dev->bsddev != NULL)
+			return dev->bsddev;
+	}
+	return NULL;
+}
+
+static inline bool
+device_is_registered(struct device *dev)
+{
+
+	return dev->kobj.state_in_sysfs;
+}
+
+static inline void *
+dev_get_drvdata(const struct device *dev)
+{
+
+	return dev->driver_data;
+}
+
+static inline void
+dev_set_drvdata(struct device *dev, void *data)
+{
+
+	dev->driver_data = data;
+}
 
 static inline void
 dev_pm_set_driver_flags(struct device *dev, uint32_t flags)
 {
 }
+
+static inline int
+device_create_file(struct device *dev, const struct device_attribute *attr)
+{
+	return 0;
+}
+
+static inline void
+device_remove_file(struct device *dev, const struct device_attribute *attr)
+{
+}
+
+static inline int
+device_add_group(struct device *dev, const struct attribute_group *grp)
+{
+	return 0;
+}
+
+static inline void
+device_remove_group(struct device *dev, const struct attribute_group *grp)
+{
+}
+
+static inline int
+device_add_groups(struct device *dev, const struct attribute_group **grps)
+{
+	return 0;
+}
+
+static inline void
+device_remove_groups(struct device *dev,
+    const struct attribute_group **grps)
+{
+}
+
+/*
+ * Messages: prefixed with the device's name, at the NetBSD message
+ * level that matches the Linux one.
+ */
+#define	linux_dev_printf	linux_linux_dev_printf
+enum linux_dev_level {
+	LINUX_DEV_DEBUG,
+	LINUX_DEV_INFO,
+	LINUX_DEV_NOTICE,
+	LINUX_DEV_WARN,
+	LINUX_DEV_ERR,
+	LINUX_DEV_CRIT,
+};
+void	linux_dev_printf(enum linux_dev_level, const struct device *,
+	    const char *, ...) __printflike(3, 4);
+
+#define	dev_crit(DEV, FMT, ...)						      \
+	linux_dev_printf(LINUX_DEV_CRIT, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_err(DEV, FMT, ...)						      \
+	linux_dev_printf(LINUX_DEV_ERR, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_warn(DEV, FMT, ...)						      \
+	linux_dev_printf(LINUX_DEV_WARN, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_WARN	dev_warn
+#define	dev_notice(DEV, FMT, ...)					      \
+	linux_dev_printf(LINUX_DEV_NOTICE, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_info(DEV, FMT, ...)						      \
+	linux_dev_printf(LINUX_DEV_INFO, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_dbg(DEV, FMT, ...)						      \
+	linux_dev_printf(LINUX_DEV_DEBUG, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_printk(LEVEL, DEV, FMT, ...)				      \
+	linux_dev_printf(LINUX_DEV_INFO, (DEV), FMT, ##__VA_ARGS__)
+
+#define	dev_warn_ratelimited	dev_warn
+#define	dev_err_ratelimited	dev_err
+#define	dev_info_ratelimited	dev_info
+#define	dev_dbg_ratelimited	dev_dbg
 
 /* Print at most once per call site.  */
 #define	__dev_once(PRINT, DEV, FMT, ...)	do {			      \
@@ -123,11 +307,78 @@ dev_pm_set_driver_flags(struct device *dev, uint32_t flags)
 #define	dev_warn_once(DEV, FMT, ...)	__dev_once(dev_warn, DEV, FMT, ##__VA_ARGS__)
 #define	dev_info_once(DEV, FMT, ...)	__dev_once(dev_info, DEV, FMT, ##__VA_ARGS__)
 
-/* Name of the driver bound to DEV, e.g. for log prefixes.  */
-static inline const char *
-dev_driver_string(const struct device *dev)
+/* Log ERR at error level unless it is -EPROBE_DEFER; return it.  */
+#define	dev_err_probe(DEV, ERR, FMT, ...)	({			      \
+	int __dep_err = (ERR);						      \
+	if (__dep_err != -EPROBE_DEFER)					      \
+		dev_err((DEV), FMT, ##__VA_ARGS__);			      \
+	__dep_err;							      \
+})
+
+#define	DPM_FLAG_NEVER_SKIP	0
+
+/*
+ * Managed resources (devres): released, in reverse order of
+ * acquisition, when the device is released or devres_release_all is
+ * called (by NetBSD glue when it detaches the driver).
+ */
+#define	devres_add		linux_devres_add
+#define	devres_alloc		linux_devres_alloc
+#define	devres_destroy		linux_devres_destroy
+#define	devres_find		linux_devres_find
+#define	devres_free		linux_devres_free
+#define	devres_release_all	linux_devres_release_all
+#define	devres_remove		linux_devres_remove
+#define	devm_add_action		linux_devm_add_action
+#define	devm_add_action_or_reset linux_devm_add_action_or_reset
+#define	devm_kfree		linux_devm_kfree
+#define	devm_kmalloc		linux_devm_kmalloc
+#define	devm_kstrdup		linux_devm_kstrdup
+#define	devm_release_action	linux_devm_release_action
+#define	devm_remove_action	linux_devm_remove_action
+
+typedef void (*dr_release_t)(struct device *, void *);
+typedef int (*dr_match_t)(struct device *, void *, void *);
+
+void	*devres_alloc(dr_release_t, size_t, gfp_t);
+void	devres_free(void *);
+void	devres_add(struct device *, void *);
+void	*devres_find(struct device *, dr_release_t, dr_match_t, void *);
+void	*devres_remove(struct device *, dr_release_t, dr_match_t, void *);
+int	devres_destroy(struct device *, dr_release_t, dr_match_t, void *);
+void	devres_release_all(struct device *);
+
+int	devm_add_action(struct device *, void (*)(void *), void *);
+int	devm_add_action_or_reset(struct device *, void (*)(void *), void *);
+void	devm_remove_action(struct device *, void (*)(void *), void *);
+void	devm_release_action(struct device *, void (*)(void *), void *);
+
+void	*devm_kmalloc(struct device *, size_t, gfp_t);
+void	devm_kfree(struct device *, const void *);
+char	*devm_kstrdup(struct device *, const char *, gfp_t);
+
+static inline void *
+devm_kzalloc(struct device *dev, size_t size, gfp_t gfp)
 {
-	return device_cfdriver(__UNCONST(dev))->cd_name;
+
+	return devm_kmalloc(dev, size, gfp | __GFP_ZERO);
+}
+
+static inline void *
+devm_kmalloc_array(struct device *dev, size_t n, size_t size, gfp_t gfp)
+{
+	size_t bytes;
+
+	if (__builtin_mul_overflow(n, size, &bytes))
+		return NULL;
+	return devm_kmalloc(dev, bytes, gfp);
+}
+
+static inline void *
+devm_kcalloc(struct device *dev, size_t n, size_t size, gfp_t gfp)
+{
+
+	return devm_kmalloc_array(dev, n, size, gfp | __GFP_ZERO);
 }
 
 #endif  /* _LINUX_DEVICE_H_ */

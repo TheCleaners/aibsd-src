@@ -22,6 +22,8 @@ CPPFLAGS+=	-D__KERNEL__
 
 # Like Kbuild: compiler attributes available everywhere without includes.
 CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/compiler_types.h
+# Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
+CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/device_netbsd.h
 
 .if ${MACHINE_ARCH} == "i386"
 CPPFLAGS+=	-DCONFIG_X86

@@ -33,6 +33,7 @@
 #define _LINUX_PCI_H_
 
 #ifdef _KERNEL_OPT
+#include <linux/device_netbsd.h>
 #include "acpica.h"
 #endif
 
@@ -170,7 +171,6 @@ struct pci_dev {
 	bus_size_t		pd_rom_found_size;
 	void			*pd_rom_vaddr;
 	device_t		pd_dev;
-	void			*pd_drvdata;
 	struct {
 		pcireg_t		type;
 		bus_addr_t		addr;
@@ -187,6 +187,8 @@ struct pci_dev {
 	unsigned		pd_enablecnt;
 
 	/* Linx API only below */
+	struct device		dev;	/* Linux's; dev.bsddev == pd_dev */
+	u64			dma_mask;
 	struct pci_bus		*bus;
 	uint32_t		devfn;
 	uint16_t		vendor;
@@ -398,13 +400,16 @@ unsigned	pcie_bandwidth_available(struct pci_dev *dev,
 					 enum pci_bus_speed *speed,
 					 enum pcie_link_width *width);
 
-static inline bool
-dev_is_pci(struct device *dev)
-{
-	struct device *parent = device_parent(dev);
+extern const struct bus_type linux_pci_bus_type;
 
-	return parent && device_is_a(parent, "pci");
+static inline bool
+dev_is_pci(const struct device *dev)
+{
+
+	return dev != NULL && dev->bus == &linux_pci_bus_type;
 }
+
+#define	to_pci_dev(DEV)	container_of((DEV), struct pci_dev, dev)
 
 static inline int
 pci_enable_atomic_ops_to_root(struct pci_dev *dev, uint32_t cap_mask)
