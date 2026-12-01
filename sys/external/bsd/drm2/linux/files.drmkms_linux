@@ -17,6 +17,8 @@ file	external/bsd/drm2/linux/linux_dma_fence.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_fence_array.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_fence_chain.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_fence_unwrap.c	drmkms_linux
+file	external/bsd/drm2/linux/linux_mempool.c		drmkms_linux
+file	external/bsd/drm2/linux/linux_x86.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_resv.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dmi.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_file.c		drmkms_linux

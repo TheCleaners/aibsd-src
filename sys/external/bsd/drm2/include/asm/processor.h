@@ -43,18 +43,37 @@
 #include <x86/specialreg.h>
 
 /*
- * The boot CPU's identification.  Only the family (x86) is provided;
- * Linux code tests it to tell 386-class CPUs (family 3), which lack
- * per-page cache control, from later ones.
+ * CPU identification, as Linux keeps it: vendor (X86_VENDOR_*), family,
+ * model, stepping, and the three packed as x86_vfm (<asm/intel-family.h>).
+ * Drivers use it for quirks.  Filled from the boot CPU when the compat
+ * layer initializes; all CPUs are taken to be the same.
  */
 struct cpuinfo_x86 {
-	uint8_t	x86;		/* family */
+	uint8_t		x86;		/* family */
+	uint8_t		x86_vendor;
+	uint8_t		x86_model;
+	uint8_t		x86_stepping;
+	uint32_t	x86_vfm;
 };
 
-#define	boot_cpu_data							      \
-	((const struct cpuinfo_x86) {					      \
-		.x86 = CPUID_TO_FAMILY(cpu_info_primary.ci_signature),	      \
-	})
+#define	X86_VENDOR_INTEL	0
+#define	X86_VENDOR_CYRIX	1
+#define	X86_VENDOR_AMD		2
+#define	X86_VENDOR_UMC		3
+#define	X86_VENDOR_CENTAUR	5
+#define	X86_VENDOR_TRANSMETA	7
+#define	X86_VENDOR_NSC		8
+#define	X86_VENDOR_HYGON	9
+#define	X86_VENDOR_ZHAOXIN	10
+#define	X86_VENDOR_VORTEX	11
+#define	X86_VENDOR_UNKNOWN	0xff
+
+#define	boot_cpu_data		linux_boot_cpu_data
+#define	cpu_data(cpu)		((void)(cpu), linux_boot_cpu_data)
+
+extern struct cpuinfo_x86	linux_boot_cpu_data;
+
+void	linux_x86_init(void);
 
 static inline void
 clflushopt(void *p)

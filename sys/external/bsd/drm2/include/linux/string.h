@@ -308,4 +308,28 @@ mem_is_zero(const void *s, size_t n)
 	memcpy((dest), __stm_src, strnlen(__stm_src, __stm_size));	      \
 } while (0)
 
+/* First occurrence of needle in the first len bytes of haystack.  */
+static inline char *
+strnstr(const char *haystack, const char *needle, size_t len)
+{
+	size_t n = strlen(needle);
+
+	if (n == 0)
+		return __UNCONST(haystack);
+	for (; len >= n && *haystack != '\0'; haystack++, len--) {
+		if (memcmp(haystack, needle, n) == 0)
+			return __UNCONST(haystack);
+	}
+	return NULL;
+}
+
+/* str past its leading white space.  */
+static inline char *
+skip_spaces(const char *str)
+{
+	while (*str == ' ' || (*str >= '\t' && *str <= '\r'))
+		str++;
+	return __UNCONST(str);
+}
+
 #endif  /* _LINUX_STRING_H_ */

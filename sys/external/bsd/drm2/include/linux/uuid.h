@@ -32,6 +32,11 @@
 #ifndef _LINUX_UUID_H_
 #define _LINUX_UUID_H_
 
+#include <sys/types.h>
+#include <sys/cprng.h>
+#include <sys/stdbool.h>
+#include <sys/systm.h>
+
 typedef struct {
 	unsigned char guid_bytes[16];
 } guid_t;
@@ -86,6 +91,50 @@ uuid_is_valid(const char uuid[static 36])
 	}
 
 	return 1;
+}
+
+#define	UUID_SIZE	16
+
+static inline void
+guid_copy(guid_t *dst, const guid_t *src)
+{
+	memcpy(dst, src, sizeof(*dst));
+}
+
+static inline bool
+guid_equal(const guid_t *a, const guid_t *b)
+{
+	return memcmp(a, b, sizeof(*a)) == 0;
+}
+
+static inline bool
+guid_is_null(const guid_t *g)
+{
+	static const guid_t null_guid;
+
+	return guid_equal(g, &null_guid);
+}
+
+/* To and from 16 bytes in memory.  */
+static inline void
+import_guid(guid_t *dst, const uint8_t *src)
+{
+	memcpy(dst, src, sizeof(*dst));
+}
+
+static inline void
+export_guid(uint8_t *dst, const guid_t *src)
+{
+	memcpy(dst, src, sizeof(*src));
+}
+
+/* A random GUID (version 4, RFC 4122 variant).  */
+static inline void
+guid_gen(guid_t *g)
+{
+	cprng_strong(kern_cprng, g->guid_bytes, sizeof(g->guid_bytes), 0);
+	g->guid_bytes[7] = (g->guid_bytes[7] & 0x0f) | 0x40;
+	g->guid_bytes[8] = (g->guid_bytes[8] & 0x3f) | 0x80;
 }
 
 #endif  /* _LINUX_UUID_H_ */

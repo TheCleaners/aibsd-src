@@ -109,4 +109,19 @@ __struct_size(size_t basesize, size_t elemsize, size_t nelem)
 #define	range_end_overflows_t(type, start, size, max)			      \
 	range_end_overflows((type)(start), (type)(size), (type)(max))
 
+/* a * b, saturating at SIZE_MAX.  */
+static inline size_t
+size_mul(size_t a, size_t b)
+{
+	size_t p;
+
+	if (__builtin_mul_overflow(a, b, &p))
+		return SIZE_MAX;
+	return p;
+}
+
+/* Arithmetic meant to wrap around.  */
+#define	wrapping_add(T, a, b)	((T)((T)(a) + (T)(b)))
+#define	wrapping_sub(T, a, b)	((T)((T)(a) - (T)(b)))
+
 #endif  /* _LINUX_OVERFLOW_H_ */

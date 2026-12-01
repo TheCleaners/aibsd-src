@@ -321,4 +321,7 @@ ksize(const void *p)
 #define	kstrdup_const(s, gfp)	kstrdup((s), (gfp))
 #define	kfree_const(p)		kfree(p)
 
+/* kmalloc(0) returns NULL here, so this is a null test.  */
+#define	ZERO_OR_NULL_PTR(p)	((p) == NULL)
+
 #endif  /* _LINUX_SLAB_H_ */

@@ -291,6 +291,16 @@ void	linux_dev_printf(enum linux_dev_level, const struct device *,
 #define	dev_warn(DEV, FMT, ...)						      \
 	linux_dev_printf(LINUX_DEV_WARN, (DEV), FMT, ##__VA_ARGS__)
 #define	dev_WARN	dev_warn
+#define	dev_WARN_ONCE(DEV, COND, FMT, ...)	({			      \
+	bool __dwo_cond = (COND);					      \
+	if (__predict_false(__dwo_cond))				      \
+		dev_warn_once((DEV), FMT, ##__VA_ARGS__);		      \
+	__dwo_cond;							      \
+})
+#define	dev_emerg(DEV, FMT, ...)					      \
+	linux_dev_printf(LINUX_DEV_CRIT, (DEV), FMT, ##__VA_ARGS__)
+#define	dev_alert(DEV, FMT, ...)					      \
+	linux_dev_printf(LINUX_DEV_CRIT, (DEV), FMT, ##__VA_ARGS__)
 #define	dev_notice(DEV, FMT, ...)					      \
 	linux_dev_printf(LINUX_DEV_NOTICE, (DEV), FMT, ##__VA_ARGS__)
 #define	dev_info(DEV, FMT, ...)						      \
@@ -316,6 +326,8 @@ void	linux_dev_printf(enum linux_dev_level, const struct device *,
 #define	dev_err_once(DEV, FMT, ...)	__dev_once(dev_err, DEV, FMT, ##__VA_ARGS__)
 #define	dev_warn_once(DEV, FMT, ...)	__dev_once(dev_warn, DEV, FMT, ##__VA_ARGS__)
 #define	dev_info_once(DEV, FMT, ...)	__dev_once(dev_info, DEV, FMT, ##__VA_ARGS__)
+#define	dev_dbg_once(DEV, FMT, ...)	__dev_once(dev_dbg, DEV, FMT, ##__VA_ARGS__)
+#define	dev_notice_once(DEV, FMT, ...)	__dev_once(dev_notice, DEV, FMT, ##__VA_ARGS__)
 
 /* Log ERR at error level unless it is -EPROBE_DEFER; return it.  */
 #define	dev_err_probe(DEV, ERR, FMT, ...)	({			      \

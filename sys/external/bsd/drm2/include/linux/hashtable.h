@@ -60,6 +60,7 @@ __hash_empty(struct hlist_head *hash, unsigned n)
 	return true;
 }
 
+#define	HASH_SIZE(h)		__arraycount(h)
 #define	hash_init(h)		__hash_init((h), __arraycount(h))
 #define	hash_add(h, n, k)	hlist_add_head(n, &(h)[(k) % __arraycount(h)])
 #define	hash_del(n)		hlist_del_init(n)

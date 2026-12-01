@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <sys/once.h>
 #endif
 
+#include <asm/processor.h>
 #include <linux/atomic.h>
 #include <linux/dma-fence.h>
 #include <linux/highmem.h>
@@ -64,6 +65,10 @@ linux_init(void)
 
 	/* Statically defined objects first: any code may use them.  */
 	LINUX_STATIC_INIT_RUN();
+
+#if defined(__i386__) || defined(__x86_64__)
+	linux_x86_init();
+#endif
 
 	error = linux_idr_module_init();
 	if (error) {

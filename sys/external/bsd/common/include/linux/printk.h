@@ -34,6 +34,7 @@
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/reboot.h>
 #include <linux/export.h>
 
 #define	printk		printf
@@ -47,6 +48,15 @@
 #define	pr_warn		printf	/* XXX */
 #define	pr_warn_once	printf	/* XXX */
 #define	pr_notice	printf	/* XXX */
+#define	pr_crit		printf	/* XXX */
+#define	pr_emerg	printf	/* XXX */
+#define	pr_alert	printf	/* XXX */
+#define	pr_err_once	printf	/* XXX */
+#define	pr_err_ratelimited	printf	/* XXX */
+#define	pr_warn_ratelimited	printf	/* XXX */
+#define	pr_notice_ratelimited	printf	/* XXX */
+#define	printk_ratelimited	printf	/* XXX */
+#define	pr_debug_ratelimited	aprint_debug
 #define	pr_debug	aprint_debug
 #define	KERN_EMERG	"emerg: "
 #define	KERN_ALERT	"alert: "
@@ -145,5 +155,13 @@ print_hex_dump(const char *level, const char *prefix, int prefix_type,
 		buf_size -= n;
 	}
 }
+
+/* Debug dumps: shown only in debug boots, like pr_debug.  */
+#define	print_hex_dump_debug(prefix, type, rowsize, groupsize, buf, len, ascii) \
+	do {								      \
+		if (__predict_false(boothowto & AB_DEBUG))		      \
+			print_hex_dump(KERN_DEBUG, (prefix), (type),	      \
+			    (rowsize), (groupsize), (buf), (len), (ascii));   \
+	} while (0)
 
 #endif  /* _LINUX_PRINTK_H_ */

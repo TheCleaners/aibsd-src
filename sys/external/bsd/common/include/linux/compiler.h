@@ -53,6 +53,22 @@
 #define	__always_unused	__unused
 #define	__maybe_unused	__unused
 #define	noinline	__noinline
+#define	noinline_for_stack	noinline
+
+/*
+ * __counted_by(member): the flexible array's length is in member, for
+ * bounds checking where the compiler supports it (GCC 15, Clang 18).
+ */
+#if __has_attribute(__counted_by__)
+#define	__counted_by(member)	__attribute__((__counted_by__(member)))
+#else
+#define	__counted_by(member)
+#endif
+#define	__counted_by_le(member)
+#define	__counted_by_be(member)
+
+/* Make the compiler forget what it knows about VAR's value.  */
+#define	OPTIMIZER_HIDE_VAR(var)	__asm__ ("" : "=r" (var) : "0" (var))
 
 /*
  * Linux's __always_inline includes the inline keyword; NetBSD's is the

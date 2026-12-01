@@ -36,12 +36,16 @@
 #include <sys/types.h>
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/reboot.h>
 
 #include <lib/libkern/libkern.h>
 
 #include <asm/byteorder.h>
 #include <asm/div64.h>
 
+#include <linux/math64.h>
+#include <linux/build_bug.h>
+#include <linux/wordpart.h>
 #include <linux/bitops.h>
 #include <linux/compiler.h>
 #include <linux/log2.h>
@@ -138,15 +142,6 @@
 #define	IS_ALIGNED(X, N)	(((X) & ((N) - 1)) == 0)
 
 #define	ALIGN_DOWN(X, N)	round_down(X, N)
-
-/*
- * These select 32-bit halves of what may be 32- or 64-bit quantities,
- * for which straight 32-bit shifts may be undefined behaviour (and do
- * the wrong thing on most machines: return the input unshifted by
- * ignoring the upper bits of the shift count).
- */
-#define	upper_32_bits(X)	((uint32_t) (((X) >> 16) >> 16))
-#define	lower_32_bits(X)	((uint32_t) ((X) & 0xffffffffUL))
 
 #define	ARRAY_SIZE(ARRAY)	__arraycount(ARRAY)
 
@@ -338,5 +333,44 @@ sprintf(char *buf, const char *fmt, ...)
 
 /* uid reported where a real one cannot be represented.  */
 #define	overflowuid		((uid_t)65534)
+
+/* Unsigned minimum and maximum, for mixed-signedness arguments.  */
+#define	umin(x, y)	((unsigned long long)(x) < (unsigned long long)(y) ? (x) : (y))
+#define	umax(x, y)	((unsigned long long)(x) > (unsigned long long)(y) ? (x) : (y))
+
+/* The smaller of x and y, ignoring a zero.  */
+#define	min_not_zero(x, y)	({					      \
+	__typeof__(x) __mnz_x = (x);					      \
+	__typeof__(y) __mnz_y = (y);					      \
+	__mnz_x == 0 ? __mnz_y : (__mnz_y == 0 ? __mnz_x : min(__mnz_x, __mnz_y)); \
+})
+
+/* A system that cannot go on: reboot now.  */
+#define	emergency_restart()	cpu_reboot(RB_AUTOBOOT | RB_NOSYNC, NULL)
+
+/* What the system is doing: running, or shutting down.  */
+enum system_states {
+	SYSTEM_BOOTING,
+	SYSTEM_SCHEDULING,
+	SYSTEM_FREEING_INITMEM,
+	SYSTEM_RUNNING,
+	SYSTEM_HALT,
+	SYSTEM_POWER_OFF,
+	SYSTEM_RESTART,
+	SYSTEM_SUSPEND,
+};
+#define	system_state	(doing_shutdown ? SYSTEM_POWER_OFF : SYSTEM_RUNNING)
+
+/*
+ * Taints: Linux marks the kernel when something happened that makes
+ * later bugs suspect.  Not recorded here.
+ */
+#define	TAINT_CPU_OUT_OF_SPEC	2
+#define	TAINT_SOFTLOCKUP	14
+#define	LOCKDEP_STILL_OK	0
+#define	LOCKDEP_NOW_UNRELIABLE	1
+#define	add_taint(flag, lockdep)	((void)(flag), (void)(lockdep))
+
+#define	MILLIDEGREE_PER_DEGREE	1000
 
 #endif  /* _LINUX_KERNEL_H_ */

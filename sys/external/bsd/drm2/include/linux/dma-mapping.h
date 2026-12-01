@@ -48,23 +48,13 @@
 
 #include <machine/limits.h>
 
+#include <linux/dma-direction.h>
 #include <linux/scatterlist.h>
 #include <linux/types.h>
 
 struct device;
 struct page;
 
-enum dma_data_direction {
-	DMA_BIDIRECTIONAL	= 0,
-	DMA_TO_DEVICE		= 1,
-	DMA_FROM_DEVICE		= 2,
-	DMA_NONE		= 3,
-
-	PCI_DMA_NONE		= DMA_NONE,
-	PCI_TO_DEVICE		= DMA_TO_DEVICE,
-	PCI_FROM_DEVICE		= DMA_FROM_DEVICE,
-	PCI_DMA_BIDIRECTIONAL	= DMA_BIDIRECTIONAL,
-};
 
 #define	DMA_ATTR_WEAK_ORDERING		__BIT(1)
 #define	DMA_ATTR_WRITE_COMBINE		__BIT(2)

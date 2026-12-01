@@ -484,4 +484,32 @@ hlist_add_head_rcu(struct hlist_node *node, struct hlist_head *head)
 			hlist_entry(hlist_next_rcu(&(VAR)->FIELD),	      \
 			    typeof(*(VAR)), FIELD)))
 
+#define	list_for_each_prev_safe(pos, n, head)				      \
+	for ((pos) = (head)->prev, (n) = (pos)->prev;			      \
+	     (pos) != (head);						      \
+	     (pos) = (n), (n) = (pos)->prev)
+
+static inline bool
+list_is_head(const struct list_head *list, const struct list_head *head)
+{
+	return list == head;
+}
+
+/* Rotate head's list so that list is first.  */
+static inline void
+list_rotate_to_front(struct list_head *list, struct list_head *head)
+{
+	list_move_tail(head, list);
+}
+
+/* Move old's whole list to new, leaving old empty (writers only).  */
+static inline void
+hlist_move_list(struct hlist_head *old, struct hlist_head *new)
+{
+	new->plh_first = old->plh_first;
+	if (new->plh_first != NULL)
+		new->plh_first->ple_prevp = &new->plh_first;
+	old->plh_first = NULL;
+}
+
 #endif  /* _LINUX_LIST_H_ */

@@ -46,8 +46,9 @@ void	__linux_build_bug_failed(void)
 		__linux_build_bug_failed();				      \
 } while (0)
 
-/* Required to be constant _and_ true.  XXX Should take optional message.  */
-#define	static_assert(EXPR)		CTASSERT(EXPR)
+/* Required to be constant _and_ true; optional message.  */
+#define	static_assert(EXPR, ...)	__linux_static_assert(EXPR, ##__VA_ARGS__, #EXPR)
+#define	__linux_static_assert(EXPR, MSG, ...)	_Static_assert(EXPR, MSG)
 
 #define	BUILD_BUG()			do {} while (0)
 #define	BUILD_BUG_ON_MSG(EXPR,MSG)	BUILD_BUG_ON(EXPR)
