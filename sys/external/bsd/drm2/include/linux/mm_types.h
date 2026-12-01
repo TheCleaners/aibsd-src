@@ -37,11 +37,67 @@
 #include <uvm/uvm_page.h>	/* XXX don't expose this */
 
 #include <linux/completion.h>
+#include <linux/types.h>
 #include <linux/rwsem.h>
 
+struct address_space;
+
+/*
+ * struct page is a struct vm_page: pages[i] and &vm_pages[i] are the
+ * same memory, so container_of works both ways and arrays of pages
+ * index as arrays of vm_pages.
+ *
+ * Linux code also uses a few struct page fields of its own while a
+ * driver owns the page (a page from alloc_pages: no object, no anon).
+ * They overlay vm_page fields that UVM does not read for such a page:
+ *
+ *	lru	 pageq -- used by the free lists and by uvm_pglistalloc's
+ *		 result list, neither of which holds an allocated page.
+ *	mapping	 loan_count and wire_count -- read only for pages of
+ *		 objects and anons, and by uvm_pagefree.  A non-zero
+ *		 value makes the page look wired, which it is.
+ *	private	 offset -- meaningful only with an object.
+ *
+ * Not pdqueue: a page freed from a paging queue is unlinked later, when
+ * its CPU's batch of page-daemon intents is processed, so it can still
+ * be on a queue when it is allocated again.  The page daemon owns
+ * pdqueue (and pqflags) for every page, always.
+ *
+ * __free_pages clears the overlaid fields before UVM gets the page
+ * back.  vm_page does not grow.
+ */
 struct page {
-	struct vm_page p_vmp;
+	union {
+		struct vm_page	p_vmp;
+		struct {
+			struct list_head lru;
+			char	__p_pad0[offsetof(struct vm_page, loan_count) -
+				    sizeof(struct list_head)];
+			struct address_space *mapping;
+			char	__p_pad1[offsetof(struct vm_page, offset) -
+				    offsetof(struct vm_page, loan_count) -
+				    sizeof(struct address_space *)];
+			unsigned long private;
+		};
+	};
 };
+
+__CTASSERT(sizeof(struct page) == sizeof(struct vm_page));
+__CTASSERT(offsetof(struct page, lru) == offsetof(struct vm_page, pageq));
+__CTASSERT(sizeof(struct list_head) <=
+    sizeof(((struct vm_page *)0)->pageq));
+__CTASSERT(offsetof(struct page, mapping) ==
+    offsetof(struct vm_page, loan_count));
+__CTASSERT(offsetof(struct vm_page, wire_count) ==
+    offsetof(struct vm_page, loan_count) + sizeof(uint32_t));
+__CTASSERT(offsetof(struct page, mapping) + sizeof(void *) ==
+    offsetof(struct vm_page, wire_count) + sizeof(uint32_t));
+__CTASSERT(offsetof(struct page, private) ==
+    offsetof(struct vm_page, offset));
+__CTASSERT(sizeof(unsigned long) <= sizeof(voff_t));
+
+#define	page_private(p)		((p)->private)
+#define	set_page_private(p, v)	((void)((p)->private = (v)))
 
 typedef unsigned pgprot_t;
 

@@ -88,6 +88,33 @@ typedef int gfp_t;
 
 struct page;
 
+/*
+ * Pages: alloc_pages(gfp, order) returns 2^order physically contiguous
+ * pages, aligned to their size, as Linux's buddy allocator does.
+ * __GFP_DMA32 keeps them below 4GB, __GFP_ZERO zeroes them,
+ * __GFP_HIGH may use UVM's reserve.  Implemented in linux_page.c
+ * (drmkms_linux).
+ */
+#define	PAGE_ALLOC_COSTLY_ORDER	3
+#define	MAX_PAGE_ORDER		10
+
+#define	alloc_pages		linux_alloc_pages
+#define	__free_pages		linux___free_pages
+#define	__get_free_pages	linux___get_free_pages
+#define	free_pages		linux_free_pages
+
+struct page *	alloc_pages(gfp_t, unsigned int);
+void		__free_pages(struct page *, unsigned int);
+unsigned long	__get_free_pages(gfp_t, unsigned int);
+void		free_pages(unsigned long, unsigned int);
+
+#define	alloc_page(gfp)			alloc_pages((gfp), 0)
+#define	alloc_pages_node(nid, gfp, order)	alloc_pages((gfp), (order))
+#define	__free_page(page)		__free_pages((page), 0)
+#define	__get_free_page(gfp)		__get_free_pages((gfp), 0)
+#define	get_zeroed_page(gfp)		__get_free_pages((gfp) | __GFP_ZERO, 0)
+#define	free_page(addr)			free_pages((addr), 0)
+
 static inline bool
 gfpflags_allow_blocking(gfp_t gfp)
 {

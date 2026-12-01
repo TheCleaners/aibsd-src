@@ -36,6 +36,8 @@
 
 #include <sys/bus.h>
 
+#include <linux/io.h>
+
 #define	bus_space_io_mapping_init_wc	linux_bus_space_io_mapping_init_wc
 #define	bus_space_io_mapping_create_wc	linux_bus_space_io_mapping_create_wc
 #define	io_mapping_fini			linux_io_mapping_fini
@@ -66,5 +68,25 @@ void io_mapping_unmap(struct io_mapping *, void *, bus_size_t);
 
 void *io_mapping_map_atomic_wc(struct io_mapping *, bus_addr_t);
 void io_mapping_unmap_atomic(struct io_mapping *, void *);
+
+/*
+ * Short-lived, thread-local mapping of one page, unmapped by address
+ * alone: a one-page ioremap_wc (bus addresses are physical where this
+ * is used).  Nestable, unlike the atomic mapping; may allocate KVA.
+ */
+static inline void *
+io_mapping_map_local_wc(struct io_mapping *mapping, unsigned long offset)
+{
+
+	KASSERT(offset <= mapping->size - PAGE_SIZE);
+	return __UNVOLATILE(ioremap_wc(mapping->base + offset, PAGE_SIZE));
+}
+
+static inline void
+io_mapping_unmap_local(void *vaddr)
+{
+
+	iounmap(vaddr);
+}
 
 #endif  /* _LINUX_IO_MAPPING_H_ */

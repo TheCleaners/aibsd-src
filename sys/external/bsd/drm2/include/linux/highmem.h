@@ -41,6 +41,9 @@
 #include <linux/mm.h>
 #include <linux/mm_types.h>
 
+#include <asm/page.h>
+#include <asm/pgtable.h>
+
 /* XXX Make the nm output a little more greppable...  */
 #define	kmap(p)			linux_kmap(p)
 #define	kmap_atomic(p)		linux_kmap_atomic(p)
@@ -58,5 +61,87 @@ void	kunmap_atomic(void *);
 
 void *	kmap(struct page *);
 void	kunmap(struct page *);
+
+/* 64-bit kernels have no high memory: every page has a direct mapping.  */
+#define	PageHighMem(page)	false
+
+/*
+ * kmap_local_page: a short-lived mapping, valid in this thread.  It is
+ * the direct map wherever there is one (amd64, aarch64), which already
+ * has the page's cache mode; elsewhere it falls back to kmap_atomic,
+ * which does not nest.
+ */
+static inline void *
+kmap_local_page(struct page *page)
+{
+	void *va = page_address(page);
+
+	return va != NULL ? va : kmap_atomic(page);
+}
+
+static inline void *
+kmap_local_page_prot(struct page *page, pgprot_t prot __unused)
+{
+	return kmap_local_page(page);
+}
+
+/* Any address inside the mapped page will do, as on Linux.  */
+static inline void
+kunmap_local(const void *addr)
+{
+	vaddr_t va = trunc_page((vaddr_t)addr);
+	struct page *page = virt_to_page((const void *)va);
+
+	if (page == NULL || page_address(page) != (void *)va)
+		kunmap_atomic((void *)va);
+}
+
+/* From the panic handler: only if no lock or mapping is needed.  */
+static inline void *
+kmap_local_page_try_from_panic(struct page *page)
+{
+	return page_address(page);
+}
+
+static inline void
+copy_highpage(struct page *to, struct page *from)
+{
+	char *dst = kmap_local_page(to);
+	char *src = kmap_local_page(from);
+
+	memcpy(dst, src, PAGE_SIZE);
+	kunmap_local(src);
+	kunmap_local(dst);
+}
+
+static inline void
+clear_highpage(struct page *page)
+{
+	char *va = kmap_local_page(page);
+
+	memset(va, 0, PAGE_SIZE);
+	kunmap_local(va);
+}
+
+static inline void
+memcpy_from_page(char *to, struct page *page, size_t offset, size_t len)
+{
+	char *from = kmap_local_page(page);
+
+	KASSERT(offset + len <= PAGE_SIZE);
+	memcpy(to, from + offset, len);
+	kunmap_local(from);
+}
+
+static inline void
+memcpy_to_page(struct page *page, size_t offset, const char *from,
+    size_t len)
+{
+	char *to = kmap_local_page(page);
+
+	KASSERT(offset + len <= PAGE_SIZE);
+	memcpy(to + offset, from, len);
+	kunmap_local(to);
+}
 
 #endif  /* _LINUX_HIGHMEM_H_ */

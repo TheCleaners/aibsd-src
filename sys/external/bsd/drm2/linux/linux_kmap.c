@@ -110,6 +110,20 @@ static const rb_tree_ops_t linux_kmap_entry_ops = {
 	.rbto_context = NULL,
 };
 
+/*
+ * A temporary mapping must have the page's cache mode (pmap cache
+ * attributes), or it would be a differently-cached alias.
+ */
+static u_int
+linux_kmap_cacheflags(struct page *page)
+{
+#ifdef __HAVE_PMAP_CACHEATTR
+	return pmap_page_cacheattr(&page->p_vmp);
+#else
+	return 0;
+#endif
+}
+
 int
 linux_kmap_init(void)
 {
@@ -163,7 +177,8 @@ kmap_atomic(struct page *page)
 	KASSERT(linux_kmap_atomic_vaddr != 0);
 	KASSERT(!pmap_extract(pmap_kernel(), linux_kmap_atomic_vaddr, NULL));
 	vaddr = linux_kmap_atomic_vaddr;
-	pmap_kenter_pa(vaddr, paddr, (VM_PROT_READ | VM_PROT_WRITE), 0);
+	pmap_kenter_pa(vaddr, paddr, (VM_PROT_READ | VM_PROT_WRITE),
+	    linux_kmap_cacheflags(page));
 	pmap_update(pmap_kernel());
 
 #ifdef __HAVE_MM_MD_DIRECT_MAPPED_PHYS
@@ -231,7 +246,8 @@ kmap(struct page *page)
 	mutex_exit(&linux_kmap_lock);
 
 	KASSERT(!pmap_extract(pmap_kernel(), vaddr, NULL));
-	pmap_kenter_pa(vaddr, paddr, (VM_PROT_READ | VM_PROT_WRITE), 0);
+	pmap_kenter_pa(vaddr, paddr, (VM_PROT_READ | VM_PROT_WRITE),
+	    linux_kmap_cacheflags(page));
 	pmap_update(pmap_kernel());
 
 #ifdef __HAVE_MM_MD_DIRECT_MAPPED_PHYS

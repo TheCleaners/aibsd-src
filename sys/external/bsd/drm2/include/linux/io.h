@@ -108,4 +108,48 @@ int	arch_phys_wc_index(int);
 int	arch_io_reserve_memtype_wc(resource_size_t, resource_size_t);
 void	arch_io_free_memtype_wc(resource_size_t, resource_size_t);
 
+/*
+ * Mapping physical memory into kernel virtual space (linux_page.c).
+ *
+ * ioremap* map device memory (MMIO, BARs) uncached (ioremap,
+ * ioremap_uc), write-combining (ioremap_wc) or cached (ioremap_cache);
+ * RAM is refused, as on Linux -- RAM is reached through the direct
+ * map, where its cache mode lives.  memremap maps memory that is not
+ * MMIO (firmware tables, reserved RAM): MEMREMAP_WB uses the direct
+ * map for RAM, other memory gets a cached mapping; MEMREMAP_WC and
+ * MEMREMAP_WT map write-combining (no write-through mode is used).
+ */
+#define	MEMREMAP_WB	__BIT(0)
+#define	MEMREMAP_WT	__BIT(1)
+#define	MEMREMAP_WC	__BIT(2)
+#define	MEMREMAP_ENC	__BIT(3)
+#define	MEMREMAP_DEC	__BIT(4)
+
+#define	ioremap			linux_ioremap
+#define	ioremap_uc		linux_ioremap_uc
+#define	ioremap_wc		linux_ioremap_wc
+#define	ioremap_cache		linux_ioremap_cache
+#define	iounmap			linux_iounmap
+#define	memremap		linux_memremap
+#define	memunmap		linux_memunmap
+#define	devm_ioremap		linux_devm_ioremap
+#define	devm_ioremap_uc		linux_devm_ioremap_uc
+#define	devm_ioremap_wc		linux_devm_ioremap_wc
+#define	devm_memremap		linux_devm_memremap
+
+struct device;
+
+void __iomem *	ioremap(resource_size_t, size_t);
+void __iomem *	ioremap_uc(resource_size_t, size_t);
+void __iomem *	ioremap_wc(resource_size_t, size_t);
+void __iomem *	ioremap_cache(resource_size_t, size_t);
+void		iounmap(volatile void __iomem *);
+void *		memremap(resource_size_t, size_t, unsigned long);
+void		memunmap(void *);
+void __iomem *	devm_ioremap(struct device *, resource_size_t, size_t);
+void __iomem *	devm_ioremap_uc(struct device *, resource_size_t, size_t);
+void __iomem *	devm_ioremap_wc(struct device *, resource_size_t, size_t);
+void *		devm_memremap(struct device *, resource_size_t, size_t,
+		    unsigned long);
+
 #endif  /* _LINUX_IO_H_ */

@@ -40,6 +40,7 @@
 #include <linux/slab.h>
 
 #include <asm/page.h>
+#include <asm/pgtable.h>
 
 struct notifier_block;
 
@@ -79,67 +80,34 @@ vfree(void *ptr)
 	kfree(ptr);
 }
 
-#define	PAGE_KERNEL	UVM_PROT_RW
-
 /*
- * vmap(pages, npages, flags, prot)
- *
- *	Map pages[0], pages[1], ..., pages[npages-1] into contiguous
- *	kernel virtual address space with the specified protection, and
- *	return a KVA pointer to the start.
- *
- *	prot may be a bitwise ior of UVM_PROT_READ/WRITE/EXEC and
- *	PMAP_* cache flags accepted by pmap_enter().
+ * vmap(pages, count, flags, prot): map pages into contiguous kernel
+ * virtual space; vunmap(addr) undoes it.  vmap_pfn does the same for
+ * page frame numbers (device memory included).  A page with a cache
+ * mode other than write-back (set_pages_array_wc, ...) is mapped with
+ * its own mode whatever prot says, so that no differently-cached alias
+ * exists.  linux_page.c.
  */
-static inline void *
-vmap(struct page **pages, unsigned npages, unsigned long flags,
-    pgprot_t protflags)
+#define	VM_MAP		0x0004
+#define	VM_IOREMAP	0x0001
+#define	VM_MAP_PUT_PAGES 0x0200
+
+#define	vmap		linux_vmap
+#define	vunmap		linux_vunmap
+#define	vmap_pfn	linux_vmap_pfn
+
+void *	vmap(struct page **, unsigned int, unsigned long, pgprot_t);
+void	vunmap(const void *);
+void *	vmap_pfn(unsigned long *, unsigned int, pgprot_t);
+
+void	linux_page_init(void);
+void	linux_page_fini(void);
+
+/* vmalloc memory is kmalloc memory (above): any kernel address.  */
+static inline struct page *
+vmalloc_to_page(const void *va)
 {
-	vm_prot_t justprot = protflags & UVM_PROT_ALL;
-	vaddr_t va;
-	unsigned i;
-
-	/* Allocate some KVA, or return NULL if we can't.  */
-	va = uvm_km_alloc(kernel_map, (vsize_t)npages << PAGE_SHIFT, PAGE_SIZE,
-	    UVM_KMF_VAONLY|UVM_KMF_NOWAIT);
-	if (va == 0)
-		return NULL;
-
-	/* Ask pmap to map the KVA to the specified page addresses.  */
-	for (i = 0; i < npages; i++) {
-		pmap_kenter_pa(va + i*PAGE_SIZE, page_to_phys(pages[i]),
-		    justprot, protflags);
-	}
-
-	/* Commit the pmap updates.  */
-	pmap_update(pmap_kernel());
-
-	return (void *)va;
-}
-
-/*
- * vunmap(ptr, npages)
- *
- *	Unmap the KVA pages starting at ptr that were mapped by a call
- *	to vmap with the same npages parameter.
- */
-static inline void
-vunmap(void *ptr, unsigned npages)
-{
-	vaddr_t va = (vaddr_t)ptr;
-
-	/* Ask pmap to unmap the KVA.  */
-	pmap_kremove(va, (vsize_t)npages << PAGE_SHIFT);
-
-	/* Commit the pmap updates.  */
-	pmap_update(pmap_kernel());
-
-	/*
-	 * Now that the pmap is no longer mapping the KVA we allocated
-	 * on any CPU, it is safe to free the KVA.
-	 */
-	uvm_km_free(kernel_map, va, (vsize_t)npages << PAGE_SHIFT,
-	    UVM_KMF_VAONLY);
+	return virt_to_page(va);
 }
 
 static inline int
