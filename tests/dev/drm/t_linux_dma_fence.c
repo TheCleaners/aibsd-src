@@ -74,6 +74,9 @@ TC(fence_wait_any, "wait for any of several fences, woken by the second")
 TC(fence_stress, "concurrent add_callback against signal: each added "
     "callback runs exactly once")
 
+TC(fence_unwrap, "unwrapping chains and arrays, deduplication per "
+    "context, merging (signalled left out, single fence, stub)")
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -84,6 +87,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fence_wait);
 	ATF_TP_ADD_TC(tp, fence_wait_any);
 	ATF_TP_ADD_TC(tp, fence_stress);
+	ATF_TP_ADD_TC(tp, fence_unwrap);
 
 	return atf_no_error();
 }

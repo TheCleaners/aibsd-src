@@ -19,6 +19,7 @@
 	X(drm_linux_test_fence_wait)					      \
 	X(drm_linux_test_fence_wait_any)				      \
 	X(drm_linux_test_fence_stress)					      \
+	X(drm_linux_test_fence_unwrap)					      \
 	X(drm_linux_test_resv_basic)					      \
 	X(drm_linux_test_fence_array)					      \
 	X(drm_linux_test_resv_stress)					      \

@@ -39,6 +39,9 @@
 #include <sys/systm.h>
 
 #include <linux/dma-fence.h>
+#include <linux/dma-fence-array.h>
+#include <linux/dma-fence-chain.h>
+#include <linux/dma-fence-unwrap.h>
 #include <linux/idr.h>
 #include <linux/fs.h>
 #include <linux/irq_work.h>
@@ -389,5 +392,104 @@ drm_linux_test_fence_stress(void)
 	}
 	CHECK(stress_runs == expected);
 	dma_fence_put(f);
+	return NULL;
+}
+
+/*
+ * Unwrapping containers (a chain whose newer link holds an array),
+ * deduplication per context, and merging: signalled fences left out,
+ * one fence per context kept (the later), a single remaining fence
+ * returned itself, none remaining a signalled stub.
+ */
+static struct dma_fence *
+ctx_fence(spinlock_t *lock, uint64_t context, uint64_t seqno)
+{
+	struct dma_fence *f = kzalloc(sizeof(*f), GFP_KERNEL);
+
+	dma_fence_init(f, &test_ops, lock, context, seqno);
+	return f;
+}
+
+const char *
+drm_linux_test_fence_unwrap(void)
+{
+	static spinlock_t lock;
+	struct dma_fence *a1, *a2, *b1, *c1, **elems, *seen[4], *f, *m;
+	struct dma_fence_array *arr;
+	struct dma_fence_chain *link1, *link2;
+	struct dma_fence_unwrap cursor;
+	uint64_t ctx;
+	int n;
+
+	drm_linux_test_setup();
+	spin_lock_init(&lock);
+	ctx = dma_fence_context_alloc(3);
+	a1 = ctx_fence(&lock, ctx, 1);
+	a2 = ctx_fence(&lock, ctx, 2);
+	b1 = ctx_fence(&lock, ctx + 1, 1);
+	c1 = ctx_fence(&lock, ctx + 2, 1);
+
+	/* chain: link2 (array of a1, b1) -> link1 (a2) */
+	elems = kmalloc_array(2, sizeof(*elems), GFP_KERNEL);
+	elems[0] = dma_fence_get(a1);
+	elems[1] = dma_fence_get(b1);
+	arr = dma_fence_array_create(2, elems, dma_fence_context_alloc(1), 1);
+	CHECK(arr != NULL);
+	link1 = dma_fence_chain_alloc();
+	dma_fence_chain_init(link1, NULL, dma_fence_get(a2), 1);
+	link2 = dma_fence_chain_alloc();
+	dma_fence_chain_init(link2, &link1->base, &arr->base, 2);
+
+	n = 0;
+	dma_fence_unwrap_for_each(f, &cursor, &link2->base) {
+		CHECK(n < 4);
+		seen[n++] = f;
+	}
+	CHECK(n == 3);
+	CHECK(seen[0] == a1 && seen[1] == b1 && seen[2] == a2);
+
+	/* Dedup: a1 and a2 share a context, the later (a2) stays.  */
+	elems = kmalloc_array(3, sizeof(*elems), GFP_KERNEL);
+	elems[0] = dma_fence_get(a2);
+	elems[1] = dma_fence_get(b1);
+	elems[2] = dma_fence_get(a1);
+	n = dma_fence_dedup_array(elems, 3);
+	CHECK(n == 2);
+	CHECK((elems[0] == a2 && elems[1] == b1) ||
+	    (elems[0] == b1 && elems[1] == a2));
+	dma_fence_put(elems[0]);
+	dma_fence_put(elems[1]);
+	kfree(elems);
+
+	/* Merge the chain with c1: a2 (a1 deduped), b1, c1 in an array.  */
+	m = dma_fence_unwrap_merge(&link2->base, c1);
+	CHECK(m != NULL);
+	CHECK(to_dma_fence_array(m) != NULL);
+	CHECK(to_dma_fence_array(m)->num_fences == 3);
+	CHECK(!dma_fence_is_signaled(m));
+	dma_fence_signal(a1);
+	dma_fence_signal(a2);
+	dma_fence_signal(b1);
+	CHECK(!dma_fence_is_signaled(m));
+	dma_fence_signal(c1);
+	CHECK(dma_fence_is_signaled(m));
+	dma_fence_put(m);
+
+	/* All signalled: a signalled stub.  One left: that fence.  */
+	m = dma_fence_unwrap_merge(&link2->base, c1);
+	CHECK(m != NULL && dma_fence_is_signaled(m));
+	dma_fence_put(m);
+	f = ctx_fence(&lock, ctx + 2, 5);
+	m = dma_fence_unwrap_merge(c1, f);
+	CHECK(m == f);
+	dma_fence_put(m);
+	dma_fence_signal(f);
+	dma_fence_put(f);
+
+	dma_fence_put(&link2->base);
+	dma_fence_put(a1);
+	dma_fence_put(a2);
+	dma_fence_put(b1);
+	dma_fence_put(c1);
 	return NULL;
 }
