@@ -178,4 +178,12 @@ waitqueue_active(wait_queue_head_t *wq)
 #define	wait_event_interruptible_locked_irq(wq, cond)			      \
 	wait_event_interruptible_locked(wq, cond)
 
+/*
+ * Notify the poll and kqueue waiters of the Linux file whose selinfo a
+ * wait queue carries (see poll_wait); linux_file.c.
+ */
+struct selinfo;
+#define	linux_file_selnotify	linux_linux_file_selnotify
+void	linux_file_selnotify(struct selinfo *);
+
 #endif  /* _LINUX_WAIT_H_ */

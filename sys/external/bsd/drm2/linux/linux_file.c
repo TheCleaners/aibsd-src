@@ -60,6 +60,7 @@
 #include <sys/fcntl.h>
 #include <sys/file.h>
 #include <sys/filedesc.h>
+#include <sys/event.h>
 #include <sys/ioccom.h>
 #include <sys/kmem.h>
 #include <sys/poll.h>
@@ -175,6 +176,8 @@ linux_file_alloc(const struct file_operations *fops, void *priv,
 	f->f_mode = flags_to_fmode(flags);
 	selinit(&f->f_sel);
 	mutex_init(&f->f_lock, MUTEX_DEFAULT, IPL_NONE);
+	/* Wakeups may come from interrupt context (fence callbacks).  */
+	mutex_init(&f->f_sellock, MUTEX_DEFAULT, IPL_VM);
 	return f;
 }
 
@@ -210,6 +213,7 @@ file_release(struct file *f)
 		(*f->f_op->release)(f->f_inode, f);
 	iput(f->f_inode);
 	seldestroy(&f->f_sel);
+	mutex_destroy(&f->f_sellock);
 	mutex_destroy(&f->f_lock);
 	kfree(f);
 }
@@ -326,8 +330,9 @@ noop_llseek(struct file *f, loff_t offset, int whence)
  * Pseudo file systems and character devices.  Linux code mounts a
  * private pseudo file system to get inodes (DRM does, for one per
  * device); inodes here need none, so there is one shared dummy mount.
- * Character device numbers and nodes belong to NetBSD's cdevsw glue,
- * so registering a Linux chrdev records nothing.
+ * Linux character devices are recorded by their Linux major; the
+ * NetBSD cdevsw glue that owns the device nodes opens them with
+ * linux_chrdev_open (below).
  */
 
 static struct super_block pseudo_sb;
@@ -366,17 +371,71 @@ kill_anon_super(struct super_block *sb)
 {
 }
 
+struct linux_chrdev {
+	struct list_head		link;
+	unsigned			major;
+	const struct file_operations	*fops;
+};
+
+static kmutex_t chrdev_lock;
+static struct list_head chrdevs;
+static unsigned chrdev_next_dynamic = 512;	/* above Linux's fixed ones */
+
+static struct linux_chrdev *
+chrdev_find(unsigned major)
+{
+	struct linux_chrdev *cd;
+
+	KASSERT(mutex_owned(&chrdev_lock));
+	list_for_each_entry(cd, &chrdevs, link) {
+		if (cd->major == major)
+			return cd;
+	}
+	return NULL;
+}
+
+/*
+ * register_chrdev(major, name, fops)
+ *
+ *	Record fops as the file operations of Linux character device
+ *	major (all its minors).  Major 0 asks for a free one, returned.
+ */
 int
 register_chrdev(unsigned major, const char *name,
     const struct file_operations *fops)
 {
+	struct linux_chrdev *cd;
+	const bool dynamic = (major == 0);
 
-	return 0;
+	cd = kmem_alloc(sizeof(*cd), KM_SLEEP);
+	mutex_enter(&chrdev_lock);
+	if (dynamic) {
+		while (chrdev_find(chrdev_next_dynamic) != NULL)
+			chrdev_next_dynamic++;
+		major = chrdev_next_dynamic++;
+	} else if (chrdev_find(major) != NULL) {
+		mutex_exit(&chrdev_lock);
+		kmem_free(cd, sizeof(*cd));
+		return -EBUSY;
+	}
+	cd->major = major;
+	cd->fops = fops;
+	list_add(&cd->link, &chrdevs);
+	mutex_exit(&chrdev_lock);
+	return dynamic ? (int)major : 0;
 }
 
 void
 unregister_chrdev(unsigned major, const char *name)
 {
+	struct linux_chrdev *cd;
+
+	mutex_enter(&chrdev_lock);
+	if ((cd = chrdev_find(major)) != NULL)
+		list_del(&cd->link);
+	mutex_exit(&chrdev_lock);
+	if (cd != NULL)
+		kmem_free(cd, sizeof(*cd));
 }
 
 /*
@@ -495,7 +554,7 @@ poll_wait(struct file *f, wait_queue_head_t *wq, poll_table *pt)
 	unsigned i, free = __arraycount(f->f_pollwq);
 
 	if (pt == NULL)
-		return;
+		return;	/* just asking (poll_does_not_wait) */
 
 	mutex_enter(&f->f_lock);
 	for (i = 0; i < __arraycount(f->f_pollwq); i++) {
@@ -521,7 +580,27 @@ poll_wait(struct file *f, wait_queue_head_t *wq, poll_table *pt)
 		wq->selinfo = &f->f_sel;
 	sel = wq->selinfo;
 	spin_unlock(&wq->lock);
-	selrecord(curlwp, sel);
+	if (sel != &f->f_sel && pt->pt_kqueue)
+		printf("%s: file %p: wait queue %p notifies another file;"
+		    " its kqueue events may be missed\n", __func__, f, wq);
+	if (!pt->pt_kqueue)
+		selrecord(curlwp, sel);
+}
+
+/*
+ * linux_file_selnotify(sel)
+ *
+ *	A wait queue the file polls was woken: tell its poll and kqueue
+ *	waiters.  Under f_sellock, which also guards the knote list.
+ */
+void
+linux_file_selnotify(struct selinfo *sel)
+{
+	struct file *f = container_of(sel, struct file, f_sel);
+
+	mutex_spin_enter(&f->f_sellock);
+	selnotify(sel, POLLIN | POLLRDNORM, NOTE_SUBMIT);
+	mutex_spin_exit(&f->f_sellock);
 }
 
 /*
@@ -702,14 +781,75 @@ linux_fop_stat(file_t *fp, struct stat *st)
 	return 0;
 }
 
+/*
+ * kqueue on Linux files, through their poll method (Linux has no
+ * kqueue; epoll uses poll).  Attaching runs poll once with a poll table
+ * so that the file's selinfo is attached to the wait queues it uses;
+ * a wakeup of any of them then activates the knote (NOTE_SUBMIT, under
+ * f_sellock -- possibly in interrupt context, so poll is not called
+ * there), and kqueue asks poll for the real state when it scans,
+ * in thread context.
+ */
+static void
+filt_linux_file_detach(struct knote *kn)
+{
+	struct file *f = kn->kn_hook;
+
+	mutex_spin_enter(&f->f_sellock);
+	selremove_knote(&f->f_sel, kn);
+	mutex_spin_exit(&f->f_sellock);
+}
+
+static int
+filt_linux_file_event(struct knote *kn, long hint)
+{
+	struct file *f = kn->kn_hook;
+	__poll_t mask, want;
+
+	if (hint == NOTE_SUBMIT)
+		return 1;	/* woken: re-checked at scan time */
+
+	mask = (*f->f_op->poll)(f, NULL);
+	want = kn->kn_filter == EVFILT_READ ?
+	    (POLLIN | POLLRDNORM) : (POLLOUT | POLLWRNORM);
+	if (mask & (POLLHUP | POLLERR))
+		kn->kn_flags |= EV_EOF;
+	kn->kn_data = (mask & want) != 0;
+	return (mask & (want | POLLHUP | POLLERR)) != 0;
+}
+
+static const struct filterops linux_file_filtops = {
+	.f_flags = FILTEROP_ISFD | FILTEROP_MPSAFE,
+	.f_attach = NULL,
+	.f_detach = filt_linux_file_detach,
+	.f_event = filt_linux_file_event,
+};
+
 static int
 linux_fop_kqfilter(file_t *fp, struct knote *kn)
 {
 	struct file *f = fp->f_data;
+	poll_table pt = { .pt_events = POLLIN | POLLOUT, .pt_kqueue = true };
 
-	if (f->f_op->netbsd_kqfilter == NULL)
-		return fnullop_kqfilter(fp, kn);
-	return (*f->f_op->netbsd_kqfilter)(f, kn);
+	if (f->f_op->netbsd_kqfilter != NULL)
+		return (*f->f_op->netbsd_kqfilter)(f, kn);
+	if (f->f_op->poll == NULL)
+		return fnullop_kqfilter(fp, kn);	/* always ready */
+	switch (kn->kn_filter) {
+	case EVFILT_READ:
+	case EVFILT_WRITE:
+		break;
+	default:
+		return EINVAL;
+	}
+
+	(void)(*f->f_op->poll)(f, &pt);	/* attach to its wait queues */
+	kn->kn_fop = &linux_file_filtops;
+	kn->kn_hook = f;
+	mutex_spin_enter(&f->f_sellock);
+	selrecord_knote(&f->f_sel, kn);
+	mutex_spin_exit(&f->f_sellock);
+	return 0;
 }
 
 /* lseek(2) through the Linux llseek method, if any.  */
@@ -760,15 +900,77 @@ static const struct fileops linux_fileops = {
 	.fo_seek = linux_fop_seek,
 };
 
+/*
+ * linux_chrdev_open(linux_major, dev, fflags)
+ *
+ *	For the d_open of a NetBSD cdevsw whose nodes are a Linux
+ *	character device: a Linux file with the registered operations
+ *	and an inode for dev (iminor gives NetBSD's minor), its open
+ *	method run, installed as a new descriptor with fd_clone.  fflags
+ *	are d_open's (FREAD, FWRITE, ...).  Returns EMOVEFD (success, see
+ *	fd_clone) or an error.  A failed open does not call release, as
+ *	in Linux.
+ */
+int
+linux_chrdev_open(unsigned linux_major, dev_t dev, int fflags)
+{
+	const struct file_operations *fops;
+	struct linux_chrdev *cd;
+	struct inode *ip;
+	struct file *f;
+	file_t *fp;
+	int fd, error, ret;
+
+	mutex_enter(&chrdev_lock);
+	cd = chrdev_find(linux_major);
+	fops = cd != NULL ? cd->fops : NULL;
+	mutex_exit(&chrdev_lock);
+	if (fops == NULL)
+		return ENXIO;
+
+	ip = alloc_anon_inode(NULL);
+	if (IS_ERR(ip))
+		return ENOMEM;
+	ip->i_rdev = dev;
+	ip->i_mode = S_IFCHR | 0600;
+	f = linux_file_alloc(fops, NULL,
+	    OFLAGS(fflags) & (O_ACCMODE | O_NONBLOCK | O_EXCL | O_CLOEXEC),
+	    ip);
+	iput(ip);		/* the file holds its own reference */
+	if (f == NULL)
+		return ENOMEM;
+
+	error = fd_allocfile(&fp, &fd);
+	if (error)
+		goto fail;
+	if (f->f_op->open != NULL &&
+	    (ret = (*f->f_op->open)(f->f_inode, f)) != 0) {
+		fd_abort(curproc, fp, fd);
+		error = linux_errno(ret);
+		goto fail;
+	}
+	f->f_bsdfile = fp;
+	return fd_clone(fp, fd, fflags, &linux_fileops, f);
+
+fail:	f->f_op = NULL;		/* not opened: no release */
+	fput(f);
+	return error;
+}
+
 void
 linux_file_init(void)
 {
 
 	inode_init(&anon_inode);
 	anon_inode.i_static = true;
+	mutex_init(&chrdev_lock, MUTEX_DEFAULT, IPL_NONE);
+	INIT_LIST_HEAD(&chrdevs);
 }
 
 void
 linux_file_fini(void)
 {
+
+	KASSERT(list_empty(&chrdevs));
+	mutex_destroy(&chrdev_lock);
 }

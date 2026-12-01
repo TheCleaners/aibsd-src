@@ -76,6 +76,9 @@ TC(dmabuf_basic, "dma-bufs on Linux files: export, fd, get, attach and "
     "map, shared kernel mappings, size by lseek and fstat, release once; "
     "sync files: create, install, get fence, poll; each kind refused as "
     "the other")
+TC(file_chrdev, "Linux character devices opened from a cdevsw: stub "
+    "open switching operations, failed opens, poll and kqueue through the "
+    "poll method, release on close")
 TC(file_basic, "file references and release, descriptor reservations, "
     "fget, ioctl through NetBSD fileops with the argument window, "
     "IOC_VOID arguments, poll attach and detach, close")
@@ -85,6 +88,7 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, dmabuf_basic);
 	ATF_TP_ADD_TC(tp, file_basic);
+	ATF_TP_ADD_TC(tp, file_chrdev);
 
 	return atf_no_error();
 }

@@ -72,7 +72,7 @@ linux___wake_up_all_locked(wait_queue_head_t *wq)
 
 	wake_locked(wq);
 	if (wq->selinfo != NULL)
-		selnotify(wq->selinfo, POLLIN|POLLRDNORM, NOTE_SUBMIT);
+		linux_file_selnotify(wq->selinfo);
 }
 
 void
@@ -86,7 +86,7 @@ linux___wake_up_all(wait_queue_head_t *wq)
 	mutex_spin_exit(&wq->lock.sl_lock);
 
 	if (sel != NULL)
-		selnotify(sel, POLLIN|POLLRDNORM, 0);
+		linux_file_selnotify(sel);
 }
 
 uint64_t

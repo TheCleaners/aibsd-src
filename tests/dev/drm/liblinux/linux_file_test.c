@@ -38,10 +38,12 @@
 #include <sys/types.h>
 #include <sys/fcntl.h>
 #include <sys/file.h>
+#include <sys/event.h>
 #include <sys/filedesc.h>
 #include <sys/ioccom.h>
 #include <sys/kthread.h>
 #include <sys/poll.h>
+#include <sys/syscallargs.h>
 #include <sys/systm.h>
 
 #include <asm/uaccess.h>
@@ -225,6 +227,217 @@ drm_linux_test_file_basic(void)
 	drm_linux_test_setup();
 	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
 		file_thread, &msg, &l, "filetest") == 0);
+	CHECK(kthread_join(l) == 0);
+	return msg;
+}
+
+/*
+ * Linux character devices opened from a cdevsw (linux_chrdev_open), as
+ * /dev/dri is: the stub open switches to the real file operations, as
+ * drm_stub_open does; poll and kqueue go through the poll method.
+ */
+#define	TMAJOR	230
+
+static struct tobj chr_obj;
+static unsigned chr_opened, chr_minor;
+
+static int
+chr_release(struct inode *ip, struct file *f)
+{
+
+	chr_obj.released++;
+	return 0;
+}
+
+static const struct file_operations chr_real_fops = {
+	.release = chr_release,
+	.poll = t_poll,
+};
+
+static int
+chr_stub_open(struct inode *ip, struct file *f)
+{
+
+	chr_minor = iminor(ip);
+	replace_fops(f, &chr_real_fops);
+	f->private_data = &chr_obj;
+	chr_opened++;
+	return 0;
+}
+
+static const struct file_operations chr_stub_fops = {
+	.open = chr_stub_open,
+};
+
+static int
+chr_fail_open(struct inode *ip, struct file *f)
+{
+
+	return -EACCES;
+}
+
+static const struct file_operations chr_fail_fops = {
+	.open = chr_fail_open,
+	.release = chr_release,		/* must not be called */
+};
+
+/* kevent1 with kernel buffers.  */
+static int
+k_fetch_timeout(const void *src, void *dst, size_t len)
+{
+
+	memcpy(dst, src, len);
+	return 0;
+}
+
+static int
+k_fetch_changes(void *ctx, const struct kevent *changelist,
+    struct kevent *changes, size_t index, int n)
+{
+
+	memcpy(changes, changelist + index, n * sizeof(*changes));
+	return 0;
+}
+
+static int
+k_put_events(void *ctx, struct kevent *events, struct kevent *eventlist,
+    size_t index, int n)
+{
+
+	memcpy(eventlist + index, events, n * sizeof(*events));
+	return 0;
+}
+
+static const struct kevent_ops k_ops = {
+	.keo_private = NULL,
+	.keo_fetch_timeout = k_fetch_timeout,
+	.keo_fetch_changes = k_fetch_changes,
+	.keo_put_events = k_put_events,
+};
+
+/* Events ready on kq now (zero timeout), at most one, in *ev.  */
+static int
+kq_check(int kq, struct kevent *ev)
+{
+	static const struct timespec zero = { 0, 0 };
+	register_t n;
+
+	if (kevent1(&n, kq, NULL, 0, ev, 1, &zero, &k_ops) != 0)
+		return -1;
+	return (int)n;
+}
+
+static int
+close_fd(int fd)
+{
+
+	if (fd_getfile(fd) == NULL)
+		return EBADF;
+	return fd_close(fd);
+}
+
+static const char *
+chrdev_body(void)
+{
+	struct sys_kqueue1_args kqargs;
+	struct kevent ch, ev;
+	struct file *f;
+	file_t *fp;
+	register_t rv;
+	int dyn, fd, kq;
+
+	memset(&chr_obj, 0, sizeof(chr_obj));
+	init_waitqueue_head(&chr_obj.wq);
+	chr_opened = 0;
+
+	/* Registration.  */
+	CHECK(register_chrdev(TMAJOR, "t", &chr_stub_fops) == 0);
+	CHECK(register_chrdev(TMAJOR, "t", &chr_stub_fops) == -EBUSY);
+	dyn = register_chrdev(0, "dyn", &chr_fail_fops);
+	CHECK(dyn >= 512);
+
+	/* Unknown major; a failed open: no release, no descriptor.  */
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 0), FREAD) == ENXIO);
+	CHECK(linux_chrdev_open(dyn, makedev(1, 0), FREAD) == EACCES);
+	CHECK(chr_obj.released == 0);
+
+	/* Open: the stub switched to the real operations.  */
+	CHECK(linux_chrdev_open(TMAJOR, makedev(1, 128), FREAD | FWRITE) ==
+	    EMOVEFD);
+	fd = curlwp->l_dupfd;
+	CHECK(chr_opened == 1);
+	CHECK(chr_minor == 128);
+	CHECK((f = fget(fd)) != NULL);
+	CHECK(f->f_op == &chr_real_fops);
+	CHECK(f->private_data == &chr_obj);
+	CHECK((f->f_mode & (FMODE_READ | FMODE_WRITE)) ==
+	    (FMODE_READ | FMODE_WRITE));
+	fput(f);
+
+	/* poll(2)'s path.  */
+	CHECK((fp = fd_getfile(fd)) != NULL);
+	CHECK((*fp->f_ops->fo_poll)(fp, POLLIN) == 0);
+	fd_putfile(fd);
+
+	/* kqueue.  */
+	memset(&kqargs, 0, sizeof(kqargs));
+	CHECK(sys_kqueue1(curlwp, &kqargs, &rv) == 0);
+	kq = (int)rv;
+	EV_SET(&ch, fd, EVFILT_READ, EV_ADD, 0, 0, 0);
+	CHECK(kevent1(&rv, kq, &ch, 1, NULL, 0, NULL, &k_ops) == 0);
+	CHECK(kq_check(kq, &ev) == 0);
+
+	/* Woken but not ready: nothing.  */
+	wake_up_all(&chr_obj.wq);
+	CHECK(kq_check(kq, &ev) == 0);
+
+	/* Ready and woken: the event, again while it stays ready.  */
+	chr_obj.ready = true;
+	wake_up_all(&chr_obj.wq);
+	CHECK(kq_check(kq, &ev) == 1);
+	CHECK(ev.ident == (uintptr_t)fd && ev.filter == EVFILT_READ);
+	CHECK(kq_check(kq, &ev) == 1);
+
+	/* No longer ready: gone.  */
+	chr_obj.ready = false;
+	CHECK(kq_check(kq, &ev) == 0);
+
+	/* Close: release once; off the wait queue.  */
+	CHECK(close_fd(kq) == 0);
+	CHECK(close_fd(fd) == 0);
+	CHECK(chr_obj.released == 1);
+	CHECK(chr_obj.wq.selinfo == NULL);
+
+	unregister_chrdev(dyn, "dyn");
+	unregister_chrdev(TMAJOR, "t");
+	return NULL;
+}
+
+static void
+chrdev_thread(void *cookie)
+{
+	const char **msgp = cookie;
+	struct lwp *orig = rump_lwproc_curlwp();
+
+	if (rump_lwproc_rfork(RUMP_RFCFDG) != 0) {
+		*msgp = "rump_lwproc_rfork failed";
+		kthread_exit(0);
+	}
+	*msgp = chrdev_body();
+	rump_lwproc_releaselwp();
+	rump_lwproc_switch(orig);
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_file_chrdev(void)
+{
+	const char *msg = "not run";
+	struct lwp *l;
+
+	drm_linux_test_setup();
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+		chrdev_thread, &msg, &l, "chrdevtest") == 0);
 	CHECK(kthread_join(l) == 0);
 	return msg;
 }

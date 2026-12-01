@@ -135,6 +135,7 @@ struct file {
 	struct selinfo			f_sel;		/* poll */
 	struct wait_queue_head		*f_pollwq[LINUX_FILE_POLLWQ];
 	kmutex_t			f_lock;		/* f_pollwq */
+	kmutex_t			f_sellock;	/* f_sel notes; spin */
 };
 
 static inline struct inode *
@@ -225,6 +226,14 @@ void	unregister_chrdev(unsigned, const char *);
 } while (0)
 
 void	fput(struct file *);
+
+/*
+ * NetBSD glue: open a Linux character device registered with
+ * register_chrdev(linux_major), as the d_open of a cdevsw: returns
+ * EMOVEFD with the new descriptor in curlwp->l_dupfd, or an error.
+ */
+#define	linux_chrdev_open	linux_linux_chrdev_open
+int	linux_chrdev_open(unsigned, dev_t, int);
 
 /* For NetBSD glue opening Linux character devices; linux_module.c.  */
 #define	linux_file_alloc	linux_linux_file_alloc

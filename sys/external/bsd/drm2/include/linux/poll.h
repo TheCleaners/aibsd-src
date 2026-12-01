@@ -42,6 +42,7 @@
  */
 
 #include <sys/poll.h>
+#include <sys/stdbool.h>
 
 #include <linux/file_netbsd.h>
 
@@ -62,6 +63,7 @@
 
 typedef struct poll_table_struct {
 	int		pt_events;	/* requested */
+	bool		pt_kqueue;	/* attaching a knote, not polling */
 } poll_table;
 
 #define	poll_wait	linux_poll_wait

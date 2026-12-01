@@ -15,7 +15,6 @@ MKLDSCRIPT=yes
 
 # NetBSD additions.
 SRCS+=	drm_cdevsw.c
-SRCS+=	drm_gem_vm.c
 SRCS+=	drm_module.c
 SRCS+=	drm_sysctl.c
 
