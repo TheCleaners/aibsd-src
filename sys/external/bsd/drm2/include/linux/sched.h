@@ -108,6 +108,7 @@ struct task_struct {
 	void			*t_ioctl_buf;	/* see <asm/uaccess.h> */
 	size_t			t_ioctl_len;
 	struct list_head	t_fd_reserved;	/* see linux_file.c */
+	void			*t_vmfault;	/* see linux_mmap.c */
 	kmutex_t		t_sleep_lock;	/* __state; spin */
 	kcondvar_t		t_sleep_cv;
 	bool			t_static;	/* never freed */

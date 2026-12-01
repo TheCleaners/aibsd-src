@@ -78,6 +78,7 @@
 #include <linux/err.h>
 #include <linux/file.h>
 #include <linux/fs.h>
+#include <linux/mm.h>
 #include <linux/list.h>
 #include <linux/poll.h>
 #include <linux/pseudo_fs.h>
@@ -85,6 +86,26 @@
 #include <linux/slab.h>
 #include <linux/wait.h>
 #include <linux/workqueue.h>
+
+/* A VMA now maps file (dma-buf mmap forwarding to its exporter).  */
+void
+vma_set_file(struct vm_area_struct *vma, struct file *file)
+{
+	struct file *old = vma->vm_file;
+
+	vma->vm_file = get_file(file);
+	fput(old);
+}
+
+/* mmap: the Linux file's f_op->mmap on UVM; see linux_mmap.c.  */
+static int
+linux_fop_mmap(file_t *fp, off_t *offp, size_t size, int prot,
+    int *flagsp, int *advicep, struct uvm_object **uobjp, int *maxprotp)
+{
+
+	return linux_file_mmap(fp->f_data, offp, size, prot, flagsp, advicep,
+	    uobjp, maxprotp);
+}
 
 static const struct fileops linux_fileops;
 
@@ -900,6 +921,7 @@ static const struct fileops linux_fileops = {
 	.fo_close = linux_fop_close,
 	.fo_kqfilter = linux_fop_kqfilter,
 	.fo_restart = fnullop_restart,
+	.fo_mmap = linux_fop_mmap,
 	.fo_seek = linux_fop_seek,
 };
 

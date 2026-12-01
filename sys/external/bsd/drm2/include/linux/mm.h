@@ -346,4 +346,163 @@ set_page_dirty(struct page *page)
 
 #define	set_page_dirty_lock(page)	set_page_dirty(page)
 
+/*
+ * Mappings of Linux files into processes (linux_mmap.c).  See
+ * <linux/mm_types.h> for vm_area_struct.
+ */
+#define	VM_NONE		0x00000000UL
+#define	VM_READ		0x00000001UL
+#define	VM_WRITE	0x00000002UL
+#define	VM_EXEC		0x00000004UL
+#define	VM_SHARED	0x00000008UL
+#define	VM_MAYREAD	0x00000010UL
+#define	VM_MAYWRITE	0x00000020UL
+#define	VM_MAYEXEC	0x00000040UL
+#define	VM_MAYSHARE	0x00000080UL
+#define	VM_PFNMAP	0x00000400UL
+#define	VM_LOCKED	0x00002000UL
+#define	VM_IO		0x00004000UL
+#define	VM_DONTCOPY	0x00020000UL
+#define	VM_DONTEXPAND	0x00040000UL
+#define	VM_NORESERVE	0x00200000UL
+#define	VM_DONTDUMP	0x04000000UL
+#define	VM_MIXEDMAP	0x10000000UL
+
+#define	VM_FAULT_OOM		0x000001U
+#define	VM_FAULT_SIGBUS		0x000002U
+#define	VM_FAULT_MAJOR		0x000004U
+#define	VM_FAULT_HWPOISON	0x000010U
+#define	VM_FAULT_SIGSEGV	0x000040U
+#define	VM_FAULT_NOPAGE		0x000100U
+#define	VM_FAULT_LOCKED		0x000200U
+#define	VM_FAULT_RETRY		0x000400U
+#define	VM_FAULT_FALLBACK	0x000800U
+#define	VM_FAULT_DONE_COW	0x001000U
+#define	VM_FAULT_ERROR		(VM_FAULT_OOM | VM_FAULT_SIGBUS |	      \
+				 VM_FAULT_SIGSEGV | VM_FAULT_HWPOISON |	      \
+				 VM_FAULT_FALLBACK)
+
+#define	FAULT_FLAG_WRITE		0x0001U
+#define	FAULT_FLAG_MKWRITE		0x0002U
+#define	FAULT_FLAG_ALLOW_RETRY		0x0004U
+#define	FAULT_FLAG_RETRY_NOWAIT		0x0008U
+#define	FAULT_FLAG_KILLABLE		0x0010U
+#define	FAULT_FLAG_TRIED		0x0020U
+#define	FAULT_FLAG_USER			0x0040U
+#define	FAULT_FLAG_REMOTE		0x0080U
+#define	FAULT_FLAG_INSTRUCTION		0x0100U
+#define	FAULT_FLAG_INTERRUPTIBLE	0x0200U
+
+static inline unsigned long
+vma_pages(const struct vm_area_struct *vma)
+{
+	return (vma->vm_end - vma->vm_start) >> PAGE_SHIFT;
+}
+
+static inline unsigned long
+vma_last_pgoff(const struct vm_area_struct *vma)
+{
+	return vma->vm_pgoff + vma_pages(vma) - 1;
+}
+
+static inline unsigned long
+vma_end_pgoff(const struct vm_area_struct *vma)
+{
+	return vma->vm_pgoff + vma_pages(vma);
+}
+
+/* Private, writable: copy-on-write.  Refused by every DRM mmap.  */
+static inline bool
+vma_is_cow_mapping(const struct vm_area_struct *vma)
+{
+	return (vma->vm_flags & (VM_SHARED | VM_MAYWRITE)) == VM_MAYWRITE;
+}
+
+static inline bool
+vma_is_anonymous(const struct vm_area_struct *vma)
+{
+	return vma->vm_ops == NULL;
+}
+
+static inline void
+vm_flags_set(struct vm_area_struct *vma, vm_flags_t flags)
+{
+	vma->vm_flags |= flags;
+}
+
+static inline void
+vm_flags_clear(struct vm_area_struct *vma, vm_flags_t flags)
+{
+	vma->vm_flags &= ~flags;
+}
+
+static inline void
+vm_flags_mod(struct vm_area_struct *vma, vm_flags_t set, vm_flags_t clear)
+{
+	vma->vm_flags = (vma->vm_flags | set) & ~clear;
+}
+
+/* The protection a mapping with these flags gets: UVM's, write-back.  */
+static inline pgprot_t
+vm_get_page_prot(vm_flags_t flags)
+{
+	pgprot_t prot = 0;
+
+	if (flags & VM_READ)
+		prot |= VM_PROT_READ;
+	if (flags & VM_WRITE)
+		prot |= VM_PROT_WRITE;
+	if (flags & VM_EXEC)
+		prot |= VM_PROT_EXECUTE;
+	return prot;
+}
+
+static inline pgprot_t
+vma_get_page_prot(const struct vm_area_struct *vma)
+{
+	return vma->vm_page_prot;
+}
+
+#define	vma_set_file		linux_vma_set_file
+#define	vmf_insert_pfn		linux_vmf_insert_pfn
+#define	vmf_insert_pfn_prot	linux_vmf_insert_pfn_prot
+#define	vmf_insert_page		linux_vmf_insert_page
+#define	remap_pfn_range		linux_remap_pfn_range
+#define	mmap_read_lock		linux_mmap_read_lock
+#define	mmap_read_trylock	linux_mmap_read_trylock
+#define	mmap_read_unlock	linux_mmap_read_unlock
+#define	mmap_write_lock		linux_mmap_write_lock
+#define	mmap_write_unlock	linux_mmap_write_unlock
+
+void		vma_set_file(struct vm_area_struct *, struct file *);
+vm_fault_t	vmf_insert_pfn(struct vm_area_struct *, unsigned long,
+		    unsigned long);
+vm_fault_t	vmf_insert_pfn_prot(struct vm_area_struct *, unsigned long,
+		    unsigned long, pgprot_t);
+vm_fault_t	vmf_insert_page(struct vm_area_struct *, unsigned long,
+		    struct page *);
+int		remap_pfn_range(struct vm_area_struct *, unsigned long,
+		    unsigned long, unsigned long, pgprot_t);
+void		mmap_read_lock(struct mm_struct *);
+bool		mmap_read_trylock(struct mm_struct *);
+void		mmap_read_unlock(struct mm_struct *);
+void		mmap_write_lock(struct mm_struct *);
+void		mmap_write_unlock(struct mm_struct *);
+
+#define	io_remap_pfn_range(vma, addr, pfn, size, prot)			      \
+	remap_pfn_range((vma), (addr), (pfn), (size), (prot))
+
+/* Huge page mappings: none; the handler falls back to single pages.  */
+static inline vm_fault_t
+vmf_insert_pfn_pmd(struct vm_fault *vmf __unused, unsigned long pfn __unused,
+    bool write __unused)
+{
+	return VM_FAULT_FALLBACK;
+}
+
+/* For linux_file.c: fo_mmap of a Linux file.  */
+#define	linux_file_mmap		linux_linux_file_mmap
+int	linux_file_mmap(struct file *, off_t *, size_t, int, int *, int *,
+	    struct uvm_object **, int *);
+
 #endif  /* _LINUX_MM_H_ */

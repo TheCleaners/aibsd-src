@@ -25,6 +25,7 @@ SRCS+=		linux_dma_resv.c
 SRCS+=		linux_device.c
 SRCS+=		linux_devres.c
 SRCS+=		linux_file.c
+SRCS+=		linux_mmap_stub.c
 SRCS+=		linux_dma_buf.c
 SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c

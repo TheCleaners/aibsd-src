@@ -43,7 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_buf.c,v 1.17 2024/05/20 11:35:10 riastradh
  * in a descriptor; dma_buf_get finds it again by its file_operations.
  * poll and kqueue wait on the reservation object (dma_resv_do_poll,
  * dma_resv_kqfilter); lseek(SEEK_END) reports the size (libdrm
- * relies on it).  mmap waits for GEM storage.
+ * relies on it); mmap calls the exporter (linux_mmap.c for VMAs).
  *
  * Locking, as in Linux: dma_buf_map_attachment and dma_buf_vmap
  * require the reservation lock; the _unlocked variants take it.
@@ -58,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_buf.c,v 1.17 2024/05/20 11:35:10 riastradh
 #include <sys/systm.h>
 
 #include <linux/anon_inodes.h>
+#include <linux/mm.h>
 #include <linux/dma-buf.h>
 #include <linux/dma-resv.h>
 #include <linux/err.h>
@@ -139,8 +140,23 @@ dma_buf_file_llseek(struct file *file, loff_t offset, int whence)
 	}
 }
 
+/* mmap of the dma-buf's own descriptor: the exporter maps it.  */
+static int
+dma_buf_file_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	struct dma_buf *dmabuf = file->private_data;
+
+	if (dmabuf->ops->mmap == NULL)
+		return -EINVAL;
+	if (vma->vm_pgoff + vma_pages(vma) < vma->vm_pgoff ||
+	    vma->vm_pgoff + vma_pages(vma) > dmabuf->size >> PAGE_SHIFT)
+		return -EINVAL;
+	return (*dmabuf->ops->mmap)(dmabuf, vma);
+}
+
 static const struct file_operations dma_buf_fops = {
 	.release = dma_buf_file_release,
+	.mmap = dma_buf_file_mmap,
 	.poll = dma_buf_file_poll,
 	.llseek = dma_buf_file_llseek,
 	.netbsd_kqfilter = dma_buf_file_kqfilter,
@@ -500,13 +516,23 @@ dma_buf_vunmap_unlocked(struct dma_buf *dmabuf, struct iosys_map *map)
 /*
  * dma_buf_mmap(dmabuf, vma, pgoff)
  *
- *	Map into a user address space.  Needs Linux's vm_area_struct on
- *	UVM, which comes with GEM storage: fail cleanly until then.
+ *	Map pages [pgoff, pgoff + vma_pages(vma)) of the dma-buf into vma
+ *	(for importers whose own mmap forwards to the exporter): the VMA
+ *	becomes the dma-buf file's, and the exporter's ops->mmap sets it
+ *	up.  See linux_mmap.c for VMAs.
  */
 int
 dma_buf_mmap(struct dma_buf *dmabuf, struct vm_area_struct *vma,
     unsigned long pgoff)
 {
 
-	return -ENODEV;
+	if (dmabuf->ops->mmap == NULL)
+		return -EINVAL;
+	if (pgoff + vma_pages(vma) < pgoff)
+		return -EOVERFLOW;
+	if (pgoff + vma_pages(vma) > dmabuf->size >> PAGE_SHIFT)
+		return -EINVAL;
+	vma_set_file(vma, dmabuf->file);
+	vma->vm_pgoff = pgoff;
+	return (*dmabuf->ops->mmap)(dmabuf, vma);
 }

@@ -32,6 +32,7 @@ file	external/bsd/drm2/linux/linux_shmem.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_kthread.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_list_sort.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_mm.c		drmkms_linux
+file	external/bsd/drm2/linux/linux_mmap.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_module.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_notifier.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_pci.c		drmkms_linux

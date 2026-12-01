@@ -37,10 +37,14 @@
 #include <uvm/uvm_page.h>	/* XXX don't expose this */
 
 #include <linux/completion.h>
+#include <linux/gfp.h>
 #include <linux/types.h>
 #include <linux/rwsem.h>
 
 struct address_space;
+
+/* A UVM protection ored with a pmap cache mode; see <asm/pgtable.h>.  */
+typedef unsigned pgprot_t;
 
 /*
  * struct page is a struct vm_page: pages[i] and &vm_pages[i] are the
@@ -105,7 +109,64 @@ struct folio {
 	struct page	page;
 };
 
-/* VMA flags as a value (7.x); the VMA layer itself is <linux/mm.h>.  */
+/*
+ * Address spaces and mappings (linux_mmap.c).
+ *
+ * A Linux mm is a NetBSD vmspace.  A vm_area_struct describes one mmap
+ * of a Linux file and is shared by every UVM map entry that maps it (an
+ * entry split by munmap/mprotect, a copy made by fork): its addresses
+ * are relative to the mapping -- vm_start is 0, vm_end its size -- so
+ * they stay valid however UVM moves or splits the entries.
+ */
+#define	mm_struct	vmspace
+
+struct file;
+struct linux_vma;
+
+typedef unsigned long vm_flags_t;
+typedef unsigned int vm_fault_t;
+
+struct vm_area_struct;
+struct vm_fault;
+
+struct vm_operations_struct {
+	void		(*open)(struct vm_area_struct *);
+	void		(*close)(struct vm_area_struct *);
+	int		(*may_split)(struct vm_area_struct *, unsigned long);
+	int		(*mremap)(struct vm_area_struct *);
+	vm_fault_t	(*fault)(struct vm_fault *);
+	vm_fault_t	(*huge_fault)(struct vm_fault *, unsigned int);
+	vm_fault_t	(*page_mkwrite)(struct vm_fault *);
+	vm_fault_t	(*pfn_mkwrite)(struct vm_fault *);
+	int		(*access)(struct vm_area_struct *, unsigned long, void *,
+			    int, int);
+	const char	*(*name)(struct vm_area_struct *);
+};
+
+struct vm_area_struct {
+	unsigned long			vm_start;	/* 0 */
+	unsigned long			vm_end;		/* the size */
+	struct mm_struct		*vm_mm;
+	pgprot_t			vm_page_prot;
+	vm_flags_t			vm_flags;
+	unsigned long			vm_pgoff;	/* in the file */
+	struct file			*vm_file;
+	void				*vm_private_data;
+	const struct vm_operations_struct *vm_ops;
+
+	struct linux_vma		*vm_nb;		/* NetBSD */
+};
+
+struct vm_fault {
+	struct vm_area_struct	*vma;
+	gfp_t			gfp_mask;
+	pgoff_t			pgoff;		/* in the file */
+	unsigned long		address;	/* vm_start-relative */
+	unsigned int		flags;		/* FAULT_FLAG_* */
+	struct page		*page;		/* returned by ->fault */
+};
+
+/* VMA flags as a value (7.x).  */
 typedef struct {
 	unsigned long	__vma_flags;
 } vma_flags_t;
@@ -117,7 +178,6 @@ typedef struct {
 #define	page_private(p)		((p)->private)
 #define	set_page_private(p, v)	((void)((p)->private = (v)))
 
-typedef unsigned pgprot_t;
 
 static inline unsigned
 pgprot_val(pgprot_t pgprot)
