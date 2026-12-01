@@ -69,6 +69,7 @@ TC(xa_load_under_lock,
 TC(xa_alloc_limits, "xa_alloc fills a range, then EBUSY; ids are reused")
 TC(xa_iterate, "iteration order, inclusive max, no wraparound at ULONG_MAX")
 TC(xa_static, "DEFINE_XARRAY_ALLOC after LINUX_STATIC_INIT_RUN, twice")
+TC(xa_ops, "cmpxchg, insert, extract, cyclic allocation, the free slot")
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -78,6 +79,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, xa_alloc_limits);
 	ATF_TP_ADD_TC(tp, xa_iterate);
 	ATF_TP_ADD_TC(tp, xa_static);
+	ATF_TP_ADD_TC(tp, xa_ops);
 
 	return atf_no_error();
 }

@@ -80,6 +80,8 @@ TC(misc_static, "DEFINE_MUTEX, DEFINE_SPINLOCK and DEFINE_STATIC_SRCU "
 TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
     "ida_alloc_min, pseudo-fs pins, hrtimer expiry, strtomem_pad")
 
+TC(misc_kfifo, "byte FIFOs: partial transfers, wrap-around, peek, full, reset")
+TC(misc_parse, "kstrto*, time64_to_tm, rate limits, bitmaps")
 TC(misc_initcalls, "initcalls run per module by level; module_exit "
     "undoes; a failed init unwinds without its own exit")
 
@@ -95,6 +97,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_lists);
 	ATF_TP_ADD_TC(tp, misc_static);
 	ATF_TP_ADD_TC(tp, misc_small);
+	ATF_TP_ADD_TC(tp, misc_kfifo);
+	ATF_TP_ADD_TC(tp, misc_parse);
 	ATF_TP_ADD_TC(tp, misc_initcalls);
 	ATF_TP_ADD_TC(tp, shrinker_list_lru);
 	ATF_TP_ADD_TC(tp, shrinker_reclaim);

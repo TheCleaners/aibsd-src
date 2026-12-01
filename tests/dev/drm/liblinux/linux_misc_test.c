@@ -42,6 +42,10 @@
 #include <linux/fs.h>
 #include <linux/hrtimer.h>
 #include <linux/idr.h>
+#include <linux/kfifo.h>
+#include <linux/ratelimit.h>
+#include <linux/bitmap.h>
+#include <linux/time.h>
 #include <linux/kdev_t.h>
 #include <linux/list.h>
 #include <linux/llist.h>
@@ -259,5 +263,119 @@ drm_linux_test_misc_static(void)
 	synchronize_srcu(&misc_srcu);
 
 	LINUX_STATIC_FINI_RUN();
+	return NULL;
+}
+
+/* Byte FIFOs: partial transfers, wrap-around, peek, full, reset.  */
+const char *
+drm_linux_test_misc_kfifo(void)
+{
+	struct kfifo fifo;
+	char in[16], out[16];
+	unsigned i;
+
+	for (i = 0; i < sizeof(in); i++)
+		in[i] = 'a' + i;
+	CHECK(kfifo_alloc(&fifo, 8, GFP_KERNEL) == 0);
+	CHECK(kfifo_is_empty(&fifo) && kfifo_avail(&fifo) == 8);
+
+	/* Into an empty FIFO; then out part of it.  */
+	CHECK(kfifo_in(&fifo, in, 5) == 5);
+	CHECK(kfifo_len(&fifo) == 5);
+	CHECK(kfifo_out(&fifo, out, 3) == 3);
+	CHECK(memcmp(out, "abc", 3) == 0);
+
+	/* 2 left (de); 6 more fit, wrapping around the end.  */
+	CHECK(kfifo_in(&fifo, in + 5, 10) == 6);
+	CHECK(kfifo_is_full(&fifo) && kfifo_len(&fifo) == 8);
+	CHECK(kfifo_in(&fifo, in, 1) == 0);
+	CHECK(kfifo_out_peek(&fifo, out, 2) == 2);
+	CHECK(memcmp(out, "de", 2) == 0 && kfifo_len(&fifo) == 8);
+	CHECK(kfifo_out(&fifo, out, 16) == 8);
+	CHECK(memcmp(out, "defghijk", 8) == 0);
+	CHECK(kfifo_is_empty(&fifo));
+	CHECK(kfifo_out(&fifo, out, 1) == 0);
+
+	CHECK(kfifo_in(&fifo, in, 4) == 4);
+	kfifo_reset(&fifo);
+	CHECK(kfifo_is_empty(&fifo) && kfifo_avail(&fifo) == 8);
+	kfifo_free(&fifo);
+	return NULL;
+}
+
+/* kstrto*, time64_to_tm, rate limits, bitmaps.  */
+const char *
+drm_linux_test_misc_parse(void)
+{
+	unsigned u;
+	uint8_t u8;
+	int i;
+	unsigned long long ull;
+	struct tm tm;
+	struct ratelimit_state rs;
+	unsigned long a[2], b[2];
+	uint32_t arr[3];
+
+	CHECK(kstrtouint("42\n", 10, &u) == 0 && u == 42);
+	CHECK(kstrtouint("0x1f", 0, &u) == 0 && u == 31);
+	CHECK(kstrtouint("017", 0, &u) == 0 && u == 15);
+	CHECK(kstrtouint("", 10, &u) == -EINVAL);
+	CHECK(kstrtouint("12a", 10, &u) == -EINVAL);
+	CHECK(kstrtouint("12\n\n", 10, &u) == -EINVAL);
+	CHECK(kstrtou8("255", 10, &u8) == 0 && u8 == 255);
+	CHECK(kstrtou8("256", 10, &u8) == -ERANGE);
+	CHECK(kstrtoint("-5", 10, &i) == 0 && i == -5);
+	CHECK(kstrtoint("-2147483649", 10, &i) == -ERANGE);
+	CHECK(kstrtoull("18446744073709551615", 10, &ull) == 0 &&
+	    ull == 18446744073709551615ULL);
+	CHECK(kstrtoull("18446744073709551616", 10, &ull) == -ERANGE);
+
+	/* The epoch was a Thursday.  */
+	time64_to_tm(0, 0, &tm);
+	CHECK(tm.tm_year == 70 && tm.tm_mon == 0 && tm.tm_mday == 1 &&
+	    tm.tm_wday == 4 && tm.tm_yday == 0 && tm.tm_hour == 0);
+	/* 2000-02-29 (a leap day in a century leap year), a Tuesday.  */
+	time64_to_tm(951782400, 0, &tm);
+	CHECK(tm.tm_year == 100 && tm.tm_mon == 1 && tm.tm_mday == 29 &&
+	    tm.tm_wday == 2 && tm.tm_yday == 59);
+	/* 2024-02-29 12:34:56, a Thursday.  */
+	time64_to_tm(1709164800 + 12*3600 + 34*60 + 56, 0, &tm);
+	CHECK(tm.tm_year == 124 && tm.tm_mon == 1 && tm.tm_mday == 29 &&
+	    tm.tm_hour == 12 && tm.tm_min == 34 && tm.tm_sec == 56 &&
+	    tm.tm_wday == 4);
+	/* Before the epoch: 1969-12-31 23:59:59.  */
+	time64_to_tm(-1, 0, &tm);
+	CHECK(tm.tm_year == 69 && tm.tm_mon == 11 && tm.tm_mday == 31 &&
+	    tm.tm_sec == 59 && tm.tm_wday == 3);
+
+	/* At most burst events per interval; the rest are missed.  */
+	ratelimit_state_init(&rs, 1000*hz, 2);
+	CHECK(__ratelimit(&rs));
+	CHECK(__ratelimit(&rs));
+	CHECK(!__ratelimit(&rs));
+	CHECK(rs.missed == 1);
+	ratelimit_state_reset_interval(&rs, 1000*hz);
+	CHECK(__ratelimit(&rs));
+
+	/* Bitmaps.  */
+	memset(a, 0, sizeof(a));
+	memset(b, 0, sizeof(b));
+	bitmap_fill(a, 70);
+	CHECK(bitmap_full(a, 70) && bitmap_weight(a, 70) == 70);
+	CHECK(!bitmap_full(a, 71));
+	bitmap_write(b, 0x5, 66, 3);
+	CHECK(bitmap_read(b, 66, 3) == 0x5);
+	CHECK(bitmap_intersects(a, b, 70));
+	memset(a, 0, sizeof(a));
+	CHECK(!bitmap_intersects(a, b, 70));
+	arr[0] = 0x80000001U;
+	arr[1] = 0x2U;
+	arr[2] = 0xffffffffU;
+	bitmap_from_arr32(a, arr, 66);
+	CHECK(bitmap_read(a, 0, 1) == 1 && bitmap_read(a, 31, 1) == 1 &&
+	    bitmap_read(a, 33, 1) == 1 && bitmap_weight(a, 66) == 5);
+	memset(arr, 0, sizeof(arr));
+	bitmap_to_arr32(arr, a, 66);
+	CHECK(arr[0] == 0x80000001U && arr[1] == 0x2U && arr[2] == 0x3U);
 	return NULL;
 }

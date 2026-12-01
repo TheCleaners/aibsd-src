@@ -173,3 +173,64 @@ drm_linux_test_xa_static(void)
 	LINUX_STATIC_FINI_RUN();
 	return NULL;
 }
+
+/* cmpxchg, insert, extract, cyclic allocation, the free-slot cursor.  */
+const char *
+drm_linux_test_xa_ops(void)
+{
+	struct xarray xa;
+	void *out[4];
+	uint32_t id, next;
+	XA_STATE(xas, &xa, 0);
+
+	xa_init_flags(&xa, XA_FLAGS_ALLOC);
+	/* cmpxchg stores only when the entry is old; NULL erases.  */
+	CHECK(xa_cmpxchg(&xa, 3, NULL, &objs[0], GFP_KERNEL) == NULL);
+	CHECK(xa_load(&xa, 3) == &objs[0]);
+	CHECK(xa_cmpxchg(&xa, 3, &objs[1], &objs[2], GFP_KERNEL) == &objs[0]);
+	CHECK(xa_load(&xa, 3) == &objs[0]);
+	CHECK(xa_cmpxchg(&xa, 3, &objs[0], NULL, GFP_KERNEL) == &objs[0]);
+	CHECK(xa_load(&xa, 3) == NULL);
+
+	/* insert refuses an occupied index.  */
+	CHECK(xa_insert(&xa, 0, &objs[0], GFP_KERNEL) == 0);
+	CHECK(xa_insert(&xa, 0, &objs[1], GFP_KERNEL) == -EBUSY);
+	CHECK(xa_insert(&xa, 1, &objs[1], GFP_KERNEL) == 0);
+	CHECK(xa_insert(&xa, 2, &objs[2], GFP_KERNEL) == 0);
+	CHECK(xa_insert(&xa, 5, &objs[3], GFP_KERNEL) == 0);
+
+	/* The first free index from 0: entries 0-2 are filled.  */
+	CHECK(xas_find_marked(&xas, ULONG_MAX, XA_FREE_MARK) == NULL);
+	CHECK(!xas_retry(&xas, NULL));
+	CHECK(xas.xa_index == 3);
+
+	/* extract copies in index order, up to n.  */
+	CHECK(xa_extract(&xa, out, 0, ULONG_MAX, 4, XA_PRESENT) == 4);
+	CHECK(out[0] == &objs[0] && out[1] == &objs[1] &&
+	    out[2] == &objs[2] && out[3] == &objs[3]);
+	CHECK(xa_extract(&xa, out, 1, 2, 4, XA_PRESENT) == 2);
+	CHECK(out[0] == &objs[1] && out[1] == &objs[2]);
+	xa_destroy(&xa);
+
+	/* Cyclic allocation continues after the last id, then wraps.  */
+	xa_init_flags(&xa, XA_FLAGS_ALLOC);
+	next = 0;
+	CHECK(xa_alloc_cyclic(&xa, &id, &objs[0], XA_LIMIT(1, 3), &next,
+		GFP_KERNEL) == 0);
+	CHECK(id == 1 && next == 2);
+	CHECK(xa_alloc_cyclic(&xa, &id, &objs[1], XA_LIMIT(1, 3), &next,
+		GFP_KERNEL) == 0);
+	CHECK(id == 2 && next == 3);
+	CHECK(xa_erase(&xa, 1) == &objs[0]);
+	CHECK(xa_alloc_cyclic(&xa, &id, &objs[2], XA_LIMIT(1, 3), &next,
+		GFP_KERNEL) == 0);
+	CHECK(id == 3 && next == 1);
+	/* 3 was the last: the next search starts over and reuses 1.  */
+	CHECK(xa_alloc_cyclic(&xa, &id, &objs[3], XA_LIMIT(1, 3), &next,
+		GFP_KERNEL) >= 0);
+	CHECK(id == 1);
+	CHECK(xa_alloc_cyclic(&xa, &id, &objs[4], XA_LIMIT(1, 3), &next,
+		GFP_KERNEL) == -EBUSY);
+	xa_destroy(&xa);
+	return NULL;
+}

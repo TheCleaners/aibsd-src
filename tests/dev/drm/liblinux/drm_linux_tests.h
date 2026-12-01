@@ -12,6 +12,7 @@
 	X(drm_linux_test_xa_alloc_limits)				      \
 	X(drm_linux_test_xa_iterate)					      \
 	X(drm_linux_test_xa_static)					      \
+	X(drm_linux_test_xa_ops)					      \
 	X(drm_linux_test_fence_callbacks)				      \
 	X(drm_linux_test_fence_status)					      \
 	X(drm_linux_test_fence_seqno)					      \
@@ -31,6 +32,8 @@
 	X(drm_linux_test_misc_lists)					      \
 	X(drm_linux_test_misc_static)					      \
 	X(drm_linux_test_misc_small)					      \
+	X(drm_linux_test_misc_kfifo)					      \
+	X(drm_linux_test_misc_parse)					      \
 	X(drm_linux_test_misc_initcalls)				      \
 	X(drm_linux_test_device_lifetime)				      \
 	X(drm_linux_test_device_devres)					      \

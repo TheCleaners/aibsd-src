@@ -168,7 +168,7 @@ drm_linux_test_task_kthread(void)
 	memset(&rr, 0, sizeof(rr));
 	spin_lock_init(&rr.lock);
 	DRM_INIT_WAITQUEUE(&rr.wq, "tasktest");
-	t = kthread_run(runrec_main, &rr, "lnxtest", &rr.lock, &rr.wq);
+	t = kthread_run_wq(runrec_main, &rr, "lnxtest", &rr.lock, &rr.wq);
 	CHECK(!IS_ERR(t));
 	while (!atomic_load_acquire(&rr.started))
 		kpause("tasktest", false, 1, NULL);
