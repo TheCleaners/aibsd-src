@@ -43,6 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_module.c,v 1.32 2023/09/05 20:15:10 riastradh Ex
 #include <linux/init.h>
 #include <linux/static_init_netbsd.h>
 
+#include <drm/drm_netbsd.h>
 #include <drm/drm_print.h>
 #include <drm/drm_sysctl.h>
 

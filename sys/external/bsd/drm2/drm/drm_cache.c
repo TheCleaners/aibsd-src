@@ -37,9 +37,13 @@ __KERNEL_RCSID(0, "$NetBSD: drm_cache.c,v 1.19 2022/07/19 23:19:27 riastradh Exp
 #include <sys/xcall.h>
 
 #include <uvm/uvm_extern.h>
+#include <uvm/uvm_physseg.h>
 
 #include <linux/highmem.h>
 #include <linux/mm_types.h>
+
+#include <linux/io.h>
+#include <linux/iosys-map.h>
 
 #include <drm/drm_cache.h>
 
@@ -262,3 +266,63 @@ drm_md_clflush_virt_range(const void *ptr, size_t nbytes)
 }
 
 #endif
+
+/*
+ * Does a device that can address dma_bits bits need bounced or
+ * address-limited DMA allocations, because RAM extends beyond?  TTM
+ * then allocates through the DMA API, which keeps to the device's mask.
+ */
+bool
+drm_need_swiotlb(int dma_bits)
+{
+	paddr_t top = ptoa((paddr_t)uvm_physseg_get_highest_frame() + 1);
+
+#ifdef XENPV
+	return true;
+#endif
+	if (dma_bits >= 64)
+		return false;
+	return top > ((paddr_t)1 << dma_bits);
+}
+
+/*
+ * Copying out of write-combining memory.  Linux uses SSE4.1 streaming
+ * loads (MOVNTDQA) where available, which needs the kernel FPU; this
+ * copies plainly, which is correct and slower.
+ */
+void
+drm_memcpy_init_early(void)
+{
+}
+
+#define	MEMCPY_BOUNCE_SIZE	128
+
+void
+drm_memcpy_from_wc(struct iosys_map *dst, const struct iosys_map *src,
+    unsigned long len)
+{
+	char bounce[MEMCPY_BOUNCE_SIZE];
+	const char __iomem *s;
+	char __iomem *d;
+	unsigned long n;
+
+	if (!dst->is_iomem && !src->is_iomem) {
+		memcpy(dst->vaddr, src->vaddr, len);
+	} else if (!src->is_iomem) {
+		iosys_map_memcpy_to(dst, 0, src->vaddr, len);
+	} else if (!dst->is_iomem) {
+		memcpy_fromio(dst->vaddr, src->vaddr_iomem, len);
+	} else {
+		/* I/O to I/O through a bounce buffer.  */
+		s = src->vaddr_iomem;
+		d = dst->vaddr_iomem;
+		while (len > 0) {
+			n = MIN(len, sizeof(bounce));
+			memcpy_fromio(bounce, s, n);
+			memcpy_toio(d, bounce, n);
+			s += n;
+			d += n;
+			len -= n;
+		}
+	}
+}

@@ -33,7 +33,14 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp $");
 
+#include <linux/device.h>
+#include <linux/err.h>
+#include <linux/kdev_t.h>
+#include <drm/drm_ioctl.h>
+#include <linux/slab.h>
+
 #include <drm/drm_device.h>
+#include <drm/drm_file.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_sysfs.h>
 
@@ -42,9 +49,9 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
 /*
  * BSD replacement for Linux's drm_sysfs.c (GPL-2.0).  Linux publishes
  * DRM devices and connectors in sysfs and sends udev events; NetBSD
- * has neither, so these do nothing yet.  drm_sysfs_minor_alloc is not
- * here: it creates a Linux driver-model device for each minor, which
- * waits for the compat layer's device model.
+ * has neither, so these do nothing yet -- except that each minor gets
+ * its device in the compat driver model (drm_sysfs_minor_alloc), as
+ * DRM's minor registration expects.
  */
 
 int
@@ -111,4 +118,51 @@ drm_sysfs_connector_property_event(struct drm_connector *connector,
 void
 drm_sysfs_lease_event(struct drm_device *dev)
 {
+}
+
+static void
+drm_sysfs_minor_release(struct device *kdev)
+{
+
+	kfree(kdev);
+}
+
+/*
+ * The device of a minor -- card%d, renderD%d, accel%d -- allocated and
+ * initialized but not added: drm_minor_register adds it, and the last
+ * put_device frees it.
+ */
+struct device *
+drm_sysfs_minor_alloc(struct drm_minor *minor)
+{
+	struct device *kdev;
+	const char *fmt;
+	int error;
+
+	kdev = kzalloc(sizeof(*kdev), GFP_KERNEL);
+	if (kdev == NULL)
+		return ERR_PTR(-ENOMEM);
+	device_initialize(kdev);
+	switch (minor->type) {
+	case DRM_MINOR_RENDER:
+		fmt = "renderD%d";
+		break;
+	case DRM_MINOR_ACCEL:
+		fmt = "accel%d";	/* no accel device major yet */
+		break;
+	default:
+		fmt = "card%d";
+		break;
+	}
+	if (minor->type != DRM_MINOR_ACCEL)
+		kdev->devt = MKDEV(DRM_MAJOR, minor->index);
+	kdev->parent = minor->dev->dev;
+	kdev->release = drm_sysfs_minor_release;
+	dev_set_drvdata(kdev, minor);
+	error = dev_set_name(kdev, fmt, minor->index);
+	if (error) {
+		put_device(kdev);
+		return ERR_PTR(error);
+	}
+	return kdev;
 }

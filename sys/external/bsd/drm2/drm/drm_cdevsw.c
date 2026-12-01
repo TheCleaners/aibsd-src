@@ -52,8 +52,8 @@ __KERNEL_RCSID(0, "$NetBSD: drm_cdevsw.c,v 1.31 2024/04/21 03:02:39 riastradh Ex
 #include <linux/fs.h>
 
 #include <drm/drm_ioctl.h>
+#include <drm/drm_netbsd.h>
 
-int	drm_guarantee_initialized(void);
 
 static dev_type_open(drm_cdev_open);
 
