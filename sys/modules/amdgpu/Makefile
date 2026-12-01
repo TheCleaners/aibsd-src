@@ -14,6 +14,11 @@ MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 WARNS=	3
 
+# XXX No CTF (DTrace type data) for amdgpu: ctfmerge crashes (runaway
+# recursion in its type comparison) merging amdgpu's objects.  See the
+# Backlog (build tooling).
+MKCTF=	no
+
 CPPFLAGS+=	-DKBUILD_MODNAME_ID=amdgpu
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/amdgpu/kconfig_amdgpu.h
 
@@ -25,6 +30,8 @@ AMDGPU_CC_FLAGS_FPU=	-msse -msse2 -mhard-float
 
 .PATH:	${S}/external/bsd/drm2/amdgpu
 SRCS+=	amdgpu_netbsd.c
+# It compiles amdgpu's headers, which want Linux's warning profile.
+COPTS.amdgpu_netbsd.c+=	${DRM_LINUX_CWARNFLAGS}
 
 .include "srcs.mk"
 

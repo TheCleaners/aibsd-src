@@ -69,9 +69,20 @@ EOF
 	)
 }
 
-# One line per object: path relative to dist/drm/amd, then flags.
+# One line per object: path relative to dist/drm/amd, then flags.  The
+# module also holds amdxcp (amdgpu's partition devices), which Linux
+# builds as the separate amdxcp.ko for amdgpu alone.
 objects()
 {
+	amdxcp=$(cd $amd/amdxcp && env $kconfig "$GMAKE" -s -f - __x <<'EOF'
+include Makefile
+__x:
+	@echo $(amdxcp-y)
+EOF
+	)
+	for o in $amdxcp; do
+		printf 'amdxcp/%s|\n' "$o"
+	done
 	kbuild '$(foreach o,$(amdgpu-y),echo "$(o)|$(CFLAGS_$(o))";)' \
 	| sed -e 's,^\.\./,,' -e 's,^,amdgpu/,' -e 's,^amdgpu/\([a-z_]*/\),\1,' \
 	| sed -e 's,^amdgpu/amdgpu/,amdgpu/,' \

@@ -53,7 +53,46 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <drm/drm_netbsd.h>
 
+/* For mgpu_info: amdgpu.h with what amdgpu_drv.c includes before it.  */
+#include <drm/amdgpu_drm.h>
+#include <drm/drm_drv.h>
+#include <drm/drm_gem.h>
+#include <linux/module.h>
+#include <linux/pm_runtime.h>
+#include <linux/suspend.h>
+
+#include "amdgpu.h"
+
 #define	AMDGPU_DRIVER	"amdgpu"	/* amdgpu_kms_pci_driver.name */
+
+/*
+ * amdgpu_drv.c initializes mgpu_info.mutex statically
+ * (__MUTEX_INITIALIZER), which a NetBSD mutex cannot be: initialize it
+ * with the module's other static objects.
+ */
+static void
+amdgpu_mgpu_mutex_init(void *p __unused)
+{
+
+	mutex_init(&mgpu_info.mutex);
+}
+
+static void
+amdgpu_mgpu_mutex_fini(void *p __unused)
+{
+
+	mutex_destroy(&mgpu_info.mutex);
+}
+
+static bool amdgpu_mgpu_mutex_done;
+static const struct linux_static_init amdgpu_mgpu_mutex_lsi = {
+	.lsi_init = amdgpu_mgpu_mutex_init,
+	.lsi_fini = amdgpu_mgpu_mutex_fini,
+	.lsi_obj = &mgpu_info.mutex,
+	.lsi_done = &amdgpu_mgpu_mutex_done,
+	.lsi_name = "mgpu_info.mutex",
+};
+__link_set_add_rodata(linux_static_init, amdgpu_mgpu_mutex_lsi);
 
 static int	amdgpu_netbsd_match(device_t, cfdata_t, void *);
 static void	amdgpu_netbsd_attach(device_t, device_t, void *);
@@ -92,7 +131,8 @@ amdgpu_netbsd_detach(device_t self, int flags)
 	return linux_pci_driver_detach(self, flags);
 }
 
-MODULE(MODULE_CLASS_DRIVER, amdgpu, "drmkms,drmkms_sched,drmkms_ttm");
+MODULE(MODULE_CLASS_DRIVER, amdgpu,
+    "drmkms,drmkms_display,drmkms_sched,drmkms_ttm");
 
 #ifdef _MODULE
 #include "ioconf.c"

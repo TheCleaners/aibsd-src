@@ -67,6 +67,7 @@ CPPFLAGS+=	-I${S}/external/bsd/drm2/dist/drm/amd/ras/core
 
 .PATH:	${S}/external/bsd/drm2/amdgpu/renamed
 .PATH:	${S}/external/bsd/drm2/dist/drm/amd/amdgpu
+.PATH:	${S}/external/bsd/drm2/dist/drm/amd/amdxcp
 .PATH:	${S}/external/bsd/drm2/dist/drm/amd/display/amdgpu_dm
 .PATH:	${S}/external/bsd/drm2/dist/drm/amd/display/dc
 .PATH:	${S}/external/bsd/drm2/dist/drm/amd/display/dc/basics
@@ -336,6 +337,7 @@ CPPFLAGS+=	-I${S}/external/bsd/drm2/dist/drm/amd/ras/core
 .PATH:	${S}/external/bsd/drm2/dist/drm/amd/ras/core
 .PATH:	${S}/external/bsd/drm2/dist/drm/amd/ras/ras_mgr
 
+SRCS+=	amdgpu_xcp_drv.c
 SRCS+=	amdgpu_drv.c
 SRCS+=	amdgpu_device.c
 SRCS+=	amdgpu_reg_access.c
@@ -1275,6 +1277,7 @@ SRCS+=	amdgpu_vkms.c
 SRCS+=	dmub_abm_cacp.c
 .endif
 
+COPTS.amdgpu_xcp_drv.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.amdgpu_drv.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.amdgpu_device.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.amdgpu_reg_access.c+=	${DRM_LINUX_CWARNFLAGS}
