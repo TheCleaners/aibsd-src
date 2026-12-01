@@ -42,6 +42,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp
 #include <dev/acpi/acpi_pci.h>
 #endif
 
+#include <linux/list.h>
+#include <linux/mutex.h>
 #include <linux/pci.h>
 
 #include <drm/drm_agp_netbsd.h>
@@ -1192,4 +1194,126 @@ pcie_bandwidth_available(struct pci_dev *dev,
 	}
 
 	return num_lanes * per_line_speed;
+}
+
+/*
+ * The autoconf side of the PCI driver bridge (see <linux/pci.h>);
+ * registration, matching and system sleep are in linux_pci_driver.c.
+ */
+
+/*
+ * linux_pci_driver_match(name, pa)
+ *
+ *	True if the registered Linux PCI driver called name would take
+ *	the device: for a cfattach's match, which returns its priority.
+ *	The driver must have registered (its module_init has run: see
+ *	drm_guarantee_initialized for built-in kernels).
+ */
+int
+linux_pci_driver_match(const char *name, const struct pci_attach_args *pa)
+{
+	struct pci_driver *drv;
+	pcireg_t subsys;
+
+	if ((drv = linux_pci_driver_find(name)) == NULL || drv->id_table == NULL)
+		return 0;
+	subsys = pci_conf_read(pa->pa_pc, pa->pa_tag, PCI_SUBSYS_ID_REG);
+	return linux_pci_match_ids(drv->id_table, PCI_VENDOR(pa->pa_id),
+	    PCI_PRODUCT(pa->pa_id), PCI_SUBSYS_VENDOR(subsys),
+	    PCI_SUBSYS_ID(subsys), (uint32_t)(pa->pa_class >> 8)) != NULL;
+}
+
+static bool
+linux_pci_pmf_suspend(device_t self, const pmf_qual_t *qual)
+{
+	struct linux_pci_softc *sc = device_private(self);
+
+	return linux_pci_pm_suspend(&sc->lps_pdev);
+}
+
+static bool
+linux_pci_pmf_resume(device_t self, const pmf_qual_t *qual)
+{
+	struct linux_pci_softc *sc = device_private(self);
+
+	return linux_pci_pm_resume(&sc->lps_pdev);
+}
+
+static bool
+linux_pci_pmf_shutdown(device_t self, int howto)
+{
+	struct linux_pci_softc *sc = device_private(self);
+
+	if (sc->lps_driver->shutdown != NULL)
+		(*sc->lps_driver->shutdown)(&sc->lps_pdev);
+	return true;
+}
+
+/* After the root file system is mounted: probe, as Linux would.  */
+static void
+linux_pci_attach_real(device_t self)
+{
+	struct linux_pci_softc *sc = device_private(self);
+	struct pci_driver *drv = sc->lps_driver;
+	struct pci_dev *pdev = &sc->lps_pdev;
+	int ret;
+
+	pdev->driver = drv;
+	ret = (*drv->probe)(pdev, sc->lps_id);
+	if (ret) {
+		pdev->driver = NULL;
+		aprint_error_dev(self, "%s: probe failed: %d\n", drv->name,
+		    -ret);
+		return;
+	}
+	sc->lps_probed = true;
+	if (!pmf_device_register1(self, linux_pci_pmf_suspend,
+		linux_pci_pmf_resume, linux_pci_pmf_shutdown))
+		aprint_error_dev(self, "unable to establish power handler\n");
+}
+
+/*
+ * linux_pci_driver_attach(self, name, pa)
+ *
+ *	A cfattach's attach for the Linux PCI driver called name (which
+ *	matched): self's softc is a struct linux_pci_softc.  Builds the
+ *	Linux pci_dev; probe runs once the root file system is mounted.
+ */
+void
+linux_pci_driver_attach(device_t self, const char *name,
+    const struct pci_attach_args *pa)
+{
+	struct linux_pci_softc *sc = device_private(self);
+
+	pci_aprint_devinfo(pa, NULL);
+	sc->lps_dev = self;
+	sc->lps_driver = linux_pci_driver_find(name);
+	KASSERTMSG(sc->lps_driver != NULL, "%s: driver %s not registered",
+	    device_xname(self), name);
+	sc->lps_probed = false;
+	linux_pci_dev_init(&sc->lps_pdev, self, device_parent(self), pa, 0);
+	sc->lps_id = pci_match_id(sc->lps_driver->id_table, &sc->lps_pdev);
+	KASSERT(sc->lps_id != NULL);
+	config_mountroot(self, linux_pci_attach_real);
+}
+
+int
+linux_pci_driver_detach(device_t self, int flags)
+{
+	struct linux_pci_softc *sc = device_private(self);
+	struct pci_dev *pdev = &sc->lps_pdev;
+	int error;
+
+	error = config_detach_children(self, flags);
+	if (error)
+		return error;
+	if (sc->lps_probed) {
+		pmf_device_deregister(self);
+		if (sc->lps_driver->remove != NULL)
+			(*sc->lps_driver->remove)(pdev);
+		pdev->driver = NULL;
+		sc->lps_probed = false;
+	}
+	linux_pci_dev_destroy(pdev);
+	return 0;
 }

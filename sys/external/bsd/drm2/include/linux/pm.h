@@ -70,6 +70,15 @@ struct dev_pm_domain {
 };
 
 struct dev_pm_ops {
+	int	(*prepare)(struct device *);
+	void	(*complete)(struct device *);
+	int	(*suspend_noirq)(struct device *);
+	int	(*resume_noirq)(struct device *);
+	int	(*freeze_noirq)(struct device *);
+	int	(*thaw_noirq)(struct device *);
+	int	(*poweroff_noirq)(struct device *);
+	int	(*restore_noirq)(struct device *);
+	int	(*runtime_idle)(struct device *);
 	int	(*resume)(struct device *);
 	int	(*resume_early)(struct device *);
 	int	(*suspend)(struct device *);
@@ -85,5 +94,9 @@ struct dev_pm_ops {
 	int	(*runtime_suspend)(struct device *);
 	int	(*runtime_resume)(struct device *);
 };
+
+/* CONFIG_PM and CONFIG_PM_SLEEP are on.  */
+#define	pm_ptr(p)		(p)
+#define	pm_sleep_ptr(p)		(p)
 
 #endif  /* _LINUX_PM_H_ */

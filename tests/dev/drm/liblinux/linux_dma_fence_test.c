@@ -48,6 +48,8 @@
 #include <linux/sched.h>
 #include <linux/slab.h>
 
+#include <linux/static_init_netbsd.h>
+
 #include "drm_linux_tests.h"
 
 #define	CHECK(cond)							      \
@@ -88,6 +90,7 @@ drm_linux_test_setup(void)
 
 	if (done)
 		return;
+	LINUX_STATIC_INIT_RUN();	/* first, as linux_module.c does */
 	linux_rcu_gc_init();
 	linux_workqueue_init();
 	linux_sched_init();

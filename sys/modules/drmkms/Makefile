@@ -19,7 +19,6 @@ SRCS+=	drm_module.c
 SRCS+=	drm_sysctl.c
 
 # pci bus ids -- doesn't depend on all of pci, just the header files
-SRCS+=	drm_pci_busid.c
 
 # Generic, unaccelerated kms framebuffer.
 SRCS+=	drmfb.c
@@ -93,7 +92,7 @@ SRCS+=	drm_modeset_helper.c
 SRCS+=	drm_modeset_lock.c
 SRCS+=	drm_panel.c
 SRCS+=	drm_panel_orientation_quirks.c
-#SRCS+=	drm_pci.c
+SRCS+=	drm_pci.c
 SRCS+=	drm_plane.c
 SRCS+=	drm_plane_helper.c
 SRCS+=	drm_prime.c

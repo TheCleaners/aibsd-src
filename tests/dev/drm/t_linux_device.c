@@ -77,12 +77,17 @@ TC(device_devres, "managed resources released newest first on driver "
     "detach and device release; remove vs release of actions")
 TC(device_sysfs, "sysfs_streq, sysfs_emit and sysfs_emit_at")
 
+TC(pci_bridge, "Linux PCI drivers: id matching as Linux does, "
+    "registration, system sleep through dev_pm_ops in Linux order with "
+    "unwinding")
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, device_lifetime);
 	ATF_TP_ADD_TC(tp, device_devres);
 	ATF_TP_ADD_TC(tp, device_sysfs);
+	ATF_TP_ADD_TC(tp, pci_bridge);
 
 	return atf_no_error();
 }

@@ -75,9 +75,12 @@ struct pci_device_id {
 	unsigned long	driver_data;
 };
 
+/* As Linux's: subsystem fields are wildcards unless given.  */
 #define	PCI_DEVICE(VENDOR, DEVICE)					      \
 	.vendor = (VENDOR),						      \
-	.device = (DEVICE)
+	.device = (DEVICE),						      \
+	.subvendor = PCI_ANY_ID,					      \
+	.subdevice = PCI_ANY_ID
 
 #define	PCI_ANY_ID		(~0)
 
@@ -199,7 +202,69 @@ struct pci_dev {
 	uint32_t		class;
 	bool			msi_enabled;
 	bool			no_64bit_msi;
+	struct pci_driver	*driver;	/* bound driver, if any */
 };
+
+/*
+ * PCI drivers.  A Linux driver registers its pci_driver from its
+ * module_init (pci_register_driver); a NetBSD attachment for it is a
+ * thin cfattach built on the linux_pci_driver_* glue below, which
+ * matches the driver's id_table, calls probe once the root file system
+ * is mounted (for firmware), remove at detach, and the driver's
+ * dev_pm_ops from pmf(9).
+ */
+struct pci_error_handlers;
+struct attribute_group;
+
+struct pci_driver {
+	const char			*name;
+	const struct pci_device_id	*id_table;
+	int	(*probe)(struct pci_dev *, const struct pci_device_id *);
+	void	(*remove)(struct pci_dev *);
+	void	(*shutdown)(struct pci_dev *);
+	int	(*sriov_configure)(struct pci_dev *, int);
+	const struct pci_error_handlers	*err_handler;
+	const struct attribute_group	**dev_groups;
+	struct device_driver		driver;
+
+	/* NetBSD */
+	struct list_head		nb_link;	/* registered */
+};
+
+#define	to_pci_driver(drv)	container_of((drv), struct pci_driver, driver)
+
+#define	pci_match_id		linux_pci_match_id
+#define	pci_register_driver	linux_pci_register_driver
+#define	pci_unregister_driver	linux_pci_unregister_driver
+
+const struct pci_device_id *
+	pci_match_id(const struct pci_device_id *, struct pci_dev *);
+int	pci_register_driver(struct pci_driver *);
+void	pci_unregister_driver(struct pci_driver *);
+
+/* The NetBSD side: a cfattach's softc and methods.  */
+struct linux_pci_softc {
+	device_t			lps_dev;
+	struct pci_driver		*lps_driver;
+	const struct pci_device_id	*lps_id;
+	bool				lps_probed;
+	struct pci_dev			lps_pdev;
+};
+
+int	linux_pci_driver_match(const char *, const struct pci_attach_args *);
+void	linux_pci_driver_attach(device_t, const char *,
+	    const struct pci_attach_args *);
+int	linux_pci_driver_detach(device_t, int);
+
+struct pci_driver *
+	linux_pci_driver_find(const char *);
+
+/* Exposed for tests.  */
+const struct pci_device_id *
+	linux_pci_match_ids(const struct pci_device_id *, uint16_t, uint16_t,
+	    uint16_t, uint16_t, uint32_t);
+bool	linux_pci_pm_suspend(struct pci_dev *);
+bool	linux_pci_pm_resume(struct pci_dev *);
 
 enum pci_bus_speed {
 	PCI_SPEED_UNKNOWN,
