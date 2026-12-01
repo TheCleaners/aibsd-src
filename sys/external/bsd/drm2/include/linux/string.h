@@ -197,6 +197,21 @@ memdup_user_nul(const void *ubuf, size_t len)
 	return buf;
 }
 
+/* An array of n elements of size bytes: overflow is -EOVERFLOW.  */
+static inline void *
+memdup_array_user(const void *ubuf, size_t n, size_t size)
+{
+
+	if (size != 0 && n > SIZE_MAX / size)
+		return ERR_PTR(-EOVERFLOW);
+	return memdup_user(ubuf, n * size);
+}
+
+/* kvmalloc is kmalloc here, so the v-forms are the same (kvfree them).  */
+#define	vmemdup_user(ubuf, len)		memdup_user((ubuf), (len))
+#define	vmemdup_array_user(ubuf, n, size)				      \
+	memdup_array_user((ubuf), (n), (size))
+
 static inline void *
 memset32(uint32_t *buf, uint32_t v, size_t n)
 {

@@ -1,0 +1,252 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * shmem files and folio references on UVM anonymous objects.
+ *
+ * A shmem file has an anonymous inode whose mapping holds a UVM
+ * anonymous object (uao_create) the size of the file; the inode
+ * detaches it when its last reference goes (linux_file.c).
+ *
+ * shmem_read_folio_gfp returns a page of the object with a reference:
+ * uvm_obj_wirepages brings it in (zero-filled, or from swap) and wires
+ * it, which keeps it in memory; folio_put unwires it, after which the
+ * page daemon may page it out to swap.  Wirings count, so references
+ * nest.  folio_lock is the page's busy bit.
+ *
+ * Truncation frees resident pages and their swap.  Swap of pages that
+ * are paged out at that moment is freed with the object (uao_put frees
+ * only resident pages); TTM drops a backed-up page after reading it
+ * back, so in practice the pages it truncates are resident.
+ *
+ * Pages are allocated wherever UVM finds them: __GFP_DMA32 on a shmem
+ * mapping is not honoured (only devices with 32-bit DMA need it).
+ */
+
+#include <sys/cdefs.h>
+__KERNEL_RCSID(0, "$NetBSD$");
+
+#include <sys/param.h>
+#include <sys/types.h>
+#include <sys/fcntl.h>
+#include <sys/rwlock.h>
+#include <sys/systm.h>
+
+#include <uvm/uvm.h>
+#include <uvm/uvm_extern.h>
+
+#include <linux/err.h>
+#include <linux/fs.h>
+#include <linux/highmem.h>
+#include <linux/mm.h>
+#include <linux/pagemap.h>
+#include <linux/shmem_fs.h>
+
+static const struct file_operations linux_shmem_fops = {
+	.owner = NULL,
+};
+
+static struct uvm_object *
+folio_object(struct folio *folio)
+{
+	struct uvm_object *uobj = folio->page.p_vmp.uobject;
+
+	KASSERTMSG(uobj != NULL,
+	    "folio %p: only shmem pages are reference counted", folio);
+	return uobj;
+}
+
+void
+folio_get(struct folio *folio)
+{
+	struct uvm_object *uobj = folio_object(folio);
+	const voff_t off = folio->page.p_vmp.offset;
+	int error;
+
+	/* Resident and wired already: this only counts one more.  */
+	error = uvm_obj_wirepages(uobj, off, off + PAGE_SIZE, NULL);
+	KASSERTMSG(error == 0, "folio_get of a held page failed: %d", error);
+}
+
+void
+folio_put(struct folio *folio)
+{
+	struct uvm_object *uobj = folio_object(folio);
+	const voff_t off = folio->page.p_vmp.offset;
+
+	uvm_obj_unwirepages(uobj, off, off + PAGE_SIZE);
+}
+
+void
+folio_lock(struct folio *folio)
+{
+	struct uvm_object *uobj = folio_object(folio);
+	struct vm_page *pg = &folio->page.p_vmp;
+
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	while (pg->flags & PG_BUSY) {
+		uvm_pagewait(pg, uobj->vmobjlock, "folio");
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+	}
+	pg->flags |= PG_BUSY;
+	rw_exit(uobj->vmobjlock);
+}
+
+void
+folio_unlock(struct folio *folio)
+{
+	struct uvm_object *uobj = folio_object(folio);
+	struct vm_page *pg = &folio->page.p_vmp;
+
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	KASSERT(pg->flags & PG_BUSY);
+	uvm_page_unbusy(&pg, 1);
+	rw_exit(uobj->vmobjlock);
+}
+
+bool
+folio_mark_dirty(struct folio *folio)
+{
+	struct vm_page *pg = &folio->page.p_vmp;
+	struct uvm_object *uobj = pg->uobject;
+	bool was;
+
+	if (uobj == NULL)		/* not file-backed: nothing to track */
+		return false;
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	was = uvm_pagegetdirty(pg) == UVM_PAGE_STATUS_DIRTY;
+	uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+	rw_exit(uobj->vmobjlock);
+	return !was;
+}
+
+struct file *
+shmem_file_setup(const char *name __unused, loff_t size,
+    vma_flags_t flags __unused)
+{
+	struct inode *inode;
+	struct file *file;
+
+	if (size < 0)
+		return ERR_PTR(-EINVAL);
+	inode = alloc_anon_inode(NULL);
+	if (IS_ERR(inode))
+		return ERR_CAST(inode);
+	inode->i_size = size;
+	inode->i_data.a_obj = uao_create(MAX(round_page(size), PAGE_SIZE), 0);
+	inode->i_data.a_gfp = GFP_HIGHUSER | __GFP_MOVABLE;
+	file = linux_file_alloc(&linux_shmem_fops, NULL, O_RDWR, inode);
+	iput(inode);			/* the file holds it now */
+	if (file == NULL)
+		return ERR_PTR(-ENOMEM);
+	return file;
+}
+
+struct file *
+shmem_file_setup_with_mnt(struct vfsmount *mnt __unused, const char *name,
+    loff_t size, vma_flags_t flags)
+{
+	return shmem_file_setup(name, size, flags);
+}
+
+struct folio *
+shmem_read_folio_gfp(struct address_space *mapping, pgoff_t index,
+    gfp_t gfp __unused)
+{
+	struct uvm_object *uobj = mapping->a_obj;
+	const voff_t off = ptoa((voff_t)index);
+	struct vm_page *pg;
+	int error;
+
+	KASSERT(uobj != NULL);
+	if (off >= round_page(mapping->host->i_size))
+		return ERR_PTR(-EINVAL);
+	error = uvm_obj_wirepages(uobj, off, off + PAGE_SIZE, NULL);
+	if (error)
+		return ERR_PTR(-error);
+	rw_enter(uobj->vmobjlock, RW_READER);
+	pg = uvm_pagelookup(uobj, off);
+	rw_exit(uobj->vmobjlock);
+	KASSERT(pg != NULL);
+	return page_folio(container_of(pg, struct page, p_vmp));
+}
+
+/* Zero [from, to) of the page at off, if the object has one.  */
+static void
+shmem_zero_partial(struct address_space *mapping, pgoff_t index,
+    size_t from, size_t to)
+{
+	struct folio *folio;
+	char *va;
+
+	folio = shmem_read_folio_gfp(mapping, index, mapping_gfp_mask(mapping));
+	if (IS_ERR(folio))
+		return;
+	va = kmap_local_page(&folio->page);
+	memset(va + from, 0, to - from);
+	kunmap_local(va);
+	folio_mark_dirty(folio);
+	folio_put(folio);
+}
+
+/* Free [lstart, lend] (lend inclusive; -1: to the end).  */
+void
+shmem_truncate_range(struct inode *inode, loff_t lstart, loff_t lend)
+{
+	struct address_space *mapping = inode->i_mapping;
+	struct uvm_object *uobj = mapping->a_obj;
+	const loff_t size = round_page(inode->i_size);
+	loff_t start, end;
+
+	KASSERT(uobj != NULL);
+	if (lend < 0 || lend >= size)
+		lend = size - 1;
+	if (lstart >= size || lstart > lend)
+		return;
+	start = round_page(lstart);
+	end = trunc_page(lend + 1);
+	if (lstart != start)			/* partial first page */
+		shmem_zero_partial(mapping, atop(lstart),
+		    lstart & (PAGE_SIZE - 1),
+		    MIN(PAGE_SIZE, (lstart & (PAGE_SIZE - 1)) +
+			(lend + 1 - lstart)));
+	if (lend + 1 != end && end >= start)	/* partial last page */
+		shmem_zero_partial(mapping, atop(end), 0, (lend + 1) - end);
+	if (end <= start)
+		return;
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	(void)(*uobj->pgops->pgo_put)(uobj, start, end, PGO_FREE);
+	/* pgo_put released the lock.  */
+}
+
+/* Leave writing out to the page daemon; the caller unlocks the folio.  */
+int
+shmem_write_folio(struct folio *folio __unused)
+{
+	return AOP_WRITEPAGE_ACTIVATE;
+}

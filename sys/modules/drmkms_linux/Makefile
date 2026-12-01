@@ -47,6 +47,7 @@ SRCS+=	linux_idr.c
 SRCS+=	linux_irq_work.c
 SRCS+=	linux_kmap.c
 SRCS+=	linux_page.c
+SRCS+=	linux_shmem.c
 SRCS+=	linux_kthread.c
 SRCS+=	linux_list_sort.c
 SRCS+=	linux_mm.c

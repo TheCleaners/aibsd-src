@@ -96,6 +96,24 @@ __CTASSERT(offsetof(struct page, private) ==
     offsetof(struct vm_page, offset));
 __CTASSERT(sizeof(unsigned long) <= sizeof(voff_t));
 
+/*
+ * A folio is a group of pages handled as one.  Here every folio is a
+ * single page (shmem objects are made of single pages, and TTM does not
+ * make compound pages), so a folio is its page.
+ */
+struct folio {
+	struct page	page;
+};
+
+/* VMA flags as a value (7.x); the VMA layer itself is <linux/mm.h>.  */
+typedef struct {
+	unsigned long	__vma_flags;
+} vma_flags_t;
+
+#define	VMA_NORESERVE_BIT	21
+#define	mk_vma_flags(bit)	((vma_flags_t){ .__vma_flags = 1UL << (bit) })
+#define	EMPTY_VMA_FLAGS		((vma_flags_t){ .__vma_flags = 0 })
+
 #define	page_private(p)		((p)->private)
 #define	set_page_private(p, v)	((void)((p)->private = (v)))
 

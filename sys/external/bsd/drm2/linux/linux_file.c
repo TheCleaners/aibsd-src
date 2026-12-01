@@ -129,8 +129,11 @@ iput(struct inode *ip)
 
 	if (ip == NULL || ip->i_static)
 		return;
-	if (atomic_dec_uint_nv(&ip->i_count) == 0)
+	if (atomic_dec_uint_nv(&ip->i_count) == 0) {
+		if (ip->i_data.a_obj != NULL)	/* shmem pages */
+			uao_detach(ip->i_data.a_obj);
 		kfree(ip);
+	}
 }
 
 /*

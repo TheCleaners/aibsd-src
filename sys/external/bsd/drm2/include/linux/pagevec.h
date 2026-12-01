@@ -29,6 +29,7 @@
 #ifndef	_LINUX_PAGEVEC_H_
 #define	_LINUX_PAGEVEC_H_
 
+#include <linux/folio_batch.h>
 #include <linux/xarray.h>
 
 #endif	/* _LINUX_PAGEVEC_H_ */

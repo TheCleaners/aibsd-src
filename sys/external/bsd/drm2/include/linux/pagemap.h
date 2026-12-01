@@ -36,6 +36,7 @@
 
 #include <linux/gfp.h>
 #include <linux/highmem.h>
+#include <linux/fs.h>
 #include <linux/uaccess.h>
 
 struct uvm_object;
@@ -52,10 +53,55 @@ fault_in_multipages_writeable(char *uaddr __unused, size_t len __unused)
 	return 0;
 }
 
+/*
+ * Per-mapping allocation flags and state (shmem files).  Pages a caller
+ * holds references to are wired, so they cannot be evicted whatever the
+ * unevictable flag says; the flag is kept for mapping_unevictable.
+ */
+#define	AS_UNEVICTABLE		__BIT(0)
+
 static inline gfp_t
-mapping_gfp_mask(struct uvm_object *uobj __unused)
+mapping_gfp_mask(const struct address_space *mapping)
 {
-	return GFP_KERNEL;
+	return mapping->a_gfp != 0 ? mapping->a_gfp : GFP_HIGHUSER;
+}
+
+static inline void
+mapping_set_gfp_mask(struct address_space *mapping, gfp_t gfp)
+{
+	mapping->a_gfp = gfp;
+}
+
+static inline gfp_t
+mapping_gfp_constraint(const struct address_space *mapping, gfp_t gfp)
+{
+	return mapping_gfp_mask(mapping) & gfp;
+}
+
+static inline void
+mapping_set_unevictable(struct address_space *mapping)
+{
+	mapping->a_flags |= AS_UNEVICTABLE;
+}
+
+static inline void
+mapping_clear_unevictable(struct address_space *mapping)
+{
+	mapping->a_flags &= ~AS_UNEVICTABLE;
+}
+
+static inline bool
+mapping_unevictable(const struct address_space *mapping)
+{
+	return (mapping->a_flags & AS_UNEVICTABLE) != 0;
+}
+
+/* Drops clean, unused page-cache pages: shmem pages are never clean.  */
+static inline unsigned long
+invalidate_mapping_pages(struct address_space *mapping __unused,
+    pgoff_t start __unused, pgoff_t end __unused)
+{
+	return 0;
 }
 
 #endif  /* _LINUX_PAGEMAP_H_ */

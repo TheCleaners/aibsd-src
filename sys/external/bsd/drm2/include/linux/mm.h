@@ -169,21 +169,6 @@ kvfree(void *ptr)
 	kfree(ptr);
 }
 
-static inline void
-set_page_dirty(struct page *page)
-{
-	struct vm_page *pg = &page->p_vmp;
-
-	/* XXX */
-	if (pg->uobject != NULL) {
-		rw_enter(pg->uobject->vmobjlock, RW_WRITER);
-		uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
-		rw_exit(pg->uobject->vmobjlock);
-	} else {
-		uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
-	}
-}
-
 /* As k{m,z}alloc_obj{,s} in <linux/slab.h>, for large objects.  */
 #define	kvmalloc_obj(VAR, ...)						      \
 	((__typeof__(VAR) *)kvmalloc(sizeof(VAR),			      \
@@ -243,5 +228,122 @@ nth_page(struct page *page, unsigned long n)
 	KASSERT(pg != NULL);
 	return container_of(pg, struct page, p_vmp);
 }
+
+/*
+ * Folios and page references (linux_shmem.c).
+ *
+ * Only pages of shmem objects (UVM anonymous objects) are reference
+ * counted: a reference is a wiring of the page in its object, so the
+ * page daemon leaves it alone until the last folio_put, after which it
+ * can be swapped out.  Pages from alloc_pages are owned by whoever
+ * allocated them and are freed with __free_pages; put_page on one is a
+ * bug, as on Linux for TTM's pages.
+ */
+#define	folio_get		linux_folio_get
+#define	folio_put		linux_folio_put
+#define	folio_lock		linux_folio_lock
+#define	folio_unlock		linux_folio_unlock
+#define	folio_mark_dirty	linux_folio_mark_dirty
+
+void	folio_get(struct folio *);
+void	folio_put(struct folio *);
+void	folio_lock(struct folio *);
+void	folio_unlock(struct folio *);
+bool	folio_mark_dirty(struct folio *);
+
+static inline struct folio *
+page_folio(struct page *page)
+{
+	return container_of(page, struct folio, page);
+}
+
+#define	folio_page(folio, n)	(&(folio)->page + (n))
+
+static inline unsigned long
+folio_nr_pages(const struct folio *folio __unused)
+{
+	return 1;
+}
+
+static inline unsigned int
+folio_order(const struct folio *folio __unused)
+{
+	return 0;
+}
+
+static inline size_t
+folio_size(const struct folio *folio __unused)
+{
+	return PAGE_SIZE;
+}
+
+static inline unsigned long
+folio_pfn(const struct folio *folio)
+{
+	return atop(VM_PAGE_TO_PHYS(&folio->page.p_vmp));
+}
+
+/* Index in its shmem object, in pages.  */
+static inline pgoff_t
+folio_index(const struct folio *folio)
+{
+	return folio->page.p_vmp.offset >> PAGE_SHIFT;
+}
+
+static inline pgoff_t
+folio_next_index(const struct folio *folio)
+{
+	return folio_index(folio) + folio_nr_pages(folio);
+}
+
+static inline struct page *
+folio_file_page(struct folio *folio, pgoff_t index)
+{
+	KASSERT(index == folio_index(folio));
+	return &folio->page;
+}
+
+static inline void *
+folio_address(const struct folio *folio)
+{
+	return page_address(__UNCONST(&folio->page));
+}
+
+/* Never mapped into a process by us; never under writeback.  */
+#define	folio_mapped(folio)		((void)(folio), false)
+#define	folio_test_writeback(folio)	((void)(folio), false)
+#define	folio_test_pmd_mappable(folio)	((void)(folio), false)
+
+/*
+ * Writing a page out now is left to the page daemon: say the page was
+ * not cleaned for I/O, so it stays dirty and the caller skips it.
+ */
+#define	folio_clear_dirty_for_io(folio)	((void)(folio), false)
+#define	folio_set_reclaim(folio)	((void)(folio))
+#define	folio_clear_reclaim(folio)	((void)(folio))
+
+/* Page ageing is the page daemon's; references keep pages in memory.  */
+#define	folio_mark_accessed(folio)	((void)(folio))
+#define	mark_page_accessed(page)	((void)(page))
+
+static inline void
+get_page(struct page *page)
+{
+	folio_get(page_folio(page));
+}
+
+static inline void
+put_page(struct page *page)
+{
+	folio_put(page_folio(page));
+}
+
+static inline bool
+set_page_dirty(struct page *page)
+{
+	return folio_mark_dirty(page_folio(page));
+}
+
+#define	set_page_dirty_lock(page)	set_page_dirty(page)
 
 #endif  /* _LINUX_MM_H_ */

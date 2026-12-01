@@ -51,6 +51,7 @@
 
 #include <linux/capability.h>
 #include <linux/err.h>
+#include <linux/gfp.h>
 #include <linux/kdev_t.h>
 #include <linux/types.h>
 #include <linux/wait_bit.h>
@@ -75,10 +76,21 @@ typedef unsigned int fop_flags_t;
 
 #define	FOP_UNSIGNED_OFFSET	0x1	/* fop_flags */
 
-/* Not a real file system: pages of shmem objects (GEM) come later.  */
+/* A writepage that did not write the page: the caller unlocks it.  */
+#define	AOP_WRITEPAGE_ACTIVATE	0x80000
+
+/*
+ * Not a real file system.  A shmem file's pages live in a UVM anonymous
+ * object (a_obj), which the inode holds; see linux_shmem.c.
+ */
+struct uvm_object;
+
 struct address_space {
 	struct inode		*host;
 	void			*private_data;
+	struct uvm_object	*a_obj;		/* shmem: the pages */
+	gfp_t			a_gfp;		/* mapping_gfp_mask */
+	unsigned long		a_flags;	/* AS_* */
 };
 
 struct inode {

@@ -99,10 +99,13 @@ current_is_kswapd(void)
 	return uvm_lwp_is_pagedaemon(curlwp);
 }
 
+/* Free swap, in pages.  */
 static inline size_t
 get_nr_swap_pages(void)
 {
-	return uvmexp.swpages;
+	int64_t n = (int64_t)uvmexp.swpages - uvmexp.swpginuse;
+
+	return n > 0 ? n : 0;
 }
 
 #endif  /* _LINUX_SHRINKER_H_ */
