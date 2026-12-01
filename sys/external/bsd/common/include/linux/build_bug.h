@@ -31,9 +31,20 @@
 
 #include <lib/libkern/libkern.h>
 
-/* Required to be false _or_ nonconstant.  */
-#define	BUILD_BUG_ON(EXPR)						      \
-	CTASSERT(__builtin_choose_expr(__builtin_constant_p(EXPR), !(EXPR), 1))
+/*
+ * Required to be false _or_ nonconstant -- after inlining, as in Linux:
+ * BUILD_BUG_ON(__builtin_constant_p(arg) && arg > N) in an inline
+ * function checks callers that pass a constant.  The call to an
+ * error-attributed function remains, and fails the build, only if the
+ * compiler finds the condition true.  A statement, as in Linux.
+ */
+void	__linux_build_bug_failed(void)
+	    __attribute__((__error__("BUILD_BUG_ON condition is true")));
+
+#define	BUILD_BUG_ON(EXPR)	do {					      \
+	if (__builtin_constant_p(EXPR) && (EXPR))			      \
+		__linux_build_bug_failed();				      \
+} while (0)
 
 /* Required to be constant _and_ true.  XXX Should take optional message.  */
 #define	static_assert(EXPR)		CTASSERT(EXPR)
