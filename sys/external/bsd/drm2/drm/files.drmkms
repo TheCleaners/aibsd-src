@@ -59,8 +59,10 @@ makeoptions	drmkms	"CWARNFLAGS.drmkms"+="-Wno-missing-field-initializers"
 # u64 with %llu, and our u64 is unsigned long (see <linux/types.h>).
 # -Wno-write-strings: string literals are not const in Linux's build.
 # -Wno-sign-compare: Linux builds C without -Wextra, which enables it.
+# -Wno-dangling-pointer, -Wno-array-bounds: Linux turns these off on GCC
+# (false positives).
 # The generated list below applies it to the upstream files only.
-makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare"
+makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare -Wno-dangling-pointer -Wno-array-bounds"
 
 # NetBSD additions.
 file	external/bsd/drm2/drm/drm_cdevsw.c		drmkms
@@ -168,6 +170,7 @@ file	external/bsd/drm2/dist/drm/drm_modes.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_modeset_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_modeset_lock.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_panel.c	drmkms
+file	external/bsd/drm2/dist/drm/drm_panel_backlight_quirks.c	drmkms & !drm_no_gpl	# GPL only
 file	external/bsd/drm2/dist/drm/drm_panel_orientation_quirks.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_pci.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_plane.c	drmkms
@@ -239,6 +242,7 @@ makeoptions	drmkms	"CWARNFLAGS.drm_modes.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_modeset_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_modeset_lock.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_panel.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_panel_backlight_quirks.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_panel_orientation_quirks.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_pci.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_plane.c"+="${DRM_LINUX_CWARNFLAGS}"

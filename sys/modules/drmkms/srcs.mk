@@ -72,6 +72,7 @@ SRCS+=	drm_bridge_helper.c
 SRCS+=	drm_gem_atomic_helper.c
 SRCS+=	drm_gem_framebuffer_helper.c
 SRCS+=	drm_managed.c
+SRCS+=	drm_panel_backlight_quirks.c
 SRCS+=	drm_simple_kms_helper.c
 .endif
 
@@ -124,6 +125,7 @@ COPTS.drm_modes.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_modeset_helper.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_modeset_lock.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_panel.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.drm_panel_backlight_quirks.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_panel_orientation_quirks.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_pci.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_plane.c+=	${DRM_LINUX_CWARNFLAGS}
