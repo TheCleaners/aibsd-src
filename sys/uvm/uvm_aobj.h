@@ -55,15 +55,22 @@
 void	uao_init(void);
 int	uao_set_swslot(struct uvm_object *, int, int);
 
-#if	defined(VMSWAP)
+/*
+ * Modules cannot know whether the kernel has VMSWAP, so they always see
+ * the functions; kernels without VMSWAP provide versions that do
+ * nothing (uvm_aobj.c).
+ */
+#if	defined(VMSWAP) || defined(_MODULE)
 int	uao_find_swslot(struct uvm_object *, int);
 void	uao_dropswap(struct uvm_object *, int);
-bool	uao_swap_off(int, int);
 void	uao_dropswap_range(struct uvm_object *, voff_t, voff_t);
 #else
 #define	uao_find_swslot(obj, off)	(__USE(off), 0)
 #define	uao_dropswap(obj, off)		/* nothing */
 #define	uao_dropswap_range(obj, lo, hi)	/* nothing */
+#endif
+#if	defined(VMSWAP)
+bool	uao_swap_off(int, int);
 #endif
 
 #endif /* _KERNEL */

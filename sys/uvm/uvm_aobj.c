@@ -1404,4 +1404,33 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 	}
 }
 
+#else /* defined(VMSWAP) */
+
+/*
+ * Without swap there are no swap slots.  The header turns these into
+ * macros for the kernel; modules, which cannot tell, call these.  The
+ * parenthesised names keep the macros from expanding.
+ */
+
+int	(uao_find_swslot)(struct uvm_object *, int);
+void	(uao_dropswap)(struct uvm_object *, int);
+void	(uao_dropswap_range)(struct uvm_object *, voff_t, voff_t);
+
+int
+(uao_find_swslot)(struct uvm_object *uobj, int pageidx)
+{
+
+	return 0;
+}
+
+void
+(uao_dropswap)(struct uvm_object *uobj, int pageidx)
+{
+}
+
+void
+(uao_dropswap_range)(struct uvm_object *uobj, voff_t start, voff_t end)
+{
+}
+
 #endif /* defined(VMSWAP) */
