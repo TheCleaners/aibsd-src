@@ -29,11 +29,12 @@
  */
 
 /*
- * Kernel side of t_linux_dma: the Linux DMA API and scatterlists of the
- * DRM compat layer (drmkms_linux: linux_dma.c, <linux/scatterlist.h>)
- * on real bus_dma(9) tags -- the PCI bus's, on x86.  Rump has neither
- * bus_dma nor physical addresses, so this runs in a real kernel.
- * kern.linux_dma_test.run = N runs case N; .result says "ok" or what
+ * Kernel side of t_linux_mm: memory in the DRM compat layer
+ * (drmkms_linux) -- the Linux DMA API and scatterlists on real
+ * bus_dma(9) tags (the PCI bus's, on x86), page allocation, struct page,
+ * vmap, ioremap and memremap.  Rump has no bus_dma, physical addresses
+ * or page tables, so this runs in a real kernel.
+ * kern.linux_mm_test.run = N runs case N; .result says "ok" or what
  * went wrong.
  */
 
@@ -53,10 +54,21 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <uvm/uvm.h>
 
+#include <machine/pmap.h>
+#include <machine/pmap_private.h>
+#include <machine/pte.h>
+
 #include <dev/mm.h>
 #include <dev/pci/pcivar.h>
 
 #include <linux/device.h>
+#include <linux/gfp.h>
+#include <linux/highmem.h>
+#include <linux/io.h>
+#include <linux/vmalloc.h>
+
+#include <asm/pgtable.h>
+#include <asm/set_memory.h>
 #include <linux/dma-mapping.h>
 #include <linux/mm_types.h>
 #include <linux/scatterlist.h>
@@ -363,6 +375,189 @@ out:	if (p != NULL)
 	linux_dma_fini(&dev);
 }
 
+/* 6. alloc_pages: zeroed, contiguous, aligned, below 4GB on request.  */
+static void
+test_pages(void)
+{
+	struct page *p = NULL, *prun = NULL, *low = NULL;
+	unsigned long addr = 0;
+	const char *b;
+	size_t i;
+
+	p = alloc_page(GFP_KERNEL | __GFP_ZERO);
+	CHECK(p != NULL);
+	b = page_address(p);
+	CHECK(b != NULL);
+	for (i = 0; i < PAGE_SIZE; i++)
+		CHECK(b[i] == 0);
+	CHECK(p->private == 0 && p->mapping == NULL);
+	CHECK(list_empty(&p->lru));
+
+	prun = alloc_pages(GFP_KERNEL | __GFP_ZERO, 3);	/* 32K */
+	CHECK(prun != NULL);
+	CHECK((page_to_phys(prun) & (ptoa(8) - 1)) == 0);	/* aligned */
+	for (i = 1; i < 8; i++) {
+		CHECK(page_to_phys(&prun[i]) == page_to_phys(prun) + ptoa(i));
+		CHECK(nth_page(prun, i) == &prun[i]);
+	}
+	b = page_address(prun);
+	for (i = 0; i < ptoa(8); i++)
+		CHECK(b[i] == 0);
+
+	low = alloc_pages(GFP_KERNEL | GFP_DMA32, 1);
+	CHECK(low != NULL);
+	CHECK(page_to_phys(low) + ptoa(2) - 1 <= DMA_BIT_MASK(32));
+
+	addr = get_zeroed_page(GFP_KERNEL);
+	CHECK(addr != 0);
+	CHECK(virt_to_page((void *)addr) != NULL);
+	CHECK(*(const char *)addr == 0);
+
+	CHECK(alloc_pages(GFP_KERNEL, MAX_PAGE_ORDER + 1) == NULL);
+	strlcpy(result, "ok", sizeof(result));
+out:	if (p != NULL)
+		__free_page(p);
+	if (prun != NULL)
+		__free_pages(prun, 3);
+	if (low != NULL)
+		__free_pages(low, 1);
+	free_page(addr);
+}
+
+/*
+ * 7. struct page's Linux fields overlay vm_page fields; using them and
+ * freeing the page must leave UVM's view intact.
+ */
+static void
+test_page_fields(void)
+{
+	struct page *pgs[16], *p;
+	struct list_head list;
+	unsigned i, n = 0;
+
+	INIT_LIST_HEAD(&list);
+	for (i = 0; i < __arraycount(pgs); i++) {
+		p = alloc_page(GFP_KERNEL);
+		CHECK(p != NULL);
+		pgs[n++] = p;
+		set_page_private(p, 0x1000 + i);
+		p->mapping = (struct address_space *)(uintptr_t)(0x2000 + i);
+		list_add_tail(&p->lru, &list);
+	}
+	i = 0;
+	list_for_each_entry(p, &list, lru) {
+		CHECK(p == pgs[i]);
+		CHECK(page_private(p) == 0x1000 + i);
+		CHECK(VM_PAGE_TO_PHYS(&p->p_vmp) == page_to_phys(pgs[i]));
+		i++;
+	}
+	CHECK(i == __arraycount(pgs));
+	strlcpy(result, "ok", sizeof(result));
+out:	while (n > 0)
+		__free_page(pgs[--n]);
+	/* Pages come back clean.  */
+	p = alloc_page(GFP_KERNEL);
+	if (p != NULL) {
+		if (p->private != 0 || p->mapping != NULL)
+			strlcpy(result, "reused page has stale fields",
+			    sizeof(result));
+		__free_page(p);
+	}
+}
+
+static pt_entry_t
+kva_cachebits(const volatile void *va)
+{
+	return *kvtopte((vaddr_t)va) & (PTE_PWT | PTE_PCD | PTE_PAT);
+}
+
+/*
+ * 8. vmap: pages appear contiguously; a write-combining page is mapped
+ * write-combining whatever the protection asked for.
+ */
+static void
+test_vmap(void)
+{
+	struct page *pgs[3] = { NULL, NULL, NULL };
+	char *va = NULL;
+	bool wc = false;
+	unsigned i;
+
+	for (i = 0; i < 3; i++) {
+		pgs[i] = alloc_page(GFP_KERNEL);
+		CHECK(pgs[i] != NULL);
+	}
+	va = vmap(pgs, 3, VM_MAP, PAGE_KERNEL);
+	CHECK(va != NULL);
+	for (i = 0; i < 3; i++) {
+		memset(va + ptoa(i), 'a' + i, PAGE_SIZE);
+		CHECK(((char *)page_address(pgs[i]))[PAGE_SIZE - 1] ==
+		    (char)('a' + i));
+		CHECK(kva_cachebits(va + ptoa(i)) ==
+		    pmap_pat_flags(PMAP_WRITE_BACK));
+	}
+	vunmap(va);
+	va = NULL;
+
+	CHECK(set_pages_array_wc(pgs, 1) == 0);
+	wc = true;
+	va = vmap(pgs, 3, VM_MAP, PAGE_KERNEL);
+	CHECK(va != NULL);
+	CHECK(kva_cachebits(va) == pmap_pat_flags(PMAP_WRITE_COMBINE));
+	CHECK(kva_cachebits(va + PAGE_SIZE) ==
+	    pmap_pat_flags(PMAP_WRITE_BACK));
+	vunmap(va);
+	va = vmap(pgs, 1, VM_MAP, pgprot_writecombine(PAGE_KERNEL));
+	CHECK(va != NULL);
+	CHECK(kva_cachebits(va) == pmap_pat_flags(PMAP_WRITE_COMBINE));
+	strlcpy(result, "ok", sizeof(result));
+out:	if (va != NULL)
+		vunmap(va);
+	if (wc)
+		set_pages_array_wb(pgs, 1);
+	for (i = 0; i < 3; i++)
+		if (pgs[i] != NULL)
+			__free_page(pgs[i]);
+}
+
+/*
+ * 9. ioremap maps device memory in the mode asked for and refuses RAM;
+ * memremap(WB) of RAM is the direct map.  The device memory is the I/O
+ * APIC's window, which is mapped only, never touched.
+ */
+#define	IOAPIC_PA	0xfec00000
+
+static void
+test_ioremap(void)
+{
+	struct page *p = NULL;
+	volatile char *io = NULL;
+	void *m;
+
+	io = ioremap(IOAPIC_PA + 0x10, 16);
+	CHECK(io != NULL);
+	CHECK(((vaddr_t)io & (PAGE_SIZE - 1)) == 0x10);
+	CHECK(kva_cachebits(io) == pmap_pat_flags(PMAP_NOCACHE));
+	iounmap(io);
+	io = ioremap_wc(IOAPIC_PA, PAGE_SIZE);
+	CHECK(io != NULL);
+	CHECK(kva_cachebits(io) == pmap_pat_flags(PMAP_WRITE_COMBINE));
+	iounmap(io);
+	io = NULL;
+
+	p = alloc_page(GFP_KERNEL);
+	CHECK(p != NULL);
+	CHECK(ioremap(page_to_phys(p), PAGE_SIZE) == NULL);	/* RAM */
+	m = memremap(page_to_phys(p) + 8, 8, MEMREMAP_WB);
+	CHECK(m == (char *)page_address(p) + 8);
+	memunmap(m);
+	strlcpy(result, "ok", sizeof(result));
+out:	if (io != NULL)
+		iounmap(io);
+	if (p != NULL)
+		__free_page(p);
+}
+
 static int
 run_test(int n)
 {
@@ -374,6 +569,10 @@ run_test(int n)
 	case 3:	test_table();		break;
 	case 4:	test_map_table();	break;
 	case 5:	test_coherent();	break;
+	case 6:	test_pages();		break;
+	case 7:	test_page_fields();	break;
+	case 8:	test_vmap();		break;
+	case 9:	test_ioremap();		break;
 	default: return EINVAL;
 	}
 	return 0;
@@ -399,10 +598,10 @@ sysctl_run(SYSCTLFN_ARGS)
 
 static struct sysctllog *clog;
 
-MODULE(MODULE_CLASS_MISC, linux_dma_tester, "drmkms_linux");
+MODULE(MODULE_CLASS_MISC, linux_mm_tester, "drmkms_linux");
 
 static int
-linux_dma_tester_modcmd(modcmd_t cmd, void *arg __unused)
+linux_mm_tester_modcmd(modcmd_t cmd, void *arg __unused)
 {
 	const struct sysctlnode *rnode;
 	int error;
@@ -412,7 +611,7 @@ linux_dma_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		mutex_init(&run_lock, MUTEX_DEFAULT, IPL_NONE);
 		strlcpy(result, "not run", sizeof(result));
 		error = sysctl_createv(&clog, 0, NULL, &rnode,
-		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "linux_dma_test",
+		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "linux_mm_test",
 		    SYSCTL_DESCR("Linux DMA API tests"),
 		    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL);
 		if (error == 0)

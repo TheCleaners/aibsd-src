@@ -236,7 +236,7 @@
 ./usr/libdata/debug/@MODULEDIR@/zl10353/zl10353.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/usr/tests/modules/cacheattr_tester	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/cacheattr_tester/cacheattr_tester.kmod.debug	tests-sys-debug	debug,atf,rump
-./usr/libdata/debug/usr/tests/modules/linux_dma_tester	tests-sys-debug	debug,atf,rump
-./usr/libdata/debug/usr/tests/modules/linux_dma_tester/linux_dma_tester.kmod.debug	tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/linux_mm_tester	tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/linux_mm_tester/linux_mm_tester.kmod.debug	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/x86_pte_tester	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/x86_pte_tester/x86_pte_tester.kmod.debug	tests-sys-debug	debug,atf,rump

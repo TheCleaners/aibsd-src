@@ -29,9 +29,9 @@
  */
 
 /*
- * The Linux DMA API and scatterlists of the DRM compat layer on real
- * bus_dma(9) tags, tested in the kernel by the linux_dma_tester module
- * (which needs drmkms_linux).
+ * Memory in the DRM compat layer -- the Linux DMA API and scatterlists
+ * on real bus_dma(9) tags, pages, vmap, ioremap -- tested in the kernel
+ * by the linux_mm_tester module (which needs drmkms_linux).
  */
 
 #include <sys/cdefs.h>
@@ -45,8 +45,8 @@ __RCSID("$NetBSD$");
 
 #include <atf-c.h>
 
-#define	MODULE_PATH	"/usr/tests/modules/linux_dma_tester/linux_dma_tester.kmod"
-#define	MODULE_NAME	"linux_dma_tester"
+#define	MODULE_PATH	"/usr/tests/modules/linux_mm_tester/linux_mm_tester.kmod"
+#define	MODULE_NAME	"linux_mm_tester"
 
 static void
 run(int n)
@@ -61,9 +61,9 @@ run(int n)
 	if (modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
 		atf_tc_skip("loading '%s' module failed: %s", MODULE_NAME,
 		    strerror(errno));
-	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.linux_dma_test.run", NULL,
+	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.linux_mm_test.run", NULL,
 		NULL, &n, sizeof(n)), 0, "run: %s", strerror(errno));
-	ATF_REQUIRE_EQ(sysctlbyname("kern.linux_dma_test.result", result,
+	ATF_REQUIRE_EQ(sysctlbyname("kern.linux_mm_test.result", result,
 		&len, NULL, 0), 0);
 	if (strncmp(result, "skip: ", 6) == 0)
 		atf_tc_skip("%s", result + 6);
@@ -92,6 +92,14 @@ TC(map_table, 4, "dma_map_sgtable: segments cover the table, 1:1 "
     "addresses, sync, unmap")
 TC(coherent, 5, "dma_alloc_coherent zeroed, in the mask, mapped; "
     "dma_alloc_wc pages write-combining, back to write-back when freed")
+TC(pages, 6, "alloc_pages: zeroed, contiguous, naturally aligned, "
+    "below 4GB with GFP_DMA32; get_zeroed_page; too large an order fails")
+TC(page_fields, 7, "struct page's lru/private/mapping overlay vm_page "
+    "fields; pages freed after use come back clean")
+TC(vmap, 8, "vmap maps pages contiguously; a write-combining page is "
+    "mapped write-combining whatever the protection says")
+TC(ioremap, 9, "ioremap/ioremap_wc map device memory uncached/"
+    "write-combining, refuse RAM; memremap(WB) of RAM is the direct map")
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -101,5 +109,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, table);
 	ATF_TP_ADD_TC(tp, map_table);
 	ATF_TP_ADD_TC(tp, coherent);
+	ATF_TP_ADD_TC(tp, pages);
+	ATF_TP_ADD_TC(tp, page_fields);
+	ATF_TP_ADD_TC(tp, vmap);
+	ATF_TP_ADD_TC(tp, ioremap);
 	return atf_no_error();
 }

@@ -2,10 +2,10 @@
 
 .include <bsd.own.mk>
 
-KMOD=		linux_dma_tester
+KMOD=		linux_mm_tester
 KMODULEDIR=	${TESTSBASE}/modules/${KMOD}
 
-SRCS=		linux_dma_tester.c
+SRCS=		linux_mm_tester.c
 
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/include
