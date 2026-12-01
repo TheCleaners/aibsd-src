@@ -883,6 +883,22 @@ on
 .Dq yes
 on other platforms.
 .
+.It Sy MKDRM_GPL
+.YorN
+Indicates whether the DRM graphics kernel modules are built with the
+Linux DRM sources that are licensed under the GPL only.
+If
+.Dq no ,
+a BSD-licensed replacement is needed for each of them;
+.Pa sys/external/bsd/drm2/drm/drm2netbsd Fl l
+lists them.
+Kernels select the same with
+.Cd options DRM_NO_GPL .
+Distributing binaries built with these sources carries the
+obligations of the GPL.
+.DFLT
+.Dq yes
+.
 .It Sy MKDTRACE
 .YorN
 Indicates whether the kernel modules, utilities, and libraries for
