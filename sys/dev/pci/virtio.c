@@ -1491,6 +1491,22 @@ virtio_child_detach(struct virtio_softc *sc)
 	virtio_set_status(sc, VIRTIO_CONFIG_DEVICE_STATUS_DRIVER);
 }
 
+/*
+ * The child finishes attaching later (virtio_child_attach_finish or
+ * virtio_child_attach_failed from a config_mountroot or
+ * config_interrupts hook, say).  Called after virtio_child_attach_start,
+ * before the child's attach function returns.
+ */
+void
+virtio_child_attach_defer(struct virtio_softc *sc)
+{
+
+	KASSERT(sc->sc_child != NULL);
+	KASSERT(sc->sc_child_state == VIRTIO_NO_CHILD);
+
+	sc->sc_child_state = VIRTIO_CHILD_ATTACH_DEFERRED;
+}
+
 void
 virtio_child_attach_failed(struct virtio_softc *sc)
 {
@@ -1562,7 +1578,8 @@ virtio_attach_failed(struct virtio_softc *sc)
 	}
 
 	/* sanity check */
-	if (sc->sc_child_state != VIRTIO_CHILD_ATTACH_FINISHED) {
+	if (sc->sc_child_state != VIRTIO_CHILD_ATTACH_FINISHED &&
+	    sc->sc_child_state != VIRTIO_CHILD_ATTACH_DEFERRED) {
 		aprint_error_dev(self, "virtio internal error, child driver "
 		    "signaled OK but didn't initialize interrupts\n");
 		return 1;

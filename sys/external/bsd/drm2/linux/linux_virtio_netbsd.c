@@ -135,6 +135,8 @@ lvio_attach_start(device_t parent, device_t child, uint64_t features)
 		kmem_free(l, sizeof(*l));
 		return NULL;
 	}
+	/* The Linux driver probes later; lvio_ready finishes the attach. */
+	virtio_child_attach_defer(vsc);
 	return l;
 }
 

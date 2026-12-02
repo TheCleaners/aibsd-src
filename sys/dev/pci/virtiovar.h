@@ -167,7 +167,8 @@ struct virtio_softc {
 	enum {
 		VIRTIO_NO_CHILD = 0,
 		VIRTIO_CHILD_ATTACH_FINISHED,
-		VIRTIO_CHILD_ATTACH_FAILED
+		VIRTIO_CHILD_ATTACH_FAILED,
+		VIRTIO_CHILD_ATTACH_DEFERRED	/* finish comes later */
 	}			sc_child_state;
 
 	virtio_callback		sc_config_change; 	/* set by child */
@@ -216,6 +217,7 @@ int virtio_child_attach_finish(struct virtio_softc *,
 		    struct virtqueue *, size_t,
 		    virtio_callback, int);
 void virtio_child_attach_failed(struct virtio_softc *);
+void virtio_child_attach_defer(struct virtio_softc *);
 void virtio_child_detach(struct virtio_softc *);
 
 int virtio_enqueue_prep(struct virtio_softc*, struct virtqueue*, int*);
