@@ -206,6 +206,8 @@
 ./@MODULEDIR@/lm_wbsio/lm_wbsio.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/mt2131				modules-base-kernel	kmod
 ./@MODULEDIR@/mt2131/mt2131.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/nouveau				modules-base-kernel	kmod
+./@MODULEDIR@/nouveau/nouveau.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/nvme				base-obsolete		obsolete
 ./@MODULEDIR@/nvme/nvme.kmod			base-obsolete		obsolete
 ./@MODULEDIR@/nxt2k				modules-base-kernel	kmod

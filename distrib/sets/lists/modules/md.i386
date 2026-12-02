@@ -162,6 +162,8 @@
 ./@MODULEDIR@/mlx_eisa/mlx_eisa.kmod		base-obsolete		obsolete
 ./@MODULEDIR@/mt2131				modules-base-kernel	kmod
 ./@MODULEDIR@/mt2131/mt2131.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/nouveau				modules-base-kernel	kmod
+./@MODULEDIR@/nouveau/nouveau.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/nsclpcsio				modules-base-kernel	kmod
 ./@MODULEDIR@/nsclpcsio/nsclpcsio.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/nvme				base-obsolete		obsolete

@@ -206,7 +206,7 @@ radeonfb*	at pci? dev ? function ?
 options 	RADEONFB_ALWAYS_ACCEL_PUTCHAR
 
 #radeon* 	at pci? dev ? function ?
-#radeondrmkmsfb* at radeonfbbus?
+#drmfb*		at drmfbbus?	# the DRM drivers' console
 
 #pciide* at pci? dev ? function ? flags 0x0000	# GENERIC pciide driver
 wdc* 	at pci? dev ? function ?		# Kauai ATA

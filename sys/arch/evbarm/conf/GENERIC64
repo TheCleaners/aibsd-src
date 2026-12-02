@@ -538,7 +538,6 @@ options 	FONT_BOLD16x32
 # GPU
 #nouveau*	at fdt?			# NVIDIA GPU
 #nouveau*	at pci? dev ? function ?
-#nouveaufb*	at nouveaufbbus?
 radeon* 	at pci? dev ? function ? # AMD Radeon
 drmfb*		at drmfbbus?		# the DRM drivers' console
 

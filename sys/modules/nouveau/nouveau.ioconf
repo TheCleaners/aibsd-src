@@ -1,0 +1,10 @@
+#	$NetBSD$
+
+ioconf nouveau
+
+include "conf/files"
+include "dev/pci/files.pci"
+
+pseudo-root	pci*
+
+nouveau*	at pci? dev ? function ?

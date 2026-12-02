@@ -1,0 +1,7 @@
+#	$NetBSD$
+#
+# nouveau for kbuild2netbsd: its Kbuild (which includes nvif's and
+# nvkm's), and the Kconfig header.
+
+UNITS="nouveau:nouveau-y"
+KCONFIG=nouveau/kconfig_nouveau.h

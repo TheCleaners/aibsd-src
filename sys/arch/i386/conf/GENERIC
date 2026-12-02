@@ -562,8 +562,7 @@ sysbeep0	at pcppi?
 
 radeon* 	at pci? dev ? function ?	# AMD/ATI R100 to GCN 1.1
 
-nouveau*	at pci? dev ? function ?
-nouveaufb*	at nouveaufbbus?
+nouveau*	at pci? dev ? function ?	# NVIDIA
 
 # The console of every DRM driver above.
 drmfb*		at drmfbbus?
