@@ -44,6 +44,54 @@
 #include <sys/filedesc.h>
 #include <sys/vnode.h>
 
+/*
+ * In kernels with COMPAT_43, MODULAR and the like, <sys/ioctl.h> (via
+ * vnode.h, event.h) includes <sys/ioctl_compat.h>, whose 4.3BSD tty
+ * flags are plain words in Linux code (nouveau has an enum member RAW).
+ * Linux code uses none of them: drop them.  (Modules never see them.)
+ */
+#undef	TANDEM
+#undef	CBREAK
+#undef	LCASE
+#undef	CRMOD
+#undef	RAW
+#undef	ODDP
+#undef	EVENP
+#undef	ANYP
+#undef	NLDELAY
+#undef	NL0
+#undef	NL1
+#undef	NL2
+#undef	NL3
+#undef	TBDELAY
+#undef	TAB0
+#undef	TAB1
+#undef	TAB2
+#undef	XTABS
+#undef	CRDELAY
+#undef	CR0
+#undef	CR1
+#undef	CR2
+#undef	CR3
+#undef	VTDELAY
+#undef	FF0
+#undef	FF1
+#undef	BSDELAY
+#undef	BS0
+#undef	BS1
+#undef	ALLDELAY
+#undef	CRTBS
+#undef	PRTERA
+#undef	CRTERA
+#undef	TILDE
+#undef	LITOUT
+#undef	NOHANG
+#undef	L001000
+#undef	CRTKIL
+#undef	PASS8
+#undef	CTLECH
+#undef	DECCTQ
+
 #define	file	linux_file
 
 struct file;
