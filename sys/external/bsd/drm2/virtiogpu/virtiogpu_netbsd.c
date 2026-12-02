@@ -46,6 +46,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/virtio.h>
 
 #include <drm/drm_netbsd.h>
+#include <drm/drm_sysctl.h>
 
 #define	VIRTIO_GPU_DRIVER	"virtiogpu"	/* KBUILD_MODNAME: the module */
 
@@ -90,8 +91,14 @@ MODULE(MODULE_CLASS_DRIVER, virtiogpu, "drmkms");
 #include "ioconf.c"
 #endif
 
+
+#ifdef _MODULE
+/* The driver's Linux parameters: hw.drm2.virtiogpu.*, set from properties.  */
+DRM_SYSCTL_DEF(virtiogpu_sysctl);
+#endif
+
 static int
-virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
+virtiogpu_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
 	int error;
@@ -102,8 +109,12 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
 #ifdef _MODULE
 		/* virtio-gpu's module_init registers its virtio driver.  */
 		LINUX_STATIC_INIT_RUN();
+		/* Before init: the parameters must be set when it runs. */
+		drm_sysctl_init(&virtiogpu_sysctl);
+		drm_sysctl_apply(&virtiogpu_sysctl, arg, "virtiogpu");
 		error = LINUX_INITCALLS_RUN();
 		if (error) {
+			drm_sysctl_fini(&virtiogpu_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -114,6 +125,7 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
 		if (error) {
 			linux_virtio_unevict(VIRTIO_GPU_DRIVER);
 			LINUX_EXITCALLS_RUN();
+			drm_sysctl_fini(&virtiogpu_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -136,6 +148,7 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
 			return error;
 		linux_virtio_unevict(VIRTIO_GPU_DRIVER);
 		LINUX_EXITCALLS_RUN();
+		drm_sysctl_fini(&virtiogpu_sysctl);
 		LINUX_STATIC_FINI_RUN();
 #endif
 		return 0;

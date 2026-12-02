@@ -41,7 +41,14 @@ struct linux_module_param_info {
 	int type;		// MTYPE_ 
 	mode_t mode;		// writable if the owner may write (0600, 0644)
 	size_t size;		// MTYPE_string: size of the char array
+	const char *modname;	// KBUILD_MODNAME: hw.drm2.<module>.<name>
 };
+
+#ifdef KBUILD_MODNAME
+#define	__LINUX_PARAM_MODNAME	KBUILD_MODNAME
+#else
+#define	__LINUX_PARAM_MODNAME	NULL
+#endif
 
 #define MTYPE_int	0
 #define MTYPE_bool	1
@@ -66,6 +73,7 @@ static __attribute__((__used__)) struct linux_module_param_info info_ ## NAME = 
 	.ptr = & VAR, \
 	.type = MTYPE_ ## TYPE, \
 	.mode = MODE, \
+	.modname = __LINUX_PARAM_MODNAME, \
 }; \
 __link_set_add_data(linux_module_param_info, info_ ## NAME)
 
@@ -80,6 +88,7 @@ static __attribute__((__used__)) struct linux_module_param_info info_ ## NAME = 
 	.ptr = VAR, \
 	.type = MTYPE_string, \
 	.mode = MODE, \
+	.modname = __LINUX_PARAM_MODNAME, \
 	.size = SIZE, \
 }; \
 __link_set_add_data(linux_module_param_info, info_ ## NAME)

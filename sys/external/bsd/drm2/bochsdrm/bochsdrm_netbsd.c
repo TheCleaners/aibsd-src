@@ -49,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/static_init_netbsd.h>
 
 #include <drm/drm_netbsd.h>
+#include <drm/drm_sysctl.h>
 
 #define	BOCHS_DRIVER	"bochs-drm"	/* bochs_pci_driver.name */
 
@@ -95,8 +96,14 @@ MODULE(MODULE_CLASS_DRIVER, bochsdrm, "drmkms");
 #include "ioconf.c"
 #endif
 
+
+#ifdef _MODULE
+/* The driver's Linux parameters: hw.drm2.bochsdrm.*, set from properties.  */
+DRM_SYSCTL_DEF(bochsdrm_sysctl);
+#endif
+
 static int
-bochsdrm_modcmd(modcmd_t cmd, void *arg __unused)
+bochsdrm_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
 	int error;
@@ -107,8 +114,12 @@ bochsdrm_modcmd(modcmd_t cmd, void *arg __unused)
 #ifdef _MODULE
 		/* bochs's module_init registers its PCI driver.  */
 		LINUX_STATIC_INIT_RUN();
+		/* Before init: the parameters must be set when it runs. */
+		drm_sysctl_init(&bochsdrm_sysctl);
+		drm_sysctl_apply(&bochsdrm_sysctl, arg, "bochsdrm");
 		error = LINUX_INITCALLS_RUN();
 		if (error) {
+			drm_sysctl_fini(&bochsdrm_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -118,6 +129,7 @@ bochsdrm_modcmd(modcmd_t cmd, void *arg __unused)
 		    cfattach_ioconf_bochsdrm, cfdata_ioconf_bochsdrm);
 		if (error) {
 			LINUX_EXITCALLS_RUN();
+			drm_sysctl_fini(&bochsdrm_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -130,6 +142,7 @@ bochsdrm_modcmd(modcmd_t cmd, void *arg __unused)
 		if (error)
 			return error;
 		LINUX_EXITCALLS_RUN();
+		drm_sysctl_fini(&bochsdrm_sysctl);
 		LINUX_STATIC_FINI_RUN();
 #endif
 		return 0;

@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/static_init_netbsd.h>
 
 #include <drm/drm_netbsd.h>
+#include <drm/drm_sysctl.h>
 
 /* For mgpu_info: amdgpu.h with what amdgpu_drv.c includes before it.  */
 #include <drm/amdgpu_drm.h>
@@ -139,8 +140,14 @@ MODULE(MODULE_CLASS_DRIVER, amdgpu,
 #include "ioconf.c"
 #endif
 
+
+#ifdef _MODULE
+/* The driver's Linux parameters: hw.drm2.amdgpu.*, set from properties.  */
+DRM_SYSCTL_DEF(amdgpu_sysctl);
+#endif
+
 static int
-amdgpu_modcmd(modcmd_t cmd, void *arg __unused)
+amdgpu_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
 	int error;
@@ -151,8 +158,12 @@ amdgpu_modcmd(modcmd_t cmd, void *arg __unused)
 #ifdef _MODULE
 		/* amdgpu's module_init registers its PCI driver.  */
 		LINUX_STATIC_INIT_RUN();
+		/* Before init: the parameters must be set when it runs. */
+		drm_sysctl_init(&amdgpu_sysctl);
+		drm_sysctl_apply(&amdgpu_sysctl, arg, "amdgpu");
 		error = LINUX_INITCALLS_RUN();
 		if (error) {
+			drm_sysctl_fini(&amdgpu_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -162,6 +173,7 @@ amdgpu_modcmd(modcmd_t cmd, void *arg __unused)
 		    cfattach_ioconf_amdgpu, cfdata_ioconf_amdgpu);
 		if (error) {
 			LINUX_EXITCALLS_RUN();
+			drm_sysctl_fini(&amdgpu_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -174,6 +186,7 @@ amdgpu_modcmd(modcmd_t cmd, void *arg __unused)
 		if (error)
 			return error;
 		LINUX_EXITCALLS_RUN();
+		drm_sysctl_fini(&amdgpu_sysctl);
 		LINUX_STATIC_FINI_RUN();
 #endif
 		return 0;

@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysctl.c,v 1.8 2021/12/19 11:36:57 riastradh Exp
 #include <sys/sysctl.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
+#include <linux/static_init_netbsd.h>
 /* We need to specify the type programmatically */
 #undef sysctl_createv
 
@@ -51,6 +52,8 @@ drm_sysctl_get_description(const struct linux_module_param_info *p,
 
 	for (; b < e; b++) {
 		const struct linux_module_param_desc *d = *b;
+		if (*b == linux_link_set_anchor)
+			continue;
 		if (strcmp(p->dname, d->name) == 0)
 			return d->description;
 	}
@@ -153,6 +156,22 @@ drm_sysctl_node(const char *name, const struct sysctlnode **node,
 	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 }
 
+/*
+ * Where a parameter goes: drmkms's own (and its helper modules') keep
+ * their historical names directly under hw.drm2, the C variable's name;
+ * a driver's go under hw.drm2.<module>, by Linux's parameter name, as
+ * users know them (amdgpu.dc is hw.drm2.amdgpu.dc).  Built in or
+ * loaded, the names are the same.
+ */
+static const char *
+drm_sysctl_module(const struct linux_module_param_info *p)
+{
+
+	if (p->modname == NULL || strncmp(p->modname, "drmkms", 6) == 0)
+		return NULL;
+	return p->modname;
+}
+
 void
 drm_sysctl_init(struct drm_sysctl_def *def)
 {
@@ -172,9 +191,19 @@ drm_sysctl_init(struct drm_sysctl_def *def)
 
 	for (; b < e; b++) {
 		const struct linux_module_param_info *p = *b;
+		const char *mod;
+		if (*b == linux_link_set_anchor)
+			continue;
+		mod = drm_sysctl_module(p);
 		char copy[256], *n, *nn;
-		strlcpy(copy, p->name, sizeof(copy));
+		strlcpy(copy, mod != NULL ? p->dname : p->name, sizeof(copy));
 		cnode = rnode;
+		if (mod != NULL &&
+		    (error = drm_sysctl_node(mod, &cnode, &def->log)) != 0) {
+			aprint_error("sysctl_createv returned %d, "
+			    "for %s ignoring\n", error, mod);
+			continue;
+		}
 		for (n = copy; (nn = strchr(n, '.')) != NULL; n = nn) {
 			*nn++ = '\0';
 			if ((error = drm_sysctl_node(n, &cnode, &def->log))
@@ -326,6 +355,8 @@ drm_sysctl_apply(struct drm_sysctl_def *def, prop_dictionary_t props,
 		key = prop_dictionary_keysym_value(k);
 		p = NULL;
 		for (b = def->bp; b < (const void * const *)def->ep; b++) {
+			if (*b == linux_link_set_anchor)
+				continue;
 			p = *b;
 			if (strcmp(p->dname, key) == 0 ||
 			    strcmp(p->name, key) == 0)

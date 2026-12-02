@@ -28,6 +28,8 @@
  */
 #include <prop/proplib.h>
 
+#include <linux/static_init_netbsd.h>
+
 struct sysctllog;
 
 struct drm_sysctl_def {
@@ -40,6 +42,17 @@ void drm_sysctl_fini(struct drm_sysctl_def *);
 void drm_sysctl_changed(const void *);	/* drm_module.c */
 void drm_sysctl_apply(struct drm_sysctl_def *, prop_dictionary_t,
     const char *);
+
+/*
+ * A module's parameters.  DRM_SYSCTL_DEF also anchors the two link
+ * sets, so that a module with no parameters (vgem) still has them; see
+ * __LINUX_LINK_SET_ANCHOR in <linux/static_init_netbsd.h>.  One per
+ * file.
+ */
+#define	DRM_SYSCTL_DEF(NAME)						\
+	__LINUX_LINK_SET_ANCHOR(linux_module_param_info);		\
+	__LINUX_LINK_SET_ANCHOR(linux_module_param_desc);		\
+	static struct drm_sysctl_def NAME = DRM_SYSCTL_INIT()
 
 #define DRM_SYSCTL_INIT() {				\
 	NULL,						\

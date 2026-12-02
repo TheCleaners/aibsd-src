@@ -43,6 +43,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/init.h>
 #include <linux/static_init_netbsd.h>
 
+#include <drm/drm_sysctl.h>
+
 void	vgemattach(int);
 
 /* pseudo-device vgem: the work is in vgem's module_init.  */
@@ -53,8 +55,14 @@ vgemattach(int n __unused)
 
 MODULE(MODULE_CLASS_DRIVER, vgem, "drmkms");
 
+
+#ifdef _MODULE
+/* The driver's Linux parameters: hw.drm2.vgem.*, set from properties.  */
+DRM_SYSCTL_DEF(vgem_sysctl);
+#endif
+
 static int
-vgem_modcmd(modcmd_t cmd, void *arg __unused)
+vgem_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
 	int error;
@@ -64,8 +72,12 @@ vgem_modcmd(modcmd_t cmd, void *arg __unused)
 	case MODULE_CMD_INIT:
 #ifdef _MODULE
 		LINUX_STATIC_INIT_RUN();
+		/* Before init: the parameters must be set when it runs. */
+		drm_sysctl_init(&vgem_sysctl);
+		drm_sysctl_apply(&vgem_sysctl, arg, "vgem");
 		error = LINUX_INITCALLS_RUN();
 		if (error) {
+			drm_sysctl_fini(&vgem_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -74,6 +86,7 @@ vgem_modcmd(modcmd_t cmd, void *arg __unused)
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
 		LINUX_EXITCALLS_RUN();
+		drm_sysctl_fini(&vgem_sysctl);
 		LINUX_STATIC_FINI_RUN();
 #endif
 		return 0;

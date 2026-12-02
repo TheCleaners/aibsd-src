@@ -50,6 +50,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/static_init_netbsd.h>
 
 #include <drm/drm_netbsd.h>
+#include <drm/drm_sysctl.h>
 
 #define	AST_DRIVER	"ast"	/* ast_pci_driver.name */
 
@@ -96,8 +97,14 @@ MODULE(MODULE_CLASS_DRIVER, astdrm, "drmkms");
 #include "ioconf.c"
 #endif
 
+
+#ifdef _MODULE
+/* The driver's Linux parameters: hw.drm2.astdrm.*, set from properties.  */
+DRM_SYSCTL_DEF(astdrm_sysctl);
+#endif
+
 static int
-astdrm_modcmd(modcmd_t cmd, void *arg __unused)
+astdrm_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
 	int error;
@@ -108,8 +115,12 @@ astdrm_modcmd(modcmd_t cmd, void *arg __unused)
 #ifdef _MODULE
 		/* ast's module_init registers its PCI driver.  */
 		LINUX_STATIC_INIT_RUN();
+		/* Before init: the parameters must be set when it runs. */
+		drm_sysctl_init(&astdrm_sysctl);
+		drm_sysctl_apply(&astdrm_sysctl, arg, "astdrm");
 		error = LINUX_INITCALLS_RUN();
 		if (error) {
+			drm_sysctl_fini(&astdrm_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -119,6 +130,7 @@ astdrm_modcmd(modcmd_t cmd, void *arg __unused)
 		    cfattach_ioconf_astdrm, cfdata_ioconf_astdrm);
 		if (error) {
 			LINUX_EXITCALLS_RUN();
+			drm_sysctl_fini(&astdrm_sysctl);
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
@@ -138,6 +150,7 @@ astdrm_modcmd(modcmd_t cmd, void *arg __unused)
 		if (error)
 			return error;
 		LINUX_EXITCALLS_RUN();
+		drm_sysctl_fini(&astdrm_sysctl);
 		LINUX_STATIC_FINI_RUN();
 #endif
 		return 0;
