@@ -461,3 +461,64 @@ drm_linux_test_misc_idr(void)
 	idr_destroy(&idr);
 	return NULL;
 }
+
+static struct {
+	unsigned	fired;
+	unsigned	stop_after;
+	ktime_t		period;
+	uint64_t	overruns;
+} hrt_state;
+
+/* A periodic timer, as DRM's vblank timer: forward from now, restart.  */
+static enum hrtimer_restart
+hrt_periodic(struct hrtimer *hrt)
+{
+
+	if (++hrt_state.fired >= hrt_state.stop_after)
+		return HRTIMER_NORESTART;
+	hrt_state.overruns += hrtimer_forward_now(hrt, hrt_state.period);
+	return HRTIMER_RESTART;
+}
+
+/*
+ * hrtimers: the expiry is absolute; relative starts count from now; a
+ * timer that forwards itself and restarts keeps firing (DRM's software
+ * vblank); hrtimer_forward counts overruns.
+ */
+const char *
+drm_linux_test_misc_hrtimer(void)
+{
+	struct hrtimer hrt;
+	ktime_t before;
+	int i;
+
+	drm_linux_test_setup();
+
+	/* Relative start: the expiry is now + delta.  */
+	hrtimer_setup(&hrt, NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	before = ktime_get();
+	hrtimer_start(&hrt, ms_to_ktime(500), HRTIMER_MODE_REL);
+	CHECK(ktime_to_ms(ktime_sub(hrt.node.expires, before)) >= 500);
+	CHECK(ktime_to_ms(ktime_sub(hrt.node.expires, before)) < 1500);
+	hrtimer_cancel(&hrt);
+
+	/* Forwarding: whole periods past now, counted.  */
+	hrt.node.expires = ns_to_ktime(1000);
+	CHECK(hrtimer_forward(&hrt, ns_to_ktime(3500), ns_to_ktime(1000)) == 3);
+	CHECK(ktime_to_ns(hrt.node.expires) == 4000);
+	CHECK(hrtimer_forward(&hrt, ns_to_ktime(3500), ns_to_ktime(1000)) == 0);
+
+	/* Periodic: fires repeatedly, then stops.  */
+	memset(&hrt_state, 0, sizeof(hrt_state));
+	hrt_state.stop_after = 4;
+	hrt_state.period = ms_to_ktime(10);
+	hrtimer_setup(&hrt, hrt_periodic, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_start(&hrt, hrt_state.period, HRTIMER_MODE_REL);
+	for (i = 0; i < 300 && hrt_state.fired < 4; i++)
+		kpause("hrtest", false, 1, NULL);
+	CHECK(hrt_state.fired == 4);
+	kpause("hrtest", false, MAX(2, hz / 10), NULL);
+	CHECK(hrt_state.fired == 4);	/* stopped */
+	hrtimer_cancel(&hrt);
+	return NULL;
+}

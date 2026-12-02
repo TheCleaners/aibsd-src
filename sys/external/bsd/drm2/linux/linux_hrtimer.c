@@ -29,8 +29,10 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: linux_hrtimer.c,v 1.3 2021/12/19 11:55:47 riastradh Exp $");
 
+#include <sys/param.h>
 #include <sys/types.h>
 #include <sys/callout.h>
+#include <sys/kernel.h>
 
 #include <linux/hrtimer.h>
 #include <linux/ktime.h>
@@ -48,22 +50,27 @@ hrtimer_init(struct hrtimer *hrt, clockid_t clkid, enum hrtimer_mode mode)
 	hrt->hrt_mode = mode;
 }
 
+/*
+ * node.expires is absolute (CLOCK_MONOTONIC), as on Linux: callers read
+ * it (DRM's vblank timer timestamps vblanks with it) and hrtimer_forward
+ * advances it.  Schedule the callout for the ticks left until then, at
+ * least one.
+ */
 static void
 _hrtimer_schedule(struct hrtimer *hrt)
 {
-	int delta;
+	const int64_t left = ktime_to_ns(ktime_sub(hrt->node.expires,
+		ktime_get()));
+	const int64_t tick_ns = 1000000000 / hz;
+	int ticks;
 
-	switch (hrt->hrt_mode) {
-	case HRTIMER_MODE_ABS:
-		panic("absolute hrtimer NYI");
-		break;
-	case HRTIMER_MODE_REL:
-		delta = ktime_to_ms(hrt->node.expires);
-		break;
-	default:
-		panic("invalid hrtimer mode %d", hrt->hrt_mode);
-	}
-	callout_schedule(&hrt->hrt_ch, delta);
+	if (left <= 0)
+		ticks = 1;
+	else if (left / tick_ns >= INT_MAX)
+		ticks = INT_MAX;
+	else
+		ticks = MAX(1, (int)howmany(left, tick_ns));
+	callout_schedule(&hrt->hrt_ch, ticks);
 }
 
 static void
@@ -108,7 +115,11 @@ hrtimer_start_range_ns(struct hrtimer *hrt, ktime_t expires, uint64_t range_ns,
     enum hrtimer_mode mode)
 {
 
-	hrt->node.expires = expires;
+	/* Relative modes count from now; the expiry is kept absolute.  */
+	if (mode == HRTIMER_MODE_ABS)
+		hrt->node.expires = expires;
+	else
+		hrt->node.expires = ktime_add(ktime_get(), expires);
 	(void)range_ns;
 	hrt->hrt_mode = mode;
 	_hrtimer_schedule(hrt);
@@ -174,30 +185,26 @@ hrtimer_active(struct hrtimer *hrt)
 uint64_t
 hrtimer_forward(struct hrtimer *hrt, ktime_t now, ktime_t period)
 {
-	uint64_t now_ms, period_ms, expires_ms, nperiods;
+	const int64_t now_ns = ktime_to_ns(now);
+	const int64_t period_ns = ktime_to_ns(period);
+	int64_t expires_ns = ktime_to_ns(hrt->node.expires);
+	uint64_t n;
 
 	KASSERT(!callout_pending(&hrt->hrt_ch));
+	KASSERT(period_ns > 0);
 
-	/*
-	 * Can't get better than 10ms precision (or ~1ms if you set
-	 * HZ=1000) so not much point in doing this arithmetic at finer
-	 * resolution than ms.
-	 */
-	now_ms = ktime_to_ms(now);
-	period_ms = ktime_to_ms(period);
-	expires_ms = ktime_to_ms(hrt->node.expires);
-
-	/* If it hasn't yet expired, no overruns.  */
-	if (now_ms < expires_ms)
+	/* Not expired yet: no overruns.  */
+	if (now_ns < expires_ns)
 		return 0;
 
-	/* Advance it by as many periods as it should have fired.  */
-	/* XXX fenceposts */
-	nperiods = howmany(now_ms - expires_ms, period_ms);
-	hrt->node.expires = ktime_add_ns(hrt->node.expires,
-	    1000000*nperiods*period_ms);
-
-	return nperiods;
+	/*
+	 * Advance past now by whole periods, as Linux does; the number
+	 * of periods is the overrun count.
+	 */
+	n = (uint64_t)(now_ns - expires_ns) / period_ns + 1;
+	expires_ns += (int64_t)n * period_ns;
+	hrt->node.expires = ns_to_ktime(expires_ns);
+	return n;
 }
 
 uint64_t

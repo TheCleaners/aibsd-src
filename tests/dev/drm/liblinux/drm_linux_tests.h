@@ -37,6 +37,7 @@
 	X(drm_linux_test_misc_parse)					      \
 	X(drm_linux_test_misc_printk)					      \
 	X(drm_linux_test_misc_idr)					      \
+	X(drm_linux_test_misc_hrtimer)					      \
 	X(drm_linux_test_misc_initcalls)				      \
 	X(drm_linux_test_device_lifetime)				      \
 	X(drm_linux_test_device_devres)					      \
