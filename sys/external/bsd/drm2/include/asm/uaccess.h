@@ -96,9 +96,12 @@ strncpy_from_user(char *kernel_addr, const void *user_addr, long len)
 		}
 		return len;
 	}
+	/* Linux: -EFAULT on a fault, len if no NUL in the first len.  */
 	error = copyinstr(user_addr, kernel_addr, len, &done);
+	if (error == ENAMETOOLONG)
+		return len;
 	if (error)
-		return error;
+		return -EFAULT;
 	KASSERT(done <= (size_t)len);
 	KASSERT(done >= 1);
 	return done - 1;
