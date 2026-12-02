@@ -32,7 +32,7 @@
 /*
  * The Linux configuration amdgpu is built with: its part of Linux's
  * autoconf.h, on top of the DRM core's <linux/kconfig_netbsd.h>.
- * Included into every amdgpu source and read by amdgpu2netbsd, which
+ * Included into every amdgpu source and read by kbuild2netbsd, which
  * evaluates amdgpu's Kbuild makefiles with it to choose the sources.
  * Off is undefined, never 0.
  */
