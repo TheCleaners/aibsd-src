@@ -110,6 +110,18 @@ list_empty(const struct list_head *head)
 	return (head->next == head);
 }
 
+/* The number of entries (a walk: O(n)).  */
+static inline size_t
+list_count_nodes(const struct list_head *head)
+{
+	const struct list_head *p;
+	size_t n = 0;
+
+	for (p = head->next; p != head; p = p->next)
+		n++;
+	return n;
+}
+
 static inline int
 list_is_singular(const struct list_head *head)
 {
