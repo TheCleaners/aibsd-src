@@ -33,6 +33,11 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp $");
 
+#include <sys/device.h>
+#include <sys/systm.h>
+
+#include <prop/proplib.h>
+
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/kdev_t.h>
@@ -99,25 +104,67 @@ drm_sysfs_connector_remove(struct drm_connector *connector)
 {
 }
 
+/*
+ * Output changes, which Linux sends as uevents on the card's device
+ * (HOTPLUG=1, CONNECTOR=<id>, PROPERTY=<id>, LEASE=1), go to drvctl(4)
+ * listeners as "device-change" events on the driver's device, with the
+ * same keys and values and DEVNAME (dri/card<n>) naming the node.
+ * Compositors look for exactly these keys (through libudev on NetBSD).
+ */
+static void
+drm_sysfs_event(struct drm_device *dev, const char *key,
+    struct drm_connector *connector, struct drm_property *property)
+{
+	prop_dictionary_t props;
+	char buf[32];
+
+	if (dev->dev == NULL || dev->dev->bsddev == NULL ||
+	    dev->primary == NULL)
+		return;
+	if ((props = prop_dictionary_create()) == NULL)
+		return;
+	snprintf(buf, sizeof(buf), "dri/card%d", dev->primary->index);
+	prop_dictionary_set_string(props, "DEVNAME", buf);
+	prop_dictionary_set_string_nocopy(props, key, "1");
+	if (connector != NULL) {
+		snprintf(buf, sizeof(buf), "%u", connector->base.id);
+		prop_dictionary_set_string(props, "CONNECTOR", buf);
+	}
+	if (property != NULL) {
+		snprintf(buf, sizeof(buf), "%u", property->base.id);
+		prop_dictionary_set_string(props, "PROPERTY", buf);
+	}
+	devmon_report_change(dev->dev->bsddev, props);
+	prop_object_release(props);
+}
+
 void
 drm_sysfs_hotplug_event(struct drm_device *dev)
 {
+
+	drm_sysfs_event(dev, "HOTPLUG", NULL, NULL);
 }
 
 void
 drm_sysfs_connector_hotplug_event(struct drm_connector *connector)
 {
+
+	drm_sysfs_event(connector->dev, "HOTPLUG", connector, NULL);
 }
 
 void
 drm_sysfs_connector_property_event(struct drm_connector *connector,
     struct drm_property *property)
 {
+
+	drm_sysfs_event(connector->dev, "HOTPLUG", connector, property);
 }
 
 void
 drm_sysfs_lease_event(struct drm_device *dev)
 {
+
+	drm_sysfs_event(dev, "LEASE", NULL, NULL);
 }
 
 static void
