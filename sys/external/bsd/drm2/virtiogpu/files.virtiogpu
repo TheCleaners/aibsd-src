@@ -8,10 +8,14 @@
 define	linux_virtio
 file	external/bsd/drm2/linux/linux_virtio.c		linux_virtio
 file	external/bsd/drm2/linux/linux_virtio_netbsd.c	linux_virtio
+makeoptions	linux_virtio	"CPPFLAGS.linux_virtio"+="${DRMKMS_CPPFLAGS}"
+makeoptions	linux_virtio	"COPTS.linux_virtio"+="${DRMKMS_COPTS}"
+makeoptions	linux_virtio	"CPPFLAGS.linux_virtio"+="-DKBUILD_MODNAME_ID=virtiogpu"
 
 device	virtiogpu: drmkms, drmfbbus, linux_virtio
 attach	virtiogpu at virtio
-makeoptions	virtiogpu	"CPPFLAGS.virtiogpu"+="${CPPFLAGS.drmkms}"
+makeoptions	virtiogpu	"CPPFLAGS.virtiogpu"+="${DRMKMS_CPPFLAGS}"
+makeoptions	virtiogpu	"COPTS.virtiogpu"+="${DRMKMS_COPTS}"
 makeoptions	virtiogpu	"CPPFLAGS.virtiogpu"+="-DKBUILD_MODNAME_ID=virtiogpu"
 
 file	external/bsd/drm2/virtiogpu/virtiogpu_netbsd.c	virtiogpu & !drm_no_gpl

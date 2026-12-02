@@ -5,7 +5,7 @@ version	20180827
 define	intelfbbus	{ }
 device	i915drmkms: acpivga, drmkms, drmkms_pci, intelfbbus, agp_i810, firmload
 attach	i915drmkms at pci
-makeoptions	i915drmkms	"CPPFLAGS.i915drmkms"+="${CPPFLAGS.drmkms}"
+makeoptions	i915drmkms	"CPPFLAGS.i915drmkms"+="${DRMKMS_CPPFLAGS}"
 
 device	intelfb: intelfbbus, genfb, wsemuldisplaydev
 attach	intelfb at intelfbbus

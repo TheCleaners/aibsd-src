@@ -2,7 +2,9 @@
 
 define	drmkms_pci: drmkms
 
-makeoptions	drmkms_pci	"CPPFLAGS.drmkms_pci"+="${CPPFLAGS.drmkms}"
+makeoptions	drmkms_pci	"CPPFLAGS.drmkms_pci"+="${DRMKMS_CPPFLAGS}"
+makeoptions	drmkms_pci	"COPTS.drmkms_pci"+="${DRMKMS_COPTS}"
+makeoptions	drmkms_pci	"CPPFLAGS.drmkms_pci"+="-DKBUILD_MODNAME_ID=drmkms_pci"
 
 #file	external/bsd/drm2/dist/drm/ati_pcigart.c	drmkms_pci
 file	external/bsd/drm2/pci/drm_pci_module.c		drmkms_pci

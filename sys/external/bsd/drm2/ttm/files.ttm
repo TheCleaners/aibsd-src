@@ -5,7 +5,9 @@
 # upstream sources are built with Linux's warning profile (files.drmkms).
 
 define	drmkms_ttm: drmkms
-makeoptions	drmkms_ttm	"CPPFLAGS.drmkms_ttm"+="${CPPFLAGS.drmkms}"
+makeoptions	drmkms_ttm	"CPPFLAGS.drmkms_ttm"+="${DRMKMS_CPPFLAGS}"
+makeoptions	drmkms_ttm	"COPTS.drmkms_ttm"+="${DRMKMS_COPTS}"
+makeoptions	drmkms_ttm	"CPPFLAGS.drmkms_ttm"+="-DKBUILD_MODNAME_ID=drmkms_ttm"
 
 file	external/bsd/drm2/ttm/ttm_netbsd.c			drmkms_ttm
 

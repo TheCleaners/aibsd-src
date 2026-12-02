@@ -32,6 +32,18 @@
 #include <sys/stdbool.h>
 
 /*
+ * In a kernel compile directory, -I. comes before our include paths
+ * and ./xen is NetBSD's Xen headers (config links it for kernels that
+ * can run under Xen), so <xen/xen.h> would find NetBSD's.  DRM files
+ * there get this header force-included (files.drmkms), and NetBSD's
+ * <xen/xen.h> is skipped by its guard: only XENPV kernels, which do
+ * not build DRM, need it from machine headers.
+ */
+#ifndef XENPV
+#define	_XEN_H
+#endif
+
+/*
  * Which Xen domain the kernel runs in: Linux's <xen/xen.h>, which
  * shadows NetBSD's within DRM sources.  amdgpu asks whether it is the
  * initial domain (dom0), where GPU passthrough to guests needs care.

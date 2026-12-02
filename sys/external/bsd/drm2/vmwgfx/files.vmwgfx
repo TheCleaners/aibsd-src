@@ -5,7 +5,7 @@ version	20180827
 define	vmwgfxfbbus	{ }
 device	vmwgfx: drmkms, drmkms_pci, drmkms_ttm, vmwgfxfbbus
 attach	vmwgfx at pci
-makeoptions	vmwgfx	"CPPFLAGS.vmwgfx"+="${CPPFLAGS.drmkms}"
+makeoptions	vmwgfx	"CPPFLAGS.vmwgfx"+="${DRMKMS_CPPFLAGS}"
 
 device	vmwgfxfb: vmwgfxfbbus, genfb, wsemuldisplaydev
 attach	vmwgfxfb at vmwgfxfbbus

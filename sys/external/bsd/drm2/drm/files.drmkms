@@ -14,33 +14,36 @@ define	drmkms: drmkms_linux, drmkms_i2c, linux, sysmon_power
 
 # This code comes from the Linux kernel, which assumes signed
 # overflow is OK.
-makeoptions 	drmkms	"COPTS.drmkms"+="-fwrapv"
+makeoptions 	drmkms	"DRMKMS_COPTS"+="-fwrapv"
+makeoptions 	drmkms	"COPTS.drmkms"+="${DRMKMS_COPTS}"
 
 # Overrides first.
-makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/drm2/include"
-makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/drm2/include/drm"
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/include"
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/include/drm"
 
-makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/common/include"
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/common/include"
 
 # Then upstream.
-makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/drm2/dist/include"
-makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/drm2/dist/include/drm"
-makeoptions 	drmkms	"CPPFLAGS.drmkms"+="-I$S/external/bsd/drm2/dist/include/uapi"
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/dist/include"
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/dist/include/drm"
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/dist/include/uapi"
 
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-D__KERNEL__"
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-D__KERNEL__"
 
 # Like Kbuild: compiler attributes available everywhere without includes.
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/common/include/linux/compiler_types.h"
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/common/include/linux/compiler_types.h"
 # The Linux configuration DRM is built with (Linux's autoconf.h).
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/kconfig_netbsd.h"
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/linux/kconfig_netbsd.h"
 # Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/device_netbsd.h"
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/linux/device_netbsd.h"
 # Likewise struct file; see <linux/file_netbsd.h>.
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-include $S/external/bsd/drm2/include/linux/file_netbsd.h"
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/linux/file_netbsd.h"
+# Linux's <xen/xen.h>, not the compile directory's ./xen; see there.
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/xen/xen.h"
 
 # Linux code uses `alpha' as an identifier.
 ifdef alpha
-makeoptions	drmkms	"CPPFLAGS.drmkms"+="-Ualpha"
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-Ualpha"
 endif
 
 # GPL-only upstream sources (marked in the generated list below) are
@@ -48,6 +51,10 @@ endif
 # Such a kernel needs BSD replacements for all of them (drm2netbsd -l).
 defflag	opt_drm.h	DRM_NO_GPL
 
+# What every DRM file needs is in DRMKMS_CPPFLAGS and DRMKMS_COPTS; each
+# attribute adds them to its own flags with its module's name, which
+# Linux code sees as KBUILD_MODNAME.
+makeoptions	drmkms	"CPPFLAGS.drmkms"+="${DRMKMS_CPPFLAGS}"
 makeoptions	drmkms	"CPPFLAGS.drmkms"+="-DKBUILD_MODNAME_ID=drmkms"
 
 makeoptions	drmkms	"CWARNFLAGS.drmkms"+="-Wno-missing-field-initializers"
@@ -81,8 +88,9 @@ file	external/bsd/drm2/drm/drmfb.c			drmfb
 # The wscons console client (console=wscons), in DRM's "log" slot.
 file	external/bsd/drm2/drm/drm_console.c		drmfb
 
-makeoptions	drmfb	"CPPFLAGS.drmfb"+="${CPPFLAGS.drmkms}"
-makeoptions	drmfb	"CPPFLAGS.drm_console.c"+="${CPPFLAGS.drmkms}"
+makeoptions	drmfb	"CPPFLAGS.drmfb"+="${DRMKMS_CPPFLAGS}"
+makeoptions	drmfb	"COPTS.drmfb"+="${DRMKMS_COPTS}"
+makeoptions	drmfb	"CPPFLAGS.drmfb"+="-DKBUILD_MODNAME_ID=drmkms"
 
 include "external/bsd/drm2/ttm/files.ttm"
 
@@ -90,7 +98,9 @@ makeoptions	drmkms	"CWARNFLAGS.drm_mm.c"+="${${ACTIVE_CC} == clang :? -Wno-unuse
 
 # GPU scheduler
 define	drmkms_sched: drmkms
-makeoptions	drmkms_sched	"CPPFLAGS.drmkms_sched"+="${CPPFLAGS.drmkms}"
+makeoptions	drmkms_sched	"CPPFLAGS.drmkms_sched"+="${DRMKMS_CPPFLAGS}"
+makeoptions	drmkms_sched	"COPTS.drmkms_sched"+="${DRMKMS_COPTS}"
+makeoptions	drmkms_sched	"CPPFLAGS.drmkms_sched"+="-DKBUILD_MODNAME_ID=drmkms_sched"
 
 file	external/bsd/drm2/drm/drm_sched_netbsd.c			drmkms_sched
 file	external/bsd/drm2/dist/drm/scheduler/sched_entity.c	drmkms_sched
@@ -105,7 +115,9 @@ makeoptions	drmkms_sched	"CWARNFLAGS.sched_rq.c"+="${DRM_LINUX_CWARNFLAGS}"
 # Display helpers (DisplayPort, MST, DSC, HDCP, HDMI), as Linux's
 # drm_display_helper.ko.  Generated from drm2netbsd -d.
 define	drmkms_display: drmkms
-makeoptions	drmkms_display	"CPPFLAGS.drmkms_display"+="${CPPFLAGS.drmkms}"
+makeoptions	drmkms_display	"CPPFLAGS.drmkms_display"+="${DRMKMS_CPPFLAGS}"
+makeoptions	drmkms_display	"COPTS.drmkms_display"+="${DRMKMS_COPTS}"
+makeoptions	drmkms_display	"CPPFLAGS.drmkms_display"+="-DKBUILD_MODNAME_ID=drmkms_display"
 file	external/bsd/drm2/drm/drm_display_netbsd.c		drmkms_display
 file	external/bsd/drm2/dist/drm/display/drm_display_helper_mod.c	drmkms_display
 file	external/bsd/drm2/dist/drm/display/drm_dp_dual_mode_helper.c	drmkms_display

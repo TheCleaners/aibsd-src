@@ -7,7 +7,8 @@
 
 device	amdgpu: drmkms, drmfbbus, drmkms_display, drmkms_sched, drmkms_ttm, firmload
 attach	amdgpu at pci
-makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="${CPPFLAGS.drmkms}"
+makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="${DRMKMS_CPPFLAGS}"
+makeoptions	amdgpu	"COPTS.amdgpu"+="${DRMKMS_COPTS}"
 makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="-DKBUILD_MODNAME_ID=amdgpu"
 makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="-include $S/external/bsd/drm2/amdgpu/kconfig_amdgpu.h"
 

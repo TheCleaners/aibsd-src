@@ -14,7 +14,7 @@ attach	radeondrmkmsfb at radeonfbbus
 # overflow is OK.
 makeoptions 	radeon	"COPTS.radeon"+="-fwrapv"
 
-makeoptions	radeon	"CPPFLAGS.radeon"+="${CPPFLAGS.drmkms}"
+makeoptions	radeon	"CPPFLAGS.radeon"+="${DRMKMS_CPPFLAGS}"
 
 makeoptions	radeondrmkmsfb	"CPPFLAGS.radeondrmkmsfb"+="${CPPFLAGS.radeon}"
 

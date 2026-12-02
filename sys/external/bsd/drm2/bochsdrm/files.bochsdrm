@@ -6,7 +6,8 @@
 
 device	bochsdrm: drmkms, drmfbbus
 attach	bochsdrm at pci
-makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="${CPPFLAGS.drmkms}"
+makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="${DRMKMS_CPPFLAGS}"
+makeoptions	bochsdrm	"COPTS.bochsdrm"+="${DRMKMS_COPTS}"
 makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="-DKBUILD_MODNAME_ID=bochsdrm"
 
 file	external/bsd/drm2/bochsdrm/bochsdrm_netbsd.c		bochsdrm & !drm_no_gpl

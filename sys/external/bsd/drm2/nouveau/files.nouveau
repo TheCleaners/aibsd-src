@@ -4,7 +4,7 @@ version	20180827
 
 define	nouveaufbbus	{ }
 device	nouveau: drmkms, drmkms_ttm, nouveaufbbus, firmload
-makeoptions	nouveau		"CPPFLAGS.nouveau"+="${CPPFLAGS.drmkms}"
+makeoptions	nouveau		"CPPFLAGS.nouveau"+="${DRMKMS_CPPFLAGS}"
 
 attach	nouveau at pci with nouveau_pci: drmkms_pci
 file	external/bsd/drm2/nouveau/nouveau_pci.c			nouveau_pci
