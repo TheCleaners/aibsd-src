@@ -114,7 +114,7 @@ drmfb_attach(device_t parent, device_t self, void *aux)
 	sc->sc_cookie = dfa->dfa_cookie;
 
 	aprint_naive("\n");
-	aprint_normal(": framebuffer console\n");
+	aprint_normal(": framebuffer\n");
 
 	prop_dictionary_set_uint32(dict, "width", dfa->dfa_width);
 	prop_dictionary_set_uint32(dict, "height", dfa->dfa_height);
