@@ -211,8 +211,8 @@ struct equiv_data {
 	tdesc_t *ed_node;
 	tdesc_t *ed_tgt;
 
-	int ed_clear_mark;
-	int ed_cur_mark;
+	int64_t ed_clear_mark;
+	int64_t ed_cur_mark;
 	int ed_selfuniquify;
 }; /* equiv_data_t */
 

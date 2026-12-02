@@ -254,7 +254,7 @@ struct tdesc {
 
 	int t_flags;
 	int t_vgen;	/* Visitation generation (see traverse.c) */
-	int t_emark;	/* Equality mark (see equiv_cb() in merge.c) */
+	int64_t t_emark; /* Equality mark (see equiv_cb() in merge.c) */
 };
 
 #define	t_intr		t_data.intr
@@ -314,7 +314,7 @@ typedef struct labelent {
  * a given file or, during merging, several files.
  */
 typedef struct tdata {
-	int	td_curemark;	/* Equality mark (see merge.c) */
+	int64_t	td_curemark;	/* Equality mark (see merge.c) */
 	int	td_curvgen;	/* Visitation generation (see traverse.c) */
 	int	td_nextid;	/* The ID for the next tdesc_t created */
 	hash_t	*td_iihash;	/* The iidesc_t nodes for this file */
