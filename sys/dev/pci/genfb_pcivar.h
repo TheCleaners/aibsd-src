@@ -52,4 +52,6 @@ struct pci_genfb_softc {
 	bool sc_fbmapped;		/* sc_memh is ours to unmap */
 };
 
+void	pci_genfb_exclude(int, int, int, bool);
+
 #endif /* !_SYS_DEV_PCI_GENFB_PCIVAR_H */

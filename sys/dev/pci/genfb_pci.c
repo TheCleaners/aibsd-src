@@ -72,6 +72,60 @@ static bool	pci_genfb_shutdown(device_t, int);
 CFATTACH_DECL_NEW(genfb_pci, sizeof(struct pci_genfb_softc),
     pci_genfb_match, pci_genfb_attach, pci_genfb_detach, NULL);
 
+/*
+ * PCI functions genfb must leave to another driver: the transport of a
+ * GPU whose own driver takes the display over (virtio-gpu: virtio(4)
+ * must attach to the function, which genfb would otherwise win).
+ */
+#define	PCI_GENFB_NEXCLUDE	8
+static struct {
+	int	bus, dev, func;
+} pci_genfb_excluded[PCI_GENFB_NEXCLUDE];
+static unsigned pci_genfb_nexcluded;
+
+/*
+ * pci_genfb_exclude(bus, dev, func, exclude)
+ *
+ *	genfb does (exclude false) or does not (true) match the function.
+ *	Under the kernel lock (autoconf).
+ */
+void
+pci_genfb_exclude(int bus, int dev, int func, bool exclude)
+{
+	unsigned i;
+
+	for (i = 0; i < pci_genfb_nexcluded; i++) {
+		if (pci_genfb_excluded[i].bus == bus &&
+		    pci_genfb_excluded[i].dev == dev &&
+		    pci_genfb_excluded[i].func == func)
+			break;
+	}
+	if (exclude && i == pci_genfb_nexcluded &&
+	    i < PCI_GENFB_NEXCLUDE) {
+		pci_genfb_excluded[i].bus = bus;
+		pci_genfb_excluded[i].dev = dev;
+		pci_genfb_excluded[i].func = func;
+		pci_genfb_nexcluded++;
+	} else if (!exclude && i < pci_genfb_nexcluded) {
+		pci_genfb_excluded[i] =
+		    pci_genfb_excluded[--pci_genfb_nexcluded];
+	}
+}
+
+static bool
+pci_genfb_excluded_p(const struct pci_attach_args *pa)
+{
+	unsigned i;
+
+	for (i = 0; i < pci_genfb_nexcluded; i++) {
+		if (pci_genfb_excluded[i].bus == pa->pa_bus &&
+		    pci_genfb_excluded[i].dev == pa->pa_device &&
+		    pci_genfb_excluded[i].func == pa->pa_function)
+			return true;
+	}
+	return false;
+}
+
 static int
 pci_genfb_match(device_t parent, cfdata_t match, void *aux)
 {
@@ -80,6 +134,8 @@ pci_genfb_match(device_t parent, cfdata_t match, void *aux)
 
 	if (!genfb_is_enabled())
 		return 0;	/* explicitly disabled by MD code */
+	if (pci_genfb_excluded_p(pa))
+		return 0;	/* left to another driver */
 
 	if (genfb_is_console())
 		matchlvl = 5;	/* beat VGA */

@@ -1203,7 +1203,13 @@ device_pci_register(device_t dev, void *aux)
 	 */
 	if (device_class(dev) == DV_IFNET || device_is_a(dev, "virtio")) {
 		struct btinfo_netif *bin = lookup_bootinfo(BTINFO_NETIF);
-		if (bin == NULL)
+
+		/*
+		 * Without a boot interface, a network device is done here;
+		 * a virtio transport goes on, as it may be the console's
+		 * display (virtio-vga).
+		 */
+		if (bin == NULL && device_class(dev) == DV_IFNET)
 			return NULL;
 
 		/*
@@ -1213,7 +1219,8 @@ device_pci_register(device_t dev, void *aux)
 		 * information (checked below) must be sufficient to
 		 * identify the device.
 		 */
-		if (bin->bus == BI_BUS_PCI && device_is_a(parent, "pci")) {
+		if (bin != NULL && bin->bus == BI_BUS_PCI &&
+		    device_is_a(parent, "pci")) {
 			struct pci_attach_args *paa = aux;
 			int b, d, f;
 
