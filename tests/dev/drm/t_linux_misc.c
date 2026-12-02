@@ -83,7 +83,7 @@ TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
 TC(misc_kfifo, "byte FIFOs: partial transfers, wrap-around, peek, full, reset")
 TC(misc_parse, "kstrto*, time64_to_tm, rate limits, bitmaps")
 TC(misc_idr, "idr_alloc with and without idr_preload")
-TC(misc_printk, "Linux printf extensions: %pV, %pe, %ph, %p4cc, %pad")
+TC(misc_printk, "Linux printf pointer extensions: V (nested format), e (errno), h (hex), 4cc, ad (address)")
 TC(misc_hrtimer, "hrtimers: absolute expiry, forwarding, periodic restart")
 TC(misc_initcalls, "initcalls run per module by level; module_exit "
     "undoes; a failed init unwinds without its own exit")

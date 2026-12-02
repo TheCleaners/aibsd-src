@@ -309,7 +309,7 @@ const char *
 drm_linux_test_misc_parse(void)
 {
 	unsigned u;
-	uint8_t u8;
+	uint8_t byte;
 	int i;
 	unsigned long long ull;
 	struct tm tm;
@@ -323,8 +323,8 @@ drm_linux_test_misc_parse(void)
 	CHECK(kstrtouint("", 10, &u) == -EINVAL);
 	CHECK(kstrtouint("12a", 10, &u) == -EINVAL);
 	CHECK(kstrtouint("12\n\n", 10, &u) == -EINVAL);
-	CHECK(kstrtou8("255", 10, &u8) == 0 && u8 == 255);
-	CHECK(kstrtou8("256", 10, &u8) == -ERANGE);
+	CHECK(kstrtou8("255", 10, &byte) == 0 && byte == 255);
+	CHECK(kstrtou8("256", 10, &byte) == -ERANGE);
 	CHECK(kstrtoint("-5", 10, &i) == 0 && i == -5);
 	CHECK(kstrtoint("-2147483649", 10, &i) == -ERANGE);
 	CHECK(kstrtoull("18446744073709551615", 10, &ull) == 0 &&

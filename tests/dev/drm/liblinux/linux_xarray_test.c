@@ -245,7 +245,6 @@ drm_linux_test_xa_ops(void)
 const char *
 drm_linux_test_xa_reserve(void)
 {
-	static int objs[3];
 	struct xarray xa;
 	unsigned long index;
 	uint32_t id;
