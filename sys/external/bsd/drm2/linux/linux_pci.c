@@ -45,6 +45,10 @@ __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp
 #include <sys/kthread.h>
 #include <sys/sysctl.h>
 
+#include <sys/once.h>
+
+#include <linux/err.h>
+#include <linux/io.h>
 #include <linux/list.h>
 #include <linux/mutex.h>
 #include <linux/interrupt.h>
@@ -239,6 +243,7 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	pdev->revision = PCI_REVISION(pa->pa_class);
 	pdev->class = __SHIFTOUT(pa->pa_class, 0xffffff00UL); /* ? */
 
+	LIST_INIT(&pdev->pd_iomaps);
 	CTASSERT(__arraycount(pdev->pd_resources) == PCI_NUM_RESOURCES);
 	for (i = 0; i < PCI_NUM_RESOURCES; i++) {
 		const int reg = PCI_BAR(i);
@@ -254,8 +259,6 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 			pdev->pd_resources[i].size = 0;
 			pdev->pd_resources[i].flags = 0;
 		}
-		pdev->pd_resources[i].kva = NULL;
-		pdev->pd_resources[i].mapped = false;
 
 		/* Linux's view of the BAR.  */
 		if (pdev->pd_resources[i].size != 0) {
@@ -1024,46 +1027,259 @@ pci_resource_flags(struct pci_dev *pdev, unsigned i)
 	return pdev->resource[i].flags;
 }
 
-void __pci_iomem *
-pci_iomap(struct pci_dev *pdev, unsigned i, bus_size_t size)
+/*
+ * Mappings of BARs (pci_iomap and friends).  A memory BAR is mapped
+ * linearly and its kernel address returned; an I/O BAR is mapped with
+ * bus_space and returned as a cookie in [LINUX_PIO_BASE,
+ * LINUX_PIO_LIMIT) that ioread and iowrite recognize (<linux/io.h>).
+ * Each mapping is remembered on the device, so pci_iounmap and the
+ * device's teardown unmap exactly what was mapped.
+ */
+struct linux_pci_iomap {
+	LIST_ENTRY(linux_pci_iomap)	lpi_link;
+	void __iomem			*lpi_addr;
+	bus_space_tag_t			lpi_bst;
+	bus_space_handle_t		lpi_bsh;
+	bus_size_t			lpi_size;
+	int				lpi_pio;	/* slot, or -1 */
+};
+
+static struct {
+	bus_space_tag_t		bst;
+	bus_space_handle_t	bsh;
+	bus_size_t		size;
+	bool			used;
+} linux_pio_slots[LINUX_PIO_NSLOTS];
+static kmutex_t linux_pio_lock;
+static ONCE_DECL(linux_pio_once);
+
+static int
+linux_pio_init(void)
 {
-	int error;
 
-	KASSERT(i < PCI_NUM_RESOURCES);
-	KASSERT(pdev->pd_resources[i].kva == NULL);
+	mutex_init(&linux_pio_lock, MUTEX_DEFAULT, IPL_NONE);
+	return 0;
+}
 
-	if (PCI_MAPREG_TYPE(pdev->pd_resources[i].type) != PCI_MAPREG_TYPE_MEM)
-		return NULL;
-	if (pdev->pd_resources[i].size < size)
-		return NULL;
-	error = bus_space_map(pdev->pd_pa.pa_memt, pdev->pd_resources[i].addr,
-	    size, BUS_SPACE_MAP_LINEAR | pdev->pd_resources[i].flags,
-	    &pdev->pd_resources[i].bsh);
-	if (error)
-		return NULL;
-	pdev->pd_resources[i].bst = pdev->pd_pa.pa_memt;
-	pdev->pd_resources[i].kva = bus_space_vaddr(pdev->pd_resources[i].bst,
-	    pdev->pd_resources[i].bsh);
-	pdev->pd_resources[i].mapped = true;
+static int
+linux_pio_alloc(bus_space_tag_t bst, bus_space_handle_t bsh, bus_size_t size)
+{
+	int slot;
 
-	return pdev->pd_resources[i].kva;
+	RUN_ONCE(&linux_pio_once, linux_pio_init);
+	mutex_enter(&linux_pio_lock);
+	for (slot = 0; slot < LINUX_PIO_NSLOTS; slot++) {
+		if (!linux_pio_slots[slot].used)
+			break;
+	}
+	if (slot < LINUX_PIO_NSLOTS) {
+		linux_pio_slots[slot].bst = bst;
+		linux_pio_slots[slot].bsh = bsh;
+		linux_pio_slots[slot].size = size;
+		linux_pio_slots[slot].used = true;
+	} else {
+		slot = -1;
+	}
+	mutex_exit(&linux_pio_lock);
+	return slot;
+}
+
+static void
+linux_pio_free(int slot)
+{
+
+	mutex_enter(&linux_pio_lock);
+	KASSERT(linux_pio_slots[slot].used);
+	linux_pio_slots[slot].used = false;
+	mutex_exit(&linux_pio_lock);
+}
+
+/*
+ * The slot is fixed while it is mapped, so the access needs no lock;
+ * using an unmapped cookie is the driver's bug, as on Linux.
+ */
+static void
+linux_pio_where(const volatile void __iomem *addr, int width,
+    bus_space_tag_t *bstp, bus_space_handle_t *bshp, bus_size_t *offp)
+{
+	uintptr_t a = (uintptr_t)addr - LINUX_PIO_BASE;
+	unsigned slot = a / LINUX_PIO_SPAN;
+
+	KASSERT(slot < LINUX_PIO_NSLOTS);
+	KASSERTMSG(linux_pio_slots[slot].used, "unmapped I/O cookie %p",
+	    addr);
+	*offp = a % LINUX_PIO_SPAN;
+	KASSERT(*offp + width <= linux_pio_slots[slot].size);
+	*bstp = linux_pio_slots[slot].bst;
+	*bshp = linux_pio_slots[slot].bsh;
+}
+
+uint32_t
+linux_pio_read(const volatile void __iomem *addr, int width)
+{
+	bus_space_tag_t bst;
+	bus_space_handle_t bsh;
+	bus_size_t off;
+
+	linux_pio_where(addr, width, &bst, &bsh, &off);
+	switch (width) {
+	case 1:
+		return bus_space_read_1(bst, bsh, off);
+	case 2:
+		return bus_space_read_2(bst, bsh, off);
+	default:
+		return bus_space_read_4(bst, bsh, off);
+	}
 }
 
 void
-pci_iounmap(struct pci_dev *pdev, void __pci_iomem *kva)
+linux_pio_write(volatile void __iomem *addr, uint32_t v, int width)
 {
-	unsigned i;
+	bus_space_tag_t bst;
+	bus_space_handle_t bsh;
+	bus_size_t off;
 
-	CTASSERT(__arraycount(pdev->pd_resources) == PCI_NUM_RESOURCES);
-	for (i = 0; i < PCI_NUM_RESOURCES; i++) {
-		if (pdev->pd_resources[i].kva == kva)
+	linux_pio_where(addr, width, &bst, &bsh, &off);
+	switch (width) {
+	case 1:
+		bus_space_write_1(bst, bsh, off, v);
+		break;
+	case 2:
+		bus_space_write_2(bst, bsh, off, v);
+		break;
+	default:
+		bus_space_write_4(bst, bsh, off, v);
+		break;
+	}
+}
+
+/*
+ * pci_iomap_range(pdev, bar, offset, maxlen)
+ *
+ *	Map BAR bar from offset, maxlen bytes (0: to the end), as Linux's
+ *	pci_iomap_range.  NULL on failure.
+ */
+void __pci_iomem *
+pci_iomap_range(struct pci_dev *pdev, unsigned bar, bus_size_t offset,
+    bus_size_t maxlen)
+{
+	struct linux_pci_iomap *m;
+	bus_space_tag_t bst;
+	bus_size_t len;
+	pcireg_t type;
+	int flags;
+
+	if (bar >= PCI_NUM_RESOURCES)
+		return NULL;
+	if (pdev->pd_resources[bar].size <= offset)
+		return NULL;
+	len = pdev->pd_resources[bar].size - offset;
+	if (maxlen != 0 && maxlen < len)
+		len = maxlen;
+	type = PCI_MAPREG_TYPE(pdev->pd_resources[bar].type);
+
+	m = kmem_zalloc(sizeof(*m), KM_SLEEP);
+	m->lpi_size = len;
+	m->lpi_pio = -1;
+	if (type == PCI_MAPREG_TYPE_MEM) {
+		bst = pdev->pd_pa.pa_memt;
+		flags = BUS_SPACE_MAP_LINEAR | pdev->pd_resources[bar].flags;
+	} else {
+		if (len > LINUX_PIO_SPAN ||
+		    !ISSET(pdev->pd_pa.pa_flags, PCI_FLAGS_IO_OKAY))
+			goto fail0;
+		bst = pdev->pd_pa.pa_iot;
+		flags = 0;
+	}
+	if (bus_space_map(bst, pdev->pd_resources[bar].addr + offset, len,
+		flags, &m->lpi_bsh))
+		goto fail0;
+	m->lpi_bst = bst;
+	if (type == PCI_MAPREG_TYPE_MEM) {
+		m->lpi_addr = bus_space_vaddr(bst, m->lpi_bsh);
+	} else {
+		if ((m->lpi_pio = linux_pio_alloc(bst, m->lpi_bsh, len)) == -1)
+			goto fail1;
+		m->lpi_addr = (void __iomem *)(LINUX_PIO_BASE +
+		    (uintptr_t)m->lpi_pio * LINUX_PIO_SPAN);
+	}
+	LIST_INSERT_HEAD(&pdev->pd_iomaps, m, lpi_link);
+	return m->lpi_addr;
+
+fail1:	bus_space_unmap(bst, m->lpi_bsh, len);
+fail0:	kmem_free(m, sizeof(*m));
+	return NULL;
+}
+
+void __pci_iomem *
+pci_iomap(struct pci_dev *pdev, unsigned bar, bus_size_t maxlen)
+{
+
+	return pci_iomap_range(pdev, bar, 0, maxlen);
+}
+
+static void
+linux_pci_iomap_free(struct linux_pci_iomap *m)
+{
+
+	LIST_REMOVE(m, lpi_link);
+	if (m->lpi_pio != -1)
+		linux_pio_free(m->lpi_pio);
+	bus_space_unmap(m->lpi_bst, m->lpi_bsh, m->lpi_size);
+	kmem_free(m, sizeof(*m));
+}
+
+void
+pci_iounmap(struct pci_dev *pdev, void __pci_iomem *addr)
+{
+	struct linux_pci_iomap *m;
+
+	if (addr == NULL)
+		return;
+	LIST_FOREACH(m, &pdev->pd_iomaps, lpi_link) {
+		if (m->lpi_addr == addr)
 			break;
 	}
-	KASSERT(i < PCI_NUM_RESOURCES);
+	KASSERTMSG(m != NULL, "pci_iounmap of unmapped %p", addr);
+	linux_pci_iomap_free(m);
+}
 
-	pdev->pd_resources[i].kva = NULL;
-	bus_space_unmap(pdev->pd_resources[i].bst, pdev->pd_resources[i].bsh,
-	    pdev->pd_resources[i].size);
+struct linux_pcim_iomap {
+	struct pci_dev	*pdev;
+	void __iomem	*addr;
+};
+
+static void
+linux_pcim_iounmap(void *cookie)
+{
+	struct linux_pcim_iomap *pm = cookie;
+
+	pci_iounmap(pm->pdev, pm->addr);
+	kmem_free(pm, sizeof(*pm));
+}
+
+/*
+ * pcim_iomap_region(pdev, bar, name)
+ *
+ *	Map all of BAR bar until the driver detaches.  Linux also claims
+ *	the region for name; here bus_space_map has reserved the range.
+ */
+void __iomem *
+pcim_iomap_region(struct pci_dev *pdev, int bar, const char *name)
+{
+	struct linux_pcim_iomap *pm;
+	void __iomem *addr;
+	int error;
+
+	if (bar < 0 || (addr = pci_iomap(pdev, bar, 0)) == NULL)
+		return ERR_PTR(-ENOMEM);
+	pm = kmem_alloc(sizeof(*pm), KM_SLEEP);
+	pm->pdev = pdev;
+	pm->addr = addr;
+	error = devm_add_action_or_reset(&pdev->dev, linux_pcim_iounmap, pm);
+	if (error)
+		return ERR_PTR(error);
+	return addr;
 }
 
 /*
@@ -1444,7 +1660,6 @@ linux_pci_disable_device(struct pci_dev *pdev)
 void
 linux_pci_dev_destroy(struct pci_dev *pdev)
 {
-	unsigned i;
 
 	/* Release what the driver managed, and unregister.  */
 	devres_release_all(&pdev->dev);
@@ -1463,12 +1678,8 @@ linux_pci_dev_destroy(struct pci_dev *pdev)
 		pci_unmap_rom(pdev, pdev->pd_rom_vaddr);
 		pdev->pd_rom_vaddr = 0;
 	}
-	for (i = 0; i < __arraycount(pdev->pd_resources); i++) {
-		if (!pdev->pd_resources[i].mapped)
-			continue;
-		bus_space_unmap(pdev->pd_resources[i].bst,
-		    pdev->pd_resources[i].bsh, pdev->pd_resources[i].size);
-	}
+	while (!LIST_EMPTY(&pdev->pd_iomaps))
+		linux_pci_iomap_free(LIST_FIRST(&pdev->pd_iomaps));
 
 	if (pdev->pd_saved_state != NULL) {
 		kmem_free(pdev->pd_saved_state, sizeof(*pdev->pd_saved_state));

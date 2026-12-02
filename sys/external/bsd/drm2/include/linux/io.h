@@ -111,6 +111,75 @@ readq(const volatile void __iomem *addr)
 }
 #endif
 
+/*
+ * ioread and iowrite: Linux's accessors for a mapping that may be memory
+ * or I/O ports (pci_iomap of an I/O BAR, which x86 reaches only with
+ * in/out instructions).  An I/O-port mapping is a cookie between
+ * LINUX_PIO_BASE and LINUX_PIO_LIMIT, where no kernel virtual address
+ * is -- Linux's lib/iomap.c does the same -- and linux_pci.c turns it
+ * back into a bus_space handle and offset.  Anything else is memory.
+ */
+#define	LINUX_PIO_BASE		0x10000UL
+#define	LINUX_PIO_SPAN		0x10000UL	/* one I/O BAR: <= 64 KiB */
+#define	LINUX_PIO_NSLOTS	15
+#define	LINUX_PIO_LIMIT		(LINUX_PIO_BASE + \
+				    LINUX_PIO_NSLOTS * LINUX_PIO_SPAN)
+
+uint32_t	linux_pio_read(const volatile void __iomem *, int);
+void		linux_pio_write(volatile void __iomem *, uint32_t, int);
+
+static inline bool
+__linux_is_pio(const volatile void __iomem *addr)
+{
+	return (uintptr_t)addr >= LINUX_PIO_BASE &&
+	    (uintptr_t)addr < LINUX_PIO_LIMIT;
+}
+
+static inline unsigned int
+ioread8(const volatile void __iomem *addr)
+{
+	return __linux_is_pio(addr) ? linux_pio_read(addr, 1) : readb(addr);
+}
+
+static inline unsigned int
+ioread16(const volatile void __iomem *addr)
+{
+	return __linux_is_pio(addr) ? linux_pio_read(addr, 2) : readw(addr);
+}
+
+static inline unsigned int
+ioread32(const volatile void __iomem *addr)
+{
+	return __linux_is_pio(addr) ? linux_pio_read(addr, 4) : readl(addr);
+}
+
+static inline void
+iowrite8(uint8_t v, volatile void __iomem *addr)
+{
+	if (__linux_is_pio(addr))
+		linux_pio_write(addr, v, 1);
+	else
+		writeb(v, addr);
+}
+
+static inline void
+iowrite16(uint16_t v, volatile void __iomem *addr)
+{
+	if (__linux_is_pio(addr))
+		linux_pio_write(addr, v, 2);
+	else
+		writew(v, addr);
+}
+
+static inline void
+iowrite32(uint32_t v, volatile void __iomem *addr)
+{
+	if (__linux_is_pio(addr))
+		linux_pio_write(addr, v, 4);
+	else
+		writel(v, addr);
+}
+
 #define	arch_phys_wc_add		linux_arch_phys_wc_add
 #define	arch_phys_wc_del		linux_arch_phys_wc_del
 #define	arch_phys_wc_index		linux_arch_phys_wc_index
@@ -168,6 +237,13 @@ void		memunmap(void *);
 void __iomem *	devm_ioremap(struct device *, resource_size_t, size_t);
 void __iomem *	devm_ioremap_uc(struct device *, resource_size_t, size_t);
 void __iomem *	devm_ioremap_wc(struct device *, resource_size_t, size_t);
+
+/* arch_phys_wc_add, arch_io_reserve_memtype_wc undone at detach.  */
+#define	devm_arch_phys_wc_add		linux_devm_arch_phys_wc_add
+#define	devm_arch_io_reserve_memtype_wc	linux_devm_arch_io_reserve_memtype_wc
+int	devm_arch_phys_wc_add(struct device *, unsigned long, unsigned long);
+int	devm_arch_io_reserve_memtype_wc(struct device *, resource_size_t,
+	    resource_size_t);
 void *		devm_memremap(struct device *, resource_size_t, size_t,
 		    unsigned long);
 

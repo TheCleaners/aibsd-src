@@ -42,6 +42,7 @@
 #include <sys/bus.h>
 #include <sys/cdefs.h>
 #include <sys/kmem.h>
+#include <sys/queue.h>
 #include <sys/systm.h>
 
 #include <machine/limits.h>
@@ -219,11 +220,9 @@ struct pci_dev {
 		bus_addr_t		addr;
 		bus_size_t		size;
 		int			flags;
-		bus_space_tag_t		bst;
-		bus_space_handle_t	bsh;
-		void __pci_iomem	*kva;
-		bool			mapped;
 	}			pd_resources[PCI_NUM_RESOURCES];
+	/* pci_iomap and friends: what to unmap (linux_pci.c).  */
+	LIST_HEAD(, linux_pci_iomap) pd_iomaps;
 	struct pci_conf_state	*pd_saved_state;
 	struct acpi_devnode	*pd_ad;
 	pci_intr_handle_t	*pd_intr_handles;
@@ -403,6 +402,10 @@ int	pci_resize_resource(struct pci_dev *, int, int, uint32_t);
 #define	pcim_enable_device	linux_pcim_enable_device
 int	pcim_enable_device(struct pci_dev *);
 
+/* A whole BAR mapped, undone when the driver detaches; ERR_PTR on error. */
+#define	pcim_iomap_region	linux_pcim_iomap_region
+void __iomem *pcim_iomap_region(struct pci_dev *, int, const char *);
+
 /* A device that disappeared (surprise removal): never reported here.  */
 static inline bool
 pci_dev_is_disconnected(const struct pci_dev *pdev)
@@ -524,6 +527,7 @@ struct pci_bus {
 #define	pci_get_domain_bus_and_slot	linux_pci_get_domain_bus_and_slot
 #define	pci_get_drvdata			linux_pci_get_drvdata
 #define	pci_iomap			linux_pci_iomap
+#define	pci_iomap_range			linux_pci_iomap_range
 #define	pci_iounmap			linux_pci_iounmap
 #define	pci_is_pcie			linux_pci_is_pcie
 #define	pci_is_root_bus			linux_pci_is_root_bus
@@ -668,6 +672,9 @@ int		pci_resource_flags(struct pci_dev *, unsigned);
 
 void __pci_iomem *
 		pci_iomap(struct pci_dev *, unsigned, bus_size_t);
+void __pci_iomem *
+		pci_iomap_range(struct pci_dev *, unsigned, bus_size_t,
+		    bus_size_t);
 void		pci_iounmap(struct pci_dev *, void __pci_iomem *);
 
 int		pci_save_state(struct pci_dev *);

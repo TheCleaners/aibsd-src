@@ -48,6 +48,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_writecomb.c,v 1.9 2021/12/19 10:47:13 riastrad
 #endif
 
 #include <linux/idr.h>
+#include <linux/device.h>
 #include <linux/io.h>
 
 static struct {
@@ -169,4 +170,55 @@ arch_io_reserve_memtype_wc(resource_size_t start, resource_size_t size)
 void
 arch_io_free_memtype_wc(resource_size_t start, resource_size_t size)
 {
+}
+
+/* The managed variants: undone when the driver detaches.  */
+
+static void
+linux_devm_arch_phys_wc_del(void *cookie)
+{
+
+	arch_phys_wc_del((int)(intptr_t)cookie);
+}
+
+int
+devm_arch_phys_wc_add(struct device *dev, unsigned long base,
+    unsigned long size)
+{
+	int id = arch_phys_wc_add(base, size);
+
+	if (id < 0)
+		return id;
+	return devm_add_action_or_reset(dev, linux_devm_arch_phys_wc_del,
+	    (void *)(intptr_t)id);
+}
+
+struct linux_devm_memtype {
+	resource_size_t	start, size;
+};
+
+static void
+linux_devm_arch_io_free_memtype_wc(void *cookie)
+{
+	struct linux_devm_memtype *m = cookie;
+
+	arch_io_free_memtype_wc(m->start, m->size);
+	kmem_free(m, sizeof(*m));
+}
+
+int
+devm_arch_io_reserve_memtype_wc(struct device *dev, resource_size_t start,
+    resource_size_t size)
+{
+	struct linux_devm_memtype *m;
+	int error;
+
+	error = arch_io_reserve_memtype_wc(start, size);
+	if (error)
+		return error;
+	m = kmem_alloc(sizeof(*m), KM_SLEEP);
+	m->start = start;
+	m->size = size;
+	return devm_add_action_or_reset(dev,
+	    linux_devm_arch_io_free_memtype_wc, m);
 }
