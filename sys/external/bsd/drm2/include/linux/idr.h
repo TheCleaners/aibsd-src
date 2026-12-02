@@ -120,6 +120,13 @@ ida_simple_get(struct ida *ida, unsigned start, unsigned end, gfp_t gfp)
 }
 
 static inline int
+ida_alloc(struct ida *ida, gfp_t gfp)
+{
+
+	return ida_simple_get(ida, 0, 0, gfp);
+}
+
+static inline int
 ida_alloc_max(struct ida *ida, unsigned max, gfp_t gfp)
 {
 

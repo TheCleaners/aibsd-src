@@ -128,6 +128,43 @@ export_guid(uint8_t *dst, const guid_t *src)
 	memcpy(dst, src, sizeof(*src));
 }
 
+/* UUIDs: as GUIDs, but big-endian fields (only bytes are handled here).  */
+typedef struct {
+	uint8_t	b[UUID_SIZE];
+} uuid_t;
+
+static inline void
+import_uuid(uuid_t *dst, const uint8_t *src)
+{
+	memcpy(dst, src, sizeof(*dst));
+}
+
+static inline void
+export_uuid(uint8_t *dst, const uuid_t *src)
+{
+	memcpy(dst, src, sizeof(*src));
+}
+
+static inline void
+uuid_copy(uuid_t *dst, const uuid_t *src)
+{
+	memcpy(dst, src, sizeof(*dst));
+}
+
+static inline bool
+uuid_equal(const uuid_t *a, const uuid_t *b)
+{
+	return memcmp(a, b, sizeof(*a)) == 0;
+}
+
+static inline bool
+uuid_is_null(const uuid_t *u)
+{
+	static const uuid_t null_uuid;
+
+	return uuid_equal(u, &null_uuid);
+}
+
 /* A random GUID (version 4, RFC 4122 variant).  */
 static inline void
 guid_gen(guid_t *g)

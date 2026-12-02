@@ -74,4 +74,27 @@ vga_remove_vgacon(struct pci_dev *pdev)
 	return 0;
 }
 
+/*
+ * Locking the legacy VGA resources (I/O ports, the 0xa0000 window)
+ * against other VGA devices: NetBSD has no VGA arbiter, so there is
+ * nothing to take.
+ */
+static inline int
+vga_get_interruptible(struct pci_dev *pdev __unused, unsigned int rsrc __unused)
+{
+	return 0;
+}
+
+static inline int
+vga_get_uninterruptible(struct pci_dev *pdev __unused,
+    unsigned int rsrc __unused)
+{
+	return 0;
+}
+
+static inline void
+vga_put(struct pci_dev *pdev __unused, unsigned int rsrc __unused)
+{
+}
+
 #endif  /* _LINUX_VGAARB_H_ */

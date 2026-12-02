@@ -47,6 +47,15 @@
 
 #define	NOTIFY_DONE	0
 #define	NOTIFY_OK	1
+#define	NOTIFY_STOP_MASK	0x8000
+#define	NOTIFY_BAD	(NOTIFY_STOP_MASK | 0x0002)
+#define	NOTIFY_STOP	(NOTIFY_OK | NOTIFY_STOP_MASK)
+
+/* An errno as a notifier's answer (stopping the chain), and back.  */
+#define	notifier_from_errno(err)					      \
+	((err) ? (NOTIFY_STOP_MASK | (NOTIFY_OK - (err))) : NOTIFY_OK)
+#define	notifier_to_errno(ret)						      \
+	(((ret) &= ~NOTIFY_STOP_MASK) > NOTIFY_OK ? NOTIFY_OK - (ret) : 0)
 
 struct notifier_block {
 	int (*notifier_call)(struct notifier_block *, unsigned long, void *);

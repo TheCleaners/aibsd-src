@@ -30,6 +30,7 @@
 #define	_LINUX_DMA_FENCE_UNWRAP_H_
 
 #include <linux/dma-fence.h>
+#include <linux/dma-fence-array.h>	/* unwrapping walks arrays */
 
 /*
  * Iterating over the fences a fence stands for: a dma_fence_chain is

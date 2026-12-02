@@ -116,6 +116,8 @@ CTASSERT(PCI_CLASS_BRIDGE_ISA == 0x0601);
 #define	PCI_VENDOR_ID_VIA	PCI_VENDOR_VIATECH
 
 #define	PCI_SUBVENDOR_ID_REDHAT_QUMRANET	0x1af4
+#define	PCI_VENDOR_ID_REDHAT_QUMRANET	0x1af4
+#define	PCI_DEVICE_ID_VIRTIO_GPU	0x1050	/* virtio 1.0: 0x1040 + 16 */
 
 #define	PCI_DEVICE_ID_ATI_RADEON_QY	PCI_PRODUCT_ATI_RADEON_RV100_QY
 
@@ -624,6 +626,27 @@ struct pci_dev *pci_get_domain_bus_and_slot(int, int, int);
 struct pci_dev *pci_get_class(uint32_t, struct pci_dev *); /* i915 kludge */
 int		pci_dev_present(const struct pci_device_id *);
 void		pci_dev_put(struct pci_dev *);
+
+/*
+ * Looking functions up by id: only Linux drivers' own devices have a
+ * pci_dev here, so a lookup of any other finds none (as on a machine
+ * without the device).
+ */
+static inline struct pci_dev *
+pci_get_device(unsigned int vendor, unsigned int device,
+    struct pci_dev *from)
+{
+	(void)vendor; (void)device; (void)from;
+	return NULL;
+}
+
+/* A VGA-compatible display function (legacy VGA resources).  */
+static inline bool
+pci_is_vga(const struct pci_dev *pdev)
+{
+	return (pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA ||
+	    (pdev->class >> 8) == 0x0001;	/* PCI_CLASS_NOT_DEFINED_VGA */
+}
 
 void __pci_rom_iomem *
 		pci_map_rom(struct pci_dev *, size_t *);

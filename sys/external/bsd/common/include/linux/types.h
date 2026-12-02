@@ -113,6 +113,7 @@ struct dentry;
 struct inode;
 struct device_node;
 struct poll_table_struct;
+struct seq_file;
 
 struct list_head {
 	struct list_head *prev;
@@ -121,6 +122,18 @@ struct list_head {
 
 /* Types used by Linux userland ABI headers (uapi), e.g. <uapi/drm/drm.h>.  */
 #include <sys/null.h>
+
+/*
+ * Sparse annotations (Linux's static checker): a type not to be mixed
+ * with plain integers, and a cast that mixes them anyway.  Nothing to
+ * the compiler.
+ */
+#ifndef __bitwise
+#define	__bitwise
+#endif
+#ifndef __force
+#define	__force
+#endif
 
 typedef int64_t		time64_t;	/* seconds */
 typedef void		*fl_owner_t;	/* file lock owner: a file table */
