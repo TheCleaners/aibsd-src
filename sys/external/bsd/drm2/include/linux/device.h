@@ -48,6 +48,7 @@
 #include <linux/device_netbsd.h>
 
 #include <sys/types.h>
+#include <sys/bus.h>		/* bus_dma_tag_t */
 #include <sys/device.h>
 #include <sys/systm.h>
 
@@ -176,6 +177,8 @@ kobj_to_dev(struct kobject *kobj)
 #define	device_unregister	linux_device_unregister
 #define	get_device		linux_get_device
 #define	put_device		linux_put_device
+#define	linux_device_bsddev_create	linux_linux_device_bsddev_create
+#define	linux_device_bsddev_destroy	linux_linux_device_bsddev_destroy
 
 void	device_initialize(struct device *);
 int	device_add(struct device *);
@@ -185,6 +188,17 @@ void	device_unregister(struct device *);
 struct device *
 	get_device(struct device *);
 void	put_device(struct device *);
+
+/*
+ * A Linux device standing for the NetBSD device bsddev, for NetBSD glue
+ * that hands Linux code a struct device (a DRM device's parent, a DP
+ * AUX channel's): named after it, with devres, and DMA through dmat
+ * (32- and 64-bit alike; NULL for none).  _destroy releases its devres
+ * and drops it.
+ */
+struct device *
+	linux_device_bsddev_create(device_t, bus_dma_tag_t);
+void	linux_device_bsddev_destroy(struct device *);
 int	dev_set_name(struct device *, const char *, ...) __printflike(2, 3);
 const char *
 	dev_name(const struct device *);

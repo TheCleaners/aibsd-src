@@ -46,6 +46,7 @@
 #include <sys/systm.h>
 
 #include <linux/device.h>
+#include <linux/dma-mapping.h>
 #include <linux/kernel.h>
 #include <linux/kobject.h>
 #include <linux/kref.h>
@@ -521,4 +522,43 @@ sysfs_emit_at(char *buf, int at, const char *fmt, ...)
 	len = vscnprintf(buf + at, PAGE_SIZE - at, fmt, va);
 	va_end(va);
 	return len;
+}
+
+static void
+linux_device_bsddev_release(struct device *dev)
+{
+
+	if (dev->dma_nb != NULL)
+		linux_dma_fini(dev);
+	kfree(dev);
+}
+
+struct device *
+linux_device_bsddev_create(device_t bsddev, bus_dma_tag_t dmat)
+{
+	struct device *dev;
+
+	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
+	if (dev == NULL)
+		return NULL;
+	dev->bsddev = bsddev;
+	dev->release = linux_device_bsddev_release;
+	device_initialize(dev);
+	if (dmat != NULL)
+		(void)linux_dma_init(dev, dmat, dmat);
+	if (dev_set_name(dev, "%s", device_xname(bsddev)) != 0) {
+		put_device(dev);
+		return NULL;
+	}
+	return dev;
+}
+
+void
+linux_device_bsddev_destroy(struct device *dev)
+{
+
+	if (dev == NULL)
+		return;
+	devres_release_all(dev);
+	put_device(dev);
 }

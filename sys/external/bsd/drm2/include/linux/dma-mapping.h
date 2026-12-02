@@ -77,6 +77,9 @@ DMA_BIT_MASK(unsigned nbits)
 #define	dma_addressing_limited		linux_dma_addressing_limited
 #define	dma_alloc_attrs			linux_dma_alloc_attrs
 #define	dma_free_attrs			linux_dma_free_attrs
+#define	dma_get_sgtable_attrs		linux_dma_get_sgtable_attrs
+#define	dma_mmap_attrs			linux_dma_mmap_attrs
+#define	dma_mmap_pages			linux_dma_mmap_pages
 #define	dma_get_mask			linux_dma_get_mask
 #define	dma_get_max_seg_size		linux_dma_get_max_seg_size
 #define	dma_map_page_attrs		linux_dma_map_page_attrs
@@ -124,6 +127,22 @@ void	dma_sync_sg_for_device(struct device *, struct scatterlist *, int,
 
 void	*dma_alloc_attrs(struct device *, size_t, dma_addr_t *, gfp_t,
 	    unsigned long);
+struct sg_table;
+struct vm_area_struct;
+struct page;
+int	dma_get_sgtable_attrs(struct device *, struct sg_table *, void *,
+	    dma_addr_t, size_t, unsigned long);
+int	dma_mmap_attrs(struct device *, struct vm_area_struct *, void *,
+	    dma_addr_t, size_t, unsigned long);
+int	dma_mmap_pages(struct device *, struct vm_area_struct *, size_t,
+	    struct page *);
+#define	dma_get_sgtable(dev, sgt, va, addr, size)			      \
+	dma_get_sgtable_attrs((dev), (sgt), (va), (addr), (size), 0)
+#define	dma_mmap_coherent(dev, vma, va, addr, size)			      \
+	dma_mmap_attrs((dev), (vma), (va), (addr), (size), 0)
+#define	dma_mmap_wc(dev, vma, va, addr, size)				      \
+	dma_mmap_attrs((dev), (vma), (va), (addr), (size),		      \
+	    DMA_ATTR_WRITE_COMBINE)
 void	dma_free_attrs(struct device *, size_t, void *, dma_addr_t,
 	    unsigned long);
 

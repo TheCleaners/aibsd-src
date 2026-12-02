@@ -58,8 +58,12 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/device.h>
 #include <linux/dma-mapping.h>
 #include <linux/mm_types.h>
+#include <linux/mm.h>
 #include <linux/sched.h>
 #include <linux/scatterlist.h>
+
+#include <asm/page.h>
+#include <asm/pgtable.h>
 
 #if defined(__i386__) || defined(__x86_64__)
 #define	LINUX_DMA_IDENTITY	1	/* bus address == physical address */
@@ -651,4 +655,81 @@ dma_free_attrs(struct device *dev, size_t size, void *vaddr, dma_addr_t addr,
 		    PMAP_WRITE_BACK);
 	bus_dmamem_free(ldm->ldm_tag, &ldm->ldm_seg, 1);
 	kmem_free(ldm, sizeof(*ldm));
+}
+
+/* The coherent allocation at addr, as dma_alloc_attrs made it.  */
+static struct linux_dma_map *
+dma_coherent_lookup(struct device *dev, void *vaddr, dma_addr_t addr)
+{
+	struct linux_dma *ld = dev->dma_nb;
+	struct linux_dma_map *ldm;
+
+	mutex_enter(&ld->ld_lock);
+	ldm = rb_tree_find_node(&ld->ld_maps, &addr);
+	mutex_exit(&ld->ld_lock);
+	KASSERTMSG(ldm != NULL && ldm->ldm_kva == vaddr,
+	    "%p/%#jx was not allocated by dma_alloc_attrs", vaddr,
+	    (uintmax_t)addr);
+	return ldm;
+}
+
+/*
+ * dma_get_sgtable_attrs(dev, sgt, vaddr, addr, size, attrs)
+ *
+ *	The pages of a coherent allocation as a scatter list (for
+ *	exporting it): one entry, the allocation being one physically
+ *	contiguous segment.
+ */
+int
+dma_get_sgtable_attrs(struct device *dev, struct sg_table *sgt, void *vaddr,
+    dma_addr_t addr, size_t size, unsigned long attrs)
+{
+	struct linux_dma_map *ldm = dma_coherent_lookup(dev, vaddr, addr);
+	int ret;
+
+	KASSERT(size <= ldm->ldm_size);
+	if ((ret = sg_alloc_table(sgt, 1, GFP_KERNEL)) != 0)
+		return ret;
+	sg_set_page(sgt->sgl, pfn_to_page(atop(ldm->ldm_seg.ds_addr)),
+	    PAGE_ALIGN(size), 0);
+	return 0;
+}
+
+/*
+ * dma_mmap_attrs(dev, vma, vaddr, addr, size, attrs)
+ *
+ *	Map a coherent allocation into vma, from vma->vm_pgoff pages into
+ *	it, with the cache mode it was allocated with.
+ */
+int
+dma_mmap_attrs(struct device *dev, struct vm_area_struct *vma, void *vaddr,
+    dma_addr_t addr, size_t size, unsigned long attrs)
+{
+	struct linux_dma_map *ldm = dma_coherent_lookup(dev, vaddr, addr);
+	const unsigned long npages = PAGE_ALIGN(size) >> PAGE_SHIFT;
+
+	if (vma->vm_pgoff >= atop(ldm->ldm_size) ||
+	    npages > atop(ldm->ldm_size) - vma->vm_pgoff)
+		return -ENXIO;
+	if (attrs & DMA_ATTR_WRITE_COMBINE)
+		vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
+	return remap_pfn_range(vma, vma->vm_start,
+	    atop(ldm->ldm_seg.ds_addr) + vma->vm_pgoff, npages << PAGE_SHIFT,
+	    vma->vm_page_prot);
+}
+
+/*
+ * dma_mmap_pages(dev, vma, size, page)
+ *
+ *	Map size bytes of physically contiguous pages from page into vma,
+ *	from vma->vm_pgoff pages in.
+ */
+int
+dma_mmap_pages(struct device *dev, struct vm_area_struct *vma, size_t size,
+    struct page *page)
+{
+
+	return remap_pfn_range(vma, vma->vm_start,
+	    page_to_pfn(page) + vma->vm_pgoff, PAGE_ALIGN(size),
+	    vma->vm_page_prot);
 }
