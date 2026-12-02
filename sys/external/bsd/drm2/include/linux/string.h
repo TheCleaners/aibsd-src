@@ -207,7 +207,7 @@ memdup_array_user(const void *ubuf, size_t n, size_t size)
 	return memdup_user(ubuf, n * size);
 }
 
-/* kvmalloc is kmalloc here, so the v-forms are the same (kvfree them).  */
+/* Copies from user space for kvfree: kmalloc memory serves.  */
 #define	vmemdup_user(ubuf, len)		memdup_user((ubuf), (len))
 #define	vmemdup_array_user(ubuf, n, size)				      \
 	memdup_array_user((ubuf), (n), (size))

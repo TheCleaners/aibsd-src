@@ -844,6 +844,68 @@ out:	if (f != NULL && !IS_ERR(f))
 		fput(f);
 }
 
+/*
+ * 13. vmalloc memory is page-aligned and recognized (is_vmalloc_addr,
+ * also inside it); kmalloc memory is not.  kvmalloc gives kmalloc memory
+ * up to a page and vmalloc memory beyond; kvfree frees either; kvrealloc
+ * moves between them, keeping the contents.  vmalloc_to_page follows the
+ * mapping page by page.
+ */
+static void
+test_vmalloc(void)
+{
+	char *v = NULL, *k = NULL, *kv = NULL;
+	paddr_t pa;
+	unsigned i;
+
+	v = vmalloc(3 * PAGE_SIZE + 100);
+	CHECK(v != NULL);
+	CHECK(((uintptr_t)v & (PAGE_SIZE - 1)) == 0);	/* page-aligned */
+	CHECK(is_vmalloc_addr(v));
+	CHECK(is_vmalloc_addr(v + 3 * PAGE_SIZE + 50));
+	CHECK(vmalloc_size(v) == 4 * PAGE_SIZE);
+	for (i = 0; i < 4; i++) {
+		v[i * PAGE_SIZE] = (char)i;
+		CHECK(pmap_extract(pmap_kernel(), (vaddr_t)v + ptoa(i), &pa));
+		CHECK(page_to_phys(vmalloc_to_page(v + ptoa(i))) == pa);
+	}
+	vfree(v);
+	v = NULL;
+
+	v = vzalloc(PAGE_SIZE);
+	CHECK(v != NULL && v[0] == 0 && v[PAGE_SIZE - 1] == 0);
+	vfree(v);
+	v = NULL;
+
+	k = kmalloc(100, GFP_KERNEL);
+	CHECK(k != NULL);
+	CHECK(!is_vmalloc_addr(k));
+	kvfree(k);
+	k = NULL;
+
+	kv = kvmalloc(64, GFP_KERNEL);
+	CHECK(kv != NULL && !is_vmalloc_addr(kv));
+	memset(kv, 'x', 64);
+	kv = kvrealloc(kv, 5 * PAGE_SIZE, GFP_KERNEL);
+	CHECK(kv != NULL && is_vmalloc_addr(kv));
+	CHECK(kv[0] == 'x' && kv[63] == 'x');
+	kvfree(kv);
+	kv = NULL;
+
+	kv = kvmalloc(2 * PAGE_SIZE, GFP_KERNEL);
+	CHECK(kv != NULL && is_vmalloc_addr(kv));
+	kvfree(kv);
+	kv = NULL;
+	kv = kvmalloc(2 * PAGE_SIZE, GFP_NOWAIT);	/* cannot sleep */
+	CHECK(kv == NULL || !is_vmalloc_addr(kv));
+	kvfree(kv);
+	kv = NULL;
+	strlcpy(result, "ok", sizeof(result));
+out:	vfree(v);
+	kfree(k);
+	kvfree(kv);
+}
+
 static int
 run_test(int n)
 {
@@ -862,6 +924,7 @@ run_test(int n)
 	case 10: test_shmem();		break;
 	case 11: test_shmem_swap();	break;
 	case 12: test_shmem_dma32();	break;
+	case 13: test_vmalloc();	break;
 	default: return EINVAL;
 	}
 	return 0;

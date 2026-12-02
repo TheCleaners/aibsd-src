@@ -225,6 +225,7 @@ struct linux_kva {
 	rb_node_t	lk_node;
 	vaddr_t		lk_va;		/* page-aligned start */
 	vsize_t		lk_size;
+	bool		lk_vmalloc;	/* vmalloc memory, not a mapping */
 };
 
 static kmutex_t linux_kva_lock;
@@ -285,6 +286,7 @@ linux_kva_alloc(vsize_t size)
 
 	lk = kmem_alloc(sizeof(*lk), KM_SLEEP);
 	lk->lk_size = size;
+	lk->lk_vmalloc = false;
 	lk->lk_va = uvm_km_alloc(kernel_map, size, 0,
 	    UVM_KMF_VAONLY | UVM_KMF_WAITVA);
 	if (lk->lk_va == 0) {
@@ -316,6 +318,8 @@ linux_kva_unmap(const volatile void *addr)
 
 	mutex_enter(&linux_kva_lock);
 	lk = rb_tree_find_node(&linux_kva_tree, &va);
+	if (lk != NULL && lk->lk_vmalloc)
+		lk = NULL;		/* vfree's, not ours */
 	if (lk != NULL)
 		rb_tree_remove_node(&linux_kva_tree, lk);
 	mutex_exit(&linux_kva_lock);
@@ -326,6 +330,146 @@ linux_kva_unmap(const volatile void *addr)
 	uvm_km_free(kernel_map, lk->lk_va, lk->lk_size, UVM_KMF_VAONLY);
 	kmem_free(lk, sizeof(*lk));
 	return true;
+}
+
+/*
+ * vmalloc: wired, page-aligned kernel memory, virtually contiguous only,
+ * as Linux's.  Recorded with the mappings, so that is_vmalloc_addr tells
+ * it from kmalloc memory (callers walk vmalloc memory page by page,
+ * vmalloc_to_page) and so that unload catches leaks.
+ */
+void *
+vmalloc_gfp(unsigned long size, gfp_t gfp)
+{
+	const bool sleep = (gfp & __GFP_WAIT) != 0;
+	struct linux_kva *lk, *other __diagused;
+	uvm_flag_t flags;
+
+	if (size == 0)
+		return NULL;
+	lk = kmem_alloc(sizeof(*lk), sleep ? KM_SLEEP : KM_NOSLEEP);
+	if (lk == NULL)
+		return NULL;
+	lk->lk_size = round_page(size);
+	lk->lk_vmalloc = true;
+	flags = UVM_KMF_WIRED | (sleep ? UVM_KMF_WAITVA : UVM_KMF_NOWAIT);
+	if (gfp & __GFP_ZERO)
+		flags |= UVM_KMF_ZERO;
+	lk->lk_va = uvm_km_alloc(kernel_map, lk->lk_size, 0, flags);
+	if (lk->lk_va == 0) {
+		kmem_free(lk, sizeof(*lk));
+		return NULL;
+	}
+	mutex_enter(&linux_kva_lock);
+	other = rb_tree_insert_node(&linux_kva_tree, lk);
+	KASSERT(other == lk);
+	mutex_exit(&linux_kva_lock);
+	return (void *)lk->lk_va;
+}
+
+/* The vmalloc area addr is in, or NULL.  Caller holds linux_kva_lock.  */
+static struct linux_kva *
+linux_vmalloc_area(const void *addr)
+{
+	vaddr_t va = (vaddr_t)addr;
+	struct linux_kva *lk;
+
+	KASSERT(mutex_owned(&linux_kva_lock));
+	lk = rb_tree_find_node_leq(&linux_kva_tree, &va);
+	if (lk == NULL || !lk->lk_vmalloc || va - lk->lk_va >= lk->lk_size)
+		return NULL;
+	return lk;
+}
+
+bool
+is_vmalloc_addr(const void *addr)
+{
+	bool found;
+
+	mutex_enter(&linux_kva_lock);
+	found = linux_vmalloc_area(addr) != NULL;
+	mutex_exit(&linux_kva_lock);
+	return found;
+}
+
+/* The size of the vmalloc memory at addr (whole pages).  */
+size_t
+vmalloc_size(const void *addr)
+{
+	struct linux_kva *lk;
+	size_t size;
+
+	mutex_enter(&linux_kva_lock);
+	lk = linux_vmalloc_area(addr);
+	KASSERTMSG(lk != NULL && lk->lk_va == (vaddr_t)addr,
+	    "%p is not vmalloc memory", addr);
+	size = lk->lk_size;
+	mutex_exit(&linux_kva_lock);
+	return size;
+}
+
+void
+vfree(const void *addr)
+{
+	vaddr_t va = (vaddr_t)addr;
+	struct linux_kva *lk;
+
+	if (addr == NULL)
+		return;
+	mutex_enter(&linux_kva_lock);
+	lk = rb_tree_find_node(&linux_kva_tree, &va);
+	KASSERTMSG(lk != NULL && lk->lk_vmalloc, "vfree(%p): not vmalloc",
+	    addr);
+	rb_tree_remove_node(&linux_kva_tree, lk);
+	mutex_exit(&linux_kva_lock);
+	uvm_km_free(kernel_map, lk->lk_va, lk->lk_size, UVM_KMF_WIRED);
+	kmem_free(lk, sizeof(*lk));
+}
+
+/*
+ * kvmalloc: kmalloc memory up to a page, or when the caller cannot
+ * sleep; vmalloc memory beyond.  As Linux, which tries kmalloc first.
+ */
+void *
+kvmalloc(size_t size, gfp_t gfp)
+{
+
+	if (size <= PAGE_SIZE || (gfp & __GFP_WAIT) == 0)
+		return kmalloc(size, gfp);
+	return vmalloc_gfp(size, gfp);
+}
+
+void
+kvfree(const void *addr)
+{
+
+	if (addr == NULL)
+		return;
+	if (is_vmalloc_addr(addr))
+		vfree(addr);
+	else
+		kfree(__UNCONST(addr));
+}
+
+void *
+kvrealloc(const void *addr, size_t size, gfp_t gfp)
+{
+	size_t oldsize;
+	void *p;
+
+	if (addr == NULL)
+		return kvmalloc(size, gfp);
+	if (!is_vmalloc_addr(addr) && size <= PAGE_SIZE)
+		return krealloc(__UNCONST(addr), size, gfp);
+	oldsize = is_vmalloc_addr(addr) ? vmalloc_size(addr) : ksize(addr);
+	if (size <= oldsize && is_vmalloc_addr(addr))
+		return __UNCONST(addr);
+	p = kvmalloc(size, gfp);
+	if (p == NULL)
+		return NULL;
+	memcpy(p, addr, MIN(oldsize, size));
+	kvfree(addr);
+	return p;
 }
 
 /* The pmap flags for mapping pa with the cache mode asked for.  */

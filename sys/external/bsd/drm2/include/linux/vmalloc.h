@@ -45,39 +45,37 @@
 struct notifier_block;
 
 /*
- * XXX vmalloc and kvmalloc both use kmalloc.  If you change that, be
- * sure to update this so kvfree in <linux/mm.h> still works on vmalloc
- * addresses.
+ * vmalloc memory: wired, page-aligned, virtually contiguous, walked page
+ * by page (vmalloc_to_page); linux_page.c.  kvmalloc (<linux/mm.h>) gives
+ * kmalloc memory up to a page and vmalloc memory beyond, and kvfree
+ * frees either.
  */
+#define	is_vmalloc_addr		linux_is_vmalloc_addr
+#define	vfree			linux_vfree
+#define	vmalloc_gfp		linux_vmalloc_gfp
+#define	vmalloc_size		linux_vmalloc_size
 
-static inline bool
-is_vmalloc_addr(void *addr)
-{
-	return true;
-}
+bool	is_vmalloc_addr(const void *);
+void *	vmalloc_gfp(unsigned long, gfp_t);
+size_t	vmalloc_size(const void *);
+void	vfree(const void *);
 
 static inline void *
 vmalloc(unsigned long size)
 {
-	return kmalloc(size, GFP_KERNEL);
+	return vmalloc_gfp(size, GFP_KERNEL);
 }
 
 static inline void *
 vmalloc_user(unsigned long size)
 {
-	return kzalloc(size, GFP_KERNEL);
+	return vmalloc_gfp(size, GFP_KERNEL | __GFP_ZERO);
 }
 
 static inline void *
 vzalloc(unsigned long size)
 {
-	return kzalloc(size, GFP_KERNEL);
-}
-
-static inline void
-vfree(void *ptr)
-{
-	kfree(ptr);
+	return vmalloc_gfp(size, GFP_KERNEL | __GFP_ZERO);
 }
 
 /*
@@ -103,7 +101,7 @@ void *	vmap_pfn(unsigned long *, unsigned int, pgprot_t);
 void	linux_page_init(void);
 void	linux_page_fini(void);
 
-/* vmalloc memory is kmalloc memory (above): any kernel address.  */
+/* The page behind an address of vmalloc (or any wired kernel) memory.  */
 static inline struct page *
 vmalloc_to_page(const void *va)
 {

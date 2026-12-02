@@ -367,7 +367,9 @@ __sg_alloc_table_from_pages(struct sg_table *sgt,
 		    "__sg_alloc_table_from_pages()");
 	}
 
-	if (__predict_false(!max_segment || offset_in_page(max_segment)))
+	/* As Linux: whole pages only; "no limit" (UINT_MAX) rounds down.  */
+	max_segment = rounddown(max_segment, PAGE_SIZE);
+	if (__predict_false(max_segment < PAGE_SIZE))
 		return (ERR_PTR(-EINVAL));
 
 	len = 0;

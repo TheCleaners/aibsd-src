@@ -73,6 +73,7 @@ void	unmap_mapping_range(struct address_space *, loff_t, loff_t, int);
 #define	trunc_page(x)	((x) & ~(PAGE_SIZE - 1))
 
 #define	PAGE_ALIGN(x)		(((x) + (PAGE_SIZE-1)) & ~(PAGE_SIZE-1))
+#define	PAGE_ALIGNED(x)		(((uintptr_t)(x) & (PAGE_SIZE-1)) == 0)
 #define	offset_in_page(x)	((uintptr_t)(x) & (PAGE_SIZE-1))
 
 #define	untagged_addr(x)	(x)
@@ -128,18 +129,19 @@ get_num_physpages(void)
 	return uvmexp.npages;
 }
 
-static inline void *
-kvmalloc(size_t size, gfp_t gfp)
-{
+#define	kvmalloc	linux_kvmalloc
+#define	kvfree		linux_kvfree
+#define	kvrealloc	linux_kvrealloc
 
-	return kmalloc(size, gfp);
-}
+void *	kvmalloc(size_t, gfp_t);
+void	kvfree(const void *);
+void *	kvrealloc(const void *, size_t, gfp_t);
 
 static inline void *
 kvzalloc(size_t size, gfp_t gfp)
 {
 
-	return kmalloc(size, gfp | __GFP_ZERO);
+	return kvmalloc(size, gfp | __GFP_ZERO);
 }
 
 static inline void *
@@ -159,19 +161,7 @@ kvmalloc_array(size_t nelem, size_t elemsize, gfp_t gfp)
 	KASSERT(elemsize != 0);
 	if (nelem > SIZE_MAX/elemsize)
 		return NULL;
-	return kmalloc(nelem * elemsize, gfp);
-}
-
-/*
- * XXX kvfree must additionally work on kmalloc (linux/slab.h) and
- * vmalloc (linux/vmalloc.h).  If you change either of those, be sure
- * to change this too.
- */
-
-static inline void
-kvfree(void *ptr)
-{
-	kfree(ptr);
+	return kvmalloc(nelem * elemsize, gfp);
 }
 
 /* As k{m,z}alloc_obj{,s} in <linux/slab.h>, for large objects.  */
@@ -188,12 +178,6 @@ kvfree(void *ptr)
 	((__typeof__(VAR) *)kvcalloc((N), sizeof(VAR),			      \
 	    __LINUX_GFP_OR_KERNEL(__VA_ARGS__)))
 
-static inline void *
-kvrealloc(const void *ptr, size_t size, gfp_t gfp)
-{
-	/* kvmalloc is kmalloc here (see above), so krealloc applies.  */
-	return krealloc(__UNCONST(ptr), size, gfp);
-}
 
 /*
  * Page <-> kernel address, through the direct map (RAM only; NULL where

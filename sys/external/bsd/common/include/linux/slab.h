@@ -66,10 +66,7 @@ linux_gfp_to_kmem(gfp_t gfp)
 	return KM_NOSLEEP;
 }
 
-/*
- * XXX vmalloc and kmalloc both use this.  If you change that, be sure
- * to update vmalloc in <linux/vmalloc.h> and kvfree in <linux/mm.h>.
- */
+/* kmalloc memory; vmalloc's is separate (<linux/vmalloc.h>).  */
 
 static inline void *
 kmalloc(size_t size, gfp_t gfp)
