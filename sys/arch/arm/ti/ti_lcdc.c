@@ -29,25 +29,21 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: ti_lcdc.c,v 1.15 2025/10/13 14:12:13 thorpej Exp $");
 
+/*
+ * The AM335x LCD controller: one CRTC scanning out one framebuffer to
+ * an encoder (here the TDA19988 HDMI transmitter, a bridge attached
+ * through the device tree's port).  Buffers are DRM's DMA GEM objects
+ * (one physically contiguous allocation each), the console DRM's fbdev
+ * client on them, shown by drmfb(4).  The controller's interrupts are
+ * not used: there are no vblank events, and page flips complete at
+ * once.
+ */
+
 #include <sys/param.h>
 #include <sys/bus.h>
 #include <sys/device.h>
-#include <sys/intr.h>
-#include <sys/systm.h>
 #include <sys/kernel.h>
-#include <sys/conf.h>
-
-#include <uvm/uvm_extern.h>
-#include <uvm/uvm_object.h>
-#include <uvm/uvm_device.h>
-
-#include <drm/drm_crtc.h>
-#include <drm/drm_crtc_helper.h>
-#include <drm/drm_drv.h>
-#include <drm/drm_fb_helper.h>
-#include <drm/drm_file.h>
-#include <drm/drm_fourcc.h>
-#include <drm/drm_plane_helper.h>
+#include <sys/systm.h>
 
 #include <dev/fdt/fdtvar.h>
 #include <dev/fdt/fdt_port.h>
@@ -55,6 +51,26 @@ __KERNEL_RCSID(0, "$NetBSD: ti_lcdc.c,v 1.15 2025/10/13 14:12:13 thorpej Exp $")
 #include <arm/ti/ti_prcm.h>
 #include <arm/ti/ti_lcdc.h>
 #include <arm/ti/ti_lcdcreg.h>
+
+#include <linux/device.h>
+#include <linux/dma-mapping.h>
+
+#include <drm/clients/drm_client_setup.h>
+#include <drm/drm_atomic.h>
+#include <drm/drm_atomic_helper.h>
+#include <drm/drm_drv.h>
+#include <drm/drm_fb_dma_helper.h>
+#include <drm/drm_fbdev_dma.h>
+#include <drm/drm_fourcc.h>
+#include <drm/drm_framebuffer.h>
+#include <drm/drm_gem_dma_helper.h>
+#include <drm/drm_gem_framebuffer_helper.h>
+#include <drm/drm_mode_config.h>
+#include <drm/drm_modeset_helper_vtables.h>
+#include <drm/drm_vblank.h>
+
+#define	TILCDC_MAX_WIDTH	2048
+#define	TILCDC_MAX_HEIGHT	2048
 
 static const struct device_compatible_entry compat_data[] = {
 	{ .compat = "ti,am33xx-tilcdc" },
@@ -68,121 +84,135 @@ enum {
 static int	tilcdc_match(device_t, cfdata_t, void *);
 static void	tilcdc_attach(device_t, device_t, void *);
 
-static int	tilcdc_load(struct drm_device *, unsigned long);
-static void	tilcdc_unload(struct drm_device *);
+DEFINE_DRM_GEM_DMA_FOPS(tilcdc_fops);
 
-static void	tilcdc_drm_task_work(struct work *, void *);
+static const struct drm_driver tilcdc_driver = {
+	.driver_features = DRIVER_MODESET | DRIVER_ATOMIC | DRIVER_GEM,
+	.fops = &tilcdc_fops,
+	DRM_GEM_DMA_DRIVER_OPS,
+	DRM_FBDEV_DMA_DRIVER_OPS,
 
-static struct drm_driver tilcdc_driver = {
-	.driver_features = DRIVER_MODESET | DRIVER_GEM,
-	.dev_priv_size = 0,
-	.load = tilcdc_load,
-	.unload = tilcdc_unload,
-
-	.gem_free_object = drm_gem_cma_free_object,
-	.mmap_object = drm_gem_or_legacy_mmap_object,
-	.gem_uvm_ops = &drm_gem_cma_uvm_ops,
-
-	.dumb_create = drm_gem_cma_dumb_create,
-
-	.name = DRIVER_NAME,
-	.desc = DRIVER_DESC,
-	.date = DRIVER_DATE,
+	.name = __UNCONST(DRIVER_NAME),	/* char * in DRM 7.3 */
+	.desc = __UNCONST(DRIVER_DESC),
 	.major = DRIVER_MAJOR,
 	.minor = DRIVER_MINOR,
 	.patchlevel = DRIVER_PATCHLEVEL,
 };
 
+static const struct drm_mode_config_funcs tilcdc_mode_config_funcs = {
+	.fb_create = drm_gem_fb_create,
+	.atomic_check = drm_atomic_helper_check,
+	.atomic_commit = drm_atomic_helper_commit,
+};
+
 CFATTACH_DECL_NEW(ti_lcdc, sizeof(struct tilcdc_softc),
 	tilcdc_match, tilcdc_attach, NULL, NULL);
 
+/* Plane: the one framebuffer the controller's DMA engine reads.  */
+
 static int
-tilcdc_mode_do_set_base(struct drm_crtc *crtc, struct drm_framebuffer *fb,
-    int x, int y, int atomic)
+tilcdc_plane_atomic_check(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	struct tilcdc_crtc *mixer_crtc = to_tilcdc_crtc(crtc);
-	struct tilcdc_softc * const sc = mixer_crtc->sc;
-	struct tilcdc_framebuffer *sfb = atomic?
-	    to_tilcdc_framebuffer(fb) :
-	    to_tilcdc_framebuffer(crtc->primary->fb);
+	struct drm_plane_state *state =
+	    drm_atomic_get_new_plane_state(commit, plane);
+	struct drm_crtc_state *crtc_state;
 
-	const uint32_t paddr = (uint32_t)sfb->obj->dmamap->dm_segs[0].ds_addr;
-	const u_int psize = sfb->obj->dmamap->dm_segs[0].ds_len;
+	if (state->crtc == NULL)
+		return 0;
 
-	/* Framebuffer start address */
-	WR4(sc, LCD_LCDDMA_FB0_BASE, paddr);
-	WR4(sc, LCD_LCDDMA_FB0_CEILING, paddr + psize - 1);
+	crtc_state = drm_atomic_get_new_crtc_state(commit, state->crtc);
+	if (IS_ERR(crtc_state))
+		return PTR_ERR(crtc_state);
 
-	return 0;
+	/* No scaling, no positioning: the plane covers the CRTC.  */
+	return drm_atomic_helper_check_plane_state(state, crtc_state,
+	    DRM_PLANE_NO_SCALING, DRM_PLANE_NO_SCALING, false, false);
 }
 
 static void
-tilcdc_destroy(struct drm_crtc *crtc)
+tilcdc_plane_atomic_update(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	drm_crtc_cleanup(crtc);
+	struct tilcdc_softc * const sc = to_tilcdc_softc(plane, sc_plane);
+	struct drm_plane_state *state = plane->state;
+	struct drm_framebuffer *fb = state->fb;
+
+	/* The address at the source rectangle's top left.  */
+	const dma_addr_t paddr = drm_fb_dma_get_gem_addr(fb, state, 0);
+	const u_int lines = drm_rect_height(&state->src) >> 16;
+
+	/* Framebuffer start and end (inclusive) addresses.  */
+	WR4(sc, LCD_LCDDMA_FB0_BASE, (uint32_t)paddr);
+	WR4(sc, LCD_LCDDMA_FB0_CEILING,
+	    (uint32_t)(paddr + (dma_addr_t)fb->pitches[0] * lines - 1));
 }
 
-static const struct drm_crtc_funcs tilcdc_crtc_funcs = {
-	.set_config = drm_crtc_helper_set_config,
-	.destroy = tilcdc_destroy,
+static const struct drm_plane_helper_funcs tilcdc_plane_helper_funcs = {
+	.atomic_check = tilcdc_plane_atomic_check,
+	.atomic_update = tilcdc_plane_atomic_update,
 };
 
-static void
-tilcdc_dpms(struct drm_crtc *crtc, int mode)
-{
-}
+static const struct drm_plane_funcs tilcdc_plane_funcs = {
+	.update_plane = drm_atomic_helper_update_plane,
+	.disable_plane = drm_atomic_helper_disable_plane,
+	.destroy = drm_plane_cleanup,
+	.reset = drm_atomic_helper_plane_reset,
+	.atomic_duplicate_state = drm_atomic_helper_plane_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_plane_destroy_state,
+};
 
-static bool
-tilcdc_mode_fixup(struct drm_crtc *crtc,
-    const struct drm_display_mode *mode, struct drm_display_mode *adjusted_mode)
-{
-#if 0
-	adjusted_mode->hskew = mode->hsync_end - mode->hsync_start;
-	adjusted_mode->flags |= DRM_MODE_FLAG_HSKEW;
+static const uint64_t tilcdc_modifiers[] = {
+	DRM_FORMAT_MOD_LINEAR,
+	DRM_FORMAT_MOD_INVALID
+};
 
-	adjusted_mode->flags &= ~(DRM_MODE_FLAG_NHSYNC | DRM_MODE_FLAG_PHSYNC);
-	if (mode->flags & DRM_MODE_FLAG_NHSYNC)
-		adjusted_mode->flags |= DRM_MODE_FLAG_PHSYNC;
-	else
-		adjusted_mode->flags |= DRM_MODE_FLAG_NHSYNC;
-#endif
-
-	return true;
-}
+/* CRTC: timing generator and pixel clock.  */
 
 static int
-tilcdc_mode_set(struct drm_crtc *crtc, struct drm_display_mode *mode,
-    struct drm_display_mode *adjusted_mode, int x, int y,
-    struct drm_framebuffer *old_fb)
+tilcdc_crtc_atomic_check(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
 {
-	struct tilcdc_crtc *mixer_crtc = to_tilcdc_crtc(crtc);
-	struct tilcdc_softc * const sc = mixer_crtc->sc;
-	int clk_div, div, diff, best_diff;
+	struct drm_crtc_state *state = drm_atomic_get_new_crtc_state(commit,
+	    crtc);
+	const bool enabled = state->plane_mask & drm_plane_mask(crtc->primary);
+
+	/* The controller cannot scan out without its framebuffer.  */
+	if (enabled != state->enable)
+		return -EINVAL;
+
+	return drm_atomic_add_affected_planes(commit, crtc);
+}
+
+static void
+tilcdc_crtc_atomic_enable(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
+{
+	struct tilcdc_softc * const sc = to_tilcdc_softc(crtc, sc_crtc);
+	const struct drm_display_mode *mode = &crtc->state->adjusted_mode;
+	u_int clk_div, div;
+	int diff, best_diff;
 	uint32_t val;
 
-	const u_int hspw = adjusted_mode->crtc_hsync_end - adjusted_mode->crtc_hsync_start;
-	const u_int hbp = adjusted_mode->crtc_htotal - adjusted_mode->crtc_hsync_end;
-	const u_int hfp = adjusted_mode->crtc_hsync_start - adjusted_mode->crtc_hdisplay;
-	const u_int vspw = adjusted_mode->crtc_vsync_end - adjusted_mode->crtc_vsync_start;
-	const u_int vbp = adjusted_mode->crtc_vtotal - adjusted_mode->crtc_vsync_end;
-	const u_int vfp = adjusted_mode->crtc_vsync_start - adjusted_mode->crtc_vdisplay;
+	const u_int hspw = mode->crtc_hsync_end - mode->crtc_hsync_start;
+	const u_int hbp = mode->crtc_htotal - mode->crtc_hsync_end;
+	const u_int hfp = mode->crtc_hsync_start - mode->crtc_hdisplay;
+	const u_int vspw = mode->crtc_vsync_end - mode->crtc_vsync_start;
+	const u_int vbp = mode->crtc_vtotal - mode->crtc_vsync_end;
+	const u_int vfp = mode->crtc_vsync_start - mode->crtc_vdisplay;
 
 	const u_int rate = clk_get_rate(sc->sc_clk);
 
-	clk_div = 255;
+	/* The divider giving the pixel clock nearest the mode's.  */
+	clk_div = 2;
 	best_diff = -1;
 	for (div = 2; div < 255; div++) {
 		const int pixel_clock = (rate / div) / 1000;
-		diff = abs(adjusted_mode->crtc_clock - pixel_clock);
+		diff = abs(mode->crtc_clock - pixel_clock);
 		if (best_diff == -1 || diff < best_diff) {
 			best_diff = diff;
 			clk_div = div;
 		}
-	}
-	if (clk_div == 255) {
-		device_printf(sc->sc_dev, "couldn't configure pixel clock (%u)\n",
-		    adjusted_mode->crtc_clock);
-		return ERANGE;
 	}
 
 	val = CTRL_RASTER_MODE |
@@ -192,19 +222,19 @@ tilcdc_mode_set(struct drm_crtc *crtc, struct drm_display_mode *mode,
 	val = RASTER_TIMING_0_HFP(hfp) |
 	      RASTER_TIMING_0_HBP(hbp) |
 	      RASTER_TIMING_0_HSW(hspw) |
-	      RASTER_TIMING_0_PPL(adjusted_mode->hdisplay);
+	      RASTER_TIMING_0_PPL(mode->hdisplay);
 	WR4(sc, LCD_RASTER_TIMING_0, val);
 
 	val = RASTER_TIMING_1_VFP(vfp) |
 	      RASTER_TIMING_1_VBP(vbp) |
 	      RASTER_TIMING_1_VSW(vspw) |
-	      RASTER_TIMING_1_LPP(adjusted_mode->vdisplay);
+	      RASTER_TIMING_1_LPP(mode->vdisplay);
 	WR4(sc, LCD_RASTER_TIMING_1, val);
 
 	val = RASTER_TIMING_2_HFP(hfp) |
 	      RASTER_TIMING_2_HBP(hbp) |
 	      RASTER_TIMING_2_HSW(hspw) |
-	      RASTER_TIMING_2_LPP(adjusted_mode->vdisplay);
+	      RASTER_TIMING_2_LPP(mode->vdisplay);
 	/* XXX TDA HDMI TX */
 	val |= RASTER_TIMING_2_IPC;
 	val |= RASTER_TIMING_2_PHSVS;
@@ -226,46 +256,12 @@ tilcdc_mode_set(struct drm_crtc *crtc, struct drm_display_mode *mode,
 	      RASTER_CTRL_PALMODE_DATA_ONLY;
 	WR4(sc, LCD_RASTER_CTRL, val);
 
-	tilcdc_mode_do_set_base(crtc, old_fb, x, y, 0);
-
-	return 0;
-}
-
-static int
-tilcdc_mode_set_base(struct drm_crtc *crtc, int x, int y,
-    struct drm_framebuffer *old_fb)
-{
-	tilcdc_mode_do_set_base(crtc, old_fb, x, y, 0);
-
-	return 0;
-}
-
-static int
-tilcdc_mode_set_base_atomic(struct drm_crtc *crtc, struct drm_framebuffer *fb,
-    int x, int y, enum mode_set_atomic state)
-{
-	tilcdc_mode_do_set_base(crtc, fb, x, y, 1);
-
-	return 0;
-}
-
-static void
-tilcdc_disable(struct drm_crtc *crtc)
-{
-}
-
-static void
-tilcdc_prepare(struct drm_crtc *crtc)
-{
-}
-
-static void
-tilcdc_commit(struct drm_crtc *crtc)
-{
-	struct tilcdc_crtc *mixer_crtc = to_tilcdc_crtc(crtc);
-	struct tilcdc_softc * const sc = mixer_crtc->sc;
-	uint32_t val;
-
+	/*
+	 * Start the clocks and the raster.  The framebuffer address is
+	 * written by the plane's update, which the commit runs after
+	 * this (drm_atomic_helper_commit_tail: modeset enables, then
+	 * planes).  The DMA engine latches it at the next frame.
+	 */
 	WR4(sc, LCD_CLKC_ENABLE, CLKC_ENABLE_DMA | CLKC_ENABLE_CORE);
 	WR4(sc, LCD_CLKC_RESET, CLKC_RESET_MAIN);
 	delay(100);
@@ -275,85 +271,116 @@ tilcdc_commit(struct drm_crtc *crtc)
 	WR4(sc, LCD_RASTER_CTRL, val | RASTER_CTRL_LCDEN);
 }
 
-static const struct drm_crtc_helper_funcs tilcdc_crtc_helper_funcs = {
-	.dpms = tilcdc_dpms,
-	.mode_fixup = tilcdc_mode_fixup,
-	.mode_set = tilcdc_mode_set,
-	.mode_set_base = tilcdc_mode_set_base,
-	.mode_set_base_atomic = tilcdc_mode_set_base_atomic,
-	.disable = tilcdc_disable,
-	.prepare = tilcdc_prepare,
-	.commit = tilcdc_commit,
-};
+static void
+tilcdc_crtc_atomic_disable(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
+{
+	struct tilcdc_softc * const sc = to_tilcdc_softc(crtc, sc_crtc);
+	uint32_t val;
+
+	val = RD4(sc, LCD_RASTER_CTRL);
+	WR4(sc, LCD_RASTER_CTRL, val & ~RASTER_CTRL_LCDEN);
+	WR4(sc, LCD_CLKC_ENABLE, 0);
+}
 
 static void
-tilcdc_encoder_destroy(struct drm_encoder *encoder)
+tilcdc_crtc_atomic_flush(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
 {
+	struct drm_pending_vblank_event *event = crtc->state->event;
+
+	/*
+	 * No vblank interrupt: the commit is done once the registers are
+	 * written (the hardware takes them at the next frame).  Without
+	 * drm_vblank_init, DRM stamps the event with the current time.
+	 */
+	if (event != NULL) {
+		crtc->state->event = NULL;
+		spin_lock_irq(&crtc->dev->event_lock);
+		drm_crtc_send_vblank_event(crtc, event);
+		spin_unlock_irq(&crtc->dev->event_lock);
+	}
 }
+
+static const struct drm_crtc_helper_funcs tilcdc_crtc_helper_funcs = {
+	.atomic_check = tilcdc_crtc_atomic_check,
+	.atomic_enable = tilcdc_crtc_atomic_enable,
+	.atomic_disable = tilcdc_crtc_atomic_disable,
+	.atomic_flush = tilcdc_crtc_atomic_flush,
+};
+
+static const struct drm_crtc_funcs tilcdc_crtc_funcs = {
+	.set_config = drm_atomic_helper_set_config,
+	.destroy = drm_crtc_cleanup,
+	.page_flip = drm_atomic_helper_page_flip,
+	.reset = drm_atomic_helper_crtc_reset,
+	.atomic_duplicate_state = drm_atomic_helper_crtc_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_crtc_destroy_state,
+};
+
+/*
+ * Encoder: the controller's parallel RGB output, which the bridge on
+ * the output port (the HDMI transmitter) attaches to.
+ */
 
 static const struct drm_encoder_funcs tilcdc_encoder_funcs = {
-	.destroy = tilcdc_encoder_destroy,
+	.destroy = drm_encoder_cleanup,
 };
 
-static void
-tilcdc_encoder_dpms(struct drm_encoder *encoder, int mode)
-{
-}
-
-static bool
-tilcdc_encoder_mode_fixup(struct drm_encoder *encoder,
-    const struct drm_display_mode *mode, struct drm_display_mode *adjusted_mode)
-{
-	return true;
-}
-
-static void
-tilcdc_encoder_mode_set(struct drm_encoder *encoder,
-    struct drm_display_mode *mode, struct drm_display_mode *adjusted_mode)
-{
-}
-
-static void
-tilcdc_encoder_prepare(struct drm_encoder *encoder)
-{
-}
-
-static void
-tilcdc_encoder_commit(struct drm_encoder *encoder)
-{
-}
-
-static const struct drm_encoder_helper_funcs tilcdc_encoder_helper_funcs = {
-	.dpms = tilcdc_encoder_dpms,
-	.mode_fixup = tilcdc_encoder_mode_fixup,
-	.prepare = tilcdc_encoder_prepare,
-	.commit = tilcdc_encoder_commit,
-	.mode_set = tilcdc_encoder_mode_set,
-};
-
+/*
+ * Activating the output endpoint makes the plane, CRTC and encoder,
+ * then activates the remote end, which attaches its bridge to the
+ * encoder (tilcdc_ep_get_data).
+ */
 static int
 tilcdc_ep_activate(device_t dev, struct fdt_endpoint *ep, bool activate)
 {
 	struct tilcdc_softc * const sc = device_private(dev);
 	struct drm_device *ddev = sc->sc_ddev;
+	const char *br_wiring;
+	uint32_t format;
+	int error;
 
 	if (!activate)
 		return EINVAL;
 
-	sc->sc_crtc.sc = sc;
-
 	WR4(sc, LCD_SYSCONFIG, SYSCONFIG_STANDBY_SMART | SYSCONFIG_IDLE_SMART);
 
-	drm_crtc_init(ddev, &sc->sc_crtc.base, &tilcdc_crtc_funcs);
-	drm_crtc_helper_add(&sc->sc_crtc.base, &tilcdc_crtc_helper_funcs);
+	/*
+	 * With red and blue wired straight through to the transmitter,
+	 * the controller's 32-bit pixels are XBGR.
+	 */
+	br_wiring = fdtbus_get_string(sc->sc_phandle, "blue-and-red-wiring");
+	if (br_wiring != NULL && strcmp(br_wiring, "straight") == 0)
+		format = DRM_FORMAT_XBGR8888;
+	else
+		format = DRM_FORMAT_XRGB8888;
 
-	sc->sc_encoder.sc = sc;
-	sc->sc_encoder.base.possible_crtcs = 1 << drm_crtc_index(&sc->sc_crtc.base);
+	error = drm_universal_plane_init(ddev, &sc->sc_plane, 0x1,
+	    &tilcdc_plane_funcs, &format, 1, tilcdc_modifiers,
+	    DRM_PLANE_TYPE_PRIMARY, NULL);
+	if (error) {
+		aprint_error_dev(dev, "couldn't initialize plane: %d\n", error);
+		return ENXIO;
+	}
+	drm_plane_helper_add(&sc->sc_plane, &tilcdc_plane_helper_funcs);
 
-	drm_encoder_init(ddev, &sc->sc_encoder.base, &tilcdc_encoder_funcs,
+	error = drm_crtc_init_with_planes(ddev, &sc->sc_crtc, &sc->sc_plane,
+	    NULL, &tilcdc_crtc_funcs, NULL);
+	if (error) {
+		aprint_error_dev(dev, "couldn't initialize CRTC: %d\n", error);
+		return ENXIO;
+	}
+	drm_crtc_helper_add(&sc->sc_crtc, &tilcdc_crtc_helper_funcs);
+
+	sc->sc_encoder.possible_crtcs = drm_crtc_mask(&sc->sc_crtc);
+	error = drm_encoder_init(ddev, &sc->sc_encoder, &tilcdc_encoder_funcs,
 	    DRM_MODE_ENCODER_TMDS, NULL);
-	drm_encoder_helper_add(&sc->sc_encoder.base,
-	    &tilcdc_encoder_helper_funcs);
+	if (error) {
+		aprint_error_dev(dev, "couldn't initialize encoder: %d\n",
+		    error);
+		return ENXIO;
+	}
 
 	return fdt_endpoint_activate(ep, activate);
 }
@@ -363,7 +390,40 @@ tilcdc_ep_get_data(device_t dev, struct fdt_endpoint *ep)
 {
 	struct tilcdc_softc * const sc = device_private(dev);
 
-	return &sc->sc_encoder.base;
+	return &sc->sc_encoder;
+}
+
+/* Bring up mode setting through the output port.  */
+static int
+tilcdc_modeset_init(struct tilcdc_softc *sc)
+{
+	struct drm_device *ddev = sc->sc_ddev;
+	struct fdt_endpoint *ep;
+	int error;
+
+	error = drmm_mode_config_init(ddev);
+	if (error)
+		return error;
+	ddev->mode_config.min_width = 0;
+	ddev->mode_config.min_height = 0;
+	ddev->mode_config.max_width = TILCDC_MAX_WIDTH;
+	ddev->mode_config.max_height = TILCDC_MAX_HEIGHT;
+	ddev->mode_config.funcs = &tilcdc_mode_config_funcs;
+
+	ep = fdt_endpoint_get_from_index(&sc->sc_ports, TILCDC_PORT_OUTPUT, 0);
+	if (ep == NULL) {
+		aprint_error_dev(sc->sc_dev, "couldn't find endpoint\n");
+		return -ENXIO;
+	}
+	error = fdt_endpoint_activate_direct(ep, true);
+	if (error != 0) {
+		aprint_error_dev(sc->sc_dev,
+		    "couldn't activate endpoint: %d\n", error);
+		return -ENXIO;
+	}
+
+	drm_mode_config_reset(ddev);
+	return 0;
 }
 
 static int
@@ -380,7 +440,6 @@ tilcdc_attach(device_t parent, device_t self, void *aux)
 	struct tilcdc_softc * const sc = device_private(self);
 	struct fdt_attach_args * const faa = aux;
 	const int phandle = faa->faa_phandle;
-	struct drm_driver * const driver = &tilcdc_driver;
 	bus_addr_t addr;
 	bus_size_t size;
 	int error;
@@ -420,281 +479,41 @@ tilcdc_attach(device_t parent, device_t self, void *aux)
 	sc->sc_ports.dp_ep_get_data = tilcdc_ep_get_data;
 	fdt_ports_register(&sc->sc_ports, self, phandle, EP_DRM_ENCODER);
 
-	sc->sc_task_thread = NULL;
-	SIMPLEQ_INIT(&sc->sc_tasks);
-	if (workqueue_create(&sc->sc_task_wq, "tilcdcdrm",
-	    &tilcdc_drm_task_work, NULL, PRI_NONE, IPL_NONE, WQ_MPSAFE)) {
-		aprint_error_dev(self, "unable to create workqueue\n");
-		sc->sc_task_wq = NULL;
+	/* DRM's parent: a Linux device standing for this one.  */
+	sc->sc_ldev = linux_device_bsddev_create(self, sc->sc_dmat);
+	if (sc->sc_ldev == NULL ||
+	    dma_coerce_mask_and_coherent(sc->sc_ldev, DMA_BIT_MASK(32)) != 0) {
+		aprint_error_dev(self, "couldn't set up DMA\n");
 		return;
 	}
 
-	sc->sc_ddev = drm_dev_alloc(driver, sc->sc_dev);
+	sc->sc_ddev = drm_dev_alloc(&tilcdc_driver, sc->sc_ldev);
 	if (IS_ERR(sc->sc_ddev)) {
 		aprint_error_dev(self, "couldn't allocate DRM device\n");
+		sc->sc_ddev = NULL;
 		return;
 	}
 	sc->sc_ddev->dev_private = sc;
-	sc->sc_ddev->bst = sc->sc_bst;
-	sc->sc_ddev->bus_dmat = sc->sc_dmat;
-	sc->sc_ddev->dmat = sc->sc_ddev->bus_dmat;
-	sc->sc_ddev->dmat_subregion_p = false;
 
-	/*
-	 * Cause any tasks issued synchronously during attach to be
-	 * processed at the end of this function.
-	 */
-	sc->sc_task_thread = curlwp;
-
-	error = -drm_dev_register(sc->sc_ddev, 0);
+	error = tilcdc_modeset_init(sc);
 	if (error) {
-		drm_dev_put(sc->sc_ddev);
-		sc->sc_ddev = NULL;
+		aprint_error_dev(self, "couldn't set up mode setting: %d\n",
+		    error);
+		return;
+	}
+
+	error = drm_dev_register(sc->sc_ddev, 0);
+	if (error) {
 		aprint_error_dev(self, "couldn't register DRM device: %d\n",
 		    error);
-		goto out;
+		return;
 	}
 	sc->sc_dev_registered = true;
 
-	aprint_normal_dev(self, "initialized %s %d.%d.%d %s on minor %d\n",
-	    driver->name, driver->major, driver->minor, driver->patchlevel,
-	    driver->date, sc->sc_ddev->primary->index);
+	aprint_normal_dev(self, "initialized %s %d.%d.%d on minor %d\n",
+	    tilcdc_driver.name, tilcdc_driver.major, tilcdc_driver.minor,
+	    tilcdc_driver.patchlevel, sc->sc_ddev->primary->index);
 
-	/*
-	 * Process asynchronous tasks queued synchronously during
-	 * attach.  This will be for display detection to attach a
-	 * framebuffer, so we have the opportunity for a console device
-	 * to attach before autoconf has completed, in time for init(8)
-	 * to find that console without panicking.
-	 */
-	while (!SIMPLEQ_EMPTY(&sc->sc_tasks)) {
-		struct tilcdc_drm_task *const task =
-		    SIMPLEQ_FIRST(&sc->sc_tasks);
-
-		SIMPLEQ_REMOVE_HEAD(&sc->sc_tasks, tdt_u.queue);
-		(*task->tdt_fn)(task);
-	}
-
-out:	/* Cause any subsequent tasks to be processed by the workqueue.  */
-	atomic_store_relaxed(&sc->sc_task_thread, NULL);
-}
-
-static int
-tilcdc_fb_create_handle(struct drm_framebuffer *fb,
-    struct drm_file *file, unsigned int *handle)
-{
-	struct tilcdc_framebuffer *sfb = to_tilcdc_framebuffer(fb);
-
-	return drm_gem_handle_create(file, &sfb->obj->base, handle);
-}
-
-static void
-tilcdc_fb_destroy(struct drm_framebuffer *fb)
-{
-	struct tilcdc_framebuffer *sfb = to_tilcdc_framebuffer(fb);
-
-	drm_framebuffer_cleanup(fb);
-	drm_gem_object_put_unlocked(&sfb->obj->base);
-	kmem_free(sfb, sizeof(*sfb));
-}
-
-static const struct drm_framebuffer_funcs tilcdc_framebuffer_funcs = {
-	.create_handle = tilcdc_fb_create_handle,
-	.destroy = tilcdc_fb_destroy,
-};
-
-static struct drm_framebuffer *
-tilcdc_fb_create(struct drm_device *ddev, struct drm_file *file,
-    const struct drm_mode_fb_cmd2 *cmd)
-{
-	struct tilcdc_framebuffer *fb;
-	struct drm_gem_object *gem_obj;
-	int error;
-
-	if (cmd->flags)
-		return NULL;
-
-	gem_obj = drm_gem_object_lookup(file, cmd->handles[0]);
-	if (gem_obj == NULL)
-		return NULL;
-
-	fb = kmem_zalloc(sizeof(*fb), KM_SLEEP);
-	drm_helper_mode_fill_fb_struct(ddev, &fb->base, cmd);
-	fb->obj = to_drm_gem_cma_obj(gem_obj);
-
-	error = drm_framebuffer_init(ddev, &fb->base,
-	    &tilcdc_framebuffer_funcs);
-	if (error != 0)
-		goto dealloc;
-
-	return &fb->base;
-
-dealloc:
-	drm_framebuffer_cleanup(&fb->base);
-	kmem_free(fb, sizeof(*fb));
-	drm_gem_object_put_unlocked(gem_obj);
-
-	return NULL;
-}
-
-static struct drm_mode_config_funcs tilcdc_mode_config_funcs = {
-	.fb_create = tilcdc_fb_create,
-};
-
-static int
-tilcdc_fb_probe(struct drm_fb_helper *helper, struct drm_fb_helper_surface_size *sizes)
-{
-	struct tilcdc_softc * const sc = tilcdc_private(helper->dev);
-	struct drm_device *ddev = helper->dev;
-	struct tilcdc_framebuffer *sfb = to_tilcdc_framebuffer(helper->fb);
-	struct drm_framebuffer *fb = helper->fb;
-	struct tilcdcfb_attach_args tfa;
-	const char *br_wiring;
-	uint32_t pixel_format;
-	int error;
-
-	const u_int width = sizes->surface_width;
-	const u_int height = sizes->surface_height;
-	const u_int pitch = width * (32 / 8);
-
-	br_wiring = fdtbus_get_string(sc->sc_phandle, "blue-and-red-wiring");
-	if (br_wiring && strcmp(br_wiring, "straight") == 0) {
-		pixel_format = DRM_FORMAT_XBGR8888;
-	} else {
-		pixel_format = DRM_FORMAT_XRGB8888;
-	}
-
-	const size_t size = roundup(height * pitch, PAGE_SIZE);
-
-	sfb->obj = drm_gem_cma_create(ddev, size);
-	if (sfb->obj == NULL) {
-		DRM_ERROR("failed to allocate memory for framebuffer\n");
-		return -ENOMEM;
-	}
-
-	fb->pitches[0] = pitch;
-	fb->offsets[0] = 0;
-	fb->width = width;
-	fb->height = height;
-	fb->modifier = 0;
-	fb->flags = 0;
-	fb->format = drm_format_info(pixel_format);
-	fb->dev = ddev;
-
-	error = drm_framebuffer_init(ddev, fb, &tilcdc_framebuffer_funcs);
-	if (error != 0) {
-		DRM_ERROR("failed to initialize framebuffer\n");
-		return error;
-	}
-
-	memset(&tfa, 0, sizeof(tfa));
-	tfa.tfa_drm_dev = ddev;
-	tfa.tfa_fb_helper = helper;
-	tfa.tfa_fb_sizes = *sizes;
-	tfa.tfa_fb_bst = sc->sc_bst;
-	tfa.tfa_fb_dmat = sc->sc_dmat;
-	tfa.tfa_fb_linebytes = helper->fb->pitches[0];
-
-	helper->fbdev = config_found(ddev->dev, &tfa, NULL,
-	    CFARGS(.iattr = "tilcdcfbbus"));
-	if (helper->fbdev == NULL) {
-		DRM_ERROR("unable to attach framebuffer\n");
-		return -ENXIO;
-	}
-
-	return 0;
-}
-
-static struct drm_fb_helper_funcs tilcdc_fb_helper_funcs = {
-	.fb_probe = tilcdc_fb_probe,
-};
-
-static int
-tilcdc_load(struct drm_device *ddev, unsigned long flags)
-{
-	struct tilcdc_softc * const sc = tilcdc_private(ddev);
-	struct tilcdc_fbdev *fbdev;
-	struct fdt_endpoint *ep;
-	int error;
-
-	drm_mode_config_init(ddev);
-	ddev->mode_config.min_width = 0;
-	ddev->mode_config.min_height = 0;
-	ddev->mode_config.max_width = 2048;
-	ddev->mode_config.max_height = 2048;
-	ddev->mode_config.funcs = &tilcdc_mode_config_funcs;
-
-	ep = fdt_endpoint_get_from_index(&sc->sc_ports, TILCDC_PORT_OUTPUT, 0);
-	if (ep == NULL) {
-		aprint_error_dev(sc->sc_dev, "couldn't find endpoint\n");
-		error = ENXIO;
-		goto drmerr;
-	}
-	error = fdt_endpoint_activate_direct(ep, true);
-	if (error != 0) {
-		aprint_error_dev(sc->sc_dev, "couldn't activate endpoint: %d\n", error);
-		error = ENXIO;
-		goto drmerr;
-	}
-
-	fbdev = kmem_zalloc(sizeof(*fbdev), KM_SLEEP);
-
-	drm_fb_helper_prepare(ddev, &fbdev->helper, &tilcdc_fb_helper_funcs);
-
-	error = drm_fb_helper_init(ddev, &fbdev->helper, 1);
-	if (error)
-		goto allocerr;
-
-	fbdev->helper.fb = kmem_zalloc(sizeof(struct tilcdc_framebuffer),
-	    KM_SLEEP);
-
-	drm_fb_helper_single_add_all_connectors(&fbdev->helper);
-
-	drm_helper_disable_unused_functions(ddev);
-
-	drm_fb_helper_initial_config(&fbdev->helper, 32);
-
-	return 0;
-
-allocerr:
-	kmem_free(fbdev, sizeof(*fbdev));
-drmerr:
-	drm_mode_config_cleanup(ddev);
-
-	return error;
-}
-
-static void
-tilcdc_unload(struct drm_device *ddev)
-{
-
-	drm_mode_config_cleanup(ddev);
-}
-
-static void
-tilcdc_drm_task_work(struct work *work, void *cookie)
-{
-	struct tilcdc_drm_task *task = container_of(work,
-	    struct tilcdc_drm_task, tdt_u.work);
-
-	(*task->tdt_fn)(task);
-}
-
-void
-tilcdc_task_init(struct tilcdc_drm_task *task,
-    void (*fn)(struct tilcdc_drm_task *))
-{
-
-	task->tdt_fn = fn;
-}
-
-void
-tilcdc_task_schedule(device_t self, struct tilcdc_drm_task *task)
-{
-	struct tilcdc_softc *sc = device_private(self);
-
-	if (atomic_load_relaxed(&sc->sc_task_thread) == curlwp)
-		SIMPLEQ_INSERT_TAIL(&sc->sc_tasks, task, tdt_u.queue);
-	else
-		workqueue_enqueue(sc->sc_task_wq, &task->tdt_u.work, NULL);
+	/* The console: DRM's fbdev client, shown by drmfb(4).  */
+	drm_client_setup(sc->sc_ddev, NULL);
 }

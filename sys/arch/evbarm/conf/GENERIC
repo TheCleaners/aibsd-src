@@ -544,7 +544,7 @@ panel* 		at fdt? pass 4
 #sunxidep must be after display pipeline elements but before genfb@fdt
 sunxidep* 	at fdt? pass 5		# Display Engine Pipeline
 tilcdc* 	at fdt?			# TI OMAP4 LCDC
-tifb* 		at tilcdc?
+drmfb*		at drmfbbus?		# the DRM drivers' console
 
 options 	VCONS_DRAW_INTR
 options 	WSEMUL_VT100

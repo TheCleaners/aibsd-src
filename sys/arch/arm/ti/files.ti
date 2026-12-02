@@ -182,16 +182,12 @@ device	omapfb: rasops16, rasops8, wsemuldisplaydev, vcons, edid
 attach	omapfb at fdt with omap3_dss
 file	arch/arm/ti/omap3_dss.c		omap3_dss
 
-define	tilcdcfbbus { }
-device	tilcdc: drmkms, tilcdcfbbus
+device	tilcdc: drmkms, drmfbbus
 attach	tilcdc at fdt with ti_lcdc
 file	arch/arm/ti/ti_lcdc.c		ti_lcdc
 makeoptions	ti_lcdc	"CPPFLAGS.ti_lcdc"+="${CPPFLAGS.drmkms}"
-
-device	tifb: tilcdcfbbus, drmfb, wsemuldisplaydev
-attach	tifb at tilcdcfbbus with ti_fb
-file	arch/arm/ti/ti_fb.c		ti_fb
-makeoptions	ti_fb	"CPPFLAGS.ti_fb"+="${CPPFLAGS.drmkms}"
+# It compiles DRM's GEM DMA headers, which want Linux's warning profile.
+makeoptions	ti_lcdc	"CWARNFLAGS.ti_lcdc.c"+="${DRM_LINUX_CWARNFLAGS}"
 
 # Memory controller
 device	tigpmc { } : fdt
