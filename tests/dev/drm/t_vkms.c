@@ -31,7 +31,7 @@
  * dumb buffer, vblanks at the refresh rate, page-flip events, and the
  * writeback connector capturing the composed output, checked pixel by
  * pixel.  Display tests without a GPU.  Skipped when no vkms device
- * exists (modload vkms).
+ * exists (modload vkms), unless drm_devices_required is set.
  */
 
 #include <sys/ioctl.h>
@@ -57,8 +57,23 @@
 /* Values of a plane's "type" property (ABI; the enum is kernel-side). */
 #define	PLANE_TYPE_PRIMARY	1
 
+/*
+ * A missing device skips the test, unless the configuration variable
+ * drm_devices_required is set (kyua -v
+ * test_suites.NetBSD.drm_devices_required=yes test), as for a test
+ * kernel that has the device built in: then it fails.
+ */
+static void
+no_device(const atf_tc_t *tc, const char *why)
+{
+
+	if (atf_tc_has_config_var(tc, "drm_devices_required"))
+		atf_tc_fail("%s", why);
+	atf_tc_skip("%s", why);
+}
+
 static int
-vkms_open(void)
+vkms_open(const atf_tc_t *tc)
 {
 	struct drm_version v;
 	char path[32], name[64];
@@ -78,7 +93,7 @@ vkms_open(void)
 		}
 		close(fd);
 	}
-	atf_tc_skip("no vkms device (modload vkms)");
+	no_device(tc, "no vkms device (modload vkms)");
 	return -1;
 }
 
@@ -224,7 +239,7 @@ ATF_TC_BODY(modeset_vblank, tc)
 	unsigned first = 0, i, n = 30;
 	int fd;
 
-	fd = vkms_open();
+	fd = vkms_open(tc);
 	output_find(fd, &o);
 	fb_create(fd, &f, o.mode.hdisplay, o.mode.vdisplay);
 	fb_fill(&f, o.mode.hdisplay, o.mode.vdisplay, 1);
@@ -267,7 +282,7 @@ ATF_TC_BODY(page_flip_event, tc)
 	struct fb a, b;
 	int fd;
 
-	fd = vkms_open();
+	fd = vkms_open(tc);
 	output_find(fd, &o);
 	fb_create(fd, &a, o.mode.hdisplay, o.mode.vdisplay);
 	fb_create(fd, &b, o.mode.hdisplay, o.mode.vdisplay);
@@ -371,12 +386,13 @@ ATF_TC_BODY(writeback_capture, tc)
 	unsigned k = 0;
 	int fd;
 
-	fd = vkms_open();
+	fd = vkms_open(tc);
 	set_cap(fd, DRM_CLIENT_CAP_ATOMIC);
 	set_cap(fd, DRM_CLIENT_CAP_WRITEBACK_CONNECTORS);
 	output_find(fd, &o);
 	if (o.writeback == 0)
-		atf_tc_skip("no writeback connector (hw.drm2.enable_writeback)");
+		no_device(tc,
+		    "no writeback connector (hw.drm2.enable_writeback)");
 	plane = primary_plane(fd);
 	w = o.mode.hdisplay;
 	h = o.mode.vdisplay;

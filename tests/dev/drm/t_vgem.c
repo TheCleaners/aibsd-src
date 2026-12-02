@@ -31,7 +31,7 @@
  * export as dma-bufs, implicit fences seen through poll(2), and
  * sharing with another DRM device.  vgem has no hardware, so this is
  * the place to test buffer sharing without a GPU.  Skipped when no
- * vgem device exists (modload vgem).
+ * vgem device exists (modload vgem), unless drm_devices_required is set.
  */
 
 #include <sys/ioctl.h>
@@ -76,13 +76,28 @@ drm_open(const char *want)
 	return -1;
 }
 
+/*
+ * A missing device skips the test, unless the configuration variable
+ * drm_devices_required is set (kyua -v
+ * test_suites.NetBSD.drm_devices_required=yes test), as for a test
+ * kernel that has the device built in: then it fails.
+ */
+static void
+no_device(const atf_tc_t *tc, const char *why)
+{
+
+	if (atf_tc_has_config_var(tc, "drm_devices_required"))
+		atf_tc_fail("%s", why);
+	atf_tc_skip("%s", why);
+}
+
 static int
-vgem_open(void)
+vgem_open(const atf_tc_t *tc)
 {
 	int fd = drm_open("vgem");
 
 	if (fd == -1)
-		atf_tc_skip("no vgem device (modload vgem)");
+		no_device(tc, "no vgem device (modload vgem)");
 	return fd;
 }
 
@@ -168,7 +183,7 @@ ATF_TC_BODY(buffer_export, tc)
 	size_t i, n;
 	int fd, dfd;
 
-	fd = vgem_open();
+	fd = vgem_open(tc);
 	buf_create(fd, &b, 256, 256);
 	n = b.size / 4;
 	for (i = 0; i < n; i++)
@@ -198,7 +213,7 @@ ATF_TC_BODY(fence_poll, tc)
 	struct buf b;
 	int fd, dfd;
 
-	fd = vgem_open();
+	fd = vgem_open(tc);
 	buf_create(fd, &b, 64, 64);
 	dfd = buf_export(fd, b.handle);
 	ATF_CHECK(ready(dfd, POLLIN));
@@ -242,7 +257,7 @@ ATF_TC_BODY(share_other_device, tc)
 	struct buf vb, ob;
 	int vfd, ofd, dfd;
 
-	vfd = vgem_open();
+	vfd = vgem_open(tc);
 	if ((ofd = drm_open(NULL)) == -1)
 		atf_tc_skip("no other DRM device");
 
