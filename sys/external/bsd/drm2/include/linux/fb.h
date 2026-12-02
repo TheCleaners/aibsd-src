@@ -313,5 +313,14 @@ fb_deferred_io_mmap(struct fb_info *info, struct vm_area_struct *vma)
 	static const int __fb_gen_##prefix __unused = 0
 #define	FB_DEFAULT_DEFERRED_OPS(prefix)					      \
 	.fb_mmap = fb_deferred_io_mmap
+#define	__FB_DEFAULT_DEFERRED_OPS_RDWR(prefix)				      \
+	.fb_read = NULL,						      \
+	.fb_write = NULL
+#define	__FB_DEFAULT_DEFERRED_OPS_DRAW(prefix)				      \
+	.fb_fillrect = NULL,						      \
+	.fb_copyarea = NULL,						      \
+	.fb_imageblit = NULL
+
+#define	fb_WARN_ON_ONCE(info, cond)	((void)(info), WARN_ON_ONCE(cond))
 
 #endif  /* _LINUX_FB_H_ */

@@ -371,6 +371,9 @@ SUBDIR+=	viac7temp
     ${MACHINE_ARCH} == "x86_64" || \
     ${MACHINE_CPU} == "aarch64"
 SUBDIR+=	amdgpu
+.if ${MKDRM_GPL:Uyes} != "no"
+SUBDIR+=	bochsdrm	# GPL only
+.endif
 SUBDIR+=	drmkms
 SUBDIR+=	drmkms_linux
 SUBDIR+=	drmkms_pci

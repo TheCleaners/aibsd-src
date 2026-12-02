@@ -67,6 +67,24 @@
  */
 #define	THIS_MODULE	0
 
+/*
+ * A driver whose module_init registers it and whose module_exit
+ * unregisters it, with any extra arguments.
+ */
+#define	module_driver(__driver, __register, __unregister, ...)		      \
+	static int __init						      \
+	__driver##_init(void)						      \
+	{								      \
+		return __register(&(__driver), ##__VA_ARGS__);		      \
+	}								      \
+	module_init(__driver##_init);					      \
+	static void __exit						      \
+	__driver##_exit(void)						      \
+	{								      \
+		__unregister(&(__driver), ##__VA_ARGS__);		      \
+	}								      \
+	module_exit(__driver##_exit)
+
 #define	__MODULE_STRING(x)	__STRING(x)
 
 #endif  /* _LINUX_MODULE_H_ */

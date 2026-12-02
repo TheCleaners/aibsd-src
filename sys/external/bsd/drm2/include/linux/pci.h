@@ -397,6 +397,10 @@ int	pci_rebar_get_max_size(struct pci_dev *, int);
 int	pci_rebar_bytes_to_size(uint64_t);
 int	pci_resize_resource(struct pci_dev *, int, int, uint32_t);
 
+/* pci_enable_device, undone when the driver detaches.  */
+#define	pcim_enable_device	linux_pcim_enable_device
+int	pcim_enable_device(struct pci_dev *);
+
 /* A device that disappeared (surprise removal): never reported here.  */
 static inline bool
 pci_dev_is_disconnected(const struct pci_dev *pdev)

@@ -45,6 +45,26 @@ refcount_set(struct refcount *rc, int n)
 	atomic_set(&rc->rc_count, n);
 }
 
+static inline unsigned int
+refcount_read(const struct refcount *rc)
+{
+	return atomic_read(&rc->rc_count);
+}
+
+/* Decrement unless the count is 1; whether it decremented.  */
+static inline bool __must_check
+refcount_dec_not_one(struct refcount *rc)
+{
+	int old;
+
+	do {
+		old = atomic_read(&rc->rc_count);
+		if (old == 1)
+			return false;
+	} while (atomic_cmpxchg(&rc->rc_count, old, old - 1) != old);
+	return true;
+}
+
 static inline void
 refcount_inc(struct refcount *rc)
 {

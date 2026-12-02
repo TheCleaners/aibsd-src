@@ -58,6 +58,7 @@
 #define	CONFIG_DRM_EXEC				1
 #define	CONFIG_DRM_FBDEV_EMULATION		1
 #define	CONFIG_DRM_FBDEV_OVERALLOC		100
+#define	CONFIG_DRM_GEM_SHMEM_HELPER		1
 #define	CONFIG_DRM_GPUVM			1
 #define	CONFIG_DRM_KMS_HELPER			1
 #define	CONFIG_DRM_PANEL			1
@@ -74,6 +75,8 @@
  */
 #define	CONFIG_FB_DEFERRED_IO			1
 #define	CONFIG_PCI				1
+#define	CONFIG_PM				1
+#define	CONFIG_PM_SLEEP				1
 
 /* 32-bit processes on 64-bit kernels (COMPAT_NETBSD32): drm_ioc32.c.  */
 #ifdef _LP64

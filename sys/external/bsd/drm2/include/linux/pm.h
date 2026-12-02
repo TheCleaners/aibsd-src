@@ -47,6 +47,7 @@ struct dev_pm_info {
 	bool		is_suspended;
 	bool		runtime_auto;
 	int		runtime_status;
+	unsigned int	disable_depth;	/* runtime PM disabled (always, here) */
 };
 
 #include <linux/completion.h>
@@ -106,6 +107,17 @@ struct dev_pm_ops {
 #define	DPM_FLAG_SMART_SUSPEND		__BIT(2)
 #define	DPM_FLAG_MAY_SKIP_RESUME	__BIT(3)
 
+
+/* System sleep callbacks: suspend and resume for every sleep transition.  */
+#define	SET_SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn)			      \
+	.suspend = (suspend_fn),					      \
+	.resume = (resume_fn),						      \
+	.freeze = (suspend_fn),						      \
+	.thaw = (resume_fn),						      \
+	.poweroff = (suspend_fn),					      \
+	.restore = (resume_fn)
+#define	SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn)			      \
+	SET_SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn)
 
 /* CONFIG_PM and CONFIG_PM_SLEEP are on.  */
 #define	pm_ptr(p)		(p)

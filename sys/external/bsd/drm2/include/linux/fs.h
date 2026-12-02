@@ -305,4 +305,12 @@ simple_read_from_buffer(void *to, size_t count, loff_t *ppos,
 	return n;
 }
 
+/* A file's modification time: DRM's files have none to update.  */
+static inline int
+file_update_time(struct file *file)
+{
+	(void)file;
+	return 0;
+}
+
 #endif  /* _LINUX_FS_H_ */

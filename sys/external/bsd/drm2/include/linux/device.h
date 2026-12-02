@@ -44,6 +44,7 @@
  * FreeBSD's LinuxKPI.  See linux_device.c.
  */
 
+#include <linux/ioport.h>
 #include <linux/device_netbsd.h>
 
 #include <sys/types.h>
@@ -476,5 +477,30 @@ devm_kmemdup(struct device *dev, const void *src, size_t len, gfp_t gfp)
 		memcpy(p, src, len);
 	return p;
 }
+
+/*
+ * Reserving address ranges for a driver.  NetBSD's bus_space mappings
+ * do their own bookkeeping, so the reservation is only recorded and
+ * released with the driver.
+ */
+static inline struct resource *
+__devm_request_region(struct device *dev, resource_size_t start,
+    resource_size_t n, const char *name, unsigned long flags)
+{
+	struct resource *r = devm_kzalloc(dev, sizeof(*r), GFP_KERNEL);
+
+	if (r == NULL)
+		return NULL;
+	r->start = start;
+	r->end = start + n - 1;
+	r->name = name;
+	r->flags = flags;
+	return r;
+}
+
+#define	devm_request_region(dev, start, n, name)			      \
+	__devm_request_region((dev), (start), (n), (name), IORESOURCE_IO)
+#define	devm_request_mem_region(dev, start, n, name)			      \
+	__devm_request_region((dev), (start), (n), (name), IORESOURCE_MEM)
 
 #endif  /* _LINUX_DEVICE_H_ */

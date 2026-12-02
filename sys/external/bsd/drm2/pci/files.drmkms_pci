@@ -13,6 +13,7 @@ file	external/bsd/drm2/pci/drmfb_pci.c		drmfb_pci
 makeoptions	drmfb_pci	"CPPFLAGS.drmfb_pci"+="${CPPFLAGS.drmfb}"
 
 include "external/bsd/drm2/amdgpu/files.amdgpu"
+include "external/bsd/drm2/bochsdrm/files.bochsdrm"
 include "external/bsd/drm2/i915drm/files.i915drmkms"
 include "external/bsd/drm2/radeon/files.radeon"
 include "external/bsd/drm2/nouveau/files.nouveau"

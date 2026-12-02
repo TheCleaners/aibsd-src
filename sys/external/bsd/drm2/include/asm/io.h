@@ -59,4 +59,56 @@ memset_io(volatile void *b, int c, size_t len)
 /* XXX wrong place */
 #define	__force
 
+#if defined(__i386__) || defined(__x86_64__)
+#include <machine/pio.h>
+
+/*
+ * I/O port access, in Linux's argument order: outb(value, port), where
+ * NetBSD's is outb(port, value).  The wrappers call NetBSD's functions,
+ * and only then do the Linux names take over.
+ */
+static inline void
+linux_outb(uint8_t v, unsigned long port)
+{
+	outb(port, v);
+}
+
+static inline void
+linux_outw(uint16_t v, unsigned long port)
+{
+	outw(port, v);
+}
+
+static inline void
+linux_outl(uint32_t v, unsigned long port)
+{
+	outl(port, v);
+}
+
+static inline uint8_t
+linux_inb(unsigned long port)
+{
+	return inb(port);
+}
+
+static inline uint16_t
+linux_inw(unsigned long port)
+{
+	return inw(port);
+}
+
+static inline uint32_t
+linux_inl(unsigned long port)
+{
+	return inl(port);
+}
+
+#define	outb(v, port)	linux_outb((v), (port))
+#define	outw(v, port)	linux_outw((v), (port))
+#define	outl(v, port)	linux_outl((v), (port))
+#define	inb(port)	linux_inb(port)
+#define	inw(port)	linux_inw(port)
+#define	inl(port)	linux_inl(port)
+#endif
+
 #endif  /* _ASM_IO_H_ */

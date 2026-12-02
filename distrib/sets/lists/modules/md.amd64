@@ -40,6 +40,8 @@
 ./@MODULEDIR@/aibs/aibs.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/amdgpu				modules-base-kernel	kmod
 ./@MODULEDIR@/amdgpu/amdgpu.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/bochsdrm				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/bochsdrm/bochsdrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/amdsmn				modules-base-kernel	kmod
 ./@MODULEDIR@/amdsmn/amdsmn.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/amdtemp				modules-base-kernel	kmod

@@ -1131,6 +1131,25 @@ pci_load_saved_state(struct pci_dev *pdev, struct pci_saved_state *pss)
 	return 0;
 }
 
+static void
+linux_pcim_disable_device(void *pdev)
+{
+
+	pci_disable_device(pdev);
+}
+
+int
+pcim_enable_device(struct pci_dev *pdev)
+{
+	int error;
+
+	error = pci_enable_device(pdev);
+	if (error)
+		return error;
+	return devm_add_action_or_reset(&pdev->dev, linux_pcim_disable_device,
+	    pdev);
+}
+
 bool
 pci_is_enabled(struct pci_dev *pdev)
 {

@@ -1,0 +1,10 @@
+#	$NetBSD$
+
+ioconf bochsdrm
+
+include "conf/files"
+include "dev/pci/files.pci"
+
+pseudo-root	pci*
+
+bochsdrm*	at pci? dev ? function ?

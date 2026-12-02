@@ -66,4 +66,19 @@ pgprot_cachemode(pgprot_t prot, unsigned mode)
 #define	pgprot_decrypted(prot)		(prot)
 #define	pgprot_encrypted(prot)		(prot)
 
+/*
+ * Huge pages mapped by one page-middle-directory entry (2 MiB on x86
+ * and on arm64 with 4 KiB pages).  The mmap bridge faults single pages
+ * only, so faults of this order never arrive; drivers compare against
+ * it.
+ */
+#if defined(__i386__) && !defined(PAE)
+#define	PMD_SHIFT	22
+#else
+#define	PMD_SHIFT	21
+#endif
+#define	PMD_SIZE	(1UL << PMD_SHIFT)
+#define	PMD_MASK	(~(PMD_SIZE - 1))
+#define	PMD_ORDER	(PMD_SHIFT - PAGE_SHIFT)
+
 #endif	/* _ASM_PGTABLE_H_ */

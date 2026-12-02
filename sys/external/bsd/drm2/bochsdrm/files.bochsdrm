@@ -1,0 +1,14 @@
+#	$NetBSD$
+
+# bochsdrm: Linux's bochs driver (dist/drm/tiny/bochs.c, GPL only), for
+# QEMU's standard VGA and bochs-display adapters, with the autoconf
+# attachment in bochsdrm_netbsd.c.
+
+device	bochsdrm: drmkms
+attach	bochsdrm at pci
+makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="${CPPFLAGS.drmkms}"
+makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="-DKBUILD_MODNAME_ID=bochsdrm"
+
+file	external/bsd/drm2/bochsdrm/bochsdrm_netbsd.c		bochsdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/tiny/bochs.c			bochsdrm & !drm_no_gpl	# GPL only
+makeoptions	bochsdrm	"CWARNFLAGS.bochs.c"+="${DRM_LINUX_CWARNFLAGS}"
