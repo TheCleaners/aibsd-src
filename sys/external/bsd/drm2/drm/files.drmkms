@@ -188,7 +188,7 @@ file	external/bsd/drm2/dist/drm/drm_gem_framebuffer_helper.c	drmkms & !drm_no_gp
 file	external/bsd/drm2/dist/drm/drm_gem_shmem_helper.c	drmkms & !drm_no_gpl	# GPL only
 #file	external/bsd/drm2/dist/drm/drm_gem_ttm_helper.c	drmkms	# skipped
 file	external/bsd/drm2/dist/drm/drm_gpuvm.c	drmkms
-file	external/bsd/drm2/dist/drm/drm_ioc32.c	drmkms
+file	external/bsd/drm2/drm/drm_ioc32.c	drmkms	# NetBSD wrapper
 file	external/bsd/drm2/dist/drm/drm_ioctl.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_kms_helper_common.c	drmkms
 file	external/bsd/drm2/drm/drm_lease.c	drmkms	# NetBSD replacement

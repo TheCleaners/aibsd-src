@@ -17,7 +17,9 @@
 # MST, DSC, HDCP, HDMI), which are the drmkms_display module.
 #
 # Upstream files are never edited.  If drm/<name>.c exists, it is a
-# NetBSD replacement for dist/drm/<name>.c and is listed instead.  If
+# NetBSD replacement for dist/drm/<name>.c and is listed instead; if it
+# #includes dist/drm/<name>.c (a wrapper building upstream's file under
+# some condition), it gets Linux's warning profile as upstream's would.  If
 # drm/<name>_nogpl.c exists for a GPL-only dist/drm/<name>.c, it is a
 # GPL-free fallback (perhaps partial): built only by a GPL-free build,
 # in place of the upstream file.
@@ -129,6 +131,9 @@ classify()
 		elif [ -f "$sub/${f%.c}_nogpl.c" ] && [ -f "dist/$sub/$f" ] &&
 		    gpl_only "dist/$sub/$f"; then
 			printf 'gplfb dist/%s/%s\n' $sub "$f"
+		elif [ -f "$sub/$f" ] &&
+		    grep -q "^#include \"\.\./dist/$sub/$f\"" "$sub/$f"; then
+			printf 'wrap %s/%s\n' $sub "$f"
 		elif [ -f "$sub/$f" ]; then
 			printf 'repl %s/%s\n' $sub "$f"
 		elif [ -f "dist/$sub/$f" ] && gpl_only "dist/$sub/$f"; then
@@ -149,6 +154,8 @@ files)
 			    "$drmkms_top/$f" "$drmkms_flag";;
 		repl)	printf 'file\t%s\t%s\t# NetBSD replacement\n' \
 			    "$drmkms_top/$f" "$drmkms_flag";;
+		wrap)	printf 'file\t%s\t%s\t# NetBSD wrapper\n' \
+			    "$drmkms_top/$f" "$drmkms_flag";;
 		gpl)	printf 'file\t%s\t%s & !drm_no_gpl\t# GPL only\n' \
 			    "$drmkms_top/$f" "$drmkms_flag";;
 		gplfb)	printf 'file\t%s\t%s & !drm_no_gpl\t# GPL only\n' \
@@ -166,7 +173,7 @@ files)
 	printf '\n# Upstream sources get Linux'"'"'s warning profile.\n'
 	classify | while read kind f; do
 		case $kind in
-		src|gpl|gplfb)
+		src|gpl|gplfb|wrap)
 			printf 'makeoptions\t%s\t"CWARNFLAGS.%s"+="${DRM_LINUX_CWARNFLAGS}"\n' \
 			    "$drmkms_flag" "${f##*/}";;
 		esac
@@ -177,7 +184,7 @@ make)
 	printf ' do not edit.\n\n'
 	classify | while read kind f; do
 		case $kind in
-		repl|src)	printf 'SRCS+=\t%s\n' "${f##*/}";;
+		repl|src|wrap)	printf 'SRCS+=\t%s\n' "${f##*/}";;
 		esac
 	done
 	printf '\n# GPL-only upstream sources (see drm2netbsd).\n'
@@ -199,7 +206,7 @@ make)
 	printf '\n# Upstream sources get Linux'"'"'s warning profile.\n'
 	classify | while read kind f; do
 		case $kind in
-		src|gpl|gplfb)
+		src|gpl|gplfb|wrap)
 			printf 'COPTS.%s+=\t${DRM_LINUX_CWARNFLAGS}\n' "${f##*/}";;
 		esac
 	done
