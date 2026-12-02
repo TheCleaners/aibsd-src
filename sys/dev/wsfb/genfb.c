@@ -89,6 +89,7 @@ struct genfb_private {
 	int sc_backlight_level, sc_backlight_on;
 	void *sc_shadowfb;
 	bool sc_enable_shadowfb;
+	device_t sc_wsdisplay;
 	int sc_mode;
 	u_char sc_cmap_red[256];
 	u_char sc_cmap_green[256];
@@ -464,9 +465,71 @@ genfb_attach(struct genfb_softc *sc, struct genfb_ops *ops)
 		SCREEN_DISABLE_DRAWING(&scp->sc_console_screen);
 #endif
 
-	config_found(sc->sc_dev, &aa, wsemuldisplaydevprint,
-	    CFARGS(.iattr = "wsemuldisplaydev"));
+	scp->sc_wsdisplay = config_found(sc->sc_dev, &aa,
+	    wsemuldisplaydevprint, CFARGS(.iattr = "wsemuldisplaydev"));
 
+	return 0;
+}
+
+struct genfb_retarget {
+	struct genfb_softc *sc;
+	void *fbaddr, *shadow;
+	int width, height, stride;
+};
+
+static void
+genfb_retarget_screens(void *arg)
+{
+	struct genfb_retarget *const rt = arg;
+	struct genfb_softc *const sc = rt->sc;
+	struct genfb_private *const scp = sc->sc_private;
+	void *shadow = scp->sc_shadowfb;
+
+	sc->sc_fbaddr = rt->fbaddr;
+	sc->sc_width = rt->width;
+	sc->sc_height = rt->height;
+	sc->sc_stride = rt->stride;
+	scp->sc_shadowfb = rt->shadow;
+	rt->shadow = shadow;		/* the old one, freed by the caller */
+	vcons_resize(&sc->vd);
+}
+
+/*
+ * genfb_retarget(sc, fbaddr, width, height, stride)
+ *
+ *	The display moved to another framebuffer, of another size: draw
+ *	there from now on, the screens re-laid out (their text kept where
+ *	it fits), and their terminals told the new size.  The old
+ *	framebuffer is not touched once this returns.  For drivers that
+ *	report damage (genfb_ops.genfb_damage), which draw nothing
+ *	outside the framebuffer; may sleep.
+ */
+int
+genfb_retarget(struct genfb_softc *sc, void *fbaddr, int width, int height,
+    int stride)
+{
+	struct genfb_private *const scp = sc->sc_private;
+	struct genfb_retarget rt = {
+		.sc = sc, .fbaddr = fbaddr,
+		.width = width, .height = height, .stride = stride,
+	};
+	const size_t osize = sc->sc_fbsize, nsize = (size_t)height * stride;
+
+	if (scp->sc_ops.genfb_damage == NULL)
+		return EOPNOTSUPP;
+	if (width <= 0 || height <= 0 || stride < width * (sc->sc_depth / 8))
+		return EINVAL;
+
+	if (scp->sc_shadowfb != NULL)
+		rt.shadow = kmem_zalloc(nsize, KM_SLEEP);
+	if (scp->sc_wsdisplay != NULL)
+		wsdisplay_resize(scp->sc_wsdisplay, genfb_retarget_screens,
+		    &rt);
+	else
+		genfb_retarget_screens(&rt);
+	sc->sc_fbsize = nsize;
+	if (rt.shadow != NULL)
+		kmem_free(rt.shadow, osize);
 	return 0;
 }
 

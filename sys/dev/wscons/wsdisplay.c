@@ -59,6 +59,7 @@ __KERNEL_RCSID(0, "$NetBSD: wsdisplay.c,v 1.169 2026/11/10 03:05:01 thorpej Exp 
 #include <sys/vnode.h>
 #include <sys/kauth.h>
 #include <sys/sysctl.h>
+#include <sys/atomic.h>
 
 #include <dev/wscons/wsconsio.h>
 #include <dev/wscons/wseventvar.h>
@@ -265,6 +266,7 @@ static struct consdev wsdisplay_cons = {
 int wsdisplay_defaultscreens = WSDISPLAY_DEFAULTSCREENS;
 
 static int wsdisplay_switch1(device_t, int, int);
+static void wsdisplay_screen_resized(struct wsscreen *);
 static void wsdisplay_switch1_cb(void *, int, int);
 static int wsdisplay_switch2(device_t, int, int);
 static void wsdisplay_switch2_cb(void *, int, int);
@@ -1049,6 +1051,106 @@ wsdisplay_predetach(void)
  * leaves it alone.  True if no display is the console afterwards, so the
  * new one may attach as the console (wsdisplay_cnattach).
  */
+/*
+ * Kernel console output, held while the display's screens change size:
+ * messages still reach the message buffer (dmesg).
+ */
+static volatile bool wsdisplay_cn_held;
+static volatile unsigned wsdisplay_cn_inflight;
+
+/*
+ * A screen's size changed (font, or the display's geometry): the
+ * emulation takes the new rows and columns, and so does the tty, whose
+ * foreground process group is told (SIGWINCH), as on TIOCSWINSZ.
+ */
+static void
+wsdisplay_screen_resized(struct wsscreen *scr)
+{
+	struct tty *tp = scr->scr_tty;
+
+	if (!WSSCREEN_HAS_EMULATOR(scr) ||
+	    scr->scr_dconf->wsemul->resize == NULL)
+		return;
+	(*scr->scr_dconf->wsemul->resize)(scr->scr_dconf->wsemulcookie,
+	    scr->scr_dconf->scrdata);
+	if (tp == NULL)
+		return;
+	if (tp->t_winsize.ws_row == scr->scr_dconf->scrdata->nrows &&
+	    tp->t_winsize.ws_col == scr->scr_dconf->scrdata->ncols)
+		return;
+	tp->t_winsize.ws_row = scr->scr_dconf->scrdata->nrows;
+	tp->t_winsize.ws_col = scr->scr_dconf->scrdata->ncols;
+	kpreempt_disable();
+	ttysig(tp, TTYSIG_PG1, SIGWINCH);
+	kpreempt_enable();
+}
+
+/*
+ * wsdisplay_resize(dv, resize, arg)
+ *
+ *	The display's geometry changes (a new framebuffer, a new mode):
+ *	with all output to its screens held -- each tty's output owned
+ *	here (TS_BUSY), kernel console output dropped from the screen
+ *	-- resize(arg) re-lays out the screens (vcons_resize), then the
+ *	emulations and ttys take the new sizes and output resumes.
+ *	May sleep.
+ */
+void
+wsdisplay_resize(device_t dv, void (*resize)(void *), void *arg)
+{
+	struct wsdisplay_softc *sc = device_private(dv);
+	struct wsscreen *scr;
+	struct tty *tp;
+	bool console = sc->sc_isconsole;
+	int i;
+
+	/* Take each screen's tty output.  */
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++) {
+		if ((scr = sc->sc_scr[i]) == NULL ||
+		    (tp = scr->scr_tty) == NULL)
+			continue;
+		mutex_spin_enter(&tty_lock);
+		while (tp->t_state & TS_BUSY) {
+			mutex_spin_exit(&tty_lock);
+			kpause("wsresize", false, 1, NULL);
+			mutex_spin_enter(&tty_lock);
+		}
+		tp->t_state |= TS_BUSY;
+		mutex_spin_exit(&tty_lock);
+	}
+	/* Hold the kernel's console output, and wait out what is drawing. */
+	if (console) {
+		wsdisplay_cn_held = true;
+		membar_sync();
+		while (wsdisplay_cn_inflight != 0)
+			kpause("wscnres", false, 1, NULL);
+		membar_acquire();
+	}
+
+	(*resize)(arg);
+
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++) {
+		if ((scr = sc->sc_scr[i]) == NULL)
+			continue;
+		wsdisplay_screen_resized(scr);
+	}
+
+	if (console) {
+		membar_release();
+		wsdisplay_cn_held = false;
+	}
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++) {
+		if ((scr = sc->sc_scr[i]) == NULL ||
+		    (tp = scr->scr_tty) == NULL)
+			continue;
+		mutex_spin_enter(&tty_lock);
+		tp->t_state &= ~TS_BUSY;
+		mutex_spin_exit(&tty_lock);
+		/* Output that waited meanwhile.  */
+		wsdisplaystart(tp);
+	}
+}
+
 bool
 wsdisplay_cnquiesce(void)
 {
@@ -1494,20 +1596,7 @@ wsdisplay_internal_ioctl(struct wsdisplay_softc *sc, struct wsscreen *scr,
 		if (!error && WSSCREEN_HAS_EMULATOR(scr)) {
 			(*scr->scr_dconf->wsemul->reset)
 				(scr->scr_dconf->wsemulcookie, WSEMUL_SYNCFONT);
-			if (scr->scr_dconf->wsemul->resize) {
-				(*scr->scr_dconf->wsemul->resize)
-					(scr->scr_dconf->wsemulcookie,
-					 scr->scr_dconf->scrdata);
-				/* update the tty's size */
-				scr->scr_tty->t_winsize.ws_row =
-				    scr->scr_dconf->scrdata->nrows;
-				scr->scr_tty->t_winsize.ws_col =
-				    scr->scr_dconf->scrdata->ncols;
-				/* send SIGWINCH to the process group on our tty */
-				kpreempt_disable();
-				ttysig(scr->scr_tty, TTYSIG_PG1, SIGWINCH);
-				kpreempt_enable();
-			}
+			wsdisplay_screen_resized(scr);
 		}
 		return error;
 #undef d
@@ -2400,8 +2489,17 @@ wsdisplay_cnputc(dev_t dev, int i)
 	    (wsdisplay_console_device->sc_scr[0]->scr_flags & SCR_GRAPHICS))
 		return;
 
+	/* Held while the display changes size (wsdisplay_resize).  */
+	atomic_inc_uint(&wsdisplay_cn_inflight);
+	membar_sync();
+	if (wsdisplay_cn_held) {
+		atomic_dec_uint(&wsdisplay_cn_inflight);
+		return;
+	}
 	dc = &wsdisplay_console_conf;
 	(*dc->wsemul->output)(dc->wsemulcookie, &c, 1, 1);
+	membar_release();
+	atomic_dec_uint(&wsdisplay_cn_inflight);
 
 #ifdef WSDISPLAY_MULTICONS
 	if (!wsdisplay_multicons_suspended &&

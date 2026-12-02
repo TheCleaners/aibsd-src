@@ -127,6 +127,7 @@ int	genfb_is_enabled(void);
 void	genfb_init(struct genfb_softc *);
 int	genfb_attach(struct genfb_softc *, struct genfb_ops *);
 int	genfb_detach(struct genfb_softc *, int);
+int	genfb_retarget(struct genfb_softc *, void *, int, int, int);
 void	genfb_console_polling(int);
 int	genfb_borrow(bus_addr_t, bus_space_handle_t *);
 void	genfb_restore_palette(struct genfb_softc *);

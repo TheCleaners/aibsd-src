@@ -133,6 +133,7 @@ int	vcons_earlyinit(struct vcons_data *, void *, struct wsscreen_descr *,
     struct wsdisplay_accessops *);
 void	vcons_halt(struct vcons_data *);
 void	vcons_fini(struct vcons_data *);
+void	vcons_resize(struct vcons_data *);
 
 int	vcons_init_screen(struct vcons_data *, struct vcons_screen *, int,
     long *);

@@ -523,6 +523,110 @@ vcons_init_screen(struct vcons_data *vd, struct vcons_screen *scr,
 	return 0;
 }
 
+/*
+ * After init_screen set up the screen's rasops anew: keep its drawing
+ * ops and put vcons' wrappers in their place.
+ */
+static void
+vcons_set_ops(struct vcons_data *vd, struct vcons_screen *scr)
+{
+	struct vcons_data_private *vdp = vd->private;
+	struct rasops_info *ri = &scr->scr_ri;
+
+	/* save the potentially changed ri_ops */
+	vdp->eraserows = ri->ri_ops.eraserows;
+	vdp->erasecols = ri->ri_ops.erasecols;
+	scr->putchar   = ri->ri_ops.putchar;
+	vdp->cursor    = ri->ri_ops.cursor;
+
+	if (scr->scr_flags & VCONS_NO_COPYCOLS) {
+		vdp->copycols  = vcons_copycols_noread;
+	} else {
+		vdp->copycols = ri->ri_ops.copycols;
+	}
+
+	if (scr->scr_flags & VCONS_NO_COPYROWS) {
+		vdp->copyrows  = vcons_copyrows_noread;
+	} else {
+		vdp->copyrows = ri->ri_ops.copyrows;
+	}
+
+	if (scr->scr_flags & VCONS_NO_CURSOR) {
+		vdp->cursor  = vcons_cursor_noread;
+	} else {
+		vdp->cursor = ri->ri_ops.cursor;
+	}
+
+	/* and put our wrappers back */
+	ri->ri_ops.eraserows = vcons_eraserows;
+	ri->ri_ops.erasecols = vcons_erasecols;
+	ri->ri_ops.putchar   = vcons_putchar;
+	ri->ri_ops.cursor    = vcons_cursor;
+	ri->ri_ops.copycols  = vcons_copycols;
+	ri->ri_ops.copyrows  = vcons_copyrows;
+}
+
+/*
+ * vcons_resize(vd)
+ *
+ *	The driver's display changed geometry: its init_screen now lays
+ *	screens out at another size.  Re-initialize every screen in place
+ *	-- keeping its font and the text that still fits, top left -- and
+ *	redraw the visible one.  The caller holds all output to the
+ *	screens (wsdisplay_resize) and tells the emulations and ttys the
+ *	new sizes afterwards.  May sleep.
+ */
+void
+vcons_resize(struct vcons_data *vd)
+{
+	struct vcons_data_private *vdp = vd->private;
+	struct vcons_screen *scr;
+	struct rasops_info *ri;
+	long *oattrs;
+	uint32_t *ochars;
+	int orows, ocols, obase, nbase, rows, cols, r;
+
+#ifdef VCONS_DRAW_INTR
+	callout_halt(&vdp->intr, NULL);
+#endif
+	LIST_FOREACH(scr, &vdp->screens, next) {
+		ri = &scr->scr_ri;
+		orows = ri->ri_rows;
+		ocols = ri->ri_cols;
+		oattrs = scr->scr_attrs;
+		ochars = scr->scr_chars;
+		obase = vcons_offset_to_zero(scr);
+
+		vcons_lock(scr);
+		vd->init_screen(vd->cookie, scr, 1, &scr->scr_defattr);
+		if (scr->scr_type->capabilities & WSSCREEN_RESIZE) {
+			scr->scr_type->nrows = ri->ri_rows;
+			scr->scr_type->ncols = ri->ri_cols;
+		}
+		if (vcons_alloc_buffers(vd, scr) != 0) {
+			/* M_WAITOK: not reached */
+			panic("vcons_resize: no memory");
+		}
+		nbase = vcons_offset_to_zero(scr);
+		rows = MIN(orows, ri->ri_rows);
+		cols = MIN(ocols, ri->ri_cols);
+		for (r = 0; r < rows; r++) {
+			memcpy(&scr->scr_chars[nbase + r * ri->ri_cols],
+			    &ochars[obase + r * ocols], cols * sizeof(*ochars));
+			memcpy(&scr->scr_attrs[nbase + r * ri->ri_cols],
+			    &oattrs[obase + r * ocols], cols * sizeof(*oattrs));
+		}
+		free(oattrs, M_DEVBUF);
+		vcons_set_ops(vd, scr);
+		vcons_unlock(scr);
+	}
+	if (vd->active != NULL)
+		vcons_redraw_screen(vd->active);
+#ifdef VCONS_DRAW_INTR
+	callout_schedule(&vdp->intr, mstohz(33));
+#endif
+}
+
 static int
 vcons_load_font(void *v, void *cookie, struct wsdisplay_font *f)
 {
@@ -605,37 +709,7 @@ vcons_load_font(void *v, void *cookie, struct wsdisplay_font *f)
 	/* allocate new buffers */
 	vcons_alloc_buffers(vd, scr);
 
-	/* save the potentially changed ri_ops */
-	vdp->eraserows = ri->ri_ops.eraserows;
-	vdp->erasecols = ri->ri_ops.erasecols;
-	scr->putchar   = ri->ri_ops.putchar;
-	vdp->cursor    = ri->ri_ops.cursor;
-
-	if (scr->scr_flags & VCONS_NO_COPYCOLS) {
-		vdp->copycols  = vcons_copycols_noread;
-	} else {
-		vdp->copycols = ri->ri_ops.copycols;
-	}
-
-	if (scr->scr_flags & VCONS_NO_COPYROWS) {
-		vdp->copyrows  = vcons_copyrows_noread;
-	} else {
-		vdp->copyrows = ri->ri_ops.copyrows;
-	}
-
-	if (scr->scr_flags & VCONS_NO_CURSOR) {
-		vdp->cursor  = vcons_cursor_noread;
-	} else {
-		vdp->cursor = ri->ri_ops.cursor;
-	}
-
-	/* and put our wrappers back */
-	ri->ri_ops.eraserows = vcons_eraserows;
-	ri->ri_ops.erasecols = vcons_erasecols;
-	ri->ri_ops.putchar   = vcons_putchar;
-	ri->ri_ops.cursor    = vcons_cursor;
-	ri->ri_ops.copycols  = vcons_copycols;
-	ri->ri_ops.copyrows  = vcons_copyrows;
+	vcons_set_ops(vd, scr);
 	vcons_unlock(vd->active);
 
 	/*
