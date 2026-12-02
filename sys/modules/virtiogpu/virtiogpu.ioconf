@@ -1,0 +1,10 @@
+#	$NetBSD$
+
+ioconf virtiogpu
+
+include "conf/files"
+include "dev/pci/files.pci"
+
+pseudo-root	virtio*
+
+virtiogpu*	at virtio?

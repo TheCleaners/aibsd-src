@@ -210,6 +210,8 @@
 ./@MODULEDIR@/viadrm/viadrm.kmod		base-obsolete		obsolete
 ./@MODULEDIR@/viadrmums				base-obsolete		obsolete
 ./@MODULEDIR@/viadrmums/viadrmums.kmod		base-obsolete		obsolete
+./@MODULEDIR@/virtiogpu				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/virtiogpu/virtiogpu.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/vmt				modules-base-kernel	kmod
 ./@MODULEDIR@/vmt/vmt.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/wbsio				modules-base-kernel	kmod

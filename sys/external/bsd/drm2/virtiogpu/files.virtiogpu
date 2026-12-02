@@ -1,0 +1,44 @@
+#	$NetBSD$
+
+# virtiogpu: Linux's virtio-gpu driver (dist/drm/virtio), for QEMU's
+# virtio-gpu and virtio-vga, under virtio(4) through the compat layer's
+# virtio bridge.  virtgpu_vram.c (host-visible memory) is GPL only, so the
+# driver is built only with MKDRM_GPL / without drm_no_gpl.
+
+define	linux_virtio
+file	external/bsd/drm2/linux/linux_virtio.c		linux_virtio
+file	external/bsd/drm2/linux/linux_virtio_netbsd.c	linux_virtio
+
+device	virtiogpu: drmkms, drmfbbus, linux_virtio
+attach	virtiogpu at virtio
+makeoptions	virtiogpu	"CPPFLAGS.virtiogpu"+="${CPPFLAGS.drmkms}"
+makeoptions	virtiogpu	"CPPFLAGS.virtiogpu"+="-DKBUILD_MODNAME_ID=virtiogpu"
+
+file	external/bsd/drm2/virtiogpu/virtiogpu_netbsd.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_debugfs.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_display.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_drv.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_fence.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_gem.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_ioctl.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_kms.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_object.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_plane.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_prime.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_submit.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_vq.c	virtiogpu & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/virtio/virtgpu_vram.c	virtiogpu & !drm_no_gpl	# GPL only
+#file	external/bsd/drm2/dist/drm/virtio/virtgpu_trace_points.c	# Linux tracepoints
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_debugfs.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_display.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_fence.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_gem.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_ioctl.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_kms.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_object.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_plane.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_prime.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_submit.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_vq.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	virtiogpu	"CWARNFLAGS.virtgpu_vram.c"+="${DRM_LINUX_CWARNFLAGS}"

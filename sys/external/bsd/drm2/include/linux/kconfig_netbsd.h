@@ -70,6 +70,8 @@
 #define	CONFIG_DRM_SUBALLOC_HELPER		1
 #define	CONFIG_DRM_TTM				1
 #define	CONFIG_DRM_TTM_HELPER			1
+#define	CONFIG_DRM_VIRTIO_GPU			1
+#define	CONFIG_DRM_VIRTIO_GPU_KMS		1
 
 /*
  * The rest of the kernel, as far as DRM asks.  Not CONFIG_ACPI yet,

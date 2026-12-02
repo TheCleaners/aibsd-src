@@ -373,6 +373,7 @@ SUBDIR+=	viac7temp
 SUBDIR+=	amdgpu
 .if ${MKDRM_GPL:Uyes} != "no"
 SUBDIR+=	bochsdrm	# GPL only
+SUBDIR+=	virtiogpu	# GPL only (virtgpu_vram.c)
 .endif
 SUBDIR+=	drmkms
 SUBDIR+=	drmkms_linux
