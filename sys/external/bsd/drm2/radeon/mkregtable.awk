@@ -40,6 +40,20 @@ function lo(x, n) {
 	return (x % 2^n)
 }
 
+# The value of a hexadecimal literal: POSIX awk does not convert "0x..."
+# strings to numbers (older awks did, through strtod).
+function hex(s,    i, c, v) {
+	sub("^0[xX]", "", s)
+	v = 0
+	for (i = 1; i <= length(s); i++) {
+		c = index("0123456789abcdef", tolower(substr(s, i, 1)))
+		if (c == 0)
+			break
+		v = v * 16 + (c - 1)
+	}
+	return v
+}
+
 function rcsid(s) {
 	sub("^\\$", "", s)
 	sub("\\$$", "", s)
@@ -53,7 +67,7 @@ BEGIN {
 
 state == "INITIAL" {
 	gpu = $1
-	maxreg = lastreg = $2
+	maxreg = lastreg = hex($2)
 	state = "REGS"
 	noffsets = 0
 }
@@ -63,9 +77,9 @@ $1 ~ /0x[0-9a-fA-F]/ &&
 $2 ~ /[_a-zA-Z0-9]*/ {
 	if (!seen[$1]) {
 		seen[$1] = 1
-		offset[noffsets++] = $1
-		if ($1 > maxreg)
-			maxreg = $1
+		offset[noffsets++] = hex($1)
+		if (hex($1) > maxreg)
+			maxreg = hex($1)
 	}
 }
 
