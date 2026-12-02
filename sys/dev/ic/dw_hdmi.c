@@ -48,8 +48,10 @@ __KERNEL_RCSID(0, "$NetBSD: dw_hdmi.c,v 1.12 2024/02/09 16:56:23 skrll Exp $");
 #include <dev/audio/audio_dai.h>
 
 #include <drm/drm_atomic_state_helper.h>
+#include <drm/drm_bsddev.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_probe_helper.h>
@@ -618,7 +620,8 @@ static const struct drm_connector_helper_funcs dwhdmi_connector_helper_funcs = {
 };
 
 static int
-dwhdmi_bridge_attach(struct drm_bridge *bridge)
+dwhdmi_bridge_attach(struct drm_bridge *bridge, struct drm_encoder *encoder,
+    enum drm_bridge_attach_flags flags)
 {
 	struct dwhdmi_softc * const sc = bridge->driver_private;
 	struct dwhdmi_connector *dwhdmi_connector = &sc->sc_connector;
@@ -643,7 +646,8 @@ dwhdmi_bridge_attach(struct drm_bridge *bridge)
 }
 
 static void
-dwhdmi_bridge_enable(struct drm_bridge *bridge)
+dwhdmi_bridge_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 	struct dwhdmi_softc * const sc = bridge->driver_private;
 
@@ -661,12 +665,14 @@ dwhdmi_bridge_enable(struct drm_bridge *bridge)
 }
 
 static void
-dwhdmi_bridge_pre_enable(struct drm_bridge *bridge)
+dwhdmi_bridge_pre_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-dwhdmi_bridge_disable(struct drm_bridge *bridge)
+dwhdmi_bridge_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 	struct dwhdmi_softc * const sc = bridge->driver_private;
 
@@ -677,7 +683,8 @@ dwhdmi_bridge_disable(struct drm_bridge *bridge)
 }
 
 static void
-dwhdmi_bridge_post_disable(struct drm_bridge *bridge)
+dwhdmi_bridge_post_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
@@ -703,10 +710,10 @@ dwhdmi_bridge_mode_fixup(struct drm_bridge *bridge,
 
 static const struct drm_bridge_funcs dwhdmi_bridge_funcs = {
 	.attach = dwhdmi_bridge_attach,
-	.enable = dwhdmi_bridge_enable,
-	.pre_enable = dwhdmi_bridge_pre_enable,
-	.disable = dwhdmi_bridge_disable,
-	.post_disable = dwhdmi_bridge_post_disable,
+	.atomic_enable = dwhdmi_bridge_enable,
+	.atomic_pre_enable = dwhdmi_bridge_pre_enable,
+	.atomic_disable = dwhdmi_bridge_disable,
+	.atomic_post_disable = dwhdmi_bridge_post_disable,
 	.mode_set = dwhdmi_bridge_mode_set,
 	.mode_fixup = dwhdmi_bridge_mode_fixup,
 };
@@ -897,11 +904,13 @@ dwhdmi_bind(struct dwhdmi_softc *sc, struct drm_encoder *encoder)
 {
 	int error;
 
-	sc->sc_bridge.driver_private = sc;
-	sc->sc_bridge.funcs = &dwhdmi_bridge_funcs;
-	sc->sc_bridge.encoder = encoder;
+	sc->sc_bridge = drm_bridge_alloc_bsddev(&sc->sc_ldev, sc->sc_dev,
+	    &dwhdmi_bridge_funcs, sc);
+	if (sc->sc_bridge == NULL)
+		return ENOMEM;
 
-	error = drm_bridge_attach(encoder, &sc->sc_bridge, NULL);
+	drm_bridge_add(sc->sc_bridge);
+	error = drm_bridge_attach(encoder, sc->sc_bridge, NULL, 0);
 	if (error != 0)
 		return EIO;
 

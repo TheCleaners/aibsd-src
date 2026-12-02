@@ -42,6 +42,7 @@ __KERNEL_RCSID(0, "$NetBSD: hdmi_connector.c,v 1.4 2021/12/19 11:01:10 riastradh
 
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_probe_helper.h>
@@ -104,8 +105,9 @@ static const struct drm_connector_funcs dispcon_hdmi_connector_funcs = {
 	.destroy = dispcon_hdmi_connector_destroy,
 };
 
-static int
-dispcon_hdmi_connector_mode_valid(struct drm_connector *connector, struct drm_display_mode *mode)
+static enum drm_mode_status
+dispcon_hdmi_connector_mode_valid(struct drm_connector *connector,
+    const struct drm_display_mode *mode)
 {
 	return MODE_OK;
 }

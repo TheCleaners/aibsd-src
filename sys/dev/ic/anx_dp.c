@@ -44,9 +44,11 @@ __KERNEL_RCSID(0, "$NetBSD: anx_dp.c,v 1.6 2023/12/11 13:28:15 mlelstv Exp $");
 #endif
 
 #include <drm/drm_atomic_state_helper.h>
+#include <drm/drm_bsddev.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
-#include <drm/drm_dp_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
+#include <drm/display/drm_dp_helper.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 
@@ -385,7 +387,8 @@ static const struct drm_connector_helper_funcs anxdp_connector_helper_funcs = {
 };
 
 static int
-anxdp_bridge_attach(struct drm_bridge *bridge)
+anxdp_bridge_attach(struct drm_bridge *bridge, struct drm_encoder *encoder,
+    enum drm_bridge_attach_flags flags)
 {
 	struct anxdp_softc * const sc = bridge->driver_private;
 	struct anxdp_connector *anxdp_connector = &sc->sc_connector;
@@ -485,7 +488,7 @@ again:
 		device_printf(sc->sc_dev, "cr fail\n");
 		return;
 	}
-	drm_dp_link_train_clock_recovery_delay(sc->sc_dpcd);
+	drm_dp_link_train_clock_recovery_delay(&sc->sc_dpaux, sc->sc_dpcd);
 	if (DP_LINK_STATUS_SIZE !=
 	    drm_dp_dpcd_read_link_status(&sc->sc_dpaux, link_status)) {
 		return;
@@ -530,7 +533,7 @@ again:
 		device_printf(sc->sc_dev, "eq fail\n");
 		return;
 	}
-	drm_dp_link_train_channel_eq_delay(sc->sc_dpcd);
+	drm_dp_link_train_channel_eq_delay(&sc->sc_dpaux, sc->sc_dpcd);
 	if (DP_LINK_STATUS_SIZE !=
 	    drm_dp_dpcd_read_link_status(&sc->sc_dpaux, link_status)) {
 		return;
@@ -686,7 +689,8 @@ anxdp_bringup(struct anxdp_softc * const sc)
 }
 
 static void
-anxdp_bridge_enable(struct drm_bridge *bridge)
+anxdp_bridge_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 	struct anxdp_softc * const sc = bridge->driver_private;
 	uint32_t val;
@@ -731,17 +735,20 @@ anxdp_bridge_enable(struct drm_bridge *bridge)
 }
 
 static void
-anxdp_bridge_pre_enable(struct drm_bridge *bridge)
+anxdp_bridge_pre_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-anxdp_bridge_disable(struct drm_bridge *bridge)
+anxdp_bridge_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-anxdp_bridge_post_disable(struct drm_bridge *bridge)
+anxdp_bridge_post_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
@@ -764,10 +771,10 @@ anxdp_bridge_mode_fixup(struct drm_bridge *bridge,
 
 static const struct drm_bridge_funcs anxdp_bridge_funcs = {
 	.attach = anxdp_bridge_attach,
-	.enable = anxdp_bridge_enable,
-	.pre_enable = anxdp_bridge_pre_enable,
-	.disable = anxdp_bridge_disable,
-	.post_disable = anxdp_bridge_post_disable,
+	.atomic_enable = anxdp_bridge_enable,
+	.atomic_pre_enable = anxdp_bridge_pre_enable,
+	.atomic_disable = anxdp_bridge_disable,
+	.atomic_post_disable = anxdp_bridge_post_disable,
 	.mode_set = anxdp_bridge_mode_set,
 	.mode_fixup = anxdp_bridge_mode_fixup,
 };
@@ -1039,7 +1046,11 @@ anxdp_attach(struct anxdp_softc *sc)
 
 	sc->sc_dpaux.name = "DP Aux";
 	sc->sc_dpaux.transfer = anxdp_dp_aux_transfer;
-	sc->sc_dpaux.dev = sc->sc_dev;
+	/* DRM's AUX code takes a Linux device, for its i2c adapter.  */
+	sc->sc_ldev = linux_device_bsddev_create(sc->sc_dev, NULL);
+	if (sc->sc_ldev == NULL)
+		return ENOMEM;
+	sc->sc_dpaux.dev = sc->sc_ldev;
 	if (drm_dp_aux_register(&sc->sc_dpaux) != 0) {
 		device_printf(sc->sc_dev, "registering DP Aux failed\n");
 	}
@@ -1056,10 +1067,13 @@ anxdp_bind(struct anxdp_softc *sc, struct drm_encoder *encoder)
 
 	sc->sc_connector.encoder = encoder;
 
-	sc->sc_bridge.driver_private = sc;
-	sc->sc_bridge.funcs = &anxdp_bridge_funcs;
+	sc->sc_bridge = drm_bridge_alloc_bsddev(&sc->sc_ldev, sc->sc_dev,
+	    &anxdp_bridge_funcs, sc);
+	if (sc->sc_bridge == NULL)
+		return ENOMEM;
 
-	error = drm_bridge_attach(encoder, &sc->sc_bridge, NULL);
+	drm_bridge_add(sc->sc_bridge);
+	error = drm_bridge_attach(encoder, sc->sc_bridge, NULL, 0);
 	if (error)
 		return EIO;
 

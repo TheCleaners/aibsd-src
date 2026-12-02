@@ -48,9 +48,11 @@ __KERNEL_RCSID(0, "$NetBSD: anxedp.c,v 1.10 2026/04/19 10:54:32 jmcneill Exp $")
 #include <dev/fdt/fdtvar.h>
 
 #include <drm/drm_atomic_state_helper.h>
+#include <drm/drm_bsddev.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_probe_helper.h>
@@ -89,7 +91,8 @@ struct anxedp_softc {
 	int			sc_phandle;
 
 	struct anxedp_connector sc_connector;
-	struct drm_bridge	sc_bridge;
+	struct drm_bridge	*sc_bridge;
+	struct device		*sc_ldev;	/* Linux device for DRM */
 
 	struct fdt_device_ports	sc_ports;
 	struct drm_display_mode	sc_curmode;
@@ -263,7 +266,8 @@ static const struct drm_connector_helper_funcs anxedp_connector_helper_funcs = {
 };
 
 static int
-anxedp_bridge_attach(struct drm_bridge *bridge)
+anxedp_bridge_attach(struct drm_bridge *bridge, struct drm_encoder *encoder,
+    enum drm_bridge_attach_flags flags)
 {
 	struct anxedp_softc * const sc = bridge->driver_private;
 	struct anxedp_connector *anxedp_connector = &sc->sc_connector;
@@ -288,22 +292,26 @@ anxedp_bridge_attach(struct drm_bridge *bridge)
 }
 
 static void
-anxedp_bridge_enable(struct drm_bridge *bridge)
+anxedp_bridge_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-anxedp_bridge_pre_enable(struct drm_bridge *bridge)
+anxedp_bridge_pre_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-anxedp_bridge_disable(struct drm_bridge *bridge)
+anxedp_bridge_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-anxedp_bridge_post_disable(struct drm_bridge *bridge)
+anxedp_bridge_post_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
@@ -326,10 +334,10 @@ anxedp_bridge_mode_fixup(struct drm_bridge *bridge,
 
 static const struct drm_bridge_funcs anxedp_bridge_funcs = {
 	.attach = anxedp_bridge_attach,
-	.enable = anxedp_bridge_enable,
-	.pre_enable = anxedp_bridge_pre_enable,
-	.disable = anxedp_bridge_disable,
-	.post_disable = anxedp_bridge_post_disable,
+	.atomic_enable = anxedp_bridge_enable,
+	.atomic_pre_enable = anxedp_bridge_pre_enable,
+	.atomic_disable = anxedp_bridge_disable,
+	.atomic_post_disable = anxedp_bridge_post_disable,
 	.mode_set = anxedp_bridge_mode_set,
 	.mode_fixup = anxedp_bridge_mode_fixup,
 };
@@ -368,10 +376,13 @@ anxedp_ep_activate(device_t dev, struct fdt_endpoint *ep, bool activate)
 	sc->sc_connector.base.connector_type = DRM_MODE_CONNECTOR_eDP;
 	sc->sc_connector.encoder = encoder;
 
-	sc->sc_bridge.driver_private = sc;
-	sc->sc_bridge.funcs = &anxedp_bridge_funcs;
+	sc->sc_bridge = drm_bridge_alloc_bsddev(&sc->sc_ldev, sc->sc_dev,
+	    &anxedp_bridge_funcs, sc);
+	if (sc->sc_bridge == NULL)
+		return ENOMEM;
 
-	error = drm_bridge_attach(encoder, &sc->sc_bridge, NULL);
+	drm_bridge_add(sc->sc_bridge);
+	error = drm_bridge_attach(encoder, sc->sc_bridge, NULL, 0);
 	if (error != 0)
 		return EIO;
 
@@ -383,7 +394,7 @@ anxedp_ep_get_data(device_t dev, struct fdt_endpoint *ep)
 {
 	struct anxedp_softc * const sc = device_private(dev);
 
-	return &sc->sc_bridge;
+	return sc->sc_bridge;
 }
 
 static int

@@ -35,7 +35,7 @@
 
 #include <drm/drm_bridge.h>
 #include <drm/drm_connector.h>
-#include <drm/drm_dp_helper.h>
+#include <drm/display/drm_dp_helper.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_panel.h>
 #include <drm/drm_probe_helper.h>
@@ -65,7 +65,8 @@ struct anxdp_softc {
 
 #endif
 	struct anxdp_connector	sc_connector;
-	struct drm_bridge	sc_bridge;
+	struct drm_bridge	*sc_bridge;
+	struct device		*sc_ldev;	/* Linux device for DRM */
 	struct drm_dp_aux       sc_dpaux;
 	struct drm_panel	*sc_panel;
 	uint8_t			sc_dpcd[DP_RECEIVER_CAP_SIZE];

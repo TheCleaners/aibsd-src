@@ -50,8 +50,10 @@ __KERNEL_RCSID(0, "$NetBSD: tda19988.c,v 1.9 2025/09/17 13:42:43 thorpej Exp $")
 #include <dev/videomode/edidvar.h>
 
 #include <drm/drm_bridge.h>
+#include <drm/drm_bsddev.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_probe_helper.h>
@@ -269,7 +271,8 @@ struct tda19988_softc {
 	uint32_t		sc_edid_len;
 	bool			sc_edid_valid;
 
-	struct drm_bridge	sc_bridge;
+	struct drm_bridge	*sc_bridge;
+	struct device		*sc_ldev;	/* Linux device for DRM */
 	struct tda19988_connector sc_connector;
 
 	struct fdt_device_ports	sc_ports;
@@ -754,7 +757,8 @@ static const struct drm_connector_helper_funcs tda19988_connector_helper_funcs =
 };
 
 static int
-tda19988_bridge_attach(struct drm_bridge *bridge)
+tda19988_bridge_attach(struct drm_bridge *bridge, struct drm_encoder *encoder,
+    enum drm_bridge_attach_flags flags)
 {
 	struct tda19988_softc *sc = bridge->driver_private;
 	struct tda19988_connector *tda_connector = &sc->sc_connector;
@@ -779,7 +783,8 @@ tda19988_bridge_attach(struct drm_bridge *bridge)
 }
 
 static void
-tda19988_bridge_enable(struct drm_bridge *bridge)
+tda19988_bridge_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 	struct tda19988_softc * const sc = bridge->driver_private;
 
@@ -787,12 +792,14 @@ tda19988_bridge_enable(struct drm_bridge *bridge)
 }
 
 static void
-tda19988_bridge_pre_enable(struct drm_bridge *bridge)
+tda19988_bridge_pre_enable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
 static void
-tda19988_bridge_disable(struct drm_bridge *bridge)
+tda19988_bridge_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 	struct tda19988_softc * const sc = bridge->driver_private;
 
@@ -800,7 +807,8 @@ tda19988_bridge_disable(struct drm_bridge *bridge)
 }
 
 static void
-tda19988_bridge_post_disable(struct drm_bridge *bridge)
+tda19988_bridge_post_disable(struct drm_bridge *bridge,
+    struct drm_atomic_commit *state)
 {
 }
 
@@ -825,10 +833,10 @@ tda19988_bridge_mode_fixup(struct drm_bridge *bridge,
 
 static const struct drm_bridge_funcs tda19988_bridge_funcs = {
 	.attach = tda19988_bridge_attach,
-	.enable = tda19988_bridge_enable,
-	.pre_enable = tda19988_bridge_pre_enable,
-	.disable = tda19988_bridge_disable,
-	.post_disable = tda19988_bridge_post_disable,
+	.atomic_enable = tda19988_bridge_enable,
+	.atomic_pre_enable = tda19988_bridge_pre_enable,
+	.atomic_disable = tda19988_bridge_disable,
+	.atomic_post_disable = tda19988_bridge_post_disable,
 	.mode_set = tda19988_bridge_mode_set,
 	.mode_fixup = tda19988_bridge_mode_fixup,
 };
@@ -859,10 +867,13 @@ tda19988_ep_activate(device_t dev, struct fdt_endpoint *ep, bool activate)
 	if (encoder == NULL)
 		return EINVAL;
 
-	sc->sc_bridge.driver_private = sc;
-	sc->sc_bridge.funcs = &tda19988_bridge_funcs;
-	sc->sc_bridge.encoder = encoder;
-	error = drm_bridge_attach(encoder, &sc->sc_bridge, NULL);
+	sc->sc_bridge = drm_bridge_alloc_bsddev(&sc->sc_ldev, sc->sc_dev,
+	    &tda19988_bridge_funcs, sc);
+	if (sc->sc_bridge == NULL)
+		return ENOMEM;
+
+	drm_bridge_add(sc->sc_bridge);
+	error = drm_bridge_attach(encoder, sc->sc_bridge, NULL, 0);
 	if (error)
 		return EIO;
 
@@ -874,7 +885,7 @@ tda19988_ep_get_data(device_t dev, struct fdt_endpoint *ep)
 {
 	struct tda19988_softc *sc = device_private(dev);
 
-	return &sc->sc_bridge;
+	return sc->sc_bridge;
 }
 
 static void

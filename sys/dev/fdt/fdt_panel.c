@@ -40,6 +40,8 @@ __KERNEL_RCSID(0, "$NetBSD: fdt_panel.c,v 1.6 2021/12/19 11:01:10 riastradh Exp 
 
 #include <dev/i2c/ddcvar.h>
 
+#include <drm/drm_bsddev.h>
+#include <drm/drm_connector.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_panel.h>
@@ -52,13 +54,21 @@ static const struct device_compatible_entry compat_data[] = {
 
 struct panel_fdt_softc {
 	device_t			sc_dev;
+	struct device			*sc_ldev;	/* Linux device for DRM */
 	struct fdt_device_ports		sc_ports;
-	struct drm_panel		sc_panel;
+	struct drm_panel		*sc_panel;
 	struct fdtbus_gpio_pin *	sc_enable;
 	struct fdtbus_regulator *	sc_regulator;
 };
 
-#define	to_panel_fdt(x)	container_of(x, struct panel_fdt_softc, sc_panel)
+/* The panel, as DRM allocates it (drm_panel_alloc_bsddev).  */
+struct panel_fdt_panel {
+	struct drm_panel		base;
+	struct panel_fdt_softc		*sc;
+};
+
+#define	to_panel_fdt(x)							\
+	(container_of(x, struct panel_fdt_panel, base)->sc)
 
 static int
 panel_fdt_enable(struct drm_panel * panel)
@@ -120,7 +130,7 @@ panel_fdt_ep_get_data(device_t dev, struct fdt_endpoint *ep)
 {
 	struct panel_fdt_softc * const sc = device_private(dev);
 
-	return &sc->sc_panel;
+	return sc->sc_panel;
 }
 
 static int
@@ -137,6 +147,7 @@ panel_fdt_attach(device_t parent, device_t self, void *aux)
 	struct panel_fdt_softc * const sc = device_private(self);
 	struct fdt_attach_args * const faa = aux;
 	const int phandle = faa->faa_phandle;
+	struct panel_fdt_panel *panel;
 
 	aprint_naive("\n");
 	aprint_normal(": panel\n");
@@ -154,14 +165,20 @@ panel_fdt_attach(device_t parent, device_t self, void *aux)
 	sc->sc_enable = fdtbus_gpio_acquire_index(phandle,
 	    "enable-gpios", 0, GPIO_PIN_OUTPUT);
 
+	panel = drm_panel_alloc_bsddev(&sc->sc_ldev, self, sizeof(*panel),
+	    offsetof(struct panel_fdt_panel, base), &panel_fdt_funcs,
+	    DRM_MODE_CONNECTOR_DPI);
+	if (panel == NULL) {
+		aprint_error_dev(self, "couldn't allocate DRM panel\n");
+		return;
+	}
+	panel->sc = sc;
+	sc->sc_panel = &panel->base;
+	drm_panel_add(sc->sc_panel);
+
 	sc->sc_ports.dp_ep_activate = panel_fdt_ep_activate;
 	sc->sc_ports.dp_ep_get_data = panel_fdt_ep_get_data;
 	fdt_ports_register(&sc->sc_ports, self, phandle, EP_DRM_PANEL);
-
-	drm_panel_init(&sc->sc_panel, self, &panel_fdt_funcs, DRM_MODE_CONNECTOR_DPI);
-	sc->sc_panel.funcs = &panel_fdt_funcs;
-
-	drm_panel_add(&sc->sc_panel);
 }
 
 CFATTACH_DECL_NEW(panel_fdt, sizeof(struct panel_fdt_softc),

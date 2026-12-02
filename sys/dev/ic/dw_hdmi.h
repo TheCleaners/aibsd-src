@@ -83,7 +83,8 @@ struct dwhdmi_softc {
 	uint8_t			sc_swvol;
 
 	struct dwhdmi_connector	sc_connector;
-	struct drm_bridge	sc_bridge;
+	struct drm_bridge	*sc_bridge;
+	struct device		*sc_ldev;	/* Linux device for DRM */
 
 	struct drm_display_mode	sc_curmode;
 
