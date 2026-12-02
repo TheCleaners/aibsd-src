@@ -1,4 +1,4 @@
-/*	$NetBSD: linux_sync_file.c,v 1.3 2024/04/28 15:35:39 riastradh Exp $	*/
+/*	$NetBSD: linux_sync_file.c,v 1.4 2026/12/01 06:51:50 riastradh Exp $	*/
 
 /*-
  * Copyright (c) 2020 The NetBSD Foundation, Inc.
@@ -28,7 +28,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux_sync_file.c,v 1.3 2024/04/28 15:35:39 riastradh Exp $");
+__KERNEL_RCSID(0, "$NetBSD: linux_sync_file.c,v 1.4 2026/12/01 06:51:50 riastradh Exp $");
 
 #include <sys/event.h>
 #include <sys/fcntl.h>
@@ -240,7 +240,7 @@ sync_file_get_fence(int fd)
 {
 	struct file *file;
 	struct sync_file *sf;
-	struct dma_fence *fence;
+	struct dma_fence *fence = NULL;
 
 	if ((file = fget(fd)) == NULL)
 		return NULL;
