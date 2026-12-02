@@ -139,17 +139,14 @@ attach	tegracec at fdt with tegra_cec
 file	arch/arm/nvidia/tegra_cec.c		tegra_cec
 
 # Display
-define	tegrafbbus { }
-device	tegradrm: fdt_clock, fdt_gpio, fdt_i2c, fdt_regulator, fdt_reset, drmkms, ddc_read_edid, tegrafbbus
+device	tegradrm: fdt_clock, fdt_gpio, fdt_i2c, fdt_regulator, fdt_reset, drmkms, drmfbbus, ddc_read_edid
 attach	tegradrm at fdt with tegra_drm
 file	arch/arm/nvidia/tegra_drm.c		tegra_drm
 file	arch/arm/nvidia/tegra_drm_mode.c	tegra_drm
-file	arch/arm/nvidia/tegra_drm_fb.c		tegra_drm
-
-# Framebuffer console
-device	tegrafb: tegrafbbus, drmfb, wsemuldisplaydev
-attach	tegrafb at tegrafbbus with tegra_fb
-file	arch/arm/nvidia/tegra_fb.c		tegra_fb
+makeoptions	tegra_drm	"CPPFLAGS.tegra_drm"+="${CPPFLAGS.drmkms}"
+# They compile DRM's GEM DMA headers, which want Linux's warning profile.
+makeoptions	tegra_drm	"CWARNFLAGS.tegra_drm.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	tegra_drm	"CWARNFLAGS.tegra_drm_mode.c"+="${DRM_LINUX_CWARNFLAGS}"
 
 # GPU
 attach	nouveau at fdt with tegra_nouveau: fdt_clock, fdt_reset

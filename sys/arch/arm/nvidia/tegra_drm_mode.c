@@ -29,14 +29,23 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: tegra_drm_mode.c,v 1.21 2021/12/19 12:44:14 riastradh Exp $");
 
-#include <drm/drm_crtc.h>
-#include <drm/drm_crtc_helper.h>
-#include <drm/drm_drv.h>
-#include <drm/drm_edid.h>
-#include <drm/drm_plane_helper.h>
-#include <drm/drm_probe_helper.h>
-#include <drm/drm_vblank.h>
+/*
+ * Mode setting for the Tegra K1 display (see tegra_drm.c): per display
+ * controller a CRTC, a primary plane (window A) and a cursor plane; the
+ * HDMI transmitter as an encoder and connector.  Atomic: the CRTC's
+ * timings are set with the mode (mode_set_nofb), the transmitter is
+ * programmed next (the encoder's atomic_mode_set), the controller is
+ * started last (atomic_enable); planes are written in between and take
+ * effect at the next frame (the controller's ACT_REQ latches).
+ */
 
+#include <sys/param.h>
+#include <sys/bus.h>
+#include <sys/device.h>
+#include <sys/intr.h>
+#include <sys/systm.h>
+
+#include <dev/i2c/i2cvar.h>
 #include <dev/i2c/ddcvar.h>
 
 #include <arm/nvidia/tegra_reg.h>
@@ -49,109 +58,26 @@ __KERNEL_RCSID(0, "$NetBSD: tegra_drm_mode.c,v 1.21 2021/12/19 12:44:14 riastrad
 
 #include <dev/fdt/fdtvar.h>
 
-#include <external/bsd/drm2/dist/drm/drm_internal.h>
+#include <linux/dma-mapping.h>
+#include <linux/hdmi.h>
 
-static struct drm_framebuffer *tegra_fb_create(struct drm_device *,
-    struct drm_file *, const struct drm_mode_fb_cmd2 *);
+#include <drm/drm_atomic.h>
+#include <drm/drm_atomic_helper.h>
+#include <drm/drm_edid.h>
+#include <drm/drm_fb_dma_helper.h>
+#include <drm/drm_fourcc.h>
+#include <drm/drm_framebuffer.h>
+#include <drm/drm_gem_dma_helper.h>
+#include <drm/drm_gem_framebuffer_helper.h>
+#include <drm/drm_mode_config.h>
+#include <drm/drm_modeset_helper_vtables.h>
+#include <drm/drm_probe_helper.h>
+#include <drm/drm_vblank.h>
 
 static const struct drm_mode_config_funcs tegra_mode_config_funcs = {
-	.fb_create = tegra_fb_create
-};
-
-static int	tegra_framebuffer_create_handle(struct drm_framebuffer *,
-		    struct drm_file *, unsigned int *);
-static void	tegra_framebuffer_destroy(struct drm_framebuffer *);
-
-static const struct drm_framebuffer_funcs tegra_framebuffer_funcs = {
-	.create_handle = tegra_framebuffer_create_handle,
-	.destroy = tegra_framebuffer_destroy
-};
-
-static int	tegra_crtc_init(struct drm_device *, int);
-static void	tegra_crtc_destroy(struct drm_crtc *);
-static int	tegra_crtc_cursor_set(struct drm_crtc *, struct drm_file *,
-		    uint32_t, uint32_t, uint32_t);
-static int	tegra_crtc_cursor_move(struct drm_crtc *, int, int);
-static int	tegra_crtc_intr(void *);
-
-static const struct drm_crtc_funcs tegra_crtc_funcs = {
-	.cursor_set = tegra_crtc_cursor_set,
-	.cursor_move = tegra_crtc_cursor_move,
-	.set_config = drm_crtc_helper_set_config,
-	.destroy = tegra_crtc_destroy
-};
-
-static void	tegra_crtc_dpms(struct drm_crtc *, int);
-static bool	tegra_crtc_mode_fixup(struct drm_crtc *,
-		    const struct drm_display_mode *,
-		    struct drm_display_mode *);
-static int	tegra_crtc_mode_set(struct drm_crtc *,
-		    struct drm_display_mode *, struct drm_display_mode *,
-		    int, int, struct drm_framebuffer *);
-static int	tegra_crtc_mode_set_base(struct drm_crtc *,
-		    int, int, struct drm_framebuffer *);
-static int	tegra_crtc_mode_set_base_atomic(struct drm_crtc *,
-		    struct drm_framebuffer *, int, int, enum mode_set_atomic);
-static void	tegra_crtc_disable(struct drm_crtc *);
-static void	tegra_crtc_prepare(struct drm_crtc *);
-static void	tegra_crtc_commit(struct drm_crtc *);
-
-static int	tegra_crtc_do_set_base(struct drm_crtc *,
-		    struct drm_framebuffer *, int, int, int);
-
-static const struct drm_crtc_helper_funcs tegra_crtc_helper_funcs = {
-	.dpms = tegra_crtc_dpms,
-	.mode_fixup = tegra_crtc_mode_fixup,
-	.mode_set = tegra_crtc_mode_set,
-	.mode_set_base = tegra_crtc_mode_set_base,
-	.mode_set_base_atomic = tegra_crtc_mode_set_base_atomic,
-	.disable = tegra_crtc_disable,
-	.prepare = tegra_crtc_prepare,
-	.commit = tegra_crtc_commit
-};
-
-static int	tegra_encoder_init(struct drm_device *);
-static void	tegra_encoder_destroy(struct drm_encoder *);
-
-static const struct drm_encoder_funcs tegra_encoder_funcs = {
-	.destroy = tegra_encoder_destroy
-};
-
-static void	tegra_encoder_dpms(struct drm_encoder *, int);
-static bool	tegra_encoder_mode_fixup(struct drm_encoder *,
-		    const struct drm_display_mode *, struct drm_display_mode *);
-static void	tegra_encoder_mode_set(struct drm_encoder *,
-		    struct drm_display_mode *, struct drm_display_mode *);
-static void	tegra_encoder_prepare(struct drm_encoder *);
-static void	tegra_encoder_commit(struct drm_encoder *);
-
-static const struct drm_encoder_helper_funcs tegra_encoder_helper_funcs = {
-	.dpms = tegra_encoder_dpms,
-	.mode_fixup = tegra_encoder_mode_fixup,
-	.prepare = tegra_encoder_prepare,
-	.commit = tegra_encoder_commit,
-	.mode_set = tegra_encoder_mode_set
-};
-
-static int	tegra_connector_init(struct drm_device *, struct drm_encoder *);
-static void	tegra_connector_destroy(struct drm_connector *);
-static enum drm_connector_status tegra_connector_detect(struct drm_connector *,
-		    bool);
-
-static const struct drm_connector_funcs tegra_connector_funcs = {
-	.dpms = drm_helper_connector_dpms,
-	.detect = tegra_connector_detect,
-	.fill_modes = drm_helper_probe_single_connector_modes,
-	.destroy = tegra_connector_destroy
-};
-
-static int	tegra_connector_mode_valid(struct drm_connector *,
-		    struct drm_display_mode *);
-static int	tegra_connector_get_modes(struct drm_connector *);
-
-static const struct drm_connector_helper_funcs tegra_connector_helper_funcs = {
-	.mode_valid = tegra_connector_mode_valid,
-	.get_modes = tegra_connector_get_modes,
+	.fb_create = drm_gem_fb_create,
+	.atomic_check = drm_atomic_helper_check,
+	.atomic_commit = drm_atomic_helper_commit,
 };
 
 static const struct tegra_hdmi_tmds_config {
@@ -178,246 +104,185 @@ static const struct tegra_hdmi_tmds_config {
 	  0x00000000, 0x17171717, 0x800036bb, 0x40400f20 },
 };
 
-int
-tegra_drm_mode_init(struct drm_device *ddev)
+/* Latch the controller's pending register writes at the next frame.  */
+static void
+tegra_dc_commit(struct tegra_crtc *tegra_crtc, uint32_t update, uint32_t act)
 {
-	int error;
 
-	drm_mode_config_init(ddev);
-	ddev->mode_config.min_width = 0;
-	ddev->mode_config.min_height = 0;
-	ddev->mode_config.max_width = 4096;
-	ddev->mode_config.max_height = 2160;
-	ddev->mode_config.funcs = &tegra_mode_config_funcs;
-
-	error = tegra_crtc_init(ddev, 0);
-	if (error)
-		return error;
-
-	error = tegra_crtc_init(ddev, 1);
-	if (error)
-		return error;
-
-	error = tegra_encoder_init(ddev);
-	if (error)
-		return error;
-
-	error = drm_vblank_init(ddev, 2);
-	if (error)
-		return error;
-
-	return 0;
+	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG, update);
+	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG, act);
 }
 
-int
-tegra_drm_framebuffer_init(struct drm_device *ddev,
-    struct tegra_framebuffer *fb)
-{
-	return drm_framebuffer_init(ddev, &fb->base, &tegra_framebuffer_funcs);
-}
+/* Primary plane: window A.  */
 
-static struct drm_framebuffer *
-tegra_fb_create(struct drm_device *ddev, struct drm_file *file,
-    const struct drm_mode_fb_cmd2 *cmd)
-{
-	struct tegra_framebuffer *fb;
-	struct drm_gem_object *gem_obj;
-	int error;
+static const uint32_t tegra_primary_formats[] = {
+	DRM_FORMAT_XRGB8888,
+	DRM_FORMAT_ARGB8888,
+};
 
-	if (cmd->flags)
-		return NULL;
-	if (cmd->pixel_format != DRM_FORMAT_ARGB8888 &&
-	    cmd->pixel_format != DRM_FORMAT_XRGB8888) {
-		return NULL;
-	}
-
-	gem_obj = drm_gem_object_lookup(file, cmd->handles[0]);
-	if (gem_obj == NULL)
-		return NULL;
-
-	fb = kmem_zalloc(sizeof(*fb), KM_SLEEP);
-	drm_helper_mode_fill_fb_struct(ddev, &fb->base, cmd);
-	fb->obj = to_drm_gem_cma_obj(gem_obj);
-
-	error = tegra_drm_framebuffer_init(ddev, fb);
-	if (error)
-		goto dealloc;
-
-	return &fb->base;
-
-	drm_framebuffer_cleanup(&fb->base);
-dealloc:
-	kmem_free(fb, sizeof(*fb));
-	drm_gem_object_put_unlocked(gem_obj);
-
-	return NULL;
-}
+static const uint64_t tegra_modifiers[] = {
+	DRM_FORMAT_MOD_LINEAR,
+	DRM_FORMAT_MOD_INVALID
+};
 
 static int
-tegra_framebuffer_create_handle(struct drm_framebuffer *fb,
-    struct drm_file *file, unsigned int *handle)
+tegra_primary_atomic_check(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	struct tegra_framebuffer *tegra_fb = to_tegra_framebuffer(fb);
+	struct drm_plane_state *state =
+	    drm_atomic_get_new_plane_state(commit, plane);
+	struct drm_crtc_state *crtc_state;
 
-	return drm_gem_handle_create(file, &tegra_fb->obj->base, handle);
+	if (state->crtc == NULL)
+		return 0;
+
+	crtc_state = drm_atomic_get_new_crtc_state(commit, state->crtc);
+	if (IS_ERR(crtc_state))
+		return PTR_ERR(crtc_state);
+
+	/* No scaling: the window's DDA is programmed for 1:1.  */
+	return drm_atomic_helper_check_plane_state(state, crtc_state,
+	    DRM_PLANE_NO_SCALING, DRM_PLANE_NO_SCALING, false, true);
 }
 
 static void
-tegra_framebuffer_destroy(struct drm_framebuffer *fb)
+tegra_primary_atomic_update(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	struct tegra_framebuffer *tegra_fb = to_tegra_framebuffer(fb);
+	struct tegra_crtc *tegra_crtc = container_of(plane, struct tegra_crtc,
+	    primary);
+	struct drm_plane_state *state = plane->state;
+	struct drm_framebuffer *fb = state->fb;
+	const u_int w = drm_rect_width(&state->dst);
+	const u_int h = drm_rect_height(&state->dst);
 
-	drm_framebuffer_cleanup(fb);
-	drm_gem_object_put_unlocked(&tegra_fb->obj->base);
-	kmem_free(tegra_fb, sizeof(*tegra_fb));
+	/* The address at the source rectangle's top left.  */
+	const uint64_t paddr = drm_fb_dma_get_gem_addr(fb, state, 0);
+
+	/* Window A's registers.  */
+	DC_WRITE(tegra_crtc, DC_CMD_DISPLAY_WINDOW_HEADER_REG,
+	    DC_CMD_DISPLAY_WINDOW_HEADER_WINDOW_A_SELECT);
+
+	DC_WRITE(tegra_crtc, DC_WINC_A_COLOR_DEPTH_REG,
+	    __SHIFTIN(DC_WINC_A_COLOR_DEPTH_DEPTH_T_A8R8G8B8,
+	    DC_WINC_A_COLOR_DEPTH_DEPTH));
+	DC_WRITE(tegra_crtc, DC_WINC_A_BYTE_SWAP_REG,
+	    __SHIFTIN(DC_WINC_A_BYTE_SWAP_SWAP_NOSWAP,
+	    DC_WINC_A_BYTE_SWAP_SWAP));
+
+	/* Initial DDA: unscaled */
+	DC_WRITE(tegra_crtc, DC_WINC_A_H_INITIAL_DDA_REG, 0);
+	DC_WRITE(tegra_crtc, DC_WINC_A_V_INITIAL_DDA_REG, 0);
+	DC_WRITE(tegra_crtc, DC_WINC_A_DDA_INCREMENT_REG, 0x10001000);
+
+	/* Window position, size, stride */
+	DC_WRITE(tegra_crtc, DC_WINC_A_POSITION_REG,
+	    __SHIFTIN(0, DC_WINC_A_POSITION_V) |
+	    __SHIFTIN(0, DC_WINC_A_POSITION_H));
+	DC_WRITE(tegra_crtc, DC_WINC_A_SIZE_REG,
+	    __SHIFTIN(h, DC_WINC_A_SIZE_V) |
+	    __SHIFTIN(w, DC_WINC_A_SIZE_H));
+	DC_WRITE(tegra_crtc, DC_WINC_A_PRESCALED_SIZE_REG,
+	    __SHIFTIN(h, DC_WINC_A_PRESCALED_SIZE_V) |
+	    __SHIFTIN(w * fb->format->cpp[0], DC_WINC_A_PRESCALED_SIZE_H));
+	DC_WRITE(tegra_crtc, DC_WINC_A_LINE_STRIDE_REG,
+	    __SHIFTIN(fb->pitches[0], DC_WINC_A_LINE_STRIDE_LINE_STRIDE));
+
+	/* Framebuffer start address; the offsets are in it already.  */
+	DC_WRITE(tegra_crtc, DC_WINBUF_A_START_ADDR_HI_REG, (paddr >> 32) & 3);
+	DC_WRITE(tegra_crtc, DC_WINBUF_A_START_ADDR_REG, paddr & 0xffffffff);
+	DC_WRITE(tegra_crtc, DC_WINBUF_A_ADDR_H_OFFSET_REG, 0);
+	DC_WRITE(tegra_crtc, DC_WINBUF_A_ADDR_V_OFFSET_REG, 0);
+
+	DC_WRITE(tegra_crtc, DC_WINBUF_A_SURFACE_KIND_REG,
+	    __SHIFTIN(DC_WINBUF_A_SURFACE_KIND_SURFACE_KIND_PITCH,
+	    DC_WINBUF_A_SURFACE_KIND_SURFACE_KIND));
+
+	DC_WRITE(tegra_crtc, DC_WINC_A_WIN_OPTIONS_REG,
+	    DC_WINC_A_WIN_OPTIONS_WIN_ENABLE);
+
+	tegra_dc_commit(tegra_crtc, DC_CMD_STATE_CONTROL_WIN_A_UPDATE,
+	    DC_CMD_STATE_CONTROL_WIN_A_ACT_REQ);
 }
 
-static int
-tegra_crtc_init(struct drm_device *ddev, int index)
+static void
+tegra_primary_atomic_disable(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	struct tegra_drm_softc * const sc = tegra_drm_private(ddev);
-	struct tegra_crtc *crtc;
-	bus_addr_t offset;
-	bus_size_t size;
-	u_int intr;
+	struct tegra_crtc *tegra_crtc = container_of(plane, struct tegra_crtc,
+	    primary);
+
+	DC_WRITE(tegra_crtc, DC_CMD_DISPLAY_WINDOW_HEADER_REG,
+	    DC_CMD_DISPLAY_WINDOW_HEADER_WINDOW_A_SELECT);
+	DC_SET_CLEAR(tegra_crtc, DC_WINC_A_WIN_OPTIONS_REG,
+	    0, DC_WINC_A_WIN_OPTIONS_WIN_ENABLE);
+	tegra_dc_commit(tegra_crtc, DC_CMD_STATE_CONTROL_WIN_A_UPDATE,
+	    DC_CMD_STATE_CONTROL_WIN_A_ACT_REQ);
+}
+
+static const struct drm_plane_helper_funcs tegra_primary_helper_funcs = {
+	.atomic_check = tegra_primary_atomic_check,
+	.atomic_update = tegra_primary_atomic_update,
+	.atomic_disable = tegra_primary_atomic_disable,
+};
+
+/*
+ * Cursor plane.  The controller reads a square RGBA image of 32 to 256
+ * pixels; DRM's cursors (and the legacy cursor ioctls) are ARGB, so the
+ * image is converted into a buffer of the CRTC's.
+ */
+
+static const uint32_t tegra_cursor_formats[] = {
+	DRM_FORMAT_ARGB8888,
+};
+
+static int
+tegra_cursor_atomic_check(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
+{
+	struct drm_plane_state *state =
+	    drm_atomic_get_new_plane_state(commit, plane);
+	struct drm_crtc_state *crtc_state;
+	u_int w, h;
 	int error;
 
-	if (sc->sc_clk_dc[index] == NULL ||
-	    sc->sc_clk_hdmi_parent == NULL ||
-	    sc->sc_rst_dc[index] == NULL) {
-		DRM_ERROR("no clocks configured for crtc %d\n", index);
-		return -EIO;
-	}
+	if (state->crtc == NULL)
+		return 0;
 
-	switch (index) {
-	case 0:
-		offset = TEGRA_GHOST_BASE + TEGRA_DISPLAYA_OFFSET;
-		size = TEGRA_DISPLAYA_SIZE;
-		intr = TEGRA_INTR_DISPLAYA;
-		break;
-	case 1:
-		offset = TEGRA_GHOST_BASE + TEGRA_DISPLAYB_OFFSET;
-		size = TEGRA_DISPLAYB_SIZE;
-		intr = TEGRA_INTR_DISPLAYB;
-		break;
-	default:
+	crtc_state = drm_atomic_get_new_crtc_state(commit, state->crtc);
+	if (IS_ERR(crtc_state))
+		return PTR_ERR(crtc_state);
+
+	error = drm_atomic_helper_check_plane_state(state, crtc_state,
+	    DRM_PLANE_NO_SCALING, DRM_PLANE_NO_SCALING, true, true);
+	if (error || !state->visible)
+		return error;
+
+	w = state->crtc_w;
+	h = state->crtc_h;
+	if (w != h || (w != 32 && w != 64 && w != 128 && w != 256))
 		return -EINVAL;
-	}
-
-	crtc = kmem_zalloc(sizeof(*crtc), KM_SLEEP);
-	crtc->index = index;
-	crtc->bst = sc->sc_bst;
-	error = bus_space_map(crtc->bst, offset, size, 0, &crtc->bsh);
-	if (error) {
-		kmem_free(crtc, sizeof(*crtc));
-		return -error;
-	}
-	crtc->size = size;
-	crtc->intr = intr;
-	crtc->ih = intr_establish_xname(intr, IPL_VM, IST_LEVEL | IST_MPSAFE,
-	    tegra_crtc_intr, crtc, device_xname(sc->sc_dev)); /* XXX */
-	if (crtc->ih == NULL) {
-		DRM_ERROR("failed to establish interrupt for crtc %d\n", index);
-	}
-	const size_t cursor_size = 256 * 256 * 4;
-	crtc->cursor_obj = drm_gem_cma_create(ddev, cursor_size);
-	if (crtc->cursor_obj == NULL) {
-		kmem_free(crtc, sizeof(*crtc));
-		return -ENOMEM;
-	}
-
-	/* Enter reset */
-	fdtbus_reset_assert(sc->sc_rst_dc[index]);
-
-	/* Turn on power to display partition */
-	const u_int pmc_partid = index == 0 ? PMC_PARTID_DIS : PMC_PARTID_DISB;
-	tegra_pmc_power(pmc_partid, true);
-	tegra_pmc_remove_clamping(pmc_partid);
-
-	/* Set parent clock to the HDMI parent (ignoring DC parent in DT!) */
-	error = clk_set_parent(sc->sc_clk_dc[index],
-	    sc->sc_clk_hdmi_parent);
-	if (error) {
-		DRM_ERROR("failed to set crtc %d clock parent: %d\n",
-		    index, error);
-		return -error;
-	}
-
-	/* Enable DC clock */
-	error = clk_enable(sc->sc_clk_dc[index]);
-	if (error) {
-		DRM_ERROR("failed to enable crtc %d clock: %d\n", index, error);
-		return -error;
-	}
-
-	/* Leave reset */
-	fdtbus_reset_deassert(sc->sc_rst_dc[index]);
-
-	crtc->clk_parent = sc->sc_clk_hdmi_parent;
-
-	DC_WRITE(crtc, DC_CMD_INT_ENABLE_REG, DC_CMD_INT_V_BLANK);
-
-	drm_crtc_init(ddev, &crtc->base, &tegra_crtc_funcs);
-	drm_crtc_helper_add(&crtc->base, &tegra_crtc_helper_funcs);
+	if (state->src_x != 0 || state->src_y != 0)
+		return -EINVAL;
 
 	return 0;
 }
 
-static int
-tegra_crtc_cursor_set(struct drm_crtc *crtc, struct drm_file *file_priv,
-    uint32_t handle, uint32_t width, uint32_t height)
+static void
+tegra_cursor_atomic_update(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-	struct drm_gem_object *gem_obj = NULL;
-	struct drm_gem_cma_object *obj;
-	uint32_t cfg, opt;
-	int error;
-
-	if (tegra_crtc->enabled == false)
-		return 0;
-
-	if (handle == 0) {
-		/* hide cursor */
-		opt = DC_READ(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG);
-		if ((opt & DC_DISP_DISP_WIN_OPTIONS_CURSOR_ENABLE) != 0) {
-			opt &= ~DC_DISP_DISP_WIN_OPTIONS_CURSOR_ENABLE;
-			DC_WRITE(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG, opt);
-			/* Commit settings */
-			DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-			    DC_CMD_STATE_CONTROL_GENERAL_UPDATE);
-			DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-			    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ);
-		}
-		error = 0;
-		goto done;
-	}
-
-	if ((width != height) ||
-	    (width != 32 && width != 64 && width != 128 && width != 256)) {
-		DRM_ERROR("Cursor dimension %ux%u not supported\n",
-		    width, height);
-		error = -EINVAL;
-		goto done;
-	}
-
-	gem_obj = drm_gem_object_lookup(file_priv, handle);
-	if (gem_obj == NULL) {
-		DRM_ERROR("Cannot find cursor object %#x for crtc %d\n",
-		    handle, tegra_crtc->index);
-		error = -ENOENT;
-		goto done;
-	}
-	obj = to_drm_gem_cma_obj(gem_obj);
-
-	if (obj->base.size < width * height * 4) {
-		DRM_ERROR("Cursor buffer is too small\n");
-		error = -ENOMEM;
-		goto done;
-	}
+	struct tegra_crtc *tegra_crtc = container_of(plane, struct tegra_crtc,
+	    cursor);
+	struct drm_plane_state *state = plane->state;
+	struct drm_framebuffer *fb = state->fb;
+	struct drm_gem_dma_object *obj = drm_fb_dma_get_gem_obj(fb, 0);
+	const u_int size = state->crtc_w;
+	uint32_t cfg, x, y;
 
 	cfg = __SHIFTIN(DC_DISP_CURSOR_START_ADDR_CLIPPING_DISPLAY,
 			DC_DISP_CURSOR_START_ADDR_CLIPPING);
-	switch (width) {
+	switch (size) {
 	case 32:
 		cfg |= __SHIFTIN(DC_DISP_CURSOR_START_ADDR_SIZE_32,
 				 DC_DISP_CURSOR_START_ADDR_SIZE);
@@ -436,24 +301,25 @@ tegra_crtc_cursor_set(struct drm_crtc *crtc, struct drm_file *file_priv,
 		break;
 	}
 
-	/* copy cursor (argb -> rgba) */
-	struct drm_gem_cma_object *cursor_obj = tegra_crtc->cursor_obj;
-	uint32_t off, *cp = obj->vaddr, *crtc_cp = cursor_obj->vaddr;
-	for (off = 0; off < width * height; off++) {
-		crtc_cp[off] = (cp[off] << 8) | (cp[off] >> 24);
+	/* Copy the image, ARGB to RGBA, row by row (the fb has a pitch).  */
+	const uint8_t *src = (const uint8_t *)obj->vaddr + fb->offsets[0];
+	uint32_t *dst = tegra_crtc->cursor_vaddr;
+	for (y = 0; y < size; y++) {
+		const uint32_t *row = (const uint32_t *)(src +
+		    (size_t)y * fb->pitches[0]);
+		for (x = 0; x < size; x++) {
+			const uint32_t px = row[x];
+			dst[y * size + x] = (px << 8) | (px >> 24);
+		}
 	}
 
-	const uint64_t paddr = cursor_obj->dmasegs[0].ds_addr;
+	const uint64_t paddr = tegra_crtc->cursor_paddr;
 
 	DC_WRITE(tegra_crtc, DC_DISP_CURSOR_START_ADDR_HI_REG,
 	    (paddr >> 32) & 3);
 	cfg |= __SHIFTIN((paddr >> 10) & 0x3fffff,
 			 DC_DISP_CURSOR_START_ADDR_ADDRESS_LO);
-	const uint32_t ocfg =
-	    DC_READ(tegra_crtc, DC_DISP_CURSOR_START_ADDR_REG);
-	if (cfg != ocfg) {
-		DC_WRITE(tegra_crtc, DC_DISP_CURSOR_START_ADDR_REG, cfg);
-	}
+	DC_WRITE(tegra_crtc, DC_DISP_CURSOR_START_ADDR_REG, cfg);
 
 	cfg = DC_READ(tegra_crtc, DC_DISP_BLEND_CURSOR_CONTROL_REG);
 	cfg &= ~DC_DISP_BLEND_CURSOR_CONTROL_DST_BLEND_FACTOR_SEL;
@@ -465,113 +331,71 @@ tegra_crtc_cursor_set(struct drm_crtc *crtc, struct drm_file *file_priv,
 	cfg |= DC_DISP_BLEND_CURSOR_CONTROL_MODE_SEL;
 	DC_WRITE(tegra_crtc, DC_DISP_BLEND_CURSOR_CONTROL_REG, cfg);
 
-	/* set cursor position */
+	/* Position: 14-bit two's complement, so it may start off screen.  */
 	DC_WRITE(tegra_crtc, DC_DISP_CURSOR_POSITION_REG,
-	    __SHIFTIN(tegra_crtc->cursor_x, DC_DISP_CURSOR_POSITION_H) |
-	    __SHIFTIN(tegra_crtc->cursor_y, DC_DISP_CURSOR_POSITION_V));
+	    __SHIFTIN(state->crtc_x & 0x3fff, DC_DISP_CURSOR_POSITION_H) |
+	    __SHIFTIN(state->crtc_y & 0x3fff, DC_DISP_CURSOR_POSITION_V));
 
-	/* Commit settings */
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_CURSOR_UPDATE);
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_CURSOR_ACT_REQ);
+	DC_SET_CLEAR(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG,
+	    DC_DISP_DISP_WIN_OPTIONS_CURSOR_ENABLE, 0);
 
-	/* show cursor */
-	opt = DC_READ(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG);
-	if ((opt & DC_DISP_DISP_WIN_OPTIONS_CURSOR_ENABLE) == 0) {
-		opt |= DC_DISP_DISP_WIN_OPTIONS_CURSOR_ENABLE;
-		DC_WRITE(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG, opt);
-
-		/* Commit settings */
-		DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-		    DC_CMD_STATE_CONTROL_GENERAL_UPDATE);
-		DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-		    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ);
-	}
-
-	error = 0;
-
-done:
-	if (error == 0) {
-		/* Wait for activation request to complete */
-		while (DC_READ(tegra_crtc, DC_CMD_STATE_CONTROL_REG) &
-		    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ)
-			;
-	}
-
-	if (gem_obj) {
-		drm_gem_object_put_unlocked(gem_obj);
-	}
-
-	return error;
-}
-
-static int
-tegra_crtc_cursor_move(struct drm_crtc *crtc, int x, int y)
-{
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-
-	tegra_crtc->cursor_x = x & 0x3fff;
-	tegra_crtc->cursor_y = y & 0x3fff;
-
-	DC_WRITE(tegra_crtc, DC_DISP_CURSOR_POSITION_REG,
-	    __SHIFTIN(x & 0x3fff, DC_DISP_CURSOR_POSITION_H) |
-	    __SHIFTIN(y & 0x3fff, DC_DISP_CURSOR_POSITION_V));
-
-	/* Commit settings */
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_CURSOR_UPDATE);
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_CURSOR_ACT_REQ);
-
-	return 0;
+	tegra_dc_commit(tegra_crtc,
+	    DC_CMD_STATE_CONTROL_CURSOR_UPDATE |
+	    DC_CMD_STATE_CONTROL_GENERAL_UPDATE,
+	    DC_CMD_STATE_CONTROL_CURSOR_ACT_REQ |
+	    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ);
 }
 
 static void
-tegra_crtc_destroy(struct drm_crtc *crtc)
+tegra_cursor_atomic_disable(struct drm_plane *plane,
+    struct drm_atomic_commit *commit)
 {
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-	drm_crtc_cleanup(crtc);
-	if (tegra_crtc->ih) {
-		intr_disestablish(tegra_crtc->ih);
-	}
-	drm_gem_cma_free_object(&tegra_crtc->cursor_obj->base);
-	bus_space_unmap(tegra_crtc->bst, tegra_crtc->bsh, tegra_crtc->size);
-	kmem_free(tegra_crtc, sizeof(*tegra_crtc));
+	struct tegra_crtc *tegra_crtc = container_of(plane, struct tegra_crtc,
+	    cursor);
+
+	DC_SET_CLEAR(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG,
+	    0, DC_DISP_DISP_WIN_OPTIONS_CURSOR_ENABLE);
+	tegra_dc_commit(tegra_crtc, DC_CMD_STATE_CONTROL_GENERAL_UPDATE,
+	    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ);
+}
+
+static const struct drm_plane_helper_funcs tegra_cursor_helper_funcs = {
+	.atomic_check = tegra_cursor_atomic_check,
+	.atomic_update = tegra_cursor_atomic_update,
+	.atomic_disable = tegra_cursor_atomic_disable,
+};
+
+static const struct drm_plane_funcs tegra_plane_funcs = {
+	.update_plane = drm_atomic_helper_update_plane,
+	.disable_plane = drm_atomic_helper_disable_plane,
+	.destroy = drm_plane_cleanup,
+	.reset = drm_atomic_helper_plane_reset,
+	.atomic_duplicate_state = drm_atomic_helper_plane_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_plane_destroy_state,
+};
+
+/* CRTC: a display controller.  */
+
+static int
+tegra_crtc_atomic_check(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
+{
+	struct drm_crtc_state *state = drm_atomic_get_new_crtc_state(commit,
+	    crtc);
+	const bool enabled = state->plane_mask & drm_plane_mask(crtc->primary);
+
+	/* The controller cannot scan out without window A.  */
+	if (enabled != state->enable)
+		return -EINVAL;
+
+	return drm_atomic_add_affected_planes(commit, crtc);
 }
 
 static void
-tegra_crtc_dpms(struct drm_crtc *crtc, int mode)
+tegra_crtc_mode_set_nofb(struct drm_crtc *crtc)
 {
 	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-
-	switch (mode) {
-	case DRM_MODE_DPMS_ON:
-	case DRM_MODE_DPMS_STANDBY:
-	case DRM_MODE_DPMS_SUSPEND:
-		DC_SET_CLEAR(tegra_crtc, DC_WINC_A_WIN_OPTIONS_REG,
-		    DC_WINC_A_WIN_OPTIONS_WIN_ENABLE, 0);
-		break;
-	case DRM_MODE_DPMS_OFF:
-		DC_SET_CLEAR(tegra_crtc, DC_WINC_A_WIN_OPTIONS_REG,
-		    0, DC_WINC_A_WIN_OPTIONS_WIN_ENABLE);
-		break;
-	}
-}
-
-static bool
-tegra_crtc_mode_fixup(struct drm_crtc *crtc,
-    const struct drm_display_mode *mode, struct drm_display_mode *adjusted_mode)
-{
-	return true;
-}
-
-static int
-tegra_crtc_mode_set(struct drm_crtc *crtc, struct drm_display_mode *mode,
-    struct drm_display_mode *adjusted_mode, int x, int y,
-    struct drm_framebuffer *old_fb)
-{
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
+	const struct drm_display_mode *mode = &crtc->state->adjusted_mode;
 	const u_int hspw = mode->crtc_hsync_end - mode->crtc_hsync_start;
 	const u_int hbp = mode->crtc_htotal - mode->crtc_hsync_end;
 	const u_int hfp = mode->crtc_hsync_start - mode->crtc_hdisplay;
@@ -579,41 +403,8 @@ tegra_crtc_mode_set(struct drm_crtc *crtc, struct drm_display_mode *mode,
 	const u_int vbp = mode->crtc_vtotal - mode->crtc_vsync_end;
 	const u_int vfp = mode->crtc_vsync_start - mode->crtc_vdisplay;
 
-	/* Set colour depth to ARGB8888 */
-	DC_WRITE(tegra_crtc, DC_WINC_A_COLOR_DEPTH_REG,
-	    __SHIFTIN(DC_WINC_A_COLOR_DEPTH_DEPTH_T_A8R8G8B8,
-	    DC_WINC_A_COLOR_DEPTH_DEPTH));
-
-	/* Disable byte swapping */
-	DC_WRITE(tegra_crtc, DC_WINC_A_BYTE_SWAP_REG,
-	    __SHIFTIN(DC_WINC_A_BYTE_SWAP_SWAP_NOSWAP,
-	    DC_WINC_A_BYTE_SWAP_SWAP));
-
-	/* Initial DDA */
-	DC_WRITE(tegra_crtc, DC_WINC_A_H_INITIAL_DDA_REG, 0);
-	DC_WRITE(tegra_crtc, DC_WINC_A_V_INITIAL_DDA_REG, 0);
-	DC_WRITE(tegra_crtc, DC_WINC_A_DDA_INCREMENT_REG, 0x10001000);
-
-	/* Window position, size, stride */
-	DC_WRITE(tegra_crtc, DC_WINC_A_POSITION_REG,
-	    __SHIFTIN(0, DC_WINC_A_POSITION_V) |
-	    __SHIFTIN(0, DC_WINC_A_POSITION_H));
-	DC_WRITE(tegra_crtc, DC_WINC_A_SIZE_REG,
-	    __SHIFTIN(mode->crtc_vdisplay, DC_WINC_A_SIZE_V) |
-	    __SHIFTIN(mode->crtc_hdisplay, DC_WINC_A_SIZE_H));
-	DC_WRITE(tegra_crtc, DC_WINC_A_PRESCALED_SIZE_REG,
-	    __SHIFTIN(mode->crtc_vdisplay, DC_WINC_A_PRESCALED_SIZE_V) |
-	    __SHIFTIN(mode->crtc_hdisplay * (TEGRA_DC_DEPTH / 8),
-		      DC_WINC_A_PRESCALED_SIZE_H));
-	DC_WRITE(tegra_crtc, DC_WINC_A_LINE_STRIDE_REG,
-	    __SHIFTIN(mode->crtc_hdisplay * (TEGRA_DC_DEPTH / 8),
-	    DC_WINC_A_LINE_STRIDE_LINE_STRIDE));
-
-	tegra_crtc_do_set_base(crtc, old_fb, x, y, 0);
-
-	/* Enable window A */
-	DC_WRITE(tegra_crtc, DC_WINC_A_WIN_OPTIONS_REG,
-	    DC_WINC_A_WIN_OPTIONS_WIN_ENABLE);
+	/* Access control */
+	DC_WRITE(tegra_crtc, DC_CMD_STATE_ACCESS_REG, 0);
 
 	/* Timing and signal options */
 	DC_WRITE(tegra_crtc, DC_DISP_DISP_TIMING_OPTIONS_REG,
@@ -657,91 +448,20 @@ tegra_crtc_mode_set(struct drm_crtc *crtc, struct drm_display_mode *mode,
 	DC_WRITE(tegra_crtc, DC_DISP_DISP_ACTIVE_REG,
 	    __SHIFTIN(mode->crtc_vdisplay, DC_DISP_DISP_ACTIVE_V) |
 	    __SHIFTIN(mode->crtc_hdisplay, DC_DISP_DISP_ACTIVE_H));
-
-	return 0;
 }
 
-static int
-tegra_crtc_do_set_base(struct drm_crtc *crtc, struct drm_framebuffer *fb,
-    int x, int y, int atomic)
-{
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-	struct tegra_framebuffer *tegra_fb = atomic ?
-	    to_tegra_framebuffer(fb) :
-	    to_tegra_framebuffer(crtc->primary->fb);
-
-	uint64_t paddr = (uint64_t)tegra_fb->obj->dmamap->dm_segs[0].ds_addr;
-
-	/* Framebuffer start address */
-	DC_WRITE(tegra_crtc, DC_WINBUF_A_START_ADDR_HI_REG, (paddr >> 32) & 3);
-	DC_WRITE(tegra_crtc, DC_WINBUF_A_START_ADDR_REG, paddr & 0xffffffff);
-
-	/* Offsets */
-	DC_WRITE(tegra_crtc, DC_WINBUF_A_ADDR_H_OFFSET_REG, x);
-	DC_WRITE(tegra_crtc, DC_WINBUF_A_ADDR_V_OFFSET_REG, y);
-
-	/* Surface kind */
-	DC_WRITE(tegra_crtc, DC_WINBUF_A_SURFACE_KIND_REG,
-	    __SHIFTIN(DC_WINBUF_A_SURFACE_KIND_SURFACE_KIND_PITCH,
-	    DC_WINBUF_A_SURFACE_KIND_SURFACE_KIND));
-
-	return 0;
-}
-
-static int
-tegra_crtc_mode_set_base(struct drm_crtc *crtc, int x, int y,
-    struct drm_framebuffer *old_fb)
-{
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-
-	tegra_crtc_do_set_base(crtc, old_fb, x, y, 0);
-
-	/* Commit settings */
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_WIN_A_UPDATE);
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_WIN_A_ACT_REQ);
-
-	return 0;
-}
-
-static int
-tegra_crtc_mode_set_base_atomic(struct drm_crtc *crtc,
-    struct drm_framebuffer *fb, int x, int y, enum mode_set_atomic state)
-{
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-
-	tegra_crtc_do_set_base(crtc, fb, x, y, 1);
-
-	/* Commit settings */
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_WIN_A_UPDATE);
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
-	    DC_CMD_STATE_CONTROL_WIN_A_ACT_REQ);
-
-	return 0;
-}
+#define	TEGRA_DC_POWER_ALL						\
+	(DC_CMD_DISPLAY_POWER_CONTROL_PM1_ENABLE |			\
+	 DC_CMD_DISPLAY_POWER_CONTROL_PM0_ENABLE |			\
+	 DC_CMD_DISPLAY_POWER_CONTROL_PW4_ENABLE |			\
+	 DC_CMD_DISPLAY_POWER_CONTROL_PW3_ENABLE |			\
+	 DC_CMD_DISPLAY_POWER_CONTROL_PW2_ENABLE |			\
+	 DC_CMD_DISPLAY_POWER_CONTROL_PW1_ENABLE |			\
+	 DC_CMD_DISPLAY_POWER_CONTROL_PW0_ENABLE)
 
 static void
-tegra_crtc_disable(struct drm_crtc *crtc)
-{
-}
-
-static void
-tegra_crtc_prepare(struct drm_crtc *crtc)
-{
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
-
-	/* Access control */
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_ACCESS_REG, 0);
-
-	/* Enable window A programming */
-	DC_WRITE(tegra_crtc, DC_CMD_DISPLAY_WINDOW_HEADER_REG,
-	    DC_CMD_DISPLAY_WINDOW_HEADER_WINDOW_A_SELECT);
-}
-
-static void
-tegra_crtc_commit(struct drm_crtc *crtc)
+tegra_crtc_atomic_enable(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
 {
 	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
 
@@ -752,119 +472,284 @@ tegra_crtc_commit(struct drm_crtc *crtc)
 
 	/* Enable power */
 	DC_SET_CLEAR(tegra_crtc, DC_CMD_DISPLAY_POWER_CONTROL_REG,
-	    DC_CMD_DISPLAY_POWER_CONTROL_PM1_ENABLE |
-	    DC_CMD_DISPLAY_POWER_CONTROL_PM0_ENABLE |
-	    DC_CMD_DISPLAY_POWER_CONTROL_PW4_ENABLE |
-	    DC_CMD_DISPLAY_POWER_CONTROL_PW3_ENABLE |
-	    DC_CMD_DISPLAY_POWER_CONTROL_PW2_ENABLE |
-	    DC_CMD_DISPLAY_POWER_CONTROL_PW1_ENABLE |
-	    DC_CMD_DISPLAY_POWER_CONTROL_PW0_ENABLE,
-	    0);
+	    TEGRA_DC_POWER_ALL, 0);
 
-	/* Commit settings */
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
+	tegra_dc_commit(tegra_crtc,
 	    DC_CMD_STATE_CONTROL_GENERAL_UPDATE |
-	    DC_CMD_STATE_CONTROL_WIN_A_UPDATE);
-	DC_WRITE(tegra_crtc, DC_CMD_STATE_CONTROL_REG,
+	    DC_CMD_STATE_CONTROL_WIN_A_UPDATE,
 	    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ |
 	    DC_CMD_STATE_CONTROL_WIN_A_ACT_REQ);
 
-	tegra_crtc->enabled = true;
+	drm_crtc_vblank_on(crtc);
+}
+
+static void
+tegra_crtc_atomic_disable(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
+{
+	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
+
+	drm_crtc_vblank_off(crtc);
+
+	DC_SET_CLEAR(tegra_crtc, DC_DISP_DISP_WIN_OPTIONS_REG,
+	    0, DC_DISP_DISP_WIN_OPTIONS_HDMI_ENABLE);
+	DC_SET_CLEAR(tegra_crtc, DC_CMD_DISPLAY_POWER_CONTROL_REG,
+	    0, TEGRA_DC_POWER_ALL);
+	DC_WRITE(tegra_crtc, DC_CMD_DISPLAY_COMMAND_REG,
+	    __SHIFTIN(DC_CMD_DISPLAY_COMMAND_DISPLAY_CTRL_MODE_STOP,
+	    DC_CMD_DISPLAY_COMMAND_DISPLAY_CTRL_MODE));
+	tegra_dc_commit(tegra_crtc, DC_CMD_STATE_CONTROL_GENERAL_UPDATE,
+	    DC_CMD_STATE_CONTROL_GENERAL_ACT_REQ);
+
+	/* With vblanks off, a pending event is sent now.  */
+	if (crtc->state->event && !crtc->state->active) {
+		spin_lock_irq(&crtc->dev->event_lock);
+		drm_crtc_send_vblank_event(crtc, crtc->state->event);
+		spin_unlock_irq(&crtc->dev->event_lock);
+		crtc->state->event = NULL;
+	}
+}
+
+static void
+tegra_crtc_atomic_flush(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
+{
+	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
+	struct tegra_drm_softc *sc = tegra_crtc->sc;
+	struct drm_pending_vblank_event *event = crtc->state->event;
+	int ret;
+
+	if (event == NULL)
+		return;
+	crtc->state->event = NULL;
+
+	/*
+	 * Send the event at the next vertical blank, when the registers
+	 * just written take effect (tegra_crtc_intr).  The vblank
+	 * reference is taken first: not under event_lock.
+	 */
+	ret = drm_crtc_vblank_get(crtc);
+	spin_lock_irq(&crtc->dev->event_lock);
+	if (ret != 0) {
+		drm_crtc_send_vblank_event(crtc, event);
+	} else {
+		if (tegra_crtc->event != NULL)	/* XXX leaky; KASSERT? */
+			aprint_error_dev(sc->sc_dev, "unfinished vblank\n");
+		tegra_crtc->event = event;
+	}
+	spin_unlock_irq(&crtc->dev->event_lock);
+}
+
+static const struct drm_crtc_helper_funcs tegra_crtc_helper_funcs = {
+	.atomic_check = tegra_crtc_atomic_check,
+	.mode_set_nofb = tegra_crtc_mode_set_nofb,
+	.atomic_enable = tegra_crtc_atomic_enable,
+	.atomic_disable = tegra_crtc_atomic_disable,
+	.atomic_flush = tegra_crtc_atomic_flush,
+};
+
+static u32
+tegra_crtc_get_vblank_counter(struct drm_crtc *crtc)
+{
+
+	return atomic_load_relaxed(&to_tegra_crtc(crtc)->vbl_received);
 }
 
 static int
-tegra_encoder_init(struct drm_device *ddev)
+tegra_crtc_enable_vblank(struct drm_crtc *crtc)
 {
-	struct tegra_drm_softc * const sc = tegra_drm_private(ddev);
-	struct tegra_encoder *encoder;
+
+	DC_SET_CLEAR(to_tegra_crtc(crtc), DC_CMD_INT_MASK_REG,
+	    DC_CMD_INT_V_BLANK, 0);
+	return 0;
+}
+
+static void
+tegra_crtc_disable_vblank(struct drm_crtc *crtc)
+{
+	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
+
+	DC_SET_CLEAR(tegra_crtc, DC_CMD_INT_MASK_REG, 0, DC_CMD_INT_V_BLANK);
+	DC_WRITE(tegra_crtc, DC_CMD_INT_STATUS_REG, DC_CMD_INT_V_BLANK);
+}
+
+static void
+tegra_crtc_destroy(struct drm_crtc *crtc)
+{
+	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc);
+	struct tegra_drm_softc *sc = tegra_crtc->sc;
+
+	drm_crtc_cleanup(crtc);
+	if (tegra_crtc->ih)
+		intr_disestablish(tegra_crtc->ih);
+	if (tegra_crtc->cursor_vaddr)
+		dma_free_wc(sc->sc_ldev,
+		    TEGRA_CURSOR_MAX * TEGRA_CURSOR_MAX * 4,
+		    tegra_crtc->cursor_vaddr, tegra_crtc->cursor_paddr);
+	bus_space_unmap(tegra_crtc->bst, tegra_crtc->bsh, tegra_crtc->size);
+}
+
+static const struct drm_crtc_funcs tegra_crtc_funcs = {
+	.set_config = drm_atomic_helper_set_config,
+	.destroy = tegra_crtc_destroy,
+	.page_flip = drm_atomic_helper_page_flip,
+	.reset = drm_atomic_helper_crtc_reset,
+	.atomic_duplicate_state = drm_atomic_helper_crtc_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_crtc_destroy_state,
+	.get_vblank_counter = tegra_crtc_get_vblank_counter,
+	.enable_vblank = tegra_crtc_enable_vblank,
+	.disable_vblank = tegra_crtc_disable_vblank,
+};
+
+static int
+tegra_crtc_intr(void *priv)
+{
+	struct tegra_crtc *tegra_crtc = priv;
+	struct drm_crtc *crtc = &tegra_crtc->base;
+	struct drm_device *ddev = crtc->dev;
+
+	const uint32_t status = DC_READ(tegra_crtc, DC_CMD_INT_STATUS_REG);
+
+	if ((status & DC_CMD_INT_V_BLANK) == 0)
+		return 0;
+
+	DC_WRITE(tegra_crtc, DC_CMD_INT_STATUS_REG, DC_CMD_INT_V_BLANK);
+	atomic_inc_32(&tegra_crtc->vbl_received);
+	drm_crtc_handle_vblank(crtc);
+
+	spin_lock(&ddev->event_lock);
+	if (tegra_crtc->event != NULL) {
+		drm_crtc_send_vblank_event(crtc, tegra_crtc->event);
+		tegra_crtc->event = NULL;
+		drm_crtc_vblank_put(crtc);
+	}
+	spin_unlock(&ddev->event_lock);
+
+	return 1;
+}
+
+static int
+tegra_crtc_init(struct tegra_drm_softc *sc, int index)
+{
+	struct drm_device *ddev = sc->sc_ddev;
+	struct tegra_crtc *crtc = &sc->sc_crtc[index];
+	bus_addr_t offset;
+	bus_size_t size;
+	u_int intr;
 	int error;
 
-	if (sc->sc_clk_hdmi == NULL ||
+	if (sc->sc_clk_dc[index] == NULL ||
 	    sc->sc_clk_hdmi_parent == NULL ||
-	    sc->sc_rst_hdmi == NULL) {
-		DRM_ERROR("no clocks configured for hdmi\n");
-		DRM_ERROR("clk: hdmi %p parent %p\n", sc->sc_clk_hdmi, sc->sc_clk_hdmi_parent);
-		DRM_ERROR("rst: hdmi %p\n", sc->sc_rst_hdmi);
+	    sc->sc_rst_dc[index] == NULL) {
+		aprint_error_dev(sc->sc_dev,
+		    "no clocks configured for crtc %d\n", index);
 		return -EIO;
 	}
 
-	const bus_addr_t offset = TEGRA_GHOST_BASE + TEGRA_HDMI_OFFSET;
-	const bus_size_t size = TEGRA_HDMI_SIZE;
-
-	encoder = kmem_zalloc(sizeof(*encoder), KM_SLEEP);
-	encoder->bst = sc->sc_bst;
-	error = bus_space_map(encoder->bst, offset, size, 0, &encoder->bsh);
-	if (error) {
-		kmem_free(encoder, sizeof(*encoder));
-		return -error;
-	}
-	encoder->size = size;
-
-	tegra_pmc_hdmi_enable();
-
-	/* Enable parent PLL */
-	error = clk_set_rate(sc->sc_clk_hdmi_parent, 594000000);
-	if (error) {
-		DRM_ERROR("couldn't set hdmi parent PLL rate: %d\n", error);
-		return -error;
-	}
-	error = clk_enable(sc->sc_clk_hdmi_parent);
-	if (error) {
-		DRM_ERROR("couldn't enable hdmi parent PLL: %d\n", error);
-		return -error;
-	}
-
-	drm_encoder_init(ddev, &encoder->base, &tegra_encoder_funcs,
-	    DRM_MODE_ENCODER_TMDS, NULL);
-	drm_encoder_helper_add(&encoder->base, &tegra_encoder_helper_funcs);
-
-	encoder->base.possible_crtcs = (1 << 0) | (1 << 1);
-
-	return tegra_connector_init(ddev, &encoder->base);
-}
-
-static void
-tegra_encoder_destroy(struct drm_encoder *encoder)
-{
-	struct tegra_encoder *tegra_encoder = to_tegra_encoder(encoder);
-	drm_encoder_cleanup(encoder);
-	kmem_free(tegra_encoder, sizeof(*tegra_encoder));
-}
-
-static void
-tegra_encoder_dpms(struct drm_encoder *encoder, int mode)
-{
-	struct tegra_encoder *tegra_encoder = to_tegra_encoder(encoder);
-
-	if (encoder->crtc == NULL)
-		return;
-
-	switch (mode) {
-	case DRM_MODE_DPMS_ON:
-	case DRM_MODE_DPMS_STANDBY:
-	case DRM_MODE_DPMS_SUSPEND:
-		HDMI_SET_CLEAR(tegra_encoder, HDMI_NV_PDISP_SOR_BLANK_REG,
-		    0, HDMI_NV_PDISP_SOR_BLANK_OVERRIDE);
+	switch (index) {
+	case 0:
+		offset = TEGRA_GHOST_BASE + TEGRA_DISPLAYA_OFFSET;
+		size = TEGRA_DISPLAYA_SIZE;
+		intr = TEGRA_INTR_DISPLAYA;
 		break;
-	case DRM_MODE_DPMS_OFF:
-		HDMI_SET_CLEAR(tegra_encoder, HDMI_NV_PDISP_SOR_BLANK_REG,
-		    HDMI_NV_PDISP_SOR_BLANK_OVERRIDE, 0);
+	case 1:
+		offset = TEGRA_GHOST_BASE + TEGRA_DISPLAYB_OFFSET;
+		size = TEGRA_DISPLAYB_SIZE;
+		intr = TEGRA_INTR_DISPLAYB;
 		break;
+	default:
+		return -EINVAL;
 	}
+
+	crtc->sc = sc;
+	crtc->index = index;
+	crtc->bst = sc->sc_bst;
+	error = bus_space_map(crtc->bst, offset, size, 0, &crtc->bsh);
+	if (error)
+		return -error;
+	crtc->size = size;
+
+	crtc->cursor_vaddr = dma_alloc_wc(sc->sc_ldev,
+	    TEGRA_CURSOR_MAX * TEGRA_CURSOR_MAX * 4, &crtc->cursor_paddr,
+	    GFP_KERNEL);
+	if (crtc->cursor_vaddr == NULL) {
+		bus_space_unmap(crtc->bst, crtc->bsh, crtc->size);
+		return -ENOMEM;
+	}
+
+	/* Enter reset */
+	fdtbus_reset_assert(sc->sc_rst_dc[index]);
+
+	/* Turn on power to display partition */
+	const u_int pmc_partid = index == 0 ? PMC_PARTID_DIS : PMC_PARTID_DISB;
+	tegra_pmc_power(pmc_partid, true);
+	tegra_pmc_remove_clamping(pmc_partid);
+
+	/* Set parent clock to the HDMI parent (ignoring DC parent in DT!) */
+	error = clk_set_parent(sc->sc_clk_dc[index],
+	    sc->sc_clk_hdmi_parent);
+	if (error) {
+		aprint_error_dev(sc->sc_dev,
+		    "failed to set crtc %d clock parent: %d\n", index, error);
+		return -error;
+	}
+
+	/* Enable DC clock */
+	error = clk_enable(sc->sc_clk_dc[index]);
+	if (error) {
+		aprint_error_dev(sc->sc_dev,
+		    "failed to enable crtc %d clock: %d\n", index, error);
+		return -error;
+	}
+
+	/* Leave reset */
+	fdtbus_reset_deassert(sc->sc_rst_dc[index]);
+
+	crtc->clk_parent = sc->sc_clk_hdmi_parent;
+
+	error = drm_universal_plane_init(ddev, &crtc->primary,
+	    __BIT(index), &tegra_plane_funcs,
+	    tegra_primary_formats, __arraycount(tegra_primary_formats),
+	    tegra_modifiers, DRM_PLANE_TYPE_PRIMARY, NULL);
+	if (error)
+		return error;
+	drm_plane_helper_add(&crtc->primary, &tegra_primary_helper_funcs);
+
+	error = drm_universal_plane_init(ddev, &crtc->cursor,
+	    __BIT(index), &tegra_plane_funcs,
+	    tegra_cursor_formats, __arraycount(tegra_cursor_formats),
+	    tegra_modifiers, DRM_PLANE_TYPE_CURSOR, NULL);
+	if (error)
+		return error;
+	drm_plane_helper_add(&crtc->cursor, &tegra_cursor_helper_funcs);
+
+	error = drm_crtc_init_with_planes(ddev, &crtc->base, &crtc->primary,
+	    &crtc->cursor, &tegra_crtc_funcs, NULL);
+	if (error)
+		return error;
+	drm_crtc_helper_add(&crtc->base, &tegra_crtc_helper_funcs);
+
+	DC_WRITE(crtc, DC_CMD_INT_ENABLE_REG, DC_CMD_INT_V_BLANK);
+	crtc->ih = intr_establish_xname(intr, IPL_VM, IST_LEVEL | IST_MPSAFE,
+	    tegra_crtc_intr, crtc, device_xname(sc->sc_dev));
+	if (crtc->ih == NULL) {
+		aprint_error_dev(sc->sc_dev,
+		    "failed to establish interrupt for crtc %d\n", index);
+	}
+
+	return 0;
 }
 
-static bool
-tegra_encoder_mode_fixup(struct drm_encoder *encoder,
-    const struct drm_display_mode *mode, struct drm_display_mode *adjusted_mode)
-{
-	return true;
-}
+/* Encoder: the HDMI transmitter (SOR).  */
+
+static const struct drm_encoder_funcs tegra_encoder_funcs = {
+	.destroy = drm_encoder_cleanup,
+};
 
 static int
 tegra_encoder_hdmi_set_clock(struct drm_encoder *encoder, u_int rate)
 {
-	struct drm_device *ddev = encoder->dev;
-	struct tegra_drm_softc * const sc = tegra_drm_private(ddev);
+	struct tegra_drm_softc * const sc = tegra_drm_private(encoder->dev);
 	int error;
 
 	/* Enter reset */
@@ -873,19 +758,22 @@ tegra_encoder_hdmi_set_clock(struct drm_encoder *encoder, u_int rate)
 	/* Set HDMI parent clock */
 	error = clk_set_parent(sc->sc_clk_hdmi, sc->sc_clk_hdmi_parent);
 	if (error) {
-		DRM_ERROR("couldn't set hdmi parent: %d\n", error);
+		aprint_error_dev(sc->sc_dev, "couldn't set hdmi parent: %d\n",
+		    error);
 		return -error;
 	}
 
 	/* Set dot clock frequency */
 	error = clk_set_rate(sc->sc_clk_hdmi, rate);
 	if (error) {
-		DRM_ERROR("couldn't set hdmi clock: %d\n", error);
+		aprint_error_dev(sc->sc_dev, "couldn't set hdmi clock: %d\n",
+		    error);
 		return -error;
 	}
 	error = clk_enable(sc->sc_clk_hdmi);
 	if (error) {
-		DRM_ERROR("couldn't enable hdmi clock: %d\n", error);
+		aprint_error_dev(sc->sc_dev, "couldn't enable hdmi clock: %d\n",
+		    error);
 		return -error;
 	}
 
@@ -895,29 +783,27 @@ tegra_encoder_hdmi_set_clock(struct drm_encoder *encoder, u_int rate)
 	return 0;
 }
 
+/*
+ * Program the transmitter for the new mode, and route the controller
+ * driving it to it.
+ */
 static void
-tegra_encoder_mode_set(struct drm_encoder *encoder,
-    struct drm_display_mode *mode, struct drm_display_mode *adjusted_mode)
+tegra_encoder_atomic_mode_set(struct drm_encoder *encoder,
+    struct drm_crtc_state *crtc_state, struct drm_connector_state *conn_state)
 {
-	struct drm_device *ddev = encoder->dev;
+	struct tegra_drm_softc * const sc = tegra_drm_private(encoder->dev);
 	struct tegra_encoder *tegra_encoder = to_tegra_encoder(encoder);
-	struct tegra_crtc *tegra_crtc = to_tegra_crtc(encoder->crtc);
-	struct tegra_connector *tegra_connector = NULL;
-	struct drm_connector *connector;
+	struct tegra_crtc *tegra_crtc = to_tegra_crtc(crtc_state->crtc);
+	struct drm_connector *connector = conn_state->connector;
+	struct tegra_connector *tegra_connector =
+	    to_tegra_connector(connector);
+	const struct drm_display_mode *mode = &crtc_state->adjusted_mode;
 	const struct tegra_hdmi_tmds_config *tmds = NULL;
 	uint32_t input_ctrl;
 	int retry;
 	u_int i;
 
 	tegra_encoder_hdmi_set_clock(encoder, mode->crtc_clock * 1000);
-
-	/* find the connector for this encoder */
-	list_for_each_entry(connector, &ddev->mode_config.connector_list, head) {
-		if (connector->encoder == encoder) {
-			tegra_connector = to_tegra_connector(connector);
-			break;
-		}
-	}
 
 	for (i = 0; i < __arraycount(tegra_hdmi_tmds_config); i++) {
 		if (tegra_hdmi_tmds_config[i].dot_clock >= mode->crtc_clock) {
@@ -995,7 +881,7 @@ tegra_encoder_mode_set(struct drm_encoder *encoder,
 		delay(10);
 	}
 	if (retry == 0) {
-		DRM_ERROR("timeout enabling SOR power\n");
+		aprint_error_dev(sc->sc_dev, "timeout enabling SOR power\n");
 	}
 
 	uint32_t state2 =
@@ -1146,65 +1032,82 @@ tegra_encoder_mode_set(struct drm_encoder *encoder,
 }
 
 static void
-tegra_encoder_prepare(struct drm_encoder *encoder)
+tegra_encoder_enable(struct drm_encoder *encoder)
 {
+
+	HDMI_SET_CLEAR(to_tegra_encoder(encoder), HDMI_NV_PDISP_SOR_BLANK_REG,
+	    0, HDMI_NV_PDISP_SOR_BLANK_OVERRIDE);
 }
 
 static void
-tegra_encoder_commit(struct drm_encoder *encoder)
+tegra_encoder_disable(struct drm_encoder *encoder)
 {
+
+	HDMI_SET_CLEAR(to_tegra_encoder(encoder), HDMI_NV_PDISP_SOR_BLANK_REG,
+	    HDMI_NV_PDISP_SOR_BLANK_OVERRIDE, 0);
 }
+
+static const struct drm_encoder_helper_funcs tegra_encoder_helper_funcs = {
+	.atomic_mode_set = tegra_encoder_atomic_mode_set,
+	.enable = tegra_encoder_enable,
+	.disable = tegra_encoder_disable,
+};
 
 static int
-tegra_connector_init(struct drm_device *ddev, struct drm_encoder *encoder)
+tegra_encoder_init(struct tegra_drm_softc *sc)
 {
-	struct tegra_drm_softc * const sc = tegra_drm_private(ddev);
-	struct tegra_connector *connector;
+	struct drm_device *ddev = sc->sc_ddev;
+	struct tegra_encoder *encoder = &sc->sc_encoder;
+	int error;
 
-	connector = kmem_zalloc(sizeof(*connector), KM_SLEEP);
+	if (sc->sc_clk_hdmi == NULL ||
+	    sc->sc_clk_hdmi_parent == NULL ||
+	    sc->sc_rst_hdmi == NULL) {
+		aprint_error_dev(sc->sc_dev, "no clocks configured for hdmi\n");
+		return -EIO;
+	}
 
-	drm_connector_init(ddev, &connector->base, &tegra_connector_funcs,
-	    DRM_MODE_CONNECTOR_HDMIA);
-	drm_connector_helper_add(&connector->base,
-	    &tegra_connector_helper_funcs);
+	const bus_addr_t offset = TEGRA_GHOST_BASE + TEGRA_HDMI_OFFSET;
+	const bus_size_t size = TEGRA_HDMI_SIZE;
 
-	connector->base.interlace_allowed = 0;
-	connector->base.doublescan_allowed = 0;
+	encoder->bst = sc->sc_bst;
+	error = bus_space_map(encoder->bst, offset, size, 0, &encoder->bsh);
+	if (error)
+		return -error;
+	encoder->size = size;
 
-	drm_sysfs_connector_add(&connector->base);
+	tegra_pmc_hdmi_enable();
 
-	connector->base.polled =
-	    DRM_CONNECTOR_POLL_CONNECT | DRM_CONNECTOR_POLL_DISCONNECT;
+	/* Enable parent PLL */
+	error = clk_set_rate(sc->sc_clk_hdmi_parent, 594000000);
+	if (error) {
+		aprint_error_dev(sc->sc_dev,
+		    "couldn't set hdmi parent PLL rate: %d\n", error);
+		return -error;
+	}
+	error = clk_enable(sc->sc_clk_hdmi_parent);
+	if (error) {
+		aprint_error_dev(sc->sc_dev,
+		    "couldn't enable hdmi parent PLL: %d\n", error);
+		return -error;
+	}
 
-	drm_connector_attach_encoder(&connector->base, encoder);
+	encoder->base.possible_crtcs = __BIT(0) | __BIT(1);
+	error = drm_encoder_init(ddev, &encoder->base, &tegra_encoder_funcs,
+	    DRM_MODE_ENCODER_TMDS, NULL);
+	if (error)
+		return error;
+	drm_encoder_helper_add(&encoder->base, &tegra_encoder_helper_funcs);
 
-	connector->hpd = sc->sc_pin_hpd;
-	if (!connector->hpd)
-		DRM_ERROR("failed to find hpd pin for connector\n");
-
-	connector->ddc = sc->sc_ddc;
-	if (!connector->ddc)
-		DRM_ERROR("failed to find ddc device for connector\n");
-
-	return drm_connector_register(&connector->base);
+	return 0;
 }
 
-static void
-tegra_connector_destroy(struct drm_connector *connector)
-{
-	struct tegra_connector *tegra_connector = to_tegra_connector(connector);
-
-	drm_sysfs_connector_remove(connector);
-	drm_connector_cleanup(connector);
-	kmem_free(tegra_connector, sizeof(*tegra_connector));
-}
+/* Connector: HDMI, with hot-plug detection by GPIO and EDID by DDC.  */
 
 static enum drm_connector_status
 tegra_connector_detect(struct drm_connector *connector, bool force)
 {
 	struct tegra_connector *tegra_connector = to_tegra_connector(connector);
-	bool con;
-
 
 	if (!tegra_connector->hpd) {
 		tegra_connector->has_hdmi_sink = false;
@@ -1212,31 +1115,32 @@ tegra_connector_detect(struct drm_connector *connector, bool force)
 		return connector_status_connected;
 	}
 
-	con = fdtbus_gpio_read(tegra_connector->hpd);
-	if (con) {
+	if (fdtbus_gpio_read(tegra_connector->hpd))
 		return connector_status_connected;
-	} else {
-		prop_dictionary_t prop = device_properties(connector->dev->dev);
-		prop_dictionary_remove(prop, "physical-address");
-		tegra_connector->has_hdmi_sink = false;
-		tegra_connector->has_audio = false;
-		return connector_status_disconnected;
-	}
+
+	/* For tegra_cec: no sink, no CEC physical address.  */
+	prop_dictionary_remove(device_properties(tegra_connector->sc->sc_dev),
+	    "physical-address");
+	tegra_connector->has_hdmi_sink = false;
+	tegra_connector->has_audio = false;
+	return connector_status_disconnected;
 }
 
-static int
-tegra_connector_mode_valid(struct drm_connector *connector,
-    struct drm_display_mode *mode)
-{
-	return MODE_OK;
-}
+static const struct drm_connector_funcs tegra_connector_funcs = {
+	.detect = tegra_connector_detect,
+	.fill_modes = drm_helper_probe_single_connector_modes,
+	.destroy = drm_connector_cleanup,
+	.reset = drm_atomic_helper_connector_reset,
+	.atomic_duplicate_state = drm_atomic_helper_connector_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
+};
 
 static int
 tegra_connector_get_modes(struct drm_connector *connector)
 {
 	struct tegra_connector *tegra_connector = to_tegra_connector(connector);
-	struct tegra_drm_softc * const sc = tegra_drm_private(connector->dev);
-	prop_dictionary_t prop = device_properties(connector->dev->dev);
+	struct tegra_drm_softc * const sc = tegra_connector->sc;
+	prop_dictionary_t prop = device_properties(sc->sc_dev);
 	char edid[EDID_LENGTH * 4];
 	struct edid *pedid = NULL;
 	int error, block;
@@ -1270,7 +1174,7 @@ tegra_connector_get_modes(struct drm_connector *connector)
 		error = drm_add_edid_modes(connector, pedid);
 		if (drm_detect_hdmi_monitor(pedid)) {
 			prop_dictionary_set_uint16(prop, "physical-address",
-			    connector->physical_address);
+			    connector->display_info.source_physical_address);
 		}
 		return error;
 	} else {
@@ -1279,72 +1183,78 @@ tegra_connector_get_modes(struct drm_connector *connector)
 	}
 }
 
+static const struct drm_connector_helper_funcs tegra_connector_helper_funcs = {
+	.get_modes = tegra_connector_get_modes,
+};
+
 static int
-tegra_crtc_intr(void *priv)
+tegra_connector_init(struct tegra_drm_softc *sc)
 {
-	struct tegra_crtc *tegra_crtc = priv;
-	struct drm_device *ddev = tegra_crtc->base.dev;
-	struct tegra_drm_softc * const sc = tegra_drm_private(ddev);
-	int rv = 0;
+	struct tegra_connector *connector = &sc->sc_connector;
+	int error;
 
-	const uint32_t status = DC_READ(tegra_crtc, DC_CMD_INT_STATUS_REG);
+	connector->sc = sc;
+	error = drm_connector_init(sc->sc_ddev, &connector->base,
+	    &tegra_connector_funcs, DRM_MODE_CONNECTOR_HDMIA);
+	if (error)
+		return error;
+	drm_connector_helper_add(&connector->base,
+	    &tegra_connector_helper_funcs);
 
-	if (status & DC_CMD_INT_V_BLANK) {
-		DC_WRITE(tegra_crtc, DC_CMD_INT_STATUS_REG, DC_CMD_INT_V_BLANK);
-		atomic_inc_32(&sc->sc_vbl_received[tegra_crtc->index]);
-		drm_handle_vblank(ddev, tegra_crtc->index);
-		rv = 1;
-	}
+	connector->base.interlace_allowed = false;
+	connector->base.doublescan_allowed = false;
+	connector->base.polled =
+	    DRM_CONNECTOR_POLL_CONNECT | DRM_CONNECTOR_POLL_DISCONNECT;
 
-	return rv;
-}
+	connector->hpd = sc->sc_pin_hpd;
+	if (!connector->hpd)
+		aprint_error_dev(sc->sc_dev,
+		    "failed to find hpd pin for connector\n");
+	connector->ddc = sc->sc_ddc;
+	if (!connector->ddc)
+		aprint_error_dev(sc->sc_dev,
+		    "failed to find ddc device for connector\n");
 
-u32
-tegra_drm_get_vblank_counter(struct drm_device *ddev, unsigned int crtc)
-{
-	struct tegra_drm_softc * const sc = tegra_drm_private(ddev);
-
-	if (crtc > 1)
-		return 0;
-
-	return sc->sc_vbl_received[crtc];
+	return drm_connector_attach_encoder(&connector->base,
+	    &sc->sc_encoder.base);
 }
 
 int
-tegra_drm_enable_vblank(struct drm_device *ddev, unsigned int crtc)
+tegra_drm_mode_init(struct tegra_drm_softc *sc)
 {
-	struct tegra_crtc *tegra_crtc = NULL;
-	struct drm_crtc *iter;
+	struct drm_device *ddev = sc->sc_ddev;
+	int error, i;
 
-	list_for_each_entry(iter, &ddev->mode_config.crtc_list, head) {
-		if (to_tegra_crtc(iter)->index == crtc) {
-			tegra_crtc = to_tegra_crtc(iter);
-			break;
-		}
+	error = drmm_mode_config_init(ddev);
+	if (error)
+		return error;
+	ddev->mode_config.min_width = 0;
+	ddev->mode_config.min_height = 0;
+	ddev->mode_config.max_width = 4096;
+	ddev->mode_config.max_height = 2160;
+	ddev->mode_config.cursor_width = TEGRA_CURSOR_MAX;
+	ddev->mode_config.cursor_height = TEGRA_CURSOR_MAX;
+	ddev->mode_config.funcs = &tegra_mode_config_funcs;
+
+	for (i = 0; i < TEGRA_DC_NCRTC; i++) {
+		error = tegra_crtc_init(sc, i);
+		if (error)
+			return error;
 	}
-	if (tegra_crtc == NULL)
-		return -EINVAL;
 
-	DC_SET_CLEAR(tegra_crtc, DC_CMD_INT_MASK_REG, DC_CMD_INT_V_BLANK, 0);
+	error = tegra_encoder_init(sc);
+	if (error)
+		return error;
 
+	error = tegra_connector_init(sc);
+	if (error)
+		return error;
+
+	error = drm_vblank_init(ddev, TEGRA_DC_NCRTC);
+	if (error)
+		return error;
+
+	drm_mode_config_reset(ddev);
+	drm_kms_helper_poll_init(ddev);
 	return 0;
-}
-
-void
-tegra_drm_disable_vblank(struct drm_device *ddev, unsigned int crtc)
-{
-	struct tegra_crtc *tegra_crtc = NULL;
-	struct drm_crtc *iter;
-
-	list_for_each_entry(iter, &ddev->mode_config.crtc_list, head) {
-		if (to_tegra_crtc(iter)->index == crtc) {
-			tegra_crtc = to_tegra_crtc(iter);
-			break;
-		}
-	}
-	if (tegra_crtc == NULL)
-		return;
-
-	DC_SET_CLEAR(tegra_crtc, DC_CMD_INT_MASK_REG, 0, DC_CMD_INT_V_BLANK);
-	DC_WRITE(tegra_crtc, DC_CMD_INT_STATUS_REG, DC_CMD_INT_V_BLANK);
 }

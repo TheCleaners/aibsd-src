@@ -29,81 +29,44 @@
 #ifndef _ARM_TEGRA_DRM_H
 #define _ARM_TEGRA_DRM_H
 
-#include <sys/workqueue.h>
+#include <dev/i2c/i2cvar.h>
 
+#include <drm/drm_connector.h>
+#include <drm/drm_crtc.h>
 #include <drm/drm_encoder.h>
-#include <drm/drm_fb_helper.h>
-#include <drm/drm_gem_cma_helper.h>
-
-#define DRIVER_AUTHOR		"Jared McNeill"
+#include <drm/drm_plane.h>
 
 #define DRIVER_NAME		"tegra"
 #define DRIVER_DESC		"NVIDIA Tegra K1"
-#define DRIVER_DATE		"20151108"
 
-#define DRIVER_MAJOR		0
-#define DRIVER_MINOR		1
+#define DRIVER_MAJOR		1
+#define DRIVER_MINOR		0
 #define DRIVER_PATCHLEVEL	0
 
-struct tegra_framebuffer;
+#define	TEGRA_DC_NCRTC		2
+#define	TEGRA_CURSOR_MAX	256	/* cursor images are square, to 256 */
 
-struct tegra_drm_softc {
-	device_t		sc_dev;
-	struct drm_device	*sc_ddev;
-
-	bus_space_tag_t		sc_bst;
-	bus_dma_tag_t		sc_dmat;
-
-	int			sc_phandle;
-
-	struct lwp			*sc_task_thread;
-	SIMPLEQ_HEAD(, tegra_drm_task)	sc_tasks;
-	struct workqueue		*sc_task_wq;
-
-	bool			sc_dev_registered;
-
-	struct clk		*sc_clk_host1x;
-	struct fdtbus_reset	*sc_rst_host1x;
-
-	struct clk		*sc_clk_dc[2];
-	struct clk		*sc_clk_dc_parent[2];
-	struct fdtbus_reset	*sc_rst_dc[2];
-
-	struct clk		*sc_clk_hdmi;
-	struct clk		*sc_clk_hdmi_parent;
-	struct fdtbus_reset	*sc_rst_hdmi;
-
-	i2c_tag_t		sc_ddc;
-	struct fdtbus_gpio_pin	*sc_pin_hpd;
-
-	bool			sc_force_dvi;
-
-	uint32_t		sc_vbl_received[2];
-};
-
-struct tegra_drmfb_attach_args {
-	struct drm_device	*tfa_drm_dev;
-	struct drm_fb_helper	*tfa_fb_helper;
-	struct drm_fb_helper_surface_size tfa_fb_sizes;
-	bus_space_tag_t		tfa_fb_bst;
-	bus_dma_tag_t		tfa_fb_dmat;
-	uint32_t		tfa_fb_linebytes;
-};
+struct tegra_drm_softc;
 
 struct tegra_crtc {
 	struct drm_crtc		base;
+	struct drm_plane	primary;
+	struct drm_plane	cursor;
+	struct tegra_drm_softc	*sc;
 	bus_space_tag_t		bst;
 	bus_space_handle_t	bsh;
 	bus_size_t		size;
-	int			intr;
 	int			index;
 	void			*ih;
-	bool			enabled;
 	struct clk		*clk_parent;
 
-	struct drm_gem_cma_object	*cursor_obj;
-	int			cursor_x;
-	int			cursor_y;
+	/* The vblank event to send at the next vertical blank.  */
+	struct drm_pending_vblank_event *event;
+	uint32_t		vbl_received;
+
+	/* The hardware reads cursors as RGBA: a converted copy.  */
+	void			*cursor_vaddr;
+	dma_addr_t		cursor_paddr;
 };
 
 struct tegra_encoder {
@@ -115,29 +78,44 @@ struct tegra_encoder {
 
 struct tegra_connector {
 	struct drm_connector	base;
+	struct tegra_drm_softc	*sc;
 	i2c_tag_t		ddc;
-	struct i2c_adapter	*adapter;
 	struct fdtbus_gpio_pin	*hpd;
 
 	bool			has_hdmi_sink;
 	bool			has_audio;
 };
 
-struct tegra_framebuffer {
-	struct drm_framebuffer	base;
-	struct drm_gem_cma_object *obj;
-};
+struct tegra_drm_softc {
+	device_t		sc_dev;
+	struct device		*sc_ldev;	/* Linux device: DRM's parent */
+	struct drm_device	*sc_ddev;
+	bool			sc_dev_registered;
 
-struct tegra_fbdev {
-	struct drm_fb_helper	helper;
-};
+	bus_space_tag_t		sc_bst;
+	bus_dma_tag_t		sc_dmat;
 
-struct tegra_drm_task {
-	union {
-		SIMPLEQ_ENTRY(tegra_drm_task)	queue;
-		struct work			work;
-	}		tdt_u;
-	void		(*tdt_fn)(struct tegra_drm_task *);
+	int			sc_phandle;
+
+	struct clk		*sc_clk_host1x;
+	struct fdtbus_reset	*sc_rst_host1x;
+
+	struct clk		*sc_clk_dc[TEGRA_DC_NCRTC];
+	struct clk		*sc_clk_dc_parent[TEGRA_DC_NCRTC];
+	struct fdtbus_reset	*sc_rst_dc[TEGRA_DC_NCRTC];
+
+	struct clk		*sc_clk_hdmi;
+	struct clk		*sc_clk_hdmi_parent;
+	struct fdtbus_reset	*sc_rst_hdmi;
+
+	i2c_tag_t		sc_ddc;
+	struct fdtbus_gpio_pin	*sc_pin_hpd;
+
+	bool			sc_force_dvi;
+
+	struct tegra_crtc	sc_crtc[TEGRA_DC_NCRTC];
+	struct tegra_encoder	sc_encoder;
+	struct tegra_connector	sc_connector;
 };
 
 #define HDMI_READ(enc, reg)			\
@@ -154,25 +132,12 @@ struct tegra_drm_task {
 #define DC_SET_CLEAR(crtc, reg, set, clr)	\
     tegra_reg_set_clear((crtc)->bst, (crtc)->bsh, (reg), (set), (clr))
 
-#define TEGRA_DC_DEPTH		32
-
-#define tegra_drm_private(ddev)	(ddev)->dev_private
+#define tegra_drm_private(ddev)						\
+	((struct tegra_drm_softc *)(ddev)->dev_private)
 #define to_tegra_crtc(x)	container_of(x, struct tegra_crtc, base)
 #define to_tegra_encoder(x)	container_of(x, struct tegra_encoder, base)
 #define to_tegra_connector(x)	container_of(x, struct tegra_connector, base)
-#define to_tegra_framebuffer(x)	container_of(x, struct tegra_framebuffer, base)
-#define to_tegra_fbdev(x)	container_of(x, struct tegra_fbdev, helper)
 
-int	tegra_drm_mode_init(struct drm_device *);
-int	tegra_drm_fb_init(struct drm_device *);
-u32	tegra_drm_get_vblank_counter(struct drm_device *, unsigned int);
-int	tegra_drm_enable_vblank(struct drm_device *, unsigned int);
-void	tegra_drm_disable_vblank(struct drm_device *, unsigned int);
-int	tegra_drm_framebuffer_init(struct drm_device *,
-	    struct tegra_framebuffer *);
-
-void	tegra_task_init(struct tegra_drm_task *,
-	    void (*)(struct tegra_drm_task *));
-void	tegra_task_schedule(device_t, struct tegra_drm_task *);
+int	tegra_drm_mode_init(struct tegra_drm_softc *);
 
 #endif /* _ARM_TEGRA_DRM_H */

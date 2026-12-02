@@ -29,19 +29,21 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: tegra_drm.c,v 1.16 2022/04/21 21:22:25 andvar Exp $");
 
+/*
+ * The Tegra K1 display: host1x, under which sit two display controllers
+ * (each a CRTC with a primary and a cursor plane, tegra_drm_mode.c) and
+ * the HDMI transmitter (an encoder and its connector).  Buffers are
+ * DRM's DMA GEM objects (one physically contiguous allocation each: the
+ * controllers are used without the SMMU), the console DRM's fbdev
+ * client on them, shown by drmfb(4).
+ */
+
 #include <sys/param.h>
 #include <sys/bus.h>
 #include <sys/device.h>
 #include <sys/intr.h>
 #include <sys/systm.h>
 #include <sys/kernel.h>
-#include <sys/conf.h>
-
-#include <uvm/uvm_extern.h>
-#include <uvm/uvm_device.h>
-
-#include <drm/drm_drv.h>
-#include <drm/drm_encoder.h>
 
 #include <arm/nvidia/tegra_reg.h>
 #include <arm/nvidia/tegra_var.h>
@@ -49,33 +51,27 @@ __KERNEL_RCSID(0, "$NetBSD: tegra_drm.c,v 1.16 2022/04/21 21:22:25 andvar Exp $"
 
 #include <dev/fdt/fdtvar.h>
 
+#include <linux/device.h>
+#include <linux/dma-mapping.h>
+
+#include <drm/clients/drm_client_setup.h>
+#include <drm/drm_drv.h>
+#include <drm/drm_fbdev_dma.h>
+#include <drm/drm_gem_dma_helper.h>
+
 static int	tegra_drm_match(device_t, cfdata_t, void *);
 static void	tegra_drm_attach(device_t, device_t, void *);
 
-static int	tegra_drm_load(struct drm_device *, unsigned long);
-static void	tegra_drm_unload(struct drm_device *);
+DEFINE_DRM_GEM_DMA_FOPS(tegra_drm_fops);
 
-static void	tegra_drm_task_work(struct work *, void *);
+static const struct drm_driver tegra_drm_driver = {
+	.driver_features = DRIVER_MODESET | DRIVER_ATOMIC | DRIVER_GEM,
+	.fops = &tegra_drm_fops,
+	DRM_GEM_DMA_DRIVER_OPS,
+	DRM_FBDEV_DMA_DRIVER_OPS,
 
-static struct drm_driver tegra_drm_driver = {
-	.driver_features = DRIVER_MODESET | DRIVER_GEM,
-	.dev_priv_size = 0,
-	.load = tegra_drm_load,
-	.unload = tegra_drm_unload,
-
-	.gem_free_object = drm_gem_cma_free_object,
-	.mmap_object = drm_gem_or_legacy_mmap_object,
-	.gem_uvm_ops = &drm_gem_cma_uvm_ops,
-
-	.dumb_create = drm_gem_cma_dumb_create,
-
-	.get_vblank_counter = tegra_drm_get_vblank_counter,
-	.enable_vblank = tegra_drm_enable_vblank,
-	.disable_vblank = tegra_drm_disable_vblank,
-
-	.name = DRIVER_NAME,
-	.desc = DRIVER_DESC,
-	.date = DRIVER_DATE,
+	.name = __UNCONST(DRIVER_NAME),	/* char * in DRM 7.3 */
+	.desc = __UNCONST(DRIVER_DESC),
 	.major = DRIVER_MAJOR,
 	.minor = DRIVER_MINOR,
 	.patchlevel = DRIVER_PATCHLEVEL,
@@ -112,7 +108,6 @@ tegra_drm_attach(device_t parent, device_t self, void *aux)
 {
 	struct tegra_drm_softc * const sc = device_private(self);
 	struct fdt_attach_args * const faa = aux;
-	struct drm_driver * const driver = &tegra_drm_driver;
 	prop_dictionary_t prop = device_properties(self);
 	int error, node, hdmi_phandle, ddc_phandle;
 	static const char * const hdmi_supplies[] = {
@@ -125,14 +120,6 @@ tegra_drm_attach(device_t parent, device_t self, void *aux)
 	sc->sc_dmat = faa->faa_dmat;
 	sc->sc_bst = faa->faa_bst;
 	sc->sc_phandle = faa->faa_phandle;
-	sc->sc_task_thread = NULL;
-	SIMPLEQ_INIT(&sc->sc_tasks);
-	if (workqueue_create(&sc->sc_task_wq, "tegradrm",
-	    &tegra_drm_task_work, NULL, PRI_NONE, IPL_NONE, WQ_MPSAFE)) {
-		aprint_error_dev(self, "unable to create workqueue\n");
-		sc->sc_task_wq = NULL;
-		return;
-	}
 
 	aprint_naive("\n");
 	aprint_normal("\n");
@@ -203,108 +190,46 @@ tegra_drm_attach(device_t parent, device_t self, void *aux)
 
 	prop_dictionary_get_bool(prop, "force-dvi", &sc->sc_force_dvi);
 
-	sc->sc_ddev = drm_dev_alloc(driver, sc->sc_dev);
+	/*
+	 * DRM's parent: a Linux device standing for this one, with DMA
+	 * through the bus's tag.  The controllers take 34-bit addresses;
+	 * memory on these boards is below 4GB.
+	 */
+	sc->sc_ldev = linux_device_bsddev_create(self, sc->sc_dmat);
+	if (sc->sc_ldev == NULL ||
+	    dma_coerce_mask_and_coherent(sc->sc_ldev, DMA_BIT_MASK(32)) != 0) {
+		aprint_error_dev(self, "couldn't set up DMA\n");
+		return;
+	}
+
+	sc->sc_ddev = drm_dev_alloc(&tegra_drm_driver, sc->sc_ldev);
 	if (IS_ERR(sc->sc_ddev)) {
 		aprint_error_dev(self, "couldn't allocate DRM device\n");
+		sc->sc_ddev = NULL;
 		return;
 	}
 	sc->sc_ddev->dev_private = sc;
-	sc->sc_ddev->bst = sc->sc_bst;
-	sc->sc_ddev->bus_dmat = sc->sc_dmat;
-	sc->sc_ddev->dmat = sc->sc_ddev->bus_dmat;
-	sc->sc_ddev->dmat_subregion_p = false;
 
-	/*
-	 * Cause any tasks issued synchronously during attach to be
-	 * processed at the end of this function.
-	 */
-	sc->sc_task_thread = curlwp;
-
-	error = -drm_dev_register(sc->sc_ddev, 0);
+	error = tegra_drm_mode_init(sc);
 	if (error) {
-		drm_dev_put(sc->sc_ddev);
-		sc->sc_ddev = NULL;
+		aprint_error_dev(self, "couldn't set up mode setting: %d\n",
+		    error);
+		return;
+	}
+
+	error = drm_dev_register(sc->sc_ddev, 0);
+	if (error) {
 		aprint_error_dev(self, "couldn't register DRM device: %d\n",
 		    error);
-		goto out;
+		return;
 	}
 	sc->sc_dev_registered = true;
 
-	aprint_normal_dev(self, "initialized %s %d.%d.%d %s on minor %d\n",
-	    driver->name, driver->major, driver->minor, driver->patchlevel,
-	    driver->date, sc->sc_ddev->primary->index);
+	aprint_normal_dev(self, "initialized %s %d.%d.%d on minor %d\n",
+	    tegra_drm_driver.name, tegra_drm_driver.major,
+	    tegra_drm_driver.minor, tegra_drm_driver.patchlevel,
+	    sc->sc_ddev->primary->index);
 
-	/*
-	 * Process asynchronous tasks queued synchronously during
-	 * attach.  This will be for display detection to attach a
-	 * framebuffer, so we have the opportunity for a console device
-	 * to attach before autoconf has completed, in time for init(8)
-	 * to find that console without panicking.
-	 */
-	while (!SIMPLEQ_EMPTY(&sc->sc_tasks)) {
-		struct tegra_drm_task *const task =
-		    SIMPLEQ_FIRST(&sc->sc_tasks);
-
-		SIMPLEQ_REMOVE_HEAD(&sc->sc_tasks, tdt_u.queue);
-		(*task->tdt_fn)(task);
-	}
-
-out:	/* Cause any subsequent tasks to be processed by the workqueue.  */
-	atomic_store_relaxed(&sc->sc_task_thread, NULL);
-}
-
-static int
-tegra_drm_load(struct drm_device *ddev, unsigned long flags)
-{
-	int error;
-
-	error = tegra_drm_mode_init(ddev);
-	if (error)
-		goto drmerr;
-
-	error = tegra_drm_fb_init(ddev);
-	if (error)
-		goto drmerr;
-
-	return 0;
-
-drmerr:
-	drm_mode_config_cleanup(ddev);
-
-	return error;
-}
-
-static void
-tegra_drm_unload(struct drm_device *ddev)
-{
-
-	drm_mode_config_cleanup(ddev);
-}
-
-static void
-tegra_drm_task_work(struct work *work, void *cookie)
-{
-	struct tegra_drm_task *task = container_of(work, struct tegra_drm_task,
-	    tdt_u.work);
-
-	(*task->tdt_fn)(task);
-}
-
-void
-tegra_task_init(struct tegra_drm_task *task,
-    void (*fn)(struct tegra_drm_task *))
-{
-
-	task->tdt_fn = fn;
-}
-
-void
-tegra_task_schedule(device_t self, struct tegra_drm_task *task)
-{
-	struct tegra_drm_softc *sc = device_private(self);
-
-	if (atomic_load_relaxed(&sc->sc_task_thread) == curlwp)
-		SIMPLEQ_INSERT_TAIL(&sc->sc_tasks, task, tdt_u.queue);
-	else
-		workqueue_enqueue(sc->sc_task_wq, &task->tdt_u.work, NULL);
+	/* The console: DRM's fbdev client, shown by drmfb(4).  */
+	drm_client_setup(sc->sc_ddev, NULL);
 }

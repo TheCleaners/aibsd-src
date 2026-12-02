@@ -511,7 +511,6 @@ sunxihdmiphy*	at fdt? pass 9		# Allwinner HDMI TX PHY
 sunxilcdc*	at fdt?			# Allwinner DE2 timing controller
 sunximixer*	at fdt?			# Allwinner DE2 mixer
 #tegradrm*	at fdt?			# NVIDIA Tegra Display
-#tegrafb*	at tegrafbbus?
 genfb*		at fdt?			# Simple Framebuffer
 wsdisplay*	at wsemuldisplaydev?
 options 	VCONS_DRAW_INTR

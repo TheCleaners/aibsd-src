@@ -152,7 +152,8 @@ tegra_platform_device_register(device_t self, void *aux)
 {
 	prop_dictionary_t dict = device_properties(self);
 
-	if (device_is_a(self, "tegrafb") &&
+	/* drmfb(4) under tegradrm takes the console from its parent.  */
+	if (device_is_a(self, "tegradrm") &&
 	    match_bootconf_option(boot_args, "console", "fb")) {
 		device_setprop_bool(self, "is_console", true);
 #if NUKBD > 0

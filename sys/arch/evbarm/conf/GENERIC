@@ -529,7 +529,6 @@ hdmicec* 	at hdmicecbus?
 
 # Display
 #tegradrm* 	at fdt?			# NVIDIA Tegra Display
-#tegrafb* 	at tegrafbbus?
 dwhdmi* 	at fdt?			# Designware HDMI TX
 genfb* 		at fdt?			# Simple Framebuffer
 mesonfb* 	at fdt?			# Amlogic Meson Framebuffer
