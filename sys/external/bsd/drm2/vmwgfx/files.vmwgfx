@@ -7,7 +7,7 @@ device	vmwgfx: drmkms, drmkms_pci, drmkms_ttm, vmwgfxfbbus
 attach	vmwgfx at pci
 makeoptions	vmwgfx	"CPPFLAGS.vmwgfx"+="${CPPFLAGS.drmkms}"
 
-device	vmwgfxfb: vmwgfxfbbus, drmfb, drmfb_pci, wsemuldisplaydev
+device	vmwgfxfb: vmwgfxfbbus, genfb, wsemuldisplaydev
 attach	vmwgfxfb at vmwgfxfbbus
 
 # This code comes from the Linux kernel, which assumes signed

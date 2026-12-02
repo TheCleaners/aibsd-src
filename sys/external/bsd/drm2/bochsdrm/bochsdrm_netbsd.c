@@ -43,6 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <dev/pci/pcivar.h>
 
+#include <linux/aperture.h>
 #include <linux/init.h>
 #include <linux/pci.h>
 #include <linux/static_init_netbsd.h>
@@ -111,6 +112,8 @@ bochsdrm_modcmd(modcmd_t cmd, void *arg __unused)
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
+		/* genfb gives the display up (see linux_aperture.c).  */
+		linux_pci_evict_firmware_fb("bochs-drm");
 		error = config_init_component(cfdriver_ioconf_bochsdrm,
 		    cfattach_ioconf_bochsdrm, cfdata_ioconf_bochsdrm);
 		if (error) {

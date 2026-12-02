@@ -10,7 +10,7 @@ attach	nouveau at pci with nouveau_pci: drmkms_pci
 file	external/bsd/drm2/nouveau/nouveau_pci.c			nouveau_pci
 makeoptions	nouveau_pci	"CPPFLAGS.nouveau_pci"+="${CPPFLAGS.nouveau}"
 
-device	nouveaufb: nouveaufbbus, drmfb, drmfb_pci, wsemuldisplaydev
+device	nouveaufb: nouveaufbbus, genfb, wsemuldisplaydev
 attach	nouveaufb at nouveaufbbus
 makeoptions	nouveaufb	"CPPFLAGS.nouveaufb"+="${CPPFLAGS.nouveau}"
 

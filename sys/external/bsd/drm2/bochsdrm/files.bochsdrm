@@ -4,7 +4,7 @@
 # QEMU's standard VGA and bochs-display adapters, with the autoconf
 # attachment in bochsdrm_netbsd.c.
 
-device	bochsdrm: drmkms
+device	bochsdrm: drmkms, drmfbbus
 attach	bochsdrm at pci
 makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="${CPPFLAGS.drmkms}"
 makeoptions	bochsdrm	"CPPFLAGS.bochsdrm"+="-DKBUILD_MODNAME_ID=bochsdrm"

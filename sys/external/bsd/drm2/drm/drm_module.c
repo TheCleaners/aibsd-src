@@ -57,6 +57,10 @@ __KERNEL_RCSID(0, "$NetBSD: drm_module.c,v 1.32 2023/09/05 20:15:10 riastradh Ex
 
 MODULE(MODULE_CLASS_DRIVER, drmkms, "drmkms_linux,sysmon_power");
 
+#ifdef _MODULE
+#include "ioconf.c"		/* drmfb, the console bridge */
+#endif
+
 struct drm_sysctl_def drm_def = DRM_SYSCTL_INIT();
 
 static int
@@ -134,11 +138,24 @@ drmkms_modcmd(modcmd_t cmd, void *arg __unused)
 			drm_fini();
 			return error;
 		}
+		error = config_init_component(cfdriver_ioconf_drmkms,
+		    cfattach_ioconf_drmkms, cfdata_ioconf_drmkms);
+		if (error) {
+			aprint_error("drmkms: unable to init component: %d\n",
+			    error);
+			devsw_detach(NULL, &drm_cdevsw);
+			drm_fini();
+			return error;
+		}
 #endif
 		return 0;
 
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
+		error = config_fini_component(cfdriver_ioconf_drmkms,
+		    cfattach_ioconf_drmkms, cfdata_ioconf_drmkms);
+		if (error)
+			return error;
 		devsw_detach(NULL, &drm_cdevsw);
 #endif
 		drm_fini();

@@ -7,7 +7,7 @@ device	i915drmkms: acpivga, drmkms, drmkms_pci, intelfbbus, agp_i810, firmload
 attach	i915drmkms at pci
 makeoptions	i915drmkms	"CPPFLAGS.i915drmkms"+="${CPPFLAGS.drmkms}"
 
-device	intelfb: intelfbbus, drmfb, drmfb_pci, wsemuldisplaydev
+device	intelfb: intelfbbus, genfb, wsemuldisplaydev
 attach	intelfb at intelfbbus
 
 # This code comes from the Linux kernel, which assumes signed

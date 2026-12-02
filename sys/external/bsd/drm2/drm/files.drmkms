@@ -66,11 +66,17 @@ makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -W
 
 # NetBSD additions.
 file	external/bsd/drm2/drm/drm_cdevsw.c		drmkms
+file	external/bsd/drm2/drm/drm_fb_netbsd.c		drmkms
 file	external/bsd/drm2/drm/drm_module.c		drmkms
 file	external/bsd/drm2/drm/drm_sysctl.c		drmkms
 
-# Generic, unaccelerated kms framebuffer.
-define	drmfb: genfb
+# The console bridge: register_framebuffer (drm_fb_netbsd.c) attaches a
+# drmfb, a genfb on the fbdev emulation's framebuffer, at the drmfbbus
+# attribute of the DRM driver's device.  Kernels configure it with
+# `drmfb* at drmfbbus?'.
+define	drmfbbus { }
+device	drmfb: genfb, wsemuldisplaydev, splash
+attach	drmfb at drmfbbus
 file	external/bsd/drm2/drm/drmfb.c			drmfb
 
 makeoptions	drmfb	"CPPFLAGS.drmfb"+="${CPPFLAGS.drmkms}"
@@ -119,6 +125,8 @@ makeoptions	drmkms_display	"CWARNFLAGS.drm_scdc_helper.c"+="${DRM_LINUX_CWARNFLA
 
 # Generated from drm2netbsd.
 file	external/bsd/drm2/dist/gpu/buddy.c	drmkms
+file	external/bsd/drm2/dist/drm/clients/drm_client_setup.c	drmkms
+file	external/bsd/drm2/dist/drm/clients/drm_fbdev_client.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_atomic_state_helper.c	drmkms
@@ -197,6 +205,8 @@ file	external/bsd/drm2/drm/drm_writeback.c	drmkms	# NetBSD replacement
 
 # Upstream sources get Linux's warning profile.
 makeoptions	drmkms	"CWARNFLAGS.buddy.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_client_setup.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_fbdev_client.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_atomic.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_atomic_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_atomic_state_helper.c"+="${DRM_LINUX_CWARNFLAGS}"

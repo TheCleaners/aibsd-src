@@ -40,39 +40,32 @@
  * firmware framebuffer is the console's (genfb(4), and on x86 the early
  * console before it).
  *
- * NOT DONE YET -- these remove nothing.  That is unsafe on real
- * hardware: amdgpu keeps the firmware framebuffer's VRAM reserved only
- * until its display is up, then frees it and may place buffers there
- * while the console still writes into it (corrupted buffers, a garbled
- * screen, a hung GPU).  Before amdgpu attaches to a GPU that carries
- * the console, this must detach or quiesce the console's framebuffer
- * (the console bridge, plan M6).  Test VMs without such a GPU are
- * unaffected.
+ * The functions detach those genfbs and stop the early console; the
+ * driver's own fbdev, bridged to wscons (drmfb), then becomes the
+ * console.  See linux_aperture.c.
  */
 struct pci_dev;
 struct platform_device;
 struct device;
 
-static inline int
-aperture_remove_conflicting_devices(resource_size_t base, resource_size_t size,
-    const char *name)
-{
-	(void)base; (void)size; (void)name;
-	return 0;
-}
+/*
+ * Removing the firmware framebuffer (genfb) and the early console from
+ * a GPU's memory: drm2/linux/linux_aperture.c.
+ */
+#define	aperture_remove_conflicting_devices				      \
+	linux_aperture_remove_conflicting_devices
+#define	aperture_remove_all_conflicting_devices				      \
+	linux_aperture_remove_all_conflicting_devices
+#define	aperture_remove_conflicting_pci_devices				      \
+	linux_aperture_remove_conflicting_pci_devices
 
-static inline int
-aperture_remove_all_conflicting_devices(const char *name)
-{
-	(void)name;
-	return 0;
-}
+int	aperture_remove_conflicting_devices(resource_size_t, resource_size_t,
+	    const char *);
+int	aperture_remove_all_conflicting_devices(const char *);
+int	aperture_remove_conflicting_pci_devices(struct pci_dev *,
+	    const char *);
 
-static inline int
-aperture_remove_conflicting_pci_devices(struct pci_dev *pdev, const char *name)
-{
-	(void)pdev; (void)name;
-	return 0;
-}
+/* NetBSD: module glue, before a Linux PCI driver's devices attach.  */
+void	linux_pci_evict_firmware_fb(const char *);
 
 #endif	/* _LINUX_APERTURE_H_ */

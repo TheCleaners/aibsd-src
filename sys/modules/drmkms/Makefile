@@ -4,6 +4,7 @@
 .include "Makefile.inc"
 
 KMOD=	drmkms
+IOCONF=	drmkms.ioconf	# drmfb, the console bridge
 MKLDSCRIPT=yes
 
 .PATH:	${S}/external/bsd/drm2/drm
@@ -11,15 +12,17 @@ MKLDSCRIPT=yes
 .PATH:	${S}/external/bsd/drm2/pci
 
 .PATH:	${S}/external/bsd/drm2/dist/drm
+.PATH:	${S}/external/bsd/drm2/dist/drm/clients
 .PATH:	${S}/external/bsd/drm2/dist/drm/scheduler
 .PATH:	${S}/external/bsd/drm2/dist/gpu
 
 # NetBSD additions.
 SRCS+=	drm_cdevsw.c
+SRCS+=	drm_fb_netbsd.c
 SRCS+=	drm_module.c
 SRCS+=	drm_sysctl.c
 
-# Generic, unaccelerated kms framebuffer.
+# The console bridge (register_framebuffer attaches it).
 SRCS+=	drmfb.c
 
 # XXX ttm

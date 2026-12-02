@@ -5,7 +5,7 @@
 # from amdgpu's Kbuild makefiles by amdgpu2netbsd -f; its configuration
 # is kconfig_amdgpu.h.
 
-device	amdgpu: drmkms, drmkms_display, drmkms_sched, drmkms_ttm, firmload
+device	amdgpu: drmkms, drmfbbus, drmkms_display, drmkms_sched, drmkms_ttm, firmload
 attach	amdgpu at pci
 makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="${CPPFLAGS.drmkms}"
 makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="-DKBUILD_MODNAME_ID=amdgpu"

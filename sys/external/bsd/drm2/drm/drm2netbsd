@@ -9,7 +9,9 @@
 #
 # Run from sys/external/bsd/drm2.  Reads the Linux Kbuild makefile in
 # dist/drm to find the objects of the DRM core (drm.ko,
-# drm_kms_helper.ko and the small standalone helper modules) and emits
+# drm_kms_helper.ko and the small standalone helper modules, and from
+# dist/drm/clients drm_client_lib.ko: in-kernel clients such as the
+# fbdev emulation) and emits
 # config(5) `file' lines for them.  With -d, reads dist/drm/display
 # instead, for the display helpers (drm_display_helper.ko: DisplayPort,
 # MST, DSC, HDCP, HDMI), which are the drmkms_display module.
@@ -90,7 +92,14 @@ core)	objs=$(cd dist/drm && env $kconfig \
 __drm2netbsd:
 	@echo $(foreach o,$(filter %.o,$(obj-y)),$(or $($(o:.o=-y)),$(o)))
 EOF
-);;
+)
+	# drm_client_lib.ko, from its own Kbuild makefile.
+	objs="$objs $(cd dist/drm/clients && env $kconfig \
+	"$GMAKE" -s -f Makefile -f - __drm2netbsd 2>/dev/null <<'EOF' |
+__drm2netbsd:
+	@echo $(if $(filter drm_client_lib.o,$(obj-y)),$(drm_client_lib-y))
+EOF
+	tr ' ' '\n' | sed -e '/^$/d' -e 's,^,clients/,' | tr '\n' ' ')";;
 display) objs=$(cd dist/drm/display && env $kconfig \
 	"$GMAKE" -s -f Makefile -f - __drm2netbsd 2>/dev/null <<'EOF'
 __drm2netbsd:

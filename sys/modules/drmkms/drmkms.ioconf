@@ -1,0 +1,11 @@
+#	$NetBSD$
+
+ioconf drmkms
+
+include "conf/files"
+include "dev/pci/files.pci"
+
+# drmfb, the console bridge, under any DRM driver's device.
+pseudo-root	drmfbbus*
+
+drmfb*		at drmfbbus?

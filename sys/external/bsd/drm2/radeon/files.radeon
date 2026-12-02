@@ -7,7 +7,7 @@ device	radeon: drmkms, drmkms_pci, drmkms_ttm, radeonfbbus, firmload
 attach	radeon at pci
 
 # XXX Rename this to radeonfb when the legacy radeonfb(4) is gone.
-device	radeondrmkmsfb: radeonfbbus, drmfb, drmfb_pci, wsemuldisplaydev
+device	radeondrmkmsfb: radeonfbbus, genfb, wsemuldisplaydev
 attach	radeondrmkmsfb at radeonfbbus
 
 # This code comes from the Linux kernel, which assumes signed

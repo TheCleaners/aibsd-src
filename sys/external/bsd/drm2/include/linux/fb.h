@@ -52,9 +52,9 @@
  * that code uses, with Linux's names; layouts are aiBSD's (no user
  * space sees them).  On NetBSD the console is genfb/wsdisplay, which
  * draws into the framebuffer itself, so fbcon's drawing operations are
- * never called.  register_framebuffer will attach a NetBSD console to
- * the fb_info (M6 of the plan); until then it fails with -ENODEV and
- * DRM runs without fbdev emulation.
+ * never called.  register_framebuffer attaches a drmfb device (a genfb,
+ * so a wsdisplay with its screens) under the driver's device, and
+ * unregister_framebuffer detaches it: see drm2/drm/drmfb.c.
  */
 
 struct device;
@@ -196,6 +196,7 @@ struct fb_info {
 	bool				skip_vt_switch;
 	bool				skip_panic;
 	void				*par;		/* driver's */
+	void				*nbsd_drmfb;	/* drmfb device_t */
 };
 
 static inline int
@@ -261,19 +262,11 @@ fb_dealloc_cmap(struct fb_cmap *cmap)
 	memset(cmap, 0, sizeof(*cmap));
 }
 
-/* M6: attach a NetBSD console to the fb_info.  Until then, none.  */
-static inline int
-register_framebuffer(struct fb_info *info)
-{
-	(void)info;
-	return -ENODEV;
-}
+#define	register_framebuffer	linux_register_framebuffer
+#define	unregister_framebuffer	linux_unregister_framebuffer
 
-static inline void
-unregister_framebuffer(struct fb_info *info)
-{
-	(void)info;
-}
+int	register_framebuffer(struct fb_info *);
+void	unregister_framebuffer(struct fb_info *);
 
 static inline void
 fb_set_suspend(struct fb_info *info, int state)

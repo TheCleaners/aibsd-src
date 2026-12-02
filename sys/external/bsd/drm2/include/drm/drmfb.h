@@ -32,63 +32,16 @@
 #ifndef	_DRM_DRMFB_H_
 #define	_DRM_DRMFB_H_
 
-#include <sys/device_if.h>
+/*
+ * drmfb, the console bridge (drm2/drm/drmfb.c): register_framebuffer
+ * (drm_fb_netbsd.c) attaches one at the attribute drmfbbus of the
+ * driver's device, with these arguments.
+ */
 
-#include <dev/wsfb/genfbvar.h>
-
-struct drm_device;
-struct drm_fb_helper;
-struct drm_fb_helper_surface_sizes;
-
-struct drmfb_attach_args;
-struct drmfb_params;
-struct drmfb_softc;
-
-struct drmfb_params {
-	/*
-	 * Framebuffer mmap.
-	 */
-	paddr_t		(*dp_mmapfb)(struct drmfb_softc *, off_t, int);
-
-	/*
-	 * Other mmap, e.g. for arbitrary PCI BARs.  Available only to
-	 * users with privileges for access to unmanaged memory.
-	 */
-	paddr_t		(*dp_mmap)(struct drmfb_softc *, off_t, int);
-
-	/*
-	 * Ioctl handler.  Must handle:
-	 *
-	 * - WSDISPLAYIO_GET_BUSID
-	 * - WSDISPLAYIO_GTYPE
-	 *
-	 * May add or override anything else.  Return EPASSTHROUGH to
-	 * defer.
-	 */
-	int		(*dp_ioctl)(struct drmfb_softc *, unsigned long,
-			    void *, int, struct lwp *);
-	/* XXX Kludge!  */
-	bool		(*dp_is_vga_console)(struct drm_device *);
-	void		(*dp_disable_vga)(struct drm_device *);
-};
+struct fb_info;
 
 struct drmfb_attach_args {
-	device_t			da_dev;
-	struct drm_fb_helper		*da_fb_helper;
-	const struct drm_fb_helper_surface_size	*da_fb_sizes;
-	void				*da_fb_vaddr;
-	uint32_t			da_fb_linebytes;
-	const struct drmfb_params	*da_params;
+	struct fb_info		*dfa_info;
 };
-
-/* Treat as opaque.  Must be first member of device softc.  */
-struct drmfb_softc {
-	struct genfb_softc		sc_genfb; /* XXX Must be first. */
-	struct drmfb_attach_args	sc_da;
-};
-
-int	drmfb_attach(struct drmfb_softc *, const struct drmfb_attach_args *);
-int	drmfb_detach(struct drmfb_softc *, int);
-bool	drmfb_shutdown(struct drmfb_softc *, int);
 
 #endif	/* _DRM_DRMFB_H_ */

@@ -30,125 +30,122 @@
  */
 
 /*
- * drmfb: wsdisplay support, via genfb, for any drm device.  Use this
- * if you're too lazy to write a hardware-accelerated framebuffer using
- * wsdisplay directly.
+ * drmfb: the console bridge.  DRM drivers set up an fbdev emulation
+ * (drm_fb_helper, with drm_fbdev_shmem/ttm/dma) and hand it to
+ * register_framebuffer, which on Linux puts fbcon on it.  Here it
+ * attaches a drmfb device under the driver's device (attribute
+ * drmfbbus): a genfb, so a wsdisplay with vcons screens, drawing into
+ * the fbdev's framebuffer.
  *
- * This doesn't actually do anything interesting -- just hooks up
- * drmkms crap and genfb crap.
+ *  - Damage: the fbdev framebuffer is usually a shadow in system memory
+ *    (fbdefio set); what the console draws is reported to the DRM
+ *    helper, which copies it to the scanout buffer.
+ *  - Console: if the firmware console was on this device (property
+ *    is_console, set by MD code for the console's display function),
+ *    the drmfb takes it over.  The firmware's genfb was evicted before
+ *    the driver attached (linux_pci_driver_register) or the early
+ *    console quiesced when it probed (aperture_remove_conflicting_*).
+ *  - Mode: switching wscons back to text mode restores the fbdev mode,
+ *    as fbcon does on a VT switch; blanking is DPMS.
  */
 
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: drmfb.c,v 1.16 2022/09/01 17:54:47 riastradh Exp $");
 
-#ifdef _KERNEL_OPT
-#include "vga.h"
-#endif
-
 #include <sys/types.h>
 #include <sys/param.h>
 #include <sys/bus.h>
 #include <sys/device.h>
-#include <sys/kauth.h>
+#include <sys/kernel.h>
 
-#if NVGA > 0
-/*
- * XXX All we really need is vga_is_console from vgavar.h, but the
- * header files are missing their own dependencies, so we need to
- * explicitly drag in the other crap.
- */
-#include <dev/ic/mc6845reg.h>
-#include <dev/ic/pcdisplayvar.h>
-#include <dev/ic/vgareg.h>
-#include <dev/ic/vgavar.h>
-#endif
-
+#include <dev/wscons/wsconsio.h>
+#include <dev/wscons/wsdisplayvar.h>
 #include <dev/wsfb/genfbvar.h>
 
+#include <linux/fb.h>
+
+#include <drm/drm_client.h>
+#include <drm/drm_connector.h>
 #include <drm/drm_device.h>
 #include <drm/drm_fb_helper.h>
+#include <drm/drm_modes.h>
 #include <drm/drmfb.h>
+
+struct drmfb_softc {
+	struct genfb_softc	sc_genfb;	/* first: genfb requires it */
+	struct fb_info		*sc_info;
+	struct genfb_mode_callback sc_modecb;
+};
+
+static int	drmfb_match(device_t, cfdata_t, void *);
+static void	drmfb_attach(device_t, device_t, void *);
+static int	drmfb_detach(device_t, int);
+
+CFATTACH_DECL_NEW(drmfb, sizeof(struct drmfb_softc),
+    drmfb_match, drmfb_attach, drmfb_detach, NULL);
 
 static int	drmfb_genfb_ioctl(void *, void *, unsigned long, void *, int,
 		    struct lwp *);
 static paddr_t	drmfb_genfb_mmap(void *, void *, off_t, int);
-static int	drmfb_genfb_enable_polling(void *);
-static int	drmfb_genfb_disable_polling(void *);
+static void	drmfb_genfb_damage(void *, int, int, int, int);
 static bool	drmfb_genfb_setmode(struct genfb_softc *, int);
 
-static const struct genfb_mode_callback drmfb_genfb_mode_callback = {
-	.gmc_setmode = drmfb_genfb_setmode,
-};
-
-int
-drmfb_attach(struct drmfb_softc *sc, const struct drmfb_attach_args *da)
+static int
+drmfb_match(device_t parent, cfdata_t cf, void *aux)
 {
-	const struct drm_fb_helper_surface_size *const sizes = da->da_fb_sizes;
+
+	return 1;
+}
+
+static void
+drmfb_attach(device_t parent, device_t self, void *aux)
+{
+	struct drmfb_softc *const sc = device_private(self);
+	const struct drmfb_attach_args *const dfa = aux;
+	struct fb_info *const info = dfa->dfa_info;
+	struct drm_fb_helper *const fb_helper = info->par;
+	const prop_dictionary_t dict = device_properties(self);
 	struct drm_connector_list_iter conn_iter;
 	struct drm_connector *connector;
-	const prop_dictionary_t dict = device_properties(da->da_dev);
-	const device_t parent = device_parent(da->da_dev);
-	const prop_dictionary_t pdict = device_properties(parent);
-#if NVGA > 0
-	struct drm_device *const dev = da->da_fb_helper->dev;
-#endif
 	static const struct genfb_ops zero_genfb_ops;
 	struct genfb_ops genfb_ops = zero_genfb_ops;
-	bool is_console;
-	int error __diagused;
+	bool is_console = false;
 
-	/* genfb requires this.  */
-	KASSERTMSG((void *)&sc->sc_genfb == device_private(da->da_dev),
-	    "drmfb_softc must be first member of device softc");
+	sc->sc_genfb.sc_dev = self;
+	sc->sc_info = info;
 
-	sc->sc_da = *da;
+	aprint_naive("\n");
+	aprint_normal(": framebuffer console\n");
 
-	prop_dictionary_set_uint32(dict, "width", sizes->surface_width);
-	prop_dictionary_set_uint32(dict, "height", sizes->surface_height);
-	prop_dictionary_set_uint8(dict, "depth", sizes->surface_bpp);
-	prop_dictionary_set_uint16(dict, "linebytes", da->da_fb_linebytes);
-	prop_dictionary_set_uint32(dict, "address", 0); /* XXX >32-bit */
+	prop_dictionary_set_uint32(dict, "width", info->var.xres);
+	prop_dictionary_set_uint32(dict, "height", info->var.yres);
+	prop_dictionary_set_uint8(dict, "depth", info->var.bits_per_pixel);
+	prop_dictionary_set_uint16(dict, "linebytes", info->fix.line_length);
+	prop_dictionary_set_uint64(dict, "address", 0);	/* no fixed pa */
 	CTASSERT(sizeof(uintptr_t) <= sizeof(uint64_t));
 	prop_dictionary_set_uint64(dict, "virtual_address",
-	    (uint64_t)(uintptr_t)da->da_fb_vaddr);
-
+	    (uint64_t)(uintptr_t)info->screen_buffer);
+	prop_dictionary_set_bool(dict, "enable_shadowfb", false);
+	prop_dictionary_set_bool(dict, "is_bgr",
+	    info->var.bits_per_pixel >= 24 && info->var.red.offset == 0 &&
+	    info->var.blue.offset != 0);
+	sc->sc_modecb.gmc_setmode = drmfb_genfb_setmode;
 	prop_dictionary_set_uint64(dict, "mode_callback",
-	    (uint64_t)(uintptr_t)&drmfb_genfb_mode_callback);
+	    (uint64_t)(uintptr_t)&sc->sc_modecb);
 
 	/*
-	 * Determine whether MD firmware logic has set the console to
-	 * go through this device.
+	 * The console, if the firmware's was on this device and no other
+	 * display holds it.
 	 */
-	if (prop_dictionary_get_bool(pdict, "is_console", &is_console)) {
-		/* nothing */
-	} else if (genfb_is_console() && genfb_is_enabled()) {
+	if (device_getprop_bool(parent, "is_console") && wsdisplay_cnquiesce())
 		is_console = true;
-	} else {
-		is_console = false;
-	}
-
-#if NVGA > 0
-	/*
-	 * Whether or not we were told to be the console, if the
-	 * console was configured to go through a vga resource that we
-	 * now own and that vga(4) is not going to take over, kick out
-	 * the vga console before we take over as genfb console.
-	 */
-	if ((da->da_params->dp_is_vga_console != NULL) &&
-	    (*da->da_params->dp_is_vga_console)(dev)) {
-		vga_cndetach();
-		if (da->da_params->dp_disable_vga)
-			(*da->da_params->dp_disable_vga)(dev);
-		is_console = true;
-	}
-#endif
-
 	prop_dictionary_set_bool(dict, "is_console", is_console);
 
-	/* Make the first EDID we find available to wsfb */
-	drm_connector_list_iter_begin(da->da_fb_helper->dev, &conn_iter);
+	/* The first EDID, for genfb's choice of font size.  */
+	drm_connector_list_iter_begin(fb_helper->dev, &conn_iter);
 	drm_client_for_each_connector_iter(connector, &conn_iter) {
 		struct drm_property_blob *edid = connector->edid_blob_ptr;
+
 		if (edid && edid->length) {
 			prop_dictionary_set_data(dict, "EDID", edid->data,
 			    edid->length);
@@ -157,27 +154,29 @@ drmfb_attach(struct drmfb_softc *sc, const struct drmfb_attach_args *da)
 	}
 	drm_connector_list_iter_end(&conn_iter);
 
-	sc->sc_genfb.sc_dev = sc->sc_da.da_dev;
 	genfb_init(&sc->sc_genfb);
 	genfb_ops.genfb_ioctl = drmfb_genfb_ioctl;
 	genfb_ops.genfb_mmap = drmfb_genfb_mmap;
-	genfb_ops.genfb_enable_polling = drmfb_genfb_enable_polling;
-	genfb_ops.genfb_disable_polling = drmfb_genfb_disable_polling;
+	genfb_ops.genfb_damage = drmfb_genfb_damage;
 
-	KERNEL_LOCK(1, NULL);
-	error = genfb_attach(&sc->sc_genfb, &genfb_ops);
-	KERNEL_UNLOCK_ONE(NULL);
-	KASSERTMSG(error == 0, "genfb_attach failed, error=%d", error);
-
-	/* Success!  */
-	return 0;
+	if (genfb_attach(&sc->sc_genfb, &genfb_ops) != 0) {
+		aprint_error_dev(self, "genfb_attach failed\n");
+		return;
+	}
+	info->nbsd_drmfb = self;
 }
 
-int
-drmfb_detach(struct drmfb_softc *sc, int flags)
+static int
+drmfb_detach(device_t self, int flags)
 {
+	struct drmfb_softc *const sc = device_private(self);
+	int error;
 
-	/* XXX genfb detach?  */
+	error = genfb_detach(&sc->sc_genfb, flags);
+	if (error)
+		return error;
+	if (sc->sc_info != NULL && sc->sc_info->nbsd_drmfb == self)
+		sc->sc_info->nbsd_drmfb = NULL;
 	return 0;
 }
 
@@ -188,40 +187,24 @@ drmfb_genfb_ioctl(void *v, void *vs, unsigned long cmd, void *data, int flag,
 	struct genfb_softc *const genfb = v;
 	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
 	    sc_genfb);
-	int error;
-
-	if (sc->sc_da.da_params->dp_ioctl) {
-		error = (*sc->sc_da.da_params->dp_ioctl)(sc, cmd, data, flag,
-		    l);
-		if (error != EPASSTHROUGH)
-			return error;
-	}
+	struct drm_fb_helper *const fb_helper = sc->sc_info->par;
 
 	switch (cmd) {
 	/*
-	 * Screen blanking ioctls.  Not to be confused with backlight
-	 * (can be disabled while stuff is still drawn on the screen),
-	 * brightness, or contrast (which we don't support).  Backlight
-	 * and brightness are done through WSDISPLAYIO_{GET,SET}PARAM.
-	 * This toggles between DPMS ON and DPMS OFF; backlight toggles
-	 * between DPMS ON and DPMS SUSPEND.
+	 * Screen blanking, as DPMS on or off.  Backlight and brightness
+	 * are WSDISPLAYIO_{GET,SET}PARAM.
 	 */
-	case WSDISPLAYIO_GVIDEO: {
-		int *onp = (int *)data;
-
+	case WSDISPLAYIO_GVIDEO:
 		/* XXX Can't really determine a single answer here.  */
-		*onp = 1;
+		*(int *)data = WSDISPLAYIO_VIDEO_ON;
 		return 0;
-	}
 	case WSDISPLAYIO_SVIDEO: {
 		const int on = *(const int *)data;
-		const int dpms_mode = on? DRM_MODE_DPMS_ON : DRM_MODE_DPMS_OFF;
-		struct drm_fb_helper *const fb_helper = sc->sc_da.da_fb_helper;
 
 		mutex_lock(&fb_helper->lock);
-		drm_client_modeset_dpms(&fb_helper->client, dpms_mode);
+		drm_client_modeset_dpms(&fb_helper->client,
+		    on ? DRM_MODE_DPMS_ON : DRM_MODE_DPMS_OFF);
 		mutex_unlock(&fb_helper->lock);
-
 		return 0;
 	}
 	default:
@@ -229,74 +212,53 @@ drmfb_genfb_ioctl(void *v, void *vs, unsigned long cmd, void *data, int flag,
 	}
 }
 
+/*
+ * Mapping the framebuffer to user space (X's wsfb driver) is not
+ * offered: the shadow would need deferred-I/O tracking of the writes.
+ * Graphics go through DRM itself.
+ */
 static paddr_t
 drmfb_genfb_mmap(void *v, void *vs, off_t offset, int prot)
 {
-	struct genfb_softc *const genfb = v;
+
+	return -1;
+}
+
+/* The console drew there: have the DRM helper copy it to the display.  */
+static void
+drmfb_genfb_damage(void *cookie, int x, int y, int w, int h)
+{
+	struct genfb_softc *const genfb = cookie;
 	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
 	    sc_genfb);
+	struct fb_info *const info = sc->sc_info;
 
-	KASSERT(0 <= offset);
-
-	if (offset < genfb->sc_fbsize) {
-		if (sc->sc_da.da_params->dp_mmapfb == NULL)
-			return -1;
-		return (*sc->sc_da.da_params->dp_mmapfb)(sc, offset, prot);
-	} else {
-		if (kauth_authorize_machdep(kauth_cred_get(),
-			KAUTH_MACHDEP_UNMANAGEDMEM, NULL, NULL, NULL, NULL)
-		    != 0)
-			return -1;
-		if (sc->sc_da.da_params->dp_mmap == NULL)
-			return -1;
-		return (*sc->sc_da.da_params->dp_mmap)(sc, offset, prot);
+	if (info->fbdefio == NULL)	/* drawing went to the display */
+		return;
+	if (x < 0) {
+		w += x;
+		x = 0;
 	}
+	if (y < 0) {
+		h += y;
+		y = 0;
+	}
+	w = MIN(w, (int)info->var.xres - x);
+	h = MIN(h, (int)info->var.yres - y);
+	if (w <= 0 || h <= 0)
+		return;
+	drm_fb_helper_damage_area(info, x, y, w, h);
 }
 
-static int
-drmfb_genfb_enable_polling(void *cookie)
-{
-	struct genfb_softc *const genfb = cookie;
-	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
-	    sc_genfb);
-
-	/*
-	 * Linux 7.3 dropped the kgdb hooks (drm_fb_helper_debug_enter)
-	 * that switched the display to the console for ddb.  Until the
-	 * console glue is redone (M6; drm_panic may serve), nothing.
-	 */
-	(void)sc;
-	return 0;
-}
-
-static int
-drmfb_genfb_disable_polling(void *cookie)
-{
-	struct genfb_softc *const genfb = cookie;
-	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
-	    sc_genfb);
-
-	(void)sc;
-	return 0;
-}
-
+/* Back to text: put the fbdev mode back, as fbcon does on a VT switch.  */
 static bool
 drmfb_genfb_setmode(struct genfb_softc *genfb, int mode)
 {
-	struct drmfb_softc *sc = container_of(genfb, struct drmfb_softc,
+	struct drmfb_softc *const sc = container_of(genfb, struct drmfb_softc,
 	    sc_genfb);
-	struct drm_fb_helper *fb_helper = sc->sc_da.da_fb_helper;
 
-	if (mode == WSDISPLAYIO_MODE_EMUL)
-		drm_fb_helper_restore_fbdev_mode_unlocked(fb_helper, false);
-
-	return true;
-}
-
-bool
-drmfb_shutdown(struct drmfb_softc *sc, int flags __unused)
-{
-
-	genfb_enable_polling(sc->sc_da.da_dev);
+	if (mode == WSDISPLAYIO_MODE_EMUL && sc->sc_info != NULL)
+		drm_fb_helper_restore_fbdev_mode_unlocked(sc->sc_info->par,
+		    false);
 	return true;
 }
