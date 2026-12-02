@@ -82,6 +82,7 @@ SRCS+=	drm_panel_backlight_quirks.c
 SRCS+=	drm_simple_kms_helper.c
 SRCS+=	drm_writeback.c
 .else
+SRCS+=	drm_managed_nogpl.c	# GPL-free fallback
 SRCS+=	drm_writeback_nogpl.c	# GPL-free fallback
 .endif
 

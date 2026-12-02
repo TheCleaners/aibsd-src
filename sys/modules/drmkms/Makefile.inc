@@ -7,7 +7,11 @@
 
 COPTS+=		-fwrapv
 
-# Overrides first.
+# Overrides first: in a GPL-free DRM (MKDRM_GPL=no), the BSD headers
+# standing in for GPL-only upstream headers; then the rest.
+.if ${MKDRM_GPL:Uyes} == "no"
+CPPFLAGS+=	-I${S}/external/bsd/drm2/include/nogpl
+.endif
 CPPFLAGS+=	-I${S}/external/bsd/drm2/include
 CPPFLAGS+=	-I${S}/external/bsd/drm2/include/drm
 

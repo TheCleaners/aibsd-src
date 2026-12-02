@@ -17,7 +17,9 @@ define	drmkms: drmkms_linux, drmkms_i2c, linux, sysmon_power
 makeoptions 	drmkms	"DRMKMS_COPTS"+="-fwrapv"
 makeoptions 	drmkms	"COPTS.drmkms"+="${DRMKMS_COPTS}"
 
-# Overrides first.
+# Overrides first: in a GPL-free DRM (DRM_NO_GPL, below), the BSD
+# headers standing in for GPL-only upstream headers; then the rest.
+makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="${DRMKMS_NOGPL_CPPFLAGS}"
 makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/include"
 makeoptions 	drmkms	"DRMKMS_CPPFLAGS"+="-I$S/external/bsd/drm2/include/drm"
 
@@ -50,6 +52,7 @@ endif
 # built unless the kernel asks for a GPL-free DRM: options DRM_NO_GPL.
 # Such a kernel needs BSD replacements for all of them (drm2netbsd -l).
 defflag	opt_drm.h	DRM_NO_GPL
+makeoptions	drm_no_gpl	"DRMKMS_NOGPL_CPPFLAGS"+="-I$S/external/bsd/drm2/include/nogpl"
 
 # What every DRM file needs is in DRMKMS_CPPFLAGS and DRMKMS_COPTS; each
 # attribute adds them to its own flags with its module's name, which
@@ -193,6 +196,7 @@ file	external/bsd/drm2/dist/drm/drm_ioctl.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_kms_helper_common.c	drmkms
 file	external/bsd/drm2/drm/drm_lease.c	drmkms	# NetBSD replacement
 file	external/bsd/drm2/dist/drm/drm_managed.c	drmkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/drm/drm_managed_nogpl.c	drmkms & drm_no_gpl	# GPL-free fallback
 file	external/bsd/drm2/dist/drm/drm_mm.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_mode_config.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_mode_object.c	drmkms
