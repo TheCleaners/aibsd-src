@@ -217,6 +217,21 @@ tag_for_mask(struct linux_dma *ld, u64 mask, bus_dma_tag_t *tagp, bool *subp)
 	return 0;
 }
 
+/*
+ * dma_coerce_mask_and_coherent(dev, mask)
+ *
+ *	For a device whose bus gave it no DMA mask (a faux or platform
+ *	device): keep the mask in the coherent mask's storage, as Linux
+ *	does, then set both.
+ */
+int
+dma_coerce_mask_and_coherent(struct device *dev, u64 mask)
+{
+
+	dev->dma_mask = &dev->coherent_dma_mask;
+	return dma_set_mask_and_coherent(dev, mask);
+}
+
 int
 dma_set_mask(struct device *dev, u64 mask)
 {

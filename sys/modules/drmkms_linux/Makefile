@@ -65,6 +65,7 @@ SRCS+=	linux_module.c
 SRCS+=	linux_notifier.c
 SRCS+=	linux_pci.c
 SRCS+=	linux_pci_driver.c
+SRCS+=	linux_faux.c
 SRCS+=	linux_platform.c
 SRCS+=	linux_radixtree.c
 SRCS+=	linux_rbtree.c

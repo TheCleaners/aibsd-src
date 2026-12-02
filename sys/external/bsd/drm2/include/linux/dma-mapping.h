@@ -142,6 +142,10 @@ dma_set_mask_and_coherent(struct device *dev, u64 mask)
 	return dma_set_coherent_mask(dev, mask);
 }
 
+/* For a device whose bus gave it no DMA mask (faux, platform).  */
+#define	dma_coerce_mask_and_coherent	linux_dma_coerce_mask_and_coherent
+int	dma_coerce_mask_and_coherent(struct device *, u64);
+
 static inline size_t
 dma_max_mapping_size(struct device *dev)
 {
