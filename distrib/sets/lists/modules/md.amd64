@@ -40,8 +40,6 @@
 ./@MODULEDIR@/aibs/aibs.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/amdgpu				modules-base-kernel	kmod
 ./@MODULEDIR@/amdgpu/amdgpu.kmod		modules-base-kernel	kmod
-./@MODULEDIR@/bochsdrm				modules-base-kernel	kmod,drm_gpl
-./@MODULEDIR@/bochsdrm/bochsdrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/amdsmn				modules-base-kernel	kmod
 ./@MODULEDIR@/amdsmn/amdsmn.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/amdtemp				modules-base-kernel	kmod
@@ -52,6 +50,8 @@
 ./@MODULEDIR@/apei/apei.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/aps				modules-base-kernel	kmod
 ./@MODULEDIR@/aps/aps.kmod			modules-base-kernel	kmod
+./@MODULEDIR@/astdrm				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/astdrm/astdrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/asus				modules-base-kernel	kmod
 ./@MODULEDIR@/asus/asus.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/au8522				modules-base-kernel	kmod
@@ -60,6 +60,8 @@
 ./@MODULEDIR@/auvitek/auvitek.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/azalia				base-obsolete		obsolete
 ./@MODULEDIR@/azalia/azalia.kmod		base-obsolete		obsolete
+./@MODULEDIR@/bochsdrm				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/bochsdrm/bochsdrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/bpfjit				modules-base-kernel	kmod,sljit
 ./@MODULEDIR@/bpfjit/bpfjit.kmod		modules-base-kernel	kmod,sljit
 ./@MODULEDIR@/compat_linux			modules-base-kernel	kmod

@@ -34,8 +34,6 @@
 ./usr/libdata/debug/@MODULEDIR@/aibs/aibs.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/amdgpu				modules-base-kernel     kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/amdgpu/amdgpu.kmod.debug	modules-base-kernel     kmod,debug
-./usr/libdata/debug/@MODULEDIR@/bochsdrm				modules-base-kernel     kmod,debug,drm_gpl
-./usr/libdata/debug/@MODULEDIR@/bochsdrm/bochsdrm.kmod.debug	modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/amdsmn				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/amdsmn/amdsmn.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/amdtemp				modules-base-kernel	kmod,debug
@@ -46,6 +44,8 @@
 ./usr/libdata/debug/@MODULEDIR@/apei/apei.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/aps				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/aps/aps.kmod.debug			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/astdrm				modules-base-kernel     kmod,debug,drm_gpl
+./usr/libdata/debug/@MODULEDIR@/astdrm/astdrm.kmod.debug	modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/asus				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/asus/asus.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/ati_pcigart			modules-base-kernel	kmod,debug
@@ -54,6 +54,8 @@
 ./usr/libdata/debug/@MODULEDIR@/au8522/au8522.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/auvitek				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/auvitek/auvitek.kmod.debug		modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/bochsdrm				modules-base-kernel     kmod,debug,drm_gpl
+./usr/libdata/debug/@MODULEDIR@/bochsdrm/bochsdrm.kmod.debug	modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/bpfjit				modules-base-kernel	kmod,sljit,debug
 ./usr/libdata/debug/@MODULEDIR@/bpfjit/bpfjit.kmod.debug		modules-base-kernel	kmod,sljit,debug
 ./usr/libdata/debug/@MODULEDIR@/compat_freebsd			modules-base-kernel	kmod,debug

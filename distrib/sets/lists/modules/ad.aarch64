@@ -6,6 +6,8 @@
 #./@MODULEDIR@/compat_netbsd32_14/compat_netbsd32_14.kmod modules-base-kernel	kmod
 ./@MODULEDIR@/amdgpu				modules-base-kernel	kmod
 ./@MODULEDIR@/amdgpu/amdgpu.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/astdrm				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/astdrm/astdrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/bochsdrm				modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/bochsdrm/bochsdrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/bpfjit				modules-base-kernel	kmod,sljit

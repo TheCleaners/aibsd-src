@@ -10,6 +10,7 @@ makeoptions	drmkms_pci	"CPPFLAGS.drmkms_pci"+="-DKBUILD_MODNAME_ID=drmkms_pci"
 file	external/bsd/drm2/pci/drm_pci_module.c		drmkms_pci
 
 include "external/bsd/drm2/amdgpu/files.amdgpu"
+include "external/bsd/drm2/astdrm/files.astdrm"
 include "external/bsd/drm2/bochsdrm/files.bochsdrm"
 include "external/bsd/drm2/virtiogpu/files.virtiogpu"
 include "external/bsd/drm2/i915drm/files.i915drmkms"

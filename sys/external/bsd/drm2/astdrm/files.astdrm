@@ -1,0 +1,51 @@
+#	$NetBSD$
+
+# astdrm: Linux's ast driver (dist/drm/ast), for ASPEED's server
+# management chips (the display on most server boards), with the
+# autoconf attachment in astdrm_netbsd.c.  ast_dp.c and ast_dp501.c
+# (DisplayPort transmitters) are GPL only, so the driver is built only
+# with MKDRM_GPL / without drm_no_gpl.
+
+device	astdrm: drmkms, drmfbbus
+attach	astdrm at pci
+makeoptions	astdrm	"CPPFLAGS.astdrm"+="${DRMKMS_CPPFLAGS}"
+makeoptions	astdrm	"COPTS.astdrm"+="${DRMKMS_COPTS}"
+makeoptions	astdrm	"CPPFLAGS.astdrm"+="-DKBUILD_MODNAME_ID=astdrm"
+
+file	external/bsd/drm2/astdrm/astdrm_netbsd.c	astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2000.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2100.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2200.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2300.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2400.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2500.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_2600.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_cursor.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_ddc.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_dp501.c		astdrm & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/ast/ast_dp.c		astdrm & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/ast/ast_drv.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_mm.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_mode.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_post.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_sil164.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_vbios.c		astdrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/ast/ast_vga.c		astdrm & !drm_no_gpl
+makeoptions	astdrm	"CWARNFLAGS.ast_2000.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_2100.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_2200.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_2300.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_2400.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_2500.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_2600.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_cursor.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_ddc.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_dp501.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_dp.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_mm.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_mode.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_post.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_sil164.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_vbios.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	astdrm	"CWARNFLAGS.ast_vga.c"+="${DRM_LINUX_CWARNFLAGS}"

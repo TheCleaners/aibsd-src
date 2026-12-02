@@ -2,6 +2,8 @@
 #
 ./usr/libdata/debug/@MODULEDIR@/amdgpu				modules-base-kernel     kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/amdgpu/amdgpu.kmod.debug	modules-base-kernel     kmod,debug
+./usr/libdata/debug/@MODULEDIR@/astdrm				modules-base-kernel     kmod,debug,drm_gpl
+./usr/libdata/debug/@MODULEDIR@/astdrm/astdrm.kmod.debug	modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/bochsdrm				modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/bochsdrm/bochsdrm.kmod.debug	modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/bpfjit				modules-base-kernel	kmod,sljit,debug
