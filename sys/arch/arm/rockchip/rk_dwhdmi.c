@@ -45,6 +45,7 @@ __KERNEL_RCSID(0, "$NetBSD: rk_dwhdmi.c,v 1.8 2023/04/11 08:40:19 riastradh Exp 
 
 #include <drm/drm_drv.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 
 #define	RK3399_GRF_SOC_CON20		0x6250
 #define	 HDMI_LCDC_SEL			__BIT(6)

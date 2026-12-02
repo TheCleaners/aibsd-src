@@ -123,17 +123,12 @@ attach	rkpwm at fdt with rk_pwm
 file	arch/arm/rockchip/rk_pwm.c		rk_pwm
 
 # DRM master
-define	rkfbbus { }
-device	rkdrm: drmkms, ddc_read_edid, rkfbbus
+device	rkdrm: drmkms, drmfbbus, ddc_read_edid
 attach	rkdrm at fdt with rk_drm
 file	arch/arm/rockchip/rk_drm.c		rk_drm
 makeoptions	rk_drm	"CPPFLAGS.rk_drm"+="${CPPFLAGS.drmkms}"
-
-# DRM framebuffer console
-device	rkfb: rkfbbus, drmfb, wsemuldisplaydev
-attach	rkfb at rkfbbus with rk_fb
-file	arch/arm/rockchip/rk_fb.c		rk_fb
-makeoptions	rk_fb	"CPPFLAGS.rk_fb"+="${CPPFLAGS.drmkms}"
+# It compiles DRM's GEM DMA headers, which want Linux's warning profile.
+makeoptions	rk_drm	"CWARNFLAGS.rk_drm.c"+="${DRM_LINUX_CWARNFLAGS}"
 
 # Visual Output Processor
 device	rkvop: fdt_clock, fdt_reset, drmkms

@@ -47,7 +47,11 @@ __KERNEL_RCSID(0, "$NetBSD: rk_vop.c,v 1.16 2021/12/20 00:27:17 riastradh Exp $"
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_drv.h>
+#include <drm/drm_fb_dma_helper.h>
+#include <drm/drm_framebuffer.h>
+#include <drm/drm_print.h>
 #include <drm/drm_fourcc.h>
 #include <drm/drm_plane_helper.h>
 #include <drm/drm_vblank.h>
@@ -283,30 +287,30 @@ static const struct device_compatible_entry compat_data[] = {
 
 static int
 rk_vop_plane_atomic_check(struct drm_plane *plane,
-    struct drm_plane_state *state)
+    struct drm_atomic_commit *commit)
 {
+	struct drm_plane_state *state =
+	    drm_atomic_get_new_plane_state(commit, plane);
 	struct drm_crtc_state *crtc_state;
 
 	if (state->crtc == NULL)
 		return 0;
 
-	crtc_state = drm_atomic_get_new_crtc_state(state->state, state->crtc);
+	crtc_state = drm_atomic_get_new_crtc_state(commit, state->crtc);
 	if (IS_ERR(crtc_state))
 		return PTR_ERR(crtc_state);
 
 	return drm_atomic_helper_check_plane_state(state, crtc_state,
-	    DRM_PLANE_HELPER_NO_SCALING, DRM_PLANE_HELPER_NO_SCALING,
-	    false, true);
+	    DRM_PLANE_NO_SCALING, DRM_PLANE_NO_SCALING, false, true);
 }
 
 static void
 rk_vop_plane_atomic_update(struct drm_plane *plane,
-    struct drm_plane_state *old_state)
+    struct drm_atomic_commit *commit)
 {
 	struct rk_vop_plane *vop_plane = to_rk_vop_plane(plane);
 	struct rk_vop_softc * const sc = vop_plane->sc;
-	struct rk_drm_framebuffer *sfb =
-	    to_rk_drm_framebuffer(plane->state->fb);
+	struct drm_framebuffer *fb = plane->state->fb;
 	struct drm_display_mode *mode = &plane->state->crtc->mode;
 	struct drm_rect *src = &plane->state->src;
 	struct drm_rect *dst = &plane->state->dst;
@@ -314,7 +318,6 @@ rk_vop_plane_atomic_update(struct drm_plane *plane,
 	uint32_t htotal, hsync_start;
 	uint32_t vtotal, vsync_start;
 	uint32_t lb_mode;
-	uint32_t block_h, block_w, x, y, block_start_y, num_hblocks;
 	uint64_t paddr;
 	uint32_t val;
 
@@ -353,24 +356,15 @@ rk_vop_plane_atomic_update(struct drm_plane *plane,
 	      WIN0_EN;
 	WR4(sc, VOP_WIN0_CTRL, val);
 
-	paddr = (uint64_t)sfb->obj->dmamap->dm_segs[0].ds_addr;
-	paddr += sfb->base.offsets[0];
+	/* The buffer's address at the source rectangle's top left.  */
+	paddr = drm_fb_dma_get_gem_addr(fb, plane->state, 0);
 
-	block_h = drm_format_info_block_height(sfb->base.format, 0);
-	block_w = drm_format_info_block_width(sfb->base.format, 0);
-	x = plane->state->src_x >> 16;
-	y = plane->state->src_y >> 16;
-	block_start_y = (y / block_h) * block_h;
-	num_hblocks = x / block_w;
-
-	paddr += block_start_y * sfb->base.pitches[0];
-	paddr += sfb->base.format->char_per_block[0] * num_hblocks;
-
-	DRM_DEBUG_KMS("[PLANE:%s] fb=%p paddr=0x%lx\n", plane->name, sfb, paddr);
+	drm_dbg_kms(plane->dev, "[PLANE:%s] fb=%p paddr=0x%llx\n",
+	    plane->name, fb, (unsigned long long)paddr);
 
 	KASSERT((paddr & ~0xffffffff) == 0);
 
-	val = __SHIFTIN(sfb->base.pitches[0] / 4, WIN0_VIR_STRIDE);
+	val = __SHIFTIN(fb->pitches[0] / 4, WIN0_VIR_STRIDE);
 	WR4(sc, VOP_WIN0_VIR, val);
 
 	/* Framebuffer start address */
@@ -379,7 +373,7 @@ rk_vop_plane_atomic_update(struct drm_plane *plane,
 
 static void
 rk_vop_plane_atomic_disable(struct drm_plane *plane,
-    struct drm_plane_state *state)
+    struct drm_atomic_commit *commit)
 {
 	struct rk_vop_plane *vop_plane = to_rk_vop_plane(plane);
 	struct rk_vop_softc * const sc = vop_plane->sc;
@@ -391,10 +385,6 @@ static const struct drm_plane_helper_funcs rk_vop_plane_helper_funcs = {
 	.atomic_check = rk_vop_plane_atomic_check,
 	.atomic_update = rk_vop_plane_atomic_update,
 	.atomic_disable = rk_vop_plane_atomic_disable,
-#if 0
-	.prepare_fb = drm_gem_vram_plane_helper_prepare_fb,
-	.cleanup_fb = drm_gem_vram_plane_helper_cleanup_fb,
-#endif
 };
 
 static bool
@@ -441,18 +431,20 @@ rk_vop_crtc_dpms(struct drm_crtc *crtc, int mode)
 }
 
 static int
-rk_vop_crtc_atomic_check(struct drm_crtc *crtc, struct drm_crtc_state *state)
+rk_vop_crtc_atomic_check(struct drm_crtc *crtc, struct drm_atomic_commit *commit)
 {
+	struct drm_crtc_state *state = drm_atomic_get_new_crtc_state(commit, crtc);
 	bool enabled = state->plane_mask & drm_plane_mask(crtc->primary);
 
 	if (enabled != state->enable)
 		return -EINVAL;
 
-	return drm_atomic_add_affected_planes(state->state, crtc);
+	return drm_atomic_add_affected_planes(commit, crtc);
 }
 
 static void
-rk_vop_crtc_atomic_enable(struct drm_crtc *crtc, struct drm_crtc_state *state)
+rk_vop_crtc_atomic_enable(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
 {
 	struct rk_vop_crtc *mixer_crtc = to_rk_vop_crtc(crtc);
 	struct rk_vop_softc * const sc = mixer_crtc->sc;
@@ -476,7 +468,7 @@ rk_vop_crtc_atomic_enable(struct drm_crtc *crtc, struct drm_crtc_state *state)
 
 	error = clk_set_rate(sc->sc_dclk, adjusted_mode->clock * 1000);
 	if (error)
-		DRM_ERROR("couldn't set pixel clock: %d\n", error);
+		aprint_error_dev(sc->sc_dev, "couldn't set pixel clock: %d\n", error);
 
 	pol = DSP_DCLK_POL;
 	if ((adjusted_mode->flags & DRM_MODE_FLAG_PHSYNC) != 0)
@@ -551,7 +543,8 @@ rk_vop_crtc_atomic_enable(struct drm_crtc *crtc, struct drm_crtc_state *state)
 }
 
 static void
-rk_vop_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_crtc_state *state)
+rk_vop_crtc_atomic_disable(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
 {
 	struct rk_vop_crtc *mixer_crtc = to_rk_vop_crtc(crtc);
 	struct rk_vop_softc * const sc = mixer_crtc->sc;
@@ -573,7 +566,8 @@ rk_vop_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_crtc_state *state)
 }
 
 static void
-rk_vop_crtc_atomic_flush(struct drm_crtc *crtc, struct drm_crtc_state *state)
+rk_vop_crtc_atomic_flush(struct drm_crtc *crtc,
+    struct drm_atomic_commit *commit)
 {
 	struct rk_vop_crtc *mixer_crtc = to_rk_vop_crtc(crtc);
 	struct rk_vop_softc * const sc = mixer_crtc->sc;
@@ -586,11 +580,12 @@ rk_vop_crtc_atomic_flush(struct drm_crtc *crtc, struct drm_crtc_state *state)
 	 * If caller wants a vblank event, tell the vblank interrupt
 	 * handler to send it on the next interrupt.
 	 */
+	/* The vblank reference first: it is not taken under event_lock. */
+	if (crtc->state->event &&
+	    (ret = drm_crtc_vblank_get(crtc)) != 0)
+		aprint_error_dev(sc->sc_dev, "drm_crtc_vblank_get: %d\n", ret);
 	spin_lock(&crtc->dev->event_lock);
 	if (crtc->state->event) {
-		if ((ret = drm_crtc_vblank_get_locked(crtc)) != 0)
-			aprint_error_dev(sc->sc_dev,
-			    "drm_crtc_vblank_get: %d\n", ret);
 		if (sc->sc_event) /* XXX leaky; KASSERT? */
 			aprint_error_dev(sc->sc_dev, "unfinished vblank\n");
 		sc->sc_event = crtc->state->event;
@@ -655,7 +650,7 @@ rk_vop_ep_activate(device_t dev, struct fdt_endpoint *ep, bool activate)
 
 	ddev = rk_drm_port_device(&sc->sc_ports);
 	if (ddev == NULL) {
-		DRM_ERROR("couldn't find DRM device\n");
+		aprint_error_dev(sc->sc_dev, "couldn't find DRM device\n");
 		return ENXIO;
 	}
 
@@ -669,7 +664,7 @@ rk_vop_ep_activate(device_t dev, struct fdt_endpoint *ep, bool activate)
 		    DRM_PLANE_TYPE_PRIMARY,
 		    NULL);
 		if (error) {
-			DRM_ERROR("couldn't initialize plane: %d\n", error);
+			aprint_error_dev(sc->sc_dev, "couldn't initialize plane: %d\n", error);
 			return ENXIO;
 		}
 		drm_plane_helper_add(&sc->sc_plane.base, &rk_vop_plane_helper_funcs);
@@ -688,7 +683,7 @@ rk_vop_ep_activate(device_t dev, struct fdt_endpoint *ep, bool activate)
 
 	const u_int ep_index = fdt_endpoint_index(ep);
 	if (ep_index >= VOP_NEP) {
-		DRM_ERROR("endpoint index %d out of range\n", ep_index);
+		aprint_error_dev(sc->sc_dev, "endpoint index %d out of range\n", ep_index);
 		return ENXIO;
 	}
 

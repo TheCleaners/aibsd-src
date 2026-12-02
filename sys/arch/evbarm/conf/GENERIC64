@@ -504,11 +504,9 @@ dispcon*	at fdt?			# Display connector devices
 panel*		at fdt?			# Display panels
 dwhdmi* 	at fdt?			# Designware HDMI TX
 rkdrm*		at fdt? pass 5		# Rockchip DRM master
-rkfb*		at rkdrm?		# Rockchip DRM framebuffer
 rkvop*		at fdt?			# Rockchip Visual Output Processor
 sunxide2bus*	at fdt? pass 4		# Allwinner DE2 bus
 sunxidrm*	at fdt?	pass 5		# Allwinner Display Pipeline
-sunxifb*	at sunxidrm?		# Allwinner DRM framebuffer
 sunxihdmiphy*	at fdt? pass 9		# Allwinner HDMI TX PHY
 sunxilcdc*	at fdt?			# Allwinner DE2 timing controller
 sunximixer*	at fdt?			# Allwinner DE2 mixer

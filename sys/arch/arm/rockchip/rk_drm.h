@@ -26,36 +26,26 @@
  * SUCH DAMAGE.
  */
 
+
 #ifndef _ARM_RK_DRM_H
 #define _ARM_RK_DRM_H
 
-#include <sys/workqueue.h>
-#include <drm/drm_fb_helper.h>
-#include <drm/drm_gem_cma_helper.h>
+#include <sys/queue.h>
 
-#define DRIVER_AUTHOR		"Jared McNeill"
+#include <drm/drm_drv.h>
 
 #define DRIVER_NAME		"rk"
 #define DRIVER_DESC		"Rockchip Display Subsystem"
-#define DRIVER_DATE		"20191109"
 
 #define DRIVER_MAJOR		1
 #define DRIVER_MINOR		0
 #define DRIVER_PATCHLEVEL	0
 
-struct rk_framebuffer;
-
 #define	RK_DRM_MAX_CRTC	2
-
-struct rk_drm_vblank {
-	void			*priv;
-	void			(*enable_vblank)(void *);
-	void			(*disable_vblank)(void *);
-	uint32_t		(*get_vblank_counter)(void *);
-};
 
 struct rk_drm_softc {
 	device_t		sc_dev;
+	struct device		*sc_ldev;	/* Linux device: DRM's parent */
 	struct drm_device	*sc_ddev;
 
 	bus_space_tag_t		sc_bst;
@@ -63,18 +53,7 @@ struct rk_drm_softc {
 
 	int			sc_phandle;
 
-	struct lwp			*sc_task_thread;
-	SIMPLEQ_HEAD(, rk_drm_task)	sc_tasks;
-	struct workqueue		*sc_task_wq;
-
 	bool			sc_dev_registered;
-
-	struct rk_drm_vblank	sc_vbl[RK_DRM_MAX_CRTC];
-};
-
-struct rk_drm_framebuffer {
-	struct drm_framebuffer	base;
-	struct drm_gem_cma_object *obj;
 };
 
 struct rk_drm_ports {
@@ -84,35 +63,9 @@ struct rk_drm_ports {
 	TAILQ_ENTRY(rk_drm_ports) entries;
 };
 
-struct rk_drm_fbdev {
-	struct drm_fb_helper	helper;
-};
-
-struct rk_drmfb_attach_args {
-	struct drm_device	*sfa_drm_dev;
-	struct drm_fb_helper	*sfa_fb_helper;
-	struct drm_fb_helper_surface_size sfa_fb_sizes;
-	bus_space_tag_t		sfa_fb_bst;
-	bus_dma_tag_t		sfa_fb_dmat;
-	uint32_t		sfa_fb_linebytes;
-};
-
-struct rk_drm_task {
-	union {
-		SIMPLEQ_ENTRY(rk_drm_task)	queue;
-		struct work			work;
-	}		rdt_u;
-	void		(*rdt_fn)(struct rk_drm_task *);
-};
-
 #define rk_drm_private(ddev)		(ddev)->dev_private
-#define	to_rk_drm_framebuffer(x)	container_of(x, struct rk_drm_framebuffer, base)
 
 int	rk_drm_register_port(int, struct fdt_device_ports *);
 struct drm_device *rk_drm_port_device(struct fdt_device_ports *);
-
-void	rk_task_init(struct rk_drm_task *,
-	    void (*)(struct rk_drm_task *));
-void	rk_task_schedule(device_t, struct rk_drm_task *);
 
 #endif /* _ARM_RK_DRM_H */
