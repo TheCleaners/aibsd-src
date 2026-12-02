@@ -24,6 +24,7 @@ SRCS+=	drm_sysctl.c
 
 # The console bridge (register_framebuffer attaches it).
 SRCS+=	drmfb.c
+SRCS+=	drm_console.c		# the wscons console client (console=wscons)
 
 # XXX ttm
 

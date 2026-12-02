@@ -78,8 +78,11 @@ define	drmfbbus { }
 device	drmfb: genfb, wsemuldisplaydev, splash
 attach	drmfb at drmfbbus
 file	external/bsd/drm2/drm/drmfb.c			drmfb
+# The wscons console client (console=wscons), in DRM's "log" slot.
+file	external/bsd/drm2/drm/drm_console.c		drmfb
 
 makeoptions	drmfb	"CPPFLAGS.drmfb"+="${CPPFLAGS.drmkms}"
+makeoptions	drmfb	"CPPFLAGS.drm_console.c"+="${CPPFLAGS.drmkms}"
 
 include "external/bsd/drm2/ttm/files.ttm"
 

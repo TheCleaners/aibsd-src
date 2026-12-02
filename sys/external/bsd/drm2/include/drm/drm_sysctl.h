@@ -37,6 +37,7 @@ struct drm_sysctl_def {
 
 void drm_sysctl_init(struct drm_sysctl_def *);
 void drm_sysctl_fini(struct drm_sysctl_def *);
+void drm_sysctl_changed(const void *);	/* drm_module.c */
 void drm_sysctl_apply(struct drm_sysctl_def *, prop_dictionary_t,
     const char *);
 

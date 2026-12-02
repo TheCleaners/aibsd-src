@@ -126,6 +126,24 @@ drm_sysctl_get_type(const struct linux_module_param_info *p)
 }
 
 
+/*
+ * A writable parameter: after a write, tell drmkms (drm_sysctl_changed)
+ * so that a setting read only at some point -- video= when outputs are
+ * probed -- can take effect at once.
+ */
+static int
+drm_sysctl_handler(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int error;
+
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	drm_sysctl_changed(rnode->sysctl_data);
+	return 0;
+}
+
 static int
 drm_sysctl_node(const char *name, const struct sysctlnode **node,
     struct sysctllog **log)
@@ -170,7 +188,7 @@ drm_sysctl_init(struct drm_sysctl_def *def)
 		    &cnode, (p->mode & 0200) ? CTLFLAG_READWRITE : 0,
 		    drm_sysctl_get_type(p), n,
 		    SYSCTL_DESCR(drm_sysctl_get_description(p, def)),
-		    NULL, 0, p->ptr, p->type == MTYPE_string ? p->size : 0,
+		    (p->mode & 0200) ? drm_sysctl_handler : NULL, 0, p->ptr, p->type == MTYPE_string ? p->size : 0,
 		    CTL_CREATE, CTL_EOL)) != 0)
 			aprint_error("sysctl_createv returned %d, "
 			    "for %s ignoring\n", error, n);

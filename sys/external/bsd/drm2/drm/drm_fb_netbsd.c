@@ -43,7 +43,69 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/device.h>
 #include <linux/fb.h>
 
+#include <drm/drm_client.h>
+#include <drm/drm_fb_helper.h>
+#include <drm/drm_print.h>
 #include <drm/drmfb.h>
+
+/* The console drew: the fbdev helper copies its shadow to the display. */
+static void
+drm_fbdev_netbsd_damage(void *cookie, int x, int y, int w, int h)
+{
+	struct fb_info *const info = cookie;
+
+	if (info->fbdefio == NULL)	/* drawing went to the display */
+		return;
+	w = MIN(w, (int)info->var.xres - x);
+	h = MIN(h, (int)info->var.yres - y);
+	if (w > 0 && h > 0)
+		drm_fb_helper_damage_area(info, x, y, w, h);
+}
+
+static void
+drm_fbdev_netbsd_blank(void *cookie, bool on)
+{
+	struct fb_info *const info = cookie;
+	struct drm_fb_helper *const fb_helper = info->par;
+
+	mutex_lock(&fb_helper->lock);
+	drm_client_modeset_dpms(&fb_helper->client,
+	    on ? DRM_MODE_DPMS_ON : DRM_MODE_DPMS_OFF);
+	mutex_unlock(&fb_helper->lock);
+}
+
+/* Back to text: put the fbdev mode back, as fbcon does on a VT switch.  */
+static void
+drm_fbdev_netbsd_restore(void *cookie)
+{
+	struct fb_info *const info = cookie;
+
+	drm_fb_helper_restore_fbdev_mode_unlocked(info->par, false);
+}
+
+static const struct drmfb_ops drm_fbdev_netbsd_ops = {
+	.dfo_damage = drm_fbdev_netbsd_damage,
+	.dfo_blank = drm_fbdev_netbsd_blank,
+	.dfo_restore = drm_fbdev_netbsd_restore,
+};
+
+void	drm_log_register(struct drm_device *);
+
+/*
+ * console=wscons in a kernel without drmfb: the console client
+ * (drm_console.c, built with drmfb) is not there.
+ */
+__weak void
+drm_log_register(struct drm_device *dev)
+{
+
+	drm_warn(dev, "console=wscons: no drmfb in this kernel\n");
+}
+
+__weak void
+drm_console_video_changed(void)
+{
+}
 
 /* Does dev's driver have the interface attribute drmfbbus?  */
 static bool
@@ -72,13 +134,29 @@ has_drmfbbus(device_t dev)
 int
 register_framebuffer(struct fb_info *info)
 {
-	struct drmfb_attach_args dfa = { .dfa_info = info };
+	struct drm_fb_helper *const fb_helper = info->par;
+	struct drmfb_attach_args dfa;
 	device_t parent;
 
 	if (info->device == NULL || (parent = info->device->bsddev) == NULL)
 		return -ENODEV;
 	if (info->screen_buffer == NULL || !has_drmfbbus(parent))
 		return -ENODEV;
+
+	memset(&dfa, 0, sizeof(dfa));
+	dfa.dfa_dev = fb_helper != NULL ? fb_helper->dev : NULL;
+	dfa.dfa_ops = &drm_fbdev_netbsd_ops;
+	dfa.dfa_cookie = info;
+	dfa.dfa_vaddr = info->screen_buffer;
+	dfa.dfa_width = info->var.xres;
+	dfa.dfa_height = info->var.yres;
+	dfa.dfa_stride = info->fix.line_length;
+	dfa.dfa_depth = info->var.bits_per_pixel;
+	dfa.dfa_bgr = info->var.bits_per_pixel >= 24 &&
+	    info->var.red.offset == 0 && info->var.blue.offset != 0;
+	dfa.dfa_iomem = false;	/* the shadow, or system memory */
+	dfa.dfa_self = &info->nbsd_drmfb;
+	info->nbsd_drmfb = NULL;
 
 	KERNEL_LOCK(1, NULL);
 	(void)config_found(parent, &dfa, NULL,

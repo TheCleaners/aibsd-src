@@ -48,6 +48,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_module.c,v 1.32 2023/09/05 20:15:10 riastradh Ex
 #include <video/cmdline.h>
 
 #include <drm/drm_netbsd.h>
+#include <drm/drmfb.h>
 #include <drm/drm_print.h>
 #include <drm/drm_sysctl.h>
 
@@ -71,7 +72,10 @@ struct drm_sysctl_def drm_def = DRM_SYSCTL_INIT();
  * Linux's video= options (see <video/cmdline.h>): words separated by
  * blanks, each "<connector>:<mode>" or, for every connector, "<mode>".
  * DRM reads them when a connector is set up (the console's mode and
- * forced connector states, drm_connector_get_cmdline_mode).
+ * forced connector states, drm_connector_get_cmdline_mode).  A later
+ * write to hw.drm2.video reaches the wscons console client, which
+ * takes the new modes at once (drm_console_video_changed); forced
+ * connector states and fbdev's console keep what they read at setup.
  */
 static char drm_video[256];
 module_param_string(video, drm_video, sizeof(drm_video), 0644);
@@ -120,6 +124,15 @@ video_get_options(const char *name)
 	memcpy(out, global, glen);
 	out[glen] = '\0';
 	return out;
+}
+
+/* A parameter was written (drm_sysctl.c).  */
+void
+drm_sysctl_changed(const void *ptr)
+{
+
+	if (ptr == drm_video)
+		drm_console_video_changed();
 }
 
 /*
