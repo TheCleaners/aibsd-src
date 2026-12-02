@@ -101,6 +101,8 @@ struct genfb_private {
 	struct splash_info sc_splash;
 #endif
 	struct wsdisplay_accessops sc_accessops;
+	/* rasops ops wrapped to report damage (sc_ops.genfb_damage) */
+	struct wsdisplay_emulops sc_damage_ops;
 #if GENFB_GLYPHCACHE > 0
 	/*
 	 * The generic glyphcache code makes a bunch of assumptions that are
@@ -158,6 +160,8 @@ static void	genfb_brightness_down(device_t);
 static int	genfb_setup_glyphcache(struct genfb_softc *, long);
 static void	genfb_putchar(void *, int, int, u_int, long);
 #endif
+
+static void	genfb_damage_wrap(struct genfb_softc *, struct rasops_info *);
 
 extern const u_char rasops_cmap[768];
 
@@ -376,7 +380,8 @@ genfb_attach(struct genfb_softc *sc, struct genfb_ops *ops)
 	scp->sc_console_screen.scr_flags |= VCONS_SCREEN_IS_STATIC;
 
 #if GENFB_GLYPHCACHE > 0
-	genfb_setup_glyphcache(sc, defattr);
+	if (scp->sc_ops.genfb_damage == NULL)
+		genfb_setup_glyphcache(sc, defattr);
 #endif
 
 #ifdef SPLASHSCREEN
@@ -755,10 +760,14 @@ genfb_init_screen(void *cookie, struct vcons_screen *scr,
 	}
 
 	ri->ri_hw = scr;
+	if (scp->sc_ops.genfb_damage != NULL) {
+		genfb_damage_wrap(sc, ri);
+	} else {
 #if GENFB_GLYPHCACHE > 0
-	scp->sc_putchar = ri->ri_ops.putchar;
-	ri->ri_ops.putchar = genfb_putchar;
+		scp->sc_putchar = ri->ri_ops.putchar;
+		ri->ri_ops.putchar = genfb_putchar;
 #endif
+	}
 #ifdef GENFB_DISABLE_TEXT
 	if (scr == &scp->sc_console_screen && !DISABLESPLASH)
 		SCREEN_DISABLE_DRAWING(&scp->sc_console_screen);
@@ -1229,3 +1238,181 @@ nope:
 }
 
 #endif
+
+/*
+ * Damage reporting.  The rasops operations of every screen are wrapped:
+ * each runs the original, then reports the pixels it touched, computed
+ * from character cells.  vcons saves the operations after init_screen,
+ * so its own drawing (and VCONS_DRAW_INTR's) goes through these.
+ */
+static struct genfb_softc *
+genfb_ri_softc(struct rasops_info *ri)
+{
+	struct vcons_screen *scr = ri->ri_hw;
+
+	return scr->scr_cookie;
+}
+
+static void
+genfb_damage_cells(struct rasops_info *ri, int row, int col, int nrows,
+    int ncols)
+{
+	struct genfb_softc *sc = genfb_ri_softc(ri);
+	struct genfb_private *scp = sc->sc_private;
+	const int fw = ri->ri_font->fontwidth, fh = ri->ri_font->fontheight;
+
+	if (nrows <= 0 || ncols <= 0)
+		return;
+	(*scp->sc_ops.genfb_damage)(sc, ri->ri_xorigin + col * fw,
+	    ri->ri_yorigin + row * fh, ncols * fw, nrows * fh);
+}
+
+static void
+genfb_damage_cursor(void *cookie, int on, int row, int col)
+{
+	struct rasops_info *ri = cookie;
+	struct genfb_private *scp = genfb_ri_softc(ri)->sc_private;
+	const int orow = ri->ri_crow, ocol = ri->ri_ccol;
+	const bool wason = (ri->ri_flg & RI_CURSOR) != 0;
+
+	(*scp->sc_damage_ops.cursor)(cookie, on, row, col);
+	if (wason)
+		genfb_damage_cells(ri, orow, ocol, 1, 1);
+	genfb_damage_cells(ri, row, col, 1, 1);
+}
+
+static void
+genfb_damage_putchar(void *cookie, int row, int col, u_int c, long attr)
+{
+	struct rasops_info *ri = cookie;
+	struct genfb_private *scp = genfb_ri_softc(ri)->sc_private;
+
+	(*scp->sc_damage_ops.putchar)(cookie, row, col, c, attr);
+	genfb_damage_cells(ri, row, col, 1, 1);
+}
+
+static void
+genfb_damage_copycols(void *cookie, int row, int src, int dst, int n)
+{
+	struct rasops_info *ri = cookie;
+	struct genfb_private *scp = genfb_ri_softc(ri)->sc_private;
+
+	(*scp->sc_damage_ops.copycols)(cookie, row, src, dst, n);
+	genfb_damage_cells(ri, row, dst, 1, n);
+}
+
+static void
+genfb_damage_erasecols(void *cookie, int row, int col, int n, long attr)
+{
+	struct rasops_info *ri = cookie;
+	struct genfb_private *scp = genfb_ri_softc(ri)->sc_private;
+
+	(*scp->sc_damage_ops.erasecols)(cookie, row, col, n, attr);
+	genfb_damage_cells(ri, row, col, 1, n);
+}
+
+static void
+genfb_damage_copyrows(void *cookie, int src, int dst, int n)
+{
+	struct rasops_info *ri = cookie;
+	struct genfb_private *scp = genfb_ri_softc(ri)->sc_private;
+
+	(*scp->sc_damage_ops.copyrows)(cookie, src, dst, n);
+	genfb_damage_cells(ri, dst, 0, n, ri->ri_cols);
+}
+
+static void
+genfb_damage_eraserows(void *cookie, int row, int n, long attr)
+{
+	struct rasops_info *ri = cookie;
+	struct genfb_softc *sc = genfb_ri_softc(ri);
+	struct genfb_private *scp = sc->sc_private;
+
+	(*scp->sc_damage_ops.eraserows)(cookie, row, n, attr);
+	if (row == 0 && n == ri->ri_rows && (ri->ri_flg & RI_FULLCLEAR)) {
+		/* rasops clears the borders too */
+		(*scp->sc_ops.genfb_damage)(sc, 0, 0, sc->sc_width,
+		    sc->sc_height);
+	} else {
+		genfb_damage_cells(ri, row, 0, n, ri->ri_cols);
+	}
+}
+
+static void
+genfb_damage_wrap(struct genfb_softc *sc, struct rasops_info *ri)
+{
+	struct genfb_private *scp = sc->sc_private;
+
+	/* All screens share the same rasops functions; keep one copy.  */
+	scp->sc_damage_ops = ri->ri_ops;
+	ri->ri_ops.cursor = genfb_damage_cursor;
+	ri->ri_ops.putchar = genfb_damage_putchar;
+	ri->ri_ops.copycols = genfb_damage_copycols;
+	ri->ri_ops.erasecols = genfb_damage_erasecols;
+	ri->ri_ops.copyrows = genfb_damage_copyrows;
+	ri->ri_ops.eraserows = genfb_damage_eraserows;
+}
+
+/*
+ * Detach: the wsdisplay child (forcing it lets a console display go,
+ * see wsdisplay_cnrelease), any drm child, then vcons and genfb's own
+ * state.  The front end then releases its framebuffer mapping.
+ */
+int
+genfb_detach(struct genfb_softc *sc, int flags)
+{
+	struct genfb_private *scp = sc->sc_private;
+	int error;
+
+	if (scp == NULL)		/* genfb_init failed */
+		return 0;
+
+	/* The console's display goes only when forced: refuse untouched.  */
+	if ((flags & DETACH_FORCE) == 0 &&
+	    device_getprop_bool(sc->sc_dev, "is_console"))
+		return EBUSY;
+
+	/* Stop vcons's deferred drawing before its screens go away.  */
+	vcons_halt(&sc->vd);
+	error = config_detach_children(sc->sc_dev, flags);
+	if (error)
+		return error;
+	vcons_fini(&sc->vd);
+
+	if (scp->sc_brightness != NULL) {
+		pmf_event_deregister(sc->sc_dev, PMFE_DISPLAY_BRIGHTNESS_UP,
+		    genfb_brightness_up, TRUE);
+		pmf_event_deregister(sc->sc_dev, PMFE_DISPLAY_BRIGHTNESS_DOWN,
+		    genfb_brightness_down, TRUE);
+	}
+	if (scp->sc_shadowfb != NULL)
+		kmem_free(scp->sc_shadowfb, sc->sc_fbsize);
+#if GENFB_GLYPHCACHE > 0
+	if (scp->sc_cache != NULL)
+		kmem_free(scp->sc_cache, GLYPHCACHESIZE);
+	if (scp->sc_buckets != NULL)
+		kmem_free(scp->sc_buckets,
+		    sizeof(gc_bucket) * scp->sc_nbuckets);
+#endif
+	if (genfb_softc == sc)
+		genfb_softc = NULL;
+	kmem_free(scp, sizeof(*scp));
+	sc->sc_private = NULL;
+	return 0;
+}
+
+/*
+ * Polling (ddb) on the genfb that carries the console, if any; for MD
+ * debugger hooks, which must not keep a device_t that may detach.
+ */
+void
+genfb_console_polling(int on)
+{
+
+	if (genfb_softc == NULL)
+		return;
+	if (on)
+		genfb_enable_polling(genfb_softc->sc_dev);
+	else
+		genfb_disable_polling(genfb_softc->sc_dev);
+}

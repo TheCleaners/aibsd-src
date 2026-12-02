@@ -61,6 +61,7 @@ __KERNEL_RCSID(0, "$NetBSD: genfb_pci.c,v 1.45 2022/10/02 02:37:27 rin Exp $");
 
 static int	pci_genfb_match(device_t, cfdata_t, void *);
 static void	pci_genfb_attach(device_t, device_t, void *);
+static int	pci_genfb_detach(device_t, int);
 static int	pci_genfb_ioctl(void *, void *, u_long, void *, int,
 		    struct lwp *);
 static paddr_t	pci_genfb_mmap(void *, void *, off_t, int);
@@ -69,7 +70,7 @@ static int	pci_genfb_drm_print(void *, const char *);
 static bool	pci_genfb_shutdown(device_t, int);
 
 CFATTACH_DECL_NEW(genfb_pci, sizeof(struct pci_genfb_softc),
-    pci_genfb_match, pci_genfb_attach, NULL, NULL);
+    pci_genfb_match, pci_genfb_attach, pci_genfb_detach, NULL);
 
 static int
 pci_genfb_match(device_t parent, cfdata_t match, void *aux)
@@ -143,6 +144,7 @@ pci_genfb_attach(device_t parent, device_t self, void *aux)
 			    "unable to map the framebuffer\n");
 			return;
 		}
+		sc->sc_fbmapped = true;
 		sc->sc_gen.sc_fbaddr = bus_space_vaddr(sc->sc_memt,
 		    sc->sc_memh);
 	} else
@@ -196,6 +198,28 @@ pci_genfb_attach(device_t parent, device_t self, void *aux)
 		config_found(self, aux, pci_genfb_drm_print,
 		    CFARGS(.iattr = "drm"));
 	}
+}
+
+/*
+ * Detach, as when a GPU driver takes the device over.  A console
+ * display goes only when forced (wsdisplay_cnrelease).
+ */
+static int
+pci_genfb_detach(device_t self, int flags)
+{
+	struct pci_genfb_softc *sc = device_private(self);
+	int error;
+
+	error = genfb_detach(&sc->sc_gen, flags);
+	if (error)
+		return error;
+	pmf_device_deregister(self);
+	if (sc->sc_fbmapped) {
+		bus_space_unmap(sc->sc_memt, sc->sc_memh,
+		    sc->sc_gen.sc_fbsize);
+		sc->sc_fbmapped = false;
+	}
+	return 0;
 }
 
 static int

@@ -66,6 +66,14 @@ struct genfb_ops {
 	int (*genfb_borrow)(void *, bus_addr_t, bus_space_handle_t *);
 	int (*genfb_enable_polling)(void *);
 	int (*genfb_disable_polling)(void *);
+	/*
+	 * Optional: pixels in (x, y, width, height) were drawn.  For
+	 * framebuffers that are a shadow the hardware does not scan out
+	 * (a GPU driver's), so the front end copies them to the display.
+	 * Called after every text operation, possibly from a softint.
+	 * Setting it disables genfb's glyph cache.
+	 */
+	void (*genfb_damage)(void *, int, int, int, int);
 };
 
 struct genfb_colormap_callback {
@@ -118,6 +126,8 @@ int	genfb_is_console(void);
 int	genfb_is_enabled(void);
 void	genfb_init(struct genfb_softc *);
 int	genfb_attach(struct genfb_softc *, struct genfb_ops *);
+int	genfb_detach(struct genfb_softc *, int);
+void	genfb_console_polling(int);
 int	genfb_borrow(bus_addr_t, bus_space_handle_t *);
 void	genfb_restore_palette(struct genfb_softc *);
 void	genfb_enable_polling(device_t);

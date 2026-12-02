@@ -75,10 +75,14 @@ static struct wsscreen_descr x86_genfb_stdscreen = {
 	NULL
 };
 
+/*
+ * The console's genfb, recorded for the debugger hook.  It may detach
+ * (a GPU driver taking over) and attach again, so the hook asks genfb
+ * for the current console instead of keeping the device.
+ */
 void
 x86_genfb_set_console_dev(device_t dev)
 {
-	KASSERT(x86_genfb_console_dev == NULL);
 	x86_genfb_console_dev = dev;
 }
 
@@ -88,11 +92,7 @@ x86_genfb_ddb_trap_callback(int where)
 	if (x86_genfb_console_dev == NULL)
 		return;
 
-	if (where) {
-		genfb_enable_polling(x86_genfb_console_dev);
-	} else {
-		genfb_disable_polling(x86_genfb_console_dev);
-	}
+	genfb_console_polling(where);
 }
 
 int

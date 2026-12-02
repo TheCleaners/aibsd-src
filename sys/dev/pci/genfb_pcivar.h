@@ -49,6 +49,7 @@ struct pci_genfb_softc {
 	struct range sc_ranges[8];
 	int sc_ranges_used;
 	int sc_want_wsfb;
+	bool sc_fbmapped;		/* sc_memh is ours to unmap */
 };
 
 #endif /* !_SYS_DEV_PCI_GENFB_PCIVAR_H */

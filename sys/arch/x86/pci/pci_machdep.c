@@ -1179,6 +1179,15 @@ populate_fbinfo(device_t dev, prop_dictionary_t dict)
 #endif
 }
 
+/*
+ * The PCI function whose device got the console framebuffer's
+ * properties.  Any device attaching to it later gets them too: a GPU
+ * driver replacing genfb (after genfb detached), or genfb again after
+ * that driver went away.
+ */
+static bool x86_console_pci_valid;
+static int x86_console_pci_bus, x86_console_pci_dev, x86_console_pci_func;
+
 device_t
 device_pci_register(device_t dev, void *aux)
 {
@@ -1247,7 +1256,14 @@ device_pci_register(device_t dev, void *aux)
 	}
 
 	if (parent && device_is_a(parent, "pci") &&
-	    x86_found_console == false) {
+	    (x86_found_console == false ||
+		(x86_console_pci_valid &&
+		    ((struct pci_attach_args *)aux)->pa_bus ==
+		    x86_console_pci_bus &&
+		    ((struct pci_attach_args *)aux)->pa_device ==
+		    x86_console_pci_dev &&
+		    ((struct pci_attach_args *)aux)->pa_function ==
+		    x86_console_pci_func))) {
 		struct pci_attach_args *pa = aux;
 
 		if (PCI_CLASS(pa->pa_class) == PCI_CLASS_DISPLAY) {
@@ -1301,10 +1317,15 @@ device_pci_register(device_t dev, void *aux)
 			prop_dictionary_set_uint64(dict,
 			    "pmf_callback", (uint64_t)(uintptr_t)&pmf_cb);
 #ifdef VGA_POST
-			vga_posth = vga_post_init(pa->pa_bus, pa->pa_device,
-			    pa->pa_function);
+			if (!x86_found_console)
+				vga_posth = vga_post_init(pa->pa_bus,
+				    pa->pa_device, pa->pa_function);
 #endif
 			x86_found_console = true;
+			x86_console_pci_valid = true;
+			x86_console_pci_bus = pa->pa_bus;
+			x86_console_pci_dev = pa->pa_device;
+			x86_console_pci_func = pa->pa_function;
 			return NULL;
 		}
 	}
