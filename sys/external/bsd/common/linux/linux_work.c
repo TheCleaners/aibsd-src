@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_work.c,v 1.61 2022/04/09 23:43:31 riastradh Ex
 #include <sys/mutex.h>
 #ifndef _MODULE
 #include <sys/once.h>
+#include <sys/stdarg.h>
 #endif
 #include <sys/queue.h>
 #include <sys/sdt.h>
@@ -54,6 +55,7 @@ TAILQ_HEAD(work_head, work_struct);
 TAILQ_HEAD(dwork_head, delayed_work);
 
 struct workqueue_struct {
+	char			wq_namebuf[32];
 	kmutex_t		wq_lock;
 	kcondvar_t		wq_cv;
 	struct dwork_head	wq_delayed; /* delayed work scheduled */
@@ -258,22 +260,28 @@ linux_workqueue_fini(void)
  */
 
 /*
- * alloc_workqueue(name, flags, max_active)
+ * alloc_workqueue(fmt, flags, max_active, ...)
  *
- *	Create a workqueue of the given name.  max_active is the
- *	maximum number of work items in flight, or 0 for the default.
+ *	Create a workqueue named by the printf format.  max_active is
+ *	Linux's limit on work items in flight; every queue here runs
+ *	its work in one thread, in order, which honours any limit.
  *	Return NULL on failure, pointer to struct workqueue_struct
  *	object on success.
  */
 struct workqueue_struct *
-alloc_workqueue(const char *name, int flags, unsigned max_active)
+linux_alloc_workqueue_fmt(int flags, unsigned max_active, const char *fmt,
+    ...)
 {
 	struct workqueue_struct *wq;
+	const char *name;
+	va_list va;
 	int error;
 
-	KASSERT(max_active == 0 || max_active == 1);
-
 	wq = kmem_zalloc(sizeof(*wq), KM_SLEEP);
+	va_start(va, fmt);
+	vsnprintf(wq->wq_namebuf, sizeof(wq->wq_namebuf), fmt, va);
+	va_end(va);
+	name = wq->wq_namebuf;
 
 	mutex_init(&wq->wq_lock, MUTEX_DEFAULT, IPL_VM);
 	cv_init(&wq->wq_cv, name);
@@ -304,18 +312,6 @@ fail0:	KASSERT(TAILQ_EMPTY(&wq->wq_dqueue));
 	mutex_destroy(&wq->wq_lock);
 	kmem_free(wq, sizeof(*wq));
 	return NULL;
-}
-
-/*
- * alloc_ordered_workqueue(name, flags)
- *
- *	Same as alloc_workqueue(name, flags, 1).
- */
-struct workqueue_struct *
-alloc_ordered_workqueue(const char *name, int flags)
-{
-
-	return alloc_workqueue(name, flags, 1);
 }
 
 /*
@@ -576,6 +572,40 @@ INIT_WORK(struct work_struct *work, void (*fn)(struct work_struct *))
 
 	work->work_owner = 0;
 	work->func = fn;
+	work->work_disable = 0;
+}
+
+/*
+ * disable_work(work), disable_work_sync(work), enable_work(work)
+ *
+ *	Linux 6.10's disabling: queue_work refuses a disabled work item
+ *	(returning false) until each disable is balanced by an enable.
+ *	The disables also cancel it; _sync waits for a running instance.
+ *	They return whether it was pending; enable_work, whether it is
+ *	enabled again.
+ */
+bool
+disable_work(struct work_struct *work)
+{
+
+	atomic_inc_uint(&work->work_disable);
+	return cancel_work(work);
+}
+
+bool
+disable_work_sync(struct work_struct *work)
+{
+
+	atomic_inc_uint(&work->work_disable);
+	return cancel_work_sync(work);
+}
+
+bool
+enable_work(struct work_struct *work)
+{
+
+	KASSERT(work->work_disable > 0);
+	return atomic_dec_uint_nv(&work->work_disable) == 0;
 }
 
 /*
@@ -720,6 +750,8 @@ queue_work(struct workqueue_struct *wq, struct work_struct *work)
 
 	KASSERT(wq != NULL);
 
+	if (__predict_false(atomic_load_relaxed(&work->work_disable)))
+		return false;
 	mutex_enter(&wq->wq_lock);
 	if (__predict_true(acquire_work(work, wq))) {
 		/*

@@ -49,8 +49,18 @@
 #define	INIT_DELAYED_WORK		linux_INIT_DELAYED_WORK
 #define	INIT_RCU_WORK			linux_INIT_RCU_WORK
 #define	INIT_WORK			linux_INIT_WORK
-#define	alloc_ordered_workqueue		linux_alloc_ordered_workqueue
-#define	alloc_workqueue			linux_alloc_workqueue
+/*
+ * alloc_workqueue(fmt, flags, max_active, ...): the name is
+ * printf-formatted, as in Linux.  Any max_active is accepted; every
+ * queue runs its work in one thread, in order.
+ */
+#define	alloc_workqueue(fmt, flags, max_active, ...)			      \
+	linux_alloc_workqueue_fmt((flags), (max_active), (fmt),		      \
+	    ##__VA_ARGS__)
+#define	alloc_ordered_workqueue(fmt, flags, ...)			      \
+	linux_alloc_workqueue_fmt((flags), 1, (fmt), ##__VA_ARGS__)
+#define	WQ_MAX_ACTIVE		512
+#define	WQ_DFL_ACTIVE		(WQ_MAX_ACTIVE / 2)
 #define	cancel_delayed_work		linux_cancel_delayed_work
 #define	cancel_delayed_work_sync	linux_cancel_delayed_work_sync
 #define	cancel_work			linux_cancel_work
@@ -85,6 +95,7 @@ struct work_struct {
 	volatile uintptr_t		work_owner;
 	TAILQ_ENTRY(work_struct)	work_entry;
 	void	(*func)(struct work_struct *); /* Linux API name */
+	volatile unsigned		work_disable;	/* disable_work count */
 };
 
 struct delayed_work {
@@ -138,15 +149,25 @@ void	linux_workqueue_fini(void);
 	alloc_ordered_workqueue((name), 0)
 
 struct workqueue_struct *
-	alloc_workqueue(const char *, int, unsigned);
-struct workqueue_struct *
-	alloc_ordered_workqueue(const char *, int);
+	linux_alloc_workqueue_fmt(int, unsigned, const char *, ...)
+	__printflike(3, 4);
 void	destroy_workqueue(struct workqueue_struct *);
 void	flush_workqueue(struct workqueue_struct *);
 void	drain_workqueue(struct workqueue_struct *);
 void	flush_scheduled_work(void);
 
 void	INIT_WORK(struct work_struct *, void (*)(struct work_struct *));
+
+/*
+ * disable_work[_sync](work): cancel work and refuse to queue it until
+ * enable_work balances each disable; true if work was pending.
+ */
+#define	disable_work		linux_disable_work
+#define	disable_work_sync	linux_disable_work_sync
+#define	enable_work		linux_enable_work
+bool	disable_work(struct work_struct *);
+bool	disable_work_sync(struct work_struct *);
+bool	enable_work(struct work_struct *);
 bool	schedule_work(struct work_struct *);
 /*
  * Disabling delayed work: while disabled, queueing it does nothing; a
