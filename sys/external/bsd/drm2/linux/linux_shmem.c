@@ -176,7 +176,7 @@ shmem_file_setup_with_mnt(struct vfsmount *mnt __unused, const char *name,
 	return shmem_file_setup(name, size, flags);
 }
 
-#define	DMA32_LIMIT	((paddr_t)1 << 32)
+#define	DMA32_LIMIT	LINUX_DMA32_LIMIT
 
 /*
  * Move the page at off, wired once (by us), below 4GB: copy it into a

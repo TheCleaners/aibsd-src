@@ -101,7 +101,7 @@ linux_alloc_run(gfp_t gfp, unsigned int order, bool canwait)
 {
 	const psize_t size = ptoa((psize_t)1 << order);
 	const paddr_t high = (gfp & __GFP_DMA32) ?
-	    (paddr_t)1 << 32 : ~(paddr_t)0;
+	    LINUX_DMA32_LIMIT : ~(paddr_t)0;
 	struct pglist pl;
 	struct vm_page *pg;
 	paddr_t pa;

@@ -60,9 +60,10 @@ typedef unsigned pgprot_t;
  *
  *	lru	 pageq -- used by the free lists and by uvm_pglistalloc's
  *		 result list, neither of which holds an allocated page.
- *	mapping	 loan_count and wire_count -- read only for pages of
- *		 objects and anons, and by uvm_pagefree.  A non-zero
- *		 value makes the page look wired, which it is.
+ *	mapping	 loan_count, and wire_count where pointers have 64 bits
+ *		 -- read only for pages of objects and anons, and by
+ *		 uvm_pagefree.  A non-zero value makes the page look
+ *		 loaned or wired, harmlessly: UVM has no reason to look.
  *	private	 offset -- meaningful only with an object.
  *
  * Not pdqueue: a page freed from a paging queue is unlinked later, when
@@ -97,7 +98,7 @@ __CTASSERT(offsetof(struct page, mapping) ==
     offsetof(struct vm_page, loan_count));
 __CTASSERT(offsetof(struct vm_page, wire_count) ==
     offsetof(struct vm_page, loan_count) + sizeof(uint32_t));
-__CTASSERT(offsetof(struct page, mapping) + sizeof(void *) ==
+__CTASSERT(offsetof(struct page, mapping) + sizeof(void *) <=
     offsetof(struct vm_page, wire_count) + sizeof(uint32_t));
 __CTASSERT(offsetof(struct page, private) ==
     offsetof(struct vm_page, offset));

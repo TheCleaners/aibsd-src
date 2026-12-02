@@ -51,6 +51,13 @@ typedef int gfp_t;
 
 #define	__GFP_COMP		__BIT(0)
 #define	__GFP_DMA32		__BIT(1)
+
+/*
+ * The physical address __GFP_DMA32 allocations stay below: 4GB, or all
+ * of physical memory where a physical address has 32 bits.
+ */
+#define	LINUX_DMA32_LIMIT						      \
+	((paddr_t)MIN((uint64_t)1 << 32, (uint64_t)~(paddr_t)0))
 #define	__GFP_FS		__BIT(2)
 #define	__GFP_HARDWALL		__BIT(3)
 #define	__GFP_HIGH		__BIT(4)
