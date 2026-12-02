@@ -171,7 +171,9 @@ file	external/bsd/drm2/dist/drm/drm_edid.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_eld.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_encoder.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_exec.c	drmkms
+file	external/bsd/drm2/dist/drm/drm_fb_dma_helper.c	drmkms & !drm_no_gpl	# GPL only
 file	external/bsd/drm2/dist/drm/drm_fb_helper.c	drmkms
+file	external/bsd/drm2/dist/drm/drm_fbdev_dma.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_fbdev_shmem.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_fbdev_ttm.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_file.c	drmkms
@@ -181,6 +183,7 @@ file	external/bsd/drm2/dist/drm/drm_fourcc.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_framebuffer.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_gem.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_gem_atomic_helper.c	drmkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/drm_gem_dma_helper.c	drmkms & !drm_no_gpl	# GPL only
 file	external/bsd/drm2/dist/drm/drm_gem_framebuffer_helper.c	drmkms & !drm_no_gpl	# GPL only
 file	external/bsd/drm2/dist/drm/drm_gem_shmem_helper.c	drmkms & !drm_no_gpl	# GPL only
 #file	external/bsd/drm2/dist/drm/drm_gem_ttm_helper.c	drmkms	# skipped
@@ -250,7 +253,9 @@ makeoptions	drmkms	"CWARNFLAGS.drm_edid.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_eld.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_encoder.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_exec.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_fb_dma_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_fb_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_fbdev_dma.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_fbdev_shmem.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_fbdev_ttm.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_file.c"+="${DRM_LINUX_CWARNFLAGS}"
@@ -260,6 +265,7 @@ makeoptions	drmkms	"CWARNFLAGS.drm_fourcc.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_framebuffer.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_gem.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_gem_atomic_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_gem_dma_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_gem_framebuffer_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_gem_shmem_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_gpuvm.c"+="${DRM_LINUX_CWARNFLAGS}"
