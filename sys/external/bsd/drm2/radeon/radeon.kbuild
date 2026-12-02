@@ -1,0 +1,6 @@
+#	$NetBSD$
+#
+# radeon for kbuild2netbsd: its Makefile, and the Kconfig header.
+
+UNITS="radeon:radeon-y"
+KCONFIG=radeon/kconfig_radeon.h

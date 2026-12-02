@@ -623,11 +623,11 @@ wsdisplay*	at wsemuldisplaydev?
 #vboxdrm*	at drm?		# VirtualBox DRM driver
 
 # DRMKMS drivers
-i915drmkms*	at pci? dev ? function ?
-intelfb*	at intelfbbus?
+# Not yet ported to Linux DRM 7.3 (see the roadmap):
+#i915drmkms*	at pci? dev ? function ?
+#intelfb*	at intelfbbus?
 
-radeon* 	at pci? dev ? function ?
-radeondrmkmsfb* at radeonfbbus?
+radeon* 	at pci? dev ? function ?	# AMD/ATI R100 to GCN 1.1
 
 # XXX disable amdgpu as it uses floating point arithmetics.
 #amdgpu* 	at pci? dev ? function ?
@@ -635,6 +635,9 @@ radeondrmkmsfb* at radeonfbbus?
 
 nouveau*	at pci? dev ? function ?
 nouveaufb*	at nouveaufbbus?
+
+# The console of every DRM driver above.
+drmfb*		at drmfbbus?
 
 attimer0	at isa?
 pcppi0		at isa?

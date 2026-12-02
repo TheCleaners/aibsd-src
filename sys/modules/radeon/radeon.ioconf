@@ -1,0 +1,10 @@
+#	$NetBSD$
+
+ioconf radeon
+
+include "conf/files"
+include "dev/pci/files.pci"
+
+pseudo-root	pci*
+
+radeon*	at pci? dev ? function ?

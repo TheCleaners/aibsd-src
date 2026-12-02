@@ -10,14 +10,12 @@ vga0		at isa?
 pcdisplay0	at isa?			# CGA, MDA, EGA, HGA
 wsdisplay*	at pcdisplay? console ?
 
-no i915drmkms*		at pci?
-no intelfb*		at intelfbbus?          
 
 no radeon*		at pci?
-no radeondrmkmsfb*	at radeonfbbus?        
 
 no nouveau*		at pci?
 no nouveaufb*		at nouveaufbbus?
+no drmfb*		at drmfbbus?
 
 # No AGP support
 no agp*

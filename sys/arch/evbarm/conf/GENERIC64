@@ -540,7 +540,7 @@ options 	FONT_BOLD16x32
 #nouveau*	at pci? dev ? function ?
 #nouveaufb*	at nouveaufbbus?
 radeon* 	at pci? dev ? function ? # AMD Radeon
-radeondrmkmsfb*	at radeonfbbus?
+drmfb*		at drmfbbus?		# the DRM drivers' console
 
 # Backlight
 pwmbacklight*	at fdt?			# PWM Backlight controls

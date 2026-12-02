@@ -383,6 +383,7 @@ SUBDIR+=	drmkms_pci
 SUBDIR+=	vgem
 SUBDIR+=	drmkms_display
 SUBDIR+=	drmkms_sched
+SUBDIR+=	radeon
 SUBDIR+=	drmkms_ttm
 .endif
 
