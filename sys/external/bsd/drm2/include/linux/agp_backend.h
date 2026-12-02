@@ -32,6 +32,43 @@
 #ifndef _LINUX_AGP_BACKEND_H_
 #define _LINUX_AGP_BACKEND_H_
 
-#include <drm/drm_agp_netbsd.h>
+/*
+ * Linux's AGP backend interface: its types only.  Drivers are built
+ * without CONFIG_AGP (no backend joins Linux drivers to agp(4) yet), so
+ * their AGP code, all under IS_ENABLED(CONFIG_AGP), is left out and an
+ * AGP graphics card runs as a PCI card, as on Linux without AGP.  The
+ * types stay because drivers embed them in their own structures.
+ */
+
+#include <linux/types.h>
+
+struct agp_bridge_data;
+struct agp_memory;
+struct pci_dev;
+struct vm_operations_struct;
+
+enum chipset_type {
+	NOT_SUPPORTED,
+	SUPPORTED,
+};
+
+struct agp_version {
+	u16	major;
+	u16	minor;
+};
+
+struct agp_kern_info {
+	struct agp_version	version;
+	struct pci_dev		*device;
+	enum chipset_type	chipset;
+	unsigned long		mode;
+	unsigned long		aper_base;
+	size_t			aper_size;
+	int			max_memory;	/* pages */
+	int			current_memory;
+	bool			cant_use_aperture;
+	unsigned long		page_mask;
+	const struct vm_operations_struct *vm_ops;
+};
 
 #endif  /* _LINUX_AGP_BACKEND_H_ */

@@ -314,6 +314,27 @@ fb_deferred_io_mmap(struct fb_info *info, struct vm_area_struct *vma)
 	.fb_copyarea = NULL,						      \
 	.fb_imageblit = NULL
 
+/* The same for framebuffers in I/O memory (VRAM) and system memory.  */
+#define	__FB_DEFAULT_IOMEM_OPS_RDWR					      \
+	.fb_read = NULL,						      \
+	.fb_write = NULL
+#define	__FB_DEFAULT_IOMEM_OPS_DRAW					      \
+	.fb_fillrect = NULL,						      \
+	.fb_copyarea = NULL,						      \
+	.fb_imageblit = NULL
+#define	__FB_DEFAULT_IOMEM_OPS_MMAP					      \
+	.fb_mmap = NULL
+#define	FB_DEFAULT_IOMEM_OPS						      \
+	__FB_DEFAULT_IOMEM_OPS_RDWR,					      \
+	__FB_DEFAULT_IOMEM_OPS_DRAW,					      \
+	__FB_DEFAULT_IOMEM_OPS_MMAP
+#define	__FB_DEFAULT_SYSMEM_OPS_RDWR	__FB_DEFAULT_IOMEM_OPS_RDWR
+#define	__FB_DEFAULT_SYSMEM_OPS_DRAW	__FB_DEFAULT_IOMEM_OPS_DRAW
+#define	FB_DEFAULT_SYSMEM_OPS						      \
+	__FB_DEFAULT_SYSMEM_OPS_RDWR,					      \
+	__FB_DEFAULT_SYSMEM_OPS_DRAW,					      \
+	__FB_DEFAULT_IOMEM_OPS_MMAP
+
 #define	fb_WARN_ON_ONCE(info, cond)	((void)(info), WARN_ON_ONCE(cond))
 
 #endif  /* _LINUX_FB_H_ */

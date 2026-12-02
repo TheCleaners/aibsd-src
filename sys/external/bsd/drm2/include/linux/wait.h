@@ -57,6 +57,13 @@
  *
  * If wq->selinfo is set (by NetBSD glue for a file's poll queue),
  * every wakeup also does selnotify on it.
+ *
+ * Entries (wait_queue_entry_t) are Linux's callbacks on a queue: added
+ * with __add_wait_queue/add_wait_queue, each wakeup calls every entry's
+ * func with wq->lock held, before waking the sleepers.  A func may
+ * remove its own entry (__remove_wait_queue).  Drivers use them to act
+ * at wakeup time (radeon signals fences that way); sleeping in
+ * wait_event* does not use entries.
  */
 
 #include <sys/types.h>
@@ -65,6 +72,7 @@
 #include <sys/select.h>
 
 #include <linux/errno.h>
+#include <linux/list.h>
 #include <linux/sched.h>
 #include <linux/spinlock.h>
 
@@ -73,7 +81,77 @@ typedef struct wait_queue_head {
 	kcondvar_t		cv;
 	uint64_t		gen;
 	struct selinfo		*selinfo;
+	struct list_head	head;		/* wait_queue_entry_t.entry */
 } wait_queue_head_t;
+
+struct wait_queue_entry;
+typedef int (*wait_queue_func_t)(struct wait_queue_entry *, unsigned int,
+    int, void *);
+
+typedef struct wait_queue_entry {
+	unsigned int		flags;
+	void			*private;
+	wait_queue_func_t	func;
+	struct list_head	entry;
+} wait_queue_entry_t;
+
+#define	WQ_FLAG_EXCLUSIVE	0x01
+
+static inline void
+init_waitqueue_func_entry(wait_queue_entry_t *e, wait_queue_func_t func)
+{
+
+	e->flags = 0;
+	e->private = NULL;
+	e->func = func;
+	INIT_LIST_HEAD(&e->entry);
+}
+
+/* Caller holds wq->lock.  */
+static inline void
+__add_wait_queue(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+
+	KASSERT(spin_is_locked(&wq->lock));
+	list_add(&e->entry, &wq->head);
+}
+
+static inline void
+__add_wait_queue_entry_tail(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+
+	KASSERT(spin_is_locked(&wq->lock));
+	list_add_tail(&e->entry, &wq->head);
+}
+
+static inline void
+__remove_wait_queue(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+
+	KASSERT(spin_is_locked(&wq->lock));
+	list_del(&e->entry);
+}
+
+static inline void
+add_wait_queue(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+	unsigned long flags;
+
+	e->flags &= ~WQ_FLAG_EXCLUSIVE;
+	spin_lock_irqsave(&wq->lock, flags);
+	__add_wait_queue(wq, e);
+	spin_unlock_irqrestore(&wq->lock, flags);
+}
+
+static inline void
+remove_wait_queue(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&wq->lock, flags);
+	__remove_wait_queue(wq, e);
+	spin_unlock_irqrestore(&wq->lock, flags);
+}
 
 #define	init_waitqueue_head	linux_init_waitqueue_head
 #define	__wake_up_all		linux___wake_up_all

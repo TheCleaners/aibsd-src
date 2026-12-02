@@ -54,7 +54,6 @@ __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp
 #include <linux/interrupt.h>
 #include <linux/pci.h>
 
-#include <drm/drm_agp_netbsd.h>
 
 device_t
 pci_dev_dev(struct pci_dev *pdev)
@@ -242,6 +241,7 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	pdev->subsystem_device = PCI_SUBSYS_ID(subsystem_id);
 	pdev->revision = PCI_REVISION(pa->pa_class);
 	pdev->class = __SHIFTOUT(pa->pa_class, 0xffffff00UL); /* ? */
+	pdev->msi_addr_mask = ~(uint64_t)0;
 
 	LIST_INIT(&pdev->pd_iomaps);
 	CTASSERT(__arraycount(pdev->pd_resources) == PCI_NUM_RESOURCES);

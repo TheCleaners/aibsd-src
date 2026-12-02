@@ -242,6 +242,11 @@ struct pci_dev {
 	bool			msi_enabled;
 	bool			msix_enabled;
 	bool			no_64bit_msi;
+	/*
+	 * Addresses the device can write MSIs to (Linux 7.x).  Like
+	 * no_64bit_msi, not consulted: NetBSD's MSI code places them.
+	 */
+	uint64_t		msi_addr_mask;
 	uint8_t			msi_cap;	/* capability offsets, or 0 */
 	uint8_t			msix_cap;
 	uint8_t			pcie_cap;
@@ -596,6 +601,39 @@ int		pcie_capability_read_dword(struct pci_dev *, int, uint32_t *);
 int		pcie_capability_read_word(struct pci_dev *, int, uint16_t *);
 int		pcie_capability_write_dword(struct pci_dev *, int, uint32_t);
 int		pcie_capability_write_word(struct pci_dev *, int, uint16_t);
+
+static inline int
+pcie_capability_clear_and_set_word(struct pci_dev *pdev, int reg,
+    uint16_t clear, uint16_t set)
+{
+	uint16_t v;
+	int error;
+
+	if ((error = pcie_capability_read_word(pdev, reg, &v)) != 0)
+		return error;
+	return pcie_capability_write_word(pdev, reg, (v & ~clear) | set);
+}
+
+static inline int
+pcie_capability_clear_and_set_dword(struct pci_dev *pdev, int reg,
+    uint32_t clear, uint32_t set)
+{
+	uint32_t v;
+	int error;
+
+	if ((error = pcie_capability_read_dword(pdev, reg, &v)) != 0)
+		return error;
+	return pcie_capability_write_dword(pdev, reg, (v & ~clear) | set);
+}
+
+#define	pcie_capability_set_word(pdev, reg, set)			      \
+	pcie_capability_clear_and_set_word(pdev, reg, 0, set)
+#define	pcie_capability_clear_word(pdev, reg, clear)			      \
+	pcie_capability_clear_and_set_word(pdev, reg, clear, 0)
+#define	pcie_capability_set_dword(pdev, reg, set)			      \
+	pcie_capability_clear_and_set_dword(pdev, reg, 0, set)
+#define	pcie_capability_clear_dword(pdev, reg, clear)			      \
+	pcie_capability_clear_and_set_dword(pdev, reg, clear, 0)
 
 int		pci_bus_read_config_dword(struct pci_bus *, unsigned, int,
 		    uint32_t *);

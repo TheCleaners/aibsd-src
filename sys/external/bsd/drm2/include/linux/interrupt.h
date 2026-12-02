@@ -56,6 +56,9 @@
  */
 typedef irqreturn_t (*irq_handler_t)(int, void *);
 
+/* An interrupt number that is no interrupt: request_irq refuses it. */
+#define	IRQ_NOTCONNECTED	(1U << 31)
+
 #define	IRQF_SHARED	0x00000080	/* line may be shared: always here */
 #define	IRQF_NO_SUSPEND	0x00004000
 

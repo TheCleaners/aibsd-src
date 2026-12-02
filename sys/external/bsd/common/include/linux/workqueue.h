@@ -34,6 +34,13 @@
 
 #include <sys/queue.h>
 #include <sys/stdbool.h>
+/*
+ * First, so that its include guard stops any later inclusion: NetBSD's
+ * own workqueue(9) has a WQ_PERCPU flag, which Linux's replaces below.
+ * Glue that calls workqueue_create(9) after this header must not use
+ * it (none does).
+ */
+#include <sys/workqueue.h>
 
 #include <linux/kernel.h>	/* container_of */
 #include <linux/list.h>
@@ -106,6 +113,9 @@ struct rcu_work {
 #define	WQ_HIGHPRI		__BIT(1)
 #define	WQ_MEM_RECLAIM		__BIT(2)
 #define	WQ_UNBOUND		__BIT(3)
+/* Linux 6.17+: per-CPU, the default made explicit; same as 0 here.  */
+#undef	WQ_PERCPU
+#define	WQ_PERCPU		__BIT(4)
 
 #define	WQ_UNBOUND_MAX_ACTIVE	0
 

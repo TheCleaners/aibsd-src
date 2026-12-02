@@ -32,4 +32,26 @@
 #ifndef _LINUX_EFI_H_
 #define _LINUX_EFI_H_
 
+#include <sys/types.h>
+
+#if defined(__i386__) || defined(__x86_64__)
+#include <x86/efi.h>		/* bootmethod_efi */
+#endif
+
+/* efi_enabled(EFI_BOOT): the machine booted through UEFI.  */
+#define	EFI_BOOT	0
+
+static inline bool
+efi_enabled(int feature)
+{
+
+	if (feature != EFI_BOOT)
+		return false;
+#if defined(__i386__) || defined(__x86_64__)
+	return bootmethod_efi;
+#else
+	return false;
+#endif
+}
+
 #endif  /* _LINUX_EFI_H_ */

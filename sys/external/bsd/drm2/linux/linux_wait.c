@@ -49,13 +49,18 @@ linux_init_waitqueue_head(wait_queue_head_t *wq)
 	cv_init(&wq->cv, "lnxwaitq");
 	wq->gen = 0;
 	wq->selinfo = NULL;
+	INIT_LIST_HEAD(&wq->head);
 }
 
 static void
 wake_locked(wait_queue_head_t *wq)
 {
+	wait_queue_entry_t *e, *next;
 
 	KASSERT(mutex_owned(&wq->lock.sl_lock));
+	/* Entries' callbacks first; each may remove its own entry.  */
+	list_for_each_entry_safe(e, next, &wq->head, entry)
+		(*e->func)(e, TASK_NORMAL, 0, NULL);
 	wq->gen++;
 	cv_broadcast(&wq->cv);
 }

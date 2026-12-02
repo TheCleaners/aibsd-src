@@ -78,6 +78,25 @@ vzalloc(unsigned long size)
 	return vmalloc_gfp(size, GFP_KERNEL | __GFP_ZERO);
 }
 
+/* n objects of size bytes, NULL if the product overflows.  */
+static inline void *
+vmalloc_array(size_t n, size_t size)
+{
+
+	if (size != 0 && n > SIZE_MAX / size)
+		return NULL;
+	return vmalloc(n * size);
+}
+
+static inline void *
+vcalloc(size_t n, size_t size)
+{
+
+	if (size != 0 && n > SIZE_MAX / size)
+		return NULL;
+	return vzalloc(n * size);
+}
+
 /*
  * vmap(pages, count, flags, prot): map pages into contiguous kernel
  * virtual space; vunmap(addr) undoes it.  vmap_pfn does the same for

@@ -468,6 +468,12 @@ device_link_del(struct device_link *link)
 	(void)link;
 }
 
+static inline void
+device_link_remove(void *consumer, struct device *supplier)
+{
+	(void)consumer; (void)supplier;
+}
+
 static inline void *
 devm_kmemdup(struct device *dev, const void *src, size_t len, gfp_t gfp)
 {

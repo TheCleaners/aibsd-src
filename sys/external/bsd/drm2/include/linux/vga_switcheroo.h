@@ -121,4 +121,12 @@ vga_switcheroo_process_delayed_switch(void)
 	return -ENODEV;
 }
 
+/* No switcheroo handler: a client never waits for one to appear.  */
+static inline bool
+vga_switcheroo_client_probe_defer(struct pci_dev *pdev)
+{
+	(void)pdev;
+	return false;
+}
+
 #endif  /* _LINUX_VGA_SWITCHEROO_H_ */

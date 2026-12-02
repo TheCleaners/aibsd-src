@@ -570,4 +570,36 @@ pfn_to_nid(unsigned long pfn)
 #include <linux/cleanup.h>
 DEFINE_FREE(kvfree, void *, if (_T != NULL) kvfree(_T))
 
+/*
+ * Pinning a process's pages for a device (GPU buffers on user memory,
+ * "userptr") needs core change 3 (see the Backlog): until then the
+ * lookups fail cleanly and drivers refuse such buffers.
+ */
+#define	FOLL_WRITE	0x01
+#define	FOLL_LONGTERM	0x100
+
+static inline struct vm_area_struct *
+find_vma(struct mm_struct *mm, unsigned long addr)
+{
+	(void)mm; (void)addr;
+	return NULL;
+}
+
+static inline long
+get_user_pages(unsigned long start, unsigned long nr_pages,
+    unsigned int gup_flags, struct page **pages)
+{
+	(void)start; (void)nr_pages; (void)gup_flags; (void)pages;
+	return -EOPNOTSUPP;
+}
+
+static inline void
+release_pages(struct page **pages, int nr)
+{
+	int i;
+
+	for (i = 0; i < nr; i++)
+		put_page(pages[i]);
+}
+
 #endif  /* _LINUX_MM_H_ */
