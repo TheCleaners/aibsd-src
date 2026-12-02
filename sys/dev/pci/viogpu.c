@@ -166,10 +166,19 @@ struct viogpu_softc {
 	void			*update_soft_ih;
 	size_t			cur_cmd_size;
 	size_t			cur_ret_size;
+
+	/* How far attach got, for detach.  */
+	enum {
+		VIOGPU_NONE,		/* failed; nothing to undo but softint */
+		VIOGPU_VQS,		/* virtqueues, child attached */
+		VIOGPU_READY,		/* DMA memory, vcons, wsdisplay */
+	}			sc_state;
 };
 
+static int	viogpu_detach(device_t, int);
+
 CFATTACH_DECL_NEW(viogpu, sizeof(struct viogpu_softc),
-		  viogpu_match, viogpu_attach, NULL, NULL);
+		  viogpu_match, viogpu_attach, viogpu_detach, NULL);
 
 #if VIOGPU_DEBUG
 #define VIOGPU_FEATURES		(VIRTIO_GPU_F_VIRGL | VIRTIO_GPU_F_EDID)
@@ -251,6 +260,8 @@ viogpu_attach(device_t parent, device_t self, void *aux)
 	    __arraycount(sc->sc_vqs), NULL,
 	    VIRTIO_F_INTR_MPSAFE | VIRTIO_F_INTR_SOFTINT) != 0)
 		goto free_vqs;
+
+	sc->sc_state = VIOGPU_VQS;
 
 	/* Interrupts are required for synchronous commands in attachment. */
 	config_interrupts(self, viogpu_attach_postintr);
@@ -401,6 +412,7 @@ viogpu_attach_postintr(device_t self)
 	waa.accesscookie = &sc->sc_vd;
 	waa.console = sc->is_console;
 
+	sc->sc_state = VIOGPU_READY;
 	config_found(self, &waa, wsemuldisplaydevprint, CFARGS_NONE);
 
 	return;
@@ -425,7 +437,66 @@ err:
 	virtio_child_attach_failed(vsc);
 	cv_destroy(&sc->req_wait);
 	mutex_destroy(&sc->sc_mutex);
+	sc->sc_state = VIOGPU_NONE;
 	return;
+}
+
+/*
+ * Detach, as when a DRM driver for the GPU takes it over.  The console
+ * display goes only when forced (wsdisplay_cnrelease); otherwise refuse
+ * untouched.
+ */
+static int
+viogpu_detach(device_t self, int flags)
+{
+	struct viogpu_softc *sc = device_private(self);
+	struct virtio_softc *vsc = sc->sc_virtio;
+	int error;
+
+	if (sc->sc_state == VIOGPU_READY && sc->is_console &&
+	    (flags & DETACH_FORCE) == 0)
+		return EBUSY;
+
+	/* Stop vcons's deferred drawing before its screens go away.  */
+	if (sc->sc_state == VIOGPU_READY)
+		vcons_halt(&sc->sc_vd);
+	error = config_detach_children(self, flags);
+	if (error)
+		return error;
+	if (sc->sc_state == VIOGPU_READY)
+		vcons_fini(&sc->sc_vd);
+
+	if (sc->sc_state >= VIOGPU_VQS) {
+		/* The device stops; then nothing completes any more.  */
+		virtio_reset(vsc);
+		if (sc->update_soft_ih != NULL)
+			softint_disestablish(sc->update_soft_ih);
+		sc->update_soft_ih = NULL;
+		virtio_free_vq(vsc, &sc->sc_vqs[VQCURS]);
+		virtio_free_vq(vsc, &sc->sc_vqs[VQCTRL]);
+		virtio_child_detach(vsc);
+	}
+	if (sc->sc_state == VIOGPU_READY) {
+		bus_dmamap_unload(virtio_dmat(vsc), sc->sc_fb_dma_map);
+		bus_dmamem_unmap(virtio_dmat(vsc), sc->sc_fb_dma_kva,
+		    sc->sc_fb_dma_size);
+		bus_dmamem_free(virtio_dmat(vsc), &sc->sc_fb_dma_seg, 1);
+		bus_dmamap_destroy(virtio_dmat(vsc), sc->sc_fb_dma_map);
+		bus_dmamap_unload(virtio_dmat(vsc), sc->sc_dma_map);
+		bus_dmamem_unmap(virtio_dmat(vsc), sc->sc_cmd,
+		    VIOGPU_CMD_DMA_SIZE);
+		bus_dmamem_free(virtio_dmat(vsc), &sc->sc_dma_seg, 1);
+		bus_dmamap_destroy(virtio_dmat(vsc), sc->sc_dma_map);
+	}
+	if (sc->sc_state >= VIOGPU_VQS) {
+		cv_destroy(&sc->req_wait);
+		mutex_destroy(&sc->sc_mutex);
+	} else if (sc->update_soft_ih != NULL) {
+		softint_disestablish(sc->update_soft_ih);
+		sc->update_soft_ih = NULL;
+	}
+	sc->sc_state = VIOGPU_NONE;
+	return 0;
 }
 
 /*

@@ -240,6 +240,8 @@ int virtio_start_vq_intr(struct virtio_softc *, struct virtqueue *);
 
 /* encapsulation */
 bus_dma_tag_t	virtio_dmat(struct virtio_softc *);
+struct pci_attach_args;
+const struct pci_attach_args *virtio_pci_attach_args(device_t);
 device_t	virtio_child(struct virtio_softc *);
 int		virtio_intrhand(struct virtio_softc *);
 uint64_t	virtio_features(struct virtio_softc *);

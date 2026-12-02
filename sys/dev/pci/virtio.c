@@ -1480,6 +1480,15 @@ virtio_child_detach(struct virtio_softc *sc)
 
 	sc->sc_vqs = NULL;
 	sc->sc_child = NULL;
+
+	/*
+	 * Ready for another child (the device was reset): as after the
+	 * transport's attach, acknowledged with a driver, none attached.
+	 * virtio_child_attach_failed marks the failure after this.
+	 */
+	sc->sc_child_state = VIRTIO_NO_CHILD;
+	virtio_set_status(sc, VIRTIO_CONFIG_DEVICE_STATUS_ACK);
+	virtio_set_status(sc, VIRTIO_CONFIG_DEVICE_STATUS_DRIVER);
 }
 
 void

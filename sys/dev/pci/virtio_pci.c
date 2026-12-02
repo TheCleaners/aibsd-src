@@ -76,6 +76,7 @@ do {							\
 static int	virtio_pci_match(device_t, cfdata_t, void *);
 static void	virtio_pci_attach(device_t, device_t, void *);
 static int	virtio_pci_rescan(device_t, const char *, const int *);
+static void	virtio_pci_childdet(device_t, device_t);
 static int	virtio_pci_detach(device_t, int);
 
 #define NMAPREG		((PCI_MAPREG_END - PCI_MAPREG_START) / \
@@ -178,7 +179,7 @@ static bool	virtio_pci_msix_enabled(struct virtio_pci_softc *);
 
 CFATTACH_DECL3_NEW(virtio_pci, sizeof(struct virtio_pci_softc),
     virtio_pci_match, virtio_pci_attach, virtio_pci_detach, NULL,
-    virtio_pci_rescan, NULL, 0);
+    virtio_pci_rescan, virtio_pci_childdet, 0);
 
 static const struct virtio_ops virtio_pci_ops_09 = {
 	.kick = virtio_pci_kick_09,
@@ -329,6 +330,36 @@ virtio_pci_attach(device_t parent, device_t self, void *aux)
 	sc->sc_child = NULL;
 	virtio_pci_rescan(self, NULL, NULL);
 	return;
+}
+
+/*
+ * virtio_pci_attach_args(dev)
+ *
+ *	The PCI attach arguments of the virtio device dev, if it is a
+ *	PCI transport, else NULL: for children that need their PCI
+ *	function (a GPU driver taking over the display there).
+ */
+const struct pci_attach_args *
+virtio_pci_attach_args(device_t dev)
+{
+	struct virtio_pci_softc * const psc = device_private(dev);
+
+	if (device_cfattach(dev) != &virtio_pci_ca)
+		return NULL;
+	return &psc->sc_pa;
+}
+
+/*
+ * The child has detached; it released the device itself
+ * (virtio_child_detach), so that drvctl may detach it and another
+ * driver attach after a rescan.
+ */
+static void
+virtio_pci_childdet(device_t self, device_t child)
+{
+	struct virtio_pci_softc * const psc = device_private(self);
+
+	KASSERT(psc->sc_sc.sc_child != child);
 }
 
 /* ARGSUSED */
@@ -774,7 +805,11 @@ virtio_pci_setup_queue_10(struct virtio_softc *sc, uint16_t idx, uint64_t addr)
 
 	bus_space_write_2(iot, ioh, VIRTIO_CONFIG1_QUEUE_SELECT, vq->vq_index);
 	if (addr == 0) {
-		bus_space_write_2(iot, ioh, VIRTIO_CONFIG1_QUEUE_ENABLE, 0);
+		/*
+		 * Virtio 1.0 forbids writing 0 to queue_enable (4.1.4.3.2):
+		 * a queue is disabled by resetting the device, which the
+		 * caller has done.
+		 */
 		virtio_pci_bus_space_write_8(iot, ioh,
 		    VIRTIO_CONFIG1_QUEUE_DESC, 0);
 		virtio_pci_bus_space_write_8(iot, ioh,
