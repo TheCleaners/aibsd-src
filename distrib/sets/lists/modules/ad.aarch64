@@ -84,6 +84,8 @@
 ./@MODULEDIR@/exec_elf64/exec_elf64.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/sljit				modules-base-kernel	kmod,sljit
 ./@MODULEDIR@/sljit/sljit.kmod			modules-base-kernel	kmod,sljit
+./@MODULEDIR@/vgem				modules-base-kernel	kmod
+./@MODULEDIR@/vgem/vgem.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/virtiogpu				modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/virtiogpu/virtiogpu.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/vmt				modules-base-kernel	kmod

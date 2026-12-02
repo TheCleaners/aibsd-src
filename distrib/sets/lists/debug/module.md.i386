@@ -186,6 +186,8 @@
 ./usr/libdata/debug/@MODULEDIR@/tvpll/tvpll.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/ubsec				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/ubsec/ubsec.kmod.debug			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/vgem				modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/vgem/vgem.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/viac7temp				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/viac7temp/viac7temp.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/viadrmums				base-obsolete	obsolete

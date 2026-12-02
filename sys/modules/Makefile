@@ -379,6 +379,7 @@ SUBDIR+=	virtiogpu	# GPL only (virtgpu_vram.c)
 SUBDIR+=	drmkms
 SUBDIR+=	drmkms_linux
 SUBDIR+=	drmkms_pci
+SUBDIR+=	vgem
 SUBDIR+=	drmkms_display
 SUBDIR+=	drmkms_sched
 SUBDIR+=	drmkms_ttm

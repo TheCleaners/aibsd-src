@@ -236,6 +236,8 @@
 ./@MODULEDIR@/tvpll/tvpll.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/ubsec				modules-base-kernel	kmod
 ./@MODULEDIR@/ubsec/ubsec.kmod			modules-base-kernel	kmod
+./@MODULEDIR@/vgem				modules-base-kernel	kmod
+./@MODULEDIR@/vgem/vgem.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/viadrmums				base-obsolete		obsolete
 ./@MODULEDIR@/viadrmums/viadrmums.kmod		base-obsolete		obsolete
 ./@MODULEDIR@/virtiogpu				modules-base-kernel	kmod,drm_gpl

@@ -206,6 +206,8 @@
 ./@MODULEDIR@/tvpll/tvpll.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/ubsec				modules-base-kernel	kmod
 ./@MODULEDIR@/ubsec/ubsec.kmod			modules-base-kernel	kmod
+./@MODULEDIR@/vgem				modules-base-kernel	kmod
+./@MODULEDIR@/vgem/vgem.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/viac7temp				modules-base-kernel	kmod
 ./@MODULEDIR@/viac7temp/viac7temp.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/viadrm				base-obsolete		obsolete

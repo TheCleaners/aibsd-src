@@ -1,0 +1,18 @@
+#	$NetBSD$
+
+# vgem: Linux's virtual GEM provider (dist/drm/vgem, MIT): a render node
+# with no hardware behind it, sharing buffers and fences with other DRM
+# devices (Mesa's software renderer, buffer-sharing tests).  A
+# pseudo-device: `pseudo-device vgem' in a kernel config, or the vgem
+# module.
+
+defpseudo vgem: drmkms
+makeoptions	vgem	"CPPFLAGS.vgem"+="${DRMKMS_CPPFLAGS}"
+makeoptions	vgem	"COPTS.vgem"+="${DRMKMS_COPTS}"
+makeoptions	vgem	"CPPFLAGS.vgem"+="-DKBUILD_MODNAME_ID=vgem"
+
+file	external/bsd/drm2/vgem/vgem_module.c		vgem
+file	external/bsd/drm2/dist/drm/vgem/vgem_drv.c	vgem
+file	external/bsd/drm2/dist/drm/vgem/vgem_fence.c	vgem
+makeoptions	vgem	"CWARNFLAGS.vgem_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vgem	"CWARNFLAGS.vgem_fence.c"+="${DRM_LINUX_CWARNFLAGS}"

@@ -220,6 +220,8 @@
 ./usr/libdata/debug/@MODULEDIR@/tvpll/tvpll.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/ubsec				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/ubsec/ubsec.kmod.debug			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/vgem				modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/vgem/vgem.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/viadrmums			base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/viadrmums/viadrmums.kmod.debug		base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/virtiogpu				modules-base-kernel     kmod,debug,drm_gpl
