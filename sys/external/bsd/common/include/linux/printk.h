@@ -34,30 +34,50 @@
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/stdarg.h>
 #include <sys/reboot.h>
 #include <linux/export.h>
 
-#define	printk		printf
-#define	vprintk		vprintf
-#define	printk_once	printf
-#define	pr_err		printf	/* XXX */
-#define	pr_cont		printf	/* XXX */
-#define	pr_info		printf	/* XXX */
-#define	pr_info_once	printf	/* XXX */
-#define	pr_info_ratelimited	printf	/* XXX */
-#define	pr_warn		printf	/* XXX */
-#define	pr_warn_once	printf	/* XXX */
-#define	pr_notice	printf	/* XXX */
-#define	pr_crit		printf	/* XXX */
-#define	pr_emerg	printf	/* XXX */
-#define	pr_alert	printf	/* XXX */
-#define	pr_err_once	printf	/* XXX */
-#define	pr_err_ratelimited	printf	/* XXX */
-#define	pr_warn_ratelimited	printf	/* XXX */
-#define	pr_notice_ratelimited	printf	/* XXX */
-#define	printk_ratelimited	printf	/* XXX */
-#define	pr_debug_ratelimited	aprint_debug
-#define	pr_debug	aprint_debug
+/*
+ * printk and pr_*: formatted with Linux's printf extensions (%pV, %ps,
+ * %pe, ...; see linux_printk.c), then printed.  pr_debug prints only in
+ * debug boots.
+ */
+#define	linux_vsnprintf		linux_linux_vsnprintf
+#define	linux_snprintf		linux_linux_snprintf
+#define	linux_vprintk		linux_linux_vprintk
+#define	linux_printk		linux_linux_printk
+int	linux_vsnprintf(char *, size_t, const char *, va_list)
+	    __printflike(3, 0);
+int	linux_snprintf(char *, size_t, const char *, ...) __printflike(3, 4);
+int	linux_vprintk(const char *, va_list) __printflike(1, 0);
+int	linux_printk(const char *, ...) __printflike(1, 2);
+
+#define	printk		linux_printk
+#define	vprintk		linux_vprintk
+#define	printk_once	linux_printk
+#define	pr_err		linux_printk
+#define	pr_cont		linux_printk
+#define	pr_info		linux_printk
+#define	pr_info_once	linux_printk
+#define	pr_info_ratelimited	linux_printk	/* XXX not rate limited */
+#define	pr_warn		linux_printk
+#define	pr_warn_once	linux_printk
+#define	pr_notice	linux_printk
+#define	pr_crit		linux_printk
+#define	pr_emerg	linux_printk
+#define	pr_alert	linux_printk
+#define	pr_err_once	linux_printk
+#define	pr_err_ratelimited	linux_printk	/* XXX not rate limited */
+#define	pr_warn_ratelimited	linux_printk	/* XXX not rate limited */
+#define	pr_notice_ratelimited	linux_printk	/* XXX not rate limited */
+#define	printk_ratelimited	linux_printk	/* XXX not rate limited */
+#define	pr_debug(...)							      \
+	do {								      \
+		if (__predict_false(boothowto & AB_DEBUG))		      \
+			linux_printk(__VA_ARGS__);			      \
+	} while (0)
+#define	pr_debug_ratelimited	pr_debug
 #define	KERN_EMERG	"emerg: "
 #define	KERN_ALERT	"alert: "
 #define	KERN_CRIT	"crit: "

@@ -25,6 +25,7 @@ MKLDSCRIPT=yes	# link sets: static initializers, init calls
 SRCS+=	linux_rcu.c
 SRCS+=	linux_srcu.c
 SRCS+=	linux_tasklet.c
+SRCS+=	linux_printk.c
 SRCS+=	linux_work.c
 
 # drm2/linux

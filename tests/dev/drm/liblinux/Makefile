@@ -17,6 +17,7 @@ SRCS+=		linux_static_init.c
 SRCS+=		linux_xa.c
 SRCS+=		linux_dma_fence.c
 SRCS+=		linux_rcu.c
+SRCS+=		linux_printk.c
 SRCS+=		linux_work.c
 SRCS+=		linux_irq_work.c
 SRCS+=		linux_ww_mutex.c

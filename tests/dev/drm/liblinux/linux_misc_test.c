@@ -42,6 +42,7 @@
 #include <linux/fs.h>
 #include <linux/hrtimer.h>
 #include <linux/idr.h>
+#include <linux/printk.h>
 #include <linux/kfifo.h>
 #include <linux/ratelimit.h>
 #include <linux/bitmap.h>
@@ -377,5 +378,86 @@ drm_linux_test_misc_parse(void)
 	memset(arr, 0, sizeof(arr));
 	bitmap_to_arr32(arr, a, 66);
 	CHECK(arr[0] == 0x80000001U && arr[1] == 0x2U && arr[2] == 0x3U);
+	return NULL;
+}
+
+static const char *
+printk_vaf(char *buf, size_t size, const char *fmt, ...)
+{
+	struct va_format vaf;
+	va_list va;
+
+	va_start(va, fmt);
+	vaf.fmt = fmt;
+	vaf.va = &va;
+	linux_snprintf(buf, size, "[%s] %pV!", "drm", &vaf);
+	va_end(va);
+	return buf;
+}
+
+/* Linux's printf extensions, and ordinary conversions around them.  */
+const char *
+drm_linux_test_misc_printk(void)
+{
+	char buf[128];
+	const uint8_t bytes[] = { 0xde, 0xad, 0xbe, 0xef };
+	const uint32_t fourcc = 'X' | ('R' << 8) | ('2' << 16) | ('4' << 24);
+	const uint64_t addr = 0x12345678abcULL;
+	int n;
+
+	/* Nested format.  */
+	CHECK(strcmp(printk_vaf(buf, sizeof(buf), "%d-%s", 42, "x"),
+	    "[drm] 42-x!") == 0);
+	/* Error pointers by name; others as numbers.  */
+	linux_snprintf(buf, sizeof(buf), "%pe %pe", ERR_PTR(-ENOMEM),
+	    ERR_PTR(-4000));
+	CHECK(strcmp(buf, "-ENOMEM -4000") == 0);
+	/* Hex bytes, length in the field width.  */
+	linux_snprintf(buf, sizeof(buf), "%4ph|%*phC|%3phN", bytes, 2, bytes,
+	    bytes);
+	CHECK(strcmp(buf, "de ad be ef|de:ad|deadbe") == 0);
+	/* Four-character codes.  */
+	linux_snprintf(buf, sizeof(buf), "%p4cc", &fourcc);
+	CHECK(strcmp(buf, "XR24 little-endian (0x34325258)") == 0);
+	/* Addresses.  */
+	linux_snprintf(buf, sizeof(buf), "%pad", &addr);
+	CHECK(strcmp(buf, "0x0000012345678abc") == 0);
+	/* Ordinary conversions with *, lengths, %%.  */
+	linux_snprintf(buf, sizeof(buf), "%*d|%-4s|%.*s|%lld|%zu|%x|%%|%c",
+	    5, 42, "ab", 2, "xyz", -7LL, (size_t)9, 255U, 'q');
+	CHECK(strcmp(buf, "   42|ab  |xy|-7|9|ff|%|q") == 0);
+	/* Truncation returns the full length, and terminates.  */
+	n = linux_snprintf(buf, 5, "%s", "abcdefgh");
+	CHECK(n == 8 && strcmp(buf, "abcd") == 0);
+	/* Plain %p followed by punctuation stays a pointer.  */
+	linux_snprintf(buf, sizeof(buf), "%p.", (void *)0x1000);
+	CHECK(buf[strlen(buf) - 1] == '.');
+	return NULL;
+}
+
+/* idr_alloc with and without idr_preload, as Linux allows both.  */
+const char *
+drm_linux_test_misc_idr(void)
+{
+	struct idr idr;
+	int a, b, c, x = 1, y = 2, z = 3;
+
+	drm_linux_test_setup();
+	idr_init(&idr);
+	/* No preload: idr_alloc allocates as gfp allows.  */
+	a = idr_alloc(&idr, &x, 1, 0, GFP_KERNEL);
+	CHECK(a == 1);
+	/* Preloaded, as NetBSD's older callers do.  */
+	idr_preload(GFP_KERNEL);
+	b = idr_alloc(&idr, &y, 1, 0, GFP_NOWAIT);
+	idr_preload_end();
+	CHECK(b == 2);
+	/* A full range fails without leaking or keeping the node.  */
+	c = idr_alloc(&idr, &z, 1, 3, GFP_KERNEL);
+	CHECK(c == -ENOSPC);
+	CHECK(idr_find(&idr, a) == &x && idr_find(&idr, b) == &y);
+	idr_remove(&idr, a);
+	idr_remove(&idr, b);
+	idr_destroy(&idr);
 	return NULL;
 }

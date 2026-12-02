@@ -128,7 +128,8 @@ void
 xa_init_static(struct xarray *xa)
 {
 
-	xa_init_flags(xa, 0);
+	/* DEFINE_XARRAY_FLAGS put the flags there.  */
+	xa_init_flags(xa, xa->xa_gfp);
 }
 
 void
@@ -181,13 +182,16 @@ xa_load(struct xarray *xa, unsigned long key)
 	return n ? n->n_datum : NULL;
 }
 
-void *
-xa_store(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
+/*
+ * Store datum at key, NULL reserving the index; the previous entry, or
+ * NULL if there was none.
+ */
+static void *
+xa_store_node(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
 {
 	struct node *n, *collision, *recollision;
 	bool took;
 
-	KASSERT(datum != NULL);
 	KASSERT(((uintptr_t)datum & 0x3) == 0);
 
 	n = kmem_zalloc(sizeof(*n), xa_kmflags(xa, gfp));
@@ -209,8 +213,22 @@ xa_store(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
 	if (collision != n) {
 		datum = collision->n_datum;
 		kmem_free(collision, sizeof(*collision));
+		return datum;
 	}
-	return datum;
+	return NULL;
+}
+
+/*
+ * Linux: storing NULL erases the entry, except in an allocating array,
+ * where the index stays reserved.
+ */
+void *
+xa_store(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
+{
+
+	if (datum == NULL && !(xa->xa_gfp & XA_FLAGS_ALLOC))
+		return xa_erase(xa, key);
+	return xa_store_node(xa, key, datum, gfp);
 }
 
 int
@@ -222,6 +240,9 @@ xa_alloc(struct xarray *xa, uint32_t *idp, void *datum, struct xa_limit limit,
 	bool took;
 	int error;
 
+	if ((xa->xa_gfp & XA_FLAGS_ALLOC1) == XA_FLAGS_ALLOC1 &&
+	    limit.min == 0)
+		key64 = limit.min = 1;
 	KASSERTMSG(limit.min <= limit.max, "min=%"PRIu32" max=%"PRIu32,
 	    limit.min, limit.max);
 
@@ -266,8 +287,11 @@ xa_find(struct xarray *xa, unsigned long *startp, unsigned long max,
 
 	KASSERT(tagmask == -1);	/* not yet supported */
 
+	/* The first entry at or after *startp; reserved indices are skipped.  */
 	took = xa_enter(xa);
 	n = rb_tree_find_node_geq(&xa->xa_tree, &key64);
+	while (n != NULL && n->n_datum == NULL && n->n_key <= max)
+		n = rb_tree_iterate(&xa->xa_tree, n, RB_DIR_RIGHT);
 	xa_exit(xa, took);
 
 	if (n == NULL || n->n_key > max)
@@ -362,16 +386,17 @@ xa_cmpxchg(struct xarray *xa, unsigned long key, void *old, void *datum,
 int
 xa_insert(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
 {
+	uint64_t key64 = key;
 	void *ret;
 	bool took;
 	int error = 0;
 
-	KASSERT(datum != NULL);
+	/* Linux: a reserved index is busy too; inserting NULL reserves.  */
 	took = xa_enter(xa);
-	if (xa_load(xa, key) != NULL) {
+	if (rb_tree_find_node(&xa->xa_tree, &key64) != NULL) {
 		error = -EBUSY;
 	} else {
-		ret = xa_store(xa, key, datum, gfp);
+		ret = xa_store_node(xa, key, datum, gfp);
 		if (xa_is_err(ret))
 			error = xa_err(ret);
 	}

@@ -109,8 +109,14 @@ xa_is_err(const void *entry)
 	return ((uintptr_t)entry & 3) == 2;
 }
 
-#define	XA_FLAGS_ALLOC	0
-#define	XA_FLAGS_ALLOC1	0	/* XXX lowest id 1 not distinguished */
+/*
+ * Flags, kept with the gfp flags in xa_gfp.  An allocating array keeps
+ * an index reserved when NULL is stored there (xa_alloc and xa_store of
+ * NULL reserve; xa_erase frees); ALLOC1 never allocates index 0.
+ */
+#define	XA_FLAGS_ALLOC	((gfp_t)__BIT(28))
+#define	XA_FLAGS_ZERO_BUSY	((gfp_t)__BIT(29))
+#define	XA_FLAGS_ALLOC1	(XA_FLAGS_ALLOC | XA_FLAGS_ZERO_BUSY)
 #define	XA_FLAGS_LOCK_IRQ 0	/* the lock is a spin lock anyway */
 #define	XA_FLAGS_LOCK_BH 0
 
@@ -218,7 +224,7 @@ extern const struct xa_limit xa_limit_32b;
 void	xa_init_static(struct xarray *);
 void	xa_fini_static(struct xarray *);
 #define	DEFINE_XARRAY_FLAGS(name, flags)				      \
-	struct xarray name						      \
+	struct xarray name = { .xa_gfp = (flags) }			      \
 	__LINUX_STATIC_INIT(name, xa_init_static, xa_fini_static)
 #define	DEFINE_XARRAY(name)		DEFINE_XARRAY_FLAGS(name, 0)
 #define	DEFINE_XARRAY_ALLOC(name)	DEFINE_XARRAY_FLAGS(name, XA_FLAGS_ALLOC)

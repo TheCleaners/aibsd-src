@@ -57,7 +57,7 @@ drm_linux_test_xa_basic(void)
 
 	xa_init_flags(&xa, 0);
 	CHECK(xa_empty(&xa));
-	CHECK(xa_store(&xa, 5, &objs[0], GFP_KERNEL) == &objs[0]);
+	CHECK(xa_store(&xa, 5, &objs[0], GFP_KERNEL) == NULL);
 	CHECK(xa_load(&xa, 5) == &objs[0]);
 	CHECK(xa_load(&xa, 6) == NULL);
 	/* Replacing returns the old entry.  */
@@ -79,14 +79,14 @@ drm_linux_test_xa_load_under_lock(void)
 	void *a, *b, *c;
 
 	xa_init_flags(&xa, 0);
-	CHECK(xa_store(&xa, 1, &objs[0], GFP_KERNEL) == &objs[0]);
+	CHECK(xa_store(&xa, 1, &objs[0], GFP_KERNEL) == NULL);
 	xa_lock(&xa);
 	a = xa_load(&xa, 1);
 	b = __xa_store(&xa, 2, &objs[1], GFP_KERNEL);
 	c = __xa_erase(&xa, 1);
 	xa_unlock(&xa);
 	CHECK(a == &objs[0]);
-	CHECK(b == &objs[1]);
+	CHECK(b == NULL);
 	CHECK(c == &objs[0]);
 	CHECK(xa_load(&xa, 2) == &objs[1]);
 	xa_destroy(&xa);
@@ -231,6 +231,63 @@ drm_linux_test_xa_ops(void)
 	CHECK(id == 1);
 	CHECK(xa_alloc_cyclic(&xa, &id, &objs[4], XA_LIMIT(1, 3), &next,
 		GFP_KERNEL) == -EBUSY);
+	xa_destroy(&xa);
+	return NULL;
+}
+
+/*
+ * Storing NULL: an ordinary array erases the entry; an allocating one
+ * keeps the index reserved -- invisible to lookups and iteration, but
+ * not handed out again or insertable -- until it is erased.  This is how
+ * drm_minor_unregister leaves a minor number taken.  ALLOC1 never
+ * allocates index 0.
+ */
+const char *
+drm_linux_test_xa_reserve(void)
+{
+	static int objs[3];
+	struct xarray xa;
+	unsigned long index;
+	uint32_t id;
+	void *entry;
+	int n;
+
+	/* Ordinary: NULL erases.  */
+	xa_init(&xa);
+	CHECK(xa_store(&xa, 3, &objs[0], GFP_KERNEL) == NULL);
+	CHECK(xa_store(&xa, 3, NULL, GFP_KERNEL) == &objs[0]);
+	CHECK(xa_empty(&xa));
+	CHECK(xa_insert(&xa, 3, &objs[1], GFP_KERNEL) == 0);
+	xa_destroy(&xa);
+
+	/* Allocating: NULL reserves.  */
+	xa_init_flags(&xa, XA_FLAGS_ALLOC);
+	CHECK(xa_alloc(&xa, &id, &objs[0], XA_LIMIT(0, 1), GFP_KERNEL) == 0);
+	CHECK(id == 0);
+	CHECK(xa_alloc(&xa, &id, &objs[1], XA_LIMIT(0, 1), GFP_KERNEL) == 0);
+	CHECK(id == 1);
+	CHECK(xa_store(&xa, 0, NULL, GFP_KERNEL) == &objs[0]);
+	CHECK(xa_load(&xa, 0) == NULL);
+	CHECK(!xa_empty(&xa));
+	CHECK(xa_alloc(&xa, &id, &objs[2], XA_LIMIT(0, 1), GFP_KERNEL) ==
+	    -EBUSY);
+	CHECK(xa_insert(&xa, 0, &objs[2], GFP_KERNEL) == -EBUSY);
+	n = 0;
+	xa_for_each(&xa, index, entry) {
+		CHECK(index == 1 && entry == &objs[1]);
+		n++;
+	}
+	CHECK(n == 1);
+	/* Erasing frees the index.  */
+	CHECK(xa_erase(&xa, 0) == NULL);
+	CHECK(xa_alloc(&xa, &id, &objs[2], XA_LIMIT(0, 1), GFP_KERNEL) == 0);
+	CHECK(id == 0);
+	xa_destroy(&xa);
+
+	/* ALLOC1: index 0 is never allocated.  */
+	xa_init_flags(&xa, XA_FLAGS_ALLOC1);
+	CHECK(xa_alloc(&xa, &id, &objs[0], xa_limit_32b, GFP_KERNEL) == 0);
+	CHECK(id == 1);
 	xa_destroy(&xa);
 	return NULL;
 }

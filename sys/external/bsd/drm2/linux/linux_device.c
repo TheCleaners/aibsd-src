@@ -461,7 +461,7 @@ linux_dev_printf(enum linux_dev_level level, const struct device *dev,
 	va_list va;
 
 	va_start(va, fmt);
-	vsnprintf(buf, sizeof(buf), fmt, va);
+	linux_vsnprintf(buf, sizeof(buf), fmt, va);
 	va_end(va);
 
 	if (dev != NULL && dev->bsddev != NULL) {

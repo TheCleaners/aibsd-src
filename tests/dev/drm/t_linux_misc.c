@@ -82,6 +82,8 @@ TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
 
 TC(misc_kfifo, "byte FIFOs: partial transfers, wrap-around, peek, full, reset")
 TC(misc_parse, "kstrto*, time64_to_tm, rate limits, bitmaps")
+TC(misc_idr, "idr_alloc with and without idr_preload")
+TC(misc_printk, "Linux printf extensions: %pV, %pe, %ph, %p4cc, %pad")
 TC(misc_initcalls, "initcalls run per module by level; module_exit "
     "undoes; a failed init unwinds without its own exit")
 
@@ -99,6 +101,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_small);
 	ATF_TP_ADD_TC(tp, misc_kfifo);
 	ATF_TP_ADD_TC(tp, misc_parse);
+	ATF_TP_ADD_TC(tp, misc_printk);
+	ATF_TP_ADD_TC(tp, misc_idr);
 	ATF_TP_ADD_TC(tp, misc_initcalls);
 	ATF_TP_ADD_TC(tp, shrinker_list_lru);
 	ATF_TP_ADD_TC(tp, shrinker_reclaim);
