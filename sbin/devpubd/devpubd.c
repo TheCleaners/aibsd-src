@@ -45,6 +45,7 @@ __RCSID("$NetBSD: devpubd.c,v 1.7 2021/06/21 03:14:12 christos Exp $");
 #include <sys/wait.h>
 
 #include <assert.h>
+#include <ctype.h>
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -67,6 +68,41 @@ static TAILQ_HEAD(, devpubd_probe_event) devpubd_probe_events;
 #define	DEVPUBD_ATTACH_EVENT	"device-attach"
 #define	DEVPUBD_DETACH_EVENT	"device-detach"
 
+/*
+ * A device-change event says what changed in keys of its own (e.g. a
+ * display output: HOTPLUG=1, CONNECTOR=<id>): give the hooks each
+ * upper-case key with a string value as DEVPUBD_<key>.
+ */
+static void
+devpubd_setenv(prop_dictionary_t ev)
+{
+	prop_object_iterator_t it;
+	prop_dictionary_keysym_t k;
+	const char *key, *value, *p;
+	char name[64];
+
+	if (ev == NULL || (it = prop_dictionary_iterator(ev)) == NULL)
+		return;
+	while ((k = prop_object_iterator_next(it)) != NULL) {
+		key = prop_dictionary_keysym_value(k);
+		if (!isupper((unsigned char)key[0]))
+			continue;
+		for (p = key; *p != '\0'; p++) {
+			if (!isupper((unsigned char)*p) &&
+			    !isdigit((unsigned char)*p) && *p != '_')
+				break;
+		}
+		if (*p != '\0' ||
+		    !prop_dictionary_get_string(ev, key, &value))
+			continue;
+		if ((size_t)snprintf(name, sizeof(name), "DEVPUBD_%s", key) >=
+		    sizeof(name))
+			continue;
+		(void)setenv(name, value, 1);
+	}
+	prop_object_iterator_release(it);
+}
+
 __dead static void
 devpubd_exec(const char *path, char * const *argv)
 {
@@ -82,7 +118,8 @@ devpubd_exec(const char *path, char * const *argv)
 }
 
 static void
-devpubd_eventhandler(const char *event, const char **device)
+devpubd_eventhandler(const char *event, const char **device,
+    prop_dictionary_t ev)
 {
 	char **argv;
 	pid_t pid;
@@ -109,6 +146,7 @@ devpubd_eventhandler(const char *event, const char **device)
 		syslog(LOG_ERR, "fork failed: %m");
 		break;
 	case 0:
+		devpubd_setenv(ev);
 		devpubd_exec(devpubd_script, argv);
 		/* NOTREACHED */
 	default:
@@ -150,7 +188,7 @@ devpubd_eventloop(void)
 		printf("%s: event='%s', device='%s'\n", __func__,
 		    event, device[0]);
 
-		devpubd_eventhandler(event, device);
+		devpubd_eventhandler(event, device, ev);
 
 		prop_object_release(ev);
 	}
@@ -240,7 +278,7 @@ devpubd_init(void)
 	TAILQ_FOREACH(ev, &devpubd_probe_events, entries) {
 		devs[i++] = ev->device;
 	}
-	devpubd_eventhandler(DEVPUBD_ATTACH_EVENT, devs);
+	devpubd_eventhandler(DEVPUBD_ATTACH_EVENT, devs, NULL);
 	free(devs);
 	while ((ev = TAILQ_FIRST(&devpubd_probe_events)) != NULL) {
 		TAILQ_REMOVE(&devpubd_probe_events, ev, entries);

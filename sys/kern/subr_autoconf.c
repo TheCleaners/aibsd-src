@@ -595,24 +595,17 @@ no_devmon_insert(const char *name, prop_dictionary_t p)
 	return SET_ERROR(ENODEV);
 }
 
+/*
+ * The event's common keys: device, parent, location.  Consumes ev.
+ */
 static void
-devmon_report_device(device_t dev, bool isattach)
+devmon_report(const char *what, device_t dev, prop_dictionary_t ev)
 {
-	prop_dictionary_t ev, dict = device_properties(dev);
+	prop_dictionary_t dict = device_properties(dev);
 	const char *parent;
-	const char *what;
 	const char *where;
 	device_t pdev = device_parent(dev);
 
-	/* If currently no drvctl device, just return */
-	if (devmon_insert_vec == no_devmon_insert)
-		return;
-
-	ev = prop_dictionary_create();
-	if (ev == NULL)
-		return;
-
-	what = (isattach ? "device-attach" : "device-detach");
 	parent = (pdev == NULL ? "root" : device_xname(pdev));
 	if (prop_dictionary_get_string(dict, "location", &where)) {
 		prop_dictionary_set_string(ev, "location", where);
@@ -627,6 +620,45 @@ devmon_report_device(device_t dev, bool isattach)
 
 	if ((*devmon_insert_vec)(what, ev) != 0)
 		prop_object_release(ev);
+}
+
+static void
+devmon_report_device(device_t dev, bool isattach)
+{
+	prop_dictionary_t ev;
+
+	/* If currently no drvctl device, just return */
+	if (devmon_insert_vec == no_devmon_insert)
+		return;
+
+	ev = prop_dictionary_create();
+	if (ev == NULL)
+		return;
+	devmon_report(isattach ? "device-attach" : "device-detach", dev, ev);
+}
+
+/*
+ * devmon_report_change(dev, props)
+ *
+ *	Tell userland listeners (drvctl(4), devpubd(8)) that dev changed
+ *	in a way it cannot see from attach and detach: event
+ *	"device-change" with the usual keys and a copy of props, which
+ *	say what changed (e.g. a display output, HOTPLUG=1).  The caller
+ *	keeps props.  May sleep.
+ */
+void
+devmon_report_change(device_t dev, prop_dictionary_t props)
+{
+	prop_dictionary_t ev;
+
+	if (devmon_insert_vec == no_devmon_insert)
+		return;
+
+	ev = props != NULL ? prop_dictionary_copy(props) :
+	    prop_dictionary_create();
+	if (ev == NULL)
+		return;
+	devmon_report("device-change", dev, ev);
 }
 
 /*

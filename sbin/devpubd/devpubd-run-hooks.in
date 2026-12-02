@@ -10,7 +10,7 @@ shift
 devpubd_hooks_base=@HOOKSDIR@
 
 case $devpubd_event in
-device-attach|device-detach)
+device-attach|device-detach|device-change)
 	for hook in ${devpubd_hooks_base}/*; do
 		if [ -x "${hook}" ]; then
 			"${hook}" ${devpubd_event} "$@"

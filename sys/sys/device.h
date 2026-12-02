@@ -540,6 +540,7 @@ void	config_init_mi(void);
 void	drvctl_init(void);
 void	drvctl_fini(void);
 extern	int (*devmon_insert_vec)(const char *, prop_dictionary_t);
+void	devmon_report_change(device_t, prop_dictionary_t);
 
 int	config_cfdriver_attach(struct cfdriver *);
 int	config_cfdriver_detach(struct cfdriver *);
