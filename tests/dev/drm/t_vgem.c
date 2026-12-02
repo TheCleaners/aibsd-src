@@ -28,14 +28,17 @@
 
 /*
  * vgem, Linux's virtual GEM provider, on a real kernel: buffers, their
- * export as dma-bufs, implicit fences seen through poll(2), and
- * sharing with another DRM device.  vgem has no hardware, so this is
- * the place to test buffer sharing without a GPU.  Skipped when no
- * vgem device exists (modload vgem), unless drm_devices_required is set.
+ * export as dma-bufs, implicit fences seen through poll(2), sharing
+ * with another DRM device, the dma-buf ioctls (CPU access, fences out
+ * as sync files and in from them) and the sync file ioctls.  vgem has
+ * no hardware, so this is the place to test buffer sharing without a
+ * GPU.  Skipped when no vgem device exists (modload vgem), unless
+ * drm_devices_required is set.
  */
 
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 
 #include <atf-c.h>
 #include <errno.h>
@@ -44,7 +47,11 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
+
+#include <linux/dma-buf.h>
+#include <linux/sync_file.h>
 
 #include "drm.h"
 #include "drm_mode.h"
@@ -306,11 +313,396 @@ ATF_TC_BODY(share_other_device, tc)
 	ATF_REQUIRE(close(vfd) == 0);
 }
 
+static uint32_t
+fence_attach(int fd, uint32_t handle, uint32_t flags)
+{
+	struct drm_vgem_fence_attach fa;
+
+	memset(&fa, 0, sizeof(fa));
+	fa.handle = handle;
+	fa.flags = flags;
+	ATF_REQUIRE_MSG(ioctl(fd, DRM_IOCTL_VGEM_FENCE_ATTACH, &fa) == 0,
+	    "attach: %s", strerror(errno));
+	return fa.out_fence;
+}
+
+static void
+fence_signal(int fd, uint32_t fence)
+{
+	struct drm_vgem_fence_signal fs;
+
+	memset(&fs, 0, sizeof(fs));
+	fs.fence = fence;
+	ATF_REQUIRE_MSG(ioctl(fd, DRM_IOCTL_VGEM_FENCE_SIGNAL, &fs) == 0,
+	    "signal: %s", strerror(errno));
+}
+
+/* A sync file for the dma-buf's fences (DMA_BUF_SYNC_READ/_WRITE).  */
+static int
+sync_export(int dfd, uint32_t flags)
+{
+	struct dma_buf_export_sync_file ex;
+
+	memset(&ex, 0, sizeof(ex));
+	ex.flags = flags;
+	ex.fd = -1;
+	ATF_REQUIRE_MSG(ioctl(dfd, DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &ex) == 0,
+	    "export sync file: %s", strerror(errno));
+	ATF_REQUIRE(ex.fd >= 0);
+	return ex.fd;
+}
+
+static uint32_t
+sync_fences(int sfd, int32_t *status)
+{
+	struct sync_file_info info;
+
+	memset(&info, 0, sizeof(info));
+	ATF_REQUIRE_MSG(ioctl(sfd, SYNC_IOC_FILE_INFO, &info) == 0,
+	    "file info: %s", strerror(errno));
+	if (status != NULL)
+		*status = info.status;
+	return info.num_fences;
+}
+
+static double
+since(const struct timespec *t0)
+{
+	struct timespec t;
+
+	ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &t) == 0);
+	return (t.tv_sec - t0->tv_sec) + (t.tv_nsec - t0->tv_nsec) / 1e9;
+}
+
+ATF_TC(dmabuf_sync);
+ATF_TC_HEAD(dmabuf_sync, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "DMA_BUF_IOCTL_SYNC checks its flags, and starting CPU access "
+	    "waits for the buffer's implicit fences");
+}
+ATF_TC_BODY(dmabuf_sync, tc)
+{
+	static const uint64_t bad[] = {
+		0,				/* no direction */
+		DMA_BUF_SYNC_START,
+		DMA_BUF_SYNC_END,
+		DMA_BUF_SYNC_RW | 8,		/* unknown bit */
+	};
+	struct dma_buf_sync sy;
+	struct timespec t0;
+	struct buf b;
+	uint32_t fence;
+	pid_t pid;
+	int fd, dfd, st;
+	size_t i;
+
+	fd = vgem_open(tc);
+	buf_create(fd, &b, 64, 64);
+	dfd = buf_export(fd, b.handle);
+
+	for (i = 0; i < __arraycount(bad); i++) {
+		sy.flags = bad[i];
+		ATF_CHECK_ERRNO(EINVAL, ioctl(dfd, DMA_BUF_IOCTL_SYNC, &sy) == -1);
+	}
+	sy.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_RW;
+	ATF_CHECK(ioctl(dfd, DMA_BUF_IOCTL_SYNC, &sy) == 0);
+	sy.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_RW;
+	ATF_CHECK(ioctl(dfd, DMA_BUF_IOCTL_SYNC, &sy) == 0);
+
+	/* A writer's fence: reading must wait until a child signals it.  */
+	fence = fence_attach(fd, b.handle, VGEM_FENCE_WRITE);
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		struct drm_vgem_fence_signal fs = { .fence = fence };
+
+		usleep(300000);
+		_exit(ioctl(fd, DRM_IOCTL_VGEM_FENCE_SIGNAL, &fs) == 0 ? 0 : 1);
+	}
+	ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &t0) == 0);
+	sy.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
+	ATF_CHECK_MSG(ioctl(dfd, DMA_BUF_IOCTL_SYNC, &sy) == 0, "%s",
+	    strerror(errno));
+	ATF_CHECK_MSG(since(&t0) > 0.2, "returned after %.3fs, before the "
+	    "fence was signalled", since(&t0));
+	sy.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
+	ATF_CHECK(ioctl(dfd, DMA_BUF_IOCTL_SYNC, &sy) == 0);
+	ATF_REQUIRE(waitpid(pid, &st, 0) == pid);
+	ATF_CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
+
+	ATF_REQUIRE(close(dfd) == 0);
+	buf_destroy(fd, &b);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC(dmabuf_export_sync_file);
+ATF_TC_HEAD(dmabuf_export_sync_file, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "DMA_BUF_IOCTL_EXPORT_SYNC_FILE: for reading, a sync file for "
+	    "the writers' fences; for writing, for all fences");
+}
+ATF_TC_BODY(dmabuf_export_sync_file, tc)
+{
+	struct dma_buf_export_sync_file ex;
+	struct sync_fence_info fi[2];
+	struct sync_file_info info;
+	struct buf b;
+	uint32_t rf, wf;
+	int32_t status;
+	int fd, dfd, sr, sw;
+
+	fd = vgem_open(tc);
+	buf_create(fd, &b, 64, 64);
+	dfd = buf_export(fd, b.handle);
+
+	memset(&ex, 0, sizeof(ex));
+	ATF_CHECK_ERRNO(EINVAL,
+	    ioctl(dfd, DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &ex) == -1);
+	ex.flags = DMA_BUF_SYNC_RW | DMA_BUF_SYNC_END;
+	ATF_CHECK_ERRNO(EINVAL,
+	    ioctl(dfd, DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &ex) == -1);
+
+	/* No fences: a sync file that is already signalled.  */
+	sw = sync_export(dfd, DMA_BUF_SYNC_WRITE);
+	ATF_CHECK(ready(sw, POLLIN));
+	ATF_CHECK_EQ(sync_fences(sw, &status), 1);
+	ATF_CHECK_EQ(status, 1);
+	ATF_REQUIRE(close(sw) == 0);
+
+	/* A reader's fence holds up writers only.  */
+	rf = fence_attach(fd, b.handle, 0);
+	sr = sync_export(dfd, DMA_BUF_SYNC_READ);
+	sw = sync_export(dfd, DMA_BUF_SYNC_WRITE);
+	ATF_CHECK(ready(sr, POLLIN));
+	ATF_CHECK(!ready(sw, POLLIN));
+	fence_signal(fd, rf);
+	ATF_CHECK(ready(sw, POLLIN));
+	ATF_REQUIRE(close(sr) == 0);
+	ATF_REQUIRE(close(sw) == 0);
+
+	/*
+	 * A writer's fence holds up readers too.  (vgem refuses it while
+	 * another fence is unsignalled, as on Linux.)
+	 */
+	wf = fence_attach(fd, b.handle, VGEM_FENCE_WRITE);
+	sr = sync_export(dfd, DMA_BUF_SYNC_READ);
+	ATF_CHECK(!ready(sr, POLLIN));
+	ATF_CHECK_EQ(sync_fences(sr, &status), 1);
+	ATF_CHECK_EQ(status, 0);
+
+	/* The fence, described.  */
+	memset(&info, 0, sizeof(info));
+	memset(fi, 0, sizeof(fi));
+	info.num_fences = 1;
+	info.sync_fence_info = (uint64_t)(uintptr_t)fi;
+	ATF_REQUIRE_MSG(ioctl(sr, SYNC_IOC_FILE_INFO, &info) == 0, "%s",
+	    strerror(errno));
+	ATF_CHECK_EQ(info.num_fences, 1);
+	ATF_CHECK_STREQ(fi[0].driver_name, "vgem");
+	ATF_CHECK_EQ(fi[0].status, 0);
+	ATF_CHECK_EQ(fi[0].timestamp_ns, 0);
+	ATF_CHECK(info.name[0] != '\0');
+
+	fence_signal(fd, wf);
+	ATF_CHECK(ready(sr, POLLIN));
+	memset(fi, 0, sizeof(fi));
+	ATF_REQUIRE(ioctl(sr, SYNC_IOC_FILE_INFO, &info) == 0);
+	ATF_CHECK_EQ(info.status, 1);
+	ATF_CHECK_EQ(fi[0].status, 1);
+	ATF_CHECK(fi[0].timestamp_ns != 0);
+
+	/* Flags and padding must be zero.  */
+	info.flags = 1;
+	ATF_CHECK_ERRNO(EINVAL, ioctl(sr, SYNC_IOC_FILE_INFO, &info) == -1);
+
+	ATF_REQUIRE(close(sr) == 0);
+	ATF_REQUIRE(close(dfd) == 0);
+	buf_destroy(fd, &b);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC(dmabuf_import_sync_file);
+ATF_TC_HEAD(dmabuf_import_sync_file, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "DMA_BUF_IOCTL_IMPORT_SYNC_FILE adds a sync file's fence to "
+	    "another buffer, as a writer's or a reader's");
+}
+ATF_TC_BODY(dmabuf_import_sync_file, tc)
+{
+	struct dma_buf_import_sync_file im;
+	struct buf a, b, c;
+	uint32_t fence;
+	int fd, da, db, dc, sfd;
+
+	fd = vgem_open(tc);
+	buf_create(fd, &a, 64, 64);
+	buf_create(fd, &b, 64, 64);
+	buf_create(fd, &c, 64, 64);
+	da = buf_export(fd, a.handle);
+	db = buf_export(fd, b.handle);
+	dc = buf_export(fd, c.handle);
+
+	fence = fence_attach(fd, a.handle, VGEM_FENCE_WRITE);
+	sfd = sync_export(da, DMA_BUF_SYNC_READ);
+
+	memset(&im, 0, sizeof(im));
+	im.flags = DMA_BUF_SYNC_WRITE;
+	im.fd = sfd;
+	ATF_REQUIRE_MSG(ioctl(db, DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &im) == 0,
+	    "import: %s", strerror(errno));
+	ATF_CHECK(!ready(db, POLLIN));
+	ATF_CHECK(!ready(db, POLLOUT));
+
+	im.flags = DMA_BUF_SYNC_READ;
+	ATF_REQUIRE(ioctl(dc, DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &im) == 0);
+	ATF_CHECK(ready(dc, POLLIN));
+	ATF_CHECK(!ready(dc, POLLOUT));
+
+	fence_signal(fd, fence);
+	ATF_CHECK(ready(db, POLLIN));
+	ATF_CHECK(ready(db, POLLOUT));
+	ATF_CHECK(ready(dc, POLLOUT));
+
+	/* Not a sync file; no direction; unknown flags.  */
+	im.fd = da;
+	ATF_CHECK_ERRNO(EINVAL,
+	    ioctl(db, DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &im) == -1);
+	im.fd = sfd;
+	im.flags = 0;
+	ATF_CHECK_ERRNO(EINVAL,
+	    ioctl(db, DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &im) == -1);
+	im.flags = DMA_BUF_SYNC_RW | DMA_BUF_SYNC_END;
+	ATF_CHECK_ERRNO(EINVAL,
+	    ioctl(db, DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &im) == -1);
+
+	ATF_REQUIRE(close(sfd) == 0);
+	ATF_REQUIRE(close(da) == 0);
+	ATF_REQUIRE(close(db) == 0);
+	ATF_REQUIRE(close(dc) == 0);
+	buf_destroy(fd, &a);
+	buf_destroy(fd, &b);
+	buf_destroy(fd, &c);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC(sync_file_merge);
+ATF_TC_HEAD(sync_file_merge, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "SYNC_IOC_MERGE: a sync file that signals when both have; "
+	    "it carries the given name and both fences");
+}
+ATF_TC_BODY(sync_file_merge, tc)
+{
+	struct sync_fence_info fi[3];
+	struct sync_merge_data m;
+	struct sync_file_info info;
+	struct buf a, b;
+	uint32_t fa, fb;
+	int32_t status;
+	int fd, da, db, sa, sb;
+
+	fd = vgem_open(tc);
+	buf_create(fd, &a, 64, 64);
+	buf_create(fd, &b, 64, 64);
+	da = buf_export(fd, a.handle);
+	db = buf_export(fd, b.handle);
+	fa = fence_attach(fd, a.handle, VGEM_FENCE_WRITE);
+	fb = fence_attach(fd, b.handle, VGEM_FENCE_WRITE);
+	sa = sync_export(da, DMA_BUF_SYNC_READ);
+	sb = sync_export(db, DMA_BUF_SYNC_READ);
+
+	memset(&m, 0, sizeof(m));
+	strlcpy(m.name, "both", sizeof(m.name));
+	m.fd2 = sb;
+	m.fence = -1;
+	ATF_REQUIRE_MSG(ioctl(sa, SYNC_IOC_MERGE, &m) == 0, "merge: %s",
+	    strerror(errno));
+	ATF_REQUIRE(m.fence >= 0);
+	ATF_CHECK(!ready(m.fence, POLLIN));
+
+	ATF_CHECK_EQ(sync_fences(m.fence, &status), 2);
+	ATF_CHECK_EQ(status, 0);
+	memset(&info, 0, sizeof(info));
+	memset(fi, 0, sizeof(fi));
+	info.num_fences = 1;		/* too few */
+	info.sync_fence_info = (uint64_t)(uintptr_t)fi;
+	ATF_CHECK_ERRNO(EINVAL, ioctl(m.fence, SYNC_IOC_FILE_INFO, &info) == -1);
+	info.num_fences = 3;
+	ATF_REQUIRE(ioctl(m.fence, SYNC_IOC_FILE_INFO, &info) == 0);
+	ATF_CHECK_EQ(info.num_fences, 2);
+	ATF_CHECK_STREQ(info.name, "both");
+	ATF_CHECK_STREQ(fi[0].driver_name, "vgem");
+	ATF_CHECK_STREQ(fi[1].driver_name, "vgem");
+
+	fence_signal(fd, fa);
+	ATF_CHECK(ready(sa, POLLIN));
+	ATF_CHECK(!ready(m.fence, POLLIN));
+	fence_signal(fd, fb);
+	ATF_CHECK(ready(m.fence, POLLIN));
+	ATF_CHECK_EQ(sync_fences(m.fence, &status), 2);
+	ATF_CHECK_EQ(status, 1);
+	ATF_REQUIRE(close(m.fence) == 0);
+
+	/* fd2 not a sync file; flags must be zero.  */
+	m.fd2 = da;
+	ATF_CHECK_ERRNO(ENOENT, ioctl(sa, SYNC_IOC_MERGE, &m) == -1);
+	m.fd2 = sb;
+	m.flags = 1;
+	ATF_CHECK_ERRNO(EINVAL, ioctl(sa, SYNC_IOC_MERGE, &m) == -1);
+
+	ATF_REQUIRE(close(sa) == 0);
+	ATF_REQUIRE(close(sb) == 0);
+	ATF_REQUIRE(close(da) == 0);
+	ATF_REQUIRE(close(db) == 0);
+	buf_destroy(fd, &a);
+	buf_destroy(fd, &b);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC(dmabuf_set_name);
+ATF_TC_HEAD(dmabuf_set_name, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "DMA_BUF_SET_NAME takes the string's address as its argument, "
+	    "as on Linux, and refuses names longer than DMA_BUF_NAME_LEN");
+}
+ATF_TC_BODY(dmabuf_set_name, tc)
+{
+	char longname[DMA_BUF_NAME_LEN + 1];
+	struct buf b;
+	int fd, dfd;
+
+	fd = vgem_open(tc);
+	buf_create(fd, &b, 64, 64);
+	dfd = buf_export(fd, b.handle);
+
+	ATF_CHECK_MSG(ioctl(dfd, DMA_BUF_SET_NAME, "t_vgem") == 0, "%s",
+	    strerror(errno));
+	ATF_CHECK(ioctl(dfd, DMA_BUF_SET_NAME_B, "renamed") == 0);
+	memset(longname, 'x', DMA_BUF_NAME_LEN);
+	longname[DMA_BUF_NAME_LEN] = '\0';
+	ATF_CHECK_ERRNO(EINVAL, ioctl(dfd, DMA_BUF_SET_NAME, longname) == -1);
+	longname[DMA_BUF_NAME_LEN - 1] = '\0';
+	ATF_CHECK(ioctl(dfd, DMA_BUF_SET_NAME, longname) == 0);
+
+	ATF_REQUIRE(close(dfd) == 0);
+	buf_destroy(fd, &b);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, buffer_export);
 	ATF_TP_ADD_TC(tp, fence_poll);
 	ATF_TP_ADD_TC(tp, share_other_device);
+	ATF_TP_ADD_TC(tp, dmabuf_sync);
+	ATF_TP_ADD_TC(tp, dmabuf_export_sync_file);
+	ATF_TP_ADD_TC(tp, dmabuf_import_sync_file);
+	ATF_TP_ADD_TC(tp, sync_file_merge);
+	ATF_TP_ADD_TC(tp, dmabuf_set_name);
 	return atf_no_error();
 }

@@ -11,6 +11,7 @@ PROG=		t_vgem
 CPPFLAGS+=	-D__user=	# the uapi headers mark user pointers
 CPPFLAGS+=	-I${.CURDIR}/../uapi
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/dist/include/uapi/drm
+CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/include/uapi
 
 BINDIR=		${TESTSBASE}/dev/drm
 

@@ -39,6 +39,8 @@
 
 #include <linux/dma-fence.h>
 
+#include <uapi/linux/sync_file.h>
+
 #define	sync_file_create	linux_sync_file_create
 #define	sync_file_get_fence	linux_sync_file_get_fence
 
@@ -52,6 +54,7 @@ struct sync_file {
 
 	/* Private */
 	struct dma_fence	*sf_fence;
+	char			sf_name[32];	/* SYNC_IOC_MERGE's, or "" */
 	kmutex_t		sf_lock;
 	struct selinfo		sf_selq;
 	struct dma_fence_cb	sf_fcb;

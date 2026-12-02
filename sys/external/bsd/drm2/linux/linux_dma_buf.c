@@ -44,6 +44,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_buf.c,v 1.17 2024/05/20 11:35:10 riastradh
  * poll and kqueue wait on the reservation object (dma_resv_do_poll,
  * dma_resv_kqfilter); lseek(SEEK_END) reports the size (libdrm
  * relies on it); mmap calls the exporter (linux_mmap.c for VMAs).
+ * The ioctls (<uapi/linux/dma-buf.h>) bracket CPU access, move fences
+ * out to and in from sync files, and name the buffer.
  *
  * Locking, as in Linux: dma_buf_map_attachment and dma_buf_vmap
  * require the reservation lock; the _unlocked variants take it.
@@ -60,12 +62,18 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_buf.c,v 1.17 2024/05/20 11:35:10 riastradh
 #include <linux/anon_inodes.h>
 #include <linux/mm.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-fence-unwrap.h>
 #include <linux/dma-resv.h>
 #include <linux/err.h>
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/poll.h>
+#include <linux/sched.h>
 #include <linux/slab.h>
+#include <linux/sync_file.h>
+#include <linux/uaccess.h>
+
+#include <uapi/linux/dma-buf.h>
 
 static const struct file_operations dma_buf_fops;
 
@@ -97,6 +105,7 @@ dma_buf_file_release(struct inode *inode, struct file *file)
 
 	(*dmabuf->ops->release)(dmabuf);
 
+	kfree(dmabuf->name);
 	dma_resv_poll_fini(&dmabuf->db_resv_poll);
 	mutex_destroy(&dmabuf->db_lock);
 	if (internal)
@@ -154,11 +163,171 @@ dma_buf_file_mmap(struct file *file, struct vm_area_struct *vma)
 	return (*dmabuf->ops->mmap)(dmabuf, vma);
 }
 
+/* DMA_BUF_IOCTL_SYNC: begin or end CPU access in the given directions.  */
+static long
+dma_buf_ioctl_sync(struct dma_buf *dmabuf, const struct dma_buf_sync *sync)
+{
+	enum dma_data_direction dir;
+
+	if (sync->flags & ~(uint64_t)DMA_BUF_SYNC_VALID_FLAGS_MASK)
+		return -EINVAL;
+	switch (sync->flags & DMA_BUF_SYNC_RW) {
+	case DMA_BUF_SYNC_READ:
+		dir = DMA_FROM_DEVICE;
+		break;
+	case DMA_BUF_SYNC_WRITE:
+		dir = DMA_TO_DEVICE;
+		break;
+	case DMA_BUF_SYNC_RW:
+		dir = DMA_BIDIRECTIONAL;
+		break;
+	default:
+		return -EINVAL;
+	}
+	if (sync->flags & DMA_BUF_SYNC_END)
+		return dma_buf_end_cpu_access(dmabuf, dir);
+	return dma_buf_begin_cpu_access(dmabuf, dir);
+}
+
+/*
+ * DMA_BUF_SET_NAME: a name for the buffer, from the user string at
+ * uname (the ioctl's argument itself; see <uapi/linux/dma-buf.h>).
+ * Refused while devices are attached, as Linux documents.
+ */
+static long
+dma_buf_set_name(struct dma_buf *dmabuf, const char __user *uname)
+{
+	char *name, *old;
+	long len;
+
+	name = kmalloc(DMA_BUF_NAME_LEN, GFP_KERNEL);
+	if (name == NULL)
+		return -ENOMEM;
+	len = strncpy_from_user(name, uname, DMA_BUF_NAME_LEN);
+	if (len < 0 || len == DMA_BUF_NAME_LEN) {
+		kfree(name);
+		return len < 0 ? len : -EINVAL;
+	}
+
+	mutex_enter(&dmabuf->db_lock);
+	if (!list_empty(&dmabuf->attachments)) {
+		mutex_exit(&dmabuf->db_lock);
+		kfree(name);
+		return -EBUSY;
+	}
+	old = __UNCONST(dmabuf->name);
+	dmabuf->name = name;
+	mutex_exit(&dmabuf->db_lock);
+	kfree(old);
+	return 0;
+}
+
+/*
+ * DMA_BUF_IOCTL_EXPORT_SYNC_FILE: a sync file for the fences a reader
+ * (DMA_BUF_SYNC_READ) or a writer (DMA_BUF_SYNC_WRITE) of the buffer
+ * would wait for now; already signalled if there are none.
+ */
+static long
+dma_buf_export_sync_file(struct dma_buf *dmabuf,
+    struct dma_buf_export_sync_file *arg)
+{
+	struct dma_fence *fence;
+	struct sync_file *sf;
+	int fd, ret;
+
+	if ((arg->flags & ~DMA_BUF_SYNC_RW) != 0 ||
+	    (arg->flags & DMA_BUF_SYNC_RW) == 0)
+		return -EINVAL;
+
+	if ((fd = get_unused_fd_flags(O_CLOEXEC)) < 0)
+		return fd;
+	ret = dma_resv_get_singleton(dmabuf->resv,
+	    dma_resv_usage_rw(arg->flags & DMA_BUF_SYNC_WRITE), &fence);
+	if (ret)
+		goto fail;
+	if (fence == NULL)
+		fence = dma_fence_get_stub();
+	sf = sync_file_create(fence);
+	dma_fence_put(fence);
+	if (sf == NULL) {
+		ret = -ENOMEM;
+		goto fail;
+	}
+	arg->fd = fd;
+	fd_install(fd, sf->file);
+	return 0;
+
+fail:	put_unused_fd(fd);
+	return ret;
+}
+
+/*
+ * DMA_BUF_IOCTL_IMPORT_SYNC_FILE: add the sync file's fences to the
+ * buffer, as a writer's (DMA_BUF_SYNC_WRITE: everyone waits for them)
+ * or a reader's (only writers wait).
+ */
+static long
+dma_buf_import_sync_file(struct dma_buf *dmabuf,
+    const struct dma_buf_import_sync_file *arg)
+{
+	struct dma_fence_unwrap iter;
+	struct dma_fence *fence, *f;
+	enum dma_resv_usage usage;
+	unsigned n = 0;
+	int ret;
+
+	if ((arg->flags & ~DMA_BUF_SYNC_RW) != 0 ||
+	    (arg->flags & DMA_BUF_SYNC_RW) == 0)
+		return -EINVAL;
+	if ((fence = sync_file_get_fence(arg->fd)) == NULL)
+		return -EINVAL;
+	usage = (arg->flags & DMA_BUF_SYNC_WRITE) ? DMA_RESV_USAGE_WRITE :
+	    DMA_RESV_USAGE_READ;
+
+	dma_fence_unwrap_for_each(f, &iter, fence)
+		n++;
+	dma_resv_lock(dmabuf->resv, NULL);
+	ret = dma_resv_reserve_fences(dmabuf->resv, n);
+	if (ret == 0) {
+		dma_fence_unwrap_for_each(f, &iter, fence)
+			dma_resv_add_fence(dmabuf->resv, f, usage);
+	}
+	dma_resv_unlock(dmabuf->resv);
+	dma_fence_put(fence);
+	return ret;
+}
+
+/*
+ * The ioctls.  The argument is the kernel's copy of the user's
+ * structure (see <asm/uaccess.h>), except for DMA_BUF_SET_NAME, which
+ * has none: there it is the user's string pointer.
+ */
+static long
+dma_buf_file_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	struct dma_buf *dmabuf = file->private_data;
+
+	switch (cmd) {
+	case DMA_BUF_IOCTL_SYNC:
+		return dma_buf_ioctl_sync(dmabuf, (const void *)arg);
+	case DMA_BUF_SET_NAME:
+		return dma_buf_set_name(dmabuf, (const char __user *)arg);
+	case DMA_BUF_IOCTL_EXPORT_SYNC_FILE:
+		return dma_buf_export_sync_file(dmabuf, (void *)arg);
+	case DMA_BUF_IOCTL_IMPORT_SYNC_FILE:
+		return dma_buf_import_sync_file(dmabuf, (const void *)arg);
+	default:
+		return -ENOTTY;
+	}
+}
+
 static const struct file_operations dma_buf_fops = {
 	.release = dma_buf_file_release,
 	.mmap = dma_buf_file_mmap,
 	.poll = dma_buf_file_poll,
 	.llseek = dma_buf_file_llseek,
+	.unlocked_ioctl = dma_buf_file_ioctl,
+	.compat_ioctl = dma_buf_file_ioctl,	/* same layouts */
 	.netbsd_kqfilter = dma_buf_file_kqfilter,
 };
 
@@ -445,11 +614,24 @@ dma_buf_unmap_attachment_unlocked(struct dma_buf_attachment *attach,
  * CPU access
  */
 
+/*
+ * dma_buf_begin_cpu_access(dmabuf, dir)
+ *
+ *	Before the CPU touches the buffer: wait for the implicit fences
+ *	the access must follow (a writer's, or for writing all), then let
+ *	the exporter make the memory coherent.  Interruptible.
+ */
 int
 dma_buf_begin_cpu_access(struct dma_buf *dmabuf,
     enum dma_data_direction dir)
 {
+	bool write = dir == DMA_BIDIRECTIONAL || dir == DMA_TO_DEVICE;
+	long ret;
 
+	ret = dma_resv_wait_timeout(dmabuf->resv, dma_resv_usage_rw(write),
+	    true, MAX_SCHEDULE_TIMEOUT);
+	if (ret < 0)
+		return ret;
 	if (dmabuf->ops->begin_cpu_access == NULL)
 		return 0;
 	return (*dmabuf->ops->begin_cpu_access)(dmabuf, dir);
