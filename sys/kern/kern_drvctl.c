@@ -61,11 +61,24 @@ struct drvctl_event {
 
 TAILQ_HEAD(drvctl_queue, drvctl_event);
 
-static struct drvctl_queue	drvctl_eventq;		/* FIFO */
+/*
+ * Each open of /dev/drvctl is a listener with its own queue: every
+ * listener gets every event (devpubd, a compositor through libudev,
+ * ...), and a reader takes events only from its own queue.  The
+ * queues share the event dictionaries, which are not changed once
+ * queued.
+ */
+struct drvctl_listener {
+	LIST_ENTRY(drvctl_listener) dl_link;
+	struct drvctl_queue	dl_eventq;		/* FIFO */
+	int			dl_eventcnt;
+	struct selinfo		dl_rdsel;
+};
+
+static LIST_HEAD(, drvctl_listener) drvctl_listeners;
 static kcondvar_t		drvctl_cond;
 static kmutex_t			drvctl_lock;
-static int			drvctl_nopen = 0, drvctl_eventcnt = 0;
-static struct selinfo		drvctl_rdsel;
+static int			drvctl_nopen = 0;
 
 #define DRVCTL_EVENTQ_DEPTH	64	/* arbitrary queue limit */
 
@@ -113,22 +126,22 @@ static const struct fileops drvctl_fileops = {
 static int (*saved_insert_vec)(const char *, prop_dictionary_t) = NULL;
 
 static int drvctl_command(struct lwp *, struct plistref *, u_long, int);
-static int drvctl_getevent(struct lwp *, struct plistref *, u_long, int);
+struct drvctl_listener;
+static int drvctl_getevent(struct drvctl_listener *, struct plistref *,
+    u_long, int);
 
 void
 drvctl_init(void)
 {
-	TAILQ_INIT(&drvctl_eventq);
+	LIST_INIT(&drvctl_listeners);
 	mutex_init(&drvctl_lock, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&drvctl_cond, "devmon");
-	selinit(&drvctl_rdsel);
 }
 
 void
 drvctl_fini(void)
 {
 
-	seldestroy(&drvctl_rdsel);
 	cv_destroy(&drvctl_cond);
 	mutex_destroy(&drvctl_lock);
 }
@@ -136,40 +149,40 @@ drvctl_fini(void)
 int
 devmon_insert(const char *event, prop_dictionary_t ev)
 {
+	struct drvctl_listener *dl;
 	struct drvctl_event *dce, *odce;
 
 	mutex_enter(&drvctl_lock);
 
-	if (drvctl_nopen == 0) {
-		prop_object_release(ev);
-		mutex_exit(&drvctl_lock);
-		return 0;
-	}
-
 	/* Fill in mandatory member */
-	if (!prop_dictionary_set_string_nocopy(ev, "event", event)) {
+	if (LIST_EMPTY(&drvctl_listeners) ||
+	    !prop_dictionary_set_string_nocopy(ev, "event", event)) {
 		prop_object_release(ev);
 		mutex_exit(&drvctl_lock);
 		return 0;
 	}
 
-	dce = kmem_alloc(sizeof(*dce), KM_SLEEP);
-	dce->dce_event = ev;
+	LIST_FOREACH(dl, &drvctl_listeners, dl_link) {
+		dce = kmem_alloc(sizeof(*dce), KM_SLEEP);
+		prop_object_retain(ev);
+		dce->dce_event = ev;
 
-	if (drvctl_eventcnt == DRVCTL_EVENTQ_DEPTH) {
-		odce = TAILQ_FIRST(&drvctl_eventq);
-		TAILQ_REMOVE(&drvctl_eventq, odce, dce_link);
-		prop_object_release(odce->dce_event);
-		kmem_free(odce, sizeof(*odce));
-		--drvctl_eventcnt;
+		if (dl->dl_eventcnt == DRVCTL_EVENTQ_DEPTH) {
+			odce = TAILQ_FIRST(&dl->dl_eventq);
+			TAILQ_REMOVE(&dl->dl_eventq, odce, dce_link);
+			prop_object_release(odce->dce_event);
+			kmem_free(odce, sizeof(*odce));
+			--dl->dl_eventcnt;
+		}
+
+		TAILQ_INSERT_TAIL(&dl->dl_eventq, dce, dce_link);
+		++dl->dl_eventcnt;
+		selnotify(&dl->dl_rdsel, 0, 0);
 	}
-
-	TAILQ_INSERT_TAIL(&drvctl_eventq, dce, dce_link);
-	++drvctl_eventcnt;
 	cv_broadcast(&drvctl_cond);
-	selnotify(&drvctl_rdsel, 0, 0);
 
 	mutex_exit(&drvctl_lock);
+	prop_object_release(ev);
 	return 0;
 }
 
@@ -177,6 +190,7 @@ int
 drvctlopen(dev_t dev, int flags, int mode, struct lwp *l)
 {
 	struct file *fp;
+	struct drvctl_listener *dl;
 	int fd;
 	int ret;
 
@@ -184,13 +198,16 @@ drvctlopen(dev_t dev, int flags, int mode, struct lwp *l)
 	if (ret)
 		return ret;
 
-	/* XXX setup context */
+	dl = kmem_zalloc(sizeof(*dl), KM_SLEEP);
+	TAILQ_INIT(&dl->dl_eventq);
+	selinit(&dl->dl_rdsel);
+
 	mutex_enter(&drvctl_lock);
-	ret = fd_clone(fp, fd, flags, &drvctl_fileops, /* context */NULL);
+	LIST_INSERT_HEAD(&drvctl_listeners, dl, dl_link);
 	++drvctl_nopen;
 	mutex_exit(&drvctl_lock);
 
-	return ret;
+	return fd_clone(fp, fd, flags, &drvctl_fileops, dl);
 }
 
 static int
@@ -420,8 +437,8 @@ drvctl_ioctl(struct file *fp, u_long cmd, void *data)
 		    fp->f_flag);
 	    	break;
 	case DRVGETEVENT:
-		res = drvctl_getevent(curlwp, (struct plistref *)data, cmd,
-		    fp->f_flag);
+		res = drvctl_getevent(fp->f_data, (struct plistref *)data,
+		    cmd, fp->f_flag);
 		break;
 	default:
 		res = SET_ERROR(EPASSTHROUGH);
@@ -443,12 +460,15 @@ drvctl_stat(struct file *fp, struct stat *st)
 static int
 drvctl_poll(struct file *fp, int events)
 {
+	struct drvctl_listener *dl = fp->f_data;
 	int revents = 0;
 
-	if (!TAILQ_EMPTY(&drvctl_eventq))
+	mutex_enter(&drvctl_lock);
+	if (!TAILQ_EMPTY(&dl->dl_eventq))
 		revents |= events & (POLLIN | POLLRDNORM);
 	else
-		selrecord(curlwp, &drvctl_rdsel);
+		selrecord(curlwp, &dl->dl_rdsel);
+	mutex_exit(&drvctl_lock);
 
 	return revents;
 }
@@ -456,23 +476,25 @@ drvctl_poll(struct file *fp, int events)
 static int
 drvctl_close(struct file *fp)
 {
+	struct drvctl_listener *dl = fp->f_data;
 	struct drvctl_event *dce;
 
-	/* XXX free context */
 	mutex_enter(&drvctl_lock);
 	KASSERT(drvctl_nopen > 0);
 	--drvctl_nopen;
-	if (drvctl_nopen == 0) {
-		/* flush queue */
-		while ((dce = TAILQ_FIRST(&drvctl_eventq)) != NULL) {
-			TAILQ_REMOVE(&drvctl_eventq, dce, dce_link);
-			KASSERT(drvctl_eventcnt > 0);
-			--drvctl_eventcnt;
-			prop_object_release(dce->dce_event);
-			kmem_free(dce, sizeof(*dce));
-		}
-	}
+	LIST_REMOVE(dl, dl_link);
 	mutex_exit(&drvctl_lock);
+
+	/* flush queue */
+	while ((dce = TAILQ_FIRST(&dl->dl_eventq)) != NULL) {
+		TAILQ_REMOVE(&dl->dl_eventq, dce, dce_link);
+		KASSERT(dl->dl_eventcnt > 0);
+		--dl->dl_eventcnt;
+		prop_object_release(dce->dce_event);
+		kmem_free(dce, sizeof(*dce));
+	}
+	seldestroy(&dl->dl_rdsel);
+	kmem_free(dl, sizeof(*dl));
 
 	return 0;
 }
@@ -592,8 +614,8 @@ drvctl_command(struct lwp *l, struct plistref *pref, u_long ioctl_cmd,
 }
 
 static int
-drvctl_getevent(struct lwp *l, struct plistref *pref, u_long ioctl_cmd,
-	        int fflag)
+drvctl_getevent(struct drvctl_listener *dl, struct plistref *pref,
+    u_long ioctl_cmd, int fflag)
 {
 	struct drvctl_event *dce;
 	int ret;
@@ -602,7 +624,7 @@ drvctl_getevent(struct lwp *l, struct plistref *pref, u_long ioctl_cmd,
 		return SET_ERROR(EPERM);
 
 	mutex_enter(&drvctl_lock);
-	while ((dce = TAILQ_FIRST(&drvctl_eventq)) == NULL) {
+	while ((dce = TAILQ_FIRST(&dl->dl_eventq)) == NULL) {
 		if (fflag & O_NONBLOCK) {
 			mutex_exit(&drvctl_lock);
 			return SET_ERROR(EWOULDBLOCK);
@@ -614,9 +636,9 @@ drvctl_getevent(struct lwp *l, struct plistref *pref, u_long ioctl_cmd,
 			return ret;
 		}
 	}
-	TAILQ_REMOVE(&drvctl_eventq, dce, dce_link);
-	KASSERT(drvctl_eventcnt > 0);
-	--drvctl_eventcnt;
+	TAILQ_REMOVE(&dl->dl_eventq, dce, dce_link);
+	KASSERT(dl->dl_eventcnt > 0);
+	--dl->dl_eventcnt;
 	mutex_exit(&drvctl_lock);
 
 	ret = prop_dictionary_copyout_ioctl(pref, ioctl_cmd, dce->dce_event);
@@ -663,7 +685,7 @@ drvctl_modcmd(modcmd_t cmd, void *arg)
 
 	case MODULE_CMD_FINI:
 		mutex_enter(&drvctl_lock);
-		if (drvctl_nopen != 0 || drvctl_eventcnt != 0 ) {
+		if (drvctl_nopen != 0) {
 			mutex_exit(&drvctl_lock);
 			return SET_ERROR(EBUSY);
 		}
