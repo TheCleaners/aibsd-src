@@ -36,6 +36,7 @@ SRCS+=		linux_wait.c
 SRCS+=		linux_kthread.c
 SRCS+=		linux_sched.c
 SRCS+=		linux_idr.c
+SRCS+=		linux_maple_tree.c
 SRCS+=		linux_hrtimer.c
 SRCS+=		linux_pci_driver.c
 SRCS+=		linux_shrinker.c

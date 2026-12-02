@@ -38,6 +38,7 @@
 	X(drm_linux_test_misc_printk)					      \
 	X(drm_linux_test_misc_idr)					      \
 	X(drm_linux_test_misc_idr_null)				      \
+	X(drm_linux_test_misc_maple)					      \
 	X(drm_linux_test_misc_hrtimer)					      \
 	X(drm_linux_test_misc_initcalls)				      \
 	X(drm_linux_test_device_lifetime)				      \

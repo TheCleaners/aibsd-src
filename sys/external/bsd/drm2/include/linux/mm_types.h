@@ -39,6 +39,7 @@
 #include <uvm/uvm_page.h>	/* XXX don't expose this */
 
 #include <linux/completion.h>
+#include <linux/maple_tree.h>	/* as Linux: the mm's VMA tree */
 #include <linux/gfp.h>
 #include <linux/types.h>
 #include <linux/rwsem.h>

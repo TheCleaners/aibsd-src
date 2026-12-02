@@ -50,6 +50,7 @@
 #include <linux/kdev_t.h>
 #include <linux/list.h>
 #include <linux/llist.h>
+#include <linux/maple_tree.h>
 #include <linux/mutex.h>
 #include <linux/overflow.h>
 #include <linux/pseudo_fs.h>
@@ -515,6 +516,100 @@ drm_linux_test_misc_idr_null(void)
 	idr_remove(&idr, b);
 	idr_remove(&idr, c);
 	idr_destroy(&idr);
+	return NULL;
+}
+
+/*
+ * The maple tree range map: walks that report gaps, stores that trim
+ * and split what they overlap, erasing while iterating, ULONG_MAX.
+ */
+const char *
+drm_linux_test_misc_maple(void)
+{
+	struct maple_tree mt;
+	int a, b, c, d;
+	void *e;
+	unsigned n;
+
+	drm_linux_test_setup();
+	mt_init_flags(&mt, 0);
+	CHECK(mtree_empty(&mt));
+
+	{	/* [10, 19] -> a, [30, 39] -> b */
+		MA_STATE(mas, &mt, 10, 19);
+		CHECK(mas_store_gfp(&mas, &a, GFP_KERNEL) == 0);
+		mas.index = 30; mas.last = 39;
+		CHECK(mas_store_gfp(&mas, &b, GFP_KERNEL) == 0);
+	}
+	CHECK(!mtree_empty(&mt));
+	CHECK(mtree_load(&mt, 10) == &a && mtree_load(&mt, 19) == &a);
+	CHECK(mtree_load(&mt, 20) == NULL && mtree_load(&mt, 35) == &b);
+
+	{	/* A walk in a range gives the range; in a gap, the gap.  */
+		MA_STATE(mas, &mt, 15, 15);
+		CHECK(mas_walk(&mas) == &a && mas.index == 10 && mas.last == 19);
+		mas.index = 25;
+		CHECK(mas_walk(&mas) == NULL);
+		CHECK(mas.index == 20 && mas.last == 29);
+		mas.index = 5;
+		CHECK(mas_walk(&mas) == NULL && mas.index == 0 && mas.last == 9);
+		mas.index = 100;
+		CHECK(mas_walk(&mas) == NULL);
+		CHECK(mas.index == 40 && mas.last == ULONG_MAX);
+	}
+
+	{	/* Storing [15, 34] trims a to [10, 14], b to [35, 39].  */
+		MA_STATE(mas, &mt, 15, 34);
+		CHECK(mas_store_gfp(&mas, &c, GFP_KERNEL) == 0);
+	}
+	CHECK(mtree_load(&mt, 14) == &a && mtree_load(&mt, 15) == &c);
+	CHECK(mtree_load(&mt, 34) == &c && mtree_load(&mt, 35) == &b);
+
+	{	/* Storing inside c splits it in two.  */
+		MA_STATE(mas, &mt, 20, 24);
+		CHECK(mas_store_gfp(&mas, &d, GFP_KERNEL) == 0);
+	}
+	CHECK(mtree_load(&mt, 19) == &c && mtree_load(&mt, 20) == &d);
+	CHECK(mtree_load(&mt, 24) == &d && mtree_load(&mt, 25) == &c);
+
+	{	/* In order: a c d c b; find from inside a range starts there. */
+		MA_STATE(mas, &mt, 12, 0);
+		void *want[] = { &a, &c, &d, &c, &b };
+		n = 0;
+		mas_for_each(&mas, e, ULONG_MAX) {
+			CHECK(n < __arraycount(want) && e == want[n]);
+			n++;
+		}
+		CHECK(n == 5);
+	}
+	{	/* max stops before ranges that start after it.  */
+		MA_STATE(mas, &mt, 0, 0);
+		n = 0;
+		mas_for_each(&mas, e, 22)
+			n++;
+		CHECK(n == 3);			/* a, c, d */
+	}
+	{	/* Storing NULL unmaps.  */
+		MA_STATE(mas, &mt, 20, 24);
+		CHECK(mas_store_gfp(&mas, NULL, GFP_KERNEL) == 0);
+		CHECK(mtree_load(&mt, 22) == NULL);
+	}
+	{	/* The top of the range: [ULONG_MAX - 1, ULONG_MAX].  */
+		MA_STATE(mas, &mt, ULONG_MAX - 1, ULONG_MAX);
+		CHECK(mas_store_gfp(&mas, &d, GFP_KERNEL) == 0);
+		CHECK(mtree_load(&mt, ULONG_MAX) == &d);
+	}
+	{	/* Erasing every entry while iterating.  */
+		MA_STATE(mas, &mt, 0, 0);
+		n = 0;
+		mas_for_each(&mas, e, ULONG_MAX) {
+			CHECK(mas_erase(&mas) == e);
+			n++;
+		}
+		CHECK(n == 5);			/* a c c b d */
+	}
+	CHECK(mtree_empty(&mt));
+	__mt_destroy(&mt);
 	return NULL;
 }
 
