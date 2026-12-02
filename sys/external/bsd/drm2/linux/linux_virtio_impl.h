@@ -86,5 +86,6 @@ void		lvio_reset(struct lvio *);
 void		lvio_free_vqs(struct lvio *);
 void		lvio_detach(struct lvio *);
 void		lvio_evict_native(uint32_t, const char *);
+void		lvio_exclude_genfb(uint32_t, bool);
 
 #endif	/* _LINUX_VIRTIO_IMPL_H_ */

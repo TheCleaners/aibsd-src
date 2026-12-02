@@ -133,7 +133,8 @@ linux_virtio_driver_match(const char *name, const void *aux)
  *
  *	Module glue, before config_init_component: NetBSD's own driver
  *	(and genfb on the PCI function) leaves the devices the Linux
- *	virtio driver name takes.
+ *	virtio driver name takes, and genfb stays off them (also during
+ *	autoconf, for a module loaded at boot) until linux_virtio_unevict.
  */
 void
 linux_virtio_evict(const char *name)
@@ -151,8 +152,30 @@ linux_virtio_evict(const char *name)
 			memmove(p, p + 1, strlen(p));
 	}
 	for (id = drv->id_table; id->device != 0; id++) {
+		if (id->device == VIRTIO_DEV_ANY_ID)
+			continue;
+		lvio_exclude_genfb(id->device, true);
+		lvio_evict_native(id->device, cfname);
+	}
+}
+
+/*
+ * linux_virtio_unevict(name)
+ *
+ *	Module glue, after config_fini_component: undo linux_virtio_evict's
+ *	hold on the devices (genfb may take them again).
+ */
+void
+linux_virtio_unevict(const char *name)
+{
+	struct virtio_driver *drv = linux_virtio_driver_find(name);
+	const struct virtio_device_id *id;
+
+	if (drv == NULL || drv->id_table == NULL)
+		return;
+	for (id = drv->id_table; id->device != 0; id++) {
 		if (id->device != VIRTIO_DEV_ANY_ID)
-			lvio_evict_native(id->device, cfname);
+			lvio_exclude_genfb(id->device, false);
 	}
 }
 

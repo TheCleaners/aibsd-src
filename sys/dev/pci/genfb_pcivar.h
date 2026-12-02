@@ -29,6 +29,7 @@
 #ifndef _SYS_DEV_PCI_GENFB_PCIVAR_H
 #define _SYS_DEV_PCI_GENFB_PCIVAR_H
 
+#include <dev/pci/pcireg.h>
 #include <dev/wsfb/genfbvar.h>
 
 struct range {
@@ -52,6 +53,6 @@ struct pci_genfb_softc {
 	bool sc_fbmapped;		/* sc_memh is ours to unmap */
 };
 
-void	pci_genfb_exclude(int, int, int, bool);
+void	pci_genfb_exclude(pci_vendor_id_t, pci_product_id_t, bool);
 
 #endif /* !_SYS_DEV_PCI_GENFB_PCIVAR_H */

@@ -174,10 +174,12 @@ struct linux_virtio_softc {
 #define	linux_virtio_driver_attach	linux_linux_virtio_driver_attach
 #define	linux_virtio_driver_detach	linux_linux_virtio_driver_detach
 #define	linux_virtio_evict		linux_linux_virtio_evict
+#define	linux_virtio_unevict		linux_linux_virtio_unevict
 
 int	linux_virtio_driver_match(const char *, const void *);
 void	linux_virtio_driver_attach(device_t, device_t, const char *);
 int	linux_virtio_driver_detach(device_t, int);
 void	linux_virtio_evict(const char *);
+void	linux_virtio_unevict(const char *);
 
 #endif	/* _LINUX_VIRTIO_H_ */

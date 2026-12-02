@@ -112,6 +112,7 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
 		error = config_init_component(cfdriver_ioconf_virtiogpu,
 		    cfattach_ioconf_virtiogpu, cfdata_ioconf_virtiogpu);
 		if (error) {
+			linux_virtio_unevict(VIRTIO_GPU_DRIVER);
 			LINUX_EXITCALLS_RUN();
 			LINUX_STATIC_FINI_RUN();
 			return error;
@@ -124,6 +125,7 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
 		    cfattach_ioconf_virtiogpu, cfdata_ioconf_virtiogpu);
 		if (error)
 			return error;
+		linux_virtio_unevict(VIRTIO_GPU_DRIVER);
 		LINUX_EXITCALLS_RUN();
 		LINUX_STATIC_FINI_RUN();
 #endif

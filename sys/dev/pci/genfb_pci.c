@@ -73,42 +73,52 @@ CFATTACH_DECL_NEW(genfb_pci, sizeof(struct pci_genfb_softc),
     pci_genfb_match, pci_genfb_attach, pci_genfb_detach, NULL);
 
 /*
- * PCI functions genfb must leave to another driver: the transport of a
- * GPU whose own driver takes the display over (virtio-gpu: virtio(4)
- * must attach to the function, which genfb would otherwise win).
+ * Devices genfb must leave to another driver, by PCI id: GPUs whose own
+ * driver takes the display over through a transport genfb would
+ * otherwise beat in the match (virtio-gpu: virtio(4) must attach to the
+ * function, also at boot, where genfb as the console wins).
  */
 #define	PCI_GENFB_NEXCLUDE	8
 static struct {
-	int	bus, dev, func;
+	pci_vendor_id_t		vendor;
+	pci_product_id_t	product;
+	unsigned		refs;
 } pci_genfb_excluded[PCI_GENFB_NEXCLUDE];
-static unsigned pci_genfb_nexcluded;
 
 /*
- * pci_genfb_exclude(bus, dev, func, exclude)
+ * pci_genfb_exclude(vendor, product, exclude)
  *
- *	genfb does (exclude false) or does not (true) match the function.
- *	Under the kernel lock (autoconf).
+ *	genfb does not match devices vendor:product while any exclusion
+ *	of them is held (exclude true takes one, false drops one).  Under
+ *	the kernel lock (autoconf, module commands).
  */
 void
-pci_genfb_exclude(int bus, int dev, int func, bool exclude)
+pci_genfb_exclude(pci_vendor_id_t vendor, pci_product_id_t product,
+    bool exclude)
 {
-	unsigned i;
+	unsigned i, free = PCI_GENFB_NEXCLUDE;
 
-	for (i = 0; i < pci_genfb_nexcluded; i++) {
-		if (pci_genfb_excluded[i].bus == bus &&
-		    pci_genfb_excluded[i].dev == dev &&
-		    pci_genfb_excluded[i].func == func)
+	for (i = 0; i < PCI_GENFB_NEXCLUDE; i++) {
+		if (pci_genfb_excluded[i].refs == 0) {
+			if (free == PCI_GENFB_NEXCLUDE)
+				free = i;
+			continue;
+		}
+		if (pci_genfb_excluded[i].vendor == vendor &&
+		    pci_genfb_excluded[i].product == product)
 			break;
 	}
-	if (exclude && i == pci_genfb_nexcluded &&
-	    i < PCI_GENFB_NEXCLUDE) {
-		pci_genfb_excluded[i].bus = bus;
-		pci_genfb_excluded[i].dev = dev;
-		pci_genfb_excluded[i].func = func;
-		pci_genfb_nexcluded++;
-	} else if (!exclude && i < pci_genfb_nexcluded) {
-		pci_genfb_excluded[i] =
-		    pci_genfb_excluded[--pci_genfb_nexcluded];
+	if (exclude) {
+		if (i == PCI_GENFB_NEXCLUDE) {
+			if (free == PCI_GENFB_NEXCLUDE)
+				return;		/* full: genfb may still match */
+			i = free;
+			pci_genfb_excluded[i].vendor = vendor;
+			pci_genfb_excluded[i].product = product;
+		}
+		pci_genfb_excluded[i].refs++;
+	} else if (i < PCI_GENFB_NEXCLUDE) {
+		pci_genfb_excluded[i].refs--;
 	}
 }
 
@@ -117,10 +127,10 @@ pci_genfb_excluded_p(const struct pci_attach_args *pa)
 {
 	unsigned i;
 
-	for (i = 0; i < pci_genfb_nexcluded; i++) {
-		if (pci_genfb_excluded[i].bus == pa->pa_bus &&
-		    pci_genfb_excluded[i].dev == pa->pa_device &&
-		    pci_genfb_excluded[i].func == pa->pa_function)
+	for (i = 0; i < PCI_GENFB_NEXCLUDE; i++) {
+		if (pci_genfb_excluded[i].refs != 0 &&
+		    pci_genfb_excluded[i].vendor == PCI_VENDOR(pa->pa_id) &&
+		    pci_genfb_excluded[i].product == PCI_PRODUCT(pa->pa_id))
 			return true;
 	}
 	return false;

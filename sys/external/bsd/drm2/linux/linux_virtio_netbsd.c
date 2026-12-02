@@ -555,6 +555,24 @@ lvio_detach(struct lvio *l)
 }
 
 /*
+ * lvio_exclude_genfb(devid, exclude)
+ *
+ *	While a Linux driver for virtio devices of type devid is
+ *	registered, genfb leaves their PCI functions (virtio 1.0 product
+ *	0x1040 + devid) to virtio(4) -- at boot too, where genfb carrying
+ *	the console would win the match.
+ */
+void
+lvio_exclude_genfb(uint32_t devid, bool exclude)
+{
+
+	KERNEL_LOCK(1, NULL);
+	pci_genfb_exclude(PCI_VENDOR_QUMRANET,
+	    PCI_PRODUCT_QUMRANET_VIRTIO_1040 + devid, exclude);
+	KERNEL_UNLOCK_ONE(NULL);
+}
+
+/*
  * lvio_evict_native(devid, name)
  *
  *	Before a Linux virtio driver called name for devices of type devid
@@ -606,12 +624,9 @@ lvio_evict_native(uint32_t devid, const char *name)
 			continue;
 		aprint_normal_dev(devs[i], "%s takes over the display\n",
 		    name);
-		/* virtio(4), not genfb again, attaches after the rescan.  */
-		pci_genfb_exclude(psc->sc_bus, dev, func, true);
-		if (config_detach(devs[i], DETACH_FORCE) != 0) {
-			pci_genfb_exclude(psc->sc_bus, dev, func, false);
+		/* lvio_exclude_genfb keeps genfb off it after the rescan.  */
+		if (config_detach(devs[i], DETACH_FORCE) != 0)
 			continue;
-		}
 		if (device_cfattach(parents[i])->ca_rescan != NULL)
 			(void)(*device_cfattach(parents[i])->ca_rescan)(
 			    parents[i], "pci", wildcard);
