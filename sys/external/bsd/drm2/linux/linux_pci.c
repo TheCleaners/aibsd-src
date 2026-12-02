@@ -248,6 +248,22 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	for (i = 0; i < PCI_NUM_RESOURCES; i++) {
 		const int reg = PCI_BAR(i);
 
+		/*
+		 * The register after a 64-bit memory BAR is its upper half,
+		 * not a BAR: leave it empty, as Linux does.  (Probing it as
+		 * one would write all-ones to the live BAR's upper half and
+		 * report a bogus 16-byte BAR at its value.)
+		 */
+		if (i > 0 &&
+		    PCI_MAPREG_TYPE(pdev->pd_resources[i - 1].type) ==
+		    PCI_MAPREG_TYPE_MEM &&
+		    PCI_MAPREG_MEM_TYPE(pdev->pd_resources[i - 1].type) ==
+		    PCI_MAPREG_MEM_TYPE_64BIT) {
+			memset(&pdev->pd_resources[i], 0,
+			    sizeof(pdev->pd_resources[i]));
+			continue;
+		}
+
 		pdev->pd_resources[i].type = pci_mapreg_type(pa->pa_pc,
 		    pa->pa_tag, reg);
 		if (pci_mapreg_info(pa->pa_pc, pa->pa_tag, reg,
@@ -276,6 +292,14 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 			if (pdev->pd_resources[i].flags &
 			    BUS_SPACE_MAP_PREFETCHABLE)
 				r->flags |= IORESOURCE_PREFETCH;
+			aprint_debug_dev(dev, "BAR %d: %s at %#" PRIxBUSADDR
+			    ", size %#" PRIxBUSSIZE "%s%s\n", i,
+			    (r->flags & IORESOURCE_IO) ? "I/O" : "memory",
+			    pdev->pd_resources[i].addr,
+			    pdev->pd_resources[i].size,
+			    (r->flags & IORESOURCE_MEM_64) ? ", 64-bit" : "",
+			    (r->flags & IORESOURCE_PREFETCH) ?
+			    ", prefetchable" : "");
 		}
 	}
 
