@@ -1533,6 +1533,7 @@
 ./usr/tests/dev/drm/t_linux_task			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_linux_xarray			tests-fs-tests		atf,rump
 ./usr/tests/dev/drm/t_vgem			tests-fs-tests		atf
+./usr/tests/dev/drm/t_vkms			tests-fs-tests		atf
 ./usr/tests/dev/fss					tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/fss/Atffile				tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/fss/Kyuafile				tests-fs-tests		compattestfile,atf,kyua

@@ -375,6 +375,7 @@ SUBDIR+=	amdgpu
 SUBDIR+=	astdrm		# GPL only (ast_dp.c, ast_dp501.c)
 SUBDIR+=	bochsdrm	# GPL only
 SUBDIR+=	virtiogpu	# GPL only (virtgpu_vram.c)
+SUBDIR+=	vkms		# GPL only
 .endif
 SUBDIR+=	drmkms
 SUBDIR+=	drmkms_linux

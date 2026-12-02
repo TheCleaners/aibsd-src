@@ -94,6 +94,7 @@ makeoptions	drmfb	"CPPFLAGS.drmfb"+="-DKBUILD_MODNAME_ID=drmkms"
 
 include "external/bsd/drm2/ttm/files.ttm"
 include "external/bsd/drm2/vgem/files.vgem"
+include "external/bsd/drm2/vkms/files.vkms"
 
 makeoptions	drmkms	"CWARNFLAGS.drm_mm.c"+="${${ACTIVE_CC} == clang :? -Wno-unused-function :}"
 

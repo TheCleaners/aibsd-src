@@ -408,7 +408,9 @@ drm_console_setup(struct drm_console *dc, bool follow)
 		dc->width = cw;
 		dc->height = ch;
 		ret = drm_console_attach(dc);
-		if (ret)
+		if (ret == -ENODEV)	/* no NetBSD device (vkms, vgem) */
+			drm_dbg_kms(client->dev, "no console: no device\n");
+		else if (ret)
 			drm_warn(client->dev, "no console: %d\n", ret);
 		return 0;
 	}

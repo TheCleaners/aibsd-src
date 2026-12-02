@@ -226,6 +226,8 @@
 ./usr/libdata/debug/@MODULEDIR@/viadrmums/viadrmums.kmod.debug		base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/virtiogpu				modules-base-kernel     kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/virtiogpu/virtiogpu.kmod.debug	modules-base-kernel     kmod,debug,drm_gpl
+./usr/libdata/debug/@MODULEDIR@/vkms				modules-base-kernel	kmod,debug,drm_gpl
+./usr/libdata/debug/@MODULEDIR@/vkms/vkms.kmod.debug		modules-base-kernel	kmod,debug,drm_gpl
 ./usr/libdata/debug/@MODULEDIR@/vmt				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/vmt/vmt.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/wbsio				modules-base-kernel	kmod,debug

@@ -1,0 +1,40 @@
+#	$NetBSD$
+
+# vkms: Linux's virtual KMS driver (dist/drm/vkms, GPL only): a display
+# with no hardware -- CRTCs driven by a timer, planes composed in
+# software, a writeback connector that captures the output.  For
+# display tests without a GPU and a second display for compositors.
+# `pseudo-device vkms', or the vkms module; built only with MKDRM_GPL.
+# vkms_configfs.c (devices made through Linux's configfs) is replaced:
+# NetBSD has no configfs, so only the default device exists.
+
+defpseudo vkms: drmkms
+makeoptions	vkms	"CPPFLAGS.vkms"+="${DRMKMS_CPPFLAGS}"
+makeoptions	vkms	"COPTS.vkms"+="${DRMKMS_COPTS}"
+makeoptions	vkms	"CPPFLAGS.vkms"+="-DKBUILD_MODNAME_ID=vkms"
+
+file	external/bsd/drm2/vkms/vkms_module.c		vkms & !drm_no_gpl
+file	external/bsd/drm2/vkms/vkms_configfs_netbsd.c	vkms & !drm_no_gpl
+makeoptions	vkms	"CPPFLAGS.vkms_configfs_netbsd.c"+="-I$S/external/bsd/drm2/dist/drm/vkms"
+file	external/bsd/drm2/dist/drm/vkms/vkms_drv.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_plane.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_output.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_formats.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_crtc.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_composer.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_writeback.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_connector.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_config.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_colorop.c		vkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/dist/drm/vkms/vkms_luts.c		vkms & !drm_no_gpl	# GPL only
+makeoptions	vkms	"CWARNFLAGS.vkms_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_plane.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_output.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_formats.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_crtc.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_composer.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_writeback.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_connector.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_config.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_colorop.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	vkms	"CWARNFLAGS.vkms_luts.c"+="${DRM_LINUX_CWARNFLAGS}"

@@ -88,5 +88,7 @@
 ./@MODULEDIR@/vgem/vgem.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/virtiogpu				modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/virtiogpu/virtiogpu.kmod		modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/vkms				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/vkms/vkms.kmod			modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/vmt				modules-base-kernel	kmod
 ./@MODULEDIR@/vmt/vmt.kmod			modules-base-kernel	kmod
