@@ -462,6 +462,62 @@ drm_linux_test_misc_idr(void)
 	return NULL;
 }
 
+static int idr_seen[8];
+
+static int
+idr_count(int id, void *p, void *arg)
+{
+
+	if (p == NULL)
+		return -EINVAL;		/* Linux never passes NULL */
+	if (id >= 0 && id < (int)__arraycount(idr_seen))
+		idr_seen[id]++;
+	return 0;
+}
+
+/*
+ * An id whose entry is NULL -- reserved (idr_alloc with NULL) or
+ * emptied (idr_replace with NULL, as vgem does with a signalled fence)
+ * -- stays allocated but is skipped by the walks: Linux's idr_for_each
+ * and idr_get_next visit only present entries.
+ */
+const char *
+drm_linux_test_misc_idr_null(void)
+{
+	struct idr idr;
+	void *p;
+	int a, b, c, id, x = 1, z = 3;
+
+	drm_linux_test_setup();
+	idr_init(&idr);
+	a = idr_alloc(&idr, &x, 1, 0, GFP_KERNEL);
+	b = idr_alloc(&idr, NULL, 1, 0, GFP_KERNEL);	/* reserved */
+	c = idr_alloc(&idr, &z, 1, 0, GFP_KERNEL);
+	CHECK(a == 1 && b == 2 && c == 3);
+	CHECK(idr_replace(&idr, NULL, c) == &z);	/* emptied */
+
+	memset(idr_seen, 0, sizeof(idr_seen));
+	CHECK(idr_for_each(&idr, idr_count, NULL) == 0);
+	CHECK(idr_seen[a] == 1 && idr_seen[b] == 0 && idr_seen[c] == 0);
+
+	/* idr_get_next steps over NULL entries to the next present one. */
+	id = 2;
+	CHECK(idr_get_next(&idr, &id) == NULL);
+	CHECK(idr_replace(&idr, &z, c) == NULL);
+	id = 2;
+	p = idr_get_next(&idr, &id);
+	CHECK(p == &z && id == c);
+
+	/* The NULL ids are still allocated: not handed out again.  */
+	CHECK(idr_alloc(&idr, &x, b, b + 1, GFP_KERNEL) == -ENOSPC);
+
+	idr_remove(&idr, a);
+	idr_remove(&idr, b);
+	idr_remove(&idr, c);
+	idr_destroy(&idr);
+	return NULL;
+}
+
 static struct {
 	unsigned	fired;
 	unsigned	stop_after;

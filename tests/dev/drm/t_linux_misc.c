@@ -83,6 +83,8 @@ TC(misc_small, "atomic_dec_and_mutex_lock, ksize, device numbers, "
 TC(misc_kfifo, "byte FIFOs: partial transfers, wrap-around, peek, full, reset")
 TC(misc_parse, "kstrto*, time64_to_tm, rate limits, bitmaps")
 TC(misc_idr, "idr_alloc with and without idr_preload")
+TC(misc_idr_null, "ids with NULL entries stay allocated; idr_for_each "
+    "and idr_get_next skip them, as on Linux")
 TC(misc_printk, "Linux printf pointer extensions: V (nested format), e (errno), h (hex), 4cc, ad (address)")
 TC(misc_hrtimer, "hrtimers: absolute expiry, forwarding, periodic restart")
 TC(misc_initcalls, "initcalls run per module by level; module_exit "
@@ -104,6 +106,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_parse);
 	ATF_TP_ADD_TC(tp, misc_printk);
 	ATF_TP_ADD_TC(tp, misc_idr);
+	ATF_TP_ADD_TC(tp, misc_idr_null);
 	ATF_TP_ADD_TC(tp, misc_hrtimer);
 	ATF_TP_ADD_TC(tp, misc_initcalls);
 	ATF_TP_ADD_TC(tp, shrinker_list_lru);
