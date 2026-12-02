@@ -191,6 +191,8 @@ struct bi_modulelist_entry {
 #define	BI_MODULE_IMAGE		0x02
 #define BI_MODULE_RND		0x03
 #define BI_MODULE_FS		0x04
+#define BI_MODULE_PROPS		0x05	/* path: one "key=value" property
+					   of the preceding ELF module */
 
 struct btinfo_modulelist {
 	struct btinfo_common common;

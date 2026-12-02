@@ -512,6 +512,20 @@ or loading a
 DOM0 kernel before booting the
 .Tn Xen
 hypervisor.
+For a kernel module, each
+.Ar key Ns = Ns Ar value
+word of the
+.Ar arguments
+becomes a property of the module, passed to its initialization as
+.Xr modload 8
+.Fl s
+would (a word without
+.Sq =
+sets a boolean property).
+A word may be at most 79 characters long.
+When booting through multiboot
+.Pq Xen ,
+the arguments are the module's command line instead.
 See
 .Xr boot.cfg 5
 for examples.

@@ -181,6 +181,7 @@ void	module_builtin_require_force(void);
 void	module_init_md(void);
 void	module_init_class(modclass_t);
 int	module_prime(const char *, void *, size_t);
+int	module_prime_prop(const char *);
 
 module_t *module_kernel(void);
 const char *module_name(struct module *);

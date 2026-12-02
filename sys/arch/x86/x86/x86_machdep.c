@@ -279,6 +279,7 @@ module_init_md(void)
 {
 	struct btinfo_modulelist *biml;
 	struct bi_modulelist_entry *bi, *bimax;
+	bool primed = false;
 
 	biml = lookup_bootinfo(BTINFO_MODULELIST);
 	if (biml == NULL) {
@@ -294,13 +295,22 @@ module_init_md(void)
 			aprint_debug("Prep module path=%s len=%d pa=%x\n",
 			    bi->path, bi->len, bi->base);
 			KASSERT(trunc_page(bi->base) == bi->base);
-			module_prime(bi->path,
+			primed = module_prime(bi->path,
 #ifdef KASLR
 			    (void *)PMAP_DIRECT_MAP((uintptr_t)bi->base),
 #else
 			    (void *)((uintptr_t)bi->base + KERNBASE),
 #endif
-			    bi->len);
+			    bi->len) == 0;
+			break;
+		case BI_MODULE_PROPS:
+			/* A property of the module just primed.  */
+			if (primed) {
+				char kv[sizeof(bi->path)];
+
+				strlcpy(kv, bi->path, sizeof(kv));
+				(void)module_prime_prop(kv);
+			}
 			break;
 		case BI_MODULE_IMAGE:
 #ifdef SPLASHSCREEN

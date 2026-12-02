@@ -121,7 +121,7 @@ exec_multiboot1(struct multiboot_package *mbp)
 {
 	struct multiboot_info *mbi;
 	struct multiboot_module *mbm;
-	int i, len;
+	int i, n, len;
 	char *cmdline;
 	struct bi_modulelist_entry *bim;
 
@@ -147,14 +147,19 @@ exec_multiboot1(struct multiboot_package *mbp)
 		bim = (struct bi_modulelist_entry *)
 		  (((char *) btinfo_modulelist) +
 		   sizeof(struct btinfo_modulelist));
+		n = 0;
 		for (i = 0; i < btinfo_modulelist->num; i++, bim++) {
-			mbm[i].mmo_start = bim->base;
-			mbm[i].mmo_end = bim->base + bim->len;
-			mbm[i].mmo_string = (char *)vtophys(bim->path);
-			mbm[i].mmo_reserved = 0;
+			/* properties are already in the module's string */
+			if (bim->type == BI_MODULE_PROPS)
+				continue;
+			mbm[n].mmo_start = bim->base;
+			mbm[n].mmo_end = bim->base + bim->len;
+			mbm[n].mmo_string = (char *)vtophys(bim->path);
+			mbm[n].mmo_reserved = 0;
+			n++;
 		}
 		mbi->mi_flags |= MULTIBOOT_INFO_HAS_MODS;
-		mbi->mi_mods_count = btinfo_modulelist->num;
+		mbi->mi_mods_count = n;
 		mbi->mi_mods_addr = vtophys(mbm);
 	}
 

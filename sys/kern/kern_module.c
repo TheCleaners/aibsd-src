@@ -141,6 +141,7 @@ static module_t	*module_lookup(const char *);
 static void	module_enqueue(module_t *);
 
 static bool	module_merge_dicts(prop_dictionary_t, const prop_dictionary_t);
+static prop_dictionary_t module_bootprops_take(const char *);
 
 static void	sysctl_module_setup(void);
 static int	sysctl_module_autotime(SYSCTLFN_PROTO);
@@ -1401,6 +1402,15 @@ module_do_load(const char *name, bool isdep, int flags,
 		}
 	}
 
+	/*
+	 * A module pushed by the boot loader gets the properties given
+	 * with it there (the caller has none: it is the boot-time load
+	 * or a dependency's).
+	 */
+	if (mod->mod_source == MODULE_SOURCE_BOOT && props == NULL &&
+	    filedict == NULL)
+		filedict = module_bootprops_take(mi->mi_name);
+
 	if (filedict) {
 		if (!module_merge_dicts(filedict, props)) {
 			module_error("Module properties failed for %s", name);
@@ -1649,6 +1659,86 @@ module_prime(const char *name, void *base, size_t size)
 	TAILQ_INSERT_TAIL(&module_bootlist, mod, mod_chain);
 
 	return 0;
+}
+
+/*
+ * Properties for modules pushed by the boot loader ("load drmkms
+ * console=wscons"), by module name: given to the module's
+ * MODULE_CMD_INIT as modload(8) -s properties would be.
+ */
+static prop_dictionary_t module_bootprops;
+
+/*
+ * module_prime_prop:
+ *
+ *	Add a "key=value" property (value a string; "key" alone means
+ *	"true") for the module most recently pushed by module_prime.
+ */
+int
+module_prime_prop(const char *kv)
+{
+	const char *eq, *name;
+	char key[MAXMODNAME];
+	prop_dictionary_t dict;
+	module_t *mod;
+	bool ok;
+
+	mod = TAILQ_LAST(&module_bootlist, modlist);
+	if (mod == NULL) {
+		module_error("Boot property `%s' without a module", kv);
+		return SET_ERROR(EINVAL);
+	}
+	name = mod->mod_info->mi_name;
+
+	eq = strchr(kv, '=');
+	if (eq == kv || (size_t)(eq != NULL ? eq - kv : strlen(kv)) >=
+	    sizeof(key)) {
+		module_error("Bad boot property `%s' for `%s'", kv, name);
+		return SET_ERROR(EINVAL);
+	}
+	strlcpy(key, kv, eq != NULL ? (size_t)(eq - kv) + 1 : sizeof(key));
+
+	if (module_bootprops == NULL &&
+	    (module_bootprops = prop_dictionary_create()) == NULL)
+		return SET_ERROR(ENOMEM);
+	dict = prop_dictionary_get(module_bootprops, name);
+	if (dict == NULL) {
+		if ((dict = prop_dictionary_create()) == NULL)
+			return SET_ERROR(ENOMEM);
+		ok = prop_dictionary_set(module_bootprops, name, dict);
+		prop_object_release(dict);
+		if (!ok)
+			return SET_ERROR(ENOMEM);
+	}
+	if (eq != NULL)
+		ok = prop_dictionary_set_string(dict, key, eq + 1);
+	else
+		ok = prop_dictionary_set_bool(dict, key, true);
+	if (!ok)
+		return SET_ERROR(ENOMEM);
+	aprint_verbose("module %s: boot property %s\n", name, kv);
+	return 0;
+}
+
+/*
+ * module_bootprops_take:
+ *
+ *	The boot loader's properties for the named module, if any; the
+ *	caller releases them.  Handed out once.
+ */
+static prop_dictionary_t
+module_bootprops_take(const char *name)
+{
+	prop_dictionary_t dict;
+
+	if (module_bootprops == NULL)
+		return NULL;
+	dict = prop_dictionary_get(module_bootprops, name);
+	if (dict == NULL)
+		return NULL;
+	prop_object_retain(dict);
+	prop_dictionary_remove(module_bootprops, name);
+	return dict;
 }
 
 /*

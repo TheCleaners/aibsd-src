@@ -515,7 +515,12 @@ mbi_modules(struct multiboot_package *mbp, void *buf)
 
 	bim = (struct bi_modulelist_entry *)(btinfo_modulelist + 1);
 	for (i = 0; i < btinfo_modulelist->num; i++, bim++) {
-		size_t pathlen = strlen(bim->path) + 1;
+		size_t pathlen;
+
+		/* properties are already in the module's string */
+		if (bim->type == BI_MODULE_PROPS)
+			continue;
+		pathlen = strlen(bim->path) + 1;
 		size_t mbt_len = sizeof(*mbt) + pathlen;
 		size_t mbt_len_align = roundup(mbt_len, MULTIBOOT_TAG_ALIGN);
 		len += mbt_len_align;

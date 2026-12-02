@@ -228,6 +228,45 @@ module_add_split(const char *name, uint8_t type)
 	}
 }
 
+/*
+ * A kernel module's arguments: the words after its name ("load drmkms
+ * console=wscons").  module_path() drops them to open the file; the
+ * kernel gets each "key=value" word as a property of the module, as
+ * modload(8) -s gives them, in a BI_MODULE_PROPS entry.
+ */
+static const char *
+module_args(const boot_module_t *bm)
+{
+	const char *p = bm->bm_path;
+
+	if (bm->bm_type != BM_TYPE_KMOD)
+		return NULL;
+	while (*p != '\0' && *p != ' ' && *p != '\t')
+		++p;
+	while (*p == ' ' || *p == '\t')
+		++p;
+	return *p != '\0' ? p : NULL;
+}
+
+/* The number of words in a module's arguments.  */
+static int
+module_nargs(const char *args)
+{
+	int n = 0;
+
+	if (args == NULL)
+		return 0;
+	for (;;) {
+		while (*args == ' ' || *args == '\t')
+			++args;
+		if (*args == '\0')
+			return n;
+		++n;
+		while (*args != '\0' && *args != ' ' && *args != '\t')
+			++args;
+	}
+}
+
 static void
 module_add_common(const char *name, uint8_t type)
 {
@@ -481,7 +520,8 @@ exec_netbsd(const char *file, physaddr_t loadaddr, int boothowto, int floppy,
 			struct bi_modulelist_entry *bim;
 			bim = (void *)(btinfo_modulelist + 1);
 			for (i = 0; i < btinfo_modulelist->num; i++, bim++)
-				bim->base -= efi_loadaddr;
+				if (bim->type != BI_MODULE_PROPS)
+					bim->base -= efi_loadaddr;
 			btinfo_modulelist->endpa -= efi_loadaddr;
 #endif
 			BI_ADD(btinfo_modulelist, BTINFO_MODULELIST,
@@ -670,6 +710,43 @@ module_base_path(char *buf, size_t bufsize, const char *kernel_path)
 #endif
 }
 
+/*
+ * After a module's entry: one BI_MODULE_PROPS entry per "key=value"
+ * word of its arguments.
+ */
+static off_t
+module_add_props(char *buf, off_t off, const char *args)
+{
+	struct bi_modulelist_entry *bi;
+	size_t n;
+
+	if (args == NULL)
+		return off;
+	for (;;) {
+		while (*args == ' ' || *args == '\t')
+			++args;
+		if (*args == '\0')
+			return off;
+		for (n = 0; args[n] != '\0' && args[n] != ' ' &&
+		    args[n] != '\t'; n++)
+			continue;
+		bi = (struct bi_modulelist_entry *)(buf + off);
+		if (n >= sizeof(bi->path)) {
+			printf("WARNING: module property too long: %.*s\n",
+			    (int)n, args);
+		} else {
+			off += sizeof(struct bi_modulelist_entry);
+			btinfo_modulelist->num++;
+			memcpy(bi->path, args, n);
+			bi->path[n] = '\0';
+			bi->type = BI_MODULE_PROPS;
+			bi->base = 0;
+			bi->len = 0;
+		}
+		args += n;
+	}
+}
+
 static void
 module_init(const char *kernel_path)
 {
@@ -704,7 +781,8 @@ module_init(const char *kernel_path)
 		}
 		bm->bm_len = st.st_size;
 		close(fd);
-		len += sizeof(struct bi_modulelist_entry);
+		len += sizeof(struct bi_modulelist_entry) *
+		    (1 + module_nargs(module_args(bm)));
 	}
 
 	/* Allocate the module list */
@@ -757,6 +835,7 @@ module_init(const char *kernel_path)
 				bi->type = BI_MODULE_RND;
 				break;
 			}
+			off = module_add_props(buf, off, module_args(bm));
 			if ((howto & AB_SILENT) == 0)
 				printf(" \n");
 		}

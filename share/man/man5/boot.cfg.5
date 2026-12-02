@@ -105,6 +105,20 @@ attempt to load
 .Pa /stand/<machine>/<kernel_version>/modules/<name>/<name>.kmod .
 If that file does not exist, it will then attempt to load
 .Pa /<name> .
+Words after the module name are passed to the module as properties
+for its initialization, as
+.Xr modload 8
+.Fl s
+gives them:
+.Ar key Ns = Ns Ar value
+sets a string property and a lone
+.Ar key
+sets a boolean
+.Dq true .
+For example,
+.Dl load=drmkms console=wscons
+Boot loaders that predate this load the module and ignore its
+properties.
 May be used as many times as needed.
 .It Sy menu
 Used to define a menu item to be displayed to the end-user at boot time
