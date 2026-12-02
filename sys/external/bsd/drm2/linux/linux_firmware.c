@@ -60,6 +60,7 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 	const char *drvname;
 	struct firmware *fw;
 	firmware_handle_t handle;
+	void *buf;
 	int ret;
 
 	fw = kmem_alloc(sizeof(*fw), KM_SLEEP);
@@ -80,10 +81,11 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 	if (ret)
 		goto fail0;
 	fw->size = firmware_get_size(handle);
-	fw->data = firmware_malloc(fw->size);
+	buf = firmware_malloc(fw->size);
+	fw->data = buf;
 
 	/* XXX errno NetBSD->Linux */
-	ret = -firmware_read(handle, 0, fw->data, fw->size);
+	ret = -firmware_read(handle, 0, buf, fw->size);
 	(void)firmware_close(handle);
 	if (ret)
 		goto fail1;
@@ -92,7 +94,7 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 	*fwp = fw;
 	return 0;
 
-fail1:	firmware_free(fw->data, fw->size);
+fail1:	firmware_free(buf, fw->size);
 fail0:	KASSERT(ret);
 	kmem_free(fw, sizeof(*fw));
 	*fwp = NULL;
@@ -189,7 +191,7 @@ release_firmware(const struct firmware *fw)
 {
 
 	if (fw != NULL) {
-		firmware_free(fw->data, fw->size);
+		firmware_free(__UNCONST(fw->data), fw->size);
 		kmem_free(__UNCONST(fw), sizeof(*fw));
 	}
 }

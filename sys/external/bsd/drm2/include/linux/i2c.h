@@ -175,11 +175,26 @@ struct i2c_board_info {
  * struct i2c_client: An i2c slave device at a particular address on a
  * particular bus.
  */
+/*
+ * A client is never bound to a driver here (no i2c driver core):
+ * dev.driver stays NULL, and drivers take their no-driver paths.
+ */
 struct i2c_client {
 	struct i2c_adapter	*adapter;
 	uint16_t		addr;
 	uint16_t		flags;
+	char			name[I2C_NAME_SIZE];
+	struct device		dev;
 };
+
+#define	I2C_MODULE_PREFIX	"i2c:"
+
+static inline bool
+i2c_client_has_driver(const struct i2c_client *client)
+{
+
+	return client != NULL && !IS_ERR(client) && client->dev.driver != NULL;
+}
 
 /*
  * struct i2c_device_id: Device id naming a class of i2c slave devices
@@ -191,17 +206,20 @@ struct i2c_device_id {
 };
 
 /*
- * struct i2c_driver: A driver for a class of i2c slave devices.  We
- * don't actually use this.
+ * struct i2c_driver: a driver for a class of i2c devices, in Linux's
+ * layout.  Nothing registers or binds them here.
  */
+struct i2c_board_info;
+
 struct i2c_driver {
-	int	(*probe)(struct i2c_client *, const struct i2c_device_id *);
-	int	(*remove)(struct i2c_client *);
-	struct {
-		char			name[I2C_NAME_SIZE];
-		const struct dev_pm_ops	pm;
-	}	driver;
+	int	(*probe)(struct i2c_client *);
+	void	(*remove)(struct i2c_client *);
+	int	(*detect)(struct i2c_client *, struct i2c_board_info *);
+	const struct i2c_device_id	*id_table;
+	struct device_driver		driver;
 };
+
+#define	to_i2c_driver(d)	container_of(d, struct i2c_driver, driver)
 
 /*
  * Adapter management: an adapter's device is initialized and named when

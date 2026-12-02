@@ -46,8 +46,21 @@
 
 struct clk;
 
+/* No clocks without FDT, so no struct clk to pass: never called.  */
 static inline unsigned
 clk_get_rate(struct clk *clk)
+{
+	panic("unreachable");
+}
+
+static inline int
+clk_set_rate(struct clk *clk, unsigned long rate)
+{
+	panic("unreachable");
+}
+
+static inline long
+clk_round_rate(struct clk *clk, unsigned long rate)
 {
 	panic("unreachable");
 }

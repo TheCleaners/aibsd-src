@@ -34,40 +34,85 @@
 
 #include <sys/types.h>
 
-#include <sys/bus.h>
-
 #include <linux/io.h>
+#include <linux/slab.h>
 
-#define	bus_space_io_mapping_init_wc	linux_bus_space_io_mapping_init_wc
-#define	bus_space_io_mapping_create_wc	linux_bus_space_io_mapping_create_wc
-#define	io_mapping_fini			linux_io_mapping_fini
-#define	io_mapping_free			linux_io_mapping_free
-#define	io_mapping_map_wc		linux_io_mapping_map_wc
-#define	io_mapping_unmap		linux_io_mapping_unmap
-#define	io_mapping_map_atomic_wc	linux_io_mapping_map_atomic_wc
-#define	io_mapping_unmap_atomic		linux_io_mapping_unmap_atomic
+/*
+ * Linux's io_mapping: a window on a range of device memory (typically
+ * a BAR), mapped write-combining a piece at a time.  Each piece is an
+ * ioremap_wc of its own and is unmapped by address alone, as in
+ * Linux; bus addresses are physical wherever this is used.  The
+ * "atomic" mappings are the same: callers here run in thread context.
+ */
 
 struct io_mapping {
-	bus_space_tag_t		diom_bst;
-	bus_addr_t		base; /* Linux API */
-	bus_size_t		size; /* Linux API */
-	vaddr_t			diom_va;
-	bool			diom_atomic;
+	resource_size_t		base;	/* Linux API */
+	unsigned long		size;	/* Linux API */
 };
 
-bool bus_space_io_mapping_init_wc(bus_space_tag_t, struct io_mapping *,
-    bus_addr_t, bus_size_t);
-void io_mapping_fini(struct io_mapping *);
+static inline struct io_mapping *
+io_mapping_init_wc(struct io_mapping *iomap, resource_size_t base,
+    unsigned long size)
+{
 
-struct io_mapping *bus_space_io_mapping_create_wc(bus_space_tag_t, bus_addr_t,
-    bus_size_t);
-void io_mapping_free(struct io_mapping *);
+	iomap->base = base;
+	iomap->size = size;
+	return iomap;
+}
 
-void *io_mapping_map_wc(struct io_mapping *, bus_addr_t, bus_size_t);
-void io_mapping_unmap(struct io_mapping *, void *, bus_size_t);
+static inline void
+io_mapping_fini(struct io_mapping *iomap)
+{
+	(void)iomap;
+}
 
-void *io_mapping_map_atomic_wc(struct io_mapping *, bus_addr_t);
-void io_mapping_unmap_atomic(struct io_mapping *, void *);
+static inline struct io_mapping *
+io_mapping_create_wc(resource_size_t base, unsigned long size)
+{
+	struct io_mapping *iomap;
+
+	if ((iomap = kmalloc(sizeof(*iomap), GFP_KERNEL)) == NULL)
+		return NULL;
+	return io_mapping_init_wc(iomap, base, size);
+}
+
+static inline void
+io_mapping_free(struct io_mapping *iomap)
+{
+
+	io_mapping_fini(iomap);
+	kfree(iomap);
+}
+
+static inline void *
+io_mapping_map_wc(struct io_mapping *iomap, unsigned long offset,
+    unsigned long size)
+{
+
+	KASSERT(offset <= iomap->size && size <= iomap->size - offset);
+	return __UNVOLATILE(ioremap_wc(iomap->base + offset, size));
+}
+
+static inline void
+io_mapping_unmap(void *vaddr)
+{
+
+	iounmap(vaddr);
+}
+
+static inline void *
+io_mapping_map_atomic_wc(struct io_mapping *iomap, unsigned long offset)
+{
+
+	return io_mapping_map_wc(iomap, offset, PAGE_SIZE);
+}
+
+static inline void
+io_mapping_unmap_atomic(void *vaddr)
+{
+
+	iounmap(vaddr);
+}
 
 /*
  * Short-lived, thread-local mapping of one page, unmapped by address

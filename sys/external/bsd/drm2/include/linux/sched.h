@@ -45,6 +45,8 @@
 #include <sys/systm.h>
 #include <sys/sched.h>
 
+#include <uvm/uvm_param.h>	/* VM_MAXUSER_ADDRESS */
+
 #include <asm/barrier.h>
 #include <asm/param.h>
 #include <asm/processor.h>
@@ -236,6 +238,15 @@ void	set_current_state(unsigned);
 void	__set_current_state(unsigned);
 void	schedule(void);
 long	schedule_timeout(long);
+
+/*
+ * schedule_hrtimeout(expires, mode): sleep in the current state until
+ * *expires (relative only here) or a wakeup, at tick resolution
+ * (rounded up to one tick).  0 if the time passed, -EINTR if woken.
+ */
+#define	schedule_hrtimeout(expires, mode)				      \
+	(schedule_timeout(MAX(1, nsecs_to_jiffies(*(expires)))) == 0 ?	      \
+	    0 : -EINTR)
 int	wake_up_process(struct task_struct *);
 int	wake_up_state(struct task_struct *, unsigned);
 
@@ -273,5 +284,8 @@ void	linux_sched_fini(void);
  */
 struct task_struct *linux_task_alloc(struct proc *);
 void	linux_task_set(struct task_struct *);
+
+/* The top of a process's address space (Linux's asm/processor.h).  */
+#define	TASK_SIZE	((unsigned long)VM_MAXUSER_ADDRESS)
 
 #endif  /* _LINUX_SCHED_H_ */

@@ -45,4 +45,11 @@ apple_gmux_detect(struct pnp_dev *pnp_dev, struct apple_gmux_data *gmux_data)
 	return false;
 }
 
+static inline bool
+apple_gmux_present(void)
+{
+
+	return false;
+}
+
 #endif	/* _LINUX_APPLE_GMUX_H_ */

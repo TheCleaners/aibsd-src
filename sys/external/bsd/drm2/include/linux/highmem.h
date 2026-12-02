@@ -44,11 +44,15 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 
-/* XXX Make the nm output a little more greppable...  */
-#define	kmap(p)			linux_kmap(p)
-#define	kmap_atomic(p)		linux_kmap_atomic(p)
-#define	kunmap(p)		linux_kunmap(p)
-#define	kunmap_atomic(p)	linux_kunmap_atomic(p)
+/*
+ * Renamed for greppable nm output.  Object-like, so that Linux code
+ * with members of these names (nouveau's memory ops have a kmap) is
+ * renamed consistently instead of expanded as calls.
+ */
+#define	kmap			linux_kmap
+#define	kmap_atomic		linux_kmap_atomic
+#define	kunmap			linux_kunmap
+#define	kunmap_atomic		linux_kunmap_atomic
 
 /* XXX Kludge!  */
 #define	kmap_atomic_prot(page, prot)	kmap_atomic(page)

@@ -66,7 +66,7 @@ array3_size(size_t x, size_t y, size_t z)
 
 /* return basesize + elemsize*nelem saturated at SIZE_MAX */
 static inline size_t
-__struct_size(size_t basesize, size_t elemsize, size_t nelem)
+__linux_struct_size(size_t basesize, size_t elemsize, size_t nelem)
 {
 	size_t arraysize, totalsize;
 
@@ -78,11 +78,40 @@ __struct_size(size_t basesize, size_t elemsize, size_t nelem)
 	return totalsize;
 }
 
+/*
+ * struct_size(p, member, n): the size of *p with n elements in its
+ * flexible array member, saturated at SIZE_MAX.  An integer constant
+ * expression when n is constant (DEFINE_FLEX sizes arrays with it).
+ */
 #define	struct_size(p, member, n)					      \
-({									      \
-	CTASSERT(sizeof(*(p)) >= offsetof(__typeof__(*(p)), member));	      \
-	__struct_size(sizeof(*(p)), sizeof((p)->member[0]), (n));	      \
-})
+	__builtin_choose_expr(__builtin_constant_p(n),			      \
+	    sizeof(*(p)) + (size_t)(n) * sizeof((p)->member[0]),	      \
+	    __linux_struct_size(sizeof(*(p)), sizeof((p)->member[0]), (n)))
+#define	struct_size_t(type, member, n)					      \
+	struct_size((type *)NULL, member, n)
+#define	flex_array_size(p, member, n)					      \
+	__builtin_choose_expr(__builtin_constant_p(n),			      \
+	    (size_t)(n) * sizeof((p)->member[0]),			      \
+	    array_size((n), sizeof((p)->member[0])))
+
+/*
+ * DEFINE_FLEX(type, name, member, counter, count): an on-stack object
+ * of type with room for count elements in its flexible array member,
+ * named by the pointer name; DEFINE_FLEX also sets the counter member.
+ */
+#define	_DEFINE_FLEX(type, name, member, count, initializer...)	      \
+	_Static_assert(__builtin_constant_p(count),			      \
+	    "on-stack flexible arrays need a constant count");		      \
+	union {								      \
+		uint8_t	bytes[struct_size_t(type, member, count)];	      \
+		type	obj;						      \
+	} name##_u initializer;						      \
+	type *name = (type *)&name##_u
+#define	DEFINE_RAW_FLEX(type, name, member, count)			      \
+	_DEFINE_FLEX(type, name, member, count, = {})
+#define	DEFINE_FLEX(type, name, member, counter, count)		      \
+	_DEFINE_FLEX(type, name, member, count,			      \
+	    = { .obj.counter = (count) })
 
 /*
  * Whether [start, start + size) does not fit in [0, max): start is at

@@ -125,10 +125,11 @@ i2c_new_device(struct i2c_adapter *adapter, const struct i2c_board_info *info)
 {
 	struct i2c_client *client;
 
-	client = kmem_alloc(sizeof(*client), KM_SLEEP);
+	client = kmem_zalloc(sizeof(*client), KM_SLEEP);
 	client->adapter = adapter;
 	client->addr = info->addr;
 	client->flags = info->flags;
+	strlcpy(client->name, info->type, sizeof(client->name));
 
 	return client;
 }

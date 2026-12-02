@@ -40,6 +40,37 @@
 	}
 #define	__DECLARE_FLEX_ARRAY(TYPE, NAME)	DECLARE_FLEX_ARRAY(TYPE, NAME)
 
+/*
+ * struct_group(NAME, MEMBERS...): the members, both as themselves and
+ * as one struct NAME, for copying or clearing them together;
+ * struct_group_tagged also names the struct type TAG.
+ */
+#define	__struct_group(TAG, NAME, ATTRS, MEMBERS...)			      \
+	union {								      \
+		struct { MEMBERS } ATTRS;				      \
+		struct TAG { MEMBERS } ATTRS NAME;			      \
+	} ATTRS
+#define	struct_group(NAME, MEMBERS...)					      \
+	__struct_group(/* no tag */, NAME, /* no attrs */, MEMBERS)
+#define	struct_group_attr(NAME, ATTRS, MEMBERS...)			      \
+	__struct_group(/* no tag */, NAME, ATTRS, MEMBERS)
+#define	struct_group_tagged(TAG, NAME, MEMBERS...)			      \
+	__struct_group(TAG, NAME, /* no attrs */, MEMBERS)
+
+/*
+ * TRAILING_OVERLAP(TYPE, NAME, FAM, MEMBERS): an object of TYPE, named
+ * NAME, whose flexible array member FAM is overlaid by MEMBERS (which
+ * give it a fixed size) -- a type, used as `TRAILING_OVERLAP(...) *p'.
+ */
+#define	TRAILING_OVERLAP(TYPE, NAME, FAM, MEMBERS)			      \
+	union {								      \
+		TYPE NAME;						      \
+		struct {						      \
+			unsigned char __offset_to_##FAM[offsetof(TYPE, FAM)]; \
+			MEMBERS						      \
+		};							      \
+	}
+
 #include <lib/libkern/libkern.h>
 
 #define	sizeof_field(T, F)	sizeof(((T *)0)->F)

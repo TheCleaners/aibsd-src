@@ -43,7 +43,7 @@ struct device;
 struct module;
 
 struct firmware {
-	char			*data;
+	const uint8_t		*data;		/* Linux: const u8 * */
 	size_t			size;
 };
 

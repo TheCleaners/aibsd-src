@@ -56,4 +56,12 @@
 
 #include <linux/compiler.h>
 
+/*
+ * The size of the object p points to, or of the member p points to: the
+ * compiler's (dynamic) object size, (size_t)-1 when unknown.  Linux's
+ * fortify helpers; on-stack flexible objects (DEFINE_FLEX) size well.
+ */
+#define	__struct_size(p)	__builtin_dynamic_object_size(p, 0)
+#define	__member_size(p)	__builtin_dynamic_object_size(p, 1)
+
 #endif	/* _LINUX_COMPILER_TYPES_H_ */

@@ -34,9 +34,25 @@
  * buffers on process memory (userptr).  Not supported yet (plan, core
  * change 3): none are ever registered, so there is nothing to wait for.
  */
-struct mmu_interval_notifier;
-struct mmu_notifier;
+struct mm_struct;
+struct mmu_notifier_ops;
+struct mmu_interval_notifier_ops;
 struct mmu_notifier_range;
+
+/*
+ * The types, which drivers embed; registering a notifier needs core
+ * change 3 (see the Backlog), and nothing here does.
+ */
+struct mmu_notifier {
+	const struct mmu_notifier_ops	*ops;
+	struct mm_struct		*mm;
+};
+
+struct mmu_interval_notifier {
+	const struct mmu_interval_notifier_ops	*ops;
+	struct mm_struct		*mm;
+	unsigned long			invalidate_seq;
+};
 struct vmspace;
 
 static inline void

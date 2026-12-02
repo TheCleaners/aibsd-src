@@ -514,6 +514,15 @@ list_rotate_to_front(struct list_head *list, struct list_head *head)
 	list_move_tail(head, list);
 }
 
+/* Move the first entry to the end.  */
+static inline void
+list_rotate_left(struct list_head *head)
+{
+
+	if (!list_empty(head))
+		list_move_tail(head->next, head);
+}
+
 /* Move old's whole list to new, leaving old empty (writers only).  */
 static inline void
 hlist_move_list(struct hlist_head *old, struct hlist_head *new)

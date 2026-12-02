@@ -234,6 +234,9 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 		if (pci_get_capability(pa->pa_pc, pa->pa_tag,
 			PCI_CAP_PCIEXPRESS, &off, NULL))
 			pdev->pcie_cap = off;
+		if (pci_get_capability(pa->pa_pc, pa->pa_tag, PCI_CAP_PWRMGMT,
+			&off, NULL))
+			pdev->pm_cap = off;
 	}
 	pdev->vendor = PCI_VENDOR(pa->pa_id);
 	pdev->device = PCI_PRODUCT(pa->pa_id);

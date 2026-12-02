@@ -39,6 +39,8 @@
 #include <linux/bug.h>
 
 #define	__rcu
+/* A __rcu pointer as a plain one (__rcu is empty here).  */
+#define	unrcu_pointer(p)	(p)
 
 #define	RCU_INIT_POINTER(P, V)	((P) = (V))
 

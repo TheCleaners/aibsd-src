@@ -112,6 +112,7 @@ CTASSERT(PCI_CLASS_BRIDGE_ISA == 0x0601);
 #define	PCI_VENDOR_ID_HP	PCI_VENDOR_HP
 #define	PCI_VENDOR_ID_INTEL	PCI_VENDOR_INTEL
 #define	PCI_VENDOR_ID_NVIDIA	PCI_VENDOR_NVIDIA
+#define	PCI_VENDOR_ID_NVIDIA_SGS	PCI_VENDOR_NVIDIA_SGS
 #define	PCI_VENDOR_ID_SI	PCI_VENDOR_SIS
 #define	PCI_VENDOR_ID_SONY	PCI_VENDOR_SONY
 #define	PCI_VENDOR_ID_VIA	PCI_VENDOR_VIATECH
@@ -247,7 +248,8 @@ struct pci_dev {
 	 * no_64bit_msi, not consulted: NetBSD's MSI code places them.
 	 */
 	uint64_t		msi_addr_mask;
-	uint8_t			msi_cap;	/* capability offsets, or 0 */
+	uint8_t			pm_cap;		/* capability offsets, or 0 */
+	uint8_t			msi_cap;
 	uint8_t			msix_cap;
 	uint8_t			pcie_cap;
 	int			irq;		/* first vector's number */
@@ -740,6 +742,14 @@ pci_enable_atomic_ops_to_root(struct pci_dev *dev, uint32_t cap_mask)
 {
 
 	return -EINVAL;
+}
+
+/* The requester id: bus number and devfn.  */
+static inline uint16_t
+pci_dev_id(const struct pci_dev *pdev)
+{
+
+	return (uint16_t)(pdev->bus->number << 8 | (pdev->devfn & 0xff));
 }
 
 #endif  /* _LINUX_PCI_H_ */

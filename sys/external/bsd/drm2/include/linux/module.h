@@ -42,6 +42,8 @@
 #include <linux/rbtree.h>
 #include <linux/stringify.h>
 #include <linux/mutex.h>
+#include <linux/elf.h>		/* as Linux: modules are ELF objects */
+#include <linux/kmod.h>
 
 #define	MODULE_AUTHOR(AUTHOR)
 #define	MODULE_DESCRIPTION(DESCRIPTION)

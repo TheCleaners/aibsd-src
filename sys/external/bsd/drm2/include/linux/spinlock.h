@@ -236,6 +236,12 @@ read_unlock(rwlock_t *rw)
 	mutex_spin_exit(&rw->rw_lock);
 }
 
+/* The lock is a spin mutex at IPL_VM: interrupts are always kept out. */
+#define	read_lock_irqsave(rw, flags)	((void)(flags), read_lock(rw))
+#define	read_unlock_irqrestore(rw, flags) ((void)(flags), read_unlock(rw))
+#define	read_lock_irq(rw)		read_lock(rw)
+#define	read_unlock_irq(rw)		read_unlock(rw)
+
 static inline void
 local_bh_disable(void)
 {

@@ -72,6 +72,7 @@
  * Linux code gets these through device.h's long include chains (e.g.
  * kobject.h, bitmap.h); ours are short.
  */
+#include <linux/idr.h>		/* Linux: kobject -> sysfs -> kernfs */
 #include <linux/seq_file.h>
 #include <linux/string.h>
 

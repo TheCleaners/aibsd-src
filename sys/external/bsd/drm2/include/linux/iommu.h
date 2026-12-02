@@ -29,6 +29,10 @@
 #ifndef _LINUX_IOMMU_H_
 #define _LINUX_IOMMU_H_
 
+#include <linux/errno.h>
+#include <linux/gfp.h>
+#include <linux/types.h>
+
 /*
  * IOMMUs: NetBSD's DMA is not translated by an IOMMU here, so a device
  * has no IOMMU domain -- which drivers take as identity mapping, DMA
@@ -50,6 +54,36 @@ iommu_get_domain_for_dev(struct device *dev)
 {
 	(void)dev;
 	return NULL;
+}
+
+/*
+ * No IOMMU API yet (roadmap: K2): no domain is ever handed out, so
+ * these are reached only through one, never; they fail cleanly.
+ */
+#define	IOMMU_READ	__BIT(0)
+#define	IOMMU_WRITE	__BIT(1)
+
+static inline int
+iommu_map(struct iommu_domain *domain, unsigned long iova, phys_addr_t pa,
+    size_t size, int prot, gfp_t gfp)
+{
+	(void)domain; (void)iova; (void)pa; (void)size; (void)prot; (void)gfp;
+	return -ENODEV;
+}
+
+static inline size_t
+iommu_unmap(struct iommu_domain *domain, unsigned long iova, size_t size)
+{
+	(void)domain; (void)iova; (void)size;
+	return 0;
+}
+
+/* Tegra's SMMU stream ids: none.  */
+static inline bool
+tegra_dev_iommu_get_stream_id(struct device *dev, uint32_t *sid)
+{
+	(void)dev; (void)sid;
+	return false;
 }
 
 #endif	/* _LINUX_IOMMU_H_ */
