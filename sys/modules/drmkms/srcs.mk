@@ -67,7 +67,6 @@ SRCS+=	drm_vblank.c
 SRCS+=	drm_vblank_helper.c
 SRCS+=	drm_vblank_work.c
 SRCS+=	drm_vma_manager.c
-SRCS+=	drm_writeback.c
 
 # GPL-only upstream sources (see drm2netbsd).
 .if ${MKDRM_GPL:Uyes} != "no"
@@ -78,6 +77,9 @@ SRCS+=	drm_gem_shmem_helper.c
 SRCS+=	drm_managed.c
 SRCS+=	drm_panel_backlight_quirks.c
 SRCS+=	drm_simple_kms_helper.c
+SRCS+=	drm_writeback.c
+.else
+SRCS+=	drm_writeback_nogpl.c	# GPL-free fallback
 .endif
 
 # Upstream sources get Linux's warning profile.
@@ -152,3 +154,4 @@ COPTS.drm_vblank.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_vblank_helper.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_vblank_work.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_vma_manager.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.drm_writeback.c+=	${DRM_LINUX_CWARNFLAGS}

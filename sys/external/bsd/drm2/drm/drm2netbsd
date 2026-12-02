@@ -17,7 +17,10 @@
 # MST, DSC, HDCP, HDMI), which are the drmkms_display module.
 #
 # Upstream files are never edited.  If drm/<name>.c exists, it is a
-# NetBSD replacement for dist/drm/<name>.c and is listed instead.
+# NetBSD replacement for dist/drm/<name>.c and is listed instead.  If
+# drm/<name>_nogpl.c exists for a GPL-only dist/drm/<name>.c, it is a
+# GPL-free fallback (perhaps partial): built only by a GPL-free build,
+# in place of the upstream file.
 # Files in the `skip' list below are not built at all.
 #
 # Upstream files licensed under the GPL only (no MIT/BSD alternative in
@@ -123,6 +126,9 @@ classify()
 	| while read f; do
 		if printf '%s\n' "$skip" | grep -q "^$f[ 	]"; then
 			printf 'skip dist/%s/%s\n' $sub "$f"
+		elif [ -f "$sub/${f%.c}_nogpl.c" ] && [ -f "dist/$sub/$f" ] &&
+		    gpl_only "dist/$sub/$f"; then
+			printf 'gplfb dist/%s/%s\n' $sub "$f"
 		elif [ -f "$sub/$f" ]; then
 			printf 'repl %s/%s\n' $sub "$f"
 		elif [ -f "dist/$sub/$f" ] && gpl_only "dist/$sub/$f"; then
@@ -145,6 +151,11 @@ files)
 			    "$drmkms_top/$f" "$drmkms_flag";;
 		gpl)	printf 'file\t%s\t%s & !drm_no_gpl\t# GPL only\n' \
 			    "$drmkms_top/$f" "$drmkms_flag";;
+		gplfb)	printf 'file\t%s\t%s & !drm_no_gpl\t# GPL only\n' \
+			    "$drmkms_top/$f" "$drmkms_flag"
+			b=${f##*/}
+			printf 'file\t%s/%s/%s_nogpl.c\t%s & drm_no_gpl\t# GPL-free fallback\n' \
+			    "$drmkms_top" "$sub" "${b%.c}" "$drmkms_flag";;
 		src)	printf 'file\t%s\t%s\n' "$drmkms_top/$f" \
 			    "$drmkms_flag";;
 		none)	# No source by that name; resolve by hand.
@@ -155,7 +166,7 @@ files)
 	printf '\n# Upstream sources get Linux'"'"'s warning profile.\n'
 	classify | while read kind f; do
 		case $kind in
-		src|gpl)
+		src|gpl|gplfb)
 			printf 'makeoptions\t%s\t"CWARNFLAGS.%s"+="${DRM_LINUX_CWARNFLAGS}"\n' \
 			    "$drmkms_flag" "${f##*/}";;
 		esac
@@ -172,24 +183,36 @@ make)
 	printf '\n# GPL-only upstream sources (see drm2netbsd).\n'
 	printf '.if ${MKDRM_GPL:Uyes} != "no"\n'
 	classify | while read kind f; do
-		if [ "$kind" = gpl ]; then
-			printf 'SRCS+=\t%s\n' "${f##*/}"
+		case $kind in
+		gpl|gplfb)	printf 'SRCS+=\t%s\n' "${f##*/}";;
+		esac
+	done
+	printf '.else\n'
+	classify | while read kind f; do
+		if [ "$kind" = gplfb ]; then
+			b=${f##*/}
+			printf 'SRCS+=\t%s_nogpl.c\t# GPL-free fallback\n' \
+			    "${b%.c}"
 		fi
 	done
 	printf '.endif\n'
 	printf '\n# Upstream sources get Linux'"'"'s warning profile.\n'
 	classify | while read kind f; do
 		case $kind in
-		src|gpl)
+		src|gpl|gplfb)
 			printf 'COPTS.%s+=\t${DRM_LINUX_CWARNFLAGS}\n' "${f##*/}";;
 		esac
 	done
 	;;
 license)
 	classify | while read kind f; do
-		[ "$kind" = gpl ] || continue
 		b=${f##*/}
-		printf '%s\t%s\n' "$b" "GPL only, built by default; no BSD replacement"
+		case $kind in
+		gpl)	printf '%s\t%s\n' "$b" \
+			    "GPL only, built by default; no BSD replacement";;
+		gplfb)	printf '%s\t%s\n' "$b" \
+			    "GPL only, built by default; GPL-free fallback ${b%.c}_nogpl.c";;
+		esac
 	done
 	;;
 esac

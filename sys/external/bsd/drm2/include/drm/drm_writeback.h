@@ -88,6 +88,9 @@ int	drm_writeback_connector_init(struct drm_device *,
 	    struct drm_writeback_connector *,
 	    const struct drm_connector_funcs *,
 	    const struct drm_encoder_helper_funcs *, const u32 *, int, u32);
+int	drm_writeback_connector_init_with_encoder(struct drm_device *,
+	    struct drm_writeback_connector *, struct drm_encoder *,
+	    const struct drm_connector_funcs *, const u32 *, int);
 int	drmm_writeback_connector_init(struct drm_device *,
 	    struct drm_writeback_connector *,
 	    const struct drm_connector_funcs *, struct drm_encoder *,

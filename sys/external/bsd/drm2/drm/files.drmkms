@@ -217,7 +217,8 @@ file	external/bsd/drm2/dist/drm/drm_vblank.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vblank_helper.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vblank_work.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_vma_manager.c	drmkms
-file	external/bsd/drm2/drm/drm_writeback.c	drmkms	# NetBSD replacement
+file	external/bsd/drm2/dist/drm/drm_writeback.c	drmkms & !drm_no_gpl	# GPL only
+file	external/bsd/drm2/drm/drm_writeback_nogpl.c	drmkms & drm_no_gpl	# GPL-free fallback
 
 # Upstream sources get Linux's warning profile.
 makeoptions	drmkms	"CWARNFLAGS.buddy.c"+="${DRM_LINUX_CWARNFLAGS}"
@@ -291,3 +292,4 @@ makeoptions	drmkms	"CWARNFLAGS.drm_vblank.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_vblank_helper.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_vblank_work.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_vma_manager.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_writeback.c"+="${DRM_LINUX_CWARNFLAGS}"
