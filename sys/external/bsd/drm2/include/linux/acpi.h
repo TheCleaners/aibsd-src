@@ -36,9 +36,13 @@
 #include "acpica.h"
 #endif
 
+/*
+ * DRM is built without CONFIG_ACPI (see <linux/kconfig_netbsd.h>), in
+ * kernels and modules alike, so this header must not define it: it
+ * only offers the types and, where the kernel has ACPI, the _DSM
+ * helpers (linux_acpi.c) for glue that wants them.
+ */
 #if NACPICA > 0
-
-#define	CONFIG_ACPI	1
 
 #include <dev/acpi/acpivar.h>
 
@@ -59,6 +63,10 @@ union acpi_object *acpi_evaluate_dsm(acpi_handle, const guid_t *,
 union acpi_object *acpi_evaluate_dsm_typed(acpi_handle, const guid_t *,
     uint64_t, uint64_t, union acpi_object *, acpi_object_type);
 bool acpi_check_dsm(acpi_handle, const guid_t *, uint64_t, uint64_t);
+
+#else	/* NACPICA == 0 */
+
+typedef void *acpi_handle;	/* as ACPICA's ACPI_HANDLE */
 
 #endif	/* NACPICA > 0 */
 
