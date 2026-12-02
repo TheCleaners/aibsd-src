@@ -175,6 +175,7 @@ void	wsdisplay_preattach(const struct wsscreen_descr *, void *, int, int,
             long);
 void	wsdisplay_predetach(void);
 void	wsdisplay_cndetach(void);
+bool	wsdisplay_cnquiesce(void);
 void	wsdisplay_multicons_suspend(bool);
 
 int	wsdisplaydevprint(void *, const char *);

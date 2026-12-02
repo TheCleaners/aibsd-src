@@ -1326,9 +1326,31 @@ wskbd_set_console_display(device_t displaydv, struct wsevsrc *me)
 		return (NULL);
 	sc->sc_base.me_dispdv = displaydv;
 #if NWSMUX > 0
-	(void)wsmux_attach_sc((struct wsmux_softc *)me, &sc->sc_base);
+	/*
+	 * A console keyboard already in a mux (the previous console's, or
+	 * a shared one) moves to this display's mux.
+	 */
+	if (sc->sc_base.me_parent != (struct wsmux_softc *)me) {
+		if (sc->sc_base.me_parent != NULL)
+			wsmux_detach_sc(&sc->sc_base);
+		(void)wsmux_attach_sc((struct wsmux_softc *)me, &sc->sc_base);
+	}
 #endif
 	return (&sc->sc_base);
+}
+
+/*
+ * The console display displaydv is going away (wsdisplay_cnrelease):
+ * the console keyboard no longer sends to it.  It stays in its mux, so
+ * it keeps working with whatever display that mux is connected to.
+ */
+void
+wskbd_release_console_display(device_t displaydv)
+{
+	struct wskbd_softc *sc = wskbd_console_device;
+
+	if (sc != NULL && sc->sc_base.me_dispdv == displaydv)
+		sc->sc_base.me_dispdv = NULL;
 }
 
 int

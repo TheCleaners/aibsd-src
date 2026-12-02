@@ -85,6 +85,7 @@ struct vcons_data_private {
 	const struct wsscreen_descr *currenttype;
 	struct wsscreen_descr *defaulttype;
 	int switch_poll_count;
+	int halted;		/* vcons_halt done */
 
 #ifdef VCONS_DRAW_INTR
 	int cells;
@@ -95,6 +96,7 @@ struct vcons_data_private {
 	int intr_valid;
 	void *intr_softint;
 	int use_intr;		/* use intr drawing when non-zero */
+	struct lwp *init_lwp;	/* vcons_init_thread, joined by vcons_fini */
 #endif
 };
 
@@ -240,8 +242,8 @@ vcons_init_common(struct vcons_data *vd, void *cookie,
 		callout_setfunc(&vdp->intr, vcons_intr, vd);
 		vdp->intr_valid = 1;
 
-		if (kthread_create(PRI_NONE, 0, NULL, vcons_init_thread, vd,
-		    NULL, "vcons_init") != 0) {
+		if (kthread_create(PRI_NONE, KTHREAD_MUSTJOIN, NULL,
+		    vcons_init_thread, vd, &vdp->init_lwp, "vcons_init") != 0) {
 			printf("%s: unable to create thread.\n", __func__);
 			return -1;
 		}
@@ -255,6 +257,73 @@ vcons_init(struct vcons_data *vd, void *cookie,
     struct wsscreen_descr *def, struct wsdisplay_accessops *ao)
 {
 	return vcons_init_common(vd, cookie, def, ao, 1);
+}
+
+/*
+ * Tearing down, in two steps around detaching the wsdisplay:
+ *
+ *	vcons_halt(vd);			stop deferred drawing, switches
+ *	config_detach(wsdisplay, ...);	frees the screens it allocated
+ *	vcons_fini(vd);			free what is left
+ *
+ * vcons_halt keeps the drawing softint and the switch callout from
+ * touching screens the wsdisplay is about to free.  vcons_fini halts
+ * first if that was not done.  Static screens belong to the caller;
+ * only their character buffers are freed.
+ */
+void
+vcons_halt(struct vcons_data *vd)
+{
+	struct vcons_data_private *vdp = vd->private;
+
+	if (vdp == NULL || vdp->halted)
+		return;
+	vdp->halted = 1;
+
+#ifdef VCONS_DRAW_INTR
+	if (vdp->init_lwp != NULL) {
+		kthread_join(vdp->init_lwp);
+		vdp->init_lwp = NULL;
+	}
+	if (vdp->intr_valid) {
+		vdp->intr_valid = 0;
+		vdp->use_intr = 0;
+		callout_halt(&vdp->intr, NULL);
+		callout_destroy(&vdp->intr);
+		softint_disestablish(vdp->intr_softint);
+	}
+#endif
+	callout_halt(&vdp->switch_callout, NULL);
+	callout_destroy(&vdp->switch_callout);
+}
+
+void
+vcons_fini(struct vcons_data *vd)
+{
+	struct vcons_data_private *vdp = vd->private;
+	struct vcons_screen *scr;
+
+	if (vdp == NULL)
+		return;
+	vcons_halt(vd);
+
+#ifdef VCONS_DRAW_INTR
+	if (vdp->chars != NULL)
+		free(vdp->chars, M_DEVBUF);
+	if (vdp->attrs != NULL)
+		free(vdp->attrs, M_DEVBUF);
+#endif
+	while ((scr = LIST_FIRST(&vdp->screens)) != NULL) {
+		LIST_REMOVE(scr, next);
+		free(scr->scr_attrs, M_DEVBUF);
+		scr->scr_attrs = NULL;
+		if ((scr->scr_flags & VCONS_SCREEN_IS_STATIC) == 0)
+			free(scr, M_DEVBUF);
+	}
+
+	kmem_free(vdp, sizeof(*vdp));
+	vd->private = NULL;
+	vd->active = NULL;
 }
 
 int
@@ -933,24 +1002,17 @@ vcons_free_screen(void *v, void *cookie)
 	/* there should be no rasops activity here */
 
 	LIST_REMOVE(scr, next);
-
-	if ((scr->scr_flags & VCONS_SCREEN_IS_STATIC) == 0) {
-		free(scr->scr_attrs, M_DEVBUF);
-		free(scr, M_DEVBUF);
-	} else {
-		/*
-		 * maybe we should just restore the old rasops_info methods
-		 * and free the character/attribute buffer here?
-		 */
-#ifdef VCONS_DEBUG
-		panic("vcons_free_screen: console");
-#else
-		printf("vcons_free_screen: console\n");
-#endif
-	}
-
 	if (vd->active == scr)
 		vd->active = NULL;
+
+	/*
+	 * A static screen (the console screen of a driver being detached)
+	 * belongs to the driver; free only its character buffer.
+	 */
+	free(scr->scr_attrs, M_DEVBUF);
+	scr->scr_attrs = NULL;
+	if ((scr->scr_flags & VCONS_SCREEN_IS_STATIC) == 0)
+		free(scr, M_DEVBUF);
 }
 
 static int
@@ -964,6 +1026,8 @@ vcons_show_screen(void *v, void *cookie, int waitok,
 	scr = cookie;
 	if (scr == vd->active)
 		return 0;
+	if (vdp->halted)
+		return EBUSY;	/* being torn down */
 
 	vdp->wanted = scr;
 	vdp->switch_cb = cb;

@@ -394,7 +394,8 @@ wsscreen_detach(struct wsscreen *scr)
 	callout_halt(&scr->scr_getc_ch, NULL);
 	callout_destroy(&scr->scr_getc_ch);
 #endif
-	free(scr->scr_dconf, M_DEVBUF);
+	if (scr->scr_dconf != &wsdisplay_console_conf)	/* static */
+		free(scr->scr_dconf, M_DEVBUF);
 	free(scr, M_DEVBUF);
 }
 
@@ -565,7 +566,7 @@ wsdisplay_delscreen(struct wsdisplay_softc *sc, int idx, int flags)
 	if ((scr = sc->sc_scr[idx]) == NULL)
 		return ENXIO;
 
-	if (scr->scr_dconf == &wsdisplay_console_conf ||
+	if ((scr->scr_dconf == &wsdisplay_console_conf && sc->sc_isconsole) ||
 	    scr->scr_syncops ||
 	    ((scr->scr_flags & SCR_OPEN) && !(flags & WSDISPLAY_DELSCR_FORCE)))
 		return EBUSY;
@@ -675,11 +676,45 @@ wsemuldisplaydevprint(void *aux, const char *pnp)
 	return UNCONF;
 }
 
+/*
+ * The console display gives up being the console: the kernel's console
+ * goes back to what it was before wsdisplay_cnattach (often nothing, or a
+ * serial console), and another display may attach as the console later
+ * (wsdisplay_cnattach, then attach with console set).  Used when a
+ * console display is detached by force, as when a GPU driver takes over
+ * the firmware framebuffer the console was drawn on.
+ */
+static void
+wsdisplay_cnrelease(struct wsdisplay_softc *sc)
+{
+
+	KASSERT(sc->sc_isconsole);
+	KASSERT(wsdisplay_console_device == sc);
+
+	if (cn_tab == &wsdisplay_cons)
+		cn_tab = wsdisplay_ocn;
+#if NWSKBD > 0
+	wskbd_release_console_display(sc->sc_dev);
+#endif
+	wsdisplay_console_device = NULL;
+	wsdisplay_console_attached = 0;
+	wsdisplay_console_initted = 0;
+	sc->sc_isconsole = 0;
+	aprint_normal_dev(sc->sc_dev, "no longer the console\n");
+}
+
 int
 wsdisplay_emul_detach(device_t dev, int how)
 {
 	struct wsdisplay_softc *sc = device_private(dev);
 	int flag, i, res;
+
+	/* The console stays unless the detach is forced.  */
+	if (sc->sc_isconsole) {
+		if ((how & DETACH_FORCE) == 0)
+			return EBUSY;
+		wsdisplay_cnrelease(sc);
+	}
 
 	flag = (how & DETACH_FORCE ? WSDISPLAY_DELSCR_FORCE : 0);
 	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++)
@@ -688,6 +723,13 @@ wsdisplay_emul_detach(device_t dev, int how)
 			if (res)
 				return res;
 		}
+
+#if NWSKBD > 0 && NWSMUX > 0
+	/* Keyboards in our mux must not point at us any more.  */
+	if (sc->sc_input != NULL && sc->sc_input->me_dispdv == dev)
+		(void)wsmux_set_display((struct wsmux_softc *)sc->sc_input,
+		    NULL);
+#endif
 
 	cv_destroy(&sc->sc_flagscv);
 	mutex_destroy(&sc->sc_flagsmtx);
@@ -995,6 +1037,29 @@ wsdisplay_predetach(void)
 
 	cn_tab = wsdisplay_ocn;
 	wsdisplay_console_initted = 0;
+}
+
+/*
+ * A driver is taking over the hardware the console is drawn on (a GPU
+ * driver replacing the firmware framebuffer).  An early console, one
+ * that no wsdisplay has attached yet (wsdisplay_preattach or
+ * wsdisplay_cnattach, as x86's early genfb console), must stop drawing
+ * now; the driver's own display becomes the console later.  An attached
+ * console display is let go by detaching it (wsdisplay_cnrelease); this
+ * leaves it alone.  True if no display is the console afterwards, so the
+ * new one may attach as the console (wsdisplay_cnattach).
+ */
+bool
+wsdisplay_cnquiesce(void)
+{
+
+	if (wsdisplay_console_device != NULL)
+		return false;
+	if (wsdisplay_console_initted != 0) {
+		cn_tab = wsdisplay_ocn;
+		wsdisplay_console_initted = 0;
+	}
+	return true;
 }
 
 void

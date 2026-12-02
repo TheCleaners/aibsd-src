@@ -62,4 +62,5 @@ int	wsdisplay_param(device_t, u_long, struct wsdisplay_param *);
  * Calls to the keyboard interface from the glue code.
  */
 struct wsevsrc *wskbd_set_console_display(device_t, struct wsevsrc *);
+void	wskbd_release_console_display(device_t);
 int wskbd_pickfree(void);
