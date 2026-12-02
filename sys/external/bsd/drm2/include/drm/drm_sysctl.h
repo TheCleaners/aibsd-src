@@ -26,6 +26,8 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  */
+#include <prop/proplib.h>
+
 struct sysctllog;
 
 struct drm_sysctl_def {
@@ -35,6 +37,8 @@ struct drm_sysctl_def {
 
 void drm_sysctl_init(struct drm_sysctl_def *);
 void drm_sysctl_fini(struct drm_sysctl_def *);
+void drm_sysctl_apply(struct drm_sysctl_def *, prop_dictionary_t,
+    const char *);
 
 #define DRM_SYSCTL_INIT() {				\
 	NULL,						\

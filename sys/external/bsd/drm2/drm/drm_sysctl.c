@@ -111,6 +111,7 @@ drm_sysctl_get_type(const struct linux_module_param_info *p)
 	case MTYPE_ullong:
 		return CTLTYPE_QUAD;
 	case MTYPE_charp:
+	case MTYPE_string:
 		return CTLTYPE_STRING;
 	case MTYPE_uint:
 		return CTLTYPE_INT; /* XXX */
@@ -166,13 +167,168 @@ drm_sysctl_init(struct drm_sysctl_def *def)
 			}
 		}
 	        if ((error = sysctl_createv(&def->log, 0, &cnode,
-		    &cnode, p->mode == 0600 ? CTLFLAG_READWRITE : 0,
+		    &cnode, (p->mode & 0200) ? CTLFLAG_READWRITE : 0,
 		    drm_sysctl_get_type(p), n,
 		    SYSCTL_DESCR(drm_sysctl_get_description(p, def)),
-		    NULL, 0, p->ptr, 0, CTL_CREATE, CTL_EOL)) != 0)
+		    NULL, 0, p->ptr, p->type == MTYPE_string ? p->size : 0,
+		    CTL_CREATE, CTL_EOL)) != 0)
 			aprint_error("sysctl_createv returned %d, "
 			    "for %s ignoring\n", error, n);
 	}
+}
+
+/*
+ * Parse a property's value as a bool: a boolean property ("load drmkms
+ * key"), or a string such as 1/0, yes/no, true/false, on/off.
+ */
+static bool
+drm_sysctl_prop_bool(prop_object_t o, bool *v)
+{
+	const char *s;
+
+	if (prop_object_type(o) == PROP_TYPE_BOOL) {
+		*v = prop_bool_true(o);
+		return true;
+	}
+	if (prop_object_type(o) == PROP_TYPE_NUMBER) {
+		*v = prop_number_signed_value(o) != 0;
+		return true;
+	}
+	if (prop_object_type(o) != PROP_TYPE_STRING)
+		return false;
+	s = prop_string_value(o);
+	if (!strcmp(s, "1") || !strcasecmp(s, "yes") ||
+	    !strcasecmp(s, "true") || !strcasecmp(s, "on")) {
+		*v = true;
+		return true;
+	}
+	if (!strcmp(s, "0") || !strcasecmp(s, "no") ||
+	    !strcasecmp(s, "false") || !strcasecmp(s, "off")) {
+		*v = false;
+		return true;
+	}
+	return false;
+}
+
+/* ... and as an integer: a number, or a string in C syntax.  */
+static bool
+drm_sysctl_prop_int(prop_object_t o, long long *v)
+{
+	const char *s;
+	char *end;
+	bool b;
+
+	if (prop_object_type(o) == PROP_TYPE_NUMBER) {
+		*v = prop_number_signed_value(o);
+		return true;
+	}
+	if (prop_object_type(o) == PROP_TYPE_STRING) {
+		s = prop_string_value(o);
+		*v = strtoll(s, &end, 0);
+		return *s != '\0' && *end == '\0';
+	}
+	if (drm_sysctl_prop_bool(o, &b)) {
+		*v = b;
+		return true;
+	}
+	return false;
+}
+
+static int
+drm_sysctl_set(const struct linux_module_param_info *p, prop_object_t o)
+{
+	long long v;
+	bool b;
+
+	switch (p->type) {
+	case MTYPE_bool:
+		if (!drm_sysctl_prop_bool(o, &b))
+			return EINVAL;
+		*(bool *)p->ptr = b;
+		return 0;
+	case MTYPE_bint:
+		if (!drm_sysctl_prop_bool(o, &b))
+			return EINVAL;
+		*(int *)p->ptr = b;
+		return 0;
+	case MTYPE_int:
+	case MTYPE_hexint:
+		if (!drm_sysctl_prop_int(o, &v))
+			return EINVAL;
+		*(int *)p->ptr = (int)v;
+		return 0;
+	case MTYPE_uint:
+		if (!drm_sysctl_prop_int(o, &v))
+			return EINVAL;
+		*(unsigned *)p->ptr = (unsigned)v;
+		return 0;
+	case MTYPE_ulong:
+		if (!drm_sysctl_prop_int(o, &v))
+			return EINVAL;
+		*(unsigned long *)p->ptr = (unsigned long)v;
+		return 0;
+	case MTYPE_ullong:
+		if (!drm_sysctl_prop_int(o, &v))
+			return EINVAL;
+		*(unsigned long long *)p->ptr = (unsigned long long)v;
+		return 0;
+	case MTYPE_string:
+		if (prop_object_type(o) != PROP_TYPE_STRING)
+			return EINVAL;
+		if (strlcpy(p->ptr, prop_string_value(o), p->size) >= p->size)
+			return ENAMETOOLONG;
+		return 0;
+	default:			/* charp: no storage of our own */
+		return EOPNOTSUPP;
+	}
+}
+
+/*
+ * drm_sysctl_apply(def, props)
+ *
+ *	Set module parameters from a module's properties ("load drmkms
+ *	key=value" in boot.cfg, modload -s): each key names a parameter
+ *	by its Linux name or its sysctl name.  Unknown or unusable keys
+ *	are reported and skipped.
+ */
+void
+drm_sysctl_apply(struct drm_sysctl_def *def, prop_dictionary_t props,
+    const char *modname)
+{
+	prop_object_iterator_t it;
+	prop_dictionary_keysym_t k;
+	const void * const *b;
+	const struct linux_module_param_info *p;
+	const char *key;
+	int error;
+
+	if (props == NULL || (it = prop_dictionary_iterator(props)) == NULL)
+		return;
+	while ((k = prop_object_iterator_next(it)) != NULL) {
+		key = prop_dictionary_keysym_value(k);
+		p = NULL;
+		for (b = def->bp; b < (const void * const *)def->ep; b++) {
+			p = *b;
+			if (strcmp(p->dname, key) == 0 ||
+			    strcmp(p->name, key) == 0)
+				break;
+			p = NULL;
+		}
+		if (p == NULL) {
+			printf("%s: unknown parameter `%s' ignored\n",
+			    modname, key);
+			continue;
+		}
+		error = drm_sysctl_set(p,
+		    prop_dictionary_get_keysym(props, k));
+		if (error)
+			printf("%s: parameter `%s' not set: error %d\n",
+			    modname, key, error);
+		else
+			aprint_verbose("%s: parameter `%s' set\n", modname,
+			    key);
+	}
+	prop_object_iterator_release(it);
 }
 
 void

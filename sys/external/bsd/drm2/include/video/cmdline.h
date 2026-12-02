@@ -30,17 +30,12 @@
 #define	_VIDEO_CMDLINE_H_
 
 /*
- * Linux's video= kernel command-line options, per connector or driver.
- * NetBSD's boot does not pass them: there are none.
+ * Linux's video= kernel command-line options, per connector or for all:
+ * here the drmkms parameter `video' (boot.cfg "load drmkms
+ * video=Virtual-1:1920x1080", modload -s, or sysctl hw.drm2.video),
+ * words separated by blanks.  See drm_module.c.
  */
 
-#include <sys/null.h>
-
-static inline const char *
-video_get_options(const char *name)
-{
-	(void)name;
-	return NULL;
-}
+const char *video_get_options(const char *);
 
 #endif	/* _VIDEO_CMDLINE_H_ */

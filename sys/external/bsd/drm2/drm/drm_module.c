@@ -33,6 +33,7 @@
 __KERNEL_RCSID(0, "$NetBSD: drm_module.c,v 1.32 2023/09/05 20:15:10 riastradh Exp $");
 
 #include <sys/types.h>
+#include <sys/atomic.h>
 #include <sys/conf.h>
 #include <sys/device.h>
 #include <sys/module.h>
@@ -41,7 +42,10 @@ __KERNEL_RCSID(0, "$NetBSD: drm_module.c,v 1.32 2023/09/05 20:15:10 riastradh Ex
 #include <sys/systm.h>
 
 #include <linux/init.h>
+#include <linux/moduleparam.h>
 #include <linux/static_init_netbsd.h>
+
+#include <video/cmdline.h>
 
 #include <drm/drm_netbsd.h>
 #include <drm/drm_print.h>
@@ -62,6 +66,109 @@ MODULE(MODULE_CLASS_DRIVER, drmkms, "drmkms_linux,sysmon_power");
 #endif
 
 struct drm_sysctl_def drm_def = DRM_SYSCTL_INIT();
+
+/*
+ * Linux's video= options (see <video/cmdline.h>): words separated by
+ * blanks, each "<connector>:<mode>" or, for every connector, "<mode>".
+ * DRM reads them when a connector is set up (the console's mode and
+ * forced connector states, drm_connector_get_cmdline_mode).
+ */
+static char drm_video[256];
+module_param_string(video, drm_video, sizeof(drm_video), 0644);
+MODULE_PARM_DESC(video,
+    "Video options as Linux's video=, blank-separated: "
+    "[<connector>:]<xres>x<yres>[@<refresh>][e|d|D], ...");
+
+const char *
+video_get_options(const char *name)
+{
+	/*
+	 * The answer is a copy (drm_video may change by sysctl), which
+	 * the caller parses at once.  Devices may set up connectors
+	 * concurrently, so copies come from a small ring, not one
+	 * buffer.
+	 */
+	static char ring[4][sizeof(drm_video)];
+	static unsigned slot;
+	const char *p = drm_video, *w, *colon, *global = NULL;
+	size_t wlen, nlen, glen = 0;
+	char *out;
+
+	nlen = name != NULL ? strlen(name) : 0;
+	for (;;) {
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (*p == '\0')
+			break;
+		for (w = p; *p != '\0' && *p != ' ' && *p != '\t'; p++)
+			continue;
+		wlen = p - w;
+		colon = memchr(w, ':', wlen);
+		if (colon == NULL) {
+			global = w;		/* the last one counts */
+			glen = wlen;
+		} else if (nlen != 0 && (size_t)(colon - w) == nlen &&
+		    memcmp(w, name, nlen) == 0) {
+			global = colon + 1;	/* this connector's */
+			glen = wlen - nlen - 1;
+			break;
+		}
+	}
+	if (global == NULL || glen == 0)
+		return NULL;
+	out = ring[atomic_inc_uint_nv(&slot) % __arraycount(ring)];
+	memcpy(out, global, glen);
+	out[glen] = '\0';
+	return out;
+}
+
+/*
+ * The module's properties, from boot.cfg ("load drmkms console=wscons
+ * video=1920x1080") or modload -s, set its parameters (hw.drm2.*).
+ * NetBSD's names first:
+ *
+ *	console=fbdev	DRM's fbdev emulation under drmfb (the default)
+ *	console=wscons	the wscons console client, drm_console.c
+ *	console=none	no console on DRM displays
+ *
+ * which select DRM's client (its parameter `active').
+ */
+static void
+drm_apply_properties(prop_dictionary_t props)
+{
+	static const struct {
+		const char *name, *client;
+	} consoles[] = {
+		{ "fbdev", "fbdev" },
+		{ "wscons", "log" },	/* drm_log_register is ours */
+		{ "none", "" },
+	};
+	prop_dictionary_t copy;
+	const char *console;
+	size_t i;
+
+	if (props == NULL)
+		return;
+	copy = prop_dictionary_copy_mutable(props);
+	if (copy == NULL)
+		return;
+	if (prop_dictionary_get_string(copy, "console", &console)) {
+		for (i = 0; i < __arraycount(consoles); i++) {
+			if (strcmp(console, consoles[i].name) == 0)
+				break;
+		}
+		if (i == __arraycount(consoles)) {
+			printf("drmkms: unknown console `%s' ignored\n",
+			    console);
+		} else {
+			prop_dictionary_set_string(copy, "active",
+			    consoles[i].client);
+		}
+		prop_dictionary_remove(copy, "console");
+	}
+	drm_sysctl_apply(&drm_def, copy, "drmkms");
+	prop_object_release(copy);
+}
 
 static int
 drm_init(void)
@@ -113,7 +220,7 @@ drm_fini(void)
 }
 
 static int
-drmkms_modcmd(modcmd_t cmd, void *arg __unused)
+drmkms_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
 	devmajor_t bmajor = NODEVMAJOR, cmajor = NODEVMAJOR;
@@ -129,6 +236,7 @@ drmkms_modcmd(modcmd_t cmd, void *arg __unused)
 #endif
 		if (error)
 			return error;
+		drm_apply_properties(arg);
 #ifdef _MODULE
 		error = devsw_attach("drm", NULL, &bmajor,
 		    &drm_cdevsw, &cmajor);

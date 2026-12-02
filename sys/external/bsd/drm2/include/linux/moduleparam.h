@@ -39,7 +39,8 @@ struct linux_module_param_info {
 	const char *name;	// Name for sysctl
 	void *ptr;		// Pointer to variable value
 	int type;		// MTYPE_ 
-	mode_t mode;		// 600 (rw) or 400 (r)
+	mode_t mode;		// writable if the owner may write (0600, 0644)
+	size_t size;		// MTYPE_string: size of the char array
 };
 
 #define MTYPE_int	0
@@ -50,6 +51,7 @@ struct linux_module_param_info {
 #define MTYPE_bint	5	/* a bool kept in an int */
 #define MTYPE_hexint	6	/* an unsigned int, shown in hex in Linux */
 #define MTYPE_ullong	7
+#define MTYPE_string	8	/* a char array of .size bytes */
 
 /*
  * In case of accidental cpp expansion, break glass to raise alarm and
@@ -70,8 +72,17 @@ __link_set_add_data(linux_module_param_info, info_ ## NAME)
 #define	module_param(VAR, TYPE, MODE)	module_param_named(VAR, VAR, TYPE, MODE)
 #define	module_param_unsafe		module_param
 #define	module_param_named_unsafe	module_param_named
-#define	module_param_string(VAR, TYPE, SIZE, MODE)			      \
-	CTASSERT(1)		/* XXX */
+/* A string kept in a char array: the sysctl takes the parameter's name.  */
+#define	module_param_string(NAME, VAR, SIZE, MODE)			      \
+static __attribute__((__used__)) struct linux_module_param_info info_ ## NAME = { \
+	.dname = # NAME, \
+	.name = # NAME, \
+	.ptr = VAR, \
+	.type = MTYPE_string, \
+	.mode = MODE, \
+	.size = SIZE, \
+}; \
+__link_set_add_data(linux_module_param_info, info_ ## NAME)
 
 struct linux_module_param_desc {
 	const char *name;
