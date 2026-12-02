@@ -117,6 +117,15 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg __unused)
 			LINUX_STATIC_FINI_RUN();
 			return error;
 		}
+#else
+		/*
+		 * Built in: configure() initializes driver modules before
+		 * autoconf matches devices, so genfb is kept off the device
+		 * from the start, as when the boot loader loads the module.
+		 * drm_guarantee_initialized registers virtio-gpu's driver.
+		 */
+		if (drm_guarantee_initialized() == 0)
+			linux_virtio_evict(VIRTIO_GPU_DRIVER);
 #endif
 		return 0;
 	case MODULE_CMD_FINI:

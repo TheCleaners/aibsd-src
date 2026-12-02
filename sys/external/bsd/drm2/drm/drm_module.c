@@ -208,8 +208,12 @@ drm_init(void)
 }
 
 /*
- * Built-in modules are initialized after autoconf matches devices, too
- * late for drivers attaching through it: they call this first.
+ * Built in, DRM is initialized at first use: from drmkms's module
+ * command, which configure() runs before autoconf matches devices
+ * (module_init_class(MODULE_CLASS_DRIVER) before cpu_configure), or
+ * earlier from a driver's match or the device node's open, whichever
+ * comes first.  Upstream's drivers call this from their match because
+ * on some ports autoconf starts before driver modules are initialized.
  */
 int
 drm_guarantee_initialized(void)
