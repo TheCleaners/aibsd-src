@@ -29,42 +29,41 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: sunxi_drm.c,v 1.29 2026/04/21 10:41:29 jmcneill Exp $");
 
+/*
+ * The Allwinner display engine: the DRM device, its mode setting
+ * configuration and its memory.  The mixers (sunxi_mixer.c), timing
+ * controllers (sunxi_lcdc.c) and encoders (sunxi_dwhdmi.c) attach as
+ * fdt devices of their own and join through the device tree's
+ * "allwinner,pipelines" and their endpoints.  Buffers are DRM's DMA GEM
+ * objects (one physically contiguous allocation each), the console
+ * DRM's fbdev client on them, shown by drmfb(4).
+ */
+
 #include <sys/param.h>
 #include <sys/bus.h>
-#include <sys/conf.h>
 #include <sys/device.h>
-#include <sys/intr.h>
 #include <sys/kernel.h>
 #include <sys/systm.h>
-
-#include <uvm/uvm_device.h>
-#include <uvm/uvm_extern.h>
-#include <uvm/uvm_object.h>
 
 #include <dev/fdt/fdt_port.h>
 #include <dev/fdt/fdtvar.h>
 
 #include <arm/sunxi/sunxi_drm.h>
 
+#include <linux/device.h>
+#include <linux/dma-mapping.h>
+
+#include <drm/clients/drm_client_setup.h>
 #include <drm/drm_atomic_helper.h>
-#include <drm/drm_auth.h>
-#include <drm/drm_crtc_helper.h>
-#include <drm/drm_damage_helper.h>
 #include <drm/drm_drv.h>
-#include <drm/drm_fb_helper.h>
-#include <drm/drm_fourcc.h>
+#include <drm/drm_fbdev_dma.h>
+#include <drm/drm_gem_dma_helper.h>
+#include <drm/drm_gem_framebuffer_helper.h>
+#include <drm/drm_mode_config.h>
 #include <drm/drm_vblank.h>
 
 #define	SUNXI_DRM_MAX_WIDTH	3840
 #define	SUNXI_DRM_MAX_HEIGHT	2160
-
-/*
- * The DRM headers break trunc_page/round_page macros with a redefinition
- * of PAGE_MASK. Use our own macros instead.
- */
-#define	SUNXI_PAGE_MASK		(PAGE_SIZE - 1)
-#define	SUNXI_TRUNC_PAGE(x)	((x) & ~SUNXI_PAGE_MASK)
-#define	SUNXI_ROUND_PAGE(x)	(((x) + SUNXI_PAGE_MASK) & ~SUNXI_PAGE_MASK)
 
 static TAILQ_HEAD(, sunxi_drm_endpoint) sunxi_drm_endpoints =
     TAILQ_HEAD_INITIALIZER(sunxi_drm_endpoints);
@@ -85,32 +84,31 @@ static int	sunxi_drm_match(device_t, cfdata_t, void *);
 static void	sunxi_drm_attach(device_t, device_t, void *);
 
 static void	sunxi_drm_init(device_t);
-static vmem_t	*sunxi_drm_alloc_cma_pool(struct drm_device *, size_t);
 
-static int	sunxi_drm_load(struct drm_device *, unsigned long);
-static void	sunxi_drm_unload(struct drm_device *);
+DEFINE_DRM_GEM_DMA_FOPS(sunxi_drm_fops);
 
-static void	sunxi_drm_task_work(struct work *, void *);
-
-static struct drm_driver sunxi_drm_driver = {
+static const struct drm_driver sunxi_drm_driver = {
 	.driver_features = DRIVER_MODESET | DRIVER_ATOMIC | DRIVER_GEM,
-	.dev_priv_size = 0,
-	.load = sunxi_drm_load,
-	.unload = sunxi_drm_unload,
+	.fops = &sunxi_drm_fops,
+	DRM_GEM_DMA_DRIVER_OPS,
+	DRM_FBDEV_DMA_DRIVER_OPS,
 
-	.gem_free_object = drm_gem_cma_free_object,
-	.mmap_object = drm_gem_or_legacy_mmap_object,
-	.gem_uvm_ops = &drm_gem_cma_uvm_ops,
-
-	.dumb_create = drm_gem_cma_dumb_create,
-	.dumb_destroy = drm_gem_dumb_destroy,
-
-	.name = DRIVER_NAME,
-	.desc = DRIVER_DESC,
-	.date = DRIVER_DATE,
+	.name = __UNCONST(DRIVER_NAME),	/* char * in DRM 7.3 */
+	.desc = __UNCONST(DRIVER_DESC),
 	.major = DRIVER_MAJOR,
 	.minor = DRIVER_MINOR,
 	.patchlevel = DRIVER_PATCHLEVEL,
+};
+
+static const struct drm_mode_config_funcs sunxi_drm_mode_config_funcs = {
+	.fb_create = drm_gem_fb_create,
+	.atomic_check = drm_atomic_helper_check,
+	.atomic_commit = drm_atomic_helper_commit,
+};
+
+static const struct drm_mode_config_helper_funcs
+    sunxi_drm_mode_config_helper_funcs = {
+	.atomic_commit_tail = drm_atomic_helper_commit_tail_rpm,
 };
 
 CFATTACH_DECL_NEW(sunxi_drm, sizeof(struct sunxi_drm_softc),
@@ -129,7 +127,6 @@ sunxi_drm_attach(device_t parent, device_t self, void *aux)
 {
 	struct sunxi_drm_softc * const sc = device_private(self);
 	struct fdt_attach_args * const faa = aux;
-	struct drm_driver * const driver = &sunxi_drm_driver;
 
 	aprint_naive("\n");
 
@@ -148,290 +145,51 @@ sunxi_drm_attach(device_t parent, device_t self, void *aux)
 	sc->sc_dmat = faa->faa_dmat;
 	sc->sc_bst = faa->faa_bst;
 	sc->sc_phandle = faa->faa_phandle;
-	sc->sc_task_thread = NULL;
-	SIMPLEQ_INIT(&sc->sc_tasks);
-	if (workqueue_create(&sc->sc_task_wq, "sunxidrm",
-		&sunxi_drm_task_work, NULL, PRI_NONE, IPL_NONE, WQ_MPSAFE)) {
-		aprint_error_dev(self, "unable to create workqueue\n");
-		sc->sc_task_wq = NULL;
+
+	/*
+	 * DRM's parent: a Linux device standing for this one, with DMA
+	 * through the bus's tag.  The display engine takes 32-bit
+	 * addresses.
+	 */
+	sc->sc_ldev = linux_device_bsddev_create(self, sc->sc_dmat);
+	if (sc->sc_ldev == NULL ||
+	    dma_coerce_mask_and_coherent(sc->sc_ldev, DMA_BIT_MASK(32)) != 0) {
+		aprint_error_dev(self, "couldn't set up DMA\n");
 		return;
 	}
 
-	sc->sc_ddev = drm_dev_alloc(driver, sc->sc_dev);
+	sc->sc_ddev = drm_dev_alloc(&sunxi_drm_driver, sc->sc_ldev);
 	if (IS_ERR(sc->sc_ddev)) {
 		aprint_error_dev(self, "couldn't allocate DRM device\n");
+		sc->sc_ddev = NULL;
 		return;
 	}
 	sc->sc_ddev->dev_private = sc;
-	sc->sc_ddev->bst = sc->sc_bst;
-	sc->sc_ddev->bus_dmat = sc->sc_dmat;
-	sc->sc_ddev->dmat = sc->sc_ddev->bus_dmat;
-	sc->sc_ddev->dmat_subregion_p = false;
 
 	fdt_remove_bycompat(fb_compatible);
 
+	/*
+	 * Wait until the mixers and timing controllers have attached as
+	 * siblings: we need them to display anything.
+	 */
 	config_defer(self, sunxi_drm_init);
 }
 
-static void
-sunxi_drm_init(device_t dev)
-{
-	struct sunxi_drm_softc * const sc = device_private(dev);
-	struct drm_driver * const driver = &sunxi_drm_driver;
-	int error;
-
-	/*
-	 * Cause any tasks issued synchronously during attach to be
-	 * processed at the end of this function.
-	 */
-	sc->sc_task_thread = curlwp;
-
-	error = -drm_dev_register(sc->sc_ddev, 0);
-	if (error) {
-		aprint_error_dev(dev, "couldn't register DRM device: %d\n",
-		    error);
-		goto out;
-	}
-	sc->sc_dev_registered = true;
-
-	aprint_normal_dev(dev, "initialized %s %d.%d.%d %s on minor %d\n",
-	    driver->name, driver->major, driver->minor, driver->patchlevel,
-	    driver->date, sc->sc_ddev->primary->index);
-
-	/*
-	 * Process asynchronous tasks queued synchronously during
-	 * attach.  This will be for display detection to attach a
-	 * framebuffer, so we have the opportunity for a console device
-	 * to attach before autoconf has completed, in time for init(8)
-	 * to find that console without panicking.
-	 */
-	while (!SIMPLEQ_EMPTY(&sc->sc_tasks)) {
-		struct sunxi_drm_task *const task =
-		    SIMPLEQ_FIRST(&sc->sc_tasks);
-
-		SIMPLEQ_REMOVE_HEAD(&sc->sc_tasks, sdt_u.queue);
-		(*task->sdt_fn)(task);
-	}
-
-out:	/* Cause any subsequent tasks to be processed by the workqueue.  */
-	atomic_store_relaxed(&sc->sc_task_thread, NULL);
-}
-
-static vmem_t *
-sunxi_drm_alloc_cma_pool(struct drm_device *ddev, size_t cma_size)
-{
-	struct sunxi_drm_softc * const sc = sunxi_drm_private(ddev);
-	bus_dma_segment_t segs[1];
-	int nsegs;
-	int error;
-
-	error = bus_dmamem_alloc(sc->sc_dmat, cma_size, PAGE_SIZE, 0,
-	    segs, 1, &nsegs, BUS_DMA_NOWAIT);
-	if (error) {
-		aprint_error_dev(sc->sc_dev, "couldn't allocate CMA pool\n");
-		return NULL;
-	}
-
-	return vmem_create("sunxidrm", segs[0].ds_addr, segs[0].ds_len,
-	    PAGE_SIZE, NULL, NULL, NULL, 0, VM_SLEEP, IPL_NONE);
-}
-
+/*
+ * Bring the display controllers in through the ports, then register
+ * the DRM device and start the console client.
+ */
 static int
-sunxi_drm_fb_create_handle(struct drm_framebuffer *fb,
-    struct drm_file *file, unsigned int *handle)
+sunxi_drm_modeset_init(struct sunxi_drm_softc *sc)
 {
-	struct sunxi_drm_framebuffer *sfb = to_sunxi_drm_framebuffer(fb);
-
-	return drm_gem_handle_create(file, &sfb->obj->base, handle);
-}
-
-static void
-sunxi_drm_fb_destroy(struct drm_framebuffer *fb)
-{
-	struct sunxi_drm_framebuffer *sfb = to_sunxi_drm_framebuffer(fb);
-
-	drm_framebuffer_cleanup(fb);
-	drm_gem_object_put_unlocked(&sfb->obj->base);
-	kmem_free(sfb, sizeof(*sfb));
-}
-
-static const struct drm_framebuffer_funcs sunxi_drm_framebuffer_funcs = {
-	.create_handle = sunxi_drm_fb_create_handle,
-	.destroy = sunxi_drm_fb_destroy,
-};
-
-static struct drm_framebuffer *
-sunxi_drm_fb_create(struct drm_device *ddev, struct drm_file *file,
-    const struct drm_mode_fb_cmd2 *cmd)
-{
-	struct sunxi_drm_framebuffer *fb;
-	struct drm_gem_object *gem_obj;
-	int error;
-
-	if (cmd->flags)
-		return NULL;
-
-	gem_obj = drm_gem_object_lookup(file, cmd->handles[0]);
-	if (gem_obj == NULL)
-		return NULL;
-
-	fb = kmem_zalloc(sizeof(*fb), KM_SLEEP);
-	fb->obj = to_drm_gem_cma_obj(gem_obj);
-	drm_helper_mode_fill_fb_struct(ddev, &fb->base, cmd);
-
-	error = drm_framebuffer_init(ddev, &fb->base, &sunxi_drm_framebuffer_funcs);
-	if (error != 0)
-		goto dealloc;
-
-	return &fb->base;
-
-dealloc:
-	drm_framebuffer_cleanup(&fb->base);
-	kmem_free(fb, sizeof(*fb));
-	drm_gem_object_put_unlocked(gem_obj);
-
-	return NULL;
-}
-
-static struct drm_mode_config_funcs sunxi_drm_mode_config_funcs = {
-	.fb_create = sunxi_drm_fb_create,
-	.atomic_check = drm_atomic_helper_check,
-	.atomic_commit = drm_atomic_helper_commit,
-};
-
-static struct drm_mode_config_helper_funcs sunxi_drm_mode_config_helper_funcs = {
-	.atomic_commit_tail = drm_atomic_helper_commit_tail_rpm,
-};
-
-static int
-sunxi_drm_simplefb_lookup(bus_addr_t *paddr, bus_size_t *psize)
-{
-	static const struct device_compatible_entry simplefb_compat[] = {
-		{ .compat = "simple-framebuffer" },
-		DEVICE_COMPAT_EOL
-	};
-	int chosen, child, error;
-	bus_addr_t addr_end;
-
-	chosen = OF_finddevice("/chosen");
-	if (chosen == -1)
-		return ENOENT;
-
-	for (child = OF_child(chosen); child; child = OF_peer(child)) {
-		if (!fdtbus_status_okay(child))
-			continue;
-		if (!of_compatible_match(child, simplefb_compat))
-			continue;
-		error = fdtbus_get_reg(child, 0, paddr, psize);
-		if (error != 0)
-			return error;
-
-		/* Reclaim entire pages used by the simplefb */
-		addr_end = *paddr + *psize;
-		*paddr = SUNXI_TRUNC_PAGE(*paddr);
-		*psize = SUNXI_ROUND_PAGE(addr_end - *paddr);
-		return 0;
-	}
-
-	return ENOENT;
-}
-
-static int
-sunxi_drm_fb_probe(struct drm_fb_helper *helper, struct drm_fb_helper_surface_size *sizes)
-{
-	struct sunxi_drm_softc * const sc = sunxi_drm_private(helper->dev);
-	struct drm_device *ddev = helper->dev;
-	struct sunxi_drm_framebuffer *sfb = to_sunxi_drm_framebuffer(helper->fb);
-	struct drm_framebuffer *fb = helper->fb;
-	struct sunxi_drmfb_attach_args sfa;
-	bus_addr_t sfb_addr;
-	bus_size_t sfb_size;
-	size_t cma_size;
-	int error;
-
-	const u_int width = sizes->surface_width;
-	const u_int height = sizes->surface_height;
-	const u_int pitch = width * (32 / 8);
-
-	const size_t size = roundup(height * pitch, PAGE_SIZE);
-
-	if (sunxi_drm_simplefb_lookup(&sfb_addr, &sfb_size) != 0)
-		sfb_size = 0;
-
-	/* Reserve enough memory for a 4K plane, rounded to 1MB */
-	cma_size = (SUNXI_DRM_MAX_WIDTH * SUNXI_DRM_MAX_HEIGHT * 4);
-	if (sfb_size == 0) {
-		/* Add memory for FB console if we cannot reclaim bootloader memory */
-		cma_size += size;
-	}
-	cma_size = roundup(cma_size, 1024 * 1024);
-	sc->sc_ddev->cma_pool = sunxi_drm_alloc_cma_pool(sc->sc_ddev, cma_size);
-	if (sc->sc_ddev->cma_pool != NULL) {
-		if (sfb_size != 0) {
-			error = vmem_add(sc->sc_ddev->cma_pool, sfb_addr,
-			    sfb_size, VM_SLEEP);
-			if (error != 0)
-				sfb_size = 0;
-		}
-		aprint_normal_dev(sc->sc_dev, "reserved %u MB DRAM for CMA",
-		    (u_int)((cma_size + sfb_size) / (1024 * 1024)));
-		if (sfb_size != 0)
-			aprint_normal(" (%u MB reclaimed from bootloader)",
-			    (u_int)(sfb_size / (1024 * 1024)));
-		aprint_normal("\n");
-	}
-
-	sfb->obj = drm_gem_cma_create(ddev, size);
-	if (sfb->obj == NULL) {
-		DRM_ERROR("failed to allocate memory for framebuffer\n");
-		return -ENOMEM;
-	}
-
-	fb->pitches[0] = pitch;
-	fb->offsets[0] = 0;
-	fb->width = width;
-	fb->height = height;
-	fb->format = drm_format_info(DRM_FORMAT_XRGB8888);
-	fb->dev = ddev;
-
-	error = drm_framebuffer_init(ddev, fb, &sunxi_drm_framebuffer_funcs);
-	if (error != 0) {
-		DRM_ERROR("failed to initialize framebuffer\n");
-		return error;
-	}
-
-	memset(&sfa, 0, sizeof(sfa));
-	sfa.sfa_drm_dev = ddev;
-	sfa.sfa_fb_helper = helper;
-	sfa.sfa_fb_sizes = *sizes;
-	sfa.sfa_fb_bst = sc->sc_bst;
-	sfa.sfa_fb_dmat = sc->sc_dmat;
-	sfa.sfa_fb_linebytes = helper->fb->pitches[0];
-
-	helper->fbdev = config_found(ddev->dev, &sfa, NULL,
-	    CFARGS(.iattr = "sunxifbbus"));
-	if (helper->fbdev == NULL) {
-		DRM_ERROR("unable to attach framebuffer\n");
-		return -ENXIO;
-	}
-
-	return 0;
-}
-
-static struct drm_fb_helper_funcs sunxi_drm_fb_helper_funcs = {
-	.fb_probe = sunxi_drm_fb_probe,
-};
-
-static int
-sunxi_drm_load(struct drm_device *ddev, unsigned long flags)
-{
-	struct sunxi_drm_softc * const sc = sunxi_drm_private(ddev);
+	struct drm_device *ddev = sc->sc_ddev;
 	struct sunxi_drm_endpoint *sep;
-	struct sunxi_drm_fbdev *fbdev;
 	const u_int *data;
 	int datalen, error, num_crtc;
 
-	drm_mode_config_init(ddev);
+	error = drmm_mode_config_init(ddev);
+	if (error)
+		return error;
 	ddev->mode_config.min_width = 0;
 	ddev->mode_config.min_height = 0;
 	ddev->mode_config.max_width = SUNXI_DRM_MAX_WIDTH;
@@ -449,7 +207,8 @@ sunxi_drm_load(struct drm_device *ddev, unsigned long flags)
 				sep->ddev = ddev;
 				error = fdt_endpoint_activate_direct(sep->ep, true);
 				if (error != 0 && error != ENODEV) {
-					aprint_error_dev(sc->sc_dev, "failed to activate endpoint: %d\n",
+					aprint_error_dev(sc->sc_dev,
+					    "failed to activate endpoint: %d\n",
 					    error);
 				}
 				if (fdt_endpoint_type(sep->ep) == EP_DRM_CRTC)
@@ -462,44 +221,46 @@ sunxi_drm_load(struct drm_device *ddev, unsigned long flags)
 
 	if (num_crtc == 0) {
 		aprint_error_dev(sc->sc_dev, "no pipelines configured\n");
-		error = ENXIO;
-		goto drmerr;
+		return -ENXIO;
 	}
 
-	drm_mode_config_reset(ddev);
-
-	fbdev = kmem_zalloc(sizeof(*fbdev), KM_SLEEP);
-
-	drm_fb_helper_prepare(ddev, &fbdev->helper, &sunxi_drm_fb_helper_funcs);
-
-	error = drm_fb_helper_init(ddev, &fbdev->helper, num_crtc);
+	error = drm_vblank_init(ddev, num_crtc);
 	if (error)
-		goto allocerr;
-
-	fbdev->helper.fb = kmem_zalloc(sizeof(struct sunxi_drm_framebuffer), KM_SLEEP);
-
-	drm_fb_helper_single_add_all_connectors(&fbdev->helper);
-
-	drm_fb_helper_initial_config(&fbdev->helper, 32);
-
-	/* XXX */
-	ddev->irq_enabled = true;
-	drm_vblank_init(ddev, num_crtc);
-
+		return error;
+	drm_mode_config_reset(ddev);
 	return 0;
-
-allocerr:
-	kmem_free(fbdev, sizeof(*fbdev));
-drmerr:
-	drm_mode_config_cleanup(ddev);
-
-	return error;
 }
 
 static void
-sunxi_drm_unload(struct drm_device *ddev)
+sunxi_drm_init(device_t dev)
 {
-	drm_mode_config_cleanup(ddev);
+	struct sunxi_drm_softc * const sc = device_private(dev);
+	int error;
+
+	if (sc->sc_ddev == NULL)
+		return;
+
+	error = sunxi_drm_modeset_init(sc);
+	if (error) {
+		aprint_error_dev(dev, "couldn't set up mode setting: %d\n",
+		    error);
+		return;
+	}
+
+	error = drm_dev_register(sc->sc_ddev, 0);
+	if (error) {
+		aprint_error_dev(dev, "couldn't register DRM device: %d\n",
+		    error);
+		return;
+	}
+	sc->sc_dev_registered = true;
+
+	aprint_normal_dev(dev, "initialized %s %d.%d.%d on minor %d\n",
+	    sunxi_drm_driver.name, sunxi_drm_driver.major, sunxi_drm_driver.minor,
+	    sunxi_drm_driver.patchlevel, sc->sc_ddev->primary->index);
+
+	/* The console: DRM's fbdev client, shown by drmfb(4).  */
+	drm_client_setup(sc->sc_ddev, NULL);
 }
 
 int
@@ -526,32 +287,4 @@ sunxi_drm_endpoint_device(struct fdt_endpoint *ep)
 			return sep->ddev;
 
 	return NULL;
-}
-
-static void
-sunxi_drm_task_work(struct work *work, void *cookie)
-{
-	struct sunxi_drm_task *task = container_of(work, struct sunxi_drm_task,
-	    sdt_u.work);
-
-	(*task->sdt_fn)(task);
-}
-
-void
-sunxi_task_init(struct sunxi_drm_task *task,
-    void (*fn)(struct sunxi_drm_task *))
-{
-
-	task->sdt_fn = fn;
-}
-
-void
-sunxi_task_schedule(device_t self, struct sunxi_drm_task *task)
-{
-	struct sunxi_drm_softc *sc = device_private(self);
-
-	if (atomic_load_relaxed(&sc->sc_task_thread) == curlwp)
-		SIMPLEQ_INSERT_TAIL(&sc->sc_tasks, task, sdt_u.queue);
-	else
-		workqueue_enqueue(sc->sc_task_wq, &task->sdt_u.work, NULL);
 }

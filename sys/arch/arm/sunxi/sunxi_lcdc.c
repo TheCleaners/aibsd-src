@@ -43,6 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD: sunxi_lcdc.c,v 1.16 2026/04/19 10:55:21 jmcneill Exp
 #include <arm/sunxi/sunxi_drm.h>
 
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_vblank.h>
 
@@ -370,7 +371,7 @@ sunxi_lcdc_setup_vblank(struct sunxi_lcdc_softc *sc)
 
 	KASSERT(ddev != NULL);
 
-	drm_sc = device_private(ddev->dev);
+	drm_sc = sunxi_drm_private(ddev);
 	drm_sc->sc_vbl[crtc_index].priv = sc;
 	drm_sc->sc_vbl[crtc_index].enable_vblank = sunxi_lcdc_enable_vblank;
 	drm_sc->sc_vbl[crtc_index].disable_vblank = sunxi_lcdc_disable_vblank;
@@ -436,7 +437,7 @@ sunxi_lcdc_intr(void *priv)
 {
 	struct sunxi_lcdc_softc * const sc = priv;
 	struct drm_device *ddev = sc->sc_encoder.base.dev;
-	struct sunxi_drm_softc *drm_sc = device_private(ddev->dev);
+	struct sunxi_drm_softc *drm_sc = sunxi_drm_private(ddev);
 	uint32_t val;
 	int rv = 0;
 

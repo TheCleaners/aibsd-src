@@ -134,7 +134,7 @@ sunxi_dwhdmi_ep_get_data(device_t dev, struct fdt_endpoint *ep)
 {
 	struct sunxi_dwhdmi_softc * const sc = device_private(dev);
 
-	return &sc->sc_base.sc_bridge;
+	return sc->sc_base.sc_bridge;
 }
 
 static enum drm_connector_status
