@@ -287,6 +287,41 @@ efinet_end(struct netif *nif)
 	uefi_call_wrapper(net->Shutdown, 1, net);
 }
 
+/*
+ * Ask the firmware where the interface's PCI function is.  The device
+ * path names the function only relative to the bridges above it
+ * (PciRoot(0)/Pci(1,2)/Pci(0,0) for a NIC behind a root port), so the
+ * bus the kernel sees cannot be read from the path itself.
+ */
+static bool
+efi_net_pci_location(struct efinetinfo *eni, EFI_DEVICE_PATH *dp0)
+{
+	EFI_DEVICE_PATH *dp = dp0;
+	EFI_PCI_IO *pciio;
+	EFI_HANDLE h;
+	EFI_STATUS status;
+	UINTN seg, bus, dev, func;
+
+	status = uefi_call_wrapper(BS->LocateDevicePath, 3, &PciIoProtocol,
+	    &dp, &h);
+	if (EFI_ERROR(status))
+		return false;
+	status = uefi_call_wrapper(BS->HandleProtocol, 3, h, &PciIoProtocol,
+	    (void **)&pciio);
+	if (EFI_ERROR(status))
+		return false;
+	status = uefi_call_wrapper(pciio->GetLocation, 5, pciio, &seg, &bus,
+	    &dev, &func);
+	if (EFI_ERROR(status) || seg != 0)
+		return false;
+
+	eni->bus.type = BI_BUS_PCI;
+	eni->bus.tag = (bus & 0xff) << 8;
+	eni->bus.tag |= (dev & 0x1f) << 3;
+	eni->bus.tag |= func & 0x7;
+	return true;
+}
+
 static bool
 efi_net_pci_probe(struct efinetinfo *eni, EFI_DEVICE_PATH *dp, EFI_DEVICE_PATH *pdp)
 {
@@ -371,7 +406,9 @@ efi_net_probe(void)
 		    pdp = dp, dp = NextDevicePathNode(dp)) {
 			if (DevicePathType(dp) == HARDWARE_DEVICE_PATH) {
 				if (DevicePathSubType(dp) == HW_PCI_DP)
-					found = efi_net_pci_probe(&enis[nifs],
+					found = efi_net_pci_location(
+					    &enis[nifs], dp0) ||
+					    efi_net_pci_probe(&enis[nifs],
 					    dp, pdp);
 				break;
 			}
