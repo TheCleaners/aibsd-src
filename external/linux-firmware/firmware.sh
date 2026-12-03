@@ -17,6 +17,12 @@
 #	Run it after either changes: a driver update, a new dist commit.
 #	Declared names linux-firmware lacks go to <driver>/MISSING.
 #
+#   firmware.sh sets [SRCDIR]
+#	Make the set lists and the mtree specification of SRCDIR
+#	(default: this tree) follow FIRMWARE: entries no longer installed
+#	are marked obsolete (removed on upgrade), new ones go to gpufw.
+#	Run it after resolve.
+#
 #   firmware.sh setlist
 #	Print the gpufw set list lines for the installed files.
 #
@@ -234,7 +240,7 @@ cmd_sets() {
 	rm -f "$inst" "$have"
 }
 
-[ $# -ge 1 ] || die "usage: firmware.sh lists|resolve|setlist ..."
+[ $# -ge 1 ] || die "usage: firmware.sh lists|resolve|sets|setlist ..."
 c=$1; shift
 case $c in
 lists|resolve|setlist|sets) cmd_$c "$@";;
