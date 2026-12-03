@@ -49,12 +49,17 @@
 /*
  * Linux __ffs/__ffs64 is zero-based; zero input is undefined.  Our
  * ffs/ffs64 is one-based; zero input yields zero.
+ *
+ * Linux code may compute __ffs(0) and discard the result (nouveau's
+ * `i = __ffs64(mask), mask && ...' loops), so zero must not trap; give
+ * the bit width, as x86 tzcnt does.
  */
 static inline unsigned long
 __ffs(unsigned long x)
 {
 
-	KASSERT(x != 0);
+	if (x == 0)
+		return sizeof(x)*NBBY;
 	return ffs64(x) - 1;
 }
 
@@ -62,7 +67,8 @@ static inline unsigned long
 __ffs64(uint64_t x)
 {
 
-	KASSERT(x != 0);
+	if (x == 0)
+		return 64;
 	return ffs64(x) - 1;
 }
 
