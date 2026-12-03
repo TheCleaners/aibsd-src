@@ -307,6 +307,14 @@ while
 .Nm
 runs: on exit the CRTC is given back its previous mode and image, such
 as the console.
+The console's own mode is set with the
+.Va hw.drm2.video
+variable of
+.Xr sysctl 8 ,
+when the
+.Li drmkms
+module was loaded with
+.Li console=wscons .
 .Sh FILES
 .Bl -tag -width /dev/dri/cardN -compact
 .It Pa /dev/dri/card Ns Ar N
@@ -345,12 +353,9 @@ Turn on full-range RGB on an HDMI output whose driver offers it:
 .Sh SEE ALSO
 .Xr drm 4 ,
 .Xr wscons 4 ,
+.Xr sysctl 8 ,
 .Xr wsconsctl 8
 .Sh HISTORY
 The
 .Nm
 utility first appeared in aiBSD.
-.Sh BUGS
-A mode set by
-.Nm
-does not change the console's resolution.
