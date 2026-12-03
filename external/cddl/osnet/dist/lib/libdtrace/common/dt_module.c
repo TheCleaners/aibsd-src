@@ -43,6 +43,10 @@
 #endif
 #ifdef __NetBSD__
 #include <sys/sysctl.h>
+#ifdef __NetBSD__
+#include <sys/ioctl.h>
+#include <sys/ksyms.h>
+#endif
 #include <paths.h>
 #endif
 
@@ -768,6 +772,53 @@ dt_module_load_proc(dtrace_hdl_t *dtp, dt_module_t *dmp)
 	return (0);
 }
 
+#ifdef __NetBSD__
+/*
+ * /dev/ksyms gives the kernel's symbols filtered and sorted, but the
+ * kernel's CTF is indexed by its original symbol table: put the symbols
+ * back in that order (KIOCGNMAP), leaving empty entries for symbols
+ * ksyms does not export, so that libctf pairs each data object and
+ * function with its own symbol.  Without the map, keep the table as is.
+ */
+static void
+dt_module_ksyms_remap(dt_module_t *dmp)
+{
+	struct ksyms_gnmap kn;
+	size_t entsz = dmp->dm_symtab.cts_entsize;
+	size_t nsym = dmp->dm_symtab.cts_size / entsz;
+	const char *osym = dmp->dm_symtab.cts_data;
+	uint32_t *map = NULL, i, n;
+	char *nsymtab;
+	int fd;
+
+	if (nsym == 0 || (fd = open(_PATH_KSYMS, O_RDONLY)) == -1)
+		return;
+	kn.kn_map = NULL;
+	kn.kn_count = 0;
+	if (ioctl(fd, KIOCGNMAP, &kn) == -1 || (n = kn.kn_count) == 0 ||
+	    (map = calloc(n, sizeof (*map))) == NULL)
+		goto out;
+	kn.kn_map = map;
+	if (ioctl(fd, KIOCGNMAP, &kn) == -1 || kn.kn_count != n)
+		goto out;
+	if ((nsymtab = calloc(n, entsz)) == NULL)
+		goto out;
+	for (i = 0; i < n; i++) {
+		if (map[i] != 0 && map[i] - 1 < nsym)
+			memcpy(nsymtab + i * entsz,
+			    osym + (size_t)(map[i] - 1) * entsz, entsz);
+	}
+	free(dmp->dm_symtab.cts_data);
+	dmp->dm_symtab.cts_data = nsymtab;
+	dmp->dm_symtab.cts_size = n * entsz;
+	dt_dprintf("netbsd: %zu ksyms symbols put back in kernel order (%u)\n",
+	    nsym, n);
+out:
+	free(map);
+	(void) close(fd);
+}
+#endif
+
 int
 dt_module_load(dtrace_hdl_t *dtp, dt_module_t *dmp)
 {
@@ -814,6 +865,11 @@ dt_module_load(dtrace_hdl_t *dtp, dt_module_t *dmp)
 		dt_module_unload(dtp, dmp);
 		return (-1); /* dt_errno is set for us */
 	}
+
+#ifdef __NetBSD__
+	if (strcmp(dmp->dm_name, "netbsd") == 0)
+		dt_module_ksyms_remap(dmp);
+#endif
 
 	/*
 	 * Allocate the hash chains and hash buckets for symbol name lookup.

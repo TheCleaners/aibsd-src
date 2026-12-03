@@ -129,6 +129,27 @@ module_types_body()
 	atf_check -s exit:1 -o empty -e empty grep -F '(unknown)' out
 }
 
+atf_test_case kernel_globals
+kernel_globals_head()
+{
+	atf_set "descr" "Kernel variables have their types and values"
+	atf_set "require.user" "root"
+	atf_set "require.progs" "dtrace"
+}
+kernel_globals_body()
+{
+	dtrace_setup
+
+	# The kernel's CTF follows its own symbol order, not the sorted
+	# order of /dev/ksyms; a mismatch gives wrong types or none.
+	atf_check -s exit:0 \
+	    -o match:"^$(sysctl -n kern.maxproc) $(sysctl -n hw.ncpu)\$" \
+	    -e empty dtrace -qn \
+	    'BEGIN { printf("%d %d\n", `maxproc, `ncpu); exit(0); }'
+	atf_check -s exit:0 -o match:'^int ' -e empty dtrace -qn \
+	    'BEGIN { print(`hz); exit(0); }'
+}
+
 atf_test_case fbt_args cleanup
 fbt_args_head()
 {
@@ -194,6 +215,7 @@ atf_init_test_cases()
 	atf_add_test_case providers
 	atf_add_test_case fbt_types
 	atf_add_test_case module_types
+	atf_add_test_case kernel_globals
 	atf_add_test_case fbt_args
 	atf_add_test_case print_struct
 }

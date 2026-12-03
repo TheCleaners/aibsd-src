@@ -123,6 +123,21 @@ struct ksyms_gvalue {
 #define	KIOCGVALUE	_IOWR('l', 4, struct ksyms_gvalue)
 #define	KIOCGSYMBOL	_IOWR('l', 5, struct ksyms_gsymbol)
 
+/*
+ * The main kernel's symbols appear in /dev/ksyms filtered and sorted;
+ * debugging data indexed by the kernel's original symbol table (CTF)
+ * needs the map back: kn_map[i] is 1 + the /dev/ksyms index of
+ * original symbol i, or 0 if that symbol is not exported.  Copies at
+ * most kn_count entries (none if kn_map is NULL) and sets kn_count to
+ * the map's length.  ENOENT if the kernel keeps no map.
+ */
+struct ksyms_gnmap {
+	uint32_t *kn_map;
+	uint32_t kn_count;
+};
+
+#define	KIOCGNMAP	_IOWR('l', 6, struct ksyms_gnmap)
+
 
 #if defined(_KERNEL) || defined(_KMEMUSER)
 /*

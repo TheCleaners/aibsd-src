@@ -1579,6 +1579,28 @@ ksymsioctl(struct file *fp, u_long cmd, void *data)
 		*(int *)data = ks->ks_size;
 		break;
 
+	case KIOCGNMAP: {
+		/*
+		 * The main kernel's map from original symbol index to
+		 * /dev/ksyms index + 1.  It is the first table in every
+		 * snapshot, and its map does not change after boot.
+		 */
+		struct ksyms_gnmap *kn = data;
+		uint32_t n;
+
+		if (kernel_symtab.sd_nmap == NULL ||
+		    kernel_symtab.sd_nmapsize <= 0) {
+			error = SET_ERROR(ENOENT);
+			break;
+		}
+		n = MIN(kn->kn_count, (uint32_t)kernel_symtab.sd_nmapsize);
+		if (kn->kn_map != NULL && n > 0)
+			error = copyout(kernel_symtab.sd_nmap, kn->kn_map,
+			    n * sizeof(uint32_t));
+		kn->kn_count = kernel_symtab.sd_nmapsize;
+		break;
+	}
+
 	default:
 		error = SET_ERROR(ENOTTY);
 		break;
