@@ -2852,6 +2852,7 @@
 ./usr/share/man/cat8/dreamcast/MAKEDEV.0	man-obsolete		obsolete
 ./usr/share/man/cat8/dreamcast/boot.0		man-sysutil-catman	.cat
 ./usr/share/man/cat8/dreamcast/makedev.0	man-obsolete		obsolete
+./usr/share/man/cat8/drmctl.0			man-sysutil-catman	.cat
 ./usr/share/man/cat8/drvctl.0			man-sysutil-catman	.cat
 ./usr/share/man/cat8/dump.0			man-sysutil-catman	.cat
 ./usr/share/man/cat8/dump_lfs.0			man-sysutil-catman	lfs,.cat
@@ -6348,6 +6349,7 @@
 ./usr/share/man/man8/dreamcast/MAKEDEV.8	man-obsolete		obsolete
 ./usr/share/man/man8/dreamcast/boot.8		man-sysutil-man		.man
 ./usr/share/man/man8/dreamcast/makedev.8	man-obsolete		obsolete
+./usr/share/man/man8/drmctl.8			man-sysutil-man		.man
 ./usr/share/man/man8/drvctl.8			man-sysutil-man		.man
 ./usr/share/man/man8/dump.8			man-sysutil-man		.man
 ./usr/share/man/man8/dump_lfs.8			man-sysutil-man		lfs,.man

@@ -6,7 +6,7 @@
 SUBDIR=	ac accton acpitools altq apm apmd arp \
 	bad144 bootp catman \
 	certctl chroot cpuctl crash \
-	dev_mkdb diskpart dumpfs \
+	dev_mkdb diskpart drmctl dumpfs \
 	edquota eeprom emcfanctl envstat etcupdate extattrctl \
 	flashctl fssconfig fstyp fusermount fwctl \
 	gpioctl grfconfig gspa \

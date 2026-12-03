@@ -1,0 +1,282 @@
+.\"	$NetBSD$
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 2, 2026
+.Dt DRMCTL 8
+.Os
+.Sh NAME
+.Nm drmctl
+.Nd inspect and set up displays through DRM
+.Sh SYNOPSIS
+.Nm
+.Op Fl d Ar device
+.Cm list
+.Op Fl v
+.Nm
+.Op Fl d Ar device
+.Cm modes
+.Op Ar connector
+.Nm
+.Op Fl d Ar device
+.Cm edid
+.Op Fl x
+.Op Ar connector
+.Nm
+.Op Fl d Ar device
+.Cm get
+.Ar object
+.Op Ar property
+.Nm
+.Op Fl d Ar device
+.Cm set
+.Ar object property value
+.Nm
+.Op Fl i
+.Op Fl d Ar device
+.Op Fl c Ar connector
+.Op Fl m Ar mode
+.Op Fl t Ar seconds
+.Cm show
+.Op Ar pattern
+.Nm
+.Op Fl i
+.Op Fl d Ar device
+.Op Fl c Ar connector
+.Op Fl t Ar seconds
+.Cm cycle
+.Op Ar pattern
+.Nm
+.Op Fl i
+.Op Fl d Ar device
+.Op Fl c Ar connector
+.Op Fl m Ar mode
+.Op Fl t Ar seconds
+.Cm flip
+.Sh DESCRIPTION
+The
+.Nm
+utility lists the outputs of a graphics device driven by a DRM
+kernel mode-setting driver, decodes what the attached monitors report
+about themselves, reads and sets display properties, and shows test
+patterns in any mode an output offers.
+It uses the kernel's mode-setting interface directly and needs neither
+a display server nor
+the libdrm library.
+.Pp
+A device has
+.Em connectors
+(the outputs:
+.Li DP-1 ,
+.Li HDMI-A-1 ,
+.Li eDP-1 ,
+named as Linux names them),
+.Em CRTCs
+(scan-out engines, each driving one mode on one or more connectors),
+and
+.Em planes
+(the images a CRTC composes: primary, overlay and cursor).
+Properties belong to connectors, CRTCs and planes.
+.Pp
+The options are:
+.Bl -tag -width indent
+.It Fl c Ar connector
+The output to use, by name or object number.
+The default is the first connected output.
+.It Fl d Ar device
+The DRM device:
+a path, or
+.Ar cardN
+or
+.Ar N
+for
+.Pa /dev/dri/cardN .
+The default is
+.Pa /dev/dri/card0 .
+.It Fl i
+Draw a box of information over the pattern: the connector, mode and
+exact refresh rate; the driver, CRTC and monitor name; and the pattern
+and mode number, or for
+.Cm flip
+the frame count, measured rate and missed vertical blanks, updated
+every frame.
+The box darkens the pattern behind it and is scaled with the
+resolution.
+.It Fl m Ar mode
+The mode to use: an index from
+.Cm modes ,
+a size such as
+.Li 1920x1080 ,
+a size and refresh rate such as
+.Li 1920x1080@50 ,
+or
+.Li preferred ,
+the default.
+A size alone selects the first matching mode, which drivers list as the
+best variant of that size.
+.It Fl t Ar seconds
+How long to show a pattern, or to run the flip test.
+.Cm show
+holds until it is interrupted if no time is given;
+.Cm cycle
+shows each mode for 2 seconds and
+.Cm flip
+runs for 5.
+.El
+.Pp
+The commands are:
+.Bl -tag -width indent
+.It Cm list Op Fl v
+Summarize the device: each connector with its state, number of modes,
+preferred mode and physical size; each CRTC with its mode; each plane
+with its CRTC.
+With
+.Fl v ,
+also list every object's properties.
+.It Cm modes Op Ar connector
+List a connector's modes with their exact refresh rates, pixel clocks
+and timings.
+.It Cm edid Oo Fl x Oc Op Ar connector
+Decode the monitor's EDID: manufacturer and product, date, EDID
+version, input type and colour depth, size, preferred timing, name,
+range limits and extension blocks.
+With
+.Fl x ,
+print the raw bytes in hexadecimal instead.
+.It Cm get Ar object Op Ar property
+Print an object's properties, or one of them, with the values each
+accepts.
+An object is a connector,
+.Li crtc Ns Ar N
+or
+.Li plane Ns Ar N ,
+numbered as
+.Cm list
+numbers them.
+.It Cm set Ar object property value
+Set a property.
+Enumerated properties take one of their names, bit masks take names
+joined by
+.Ql |
+or
+.Ql \&, ,
+and ranges take numbers.
+A property set this way keeps its value after
+.Nm
+exits.
+.It Cm show Op Ar pattern
+Set the mode and show a pattern until interrupted or for
+.Fl t
+seconds.
+The default pattern is
+.Li flag .
+.It Cm cycle Op Ar pattern
+Show a pattern, by default
+.Li grid ,
+in each distinct mode of the output in turn, reporting how long each
+mode took to set.
+.It Cm flip
+Page-flip between two buffers at the display's rate and report the
+measured rate, the shortest and longest interval and any missed
+vertical blanks, using the time stamps of the flip events.
+.El
+.Pp
+The patterns fit any resolution and orientation, and when the monitor
+reports its size they allow for non-square pixels:
+.Bl -tag -width indent
+.It Li bars
+Eight colour bars in a white border; cropping and overscan show as a
+missing border.
+.It Li flag
+The flag of the United States, to its official proportions,
+letterboxed to fit.
+.It Li grid
+A grid, a centred cross and a circle that should be round on the
+screen, with one-pixel checkerboards in the corners that blur if the
+image is being scaled.
+.It Li ramp
+Red, green, blue and grey ramps and a 16-step grey scale; banding shows
+the colour depth the link carries.
+.It Li black , Li white , Li # Ns Ar rrggbb
+A solid colour.
+.El
+.Pp
+.Cm set ,
+.Cm show ,
+.Cm cycle
+and
+.Cm flip
+need to become the device's master, which fails while a display server
+holds it.
+The mode used by
+.Cm show ,
+.Cm cycle
+and
+.Cm flip
+lasts only while
+.Nm
+runs: on exit the CRTC is given back its previous mode and image, such
+as the console.
+.Sh FILES
+.Bl -tag -width /dev/dri/cardN -compact
+.It Pa /dev/dri/card Ns Ar N
+DRM devices.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Cm flip
+also fails if a flip does not complete within a second.
+.Sh EXAMPLES
+Show what is attached:
+.Bd -literal -offset indent
+# drmctl list
+# drmctl edid DP-1
+.Ed
+.Pp
+Check a monitor at 1920x1080 for 10 seconds, then every mode it
+offers with the mode shown on screen:
+.Bd -literal -offset indent
+# drmctl -m 1920x1080 -t 10 show grid
+# drmctl -i cycle
+.Ed
+.Pp
+Turn on full-range RGB on an HDMI output whose driver offers it:
+.Bd -literal -offset indent
+# drmctl set HDMI-A-1 "Broadcast RGB" Full
+.Ed
+.Sh SEE ALSO
+.Xr drm 4 ,
+.Xr wscons 4 ,
+.Xr wsconsctl 8
+.Sh HISTORY
+The
+.Nm
+utility first appeared in aiBSD.
+.Sh BUGS
+A mode set by
+.Nm
+does not change the console's resolution.

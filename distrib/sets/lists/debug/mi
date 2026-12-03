@@ -1115,6 +1115,7 @@
 ./usr/libdata/debug/usr/sbin/dnssec-settime.debug	comp-bind-debug		bind,debug
 ./usr/libdata/debug/usr/sbin/dnssec-signzone.debug	comp-bind-debug		bind,debug
 ./usr/libdata/debug/usr/sbin/dnssec-verify.debug	comp-bind-debug		bind,debug
+./usr/libdata/debug/usr/sbin/drmctl.debug	comp-sysutil-debug	debug
 ./usr/libdata/debug/usr/sbin/dtmfdecode.debug	comp-obsolete		obsolete
 ./usr/libdata/debug/usr/sbin/dtrace.debug	comp-util-debug		dtrace,debug
 ./usr/libdata/debug/usr/sbin/dumpfs.debug	comp-sysutil-debug	debug

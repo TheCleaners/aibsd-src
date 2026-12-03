@@ -1513,6 +1513,7 @@
 ./usr/sbin/dnssec-signzone			base-bind-bin		bind
 ./usr/sbin/dnssec-verify			base-bind-bin		bind
 ./usr/sbin/download-vulnerability-list		base-pkgutil-bin
+./usr/sbin/drmctl				base-sysutil-bin
 ./usr/sbin/dtmfdecode				base-obsolete		obsolete
 ./usr/sbin/dtrace				base-debug-bin		dtrace
 ./usr/sbin/dtruss				base-debug-bin		dtrace

@@ -2474,6 +2474,7 @@
 ./usr/share/man/html8/dnssec-signzone.html	man-obsolete		obsolete
 ./usr/share/man/html8/dnssec-verify.html	man-obsolete		obsolete
 ./usr/share/man/html8/dreamcast/boot.html	man-sysutil-htmlman	html
+./usr/share/man/html8/drmctl.html		man-sysutil-htmlman	html
 ./usr/share/man/html8/drvctl.html		man-sysutil-htmlman	html
 ./usr/share/man/html8/dump.html			man-sysutil-htmlman	html
 ./usr/share/man/html8/dump_lfs.html		man-sysutil-htmlman	lfs,html
