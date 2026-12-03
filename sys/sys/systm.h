@@ -284,6 +284,8 @@ void	printf_nostamp(const char *, ...) __printflike(1, 2);
 
 void	printf(const char *, ...) __printflike(1, 2);
 
+int	sscanf(const char *, const char *, ...) __scanflike(2, 3);
+int	vsscanf(const char *, const char *, va_list) __scanflike(2, 0);
 int	snprintf(char *, size_t, const char *, ...) __printflike(3, 4);
 
 int	vasprintf(char **, const char *, va_list) __printflike(2, 0);
