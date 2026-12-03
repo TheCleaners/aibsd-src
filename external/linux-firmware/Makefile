@@ -2,6 +2,10 @@
 
 .include <bsd.own.mk>
 
+.if !exists(${FIRMWARESRCDIR}/WHENCE) && !make(obj) && !make(clean) && !make(cleandir)
+.warning No GPU firmware: FIRMWARESRCDIR=${FIRMWARESRCDIR} has no linux-firmware (git submodule update --init external/linux-firmware/dist)
+.endif
+
 .if ${MKAMDGPUFIRMWARE} != "no"
 SUBDIR+=	amdgpu
 .endif

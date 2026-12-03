@@ -1576,6 +1576,15 @@ MKSLJIT.x86_64=		yes
 #MKSLJIT.riscv64=	yes	# not until we update sljit
 #MKSLJIT.sparc64=	yes	# not suppored in sljit (yet?)
 
+# The DRM drivers' firmware needs linux-firmware (FIRMWARESRCDIR, a
+# submodule): without it, it is not built unless asked for, and
+# external/linux-firmware says so.
+.if !exists(${FIRMWARESRCDIR}/WHENCE)
+MKAMDGPUFIRMWARE?=	no
+MKNOUVEAUFIRMWARE?=	no
+MKRADEONFIRMWARE?=	no
+.endif
+
 # compat with old names
 MKDEBUGKERNEL?=${MKKDEBUG:Uno}
 MKDEBUGTOOLS?=${MKTOOLSDEBUG:Uno}
