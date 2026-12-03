@@ -32,6 +32,42 @@ static ctf_convert_f ctf_converters[] = {
 
 #define	NCONVERTS	(sizeof (ctf_converters) / sizeof (ctf_convert_f))
 
+/*
+ * aiBSD: whether the object defines a function or data object, which CTF
+ * would describe.  A translation unit compiled to nothing (all of it
+ * under #ifdef, say) has no DWARF even with -g, and nothing to lose.
+ */
+static boolean_t
+ctf_defines_symbols(Elf *elf)
+{
+	Elf_Scn *scn = NULL;
+	GElf_Shdr shdr;
+
+	while ((scn = elf_nextscn(elf, scn)) != NULL) {
+		Elf_Data *data;
+		size_t i, n;
+
+		if (gelf_getshdr(scn, &shdr) == NULL ||
+		    shdr.sh_type != SHT_SYMTAB || shdr.sh_entsize == 0)
+			continue;
+		if ((data = elf_getdata(scn, NULL)) == NULL)
+			return (B_TRUE);	/* can't tell: be strict */
+		n = shdr.sh_size / shdr.sh_entsize;
+		for (i = 0; i < n; i++) {
+			GElf_Sym sym;
+			uint_t type;
+
+			if (gelf_getsym(data, i, &sym) == NULL)
+				return (B_TRUE);
+			type = GELF_ST_TYPE(sym.st_info);
+			if ((type == STT_FUNC || type == STT_OBJECT) &&
+			    sym.st_shndx != SHN_UNDEF)
+				return (B_TRUE);
+		}
+	}
+	return (B_FALSE);
+}
+
 ctf_hsc_ret_t
 ctf_has_c_source(Elf *elf, char *errmsg, size_t errlen)
 {
@@ -156,6 +192,15 @@ ctf_elfconvert(ctf_convert_t *cch, int fd, Elf *elf, int *errp, char *errbuf,
 
 		if (err != ECTF_CONVNODEBUG)
 			break;
+	}
+
+	/* aiBSD: nothing defined, nothing to describe: empty CTF. */
+	if (err == ECTF_CONVNODEBUG && !no_c_src && !ctf_defines_symbols(elf)) {
+		if ((fp = ctf_create(&err)) == NULL) {
+			*errp = err;
+			return (NULL);
+		}
+		err = 0;
 	}
 
 	if (err != 0) {
