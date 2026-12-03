@@ -30,6 +30,7 @@ SRCS+=		linux_platform.c
 SRCS+=		linux_devres.c
 SRCS+=		linux_file.c
 SRCS+=		linux_mmap_stub.c
+SRCS+=		linux_dma_stub.c
 SRCS+=		linux_dma_buf.c
 SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c

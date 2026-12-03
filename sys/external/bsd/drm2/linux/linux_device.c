@@ -502,7 +502,7 @@ sysfs_emit(char *buf, const char *fmt, ...)
 	int len;
 
 	/* Like Linux: only into a show buffer, which is page-aligned.  */
-	if ((uintptr_t)buf & PAGE_MASK)
+	if ((uintptr_t)buf & (PAGE_SIZE - 1))
 		return 0;
 	va_start(va, fmt);
 	len = vscnprintf(buf, PAGE_SIZE, fmt, va);
@@ -516,7 +516,7 @@ sysfs_emit_at(char *buf, int at, const char *fmt, ...)
 	va_list va;
 	int len;
 
-	if (((uintptr_t)buf & PAGE_MASK) || at < 0 || at >= PAGE_SIZE)
+	if (((uintptr_t)buf & (PAGE_SIZE - 1)) || at < 0 || at >= PAGE_SIZE)
 		return 0;
 	va_start(va, fmt);
 	len = vscnprintf(buf + at, PAGE_SIZE - at, fmt, va);
