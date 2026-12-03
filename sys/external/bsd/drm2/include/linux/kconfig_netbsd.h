@@ -85,8 +85,14 @@
 #define	CONFIG_PM				1
 #define	CONFIG_PM_SLEEP				1
 
-/* 32-bit processes on 64-bit kernels (COMPAT_NETBSD32): drm_ioc32.c.  */
+/*
+ * 64-bit kernels.  CONFIG_64BIT: amdgpu maps the CPU-visible part of
+ * VRAM once (ioremap_wc) and needs that mapping for PSP memory
+ * training and VRAM access through the aperture.  CONFIG_COMPAT:
+ * 32-bit processes (COMPAT_NETBSD32), drm_ioc32.c.
+ */
 #ifdef _LP64
+#define	CONFIG_64BIT				1
 #define	CONFIG_COMPAT				1
 #endif
 
