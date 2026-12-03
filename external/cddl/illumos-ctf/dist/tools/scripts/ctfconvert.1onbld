@@ -18,7 +18,7 @@
 .Nd Convert ELF object debug data to CTF container
 .Sh SYNOPSIS
 .Nm
-.Op Fl fikms
+.Op Fl fgikms
 .Op Fl b Ar batchsize
 .Op Fl j Ar threads
 .Op Fl l Ar label | Fl L Ar labelenv
@@ -53,6 +53,13 @@ This option causes
 to attempt conversion even for files where it does not seem appropriate.
 This is occasionally necessary to convert objects which have had some
 local symbols removed from the symbol table.
+.It Fl g
+Keep the DWARF debugging sections in the output.
+Without this option they are removed once their types are in CTF.
+(aiBSD: illumos always keeps them; NetBSD's and FreeBSD's
+.Nm
+remove them unless given
+.Fl g . )
 .It Fl i
 Ignore files not built partially from C sources.
 .Nm
@@ -121,6 +128,13 @@ variable.
 .It Fl o Ar outfile
 Write the new object with added CTF ta to the specified output file, rather
 than updating the input in-place.
+(aiBSD: when there is nothing to convert and
+.Fl i
+or
+.Fl m
+allows that, the input is copied to
+.Ar outfile
+unchanged.)
 .It Fl s
 This option allows truncation of data that cannot be converted to CTF format
 because it exceeds the allowed size.

@@ -51,6 +51,7 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 	off_t new_offset = 0;
 	off_t ctfnameoff = 0;
 	int compress = (flags & CTF_ELFWRITE_F_COMPRESS);
+	int stripdebug = (flags & CTF_ELFWRITE_F_STRIPDEBUG);
 	int *secxlate = NULL;
 	int srcidx, dstidx, pad, i;
 	int curnmoff = 0;
@@ -63,7 +64,8 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 	void *cdata = NULL;
 	size_t elfsize, asize;
 
-	if ((flags & ~(CTF_ELFWRITE_F_COMPRESS)) != 0) {
+	if ((flags & ~(CTF_ELFWRITE_F_COMPRESS |
+	    CTF_ELFWRITE_F_STRIPDEBUG)) != 0) {
 		ret = ctf_set_errno(fp, EINVAL);
 		goto out;
 	}
@@ -144,6 +146,15 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 		}
 
 		if (strcmp(sname, CTF_ELF_SCN_NAME) == 0) {
+			secxlate[srcidx] = -1;
+		} else if (stripdebug &&
+		    (strncmp(sname, ".debug", 6) == 0 ||
+		    strncmp(sname, ".rel.debug", 10) == 0 ||
+		    strncmp(sname, ".rela.debug", 11) == 0)) {
+			/*
+			 * aiBSD: drop DWARF once its types are in CTF, as
+			 * the NetBSD and FreeBSD tools do unless given -g.
+			 */
 			secxlate[srcidx] = -1;
 		} else {
 			secxlate[srcidx] = dstidx++;

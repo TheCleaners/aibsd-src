@@ -80,12 +80,13 @@ ctfconvert_usage(const char *fmt, ...)
 		va_end(ap);
 	}
 
-	(void) fprintf(stderr, "Usage: %s [-fikms] [-j nthrs] [-l label | "
+	(void) fprintf(stderr, "Usage: %s [-fgikms] [-j nthrs] [-l label | "
 	    "-L labelenv] [-b batchsize]\n"
 	    "                  [-o outfile] [-M ignorefile] input\n"
 	    "\n"
 	    "\t-b  batch process this many dies at a time (default %d)\n"
 	    "\t-f  always attempt to convert files\n"
+	    "\t-g  keep the DWARF debug sections (removed by default)\n"
 	    "\t-i  ignore files not built partially from C sources\n"
 	    "\t-j  use nthrs threads to perform the merge (default %d)\n"
 	    "\t-k  keep around original input file on failure\n"
@@ -240,6 +241,40 @@ ctfconvert_fixup_genunix(ctf_file_t *fp)
 	VERIFY(ctf_type_size(fp, cpuid) == sz);
 }
 
+/*
+ * aiBSD: the NetBSD build runs "ctfconvert -o out in" and then removes
+ * in, so out must exist even when there is nothing to convert (-i, -m).
+ */
+static void
+ctfconvert_copy(const char *infile, const char *outfile)
+{
+	char cbuf[65536];
+	ssize_t n;
+	int ifd, ofd;
+
+	if (outfile == NULL || strcmp(infile, outfile) == 0)
+		return;
+	if ((ifd = open(infile, O_RDONLY)) == -1)
+		ctfconvert_fatal("failed to open %s: %s\n", infile,
+		    strerror(errno));
+	if ((ofd = open(outfile, O_WRONLY | O_CREAT | O_TRUNC, 0666)) == -1)
+		ctfconvert_fatal("failed to create %s: %s\n", outfile,
+		    strerror(errno));
+	while ((n = read(ifd, cbuf, sizeof (cbuf))) > 0) {
+		if (write(ofd, cbuf, n) != n) {
+			(void) unlink(outfile);
+			ctfconvert_fatal("failed to write %s: %s\n", outfile,
+			    strerror(errno));
+		}
+	}
+	if (n == -1 || close(ofd) != 0) {
+		(void) unlink(outfile);
+		ctfconvert_fatal("failed to copy %s to %s: %s\n", infile,
+		    outfile, strerror(errno));
+	}
+	(void) close(ifd);
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -257,11 +292,12 @@ main(int argc, char *argv[])
 	char buf[4096] = "";
 	boolean_t optx = B_FALSE;
 	boolean_t ignore_non_c = B_FALSE;
+	int wflags = CTF_ELFWRITE_F_COMPRESS | CTF_ELFWRITE_F_STRIPDEBUG;
 	ctf_convert_t *cch;
 
 	ctfconvert_progname = basename(argv[0]);
 
-	while ((c = getopt(argc, argv, ":b:fij:kl:L:mM:o:sX")) != -1) {
+	while ((c = getopt(argc, argv, ":b:fgij:kl:L:mM:o:sX")) != -1) {
 		switch (c) {
 		case 'b': {
 			long argno;
@@ -277,6 +313,9 @@ main(int argc, char *argv[])
 		}
 		case 'f':
 			flags |= CTF_FORCE_CONVERSION;
+			break;
+		case 'g':
+			wflags &= ~CTF_ELFWRITE_F_STRIPDEBUG;
 			break;
 		case 'i':
 			ignore_non_c = B_TRUE;
@@ -424,11 +463,13 @@ main(int argc, char *argv[])
 		 * the -i and -m options can be used to relax this.
 		 */
 		if (err == ECTF_CONVNOCSRC && ignore_non_c) {
+			ctfconvert_copy(infile, outfile);
 			exit(CTFCONVERT_OK);
 		}
 
 		if (err == ECTF_CONVNODEBUG &&
 		    (flags & CTF_ALLOW_MISSING_DEBUG) != 0) {
+			ctfconvert_copy(infile, outfile);
 			exit(CTFCONVERT_OK);
 		}
 
@@ -470,7 +511,7 @@ main(int argc, char *argv[])
 		}
 		outfile = tmpfile;
 	}
-	err = ctf_elfwrite(ofp, infile, outfile, CTF_ELFWRITE_F_COMPRESS);
+	err = ctf_elfwrite(ofp, infile, outfile, wflags);
 	if (err == CTF_ERR) {
 		(void) unlink(outfile);
 		if (keep == B_FALSE)

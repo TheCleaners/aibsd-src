@@ -298,10 +298,11 @@ ctfmerge_usage(const char *fmt, ...)
 		va_end(ap);
 	}
 
-	(void) fprintf(stderr, "Usage: %s [-m] [-d uniqfile] [-l label] "
+	(void) fprintf(stderr, "Usage: %s [-gm] [-d uniqfile] [-l label] "
 	    "[-L labelenv] [-j nthrs] -o outfile file ...\n"
 	    "\n"
 	    "\t-d  uniquify merged output against uniqfile\n"
+	    "\t-g  keep the DWARF debug sections (removed by default)\n"
 	    "\t-j  use nthrs threads to perform the merge\n"
 	    "\t-l  set output container's label to specified value\n"
 	    "\t-L  set output container's label to value from environment\n"
@@ -316,7 +317,7 @@ main(int argc, char *argv[])
 	int err, i, c, ofd;
 	uint_t nthreads = CTFMERGE_DEFAULT_NTHREADS;
 	char *tmpfile = NULL, *label = NULL;
-	int wflags = CTF_ELFWRITE_F_COMPRESS;
+	int wflags = CTF_ELFWRITE_F_COMPRESS | CTF_ELFWRITE_F_STRIPDEBUG;
 	uint_t flags = 0;
 	ctf_merge_t *cmh;
 	ctf_file_t *ofp;
@@ -338,7 +339,12 @@ main(int argc, char *argv[])
 			/* Silently ignored for compatibility */
 			break;
 		case 'g':
-			/* Silently ignored for compatibility */
+			/*
+			 * aiBSD: keep the DWARF debug sections; they are
+			 * removed otherwise, as by the NetBSD and FreeBSD
+			 * tools.
+			 */
+			wflags &= ~CTF_ELFWRITE_F_STRIPDEBUG;
 			break;
 		case 'j':
 			errno = 0;

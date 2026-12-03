@@ -142,6 +142,7 @@ extern int ctf_merge_dedup(ctf_merge_t *, ctf_file_t **);
 extern void ctf_merge_fini(ctf_merge_t *);
 
 #define	CTF_ELFWRITE_F_COMPRESS		0x1
+#define	CTF_ELFWRITE_F_STRIPDEBUG	0x2	/* aiBSD: drop .debug* */
 extern int ctf_elffdwrite(ctf_file_t *, int, int, int);
 extern int ctf_elfwrite(ctf_file_t *, const char *, const char *, int);
 
