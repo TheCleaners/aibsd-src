@@ -1348,11 +1348,13 @@ fbt_getargdesc(void *arg __unused, dtrace_id_t id __unused, void *parg, dtrace_a
 		n = CTF_V3_INFO_VLEN(info);
 	}
 
-	if (kind == CTF_K_UNKNOWN && n == 0) {
-		printf("%s(%d): Unknown function %s!\n",__func__,__LINE__,
-		    fbt->fbtp_name);
+	/*
+	 * No type data for this function.  Normal for compiler-made
+	 * copies (foo.isra.0, foo.constprop.0, foo.part.0), which have no
+	 * entry of their own in the source's debug data.
+	 */
+	if (kind == CTF_K_UNKNOWN && n == 0)
 		return;
-	}
 
 	if (kind != CTF_K_FUNCTION) {
 		printf("%s(%d): Expected a function %s!\n",__func__,__LINE__,
@@ -1375,6 +1377,8 @@ fbt_getargdesc(void *arg __unused, dtrace_id_t id __unused, void *parg, dtrace_a
 	}
 
 	type = fbt_ctf_word(dp, idwidth);
+	if (type == 0)
+		return;		/* CTF type 0: no type information */
 	if (fbt_type_name(mc, type, desc->dtargd_native, sizeof(desc->dtargd_native)) > 0)
 		desc->dtargd_ndx = ndx;
 
