@@ -60,9 +60,9 @@
 #define	min(x, y)		((x) < (y) ? (x) : (y))
 #endif
 #define	fallthrough		__attribute__((__fallthrough__))
-#ifndef __always_inline
+/* As in Linux: inline as well (NetBSD's <sys/cdefs.h> has only the attribute).  */
+#undef	__always_inline
 #define	__always_inline		inline __attribute__((__always_inline__))
-#endif
 
 #define	get_unaligned_le32(p)	le32dec(p)
 #define	get_unaligned_be32(p)	be32dec(p)

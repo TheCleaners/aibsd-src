@@ -75,7 +75,14 @@ SRCS+= quota1_subr.c vfs_quotactl.c
 
 # dev
 # firmload is technically part of rumpdev, but it's pure vfs in nature.
+# It decodes xz-compressed images with XZ Embedded (files.xz_dec).
 SRCS+=	firmload.c
+.PATH:	${RUMPTOP}/../external/bsd/xz-embedded/dist/linux/lib/xz
+SRCS+=	xz_crc32.c xz_crc64.c xz_dec_lzma2.c xz_dec_stream.c
+.for _f in firmload.c xz_crc32.c xz_crc64.c xz_dec_lzma2.c xz_dec_stream.c
+CPPFLAGS.${_f}+=	-I${RUMPTOP}/../external/bsd/xz-embedded/include
+CPPFLAGS.${_f}+=	-I${RUMPTOP}/../external/bsd/xz-embedded/dist/linux/include/linux
+.endfor
 
 # compat syscalls
 .if !empty(RUMP_NBCOMPAT:M50)
