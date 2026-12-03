@@ -14,10 +14,6 @@ MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 WARNS=	3
 
-# XXX No CTF (DTrace type data) for amdgpu: ctfmerge takes well over an
-# hour merging amdgpu's ~900 objects.  See the Backlog (build tooling).
-MKCTF=	no
-
 CPPFLAGS+=	-DKBUILD_MODNAME_ID=amdgpu
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/amdgpu/kconfig_amdgpu.h
 
