@@ -43,6 +43,8 @@
 #include <sys/param.h>
 #include <sys/device.h>
 #include <sys/stdarg.h>
+#include <sys/reboot.h>
+#include <sys/syslog.h>
 #include <sys/systm.h>
 
 #include <linux/device.h>
@@ -446,6 +448,18 @@ dev_driver_string(const struct device *dev)
  * Messages
  */
 
+/* The name messages carry: the NetBSD device's, else the Linux one's.  */
+static const char *
+linux_dev_xname(const struct device *dev)
+{
+
+	if (dev == NULL)
+		return "?";
+	if (dev->bsddev != NULL)
+		return device_xname(dev->bsddev);
+	return dev_name(dev);
+}
+
 void
 linux_dev_printf(enum linux_dev_level level, const struct device *dev,
     const char *fmt, ...)
@@ -465,7 +479,12 @@ linux_dev_printf(enum linux_dev_level level, const struct device *dev,
 	linux_vsnprintf(buf, sizeof(buf), fmt, va);
 	va_end(va);
 
-	if (dev != NULL && dev->bsddev != NULL) {
+	/*
+	 * While the driver attaches the device: autoconfiguration
+	 * messages, quiet or verbose as the boot asks, errors counted as
+	 * autoconfiguration errors.
+	 */
+	if (dev != NULL && dev->bsddev != NULL && dev->nbsd_attaching) {
 		switch (level) {
 		case LINUX_DEV_DEBUG:
 			aprint_debug_dev(dev->bsddev, "%s%s", prefix[level],
@@ -483,12 +502,29 @@ linux_dev_printf(enum linux_dev_level level, const struct device *dev,
 		}
 		return;
 	}
-	if (level == LINUX_DEV_DEBUG) {
-		aprint_debug("%s: %s%s", dev ? dev_name(dev) : "?",
+
+	/*
+	 * Afterwards (resume, reset, hotplug, errors at run time):
+	 * problems to the console, the rest to the message log only, and
+	 * debugging in debug boots.
+	 */
+	switch (level) {
+	case LINUX_DEV_DEBUG:
+		if (boothowto & AB_DEBUG)
+			log(LOG_DEBUG, "%s: %s%s", linux_dev_xname(dev),
+			    prefix[level], buf);
+		break;
+	case LINUX_DEV_INFO:
+		log(LOG_INFO, "%s: %s", linux_dev_xname(dev), buf);
+		break;
+	case LINUX_DEV_NOTICE:
+		log(LOG_NOTICE, "%s: %s%s", linux_dev_xname(dev),
 		    prefix[level], buf);
-		return;
+		break;
+	default:
+		printf("%s: %s%s", linux_dev_xname(dev), prefix[level], buf);
+		break;
 	}
-	printf("%s: %s%s", dev ? dev_name(dev) : "?", prefix[level], buf);
 }
 
 /*

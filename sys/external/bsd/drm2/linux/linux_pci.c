@@ -2047,7 +2047,9 @@ linux_pci_attach_real(device_t self)
 		linux_pci_fail_next_probe = 0;
 		ret = -ENXIO;	/* test hook: as if probe had failed */
 	} else {
+		pdev->dev.nbsd_attaching = true;
 		ret = (*drv->probe)(pdev, sc->lps_id);
+		pdev->dev.nbsd_attaching = false;
 	}
 	if (ret) {
 		pdev->driver = NULL;

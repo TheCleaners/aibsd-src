@@ -155,6 +155,7 @@ struct device {
 
 	/* NetBSD */
 	device_t			bsddev;	/* NULL if Linux-only */
+	bool				nbsd_attaching;	/* in the driver's probe */
 	struct linux_dma		*dma_nb;	/* DMA tags; linux_dma.c */
 	spinlock_t			devres_lock;
 	struct list_head		devres_head;
