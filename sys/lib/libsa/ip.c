@@ -110,29 +110,55 @@ sendip(struct iodesc *d, void *pkt, size_t len, u_int8_t proto)
 }
 
 /*
- * reads an IP packet
- * WARNING: the old version stripped the IP options, if there were
- * any. Because we have absolutely no idea if the upper layer needs
- * these or not, it's best to leave them there.
- *
- * The size returned is the size indicated in the header.
+ * Frames are received into a buffer of their own, so that the fragments
+ * of a datagram can be put together in the caller's buffer.  Fragments
+ * let a server send datagrams larger than the link's MTU, e.g. NFS reads
+ * of several KB, which saves most of the round trips of 1 KB reads.
+ * One datagram is reassembled at a time: the protocols here have one
+ * request outstanding at a time.
+ */
+#define IPREASS_MAXDATA	(16 * 1024 + 512)	/* largest datagram payload */
+
+static union {
+	u_char	b[2 + sizeof(struct ether_header) + ETHERMTU + 64];
+	uint32_t align;
+} ipframe;
+/* the IP header is 4-byte aligned behind 2 bytes and the Ethernet header */
+#define IPFRAME_IP	((struct ip *)(void *)(ipframe.b + 2 + \
+			    sizeof(struct ether_header)))
+#define IPFRAME_LEN	(sizeof(ipframe.b) - 2 - sizeof(struct ether_header))
+
+static struct {
+	void		*pkt;		/* caller's buffer, NULL when idle */
+	struct in_addr	src;
+	u_int16_t	id;
+	size_t		total;		/* payload length, 0 until known */
+	size_t		units;		/* 8-byte units received */
+	u_int8_t	seen[(IPREASS_MAXDATA / 8 + 7) / 8];
+} ipreass;
+
+/*
+ * Receive a IP packet and validate it is for us.
+ * The caller leaves room for the Ethernet and IP headers before pkt;
+ * the returned size is that of the (reassembled) IP payload.
  */
 ssize_t
 readip(struct iodesc *d, void *pkt, size_t len, time_t tleft, u_int8_t proto)
 {
 	ssize_t n;
-	size_t hlen;
-	struct ip *ip;
-	u_int16_t etype;
+	size_t hlen, plen, off, u;
+	struct ip *ip, *fip;
+	u_int16_t etype, ipoff;
 
 	ip = (struct ip *)pkt - 1;
+	fip = IPFRAME_IP;
 
-	n = readether(d, ip, len + sizeof(*ip), tleft, &etype);
-	if (n == -1 || (size_t)n < sizeof(*ip))
+	n = readether(d, fip, IPFRAME_LEN, tleft, &etype);
+	if (n == -1 || (size_t)n < sizeof(*fip))
 		return -1;
 
 	if (etype == ETHERTYPE_ARP) {
-		struct arphdr *ah = (void *)ip;
+		struct arphdr *ah = (void *)fip;
 		if (n < (ssize_t)(sizeof(*ah) + 2 * (ah->ar_hln + ah->ar_pln))) {
 			return -1;
 		}
@@ -146,23 +172,65 @@ readip(struct iodesc *d, void *pkt, size_t len, time_t tleft, u_int8_t proto)
 		return -1;
 	}
 
-	if (ip->ip_v != IPVERSION || ip->ip_p != proto) {
+	if (fip->ip_v != IPVERSION || fip->ip_p != proto) {
 		return -1;
 	}
 
-	hlen = ip->ip_hl << 2;
-	if (hlen != sizeof(*ip) || ip_cksum(ip, hlen) != 0) {
+	hlen = fip->ip_hl << 2;
+	if (hlen != sizeof(*fip) || ip_cksum(fip, hlen) != 0) {
 		return -1;
 	}
-	if (ntohs(ip->ip_len) < hlen) {
+	if (ntohs(fip->ip_len) < hlen) {
 		return -1;
 	}
-	if (n < ntohs(ip->ip_len)) {
+	if (n < ntohs(fip->ip_len)) {
 		return -1;
 	}
-	if (d->myip.s_addr && ip->ip_dst.s_addr != d->myip.s_addr) {
+	if (d->myip.s_addr && fip->ip_dst.s_addr != d->myip.s_addr) {
 		return -1;
+	}
+	plen = ntohs(fip->ip_len) - hlen;
+
+	ipoff = ntohs(fip->ip_off);
+	off = (size_t)(ipoff & IP_OFFMASK) << 3;
+	if (off == 0 && (ipoff & IP_MF) == 0) {
+		/* not fragmented */
+		if (plen > len)
+			return -1;
+		memcpy(ip, fip, hlen + plen);
+		return plen;
 	}
 
-	return (ntohs(ip->ip_len) - hlen);
+	/* a fragment: is it of the datagram being put together? */
+	if (ipreass.pkt != pkt || ipreass.id != fip->ip_id ||
+	    ipreass.src.s_addr != fip->ip_src.s_addr) {
+		ipreass.pkt = pkt;
+		ipreass.id = fip->ip_id;
+		ipreass.src = fip->ip_src;
+		ipreass.total = 0;
+		ipreass.units = 0;
+		memset(ipreass.seen, 0, sizeof(ipreass.seen));
+	}
+	if (off + plen > len || off + plen > IPREASS_MAXDATA)
+		return -1;
+	if ((ipoff & IP_MF) != 0 && (plen & 7) != 0)
+		return -1;
+	memcpy((u_char *)pkt + off, fip + 1, plen);
+	for (u = off >> 3; u < (off + plen + 7) >> 3; u++) {
+		if ((ipreass.seen[u >> 3] & (1 << (u & 7))) == 0) {
+			ipreass.seen[u >> 3] |= 1 << (u & 7);
+			ipreass.units++;
+		}
+	}
+	if ((ipoff & IP_MF) == 0)
+		ipreass.total = off + plen;
+	if (ipreass.total == 0 || ipreass.units != (ipreass.total + 7) >> 3)
+		return -1;
+
+	/* complete */
+	memcpy(ip, fip, hlen);
+	ip->ip_len = htons(hlen + ipreass.total);
+	ip->ip_off = 0;
+	ipreass.pkt = NULL;
+	return ipreass.total;
 }

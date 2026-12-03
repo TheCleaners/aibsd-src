@@ -51,10 +51,29 @@
 
 #define EOF (-1) /* needed by compression code */
 
+/*
+ * Input is read Z_BUFSIZE bytes at a time; over the network that is the
+ * largest request the file system can make, so leave its read size room
+ * to grow (libsa NFS adapts its read size up to 8 KB).
+ */
 #ifdef SAVE_MEMORY
 #define Z_BUFSIZE 1024
 #else
-#define Z_BUFSIZE 4096
+#define Z_BUFSIZE 8192
+#endif
+
+/*
+ * The last CREAD_HISTSIZE bytes read from a compressed file are kept, so
+ * that a short seek backwards is served from memory.  Any other seek
+ * backwards has to start decompressing at the beginning of the file
+ * again, which over the network means reading it all again; the ELF
+ * loader does that, for example, for the section names just before the
+ * section headers at the end of the file.
+ */
+#ifdef SAVE_MEMORY
+#define CREAD_HISTSIZE 1024
+#else
+#define CREAD_HISTSIZE 8192
 #endif
 
 static const int gz_magic[2] = {0x1f, 0x8b};	/* gzip magic header */

@@ -63,6 +63,16 @@
 #define MAXTMO 20	/* seconds */
 #define MINTMO 2	/* seconds */
 
+/*
+ * With LIBSA_NET_MSEC the machine-dependent code provides getmsecs(), a
+ * millisecond clock for measuring intervals, and sendrecv() sends again
+ * after a time adapted to the round trips it measures (from 20 ms, and
+ * 100 ms before the first) rather than after 2 s, still doubling, and
+ * giving up after about as long: a lost reply then costs little.  The
+ * timeouts it passes to the receive functions, down to the interface
+ * driver's get function, are then in milliseconds.
+ */
+
 #define FNAME_SIZE 128
 #define	IFNAME_SIZE 16
 #define RECV_SIZE 1536	/* XXX delete this */
@@ -133,6 +143,9 @@ int	ip_cksum(const void *, size_t);
 /* Machine-dependent functions: */
 #ifdef _STANDALONE	/* XXX for mount_nfs(8) SMALLPROG hack */
 satime_t	getsecs(void);
+#ifdef LIBSA_NET_MSEC
+satime_t	getmsecs(void);
+#endif
 #else
 #define getsecs() time(NULL)
 #endif

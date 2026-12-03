@@ -63,8 +63,45 @@
 /* Storage for any filehandle (including length for V3) */
 #define NFS_FHSTORE (NFS_FHSIZE < NFS_V3FHSIZE ? NFS_V3FHSIZE + 4: NFS_FHSIZE)
 
-/* Data part of nfs rpc reply (also the largest thing we receive) */
+/*
+ * Data part of nfs rpc reply (also the largest thing we receive).  The
+ * buffer is on the stack; loaders with stack to spare define a larger
+ * size, up to 8 KB (NFSv2's limit): replies larger than about 1400 bytes
+ * arrive as IP fragments, which readip() puts together, and every reply
+ * saved is a round trip saved.
+ */
+#ifndef NFSREAD_SIZE
 #define NFSREAD_SIZE 1024
+#endif
+
+/*
+ * The read size actually used adapts, up to NFSREAD_SIZE: larger reads
+ * save round trips, but are several frames back to back, of which some
+ * interfaces (or their firmware drivers) drop more.  So start small, grow
+ * by 1 KB after NFSREAD_GROW reads that needed no resend, and halve when
+ * one did.
+ */
+#define NFSREAD_MIN	(NFSREAD_SIZE < 1024 ? NFSREAD_SIZE : 1024)
+#define NFSREAD_GROW	8
+static size_t nfs_rsize = NFSREAD_MIN;
+static u_int nfs_rgood;
+
+static void
+nfs_rsize_adapt(bool resent)
+{
+
+	if (resent) {
+		nfs_rsize /= 2;
+		if (nfs_rsize < NFSREAD_MIN)
+			nfs_rsize = NFSREAD_MIN;
+		nfs_rgood = 0;
+	} else if (++nfs_rgood >= NFSREAD_GROW) {
+		nfs_rgood = 0;
+		nfs_rsize += 1024;
+		if (nfs_rsize > NFSREAD_SIZE)
+			nfs_rsize = NFSREAD_SIZE;
+	}
+}
 
 #ifndef NFS_NOSYMLINK
 struct nfs_readlnk_repl {
@@ -461,14 +498,16 @@ nfs_readdata(struct nfs_iodesc *d, off_t off, void *addr, size_t len)
 	long x;
 	size_t hlen, rlen, alen;
 	u_char *data;
+	u_int resends;
 
 	argsv2 = &sdata.u_d.v2;
 	argsv3 = &sdata.u_d.v3;
 	replv2 = &rdata.u_d.v2;
 	replv3 = &rdata.u_d.v3;
 
-	if (len > NFSREAD_SIZE)
-		len = NFSREAD_SIZE;
+	if (len > nfs_rsize)
+		len = nfs_rsize;
+	resends = d->iodesc->resends;
 
 	switch (d->version) {
 	case NFS_VER2:
@@ -502,6 +541,7 @@ nfs_readdata(struct nfs_iodesc *d, off_t off, void *addr, size_t len)
 		return -1;
 	}
 
+	nfs_rsize_adapt(d->iodesc->resends != resends);
 	if (cc == -1) {
 		/* errno was already set by rpc_call */
 		return -1;

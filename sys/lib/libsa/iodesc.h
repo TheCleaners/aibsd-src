@@ -70,6 +70,10 @@ struct iodesc {
 	u_long	xid;			/* transaction identification */
 	u_char	myea[ETHER_ADDR_LEN];	/* my ethernet address */
 	void	*io_netif;
+	/* round trips seen by sendrecv(), see there */
+	u_int	rtt_srtt;		/* smoothed, ms << 3; 0 if unknown */
+	u_int	rtt_var;		/* mean deviation, ms << 2 */
+	u_int	resends;		/* requests sent again */
 };
 
 struct iodesc	*socktodesc(int);

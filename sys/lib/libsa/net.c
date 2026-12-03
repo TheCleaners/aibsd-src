@@ -79,6 +79,56 @@
  * non-zero errno to indicate failure; finally, it can return -1 with a
  * zero errno to indicate it isn't done yet.
  */
+#ifdef LIBSA_NET_MSEC
+#define NET_TIME()	getmsecs()
+#define NET_MINTMO	100			/* ms, before any round trip */
+#define NET_RTOMIN	20			/* ms */
+#define NET_MAXTMO	(MAXTMO * 1000)		/* ms */
+
+/*
+ * The time to wait for a reply before sending again, from the round trips
+ * seen so far on this descriptor, as TCP does it (RFC 6298): the smoothed
+ * round trip plus four times its mean deviation.
+ */
+static saseconds_t
+net_rto(struct iodesc *d)
+{
+	saseconds_t rto;
+
+	if (d->rtt_srtt == 0)
+		return NET_MINTMO;
+	rto = (d->rtt_srtt >> 3) + d->rtt_var;
+	if (rto < NET_RTOMIN)
+		rto = NET_RTOMIN;
+	if (rto > NET_MAXTMO / 2)
+		rto = NET_MAXTMO / 2;
+	return rto;
+}
+
+static void
+net_rtt_sample(struct iodesc *d, saseconds_t rtt)
+{
+	int delta;
+
+	if (d->rtt_srtt == 0) {
+		d->rtt_srtt = rtt << 3;
+		d->rtt_var = rtt << 1;
+		return;
+	}
+	delta = (int)rtt - (int)(d->rtt_srtt >> 3);
+	d->rtt_srtt += delta;		/* srtt += delta / 8 */
+	if (delta < 0)
+		delta = -delta;
+	d->rtt_var += delta - (d->rtt_var >> 2);	/* var += (|d| - var) / 4 */
+}
+#else
+#define NET_TIME()	getsecs()
+#define NET_MINTMO	MINTMO
+#define NET_MAXTMO	MAXTMO
+#define net_rto(d)	NET_MINTMO
+#define net_rtt_sample(d, rtt)	((void)(rtt))
+#endif
+
 ssize_t
 sendrecv(struct iodesc *d,
 	ssize_t (*sproc)(struct iodesc *, void *, size_t),
@@ -87,34 +137,38 @@ sendrecv(struct iodesc *d,
 	void *rbuf, size_t rsize)
 {
 	ssize_t cc;
-	satime_t t, tlast;
+	satime_t t, tlast, tsent;
 	saseconds_t tmo, tleft;
+	int sends;
 
 #ifdef NET_DEBUG
 	if (debug)
 		printf("%s: called\n", __func__);
 #endif
 
-	tmo = MINTMO;
+	tmo = net_rto(d);
 	tlast = 0;
 	tleft = 0;
-	t = getsecs();
+	sends = 0;
+	t = tsent = NET_TIME();
 	for (;;) {
 		if (tleft <= 0) {
-			if (tmo >= MAXTMO) {
+			if (tmo >= NET_MAXTMO) {
 				errno = ETIMEDOUT;
 				return -1;
 			}
 			cc = (*sproc)(d, sbuf, ssize);
+			if (sends++ > 0)
+				d->resends++;
 
 			tleft = tmo;
 			tmo <<= 1;
-			if (tmo > MAXTMO)
-				tmo = MAXTMO;
+			if (tmo > NET_MAXTMO)
+				tmo = NET_MAXTMO;
 
 			if (cc == -1) {
 				/* Error on transmit; wait before retrying */
-				while ((getsecs() - t) < tmo)
+				while ((NET_TIME() - t) < tmo)
 					delay();
 				tleft = 0;
 				continue;
@@ -129,11 +183,15 @@ sendrecv(struct iodesc *d,
 		/* Try to get a packet and process it. */
 		cc = (*rproc)(d, rbuf, rsize, tleft);
 		/* Return on data, EOF or real error. */
-		if (cc != -1 || errno != 0)
+		if (cc != -1 || errno != 0) {
+			/* a round trip, if it was not sent again (Karn) */
+			if (cc != -1 && sends == 1)
+				net_rtt_sample(d, NET_TIME() - tsent);
 			return cc;
+		}
 
 		/* Timed out or didn't get the packet we're waiting for */
-		t = getsecs();
+		t = NET_TIME();
 		tleft -= t - tlast;
 		tlast = t;
 	}
