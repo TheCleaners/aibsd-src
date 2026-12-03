@@ -197,6 +197,7 @@ struct fb_info {
 	bool				skip_panic;
 	void				*par;		/* driver's */
 	void				*nbsd_drmfb;	/* drmfb device_t */
+	bool				nbsd_damaged;	/* drawn while suspended */
 };
 
 static inline int
@@ -268,12 +269,8 @@ fb_dealloc_cmap(struct fb_cmap *cmap)
 int	register_framebuffer(struct fb_info *);
 void	unregister_framebuffer(struct fb_info *);
 
-static inline void
-fb_set_suspend(struct fb_info *info, int state)
-{
-
-	info->state = state ? FBINFO_STATE_SUSPENDED : FBINFO_STATE_RUNNING;
-}
+#define	fb_set_suspend		linux_fb_set_suspend
+void	fb_set_suspend(struct fb_info *, int);
 
 static inline int
 fb_deferred_io_init(struct fb_info *info)

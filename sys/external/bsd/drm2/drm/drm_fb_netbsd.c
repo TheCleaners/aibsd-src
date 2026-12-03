@@ -56,6 +56,11 @@ drm_fbdev_netbsd_damage(void *cookie, int x, int y, int w, int h)
 
 	if (info->fbdefio == NULL)	/* drawing went to the display */
 		return;
+	if (info->state != FBINFO_STATE_RUNNING) {
+		/* The GPU is suspended: the shadow keeps it, shown on resume. */
+		info->nbsd_damaged = true;
+		return;
+	}
 	w = MIN(w, (int)info->var.xres - x);
 	h = MIN(h, (int)info->var.yres - y);
 	if (w > 0 && h > 0)
@@ -88,6 +93,26 @@ static const struct drmfb_ops drm_fbdev_netbsd_ops = {
 	.dfo_blank = drm_fbdev_netbsd_blank,
 	.dfo_restore = drm_fbdev_netbsd_restore,
 };
+
+/*
+ * fb_set_suspend(info, state)
+ *
+ *	The DRM driver suspends or resumes the GPU behind the console.
+ *	While suspended the console keeps drawing into the shadow but
+ *	sends nothing to the driver (as fbcon stops drawing in Linux);
+ *	on resume, what changed meanwhile is shown at once.
+ */
+void
+fb_set_suspend(struct fb_info *info, int state)
+{
+
+	info->state = state ? FBINFO_STATE_SUSPENDED : FBINFO_STATE_RUNNING;
+	if (info->state == FBINFO_STATE_RUNNING && info->nbsd_damaged) {
+		info->nbsd_damaged = false;
+		drm_fbdev_netbsd_damage(info, 0, 0, info->var.xres,
+		    info->var.yres);
+	}
+}
 
 void	drm_log_register(struct drm_device *);
 
