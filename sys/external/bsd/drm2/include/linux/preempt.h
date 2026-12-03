@@ -38,7 +38,11 @@
 #define	preempt_enable	kpreempt_enable
 
 #define	in_atomic()	kpreempt_disabled()
-#define	in_task()	!(cpu_intr_p() || cpu_softintr_p() || in_atomic())
+/*
+ * As in Linux: not in interrupt or soft interrupt context.  Disabled
+ * preemption still counts as a task (DC's nested FPU sections).
+ */
+#define	in_task()	(!(cpu_intr_p() || cpu_softintr_p()))
 #define	in_irq()	cpu_intr_p()
 
 #endif  /* _LINUX_PREEMPT_H_ */
