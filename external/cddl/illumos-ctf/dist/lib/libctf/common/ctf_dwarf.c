@@ -214,6 +214,7 @@
 
 #define	DWARF_VERSION_TWO	2
 #define	DWARF_VERSION_FOUR	4
+#define	DWARF_VERSION_FIVE	5
 #define	DWARF_VARARGS_NAME	"..."
 
 /*
@@ -3164,6 +3165,7 @@ ctf_dwarf_count_dies(Dwarf_Debug dw, Dwarf_Error *derr, uint_t *ndies,
 		switch (vers) {
 		case DWARF_VERSION_TWO:
 		case DWARF_VERSION_FOUR:
+		case DWARF_VERSION_FIVE:
 			break;
 		default:
 			(void) snprintf(errbuf, errlen,
@@ -3610,6 +3612,12 @@ ctf_dwarf_convert(ctf_convert_t *cch, int fd, Elf *elf, ctf_file_t **fpp,
 	err = ctf_dwarf_count_dies(dw, &derr, &ndies, errbuf, errlen);
 
 	ctf_dprintf("found %d DWARF CUs\n", ndies);
+
+	/* A unit that cannot be converted fails the file, with its reason. */
+	if (err != 0) {
+		(void) dwarf_finish(dw, &derr);
+		return (err);
+	}
 
 	if (ndies == 0) {
 		(void) snprintf(errbuf, errlen,
