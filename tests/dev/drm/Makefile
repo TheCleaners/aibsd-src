@@ -1,6 +1,7 @@
 #
 # Tests for the drm2 Linux compatibility layer, run in a rump kernel,
-# and of DRM devices on a real kernel (t_vgem, t_vkms; skipped without them).
+# of DRM devices on a real kernel (t_vgem, t_vkms; skipped without them),
+# and of the GPU drivers as loadable modules (t_modules).
 #
 
 .include <bsd.own.mk>
@@ -19,5 +20,7 @@ TESTS_SUBDIRS+=	t_linux_device
 TESTS_SUBDIRS+=	t_linux_file
 TESTS_SUBDIRS+=	t_vgem
 TESTS_SUBDIRS+=	t_vkms
+
+TESTS_SH=	t_modules
 
 .include <bsd.test.mk>

@@ -512,6 +512,7 @@
 ./usr/tests/usr.sbin/certctl/certs4
 ./usr/tests/usr.sbin/certctl/certs5
 ./usr/tests/usr.sbin/cpuctl
+./usr/tests/usr.sbin/dtrace
 ./usr/tests/usr.sbin/execsnoop
 ./usr/tests/usr.sbin/inetd
 ./usr/tests/usr.sbin/makefs

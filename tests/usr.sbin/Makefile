@@ -5,6 +5,7 @@ TESTSDIR=       ${TESTSBASE}/usr.sbin
 
 TESTS_SUBDIRS+= certctl
 TESTS_SUBDIRS+= cpuctl
+TESTS_SUBDIRS+= dtrace
 TESTS_SUBDIRS+= execsnoop
 TESTS_SUBDIRS+= inetd
 TESTS_SUBDIRS+= makefs
