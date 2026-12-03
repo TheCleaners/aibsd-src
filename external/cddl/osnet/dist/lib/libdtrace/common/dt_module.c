@@ -1131,6 +1131,45 @@ dt_module_getctflib(dtrace_hdl_t *dtp, dt_module_t *dmp, const char *name)
 	return (NULL);
 }
 
+#ifdef __NetBSD__
+/*
+ * MODCTL_STAT fills the buffer with an int count, then that many
+ * modstat_t, then the modules' "required" strings.  Return the buffer
+ * (to be freed by the caller) and the count, or NULL with errno set.
+ * The array follows the int, so it may be misaligned: read entries
+ * with dt_modstat_get().
+ */
+static void *
+dt_modstat(int *countp)
+{
+	struct iovec iov;
+	size_t len;
+
+	for (len = 8192;;) {
+		if ((iov.iov_base = malloc(len)) == NULL)
+			return (NULL);
+		iov.iov_len = len;
+		if (modctl(MODCTL_STAT, &iov) != 0) {
+			free(iov.iov_base);
+			return (NULL);
+		}
+		if (len >= iov.iov_len)
+			break;
+		free(iov.iov_base);
+		len = iov.iov_len;
+	}
+	memcpy(countp, iov.iov_base, sizeof (*countp));
+	return (iov.iov_base);
+}
+
+static void
+dt_modstat_get(const void *buf, int i, modstat_t *ms)
+{
+	memcpy(ms, (const char *)buf + sizeof (int) + i * sizeof (*ms),
+	    sizeof (*ms));
+}
+#endif
+
 /*
  * Update our module cache by adding an entry for the specified module 'name'.
  * We create the dt_module_t and populate it using /system/object/<name>/.
@@ -1267,25 +1306,28 @@ dt_module_update(dtrace_hdl_t *dtp, struct kld_file_stat *k_stat)
 #ifdef __NetBSD__
 	mapbase = 0;
 	if (ismod) {
-#define	MAXMODULES 512
-		modstat_t modstat_buf[MAXMODULES], *ms;
-		struct iovec iov = { modstat_buf, sizeof(modstat_buf) };
+		void *msbuf;
+		modstat_t ms;
+		int nms;
 
-		if (modctl(MODCTL_STAT, &iov) < 0) {
+		if ((msbuf = dt_modstat(&nms)) == NULL) {
 			dt_dprintf("failed to get list of kernel modules: %s\n",
 				   strerror(errno));
+			dt_module_destroy(dtp, dmp);
 			return;
 		}
 
-		for (i = 0; i < MAXMODULES; i++) {
-			ms = &modstat_buf[i];
-			if (!strcmp(name, ms->ms_name)) {
-				mapbase = ms->ms_addr;
+		for (i = 0; i < nms; i++) {
+			dt_modstat_get(msbuf, i, &ms);
+			if (!strcmp(name, ms.ms_name)) {
+				mapbase = ms.ms_addr;
 				break;
 			}
 		}
-		if (i == MAXMODULES) {
+		free(msbuf);
+		if (i == nms) {
 			dt_dprintf("module %s not found\n", name);
+			dt_module_destroy(dtp, dmp);
 			return;
 		}
 		dmp->dm_reloc_offset = (void *)mapbase;
@@ -1449,30 +1491,19 @@ dtrace_update(dtrace_hdl_t *dtp)
 			dt_module_update(dtp, &k_stat);
 	}
 #elif defined(__NetBSD__)
-	size_t len;
-	struct iovec iov;
-	modstat_t *ms;
+	void *msbuf;
+	modstat_t ms;
+	int i, nms;
 
 	dt_module_update(dtp, "netbsd");
-	for (len = 8192;;) {
-		iov.iov_base = malloc(len);
-		iov.iov_len = len;
-		if (modctl(MODCTL_STAT, &iov)) {
-			free(iov.iov_base);
-			iov.iov_len = 0;
-			break;
+	if ((msbuf = dt_modstat(&nms)) != NULL) {
+		for (i = 0; i < nms; i++) {
+			dt_modstat_get(msbuf, i, &ms);
+			if (ms.ms_source != MODULE_SOURCE_FILESYS)
+				continue;
+			dt_module_update(dtp, ms.ms_name);
 		}
-		if (len >= iov.iov_len) {
-			break;
-		}
-		free(iov.iov_base);
-		len = iov.iov_len;
-	}
-	len = iov.iov_len / sizeof(modstat_t);
-	for (ms = iov.iov_base; len != 0; ms++, len--) {
-		if (ms->ms_source != MODULE_SOURCE_FILESYS)
-			continue;
-		dt_module_update(dtp, ms->ms_name);
+		free(msbuf);
 	}
 #endif
 
