@@ -419,7 +419,7 @@ ctf_dwmap_add(ctf_cu_t *cup, ctf_id_t id, Dwarf_Die die, boolean_t fix)
 	ctf_dwmap_t *dwmap;
 	Dwarf_Off off;
 
-	VERIFY(id > 0 && id < CTF_MAX_TYPE);
+	VERIFY(id > 0 && id < LCTF_MAX_TYPE(cup->cu_ctfp));
 
 	if ((ret = ctf_dwarf_offset(cup, die, &off)) != 0)
 		return (ret);
@@ -1301,12 +1301,12 @@ ctf_dwarf_member_bitfield(ctf_cu_t *cup, Dwarf_Die die, ctf_id_t *idp)
 	VERIFY(bitsz < UINT32_MAX);
 	dtd = ctf_dtd_lookup(cup->cu_ctfp, base);
 	VERIFY(dtd != NULL);
-	kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
+	kind = CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info);
 	while (kind == CTF_K_TYPEDEF || kind == CTF_K_CONST ||
 	    kind == CTF_K_VOLATILE) {
 		dtd = ctf_dtd_lookup(cup->cu_ctfp, dtd->dtd_data.ctt_type);
 		VERIFY(dtd != NULL);
-		kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
+		kind = CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info);
 	}
 	ctf_dprintf("got kind %d\n", kind);
 	VERIFY(kind == CTF_K_INTEGER || kind == CTF_K_ENUM);
@@ -1802,7 +1802,7 @@ ctf_dwarf_create_array(ctf_cu_t *cup, Dwarf_Die die, ctf_id_t *idp, int isroot)
 static int
 needed_array_qualifier(ctf_cu_t *cup, int kind, ctf_id_t ref_id)
 {
-	const ctf_type_t *t;
+	const void *t;
 	ctf_arinfo_t arinfo;
 	int akind;
 
@@ -1813,7 +1813,7 @@ needed_array_qualifier(ctf_cu_t *cup, int kind, ctf_id_t ref_id)
 	if ((t = ctf_dyn_lookup_by_id(cup->cu_ctfp, ref_id)) == NULL)
 		return (CTF_ERR);
 
-	if (LCTF_INFO_KIND(cup->cu_ctfp, t->ctt_info) != CTF_K_ARRAY)
+	if (LCTF_INFO_KIND(cup->cu_ctfp, ctf_tp_info(cup->cu_ctfp, t)) != CTF_K_ARRAY)
 		return (1);
 
 	if (ctf_dyn_array_info(cup->cu_ctfp, ref_id, &arinfo) != 0)
@@ -1825,7 +1825,7 @@ needed_array_qualifier(ctf_cu_t *cup, int kind, ctf_id_t ref_id)
 		if ((t = ctf_dyn_lookup_by_id(cup->cu_ctfp, id)) == NULL)
 			return (CTF_ERR);
 
-		akind = LCTF_INFO_KIND(cup->cu_ctfp, t->ctt_info);
+		akind = LCTF_INFO_KIND(cup->cu_ctfp, ctf_tp_info(cup->cu_ctfp, t));
 
 		if (akind == kind)
 			break;
@@ -1842,7 +1842,7 @@ needed_array_qualifier(ctf_cu_t *cup, int kind, ctf_id_t ref_id)
 		    akind != CTF_K_RESTRICT)
 			break;
 
-		id = t->ctt_type;
+		id = ctf_tp_type(cup->cu_ctfp, t);
 	}
 
 	if (kind == akind) {

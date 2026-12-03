@@ -87,7 +87,7 @@ ctf_create(int *errp)
 
 	fp->ctf_flags |= LCTF_RDWR;
 	fp->ctf_dthashlen = hashlen;
-	bzero(hash, hashlen * sizeof (ctf_dtdef_t *));
+	memset(hash, 0, hashlen * sizeof (ctf_dtdef_t *));
 	fp->ctf_dthash = hash;
 	fp->ctf_dtstrlen = sizeof (_CTF_STRTAB_TEMPLATE);
 	fp->ctf_dtnextid = 1;
@@ -139,48 +139,86 @@ ctf_fdcreate(int fd, int *errp)
 }
 
 static uchar_t *
-ctf_copy_smembers(ctf_dtdef_t *dtd, uint_t soff, uchar_t *t)
+ctf_copy_smembers(const ctf_file_t *fp, ctf_dtdef_t *dtd, uint_t soff,
+    uchar_t *t)
 {
 	ctf_dmdef_t *dmd = ctf_list_next(&dtd->dtd_u.dtu_members);
-	ctf_member_t ctm;
+	size_t sz;
+	uint_t name;
 
 	for (; dmd != NULL; dmd = ctf_list_next(dmd)) {
 		if (dmd->dmd_name) {
-			ctm.ctm_name = soff;
+			name = soff;
 			soff += strlen(dmd->dmd_name) + 1;
 		} else
-			ctm.ctm_name = 0;
+			name = 0;
 
-		ctm.ctm_type = (ushort_t)dmd->dmd_type;
-		ctm.ctm_offset = (ushort_t)dmd->dmd_offset;
+		if (fp->ctf_version == CTF_VERSION_2) {
+			struct ctf_member_v2 ctm;
 
-		bcopy(&ctm, t, sizeof (ctm));
-		t += sizeof (ctm);
+			ctm.ctm_name = name;
+			ctm.ctm_type = (ushort_t)dmd->dmd_type;
+			ctm.ctm_offset = (ushort_t)dmd->dmd_offset;
+
+			sz = sizeof (ctm);
+			memcpy(t, &ctm, sz);
+			t += sz;
+		} else {
+			struct ctf_member_v3 ctm;
+
+			ctm.ctm_name = name;
+			ctm.ctm_type = dmd->dmd_type;
+			ctm.ctm_offset = dmd->dmd_offset;
+
+			sz = sizeof (ctm);
+			memcpy(t, &ctm, sz);
+			t += sz;
+		}
 	}
 
 	return (t);
 }
 
 static uchar_t *
-ctf_copy_lmembers(ctf_dtdef_t *dtd, uint_t soff, uchar_t *t)
+ctf_copy_lmembers(const ctf_file_t *fp, ctf_dtdef_t *dtd, uint_t soff,
+    uchar_t *t)
 {
 	ctf_dmdef_t *dmd = ctf_list_next(&dtd->dtd_u.dtu_members);
-	ctf_lmember_t ctlm;
+	size_t sz;
+	uint_t name;
 
 	for (; dmd != NULL; dmd = ctf_list_next(dmd)) {
 		if (dmd->dmd_name) {
-			ctlm.ctlm_name = soff;
+			name = soff;
 			soff += strlen(dmd->dmd_name) + 1;
 		} else
-			ctlm.ctlm_name = 0;
+			name = 0;
 
-		ctlm.ctlm_type = (ushort_t)dmd->dmd_type;
-		ctlm.ctlm_pad = 0;
-		ctlm.ctlm_offsethi = CTF_OFFSET_TO_LMEMHI(dmd->dmd_offset);
-		ctlm.ctlm_offsetlo = CTF_OFFSET_TO_LMEMLO(dmd->dmd_offset);
+		if (fp->ctf_version == CTF_VERSION_2) {
+			struct ctf_lmember_v2 ctlm;
 
-		bcopy(&ctlm, t, sizeof (ctlm));
-		t += sizeof (ctlm);
+			ctlm.ctlm_name = name;
+			ctlm.ctlm_type = (ushort_t)dmd->dmd_type;
+			ctlm.ctlm_pad = 0;
+			ctlm.ctlm_offsethi = CTF_OFFSET_TO_LMEMHI(dmd->dmd_offset);
+			ctlm.ctlm_offsetlo = CTF_OFFSET_TO_LMEMLO(dmd->dmd_offset);
+
+			sz = sizeof (ctlm);
+			memcpy(t, &ctlm, sz);
+			t += sz;
+		} else {
+			struct ctf_lmember_v3 ctlm;
+
+			ctlm.ctlm_name = name;
+			ctlm.ctlm_type = dmd->dmd_type;
+			ctlm.ctlm_offsethi = CTF_OFFSET_TO_LMEMHI(dmd->dmd_offset);
+			ctlm.ctlm_offsetlo = CTF_OFFSET_TO_LMEMLO(dmd->dmd_offset);
+
+			sz = sizeof (ctlm);
+			memcpy(t, &ctlm, sz);
+			t += sz;
+		}
+
 	}
 
 	return (t);
@@ -196,7 +234,7 @@ ctf_copy_emembers(ctf_dtdef_t *dtd, uint_t soff, uchar_t *t)
 		cte.cte_name = soff;
 		cte.cte_value = dmd->dmd_value;
 		soff += strlen(dmd->dmd_name) + 1;
-		bcopy(&cte, t, sizeof (cte));
+		memcpy(t, &cte, sizeof (cte));
 		t += sizeof (cte);
 	}
 
@@ -213,7 +251,7 @@ ctf_copy_membnames(ctf_dtdef_t *dtd, uchar_t *s)
 		if (dmd->dmd_name == NULL)
 			continue; /* skip anonymous members */
 		len = strlen(dmd->dmd_name) + 1;
-		bcopy(dmd->dmd_name, s, len);
+		memcpy(s, dmd->dmd_name, len);
 		s += len;
 	}
 
@@ -266,6 +304,23 @@ ctf_ref_dec(ctf_file_t *fp, ctf_id_t tid)
 }
 
 /*
+ * Store one entry of the object or function section: a type id or a
+ * function's info word, ctf_idwidth bytes wide.
+ */
+static uchar_t *
+ctf_put_id(const ctf_file_t *fp, uchar_t *p, uint_t v)
+{
+	if (fp->ctf_idwidth == 2) {
+		ushort_t v2 = (ushort_t)v;
+
+		memcpy(p, &v2, sizeof (v2));
+	} else {
+		memcpy(p, &v, sizeof (v));
+	}
+	return (p + fp->ctf_idwidth);
+}
+
+/*
  * If the specified CTF container is writable and has been modified, reload
  * this container with the updated type definitions.  In order to make this
  * code and the rest of libctf as simple as possible, we perform updates by
@@ -277,7 +332,7 @@ ctf_ref_dec(ctf_file_t *fp, ctf_id_t tid)
  * update, which we assume will be an uncommon operation.  We perform one
  * extra trick here for the benefit of callers and to keep our code simple:
  * ctf_bufopen() will return a new ctf_file_t, but we want to keep the fp
- * constant for the caller, so after ctf_bufopen() returns, we use bcopy to
+ * constant for the caller, so after ctf_bufopen() returns, we use memcpy to
  * swap the interior of the old and new ctf_file_t's, and then free the old.
  *
  * Note that the lists of dynamic types stays around and the resulting container
@@ -296,7 +351,8 @@ ctf_update(ctf_file_t *fp)
 
 	uchar_t *s, *s0, *t;
 	ctf_lblent_t *label;
-	uint16_t *obj, *func;
+	uchar_t *obj, *func;
+	uint_t w;
 	size_t size, objsize, funcsize, labelsize, plen;
 	void *buf;
 	int err;
@@ -319,9 +375,9 @@ ctf_update(ctf_file_t *fp)
 	 * and string table.  The type section begins at a 4-byte aligned
 	 * boundary past the CTF header itself (at relative offset zero).
 	 */
-	bzero(&hdr, sizeof (hdr));
+	memset(&hdr, 0, sizeof (hdr));
 	hdr.cth_magic = CTF_MAGIC;
-	hdr.cth_version = CTF_VERSION;
+	hdr.cth_version = fp->ctf_version;
 
 	if (fp->ctf_flags & LCTF_CHILD) {
 		if (fp->ctf_parname == NULL) {
@@ -351,13 +407,20 @@ ctf_update(ctf_file_t *fp)
 	for (size = 0, dtd = ctf_list_next(&fp->ctf_dtdefs);
 	    dtd != NULL; dtd = ctf_list_next(dtd)) {
 
-		uint_t kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
-		uint_t vlen = CTF_INFO_VLEN(dtd->dtd_data.ctt_info);
+		uint_t kind = LCTF_INFO_KIND(fp, dtd->dtd_data.ctt_info);
+		uint_t vlen = LCTF_INFO_VLEN(fp, dtd->dtd_data.ctt_info);
 
-		if (dtd->dtd_data.ctt_size != CTF_LSIZE_SENT)
-			size += sizeof (ctf_stype_t);
-		else
-			size += sizeof (ctf_type_t);
+		if (fp->ctf_version == CTF_VERSION_2) {
+			if (dtd->dtd_data.ctt_size != CTF_V2_LSIZE_SENT)
+				size += sizeof (struct ctf_stype_v2);
+			else
+				size += sizeof (struct ctf_type_v2);
+		} else {
+			if (dtd->dtd_data.ctt_size != LCTF_LSIZE_SENT(fp))
+				size += sizeof (struct ctf_stype_v3);
+			else
+				size += sizeof (struct ctf_type_v3);
+		}
 
 		switch (kind) {
 		case CTF_K_INTEGER:
@@ -365,17 +428,32 @@ ctf_update(ctf_file_t *fp)
 			size += sizeof (uint_t);
 			break;
 		case CTF_K_ARRAY:
-			size += sizeof (ctf_array_t);
+			size += fp->ctf_version == CTF_VERSION_2 ?
+			    sizeof (struct ctf_array_v2) :
+			    sizeof (struct ctf_array_v3);
 			break;
 		case CTF_K_FUNCTION:
-			size += sizeof (ushort_t) * (vlen + (vlen & 1));
+			size += roundup2(fp->ctf_idwidth * vlen, 4);
 			break;
 		case CTF_K_STRUCT:
 		case CTF_K_UNION:
-			if (dtd->dtd_data.ctt_size < CTF_LSTRUCT_THRESH)
-				size += sizeof (ctf_member_t) * vlen;
-			else
-				size += sizeof (ctf_lmember_t) * vlen;
+			if (fp->ctf_version == CTF_VERSION_2) {
+				if (dtd->dtd_data.ctt_size <
+				    LCTF_LSTRUCT_THRESH(fp))
+					size += sizeof (struct ctf_member_v2) *
+					    vlen;
+				else
+					size += sizeof (struct ctf_lmember_v2) *
+					    vlen;
+			} else {
+				if (dtd->dtd_data.ctt_size <
+				    LCTF_LSTRUCT_THRESH(fp))
+					size += sizeof (struct ctf_member_v3) *
+					    vlen;
+				else
+					size += sizeof (struct ctf_lmember_v3) *
+					    vlen;
+			}
 			break;
 		case CTF_K_ENUM:
 			size += sizeof (ctf_enum_t) * vlen;
@@ -386,8 +464,9 @@ ctf_update(ctf_file_t *fp)
 	/*
 	 * An entry for each object must exist in the data section. However, if
 	 * the symbol is SHN_UNDEF, then it is skipped. For objects, the storage
-	 * is just the size of the 2-byte id. For functions it's always 2 bytes,
-	 * plus 2 bytes per argument and the return type.
+	 * is just the size of a type id (ctf_idwidth: 2 bytes in version 2, 4
+	 * in version 3). For functions it's always one id-sized info word,
+	 * plus one id per argument and the return type.
 	 */
 	dsd = ctf_list_next(&fp->ctf_dsdefs);
 	for (objsize = 0, funcsize = 0, i = 0; i < fp->ctf_nsyms; i++) {
@@ -412,23 +491,23 @@ ctf_update(ctf_file_t *fp)
 		while (dsd != NULL && i > dsd->dsd_symidx)
 			dsd = ctf_list_next(dsd);
 		if (type == STT_OBJECT) {
-			objsize += sizeof (uint16_t);
+			objsize += fp->ctf_idwidth;
 		} else {
-			/* Every function has a uint16_t info no matter what */
+			/* Every function has an info word no matter what */
 			if (dsd == NULL || i < dsd->dsd_symidx) {
-				funcsize += sizeof (uint16_t);
+				funcsize += fp->ctf_idwidth;
 			} else {
-				funcsize += sizeof (uint16_t) *
+				funcsize += fp->ctf_idwidth *
 				    (dsd->dsd_nargs + 2);
 			}
 		}
 	}
 
 	/*
-	 * The objtoff and funcoffset must be 2-byte aligned. We're guaranteed
-	 * that this is always true for the objtoff because labels are always 8
-	 * bytes large. Similarly, because objects are always two bytes of data,
-	 * this will always be true for funcoff.
+	 * The objtoff and funcoffset must be aligned to the id width. We're
+	 * guaranteed that this is always true for the objtoff because labels
+	 * are always 8 bytes large. Similarly, because objects are always one
+	 * id of data, this will always be true for funcoff.
 	 */
 	hdr.cth_objtoff = hdr.cth_lbloff + labelsize;
 	hdr.cth_funcoff = hdr.cth_objtoff + objsize;
@@ -444,7 +523,7 @@ ctf_update(ctf_file_t *fp)
 	/*
 	 * Fill in the string table offset and size, compute the size of the
 	 * entire CTF buffer we need, and then allocate a new buffer and
-	 * bcopy the finished header to the start of the buffer.
+	 * memcpy the finished header to the start of the buffer.
 	 */
 	hdr.cth_stroff = hdr.cth_typeoff + size;
 	hdr.cth_strlen = fp->ctf_dtstrlen + plen;
@@ -462,10 +541,8 @@ ctf_update(ctf_file_t *fp)
 	label = (ctf_lblent_t *)((uintptr_t)buf + sizeof (ctf_header_t));
 	t = (uchar_t *)buf + sizeof (ctf_header_t) + hdr.cth_typeoff;
 	s = s0 = (uchar_t *)buf + sizeof (ctf_header_t) + hdr.cth_stroff;
-	obj = (uint16_t *)((uintptr_t)buf + sizeof (ctf_header_t) +
-	    hdr.cth_objtoff);
-	func = (uint16_t *)((uintptr_t)buf + sizeof (ctf_header_t) +
-	    hdr.cth_funcoff);
+	obj = (uchar_t *)buf + sizeof (ctf_header_t) + hdr.cth_objtoff;
+	func = (uchar_t *)buf + sizeof (ctf_header_t) + hdr.cth_funcoff;
 
 	bcopy(_CTF_STRTAB_TEMPLATE, s, sizeof (_CTF_STRTAB_TEMPLATE));
 	s += sizeof (_CTF_STRTAB_TEMPLATE);
@@ -505,10 +582,9 @@ ctf_update(ctf_file_t *fp)
 	for (dtd = ctf_list_next(&fp->ctf_dtdefs);
 	    dtd != NULL; dtd = ctf_list_next(dtd)) {
 
-		uint_t kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
-		uint_t vlen = CTF_INFO_VLEN(dtd->dtd_data.ctt_info);
+		uint_t kind = LCTF_INFO_KIND(fp, dtd->dtd_data.ctt_info);
+		uint_t vlen = LCTF_INFO_VLEN(fp, dtd->dtd_data.ctt_info);
 
-		ctf_array_t cta;
 		uint_t encoding;
 		size_t len;
 
@@ -521,10 +597,15 @@ ctf_update(ctf_file_t *fp)
 		} else
 			dtd->dtd_data.ctt_name = 0;
 
-		if (dtd->dtd_data.ctt_size != CTF_LSIZE_SENT)
-			len = sizeof (ctf_stype_t);
+		/*
+		 * dtd_data is a version 3 record, and a writable container
+		 * is version 3 (ctf_create()).
+		 */
+		ASSERT(fp->ctf_version == CTF_VERSION_3);
+		if (dtd->dtd_data.ctt_size != CTF_V3_LSIZE_SENT)
+			len = sizeof (struct ctf_stype_v3);
 		else
-			len = sizeof (ctf_type_t);
+			len = sizeof (struct ctf_type_v3);
 
 		bcopy(&dtd->dtd_data, t, len);
 		t += len;
@@ -543,29 +624,57 @@ ctf_update(ctf_file_t *fp)
 				    dtd->dtd_u.dtu_enc.cte_offset,
 				    dtd->dtd_u.dtu_enc.cte_bits);
 			}
-			bcopy(&encoding, t, sizeof (encoding));
+			memcpy(t, &encoding, sizeof (encoding));
 			t += sizeof (encoding);
 			break;
 
 		case CTF_K_ARRAY:
-			cta.cta_contents = (ushort_t)
-			    dtd->dtd_u.dtu_arr.ctr_contents;
-			cta.cta_index = (ushort_t)
-			    dtd->dtd_u.dtu_arr.ctr_index;
-			cta.cta_nelems = dtd->dtd_u.dtu_arr.ctr_nelems;
-			bcopy(&cta, t, sizeof (cta));
-			t += sizeof (cta);
+			if (fp->ctf_version == CTF_VERSION_2) {
+				struct ctf_array_v2 cta;
+
+				cta.cta_contents =
+				    (uint16_t)dtd->dtd_u.dtu_arr.ctr_contents;
+				cta.cta_index =
+				    (uint16_t)dtd->dtd_u.dtu_arr.ctr_index;
+				cta.cta_nelems = dtd->dtd_u.dtu_arr.ctr_nelems;
+
+				memcpy(t, &cta, sizeof (cta));
+				t += sizeof (cta);
+			} else {
+				struct ctf_array_v3 cta;
+
+				cta.cta_contents =
+				    dtd->dtd_u.dtu_arr.ctr_contents;
+				cta.cta_index = dtd->dtd_u.dtu_arr.ctr_index;
+				cta.cta_nelems = dtd->dtd_u.dtu_arr.ctr_nelems;
+
+				memcpy(t, &cta, sizeof (cta));
+				t += sizeof (cta);
+			}
 			break;
 
 		case CTF_K_FUNCTION: {
-			ushort_t *argv = (ushort_t *)(uintptr_t)t;
+			char *argv = (char *)(uintptr_t)t;
 			uint_t argc;
 
-			for (argc = 0; argc < vlen; argc++)
-				*argv++ = (ushort_t)dtd->dtd_u.dtu_argv[argc];
+			if (fp->ctf_version == CTF_VERSION_2) {
+				ushort_t arg;
 
-			if (vlen & 1)
-				*argv++ = 0; /* pad to 4-byte boundary */
+				for (argc = 0; argc < vlen;
+				    argc++, argv += sizeof(arg)) {
+					arg =
+					    (ushort_t)dtd->dtd_u.dtu_argv[argc];
+					memcpy(argv, &arg, sizeof(arg));
+				}
+			} else {
+				uint_t arg;
+
+				for (argc = 0; argc < vlen;
+				    argc++, argv += sizeof(arg)) {
+					arg = (uint_t)dtd->dtd_u.dtu_argv[argc];
+					memcpy(argv, &arg, sizeof(arg));
+				}
+			}
 
 			t = (uchar_t *)argv;
 			break;
@@ -573,10 +682,12 @@ ctf_update(ctf_file_t *fp)
 
 		case CTF_K_STRUCT:
 		case CTF_K_UNION:
-			if (dtd->dtd_data.ctt_size < CTF_LSTRUCT_THRESH)
-				t = ctf_copy_smembers(dtd, (uint_t)(s - s0), t);
+			if (dtd->dtd_data.ctt_size < LCTF_LSTRUCT_THRESH(fp))
+				t = ctf_copy_smembers(fp, dtd, (uint_t)(s - s0),
+				    t);
 			else
-				t = ctf_copy_lmembers(dtd, (uint_t)(s - s0), t);
+				t = ctf_copy_lmembers(fp, dtd, (uint_t)(s - s0),
+				    t);
 			s = ctf_copy_membnames(dtd, s);
 			break;
 
@@ -614,30 +725,26 @@ ctf_update(ctf_file_t *fp)
 		}
 		if (type == STT_OBJECT) {
 			if (dsd == NULL || i < dsd->dsd_symidx) {
-				*obj = 0;
+				w = 0;
 			} else {
-				*obj = dsd->dsd_tid;
+				w = dsd->dsd_tid;
 			}
-			obj++;
+			obj = ctf_put_id(fp, obj, w);
 			VERIFY((uintptr_t)obj <= (uintptr_t)func);
 		} else {
 			if (dsd == NULL || i < dsd->dsd_symidx) {
-				ushort_t data = CTF_TYPE_INFO(CTF_K_UNKNOWN,
-				    0, 0);
-				*func = data;
-				func++;
+				func = ctf_put_id(fp, func,
+				    LCTF_TYPE_INFO(fp, CTF_K_UNKNOWN, 0, 0));
 			} else {
 				int j;
-				ushort_t data = CTF_TYPE_INFO(CTF_K_FUNCTION, 0,
-				    dsd->dsd_nargs);
 
-				*func = data;
-				func++;
-				*func = dsd->dsd_tid;
-				func++;
+				func = ctf_put_id(fp, func,
+				    LCTF_TYPE_INFO(fp, CTF_K_FUNCTION, 0,
+				    dsd->dsd_nargs));
+				func = ctf_put_id(fp, func, dsd->dsd_tid);
 				for (j = 0; j < dsd->dsd_nargs; j++)
-					func[j] = dsd->dsd_argc[j];
-				func += dsd->dsd_nargs;
+					func = ctf_put_id(fp, func,
+					    dsd->dsd_argc[j]);
 			}
 		}
 	}
@@ -754,7 +861,7 @@ ctf_dtd_delete(ctf_file_t *fp, ctf_dtdef_t *dtd)
 	if (p != NULL)
 		*q = p->dtd_hash;
 
-	kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
+	kind = LCTF_INFO_KIND(fp, dtd->dtd_data.ctt_info);
 	switch (kind) {
 	case CTF_K_STRUCT:
 	case CTF_K_UNION:
@@ -774,11 +881,11 @@ ctf_dtd_delete(ctf_file_t *fp, ctf_dtdef_t *dtd)
 		break;
 	case CTF_K_FUNCTION:
 		ctf_ref_dec(fp, dtd->dtd_data.ctt_type);
-		for (i = 0; i < CTF_INFO_VLEN(dtd->dtd_data.ctt_info); i++)
+		for (i = 0; i < LCTF_INFO_VLEN(fp, dtd->dtd_data.ctt_info); i++)
 			if (dtd->dtd_u.dtu_argv[i] != 0)
 				ctf_ref_dec(fp, dtd->dtd_u.dtu_argv[i]);
 		ctf_free(dtd->dtd_u.dtu_argv, sizeof (ctf_id_t) *
-		    CTF_INFO_VLEN(dtd->dtd_data.ctt_info));
+		    LCTF_INFO_VLEN(fp, dtd->dtd_data.ctt_info));
 		break;
 	case CTF_K_ARRAY:
 		ctf_ref_dec(fp, dtd->dtd_u.dtu_arr.ctr_contents);
@@ -938,7 +1045,7 @@ ctf_discard(ctf_file_t *fp)
 
 	for (dtd = ctf_list_prev(&fp->ctf_dtdefs); dtd != NULL; dtd = ntd) {
 		ntd = ctf_list_prev(dtd);
-		if (dtd->dtd_type <= fp->ctf_dtoldid)
+		if (LCTF_TYPE_TO_INDEX(fp, dtd->dtd_type) <= fp->ctf_dtoldid)
 			continue; /* skip types that have been committed */
 
 		ctf_dtd_delete(fp, dtd);
@@ -963,7 +1070,7 @@ ctf_add_generic(ctf_file_t *fp, uint_t flag, const char *name, ctf_dtdef_t **rp)
 	if (!(fp->ctf_flags & LCTF_RDWR))
 		return (ctf_set_errno(fp, ECTF_RDONLY));
 
-	if (CTF_INDEX_TO_TYPE(fp->ctf_dtnextid, 1) > CTF_MAX_TYPE)
+	if (LCTF_INDEX_TO_TYPE(fp, fp->ctf_dtnextid, 1) > LCTF_MAX_TYPE(fp))
 		return (ctf_set_errno(fp, ECTF_FULL));
 
 	if ((dtd = ctf_alloc(sizeof (ctf_dtdef_t))) == NULL)
@@ -978,7 +1085,7 @@ ctf_add_generic(ctf_file_t *fp, uint_t flag, const char *name, ctf_dtdef_t **rp)
 	}
 
 	type = fp->ctf_dtnextid++;
-	type = CTF_INDEX_TO_TYPE(type, (fp->ctf_flags & LCTF_CHILD));
+	type = LCTF_INDEX_TO_TYPE(fp, type, (fp->ctf_flags & LCTF_CHILD));
 
 	bzero(dtd, sizeof (ctf_dtdef_t));
 	dtd->dtd_name = s;
@@ -1007,7 +1114,7 @@ ctf_add_encoded(ctf_file_t *fp, uint_t flag,
 	if ((type = ctf_add_generic(fp, flag, name, &dtd)) == CTF_ERR)
 		return (CTF_ERR); /* errno is set for us */
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(kind, flag, 0);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, kind, flag, 0);
 
 	/*
 	 * If the type's size is not an even number of bytes, then we should
@@ -1028,7 +1135,7 @@ ctf_add_reftype(ctf_file_t *fp, uint_t flag,
 	ctf_dtdef_t *dtd;
 	ctf_id_t type;
 
-	if (ref == CTF_ERR || ref < 0 || ref > CTF_MAX_TYPE)
+	if (ref == CTF_ERR || ref < 0 || ref > LCTF_MAX_TYPE(fp))
 		return (ctf_set_errno(fp, EINVAL));
 
 	if ((type = ctf_add_generic(fp, flag, name, &dtd)) == CTF_ERR)
@@ -1036,8 +1143,8 @@ ctf_add_reftype(ctf_file_t *fp, uint_t flag,
 
 	ctf_ref_inc(fp, ref);
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(kind, flag, 0);
-	dtd->dtd_data.ctt_type = (ushort_t)ref;
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, kind, flag, 0);
+	dtd->dtd_data.ctt_type = (uint_t)ref;
 
 	return (type);
 }
@@ -1090,7 +1197,7 @@ ctf_add_array(ctf_file_t *fp, uint_t flag, const ctf_arinfo_t *arp)
 	if ((type = ctf_add_generic(fp, flag, NULL, &dtd)) == CTF_ERR)
 		return (CTF_ERR); /* errno is set for us */
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_ARRAY, flag, 0);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_ARRAY, flag, 0);
 	dtd->dtd_data.ctt_size = 0;
 	dtd->dtd_u.dtu_arr = *arp;
 	ctf_ref_inc(fp, arp->ctr_contents);
@@ -1108,7 +1215,8 @@ ctf_set_array(ctf_file_t *fp, ctf_id_t type, const ctf_arinfo_t *arp)
 	if (!(fp->ctf_flags & LCTF_RDWR))
 		return (ctf_set_errno(fp, ECTF_RDONLY));
 
-	if (dtd == NULL || CTF_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_ARRAY)
+	if (dtd == NULL ||
+	    LCTF_INFO_KIND(fp, dtd->dtd_data.ctt_info) != CTF_K_ARRAY)
 		return (ctf_set_errno(fp, ECTF_BADID));
 
 	fpd = fp;
@@ -1150,7 +1258,7 @@ ctf_add_funcptr(ctf_file_t *fp, uint_t flag,
 	if (ctc->ctc_flags & CTF_FUNC_VARARG)
 		vlen++; /* add trailing zero to indicate varargs (see below) */
 
-	if (vlen > CTF_MAX_VLEN)
+	if (vlen > LCTF_MAX_VLEN(fp))
 		return (ctf_set_errno(fp, EOVERFLOW));
 
 	fpd = fp;
@@ -1173,14 +1281,14 @@ ctf_add_funcptr(ctf_file_t *fp, uint_t flag,
 		return (CTF_ERR); /* errno is set for us */
 	}
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_FUNCTION, flag, vlen);
-	dtd->dtd_data.ctt_type = (ushort_t)ctc->ctc_return;
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_FUNCTION, flag, vlen);
+	dtd->dtd_data.ctt_type = ctc->ctc_return;
 
 	ctf_ref_inc(fp, ctc->ctc_return);
 	for (i = 0; i < ctc->ctc_argc; i++)
 		ctf_ref_inc(fp, argv[i]);
 
-	bcopy(argv, vdat, sizeof (ctf_id_t) * ctc->ctc_argc);
+	memcpy(vdat, argv, sizeof (ctf_id_t) * ctc->ctc_argc);
 	if (ctc->ctc_flags & CTF_FUNC_VARARG)
 		vdat[vlen - 1] = 0; /* add trailing zero to indicate varargs */
 	dtd->dtd_u.dtu_argv = vdat;
@@ -1202,7 +1310,7 @@ ctf_add_struct(ctf_file_t *fp, uint_t flag, const char *name)
 	if (hep != NULL && ctf_type_kind(fp, hep->h_type) == CTF_K_FORWARD) {
 		type = hep->h_type;
 		dtd = ctf_dtd_lookup(fp, type);
-		if (CTF_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_FORWARD)
+		if (CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_FORWARD)
 			dtd = NULL;
 	}
 
@@ -1213,7 +1321,7 @@ ctf_add_struct(ctf_file_t *fp, uint_t flag, const char *name)
 	}
 
 	VERIFY(type != CTF_ERR);
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_STRUCT, flag, 0);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_STRUCT, flag, 0);
 	dtd->dtd_data.ctt_size = 0;
 
 	/*
@@ -1238,7 +1346,7 @@ ctf_add_union(ctf_file_t *fp, uint_t flag, const char *name)
 	if (hep != NULL && ctf_type_kind(fp, hep->h_type) == CTF_K_FORWARD) {
 		type = hep->h_type;
 		dtd = ctf_dtd_lookup(fp, type);
-		if (CTF_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_FORWARD)
+		if (CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_FORWARD)
 			dtd = NULL;
 	}
 
@@ -1249,7 +1357,7 @@ ctf_add_union(ctf_file_t *fp, uint_t flag, const char *name)
 	}
 
 	VERIFY(type != CTF_ERR);
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_UNION, flag, 0);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_UNION, flag, 0);
 	dtd->dtd_data.ctt_size = 0;
 
 	/*
@@ -1282,7 +1390,7 @@ ctf_add_enum(ctf_file_t *fp, uint_t flag, const char *name, size_t size)
 	if (hep != NULL && ctf_type_kind(fp, hep->h_type) == CTF_K_FORWARD) {
 		type = hep->h_type;
 		dtd = ctf_dtd_lookup(fp, type);
-		if (CTF_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_FORWARD)
+		if (CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info) != CTF_K_FORWARD)
 			dtd = NULL;
 	}
 
@@ -1293,7 +1401,7 @@ ctf_add_enum(ctf_file_t *fp, uint_t flag, const char *name, size_t size)
 	}
 
 	VERIFY(type != CTF_ERR);
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_ENUM, flag, 0);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_ENUM, flag, 0);
 
 	ctf_set_ctt_size(&dtd->dtd_data, size == 0 ?
 	    fp->ctf_dmodel->ctd_int : size);
@@ -1339,7 +1447,7 @@ ctf_add_forward(ctf_file_t *fp, uint_t flag, const char *name, uint_t kind)
 	if ((type = ctf_add_generic(fp, flag, name, &dtd)) == CTF_ERR)
 		return (CTF_ERR); /* errno is set for us */
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_FORWARD, flag, 0);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_FORWARD, flag, 0);
 	dtd->dtd_data.ctt_type = kind;
 
 	return (type);
@@ -1360,8 +1468,8 @@ ctf_add_typedef(ctf_file_t *fp, uint_t flag, const char *name, ctf_id_t ref)
 	if ((type = ctf_add_generic(fp, flag, name, &dtd)) == CTF_ERR)
 		return (CTF_ERR); /* errno is set for us */
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(CTF_K_TYPEDEF, flag, 0);
-	dtd->dtd_data.ctt_type = (ushort_t)ref;
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, CTF_K_TYPEDEF, flag, 0);
+	dtd->dtd_data.ctt_type = ref;
 	ctf_ref_inc(fp, ref);
 
 	return (type);
@@ -1403,14 +1511,14 @@ ctf_add_enumerator(ctf_file_t *fp, ctf_id_t enid, const char *name, int value)
 	if (dtd == NULL)
 		return (ctf_set_errno(fp, ECTF_BADID));
 
-	kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
-	root = CTF_INFO_ISROOT(dtd->dtd_data.ctt_info);
-	vlen = CTF_INFO_VLEN(dtd->dtd_data.ctt_info);
+	kind = LCTF_INFO_KIND(fp, dtd->dtd_data.ctt_info);
+	root = LCTF_INFO_ROOT(fp, dtd->dtd_data.ctt_info);
+	vlen = LCTF_INFO_VLEN(fp, dtd->dtd_data.ctt_info);
 
 	if (kind != CTF_K_ENUM)
 		return (ctf_set_errno(fp, ECTF_NOTENUM));
 
-	if (vlen == CTF_MAX_VLEN)
+	if (vlen >= LCTF_MAX_VLEN(fp))
 		return (ctf_set_errno(fp, ECTF_DTFULL));
 
 	for (dmd = ctf_list_next(&dtd->dtd_u.dtu_members);
@@ -1434,7 +1542,7 @@ ctf_add_enumerator(ctf_file_t *fp, ctf_id_t enid, const char *name, int value)
 	dmd->dmd_offset = 0;
 	dmd->dmd_value = value;
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(kind, root, vlen + 1);
+	dtd->dtd_data.ctt_info = LCTF_TYPE_INFO(fp, kind, root, vlen + 1);
 	ctf_list_append(&dtd->dtd_u.dtu_members, dmd);
 
 	fp->ctf_dtstrlen += strlen(s) + 1;
@@ -1462,14 +1570,14 @@ ctf_add_member(ctf_file_t *fp, ctf_id_t souid, const char *name, ctf_id_t type,
 	if (dtd == NULL)
 		return (ctf_set_errno(fp, ECTF_BADID));
 
-	kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
-	root = CTF_INFO_ISROOT(dtd->dtd_data.ctt_info);
-	vlen = CTF_INFO_VLEN(dtd->dtd_data.ctt_info);
+	kind = LCTF_INFO_KIND(fp, dtd->dtd_data.ctt_info);
+	root = LCTF_INFO_ROOT(fp, dtd->dtd_data.ctt_info);
+	vlen = LCTF_INFO_VLEN(fp, dtd->dtd_data.ctt_info);
 
 	if (kind != CTF_K_STRUCT && kind != CTF_K_UNION)
 		return (ctf_set_errno(fp, ECTF_NOTSOU));
 
-	if (vlen == CTF_MAX_VLEN)
+	if (vlen >= LCTF_MAX_VLEN(fp))
 		return (ctf_set_errno(fp, ECTF_DTFULL));
 
 	/*
@@ -1577,7 +1685,7 @@ ctf_add_member(ctf_file_t *fp, ctf_id_t souid, const char *name, ctf_id_t type,
 
 	ctf_set_ctt_size(&dtd->dtd_data, ssize);
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(kind, root, vlen + 1);
+	dtd->dtd_data.ctt_info = CTF_V3_TYPE_INFO(kind, root, vlen + 1);
 	ctf_list_append(&dtd->dtd_u.dtu_members, dmd);
 
 	if (s != NULL)
@@ -1645,17 +1753,6 @@ enumadd(const char *name, int value, void *arg)
 	    name, value) == CTF_ERR);
 }
 
-/*ARGSUSED*/
-static int
-membcmp(const char *name, ctf_id_t type, ulong_t offset, void *arg)
-{
-	ctf_bundle_t *ctb = arg;
-	ctf_membinfo_t ctm;
-
-	return (ctf_member_info(ctb->ctb_file, ctb->ctb_type,
-	    name, &ctm) == CTF_ERR || ctm.ctm_offset != offset);
-}
-
 static int
 membadd(const char *name, ctf_id_t type, ulong_t offset, void *arg)
 {
@@ -1692,6 +1789,61 @@ membadd(const char *name, ctf_id_t type, ulong_t offset, void *arg)
 	return (0);
 }
 
+static long
+soucmp(ctf_file_t *src_fp, ctf_id_t src_type, ctf_file_t *dst_fp,
+    ctf_id_t dst_type)
+{
+	const void *src_tp, *dst_tp;
+	const char *src_name, *dst_name;
+	ssize_t src_sz, dst_sz, src_inc, dst_inc;
+	uint_t dst_kind, dst_vlen, src_kind, src_vlen, n;
+
+	if ((src_type = ctf_type_resolve(src_fp, src_type)) == CTF_ERR)
+		return (CTF_ERR);
+	if ((dst_type = ctf_type_resolve(dst_fp, dst_type)) == CTF_ERR)
+		return (CTF_ERR);
+
+	if ((src_tp = ctf_lookup_by_id(&src_fp, src_type)) == NULL)
+		return (CTF_ERR);
+	if ((dst_tp = ctf_lookup_by_id(&dst_fp, dst_type)) == NULL)
+		return (CTF_ERR);
+
+	ctf_get_ctt_info(src_fp, src_tp, &src_kind, &src_vlen, NULL);
+	ctf_get_ctt_info(dst_fp, dst_tp, &dst_kind, &dst_vlen, NULL);
+
+	if (src_kind != dst_kind)
+		return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
+	if (src_kind != CTF_K_STRUCT && src_kind != CTF_K_UNION)
+		return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
+	if (src_vlen != dst_vlen)
+		return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
+
+	(void) ctf_get_ctt_size(src_fp, src_tp, &src_sz, &src_inc);
+	(void) ctf_get_ctt_size(dst_fp, dst_tp, &dst_sz, &dst_inc);
+	if (src_sz != dst_sz)
+		return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
+
+	const char *src_mp, *dst_mp;
+	ulong_t src_offset, dst_offset;
+
+	src_mp = (const char *)src_tp + src_inc;
+	dst_mp = (const char *)dst_tp + dst_inc;
+	for (n = src_vlen; n != 0;
+	    n--, src_mp += src_inc, dst_mp += dst_inc) {
+		ctf_get_ctm_info(src_fp, src_mp, src_sz, &src_inc, NULL,
+		    &src_offset, &src_name);
+		ctf_get_ctm_info(dst_fp, dst_mp, dst_sz, &dst_inc, NULL,
+		    &dst_offset, &dst_name);
+
+		if (src_offset != dst_offset)
+			return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
+		if (strcmp(src_name, dst_name) != 0)
+			return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
+	}
+
+	return (0);
+}
+
 /*
  * The ctf_add_type routine is used to copy a type from a source CTF container
  * to a dynamic destination container.  This routine operates recursively by
@@ -1705,12 +1857,12 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 	ctf_id_t dst_type = CTF_ERR;
 	uint_t dst_kind = CTF_K_UNKNOWN;
 
-	const ctf_type_t *tp;
+	const void *tp;
 	const char *name;
-	uint_t kind, flag, vlen;
+	uint_t type, kind, flag, vlen;
 
 	ctf_bundle_t src, dst;
-	ctf_encoding_t src_en, dst_en;
+	ctf_encoding_t src_en, main_en, dst_en;
 	ctf_arinfo_t src_ar, dst_ar;
 
 	ctf_dtdef_t *dtd;
@@ -1728,10 +1880,9 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 	if ((tp = ctf_lookup_by_id(&src_fp, src_type)) == NULL)
 		return (ctf_set_errno(dst_fp, ctf_errno(src_fp)));
 
-	name = ctf_strptr(src_fp, tp->ctt_name);
-	kind = LCTF_INFO_KIND(src_fp, tp->ctt_info);
-	flag = LCTF_INFO_ROOT(src_fp, tp->ctt_info);
-	vlen = LCTF_INFO_VLEN(src_fp, tp->ctt_info);
+	name = ctf_type_rname(src_fp, tp);
+
+	ctf_get_ctt_info(src_fp, tp, &kind, &vlen, &flag);
 
 	switch (kind) {
 	case CTF_K_STRUCT:
@@ -1779,9 +1930,10 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 	 */
 	if (dst_type == CTF_ERR && name[0] != '\0') {
 		for (dtd = ctf_list_prev(&dst_fp->ctf_dtdefs); dtd != NULL &&
-		    dtd->dtd_type > dst_fp->ctf_dtoldid;
+		    LCTF_TYPE_TO_INDEX(dst_fp, dtd->dtd_type) >
+		    dst_fp->ctf_dtoldid;
 		    dtd = ctf_list_prev(dtd)) {
-			if (CTF_INFO_KIND(dtd->dtd_data.ctt_info) == kind &&
+			if (CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info) == kind &&
 			    dtd->dtd_name != NULL &&
 			    strcmp(dtd->dtd_name, name) == 0)
 				return (dtd->dtd_type);
@@ -1808,11 +1960,32 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 		if (ctf_type_encoding(src_fp, src_type, &src_en) != 0)
 			return (ctf_set_errno(dst_fp, ctf_errno(src_fp)));
 
+		/*
+		 * This could be a bitfield, and the CTF library assumes
+		 * intrinsics will appear before bitfields. Therefore,
+		 * try to copy over the intrinsic prior to copying the
+		 * bitfield.
+		 */
+		if (dst_type == CTF_ERR && name[0] != '\0' &&
+		    (hep = ctf_hash_lookup(&src_fp->ctf_names, src_fp, name,
+		    strlen(name))) != NULL &&
+		    src_type != (ctf_id_t)hep->h_type) {
+			if (ctf_type_encoding(src_fp, (ctf_id_t)hep->h_type,
+			    &main_en) != 0) {
+				return (ctf_set_errno(dst_fp,
+				    ctf_errno(src_fp)));
+			}
+			if (memcmp(&src_en, &main_en, sizeof (ctf_encoding_t)) &&
+			    ctf_add_type(dst_fp, src_fp,
+			    (ctf_id_t)hep->h_type) == CTF_ERR)
+				return (CTF_ERR); /* errno is set for us */
+		}
+
 		if (dst_type != CTF_ERR) {
 			if (ctf_type_encoding(dst_fp, dst_type, &dst_en) != 0)
 				return (CTF_ERR); /* errno is set for us */
 
-			if (bcmp(&src_en, &dst_en, sizeof (ctf_encoding_t)))
+			if (memcmp(&src_en, &dst_en, sizeof (ctf_encoding_t)))
 				return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
 
 		} else if (kind == CTF_K_INTEGER) {
@@ -1852,14 +2025,15 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 			if (ctf_array_info(dst_fp, dst_type, &dst_ar) != 0)
 				return (CTF_ERR); /* errno is set for us */
 
-			if (bcmp(&src_ar, &dst_ar, sizeof (ctf_arinfo_t)))
+			if (memcmp(&src_ar, &dst_ar, sizeof (ctf_arinfo_t)))
 				return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
 		} else
 			dst_type = ctf_add_array(dst_fp, flag, &src_ar);
 		break;
 
 	case CTF_K_FUNCTION:
-		ctc.ctc_return = ctf_add_type(dst_fp, src_fp, tp->ctt_type);
+		ctf_get_ctt_index(src_fp, tp, NULL, &type, NULL);
+		ctc.ctc_return = ctf_add_type(dst_fp, src_fp, type);
 		ctc.ctc_argc = 0;
 		ctc.ctc_flags = 0;
 
@@ -1874,23 +2048,15 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 		ctf_dmdef_t *dmd;
 		int errs = 0;
 
-		/*
-		 * Technically to match a struct or union we need to check both
-		 * ways (src members vs. dst, dst members vs. src) but we make
-		 * this more optimal by only checking src vs. dst and comparing
-		 * the total size of the structure (which we must do anyway)
-		 * which covers the possibility of dst members not in src.
-		 * This optimization can be defeated for unions, but is so
-		 * pathological as to render it irrelevant for our purposes.
-		 */
 		if (dst_type != CTF_ERR && dst_kind != CTF_K_FORWARD) {
-			if (ctf_type_size(src_fp, src_type) !=
-			    ctf_type_size(dst_fp, dst_type))
-				return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
-
-			if (ctf_member_iter(src_fp, src_type, membcmp, &dst))
-				return (ctf_set_errno(dst_fp, ECTF_CONFLICT));
-
+			/*
+			 * Compare the sizes and fields of the two types.
+			 * The field comparisons only check the names and
+			 * offsets, so this is not perfect but is good enough
+			 * for scenarios that we care about.
+			 */
+			if (soucmp(src_fp, src_type, dst_fp, dst_type) != 0)
+				return (CTF_ERR); /* errno is set for us */
 			break;
 		}
 
@@ -1912,7 +2078,7 @@ ctf_add_type(ctf_file_t *dst_fp, ctf_file_t *src_fp, ctf_id_t src_type)
 		ctf_set_ctt_size(&dtd->dtd_data,
 		    ctf_type_size(src_fp, src_type));
 
-		dtd->dtd_data.ctt_info = CTF_TYPE_INFO(kind, flag, vlen);
+		dtd->dtd_data.ctt_info = CTF_V3_TYPE_INFO(kind, flag, vlen);
 
 		/*
 		 * Make a final pass through the members changing each dmd_type
@@ -2134,7 +2300,7 @@ ctf_add_label(ctf_file_t *fp, const char *name, ctf_id_t type, uint_t position)
 		return (CTF_ERR); /* errno is set for us */
 
 	if (type != 0 && (fp->ctf_flags & LCTF_CHILD) &&
-	    CTF_TYPE_ISPARENT(type))
+	    LCTF_TYPE_ISPARENT(fp, type))
 		return (ctf_set_errno(fp, ECTF_NOPARENT));
 
 	if (ctf_dld_lookup(fp, name) != NULL)
@@ -2176,12 +2342,12 @@ ctf_set_size(ctf_file_t *fp, ctf_id_t id, const ulong_t newsz)
 	if (dtd == NULL)
 		return (ctf_set_errno(fp, ECTF_BADID));
 
-	kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
+	kind = CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info);
 
 	if (kind != CTF_K_STRUCT && kind != CTF_K_UNION)
 		return (ctf_set_errno(fp, ECTF_NOTSOU));
 
-	if ((oldsz = dtd->dtd_data.ctt_size) == CTF_LSIZE_SENT)
+	if ((oldsz = dtd->dtd_data.ctt_size) == CTF_V3_LSIZE_SENT)
 		oldsz = CTF_TYPE_LSIZE(&dtd->dtd_data);
 
 	if (newsz < oldsz)
@@ -2205,9 +2371,9 @@ ctf_set_root(ctf_file_t *fp, ctf_id_t id, const boolean_t vis)
 	if (dtd == NULL)
 		return (ctf_set_errno(fp, ECTF_BADID));
 
-	kind = CTF_INFO_KIND(dtd->dtd_data.ctt_info);
-	vlen = CTF_INFO_VLEN(dtd->dtd_data.ctt_info);
+	kind = CTF_V3_INFO_KIND(dtd->dtd_data.ctt_info);
+	vlen = CTF_V3_INFO_VLEN(dtd->dtd_data.ctt_info);
 
-	dtd->dtd_data.ctt_info = CTF_TYPE_INFO(kind, vis, vlen);
+	dtd->dtd_data.ctt_info = CTF_V3_TYPE_INFO(kind, vis, vlen);
 	return (0);
 }

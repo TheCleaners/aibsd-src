@@ -179,7 +179,7 @@ static int
 ctf_merge_add_number(ctf_merge_types_t *cmp, ctf_id_t id)
 {
 	int ret, flags;
-	const ctf_type_t *tp;
+	const void *tp;
 	const char *name;
 	ctf_encoding_t en;
 
@@ -187,8 +187,8 @@ ctf_merge_add_number(ctf_merge_types_t *cmp, ctf_id_t id)
 		return (CTF_ERR);
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	name = ctf_strraw(cmp->cm_src, tp->ctt_name);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	name = ctf_strraw(cmp->cm_src, ctf_tp_name(cmp->cm_src, tp));
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -208,14 +208,14 @@ static int
 ctf_merge_add_array(ctf_merge_types_t *cmp, ctf_id_t id)
 {
 	int ret, flags;
-	const ctf_type_t *tp;
+	const void *tp;
 	ctf_arinfo_t ar;
 
 	if (ctf_array_info(cmp->cm_src, id, &ar) == CTF_ERR)
 		return (CTF_ERR);
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -250,13 +250,13 @@ static int
 ctf_merge_add_reftype(ctf_merge_types_t *cmp, ctf_id_t id)
 {
 	int ret, flags;
-	const ctf_type_t *tp;
+	const void *tp;
 	ctf_id_t reftype;
 	const char *name;
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	name = ctf_strraw(cmp->cm_src, tp->ctt_name);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	name = ctf_strraw(cmp->cm_src, ctf_tp_name(cmp->cm_src, tp));
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -287,13 +287,13 @@ static int
 ctf_merge_add_typedef(ctf_merge_types_t *cmp, ctf_id_t id)
 {
 	int ret, flags;
-	const ctf_type_t *tp;
+	const void *tp;
 	const char *name;
 	ctf_id_t reftype;
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	name = ctf_strraw(cmp->cm_src, tp->ctt_name);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	name = ctf_strraw(cmp->cm_src, ctf_tp_name(cmp->cm_src, tp));
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -337,19 +337,19 @@ static int
 ctf_merge_add_enum(ctf_merge_types_t *cmp, ctf_id_t id)
 {
 	int flags;
-	const ctf_type_t *tp;
+	const void *tp;
 	const char *name;
 	ctf_id_t enumid;
 	ctf_merge_enum_t cme;
 	size_t size;
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
 
-	name = ctf_strraw(cmp->cm_src, tp->ctt_name);
+	name = ctf_strraw(cmp->cm_src, ctf_tp_name(cmp->cm_src, tp));
 	size = ctf_get_ctt_size(cmp->cm_src, tp, NULL, NULL);
 
 	enumid = ctf_add_enum(cmp->cm_out, flags, name, size);
@@ -371,12 +371,12 @@ static int
 ctf_merge_add_func(ctf_merge_types_t *cmp, ctf_id_t id)
 {
 	int ret, flags, i;
-	const ctf_type_t *tp;
+	const void *tp;
 	ctf_funcinfo_t ctc;
 	ctf_id_t *argv;
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -425,12 +425,12 @@ static int
 ctf_merge_add_forward(ctf_merge_types_t *cmp, ctf_id_t id, uint_t kind)
 {
 	int ret, flags;
-	const ctf_type_t *tp;
+	const void *tp;
 	const char *name;
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	name = ctf_strraw(cmp->cm_src, tp->ctt_name);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	name = ctf_strraw(cmp->cm_src, ctf_tp_name(cmp->cm_src, tp));
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -471,13 +471,13 @@ static int
 ctf_merge_add_sou(ctf_merge_types_t *cmp, ctf_id_t id, boolean_t forward)
 {
 	int flags, kind;
-	const ctf_type_t *tp;
+	const void *tp;
 	const char *name;
 	ctf_id_t suid;
 
 	tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
-	name = ctf_strraw(cmp->cm_src, tp->ctt_name);
-	if (CTF_INFO_ISROOT(tp->ctt_info) != 0)
+	name = ctf_strraw(cmp->cm_src, ctf_tp_name(cmp->cm_src, tp));
+	if (LCTF_INFO_ROOT(cmp->cm_src, ctf_tp_info(cmp->cm_src, tp)) != 0)
 		flags = CTF_ADD_ROOT;
 	else
 		flags = CTF_ADD_NONROOT;
@@ -559,7 +559,7 @@ ctf_merge_add_type(ctf_merge_types_t *cmp, ctf_id_t id)
 		ret = ctf_merge_add_func(cmp, id);
 		break;
 	case CTF_K_FORWARD: {
-		const ctf_type_t *tp;
+		const void *tp;
 		uint_t kind;
 
 		tp = LCTF_INDEX_TO_TYPEPTR(cmp->cm_src, id);
@@ -572,7 +572,7 @@ ctf_merge_add_type(ctf_merge_types_t *cmp, ctf_id_t id)
 		 * ctf_bufopen().
 		 */
 
-		kind = tp->ctt_type;
+		kind = ctf_tp_type(cmp->cm_src, tp);
 		if (kind == CTF_K_UNKNOWN || kind >= CTF_K_MAX)
 			kind = CTF_K_STRUCT;
 
@@ -1141,7 +1141,7 @@ ctf_merge_add_symbol(const Elf64_Sym *symp, ulong_t idx, const char *file,
 {
 	ctf_merge_input_t *cmi = arg;
 	ctf_file_t *fp = cmi->cmi_input;
-	ushort_t *data, funcbase;
+	uint_t off, data, funcbase;
 	uint_t type;
 	ctf_funcinfo_t fi;
 
@@ -1150,34 +1150,35 @@ ctf_merge_add_symbol(const Elf64_Sym *symp, ulong_t idx, const char *file,
 	 * type information for this entry or no translation, then we
 	 * will find the value zero. This indicates no type ID for
 	 * objects and encodes unknown information for functions.
+	 * Entries are one type id wide (ctf_get_id()).
 	 */
 	if (fp->ctf_sxlate[idx] == -1u)
 		return (0);
-	data = (ushort_t *)((uintptr_t)fp->ctf_buf + fp->ctf_sxlate[idx]);
-	if (*data == 0)
+	off = fp->ctf_sxlate[idx];
+	data = ctf_get_id(fp, off, 0);
+	if (data == 0)
 		return (0);
 
 	type = ELF64_ST_TYPE(symp->st_info);
 
 	switch (type) {
 	case STT_FUNC:
-		funcbase = *data;
+		funcbase = data;
 		if (LCTF_INFO_KIND(fp, funcbase) != CTF_K_FUNCTION)
 			return (0);
-		data++;
-		fi.ctc_return = *data;
-		data++;
+		fi.ctc_return = ctf_get_id(fp, off, 1);
 		fi.ctc_argc = LCTF_INFO_VLEN(fp, funcbase);
 		fi.ctc_flags = 0;
 
-		if (fi.ctc_argc != 0 && data[fi.ctc_argc - 1] == 0) {
+		if (fi.ctc_argc != 0 &&
+		    ctf_get_id(fp, off, 2 + fi.ctc_argc - 1) == 0) {
 			fi.ctc_flags |= CTF_FUNC_VARARG;
 			fi.ctc_argc--;
 		}
 		return (ctf_merge_add_function(cmi, &fi, idx, file, name,
 		    symp));
 	case STT_OBJECT:
-		return (ctf_merge_add_object(cmi, *data, idx, file, name,
+		return (ctf_merge_add_object(cmi, data, idx, file, name,
 		    symp));
 	default:
 		return (0);
@@ -1521,7 +1522,7 @@ ctf_merge_merge(ctf_merge_t *cmh, ctf_file_t **outp)
 
 	ltype = out->ctf_typemax;
 	if ((out->ctf_flags & LCTF_CHILD) && ltype != 0)
-		ltype += CTF_CHILD_START;
+		ltype = LCTF_INDEX_TO_TYPE(out, ltype, 1);
 	ctf_dprintf("trying to add the label\n");
 	if (cmh->cmh_label != NULL &&
 	    ctf_add_label(out, cmh->cmh_label, ltype, 0) != 0) {

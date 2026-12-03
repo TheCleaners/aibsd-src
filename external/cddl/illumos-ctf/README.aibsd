@@ -13,6 +13,14 @@ usr/src, at commit 478432b (2026-12-01):
 	test/util-tests/tests/ctf
 	OPENSOLARIS.LICENSE
 
-License: CDDL 1.0 (dist/OPENSOLARIS.LICENSE).  Local changes are made
+License: CDDL 1.0 (dist/OPENSOLARIS.LICENSE), except
+dist/uts/common/sys/ctf.h, which since the version 3 change below is
+FreeBSD's (ISC, from OpenBSD; the licence is in the file).
+
+illumos writes CTF version 2 (16-bit type ids, 1023 members); the
+kernel, modules and libdtrace here use version 3.  The local version 3
+change follows FreeBSD's (as applied to NetBSD's libctf in 2025): the
+library reads versions 2 and 3, and a writable container, and so
+everything ctfconvert and ctfmerge write, is version 3.  Local changes are made
 in place as separate commits on top of the import, each saying why;
 `git log -- dist` lists them.

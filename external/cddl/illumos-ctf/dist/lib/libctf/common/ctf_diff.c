@@ -95,7 +95,41 @@ struct ctf_diff {
 	boolean_t cds_ovalid;
 };
 
-#define	TINDEX(tid) (tid - 1)
+/*
+ * The forward and reverse maps have one slot per type a container can
+ * name: a child's parent types first (as many as its imported parent
+ * has), then its own.  Type ids can't index them directly: a version 3
+ * child's ids start at 2^31.
+ */
+static size_t
+ctf_diff_nslots(const ctf_file_t *fp)
+{
+	size_t n = fp->ctf_typemax;
+
+	if ((fp->ctf_flags & LCTF_CHILD) && fp->ctf_parent != NULL)
+		n += fp->ctf_parent->ctf_typemax;
+	return (n);
+}
+
+static size_t
+ctf_diff_slot(const ctf_file_t *fp, ctf_id_t tid)
+{
+	size_t idx = LCTF_TYPE_TO_INDEX(fp, tid);
+
+	VERIFY(idx > 0);
+	if ((fp->ctf_flags & LCTF_CHILD) && LCTF_TYPE_ISCHILD(fp, tid)) {
+		if (fp->ctf_parent != NULL)
+			idx += fp->ctf_parent->ctf_typemax;
+	} else if (fp->ctf_flags & LCTF_CHILD) {
+		VERIFY(fp->ctf_parent != NULL &&
+		    idx <= fp->ctf_parent->ctf_typemax);
+	}
+	VERIFY(idx <= ctf_diff_nslots(fp));
+	return (idx - 1);
+}
+
+#define	FINDEX(cds, tid)	ctf_diff_slot((cds)->cds_ifp, (tid))
+#define	RINDEX(cds, tid)	ctf_diff_slot((cds)->cds_ofp, (tid))
 
 /*
  * Team Diff
@@ -107,7 +141,7 @@ static int
 ctf_diff_name(ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp, ctf_id_t oid)
 {
 	const char *iname, *oname;
-	const ctf_type_t *itp, *otp;
+	const void *itp, *otp;
 
 	if ((itp = ctf_lookup_by_id(&ifp, iid)) == NULL)
 		return (CTF_ERR);
@@ -115,8 +149,8 @@ ctf_diff_name(ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp, ctf_id_t oid)
 	if ((otp = ctf_lookup_by_id(&ofp, oid)) == NULL)
 		return (ctf_set_errno(ifp, iid));
 
-	iname = ctf_strptr(ifp, itp->ctt_name);
-	oname = ctf_strptr(ofp, otp->ctt_name);
+	iname = ctf_strptr(ifp, ctf_tp_name(ifp, itp));
+	oname = ctf_strptr(ofp, ctf_tp_name(ofp, otp));
 
 	if ((iname == NULL || oname == NULL) && (iname != oname))
 		return (B_TRUE);
@@ -317,10 +351,10 @@ ctf_diff_struct(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
     ctf_id_t oid)
 {
 	ctf_file_t *oifp;
-	const ctf_type_t *itp, *otp;
+	const void *itp, *otp;
 	ssize_t isize, iincr, osize, oincr;
-	const ctf_member_t *imp, *omp;
-	const ctf_lmember_t *ilmp, *olmp;
+	const char *imp, *omp;
+	uint_t ivlen, ovlen;
 	int n;
 	ctf_diff_guess_t *cdg;
 
@@ -335,28 +369,16 @@ ctf_diff_struct(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 	if (ctf_type_size(ifp, iid) != ctf_type_size(ofp, oid))
 		return (B_TRUE);
 
-	if (LCTF_INFO_VLEN(ifp, itp->ctt_info) !=
-	    LCTF_INFO_VLEN(ofp, otp->ctt_info))
+	ctf_get_ctt_info(ifp, itp, NULL, &ivlen, NULL);
+	ctf_get_ctt_info(ofp, otp, NULL, &ovlen, NULL);
+	if (ivlen != ovlen)
 		return (B_TRUE);
 
 	(void) ctf_get_ctt_size(ifp, itp, &isize, &iincr);
 	(void) ctf_get_ctt_size(ofp, otp, &osize, &oincr);
 
-	if (ifp->ctf_version == CTF_VERSION_1 || isize < CTF_LSTRUCT_THRESH) {
-		imp = (const ctf_member_t *)((uintptr_t)itp + iincr);
-		ilmp = NULL;
-	} else {
-		imp = NULL;
-		ilmp = (const ctf_lmember_t *)((uintptr_t)itp + iincr);
-	}
-
-	if (ofp->ctf_version == CTF_VERSION_1 || osize < CTF_LSTRUCT_THRESH) {
-		omp = (const ctf_member_t *)((uintptr_t)otp + oincr);
-		olmp = NULL;
-	} else {
-		omp = NULL;
-		olmp = (const ctf_lmember_t *)((uintptr_t)otp + oincr);
-	}
+	imp = (const char *)itp + iincr;
+	omp = (const char *)otp + oincr;
 
 	/*
 	 * Insert our assumption that they're equal for the moment.
@@ -368,34 +390,24 @@ ctf_diff_struct(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 	cdg->cdg_oid = oid;
 	cdg->cdg_next = cds->cds_guess;
 	cds->cds_guess = cdg;
-	cds->cds_forward[TINDEX(iid)] = oid;
-	cds->cds_reverse[TINDEX(oid)] = iid;
+	cds->cds_forward[FINDEX(cds, iid)] = oid;
+	cds->cds_reverse[RINDEX(cds, oid)] = iid;
 
-	for (n = LCTF_INFO_VLEN(ifp, itp->ctt_info); n != 0; n--) {
+	/* Members are decoded in each container's version. */
+	for (n = ivlen; n != 0; n--, imp += iincr, omp += oincr) {
 		const char *iname, *oname;
 		ulong_t ioff, ooff;
-		ctf_id_t itype, otype;
+		uint_t itype, otype;
 		int ret;
 
-		if (imp != NULL) {
-			iname = ctf_strptr(ifp, imp->ctm_name);
-			ioff = imp->ctm_offset;
-			itype = imp->ctm_type;
-		} else {
-			iname = ctf_strptr(ifp, ilmp->ctlm_name);
-			ioff = CTF_LMEM_OFFSET(ilmp);
-			itype = ilmp->ctlm_type;
-		}
-
-		if (omp != NULL) {
-			oname = ctf_strptr(ofp, omp->ctm_name);
-			ooff = omp->ctm_offset;
-			otype = omp->ctm_type;
-		} else {
-			oname = ctf_strptr(ofp, olmp->ctlm_name);
-			ooff = CTF_LMEM_OFFSET(olmp);
-			otype = olmp->ctlm_type;
-		}
+		ctf_get_ctm_info(ifp, imp, isize, &iincr, &itype, &ioff,
+		    &iname);
+		ctf_get_ctm_info(ofp, omp, osize, &oincr, &otype, &ooff,
+		    &oname);
+		if (iname == NULL)
+			iname = "(?)";
+		if (oname == NULL)
+			oname = "(?)";
 
 		if (ioff != ooff) {
 			return (B_TRUE);
@@ -407,16 +419,6 @@ ctf_diff_struct(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 		if (ret != B_FALSE) {
 			return (ret);
 		}
-
-		/* Advance our pointers */
-		if (imp != NULL)
-			imp++;
-		if (ilmp != NULL)
-			ilmp++;
-		if (omp != NULL)
-			omp++;
-		if (olmp != NULL)
-			olmp++;
 	}
 
 	return (B_FALSE);
@@ -509,7 +511,7 @@ ctf_diff_union(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
     ctf_id_t oid)
 {
 	ctf_file_t *oifp;
-	const ctf_type_t *itp, *otp;
+	const void *itp, *otp;
 	ctf_diff_union_fp_t cduf;
 	ctf_diff_guess_t *cdg;
 	int ret;
@@ -520,8 +522,8 @@ ctf_diff_union(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 	if ((otp = ctf_lookup_by_id(&ofp, oid)) == NULL)
 		return (ctf_set_errno(oifp, ctf_errno(ofp)));
 
-	if (LCTF_INFO_VLEN(ifp, itp->ctt_info) !=
-	    LCTF_INFO_VLEN(ofp, otp->ctt_info))
+	if (LCTF_INFO_VLEN(ifp, ctf_tp_info(ifp, itp)) !=
+	    LCTF_INFO_VLEN(ofp, ctf_tp_info(ofp, otp)))
 		return (B_TRUE);
 
 	cdg = ctf_alloc(sizeof (ctf_diff_guess_t));
@@ -531,8 +533,8 @@ ctf_diff_union(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 	cdg->cdg_oid = oid;
 	cdg->cdg_next = cds->cds_guess;
 	cds->cds_guess = cdg;
-	cds->cds_forward[TINDEX(iid)] = oid;
-	cds->cds_reverse[TINDEX(oid)] = iid;
+	cds->cds_forward[FINDEX(cds, iid)] = oid;
+	cds->cds_reverse[RINDEX(cds, oid)] = iid;
 
 	cduf.cduf_cds = cds;
 	cduf.cduf_curfp = ifp;
@@ -554,7 +556,7 @@ static int
 ctf_diff_enum(ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp, ctf_id_t oid)
 {
 	ctf_file_t *oifp;
-	const ctf_type_t *itp, *otp;
+	const void *itp, *otp;
 	ssize_t iincr, oincr;
 	const ctf_enum_t *iep, *oep;
 	int n;
@@ -565,8 +567,8 @@ ctf_diff_enum(ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp, ctf_id_t oid)
 	if ((otp = ctf_lookup_by_id(&ofp, oid)) == NULL)
 		return (ctf_set_errno(oifp, ctf_errno(ofp)));
 
-	if (LCTF_INFO_VLEN(ifp, itp->ctt_info) !=
-	    LCTF_INFO_VLEN(ofp, otp->ctt_info))
+	if (LCTF_INFO_VLEN(ifp, ctf_tp_info(ifp, itp)) !=
+	    LCTF_INFO_VLEN(ofp, ctf_tp_info(ofp, otp)))
 		return (B_TRUE);
 
 	(void) ctf_get_ctt_size(ifp, itp, NULL, &iincr);
@@ -574,7 +576,7 @@ ctf_diff_enum(ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp, ctf_id_t oid)
 	iep = (const ctf_enum_t *)((uintptr_t)itp + iincr);
 	oep = (const ctf_enum_t *)((uintptr_t)otp + oincr);
 
-	for (n = LCTF_INFO_VLEN(ifp, itp->ctt_info); n != 0;
+	for (n = LCTF_INFO_VLEN(ifp, ctf_tp_info(ifp, itp)); n != 0;
 	    n--, iep++, oep++) {
 		if (strcmp(ctf_strptr(ifp, iep->cte_name),
 		    ctf_strptr(ofp, oep->cte_name)) != 0)
@@ -628,14 +630,14 @@ ctf_diff_type(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 	 * reference or forward negative table. Also double check the reverse
 	 * table.
 	 */
-	if (cds->cds_forward[TINDEX(iid)] == oid)
+	if (cds->cds_forward[FINDEX(cds, iid)] == oid)
 		return (B_FALSE);
-	if (cds->cds_forward[TINDEX(iid)] != 0)
+	if (cds->cds_forward[FINDEX(cds, iid)] != 0)
 		return (B_TRUE);
-	if (cds->cds_reverse[TINDEX(oid)] == iid)
+	if (cds->cds_reverse[RINDEX(cds, oid)] == iid)
 		return (B_FALSE);
 	if ((cds->cds_flags & CTF_DIFF_F_IGNORE_INTNAMES) == 0 &&
-	    cds->cds_reverse[TINDEX(oid)] != 0)
+	    cds->cds_reverse[RINDEX(cds, oid)] != 0)
 		return (B_TRUE);
 
 	ikind = ctf_type_kind(ifp, iid);
@@ -712,22 +714,17 @@ ctf_diff_type(ctf_diff_t *cds, ctf_file_t *ifp, ctf_id_t iid, ctf_file_t *ofp,
 static int
 ctf_diff_pass1(ctf_diff_t *cds, boolean_t self)
 {
-	int i, j, diff;
-	int istart, iend, jstart, jend;
+	ctf_id_t i, j;
+	int diff;
+	ctf_id_t istart, iend, jstart, jend;
 
-	istart = 1;
-	iend = cds->cds_ifp->ctf_typemax;
-	if (cds->cds_ifp->ctf_flags & LCTF_CHILD) {
-		istart += CTF_CHILD_START;
-		iend += CTF_CHILD_START;
-	}
+	istart = LCTF_INDEX_TO_TYPE(cds->cds_ifp, 1,
+	    (cds->cds_ifp->ctf_flags & LCTF_CHILD) != 0);
+	iend = istart + cds->cds_ifp->ctf_typemax - 1;
 
-	jstart = 1;
-	jend = cds->cds_ofp->ctf_typemax;
-	if (cds->cds_ofp->ctf_flags & LCTF_CHILD) {
-		jstart += CTF_CHILD_START;
-		jend += CTF_CHILD_START;
-	}
+	jstart = LCTF_INDEX_TO_TYPE(cds->cds_ofp, 1,
+	    (cds->cds_ofp->ctf_flags & LCTF_CHILD) != 0);
+	jend = jstart + cds->cds_ofp->ctf_typemax - 1;
 
 	for (i = istart; i <= iend; i++) {
 		diff = B_TRUE;
@@ -756,9 +753,9 @@ ctf_diff_pass1(ctf_diff_t *cds, boolean_t self)
 			cds->cds_guess = NULL;
 			while (cdg != NULL) {
 				if (diff == B_TRUE) {
-					cds->cds_forward[TINDEX(cdg->cdg_iid)] =
+					cds->cds_forward[FINDEX(cds, cdg->cdg_iid)] =
 					    0;
-					cds->cds_reverse[TINDEX(cdg->cdg_oid)] =
+					cds->cds_reverse[RINDEX(cds, cdg->cdg_oid)] =
 					    0;
 				}
 				tofree = cdg;
@@ -768,16 +765,16 @@ ctf_diff_pass1(ctf_diff_t *cds, boolean_t self)
 
 			/* Found a hit, update the tables */
 			if (diff == B_FALSE) {
-				cds->cds_forward[TINDEX(i)] = j;
-				if (cds->cds_reverse[TINDEX(j)] == 0)
-					cds->cds_reverse[TINDEX(j)] = i;
+				cds->cds_forward[FINDEX(cds, i)] = j;
+				if (cds->cds_reverse[RINDEX(cds, j)] == 0)
+					cds->cds_reverse[RINDEX(cds, j)] = i;
 				break;
 			}
 		}
 
 		/* Call the callback at this point */
 		if (diff == B_TRUE) {
-			cds->cds_forward[TINDEX(i)] = CTF_ERR;
+			cds->cds_forward[FINDEX(cds, i)] = CTF_ERR;
 			cds->cds_func(cds->cds_ifp, i, B_FALSE, NULL, CTF_ERR,
 			    cds->cds_arg);
 		} else {
@@ -796,17 +793,14 @@ ctf_diff_pass1(ctf_diff_t *cds, boolean_t self)
 static int
 ctf_diff_pass2(ctf_diff_t *cds)
 {
-	int i, start, end;
+	ctf_id_t i, start, end;
 
-	start = 0x1;
-	end = cds->cds_ofp->ctf_typemax;
-	if (cds->cds_ofp->ctf_flags & LCTF_CHILD) {
-		start += CTF_CHILD_START;
-		end += CTF_CHILD_START;
-	}
+	start = LCTF_INDEX_TO_TYPE(cds->cds_ofp, 1,
+	    (cds->cds_ofp->ctf_flags & LCTF_CHILD) != 0);
+	end = start + cds->cds_ofp->ctf_typemax - 1;
 
 	for (i = start; i <= end; i++) {
-		if (cds->cds_reverse[TINDEX(i)] != 0)
+		if (cds->cds_reverse[RINDEX(cds, i)] != 0)
 			continue;
 		cds->cds_func(cds->cds_ofp, i, B_FALSE, NULL, CTF_ERR,
 		    cds->cds_arg);
@@ -829,12 +823,8 @@ ctf_diff_init(ctf_file_t *ifp, ctf_file_t *ofp, ctf_diff_t **cdsp)
 	cds->cds_ifp = ifp;
 	cds->cds_ofp = ofp;
 
-	fsize = sizeof (ctf_id_t) * ifp->ctf_typemax;
-	rsize = sizeof (ctf_id_t) * ofp->ctf_typemax;
-	if (ifp->ctf_flags & LCTF_CHILD)
-		fsize += CTF_CHILD_START * sizeof (ctf_id_t);
-	if (ofp->ctf_flags & LCTF_CHILD)
-		rsize += CTF_CHILD_START * sizeof (ctf_id_t);
+	fsize = sizeof (ctf_id_t) * ctf_diff_nslots(ifp);
+	rsize = sizeof (ctf_id_t) * ctf_diff_nslots(ofp);
 
 	cds->cds_forward = ctf_alloc(fsize);
 	if (cds->cds_forward == NULL) {
@@ -901,20 +891,12 @@ void
 ctf_diff_fini(ctf_diff_t *cds)
 {
 	ctf_diff_guess_t *cdg;
-	size_t fsize, rsize;
 
 	if (cds == NULL)
 		return;
 
 	cds->cds_ifp->ctf_refcnt--;
 	cds->cds_ofp->ctf_refcnt--;
-
-	fsize = sizeof (ctf_id_t) * cds->cds_ifp->ctf_typemax;
-	rsize = sizeof (ctf_id_t) * cds->cds_ofp->ctf_typemax;
-	if (cds->cds_ifp->ctf_flags & LCTF_CHILD)
-		fsize += CTF_CHILD_START * sizeof (ctf_id_t);
-	if (cds->cds_ofp->ctf_flags & LCTF_CHILD)
-		rsize += CTF_CHILD_START * sizeof (ctf_id_t);
 
 	if (cds->cds_ifuncs != NULL)
 		ctf_free(cds->cds_ifuncs,
@@ -974,7 +956,7 @@ ctf_diff_symid(ctf_diff_t *cds, ctf_id_t iid, ctf_id_t oid)
 		return (iid == oid ? B_FALSE: B_TRUE);
 
 	if (!(ifp->ctf_flags & LCTF_CHILD) && !(ofp->ctf_flags & LCTF_CHILD)) {
-		if (cds->cds_forward[TINDEX(iid)] != oid)
+		if (cds->cds_forward[FINDEX(cds, iid)] != oid)
 			return (B_TRUE);
 		return (B_FALSE);
 	}
