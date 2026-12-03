@@ -24,3 +24,13 @@ library reads versions 2 and 3, and a writable container, and so
 everything ctfconvert and ctfmerge write, is version 3.  Local changes are made
 in place as separate commits on top of the import, each saying why;
 `git log -- dist` lists them.
+
+aibsd/ holds aiBSD's own code (BSD-2-Clause).  ctf_btfmerge.c is the
+merge ctfmerge uses: it translates every input's CTF to BTF, removes
+duplicate types with libbpf's btf__dedup() (external/bsd/libbpf), and
+writes the result as one version 3 container, giving each symbol of the
+output file the type of the input symbol it came from.  illumos's own
+merge (pairwise, its symbol matching quadratic) is kept for merging
+against a parent container (ctfmerge -d) and when CTFMERGE_ILLUMOS is
+set in the environment.  The hook is in lib/libctf/common/ctf_merge.c,
+under __aiBSD__.
