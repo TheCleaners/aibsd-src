@@ -77,6 +77,30 @@
 .Op Fl m Ar mode
 .Op Fl t Ar seconds
 .Cm flip
+.Nm
+.Op Fl d Ar device
+.Op Fl c Ar connector
+.Op Fl m Ar mode
+.Op Fl t Ar seconds
+.Cm color
+.Ar preset
+.Op Ar pattern
+.Nm
+.Op Fl i
+.Op Fl d Ar device
+.Op Fl c Ar connector
+.Op Fl m Ar mode
+.Op Fl t Ar seconds
+.Cm overlay
+.Op Ar pattern
+.Nm
+.Op Fl i
+.Op Fl d Ar device
+.Op Fl c Ar connector
+.Op Fl m Ar mode
+.Op Fl t Ar seconds
+.Cm cursor
+.Op Ar pattern
 .Sh DESCRIPTION
 The
 .Nm
@@ -203,6 +227,49 @@ mode took to set.
 Page-flip between two buffers at the display's rate and report the
 measured rate, the shortest and longest interval and any missed
 vertical blanks, using the time stamps of the flip events.
+.It Cm color Ar preset Op Ar pattern
+Apply a preset to the CRTC's colour pipeline in hardware, over a
+pattern
+.Pq Li ramp No by default ,
+then put the pipeline back as it was.
+Lookup-table presets use the
+.Li GAMMA_LUT
+property, or the legacy gamma ramp on drivers without it:
+.Li identity ,
+.Li invert ,
+.Li gamma= Ns Ar G
+(each level raised to the power 1/G),
+.Li red ,
+.Li green ,
+.Li blue
+(one channel only) and
+.Li posterize= Ns Ar N
+.Pq Ar N No levels .
+Colour-matrix presets use the
+.Li CTM
+property:
+.Li gray ,
+.Li swap
+(red and blue exchanged) and
+.Li sepia .
+.It Cm overlay Op Ar pattern
+Show a pattern
+.Pq Li flag No by default
+on the primary plane and a grid on an overlay plane over it, which
+the display engine blends: the grid fades from opaque to a quarter
+across (per-pixel alpha, if the plane takes ARGB8888) and the plane's
+.Li alpha
+property is set to 75%.
+The overlay is shown at twice its size if the plane can scale, and
+unscaled otherwise.
+It moves one step per vertical blank, and the number of moves per
+second and of refused moves is reported.
+.It Cm cursor Op Ar pattern
+Show a pattern
+.Pq Li grid No by default
+and move the hardware cursor, at the largest size the driver reports,
+along a curve that also runs off the edges, one step per vertical
+blank, reporting the moves per second and any refused.
 .El
 .Pp
 The patterns fit any resolution and orientation, and when the monitor
@@ -227,17 +294,16 @@ A solid colour.
 .Pp
 .Cm set ,
 .Cm show ,
-.Cm cycle
+.Cm cycle ,
+.Cm flip ,
+.Cm color ,
+.Cm overlay
 and
-.Cm flip
+.Cm cursor
 need to become the device's master, which fails while a display server
 holds it.
-The mode used by
-.Cm show ,
-.Cm cycle
-and
-.Cm flip
-lasts only while
+The mode, planes and colour settings used by these commands last only
+while
 .Nm
 runs: on exit the CRTC is given back its previous mode and image, such
 as the console.
@@ -262,6 +328,14 @@ offers with the mode shown on screen:
 .Bd -literal -offset indent
 # drmctl -m 1920x1080 -t 10 show grid
 # drmctl -i cycle
+.Ed
+.Pp
+Check the colour pipeline and the planes:
+.Bd -literal -offset indent
+# drmctl -t 5 color gamma=2.2
+# drmctl -t 5 color gray flag
+# drmctl -t 10 overlay
+# drmctl -t 10 cursor
 .Ed
 .Pp
 Turn on full-range RGB on an HDMI output whose driver offers it:

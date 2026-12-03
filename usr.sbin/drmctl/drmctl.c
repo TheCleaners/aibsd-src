@@ -50,12 +50,13 @@ __RCSID("$NetBSD$");
 
 #include "drmctl.h"
 
-static struct drmdev dev;
-static const char *opt_conn, *opt_mode;
-static int opt_time = -1;
-static bool opt_verbose, opt_raw, opt_info;
+struct drmdev dev;
+const char *opt_conn, *opt_mode;
+int opt_time = -1;
+bool opt_info;
+static bool opt_verbose, opt_raw;
 
-static volatile sig_atomic_t interrupted;
+volatile sig_atomic_t interrupted;
 
 __dead static void
 usage(void)
@@ -72,9 +73,16 @@ usage(void)
 	    "       %s [-i] [-d device] [-c connector] [-t secs] cycle "
 	    "[pattern]\n"
 	    "       %s [-i] [-d device] [-c connector] [-m mode] [-t secs] "
-	    "flip\n",
+	    "flip\n"
+	    "       %s [-d device] [-c connector] [-m mode] [-t secs] color "
+	    "preset [pattern]\n"
+	    "       %s [-d device] [-c connector] [-m mode] [-t secs] "
+	    "overlay [pattern]\n"
+	    "       %s [-d device] [-c connector] [-m mode] [-t secs] "
+	    "cursor [pattern]\n",
 	    getprogname(), getprogname(), getprogname(), getprogname(),
-	    getprogname(), getprogname(), getprogname(), getprogname());
+	    getprogname(), getprogname(), getprogname(), getprogname(),
+	    getprogname(), getprogname(), getprogname());
 	exit(EXIT_FAILURE);
 }
 
@@ -85,7 +93,7 @@ onsignal(int sig)
 	interrupted = 1;
 }
 
-static double
+double
 now(void)
 {
 	struct timespec ts;
@@ -115,7 +123,7 @@ print_mode(uint32_t i, const struct drm_mode_modeinfo *m)
 	    (m->type & DRM_MODE_TYPE_DRIVER) ? "" : "  (user)");
 }
 
-static struct drmconn *
+struct drmconn *
 target_conn(const char *name)
 {
 	struct drmconn *c;
@@ -131,7 +139,7 @@ target_conn(const char *name)
 	return c;
 }
 
-static const struct drm_mode_modeinfo *
+const struct drm_mode_modeinfo *
 target_mode(const struct drmconn *c)
 {
 	const struct drm_mode_modeinfo *m;
@@ -313,41 +321,44 @@ cmd_set(int argc, char **argv)
  * Showing things: a dumb buffer per frame, the CRTC's previous state
  * put back on the way out.
  */
-struct fb {
-	uint32_t	handle, id, pitch, width, height;
-	uint64_t	size;
-	uint32_t	*map;		/* the buffer: write, never read */
-	uint32_t	*shadow;	/* the pattern, in ordinary memory */
-};
-
-struct display {
-	struct drmconn		*conn;
-	uint32_t		crtc;
-	struct drm_mode_crtc	saved;
-	uint32_t		saved_conns[32];
-	uint32_t		nsaved;
-};
-
-static void
-fb_create(struct fb *f, uint32_t w, uint32_t h)
+/*
+ * A dumb buffer as a framebuffer: XRGB8888 by default (ADDFB, which
+ * every driver takes), or the given four-character format (ADDFB2).
+ */
+void
+fb_create_format(struct fb *f, uint32_t w, uint32_t h, uint32_t fourcc)
 {
 	struct drm_mode_create_dumb cd;
 	struct drm_mode_fb_cmd fc;
+	struct drm_mode_fb_cmd2 fc2;
 	struct drm_mode_map_dumb md;
+	uint32_t id;
 
 	memset(&cd, 0, sizeof(cd));
 	cd.width = w;
 	cd.height = h;
 	cd.bpp = 32;
 	drm_ioctl(&dev, DRM_IOCTL_MODE_CREATE_DUMB, &cd, "CREATE_DUMB");
-	memset(&fc, 0, sizeof(fc));
-	fc.width = w;
-	fc.height = h;
-	fc.pitch = cd.pitch;
-	fc.bpp = 32;
-	fc.depth = 24;
-	fc.handle = cd.handle;
-	drm_ioctl(&dev, DRM_IOCTL_MODE_ADDFB, &fc, "ADDFB");
+	if (fourcc == 0) {
+		memset(&fc, 0, sizeof(fc));
+		fc.width = w;
+		fc.height = h;
+		fc.pitch = cd.pitch;
+		fc.bpp = 32;
+		fc.depth = 24;
+		fc.handle = cd.handle;
+		drm_ioctl(&dev, DRM_IOCTL_MODE_ADDFB, &fc, "ADDFB");
+		id = fc.fb_id;
+	} else {
+		memset(&fc2, 0, sizeof(fc2));
+		fc2.width = w;
+		fc2.height = h;
+		fc2.pixel_format = fourcc;
+		fc2.handles[0] = cd.handle;
+		fc2.pitches[0] = cd.pitch;
+		drm_ioctl(&dev, DRM_IOCTL_MODE_ADDFB2, &fc2, "ADDFB2");
+		id = fc2.fb_id;
+	}
 	memset(&md, 0, sizeof(md));
 	md.handle = cd.handle;
 	drm_ioctl(&dev, DRM_IOCTL_MODE_MAP_DUMB, &md, "MAP_DUMB");
@@ -358,14 +369,21 @@ fb_create(struct fb *f, uint32_t w, uint32_t h)
 	if ((f->shadow = calloc((size_t)w * h, 4)) == NULL)
 		err(EXIT_FAILURE, "calloc");
 	f->handle = cd.handle;
-	f->id = fc.fb_id;
+	f->id = id;
 	f->pitch = cd.pitch;
 	f->size = cd.size;
 	f->width = w;
 	f->height = h;
 }
 
-static void
+void
+fb_create(struct fb *f, uint32_t w, uint32_t h)
+{
+
+	fb_create_format(f, w, h, 0);
+}
+
+void
 fb_destroy(struct fb *f)
 {
 	struct drm_mode_destroy_dumb dd;
@@ -378,12 +396,22 @@ fb_destroy(struct fb *f)
 	(void)drm_ioctl_try(&dev, DRM_IOCTL_MODE_DESTROY_DUMB, &dd);
 }
 
-static void
+/* Copy the clean image to the buffer, a row at a time.  */
+void
+fb_flush(struct fb *f)
+{
+	uint32_t y;
+
+	for (y = 0; y < f->height; y++)
+		memcpy((char *)f->map + (size_t)y * f->pitch,
+		    f->shadow + (size_t)y * f->width, f->width * 4);
+}
+
+void
 fb_draw(struct fb *f, const char *pattern, const struct drmconn *c,
     int frame)
 {
 	struct pattern_target t;
-	uint32_t y;
 
 	memset(&t, 0, sizeof(t));
 	t.map = f->shadow;
@@ -396,13 +424,11 @@ fb_draw(struct fb *f, const char *pattern, const struct drmconn *c,
 	if (pattern_draw(pattern, &t) == -1)
 		errx(EXIT_FAILURE, "unknown pattern `%s' (%s)", pattern,
 		    pattern_names());
-	for (y = 0; y < f->height; y++)
-		memcpy((char *)f->map + (size_t)y * f->pitch,
-		    f->shadow + (size_t)y * f->width, f->width * 4);
+	fb_flush(f);
 }
 
 /* The monitor's name, for -i; empty if its EDID gives none.  */
-static const char *
+const char *
 monitor_name(const struct drmconn *c)
 {
 	static char name[16];
@@ -429,7 +455,7 @@ monitor_name(const struct drmconn *c)
 /*
  * -i: a box with the output, the mode and a status line.
  */
-static void
+void
 fb_info(struct fb *f, const struct display *dp,
     const struct drm_mode_modeinfo *m, const char *status)
 {
@@ -463,7 +489,7 @@ fb_info(struct fb *f, const struct display *dp,
 	text_box(&t, lines, n);
 }
 
-static void
+void
 check_pattern(const char *pattern)
 {
 
@@ -472,7 +498,7 @@ check_pattern(const char *pattern)
 		    pattern_names());
 }
 
-static void
+void
 display_open(struct display *dp, struct drmconn *c)
 {
 	struct drm_mode_get_encoder ge;
@@ -500,7 +526,7 @@ display_open(struct display *dp, struct drmconn *c)
 	signal(SIGHUP, onsignal);
 }
 
-static int
+int
 display_set(struct display *dp, const struct drm_mode_modeinfo *m,
     uint32_t fb)
 {
@@ -516,7 +542,7 @@ display_set(struct display *dp, const struct drm_mode_modeinfo *m,
 	return drm_ioctl_try(&dev, DRM_IOCTL_MODE_SETCRTC, &sc);
 }
 
-static void
+void
 display_close(struct display *dp)
 {
 	struct drm_mode_crtc sc;
@@ -538,13 +564,31 @@ display_close(struct display *dp)
 }
 
 /* Sleep for secs, or until a signal when secs < 0.  */
-static void
+void
 hold(int secs)
 {
 	double end = now() + secs;
 
 	while (!interrupted && (secs < 0 || now() < end))
 		(void)poll(NULL, 0, 100);
+}
+
+/*
+ * Wait for the display's next vertical blank (DRM_IOCTL_WAIT_VBLANK,
+ * the CRTC given by index).  -1 if the driver does not deliver them.
+ */
+int
+wait_vblank(const struct display *dp)
+{
+	union drm_wait_vblank wv;
+	int idx = drm_crtc_index(&dev, dp->crtc);
+
+	memset(&wv, 0, sizeof(wv));
+	wv.request.type = _DRM_VBLANK_RELATIVE |
+	    (((uint32_t)idx << _DRM_VBLANK_HIGH_CRTC_SHIFT) &
+	     _DRM_VBLANK_HIGH_CRTC_MASK);
+	wv.request.sequence = 1;
+	return drm_ioctl_try(&dev, DRM_IOCTL_WAIT_VBLANK, &wv);
 }
 
 /*
@@ -742,6 +786,9 @@ static const struct {
 	{ "show",	cmd_show },
 	{ "cycle",	cmd_cycle },
 	{ "flip",	cmd_flip },
+	{ "color",	cmd_color },
+	{ "overlay",	cmd_overlay },
+	{ "cursor",	cmd_cursor },
 };
 
 int

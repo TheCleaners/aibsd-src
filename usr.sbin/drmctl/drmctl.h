@@ -31,6 +31,7 @@
 #ifndef _DRMCTL_H_
 #define _DRMCTL_H_
 
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -67,6 +68,59 @@ struct drmobj {
 	char		name[32];
 };
 
+/*
+ * Showing things: a dumb buffer per image, drawn in ordinary memory
+ * (shadow) and copied out, and the CRTC's previous state put back on
+ * the way out.
+ */
+struct fb {
+	uint32_t	handle, id, pitch, width, height;
+	uint64_t	size;
+	uint32_t	*map;		/* the buffer: write, never read */
+	uint32_t	*shadow;	/* the image, in ordinary memory */
+};
+
+struct display {
+	struct drmconn		*conn;
+	uint32_t		crtc;
+	struct drm_mode_crtc	saved;
+	uint32_t		saved_conns[32];
+	uint32_t		nsaved;
+};
+
+/* drmctl.c */
+extern struct drmdev dev;
+extern const char *opt_conn, *opt_mode;
+extern int opt_time;
+extern bool opt_info;
+extern volatile sig_atomic_t interrupted;
+
+double	now(void);
+struct drmconn *target_conn(const char *);
+const struct drm_mode_modeinfo *target_mode(const struct drmconn *);
+void	fb_create(struct fb *, uint32_t, uint32_t);
+void	fb_create_format(struct fb *, uint32_t, uint32_t, uint32_t);
+void	fb_destroy(struct fb *);
+void	fb_draw(struct fb *, const char *, const struct drmconn *, int);
+void	fb_flush(struct fb *);
+void	fb_info(struct fb *, const struct display *,
+	    const struct drm_mode_modeinfo *, const char *);
+const char *monitor_name(const struct drmconn *);
+void	check_pattern(const char *);
+void	display_open(struct display *, struct drmconn *);
+int	display_set(struct display *, const struct drm_mode_modeinfo *,
+	    uint32_t);
+void	display_close(struct display *);
+void	hold(int);
+int	wait_vblank(const struct display *);
+
+/* color.c */
+int	cmd_color(int, char **);
+
+/* planes.c */
+int	cmd_overlay(int, char **);
+int	cmd_cursor(int, char **);
+
 /* drmobj.c */
 void	drm_open(struct drmdev *, const char *);
 void	drm_ioctl(struct drmdev *, unsigned long, void *, const char *);
@@ -84,6 +138,12 @@ void	drm_print_props(struct drmdev *, const struct drmobj *, const char *,
 int	drm_set_prop(struct drmdev *, const struct drmobj *, const char *,
 	    const char *);
 void	*drm_get_blob(struct drmdev *, uint32_t, uint32_t *);
+int	drm_find_prop(struct drmdev *, const struct drmobj *, const char *,
+	    uint32_t *, uint64_t *);
+int	drm_set_prop_id(struct drmdev *, const struct drmobj *, uint32_t,
+	    uint64_t);
+uint32_t drm_create_blob(struct drmdev *, const void *, size_t);
+void	drm_destroy_blob(struct drmdev *, uint32_t);
 uint32_t drm_find_prop_blob(struct drmdev *, const struct drmobj *,
 	    const char *);
 void	drm_master(struct drmdev *, bool);

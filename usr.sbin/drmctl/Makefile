@@ -1,7 +1,7 @@
 #	$NetBSD$
 
 PROG=	drmctl
-SRCS=	drmctl.c drmobj.c edid.c pattern.c text.c
+SRCS=	drmctl.c drmobj.c edid.c pattern.c text.c color.c planes.c
 MAN=	drmctl.8
 
 # DRM's userspace API, from the imported Linux sources; compat/ stands

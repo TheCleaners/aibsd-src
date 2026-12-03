@@ -635,6 +635,73 @@ drm_set_prop(struct drmdev *d, const struct drmobj *o, const char *name,
 	errx(EXIT_FAILURE, "%s: no property `%s'", o->name, name);
 }
 
+/* A property's ID and current value by name; -1 if the object has none.  */
+int
+drm_find_prop(struct drmdev *d, const struct drmobj *o, const char *name,
+    uint32_t *idp, uint64_t *valuep)
+{
+	struct objprops op;
+	struct propinfo pi;
+	uint32_t i;
+	int ret = -1;
+
+	if (obj_props(d, o, &op) == -1)
+		return -1;
+	for (i = 0; i < op.count && ret == -1; i++) {
+		prop_get(d, op.ids[i], &pi);
+		if (strcmp(pi.gp.name, name) == 0) {
+			*idp = op.ids[i];
+			*valuep = op.values[i];
+			ret = 0;
+		}
+		prop_free(&pi);
+	}
+	free(op.ids);
+	free(op.values);
+	return ret;
+}
+
+/* Set a property by ID, without the name and value checks of set.  */
+int
+drm_set_prop_id(struct drmdev *d, const struct drmobj *o, uint32_t prop,
+    uint64_t value)
+{
+	struct drm_mode_obj_set_property sp;
+
+	memset(&sp, 0, sizeof(sp));
+	sp.value = value;
+	sp.prop_id = prop;
+	sp.obj_id = o->id;
+	sp.obj_type = o->type;
+	return drm_ioctl_try(d, DRM_IOCTL_MODE_OBJ_SETPROPERTY, &sp);
+}
+
+/* A blob from data; its ID, or 0 if the driver refuses.  */
+uint32_t
+drm_create_blob(struct drmdev *d, const void *data, size_t len)
+{
+	struct drm_mode_create_blob cb;
+
+	memset(&cb, 0, sizeof(cb));
+	cb.data = (uintptr_t)data;
+	cb.length = (uint32_t)len;
+	if (drm_ioctl_try(d, DRM_IOCTL_MODE_CREATEPROPBLOB, &cb) == -1)
+		return 0;
+	return cb.blob_id;
+}
+
+void
+drm_destroy_blob(struct drmdev *d, uint32_t id)
+{
+	struct drm_mode_destroy_blob db;
+
+	if (id == 0)
+		return;
+	memset(&db, 0, sizeof(db));
+	db.blob_id = id;
+	(void)drm_ioctl_try(d, DRM_IOCTL_MODE_DESTROYPROPBLOB, &db);
+}
+
 uint32_t
 drm_find_prop_blob(struct drmdev *d, const struct drmobj *o, const char *name)
 {
