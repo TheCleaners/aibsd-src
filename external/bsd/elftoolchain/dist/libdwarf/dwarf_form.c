@@ -241,6 +241,7 @@ dwarf_formudata(Dwarf_Attribute at, Dwarf_Unsigned *return_uvalue,
 	case DW_FORM_data4:
 	case DW_FORM_data8:
 	case DW_FORM_udata:
+	case DW_FORM_implicit_const:
 		*return_uvalue = at->u[0].u64;
 		ret = DW_DLV_OK;
 		break;
@@ -281,6 +282,7 @@ dwarf_formsdata(Dwarf_Attribute at, Dwarf_Signed *return_svalue,
 		break;
 	case DW_FORM_data8:
 	case DW_FORM_sdata:
+	case DW_FORM_implicit_const:
 		*return_svalue = at->u[0].s64;
 		ret = DW_DLV_OK;
 		break;
@@ -457,6 +459,7 @@ dwarf_get_form_class(Dwarf_Half dwversion, Dwarf_Half attr,
 	case DW_FORM_data2:
 	case DW_FORM_sdata:
 	case DW_FORM_udata:
+	case DW_FORM_implicit_const:
 		return (DW_FORM_CLASS_CONSTANT);
 	case DW_FORM_data4:
 	case DW_FORM_data8:
