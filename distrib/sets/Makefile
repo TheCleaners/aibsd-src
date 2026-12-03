@@ -175,6 +175,16 @@ makeflist: .PHONY .PRECIOUS check_DESTDIR
 	${_MKMSG_EXECUTE} "makeflist"
 	${SETSCMD} ./makeflist ${MAKEFLIST_FLAGS}
 
+# Release sets do not go out without the GPU firmware unless that was
+# chosen (MK*FIRMWARE=no): see FIRMWARE_MISSING in <bsd.own.mk>.
+check_FIRMWARE: .PHONY
+.if ${FIRMWARE_MISSING:Uno} == "yes"
+	@echo "No GPU firmware: ${FIRMWARESRCDIR} has no linux-firmware." >&2
+	@echo "Fetch it (git submodule update --init external/linux-firmware/dist)" >&2
+	@echo "or build without (MKAMDGPUFIRMWARE=no MKNOUVEAUFIRMWARE=no MKRADEONFIRMWARE=no)." >&2
+	@false
+.endif
+
 checkflist: .PRECIOUS .PHONY check_DESTDIR sanitise_METALOG
 	${_MKMSG_EXECUTE} "checkflist"
 	${SETSCMD} ${.CURDIR}/checkflist \
@@ -211,7 +221,7 @@ _MAKETARS_WAIT= # empty
 _MAKETARS_WAIT= .WAIT
 .endif
 
-maketars: .PRECIOUS .PHONY check_DESTDIR check_RELEASEDIR \
+maketars: .PRECIOUS .PHONY check_DESTDIR check_RELEASEDIR check_FIRMWARE \
 		sanitise_METALOG checkflist_if_DESTDIR .WAIT \
 		maketarsetup .WAIT \
 		${MAKETARSETS:@.TARS.@${_MAKETARS_WAIT} do-${.TARS.}@}

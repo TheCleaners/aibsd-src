@@ -1578,8 +1578,17 @@ MKSLJIT.x86_64=		yes
 
 # The DRM drivers' firmware needs linux-firmware (FIRMWARESRCDIR, a
 # submodule): without it, it is not built unless asked for, and
-# external/linux-firmware says so.
+# external/linux-firmware says so; release sets then stop.
 .if !exists(${FIRMWARESRCDIR}/WHENCE)
+.if !defined(MKAMDGPUFIRMWARE) && !defined(MKNOUVEAUFIRMWARE) && \
+    !defined(MKRADEONFIRMWARE) && \
+    (${MKAMDGPUFIRMWARE.${MACHINE_ARCH}:Uno} != "no" || \
+     ${MKNOUVEAUFIRMWARE.${MACHINE_ARCH}:Uno} != "no" || \
+     ${MKRADEONFIRMWARE.${MACHINE_ARCH}:Uno} != "no")
+# Off for want of the source, not by choice: release sets refuse this
+# (distrib/sets, check_FIRMWARE).
+FIRMWARE_MISSING=	yes
+.endif
 MKAMDGPUFIRMWARE?=	no
 MKNOUVEAUFIRMWARE?=	no
 MKRADEONFIRMWARE?=	no
