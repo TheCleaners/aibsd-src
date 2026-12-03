@@ -926,6 +926,10 @@ LOCALEOWN?=	root
 LOCALEMODE?=	${NONBINMODE}
 
 FIRMWAREDIR?=	/libdata/firmware
+
+# The firmware of the DRM drivers: Linux's linux-firmware, a submodule
+# (git submodule update --init external/linux-firmware/dist).
+FIRMWARESRCDIR?=	${NETBSDSRCDIR}/external/linux-firmware/dist
 FIRMWAREGRP?=	wheel
 FIRMWAREOWN?=	root
 FIRMWAREMODE?=	${NONBINMODE}

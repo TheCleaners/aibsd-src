@@ -1,0 +1,4 @@
+[submodule "external/linux-firmware/dist"]
+	path = external/linux-firmware/dist
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git
+	shallow = true

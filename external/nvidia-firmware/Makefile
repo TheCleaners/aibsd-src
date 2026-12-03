@@ -2,10 +2,7 @@
 
 .include <bsd.own.mk>
 
-.if ${MKNOUVEAUFIRMWARE} != "no"
-SUBDIR+=	gm20x
-SUBDIR+=	nouveau
-.endif
+# nouveau's firmware is in external/linux-firmware.
 
 .if ${MKTEGRAFIRMWARE} != "no"
 SUBDIR+=	tegra
