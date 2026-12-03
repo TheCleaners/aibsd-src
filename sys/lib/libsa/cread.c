@@ -75,6 +75,10 @@ static struct sd {
 	unsigned char	*inbuf;	/* input buffer */
 	unsigned long	crc;	/* crc32 of uncompressed data */
 	int		compressed;	/* 1 if input file is a .gz file */
+	size_t		histhead;	/* where the next byte goes in hist */
+	size_t		histlen;	/* bytes of hist in use */
+	size_t		replay;		/* bytes of hist to read again */
+	unsigned char	hist[CREAD_HISTSIZE];	/* last bytes read */
 } *ss[SOPEN_MAX];
 
 static int		get_byte(struct sd *);
@@ -317,15 +321,12 @@ close(int fd)
 	return oclose(fd);
 }
 
-ssize_t
-read(int fd, void *buf, size_t len)
+static ssize_t
+cread_inflate(struct sd *s, int fd, void *buf, size_t len)
 {
-	struct sd *s;
 #if !defined(LIBSA_CREAD_NOCRC)
 	unsigned char *start = buf; /* starting point for crc computation */
 #endif
-
-	s = ss[fd];
 
 	if (s->z_err == Z_DATA_ERROR || s->z_err == Z_ERRNO)
 		return -1;
@@ -422,6 +423,64 @@ read(int fd, void *buf, size_t len)
 	return (int)(len - s->stream.avail_out);
 }
 
+/* Remember the bytes just read. */
+static void
+hist_add(struct sd *s, const unsigned char *p, size_t n)
+{
+	size_t k;
+
+	if (n >= CREAD_HISTSIZE) {
+		p += n - CREAD_HISTSIZE;
+		n = CREAD_HISTSIZE;
+	}
+	s->histlen += n;
+	if (s->histlen > CREAD_HISTSIZE)
+		s->histlen = CREAD_HISTSIZE;
+	while (n > 0) {
+		k = CREAD_HISTSIZE - s->histhead;
+		if (k > n)
+			k = n;
+		memcpy(&s->hist[s->histhead], p, k);
+		s->histhead = (s->histhead + k) % CREAD_HISTSIZE;
+		p += k;
+		n -= k;
+	}
+}
+
+ssize_t
+read(int fd, void *buf, size_t len)
+{
+	struct sd *s;
+	unsigned char *p = buf;
+	size_t n, k, from;
+	ssize_t got;
+
+	s = ss[fd];
+	if (!s->compressed)
+		return cread_inflate(s, fd, buf, len);
+
+	/* First what a seek backwards left to read again. */
+	for (n = 0; s->replay > 0 && n < len; n += k) {
+		from = (s->histhead + CREAD_HISTSIZE - s->replay) %
+		    CREAD_HISTSIZE;
+		k = CREAD_HISTSIZE - from;
+		if (k > s->replay)
+			k = s->replay;
+		if (k > len - n)
+			k = len - n;
+		memcpy(p + n, &s->hist[from], k);
+		s->replay -= k;
+	}
+	if (n == len)
+		return n;
+
+	got = cread_inflate(s, fd, p + n, len - n);
+	if (got <= 0)
+		return n > 0 ? (ssize_t)n : got;
+	hist_add(s, p + n, (size_t)got);
+	return n + got;
+}
+
 off_t
 lseek(int fd, off_t offset, int where)
 {
@@ -452,11 +511,18 @@ lseek(int fd, off_t offset, int where)
 
 	switch(where) {
 	case SEEK_CUR:
-		offset += s->stream.total_out;
+		offset += s->stream.total_out - s->replay;
 		/* FALLTHROUGH */
 	case SEEK_SET:
-		/* if seek backwards, simply start from the beginning */
-		if (offset < s->stream.total_out) {
+		/* a short seek backwards: read the last bytes again */
+		if (offset < (off_t)(s->stream.total_out - s->replay) &&
+		    s->stream.total_out - offset <= s->histlen) {
+			s->replay = s->stream.total_out - offset;
+			return offset;
+		}
+
+		/* otherwise start from the beginning */
+		if (offset < (off_t)(s->stream.total_out - s->replay)) {
 			off_t res;
 			void *sav_inbuf;
 
@@ -479,8 +545,9 @@ lseek(int fd, off_t offset, int where)
 		}
 
 		/* to seek forwards, throw away data */
-		if (offset > s->stream.total_out) {
-			off_t toskip = offset - s->stream.total_out;
+		if (offset > (off_t)(s->stream.total_out - s->replay)) {
+			off_t toskip = offset -
+			    (s->stream.total_out - s->replay);
 
 			while (toskip > 0) {
 #define DUMMYBUFSIZE 256
@@ -497,7 +564,7 @@ lseek(int fd, off_t offset, int where)
 			}
 		}
 #ifdef DEBUG
-		if (offset != s->stream.total_out)
+		if (offset != (off_t)(s->stream.total_out - s->replay))
 			panic("lseek compressed");
 #endif
 		return offset;

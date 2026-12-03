@@ -543,20 +543,19 @@ ELFNAMEEND(loadsym)(int fd, Elf_Ehdr *elf, Elf_Addr maxp, Elf_Addr elfp,
 	if (boot_load_ctf && (elf->e_shstrndx != SHN_UNDEF)) {
 		Elf_Off shstroff = shp[elf->e_shstrndx].sh_offset;
 		shstrsz = shp[elf->e_shstrndx].sh_size;
-		if (flags & LOAD_SYM) {
-			ret = ELFNAMEEND(readfile_global)(fd, offset,
-			    shstroff, maxp, shstrsz);
-			if (ret == -1) {
-				goto out;
-			}
-		}
 
-		/* Create a local copy */
+		/*
+		 * Read it once, into a local copy, and copy that into
+		 * place: in a compressed file every backward seek starts
+		 * over at the beginning of the file.
+		 */
 		shstr = ALLOC(shstrsz);
 		ret = ELFNAMEEND(readfile_local)(fd, shstroff, shstr, shstrsz);
 		if (ret == -1) {
 			goto out;
 		}
+		if (flags & LOAD_SYM)
+			BCOPY(shstr, maxp, shstrsz);
 		shp[elf->e_shstrndx].sh_offset = maxp - elfp;
 		maxp += roundup(shstrsz, ELFROUND);
 	}
