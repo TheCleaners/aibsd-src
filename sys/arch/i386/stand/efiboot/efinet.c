@@ -64,6 +64,69 @@ struct efinetinfo {
 };
 static struct btinfo_netif bi_netif;
 
+/*
+ * Keeping the firmware off the interface.  The firmware's own network
+ * stack (MNP) polls the interface from a timer event and takes whatever
+ * it receives, so replies meant for the loader get lost, each costing a
+ * protocol timeout.  Opening the interface exclusively would stop that,
+ * but see efi_net_open().  Instead the loader runs at TPL_CALLBACK from
+ * sending a request until it has its reply: the firmware's poll cannot
+ * run then, while timer events and the keyboard (TPL_NOTIFY) keep
+ * working.
+ */
+static EFI_TPL efinet_tpl;
+static bool efinet_quiet;
+
+/*
+ * Timeouts: a timer event, armed once per wait and then only checked,
+ * which costs less between two polls of the interface than reading a
+ * clock.  Its resolution is 100 ns, fine enough for the millisecond
+ * timeouts sendrecv() asks for (LIBSA_NET_MSEC).
+ */
+static EFI_EVENT efinet_timer;
+
+static bool
+efinet_timer_start(UINT64 usec)
+{
+
+	if (efinet_timer == NULL &&
+	    EFI_ERROR(uefi_call_wrapper(BS->CreateEvent, 5, EVT_TIMER, 0,
+	    NULL, NULL, &efinet_timer))) {
+		efinet_timer = NULL;
+		return false;
+	}
+	return !EFI_ERROR(uefi_call_wrapper(BS->SetTimer, 3, efinet_timer,
+	    TimerRelative, usec * 10));	/* in units of 100 ns */
+}
+
+static bool
+efinet_timer_expired(void)
+{
+
+	return uefi_call_wrapper(BS->CheckEvent, 1, efinet_timer) ==
+	    EFI_SUCCESS;
+}
+
+static void
+efinet_quiet_begin(void)
+{
+
+	if (!efinet_quiet) {
+		efinet_tpl = uefi_call_wrapper(BS->RaiseTPL, 1, TPL_CALLBACK);
+		efinet_quiet = true;
+	}
+}
+
+static void
+efinet_quiet_end(void)
+{
+
+	if (efinet_quiet) {
+		efinet_quiet = false;
+		uefi_call_wrapper(BS->RestoreTPL, 1, efinet_tpl);
+	}
+}
+
 static int	efinet_match(struct netif *, void *);
 static int	efinet_probe(struct netif *, void *);
 static void	efinet_init(struct iodesc *, void *);
@@ -148,12 +211,19 @@ efinet_put(struct iodesc *desc, void *pkt, size_t len)
 		return -1;
 	net = eni->net;
 
+	efinet_quiet_begin();	/* until efinet_get() has the reply */
 	status = uefi_call_wrapper(net->Transmit, 7, net, 0, (UINTN)len, pkt, NULL,
 	    NULL, NULL);
 	if (EFI_ERROR(status))
-		return -1;
+		goto fail;
 
-	/* Wait for the buffer to be transmitted */
+	/*
+	 * Wait for the buffer to be transmitted, but not forever: an
+	 * interface that never hands it back (no link, a stuck driver)
+	 * would otherwise hang the loader; the protocols above retry.
+	 */
+	if (!efinet_timer_start(2 * 1000 * 1000))
+		goto fail;
 	do {
 		buf = NULL;	/* XXX Is this needed? */
 		status = uefi_call_wrapper(net->GetStatus, 3, net, NULL, &buf);
@@ -161,10 +231,14 @@ efinet_put(struct iodesc *desc, void *pkt, size_t len)
 		 * XXX EFI1.1 and the E1000 card returns a different
 		 * address than we gave.  Sigh.
 		 */
-	} while (!EFI_ERROR(status) && buf == NULL);
+	} while (!EFI_ERROR(status) && buf == NULL && !efinet_timer_expired());
+	if (buf == NULL || EFI_ERROR(status))
+		goto fail;
+	return len;
 
-	/* XXX How do we deal with status != EFI_SUCCESS now? */
-	return EFI_ERROR(status) ? -1 : len;
+fail:
+	efinet_quiet_end();	/* no reply to wait for */
+	return -1;
 }
 
 static int
@@ -175,7 +249,6 @@ efinet_get(struct iodesc *desc, void *pkt, size_t len, saseconds_t timeout)
 	EFI_SIMPLE_NETWORK *net;
 	EFI_STATUS status;
 	UINTN bufsz, rsz;
-	time_t t;
 	char *buf, *ptr;
 	int ret = -1;
 
@@ -194,8 +267,16 @@ efinet_get(struct iodesc *desc, void *pkt, size_t len, saseconds_t timeout)
 	}
 	ptr = eni->pktbuf + ETHER_ALIGN;
 
-	t = getsecs();
-	while ((getsecs() - t) < timeout) {
+	efinet_quiet_begin();
+#ifdef LIBSA_NET_MSEC
+	if (!efinet_timer_start((UINT64)timeout * 1000)) {	/* in ms */
+#else
+	if (!efinet_timer_start((UINT64)timeout * 1000 * 1000)) {
+#endif
+		efinet_quiet_end();
+		return -1;
+	}
+	while (!efinet_timer_expired()) {
 		rsz = eni->pktbufsz;
 		status = uefi_call_wrapper(net->Receive, 7, net, NULL, &rsz, ptr,
 		    NULL, NULL, NULL);
@@ -208,6 +289,7 @@ efinet_get(struct iodesc *desc, void *pkt, size_t len, saseconds_t timeout)
 		if (status != EFI_NOT_READY)
 			break;
 	}
+	efinet_quiet_end();
 
 	return ret;
 }
@@ -284,6 +366,11 @@ efinet_end(struct netif *nif)
 		return;
 	net = eni->net;
 
+	efinet_quiet_end();
+	if (efinet_timer != NULL) {
+		uefi_call_wrapper(BS->CloseEvent, 1, efinet_timer);
+		efinet_timer = NULL;
+	}
 	uefi_call_wrapper(net->Shutdown, 1, net);
 }
 
@@ -349,6 +436,39 @@ efi_net_pci_probe(struct efinetinfo *eni, EFI_DEVICE_PATH *dp, EFI_DEVICE_PATH *
 	return true;
 }
 
+/*
+ * The interface's Simple Network Protocol, if usable.  It is shared with
+ * the firmware (see efinet_quiet_begin()): opening it exclusively would
+ * make the firmware disconnect its drivers from the card, which some
+ * firmware does slowly, by reinstalling the protocol or by resetting the
+ * machine.  Skip interfaces whose mode data cannot be right rather than
+ * size buffers from it.
+ */
+static EFI_SIMPLE_NETWORK *
+efi_net_open(EFI_HANDLE h, UINTN idx)
+{
+	EFI_SIMPLE_NETWORK *net;
+	EFI_STATUS status;
+
+	status = uefi_call_wrapper(BS->HandleProtocol, 3, h,
+	    &SimpleNetworkProtocol, (void **)&net);
+	if (EFI_ERROR(status) || net == NULL || net->Mode == NULL)
+		return NULL;
+
+	if (net->Mode->MaxPacketSize < ETHER_MIN_LEN - ETHER_CRC_LEN ||
+	    net->Mode->MaxPacketSize > 65536 ||
+	    net->Mode->HwAddressSize == 0 ||
+	    net->Mode->HwAddressSize > sizeof(net->Mode->CurrentAddress)) {
+		printf("Network interface %" PRIuMAX " has bad mode data "
+		    "(packet size %" PRIuMAX ", address size %" PRIuMAX
+		    "); skipped\n", (uintmax_t)idx,
+		    (uintmax_t)net->Mode->MaxPacketSize,
+		    (uintmax_t)net->Mode->HwAddressSize);
+		return NULL;
+	}
+	return net;
+}
+
 void
 efi_net_probe(void)
 {
@@ -391,14 +511,9 @@ efi_net_probe(void)
 		if (!found)
 			continue;
 
-		status = uefi_call_wrapper(BS->OpenProtocol, 6, handles[i],
-		    &SimpleNetworkProtocol, (void **)&net, IH, NULL,
-		    EFI_OPEN_PROTOCOL_EXCLUSIVE);
-		if (EFI_ERROR(status)) {
-			printf("Unable to open network interface %" PRIuMAX
-			    " for exclusive access: %" PRIxMAX "\n",
-			    (uintmax_t)i, (uintmax_t)status);
-		}
+		net = efi_net_open(handles[i], i);
+		if (net == NULL)
+			continue;
 
 		found = false;
 		for (pdp = NULL, dp = dp0;
@@ -421,11 +536,9 @@ efi_net_probe(void)
 			    ETHER_EXT_LEN;
 			enis[nifs].pktbuf = alloc(enis[nifs].pktbufsz);
 			if (enis[nifs].pktbuf == NULL) {
-				while (i-- > 0) {
-					dealloc(enis[i].pktbuf, enis[i].pktbufsz);
-					if (i == 0)
-						break;
-				}
+				while (nifs-- > 0)
+					dealloc(enis[nifs].pktbuf,
+					    enis[nifs].pktbufsz);
 				dealloc(enis, nhandles * sizeof(*enis));
 				FreePool(handles);
 				return;

@@ -20,8 +20,8 @@
 
 #include <lib/libsa/net.h>
 
-satime_t
-getsecs(void)
+static satime_t
+efi_rtcsecs(void)
 {
 	static const int daytab[][14] = {
 	    { 0, -1, 30, 58, 89, 119, 150, 180, 211, 242, 272, 303, 333, 364 },
@@ -49,4 +49,54 @@ getsecs(void)
 		r += t.TimeZone * 60;
 
 	return r;
+}
+
+/*
+ * The RTC counts whole seconds and GetTime() is slow to read, but the
+ * network code wants milliseconds (getmsecs(), for LIBSA_NET_MSEC) and
+ * asks often.  So read the RTC once and count from there with the
+ * timestamp counter, its rate measured once against Stall().
+ */
+static inline uint64_t
+efi_rdtsc(void)
+{
+	uint32_t lo, hi;
+
+	__asm volatile("rdtsc" : "=a"(lo), "=d"(hi));
+	return ((uint64_t)hi << 32) | lo;
+}
+
+static satime_t tsc_base;		/* RTC seconds at tsc0 */
+static uint64_t tsc0, tsc_rate;		/* counts per second */
+
+static bool
+tsc_init(void)
+{
+
+	if (tsc_rate == 0) {
+		tsc_base = efi_rtcsecs();
+		tsc0 = efi_rdtsc();
+		uefi_call_wrapper(BS->Stall, 1, 20 * 1000);	/* 20 ms */
+		tsc_rate = (efi_rdtsc() - tsc0) * 50;
+	}
+	return tsc_rate != 0;
+}
+
+satime_t
+getsecs(void)
+{
+
+	if (!tsc_init())
+		return efi_rtcsecs();
+	return tsc_base + (satime_t)((efi_rdtsc() - tsc0) / tsc_rate);
+}
+
+/* Milliseconds since the first call, for measuring intervals. */
+satime_t
+getmsecs(void)
+{
+
+	if (!tsc_init())
+		return (efi_rtcsecs() - tsc_base) * 1000;
+	return (satime_t)((efi_rdtsc() - tsc0) * 1000 / tsc_rate);
 }
