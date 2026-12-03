@@ -53,21 +53,37 @@ int	linux_snprintf(char *, size_t, const char *, ...) __printflike(3, 4);
 int	linux_vprintk(const char *, va_list) __printflike(1, 0);
 int	linux_printk(const char *, ...) __printflike(1, 2);
 
+/*
+ * The _once forms print the first time each call site is reached, as in
+ * Linux; they return whether they printed.
+ */
+#define	linux_printk_once(PRINT, ...)					      \
+	({								      \
+		static bool linux_printk_done_;				      \
+		bool linux_printk_first_ = !linux_printk_done_;		      \
+									      \
+		if (__predict_false(linux_printk_first_)) {		      \
+			linux_printk_done_ = true;			      \
+			PRINT(__VA_ARGS__);				      \
+		}							      \
+		linux_printk_first_;					      \
+	})
+
 #define	printk		linux_printk
 #define	vprintk		linux_vprintk
-#define	printk_once	linux_printk
+#define	printk_once(...)	linux_printk_once(linux_printk, __VA_ARGS__)
 #define	pr_err		linux_printk
 #define	pr_cont		linux_printk
 #define	pr_info		linux_printk
-#define	pr_info_once	linux_printk
+#define	pr_info_once(...)	linux_printk_once(linux_printk, __VA_ARGS__)
 #define	pr_info_ratelimited	linux_printk	/* XXX not rate limited */
 #define	pr_warn		linux_printk
-#define	pr_warn_once	linux_printk
+#define	pr_warn_once(...)	linux_printk_once(linux_printk, __VA_ARGS__)
 #define	pr_notice	linux_printk
 #define	pr_crit		linux_printk
 #define	pr_emerg	linux_printk
 #define	pr_alert	linux_printk
-#define	pr_err_once	linux_printk
+#define	pr_err_once(...)	linux_printk_once(linux_printk, __VA_ARGS__)
 #define	pr_err_ratelimited	linux_printk	/* XXX not rate limited */
 #define	pr_warn_ratelimited	linux_printk	/* XXX not rate limited */
 #define	pr_notice_ratelimited	linux_printk	/* XXX not rate limited */
