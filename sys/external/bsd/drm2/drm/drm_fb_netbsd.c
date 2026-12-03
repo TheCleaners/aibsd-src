@@ -40,6 +40,9 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/device.h>
 #include <sys/systm.h>
 
+#include <dev/wsfb/genfbvar.h>
+
+#include <linux/backlight.h>
 #include <linux/device.h>
 #include <linux/fb.h>
 
@@ -87,6 +90,34 @@ drm_fbdev_netbsd_restore(void *cookie)
 
 	drm_fb_helper_restore_fbdev_mode_unlocked(info->par, false);
 }
+
+/* The panel's brightness, through the Linux backlight (linux_backlight.c). */
+static int
+drm_fbdev_netbsd_brightness_get(void *cookie, int *valp)
+{
+
+	return linux_backlight_get(valp);
+}
+
+static int
+drm_fbdev_netbsd_brightness_set(void *cookie, int val)
+{
+
+	return linux_backlight_set(val);
+}
+
+static int
+drm_fbdev_netbsd_brightness_step(void *cookie, int delta)
+{
+
+	return linux_backlight_step(delta);
+}
+
+static const struct genfb_parameter_callback drm_fbdev_netbsd_brightness = {
+	.gpc_get_parameter = drm_fbdev_netbsd_brightness_get,
+	.gpc_set_parameter = drm_fbdev_netbsd_brightness_set,
+	.gpc_upd_parameter = drm_fbdev_netbsd_brightness_step,
+};
 
 static const struct drmfb_ops drm_fbdev_netbsd_ops = {
 	.dfo_damage = drm_fbdev_netbsd_damage,
@@ -181,6 +212,8 @@ register_framebuffer(struct fb_info *info)
 	    info->var.red.offset == 0 && info->var.blue.offset != 0;
 	dfa.dfa_iomem = false;	/* the shadow, or system memory */
 	dfa.dfa_self = &info->nbsd_drmfb;
+	dfa.dfa_brightness = linux_backlight_present() ?
+	    &drm_fbdev_netbsd_brightness : NULL;
 	info->nbsd_drmfb = NULL;
 
 	KERNEL_LOCK(1, NULL);

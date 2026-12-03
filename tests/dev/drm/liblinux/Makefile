@@ -41,6 +41,7 @@ SRCS+=		linux_maple_tree.c
 SRCS+=		linux_hrtimer.c
 SRCS+=		linux_pci_driver.c
 SRCS+=		linux_shrinker.c
+SRCS+=		linux_backlight.c
 
 # Kernel-side test code (see drm_linux_tests.h).
 SRCS+=		linux_xarray_test.c
@@ -56,6 +57,7 @@ SRCS+=		linux_initcall_fail_test.c
 SRCS+=		linux_device_test.c
 SRCS+=		linux_file_test.c
 SRCS+=		linux_dma_buf_test.c
+SRCS+=		linux_backlight_test.c
 SRCS+=		linux_srcu.c
 
 # Same include order as files.drmkms_linux.

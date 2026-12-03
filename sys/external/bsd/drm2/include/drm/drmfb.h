@@ -64,6 +64,8 @@ struct drmfb_ops {
 	void	(*dfo_restore)(void *);
 };
 
+struct genfb_parameter_callback;
+
 struct drmfb_attach_args {
 	struct drm_device	*dfa_dev;	/* for EDID */
 	const struct drmfb_ops	*dfa_ops;
@@ -74,6 +76,8 @@ struct drmfb_attach_args {
 	uint8_t			dfa_depth;	/* bits per pixel */
 	bool			dfa_bgr;	/* red in the low byte */
 	bool			dfa_iomem;	/* device memory: draw via a shadow */
+	/* The panel's brightness (wscons parameter, keys), or NULL.  */
+	const struct genfb_parameter_callback	*dfa_brightness;
 	/*
 	 * The client's record of the drmfb: set to it once attached,
 	 * back to NULL when it detaches (also when its parent detaches

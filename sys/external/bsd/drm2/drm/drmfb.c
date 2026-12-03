@@ -130,6 +130,9 @@ drmfb_attach(device_t parent, device_t self, void *aux)
 	sc->sc_modecb.gmc_setmode = drmfb_genfb_setmode;
 	prop_dictionary_set_uint64(dict, "mode_callback",
 	    (uint64_t)(uintptr_t)&sc->sc_modecb);
+	if (dfa->dfa_brightness != NULL)
+		prop_dictionary_set_uint64(dict, "brightness_callback",
+		    (uint64_t)(uintptr_t)dfa->dfa_brightness);
 
 	/*
 	 * The console, if the firmware's was on this device and no other

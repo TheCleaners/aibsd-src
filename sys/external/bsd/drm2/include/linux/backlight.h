@@ -32,6 +32,8 @@
 #ifndef _LINUX_BACKLIGHT_H_
 #define _LINUX_BACKLIGHT_H_
 
+#include <sys/queue.h>
+
 #include <linux/device.h>
 #include <linux/mutex.h>
 
@@ -87,6 +89,7 @@ struct backlight_device {
 	struct mutex			ops_lock;
 	struct mutex			update_lock;
 	struct device			dev;
+	LIST_ENTRY(backlight_device)	nbsd_entry;	/* registered */
 };
 
 #define	backlight_device_register	linux_backlight_device_register
@@ -105,6 +108,18 @@ int	backlight_device_set_brightness(struct backlight_device *,
 	    unsigned long);
 int	backlight_disable(struct backlight_device *);
 int	backlight_enable(struct backlight_device *);
+
+/*
+ * NetBSD's side: the panel's brightness for wscons (genfb's brightness
+ * parameter and keys), on a 0-255 scale; the first backlight registered
+ * is the panel's.  Errors are error(2) numbers, ENODEV with none.
+ */
+void	linux_backlight_init(void);
+void	linux_backlight_fini(void);
+bool	linux_backlight_present(void);
+int	linux_backlight_get(int *);
+int	linux_backlight_set(int);
+int	linux_backlight_step(int);
 
 static inline void *
 bl_get_data(struct backlight_device *bd)

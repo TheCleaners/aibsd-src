@@ -34,10 +34,16 @@ __KERNEL_RCSID(0, "$NetBSD: linux_backlight.c,v 1.1 2021/12/19 10:46:55 riastrad
 
 #include <sys/param.h>
 #include <sys/errno.h>
+#include <sys/mutex.h>
+#include <sys/queue.h>
 
 #include <linux/backlight.h>
 #include <linux/err.h>
 #include <linux/slab.h>
+
+static kmutex_t linux_backlight_lock;
+static LIST_HEAD(, backlight_device) linux_backlights =
+    LIST_HEAD_INITIALIZER(linux_backlights);
 
 static void
 backlight_device_release(struct device *dev)
@@ -81,6 +87,9 @@ backlight_device_register(const char *name, struct device *parent,
 		put_device(&bd->dev);
 		return ERR_PTR(error);
 	}
+	mutex_enter(&linux_backlight_lock);
+	LIST_INSERT_HEAD(&linux_backlights, bd, nbsd_entry);
+	mutex_exit(&linux_backlight_lock);
 	return bd;
 }
 
@@ -90,6 +99,9 @@ backlight_device_unregister(struct backlight_device *bd)
 
 	if (bd == NULL)
 		return;
+	mutex_enter(&linux_backlight_lock);
+	LIST_REMOVE(bd, nbsd_entry);
+	mutex_exit(&linux_backlight_lock);
 	mutex_lock(&bd->ops_lock);
 	bd->ops = NULL;
 	mutex_unlock(&bd->ops_lock);
@@ -153,4 +165,109 @@ backlight_disable(struct backlight_device *bd)
 	bd->props.power = BACKLIGHT_POWER_OFF;
 	bd->props.state |= BL_CORE_FBBLANK;
 	return backlight_update_status(bd);
+}
+
+/*
+ * NetBSD's side.  The registry lock is held across a driver's
+ * update_status, so a backlight cannot be unregistered underneath.
+ */
+
+void
+linux_backlight_init(void)
+{
+
+	mutex_init(&linux_backlight_lock, MUTEX_DEFAULT, IPL_NONE);
+}
+
+void
+linux_backlight_fini(void)
+{
+
+	KASSERT(LIST_EMPTY(&linux_backlights));
+	mutex_destroy(&linux_backlight_lock);
+}
+
+bool
+linux_backlight_present(void)
+{
+	bool present;
+
+	mutex_enter(&linux_backlight_lock);
+	present = !LIST_EMPTY(&linux_backlights);
+	mutex_exit(&linux_backlight_lock);
+	return present;
+}
+
+/* The first registered, LIST_INSERT_HEAD having put it last.  */
+static struct backlight_device *
+linux_backlight_panel(void)
+{
+	struct backlight_device *bd, *last = NULL;
+
+	KASSERT(mutex_owned(&linux_backlight_lock));
+	LIST_FOREACH(bd, &linux_backlights, nbsd_entry)
+		last = bd;
+	return last;
+}
+
+int
+linux_backlight_get(int *valp)
+{
+	struct backlight_device *bd;
+	int error = ENODEV;
+
+	mutex_enter(&linux_backlight_lock);
+	if ((bd = linux_backlight_panel()) != NULL &&
+	    bd->props.max_brightness > 0) {
+		*valp = howmany(bd->props.brightness * 255,
+		    bd->props.max_brightness);
+		error = 0;
+	}
+	mutex_exit(&linux_backlight_lock);
+	return error;
+}
+
+static int
+linux_backlight_set_locked(struct backlight_device *bd, int val)
+{
+	unsigned long level;
+
+	val = MAX(0, MIN(255, val));
+	level = howmany((unsigned long)val * bd->props.max_brightness, 255);
+	return -backlight_device_set_brightness(bd, level);
+}
+
+int
+linux_backlight_set(int val)
+{
+	struct backlight_device *bd;
+	int error = ENODEV;
+
+	mutex_enter(&linux_backlight_lock);
+	if ((bd = linux_backlight_panel()) != NULL &&
+	    bd->props.max_brightness > 0)
+		error = linux_backlight_set_locked(bd, val);
+	mutex_exit(&linux_backlight_lock);
+	return error;
+}
+
+/* Brightness keys: delta on the 0-255 scale, at least one level.  */
+int
+linux_backlight_step(int delta)
+{
+	struct backlight_device *bd;
+	int error = ENODEV, cur, max, level;
+
+	mutex_enter(&linux_backlight_lock);
+	if ((bd = linux_backlight_panel()) != NULL &&
+	    (max = bd->props.max_brightness) > 0) {
+		cur = bd->props.brightness;
+		level = cur + (delta * max) / 255;
+		if (level == cur && delta != 0)
+			level = cur + (delta > 0 ? 1 : -1);
+		level = MAX(0, MIN(max, level));
+		error = -backlight_device_set_brightness(bd, level);
+	}
+	mutex_exit(&linux_backlight_lock);
+	return error;
 }

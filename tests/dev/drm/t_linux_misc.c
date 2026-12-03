@@ -96,6 +96,8 @@ TC(shrinker_list_lru, "LRU lists: add, del, count, and walks that "
     "remove, rotate, skip and stop, within the walk limit")
 TC(shrinker_reclaim, "shrinkers on UVM reclaim hooks: batches, "
     "proportional shares, SHRINK_STOP, SHRINK_EMPTY, unregistering")
+TC(backlight_brightness, "panel brightness for wscons: 0-255 scaling, "
+    "clamping, key steps, the first backlight registered")
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -114,6 +116,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_initcalls);
 	ATF_TP_ADD_TC(tp, shrinker_list_lru);
 	ATF_TP_ADD_TC(tp, shrinker_reclaim);
+	ATF_TP_ADD_TC(tp, backlight_brightness);
 
 	return atf_no_error();
 }

@@ -50,7 +50,8 @@
 	X(drm_linux_test_platform_bus)					      \
 	X(drm_linux_test_shrinker_list_lru)				      \
 	X(drm_linux_test_shrinker_reclaim)				      \
-	X(drm_linux_test_dmabuf_basic)
+	X(drm_linux_test_dmabuf_basic)					      \
+	X(drm_linux_test_backlight_brightness)
 
 /* Kernel side: the functions; ATF side: their rump names.  */
 #ifdef _KERNEL
