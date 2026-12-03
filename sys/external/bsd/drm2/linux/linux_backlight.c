@@ -111,6 +111,28 @@ backlight_update_status(struct backlight_device *bd)
 	return ret;
 }
 
+/* Set the brightness on behalf of a driver or firmware request.  */
+int
+backlight_device_set_brightness(struct backlight_device *bd,
+    unsigned long brightness)
+{
+	int ret = -ENXIO;
+
+	mutex_lock(&bd->ops_lock);
+	if (bd->ops != NULL) {
+		if (brightness > (unsigned long)bd->props.max_brightness) {
+			ret = -EINVAL;
+		} else {
+			bd->props.brightness = brightness;
+			ret = 0;
+		}
+	}
+	mutex_unlock(&bd->ops_lock);
+	if (ret == 0)
+		ret = backlight_update_status(bd);
+	return ret;
+}
+
 int
 backlight_enable(struct backlight_device *bd)
 {

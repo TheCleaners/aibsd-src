@@ -530,6 +530,7 @@ struct pci_bus {
 #define	pci_enable_msi			linux_pci_enable_msi
 #define	pci_enable_rom			linux_pci_enable_rom
 #define	pci_find_capability		linux_pci_find_capability
+#define	pci_get_base_class		linux_pci_get_base_class
 #define	pci_get_class			linux_pci_get_class
 #define	pci_get_domain_bus_and_slot	linux_pci_get_domain_bus_and_slot
 #define	pci_get_drvdata			linux_pci_get_drvdata
@@ -668,6 +669,7 @@ int		pci_bus_alloc_resource(struct pci_bus *, struct resource *,
 /* XXX Kludges only -- do not use without checking the implementation!  */
 struct pci_dev *pci_get_domain_bus_and_slot(int, int, int);
 struct pci_dev *pci_get_class(uint32_t, struct pci_dev *); /* i915 kludge */
+struct pci_dev *pci_get_base_class(unsigned int, struct pci_dev *);
 int		pci_dev_present(const struct pci_device_id *);
 void		pci_dev_put(struct pci_dev *);
 

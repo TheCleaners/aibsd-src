@@ -88,6 +88,11 @@ int	linux_printk(const char *, ...) __printflike(1, 2);
 #define	KERN_DEBUG	"debug: "
 #define	KERN_CONT	""
 
+/* Prefixes for messages that blame the firmware.  */
+#define	FW_BUG		"[Firmware Bug]: "
+#define	FW_WARN		"[Firmware Warn]: "
+#define	FW_INFO		"[Firmware Info]: "
+
 #define	printk_ratelimit()	0 /* XXX */
 
 struct va_format {

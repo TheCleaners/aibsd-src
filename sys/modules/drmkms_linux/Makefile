@@ -46,6 +46,12 @@ SRCS+=	linux_mempool.c
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 SRCS+=	linux_x86.c
 .endif
+# The Linux ACPI glue, where GENERIC kernels have acpi(4) (as in
+# <linux/acpi.h>).
+.if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386" || \
+    ${MACHINE_CPU} == "aarch64"
+SRCS+=	linux_acpi.c
+.endif
 SRCS+=	linux_dma_resv.c
 SRCS+=	linux_dmi.c
 SRCS+=	linux_file.c

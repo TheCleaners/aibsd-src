@@ -37,7 +37,9 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp $");
 
-#if NACPICA > 0
+#include <linux/acpi.h>		/* LINUX_ACPI */
+#ifdef LINUX_ACPI
+#include <dev/pci/pcivar.h>
 #include <dev/acpi/acpivar.h>
 #include <dev/acpi/acpi_pci.h>
 #endif
@@ -196,7 +198,7 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	/* The bus's DMA tags, for the Linux DMA API (linux_dma.c).  */
 	(void)linux_dma_init(&pdev->dev, pa->pa_dmat,
 	    pci_dma64_available(pa) ? pa->pa_dmat64 : NULL);
-#if (NACPICA > 0)
+#ifdef LINUX_ACPI
 	const int seg = pci_get_segment(pa->pa_pc);
 	pdev->pd_ad = acpi_pcidev_find(seg, pa->pa_bus,
 	    pa->pa_device, pa->pa_function);
@@ -837,6 +839,7 @@ pci_dev_put(struct pci_dev *pdev)
 
 struct pci_get_class_state {
 	uint32_t		class_subclass_interface;
+	uint32_t		mask;	/* of class_subclass_interface */
 	const struct pci_dev	*from;
 };
 
@@ -855,19 +858,25 @@ pci_get_class_match(void *cookie, const struct pci_attach_args *pa)
 		return 0;
 	}
 	if (C->class_subclass_interface !=
-	    (PCI_CLASS(pa->pa_class) << 16 |
+	    ((PCI_CLASS(pa->pa_class) << 16 |
 		PCI_SUBCLASS(pa->pa_class) << 8 |
-		PCI_INTERFACE(pa->pa_class)))
+		PCI_INTERFACE(pa->pa_class)) & C->mask))
 		return 0;
 
 	return 1;
 }
 
-struct pci_dev *
-pci_get_class(uint32_t class_subclass_interface, struct pci_dev *from)
+/*
+ * The next device after from (or the first) whose class, subclass and
+ * interface match class_subclass_interface under mask; drops from.
+ */
+static struct pci_dev *
+pci_get_class_masked(uint32_t class_subclass_interface, uint32_t mask,
+    struct pci_dev *from)
 {
-	struct pci_get_class_state context = {class_subclass_interface, from},
-	    *C = &context;
+	struct pci_get_class_state context = {
+		class_subclass_interface & mask, mask, from
+	}, *C = &context;
 	struct pci_attach_args pa;
 	struct pci_dev *pdev = NULL;
 
@@ -879,6 +888,22 @@ pci_get_class(uint32_t class_subclass_interface, struct pci_dev *from)
 out:	if (from)
 		pci_dev_put(from);
 	return pdev;
+}
+
+struct pci_dev *
+pci_get_class(uint32_t class_subclass_interface, struct pci_dev *from)
+{
+
+	return pci_get_class_masked(class_subclass_interface, 0xffffff,
+	    from);
+}
+
+/* As pci_get_class, matching only the base class.  */
+struct pci_dev *
+pci_get_base_class(unsigned int class, struct pci_dev *from)
+{
+
+	return pci_get_class_masked((class & 0xff) << 16, 0xff0000, from);
 }
 
 int

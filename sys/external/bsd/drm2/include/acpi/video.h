@@ -46,9 +46,16 @@ acpi_video_unregister(void)
 
 /*
  * ACPI video: laptops' backlight and LCD EDID through ACPI methods.
- * DRM is built without CONFIG_ACPI, so as in Linux without ACPI video,
- * drivers use their native backlight and there is no ACPI EDID.
+ * NetBSD's acpivga(4) drives those methods itself, so as in Linux
+ * without the ACPI video driver, DRM drivers use their native backlight
+ * and there is no ACPI EDID.
  */
+
+/* The class of the video driver's events, and their notify values.  */
+#define	ACPI_VIDEO_CLASS		"video"
+#define	ACPI_VIDEO_NOTIFY_SWITCH	0x80
+#define	ACPI_VIDEO_NOTIFY_PROBE		0x81
+#define	ACPI_VIDEO_NOTIFY_CYCLE		0x82
 #define	ACPI_VIDEO_DISPLAY_CRT		1
 #define	ACPI_VIDEO_DISPLAY_TV		2
 #define	ACPI_VIDEO_DISPLAY_DVI		3

@@ -93,6 +93,7 @@ struct backlight_device {
 #define	backlight_device_unregister	linux_backlight_device_unregister
 #define	backlight_disable		linux_backlight_disable
 #define	backlight_enable		linux_backlight_enable
+#define	backlight_device_set_brightness	linux_backlight_device_set_brightness
 #define	backlight_update_status		linux_backlight_update_status
 
 struct backlight_device *
@@ -100,6 +101,8 @@ struct backlight_device *
 	    const struct backlight_ops *, const struct backlight_properties *);
 void	backlight_device_unregister(struct backlight_device *);
 int	backlight_update_status(struct backlight_device *);
+int	backlight_device_set_brightness(struct backlight_device *,
+	    unsigned long);
 int	backlight_disable(struct backlight_device *);
 int	backlight_enable(struct backlight_device *);
 

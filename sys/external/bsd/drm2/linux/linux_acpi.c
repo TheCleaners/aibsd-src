@@ -29,9 +29,20 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: linux_acpi.c,v 1.2 2022/02/28 17:15:30 riastradh Exp $");
 
+#include <sys/param.h>
+#include <sys/mutex.h>
+#include <sys/once.h>
+#include <sys/pslist.h>
+
 #include <dev/acpi/acpireg.h>
+#include <dev/acpi/acpivar.h>
 
 #include <linux/acpi.h>
+#include <linux/notifier.h>
+#include <linux/pci.h>
+#include <linux/string.h>
+
+#include <acpi/acpi_bus.h>
 
 #define	_COMPONENT	ACPI_BUS_COMPONENT
 ACPI_MODULE_NAME("linux_acpi")
@@ -58,7 +69,7 @@ acpi_evaluate_dsm(acpi_handle handle, const guid_t *uuid, u64 rev, u64 func,
 	params[2].Type = ACPI_TYPE_INTEGER;
 	params[2].Integer.Value = func;
 	if (argv4 != NULL) {
-		params[3] = *argv4;
+		params[3] = *(ACPI_OBJECT *)argv4;
 	} else {
 		params[3].Type = ACPI_TYPE_PACKAGE;
 		params[3].Package.Count = 0;
@@ -68,9 +79,9 @@ acpi_evaluate_dsm(acpi_handle handle, const guid_t *uuid, u64 rev, u64 func,
 	buf.Pointer = NULL;
 	buf.Length = ACPI_ALLOCATE_LOCAL_BUFFER;
 
-	rv = AcpiEvaluateObject(handle, "_DSM", &arg, &buf);
+	rv = AcpiEvaluateObject(handle, __UNCONST("_DSM"), &arg, &buf);
 	if (ACPI_SUCCESS(rv))
-		return (ACPI_OBJECT *)buf.Pointer;
+		return (union acpi_object *)buf.Pointer;
 	return NULL;
 }
 
@@ -81,18 +92,11 @@ acpi_evaluate_dsm_typed(acpi_handle handle, const guid_t *uuid, u64 rev,
 	union acpi_object *obj;
 
 	obj = acpi_evaluate_dsm(handle, uuid, rev, func, argv4);
-	if (obj != NULL && obj->Type != type) {
+	if (obj != NULL && obj->type != type) {
 		ACPI_FREE(obj);
 		obj = NULL;
 	}
 	return obj;
-}
-
-#define	ACPI_INIT_DSM_ARGV4(cnt, eles)		\
-{						\
-	.Package.Type = ACPI_TYPE_PACKAGE,	\
-	.Package.Count = (cnt),			\
-	.Package.Elements = (eles)		\
 }
 
 bool
@@ -105,7 +109,7 @@ acpi_check_dsm(acpi_handle handle, const guid_t *uuid, u64 rev, u64 funcs)
 	if (funcs == 0)
 		return false;
 
-	obj = acpi_evaluate_dsm(handle, uuid, rev, 0, NULL);
+	obj = (ACPI_OBJECT *)acpi_evaluate_dsm(handle, uuid, rev, 0, NULL);
 	if (obj == NULL)
 		return false;
 
@@ -119,4 +123,136 @@ acpi_check_dsm(acpi_handle handle, const guid_t *uuid, u64 rev, u64 funcs)
 	if ((mask & 0x1) == 0x1 && (mask & funcs) == funcs)
 		return true;
 	return false;
+}
+
+/*
+ * A Linux struct acpi_device is a NetBSD ACPI device node: the node
+ * acpi(4) made for the device in the namespace.  Only PCI devices have
+ * one here, found when the pci_dev is made (linux_pci.c).
+ */
+struct acpi_device *
+linux_acpi_companion(struct device *dev)
+{
+
+	if (!dev_is_pci(dev))
+		return NULL;
+	return (struct acpi_device *)to_pci_dev(dev)->pd_ad;
+}
+
+acpi_handle
+linux_acpi_handle(struct device *dev)
+{
+
+	return acpi_device_handle(ACPI_COMPANION(dev));
+}
+
+/*
+ * The first ACPI device whose _HID (or a _CID) is hid and, if uid is
+ * not NULL, whose _UID is uid.  NetBSD keeps no hardware revision
+ * (_HRV) in its nodes, so a query for one (hrv != -1) matches nothing.
+ */
+struct acpi_device *
+acpi_dev_get_first_match_dev(const char *hid, const char *uid, int64_t hrv)
+{
+	const char *const ids[] = { hid, NULL };
+	struct acpi_devnode *ad;
+	ACPI_DEVICE_INFO *di;
+
+	if (acpi_softc == NULL || hrv != -1)
+		return NULL;
+	SIMPLEQ_FOREACH(ad, &acpi_softc->sc_head, ad_list) {
+		di = ad->ad_devinfo;
+		if (di == NULL || di->Type != ACPI_TYPE_DEVICE)
+			continue;
+		if (!acpi_match_hid(di, ids))
+			continue;
+		if (uid != NULL &&
+		    ((di->Valid & ACPI_VALID_UID) == 0 ||
+			strcmp(di->UniqueId.String, uid) != 0))
+			continue;
+		return (struct acpi_device *)ad;
+	}
+	return NULL;
+}
+
+/*
+ * The chain of register_acpi_notifier: Linux's ACPI drivers (video,
+ * AC adapter, ...) pass their events to it.  Its callers evaluate ACPI
+ * methods, which may sleep, so calls run under a mutex rather than in
+ * a pserialize read section.
+ */
+static struct {
+	kmutex_t		lock;
+	struct pslist_head	list;
+} acpi_chain __cacheline_aligned;
+
+static int
+acpi_chain_init(void)
+{
+
+	mutex_init(&acpi_chain.lock, MUTEX_DEFAULT, IPL_NONE);
+	PSLIST_INIT(&acpi_chain.list);
+	return 0;
+}
+
+static void
+acpi_chain_ensure(void)
+{
+	static ONCE_DECL(once);
+
+	RUN_ONCE(&once, acpi_chain_init);
+}
+
+int
+register_acpi_notifier(struct notifier_block *nb)
+{
+
+	acpi_chain_ensure();
+	PSLIST_ENTRY_INIT(nb, nb_entry);
+	mutex_enter(&acpi_chain.lock);
+	PSLIST_WRITER_INSERT_HEAD(&acpi_chain.list, nb, nb_entry);
+	mutex_exit(&acpi_chain.lock);
+	return 0;
+}
+
+int
+unregister_acpi_notifier(struct notifier_block *nb)
+{
+
+	acpi_chain_ensure();
+	mutex_enter(&acpi_chain.lock);
+	PSLIST_WRITER_REMOVE(nb, nb_entry);
+	mutex_exit(&acpi_chain.lock);
+	PSLIST_ENTRY_DESTROY(nb, nb_entry);
+	return 0;
+}
+
+/*
+ * Hand an ACPI event to the chain, as Linux's ACPI drivers do: class
+ * names the driver ("video", "ac_adapter"), type is the notify value.
+ */
+int
+acpi_notifier_call_chain(const char *class, const char *bus_id,
+    uint32_t type, uint32_t data)
+{
+	struct acpi_bus_event event;
+	struct notifier_block *nb;
+	int ret = NOTIFY_DONE;
+
+	memset(&event, 0, sizeof(event));
+	strlcpy(event.device_class, class, sizeof(event.device_class));
+	strlcpy(event.bus_id, bus_id, sizeof(event.bus_id));
+	event.type = type;
+	event.data = data;
+
+	acpi_chain_ensure();
+	mutex_enter(&acpi_chain.lock);
+	PSLIST_WRITER_FOREACH(nb, &acpi_chain.list, struct notifier_block,
+	    nb_entry) {
+		ret = (*nb->notifier_call)(nb, 0, &event);
+		if (ret & NOTIFY_STOP_MASK)
+			break;
+	}
+	mutex_exit(&acpi_chain.lock);
+	return notifier_to_errno(ret);
 }
