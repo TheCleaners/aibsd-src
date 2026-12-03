@@ -84,6 +84,12 @@
 #define	CONFIG_PCI				1
 #define	CONFIG_PM				1
 #define	CONFIG_PM_SLEEP				1
+/*
+ * Suspend to RAM (S3), which NetBSD's ACPI sleep provides.  Without it
+ * amdgpu's suspend callback does nothing while its noirq callback still
+ * resets the GPU, under a display that was never shut down.
+ */
+#define	CONFIG_SUSPEND				1
 
 /*
  * 64-bit kernels.  CONFIG_64BIT: amdgpu maps the CPU-visible part of

@@ -202,6 +202,16 @@ LINUX_ACPI_SAME(ACPI_TABLE_HEADER, struct linux_acpi_table_header,
 LINUX_ACPI_SAME(ACPI_TABLE_HEADER, struct linux_acpi_table_header,
     AslCompilerRevision, asl_compiler_revision);
 
+/* The FADT, as far as Linux code reads it (acpi_gbl_FADT below).  */
+struct linux_acpi_table_fadt {
+	struct linux_acpi_table_header	header;
+	uint8_t		linux_unused[offsetof(ACPI_TABLE_FADT, Flags) -
+			    sizeof(ACPI_TABLE_HEADER)];
+	uint32_t	flags;
+};
+LINUX_ACPI_SAME(ACPI_TABLE_FADT, struct linux_acpi_table_fadt, Header, header);
+LINUX_ACPI_SAME(ACPI_TABLE_FADT, struct linux_acpi_table_fadt, Flags, flags);
+
 #undef	LINUX_ACPI_SAME
 
 /* From here on, Linux code's ACPICA structures are the twins.  */
@@ -209,6 +219,9 @@ LINUX_ACPI_SAME(ACPI_TABLE_HEADER, struct linux_acpi_table_header,
 #define	acpi_object_list	linux_acpi_object_list
 #define	acpi_buffer		linux_acpi_buffer
 #define	acpi_table_header	linux_acpi_table_header
+#define	acpi_table_fadt		linux_acpi_table_fadt
+#define	acpi_gbl_FADT		\
+	(*(const struct linux_acpi_table_fadt *)&AcpiGbl_FADT)
 
 /*
  * ACPICA calls under their Linux names, on the twins.  The strings are
