@@ -281,6 +281,36 @@ proc_addr2map(struct proc_handle *p, uintptr_t addr)
 }
 
 /*
+ * The load bias of the object that map, one segment's mapping, belongs
+ * to: what to add to the object's symbol values.  An executable is not
+ * relocated.  Otherwise find the PT_LOAD segment the mapping came from
+ * (its page-aligned file offset is the mapping's offset) and subtract
+ * that segment's address; the code need not be in the first segment
+ * (-z separate-code), and a data segment's address and offset differ.
+ */
+static uintptr_t
+proc_map_bias(Elf *e, const GElf_Ehdr *ehdr, const prmap_t *map)
+{
+	GElf_Phdr ph;
+	size_t i, n;
+	uintptr_t mask;
+
+	if (ehdr->e_type == ET_EXEC)
+		return (0);
+	mask = (uintptr_t)getpagesize() - 1;
+	if (elf_getphdrnum(e, &n) == 0) {
+		for (i = 0; i < n; i++) {
+			if (gelf_getphdr(e, (int)i, &ph) == NULL ||
+			    ph.p_type != PT_LOAD)
+				continue;
+			if ((ph.p_offset & ~mask) == map->pr_offset)
+				return (map->pr_vaddr - (ph.p_vaddr & ~mask));
+		}
+	}
+	return (map->pr_vaddr - map->pr_offset);
+}
+
+/*
  * Look up the symbol at addr, returning a copy of the symbol and its name.
  */
 static int
@@ -365,7 +395,7 @@ proc_addr2sym(struct proc_handle *p, uintptr_t addr, char *name,
 		}
 	}
 
-	off = ehdr.e_type == ET_EXEC ? 0 : map->pr_vaddr;
+	off = proc_map_bias(e, &ehdr, map);
 
 	/*
 	 * First look up the symbol in the dynsymtab, and fall back to the
@@ -528,7 +558,7 @@ proc_name2sym(struct proc_handle *p, const char *object, const char *symbol,
 		goto out;
 
 out:
-	off = ehdr.e_type == ET_EXEC ? 0 : map->pr_vaddr;
+	off = proc_map_bias(e, &ehdr, map);
 	symcopy->st_value += off;
 
 err2:
