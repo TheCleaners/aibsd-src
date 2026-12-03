@@ -295,15 +295,6 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 	shdr.sh_size = fp->ctf_size;
 	shdr.sh_link = symtab_idx;
 	shdr.sh_addralign = 4;
-	if (changing && nphdr != 0) {
-		pad = new_offset % shdr.sh_addralign;
-
-		if (pad)
-			new_offset += shdr.sh_addralign - pad;
-
-		shdr.sh_offset = new_offset;
-		new_offset += shdr.sh_size;
-	}
 
 	if ((ddata = elf_newdata(dscn)) == NULL) {
 		ret = ctf_set_errno(fp, ECTF_ELF);
@@ -329,6 +320,26 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 		ddata->d_size = fp->ctf_size;
 	}
 	ddata->d_align = shdr.sh_addralign;
+	/*
+	 * aiBSD: when we lay the file out (it has program headers) the data
+	 * offset must be set; elftoolchain's elf_newdata() leaves it ~0.
+	 */
+	ddata->d_off = 0;
+	/*
+	 * aiBSD: the section holds what is written, the compressed size
+	 * when compressing (illumos's libelf corrects sh_size itself;
+	 * elftoolchain's, laying out as we ask, does not).
+	 */
+	shdr.sh_size = ddata->d_size;
+	if (changing && nphdr != 0) {
+		pad = new_offset % shdr.sh_addralign;
+
+		if (pad)
+			new_offset += shdr.sh_addralign - pad;
+
+		shdr.sh_offset = new_offset;
+		new_offset += shdr.sh_size;
+	}
 
 	if (gelf_update_shdr(dscn, &shdr) == 0) {
 		ret = ctf_set_errno(fp, ECTF_ELF);
