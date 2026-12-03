@@ -1,0 +1,27 @@
+libbpf's BTF code, for its type deduplication (btf__dedup), which the
+CTF merge step uses (see external/cddl/illumos-ctf).
+
+dist/ is a pristine subset of libbpf v1.7.0 (commit f5dcbae7):
+src/{btf,btf_iter,hashmap,strset,libbpf_utils}.c and the headers they
+include from src/ and include/linux/, with the license files.
+
+License: libbpf is dual-licensed LGPL-2.1 OR BSD-2-Clause
+(dist/LICENSE); aiBSD uses it under BSD-2-Clause.
+
+Not imported: libbpf's Linux UAPI headers (include/uapi/linux/*.h,
+GPL-2.0 WITH Linux-syscall-note), its kernel interface (bpf.c,
+libbpf.c) and its public libbpf.h/bpf.h, which include them.  compat/
+replaces what the BTF code uses from them, written by aiBSD:
+
+	linux/btf.h	the BTF format (from LLVM's BTF definitions)
+	linux/bpf.h	.BTF.ext records and CO-RE relocation kinds
+	linux/types.h	__u32 and friends
+	libbpf.h, bpf.h	the declarations the BTF code uses (taken from
+			libbpf v1.7.0's own files, BSD-2-Clause)
+	libbpf_stub.c	libbpf_print() and friends; loading BTF into a
+			kernel fails with ENOSYS; no split-BTF relocation
+	aibsd_libbpf.h	included first: renames libbpf's internal
+			elf_open(), which collides with elftoolchain's
+
+Version 1.7.0 is the newest release whose BTF code does not use the
+layout and location kinds added in 1.8.
