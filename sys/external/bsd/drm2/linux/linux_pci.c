@@ -297,7 +297,16 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 			if (pdev->pd_resources[i].flags &
 			    BUS_SPACE_MAP_PREFETCHABLE)
 				r->flags |= IORESOURCE_PREFETCH;
-			aprint_debug_dev(dev, "BAR %d: %s at %#" PRIxBUSADDR
+			/*
+			 * Devices met by a search (pci_get_class, ...) have
+			 * no autoconf device: name them by location.
+			 */
+			if (dev != NULL)
+				aprint_debug_dev(dev, "%s", "");
+			else
+				aprint_debug("pci %d:%d:%d: ", pa->pa_bus,
+				    pa->pa_device, pa->pa_function);
+			aprint_debug("BAR %d: %s at %#" PRIxBUSADDR
 			    ", size %#" PRIxBUSSIZE "%s%s\n", i,
 			    (r->flags & IORESOURCE_IO) ? "I/O" : "memory",
 			    pdev->pd_resources[i].addr,
@@ -308,8 +317,11 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 		}
 	}
 
-	/* Registered, as a Linux PCI device is once found.  */
-	if (device_add(&pdev->dev))
+	/*
+	 * Registered, as a Linux PCI device is once found -- except the
+	 * transient ones of a search, which pci_dev_put frees unseen.
+	 */
+	if (dev != NULL && device_add(&pdev->dev))
 		aprint_error_dev(dev, "unable to add Linux device\n");
 }
 
