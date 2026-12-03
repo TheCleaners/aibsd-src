@@ -38,10 +38,8 @@
 #include <sys/stat.h>
 #include <mergeq.h>
 #include <errno.h>
-#ifdef __aiBSD__
 #include <stdlib.h>
 #include "ctf_btfmerge.h"
-#endif
 
 typedef struct ctf_merge_tinfo {
 	ctf_id_t cmt_map;	/* Map to the type in out */
@@ -1479,7 +1477,6 @@ ctf_merge_merge(ctf_merge_t *cmh, ctf_file_t **outp)
 			return (ECTF_LCONFLICT);
 	}
 
-#ifdef __aiBSD__
 	/*
 	 * aiBSD: merge with libbpf's BTF deduplication (ctf_btfmerge.c),
 	 * unless uniquifying against a parent or asked not to.
@@ -1501,7 +1498,6 @@ ctf_merge_merge(ctf_merge_t *cmh, ctf_file_t **outp)
 		ctf_free(in, sizeof (ctf_file_t *) * (cmh->cmh_ninputs + 1));
 		return (err);
 	}
-#endif
 
 	if (mergeq_init(&mqp, cmh->cmh_nthreads) == -1) {
 		return (errno);

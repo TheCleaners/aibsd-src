@@ -32,5 +32,4 @@ writes the result as one version 3 container, giving each symbol of the
 output file the type of the input symbol it came from.  illumos's own
 merge (pairwise, its symbol matching quadratic) is kept for merging
 against a parent container (ctfmerge -d) and when CTFMERGE_ILLUMOS is
-set in the environment.  The hook is in lib/libctf/common/ctf_merge.c,
-under __aiBSD__.
+set in the environment.  The hook is in lib/libctf/common/ctf_merge.c.

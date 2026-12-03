@@ -34,7 +34,6 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
-#include <dlfcn.h>
 #include <gelf.h>
 #include <zlib.h>
 #include <sys/debug.h>
@@ -69,7 +68,8 @@ typedef struct ctf_zdata {
 	z_stream	czd_zstr;
 } ctf_zdata_t;
 
-#pragma init(_libctf_init)
+/* aiBSD: #pragma init is Solaris's; GCC and clang ignore it. */
+void _libctf_init(void) __attribute__((__constructor__));
 void
 _libctf_init(void)
 {
@@ -85,38 +85,25 @@ _libctf_init(void)
 }
 
 /*
- * Attempt to dlopen the decompression library and locate the symbols of
- * interest that we will need to call.  This information in cached so
- * that multiple calls to ctf_bufopen() do not need to reopen the library.
+ * Make the zlib functions we need available.  illumos loads libz with
+ * dlopen() here; aiBSD links it (see below).
  */
 void *
 ctf_zopen(int *errp)
 {
-	ctf_dprintf("decompressing CTF data using %s\n", _libctf_zlib);
-
-	if (zlib.z_dlp != NULL)
-		return (zlib.z_dlp); /* library is already loaded */
-
-	if (access(_libctf_zlib, R_OK) == -1)
-		return (ctf_set_open_errno(errp, ECTF_ZMISSING));
-
-	if ((zlib.z_dlp = dlopen(_libctf_zlib, RTLD_LAZY | RTLD_LOCAL)) == NULL)
-		return (ctf_set_open_errno(errp, ECTF_ZINIT));
-
-	zlib.z_uncompress = (int (*)()) dlsym(zlib.z_dlp, "uncompress");
-	zlib.z_initcomp = (int (*)()) dlsym(zlib.z_dlp, "deflateInit_");
-	zlib.z_compress = (int (*)()) dlsym(zlib.z_dlp, "deflate");
-	zlib.z_finicomp = (int (*)()) dlsym(zlib.z_dlp, "deflateEnd");
-	zlib.z_error = (const char *(*)()) dlsym(zlib.z_dlp, "zError");
-
-	if (zlib.z_uncompress == NULL || zlib.z_error == NULL ||
-	    zlib.z_initcomp == NULL|| zlib.z_compress == NULL ||
-	    zlib.z_finicomp == NULL) {
-		(void) dlclose(zlib.z_dlp);
-		bzero(&zlib, sizeof (zlib));
-		return (ctf_set_open_errno(errp, ECTF_ZINIT));
+	/*
+	 * aiBSD: zlib is linked in.  There is no library to find and load
+	 * (the tools also run on build hosts with zlib elsewhere).
+	 */
+	(void) errp;
+	if (zlib.z_dlp == NULL) {
+		zlib.z_uncompress = uncompress;
+		zlib.z_initcomp = deflateInit_;
+		zlib.z_compress = deflate;
+		zlib.z_finicomp = deflateEnd;
+		zlib.z_error = zError;
+		zlib.z_dlp = &zlib;
 	}
-
 	return (zlib.z_dlp);
 }
 
