@@ -335,11 +335,18 @@ nfs_lookupfh(struct nfs_iodesc *d, const char *name, int len,
 
 		setfh(newfd, replv3->fh);
 
-		/* adjust for variable sized file handle */
+		/*
+		 * The handle has a variable size: move what follows it
+		 * (the attributes) to where the structure has them.
+		 */
 		alen = fhstore(d->version, replv3->fh);
-		cc -= offsetof(struct replv3, fattrflag);
+		cc -= offsetof(struct replv3, fh) + alen;
 		if (cc > 0)
-			memmove(&replv3->fattrflag, &replv3->fh + alen, cc);
+			memmove(&replv3->fattrflag, replv3->fh + alen,
+			    MIN((size_t)cc, sizeof(*replv3) -
+			    offsetof(struct replv3, fattrflag)));
+		else
+			replv3->fattrflag = 0;
 
 		if (replv3->fattrflag) {
 			(void)memcpy(&newfd->u_fa.v3, &replv3->fa,
@@ -662,6 +669,7 @@ nfs_open(const char *path, struct open_file *f)
 
 		/* allocate file system specific data structure */
 		newfd = alloc(sizeof(*newfd));
+		memset(newfd, 0, sizeof(*newfd));
 		newfd->iodesc = currfd->iodesc;
 		newfd->off = 0;
 		newfd->version = currfd->version;
