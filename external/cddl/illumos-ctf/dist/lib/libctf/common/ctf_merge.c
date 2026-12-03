@@ -42,7 +42,7 @@
 #include "ctf_btfmerge.h"
 
 typedef struct ctf_merge_tinfo {
-	ctf_id_t cmt_map;	/* Map to the type in out (aiBSD: v3 ids) */
+	ctf_id_t cmt_map;	/* Map to the type in out (v3 ids) */
 	boolean_t cmt_fixup;
 	boolean_t cmt_forward;
 	boolean_t cmt_missing;
@@ -1193,7 +1193,7 @@ ctf_merge_add_symbol(const Elf64_Sym *symp, ulong_t idx, const char *file,
  * but it's the best that we've got at the moment.
  */
 /*
- * aiBSD: make the empty containers ctf_merge_add() leaves for illumos's
+ * Make the empty containers ctf_merge_add() leaves for illumos's
  * merge, each after its input and in that input's data model.
  */
 static int
@@ -1261,7 +1261,7 @@ ctf_merge_add(ctf_merge_t *cmh, ctf_file_t *input)
 	    offsetof(ctf_merge_objmap_t, cmo_node));
 
 	/*
-	 * aiBSD: made by ctf_merge_mkempty(), and only for illumos's merge.
+	 * Made by ctf_merge_mkempty(), and only for illumos's merge.
 	 * Each maps the output file's symbol and string tables, and the
 	 * BTF merge has no use for them: for a kernel's thousands of
 	 * inputs they came to gigabytes of mappings.
@@ -1502,7 +1502,7 @@ ctf_merge_merge(ctf_merge_t *cmh, ctf_file_t **outp)
 	}
 
 	/*
-	 * aiBSD: merge with libbpf's BTF deduplication (ctf_btfmerge.c),
+	 * Merge with libbpf's BTF deduplication (ctf_btfmerge.c),
 	 * unless uniquifying against a parent or asked not to.
 	 */
 	if (cmh->cmh_unique == NULL && cmh->cmh_msyms &&

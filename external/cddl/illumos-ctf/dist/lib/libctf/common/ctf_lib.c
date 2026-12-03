@@ -68,7 +68,7 @@ typedef struct ctf_zdata {
 	z_stream	czd_zstr;
 } ctf_zdata_t;
 
-/* aiBSD: #pragma init is Solaris's; GCC and clang ignore it. */
+/* #pragma init is Solaris's; GCC and clang ignore it. */
 void _libctf_init(void) __attribute__((__constructor__));
 void
 _libctf_init(void)
@@ -86,13 +86,13 @@ _libctf_init(void)
 
 /*
  * Make the zlib functions we need available.  illumos loads libz with
- * dlopen() here; aiBSD links it (see below).
+ * dlopen() here; this version links it (see below).
  */
 void *
 ctf_zopen(int *errp)
 {
 	/*
-	 * aiBSD: zlib is linked in.  There is no library to find and load
+	 * zlib is linked in.  There is no library to find and load
 	 * (the tools also run on build hosts with zlib elsewhere).
 	 */
 	(void) errp;

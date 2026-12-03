@@ -152,7 +152,7 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 		    strncmp(sname, ".rel.debug", 10) == 0 ||
 		    strncmp(sname, ".rela.debug", 11) == 0)) {
 			/*
-			 * aiBSD: drop DWARF once its types are in CTF, as
+			 * Drop DWARF once its types are in CTF, as
 			 * the NetBSD and FreeBSD tools do unless given -g.
 			 */
 			secxlate[srcidx] = -1;
@@ -332,12 +332,12 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 	}
 	ddata->d_align = shdr.sh_addralign;
 	/*
-	 * aiBSD: when we lay the file out (it has program headers) the data
+	 * When we lay the file out (it has program headers) the data
 	 * offset must be set; elftoolchain's elf_newdata() leaves it ~0.
 	 */
 	ddata->d_off = 0;
 	/*
-	 * aiBSD: the section holds what is written, the compressed size
+	 * The section holds what is written, the compressed size
 	 * when compressing (illumos's libelf corrects sh_size itself;
 	 * elftoolchain's, laying out as we ask, does not).
 	 */

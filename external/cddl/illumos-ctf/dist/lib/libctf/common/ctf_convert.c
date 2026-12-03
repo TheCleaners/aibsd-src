@@ -33,7 +33,7 @@ static ctf_convert_f ctf_converters[] = {
 #define	NCONVERTS	(sizeof (ctf_converters) / sizeof (ctf_convert_f))
 
 /*
- * aiBSD: whether the object defines a function or data object, which CTF
+ * Whether the object defines a function or data object, which CTF
  * would describe.  A translation unit compiled to nothing (all of it
  * under #ifdef, say) has no DWARF even with -g, and nothing to lose.
  */
@@ -194,7 +194,7 @@ ctf_elfconvert(ctf_convert_t *cch, int fd, Elf *elf, int *errp, char *errbuf,
 			break;
 	}
 
-	/* aiBSD: nothing defined, nothing to describe: empty CTF. */
+	/* Nothing defined, nothing to describe: empty CTF. */
 	if (err == ECTF_CONVNODEBUG && !no_c_src && !ctf_defines_symbols(elf)) {
 		if ((fp = ctf_create(&err)) == NULL) {
 			*errp = err;

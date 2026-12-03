@@ -242,7 +242,7 @@ ctfconvert_fixup_genunix(ctf_file_t *fp)
 }
 
 /*
- * aiBSD: the NetBSD build runs "ctfconvert -o out in" and then removes
+ * The NetBSD build runs "ctfconvert -o out in" and then removes
  * in, so out must exist even when there is nothing to convert (-i, -m).
  */
 static void

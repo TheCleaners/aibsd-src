@@ -56,7 +56,7 @@ local symbols removed from the symbol table.
 .It Fl g
 Keep the DWARF debugging sections in the output.
 Without this option they are removed once their types are in CTF.
-(aiBSD: illumos always keeps them; NetBSD's and FreeBSD's
+(illumos's version always keeps them; NetBSD's and FreeBSD's
 .Nm
 remove them unless given
 .Fl g . )
@@ -128,7 +128,7 @@ variable.
 .It Fl o Ar outfile
 Write the new object with added CTF ta to the specified output file, rather
 than updating the input in-place.
-(aiBSD: when there is nothing to convert and
+(When there is nothing to convert and
 .Fl i
 or
 .Fl m

@@ -1679,7 +1679,7 @@ ctf_add_member(ctf_file_t *fp, ctf_id_t souid, const char *name, ctf_id_t type,
 		}
 	} else if (kind == CTF_K_STRUCT && offset != ULONG_MAX) {
 		/*
-		 * aiBSD: a struct's first member need not be at 0 (leading
+		 * A struct's first member need not be at 0 (leading
 		 * unnamed bit-fields have no member of their own); this
 		 * branch used to put it there whatever the caller said.
 		 */

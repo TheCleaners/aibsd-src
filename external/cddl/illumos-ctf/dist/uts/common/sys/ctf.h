@@ -277,7 +277,7 @@ typedef struct ctf_enum {
 #define CTF_OFFSET_TO_LMEMLO(off)	((__uint32_t)(off))
 
 /*
- * aiBSD: no unversioned type layouts or info macros.  A container is
+ * No unversioned type layouts or info macros.  A container is
  * version 2 or 3; code decodes records through the per-version
  * operations in ctf_impl.h (LCTF_*, ctf_get_ctt_info() ...), or names
  * the version it means.  The pre-v3 aliases (ctf_type_t, CTF_INFO_KIND,

@@ -340,7 +340,7 @@ main(int argc, char *argv[])
 			break;
 		case 'g':
 			/*
-			 * aiBSD: keep the DWARF debug sections; they are
+			 * Keep the DWARF debug sections; they are
 			 * removed otherwise, as by the NetBSD and FreeBSD
 			 * tools.
 			 */

@@ -214,7 +214,7 @@
 
 #define	DWARF_VERSION_TWO	2
 #define	DWARF_VERSION_FOUR	4
-#define	DWARF_VERSION_FIVE	5	/* aiBSD: GCC and clang default to 5 */
+#define	DWARF_VERSION_FIVE	5	/* GCC and clang default to 5 */
 #define	DWARF_VARARGS_NAME	"..."
 
 /*
@@ -3614,7 +3614,7 @@ ctf_dwarf_convert(ctf_convert_t *cch, int fd, Elf *elf, ctf_file_t **fpp,
 	ctf_dprintf("found %d DWARF CUs\n", ndies);
 
 	/*
-	 * aiBSD: a unit that cannot be converted fails the file, with its
+	 * A unit that cannot be converted fails the file, with its
 	 * reason, rather than being counted as no DWARF at all.
 	 */
 	if (err != 0) {
