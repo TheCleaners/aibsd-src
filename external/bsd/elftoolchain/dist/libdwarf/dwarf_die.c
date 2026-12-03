@@ -81,7 +81,16 @@ dwarf_siblingof_b(Dwarf_Debug dbg, Dwarf_Die die, Dwarf_Die *ret_die,
 	}
 
 	ds = is_info ? dbg->dbg_info_sec : dbg->dbg_types_sec;
-	cu = is_info ? dbg->dbg_cu_current : dbg->dbg_tu_current;
+
+	/*
+	 * A DIE's sibling lies in the DIE's own unit, whichever unit
+	 * dwarf_next_cu_header() has reached since; only the first DIE
+	 * of a unit (die == NULL) is taken from the current one.
+	 */
+	if (die != NULL)
+		cu = die->die_cu;
+	else
+		cu = is_info ? dbg->dbg_cu_current : dbg->dbg_tu_current;
 
 	if (cu == NULL) {
 		DWARF_SET_ERROR(dbg, error, DW_DLE_DIE_NO_CU_CONTEXT);
