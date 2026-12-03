@@ -11,5 +11,9 @@ SUBDIR+= dtracetoolkit
 SUBDIR+= osnet
 .endif
 
+.if ${MKCTF} != "no"
+SUBDIR+= illumos-ctf
+.endif
+
 .include <bsd.subdir.mk>
 

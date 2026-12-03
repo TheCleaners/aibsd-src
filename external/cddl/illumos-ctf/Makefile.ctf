@@ -1,0 +1,65 @@
+#	$NetBSD$
+#
+# illumos's CTF library and tools, with libbpf's BTF deduplication.
+# Included by lib/libctf and usr.bin/* here, and by tools/libctf and
+# tools/ctf* for the host build (where HOSTPROG or HOSTLIB is set).
+
+.ifndef _ILLUMOS_CTF_MAKEFILE_CTF_
+_ILLUMOS_CTF_MAKEFILE_CTF_=1
+
+ILLUMOS_CTF=	${NETBSDSRCDIR}/external/cddl/illumos-ctf
+ILLUMOS_CTF_DIST=${ILLUMOS_CTF}/dist
+LIBBPF=		${NETBSDSRCDIR}/external/bsd/libbpf
+
+# Solaris names the illumos sources use without including anything.
+CPPFLAGS+=	-I${ILLUMOS_CTF}/aibsd/compat \
+		-I${ILLUMOS_CTF}/aibsd \
+		-I${ILLUMOS_CTF_DIST}/uts/common \
+		-I${ILLUMOS_CTF_DIST}/common/ctf \
+		-I${ILLUMOS_CTF_DIST}/lib/libctf/common \
+		-I${ILLUMOS_CTF_DIST}/lib/mergeq
+
+ILLUMOS_CTF_INCLUDE=	-include ${ILLUMOS_CTF}/aibsd/compat/illumos_compat.h
+LIBBPF_CPPFLAGS=	-include ${LIBBPF}/compat/aibsd_libbpf.h \
+			-I${LIBBPF}/compat -I${LIBBPF}/dist/include \
+			-I${LIBBPF}/dist/src
+
+# The library: illumos's sources, then libbpf's BTF code.
+ILLUMOS_CTF_SRCS=	ctf_create.c ctf_decl.c ctf_error.c ctf_hash.c \
+			ctf_labels.c ctf_lookup.c ctf_open.c ctf_types.c \
+			ctf_util.c \
+			ctf_convert.c ctf_diff.c ctf_dwarf.c ctf_elfwrite.c \
+			ctf_lib.c ctf_merge.c ctf_subr.c \
+			mergeq.c workq.c avl.c list.c \
+			ctf_btfmerge.c
+LIBBPF_SRCS=		btf.c btf_iter.c hashmap.c strset.c libbpf_utils.c \
+			libbpf_stub.c
+
+.for f in ${ILLUMOS_CTF_SRCS}
+CPPFLAGS.${f}+=	${ILLUMOS_CTF_INCLUDE}
+.endfor
+CPPFLAGS.ctf_btfmerge.c+= -I${LIBBPF}/compat/include -I${LIBBPF}/compat
+.for f in ${LIBBPF_SRCS}
+CPPFLAGS.${f}+=	${LIBBPF_CPPFLAGS}
+.endfor
+
+ILLUMOS_CTF_LIBPATH=	${ILLUMOS_CTF_DIST}/common/ctf \
+			${ILLUMOS_CTF_DIST}/lib/libctf/common \
+			${ILLUMOS_CTF_DIST}/lib/mergeq \
+			${ILLUMOS_CTF_DIST}/common/avl \
+			${ILLUMOS_CTF_DIST}/common/list \
+			${ILLUMOS_CTF}/aibsd \
+			${LIBBPF}/dist/src ${LIBBPF}/compat
+
+# Imported code; its warnings are illumos's and libbpf's to fix.
+CWARNFLAGS+=	-Wno-unknown-pragmas -Wno-sign-compare \
+		-Wno-missing-prototypes -Wno-char-subscripts -Wno-format
+CWARNFLAGS+=	${CC_WNO_MAYBE_UNINITIALIZED}
+WARNS?=		1
+
+# libbpf does arithmetic on void pointers (a GNU C extension).
+.for f in ${LIBBPF_SRCS}
+COPTS.${f}+=	-Wno-pointer-arith
+.endfor
+
+.endif

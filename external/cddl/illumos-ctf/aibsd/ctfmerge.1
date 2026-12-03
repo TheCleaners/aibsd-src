@@ -1,0 +1,105 @@
+.\"	$NetBSD$
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 2, 2026
+.Dt CTFMERGE 1
+.Os
+.Sh NAME
+.Nm ctfmerge
+.Nd merge the CTF data of several objects into one
+.Sh SYNOPSIS
+.Nm
+.Op Fl gmt
+.Op Fl d Ar uniqfile
+.Op Fl j Ar threads
+.Op Fl l Ar label | Fl L Ar labelenv
+.Fl o Ar outfile
+.Ar object ...
+.Sh DESCRIPTION
+.Nm
+reads the CTF data that
+.Xr ctfconvert 1
+added to each
+.Ar object ,
+merges it into one container without duplicate types, and adds that
+container to
+.Ar outfile ,
+which is normally the program, library or kernel linked from the
+objects.
+Each function and data object of
+.Ar outfile
+is given the type of the symbol it came from.
+.Pp
+The merge translates the types to BTF and removes duplicates with
+libbpf's deduplication; the output is CTF version 3.
+illumos's own pairwise merge is used instead with
+.Fl d ,
+or when the environment variable
+.Ev CTFMERGE_ILLUMOS
+is set.
+.Pp
+The options are as follows:
+.Bl -tag -width Ar
+.It Fl d Ar uniqfile
+Leave out the types already in the CTF of
+.Ar uniqfile ,
+which becomes the parent container
+.Pq for kernel modules merged against the kernel .
+.It Fl g
+Keep the DWARF debugging sections of
+.Ar outfile .
+Without this option they are removed.
+.It Fl j Ar threads
+Use this many threads for illumos's merge.
+.It Fl l Ar label
+Label the output container.
+.It Fl L Ar labelenv
+Label the output container with the value of this environment variable.
+.It Fl m
+Allow objects built from C to have no CTF
+.Pq for example, compiled without Fl g .
+Objects not built from C never need CTF.
+.It Fl o Ar outfile
+The file to add the merged CTF to; required.
+On failure it is removed, so that
+.Xr make 1
+builds it again.
+.It Fl t
+Ignored, for compatibility.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh SEE ALSO
+.Xr ctfconvert 1 ,
+.Xr ctfdump 1 ,
+.Xr dtrace 1
+.Sh HISTORY
+.Nm
+appeared in Solaris 10.
+This version is illumos's, with a merge based on libbpf's BTF
+deduplication added in aiBSD.

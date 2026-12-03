@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /*
- * aiBSD: the few eBPF ABI definitions libbpf's BTF code refers to
+ * The few eBPF ABI definitions libbpf's BTF code refers to
  * (.BTF.ext records, CO-RE relocation kinds, instruction layout).
  * Written from the format's public definitions (LLVM's
  * llvm/DebugInfo/BTF/BTF.h); nothing here talks to a kernel.

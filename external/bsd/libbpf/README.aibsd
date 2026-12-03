@@ -21,7 +21,14 @@ replaces what the BTF code uses from them, written by aiBSD:
 	libbpf_stub.c	libbpf_print() and friends; loading BTF into a
 			kernel fails with ENOSYS; no split-BTF relocation
 	aibsd_libbpf.h	included first: renames libbpf's internal
-			elf_open(), which collides with elftoolchain's
+			elf_open(), which collides with elftoolchain's;
+			stand-ins for Linux-only system call numbers and
+			errno names libbpf mentions but the BTF code
+			never needs
+	byteswap.h, asm/errno.h
+			glibc's and Linux's, where the host lacks them
+	include/bpf/btf.h
+			the installed name of libbpf's BTF API
 
 Version 1.7.0 is the newest release whose BTF code does not use the
 layout and location kinds added in 1.8.

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /*
- * aiBSD: the BTF format (BPF Type Format), as libbpf's BTF code uses
+ * The BTF format (BPF Type Format), as libbpf's BTF code uses
  * it.  Written from the format's public definitions (LLVM's
  * llvm/DebugInfo/BTF/BTF.h); layouts are the on-disk ABI.
  */

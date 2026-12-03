@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: (LGPL-2.1 OR BSD-2-Clause) */
 /*
- * aiBSD: the part of libbpf's libbpf.h that its BTF code uses (from
+ * The part of libbpf's libbpf.h that its BTF code uses (from
  * libbpf v1.7.0, src/libbpf.h; used under BSD-2-Clause).  The rest of
  * libbpf (objects, programs, maps, the kernel interface) is not here.
  */

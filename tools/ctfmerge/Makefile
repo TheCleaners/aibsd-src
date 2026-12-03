@@ -1,13 +1,10 @@
-#	$NetBSD: Makefile,v 1.13 2025/04/12 10:00:17 rin Exp $
+#	$NetBSD$
 
 .include <bsd.hostinit.mk>
 
 .include "${.CURDIR}/../Makefile.ctftools"
 
-HOSTPROGNAME=   ${_TOOL_PREFIX}ctfmerge
-HOST_SRCDIR=    external/cddl/osnet/usr.bin/ctfmerge
-
-# need native pthread support
-HOST_CFLAGS+=	-pthread
+HOSTPROGNAME=	${_TOOL_PREFIX}ctfmerge
+HOST_SRCDIR=	external/cddl/illumos-ctf/usr.bin/ctfmerge
 
 .include "${.CURDIR}/../Makefile.host"

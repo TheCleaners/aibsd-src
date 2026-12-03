@@ -33,3 +33,31 @@ output file the type of the input symbol it came from.  illumos's own
 merge (pairwise, its symbol matching quadratic) is kept for merging
 against a parent container (ctfmerge -d) and when CTFMERGE_ILLUMOS is
 set in the environment.  The hook is in lib/libctf/common/ctf_merge.c.
+
+aibsd/compat/ holds the Solaris headers and names the illumos sources
+expect (thread and mutex calls on POSIX threads, <sys/debug.h>,
+strtonum() and others); illumos_compat.h is included ahead of every
+illumos source.  It serves NetBSD and the build hosts alike.
+libctf links zlib rather than loading it with dlopen().
+aibsd/ctfmerge.1 documents ctfmerge, which illumos has no page for.
+
+Build: Makefile.ctf lists the library's sources (illumos's and
+libbpf's, each with its own compile flags) and is used by lib/libctf
+and usr.bin/* here and by tools/libctf and tools/ctf* for the host.
+The library is private for now; libdtrace still links
+external/cddl/osnet/lib/libctf.
+
+The tools accept the command lines NetBSD's build has always used:
+
+	ctfconvert -g	keep DWARF; without it the debug sections are
+			removed, as NetBSD's and FreeBSD's tools do
+			(illumos always keeps them)
+	ctfconvert -o	with -i or -m and nothing to convert, the input
+			is copied to the output, which the build expects
+	ctfmerge -g	the same as ctfconvert's (illumos ignores it)
+
+The build passes -i and -m (objects without C types or without DWARF
+get no CTF) for userland, where most objects are built without -g.
+Kernel modules are always built with -g and pass only -i, so a C object
+without CTF fails the build; so does the kernel when its config has
+makeoptions DEBUG="-g".

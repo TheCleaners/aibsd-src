@@ -2,10 +2,6 @@
 
 .include <bsd.own.mk>
 
-.if ${MKCTF} != "no"
-SUBDIR+=	ctfconvert ctfmerge ctfdump
-.endif
-
 .if ${MKZFS} != "no"
 SUBDIR+=	ztest
 .endif

@@ -51,8 +51,9 @@ LINK.c?=	${CC} ${CFLAGS} ${LDSTATIC} ${LDFLAGS}
 COMPILE_LINK.c?=${LINK.c} ${CPPFLAGS}
 
 # C Type Format data is required for DTrace
-CTFFLAGS	?=	-g -L VERSION
-CTFMFLAGS	?=	-t -g -L VERSION
+# -i, -m: objects without C types or without DWARF (no -g) get no CTF.
+CTFFLAGS	?=	-g -i -m -L VERSION
+CTFMFLAGS	?=	-t -g -m -L VERSION
 OBJECT_TARGET	?= -o ${.TARGET}${defined(CTFCONVERT):?.o:}
 EXEC_TARGET	?= -o ${.TARGET}
 CTFCONVERT_RUN	?= ${defined(CTFCONVERT):?${CTFCONVERT} ${CTFFLAGS} -o ${.TARGET} ${.TARGET}.o && rm -f ${.TARGET}.o:}

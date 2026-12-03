@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* aiBSD: kernel-style integer types for libbpf's BTF code. */
+/* Kernel-style integer types for libbpf's BTF code. */
 #ifndef _AIBSD_LINUX_TYPES_H
 #define _AIBSD_LINUX_TYPES_H
 #include <stdint.h>

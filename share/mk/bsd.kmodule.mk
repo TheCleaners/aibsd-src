@@ -8,8 +8,10 @@ MKPIE=no
 
 .if ${MKCTF:Uno} == "yes"
 CFLAGS+=	-g
-# Only need symbols for ctf, strip them after converting to CTF
-CTFFLAGS=	-L VERSION
+# Only need symbols for ctf, strip them after converting to CTF.
+# C is built with -g here, so a C object without CTF is an error;
+# -i skips assembly.
+CTFFLAGS=	-i -L VERSION
 CTFMFLAGS=	-t -L VERSION
 # Keep symbols if built with "-g"
 .if !empty(COPTS:M*-g*) || ${MKDEBUG:Uno} == "yes"

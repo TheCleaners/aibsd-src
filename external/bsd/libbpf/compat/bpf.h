@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: (LGPL-2.1 OR BSD-2-Clause) */
 /*
- * aiBSD: the part of libbpf's bpf.h that its BTF code refers to (from
+ * The part of libbpf's bpf.h that its BTF code refers to (from
  * libbpf v1.7.0, src/bpf.h; used under BSD-2-Clause).  There is no
  * kernel BPF here: these calls fail with ENOSYS (bpf_stub.c).
  */

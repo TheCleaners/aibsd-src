@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: (LGPL-2.1 OR BSD-2-Clause) */
 /*
- * aiBSD: what libbpf's BTF code needs from the rest of libbpf.
+ * What libbpf's BTF code needs from the rest of libbpf.
  *
  * libbpf_set_print(), libbpf_print() and libbpf_get_error() follow
  * libbpf v1.7.0's src/libbpf.c (used under BSD-2-Clause).  There is
