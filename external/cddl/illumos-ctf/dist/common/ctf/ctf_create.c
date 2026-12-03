@@ -1677,6 +1677,15 @@ ctf_add_member(ctf_file_t *fp, ctf_id_t souid, const char *name, ctf_id_t type,
 			dmd->dmd_offset = offset;
 			ssize = (offset + mbitsz) / NBBY;
 		}
+	} else if (kind == CTF_K_STRUCT && offset != ULONG_MAX) {
+		/*
+		 * aiBSD: a struct's first member need not be at 0 (leading
+		 * unnamed bit-fields have no member of their own); this
+		 * branch used to put it there whatever the caller said.
+		 */
+		dmd->dmd_offset = offset;
+		ssize = ctf_get_ctt_size(fp, &dtd->dtd_data, NULL, NULL);
+		ssize = MAX(ssize, (offset + mbitsz) / NBBY);
 	} else {
 		dmd->dmd_offset = 0;
 		ssize = ctf_get_ctt_size(fp, &dtd->dtd_data, NULL, NULL);
