@@ -39,7 +39,7 @@ CWARNFLAGS.clang+=	-Wno-error=constant-conversion
 CFLAGS+=	-fno-strict-aliasing
 # As for the kernel (Makefile.kern.inc): code built into the kernel and
 # the same code built as a module must keep its NULL checks alike.
-CFLAGS+=	${${ACTIVE_CC} == "gcc":? -fno-delete-null-pointer-checks :}
+CFLAGS+=	-fno-delete-null-pointer-checks
 CWARNFLAGS+=	-Wno-pointer-sign -Wno-attributes
 CWARNFLAGS+=	-Wno-type-limits
 CWARNFLAGS+=	${CC_WNO_ADDRESS_OF_PACKED_MEMBER}
