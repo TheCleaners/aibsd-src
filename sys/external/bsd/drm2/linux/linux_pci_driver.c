@@ -136,16 +136,27 @@ linux_pci_pm_suspend(struct pci_dev *pdev)
 {
 	const struct dev_pm_ops *pm;
 	struct device *dev = &pdev->dev;
+	const char *step;
+	int error;
 
 	if (pdev->driver == NULL || (pm = pdev->driver->driver.pm) == NULL)
 		return true;
-	if (pm->prepare != NULL && (*pm->prepare)(dev) != 0)
+	/*
+	 * A positive return from prepare lets Linux skip the suspend of
+	 * a runtime-suspended device (direct complete); not an error.
+	 */
+	step = "prepare";
+	if (pm->prepare != NULL && (error = (*pm->prepare)(dev)) < 0)
 		goto fail0;
-	if (pm->suspend != NULL && (*pm->suspend)(dev) != 0)
+	step = "suspend";
+	if (pm->suspend != NULL && (error = (*pm->suspend)(dev)) != 0)
 		goto fail1;
-	if (pm->suspend_late != NULL && (*pm->suspend_late)(dev) != 0)
+	step = "suspend_late";
+	if (pm->suspend_late != NULL && (error = (*pm->suspend_late)(dev)) != 0)
 		goto fail2;
-	if (pm->suspend_noirq != NULL && (*pm->suspend_noirq)(dev) != 0)
+	step = "suspend_noirq";
+	if (pm->suspend_noirq != NULL &&
+	    (error = (*pm->suspend_noirq)(dev)) != 0)
 		goto fail3;
 	return true;
 
@@ -155,7 +166,8 @@ fail2:	if (pm->resume != NULL)
 		(void)(*pm->resume)(dev);
 fail1:	if (pm->complete != NULL)
 		(*pm->complete)(dev);
-fail0:	return false;
+fail0:	dev_err(dev, "%s failed: %d\n", step, error);
+	return false;
 }
 
 bool

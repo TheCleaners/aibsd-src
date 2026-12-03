@@ -167,6 +167,14 @@ drmfb_attach(device_t parent, device_t self, void *aux)
 	sc->sc_selfp = dfa->dfa_self;
 	if (sc->sc_selfp != NULL)
 		*sc->sc_selfp = self;
+
+	/*
+	 * Nothing of its own to suspend: the DRM driver above suspends
+	 * the GPU and restores the console's mode on resume.  Without a
+	 * registration, pmf would refuse to suspend the GPU at all.
+	 */
+	if (!pmf_device_register(self, NULL, NULL))
+		aprint_error_dev(self, "couldn't establish power handler\n");
 }
 
 static int
@@ -178,6 +186,7 @@ drmfb_detach(device_t self, int flags)
 	error = genfb_detach(&sc->sc_genfb, flags);
 	if (error)
 		return error;
+	pmf_device_deregister(self);
 	if (sc->sc_selfp != NULL && *sc->sc_selfp == self)
 		*sc->sc_selfp = NULL;
 	return 0;
