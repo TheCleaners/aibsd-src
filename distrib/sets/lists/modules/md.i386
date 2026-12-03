@@ -128,8 +128,8 @@
 ./@MODULEDIR@/hpqlb/hpqlb.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/i915drm				modules-base-kernel	kmod
 ./@MODULEDIR@/i915drm/i915drm.kmod		modules-base-kernel	kmod
-./@MODULEDIR@/i915drmkms			modules-base-kernel	kmod
-./@MODULEDIR@/i915drmkms/i915drmkms.kmod	modules-base-kernel	kmod
+./@MODULEDIR@/i915drmkms			base-obsolete		obsolete
+./@MODULEDIR@/i915drmkms/i915drmkms.kmod	base-obsolete		obsolete
 ./@MODULEDIR@/ichsmb				modules-base-kernel     kmod
 ./@MODULEDIR@/ichsmb/ichsmb.kmod		modules-base-kernel     kmod
 ./@MODULEDIR@/if_iavf				modules-base-kernel	kmod

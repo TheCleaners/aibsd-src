@@ -393,7 +393,7 @@ SUBDIR+=	drmkms_ttm
 SUBDIR+=	drm
 SUBDIR+=	compat_linux
 SUBDIR+=	i915drm
-SUBDIR+=	i915drmkms
+#SUBDIR+=	i915drmkms	# not yet ported to Linux DRM 7.3
 #
 # ISA modules
 #
