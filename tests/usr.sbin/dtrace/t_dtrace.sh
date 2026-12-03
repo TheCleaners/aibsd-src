@@ -148,6 +148,13 @@ kernel_globals_body()
 	    'BEGIN { printf("%d %d\n", `maxproc, `ncpu); exit(0); }'
 	atf_check -s exit:0 -o match:'^int ' -e empty dtrace -qn \
 	    'BEGIN { print(`hz); exit(0); }'
+
+	# A module's addresses still have names, and a module symbol named
+	# like a kernel symbol (solaris has its own vn_open) does not hide it.
+	atf_check -s exit:0 -o match:'`ace_trivial$' -e empty dtrace -qn \
+	    'BEGIN { printf("%a\n", (uintptr_t)&solaris`ace_trivial); exit(0); }'
+	atf_check -s exit:0 -o match:'^netbsd`vn_open$' -e empty dtrace -qn \
+	    'BEGIN { printf("%a\n", (uintptr_t)&`vn_open); exit(0); }'
 }
 
 atf_test_case fbt_args cleanup

@@ -778,8 +778,29 @@ dt_module_load_proc(dtrace_hdl_t *dtp, dt_module_t *dmp)
  * kernel's CTF is indexed by its original symbol table: put the symbols
  * back in that order (KIOCGNMAP), leaving empty entries for symbols
  * ksyms does not export, so that libctf pairs each data object and
- * function with its own symbol.  Without the map, keep the table as is.
+ * function with its own symbol.  The loaded modules' symbols follow the
+ * kernel's in /dev/ksyms and are kept after them, in their order, for
+ * looking up module addresses (/dev/ksyms gives the kernel one section
+ * that covers all of them); those named like a kernel symbol lose their
+ * name, so that a name always finds the kernel's symbol.  Without the
+ * map, keep the table as is.
  */
+static int
+dt_module_strcmp(const void *a, const void *b)
+{
+	return (strcmp(*(const char *const *)a, *(const char *const *)b));
+}
+
+static uint32_t
+dt_module_sym_name(const char *sym)
+{
+	uint32_t name;
+
+	/* st_name is the first member of both Elf32_Sym and Elf64_Sym. */
+	memcpy(&name, sym, sizeof (name));
+	return (name);
+}
+
 static void
 dt_module_ksyms_remap(dt_module_t *dmp)
 {
@@ -787,8 +808,12 @@ dt_module_ksyms_remap(dt_module_t *dmp)
 	size_t entsz = dmp->dm_symtab.cts_entsize;
 	size_t nsym = dmp->dm_symtab.cts_size / entsz;
 	const char *osym = dmp->dm_symtab.cts_data;
-	uint32_t *map = NULL, i, n;
-	char *nsymtab;
+	const char *strtab = dmp->dm_strtab.cts_data;
+	size_t strsz = dmp->dm_strtab.cts_size;
+	uint32_t *map = NULL, i, n, nkern, name, zero = 0;
+	const char **knames = NULL, *str;
+	size_t nk;
+	char *nsymtab, *sym;
 	int fd;
 
 	if (nsym == 0 || (fd = open(_PATH_KSYMS, O_RDONLY)) == -1)
@@ -801,18 +826,52 @@ dt_module_ksyms_remap(dt_module_t *dmp)
 	kn.kn_map = map;
 	if (ioctl(fd, KIOCGNMAP, &kn) == -1 || kn.kn_count != n)
 		goto out;
-	if ((nsymtab = calloc(n, entsz)) == NULL)
+	/* The kernel's own table: one /dev/ksyms entry per mapped symbol. */
+	for (i = 0, nkern = 0; i < n; i++) {
+		if (map[i] != 0) {
+			if (map[i] - 1 >= nsym)
+				goto out;
+			nkern++;
+		}
+	}
+	if (nkern > nsym ||
+	    (nsymtab = calloc(n + (nsym - nkern), entsz)) == NULL)
 		goto out;
 	for (i = 0; i < n; i++) {
-		if (map[i] != 0 && map[i] - 1 < nsym)
+		if (map[i] != 0)
 			memcpy(nsymtab + i * entsz,
 			    osym + (size_t)(map[i] - 1) * entsz, entsz);
 	}
+	memcpy(nsymtab + (size_t)n * entsz, osym + (size_t)nkern * entsz,
+	    (nsym - nkern) * entsz);
+
+	/* Module symbols must not hide kernel symbols of the same name. */
+	if (nsym > nkern && strtab != NULL &&
+	    (knames = calloc(nkern, sizeof (*knames))) != NULL) {
+		for (i = 0, nk = 0; i < nkern; i++) {
+			name = dt_module_sym_name(osym + (size_t)i * entsz);
+			if (name != 0 && name < strsz)
+				knames[nk++] = strtab + name;
+		}
+		qsort(knames, nk, sizeof (*knames), dt_module_strcmp);
+		for (i = 0; i < nsym - nkern; i++) {
+			sym = nsymtab + ((size_t)n + i) * entsz;
+			name = dt_module_sym_name(sym);
+			if (name == 0 || name >= strsz)
+				continue;
+			str = strtab + name;
+			if (bsearch(&str, knames, nk, sizeof (*knames),
+			    dt_module_strcmp) != NULL)
+				memcpy(sym, &zero, sizeof (zero));
+		}
+		free(knames);
+	}
+
 	free(dmp->dm_symtab.cts_data);
 	dmp->dm_symtab.cts_data = nsymtab;
-	dmp->dm_symtab.cts_size = n * entsz;
-	dt_dprintf("netbsd: %zu ksyms symbols put back in kernel order (%u)\n",
-	    nsym, n);
+	dmp->dm_symtab.cts_size = (n + (nsym - nkern)) * entsz;
+	dt_dprintf("netbsd: %u kernel symbols put back in kernel order (%u), "
+	    "%zu module symbols after them\n", nkern, n, nsym - nkern);
 out:
 	free(map);
 	(void) close(fd);
