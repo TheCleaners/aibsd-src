@@ -357,6 +357,7 @@ file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_userq.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_cgs.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_job.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_ioc32.c	amdgpu
+file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_acpi.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/pm/swsmu/smu11/arcturus_ppt.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/pm/swsmu/smu11/navi10_ppt.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/pm/swsmu/smu11/sienna_cichlid_ppt.c	amdgpu
@@ -1293,6 +1294,7 @@ makeoptions	amdgpu	"CWARNFLAGS.amdgpu_userq.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	amdgpu	"CWARNFLAGS.amdgpu_cgs.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	amdgpu	"CWARNFLAGS.amdgpu_job.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	amdgpu	"CWARNFLAGS.amdgpu_ioc32.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	amdgpu	"CWARNFLAGS.amdgpu_acpi.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	amdgpu	"CWARNFLAGS.arcturus_ppt.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	amdgpu	"CWARNFLAGS.navi10_ppt.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	amdgpu	"CWARNFLAGS.sienna_cichlid_ppt.c"+="${DRM_LINUX_CWARNFLAGS}"

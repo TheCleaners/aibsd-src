@@ -56,6 +56,16 @@
 #endif
 
 /*
+ * ACPI, for amdgpu only: the VBIOS of APUs from the VFCT table (they
+ * have no PCI ROM), and of discrete GPUs in hybrid laptops from ATRM;
+ * the ATIF/ATCS methods for power and backlight.  No DRM header changes
+ * layout with it, so the other drivers can stay without.
+ */
+#if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
+#define	CONFIG_ACPI				1
+#endif
+
+/*
  * Not (yet):
  *  - CONFIG_DRM_AMDGPU_SI, _CIK: GCN 1.0/1.1 (2012-13), which Linux
  *    also drives with radeon by default;
@@ -64,8 +74,7 @@
  *    memory (core change 3);
  *  - CONFIG_DRM_AMD_ACP, CONFIG_DRM_AMD_ISP: audio coprocessor, camera
  *    image processor (APUs);
- *  - CONFIG_ACPI (core header): ATIF/ATCS/ATPX methods, backlight and
- *    power on laptops.
+ *  - CONFIG_VGA_SWITCHEROO: ATPX, GPU switching on hybrid laptops.
  */
 
 #endif	/* _AMDGPU_KCONFIG_AMDGPU_H_ */
