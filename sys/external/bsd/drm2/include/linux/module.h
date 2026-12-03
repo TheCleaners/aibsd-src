@@ -48,9 +48,22 @@
 #define	MODULE_AUTHOR(AUTHOR)
 #define	MODULE_DESCRIPTION(DESCRIPTION)
 #define	MODULE_DEVICE_TABLE(DESCRIPTION, IDLIST)
-#define	MODULE_FIRMWARE(FIRMWARE)
 #define	MODULE_LICENSE(LICENSE)
 #define	MODULE_VERSION(VERSION)
+/*
+ * The firmware a module may load, as in Linux's .modinfo: one string
+ * per name in section linux_firmware, which the build reads back out of
+ * the objects (objcopy -O binary -j linux_firmware) to know what to
+ * install.  Being compiled, it sees what the preprocessor chose.
+ */
+#define	MODULE_FIRMWARE(FIRMWARE)					      \
+	LINUX_MODULE_FIRMWARE_(FIRMWARE, __COUNTER__)
+#define	LINUX_MODULE_FIRMWARE_(FIRMWARE, N)				      \
+	LINUX_MODULE_FIRMWARE__(FIRMWARE, N)
+#define	LINUX_MODULE_FIRMWARE__(FIRMWARE, N)				      \
+	static const char linux_module_firmware_##N[]			      \
+	    __used __section("linux_firmware") __aligned(1) = FIRMWARE
+
 /* Module references are NetBSD's (module(9)); Linux code's are no-ops. */
 #define	try_module_get(m)	((void)(m), true)
 #define	module_put(m)		((void)(m))
