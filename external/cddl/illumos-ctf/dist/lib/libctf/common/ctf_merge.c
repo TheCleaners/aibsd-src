@@ -1192,12 +1192,37 @@ ctf_merge_add_symbol(const Elf64_Sym *symp, ulong_t idx, const char *file,
  * ctf_file_t which we use for the purposes of our merging. It's not the best,
  * but it's the best that we've got at the moment.
  */
+/*
+ * aiBSD: make the empty containers ctf_merge_add() leaves for illumos's
+ * merge, each after its input and in that input's data model.
+ */
+static int
+ctf_merge_mkempty(ctf_merge_t *cmh)
+{
+	ctf_merge_input_t *cmi, *pcmi;
+	ctf_file_t *empty;
+	int err;
+
+	for (cmi = list_head(&cmh->cmh_inputs); cmi != NULL;
+	    cmi = list_next(&cmh->cmh_inputs, cmi)) {
+		if (!cmi->cmi_created || cmi->cmi_input != NULL)
+			continue;
+		pcmi = list_prev(&cmh->cmh_inputs, cmi);
+		if ((empty = ctf_fdcreate(cmh->cmh_ofd, &err)) == NULL)
+			return (err);
+		cmi->cmi_input = empty;
+		if (ctf_setmodel(empty, ctf_getmodel(pcmi->cmi_input)) ==
+		    CTF_ERR)
+			return (ctf_errno(empty));
+	}
+	return (0);
+}
+
 int
 ctf_merge_add(ctf_merge_t *cmh, ctf_file_t *input)
 {
 	int ret;
 	ctf_merge_input_t *cmi;
-	ctf_file_t *empty;
 
 	ctf_dprintf("adding input %p\n", input);
 
@@ -1235,19 +1260,18 @@ ctf_merge_add(ctf_merge_t *cmh, ctf_file_t *input)
 	list_create(&cmi->cmi_omap, sizeof (ctf_merge_funcmap_t),
 	    offsetof(ctf_merge_objmap_t, cmo_node));
 
-	empty = ctf_fdcreate(cmh->cmh_ofd, &ret);
-	if (empty == NULL)
-		return (ret);
-	cmi->cmi_input = empty;
+	/*
+	 * aiBSD: made by ctf_merge_mkempty(), and only for illumos's merge.
+	 * Each maps the output file's symbol and string tables, and the
+	 * BTF merge has no use for them: for a kernel's thousands of
+	 * inputs they came to gigabytes of mappings.
+	 */
+	cmi->cmi_input = NULL;
 	cmi->cmi_created = B_TRUE;
-
-	if (ctf_setmodel(empty, ctf_getmodel(input)) == CTF_ERR) {
-		return (ctf_errno(empty));
-	}
 
 	list_insert_tail(&cmh->cmh_inputs, cmi);
 	cmh->cmh_ninputs++;
-	ctf_dprintf("added containers %p and %p\n", input, empty);
+	ctf_dprintf("added container %p\n", input);
 	return (0);
 }
 
@@ -1499,6 +1523,9 @@ ctf_merge_merge(ctf_merge_t *cmh, ctf_file_t **outp)
 		return (err);
 	}
 
+	if ((err = ctf_merge_mkempty(cmh)) != 0)
+		return (err);
+
 	if (mergeq_init(&mqp, cmh->cmh_nthreads) == -1) {
 		return (errno);
 	}
@@ -1640,6 +1667,9 @@ ctf_merge_dedup(ctf_merge_t *cmp, ctf_file_t **outp)
 		return (EINVAL);
 
 	ctf_dprintf("passed argument sanity check\n");
+
+	if ((ret = ctf_merge_mkempty(cmp)) != 0)
+		return (ret);
 
 	cmi = list_head(&cmp->cmh_inputs);
 	VERIFY(cmi != NULL);
