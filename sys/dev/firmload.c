@@ -47,19 +47,30 @@ __KERNEL_RCSID(0, "$NetBSD: firmload.c,v 1.24 2022/10/26 23:39:10 riastradh Exp 
 #include <sys/vnode.h>
 #include <sys/kauth.h>
 #include <sys/lwp.h>
+#include <sys/once.h>
 
 #include <dev/firmload.h>
 
+#include <xz_config.h>
+
+/*
+ * A firmware image is a file, read in place, or a file compressed with
+ * xz (name.xz), decompressed whole when opened and read from memory.
+ */
 struct firmware_handle {
-	struct vnode	*fh_vp;
+	struct vnode	*fh_vp;		/* the file, or NULL if decompressed */
+	void		*fh_data;	/* the decompressed image */
 	off_t		 fh_size;
 };
+
+/* Largest image firmload decompresses (GPU firmware: tens of MiB).  */
+#define	FIRMWARE_XZ_MAX		(256 * 1024 * 1024)
 
 static firmware_handle_t
 firmware_handle_alloc(void)
 {
 
-	return (kmem_alloc(sizeof(struct firmware_handle), KM_SLEEP));
+	return (kmem_zalloc(sizeof(struct firmware_handle), KM_SLEEP));
 }
 
 static void
@@ -195,6 +206,135 @@ firmware_path_first(const char *drvname, const char *imgname, char *pnbuf,
 	return (firmware_path_next(drvname, imgname, pnbuf, prefixp));
 }
 
+static int
+firmware_xz_init(void)
+{
+
+	xz_crc32_init();
+	xz_crc64_init();
+	return 0;
+}
+
+/*
+ * firmware_xz_varint:
+ *
+ *	Decode an xz variable-length integer from [*pp, end).
+ */
+static bool
+firmware_xz_varint(const uint8_t **pp, const uint8_t *end, uint64_t *vp)
+{
+	uint64_t v = 0;
+	unsigned i;
+
+	for (i = 0; i < 9 && *pp < end; i++) {
+		const uint8_t b = *(*pp)++;
+
+		v |= (uint64_t)(b & 0x7f) << (7 * i);
+		if ((b & 0x80) == 0) {
+			*vp = v;
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * firmware_xz_size:
+ *
+ *	The uncompressed size of an xz stream, from its index (at the end,
+ *	located by the stream footer).  The decoder checks the index
+ *	against the data, so a wrong size fails decoding.
+ */
+static int
+firmware_xz_size(const uint8_t *buf, size_t len, size_t *sizep)
+{
+	const uint8_t *footer, *p, *end;
+	uint64_t index_size, nrec, unpadded, usize, total;
+
+	if (len < 12 + 12)
+		return EFTYPE;
+	footer = buf + len - 12;
+	if (footer[10] != 'Y' || footer[11] != 'Z')
+		return EFTYPE;
+	index_size = ((uint64_t)le32dec(footer + 4) + 1) * 4;
+	if (index_size > len - 24)
+		return EFTYPE;
+	p = footer - index_size;
+	end = footer;
+	if (*p++ != 0x00)			/* index indicator */
+		return EFTYPE;
+	if (!firmware_xz_varint(&p, end, &nrec))
+		return EFTYPE;
+	for (total = 0; nrec > 0; nrec--) {
+		if (!firmware_xz_varint(&p, end, &unpadded) ||
+		    !firmware_xz_varint(&p, end, &usize))
+			return EFTYPE;
+		if (usize > FIRMWARE_XZ_MAX - total)
+			return EFBIG;
+		total += usize;
+	}
+	*sizep = total;
+	return 0;
+}
+
+/*
+ * firmware_xz_load:
+ *
+ *	Read the xz-compressed image vp (locked) and decompress it into
+ *	the handle.
+ */
+static int
+firmware_xz_load(firmware_handle_t fh, struct vnode *vp, off_t csize)
+{
+	static ONCE_DECL(xz_once);
+	struct xz_dec *dec;
+	struct xz_buf b;
+	enum xz_ret ret;
+	uint8_t *cbuf;
+	void *data;
+	size_t size;
+	int error;
+
+	if (csize <= 0 || csize > FIRMWARE_XZ_MAX)
+		return EFBIG;
+	RUN_ONCE(&xz_once, firmware_xz_init);
+
+	cbuf = kmem_alloc(csize, KM_SLEEP);
+	error = vn_rdwr(UIO_READ, vp, cbuf, csize, 0, UIO_SYSSPACE,
+	    IO_NODELOCKED, kauth_cred_get(), NULL, curlwp);
+	if (error)
+		goto out;
+	error = firmware_xz_size(cbuf, csize, &size);
+	if (error)
+		goto out;
+	if (size == 0) {
+		error = EFTYPE;
+		goto out;
+	}
+
+	data = kmem_alloc(size, KM_SLEEP);
+	dec = xz_dec_init(XZ_SINGLE, 0);
+	b.in = cbuf;
+	b.in_pos = 0;
+	b.in_size = csize;
+	b.out = data;
+	b.out_pos = 0;
+	b.out_size = size;
+	ret = xz_dec_run(dec, &b);
+	xz_dec_end(dec);
+	if (ret != XZ_STREAM_END || b.out_pos != size) {
+		kmem_free(data, size);
+		error = (ret == XZ_MEMLIMIT_ERROR || ret == XZ_MEM_ERROR) ?
+		    ENOMEM : (ret == XZ_OPTIONS_ERROR ? ENOTSUP : EFTYPE);
+		goto out;
+	}
+	fh->fh_data = data;
+	fh->fh_size = size;
+out:
+	kmem_free(cbuf, csize);
+	return error;
+}
+
 /*
  * firmware_open:
  *
@@ -208,6 +348,7 @@ firmware_open(const char *drvname, const char *imgname, firmware_handle_t *fhp)
 	char *pnbuf, *path, *prefix;
 	firmware_handle_t fh;
 	struct vnode *vp;
+	bool xz = false;
 	int error;
 
 	if (drvname == NULL || imgname == NULL)
@@ -236,6 +377,19 @@ firmware_open(const char *drvname, const char *imgname, firmware_handle_t *fhp)
 		}
 		error = vn_open(NULL, pb, NOCHROOT, FREAD, 0, &vp, NULL, NULL);
 		pathbuf_destroy(pb);
+		if (error == ENOENT &&
+		    strlcat(path, ".xz", MAXPATHLEN) < MAXPATHLEN) {
+			/* Not there as is: compressed, in the same place?  */
+			pb = pathbuf_create(path);
+			if (pb == NULL) {
+				error = ENOMEM;
+				break;
+			}
+			error = vn_open(NULL, pb, NOCHROOT, FREAD, 0, &vp,
+			    NULL, NULL);
+			pathbuf_destroy(pb);
+			xz = (error == 0);
+		}
 		if (error == ENOENT) {
 			continue;
 		}
@@ -263,6 +417,20 @@ firmware_open(const char *drvname, const char *imgname, firmware_handle_t *fhp)
 		return (EINVAL);
 	}
 
+	if (xz) {
+		error = firmware_xz_load(fh, vp, va.va_size);
+		VOP_UNLOCK(vp);
+		(void)vn_close(vp, FREAD, kauth_cred_get());
+		if (error) {
+			printf("firmware_open(%s/%s.xz): cannot decompress"
+			    " (error %d)\n", drvname, imgname, error);
+			firmware_handle_free(fh);
+			return error;
+		}
+		*fhp = fh;
+		return 0;
+	}
+
 	/* XXX Mark as busy text file. */
 
 	fh->fh_vp = vp;
@@ -282,9 +450,12 @@ firmware_open(const char *drvname, const char *imgname, firmware_handle_t *fhp)
 int
 firmware_close(firmware_handle_t fh)
 {
-	int error;
+	int error = 0;
 
-	error = vn_close(fh->fh_vp, FREAD, kauth_cred_get());
+	if (fh->fh_vp != NULL)
+		error = vn_close(fh->fh_vp, FREAD, kauth_cred_get());
+	else
+		kmem_free(fh->fh_data, fh->fh_size);
 	firmware_handle_free(fh);
 	return (error);
 }
@@ -311,6 +482,13 @@ int
 firmware_read(firmware_handle_t fh, off_t offset, void *buf, size_t len)
 {
 
+	if (fh->fh_vp == NULL) {
+		if (offset < 0 || offset > fh->fh_size ||
+		    len > (size_t)(fh->fh_size - offset))
+			return EIO;
+		memcpy(buf, (const uint8_t *)fh->fh_data + offset, len);
+		return 0;
+	}
 	return (vn_rdwr(UIO_READ, fh->fh_vp, buf, len, offset,
 			UIO_SYSSPACE, 0, kauth_cred_get(), NULL, curlwp));
 }

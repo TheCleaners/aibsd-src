@@ -391,7 +391,9 @@ define	gpiobus		{ }
 define	onewirebus	{ }
 define 	pckbport	{[slot = -1]}
 define	pckbport_machdep_cnattach
-define	firmload
+include "external/bsd/xz-embedded/conf/files.xz_dec"
+define	firmload: xz_dec
+makeoptions	firmload	"CPPFLAGS.firmload"+="${XZ_DEC_CPPFLAGS}"
 define	ipmibus		{ }
 define	scmi
 define	smbios

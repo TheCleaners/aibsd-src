@@ -1,0 +1,11 @@
+#	XZ Embedded: .xz decoding in the kernel (firmware images).
+
+define	xz_dec
+makeoptions	xz_dec	"XZ_DEC_CPPFLAGS"+="-I$S/external/bsd/xz-embedded/include"
+makeoptions	xz_dec	"XZ_DEC_CPPFLAGS"+="-I$S/external/bsd/xz-embedded/dist/linux/include/linux"
+makeoptions	xz_dec	"CPPFLAGS.xz_dec"+="${XZ_DEC_CPPFLAGS}"
+
+file	external/bsd/xz-embedded/dist/linux/lib/xz/xz_crc32.c		xz_dec
+file	external/bsd/xz-embedded/dist/linux/lib/xz/xz_crc64.c		xz_dec
+file	external/bsd/xz-embedded/dist/linux/lib/xz/xz_dec_lzma2.c	xz_dec
+file	external/bsd/xz-embedded/dist/linux/lib/xz/xz_dec_stream.c	xz_dec
