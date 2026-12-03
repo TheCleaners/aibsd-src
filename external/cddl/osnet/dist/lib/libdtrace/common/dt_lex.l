@@ -68,12 +68,15 @@
  * On the other hand, leaving current buffer in same state it was when
  * last EOF was received guarantees that input() will keep returning EOF
  * for all subsequent invocations, which is the effect desired.
+ * flex's input() returns 0 at end of input, not EOF, so 0 must not be
+ * put back either: a pushed-back NUL becomes a token and a type name
+ * at the end of a string (e.g. "vaddr_t") is then a syntax error.
  */
 #undef  unput
 #define unput(c)					\
 	do {						\
 		int _c = c;				\
-		if (_c != EOF)				\
+		if (_c != EOF && _c != 0)		\
 			yyunput(_c, yytext_ptr);	\
 	} while(0)
 #endif
