@@ -2052,8 +2052,26 @@ re_init_locked(struct rtk_softc *sc)
 	/*
 	 * Enable transmit and receive.
 	 */
-	if ((sc->sc_quirk & RTKQ_TXRXEN_LATER) == 0)
+	if ((sc->sc_quirk & RTKQ_TXRXEN_LATER) == 0) {
+		/*
+		 * Give the chip our transmit and receive configuration before
+		 * enabling it as well as after.  The reset above leaves these
+		 * registers as the previous owner set them; a firmware network
+		 * driver (UEFI) sets them differently.  The RTL8168E-VL does not
+		 * survive having its receive configuration changed while it is
+		 * receiving: it then completes receive descriptors without
+		 * writing the frames to their buffers.
+		 */
+		CSR_WRITE_4(sc, RTK_TXCFG, RE_TXCFG_CONFIG);
+		rxcfg = RE_RXCFG_CONFIG | RTK_RXCFG_RX_INDIV;
+		if (sc->sc_quirk & RTKQ_EARLYOFF)
+			rxcfg |= RTK_RXCFG_EARLYOFF;
+		else if (sc->sc_quirk & RTKQ_RXDV_GATED)
+			rxcfg |= RTK_RXCFG_EARLYOFFV2;
+		CSR_WRITE_4(sc, RTK_RXCFG, rxcfg);
+
 		CSR_WRITE_1(sc, RTK_COMMAND, RTK_CMD_TX_ENB | RTK_CMD_RX_ENB);
+	}
 
 	/*
 	 * Set the initial TX and RX configuration.
