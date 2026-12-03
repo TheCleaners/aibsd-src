@@ -40,7 +40,7 @@
 #include <errno.h>
 
 typedef struct ctf_merge_tinfo {
-	uint16_t cmt_map;	/* Map to the type in out */
+	ctf_id_t cmt_map;	/* Map to the type in out */
 	boolean_t cmt_fixup;
 	boolean_t cmt_forward;
 	boolean_t cmt_missing;
