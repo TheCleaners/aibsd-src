@@ -1,0 +1,18 @@
+illumos's CTF library and tools, for the CTF conversion and merging
+steps of the build (ctfconvert, ctfmerge) and for ctfdump/ctfdiff.
+
+dist/ is a pristine subset of illumos-gate, paths relative to its
+usr/src, at commit 478432b (2026-12-01):
+
+	common/ctf, common/avl, common/list
+	lib/libctf/common, lib/mergeq
+	cmd/ctfconvert, cmd/ctfmerge, cmd/ctfdump, cmd/ctfdiff
+	uts/common/sys/{ctf.h,ctf_api.h,avl.h,avl_impl.h,list.h,list_impl.h}
+	man/man1/{ctfdump,ctfdiff}.1, man/man5/ctf.5,
+	tools/scripts/ctfconvert.1onbld
+	test/util-tests/tests/ctf
+	OPENSOLARIS.LICENSE
+
+License: CDDL 1.0 (dist/OPENSOLARIS.LICENSE).  Local changes are made
+in place as separate commits on top of the import, each saying why;
+`git log -- dist` lists them.
