@@ -97,6 +97,7 @@ typedef struct cbm {
 
 /* Output types not yet made. */
 #define	CBM_NONE	((ctf_id_t)-2)
+#define	CBM_UNTRANSLATED	"__ctf_untranslated"	/* see ctf_btf_type() */
 
 static ulong_t
 cbm_strhash(const char *s)
@@ -332,10 +333,16 @@ ctf_btf_type(cbm_t *c, ctf_id_t id)
 	}
 
 	if (r < 0) {
-		/* Keep the ids aligned: a typedef of void stands in. */
-		ctf_dprintf("btf: type %ld kind %d %s not translated\n",
-		    (long)id, kind, name != NULL ? name : "");
-		(void) btf__add_typedef(b, "__ctf_untranslated", 0);
+		/*
+		 * Keep the ids aligned: a typedef of void stands in, and
+		 * becomes no type (0) in the output.  CTF_K_UNKNOWN, which
+		 * older converters write for types they could not convert,
+		 * is expected; illumos's merge drops those too.
+		 */
+		if (kind != CTF_K_UNKNOWN)
+			ctf_dprintf("btf: type %ld kind %d %s not translated\n",
+			    (long)id, kind, name != NULL ? name : "");
+		(void) btf__add_typedef(b, CBM_UNTRANSLATED, 0);
 	}
 }
 
@@ -560,6 +567,11 @@ cbm_make(cbm_t *c, __u32 id)
 		break;
 	}
 	case BTF_KIND_TYPEDEF:
+		if (t->type == 0 && name != NULL &&
+		    strcmp(name, CBM_UNTRANSLATED) == 0) {
+			r = 0;
+			break;
+		}
 		ref = cbm_ref(c, t->type);
 		r = ctf_add_typedef(out, cbm_root(c, CBM_NS_OTHER, name),
 		    name, ref);
