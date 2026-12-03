@@ -42,7 +42,7 @@
 #include "ctf_btfmerge.h"
 
 typedef struct ctf_merge_tinfo {
-	ctf_id_t cmt_map;	/* Map to the type in out */
+	ctf_id_t cmt_map;	/* Map to the type in out (aiBSD: v3 ids) */
 	boolean_t cmt_fixup;
 	boolean_t cmt_forward;
 	boolean_t cmt_missing;
