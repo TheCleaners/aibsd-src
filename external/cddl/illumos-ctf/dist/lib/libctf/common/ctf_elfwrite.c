@@ -253,11 +253,27 @@ ctf_write_elf(ctf_file_t *fp, Elf *src, Elf *dst, int flags)
 			}
 			(void) bcopy(sdata->d_buf, ddata->d_buf, shdr.sh_size);
 
+			/*
+			 * Give the section its header before reading its
+			 * symbols: elftoolchain's gelf_getsym() checks the
+			 * data against the section's type, and fails on a
+			 * new section's SHT_NULL.  A symbol left with its old
+			 * section index points past a removed section, and
+			 * relocations against it go to the wrong section.
+			 */
+			if (gelf_update_shdr(dscn, &shdr) == 0) {
+				ret = ctf_set_errno(fp, ECTF_ELF);
+				goto out;
+			}
+
 			for (i = 0; i < nsym; i++) {
 				GElf_Sym sym;
 				short newscn;
 
-				(void) gelf_getsym(ddata, i, &sym);
+				if (gelf_getsym(ddata, i, &sym) == NULL) {
+					ret = ctf_set_errno(fp, ECTF_ELF);
+					goto out;
+				}
 
 				if (sym.st_shndx >= SHN_LORESERVE)
 					continue;
