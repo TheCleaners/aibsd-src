@@ -14,9 +14,8 @@ MKLDSCRIPT=yes	# link sets: static initializers, init calls
 
 WARNS=	3
 
-# XXX No CTF (DTrace type data) for amdgpu: ctfmerge crashes (runaway
-# recursion in its type comparison) merging amdgpu's objects.  See the
-# Backlog (build tooling).
+# XXX No CTF (DTrace type data) for amdgpu: ctfmerge takes well over an
+# hour merging amdgpu's ~900 objects.  See the Backlog (build tooling).
 MKCTF=	no
 
 CPPFLAGS+=	-DKBUILD_MODNAME_ID=amdgpu
