@@ -33,14 +33,18 @@
 .\"
 .\"     @(#)ferror.3	8.2 (Berkeley) 4/19/94
 .\"
-.Dd May 6, 2010
+.Dd December 4, 2026
 .Dt FERROR 3
 .Os
 .Sh NAME
 .Nm clearerr ,
 .Nm feof ,
 .Nm ferror ,
-.Nm fileno
+.Nm fileno ,
+.Nm clearerr_unlocked ,
+.Nm feof_unlocked ,
+.Nm ferror_unlocked ,
+.Nm fileno_unlocked
 .Nd check and reset stream status
 .Sh LIBRARY
 .Lb libc
@@ -54,6 +58,14 @@
 .Fn ferror "FILE *stream"
 .Ft int
 .Fn fileno "FILE *stream"
+.Ft void
+.Fn clearerr_unlocked "FILE *stream"
+.Ft int
+.Fn feof_unlocked "FILE *stream"
+.Ft int
+.Fn ferror_unlocked "FILE *stream"
+.Ft int
+.Fn fileno_unlocked "FILE *stream"
 .Sh DESCRIPTION
 The function
 .Fn clearerr
@@ -83,6 +95,30 @@ The function
 examines the argument
 .Fa stream
 and returns its integer descriptor.
+.Pp
+The
+.Fn clearerr_unlocked ,
+.Fn feof_unlocked ,
+.Fn ferror_unlocked ,
+and
+.Fn fileno_unlocked
+functions provide functionality identical to that of
+.Fn clearerr ,
+.Fn feof ,
+.Fn ferror ,
+and
+.Fn fileno ,
+respectively, but do not perform implicit locking of the streams they
+operate on.
+In multi-threaded programs they may be used
+.Em only
+within a scope in which the stream
+has been successfully locked by the calling thread using either
+.Xr flockfile 3
+or
+.Xr ftrylockfile 3 ,
+and may later be released using
+.Xr funlockfile 3 .
 .Sh ERRORS
 The functions
 .Fn clearerr ,
@@ -106,6 +142,7 @@ variable to
 .Er EBADF . )
 .Sh SEE ALSO
 .Xr open 2 ,
+.Xr flockfile 3 ,
 .Xr stdio 3
 .Sh STANDARDS
 The functions
@@ -119,3 +156,13 @@ The function
 .Fn fileno
 conforms to
 .St -p1003.1-90 .
+The
+.Fn clearerr_unlocked ,
+.Fn feof_unlocked ,
+.Fn ferror_unlocked ,
+and
+.Fn fileno_unlocked
+functions
+are extensions, also found in
+.Fx
+and the GNU C library.

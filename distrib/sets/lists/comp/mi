@@ -7185,6 +7185,7 @@
 ./usr/share/man/cat3/circleq_remove.0		comp-obsolete		obsolete
 ./usr/share/man/cat3/clear.0			comp-c-catman		.cat
 ./usr/share/man/cat3/clearerr.0			comp-c-catman		.cat
+./usr/share/man/cat3/clearerr_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/clearok.0			comp-c-catman		.cat
 ./usr/share/man/cat3/clnt_broadcast.0		comp-c-catman		.cat
 ./usr/share/man/cat3/clnt_call.0		comp-c-catman		.cat
@@ -7935,8 +7936,10 @@
 ./usr/share/man/cat3/feholdexcept.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fenv.0			comp-c-catman		.cat
 ./usr/share/man/cat3/feof.0			comp-c-catman		.cat
+./usr/share/man/cat3/feof_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feraiseexcept.0		comp-c-catman		.cat
 ./usr/share/man/cat3/ferror.0			comp-c-catman		.cat
+./usr/share/man/cat3/ferror_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feseteexcpetflag.0		comp-obsolete		obsolete
 ./usr/share/man/cat3/fesetenv.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fesetexceptflag.0		comp-c-catman		.cat
@@ -7945,6 +7948,7 @@
 ./usr/share/man/cat3/fetestexcept.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feupdateenv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fflush.0			comp-c-catman		.cat
+./usr/share/man/cat3/fflush_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/ffs.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ffs32.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ffs64.0			comp-c-catman		.cat
@@ -8001,6 +8005,7 @@
 ./usr/share/man/cat3/field_type.0		comp-c-catman		.cat
 ./usr/share/man/cat3/field_userptr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fileno.0			comp-c-catman		.cat
+./usr/share/man/cat3/fileno_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/filter.0			comp-c-catman		.cat
 ./usr/share/man/cat3/finite.0			comp-c-catman		.cat
 ./usr/share/man/cat3/finitef.0			comp-c-catman		.cat
@@ -8078,10 +8083,13 @@
 ./usr/share/man/cat3/fpsetsticky.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fpurge.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fputc.0			comp-c-catman		.cat
+./usr/share/man/cat3/fputc_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fputs.0			comp-c-catman		.cat
+./usr/share/man/cat3/fputs_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fputwc.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fputws.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fread.0			comp-c-catman		.cat
+./usr/share/man/cat3/fread_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/free.0			comp-c-catman		.cat
 ./usr/share/man/cat3/free_field.0		comp-c-catman		.cat
 ./usr/share/man/cat3/free_fieldtype.0		comp-c-catman		.cat
@@ -8124,6 +8132,7 @@
 ./usr/share/man/cat3/fwopen2.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fwprintf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fwrite.0			comp-c-catman		.cat
+./usr/share/man/cat3/fwrite_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fwscanf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/gai_strerror.0		comp-c-catman		.cat
 ./usr/share/man/cat3/gamma.0			comp-c-catman		.cat
@@ -10651,6 +10660,7 @@
 ./usr/share/man/cat3/sdp_set_uint.0		comp-c-catman		bluetooth,.cat
 ./usr/share/man/cat3/sdp_unregister_service.0	comp-obsolete		obsolete
 ./usr/share/man/cat3/sdp_uuid2desc.0		comp-obsolete		obsolete
+./usr/share/man/cat3/secure_getenv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/secure_path.0		comp-c-catman		.cat
 ./usr/share/man/cat3/securepath.0		comp-obsolete		obsolete
 ./usr/share/man/cat3/seed48.0			comp-c-catman		.cat
@@ -16003,6 +16013,7 @@
 ./usr/share/man/html3/cimagl.html		comp-c-htmlman		complex,html
 ./usr/share/man/html3/clear.html		comp-c-htmlman		html
 ./usr/share/man/html3/clearerr.html		comp-c-htmlman		html
+./usr/share/man/html3/clearerr_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/clearok.html		comp-c-htmlman		html
 ./usr/share/man/html3/clnt_broadcast.html	comp-c-htmlman		html
 ./usr/share/man/html3/clnt_call.html		comp-c-htmlman		html
@@ -16762,8 +16773,10 @@
 ./usr/share/man/html3/feholdexcept.html		comp-c-htmlman		html
 ./usr/share/man/html3/fenv.html			comp-c-htmlman		html
 ./usr/share/man/html3/feof.html			comp-c-htmlman		html
+./usr/share/man/html3/feof_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/feraiseexcept.html	comp-c-htmlman		html
 ./usr/share/man/html3/ferror.html		comp-c-htmlman		html
+./usr/share/man/html3/ferror_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/feseteexcpetflag.html	comp-obsolete		obsolete
 ./usr/share/man/html3/fesetenv.html		comp-c-htmlman		html
 ./usr/share/man/html3/fesetexceptflag.html	comp-c-htmlman		html
@@ -16772,6 +16785,7 @@
 ./usr/share/man/html3/fetestexcept.html		comp-c-htmlman		html
 ./usr/share/man/html3/feupdateenv.html		comp-c-htmlman	html
 ./usr/share/man/html3/fflush.html		comp-c-htmlman		html
+./usr/share/man/html3/fflush_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/ffs.html			comp-c-htmlman		html
 ./usr/share/man/html3/ffs32.html		comp-c-htmlman		html
 ./usr/share/man/html3/ffs64.html		comp-c-htmlman		html
@@ -16827,6 +16841,7 @@
 ./usr/share/man/html3/field_type.html		comp-c-htmlman		html
 ./usr/share/man/html3/field_userptr.html	comp-c-htmlman		html
 ./usr/share/man/html3/fileno.html		comp-c-htmlman		html
+./usr/share/man/html3/fileno_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/filter.html		comp-c-htmlman		html
 ./usr/share/man/html3/finite.html		comp-c-htmlman		html
 ./usr/share/man/html3/finitef.html		comp-c-htmlman		html
@@ -16904,10 +16919,13 @@
 ./usr/share/man/html3/fpsetsticky.html		comp-c-htmlman		html
 ./usr/share/man/html3/fpurge.html		comp-c-htmlman		html
 ./usr/share/man/html3/fputc.html		comp-c-htmlman		html
+./usr/share/man/html3/fputc_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/fputs.html		comp-c-htmlman		html
+./usr/share/man/html3/fputs_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/fputwc.html		comp-c-htmlman		html
 ./usr/share/man/html3/fputws.html		comp-c-htmlman		html
 ./usr/share/man/html3/fread.html		comp-c-htmlman		html
+./usr/share/man/html3/fread_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/free.html			comp-c-htmlman		html
 ./usr/share/man/html3/free_field.html		comp-c-htmlman		html
 ./usr/share/man/html3/free_fieldtype.html	comp-c-htmlman		html
@@ -16950,6 +16968,7 @@
 ./usr/share/man/html3/fwopen2.html		comp-c-htmlman		html
 ./usr/share/man/html3/fwprintf.html		comp-c-htmlman		html
 ./usr/share/man/html3/fwrite.html		comp-c-htmlman		html
+./usr/share/man/html3/fwrite_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/fwscanf.html		comp-c-htmlman		html
 ./usr/share/man/html3/gai_strerror.html		comp-c-htmlman		html
 ./usr/share/man/html3/gamma.html		comp-c-htmlman		html
@@ -19456,6 +19475,7 @@
 ./usr/share/man/html3/sdp_set_uint.html		comp-c-htmlman		bluetooth,html
 ./usr/share/man/html3/sdp_unregister_service.html	comp-obsolete	obsolete
 ./usr/share/man/html3/sdp_uuid2desc.html	comp-obsolete		obsolete
+./usr/share/man/html3/secure_getenv.html	comp-c-htmlman		html
 ./usr/share/man/html3/secure_path.html		comp-c-htmlman		html
 ./usr/share/man/html3/seed48.html		comp-c-htmlman		html
 ./usr/share/man/html3/seekdir.html		comp-c-htmlman		html
@@ -24766,6 +24786,7 @@
 ./usr/share/man/man3/circleq_remove.3		comp-obsolete		obsolete
 ./usr/share/man/man3/clear.3			comp-c-man		.man
 ./usr/share/man/man3/clearerr.3			comp-c-man		.man
+./usr/share/man/man3/clearerr_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/clearok.3			comp-c-man		.man
 ./usr/share/man/man3/clnt_broadcast.3		comp-c-man		.man
 ./usr/share/man/man3/clnt_call.3		comp-c-man		.man
@@ -25527,8 +25548,10 @@
 ./usr/share/man/man3/feholdexcept.3		comp-c-man		.man
 ./usr/share/man/man3/fenv.3			comp-c-man		.man
 ./usr/share/man/man3/feof.3			comp-c-man		.man
+./usr/share/man/man3/feof_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/feraiseexcept.3		comp-c-man		.man
 ./usr/share/man/man3/ferror.3			comp-c-man		.man
+./usr/share/man/man3/ferror_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/feseteexcpetflag.3		comp-obsolete		obsolete
 ./usr/share/man/man3/fesetenv.3			comp-c-man		.man
 ./usr/share/man/man3/fesetexceptflag.3		comp-c-man		.man
@@ -25537,6 +25560,7 @@
 ./usr/share/man/man3/fetestexcept.3		comp-c-man		.man
 ./usr/share/man/man3/feupdateenv.3		comp-c-man		.man
 ./usr/share/man/man3/fflush.3			comp-c-man		.man
+./usr/share/man/man3/fflush_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/ffs.3			comp-c-man		.man
 ./usr/share/man/man3/ffs32.3			comp-c-man		.man
 ./usr/share/man/man3/ffs64.3			comp-c-man		.man
@@ -25593,6 +25617,7 @@
 ./usr/share/man/man3/field_type.3		comp-c-man		.man
 ./usr/share/man/man3/field_userptr.3		comp-c-man		.man
 ./usr/share/man/man3/fileno.3			comp-c-man		.man
+./usr/share/man/man3/fileno_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/filter.3			comp-c-man		.man
 ./usr/share/man/man3/finite.3			comp-c-man		.man
 ./usr/share/man/man3/finitef.3			comp-c-man		.man
@@ -25670,10 +25695,13 @@
 ./usr/share/man/man3/fpsetsticky.3		comp-c-man		.man
 ./usr/share/man/man3/fpurge.3			comp-c-man		.man
 ./usr/share/man/man3/fputc.3			comp-c-man		.man
+./usr/share/man/man3/fputc_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/fputs.3			comp-c-man		.man
+./usr/share/man/man3/fputs_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/fputwc.3			comp-c-man		.man
 ./usr/share/man/man3/fputws.3			comp-c-man		.man
 ./usr/share/man/man3/fread.3			comp-c-man		.man
+./usr/share/man/man3/fread_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/free.3			comp-c-man		.man
 ./usr/share/man/man3/free_field.3		comp-c-man		.man
 ./usr/share/man/man3/free_fieldtype.3		comp-c-man		.man
@@ -25716,6 +25744,7 @@
 ./usr/share/man/man3/fwopen2.3			comp-c-man		.man
 ./usr/share/man/man3/fwprintf.3			comp-c-man		.man
 ./usr/share/man/man3/fwrite.3			comp-c-man		.man
+./usr/share/man/man3/fwrite_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/fwscanf.3			comp-c-man		.man
 ./usr/share/man/man3/gai_strerror.3		comp-c-man		.man
 ./usr/share/man/man3/gamma.3			comp-c-man		.man
@@ -28267,6 +28296,7 @@
 ./usr/share/man/man3/sdp_set_uint.3		comp-c-man		bluetooth,.man
 ./usr/share/man/man3/sdp_unregister_service.3	comp-obsolete		obsolete
 ./usr/share/man/man3/sdp_uuid2desc.3		comp-obsolete		obsolete
+./usr/share/man/man3/secure_getenv.3		comp-c-man		.man
 ./usr/share/man/man3/secure_path.3		comp-c-man		.man
 ./usr/share/man/man3/securepath.3		comp-obsolete		obsolete
 ./usr/share/man/man3/seed48.3			comp-c-man		.man

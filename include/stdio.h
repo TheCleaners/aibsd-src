@@ -525,6 +525,30 @@ __END_DECLS
 #define putchar_unlocked(x)	putc_unlocked(x, stdout)
 #endif /* _POSIX_C_SOURCE >= 199506 || _XOPEN_SOURCE >= 500 || _REENTRANT... */
 
+#if defined(_NETBSD_SOURCE)
+__BEGIN_DECLS
+void	 clearerr_unlocked(FILE *);
+int	 feof_unlocked(FILE *);
+int	 ferror_unlocked(FILE *);
+int	 fflush_unlocked(FILE *);
+int	 fileno_unlocked(FILE *);
+int	 fputc_unlocked(int, FILE *);
+int	 fputs_unlocked(const char * __restrict, FILE * __restrict);
+size_t	 fread_unlocked(void * __restrict, size_t, size_t,
+	    FILE * __restrict);
+size_t	 fwrite_unlocked(const void * __restrict, size_t, size_t,
+	    FILE * __restrict);
+__END_DECLS
+
+#if !defined(__lint__) && !defined(__cplusplus)
+#define	clearerr_unlocked(p)	__sclearerr(p)
+#define	feof_unlocked(p)	__sfeof(p)
+#define	ferror_unlocked(p)	__sferror(p)
+#define	fileno_unlocked(p)	__sfileno(p)
+#define	fputc_unlocked(c, p)	__sputc(c, p)
+#endif /* !__lint__ && !__cplusplus */
+#endif /* _NETBSD_SOURCE */
+
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0) >= 700 || \
     defined(_NETBSD_SOURCE)
 __BEGIN_DECLS

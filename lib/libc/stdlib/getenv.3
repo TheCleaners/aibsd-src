@@ -33,12 +33,13 @@
 .\"
 .\"     from: @(#)getenv.3	8.2 (Berkeley) 12/11/93
 .\"
-.Dd May 25, 2025
+.Dd December 4, 2026
 .Dt GETENV 3
 .Os
 .Sh NAME
 .Nm getenv ,
 .Nm getenv_r ,
+.Nm secure_getenv ,
 .Nm putenv ,
 .Nm setenv ,
 .Nm unsetenv
@@ -51,6 +52,8 @@
 .Fn getenv "const char *name"
 .Ft int
 .Fn getenv_r "const char *name" "char *buf" "size_t len"
+.Ft char *
+.Fn secure_getenv "const char *name"
 .Ft int
 .Fn setenv "const char *name" "const char *value" "int overwrite"
 .Ft int
@@ -96,6 +99,23 @@ is longer than
 characters, then \-1 is returned and
 .Va errno
 is set to indicate the error.
+.Pp
+The
+.Fn secure_getenv
+function is
+.Fn getenv
+for code that must not trust its environment when the process runs with
+privileges it was not started with.
+When
+.Xr issetugid 2
+reports the process as set-user-ID, set-group-ID, or otherwise tainted
+by a change of credentials,
+.Fn secure_getenv
+returns a
+.Dv NULL
+pointer whatever the environment holds; otherwise it returns what
+.Fn getenv
+returns.
 .Pp
 The
 .Fn setenv
@@ -200,6 +220,7 @@ The value of the named variable is too long to fit in the supplied buffer.
 .Xr csh 1 ,
 .Xr sh 1 ,
 .Xr execve 2 ,
+.Xr issetugid 2 ,
 .Xr environ 7
 .Sh STANDARDS
 The
@@ -218,6 +239,11 @@ and
 .Fn unsetenv
 functions conform to
 .St -p1003.1-2001 .
+.Pp
+The
+.Fn secure_getenv
+function conforms to
+.St -p1003.1-2024 .
 .Sh HISTORY
 The functions
 .Fn setenv

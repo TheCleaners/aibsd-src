@@ -54,8 +54,8 @@ __RCSID("$NetBSD: fwrite.c,v 1.19 2021/02/01 17:50:53 jdolecek Exp $");
  * Write `count' objects (each size `size') from memory to the given file.
  * Return the number of whole objects written.
  */
-size_t
-fwrite(const void *buf, size_t size, size_t count, FILE *fp)
+static size_t
+fwrite1(const void *buf, size_t size, size_t count, FILE *fp)
 {
 	size_t n;
 	struct __suio uio;
@@ -87,9 +87,25 @@ fwrite(const void *buf, size_t size, size_t count, FILE *fp)
 	 * skip the divide if this happens, since divides are
 	 * generally slow and since this occurs whenever size==0.
 	 */
-	FLOCKFILE(fp);
 	if (__sfvwrite(fp, &uio) != 0)
 		count = ((n - uio.uio_resid) / size);
-	FUNLOCKFILE(fp);
 	return count;
+}
+
+size_t
+fwrite_unlocked(const void *buf, size_t size, size_t count, FILE *fp)
+{
+
+	return fwrite1(buf, size, count, fp);
+}
+
+size_t
+fwrite(const void *buf, size_t size, size_t count, FILE *fp)
+{
+	size_t r;
+
+	FLOCKFILE(fp);
+	r = fwrite1(buf, size, count, fp);
+	FUNLOCKFILE(fp);
+	return r;
 }

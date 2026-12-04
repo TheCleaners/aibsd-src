@@ -57,3 +57,11 @@ fputc(int c, FILE *fp)
 	FUNLOCKFILE(fp);
 	return r;
 }
+
+#undef fputc_unlocked
+int
+fputc_unlocked(int c, FILE *fp)
+{
+
+	return __sputc(c, fp);
+}

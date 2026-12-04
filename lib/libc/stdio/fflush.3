@@ -33,12 +33,13 @@
 .\"
 .\"     @(#)fflush.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 18, 2025
+.Dd December 4, 2026
 .Dt FFLUSH 3
 .Os
 .Sh NAME
 .Nm fflush ,
-.Nm fpurge
+.Nm fpurge ,
+.Nm fflush_unlocked
 .Nd flush a stream
 .Sh LIBRARY
 .Lb libc
@@ -48,6 +49,8 @@
 .Fn fflush "FILE *stream"
 .Ft int
 .Fn fpurge "FILE *stream"
+.Ft int
+.Fn fflush_unlocked "FILE *stream"
 .Sh DESCRIPTION
 The function
 .Fn fflush
@@ -77,6 +80,27 @@ but not yet obtained via
 .Xr getc 3 ;
 this includes any text pushed back via
 .Xr ungetc 3 .
+.Pp
+The
+.Fn fflush_unlocked
+function provides functionality identical to that of
+.Fn fflush ,
+but does not perform implicit locking of the stream it
+operates on.
+In multi-threaded programs it may be used
+.Em only
+within a scope in which the stream
+has been successfully locked by the calling thread using either
+.Xr flockfile 3
+or
+.Xr ftrylockfile 3 ,
+and may later be released using
+.Xr funlockfile 3 .
+With a null
+.Fa stream
+it flushes all streams, locking each in turn, as
+.Fn fflush
+does.
 .Sh RETURN VALUES
 Upon successful completion 0 is returned.
 Otherwise,
@@ -100,6 +124,7 @@ for any of the errors specified for the routine
 .Sh SEE ALSO
 .Xr write 2 ,
 .Xr fclose 3 ,
+.Xr flockfile 3 ,
 .Xr fopen 3 ,
 .Xr setbuf 3
 .Sh STANDARDS
@@ -108,6 +133,12 @@ The
 function
 conforms to
 .St -ansiC .
+The
+.Fn fflush_unlocked
+function
+is an extension, also found in
+.Fx
+and the GNU C library.
 .Sh HISTORY
 The
 .Fn fflush

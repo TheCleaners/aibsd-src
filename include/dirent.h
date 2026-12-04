@@ -73,8 +73,6 @@ struct _dirdesc {
 	void	*dd_lock;	/* lock for concurrent access */
 };
 
-#define	dirfd(dirp)	((dirp)->dd_fd)
-
 /* flags for __opendir2() */
 #define DTF_HIDEW	0x0001	/* hide whiteout entries */
 #define DTF_NODUP	0x0002	/* don't return duplicate names */
@@ -106,6 +104,7 @@ long telldir(DIR *);
 #endif /* defined(_NETBSD_SOURCE) || defined(_XOPEN_SOURCE) */
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0) >= 700 || \
     defined(_NETBSD_SOURCE)
+int dirfd(DIR *);
 #ifndef __LIBC12_SOURCE__
 DIR *fdopendir(int);
 int scandir(const char *, struct dirent ***,

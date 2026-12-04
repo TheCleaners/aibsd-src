@@ -63,3 +63,12 @@ ferror(FILE *fp)
 	FUNLOCKFILE(fp);
 	return r;
 }
+
+#undef ferror_unlocked
+int
+ferror_unlocked(FILE *fp)
+{
+
+	_DIAGASSERT(fp != NULL);
+	return __sferror(fp);
+}

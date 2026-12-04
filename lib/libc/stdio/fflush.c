@@ -53,8 +53,8 @@ extern rwlock_t __sfp_lock;
 #endif
 
 /* Flush a single file, or (if fp is NULL) all files.  */
-int
-fflush(FILE *fp)
+static int
+fflush1(FILE *fp)
 {
 	int r;
 
@@ -65,7 +65,6 @@ fflush(FILE *fp)
 		return r;
 	}
 
-	FLOCKFILE(fp);
 	if ((fp->_flags & (__SWR | __SRW)) == 0) {
 		if (fp->_file == -1) {
 			errno = EBADF;
@@ -76,7 +75,6 @@ fflush(FILE *fp)
 	} else {
 		r = __sflush(fp);
 	}
-	FUNLOCKFILE(fp);
 	return r;
 }
 
@@ -117,4 +115,24 @@ __sflush(FILE *fp)
 	if (fp->_flush)
 		return (*fp->_flush)(fp->_cookie);
 	return 0;
+}
+
+int
+fflush_unlocked(FILE *fp)
+{
+
+	return fflush1(fp);
+}
+
+int
+fflush(FILE *fp)
+{
+	int r;
+
+	if (fp == NULL)
+		return fflush1(fp);
+	FLOCKFILE(fp);
+	r = fflush1(fp);
+	FUNLOCKFILE(fp);
+	return r;
 }

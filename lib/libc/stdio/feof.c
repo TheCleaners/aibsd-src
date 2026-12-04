@@ -63,3 +63,12 @@ feof(FILE *fp)
 	FUNLOCKFILE(fp);
 	return r;
 }
+
+#undef feof_unlocked
+int
+feof_unlocked(FILE *fp)
+{
+
+	_DIAGASSERT(fp != NULL);
+	return __sfeof(fp);
+}

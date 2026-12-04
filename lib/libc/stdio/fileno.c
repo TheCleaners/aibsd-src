@@ -68,3 +68,12 @@ _fileno(FILE *fp)
 	FUNLOCKFILE(fp);
 	return r;
 }
+
+#undef fileno_unlocked
+int
+fileno_unlocked(FILE *fp)
+{
+
+	_DIAGASSERT(fp != NULL);
+	return __sfileno(fp);
+}

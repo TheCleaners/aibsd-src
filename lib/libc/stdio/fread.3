@@ -33,12 +33,14 @@
 .\"
 .\"     @(#)fread.3	8.2 (Berkeley) 3/8/94
 .\"
-.Dd February 1, 2020
+.Dd December 4, 2026
 .Dt FREAD 3
 .Os
 .Sh NAME
 .Nm fread ,
-.Nm fwrite
+.Nm fwrite ,
+.Nm fread_unlocked ,
+.Nm fwrite_unlocked
 .Nd binary stream input/output
 .Sh LIBRARY
 .Lb libc
@@ -48,6 +50,10 @@
 .Fn fread "void * restrict ptr" "size_t size" "size_t nmemb" "FILE * restrict stream"
 .Ft size_t
 .Fn fwrite "const void * restrict ptr" "size_t size" "size_t nmemb" "FILE * restrict stream"
+.Ft size_t
+.Fn fread_unlocked "void * restrict ptr" "size_t size" "size_t nmemb" "FILE * restrict stream"
+.Ft size_t
+.Fn fwrite_unlocked "const void * restrict ptr" "size_t size" "size_t nmemb" "FILE * restrict stream"
 .Sh DESCRIPTION
 The function
 .Fn fread
@@ -81,6 +87,26 @@ between read and write or write and read operations will lead to unexpected
 results because of buffering the file pointer not being set to the
 expected position after each operation completes.
 This behavior is allowed by ANSI C for efficiency and it will not be changed.
+.Pp
+The
+.Fn fread_unlocked
+and
+.Fn fwrite_unlocked
+functions provide functionality identical to that of
+.Fn fread
+and
+.Fn fwrite ,
+respectively, but do not perform implicit locking of the streams they
+operate on.
+In multi-threaded programs they may be used
+.Em only
+within a scope in which the stream
+has been successfully locked by the calling thread using either
+.Xr flockfile 3
+or
+.Xr ftrylockfile 3 ,
+and may later be released using
+.Xr funlockfile 3 .
 .Sh RETURN VALUES
 The functions
 .Fn fread
@@ -104,7 +130,7 @@ and
 results in size_t overflow, 0 is returned and errno
 is set to
 .Er EOVERFLOW .
-
+.Pp
 If an error occurs, or the end-of-file is reached,
 the return value is a short object count (or zero).
 .Pp
@@ -123,7 +149,8 @@ returns a value less than
 only if a write error has occurred.
 .Sh SEE ALSO
 .Xr read 2 ,
-.Xr write 2
+.Xr write 2 ,
+.Xr flockfile 3
 .Sh STANDARDS
 The functions
 .Fn fread
@@ -131,3 +158,11 @@ and
 .Fn fwrite
 conform to
 .St -ansiC .
+The
+.Fn fread_unlocked
+and
+.Fn fwrite_unlocked
+functions
+are extensions, also found in
+.Fx
+and the GNU C library.

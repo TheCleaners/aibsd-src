@@ -33,12 +33,13 @@
 .\"
 .\"     @(#)fputs.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd July 30, 2017
+.Dd December 4, 2026
 .Dt FPUTS 3
 .Os
 .Sh NAME
 .Nm fputs ,
-.Nm puts
+.Nm puts ,
+.Nm fputs_unlocked
 .Nd output a line to a stream
 .Sh LIBRARY
 .Lb libc
@@ -48,6 +49,8 @@
 .Fn fputs "const char * restrict str" "FILE * restrict stream"
 .Ft int
 .Fn puts "const char *str"
+.Ft int
+.Fn fputs_unlocked "const char * restrict str" "FILE * restrict stream"
 .Sh DESCRIPTION
 The function
 .Fn fputs
@@ -66,6 +69,22 @@ writes the string
 and a terminating newline character,
 to the stream
 .Em stdout .
+.Pp
+The
+.Fn fputs_unlocked
+function provides functionality identical to that of
+.Fn fputs ,
+but does not perform implicit locking of the stream it
+operates on.
+In multi-threaded programs it may be used
+.Em only
+within a scope in which the stream
+has been successfully locked by the calling thread using either
+.Xr flockfile 3
+or
+.Xr ftrylockfile 3 ,
+and may later be released using
+.Xr funlockfile 3 .
 .Sh RETURN VALUES
 The functions
 .Fn fputs
@@ -94,6 +113,7 @@ for any of the errors specified for the routine
 .Sh SEE ALSO
 .Xr write 2 ,
 .Xr ferror 3 ,
+.Xr flockfile 3 ,
 .Xr putc 3 ,
 .Xr stdio 3
 .Sh STANDARDS
@@ -103,3 +123,9 @@ and
 .Fn puts
 conform to
 .St -ansiC .
+The
+.Fn fputs_unlocked
+function
+is an extension, also found in
+.Fx
+and the GNU C library.

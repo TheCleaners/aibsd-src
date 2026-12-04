@@ -16,11 +16,15 @@ TESTS_C+=	t_fputc
 TESTS_C+=	t_popen
 TESTS_C+=	t_printf
 TESTS_C+=	t_scanf
+TESTS_C+=	t_unlocked
 
 TESTS_SH+=	t_intr
 
 COPTS.t_printf.c += -Wno-format-nonliteral
 
 PROGS+=		h_intr h_makenumbers h_testnumbers
+
+LDADD.t_unlocked+=	-lpthread
+DPADD.t_unlocked+=	${LIBPTHREAD}
 
 .include <bsd.test.mk>

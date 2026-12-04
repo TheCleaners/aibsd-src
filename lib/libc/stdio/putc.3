@@ -33,13 +33,14 @@
 .\"
 .\"     @(#)putc.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd September 2, 2019
+.Dd December 4, 2026
 .Dt PUTC 3
 .Os
 .Sh NAME
 .Nm fputc ,
 .Nm putc ,
 .Nm putchar ,
+.Nm fputc_unlocked ,
 .Nm putc_unlocked ,
 .Nm putchar_unlocked ,
 .Nm putw
@@ -54,6 +55,8 @@
 .Fn putc "int c" "FILE *stream"
 .Ft int
 .Fn putchar "int c"
+.Ft int
+.Fn fputc_unlocked "int c" "FILE *stream"
 .Ft int
 .Fn putc_unlocked "int c" "FILE *stream"
 .Ft int
@@ -88,11 +91,13 @@ with an output stream of
 .Em stdout .
 .Pp
 The
-.Fn putc_unlocked
+.Fn fputc_unlocked ,
+.Fn putc_unlocked ,
 and
 .Fn putchar_unlocked
 functions provide functionality identical to that of
-.Fn putc
+.Fn fputc ,
+.Fn putc ,
 and
 .Fn putchar ,
 respectively, but do not perform implicit locking of the streams they
@@ -153,6 +158,12 @@ and
 .Fn putchar_unlocked
 conform to
 .St -p1003.1-96 .
+The
+.Fn fputc_unlocked
+function
+is an extension, also found in
+.Fx
+and the GNU C library.
 .Sh HISTORY
 The
 .Fn putc

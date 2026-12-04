@@ -52,8 +52,8 @@ __RCSID("$NetBSD: fputs.c,v 1.16 2018/02/04 01:13:45 mrg Exp $");
 /*
  * Write the given string to the given file.
  */
-int
-fputs(const char *s, FILE *fp)
+static int
+fputs1(const char *s, FILE *fp)
 {
 	struct __suio uio;
 	struct __siov iov;
@@ -68,9 +68,25 @@ fputs(const char *s, FILE *fp)
 	uio.uio_resid = iov.iov_len = strlen(s);
 	uio.uio_iov = &iov;
 	uio.uio_iovcnt = 1;
-	FLOCKFILE(fp);
 	_SET_ORIENTATION(fp, -1);
 	r = __sfvwrite(fp, &uio);
+	return r;
+}
+
+int
+fputs_unlocked(const char *s, FILE *fp)
+{
+
+	return fputs1(s, fp);
+}
+
+int
+fputs(const char *s, FILE *fp)
+{
+	int r;
+
+	FLOCKFILE(fp);
+	r = fputs1(s, fp);
 	FUNLOCKFILE(fp);
 	return r;
 }

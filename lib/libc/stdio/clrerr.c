@@ -56,3 +56,12 @@ clearerr(FILE *fp)
 	__sclearerr(fp);
 	FUNLOCKFILE(fp);
 }
+
+#undef	clearerr_unlocked
+void
+clearerr_unlocked(FILE *fp)
+{
+
+	_DIAGASSERT(fp != NULL);
+	__sclearerr(fp);
+}

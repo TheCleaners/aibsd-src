@@ -3095,6 +3095,7 @@
 ./usr/tests/lib/libc/gen/t_cpuset			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_ctype			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_dir				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/gen/t_dirfd				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_floatunditf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_fmtcheck			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_fnmatch			tests-lib-tests		compattestfile,atf
@@ -3351,6 +3352,7 @@
 ./usr/tests/lib/libc/stdio/t_popen			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_printf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_scanf			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdio/t_unlocked			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/Atffile			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
@@ -3375,6 +3377,7 @@
 ./usr/tests/lib/libc/stdlib/t_mktemp			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_posix_memalign		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_random			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_secure_getenv			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_sort			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtod			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtoi			tests-lib-tests		compattestfile,atf

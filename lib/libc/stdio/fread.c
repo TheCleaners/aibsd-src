@@ -50,8 +50,8 @@ __RCSID("$NetBSD: fread.c,v 1.27 2024/01/20 14:52:49 christos Exp $");
 
 #define MUL_NO_OVERFLOW	(1UL << (sizeof(size_t) * 4))
 
-size_t
-fread(void *buf, size_t size, size_t count, FILE *fp)
+static size_t
+fread1(void *buf, size_t size, size_t count, FILE *fp)
 {
 	size_t resid;
 	char *p;
@@ -79,8 +79,6 @@ fread(void *buf, size_t size, size_t count, FILE *fp)
 		return 0;
 
 	_DIAGASSERT(buf != NULL);
-
-	FLOCKFILE(fp);
 	total = resid;
 	p = buf;
 
@@ -108,8 +106,6 @@ fread(void *buf, size_t size, size_t count, FILE *fp)
 		fp->_bf._base = fp->_p = fp->_nbuf;
 		fp->_bf._size = 1;
 		fp->_r = 0;
-
-		FUNLOCKFILE(fp);
 		return (count);
 	}
 
@@ -127,7 +123,6 @@ fread(void *buf, size_t size, size_t count, FILE *fp)
 refill:
 		if (__srefill(fp)) {
 			/* no more input: return partial result */
-			FUNLOCKFILE(fp);
 			return (total - resid) / size;
 		}
 	}
@@ -136,6 +131,23 @@ refill:
 	_DIAGASSERT(__type_fit(int, fp->_r - resid));
 	fp->_r -= (int)resid;
 	fp->_p += resid;
-	FUNLOCKFILE(fp);
 	return count;
+}
+
+size_t
+fread_unlocked(void *buf, size_t size, size_t count, FILE *fp)
+{
+
+	return fread1(buf, size, count, fp);
+}
+
+size_t
+fread(void *buf, size_t size, size_t count, FILE *fp)
+{
+	size_t r;
+
+	FLOCKFILE(fp);
+	r = fread1(buf, size, count, fp);
+	FUNLOCKFILE(fp);
+	return r;
 }

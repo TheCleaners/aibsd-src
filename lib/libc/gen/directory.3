@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)directory.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd January 21, 2026
+.Dd December 4, 2026
 .Dt DIRECTORY 3
 .Os
 .
@@ -296,6 +296,9 @@ associated with the directory stream specified by
 Upon failure,
 .Fn dirfd
 returns \-1.
+It is a function, not only a macro, as
+.St -p1003.1-2008
+requires.
 The returned file descriptor should not be closed by
 .Xr close 2 ,
 it will be released when

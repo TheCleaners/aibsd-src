@@ -406,6 +406,7 @@ void	*reallocarray(void *, size_t, size_t);
 int	 mkostemp(char *, int);
 void	 qsort_r(void *, size_t, size_t,
 	    int (*)(const void *, const void *, void *), void *);
+char	*secure_getenv(const char *);
 #endif /* _POSIX_C_SOURCE >= 202405L || _NETBSD_SOURCE */
 
 __END_DECLS
