@@ -528,7 +528,9 @@ cpu_attach(device_t parent, device_t self, void *aux)
 		panic("unknown processor type??\n");
 	}
 
-	pat_init(ci);
+	/* Secondary processors program their own PAT in cpu_hatch. */
+	if (ci->ci_flags & CPUF_PRIMARY)
+		pat_init(ci);
 
 	if (!pmf_device_register1(self, cpu_suspend, cpu_resume, cpu_shutdown))
 		aprint_error_dev(self, "couldn't establish power handler\n");
@@ -944,6 +946,13 @@ cpu_hatch(void *v)
 
 	cpu_probe(ci);
 	cpu_speculation_init(ci);
+
+	/*
+	 * The PAT is per CPU: until this CPU programs its own, its PWT
+	 * page encoding means write-through, not write-combining, and
+	 * reads of "write-combining" mappings come from the cache.
+	 */
+	pat_init(ci);
 #if NHYPERV > 0
 	hyperv_init_cpu(ci);
 #endif
