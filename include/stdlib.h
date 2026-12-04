@@ -88,8 +88,21 @@ typedef struct {
 
 #define	RAND_MAX	0x7fffffff
 
+/*
+ * The global locale's value, or once any thread has installed a locale
+ * of its own (uselocale(3)), the calling thread's.
+ */
 extern size_t __mb_cur_max;
-#define	MB_CUR_MAX	__mb_cur_max
+__BEGIN_DECLS
+#ifndef __LC_THREAD_LOCALES_DECLARED
+extern int _lc_thread_locales;
+#define	__LC_THREAD_LOCALES_DECLARED
+#endif
+size_t	_mb_cur_max_cur(void) __pure;
+__END_DECLS
+#define	MB_CUR_MAX							\
+	(__predict_true(_lc_thread_locales == 0) ? __mb_cur_max :	\
+	    _mb_cur_max_cur())
 
 __BEGIN_DECLS
 __dead	 void _Exit(int);

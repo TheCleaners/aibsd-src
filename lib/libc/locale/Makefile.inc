@@ -6,7 +6,7 @@
 
 SRCS+=	setlocale.c __mb_cur_max.c \
 	duplocale.c global_locale.c fix_grouping.c \
-	freelocale.c localeconv.c newlocale.c nl_langinfo.c \
+	freelocale.c localeconv.c newlocale.c nl_langinfo.c uselocale.c \
 	generic_lc_all.c dummy_lc_collate.c \
 	wcstol.c wcstoll.c wcstoimax.c wcstoul.c wcstoull.c wcstoumax.c \
 	wcstod.c wcstof.c wcstold.c wcscoll.c wcsxfrm.c wcsftime.c
@@ -31,7 +31,8 @@ CPPFLAGS.runetable.c+=		-I${LIBCDIR}/citrus
 CPPFLAGS.multibyte_c90.c+=	-I${LIBCDIR}/citrus
 CPPFLAGS.multibyte_amd1.c+=	-I${LIBCDIR}/citrus
 
-MAN+=	duplocale.3 freelocale.3 newlocale.3 setlocale.3 nl_langinfo.3 
+MAN+=	duplocale.3 freelocale.3 newlocale.3 setlocale.3 nl_langinfo.3 \
+	uselocale.3
 
 MAN+=	mbtowc.3 mbstowcs.3 wctomb.3 wcstombs.3 mblen.3 \
 

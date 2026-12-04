@@ -91,10 +91,20 @@ __END_DECLS
 #ifdef _LIBC
 extern __dso_hidden const struct _locale_cache_t _C_cache;
 
+/*
+ * The locale uselocale(3) installed in this thread, or NULL for the
+ * global locale.  libc is always loaded with the program, so its
+ * thread-local data is in the static TLS block.
+ */
+extern __dso_hidden __thread struct _locale *_lc_thread_locale
+    __attribute__((__tls_model__("initial-exec")));
+
 static __inline struct _locale *
 _current_locale(void)
 {
-	return &_lc_global_locale;
+	struct _locale *loc = _lc_thread_locale;
+
+	return loc != NULL ? loc : &_lc_global_locale;
 }
 #endif
 

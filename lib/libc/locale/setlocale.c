@@ -186,7 +186,8 @@ __setlocale(int category, const char *name)
 	cache = malloc(sizeof(*cache));
 	if (cache == NULL)
 		return NULL;
-	loc = _current_locale();
+	/* setlocale(3) sets and queries the global locale, never a thread's. */
+	loc = &_lc_global_locale;
 	result = (*sl)(name, loc);
 	_setlocale_cache(loc, cache);
 	return __UNCONST(result);

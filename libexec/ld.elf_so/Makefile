@@ -96,10 +96,6 @@ SRCS+=		stack_protector.c
 .PATH.c: ${NETBSDSRCDIR}/lib/libc/stdlib
 SRCS+=		exit.c
 
-.PATH.c: ${NETBSDSRCDIR}/lib/libc/gen
-SRCS+=		ctype_.c	# ctype(3) tables without useless guard page
-CPPFLAGS.ctype_.c+=	-I${NETBSDSRCDIR}/lib/libc/locale
-
 errlist_concat.h: ${NETBSDSRCDIR}/lib/libc/gen/errlist.awk ${NETBSDSRCDIR}/sys/sys/errno.h
 	${TOOL_AWK} -v concat=1 -f ${.ALLSRC} > ${.TARGET}.tmp && \
 	mv -f ${.TARGET}.tmp ${.TARGET}

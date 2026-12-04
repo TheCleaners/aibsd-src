@@ -45,19 +45,29 @@
 
 #include <sys/ctype_bits.h>
 
-#define	isalnum(c)	((int)((_ctype_tab_ + 1)[(c)] & (_CTYPE_A|_CTYPE_D)))
-#define	isalpha(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_A))
-#define	iscntrl(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_C))
-#define	isdigit(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_D))
-#define	isgraph(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_G))
-#define	islower(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_L))
-#define	isprint(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_R))
-#define	ispunct(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_P))
-#define	isspace(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_S))
-#define	isupper(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_U))
-#define	isxdigit(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_X))
-#define	tolower(c)	((int)((_tolower_tab_ + 1)[(c)]))
-#define	toupper(c)	((int)((_toupper_tab_ + 1)[(c)]))
+/*
+ * The current locale's tables: the global ones, read directly, until a
+ * thread installs a locale of its own with uselocale(3).
+ */
+#define	_CTYPE_CUR_(tab)						\
+	(__predict_true(_lc_thread_locales == 0) ? tab : tab ## cur())
+#define	_CTYPE_TAB_	_CTYPE_CUR_(_ctype_tab_)
+#define	_TOLOWER_TAB_	_CTYPE_CUR_(_tolower_tab_)
+#define	_TOUPPER_TAB_	_CTYPE_CUR_(_toupper_tab_)
+
+#define	isalnum(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & (_CTYPE_A|_CTYPE_D)))
+#define	isalpha(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_A))
+#define	iscntrl(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_C))
+#define	isdigit(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_D))
+#define	isgraph(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_G))
+#define	islower(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_L))
+#define	isprint(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_R))
+#define	ispunct(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_P))
+#define	isspace(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_S))
+#define	isupper(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_U))
+#define	isxdigit(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_X))
+#define	tolower(c)	((int)((_TOLOWER_TAB_ + 1)[(c)]))
+#define	toupper(c)	((int)((_TOUPPER_TAB_ + 1)[(c)]))
 
 #if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 #define	isascii(c)	((unsigned)(c) <= 0177)
@@ -68,7 +78,7 @@
 
 #if defined(_ISOC99_SOURCE) || (_POSIX_C_SOURCE - 0) > 200112L || \
     (_XOPEN_SOURCE - 0) > 600 || defined(_NETBSD_SOURCE)
-#define	isblank(c)	((int)((_ctype_tab_ + 1)[(c)] & _CTYPE_BL))
+#define	isblank(c)	((int)((_CTYPE_TAB_ + 1)[(c)] & _CTYPE_BL))
 #endif
 
 #endif /* !_CTYPE_INLINE_H_ */

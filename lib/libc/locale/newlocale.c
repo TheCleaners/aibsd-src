@@ -54,8 +54,9 @@ newlocale(int mask, const char *name, locale_t src)
 	dst = malloc(sizeof(*dst));
 	if (dst == NULL)
 		return (locale_t)NULL;
+	/* A new object takes the categories not in mask from "POSIX". */
 	if (src == NULL)
-		src = _current_locale();
+		src = LC_C_LOCALE;
 	memcpy(dst, src, sizeof(*src));
 	if (strlcpy(&head[0], name, sizeof(head)) >= sizeof(head)) {
 		free(dst);

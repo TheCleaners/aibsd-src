@@ -55,6 +55,14 @@ __RCSID("$NetBSD: isctype.c,v 1.29 2025/09/15 00:11:54 riastradh Exp $");
 #define _RUNE_LOCALE(loc) \
     ((_RuneLocale *)((loc)->part_impl[LC_CTYPE]))
 
+/*
+ * The tables of the calling thread's current locale: its own if it
+ * installed one with uselocale(3), else the global ones.
+ */
+#define	_CUR_TAB(field, global)						\
+	(_lc_thread_locale != NULL ?					\
+	    _RUNE_LOCALE(_lc_thread_locale)->field : (global))
+
 static int __noinline
 ctype_nasaldemon(const char *func, int c)
 {
@@ -79,7 +87,7 @@ int \
 is##name(int c) \
 { \
 	CTYPE_CHECK(c); \
-	return (int)_ctype_tab_[c + 1] & (bit); \
+	return (int)_CUR_TAB(rl_ctype_tab, _ctype_tab_)[c + 1] & (bit); \
 } \
 int \
 is##name ## _l(int c, locale_t loc) \
@@ -105,7 +113,7 @@ int
 toupper(int c)
 {
 	CTYPE_CHECK(c);
-	return (int)_toupper_tab_[c + 1];
+	return (int)_CUR_TAB(rl_toupper_tab, _toupper_tab_)[c + 1];
 }
 
 int
@@ -119,7 +127,7 @@ int
 tolower(int c)
 {
 	CTYPE_CHECK(c);
-	return (int)_tolower_tab_[c + 1];
+	return (int)_CUR_TAB(rl_tolower_tab, _tolower_tab_)[c + 1];
 }
 
 int

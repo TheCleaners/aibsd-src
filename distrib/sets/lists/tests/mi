@@ -3199,10 +3199,12 @@
 ./usr/tests/lib/libc/locale/t_mbsnrtowcs		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_mbstowcs			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_mbtowc			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/locale/t_newlocale			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_sprintf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_strfmon			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_toupper			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_uchar			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/locale/t_uselocale			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wcscoll			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wcscspn			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wcspbrk			tests-lib-tests		compattestfile,atf

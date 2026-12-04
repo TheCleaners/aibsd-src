@@ -46,6 +46,24 @@ __RCSID("$NetBSD: t_strfmon.c,v 1.7 2026/11/17 00:03:57 kre Exp $");
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * A locale object with the named LC_MONETARY.  The monetary symbols are
+ * UTF-8, so it gets a UTF-8 LC_CTYPE (any will do): without a base,
+ * newlocale(3) takes the categories not in the mask from "POSIX".
+ */
+static locale_t
+monetary_locale(const char *name)
+{
+	locale_t base, loc;
+
+	base = newlocale(LC_CTYPE_MASK, "en_US.UTF-8", (locale_t)0);
+	ATF_REQUIRE(base != 0);
+	loc = newlocale(LC_MONETARY_MASK, name, base);
+	if (loc == 0)
+		freelocale(base);
+	return loc;
+}
+
 ATF_TC(strfmon_locale);
 
 ATF_TC_HEAD(strfmon_locale, tc)
@@ -94,11 +112,8 @@ ATF_TC_BODY(strfmon_locale, tc)
 	int res;
 	char buf[120];
 
-	/* we need a UTF-8 locale to be set, any locale will do */
-	ATF_REQUIRE(setlocale(LC_ALL, "en_US.UTF-8") != NULL);
-
 	for (i = 0; i < __arraycount(tests); ++i) {
-		loc = newlocale(LC_MONETARY_MASK, tests[i].locale, 0);
+		loc = monetary_locale(tests[i].locale);
 		if (loc == 0) {
 			ATF_CHECK_MSG(loc != 0,
 			    "Locale %s not found", tests[i].locale);
@@ -123,7 +138,7 @@ ATF_TC_BODY(strfmon_locale, tc)
 	 * there is an explicit (right-)precision in the format.
 	 */
 	for (i = 0; i < __arraycount(Ctests); ++i) {
-		loc = newlocale(LC_MONETARY_MASK, Ctests[i].locale, 0);
+		loc = monetary_locale(Ctests[i].locale);
 		if (loc == 0) {
 			ATF_CHECK_MSG(loc != 0,
 			    "Locale %s not found", Ctests[i].locale);

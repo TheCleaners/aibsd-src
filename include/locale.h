@@ -105,6 +105,7 @@ locale_t	duplocale(locale_t);
 void		freelocale(locale_t);
 struct lconv	*localeconv_l(locale_t);
 locale_t	newlocale(int, const char *, locale_t);
+locale_t	uselocale(locale_t);
 
 extern		       struct _locale	_lc_global_locale;
 #define LC_GLOBAL_LOCALE	(&_lc_global_locale)

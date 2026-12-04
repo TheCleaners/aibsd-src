@@ -19,10 +19,12 @@ TESTS_C+=	t_mbrtowc
 TESTS_C+=	t_mbsnrtowcs
 TESTS_C+=	t_mbstowcs
 TESTS_C+=	t_mbtowc
+TESTS_C+=	t_newlocale
 TESTS_C+=	t_sprintf
 TESTS_C+=	t_strfmon
 TESTS_C+=	t_toupper
 TESTS_C+=	t_uchar
+TESTS_C+=	t_uselocale
 TESTS_C+=	t_wcscoll
 TESTS_C+=	t_wcscspn
 TESTS_C+=	t_wcspbrk
@@ -36,5 +38,8 @@ COPTS.t_btowc.c += -Wno-unused-variable
 COPTS.t_digittoint.c += -Wno-unused-variable
 COPTS.t_strfmon.c += -Wno-format-nonliteral
 COPTS.t_wctomb.c += -Wno-stack-protector
+
+LDADD.t_uselocale+=	-lpthread
+DPADD.t_uselocale+=	${LIBPTHREAD}
 
 .include <bsd.test.mk>

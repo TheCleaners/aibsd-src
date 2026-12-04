@@ -65,6 +65,19 @@ extern const short	*_toupper_tab_;
 extern const unsigned short _C_ctype_tab_[];
 extern const short _C_toupper_tab_[];
 extern const short _C_tolower_tab_[];
+
+/*
+ * The tables of the calling thread's current locale (uselocale(3)).
+ * _lc_thread_locales becomes nonzero once any thread installs a locale
+ * of its own; until then the global tables above are the current ones.
+ */
+#ifndef __LC_THREAD_LOCALES_DECLARED
+extern int _lc_thread_locales;
+#define	__LC_THREAD_LOCALES_DECLARED
+#endif
+const unsigned short	*_ctype_tab_cur(void) __pure;
+const short	*_tolower_tab_cur(void) __pure;
+const short	*_toupper_tab_cur(void) __pure;
 __END_DECLS
 
 #endif /* !_SYS_CTYPE_BITS_H_ */

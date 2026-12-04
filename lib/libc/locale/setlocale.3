@@ -32,7 +32,7 @@
 .\"
 .\"	@(#)setlocale.3	8.1 (Berkeley) 6/9/93
 .\"
-.Dd December 31, 2022
+.Dd December 4, 2026
 .Dt SETLOCALE 3
 .Os
 .Sh NAME
@@ -56,6 +56,10 @@ for particular sets of routines.
 Each such style is called a
 .Sq locale
 and is invoked using an appropriate name passed as a C string.
+.Fn setlocale
+sets and queries the global locale, which every thread uses unless it
+installed a locale of its own with
+.Xr uselocale 3 .
 The
 .Fn localeconv
 routine returns the current locale's parameters
@@ -354,6 +358,7 @@ The use of multibyte locales requires shared libraries located in
 .Xr catopen 3 ,
 .Xr gettext 3 ,
 .Xr nl_langinfo 3 ,
+.Xr uselocale 3 ,
 .Xr nls 7
 .\" .Xr strcoll 3 ,						XXX
 .\" .Xr strxfrm 3						XXX

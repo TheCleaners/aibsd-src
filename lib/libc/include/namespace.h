@@ -767,6 +767,7 @@
 #define ualarm			_ualarm
 #define uname			_uname
 #define unsetenv		_unsetenv
+#define uselocale		_uselocale
 #define user_from_uid		_user_from_uid
 #define usleep			_usleep
 #define utime			_utime

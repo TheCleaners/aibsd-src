@@ -1,0 +1,131 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The NetBSD Foundation, Inc.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
+.\" ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+.\" TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+.\" PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
+.\" BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+.\" CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+.\" SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+.\" INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+.\" CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+.\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+.\" POSSIBILITY OF SUCH DAMAGE.
+.\"
+.Dd December 4, 2026
+.Dt USELOCALE 3
+.Os
+.Sh NAME
+.Nm uselocale
+.Nd set the current locale of the calling thread
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.In locale.h
+.Ft locale_t
+.Fn uselocale "locale_t newloc"
+.Sh DESCRIPTION
+The
+.Fn uselocale
+function makes
+.Fa newloc
+the current locale of the calling thread.
+From then on, every function of the C library that depends on the
+locale and takes no
+.Vt locale_t
+argument
+.Po
+.Xr isalpha 3 ,
+.Xr printf 3 ,
+.Xr strtod 3 ,
+.Xr strcoll 3 ,
+.Xr mbrtowc 3
+and the others, the
+.In ctype.h
+macros and
+.Dv MB_CUR_MAX
+.Pc
+uses
+.Fa newloc
+in that thread, while other threads keep theirs.
+.Pp
+.Fa newloc
+is a locale object from
+.Xr newlocale 3
+or
+.Xr duplocale 3 ,
+or one of:
+.Bl -tag -width "LC_GLOBAL_LOCALE"
+.It Dv LC_GLOBAL_LOCALE
+The thread uses the global locale again, the one
+.Xr setlocale 3
+changes.
+.It Po Vt locale_t Pc Ns 0
+The current locale is not changed; the call only returns it.
+.El
+.Pp
+A new thread starts with the global locale.
+.Xr setlocale 3
+changes the global locale only; a thread that installed a locale of
+its own does not see the change.
+The locale object must stay valid while any thread uses it:
+it must not be passed to
+.Xr freelocale 3
+or as the base of
+.Xr newlocale 3
+until every thread has switched away from it.
+.Sh RETURN VALUES
+The
+.Fn uselocale
+function returns the locale that was current in the calling thread
+before the call, or
+.Dv LC_GLOBAL_LOCALE
+if the thread was using the global locale.
+.Sh EXAMPLES
+Format a number with a period as the decimal separator, whatever the
+global locale, without affecting other threads:
+.Bd -literal -offset indent
+locale_t c, old;
+
+c = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+old = uselocale(c);
+snprintf(buf, sizeof(buf), "%g", value);
+uselocale(old);
+freelocale(c);
+.Ed
+.Sh ERRORS
+No errors are defined.
+The behaviour is undefined if
+.Fa newloc
+is not a valid locale object,
+.Dv LC_GLOBAL_LOCALE ,
+or
+.Po Vt locale_t Pc Ns 0 .
+.Sh SEE ALSO
+.Xr duplocale 3 ,
+.Xr freelocale 3 ,
+.Xr newlocale 3 ,
+.Xr setlocale 3 ,
+.Xr locale 7
+.Sh STANDARDS
+The
+.Fn uselocale
+function conforms to
+.St -p1003.1-2008 .
+.Sh HISTORY
+The
+.Fn uselocale
+function appeared in
+.Nx 12.0 .

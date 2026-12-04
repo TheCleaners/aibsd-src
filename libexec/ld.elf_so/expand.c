@@ -33,7 +33,6 @@
 __RCSID("$NetBSD: expand.c,v 1.8 2025/05/02 23:04:56 riastradh Exp $");
 #endif /* not lint */
 
-#include <ctype.h>
 #include <string.h>
 #include <sys/sysctl.h>
 
@@ -69,6 +68,17 @@ static int mib[3][2] = {
 	{ CTL_KERN, KERN_OSRELEASE },
 	{ CTL_HW, HW_MACHINE_ARCH },
 };
+
+/*
+ * The dynamic linker never sets a locale, so letters are ASCII letters;
+ * the <ctype.h> macros would pull libc's locale state in.
+ */
+static int
+c_isalpha(char c)
+{
+
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
 
 static size_t
 expand(char *buf, const char *execname, size_t what, size_t bl)
@@ -132,8 +142,7 @@ _rtld_expand_path(char *buf, size_t bufsize, const char *execname,
 				const char *es = p + s;
 
 				if ((br && *es != '}') ||
-				    (!br && (es != ep &&
-					isalpha((unsigned char)*es))))
+				    (!br && (es != ep && c_isalpha(*es))))
 					continue;
 
 				if (strncmp(bltn[i].name, p, s) == 0) {

@@ -11461,6 +11461,7 @@
 ./usr/share/man/cat3/usbhid.0			comp-c-catman		usb,.cat
 ./usr/share/man/cat3/use_default_colors.0	comp-c-catman		.cat
 ./usr/share/man/cat3/use_env.0			comp-c-catman		.cat
+./usr/share/man/cat3/uselocale.0		comp-c-catman		.cat
 ./usr/share/man/cat3/user_from_uid.0		comp-c-catman		.cat
 ./usr/share/man/cat3/usleep.0			comp-c-catman		.cat
 ./usr/share/man/cat3/util.0			comp-c-catman		.cat
@@ -20246,6 +20247,7 @@
 ./usr/share/man/html3/usbhid.html		comp-c-htmlman		usb,html
 ./usr/share/man/html3/use_default_colors.html	comp-c-htmlman		html
 ./usr/share/man/html3/use_env.html		comp-c-htmlman		html
+./usr/share/man/html3/uselocale.html		comp-c-htmlman		html
 ./usr/share/man/html3/user_from_uid.html	comp-c-htmlman		html
 ./usr/share/man/html3/usleep.html		comp-c-htmlman		html
 ./usr/share/man/html3/util.html			comp-c-htmlman		html
@@ -29097,6 +29099,7 @@
 ./usr/share/man/man3/usbhid.3			comp-c-man		usb,.man
 ./usr/share/man/man3/use_default_colors.3	comp-c-man		.man
 ./usr/share/man/man3/use_env.3			comp-c-man		.man
+./usr/share/man/man3/uselocale.3		comp-c-man		.man
 ./usr/share/man/man3/user_from_uid.3		comp-c-man		.man
 ./usr/share/man/man3/usleep.3			comp-c-man		.man
 ./usr/share/man/man3/util.3			comp-c-man		.man
