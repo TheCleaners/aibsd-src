@@ -132,7 +132,10 @@ struct	__pthread_mutex_st {
 	__pthread_volatile pthread_t ptm_owner;
 	void * __pthread_volatile ptm_waiters;
 	unsigned int	ptm_recursed;
-	void		*ptm_spare2;	/* unused - backwards compat */
+	union {
+		void	*ptm_spare2;	/* backwards compat; must be first */
+		unsigned int ptm_futex;	/* shared and robust mutexes */
+	};
 };
 
 #define	_PT_MUTEX_MAGIC	0x33330003

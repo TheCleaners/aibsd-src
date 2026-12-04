@@ -190,6 +190,12 @@ pthread__fork_child(void)
 		err(EXIT_FAILURE, "_lwp_ctl");
 	}
 	self->pt_lid = _lwp_self();
+
+	/*
+	 * The kernel does not carry the robust list over to the child's
+	 * LWP, and the mutexes on it are still the parent's.
+	 */
+	self->pt_robust_registered = false;
 }
 
 /*
@@ -325,6 +331,7 @@ pthread__scrubthread(pthread_t t, char *name, int flags)
 	t->pt_errno = 0;
 	t->pt_name = name;
 	t->pt_lid = 0;
+	t->pt_robust_registered = false;
 }
 
 static int

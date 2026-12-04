@@ -4185,6 +4185,7 @@
 ./usr/tests/lib/libpthread/t_kill			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_mtx			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_mutex			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libpthread/t_mutex_shared			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_name			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_once			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_preempt			tests-lib-tests		compattestfile,atf

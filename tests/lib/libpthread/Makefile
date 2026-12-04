@@ -29,6 +29,7 @@ TESTS_C+=	t_fpu
 TESTS_C+=	t_join
 TESTS_C+=	t_kill
 TESTS_C+=	t_mutex
+TESTS_C+=	t_mutex_shared
 TESTS_C+=	t_name
 TESTS_C+=	t_once
 TESTS_C+=	t_preempt
