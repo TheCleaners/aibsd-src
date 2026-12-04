@@ -35,6 +35,7 @@ __KERNEL_RCSID(0, "$NetBSD: if_rge.c,v 1.54 2026/08/02 15:52:54 pgoyette Exp $")
 #include <sys/socket.h>
 #include <sys/device.h>
 #include <sys/endian.h>
+#include <sys/atomic.h>
 #include <sys/callout.h>
 #include <sys/workqueue.h>
 #include <sys/module.h>
@@ -157,6 +158,7 @@ static uint16_t	rge_read_phy_ocp(struct rge_softc *, uint16_t);
 static int	rge_get_link_status(struct rge_softc *);
 static void	rge_txstart(void *);
 static void	rge_tick(void *);
+static void	rge_reset_work(struct work *, void *);
 static void	rge_link_state(struct rge_softc *);
 
 static const struct {
@@ -377,6 +379,12 @@ rge_attach(device_t parent, device_t self, void *aux)
 	callout_init(&sc->sc_timeout, CALLOUT_MPSAFE);
 	callout_setfunc(&sc->sc_timeout, rge_tick, sc);
 
+	if (workqueue_create(&sc->sc_reset_wq, device_xname(sc->sc_dev),
+	    rge_reset_work, sc, PRI_NONE, IPL_NET, WQ_MPSAFE) != 0) {
+		aprint_error_dev(sc->sc_dev, "can't create workqueue\n");
+		return;
+	}
+
 	command = pci_conf_read(pa->pa_pc, pa->pa_tag, PCI_COMMAND_STATUS_REG);
 	command |= PCI_COMMAND_MASTER_ENABLE;
 	pci_conf_write(pa->pa_pc, pa->pa_tag, PCI_COMMAND_STATUS_REG, command);
@@ -409,6 +417,11 @@ rge_detach(device_t self, int flags)
 	pci_chipset_tag_t pc = sc->sc_pc;
 
 	rge_stop(ifp, 1);
+	if (sc->sc_reset_wq != NULL) {
+		workqueue_wait(sc->sc_reset_wq, &sc->sc_reset_work);
+		workqueue_destroy(sc->sc_reset_wq);
+		sc->sc_reset_wq = NULL;
+	}
 
 	pmf_device_deregister(self);
 
@@ -474,8 +487,15 @@ rge_intr(void *arg)
 			claimed = 1;
 		}
 
+		/*
+		 * Reinitializing stops the tick callout and waits for it,
+		 * which interrupt context must not do: leave it to the
+		 * workqueue.
+		 */
 		if (status & RGE_ISR_SYSTEM_ERR) {
-			rge_init_locked(sc);
+			if (atomic_swap_uint(&sc->sc_reset_pending, 1) == 0)
+				workqueue_enqueue(sc->sc_reset_wq,
+				    &sc->sc_reset_work, NULL);
 			claimed = 1;
 		}
 	}
@@ -1021,7 +1041,7 @@ rge_stop_locked(struct rge_softc *sc, int disable)
 	struct rge_queues *q = sc->sc_queues;
 	unsigned i;
 
-	callout_halt(&sc->sc_timeout, NULL);
+	callout_halt(&sc->sc_timeout, &sc->sc_lock);
 
 	ifp->if_timer = 0;
 	ifp->if_flags &= ~IFF_RUNNING;
@@ -3974,6 +3994,21 @@ rge_txstart(void *arg)
 	struct rge_softc *sc = arg;
 
 	RGE_WRITE_2(sc, RGE_TXSTART, RGE_TXSTART_START);
+}
+
+static void
+rge_reset_work(struct work *wk, void *arg)
+{
+	struct rge_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ec.ec_if;
+
+	RGE_LOCK(sc);
+	atomic_swap_uint(&sc->sc_reset_pending, 0);
+	if (ifp->if_flags & IFF_RUNNING) {
+		device_printf(sc->sc_dev, "system error, reinitializing\n");
+		rge_init_locked(sc);
+	}
+	RGE_UNLOCK(sc);
 }
 
 static void

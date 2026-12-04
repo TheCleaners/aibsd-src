@@ -415,6 +415,9 @@ struct rge_softc {
 	unsigned int		sc_nqueues;
 
 	callout_t		sc_timeout;	/* tick timeout */
+	struct workqueue	*sc_reset_wq;	/* reinit after a system error */
+	struct work		sc_reset_work;
+	volatile unsigned int	sc_reset_pending;
 
 	uint8_t 		sc_enaddr[ETHER_ADDR_LEN];
 	uint64_t		rge_mcodever;
