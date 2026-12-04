@@ -285,12 +285,27 @@ register_acpi_notifier(struct notifier_block *nb)
 	return 0;
 }
 
+/*
+ * As on Linux, a block that is not on the chain is not an error the
+ * caller must avoid: drivers that fail to attach unregister what they
+ * may not have registered yet.
+ */
 int
 unregister_acpi_notifier(struct notifier_block *nb)
 {
+	struct notifier_block *it;
 
 	acpi_chain_ensure();
 	mutex_enter(&acpi_chain.lock);
+	PSLIST_WRITER_FOREACH(it, &acpi_chain.list, struct notifier_block,
+	    nb_entry) {
+		if (it == nb)
+			break;
+	}
+	if (it == NULL) {
+		mutex_exit(&acpi_chain.lock);
+		return -ENOENT;
+	}
 	PSLIST_WRITER_REMOVE(nb, nb_entry);
 	mutex_exit(&acpi_chain.lock);
 	PSLIST_ENTRY_DESTROY(nb, nb_entry);
