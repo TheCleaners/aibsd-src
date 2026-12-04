@@ -518,6 +518,8 @@ next:	pop	%edi
 	pushl	%eax
 
 	movl	(%ecx),%eax		/* btinfo_common::len (size of entry) */
+	cmpl	$8,%eax			/* shorter than btinfo_common? */
+	jb	.Lbootinfo_overflow	/* malformed: drop it and the rest */
 	movl	%edx,%edi
 	addl	%eax,%edx		/* update dest pointer */
 	cmpl	%ebp,%edx		/* beyond bootinfo+BOOTINFO_MAXSIZE? */
@@ -566,6 +568,7 @@ next:	pop	%edi
 	popl	%eax
 	popl	%esi
 	popl	%edi
+	movl	%ebx,RELOC(bootinfo_lost)	/* reported by x86_startup */
 	movl	$RELOC(bootinfo),%ebp
 	movl	%ebp,%edx
 	subl	%ebx,(%edx)		/* correct the number of entries */

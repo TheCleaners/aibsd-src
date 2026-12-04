@@ -121,6 +121,7 @@ void (*x86_initclock_func)(void) = xen_initclocks;
  * done in locore.S based on the information passed by the boot loader.
  */
 struct bootinfo bootinfo;
+int bootinfo_lost;
 
 /* --------------------------------------------------------------------- */
 
@@ -154,6 +155,8 @@ lookup_bootinfo(int type)
 	bic = (struct btinfo_common *)(bootinfo.bi_data);
 	found = FALSE;
 	for (i = 0; i < bootinfo.bi_nentries && !found; i++) {
+		if (bic->len < sizeof(*bic))
+			break;		/* malformed; the copy should stop it */
 		if (bic->type == type)
 			found = TRUE;
 		else
@@ -1319,6 +1322,34 @@ x86_startup(void)
 #if !defined(XENPV)
 	nmi_init();
 #endif
+
+	/*
+	 * The boot loader's information did not all fit: whatever came
+	 * last is gone, and that is usually the UEFI memory map, without
+	 * which the kernel only sees the memory below the first hole.
+	 */
+	{
+		struct btinfo_common *bic = (void *)bootinfo.bi_data;
+		size_t used = sizeof(bootinfo.bi_nentries);
+		uint32_t i;
+
+		for (i = 0; i < bootinfo.bi_nentries; i++) {
+			if (bic->len < sizeof(*bic))
+				break;
+			used += bic->len;
+			bic = (void *)((uint8_t *)bic + bic->len);
+		}
+		aprint_verbose("bootinfo: %u entries, %zu of %d bytes\n",
+		    bootinfo.bi_nentries, used, BOOTINFO_MAXSIZE);
+	}
+	if (bootinfo_lost != 0)
+		printf("WARNING: %d boot loader information entries did not "
+		    "fit in %d bytes and were dropped\n", bootinfo_lost,
+		    BOOTINFO_MAXSIZE);
+	if (lookup_bootinfo(BTINFO_EFI) != NULL &&
+	    lookup_bootinfo(BTINFO_EFIMEMMAP) == NULL)
+		printf("WARNING: UEFI boot without the UEFI memory map; "
+		    "only part of the memory may be in use\n");
 }
 
 const char *

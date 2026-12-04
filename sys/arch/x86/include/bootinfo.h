@@ -256,7 +256,12 @@ struct btinfo_efimemmap {
 
 #ifdef _KERNEL
 
-#define BOOTINFO_MAXSIZE 16384
+/*
+ * Room for what the boot loader passes.  The UEFI memory map alone can
+ * take well over 10 KB on current machines, and an entry that does not
+ * fit is dropped together with all after it (see bootinfo_lost).
+ */
+#define BOOTINFO_MAXSIZE 65536
 
 #ifndef _LOCORE
 /*
@@ -274,6 +279,7 @@ struct bootinfo {
 };
 
 extern struct bootinfo bootinfo;
+extern int bootinfo_lost;	/* entries that did not fit */
 #ifdef XEN
 extern bool pvh_boot;
 #endif

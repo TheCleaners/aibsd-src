@@ -342,9 +342,12 @@ native_loader(int bl_boothowto, int bl_bootdev,
 
 			bc = bl_bootinfo->bs_addrs[i];
 
-			if ((data + bc->len) >
-			    (&bidest->bi_data[0] + BOOTINFO_MAXSIZE))
+			if (bc->len < sizeof(*bc) || (data + bc->len) >
+			    (&bidest->bi_data[0] + BOOTINFO_MAXSIZE)) {
+				*RELOC(int *, &bootinfo_lost) =
+				    bl_bootinfo->bs_naddrs - i;
 				break;
+			}
 
 			memcpy(data, bc, bc->len);
 			/*
