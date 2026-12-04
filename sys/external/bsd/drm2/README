@@ -6,7 +6,7 @@ Layout
 ------
 
 dist/		Pristine Linux sources, byte-identical to the imported tag,
-		mapped as listed in tools/paths, e.g.
+		mapped as listed in import.conf, e.g.
 		  drivers/gpu/drm	-> dist/drm
 		  include/drm		-> dist/include/drm
 		Never edit files here.
@@ -16,12 +16,13 @@ linux/, include/linux/
 drm/, pci/, i2c/, ttm/, amdgpu/, i915drm/, nouveau/, radeon/, vmwgfx/
 		NetBSD glue: autoconf attachment, cdevsw, mmap/UVM, config(5)
 		files lists.
-tools/		Import, verification and license tools (see below).
+import.conf	What is imported from where; read by tools/import/vendor
+		at the top of the tree (see below).
 
 Rules
 -----
 
-1. dist/ stays identical to upstream.  tools/verify-dist must pass.
+1. dist/ stays identical to upstream.  `vendor verify' must pass.
    Anything NetBSD needs is done, in order of preference:
      a. in the compat layer, so every driver benefits;
      b. in drm2 glue outside dist/;
@@ -34,8 +35,9 @@ Rules
 3. Files Linux generates at build time (e.g. radeon's *_reg_safe.h
    from mkregtable) are generated or committed outside dist/, as in
    include/radeon/.  dist/ carries Linux's own .gitignore files, which
-   would silently keep such files out of git; tools/verify-dist also
-   fails on any file added to dist/.
+   would silently keep such files out of git; `vendor verify' also
+   fails on any file added to dist/.  An upstream file the build needs
+   is added to import.conf and imported, never copied in.
 4. Compat-layer code must be BSD/MIT licensed and written from the
    documented behaviour of the Linux API, not translated from GPL
    Linux sources.
@@ -43,36 +45,31 @@ Rules
 Importing a new version
 -----------------------
 
-Pristine imports live on the git branch vendor/linux-drm, which only
-ever changes dist/.  Each import is one commit there, tagged
-linux-drm-<tag> (e.g. linux-drm-v7.3.7), and is then merged into the
-working branch.  Because dist/ carries no local changes, these merges
-never conflict, and `git diff linux-drm-vA linux-drm-vB' shows exactly
-what upstream changed between imports.
+DRM is imported with the tree's import machinery; tools/import/README
+has the rules and the commands.  In short, with a Linux git checkout at
+$LINUX (stable tags come from linux-stable, not Linus's tree), from the
+top of the tree:
 
-With a Linux git checkout at $LINUX (stable tags come from
-linux-stable, not Linus's tree):
-
-	git switch vendor/linux-drm
-	cd sys/external/bsd/drm2
-	tools/import $LINUX vX.Y.Z
-	tools/verify-dist $LINUX vX.Y.Z
-	git add -A dist
-	git commit -m 'Import drm from Linux vX.Y.Z (commit <id>) as pristine source.'
-	git tag linux-drm-vX.Y.Z
-	git switch <working branch>
+	tools/import/vendor import -s $LINUX sys/external/bsd/drm2 vX.Y.Z
 	git merge --no-ff linux-drm-vX.Y.Z
 
-Then update the glue and compat layer for the new version, and the
-`Current import' line above.
+The import is one commit on the branch vendor/linux-drm, tagged
+linux-drm-vX.Y.Z, made without touching the work tree, and import.conf
+records the new tag.  Then update the glue and compat layer for the new
+version, and the `Current import' line above.
+
+	tools/import/vendor verify sys/external/bsd/drm2
+
+checks dist/ against the import.
 
 Licensing
 ---------
 
 Most of Linux DRM is MIT or dual GPL/MIT licensed; some files are
-GPL-only.  tools/license-check classifies files by SPDX tag:
+GPL-only.  `vendor license' classifies files by SPDX tag:
 
-	find dist -name '*.[ch]' | tools/license-check -s
+	find dist -name '*.[ch]' |
+	    ../../../../tools/import/vendor license -s .
 
 Given the list of files the kernel actually compiles, it prints the
 GPL-only ones and fails unless each is in the allowlist given with -a.

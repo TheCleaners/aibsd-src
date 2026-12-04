@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""vendor -- import an upstream project as pristine source, and check it.
+
+usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
+       vendor verify [-s SOURCE | -r REV] PROJECT
+       vendor license [-s] [-a ALLOWLIST] PROJECT [FILE ...]
+
+PROJECT is the directory holding import.conf (see nbimport/config.py),
+SOURCE a git checkout of upstream.  See README.
+"""
+
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from nbimport import dist, license                      # noqa: E402
+from nbimport.config import ConfigError, Project        # noqa: E402
+from nbimport.gitrepo import GitError, Repo             # noqa: E402
+
+
+def cmd_import(args):
+    project = Project(args.project)
+    repo = Repo(project.dir)
+    src = Repo(args.source)
+    commit, upstream = dist.import_tag(
+        project, repo, src, args.tag, branch=args.branch,
+        tag_name=args.tag_name, message=args.message)
+    tag_name = args.tag_name or project.tag_name(args.tag)
+    project.record(args.tag, upstream)
+    print('Imported %s (%s) as %s on %s, tagged %s.'
+          % (args.tag, upstream[:12], commit[:12],
+             args.branch or project.branch, tag_name))
+    print('Updated %s.  Next: merge %s and commit import.conf with the merge.'
+          % (os.path.relpath(project.conf_path), tag_name))
+    return 0
+
+
+def cmd_verify(args):
+    project = Project(args.project)
+    repo = Repo(project.dir)
+    src = Repo(args.source) if args.source else None
+    diffs = dist.verify(project, repo, src=src, rev=args.rev)
+    for d in diffs:
+        print(d)
+    against = (('upstream %s' % (project.commit or project.tag)) if src
+               else (args.rev or project.tag_name()))
+    if diffs:
+        print('%s: %d differences from %s; local changes do not belong in '
+              'dist/.' % (project.dist, len(diffs), against), file=sys.stderr)
+        return 1
+    print('%s is identical to %s.' % (project.dist, against))
+    return 0
+
+
+def cmd_license(args):
+    project = Project(args.project)
+    files = args.files or [line.rstrip('\n') for line in sys.stdin]
+    lines, counts, ok = license.report(
+        files, project.permissive, args.allowlist or project.allowlist)
+    if args.summary:
+        for cls in sorted(counts):
+            print('%7d %s' % (counts[cls], cls))
+        return 0
+    for line in lines:
+        print(line)
+    return 0 if ok else 1
+
+
+def main():
+    p = argparse.ArgumentParser(prog='vendor', description=__doc__,
+                                formatter_class=argparse.RawTextHelpFormatter)
+    sub = p.add_subparsers(dest='cmd', required=True)
+
+    i = sub.add_parser('import', help='import an upstream tag into dist/')
+    i.add_argument('-s', '--source', required=True,
+                   help='git checkout of upstream')
+    i.add_argument('-b', '--branch', help='branch (default vendor/<name>)')
+    i.add_argument('-t', '--tag-name', help='tag (default <name>-<tag>)')
+    i.add_argument('-m', '--message', help='commit message')
+    i.add_argument('project')
+    i.add_argument('tag')
+    i.set_defaults(func=cmd_import)
+
+    v = sub.add_parser('verify', help='check that dist/ is pristine')
+    g = v.add_mutually_exclusive_group()
+    g.add_argument('-s', '--source',
+                   help='compare with upstream itself, not the vendor tag')
+    g.add_argument('-r', '--rev', help='compare with this commit instead')
+    v.add_argument('project')
+    v.set_defaults(func=cmd_verify)
+
+    lc = sub.add_parser('license', help='classify licenses, flag GPL files')
+    lc.add_argument('-s', '--summary', action='store_true',
+                    help='count per class')
+    lc.add_argument('-a', '--allowlist', help='allowed non-permissive files')
+    lc.add_argument('project')
+    lc.add_argument('files', nargs='*')
+    lc.set_defaults(func=cmd_license)
+
+    args = p.parse_args()
+    try:
+        return args.func(args)
+    except (ConfigError, GitError) as e:
+        print('vendor: %s' % e, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

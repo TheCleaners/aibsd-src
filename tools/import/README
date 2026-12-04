@@ -1,0 +1,83 @@
+Import machinery for large upstream projects
+============================================
+
+Large projects (Linux DRM, and LLVM, GCC and Mesa as they move over)
+are imported as pristine upstream source, with the files the build
+needs generated from upstream's own build system.  This directory holds
+the tools.  Maintainers run them when importing a new upstream version;
+build.sh never runs them, and everything they generate is committed.
+They need Python 3.11 or later and git.
+
+Each project has an import.conf in its directory (for DRM,
+sys/external/bsd/drm2/import.conf), described in nbimport/config.py: the
+project's name, the upstream tag and commit last imported, where its
+pristine tree lives (dist/), and which upstream paths go where in it.
+
+Rules
+-----
+
+1. dist/ is byte-identical to the upstream tag named in import.conf.
+   Local changes go in compatibility code or glue outside dist/, or, if
+   nothing else works, in a replacement file outside dist/ that the
+   build lists instead, with a comment saying why.
+2. Every file in dist/ comes through an import: to bring in another
+   upstream file, add it to [paths] and import again.  Copying files
+   into dist/ by hand makes `vendor verify' fail.
+3. Imports are commits on the branch vendor/<name> that change dist/
+   and nothing else, each tagged <name>-<upstream tag>.  The branch is
+   merged into trunk; since dist/ never has local changes, the merges
+   do not conflict, and `git diff' between two tags is exactly
+   upstream's change.
+
+Importing a new version
+-----------------------
+
+With a git checkout of upstream at $SRC (one that has the tag):
+
+	tools/import/vendor import -s $SRC sys/external/bsd/drm2 v7.4
+	tools/import/vendor license sys/external/bsd/drm2 FILE...
+	git merge --no-ff linux-drm-v7.4
+	git commit --amend -- sys/external/bsd/drm2/import.conf
+
+`vendor import' writes the import commit on vendor/<name> straight
+into the repository with git fast-import and tags it.  It does not
+touch the work tree, the index or the current branch, so it can run in
+a tree with work in progress.  Each file is checked against upstream's
+object id as it is written, and the finished commit against the whole
+upstream list.  It then records the new tag and commit in import.conf.
+Merge the tag, update the glue for the new version, and commit
+import.conf with the merge.
+
+The vendor branch must exist.  For a project's first import, create it
+at the trunk commit the import should follow:
+`git branch vendor/<name> <commit>'.
+
+Checking
+--------
+
+	tools/import/vendor verify sys/external/bsd/drm2
+	tools/import/vendor verify -s $SRC sys/external/bsd/drm2
+
+The first compares dist/ in the work tree with the vendor tag of the
+recorded import.  The second compares it with the upstream commit
+itself, and needs no vendor branch.  Both print each file that is
+changed, missing, extra or has another mode, and fail if there is any.
+
+Licenses
+--------
+
+	find sys/external/bsd/drm2/dist -name '*.[ch]' |
+	    tools/import/vendor license sys/external/bsd/drm2
+	... | tools/import/vendor license -s sys/external/bsd/drm2
+
+A file's license is its SPDX tag, or its notice when it has no tag.
+A file is permissive if one alternative of its license is made only of
+the project's permissive licenses (import.conf, [license]).  The first
+form prints each file that is not permissive and fails if a GPL or
+other non-permissive file is not in the project's allowlist.  Feed it
+the files the build compiles.  -s counts files per class instead.
+
+Tests
+-----
+
+	python3 -m unittest discover -s tools/import/tests

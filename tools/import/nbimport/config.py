@@ -1,0 +1,90 @@
+"""A project's import description: <project>/import.conf (TOML).
+
+    name     = "linux-drm"        vendor branch vendor/<name>,
+                                  tags <name>-<tag>
+    title    = "drm from Linux"   what the import commit says it imports
+    upstream = "https://..."      where the source comes from (a note)
+    tag      = "v7.3.7"           the imported upstream tag; `vendor
+    commit   = "c75c928..."       import' updates both
+    dist     = "dist"             pristine tree, relative to the project
+
+    [paths]                       upstream path -> path under dist;
+    "drivers/gpu/drm" = "drm"     directories or single files
+
+    [license]
+    permissive = ['MIT', ...]     SPDX ids (regular expressions) that
+                                  count as permissive
+    allowlist  = "file"           files allowed despite a non-permissive
+                                  license, relative to the project
+"""
+
+import os
+import re
+import tomllib
+
+DEFAULT_PERMISSIVE = ['MIT', 'X11', 'ISC', 'Zlib', r'BSD-[0-9A-Za-z.-]+',
+                      '0BSD', r'CC0-1\.0']
+
+
+class ConfigError(Exception):
+    pass
+
+
+class Project:
+
+    def __init__(self, directory):
+        self.dir = os.path.abspath(directory)
+        self.conf_path = os.path.join(self.dir, 'import.conf')
+        try:
+            with open(self.conf_path, 'rb') as f:
+                conf = tomllib.load(f)
+        except FileNotFoundError:
+            raise ConfigError('%s: no import.conf' % directory)
+        except tomllib.TOMLDecodeError as e:
+            raise ConfigError('%s: %s' % (self.conf_path, e))
+        for key in ('name', 'title', 'dist', 'paths'):
+            if key not in conf:
+                raise ConfigError('%s: no %s' % (self.conf_path, key))
+        self.name = conf['name']
+        self.title = conf['title']
+        self.upstream = conf.get('upstream', '')
+        self.tag = conf.get('tag')
+        self.commit = conf.get('commit')
+        self.dist = conf['dist']
+        self.paths = list(conf['paths'].items())
+        for up, local in self.paths:
+            if (os.path.isabs(local) or '..' in local.split('/')
+                    or os.path.isabs(up)):
+                raise ConfigError('%s: bad path %s -> %s'
+                                  % (self.conf_path, up, local))
+        lic = conf.get('license', {})
+        self.permissive = lic.get('permissive', DEFAULT_PERMISSIVE)
+        allow = lic.get('allowlist')
+        self.allowlist = os.path.join(self.dir, allow) if allow else None
+
+    @property
+    def dist_dir(self):
+        return os.path.join(self.dir, self.dist)
+
+    @property
+    def branch(self):
+        return 'vendor/' + self.name
+
+    def tag_name(self, tag=None):
+        return '%s-%s' % (self.name, tag or self.tag)
+
+    def record(self, tag, commit):
+        """Set tag and commit in import.conf, keeping the rest as it is."""
+        with open(self.conf_path) as f:
+            text = f.read()
+        for key, value in (('tag', tag), ('commit', commit)):
+            line = '%s = "%s"' % (key, value)
+            pat = re.compile(r'^%s\s*=.*$' % key, re.M)
+            if pat.search(text):
+                text = pat.sub(line, text, count=1)
+            else:
+                text = re.sub(r'^(dist\s*=.*)$', line + r'\n\1', text,
+                              count=1, flags=re.M)
+        with open(self.conf_path, 'w') as f:
+            f.write(text)
+        self.tag, self.commit = tag, commit

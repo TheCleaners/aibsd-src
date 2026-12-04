@@ -1,0 +1,292 @@
+"""Tests for the vendor import machinery, on small throwaway repositories.
+
+    python3 -m unittest discover -s tools/import/tests
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from nbimport import dist, license                      # noqa: E402
+from nbimport.config import (ConfigError, DEFAULT_PERMISSIVE,  # noqa: E402
+                             Project)
+from nbimport.gitrepo import GitError, Repo             # noqa: E402
+
+VENDOR = os.path.join(os.path.dirname(HERE), 'vendor')
+
+ENV = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
+           GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t',
+           GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_SYSTEM='/dev/null')
+os.environ.update(ENV)
+
+
+def git(path, *args):
+    return subprocess.run(['git', '-C', path] + list(args), check=True,
+                          capture_output=True, text=True).stdout
+
+
+def write(path, data, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(data)
+    os.chmod(path, mode)
+
+
+CONF = '''name = "up"
+title = "up from Upstream"
+dist = "dist"
+
+[paths]
+"src/lib" = "lib"
+"include/one.h" = "include/one.h"
+'''
+
+
+class Fixture(unittest.TestCase):
+    """An upstream repository with tags v1 and v2, and a tree with a
+    project directory, a vendor branch and a trunk."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.up = os.path.join(t, 'up')
+        os.makedirs(self.up)
+        git(self.up, 'init', '-q', '-b', 'main')
+        write(self.up + '/src/lib/a.c', b'int a;\n')
+        write(self.up + '/src/lib/sub/run.sh', b'#!/bin/sh\n', 0o755)
+        os.symlink('a.c', self.up + '/src/lib/link.c')
+        write(self.up + '/include/one.h', b'/* one */\n')
+        write(self.up + '/include/two.h', b'/* not imported */\n')
+        write(self.up + '/README', b'not imported\n')
+        git(self.up, 'add', '-A')
+        git(self.up, 'commit', '-q', '-m', 'v1')
+        git(self.up, 'tag', 'v1')
+        write(self.up + '/src/lib/a.c', b'int a = 2;\n')
+        os.remove(self.up + '/src/lib/sub/run.sh')
+        write(self.up + '/src/lib/b.c', b'int b;\n')
+        git(self.up, 'add', '-A')
+        git(self.up, 'commit', '-q', '-m', 'v2')
+        git(self.up, 'tag', 'v2')
+
+        self.tree = os.path.join(t, 'tree')
+        self.proj = os.path.join(self.tree, 'ext', 'up')
+        os.makedirs(self.proj)
+        git(self.tree, 'init', '-q', '-b', 'trunk')
+        write(self.tree + '/other', b'other\n')
+        write(self.proj + '/import.conf', CONF.encode())
+        git(self.tree, 'add', '-A')
+        git(self.tree, 'commit', '-q', '-m', 'base')
+        git(self.tree, 'branch', 'vendor/up')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def project(self):
+        return Project(self.proj)
+
+    def do_import(self, tag, **kw):
+        return dist.import_tag(self.project(), Repo(self.tree), Repo(self.up),
+                               tag, **kw)
+
+    def merge(self, tag):
+        git(self.tree, 'merge', '-q', '--no-ff', '-m', 'merge', tag)
+
+
+class TestImport(Fixture):
+
+    def test_import_is_upstream_bytes(self):
+        commit, upstream = self.do_import('v1')
+        self.assertEqual(upstream, git(self.up, 'rev-parse', 'v1').strip())
+        ls = git(self.tree, 'ls-tree', '-r', commit, 'ext/up/dist')
+        up = git(self.up, 'ls-tree', '-r', 'v1', 'src/lib')
+        # Same object ids and modes as upstream, file for file.
+        self.assertEqual(
+            sorted(line.split('\t')[0] for line in ls.splitlines()),
+            sorted([line.split('\t')[0] for line in up.splitlines()]
+                   + [git(self.up, 'ls-tree', 'v1', 'include/one.h')
+                      .split('\t')[0]]))
+        self.assertIn('120000', ls)
+        self.assertIn('100755', ls)
+        self.assertNotIn('two.h', ls)
+        self.assertNotIn('README', ls)
+        self.assertEqual(git(self.tree, 'rev-parse', 'up-v1').strip(), commit)
+
+    def test_import_changes_only_dist(self):
+        self.do_import('v1')
+        changed = git(self.tree, 'diff', '--name-only', 'trunk', 'vendor/up')
+        for name in changed.split():
+            self.assertTrue(name.startswith('ext/up/dist/'), name)
+
+    def test_import_leaves_worktree_alone(self):
+        write(self.tree + '/other', b'work in progress\n')
+        self.do_import('v1')
+        self.assertEqual(git(self.tree, 'branch', '--show-current').strip(),
+                         'trunk')
+        self.assertIn(' M other', git(self.tree, 'status', '--short'))
+        self.assertFalse(os.path.exists(self.proj + '/dist'))
+
+    def test_second_import_removes_old_files(self):
+        self.do_import('v1')
+        commit, _ = self.do_import('v2')
+        ls = git(self.tree, 'ls-tree', '-r', '--name-only', commit,
+                 'ext/up/dist')
+        self.assertIn('ext/up/dist/lib/b.c', ls)
+        self.assertNotIn('run.sh', ls)
+
+    def test_refuses_existing_tag(self):
+        self.do_import('v1')
+        with self.assertRaises(GitError):
+            self.do_import('v1')
+
+    def test_refuses_missing_branch(self):
+        git(self.tree, 'branch', '-D', 'vendor/up')
+        with self.assertRaises(GitError):
+            self.do_import('v1')
+
+    def test_refuses_missing_path(self):
+        with open(self.proj + '/import.conf', 'a') as f:
+            f.write('"no/such" = "x"\n')
+        with self.assertRaises(GitError):
+            self.do_import('v1')
+
+    def test_record(self):
+        p = self.project()
+        p.record('v2', 'abc')
+        p.record('v3', 'def')
+        q = self.project()
+        self.assertEqual((q.tag, q.commit), ('v3', 'def'))
+        with open(self.proj + '/import.conf') as f:
+            self.assertIn('"src/lib" = "lib"', f.read())
+
+
+class TestVerify(Fixture):
+
+    def setUp(self):
+        super().setUp()
+        self.do_import('v1')
+        self.merge('up-v1')
+        self.project().record('v1', git(self.up, 'rev-parse', 'v1').strip())
+
+    def verify(self, **kw):
+        return dist.verify(self.project(), Repo(self.tree), **kw)
+
+    def test_clean(self):
+        self.assertEqual(self.verify(), [])
+        self.assertEqual(self.verify(src=Repo(self.up)), [])
+
+    def test_changed(self):
+        write(self.proj + '/dist/lib/a.c', b'int a; /* local */\n')
+        self.assertEqual(self.verify(), ['changed\tlib/a.c'])
+
+    def test_missing_and_extra(self):
+        os.remove(self.proj + '/dist/include/one.h')
+        write(self.proj + '/dist/lib/new.c', b'\n')
+        self.assertEqual(self.verify(),
+                         ['missing\tinclude/one.h', 'extra\tlib/new.c'])
+
+    def test_mode(self):
+        os.chmod(self.proj + '/dist/lib/a.c', 0o755)
+        self.assertEqual(self.verify(),
+                         ['mode 100755, not 100644\tlib/a.c'])
+
+    def test_symlink_target(self):
+        os.remove(self.proj + '/dist/lib/link.c')
+        os.symlink('sub/run.sh', self.proj + '/dist/lib/link.c')
+        self.assertEqual(self.verify(), ['changed\tlib/link.c'])
+
+    def test_upstream_differs(self):
+        self.project().record('v2', git(self.up, 'rev-parse', 'v2').strip())
+        diffs = self.verify(src=Repo(self.up))
+        self.assertIn('missing\tlib/b.c', diffs)
+        self.assertIn('extra\tlib/sub/run.sh', diffs)
+
+    def test_cli_exit_status(self):
+        ok = subprocess.run([VENDOR, 'verify', self.proj],
+                            capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        write(self.proj + '/dist/lib/a.c', b'changed\n')
+        bad = subprocess.run([VENDOR, 'verify', self.proj],
+                             capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn('changed\tlib/a.c', bad.stdout)
+
+
+class TestConfig(unittest.TestCase):
+
+    def conf(self, text):
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: subprocess.run(['rm', '-rf', d]))
+        with open(d + '/import.conf', 'w') as f:
+            f.write(text)
+        return Project(d)
+
+    def test_rejects_escaping_paths(self):
+        with self.assertRaises(ConfigError):
+            self.conf(CONF.replace('"lib"', '"../lib"'))
+        with self.assertRaises(ConfigError):
+            self.conf(CONF.replace('"lib"', '"/lib"'))
+
+    def test_requires_keys(self):
+        with self.assertRaises(ConfigError):
+            self.conf('name = "x"\n')
+
+
+class TestLicense(unittest.TestCase):
+
+    c = license.Classifier(DEFAULT_PERMISSIVE)
+
+    def cls(self, text):
+        return self.c.classify(license.license_of(text.encode()))
+
+    def test_spdx(self):
+        self.assertEqual(self.cls('// SPDX-License-Identifier: MIT\n'),
+                         'permissive')
+        self.assertEqual(self.cls('/* SPDX-License-Identifier: GPL-2.0 */\n'),
+                         'gpl')
+        self.assertEqual(
+            self.cls('/* SPDX-License-Identifier: GPL-2.0 OR MIT */\n'),
+            'permissive')
+        self.assertEqual(
+            self.cls('/* SPDX-License-Identifier: GPL-2.0 AND MIT */\n'),
+            'gpl')
+        self.assertEqual(
+            self.cls('/* SPDX-License-Identifier: (GPL-2.0+ WITH '
+                     'Linux-syscall-note) OR BSD-2-Clause */\n'),
+            'permissive')
+        self.assertEqual(
+            self.cls('/* SPDX-License-Identifier: GPL-2.0 WITH '
+                     'Linux-syscall-note */\n'), 'gpl-syscall-note')
+
+    def test_first_tag_wins_and_comment_end(self):
+        lic = license.license_of(
+            b'<!-- SPDX-License-Identifier: MIT -->\n'
+            b'/* SPDX-License-Identifier: GPL-2.0 */\n')
+        self.assertEqual(lic, 'MIT')
+
+    def test_notices(self):
+        self.assertEqual(self.cls('/*\n * Permission is hereby granted\n'),
+                         'permissive')
+        self.assertEqual(self.cls('/* GNU General Public License */\n'),
+                         'gpl')
+        self.assertEqual(self.cls('int x;\n'), 'unknown')
+
+    def test_only_first_40_lines(self):
+        text = 'x\n' * 40 + '// SPDX-License-Identifier: GPL-2.0\n'
+        self.assertEqual(self.cls(text), 'unknown')
+
+    def test_project_terms(self):
+        c = license.Classifier([r'Apache-2\.0 WITH LLVM-exception'])
+        self.assertEqual(c.classify('Apache-2.0 WITH LLVM-exception'),
+                         'permissive')
+        self.assertEqual(c.classify('MIT'), 'other')
+        self.assertEqual(c.classify('GPL-2.0-only'), 'gpl')
+        self.assertEqual(c.classify('LGPL-2.1-or-later'), 'gpl')
+
+
+if __name__ == '__main__':
+    unittest.main()
