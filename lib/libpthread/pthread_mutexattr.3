@@ -50,7 +50,7 @@
 .\" EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
 .\" $FreeBSD: src/lib/libpthread/man/pthread_mutexattr.3,v 1.8 2002/09/16 19:29:29 mini Exp $
-.Dd June 12, 2016
+.Dd December 4, 2026
 .Dt PTHREAD_MUTEXATTR 3
 .Os
 .Sh NAME
@@ -63,7 +63,9 @@
 .Nm pthread_mutexattr_settype ,
 .Nm pthread_mutexattr_gettype ,
 .Nm pthread_mutexattr_getpshared ,
-.Nm pthread_mutexattr_setpshared
+.Nm pthread_mutexattr_setpshared ,
+.Nm pthread_mutexattr_getrobust ,
+.Nm pthread_mutexattr_setrobust
 .Nd mutex attribute operations
 .Sh LIBRARY
 .Lb libpthread
@@ -96,6 +98,12 @@
 .Ft int
 .Fn pthread_mutexattr_setpshared \
 "pthread_mutexattr_t * attr" "int pshared"
+.Ft int
+.Fn pthread_mutexattr_getrobust \
+"const pthread_mutexattr_t * restrict attr" "int * restrict robust"
+.Ft int
+.Fn pthread_mutexattr_setrobust \
+"pthread_mutexattr_t *attr" "int robust"
 .Sh DESCRIPTION
 Mutex attributes are used to specify parameters to
 .Fn pthread_mutex_init .
@@ -192,6 +200,31 @@ The
 function is used to set the process-shared attribute in an initialised
 attributes object referenced by
 .Fa attr .
+It is
+.Dv PTHREAD_PROCESS_PRIVATE
+by default: the mutex may be used only by threads of the process that
+initialized it.
+A mutex initialized with
+.Dv PTHREAD_PROCESS_SHARED
+may be placed in memory shared between processes, such as a
+.Dv MAP_SHARED
+mapping, and used by threads of all of them.
+.Pp
+The
+.Fn pthread_mutexattr_getrobust
+and
+.Fn pthread_mutexattr_setrobust
+functions get and set the robustness attribute.
+With the default,
+.Dv PTHREAD_MUTEX_STALLED ,
+a mutex whose owner dies stays locked.
+With
+.Dv PTHREAD_MUTEX_ROBUST ,
+the next thread to lock it gets it with the error
+.Er EOWNERDEAD ;
+see
+.Xr pthread_mutex_consistent 3 .
+Robust mutexes may be process-private or process-shared.
 .Pp
 The
 .Fn pthread_mutexattr_getprotocol
@@ -278,9 +311,11 @@ Invalid value for
 .Fa attr .
 .El
 .Pp
-.Fn pthread_mutexattr_getpshared
+.Fn pthread_mutexattr_getpshared ,
+.Fn pthread_mutexattr_setpshared ,
+.Fn pthread_mutexattr_getrobust ,
 and
-.Fn pthread_mutexattr_setpshared
+.Fn pthread_mutexattr_setrobust
 may fail if:
 .Bl -tag -width Er
 .It Bq Er EINVAL
@@ -288,15 +323,27 @@ the value specified by
 .Fa attr
 is invalid.
 .El
+.Pp
+.Fn pthread_mutexattr_setpshared
+and
+.Fn pthread_mutexattr_setrobust
+shall fail if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa pshared
+or
+.Fa robust
+is not one of the values listed above.
+.El
 .Sh SEE ALSO
+.Xr pthread_mutex_consistent 3 ,
 .Xr pthread_mutex_init 3
 .Sh STANDARDS
 These functions conform to
-.St -p1003.1-2001 .
-.Sh BUGS
-The
-.Fn pthread_mutexattr_getpshared
+.St -p1003.1-2001 ,
+except
+.Fn pthread_mutexattr_getrobust
 and
-.Fn pthread_mutexattr_setpshared
-functions are hidden by default since only thread shared attributes
-are supported.
+.Fn pthread_mutexattr_setrobust ,
+which conform to
+.St -p1003.1-2008 .

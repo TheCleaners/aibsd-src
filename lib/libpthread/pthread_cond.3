@@ -52,7 +52,7 @@
 .\" SUCH DAMAGE.
 .\"
 .\" ----------------------------------------------------------------------------
-.Dd July 8, 2010
+.Dd December 4, 2026
 .Dt PTHREAD_COND 3
 .Os
 .Sh NAME
@@ -62,7 +62,8 @@
 .Nm pthread_cond_broadcast ,
 .Nm pthread_cond_signal ,
 .Nm pthread_cond_wait ,
-.Nm pthread_cond_timedwait
+.Nm pthread_cond_timedwait ,
+.Nm pthread_cond_clockwait
 .Nd condition variable interface
 .Sh LIBRARY
 .Lb libpthread
@@ -85,6 +86,10 @@
 .Ft int
 .Fn pthread_cond_timedwait "pthread_cond_t * restrict cond" \
 "pthread_mutex_t * restrict mutex" "const struct timespec * restrict abstime"
+.Ft int
+.Fn pthread_cond_clockwait "pthread_cond_t * restrict cond" \
+"pthread_mutex_t * restrict mutex" "clockid_t clock" \
+"const struct timespec * restrict abstime"
 .\" ----------------------------------------------------------------------------
 .Sh DESCRIPTION
 Condition variables are intended to be used to communicate changes in
@@ -154,8 +159,26 @@ if the system time reaches the time specified in
 represented as
 .Em struct timespec
 (see
-.Xr timespec 3 ) .
-With both functions the waiting thread unblocks after another thread calls
+.Xr timespec 3 )
+and measured on the clock attribute of
+.Fa cond
+(see
+.Xr pthread_condattr_setclock 3 ) .
+The
+.Fn pthread_cond_clockwait
+function is
+.Fn pthread_cond_timedwait
+with
+.Fa abstime
+measured on
+.Fa clock ,
+which may be
+.Dv CLOCK_REALTIME
+or
+.Dv CLOCK_MONOTONIC ,
+whatever the clock attribute of
+.Fa cond .
+With these functions the waiting thread unblocks after another thread calls
 .Fn pthread_cond_signal
 or
 .Fn pthread_cond_broadcast
@@ -166,7 +189,24 @@ that was associated with
 by either one of the blocking functions.
 The current thread holds the lock on
 .Fa mutex
-upon return from either function.
+upon return from any of them, also when they return an error.
+If
+.Fa mutex
+is robust and its owner died while the thread waited, the wait returns
+.Er EOWNERDEAD
+(or
+.Er ENOTRECOVERABLE )
+from the relock, as
+.Xr pthread_mutex_lock 3
+would.
+.Pp
+A condition variable initialized with the
+.Dv PTHREAD_PROCESS_SHARED
+attribute (see
+.Xr pthread_condattr_setpshared 3 )
+may be placed in memory shared between processes, such as a
+.Dv MAP_SHARED
+mapping, and used by threads of all of them, with a process-shared mutex.
 .\" -----
 .Pp
 Note that a call to
@@ -243,11 +283,24 @@ is invalid.
 .El
 .Pp
 .\" -----
-Both
-.Fn pthread_cond_wait
+The
+.Fn pthread_cond_wait ,
+.Fn pthread_cond_timedwait ,
 and
-.Fn pthread_cond_timedwait
-may fail if:
+.Fn pthread_cond_clockwait
+functions shall fail if
+.Fa mutex
+is robust and:
+.Bl -tag -width Er
+.It Bq Er EOWNERDEAD
+Its owner died while the caller waited.
+The caller holds the mutex; the state it protects may be inconsistent.
+.It Bq Er ENOTRECOVERABLE
+It cannot be locked any more; see
+.Xr pthread_mutex_consistent 3 .
+.El
+.Pp
+They may fail if:
 .Bl -tag -width Er
 .It Bq Er EINVAL
 The value specified by
@@ -263,11 +316,25 @@ was not locked in the condition wait.
 .Pp
 The
 .Fn pthread_cond_timedwait
-function may additionally fail if:
+and
+.Fn pthread_cond_clockwait
+functions may additionally fail if:
 .Bl -tag -width Er
 .It Bq Er ETIMEDOUT
-The system time has reached or exceeded the time specified in
+The clock has reached or exceeded the time specified in
 .Fa abstime .
+.El
+.Pp
+The
+.Fn pthread_cond_clockwait
+function shall fail if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa clock
+is not
+.Dv CLOCK_REALTIME
+or
+.Dv CLOCK_MONOTONIC .
 .El
 .Sh SEE ALSO
 .Xr pthread 3 ,
@@ -278,4 +345,8 @@ The system time has reached or exceeded the time specified in
 .Xr pthread_spin 3
 .Sh STANDARDS
 These functions conform to
-.St -p1003.1-2001 .
+.St -p1003.1-2001 ,
+except
+.Fn pthread_cond_clockwait ,
+which conforms to
+.St -p1003.1-2024 .

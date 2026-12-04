@@ -50,7 +50,7 @@
 .\" EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
 .\" $FreeBSD: src/lib/libpthread/man/pthread_condattr.3,v 1.10 2002/09/16 19:29:28 mini Exp $
-.Dd September 25, 2026
+.Dd December 4, 2026
 .Dt PTHREAD_CONDATTR 3
 .Os
 .Sh NAME
@@ -114,6 +114,15 @@ The
 function shall set the process-shared attribute in an initialized attributes
 object referenced by
 .Fa attr .
+It is
+.Dv PTHREAD_PROCESS_PRIVATE
+by default: the condition variable may be used only by threads of the
+process that initialized it.
+A condition variable initialized with
+.Dv PTHREAD_PROCESS_SHARED
+may be placed in memory shared between processes, such as a
+.Dv MAP_SHARED
+mapping, and used by threads of all of them.
 .Sh RETURN VALUES
 If successful, these functions return 0.
 Otherwise, an error number is returned to indicate the error.
@@ -154,15 +163,20 @@ The value specified by
 .Fa attr
 is invalid.
 .El
+.Pp
+The
+.Fn pthread_condattr_setpshared
+function shall fail if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa pshared
+is neither
+.Dv PTHREAD_PROCESS_PRIVATE
+nor
+.Dv PTHREAD_PROCESS_SHARED .
+.El
 .Sh SEE ALSO
 .Xr pthread_cond_init 3
 .Sh STANDARDS
 Both functions conform to
 .St -p1003.1-2001 .
-.Sh BUGS
-The
-.Fn pthread_condattr_getpshared
-and
-.Fn pthread_condattr_setpshared
-functions are hidden by default since only thread shared attributes
-are supported.
