@@ -123,6 +123,26 @@ backlight_update_status(struct backlight_device *bd)
 	return ret;
 }
 
+/*
+ * Firmware (a hotkey handled in ACPI) changed the brightness: read the
+ * hardware's value back into props.  Linux also notifies user space; the
+ * NetBSD side reads props on demand.
+ */
+void
+backlight_force_update(struct backlight_device *bd,
+    enum backlight_update_reason reason __unused)
+{
+
+	mutex_lock(&bd->ops_lock);
+	if (bd->ops != NULL && bd->ops->get_brightness != NULL) {
+		int brightness = (*bd->ops->get_brightness)(bd);
+
+		if (brightness >= 0)
+			bd->props.brightness = brightness;
+	}
+	mutex_unlock(&bd->ops_lock);
+}
+
 /* Set the brightness on behalf of a driver or firmware request.  */
 int
 backlight_device_set_brightness(struct backlight_device *bd,

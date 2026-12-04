@@ -120,6 +120,7 @@ file	external/bsd/drm2/dist/drm/radeon/radeon_vce.c	radeon
 file	external/bsd/drm2/dist/drm/radeon/vce_v1_0.c	radeon
 file	external/bsd/drm2/dist/drm/radeon/vce_v2_0.c	radeon
 file	external/bsd/drm2/dist/drm/radeon/radeon_fbdev.c	radeon
+file	external/bsd/drm2/dist/drm/radeon/radeon_acpi.c	radeon
 
 makeoptions	radeon	"CWARNFLAGS.radeon_radeon_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	radeon	"CWARNFLAGS.radeon_device.c"+="${DRM_LINUX_CWARNFLAGS}"
@@ -220,3 +221,4 @@ makeoptions	radeon	"CWARNFLAGS.radeon_vce.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	radeon	"CWARNFLAGS.vce_v1_0.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	radeon	"CWARNFLAGS.vce_v2_0.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	radeon	"CWARNFLAGS.radeon_fbdev.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	radeon	"CWARNFLAGS.radeon_acpi.c"+="${DRM_LINUX_CWARNFLAGS}"

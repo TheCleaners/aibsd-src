@@ -40,13 +40,21 @@
 #define	CONFIG_DRM_RADEON			1
 
 /*
+ * ACPI, as for amdgpu: the VBIOS of APUs from the VFCT table (they have
+ * no PCI ROM), and of discrete GPUs in hybrid laptops from ATRM; the
+ * ATIF/ATCS methods for power and backlight (radeon_acpi.c).
+ */
+#if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
+#define	CONFIG_ACPI				1
+#endif
+
+/*
  * Not (yet):
  *  - CONFIG_AGP: AGP cards (R100 to R500, 2000-2006) run as PCI cards
  *    without it; the compat layer has no AGP backend;
  *  - CONFIG_MMU_NOTIFIER: buffers on user memory (radeon_mn.c; core
  *    change 3);
- *  - CONFIG_VGA_SWITCHEROO, CONFIG_ACPI (core header): hybrid-graphics
- *    switching (ATPX) and ACPI methods on laptops.
+ *  - CONFIG_VGA_SWITCHEROO: hybrid-graphics switching (ATPX).
  */
 
 #endif	/* _RADEON_KCONFIG_RADEON_H_ */

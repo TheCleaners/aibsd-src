@@ -61,6 +61,12 @@ enum backlight_scale {
 #define	BACKLIGHT_POWER_REDUCED	1
 #define	BACKLIGHT_POWER_OFF	4
 
+/* Why the brightness changed behind the driver's back.  */
+enum backlight_update_reason {
+	BACKLIGHT_UPDATE_HOTKEY,
+	BACKLIGHT_UPDATE_SYSFS,
+};
+
 #define	BL_CORE_SUSPENDED	__BIT(0)
 #define	BL_CORE_FBBLANK		__BIT(1)
 #define	BL_CORE_SUSPENDRESUME	__BIT(0)	/* ops->options */
@@ -98,12 +104,15 @@ struct backlight_device {
 #define	backlight_enable		linux_backlight_enable
 #define	backlight_device_set_brightness	linux_backlight_device_set_brightness
 #define	backlight_update_status		linux_backlight_update_status
+#define	backlight_force_update		linux_backlight_force_update
 
 struct backlight_device *
 	backlight_device_register(const char *, struct device *, void *,
 	    const struct backlight_ops *, const struct backlight_properties *);
 void	backlight_device_unregister(struct backlight_device *);
 int	backlight_update_status(struct backlight_device *);
+void	backlight_force_update(struct backlight_device *,
+	    enum backlight_update_reason);
 int	backlight_device_set_brightness(struct backlight_device *,
 	    unsigned long);
 int	backlight_disable(struct backlight_device *);

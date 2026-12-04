@@ -103,6 +103,7 @@ SRCS+=	radeon_vce.c
 SRCS+=	vce_v1_0.c
 SRCS+=	vce_v2_0.c
 SRCS+=	radeon_fbdev.c
+SRCS+=	radeon_acpi.c
 
 # GPL-only upstream sources.
 .if ${MKDRM_GPL:Uyes} != "no"
@@ -207,3 +208,4 @@ COPTS.radeon_vce.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.vce_v1_0.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.vce_v2_0.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_fbdev.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.radeon_acpi.c+=	${DRM_LINUX_CWARNFLAGS}
