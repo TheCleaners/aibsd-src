@@ -116,6 +116,7 @@ const struct bootblk_command commands[] = {
 #endif
 	{ "modules",	command_modules },
 	{ "multiboot",	command_multiboot },
+	{ "netcons",	netcons_set },
 	{ "reloc",	command_reloc },
 	{ "rndseed",	rnd_add },
 	{ "splash",	splash_add },
@@ -426,6 +427,7 @@ command_help(char *arg)
 	       "rndseed {path_to_rndseed_file}\n"
 	       "splash {path_to_image_file}\n"
 	       "text [{modenum|list}]\n"
+	       "netcons {settings}\n"
 	       "userconf {command}\n"
 	       "version\n"
 	       "help|?\n"

@@ -38,6 +38,7 @@
 #define BOOTCFG_CMD_LOAD	"load"
 #define BOOTCFG_CMD_RNDSEED	"rndseed"
 #define BOOTCFG_CMD_USERCONF	"userconf"
+#define BOOTCFG_CMD_NETCONS	"netcons"
 
 typedef void (*bootcfg_command)(const char *cmd, char *arg);
 

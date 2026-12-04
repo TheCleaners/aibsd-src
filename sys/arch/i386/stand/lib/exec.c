@@ -147,6 +147,8 @@ static int howto;
 static struct btinfo_userconfcommands *btinfo_userconfcommands = NULL;
 static size_t btinfo_userconfcommands_size = 0;
 
+static struct btinfo_netcons btinfo_netcons;
+
 static void	module_init(const char *);
 static void	module_add_common(const char *, uint8_t);
 
@@ -300,6 +302,19 @@ module_add_common(const char *name, uint8_t type)
 			;
 		bmp->bm_next = bm;
 	}
+}
+
+/*
+ * netcons(4) settings for the kernel, passed on as they are: "off",
+ * "broadcast", a host address, "mac=", "key=", "noauth".
+ */
+void
+netcons_set(char *spec)
+{
+
+	while (*spec == ' ' || *spec == '\t')
+		++spec;
+	strlcpy(btinfo_netcons.spec, spec, sizeof(btinfo_netcons.spec));
 }
 
 void
@@ -533,6 +548,9 @@ exec_netbsd(const char *file, physaddr_t loadaddr, int boothowto, int floppy,
 	if (btinfo_userconfcommands != NULL)
 		BI_ADD(btinfo_userconfcommands, BTINFO_USERCONFCOMMANDS,
 		    btinfo_userconfcommands_size);
+	if (btinfo_netcons.spec[0] != '\0')
+		BI_ADD(&btinfo_netcons, BTINFO_NETCONS,
+		    sizeof(btinfo_netcons));
 
 #ifdef DEBUG
 	printf("Start @ 0x%lx [%ld=0x%lx-0x%lx]...\n", marks[MARK_ENTRY],

@@ -150,6 +150,7 @@ void splash_add(char *);
 void rnd_add(char *);
 void fs_add(char *);
 void userconf_add(char *);
+void netcons_set(char *);
 void module_add_split(const char *, uint8_t);
 
 /* Note: implementations differ in boot2, dosboot & efiboot */

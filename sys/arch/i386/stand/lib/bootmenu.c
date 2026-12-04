@@ -67,6 +67,8 @@ do_bootcfg_command(const char *cmd, char *arg)
 		rnd_add(arg);
 	else if (strcmp(cmd, BOOTCFG_CMD_USERCONF) == 0)
 		userconf_add(arg);
+	else if (strcmp(cmd, BOOTCFG_CMD_NETCONS) == 0)
+		netcons_set(arg);
 }
 
 int
