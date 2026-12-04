@@ -95,6 +95,8 @@ struct	tty *volatile constty;	/* virtual console output device */
 struct	vnode *cn_devvp[2];	/* vnode for underlying device. */
 
 struct	consdev *cn_tab;	/* physical console device info */
+void	(*cn_tap)(int);	/* also gets every console character */
+int	(*cn_tapgetc)(void);	/* another source of console input */
 
 /*
  * Some platforms have a split upper/lower console scheme and have
@@ -340,11 +342,16 @@ cnkqfilter(dev_t dev, struct knote *kn)
 int
 cngetc(void)
 {
-	if (cn_tab == NULL)
+	if (cn_tab == NULL && cn_tapgetc == NULL)
 		return (0);
 	int s = splhigh();
 	for (;;) {
-		const int rv = (*cn_tab->cn_getc)(cn_tab->cn_dev);
+		int rv = -1;
+
+		if (cn_tapgetc != NULL)
+			rv = (*cn_tapgetc)();
+		if (rv < 0 && cn_tab != NULL)
+			rv = (*cn_tab->cn_getc)(cn_tab->cn_dev);
 		if (rv >= 0) {
 			splx(s);
 			return rv;
@@ -403,6 +410,8 @@ void
 cnputc(int c)
 {
 
+	if (cn_tap != NULL)
+		(*cn_tap)(c);
 	if (cn_tab == NULL)
 		return;
 

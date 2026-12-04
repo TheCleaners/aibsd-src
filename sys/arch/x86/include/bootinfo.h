@@ -44,10 +44,12 @@
 #define BTINFO_EFI		14
 #define BTINFO_EFIMEMMAP	15
 #define BTINFO_PREKERN		16
+#define BTINFO_NETCONS		17
 
 #define BTINFO_STR "bootpath", "rootdevice", "bootdisk", "netif", \
     "console", "biosgeom", "symtab", "memmap", "bootwedge", "modulelist", \
-    "framebuffer", "userconfcommands", "efi", "efimemmap", "prekern",
+    "framebuffer", "userconfcommands", "efi", "efimemmap", "prekern", \
+    "netcons",
 
 #ifndef _LOCORE
 
@@ -59,6 +61,12 @@ struct btinfo_common {
 struct btinfo_bootpath {
 	struct btinfo_common common;
 	char bootpath[80];
+};
+
+/* netcons(4) configuration, as given to the boot loader. */
+struct btinfo_netcons {
+	struct btinfo_common common;
+	char spec[256];
 };
 
 struct btinfo_rootdevice {

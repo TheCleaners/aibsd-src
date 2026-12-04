@@ -12,6 +12,12 @@ file	net/if.c			net
 file	net/if_arcsubr.c		arcnet			needs-flag
 file	net/if_bridge.c			bridge			needs-flag
 file	net/bridgestp.c			bridge
+# Network console: NETCONS verifies commands with Ed25519;
+# NETCONS_NOAUTH is the same without any crypto, commands unsigned.
+define	netcons_core
+defflag opt_netcons.h			NETCONS: netcons_core, libsodium_sign
+defflag opt_netcons.h			NETCONS_NOAUTH: netcons_core
+file	net/netcons.c			netcons_core
 file	net/if_ethersubr.c		ether | netatalk | wlan	needs-flag
 file	net/if_faith.c			faith & (inet | inet6)	needs-flag
 file	net/if_gif.c			gif			needs-flag

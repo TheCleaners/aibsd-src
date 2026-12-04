@@ -24,4 +24,11 @@ sodium_is_zero(const unsigned char *n, const size_t nlen)
     }
     return 1 & ((d - 1) >> 8);
 }
+static inline int
+sodium_memcmp(const void *const b1, const void *const b2, size_t len)
+{
+
+	return consttime_memequal(b1, b2, len) ? 0 : -1;
+}
+
 #endif /* __SODIUM_UTILS_H__ */
