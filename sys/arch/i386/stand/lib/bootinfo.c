@@ -37,6 +37,10 @@ struct bootinfo *bootinfo;
 void
 bi_add(struct btinfo_common *what, int type, int size)
 {
+	if (what == NULL) {
+		printf("bootinfo: no data for entry type %d\n", type);
+		return;
+	}
 	what->len = size;
 	what->type = type;
 

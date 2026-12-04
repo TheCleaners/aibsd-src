@@ -408,6 +408,9 @@ efidisk_get_efi_system_partition(int dev, int *partition)
 void
 efidisk_getbiosgeom()
 {
+	/* Without block devices (diskless boot) there is no table. */
+	if (bibg == NULL)
+		return;
 	BI_ADD(bibg, BTINFO_BIOSGEOM, bibg_len);
 }
 
