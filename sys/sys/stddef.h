@@ -98,11 +98,25 @@ typedef	_BSD_SIZE_T_	size_t;
 #endif
 
 #if (__STDC_VERSION__ - 0) >= 201112L || (__cplusplus - 0) >= 201103L
-typedef union {
-	void *_v;
-	long double _ld;
-	long long int _ll;
+/*
+ * The compilers' own <stddef.h> define max_align_t too, guarded by these
+ * macros: whichever header comes first defines it, and ours is the same
+ * as theirs, so the type does not depend on the include order.
+ */
+#if !defined(__CLANG_MAX_ALIGN_T_DEFINED) && !defined(_GCC_MAX_ALIGN_T)
+#define	__CLANG_MAX_ALIGN_T_DEFINED
+#define	_GCC_MAX_ALIGN_T
+typedef struct {
+	long long __max_align_ll
+	    __attribute__((__aligned__(__alignof__(long long))));
+	long double __max_align_ld
+	    __attribute__((__aligned__(__alignof__(long double))));
+#if defined(__i386__) && !defined(__clang__)
+	__float128 __max_align_f128
+	    __attribute__((__aligned__(__alignof(__float128))));
+#endif
 } max_align_t;
+#endif
 #endif
 
 #if defined(_BSD_WCHAR_T_) && !defined(__cplusplus)
