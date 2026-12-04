@@ -191,8 +191,17 @@ drm_linux_test_device_devres(void)
 	return NULL;
 }
 
-/* The sysfs helpers that do work.  */
-static char showbuf[PAGE_SIZE] __aligned(PAGE_SIZE);
+/*
+ * The sysfs helpers that do work.  Show buffers are one page, page
+ * aligned; where the page size is chosen at boot (aarch64), size and
+ * align the buffer for the largest page.
+ */
+#ifdef MAX_PAGE_SIZE
+#define	SHOWBUF_SIZE	MAX_PAGE_SIZE
+#else
+#define	SHOWBUF_SIZE	PAGE_SIZE
+#endif
+static char showbuf[SHOWBUF_SIZE] __aligned(SHOWBUF_SIZE);
 
 const char *
 drm_linux_test_device_sysfs(void)

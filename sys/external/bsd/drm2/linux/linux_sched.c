@@ -176,9 +176,15 @@ linux_can_sleep(void)
 
 	if (cold)
 		return true;
-	return !cpu_intr_p() && !cpu_softintr_p() &&
-	    pserialize_not_in_read_section() && curlwp->l_nopreempt == 0 &&
-	    MUTEX_NO_SPIN_ACTIVE_P(curcpu());
+	if (cpu_intr_p() || cpu_softintr_p() ||
+	    !pserialize_not_in_read_section() || curlwp->l_nopreempt != 0)
+		return false;
+#ifndef _RUMPKERNEL
+	/* Rump's mutexes do not count held spin mutexes per CPU. */
+	if (!MUTEX_NO_SPIN_ACTIVE_P(curcpu()))
+		return false;
+#endif
+	return true;
 }
 
 /* proc-specific data destructor: the process is gone.  */
