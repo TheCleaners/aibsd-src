@@ -724,7 +724,8 @@ acpidisp_out_attach(device_t parent, device_t self, void *aux)
 			kmem_free(bc, sizeof(*bc));
 			osc->sc_brctl = NULL;
 		} else {
-			if (acpidisp_quirk_get_brightness(osc)) {
+			if ((osc->sc_caps & ACPI_DISP_OUT_CAP__BQC) &&
+			    acpidisp_quirk_get_brightness(osc)) {
 				aprint_error_dev(self,
 				    "failed to test _BQC quirk\n");
 			}
@@ -1877,10 +1878,12 @@ acpidisp_get_brightness(const struct acpidisp_out_softc *osc, uint8_t *valuep)
 	ACPI_INTEGER val;
 	ACPI_STATUS rv;
 
-	if (!(osc->sc_caps & ACPI_DISP_OUT_CAP__BQC))
-		return ENODEV;
-
-	if (osc->sc_brctl->bc_bqc_broken) {
+	/*
+	 * Without a working _BQC (some firmware has only _BCL and _BCM),
+	 * the level is the one we set last, at first the highest.
+	 */
+	if (!(osc->sc_caps & ACPI_DISP_OUT_CAP__BQC) ||
+	    osc->sc_brctl->bc_bqc_broken) {
 		*valuep = osc->sc_brctl->bc_current;
 		return 0;
 	}
