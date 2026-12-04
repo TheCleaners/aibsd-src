@@ -43,6 +43,7 @@ __RCSID("$NetBSD: t_futex_ops.c,v 1.14 2025/03/05 12:02:00 riastradh Exp $");
 #include <time.h>
 #include <limits.h>
 #include <sched.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -1610,8 +1611,237 @@ ATF_TC_CLEANUP(futex_wake_highest_pri, tc)
 
 /*****************************************************************************/
 
+/*
+ * Shared futex operations must not change which page a shared mapping
+ * uses: stores other processes make to the page at the same time must
+ * all land.
+ */
+ATF_TC(futex_shared_anon_coherent);
+ATF_TC_HEAD(futex_shared_anon_coherent, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "shared futex operations on MAP_SHARED anonymous memory "
+	    "lose no stores made by other processes");
+	atf_tc_set_md_var(tc, "timeout", "120");
+}
+ATF_TC_BODY(futex_shared_anon_coherent, tc)
+{
+	enum { NPROC = 8, NITER = 100000, NRUN = 5 };
+	struct page {
+		volatile unsigned long count[NPROC][8];	/* own line each */
+		volatile unsigned long total;
+		volatile int word;
+	} *pg;
+	pid_t pid[NPROC];
+	int run, i, j, status;
+
+	pg = mmap(NULL, sizeof(*pg), PROT_READ | PROT_WRITE,
+	    MAP_SHARED | MAP_ANON, -1, 0);
+	ATF_REQUIRE(pg != MAP_FAILED);
+
+	for (run = 0; run < NRUN; run++) {
+		memset(__UNVOLATILE(pg), 0, sizeof(*pg));
+		for (i = 0; i < NPROC; i++) {
+			pid[i] = fork();
+			ATF_REQUIRE(pid[i] != -1);
+			if (pid[i] == 0) {
+				for (j = 0; j < NITER; j++) {
+					pg->count[i][0]++;
+					atomic_inc_ulong(&pg->total);
+					(void)__futex(&pg->word, FUTEX_WAKE, 1,
+					    NULL, NULL, 0, 0);
+				}
+				_exit(0);
+			}
+		}
+		for (i = 0; i < NPROC; i++) {
+			ATF_REQUIRE_EQ(waitpid(pid[i], &status, 0), pid[i]);
+			ATF_REQUIRE(WIFEXITED(status) &&
+			    WEXITSTATUS(status) == 0);
+		}
+		for (i = 0; i < NPROC; i++)
+			ATF_CHECK_EQ_MSG(pg->count[i][0], NITER,
+			    "run %d: process %d: %lu stores of %d landed",
+			    run, i, pg->count[i][0], NITER);
+		ATF_REQUIRE_EQ_MSG(pg->total, (unsigned long)NPROC * NITER,
+		    "run %d: %lu atomic increments of %lu landed", run,
+		    pg->total, (unsigned long)NPROC * NITER);
+	}
+}
+
+/*
+ * A shared futex operation in private memory acts on this address
+ * space's page: a wakeup after a write fault copied the page still
+ * reaches the waiter.
+ */
+static volatile int cow_word;
+
+static void
+cow_waiter_lwp(void *arg)
+{
+	struct lwp_data *d = arg;
+	struct timespec ts = { .tv_sec = 5, .tv_nsec = 0 };
+
+	d->threadid = _lwp_self();
+	membar_producer();
+	atomic_inc_uint(&nlwps_running);
+	membar_sync();
+
+	d->futex_error = 0;
+	if (__futex(d->futex_ptr, FUTEX_WAIT, 0, &ts, NULL, 0, 0) == -1)
+		d->futex_error = errno;
+
+	membar_sync();
+	atomic_dec_uint(&nlwps_running);
+	_lwp_exit();
+}
+
+ATF_TC(futex_shared_op_private_cow);
+ATF_TC_HEAD(futex_shared_op_private_cow, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "shared futex wait and wake in private memory work across a "
+	    "copy-on-write fault");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(futex_shared_op_private_cow, tc)
+{
+	struct lwp_data *wlwp = &lwp_data[WAITER_LWP0];
+	pid_t pid;
+	int status, n;
+
+	/* Share the page copy-on-write with a child. */
+	RL(pid = fork());
+	if (pid == 0) {
+		sleep(10);
+		_exit(0);
+	}
+
+	cow_word = 0;
+	setup_lwp_context(wlwp, cow_waiter_lwp);
+	wlwp->futex_ptr = &cow_word;
+	create_lwp_waiter(wlwp);
+	while (nlwps_running != 1)
+		usleep(1000);
+	usleep(200000);		/* let it go to sleep */
+
+	/* The store may fault and copy the page; the wakeup must land. */
+	cow_word = 1;
+	RL(n = __futex(&cow_word, FUTEX_WAKE, INT_MAX, NULL, NULL, 0, 0));
+	reap_lwp_waiter(wlwp);
+	ATF_CHECK_EQ_MSG(n, 1, "woke %d waiters", n);
+	ATF_CHECK_EQ_MSG(wlwp->futex_error, 0, "wait ended with %s",
+	    strerror(wlwp->futex_error));
+
+	(void)kill(pid, SIGKILL);
+	(void)waitpid(pid, &status, 0);
+}
+
+/*
+ * Private memory inherited shared (minherit(MAP_INHERIT_SHARE)) is
+ * shared between the processes: a shared futex wakeup from one reaches
+ * a waiter in the other.
+ */
+ATF_TC(futex_shared_inherit_share);
+ATF_TC_HEAD(futex_shared_inherit_share, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "shared futex wakeups cross fork in private memory inherited "
+	    "shared");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(futex_shared_inherit_share, tc)
+{
+	volatile int *w;
+	struct timespec ts = { .tv_sec = 5, .tv_nsec = 0 };
+	pid_t pid;
+	int status, n, i;
+
+	REQUIRE_LIBC(w = mmap(NULL, sysconf(_SC_PAGESIZE),
+		PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0),
+	    MAP_FAILED);
+	w[0] = 0;	/* the word */
+	w[1] = 0;	/* the child is about to wait */
+	RL(minherit(__UNVOLATILE(w), sysconf(_SC_PAGESIZE),
+		MAP_INHERIT_SHARE));
+
+	RL(pid = fork());
+	if (pid == 0) {
+		w[1] = 1;
+		if (__futex(&w[0], FUTEX_WAIT, 0, &ts, NULL, 0, 0) == -1)
+			_exit(errno == EAGAIN && w[0] == 1 ? 0 : 1);
+		_exit(w[0] == 1 ? 0 : 2);
+	}
+
+	while (w[1] == 0)
+		usleep(1000);
+	usleep(200000);		/* let it go to sleep */
+	w[0] = 1;
+	n = 0;
+	for (i = 0; i < 100 && n == 0; i++) {
+		RL(n = __futex(&w[0], FUTEX_WAKE, INT_MAX, NULL, NULL, 0, 0));
+		if (n == 0)
+			usleep(10000);
+	}
+	RL(waitpid(pid, &status, 0));
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "child status 0x%x (1: the wait timed out)", status);
+	ATF_CHECK_EQ_MSG(n, 1, "woke %d waiters", n);
+}
+
+/*
+ * A child that inherits a shared anonymous mapping copy-on-write
+ * (minherit(MAP_INHERIT_COPY)) keeps its copy: stores the parent makes
+ * afterwards, with shared futex operations on the page, stay out of it.
+ */
+ATF_TC(futex_shared_inherit_copy);
+ATF_TC_HEAD(futex_shared_inherit_copy, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "shared futex operations keep a shared mapping inherited "
+	    "copy-on-write private to the child");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(futex_shared_inherit_copy, tc)
+{
+	volatile int *w;
+	int go[2], status;
+	pid_t pid;
+	char c;
+
+	REQUIRE_LIBC(w = mmap(NULL, sysconf(_SC_PAGESIZE),
+		PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0),
+	    MAP_FAILED);
+	w[0] = 1;
+	RL(minherit(__UNVOLATILE(w), sysconf(_SC_PAGESIZE),
+		MAP_INHERIT_COPY));
+	RL(pipe(go));
+
+	RL(pid = fork());
+	if (pid == 0) {
+		if (read(go[0], &c, 1) != 1)
+			_exit(3);
+		_exit(w[0] == 1 ? 0 : 1);
+	}
+
+	/* Key the page, store to it, key it again. */
+	RL(__futex(&w[0], FUTEX_WAKE, 1, NULL, NULL, 0, 0));
+	w[0] = 2;
+	RL(__futex(&w[0], FUTEX_WAKE, 1, NULL, NULL, 0, 0));
+	RL(write(go[1], "x", 1));
+
+	RL(waitpid(pid, &status, 0));
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "child status 0x%x (1: it saw the parent's store)", status);
+	ATF_CHECK_EQ(w[0], 2);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
+	ATF_TP_ADD_TC(tp, futex_shared_inherit_share);
+	ATF_TP_ADD_TC(tp, futex_shared_inherit_copy);
+	ATF_TP_ADD_TC(tp, futex_shared_anon_coherent);
+	ATF_TP_ADD_TC(tp, futex_shared_op_private_cow);
 	ATF_TP_ADD_TC(tp, futex_basic_wait_wake_private);
 	ATF_TP_ADD_TC(tp, futex_basic_wait_wake_shared);
 	ATF_TP_ADD_TC(tp, futex_wait_wake_anon_bs_private);
