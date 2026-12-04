@@ -39,6 +39,7 @@ __KERNEL_RCSID(1, "$NetBSD: cpu.c,v 1.84 2026/03/29 11:15:03 skrll Exp $");
 #include <sys/atomic.h>
 #include <sys/cpu.h>
 #include <sys/device.h>
+#include <sys/exec_elf.h>
 #include <sys/kmem.h>
 #include <sys/reboot.h>
 #include <sys/rndsource.h>
@@ -803,3 +804,170 @@ cpu_hatch(struct cpu_info *ci)
 	cpu_clr_mbox(device_unit(ci->ci_dev));
 }
 #endif /* MULTIPROCESSOR */
+
+/*
+ * AT_HWCAP and AT_HWCAP2 (the Linux bit layout, <machine/elf_machdep.h>)
+ * for one CPU's ID registers.  A feature is set only if EL0 can use it
+ * on this kernel: no SVE, SME or MTE, whose state the kernel does not
+ * manage for processes; pointer authentication and BTI only when the
+ * kernel enabled them.
+ */
+static void
+aarch64_cpu_hwcap(const struct aarch64_sysctl_cpu_id *id, u_long *hwcapp,
+    u_long *hwcap2p)
+{
+	const uint64_t isar0 = id->ac_aa64isar0, isar1 = id->ac_aa64isar1;
+	const uint64_t mmfr2 = id->ac_aa64mmfr2;
+	const uint64_t pfr0 = id->ac_aa64pfr0, pfr1 = id->ac_aa64pfr1;
+	u_long hwcap = 0, hwcap2 = 0;
+	u_int v;
+
+#define	F(reg, field)	((u_int)__SHIFTOUT((reg), (field)))
+
+	/* FP and AdvSIMD are signed fields: 0xf means absent. */
+	v = F(pfr0, ID_AA64PFR0_EL1_FP);
+	if (v != ID_AA64PFR0_EL1_FP_NONE) {
+		hwcap |= HWCAP_FP;
+		if (v >= ID_AA64PFR0_EL1_FP_HP)
+			hwcap |= HWCAP_FPHP;
+	}
+	v = F(pfr0, ID_AA64PFR0_EL1_ADVSIMD);
+	if (v != ID_AA64PFR0_EL1_ADV_SIMD_NONE) {
+		hwcap |= HWCAP_ASIMD;
+		if (v >= ID_AA64PFR0_EL1_ADV_SIMD_HP)
+			hwcap |= HWCAP_ASIMDHP;
+	}
+
+	v = F(isar0, ID_AA64ISAR0_EL1_AES);
+	if (v >= ID_AA64ISAR0_EL1_AES_AES)
+		hwcap |= HWCAP_AES;
+	if (v >= ID_AA64ISAR0_EL1_AES_PMUL)
+		hwcap |= HWCAP_PMULL;
+	if (F(isar0, ID_AA64ISAR0_EL1_SHA1) >= ID_AA64ISAR0_EL1_SHA1_SHA1CPMHSU)
+		hwcap |= HWCAP_SHA1;
+	v = F(isar0, ID_AA64ISAR0_EL1_SHA2);
+	if (v >= ID_AA64ISAR0_EL1_SHA2_SHA256HSU)
+		hwcap |= HWCAP_SHA2;
+	if (v >= ID_AA64ISAR0_EL1_SHA2_SHA512HSU)
+		hwcap |= HWCAP_SHA512;
+	if (F(isar0, ID_AA64ISAR0_EL1_CRC32) >= ID_AA64ISAR0_EL1_CRC32_CRC32X)
+		hwcap |= HWCAP_CRC32;
+	if (F(isar0, ID_AA64ISAR0_EL1_ATOMIC) >= ID_AA64ISAR0_EL1_ATOMIC_SWP)
+		hwcap |= HWCAP_ATOMICS;
+	if (F(isar0, ID_AA64ISAR0_EL1_RDM) >= ID_AA64ISAR0_EL1_RDM_SQRDML)
+		hwcap |= HWCAP_ASIMDRDM;
+	if (F(isar0, ID_AA64ISAR0_EL1_SHA3) >= ID_AA64ISAR0_EL1_SHA3_EOR3)
+		hwcap |= HWCAP_SHA3;
+	if (F(isar0, ID_AA64ISAR0_EL1_SM3) >= ID_AA64ISAR0_EL1_SM3_SM3)
+		hwcap |= HWCAP_SM3;
+	if (F(isar0, ID_AA64ISAR0_EL1_SM4) >= ID_AA64ISAR0_EL1_SM4_SM4)
+		hwcap |= HWCAP_SM4;
+	if (F(isar0, ID_AA64ISAR0_EL1_DP) >= ID_AA64ISAR0_EL1_DP_UDOT)
+		hwcap |= HWCAP_ASIMDDP;
+	if (F(isar0, ID_AA64ISAR0_EL1_FHM) >= ID_AA64ISAR0_EL1_FHM_FMLAL)
+		hwcap |= HWCAP_ASIMDFHM;
+	v = F(isar0, ID_AA64ISAR0_EL1_TS);
+	if (v >= ID_AA64ISAR0_EL1_TS_CFINV)
+		hwcap |= HWCAP_FLAGM;
+	if (v >= ID_AA64ISAR0_EL1_TS_AXFLAG)
+		hwcap2 |= HWCAP2_FLAGM2;
+	if (F(isar0, ID_AA64ISAR0_EL1_RNDR) >= ID_AA64ISAR0_EL1_RNDR_RNDRRS)
+		hwcap2 |= HWCAP2_RNG;
+
+	if (F(isar1, ID_AA64ISAR1_EL1_JSCVT) >= ID_AA64ISAR1_EL1_JSCVT_SUPPORTED)
+		hwcap |= HWCAP_JSCVT;
+	if (F(isar1, ID_AA64ISAR1_EL1_FCMA) >= ID_AA64ISAR1_EL1_FCMA_SUPPORTED)
+		hwcap |= HWCAP_FCMA;
+	v = F(isar1, ID_AA64ISAR1_EL1_LRCPC);
+	if (v >= ID_AA64ISAR1_EL1_LRCPC_PR)
+		hwcap |= HWCAP_LRCPC;
+	if (v >= ID_AA64ISAR1_EL1_LRCPC_PR_UR)
+		hwcap |= HWCAP_ILRCPC;
+	v = F(isar1, ID_AA64ISAR1_EL1_DPB);
+	if (v >= ID_AA64ISAR1_EL1_DPB_CVAP)
+		hwcap |= HWCAP_DCPOP;
+	if (v >= ID_AA64ISAR1_EL1_DPB_CVAP_CVADP)
+		hwcap2 |= HWCAP2_DCPODP;
+	if (F(isar1, ID_AA64ISAR1_EL1_SB) >= ID_AA64ISAR1_EL1_SB_SUPPORTED)
+		hwcap |= HWCAP_SB;
+	if (F(isar1, ID_AA64ISAR1_EL1_FRINTTS) >=
+	    ID_AA64ISAR1_EL1_FRINTTS_SUPPORTED)
+		hwcap2 |= HWCAP2_FRINT;
+	if (F(isar1, ID_AA64ISAR1_EL1_I8MM) >= ID_AA64ISAR1_EL1_I8MM_SUPPORTED)
+		hwcap2 |= HWCAP2_I8MM;
+	if (F(isar1, ID_AA64ISAR1_EL1_BF16) >= ID_AA64ISAR1_EL1_BF16_BFDOT)
+		hwcap2 |= HWCAP2_BF16;
+	if (F(isar1, ID_AA64ISAR1_EL1_DGH) >= ID_AA64ISAR1_EL1_DGH_SUPPORTED)
+		hwcap2 |= HWCAP2_DGH;
+
+	if (F(mmfr2, ID_AA64MMFR2_EL1_AT) >= ID_AA64MMFR2_EL1_AT_16BIT)
+		hwcap |= HWCAP_USCAT;
+	if (F(pfr0, ID_AA64PFR0_EL1_DIT) >= ID_AA64PFR0_EL1_DIT_IMPL)
+		hwcap |= HWCAP_DIT;
+	if (F(pfr1, ID_AA64PFR1_EL1_SSBS) >= ID_AA64PFR1_EL1_SSBS_MSR_MRS)
+		hwcap |= HWCAP_SSBS;
+
+	/* Each process gets its own keys when the kernel enabled PAC. */
+	if (aarch64_pac_enabled) {
+		hwcap |= HWCAP_PACA;
+		if (F(isar1, ID_AA64ISAR1_EL1_GPA) != 0 ||
+		    F(isar1, ID_AA64ISAR1_EL1_GPI) != 0)
+			hwcap |= HWCAP_PACG;
+	}
+	if (aarch64_bti_enabled &&
+	    F(pfr1, ID_AA64PFR1_EL1_BT) >= ID_AA64PFR1_EL1_BT_SUPPORTED)
+		hwcap2 |= HWCAP2_BTI;
+#undef F
+
+	*hwcapp = hwcap;
+	*hwcap2p = hwcap2;
+}
+
+/*
+ * The features every CPU has: a process may run on any of them.  Fixed
+ * once all CPUs are up; until then computed afresh.
+ */
+static u_long aarch64_hwcap, aarch64_hwcap2;
+static volatile u_int aarch64_hwcap_done;
+
+static void
+aarch64_hwcap_all(u_long *hwcapp, u_long *hwcap2p)
+{
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+	u_long hwcap = ~0UL, hwcap2 = ~0UL, h, h2;
+
+	if (atomic_load_acquire(&aarch64_hwcap_done)) {
+		*hwcapp = aarch64_hwcap;
+		*hwcap2p = aarch64_hwcap2;
+		return;
+	}
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (ci->ci_id.ac_midr == 0)	/* not identified (yet) */
+			continue;
+		aarch64_cpu_hwcap(&ci->ci_id, &h, &h2);
+		hwcap &= h;
+		hwcap2 &= h2;
+	}
+	if (hwcap == ~0UL)
+		hwcap = hwcap2 = 0;
+	if (mp_online) {
+		aarch64_hwcap = hwcap;
+		aarch64_hwcap2 = hwcap2;
+		atomic_store_release(&aarch64_hwcap_done, 1);
+	}
+	*hwcapp = hwcap;
+	*hwcap2p = hwcap2;
+}
+
+void
+cpu_elf_hwcap(int elfsize, u_long *hwcapp, u_long *hwcap2p)
+{
+
+	/* 32-bit processes use the AArch32 layout; none given yet. */
+	if (elfsize != 64) {
+		*hwcapp = *hwcap2p = 0;
+		return;
+	}
+	aarch64_hwcap_all(hwcapp, hwcap2p);
+}

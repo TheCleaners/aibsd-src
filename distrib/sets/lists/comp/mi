@@ -3500,6 +3500,7 @@
 ./usr/include/sys/ataio.h			comp-c-include
 ./usr/include/sys/atomic.h			comp-c-include
 ./usr/include/sys/audioio.h			comp-c-include
+./usr/include/sys/auxv.h			comp-c-include
 ./usr/include/sys/bitops.h			comp-c-include
 ./usr/include/sys/bootblock.h			comp-c-include
 ./usr/include/sys/bootinfo.h			comp-obsolete		obsolete
@@ -7715,6 +7716,7 @@
 ./usr/share/man/cat3/elf64_newphdr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/elf64_xlatetof.0		comp-c-catman		.cat
 ./usr/share/man/cat3/elf64_xlatetom.0		comp-c-catman		.cat
+./usr/share/man/cat3/elf_aux_info.0		comp-c-catman		.cat
 ./usr/share/man/cat3/elf_begin.0		comp-c-catman		.cat
 ./usr/share/man/cat3/elf_cntl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/elf_end.0			comp-c-catman		.cat
@@ -8194,6 +8196,7 @@
 ./usr/share/man/cat3/get_myaddress.0		comp-c-catman		.cat
 ./usr/share/man/cat3/getaddrinfo.0		comp-c-catman		.cat
 ./usr/share/man/cat3/getattrs.0			comp-c-catman		.cat
+./usr/share/man/cat3/getauxval.0		comp-c-catman		.cat
 ./usr/share/man/cat3/getbegx.0			comp-c-catman		.cat
 ./usr/share/man/cat3/getbegy.0			comp-c-catman		.cat
 ./usr/share/man/cat3/getbkgd.0			comp-c-catman		.cat
@@ -16552,6 +16555,7 @@
 ./usr/share/man/html3/elf64_newphdr.html	comp-c-htmlman		html
 ./usr/share/man/html3/elf64_xlatetof.html	comp-c-htmlman		html
 ./usr/share/man/html3/elf64_xlatetom.html	comp-c-htmlman		html
+./usr/share/man/html3/elf_aux_info.html	comp-c-htmlman		html
 ./usr/share/man/html3/elf_begin.html		comp-c-htmlman		html
 ./usr/share/man/html3/elf_cntl.html		comp-c-htmlman		html
 ./usr/share/man/html3/elf_end.html		comp-c-htmlman		html
@@ -17030,6 +17034,7 @@
 ./usr/share/man/html3/get_myaddress.html	comp-c-htmlman		html
 ./usr/share/man/html3/getaddrinfo.html		comp-c-htmlman		html
 ./usr/share/man/html3/getattrs.html		comp-c-htmlman		html
+./usr/share/man/html3/getauxval.html	comp-c-htmlman		html
 ./usr/share/man/html3/getbegx.html		comp-c-htmlman		html
 ./usr/share/man/html3/getbegy.html		comp-c-htmlman		html
 ./usr/share/man/html3/getbkgd.html		comp-c-htmlman		html
@@ -25327,6 +25332,7 @@
 ./usr/share/man/man3/elf64_newphdr.3		comp-c-man		.man
 ./usr/share/man/man3/elf64_xlatetof.3		comp-c-man		.man
 ./usr/share/man/man3/elf64_xlatetom.3		comp-c-man		.man
+./usr/share/man/man3/elf_aux_info.3		comp-c-man		.man
 ./usr/share/man/man3/elf_begin.3		comp-c-man		.man
 ./usr/share/man/man3/elf_cntl.3			comp-c-man		.man
 ./usr/share/man/man3/elf_end.3			comp-c-man		.man
@@ -25806,6 +25812,7 @@
 ./usr/share/man/man3/get_myaddress.3		comp-c-man		.man
 ./usr/share/man/man3/getaddrinfo.3		comp-c-man		.man
 ./usr/share/man/man3/getattrs.3			comp-c-man		.man
+./usr/share/man/man3/getauxval.3		comp-c-man		.man
 ./usr/share/man/man3/getbegx.3			comp-c-man		.man
 ./usr/share/man/man3/getbegy.3			comp-c-man		.man
 ./usr/share/man/man3/getbkgd.3			comp-c-man		.man

@@ -1,0 +1,144 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The NetBSD Foundation, Inc.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
+.\" ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+.\" TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+.\" PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
+.\" BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+.\" CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+.\" SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+.\" INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+.\" CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+.\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+.\" POSSIBILITY OF SUCH DAMAGE.
+.\"
+.Dd December 4, 2026
+.Dt ELF_AUX_INFO 3
+.Os
+.Sh NAME
+.Nm elf_aux_info ,
+.Nm getauxval
+.Nd read the auxiliary vector
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.In sys/auxv.h
+.Ft int
+.Fn elf_aux_info "int type" "void *buf" "int buflen"
+.Ft unsigned long
+.Fn getauxval "unsigned long type"
+.Sh DESCRIPTION
+When it starts a program, the kernel passes it an
+.Em auxiliary vector :
+a list of
+.Pq type , value
+pairs describing the program and the machine,
+such as the page size, where the program headers were loaded,
+and which processor features the process may use.
+These functions return one entry of the vector of the calling process.
+.Pp
+The
+.Fn elf_aux_info
+function copies the value of the entry
+.Fa type
+to
+.Fa buf ,
+which must be
+.Fa buflen
+bytes long, the size of the entry's value:
+.Bl -tag -width "Dv AT_STACKBASE" -offset indent
+.It Vt unsigned long
+.Dv AT_HWCAP ,
+.Dv AT_HWCAP2 ,
+.Dv AT_BASE ,
+.Dv AT_ENTRY ,
+.Dv AT_PHDR ,
+.Dv AT_STACKBASE
+.It Vt int
+.Dv AT_PAGESZ ,
+.Dv AT_PHENT ,
+.Dv AT_PHNUM ,
+.Dv AT_FLAGS ,
+.Dv AT_EUID ,
+.Dv AT_RUID ,
+.Dv AT_EGID ,
+.Dv AT_RGID
+.El
+.Pp
+The
+.Fn getauxval
+function returns the value of the entry
+.Fa type ,
+whatever its size.
+.Pp
+.Dv AT_HWCAP
+and
+.Dv AT_HWCAP2
+hold bit masks of the processor features the process may use.
+Their bits are machine-dependent, with the same layout as on Linux and
+.Fx ;
+.In machine/elf_machdep.h
+names them
+.Po
+for example
+.Dv HWCAP_ATOMICS
+on aarch64
+.Pc .
+A feature is listed only if the processor has it on every CPU in the
+system and the kernel supports its use by processes.
+On x86,
+.Dv AT_HWCAP
+is the
+.Li %edx
+feature word of CPUID leaf 1.
+An entry whose value would be zero is left out of the vector.
+.Sh RETURN VALUES
+The
+.Fn elf_aux_info
+function returns 0 on success, or an error number.
+.Pp
+The
+.Fn getauxval
+function returns the value of the entry; if the vector does not hold
+it, it returns 0 and sets
+.Va errno .
+.Sh ERRORS
+.Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa buflen
+is not the size of the value of
+.Fa type
+.Pq Fn elf_aux_info .
+.It Bq Er ENOENT
+The vector does not hold the entry
+.Fa type ,
+or
+.Fn elf_aux_info
+does not know it.
+.El
+.Sh SEE ALSO
+.Xr execve 2 ,
+.Xr sysconf 3 ,
+.Xr elf 5
+.Sh HISTORY
+The
+.Fn elf_aux_info
+function first appeared in
+.Fx 12.0 ,
+and
+.Fn getauxval
+in the GNU C library 2.16.
+Both appeared in
+.Nx 12.0 .

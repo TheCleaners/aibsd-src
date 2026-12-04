@@ -227,6 +227,24 @@ elf_populate_auxv(struct lwp *l, struct exec_package *pack, char **stackp)
 		a->a_v = kauth_cred_getgid(l->l_cred);
 		a++;
 
+#ifdef __HAVE_CPU_ELF_HWCAP
+		{
+			u_long hwcap = 0, hwcap2 = 0;
+
+			cpu_elf_hwcap(ELFSIZE, &hwcap, &hwcap2);
+			if (hwcap != 0) {
+				a->a_type = AT_HWCAP;
+				a->a_v = hwcap;
+				a++;
+			}
+			if (hwcap2 != 0) {
+				a->a_type = AT_HWCAP2;
+				a->a_v = hwcap2;
+				a++;
+			}
+		}
+#endif
+
 		/* "/" means fexecve(2) could not resolve the pathname */
 		if (path[0] == '/' && path[1] != '\0') {
 			execname = a;

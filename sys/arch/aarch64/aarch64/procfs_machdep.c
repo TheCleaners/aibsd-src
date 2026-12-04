@@ -31,6 +31,7 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_machdep.c,v 1.6 2024/02/07 04:20:26 msaitoh E
 
 #include <sys/param.h>
 #include <sys/cpu.h>
+#include <sys/exec_elf.h>
 #include <sys/systm.h>
 
 #include <miscfs/procfs/procfs.h>
@@ -57,125 +58,43 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_machdep.c,v 1.6 2024/02/07 04:20:26 msaitoh E
 		FORWARD_BUF(l);					\
 	} while (0/*CONSTCOND*/)
 
+/* Names of the AT_HWCAP and AT_HWCAP2 bits, as Linux prints them. */
+static const char * const hwcap_names[] = {
+	"fp", "asimd", "evtstrm", "aes", "pmull", "sha1", "sha2", "crc32",
+	"atomics", "fphp", "asimdhp", "cpuid", "asimdrdm", "jscvt", "fcma",
+	"lrcpc", "dcpop", "sha3", "sm3", "sm4", "asimddp", "sha512", "sve",
+	"asimdfhm", "dit", "uscat", "ilrcpc", "flagm", "ssbs", "sb", "paca",
+	"pacg",
+};
+static const char * const hwcap2_names[] = {
+	"dcpodp", "sve2", "sveaes", "svepmull", "svebitperm", "svesha3",
+	"svesm4", "flagm2", "frint", "svei8mm", "svef32mm", "svef64mm",
+	"svebf16", "i8mm", "bf16", "dgh", "rng", "bti",
+};
+
+/*
+ * The features a process can use, the same words the auxiliary vector
+ * carries, in Linux's order.
+ */
 static int
 procfs_cpuinfo_features(struct cpu_info *ci, char *buf, int buflen)
 {
-	uint64_t isar0, isar1, mmfr2, pfr0, pfr1;
+	u_long hwcap, hwcap2;
 	size_t left, total;
-
-	isar0 = ci->ci_id.ac_aa64isar0;
-	isar1 = ci->ci_id.ac_aa64isar1;
-	mmfr2 = ci->ci_id.ac_aa64mmfr2;
-	pfr0 = ci->ci_id.ac_aa64pfr0;
-	pfr1 = ci->ci_id.ac_aa64pfr1;
+	u_int i;
 
 	left = buflen;
 	total = 0;
 
-	/*
-	 * I don't know if we need to mimic the order of HWCAP in linux
-	 */
+	cpu_elf_hwcap(64, &hwcap, &hwcap2);
 	OUTPUT_BUF("Features\t:");
-#define SO_EQ(reg, mask, val)	(__SHIFTOUT((reg), (mask)) == (val))
-	if (SO_EQ(pfr0, ID_AA64PFR0_EL1_FP, ID_AA64PFR0_EL1_FP_IMPL))
-		OUTPUT_BUF(" fp");
-	if (SO_EQ(pfr0, ID_AA64PFR0_EL1_ADVSIMD, ID_AA64PFR0_EL1_ADV_SIMD_IMPL))
-		OUTPUT_BUF(" asimd");
-	/* notyet: " evtstrm" */
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_AES, ID_AA64ISAR0_EL1_AES_AES))
-		OUTPUT_BUF(" aes");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_AES, ID_AA64ISAR0_EL1_AES_PMUL))
-		OUTPUT_BUF(" pmull");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_SHA1,
-	    ID_AA64ISAR0_EL1_SHA1_SHA1CPMHSU))
-		OUTPUT_BUF(" sha1");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_SHA2,
-	    ID_AA64ISAR0_EL1_SHA2_SHA256HSU))
-		OUTPUT_BUF(" sha2");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_CRC32, ID_AA64ISAR0_EL1_CRC32_CRC32X))
-		OUTPUT_BUF(" crc32");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_ATOMIC, ID_AA64ISAR0_EL1_ATOMIC_SWP))
-		OUTPUT_BUF(" atomics");
-	if (SO_EQ(pfr0, ID_AA64PFR0_EL1_FP, ID_AA64PFR0_EL1_FP_HP))
-		OUTPUT_BUF(" fphp");
-	if (SO_EQ(pfr0, ID_AA64PFR0_EL1_ADVSIMD, ID_AA64PFR0_EL1_ADV_SIMD_HP))
-		OUTPUT_BUF(" asimdhp");
-	/* notyet: " cpuid" */
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_RDM, ID_AA64ISAR0_EL1_RDM_SQRDML))
-		OUTPUT_BUF(" asimdrdm");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_JSCVT,
-	    ID_AA64ISAR1_EL1_JSCVT_SUPPORTED))
-		OUTPUT_BUF(" jscvt");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_FCMA,
-	    ID_AA64ISAR1_EL1_FCMA_SUPPORTED))
-		OUTPUT_BUF(" fcma");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_LRCPC, ID_AA64ISAR1_EL1_LRCPC_PR))
-		OUTPUT_BUF(" lrcpc");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_DPB, ID_AA64ISAR1_EL1_DPB_CVAP))
-		OUTPUT_BUF(" dcpop");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_SHA3, ID_AA64ISAR0_EL1_SHA3_EOR3))
-		OUTPUT_BUF(" sha3");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_SM3, ID_AA64ISAR0_EL1_SM3_SM3))
-		OUTPUT_BUF(" sm3");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_SM4, ID_AA64ISAR0_EL1_SM4_SM4))
-		OUTPUT_BUF(" sm4");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_DP,  ID_AA64ISAR0_EL1_DP_UDOT))
-		OUTPUT_BUF(" asimddp");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_SHA2,
-	    ID_AA64ISAR0_EL1_SHA2_SHA512HSU))
-		OUTPUT_BUF(" sha512");
-	if (SO_EQ(pfr0, ID_AA64PFR0_EL1_SVE, ID_AA64PFR0_EL1_SVE_IMPL))
-		OUTPUT_BUF(" sve");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_FHM, ID_AA64ISAR0_EL1_FHM_FMLAL))
-		OUTPUT_BUF(" asimdfhm");
-	if (SO_EQ(pfr0, ID_AA64PFR0_EL1_DIT, ID_AA64PFR0_EL1_DIT_IMPL))
-		OUTPUT_BUF(" dit");
-	if (SO_EQ(mmfr2, ID_AA64MMFR2_EL1_AT, ID_AA64MMFR2_EL1_AT_16BIT))
-		OUTPUT_BUF(" uscat");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_LRCPC, ID_AA64ISAR1_EL1_LRCPC_PR_UR))
-		OUTPUT_BUF(" ilrcpc");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_TS, ID_AA64ISAR0_EL1_TS_CFINV))
-		OUTPUT_BUF(" flagm");
-	if (SO_EQ(pfr1, ID_AA64PFR1_EL1_SSBS, ID_AA64PFR1_EL1_SSBS_MSR_MRS))
-		OUTPUT_BUF(" ssbs");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_SB, ID_AA64ISAR1_EL1_SB_SUPPORTED))
-		OUTPUT_BUF(" sb");
-#ifdef ARMV83_PAC
-	if (aarch64_pac_enabled)
-		OUTPUT_BUF(" paca pacg");
-#endif
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_DPB, ID_AA64ISAR1_EL1_DPB_CVAP_CVADP))
-		OUTPUT_BUF(" dcpodp");
-	/* notyet: " sve2" */
-	/* notyet: " sveaes" */
-	/* notyet: " svepmull" */
-	/* notyet: " svebitperm" */
-	/* notyet: " svesha3" */
-	/* notyet: " svesm4" */
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_TS, ID_AA64ISAR0_EL1_TS_AXFLAG))
-		OUTPUT_BUF(" flagm2");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_FRINTTS,
-	    ID_AA64ISAR1_EL1_FRINTTS_SUPPORTED))
-		OUTPUT_BUF(" frint");
-	/* notyet: " svei8mm" */
-	/* notyet: " svef32mm" */
-	/* notyet: " svef64mm" */
-	/* notyet: " svebf16" */
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_I8MM,
-	    ID_AA64ISAR1_EL1_I8MM_SUPPORTED))
-		OUTPUT_BUF(" i8mm");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_BF16, ID_AA64ISAR1_EL1_BF16_BFDOT))
-		OUTPUT_BUF(" bf16");
-	if (SO_EQ(isar1, ID_AA64ISAR1_EL1_DGH, ID_AA64ISAR1_EL1_DGH_SUPPORTED))
-		OUTPUT_BUF(" dgh");
-	if (SO_EQ(isar0, ID_AA64ISAR0_EL1_RNDR, ID_AA64ISAR0_EL1_RNDR_RNDRRS))
-		OUTPUT_BUF(" rng");
-#ifdef ARMV85_BTI
-	if (aarch64_bti_enabled)
-		OUTPUT_BUF(" bti");
-#endif
+	for (i = 0; i < __arraycount(hwcap_names); i++)
+		if (hwcap & (1UL << i))
+			OUTPUT_BUF(" %s", hwcap_names[i]);
+	for (i = 0; i < __arraycount(hwcap2_names); i++)
+		if (hwcap2 & (1UL << i))
+			OUTPUT_BUF(" %s", hwcap2_names[i]);
 	OUTPUT_BUF("\n");
-#undef SO_EQ
 
 	return total;
 }
@@ -209,10 +128,14 @@ procfs_getcpuinfstr(char *buf, size_t *lenp)
 		OUTPUT_BUF("\n");
 	}
 
-	/* not enough buffer? */
-	if (total >= *lenp)
+	/*
+	 * Not enough buffer: ask for the output and snprintf's '\0'.
+	 * Otherwise the length of the text alone, which is the file.
+	 */
+	if (total >= *lenp) {
+		*lenp = total + 1;
 		ret = -1;
-
-	*lenp = total + 1;	/* total output + '\0' */
+	} else
+		*lenp = total;
 	return ret;
 }

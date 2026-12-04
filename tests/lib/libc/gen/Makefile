@@ -19,6 +19,7 @@ TESTS_C+=	t_cpuset
 TESTS_C+=	t_ctype
 TESTS_C+=	t_dir
 TESTS_C+=	t_dirfd
+TESTS_C+=	t_elf_aux_info
 TESTS_C+=	t_floatunditf
 TESTS_C+=	t_fmtcheck
 TESTS_C+=	t_fnmatch

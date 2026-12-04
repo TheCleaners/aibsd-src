@@ -107,6 +107,7 @@ typedef __register_t	register_t;
 
 #define	__HAVE_NEW_STYLE_BUS_H
 #define	__HAVE_CPU_DATA_FIRST
+#define	__HAVE_CPU_ELF_HWCAP
 #define	__HAVE_CPU_COUNTER
 #define	__HAVE_CPU_BOOTCONF
 #define	__HAVE_MD_CPU_OFFLINE

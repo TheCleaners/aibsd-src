@@ -1087,6 +1087,9 @@ typedef struct {
 #define AT_ICACHEBSIZE	11	/* Instruction cache block size */
 #define AT_UCACHEBSIZE	12	/* Unified cache block size */
 #define AT_STACKBASE	13	/* Base address of the main thread */
+	/* Numbered as on Linux, whose bit layouts they also follow. */
+#define AT_HWCAP	16	/* Machine-dependent CPU feature bits */
+#define AT_HWCAP2	26	/* More machine-dependent CPU feature bits */
 
 	/* Vendor specific */
 #define AT_MIPS_NOTELF	10	/* XXX a_val != 0 -> MIPS XCOFF executable */
@@ -1477,7 +1480,7 @@ struct netbsd_elfcore_procinfo {
 #define ELF_MAXSHNUM	32768
 #define ELF_MAXNOTESIZE	1024
 
-#define ELF_AUX_ENTRIES 15	/* Max size of aux array passed to loader */
+#define ELF_AUX_ENTRIES 17	/* Max size of aux array passed to loader */
 #define ELF32_NO_ADDR	(~(Elf32_Addr)0) /* Indicates addr. not yet filled in */
 #define ELF32_LINK_ADDR ((Elf32_Addr)-2) /* advises to use link address */
 #define ELF64_NO_ADDR	(~(Elf64_Addr)0) /* Indicates addr. not yet filled in */
@@ -1493,6 +1496,14 @@ struct netbsd_elfcore_procinfo {
 
 #ifndef ELF32_EHDR_FLAGS_OK
 #define ELF32_EHDR_FLAGS_OK(eh) 1
+#endif
+
+#ifdef __HAVE_CPU_ELF_HWCAP
+/*
+ * The AT_HWCAP and AT_HWCAP2 words for a process of the given ELF class
+ * (32 or 64); zero words are left out of the auxiliary vector.
+ */
+void	cpu_elf_hwcap(int, u_long *, u_long *);
 #endif
 
 #ifndef ELF64_EHDR_FLAGS_OK

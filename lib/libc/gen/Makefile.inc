@@ -9,7 +9,7 @@ SRCS+=	_errno.c daemon.c
 .endif
 
 SRCS+=	alarm.c alphasort.c arc4random.c assert.c asysctl.c \
-	basename.c clock.c closedir.c closefrom.c dirfd.c \
+	basename.c clock.c closedir.c closefrom.c dirfd.c elf_aux_info.c \
 	confstr.c ctermid.c ctype_.c \
 	dehumanize_number.c devname.c dirname.c disklabel.c err.c errx.c \
 	errc.c errlist.c errno.c execl.c execle.c execlp.c execv.c execvp.c \
@@ -59,7 +59,7 @@ COPTS.syslog.c = -Wno-format-nonliteral
 
 MAN+=	alarm.3 arc4random.3 basename.3 bsd_signal.3 bswap.3 \
 	clock.3 closefrom.3 confstr.3 \
-	cpuset.3 ctermid.3 ctype.3 daemon.3 devname.3 directory.3 dirname.3 \
+	cpuset.3 ctermid.3 ctype.3 daemon.3 devname.3 directory.3 dirname.3 elf_aux_info.3 \
 	endutent.3 endutxent.3 err.3 exec.3 extattr_copy_file.3 \
 	fmtcheck.3 fmtmsg.3 fnmatch.3 fpclassify.3 fpgetmask.3 \
 	ftok.3 fts.3 ftw.3 \
@@ -98,6 +98,7 @@ MLINKS+=cpuset.3 cpuset_create.3 cpuset.3 cpuset_destroy.3 \
 	cpuset.3 cpuset_zero.3 cpuset.3 cpuset_set.3 cpuset.3 cpuset_clr.3 \
 	cpuset.3 cpuset_isset.3 cpuset.3 cpuset_size.3
 MLINKS+=devname.3 devname_r.3
+MLINKS+=elf_aux_info.3 getauxval.3
 MLINKS+=directory.3 closedir.3 directory.3 dirfd.3 directory.3 opendir.3 \
 	directory.3 readdir.3 directory.3 readdir_r.3 directory.3 \
 	rewinddir.3 directory.3 seekdir.3 directory.3 telldir.3 \
