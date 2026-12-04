@@ -197,7 +197,6 @@ static void radeonfb_pickres(struct radeonfb_display *, uint16_t *,
 static const struct videomode *radeonfb_port_mode(struct radeonfb_softc *, 
     struct radeonfb_port *, int, int);
 
-static int radeonfb_drm_print(void *, const char *);
 
 #ifdef	RADEONFB_DEBUG
 int	radeon_debug = 1;
@@ -1077,16 +1076,6 @@ radeonfb_attach(device_t parent, device_t dev, void *aux)
 	pmf_event_register(dev, PMFE_DISPLAY_BRIGHTNESS_DOWN,
 	    radeonfb_brightness_down, TRUE);
 
-	/*
-	 * if we attach a DRM we need to unmap registers in
-	 * WSDISPLAYIO_MODE_MAPPED, since this keeps us from doing things like
-	 * screen blanking we only do it if needed
-	 */
-	sc->sc_needs_unmap = 
-	    (config_found(dev, aux, radeonfb_drm_print,
-			  CFARGS(.iattr = "drm")) != NULL);
-	DPRINTF(("needs_unmap: %d\n", sc->sc_needs_unmap));
-
 	if (!IS_AVIVO(sc)) {
 		PRINTREG(RADEON_CRTC_EXT_CNTL);
 		PRINTREG(RADEON_CRTC_GEN_CNTL);
@@ -1114,49 +1103,6 @@ error:
 
 	if (sc->sc_memsz)
 		bus_space_unmap(sc->sc_memt, sc->sc_memh, sc->sc_memsz);
-}
-
-static void
-radeonfb_map(struct radeonfb_softc *sc)
-{
-	if (!sc->sc_mapped) {
-		if (bus_space_map(sc->sc_regt, sc->sc_regaddr, sc->sc_regsz, 0,
-		    &sc->sc_regh) != 0) {
-			aprint_error_dev(sc->sc_dev, 
-			    "unable to map registers!\n");
-			return;
-		}
-		if (bus_space_map(sc->sc_memt, sc->sc_memaddr, sc->sc_memsz,
-		    BUS_SPACE_MAP_LINEAR | BUS_SPACE_MAP_PREFETCHABLE,
-		    &sc->sc_memh) != 0) {
-			sc->sc_memsz = 0;
-			aprint_error_dev(sc->sc_dev,
-			    "Unable to map frame buffer\n");
-			return;
-		}
-		sc->sc_mapped = TRUE;
-	}
-}
-
-static void
-radeonfb_unmap(struct radeonfb_softc *sc)
-{
-	if (!sc->sc_needs_unmap)
-		return;
-
-	if (sc->sc_mapped) {
-		bus_space_unmap(sc->sc_regt, sc->sc_regh, sc->sc_regsz);
-		bus_space_unmap(sc->sc_memt, sc->sc_memh, sc->sc_memsz);
-		sc->sc_mapped = FALSE;
-	}
-}
-
-static int
-radeonfb_drm_print(void *aux, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("drm at %s", pnp);
-	return (UNCONF);
 }
 
 int
@@ -1243,10 +1189,6 @@ radeonfb_ioctl(void *v, void *vs,
 	case WSDISPLAYIO_SMODE:
 		if (*(int *)d != dp->rd_wsmode) {
 			dp->rd_wsmode = *(int *)d;
-			if ((dp->rd_wsmode == WSDISPLAYIO_MODE_EMUL) ||
-			    (dp->rd_wsmode == WSDISPLAYIO_MODE_DUMBFB))
-				radeonfb_map(sc);
-
 			if ((dp->rd_wsmode == WSDISPLAYIO_MODE_EMUL) &&
 			    (dp->rd_vd.active)) {
 				radeonfb_engine_init(dp);
@@ -1257,8 +1199,6 @@ radeonfb_ioctl(void *v, void *vs,
 				    dp->rd_virty, dp->rd_bg);
 				vcons_redraw_screen(dp->rd_vd.active);
 			}
-			if (dp->rd_wsmode == WSDISPLAYIO_MODE_MAPPED)
-				radeonfb_unmap(sc);
 		}
 		return 0;
 

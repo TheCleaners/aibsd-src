@@ -182,14 +182,6 @@ MLINKS+=dtviic.4 au8522.4 \
 	dtviic.4 xc5k.4
 
 # DRM devices
-MLINKS+=drm.4 i915drm.4
-MLINKS+=drm.4 mach64drm.4
-MLINKS+=drm.4 mgadrm.4
-MLINKS+=drm.4 r128drm.4
-MLINKS+=drm.4 radeondrm.4
-MLINKS+=drm.4 savagedrm.4
-MLINKS+=drm.4 sisdrm.4
-MLINKS+=drm.4 tdfxdrm.4
 
 MLINKS+=acpiec.4 acpiecdt.4
 MLINKS+=acpivga.4 acpiout.4

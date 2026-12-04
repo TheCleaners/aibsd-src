@@ -353,17 +353,9 @@ SUBDIR+=	compat_linux32
 .endif
 
 .if ${MACHINE_ARCH} == "i386"
-SUBDIR+=	ati_pcigart
 SUBDIR+=	compat_freebsd
-SUBDIR+=	mach64drm
-SUBDIR+=	mgadrm
 SUBDIR+=	nsclpcsio
 SUBDIR+=	padlock
-SUBDIR+=	r128drm
-#SUBDIR+=	radeondrm
-SUBDIR+=	savagedrm
-SUBDIR+=	sisdrm
-SUBDIR+=	tdfxdrm
 SUBDIR+=	viac7temp
 .endif
 
@@ -390,9 +382,7 @@ SUBDIR+=	drmkms_ttm
 
 .if ${MACHINE_ARCH} == "i386" || \
     ${MACHINE_ARCH} == "x86_64"
-SUBDIR+=	drm
 SUBDIR+=	compat_linux
-SUBDIR+=	i915drm
 #SUBDIR+=	i915drmkms	# not yet ported to Linux DRM 7.3
 #
 # ISA modules

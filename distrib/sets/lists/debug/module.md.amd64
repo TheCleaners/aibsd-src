@@ -118,8 +118,8 @@
 ./usr/libdata/debug/@MODULEDIR@/cx24227/cx24227.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/cxdtv				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/cxdtv/cxdtv.kmod.debug			modules-base-kernel	kmod,debug
-./usr/libdata/debug/@MODULEDIR@/drm				modules-base-kernel	kmod,debug
-./usr/libdata/debug/@MODULEDIR@/drm/drm.kmod.debug			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/drm			base-obsolete		obsolete
+./usr/libdata/debug/@MODULEDIR@/drm/drm.kmod.debug	base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/drmkms				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/drmkms/drmkms.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/drmkms_display			modules-base-kernel	kmod,debug
@@ -168,8 +168,8 @@
 ./usr/libdata/debug/@MODULEDIR@/hpet/hpet.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/hpqlb				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/hpqlb/hpqlb.kmod.debug			modules-base-kernel	kmod,debug
-./usr/libdata/debug/@MODULEDIR@/i915drm				modules-base-kernel	kmod,debug
-./usr/libdata/debug/@MODULEDIR@/i915drm/i915drm.kmod.debug		modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/i915drm			base-obsolete		obsolete
+./usr/libdata/debug/@MODULEDIR@/i915drm/i915drm.kmod.debug	base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/i915drmkms			base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/i915drmkms/i915drmkms.kmod.debug	base-obsolete	obsolete
 ./usr/libdata/debug/@MODULEDIR@/ichsmb				modules-base-kernel	kmod,debug

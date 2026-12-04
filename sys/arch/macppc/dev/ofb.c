@@ -116,7 +116,6 @@ static void	ofb_putpalreg(struct ofb_softc *, int, uint8_t, uint8_t,
 static int	ofb_getcmap(struct ofb_softc *, struct wsdisplay_cmap *);
 static int	ofb_putcmap(struct ofb_softc *, struct wsdisplay_cmap *);
 static void	ofb_init_cmap(struct ofb_softc *);
-static int	ofb_drm_print(void *, const char *);
 
 extern const u_char rasops_cmap[768];
 
@@ -218,17 +217,6 @@ ofbattach(device_t parent, device_t self, void *aux)
 
 	config_found(self, &a, wsemuldisplaydevprint,
 	    CFARGS(.iattr = "wsemuldisplaydev"));
-
-	config_found(self, aux, ofb_drm_print,
-	    CFARGS(.iattr = "drm"));
-}
-
-static int
-ofb_drm_print(void *aux, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("direct rendering for %s", pnp);
-	return (UNSUPP);
 }
 
 static void

@@ -52,7 +52,6 @@ static void	genfb_vmbus_attach(device_t, device_t, void *);
 static int	genfb_vmbus_ioctl(void *, void *, u_long, void *, int,
 		    struct lwp *);
 static paddr_t	genfb_vmbus_mmap(void *, void *, off_t, int);
-static int	genfb_vmbus_drm_print(void *, const char *);
 static bool	genfb_vmbus_shutdown(device_t, int);
 
 CFATTACH_DECL_NEW(genfb_vmbus, sizeof(struct genfb_vmbus_softc),
@@ -110,21 +109,7 @@ genfb_vmbus_attach(device_t parent, device_t self, void *aux)
 	ops.genfb_ioctl = genfb_vmbus_ioctl;
 	ops.genfb_mmap = genfb_vmbus_mmap;
 
-	if (genfb_attach(&sc->sc_gen, &ops) != 0)
-		return;
-
-	/* now try to attach a DRM */
-	config_found(self, aux, genfb_vmbus_drm_print,
-	    CFARGS(.iattr = "drm"));
-}
-
-static int
-genfb_vmbus_drm_print(void *aux, const char *pnp)
-{
-
-	if (pnp)
-		aprint_normal("drm at %s", pnp);
-	return UNCONF;
+	genfb_attach(&sc->sc_gen, &ops);
 }
 
 static int

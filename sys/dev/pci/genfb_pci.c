@@ -66,7 +66,6 @@ static int	pci_genfb_ioctl(void *, void *, u_long, void *, int,
 		    struct lwp *);
 static paddr_t	pci_genfb_mmap(void *, void *, off_t, int);
 static int	pci_genfb_borrow(void *, bus_addr_t, bus_space_handle_t *);
-static int	pci_genfb_drm_print(void *, const char *);
 static bool	pci_genfb_shutdown(device_t, int);
 
 CFATTACH_DECL_NEW(genfb_pci, sizeof(struct pci_genfb_softc),
@@ -258,12 +257,7 @@ pci_genfb_attach(device_t parent, device_t self, void *aux)
 	ops.genfb_mmap = pci_genfb_mmap;
 	ops.genfb_borrow = pci_genfb_borrow;
 
-	if (genfb_attach(&sc->sc_gen, &ops) == 0) {
-
-		/* now try to attach a DRM */
-		config_found(self, aux, pci_genfb_drm_print,
-		    CFARGS(.iattr = "drm"));
-	}
+	genfb_attach(&sc->sc_gen, &ops);
 }
 
 /*
@@ -286,14 +280,6 @@ pci_genfb_detach(device_t self, int flags)
 		sc->sc_fbmapped = false;
 	}
 	return 0;
-}
-
-static int
-pci_genfb_drm_print(void *aux, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("drm at %s", pnp);
-	return (UNCONF);
 }
 
 

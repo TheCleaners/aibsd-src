@@ -289,7 +289,6 @@ static int 	mach64_set_cursor(struct mach64_softc *, struct wsdisplay_cursor *);
 static int 	mach64_set_curpos(struct mach64_softc *, struct wsdisplay_curpos *);
 
 static void	machfb_blank(struct mach64_softc *, int);
-static int	machfb_drm_print(void *, const char *);
 
 static struct wsscreen_descr mach64_defaultscreen = {
 	"default",
@@ -837,16 +836,6 @@ mach64_attach(device_t parent, device_t self, void *aux)
 		regw(sc, BUS_CNTL, reg);
 	}
 #endif
-	config_found(self, aux, machfb_drm_print,
-	    CFARGS(.iattr = "drm"));
-}
-
-static int
-machfb_drm_print(void *aux, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("direct rendering for %s", pnp);
-	return (UNSUPP);
 }
 
 static void

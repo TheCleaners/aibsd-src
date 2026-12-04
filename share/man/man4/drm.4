@@ -49,11 +49,9 @@ processing unit
 .Pq Tn GPU .
 .Pp
 .Nm
-drivers come in two generations:
-.Bl -tag -width No
-.It Kernel mode-setting Pq Tn KMS
-Modern drivers that query and control display configuration in the
-kernel via
+drivers do kernel mode-setting
+.Pq Tn KMS :
+they query and control display configuration in the kernel via
 .Xr ioctl 2
 commands exposed to userland.
 .Pp
@@ -70,25 +68,12 @@ drivers provided as modules must generally be loaded by the bootloader,
 configured in
 .Xr boot.cfg 8 ,
 and cannot be loaded dynamically.
-.It User mode-setting Pq Tn UMS
-Legacy drivers that rely on userland support code that accesses device
-registers in the
-.Xr X 7
-server to query and control display configuration.
-The kernel may be unable to recover if the display server crashes, or
-the device is suspended or resumed.
 .Pp
-The kernel driver and
-.Pa /dev/dri/card*
-interfaces only manage buffers mapped in the
-.Tn GPU
-address space.
-Display configuration from userland requires the
-.Dv INSECURE
-option
-.Pq see Xr options 4
-to allow userland access to device registers.
-.El
+The user mode-setting
+.Pq Tn UMS
+drivers of the first generation
+.Pq Nm i915drm , mach64drm , mgadrm , r128drm , radeondrm , savagedrm , sisdrm , tdfxdrm , vboxdrm
+have been removed.
 .Pp
 The
 .Nm

@@ -133,7 +133,6 @@ static struct vcons_screen voodoofb_console_screen;
 static int	voodoofb_match(device_t, cfdata_t, void *);
 static void	voodoofb_attach(device_t, device_t, void *);
 
-static int	voodoofb_drm_print(void *, const char *);
 static int	voodoofb_drm_unmap(struct voodoofb_softc *);
 static int	voodoofb_drm_map(struct voodoofb_softc *);
 
@@ -547,17 +546,6 @@ voodoofb_attach(device_t parent, device_t self, void *aux)
 
 	config_found(self, &aa, wsemuldisplaydevprint,
 	    CFARGS(.iattr = "wsemuldisplaydev"));
-	config_found(self, aux, voodoofb_drm_print,
-	    CFARGS(.iattr = "drm"));
-}
-
-static int
-voodoofb_drm_print(void *opaque, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("drm at %s", pnp);
-
-	return UNCONF;
 }
 
 static int

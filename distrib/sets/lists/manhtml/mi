@@ -1282,7 +1282,7 @@
 ./usr/share/man/html4/i386/vald.html		man-obsolete		obsolete
 ./usr/share/man/html4/i386/vesafb.html		man-obsolete		obsolete
 ./usr/share/man/html4/i386/viac7temp.html	man-obsolete		obsolete
-./usr/share/man/html4/i915drm.html		man-sys-htmlman		html
+./usr/share/man/html4/i915drm.html		man-obsolete		obsolete
 ./usr/share/man/html4/iavc.html			man-obsolete		obsolete
 ./usr/share/man/html4/iavf.html			man-sys-htmlman		html
 ./usr/share/man/html4/ibmcd.html		man-sys-htmlman		html
@@ -1414,7 +1414,7 @@
 ./usr/share/man/html4/mac68k/obio.html		man-sys-htmlman		html
 ./usr/share/man/html4/mac68k/pbbat.html		man-sys-htmlman		html
 ./usr/share/man/html4/mac68k/zsc.html		man-sys-htmlman		html
-./usr/share/man/html4/mach64drm.html		man-sys-htmlman		html
+./usr/share/man/html4/mach64drm.html		man-obsolete		obsolete
 ./usr/share/man/html4/machfb.html		man-sys-htmlman		html
 ./usr/share/man/html4/macppc/autoconf.html	man-sys-htmlman		html
 ./usr/share/man/html4/macppc/awacs.html		man-sys-htmlman		html
@@ -1445,7 +1445,7 @@
 ./usr/share/man/html4/mfb.html			man-sys-htmlman		html
 ./usr/share/man/html4/mfi.html			man-sys-htmlman		html
 ./usr/share/man/html4/mfii.html			man-sys-htmlman		html
-./usr/share/man/html4/mgadrm.html		man-sys-htmlman		html
+./usr/share/man/html4/mgadrm.html		man-obsolete		obsolete
 ./usr/share/man/html4/mhzc.html			man-sys-htmlman		html
 ./usr/share/man/html4/micphy.html		man-sys-htmlman		html
 ./usr/share/man/html4/midi.html			man-sys-htmlman		html
@@ -1600,9 +1600,9 @@
 ./usr/share/man/html4/qec.html			man-sys-htmlman		html
 ./usr/share/man/html4/qemufwcfg.html		man-sys-htmlman		html
 ./usr/share/man/html4/qsphy.html		man-sys-htmlman		html
-./usr/share/man/html4/r128drm.html		man-sys-htmlman		html
+./usr/share/man/html4/r128drm.html		man-obsolete		obsolete
 ./usr/share/man/html4/r128fb.html		man-sys-htmlman		html
-./usr/share/man/html4/radeondrm.html		man-sys-htmlman		html
+./usr/share/man/html4/radeondrm.html		man-obsolete		obsolete
 ./usr/share/man/html4/radeonfb.html		man-sys-htmlman		html
 ./usr/share/man/html4/radio.html		man-sys-htmlman		html
 ./usr/share/man/html4/raid.html			man-sys-htmlman		html
@@ -1634,7 +1634,7 @@
 ./usr/share/man/html4/sandpoint/nhpow.html	man-sys-htmlman		html
 ./usr/share/man/html4/sandpoint/satmgr.html	man-sys-htmlman		html
 ./usr/share/man/html4/satalink.html		man-sys-htmlman		html
-./usr/share/man/html4/savagedrm.html		man-sys-htmlman		html
+./usr/share/man/html4/savagedrm.html		man-obsolete		obsolete
 ./usr/share/man/html4/sb.html			man-sys-htmlman		html
 ./usr/share/man/html4/sbp.html			man-sys-htmlman		html
 ./usr/share/man/html4/sbt.html			man-sys-htmlman		html
@@ -1694,7 +1694,7 @@
 ./usr/share/man/html4/siisata.html		man-sys-htmlman		html
 ./usr/share/man/html4/siop.html			man-sys-htmlman		html
 ./usr/share/man/html4/sip.html			man-sys-htmlman		html
-./usr/share/man/html4/sisdrm.html		man-sys-htmlman		html
+./usr/share/man/html4/sisdrm.html		man-obsolete		obsolete
 ./usr/share/man/html4/siside.html		man-sys-htmlman		html
 ./usr/share/man/html4/sk.html			man-sys-htmlman		html
 ./usr/share/man/html4/skc.html			man-sys-htmlman		html
@@ -1818,7 +1818,7 @@
 ./usr/share/man/html4/tcom.html			man-sys-htmlman		html
 ./usr/share/man/html4/tcp.html			man-sys-htmlman		html
 ./usr/share/man/html4/tcu.html			man-sys-htmlman		html
-./usr/share/man/html4/tdfxdrm.html		man-sys-htmlman		html
+./usr/share/man/html4/tdfxdrm.html		man-obsolete		obsolete
 ./usr/share/man/html4/tdvfb.html		man-sys-htmlman		html
 ./usr/share/man/html4/tea5767radio.html		man-sys-htmlman		html
 ./usr/share/man/html4/termios.html		man-sys-htmlman		html

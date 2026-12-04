@@ -88,12 +88,11 @@ struct vga_pci_softc {
 
 static int	vga_pci_match(device_t, cfdata_t, void *);
 static void	vga_pci_attach(device_t, device_t, void *);
-static int	vga_pci_rescan(device_t, const char *, const int *);
 static int	vga_pci_lookup_quirks(struct pci_attach_args *);
 static bool	vga_pci_resume(device_t dv, const pmf_qual_t *);
 
 CFATTACH_DECL2_NEW(vga_pci, sizeof(struct vga_pci_softc),
-    vga_pci_match, vga_pci_attach, NULL, NULL, vga_pci_rescan, NULL);
+    vga_pci_match, vga_pci_attach, NULL, NULL, NULL, NULL);
 
 static int	vga_pci_ioctl(void *, u_long, void *, int, struct lwp *);
 static paddr_t	vga_pci_mmap(void *, off_t, int);
@@ -259,19 +258,6 @@ vga_pci_attach(device_t parent, device_t self, void *aux)
 	 */
 	if (!pmf_device_register(self, NULL, vga_pci_resume))
 		aprint_error_dev(self, "couldn't establish power handler\n");
-	config_found(self, aux, vga_drm_print,
-	    CFARGS(.iattr = "drm"));
-}
-
-static int
-vga_pci_rescan(device_t self, const char *ifattr, const int *locators)
-{
-	struct vga_pci_softc *psc = device_private(self);
-
-	config_found(self, &psc->sc_paa, vga_drm_print,
-	    CFARGS(.iattr = "drm"));
-
-	return 0;
 }
 
 static bool
@@ -299,14 +285,6 @@ vga_pci_cnattach(bus_space_tag_t iot, bus_space_tag_t memt,
 {
 
 	return (vga_cnattach(iot, memt, WSDISPLAY_TYPE_PCIVGA, 0));
-}
-
-int
-vga_drm_print(void *aux, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("drm at %s", pnp);
-	return (UNCONF);
 }
 
 

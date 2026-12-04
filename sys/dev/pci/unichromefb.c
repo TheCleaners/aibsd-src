@@ -124,7 +124,6 @@ struct unichromefb_softc {
 static int unichromefb_match(device_t, cfdata_t, void *);
 static void unichromefb_attach(device_t, device_t, void *);
 
-static int unichromefb_drm_print(void *, const char *);
 static int unichromefb_drm_unmap(struct unichromefb_softc *);
 static int unichromefb_drm_map(struct unichromefb_softc *);
 
@@ -353,19 +352,7 @@ unichromefb_attach(device_t parent, device_t self, void *opaque)
 	config_found(self, &aa, wsemuldisplaydevprint,
 	    CFARGS(.iattr = "wsemuldisplaydev"));
 
-	config_found(self, opaque, unichromefb_drm_print,
-	    CFARGS(.iattr = "drm"));
-
 	return;
-}
-
-static int
-unichromefb_drm_print(void *opaque, const char *pnp)
-{
-	if (pnp)
-		aprint_normal("drm at %s", pnp);
-
-	return UNCONF;
 }
 
 static int

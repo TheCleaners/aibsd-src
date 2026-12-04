@@ -1434,7 +1434,7 @@
 ./usr/share/man/cat4/i4brbch.0			man-obsolete		obsolete
 ./usr/share/man/cat4/i4btel.0			man-obsolete		obsolete
 ./usr/share/man/cat4/i4btrc.0			man-obsolete		obsolete
-./usr/share/man/cat4/i915drm.0			man-sys-catman		.cat
+./usr/share/man/cat4/i915drm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/iavc.0			man-obsolete		obsolete
 ./usr/share/man/cat4/iavf.0			man-sys-catman		.cat
 ./usr/share/man/cat4/ibmcd.0			man-sys-catman		.cat
@@ -1573,7 +1573,7 @@
 ./usr/share/man/cat4/mac68k/pbbat.0		man-sys-catman		.cat
 ./usr/share/man/cat4/mac68k/sn.0		man-obsolete		obsolete
 ./usr/share/man/cat4/mac68k/zsc.0		man-sys-catman		.cat
-./usr/share/man/cat4/mach64drm.0		man-sys-catman		.cat
+./usr/share/man/cat4/mach64drm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/machfb.0			man-sys-catman		.cat
 ./usr/share/man/cat4/macppc/autoconf.0		man-sys-catman		.cat
 ./usr/share/man/cat4/macppc/awacs.0		man-sys-catman		.cat
@@ -1605,7 +1605,7 @@
 ./usr/share/man/cat4/mfb.0			man-sys-catman		.cat
 ./usr/share/man/cat4/mfi.0			man-sys-catman		.cat
 ./usr/share/man/cat4/mfii.0			man-sys-catman		.cat
-./usr/share/man/cat4/mgadrm.0			man-sys-catman		.cat
+./usr/share/man/cat4/mgadrm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/mhzc.0			man-sys-catman		.cat
 ./usr/share/man/cat4/micphy.0			man-sys-catman		.cat
 ./usr/share/man/cat4/midi.0			man-sys-catman		.cat
@@ -1786,9 +1786,9 @@
 ./usr/share/man/cat4/qec.0			man-sys-catman		.cat
 ./usr/share/man/cat4/qemufwcfg.0		man-sys-catman		.cat
 ./usr/share/man/cat4/qsphy.0			man-sys-catman		.cat
-./usr/share/man/cat4/r128drm.0			man-sys-catman		.cat
+./usr/share/man/cat4/r128drm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/r128fb.0			man-sys-catman		.cat
-./usr/share/man/cat4/radeondrm.0		man-sys-catman		.cat
+./usr/share/man/cat4/radeondrm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/radeonfb.0			man-sys-catman		.cat
 ./usr/share/man/cat4/radio.0			man-sys-catman		.cat
 ./usr/share/man/cat4/raid.0			man-sys-catman		.cat
@@ -1822,7 +1822,7 @@
 ./usr/share/man/cat4/sandpoint/nhpow.0		man-sys-catman		.cat
 ./usr/share/man/cat4/sandpoint/satmgr.0		man-sys-catman		.cat
 ./usr/share/man/cat4/satalink.0			man-sys-catman		.cat
-./usr/share/man/cat4/savagedrm.0		man-sys-catman		.cat
+./usr/share/man/cat4/savagedrm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/sb.0			man-sys-catman		.cat
 ./usr/share/man/cat4/sbp.0			man-sys-catman		.cat
 ./usr/share/man/cat4/sbt.0			man-sys-catman		.cat
@@ -1882,7 +1882,7 @@
 ./usr/share/man/cat4/siisata.0			man-sys-catman		.cat
 ./usr/share/man/cat4/siop.0			man-sys-catman		.cat
 ./usr/share/man/cat4/sip.0			man-sys-catman		.cat
-./usr/share/man/cat4/sisdrm.0			man-sys-catman		.cat
+./usr/share/man/cat4/sisdrm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/siside.0			man-sys-catman		.cat
 ./usr/share/man/cat4/sk.0			man-sys-catman		.cat
 ./usr/share/man/cat4/skc.0			man-sys-catman		.cat
@@ -2013,7 +2013,7 @@
 ./usr/share/man/cat4/tcom.0			man-sys-catman		.cat
 ./usr/share/man/cat4/tcp.0			man-sys-catman		.cat
 ./usr/share/man/cat4/tcu.0			man-sys-catman		.cat
-./usr/share/man/cat4/tdfxdrm.0			man-sys-catman		.cat
+./usr/share/man/cat4/tdfxdrm.0			man-obsolete		obsolete
 ./usr/share/man/cat4/tdvfb.0			man-sys-catman		.cat
 ./usr/share/man/cat4/tea5767radio.0		man-sys-catman		.cat
 ./usr/share/man/cat4/termios.0			man-sys-catman		.cat
@@ -5044,7 +5044,7 @@
 ./usr/share/man/man4/i4brbch.4			man-obsolete		obsolete
 ./usr/share/man/man4/i4btel.4			man-obsolete		obsolete
 ./usr/share/man/man4/i4btrc.4			man-obsolete		obsolete
-./usr/share/man/man4/i915drm.4			man-sys-man		.man
+./usr/share/man/man4/i915drm.4			man-obsolete		obsolete
 ./usr/share/man/man4/iavc.4			man-obsolete		obsolete
 ./usr/share/man/man4/iavf.4			man-sys-man		.man
 ./usr/share/man/man4/ibmcd.4			man-sys-man		.man
@@ -5184,7 +5184,7 @@
 ./usr/share/man/man4/mac68k/pbbat.4		man-sys-man		.man
 ./usr/share/man/man4/mac68k/sn.4		man-obsolete		obsolete
 ./usr/share/man/man4/mac68k/zsc.4		man-sys-man		.man
-./usr/share/man/man4/mach64drm.4		man-sys-man		.man
+./usr/share/man/man4/mach64drm.4			man-obsolete		obsolete
 ./usr/share/man/man4/machfb.4			man-sys-man		.man
 ./usr/share/man/man4/macppc/autoconf.4		man-sys-man		.man
 ./usr/share/man/man4/macppc/awacs.4		man-sys-man		.man
@@ -5216,7 +5216,7 @@
 ./usr/share/man/man4/mfb.4			man-sys-man		.man
 ./usr/share/man/man4/mfi.4			man-sys-man		.man
 ./usr/share/man/man4/mfii.4			man-sys-man		.man
-./usr/share/man/man4/mgadrm.4			man-sys-man		.man
+./usr/share/man/man4/mgadrm.4			man-obsolete		obsolete
 ./usr/share/man/man4/mhzc.4			man-sys-man		.man
 ./usr/share/man/man4/micphy.4			man-sys-man		.man
 ./usr/share/man/man4/midi.4			man-sys-man		.man
@@ -5397,9 +5397,9 @@
 ./usr/share/man/man4/qec.4			man-sys-man		.man
 ./usr/share/man/man4/qemufwcfg.4		man-sys-man		.man
 ./usr/share/man/man4/qsphy.4			man-sys-man		.man
-./usr/share/man/man4/r128drm.4			man-sys-man		.man
+./usr/share/man/man4/r128drm.4			man-obsolete		obsolete
 ./usr/share/man/man4/r128fb.4			man-sys-man		.man
-./usr/share/man/man4/radeondrm.4		man-sys-man		.man
+./usr/share/man/man4/radeondrm.4			man-obsolete		obsolete
 ./usr/share/man/man4/radeonfb.4			man-sys-man		.man
 ./usr/share/man/man4/radio.4			man-sys-man		.man
 ./usr/share/man/man4/raid.4			man-sys-man		.man
@@ -5433,7 +5433,7 @@
 ./usr/share/man/man4/sandpoint/nhpow.4		man-sys-man		.man
 ./usr/share/man/man4/sandpoint/satmgr.4		man-sys-man		.man
 ./usr/share/man/man4/satalink.4			man-sys-man		.man
-./usr/share/man/man4/savagedrm.4		man-sys-man		.man
+./usr/share/man/man4/savagedrm.4			man-obsolete		obsolete
 ./usr/share/man/man4/sb.4			man-sys-man		.man
 ./usr/share/man/man4/sbp.4			man-sys-man		.man
 ./usr/share/man/man4/sbt.4			man-sys-man		.man
@@ -5493,7 +5493,7 @@
 ./usr/share/man/man4/siisata.4			man-sys-man		.man
 ./usr/share/man/man4/siop.4			man-sys-man		.man
 ./usr/share/man/man4/sip.4			man-sys-man		.man
-./usr/share/man/man4/sisdrm.4			man-sys-man		.man
+./usr/share/man/man4/sisdrm.4			man-obsolete		obsolete
 ./usr/share/man/man4/siside.4			man-sys-man		.man
 ./usr/share/man/man4/sk.4			man-sys-man		.man
 ./usr/share/man/man4/skc.4			man-sys-man		.man
@@ -5624,7 +5624,7 @@
 ./usr/share/man/man4/tcom.4			man-sys-man		.man
 ./usr/share/man/man4/tcp.4			man-sys-man		.man
 ./usr/share/man/man4/tcu.4			man-sys-man		.man
-./usr/share/man/man4/tdfxdrm.4			man-sys-man		.man
+./usr/share/man/man4/tdfxdrm.4			man-obsolete		obsolete
 ./usr/share/man/man4/tdvfb.4			man-sys-man		.man
 ./usr/share/man/man4/tea5767radio.4		man-sys-man		.man
 ./usr/share/man/man4/termios.4			man-sys-man		.man

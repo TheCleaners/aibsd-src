@@ -1232,10 +1232,6 @@ file	dev/ic/apple_smc_temp.c		applesmctemp
 #attach	applesmcaccel at applesmcbus with apple_smc_accel
 #file	dev/ic/apple_smc_accel.c	applesmcaccel
 
-# DRM - Direct Rendering Infrastructure: dev/drm
-define drm {}
-include "external/bsd/drm/conf/files.drm"
-include "dev/drm/files.drm"
 
 # Linux API support
 include "external/bsd/common/conf/files.linux"
@@ -1272,7 +1268,7 @@ defparam opt_vga.h		VGA_CONSOLE_SCREENTYPE
 defflag opt_vga.h 		VGA_CONSOLE_ATI_BROKEN_FONTSEL
 defflag opt_vga.h		VGA_RASTERCONSOLE
 defflag opt_vga.h		VGA_RESET
-device	vga: displaydev, wsemuldisplaydev, pcdisplayops, drm
+device	vga: displaydev, wsemuldisplaydev, pcdisplayops
 file	dev/ic/vga.c		vga & !vga_rasterconsole	needs-flag
 file	dev/ic/vga_raster.c	vga_rasterconsole		needs-flag
 file	dev/ic/vga_subr.c	vga | vga_rasterconsole

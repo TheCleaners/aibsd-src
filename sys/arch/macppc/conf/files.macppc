@@ -128,7 +128,7 @@ device ibmcpc: pcibus, pic_openpic, ipi_openpic, pic_u3_ht
 attach ibmcpc at mainbus
 file arch/macppc/pci/u3.c			ibmcpc
 
-device ofb: wsemuldisplaydev, rasops8, vcons, drm
+device ofb: wsemuldisplaydev, rasops8, vcons
 attach ofb at pci
 file arch/macppc/dev/ofb.c			ofb needs-flag
 
