@@ -846,7 +846,7 @@
 #define HAVE_SCALBNL 1
 
 /* Define to 1 if you have the `secure_getenv' function. */
-/* #undef HAVE_SECURE_GETENV */
+#define HAVE_SECURE_GETENV 1
 
 /* Define to 1 if you have the `setmode' function. */
 #define HAVE_SETMODE 1
