@@ -102,6 +102,16 @@ ATF_TC_BODY(hwcap, tc)
 	errno = 0;
 	ATF_CHECK_EQ(getauxval(AT_HWCAP), hwcap);
 	ATF_CHECK_EQ(errno, 0);
+
+	/* AT_HWCAP2 is there whenever AT_HWCAP is, even when zero. */
+	unsigned long hwcap2 = ~0UL;
+	ATF_CHECK_EQ(elf_aux_info(AT_HWCAP2, &hwcap2, sizeof(hwcap2)), 0);
+#if defined(__x86_64__) || defined(__i386__)
+	ATF_CHECK_EQ(hwcap2, 0);
+#endif
+	errno = 0;
+	ATF_CHECK_EQ(getauxval(AT_HWCAP2), hwcap2);
+	ATF_CHECK_EQ(errno, 0);
 }
 
 ATF_TC(ids);

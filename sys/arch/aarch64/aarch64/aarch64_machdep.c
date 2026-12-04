@@ -133,7 +133,8 @@ bti_init(void)
 
 	reg = reg_id_aa64pfr1_el1_read();
 
-	if (reg >= ID_AA64PFR1_EL1_BT_SUPPORTED) {
+	if (__SHIFTOUT(reg, ID_AA64PFR1_EL1_BT) >=
+	    ID_AA64PFR1_EL1_BT_SUPPORTED) {
 		pmap_attr_gp = LX_BLKPAG_GP;
 		aarch64_bti_enabled = 1;
 	}

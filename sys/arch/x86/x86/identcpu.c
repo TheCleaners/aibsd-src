@@ -1284,10 +1284,11 @@ identify_hypervisor(void)
  * bits.  Programs on x86 mostly ask CPUID themselves; this serves those
  * that use getauxval(AT_HWCAP) or elf_aux_info() on every architecture.
  */
-void
+bool
 cpu_elf_hwcap(int elfsize, u_long *hwcap, u_long *hwcap2)
 {
 
 	*hwcap = cpu_feature[0];
 	*hwcap2 = 0;
+	return true;
 }

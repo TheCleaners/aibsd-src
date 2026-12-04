@@ -1501,9 +1501,11 @@ struct netbsd_elfcore_procinfo {
 #ifdef __HAVE_CPU_ELF_HWCAP
 /*
  * The AT_HWCAP and AT_HWCAP2 words for a process of the given ELF class
- * (32 or 64); zero words are left out of the auxiliary vector.
+ * (32 or 64).  Returns false if the port defines no words for that
+ * class; then the auxiliary vector has neither entry.  Otherwise both
+ * entries are there, zero or not, as on Linux and FreeBSD.
  */
-void	cpu_elf_hwcap(int, u_long *, u_long *);
+bool	cpu_elf_hwcap(int, u_long *, u_long *);
 #endif
 
 #ifndef ELF64_EHDR_FLAGS_OK

@@ -231,13 +231,10 @@ elf_populate_auxv(struct lwp *l, struct exec_package *pack, char **stackp)
 		{
 			u_long hwcap = 0, hwcap2 = 0;
 
-			cpu_elf_hwcap(ELFSIZE, &hwcap, &hwcap2);
-			if (hwcap != 0) {
+			if (cpu_elf_hwcap(ELFSIZE, &hwcap, &hwcap2)) {
 				a->a_type = AT_HWCAP;
 				a->a_v = hwcap;
 				a++;
-			}
-			if (hwcap2 != 0) {
 				a->a_type = AT_HWCAP2;
 				a->a_v = hwcap2;
 				a++;

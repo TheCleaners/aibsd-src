@@ -907,9 +907,16 @@ aarch64_cpu_hwcap(const struct aarch64_sysctl_cpu_id *id, u_long *hwcapp,
 	if (F(pfr1, ID_AA64PFR1_EL1_SSBS) >= ID_AA64PFR1_EL1_SSBS_MSR_MRS)
 		hwcap |= HWCAP_SSBS;
 
-	/* Each process gets its own keys when the kernel enabled PAC. */
+	/*
+	 * Each process gets its own keys when the kernel enabled PAC.  The
+	 * kernel enables it for either kind of authentication, so each word
+	 * also needs its own kind on this CPU: address authentication for
+	 * PACA (autia, retaa), generic for PACG (pacga).
+	 */
 	if (aarch64_pac_enabled) {
-		hwcap |= HWCAP_PACA;
+		if (F(isar1, ID_AA64ISAR1_EL1_APA) != 0 ||
+		    F(isar1, ID_AA64ISAR1_EL1_API) != 0)
+			hwcap |= HWCAP_PACA;
 		if (F(isar1, ID_AA64ISAR1_EL1_GPA) != 0 ||
 		    F(isar1, ID_AA64ISAR1_EL1_GPI) != 0)
 			hwcap |= HWCAP_PACG;
@@ -960,14 +967,15 @@ aarch64_hwcap_all(u_long *hwcapp, u_long *hwcap2p)
 	*hwcap2p = hwcap2;
 }
 
-void
+bool
 cpu_elf_hwcap(int elfsize, u_long *hwcapp, u_long *hwcap2p)
 {
 
 	/* 32-bit processes use the AArch32 layout; none given yet. */
 	if (elfsize != 64) {
 		*hwcapp = *hwcap2p = 0;
-		return;
+		return false;
 	}
 	aarch64_hwcap_all(hwcapp, hwcap2p);
+	return true;
 }

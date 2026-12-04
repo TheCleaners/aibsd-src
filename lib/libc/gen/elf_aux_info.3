@@ -103,7 +103,9 @@ On x86,
 is the
 .Li %edx
 feature word of CPUID leaf 1.
-An entry whose value would be zero is left out of the vector.
+Where the kernel defines these words for a process, both entries are
+present, even when zero; where it defines none (so far 32-bit processes
+on aarch64), both are absent.
 .Sh RETURN VALUES
 The
 .Fn elf_aux_info
