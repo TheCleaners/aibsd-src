@@ -59,6 +59,7 @@
 
 #include <linux/types.h>
 #include <linux/printk.h>
+#include <linux/slab.h>
 #include <linux/uuid.h>
 
 typedef ACPI_HANDLE acpi_handle;
@@ -229,14 +230,6 @@ LINUX_ACPI_SAME(ACPI_TABLE_FADT, struct linux_acpi_table_fadt, Flags, flags);
  * ACPICA does not write them).
  */
 static inline acpi_status
-acpi_evaluate_object(acpi_handle handle, const char *pathname,
-    struct acpi_object_list *args, struct acpi_buffer *ret)
-{
-	return AcpiEvaluateObject(handle, __UNCONST(pathname),
-	    (ACPI_OBJECT_LIST *)args, (ACPI_BUFFER *)ret);
-}
-
-static inline acpi_status
 acpi_get_name(acpi_handle handle, uint32_t nametype, struct acpi_buffer *ret)
 {
 	return AcpiGetName(handle, nametype, (ACPI_BUFFER *)ret);
@@ -279,6 +272,16 @@ acpi_format_exception(acpi_status status)
 #define	acpi_handle_debug(h, fmt, ...)					      \
 	do { (void)(h); pr_debug(fmt, ##__VA_ARGS__); } while (0)
 
+/*
+ * On Linux, ACPICA allocates with kmalloc, so drivers free the results
+ * of ACPI methods with kfree or ACPI_FREE, as it suits them.  Here
+ * ACPICA allocates with malloc(9): the calls below hand Linux code a
+ * kmalloc copy instead, and ACPI_FREE is kfree, as on Linux.
+ */
+#undef	ACPI_FREE
+#define	ACPI_FREE(p)		kfree(p)
+
+#define	acpi_evaluate_object	linux_acpi_evaluate_object
 #define	acpi_evaluate_dsm	linux_acpi_evaluate_dsm
 #define	acpi_evaluate_dsm_typed	linux_acpi_evaluate_dsm_typed
 #define	acpi_check_dsm		linux_acpi_check_dsm
@@ -291,6 +294,8 @@ acpi_format_exception(acpi_status status)
 	.package.elements = (eles)					      \
 }
 
+acpi_status acpi_evaluate_object(acpi_handle, const char *,
+    struct acpi_object_list *, struct acpi_buffer *);
 union acpi_object *acpi_evaluate_dsm(acpi_handle, const guid_t *,
     uint64_t, uint64_t, union acpi_object *);
 union acpi_object *acpi_evaluate_dsm_typed(acpi_handle, const guid_t *,

@@ -47,6 +47,76 @@ __KERNEL_RCSID(0, "$NetBSD: linux_acpi.c,v 1.2 2022/02/28 17:15:30 riastradh Exp
 #define	_COMPONENT	ACPI_BUS_COMPONENT
 ACPI_MODULE_NAME("linux_acpi")
 
+/*
+ * Point the pointers of an ACPI object, which ACPICA built in one
+ * buffer at old, into the copy of that buffer at new.  Pointers out of
+ * the buffer (references to namespace nodes) stay.
+ */
+static void
+linux_acpi_relocate(ACPI_OBJECT *obj, const char *old, char *new, size_t len)
+{
+	void **pp;
+	UINT32 i;
+
+	switch (obj->Type) {
+	case ACPI_TYPE_STRING:
+		pp = (void **)&obj->String.Pointer;
+		break;
+	case ACPI_TYPE_BUFFER:
+		pp = (void **)&obj->Buffer.Pointer;
+		break;
+	case ACPI_TYPE_PACKAGE:
+		pp = (void **)&obj->Package.Elements;
+		break;
+	default:
+		return;
+	}
+	if (*pp != NULL && (const char *)*pp >= old &&
+	    (const char *)*pp < old + len)
+		*pp = new + ((const char *)*pp - old);
+	if (obj->Type == ACPI_TYPE_PACKAGE && obj->Package.Elements != NULL)
+		for (i = 0; i < obj->Package.Count; i++)
+			linux_acpi_relocate(&obj->Package.Elements[i], old, new,
+			    len);
+}
+
+/*
+ * Move a result that ACPICA allocated into a kmalloc buffer, which
+ * Linux code frees with kfree.
+ */
+static void *
+linux_acpi_to_kmalloc(ACPI_BUFFER *buf)
+{
+	char *copy;
+
+	copy = kmalloc(buf->Length, GFP_KERNEL);
+	if (copy != NULL) {
+		memcpy(copy, buf->Pointer, buf->Length);
+		linux_acpi_relocate((ACPI_OBJECT *)copy, buf->Pointer, copy,
+		    buf->Length);
+	}
+	AcpiOsFree(buf->Pointer);
+	buf->Pointer = copy;
+	return copy;
+}
+
+acpi_status
+acpi_evaluate_object(acpi_handle handle, const char *pathname,
+    struct acpi_object_list *args, struct acpi_buffer *ret)
+{
+	ACPI_BUFFER *buf = (ACPI_BUFFER *)ret;
+	ACPI_STATUS rv;
+	bool alloc;
+
+	alloc = buf != NULL && buf->Length == ACPI_ALLOCATE_BUFFER;
+	rv = AcpiEvaluateObject(handle, __UNCONST(pathname),
+	    (ACPI_OBJECT_LIST *)args, buf);
+	if (ACPI_SUCCESS(rv) && alloc && buf->Pointer != NULL &&
+	    linux_acpi_to_kmalloc(buf) == NULL)
+		rv = AE_NO_MEMORY;
+	return rv;
+}
+
 union acpi_object *
 acpi_evaluate_dsm(acpi_handle handle, const guid_t *uuid, u64 rev, u64 func,
     union acpi_object *argv4)
@@ -77,11 +147,11 @@ acpi_evaluate_dsm(acpi_handle handle, const guid_t *uuid, u64 rev, u64 func,
 	}
 
 	buf.Pointer = NULL;
-	buf.Length = ACPI_ALLOCATE_LOCAL_BUFFER;
+	buf.Length = ACPI_ALLOCATE_BUFFER;
 
 	rv = AcpiEvaluateObject(handle, __UNCONST("_DSM"), &arg, &buf);
-	if (ACPI_SUCCESS(rv))
-		return (union acpi_object *)buf.Pointer;
+	if (ACPI_SUCCESS(rv) && buf.Pointer != NULL)
+		return linux_acpi_to_kmalloc(&buf);
 	return NULL;
 }
 
