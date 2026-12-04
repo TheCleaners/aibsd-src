@@ -69,6 +69,8 @@ __KERNEL_RCSID(0, "$NetBSD: drmfb.c,v 1.16 2022/09/01 17:54:47 riastradh Exp $")
 #include <drm/drm_modes.h>
 #include <drm/drmfb.h>
 
+#include <linux/aperture.h>
+
 struct drmfb_softc {
 	struct genfb_softc	sc_genfb;	/* first: genfb requires it */
 	const struct drmfb_ops	*sc_ops;
@@ -135,10 +137,11 @@ drmfb_attach(device_t parent, device_t self, void *aux)
 		    (uint64_t)(uintptr_t)dfa->dfa_brightness);
 
 	/*
-	 * The console, if the firmware's was on this device and no other
-	 * display holds it.
+	 * The console, if the firmware's was on this device, or nobody
+	 * claimed it (linux_console_claim), and no other display holds it.
 	 */
-	if (device_getprop_bool(parent, "is_console") && wsdisplay_cnquiesce())
+	if ((device_getprop_bool(parent, "is_console") ||
+		linux_console_claim()) && wsdisplay_cnquiesce())
 		is_console = true;
 	prop_dictionary_set_bool(dict, "is_console", is_console);
 

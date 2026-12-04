@@ -49,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp
 
 #include <sys/once.h>
 
+#include <linux/aperture.h>
 #include <linux/err.h>
 #include <linux/io.h>
 #include <linux/list.h>
@@ -2059,6 +2060,13 @@ linux_pci_attach_real(device_t self)
 		return;
 	}
 	sc->lps_probed = true;
+	/*
+	 * The console went to this device with the firmware's display;
+	 * if it has none to show (no drmfb took the console), let the
+	 * next display take it.
+	 */
+	if (device_getprop_bool(self, "is_console"))
+		linux_console_unclaim();
 	if (!pmf_device_register1(self, linux_pci_pmf_suspend,
 		linux_pci_pmf_resume, linux_pci_pmf_shutdown))
 		aprint_error_dev(self, "unable to establish power handler\n");

@@ -96,6 +96,47 @@ evict(device_t *devs, int n, const char *name, device_t heir)
 }
 
 /*
+ * A console nobody claimed.  The firmware's console display goes to
+ * the driver of the function MD code marked is_console; that device's
+ * drmfb takes the console when it attaches.  But that device may have
+ * no display to show (a discrete GPU in a laptop whose panel hangs off
+ * the integrated one): once its driver attached without a console, the
+ * console is unclaimed, and the next drmfb to attach takes it, as fbcon
+ * goes to the first framebuffer on Linux.
+ */
+static volatile bool linux_console_unclaimed;
+
+/*
+ * linux_console_unclaim()
+ *
+ *	The device that inherited the console finished attaching; if no
+ *	display took the console, the next drmfb may.
+ */
+void
+linux_console_unclaim(void)
+{
+
+	linux_console_unclaimed = true;
+}
+
+/*
+ * linux_console_claim()
+ *
+ *	For a drmfb attaching on a device that did not inherit the
+ *	console: true, once, if the console is unclaimed.  The caller
+ *	still checks that no display holds it (wsdisplay_cnquiesce).
+ */
+bool
+linux_console_claim(void)
+{
+
+	if (!linux_console_unclaimed)
+		return false;
+	linux_console_unclaimed = false;
+	return true;
+}
+
+/*
  * linux_pci_evict_firmware_fb(name)
  *
  *	Before the devices of the registered Linux PCI driver called name
