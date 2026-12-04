@@ -68,6 +68,16 @@ __KERNEL_RCSID(0, "$NetBSD: if_rge.c,v 1.54 2026/08/02 15:52:54 pgoyette Exp $")
 
 #include <dev/pci/if_rgereg.h>
 
+#ifdef _KERNEL_OPT
+#include "opt_netcons.h"
+#endif
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+#include <net/netcons.h>
+
+static void	rge_netcons_attach(struct rge_softc *);
+static void	rge_netcons_detach(struct rge_softc *);
+#endif
+
 #define RGE_LOCK(sc)		mutex_enter(&(sc)->sc_lock)
 #define RGE_UNLOCK(sc)		mutex_exit(&(sc)->sc_lock)
 #define RGE_ASSERT_LOCKED(sc)	KASSERT(mutex_owned(&(sc)->sc_lock))
@@ -402,6 +412,9 @@ rge_attach(device_t parent, device_t self, void *aux)
 	if_deferred_start_init(ifp, NULL);
 	ether_ifattach(ifp, eaddr);
 	ether_set_ifflags_cb(&sc->sc_ec, rge_ifflags_cb);
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	rge_netcons_attach(sc);
+#endif
 
 	if (pmf_device_register(self, NULL, NULL))
 		pmf_class_network_register(self, ifp);
@@ -416,6 +429,9 @@ rge_detach(device_t self, int flags)
 	struct ifnet *ifp = &sc->sc_ec.ec_if;
 	pci_chipset_tag_t pc = sc->sc_pc;
 
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	rge_netcons_detach(sc);
+#endif
 	rge_stop(ifp, 1);
 	if (sc->sc_reset_wq != NULL) {
 		workqueue_wait(sc->sc_reset_wq, &sc->sc_reset_work);
@@ -530,6 +546,9 @@ rge_intr(void *arg)
 
 done:
 	RGE_UNLOCK(sc);
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	netcons_intr();
+#endif
 	return (claimed);
 }
 
@@ -611,6 +630,7 @@ rge_encap(struct rge_softc *sc, struct rge_queues *q,struct mbuf *m, int idx)
 	/* Update info of TX queue and descriptors. */
 	txq->txq_mbuf = m;
 	txq->txq_descidx = cur;
+	txq->txq_ncbuf = -1;
 
 	cmdsts = RGE_TDCMDSTS_SOF;
 	cmdsts |= txmap->dm_segs[0].ds_len;
@@ -721,6 +741,12 @@ rge_start(struct ifnet *ifp)
 		return;
 	}
 
+	/*
+	 * The ring indices are shared with the interrupt handler and
+	 * the network console.
+	 */
+	RGE_LOCK(sc);
+
 	/* Calculate free space. */
 	idx = q->q_tx.rge_txq_prodidx;
 	free = q->q_tx.rge_txq_considx;
@@ -756,14 +782,17 @@ rge_start(struct ifnet *ifp)
 		queued++;
 	}
 
-	if (queued == 0)
+	if (queued == 0) {
+		RGE_UNLOCK(sc);
 		return;
+	}
 
 	/* Set a timeout in case the chip goes out to lunch. */
 	ifp->if_timer = 5;
 
 	q->q_tx.rge_txq_prodidx = idx;
 	rge_txstart(sc);
+	RGE_UNLOCK(sc);
 }
 
 static void
@@ -1068,6 +1097,7 @@ rge_stop_locked(struct rge_softc *sc, int disable)
 
 	/* Free the TX list buffers. */
 	for (i = 0; i < RGE_TX_LIST_CNT; i++) {
+		q->q_tx.rge_txq[i].txq_ncbuf = -1;
 		if (q->q_tx.rge_txq[i].txq_mbuf != NULL) {
 			bus_dmamap_unload(sc->sc_dmat,
 			    q->q_tx.rge_txq[i].txq_dmamap);
@@ -1562,8 +1592,11 @@ rge_tx_list_init(struct rge_queues *q)
 
 	memset(q->q_tx.rge_tx_list, 0, RGE_TX_LIST_SZ);
 
-	for (i = 0; i < RGE_TX_LIST_CNT; i++)
+	for (i = 0; i < RGE_TX_LIST_CNT; i++) {
 		q->q_tx.rge_txq[i].txq_mbuf = NULL;
+		q->q_tx.rge_txq[i].txq_ncbuf = -1;
+	}
+	sc->sc_nc_busy = 0;
 
 	bus_dmamap_sync(sc->sc_dmat, q->q_tx.rge_tx_list_map, 0,
 	    q->q_tx.rge_tx_list_map->dm_mapsize,
@@ -1685,6 +1718,13 @@ rge_rxeof(struct rge_softc *sc)
 			    bswap16(extsts & RGE_RDEXTSTS_VLAN_MASK));
 		}
 
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+		if (m->m_next == NULL &&
+		    netcons_input(ifp, mtod(m, void *), m->m_len)) {
+			m_freem(m);
+			continue;
+		}
+#endif
 		if_percpuq_enqueue(ifp->if_percpuq, m);
 	}
 
@@ -1722,11 +1762,17 @@ rge_txeof(struct rge_softc *sc)
 			break;
 		}
 
-		bus_dmamap_sync(sc->sc_dmat, txq->txq_dmamap, 0,
-		    txq->txq_dmamap->dm_mapsize, BUS_DMASYNC_POSTWRITE);
-		bus_dmamap_unload(sc->sc_dmat, txq->txq_dmamap);
-		m_freem(txq->txq_mbuf);
-		txq->txq_mbuf = NULL;
+		if (txq->txq_ncbuf >= 0) {
+			sc->sc_nc_busy &= ~(1U << txq->txq_ncbuf);
+			txq->txq_ncbuf = -1;
+		} else {
+			bus_dmamap_sync(sc->sc_dmat, txq->txq_dmamap, 0,
+			    txq->txq_dmamap->dm_mapsize,
+			    BUS_DMASYNC_POSTWRITE);
+			bus_dmamap_unload(sc->sc_dmat, txq->txq_dmamap);
+			m_freem(txq->txq_mbuf);
+			txq->txq_mbuf = NULL;
+		}
 
 		net_stat_ref_t nsr = IF_STAT_GETREF(ifp);
 		if (txstat & (RGE_TDCMDSTS_EXCESSCOLL | RGE_TDCMDSTS_COLL))
@@ -3995,6 +4041,160 @@ rge_txstart(void *arg)
 
 	RGE_WRITE_2(sc, RGE_TXSTART, RGE_TXSTART_START);
 }
+
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+/*
+ * Network console transmit: put one frame on the ring from a buffer of
+ * our own, without mbufs, interrupts or sleeping, so that it works in
+ * any context.  The interrupt handler's rge_txeof gives the buffer back.
+ */
+static int
+rge_netcons_send(void *arg, const void *frame, size_t len)
+{
+	struct rge_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ec.ec_if;
+	struct rge_queues *q = sc->sc_queues;
+	struct rge_tx_desc *d;
+	struct rge_txq *txq;
+	uint32_t cmdsts;
+	int b, free, idx, error = 0;
+	bool locked;
+
+	if (len > RGE_NC_BUFSZ)
+		return EMSGSIZE;
+	locked = mutex_tryenter(&sc->sc_lock);
+	if (!locked && !netcons_forcing())
+		return EBUSY;
+	if ((ifp->if_flags & IFF_RUNNING) == 0 ||
+	    ifp->if_link_state == LINK_STATE_DOWN) {
+		error = ENETDOWN;
+		goto out;
+	}
+
+	b = ffs(~sc->sc_nc_busy & ((1U << RGE_NC_NBUF) - 1));
+	idx = q->q_tx.rge_txq_prodidx;
+	free = q->q_tx.rge_txq_considx;
+	if (free <= idx)
+		free += RGE_TX_LIST_CNT;
+	free -= idx;
+	if (b == 0 || free < 2) {
+		error = ENOBUFS;
+		goto out;
+	}
+	b--;
+
+	memcpy((char *)sc->sc_nc_va + b * RGE_NC_BUFSZ, frame, len);
+	if (len < ETHER_MIN_LEN - ETHER_CRC_LEN) {
+		memset((char *)sc->sc_nc_va + b * RGE_NC_BUFSZ + len, 0,
+		    ETHER_MIN_LEN - ETHER_CRC_LEN - len);
+		len = ETHER_MIN_LEN - ETHER_CRC_LEN;
+	}
+	bus_dmamap_sync(sc->sc_dmat, sc->sc_nc_map, b * RGE_NC_BUFSZ, len,
+	    BUS_DMASYNC_PREWRITE);
+
+	txq = &q->q_tx.rge_txq[idx];
+	txq->txq_mbuf = NULL;
+	txq->txq_descidx = idx;
+	txq->txq_ncbuf = b;
+	sc->sc_nc_busy |= 1U << b;
+
+	cmdsts = RGE_TDCMDSTS_SOF | RGE_TDCMDSTS_EOF | len;
+	if (idx == RGE_TX_LIST_CNT - 1)
+		cmdsts |= RGE_TDCMDSTS_EOR;
+	d = &q->q_tx.rge_tx_list[idx];
+	d->rge_extsts = 0;
+	d->rge_addr = htole64(sc->sc_nc_map->dm_segs[0].ds_addr +
+	    b * RGE_NC_BUFSZ);
+	d->rge_cmdsts = htole32(cmdsts);
+	rge_tx_list_sync(sc, q, idx, 1,
+	    BUS_DMASYNC_PREREAD | BUS_DMASYNC_PREWRITE);
+
+	/* Hand it to the chip. */
+	rge_tx_list_sync(sc, q, idx, 1, BUS_DMASYNC_POSTWRITE);
+	d->rge_cmdsts = htole32(cmdsts | RGE_TDCMDSTS_OWN);
+	rge_tx_list_sync(sc, q, idx, 1, BUS_DMASYNC_PREWRITE);
+
+	q->q_tx.rge_txq_prodidx = RGE_NEXT_TX_DESC(idx);
+	ifp->if_timer = 5;
+	rge_txstart(sc);
+out:
+	if (locked)
+		mutex_exit(&sc->sc_lock);
+	return error;
+}
+
+/* Network console polling: the rings, without interrupts. */
+static void
+rge_netcons_poll(void *arg)
+{
+	struct rge_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ec.ec_if;
+	bool locked;
+
+	locked = mutex_tryenter(&sc->sc_lock);
+	if (!locked && !netcons_forcing())
+		return;
+	if (ifp->if_flags & IFF_RUNNING) {
+		rge_rxeof(sc);
+		rge_txeof(sc);
+	}
+	if (locked)
+		mutex_exit(&sc->sc_lock);
+}
+
+static const struct netcons_ops rge_netcons_ops = {
+	.nco_send = rge_netcons_send,
+	.nco_poll = rge_netcons_poll,
+};
+
+static void
+rge_netcons_attach(struct rge_softc *sc)
+{
+	const bus_size_t size = RGE_NC_NBUF * RGE_NC_BUFSZ;
+	int nsegs;
+
+	if (bus_dmamem_alloc(sc->sc_dmat, size, PAGE_SIZE, 0, &sc->sc_nc_seg,
+		1, &nsegs, BUS_DMA_NOWAIT) != 0)
+		goto fail;
+	if (bus_dmamem_map(sc->sc_dmat, &sc->sc_nc_seg, nsegs, size,
+		&sc->sc_nc_va, BUS_DMA_NOWAIT | BUS_DMA_COHERENT) != 0)
+		goto fail_free;
+	if (bus_dmamap_create(sc->sc_dmat, size, 1, size, 0, BUS_DMA_NOWAIT,
+		&sc->sc_nc_map) != 0)
+		goto fail_unmap;
+	if (bus_dmamap_load(sc->sc_dmat, sc->sc_nc_map, sc->sc_nc_va, size,
+		NULL, BUS_DMA_NOWAIT) != 0)
+		goto fail_destroy;
+	netcons_register(&sc->sc_ec.ec_if, &rge_netcons_ops, sc);
+	return;
+
+fail_destroy:
+	bus_dmamap_destroy(sc->sc_dmat, sc->sc_nc_map);
+fail_unmap:
+	bus_dmamem_unmap(sc->sc_dmat, sc->sc_nc_va, size);
+fail_free:
+	bus_dmamem_free(sc->sc_dmat, &sc->sc_nc_seg, 1);
+fail:
+	sc->sc_nc_va = NULL;
+	aprint_error_dev(sc->sc_dev, "no network console buffers\n");
+}
+
+static void
+rge_netcons_detach(struct rge_softc *sc)
+{
+	const bus_size_t size = RGE_NC_NBUF * RGE_NC_BUFSZ;
+
+	if (sc->sc_nc_va == NULL)
+		return;
+	netcons_deregister(&sc->sc_ec.ec_if);
+	rge_stop(&sc->sc_ec.ec_if, 1);
+	bus_dmamap_unload(sc->sc_dmat, sc->sc_nc_map);
+	bus_dmamap_destroy(sc->sc_dmat, sc->sc_nc_map);
+	bus_dmamem_unmap(sc->sc_dmat, sc->sc_nc_va, size);
+	bus_dmamem_free(sc->sc_dmat, &sc->sc_nc_seg, 1);
+	sc->sc_nc_va = NULL;
+}
+#endif	/* NETCONS || NETCONS_NOAUTH */
 
 static void
 rge_reset_work(struct work *wk, void *arg)

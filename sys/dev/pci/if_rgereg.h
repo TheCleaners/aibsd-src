@@ -314,6 +314,7 @@ struct rge_txq {
 	struct mbuf		*txq_mbuf;
 	bus_dmamap_t		txq_dmamap;
 	int			txq_descidx;
+	int			txq_ncbuf;	/* network console buffer, or -1 */
 };
 
 struct rge_rxq {
@@ -436,6 +437,14 @@ struct rge_softc {
 
 	kmutex_t		sc_lock;
 	u_short			sc_if_flags;
+
+	/* Frame buffers for the network console, see rge_netcons_send. */
+#define RGE_NC_NBUF		8
+#define RGE_NC_BUFSZ		2048
+	bus_dma_segment_t	sc_nc_seg;
+	bus_dmamap_t		sc_nc_map;
+	void			*sc_nc_va;
+	uint32_t		sc_nc_busy;	/* buffers owned by the chip */
 };
 
 /*
