@@ -38,12 +38,14 @@ __RCSID("$NetBSD: pthread_cond.c,v 1.81 2026/09/25 23:43:03 christos Exp $");
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <limits.h>
 #include <sys/time.h>
 #include <sys/types.h>
 
 #include "pthread.h"
 #include "pthread_int.h"
 #include "reentrant.h"
+#include "futex_private.h"
 
 #define	atomic_load_relaxed(p)						      \
 	atomic_load_explicit(p, memory_order_relaxed)
@@ -72,6 +74,22 @@ __strong_alias(__libc_cond_destroy,pthread_cond_destroy)
  */
 #define pthread__cond_dummy_ptr ((struct pthread__waiter *)1)
 
+/*
+ * A process-shared condition variable is a second representation inside
+ * the same structure, chosen by pthread_cond_init with a process-shared
+ * attribute: a 32-bit sequence word (ptc_seq, in the former spare field)
+ * and a 32-bit count of waiters (ptc_nwaiters, in the waiter list's
+ * field), both in the shared memory, and no pointers.  A waiter reads
+ * the sequence and counts itself while holding the mutex, unlocks it and
+ * sleeps on the word while it still holds that value; signal and
+ * broadcast advance the word and wake one or all.  The flag marking the
+ * representation is kept with the clock in ptc_private, as it is in the
+ * attribute's ptca_private.
+ */
+#define	PTC_PSHARED		0x40000000
+#define	PTC_CLOCK(priv)		((clockid_t)((intptr_t)(priv) & ~PTC_PSHARED))
+#define	PTC_SHARED(cond)	(((intptr_t)(cond)->ptc_private & PTC_PSHARED) != 0)
+
 static clockid_t
 pthread_cond_getclock(const pthread_cond_t *cond)
 {
@@ -79,7 +97,7 @@ pthread_cond_getclock(const pthread_cond_t *cond)
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);
 
-	return (clockid_t)(intptr_t)cond->ptc_private;
+	return PTC_CLOCK(cond->ptc_private);
 }
 
 int
@@ -93,6 +111,7 @@ pthread_cond_init(pthread_cond_t *cond, const pthread_condattr_t *attr)
 
 	cond->ptc_magic = _PT_COND_MAGIC;
 	cond->ptc_waiters = NULL;
+	cond->ptc_spare = NULL;
 	cond->ptc_mutex = NULL;
 	if (attr)
 		cond->ptc_private = attr->ptca_private;
@@ -111,30 +130,103 @@ pthread_cond_destroy(pthread_cond_t *cond)
 
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);
-	pthread__error(EBUSY, "Destroying condition variable in use",
-	    cond->ptc_waiters == NULL);
+	if (PTC_SHARED(cond)) {
+		pthread__error(EBUSY, "Destroying condition variable in use",
+		    atomic_load_relaxed(&cond->ptc_nwaiters) == 0);
+	} else {
+		pthread__error(EBUSY, "Destroying condition variable in use",
+		    cond->ptc_waiters == NULL);
+	}
 
 	cond->ptc_magic = _PT_COND_DEAD;
 
 	return 0;
 }
 
+/*
+ * The process-shared wait.  POSIX allows spurious wakeups, so one
+ * sleep is enough: an interrupted sleep returns 0.  A waiter that leaves
+ * by timeout or cancellation after the word moved may have absorbed a
+ * signal meant for another, so it passes one wakeup on.
+ */
+static int
+pthread__cond_shared_wait(pthread_cond_t *cond, pthread_mutex_t *mutex,
+    clockid_t clkid, const struct timespec *abstime)
+{
+	volatile unsigned int *seqp = &cond->ptc_seq;
+	pthread_t self = pthread__self();
+	unsigned int seq;
+	int error, lerror, cancel, serrno;
+
+	pthread__error(EPERM, "Mutex not owned in condition wait",
+	    pthread_mutex_held_np(mutex));
+
+	if (__predict_false(atomic_load_relaxed(&self->pt_cancel) &
+		PT_CANCEL_CANCELLED)) {
+		membar_acquire();
+		pthread__cancelled();
+	}
+
+	serrno = errno;
+	seq = atomic_load_relaxed(seqp);
+	atomic_inc_uint(&cond->ptc_nwaiters);
+	pthread_mutex_unlock(mutex);
+
+	error = 0;
+	if (__futex((volatile int *)seqp, FUTEX_WAIT_BITSET |
+	    (clkid == CLOCK_REALTIME ? FUTEX_CLOCK_REALTIME : 0),
+	    (int)seq, abstime, NULL, 0, FUTEX_BITSET_MATCH_ANY) == -1 &&
+	    errno != EAGAIN && errno != EINTR)
+		error = errno;
+
+	cancel = atomic_load_relaxed(&self->pt_cancel) & PT_CANCEL_CANCELLED;
+	atomic_dec_uint(&cond->ptc_nwaiters);
+	if (__predict_false(cancel | error) &&
+	    atomic_load_relaxed(seqp) != seq &&
+	    atomic_load_relaxed(&cond->ptc_nwaiters) != 0)
+		(void)__futex((volatile int *)seqp, FUTEX_WAKE, 1, NULL, NULL,
+		    0, 0);
+
+	lerror = pthread_mutex_lock(mutex);
+	if (cancel) {
+		membar_acquire();
+		pthread__cancelled();
+	}
+	errno = serrno;
+	/* EOWNERDEAD or ENOTRECOVERABLE from a robust mutex wins. */
+	return lerror != 0 ? lerror : error;
+}
+
 int
 pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 		       const struct timespec *abstime)
 {
-	struct pthread__waiter waiter, *next, *head;
-	pthread_t self;
-	int error, cancel;
-	clockid_t clkid = pthread_cond_getclock(cond);
 
 	if (__predict_false(__uselibcstub))
 		return __libc_cond_timedwait_stub(cond, mutex, abstime);
+
+	return pthread_cond_clockwait(cond, mutex,
+	    pthread_cond_getclock(cond), abstime);
+}
+
+int
+pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
+    clockid_t clkid, const struct timespec *abstime)
+{
+	struct pthread__waiter waiter, *next, *head;
+	pthread_t self;
+	int error, lerror, cancel;
 
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);
 	pthread__error(EINVAL, "Invalid mutex",
 	    mutex->ptm_magic == _PT_MUTEX_MAGIC);
+	if (clkid != CLOCK_REALTIME && clkid != CLOCK_MONOTONIC)
+		return EINVAL;
+
+	if (PTC_SHARED(cond))
+		return pthread__cond_shared_wait(cond, mutex, clkid, abstime);
+
 	pthread__error(EPERM, "Mutex not locked in condition wait",
 	    mutex->ptm_owner != NULL);
 
@@ -183,7 +275,7 @@ pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 			break;
 		}
 	}
-	pthread_mutex_lock(mutex);
+	lerror = pthread_mutex_lock(mutex);
 
 	/*
 	 * If this thread absorbed a wakeup from pthread_cond_signal() and
@@ -205,7 +297,7 @@ pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 			(void)_lwp_park(CLOCK_MONOTONIC, 0, NULL, 0, NULL,
 			    NULL);
 		}
-		pthread_mutex_lock(mutex);
+		lerror = pthread_mutex_lock(mutex);
 	} else {
 		pthread__assert(!waiter.lid);
 	}
@@ -219,7 +311,8 @@ pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 		pthread__cancelled();
 	}
 
-	return error;
+	/* EOWNERDEAD or ENOTRECOVERABLE from a robust mutex wins. */
+	return lerror != 0 ? lerror : error;
 }
 
 int
@@ -243,6 +336,15 @@ pthread_cond_signal(pthread_cond_t *cond)
 
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);
+
+	if (PTC_SHARED(cond)) {
+		if (atomic_load_relaxed(&cond->ptc_nwaiters) == 0)
+			return 0;
+		atomic_inc_uint(&cond->ptc_seq);
+		(void)__futex((volatile int *)&cond->ptc_seq, FUTEX_WAKE, 1,
+		    NULL, NULL, 0, 0);
+		return 0;
+	}
 
 	/* Take ownership of one waiter. */
 	self = pthread_self();
@@ -289,6 +391,15 @@ pthread_cond_broadcast(pthread_cond_t *cond)
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);
 
+	if (PTC_SHARED(cond)) {
+		if (atomic_load_relaxed(&cond->ptc_nwaiters) == 0)
+			return 0;
+		atomic_inc_uint(&cond->ptc_seq);
+		(void)__futex((volatile int *)&cond->ptc_seq, FUTEX_WAKE,
+		    INT_MAX, NULL, NULL, 0, 0);
+		return 0;
+	}
+
 	if (cond->ptc_waiters == NULL)
 		return 0;
 
@@ -321,6 +432,8 @@ int
 _pthread_cond_has_waiters_np(pthread_cond_t *cond)
 {
 
+	if (PTC_SHARED(cond))
+		return atomic_load_relaxed(&cond->ptc_nwaiters) != 0;
 	return cond->ptc_waiters != NULL;
 }
 
@@ -344,7 +457,8 @@ pthread_condattr_setclock(pthread_condattr_t *attr, clockid_t clck)
 	switch (clck) {
 	case CLOCK_MONOTONIC:
 	case CLOCK_REALTIME:
-		attr->ptca_private = (void *)(intptr_t)clck;
+		attr->ptca_private = (void *)((intptr_t)clck |
+		    ((intptr_t)attr->ptca_private & PTC_PSHARED));
 		return 0;
 	default:
 		return EINVAL;
@@ -361,7 +475,7 @@ pthread_condattr_getclock(const pthread_condattr_t *__restrict attr,
 
 	if (attr == NULL)
 		return EINVAL;
-	*clock_id = (clockid_t)(intptr_t)attr->ptca_private;
+	*clock_id = PTC_CLOCK(attr->ptca_private);
 	return 0;
 }
 
@@ -377,7 +491,6 @@ pthread_condattr_destroy(pthread_condattr_t *attr)
 	return 0;
 }
 
-#ifdef _PTHREAD_PSHARED
 int
 pthread_condattr_getpshared(const pthread_condattr_t * __restrict attr,
     int * __restrict pshared)
@@ -386,7 +499,8 @@ pthread_condattr_getpshared(const pthread_condattr_t * __restrict attr,
 	pthread__error(EINVAL, "Invalid condition variable attribute",
 	    attr->ptca_magic == _PT_CONDATTR_MAGIC);
 
-	*pshared = PTHREAD_PROCESS_PRIVATE;
+	*pshared = ((intptr_t)attr->ptca_private & PTC_PSHARED) ?
+	    PTHREAD_PROCESS_SHARED : PTHREAD_PROCESS_PRIVATE;
 	return 0;
 }
 
@@ -397,12 +511,15 @@ pthread_condattr_setpshared(pthread_condattr_t *attr, int pshared)
 	pthread__error(EINVAL, "Invalid condition variable attribute",
 	    attr->ptca_magic == _PT_CONDATTR_MAGIC);
 
-	switch(pshared) {
+	switch (pshared) {
 	case PTHREAD_PROCESS_PRIVATE:
+		attr->ptca_private = (void *)((intptr_t)attr->ptca_private &
+		    ~PTC_PSHARED);
 		return 0;
 	case PTHREAD_PROCESS_SHARED:
-		return ENOSYS;
+		attr->ptca_private = (void *)((intptr_t)attr->ptca_private |
+		    PTC_PSHARED);
+		return 0;
 	}
 	return EINVAL;
 }
-#endif

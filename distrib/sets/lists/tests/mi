@@ -4175,6 +4175,7 @@
 ./usr/tests/lib/libpthread/t_cnd			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_compat_cancel		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_cond			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libpthread/t_cond_shared			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_condwait			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_detach			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_equal			tests-lib-tests		compattestfile,atf
