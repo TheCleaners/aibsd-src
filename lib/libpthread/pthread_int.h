@@ -205,13 +205,19 @@ struct pthread__waiter {
 #define _UC_USER_BIT		30
 #define _UC_USER		(1LU << _UC_USER_BIT)
 
+/*
+ * A word stored over another field (a sleep queue unused by the
+ * process-shared representation of an object).
+ */
+typedef unsigned int __attribute__((__may_alias__)) pthread__word_t;
+
 /* Utility functions */
 void	pthread__unpark_all(pthread_queue_t *, pthread_t, pthread_mutex_t *)
     PTHREAD_HIDE;
 void	pthread__unpark(pthread_queue_t *, pthread_t, pthread_mutex_t *)
     PTHREAD_HIDE;
 int	pthread__park(pthread_t, pthread_mutex_t *, pthread_queue_t *,
-		      const struct timespec *, int) PTHREAD_HIDE;
+		      clockid_t, const struct timespec *, int) PTHREAD_HIDE;
 pthread_mutex_t *pthread__hashlock(volatile const void *) PTHREAD_HIDE;
 
 /* Internal locking primitives */

@@ -213,25 +213,27 @@ int	pthread_rwlock_timedrdlock(pthread_rwlock_t * __restrict,
 int	pthread_rwlock_timedwrlock(pthread_rwlock_t * __restrict,
 	    const struct timespec * __restrict);
 #endif
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+int	pthread_rwlock_clockrdlock(pthread_rwlock_t * __restrict, clockid_t,
+	    const struct timespec * __restrict);
+int	pthread_rwlock_clockwrlock(pthread_rwlock_t * __restrict, clockid_t,
+	    const struct timespec * __restrict);
+#endif
 int	pthread_rwlock_unlock(pthread_rwlock_t *);
 int	pthread_rwlockattr_init(pthread_rwlockattr_t *);
 int	pthread_rwlockattr_destroy(pthread_rwlockattr_t *);
-#ifdef _PTHREAD_PSHARED
 int	pthread_rwlockattr_getpshared(const pthread_rwlockattr_t * __restrict,
 	    int * __restrict);
 int	pthread_rwlockattr_setpshared(pthread_rwlockattr_t *, int);
-#endif
 int	pthread_barrier_init(pthread_barrier_t * __restrict,
 	    const pthread_barrierattr_t * __restrict, unsigned int);
 int	pthread_barrier_wait(pthread_barrier_t *);
 int	pthread_barrier_destroy(pthread_barrier_t *);
 int	pthread_barrierattr_init(pthread_barrierattr_t *);
 int	pthread_barrierattr_destroy(pthread_barrierattr_t *);
-#ifdef _PTHREAD_PSHARED
 int	pthread_barrierattr_getpshared(const pthread_barrierattr_t * __restrict,
     int * __restrict);
 int	pthread_barrierattr_setpshared(pthread_barrierattr_t *, int);
-#endif
 int	pthread_getschedparam(pthread_t, int * __restrict,
 	    struct sched_param * __restrict);
 int	pthread_setschedparam(pthread_t, int, const struct sched_param *);

@@ -1221,8 +1221,8 @@ pthread__errorfunc(const char *file, int line, const char *function,
 
 int
 pthread__park(pthread_t self, pthread_mutex_t *lock,
-	      pthread_queue_t *queue, const struct timespec *abstime,
-	      int cancelpt)
+	      pthread_queue_t *queue, clockid_t clock,
+	      const struct timespec *abstime, int cancelpt)
 {
 	int rv, error;
 
@@ -1252,7 +1252,7 @@ pthread__park(pthread_t self, pthread_mutex_t *lock,
 		 * If we deferred unparking a thread, arrange to
 		 * have _lwp_park() restart it before blocking.
 		 */
-		error = _lwp_park(CLOCK_REALTIME, TIMER_ABSTIME,
+		error = _lwp_park(clock, TIMER_ABSTIME,
 		    __UNCONST(abstime), 0, NULL, NULL);
 		if (error != 0) {
 			switch (rv = errno) {

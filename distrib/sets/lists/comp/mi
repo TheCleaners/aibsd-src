@@ -10291,6 +10291,8 @@
 ./usr/share/man/cat3/pthread_once.0		comp-c-catman		.cat
 ./usr/share/man/cat3/pthread_resume_np.0	comp-c-catman		.cat
 ./usr/share/man/cat3/pthread_rwlock.0		comp-c-catman		.cat
+./usr/share/man/cat3/pthread_rwlock_clockrdlock.0	comp-c-catman		.cat
+./usr/share/man/cat3/pthread_rwlock_clockwrlock.0	comp-c-catman		.cat
 ./usr/share/man/cat3/pthread_rwlock_destroy.0	comp-c-catman		.cat
 ./usr/share/man/cat3/pthread_rwlock_init.0	comp-c-catman		.cat
 ./usr/share/man/cat3/pthread_rwlock_rdlock.0	comp-c-catman		.cat
@@ -19092,6 +19094,8 @@
 ./usr/share/man/html3/pthread_once.html		comp-c-htmlman		html
 ./usr/share/man/html3/pthread_resume_np.html	comp-c-htmlman		html
 ./usr/share/man/html3/pthread_rwlock.html	comp-c-htmlman		html
+./usr/share/man/html3/pthread_rwlock_clockrdlock.html	comp-c-htmlman		html
+./usr/share/man/html3/pthread_rwlock_clockwrlock.html	comp-c-htmlman		html
 ./usr/share/man/html3/pthread_rwlock_destroy.html	comp-c-htmlman		html
 ./usr/share/man/html3/pthread_rwlock_init.html	comp-c-htmlman		html
 ./usr/share/man/html3/pthread_rwlock_rdlock.html	comp-c-htmlman		html
@@ -27889,6 +27893,8 @@
 ./usr/share/man/man3/pthread_once.3		comp-c-man		.man
 ./usr/share/man/man3/pthread_resume_np.3	comp-c-man		.man
 ./usr/share/man/man3/pthread_rwlock.3		comp-c-man		.man
+./usr/share/man/man3/pthread_rwlock_clockrdlock.3	comp-c-man		.man
+./usr/share/man/man3/pthread_rwlock_clockwrlock.3	comp-c-man		.man
 ./usr/share/man/man3/pthread_rwlock_destroy.3	comp-c-man		.man
 ./usr/share/man/man3/pthread_rwlock_init.3	comp-c-man		.man
 ./usr/share/man/man3/pthread_rwlock_rdlock.3	comp-c-man		.man

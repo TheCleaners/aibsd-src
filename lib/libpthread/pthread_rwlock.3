@@ -49,7 +49,7 @@
 .\" SUCH DAMAGE.
 .\"
 .\" ----------------------------------------------------------------------------
-.Dd July 8, 2010
+.Dd December 4, 2026
 .Dt PTHREAD_RWLOCK 3
 .Os
 .Sh NAME
@@ -58,9 +58,11 @@
 .Nm pthread_rwlock_destroy ,
 .Nm pthread_rwlock_rdlock ,
 .Nm pthread_rwlock_timedrdlock ,
+.Nm pthread_rwlock_clockrdlock ,
 .Nm pthread_rwlock_tryrdlock ,
 .Nm pthread_rwlock_wrlock ,
 .Nm pthread_rwlock_timedwrlock ,
+.Nm pthread_rwlock_clockwrlock ,
 .Nm pthread_rwlock_trywrlock ,
 .Nm pthread_rwlock_unlock
 .Nd read/write lock interface
@@ -81,12 +83,18 @@
 .Fn pthread_rwlock_timedrdlock "pthread_rwlock_t * restrict lock" \
 "const struct timespec * restrict abstime"
 .Ft int
+.Fn pthread_rwlock_clockrdlock "pthread_rwlock_t * restrict lock" \
+"clockid_t clock" "const struct timespec * restrict abstime"
+.Ft int
 .Fn pthread_rwlock_tryrdlock "pthread_rwlock_t *lock"
 .Ft int
 .Fn pthread_rwlock_wrlock "pthread_rwlock_t *lock"
 .Ft int
 .Fn pthread_rwlock_timedwrlock "pthread_rwlock_t * restrict lock" \
 "const struct timespec * restrict abstime"
+.Ft int
+.Fn pthread_rwlock_clockwrlock "pthread_rwlock_t * restrict lock" \
+"clockid_t clock" "const struct timespec * restrict abstime"
 .Ft int
 .Fn pthread_rwlock_trywrlock "pthread_rwlock_t *lock"
 .Ft int
@@ -103,6 +111,13 @@ If
 is
 .Dv NULL ,
 the default read/write lock attributes are used.
+A lock initialized with the
+.Dv PTHREAD_PROCESS_SHARED
+attribute (see
+.Xr pthread_rwlockattr_setpshared 3 )
+may be placed in memory shared between processes, such as a
+.Dv MAP_SHARED
+mapping, and used by threads of all of them.
 .Pp
 The results of calling
 .Fn pthread_rwlock_init
@@ -143,6 +158,22 @@ The
 performs the same action, but will not wait beyond
 .Fa abstime
 to obtain the lock before returning.
+.Fa abstime
+is an absolute time on
+.Dv CLOCK_REALTIME .
+.Pp
+The
+.Fn pthread_rwlock_clockrdlock
+function is
+.Fn pthread_rwlock_timedrdlock
+with
+.Fa abstime
+measured on
+.Fa clock ,
+which may be
+.Dv CLOCK_REALTIME
+or
+.Dv CLOCK_MONOTONIC .
 .Pp
 The
 .Fn pthread_rwlock_tryrdlock
@@ -169,7 +200,22 @@ The
 .Fn pthread_rwlock_timedwrlock
 performs the same action, but will not wait beyond
 .Fa abstime
+(on
+.Dv CLOCK_REALTIME )
 to obtain the lock before returning.
+.Pp
+The
+.Fn pthread_rwlock_clockwrlock
+function is
+.Fn pthread_rwlock_timedwrlock
+with
+.Fa abstime
+measured on
+.Fa clock ,
+which may be
+.Dv CLOCK_REALTIME
+or
+.Dv CLOCK_MONOTONIC .
 .Pp
 The
 .Fn pthread_rwlock_trywrlock
@@ -260,8 +306,18 @@ was blocked on it.
 .Pp
 The
 .Fn pthread_rwlock_timedrdlock
-function shall fail if:
+and
+.Fn pthread_rwlock_clockrdlock
+functions shall fail if:
 .Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa abstime
+is not a valid time, or
+.Fa clock
+is not
+.Dv CLOCK_REALTIME
+or
+.Dv CLOCK_MONOTONIC .
 .It Bq Er ETIMEDOUT
 The time specified by
 .Fa abstime
@@ -271,6 +327,7 @@ was reached before the lock could be obtained.
 The
 .Fn pthread_rwlock_rdlock ,
 .Fn pthread_rwlock_timedrdlock ,
+.Fn pthread_rwlock_clockrdlock ,
 and
 .Fn pthread_rwlock_tryrdlock
 functions may fail if:
@@ -300,9 +357,19 @@ The calling thread is not able to acquire the lock without blocking.
 .El
 .Pp
 The
-.Fn pthread_rwlock_timedrdlock
-function shall fail if:
+.Fn pthread_rwlock_timedwrlock
+and
+.Fn pthread_rwlock_clockwrlock
+functions shall fail if:
 .Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa abstime
+is not a valid time, or
+.Fa clock
+is not
+.Dv CLOCK_REALTIME
+or
+.Dv CLOCK_MONOTONIC .
 .It Bq Er ETIMEDOUT
 The time specified by
 .Fa abstime
@@ -312,6 +379,7 @@ was reached before the lock could be obtained.
 The
 .Fn pthread_rwlock_wrlock ,
 .Fn pthread_rwlock_timedwrlock ,
+.Fn pthread_rwlock_clockwrlock ,
 and
 .Fn pthread_rwlock_trywrlock
 functions may fail if:
@@ -347,9 +415,10 @@ The current thread does not own the read/write lock.
 .Xr pthread_spin 3
 .Sh STANDARDS
 These functions conform to
-.St -p1003.1-2001 .
-.\" ----------------------------------------------------------------------------
-.Sh BUGS
-The
-.Dv PTHREAD_PROCESS_SHARED
-attribute is not supported.
+.St -p1003.1-2001 ,
+except
+.Fn pthread_rwlock_clockrdlock
+and
+.Fn pthread_rwlock_clockwrlock ,
+which conform to
+.St -p1003.1-2024 .

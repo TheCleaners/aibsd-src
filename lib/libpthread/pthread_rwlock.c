@@ -41,11 +41,14 @@ __RCSID("$NetBSD: pthread_rwlock.c,v 1.44 2022/02/12 14:59:32 riastradh Exp $");
 #include <assert.h>
 #include <time.h>
 #include <errno.h>
+#include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "pthread.h"
 #include "pthread_int.h"
 #include "reentrant.h"
+#include "futex_private.h"
 
 #define	_RW_LOCKED		0
 #define	_RW_WANT_WRITE		1
@@ -57,8 +60,10 @@ __RCSID("$NetBSD: pthread_rwlock.c,v 1.44 2022/02/12 14:59:32 riastradh Exp $");
 #define	NOINLINE		/* nothing */
 #endif
 
-static int pthread__rwlock_wrlock(pthread_rwlock_t *, const struct timespec *);
-static int pthread__rwlock_rdlock(pthread_rwlock_t *, const struct timespec *);
+static int pthread__rwlock_wrlock(pthread_rwlock_t *, clockid_t,
+    const struct timespec *);
+static int pthread__rwlock_rdlock(pthread_rwlock_t *, clockid_t,
+    const struct timespec *);
 static void pthread__rwlock_early(pthread_t, pthread_rwlock_t *,
     pthread_mutex_t *);
 
@@ -88,6 +93,192 @@ rw_cas(pthread_rwlock_t *ptr, uintptr_t o, uintptr_t n)
 	    (void *)n);
 }
 
+/*
+ * A process-shared rwlock is a second representation inside the same
+ * structure, chosen by pthread_rwlock_init with a process-shared
+ * attribute and marked by PTR_PSHARED in ptr_private.  It holds no
+ * pointers, only 32-bit words in the storage of the two (then unused)
+ * sleep queues:
+ *
+ *	state	RWS_WRLOCKED, or the number of readers holding the lock;
+ *		the futex word every waiter sleeps on
+ *	waiters	threads, in any process, counted before they sleep
+ *	wwait	writers among them
+ *	owner	LWP id of the writer holding the lock (LWP ids are
+ *		unique in the system), for EDEADLK and wrheld
+ *
+ * Writers are preferred, as for the private representation: a reader
+ * does not take the lock while a writer waits.  A lock that becomes
+ * free wakes every sleeper; they compete again.
+ */
+#define	PTR_PSHARED		((void *)(uintptr_t)0x1)
+#define	PTR_SHARED(p)		((p)->ptr_private == PTR_PSHARED)
+#define	RWS_WRLOCKED		0x80000000U
+#define	RWS_READERS		0x7fffffffU
+#define	RWS_WORD(q, i)		(&((volatile pthread__word_t *)(void *)(q))[i])
+#define	RWS_STATE(p)		RWS_WORD(&(p)->ptr_rblocked, 0)
+#define	RWS_WAITERS(p)		RWS_WORD(&(p)->ptr_rblocked, 1)
+#define	RWS_WWAIT(p)		RWS_WORD(&(p)->ptr_wblocked, 0)
+#define	RWS_OWNER(p)		RWS_WORD(&(p)->ptr_wblocked, 1)
+
+__CTASSERT(sizeof(pthread_queue_t) >= 2 * sizeof(unsigned int));
+
+static void
+pthread__rws_wakeall(pthread_rwlock_t *ptr)
+{
+
+	(void)__futex((volatile int *)RWS_STATE(ptr), FUTEX_WAKE, INT_MAX,
+	    NULL, NULL, 0, 0);
+}
+
+/* Sleep while the state is v; 0 or ETIMEDOUT (or another error). */
+static int
+pthread__rws_sleep(pthread_rwlock_t *ptr, unsigned int v, clockid_t clock,
+    const struct timespec *ts)
+{
+	int serrno = errno, error = 0;
+
+	if (__futex((volatile int *)RWS_STATE(ptr), FUTEX_WAIT_BITSET |
+	    (clock == CLOCK_REALTIME ? FUTEX_CLOCK_REALTIME : 0), (int)v,
+	    ts, NULL, 0, FUTEX_BITSET_MATCH_ANY) == -1 &&
+	    errno != EAGAIN && errno != EINTR)
+		error = errno;
+	errno = serrno;
+	return error;
+}
+
+static int
+pthread__rws_rdlock(pthread_rwlock_t *ptr, bool trylock, clockid_t clock,
+    const struct timespec *ts)
+{
+	volatile unsigned int *state = RWS_STATE(ptr);
+	unsigned int lid = (unsigned int)pthread__self()->pt_lid;
+	bool counted = false;
+	unsigned int v;
+	int error = 0;
+
+	for (;;) {
+		v = *state;
+		if ((v & RWS_WRLOCKED) == 0 && *RWS_WWAIT(ptr) == 0) {
+			if (v == RWS_READERS) {
+				error = EAGAIN;
+				break;
+			}
+			if (atomic_cas_uint(state, v, v + 1) == v)
+				break;
+			continue;
+		}
+		if ((v & RWS_WRLOCKED) && *RWS_OWNER(ptr) == lid) {
+			error = EDEADLK;
+			break;
+		}
+		if (trylock) {
+			error = EBUSY;
+			break;
+		}
+		if (!counted) {
+			/* Count first, then look again: unlock sees us. */
+			atomic_inc_uint(RWS_WAITERS(ptr));
+			membar_sync();
+			counted = true;
+			continue;
+		}
+		if ((error = pthread__rws_sleep(ptr, v, clock, ts)) != 0)
+			break;
+	}
+	if (counted)
+		atomic_dec_uint(RWS_WAITERS(ptr));
+	if (error == 0)
+		membar_acquire();
+	return error;
+}
+
+static int
+pthread__rws_wrlock(pthread_rwlock_t *ptr, bool trylock, clockid_t clock,
+    const struct timespec *ts)
+{
+	volatile unsigned int *state = RWS_STATE(ptr);
+	unsigned int lid = (unsigned int)pthread__self()->pt_lid;
+	bool counted = false;
+	unsigned int v;
+	int error = 0;
+
+	for (;;) {
+		v = *state;
+		if (v == 0) {
+			if (atomic_cas_uint(state, 0, RWS_WRLOCKED) == 0) {
+				*RWS_OWNER(ptr) = lid;
+				break;
+			}
+			continue;
+		}
+		if ((v & RWS_WRLOCKED) && *RWS_OWNER(ptr) == lid) {
+			error = EDEADLK;
+			break;
+		}
+		if (trylock) {
+			error = EBUSY;
+			break;
+		}
+		if (!counted) {
+			atomic_inc_uint(RWS_WWAIT(ptr));
+			atomic_inc_uint(RWS_WAITERS(ptr));
+			membar_sync();
+			counted = true;
+			continue;
+		}
+		if ((error = pthread__rws_sleep(ptr, v, clock, ts)) != 0)
+			break;
+	}
+	if (counted) {
+		atomic_dec_uint(RWS_WWAIT(ptr));
+		atomic_dec_uint(RWS_WAITERS(ptr));
+		/*
+		 * Readers may sleep only because this writer waited:
+		 * if it gives up, let them look again.
+		 */
+		if (error != 0) {
+			membar_sync();
+			if (*RWS_WAITERS(ptr) != 0)
+				pthread__rws_wakeall(ptr);
+		}
+	}
+	if (error == 0)
+		membar_acquire();
+	return error;
+}
+
+static int
+pthread__rws_unlock(pthread_rwlock_t *ptr)
+{
+	volatile unsigned int *state = RWS_STATE(ptr);
+	unsigned int v, nv;
+
+	membar_release();
+	for (;;) {
+		v = *state;
+		if (v & RWS_WRLOCKED) {
+			if (*RWS_OWNER(ptr) !=
+			    (unsigned int)pthread__self()->pt_lid)
+				return EPERM;
+			*RWS_OWNER(ptr) = 0;
+			nv = 0;
+		} else if (v == 0) {
+			return EPERM;
+		} else {
+			nv = v - 1;
+		}
+		if (atomic_cas_uint(state, v, nv) == v)
+			break;
+	}
+	if (nv == 0) {
+		membar_sync();
+		if (*RWS_WAITERS(ptr) != 0)
+			pthread__rws_wakeall(ptr);
+	}
+	return 0;
+}
+
 int
 pthread_rwlock_init(pthread_rwlock_t *ptr,
 	    const pthread_rwlockattr_t *attr)
@@ -103,6 +294,14 @@ pthread_rwlock_init(pthread_rwlock_t *ptr,
 	PTQ_INIT(&ptr->ptr_wblocked);
 	ptr->ptr_nreaders = 0;
 	ptr->ptr_owner = NULL;
+	ptr->ptr_private = NULL;
+	if (attr != NULL && attr->ptra_private == PTR_PSHARED) {
+		*RWS_STATE(ptr) = 0;
+		*RWS_WAITERS(ptr) = 0;
+		*RWS_WWAIT(ptr) = 0;
+		*RWS_OWNER(ptr) = 0;
+		ptr->ptr_private = PTR_PSHARED;
+	}
 
 	return 0;
 }
@@ -117,6 +316,12 @@ pthread_rwlock_destroy(pthread_rwlock_t *ptr)
 	pthread__error(EINVAL, "Invalid rwlock",
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
 
+	if (PTR_SHARED(ptr)) {
+		if (*RWS_STATE(ptr) != 0 || *RWS_WAITERS(ptr) != 0)
+			return EBUSY;
+		ptr->ptr_magic = _PT_RWLOCK_DEAD;
+		return 0;
+	}
 	if ((!PTQ_EMPTY(&ptr->ptr_rblocked)) ||
 	    (!PTQ_EMPTY(&ptr->ptr_wblocked)) ||
 	    (ptr->ptr_nreaders != 0) ||
@@ -155,7 +360,8 @@ pthread__rwlock_spin(uintptr_t owner)
 }
 
 static int
-pthread__rwlock_rdlock(pthread_rwlock_t *ptr, const struct timespec *ts)
+pthread__rwlock_rdlock(pthread_rwlock_t *ptr, clockid_t clock,
+    const struct timespec *ts)
 {
 	uintptr_t owner, next;
 	pthread_mutex_t *interlock;
@@ -164,6 +370,9 @@ pthread__rwlock_rdlock(pthread_rwlock_t *ptr, const struct timespec *ts)
 
 	pthread__error(EINVAL, "Invalid rwlock",
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
+
+	if (PTR_SHARED(ptr))
+		return pthread__rws_rdlock(ptr, false, clock, ts);
 
 	for (owner = (uintptr_t)ptr->ptr_owner;; owner = next) {
 		/*
@@ -223,7 +432,7 @@ pthread__rwlock_rdlock(pthread_rwlock_t *ptr, const struct timespec *ts)
 		self->pt_rwlocked = _RW_WANT_READ;
 		self->pt_sleepobj = &ptr->ptr_rblocked;
 		error = pthread__park(self, interlock, &ptr->ptr_rblocked,
-		    ts, 0);
+		    clock, ts, 0);
 
 		if (self->pt_sleepobj != NULL) {
 			pthread__rwlock_early(self, ptr, interlock);
@@ -254,6 +463,9 @@ pthread_rwlock_tryrdlock(pthread_rwlock_t *ptr)
 	pthread__error(EINVAL, "Invalid rwlock",
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
 
+	if (PTR_SHARED(ptr))
+		return pthread__rws_rdlock(ptr, true, CLOCK_REALTIME, NULL);
+
 	/*
 	 * Don't get a readlock if there is a writer or if there are waiting
 	 * writers; i.e. prefer writers to readers. This strategy is dictated
@@ -274,7 +486,8 @@ pthread_rwlock_tryrdlock(pthread_rwlock_t *ptr)
 }
 
 static int
-pthread__rwlock_wrlock(pthread_rwlock_t *ptr, const struct timespec *ts)
+pthread__rwlock_wrlock(pthread_rwlock_t *ptr, clockid_t clock,
+    const struct timespec *ts)
 {
 	uintptr_t owner, next;
 	pthread_mutex_t *interlock;
@@ -286,6 +499,9 @@ pthread__rwlock_wrlock(pthread_rwlock_t *ptr, const struct timespec *ts)
 
 	pthread__error(EINVAL, "Invalid rwlock",
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
+
+	if (PTR_SHARED(ptr))
+		return pthread__rws_wrlock(ptr, false, clock, ts);
 
 	for (owner = (uintptr_t)ptr->ptr_owner;; owner = next) {
 		/*
@@ -345,7 +561,7 @@ pthread__rwlock_wrlock(pthread_rwlock_t *ptr, const struct timespec *ts)
 		self->pt_rwlocked = _RW_WANT_WRITE;
 		self->pt_sleepobj = &ptr->ptr_wblocked;
 		error = pthread__park(self, interlock, &ptr->ptr_wblocked,
-		    ts, 0);
+		    clock, ts, 0);
 
 		if (self->pt_sleepobj != NULL) {
 			pthread__rwlock_early(self, ptr, interlock);
@@ -376,6 +592,9 @@ pthread_rwlock_trywrlock(pthread_rwlock_t *ptr)
 	pthread__error(EINVAL, "Invalid rwlock",
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
 
+	if (PTR_SHARED(ptr))
+		return pthread__rws_wrlock(ptr, true, CLOCK_REALTIME, NULL);
+
 	self = pthread__self();
 	_DIAGASSERT(((uintptr_t)self & RW_FLAGMASK) == 0);
 
@@ -393,27 +612,44 @@ pthread_rwlock_trywrlock(pthread_rwlock_t *ptr)
 	}
 }
 
+static int
+pthread__rwlock_checktime(clockid_t clock, const struct timespec *ts)
+{
+
+	if (clock != CLOCK_REALTIME && clock != CLOCK_MONOTONIC)
+		return EINVAL;
+	if (ts == NULL || ts->tv_nsec >= 1000000000 || ts->tv_nsec < 0 ||
+	    ts->tv_sec < 0)
+		return EINVAL;
+	return 0;
+}
+
 int
 pthread_rwlock_rdlock(pthread_rwlock_t *ptr)
 {
 	if (__predict_false(__uselibcstub))
 		return __libc_rwlock_rdlock_stub(ptr);
 
-	return pthread__rwlock_rdlock(ptr, NULL);
+	return pthread__rwlock_rdlock(ptr, CLOCK_REALTIME, NULL);
+}
+
+int
+pthread_rwlock_clockrdlock(pthread_rwlock_t *ptr, clockid_t clock,
+    const struct timespec *abs_timeout)
+{
+	int error;
+
+	if ((error = pthread__rwlock_checktime(clock, abs_timeout)) != 0)
+		return error;
+	return pthread__rwlock_rdlock(ptr, clock, abs_timeout);
 }
 
 int
 pthread_rwlock_timedrdlock(pthread_rwlock_t *ptr,
 			   const struct timespec *abs_timeout)
 {
-	if (abs_timeout == NULL)
-		return EINVAL;
-	if ((abs_timeout->tv_nsec >= 1000000000) ||
-	    (abs_timeout->tv_nsec < 0) ||
-	    (abs_timeout->tv_sec < 0))
-		return EINVAL;
 
-	return pthread__rwlock_rdlock(ptr, abs_timeout);
+	return pthread_rwlock_clockrdlock(ptr, CLOCK_REALTIME, abs_timeout);
 }
 
 int
@@ -422,21 +658,26 @@ pthread_rwlock_wrlock(pthread_rwlock_t *ptr)
 	if (__predict_false(__uselibcstub))
 		return __libc_rwlock_wrlock_stub(ptr);
 
-	return pthread__rwlock_wrlock(ptr, NULL);
+	return pthread__rwlock_wrlock(ptr, CLOCK_REALTIME, NULL);
+}
+
+int
+pthread_rwlock_clockwrlock(pthread_rwlock_t *ptr, clockid_t clock,
+    const struct timespec *abs_timeout)
+{
+	int error;
+
+	if ((error = pthread__rwlock_checktime(clock, abs_timeout)) != 0)
+		return error;
+	return pthread__rwlock_wrlock(ptr, clock, abs_timeout);
 }
 
 int
 pthread_rwlock_timedwrlock(pthread_rwlock_t *ptr,
 			   const struct timespec *abs_timeout)
 {
-	if (abs_timeout == NULL)
-		return EINVAL;
-	if ((abs_timeout->tv_nsec >= 1000000000) ||
-	    (abs_timeout->tv_nsec < 0) ||
-	    (abs_timeout->tv_sec < 0))
-		return EINVAL;
 
-	return pthread__rwlock_wrlock(ptr, abs_timeout);
+	return pthread_rwlock_clockwrlock(ptr, CLOCK_REALTIME, abs_timeout);
 }
 
 
@@ -452,6 +693,9 @@ pthread_rwlock_unlock(pthread_rwlock_t *ptr)
 
 	pthread__error(EINVAL, "Invalid rwlock",
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
+
+	if (PTR_SHARED(ptr))
+		return pthread__rws_unlock(ptr);
 
 #ifndef PTHREAD__ATOMIC_IS_MEMBAR
 	membar_exit();
@@ -613,6 +857,15 @@ _pthread_rwlock_held_np(pthread_rwlock_t *ptr)
 {
 	uintptr_t owner = (uintptr_t)ptr->ptr_owner;
 
+	if (PTR_SHARED(ptr)) {
+		unsigned int v = *RWS_STATE(ptr);
+
+		if (v & RWS_WRLOCKED)
+			return *RWS_OWNER(ptr) ==
+			    (unsigned int)pthread__self()->pt_lid;
+		return v != 0;
+	}
+
 	if ((owner & RW_WRITE_LOCKED) != 0)
 		return (owner & RW_THREAD) == (uintptr_t)pthread__self();
 	return (owner & RW_THREAD) != 0;
@@ -623,6 +876,12 @@ _pthread_rwlock_rdheld_np(pthread_rwlock_t *ptr)
 {
 	uintptr_t owner = (uintptr_t)ptr->ptr_owner;
 
+	if (PTR_SHARED(ptr)) {
+		unsigned int v = *RWS_STATE(ptr);
+
+		return v != 0 && (v & RWS_WRLOCKED) == 0;
+	}
+
 	return (owner & RW_THREAD) != 0 && (owner & RW_WRITE_LOCKED) == 0;
 }
 
@@ -631,20 +890,24 @@ _pthread_rwlock_wrheld_np(pthread_rwlock_t *ptr)
 {
 	uintptr_t owner = (uintptr_t)ptr->ptr_owner;
 
+	if (PTR_SHARED(ptr))
+		return (*RWS_STATE(ptr) & RWS_WRLOCKED) != 0 &&
+		    *RWS_OWNER(ptr) == (unsigned int)pthread__self()->pt_lid;
+
 	return (owner & (RW_THREAD | RW_WRITE_LOCKED)) ==
 	    ((uintptr_t)pthread__self() | RW_WRITE_LOCKED);
 }
 
-#ifdef _PTHREAD_PSHARED
 int
 pthread_rwlockattr_getpshared(const pthread_rwlockattr_t * __restrict attr,
     int * __restrict pshared)
 {
 
 	pthread__error(EINVAL, "Invalid rwlock attribute",
-	    ptr->ptra_magic == _PT_RWLOCKATTR_MAGIC);
+	    attr->ptra_magic == _PT_RWLOCKATTR_MAGIC);
 
-	*pshared = PTHREAD_PROCESS_PRIVATE;
+	*pshared = attr->ptra_private == PTR_PSHARED ?
+	    PTHREAD_PROCESS_SHARED : PTHREAD_PROCESS_PRIVATE;
 	return 0;
 }
 
@@ -653,17 +916,18 @@ pthread_rwlockattr_setpshared(pthread_rwlockattr_t *attr, int pshared)
 {
 
 	pthread__error(EINVAL, "Invalid rwlock attribute",
-	    ptr->ptra_magic == _PT_RWLOCKATTR_MAGIC);
+	    attr->ptra_magic == _PT_RWLOCKATTR_MAGIC);
 
 	switch(pshared) {
 	case PTHREAD_PROCESS_PRIVATE:
+		attr->ptra_private = NULL;
 		return 0;
 	case PTHREAD_PROCESS_SHARED:
-		return ENOSYS;
+		attr->ptra_private = PTR_PSHARED;
+		return 0;
 	}
 	return EINVAL;
 }
-#endif
 
 int
 pthread_rwlockattr_init(pthread_rwlockattr_t *attr)
@@ -672,6 +936,7 @@ pthread_rwlockattr_init(pthread_rwlockattr_t *attr)
 	if (attr == NULL)
 		return EINVAL;
 	attr->ptra_magic = _PT_RWLOCKATTR_MAGIC;
+	attr->ptra_private = NULL;
 
 	return 0;
 }

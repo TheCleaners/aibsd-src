@@ -4169,6 +4169,7 @@
 ./usr/tests/lib/libpthread/h_thread_local_dtor		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_atexit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_barrier			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libpthread/t_barrier_shared			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_call_once			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_cancel			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_cancellation		tests-lib-tests		compattestfile,atf
@@ -4192,6 +4193,7 @@
 ./usr/tests/lib/libpthread/t_preempt			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_resolv			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_rwlock			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libpthread/t_rwlock_shared			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_sem			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_siglongjmp			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_sigmask			tests-lib-tests		compattestfile,atf

@@ -36,9 +36,60 @@ __RCSID("$NetBSD: pthread_barrier.c,v 1.23 2022/02/12 14:59:32 riastradh Exp $")
 #include "../../common/lib/libc/atomic/atomic_op_namespace.h"
 
 #include <errno.h>
+#include <limits.h>
+#include <sched.h>
 
 #include "pthread.h"
 #include "pthread_int.h"
+#include "futex_private.h"
+
+/*
+ * A process-shared barrier, marked by PTB_PSHARED in ptb_private, keeps
+ * its arrivals in ptb_curcount and sleeps on ptb_generation, which the
+ * last arrival advances.  The first word of the (then unused) sleep
+ * queue counts the threads inside pthread_barrier_wait, so that
+ * pthread_barrier_destroy waits until every waiter has stopped
+ * touching the barrier: the memory may be unmapped right after.
+ */
+#define	PTB_PSHARED		((void *)(uintptr_t)0x1)
+#define	PTB_SHARED(b)		((b)->ptb_private == PTB_PSHARED)
+#define	PTB_INSIDE(b)		((volatile pthread__word_t *)(void *)&(b)->ptb_waiters)
+
+__CTASSERT(sizeof(pthread_queue_t) >= sizeof(unsigned int));
+
+static int
+pthread__barrier_shared_wait(pthread_barrier_t *barrier)
+{
+	volatile unsigned int *genp = &barrier->ptb_generation;
+	unsigned int gen;
+	int serrno;
+
+	atomic_inc_uint(PTB_INSIDE(barrier));
+	membar_sync();
+	gen = *genp;
+	membar_sync();
+	if (atomic_inc_uint_nv(&barrier->ptb_curcount) ==
+	    barrier->ptb_initcount) {
+		barrier->ptb_curcount = 0;
+		membar_release();
+		atomic_inc_uint(genp);
+		(void)__futex((volatile int *)genp, FUTEX_WAKE, INT_MAX,
+		    NULL, NULL, 0, 0);
+		membar_release();
+		atomic_dec_uint(PTB_INSIDE(barrier));
+		return PTHREAD_BARRIER_SERIAL_THREAD;
+	}
+	serrno = errno;
+	while (*genp == gen) {
+		(void)__futex((volatile int *)genp, FUTEX_WAIT, (int)gen,
+		    NULL, NULL, 0, 0);
+	}
+	errno = serrno;
+	membar_acquire();
+	membar_release();
+	atomic_dec_uint(PTB_INSIDE(barrier));
+	return 0;
+}
 
 int
 pthread_barrier_init(pthread_barrier_t *barrier,
@@ -55,6 +106,11 @@ pthread_barrier_init(pthread_barrier_t *barrier,
 	barrier->ptb_initcount = count;
 	barrier->ptb_curcount = 0;
 	barrier->ptb_generation = 0;
+	barrier->ptb_private = NULL;
+	if (attr != NULL && attr->ptba_private == PTB_PSHARED) {
+		*PTB_INSIDE(barrier) = 0;
+		barrier->ptb_private = PTB_PSHARED;
+	}
 	return 0;
 }
 
@@ -66,6 +122,12 @@ pthread_barrier_destroy(pthread_barrier_t *barrier)
 	    barrier->ptb_magic == _PT_BARRIER_MAGIC);
 	if (barrier->ptb_curcount != 0)
 		return EBUSY;
+	if (PTB_SHARED(barrier)) {
+		/* Woken waiters may still be on their way out. */
+		while (*PTB_INSIDE(barrier) != 0)
+			sched_yield();
+		membar_acquire();
+	}
 
 	barrier->ptb_magic = _PT_BARRIER_DEAD;
 
@@ -81,6 +143,9 @@ pthread_barrier_wait(pthread_barrier_t *barrier)
 
 	pthread__error(EINVAL, "Invalid barrier",
 	    barrier->ptb_magic == _PT_BARRIER_MAGIC);
+
+	if (PTB_SHARED(barrier))
+		return pthread__barrier_shared_wait(barrier);
 
 	/*
 	 * A single arbitrary thread is supposed to return
@@ -109,7 +174,7 @@ pthread_barrier_wait(pthread_barrier_t *barrier)
 		PTQ_INSERT_TAIL(&barrier->ptb_waiters, self, pt_sleep);
 		self->pt_sleepobj = &barrier->ptb_waiters;
 		(void)pthread__park(self, interlock, &barrier->ptb_waiters,
-		    NULL, 0);
+		    CLOCK_REALTIME, NULL, 0);
 		if (__predict_true(gen != barrier->ptb_generation)) {
 			break;
 		}
@@ -123,7 +188,6 @@ pthread_barrier_wait(pthread_barrier_t *barrier)
 	return 0;
 }
 
-#ifdef _PTHREAD_PSHARED
 int
 pthread_barrierattr_getpshared(const pthread_barrierattr_t * __restrict attr,
     int * __restrict pshared)
@@ -132,7 +196,8 @@ pthread_barrierattr_getpshared(const pthread_barrierattr_t * __restrict attr,
 	pthread__error(EINVAL, "Invalid barrier attribute",
 	    attr->ptba_magic == _PT_BARRIERATTR_MAGIC);
 
-	*pshared = PTHREAD_PROCESS_PRIVATE;
+	*pshared = attr->ptba_private == PTB_PSHARED ?
+	    PTHREAD_PROCESS_SHARED : PTHREAD_PROCESS_PRIVATE;
 	return 0;
 }
 
@@ -145,19 +210,21 @@ pthread_barrierattr_setpshared(pthread_barrierattr_t *attr, int pshared)
 
 	switch(pshared) {
 	case PTHREAD_PROCESS_PRIVATE:
+		attr->ptba_private = NULL;
 		return 0;
 	case PTHREAD_PROCESS_SHARED:
-		return ENOSYS;
+		attr->ptba_private = PTB_PSHARED;
+		return 0;
 	}
 	return EINVAL;
 }
-#endif
 
 int
 pthread_barrierattr_init(pthread_barrierattr_t *attr)
 {
 
 	attr->ptba_magic = _PT_BARRIERATTR_MAGIC;
+	attr->ptba_private = NULL;
 	return 0;
 }
 

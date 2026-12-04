@@ -250,6 +250,8 @@ MLINKS+=	pthread_rwlock.3 pthread_rwlock_wrlock.3
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_unlock.3
 
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_timedrdlock.3
+MLINKS+=	pthread_rwlock.3 pthread_rwlock_clockrdlock.3
+MLINKS+=	pthread_rwlock.3 pthread_rwlock_clockwrlock.3
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_timedwrlock.3
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_tryrdlock.3
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_trywrlock.3

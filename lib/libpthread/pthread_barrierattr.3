@@ -22,7 +22,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd June 12, 2016
+.Dd December 4, 2026
 .Dt PTHREAD_BARRIERATTR 3
 .Os
 .Sh NAME
@@ -72,6 +72,18 @@ The
 function shall set the process-shared attribute in an initialized
 attributes object referenced by
 .Fa attr .
+.Pp
+The process-shared attribute is
+.Dv PTHREAD_PROCESS_PRIVATE
+by default: the barrier may be used only by threads of the process
+that initialized it.
+With
+.Dv PTHREAD_PROCESS_SHARED ,
+barriers initialized with the attributes object may be used by
+threads of any process that can access the memory holding them, such
+as a
+.Dv MAP_SHARED
+mapping.
 .Sh RETURN VALUES
 If successful, these functions return 0.
 Otherwise, an error number is returned to indicate the error.
@@ -100,15 +112,20 @@ The value specified by
 .Fa attr
 is invalid.
 .El
+.Pp
+The
+.Fn pthread_barrierattr_setpshared
+function shall fail if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa pshared
+is neither
+.Dv PTHREAD_PROCESS_PRIVATE
+nor
+.Dv PTHREAD_PROCESS_SHARED .
+.El
 .Sh SEE ALSO
 .Xr pthread_barrier_init 3
 .Sh STANDARDS
 These functions conform to
 .St -p1003.1-2001 .
-.Sh BUGS
-The
-.Fn pthread_barrierattr_getpshared
-and
-.Fn pthread_barrierattr_setpshared
-functions are hidden by default since only thread shared attributes
-are supported.
