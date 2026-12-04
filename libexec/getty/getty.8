@@ -29,7 +29,7 @@
 .\"
 .\"     from: @(#)getty.8	8.1 (Berkeley) 6/4/93
 .\"
-.Dd May 29, 2013
+.Dd December 3, 2026
 .Dt GETTY 8
 .Os
 .Sh NAME
@@ -115,6 +115,33 @@ facility with an action of
 and user
 .Qq root
 to execute site-specific commands when it starts.
+.Pp
+.Nm
+passes the terminal type to
+.Xr login 1
+in the
+.Ev TERM
+environment variable.
+It is the
+.Ic tt
+capability of the line's
+.Xr gettytab 5
+entry if that has one.
+Otherwise, on the console
+.Pq a line whose device is the console device, such as Pa /dev/constty ,
+when the console is a
+.Xr wsdisplay 4
+screen, the type is the one for the screen's terminal emulation
+.Pq Dq wsvt25 for the vt100 emulation ,
+since the console's
+.Xr ttys 5
+entry is written for whatever device the console is, usually for a serial
+line.
+On other lines, and when the console is not a screen,
+.Xr login 1
+takes the type from
+.Xr ttys 5 .
+The same type is used to clear the screen.
 .Pp
 Most of the default actions of
 .Nm

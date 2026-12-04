@@ -29,7 +29,7 @@
 .\"
 .\"     from: @(#)gettytab.5	8.4 (Berkeley) 4/19/94
 .\"
-.Dd April 5, 2012
+.Dd December 3, 2026
 .Dt GETTYTAB 5
 .Os
 .Sh NAME
@@ -191,7 +191,8 @@ for input, use
 .Pq Dv VSUSP
 .It Ic \&tc Ta str  Ta none Ta table continuation
 .It Ic \&to Ta num  Ta 0 Ta timeout (seconds)
-.It Ic \&tt Ta str  Ta Dv NULL Ta terminal type (for environment)
+.It Ic \&tt Ta str  Ta Dv NULL Ta terminal type (for environment; see
+.Xr getty 8 )
 .It Ic \&ub Ta bool Ta false Ta do unbuffered output (of prompts etc)
 .It Ic \&we Ta str  Ta So Li ^W Sc Ta word erase character
 .Pq Dv VWERASE

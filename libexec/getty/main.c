@@ -50,13 +50,17 @@ __RCSID("$NetBSD: main.c,v 1.68 2021/10/12 23:40:38 jmcneill Exp $");
 #include <sys/stat.h>
 #include <sys/utsname.h>
 
+#include <dev/wscons/wsconsio.h>
+
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <paths.h>
 #include <pwd.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -632,18 +636,23 @@ static void
 clearscreen(void)
 {
 	struct ttyent *typ;
+	const char *type;
 	int err;
 
 	if (rawttyn == NULL)
 		return;
 
-	typ = getttynam(rawttyn);
+	if ((type = termtype()) == NULL) {
+		typ = getttynam(rawttyn);
+		if (typ == NULL)
+			return;
+		type = typ->ty_type;
+	}
 
-	if ((typ == NULL) || (typ->ty_type == NULL) ||
-	    (typ->ty_type[0] == 0))
+	if ((type == NULL) || (type[0] == 0))
 		return;
 
-	if (setupterm(typ->ty_type, 0, &err) == ERR)
+	if (setupterm(type, 0, &err) == ERR)
 		return;
 
 	if (clear_screen)
@@ -651,4 +660,62 @@ clearscreen(void)
 
 	del_curterm(cur_term);
 	cur_term = NULL;
+}
+
+/*
+ * /etc/ttys has one entry for the console, whatever device it is on
+ * this boot, so its type is written for a serial line (vt100).  On a
+ * wscons screen that description is wrong, and its padding, which
+ * some programs turn into sleeps, makes the screen slow: there the
+ * screen's emulation gives the type.
+ */
+static const char *
+consoletype(void)
+{
+	static const struct {
+		const char *emul;
+		const char *term;
+	} emuls[] = {
+		{ "vt100",	"wsvt25" },
+		{ "sun",	"sun" },
+		{ "dumb",	"dumb" },
+	};
+	static bool asked;
+	static const char *type;
+	struct stat line, cons;
+	struct wsdisplay_emul we;
+	size_t i;
+
+	if (asked)
+		return type;
+	asked = true;
+
+	if (fstat(0, &line) == -1 || !S_ISCHR(line.st_mode) ||
+	    stat(_PATH_CONSOLE, &cons) == -1 || !S_ISCHR(cons.st_mode) ||
+	    major(line.st_rdev) != major(cons.st_rdev))
+		return NULL;
+	if (ioctl(0, WSDISPLAYIO_GEMUL, &we) == -1)
+		return NULL;
+	we.we_name[sizeof(we.we_name) - 1] = '\0';
+	for (i = 0; i < __arraycount(emuls); i++) {
+		if (strcmp(we.we_name, emuls[i].emul) == 0) {
+			type = emuls[i].term;
+			break;
+		}
+	}
+	return type;
+}
+
+/*
+ * The line's terminal type: the gettytab entry's tt= if it has one;
+ * for the console, the one its device gives; otherwise NULL, and
+ * login(1) takes the type from /etc/ttys.
+ */
+const char *
+termtype(void)
+{
+
+	if (TT && *TT)
+		return TT;
+	return consoletype();
 }

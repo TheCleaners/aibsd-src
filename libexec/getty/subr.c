@@ -600,12 +600,13 @@ void
 makeenv(char *env[])
 {
 	static char termbuf[128] = "TERM=";
+	const char *tt;
 	char *p, *q;
 	char **ep;
 
 	ep = env;
-	if (TT && *TT) {
-		(void)strlcat(termbuf, TT, sizeof(termbuf));
+	if ((tt = termtype()) != NULL) {
+		(void)strlcat(termbuf, tt, sizeof(termbuf));
 		*ep++ = termbuf;
 	}
 	if ((p = EV) != NULL) {

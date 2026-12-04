@@ -50,3 +50,4 @@ void	 setchars(void);
 void	 setdefaults(void);
 void	 setflags(int);
 int	 speed(int);
+const char *termtype(void);
