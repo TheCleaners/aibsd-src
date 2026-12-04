@@ -144,9 +144,11 @@ struct	__pthread_mutex_st {
 #if (__STDC_VERSION__ - 0) >= 199901L
 #define _PTHREAD_MUTEX_INI(a, b) .a = b
 #define _PTHREAD_MUTEX_UNI(a) .a = 0
+#define _PTHREAD_UNION_INI(a, b) .a = b
 #else
 #define _PTHREAD_MUTEX_INI(a, b) b
 #define _PTHREAD_MUTEX_UNI(a) { 0 }
+#define _PTHREAD_UNION_INI(a, b) { b }
 #endif
 
 #define _PTHREAD_MUTEX_INITIALIZER {					\
@@ -158,7 +160,7 @@ struct	__pthread_mutex_st {
 	_PTHREAD_MUTEX_INI(ptm_owner, NULL),				\
 	_PTHREAD_MUTEX_INI(ptm_waiters, NULL),				\
 	_PTHREAD_MUTEX_INI(ptm_recursed, 0),				\
-	_PTHREAD_MUTEX_INI(ptm_spare2, NULL),				\
+	_PTHREAD_UNION_INI(ptm_spare2, NULL),				\
 }
 
 struct	__pthread_mutexattr_st {
@@ -190,13 +192,14 @@ struct	__pthread_cond_st {
 #define	_PT_COND_MAGIC	0x55550005
 #define	_PT_COND_DEAD	0xDEAD0005
 
-#define _PTHREAD_COND_INITIALIZER { _PT_COND_MAGIC,			\
-				   __SIMPLELOCK_UNLOCKED,		\
-				   NULL,				\
-				   NULL,				\
-				   NULL,				\
-				   NULL  				\
-				 }
+#define _PTHREAD_COND_INITIALIZER {					\
+	_PTHREAD_MUTEX_INI(ptc_magic, _PT_COND_MAGIC),			\
+	_PTHREAD_MUTEX_INI(ptc_lock, __SIMPLELOCK_UNLOCKED),		\
+	_PTHREAD_UNION_INI(ptc_waiters, NULL),				\
+	_PTHREAD_UNION_INI(ptc_spare, NULL),				\
+	_PTHREAD_MUTEX_INI(ptc_mutex, NULL),				\
+	_PTHREAD_MUTEX_INI(ptc_private, NULL),				\
+}
 
 struct	__pthread_condattr_st {
 	unsigned int	ptca_magic;
