@@ -160,8 +160,54 @@ ATF_TC_BODY(write_then_read_back, tc)
 	free(rbuf);
 }
 
+ATF_TC(enqueue_past_limit);
+ATF_TC_HEAD(enqueue_past_limit, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Requests past the per-process limit fail with EAGAIN, and the "
+	    "failed request is cleaned up without deadlocking");
+	atf_tc_set_md_var(tc, "timeout", "60");
+}
+
+ATF_TC_BODY(enqueue_past_limit, tc)
+{
+	/* Twice the default per-process limit, aio_listio_max. */
+	enum { NREQ = 1024 };
+	static struct aiocb cb[NREQ];
+	static char buf[NREQ];
+	const struct aiocb *one[1];
+	int fds[2], n, i, rv;
+
+	/* Reads from an empty pipe stay queued until it is closed. */
+	ATF_REQUIRE_EQ(0, pipe(fds));
+	for (n = 0; n < NREQ; n++) {
+		memset(&cb[n], 0, sizeof(cb[n]));
+		cb[n].aio_fildes = fds[0];
+		cb[n].aio_buf = &buf[n];
+		cb[n].aio_nbytes = 1;
+		rv = aio_read(&cb[n]);
+		if (rv == -1) {
+			ATF_REQUIRE_EQ_MSG(EAGAIN, errno,
+			    "request %d: %s", n, strerror(errno));
+			break;
+		}
+	}
+	ATF_REQUIRE_MSG(n < NREQ, "no limit reached after %d requests", n);
+
+	/* The process still works: let the queued reads finish. */
+	ATF_REQUIRE_EQ(0, close(fds[1]));
+	for (i = 0; i < n; i++) {
+		one[0] = &cb[i];
+		while (aio_error(&cb[i]) == EINPROGRESS)
+			(void)aio_suspend(one, 1, NULL);
+		(void)aio_return(&cb[i]);
+	}
+	ATF_REQUIRE_EQ(0, close(fds[0]));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, write_then_read_back);
+	ATF_TP_ADD_TC(tp, enqueue_past_limit);
 	return atf_no_error();
 }

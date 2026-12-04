@@ -1713,7 +1713,19 @@ aio_enqueue_job(int op, void *aiocb_uptr, struct lio_req *lio)
 
 	return 0;
 error:
-	aiocbp_remove_job(&aio->aiosp, aiocb_uptr, &a_job, NULL);
+	/*
+	 * aiocbp_remove_job() hands the job back with its mutex held;
+	 * release it before aio_job_fini() takes it again.
+	 */
+	{
+		struct aio_job *found;
+
+		if (aiocbp_remove_job(&aio->aiosp, aiocb_uptr, &found,
+		    NULL) == 0 && found != NULL) {
+			KASSERT(found == a_job);
+			mutex_exit(&found->mtx);
+		}
+	}
 	kmem_free(aiocbp, sizeof(*aiocbp));
 
 	aio_file_release(a_job->fp);
