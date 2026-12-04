@@ -48,6 +48,35 @@ char	twiddle_toggle;
 
 #define	TWIDDLE_MASK	((1 << TWIDDLE_DELAY) - 1)
 
+#ifdef LIBSA_NET_MSEC
+/*
+ * With a millisecond clock, turn at a steady pace however often or seldom
+ * twiddle() is called (once per network read, and reads vary in size),
+ * and touch the console only when it turns.
+ */
+#define	TWIDDLE_MS	100
+
+#include <netinet/in.h>
+#include "net.h"			/* getmsecs() */
+
+
+void
+twiddle(void)
+{
+	static unsigned int pos;
+	static satime_t last;
+	satime_t now;
+
+	if (twiddle_toggle)
+		return;
+	now = getmsecs();
+	if (pos != 0 && now - last < TWIDDLE_MS)
+		return;
+	last = now;
+	putchar(TWIDDLE_CHARS[pos++ & 3]);
+	putchar('\b');
+}
+#else
 void
 twiddle(void)
 {
@@ -61,3 +90,4 @@ twiddle(void)
 		pos++;
 	}
 }
+#endif
