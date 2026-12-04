@@ -68,8 +68,14 @@ uselocale(locale_t newloc)
 	if (newloc == LC_GLOBAL_LOCALE)
 		_lc_thread_locale = NULL;
 	else if (newloc != NULL) {
-		if (_lc_thread_locales == 0)
-			_lc_thread_locales = 1;
+		/*
+		 * Relaxed is enough: only this thread has a locale of its
+		 * own, and it sees its own store.  Other threads may see
+		 * either value, and both are right for them.
+		 */
+		if (__atomic_load_n(&_lc_thread_locales, __ATOMIC_RELAXED) == 0)
+			__atomic_store_n(&_lc_thread_locales, 1,
+			    __ATOMIC_RELAXED);
 		_lc_thread_locale = newloc;
 	}
 	return old != NULL ? old : LC_GLOBAL_LOCALE;

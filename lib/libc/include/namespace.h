@@ -290,6 +290,7 @@
 #define dbopen			_dbopen
 #define devname			_devname
 #define difftime		_difftime
+#define dirfd			_dirfd
 #define dirname			_dirname
 #define dn_expand		_dn_expand
 #define dprintf_l		_dprintf_l

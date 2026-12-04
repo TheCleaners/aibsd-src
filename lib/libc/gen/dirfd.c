@@ -26,8 +26,13 @@
 
 #include <sys/cdefs.h>
 
+#include "namespace.h"
 #include <assert.h>
 #include <dirent.h>
+
+#ifdef __weak_alias
+__weak_alias(dirfd, _dirfd)
+#endif
 
 /*
  * The descriptor a directory stream reads from.  A function, not only a

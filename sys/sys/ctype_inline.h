@@ -50,7 +50,7 @@
  * thread installs a locale of its own with uselocale(3).
  */
 #define	_CTYPE_CUR_(tab)						\
-	(__predict_true(_lc_thread_locales == 0) ? tab : tab ## cur())
+	(__predict_true(__lc_thread_locales() == 0) ? tab : tab ## cur())
 #define	_CTYPE_TAB_	_CTYPE_CUR_(_ctype_tab_)
 #define	_TOLOWER_TAB_	_CTYPE_CUR_(_tolower_tab_)
 #define	_TOUPPER_TAB_	_CTYPE_CUR_(_toupper_tab_)

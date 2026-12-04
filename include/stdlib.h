@@ -97,11 +97,18 @@ __BEGIN_DECLS
 #ifndef __LC_THREAD_LOCALES_DECLARED
 extern int _lc_thread_locales;
 #define	__LC_THREAD_LOCALES_DECLARED
+/* Set once, by any thread, and never reset: a relaxed load suffices. */
+#if defined(__GNUC__)
+#define	__lc_thread_locales()	\
+	__atomic_load_n(&_lc_thread_locales, __ATOMIC_RELAXED)
+#else
+#define	__lc_thread_locales()	(*(volatile int *)&_lc_thread_locales)
+#endif
 #endif
 size_t	_mb_cur_max_cur(void) __pure;
 __END_DECLS
 #define	MB_CUR_MAX							\
-	(__predict_true(_lc_thread_locales == 0) ? __mb_cur_max :	\
+	(__predict_true(__lc_thread_locales() == 0) ? __mb_cur_max :	\
 	    _mb_cur_max_cur())
 
 __BEGIN_DECLS

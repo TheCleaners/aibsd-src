@@ -106,16 +106,26 @@ typedef	_BSD_SIZE_T_	size_t;
 #if !defined(__CLANG_MAX_ALIGN_T_DEFINED) && !defined(_GCC_MAX_ALIGN_T)
 #define	__CLANG_MAX_ALIGN_T_DEFINED
 #define	_GCC_MAX_ALIGN_T
+/* Member names too, so that C++'s one-definition rule holds. */
+#ifdef __clang__
+typedef struct {
+	long long __clang_max_align_nonce1
+	    __attribute__((__aligned__(__alignof__(long long))));
+	long double __clang_max_align_nonce2
+	    __attribute__((__aligned__(__alignof__(long double))));
+} max_align_t;
+#else
 typedef struct {
 	long long __max_align_ll
 	    __attribute__((__aligned__(__alignof__(long long))));
 	long double __max_align_ld
 	    __attribute__((__aligned__(__alignof__(long double))));
-#if defined(__i386__) && !defined(__clang__)
+#if defined(__i386__)
 	__float128 __max_align_f128
 	    __attribute__((__aligned__(__alignof(__float128))));
 #endif
 } max_align_t;
+#endif
 #endif
 #endif
 

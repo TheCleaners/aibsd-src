@@ -74,6 +74,13 @@ extern const short _C_tolower_tab_[];
 #ifndef __LC_THREAD_LOCALES_DECLARED
 extern int _lc_thread_locales;
 #define	__LC_THREAD_LOCALES_DECLARED
+/* Set once, by any thread, and never reset: a relaxed load suffices. */
+#if defined(__GNUC__)
+#define	__lc_thread_locales()	\
+	__atomic_load_n(&_lc_thread_locales, __ATOMIC_RELAXED)
+#else
+#define	__lc_thread_locales()	(*(volatile int *)&_lc_thread_locales)
+#endif
 #endif
 const unsigned short	*_ctype_tab_cur(void) __pure;
 const short	*_tolower_tab_cur(void) __pure;
