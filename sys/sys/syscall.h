@@ -1,4 +1,4 @@
-/* $NetBSD: syscall.h,v 1.330 2026/05/10 23:51:37 tls Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call numbers.
@@ -1425,6 +1425,9 @@
 /* syscall: "semtimedop" ret: "int" args: "int" "struct sembuf *" "size_t" "struct timespec *" */
 #define	SYS_semtimedop	506
 
-#define	SYS_MAXSYSCALL	507
+/* syscall: "_ksem_clockwait" ret: "int" args: "intptr_t" "clockid_t" "const struct timespec *" */
+#define	SYS__ksem_clockwait	507
+
+#define	SYS_MAXSYSCALL	508
 #define	SYS_NSYSENT	512
 #endif /* _SYS_SYSCALL_H_ */

@@ -4912,6 +4912,7 @@
 ./usr/share/man/cat2/__syscall.0		comp-c-catman		.cat
 ./usr/share/man/cat2/_exit.0			comp-c-catman		.cat
 ./usr/share/man/cat2/_ksem.0			comp-c-catman		.cat
+./usr/share/man/cat2/_ksem_clockwait.0		comp-c-catman		.cat
 ./usr/share/man/cat2/_ksem_close.0		comp-c-catman		.cat
 ./usr/share/man/cat2/_ksem_destroy.0		comp-c-catman		.cat
 ./usr/share/man/cat2/_ksem_getvalue.0		comp-c-catman		.cat
@@ -10654,6 +10655,7 @@
 ./usr/share/man/cat3/securepath.0		comp-obsolete		obsolete
 ./usr/share/man/cat3/seed48.0			comp-c-catman		.cat
 ./usr/share/man/cat3/seekdir.0			comp-c-catman		.cat
+./usr/share/man/cat3/sem_clockwait.0		comp-c-catman		.cat
 ./usr/share/man/cat3/sem_close.0		comp-c-catman		.cat
 ./usr/share/man/cat3/sem_destroy.0		comp-c-catman		.cat
 ./usr/share/man/cat3/sem_getvalue.0		comp-c-catman		.cat
@@ -13778,6 +13780,7 @@
 ./usr/share/man/html2/__syscall.html		comp-c-htmlman		html
 ./usr/share/man/html2/_exit.html		comp-c-htmlman		html
 ./usr/share/man/html2/_ksem.html		comp-c-htmlman		html
+./usr/share/man/html2/_ksem_clockwait.html	comp-c-htmlman		html
 ./usr/share/man/html2/_ksem_close.html		comp-c-htmlman		html
 ./usr/share/man/html2/_ksem_destroy.html	comp-c-htmlman		html
 ./usr/share/man/html2/_ksem_getvalue.html	comp-c-htmlman		html
@@ -19456,6 +19459,7 @@
 ./usr/share/man/html3/secure_path.html		comp-c-htmlman		html
 ./usr/share/man/html3/seed48.html		comp-c-htmlman		html
 ./usr/share/man/html3/seekdir.html		comp-c-htmlman		html
+./usr/share/man/html3/sem_clockwait.html	comp-c-htmlman		html
 ./usr/share/man/html3/sem_close.html		comp-c-htmlman		html
 ./usr/share/man/html3/sem_destroy.html		comp-c-htmlman		html
 ./usr/share/man/html3/sem_getvalue.html		comp-c-htmlman		html
@@ -22469,6 +22473,7 @@
 ./usr/share/man/man2/__syscall.2		comp-c-man		.man
 ./usr/share/man/man2/_exit.2			comp-c-man		.man
 ./usr/share/man/man2/_ksem.2			comp-c-man		.man
+./usr/share/man/man2/_ksem_clockwait.2		comp-c-man		.man
 ./usr/share/man/man2/_ksem_close.2		comp-c-man		.man
 ./usr/share/man/man2/_ksem_destroy.2		comp-c-man		.man
 ./usr/share/man/man2/_ksem_getvalue.2		comp-c-man		.man
@@ -28266,6 +28271,7 @@
 ./usr/share/man/man3/securepath.3		comp-obsolete		obsolete
 ./usr/share/man/man3/seed48.3			comp-c-man		.man
 ./usr/share/man/man3/seekdir.3			comp-c-man		.man
+./usr/share/man/man3/sem_clockwait.3		comp-c-man		.man
 ./usr/share/man/man3/sem_close.3		comp-c-man		.man
 ./usr/share/man/man3/sem_destroy.3		comp-c-man		.man
 ./usr/share/man/man3/sem_getvalue.3		comp-c-man		.man

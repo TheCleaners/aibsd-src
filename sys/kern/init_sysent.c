@@ -1,4 +1,4 @@
-/* $NetBSD: init_sysent.c,v 1.347 2026/05/10 23:51:37 tls Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call switch table.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: init_sysent.c,v 1.347 2026/05/10 23:51:37 tls Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #ifdef _KERNEL_OPT
 #include "opt_modular.h"
@@ -2486,8 +2486,10 @@ struct sysent sysent[] = {
 		.sy_call = (sy_call_t *)sys_nomodule
 	},		/* 506 = semtimedop */
 	{
-		.sy_call = sys_nosys,
-	},		/* 507 = filler */
+		ns(struct sys__ksem_clockwait_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)sys_nomodule
+	},		/* 507 = _ksem_clockwait */
 	{
 		.sy_call = sys_nosys,
 	},		/* 508 = filler */
@@ -2518,5 +2520,5 @@ const uint32_t sysent_nomodbits[] = {
 	0x007fe338,	/* syscalls 384-415 */
 	0x1c4f0040,	/* syscalls 416-447 */
 	0x00000040,	/* syscalls 448-479 */
-	0x04000000,	/* syscalls 480-511 */
+	0x0c000000,	/* syscalls 480-511 */
 };

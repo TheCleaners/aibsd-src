@@ -276,6 +276,7 @@ readv
 recvfrom
 recvmmsg
 recvmsg
+sem_clockwait
 sem_close
 sem_destroy
 sem_getvalue

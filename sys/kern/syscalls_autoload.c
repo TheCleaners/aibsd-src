@@ -1,4 +1,4 @@
-/* $NetBSD: syscalls_autoload.c,v 1.51 2026/05/10 23:51:37 tls Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call autoload table.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: syscalls_autoload.c,v 1.51 2026/05/10 23:51:37 tls Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #ifdef _KERNEL_OPT
 #include "opt_modular.h"
@@ -210,5 +210,6 @@ static struct sc_autoload netbsd_syscalls_autoload[] = {
 #endif
 	    { SYS_compat_100_dup3, "compat_100" },
 	    { SYS_semtimedop, "sysv_ipc" },
+	    { SYS__ksem_clockwait, "ksem" },
 	    { 0, NULL }
 };

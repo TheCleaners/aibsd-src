@@ -49,6 +49,10 @@ int	 sem_getvalue(sem_t * __restrict, int * __restrict);
 int	 sem_init(sem_t *, int, unsigned int);
 int	 sem_post(sem_t *);
 int	 sem_timedwait(sem_t *, const struct timespec * __restrict);
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+int	 sem_clockwait(sem_t * __restrict, clockid_t,
+	    const struct timespec * __restrict);
+#endif
 int	 sem_trywait(sem_t *);
 int	 sem_unlink(const char *);
 int	 sem_wait(sem_t *);

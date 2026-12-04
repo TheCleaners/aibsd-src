@@ -1,4 +1,4 @@
-/* $NetBSD: netbsd32_syscall.h,v 1.164 2026/09/11 13:08:13 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call numbers.
@@ -1359,6 +1359,9 @@
 /* syscall: "netbsd32_semtimedop" ret: "int" args: "int" "netbsd32_sembufp_t" "netbsd32_size_t" "netbsd32_timespecp_t" */
 #define	NETBSD32_SYS_netbsd32_semtimedop	506
 
-#define	NETBSD32_SYS_MAXSYSCALL	507
+/* syscall: "netbsd32__ksem_clockwait" ret: "int" args: "intptr_t" "netbsd32_clockid_t" "const netbsd32_timespecp_t" */
+#define	NETBSD32_SYS_netbsd32__ksem_clockwait	507
+
+#define	NETBSD32_SYS_MAXSYSCALL	508
 #define	NETBSD32_SYS_NSYSENT	512
 #endif /* _NETBSD32_SYS_SYSCALL_H_ */

@@ -147,7 +147,7 @@ netbsd32__ksem_wait(struct lwp *l, const struct netbsd32__ksem_wait_args *uap, r
 		syscallarg(netbsd32_intptr_t) id;
 	} */
 
-	return do_ksem_wait(l, SCARG(uap, id), false, NULL);
+	return do_ksem_wait(l, SCARG(uap, id), false, CLOCK_REALTIME, NULL);
 }
 
 int
@@ -157,7 +157,7 @@ netbsd32__ksem_trywait(struct lwp *l, const struct netbsd32__ksem_trywait_args *
 		syscallarg(netbsd32_intptr_t) id;
 	} */
 
-	return do_ksem_wait(l, SCARG(uap, id), true, NULL);
+	return do_ksem_wait(l, SCARG(uap, id), true, CLOCK_REALTIME, NULL);
 }
 
 int
@@ -170,23 +170,33 @@ netbsd32__ksem_timedwait(struct lwp *l, const struct netbsd32__ksem_timedwait_ar
 	} */
 	struct netbsd32_timespec ts32;
 	struct timespec ts;
-	intptr_t id;
 	int error;
-
-	id = SCARG(uap, id);
 
 	error = copyin(SCARG_P32(uap, abstime), &ts32, sizeof(ts32));
 	if (error != 0)
 		return error;
 	netbsd32_to_timespec(&ts32, &ts);
+	return ksem_clockwait1(l, SCARG(uap, id), CLOCK_REALTIME, &ts);
+}
 
-	if (ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000)
-		return EINVAL;
+int
+netbsd32__ksem_clockwait(struct lwp *l,
+    const struct netbsd32__ksem_clockwait_args *uap, register_t *retval)
+{
+	/* {
+		intptr_t id;
+		netbsd32_clockid_t clock_id;
+		const netbsd32_timespecp_t abstime;
+	} */
+	struct netbsd32_timespec ts32;
+	struct timespec ts;
+	int error;
 
-	error = do_ksem_wait(l, id, false, &ts);
-	if (error == EWOULDBLOCK)
-		error = ETIMEDOUT;
-	return error;
+	error = copyin(SCARG_P32(uap, abstime), &ts32, sizeof(ts32));
+	if (error != 0)
+		return error;
+	netbsd32_to_timespec(&ts32, &ts);
+	return ksem_clockwait1(l, SCARG(uap, id), SCARG(uap, clock_id), &ts);
 }
 
 int

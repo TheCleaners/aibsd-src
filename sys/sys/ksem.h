@@ -71,7 +71,9 @@ typedef struct ksem {
 int do_ksem_init(struct lwp *, unsigned int, intptr_t *, copyin_t, copyout_t);
 int do_ksem_open(struct lwp *, const char *, int, mode_t, unsigned int,
     intptr_t *, copyout_t);
-int do_ksem_wait(struct lwp *, intptr_t, bool, struct timespec *);
+int do_ksem_wait(struct lwp *, intptr_t, bool, clockid_t, struct timespec *);
+int ksem_clockwait1(struct lwp *, intptr_t, clockid_t,
+    const struct timespec *);
 
 extern int	ksem_max;
 #endif /* _KERNEL */
@@ -93,6 +95,7 @@ int _ksem_init(unsigned int, intptr_t *);
 int _ksem_open(const char *, int, mode_t, unsigned int, intptr_t *);
 int _ksem_post(intptr_t);
 int _ksem_timedwait(intptr_t, const struct timespec * __restrict);
+int _ksem_clockwait(intptr_t, clockid_t, const struct timespec * __restrict);
 int _ksem_trywait(intptr_t);
 int _ksem_unlink(const char *);
 int _ksem_wait(intptr_t);

@@ -1,4 +1,4 @@
-/* $NetBSD: rump_syscalls.c,v 1.166 2026/05/10 23:51:37 tls Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call vector and marshalling for rump.
@@ -17,7 +17,7 @@
 
 #ifdef __NetBSD__
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: rump_syscalls.c,v 1.166 2026/05/10 23:51:37 tls Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/fstypes.h>
 #include <sys/proc.h>
@@ -6683,6 +6683,36 @@ __weak_alias(___dup3100,rump___sysimpl_dup3100);
 __strong_alias(_sys___dup3100,rump___sysimpl_dup3100);
 #endif /* RUMP_KERNEL_IS_LIBC */
 
+int rump___sysimpl__ksem_clockwait(intptr_t, clockid_t, const struct timespec *);
+int
+rump___sysimpl__ksem_clockwait(intptr_t id, clockid_t clock_id, const struct timespec * abstime)
+{
+	register_t retval[2];
+	int error = 0;
+	int rv = -1;
+	struct sys__ksem_clockwait_args callarg;
+
+	memset(&callarg, 0, sizeof(callarg));
+	SPARG(&callarg, id) = id;
+	SPARG(&callarg, clock_id) = clock_id;
+	SPARG(&callarg, abstime) = abstime;
+
+	error = rsys_syscall(SYS__ksem_clockwait, &callarg, sizeof(callarg), retval);
+	rsys_seterrno(error);
+	if (error == 0) {
+		if (sizeof(int) > sizeof(register_t))
+			rv = *(int *)retval;
+		else
+			rv = *retval;
+	}
+	return rv;
+}
+#ifdef RUMP_KERNEL_IS_LIBC
+__weak_alias(_ksem_clockwait,rump___sysimpl__ksem_clockwait);
+__weak_alias(__ksem_clockwait,rump___sysimpl__ksem_clockwait);
+__strong_alias(_sys__ksem_clockwait,rump___sysimpl__ksem_clockwait);
+#endif /* RUMP_KERNEL_IS_LIBC */
+
 int rump_sys_pipe(int *);
 int
 rump_sys_pipe(int *fd)
@@ -8666,9 +8696,9 @@ struct sysent rump_sysent[] = {
 		.sy_call = (sy_call_t *)(void *)rumpns_sys_nomodule,
 },		/* 506 = semtimedop */
 	{
-		.sy_flags = SYCALL_NOSYS,
-		.sy_call = (sy_call_t *)(void *)rumpns_enosys,
-	},		/* 507 = filler */
+		ns(struct sys__ksem_clockwait_args),
+		.sy_call = (sy_call_t *)(void *)rumpns_sys_nomodule,
+	},		/* 507 = _ksem_clockwait */
 	{
 		.sy_flags = SYCALL_NOSYS,
 		.sy_call = (sy_call_t *)(void *)rumpns_enosys,
@@ -8703,7 +8733,7 @@ const uint32_t rump_sysent_nomodbits[] = {
 	0x007fe338,	/* syscalls 384-415 */
 	0x1c4f0040,	/* syscalls 416-447 */
 	0x00000040,	/* syscalls 448-479 */
-	0x04000000,	/* syscalls 480-511 */
+	0x0c000000,	/* syscalls 480-511 */
 };
 CTASSERT(__arraycount(rump_sysent) == SYS_NSYSENT);
 __strong_alias(rumpns_sysent,rump_sysent);

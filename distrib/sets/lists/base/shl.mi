@@ -22,7 +22,7 @@
 ./lib/libblocklist.so.0.1			base-sys-shlib		dynamicroot
 ./lib/libc.so					base-sys-shlib		dynamicroot
 ./lib/libc.so.12				base-sys-shlib		dynamicroot
-./lib/libc.so.12.224				base-sys-shlib		dynamicroot
+./lib/libc.so.12.225				base-sys-shlib		dynamicroot
 ./lib/libcrypt.so				base-sys-shlib		dynamicroot
 ./lib/libcrypt.so.1				base-sys-shlib		dynamicroot
 ./lib/libcrypt.so.1.0				base-sys-shlib		dynamicroot
@@ -255,7 +255,7 @@
 ./usr/lib/libc++.so.1.0				base-sys-shlib		compatfile,libcxx
 ./usr/lib/libc.so				base-sys-shlib		compatfile
 ./usr/lib/libc.so.12				base-sys-shlib		compatfile
-./usr/lib/libc.so.12.224			base-sys-shlib		compatfile
+./usr/lib/libc.so.12.225			base-sys-shlib		compatfile
 ./usr/lib/libcbor.so				base-sys-shlib		compatfile
 ./usr/lib/libcbor.so.0				base-sys-shlib		compatfile
 ./usr/lib/libcbor.so.0.5			base-sys-shlib		compatfile
@@ -541,7 +541,7 @@
 ./usr/lib/librpcsvc.so.1.0			base-net-shlib		compatfile
 ./usr/lib/librt.so				base-sys-shlib		compatfile
 ./usr/lib/librt.so.1				base-sys-shlib		compatfile
-./usr/lib/librt.so.1.1				base-sys-shlib		compatfile
+./usr/lib/librt.so.1.2				base-sys-shlib		compatfile
 ./usr/lib/librtld_db.so				base-sys-shlib		compatfile,dtrace
 ./usr/lib/librtld_db.so.0			base-sys-shlib		compatfile,dtrace
 ./usr/lib/librtld_db.so.0.0			base-sys-shlib		compatfile,dtrace

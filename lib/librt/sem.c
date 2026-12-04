@@ -393,6 +393,21 @@ sem_timedwait(sem_t *sem, const struct timespec * __restrict abstime)
 }
 
 int
+sem_clockwait(sem_t * __restrict sem, clockid_t clock_id,
+    const struct timespec * __restrict abstime)
+{
+
+#ifdef ERRORCHECK
+	if (sem == NULL || *sem == NULL || !SEM_MAGIC_OK(*sem)) {
+		errno = EINVAL;
+		return -1;
+	}
+#endif
+
+	return _ksem_clockwait(sem_to_semid(sem), clock_id, abstime);
+}
+
+int
 sem_trywait(sem_t *sem)
 {
 

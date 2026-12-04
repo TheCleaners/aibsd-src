@@ -1068,3 +1068,6 @@
 506	STD MODULAR sysv_ipc { int|sys||semtimedop(int semid, \
 			    struct sembuf *sops, size_t nsops, \
 			    struct timespec *timeout); }
+507	STD MODULAR ksem RUMP { int|sys||_ksem_clockwait(intptr_t id, \
+			    clockid_t clock_id, \
+			    const struct timespec *abstime); }

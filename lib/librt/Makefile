@@ -26,6 +26,7 @@ MLINKS+=	mq_send.3 mq_timedsend.3
 MLINKS+=	sem_open.3 sem_close.3
 MLINKS+=	sem_open.3 sem_unlink.3
 MLINKS+=	sem_wait.3 sem_timedwait.3
+MLINKS+=	sem_wait.3 sem_clockwait.3
 MLINKS+=	sem_wait.3 sem_trywait.3
 
 MLINKS+=	pset.3 pset_create.3

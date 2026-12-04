@@ -67,6 +67,7 @@ __RCSID("$NetBSD: t_sem.c,v 1.6 2021/12/14 16:25:11 wiz Exp $");
 #include <fcntl.h>
 #include <semaphore.h>
 #include <stdio.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -339,6 +340,129 @@ ATF_TC_CLEANUP(sem_open_address, tc)
 	(void)sem_unlink("/sem_d");
 }
 
+/*
+ * sem_clockwait() and sem_timedwait() time out on their clock, for
+ * process-private, process-shared and named semaphores.
+ */
+static struct timespec
+deadline_in(clockid_t clock, long ms)
+{
+	struct timespec ts;
+
+	ATF_REQUIRE(clock_gettime(clock, &ts) == 0);
+	ts.tv_sec += ms / 1000;
+	ts.tv_nsec += (ms % 1000) * 1000000L;
+	if (ts.tv_nsec >= 1000000000L) {
+		ts.tv_sec++;
+		ts.tv_nsec -= 1000000000L;
+	}
+	return ts;
+}
+
+static void
+times_out(sem_t *sem)
+{
+	static const clockid_t clocks[] = { CLOCK_REALTIME, CLOCK_MONOTONIC };
+	struct timespec dl, now;
+	size_t i;
+
+	for (i = 0; i < __arraycount(clocks); i++) {
+		dl = deadline_in(clocks[i], 150);
+		ATF_CHECK_EQ(sem_clockwait(sem, clocks[i], &dl), -1);
+		ATF_CHECK_EQ(errno, ETIMEDOUT);
+		ATF_REQUIRE(clock_gettime(clocks[i], &now) == 0);
+		ATF_CHECK_MSG(timespeccmp(&now, &dl, >=),
+		    "clock %d: woke before the deadline", (int)clocks[i]);
+	}
+	dl = deadline_in(CLOCK_REALTIME, 150);
+	ATF_CHECK_EQ(sem_timedwait(sem, &dl), -1);
+	ATF_CHECK_EQ(errno, ETIMEDOUT);
+	ATF_REQUIRE(clock_gettime(CLOCK_REALTIME, &now) == 0);
+	ATF_CHECK(timespeccmp(&now, &dl, >=));
+
+	/* Bad clock or time. */
+	dl = deadline_in(CLOCK_MONOTONIC, 150);
+	ATF_CHECK_EQ(sem_clockwait(sem, CLOCK_PROCESS_CPUTIME_ID, &dl), -1);
+	ATF_CHECK_EQ(errno, EINVAL);
+	dl.tv_nsec = 1000000000L;
+	ATF_CHECK_EQ(sem_clockwait(sem, CLOCK_MONOTONIC, &dl), -1);
+	ATF_CHECK_EQ(errno, EINVAL);
+
+	/* Available: taken at once, whatever the deadline. */
+	ATF_REQUIRE(sem_post(sem) == 0);
+	dl.tv_sec = 0;
+	dl.tv_nsec = 0;
+	ATF_CHECK_EQ(sem_clockwait(sem, CLOCK_MONOTONIC, &dl), 0);
+}
+
+ATF_TC_WITH_CLEANUP(clockwait);
+ATF_TC_HEAD(clockwait, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "sem_clockwait and sem_timedwait time out on their clock");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(clockwait, tc)
+{
+	sem_t sem, *named;
+
+	if (sysconf(_SC_SEMAPHORES) == -1)
+		atf_tc_skip("POSIX semaphores not supported");
+
+	ATF_REQUIRE(sem_init(&sem, 0, 0) == 0);
+	times_out(&sem);
+	ATF_REQUIRE(sem_destroy(&sem) == 0);
+
+	ATF_REQUIRE(sem_init(&sem, 1, 0) == 0);
+	times_out(&sem);
+	ATF_REQUIRE(sem_destroy(&sem) == 0);
+
+	named = sem_open("/sem_clockwait", O_CREAT | O_EXCL, 0644, 0);
+	ATF_REQUIRE(named != SEM_FAILED);
+	times_out(named);
+	ATF_REQUIRE(sem_close(named) == 0);
+	ATF_REQUIRE(sem_unlink("/sem_clockwait") == 0);
+}
+ATF_TC_CLEANUP(clockwait, tc)
+{
+
+	(void)sem_unlink("/sem_clockwait");
+}
+
+/* A post from another process ends a monotonic wait in time. */
+ATF_TC(clockwait_posted);
+ATF_TC_HEAD(clockwait_posted, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "sem_clockwait returns 0 when another process posts in time");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(clockwait_posted, tc)
+{
+	struct timespec dl;
+	sem_t *sem;
+	pid_t pid;
+	int status;
+
+	if (sysconf(_SC_SEMAPHORES) == -1)
+		atf_tc_skip("POSIX semaphores not supported");
+
+	sem = mmap(NULL, sizeof(*sem), PROT_READ | PROT_WRITE,
+	    MAP_SHARED | MAP_ANON, -1, 0);
+	ATF_REQUIRE(sem != MAP_FAILED);
+	ATF_REQUIRE(sem_init(sem, 1, 0) == 0);
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		usleep(100000);
+		_exit(sem_post(sem) != 0);
+	}
+	dl = deadline_in(CLOCK_MONOTONIC, 10000);
+	ATF_CHECK_EQ(sem_clockwait(sem, CLOCK_MONOTONIC, &dl), 0);
+	ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
+	ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	ATF_REQUIRE(sem_destroy(sem) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -347,6 +471,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pshared);
 	ATF_TP_ADD_TC(tp, invalid_ops);
 	ATF_TP_ADD_TC(tp, sem_open_address);
+	ATF_TP_ADD_TC(tp, clockwait);
+	ATF_TP_ADD_TC(tp, clockwait_posted);
 
 	return atf_no_error();
 }

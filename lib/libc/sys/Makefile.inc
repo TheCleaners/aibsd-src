@@ -124,7 +124,8 @@ ASM=\
 		getsockname.S getsockopt.S getsockopt2.S __gettimeofday50.S \
 	ioctl.S \
 	kqueue.S kqueue1.S ktrace.S \
-		_ksem_close.S _ksem_destroy.S _ksem_getvalue.S _ksem_init.S \
+		_ksem_clockwait.S _ksem_close.S _ksem_destroy.S \
+		_ksem_getvalue.S _ksem_init.S \
 		_ksem_post.S _ksem_timedwait.S _ksem_trywait.S _ksem_unlink.S \
 		_ksem_wait.S _ksem_open.S \
 	lchflags.S lchmod.S lchown.S lfs_bmapv.S lfs_markv.S lfs_segclean.S \
@@ -356,6 +357,7 @@ MLINKS+=_ksem.2 _ksem_getvalue.2
 MLINKS+=_ksem.2 _ksem_post.2
 MLINKS+=_ksem.2 _ksem_wait.2
 MLINKS+=_ksem.2 _ksem_timedwait.2
+MLINKS+=_ksem.2 _ksem_clockwait.2
 MLINKS+=_ksem.2 _ksem_trywait.2
 MLINKS+=_ksem.2 _ksem_unlink.2
 MLINKS+=ktrace.2 fktrace.2

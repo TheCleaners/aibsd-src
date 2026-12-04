@@ -1,4 +1,4 @@
-/* $NetBSD: rump_syscalls.h,v 1.134 2026/05/10 23:51:37 tls Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call protos in rump namespace.
@@ -50,6 +50,10 @@
 
 #ifndef RUMP_SYS_RENAME___SYSCTL
 #define RUMP_SYS_RENAME___SYSCTL rump___sysimpl___sysctl
+#endif
+
+#ifndef RUMP_SYS_RENAME__KSEM_CLOCKWAIT
+#define RUMP_SYS_RENAME__KSEM_CLOCKWAIT rump___sysimpl__ksem_clockwait
 #endif
 
 #ifndef RUMP_SYS_RENAME__KSEM_CLOSE
@@ -1078,6 +1082,7 @@ int rump_sys_statvfs1(const char *, struct statvfs *, int) __RENAME(RUMP_SYS_REN
 int rump_sys_fstatvfs1(int, struct statvfs *, int) __RENAME(RUMP_SYS_RENAME_FSTATVFS1);
 int rump_sys_fhstatvfs1(const void *, size_t, struct statvfs *, int) __RENAME(RUMP_SYS_RENAME_FHSTATVFS1);
 long rump_sys_lpathconf(const char *, int) __RENAME(RUMP_SYS_RENAME_LPATHCONF);
+int rump_sys__ksem_clockwait(intptr_t, clockid_t, const struct timespec *) __RENAME(RUMP_SYS_RENAME__KSEM_CLOCKWAIT);
 int rump_sys_pipe(int *);
 
 #endif /* _RUMP_RUMP_SYSCALLS_H_ */

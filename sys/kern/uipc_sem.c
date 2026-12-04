@@ -141,6 +141,7 @@ static const struct syscall_package ksem_syscalls[] = {
 	{ SYS__ksem_getvalue, 0, (sy_call_t *)sys__ksem_getvalue },
 	{ SYS__ksem_destroy, 0, (sy_call_t *)sys__ksem_destroy },
 	{ SYS__ksem_timedwait, 0, (sy_call_t *)sys__ksem_timedwait },
+	{ SYS__ksem_clockwait, 0, (sy_call_t *)sys__ksem_clockwait },
 	{ 0, 0, NULL },
 };
 
@@ -933,7 +934,8 @@ out:
 }
 
 int
-do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, struct timespec *abstime)
+do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, clockid_t clock_id,
+    struct timespec *abstime)
 {
 	int fd, error, timeo;
 	ksem_t *ks;
@@ -946,7 +948,7 @@ do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, struct timespec *abstime)
 	while (ks->ks_value == 0) {
 		ks->ks_waiters++;
 		if (!try_p && abstime != NULL) {
-			error = ts2timo(CLOCK_REALTIME, TIMER_ABSTIME, abstime,
+			error = ts2timo(clock_id, TIMER_ABSTIME, abstime,
 			    &timeo, NULL);
 			if (error != 0)
 				goto out;
@@ -973,7 +975,49 @@ sys__ksem_wait(struct lwp *l, const struct sys__ksem_wait_args *uap,
 		intptr_t id;
 	} */
 
-	return do_ksem_wait(l, SCARG(uap, id), false, NULL);
+	return do_ksem_wait(l, SCARG(uap, id), false, CLOCK_REALTIME, NULL);
+}
+
+/*
+ * Wait until the absolute time *abstime on clock_id (CLOCK_REALTIME or
+ * CLOCK_MONOTONIC).  The time is validated here, before the semaphore
+ * is looked at: POSIX lets an invalid time pass if the semaphore can be
+ * taken at once, but does not require it.
+ */
+int
+ksem_clockwait1(lwp_t *l, intptr_t id, clockid_t clock_id,
+    const struct timespec *abstime)
+{
+	struct timespec ts = *abstime;
+	int error;
+
+	if (clock_id != CLOCK_REALTIME && clock_id != CLOCK_MONOTONIC)
+		return SET_ERROR(EINVAL);
+	if (ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000)
+		return SET_ERROR(EINVAL);
+
+	error = do_ksem_wait(l, id, false, clock_id, &ts);
+	if (error == EWOULDBLOCK)
+		error = SET_ERROR(ETIMEDOUT);
+	return error;
+}
+
+int
+sys__ksem_clockwait(struct lwp *l, const struct sys__ksem_clockwait_args *uap,
+    register_t *retval)
+{
+	/* {
+		intptr_t id;
+		clockid_t clock_id;
+		const struct timespec *abstime;
+	} */
+	struct timespec ts;
+	int error;
+
+	error = copyin(SCARG(uap, abstime), &ts, sizeof(ts));
+	if (error != 0)
+		return error;
+	return ksem_clockwait1(l, SCARG(uap, id), SCARG(uap, clock_id), &ts);
 }
 
 int
@@ -990,14 +1034,7 @@ sys__ksem_timedwait(struct lwp *l, const struct sys__ksem_timedwait_args *uap,
 	error = copyin(SCARG(uap, abstime), &ts, sizeof(ts));
 	if (error != 0)
 		return error;
-
-	if (ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000)
-		return SET_ERROR(EINVAL);
-
-	error = do_ksem_wait(l, SCARG(uap, id), false, &ts);
-	if (error == EWOULDBLOCK)
-		error = SET_ERROR(ETIMEDOUT);
-	return error;
+	return ksem_clockwait1(l, SCARG(uap, id), CLOCK_REALTIME, &ts);
 }
 
 int
@@ -1008,7 +1045,7 @@ sys__ksem_trywait(struct lwp *l, const struct sys__ksem_trywait_args *uap,
 		intptr_t id;
 	} */
 
-	return do_ksem_wait(l, SCARG(uap, id), true, NULL);
+	return do_ksem_wait(l, SCARG(uap, id), true, CLOCK_REALTIME, NULL);
 }
 
 int
