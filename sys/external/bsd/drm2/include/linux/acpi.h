@@ -319,6 +319,9 @@ acpi_handle linux_acpi_handle(struct device *);
 
 #include <acpi/acpi_bus.h>
 
+void	linux_acpi_init(void);
+void	linux_acpi_fini(void);
+
 #else	/* !LINUX_ACPI */
 
 typedef void *acpi_handle;	/* as ACPICA's ACPI_HANDLE */

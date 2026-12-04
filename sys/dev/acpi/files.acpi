@@ -25,6 +25,7 @@ file	dev/acpi/acpi_event.c		acpi
 file	dev/acpi/acpi_gpio.c		acpi
 file	dev/acpi/acpi_i2c.c		acpi & iic
 file	dev/acpi/acpi_mcfg.c		acpi & pci
+file	dev/acpi/acpi_notifier.c	acpi
 file	dev/acpi/acpi_pci.c		acpi & pci
 file	dev/acpi/acpi_pci_link.c	acpi & pci
 file	dev/acpi/acpi_power.c		acpi

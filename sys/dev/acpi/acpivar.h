@@ -419,6 +419,22 @@ struct acpi_quirk {
 
 int	acpi_find_quirks(void);
 
+/*
+ * Notifies of ACPI devices, for drivers other than the owner
+ * (acpi_notifier.c).
+ */
+#define	ACPI_NOTIFY_CLASS_VIDEO		"video"		/* acpivga */
+#define	ACPI_NOTIFY_CLASS_AC		"ac_adapter"	/* acpiacad */
+
+struct acpi_notify_listener;
+typedef bool (*acpi_notify_listener_t)(void *, const char *, ACPI_HANDLE,
+    uint32_t);
+
+struct acpi_notify_listener *
+	acpi_notify_listen(acpi_notify_listener_t, void *);
+void	acpi_notify_unlisten(struct acpi_notify_listener *);
+bool	acpi_notify_post(const char *, ACPI_HANDLE, uint32_t);
+
 #ifdef ACPI_DEBUG
 void	acpi_debug_init(void);
 #endif

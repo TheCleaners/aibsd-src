@@ -913,6 +913,14 @@ acpidisp_vga_notify_handler(ACPI_HANDLE handle, uint32_t notify,
 {
 	struct acpidisp_vga_softc *asc = device_private(context);
 	ACPI_OSD_EXEC_CALLBACK callback;
+	bool consumed;
+
+	/*
+	 * Other drivers see the notify first: GPU drivers take requests
+	 * from the firmware through it (AMD's ATIF), with a notify value
+	 * of the firmware's choosing.
+	 */
+	consumed = acpi_notify_post(ACPI_NOTIFY_CLASS_VIDEO, handle, notify);
 
 	callback = NULL;
 
@@ -930,8 +938,9 @@ acpidisp_vga_notify_handler(ACPI_HANDLE handle, uint32_t notify,
 		    "unhandled notify: 0x%"PRIx32"\n", notify);
 		return;
 	default:
-		aprint_error_dev(asc->sc_dev,
-		    "unknown notify: 0x%"PRIx32"\n", notify);
+		if (!consumed)
+			aprint_error_dev(asc->sc_dev,
+			    "unknown notify: 0x%"PRIx32"\n", notify);
 		return;
 	}
 

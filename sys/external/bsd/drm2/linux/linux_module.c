@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <sys/once.h>
 #endif
 
+#include <linux/acpi.h>
 #include <linux/backlight.h>
 #include <linux/interrupt.h>
 #include <asm/processor.h>
@@ -140,6 +141,9 @@ linux_init(void)
 	linux_page_init();
 	linux_mmap_init();
 	linux_backlight_init();
+#ifdef LINUX_ACPI
+	linux_acpi_init();
+#endif
 
 	return 0;
 
@@ -175,6 +179,9 @@ static void
 linux_fini(void)
 {
 
+#ifdef LINUX_ACPI
+	linux_acpi_fini();
+#endif
 	linux_backlight_fini();
 	linux_irq_fini();
 	linux_mmap_fini();

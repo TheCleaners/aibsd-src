@@ -341,3 +341,39 @@ acpi_notifier_call_chain(const char *class, const char *bus_id,
 	mutex_exit(&acpi_chain.lock);
 	return notifier_to_errno(ret);
 }
+
+/*
+ * The chain hears the notifies of the kernel's ACPI drivers: acpivga's
+ * as the "video" class, acpiacad's as "ac_adapter", with the device's
+ * name as the bus id, like Linux's video and AC drivers.  A notifier
+ * that returns NOTIFY_BAD consumed the event.
+ */
+static struct acpi_notify_listener *linux_acpi_listener;
+
+static bool
+linux_acpi_notify(void *arg __unused, const char *class, ACPI_HANDLE handle,
+    uint32_t notify)
+{
+	char bus_id[5];		/* a name segment and its NUL */
+	ACPI_BUFFER buf = { .Length = sizeof(bus_id), .Pointer = bus_id };
+
+	if (ACPI_FAILURE(AcpiGetName(handle, ACPI_SINGLE_NAME, &buf)))
+		bus_id[0] = '\0';
+	return acpi_notifier_call_chain(class, bus_id, notify, 0) != 0;
+}
+
+void
+linux_acpi_init(void)
+{
+
+	acpi_chain_ensure();
+	linux_acpi_listener = acpi_notify_listen(linux_acpi_notify, NULL);
+}
+
+void
+linux_acpi_fini(void)
+{
+
+	acpi_notify_unlisten(linux_acpi_listener);
+	linux_acpi_listener = NULL;
+}

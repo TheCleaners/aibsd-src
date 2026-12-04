@@ -239,6 +239,8 @@ acpiacad_notify_handler(ACPI_HANDLE handle, uint32_t notify, void *context)
 	case ACPI_NOTIFY_BUS_CHECK:
 	case ACPI_NOTIFY_DEVICE_CHECK:
 		(void)AcpiOsExecute(handler, acpiacad_get_status, dv);
+		/* GPU drivers adapt their power use to the source. */
+		(void)acpi_notify_post(ACPI_NOTIFY_CLASS_AC, handle, notify);
 		break;
 
 	case ACPI_NOTIFY_DEVICE_WAKE:
