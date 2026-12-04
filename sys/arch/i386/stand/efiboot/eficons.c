@@ -306,6 +306,19 @@ efi_cons_putc(int c)
 {
 	CHAR16 buf[2];
 
+	/*
+	 * A backspace only moves the cursor back, as on other consoles:
+	 * the firmware's text output (EDK2's, at least) also erases the
+	 * character there, which hides whatever is drawn and then backed
+	 * over, such as twiddle()'s spinner.
+	 */
+	if (c == '\b' && ST->ConOut->Mode->CursorColumn > 0) {
+		uefi_call_wrapper(ST->ConOut->SetCursorPosition, 3, ST->ConOut,
+		    ST->ConOut->Mode->CursorColumn - 1,
+		    ST->ConOut->Mode->CursorRow);
+		return 1;
+	}
+
 	buf[0] = c;
 	buf[1] = 0;
 	Output(buf);
