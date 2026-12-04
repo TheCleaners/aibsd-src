@@ -72,6 +72,7 @@ dev_type_poll(cnpoll);
 dev_type_kqfilter(cnkqfilter);
 
 static bool cn_redirect(dev_t *, int, int *, struct tty **);
+static int cn_follow(int, dev_t);
 static void cn_release(struct tty *);
 
 const struct cdevsw cons_cdevsw = {
@@ -93,6 +94,8 @@ static struct kmutex cn_lock;
 
 struct	tty *volatile constty;	/* virtual console output device */
 struct	vnode *cn_devvp[2];	/* vnode for underlying device. */
+static int cn_devflag[2];	/* flags it was opened with */
+static dev_t cn_devdev[2];	/* the device it is */
 
 struct	consdev *cn_tab;	/* physical console device info */
 void	(*cn_tap)(int);	/* also gets every console character */
@@ -192,6 +195,13 @@ cnopen(dev_t dev, int flag, int mode, struct lwp *l)
 	vn_lock(cn_devvp[unit], LK_EXCLUSIVE | LK_RETRY);
 	error = VOP_OPEN(cn_devvp[unit], flag, kauth_cred_get());
 	VOP_UNLOCK(cn_devvp[unit]);
+	if (error) {
+		vrele(cn_devvp[unit]);
+		cn_devvp[unit] = NULL;
+	} else {
+		cn_devflag[unit] = flag;
+		cn_devdev[unit] = cndev;
+	}
 
 out:	mutex_exit(&cn_lock);
 	return error;
@@ -216,6 +226,10 @@ cnclose(dev_t dev, int flag, int mode, struct lwp *l)
 
 	vp = cn_devvp[unit];
 	cn_devvp[unit] = NULL;
+	if (vp == NULL) {
+		error = 0;
+		goto out;
+	}
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	error = VOP_CLOSE(vp, flag, kauth_cred_get());
 	VOP_UNLOCK(vp);
@@ -511,6 +525,7 @@ cnhalt(void)
 static bool
 cn_redirect(dev_t *devp, int is_read, int *error, struct tty **ctpp)
 {
+	const dev_t odev = *devp;
 	dev_t dev = *devp;
 	struct tty *ctp;
 	int s;
@@ -535,7 +550,56 @@ cn_redirect(dev_t *devp, int is_read, int *error, struct tty **ctpp)
 	ok = true;
 	*devp = dev;
 out:	pserialize_read_exit(s);
+	if (ok && *ctpp == NULL && (*error = cn_follow(minor(odev), dev)) != 0)
+		ok = false;
 	return ok;
+}
+
+/*
+ * The console device can change while /dev/console is open: a display
+ * that attaches later takes the console over (a GPU driver replacing
+ * the firmware framebuffer's display).  cnopen() opened the device that
+ * was the console then; open the one that is the console now, with the
+ * same flags, and close the old one, so that those already holding
+ * /dev/console (init, /etc/rc and what it starts) keep a console that
+ * is open instead of writing to a device nobody opened, which waits
+ * for carrier forever.
+ */
+static int
+cn_follow(int unit, dev_t dev)
+{
+	struct vnode *vp, *ovp;
+	int error;
+
+	if (unit > 1 || dev == NODEV)
+		return 0;
+	mutex_enter(&cn_lock);
+	ovp = cn_devvp[unit];
+	if (ovp == NULL || cn_devdev[unit] == dev) {
+		mutex_exit(&cn_lock);
+		return 0;
+	}
+	if ((error = cdevvp(dev, &vp)) != 0) {
+		mutex_exit(&cn_lock);
+		return error;
+	}
+	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
+	error = VOP_OPEN(vp, cn_devflag[unit], kauth_cred_get());
+	VOP_UNLOCK(vp);
+	if (error) {
+		mutex_exit(&cn_lock);
+		vrele(vp);
+		return error;
+	}
+	cn_devvp[unit] = vp;
+	cn_devdev[unit] = dev;
+	mutex_exit(&cn_lock);
+
+	vn_lock(ovp, LK_EXCLUSIVE | LK_RETRY);
+	(void)VOP_CLOSE(ovp, cn_devflag[unit], kauth_cred_get());
+	VOP_UNLOCK(ovp);
+	vrele(ovp);
+	return 0;
 }
 
 static void
