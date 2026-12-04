@@ -146,6 +146,16 @@ __KERNEL_RCSID(0, "$NetBSD: rtl8169.c,v 1.186 2026/11/26 12:35:53 msaitoh Exp $"
 
 #include <dev/ic/rtl8169var.h>
 
+#ifdef _KERNEL_OPT
+#include "opt_netcons.h"
+#endif
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+#include <net/netcons.h>
+
+static void re_netcons_attach(struct rtk_softc *);
+static void re_netcons_detach(struct rtk_softc *);
+#endif
+
 #define RE_LOCK(sc)		mutex_enter(&(sc)->sc_lock)
 #define RE_UNLOCK(sc)		mutex_exit(&(sc)->sc_lock)
 #define RE_ASSERT_LOCKED(sc)	KASSERT(mutex_owned(&(sc)->sc_lock))
@@ -971,6 +981,9 @@ re_attach(struct rtk_softc *sc)
 	if_deferred_start_init(ifp, NULL);
 	ether_ifattach(ifp, eaddr);
 	ether_set_ifflags_cb(&sc->ethercom, re_ifflags_cb);
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	re_netcons_attach(sc);
+#endif
 
 	rnd_attach_source(&sc->rnd_source, device_xname(sc->sc_dev),
 	    RND_TYPE_NET, RND_FLAG_DEFAULT);
@@ -1059,6 +1072,9 @@ re_detach(struct rtk_softc *sc)
 	if ((sc->sc_flags & RTK_ATTACHED) == 0)
 		return 0;
 
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	re_netcons_detach(sc);
+#endif
 	re_stop(ifp, 1);
 
 	/* Detach all PHYs. */
@@ -1224,7 +1240,9 @@ re_tx_list_init(struct rtk_softc *sc)
 	memset(sc->re_ldata.re_tx_list, 0, RE_TX_LIST_SZ(sc));
 	for (i = 0; i < RE_TX_QLEN(sc); i++) {
 		sc->re_ldata.re_txq[i].txq_mbuf = NULL;
+		sc->re_ldata.re_txq[i].txq_ncbuf = -1;
 	}
+	sc->sc_nc_busy = 0;
 
 	bus_dmamap_sync(sc->sc_dmat,
 	    sc->re_ldata.re_tx_list_map, 0,
@@ -1476,6 +1494,13 @@ re_rxeof(struct rtk_softc *sc)
 			vlan_set_tag(m,
 			     bswap16(rxvlan & RE_RDESC_VLANCTL_DATA));
 		}
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+		if (m->m_next == NULL &&
+		    netcons_input(ifp, mtod(m, void *), m->m_len)) {
+			m_freem(m);
+			continue;
+		}
+#endif
 		if_percpuq_enqueue(ifp->if_percpuq, m);
 	}
 
@@ -1498,7 +1523,7 @@ re_txeof(struct rtk_softc *sc)
 	    sc->re_ldata.re_txq_free < RE_TX_QLEN(sc);
 	    idx = RE_NEXT_TXQ(sc, idx), sc->re_ldata.re_txq_free++) {
 		txq = &sc->re_ldata.re_txq[idx];
-		KASSERT(txq->txq_mbuf != NULL);
+		KASSERT(txq->txq_mbuf != NULL || txq->txq_ncbuf >= 0);
 
 		descidx = txq->txq_descidx;
 		RE_TXDESCSYNC(sc, descidx,
@@ -1513,11 +1538,17 @@ re_txeof(struct rtk_softc *sc)
 		
 		sc->re_ldata.re_tx_free += txq->txq_nsegs;
 		KASSERT(sc->re_ldata.re_tx_free <= RE_TX_DESC_CNT(sc));
-		bus_dmamap_sync(sc->sc_dmat, txq->txq_dmamap,
-		    0, txq->txq_dmamap->dm_mapsize, BUS_DMASYNC_POSTWRITE);
-		bus_dmamap_unload(sc->sc_dmat, txq->txq_dmamap);
-		m_freem(txq->txq_mbuf);
-		txq->txq_mbuf = NULL;
+		if (txq->txq_ncbuf >= 0) {
+			sc->sc_nc_busy &= ~(1U << txq->txq_ncbuf);
+			txq->txq_ncbuf = -1;
+		} else {
+			bus_dmamap_sync(sc->sc_dmat, txq->txq_dmamap,
+			    0, txq->txq_dmamap->dm_mapsize,
+			    BUS_DMASYNC_POSTWRITE);
+			bus_dmamap_unload(sc->sc_dmat, txq->txq_dmamap);
+			m_freem(txq->txq_mbuf);
+			txq->txq_mbuf = NULL;
+		}
 		txq->txq_nsegs = -42;
 
 		net_stat_ref_t nsr = IF_STAT_GETREF(ifp);
@@ -1647,6 +1678,9 @@ re_intr(void *arg)
 	rnd_add_uint32(&sc->rnd_source, rndstatus);
 
 	RE_UNLOCK(sc);
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	netcons_intr();
+#endif
 
 	return handled;
 }
@@ -1880,6 +1914,7 @@ re_start_locked(struct rtk_softc *sc)
 		txq->txq_mbuf = m;
 		txq->txq_descidx = lastdesc;
 		txq->txq_nsegs = nsegs;
+		txq->txq_ncbuf = -1;
 
 		sc->re_ldata.re_txq_free--;
 		sc->re_ldata.re_tx_free -= nsegs;
@@ -2369,6 +2404,7 @@ re_stop_locked(struct rtk_softc *sc, int disable)
 
 	/* Free the TX list buffers. */
 	for (i = 0; i < RE_TX_QLEN(sc); i++) {
+		sc->re_ldata.re_txq[i].txq_ncbuf = -1;
 		if (sc->re_ldata.re_txq[i].txq_mbuf != NULL) {
 			bus_dmamap_unload(sc->sc_dmat,
 			    sc->re_ldata.re_txq[i].txq_dmamap);
@@ -2395,3 +2431,164 @@ re_stop_locked(struct rtk_softc *sc, int disable)
 	ifp->if_timer = 0;
 	sc->sc_if_flags = ifp->if_flags;
 }
+
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+/*
+ * Network console transmit: put one frame on the ring from a buffer of
+ * our own, without mbufs, interrupts or sleeping, so that it works in
+ * any context.  re_txeof gives the buffer back.
+ */
+static int
+re_netcons_send(void *arg, const void *frame, size_t len)
+{
+	struct rtk_softc *sc = arg;
+	struct ifnet *ifp = &sc->ethercom.ec_if;
+	struct re_txq *txq;
+	struct re_desc *d;
+	uint32_t cmdstat;
+	int b, idx, desc, error = 0;
+	bool locked;
+
+	if (len > RE_NC_BUFSZ)
+		return EMSGSIZE;
+	locked = mutex_tryenter(&sc->sc_lock);
+	if (!locked && !netcons_forcing())
+		return EBUSY;
+	if ((ifp->if_flags & IFF_RUNNING) == 0 ||
+	    ifp->if_link_state == LINK_STATE_DOWN) {
+		error = ENETDOWN;
+		goto out;
+	}
+
+	b = ffs(~sc->sc_nc_busy & ((1U << RE_NC_NBUF) - 1));
+	if (b == 0 || sc->re_ldata.re_txq_free == 0 ||
+	    sc->re_ldata.re_tx_free == 0) {
+		error = ENOBUFS;
+		goto out;
+	}
+	b--;
+
+	memcpy((char *)sc->sc_nc_va + b * RE_NC_BUFSZ, frame, len);
+	if (len < ETHER_MIN_LEN - ETHER_CRC_LEN) {
+		memset((char *)sc->sc_nc_va + b * RE_NC_BUFSZ + len, 0,
+		    ETHER_MIN_LEN - ETHER_CRC_LEN - len);
+		len = ETHER_MIN_LEN - ETHER_CRC_LEN;
+	}
+	bus_dmamap_sync(sc->sc_dmat, sc->sc_nc_map, b * RE_NC_BUFSZ, len,
+	    BUS_DMASYNC_PREWRITE);
+
+	idx = sc->re_ldata.re_txq_prodidx;
+	desc = sc->re_ldata.re_tx_nextfree;
+	d = &sc->re_ldata.re_tx_list[desc];
+	d->re_vlanctl = 0;
+	re_set_bufaddr(d, sc->sc_nc_map->dm_segs[0].ds_addr +
+	    b * RE_NC_BUFSZ);
+	cmdstat = RE_TDESC_CMD_SOF | RE_TDESC_CMD_EOF | len;
+	if (desc == RE_TX_DESC_CNT(sc) - 1)
+		cmdstat |= RE_TDESC_CMD_EOR;
+	d->re_cmdstat = htole32(cmdstat);
+	RE_TXDESCSYNC(sc, desc, BUS_DMASYNC_PREREAD|BUS_DMASYNC_PREWRITE);
+
+	/* Hand it to the chip. */
+	d->re_cmdstat = htole32(cmdstat | RE_TDESC_CMD_OWN);
+	RE_TXDESCSYNC(sc, desc, BUS_DMASYNC_PREREAD|BUS_DMASYNC_PREWRITE);
+
+	txq = &sc->re_ldata.re_txq[idx];
+	txq->txq_mbuf = NULL;
+	txq->txq_descidx = desc;
+	txq->txq_nsegs = 1;
+	txq->txq_ncbuf = b;
+	sc->sc_nc_busy |= 1U << b;
+
+	sc->re_ldata.re_txq_free--;
+	sc->re_ldata.re_tx_free--;
+	sc->re_ldata.re_tx_nextfree = RE_NEXT_TX_DESC(sc, desc);
+	sc->re_ldata.re_txq_prodidx = RE_NEXT_TXQ(sc, idx);
+
+	if ((sc->sc_quirk & RTKQ_8139CPLUS) != 0)
+		CSR_WRITE_1(sc, RTK_TXSTART, RTK_TXSTART_START);
+	else
+		CSR_WRITE_1(sc, RTK_GTXSTART, RTK_TXSTART_START);
+	/* Without TX-done interrupts the countdown timer reaps it. */
+	if ((sc->sc_quirk & RTKQ_IM_HW) == 0)
+		CSR_WRITE_4(sc, RTK_TIMERCNT, 1);
+	ifp->if_timer = 5;
+out:
+	if (locked)
+		mutex_exit(&sc->sc_lock);
+	return error;
+}
+
+/* Network console polling: the rings, without interrupts. */
+static void
+re_netcons_poll(void *arg)
+{
+	struct rtk_softc *sc = arg;
+	struct ifnet *ifp = &sc->ethercom.ec_if;
+	bool locked;
+
+	locked = mutex_tryenter(&sc->sc_lock);
+	if (!locked && !netcons_forcing())
+		return;
+	if (ifp->if_flags & IFF_RUNNING) {
+		re_rxeof(sc);
+		re_txeof(sc);
+	}
+	if (locked)
+		mutex_exit(&sc->sc_lock);
+}
+
+static const struct netcons_ops re_netcons_ops = {
+	.nco_send = re_netcons_send,
+	.nco_poll = re_netcons_poll,
+};
+
+static void
+re_netcons_attach(struct rtk_softc *sc)
+{
+	const bus_size_t size = RE_NC_NBUF * RE_NC_BUFSZ;
+	int nsegs;
+
+	if (bus_dmamem_alloc(sc->sc_dmat, size, PAGE_SIZE, 0, &sc->sc_nc_seg,
+		1, &nsegs, BUS_DMA_NOWAIT) != 0)
+		goto fail;
+	if (bus_dmamem_map(sc->sc_dmat, &sc->sc_nc_seg, nsegs, size,
+		&sc->sc_nc_va, BUS_DMA_NOWAIT | BUS_DMA_COHERENT) != 0)
+		goto fail_free;
+	if (bus_dmamap_create(sc->sc_dmat, size, 1, size, 0, BUS_DMA_NOWAIT,
+		&sc->sc_nc_map) != 0)
+		goto fail_unmap;
+	if (bus_dmamap_load(sc->sc_dmat, sc->sc_nc_map, sc->sc_nc_va, size,
+		NULL, BUS_DMA_NOWAIT) != 0)
+		goto fail_destroy;
+	netcons_register(&sc->ethercom.ec_if, &re_netcons_ops, sc);
+	return;
+
+fail_destroy:
+	bus_dmamap_destroy(sc->sc_dmat, sc->sc_nc_map);
+fail_unmap:
+	bus_dmamem_unmap(sc->sc_dmat, sc->sc_nc_va, size);
+fail_free:
+	bus_dmamem_free(sc->sc_dmat, &sc->sc_nc_seg, 1);
+fail:
+	sc->sc_nc_va = NULL;
+	aprint_error_dev(sc->sc_dev, "no network console buffers\n");
+}
+
+static void
+re_netcons_detach(struct rtk_softc *sc)
+{
+	const bus_size_t size = RE_NC_NBUF * RE_NC_BUFSZ;
+
+	if (sc->sc_nc_va == NULL)
+		return;
+	netcons_deregister(&sc->ethercom.ec_if);
+	/* The chip lets go of the buffers before they are freed. */
+	re_stop(&sc->ethercom.ec_if, 1);
+	bus_dmamap_unload(sc->sc_dmat, sc->sc_nc_map);
+	bus_dmamap_destroy(sc->sc_dmat, sc->sc_nc_map);
+	bus_dmamem_unmap(sc->sc_dmat, sc->sc_nc_va, size);
+	bus_dmamem_free(sc->sc_dmat, &sc->sc_nc_seg, 1);
+	sc->sc_nc_va = NULL;
+}
+#endif	/* NETCONS || NETCONS_NOAUTH */

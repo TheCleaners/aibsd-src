@@ -139,6 +139,7 @@ struct re_txq {
 	bus_dmamap_t txq_dmamap;
 	int txq_descidx;
 	int txq_nsegs;
+	int txq_ncbuf;		/* network console buffer, or -1 */
 };
 
 struct re_list_data {
@@ -232,6 +233,14 @@ struct rtk_softc {
 
 	kmutex_t		sc_lock;
 	u_short			sc_if_flags;
+
+	/* Frame buffers for the network console, see re_netcons_send. */
+#define RE_NC_NBUF		8
+#define RE_NC_BUFSZ		2048
+	bus_dma_segment_t	sc_nc_seg;
+	bus_dmamap_t		sc_nc_map;
+	void			*sc_nc_va;
+	uint32_t		sc_nc_busy;	/* buffers owned by the chip */
 };
 
 #define RE_TX_DESC_CNT(sc)	((sc)->re_ldata.re_tx_desc_cnt)
