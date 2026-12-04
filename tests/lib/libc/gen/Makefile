@@ -40,6 +40,7 @@ TESTS_C+=	t_setdomainname
 TESTS_C+=	t_sethostname
 TESTS_C+=	t_siginfo
 TESTS_C+=	t_sleep
+TESTS_C+=	t_sysconf
 TESTS_C+=	t_syslog
 TESTS_C+=	t_time
 TESTS_C+=	t_timespec_get

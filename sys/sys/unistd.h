@@ -92,7 +92,7 @@
 					/* chown requires correct privileges */
 #define	_POSIX_CHOWN_RESTRICTED		1
 					/* clock selection */
-#define	_POSIX_CLOCK_SELECTION		-1
+#define	_POSIX_CLOCK_SELECTION		200809L
 					/* cputime clock */
 #define	_POSIX_CPUTIME			200112L
 					/* CPU type */
@@ -149,12 +149,18 @@
 #define	_POSIX_THREAD_ATTR_STACKADDR	200112L
 					/* thread cputime clock */
 #define	_POSIX_THREAD_CPUTIME		200112L
-					/* _r functions */
-#define	_POSIX_THREAD_PRIO_PROTECT	200112L
 					/* PTHREAD_PRIO_PROTECT */
+#define	_POSIX_THREAD_PRIO_PROTECT	200112L
+					/* PTHREAD_PROCESS_SHARED */
+#define	_POSIX_THREAD_PROCESS_SHARED	200809L
+					/* robust PTHREAD_PRIO_INHERIT */
+#define	_POSIX_THREAD_ROBUST_PRIO_INHERIT -1
+					/* robust PTHREAD_PRIO_PROTECT */
+#define	_POSIX_THREAD_ROBUST_PRIO_PROTECT 200809L
+					/* _r functions */
 #define	_POSIX_THREAD_SAFE_FUNCTIONS	200112L
 					/* timeouts */
-#undef	_POSIX_TIMEOUTS
+#define	_POSIX_TIMEOUTS			200809L
 					/* timers */
 #define	_POSIX_TIMERS			200112L
 					/* typed memory objects */
@@ -326,6 +332,9 @@
 #define	_SC_SIGQUEUE_MAX		  93
 #define	_SC_REALTIME_SIGNALS		  94
 #define	_SC_RTSIG_MAX			  95
+#define	_SC_TIMEOUTS			  96
+#define	_SC_THREAD_ROBUST_PRIO_INHERIT	  97
+#define	_SC_THREAD_ROBUST_PRIO_PROTECT	  98
 
 /* Extensions found in Solaris and Linux. */
 #define	_SC_PHYS_PAGES			 121

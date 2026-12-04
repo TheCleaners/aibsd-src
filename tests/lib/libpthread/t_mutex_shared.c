@@ -31,11 +31,13 @@
 #include <sys/cdefs.h>
 
 #include <sys/mman.h>
+#include <sys/sched.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <time.h>
@@ -635,6 +637,78 @@ ATF_TC_BODY(clocklock_shared, tc)
 	clocklock_case(PTHREAD_PROCESS_PRIVATE, PTHREAD_MUTEX_ROBUST);
 }
 
+/*
+ * A robust mutex with the priority protect protocol
+ * (_POSIX_THREAD_ROBUST_PRIO_PROTECT): the holder runs at the ceiling,
+ * and the thread that inherits the lock from a dead owner with
+ * EOWNERDEAD does too, until it unlocks.
+ */
+static int rpp_ceiling;
+
+static void *
+rpp_lock_and_exit(void *arg)
+{
+	int prio;
+
+	errno = 0;
+	ATF_CHECK_EQ(_sched_protect(-2), -1);
+	ATF_CHECK_EQ(errno, ENOENT);
+	PTHREAD_REQUIRE(pthread_mutex_lock(arg));
+	prio = _sched_protect(-2);
+	ATF_CHECK_EQ_MSG(prio, rpp_ceiling, "holder at %d, not %d", prio,
+	    rpp_ceiling);
+	return NULL;		/* exits holding the mutex */
+}
+
+static void
+rpp_case(pthread_mutex_t *m, int pshared)
+{
+	pthread_mutexattr_t ma;
+	pthread_t t;
+
+	PTHREAD_REQUIRE(pthread_mutexattr_init(&ma));
+	PTHREAD_REQUIRE(pthread_mutexattr_setpshared(&ma, pshared));
+	PTHREAD_REQUIRE(pthread_mutexattr_setrobust(&ma,
+	    PTHREAD_MUTEX_ROBUST));
+	PTHREAD_REQUIRE(pthread_mutexattr_setprotocol(&ma,
+	    PTHREAD_PRIO_PROTECT));
+	PTHREAD_REQUIRE(pthread_mutexattr_setprioceiling(&ma, rpp_ceiling));
+	PTHREAD_REQUIRE(pthread_mutex_init(m, &ma));
+	PTHREAD_REQUIRE(pthread_mutexattr_destroy(&ma));
+
+	PTHREAD_REQUIRE(pthread_create(&t, NULL, rpp_lock_and_exit, m));
+	PTHREAD_REQUIRE(pthread_join(t, NULL));
+	ATF_REQUIRE_EQ(pthread_mutex_lock(m), EOWNERDEAD);
+	ATF_CHECK_EQ(_sched_protect(-2), rpp_ceiling);
+	PTHREAD_REQUIRE(pthread_mutex_consistent(m));
+	PTHREAD_REQUIRE(pthread_mutex_unlock(m));
+	errno = 0;
+	ATF_CHECK_EQ(_sched_protect(-2), -1);
+	ATF_CHECK_EQ(errno, ENOENT);
+	PTHREAD_REQUIRE(pthread_mutex_destroy(m));
+}
+
+ATF_TC(robust_prio_protect);
+ATF_TC_HEAD(robust_prio_protect, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "robust mutexes with the priority protect protocol");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(robust_prio_protect, tc)
+{
+	struct sched_param param;
+	struct shared *sh = shared_alloc();
+	pthread_mutex_t m;
+
+	param.sched_priority = sched_get_priority_min(SCHED_FIFO);
+	rpp_ceiling = sched_get_priority_max(SCHED_FIFO);
+	ATF_REQUIRE(sched_setscheduler(getpid(), SCHED_FIFO, &param) != -1);
+
+	rpp_case(&m, PTHREAD_PROCESS_PRIVATE);
+	rpp_case(&sh->mtx[0], PTHREAD_PROCESS_SHARED);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -652,6 +726,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, robust_consistent_errors);
 	ATF_TP_ADD_TC(tp, clocklock_private);
 	ATF_TP_ADD_TC(tp, clocklock_shared);
+	ATF_TP_ADD_TC(tp, robust_prio_protect);
 
 	return atf_no_error();
 }

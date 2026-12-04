@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysconf.3	8.3 (Berkeley) 4/19/94
 .\"
-.Dd October 25, 2023
+.Dd December 4, 2026
 .Dt SYSCONF 3
 .Os
 .Sh NAME
@@ -181,6 +181,38 @@ option to which the system attempts to conform,
 otherwise \-1.
 .It Dv _SC_THREAD_PRIO_PROTECT
 System supports the priority ceiling protocol for POSIX threads.
+.It Dv _SC_THREAD_PROCESS_SHARED
+The version of
+.St -p1003.1
+and its
+Thread Process-Shared Synchronization
+option to which the system attempts to conform,
+otherwise \-1.
+Mutexes, condition variables, read/write locks and barriers
+initialized with the
+.Dv PTHREAD_PROCESS_SHARED
+attribute may be used by threads of several processes.
+.It Dv _SC_THREAD_ROBUST_PRIO_INHERIT
+The version of
+.St -p1003.1
+and its
+Robust Mutex Priority Inheritance
+option to which the system attempts to conform,
+otherwise \-1.
+.It Dv _SC_THREAD_ROBUST_PRIO_PROTECT
+The version of
+.St -p1003.1
+and its
+Robust Mutex Priority Protection
+option to which the system attempts to conform,
+otherwise \-1.
+.It Dv _SC_TIMEOUTS
+The version of
+.St -p1003.1
+and its
+Timeouts
+option to which the system attempts to conform,
+otherwise \-1.
 .It Dv _SC_TIMERS
 The version of
 .St -p1003.1

@@ -3120,6 +3120,7 @@
 ./usr/tests/lib/libc/gen/t_sethostname			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_siginfo			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_sleep			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/gen/t_sysconf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_syslog			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_syslog_pthread		tests-obsolete		obsolete
 ./usr/tests/lib/libc/gen/t_time				tests-lib-tests		compattestfile,atf
