@@ -754,4 +754,14 @@ struct wsdisplay_getfont {
  */
 #define WSDISPLAYIO_SET_DEPTH	_IOW('W', 109, int)
 
+/*
+ * the terminal emulation a screen runs ("vt100", "sun", "dumb"), which
+ * tells a program on the screen its terminal type
+ */
+struct wsdisplay_emul {
+	char we_name[32];
+};
+
+#define WSDISPLAYIO_GEMUL	_IOR('W', 110, struct wsdisplay_emul)
+
 #endif /* _DEV_WSCONS_WSCONSIO_H_ */

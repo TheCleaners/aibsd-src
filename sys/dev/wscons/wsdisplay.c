@@ -1527,6 +1527,14 @@ wsdisplay_internal_ioctl(struct wsdisplay_softc *sc, struct wsscreen *scr,
 			*(u_int *)data = WSDISPLAYIO_MODE_EMUL;
 		return 0;
 
+	case WSDISPLAYIO_GEMUL:
+		if (!WSSCREEN_HAS_EMULATOR(scr))
+			return ENXIO;
+		strlcpy(((struct wsdisplay_emul *)data)->we_name,
+		    scr->scr_dconf->wsemul->name,
+		    sizeof(((struct wsdisplay_emul *)data)->we_name));
+		return 0;
+
 	case WSDISPLAYIO_SMODE:
 #define d (*(int *)data)
 		if (d != WSDISPLAYIO_MODE_EMUL &&
