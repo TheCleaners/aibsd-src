@@ -7,5 +7,6 @@ TESTSDIR=	${TESTSBASE}/sys/x86
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys
 
 TESTS_C=	t_convert_xmm_s87
+TESTS_C+=	t_hw_model
 
 .include <bsd.test.mk>

@@ -11,3 +11,4 @@
 ./usr/tests/sys/x86/Atffile			tests-sys-tests	compattestfile,atf
 ./usr/tests/sys/x86/Kyuafile			tests-sys-tests	compattestfile,atf,kyua
 ./usr/tests/sys/x86/t_convert_xmm_s87		tests-sys-tests	compattestfile,atf
+./usr/tests/sys/x86/t_hw_model		tests-sys-tests	compattestfile,atf

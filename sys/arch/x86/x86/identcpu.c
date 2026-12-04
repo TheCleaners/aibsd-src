@@ -995,6 +995,10 @@ cpu_probe(struct cpu_info *ci)
 				break;
 		}
 		memcpy(cpu_brand_string, ((char *) brand) + i, 48 - i);
+		/* and the padding at the end */
+		for (i = strlen(cpu_brand_string);
+		    i > 0 && cpu_brand_string[i - 1] == ' '; i--)
+			cpu_brand_string[i - 1] = '\0';
 	}
 
 	/*
@@ -1079,6 +1083,16 @@ void
 cpu_identify(struct cpu_info *ci)
 {
 
+	/*
+	 * hw.model: on amd64 the CPU's own name, if it has one ("686-class"
+	 * says nothing there); on i386 the class, which programs parse
+	 * (OpenSSL's Configure takes its target from it).
+	 */
+#ifdef __x86_64__
+	if (cpu_brand_string[0] != '\0')
+		cpu_setmodel("%s", cpu_brand_string);
+	else
+#endif
 	cpu_setmodel("%s %d86-class",
 	    cpu_vendor_names[cpu_vendor], cpu_class + 3);
 	if (cpu_brand_string[0] != '\0') {

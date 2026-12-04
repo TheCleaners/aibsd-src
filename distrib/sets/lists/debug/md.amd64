@@ -21,3 +21,4 @@
 ./usr/libdata/debug/usr/tests/modules/t_linux_mm.debug	tests-sys-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_x86_pte.debug	tests-sys-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/sys/x86/t_convert_xmm_s87.debug	tests-sys-debug		debug,atf
+./usr/libdata/debug/usr/tests/sys/x86/t_hw_model.debug	tests-sys-debug		debug,atf
