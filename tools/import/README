@@ -132,11 +132,16 @@ tree (mapped back to their source directories), files made by build-
 time commands (tblgen output; each Makefile makes the ones it reads,
 running ${IMPORT_TOOL.<program>}), and the inputs of those commands.
 A static and a shared CMake target of one library become one Makefile.
+The reader refuses what it cannot carry over faithfully rather than
+guessing: a source it cannot match to one object of the link, a flag
+or command argument holding a path of the configuring machine, an
+unversioned shared library, a library linked both static and shared.
 OUTDIR's Makefile.inc is written by hand: it sets IMPORT_SRCDIR (the
 upstream tree), IMPORT_KEPTDIR and IMPORT_TOOL.<program>.  The reader
 was checked on LLVM 23's libunwind, libc++abi, libc++, compiler-rt
 builtins and llvm-tblgen: built through the generated Makefiles, they
-have the objects, symbols, link order and code of CMake's build (the
+have the objects, symbols and code of CMake's build, and the link order
+of ninja's link edges (the
 target libraries with MKPIE=no, since NetBSD builds static libraries
 PIE; the host libraries apart from the large-file calls NetBSD's host
 flags select).

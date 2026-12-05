@@ -14,6 +14,7 @@ A 'lib' or 'prog' Target (cmake.py) becomes one Makefile using
     CPPFLAGS.algorithm.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
     COPTS.algorithm.cpp+=	${UPSTREAM_CXX_COPTS}
     LDADD+=		-L${.OBJDIR}/../libc++abi -lc++abi -lpthread
+    LDADD+=		${.OBJDIR}/../libLLVMSupport/libLLVMSupport.a   (archive)
     .include <bsd.lib.mk>
 
 Libraries keep upstream's object order (LIBKEEPORDER, bsd.README):
@@ -38,8 +39,8 @@ ordered so each source is found before any other file of its name; the
 emitter checks this against the source tree and fails when no order
 works.
 
-Sources of one target that share a basename (LLVM's llvm-tblgen has
-two Types.cpp) are built, all but the first, through a wrapper beside
+Sources of one target whose objects would share a name (LLVM's
+llvm-tblgen has two Types.cpp; a.c and a.S both make a.o) are built, all but the first, through a wrapper beside
 the Makefile named <directory>_<name>, which #includes the upstream
 file by its path from the source root (wrappers()).
 """
@@ -56,17 +57,23 @@ SUFFIXES = ('.s', '.S', '.c', '.cc', '.cpp', '.cxx', '.C')
 
 
 def rename(t):
-    """Give the second and later sources of a basename the name of
-    their wrapper."""
+    """Give the second and later sources of an object name (a.c and
+    a.S both make a.o) the name of their wrapper."""
     seen = set()
     for s in t.sources:
-        if s.name in seen:
+        stem = os.path.splitext(s.name)[0]
+        if stem in seen:
+            if s.name.endswith('.s'):
+                raise EmitError('%s: %s: a .s source is not preprocessed, '
+                                'so no wrapper can include it'
+                                % (t.name, s.path))
             d = os.path.basename(os.path.dirname(s.path))
             s.name = '%s_%s' % (d, s.name)
-            if s.name in seen:
+            stem = os.path.splitext(s.name)[0]
+            if stem in seen:
                 raise EmitError('%s: %s: no unique wrapper name'
                                 % (t.name, s.path))
-        seen.add(s.name)
+        seen.add(stem)
 
 
 def wrappers(t, generator):
@@ -175,9 +182,15 @@ def rules(t):
     for r in t.rules:
         tool = '${IMPORT_TOOL.%s}' % r.tool
         ins = ' '.join(_rulepath(i, t) if not i[3:] in t.built
-                       else i[3:] for i in r.inputs)
+                       else i[3:] for i in r.inputs
+                       if i[3:] not in r.outputs)
         outs = ' '.join(r.outputs)
-        out.append('%s: %s %s' % (outs, ins, tool))
+        # One command makes them all: the first output has the
+        # command, the others follow it (several targets on one line
+        # would each run it, at once under -j).
+        for o in r.outputs[1:]:
+            out.append('%s: %s' % (o, r.outputs[0]))
+        out.append('%s: %s %s' % (r.outputs[0], ins, tool))
         out.append('\t${_MKTARGET_CREATE}')
         out.append('\tmkdir -p ${.OBJDIR}/%s' % r.cwd)
         out.append('\tcd ${.OBJDIR}/%s && %s %s'
@@ -227,6 +240,8 @@ def makefile(t, generator, srcroot, host=False):
             out.append('SHLIB_MAJOR=\t%s' % t.shlib_major)
             if t.shlib_minor:
                 out.append('SHLIB_MINOR=\t%s' % t.shlib_minor)
+            if t.shlib_teeny:
+                out.append('SHLIB_TEENY=\t%s' % t.shlib_teeny)
         else:
             out.append('MKPIC=\t\tno')
         if not t.static:
@@ -262,11 +277,16 @@ def makefile(t, generator, srcroot, host=False):
             out.append('COPTS.%s+=\t%s' % (s.name, ' '.join(other)))
     out.append('')
     out += rules(t)
+    # The kind upstream linked: an archive by its path (-l would take
+    # the shared library where both are built), a shared library by -l.
     for lib in t.libs:
-        out.append('LDADD+=\t\t-L${.OBJDIR}/../lib%s -l%s' % (lib, lib))
-        out.append('DPADD+=\t\t${.OBJDIR}/../lib%s/lib%s.%s'
-                   % (lib, lib, 'so' if t.kind == 'lib' and not host
-                      else 'a'))
+        d = '${.OBJDIR}/../lib%s' % lib
+        if host or t.libkinds.get(lib, 'so') == 'a':
+            out.append('LDADD+=\t\t%s/lib%s.a' % (d, lib))
+            out.append('DPADD+=\t\t%s/lib%s.a' % (d, lib))
+        else:
+            out.append('LDADD+=\t\t-L%s -l%s' % (d, lib))
+            out.append('DPADD+=\t\t%s/lib%s.so' % (d, lib))
     for lib in t.syslibs:
         out.append('LDADD+=\t\t-l%s' % lib)
     if t.ldflags:

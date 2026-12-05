@@ -35,13 +35,17 @@ description does not depend on where the tree is checked out.
     For a 'lib' or 'prog' (the CMake reader):
       langflags {set: flags}: named flag sets, the whole compile
                 group, -D and -I included; per language the usual set
-                is named after it (C, CXX, ASM), others C_2, ...; -I paths are source-root
-                relative, or @K/<dir> for kept configured files
-      libs      libraries of the same build it links with, by name
+                is named after it (C, CXX, ASM), others C_2,
+                ...; -I and -isystem paths are source-root relative,
+                @K/<dir> for kept configured files, @O/<dir> for built
+                ones
+      libs      libraries of the same build it links with, by name, in
+                link order (repeated where upstream repeats them)
+      libkinds  {name: 'a' or 'so'}: which of the two upstream linked
       syslibs   system libraries (-l<name>)
       ldflags   other link flags
       linklang  the language whose driver links it (C, CXX)
-      static, shared, shlib_major, shlib_minor
+      static, shared, shlib_major, shlib_minor, shlib_teeny
       kept      build-tree files kept with the import (configured)
       built     build-tree files a build-time command makes
       rules     [Rule]: the commands that make them
@@ -128,6 +132,8 @@ class Target:
     shared: bool = False
     shlib_major: str = ''
     shlib_minor: str = ''
+    shlib_teeny: str = ''
+    libkinds: dict = field(default_factory=dict)
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)

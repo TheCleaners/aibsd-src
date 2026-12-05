@@ -144,26 +144,7 @@ def _rule(builddir, srcroot, rel, tools):
     if tool is None:
         raise CMakeError('%s: made by %s, not a program of the build'
                          % (rel, run[0]))
-    args, skip = [], False
-    for i, a in enumerate(run[1:], 1):
-        if skip:
-            skip = False
-            continue
-        full = os.path.normpath(os.path.join(cwd, a))
-        if depfile and full == os.path.normpath(depfile):
-            if args and args[-1].startswith('-'):
-                args.pop()          # its option: -d, -MF, ...
-            continue
-        nxt = run[i + 1] if i + 1 < len(run) else ''
-        if depfile and a.startswith('-') and nxt and os.path.normpath(
-                os.path.join(cwd, nxt)) == os.path.normpath(depfile):
-            skip = True
-            continue
-        for opt in ('-I', ''):
-            if a.startswith(opt) and os.path.isabs(a[len(opt):]):
-                a = opt + _mark(a[len(opt):], builddir, srcroot)
-                break
-        args.append(a)
+    args = _rule_args(run[1:], cwd, depfile, builddir, srcroot, rel)
     # Inputs: ninja's explicit ones, and what the command said it read
     # (the deps log, or the depfile CMake rewrote for ninja).
     ins = []
@@ -196,10 +177,88 @@ def _rule(builddir, srcroot, rel, tools):
     return Rule([rel], tool, os.path.relpath(cwd, builddir), args, inputs)
 
 
-def _clean(tokens):
+# Options a path follows, joined or as the next argument.
+_PATHOPTS = ('-I', '-isystem', '-iquote', '-idirafter', '-include')
+
+
+def _rule_args(argv, cwd, depfile, builddir, srcroot, rel):
+    """ARGV with the depfile argument dropped (ninja's business, not
+    make's) and paths marked @S/ or @B/; a path that stays absolute,
+    or names the trees in another form, is refused."""
+    deps = set()
+    if depfile:
+        d = os.path.normpath(os.path.join(cwd, depfile))
+        deps = {d, os.path.relpath(d, cwd), depfile}
+    args, i = [], 0
+    while i < len(argv):
+        a = argv[i]
+        nxt = argv[i + 1] if i + 1 < len(argv) else None
+        # The depfile: alone, after its option, or joined to it.
+        if a in deps:
+            if args and args[-1].startswith('-'):
+                args.pop()
+            i += 1
+            continue
+        if a.startswith('-') and nxt in deps:
+            i += 2
+            continue
+        if a.startswith('-') and any(a.endswith(x) and len(a) > len(x)
+                                     for x in deps):
+            i += 1
+            continue
+        if a in _PATHOPTS and nxt is not None:
+            p = os.path.normpath(os.path.join(cwd, nxt))
+            m = _mark(p, builddir, srcroot)
+            if m.startswith('@B/') and os.path.isdir(p):
+                raise CMakeError('%s: %s %s: a build-tree directory as a '
+                                 'separate argument' % (rel, a, nxt))
+            args += [a, m if (os.path.isabs(nxt) or m != p) else nxt]
+            i += 2
+            continue
+        for opt in _PATHOPTS + ('',):
+            v = a[len(opt):]
+            if opt and v.startswith('='):
+                opt, v = opt + '=', v[1:]
+            if a.startswith(opt) and os.path.isabs(v):
+                a = opt + _mark(v, builddir, srcroot)
+                break
+        else:
+            if '=' in a and a.startswith('-'):
+                k, v = a.split('=', 1)
+                if os.path.isabs(v):
+                    a = k + '=' + _mark(v, builddir, srcroot)
+        # A relative path to a file the configure step or another
+        # command left in the build tree: kept or made by this import.
+        if not a.startswith(('-', '@')):
+            f = os.path.normpath(os.path.join(cwd, a))
+            r = os.path.relpath(f, builddir)
+            if os.path.isfile(f) and f.startswith(builddir + '/') \
+                    and r != rel:
+                a = '@B/' + r
+        if '/' in a and (builddir in a or srcroot in a or
+                         re.search(r'(^|[=,])/', a)):
+            raise CMakeError('%s: argument %s names a path outside the '
+                             'trees' % (rel, a))
+        args.append(a)
+        i += 1
+    return args
+
+
+_PREFIXMAP = ('-fdebug-prefix-map=', '-ffile-prefix-map=',
+              '-fmacro-prefix-map=', '-fprofile-prefix-map=')
+
+
+def _clean(tokens, builddir):
+    """TOKENS without flags of the configuring machine: colour, PCH
+    timestamps, and path maps from the build tree (copied headers a
+    BSD make build reads from the source tree)."""
     out, i = [], 0
     while i < len(tokens):
         t = tokens[i]
+        if t.startswith(_PREFIXMAP) and \
+                t.split('=', 1)[1].startswith(builddir + '/'):
+            i += 1
+            continue
         if i + 1 < len(tokens) and (t, tokens[i + 1]) in DROP_PAIRS:
             i += 2
             continue
@@ -213,7 +272,9 @@ class _Copies:
     """What made each file in the build tree, from ninja's graph, and
     which build-tree files each target's objects read (its deps log)."""
 
-    def __init__(self, builddir, srcroot):
+    def __init__(self, builddir, srcroot, warn):
+        self.warn = warn
+        self.unknown = set()
         self.builddir = builddir
         self.srcroot = srcroot
         self.cache = {}
@@ -226,8 +287,10 @@ class _Copies:
             if line and not line[0].isspace():
                 m = re.search(r'CMakeFiles/([^/]+)\.dir/', line)
                 cur = m[1] if m else None
-                if cur is not None and self.reads is None:
-                    self.reads = {}
+                if cur is not None:
+                    if self.reads is None:
+                        self.reads = {}
+                    self.reads.setdefault(cur, set())   # perhaps none
             elif cur is not None and line.strip():
                 f = os.path.normpath(os.path.join(builddir, line.strip()))
                 if f.startswith(builddir + '/'):
@@ -238,7 +301,14 @@ class _Copies:
         """Whether TARGET's objects read REL (unknown: yes)."""
         if self.reads is None:
             return True
-        return rel in self.reads.get(target, ())
+        if target not in self.reads:
+            if target not in self.unknown:
+                self.unknown.add(target)
+                self.warn('%s: no compile of it in the deps log (built '
+                          'only in part?); keeping every configured file '
+                          'of its include directories' % target)
+            return True
+        return rel in self.reads[target]
 
     def origin(self, path):
         """('copy', srcpath) | ('configured', None) | ('built', None)."""
@@ -279,15 +349,16 @@ def _same(a, b):
 _BOOKKEEPING = re.compile(r'(^|/)(CMakeFiles/|cmake_install\.cmake$)|\.d$')
 
 
-def _includes(paths, copies, kept, built, target):
+def _includes(paths, copies, kept, built, target, warn):
     """Include directories, build-tree ones replaced: -I@K/<dir> for its
     configured files, then the source directories its copies come
     from."""
     out = []
     b, s = copies.builddir, copies.srcroot
-    for p in paths:
+    for p, system in paths:
+        opt = '-isystem' if system else '-I'
         if p.startswith(s + '/') or p == s:
-            out.append('-I' + os.path.relpath(p, s))
+            out.append(opt + os.path.relpath(p, s))
             continue
         if not p.startswith(b + '/'):
             warn('include directory %s is outside the source and build '
@@ -318,21 +389,22 @@ def _includes(paths, copies, kept, built, target):
                         kept.add(r)
                         conf = True
         if made:
-            out.append('-I@O/' + rel)
+            out.append(opt + '@O/' + rel)
         if conf:
-            out.append('-I@K/' + rel)
-        out += ['-I' + r for r in roots]
+            out.append(opt + '@K/' + rel)
+        out += [opt + r for r in roots]
     return out
 
 
-def _group_flags(g, copies, kept, built, target):
+def _group_flags(g, copies, kept, built, target, warn):
     toks = []
     for f in g.get('compileCommandFragments', []):
         toks += _tokens(f['fragment'])
-    toks = _clean(toks)
+    toks = _clean(toks, copies.builddir)
     defs = ['-D' + d['define'] for d in g.get('defines', [])]
-    incs = _includes([i['path'] for i in g.get('includes', [])],
-                     copies, kept, built, target)
+    incs = _includes([(i['path'], i.get('isSystem', False))
+                      for i in g.get('includes', [])],
+                     copies, kept, built, target, warn)
     return defs + incs + toks       # the order of CMake's Ninja rules
 
 
@@ -369,18 +441,19 @@ def _link_order(srcs, j, builddir, srcroot):
     the target's file), which decides the order of static constructors
     and which copy of a COMDAT group is kept.  The file API lists a
     target's own sources before its object libraries'."""
-    arts = [a['path'] for a in j.get('artifacts', [])]
-    if not arts:
+    if not srcs:
         return srcs
     objs = []
-    for line in _ninja(builddir, '-t', 'query', arts[0]).splitlines()[2:]:
+    art = _artifact(j, builddir)
+    for line in _ninja(builddir, '-t', 'query', art).splitlines()[2:]:
         st = line.strip()
         if st == 'outputs:' or st.startswith('|'):
             break
         if st.endswith('.o'):
             objs.append(st)
     if not objs:
-        return srcs
+        raise CMakeError('%s: no objects in the link of %s'
+                         % (j['name'], art))
 
     def place(item):
         src = item[0]
@@ -390,19 +463,23 @@ def _link_order(srcs, j, builddir, srcroot):
             o = '/' + o
             if tag not in o or not o.endswith('/' + src.name + '.o'):
                 continue
-            # The longest common tail of object and source path.
+            # The object's path in its directory is the source's path
+            # from the target's source directory: a whole tail of it.
+            # The longest such tail wins (Common/Types.cpp is a tail of
+            # Common/GlobalISel/MatchTable/Types.cpp too).
             a = o[o.index(tag) + len(tag):-2].split('/')
             b = src.path.split('/')
-            n = 0
-            while n < min(len(a), len(b)) and a[-1 - n] == b[-1 - n]:
-                n += 1
-            if n > best:
-                best, at = n, i
+            if len(a) <= len(b) and b[-len(a):] == a and len(a) > best:
+                best, at = len(a), i
         if at is None:
             raise CMakeError('%s: no object for %s in the link'
                              % (j['name'], src.path))
         return at
-    return sorted(srcs, key=place)
+    at = [place(x) for x in srcs]
+    if len(set(at)) != len(at):
+        raise CMakeError('%s: two sources matched to one object in the '
+                         'link' % j['name'])
+    return [x for _, x in sorted(zip(at, srcs), key=lambda y: y[0])]
 
 
 def _extra(base, fl):
@@ -455,7 +532,7 @@ def read(builddir, srcroot, warn=None, targets=None):
                           'OBJECT_LIBRARY')]
     else:
         want = set(raw)
-    copies = _Copies(builddir, srcroot)
+    copies = _Copies(builddir, srcroot, warn)
 
     def objfile_owner(path):
         # <build>/.../CMakeFiles/<target>.dir/<source>.o
@@ -466,7 +543,7 @@ def read(builddir, srcroot, warn=None, targets=None):
         """[(Source, language, flags)] of J, object libraries merged."""
         out = []
         groups = j.get('compileGroups', [])
-        gflags = [_group_flags(g, copies, kept, built, j['name'])
+        gflags = [_group_flags(g, copies, kept, built, j['name'], warn)
                   for g in groups]
         for s in j.get('sources', []):
             p = s['path']
@@ -500,7 +577,7 @@ def read(builddir, srcroot, warn=None, targets=None):
         return out
 
     def link_of(j):
-        libs, syslibs, ldflags = [], [], []
+        libs, kinds, syslibs, ldflags = [], {}, [], []
         for f in j.get('link', {}).get('commandFragments', []):
             role = f.get('role')
             for t in _tokens(f['fragment']):
@@ -508,22 +585,33 @@ def read(builddir, srcroot, warn=None, targets=None):
                     m = _libname(t) if not t.startswith('-') else None
                     if m:
                         libs.append(m[0])
+                        if kinds.setdefault(m[0], m[1]) != m[1]:
+                            raise CMakeError('%s: links lib%s both static '
+                                             'and shared' % (j['name'], m[0]))
                     elif t.startswith('-l'):
                         syslibs.append(t[2:])
-                    elif t.startswith('-Wl,-rpath,'):
+                    elif t.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) \
+                            and builddir in t:
                         continue                    # the build tree
                     else:
                         ldflags.append(t)
                 elif role == 'flags':
                     if t in ('-shared', '-fuse-ld=lld', '-fdiagnostics-color',
-                             '-Wl,--color-diagnostics') or builddir in t:
+                             '-Wl,--color-diagnostics'):
                         continue
+                    if t.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) \
+                            and builddir in t:
+                        continue
+                    if builddir in t or srcroot in t:
+                        raise CMakeError('%s: link flag %s names the trees'
+                                         % (j['name'], t))
                     ldflags.append(t)
-        # A library listed twice satisfies what comes before its last
-        # place: keep that one.
-        def last(xs):
-            return list(reversed(dict.fromkeys(reversed(xs))))
-        return last(libs), last(syslibs), list(dict.fromkeys(ldflags))
+        # Repeats are kept (archives that need each other are listed
+        # again), but not one right after another.
+        def squeeze(xs):
+            return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
+        return (squeeze(libs), kinds, squeeze(syslibs),
+                list(dict.fromkeys(ldflags)))
 
     rules = {}
 
@@ -535,7 +623,16 @@ def read(builddir, srcroot, warn=None, targets=None):
             if f in rules:
                 r = rules[f]
             else:
-                r = rules[f] = _rule(builddir, srcroot, f, tools)
+                r = _rule(builddir, srcroot, f, tools)
+                same = [x for x in rules.values() if (x.tool, x.cwd, x.args)
+                        == (r.tool, r.cwd, r.args)]
+                if same:
+                    r = same[0]
+                    r.outputs.append(f)
+                    r.inputs = list(dict.fromkeys(r.inputs + [
+                        i for i in _rule(builddir, srcroot, f, tools).inputs
+                        if i != '@B/' + r.outputs[0]]))
+                rules[f] = r
             if r not in need:
                 need.append(r)
                 more.add(r.tool)
@@ -548,8 +645,15 @@ def read(builddir, srcroot, warn=None, targets=None):
 
     out = {}
     while True:
-        out.update(_targets(raw, want, builddir, srcroot, copies, warn,
-                            link_of, sources_of, done=out))
+        for k, t in _targets(raw, want, builddir, srcroot, copies, warn,
+                             link_of, sources_of, done=out).items():
+            if k in out:
+                if out[k].rules or t.rules:
+                    t.rules = []
+                    out[k].rules = []       # read again below
+                out[k] = _merge(out[k], t)
+            else:
+                out[k] = t
         more = set()
         for t in out.values():
             if t.built and not t.rules:
@@ -565,7 +669,24 @@ def read(builddir, srcroot, warn=None, targets=None):
             todo += [byid[d['id']] for d in raw[n].get('dependencies', [])
                      if raw[byid[d['id']]]['type'] in
                      ('STATIC_LIBRARY', 'SHARED_LIBRARY', 'OBJECT_LIBRARY')]
+    _check_paths(out, builddir, srcroot, projtop)
     return out
+
+
+def _check_paths(ts, *roots):
+    """Generated Makefiles are committed: no flag may hold the paths
+    of the machine that configured the build."""
+    for t in ts.values():
+        flags = [f for v in t.langflags.values() for f in v]
+        flags += [f for s in t.sources for f in s.flags] + t.ldflags
+        flags += [a for r in t.rules for a in r.args]
+        for f in flags:
+            for r in roots:
+                if r in f:
+                    raise CMakeError('lib%s: flag %s holds the path %s'
+                                     % (t.name, f, r) if t.kind == 'lib'
+                                     else '%s: flag %s holds the path %s'
+                                     % (t.name, f, r))
 
 
 def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
@@ -596,8 +717,15 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
             key, t = 'lib' + ln[0], Target('lib', ln[0])
             if ln[1] == 'so':
                 t.shared = True
-                t.shlib_major = ln[2][0] if ln[2] else ''
+                if not ln[2]:
+                    raise CMakeError('%s: shared library %s has no version '
+                                     '(VERSION/SOVERSION)' % (name, art))
+                t.shlib_major = ln[2][0]
                 t.shlib_minor = ln[2][1] if len(ln[2]) > 1 else ''
+                t.shlib_teeny = ln[2][2] if len(ln[2]) > 2 else ''
+                if len(ln[2]) > 3:
+                    raise CMakeError('%s: version %s has more than three '
+                                     'parts' % (name, art))
             else:
                 t.static = True
         for src, lang, fl in srcs:
@@ -617,17 +745,27 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
         t.langflags = lf
         t.kept = sorted(kept)
         t.built = sorted(built)
-        t.libs, t.syslibs, t.ldflags = link_of(j)
+        t.libs, t.libkinds, t.syslibs, t.ldflags = link_of(j)
         t.linklang = j.get('link', {}).get('language', '')
         t.cmake_targets = [name]
-        # Link flags that are only the compile flags again.
+        # Link flags that are only the compile flags again, unless the
+        # driver needs them to link too: BSD make's link line does not
+        # carry COPTS.
         comp = {f for fl in lf.values() for f in fl}
-        t.ldflags = [f for f in t.ldflags if f not in comp]
+        t.ldflags = [f for f in t.ldflags
+                     if f not in comp or f.startswith(_LINKTOO)]
         if key in out:
             out[key] = _merge(out[key], t)
         else:
             out[key] = t
     return out
+
+
+_LINKTOO = ('-pthread', '-flto', '-fno-lto', '-fsanitize', '-fno-sanitize',
+            '-fprofile', '-fcoverage', '-fopenmp', '-fxray', '-m', '--target',
+            '-target', '-static', '-nostdlib', '-nodefaultlibs', '-stdlib',
+            '-rtlib', '--rtlib', '-unwindlib', '--unwindlib', '--sysroot',
+            '-fuse-ld', '-shared-libgcc', '-static-libgcc')
 
 
 def _nopic(lf, shared_target):

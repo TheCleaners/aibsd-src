@@ -51,7 +51,25 @@ set_source_files_properties(a/one.c PROPERTIES COMPILE_OPTIONS -DONE_ONLY)
 
 add_executable(prog main.cc)
 target_link_libraries(prog a_static m)
+
+# A tool that links a_static makes libc's header: asking for c and
+# a_shared reads a_static in a later pass than a_shared.
+add_executable(gen2 gen/gen.c)
+target_link_libraries(gen2 a_static)
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/inc/ctab.h
+  COMMAND gen2 ${CMAKE_SOURCE_DIR}/table.def -o ctab.h -d ctab.h.d
+  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/inc
+  DEPENDS gen2 ${CMAKE_SOURCE_DIR}/table.def
+  DEPFILE ${CMAKE_BINARY_DIR}/inc/ctab.h.d)
+add_custom_target(ctab DEPENDS ${CMAKE_BINARY_DIR}/inc/ctab.h)
+add_library(c STATIC c/c.c)
+target_include_directories(c PRIVATE ${CMAKE_BINARY_DIR}/inc)
+target_include_directories(c SYSTEM PRIVATE sys)
+add_dependencies(c ctab)
 ''',
+    'proj/c/c.c': '#include "ctab.h"\n#include <sysh.h>\n'
+                  'const char *c(void) { return TABLE; }\n',
+    'proj/sys/sysh.h': '#define SYSH 1\n',
     'proj/conf.h.in': '#define CONF 1\n',
     'proj/pub/pub.h': '#define PUB 1\n',
     'proj/table.def': 'seven\n',
@@ -111,7 +129,7 @@ class CMakeTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['gen', 'liba', 'prog'])
+        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'prog'])
 
     def test_static_shared_merged(self):
         a = self.ts['liba']
@@ -134,9 +152,32 @@ class CMakeTest(unittest.TestCase):
         self.assertEqual(one.flags, ['-DONE_ONLY'])
 
     def test_link_order(self):
+        # ninja links the object library's objects first; the file API
+        # lists them last.  The shared library is versioned, so its
+        # order comes through the symlink edge to liba.so.3.1.
         self.assertEqual([s.path for s in self.ts['liba'].sources],
-                         ['proj/a/one.c', 'proj/a/two.c', 'proj/b/two.c',
-                          'proj/o/x.c'])
+                         ['proj/o/x.c', 'proj/a/one.c', 'proj/a/two.c',
+                          'proj/b/two.c'])
+
+    def test_pair_across_passes(self):
+        # prog is read first; its pair a_static/a_shared comes in a
+        # later pass (through gen's rule): still one merged library.
+        ts = cmake.read(self.build, self.src, targets=['c', 'a_shared'])
+        a = ts['liba']
+        self.assertTrue(a.static and a.shared)
+        self.assertEqual(sorted(a.cmake_targets), ['a_shared', 'a_static'])
+
+    def test_lib_kinds(self):
+        p = self.ts['prog']
+        self.assertEqual(p.libkinds, {'a': 'a'})
+        mk = bsdmk.makefile(p, 'test', self.src)
+        self.assertIn('LDADD+=\t\t${.OBJDIR}/../liba/liba.a\n', mk)
+
+    def test_system_include(self):
+        c = self.ts['libc']
+        self.assertIn('-isystemproj/sys', c.langflags['C'])
+        self.assertIn('-isystem${IMPORT_SRCDIR}/proj/sys',
+                      bsdmk.makefile(c, 'test', self.src))
 
     def test_kept_copied_built(self):
         a = self.ts['liba']
@@ -161,6 +202,8 @@ class CMakeTest(unittest.TestCase):
     def test_targets_closure(self):
         ts = cmake.read(self.build, self.src, targets=['prog'])
         self.assertEqual(sorted(ts), ['gen', 'liba', 'prog'])
+        ts = cmake.read(self.build, self.src, targets=['c'])
+        self.assertEqual(sorted(ts), ['gen', 'gen2', 'liba', 'libc'])
         ts = cmake.read(self.build, self.src, targets=['gen'])
         self.assertEqual(sorted(ts), ['gen'])
 
@@ -187,7 +230,7 @@ class CMakeTest(unittest.TestCase):
 
     def test_subdirs(self):
         self.assertEqual(bsdmk.subdirs(self.ts),
-                         'SUBDIR=\tgen .WAIT liba .WAIT prog')
+                         'SUBDIR=\tgen .WAIT liba .WAIT gen2 prog .WAIT libc')
 
 
 class EmitterTest(unittest.TestCase):
@@ -243,6 +286,24 @@ class EmitterTest(unittest.TestCase):
         with self.assertRaises(bsdmk.EmitError):
             bsdmk.subdirs({'liba': a, 'libb': b})
 
+    def test_stem_clash(self):
+        t = self.lib('a/f.c')
+        t.sources.append(Source('b/f.S', 'f.S', lang='ASM', group='ASM'))
+        bsdmk.rename(t)
+        self.assertEqual([s.name for s in t.sources], ['f.c', 'b_f.S'])
+        t = self.lib('a/f.c')
+        t.sources.append(Source('b/f.s', 'f.s', lang='ASM', group='ASM'))
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.rename(t)
+
+    def test_rule_with_two_outputs(self):
+        t = self.lib()
+        t.built = ['x.h', 'x.inc']
+        t.rules = [Rule(['x.h', 'x.inc'], 'gen', '.', [], [])]
+        mk = bsdmk.makefile(t, 'test', self.tmp)
+        self.assertIn('x.inc: x.h\n', mk)
+        self.assertIn('x.h:  ${IMPORT_TOOL.gen}\n', mk)
+
     def test_built_without_rule(self):
         t = self.lib()
         t.built = ['inc/t.h']
@@ -250,6 +311,21 @@ class EmitterTest(unittest.TestCase):
             bsdmk.makefile(t, 'test', self.tmp)
         t.rules = [Rule(['inc/t.h'], 'gen', 'inc', [], [])]
         bsdmk.makefile(t, 'test', self.tmp)
+
+
+class RuleArgsTest(unittest.TestCase):
+
+    def test_args(self):
+        f = cmake._rule_args
+        b, s = '/b', '/s'
+        self.assertEqual(f(['-I', '/s/inc', '-I/b/x', '-d', '/b/x/o.d',
+                            '--depfile=/b/x/o.d', 'in.td'],
+                           '/b/x', '/b/x/o.d', b, s, 'x/o.inc'),
+                         ['-I', '@S/inc', '-I@B/x', 'in.td'])
+        self.assertEqual(f(['-MF/b/x/o.d', '--root=/s/a'], '/b/x',
+                           '/b/x/o.d', b, s, 'x/o'), ['--root=@S/a'])
+        with self.assertRaises(cmake.CMakeError):
+            f(['/usr/share/x'], '/b', None, b, s, 'o')
 
 
 class LinkOrderTest(unittest.TestCase):
