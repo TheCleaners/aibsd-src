@@ -5,6 +5,7 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor verify [-s SOURCE | -r REV] PROJECT
        vendor license [-s] [-a ALLOWLIST] PROJECT [FILE ...]
        vendor generate [-c] PROJECT
+       vendor components [-c | -l]
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
        vendor cmake [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
        vendor meson [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
@@ -20,8 +21,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from nbimport import (bsdmk, cmake, dist, generate, kbuild,  # noqa: E402
-                      kernmk, license, meson)
+from nbimport import (bsdmk, cmake, components, dist,  # noqa: E402
+                      generate, kbuild, kernmk, license, meson)
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
 
@@ -88,6 +89,49 @@ def cmd_generate(args):
             return 1
         print('Generated files are up to date.')
     return 0
+
+
+def top():
+    return subprocess.run(['git', 'rev-parse', '--show-toplevel'],
+                          capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def cmd_components(args):
+    root = top()
+    comps, presets = components.load(root)
+    if args.list:
+        for c in sorted(comps.values(), key=lambda c: c.name):
+            print('%s\t%s\n\tfrom %s; needs %s; presets %s; modules %s; '
+                  'follow %s' % (c.name, c.description, c.source,
+                                 ' '.join(c.allneeds) or '-',
+                                 ' '.join(c.presets) or '-',
+                                 ' '.join(c.modules) or '-',
+                                 ' '.join(c.follow) or '-'))
+        return 0
+    problems = components.check_setlists(root, comps)
+    for p in problems:
+        print(p, file=sys.stderr)
+    path = os.path.join(root, components.OUTPUT)
+    text = components.makefile(comps, presets)
+    try:
+        with open(path) as f:
+            same = f.read() == text
+    except FileNotFoundError:
+        same = False
+    if args.check:
+        if not same:
+            print('%s differs from what the generator makes now; run vendor '
+                  'components.' % components.OUTPUT, file=sys.stderr)
+        if problems or not same:
+            return 1
+        print('%s is up to date; the set lists agree.' % components.OUTPUT)
+        return 0
+    if not same:
+        with open(path, 'w') as f:
+            f.write(text)
+        print(components.OUTPUT)
+    return 1 if problems else 0
 
 
 def cmd_kbuild(args):
@@ -210,6 +254,15 @@ def main():
                     help='only check that they are up to date')
     gn.add_argument('project')
     gn.set_defaults(func=cmd_generate)
+
+    co = sub.add_parser('components',
+                        help='write share/mk/bsd.components.mk')
+    g = co.add_mutually_exclusive_group()
+    g.add_argument('-c', '--check', action='store_true',
+                   help='only check it and the set lists')
+    g.add_argument('-l', '--list', action='store_true',
+                   help='list the components')
+    co.set_defaults(func=cmd_components)
 
     kb = sub.add_parser('kbuild', help="show one Kbuild driver's lists")
     kb.add_argument('-a', '--arch', default='x86_64')

@@ -1,0 +1,13 @@
+# Presets: named sets of components (see nbimport/components.py), for
+# lighter systems than the default, which has every component.  They
+# add up: PRESET="server desktop" has the components of both.  Each
+# component says which presets include it.
+
+[minimal]
+description = "the base system without the optional large components"
+
+[server]
+description = "a server: no graphics"
+
+[desktop]
+description = "a graphical workstation: GPU drivers and their firmware"

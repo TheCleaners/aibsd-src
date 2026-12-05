@@ -176,6 +176,31 @@ link order, object code, exported symbols, soname and needed libraries
 of meson's build, the static ones the same members and global symbols
 (their objects not PIC, as BSD make builds archives).
 
+Components and presets
+----------------------
+
+	tools/import/vendor components
+	tools/import/vendor components -c
+	tools/import/vendor components -l
+
+A project's components.toml, next to its import.conf, declares its
+components: MK variables switching coarse parts of it (for DRM, the
+core and each driver), each with what it needs, the presets that
+include it, the kernel modules it owns and the MK switches that follow
+it (a driver's firmware); nbimport/components.py describes the fields.
+The presets are listed in presets.toml.  `vendor components' writes
+share/mk/bsd.components.mk from all of them, which <bsd.own.mk> reads:
+every component is on by default; PRESET="server desktop" keeps only
+the components of those presets; an explicit setting wins; what an
+enabled component needs is turned on, and a component that needs one
+set to "no" is off with it (an error if it was set to "yes").  `make
+-f distrib/sets/mkvars.mk components' shows the result and why.  The
+set-list entries of a component's modules carry its keyword (MKDRM_AMDGPU:
+drm_amdgpu), so the sets follow it; -c checks that, and that the
+generated file is current.  For DRM, the default sets are unchanged,
+and each component (or PRESET=server) removes exactly its modules and
+firmware.
+
 Tests
 -----
 

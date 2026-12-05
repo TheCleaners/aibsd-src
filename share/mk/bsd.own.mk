@@ -1308,7 +1308,6 @@ _MKVARS.yes= \
 	MKCVS \
 	MKCXX \
 	MKDOC \
-	MKDRM_GPL \
 	MKDTC \
 	MKDYNAMICROOT \
 	MKEFS \
@@ -1429,6 +1428,73 @@ MKUNIONFS.m68000?=	no
 MKUSB.m68000?=		no
 MKV7FS.m68000?=		no
 MKWLAN.m68000?=		no
+
+#
+# Components: switches for parts of imported projects, from the
+# generated bsd.components.mk (tools/import/vendor components).  Each
+# is set explicitly (mk.conf, -V, command line), else by PRESET (on if
+# one of its presets is listed), else by its default.  Then the
+# closure: a component that needs one set explicitly to "no" is off
+# with it (an error if itself set explicitly to "yes"), and what an
+# enabled component needs is on.  A component's _COMPONENT_FOLLOW
+# switches default to "no" when it is off.  `make -f
+# distrib/sets/mkvars.mk components' lists them and why.
+#
+.include <bsd.components.mk>
+
+.for _p in ${PRESET}
+.if empty(_PRESETS:M${_p})
+.error PRESET: no preset ${_p}; the presets are ${_PRESETS}
+.endif
+.endfor
+_PRESET_COMPONENTS:=	${PRESET:@_p@${_PRESET.${_p}}@}
+
+.for _c in ${_COMPONENTS}
+.if defined(${_c})
+_COMPONENTS_EXPLICIT+=	${_c}
+_COMPONENT_WHY.${_c}=	set
+.elif defined(PRESET)
+${_c}=	${"${_PRESET_COMPONENTS:M${_c}}":?yes:no}
+_COMPONENT_WHY.${_c}=	PRESET=${PRESET}
+.else
+${_c}=	${_COMPONENT_DEFAULT.${_c}}
+_COMPONENT_WHY.${_c}=	default
+.endif
+.endfor
+
+.for _c in ${_COMPONENTS_EXPLICIT}
+.if ${${_c}} == "no"
+.for _d in ${_COMPONENT_NEEDEDBY.${_c}}
+.if !empty(_COMPONENTS_EXPLICIT:M${_d})
+.if ${${_d}} != "no"
+.error ${_d}=${${_d}} needs ${_c}, which is set to no
+.endif
+.else
+${_d}=	no
+_COMPONENT_WHY.${_d}=	needs ${_c}
+.endif
+.endfor
+.endif
+.endfor
+
+.for _c in ${_COMPONENTS}
+.if ${${_c}} != "no"
+.for _n in ${_COMPONENT_NEEDS.${_c}}
+.if ${${_n}} == "no"
+${_n}=	yes
+_COMPONENT_WHY.${_n}=	needed by ${_c}
+.endif
+.endfor
+.endif
+.endfor
+
+.for _c in ${_COMPONENTS}
+.if ${${_c}} == "no"
+.for _v in ${_COMPONENT_FOLLOW.${_c}}
+${_v}?=	no
+.endfor
+.endif
+.endfor
 
 .for var in ${_MKVARS.yes}
 ${var}?=	${${var}.${MACHINE_ARCH}:U${${var}.${MACHINE}:Uyes}}
@@ -1580,18 +1646,14 @@ MKSLJIT.x86_64=		yes
 # submodule): without it, it is not built unless asked for, and
 # external/linux-firmware says so; release sets then stop.
 .if !exists(${FIRMWARESRCDIR}/WHENCE)
-.if !defined(MKAMDGPUFIRMWARE) && !defined(MKNOUVEAUFIRMWARE) && \
-    !defined(MKRADEONFIRMWARE) && \
-    (${MKAMDGPUFIRMWARE.${MACHINE_ARCH}:Uno} != "no" || \
-     ${MKNOUVEAUFIRMWARE.${MACHINE_ARCH}:Uno} != "no" || \
-     ${MKRADEONFIRMWARE.${MACHINE_ARCH}:Uno} != "no")
+.for _v in MKAMDGPUFIRMWARE MKNOUVEAUFIRMWARE MKRADEONFIRMWARE
+.if !defined(${_v}) && ${${_v}.${MACHINE_ARCH}:Uno} != "no"
 # Off for want of the source, not by choice: release sets refuse this
 # (distrib/sets, check_FIRMWARE).
 FIRMWARE_MISSING=	yes
 .endif
-MKAMDGPUFIRMWARE?=	no
-MKNOUVEAUFIRMWARE?=	no
-MKRADEONFIRMWARE?=	no
+${_v}?=	no
+.endfor
 .endif
 
 # compat with old names

@@ -1,0 +1,199 @@
+"""Components and presets: share/mk/bsd.components.mk.
+
+Each imported project may declare its components in <project>/
+components.toml, next to import.conf; the presets every component can
+belong to are listed in tools/import/presets.toml.  A component is a
+build switch, an MK variable, owning coarse parts of a project:
+
+    [MKDRM_AMDGPU]
+    description = "amdgpu: ..."   one line, for listings
+    needs   = ["MKDRM"]           components it needs (any project)
+    presets = ["desktop"]         presets that include it
+    modules = ["amdgpu"]          kernel modules it owns: their set-list
+                                  entries carry its keyword (drm_amdgpu)
+    follow  = ["MKAMDGPUFIRMWARE"]  MK switches that default to "no"
+                                  when it is off (set explicitly, they
+                                  stay as set)
+    default = true                on when nothing selects (the default)
+
+The generated bsd.components.mk holds the components, their transitive
+needs and dependents, and the presets; <bsd.own.mk> reads it and
+settles each component (explicit setting, else PRESET, else default),
+then the closure: what an enabled component needs is turned on, and a
+component that needs one set explicitly to "no" is off with it -- an
+error if it was itself set explicitly to "yes".
+"""
+
+import os
+import re
+import subprocess
+import tomllib
+
+NAME = re.compile(r'MK[A-Z0-9_]+$')
+FIELDS = {'description', 'needs', 'presets', 'modules', 'follow', 'default'}
+OUTPUT = 'share/mk/bsd.components.mk'
+PRESETS = 'tools/import/presets.toml'
+SETLISTS = ('distrib/sets/lists/modules', 'distrib/sets/lists/debug')
+
+
+class ComponentError(Exception):
+    pass
+
+
+class Component:
+
+    def __init__(self, name, conf, source):
+        bad = set(conf) - FIELDS
+        if bad:
+            raise ComponentError('%s: %s: unknown fields %s'
+                                 % (source, name, ', '.join(sorted(bad))))
+        if not NAME.match(name):
+            raise ComponentError('%s: %s: a component is an MK variable '
+                                 '(MK[A-Z0-9_]+)' % (source, name))
+        if not conf.get('description'):
+            raise ComponentError('%s: %s: no description' % (source, name))
+        self.name = name
+        self.source = source
+        self.description = conf['description']
+        self.needs = list(conf.get('needs', []))
+        self.presets = list(conf.get('presets', []))
+        self.modules = list(conf.get('modules', []))
+        self.follow = list(conf.get('follow', []))
+        self.default = bool(conf.get('default', True))
+        self.allneeds = []          # transitive, filled by close()
+        self.neededby = []
+
+    @property
+    def keyword(self):
+        """Its set-list keyword, as distrib/sets derives keywords from MK
+        variables."""
+        return self.name[2:].lower()
+
+
+def find(root):
+    """The components.toml files of the tree at ROOT, sorted."""
+    out = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard',
+                          '--', ':(glob)**/components.toml'],
+                         cwd=root, capture_output=True, text=True, check=True)
+    return sorted(p for p in out.stdout.split()
+                  if os.path.exists(os.path.join(root, os.path.dirname(p),
+                                                 'import.conf')))
+
+
+def load(root, files=None):
+    """(components by name, presets {name: description}) of the tree."""
+    with open(os.path.join(root, PRESETS), 'rb') as f:
+        presets = {k: v['description'] for k, v in tomllib.load(f).items()}
+    comps = {}
+    for rel in files if files is not None else find(root):
+        with open(os.path.join(root, rel), 'rb') as f:
+            conf = tomllib.load(f)
+        for name, c in conf.items():
+            if name in comps:
+                raise ComponentError('%s: %s: also declared in %s'
+                                     % (rel, name, comps[name].source))
+            comps[name] = Component(name, c, rel)
+    for c in comps.values():
+        for n in c.needs:
+            if n not in comps:
+                raise ComponentError('%s: %s needs %s, which is no component'
+                                     % (c.source, c.name, n))
+        for p in c.presets:
+            if p not in presets:
+                raise ComponentError('%s: %s: no preset %s in %s'
+                                     % (c.source, c.name, p, PRESETS))
+        for v in c.follow:
+            if v in comps:
+                raise ComponentError('%s: %s follows %s, a component: say '
+                                     'needs instead' % (c.source, c.name, v))
+    close(comps)
+    return comps, presets
+
+
+def close(comps):
+    """Fill in each component's transitive needs and dependents; refuse
+    cycles.  A component needed by one in a preset is in it too."""
+    def walk(c, path):
+        if c.name in path:
+            raise ComponentError('components need each other: %s'
+                                 % ' -> '.join(path + [c.name]))
+        out = []
+        for n in c.needs:
+            for m in [n] + walk(comps[n], path + [c.name]):
+                if m not in out:
+                    out.append(m)
+        return out
+    for c in comps.values():
+        c.allneeds = sorted(walk(c, []))
+    for c in comps.values():
+        c.neededby = sorted(d.name for d in comps.values()
+                            if c.name in d.allneeds)
+    for c in comps.values():
+        for n in c.allneeds:
+            for p in c.presets:
+                if p not in comps[n].presets:
+                    raise ComponentError(
+                        '%s: %s is in preset %s, but %s, which it needs, '
+                        'is not' % (c.source, c.name, p, n))
+
+
+def makefile(comps, presets):
+    """The text of bsd.components.mk."""
+    srcs = sorted({c.source for c in comps.values()})
+    names = sorted(comps)
+    out = ['#\t$NetBSD$',
+           '#',
+           '# Generated by tools/import/vendor components from',
+           *['#\t%s' % s for s in srcs],
+           '# and %s.  Do not edit: change those and generate again.' % PRESETS,
+           '# <bsd.own.mk> settles the components from these; see',
+           '# mk.conf(5), PRESET.',
+           '',
+           '_COMPONENTS=\t%s' % ' '.join(names),
+           '_PRESETS=\t%s' % ' '.join(sorted(presets))]
+    for p in sorted(presets):
+        out += ['', '_PRESET_DESC.%s=\t%s' % (p, presets[p]),
+                '_PRESET.%s=\t%s' % (p, ' '.join(
+                    n for n in names if p in comps[n].presets))]
+    for n in names:
+        c = comps[n]
+        out += ['', '_COMPONENT_DESC.%s=\t%s' % (n, c.description),
+                '_COMPONENT_DEFAULT.%s=\t%s' % (n, 'yes' if c.default
+                                                 else 'no')]
+        for var, val in (('NEEDS', c.allneeds), ('NEEDEDBY', c.neededby),
+                         ('FOLLOW', c.follow)):
+            if val:
+                out.append('_COMPONENT_%s.%s=\t%s' % (var, n, ' '.join(val)))
+    return '\n'.join(out) + '\n'
+
+
+def check_setlists(root, comps):
+    """Problems with the set-list entries of the components' modules:
+    each entry of an owned module must carry its component's keyword,
+    and no other entry may."""
+    owner = {m: c for c in comps.values() for m in c.modules}
+    problems = []
+    pat = re.compile(r'^\./(?:usr/libdata/debug/)?@MODULEDIR@/([^/\s]+)')
+    for d in SETLISTS:
+        for fn in sorted(os.listdir(os.path.join(root, d))):
+            path = os.path.join(d, fn)
+            with open(os.path.join(root, path)) as f:
+                for i, line in enumerate(f, 1):
+                    m = pat.match(line)
+                    if not m or line.startswith('#'):
+                        continue
+                    fields = line.split()
+                    kws = fields[2].split(',') if len(fields) > 2 else []
+                    if 'obsolete' in kws:
+                        continue
+                    c = owner.get(m[1])
+                    for o in comps.values():
+                        if o is not c and o.keyword in kws and o.modules:
+                            problems.append('%s:%d: %s carries %s, but is no '
+                                            'module of %s' % (path, i, m[1],
+                                                              o.keyword,
+                                                              o.name))
+                    if c is not None and c.keyword not in kws:
+                        problems.append('%s:%d: %s lacks keyword %s (%s)'
+                                        % (path, i, m[1], c.keyword, c.name))
+    return problems

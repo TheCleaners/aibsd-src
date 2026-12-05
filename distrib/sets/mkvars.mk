@@ -91,7 +91,7 @@ ARCH64=no
 mkvars: mkvarsyesno mkextravars mksolaris .PHONY
 
 mkvarsyesno: .PHONY
-.for i in ${_MKVARS.yes}
+.for i in ${_MKVARS.yes} ${_COMPONENTS}
 	@echo $i="${$i}"
 .endfor
 .for i in ${_MKVARS.no}
@@ -119,5 +119,17 @@ mksolaris: .PHONY
 .else
 	@echo MKSOLARIS="no"
 .endif
+
+# The components (bsd.components.mk): each one's state, why, and what
+# it is; then the presets.
+components: .PHONY
+.for i in ${_COMPONENTS}
+	@printf '%-20s %-4s %-28s %s\n' $i ${$i} ${_COMPONENT_WHY.$i:Q} \
+	    ${_COMPONENT_DESC.$i:Q}
+.endfor
+.for p in ${_PRESETS}
+	@printf 'PRESET=%-13s %s: %s\n' $p ${_PRESET_DESC.$p:Q} \
+	    ${"${_PRESET.$p}":?${_PRESET.$p:Q}:none}
+.endfor
 
 .include <bsd.files.mk>

@@ -1,0 +1,41 @@
+# Components of Linux DRM: build switches for its kernel modules and the
+# firmware they load.  See tools/import/nbimport/components.py; after a
+# change, run tools/import/vendor components.  Kernels that have a
+# driver compiled in (radeon, nouveau in amd64 GENERIC) still want its
+# firmware: set its MK*FIRMWARE explicitly when the component is off.
+
+[MKDRM]
+description = "the DRM core modules (drmkms and its helpers) and vgem"
+presets = ["desktop"]
+modules = ["drmkms", "drmkms_display", "drmkms_linux", "drmkms_pci",
+    "drmkms_sched", "drmkms_ttm", "vgem"]
+
+[MKDRM_AMDGPU]
+description = "amdgpu, for AMD GPUs from GCN 1.0 on, and its firmware"
+needs = ["MKDRM"]
+presets = ["desktop"]
+modules = ["amdgpu"]
+follow = ["MKAMDGPUFIRMWARE"]
+
+[MKDRM_RADEON]
+description = "radeon, for older AMD/ATI GPUs, and its firmware"
+needs = ["MKDRM"]
+presets = ["desktop"]
+modules = ["radeon"]
+follow = ["MKRADEONFIRMWARE"]
+
+[MKDRM_NOUVEAU]
+description = "nouveau, for NVIDIA GPUs, and its firmware"
+needs = ["MKDRM"]
+presets = ["desktop"]
+modules = ["nouveau"]
+follow = ["MKNOUVEAUFIRMWARE"]
+
+# Also the license gate for GPL-only sources in the other DRM modules,
+# which use GPL-free replacements without it (DRM_NO_GPL); see
+# mk.conf(5).
+[MKDRM_GPL]
+description = "GPL-only DRM code: the ast, bochs, virtio-gpu and vkms drivers, and GPL-only parts of the others"
+needs = ["MKDRM"]
+presets = ["desktop"]
+modules = ["astdrm", "bochsdrm", "virtiogpu", "vkms"]
