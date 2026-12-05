@@ -2,8 +2,8 @@
 # Upstream's sources and flags, for a library that compiles
 # them into itself; it chooses what to take.
 
-BUILTINS_PATH.S=	compiler-rt/lib/builtins/x86_64
-BUILTINS_PATH.c=	compiler-rt/lib/builtins/cpu_model compiler-rt/lib/builtins/i386 compiler-rt/lib/builtins/x86_64 compiler-rt/lib/builtins
+BUILTINS_PATH.S=	${BUILTINS_SRCDIR}/compiler-rt/lib/builtins/x86_64
+BUILTINS_PATH.c=	${BUILTINS_SRCDIR}/compiler-rt/lib/builtins/cpu_model ${BUILTINS_SRCDIR}/compiler-rt/lib/builtins/i386 ${BUILTINS_SRCDIR}/compiler-rt/lib/builtins/x86_64 ${BUILTINS_SRCDIR}/compiler-rt/lib/builtins
 
 BUILTINS_SRCS+=	absvdi2.c
 BUILTINS_SRCS+=	absvsi2.c

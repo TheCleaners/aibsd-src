@@ -14,7 +14,6 @@ COMPILER_RT_ARCH_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/${LIBC_MACHINE_ARCH}
 .PATH: ${COMPILER_RT_CPU_DIR}
 .PATH: ${COMPILER_RT_ARCH_DIR}
 .PATH: ${COMPILER_RT_SRCDIR}/lib/builtins
-.PATH: ${COMPILER_RT_SRCDIR}/lib/profile
 
 # Complex support needs parts of libm
 #GENERIC_SRCS+=
@@ -226,39 +225,10 @@ GENERIC_SRCS+= \
 	umoddi3.c
 .endif
 
-# What lib/profile/CMakeLists.txt defines for a NetBSD target.
-PROFILE_DEFS=	-DCOMPILER_RT_HAS_ATOMICS=1 -DCOMPILER_RT_HAS_FCNTL_LCK=1 \
-		-DCOMPILER_RT_HAS_FLOCK=1 -DCOMPILER_RT_HAS_UNAME=1
-
-# The profile runtime: PROFILE_SOURCES of lib/profile/CMakeLists.txt
-# (each platform file guards itself), until step 3 of the LLVM 23 plan
-# generates these lists.
-GENERIC_SRCS+= \
-	GCDAProfiling.c \
-	InstrProfiling.c \
-	InstrProfilingBuffer.c \
-	InstrProfilingFile.c \
-	InstrProfilingInternal.c \
-	InstrProfilingMerge.c \
-	InstrProfilingMergeFile.c \
-	InstrProfilingNameVar.c \
-	InstrProfilingPlatformAIX.c \
-	InstrProfilingPlatformDarwin.c \
-	InstrProfilingPlatformFuchsia.c \
-	InstrProfilingPlatformGPU.c \
-	InstrProfilingPlatformLinux.c \
-	InstrProfilingPlatformOther.c \
-	InstrProfilingPlatformWindows.c \
-	InstrProfilingUtil.c \
-	InstrProfilingValue.c \
-	InstrProfilingVersionVar.c \
-	InstrProfilingWriter.c
-
-.if ${MKPROFILE} != "no"
-POBJS+= InstrProfilingRuntime.po
-CPPFLAGS.InstrProfilingRuntime.cpp+=	-I${COMPILER_RT_SRCDIR}/include \
-					${PROFILE_DEFS}
-.endif
+# No profile runtime (lib/profile): upstream builds it hidden, into
+# each instrumented program, which finds its own counters through its
+# own sections; a copy in libc.so served no program.  clang links it
+# as libclang_rt.profile.a, installed with clang.
 
 .if ${LIBC_MACHINE_ARCH} == "powerpc" || ${LIBC_MACHINE_ARCH} == "powerpc64"
 GENERIC_SRCS+= \
@@ -339,7 +309,7 @@ GENERIC_SRCS+= \
 # Where upstream's build of the builtins is read for this architecture
 # (sys/external/bsd/compiler_rt/builtins/, vendor cmake -c), libc takes
 # them from that list, as upstream compiles them; the lists above serve
-# the other architectures and, here, only the profile runtime.  Not
+# the other architectures.  Not
 # taken, as nothing on NetBSD calls them from libc:
 # - Darwin's: apple_versioning.c, os_version_check.c, eprintf.c;
 # - emutls.c: NetBSD has native TLS;
@@ -359,8 +329,9 @@ GENERIC_SRCS+= \
 #   libc cannot give; they wait for a static companion to libc.
 COMPILER_RT_BUILTINS_MK=	${COMPILER_RT_DIR}/builtins/${LIBC_MACHINE_ARCH}.mk
 .if exists(${COMPILER_RT_BUILTINS_MK})
+BUILTINS_SRCDIR=	${COMPILER_RT_DIR}/dist
 .include "${COMPILER_RT_BUILTINS_MK}"
-GENERIC_SRCS:=	${GENERIC_SRCS:M*Profiling*}
+GENERIC_SRCS=
 LIBC_BUILTINS_NOT=	apple_versioning.c os_version_check.c eprintf.c \
 	emutls.c enable_execute_stack.c trampoline_setup.c clear_cache.c \
 	add[sd]f3.c sub[sd]f3.c mul[sd]f3.c div[sd]f3.c compare[sd]f2.c \
@@ -376,7 +347,7 @@ LIBC_BUILTINS_NOT+=	ashldi3.c ashrdi3.c lshrdi3.c cmpdi2.c ucmpdi2.c \
 	divmoddi4.c negdi2.c bswapsi2.c bswapdi2.c ffssi2.c x86.c
 .endif
 .for suf in .S .c
-.PATH${suf}:	${BUILTINS_PATH${suf}:S,^,${COMPILER_RT_DIR}/dist/,}
+.PATH${suf}:	${BUILTINS_PATH${suf}}
 .endfor
 # Upstream's flags, but exported from libc where upstream builds them
 # hidden for its static archive; without its options for C++, its
@@ -394,6 +365,8 @@ COPTS.${src}+=	-Wno-missing-prototypes -Wno-old-style-definition \
 		-Wno-strict-prototypes -Wno-uninitialized -Wno-cast-qual
 .  endif
 .endfor
+# __fe_getround and __fe_raise_inexact serve the builtins only.
+COPTS.fp_mode.c+=	-fvisibility=hidden
 .endif
 
 .for src in ${GENERIC_SRCS}
@@ -409,27 +382,12 @@ COPTS.${src}+=	-Wno-missing-prototypes \
 		-Wno-uninitialized \
 		-Wno-cast-qual
 .    endif
-.    if ${src:M*Profiling*} != ""
-CPPFLAGS.${src}+=	-I${COMPILER_RT_SRCDIR}/include ${PROFILE_DEFS}
-COPTS.${src}+=	-Wno-shadow \
-		-Wno-stack-protector
-.    endif
 .  endif
 .if ${MKSOFTFLOAT:Uno} != "no"
 COPTS.${src}+=	-D__SOFT_FP__
 .endif
 .endfor
 
-LINTFLAGS.GCDAProfiling.c += -X 123,132,351 # Ok, this is just sloppy
-LINTFLAGS.GCDAProfiling.c += -X 286,287 # missing prototypes
-LINTFLAGS.GCDAProfiling.c += -X 298 # vax
-LINTFLAGS.InstrProfiling.c += -X 298 # vax
-LINTFLAGS.InstrProfiling.c += -X 351
-LINTFLAGS.InstrProfilingFile.c += -X 351
-LINTFLAGS.InstrProfilingPlatformLinux.c += -X 190,351
-LINTFLAGS.InstrProfilingValue.c += -X 132,231,275,351
-LINTFLAGS.InstrProfilingValue.c += -X 298 # vax
-LINTFLAGS.InstrProfilingWriter.c += -X 132
 LINTFLAGS.absvdi2.c += -X 117,351
 LINTFLAGS.absvsi2.c += -X 117,351
 LINTFLAGS.absvsi3.c += -X 351
