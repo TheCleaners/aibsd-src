@@ -1,5 +1,5 @@
 //===- ScalarizeMaskedMemIntrin.h - Scalarize unsupported masked mem ----===//
-//                                    instrinsics
+//                                    intrinsics
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -21,8 +21,8 @@
 namespace llvm {
 
 struct ScalarizeMaskedMemIntrinPass
-    : public PassInfoMixin<ScalarizeMaskedMemIntrinPass> {
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+    : public OptionalPassInfoMixin<ScalarizeMaskedMemIntrinPass> {
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
 };
 } // end namespace llvm
 

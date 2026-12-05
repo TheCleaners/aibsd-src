@@ -21,7 +21,7 @@ bool NameCoverageFilter::matches(
     const coverage::CoverageMapping &,
     const coverage::FunctionRecord &Function) const {
   StringRef FuncName = Function.Name;
-  return FuncName.find(Name) != StringRef::npos;
+  return FuncName.contains(Name);
 }
 
 bool NameRegexCoverageFilter::matches(
@@ -31,13 +31,14 @@ bool NameRegexCoverageFilter::matches(
 }
 
 bool NameRegexCoverageFilter::matchesFilename(StringRef Filename) const {
-  return llvm::Regex(Regex).match(Filename);
+  bool regex_match = llvm::Regex(Regex).match(Filename);
+  return Type == FilterType::Exclude ? regex_match : !regex_match;
 }
 
-bool NameWhitelistCoverageFilter::matches(
+bool NameAllowlistCoverageFilter::matches(
     const coverage::CoverageMapping &,
     const coverage::FunctionRecord &Function) const {
-  return Whitelist.inSection("llvmcov", "whitelist_fun", Function.Name);
+  return Allowlist.inSection("llvmcov", "allowlist_fun", Function.Name);
 }
 
 bool RegionCoverageFilter::matches(

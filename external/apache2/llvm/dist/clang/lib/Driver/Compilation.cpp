@@ -9,22 +9,24 @@
 #include "clang/Driver/Compilation.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Driver/Action.h"
+#include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Driver.h"
-#include "clang/Driver/DriverDiagnostic.h"
 #include "clang/Driver/Job.h"
-#include "clang/Driver/Options.h"
 #include "clang/Driver/ToolChain.h"
 #include "clang/Driver/Util.h"
-#include "llvm/ADT/None.h"
+#include "clang/Options/Options.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/Triple.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Option/OptSpecifier.h"
 #include "llvm/Option/Option.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/ThreadPool.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Triple.h"
+#include <algorithm>
 #include <cassert>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -59,12 +61,12 @@ Compilation::~Compilation() {
 }
 
 const DerivedArgList &
-Compilation::getArgsForToolChain(const ToolChain *TC, StringRef BoundArch,
+Compilation::getArgsForToolChain(const ToolChain *TC, BoundArch BA,
                                  Action::OffloadKind DeviceOffloadKind) {
   if (!TC)
     TC = &DefaultToolChain;
 
-  DerivedArgList *&Entry = TCArgs[{TC, BoundArch, DeviceOffloadKind}];
+  DerivedArgList *&Entry = TCArgs[{TC, BA, DeviceOffloadKind}];
   if (!Entry) {
     SmallVector<Arg *, 4> AllocatedArgs;
     DerivedArgList *OpenMPArgs = nullptr;
@@ -78,10 +80,10 @@ Compilation::getArgsForToolChain(const ToolChain *TC, StringRef BoundArch,
 
     DerivedArgList *NewDAL = nullptr;
     if (!OpenMPArgs) {
-      NewDAL = TC->TranslateXarchArgs(*TranslatedArgs, BoundArch,
-                                      DeviceOffloadKind, &AllocatedArgs);
+      NewDAL = TC->TranslateXarchArgs(*TranslatedArgs, BA, DeviceOffloadKind,
+                                      &AllocatedArgs);
     } else {
-      NewDAL = TC->TranslateXarchArgs(*OpenMPArgs, BoundArch, DeviceOffloadKind,
+      NewDAL = TC->TranslateXarchArgs(*OpenMPArgs, BA, DeviceOffloadKind,
                                       &AllocatedArgs);
       if (!NewDAL)
         NewDAL = OpenMPArgs;
@@ -90,11 +92,11 @@ Compilation::getArgsForToolChain(const ToolChain *TC, StringRef BoundArch,
     }
 
     if (!NewDAL) {
-      Entry = TC->TranslateArgs(*TranslatedArgs, BoundArch, DeviceOffloadKind);
+      Entry = TC->TranslateArgs(*TranslatedArgs, BA, DeviceOffloadKind);
       if (!Entry)
         Entry = TranslatedArgs;
     } else {
-      Entry = TC->TranslateArgs(*NewDAL, BoundArch, DeviceOffloadKind);
+      Entry = TC->TranslateArgs(*NewDAL, BA, DeviceOffloadKind);
       if (!Entry)
         Entry = NewDAL;
       else
@@ -102,7 +104,7 @@ Compilation::getArgsForToolChain(const ToolChain *TC, StringRef BoundArch,
     }
 
     // Add allocated arguments to the final DAL.
-    for (auto ArgPtr : AllocatedArgs)
+    for (auto *ArgPtr : AllocatedArgs)
       Entry->AddSynthesizedArg(ArgPtr);
   }
 
@@ -162,7 +164,8 @@ bool Compilation::CleanupFileMap(const ArgStringMap &Files,
 }
 
 int Compilation::ExecuteCommand(const Command &C,
-                                const Command *&FailingCommand) const {
+                                const Command *&FailingCommand,
+                                bool LogOnly) const {
   if ((getDriver().CCPrintOptions ||
        getArgs().hasArg(options::OPT_v)) && !getDriver().CCGenDiagnostics) {
     raw_ostream *OS = &llvm::errs();
@@ -174,7 +177,7 @@ int Compilation::ExecuteCommand(const Command &C,
         !getDriver().CCPrintOptionsFilename.empty()) {
       std::error_code EC;
       OwnedStream.reset(new llvm::raw_fd_ostream(
-          getDriver().CCPrintOptionsFilename.c_str(), EC,
+          getDriver().CCPrintOptionsFilename, EC,
           llvm::sys::fs::OF_Append | llvm::sys::fs::OF_TextWithCRLF));
       if (EC) {
         getDriver().Diag(diag::err_drv_cc_print_options_failure)
@@ -190,6 +193,9 @@ int Compilation::ExecuteCommand(const Command &C,
 
     C.Print(*OS, "\n", /*Quote=*/getDriver().CCPrintOptions);
   }
+
+  if (LogOnly)
+    return 0;
 
   std::string Error;
   bool ExecutionFailed;
@@ -214,10 +220,11 @@ static bool ActionFailed(const Action *A,
   if (FailingCommands.empty())
     return false;
 
-  // CUDA/HIP can have the same input source code compiled multiple times so do
-  // not compiled again if there are already failures. It is OK to abort the
-  // CUDA pipeline on errors.
-  if (A->isOffloading(Action::OFK_Cuda) || A->isOffloading(Action::OFK_HIP))
+  // CUDA/HIP/SYCL can have the same input source code compiled multiple times
+  // so do not compile again if there are already failures. It is OK to abort
+  // the CUDA/HIP/SYCL pipeline on errors.
+  if (A->isOffloading(Action::OFK_Cuda) || A->isOffloading(Action::OFK_HIP) ||
+      A->isOffloading(Action::OFK_SYCL))
     return true;
 
   for (const auto &CI : FailingCommands)
@@ -231,27 +238,169 @@ static bool ActionFailed(const Action *A,
   return false;
 }
 
-static bool InputsOk(const Command &C,
-                     const FailingCommandList &FailingCommands) {
-  return !ActionFailed(&C.getSource(), FailingCommands);
+static bool ActionDependsOn(const Action *A, const Action *Other) {
+  return A == Other || llvm::any_of(A->inputs(), [&](const Action *Input) {
+           return ActionDependsOn(Input, Other);
+         });
+}
+
+static bool ActionsAreIndependent(const Action *A, const Action *B) {
+  return !ActionDependsOn(A, B) && !ActionDependsOn(B, A);
+}
+
+static bool CanRunInParallelOffloadJobGroup(const Command &Job) {
+  return !Job.InProcess && !Job.PrintInputFilenames &&
+         !Job.getBoundArch().empty() &&
+         !Job.getOffloadDeviceParallelJobGroup().empty();
+}
+
+static bool SameParallelOffloadJobGroup(const Command &A, const Command &B) {
+  return A.getOffloadDeviceParallelJobGroup() ==
+         B.getOffloadDeviceParallelJobGroup();
+}
+
+static bool HasDistinctBoundArch(const Command &Candidate,
+                                 ArrayRef<const Command *> Jobs) {
+  BoundArch CandidateArch = Candidate.getBoundArch();
+  return llvm::none_of(Jobs, [&](const Command *Job) {
+    return Job->getBoundArch() == CandidateArch;
+  });
+}
+
+static std::optional<llvm::ThreadPoolStrategy>
+getParallelOffloadJobsStrategy(const ArgList &Args, unsigned NumJobs) {
+  if (NumJobs < 2)
+    return std::nullopt;
+
+  auto OffloadJobs = tools::parseOffloadJobs(Args);
+  if (!OffloadJobs.isValid())
+    return std::nullopt;
+
+  if (OffloadJobs.K == tools::OffloadJobsOpt::Kind::Jobserver)
+    return llvm::jobserver_concurrency();
+
+  if (OffloadJobs.NumThreads < 2)
+    return std::nullopt;
+
+  return llvm::hardware_concurrency(std::min(OffloadJobs.NumThreads, NumJobs));
+}
+
+struct ParallelJobResult {
+  int Res = 0;
+  bool ExecutionFailed = false;
+  std::string Error;
+};
+
+struct ParallelOffloadJobGroupResult {
+  size_t NumJobs = 0;
+};
+
+static std::optional<ParallelOffloadJobGroupResult>
+tryExecuteParallelOffloadJobGroup(const Driver &D, const ArgList &Args,
+                                  ArrayRef<std::optional<StringRef>> Redirects,
+                                  const JobList::list_type &JobStorage,
+                                  size_t StartIndex,
+                                  FailingCommandList &FailingCommands) {
+  const Command &Job = *JobStorage[StartIndex];
+  if (!CanRunInParallelOffloadJobGroup(Job))
+    return std::nullopt;
+
+  SmallVector<const Command *, 4> ParallelJobs;
+  for (size_t I = StartIndex; I < JobStorage.size(); ++I) {
+    const Command &Candidate = *JobStorage[I];
+    if (ActionFailed(&Candidate.getSource(), FailingCommands))
+      break;
+
+    if (!CanRunInParallelOffloadJobGroup(Candidate))
+      break;
+
+    if (!SameParallelOffloadJobGroup(Job, Candidate))
+      break;
+
+    if (!HasDistinctBoundArch(Candidate, ParallelJobs))
+      break;
+
+    if (!llvm::all_of(ParallelJobs, [&](const Command *Other) {
+          return ActionsAreIndependent(&Candidate.getSource(),
+                                       &Other->getSource());
+        }))
+      break;
+
+    ParallelJobs.push_back(&Candidate);
+  }
+
+  std::optional<llvm::ThreadPoolStrategy> Strategy =
+      getParallelOffloadJobsStrategy(Args, ParallelJobs.size());
+  if (!Strategy)
+    return std::nullopt;
+
+  SmallVector<ParallelJobResult, 4> Results(ParallelJobs.size());
+  llvm::DefaultThreadPool Pool(*Strategy);
+  for (auto IndexedJob : llvm::enumerate(ParallelJobs)) {
+    size_t Index = IndexedJob.index();
+    const Command *ParallelJob = IndexedJob.value();
+    Pool.async([&, Index, ParallelJob] {
+      Results[Index].Res = ParallelJob->Execute(
+          Redirects, &Results[Index].Error, &Results[Index].ExecutionFailed);
+    });
+  }
+  Pool.wait();
+
+  for (auto [Index, ParallelJob] : llvm::enumerate(ParallelJobs)) {
+    ParallelJobResult &Result = Results[Index];
+    if (!Result.Error.empty()) {
+      assert(Result.Res && "Error string set with 0 result code!");
+      D.Diag(diag::err_drv_command_failure) << Result.Error;
+    }
+
+    if (Result.Res) {
+      FailingCommands.push_back(
+          std::make_pair(Result.ExecutionFailed ? 1 : Result.Res, ParallelJob));
+    }
+  }
+
+  return ParallelOffloadJobGroupResult{ParallelJobs.size()};
 }
 
 void Compilation::ExecuteJobs(const JobList &Jobs,
-                              FailingCommandList &FailingCommands) const {
+                              FailingCommandList &FailingCommands,
+                              bool LogOnly) const {
   // According to UNIX standard, driver need to continue compiling all the
   // inputs on the command line even one of them failed.
   // In all but CLMode, execute all the jobs unless the necessary inputs for the
   // job is missing due to previous failures.
-  for (const auto &Job : Jobs) {
-    if (!InputsOk(Job, FailingCommands))
+  bool CanRunJobsInParallel =
+      !LogOnly && !getDriver().CCPrintOptions &&
+      !getDriver().CCPrintProcessStats && !getDriver().CCGenDiagnostics &&
+      !getDriver().IsCLMode() && !getArgs().hasArg(options::OPT_v) &&
+      Redirects.empty() && !PostCallback;
+
+  const auto &JobStorage = Jobs.getJobs();
+  for (size_t I = 0; I < JobStorage.size();) {
+    const auto &Job = *JobStorage[I];
+    if (ActionFailed(&Job.getSource(), FailingCommands)) {
+      ++I;
       continue;
+    }
+
+    if (CanRunJobsInParallel) {
+      if (std::optional<ParallelOffloadJobGroupResult> Result =
+              tryExecuteParallelOffloadJobGroup(getDriver(), getArgs(),
+                                                Redirects, JobStorage, I,
+                                                FailingCommands)) {
+        I += Result->NumJobs;
+        continue;
+      }
+    }
+
     const Command *FailingCommand = nullptr;
-    if (int Res = ExecuteCommand(Job, FailingCommand)) {
+    if (int Res = ExecuteCommand(Job, FailingCommand, LogOnly)) {
       FailingCommands.push_back(std::make_pair(Res, FailingCommand));
       // Bail as soon as one command fails in cl driver mode.
       if (TheDriver.IsCLMode())
         return;
     }
+    ++I;
   }
 }
 
@@ -278,9 +427,9 @@ void Compilation::initCompilationForDiagnostics() {
       options::OPT_o,  options::OPT_MD, options::OPT_MMD, options::OPT_M,
       options::OPT_MM, options::OPT_MF, options::OPT_MG,  options::OPT_MJ,
       options::OPT_MQ, options::OPT_MT, options::OPT_MV};
-  for (unsigned i = 0, e = llvm::array_lengthof(OutputOpts); i != e; ++i) {
-    if (TranslatedArgs->hasArg(OutputOpts[i]))
-      TranslatedArgs->eraseArg(OutputOpts[i]);
+  for (const auto &Opt : OutputOpts) {
+    if (TranslatedArgs->hasArg(Opt))
+      TranslatedArgs->eraseArg(Opt);
   }
   TranslatedArgs->ClaimAllArgs();
 
@@ -292,7 +441,7 @@ void Compilation::initCompilationForDiagnostics() {
   TCArgs.clear();
 
   // Redirect stdout/stderr to /dev/null.
-  Redirects = {None, {""}, {""}};
+  Redirects = {std::nullopt, {""}, {""}};
 
   // Temporary files added by diagnostics should be kept.
   ForceKeepTempFiles = true;
@@ -302,6 +451,6 @@ StringRef Compilation::getSysRoot() const {
   return getDriver().SysRoot;
 }
 
-void Compilation::Redirect(ArrayRef<Optional<StringRef>> Redirects) {
+void Compilation::Redirect(ArrayRef<std::optional<StringRef>> Redirects) {
   this->Redirects = Redirects;
 }

@@ -31,31 +31,38 @@
 #include "BPFCORE.h"
 #include "BPFInstrInfo.h"
 #include "BPFTargetMachine.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/IR/Analysis.h"
+#include "llvm/IR/GlobalVariable.h"
 #include "llvm/Support/Debug.h"
+#include <set>
 
 using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-simplify-patchable"
 
+static cl::opt<bool>
+    DisableCOREOptimization("disable-bpf-core-optimization", cl::Hidden,
+                            cl::desc("Disable CORE relocation optimization"));
+
 namespace {
 
-struct BPFMISimplifyPatchable : public MachineFunctionPass {
-
-  static char ID;
+struct BPFMISimplifyPatchableImpl {
   const BPFInstrInfo *TII;
   MachineFunction *MF;
 
-  BPFMISimplifyPatchable() : MachineFunctionPass(ID) {
-    initializeBPFMISimplifyPatchablePass(*PassRegistry::getPassRegistry());
-  }
-
 private:
+  std::set<MachineInstr *> SkipInsts;
+
   // Initialize class variables.
   void initialize(MachineFunction &MFParm);
 
-  bool removeLD(void);
+  bool isLoadInst(unsigned Opcode);
+  bool removeLD();
   void processCandidate(MachineRegisterInfo *MRI, MachineBasicBlock &MBB,
                         MachineInstr &MI, Register &SrcReg, Register &DstReg,
                         const GlobalValue *GVal, bool IsAma);
@@ -72,24 +79,67 @@ private:
 
 public:
   // Main entry point for this pass.
-  bool runOnMachineFunction(MachineFunction &MF) override {
-    if (skipFunction(MF.getFunction()))
-      return false;
-
+  bool runOnMachineFunction(MachineFunction &MF) {
     initialize(MF);
     return removeLD();
   }
 };
 
+class BPFMISimplifyPatchableLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  BPFMISimplifyPatchableLegacy() : MachineFunctionPass(ID) {}
+
+  // Main entry point for this pass.
+  bool runOnMachineFunction(MachineFunction &MF) override;
+};
+
 // Initialize class variables.
-void BPFMISimplifyPatchable::initialize(MachineFunction &MFParm) {
+void BPFMISimplifyPatchableImpl::initialize(MachineFunction &MFParm) {
   MF = &MFParm;
   TII = MF->getSubtarget<BPFSubtarget>().getInstrInfo();
   LLVM_DEBUG(dbgs() << "*** BPF simplify patchable insts pass ***\n\n");
 }
 
-void BPFMISimplifyPatchable::checkADDrr(MachineRegisterInfo *MRI,
-    MachineOperand *RelocOp, const GlobalValue *GVal) {
+static bool isStoreImm(unsigned Opcode) {
+  return Opcode == BPF::STB_imm || Opcode == BPF::STH_imm ||
+         Opcode == BPF::STW_imm || Opcode == BPF::STD_imm;
+}
+
+static bool isStore32(unsigned Opcode) {
+  return Opcode == BPF::STB32 || Opcode == BPF::STH32 || Opcode == BPF::STW32 ||
+         Opcode == BPF::STBREL32 || Opcode == BPF::STHREL32 ||
+         Opcode == BPF::STWREL32;
+}
+
+static bool isStore64(unsigned Opcode) {
+  return Opcode == BPF::STB || Opcode == BPF::STH || Opcode == BPF::STW ||
+         Opcode == BPF::STD || Opcode == BPF::STDREL;
+}
+
+static bool isLoad32(unsigned Opcode) {
+  return Opcode == BPF::LDB32 || Opcode == BPF::LDH32 || Opcode == BPF::LDW32 ||
+         Opcode == BPF::LDBACQ32 || Opcode == BPF::LDHACQ32 ||
+         Opcode == BPF::LDWACQ32;
+}
+
+static bool isLoad64(unsigned Opcode) {
+  return Opcode == BPF::LDB || Opcode == BPF::LDH || Opcode == BPF::LDW ||
+         Opcode == BPF::LDD || Opcode == BPF::LDDACQ;
+}
+
+static bool isLoadSext(unsigned Opcode) {
+  return Opcode == BPF::LDBSX || Opcode == BPF::LDHSX || Opcode == BPF::LDWSX;
+}
+
+bool BPFMISimplifyPatchableImpl::isLoadInst(unsigned Opcode) {
+  return isLoad32(Opcode) || isLoad64(Opcode) || isLoadSext(Opcode);
+}
+
+void BPFMISimplifyPatchableImpl::checkADDrr(MachineRegisterInfo *MRI,
+                                            MachineOperand *RelocOp,
+                                            const GlobalValue *GVal) {
   const MachineInstr *Inst = RelocOp->getParent();
   const MachineOperand *Op1 = &Inst->getOperand(1);
   const MachineOperand *Op2 = &Inst->getOperand(2);
@@ -97,25 +147,21 @@ void BPFMISimplifyPatchable::checkADDrr(MachineRegisterInfo *MRI,
 
   // Go through all uses of %1 as in %1 = ADD_rr %2, %3
   const MachineOperand Op0 = Inst->getOperand(0);
-  auto Begin = MRI->use_begin(Op0.getReg()), End = MRI->use_end();
-  decltype(End) NextI;
-  for (auto I = Begin; I != End; I = NextI) {
-    NextI = std::next(I);
+  for (MachineOperand &MO :
+       llvm::make_early_inc_range(MRI->use_operands(Op0.getReg()))) {
     // The candidate needs to have a unique definition.
-    if (!MRI->getUniqueVRegDef(I->getReg()))
+    if (!MRI->getUniqueVRegDef(MO.getReg()))
       continue;
 
-    MachineInstr *DefInst = I->getParent();
+    MachineInstr *DefInst = MO.getParent();
     unsigned Opcode = DefInst->getOpcode();
     unsigned COREOp;
-    if (Opcode == BPF::LDB || Opcode == BPF::LDH || Opcode == BPF::LDW ||
-        Opcode == BPF::LDD || Opcode == BPF::STB || Opcode == BPF::STH ||
-        Opcode == BPF::STW || Opcode == BPF::STD)
-      COREOp = BPF::CORE_MEM;
-    else if (Opcode == BPF::LDB32 || Opcode == BPF::LDH32 ||
-             Opcode == BPF::LDW32 || Opcode == BPF::STB32 ||
-             Opcode == BPF::STH32 || Opcode == BPF::STW32)
-      COREOp = BPF::CORE_ALU32_MEM;
+    if (isLoad64(Opcode) || isLoadSext(Opcode))
+      COREOp = BPF::CORE_LD64;
+    else if (isLoad32(Opcode))
+      COREOp = BPF::CORE_LD32;
+    else if (isStore64(Opcode) || isStore32(Opcode) || isStoreImm(Opcode))
+      COREOp = BPF::CORE_ST;
     else
       continue;
 
@@ -127,11 +173,9 @@ void BPFMISimplifyPatchable::checkADDrr(MachineRegisterInfo *MRI,
     // Reject the form:
     //   %1 = ADD_rr %2, %3
     //   *(type *)(%2 + 0) = %1
-    if (Opcode == BPF::STB || Opcode == BPF::STH || Opcode == BPF::STW ||
-        Opcode == BPF::STD || Opcode == BPF::STB32 || Opcode == BPF::STH32 ||
-        Opcode == BPF::STW32) {
+    if (isStore64(Opcode) || isStore32(Opcode)) {
       const MachineOperand &Opnd = DefInst->getOperand(0);
-      if (Opnd.isReg() && Opnd.getReg() == I->getReg())
+      if (Opnd.isReg() && Opnd.getReg() == MO.getReg())
         continue;
     }
 
@@ -142,9 +186,11 @@ void BPFMISimplifyPatchable::checkADDrr(MachineRegisterInfo *MRI,
   }
 }
 
-void BPFMISimplifyPatchable::checkShift(MachineRegisterInfo *MRI,
-    MachineBasicBlock &MBB, MachineOperand *RelocOp, const GlobalValue *GVal,
-    unsigned Opcode) {
+void BPFMISimplifyPatchableImpl::checkShift(MachineRegisterInfo *MRI,
+                                            MachineBasicBlock &MBB,
+                                            MachineOperand *RelocOp,
+                                            const GlobalValue *GVal,
+                                            unsigned Opcode) {
   // Relocation operand should be the operand #2.
   MachineInstr *Inst = RelocOp->getParent();
   if (RelocOp != &Inst->getOperand(2))
@@ -156,15 +202,15 @@ void BPFMISimplifyPatchable::checkShift(MachineRegisterInfo *MRI,
   Inst->eraseFromParent();
 }
 
-void BPFMISimplifyPatchable::processCandidate(MachineRegisterInfo *MRI,
-    MachineBasicBlock &MBB, MachineInstr &MI, Register &SrcReg,
-    Register &DstReg, const GlobalValue *GVal, bool IsAma) {
+void BPFMISimplifyPatchableImpl::processCandidate(
+    MachineRegisterInfo *MRI, MachineBasicBlock &MBB, MachineInstr &MI,
+    Register &SrcReg, Register &DstReg, const GlobalValue *GVal, bool IsAma) {
   if (MRI->getRegClass(DstReg) == &BPF::GPR32RegClass) {
     if (IsAma) {
       // We can optimize such a pattern:
       //  %1:gpr = LD_imm64 @"llvm.s:0:4$0:2"
       //  %2:gpr32 = LDW32 %1:gpr, 0
-      //  %3:gpr = SUBREG_TO_REG 0, %2:gpr32, %subreg.sub_32
+      //  %3:gpr = SUBREG_TO_REG %2:gpr32, %subreg.sub_32
       //  %4:gpr = ADD_rr %0:gpr, %3:gpr
       //  or similar patterns below for non-alu32 case.
       auto Begin = MRI->use_begin(DstReg), End = MRI->use_end();
@@ -183,7 +229,7 @@ void BPFMISimplifyPatchable::processCandidate(MachineRegisterInfo *MRI,
     }
 
     BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(BPF::COPY), DstReg)
-        .addReg(SrcReg, 0, BPF::sub_32);
+        .addReg(SrcReg, {}, BPF::sub_32);
     return;
   }
 
@@ -191,15 +237,41 @@ void BPFMISimplifyPatchable::processCandidate(MachineRegisterInfo *MRI,
   processDstReg(MRI, DstReg, SrcReg, GVal, true, IsAma);
 }
 
-void BPFMISimplifyPatchable::processDstReg(MachineRegisterInfo *MRI,
-    Register &DstReg, Register &SrcReg, const GlobalValue *GVal,
-    bool doSrcRegProp, bool IsAma) {
+void BPFMISimplifyPatchableImpl::processDstReg(MachineRegisterInfo *MRI,
+                                               Register &DstReg,
+                                               Register &SrcReg,
+                                               const GlobalValue *GVal,
+                                               bool doSrcRegProp, bool IsAma) {
   auto Begin = MRI->use_begin(DstReg), End = MRI->use_end();
   decltype(End) NextI;
   for (auto I = Begin; I != End; I = NextI) {
     NextI = std::next(I);
-    if (doSrcRegProp)
+    if (doSrcRegProp) {
+      // In situations like below it is not known if usage is a kill
+      // after setReg():
+      //
+      // .-> %2:gpr = LD_imm64 @"llvm.t:0:0$0:0"
+      // |
+      // |`----------------.
+      // |   %3:gpr = LDD %2:gpr, 0
+      // |   %4:gpr = ADD_rr %0:gpr(tied-def 0), killed %3:gpr <--- (1)
+      // |   %5:gpr = LDD killed %4:gpr, 0       ^^^^^^^^^^^^^
+      // |   STD killed %5:gpr, %1:gpr, 0         this is I
+      //  `----------------.
+      //     %6:gpr = LDD %2:gpr, 0
+      //     %7:gpr = ADD_rr %0:gpr(tied-def 0), killed %6:gpr <--- (2)
+      //     %8:gpr = LDD killed %7:gpr, 0       ^^^^^^^^^^^^^
+      //     STD killed %8:gpr, %1:gpr, 0         this is I
+      //
+      // Instructions (1) and (2) would be updated by setReg() to:
+      //
+      //     ADD_rr %0:gpr(tied-def 0), %2:gpr
+      //
+      // %2:gpr is not killed at (1), so it is necessary to remove kill flag
+      // from I.
       I->setReg(SrcReg);
+      I->setIsKill(false);
+    }
 
     // The candidate needs to have a unique definition.
     if (IsAma && MRI->getUniqueVRegDef(I->getReg()))
@@ -228,12 +300,34 @@ void BPFMISimplifyPatchable::processDstReg(MachineRegisterInfo *MRI,
 //       %17 = CORE_SHIFT(SRA_ri, %14, @"llvm.t:5:63$0:2")
 //    and later on, BTF emit phase will translate to
 //       %r4 = SRA_ri %r4, 63
-void BPFMISimplifyPatchable::processInst(MachineRegisterInfo *MRI,
-    MachineInstr *Inst, MachineOperand *RelocOp, const GlobalValue *GVal) {
+void BPFMISimplifyPatchableImpl::processInst(MachineRegisterInfo *MRI,
+                                             MachineInstr *Inst,
+                                             MachineOperand *RelocOp,
+                                             const GlobalValue *GVal) {
   unsigned Opcode = Inst->getOpcode();
-  if (Opcode == BPF::ADD_rr)
-    checkADDrr(MRI, RelocOp, GVal);
-  else if (Opcode == BPF::SLL_rr)
+  if (isLoadInst(Opcode)) {
+    SkipInsts.insert(Inst);
+    return;
+  }
+
+  if (DisableCOREOptimization)
+    return;
+
+  if (Opcode == BPF::ADD_rr) {
+    // If the struct offset is greater than INT16_MAX, skip optimization.
+    StringRef AccessPattern = GVal->getName();
+    size_t FirstDollar = AccessPattern.find_first_of('$');
+    size_t FirstColon = AccessPattern.find_first_of(':');
+    size_t SecondColon = AccessPattern.find_first_of(':', FirstColon + 1);
+    StringRef PatchImmStr =
+        AccessPattern.substr(SecondColon + 1, FirstDollar - SecondColon);
+    int PatchImm = std::stoll(std::string(PatchImmStr));
+    if (PatchImm <= INT16_MAX)
+      checkADDrr(MRI, RelocOp, GVal);
+    return;
+  }
+
+  if (Opcode == BPF::SLL_rr)
     checkShift(MRI, *Inst->getParent(), RelocOp, GVal, BPF::SLL_ri);
   else if (Opcode == BPF::SRA_rr)
     checkShift(MRI, *Inst->getParent(), RelocOp, GVal, BPF::SRA_ri);
@@ -242,7 +336,7 @@ void BPFMISimplifyPatchable::processInst(MachineRegisterInfo *MRI,
 }
 
 /// Remove unneeded Load instructions.
-bool BPFMISimplifyPatchable::removeLD() {
+bool BPFMISimplifyPatchableImpl::removeLD() {
   MachineRegisterInfo *MRI = &MF->getRegInfo();
   MachineInstr *ToErase = nullptr;
   bool Changed = false;
@@ -255,10 +349,10 @@ bool BPFMISimplifyPatchable::removeLD() {
       }
 
       // Ensure the register format is LOAD <reg>, <reg>, 0
-      if (MI.getOpcode() != BPF::LDD && MI.getOpcode() != BPF::LDW &&
-          MI.getOpcode() != BPF::LDH && MI.getOpcode() != BPF::LDB &&
-          MI.getOpcode() != BPF::LDW32 && MI.getOpcode() != BPF::LDH32 &&
-          MI.getOpcode() != BPF::LDB32)
+      if (!isLoadInst(MI.getOpcode()))
+        continue;
+
+      if (SkipInsts.find(&MI) != SkipInsts.end())
         continue;
 
       if (!MI.getOperand(0).isReg() || !MI.getOperand(1).isReg())
@@ -305,10 +399,28 @@ bool BPFMISimplifyPatchable::removeLD() {
 
 } // namespace
 
-INITIALIZE_PASS(BPFMISimplifyPatchable, DEBUG_TYPE,
+INITIALIZE_PASS(BPFMISimplifyPatchableLegacy, DEBUG_TYPE,
                 "BPF PreEmit SimplifyPatchable", false, false)
 
-char BPFMISimplifyPatchable::ID = 0;
-FunctionPass *llvm::createBPFMISimplifyPatchablePass() {
-  return new BPFMISimplifyPatchable();
+char BPFMISimplifyPatchableLegacy::ID = 0;
+FunctionPass *llvm::createBPFMISimplifyPatchableLegacyPass() {
+  return new BPFMISimplifyPatchableLegacy();
+}
+
+bool BPFMISimplifyPatchableLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+
+  BPFMISimplifyPatchableImpl Impl;
+  return Impl.runOnMachineFunction(MF);
+}
+
+PreservedAnalyses
+BPFMISimplifyPatchablePass::run(MachineFunction &MF,
+                                MachineFunctionAnalysisManager &MFAM) {
+  BPFMISimplifyPatchableImpl Impl;
+  return Impl.runOnMachineFunction(MF)
+             ? getMachineFunctionPassPreservedAnalyses()
+                   .preserveSet<CFGAnalyses>()
+             : PreservedAnalyses::all();
 }

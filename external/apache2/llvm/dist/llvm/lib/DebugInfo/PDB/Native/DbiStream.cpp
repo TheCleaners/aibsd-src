@@ -9,7 +9,6 @@
 #include "llvm/DebugInfo/PDB/Native/DbiStream.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/DebugInfo/MSF/MappedBlockStream.h"
-#include "llvm/DebugInfo/PDB/Native/DbiModuleDescriptor.h"
 #include "llvm/DebugInfo/PDB/Native/ISectionContribVisitor.h"
 #include "llvm/DebugInfo/PDB/Native/PDBFile.h"
 #include "llvm/DebugInfo/PDB/Native/RawConstants.h"
@@ -20,7 +19,6 @@
 #include "llvm/Support/BinaryStreamArray.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/Error.h"
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -231,6 +229,10 @@ void DbiStream::visitSectionContributions(
     for (auto &SC : SectionContribs2)
       Visitor.visit(SC);
   }
+}
+
+PdbRaw_DbiSecContribVer DbiStream::getSectionContributionsVersion() const {
+  return SectionContribVersion;
 }
 
 Expected<StringRef> DbiStream::getECName(uint32_t NI) const {

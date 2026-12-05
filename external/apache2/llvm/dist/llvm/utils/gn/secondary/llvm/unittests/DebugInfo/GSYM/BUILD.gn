@@ -1,4 +1,4 @@
-import("//llvm/utils/unittest/unittest.gni")
+import("//third-party/unittest/unittest.gni")
 
 unittest("DebugInfoGSYMTests") {
   deps = [
@@ -11,5 +11,9 @@ unittest("DebugInfoGSYMTests") {
     "//llvm/lib/Target:TargetsToBuild",
     "//llvm/lib/Testing/Support",
   ]
-  sources = [ "GSYMTest.cpp" ]
+  sources = [
+    "GSYMTest.cpp",
+    "GSYMV2Test.cpp",
+    "GsymDataExtractorTest.cpp",
+  ]
 }

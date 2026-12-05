@@ -18,8 +18,6 @@
 
 namespace llvm {
 
-class FunctionPass;
-
 /// Run instruction simplification across each instruction in the function.
 ///
 /// Instruction simplification has useful constraints in some contexts:
@@ -31,9 +29,9 @@ class FunctionPass;
 /// restricted transform at a pass granularity. However, for a much more
 /// powerful and comprehensive peephole optimization engine, see the
 /// `instcombine` pass instead.
-class InstSimplifyPass : public PassInfoMixin<InstSimplifyPass> {
+class InstSimplifyPass : public OptionalPassInfoMixin<InstSimplifyPass> {
 public:
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
 };
 
 } // end namespace llvm

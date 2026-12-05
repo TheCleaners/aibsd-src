@@ -18,11 +18,10 @@
 
 namespace llvm {
 
-class Function;
+class Module;
 
-struct CoroCleanupPass : PassInfoMixin<CoroCleanupPass> {
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
-  static bool isRequired() { return true; }
+struct CoroCleanupPass : RequiredPassInfoMixin<CoroCleanupPass> {
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };
 } // end namespace llvm
 

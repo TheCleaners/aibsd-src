@@ -1,18 +1,19 @@
-import("//llvm/utils/unittest/unittest.gni")
+import("//third-party/unittest/unittest.gni")
 
 unittest("VectorizeTests") {
   deps = [
     "//llvm/lib/Analysis",
     "//llvm/lib/AsmParser",
     "//llvm/lib/IR",
+    "//llvm/lib/TargetParser",
     "//llvm/lib/Transforms/Vectorize",
   ]
   sources = [
-    "VPlanDominatorTreeTest.cpp",
+    "VPDomTreeTest.cpp",
+    "VPPostDomFrontierTest.cpp",
     "VPlanHCFGTest.cpp",
-    "VPlanLoopInfoTest.cpp",
-    "VPlanPredicatorTest.cpp",
-    "VPlanSlpTest.cpp",
+    "VPlanPatternMatchTest.cpp",
     "VPlanTest.cpp",
+    "VPlanVerifierTest.cpp",
   ]
 }

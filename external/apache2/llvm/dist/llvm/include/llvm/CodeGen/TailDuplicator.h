@@ -16,17 +16,17 @@
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/CodeGen/MBFIWrapper.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include <utility>
 #include <vector>
 
 namespace llvm {
 
+template <typename T, unsigned int N> class SmallSetVector;
+template <typename Fn> class function_ref;
+class MBFIWrapper;
 class MachineBasicBlock;
-class MachineBlockFrequencyInfo;
 class MachineBranchProbabilityInfo;
 class MachineFunction;
 class MachineInstr;
@@ -40,7 +40,6 @@ class TailDuplicator {
   const TargetInstrInfo *TII;
   const TargetRegisterInfo *TRI;
   const MachineBranchProbabilityInfo *MBPI;
-  const MachineModuleInfo *MMI;
   MachineRegisterInfo *MRI;
   MachineFunction *MF;
   MBFIWrapper *MBFI;
@@ -68,18 +67,18 @@ public:
   ///     decisions.
   /// @param TailDupSize - Maxmimum size of blocks to tail-duplicate. Zero
   ///     default implies using the command line value TailDupSize.
-  void initMF(MachineFunction &MF, bool PreRegAlloc,
-              const MachineBranchProbabilityInfo *MBPI,
-              MBFIWrapper *MBFI,
-              ProfileSummaryInfo *PSI,
-              bool LayoutMode, unsigned TailDupSize = 0);
+  LLVM_ABI void initMF(MachineFunction &MF, bool PreRegAlloc,
+                       const MachineBranchProbabilityInfo *MBPI,
+                       MBFIWrapper *MBFI, ProfileSummaryInfo *PSI,
+                       bool LayoutMode, unsigned TailDupSize = 0);
 
-  bool tailDuplicateBlocks();
-  static bool isSimpleBB(MachineBasicBlock *TailBB);
-  bool shouldTailDuplicate(bool IsSimple, MachineBasicBlock &TailBB);
+  LLVM_ABI bool tailDuplicateBlocks();
+  LLVM_ABI static bool isSimpleBB(MachineBasicBlock *TailBB);
+  LLVM_ABI bool shouldTailDuplicate(bool IsSimple, MachineBasicBlock &TailBB);
 
   /// Returns true if TailBB can successfully be duplicated into PredBB
-  bool canTailDuplicate(MachineBasicBlock *TailBB, MachineBasicBlock *PredBB);
+  LLVM_ABI bool canTailDuplicate(MachineBasicBlock *TailBB,
+                                 MachineBasicBlock *PredBB);
 
   /// Tail duplicate a single basic block into its predecessors, and then clean
   /// up.
@@ -88,10 +87,10 @@ public:
   /// If \p RemovalCallback is non-null. It will be called before MBB is
   /// deleted.
   /// If \p CandidatePtr is not null, duplicate into these blocks only.
-  bool tailDuplicateAndUpdate(
+  LLVM_ABI bool tailDuplicateAndUpdate(
       bool IsSimple, MachineBasicBlock *MBB,
       MachineBasicBlock *ForcedLayoutPred,
-      SmallVectorImpl<MachineBasicBlock*> *DuplicatedPreds = nullptr,
+      SmallVectorImpl<MachineBasicBlock *> *DuplicatedPreds = nullptr,
       function_ref<void(MachineBasicBlock *)> *RemovalCallback = nullptr,
       SmallVectorImpl<MachineBasicBlock *> *CandidatePtr = nullptr);
 
@@ -115,8 +114,7 @@ private:
   bool canCompletelyDuplicateBB(MachineBasicBlock &BB);
   bool duplicateSimpleBB(MachineBasicBlock *TailBB,
                          SmallVectorImpl<MachineBasicBlock *> &TDBBs,
-                         const DenseSet<Register> &RegsUsedByPhi,
-                         SmallVectorImpl<MachineInstr *> &Copies);
+                         const DenseSet<Register> &RegsUsedByPhi);
   bool tailDuplicate(bool IsSimple,
                      MachineBasicBlock *TailBB,
                      MachineBasicBlock *ForcedLayoutPred,

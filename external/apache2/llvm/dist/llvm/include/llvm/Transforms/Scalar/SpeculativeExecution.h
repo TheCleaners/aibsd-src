@@ -62,19 +62,25 @@
 #ifndef LLVM_TRANSFORMS_SCALAR_SPECULATIVEEXECUTION_H
 #define LLVM_TRANSFORMS_SCALAR_SPECULATIVEEXECUTION_H
 
-#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/PassManager.h"
 
 namespace llvm {
-class SpeculativeExecutionPass
-    : public PassInfoMixin<SpeculativeExecutionPass> {
-public:
-  SpeculativeExecutionPass(bool OnlyIfDivergentTarget = false);
+class BasicBlock;
+class TargetTransformInfo;
 
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+class SpeculativeExecutionPass
+    : public OptionalPassInfoMixin<SpeculativeExecutionPass> {
+public:
+  LLVM_ABI SpeculativeExecutionPass(bool OnlyIfDivergentTarget = false);
+
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 
   // Glue for old PM
-  bool runImpl(Function &F, TargetTransformInfo *TTI);
+  LLVM_ABI bool runImpl(Function &F, TargetTransformInfo *TTI);
 
 private:
   bool runOnBasicBlock(BasicBlock &B);

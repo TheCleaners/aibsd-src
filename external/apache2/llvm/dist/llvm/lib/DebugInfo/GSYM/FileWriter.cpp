@@ -1,9 +1,8 @@
 //===- FileWriter.cpp -------------------------------------------*- C++ -*-===//
 //
-//                     The LLVM Compiler Infrastructure
-//
-// This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
 
@@ -16,6 +15,10 @@ using namespace llvm;
 using namespace gsym;
 
 FileWriter::~FileWriter() { OS.flush(); }
+
+void FileWriter::writeStringOffset(uint64_t Value) {
+  writeUnsigned(Value, StringOffsetSize);
+}
 
 void FileWriter::writeSLEB(int64_t S) {
   uint8_t Bytes[32];
@@ -50,6 +53,21 @@ void FileWriter::writeU64(uint64_t U) {
   OS.write(reinterpret_cast<const char *>(&Swapped), sizeof(Swapped));
 }
 
+void FileWriter::writeUnsigned(uint64_t Value, size_t ByteSize) {
+  assert(ByteSize <= 8 && "invalid byte size");
+  // Make sure the value fits in the number of bytes specified.
+  assert((ByteSize == 8 || (Value & (uint64_t)-1 << (8 * ByteSize)) == 0) &&
+         "potential data loss: higher bits are non-zero");
+  // Swap and shift bytes if endianness doesn't match.
+  if (ByteOrder != llvm::endianness::native)
+    Value = sys::getSwappedBytes(Value) >> (8 * (8 - ByteSize));
+  // Write from the least significant bytes of Value regardless of host
+  // endianness.
+  OS.write(reinterpret_cast<const char *>(&Value) +
+               (sys::IsLittleEndianHost ? 0 : 8 - ByteSize),
+           ByteSize);
+}
+
 void FileWriter::fixup32(uint32_t U, uint64_t Offset) {
   const uint32_t Swapped = support::endian::byte_swap(U, ByteOrder);
   OS.pwrite(reinterpret_cast<const char *>(&Swapped), sizeof(Swapped),
@@ -69,10 +87,10 @@ uint64_t FileWriter::tell() {
 }
 
 void FileWriter::alignTo(size_t Align) {
-  off_t Offset = OS.tell();
-  off_t AlignedOffset = (Offset + Align - 1) / Align * Align;
+  uint64_t Offset = OS.tell();
+  uint64_t AlignedOffset = (Offset + Align - 1) / Align * Align;
   if (AlignedOffset == Offset)
     return;
-  off_t PadCount = AlignedOffset - Offset;
+  uint64_t PadCount = AlignedOffset - Offset;
   OS.write_zeros(PadCount);
 }
