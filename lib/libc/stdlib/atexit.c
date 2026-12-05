@@ -56,6 +56,7 @@ struct atexit_handler {
 
 	void *ah_arg;	/* argument for cxa_atexit handlers */
 	void *ah_dso;	/* home DSO for cxa_atexit handlers */
+	int ah_cxa;	/* registered by __cxa_atexit: call with ah_arg */
 };
 
 /*
@@ -151,7 +152,7 @@ __aeabi_atexit(void *arg, void (*func)(void *), void *dso)
 #endif
 
 static int
-__cxa_atexit_internal(void (*func)(void *), void *arg, void *dso)
+__cxa_atexit_internal(void (*func)(void *), void *arg, void *dso, int cxa)
 {
 	struct atexit_handler *ah;
 
@@ -168,6 +169,7 @@ __cxa_atexit_internal(void (*func)(void *), void *arg, void *dso)
 	ah->ah_cxa_atexit = func;
 	ah->ah_arg = arg;
 	ah->ah_dso = dso;
+	ah->ah_cxa = cxa;
 
 	ah->ah_next = atexit_handler_stack;
 	atexit_handler_stack = ah;
@@ -190,7 +192,7 @@ __cxa_atexit(void (*func)(void *), void *arg, void *dso)
 	 * caller in a shared object that wants its handler run when the
 	 * object is unloaded passes &__dso_handle.
 	 */
-	return (__cxa_atexit_internal(func, arg, dso));
+	return (__cxa_atexit_internal(func, arg, dso, 1));
 }
 
 /*
@@ -291,7 +293,7 @@ again:
 			 (const void *)ah->ah_atexit))) {
 			if (ah->ah_atexit != NULL) {
 				void *p = atexit_handler_stack;
-				if (ah->ah_dso != NULL) {
+				if (ah->ah_cxa) {
 					cxa_func = ah->ah_cxa_atexit;
 					ah->ah_cxa_atexit = NULL;
 					(*cxa_func)(ah->ah_arg);
@@ -341,5 +343,5 @@ int
 atexit(void (*func)(void))
 {
 
-	return (__cxa_atexit_internal((void (*)(void *))func, NULL, NULL));
+	return (__cxa_atexit_internal((void (*)(void *))func, NULL, NULL, 0));
 }

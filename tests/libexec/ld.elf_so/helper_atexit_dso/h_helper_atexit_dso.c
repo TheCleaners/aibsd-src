@@ -32,6 +32,9 @@ __RCSID("$NetBSD$");
 #include <stdlib.h>
 
 void	register_atexit(int *);
+void	register_cxa_atexit(int *);
+
+int	__cxa_atexit(void (*)(void *), void *, void *);
 
 static int *ran;
 
@@ -53,5 +56,24 @@ register_atexit(int *counter)
 
 	ran = counter;
 	if (atexit(handler) != 0)
+		abort();
+}
+
+static void
+cxa_handler(void *arg)
+{
+
+	(*(int *)arg)++;
+}
+
+/*
+ * The same with __cxa_atexit and no DSO handle, as the sanitizer
+ * runtimes register theirs: the handler must get its argument.
+ */
+void
+register_cxa_atexit(int *counter)
+{
+
+	if (__cxa_atexit(cxa_handler, counter, NULL) != 0)
 		abort();
 }
