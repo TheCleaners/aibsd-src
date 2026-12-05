@@ -101,7 +101,8 @@ _PREFIX(update_global)(_RuneLocale *data)
 {
 	_DIAGASSERT(data != NULL);
 
-	__mb_cur_max = _citrus_ctype_get_mb_cur_max(data->rl_citrus_ctype);
+	_mb_cur_max_set_global(
+	    _citrus_ctype_get_mb_cur_max(data->rl_citrus_ctype));
 	_ctype_tab_ = data->rl_ctype_tab;
 	_tolower_tab_ = data->rl_tolower_tab;
 	_toupper_tab_ = data->rl_toupper_tab;

@@ -195,6 +195,38 @@ ATF_TC_BODY(ctype, tc)
 	ATF_CHECK_EQ((int)MB_CUR_MAX, 1);
 }
 
+ATF_TC(mb_cur_max_old_binaries);
+ATF_TC_HEAD(mb_cur_max_old_binaries, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "__mb_cur_max, which binaries built before per-thread locales "
+	    "read as MB_CUR_MAX in every thread, is at least what any "
+	    "thread installed; MB_CUR_MAX stays the global value");
+}
+ATF_TC_BODY(mb_cur_max_old_binaries, tc)
+{
+	pthread_t t;
+	int mbmax = 0;
+
+	ATF_REQUIRE(setlocale(LC_ALL, "C") != NULL);
+	ATF_CHECK_EQ(__mb_cur_max, 1);
+
+	ATF_REQUIRE_EQ(pthread_create(&t, NULL, utf8_thread, &mbmax), 0);
+	ATF_REQUIRE_EQ(pthread_join(t, NULL), 0);
+	ATF_REQUIRE_MSG(mbmax > 1, "MB_CUR_MAX in a UTF-8 thread: %d", mbmax);
+	ATF_CHECK_EQ_MSG((int)__mb_cur_max, mbmax,
+	    "__mb_cur_max %zu after a UTF-8 thread", __mb_cur_max);
+	ATF_CHECK_EQ((int)MB_CUR_MAX, 1);
+
+	/* setlocale(3) does not lower it below what threads installed. */
+	ATF_REQUIRE(setlocale(LC_CTYPE, "C") != NULL);
+	ATF_CHECK_EQ((int)__mb_cur_max, mbmax);
+	ATF_CHECK_EQ((int)MB_CUR_MAX, 1);
+	ATF_REQUIRE(setlocale(LC_CTYPE, LOC_UTF8) != NULL);
+	ATF_CHECK_EQ((int)MB_CUR_MAX, mbmax);
+	ATF_CHECK_EQ((int)__mb_cur_max, mbmax);
+}
+
 ATF_TC(setlocale_global);
 ATF_TC_HEAD(setlocale_global, tc)
 {
@@ -252,6 +284,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, query);
 	ATF_TP_ADD_TC(tp, numeric);
 	ATF_TP_ADD_TC(tp, ctype);
+	ATF_TP_ADD_TC(tp, mb_cur_max_old_binaries);
 	ATF_TP_ADD_TC(tp, setlocale_global);
 	ATF_TP_ADD_TC(tp, new_thread);
 

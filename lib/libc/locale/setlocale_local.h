@@ -106,6 +106,16 @@ _current_locale(void)
 
 	return loc != NULL ? loc : &_lc_global_locale;
 }
+
+/*
+ * MB_CUR_MAX of the global locale.  The exported __mb_cur_max is
+ * kept at least as large as any locale a thread has installed with
+ * uselocale(3): programs compiled before per-thread locales read it
+ * directly in every thread, and size buffers by it.
+ */
+extern __dso_hidden size_t _mb_cur_max_global;
+void	_mb_cur_max_set_global(size_t) __dso_hidden;
+void	_mb_cur_max_thread(size_t) __dso_hidden;
 #endif
 
 extern size_t __mb_len_max_runtime;

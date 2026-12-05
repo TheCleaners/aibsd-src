@@ -80,6 +80,17 @@ A new thread starts with the global locale.
 .Xr setlocale 3
 changes the global locale only; a thread that installed a locale of
 its own does not see the change.
+Programs compiled before
+.Fn uselocale
+existed read
+.Dv MB_CUR_MAX
+from the global locale in every thread.
+So that a buffer they size by it is large enough for the locale of any
+thread they run in, the value they read grows, once a thread has
+installed a locale, to the largest of the global locale's value and
+every value a thread has installed, and does not shrink again.
+Programs compiled since read the calling thread's value.
+.Pp
 The locale object must stay valid while any thread uses it:
 it must not be passed to
 .Xr freelocale 3

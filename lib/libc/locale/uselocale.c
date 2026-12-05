@@ -76,6 +76,7 @@ uselocale(locale_t newloc)
 		if (__atomic_load_n(&_lc_thread_locales, __ATOMIC_RELAXED) == 0)
 			__atomic_store_n(&_lc_thread_locales, 1,
 			    __ATOMIC_RELAXED);
+		_mb_cur_max_thread(_mb_cur_max_l(newloc));
 		_lc_thread_locale = newloc;
 	}
 	return old != NULL ? old : LC_GLOBAL_LOCALE;
@@ -110,5 +111,5 @@ _mb_cur_max_cur(void)
 {
 	struct _locale *loc = _lc_thread_locale;
 
-	return loc != NULL ? _mb_cur_max_l(loc) : __mb_cur_max;
+	return loc != NULL ? _mb_cur_max_l(loc) : _mb_cur_max_global;
 }
