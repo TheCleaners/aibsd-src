@@ -250,6 +250,11 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ConfigError):
             self.conf(CONF.replace('dist = "dist"\n',
                                    'dist = "dist"\nexclude = ["docs"]\n'))
+        for whole in ('src/lib', 'include/one.h'):
+            with self.assertRaises(ConfigError):
+                self.conf(CONF.replace(
+                    'dist = "dist"\n',
+                    'dist = "dist"\nexclude = ["%s"]\n' % whole))
 
     def test_requires_keys(self):
         with self.assertRaises(ConfigError):

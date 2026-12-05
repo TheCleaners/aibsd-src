@@ -68,6 +68,10 @@ class Project:
                     for up, _ in self.paths):
                 raise ConfigError('%s: exclude %s is under no [paths] entry'
                                   % (self.conf_path, e))
+            if any(e.rstrip('/') == up.rstrip('/') for up, _ in self.paths):
+                raise ConfigError('%s: exclude %s is a whole [paths] entry: '
+                                  'remove the entry instead'
+                                  % (self.conf_path, e))
         lic = conf.get('license', {})
         self.permissive = lic.get('permissive', DEFAULT_PERMISSIVE)
         allow = lic.get('allowlist')
