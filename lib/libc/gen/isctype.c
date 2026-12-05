@@ -60,8 +60,8 @@ __RCSID("$NetBSD: isctype.c,v 1.29 2025/09/15 00:11:54 riastradh Exp $");
  * installed one with uselocale(3), else the global ones.
  */
 #define	_CUR_TAB(field, global)						\
-	(_lc_thread_locale != NULL ?					\
-	    _RUNE_LOCALE(_lc_thread_locale)->field : (global))
+	(_thread_locale() != NULL ?					\
+	    _RUNE_LOCALE(_thread_locale())->field : (global))
 
 static int __noinline
 ctype_nasaldemon(const char *func, int c)

@@ -29,6 +29,7 @@
 #ifndef _SETLOCALE_LOCAL_H_
 #define _SETLOCALE_LOCAL_H_
 
+#include <sys/ctype_bits.h>
 #include <sys/queue.h>
 #include <locale.h>
 
@@ -99,10 +100,23 @@ extern __dso_hidden const struct _locale_cache_t _C_cache;
 extern __dso_hidden __thread struct _locale *_lc_thread_locale
     __attribute__((__tls_model__("initial-exec")));
 
+/*
+ * The calling thread's own locale, or NULL.  Thread-local storage is
+ * read only once some thread has called uselocale(3): a program that
+ * never does reads none, as before per-thread locales, and keeps
+ * working with a thread pointer of its own (_lwp_setprivate(2)).
+ */
+static __inline struct _locale *
+_thread_locale(void)
+{
+
+	return __lc_thread_locales() != 0 ? _lc_thread_locale : NULL;
+}
+
 static __inline struct _locale *
 _current_locale(void)
 {
-	struct _locale *loc = _lc_thread_locale;
+	struct _locale *loc = _thread_locale();
 
 	return loc != NULL ? loc : &_lc_global_locale;
 }
