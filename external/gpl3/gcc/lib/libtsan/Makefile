@@ -72,6 +72,7 @@ COPTS.tsan_interceptors.cpp += -Wno-unused-function
 COPTS.tsan_sync.cpp += -Wno-error=parentheses
 COPTS.tsan_sync.cpp += -Wno-error=maybe-uninitialized
 
+PREINIT_NOASLR=	yes	# shadow memory at fixed addresses
 .include "../preinit.mk"
 
 .include <bsd.lib.mk>

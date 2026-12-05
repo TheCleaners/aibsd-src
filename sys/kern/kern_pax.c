@@ -402,7 +402,7 @@ pax_mprotect_elf_flags_active(uint32_t flags)
 {
 	if (!pax_mprotect_enabled)
 		return false;
-	if (pax_mprotect_global && (flags & ELF_NOTE_PAX_NOMPROTECT) != 0) {
+	if ((flags & ELF_NOTE_PAX_NOMPROTECT) != 0) {
 		/* Mprotect explicitly disabled */
 		return false;
 	}
@@ -482,7 +482,7 @@ pax_aslr_elf_flags_active(uint32_t flags)
 {
 	if (!pax_aslr_enabled)
 		return false;
-	if (pax_aslr_global && (flags & ELF_NOTE_PAX_NOASLR) != 0) {
+	if ((flags & ELF_NOTE_PAX_NOASLR) != 0) {
 		/* ASLR explicitly disabled */
 		return false;
 	}
@@ -683,7 +683,7 @@ pax_segvguard_elf_flags_active(uint32_t flags)
 {
 	if (!pax_segvguard_enabled)
 		return false;
-	if (pax_segvguard_global && (flags & ELF_NOTE_PAX_NOGUARD) != 0) {
+	if ((flags & ELF_NOTE_PAX_NOGUARD) != 0) {
 		/* Segvguard explicitly disabled */
 		return false;
 	}

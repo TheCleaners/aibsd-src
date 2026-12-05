@@ -109,7 +109,7 @@ elf_load_psection(struct exec_vmcmd_set *, struct vnode *, const Elf_Phdr *,
 
 int	netbsd_elf_signature(struct lwp *, struct exec_package *, Elf_Ehdr *);
 int	netbsd_elf_note(struct exec_package *, const Elf_Nhdr *, const char *,
-	    const char *);
+	    const char *, uint32_t *, bool *);
 int	netbsd_elf_probe(struct lwp *, struct exec_package *, void *, char *,
 	    vaddr_t *);
 
@@ -921,6 +921,8 @@ netbsd_elf_signature(struct lwp *l, struct exec_package *epp,
 	char *nbuf;
 	int error;
 	int isnetbsd = 0;
+	uint32_t paxflags = 0;
+	bool paxnote = false;
 
 	epp->ep_pax_flags = 0;
 
@@ -980,10 +982,19 @@ netbsd_elf_signature(struct lwp *l, struct exec_package *epp,
 			nptr += roundup(np->n_descsz, 4);
 			nlen -= roundup(np->n_descsz, 4);
 
-			isnetbsd |= netbsd_elf_note(epp, np, ndata, ndesc);
+			isnetbsd |= netbsd_elf_note(epp, np, ndata, ndesc,
+			    &paxflags, &paxnote);
 		}
 	}
 	kmem_free(nbuf, ELF_MAXNOTESIZE);
+
+	/*
+	 * A program's PaX flags are those of all its PaX notes together:
+	 * crt gives every program one, and an object linked in may add
+	 * its own (the sanitizer runtimes that need ASLR off).
+	 */
+	if (paxnote)
+		pax_setup_elf_flags(epp, paxflags);
 
 	error = isnetbsd ? 0 : SET_ERROR(ENOEXEC);
 #ifdef DEBUG_ELF
@@ -997,7 +1008,8 @@ out:
 
 int
 netbsd_elf_note(struct exec_package *epp,
-		const Elf_Nhdr *np, const char *ndata, const char *ndesc)
+		const Elf_Nhdr *np, const char *ndata, const char *ndesc,
+		uint32_t *paxflags, bool *paxnote)
 {
 	int isnetbsd = 0;
 
@@ -1046,9 +1058,8 @@ netbsd_elf_note(struct exec_package *epp,
 		    ELF_NOTE_PAX_NAMESZ) == 0) {
 			uint32_t flags;
 			memcpy(&flags, ndesc, sizeof(flags));
-			/* Convert the flags and insert them into
-			 * the exec package. */
-			pax_setup_elf_flags(epp, flags);
+			*paxflags |= flags;
+			*paxnote = true;
 			break;
 		}
 		BADNOTE("PaX tag");

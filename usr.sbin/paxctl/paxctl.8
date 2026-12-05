@@ -23,7 +23,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd August 20, 2023
+.Dd December 5, 2026
 .Dt PAXCTL 8
 .Os
 .Sh NAME
@@ -118,3 +118,12 @@ changes the target executable, which can be undesirable in production.
 In general,
 .Nm
 settings should be applied to programs at build time.
+.Pp
+A program may carry more than one PaX note: every program gets one from
+.Pa crti.o ,
+and an object linked into it may add its own, as the runtimes of the
+address, thread and memory sanitizers do to turn ASLR off.
+The kernel combines the flags of all the notes, an explicit disable
+winning over an explicit enable;
+.Nm
+lists them combined and changes every note.
