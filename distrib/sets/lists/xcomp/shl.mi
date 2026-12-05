@@ -2,12 +2,16 @@
 #
 # Note: don't delete entries from here - mark them as "obsolete" instead.
 #
-./usr/X11R7/lib/libEGL.a				xcomp-libEGL-lib	xorg,xorg_egl
-./usr/X11R7/lib/libEGL_p.a				xcomp-libEGL-lib	profile,xorg,xorg_egl
-./usr/X11R7/lib/libEGL_pic.a				xcomp-libEGL-lib	xorg,picinstall,compatx11file,xorg_egl
+./usr/X11R7/lib/libEGL.a				xcomp-libEGL-lib	xorg,xorg_egl,!mesa_ver=26
+./usr/X11R7/lib/libEGL.a			xcomp-obsolete	mesa_ver=26,obsolete
+./usr/X11R7/lib/libEGL_p.a				xcomp-libEGL-lib	profile,xorg,xorg_egl,!mesa_ver=26
+./usr/X11R7/lib/libEGL_p.a			xcomp-obsolete	mesa_ver=26,obsolete
+./usr/X11R7/lib/libEGL_pic.a				xcomp-libEGL-lib	xorg,picinstall,compatx11file,xorg_egl,!mesa_ver=26
+./usr/X11R7/lib/libEGL_pic.a			xcomp-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libFS_pic.a				xcomp-libFS-lib	xorg,picinstall,compatx11file
 ./usr/X11R7/lib/libGLU_pic.a				xcomp-libGLU-lib	xorg,picinstall,compatx11file
-./usr/X11R7/lib/libGL_pic.a				xcomp-libGL-lib	xorg,picinstall,compatx11file
+./usr/X11R7/lib/libGL_pic.a				xcomp-libGL-lib	xorg,picinstall,compatx11file,!mesa_ver=26
+./usr/X11R7/lib/libGL_pic.a			xcomp-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libGLw_pic.a				xcomp-libGLw-lib	xorg,picinstall,compatx11file
 ./usr/X11R7/lib/libICE_pic.a				xcomp-libICE-lib	xorg,picinstall,compatx11file
 ./usr/X11R7/lib/libOSMesa_pic.a				xcomp-obsolete	obsolete
@@ -59,8 +63,10 @@
 ./usr/X11R7/lib/libfontconfig_pic.a			xcomp-fontconfig-lib	xorg,picinstall,compatx11file
 ./usr/X11R7/lib/libfontenc_pic.a			xcomp-libfontenc-lib	xorg,picinstall,compatx11file
 ./usr/X11R7/lib/libfreetype_pic.a			xcomp-freetype-lib	xorg,picinstall,compatx11file
-./usr/X11R7/lib/libgbm_pic.a				xcomp-libgbm-lib	xorg,picinstall,compatx11file
-./usr/X11R7/lib/libglapi_pic.a				xcomp-libglapi-lib	xorg,picinstall,compatx11file
+./usr/X11R7/lib/libgbm_pic.a				xcomp-libgbm-lib	xorg,picinstall,compatx11file,!mesa_ver=26
+./usr/X11R7/lib/libgbm_pic.a			xcomp-obsolete	mesa_ver=26,obsolete
+./usr/X11R7/lib/libglapi_pic.a				xcomp-libglapi-lib	xorg,picinstall,compatx11file,!mesa_ver=26
+./usr/X11R7/lib/libglapi_pic.a			xcomp-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libglut_pic.a				xcomp-obsolete	obsolete
 ./usr/X11R7/lib/liblbxutil_pic.a			xcomp-obsolete	obsolete
 ./usr/X11R7/lib/liblisp_pic.a				xcomp-obsolete	obsolete

@@ -32,7 +32,7 @@ LIBDPLIBS=	Xext		${.CURDIR}/../libXext \
 		Xdamage		${.CURDIR}/../libXdamage \
 		m		${.CURDIR}/../../../../../lib/libm \
 		drm		${.CURDIR}/../libdrm \
-		GL		${.CURDIR}/../libGL${OLD_SUFFIX} \
+		GL		${MESA_LIBDIR.GL} \
 		ICE		${.CURDIR}/../libICE \
 		SM		${.CURDIR}/../libSM \
 		Xt		${.CURDIR}/../libXt \

@@ -4,8 +4,10 @@
 ./usr/X11R7/bin/Xorg					xserver-xorg-server-bin	xorg
 ./usr/X11R7/bin/gtf					xserver-xorg-server-bin	xorg
 ./usr/X11R7/lib/X11/doc/README.modes			xserver-xorg-server-lib	xorg
-./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so		xserver-dri-drivers	xorg
-./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so.0	xserver-dri-drivers	xorg
+./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so		xserver-dri-drivers	xorg,!mesa_ver=26
+./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so	xserver-obsolete	mesa_ver=26,obsolete
+./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so.0	xserver-dri-drivers	xorg,!mesa_ver=26
+./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so.0	xserver-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/modules/drivers/kbd_drv.so		xserver-xf86-input-keyboard-drivers	xorg
 ./usr/X11R7/lib/modules/drivers/kbd_drv.so.2		xserver-xf86-input-keyboard-drivers	xorg
 ./usr/X11R7/lib/modules/drivers/modesetting_drv.so	xserver-modesetting-drivers	xorg

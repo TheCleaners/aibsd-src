@@ -1,0 +1,6 @@
+#	$NetBSD$
+#
+# NetBSD's major for libEGL, kept from the Mesa it shipped.
+#
+major=0
+minor=0

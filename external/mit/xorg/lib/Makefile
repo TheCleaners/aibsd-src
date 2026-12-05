@@ -6,8 +6,11 @@
 
 .include "mesa-which.mk"
 
-SUBDIR=	libfontenc freetype libFS libICE libglapi${OLD_SUFFIX} \
-	libXau libXdmcp libdrm libpciaccess \
+SUBDIR=	libfontenc freetype libFS libICE
+.if empty(MESA_GEN)
+SUBDIR+=libglapi${OLD_SUFFIX}
+.endif
+SUBDIR+=libXau libXdmcp libdrm libpciaccess \
 	libxcvt libxshmfence .WAIT
 .if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64"
 SUBDIR+=libdrm_intel
@@ -24,7 +27,9 @@ SUBDIR+=libxcb \
 	libX11 \
 	.WAIT
 .if !defined(MLIBDIR)
+.if empty(MESA_GEN)
 SUBDIR+=dri${OLD_SUFFIX} gallium${OLD_SUFFIX}
+.endif
 .endif
 SUBDIR+=fontconfig libSM \
 	.WAIT \
@@ -39,7 +44,15 @@ SUBDIR+=libvdpau \
 SUBDIR+=libXi libXxf86vm \
 	.WAIT
 # libGL depends upon libXxf86vm
-SUBDIR+=libGL${OLD_SUFFIX} libXScrnSaver libXfont libXfont2 \
+.if empty(MESA_GEN)
+SUBDIR+=libGL${OLD_SUFFIX}
+.else
+# libGL, libEGL and the GLES libraries from libglvnd; Mesa, a vendor
+# behind them, built against its headers: libGLX_mesa, libEGL_mesa,
+# libgbm and the drivers in libgallium.
+SUBDIR+=${GLVND_GEN} .WAIT ${MESA_GEN}
+.endif
+SUBDIR+=libXScrnSaver libXfont libXfont2 \
 	libXinerama libXmu libXmuu libXpm libXrender \
 	libXres libXtst libXvMC libXvMCW libXv libXxf86dga \
 	libxkbui \
@@ -57,10 +70,12 @@ SUBDIR+=libGLU libGLw libXaw6 libXaw libXcursor \
 	.WAIT \
 	libXdmGreet \
 	xcb-util
+.if empty(MESA_GEN)
 SUBDIR+=libgbm${OLD_SUFFIX}
 .if ${HAVE_XORG_EGL} != "no"
 # libEGL depends upon libgbm
 SUBDIR+=.WAIT libEGL${OLD_SUFFIX}
+.endif
 .endif
 
 .include <bsd.buildinstall.mk>

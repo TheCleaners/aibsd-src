@@ -37,7 +37,7 @@ CPPFLAGS+=	\
 .include "../../../../../lib/mesa-which.mk"
 
 LIBDPLIBS+=	\
-	gbm	${.CURDIR}/../../../../../lib/libgbm${OLD_SUFFIX}
+	gbm	${MESA_LIBDIR.gbm}
 
 .include <bsd.x11.mk>
 LIBDIR=	${XMODULEDIR}

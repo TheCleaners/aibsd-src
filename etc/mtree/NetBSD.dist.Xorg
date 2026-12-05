@@ -6,6 +6,9 @@
 ./usr/X11R7/include/EGL
 ./usr/X11R7/include/GL
 ./usr/X11R7/include/GL/internal
+./usr/X11R7/include/GLES
+./usr/X11R7/include/GLES2
+./usr/X11R7/include/GLES3
 ./usr/X11R7/include/KHR
 ./usr/X11R7/include/X11
 ./usr/X11R7/include/X11/ICE
@@ -28,6 +31,7 @@
 ./usr/X11R7/include/freetype2/freetype
 ./usr/X11R7/include/freetype2/freetype/cache
 ./usr/X11R7/include/freetype2/freetype/config
+./usr/X11R7/include/glvnd
 ./usr/X11R7/include/libdrm
 ./usr/X11R7/include/libdrm/nouveau
 ./usr/X11R7/include/libdrm/nouveau/nvif
@@ -146,6 +150,7 @@
 ./usr/X11R7/lib/X11/xkb/symbols/sun_vndr
 ./usr/X11R7/lib/X11/xkb/symbols/xfree68_vndr
 ./usr/X11R7/lib/X11/xkb/types
+./usr/X11R7/lib/gbm
 ./usr/X11R7/lib/modules
 ./usr/X11R7/lib/modules/dri
 ./usr/X11R7/lib/modules/drivers
@@ -182,9 +187,12 @@
 ./usr/X11R7/man/man8
 ./usr/X11R7/share
 ./usr/X11R7/share/aclocal
+./usr/X11R7/share/drirc.d
 ./usr/X11R7/share/examples
 ./usr/X11R7/share/examples/ssh-askpass
 ./usr/X11R7/share/examples/xorg
+./usr/X11R7/share/glvnd
+./usr/X11R7/share/glvnd/egl_vendor.d
 ./usr/X11R7/share/libdrm
 ./usr/X11R7/share/pciids
 ./usr/X11R7/share/xcb
@@ -195,6 +203,7 @@
 ./usr/libdata/debug/usr/X11R7/lib/X11/locale
 ./usr/libdata/debug/usr/X11R7/lib/X11/locale/lib
 ./usr/libdata/debug/usr/X11R7/lib/X11/locale/lib/common
+./usr/libdata/debug/usr/X11R7/lib/gbm
 ./usr/libdata/debug/usr/X11R7/lib/modules
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri
 ./usr/libdata/debug/usr/X11R7/lib/modules/drivers
