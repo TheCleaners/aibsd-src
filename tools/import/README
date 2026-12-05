@@ -75,7 +75,11 @@ A file is permissive if one alternative of its license is made only of
 the project's permissive licenses (import.conf, [license]).  The first
 form prints each file that is not permissive and fails if a GPL or
 other non-permissive file is not in the project's allowlist.  Feed it
-the files the build compiles.  -s counts files per class instead.
+the files the build compiles.  -s counts files per class instead.  A
+project that builds GPL files on purpose gates them with a build switch
+rather than an allowlist (DRM: MKDRM_GPL, options DRM_NO_GPL), so for
+it the first form lists what the switch covers and fails by design;
+the -s counts are what to compare between imports.
 
 Generated build files
 ---------------------

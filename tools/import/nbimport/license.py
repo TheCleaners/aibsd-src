@@ -17,8 +17,8 @@ Classes: permissive; gpl (a GPL family license, no permissive
 alternative); gpl-syscall-note (GPL with the Linux syscall note: uapi
 headers); other (some other license, no permissive alternative);
 unknown (no tag, no recognizable notice).  Files of every class but
-permissive are reported; gpl and other files fail the check unless
-allowlisted.
+permissive are reported; gpl, gpl-syscall-note and other files fail
+the check unless allowlisted.
 """
 
 import re

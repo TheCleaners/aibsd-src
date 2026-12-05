@@ -6,7 +6,8 @@ description does not depend on where the tree is checked out.
 
     Target      one thing upstream builds
       kind      'kmod' (kernel code: a NetBSD driver and its module);
-                later readers add 'lib', 'prog', 'hosttool', 'headers'
+                'lib', 'prog' (the CMake and meson readers; a host
+                library or program is one emitted with -H)
       name      the NetBSD name: config(5) attribute and module name
       style     how the emitters treat it ('driver', or 'drm' for code
                 NetBSD keeps closer to its own build: kernmk.py)
@@ -32,7 +33,7 @@ description does not depend on where the tree is checked out.
       fallback  project-relative path of a GPL-free file a build
                 without GPL code uses in its place
 
-    For a 'lib' or 'prog' (the CMake reader):
+    For a 'lib' or 'prog' (the CMake and meson readers):
       langflags {set: flags}: named flag sets, the whole compile
                 group, -D and -I included; per language the usual set
                 is named after it (C, CXX, ASM), others C_2,
@@ -58,7 +59,7 @@ description does not depend on where the tree is checked out.
     beyond those, Source.owner the CMake target (an object library,
     perhaps) that compiles it; sources are in link order.
 
-    Rule        a build-time command (the CMake reader)
+    Rule        a build-time command (the CMake and meson readers)
       outputs   build-tree paths it makes
       tool      the program it runs: a 'prog' target of the same build
       cwd       build-tree directory it runs in
@@ -124,7 +125,7 @@ class Target:
     sources: list = field(default_factory=list)
     cflags: list = field(default_factory=list)
     buildfiles: list = field(default_factory=list)
-    # Libraries and programs (the CMake reader):
+    # Libraries and programs (the CMake and meson readers):
     langflags: dict = field(default_factory=dict)
     libs: list = field(default_factory=list)
     syslibs: list = field(default_factory=list)

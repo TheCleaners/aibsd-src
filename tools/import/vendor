@@ -8,7 +8,7 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor components [-c | -l]
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
        vendor cmake [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
-       vendor meson [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
+       vendor meson [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
 
 PROJECT is the directory holding import.conf (see nbimport/config.py),
 SOURCE a git checkout of upstream.  See README.
