@@ -241,10 +241,21 @@ class MesonTest(unittest.TestCase):
                     ['-Wl,--version-script', '/s/dist/x/v.ver'],
                     '/b', '/s/dist', {})
         self.assertEqual(t.ldflags, ['-Wl,--version-script,@S/x/v.ver'])
-        with self.assertRaises(meson.MesonError):
-            meson._link(t, {'name': 'v'},
-                        ['-Wl,--version-script,/b/gen.ver'],
-                        '/b', '/s/dist', {})
+        # Relative to the build directory, as meson writes them.
+        meson._link(t, {'name': 'v'},
+                    ['-Wl,--version-script', '../s/dist/x/v.ver'],
+                    '/b', '/s/dist', {})
+        self.assertEqual(t.ldflags, ['-Wl,--version-script,@S/x/v.ver'])
+        # A file not of the sources (generated, in the sysroot), in
+        # either form, or no file at all: refused, never dropped.
+        for args in (['-Wl,--version-script,/b/gen.ver'],
+                     ['-Wl,--version-script', '/b/gen.ver'],
+                     ['-Wl,--version-script', 'gen.ver'],
+                     ['-Wl,--dynamic-list', '/sysroot/usr/lib/x.list'],
+                     ['-Wl,--version-script']):
+            with self.assertRaises(meson.MesonError, msg=args):
+                meson._link(t, {'name': 'v'}, args, '/b', '/s/dist', {},
+                            sysroot='/sysroot')
 
     def test_macro_file(self):
         self.assertEqual(

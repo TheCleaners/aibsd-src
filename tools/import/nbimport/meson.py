@@ -566,10 +566,27 @@ def _sysroot_arg(a, sysroot):
 _LINKFILEOPTS = ('-Wl,--version-script', '-Wl,--dynamic-list')
 
 
+def _linkfile(j, opt, f, builddir, srcroot):
+    """opt (ending in ',' or '=') with its file f, a file of the sources
+    (as @S/...); a file anywhere else is refused, not dropped."""
+    p = os.path.normpath(os.path.join(builddir, f))
+    if not _under(p, srcroot):
+        raise MesonError('%s: %s names %s, not a file of the sources'
+                         % (j['name'], opt.rstrip(',='), f))
+    return opt + '@S/' + os.path.relpath(p, srcroot)
+
+
 def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
     libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
     inwhole, fileopt = False, None
     for a in largs:
+        # The file of a link option given as two arguments
+        # (-Wl,--version-script <file>), before anything else reads it.
+        if fileopt:
+            ldflags.append(_linkfile(j, fileopt + ',', a, builddir,
+                                     srcroot))
+            fileopt = None
+            continue
         # Archives linked whole (meson's link_whole): libGL is only
         # these.
         if a in ('-Wl,--whole-archive', '-Wl,--no-whole-archive'):
@@ -619,20 +636,17 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
         if a in _LINKFILEOPTS:
             fileopt = a
             continue
-        if fileopt:
-            opt, f, fileopt = fileopt + ',', a, None
-        else:
-            m = re.match(r'(-Wl,--(?:version-script|dynamic-list)[,=])(.*)$',
-                         a)
-            opt, f = m.groups() if m else (None, None)
-        if opt and _under(os.path.normpath(f), srcroot):
-            ldflags.append(opt + '@S/' + os.path.relpath(
-                os.path.normpath(f), srcroot))
+        m = re.match(r'(-Wl,--(?:version-script|dynamic-list)[,=])(.*)$', a)
+        if m:
+            ldflags.append(_linkfile(j, m.group(1), m.group(2), builddir,
+                                     srcroot))
             continue
         if builddir in a or srcroot in a:
             raise MesonError('%s: link argument %s names the trees'
                              % (j['name'], a))
         ldflags.append(a)
+    if fileopt:
+        raise MesonError('%s: %s without its file' % (j['name'], fileopt))
 
     def squeeze(xs):
         return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
