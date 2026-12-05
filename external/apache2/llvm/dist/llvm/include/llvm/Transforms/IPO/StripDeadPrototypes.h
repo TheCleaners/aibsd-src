@@ -16,16 +16,18 @@
 #ifndef LLVM_TRANSFORMS_IPO_STRIPDEADPROTOTYPES_H
 #define LLVM_TRANSFORMS_IPO_STRIPDEADPROTOTYPES_H
 
-#include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/Support/Compiler.h"
 
 namespace llvm {
 
-/// Pass to remove unused function declarations.
-struct StripDeadPrototypesPass : PassInfoMixin<StripDeadPrototypesPass> {
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
-};
+class Module;
 
+/// Pass to remove unused function declarations.
+struct StripDeadPrototypesPass
+    : OptionalPassInfoMixin<StripDeadPrototypesPass> {
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
 }
 
 #endif // LLVM_TRANSFORMS_IPO_STRIPDEADPROTOTYPES_H

@@ -391,13 +391,6 @@ is in ``bool DeclContext::classof(const Decl *)``, which asks the question
 It answers this with a simple switch over the set of ``Decl`` "kinds", and
 returning true for ones that are known to be ``DeclContext``'s.
 
-.. TODO::
-
-   Touch on some of the more advanced features, like ``isa_impl`` and
-   ``simplify_type``. However, those two need reference documentation in
-   the form of doxygen comments as well. We need the doxygen so that we can
-   say "for full details, see https://llvm.org/doxygen/..."
-
 Rules of Thumb
 ==============
 
@@ -467,3 +460,145 @@ E.g.
    char Shape::ID = 0;
    char Square::ID = 0;
    char Circle::ID = 0;
+
+Advanced Use Cases
+==================
+
+The underlying implementation of isa/cast/dyn_cast is all controlled through a
+struct called ``CastInfo``. ``CastInfo`` provides 4 methods, ``isPossible``,
+``doCast``, ``castFailed``, and ``doCastIfPossible``. These are for ``isa``,
+``cast``, and ``dyn_cast``, in order. You can control the way your cast is
+performed by creating a specialization of the ``CastInfo`` struct (to your
+desired types) that provides the same static methods as the base ``CastInfo``
+struct.
+
+This can be a lot of boilerplate, so we also have what we call Cast Traits.
+These are structs that provide one or more of the above methods so you can
+factor out common casting patterns in your project. We provide a few in the
+header file ready to be used, and we'll show a few examples motivating their
+usage. These examples are not exhaustive, and adding new cast traits is easy
+so users should feel free to add them to their project, or contribute them if
+they're particularly useful!
+
+Enabling isa/cast/dyn_cast for Handle Types by Specializing ``simplify_type``
+--------------------------------------------------------------------------------
+
+It is common to require pointer handle types like smart pointers or iterators. Yet, since the
+``classof`` method is only implemented for the underlying types, developers must manually unwrap
+them into raw pointers prior to invoking ``isa``, ``cast``, or ``dyn_cast``.
+
+To avoid this boilerplate, you can specialize the ``simplify_type`` template for your handle type.
+For example, if you have an iterator class for ``Shape`` called ``ShapeIterator``, you can specialize
+``simplify_type`` like so:
+
+.. code-block:: c++
+
+    class ShapeIterator {
+    public:
+      ShapeIterator(Shape *ptr) : ptr(ptr) {}
+      Shape *get() const { return ptr; }
+    private:
+      Shape *ptr;
+    };
+
+    template <>
+    struct simplify_type<ShapeIterator> {
+      using SimpleType = Shape *;
+      static SimpleType getSimplifiedValue(const ShapeIterator &I) {
+        return I.get();
+      }
+    };
+
+By doing this, you can now use ``isa``, ``cast``, and ``dyn_cast`` directly on ``ShapeIterator`` objects
+without having to manually call ``get()`` on them. For example:
+
+.. code-block:: c++
+
+    ShapeIterator it = ...;
+    /* if (Square *S = dyn_cast<Square>(it.get())) */
+    if (Square *S = dyn_cast<Square>(it)) {
+      /* do something with S ... */
+    }
+
+Value to value casting
+----------------------
+In this case, we have a struct that is what we call 'nullable' - i.e. it is
+constructible from ``nullptr`` and that results in a value you can tell is
+invalid.
+
+.. code-block:: c++
+
+  class SomeValue {
+  public:
+    SomeValue(void *ptr) : ptr(ptr) {}
+    void *getPointer() const { return ptr; }
+    bool isValid() const { return ptr != nullptr; }
+  private:
+    void *ptr;
+  };
+
+Given something like this, we want to pass this object around by value, and we
+would like to cast from objects of this type to some other set of objects. For
+now, we assume that the types we want to cast *to* all provide ``classof``. So
+we can use some provided cast traits like so:
+
+.. code-block:: c++
+
+  template <typename T>
+  struct CastInfo<T, SomeValue>
+    : CastIsPossible<T, SomeValue>, NullableValueCastFailed<T>,
+      DefaultDoCastIfPossible<T, SomeValue, CastInfo<T, SomeValue>> {
+    static T doCast(SomeValue v) {
+      return T(v.getPointer());
+    }
+  };
+
+Pointer to value casting
+------------------------
+Now given the value above ``SomeValue``, maybe we'd like to be able to cast to
+that type from a char pointer type. So what we would do in that case is:
+
+.. code-block:: c++
+
+  template <typename T>
+  struct CastInfo<SomeValue, T *>
+    : NullableValueCastFailed<SomeValue>,
+      DefaultDoCastIfPossible<SomeValue, T *, CastInfo<SomeValue, T *>> {
+    static bool isPossible(const T *t) {
+      return std::is_same<T, char>::value;
+    }
+    static SomeValue doCast(const T *t) {
+      return SomeValue((void *)t);
+    }
+  };
+
+This would enable us to cast from a ``char *`` to a SomeValue, if we wanted to.
+
+Optional value casting
+----------------------
+When your types are not constructible from ``nullptr`` or there isn't a simple
+way to tell when an object is invalid, you may want to use ``std::optional``.
+In those cases, you probably want something like this:
+
+.. code-block:: c++
+
+  template <typename T>
+  struct CastInfo<T, SomeValue> : OptionalValueCast<T, SomeValue> {};
+
+That cast trait requires that ``T`` is constructible from ``const SomeValue &``
+but it enables casting like so:
+
+.. code-block:: c++
+
+  SomeValue someVal = ...;
+  std::optional<AnotherValue> valOr = dyn_cast<AnotherValue>(someVal);
+
+With the ``_if_present`` variants, you can even do optional chaining like this:
+
+.. code-block:: c++
+
+  std::optional<SomeValue> someVal = ...;
+  std::optional<AnotherValue> valOr = dyn_cast_if_present<AnotherValue>(someVal);
+
+and ``valOr`` will be ``std::nullopt`` if either ``someVal`` cannot be converted *or*
+if ``someVal`` was also ``std::nullopt``.

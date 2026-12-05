@@ -6,12 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/DebugInfo/GSYM/InlineInfo.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/DebugInfo/GSYM/FileEntry.h"
 #include "llvm/DebugInfo/GSYM/FileWriter.h"
+#include "llvm/DebugInfo/GSYM/GsymDataExtractor.h"
 #include "llvm/DebugInfo/GSYM/GsymReader.h"
-#include "llvm/DebugInfo/GSYM/InlineInfo.h"
-#include "llvm/Support/DataExtractor.h"
-#include <algorithm>
+#include "llvm/Support/InterleavedRange.h"
 #include <inttypes.h>
 
 using namespace llvm;
@@ -21,14 +22,7 @@ using namespace gsym;
 raw_ostream &llvm::gsym::operator<<(raw_ostream &OS, const InlineInfo &II) {
   if (!II.isValid())
     return OS;
-  bool First = true;
-  for (auto Range : II.Ranges) {
-    if (First)
-      First = false;
-    else
-      OS << ' ';
-    OS << Range;
-  }
+  OS << interleaved(II.Ranges, " ");
   OS << " Name = " << HEX32(II.Name) << ", CallFile = " << II.CallFile
      << ", CallLine = " << II.CallFile << '\n';
   for (const auto &Child : II.Children)
@@ -53,11 +47,12 @@ static bool getInlineStackHelper(const InlineInfo &II, uint64_t Addr,
   return false;
 }
 
-llvm::Optional<InlineInfo::InlineArray> InlineInfo::getInlineStack(uint64_t Addr) const {
+std::optional<InlineInfo::InlineArray>
+InlineInfo::getInlineStack(uint64_t Addr) const {
   InlineArray Result;
   if (getInlineStackHelper(*this, Addr, Result))
     return Result;
-  return llvm::None;
+  return std::nullopt;
 }
 
 /// Skip an InlineInfo object in the specified data at the specified offset.
@@ -73,13 +68,14 @@ llvm::Optional<InlineInfo::InlineArray> InlineInfo::getInlineStack(uint64_t Addr
 ///
 /// \param SkippedRanges If true, address ranges have already been skipped.
 
-static bool skip(DataExtractor &Data, uint64_t &Offset, bool SkippedRanges) {
+static bool skip(GsymDataExtractor &Data, uint64_t &Offset,
+                 bool SkippedRanges) {
   if (!SkippedRanges) {
-    if (AddressRanges::skip(Data, Offset) == 0)
+    if (skipRanges(Data, Offset) == 0)
       return false;
   }
   bool HasChildren = Data.getU8(&Offset) != 0;
-  Data.getU32(&Offset); // Skip Inline.Name.
+  Data.getStringOffset(&Offset); // Skip Inline.Name.
   Data.getULEB128(&Offset); // Skip Inline.CallFile.
   Data.getULEB128(&Offset); // Skip Inline.CallLine.
   if (HasChildren) {
@@ -105,11 +101,11 @@ static bool skip(DataExtractor &Data, uint64_t &Offset, bool SkippedRanges) {
 /// \param BaseAddr The address that the relative address range offsets are
 ///                 relative to.
 
-static bool lookup(const GsymReader &GR, DataExtractor &Data, uint64_t &Offset,
-                   uint64_t BaseAddr, uint64_t Addr, SourceLocations &SrcLocs,
-                   llvm::Error &Err) {
+static bool lookup(const GsymReader &GR, GsymDataExtractor &Data,
+                   uint64_t &Offset, uint64_t BaseAddr, uint64_t Addr,
+                   SourceLocations &SrcLocs, llvm::Error &Err) {
   InlineInfo Inline;
-  Inline.Ranges.decode(Data, BaseAddr, Offset);
+  decodeRanges(Inline.Ranges, Data, BaseAddr, Offset);
   if (Inline.Ranges.empty())
     return true;
   // Check if the address is contained within the inline information, and if
@@ -122,19 +118,19 @@ static bool lookup(const GsymReader &GR, DataExtractor &Data, uint64_t &Offset,
   // The address range is contained within this InlineInfo, add the source
   // location for this InlineInfo and any children that contain the address.
   bool HasChildren = Data.getU8(&Offset) != 0;
-  Inline.Name = Data.getU32(&Offset);
+  Inline.Name = Data.getStringOffset(&Offset);
   Inline.CallFile = (uint32_t)Data.getULEB128(&Offset);
   Inline.CallLine = (uint32_t)Data.getULEB128(&Offset);
   if (HasChildren) {
     // Child address ranges are encoded relative to the first address in the
     // parent InlineInfo object.
-    const auto ChildBaseAddr = Inline.Ranges[0].Start;
+    const auto ChildBaseAddr = Inline.Ranges[0].start();
     bool Done = false;
     while (!Done)
       Done = lookup(GR, Data, Offset, ChildBaseAddr, Addr, SrcLocs, Err);
   }
 
-  Optional<FileEntry> CallFile = GR.getFile(Inline.CallFile);
+  std::optional<FileEntry> CallFile = GR.getFile(Inline.CallFile);
   if (!CallFile) {
     Err = createStringError(std::errc::invalid_argument,
                             "failed to extract file[%" PRIu32 "]",
@@ -150,13 +146,13 @@ static bool lookup(const GsymReader &GR, DataExtractor &Data, uint64_t &Offset,
     SrcLoc.Base = GR.getString(CallFile->Base);
     SrcLoc.Line = Inline.CallLine;
     SrcLocs.back().Name = GR.getString(Inline.Name);
-    SrcLocs.back().Offset = Addr - Inline.Ranges[0].Start;
+    SrcLocs.back().Offset = Addr - Inline.Ranges[0].start();
     SrcLocs.push_back(SrcLoc);
   }
   return true;
 }
 
-llvm::Error InlineInfo::lookup(const GsymReader &GR, DataExtractor &Data,
+llvm::Error InlineInfo::lookup(const GsymReader &GR, GsymDataExtractor &Data,
                                uint64_t BaseAddr, uint64_t Addr,
                                SourceLocations &SrcLocs) {
   // Call our recursive helper function starting at offset zero.
@@ -176,13 +172,13 @@ llvm::Error InlineInfo::lookup(const GsymReader &GR, DataExtractor &Data,
 /// \param BaseAddr The base address to use when decoding address ranges.
 /// \returns An InlineInfo or an error describing the issue that was
 /// encountered during decoding.
-static llvm::Expected<InlineInfo> decode(DataExtractor &Data, uint64_t &Offset,
-                                         uint64_t BaseAddr) {
+static llvm::Expected<InlineInfo> decode(GsymDataExtractor &Data,
+                                         uint64_t &Offset, uint64_t BaseAddr) {
   InlineInfo Inline;
   if (!Data.isValidOffset(Offset))
     return createStringError(std::errc::io_error,
         "0x%8.8" PRIx64 ": missing InlineInfo address ranges data", Offset);
-  Inline.Ranges.decode(Data, BaseAddr, Offset);
+  decodeRanges(Inline.Ranges, Data, BaseAddr, Offset);
   if (Inline.Ranges.empty())
     return Inline;
   if (!Data.isValidOffsetForDataOfSize(Offset, 1))
@@ -190,10 +186,11 @@ static llvm::Expected<InlineInfo> decode(DataExtractor &Data, uint64_t &Offset,
         "0x%8.8" PRIx64 ": missing InlineInfo uint8_t indicating children",
         Offset);
   bool HasChildren = Data.getU8(&Offset) != 0;
-  if (!Data.isValidOffsetForDataOfSize(Offset, 4))
+  if (!Data.isValidOffsetForDataOfSize(Offset, Data.getStringOffsetSize()))
     return createStringError(std::errc::io_error,
-        "0x%8.8" PRIx64 ": missing InlineInfo uint32_t for name", Offset);
-  Inline.Name = Data.getU32(&Offset);
+                             "0x%8.8" PRIx64 ": missing InlineInfo name",
+                             Offset);
+  Inline.Name = Data.getStringOffset(&Offset);
   if (!Data.isValidOffset(Offset))
     return createStringError(std::errc::io_error,
         "0x%8.8" PRIx64 ": missing ULEB128 for InlineInfo call file", Offset);
@@ -205,7 +202,7 @@ static llvm::Expected<InlineInfo> decode(DataExtractor &Data, uint64_t &Offset,
   if (HasChildren) {
     // Child address ranges are encoded relative to the first address in the
     // parent InlineInfo object.
-    const auto ChildBaseAddr = Inline.Ranges[0].Start;
+    const auto ChildBaseAddr = Inline.Ranges[0].start();
     while (true) {
       llvm::Expected<InlineInfo> Child = decode(Data, Offset, ChildBaseAddr);
       if (!Child)
@@ -219,7 +216,7 @@ static llvm::Expected<InlineInfo> decode(DataExtractor &Data, uint64_t &Offset,
   return Inline;
 }
 
-llvm::Expected<InlineInfo> InlineInfo::decode(DataExtractor &Data,
+llvm::Expected<InlineInfo> InlineInfo::decode(GsymDataExtractor &Data,
                                               uint64_t BaseAddr) {
   uint64_t Offset = 0;
   return ::decode(Data, Offset, BaseAddr);
@@ -232,17 +229,17 @@ llvm::Error InlineInfo::encode(FileWriter &O, uint64_t BaseAddr) const {
   if (!isValid())
     return createStringError(std::errc::invalid_argument,
                              "attempted to encode invalid InlineInfo object");
-  Ranges.encode(O, BaseAddr);
+  encodeRanges(Ranges, O, BaseAddr);
   bool HasChildren = !Children.empty();
   O.writeU8(HasChildren);
-  O.writeU32(Name);
+  O.writeStringOffset(Name);
   O.writeULEB(CallFile);
   O.writeULEB(CallLine);
   if (HasChildren) {
     // Child address ranges are encoded as relative to the first
     // address in the Ranges for this object. This keeps the offsets
     // small and allows for efficient encoding using ULEB offsets.
-    const uint64_t ChildBaseAddr = Ranges[0].Start;
+    const uint64_t ChildBaseAddr = Ranges[0].start();
     for (const auto &Child : Children) {
       // Make sure all child address ranges are contained in the parent address
       // ranges.
@@ -262,4 +259,15 @@ llvm::Error InlineInfo::encode(FileWriter &O, uint64_t BaseAddr) const {
     O.writeULEB(0);
   }
   return Error::success();
+}
+
+static uint64_t GetTotalNumChildren(const InlineInfo &II) {
+  uint64_t NumChildren = II.Children.size();
+  for (const auto &Child : II.Children)
+    NumChildren += GetTotalNumChildren(Child);
+  return NumChildren;
+}
+
+bool InlineInfo::operator<(const InlineInfo &RHS) const {
+  return GetTotalNumChildren(*this) < GetTotalNumChildren(RHS);
 }

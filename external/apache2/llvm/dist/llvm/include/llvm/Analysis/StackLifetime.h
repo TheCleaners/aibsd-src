@@ -14,10 +14,8 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/raw_ostream.h"
-#include <cassert>
 #include <utility>
 
 namespace llvm {
@@ -26,6 +24,7 @@ class AllocaInst;
 class BasicBlock;
 class Function;
 class Instruction;
+class IntrinsicInst;
 
 /// Compute live ranges of allocas.
 /// Live ranges are represented as sets of "interesting" instructions, which are
@@ -122,8 +121,6 @@ private:
   DenseMap<const BasicBlock *, SmallVector<std::pair<unsigned, Marker>, 4>>
       BBMarkers;
 
-  bool HasUnknownLifetimeStartOrEnd = false;
-
   void dumpAllocas() const;
   void dumpBlockLiveness() const;
   void dumpLiveRanges() const;
@@ -133,10 +130,11 @@ private:
   void calculateLiveIntervals();
 
 public:
-  StackLifetime(const Function &F, ArrayRef<const AllocaInst *> Allocas,
-                LivenessType Type);
+  LLVM_ABI StackLifetime(const Function &F,
+                         ArrayRef<const AllocaInst *> Allocas,
+                         LivenessType Type);
 
-  void run();
+  LLVM_ABI void run();
 
   iterator_range<
       filter_iterator<ArrayRef<const IntrinsicInst *>::const_iterator,
@@ -150,13 +148,13 @@ public:
   /// Returns a set of "interesting" instructions where the given alloca is
   /// live. Not all instructions in a function are interesting: we pick a set
   /// that is large enough for LiveRange::Overlaps to be correct.
-  const LiveRange &getLiveRange(const AllocaInst *AI) const;
+  LLVM_ABI const LiveRange &getLiveRange(const AllocaInst *AI) const;
 
   /// Returns true if instruction is reachable from entry.
-  bool isReachable(const Instruction *I) const;
+  LLVM_ABI bool isReachable(const Instruction *I) const;
 
   /// Returns true if the alloca is alive after the instruction.
-  bool isAliveAfter(const AllocaInst *AI, const Instruction *I) const;
+  LLVM_ABI bool isAliveAfter(const AllocaInst *AI, const Instruction *I) const;
 
   /// Returns a live range that represents an alloca that is live throughout the
   /// entire function.
@@ -164,7 +162,7 @@ public:
     return LiveRange(Instructions.size(), true);
   }
 
-  void print(raw_ostream &O);
+  LLVM_ABI void print(raw_ostream &O);
 };
 
 static inline raw_ostream &operator<<(raw_ostream &OS, const BitVector &V) {
@@ -183,14 +181,18 @@ inline raw_ostream &operator<<(raw_ostream &OS,
 
 /// Printer pass for testing.
 class StackLifetimePrinterPass
-    : public PassInfoMixin<StackLifetimePrinterPass> {
+    : public RequiredPassInfoMixin<StackLifetimePrinterPass> {
   StackLifetime::LivenessType Type;
   raw_ostream &OS;
 
 public:
   StackLifetimePrinterPass(raw_ostream &OS, StackLifetime::LivenessType Type)
       : Type(Type), OS(OS) {}
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 };
 
 } // end namespace llvm

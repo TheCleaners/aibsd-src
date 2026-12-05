@@ -12,13 +12,17 @@
 #ifndef LLVM_TRANSFORMS_INSTRUMENTATION_CGPROFILE_H
 #define LLVM_TRANSFORMS_INSTRUMENTATION_CGPROFILE_H
 
-#include "llvm/ADT/MapVector.h"
 #include "llvm/IR/PassManager.h"
 
 namespace llvm {
-class CGProfilePass : public PassInfoMixin<CGProfilePass> {
+class Module;
+class CGProfilePass : public OptionalPassInfoMixin<CGProfilePass> {
 public:
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+  CGProfilePass(bool InLTO) : InLTO(InLTO) {}
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+
+private:
+  bool InLTO = false;
 };
 } // end namespace llvm
 

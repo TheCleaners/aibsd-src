@@ -6,13 +6,16 @@ set(LLVM_LINK_COMPONENTS
   BitReader
   CodeGen
   Core
+  DTLTO
   Linker
   LTO
   MC
   Object
   Passes
+  Plugins
   Support
   Target
+  TargetParser
   )
 
 add_llvm_tool(llvm-lto2

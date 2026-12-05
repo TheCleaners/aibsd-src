@@ -21,11 +21,10 @@
 
 namespace llvm {
 
-class Function;
+class Module;
 
-struct CoroEarlyPass : PassInfoMixin<CoroEarlyPass> {
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
-  static bool isRequired() { return true; }
+struct CoroEarlyPass : RequiredPassInfoMixin<CoroEarlyPass> {
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
 };
 } // end namespace llvm
 

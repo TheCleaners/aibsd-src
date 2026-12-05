@@ -14,37 +14,24 @@
 #define LLVM_ANALYSIS_MEMORYDEPENDENCEANALYSIS_H
 
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/Optional.h"
 #include "llvm/ADT/PointerEmbeddedInt.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PointerSumType.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/MemoryLocation.h"
-#include "llvm/IR/BasicBlock.h"
-#include "llvm/IR/Metadata.h"
+#include "llvm/Analysis/PHITransAddr.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/PredIteratorCache.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/ErrorHandling.h"
-#include <cassert>
-#include <cstdint>
-#include <utility>
-#include <vector>
+#include <optional>
 
 namespace llvm {
 
-class AAResults;
 class AssumptionCache;
-class BatchAAResults;
 class DominatorTree;
-class Function;
-class Instruction;
-class LoadInst;
 class PHITransAddr;
-class TargetLibraryInfo;
-class PhiValues;
-class Value;
 
 /// A memory dependence query can return one of three different answers.
 class MemDepResult {
@@ -90,6 +77,11 @@ class MemDepResult {
     ///      calls or memory use intrinsics with identical callees and no
     ///      intervening clobbers.  No validation is done that the operands to
     ///      the calls are the same.
+    ///   4. For loads and stores, this could be a select instruction that
+    ///      defines pointer to this memory location. In this case, users can
+    ///      find non-clobbered Defs for both select values that are reaching
+    //       the desired memory location (there is still a guarantee that there
+    //       are no clobbers between analyzed memory location and select).
     Def,
 
     /// This marker indicates that the query has no known dependency in the
@@ -111,6 +103,10 @@ class MemDepResult {
     /// This marker indicates that the query has no dependency in the specified
     /// function.
     NonFuncLocal,
+    /// This marker indicates that the query depends on a select instruction,
+    /// i.e. the address loaded is a select whose two sides each reach a
+    /// non-clobbered value (see the \p Def documentation, item 4).
+    Select,
     /// This marker indicates that the query dependency is unknown.
     Unknown
   };
@@ -143,6 +139,9 @@ public:
   static MemDepResult getNonFuncLocal() {
     return MemDepResult(ValueTy::create<Other>(NonFuncLocal));
   }
+  static MemDepResult getSelect() {
+    return MemDepResult(ValueTy::create<Other>(Select));
+  }
   static MemDepResult getUnknown() {
     return MemDepResult(ValueTy::create<Other>(Unknown));
   }
@@ -155,6 +154,9 @@ public:
   /// definition dependency.
   bool isDef() const { return Value.is<Def>(); }
 
+  /// Tests if this MemDepResult represents a valid local query (Clobber/Def).
+  bool isLocal() const { return isClobber() || isDef(); }
+
   /// Tests if this MemDepResult represents a query that is transparent to the
   /// start of the block, but where a non-local hasn't been done.
   bool isNonLocal() const {
@@ -165,6 +167,12 @@ public:
   /// start of the function.
   bool isNonFuncLocal() const {
     return Value.is<Other>() && Value.cast<Other>() == NonFuncLocal;
+  }
+
+  /// Tests if this MemDepResult represents a query that depends on a select
+  /// instruction whose two sides each reach a non-clobbered value.
+  bool isSelect() const {
+    return Value.is<Other>() && Value.cast<Other>() == Select;
   }
 
   /// Tests if this MemDepResult represents a query which cannot and/or will
@@ -213,11 +221,11 @@ class NonLocalDepEntry {
   MemDepResult Result;
 
 public:
-  NonLocalDepEntry(BasicBlock *bb, MemDepResult result)
-      : BB(bb), Result(result) {}
+  NonLocalDepEntry(BasicBlock *BB, MemDepResult Result)
+      : BB(BB), Result(Result) {}
 
   // This is used for searches.
-  NonLocalDepEntry(BasicBlock *bb) : BB(bb) {}
+  NonLocalDepEntry(BasicBlock *BB) : BB(BB) {}
 
   // BB is the sort key, it can't be changed.
   BasicBlock *getBB() const { return BB; }
@@ -235,16 +243,17 @@ public:
 /// (potentially phi translated) address that was live in the block.
 class NonLocalDepResult {
   NonLocalDepEntry Entry;
-  Value *Address;
+  SelectAddr Address;
 
 public:
-  NonLocalDepResult(BasicBlock *bb, MemDepResult result, Value *address)
-      : Entry(bb, result), Address(address) {}
+  NonLocalDepResult(BasicBlock *BB, MemDepResult Result,
+                    const SelectAddr &Address)
+      : Entry(BB, Result), Address(Address) {}
 
   // BB is the sort key, it can't be changed.
   BasicBlock *getBB() const { return Entry.getBB(); }
 
-  void setResult(const MemDepResult &R, Value *Addr) {
+  void setResult(const MemDepResult &R, const SelectAddr &Addr) {
     Entry.setResult(R);
     Address = Addr;
   }
@@ -259,7 +268,11 @@ public:
   /// a cached result and that address was deleted.
   ///
   /// The address is always null for a non-local 'call' dependence.
-  Value *getAddress() const { return Address; }
+  ///
+  /// If the result is a select dependency (\see MemDepResult::isSelect), the
+  /// returned SelectAddr instead carries the select condition and the two
+  /// translated addresses (true/false side).
+  SelectAddr getAddress() const { return Address; }
 };
 
 /// Provides a lazy, caching interface for making common memory aliasing
@@ -344,7 +357,7 @@ private:
   // A map from instructions to their non-local dependencies.
   using NonLocalDepMapType = DenseMap<Instruction *, PerInstNLInfo>;
 
-  NonLocalDepMapType NonLocalDeps;
+  NonLocalDepMapType NonLocalDepsMap;
 
   // A reverse mapping from dependencies to the dependees.  This is
   // used when removing instructions to keep the cache coherent.
@@ -355,13 +368,19 @@ private:
   // A reverse mapping from dependencies to the non-local dependees.
   ReverseDepMapType ReverseNonLocalDeps;
 
+  /// Visited map for getNonLocalPointerDependency. Stored here to reuse the
+  /// allocation. Map from block number to Value; second value is epoch to
+  /// avoid clearing the vector for each query.
+  SmallVector<std::pair<Value *, unsigned>, 0> NonLocalPointerDepVisited;
+  unsigned NonLocalPointerDepEpoch = 0;
+
   /// Current AA implementation, just a cache.
   AAResults &AA;
   AssumptionCache &AC;
   const TargetLibraryInfo &TLI;
   DominatorTree &DT;
-  PhiValues &PV;
   PredIteratorCache PredCache;
+  EarliestEscapeAnalysis EEA;
 
   unsigned DefaultBlockScanLimit;
 
@@ -372,24 +391,24 @@ private:
 public:
   MemoryDependenceResults(AAResults &AA, AssumptionCache &AC,
                           const TargetLibraryInfo &TLI, DominatorTree &DT,
-                          PhiValues &PV, unsigned DefaultBlockScanLimit)
-      : AA(AA), AC(AC), TLI(TLI), DT(DT), PV(PV),
+                          unsigned DefaultBlockScanLimit)
+      : AA(AA), AC(AC), TLI(TLI), DT(DT), EEA(DT),
         DefaultBlockScanLimit(DefaultBlockScanLimit) {}
 
   /// Handle invalidation in the new PM.
-  bool invalidate(Function &F, const PreservedAnalyses &PA,
-                  FunctionAnalysisManager::Invalidator &Inv);
+  LLVM_ABI bool invalidate(Function &F, const PreservedAnalyses &PA,
+                           FunctionAnalysisManager::Invalidator &Inv);
 
   /// Some methods limit the number of instructions they will examine.
   /// The return value of this method is the default limit that will be
   /// used if no limit is explicitly passed in.
-  unsigned getDefaultBlockScanLimit() const;
+  LLVM_ABI unsigned getDefaultBlockScanLimit() const;
 
   /// Returns the instruction on which a memory operation depends.
   ///
   /// See the class comment for more details. It is illegal to call this on
   /// non-memory instructions.
-  MemDepResult getDependency(Instruction *QueryInst);
+  LLVM_ABI MemDepResult getDependency(Instruction *QueryInst);
 
   /// Perform a full dependency query for the specified call, returning the set
   /// of blocks that the value is potentially live across.
@@ -404,7 +423,8 @@ public:
   /// invalidated on the next non-local query or when an instruction is
   /// removed.  Clients must copy this data if they want it around longer than
   /// that.
-  const NonLocalDepInfo &getNonLocalCallDependency(CallBase *QueryCall);
+  LLVM_ABI const NonLocalDepInfo &
+  getNonLocalCallDependency(CallBase *QueryCall);
 
   /// Perform a full dependency query for an access to the QueryInst's
   /// specified memory location, returning the set of instructions that either
@@ -416,12 +436,13 @@ public:
   ///
   /// This method assumes the pointer has a "NonLocal" dependency within
   /// QueryInst's parent basic block.
-  void getNonLocalPointerDependency(Instruction *QueryInst,
-                                    SmallVectorImpl<NonLocalDepResult> &Result);
+  LLVM_ABI void
+  getNonLocalPointerDependency(Instruction *QueryInst,
+                               SmallVectorImpl<NonLocalDepResult> &Result);
 
   /// Removes an instruction from the dependence analysis, updating the
   /// dependence of instructions that previously depended on it.
-  void removeInstruction(Instruction *InstToRemove);
+  LLVM_ABI void removeInstruction(Instruction *InstToRemove);
 
   /// Invalidates cached information about the specified pointer, because it
   /// may be too conservative in memdep.
@@ -430,13 +451,13 @@ public:
   /// equivalence between the pointer and some other value and replaces the
   /// other value with ptr. This can make Ptr available in more places that
   /// cached info does not necessarily keep.
-  void invalidateCachedPointerInfo(Value *Ptr);
+  LLVM_ABI void invalidateCachedPointerInfo(Value *Ptr);
 
   /// Clears the PredIteratorCache info.
   ///
   /// This needs to be done when the CFG changes, e.g., due to splitting
   /// critical edges.
-  void invalidateCachedPredecessors();
+  LLVM_ABI void invalidateCachedPredecessors();
 
   /// Returns the instruction on which a memory location depends.
   ///
@@ -451,24 +472,20 @@ public:
   /// in, the limit will default to the value of -memdep-block-scan-limit.
   ///
   /// Note that this is an uncached query, and thus may be inefficient.
-  MemDepResult getPointerDependencyFrom(const MemoryLocation &Loc, bool isLoad,
-                                        BasicBlock::iterator ScanIt,
-                                        BasicBlock *BB,
-                                        Instruction *QueryInst = nullptr,
-                                        unsigned *Limit = nullptr);
+  LLVM_ABI MemDepResult getPointerDependencyFrom(
+      const MemoryLocation &Loc, bool isLoad, BasicBlock::iterator ScanIt,
+      BasicBlock *BB, Instruction *QueryInst = nullptr,
+      unsigned *Limit = nullptr);
 
-  MemDepResult getPointerDependencyFrom(const MemoryLocation &Loc, bool isLoad,
-                                        BasicBlock::iterator ScanIt,
-                                        BasicBlock *BB,
-                                        Instruction *QueryInst,
-                                        unsigned *Limit,
-                                        BatchAAResults &BatchAA);
+  LLVM_ABI MemDepResult getPointerDependencyFrom(
+      const MemoryLocation &Loc, bool isLoad, BasicBlock::iterator ScanIt,
+      BasicBlock *BB, Instruction *QueryInst, unsigned *Limit,
+      BatchAAResults &BatchAA);
 
-  MemDepResult
-  getSimplePointerDependencyFrom(const MemoryLocation &MemLoc, bool isLoad,
-                                 BasicBlock::iterator ScanIt, BasicBlock *BB,
-                                 Instruction *QueryInst, unsigned *Limit,
-                                 BatchAAResults &BatchAA);
+  LLVM_ABI MemDepResult getSimplePointerDependencyFrom(
+      const MemoryLocation &MemLoc, bool isLoad, BasicBlock::iterator ScanIt,
+      BasicBlock *BB, Instruction *QueryInst, unsigned *Limit,
+      BatchAAResults &BatchAA);
 
   /// This analysis looks for other loads and stores with invariant.group
   /// metadata and the same pointer operand. Returns Unknown if it does not
@@ -476,38 +493,41 @@ public:
   /// store the same value and NonLocal which indicate that non-local Def was
   /// found, which can be retrieved by calling getNonLocalPointerDependency
   /// with the same queried instruction.
-  MemDepResult getInvariantGroupPointerDependency(LoadInst *LI, BasicBlock *BB);
+  LLVM_ABI MemDepResult getInvariantGroupPointerDependency(LoadInst *LI,
+                                                           BasicBlock *BB);
 
   /// Release memory in caches.
-  void releaseMemory();
+  LLVM_ABI void releaseMemory();
 
   /// Return the clobber offset to dependent instruction.
-  Optional<int32_t> getClobberOffset(LoadInst *DepInst) const {
+  std::optional<int32_t> getClobberOffset(LoadInst *DepInst) const {
     const auto Off = ClobberOffsets.find(DepInst);
     if (Off != ClobberOffsets.end())
       return Off->getSecond();
-    return None;
+    return std::nullopt;
   }
 
 private:
   MemDepResult getCallDependencyFrom(CallBase *Call, bool isReadOnlyCall,
                                      BasicBlock::iterator ScanIt,
                                      BasicBlock *BB);
+  void setNonLocalPointerDepVisited(BasicBlock *BB, Value *V);
+  bool isNonLocalPointerDepVisited(BasicBlock *BB) const;
+  Value *lookupNonLocalPointerDepVisited(BasicBlock *BB) const;
   bool getNonLocalPointerDepFromBB(Instruction *QueryInst,
                                    const PHITransAddr &Pointer,
                                    const MemoryLocation &Loc, bool isLoad,
                                    BasicBlock *BB,
                                    SmallVectorImpl<NonLocalDepResult> &Result,
-                                   DenseMap<BasicBlock *, Value *> &Visited,
                                    bool SkipFirstBlock = false,
                                    bool IsIncomplete = false);
-  MemDepResult GetNonLocalInfoForBlock(Instruction *QueryInst,
+  MemDepResult getNonLocalInfoForBlock(Instruction *QueryInst,
                                        const MemoryLocation &Loc, bool isLoad,
                                        BasicBlock *BB, NonLocalDepInfo *Cache,
                                        unsigned NumSortedEntries,
                                        BatchAAResults &BatchAA);
 
-  void RemoveCachedNonLocalPointerDependencies(ValueIsLoadPair P);
+  void removeCachedNonLocalPointerDependencies(ValueIsLoadPair P);
 
   void verifyRemoved(Instruction *Inst) const;
 };
@@ -527,16 +547,17 @@ class MemoryDependenceAnalysis
 public:
   using Result = MemoryDependenceResults;
 
-  MemoryDependenceAnalysis();
+  LLVM_ABI MemoryDependenceAnalysis();
   MemoryDependenceAnalysis(unsigned DefaultBlockScanLimit) : DefaultBlockScanLimit(DefaultBlockScanLimit) { }
 
-  MemoryDependenceResults run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI MemoryDependenceResults run(Function &F,
+                                       FunctionAnalysisManager &AM);
 };
 
 /// A wrapper analysis pass for the legacy pass manager that exposes a \c
 /// MemoryDepnedenceResults instance.
-class MemoryDependenceWrapperPass : public FunctionPass {
-  Optional<MemoryDependenceResults> MemDep;
+class LLVM_ABI MemoryDependenceWrapperPass : public FunctionPass {
+  std::optional<MemoryDependenceResults> MemDep;
 
 public:
   static char ID;
