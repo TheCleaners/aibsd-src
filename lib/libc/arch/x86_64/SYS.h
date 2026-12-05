@@ -64,16 +64,30 @@
 #define SYSCALL(x)							\
 	_SYSCALL(x,x)
 
+/*
+ * The complete stubs carry unwind information, so that a backtrace
+ * taken in a signal handler gets past the system call the signal
+ * interrupted.  They leave the stack as they find it, which is what the
+ * initial frame description says; it starts after ENTRY's profiling
+ * prologue, which also leaves the stack as it was.
+ */
+#define _PSEUDO_ENTRY(x,y)						\
+	ENTRY(x);							\
+	.cfi_startproc;							\
+	SYSTRAP(y)
+
 #define PSEUDO_NOERROR(x,y)						\
-	_SYSCALL_NOERROR(x,y);						\
+	_PSEUDO_ENTRY(x,y);						\
 	ret;								\
+	.cfi_endproc;							\
 	END(x)
 
 #define PSEUDO(x,y)							\
-	_SYSCALL_NOERROR(x,y);						\
+	_PSEUDO_ENTRY(x,y);						\
 	jc 2f;								\
 	ret;								\
 	2: _SYSCALL_ERR;						\
+	.cfi_endproc;							\
 	END(x)
 
 #define RSYSCALL_NOERROR(x)						\
