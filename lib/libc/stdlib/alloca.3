@@ -94,7 +94,10 @@ defines
 .Fn alloca
 as their built-in in every language mode, including the strict ones such as
 .Fl std=c11 ,
-where they would not take the bare name as the built-in.
+where they would not take the bare name as the built-in,
+unless the program has defined
+.Fn alloca
+itself before including the header.
 .It
 The
 .Fn alloca
