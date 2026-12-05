@@ -6,5 +6,5 @@ dridriverdir=/usr/X11R7/lib/modules/dri
 Name: dri
 Description: Direct Rendering Infrastructure
 Version: 26.3.1
-Requires.private: libdrm >=  2.4.109
+Requires.private: libdrm >=  2.4.133
 Cflags: -I${includedir}

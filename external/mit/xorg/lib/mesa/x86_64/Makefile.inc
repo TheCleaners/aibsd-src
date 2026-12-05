@@ -37,10 +37,11 @@ LIBDIR=			${X11USRLIBDIR}/gbm
 
 # The X server loads a DRI driver as <driver>_dri.so from the DRI
 # drivers directory: each is the one stub, as upstream installs them
-# (bin/install_megadrivers.py).
+# (bin/install_megadrivers.py; the names are the ones meson's install
+# plan gives it, for the gallium-drivers of import.conf).
 .if ${.CURDIR:T} == "libdril_dri"
 LIBDIR=			${X11USRLIBDIR}/modules/dri
-.for d in swrast kms_swrast
+.for d in swrast kms_swrast radeonsi r600 r300 nouveau virtio_gpu i915
 SYMLINKS+=		libdril_dri.so.${SHLIB_MAJOR} ${LIBDIR}/${d}_dri.so
 .endfor
 .endif

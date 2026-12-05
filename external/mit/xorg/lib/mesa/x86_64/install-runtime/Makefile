@@ -12,6 +12,18 @@ install-files: .PHONY realall
 .for f in 50_mesa.json
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/egl/${f} ${IMPORT_FILES_PREFIX}/share/glvnd/egl_vendor.d/${f}
 .endfor
+.for f in 00-r300-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/r300/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
+.for f in 00-r600-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/r600/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
+.for f in 00-radeonsi-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/radeonsi/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
+.for f in 00-virtio_gpu-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/virgl/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
 .for f in 00-mesa-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/util/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
