@@ -226,6 +226,10 @@ GENERIC_SRCS+= \
 	umoddi3.c
 .endif
 
+# What lib/profile/CMakeLists.txt defines for a NetBSD target.
+PROFILE_DEFS=	-DCOMPILER_RT_HAS_ATOMICS=1 -DCOMPILER_RT_HAS_FCNTL_LCK=1 \
+		-DCOMPILER_RT_HAS_FLOCK=1 -DCOMPILER_RT_HAS_UNAME=1
+
 # The profile runtime: PROFILE_SOURCES of lib/profile/CMakeLists.txt
 # (each platform file guards itself), until step 3 of the LLVM 23 plan
 # generates these lists.
@@ -252,6 +256,8 @@ GENERIC_SRCS+= \
 
 .if ${MKPROFILE} != "no"
 POBJS+= InstrProfilingRuntime.po
+CPPFLAGS.InstrProfilingRuntime.cpp+=	-I${COMPILER_RT_SRCDIR}/include \
+					${PROFILE_DEFS}
 .endif
 
 .if ${LIBC_MACHINE_ARCH} == "powerpc" || ${LIBC_MACHINE_ARCH} == "powerpc64"
@@ -343,9 +349,9 @@ COPTS.${src}+=	-Wno-missing-prototypes \
 		-Wno-uninitialized \
 		-Wno-cast-qual
 .    endif
-.    if !empty(src:M*Profiling*)
-COPTS.${src}+=	-I${COMPILER_RT_SRCDIR}/include \
-		-Wno-shadow \
+.    if ${src:M*Profiling*} != ""
+CPPFLAGS.${src}+=	-I${COMPILER_RT_SRCDIR}/include ${PROFILE_DEFS}
+COPTS.${src}+=	-Wno-shadow \
 		-Wno-stack-protector
 .    endif
 .  endif
