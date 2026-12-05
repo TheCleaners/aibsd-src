@@ -182,6 +182,19 @@ tools/libzstd for host tools), and the Makefiles link it as
 ${IMPORT_LIB.NAME}, which Makefile.inc sets along with the include
 directory of its headers.
 
+An import's [cmake.NAME] tables (nbimport/config.py) record the
+configuration, so that vendor cmake -c NAME PROJECT BUILDDIR redoes it:
+configures (for a NetBSD target, with the toolchain file
+tools/import/netbsd.cmake, which reads the target from the
+environment), builds and writes the output directory.  An upstream
+directory beside the dist's that another import holds (compiler-rt
+needs LLVM's CMake modules from llvm/) is named in monorepo; vendor
+links the two in the build directory.  A target whose sources a NetBSD
+library compiles into itself (compiler-rt's builtins, into libc) is
+written as a fragment, one file of PREFIX_ variables: its sources, the
+search directories, the flag sets (bsdmk.fragment).  The library
+includes it and takes what it needs, saying why it leaves the rest.
+
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares
 ninja's side with the CMake reader (nbimport/ninjagraph.py) and

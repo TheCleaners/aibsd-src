@@ -335,6 +335,33 @@ class EmitterTest(unittest.TestCase):
         self.assertEqual(list(order), ['.c'])
         self.assertLess(order['.c'].index('b/x86_64'), order['.c'].index('b'))
 
+    def test_fragment(self):
+        self.tree('b/floatdidf.c', 'b/absvdi2.c', 'b/x86_64/floatdidf.c',
+                  'b/x86_64/floatundidf.S')
+        t = self.lib('b/absvdi2.c', 'b/x86_64/floatdidf.c')
+        t.sources.append(Source('b/x86_64/floatundidf.S', 'floatundidf.S',
+                                lang='ASM', group='ASM'))
+        t.sources[0].flags = ['-DONE', '-O1']
+        t.langflags = {'C': ['-DHIDE', '-O3'], 'ASM': ['-DHIDE']}
+        text = bsdmk.fragment(t, 'gen', self.tmp, 'BI')
+        self.assertIn('BI_PATH.S=\tb/x86_64\n', text)
+        self.assertIn('BI_PATH.c=\tb/x86_64 b\n', text)
+        self.assertIn('BI_SRCS+=\tabsvdi2.c\nBI_SRCS+=\tfloatdidf.c\n'
+                      'BI_SRCS+=\tfloatundidf.S\n', text)
+        self.assertIn('BI_C_CPPFLAGS=\t-DHIDE\nBI_C_COPTS=\t-O3\n', text)
+        self.assertIn('BI_SET.floatundidf.S=\tASM\n', text)
+        self.assertIn('BI_CPPFLAGS.absvdi2.c=\t-DONE\n'
+                      'BI_COPTS.absvdi2.c=\t-O1\n', text)
+        self.assertNotIn('.include', text)
+
+    def test_fragment_sources_only(self):
+        self.tree('b/a.c')
+        t = self.lib('b/a.c')
+        t.built = ['gen.h']
+        t.rules = [Rule(['gen.h'], 'gen', '', [])]
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.fragment(t, 'gen', self.tmp, 'BI')
+
     def test_earlier_suffix_refused(self):
         self.tree('d/foo.S', 'd/foo.c')
         t = self.lib('d/foo.c')

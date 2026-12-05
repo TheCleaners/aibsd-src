@@ -240,15 +240,21 @@ def cmake_config(args):
                       % (args.config, ' '.join(need)), file=sys.stderr)
                 return 2
             targs = ['-DCMAKE_TOOLCHAIN_FILE=%s'
-                     % os.path.join(project.dir, c.toolchain)]
+                     % os.path.join(os.path.dirname(os.path.abspath(
+                         __file__)), c.toolchain)]
         cmake.query_dir(builddir)
+        src = srcroot
+        if c.monorepo:
+            src = _monorepo(project, srcroot, builddir, c.monorepo)
         # --debug-trycompile keeps the host checks' programs, which
         # the configuration directory runs (cmakechecks).
         subprocess.run(['cmake', '-G', 'Ninja', '-S',
-                        os.path.join(srcroot, c.source), '-B', builddir,
+                        os.path.join(src, c.source), '-B', builddir,
                         '--debug-trycompile'] + targs + c.args, check=True)
     subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
     out = os.path.join(project.dir, c.output)
+    if c.fragment:
+        return _write_fragment(c, builddir, srcroot, out)
     tmp = tempfile.mkdtemp(prefix='.vendor-', dir=project.dir)
     try:
         a = argparse.Namespace(
@@ -271,6 +277,54 @@ def cmake_config(args):
         if tmp:
             shutil.rmtree(tmp)
     print(os.path.relpath(out))
+    return 0
+
+
+def _tree_top(d):
+    """The top of the source tree holding directory D."""
+    d = os.path.abspath(d)
+    while not os.path.exists(os.path.join(d, 'build.sh')):
+        if os.path.dirname(d) == d:
+            raise SystemExit('vendor: %s is not in a NetBSD source tree' % d)
+        d = os.path.dirname(d)
+    return d
+
+
+def _monorepo(project, srcroot, builddir, monorepo):
+    """An upstream monorepo layout in BUILDDIR/.monorepo: the dist's
+    directories beside those MONOREPO names from other imports (paths
+    from the top of the tree), as symbolic links.  CMake resolves them,
+    so the sources it reports are the dist's own."""
+    top = _tree_top(project.dir)
+    mono = os.path.join(builddir, '.monorepo')
+    os.makedirs(mono)
+    for e in os.listdir(srcroot):
+        if e not in monorepo:
+            os.symlink(os.path.join(srcroot, e), os.path.join(mono, e))
+    for e, path in monorepo.items():
+        target = os.path.join(top, path)
+        if not os.path.isdir(target):
+            raise SystemExit('vendor: monorepo %s: no directory %s'
+                             % (e, target))
+        os.symlink(target, os.path.join(mono, e))
+    return mono
+
+
+def _write_fragment(c, builddir, srcroot, out):
+    """[cmake.NAME]'s fragment: its one target's sources and flags."""
+    ts = cmake.read(builddir, srcroot, targets=c.targets)
+    if len(ts) != 1:
+        print('vendor: [cmake.%s]: %d libraries for one fragment'
+              % (c.name, len(ts)), file=sys.stderr)
+        return 1
+    t, = ts.values()
+    text = bsdmk.fragment(t, 'tools/import/vendor cmake', srcroot, c.prefix)
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, c.fragment)
+    with open(path + '.tmp', 'w') as f:
+        f.write(text)
+    os.rename(path + '.tmp', path)
+    print(os.path.relpath(path))
     return 0
 
 

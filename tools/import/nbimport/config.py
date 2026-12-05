@@ -34,12 +34,24 @@
     value    = {NAME = "EXPR"}    as vendor cmake -V
     external = ["z"]              as vendor cmake -x
     includes = {NAME = "HEADER"}  as vendor cmake -I
-    toolchain = "netbsd.cmake"    a CMake toolchain file in the project
-                                  directory, for a NetBSD target; it
+    toolchain = "netbsd.cmake"    a CMake toolchain file in tools/import,
+                                  for a NetBSD target; it
                                   reads the target from the environment
                                   (NETBSD_TOOLDIR, NETBSD_SYSROOT,
                                   NETBSD_TRIPLE, NETBSD_ARCH), which
                                   vendor cmake -c requires
+    monorepo = {llvm = "external/apache2/llvm/dist/llvm"}
+                                  upstream directories beside the
+                                  dist's that another import holds,
+                                  from the top of the tree; vendor
+                                  links them with the dist's own in
+                                  the build directory and configures
+                                  there
+    fragment = "x86_64.mk"        write the one target's sources and
+    prefix   = "BUILTINS"         flags as PREFIX_ variables to this
+                                  file in output (bsdmk.fragment), for
+                                  a library that compiles them into
+                                  itself, in place of Makefiles
 """
 
 import os
@@ -68,10 +80,14 @@ class CMakeConfig:
     external: list = field(default_factory=list)
     includes: dict = field(default_factory=dict)
     toolchain: str = ''
+    monorepo: dict = field(default_factory=dict)
+    fragment: str = ''
+    prefix: str = ''
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
-               'value', 'external', 'includes', 'toolchain'}
+               'value', 'external', 'includes', 'toolchain', 'monorepo',
+               'fragment', 'prefix'}
 
 
 def _cmake_configs(conf, where):
@@ -91,6 +107,24 @@ def _cmake_configs(conf, where):
             if os.path.isabs(v) or '..' in v.split('/'):
                 raise ConfigError('%s: [cmake.%s]: bad %s %s'
                                   % (where, name, k, v))
+        for k, v in c.get('monorepo', {}).items():
+            if (os.path.isabs(v) or '..' in v.split('/')
+                    or '/' in k or k in ('', '.', '..')):
+                raise ConfigError('%s: [cmake.%s]: bad monorepo %s = %s'
+                                  % (where, name, k, v))
+        if bool(c.get('fragment')) != bool(c.get('prefix')):
+            raise ConfigError('%s: [cmake.%s]: fragment and prefix go '
+                              'together' % (where, name))
+        if c.get('fragment'):
+            f = c['fragment']
+            if '/' in f or not f.endswith('.mk') or c.get('host') \
+                    or len(c['targets']) != 1:
+                raise ConfigError('%s: [cmake.%s]: a fragment is one '
+                                  'target\'s, a NetBSD target\'s, in a '
+                                  'file NAME.mk' % (where, name))
+            if not re.fullmatch(r'[A-Z][A-Z0-9_]*', c['prefix']):
+                raise ConfigError('%s: [cmake.%s]: bad prefix %s'
+                                  % (where, name, c['prefix']))
         for a in c['args']:
             if '=/' in a or a.startswith('/') or '/home/' in a:
                 raise ConfigError('%s: [cmake.%s]: argument %s holds a path '
@@ -103,7 +137,9 @@ def _cmake_configs(conf, where):
                                 dict(c.get('value', {})),
                                 list(c.get('external', [])),
                                 dict(c.get('includes', {})),
-                                c.get('toolchain', ''))
+                                c.get('toolchain', ''),
+                                dict(c.get('monorepo', {})),
+                                c.get('fragment', ''), c.get('prefix', ''))
     return out
 
 
