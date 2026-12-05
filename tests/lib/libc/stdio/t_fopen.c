@@ -477,7 +477,7 @@ ATF_TC_BODY(fopen_symlink, tc)
 		errno = 0;
 		f = fopen(linkpath, mode[j]);
 
-		if (f == NULL && errno == EFTYPE)
+		if (f == NULL && errno == ELOOP)
 			continue;
 
 		if (f != NULL) {

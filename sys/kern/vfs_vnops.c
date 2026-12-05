@@ -311,7 +311,8 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 		goto bad;
 	}
 	if (nd.ni_vp->v_type == VLNK) {
-		error = SET_ERROR(EFTYPE);
+		/* O_NOFOLLOW and the last component is a link: POSIX says ELOOP */
+		error = SET_ERROR(ELOOP);
 		goto bad;
 	}
 
