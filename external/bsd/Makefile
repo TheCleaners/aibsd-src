@@ -34,10 +34,6 @@ SUBDIR+= lutok kyua-testers kyua-cli kyua-atf-compat
 SUBDIR+= openldap
 .endif
 
-.if (${MKLIBCXX} != "no")
-SUBDIR+= libc++
-.endif
-
 .if (${MKNSD} != "no")
 SUBDIR+= nsd
 .endif

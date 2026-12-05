@@ -21,5 +21,11 @@ IMPORT_FILES_PREFIX=	${DESTDIR}/usr
 IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}
 .if !empty(.CURDIR:T:Mgenerate-*-headers)
-install: install-files
+includes: install-files
+.endif
+
+# Built, not installed yet: libunwind replaces the unwinder libc
+# compiles in (sys/lib/libunwind) later in step 3.
+.if ${.CURDIR:T} == "libunwind"
+LIBISPRIVATE=	yes
 .endif

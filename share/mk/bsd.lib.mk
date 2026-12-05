@@ -673,7 +673,8 @@ LDADD+= -lgcc
 .if ${LIBISCXX} != "no"
 LIBCC:=	${CXX}
 . if ${MKLIBCXX} == "yes"
-LIBDPLIBS+=     c++	${.CURDIR}/../../../../../external/bsd/libc++/lib
+LIBDPLIBS+=     c++	${NETBSDSRCDIR}/external/apache2/llvm/runtimes/libc++ \
+		c++abi	${NETBSDSRCDIR}/external/apache2/llvm/runtimes/libc++abi
 . else
 LIBDPLIBS+=     stdc++	${.CURDIR}/../../../../../external/gpl3/${EXTERNAL_GCC_SUBDIR}/lib/libstdc++-v3
 . endif
