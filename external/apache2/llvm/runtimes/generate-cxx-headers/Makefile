@@ -96,7 +96,7 @@ install-files: .PHONY realall
 	mkdir -p ${IMPORT_FILES_PREFIX}/include/c++/v1/experimental
 	mkdir -p ${IMPORT_FILES_PREFIX}/include/c++/v1/experimental/__simd
 	mkdir -p ${IMPORT_FILES_PREFIX}/include/c++/v1/ext
-.for f in libcxx.imp
+.for f in __assertion_handler __config_site libcxx.imp module.modulemap
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/include/c++/v1/${f} ${IMPORT_FILES_PREFIX}/include/c++/v1/${f}
 .endfor
 .for f in __assert __bit_reference __config __hash_table __locale __log_hardening_failure __mbstate_t.h __node_handle __split_buffer __std_mbstate_t.h __tree __undef_macros __verbose_abort __verbose_trap algorithm any array atomic barrier bit bitset cassert ccomplex cctype cerrno cfenv cfloat charconv chrono cinttypes ciso646 climits clocale cmath codecvt compare complex complex.h concepts condition_variable coroutine csetjmp csignal cstdalign cstdarg cstdbool cstddef cstdint cstdio cstdlib cstring ctgmath ctime cuchar cwchar cwctype deque errno.h exception execution expected filesystem flat_map flat_set format forward_list fstream functional future initializer_list iomanip ios iosfwd iostream istream iterator latch limits list locale map math.h mdspan memory memory_resource mutex new numbers numeric optional ostream print queue random ranges ratio regex scoped_allocator semaphore set shared_mutex source_location span sstream stack stdatomic.h stddef.h stdexcept stdio.h stdlib.h stop_token streambuf string string.h string_view strstream syncstream system_error text_encoding tgmath.h thread tuple type_traits typeindex typeinfo uchar.h unordered_map unordered_set utility valarray variant vector version wchar.h wctype.h

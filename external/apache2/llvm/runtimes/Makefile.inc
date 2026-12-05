@@ -24,8 +24,8 @@ IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 includes: install-files
 .endif
 
-# Built, not installed yet: libunwind replaces the unwinder libc
-# compiles in (sys/lib/libunwind) later in step 3.
+# Built, not installed: libc compiles libunwind's sources itself
+# (lib/libc/unwind, from external/apache2/llvm/libunwind/<arch>.mk).
 .if ${.CURDIR:T} == "libunwind"
 LIBISPRIVATE=	yes
 .endif

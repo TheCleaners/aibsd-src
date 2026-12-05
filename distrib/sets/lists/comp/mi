@@ -629,6 +629,7 @@
 ./usr/include/c++/v1/__algorithm/unwrap_range.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__algorithm/upper_bound.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__assert			comp-cxx-include	libcxx
+./usr/include/c++/v1/__assertion_handler			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__atomic/aliases.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__atomic/atomic.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__atomic/atomic_flag.h			comp-cxx-include	libcxx
@@ -753,6 +754,7 @@
 ./usr/include/c++/v1/__concepts/totally_ordered.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__condition_variable/condition_variable.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__config			comp-cxx-include	libcxx
+./usr/include/c++/v1/__config_site			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__configuration/abi.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__configuration/attributes.h			comp-cxx-include	libcxx
 ./usr/include/c++/v1/__configuration/availability.h			comp-cxx-include	libcxx
@@ -2055,6 +2057,7 @@
 ./usr/include/c++/v1/mdspan			comp-cxx-include	libcxx
 ./usr/include/c++/v1/memory			comp-cxx-include	libcxx
 ./usr/include/c++/v1/memory_resource			comp-cxx-include	libcxx
+./usr/include/c++/v1/module.modulemap			comp-cxx-include	libcxx
 ./usr/include/c++/v1/mutex			comp-cxx-include	libcxx
 ./usr/include/c++/v1/new			comp-cxx-include	libcxx
 ./usr/include/c++/v1/numbers			comp-cxx-include	libcxx
