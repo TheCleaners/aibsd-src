@@ -93,6 +93,7 @@
 ./etc/X11/xinit					base-x11-root
 ./etc/X11/xserver				base-x11-root
 ./etc/X11/xsm					base-x11-root
+./etc/alternatives				base-sys-root
 ./etc/atf					base-atf-bin
 ./etc/autofs					base-sys-root
 ./etc/cgd					base-sys-root
@@ -1562,6 +1563,7 @@
 ./usr/sbin/ac					base-sysutil-bin
 ./usr/sbin/accton				base-sysutil-bin
 ./usr/sbin/acpidump				base-sysutil-bin	acpi
+./usr/sbin/alternatives				base-sysutil-bin
 ./usr/sbin/altqd				base-router-bin
 ./usr/sbin/altqstat				base-router-bin
 ./usr/sbin/amd					base-amd-bin
@@ -1996,6 +1998,7 @@
 ./usr/sbin/zdump				base-sysutil-bin
 ./usr/sbin/zic					base-sysutil-bin
 ./usr/share					base-sys-share
+./usr/share/alternatives			base-sys-share
 ./usr/share/atf					base-atf-share
 ./usr/share/atf/atf-run.hooks			base-atf-bin		share,atf,!kyua
 ./usr/share/atf/atf-run.hooks			base-obsolete		share,kyua,obsolete
@@ -6559,6 +6562,9 @@
 ./var/cron					base-cron-root
 ./var/cron/tabs					base-cron-root
 ./var/db					base-sys-root
+./var/db/alternatives				base-sys-root
+./var/db/alternatives/registry			base-sys-root
+./var/db/alternatives/state			base-sys-root
 ./var/db/dhcpcd					base-dhcpcd-root
 ./var/db/ns					base-sys-root
 ./var/db/obsolete				base-sys-root

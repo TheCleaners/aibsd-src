@@ -1,0 +1,211 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The NetBSD Foundation, Inc.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
+.\" ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+.\" TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+.\" PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
+.\" BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+.\" CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+.\" SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+.\" INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+.\" CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+.\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+.\" POSSIBILITY OF SUCH DAMAGE.
+.\"
+.Dd December 5, 2026
+.Dt ALTERNATIVES 8
+.Os
+.Sh NAME
+.Nm alternatives
+.Nd choose which installed version provides a group of programs
+.Sh SYNOPSIS
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm list
+.Op Ar group
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm show
+.Ar group
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm auto
+.Ar group
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm set
+.Ar group provider
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm register
+.Ar file
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm unregister
+.Ar group provider
+.Nm
+.Op Fl n
+.Op Fl r Ar root
+.Cm update
+.Op Ar group
+.Sh DESCRIPTION
+Several versions of a toolchain can be installed at once, each in its
+own tree, such as
+.Pa /usr/lib/llvm-23 .
+The plain names, such as
+.Pa /usr/bin/clang ,
+belong to one of them at a time.
+.Nm
+chooses which.
+.Pp
+Programs that must move together form a
+.Em group ,
+such as
+.Sy llvm
+for clang, ld.lld, llvm-ar, llvm-config and the rest of LLVM's
+programs.
+Each version installed is a
+.Em provider
+of the group, which describes itself in a provider file: its group,
+its name, a priority, and the links it makes.
+Each link goes through
+.Pa /etc/alternatives :
+.Bd -literal -offset indent
+/usr/bin/clang -> /etc/alternatives/clang
+/etc/alternatives/clang -> /usr/lib/llvm-23/bin/clang
+.Ed
+.Pp
+A group follows the provider chosen with
+.Cm set ,
+or, in
+.Cm auto
+mode (the default), the provider of the highest priority.
+A path that some provider of the group links but the one followed
+does not, or whose file is missing, has no link.
+.Nm
+never replaces a file that is not one of its links.
+.Pp
+The base system's providers are installed with it, in
+.Pa /usr/share/alternatives ,
+and the build installs the links of the default provider.
+Packages register theirs with
+.Cm register
+when installed and
+.Cm unregister
+when removed.
+.Ss Commands
+.Bl -tag -width Cm
+.It Cm list Op Ar group
+List the providers of the group, or of every group: a
+.Ql *
+for the one followed, the group, the provider and its priority.
+.It Cm show Ar group
+Show the group's mode (auto, or the provider set), the provider
+followed, and its links.
+.It Cm auto Ar group
+Follow the provider of the highest priority from now on.
+.It Cm set Ar group provider
+Follow
+.Ar provider
+from now on, whatever the priorities.
+If it is removed, the group goes back to the highest priority.
+.It Cm register Ar file
+Register the provider that
+.Ar file
+describes, and update its group.
+A provider of the base system cannot be registered over.
+.It Cm unregister Ar group provider
+Remove a registered provider, and update its group.
+.It Cm update Op Ar group
+Make the links of the group, or of every group, follow its choice
+again, as after installing sets over them.
+.El
+.Ss Options
+.Bl -tag -width Fl
+.It Fl n
+Print the changes instead of making them.
+.It Fl r Ar root
+Work on the system installed under
+.Ar root ,
+as for a destination directory.
+.El
+.Sh PROVIDER FILES
+A provider file has one item a line; empty lines and lines starting with
+.Ql #
+are ignored:
+.Bl -tag -width "link path target"
+.It Cm group Ar name
+The group.
+.It Cm provider Ar name
+The provider, which is also the file's name once installed or
+registered.
+.It Cm priority Ar number
+Its priority; the higher wins in auto mode.
+.It Cm link Ar path target
+A link from the absolute
+.Ar path
+to the absolute
+.Ar target ,
+through
+.Pa /etc/alternatives/ Ns Ar name ,
+where
+.Ar name
+is the last component of
+.Ar path ;
+the names of one provider's links differ.
+.El
+.Pp
+Group and provider names are made of letters, digits and
+.Ql \&. ,
+.Ql _ ,
+.Ql + ,
+.Ql - ,
+and do not start with a dot.
+.Sh FILES
+.Bl -tag -width "/var/db/alternatives/registry/" -compact
+.It Pa /etc/alternatives
+The links to the files of the providers followed.
+.It Pa /usr/share/alternatives/ Ns Ar group
+The base system's provider files.
+.It Pa /var/db/alternatives/registry/ Ns Ar group
+The registered provider files.
+.It Pa /var/db/alternatives/state/ Ns Ar group
+The group's choice:
+.Ql auto
+or a provider.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Use LLVM 24 from packages for
+.Pa /usr/bin/clang
+and the rest of the group:
+.Bd -literal -offset indent
+# alternatives set llvm llvm-24
+.Ed
+.Pp
+Go back to the highest priority:
+.Bd -literal -offset indent
+# alternatives auto llvm
+.Ed
+.Sh SEE ALSO
+.Xr mk.conf 5 ,
+.Xr postinstall 8

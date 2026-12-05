@@ -5,6 +5,11 @@
 # Put your custom specifications in /etc/mtree/special.local.
 # See security.conf(5) for details.
 
+./etc/alternatives
+./usr/share/alternatives
+./var/db/alternatives
+./var/db/alternatives/registry
+./var/db/alternatives/state
 /set type=dir uname=root gname=wheel mode=0755
 
 .

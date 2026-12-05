@@ -3,6 +3,7 @@
 
 TESTSDIR=       ${TESTSBASE}/usr.sbin
 
+TESTS_SUBDIRS+= alternatives
 TESTS_SUBDIRS+= certctl
 TESTS_SUBDIRS+= cpuctl
 TESTS_SUBDIRS+= dtrace

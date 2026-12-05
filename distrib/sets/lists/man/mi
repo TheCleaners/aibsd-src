@@ -2706,6 +2706,7 @@
 ./usr/share/man/cat8/alpha/makedev.0		man-obsolete		obsolete
 ./usr/share/man/cat8/alpha/mkbootimage.0	man-sysutil-catman	.cat
 ./usr/share/man/cat8/alpha/setnetbootinfo.0	man-sysutil-catman	.cat
+./usr/share/man/cat8/alternatives.0		man-sysutil-catman	.cat
 ./usr/share/man/cat8/altqd.0			man-router-catman	.cat
 ./usr/share/man/cat8/amd.0			man-amd-catman		.cat
 ./usr/share/man/cat8/amd64/MAKEDEV.0		man-obsolete		obsolete
@@ -6203,6 +6204,7 @@
 ./usr/share/man/man8/alpha/makedev.8		man-obsolete		obsolete
 ./usr/share/man/man8/alpha/mkbootimage.8	man-sysutil-man		.man
 ./usr/share/man/man8/alpha/setnetbootinfo.8	man-sysutil-man		.man
+./usr/share/man/man8/alternatives.8		man-sysutil-man		.man
 ./usr/share/man/man8/altqd.8			man-router-man		.man
 ./usr/share/man/man8/amd.8			man-amd-man		.man
 ./usr/share/man/man8/amd64/MAKEDEV.8		man-obsolete		obsolete

@@ -2641,7 +2641,7 @@ do_obsolete_stand_debug()
 # NOTE: This item is last to allow other items to move obsolete files.
 # Except for opensslcertsrehash, which only makes sense _after_ all
 # obsolete files (in particular, now-distrusted CA certificates) have
-# been removed.
+# been removed, and alternatives, which links to what remains.
 #
 
 listarchsubdirs()
@@ -2784,6 +2784,42 @@ do_opensslcertsrehash()
 		/usr/sbin/certctl rehash
 		;;
 	*)	err 3 "USAGE: do_opensslcerts fix|check"
+		;;
+	esac
+}
+
+
+#
+#	alternatives
+#
+# Extracting sets puts back the default provider's links of each group;
+# make them follow the choices recorded again (see alternatives(8)).
+# After obsolete, so that removed providers' files are gone.
+#
+
+additem alternatives "links of alternatives(8) follow the choices made"
+do_alternatives()
+{
+	local alt out
+
+	[ -n "$1" ] || err 3 "USAGE: do_alternatives fix|check"
+
+	# The script of the system being fixed, which knows its layout.
+	alt="${DEST_DIR}/usr/sbin/alternatives"
+	[ -f "$alt" ] || return 0
+
+	case $1 in
+	check)
+		out=$(sh "$alt" -n -r "${DEST_DIR}" update) || return 1
+		if [ -n "$out" ]; then
+			msg "alternatives(8) links do not follow the choices made"
+			return 1
+		fi
+		;;
+	fix)
+		sh "$alt" -r "${DEST_DIR}" update
+		;;
+	*)	err 3 "USAGE: do_alternatives fix|check"
 		;;
 	esac
 }

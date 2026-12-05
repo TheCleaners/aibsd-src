@@ -505,6 +505,7 @@
 ./usr/tests/usr.bin/xlint/xlint
 ./usr/tests/usr.bin/ztest
 ./usr/tests/usr.sbin
+./usr/tests/usr.sbin/alternatives
 ./usr/tests/usr.sbin/certctl
 ./usr/tests/usr.sbin/certctl/certs1
 ./usr/tests/usr.sbin/certctl/certs2
