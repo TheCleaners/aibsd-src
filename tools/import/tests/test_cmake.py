@@ -49,6 +49,8 @@ endforeach()
 set_target_properties(a_shared PROPERTIES VERSION 3.1 SOVERSION 3)
 set_source_files_properties(a/one.c PROPERTIES COMPILE_OPTIONS -DONE_ONLY)
 
+add_subdirectory(sub)
+
 add_executable(prog main.cc)
 target_link_libraries(prog a_static m)
 
@@ -70,6 +72,9 @@ add_dependencies(c ctab)
     'proj/c/c.c': '#include "ctab.h"\n#include <sysh.h>\n'
                   'const char *c(void) { return TABLE; }\n',
     'proj/sys/sysh.h': '#define SYSH 1\n',
+    'proj/sub/CMakeLists.txt': 'add_library(d STATIC d.c ../o/y.c)\n',
+    'proj/sub/d.c': 'int d(void) { return 4; }\n',
+    'proj/o/y.c': 'int y(void) { return 5; }\n',
     'proj/conf.h.in': '#define CONF 1\n',
     'proj/pub/pub.h': '#define PUB 1\n',
     'proj/table.def': 'seven\n',
@@ -129,7 +134,7 @@ class CMakeTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'prog'])
+        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'prog'])
 
     def test_static_shared_merged(self):
         a = self.ts['liba']
@@ -158,6 +163,11 @@ class CMakeTest(unittest.TestCase):
         self.assertEqual([s.path for s in self.ts['liba'].sources],
                          ['proj/o/x.c', 'proj/a/one.c', 'proj/a/two.c',
                           'proj/b/two.c'])
+
+    def test_source_outside_its_directory(self):
+        # CMake names its object sub/CMakeFiles/d.dir/__/o/y.c.o.
+        self.assertEqual([s.path for s in self.ts['libd'].sources],
+                         ['proj/sub/d.c', 'proj/o/y.c'])
 
     def test_pair_across_passes(self):
         # prog is read first; its pair a_static/a_shared comes in a
@@ -230,7 +240,7 @@ class CMakeTest(unittest.TestCase):
 
     def test_subdirs(self):
         self.assertEqual(bsdmk.subdirs(self.ts),
-                         'SUBDIR=\tgen .WAIT liba .WAIT gen2 prog .WAIT libc')
+                         'SUBDIR=\tlibd gen .WAIT liba .WAIT gen2 prog .WAIT libc')
 
 
 class EmitterTest(unittest.TestCase):
@@ -326,6 +336,20 @@ class RuleArgsTest(unittest.TestCase):
                            '/b/x/o.d', b, s, 'x/o'), ['--root=@S/a'])
         with self.assertRaises(cmake.CMakeError):
             f(['/usr/share/x'], '/b', None, b, s, 'o')
+
+
+class RuleArgEmitTest(unittest.TestCase):
+
+    def test_joined_markers(self):
+        t = Target('lib', 'x')
+        t.kept = ['inc/k.h']
+        f = bsdmk._rulearg
+        self.assertEqual(f('-iquote@S/proj', t), '-iquote${IMPORT_SRCDIR}/proj')
+        self.assertEqual(f('--td-dir=@S/p', t), '--td-dir=${IMPORT_SRCDIR}/p')
+        self.assertEqual(f('-I=@S/p', t), '-I=${IMPORT_SRCDIR}/p')
+        self.assertEqual(f('@B/inc/k.h', t), '${IMPORT_KEPTDIR}/inc/k.h')
+        with self.assertRaises(bsdmk.EmitError):
+            f('x@S/p', t)
 
 
 class LinkOrderTest(unittest.TestCase):

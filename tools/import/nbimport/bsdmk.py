@@ -46,6 +46,7 @@ file by its path from the source root (wrappers()).
 """
 
 import os
+import re
 
 
 class EmitError(Exception):
@@ -154,24 +155,34 @@ def _rulepath(p, t):
     if p.startswith('@S/'):
         return '${IMPORT_SRCDIR}/' + p[3:]
     if p.startswith('@B/'):
-        r = p[3:]
+        r = p[3:].rstrip('/')
         if r in t.built:
             return '${.OBJDIR}/' + r
         if r in t.kept:
             return '${IMPORT_KEPTDIR}/' + r
+        if any(f.startswith(r + '/') for f in t.built) or \
+                any(f.startswith(r + '/') for f in t.kept):
+            raise EmitError('%s: %s is a build-tree directory with made '
+                            'and kept files: no one path' % (t.name, r))
         raise EmitError('%s: a rule reads %s, neither made nor kept'
                         % (t.name, r))
     return p
 
 
 def _rulearg(a, t):
+    """A command argument: a marked path alone, or after an option
+    (-I@S/..., -iquote@S/..., --dir=@S/...)."""
     if a.startswith('-I@B/'):
         d = a[5:]
+        if d in t.built or d in t.kept:
+            return '-I' + _rulepath('@B/' + d, t)
         return '-I${.OBJDIR}/%s -I${IMPORT_KEPTDIR}/%s' % (d, d)
-    if a.startswith('-I@S/'):
-        return '-I${IMPORT_SRCDIR}/' + a[5:]
-    if a.startswith('@'):
-        return _rulepath(a, t)
+    m = re.match(r'(-[^@]*?)?(@[SB]/.*)$', a)
+    if m:
+        return (m[1] or '') + _rulepath(m[2], t)
+    if '@S/' in a or '@B/' in a:
+        raise EmitError('%s: argument %s: a marked path the emitter '
+                        'cannot place' % (t.name, a))
     return a
 
 

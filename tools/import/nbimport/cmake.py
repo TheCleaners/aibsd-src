@@ -202,8 +202,8 @@ def _rule_args(argv, cwd, depfile, builddir, srcroot, rel):
         if a.startswith('-') and nxt in deps:
             i += 2
             continue
-        if a.startswith('-') and any(a.endswith(x) and len(a) > len(x)
-                                     for x in deps):
+        if any(a.endswith(x) and re.fullmatch(r'--?[A-Za-z-]*=?',
+                                              a[:-len(x)]) for x in deps):
             i += 1
             continue
         if a in _PATHOPTS and nxt is not None:
@@ -463,14 +463,11 @@ def _link_order(srcs, j, builddir, srcroot):
             o = '/' + o
             if tag not in o or not o.endswith('/' + src.name + '.o'):
                 continue
-            # The object's path in its directory is the source's path
-            # from the target's source directory: a whole tail of it.
-            # The longest such tail wins (Common/Types.cpp is a tail of
-            # Common/GlobalISel/MatchTable/Types.cpp too).
-            a = o[o.index(tag) + len(tag):-2].split('/')
-            b = src.path.split('/')
-            if len(a) <= len(b) and b[-len(a):] == a and len(a) > best:
-                best, at = len(a), i
+            # CMake names the object by the source's path from the
+            # owning target's source directory, '..' written '__'.
+            if o[o.index(tag) + len(tag):-2] == src.objpath:
+                at = i
+                break
         if at is None:
             raise CMakeError('%s: no object for %s in the link'
                              % (j['name'], src.path))
@@ -562,6 +559,11 @@ def read(builddir, srcroot, warn=None, targets=None):
                 rel = os.path.relpath(p, srcroot)
                 src = Source(rel, os.path.basename(rel))
                 src.owner = j['name']
+                # Not part of the description: how the link names it.
+                src.objpath = '/'.join(
+                    '__' if c == '..' else c for c in os.path.relpath(
+                        p, os.path.join(projtop, j['paths']['source']))
+                    .split('/'))
                 out.append((src, groups[gi]['language'], gflags[gi]))
             elif p.endswith('.o') and s.get('isGenerated'):
                 owner = objfile_owner(p)
@@ -623,15 +625,14 @@ def read(builddir, srcroot, warn=None, targets=None):
             if f in rules:
                 r = rules[f]
             else:
-                r = _rule(builddir, srcroot, f, tools)
+                new = _rule(builddir, srcroot, f, tools)
                 same = [x for x in rules.values() if (x.tool, x.cwd, x.args)
-                        == (r.tool, r.cwd, r.args)]
+                        == (new.tool, new.cwd, new.args)]
+                r = same[0] if same else new
                 if same:
-                    r = same[0]
                     r.outputs.append(f)
                     r.inputs = list(dict.fromkeys(r.inputs + [
-                        i for i in _rule(builddir, srcroot, f, tools).inputs
-                        if i != '@B/' + r.outputs[0]]))
+                        i for i in new.inputs if i != '@B/' + r.outputs[0]]))
                 rules[f] = r
             if r not in need:
                 need.append(r)
@@ -762,8 +763,8 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
 
 
 _LINKTOO = ('-pthread', '-flto', '-fno-lto', '-fsanitize', '-fno-sanitize',
-            '-fprofile', '-fcoverage', '-fopenmp', '-fxray', '-m', '--target',
-            '-target', '-static', '-nostdlib', '-nodefaultlibs', '-stdlib',
+            '-fprofile', '-fcoverage', '-fopenmp', '-fxray', '-m32', '-m64',
+            '-mx32', '-mabi=', '--target=', '-static', '-nostdlib', '-nodefaultlibs', '-stdlib',
             '-rtlib', '--rtlib', '-unwindlib', '--unwindlib', '--sysroot',
             '-fuse-ld', '-shared-libgcc', '-static-libgcc')
 
