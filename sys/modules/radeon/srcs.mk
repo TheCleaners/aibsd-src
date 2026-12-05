@@ -4,7 +4,7 @@
 .PATH:	${S}/external/bsd/drm2/radeon/renamed
 .PATH:	${S}/external/bsd/drm2/dist/drm/radeon
 
-SRCS+=	radeon_radeon_drv.c
+SRCS+=	radeon_drv.c
 SRCS+=	radeon_device.c
 SRCS+=	radeon_asic.c
 SRCS+=	radeon_kms.c
@@ -28,7 +28,7 @@ SRCS+=	radeon_clocks.c
 SRCS+=	radeon_gem.c
 SRCS+=	radeon_ring.c
 SRCS+=	radeon_irq_kms.c
-SRCS+=	radeon_radeon_cs.c
+SRCS+=	radeon_cs.c
 SRCS+=	radeon_bios.c
 SRCS+=	radeon_benchmark.c
 SRCS+=	r100.c
@@ -109,7 +109,7 @@ SRCS+=	radeon_acpi.c
 .if ${MKDRM_GPL:Uyes} != "no"
 .endif
 
-COPTS.radeon_radeon_drv.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.radeon_drv.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_device.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_asic.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_kms.c+=	${DRM_LINUX_CWARNFLAGS}
@@ -133,7 +133,7 @@ COPTS.radeon_clocks.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_gem.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_ring.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_irq_kms.c+=	${DRM_LINUX_CWARNFLAGS}
-COPTS.radeon_radeon_cs.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.radeon_cs.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_bios.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.radeon_benchmark.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.r100.c+=	${DRM_LINUX_CWARNFLAGS}
