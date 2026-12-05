@@ -205,22 +205,32 @@ def read(builddir, srcroot, warn=None, targets=None):
                 out.append(byfile[f])
         return out
 
+    # By meson's target id: names can repeat (Mesa's glcpp is a
+    # library and a program).
     if targets is not None:
-        names = {j['name']: j for j in intro}
-        want, todo = set(), list(targets)
-        while todo:
-            n = todo.pop()
-            if n not in names:
+        ids = {j['id']: j for j in intro}
+        named = {}
+        for j in intro:
+            if j['type'] in KINDS:
+                named.setdefault(j['name'], []).append(j['id'])
+        want, todo = set(), []
+        for n in targets:
+            if n not in named:
                 raise MesonError('no meson target %s' % n)
-            if n not in want:
-                want.add(n)
-                todo += [d['name'] for d in deps(names[n])]
+            if len(named[n]) > 1:
+                raise MesonError('meson target %s is ambiguous' % n)
+            todo += named[n]
+        while todo:
+            i = todo.pop()
+            if i not in want:
+                want.add(i)
+                todo += [d['id'] for d in deps(ids[i])]
     else:
-        want = {j['name'] for j in intro}
+        want = {j['id'] for j in intro}
 
     out, halves = {}, []
     for j in intro:
-        if j['name'] not in want or j['type'] not in KINDS:
+        if j['id'] not in want or j['type'] not in KINDS:
             continue
         if _static_half(j, builddir, byfile):
             halves.append(j)
@@ -244,7 +254,8 @@ def read(builddir, srcroot, warn=None, targets=None):
     rules = {}
     for t in out.values():
         for tool in rules_of(t, builddir, srcroot, tools, rules):
-            if tool not in want:
+            if not any(j['id'] in want for j in intro
+                       if j['type'] == 'executable' and j['name'] == tool):
                 raise MesonError('%s: a file it reads is made by %s; read '
                                  'that target too' % (t.name, tool))
     _check_paths(out, builddir, srcroot, *([sysroot] if sysroot else []))
@@ -375,7 +386,7 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
     # Link order: ninja's link edge, each object's source from its
     # compile edge.
     objs = link_objects(builddir, rel)
-    if not objs:
+    if not objs and '-Wl,--whole-archive' not in largs:
         raise MesonError('%s: no objects in the link of %s'
                          % (j['name'], rel))
     of = _sources_of_objects(builddir, objs)
@@ -402,14 +413,28 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
         key, t = 'lib' + ln[0], Target('lib', ln[0])
         if ln[1] == 'so':
             t.shared = True
-            set_version(t, ln[2], '%s (%s)' % (j['name'], rel))
+            if ln[2]:
+                set_version(t, ln[2], '%s (%s)' % (j['name'], rel))
+            else:
+                # Upstream gives it none, its release in its name
+                # instead (Mesa's libgallium-26.3.1.so, which only
+                # Mesa's own libraries link): NetBSD's starts at 0.0.
+                set_version(t, ['0', '0'], j['name'])
+                t.unversioned = True
         else:
             t.static = True
     add_sources(t, order, lf)
     t.kept = sorted(kept)
     t.built = sorted(built)
     t.importgen = {f: c for f, c in importgen.items() if f in kept}
-    t.linklang = 'CXX' if 'CXX' in langs else 'C'
+    # The language meson links in: C++ for a library of C sources
+    # with C++ in its archives (Mesa's libgallium).
+    linker = [ts['linker'] for ts in j['target_sources'] if 'linker' in ts]
+    if linker:
+        t.linklang = ('CXX' if os.path.basename(linker[0][0]).endswith('++')
+                      else 'C')
+    else:
+        t.linklang = 'CXX' if 'CXX' in langs else 'C'
     t.upstream_targets = [j['name']]
     _link(t, j, largs, builddir, srcroot, byfile, sysroot)
     link_only(t)
@@ -445,8 +470,14 @@ def _sysroot_arg(a, sysroot):
 
 
 def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
-    libs, kinds, syslibs, ldflags = [], {}, [], []
+    libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
+    inwhole = False
     for a in largs:
+        # Archives linked whole (meson's link_whole): libGL is only
+        # these.
+        if a in ('-Wl,--whole-archive', '-Wl,--no-whole-archive'):
+            inwhole = a == '-Wl,--whole-archive'
+            continue
         if a in _LINKDROP or a in PIC or a.startswith('-fuse-ld='):
             continue
         if a.startswith('-Wl,-soname,'):
@@ -467,6 +498,10 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
             if not ln:
                 raise MesonError('%s: links %s' % (j['name'], a))
             libs.append(ln[0])
+            if inwhole:
+                if ln[1] != 'a':
+                    raise MesonError('%s: links %s whole' % (j['name'], a))
+                whole.append(ln[0])
             if kinds.setdefault(ln[0], ln[1]) != ln[1]:
                 raise MesonError('%s: links lib%s both static and shared'
                                  % (j['name'], ln[0]))
@@ -490,5 +525,6 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
     def squeeze(xs):
         return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
     t.libs, t.libkinds = squeeze(libs), kinds
+    t.whole = list(dict.fromkeys(whole))
     t.syslibs = list(dict.fromkeys(syslibs))
     t.ldflags = list(dict.fromkeys(ldflags))

@@ -35,7 +35,12 @@ gen_c = custom_target('gen_c', output : 'gen.c',
   command : [python3, files('gensrc.py')], capture : true)
 gen_h = custom_target('gen_h', output : 'gen.h', input : 'table.def',
   command : [python3, files('gen.py'), '@INPUT@', '@OUTPUT@'])
-static_library('c', 'c/c.c', gen_c, gen_h)
+libc = static_library('c', 'c/c.c', gen_c, gen_h)
+# Only archives, linked whole; no version (its release in its name).
+shared_library('w-1.2', link_whole : libc)
+# A library and a program of one name.
+static_library('dup', 'o/y.c')
+executable('dup', 'main.c', link_with : liba.get_shared_lib())
 ''',
     'proj/sub/meson.build': '''
 libb = shared_library('b', 'b.c', '../o/y.c', link_with : liba.get_shared_lib(),
@@ -90,7 +95,8 @@ class MesonTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['liba', 'libb', 'libc', 'prog'])
+        self.assertEqual(sorted(self.ts), ['dup', 'liba', 'libb', 'libc', 'libdup',
+                                       'libw-1.2', 'prog'])
 
     def test_generated_sources(self):
         # Made at import time, kept, compiled from the kept directory;
@@ -188,6 +194,24 @@ class MesonTest(unittest.TestCase):
         self.assertIn('\'-DPATH="/usr/share/x"\'', mk)
         self.assertNotIn('SHLIB_MAJOR', mk)
         self.assertIn('NOCLANGERROR=\tyes\n', mk)
+
+    def test_whole_unversioned(self):
+        w = self.ts['libw-1.2']
+        self.assertEqual(w.sources, [])
+        self.assertEqual(w.whole, ['c'])
+        self.assertEqual((w.shlib_major, w.shlib_minor), ('0', '0'))
+        self.assertTrue(w.unversioned)
+        mk = bsdmk.makefile(w, 'test', self.src)
+        self.assertIn('-Wl,--whole-archive ${.OBJDIR}/../libc/libc.a '
+                      '-Wl,--no-whole-archive', mk)
+
+    def test_closure_by_id(self):
+        ts = meson.read(self.build, self.src, warn=lambda m: None,
+                        targets=['w-1.2'])
+        self.assertEqual(sorted(ts), ['libc', 'libw-1.2'])
+        with self.assertRaises(meson.MesonError):
+            meson.read(self.build, self.src, warn=lambda m: None,
+                       targets=['dup'])
 
     def test_closure(self):
         ts = meson.read(self.build, self.src, warn=lambda m: None,

@@ -411,6 +411,14 @@ def meson_config(args):
     srcroot = project.dist_dir
     if os.path.exists(os.path.join(builddir, 'meson-info')):
         bad = _meson_mismatches(builddir, c.args)
+        # The target and compiler are the cross file's.
+        cross = builddir + '.cross'
+        if not [v for v in TARGET_ENV if not os.environ.get(v)]:
+            _meson_cross(cross + '.new', c.compiler)
+            with open(cross + '.new') as f, open(cross) as g:
+                if f.read() != g.read():
+                    bad.append('another target or compiler (%s)' % cross)
+            os.remove(cross + '.new')
         if bad:
             print('vendor: %s was configured differently: %s'
                   % (builddir, '; '.join(bad)), file=sys.stderr)
