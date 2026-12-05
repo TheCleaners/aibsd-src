@@ -15,12 +15,21 @@ import subprocess
 from .gitrepo import GitError, MODE_EXEC, MODE_FILE, MODE_LINK, worktree_entry
 
 
-def upstream_entries(src, commit, paths):
-    """{dist path: (mode, oid)} for the mapped upstream paths at COMMIT."""
+def excluded(path, exclude):
+    """Whether upstream PATH is, or is under, one of EXCLUDE."""
+    return any(path == e or path.startswith(e.rstrip('/') + '/')
+               for e in exclude)
+
+
+def upstream_entries(src, commit, paths, exclude=()):
+    """{dist path: (mode, oid)} for the mapped upstream paths at COMMIT,
+    leaving out the upstream paths EXCLUDE (and what is under them)."""
     entries = {}
     for up, local in paths:
         single = src.run('cat-file', '-t', commit + ':' + up).strip() == 'blob'
         for mode, oid, rel in src.ls_tree(commit, up):
+            if not single and excluded(up.rstrip('/') + '/' + rel, exclude):
+                continue
             if mode not in (MODE_FILE, MODE_EXEC, MODE_LINK):
                 raise GitError('%s: unexpected mode %s' % (up, mode))
             if single:
@@ -94,7 +103,7 @@ def import_tag(project, repo, src, tag, branch=None, tag_name=None,
 
     top = repo.toplevel()
     dist = os.path.relpath(project.dist_dir, top).replace(os.sep, '/')
-    entries = upstream_entries(src, upstream, project.paths)
+    entries = upstream_entries(src, upstream, project.paths, project.exclude)
     if message is None:
         message = ('Import %s %s (commit %s) as pristine source.\n'
                    % (project.title, tag, upstream[:12]))
@@ -143,7 +152,8 @@ def verify(project, repo, src=None, rev=None):
     actual = worktree_entries(repo, project.dist_dir)
     if src is not None:
         commit = project.commit or project.tag
-        expected = upstream_entries(src, commit, project.paths)
+        expected = upstream_entries(src, commit, project.paths,
+                                    project.exclude)
     else:
         top = repo.toplevel()
         dist = os.path.relpath(project.dist_dir, top).replace(os.sep, '/')

@@ -116,6 +116,21 @@ class TestImport(Fixture):
         self.assertNotIn('README', ls)
         self.assertEqual(git(self.tree, 'rev-parse', 'up-v1').strip(), commit)
 
+    def test_exclude(self):
+        conf = CONF.replace('dist = "dist"\n',
+                            'dist = "dist"\nexclude = ["src/lib/sub"]\n')
+        write(self.proj + '/import.conf', conf.encode())
+        commit, upstream = self.do_import('v1')
+        self.project().record('v1', upstream)
+        ls = git(self.tree, 'ls-tree', '-r', '--name-only', commit,
+                 'ext/up/dist')
+        self.assertIn('ext/up/dist/lib/a.c', ls)
+        self.assertNotIn('run.sh', ls)
+        self.merge('up-v1')
+        self.assertEqual(dist.verify(self.project(), Repo(self.tree)), [])
+        self.assertEqual(dist.verify(self.project(), Repo(self.tree),
+                                     src=Repo(self.up)), [])
+
     def test_import_changes_only_dist(self):
         self.do_import('v1')
         changed = git(self.tree, 'diff', '--name-only', 'trunk', 'vendor/up')
@@ -230,6 +245,11 @@ class TestConfig(unittest.TestCase):
             self.conf(CONF.replace('"lib"', '"../lib"'))
         with self.assertRaises(ConfigError):
             self.conf(CONF.replace('"lib"', '"/lib"'))
+
+    def test_exclude_must_be_imported(self):
+        with self.assertRaises(ConfigError):
+            self.conf(CONF.replace('dist = "dist"\n',
+                                   'dist = "dist"\nexclude = ["docs"]\n'))
 
     def test_requires_keys(self):
         with self.assertRaises(ConfigError):

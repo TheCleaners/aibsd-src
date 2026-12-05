@@ -7,6 +7,9 @@
     tag      = "v7.3.7"           the imported upstream tag; `vendor
     commit   = "c75c928..."       import' updates both
     dist     = "dist"             pristine tree, relative to the project
+    exclude  = ["llvm/test"]      upstream paths, under [paths] entries,
+                                  not imported (test suites, run from
+                                  an upstream checkout instead)
 
     [paths]                       upstream path -> path under dist;
     "drivers/gpu/drm" = "drm"     directories or single files
@@ -58,6 +61,13 @@ class Project:
                     or os.path.isabs(up)):
                 raise ConfigError('%s: bad path %s -> %s'
                                   % (self.conf_path, up, local))
+        self.exclude = list(conf.get('exclude', []))
+        for e in self.exclude:
+            if os.path.isabs(e) or not any(
+                    e == up or e.startswith(up.rstrip('/') + '/')
+                    for up, _ in self.paths):
+                raise ConfigError('%s: exclude %s is under no [paths] entry'
+                                  % (self.conf_path, e))
         lic = conf.get('license', {})
         self.permissive = lic.get('permissive', DEFAULT_PERMISSIVE)
         allow = lic.get('allowlist')
