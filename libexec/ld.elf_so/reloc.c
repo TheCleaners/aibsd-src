@@ -106,6 +106,16 @@ _rtld_do_copy_relocation(const Obj_Entry *dstobj, const Elf_Rela *rela)
 		return (-1);
 	}
 	srcaddr = (const void *)(srcobj->relocbase + srcsym->st_value);
+	/*
+	 * The program reserved less than the object now is (the library
+	 * grew it since the program was linked): the program's copy, which
+	 * the library itself then uses, lacks the rest.
+	 */
+	if (__predict_false(srcsym->st_size > size))
+		xwarnx("%s: \"%s\" is %lu bytes in %s, the program has room "
+		    "for %lu: relink the program", dstobj->path, name,
+		    (unsigned long)srcsym->st_size, srcobj->path,
+		    (unsigned long)size);
 	rdbg(("COPY %s %s %s --> src=%p dst=%p size %ld",
 	    dstobj->path, srcobj->path, name, srcaddr,
 	    (void *)dstaddr, (long)size));
