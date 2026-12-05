@@ -348,3 +348,46 @@ class TestLicense(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class KeptTextTest(unittest.TestCase):
+    """Kept configured files lose this machine's paths."""
+
+    def setUp(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader('vendor_mod', VENDOR)
+        spec = importlib.util.spec_from_loader('vendor_mod', loader)
+        self.v = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.v)
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.top = os.path.join(t, 'src')
+        self.src = os.path.join(self.top, 'external', 'x')
+        self.build = os.path.join(t, 'build')
+        self.sysroot = os.path.join(t, 'destdir')
+        write(os.path.join(self.top, 'build.sh'), b'')
+        write(os.path.join(self.build, 'CMakeCache.txt'),
+              b'CMAKE_INSTALL_PREFIX:PATH=/usr/lib/x-1\n')
+        os.makedirs(self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_paths_rewritten(self):
+        os.environ['NETBSD_SYSROOT'] = self.sysroot
+        try:
+            data = ('"%s/dist" "%s" "-lz %s/usr/lib/libq.a"' % (
+                self.src, self.build, self.sysroot)).encode()
+            out = self.v._kept_text(data, self.build, self.src)
+        finally:
+            del os.environ['NETBSD_SYSROOT']
+        self.assertEqual(out, b'"/usr/src/external/x/dist" "/usr/lib/x-1" '
+                              b'"-lz /usr/lib/libq.a"')
+
+    def test_home_path_refused(self):
+        home = os.path.expanduser('~')
+        if home == '/':
+            self.skipTest('no home directory')
+        data = ('"%s/elsewhere"' % home).encode()
+        self.assertIsNone(self.v._kept_text(data, self.build, self.src))

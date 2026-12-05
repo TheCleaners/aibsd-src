@@ -1,0 +1,6 @@
+#	$NetBSD$
+#
+# Started from upstream 23.1 by tools/import/vendor cmake; bumped by NetBSD's rules from then on.
+#
+major=23
+minor=1

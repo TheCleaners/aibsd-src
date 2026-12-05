@@ -52,6 +52,12 @@
                                   links them with the dist's own in
                                   the build directory and configures
                                   there
+    native   = ["llvm-tblgen"]    programs the target build runs on the
+                                  building host, from build.sh's tools
+                                  (TOOLDIR/bin/nb<name>): vendor links
+                                  them as LLVM_NATIVE_TOOL_DIR, and the
+                                  Makefiles run ${IMPORT_TOOL.<name>},
+                                  which the Makefile.inc sets
     fragment = "x86_64.mk"        write the one target's sources and
     prefix   = "BUILTINS"         flags as PREFIX_ variables to this
                                   file in output (bsdmk.fragment), for
@@ -89,11 +95,12 @@ class CMakeConfig:
     fragment: str = ''
     prefix: str = ''
     top: bool = False
+    native: list = field(default_factory=list)
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
-               'fragment', 'prefix', 'top'}
+               'fragment', 'prefix', 'top', 'native'}
 
 
 def _cmake_configs(conf, where):
@@ -118,6 +125,13 @@ def _cmake_configs(conf, where):
                     or '/' in k or k in ('', '.', '..')):
                 raise ConfigError('%s: [cmake.%s]: bad monorepo %s = %s'
                                   % (where, name, k, v))
+        for n in c.get('native', []):
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', n):
+                raise ConfigError('%s: [cmake.%s]: bad native %s'
+                                  % (where, name, n))
+        if c.get('native') and not c.get('toolchain'):
+            raise ConfigError('%s: [cmake.%s]: native tools are for a '
+                              'NetBSD target' % (where, name))
         if bool(c.get('fragment')) != bool(c.get('prefix')):
             raise ConfigError('%s: [cmake.%s]: fragment and prefix go '
                               'together' % (where, name))
@@ -132,7 +146,10 @@ def _cmake_configs(conf, where):
                 raise ConfigError('%s: [cmake.%s]: bad prefix %s'
                                   % (where, name, c['prefix']))
         for a in c['args']:
-            if '=/' in a or a.startswith('/') or '/home/' in a:
+            # The install prefix is a path on the target, the
+            # configuration's own; others are the configuring machine's.
+            if ('=/' in a and not a.startswith('-DCMAKE_INSTALL_PREFIX=/'))\
+                    or a.startswith('/') or '/home/' in a:
                 raise ConfigError('%s: [cmake.%s]: argument %s holds a path '
                                   'of the configuring machine'
                                   % (where, name, a))
@@ -146,7 +163,8 @@ def _cmake_configs(conf, where):
                                 c.get('toolchain', ''),
                                 dict(c.get('monorepo', {})),
                                 c.get('fragment', ''), c.get('prefix', ''),
-                                bool(c.get('top', False)))
+                                bool(c.get('top', False)),
+                                list(c.get('native', [])))
     return out
 
 

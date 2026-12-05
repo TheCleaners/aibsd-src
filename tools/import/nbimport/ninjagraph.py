@@ -60,8 +60,8 @@ def _mark(p, builddir, srcroot):
 
 
 class ImportGen(ReadError):
-    """REL is made by a CMake script (cmake -P): build.sh cannot run
-    CMake, so its output is made at import time and kept."""
+    """REL is made by a CMake or Python script, which build.sh cannot
+    run, so its output is made at import time and kept."""
 
     def __init__(self, rel, command):
         super().__init__('%s: made by %s' % (rel, command))
@@ -69,9 +69,15 @@ class ImportGen(ReadError):
 
 
 def _cmake_script(run):
-    """Whether the command RUN is a CMake script (cmake -P), which
-    build.sh cannot run: its output is made at import time and kept."""
-    return os.path.basename(run[0]) == 'cmake' and '-P' in run
+    """The interpreter, if the command RUN is a script build.sh cannot
+    run: a CMake script (cmake -P) or a Python one (clang's
+    bundle_resources.py); its output is made at import time and kept."""
+    name = os.path.basename(run[0])
+    if name == 'cmake' and '-P' in run:
+        return 'cmake'
+    if re.fullmatch(r'python(3(\.[0-9]+)?)?', name):
+        return 'python3'
+    return None
 
 
 def _made_at_import(builddir, rel):
@@ -101,13 +107,18 @@ def _rule(builddir, srcroot, rel, tools):
             raise ReadError('%s: command does more than one thing: %s'
                              % (rel, cmd))
     tool = tools.get(os.path.normpath(os.path.join(cwd, run[0])))
-    if tool is None and _cmake_script(run):
+    interp = _cmake_script(run) if tool is None else None
+    if interp:
         def mark(a):
             for root, m in ((builddir, '@B'), (srcroot, '@S')):
                 a = a.replace(root + '/', m + '/').replace(root, m)
             return a
-        raise ImportGen(rel, ' '.join(['cmake'] + [mark(a)
-                                                   for a in run[1:]]))
+        # The interpreter by its name: its path is the configuring
+        # machine's.
+        words = [interp] + [mark(a) for a in run[1:]]
+        if cwd != builddir:
+            words = ['cd', mark(cwd), '&&'] + words
+        raise ImportGen(rel, ' '.join(words))
     if tool is None:
         raise ReadError('%s: made by %s, not a program of the build'
                          % (rel, run[0]))

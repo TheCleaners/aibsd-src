@@ -413,6 +413,46 @@ class EmitterTest(unittest.TestCase):
         with self.assertRaises(bsdmk.EmitError):
             bsdmk.rename(t)
 
+    def test_ninja_and_shell_escapes(self):
+        # As CMake writes a run path for Ninja: $ doubled, \$ quoted.
+        f = '-Wl,-rpath,"\\$$ORIGIN/../lib:/b/lib:"'
+        t, = cmake._tokens(f)
+        self.assertEqual(t, '-Wl,-rpath,$ORIGIN/../lib:/b/lib:')
+        self.assertEqual(cmake._rpath(t, '/b'), '-Wl,-rpath,$ORIGIN/../lib')
+        self.assertIsNone(cmake._rpath('-Wl,-rpath,/b/lib', '/b'))
+        self.assertEqual(bsdmk._quote(cmake._rpath(t, '/b')),
+                         "'-Wl,-rpath,$$ORIGIN/../lib'")
+
+    def test_cxx_program(self):
+        t = Target('prog', 'p')
+        s = Source('p.cpp', 'p.cpp'); s.lang = s.group = 'CXX'
+        t.sources, t.linklang = [s], 'CXX'
+        self.assertIn('PROG_CXX=\tp\n', bsdmk.makefile(t, 'test', self.tmp))
+        self.assertIn('HOSTPROG=\tp\n',
+                      bsdmk.makefile(t, 'test', self.tmp, host=True))
+
+    def test_whole_archive(self):
+        t = self.lib('a.c')
+        t.shared, t.static = True, False
+        t.libs, t.libkinds, t.whole = ['P', 'Q', 'P'], {'P': 'a', 'Q': 'a'}, ['P']
+        mk = bsdmk.makefile(t, 'test', self.tmp)
+        self.assertEqual(mk.count('libP.a'), 2)     # LDADD and DPADD once
+        self.assertIn('LDADD+=\t\t-Wl,--whole-archive '
+                      '${.OBJDIR}/../libP/libP.a -Wl,--no-whole-archive\n', mk)
+        self.assertIn('LDADD+=\t\t${.OBJDIR}/../libQ/libQ.a\n', mk)
+
+    def test_wrapper_name_from_more_of_the_path(self):
+        # clang-cpp: three FrontendActions.cpp, two of them in a
+        # directory named Frontend.
+        t = self.lib('lib/Frontend/Rewrite/FA.cpp')
+        for p in ('lib/Frontend/FA.cpp',
+                  'lib/StaticAnalyzer/Frontend/FA.cpp'):
+            t.sources.append(Source(p, 'FA.cpp', lang='CXX', group='CXX'))
+        bsdmk.rename(t)
+        self.assertEqual([s.name for s in t.sources],
+                         ['FA.cpp', 'Frontend_FA.cpp',
+                          'StaticAnalyzer_Frontend_FA.cpp'])
+
     def test_rule_with_two_outputs(self):
         t = self.lib()
         t.built = ['x.h', 'x.inc']

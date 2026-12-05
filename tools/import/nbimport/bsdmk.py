@@ -76,12 +76,20 @@ def rename(t):
                 raise EmitError('%s: %s: a .s source is not preprocessed, '
                                 'so no wrapper can include it'
                                 % (t.name, s.path))
-            d = os.path.basename(os.path.dirname(s.path))
-            s.name = '%s_%s' % (d, s.name)
-            stem = os.path.splitext(s.name)[0]
-            if stem in seen:
+            # Named after its directory, and more of the path where
+            # that is taken too (clang-cpp has three FrontendActions.cpp,
+            # two in directories named Frontend).
+            parts = os.path.dirname(s.path).split('/')
+            for k in range(1, len(parts) + 1):
+                name = '%s_%s' % ('_'.join(parts[-k:]),
+                                  os.path.basename(s.path))
+                stem = os.path.splitext(name)[0]
+                if stem not in seen:
+                    break
+            else:
                 raise EmitError('%s: %s: no unique wrapper name'
                                 % (t.name, s.path))
+            s.name = name
         seen.add(stem)
 
 
@@ -355,6 +363,9 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
         out.append('LIBKEEPORDER=\tyes')
         if t.linklang == 'CXX' and '-nostdlib++' not in t.ldflags:
             out.append('LIBISCXX=\tyes')
+    elif t.linklang == 'CXX' and not host:
+        # Linked by the C++ driver, which adds the C++ library.
+        out.append('PROG_CXX=\t%s' % t.name)
     else:
         out.append('PROG=\t\t%s' % t.name)
     # Upstream's warning flags, and its choice of which are errors;
@@ -402,6 +413,7 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
     out += rules(t)
     # The kind upstream linked: an archive by its path (-l would take
     # the shared library where both are built), a shared library by -l.
+    whole_done = set()
     for lib in t.libs:
         d = '${.OBJDIR}/../lib%s' % lib
         if lib in external:
@@ -409,6 +421,16 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
             # the Makefile.inc names its archive.
             out.append('LDADD+=\t\t${IMPORT_LIB.%s}' % lib)
             out.append('DPADD+=\t\t${IMPORT_LIB.%s}' % lib)
+        elif lib in t.whole:
+            # Every member (libLLVM is its archives, whole), once:
+            # upstream lists them again after the whole group, which
+            # whole would link twice.
+            if lib in whole_done:
+                continue
+            whole_done.add(lib)
+            out.append('LDADD+=\t\t-Wl,--whole-archive %s/lib%s.a '
+                       '-Wl,--no-whole-archive' % (d, lib))
+            out.append('DPADD+=\t\t%s/lib%s.a' % (d, lib))
         elif host or t.libkinds.get(lib, 'so') == 'a':
             out.append('LDADD+=\t\t%s/lib%s.a' % (d, lib))
             out.append('DPADD+=\t\t%s/lib%s.a' % (d, lib))
@@ -540,7 +562,7 @@ def subdirs(targets, external=()):
         dirs_of.setdefault(t.name, set()).add(dirname(t))
     need = {}
     for d, t in by.items():
-        deps = (set(t.libs) - set(external)) | {r.tool for r in t.rules}
+        deps = (set(t.libs) | {r.tool for r in t.rules}) - set(external)
         missing = deps - set(dirs_of)
         if missing:
             raise EmitError('%s: needs %s, not among the targets'

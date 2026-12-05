@@ -100,8 +100,21 @@ class Reply:
 
 
 def _tokens(fragment):
-    # CMake fragments are shell-quoted command line pieces.
-    return shlex.split(fragment)
+    """A CMake fragment's arguments.  Fragments are written for the
+    Ninja generator: $ is doubled for ninja, and the rest is quoted for
+    the shell, where \\$ in double quotes is $ (shlex keeps the
+    backslash)."""
+    return [t.replace('\\$', '$')
+            for t in shlex.split(fragment.replace('$$', '$'))]
+
+
+def _rpath(t, builddir):
+    """-Wl,-rpath,LIST without LIST's build-tree entries (CMake's build
+    run path), or None if nothing else is left."""
+    head, _, paths = t.partition('-rpath,')
+    keep = [p for p in paths.split(':')
+            if p and not p.startswith(builddir)]
+    return head + '-rpath,' + ':'.join(keep) if keep else None
 
 
 def _group_flags(g, copies, kept, built, target, warn):
@@ -174,10 +187,13 @@ def _link_order(srcs, j, builddir, srcroot):
     return [x for _, x in sorted(zip(at, srcs), key=lambda y: y[0])]
 
 
-def read(builddir, srcroot, warn=None, targets=None):
+def read(builddir, srcroot, warn=None, targets=None, native=None):
     """{target name: Target} for the libraries and programs of the
     configured build tree BUILDDIR, whose sources are under SRCROOT;
-    with TARGETS, only those CMake targets and what they link with."""
+    with TARGETS, only those CMake targets and what they link with.
+    NATIVE, (directory, [names]): programs in that directory, which a
+    cross build's rules run on the building host (LLVM_NATIVE_TOOL_DIR);
+    rules name them as tools, but they are not targets of the build."""
     import sys
     warn = warn or (lambda m: print('cmake: %s' % m, file=sys.stderr))
     builddir = os.path.realpath(builddir)
@@ -196,6 +212,16 @@ def read(builddir, srcroot, warn=None, targets=None):
             for a in j.get('artifacts', []):
                 tools[os.path.normpath(os.path.join(builddir,
                                                     a['path']))] = n
+    native_names = set()
+    if native:
+        ndir, names = native
+        for n in names:
+            # Not resolved: CMake runs them by the link's own path.
+            tools[os.path.normpath(os.path.join(os.path.abspath(ndir),
+                                                n))] = n
+            tools[os.path.normpath(os.path.join(builddir, '.native',
+                                                n))] = n
+        native_names = set(names)
     if targets is not None:
         want, todo = set(), list(targets)
         while todo:
@@ -277,31 +303,56 @@ def read(builddir, srcroot, warn=None, targets=None):
         return out
 
     def link_of(j):
-        libs, kinds, syslibs, ldflags = [], {}, [], []
+        libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
+        inwhole = False
         for f in j.get('link', {}).get('commandFragments', []):
             role = f.get('role')
             for t in _tokens(f['fragment']):
+                # Archives linked whole: kept with their libraries, as
+                # the emitter cannot keep a flag between two of them.
+                if t == '-Wl,--whole-archive':
+                    inwhole = True
+                    continue
+                if t == '-Wl,--no-whole-archive':
+                    inwhole = False
+                    continue
                 if role == 'libraries':
                     m = _libname(t) if not t.startswith('-') else None
                     if m:
                         libs.append(m[0])
+                        if inwhole and m[0] not in whole:
+                            whole.append(m[0])
                         if kinds.setdefault(m[0], m[1]) != m[1]:
                             raise CMakeError('%s: links lib%s both static '
                                              'and shared' % (j['name'], m[0]))
                     elif t.startswith('-l'):
                         syslibs.append(t[2:])
-                    elif t.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) \
-                            and builddir in t:
+                    elif t.startswith('-Wl,-rpath-link,') and builddir in t:
                         continue                    # the build tree
+                    elif t.startswith('-Wl,-rpath,') and builddir in t:
+                        t = _rpath(t, builddir)     # the build tree's
+                        if t:
+                            ldflags.append(t)
                     else:
+                        # LLVM lists libLLVM's version script with the
+                        # libraries, not the flags.
+                        if builddir in t or srcroot in t:
+                            m = _tree_flag(t, builddir, srcroot)
+                            if not m:
+                                raise CMakeError('%s: link item %s names '
+                                                 'the trees' % (j['name'], t))
+                            t = m
                         ldflags.append(t)
                 elif role == 'flags':
                     if t in ('-shared', '-fuse-ld=lld', '-fdiagnostics-color',
                              '-Wl,--color-diagnostics'):
                         continue
-                    if t.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) \
-                            and builddir in t:
+                    if t.startswith('-Wl,-rpath-link,') and builddir in t:
                         continue
+                    if t.startswith('-Wl,-rpath,') and builddir in t:
+                        t = _rpath(t, builddir)
+                        if not t:
+                            continue
                     if builddir in t or srcroot in t:
                         m = _tree_flag(t, builddir, srcroot)
                         if not m:
@@ -314,7 +365,7 @@ def read(builddir, srcroot, warn=None, targets=None):
         def squeeze(xs):
             return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
         return (squeeze(libs), kinds, squeeze(syslibs),
-                list(dict.fromkeys(ldflags)))
+                list(dict.fromkeys(ldflags)), whole)
 
     rules = {}
 
@@ -337,6 +388,7 @@ def read(builddir, srcroot, warn=None, targets=None):
         for t in out.values():
             if t.built and not t.rules:
                 more |= add_rules(t)
+        more -= native_names
         if more <= want:
             break
         todo = list(more - want)
@@ -362,7 +414,8 @@ def _tree_flag(f, builddir, srcroot):
             rest = f[i + len(root) + 1:]
             if builddir in rest or srcroot in rest:
                 return None
-            return f[:i] + tag + rest
+            # LLVM writes ${CMAKE_CURRENT_BINARY_DIR}/./lib/...
+            return f[:i] + tag + os.path.normpath(rest)
     return None
 
 
@@ -410,7 +463,7 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
         add_sources(t, srcs, lf)
         t.kept = sorted(kept)
         t.built = sorted(built)
-        t.libs, t.libkinds, t.syslibs, t.ldflags = link_of(j)
+        t.libs, t.libkinds, t.syslibs, t.ldflags, t.whole = link_of(j)
         # A build-tree file a link flag names (a version script a
         # Python script made from the archive): kept as made at import.
         t.kept = sorted(set(t.kept) | {f.split('@K/', 1)[1]

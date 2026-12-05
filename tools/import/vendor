@@ -242,6 +242,9 @@ def cmake_config(args):
             targs = ['-DCMAKE_TOOLCHAIN_FILE=%s'
                      % os.path.join(os.path.dirname(os.path.abspath(
                          __file__)), c.toolchain)]
+            if c.native:
+                targs.append('-DLLVM_NATIVE_TOOL_DIR=%s'
+                             % _native_dir(builddir, c.native))
         cmake.query_dir(builddir)
         src = srcroot
         if c.monorepo:
@@ -265,7 +268,8 @@ def cmake_config(args):
             follow=['%s=%s' % kv for kv in c.follow.items()],
             value=['%s=%s' % kv for kv in c.value.items()],
             external=c.external,
-            include=['%s=%s' % kv for kv in c.includes.items()])
+            include=['%s=%s' % kv for kv in c.includes.items()],
+            native=c.native)
         # NetBSD's files in the output, which vendor writes only when
         # missing: the Makefile.inc and each library's shlib_version.
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
@@ -287,6 +291,20 @@ def cmake_config(args):
             shutil.rmtree(tmp)
     print(os.path.relpath(out))
     return 0
+
+
+def _native_dir(builddir, names):
+    """BUILDDIR/.native: the host programs NAMES, as links to build.sh's
+    tools (TOOLDIR/bin/nb<name>), under the names LLVM looks for."""
+    d = os.path.join(builddir, '.native')
+    os.makedirs(d)
+    for n in names:
+        tool = os.path.join(os.environ['NETBSD_TOOLDIR'], 'bin', 'nb' + n)
+        if not os.access(tool, os.X_OK):
+            raise SystemExit('vendor: native %s: no %s (build the tools '
+                             'first)' % (n, tool))
+        os.symlink(tool, os.path.join(d, n))
+    return d
 
 
 def _tree_top(d):
@@ -337,13 +355,46 @@ def _write_fragment(c, builddir, srcroot, out):
     return 0
 
 
+def _kept_text(data, builddir, srcroot):
+    """A kept file's bytes without this machine's paths.  CMake writes
+    some into configured files (llvm-config's source and build roots,
+    a library by full path): the tree's top becomes /usr/src, where the
+    system's sources live; the build directory the install prefix it
+    builds for; the sysroot (NETBSD_SYSROOT) nothing, leaving the path
+    on the installed system.  Any other path under $HOME is an error."""
+    prefix = ''
+    with open(os.path.join(builddir, 'CMakeCache.txt')) as f:
+        for line in f:
+            if line.startswith('CMAKE_INSTALL_PREFIX:'):
+                prefix = line.rstrip('\n').split('=', 1)[1]
+    subst = [(os.path.realpath(builddir), prefix),
+             (os.path.abspath(builddir), prefix),
+             (_tree_top(srcroot), '/usr/src')]
+    if os.environ.get('NETBSD_SYSROOT'):
+        subst.append((os.path.abspath(os.environ['NETBSD_SYSROOT']), ''))
+    # Longest first: the build directory or sysroot may lie in the tree.
+    for old, new in sorted(set(subst), key=lambda p: -len(p[0])):
+        data = data.replace(old.encode(), new.encode())
+    home = os.path.expanduser('~')
+    if home != '/' and home.encode() in data:
+        return None
+    return data
+
+
 def cmd_cmake(args):
     """vendor cmake and vendor meson: read, then list or emit."""
     if getattr(args, 'config', None):
         return cmake_config(args)
     reader = meson if args.cmd == 'meson' else cmake
-    ts = reader.read(args.builddir, args.srcroot,
-                     targets=args.target or None)
+    native = getattr(args, 'native', None) or []
+    if native:
+        ts = reader.read(args.builddir, args.srcroot,
+                         targets=args.target or None,
+                         native=(os.path.join(args.builddir, '.native'),
+                                 native))
+    else:
+        ts = reader.read(args.builddir, args.srcroot,
+                         targets=args.target or None)
     if args.list:
         for key, t in sorted(ts.items()):
             what = t.kind
@@ -410,10 +461,15 @@ def cmd_cmake(args):
             continue                # config/ makes it from k.in
         dst = os.path.join(out, 'kept', k)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(os.path.join(args.builddir, k), 'rb') as f, \
-                open(dst, 'wb') as g:
-            g.write(f.read())
-    sub = bsdmk.subdirs(ts, external)
+        with open(os.path.join(args.builddir, k), 'rb') as f:
+            data = _kept_text(f.read(), args.builddir, args.srcroot)
+        if data is None:
+            print('vendor: kept file %s holds a local path' % k,
+                  file=sys.stderr)
+            return 1
+        with open(dst, 'wb') as g:
+            g.write(data)
+    sub = bsdmk.subdirs(ts, external | set(native))
     if probed is not None:
         sub = sub.replace('SUBDIR=\t', 'SUBDIR=\tconfig .WAIT ', 1)
     with open(os.path.join(out, 'Makefile'), 'w') as f:

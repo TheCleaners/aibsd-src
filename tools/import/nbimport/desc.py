@@ -43,6 +43,9 @@ description does not depend on where the tree is checked out.
       libs      libraries of the same build it links with, by name, in
                 link order (repeated where upstream repeats them)
       libkinds  {name: 'a' or 'so'}: which of the two upstream linked
+      whole     archives among libs linked whole (--whole-archive):
+                every member, as a shared library made of archives
+                (libLLVM) needs
       syslibs   system libraries (-l<name>)
       ldflags   other link flags
       linklang  the language whose driver links it (C, CXX)
@@ -141,6 +144,7 @@ class Target:
     unversioned: bool = False
     dirsuffix: str = ''
     libkinds: dict = field(default_factory=dict)
+    whole: list = field(default_factory=list)
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)
