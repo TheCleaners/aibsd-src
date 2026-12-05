@@ -18,7 +18,7 @@ SRCS+=		llvm-ar.cpp
 SRCS+=		llvm-ar-driver.cpp
 
 UPSTREAM_CXX_CPPFLAGS=	-DLLVM_BUILD_STATIC -D_GLIBCXX_USE_CXX11_ABI=1 -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_CONFIGDIR}/tools/llvm-ar -I${IMPORT_KEPTDIR}/tools/llvm-ar -I${IMPORT_SRCDIR}/llvm/tools/llvm-ar -I${IMPORT_CONFIGDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
-UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wno-missing-field-initializers -pedantic -Wno-long-long -Wimplicit-fallthrough -Wno-maybe-uninitialized -Wno-nonnull -Wno-class-memaccess -Wno-dangling-reference -Wno-redundant-move -Wno-pessimizing-move -Wno-array-bounds -Wno-stringop-overread -Wno-dangling-pointer -Wno-noexcept-type -Wdelete-non-virtual-dtor -Wsuggest-override -Wno-comment -Wno-misleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables -fno-rtti
+UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables -fno-rtti
 
 CPPFLAGS.llvm-ar.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.llvm-ar.cpp+=	${UPSTREAM_CXX_COPTS}
@@ -226,7 +226,6 @@ LDADD+=		-lrt
 LDADD+=		-ldl
 .endif
 LDADD+=		-lm
-HOST_LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,\$$$$ORIGIN/../lib:\$$$$ORIGIN/../lib/x86_64--netbsd:'
 HOST_LINK.c=	${HOST_LINK.cc}
 
 .include <bsd.hostprog.mk>

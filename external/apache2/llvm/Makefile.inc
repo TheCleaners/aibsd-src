@@ -1,5 +1,10 @@
 #	$NetBSD: Makefile.inc,v 1.8 2023/06/04 17:48:05 lukem Exp $
 
+# Everything below the host/ case is the retired LLVM 13 build (its
+# version, revision and flags are those of LLVM 13): the build files
+# that include it stop at the .error below, and steps 3 and 4 of the
+# LLVM 23 plan replace them and this file with generated ones.
+#
 # host/ is the generated host build; its top directory only lists the
 # others, which read host/Makefile.inc instead of this file.
 .if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host

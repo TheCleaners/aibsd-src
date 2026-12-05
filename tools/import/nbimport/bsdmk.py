@@ -276,6 +276,32 @@ def dirname(t):
     return 'lib' + t.name if t.kind == 'lib' else t.name
 
 
+def host_copts(flags):
+    """A host build's copy of upstream's compile options, without its
+    warning options: they change no code, and the configuring
+    compiler's (GCC's -Wno-class-memaccess, -Wno-dangling-reference)
+    are unknown to others."""
+    return [f for f in flags if not f.startswith('-W') and f != '-pedantic'
+            and not f.startswith('-pedantic-errors')]
+
+
+def host_ldflags(flags):
+    """A host build's link options without what depends on the
+    configuring host's linker or install layout: run paths ($ORIGIN
+    relative, for shared LLVM libraries; the host build links them
+    statically, and an empty element would search the current
+    directory) and section garbage collection (GNU ld and lld spell
+    it --gc-sections, Apple's linker -dead_strip)."""
+    out = []
+    for f in flags:
+        if f.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')):
+            continue
+        if f in ('-Wl,--gc-sections', '-Wl,-dead_strip'):
+            continue
+        out.append(f)
+    return out
+
+
 def makefile(t, generator, srcroot, host=False, probed=None, external=()):
     """The Makefile of T; SRCROOT is the upstream tree, checked for
     files make could take in place of a source.  HOST: a tool for the
@@ -346,6 +372,8 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
             cpp = [('-I${IMPORT_CONFIGDIR}/%s %s' % (f[len(_KEPT):], f))
                    if f.startswith(_KEPT) else f for f in cpp]
         out.append('UPSTREAM_%s_CPPFLAGS=\t%s' % (lang, ' '.join(cpp)))
+        if host:
+            other = host_copts(other)
         out.append('UPSTREAM_%s_COPTS=\t%s' % (lang, ' '.join(other)))
     out.append('')
     for s in t.sources:
@@ -382,10 +410,10 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
                     '.endif']
         else:
             out.append('LDADD+=\t\t-l%s' % lib)
-    if t.ldflags:
+    ldflags = host_ldflags(t.ldflags) if host else t.ldflags
+    if ldflags:
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
-                                         ' '.join(_word(f)
-                                                  for f in t.ldflags)))
+                                         ' '.join(_word(f) for f in ldflags)))
     if host and t.kind == 'prog' and t.linklang == 'CXX':
         # bsd.hostprog.mk links with HOST_LINK.c.
         out.append('HOST_LINK.c=\t${HOST_LINK.cc}')

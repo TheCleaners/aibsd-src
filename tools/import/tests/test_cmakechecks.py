@@ -54,6 +54,43 @@ def checks():
 
 class TemplateTest(unittest.TestCase):
 
+    def test_include_probe_and_word_value(self):
+        tmpl = ('#cmakedefine HAVE_MACH_H ${HAVE_MACH_H}\n'
+                '#cmakedefine01 HAVE_UNI_H\n'
+                '#define NATIVE ${NATIVE}\n')
+        conf = '/* #undef HAVE_MACH_H */\n#define HAVE_UNI_H 1\n#define NATIVE X86\n'
+        cs = {'HAVE_MACH_H': cc.include_check('HAVE_MACH_H', 'mach/mach.h'),
+              'HAVE_UNI_H': cc.include_check('HAVE_UNI_H', 'unistd.h')}
+        text, probes, used = cc.template(conf, tmpl, cs, {},
+                                         {'NATIVE': '${N}'})
+        self.assertEqual(text.split('\n'), [
+            '@?HAVE_MACH_H@#define HAVE_MACH_H 1@/* #undef HAVE_MACH_H */',
+            '@?HAVE_UNI_H@#define HAVE_UNI_H 1@#define HAVE_UNI_H 0',
+            '#define NATIVE @{NATIVE}', ''])
+        self.assertEqual((cs['HAVE_MACH_H'].ok, cs['HAVE_UNI_H'].ok),
+                         (False, True))
+        self.assertIn('#include <mach/mach.h>', cs['HAVE_MACH_H'].source)
+        self.assertEqual(used, ['NATIVE'])
+
+    def test_gated_probe_libs(self):
+        cs = checks()
+        cs['_DL'] = cc.Check('_DL', True, 'C', FOUND, '.c', [], ['-lq'])
+        mk = cc.config_makefile('t', [], ['HAVE_LIBQ', '_DL'], cs, {},
+                                {'q': 'HAVE_LIBQ'})
+        self.assertIn("PROBE_LIBS._DL=\t$$(grep -qx 'HAVE_LIBQ=1' "
+                      "probe.HAVE_LIBQ && echo -lq)", mk)
+        self.assertIn('probe._DL: probe.HAVE_LIBQ', mk)
+        self.assertIn('PROBE_LIBS.HAVE_LIBQ=\t-lq -lm', mk)
+
+    def test_host_flags(self):
+        from nbimport import bsdmk
+        self.assertEqual(bsdmk.host_copts(
+            ['-fPIC', '-Wall', '-Wno-class-memaccess', '-pedantic', '-O3',
+             '-Werror=date-time']), ['-fPIC', '-O3'])
+        self.assertEqual(bsdmk.host_ldflags(
+            ['-Wl,--gc-sections', '-Wl,-rpath,$ORIGIN/../lib:', '-pthread']),
+            ['-pthread'])
+
     def test_template(self):
         text, probes, used = cc.template(
             CONFIGURED, TMPL, checks(), {'HAVE_BACKTRACE': '_BT'},

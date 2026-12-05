@@ -33,6 +33,7 @@
     follow   = {NAME = "CHECK"}   as vendor cmake -F
     value    = {NAME = "EXPR"}    as vendor cmake -V
     external = ["z"]              as vendor cmake -x
+    includes = {NAME = "HEADER"}  as vendor cmake -I
 """
 
 import os
@@ -59,10 +60,11 @@ class CMakeConfig:
     follow: dict = field(default_factory=dict)
     value: dict = field(default_factory=dict)
     external: list = field(default_factory=list)
+    includes: dict = field(default_factory=dict)
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
-               'value', 'external'}
+               'value', 'external', 'includes'}
 
 
 def _cmake_configs(conf, where):
@@ -89,7 +91,8 @@ def _cmake_configs(conf, where):
                                 bool(c.get('host', False)),
                                 dict(c.get('follow', {})),
                                 dict(c.get('value', {})),
-                                list(c.get('external', [])))
+                                list(c.get('external', [])),
+                                dict(c.get('includes', {})))
     return out
 
 

@@ -153,6 +153,12 @@ def template(configured, tmpl, checks, follows=None, values=None):
                                  'and read before configuring again'
                                  % (name, var))
             ind, kind, _, rest = m.groups()
+            if checks[var].ok is None:
+                # A header probe (includes): CMake's value is the line.
+                ok = (o.strip() == '#define %s 1' % name
+                      if kind == 'cmakedefine01'
+                      else o.startswith('%s#define %s' % (ind, name)))
+                checks[var] = dataclasses.replace(checks[var], ok=ok)
             if kind == 'cmakedefine01':
                 yes = '%s#define %s 1' % (ind, name)
                 no = '%s#define %s 0' % (ind, name)
@@ -175,9 +181,14 @@ def template(configured, tmpl, checks, follows=None, values=None):
         if hit:
             v = hit[0]
             m2 = re.match(r'(\s*#define\s+%s\s+)"(.*)"\s*$' % v, o)
-            if not m2:
-                raise CheckError('%s: not a string: %s' % (v, o))
-            res.append('%s"@{%s}"' % (m2[1], v))
+            m3 = re.match(r'(\s*#define\s+%s\s+)[\w.]+\s*$' % v, o)
+            if m2:
+                res.append('%s"@{%s}"' % (m2[1], v))
+            elif m3:
+                res.append('%s@{%s}' % (m3[1], v))
+            else:
+                raise CheckError('%s: neither a string nor a word: %s'
+                                 % (v, o))
             used.append(v)
             continue
         if '@?' in o or '@{' in o:
@@ -188,7 +199,8 @@ def template(configured, tmpl, checks, follows=None, values=None):
     return '\n'.join(res), probes, used
 
 
-def config_makefile(generator, headers, probes, checks, values):
+def config_makefile(generator, headers, probes, checks, values,
+                    libprobes=None):
     """The Makefile of the configuration directory.  HEADERS: the kept
     paths of the templated headers (template kept as <path>.in, header
     made in the objdir at <path>); PROBES: the checks to run, their
@@ -207,7 +219,20 @@ def config_makefile(generator, headers, probes, checks, values):
                                                  else 'CXX'))
         out.append('PROBE_FLAGS.%s=\t%s' % (v, ' '.join(
             shlex.quote(f) for f in c.flags)))
-        out.append('PROBE_LIBS.%s=\t%s' % (v, ' '.join(c.libs)))
+        libs, deps = [], []
+        for x in c.libs:
+            lv = (libprobes or {}).get(x[2:])
+            if lv and lv != v:
+                # Linked where the library's own probe found it (no
+                # libdl on the BSDs: dlopen is in libc).
+                libs.append("$$(grep -qx '%s=1' probe.%s && echo %s)"
+                            % (lv, lv, x))
+                deps.append('probe.%s' % lv)
+            else:
+                libs.append(x)
+        out.append('PROBE_LIBS.%s=\t%s' % (v, ' '.join(libs)))
+        if deps:
+            out.append('probe.%s: %s' % (v, ' '.join(deps)))
     out.append('')
     out.append('HEADERS=\t%s' % ' '.join(headers))
     for name, expr in sorted(values.items()):
@@ -240,7 +265,7 @@ def config_makefile(generator, headers, probes, checks, values):
             '\t { print }\'',
             '',
             '.for h in ${HEADERS}',
-            '${h}: ${IMPORT_KEPTDIR}/${h}.in probes.mk',
+            '${h}: ${IMPORT_KEPTDIR}/${h}.in probes.mk ${VALUES_STAMP}',
             '\t${_MKTARGET_CREATE}',
             '\tmkdir -p ${.TARGET:H}',
             '\t${MKHEADER} probes.mk ${IMPORT_KEPTDIR}/${h}.in \\',
@@ -251,9 +276,25 @@ def config_makefile(generator, headers, probes, checks, values):
             '']
     sed = ' '.join("-e 's|@{%s}|'\"${VALUE.%s}\"'|g'" % (n, n)
                    for n in sorted(values))
-    out.insert(out.index('realall: probes.mk ${HEADERS}'),
-               'VALUES_SED=\t| ${TOOL_SED} %s\n' % sed if values
-               else 'VALUES_SED=\n')
+    # values.cur holds the values and changes only when one does (another
+    # MACHINE built in the same object directory), so the headers that
+    # use them are made again then and only then.
+    stamp = ['VALUES_STAMP=\tvalues.cur',
+             '.if ${.OBJDIR} != ${.CURDIR} && exists(${.OBJDIR})',
+             '_VALUES!=\tv=$$(printf "%%s\\n" %s); '
+             'f=${.OBJDIR}/values.cur; '
+             '[ "$$v" = "$$(cat $$f 2>/dev/null)" ] || '
+             'printf "%%s\\n" "$$v" > $$f; echo'
+             % ' '.join('"${VALUE.%s}"' % n for n in sorted(values)),
+             '.endif',
+             'values.cur:',
+             '\tprintf "%%s\\n" %s > ${.TARGET}'
+             % ' '.join('"${VALUE.%s}"' % n for n in sorted(values)),
+             'CLEANFILES+=\tvalues.cur', '']
+    out[out.index('realall: probes.mk ${HEADERS}'):
+        out.index('realall: probes.mk ${HEADERS}')] = (
+        ['VALUES_SED=\t| ${TOOL_SED} %s' % sed] + stamp if values
+        else ['VALUES_SED=', 'VALUES_STAMP=', ''])
     out += ['.include <bsd.obj.mk>', '.include <bsd.clean.mk>']
     return '\n'.join(out) + '\n'
 
@@ -299,12 +340,25 @@ def find_template(kept, inputs, srcroot):
     return best[0]
 
 
-def host_config(targets, builddir, srcroot, follows=None, values=None):
+def include_check(var, header):
+    """A probe for a header CMake decided from the platform rather than
+    checked (LLVM's HAVE_MACH_MACH_H, set for Apple, unset for the other
+    systems it knows): the program check_include_file would compile.
+    Its result is taken from the configured line."""
+    return Check(var, None, 'C', '#include <%s>\n\nint main(void)\n{\n'
+                 '  return 0;\n}\n' % header, '.c')
+
+
+def host_config(targets, builddir, srcroot, follows=None, values=None,
+                includes=None):
     """The probes for the kept files of TARGETS (host tools read from
-    BUILDDIR).  Returns (templates {kept path: text}, probes [var],
-    checks {var: Check}, libprobes {lib: var}, values used); empty
-    when nothing depends on a check."""
+    BUILDDIR).  INCLUDES: {variable: header} probed by include_check.
+    Returns (templates {kept path: text}, probes [var], checks {var:
+    Check}, libprobes {lib: var}, values used); empty when nothing
+    depends on a check."""
     checks = read(builddir)
+    for var, header in (includes or {}).items():
+        checks[var] = include_check(var, header)
     inputs = templates_of(builddir)
     kept = sorted({k for t in targets.values() for k in t.kept})
     tmpls, probes, used = {}, [], []
@@ -332,14 +386,21 @@ def host_config(targets, builddir, srcroot, follows=None, values=None):
     if missing:
         raise CheckError('values set but configured in no kept header: %s'
                          % ' '.join(sorted(missing)))
+    unused = set(includes or {}) - set(probes)
+    if unused:
+        raise CheckError('header probes in no kept header: %s'
+                         % ' '.join(sorted(unused)))
+    # The libraries the targets link, and those the probes link: each is
+    # used where its own check (`Looking for X in L') found it.
     libprobes = {}
-    for t in targets.values():
-        for lib in t.syslibs:
-            cs = [c for c in checks.values() if c.source and c.lib() == lib]
-            if cs:
-                libprobes[lib] = cs[0].var
-                if cs[0].var not in probes:
-                    probes.append(cs[0].var)
+    wanted = [lib for t in targets.values() for lib in t.syslibs]
+    wanted += [x[2:] for v in probes for x in checks[v].libs]
+    for lib in wanted:
+        cs = [c for c in checks.values() if c.source and c.lib() == lib]
+        if cs and lib not in libprobes:
+            libprobes[lib] = cs[0].var
+            if cs[0].var not in probes:
+                probes.append(cs[0].var)
     for v in probes:
         checks[v] = portable(checks[v], srcroot, builddir)
     return tmpls, probes, checks, libprobes, used

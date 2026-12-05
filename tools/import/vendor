@@ -158,7 +158,7 @@ def cmd_kbuild(args):
     return 0
 
 
-def write_config(out, gen, tmpls, probes, checks, values):
+def write_config(out, gen, tmpls, probes, checks, values, libprobes):
     """The host probes: config/Makefile, kept/probes/, the templates
     kept/<header>.in."""
     for k, text in tmpls.items():
@@ -174,7 +174,7 @@ def write_config(out, gen, tmpls, probes, checks, values):
     os.makedirs(os.path.join(out, 'config'), exist_ok=True)
     with open(os.path.join(out, 'config', 'Makefile'), 'w') as f:
         f.write(cmakechecks.config_makefile(gen, sorted(tmpls), probes,
-                                            checks, values))
+                                            checks, values, libprobes))
 
 
 def _cache_matches(builddir, cargs):
@@ -238,7 +238,8 @@ def cmake_config(args):
             target=c.targets, list=False, emit=tmp, host=c.host,
             follow=['%s=%s' % kv for kv in c.follow.items()],
             value=['%s=%s' % kv for kv in c.value.items()],
-            external=c.external)
+            external=c.external,
+            include=['%s=%s' % kv for kv in c.includes.items()])
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
             shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
         rc = cmd_cmake(a)
@@ -294,13 +295,14 @@ def cmd_cmake(args):
     if args.host and args.cmd == 'cmake':
         follows = dict(x.split('=', 1) for x in args.follow)
         values = dict(x.split('=', 1) for x in args.value)
+        includes = dict(x.split('=', 1) for x in args.include)
         tmpls, probes, checks, libprobes, _ = cmakechecks.host_config(
-            ts, args.builddir, args.srcroot, follows, values)
+            ts, args.builddir, args.srcroot, follows, values, includes)
         if probes:
             probed = libprobes
-            write_config(out, gen, tmpls, probes, checks, values)
-    elif args.follow or args.value:
-        print('vendor: -F and -V are for cmake -H', file=sys.stderr)
+            write_config(out, gen, tmpls, probes, checks, values, libprobes)
+    elif args.follow or args.value or getattr(args, 'include', None):
+        print('vendor: -F, -V and -I are for cmake -H', file=sys.stderr)
         return 2
     kept = set()
     for t in ts.values():
@@ -423,8 +425,12 @@ def main():
                     'provides it as ${IMPORT_LIB.NAME} (repeatable)')
     cm.add_argument('-V', '--value', action='append', default=[],
                     metavar='NAME=EXPR',
-                    help='with -H: configured string NAME is the make '
-                    'expression EXPR at build time (repeatable)')
+                    help='with -H: configured string or word NAME is the '
+                    'make expression EXPR at build time (repeatable)')
+    cm.add_argument('-I', '--include', action='append', default=[],
+                    metavar='NAME=HEADER',
+                    help='with -H: configured NAME, which CMake set from the '
+                    'platform, is whether HEADER compiles (repeatable)')
     m = cm.add_mutually_exclusive_group(required=True)
     m.add_argument('-l', '--list', action='store_true',
                    help='targets, what they link with, kept and built files')

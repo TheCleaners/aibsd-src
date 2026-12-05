@@ -28,3 +28,21 @@ IMPORT_LIB.${l}:=	${IMPORT_LIB.${l}}/lib${l}.a
 .endfor
 HOST_CPPFLAGS+=		-I${NETBSDSRCDIR}/common/dist/zlib \
 			-I${NETBSDSRCDIR}/external/bsd/zstd/dist/lib
+
+# LLVM's native target, from the building compiler's triple, as LLVM's
+# config-ix.cmake derives it (the configured headers' LLVM_NATIVE_*).
+.if ${.CURDIR:T} == "config"
+LLVM_HOST_NATIVE!=	case "$$(${HOST_CC} -dumpmachine)" in \
+	(i[2-6]86*|x86-*|x86_64*|amd64*) echo X86;; \
+	(sparc*) echo Sparc;; \
+	(powerpc*|ppc*) echo PowerPC;; \
+	(aarch64*|arm64*) echo AArch64;; \
+	(arm*) echo ARM;; \
+	(mips*) echo Mips;; \
+	(s390x*) echo SystemZ;; \
+	(riscv*) echo RISCV;; \
+	(m68k*) echo M68k;; \
+	(loongarch*) echo LoongArch;; \
+	(*) echo X86;; \
+	esac
+.endif

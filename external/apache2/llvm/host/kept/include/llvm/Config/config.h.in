@@ -114,7 +114,7 @@
 @?HAVE_PTHREAD_SET_NAME_NP@#define HAVE_PTHREAD_SET_NAME_NP 1@/* #undef HAVE_PTHREAD_SET_NAME_NP */
 
 /* Define to 1 if you have the <mach/mach.h> header file. */
-/* #undef HAVE_MACH_MACH_H */
+@?HAVE_MACH_MACH_H@#define HAVE_MACH_MACH_H 1@/* #undef HAVE_MACH_MACH_H */
 
 /* Define to 1 if you have the `mallctl' function. */
 @?HAVE_MALLCTL@#define HAVE_MALLCTL 1@/* #undef HAVE_MALLCTL */
@@ -126,7 +126,7 @@
 @?HAVE_MALLINFO2@#define HAVE_MALLINFO2 1@/* #undef HAVE_MALLINFO2 */
 
 /* Define to 1 if you have the <malloc/malloc.h> header file. */
-/* #undef HAVE_MALLOC_MALLOC_H */
+@?HAVE_MALLOC_MALLOC_H@#define HAVE_MALLOC_MALLOC_H 1@/* #undef HAVE_MALLOC_MALLOC_H */
 
 /* Define to 1 if you have the `malloc_zone_statistics' function. */
 @?HAVE_MALLOC_ZONE_STATISTICS@#define HAVE_MALLOC_ZONE_STATISTICS 1@/* #undef HAVE_MALLOC_ZONE_STATISTICS */
@@ -138,7 +138,7 @@
 @?HAVE_PREAD@#define HAVE_PREAD 1@/* #undef HAVE_PREAD */
 
 /* Define to 1 if you have the <pthread.h> header file. */
-#define HAVE_PTHREAD_H 1
+@?HAVE_PTHREAD_H@#define HAVE_PTHREAD_H 1@/* #undef HAVE_PTHREAD_H */
 
 /* Have pthread_mutex_lock */
 @?HAVE_PTHREAD_MUTEX_LOCK@#define HAVE_PTHREAD_MUTEX_LOCK 1@/* #undef HAVE_PTHREAD_MUTEX_LOCK */
@@ -162,10 +162,10 @@
 @?HAVE_SYSCONF@#define HAVE_SYSCONF 1@/* #undef HAVE_SYSCONF */
 
 /* Define to 1 if you have the <sys/mman.h> header file. */
-#define HAVE_SYS_MMAN_H 1
+@?HAVE_SYS_MMAN_H@#define HAVE_SYS_MMAN_H 1@/* #undef HAVE_SYS_MMAN_H */
 
 /* Define to 1 if you have the <sys/ioctl.h> header file. */
-#define HAVE_SYS_IOCTL_H 1
+@?HAVE_SYS_IOCTL_H@#define HAVE_SYS_IOCTL_H 1@/* #undef HAVE_SYS_IOCTL_H */
 
 /* Define to 1 if stat struct has st_mtimespec member .*/
 @?HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC@#define HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC 1@/* #undef HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC */
@@ -174,7 +174,7 @@
 @?HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC@#define HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC 1@/* #undef HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC */
 
 /* Define to 1 if you have the <unistd.h> header file. */
-#define HAVE_UNISTD_H 1
+@?HAVE_UNISTD_H@#define HAVE_UNISTD_H 1@/* #undef HAVE_UNISTD_H */
 
 /* Define to 1 if you have the <valgrind/valgrind.h> header file. */
 @?HAVE_VALGRIND_VALGRIND_H@#define HAVE_VALGRIND_VALGRIND_H 1@/* #undef HAVE_VALGRIND_VALGRIND_H */

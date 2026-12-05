@@ -46,7 +46,7 @@ SRCS+=		UnwindInfoSection.cpp
 SRCS+=		Writer.cpp
 
 UPSTREAM_CXX_CPPFLAGS=	-D_GLIBCXX_USE_CXX11_ABI=1 -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/tools/lld/MachO -I${IMPORT_SRCDIR}/lld/MachO -I${IMPORT_SRCDIR}/lld/include -I${IMPORT_CONFIGDIR}/tools/lld/include -I${IMPORT_KEPTDIR}/tools/lld/include -I${.OBJDIR}/include -I${IMPORT_CONFIGDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -I${IMPORT_SRCDIR}/libunwind/include -DNDEBUG
-UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wno-missing-field-initializers -pedantic -Wno-long-long -Wimplicit-fallthrough -Wno-maybe-uninitialized -Wno-nonnull -Wno-class-memaccess -Wno-dangling-reference -Wno-redundant-move -Wno-pessimizing-move -Wno-array-bounds -Wno-stringop-overread -Wno-dangling-pointer -Wno-noexcept-type -Wdelete-non-virtual-dtor -Wsuggest-override -Wno-comment -Wno-misleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables -fno-rtti
+UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables -fno-rtti
 
 CPPFLAGS.ARM64.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.ARM64.cpp+=	${UPSTREAM_CXX_COPTS}

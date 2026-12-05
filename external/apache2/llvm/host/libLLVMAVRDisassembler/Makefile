@@ -16,7 +16,7 @@ MAN=
 SRCS+=		AVRDisassembler.cpp
 
 UPSTREAM_CXX_CPPFLAGS=	-D_GLIBCXX_USE_CXX11_ABI=1 -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Target/AVR/Disassembler -I${IMPORT_SRCDIR}/llvm/lib/Target/AVR -I${.OBJDIR}/lib/Target/AVR -I${IMPORT_CONFIGDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
-UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wno-missing-field-initializers -pedantic -Wno-long-long -Wimplicit-fallthrough -Wno-maybe-uninitialized -Wno-nonnull -Wno-class-memaccess -Wno-dangling-reference -Wno-redundant-move -Wno-pessimizing-move -Wno-array-bounds -Wno-stringop-overread -Wno-dangling-pointer -Wno-noexcept-type -Wdelete-non-virtual-dtor -Wsuggest-override -Wno-comment -Wno-misleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fvisibility=hidden -fno-exceptions -funwind-tables -fno-rtti
+UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -ffunction-sections -fdata-sections -O3 -std=c++17 -fvisibility=hidden -fno-exceptions -funwind-tables -fno-rtti
 
 CPPFLAGS.AVRDisassembler.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.AVRDisassembler.cpp+=	${UPSTREAM_CXX_COPTS}
