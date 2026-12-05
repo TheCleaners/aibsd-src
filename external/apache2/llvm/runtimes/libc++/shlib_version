@@ -1,6 +1,7 @@
 #	$NetBSD$
 #
-# Started from upstream 2.0 by tools/import/vendor cmake; bumped by NetBSD's rules from then on.
+# NetBSD shipped libc++.so.1.0 (LLVM 13, libcxxrt inside); 1.1 is
+# LLVM 23, with more interfaces and the C++ ABI runtime in libc++abi.so.1.
 #
-major=2
-minor=0
+major=1
+minor=1

@@ -3,7 +3,7 @@
 .include <bsd.init.mk>
 
 LIB=		c++
-# Upstream's version: 2.0; this library's is its shlib_version.
+# Upstream's version: 1.0; this library's is its shlib_version.
 MKPROFILE=	no
 LIBKEEPORDER=	yes
 NOGCCERROR=	yes
