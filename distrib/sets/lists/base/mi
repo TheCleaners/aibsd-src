@@ -1285,14 +1285,14 @@
 ./usr/include/uvm				base-c-usr
 ./usr/include/vm				base-obsolete		obsolete
 ./usr/lib					base-sys-usr		compatdir
-./usr/lib/clang					base-sys-usr
-./usr/lib/clang/13.0.0				base-sys-usr
-./usr/lib/clang/13.0.0/include			base-sys-usr
-./usr/lib/clang/13.0.0/include/sanitizer	base-sys-usr
-./usr/lib/clang/13.0.0/include/xray		base-sys-usr
-./usr/lib/clang/13.0.0/lib			base-sys-usr
-./usr/lib/clang/13.0.0/lib/netbsd		base-sys-usr
-./usr/lib/clang/13.0.0/share			base-sys-usr
+./usr/lib/clang					base-obsolete	obsolete
+./usr/lib/clang/13.0.0				base-obsolete	obsolete
+./usr/lib/clang/13.0.0/include			base-obsolete	obsolete
+./usr/lib/clang/13.0.0/include/sanitizer	base-obsolete	obsolete
+./usr/lib/clang/13.0.0/include/xray		base-obsolete	obsolete
+./usr/lib/clang/13.0.0/lib			base-obsolete	obsolete
+./usr/lib/clang/13.0.0/lib/netbsd		base-obsolete	obsolete
+./usr/lib/clang/13.0.0/share			base-obsolete	obsolete
 ./usr/lib/clang/7.0.0				base-obsolete	obsolete
 ./usr/lib/clang/7.0.0/include			base-obsolete	obsolete
 ./usr/lib/clang/7.0.0/include/sanitizer		base-obsolete	obsolete
@@ -1317,6 +1317,19 @@
 ./usr/lib/libssp.so				base-obsolete		obsolete
 ./usr/lib/libusb.a				base-obsolete		obsolete
 ./usr/lib/libusb.so				base-obsolete		obsolete
+./usr/lib/llvm-23			base-sys-usr
+./usr/lib/llvm-23/lib			base-sys-usr
+./usr/lib/llvm-23/lib/clang		base-sys-usr
+./usr/lib/llvm-23/lib/clang/23		base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/fuzzer	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/orc	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/profile	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/sanitizer	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/xray	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/lib	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/lib/netbsd	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/share	base-sys-usr
 ./usr/lib/lua					base-sys-usr		compatfile
 ./usr/lib/lua/5.1				base-obsolete		obsolete
 ./usr/lib/lua/5.3				base-obsolete		obsolete

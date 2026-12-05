@@ -1,0 +1,6 @@
+#	$NetBSD$
+#
+# Started from 0.0 (upstream gives it no version) by tools/import/vendor cmake; bumped by NetBSD's rules from then on.
+#
+major=0
+minor=0
