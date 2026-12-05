@@ -95,7 +95,14 @@ CPPFLAGS+=	-D__BUILD_LEGACY
 .include "${.PARSEDIR}/tls/Makefile.inc"
 .endif
 .include "${.PARSEDIR}/sys/Makefile.inc"
-.if ${HAVE_LIBGCC_EH} == "no"
+# Without libgcc_eh, LLVM's libunwind where the architecture has its
+# source list, NetBSD's older unwinder elsewhere.  Chosen here, not by
+# HAVE_LLVM_UNWIND: the compat libraries' architecture (i386 on amd64)
+# is set after bsd.own.mk has run.
+.if ${HAVE_LIBGCC_EH} == "no" && \
+    exists(${NETBSDSRCDIR}/external/apache2/llvm/libunwind/${LIBC_MACHINE_ARCH}.mk)
+.include "${.PARSEDIR}/unwind/Makefile.inc"
+.elif ${HAVE_LIBGCC_EH} == "no"
 .include "${NETBSDSRCDIR}/sys/lib/libunwind/Makefile.inc"
 .endif
 .include "${.PARSEDIR}/uuid/Makefile.inc"

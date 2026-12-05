@@ -257,6 +257,17 @@ HAVE_LIBGCC_EH?=	no
 HAVE_LIBGCC_EH?=	yes
 .endif
 
+# libc's unwinder, without libgcc_eh: LLVM's libunwind where libc has
+# its source list (external/apache2/llvm/libunwind/<arch>.mk),
+# NetBSD's older one (sys/lib/libunwind) elsewhere.
+_LIBC_LLVM_UNWIND.i386=		yes
+_LIBC_LLVM_UNWIND.x86_64=	yes
+.if ${HAVE_LIBGCC_EH} == "no" && ${_LIBC_LLVM_UNWIND.${MACHINE_ARCH}:Uno} == "yes"
+HAVE_LLVM_UNWIND?=	yes
+.else
+HAVE_LLVM_UNWIND?=	no
+.endif
+
 # Coverity does not like SSP
 .if defined(COVERITY_TOP_CONFIG) || \
     ${MACHINE} == "alpha" || \

@@ -288,6 +288,7 @@ SUBST="${SUBST};s#@MACHINE@#${MACHINE}#g"
 #    1. The HAVE_<name>:
 #	ssp			${HAVE_SSP} != no
 #	libgcc_eh		${HAVE_LIBGCC_EH} != no
+#	llvm_unwind		${HAVE_LLVM_UNWIND} != no
 #	acpi			${HAVE_ACPI} != no
 #	binutils=<n>		<n> = value of ${HAVE_BINUTILS}
 #	gcc=<n>			<n> = value of ${HAVE_GCC}
