@@ -23,6 +23,11 @@ IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 .if !empty(.CURDIR:T:Mgenerate-*-headers)
 includes: install-files
 .endif
+# The std and std.compat module sources and libc++.modules.json
+# (generate-cxx-modules): installed with the libraries.
+.if ${.CURDIR:T} == "generate-cxx-modules"
+install: install-files
+.endif
 
 # Built, not installed: libc compiles libunwind's sources itself
 # (lib/libc/unwind, from external/apache2/llvm/libunwind/<arch>.mk).

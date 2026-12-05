@@ -3545,6 +3545,10 @@
 ./usr/share/ldscripts				base-obsolete		obsolete
 ./usr/share/legal				base-sys-share
 ./usr/share/legal/COPYRIGHT			base-sys-share		share
+./usr/share/libc++			base-cxx-usr
+./usr/share/libc++/v1			base-cxx-usr
+./usr/share/libc++/v1/std			base-cxx-usr
+./usr/share/libc++/v1/std.compat			base-cxx-usr
 ./usr/share/lkm					base-obsolete		obsolete
 ./usr/share/lkm/README				base-obsolete		obsolete
 ./usr/share/lkm/misc				base-obsolete		obsolete
