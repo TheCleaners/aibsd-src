@@ -36,7 +36,7 @@ COPTS.drm_mm.c+=		${${ACTIVE_CC} == clang :? -Wno-unused-function :}
 # GPU scheduler is separatd out into drmkms_sched.kmod
 
 # Upstream source files, generated from the Linux Kbuild makefile by
-# sys/external/bsd/drm2/drm/drm2netbsd -m (GPL-only ones under MKDRM_GPL).
+# tools/import/vendor generate (GPL-only ones under MKDRM_GPL).
 .include "${.CURDIR}/srcs.mk"
 
 .if ${MKDRM_GPL:Uyes} != "no" && \

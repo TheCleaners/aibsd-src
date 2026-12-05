@@ -409,9 +409,8 @@ GPL sources are excluded.  In the future, we may import them into
 external/gpl2/drm2 and build them as kernel modules.  Sources are
 processed with prepare-import.sh first, as well as:
 - i915drm/i915drmkms2netbsd
-- drm/drm2netbsd
 - vmwgfx/vmwgfx2netbsd
-- tools/import/vendor generate (amdgpu, radeon, nouveau)
+- tools/import/vendor generate (the DRM core, amdgpu, radeon, nouveau)
 Past vendor release tags:
 - linux-3-6-rc8-drm2-bsd
 - linux-3-15-drm-bsd

@@ -2,7 +2,9 @@
 
 A file's license is the first SPDX-License-Identifier in its first 40
 lines.  Without one, a permissive notice ("Permission is hereby
-granted", "Redistribution and use") or a GPL notice there decides.
+granted" (MIT), "Redistribution and use" (BSD), "Permission to use,
+copy, modify" (ISC, HPND and the old X11 notices)) or a GPL notice
+there decides.
 
 A license is permissive if one of its OR alternatives is made only of
 permissive licenses: `GPL-2.0 OR MIT' is permissive, `GPL-2.0 AND MIT'
@@ -24,7 +26,8 @@ HEAD_LINES = 40
 _SPDX = re.compile(r'.*SPDX-License-Identifier:[ \t]*')
 _COMMENT_END = re.compile(r'[ \t]*(\*/|-->).*$')
 _GPL_TEXT = re.compile(r'GNU General Public License')
-_PERM_TEXT = re.compile(r'Permission is hereby granted|Redistribution and use')
+_PERM_TEXT = re.compile(r'Permission is hereby granted|Redistribution and use|'
+                        r'Permission to use, copy, modify')
 _OR = re.compile(r'[ \t]+OR[ \t]+|[ \t]+or[ \t]+')
 _GPL_ID = re.compile(r'GPL')
 _AND = re.compile(r'[ \t]+AND[ \t]+|[ \t]+and[ \t]+')

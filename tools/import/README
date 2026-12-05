@@ -98,14 +98,17 @@ Kbuild (Linux kernel code) is the first reader, nbimport/kbuild.py,
 with the kernel emitter nbimport/kernmk.py.  import.conf's
 [kbuild.drivers.<driver>] tables describe each driver; generate writes
 the generated part of <driver>/files.<driver>, sys/modules/<driver>/
-srcs.mk and the wrappers in <driver>/renamed/.  To look at one driver,
-for any architecture:
+srcs.mk and the wrappers in <driver>/renamed/.  The DRM core
+(drmkms, drmkms_display) uses the reader's "drm" style: NetBSD
+replacements and GPL-free fallbacks from drm/, a skip list, and two
+named generated parts in drm/files.drmkms.  To look at one driver, for
+any architecture:
 
 	tools/import/vendor kbuild -a aarch64 -l sys/external/bsd/drm2 amdgpu
 
 -l lists its sources (kind, path, built name, flags), -f and -m print
 the files.<driver> part and srcs.mk, -b the build files read with their
-licenses.  The reader needs GNU make and a C compiler (for the Kconfig
+licenses, -g the GPL-only sources and their GPL-free fallbacks.  The reader needs GNU make and a C compiler (for the Kconfig
 headers).
 
 Tests

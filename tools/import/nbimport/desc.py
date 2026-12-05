@@ -8,6 +8,8 @@ description does not depend on where the tree is checked out.
       kind      'kmod' (kernel code: a NetBSD driver and its module);
                 later readers add 'lib', 'prog', 'hosttool', 'headers'
       name      the NetBSD name: config(5) attribute and module name
+      style     how the emitters treat it ('driver', or 'drm' for code
+                NetBSD keeps closer to its own build: kernmk.py)
       sources   [Source], in upstream's order
       cflags    flags for all its sources, in upstream's order:
                 -I<dist-relative directory>, -D..., -W..., and any
@@ -23,6 +25,12 @@ description does not depend on where the tree is checked out.
                 them (placeholders included; the emitter maps them)
       license   the license the file declares (license.license_of())
       cls       its class (license.Classifier.classify())
+      skip      if set, why it is not built (listed for the record)
+      missing   upstream lists it but there is no such file
+      replacement  project-relative path of a NetBSD file built
+                in its place; wrapper if that file #includes it
+      fallback  project-relative path of a GPL-free file a build
+                without GPL code uses in its place
 
     BuildFile   path, license, cls, as for Source
 
@@ -40,6 +48,11 @@ class Source:
     flags: str = ''
     license: str = '-'
     cls: str = 'unknown'
+    skip: str = ''
+    missing: bool = False
+    replacement: str = ''
+    wrapper: bool = False
+    fallback: str = ''
 
     @property
     def renamed(self):
@@ -61,6 +74,7 @@ class BuildFile:
 class Target:
     kind: str
     name: str
+    style: str = 'driver'
     sources: list = field(default_factory=list)
     cflags: list = field(default_factory=list)
     buildfiles: list = field(default_factory=list)

@@ -40,10 +40,10 @@ __KERNEL_RCSID(0, "$NetBSD: drm_writeback.c,v 1.1 2021/12/19 10:46:02 riastradh 
 /*
  * GPL-free fallback for Linux's drm_writeback.c (GPL-2.0): built only
  * by a GPL-free build (options DRM_NO_GPL, MKDRM_GPL=no; see
- * drm2netbsd), which otherwise uses Linux's.  Creating a writeback connector fails
- * with -ENODEV, which drivers treat as no writeback support; so no
- * writeback jobs can exist, and the job functions are never reached.
- * They assert as much.
+ * tools/import/nbimport/kbuild.py), which otherwise uses Linux's.
+ * Creating a writeback connector fails with -ENODEV, which drivers
+ * treat as no writeback support; so no writeback jobs can exist, and
+ * the job functions are never reached.  They assert as much.
  */
 
 int

@@ -33,8 +33,9 @@
  * The Linux kernel configuration the DRM core is built with -- what
  * Linux's Kconfig writes into include/generated/autoconf.h.  Included
  * into every DRM source (-include, files.drmkms and the module
- * Makefiles), and read by drm2netbsd to choose the sources to build,
- * so that the two cannot disagree.
+ * Makefiles), and read by the Kbuild reader (tools/import/nbimport/
+ * kbuild.py) to choose the sources to build, so that the two cannot
+ * disagree.
  *
  * As in Linux, an option that is off is not defined at all: never
  * define one as 0, which #ifdef CONFIG_FOO would take as on.

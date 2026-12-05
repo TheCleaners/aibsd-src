@@ -5,7 +5,7 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor verify [-s SOURCE | -r REV] PROJECT
        vendor license [-s] [-a ALLOWLIST] PROJECT [FILE ...]
        vendor generate [-c] PROJECT
-       vendor kbuild [-a ARCH] -l | -f | -m | -b PROJECT DRIVER
+       vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
 
 PROJECT is the directory holding import.conf (see nbimport/config.py),
 SOURCE a git checkout of upstream.  See README.
@@ -13,6 +13,7 @@ SOURCE a git checkout of upstream.  See README.
 
 import argparse
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -73,9 +74,8 @@ def cmd_license(args):
 def cmd_generate(args):
     project = Project(args.project)
     changed, notes = generate.run(project, check=args.check)
-    for cls_path in notes:
-        print('build file %s: %s (%s)' % (cls_path[0], cls_path[1],
-                                          cls_path[2]), file=sys.stderr)
+    for path, cls, lic in notes:
+        print('%s: %s (%s)' % (path, cls, lic), file=sys.stderr)
     for path in changed:
         print(os.path.relpath(path))
     if args.check:
@@ -99,6 +99,8 @@ def cmd_kbuild(args):
         sys.stdout.write(kernmk.files_fragment(t, lay, gen))
     elif args.mode == 'm':
         sys.stdout.write(kernmk.srcs_mk(t, lay, gen))
+    elif args.mode == 'g':
+        sys.stdout.write(kernmk.gpl_report(t))
     else:
         for b in t.buildfiles:
             print('%s\t%s\t%s' % (b.cls, os.path.join(project.dist, b.path),
@@ -150,7 +152,8 @@ def main():
     for opt, what in (('l', 'sources: kind path name flags'),
                       ('f', 'generated part of files.<driver>'),
                       ('m', 'srcs.mk'),
-                      ('b', 'build files read, with their licenses')):
+                      ('b', 'build files read, with their licenses'),
+                      ('g', 'GPL-only sources and their GPL-free fallbacks')):
         m.add_argument('-' + opt, dest='mode', action='store_const',
                        const=opt, help=what)
     kb.add_argument('project')
@@ -160,7 +163,8 @@ def main():
     args = p.parse_args()
     try:
         return args.func(args)
-    except (ConfigError, GitError, kbuild.KbuildError) as e:
+    except (ConfigError, GitError, kbuild.KbuildError, ValueError,
+            OSError, subprocess.CalledProcessError) as e:
         print('vendor: %s' % e, file=sys.stderr)
         return 1
 

@@ -23,6 +23,28 @@ import.conf describes the drivers:
     flagmap = [["@FPU@", "${X}"]]  placeholder -> make text, in per-file
                                 flags (the evaluation's makeenv can set
                                 a placeholder where Linux has a flag)
+    files = "radeon/files.radeon"  the config file whose generated part
+                                this is, relative to the project
+                                [<driver>/files.<driver>]
+    srcs = "modules/radeon/srcs.mk"  the module's, relative to sys/
+                                [modules/<flag>/srcs.mk]
+
+Kernel code NetBSD keeps closer to its own build (the DRM core) uses
+the "drm" style, and these as well:
+
+    style = "drm"
+    sort = true                 sources in path order, not upstream's
+    extra = ["gpu/buddy.c"]     dist-relative sources listed first
+    local = "drm"               project directory mirroring the tree:
+                                <local>/<path> replaces the upstream
+                                source (a wrapper if it #includes it),
+                                <local>/<name>_nogpl.c is a GPL-free
+                                fallback for a GPL-only one
+    skip = { "x.c" = "why" }    tree-relative sources not built
+
+A unit's objects are expanded as Kbuild does: an object X.o with
+X-y set stands for the objects of X-y (a composite object, a module),
+and entries that are not objects (subdirectories) are dropped.
 
 GNU make evaluates each unit directory's Kbuild (or Makefile) with
 CONFIG_FOO=y for each option the Kconfig headers define as 1 for the
@@ -47,6 +69,7 @@ not the clashing basenames.
 import os
 import re
 import subprocess
+import tempfile
 
 from . import license
 from .desc import BuildFile, Source, Target
@@ -90,6 +113,23 @@ class Driver:
         self.rename_base = d.get('rename_base', self.units[0][0])
         self.makeenv = {k: str(v) for k, v in d.get('makeenv', {}).items()}
         self.flagmap = [tuple(m) for m in d.get('flagmap', [])]
+        self.style = d.get('style', 'driver')
+        if self.style not in ('driver', 'drm'):
+            raise KbuildError('%s: unknown style %s' % (name, self.style))
+        self.files = os.path.join(project.dir,
+                                  d.get('files', '%s/files.%s' % (name, name)))
+        self.srcs = os.path.join(self.sys, d.get(
+            'srcs', 'modules/%s/srcs.mk' % self.flag))
+        self.sort = d.get('sort', False)
+        self.extra = list(d.get('extra', []))
+        self.local = d.get('local')
+        self.skip = dict(d.get('skip', {}))
+
+    def mapflag(self, f):
+        """Flag F with the placeholders mapped (empty if it maps away)."""
+        for old, new in self.flagmap:
+            f = f.replace(old, new)
+        return f.strip()
 
 
 def normpath(path):
@@ -158,34 +198,72 @@ class Evaluator:
         return r.stdout.decode().splitlines()
 
 
-def _objects(ev, drv):
-    """(dir/object, per-file flags, makefiles read) per unit object."""
-    seen, objs, mfiles = set(), [], []
+def _objects(ev, drv, warn):
+    """(dir/object, per-file flags, makefiles read) per unit object, and
+    {dir/object: flags CFLAGS_REMOVE_<object> takes away}.  The removed
+    flags are taken out of the object's own flags here."""
+    seen, objs, mfiles, removed = set(), [], [], {}
+    tmp = os.path.realpath(tempfile.gettempdir()) + '/'
     for unit, var in drv.units:
-        out = ev.lines(unit, '$(foreach o,$(%s),$(info O|$(o)|$(CFLAGS_$(o))))'
-                       '$(info M|$(MAKEFILE_LIST))' % var)
+        out = ev.lines(unit, '$(foreach c,$(filter %%.o,$(%s)),'
+                       '$(foreach o,$(or $($(c:.o=-y)),$(c)),'
+                       '$(info O|$(o)|$(CFLAGS_$(o)))'
+                       '$(info R|$(o)|$(CFLAGS_REMOVE_$(o)))))'
+                       '$(foreach c,$(filter-out %%.o %%/,$(%s)),'
+                       '$(info X|$(c)))'
+                       '$(info M|$(MAKEFILE_LIST))' % (var, var))
         for line in out:
             kind, _, rest = line.partition('|')
             if kind == 'O':
                 o, _, fl = rest.partition('|')
                 path = normpath(unit + '/' + o)
+                if not o.endswith('.o'):
+                    raise KbuildError('%s: %s in %s is not an object'
+                                      % (unit, o, var))
+                if path.split('/', 1)[0] == '..':
+                    raise KbuildError('%s: object %s is outside the tree'
+                                      % (unit, o))
+                if '"' in fl or '\\' in fl:
+                    raise KbuildError('%s: flags of %s have quotes or '
+                                      'backslashes: %s' % (unit, o, fl))
                 if path not in seen:            # Kbuild lists each once
                     seen.add(path)
                     objs.append((path, fl))
+            elif kind == 'R':
+                o, _, fl = rest.partition('|')
+                if fl.split():
+                    removed[normpath(unit + '/' + o)] = set(fl.split())
+            elif kind == 'X':
+                warn('%s: %s in %s is not an object; skipped'
+                     % (unit, rest, var))
             elif kind == 'M':
                 for m in rest.split():
-                    # Not the program on stdin (a temporary file).
-                    if m != '-' and not m.startswith('/'):
-                        mfiles.append(normpath(unit + '/' + m))
-    return objs, mfiles
+                    if m == '-' or os.path.realpath(m).startswith(tmp):
+                        continue        # the program on stdin
+                    if m.startswith('/'):
+                        warn('%s: makefile %s is outside the tree; its '
+                             'license is not recorded' % (unit, m))
+                        continue
+                    mfiles.append(normpath(unit + '/' + m))
+    objs = [(o, ' '.join(f for f in fl.split()
+                         if f not in removed.get(o, ())) if o in removed else fl)
+            for o, fl in objs]
+    return objs, mfiles, removed
 
 
 def _dirflags(ev, drv, warn):
     """Directory-wide flags; -I directories relative to the tree."""
     seen, flags = set(), []
     for unit, _ in drv.units:
-        words = ' '.join(ev.lines(unit, '$(info $(ccflags-y) '
-                                  '$(subdir-ccflags-y))')).split()
+        words, rm = [], []
+        for line in ev.lines(unit, '$(info F|$(ccflags-y) $(subdir-ccflags-y))'
+                             '$(info R|$(ccflags-remove-y))'):
+            kind, _, rest = line.partition('|')
+            (words if kind == 'F' else rm if kind == 'R' else []).extend(
+                rest.split())
+        rm = [f for f in rm if drv.mapflag(f)]
+        if rm:
+            warn('%s: ccflags-remove-y ignored: %s' % (unit, ' '.join(rm)))
         i = 0
         while i < len(words):
             f = words[i]
@@ -235,8 +313,41 @@ def read(project, name, arch='x86_64', warn=None, gmake=None, cc=None):
     warn = warn or (lambda m: print('kbuild: %s' % m, file=sys.stderr))
     drv = Driver(project, name)
     ev = Evaluator(drv, arch, gmake=gmake, cc=cc)
-    objs, mfiles = _objects(ev, drv)
-    t = Target('kmod', drv.flag)
+    objs, mfiles, removed = _objects(ev, drv, warn)
+    t = Target('kmod', drv.flag, drv.style)
+    cl = license.Classifier(project.permissive)
+    if drv.style == 'drm':
+        _drm_sources(project, drv, objs, t, cl)
+    else:
+        _driver_sources(drv, objs, t, cl)
+    names = [s.name for s in t.sources if not s.skip]
+    rep = sorted({n for n in names if names.count(n) > 1})
+    if rep:
+        raise KbuildError('built names repeat: %s' % ' '.join(rep))
+    t.cflags = [('-I' + drv.tree + '/' + f[len('-I@T/'):])
+                if f.startswith('-I@T/') else f
+                for f in _dirflags(ev, drv, warn)]
+    # Per-file options cannot take back a directory-wide flag.
+    for o, fl in removed.items():
+        left = sorted(f for f in fl if f in t.cflags)
+        if left:
+            warn('%s: CFLAGS_REMOVE takes away directory-wide %s; ignored'
+                 % (o, ' '.join(left)))
+    for m in dict.fromkeys(mfiles):
+        with open(os.path.join(drv.tree_dir, m), 'rb') as f:
+            lic = license.license_of(f.read())
+        t.buildfiles.append(BuildFile(drv.tree + '/' + m, lic,
+                                      cl.classify(lic)))
+    return drv, t
+
+
+def _license(cl, path):
+    with open(path, 'rb') as f:
+        lic = license.license_of(f.read())
+    return lic, cl.classify(lic)
+
+
+def _driver_sources(drv, objs, t, cl):
 
     # Basenames that repeat among the .c files of the built sources'
     # directories, or that the kernel already has elsewhere.
@@ -253,7 +364,6 @@ def read(project, name, arch='x86_64', warn=None, gmake=None, cc=None):
     built = {o.rsplit('/', 1)[-1][:-2] for o, _ in objs}
     dups |= built & kernel_basenames(drv)
 
-    cl = license.Classifier(project.permissive)
     for o, fl in objs:
         src = o[:-2] + '.c'
         base = src.rsplit('/', 1)[-1]
@@ -264,21 +374,40 @@ def read(project, name, arch='x86_64', warn=None, gmake=None, cc=None):
             nm = '%s_%s.c' % (drv.flag, rel.replace('/', '_').replace('-', '_'))
         else:
             nm = base
-        with open(os.path.join(drv.tree_dir, src), 'rb') as f:
-            lic = license.license_of(f.read())
-        t.sources.append(Source(drv.tree + '/' + src, nm, fl, lic,
-                                cl.classify(lic)))
-    names = [s.name for s in t.sources]
-    rep = sorted({n for n in names if names.count(n) > 1})
-    if rep:
-        raise KbuildError('built names repeat: %s' % ' '.join(rep))
+        if not os.path.isfile(os.path.join(drv.tree_dir, src)):
+            raise KbuildError('%s: no source %s (an assembler or generated '
+                              'source needs support here)' % (drv.name, src))
+        lic, cls = _license(cl, os.path.join(drv.tree_dir, src))
+        t.sources.append(Source(drv.tree + '/' + src, nm, fl, lic, cls))
 
-    t.cflags = [('-I' + drv.tree + '/' + f[len('-I@T/'):])
-                if f.startswith('-I@T/') else f
-                for f in _dirflags(ev, drv, warn)]
-    for m in dict.fromkeys(mfiles):
-        with open(os.path.join(drv.tree_dir, m), 'rb') as f:
-            lic = license.license_of(f.read())
-        t.buildfiles.append(BuildFile(drv.tree + '/' + m, lic,
-                                      cl.classify(lic)))
-    return drv, t
+
+def _drm_sources(project, drv, objs, t, cl):
+    """Sources the "drm" way: NetBSD replacements, wrappers and GPL-free
+    fallbacks from the local directory, the skip list, no renaming."""
+    for e in drv.extra:
+        lic, cls = _license(cl, os.path.join(project.dist_dir, e))
+        t.sources.append(Source(e, e.rsplit('/', 1)[-1], '', lic, cls))
+    paths = [o[:-2] + '.c' for o, _ in objs]
+    if drv.sort:
+        paths = sorted(set(paths))
+    loc = os.path.join(project.dir, drv.local or drv.tree)
+    for p in paths:
+        s = Source(drv.tree + '/' + p, p.rsplit('/', 1)[-1])
+        up = os.path.join(drv.tree_dir, p)
+        mine = os.path.join(loc, p)
+        fallback = mine[:-2] + '_nogpl.c'
+        if os.path.isfile(up):
+            s.license, s.cls = _license(cl, up)
+        if p in drv.skip:
+            s.skip = drv.skip[p]
+        elif not os.path.isfile(up) and not os.path.isfile(mine):
+            s.skip, s.missing = 'XXX no such source', True
+        elif (os.path.isfile(fallback) and os.path.isfile(up)
+              and not s.permissive):
+            s.fallback = os.path.relpath(fallback, project.dir)
+        elif os.path.isfile(mine):
+            s.replacement = os.path.relpath(mine, project.dir)
+            inc = '#include "../%s/%s/%s"' % (project.dist, drv.tree, p)
+            with open(mine) as f:
+                s.wrapper = any(line.rstrip('\n') == inc for line in f)
+        t.sources.append(s)
