@@ -337,7 +337,6 @@
 ./usr/include/c++/v1/experimental/__simd
 ./usr/include/c++/v1/ext
 ./usr/include/cbor
-./usr/include/clang-13.0
 ./usr/include/crypto
 ./usr/include/dev
 ./usr/include/dev/apm

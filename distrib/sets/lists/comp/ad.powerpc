@@ -1,6 +1,13 @@
 # $NetBSD: ad.powerpc,v 1.114 2026/02/12 04:26:11 kre Exp $
 #
+./usr/bin/clang					comp-obsolete		obsolete
+./usr/bin/clang++				comp-obsolete		obsolete
+./usr/bin/clang-cpp				comp-obsolete		obsolete
+./usr/bin/clang-tblgen				comp-obsolete		obsolete
 ./usr/bin/elf2aout				comp-sysutil-bin
+./usr/bin/lld					comp-obsolete		obsolete
+./usr/bin/llvm-symbolizer			comp-obsolete		obsolete
+./usr/bin/llvm-tblgen				comp-obsolete		obsolete
 ./usr/bin/psim					comp-obsolete		obsolete
 ./usr/include/altivec.h				comp-obsolete		obsolete
 ./usr/include/clang-13.0/altivec.h		comp-obsolete		obsolete

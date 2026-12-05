@@ -1813,8 +1813,15 @@ MKNLS:=		no
 MKFIDO2:=	no
 .endif
 
+# LLVM's build is generated for x86_64 so far (external/apache2/llvm);
+# elsewhere its components build nothing, whatever selects them.
+.if ${MACHINE_ARCH} != "x86_64"
+MKLLVM:=	no
+MKLLVMRT:=	no
+.endif
+
 # LLVM (the MKLLVMRT component, which MKLLVM needs) is C++ on libc++.
-.if ${MKLLVMRT:Uno} == "yes"
+.if ${MKLLVMRT:Uno} != "no"
 MKLIBCXX:=	yes
 .endif
 

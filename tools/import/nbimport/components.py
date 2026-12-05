@@ -162,6 +162,12 @@ def close(comps):
     for c in comps.values():
         c.allneeds = sorted(walk(c, []))
     for c in comps.values():
+        # <bsd.own.mk> reads a default before the closure settles the
+        # components, so it may not follow one.
+        if isinstance(c.default, str) and c.default in comps:
+            raise ComponentError('%s: %s: default follows %s, a component'
+                                 % (c.source, c.name, c.default))
+    for c in comps.values():
         c.neededby = sorted(d.name for d in comps.values()
                             if c.name in d.allneeds)
     for c in comps.values():

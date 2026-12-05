@@ -1,6 +1,13 @@
 # $NetBSD: ad.arm,v 1.117 2026/02/12 04:26:10 kre Exp $
 #
+./usr/bin/clang					comp-obsolete		obsolete
+./usr/bin/clang++				comp-obsolete		obsolete
+./usr/bin/clang-cpp				comp-obsolete		obsolete
+./usr/bin/clang-tblgen				comp-obsolete		obsolete
 ./usr/bin/elf2aout				comp-sysutil-bin
+./usr/bin/lld					comp-obsolete		obsolete
+./usr/bin/llvm-symbolizer			comp-obsolete		obsolete
+./usr/bin/llvm-tblgen				comp-obsolete		obsolete
 ./usr/include/acorn26				comp-obsolete		obsolete
 ./usr/include/acorn26/ansi.h			comp-obsolete		obsolete
 ./usr/include/acorn26/aout_machdep.h		comp-obsolete		obsolete

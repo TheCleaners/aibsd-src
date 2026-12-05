@@ -25,13 +25,20 @@ FILESDIR=	/usr/share/alternatives/llvm
 FILESBUILD=	yes
 CLEANFILES+=	llvm-23
 
-llvm-23: programs.llvmrt programs.llvm
+# Made every time, as its links depend on MKLLVM; replaced only when
+# they change.
+llvm-23: .PHONY
 	${_MKTARGET_CREATE}
 	(echo '# Base LLVM 23, installed with the system.'; \
 	 echo 'group llvm'; echo 'provider llvm-23'; echo 'priority 23'; \
 	 for p in ${PROGRAMS}; do \
 		echo "link /usr/bin/$$p ${LLVM_PREFIX}/bin/$$p"; \
-	 done) >${.TARGET}.tmp && ${MV} ${.TARGET}.tmp ${.TARGET}
+	 done) >${.TARGET}.tmp && \
+	if cmp -s ${.TARGET}.tmp ${.TARGET}; then \
+		rm -f ${.TARGET}.tmp; \
+	else \
+		${MV} ${.TARGET}.tmp ${.TARGET}; \
+	fi
 
 .include <bsd.files.mk>
 .include <bsd.links.mk>

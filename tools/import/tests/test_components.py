@@ -130,6 +130,10 @@ class ComponentsTest(unittest.TestCase):
         self.assertIn(text, str(e.exception))
 
     def test_refusals(self):
+        self.refused('[MKA]\ndescription = "a"\ndefault = "MKB"\n'
+                     '[MKB]\ndescription = "b"\n', 'default follows MKB')
+        self.refused('[MKA]\ndescription = "a"\ndefault = "x11"\n',
+                     'neither true, false nor an MK variable')
         self.refused('[MKA]\ndescription = "a"\nneeds = ["MKB"]\n',
                      'which is no component')
         self.refused('[MKA]\ndescription = "a"\nneeds = ["MKB"]\n'
