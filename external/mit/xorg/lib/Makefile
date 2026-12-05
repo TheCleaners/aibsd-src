@@ -51,6 +51,8 @@ SUBDIR+=libGL${OLD_SUFFIX}
 # behind them, built against its headers: libGLX_mesa, libEGL_mesa,
 # libgbm and the drivers in libgallium.
 SUBDIR+=${GLVND_GEN} .WAIT ${MESA_GEN}
+# For postinstall(8): an /etc/drirc from before Mesa 26.
+SUBDIR+=mesa/drirc-upgrade
 .endif
 SUBDIR+=libXScrnSaver libXfont libXfont2 \
 	libXinerama libXmu libXmuu libXpm libXrender \

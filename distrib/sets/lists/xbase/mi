@@ -1771,6 +1771,11 @@
 ./usr/X11R7/share/glvnd/egl_vendor.d			base-x11-root	xorg
 ./usr/X11R7/share/glvnd/egl_vendor.d/50_mesa.json	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/libdrm				base-x11-root	xorg
+./usr/X11R7/share/mesa				base-x11-root	xorg
+./usr/X11R7/share/mesa/drirc-upgrade		base-x11-root	xorg
+./usr/X11R7/share/mesa/drirc-upgrade/gone	xbase-MesaLib-share	xorg,mesa_ver=26
+./usr/X11R7/share/mesa/drirc-upgrade/migrate.awk	xbase-MesaLib-share	xorg,mesa_ver=26
+./usr/X11R7/share/mesa/drirc-upgrade/shipped-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/pciids				base-x11-root	xorg
 ./usr/X11R7/share/xcb					base-x11-root	xorg
 ./usr/libdata/debug/usr/X11R7				base-sys-usr	xorg

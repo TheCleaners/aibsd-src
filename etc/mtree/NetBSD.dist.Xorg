@@ -194,6 +194,8 @@
 ./usr/X11R7/share/glvnd
 ./usr/X11R7/share/glvnd/egl_vendor.d
 ./usr/X11R7/share/libdrm
+./usr/X11R7/share/mesa
+./usr/X11R7/share/mesa/drirc-upgrade
 ./usr/X11R7/share/pciids
 ./usr/X11R7/share/xcb
 ./usr/libdata/debug/usr/X11R7

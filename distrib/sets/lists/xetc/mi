@@ -25,7 +25,6 @@
 ./etc/X11/xinit/xinitrc					xetc-xinit-etc	xorg
 ./etc/X11/xsm/system.xsm				xetc-xfm-etc	xorg
 ./etc/drirc						xetc-dri-etc	xorg,!mesa_ver=26
-./etc/drirc					xetc-obsolete	mesa_ver=26,obsolete
 ./etc/fonts/conf.avail/05-reset-dirs-sample.conf	xetc-fontconfig-etc	xorg
 ./etc/fonts/conf.avail/09-autohint-if-no-hinting.conf	xetc-fontconfig-etc	xorg
 ./etc/fonts/conf.avail/10-autohint.conf			xetc-fontconfig-etc	xorg
