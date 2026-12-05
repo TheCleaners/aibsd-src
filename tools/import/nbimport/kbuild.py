@@ -320,7 +320,7 @@ def read(project, name, arch='x86_64', warn=None, gmake=None, cc=None):
     t = Target('kmod', drv.flag, drv.style)
     cl = license.Classifier(project.permissive)
     if drv.style == 'drm':
-        _drm_sources(project, drv, objs, t, cl)
+        _drm_sources(project, drv, objs, t, cl, warn)
     else:
         _driver_sources(drv, objs, t, cl)
     names = [s.name for s in t.sources if not s.skip]
@@ -384,7 +384,7 @@ def _driver_sources(drv, objs, t, cl):
         t.sources.append(Source(drv.tree + '/' + src, nm, fl, lic, cls))
 
 
-def _drm_sources(project, drv, objs, t, cl):
+def _drm_sources(project, drv, objs, t, cl, warn):
     """Sources the "drm" way: NetBSD replacements, wrappers and GPL-free
     fallbacks from the local directory, the skip list, no renaming."""
     for o, fl in objs:

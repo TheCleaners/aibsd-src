@@ -1,0 +1,352 @@
+"""meson reader: what a configured and built meson tree builds.
+
+The caller configures upstream with meson (a cross file for the
+target, the options recorded beside the results) and builds it; this
+reader reads meson's introspection data (meson-info/intro-targets.json)
+and ninja's graph and logs (ninjagraph.py), as the CMake reader does.
+
+    targets = read(builddir, srcroot)
+
+For each library and program it gives a Target (desc.py), as
+cmake.py does: sources (relative to SRCROOT) in link order with their
+flags grouped into named sets, libs/syslibs/ldflags, the version,
+kept files (configure_file's output) and built files with their rules.
+
+What meson adds:
+  - a target's compile parameters hold its include directories as
+    absolute -I paths, and project arguments such as `-include
+    <builddir>/config.h'; build-tree ones become @K/ (kept) or @O/
+    (made by the build), source-tree ones source-root relative;
+  - custom targets whose command runs no program of the build (a
+    Python generator, as libdrm's gen_table_fourcc.py) cannot run
+    under build.sh: their outputs are made at import time and kept,
+    and Target.importgen records the command;
+  - which source an object comes from is taken from ninja's compile
+    edge, not from meson's object naming;
+  - `link_with' libraries appear in the link arguments as build-tree
+    paths, and become libs; --start-group/--end-group, -soname,
+    $ORIGIN and build-tree rpaths and -fuse-ld are left to BSD make.
+
+A shared library's -fPIC is dropped (BSD make compiles the shared
+objects PIC itself).  Meson's both_libraries gives one
+library, static and shared, as cmake.py merges a pair.  Generated
+sources (compiled files made by a command) are not handled yet: Mesa
+needs them (G1).
+"""
+
+import json
+import os
+import sys
+
+from .desc import Source, Target
+from .ninjagraph import (DROP, PIC, ReadError, _Copies, _check_paths,
+                         _includes, _libname, _mark, _ninja, _rule,
+                         add_sources, common_flags, link_objects, link_only,
+                         set_version)
+
+MesonError = ReadError
+
+LANGS = {'c': 'C', 'cpp': 'CXX'}
+KINDS = ('shared library', 'static library', 'executable')
+
+
+def _intro(builddir):
+    f = os.path.join(builddir, 'meson-info', 'intro-targets.json')
+    try:
+        with open(f) as fp:
+            return json.load(fp)
+    except FileNotFoundError:
+        raise MesonError('%s: no meson introspection data (configure the '
+                         'tree with meson first)' % builddir)
+
+
+def _command(builddir, rel):
+    cmd = _ninja(builddir, '-t', 'commands', '-s', rel).strip()
+    return cmd.splitlines()[-1] if cmd else ''
+
+
+def _sources_of_objects(builddir, objs):
+    """{object: absolute source path} from ninja's compile edges."""
+    out = {}
+    if not objs:
+        return out
+    cur, take = None, False
+    for line in _ninja(builddir, '-t', 'query', *objs).splitlines():
+        if line and not line[0].isspace():
+            cur, take = line.rstrip(':'), False
+        elif line.strip().startswith('input:'):
+            take = True
+        elif take and line.startswith('    ') and cur not in out:
+            src = line.strip()
+            if not src.startswith('|'):
+                out[cur] = os.path.normpath(os.path.join(builddir, src))
+            take = False
+    return out
+
+
+def read(builddir, srcroot, warn=None, targets=None):
+    """{key: Target} for the libraries and programs of BUILDDIR, whose
+    sources are under SRCROOT; with TARGETS (meson target names), only
+    those and the libraries they link with."""
+    warn = warn or (lambda m: print('meson: %s' % m, file=sys.stderr))
+    builddir = os.path.realpath(builddir)
+    srcroot = os.path.realpath(srcroot)
+    intro = _intro(builddir)
+    byfile = {}
+    for j in intro:
+        for f in j['filename']:
+            byfile[os.path.realpath(f)] = j
+    tools = {os.path.realpath(j['filename'][0]): j['name'] for j in intro
+             if j['type'] == 'executable'}
+    copies = _Copies(builddir, srcroot, warn, owner=r'^(.*?)\.p/')
+
+    # Outputs of commands build.sh cannot run: made at import time.
+    importgen = {}
+    for j in intro:
+        if j['type'] != 'custom':
+            continue
+        for f in j['filename']:
+            rel = os.path.relpath(f, builddir)
+            cmd = _command(builddir, rel)
+            argv = cmd.split()
+            prog = argv[0] if argv else ''
+            if os.path.realpath(os.path.join(builddir, prog)) in tools:
+                continue
+            copies.importtime.add(os.path.realpath(f))
+            # The interpreter by name: its path is the importing host's.
+            importgen[rel] = ' '.join(
+                [os.path.basename(prog)] + [
+                    _mark(os.path.normpath(os.path.join(builddir, a)),
+                          builddir, srcroot)
+                    if '/' in a and not a.startswith('-') else a
+                    for a in argv[1:]])
+
+    def linkargs(j):
+        for ts in j['target_sources']:
+            if 'linker' in ts:
+                return ts['parameters']
+        return []
+
+    def deps(j):
+        """The libraries of the build J links with."""
+        out = []
+        for a in linkargs(j):
+            f = os.path.realpath(os.path.join(builddir, a))
+            if not a.startswith('-') and f in byfile:
+                out.append(byfile[f])
+        return out
+
+    if targets is not None:
+        names = {j['name']: j for j in intro}
+        want, todo = set(), list(targets)
+        while todo:
+            n = todo.pop()
+            if n not in names:
+                raise MesonError('no meson target %s' % n)
+            if n not in want:
+                want.add(n)
+                todo += [d['name'] for d in deps(names[n])]
+    else:
+        want = {j['name'] for j in intro}
+
+    out, halves = {}, []
+    for j in intro:
+        if j['name'] not in want or j['type'] not in KINDS:
+            continue
+        if _static_half(j, builddir, byfile):
+            halves.append(j)
+            continue
+        key, t = _target(j, builddir, srcroot, copies, warn, byfile,
+                         linkargs(j), importgen)
+        if key in out:
+            raise MesonError('%s: two targets make %s' % (j['name'], key))
+        out[key] = t
+    # both_libraries: the static library is the shared one's objects
+    # in an archive (b_staticpic); BSD make builds both from one
+    # Makefile, the archive's objects not PIC.
+    for j in halves:
+        ln = _libname(j['filename'][0])
+        t = out.get('lib' + ln[0]) if ln else None
+        if t is None or not t.shared:
+            raise MesonError('%s: the static half of no shared library '
+                             'read' % j['name'])
+        t.static = True
+        t.upstream_targets.append(j['name'])
+    for t in out.values():
+        rules = []
+        for f in t.built:
+            r = _rule(builddir, srcroot, f, tools)
+            if r.tool not in want:
+                raise MesonError('%s: %s is made by %s; read it too'
+                                 % (t.name, f, r.tool))
+            rules.append(r)
+        t.rules = rules
+    _check_paths(out, builddir, srcroot)
+    return out
+
+
+def _static_half(j, builddir, byfile):
+    """Whether J is a static library made only of a shared library's
+    objects (meson's both_libraries)."""
+    if j['type'] != 'static library' or any(
+            'language' in ts for ts in j['target_sources']):
+        return False
+    rel = os.path.relpath(j['filename'][0], builddir)
+    owners = {o.split('.p/')[0] for o in link_objects(builddir, rel)}
+    return len(owners) == 1 and os.path.realpath(
+        os.path.join(builddir, owners.pop())) in byfile
+
+
+def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
+           shared):
+    """A source's compile parameters, paths marked."""
+    out, i = [], 0
+    while i < len(params):
+        a = params[i]
+        if a in DROP or a.startswith('-fdiagnostics-color'):
+            i += 1
+            continue
+        if shared and a in PIC:
+            i += 1
+            continue
+        if a.startswith(('-I', '-isystem')) and a not in ('-I', '-isystem'):
+            sysinc = a.startswith('-isystem')
+            p = a[len('-isystem'):] if sysinc else a[2:]
+            if os.path.isabs(p):
+                out += _includes([(os.path.realpath(p), sysinc)], copies,
+                                 kept, built, target, warn)
+                i += 1
+                continue
+        if a == '-include' and i + 1 < len(params):
+            p = os.path.realpath(params[i + 1])
+            if p.startswith(builddir + '/'):
+                rel = os.path.relpath(p, builddir)
+                kind, src = copies.origin(p)
+                if kind == 'copy':
+                    out.append('-include' + os.path.relpath(src, srcroot))
+                elif kind == 'built':
+                    built.add(rel)
+                    out.append('-include@O/' + rel)
+                else:
+                    kept.add(rel)
+                    out.append('-include@K/' + rel)
+            elif p.startswith(srcroot + '/'):
+                out.append('-include' + os.path.relpath(p, srcroot))
+            else:
+                raise MesonError('%s: -include %s is outside the trees'
+                                 % (target, p))
+            i += 2
+            continue
+        out.append(a)
+        i += 1
+    return out
+
+
+def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
+    art = j['filename'][0]
+    rel = os.path.relpath(art, builddir)
+    owner = rel                        # its objects are in <rel>.p/
+    shared = j['type'] == 'shared library'
+    kept, built = set(), set()
+    srcs, langs = {}, set()
+    for ts in j['target_sources']:
+        if 'language' not in ts:
+            continue
+        if ts['language'] not in LANGS:
+            raise MesonError('%s: %s sources are not handled'
+                             % (j['name'], ts['language']))
+        lang = LANGS[ts['language']]
+        langs.add(lang)
+        if ts.get('generated_sources'):
+            raise MesonError('%s: generated sources (%s) are not handled '
+                             'yet' % (j['name'],
+                                      ts['generated_sources'][0]))
+        fl = _flags(ts['parameters'], builddir, srcroot, copies, kept,
+                    built, owner, warn, shared)
+        for p in ts['sources']:
+            p = os.path.realpath(p)
+            if not p.startswith(srcroot + '/'):
+                raise MesonError('%s: source %s is not in the source tree'
+                                 % (j['name'], p))
+            r = os.path.relpath(p, srcroot)
+            src = Source(r, os.path.basename(r))
+            src.owner = j['name']
+            srcs[p] = (src, lang, fl)
+    # Link order: ninja's link edge, each object's source from its
+    # compile edge.
+    objs = link_objects(builddir, rel)
+    if not objs:
+        raise MesonError('%s: no objects in the link of %s'
+                         % (j['name'], rel))
+    of = _sources_of_objects(builddir, objs)
+    order = []
+    for o in objs:
+        p = of.get(o)
+        if p not in srcs:
+            raise MesonError('%s: object %s from %s, not one of its '
+                             'sources' % (j['name'], o, p))
+        order.append(srcs.pop(p))
+    if srcs:
+        raise MesonError('%s: %s not in the link' % (j['name'],
+                                                     next(iter(srcs))))
+    lf = common_flags(order)
+    if j['type'] == 'executable':
+        key, t = j['name'], Target('prog', os.path.basename(art))
+    else:
+        ln = _libname(art)
+        if not ln:
+            raise MesonError('%s: library name %s' % (j['name'], art))
+        key, t = 'lib' + ln[0], Target('lib', ln[0])
+        if ln[1] == 'so':
+            t.shared = True
+            set_version(t, ln[2], '%s (%s)' % (j['name'], rel))
+        else:
+            t.static = True
+    add_sources(t, order, lf)
+    t.kept = sorted(kept)
+    t.built = sorted(built)
+    t.importgen = {f: c for f, c in importgen.items() if f in kept}
+    t.linklang = 'CXX' if 'CXX' in langs else 'C'
+    t.upstream_targets = [j['name']]
+    _link(t, j, largs, builddir, srcroot, byfile)
+    link_only(t)
+    return key, t
+
+
+# Link arguments BSD make supplies its own way.
+_LINKDROP = ('-shared', '-Wl,--start-group', '-Wl,--end-group')
+
+
+def _link(t, j, largs, builddir, srcroot, byfile):
+    libs, kinds, syslibs, ldflags = [], {}, [], []
+    for a in largs:
+        if a in _LINKDROP or a in PIC or a.startswith('-fuse-ld='):
+            continue
+        if a.startswith('-Wl,-soname,'):
+            continue                    # bsd.lib.mk sets it
+        if a.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) and (
+                '$ORIGIN' in a or builddir in a):
+            continue
+        if a.startswith('-l'):
+            syslibs.append(a[2:])
+            continue
+        f = os.path.realpath(os.path.join(builddir, a))
+        if not a.startswith('-') and f in byfile:
+            ln = _libname(f)
+            if not ln:
+                raise MesonError('%s: links %s' % (j['name'], a))
+            libs.append(ln[0])
+            if kinds.setdefault(ln[0], ln[1]) != ln[1]:
+                raise MesonError('%s: links lib%s both static and shared'
+                                 % (j['name'], ln[0]))
+            continue
+        if builddir in a or srcroot in a:
+            raise MesonError('%s: link argument %s names the trees'
+                             % (j['name'], a))
+        ldflags.append(a)
+
+    def squeeze(xs):
+        return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
+    t.libs, t.libkinds = squeeze(libs), kinds
+    t.syslibs = list(dict.fromkeys(syslibs))
+    t.ldflags = list(dict.fromkeys(ldflags))

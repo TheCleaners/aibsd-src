@@ -146,6 +146,36 @@ target libraries with MKPIE=no, since NetBSD builds static libraries
 PIE; the host libraries apart from the large-file calls NetBSD's host
 flags select).
 
+meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
+tree configured with a cross file for the target and built; it shares
+ninja's side with the CMake reader (nbimport/ninjagraph.py) and
+writes through the same emitter:
+
+	meson setup --cross-file netbsd-amd64.ini -D... B $SRC
+	ninja -C B
+	tools/import/vendor meson -l B $SRC
+	tools/import/vendor meson [-t TARGET] -e OUTDIR B $SRC
+
+Meson's introspection data gives the targets and each source's
+compile arguments; the link order, the source of each object (from its
+compile edge) and what each compile read come from ninja.  Commands
+build.sh cannot run (Python generators) are run at import time: their
+outputs are kept, and -l shows the command.  both_libraries becomes
+one library, static and shared.
+
+For both readers: a shared library's version is NetBSD's, in a
+shlib_version file beside the Makefile (bsd.lib.mk reads it), since
+NetBSD numbers its libraries by its own ABI rules (libdrm.so.3 here,
+.so.2 upstream); vendor writes one, from upstream's version, only for
+a library that has none.  The Makefiles build with upstream's warning
+flags and upstream's choice of errors, not NetBSD's -Werror, and quote
+arguments that hold shell syntax.  The meson reader was checked on
+libdrm 2.4.134 (core, amdgpu, radeon, nouveau; Intel needs
+libpciaccess, absent from the sysroot): the shared libraries have the
+link order, object code, exported symbols, soname and needed libraries
+of meson's build, the static ones the same members and global symbols
+(their objects not PIC, as BSD make builds archives).
+
 Tests
 -----
 

@@ -140,7 +140,7 @@ class CMakeTest(unittest.TestCase):
         a = self.ts['liba']
         self.assertTrue(a.static and a.shared)
         self.assertEqual((a.shlib_major, a.shlib_minor), ('3', '1'))
-        self.assertEqual(sorted(a.cmake_targets), ['a_shared', 'a_static'])
+        self.assertEqual(sorted(a.upstream_targets), ['a_shared', 'a_static'])
         self.assertNotIn('-fPIC', a.langflags['C'])
 
     def test_object_library_and_groups(self):
@@ -175,7 +175,7 @@ class CMakeTest(unittest.TestCase):
         ts = cmake.read(self.build, self.src, targets=['c', 'a_shared'])
         a = ts['liba']
         self.assertTrue(a.static and a.shared)
-        self.assertEqual(sorted(a.cmake_targets), ['a_shared', 'a_static'])
+        self.assertEqual(sorted(a.upstream_targets), ['a_shared', 'a_static'])
 
     def test_lib_kinds(self):
         p = self.ts['prog']
@@ -221,8 +221,11 @@ class CMakeTest(unittest.TestCase):
         a = self.ts['liba']
         mk = bsdmk.makefile(a, 'test', self.src)
         self.assertIn('LIB=\t\ta\n', mk)
-        self.assertIn('SHLIB_MAJOR=\t3\n', mk)
+        self.assertNotIn('SHLIB_MAJOR', mk)
+        self.assertIn("# Upstream's version: 3.1;", mk)
+        self.assertIn('major=3\nminor=1\n', bsdmk.shlib_version(a, 'test'))
         self.assertIn('LIBKEEPORDER=\tyes\n', mk)
+        self.assertIn('NOCLANGERROR=\tyes\n', mk)
         self.assertIn('SRCS+=\t\tb_two.c\n', mk)
         self.assertIn('CPPFLAGS.b_two.c+=\t-I${IMPORT_SRCDIR}\n', mk)
         self.assertIn('COPTS.one.c+=\t', mk)
@@ -350,6 +353,17 @@ class RuleArgEmitTest(unittest.TestCase):
         self.assertEqual(f('@B/inc/k.h', t), '${IMPORT_KEPTDIR}/inc/k.h')
         with self.assertRaises(bsdmk.EmitError):
             f('x@S/p', t)
+
+
+class WordTest(unittest.TestCase):
+
+    def test_quoting(self):
+        f = bsdmk._word
+        self.assertEqual(f('-DT="/usr/share/x.ids"'),
+                         '\'-DT="/usr/share/x.ids"\'')
+        self.assertEqual(f('-Wl,-rpath,$ORIGIN'), "'-Wl,-rpath,$$ORIGIN'")
+        self.assertEqual(f('-Iinc'), '-I${IMPORT_SRCDIR}/inc')
+        self.assertEqual(f('-O2'), '-O2')
 
 
 class LinkOrderTest(unittest.TestCase):

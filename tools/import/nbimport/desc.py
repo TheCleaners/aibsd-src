@@ -49,7 +49,9 @@ description does not depend on where the tree is checked out.
       kept      build-tree files kept with the import (configured)
       built     build-tree files a build-time command makes
       rules     [Rule]: the commands that make them
-      cmake_targets  the CMake targets it came from
+      upstream_targets  the upstream build's targets it came from
+      importgen {kept file: command}: kept files a command made at
+                import time (a Python generator build.sh cannot run)
 
     For a 'lib' or 'prog', Source.lang is the source's language,
     Source.group its flag set, Source.flags (a list) flags it has
@@ -137,4 +139,5 @@ class Target:
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)
-    cmake_targets: list = field(default_factory=list)
+    upstream_targets: list = field(default_factory=list)
+    importgen: dict = field(default_factory=dict)

@@ -7,6 +7,7 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor generate [-c] PROJECT
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
        vendor cmake [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
+       vendor meson [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
 
 PROJECT is the directory holding import.conf (see nbimport/config.py),
 SOURCE a git checkout of upstream.  See README.
@@ -20,7 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from nbimport import (bsdmk, cmake, dist, generate, kbuild,  # noqa: E402
-                      kernmk, license)
+                      kernmk, license, meson)
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
 
@@ -111,7 +112,10 @@ def cmd_kbuild(args):
 
 
 def cmd_cmake(args):
-    ts = cmake.read(args.builddir, args.srcroot, targets=args.target or None)
+    """vendor cmake and vendor meson: read, then list or emit."""
+    reader = meson if args.cmd == 'meson' else cmake
+    ts = reader.read(args.builddir, args.srcroot,
+                     targets=args.target or None)
     if args.list:
         for key, t in sorted(ts.items()):
             what = t.kind
@@ -123,14 +127,16 @@ def cmd_cmake(args):
                                      if t.shared else '')
             print('%s\t%s\t%d sources\tfrom %s' % (
                 bsdmk.dirname(t), what, len(t.sources),
-                ' '.join(t.cmake_targets)))
+                ' '.join(t.upstream_targets)))
             for label, xs in (('links', t.libs + ['-l' + x
                                                    for x in t.syslibs]),
                               ('kept', t.kept), ('built', t.built)):
                 if xs:
                     print('\t%s: %s' % (label, ' '.join(xs)))
+            for f, c in sorted(t.importgen.items()):
+                print('\tmade at import: %s by %s' % (f, c))
         return 0
-    gen = 'tools/import/vendor cmake'
+    gen = 'tools/import/vendor ' + args.cmd
     out = args.emit
     kept = set()
     for t in ts.values():
@@ -139,6 +145,11 @@ def cmd_cmake(args):
         text = bsdmk.makefile(t, gen, args.srcroot, host=args.host)
         with open(os.path.join(d, 'Makefile'), 'w') as f:
             f.write(text)
+        sv = os.path.join(d, 'shlib_version')
+        if t.kind == 'lib' and t.shared and not args.host \
+                and not os.path.exists(sv):
+            with open(sv, 'w') as f:
+                f.write(bsdmk.shlib_version(t, gen))
         for name, w in bsdmk.wrappers(t, gen).items():
             with open(os.path.join(d, name), 'w') as f:
                 f.write(w)
@@ -217,6 +228,23 @@ def main():
                     help='host tools (bsd.hostlib.mk, bsd.hostprog.mk)')
     cm.add_argument('-t', '--target', action='append',
                     help='only this CMake target and what it needs '
+                    '(repeatable)')
+    m = cm.add_mutually_exclusive_group(required=True)
+    m.add_argument('-l', '--list', action='store_true',
+                   help='targets, what they link with, kept and built files')
+    m.add_argument('-e', '--emit', metavar='OUTDIR',
+                   help='write <dir>/Makefile per target, wrappers, kept/ '
+                   'and the SUBDIR Makefile')
+    cm.add_argument('builddir')
+    cm.add_argument('srcroot')
+    cm.set_defaults(func=cmd_cmake)
+
+    cm = sub.add_parser('meson', help='read a configured and built meson tree, write '
+                        'BSD make Makefiles')
+    cm.add_argument('-H', '--host', action='store_true',
+                    help='host tools (bsd.hostlib.mk, bsd.hostprog.mk)')
+    cm.add_argument('-t', '--target', action='append',
+                    help='only this meson target and what it needs '
                     '(repeatable)')
     m = cm.add_mutually_exclusive_group(required=True)
     m.add_argument('-l', '--list', action='store_true',
