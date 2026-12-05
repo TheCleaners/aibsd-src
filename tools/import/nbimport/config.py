@@ -58,6 +58,23 @@
                                   them as LLVM_NATIVE_TOOL_DIR, and the
                                   Makefiles run ${IMPORT_TOOL.<name>},
                                   which the Makefile.inc sets
+    install  = true               what upstream installs, as it
+                                  installs it: vendor runs its install
+                                  (into BUILDDIR/.install), and the
+                                  import is the libraries and programs
+                                  installed, with what they link, each
+                                  installed where upstream puts it
+                                  under CMAKE_INSTALL_PREFIX, and the
+                                  other installed files (headers, CMake
+                                  packages, scripts) as one files
+                                  target per install component
+    switch   = "MKLLVM"           the MK switch that builds the whole
+                                  output (its top Makefile's SUBDIR)
+    parts    = {MKLLVMRT = {without = ["tools/clang"]}}
+                                  when the switch is off, another
+                                  builds a part: what is not defined
+                                  under those CMake directories; what
+                                  the part needs must be in it
     fragment = "x86_64.mk"        write the one target's sources and
     prefix   = "BUILTINS"         flags as PREFIX_ variables to this
                                   file in output (bsdmk.fragment), for
@@ -96,11 +113,15 @@ class CMakeConfig:
     prefix: str = ''
     top: bool = False
     native: list = field(default_factory=list)
+    install: bool = False
+    switch: str = ''
+    parts: dict = field(default_factory=dict)
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
-               'fragment', 'prefix', 'top', 'native'}
+               'fragment', 'prefix', 'top', 'native', 'install',
+               'switch', 'parts'}
 
 
 def _cmake_configs(conf, where):
@@ -132,6 +153,22 @@ def _cmake_configs(conf, where):
         if c.get('native') and not c.get('toolchain'):
             raise ConfigError('%s: [cmake.%s]: native tools are for a '
                               'NetBSD target' % (where, name))
+        if c.get('install') and (c.get('host') or c.get('fragment')):
+            raise ConfigError('%s: [cmake.%s]: install is for target '
+                              'Makefiles' % (where, name))
+        for k in [c.get('switch', '')] + list(c.get('parts', {})):
+            if k and not re.fullmatch(r'MK[A-Z0-9_]+', k):
+                raise ConfigError('%s: [cmake.%s]: bad switch %s'
+                                  % (where, name, k))
+        if c.get('parts') and not c.get('switch'):
+            raise ConfigError('%s: [cmake.%s]: parts need a switch'
+                              % (where, name))
+        for k, v in c.get('parts', {}).items():
+            if set(v) != {'without'} or not v['without'] or any(
+                    os.path.isabs(d) or '..' in d.split('/')
+                    for d in v['without']):
+                raise ConfigError('%s: [cmake.%s]: part %s: without = '
+                                  '[CMake directories]' % (where, name, k))
         if bool(c.get('fragment')) != bool(c.get('prefix')):
             raise ConfigError('%s: [cmake.%s]: fragment and prefix go '
                               'together' % (where, name))
@@ -164,7 +201,11 @@ def _cmake_configs(conf, where):
                                 dict(c.get('monorepo', {})),
                                 c.get('fragment', ''), c.get('prefix', ''),
                                 bool(c.get('top', False)),
-                                list(c.get('native', [])))
+                                list(c.get('native', [])),
+                                bool(c.get('install', False)),
+                                c.get('switch', ''),
+                                {k: list(v['without']) for k, v in
+                                 c.get('parts', {}).items()})
     return out
 
 

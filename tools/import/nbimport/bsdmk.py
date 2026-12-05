@@ -368,6 +368,7 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
         out.append('PROG_CXX=\t%s' % t.name)
     else:
         out.append('PROG=\t\t%s' % t.name)
+    out += install_lines(t)
     # Upstream's warning flags, and its choice of which are errors;
     # NetBSD's -Werror is for its own code.
     out += ['NOGCCERROR=\tyes', 'NOCLANGERROR=\tyes']
@@ -509,6 +510,55 @@ def fragment(t, generator, srcroot, prefix):
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
+def install_lines(t):
+    """Where and how a library or program is installed, when the import
+    was read with upstream's install: in its directory under
+    ${IMPORT_INSTALL_PREFIX}, by upstream's name, with upstream's links
+    (bsd.links.mk's SYMLINKS); a library upstream does not install is
+    private."""
+    out = []
+    if t.kind == 'lib' and t.private:
+        return ['LIBISPRIVATE=\tyes']
+    if not t.installdir:
+        return out
+    if t.kind == 'prog':
+        out.append('BINDIR=\t\t${IMPORT_INSTALL_PREFIX}/%s' % t.installdir)
+        if t.installname and t.installname != t.name:
+            out.append('PROGNAME=\t%s' % t.installname)
+        mine = {t.installname or t.name}
+        real, var = t.installname or t.name, '${BINDIR}'
+    else:
+        out.append('LIBDIR=\t\t${IMPORT_INSTALL_PREFIX}/%s' % t.installdir)
+        mine = set()
+        if t.static:
+            mine.add('lib%s.a' % t.name)
+        real = None
+        if t.shared:
+            # bsd.lib.mk's names, from the version upstream gives
+            # (vendor writes it to shlib_version when there is none).
+            v = upstream_version(t)
+            mine |= {'lib%s.so' % t.name,
+                     'lib%s.so.%s' % (t.name, t.shlib_major),
+                     'lib%s.so.%s' % (t.name, v)}
+            real = 'lib%s.so.${SHLIB_FULLVERSION}' % t.name
+            if 'lib%s.a' % t.name not in t.installnames:
+                # Upstream installs no archive beside it.
+                out.append('MKPICINSTALL=\tno')
+        var = '${LIBDIR}'
+    links = dict(t.links)
+    for name in sorted(set(t.installnames) | set(links)):
+        if name in mine:
+            continue
+        to = links.get(name)
+        if to is None or (to not in mine and to not in links):
+            to = real
+        if to is None:
+            raise EmitError('%s: upstream installs %s, which this build '
+                            'does not make' % (t.name, name))
+        out.append('SYMLINKS+=\t%s %s/%s' % (to, var, name))
+    return out
+
+
 def files_makefile(t, generator, host):
     """The Makefile of a 'files' target: makes its built files, and
     `make install-files' installs them all under
@@ -522,29 +572,31 @@ def files_makefile(t, generator, host):
     out.append('realall: ${DPSRCS}')
     out.append('')
     # Grouped by where they come from and where they go, in .for loops.
-    groups = {}
+    groups, renamed = {}, []
+    progs = set(t.programs)
     for dest, origin in t.files:
-        if origin.startswith('@S/'):
-            frm = '${IMPORT_SRCDIR}/' + os.path.dirname(origin[3:])
-            name = os.path.basename(origin[3:])
-        elif origin.startswith('@K/'):
-            frm = '${IMPORT_KEPTDIR}/' + os.path.dirname(origin[3:])
-            name = os.path.basename(origin[3:])
-        else:
-            frm = '${.OBJDIR}/' + os.path.dirname(origin[3:])
-            name = os.path.basename(origin[3:])
+        top = {'@S/': '${IMPORT_SRCDIR}', '@K/': '${IMPORT_KEPTDIR}'}.get(
+            origin[:3], '${.OBJDIR}')
+        frm = '/'.join(x for x in (top, os.path.dirname(origin[3:])) if x)
+        name = os.path.basename(origin[3:])
         if name != os.path.basename(dest):
-            raise EmitError('%s: %s installed as %s' % (t.name, origin,
-                                                        dest))
-        groups.setdefault((frm, os.path.dirname(dest)), []).append(name)
+            renamed.append((frm, name, dest, dest in progs))
+            continue
+        groups.setdefault((frm, os.path.dirname(dest), dest in progs),
+                          []).append(name)
     out.append('install-files: .PHONY realall')
-    for d in sorted({d for _, d in groups}):
+    for d in sorted({d for _, d, _ in groups} |
+                    {os.path.dirname(x[2]) for x in renamed}):
         out.append('\tmkdir -p ${IMPORT_FILES_PREFIX}/%s' % d)
-    for i, ((frm, d), names) in enumerate(sorted(groups.items())):
+    for (frm, d, prog), names in sorted(groups.items()):
         out.append('.for f in %s' % ' '.join(sorted(names)))
-        out.append('\t${IMPORT_INSTALL_FILE} %s/${f} '
-                   '${IMPORT_FILES_PREFIX}/%s/${f}' % (frm, d))
+        out.append('\t${IMPORT_INSTALL_%s} %s/${f} '
+                   '${IMPORT_FILES_PREFIX}/%s/${f}'
+                   % ('PROGRAM' if prog else 'FILE', frm, d))
         out.append('.endfor')
+    for frm, name, dest, prog in sorted(renamed):
+        out.append('\t${IMPORT_INSTALL_%s} %s/%s ${IMPORT_FILES_PREFIX}/%s'
+                   % ('PROGRAM' if prog else 'FILE', frm, name, dest))
     out += ['', '.include <bsd.obj.mk>', '.include <bsd.clean.mk>']
     return '\n'.join(out) + '\n'
 

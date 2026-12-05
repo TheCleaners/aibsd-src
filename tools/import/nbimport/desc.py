@@ -157,3 +157,19 @@ class Target:
     # (path under the install prefix, '@S/<source path>' or '@B/<built
     # file>').
     files: list = field(default_factory=list)
+    # Where upstream installs it (an import read with an install
+    # prefix): the directory under the prefix ('' when upstream does
+    # not install it: a library only what is installed links, private
+    # to the build); the installed file's name; every name upstream
+    # installs it by, its links' included; the links [(name, what it
+    # points at)], in that directory.  A files target: its paths
+    # installed as programs.
+    # The CMake directories it comes from (under the build tree): the
+    # one its target is defined in; a files target's install scripts'.
+    upstream_dirs: list = field(default_factory=list)
+    installdir: str = ''
+    installname: str = ''
+    installnames: list = field(default_factory=list)
+    links: list = field(default_factory=list)
+    private: bool = False
+    programs: list = field(default_factory=list)

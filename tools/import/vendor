@@ -255,6 +255,14 @@ def cmake_config(args):
                         os.path.join(src, c.source), '-B', builddir,
                         '--debug-trycompile'] + targs + c.args, check=True)
     subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
+    prefix = None
+    if c.install:
+        # The install's manifest says what upstream installs.
+        inst = os.path.join(builddir, '.install')
+        subprocess.run(['ninja', '-C', builddir, 'install'], check=True,
+                       stdout=subprocess.DEVNULL,
+                       env=dict(os.environ, DESTDIR=inst))
+        prefix = _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
     out = os.path.join(_tree_top(project.dir) if c.top else project.dir,
                        c.output)
     if c.fragment:
@@ -269,7 +277,8 @@ def cmake_config(args):
             value=['%s=%s' % kv for kv in c.value.items()],
             external=c.external,
             include=['%s=%s' % kv for kv in c.includes.items()],
-            native=c.native)
+            native=c.native, install=prefix, switch=c.switch,
+            parts=c.parts)
         # NetBSD's files in the output, which vendor writes only when
         # missing: the Makefile.inc and each library's shlib_version.
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
@@ -355,6 +364,15 @@ def _write_fragment(c, builddir, srcroot, out):
     return 0
 
 
+def _cache_value(builddir, name):
+    """NAME's value in BUILDDIR's CMakeCache.txt, or ''."""
+    with open(os.path.join(builddir, 'CMakeCache.txt')) as f:
+        for line in f:
+            if line.startswith(name + ':'):
+                return line.rstrip('\n').split('=', 1)[1]
+    return ''
+
+
 def _kept_text(data, builddir, srcroot):
     """A kept file's bytes without this machine's paths.  CMake writes
     some into configured files (llvm-config's source and build roots,
@@ -362,11 +380,7 @@ def _kept_text(data, builddir, srcroot):
     system's sources live; the build directory the install prefix it
     builds for; the sysroot (NETBSD_SYSROOT) nothing, leaving the path
     on the installed system.  Any other path under $HOME is an error."""
-    prefix = ''
-    with open(os.path.join(builddir, 'CMakeCache.txt')) as f:
-        for line in f:
-            if line.startswith('CMAKE_INSTALL_PREFIX:'):
-                prefix = line.rstrip('\n').split('=', 1)[1]
+    prefix = _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
     subst = [(os.path.realpath(builddir), prefix),
              (os.path.abspath(builddir), prefix),
              (_tree_top(srcroot), '/usr/src')]
@@ -387,14 +401,13 @@ def cmd_cmake(args):
         return cmake_config(args)
     reader = meson if args.cmd == 'meson' else cmake
     native = getattr(args, 'native', None) or []
+    kw = {}
     if native:
-        ts = reader.read(args.builddir, args.srcroot,
-                         targets=args.target or None,
-                         native=(os.path.join(args.builddir, '.native'),
-                                 native))
-    else:
-        ts = reader.read(args.builddir, args.srcroot,
-                         targets=args.target or None)
+        kw['native'] = (os.path.join(args.builddir, '.native'), native)
+    if getattr(args, 'install', None):
+        kw['install'] = args.install
+    ts = reader.read(args.builddir, args.srcroot,
+                     targets=args.target or None, **kw)
     if args.list:
         for key, t in sorted(ts.items()):
             what = t.kind
@@ -470,6 +483,22 @@ def cmd_cmake(args):
         with open(dst, 'wb') as g:
             g.write(data)
     sub = bsdmk.subdirs(ts, external | set(native))
+    switch = getattr(args, 'switch', '')
+    if switch:
+        # The whole with its switch; else each part with its own.
+        lines = ['.if ${%s:Uno} != "no"' % switch, sub]
+        for part, without in sorted((getattr(args, 'parts', None)
+                                     or {}).items()):
+            mine = {k: t for k, t in ts.items()
+                    if not any(d == w or d.startswith(w + '/')
+                               for d in t.upstream_dirs for w in without)}
+            try:
+                psub = bsdmk.subdirs(mine, external | set(native))
+            except bsdmk.EmitError as e:
+                print('vendor: part %s: %s' % (part, e), file=sys.stderr)
+                return 1
+            lines += ['.elif ${%s:Uno} != "no"' % part, psub]
+        sub = '\n'.join(lines + ['.endif'])
     if probed is not None:
         sub = sub.replace('SUBDIR=\t', 'SUBDIR=\tconfig .WAIT ', 1)
     with open(os.path.join(out, 'Makefile'), 'w') as f:

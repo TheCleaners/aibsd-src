@@ -52,6 +52,7 @@ import subprocess
 
 import shlex
 
+from . import cmakeinstall
 from .desc import Source, Target
 from .ninjagraph import (DROP, PIC, ReadError, _BOOKKEEPING, _Copies,  # noqa
                          _check_paths, _clean, _extra, _includes, _libname,
@@ -187,13 +188,19 @@ def _link_order(srcs, j, builddir, srcroot):
     return [x for _, x in sorted(zip(at, srcs), key=lambda y: y[0])]
 
 
-def read(builddir, srcroot, warn=None, targets=None, native=None):
+def read(builddir, srcroot, warn=None, targets=None, native=None,
+         install=None):
     """{target name: Target} for the libraries and programs of the
     configured build tree BUILDDIR, whose sources are under SRCROOT;
     with TARGETS, only those CMake targets and what they link with.
     NATIVE, (directory, [names]): programs in that directory, which a
     cross build's rules run on the building host (LLVM_NATIVE_TOOL_DIR);
-    rules name them as tools, but they are not targets of the build."""
+    rules name them as tools, but they are not targets of the build.
+    INSTALL, the prefix upstream installs under: the libraries and
+    programs upstream installs (and what they link), each with where
+    and how it is installed, and a 'files' target install-<component>
+    per component of everything else it installs (cmakeinstall: read
+    after an install, from its manifest)."""
     import sys
     warn = warn or (lambda m: print('cmake: %s' % m, file=sys.stderr))
     builddir = os.path.realpath(builddir)
@@ -222,6 +229,11 @@ def read(builddir, srcroot, warn=None, targets=None, native=None):
             tools[os.path.normpath(os.path.join(builddir, '.native',
                                                 n))] = n
         native_names = set(names)
+    inst = None
+    if install:
+        plan = cmakeinstall.plan(builddir, install)
+        inst = cmakeinstall.installed(plan, raw, builddir)
+        targets = sorted(set(targets or ()) | set(inst))
     if targets is not None:
         want, todo = set(), list(targets)
         while todo:
@@ -400,8 +412,58 @@ def read(builddir, srcroot, warn=None, targets=None, native=None):
             todo += [byid[d['id']] for d in raw[n].get('dependencies', [])
                      if raw[byid[d['id']]]['type'] in
                      ('STATIC_LIBRARY', 'SHARED_LIBRARY', 'OBJECT_LIBRARY')]
+    if inst is not None:
+        _install(out, inst, raw, plan, builddir, srcroot, copies, add_rules,
+                 native_names)
     _check_paths(out, builddir, srcroot, projtop)
     return out
+
+
+def _install(out, inst, raw, plan, builddir, srcroot, copies, add_rules,
+             native_names):
+    """Mark the targets of OUT with where upstream installs them (INST,
+    cmakeinstall.installed()), and add a files target per component of
+    what else it installs."""
+    for t in out.values():
+        if t.kind not in ('lib', 'prog'):
+            continue
+        mine = [n for n in t.upstream_targets if n in inst]
+        if not mine:
+            if t.kind == 'prog':
+                raise CMakeError('%s: built, but upstream does not install '
+                                 'it' % t.name)
+            t.private = True
+            continue
+        e = inst[mine[0]]
+        t.installdir = e['dir']
+        t.installname = e['name']
+        t.installnames = list(e['names'])
+        t.links = sorted(e['links'])
+    dirs = cmakeinstall.component_dirs(builddir)
+    for comp, fs in sorted(cmakeinstall.files(plan, builddir, srcroot,
+                                              copies).items()):
+        key = 'install-' + comp
+        if key in out:
+            raise CMakeError('%s: a target of that name' % key)
+        t = Target('files', key)
+        t.upstream_targets = []
+        t.upstream_dirs = dirs.get(comp, [])
+        for path, origin, prog in fs:
+            t.files.append((path, origin))
+            if prog:
+                t.programs.append(path)
+            if origin.startswith('@K/'):
+                t.kept.append(origin[3:])
+            elif origin.startswith('@B/'):
+                t.built.append(origin[3:])
+        t.kept = sorted(set(t.kept))
+        t.built = sorted(set(t.built))
+        if t.built:
+            more = add_rules(t) - set(native_names)
+            if more:
+                raise CMakeError('%s: its rules run %s, which are not '
+                                 'native tools' % (key, ' '.join(sorted(more))))
+        out[key] = t
 
 
 def _tree_flag(f, builddir, srcroot):
@@ -470,6 +532,7 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
                                        for f in t.ldflags if '@K/' in f})
         t.linklang = j.get('link', {}).get('language', '')
         t.upstream_targets = [name]
+        t.upstream_dirs = [os.path.normpath(j['paths']['build'])]
         link_only(t)
         if key in out:
             try:
@@ -804,4 +867,5 @@ def _merge(a, b):
     s.kept = sorted(set(s.kept) | set(t.kept))
     s.built = sorted(set(s.built) | set(t.built))
     s.upstream_targets += t.upstream_targets
+    s.upstream_dirs = sorted(set(s.upstream_dirs) | set(t.upstream_dirs))
     return s
