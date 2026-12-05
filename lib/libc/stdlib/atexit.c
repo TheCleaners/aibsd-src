@@ -34,9 +34,13 @@
 __RCSID("$NetBSD: atexit.c,v 1.35 2025/10/18 20:03:33 riastradh Exp $");
 #endif /* LIBC_SCCS and not lint */
 
+#include "namespace.h"
 #include "reentrant.h"
 
+#include <sys/param.h>
+
 #include <assert.h>
+#include <link.h>
 #include <stdlib.h>
 
 #include "atexit.h"
@@ -190,8 +194,57 @@ __cxa_atexit(void (*func)(void *), void *arg, void *dso)
 }
 
 /*
+ * The loaded segments of the object being finalized, to find the
+ * handlers registered without a dso whose code lies in it.
+ */
+struct atexit_object {
+	const void *ao_dso;
+	struct dl_phdr_info ao_info;
+	int ao_found;
+	int ao_index;
+};
+
+static int
+atexit_object_contains(const struct dl_phdr_info *info, const void *p)
+{
+	uintptr_t a = (uintptr_t)p;
+	ElfW(Half) i;
+
+	for (i = 0; i < info->dlpi_phnum; i++) {
+		const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+		uintptr_t start = info->dlpi_addr + ph->p_vaddr;
+
+		if (ph->p_type == PT_LOAD &&
+		    a >= start && a - start < ph->p_memsz)
+			return 1;
+	}
+	return 0;
+}
+
+static int
+atexit_object_find(struct dl_phdr_info *info, size_t size, void *arg)
+{
+	struct atexit_object *ao = arg;
+
+	if (atexit_object_contains(info, ao->ao_dso)) {
+		/*
+		 * The program itself, always listed first, is never
+		 * unloaded: its handlers stay for exit.
+		 */
+		ao->ao_found = ao->ao_index > 0;
+		ao->ao_info = *info;
+		return 1;
+	}
+	ao->ao_index++;
+	return 0;
+}
+
+/*
  * Run the list of atexit handlers.  If dso is NULL, run all of them,
- * otherwise run only those matching the specified dso.
+ * otherwise run only those matching the specified dso, and those
+ * registered without one (atexit(3) in a shared object) whose function
+ * lies in that object: unloaded, it would no longer be there to call
+ * at exit.
  *
  * Note that we can be recursively invoked; rtld cleanup is via an
  * atexit handler, and rtld cleanup invokes _fini() for DSOs, which
@@ -202,8 +255,21 @@ __cxa_finalize(void *dso)
 {
 	static u_int call_depth;
 	struct atexit_handler *ah, *dead_handlers = NULL, **prevp;
+	struct atexit_object ao;
 	void (*cxa_func)(void *);
 	void (*atexit_func)(void);
+
+	/*
+	 * Find the object before taking the mutex: rtld calls the
+	 * object's finalizers without its own lock held, and
+	 * dl_iterate_phdr takes it.
+	 */
+	ao.ao_found = 0;
+	ao.ao_index = 0;
+	if (dso != NULL) {
+		ao.ao_dso = dso;
+		(void)dl_iterate_phdr(atexit_object_find, &ao);
+	}
 
 	mutex_lock(&__atexit_mutex);
 	call_depth++;
@@ -219,7 +285,10 @@ __cxa_finalize(void *dso)
 	 */
 again:
 	for (prevp = &atexit_handler_stack; (ah = (*prevp)) != NULL;) {
-		if (dso == NULL || dso == ah->ah_dso || ah->ah_atexit == NULL) {
+		if (dso == NULL || dso == ah->ah_dso || ah->ah_atexit == NULL ||
+		    (ah->ah_dso == NULL && ao.ao_found &&
+		     atexit_object_contains(&ao.ao_info,
+			 (const void *)ah->ah_atexit))) {
 			if (ah->ah_atexit != NULL) {
 				void *p = atexit_handler_stack;
 				if (ah->ah_dso != NULL) {
