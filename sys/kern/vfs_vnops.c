@@ -347,8 +347,14 @@ out:
 	switch (error) {
 	case EDUPFD:
 	case EMOVEFD:
-		/* if the caller isn't prepared to handle fds, fail for them */
+		/*
+		 * If the caller isn't prepared to handle fds, fail for
+		 * them, and close the descriptor a cloning open (EMOVEFD)
+		 * made: nobody would ever know it is there.
+		 */
 		if (ret_fd == NULL) {
+			if (error == EMOVEFD && fd_getfile(l->l_dupfd) != NULL)
+				fd_close(l->l_dupfd);
 			error = SET_ERROR(EOPNOTSUPP);
 			break;
 		}

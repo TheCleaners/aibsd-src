@@ -176,6 +176,22 @@ new session leader.
 Subsequent access to the terminal by other processes
 in the earlier session will be denied, with attempts to access the
 terminal treated as if modem disconnect had been sensed.
+.Pp
+The file
+.Pa /dev/tty
+names the controlling terminal of whichever process opens it.
+Opening it opens the controlling terminal and returns a descriptor for
+that terminal itself, as if its own device file had been opened:
+.Xr fstat 2
+and
+.Xr ttyname 3
+report the terminal, not
+.Pa /dev/tty .
+A process without a controlling terminal gets
+.Er ENXIO .
+Like every other descriptor for the terminal, one obtained through
+.Pa /dev/tty
+stops working when access to the terminal is revoked, as above.
 .Ss Terminal Access Control
 If a process is in the foreground process group of its controlling
 terminal, read operations are allowed.

@@ -254,13 +254,12 @@ controlling terminal.
 For some programs this was a hazard as they didn't want a controlling
 terminal in the first place, and this provided a mechanism to
 disassociate the controlling terminal from the calling process.
-It
-.Em must
-be called by opening the file
-.Pa /dev/tty
-and calling
-.Dv TIOCNOTTY
-on that file descriptor.
+It is called on a descriptor for the controlling terminal, usually one
+obtained by opening
+.Pa /dev/tty .
+A session leader cannot give up its controlling terminal this way; for
+it the call fails with
+.Er EINVAL .
 .Pp
 The current system does not allocate a controlling terminal to
 a process on an

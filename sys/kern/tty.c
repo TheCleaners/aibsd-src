@@ -1378,6 +1378,24 @@ unlock_constty:	mutex_exit(&constty_lock);
 		mutex_spin_exit(&tty_lock);
 		break;
 	}
+	case TIOCNOTTY:			/* give up controlling tty */
+		/*
+		 * Also reaches the terminal itself: an open of /dev/tty
+		 * returns a descriptor for the controlling terminal.  A
+		 * session leader cannot detach this way; it gives up its
+		 * terminal by exiting.
+		 */
+		mutex_enter(&proc_lock);
+		if (!isctty(p, tp))
+			error = ENOTTY;
+		else if (SESS_LEADER(p))
+			error = EINVAL;
+		else {
+			p->p_lflag &= ~PL_CONTROLT;
+			error = 0;
+		}
+		mutex_exit(&proc_lock);
+		return error;
 	case TIOCSCTTY:			/* become controlling tty */
 		mutex_enter(&proc_lock);
 		mutex_spin_enter(&tty_lock);

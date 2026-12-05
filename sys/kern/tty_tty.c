@@ -45,21 +45,43 @@ __KERNEL_RCSID(0, "$NetBSD: tty_tty.c,v 1.41 2020/05/23 23:42:43 ad Exp $");
 #include <sys/tty.h>
 #include <sys/vnode.h>
 #include <sys/file.h>
+#include <sys/filedesc.h>
+#include <sys/sdt.h>
+#include <sys/vfs_syscalls.h>
 #include <sys/conf.h>
 #include <sys/kauth.h>
 
 /* XXXSMP */
 #define cttyvp(p) ((p)->p_lflag & PL_CONTROLT ? (p)->p_session->s_ttyvp : NULL)
 
+/*
+ * Opening /dev/tty opens the controlling terminal and returns a
+ * descriptor for the terminal itself (EMOVEFD, as for cloning
+ * devices).  Reads, writes and ioctls on it go to the terminal, and
+ * so does its close: the terminal's open count stays right, and a
+ * revoke of the terminal (vhangup, the session leader's exit) reaches
+ * descriptors that came through /dev/tty too.
+ */
 /*ARGSUSED*/
 static int
 cttyopen(dev_t dev, int flag, int mode, struct lwp *l)
 {
-	struct vnode *ttyvp = cttyvp(l->l_proc);
-	int error;
+	struct proc *p = l->l_proc;
+	struct vnode *ttyvp;
+	file_t *fp;
+	int error, fd;
 
+	mutex_enter(&proc_lock);
+	ttyvp = cttyvp(p);
+	if (ttyvp != NULL)
+		vref(ttyvp);
+	mutex_exit(&proc_lock);
 	if (ttyvp == NULL)
 		return (ENXIO);
+	if ((error = fd_allocfile(&fp, &fd)) != 0) {
+		vrele(ttyvp);
+		return error;
+	}
 	vn_lock(ttyvp, LK_EXCLUSIVE | LK_RETRY);
 #ifdef PARANOID
 	/*
@@ -75,8 +97,24 @@ cttyopen(dev_t dev, int flag, int mode, struct lwp *l)
 	if (!error)
 #endif /* PARANOID */
 		error = VOP_OPEN(ttyvp, flag, NOCRED);
+	if (error) {
+		VOP_UNLOCK(ttyvp);
+		vrele(ttyvp);
+		fd_abort(p, fp, fd);
+		return error;
+	}
+	if (flag & FWRITE) {
+		mutex_enter(ttyvp->v_interlock);
+		ttyvp->v_writecount++;
+		mutex_exit(ttyvp->v_interlock);
+	}
+	/* As open(2) does; on error it closes and frees everything. */
+	if ((error = open_setfp(l, fp, ttyvp, fd, flag)) != 0)
+		return error;
 	VOP_UNLOCK(ttyvp);
-	return (error);
+	l->l_dupfd = fd;
+	fd_affix(p, fp, fd);
+	return SET_ERROR(EMOVEFD);
 }
 
 /*ARGSUSED*/

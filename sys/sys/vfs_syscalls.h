@@ -32,9 +32,12 @@
 #include <sys/types.h>
 #include <sys/fstypes.h>
 
+struct file;
+struct lwp;
 struct stat;
 struct statvfs;
 struct quotactl_args;
+struct vnode;
 
 /*
  * syscall helpers for compat code.
@@ -51,6 +54,9 @@ int do_sys_pstatvfs(struct lwp *, const char *, int, struct statvfs *);
 int do_sys_fstatvfs(struct lwp *, int, int, struct statvfs *);
 /* VFS status - call copyfn() for each entry */
 int do_sys_getvfsstat(struct lwp *, void *, size_t, int, int (*)(const void *, void *, size_t), size_t, register_t *);
+
+/* Set up a file for an opened vnode, as open(2) does. */
+int open_setfp(struct lwp *, struct file *, struct vnode *, int, int);
 
 int do_sys_utimes(struct lwp *, struct vnode *, const char *, int,
     const struct timeval *, enum uio_seg);

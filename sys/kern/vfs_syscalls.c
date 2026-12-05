@@ -295,7 +295,7 @@ out:
 	return error;
 }
 
-static int
+int
 open_setfp(struct lwp *l, file_t *fp, struct vnode *vp, int indx, int flags)
 {
 	int error;
@@ -2238,7 +2238,9 @@ bad:
 	if (vp != NULL)
 		vput(vp);
 	if (error == EDUPFD || error == EMOVEFD) {
-		/* XXX should probably close curlwp->l_dupfd */
+		/* A cloning open left a descriptor we cannot return. */
+		if (error == EMOVEFD && fd_getfile(l->l_dupfd) != NULL)
+			fd_close(l->l_dupfd);
 		error = SET_ERROR(EOPNOTSUPP);
 	}
 	return (error);

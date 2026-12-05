@@ -2394,6 +2394,7 @@
 ./usr/tests/kernel/tty					tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/tty/Atffile				tests-kernel-tests	atf,rump
 ./usr/tests/kernel/tty/Kyuafile				tests-kernel-tests	atf,rump,kyua
+./usr/tests/kernel/tty/t_ctty				tests-kernel-tests	atf
 ./usr/tests/kernel/tty/t_pr				tests-kernel-tests	atf,rump
 ./usr/tests/kyua-atf-compat				tests-kyua-tests	compattestfile,atf
 ./usr/tests/kyua-atf-compat/Atffile			tests-kyua-tests	compattestfile,atf,kyua
