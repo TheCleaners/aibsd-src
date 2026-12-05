@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)fopen.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd September 2, 2019
+.Dd December 5, 2026
 .Dt FOPEN 3
 .Os
 .Sh NAME
@@ -240,6 +240,9 @@ The functions may fail if:
 .It Bq Er EFTYPE
 The file is not a regular file and the character ``f'' is specified
 in the mode.
+.It Bq Er ELOOP
+The last path component is a symbolic link and the character ``l''
+is specified in the mode.
 .It Bq Er EINVAL
 The specified
 .Fa mode
