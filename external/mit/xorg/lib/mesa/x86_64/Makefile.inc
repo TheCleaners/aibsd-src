@@ -17,6 +17,8 @@ IMPORT_SRCDIR=		${X11SRCDIR}/external/mit/mesa/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
 
 LIBDIR=			${X11USRLIBDIR}
+# Found at run time where they are installed, as bsd.x11.mk's are.
+LDFLAGS+=		-Wl,-rpath,${X11USRLIBDIR}
 
 # What applications link (libGL, libEGL, libGLESv1_CM, libGLESv2,
 # libgbm), the drivers they reach through it (libgallium), and what is

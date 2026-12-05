@@ -13,6 +13,8 @@ IMPORT_SRCDIR=		${X11SRCDIR}/external/mit/libglvnd/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
 
 LIBDIR=			${X11USRLIBDIR}
+# Found at run time where they are installed, as bsd.x11.mk's are.
+LDFLAGS+=		-Wl,-rpath,${X11USRLIBDIR}
 
 # What is installed; the rest are archives the libraries are made of.
 _GLVND_INSTALLED=	libGL libEGL libGLESv1_CM libGLESv2 libOpenGL \
