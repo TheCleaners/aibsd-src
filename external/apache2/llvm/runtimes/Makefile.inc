@@ -27,6 +27,9 @@ includes: install-files
 # (generate-cxx-modules): installed with the libraries.
 .if ${.CURDIR:T} == "generate-cxx-modules"
 install: install-files
+# A whole build walks every directory with `includes' first; the
+# modules install nothing then.
+includes: .PHONY
 .endif
 
 # Built, not installed: libc compiles libunwind's sources itself

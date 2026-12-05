@@ -40,4 +40,7 @@ IMPORT_INSTALL_PROGRAM=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${BINMODE}
 .if !empty(.CURDIR:T:Minstall-*)
 install: install-files
+# A whole build walks every directory with `includes' first; these
+# install nothing then.
+includes: .PHONY
 .endif
