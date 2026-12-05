@@ -336,6 +336,66 @@ GENERIC_SRCS+= \
 #	bswapsi2.S
 .endif
 
+# Where upstream's build of the builtins is read for this architecture
+# (sys/external/bsd/compiler_rt/builtins/, vendor cmake -c), libc takes
+# them from that list, as upstream compiles them; the lists above serve
+# the other architectures and, here, only the profile runtime.  Not
+# taken, as nothing on NetBSD calls them from libc:
+# - Darwin's: apple_versioning.c, os_version_check.c, eprintf.c;
+# - emutls.c: NetBSD has native TLS;
+# - enable_execute_stack.c, trampoline_setup.c, clear_cache.c: the
+#   compilers emit no calls to them on these architectures;
+# - the single- and double-precision arithmetic the hardware does
+#   (add, sub, mul, div, compare, extend, trunc, fix and float of sf
+#   and df): soft-float only;
+# - the complex arithmetic: libm's, from its own list; muldc3.c, which
+#   libc has always exported, stays;
+# - gcc_personality_v0.c where libgcc_eh provides the unwinder;
+# - on x86_64, the 64-bit integer arithmetic, byte swaps and ffs, which
+#   it does in instructions: only 32-bit targets call these;
+# - cpu_model's x86.c (__cpu_model, __cpu_indicator_init, for
+#   __builtin_cpu_supports and target_clones): upstream makes them
+#   hidden so that each program carries its own copy, which a shared
+#   libc cannot give; they wait for a static companion to libc.
+COMPILER_RT_BUILTINS_MK=	${COMPILER_RT_DIR}/builtins/${LIBC_MACHINE_ARCH}.mk
+.if exists(${COMPILER_RT_BUILTINS_MK})
+.include "${COMPILER_RT_BUILTINS_MK}"
+GENERIC_SRCS:=	${GENERIC_SRCS:M*Profiling*}
+LIBC_BUILTINS_NOT=	apple_versioning.c os_version_check.c eprintf.c \
+	emutls.c enable_execute_stack.c trampoline_setup.c clear_cache.c \
+	add[sd]f3.c sub[sd]f3.c mul[sd]f3.c div[sd]f3.c compare[sd]f2.c \
+	extendsfdf2.c truncdfsf2.c fix[sd]fsi.c floatsi[sd]f.c \
+	floatunsi[sd]f.c \
+	mulsc3.c mulxc3.c multc3.c div[dsxt]c3.c
+.if ${HAVE_LIBGCC_EH} != "no"
+LIBC_BUILTINS_NOT+=	gcc_personality_v0.c
+.endif
+.if ${LIBC_MACHINE_ARCH} == "x86_64"
+LIBC_BUILTINS_NOT+=	ashldi3.c ashrdi3.c lshrdi3.c cmpdi2.c ucmpdi2.c \
+	divdi3.c moddi3.c muldi3.c udivdi3.c umoddi3.c udivmoddi4.c \
+	divmoddi4.c negdi2.c bswapsi2.c bswapdi2.c ffssi2.c x86.c
+.endif
+.for suf in .S .c
+.PATH${suf}:	${BUILTINS_PATH${suf}:S,^,${COMPILER_RT_DIR}/dist/,}
+.endfor
+# Upstream's flags, but exported from libc where upstream builds them
+# hidden for its static archive; without its options for C++, its
+# clang-only warning options (libc may be built by GCC) and
+# -fomit-frame-pointer (the profiled libc, -pg, keeps them), and with the
+# warnings relaxed as for libc's other compiler-rt sources.
+.for src in ${BUILTINS_SRCS:${LIBC_BUILTINS_NOT:@p@N${p}@:ts:}}
+SRCS+=	${src}
+CPPFLAGS.${src}+=	${BUILTINS_${BUILTINS_SET.${src}}_CPPFLAGS:N-DVISIBILITY_HIDDEN} \
+			${BUILTINS_CPPFLAGS.${src}}
+COPTS.${src}+=	${BUILTINS_${BUILTINS_SET.${src}}_COPTS:N-fvisibility=hidden:N-fPIC:N-nostdinc++:N-fomit-frame-pointer:N-W*} \
+		${BUILTINS_COPTS.${src}}
+.  if ${src:E} == "c"
+COPTS.${src}+=	-Wno-missing-prototypes -Wno-old-style-definition \
+		-Wno-strict-prototypes -Wno-uninitialized -Wno-cast-qual
+.  endif
+.endfor
+.endif
+
 .for src in ${GENERIC_SRCS}
 .  if exists(${COMPILER_RT_CPU_DIR}/${src:R}.S) || \
       exists(${COMPILER_RT_ARCH_DIR}/${src:R}.S)
