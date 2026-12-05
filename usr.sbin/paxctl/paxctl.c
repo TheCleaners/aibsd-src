@@ -197,7 +197,7 @@ process_one(const char *name, uint32_t add_flags, uint32_t del_flags,
 		char name[ELF_NOTE_PAX_NAMESZ];
 		uint32_t flags;
 	} pax_tag;
-	int fd, size, ok = 0, flagged = 0, swap, error = 1;
+	int fd, size, ok = 0, flagged = 0, swap, error = 1, pass;
 	size_t i;
 	uint64_t off, next;
 	off_t noff;
@@ -237,72 +237,90 @@ process_one(const char *name, uint32_t add_flags, uint32_t del_flags,
 		goto out;
 	}
 
-	for (i = 0; i < EH(e_shnum); i++) {
-		if ((size_t)pread(fd, &s, SHSIZE,
-		    (off_t)EH(e_shoff) + i * SHSIZE) != SHSIZE) {
-			warn("Can't read section header data from `%s'", name);
-			goto out;
-		}
-
-		if (SH(sh_type) != SHT_NOTE)
-			continue;
-
-		/*
-		 * The linker merges the PaX notes of all objects into one
-		 * section: crt's, and those of objects that ask for
-		 * something (the sanitizer runtimes that need ASLR off).
-		 * The kernel takes them together; so does paxctl: it
-		 * lists their flags combined and changes all of them.
-		 */
-		for (off = 0; off + NHSIZE <= (uint64_t)SH(sh_size);
-		    off = next) {
-			noff = (off_t)(SH(sh_offset) + off);
-			if (pread(fd, &n, NHSIZE, noff) != (ssize_t)NHSIZE) {
-				warn("Can't read note header from `%s'", name);
+	/*
+	 * Changing: the first pass works out and checks every note's new
+	 * flags, the second writes them, so that a note whose new flags
+	 * make no sense leaves the file as it was.
+	 */
+	for (pass = 0; pass < (list ? 1 : 2); pass++) {
+		for (i = 0; i < EH(e_shnum); i++) {
+			if ((size_t)pread(fd, &s, SHSIZE,
+			    (off_t)EH(e_shoff) + i * SHSIZE) != SHSIZE) {
+				warn("Can't read section header data "
+				    "from `%s'", name);
 				goto out;
 			}
-			next = off + NHSIZE +
-			    (((uint64_t)NH(n_namesz) + 3) & ~(uint64_t)3) +
-			    (((uint64_t)NH(n_descsz) + 3) & ~(uint64_t)3);
-			if (NH(n_type) != ELF_NOTE_TYPE_PAX_TAG ||
-			    NH(n_descsz) != ELF_NOTE_PAX_DESCSZ ||
-			    NH(n_namesz) != ELF_NOTE_PAX_NAMESZ)
+
+			if (SH(sh_type) != SHT_NOTE)
 				continue;
-			if (pread(fd, &pax_tag, sizeof(pax_tag), noff + NHSIZE)
-			    != sizeof(pax_tag)) {
-				warn("Can't read pax_tag from `%s'", name);
-				goto out;
-			}
-			if (memcmp(pax_tag.name, ELF_NOTE_PAX_NAME,
-			    sizeof(pax_tag.name)) != 0) {
-				warn("Unknown pax_tag name `%*.*s' from `%s'",
-				    ELF_NOTE_PAX_NAMESZ, ELF_NOTE_PAX_NAMESZ,
-				    pax_tag.name, name);
-				goto out;
-			}
-			ok = 1;
 
-			if (list) {
-				cur |= SWAP(pax_tag.flags);
-				continue;
-			}
+			/*
+			 * The linker merges the PaX notes of all objects
+			 * into one section: crt's, and those of objects
+			 * that ask for something (the sanitizer runtimes
+			 * that need ASLR off).  The kernel takes them
+			 * together; so does paxctl: it lists their flags
+			 * combined and changes all of them.
+			 */
+			for (off = 0; off + NHSIZE <= (uint64_t)SH(sh_size);
+			    off = next) {
+				noff = (off_t)(SH(sh_offset) + off);
+				if (pread(fd, &n, NHSIZE, noff) !=
+				    (ssize_t)NHSIZE) {
+					warn("Can't read note header "
+					    "from `%s'", name);
+					goto out;
+				}
+				next = off + NHSIZE +
+				    (((uint64_t)NH(n_namesz) + 3) &
+				    ~(uint64_t)3) +
+				    (((uint64_t)NH(n_descsz) + 3) &
+				    ~(uint64_t)3);
+				if (NH(n_type) != ELF_NOTE_TYPE_PAX_TAG ||
+				    NH(n_descsz) != ELF_NOTE_PAX_DESCSZ ||
+				    NH(n_namesz) != ELF_NOTE_PAX_NAMESZ)
+					continue;
+				if (pread(fd, &pax_tag, sizeof(pax_tag),
+				    noff + NHSIZE) != sizeof(pax_tag)) {
+					warn("Can't read pax_tag from `%s'",
+					    name);
+					goto out;
+				}
+				if (memcmp(pax_tag.name, ELF_NOTE_PAX_NAME,
+				    sizeof(pax_tag.name)) != 0) {
+					warn("Unknown pax_tag name `%*.*s' "
+					    "from `%s'", ELF_NOTE_PAX_NAMESZ,
+					    ELF_NOTE_PAX_NAMESZ, pax_tag.name,
+					    name);
+					goto out;
+				}
+				ok = 1;
 
-			if (clear) {
-				pax_tag.flags = 0;
-			} else {
-				pax_tag.flags |= SWAP(add_flags);
-				pax_tag.flags &= SWAP(~del_flags);
-			}
+				if (list) {
+					cur |= SWAP(pax_tag.flags);
+					continue;
+				}
 
-			if (!pax_flags_sane(SWAP(pax_tag.flags))) {
-				warnx("New flags 0x%x don't make sense",
-				    (uint32_t)SWAP(pax_tag.flags));
-				goto out;
-			}
+				if (clear) {
+					pax_tag.flags = 0;
+				} else {
+					pax_tag.flags |= SWAP(add_flags);
+					pax_tag.flags &= SWAP(~del_flags);
+				}
 
-			if (pwrite(fd, &pax_tag, sizeof(pax_tag),
-			    noff + NHSIZE) != sizeof(pax_tag))
-				warn("Can't modify flags on `%s'", name);
+				if (!pax_flags_sane(SWAP(pax_tag.flags))) {
+					warnx("New flags 0x%x don't make sense",
+					    (uint32_t)SWAP(pax_tag.flags));
+					goto out;
+				}
+				if (pass == 0)
+					continue;
+
+				if (pwrite(fd, &pax_tag, sizeof(pax_tag),
+				    noff + NHSIZE) != sizeof(pax_tag))
+					warn("Can't modify flags on `%s'",
+					    name);
+			}
 		}
 	}
 
