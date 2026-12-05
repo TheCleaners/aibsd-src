@@ -5,9 +5,11 @@
 # that include it stop at the .error below, and steps 3 and 4 of the
 # LLVM 23 plan replace them and this file with generated ones.
 #
-# host/ is the generated host build; its top directory only lists the
-# others, which read host/Makefile.inc instead of this file.
-.if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host
+# host/ and runtimes/ are generated builds; their top directories only
+# list the others, which read their own Makefile.inc instead of this
+# file.
+.if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host || \
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/runtimes
 .include <bsd.own.mk>
 .elif !defined(LLVM_TOPLEVEL_MK)
 LLVM_TOPLEVEL_MK=
