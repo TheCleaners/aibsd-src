@@ -1,6 +1,10 @@
 #	$NetBSD: Makefile.inc,v 1.8 2023/06/04 17:48:05 lukem Exp $
 
-.if !defined(LLVM_TOPLEVEL_MK)
+# host/ is the generated host build; its top directory only lists the
+# others, which read host/Makefile.inc instead of this file.
+.if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host
+.include <bsd.own.mk>
+.elif !defined(LLVM_TOPLEVEL_MK)
 LLVM_TOPLEVEL_MK=
 
 .include <bsd.own.mk>

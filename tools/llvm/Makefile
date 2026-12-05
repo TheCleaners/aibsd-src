@@ -1,64 +1,53 @@
-#	$NetBSD: Makefile,v 1.24 2021/05/30 01:57:00 joerg Exp $
+#	$NetBSD$
+#
+# LLVM's host build: the cross clang and lld, the LLVM binary tools,
+# the tblgen programs and clang's resource headers, built by the
+# Makefiles generated from LLVM's CMake build into
+# external/apache2/llvm/host (see its import.conf), and installed here
+# under the tools' names.
 
 .include <bsd.hostinit.mk>
 
-#
-# Do *not* set HOSTPROG or HOSTLIB at this point otherwise
-# it will create a loop trying to extract the object directory.
-#
-.include "Makefile.inc"
-.include "${LLVM_TOPLEVEL}/lib/Makefile.inc"
+LLVMHOST=	${NETBSDSRCDIR}/external/apache2/llvm/host
+HOST_BINDIR?=	${TOOLDIR}/bin
 
-realdepends realall: config/config.status need-dl need-terminfo support-modules
+# The generated tree orders its own directories (SUBDIR with .WAIT).
+.for t in obj clean cleandir
+${t}: llvmhost-${t}
+llvmhost-${t}: .PHONY .MAKE
+	cd ${LLVMHOST} && ${MAKE} ${t}
+.endfor
+realall: .PHONY .MAKE
+	cd ${LLVMHOST} && ${MAKE} dependall
 
-dependall: clean-modulecache
+# Programs: <name in the generated tree> <installed name>.
+LLVM_PROGS=	clang:${MACHINE_GNU_PLATFORM}-clang \
+		lld:${MACHINE_GNU_PLATFORM}-ld.lld \
+		llvm-tblgen:${_TOOL_PREFIX}llvm-tblgen \
+		llvm-min-tblgen:${_TOOL_PREFIX}llvm-min-tblgen \
+		clang-tblgen:${_TOOL_PREFIX}clang-tblgen
+.for t in ar nm objcopy objdump readobj size strings symbolizer cxxfilt \
+    dwarfdump mc
+LLVM_PROGS+=	llvm-${t}:${_TOOL_PREFIX}llvm-${t}
+.endfor
+# Names a program also answers to (the driver reads its own name).
+LLVM_LINKS=	${MACHINE_GNU_PLATFORM}-clang:${MACHINE_GNU_PLATFORM}-clang++ \
+		${MACHINE_GNU_PLATFORM}-clang:${MACHINE_GNU_PLATFORM}-clang-cpp
 
-clean-modulecache:
-	rm -rf ${LLVM_MODULE_CACHE}
+realinstall: .PHONY .MAKE
+	mkdir -p ${HOST_BINDIR}
+.for p in ${LLVM_PROGS}
+	${_MKMSG_INSTALL} ${HOST_BINDIR}/${p:C/.*://}
+	${HOST_INSTALL_FILE} -m ${BINMODE} \
+	    $$(cd ${LLVMHOST}/${p:C/:.*//} && ${PRINTOBJDIR})/${p:C/:.*//} \
+	    ${HOST_BINDIR}/${p:C/.*://}
+.endfor
+.for l in ${LLVM_LINKS}
+	${HOST_INSTALL_SYMLINK} ${l:C/:.*//} ${HOST_BINDIR}/${l:C/.*://}
+.endfor
+	cd ${LLVMHOST}/clang-resource-headers && ${MAKE} \
+	    IMPORT_FILES_PREFIX=${TOOLDIR} \
+	    IMPORT_INSTALL_FILE="${HOST_INSTALL_FILE} -m ${NONBINMODE}" \
+	    install-files
 
-config/config.status: ${LLVM_SRCDIR}/configure
-	mkdir -p config
-	printf '#!/bin/sh\necho 2.7.3' > config/python
-	chmod 755 config/python
-	cd config && ${HOST_SH} ${CONFIG_DIR}/configure ${LLVM_CONFIGURE_ARGS} \
-	    --enable-optimized CC=${HOST_CC:Q} CXX=${HOST_CXX:Q} \
-	    --with-python=${.OBJDIR}/config/python && \
-	cp ${LLVM_TOPLEVEL}/include/module.modulemap include/llvm/module.modulemap
-
-support-modules: module-test.cpp Makefile
-	if ${HOST_CXX} -stdlib=libc++ -c -fmodules -fcxx-modules -fmodules-cache-path=./module.cache \
-	   ${.CURDIR}/module-test.cpp  3> /dev/null 2>&1; then \
-		echo HOST_SUPPORTS_MODULES=yes > ${.TARGET}; \
-	else \
-		echo HOST_SUPPORTS_MODULES=no > ${.TARGET}; \
-	fi
-
-need-dl: Makefile
-	printf '#include <dlfcn.h>\nint main(void){void *p; return dladdr(p, p);}' > need-dl.c
-	if ${HOST_CC} -o need-dl.out -D_GNU_SOURCE need-dl.c > /dev/null 2>&1; then \
-		echo > ${.TARGET}; \
-	elif ${HOST_CC} -o need-dl.out -D_GNU_SOURCE need-dl.c -ldl > /dev/null 2>&1; then \
-		echo -ldl > ${.TARGET}; \
-	else \
-		echo > ${.TARGET}; \
-	fi
-
-need-terminfo: Makefile
-	printf 'int setupterm(char *, int, int *);\nint main(void){return setupterm("", 0, 0);}' > need-terminfo.c
-	for lib in tinfo terminfo ncurses curses; do \
-		if ${HOST_CC} -o need-terminfo.out need-terminfo.c -l$$lib > /dev/null 2>&1; then \
-			echo -l$$lib > ${.TARGET}; \
-			break; \
-		fi; \
-	done
-
-CLEANFILES+=	need-dl need-dl.c need-dl.out need-terminfo need-terminfo.c need-terminfo.out
-
-cleandir: cleandir-llvm
-
-cleandir-llvm: .PHONY
-	test ! -d config || rm -r config
-	test ! -d module-cache || rm -r module-cache
-	rm -f need-dl need-dl.tmp module-cache module-test.o
-
-.include <bsd.hostprog.mk>
+.include <bsd.obj.mk>
