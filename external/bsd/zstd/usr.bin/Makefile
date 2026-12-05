@@ -23,7 +23,12 @@ zstdcli_trace.c
 CFLAGS+=-pthread
 LDFLAGS+=-pthread
 
-PROGDPLIBS= zstd ${.CURDIR}/../lib
+# The program uses the library's internals (its thread pool, POOL_*),
+# which the shared library does not export: like upstream's, it links
+# the library's archive.
+ZSTDOBJDIR!=	cd ${.CURDIR}/../lib && ${PRINTOBJDIR}
+LDADD+=	${ZSTDOBJDIR}/libzstd.a
+DPADD+=	${ZSTDOBJDIR}/libzstd.a
 SYMLINKS+=      ${BINDIR}/zstd ${BINDIR}/zstdcat
 SYMLINKS+=      ${BINDIR}/zstd ${BINDIR}/zstdmt
 SYMLINKS+=      ${BINDIR}/zstd ${BINDIR}/unzstd
