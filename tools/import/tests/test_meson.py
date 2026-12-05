@@ -31,6 +31,11 @@ liba = both_libraries('a', 'a/one.c', 'a/two.c', table,
   version : '3.1.0', c_args : ['-DPATH="/usr/share/x"'])
 subdir('sub')
 executable('prog', 'main.c', link_with : liba.get_shared_lib())
+gen_c = custom_target('gen_c', output : 'gen.c',
+  command : [python3, files('gensrc.py')], capture : true)
+gen_h = custom_target('gen_h', output : 'gen.h', input : 'table.def',
+  command : [python3, files('gen.py'), '@INPUT@', '@OUTPUT@'])
+static_library('c', 'c/c.c', gen_c, gen_h)
 ''',
     'proj/sub/meson.build': '''
 libb = shared_library('b', 'b.c', '../o/y.c', link_with : liba.get_shared_lib(),
@@ -40,6 +45,10 @@ libb = shared_library('b', 'b.c', '../o/y.c', link_with : liba.get_shared_lib(),
                    'w = open(sys.argv[1]).read().split()[0]\n'
                    'open(sys.argv[2], "w").write("#define TABLE \\"%s\\"\\n" % w)\n',
     'proj/table.def': 'seven\n',
+    'proj/gensrc.py': 'print("int gen(void) { return 4; }")\n',
+    'proj/c/c.c': '#include "gen.h"\n'
+                  'int gen(void);\n'
+                  'const char *c(void) { return gen() ? TABLE : ""; }\n',
     'proj/a/one.c': 'int one(void) { return CONF; }\n',
     'proj/a/two.c': '#include "table.h"\n'
                     'const char *two(void) { return TABLE PATH; }\n',
@@ -81,7 +90,37 @@ class MesonTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['liba', 'libb', 'prog'])
+        self.assertEqual(sorted(self.ts), ['liba', 'libb', 'libc', 'prog'])
+
+    def test_generated_sources(self):
+        # Made at import time, kept, compiled from the kept directory;
+        # a generated header is kept, not compiled.
+        c = self.ts['libc']
+        self.assertEqual(sorted(s.path for s in c.sources),
+                         ['@K/gen.c', 'proj/c/c.c'])
+        self.assertEqual(c.kept, ['config.h', 'gen.c', 'gen.h'])
+        self.assertEqual(c.importgen['gen.c'],
+                         'python3 @S/proj/gensrc.py > @B/gen.c')
+        mk = bsdmk.makefile(c, 'test', self.src)
+        self.assertIn('.PATH.c:\t${IMPORT_KEPTDIR}\n', mk)
+        self.assertIn('SRCS+=\t\tgen.c\n', mk)
+
+    def test_sysroot(self):
+        # The sysroot's /usr/include is the compiler's default; another
+        # directory in it is the destdir's; its libraries are system ones.
+        root = os.path.join(self.tmp, 'root')
+        fl = meson._flags(['-I' + root + '/usr/include',
+                           '-isystem', root + '/usr/X11R7/include', '-O2'],
+                          self.build, self.src, None, set(), set(), 't',
+                          None, False, sysroot=root)
+        self.assertEqual(fl, ['-isystem${DESTDIR}/usr/X11R7/include', '-O2'])
+        with self.assertRaises(meson.MesonError):
+            meson._flags(['-I' + root + '/usr/include'], self.build,
+                         self.src, None, set(), set(), 't', None, False)
+        t = meson.Target('prog', 'p')
+        meson._link(t, {'name': 'p'}, [root + '/usr/lib/libz.so', '-lm'],
+                    self.build, self.src, {}, sysroot=root)
+        self.assertEqual(t.syslibs, ['z', 'm'])
 
     def test_both_libraries(self):
         a = self.ts['liba']
