@@ -116,6 +116,14 @@ _rtld_do_copy_relocation(const Obj_Entry *dstobj, const Elf_Rela *rela)
 		    "for %lu: relink the program", dstobj->path, name,
 		    (unsigned long)srcsym->st_size, srcobj->path,
 		    (unsigned long)size);
+	/*
+	 * A smaller object fills only the start of the program's space
+	 * (the rest is BSS, already zero); copying the program's size
+	 * would read past it.  An object without a size (assembler data
+	 * lacking .size) is copied as before.
+	 */
+	if (srcsym->st_size != 0 && srcsym->st_size < size)
+		size = srcsym->st_size;
 	rdbg(("COPY %s %s %s --> src=%p dst=%p size %ld",
 	    dstobj->path, srcobj->path, name, srcaddr,
 	    (void *)dstaddr, (long)size));
