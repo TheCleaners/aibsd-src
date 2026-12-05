@@ -91,6 +91,8 @@ class Source:
     replacement: str = ''
     wrapper: bool = False
     fallback: str = ''
+    # In the static library only (a library it carries, cmake._merge).
+    static_only: bool = False
 
     @property
     def renamed(self):
@@ -141,6 +143,9 @@ class Target:
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)
     upstream_targets: list = field(default_factory=list)
+    # A shared library whose link name is a linker script: what it
+    # links besides the library itself (libc++: ['-lc++abi']).
+    ldscript: list = field(default_factory=list)
     importgen: dict = field(default_factory=dict)
     # Installed files ('files' targets: clang's resource headers):
     # (path under the install prefix, '@S/<source path>' or '@B/<built

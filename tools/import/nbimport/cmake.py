@@ -376,6 +376,7 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
             key, t = 'lib' + ln[0], Target('lib', ln[0])
             if ln[1] == 'so':
                 t.shared = True
+                t.ldscript = _ldscript(builddir, art, ln[0])
                 set_version(t, ln[2], '%s (%s; VERSION/SOVERSION)'
                             % (name, art))
             else:
@@ -403,14 +404,25 @@ def _files_target(name, j, builddir, srcroot):
     output), as a 'files' Target; None if it has no such files."""
     t = Target('files', name)
     t.upstream_targets = [name]
+    seen = set()
     for s in j.get('sources', []):
         p = s['path']
         if not os.path.isabs(p):
             p = os.path.join(srcroot, p)
-        if p.endswith('.rule') or not p.startswith(builddir + '/'):
+        # A custom command's output may be listed only by its .rule
+        # (libc++'s headers).
+        from_rule = p.endswith('.rule')
+        if from_rule:
+            p = p[:-len('.rule')]
+            if p.endswith('CMakeFiles/' + name):
+                continue
+        if not p.startswith(builddir + '/') or p in seen:
             continue
+        seen.add(p)
         dest = os.path.relpath(p, builddir)
         cmd = _ninja(builddir, '-t', 'commands', '-s', dest).strip()
+        if not cmd and dest.endswith('CMakeFiles/' + name):
+            continue                # the target's own stamp
         run = None
         for c in cmd.split(' && '):
             w = shlex.split(c)
@@ -419,6 +431,18 @@ def _files_target(name, j, builddir, srcroot):
         if not run or len(run) != 5 or not _COPY.search(run[0]) or \
                 run[1:3] not in (['-E', 'copy_if_different'],
                                  ['-E', 'copy']):
+            # Made by a program from sources only (libc++'s IWYU
+            # mapping, by a Python script): kept as made at import,
+            # since the build runs no import-time generator.
+            if os.path.exists(p) and _from_sources_only(builddir, dest,
+                                                        srcroot):
+                t.kept.append(dest)
+                t.files.append((dest, '@K/' + dest))
+                continue
+            if from_rule:
+                # An intermediate one of the target's copies is made
+                # from; read through the copy's built input.
+                continue
             raise CMakeError('%s: %s is made by %s, not a copy'
                              % (name, dest, cmd))
         src = os.path.normpath(run[3])
@@ -436,6 +460,43 @@ def _files_target(name, j, builddir, srcroot):
     return t if t.files else None
 
 
+def _from_sources_only(builddir, dest, srcroot):
+    """Whether ninja makes DEST from files of the source tree only."""
+    inputs, state = [], None
+    for line in _ninja(builddir, '-t', 'query', dest).splitlines()[1:]:
+        w = line.strip()
+        if w.startswith('input:'):
+            state = 'in'
+        elif w == 'outputs:':
+            state = None
+        elif state == 'in' and w:
+            inputs.append(w.lstrip('|').strip())
+    root = os.path.abspath(srcroot) + '/'
+    return bool(inputs) and all(os.path.isabs(i) and
+                                os.path.normpath(i).startswith(root)
+                                for i in inputs)
+
+
+def _ldscript(builddir, art, name):
+    """What the linker script lib<NAME>.so beside ART links besides
+    the library itself; [] where lib<NAME>.so is the library."""
+    p = os.path.join(builddir, os.path.dirname(art), 'lib%s.so' % name)
+    try:
+        with open(p, 'rb') as f:
+            head = f.read(4096)
+    except OSError:
+        return []
+    m = re.match(rb'\s*INPUT\s*\(([^)]*)\)\s*$', head)
+    if not m:
+        return []
+    words = m.group(1).decode().split()
+    if not words or not re.match(r'lib%s\.so\.\d+$' % re.escape(name),
+                                 words[0]):
+        raise CMakeError('lib%s.so: a linker script not naming the '
+                         'library first: %s' % (name, ' '.join(words)))
+    return words[1:]
+
+
 def _nopic(lf, shared_target):
     """LF without what CMake adds to a shared library's compile only:
     -fPIC (BSD make compiles the shared objects PIC itself) and
@@ -449,18 +510,61 @@ def _nopic(lf, shared_target):
 def _merge(a, b):
     """One lib target from a static and a shared CMake target: the same
     sources and flags, but for what _nopic() drops, in the shared
-    library's order."""
+    library's order.  The static library may carry more: whole flag
+    groups the shared one has not (libc++.a carries libc++abi's
+    objects, which libc++.so links as a library); those sources are
+    marked static_only."""
     st, sh = (b, a) if a.shared else (a, b)
+    differ = CMakeError('lib%s: static and shared builds differ (%s, %s)'
+                        % (a.name, a.upstream_targets[0],
+                           b.upstream_targets[0]))
+    # Flag groups are named per target: match the static library's to
+    # the shared one's by their flags.
+    shf = _nopic(sh.langflags, sh.upstream_targets[0])
+    stf = _nopic(st.langflags, sh.upstream_targets[0])
+    shpaths = {s.path for s in sh.sources}
+    rename, extra_groups = {}, set()
+    for g, f in stf.items():
+        same = [h for h, hf in shf.items() if hf == f]
+        users = {s.path for s in st.sources if s.group == g}
+        if same and (users & shpaths or not users):
+            rename[g] = same[0]
+        elif users and not users & shpaths:
+            extra_groups.add(g)
+        else:
+            raise differ
+    extra = [s for s in st.sources if s.group in extra_groups]
+    rest = [s for s in st.sources if s.group not in extra_groups]
     # Archive member order means nothing (the linker pulls members by
     # symbol); the shared library's link order is kept.
-    if sorted((s.path, s.group, s.flags) for s in a.sources) != \
-            sorted((s.path, s.group, s.flags) for s in b.sources) \
-            or _nopic(sh.langflags, sh.upstream_targets[0]) != \
-            _nopic(st.langflags, sh.upstream_targets[0]):
-        raise CMakeError('lib%s: static and shared builds differ (%s, %s)'
-                         % (a.name, a.upstream_targets[0], b.upstream_targets[0]))
+    if sorted((s.path, rename[s.group], s.flags) for s in rest) != \
+            sorted((s.path, s.group, s.flags) for s in sh.sources):
+        raise differ
+    names = {s.name for s in sh.sources}
+    langflags = dict(sh.langflags)
+    for g in sorted(extra_groups):
+        lang = re.sub(r'_\d+$', '', g)
+        n = 2
+        while '%s_%d' % (lang, n) in langflags:
+            n += 1
+        new = '%s_%d' % (lang, n)
+        langflags[new] = st.langflags[g]
+        for s in extra:
+            if s.group == g:
+                s.group = new
+    for s in extra:
+        if s.name in names:
+            raise CMakeError('lib%s: static-only %s has the name of a '
+                             'shared source' % (a.name, s.path))
+        s.static_only = True
     s, t = sh, st
-    s.langflags = st.langflags
+    s.sources = s.sources + extra
+    # The static library's flags (without -fPIC: bsd.lib.mk adds it
+    # to the shared objects).
+    s.langflags = {g: (st.langflags[next(k for k, v in rename.items()
+                                          if v == g)]
+                       if g in rename.values() else f)
+                   for g, f in langflags.items()}
     s.static = True
     s.kept = sorted(set(s.kept) | set(t.kept))
     s.built = sorted(set(s.built) | set(t.built))

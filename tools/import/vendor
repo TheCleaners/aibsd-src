@@ -189,6 +189,9 @@ def _cache_matches(builddir, cargs):
     bad = []
     for a in cargs:
         m = re.match(r'-D([A-Za-z0-9_]+)(?::[A-Z]+)?=(.*)$', a)
+        # CMake takes these and keeps none in its cache.
+        if m and re.match(r'CMAKE_(C|CXX|ASM)_COMPILER_WORKS$', m[1]):
+            continue
         have = cache.get(m[1]) if m else None
         # CMake records a compiler given by name as the path it found.
         if m and have and '/' not in m[2] and os.path.isabs(have):
@@ -196,6 +199,12 @@ def _cache_matches(builddir, cargs):
         if m and have != m[2]:
             bad.append('%s (configured: %s)' % (a, cache.get(m[1])))
     return bad
+
+
+# What a [cmake.NAME] toolchain file reads: build.sh's TOOLDIR, the
+# DESTDIR to build against, ${MACHINE_GNU_PLATFORM}, ${MACHINE_ARCH}.
+TARGET_ENV = ('NETBSD_TOOLDIR', 'NETBSD_SYSROOT', 'NETBSD_TRIPLE',
+              'NETBSD_ARCH')
 
 
 def cmake_config(args):
@@ -223,12 +232,21 @@ def cmake_config(args):
             print('vendor: %s is neither empty nor configured' % builddir,
                   file=sys.stderr)
             return 1
+        targs = []
+        if c.toolchain:
+            need = [v for v in TARGET_ENV if not os.environ.get(v)]
+            if need:
+                print('vendor: [cmake.%s] is for a NetBSD target: set %s'
+                      % (args.config, ' '.join(need)), file=sys.stderr)
+                return 2
+            targs = ['-DCMAKE_TOOLCHAIN_FILE=%s'
+                     % os.path.join(project.dir, c.toolchain)]
         cmake.query_dir(builddir)
         # --debug-trycompile keeps the host checks' programs, which
         # the configuration directory runs (cmakechecks).
         subprocess.run(['cmake', '-G', 'Ninja', '-S',
                         os.path.join(srcroot, c.source), '-B', builddir,
-                        '--debug-trycompile'] + c.args, check=True)
+                        '--debug-trycompile'] + targs + c.args, check=True)
     subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
     out = os.path.join(project.dir, c.output)
     tmp = tempfile.mkdtemp(prefix='.vendor-', dir=project.dir)

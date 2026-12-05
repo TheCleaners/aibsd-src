@@ -51,6 +51,16 @@ set_source_files_properties(a/one.c PROPERTIES COMPILE_OPTIONS -DONE_ONLY)
 
 add_subdirectory(sub)
 
+# A library whose static form carries another's objects, and whose
+# shared form names it through a linker script (libc++ and libc++abi).
+add_library(eabi OBJECT e/abi.c)
+target_compile_definitions(eabi PRIVATE EABI)
+set_target_properties(eabi PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(e_static STATIC e/e.c $<TARGET_OBJECTS:eabi>)
+add_library(e_shared SHARED e/e.c)
+set_target_properties(e_static e_shared PROPERTIES OUTPUT_NAME e)
+set_target_properties(e_shared PROPERTIES VERSION 2.0 SOVERSION 2)
+
 add_executable(prog main.cc)
 target_link_libraries(prog a_static m)
 
@@ -107,6 +117,8 @@ int main(int argc, char **argv) {
     'proj/a/two.c': '#include "table.h"\n'
                     'const char *two(void) { return TABLE; }\n',
     'proj/b/two.c': 'int two_b(void) { return 2; }\n',
+    'proj/e/e.c': 'int e(void) { return 5; }\n',
+    'proj/e/abi.c': 'int eabi(void) { return 6; }\n',
     'proj/main.cc': 'extern "C" int one(void);\n'
                     'int main() { return one() - 2; }\n',
 }
@@ -139,6 +151,9 @@ class CMakeTest(unittest.TestCase):
                         os.path.join(cls.src, 'proj'), '-B', cls.build,
                         '-DCMAKE_BUILD_TYPE=Release'], **run)
         subprocess.run(['ninja', '-C', cls.build], **run)
+        # What libc++'s build makes of its link name.
+        os.unlink(os.path.join(cls.build, 'libe.so'))
+        write(os.path.join(cls.build, 'libe.so'), 'INPUT(libe.so.2 -leabi)\n')
         cls.ts = cmake.read(cls.build, cls.src)
 
     @classmethod
@@ -146,7 +161,20 @@ class CMakeTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'prog'])
+        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'libe', 'prog'])
+
+    def test_static_carries_another(self):
+        e = self.ts['libe']
+        self.assertTrue(e.static and e.shared)
+        only = [s.path for s in e.sources if s.static_only]
+        self.assertEqual(only, ['proj/e/abi.c'])
+        self.assertEqual(e.ldscript, ['-leabi'])
+        mk = bsdmk.makefile(e, 'test', self.src)
+        self.assertIn('SRCS+=\t\te.c\n', mk)
+        self.assertIn('STATICSRCS+=\tabi.c\n', mk)
+        self.assertNotIn('SRCS+=\t\tabi.c', mk)
+        self.assertIn('SHLIB_LDSCRIPT_INPUTS=\t-leabi\n', mk)
+        self.assertIn('-DEABI', mk)
 
     def test_static_shared_merged(self):
         a = self.ts['liba']
@@ -273,7 +301,7 @@ class CMakeTest(unittest.TestCase):
 
     def test_subdirs(self):
         self.assertEqual(bsdmk.subdirs(self.ts),
-                         'SUBDIR=\tlibd gen .WAIT liba .WAIT gen2 prog .WAIT libc')
+                         'SUBDIR=\tlibd libe gen .WAIT liba .WAIT gen2 prog .WAIT libc')
 
 
 class EmitterTest(unittest.TestCase):

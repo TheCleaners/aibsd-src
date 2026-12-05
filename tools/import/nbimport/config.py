@@ -34,6 +34,12 @@
     value    = {NAME = "EXPR"}    as vendor cmake -V
     external = ["z"]              as vendor cmake -x
     includes = {NAME = "HEADER"}  as vendor cmake -I
+    toolchain = "netbsd.cmake"    a CMake toolchain file in the project
+                                  directory, for a NetBSD target; it
+                                  reads the target from the environment
+                                  (NETBSD_TOOLDIR, NETBSD_SYSROOT,
+                                  NETBSD_TRIPLE, NETBSD_ARCH), which
+                                  vendor cmake -c requires
 """
 
 import os
@@ -61,10 +67,11 @@ class CMakeConfig:
     value: dict = field(default_factory=dict)
     external: list = field(default_factory=list)
     includes: dict = field(default_factory=dict)
+    toolchain: str = ''
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
-               'value', 'external', 'includes'}
+               'value', 'external', 'includes', 'toolchain'}
 
 
 def _cmake_configs(conf, where):
@@ -76,8 +83,11 @@ def _cmake_configs(conf, where):
             raise ConfigError('%s: [cmake.%s]: %s' % (
                 where, name, 'unknown ' + ' '.join(sorted(bad)) if bad
                 else 'no ' + ' '.join(sorted(missing))))
-        for k in ('source', 'output'):
-            v = c[k]
+        if c.get('host') and c.get('toolchain'):
+            raise ConfigError('%s: [cmake.%s]: host tools take no '
+                              'toolchain file' % (where, name))
+        for k in ('source', 'output', 'toolchain'):
+            v = c.get(k, '')
             if os.path.isabs(v) or '..' in v.split('/'):
                 raise ConfigError('%s: [cmake.%s]: bad %s %s'
                                   % (where, name, k, v))
@@ -92,7 +102,8 @@ def _cmake_configs(conf, where):
                                 dict(c.get('follow', {})),
                                 dict(c.get('value', {})),
                                 list(c.get('external', [])),
-                                dict(c.get('includes', {})))
+                                dict(c.get('includes', {})),
+                                c.get('toolchain', ''))
     return out
 
 
