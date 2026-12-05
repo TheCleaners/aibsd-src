@@ -8,7 +8,6 @@ realall: ${DPSRCS}
 
 install-files: .PHONY realall
 	mkdir -p ${IMPORT_FILES_PREFIX}/lib/cmake/llvm
-	mkdir -p ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/.
 .for f in LLVMConfig.cmake
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/cmake/modules/CMakeFiles/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
 .endfor
@@ -18,11 +17,8 @@ install-files: .PHONY realall
 .for f in LLVMConfigExtensions.cmake LLVMConfigVersion.cmake
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/lib/cmake/llvm/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
 .endfor
-.for f in LLVM-Config.cmake
+.for f in AddLLVM.cmake AddOCaml.cmake AddSphinxTarget.cmake CheckAtomic.cmake CheckCompilerVersion.cmake CheckProblematicConfigurations.cmake CoverageReport.cmake CrossCompile.cmake DetermineGCCCompatible.cmake FileLock.cmake FindDIASDK.cmake FindFFI.cmake FindLibEdit.cmake FindLibXml2.cmake FindLibpfm.cmake FindOCaml.cmake FindSphinx.cmake FindZ3.cmake Findzstd.cmake GenerateVersionFromVCS.cmake GetErrcMessages.cmake GetLibraryName.cmake HandleLLVMOptions.cmake HandleLLVMStdlib.cmake LLVM-Build.cmake LLVM-Config.cmake LLVMDistributionSupport.cmake LLVMExternalProjectUtils.cmake LLVMInstallSymlink.cmake LLVMProcessSources.cmake TableGen.cmake TensorFlowCompile.cmake UseLibtool.cmake VersionFromVCS.cmake llvm-driver-template.cpp.in
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/llvm/cmake/modules/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
-.endfor
-.for f in AddLLVM.cmake AddOCaml.cmake AddSphinxTarget.cmake CheckAtomic.cmake CheckCompilerVersion.cmake CheckProblematicConfigurations.cmake CoverageReport.cmake CrossCompile.cmake DetermineGCCCompatible.cmake FileLock.cmake FindDIASDK.cmake FindFFI.cmake FindLibEdit.cmake FindLibXml2.cmake FindLibpfm.cmake FindOCaml.cmake FindSphinx.cmake FindZ3.cmake Findzstd.cmake GenerateVersionFromVCS.cmake GetErrcMessages.cmake GetLibraryName.cmake HandleLLVMOptions.cmake HandleLLVMStdlib.cmake LLVM-Build.cmake LLVMDistributionSupport.cmake LLVMExternalProjectUtils.cmake LLVMInstallSymlink.cmake LLVMProcessSources.cmake TableGen.cmake TensorFlowCompile.cmake UseLibtool.cmake VersionFromVCS.cmake llvm-driver-template.cpp.in
-	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/llvm/cmake/modules/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/./${f}
 .endfor
 
 .include <bsd.obj.mk>

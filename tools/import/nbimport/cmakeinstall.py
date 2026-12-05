@@ -315,6 +315,8 @@ def files(p, builddir, srcroot, copies):
         else:
             raise InstallError('%s: installed from %s, outside the trees'
                                % (path, src))
+        # Destinations as written ('lib/cmake/llvm/./AddLLVM.cmake'):
+        # normalized, as a destdir's log names them.
         out.setdefault(comp or 'unspecified', []).append(
-            (path, origin, kind == 'program'))
+            (os.path.normpath(path), origin, kind == 'program'))
     return out
