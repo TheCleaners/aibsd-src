@@ -26,6 +26,17 @@ LIBDIR=			${CLANG_RESOURCE_DIR}/lib/netbsd
 IMPORT_FILES_PREFIX=	${DESTDIR}${CLANG_RESOURCE_DIR}
 IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}
+# The runtimes of the sanitizers that need ASLR off carry a PaX note
+# that asks for it, so that the programs they are linked into run
+# without it (../pax_noaslr.S).  asan_static is linked whole into every
+# asan program, with the shared runtime too.
+.if ${.CURDIR:T} == "libclang_rt.asan_static-x86_64" || \
+    ${.CURDIR:T} == "libclang_rt.tsan-x86_64" || \
+    ${.CURDIR:T} == "libclang_rt.msan-x86_64"
+.PATH.S:		${IMPORT_TOP}/..
+SRCS+=			pax_noaslr.S
+.endif
+
 # The archives' export lists and the ignore lists: with the libraries.
 .if !empty(.CURDIR:T:M*-symbols) || !empty(.CURDIR:T:M*_ignorelist)
 install: install-files
