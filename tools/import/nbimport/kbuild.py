@@ -175,8 +175,10 @@ class Evaluator:
         if subprocess.run(['sh', '-c', 'command -v "$0"', self.gmake],
                           stdout=subprocess.DEVNULL).returncode:
             self.gmake = 'make'
+        # make copies the program on stdin into TMPDIR; _objects() knows
+        # it there.
         self.env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
-                    'ARCH': arch}
+                    'ARCH': arch, 'TMPDIR': tempfile.gettempdir()}
         self.env.update(kconfig_vars(drv, arch,
                                      cc or os.environ.get('CC') or 'cc'))
         self.env.update(drv.makeenv)
@@ -238,7 +240,8 @@ def _objects(ev, drv, warn):
                      % (unit, rest, var))
             elif kind == 'M':
                 for m in rest.split():
-                    if m == '-' or os.path.realpath(m).startswith(tmp):
+                    if m == '-' or (m.startswith('/') and
+                                    os.path.realpath(m).startswith(tmp)):
                         continue        # the program on stdin
                     if m.startswith('/'):
                         warn('%s: makefile %s is outside the tree; its '
@@ -288,14 +291,14 @@ def _dirflags(ev, drv, warn):
 def kernel_basenames(drv):
     """Basenames (without .c) of the kernel's file(5) sources outside
     this driver's own files.<driver>."""
-    own = os.path.join('/' + drv.name, 'files.' + drv.name)
+    own = os.path.realpath(drv.files)
     names = set()
     for root, _, files in os.walk(drv.sys):
         for fn in files:
             if fn != 'files' and not fn.startswith('files.'):
                 continue
             path = os.path.join(root, fn)
-            if path.endswith(own):
+            if os.path.realpath(path) == own:
                 continue
             with open(path, 'rb') as f:
                 for line in f:
@@ -384,6 +387,10 @@ def _driver_sources(drv, objs, t, cl):
 def _drm_sources(project, drv, objs, t, cl):
     """Sources the "drm" way: NetBSD replacements, wrappers and GPL-free
     fallbacks from the local directory, the skip list, no renaming."""
+    for o, fl in objs:
+        if fl.strip():
+            warn('%s: per-file flags not carried by the drm style: %s'
+                 % (o, fl.strip()))
     for e in drv.extra:
         lic, cls = _license(cl, os.path.join(project.dist_dir, e))
         t.sources.append(Source(e, e.rsplit('/', 1)[-1], '', lic, cls))

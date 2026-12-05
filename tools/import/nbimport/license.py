@@ -4,7 +4,9 @@ A file's license is the first SPDX-License-Identifier in its first 40
 lines.  Without one, a permissive notice ("Permission is hereby
 granted" (MIT), "Redistribution and use" (BSD), "Permission to use,
 copy, modify" (ISC, HPND and the old X11 notices)) or a GPL notice
-there decides.
+there decides.  GPL text and a permissive notice together mean GPL
+(permissive parts in a GPL file), unless the text offers the GPL as an
+alternative ("Alternatively").
 
 A license is permissive if one of its OR alternatives is made only of
 permissive licenses: `GPL-2.0 OR MIT' is permissive, `GPL-2.0 AND MIT'
@@ -37,7 +39,7 @@ def license_of(data):
     """The license DATA (a file's bytes) declares: its SPDX expression,
     or '(permissive notice)', '(GPL notice)' or '-'."""
     spdx = ''
-    gpl = perm = False
+    gpl = perm = alt = False
     lines = data.split(b'\n')
     if lines and lines[-1] == b'':
         lines.pop()
@@ -51,8 +53,12 @@ def license_of(data):
             gpl = True
         if _PERM_TEXT.search(line):
             perm = True
+        if 'Alternatively' in line:
+            alt = True
     if spdx:
         return spdx
+    if perm and gpl and not alt:
+        return '(GPL notice)'
     if perm:
         return '(permissive notice)'
     if gpl:
