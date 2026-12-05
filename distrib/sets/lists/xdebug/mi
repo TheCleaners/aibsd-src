@@ -3,10 +3,12 @@
 ./etc/mtree/set.xdebug					comp-sys-root
 ./usr/X11R7/lib						base-x11-root	xorg,debuglib,compatx11dir
 ./usr/X11R7/lib/libEGL_g.a				xdebug-libEGL-debuglib	xorg,debuglib,compatx11file,xorg_egl,!mesa_ver=26
+./usr/X11R7/lib/libEGL_g.a				xdebug-libEGL-debuglib	xorg,debuglib,compatx11file,xorg_egl,mesa_ver=26,takecompat=i386
 ./usr/X11R7/lib/libEGL_g.a			xdebug-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libFS_g.a				xdebug-libFS-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libGLU_g.a				xdebug-libGLU-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libGL_g.a				xdebug-libGL-debuglib	xorg,debuglib,compatx11file,!mesa_ver=26
+./usr/X11R7/lib/libGL_g.a				xdebug-libGL-debuglib	xorg,debuglib,compatx11file,mesa_ver=26,takecompat=i386
 ./usr/X11R7/lib/libGL_g.a			xdebug-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libGLw_g.a				xdebug-libGLw-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libICE_g.a				xdebug-libICE-debuglib	xorg,debuglib,compatx11file
@@ -61,8 +63,10 @@
 ./usr/X11R7/lib/libfontenc_g.a				xdebug-libfontenc-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libfreetype_g.a				xdebug-freetype-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libgbm_g.a				xdebug-libgbm-debuglib	xorg,debuglib,compatx11file,!mesa_ver=26
+./usr/X11R7/lib/libgbm_g.a				xdebug-libgbm-debuglib	xorg,debuglib,compatx11file,mesa_ver=26,takecompat=i386
 ./usr/X11R7/lib/libgbm_g.a			xdebug-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libglapi_g.a				xdebug-libglapi-debuglib	xorg,debuglib,compatx11file,!mesa_ver=26
+./usr/X11R7/lib/libglapi_g.a				xdebug-libglapi-debuglib	xorg,debuglib,compatx11file,mesa_ver=26,takecompat=i386
 ./usr/X11R7/lib/libglapi_g.a			xdebug-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/libglut_g.a				xdebug-obsolete xorg,obsolete
 ./usr/X11R7/lib/liblbxutil_g.a				xdebug-obsolete	xorg,obsolete
