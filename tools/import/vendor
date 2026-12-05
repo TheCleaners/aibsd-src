@@ -150,6 +150,9 @@ def cmd_cmake(args):
                 and not os.path.exists(sv):
             with open(sv, 'w') as f:
                 f.write(bsdmk.shlib_version(t, gen))
+            print('vendor: %s: new, from upstream\'s version %s; if NetBSD '
+                  'already ships lib%s, put its shlib_version here instead'
+                  % (sv, bsdmk.upstream_version(t), t.name), file=sys.stderr)
         for name, w in bsdmk.wrappers(t, gen).items():
             with open(os.path.join(d, name), 'w') as f:
                 f.write(w)

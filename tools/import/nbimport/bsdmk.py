@@ -193,7 +193,7 @@ def _rulearg(a, t):
     if '@S/' in a or '@B/' in a:
         raise EmitError('%s: argument %s: a marked path the emitter '
                         'cannot place' % (t.name, a))
-    return _word(a)
+    return _quote(a)      # relative paths stay relative to its cwd
 
 
 def rules(t):
@@ -222,13 +222,22 @@ def rules(t):
     return out
 
 
-def _word(f):
-    """One upstream argument as make writes it to the shell: quoted
-    when it holds shell syntax (-DTABLE=\"/usr/share/x\" keeps its
-    quotes), $ doubled for make; otherwise its path made a make
-    expression."""
+def _quote(f):
+    """F as make passes it to the shell: shell-quoted when it holds
+    shell syntax (-DTABLE=\"/usr/share/x\" keeps its quotes), $ doubled
+    and # escaped for make (a # starts a comment even inside quotes)."""
     if re.search(r'[^\w@%+=:,./-]', f):
-        return shlex.quote(f).replace('$', '$$')
+        f = shlex.quote(f)
+    return f.replace('$', '$$').replace('#', '\\#')
+
+
+def _word(f):
+    """An upstream compile or link argument: its path made a make
+    expression (_path), or quoted when it holds shell syntax."""
+    if re.search(r'[^\w@%+=:,./-]', f):
+        if _path(f) != f:
+            raise EmitError('argument %s: a path with shell syntax' % f)
+        return _quote(f)
     return _path(f)
 
 

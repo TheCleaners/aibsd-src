@@ -305,6 +305,11 @@ def _includes(paths, copies, kept, built, target, warn):
         for root, _, files in os.walk(p):
             for fn in sorted(files):
                 f = os.path.join(root, fn)
+                r = os.path.relpath(f, b)
+                # Only what this target's compiles read (the deps log):
+                # the build root holds every target's files.
+                if _BOOKKEEPING.search(r) or not copies.used(target, r):
+                    continue
                 kind, src = copies.origin(f)
                 inner = os.path.relpath(f, p)
                 if kind == 'copy':
@@ -315,9 +320,6 @@ def _includes(paths, copies, kept, built, target, warn):
                     if r not in roots:
                         roots.append(r)
                 else:
-                    r = os.path.relpath(f, b)
-                    if _BOOKKEEPING.search(r) or not copies.used(target, r):
-                        continue
                     if kind == 'built':
                         built.add(r)
                         made = True
@@ -359,6 +361,7 @@ def _check_paths(ts, *roots):
         flags = [f for v in t.langflags.values() for f in v]
         flags += [f for s in t.sources for f in s.flags] + t.ldflags
         flags += [a for r in t.rules for a in r.args]
+        flags += list(getattr(t, 'importgen', {}).values())
         for f in flags:
             for r in roots:
                 if r in f:
@@ -373,6 +376,41 @@ _LINKTOO = ('-pthread', '-flto', '-fno-lto', '-fsanitize', '-fno-sanitize',
             '-mx32', '-mabi=', '--target=', '-static', '-nostdlib', '-nodefaultlibs', '-stdlib',
             '-rtlib', '--rtlib', '-unwindlib', '--unwindlib', '--sysroot',
             '-fuse-ld', '-shared-libgcc', '-static-libgcc')
+
+
+def rule_for(builddir, srcroot, f, tools, rules):
+    """The Rule making build-tree file F, from RULES ({file: Rule}) or
+    read; a command making several files is one Rule with all its
+    outputs (several rules would each run it, at once under -j)."""
+    if f in rules:
+        return rules[f]
+    new = _rule(builddir, srcroot, f, tools)
+    same = [x for x in rules.values() if (x.tool, x.cwd, x.args)
+            == (new.tool, new.cwd, new.args)]
+    r = same[0] if same else new
+    if same:
+        r.outputs.append(f)
+        r.inputs = list(dict.fromkeys(r.inputs + [
+            i for i in new.inputs if i != '@B/' + r.outputs[0]]))
+    rules[f] = r
+    return r
+
+
+def rules_of(t, builddir, srcroot, tools, rules):
+    """T's rules, following built inputs of rules (added to T.built);
+    returns the tools they run."""
+    need, todo, more = [], list(t.built), set()
+    while todo:
+        r = rule_for(builddir, srcroot, todo.pop(), tools, rules)
+        if r not in need:
+            need.append(r)
+            more.add(r.tool)
+            new = [i[3:] for i in r.inputs if i.startswith('@B/')
+                   and i[3:] not in t.built]
+            todo += new
+            t.built += new
+    t.rules = need
+    return more
 
 
 def common_flags(srcs):

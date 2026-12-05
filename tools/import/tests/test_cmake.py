@@ -364,6 +364,8 @@ class WordTest(unittest.TestCase):
         self.assertEqual(f('-Wl,-rpath,$ORIGIN'), "'-Wl,-rpath,$$ORIGIN'")
         self.assertEqual(f('-Iinc'), '-I${IMPORT_SRCDIR}/inc')
         self.assertEqual(f('-O2'), '-O2')
+        self.assertEqual(f('-DX="a#b"'), "'-DX=\"a\\#b\"'")
+        self.assertEqual(bsdmk._rulearg('-Ifoo', Target('lib', 'x')), '-Ifoo')
 
 
 class LinkOrderTest(unittest.TestCase):

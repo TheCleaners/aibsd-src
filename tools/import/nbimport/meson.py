@@ -36,12 +36,13 @@ needs them (G1).
 
 import json
 import os
+import shlex
 import sys
 
 from .desc import Source, Target
 from .ninjagraph import (DROP, PIC, ReadError, _Copies, _check_paths,
-                         _includes, _libname, _mark, _ninja, _rule,
-                         add_sources, common_flags, link_objects, link_only,
+                         _includes, _libname, _mark, _ninja, add_sources,
+                         rules_of, common_flags, link_objects, link_only,
                          set_version)
 
 MesonError = ReadError
@@ -68,8 +69,13 @@ def _command(builddir, rel):
 def _sources_of_objects(builddir, objs):
     """{object: absolute source path} from ninja's compile edges."""
     out = {}
-    if not objs:
-        return out
+    for i in range(0, len(objs), 500):
+        out.update(_query_sources(builddir, objs[i:i + 500]))
+    return out
+
+
+def _query_sources(builddir, objs):
+    out = {}
     cur, take = None, False
     for line in _ninja(builddir, '-t', 'query', *objs).splitlines():
         if line and not line[0].isspace():
@@ -107,10 +113,18 @@ def read(builddir, srcroot, warn=None, targets=None):
             continue
         for f in j['filename']:
             rel = os.path.relpath(f, builddir)
-            cmd = _command(builddir, rel)
-            argv = cmd.split()
+            argv = shlex.split(_command(builddir, rel))
+            # meson wraps a command that captures its output or sets
+            # its environment: `meson --internal exe ... -- argv'.
+            wrapped = '--internal' in argv[:3] and '--' in argv
+            if wrapped:
+                argv = argv[argv.index('--') + 1:]
             prog = argv[0] if argv else ''
             if os.path.realpath(os.path.join(builddir, prog)) in tools:
+                if wrapped:
+                    raise MesonError('%s: made by a wrapped command (output '
+                                     'capture or environment), not handled '
+                                     'yet' % rel)
                 continue
             copies.importtime.add(os.path.realpath(f))
             # The interpreter by name: its path is the importing host's.
@@ -172,15 +186,12 @@ def read(builddir, srcroot, warn=None, targets=None):
                              'read' % j['name'])
         t.static = True
         t.upstream_targets.append(j['name'])
+    rules = {}
     for t in out.values():
-        rules = []
-        for f in t.built:
-            r = _rule(builddir, srcroot, f, tools)
-            if r.tool not in want:
-                raise MesonError('%s: %s is made by %s; read it too'
-                                 % (t.name, f, r.tool))
-            rules.append(r)
-        t.rules = rules
+        for tool in rules_of(t, builddir, srcroot, tools, rules):
+            if tool not in want:
+                raise MesonError('%s: a file it reads is made by %s; read '
+                                 'that target too' % (t.name, tool))
     _check_paths(out, builddir, srcroot)
     return out
 
@@ -192,9 +203,17 @@ def _static_half(j, builddir, byfile):
             'language' in ts for ts in j['target_sources']):
         return False
     rel = os.path.relpath(j['filename'][0], builddir)
-    owners = {o.split('.p/')[0] for o in link_objects(builddir, rel)}
-    return len(owners) == 1 and os.path.realpath(
-        os.path.join(builddir, owners.pop())) in byfile
+    objs = link_objects(builddir, rel)
+    owners = {o.split('.p/')[0] for o in objs}
+    if len(owners) != 1:
+        return False
+    shared = owners.pop()
+    if os.path.realpath(os.path.join(builddir, shared)) not in byfile:
+        return False
+    if sorted(objs) != sorted(link_objects(builddir, shared)):
+        raise MesonError('%s: made of only some of %s\'s objects'
+                         % (j['name'], shared))
+    return True
 
 
 def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
@@ -209,16 +228,25 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
         if shared and a in PIC:
             i += 1
             continue
-        if a.startswith(('-I', '-isystem')) and a not in ('-I', '-isystem'):
+        if a.startswith(('-I', '-isystem')):
+            # Joined or separate; relative to the build directory,
+            # where meson runs compiles.
             sysinc = a.startswith('-isystem')
-            p = a[len('-isystem'):] if sysinc else a[2:]
-            if os.path.isabs(p):
-                out += _includes([(os.path.realpath(p), sysinc)], copies,
-                                 kept, built, target, warn)
-                i += 1
-                continue
+            opt = '-isystem' if sysinc else '-I'
+            p, n = a[len(opt):], 1
+            if not p and i + 1 < len(params):
+                p, n = params[i + 1], 2
+            p = os.path.realpath(os.path.join(builddir, p))
+            if not (p == builddir or p.startswith(builddir + '/') or
+                    p.startswith(srcroot + '/') or p == srcroot):
+                raise MesonError('%s: include directory %s is outside the '
+                                 'trees' % (target, p))
+            out += _includes([(p, sysinc)], copies, kept, built, target,
+                             warn)
+            i += n
+            continue
         if a == '-include' and i + 1 < len(params):
-            p = os.path.realpath(params[i + 1])
+            p = os.path.realpath(os.path.join(builddir, params[i + 1]))
             if p.startswith(builddir + '/'):
                 rel = os.path.relpath(p, builddir)
                 kind, src = copies.origin(p)
@@ -282,6 +310,9 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
     order = []
     for o in objs:
         p = of.get(o)
+        if p is None:
+            raise MesonError('%s: ninja knows no compile of %s'
+                             % (j['name'], o))
         if p not in srcs:
             raise MesonError('%s: object %s from %s, not one of its '
                              'sources' % (j['name'], o, p))

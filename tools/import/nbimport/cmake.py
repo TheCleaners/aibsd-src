@@ -55,7 +55,7 @@ import shlex
 from .desc import Source, Target
 from .ninjagraph import (DROP, PIC, ReadError, _BOOKKEEPING, _Copies,  # noqa
                          _check_paths, _clean, _extra, _includes, _libname,
-                         _mark, _ninja, _rule, _rule_args, add_sources,
+                         _mark, _ninja, _rule, _rule_args, add_sources, rules_of,
                          common_flags, link_objects, link_only, set_version)
 
 QUERIES = ('codemodel-v2', 'toolchains-v1', 'cache-v2', 'cmakeFiles-v1')
@@ -299,31 +299,7 @@ def read(builddir, srcroot, warn=None, targets=None):
     rules = {}
 
     def add_rules(t):
-        """T's rules; the tools they run, and any built inputs."""
-        need, todo, more = [], list(t.built), set()
-        while todo:
-            f = todo.pop()
-            if f in rules:
-                r = rules[f]
-            else:
-                new = _rule(builddir, srcroot, f, tools)
-                same = [x for x in rules.values() if (x.tool, x.cwd, x.args)
-                        == (new.tool, new.cwd, new.args)]
-                r = same[0] if same else new
-                if same:
-                    r.outputs.append(f)
-                    r.inputs = list(dict.fromkeys(r.inputs + [
-                        i for i in new.inputs if i != '@B/' + r.outputs[0]]))
-                rules[f] = r
-            if r not in need:
-                need.append(r)
-                more.add(r.tool)
-                todo += [i[3:] for i in r.inputs if i.startswith('@B/')
-                         and i[3:] not in t.built]
-                t.built += [i[3:] for i in r.inputs if i.startswith('@B/')
-                            and i[3:] not in t.built]
-        t.rules = need
-        return more
+        return rules_of(t, builddir, srcroot, tools, rules)
 
     out = {}
     while True:
