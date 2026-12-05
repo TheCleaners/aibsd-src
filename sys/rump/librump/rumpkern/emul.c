@@ -367,6 +367,19 @@ rump_tputchar(int c, int flags, struct tty *tp)
 }
 __weak_alias(tputchar,rump_tputchar);
 
+/*
+ * Session teardown (kern_proc.c) drops the session's reference on its
+ * controlling tty.  Without the rumpkern_tty component no session has
+ * one.
+ */
+void rump_tty_sessrele(struct tty *);
+void
+rump_tty_sessrele(struct tty *tp)
+{
+
+}
+__weak_alias(tty_sessrele,rump_tty_sessrele);
+
 void
 cnputc(int c)
 {
