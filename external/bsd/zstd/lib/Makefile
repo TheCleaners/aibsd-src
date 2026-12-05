@@ -6,6 +6,10 @@ WARNS?=		4
 USE_FORT?= yes
 
 CPPFLAGS+= -I${.OBJDIR}
+# As upstream builds it: only the interface zstd.h and zdict.h mark
+# visible (ZSTDLIB_API) is exported, not the internals (HUF_, FSE_,
+# POOL_, divsufsort).
+COPTS+=	-fvisibility=hidden
 DIST=${.CURDIR}/../dist
 SRCDIR=${DIST}/lib
 
