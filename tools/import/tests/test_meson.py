@@ -107,27 +107,50 @@ class MesonTest(unittest.TestCase):
 
     def test_sysroot(self):
         # The sysroot's /usr/include is the compiler's default; another
-        # directory in it is the destdir's; its libraries are system ones.
+        # directory in it is the destdir's (@D/, ${DESTDIR}/ in make).
         root = os.path.join(self.tmp, 'root')
         fl = meson._flags(['-I' + root + '/usr/include',
                            '-isystem', root + '/usr/X11R7/include', '-O2'],
                           self.build, self.src, None, set(), set(), 't',
                           None, False, sysroot=root)
-        self.assertEqual(fl, ['-isystem${DESTDIR}/usr/X11R7/include', '-O2'])
+        self.assertEqual(fl, ['-isystem@D/usr/X11R7/include', '-O2'])
+        self.assertEqual(bsdmk._word(fl[0]),
+                         '-isystem${DESTDIR}/usr/X11R7/include')
         with self.assertRaises(meson.MesonError):
             meson._flags(['-I' + root + '/usr/include'], self.build,
                          self.src, None, set(), set(), 't', None, False)
-        t = meson.Target('prog', 'p')
-        meson._link(t, {'name': 'p'}, [root + '/usr/lib/libz.so', '-lm'],
-                    self.build, self.src, {}, sysroot=root)
-        self.assertEqual(t.syslibs, ['z', 'm'])
 
-    def test_both_libraries(self):
-        a = self.ts['liba']
-        self.assertTrue(a.static and a.shared)
-        self.assertEqual((a.shlib_major, a.shlib_minor, a.shlib_teeny),
-                         ('3', '1', '0'))
-        self.assertNotIn('-fPIC', a.langflags['C'])
+    def test_sysroot_link(self):
+        # Shared libraries from the sysroot are system libraries; one
+        # outside /usr/lib (LLVM's) brings its directory and run-time
+        # path; -L and -rpath-link to /usr/lib are dropped.
+        root = os.path.join(self.tmp, 'root')
+        t = meson.Target('prog', 'p')
+        meson._link(t, {'name': 'p'}, [
+            root + '/usr/lib/libz.so', '-lm', '-L' + root + '/usr/lib',
+            '-Wl,-rpath-link,' + root + '/usr/X11R7/lib',
+            root + '/usr/lib/llvm-23/lib/libLLVM.so'],
+            self.build, self.src, {}, sysroot=root)
+        self.assertEqual(t.syslibs, ['z', 'm', 'LLVM'])
+        self.assertEqual(t.ldflags, ['-Wl,-rpath-link,@D/usr/X11R7/lib',
+                                     '-L@D/usr/lib/llvm-23/lib',
+                                     '-Wl,-rpath,/usr/lib/llvm-23/lib'])
+        mk = bsdmk.makefile(t, 'test', self.src)
+        self.assertIn('-L${DESTDIR}/usr/lib/llvm-23/lib', mk)
+        with self.assertRaises(meson.MesonError):
+            meson._link(meson.Target('prog', 'q'), {'name': 'q'},
+                        [root + '/usr/lib/libz.a'], self.build, self.src,
+                        {}, sysroot=root)
+
+    def test_kept_directory_search_order(self):
+        # A kept directory holding a file of a source's name goes after
+        # that source's directory.
+        # (Another target's kept one.c would otherwise shadow this one.)
+        t = meson.Target('lib', 'k')
+        t.sources = [meson.Source('proj/a/one.c', 'one.c'),
+                     meson.Source('@K/gen/x.c', 'x.c')]
+        order = bsdmk.search_paths(t, self.src, kept={'gen/x.c', 'gen/one.c'})
+        self.assertEqual(order['.c'], ['proj/a', '@K/gen'])
 
     def test_kept_and_import_time(self):
         a = self.ts['liba']

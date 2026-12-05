@@ -396,9 +396,12 @@ def _install_prefix(builddir):
     meson's prefix option."""
     if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
         return _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
-    with open(os.path.join(builddir, 'meson-info',
-                           'intro-buildoptions.json')) as f:
-        for o in json.load(f):
+    f = os.path.join(builddir, 'meson-info', 'intro-buildoptions.json')
+    if not os.path.exists(f):
+        raise SystemExit('vendor: %s is configured by neither CMake nor '
+                         'meson' % builddir)
+    with open(f) as fp:
+        for o in json.load(fp):
             if o['name'] == 'prefix':
                 return o['value']
     return ''
@@ -416,7 +419,7 @@ def _kept_text(data, builddir, srcroot):
              (os.path.abspath(builddir), prefix)]
     top = _installed_top(srcroot)
     if top:
-        subst.append(top)
+        subst += [(os.path.realpath(top[0]), top[1]), top]
     if os.environ.get('NETBSD_SYSROOT'):
         subst.append((os.path.abspath(os.environ['NETBSD_SYSROOT']), ''))
     # Longest first: the build directory or sysroot may lie in the tree.
@@ -424,6 +427,10 @@ def _kept_text(data, builddir, srcroot):
         data = data.replace(old.encode(), new.encode())
     home = os.path.expanduser('~')
     if home != '/' and home.encode() in data:
+        return None
+    # A source root in neither tree has no installed place to map to.
+    if not top and any(r.encode() in data for r in (
+            os.path.realpath(srcroot), os.path.abspath(srcroot))):
         return None
     return data
 
@@ -482,12 +489,15 @@ def cmd_cmake(args):
     elif any(getattr(args, a, None) for a in ('follow', 'value', 'include')):
         print('vendor: -F, -V and -I are for cmake -H', file=sys.stderr)
         return 2
+    # The kept directory holds every target's kept files.
+    allkept = {k for t in ts.values() for k in t.kept}
     kept = set()
     for t in ts.values():
         d = os.path.join(out, bsdmk.dirname(t))
         os.makedirs(d, exist_ok=True)
         text = bsdmk.makefile(t, gen, args.srcroot, host=args.host,
-                              probed=probed, external=external)
+                              probed=probed, external=external,
+                              kept=allkept)
         with open(os.path.join(d, 'Makefile'), 'w') as f:
             f.write(text)
         sv = os.path.join(d, 'shlib_version')

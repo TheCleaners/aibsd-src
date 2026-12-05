@@ -101,10 +101,17 @@ def wrappers(t, generator):
             for s in t.sources if s.renamed}
 
 
-def search_paths(t, srcroot):
+def search_paths(t, srcroot, kept=None):
     """{suffix: [directory]}: per suffix, the directories of T's sources
     with that suffix, in an order where make finds each source and not
-    another file of its name."""
+    another file of its name.  A kept directory (@K/<dir>) holds the
+    files KEPT names (all targets' kept files; T's own by default)."""
+    kept = set(t.kept if kept is None else kept)
+
+    def exists(f):
+        if f == '@K' or f.startswith('@K/'):
+            return os.path.normpath(f[3:]) in kept
+        return os.path.exists(os.path.join(srcroot, f))
     dirs, order = {}, {}
     plain = [s for s in t.sources if not s.renamed]
     for s in plain:
@@ -126,8 +133,7 @@ def search_paths(t, srcroot):
                 continue
             mine = os.path.dirname(s.path)
             for d in ds:
-                if d != mine and os.path.exists(
-                        os.path.join(srcroot, d, s.name)):
+                if d != mine and exists(os.path.join(d, s.name)):
                     before[d].add(mine)
         done, out = set(), []
         while len(out) < len(ds):
@@ -145,7 +151,7 @@ def search_paths(t, srcroot):
         for other in SUFFIXES[:SUFFIXES.index(suf)]:
             for d in order.get(other, []):
                 f = os.path.join(d, stem + other)
-                if os.path.exists(os.path.join(srcroot, f)):
+                if exists(f):
                     raise EmitError('%s: make would build %s from %s'
                                     % (t.name, s.path, f))
     return order
@@ -164,6 +170,8 @@ def _path(f):
                 return opt + '${IMPORT_KEPTDIR}/' + p[3:]
             if p.startswith('@O/'):
                 return opt + '${.OBJDIR}/' + p[3:]
+            if p.startswith('@D/'):
+                return opt + '${DESTDIR}/' + p[3:]
             if not p.startswith('/'):
                 return opt + '${IMPORT_SRCDIR}/' + p
     return f
@@ -315,7 +323,8 @@ def host_ldflags(flags):
     return out
 
 
-def makefile(t, generator, srcroot, host=False, probed=None, external=()):
+def makefile(t, generator, srcroot, host=False, probed=None, external=(),
+             kept=None):
     """The Makefile of T; SRCROOT is the upstream tree, checked for
     files make could take in place of a source.  HOST: a tool for the
     build host (bsd.hostlib.mk, bsd.hostprog.mk; static only).
@@ -373,7 +382,7 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
     # NetBSD's -Werror is for its own code.
     out += ['NOGCCERROR=\tyes', 'NOCLANGERROR=\tyes']
     out += ['MAN=', '']
-    for suf, ds in sorted(search_paths(t, srcroot).items(),
+    for suf, ds in sorted(search_paths(t, srcroot, kept).items(),
                           key=lambda x: SUFFIXES.index(x[0])):
         for d in ds:
             if d == '@K' or d.startswith('@K/'):
@@ -450,7 +459,8 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
         # Tree paths become make variables after quoting, which would
         # keep the shell from seeing them but not make.
         words = [_word(f).replace('@K/', '${IMPORT_KEPTDIR}/')
-                 .replace('@S/', '${IMPORT_SRCDIR}/') for f in ldflags]
+                 .replace('@S/', '${IMPORT_SRCDIR}/')
+                 .replace('@D/', '${DESTDIR}/') for f in ldflags]
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
                                          ' '.join(words)))
     if host and t.kind == 'prog' and t.linklang == 'CXX':

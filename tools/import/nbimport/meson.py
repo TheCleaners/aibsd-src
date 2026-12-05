@@ -38,9 +38,10 @@ sources; one made by a program of the build is not handled yet.
 
 A cross build's sysroot (the compiler's --sysroot) is the destdir:
 its /usr/include, which pkg-config adds for dependencies, is the
-compiler's default and dropped; other include directories in it
-become ${DESTDIR}/<dir>; a library in it linked by path is a system
-library (-l<name>).
+compiler's default and dropped; other directories in it become @D/<dir>
+(${DESTDIR}/<dir> in the Makefiles); a shared library in it linked by
+path is a system library (-l<name>), with its directory searched and
+run-time path set when that is not /usr/lib.
 """
 
 import json
@@ -57,8 +58,11 @@ from .ninjagraph import (DROP, PIC, ReadError, _Copies, _check_paths,
 MesonError = ReadError
 
 LANGS = {'c': 'C', 'cpp': 'CXX'}
-# Generated files a target lists only so that they are made first.
-GENHEADERS = ('.h', '.hpp', '.inc')
+# Generated files a target compiles; any other it lists (headers,
+# tables) only so that they are made first.
+COMPILED = ('.c', '.cc', '.cpp', '.cxx', '.C', '.S', '.s')
+# Where the sysroot's libraries are found without -L or a run-time path.
+SYSLIBDIRS = ('lib', 'usr/lib')
 KINDS = ('shared library', 'static library', 'executable')
 
 
@@ -162,14 +166,23 @@ def read(builddir, srcroot, warn=None, targets=None):
                 continue
             copies.importtime.add(os.path.realpath(f))
             # The interpreter by name: its path is the importing host's.
+            def path(a):
+                p = os.path.normpath(os.path.join(builddir, a))
+                if _under(p, sysroot) and not _under(p, builddir) and \
+                        not _under(p, srcroot):
+                    return '@D/' + os.path.relpath(p, sysroot)
+                return _mark(p, builddir, srcroot)
+
             def word(a):
-                # A path, alone or joined to an option (--defines=PATH).
+                # A path, alone or joined to an option (--defines=PATH;
+                # not -DNAME=a/b, which names no file).
                 opt, eq, val = a.partition('=')
                 if a.startswith('-') and eq and '/' in val:
-                    return opt + '=' + word(val)
+                    if os.path.exists(os.path.join(builddir, val)):
+                        return opt + '=' + path(val)
+                    return a
                 if '/' in a and not a.startswith('-'):
-                    return _mark(os.path.normpath(os.path.join(builddir, a)),
-                                 builddir, srcroot)
+                    return path(a)
                 return a
             words = [os.path.basename(prog)] + [word(a) for a in argv[1:]]
             if capture is not None:
@@ -234,7 +247,7 @@ def read(builddir, srcroot, warn=None, targets=None):
             if tool not in want:
                 raise MesonError('%s: a file it reads is made by %s; read '
                                  'that target too' % (t.name, tool))
-    _check_paths(out, builddir, srcroot)
+    _check_paths(out, builddir, srcroot, *([sysroot] if sysroot else []))
     return out
 
 
@@ -283,7 +296,7 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
                     not _under(p, srcroot):
                 d = os.path.relpath(p, sysroot)
                 if d != 'usr/include':
-                    out.append(opt + '${DESTDIR}/' + d)
+                    out.append(opt + '@D/' + d)
                 i += n
                 continue
             if not (p == builddir or p.startswith(builddir + '/') or
@@ -354,7 +367,7 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
                                  'program of the build; not handled yet'
                                  % (j['name'], r))
             kept.add(r)
-            if os.path.splitext(p)[1] in GENHEADERS:
+            if os.path.splitext(p)[1] not in COMPILED:
                 continue            # listed for order: kept, not compiled
             src = Source('@K/' + r, os.path.basename(r))
             src.owner = j['name']
@@ -407,6 +420,25 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
 _LINKDROP = ('-shared', '-Wl,--start-group', '-Wl,--end-group')
 
 
+def _sysroot_arg(a, sysroot):
+    """A link argument naming a directory in the sysroot, made the
+    destdir's (-L, -rpath-link) or the installed system's (-rpath):
+    [flags], [] to drop it (a directory searched anyway), or None for
+    any other argument."""
+    if sysroot is None:
+        return None
+    for opt in ('-L', '-Wl,-rpath-link,', '-Wl,-rpath,'):
+        if a.startswith(opt):
+            p = os.path.realpath(a[len(opt):])
+            if not _under(p, sysroot):
+                return None
+            d = os.path.relpath(p, sysroot)
+            if opt == '-Wl,-rpath,':
+                return [opt + '/' + d]
+            return [] if d in SYSLIBDIRS else [opt + '@D/' + d]
+    return None
+
+
 def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
     libs, kinds, syslibs, ldflags = [], {}, [], []
     for a in largs:
@@ -416,6 +448,10 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
             continue                    # bsd.lib.mk sets it
         if a.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) and (
                 '$ORIGIN' in a or builddir in a):
+            continue
+        sa = _sysroot_arg(a, sysroot)
+        if sa is not None:
+            ldflags += sa
             continue
         if a.startswith('-l'):
             syslibs.append(a[2:])
@@ -432,9 +468,13 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
             continue
         if not a.startswith('-') and _under(f, sysroot):
             ln = _libname(f)
-            if not ln:
-                raise MesonError('%s: links %s from the sysroot'
+            if not ln or ln[1] != 'so':
+                raise MesonError('%s: links %s from the sysroot (only '
+                                 'shared libraries are handled)'
                                  % (j['name'], a))
+            d = os.path.dirname(os.path.relpath(f, sysroot))
+            if d not in SYSLIBDIRS:
+                ldflags += ['-L@D/' + d, '-Wl,-rpath,/' + d]
             syslibs.append(ln[0])
             continue
         if builddir in a or srcroot in a:
