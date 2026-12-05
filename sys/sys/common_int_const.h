@@ -32,17 +32,40 @@
 #ifndef _SYS_COMMON_INT_CONST_H_
 #define _SYS_COMMON_INT_CONST_H_
 
+/*
+ * 7.18.4 Macros for integer constants
+ *
+ * GCC and clang provide them as __INTn_C, which paste the suffix
+ * directly.  Building the suffix from __INTn_C_SUFFIX__ needs a further
+ * expansion, which also expands a program's own macro named U, L or UL.
+ */
+#ifdef __INTMAX_C
+
+/* 7.18.4.1 Macros for minimum-width integer constants */
+
+#define	INT8_C(c)	__INT8_C(c)
+#define	INT16_C(c)	__INT16_C(c)
+#define	INT32_C(c)	__INT32_C(c)
+#define	INT64_C(c)	__INT64_C(c)
+
+#define	UINT8_C(c)	__UINT8_C(c)
+#define	UINT16_C(c)	__UINT16_C(c)
+#define	UINT32_C(c)	__UINT32_C(c)
+#define	UINT64_C(c)	__UINT64_C(c)
+
+/* 7.18.4.2 Macros for greatest-width integer constants */
+
+#define	INTMAX_C(c)	__INTMAX_C(c)
+#define	UINTMAX_C(c)	__UINTMAX_C(c)
+
+#else /* !__INTMAX_C */
+
 #ifndef __INTMAX_C_SUFFIX__
 #error Your compiler does not provide integer constant suffix macros.
 #endif
 
 #define __int_join_(c,suffix) c ## suffix
 #define __int_join(c,suffix) __int_join_(c,suffix)
-/*
- * 7.18.4 Macros for integer constants
- */
-
-/* 7.18.4.1 Macros for minimum-width integer constants */
 
 #define	INT8_C(c)	__int_join(c, __INT8_C_SUFFIX__)
 #define	INT16_C(c)	__int_join(c, __INT16_C_SUFFIX__)
@@ -54,9 +77,9 @@
 #define	UINT32_C(c)	__int_join(c, __UINT32_C_SUFFIX__)
 #define	UINT64_C(c)	__int_join(c, __UINT64_C_SUFFIX__)
 
-/* 7.18.4.2 Macros for greatest-width integer constants */
-
 #define	INTMAX_C(c)	__int_join(c, __INTMAX_C_SUFFIX__)
 #define	UINTMAX_C(c)	__int_join(c, __UINTMAX_C_SUFFIX__)
+
+#endif /* __INTMAX_C */
 
 #endif /* _SYS_COMMON_INT_CONST_H_ */
