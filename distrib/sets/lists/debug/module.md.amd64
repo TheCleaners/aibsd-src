@@ -196,6 +196,8 @@
 ./usr/libdata/debug/@MODULEDIR@/lm_wbsio/lm_wbsio.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/mt2131				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/mt2131/mt2131.kmod.debug		modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/nouveau				modules-base-kernel	kmod,debug,drm_nouveau
+./usr/libdata/debug/@MODULEDIR@/nouveau/nouveau.kmod.debug	modules-base-kernel	kmod,debug,drm_nouveau
 ./usr/libdata/debug/@MODULEDIR@/nxt2k				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/nxt2k/nxt2k.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/odcm				modules-base-kernel	kmod,debug
@@ -206,6 +208,8 @@
 ./usr/libdata/debug/@MODULEDIR@/powernow/powernow.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/pwdog				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/pwdog/pwdog.kmod.debug			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/radeon				modules-base-kernel	kmod,debug,drm_radeon
+./usr/libdata/debug/@MODULEDIR@/radeon/radeon.kmod.debug	modules-base-kernel	kmod,debug,drm_radeon
 ./usr/libdata/debug/@MODULEDIR@/sljit				modules-base-kernel	kmod,sljit,debug
 ./usr/libdata/debug/@MODULEDIR@/sljit/sljit.kmod.debug			modules-base-kernel	kmod,sljit,debug
 ./usr/libdata/debug/@MODULEDIR@/syscallemu			modules-base-kernel	kmod,debug

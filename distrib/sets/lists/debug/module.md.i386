@@ -148,6 +148,8 @@
 ./usr/libdata/debug/@MODULEDIR@/mgadrm/mgadrm.kmod.debug	base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/mt2131				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/mt2131/mt2131.kmod.debug		modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/nouveau				modules-base-kernel	kmod,debug,drm_nouveau
+./usr/libdata/debug/@MODULEDIR@/nouveau/nouveau.kmod.debug	modules-base-kernel	kmod,debug,drm_nouveau
 ./usr/libdata/debug/@MODULEDIR@/nsclpcsio				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/nsclpcsio/nsclpcsio.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/nxt2k				modules-base-kernel	kmod,debug
@@ -164,6 +166,8 @@
 ./usr/libdata/debug/@MODULEDIR@/pwdog/pwdog.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/r128drm			base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/r128drm/r128drm.kmod.debug	base-obsolete		obsolete
+./usr/libdata/debug/@MODULEDIR@/radeon				modules-base-kernel	kmod,debug,drm_radeon
+./usr/libdata/debug/@MODULEDIR@/radeon/radeon.kmod.debug	modules-base-kernel	kmod,debug,drm_radeon
 ./usr/libdata/debug/@MODULEDIR@/radeondrm		base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/radeondrm/radeondrm.kmod.debug	base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/savagedrm		base-obsolete		obsolete
