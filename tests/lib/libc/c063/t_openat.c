@@ -152,6 +152,36 @@ ATF_TC_BODY(openat_fderr3, tc)
 	ATF_REQUIRE((fd = openat(-1, FILE, O_RDONLY, 0)) == -1);
 }
 
+ATF_TC(openat_nofollow);
+ATF_TC_HEAD(openat_nofollow, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "See that open and openat with O_NOFOLLOW fail with ELOOP "
+	    "when the last component is a symbolic link, as POSIX says");
+}
+ATF_TC_BODY(openat_nofollow, tc)
+{
+	int dfd;
+
+	ATF_REQUIRE(mkdir(DIR, 0755) == 0);
+	ATF_REQUIRE(symlink(BASEFILE, "dir/filelink") == 0);
+	ATF_REQUIRE(symlink(".", "dir/dirlink") == 0);
+	ATF_REQUIRE((dfd = open(DIR, O_RDONLY|O_DIRECTORY)) != -1);
+
+	errno = 0;
+	ATF_CHECK_EQ(openat(dfd, "filelink", O_RDONLY|O_NOFOLLOW), -1);
+	ATF_CHECK_EQ_MSG(errno, ELOOP, "dangling link: %s", strerror(errno));
+	errno = 0;
+	ATF_CHECK_EQ(openat(dfd, "dirlink", O_RDONLY|O_NOFOLLOW|O_DIRECTORY),
+	    -1);
+	ATF_CHECK_EQ_MSG(errno, ELOOP, "link to a directory: %s",
+	    strerror(errno));
+	errno = 0;
+	ATF_CHECK_EQ(open("dir/dirlink", O_RDONLY|O_NOFOLLOW), -1);
+	ATF_CHECK_EQ_MSG(errno, ELOOP, "open: %s", strerror(errno));
+	ATF_REQUIRE(close(dfd) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -161,6 +191,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, openat_fderr1);
 	ATF_TP_ADD_TC(tp, openat_fderr2);
 	ATF_TP_ADD_TC(tp, openat_fderr3);
+	ATF_TP_ADD_TC(tp, openat_nofollow);
 
 	return atf_no_error();
 }
