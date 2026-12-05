@@ -32,9 +32,9 @@
 /*
  * The Linux configuration nouveau is built with: its part of Linux's
  * autoconf.h, on top of the DRM core's <linux/kconfig_netbsd.h>.
- * Included into every nouveau source and read by kbuild2netbsd, which
- * evaluates nouveau's Kbuild with it to choose the sources.  Off is
- * undefined, never 0.
+ * Included into every nouveau source and read by the Kbuild reader
+ * (tools/import/nbimport/kbuild.py), which evaluates nouveau's Kbuild
+ * with it to choose the sources.  Off is undefined, never 0.
  */
 
 #define	CONFIG_DRM_NOUVEAU			1

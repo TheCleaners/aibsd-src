@@ -4,6 +4,8 @@
 usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor verify [-s SOURCE | -r REV] PROJECT
        vendor license [-s] [-a ALLOWLIST] PROJECT [FILE ...]
+       vendor generate [-c] PROJECT
+       vendor kbuild [-a ARCH] -l | -f | -m | -b PROJECT DRIVER
 
 PROJECT is the directory holding import.conf (see nbimport/config.py),
 SOURCE a git checkout of upstream.  See README.
@@ -15,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from nbimport import dist, license                      # noqa: E402
+from nbimport import dist, generate, kbuild, kernmk, license  # noqa: E402
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
 
@@ -68,6 +70,42 @@ def cmd_license(args):
     return 0 if ok else 1
 
 
+def cmd_generate(args):
+    project = Project(args.project)
+    changed, notes = generate.run(project, check=args.check)
+    for cls_path in notes:
+        print('build file %s: %s (%s)' % (cls_path[0], cls_path[1],
+                                          cls_path[2]), file=sys.stderr)
+    for path in changed:
+        print(os.path.relpath(path))
+    if args.check:
+        if changed:
+            print('%d generated files differ from what the generators make '
+                  'now; run vendor generate.' % len(changed), file=sys.stderr)
+            return 1
+        print('Generated files are up to date.')
+    return 0
+
+
+def cmd_kbuild(args):
+    project = Project(args.project)
+    drv, t = kbuild.read(project, args.driver, args.arch)
+    lay = kernmk.Layout(os.path.relpath(project.dir, drv.sys), project.dist,
+                        args.driver + '/renamed', drv.flagmap)
+    gen = generate.generator(project)
+    if args.mode == 'l':
+        sys.stdout.write(kernmk.listing(t))
+    elif args.mode == 'f':
+        sys.stdout.write(kernmk.files_fragment(t, lay, gen))
+    elif args.mode == 'm':
+        sys.stdout.write(kernmk.srcs_mk(t, lay, gen))
+    else:
+        for b in t.buildfiles:
+            print('%s\t%s\t%s' % (b.cls, os.path.join(project.dist, b.path),
+                                   b.license))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(prog='vendor', description=__doc__,
                                 formatter_class=argparse.RawTextHelpFormatter)
@@ -99,10 +137,30 @@ def main():
     lc.add_argument('files', nargs='*')
     lc.set_defaults(func=cmd_license)
 
+    gn = sub.add_parser('generate',
+                        help='write the build files generated from upstream')
+    gn.add_argument('-c', '--check', action='store_true',
+                    help='only check that they are up to date')
+    gn.add_argument('project')
+    gn.set_defaults(func=cmd_generate)
+
+    kb = sub.add_parser('kbuild', help="show one Kbuild driver's lists")
+    kb.add_argument('-a', '--arch', default='x86_64')
+    m = kb.add_mutually_exclusive_group(required=True)
+    for opt, what in (('l', 'sources: kind path name flags'),
+                      ('f', 'generated part of files.<driver>'),
+                      ('m', 'srcs.mk'),
+                      ('b', 'build files read, with their licenses')):
+        m.add_argument('-' + opt, dest='mode', action='store_const',
+                       const=opt, help=what)
+    kb.add_argument('project')
+    kb.add_argument('driver')
+    kb.set_defaults(func=cmd_kbuild)
+
     args = p.parse_args()
     try:
         return args.func(args)
-    except (ConfigError, GitError) as e:
+    except (ConfigError, GitError, kbuild.KbuildError) as e:
         print('vendor: %s' % e, file=sys.stderr)
         return 1
 

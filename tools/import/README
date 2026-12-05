@@ -77,6 +77,37 @@ form prints each file that is not permissive and fails if a GPL or
 other non-permissive file is not in the project's allowlist.  Feed it
 the files the build compiles.  -s counts files per class instead.
 
+Generated build files
+---------------------
+
+	tools/import/vendor generate sys/external/bsd/drm2
+	tools/import/vendor generate -c sys/external/bsd/drm2
+
+A reader runs upstream's build system and describes what it builds
+(nbimport/desc.py: targets, their sources with per-file flags and
+licenses, directory-wide flags, and the upstream build files read);
+emitters turn the description into NetBSD build files.  The first form
+rewrites every generated file of the project; the second only checks
+that the committed ones are what the generators make now, and fails
+otherwise.  Generated files say so in their first line (for config
+files, the line that starts their generated part) and are never edited
+by hand: change the description in import.conf, the glue, or the
+generator, and generate again.
+
+Kbuild (Linux kernel code) is the first reader, nbimport/kbuild.py,
+with the kernel emitter nbimport/kernmk.py.  import.conf's
+[kbuild.drivers.<driver>] tables describe each driver; generate writes
+the generated part of <driver>/files.<driver>, sys/modules/<driver>/
+srcs.mk and the wrappers in <driver>/renamed/.  To look at one driver,
+for any architecture:
+
+	tools/import/vendor kbuild -a aarch64 -l sys/external/bsd/drm2 amdgpu
+
+-l lists its sources (kind, path, built name, flags), -f and -m print
+the files.<driver> part and srcs.mk, -b the build files read with their
+licenses.  The reader needs GNU make and a C compiler (for the Kconfig
+headers).
+
 Tests
 -----
 

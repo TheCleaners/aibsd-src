@@ -6,7 +6,7 @@
 # nouveau: Linux's driver for NVIDIA GPUs, with the autoconf attachment
 # in nouveau_netbsd.c.  The sources, include paths and Linux's per-file
 # flags are generated from nouveau's Kbuild by
-# sys/external/bsd/drm2/kbuild2netbsd -m nouveau (srcs.mk).
+# tools/import/vendor generate (srcs.mk).
 
 KMOD=	nouveau
 IOCONF=	nouveau.ioconf

@@ -32,9 +32,9 @@
 /*
  * The Linux configuration radeon is built with: its part of Linux's
  * autoconf.h, on top of the DRM core's <linux/kconfig_netbsd.h>.
- * Included into every radeon source and read by kbuild2netbsd, which
- * evaluates radeon's Makefile with it to choose the sources.  Off is
- * undefined, never 0.
+ * Included into every radeon source and read by the Kbuild reader
+ * (tools/import/nbimport/kbuild.py), which evaluates radeon's Makefile
+ * with it to choose the sources.  Off is undefined, never 0.
  */
 
 #define	CONFIG_DRM_RADEON			1

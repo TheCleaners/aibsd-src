@@ -6,7 +6,7 @@
 # radeon: Linux's driver for AMD/ATI GPUs from R100 to GCN 1.1, with the
 # autoconf attachment in radeon_netbsd.c.  The sources, include paths
 # and Linux's per-file flags are generated from radeon's Makefile by
-# sys/external/bsd/drm2/kbuild2netbsd -m radeon (srcs.mk).
+# tools/import/vendor generate (srcs.mk).
 
 KMOD=	radeon
 IOCONF=	radeon.ioconf

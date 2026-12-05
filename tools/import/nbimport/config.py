@@ -45,6 +45,7 @@ class Project:
         for key in ('name', 'title', 'dist', 'paths'):
             if key not in conf:
                 raise ConfigError('%s: no %s' % (self.conf_path, key))
+        self.conf = conf
         self.name = conf['name']
         self.title = conf['title']
         self.upstream = conf.get('upstream', '')

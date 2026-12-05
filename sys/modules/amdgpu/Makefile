@@ -6,7 +6,7 @@
 # amdgpu: Linux's driver from dist/drm/amd, with the autoconf
 # attachment in amdgpu_netbsd.c.  The sources, include paths and Linux's
 # per-file flags are generated from amdgpu's Kbuild makefiles by
-# sys/external/bsd/drm2/kbuild2netbsd -m amdgpu (srcs.mk).
+# tools/import/vendor generate (srcs.mk).
 
 KMOD=	amdgpu
 IOCONF=	amdgpu.ioconf
