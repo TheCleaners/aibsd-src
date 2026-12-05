@@ -1648,6 +1648,9 @@ DPADD		Additional dependencies for the program.  Usually used for
 		LIBXXF86MISC?=		${DESTDIR}/usr/X11R7/lib/libXxf86misc.a
 		LIBXXF86VM?=		${DESTDIR}/usr/X11R7/lib/libXxf86vm.a
 
+		With Mesa 26 (HAVE_MESA_VER 26), which builds them shared
+		only, LIBGL and LIBEGL name libGL.so and libEGL.so.
+
 STRIPFLAG	The option passed to the install program to cause the binary
 		to be stripped.
 

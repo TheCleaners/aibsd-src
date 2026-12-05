@@ -11,4 +11,6 @@
 SUBDIR+=	target alternatives
 .endif
 
+# build_install, for the top level's do-llvm.
+.include <bsd.buildinstall.mk>
 .include <bsd.subdir.mk>

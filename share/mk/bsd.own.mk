@@ -1631,12 +1631,7 @@ HAVE_XORG_SERVER_VER?=120
 HAVE_MESA_VER?=19
 .endif
 
-HAVE_MESA_VER?=	21
-.if ${HAVE_MESA_VER} == 19
-EXTERNAL_MESALIB_DIR?=	MesaLib.old
-.elif ${HAVE_MESA_VER} == 21
-EXTERNAL_MESALIB_DIR?=	MesaLib
-.endif
+# HAVE_MESA_VER's default is set once MKLLVMRT is (below).
 
 # Just-in-time compiler for bpf, npf acceleration
 MKSLJIT.aarch64=	yes
@@ -1823,6 +1818,19 @@ MKLLVMRT:=	no
 # LLVM (the MKLLVMRT component, which MKLLVM needs) is C++ on libc++.
 .if ${MKLLVMRT:Uno} != "no"
 MKLIBCXX:=	yes
+.endif
+
+# Mesa 26 where its build is generated (external/mit/xorg/lib/mesa/
+# <arch>) and LLVM is built, its llvmpipe being on libLLVM.so; Mesa
+# 21.3 elsewhere.  Mesa 26's X server GLX is still MesaLib's (21.3).
+.if ${MACHINE_ARCH} == "x86_64" && ${MKLLVMRT:Uno} != "no"
+HAVE_MESA_VER?=	26
+.endif
+HAVE_MESA_VER?=	21
+.if ${HAVE_MESA_VER} == 19
+EXTERNAL_MESALIB_DIR?=	MesaLib.old
+.else
+EXTERNAL_MESALIB_DIR?=	MesaLib
 .endif
 
 #

@@ -40,5 +40,6 @@ llvm-23: .PHONY
 		${MV} ${.TARGET}.tmp ${.TARGET}; \
 	fi
 
-.include <bsd.files.mk>
-.include <bsd.links.mk>
+# No program: the standard targets (includes, all, install), files
+# and links.
+.include <bsd.prog.mk>
