@@ -240,13 +240,13 @@ The functions may fail if:
 .It Bq Er EFTYPE
 The file is not a regular file and the character ``f'' is specified
 in the mode.
-.It Bq Er ELOOP
-The last path component is a symbolic link and the character ``l''
-is specified in the mode.
 .It Bq Er EINVAL
 The specified
 .Fa mode
 was invalid.
+.It Bq Er ELOOP
+The last path component is a symbolic link and the character ``l''
+is specified in the mode.
 .El
 .Pp
 The

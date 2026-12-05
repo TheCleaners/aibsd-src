@@ -244,7 +244,7 @@ linux_sys_open(struct lwp *l, const struct linux_sys_open_args *uap,
 	SCARG(&boa, mode) = SCARG(uap, mode);
 
 	if ((error = sys_open(l, &boa, retval)))
-		return (error == EFTYPE) ? ELOOP : error;
+		return error;
 
 	linux_open_ctty(l, fl, *retval);
 	return 0;
@@ -272,7 +272,7 @@ linux_sys_openat(struct lwp *l, const struct linux_sys_openat_args *uap,
 	SCARG(&boa, mode) = SCARG(uap, mode);
 
 	if ((error = sys_openat(l, &boa, retval)))
-		return (error == EFTYPE) ? ELOOP : error;
+		return error;
 
 	linux_open_ctty(l, fl, *retval);
 	return 0;
