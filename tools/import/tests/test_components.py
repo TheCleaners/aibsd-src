@@ -45,6 +45,14 @@ needs = ["MKDRV"]
 default = false
 '''
 
+# A component whose default follows an MK variable.
+COMPS_GFX = COMPS + '''
+[MKGFX]
+description = "on with X11"
+presets = ["desktop"]
+default = "MKX11"
+'''
+
 
 def write(root, path, text):
     p = os.path.join(root, path)
@@ -148,16 +156,18 @@ def bmake():
     return None
 
 
-class ClosureTest(unittest.TestCase):
-    """The closure in the tree's <bsd.own.mk>, on this test's
-    components (bsd.components.mk found first on the path)."""
+class MakeTree(unittest.TestCase):
+    """<bsd.own.mk> of the tree settling COMPS (bsd.components.mk
+    found first on the path); the tests are in the subclasses."""
+
+    COMPS = COMPS
 
     @classmethod
     def setUpClass(cls):
         if not bmake():
             raise RuntimeError('the closure tests need a BSD make: put '
                                'one on the path, or set BMAKE or TOOLDIR')
-        cls.tree = Tree()
+        cls.tree = Tree(comps=cls.COMPS)
         comps, presets = cls.tree.load()
         cls.mkdir = os.path.join(cls.tree.root, 'mk')
         write(cls.mkdir, 'bsd.components.mk',
@@ -180,6 +190,11 @@ class ClosureTest(unittest.TestCase):
         if r.returncode:
             return r.stderr
         return dict(line.split('=', 1) for line in r.stdout.split())
+
+
+class ClosureTest(MakeTree):
+    """The closure in the tree's <bsd.own.mk>, on this test's
+    components."""
 
     def test_default(self):
         self.assertEqual(self.run_make(), {
@@ -219,6 +234,26 @@ class ClosureTest(unittest.TestCase):
 
     def test_unknown_preset(self):
         self.assertIn('no preset bogus', self.run_make('PRESET=bogus'))
+
+
+
+class DefaultVariableTest(MakeTree):
+    """A component's default that follows an MK variable."""
+
+    COMPS = COMPS_GFX
+
+    def test_default(self):
+        self.assertEqual(self.run_make()['MKGFX'], 'no')
+
+    def test_preset(self):
+        self.assertEqual(self.run_make('PRESET=minimal')['MKGFX'], 'no')
+        self.assertEqual(self.run_make('PRESET=desktop')['MKGFX'], 'yes')
+
+    def test_follows_variable(self):
+        self.assertEqual(self.run_make('MKX11=yes')['MKGFX'], 'yes')
+        self.assertEqual(self.run_make('MKX11=no')['MKGFX'], 'no')
+        self.assertEqual(self.run_make('MKX11=yes', 'MKGFX=no')['MKGFX'],
+                         'no')
 
 
 if __name__ == '__main__':
