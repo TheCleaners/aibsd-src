@@ -22,6 +22,11 @@ project('proj', 'c', version : '1.2.3')
 conf = configuration_data()
 conf.set('CONF', 1)
 config_file = configure_file(configuration : conf, output : 'config.h')
+configure_file(configuration : conf, output : 'proj.h',
+  install_dir : get_option('includedir'))
+install_headers('a/pub.h', subdir : 'proj')
+install_data('table.def', install_dir : get_option('datadir') / 'proj',
+  install_tag : 'runtime')
 add_project_arguments('-include', meson.current_build_dir() / 'config.h',
                       language : 'c')
 python3 = import('python').find_installation()
@@ -40,6 +45,8 @@ libc = static_library('c', 'c/c.c', gen_c, gen_h)
 shared_library('w-1.2', link_whole : libc)
 # A library and a program of one name.
 static_library('dup', 'o/y.c')
+# Loaded by name, not linked.
+shared_library('mod', 'o/y.c', name_prefix : '')
 executable('dup', 'main.c', link_with : liba.get_shared_lib())
 ''',
     'proj/sub/meson.build': '''
@@ -59,6 +66,7 @@ libb = shared_library('b', 'b.c', '../o/y.c', link_with : liba.get_shared_lib(),
                     'const char *two(void) { return TABLE PATH; }\n',
     'proj/sub/b.c': 'int one(void);\nint b(void) { return one(); }\n',
     'proj/o/y.c': 'int y(void) { return 5; }\n',
+    'proj/a/pub.h': 'int one(void);\n',
     'proj/main.c': 'int one(void);\nint main(void) { return one() - 1; }\n',
 }
 
@@ -95,8 +103,9 @@ class MesonTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['dup', 'liba', 'libb', 'libc', 'libdup',
-                                       'libw-1.2', 'prog'])
+        self.assertEqual(sorted(self.ts), ['dup', 'install-devel', 'install-runtime',
+                                       'liba', 'libb', 'libc', 'libdup',
+                                       'libw-1.2', 'mod', 'prog'])
 
     def test_generated_sources(self):
         # Made at import time, kept, compiled from the kept directory;
@@ -205,10 +214,26 @@ class MesonTest(unittest.TestCase):
         self.assertIn('-Wl,--whole-archive ${.OBJDIR}/../libc/libc.a '
                       '-Wl,--no-whole-archive', mk)
 
+    def test_module(self):
+        m = self.ts['mod']
+        self.assertTrue(m.module and m.shared and m.unversioned)
+        self.assertEqual(bsdmk.dirname(m), 'mod')
+        mk = bsdmk.makefile(m, 'test', self.src)
+        self.assertIn('LIBISMODULE=\tyes\nLIB=\t\tmod\n', mk)
+
+    def test_install_files(self):
+        d, r = self.ts['install-devel'], self.ts['install-runtime']
+        self.assertEqual(d.files, [('include/proj.h', '@K/proj.h'),
+                                   ('include/proj/pub.h', '@S/proj/a/pub.h')])
+        self.assertEqual(d.kept, ['proj.h'])
+        self.assertEqual(r.files, [('share/proj/table.def',
+                                    '@S/proj/table.def')])
+
     def test_closure_by_id(self):
         ts = meson.read(self.build, self.src, warn=lambda m: None,
                         targets=['w-1.2'])
-        self.assertEqual(sorted(ts), ['libc', 'libw-1.2'])
+        self.assertEqual(sorted(ts), ['install-devel', 'install-runtime',
+                                      'libc', 'libw-1.2'])
         with self.assertRaises(meson.MesonError):
             meson.read(self.build, self.src, warn=lambda m: None,
                        targets=['dup'])
@@ -216,7 +241,8 @@ class MesonTest(unittest.TestCase):
     def test_closure(self):
         ts = meson.read(self.build, self.src, warn=lambda m: None,
                         targets=['b'])
-        self.assertEqual(sorted(ts), ['liba', 'libb'])
+        self.assertEqual(sorted(ts), ['install-devel', 'install-runtime',
+                                      'liba', 'libb'])
 
 
 if __name__ == '__main__':

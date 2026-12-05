@@ -142,6 +142,9 @@ class Target:
     shlib_minor: str = ''
     shlib_teeny: str = ''
     unversioned: bool = False
+    # A shared object loaded by its name (dlopen), not linked: named
+    # without lib (Mesa's dri_gbm.so; LIBISMODULE).
+    module: bool = False
     dirsuffix: str = ''
     libkinds: dict = field(default_factory=dict)
     whole: list = field(default_factory=list)

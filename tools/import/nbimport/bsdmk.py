@@ -293,7 +293,9 @@ def shlib_version(t, generator):
 
 
 def dirname(t):
-    return 'lib' + t.name + t.dirsuffix if t.kind == 'lib' else t.name
+    if t.kind == 'lib' and not t.module:
+        return 'lib' + t.name + t.dirsuffix
+    return t.name + t.dirsuffix
 
 
 def host_copts(flags):
@@ -358,6 +360,8 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
         out.append('HOST%s=\t%s' % ('LIB' if t.kind == 'lib' else 'PROG',
                                     t.name))
     elif t.kind == 'lib':
+        if t.module:
+            out.append('LIBISMODULE=\tyes')
         out.append('LIB=\t\t%s' % t.name)
         if t.shared:
             # NetBSD numbers its shared libraries by its own ABI

@@ -286,7 +286,8 @@ external = ["z"]
         p = self.conf(CONF + """
 [meson.target]
 source = "."
-args = ["-Dprefix=/usr/X11R7", "-Dgallium-drivers=softpipe"]
+args = ["-Dprefix=/usr/X11R7", "-Dgallium-drivers=softpipe",
+        "-Ddri-drivers-path=/usr/X11R7/lib/modules/dri"]
 targets = ["GL"]
 output = "external/mit/xorg/lib/mesa"
 top = true
@@ -297,6 +298,8 @@ top = true
         self.assertEqual(self.conf(CONF).meson, {})
         base = '\n[meson.t]\nsource = "."\ntargets = []\noutput = "o"\n'
         for bad in ('args = ["-Dpkg_config_path=/home/x/lib"]\n',
+                    # meson's search paths are the configuring machine's.
+                    'args = ["-Dpkg_config_path=/opt/x/lib"]\n',
                     'args = ["--cross-file=x"]\n',
                     'args = []\ncompiler = "icc"\n',
                     'args = []\nhost = true\n', ''):

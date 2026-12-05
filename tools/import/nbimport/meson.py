@@ -45,6 +45,7 @@ than /usr/lib is searched (-L) and set as a run-time path.
 """
 
 import json
+import re
 import os
 import shlex
 import sys
@@ -63,7 +64,7 @@ LANGS = {'c': 'C', 'cpp': 'CXX'}
 COMPILED = ('.c', '.cc', '.cpp', '.cxx', '.C', '.S', '.s')
 # Where the sysroot's libraries are found without -L or a run-time path.
 SYSLIBDIRS = ('lib', 'usr/lib')
-KINDS = ('shared library', 'static library', 'executable')
+KINDS = ('shared library', 'shared module', 'static library', 'executable')
 
 
 def _intro(builddir):
@@ -258,8 +259,75 @@ def read(builddir, srcroot, warn=None, targets=None):
                        if j['type'] == 'executable' and j['name'] == tool):
                 raise MesonError('%s: a file it reads is made by %s; read '
                                  'that target too' % (t.name, tool))
+    for t in _install_files(builddir, srcroot):
+        if t.name in out:
+            raise MesonError('%s: a target of that name' % t.name)
+        out[t.name] = t
     _check_paths(out, builddir, srcroot, *([sysroot] if sysroot else []))
     return out
+
+
+# What meson installs besides targets, read; the rest it may install
+# is refused until an import needs it.
+_FILE_SECTIONS = ('configure', 'data', 'headers')
+_OTHER_SECTIONS = ('install_subdirs', 'symlinks', 'custom', 'emptydir')
+
+
+def _install_files(builddir, srcroot):
+    """'files' targets (install-<tag>) for what the configuration
+    installs besides its targets, whichever targets are read: headers,
+    configured files and data, at paths under the
+    install prefix.  A source file is installed from the source tree
+    (@S/); a file meson's configure writes (a pkg-config file) is kept
+    (@K/); one the build makes is refused."""
+    info = os.path.join(builddir, 'meson-info')
+    try:
+        with open(os.path.join(info, 'intro-install_plan.json')) as f:
+            plan = json.load(f)
+        with open(os.path.join(info, 'intro-buildoptions.json')) as f:
+            opts = {o['name']: o['value'] for o in json.load(f)}
+    except FileNotFoundError:
+        return []
+    for sec in _OTHER_SECTIONS:
+        if plan.get(sec):
+            raise MesonError('installs %s (%s): not read'
+                             % (sec, next(iter(plan[sec]))))
+    prefix = opts['prefix']
+    out = {}
+    for sec in _FILE_SECTIONS:
+        for src, e in sorted(plan.get(sec, {}).items()):
+            dest = e['destination']
+            m = re.fullmatch(r'\{(\w+)\}/(.*)', dest)
+            if not m or not isinstance(opts.get(m.group(1)), str):
+                raise MesonError('%s: install destination %s' % (src, dest))
+            d = opts[m.group(1)]
+            d = os.path.normpath(os.path.join(prefix, d, m.group(2)))
+            rel = os.path.relpath(d, prefix)
+            if rel.startswith('..'):
+                raise MesonError('%s: installed at %s, outside the prefix '
+                                 '%s' % (src, d, prefix))
+            tag = e.get('tag') or 'files'
+            t = out.get(tag)
+            if t is None:
+                t = out[tag] = Target('files', 'install-' + tag)
+                t.upstream_targets = []
+            src = os.path.realpath(src)
+            if _under(src, srcroot):
+                t.files.append((rel, '@S/' + os.path.relpath(src, srcroot)))
+            elif _under(src, builddir):
+                b = os.path.relpath(src, builddir)
+                if _ninja(builddir, '-t', 'query', b):
+                    raise MesonError('%s: installs %s, which the build '
+                                     'makes' % (t.name, b))
+                t.files.append((rel, '@K/' + b))
+                t.kept.append(b)
+            else:
+                raise MesonError('%s: installs %s, in neither tree'
+                                 % (t.name, src))
+    for t in out.values():
+        t.files.sort()
+        t.kept.sort()
+    return [out[k] for k in sorted(out)]
 
 
 def _static_half(j, builddir, byfile):
@@ -408,9 +476,19 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
         key, t = j['name'], Target('prog', os.path.basename(art))
     else:
         ln = _libname(art)
+        m = re.fullmatch(r'([^/]+)\.so', os.path.basename(art))
+        if not ln and m and j['type'] in ('shared library',
+                                           'shared module'):
+            # Named without lib (name_prefix : ''): a module programs
+            # load by name, not one they link (libgbm's dri_gbm.so).
+            ln = (m.group(1), 'so', [])
+            module = True
+        else:
+            module = False
         if not ln:
             raise MesonError('%s: library name %s' % (j['name'], art))
-        key, t = 'lib' + ln[0], Target('lib', ln[0])
+        key, t = ('' if module else 'lib') + ln[0], Target('lib', ln[0])
+        t.module = module
         if ln[1] == 'so':
             t.shared = True
             if ln[2]:

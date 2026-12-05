@@ -261,10 +261,11 @@ def _meson_configs(conf, where):
             raise ConfigError('%s: [meson.%s]: compiler is gcc or clang'
                               % (where, name))
         for a in c['args']:
-            # meson's directory options are paths on the target.
+            # meson's directory options are paths on the target, its
+            # own (libdir) and a project's (Mesa's dri-drivers-path).
             if not a.startswith('-D') or '/home/' in a or (
                     '=/' in a and not re.match(
-                        r'-D(prefix|[a-z]*dir)=/', a)):
+                        r'-D(prefix|[a-z_-]*(dir|-path))=/', a)):
                 raise ConfigError('%s: [meson.%s]: argument %s is not an '
                                   'option or holds a path of the '
                                   'configuring machine' % (where, name, a))
