@@ -56,7 +56,8 @@ from .desc import Source, Target
 from .ninjagraph import (DROP, PIC, ReadError, _BOOKKEEPING, _Copies,  # noqa
                          _check_paths, _clean, _extra, _includes, _libname,
                          _mark, _ninja, _rule, _rule_args, add_sources, rules_of,
-                         common_flags, link_objects, link_only, set_version)
+                         common_flags, link_objects, link_only, resolve,
+                         set_version)
 
 QUERIES = ('codemodel-v2', 'toolchains-v1', 'cache-v2', 'cmakeFiles-v1')
 
@@ -230,6 +231,7 @@ def read(builddir, srcroot, warn=None, targets=None):
             if not os.path.isabs(p):
                 p = os.path.join(projtop if not s.get('isGenerated')
                                  else builddir, p)
+            p = resolve(p, builddir)
             gi = s.get('compileGroupIndex')
             if gi is not None:
                 if '/cmake_pch' in p:
@@ -301,8 +303,11 @@ def read(builddir, srcroot, warn=None, targets=None):
                             and builddir in t:
                         continue
                     if builddir in t or srcroot in t:
-                        raise CMakeError('%s: link flag %s names the trees'
-                                         % (j['name'], t))
+                        m = _tree_flag(t, builddir, srcroot)
+                        if not m:
+                            raise CMakeError('%s: link flag %s names the '
+                                             'trees' % (j['name'], t))
+                        t = m
                     ldflags.append(t)
         # Repeats are kept (archives that need each other are listed
         # again), but not one right after another.
@@ -347,6 +352,20 @@ def read(builddir, srcroot, warn=None, targets=None):
     return out
 
 
+def _tree_flag(f, builddir, srcroot):
+    """Link flag F with a path in a tree (-Wl,--version-script,PATH)
+    as @K/ (the build tree: kept) or @S/ (the sources), or None."""
+    for root, tag in sorted(((builddir, '@K/'), (srcroot, '@S/')),
+                            key=lambda x: -len(x[0])):
+        i = f.find(root + '/')
+        if i >= 0 and f[i - 1:i] in (',', '='):
+            rest = f[i + len(root) + 1:]
+            if builddir in rest or srcroot in rest:
+                return None
+            return f[:i] + tag + rest
+    return None
+
+
 def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
              sources_of, done, named=()):
     """The libraries and programs of WANT; and the targets that only
@@ -377,19 +396,43 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
             if ln[1] == 'so':
                 t.shared = True
                 t.ldscript = _ldscript(builddir, art, ln[0])
-                set_version(t, ln[2], '%s (%s; VERSION/SOVERSION)'
-                            % (name, art))
+                if ln[2]:
+                    set_version(t, ln[2], '%s (%s; VERSION/SOVERSION)'
+                                % (name, art))
+                else:
+                    # Upstream gives it no version (compiler-rt's
+                    # runtimes, which clang links by path): NetBSD's
+                    # starts at 0.0, as its older build had them.
+                    set_version(t, ['0', '0'], name)
+                    t.unversioned = True
             else:
                 t.static = True
         add_sources(t, srcs, lf)
         t.kept = sorted(kept)
         t.built = sorted(built)
         t.libs, t.libkinds, t.syslibs, t.ldflags = link_of(j)
+        # A build-tree file a link flag names (a version script a
+        # Python script made from the archive): kept as made at import.
+        t.kept = sorted(set(t.kept) | {f.split('@K/', 1)[1]
+                                       for f in t.ldflags if '@K/' in f})
         t.linklang = j.get('link', {}).get('language', '')
         t.upstream_targets = [name]
         link_only(t)
         if key in out:
-            out[key] = _merge(out[key], t)
+            try:
+                out[key] = _merge(out[key], t)
+            except CMakeError:
+                # compiler-rt builds a runtime's archive and its shared
+                # library from different sources (asan: the dynamic one
+                # with ASAN_DYNAMIC=1): two Makefiles, the shared one in
+                # lib<name>-shared.  Only for those unversioned runtimes,
+                # which clang links by path; other libraries must agree.
+                sh = t if t.shared else out[key]
+                if not sh.unversioned or out[key].shared == t.shared:
+                    raise
+                sh.dirsuffix = '-shared'
+                out[key + '-shared'] = sh
+                out[key] = out[key] if sh is t else t
         else:
             out[key] = t
     return out
@@ -412,7 +455,17 @@ def install_files(builddir):
             continue
         comp = None
         with open(os.path.join(d, 'cmake_install.cmake')) as f:
-            for line in f:
+            lines = iter(f)
+            for line in lines:
+                # A long FILES list goes on, one file a line, to the
+                # closing parenthesis.
+                if (line.lstrip().startswith('file(INSTALL ')
+                        and not line.rstrip().endswith(')')):
+                    for more in lines:
+                        if more.strip() == ')':
+                            line = line.rstrip() + ' )\n'
+                            break
+                        line = line.rstrip() + ' ' + more.strip()
                 m = _COMPONENT.match(line)
                 if m:
                     comp = m.group(1)
@@ -426,8 +479,8 @@ def install_files(builddir):
                 rest = m.group(2)
                 if 'RENAME' in rest.split():
                     continue
-                files = shlex.split(rest.split(' FILES ', 1)[1]) \
-                    if ' FILES ' in rest else []
+                files = re.split(r'(?:^|\s)FILES\s', rest, maxsplit=1)
+                files = shlex.split(files[1]) if len(files) == 2 else []
                 for src in files:
                     dest = os.path.join(m.group(1), os.path.basename(src))
                     out.setdefault(comp, {})[dest] = src
@@ -475,13 +528,30 @@ def _files_target(name, j, builddir, srcroot):
                 t.kept.append(dest)
                 t.files.append((dest, '@K/' + dest))
                 continue
+            py = [shlex.split(c) for c in cmd.split(' && ')]
+            py = [w for w in py if w and 'python' in os.path.basename(w[0])]
+            if from_rule and py:
+                # A stamp whose Python command writes the real file
+                # (compiler-rt's .syms, from the built archive): kept
+                # as made at import, as a version script is.
+                outs = [os.path.normpath(os.path.join(builddir, w))
+                        for c in py for a, w in zip(c, c[1:]) if a == '-o']
+                outs = [o for o in outs if o.startswith(builddir + '/')
+                        and os.path.isfile(o)]
+                for o in outs:
+                    r = os.path.relpath(o, builddir)
+                    if r not in t.kept:
+                        t.kept.append(r)
+                        t.files.append((r, '@K/' + r))
+                if outs:
+                    continue
             if from_rule:
                 # An intermediate one of the target's copies is made
                 # from; read through the copy's built input.
                 continue
             raise CMakeError('%s: %s is made by %s, not a copy'
                              % (name, dest, cmd))
-        src = os.path.normpath(run[3])
+        src = resolve(os.path.normpath(run[3]), builddir)
         if src.startswith(srcroot + '/'):
             t.files.append((dest, '@S/' + os.path.relpath(src, srcroot)))
         elif src.startswith(builddir + '/'):
@@ -501,18 +571,58 @@ def _installed_with(t, builddir, srcroot):
     """Add to files target T what upstream installs with its files but
     no rule of T makes: the files configured with the build (libc++'s
     __config_site and __assertion_handler, which upstream installs
-    beside the headers T copies).  The component is the one whose
-    install script installs most of T's files."""
+    beside the headers T copies), and put T's copies where upstream
+    installs them.  The component is the one whose install script
+    installs most of T's files."""
     if not t.files:
         return
-    have = {d for d, _ in t.files}
+
+    def real(d, s):
+        # The files a copy may be installed from: the copy in the
+        # build tree, or its source.
+        r = [os.path.join(builddir, d)]
+        if s.startswith('@S/'):
+            r.append(os.path.join(srcroot, s[3:]))
+        elif s.startswith(('@B/', '@K/')):
+            r.append(os.path.join(builddir, s[3:]))
+        return [resolve(os.path.normpath(p), builddir) for p in r]
+
+    every = install_files(builddir)
+    # Where upstream installs each file, by its source: the install
+    # script names a copy in the build tree or its source, may install
+    # it elsewhere (compiler-rt installs include/orc_rt/c_api.h as
+    # include/orc/c_api.h), and in more than one place (clang's
+    # generated hlsl headers go to include and include/hlsl).
+    to = {}
+    for files in every.values():
+        for dest, src in files.items():
+            to.setdefault(resolve(os.path.normpath(src), builddir),
+                          set()).add(dest)
     best, comp = 0, None
-    for c, files in install_files(builddir).items():
-        n = len(have & files.keys())
+    for c, files in every.items():
+        srcs = {resolve(os.path.normpath(p), builddir)
+                for p in files.values()}
+        n = sum(1 for d, s in t.files
+                if any(r in srcs for r in real(d, s)))
         if n > best:
             best, comp = n, files
-    if not comp or best * 2 < len(have):
+    if not comp or best * 2 < len(t.files):
         return
+    # A copy upstream does not install (MemProfData.inc) is not
+    # installed.
+    out = []
+    for d, s in t.files:
+        dests = set()
+        for r in real(d, s):
+            dests |= to.get(r, set())
+        out.extend((dest, s) for dest in sorted(dests))
+    t.files = out
+    # What the build configures beside copies (__config_site beside
+    # libc++'s headers); a target that copies nothing, such as a
+    # stamp's export list, gets nothing more.
+    if not any(src.startswith(('@S/', '@B/')) for _, src in t.files):
+        return
+    have = {d for d, _ in t.files}
     for dest, src in sorted(comp.items()):
         if dest in have:
             continue

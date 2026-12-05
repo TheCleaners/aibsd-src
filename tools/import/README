@@ -199,7 +199,18 @@ A target that only puts files in the build tree for installing (libc++'s
 headers) installs what upstream's install script installs with them,
 configured files included (__config_site).  Regenerating keeps
 NetBSD's files in the output: the Makefile.inc and each library's
-shlib_version.
+shlib_version.  top = true puts the output under the top of the tree
+rather than the project: compiler-rt lives under sys/ for kernels, its
+userland runtimes build in external/bsd/compiler_rt.  A build-tree
+file a link flag names (a version script) and a file a Python step
+writes beside its stamp (compiler-rt's .syms export lists, made from
+the built archive) are made at import and kept, as configured files
+are.  Upstream's runtimes are shared libraries without a version,
+which clang links by path: theirs starts at 0.0, as NetBSD's older
+build had them, and where upstream builds the archive and the shared
+library from different sources (asan's dynamic runtime) the shared one
+gets a Makefile of its own, lib<name>-shared.  What vendor finds
+through the monorepo links is upstream source, never build output.
 
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares

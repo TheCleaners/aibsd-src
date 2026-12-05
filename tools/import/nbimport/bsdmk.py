@@ -255,6 +255,8 @@ def _split(flags):
 
 
 def upstream_version(t):
+    if t.unversioned:
+        return 'none'
     return '.'.join(v for v in (t.shlib_major, t.shlib_minor,
                                 t.shlib_teeny) if v)
 
@@ -263,8 +265,10 @@ def shlib_version(t, generator):
     """A first shlib_version for a new library, from upstream's
     version.  It is NetBSD's from then on: never regenerated."""
     out = ['#\t$NetBSD$', '#',
-           '# Started from upstream %s by %s; bumped by NetBSD\'s rules '
-           'from then on.' % (upstream_version(t), generator),
+           '# Started from %s by %s; bumped by NetBSD\'s rules '
+           'from then on.' % ('0.0 (upstream gives it no version)'
+                              if t.unversioned else
+                              'upstream ' + upstream_version(t), generator),
            '#', 'major=%s' % t.shlib_major,
            'minor=%s' % (t.shlib_minor or '0')]
     if t.shlib_teeny:
@@ -273,7 +277,7 @@ def shlib_version(t, generator):
 
 
 def dirname(t):
-    return 'lib' + t.name if t.kind == 'lib' else t.name
+    return 'lib' + t.name + t.dirsuffix if t.kind == 'lib' else t.name
 
 
 def host_copts(flags):
@@ -420,8 +424,12 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
             out.append('LDADD+=\t\t-l%s' % lib)
     ldflags = host_ldflags(t.ldflags) if host else t.ldflags
     if ldflags:
+        # Tree paths become make variables after quoting, which would
+        # keep the shell from seeing them but not make.
+        words = [_word(f).replace('@K/', '${IMPORT_KEPTDIR}/')
+                 .replace('@S/', '${IMPORT_SRCDIR}/') for f in ldflags]
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
-                                         ' '.join(_word(f) for f in ldflags)))
+                                         ' '.join(words)))
     if host and t.kind == 'prog' and t.linklang == 'CXX':
         # bsd.hostprog.mk links with HOST_LINK.c.
         out.append('HOST_LINK.c=\t${HOST_LINK.cc}')
@@ -524,23 +532,28 @@ def subdirs(targets, external=()):
     in levels separated by .WAIT, each after the libraries it links
     with and the tools its rules run.  EXTERNAL names libraries from
     outside the build, which the tree provides."""
-    by = {}
+    # By directory: a runtime's archive and shared library may be two
+    # (compiler-rt's lib<name> and lib<name>-shared), one name.
+    by, dirs_of = {}, {}
     for t in targets.values():
-        by[t.name] = t
+        by[dirname(t)] = t
+        dirs_of.setdefault(t.name, set()).add(dirname(t))
     need = {}
-    for t in targets.values():
+    for d, t in by.items():
         deps = (set(t.libs) - set(external)) | {r.tool for r in t.rules}
-        missing = deps - set(by)
+        missing = deps - set(dirs_of)
         if missing:
             raise EmitError('%s: needs %s, not among the targets'
                             % (t.name, ' '.join(sorted(missing))))
-        need[t.name] = deps
+        need[d] = set().union(*[dirs_of[n] for n in deps]) if deps \
+            else set()
     levels, done = [], set()
     while len(done) < len(by):
-        ready = sorted(n for n in by if n not in done and need[n] <= done)
+        ready = sorted((d for d in by if d not in done and need[d] <= done),
+                       key=lambda d: (by[d].name, d))
         if not ready:
             raise EmitError('dependency cycle among %s'
                             % ' '.join(sorted(set(by) - done)))
-        levels.append([dirname(by[n]) for n in ready])
+        levels.append(ready)
         done |= set(ready)
     return 'SUBDIR=\t' + ' .WAIT '.join(' '.join(l) for l in levels)

@@ -29,6 +29,11 @@
     output   = "host"             where the generated files go, under
                                   the project; its Makefile.inc is
                                   hand-written and kept
+    top      = true               output is from the top of the tree:
+                                  an import under sys/ (for kernels)
+                                  whose userland libraries build
+                                  elsewhere (compiler-rt's sanitizers,
+                                  in external/bsd/compiler_rt)
     host     = true               host tools (vendor cmake -H)
     follow   = {NAME = "CHECK"}   as vendor cmake -F
     value    = {NAME = "EXPR"}    as vendor cmake -V
@@ -83,11 +88,12 @@ class CMakeConfig:
     monorepo: dict = field(default_factory=dict)
     fragment: str = ''
     prefix: str = ''
+    top: bool = False
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
-               'fragment', 'prefix'}
+               'fragment', 'prefix', 'top'}
 
 
 def _cmake_configs(conf, where):
@@ -139,7 +145,8 @@ def _cmake_configs(conf, where):
                                 dict(c.get('includes', {})),
                                 c.get('toolchain', ''),
                                 dict(c.get('monorepo', {})),
-                                c.get('fragment', ''), c.get('prefix', ''))
+                                c.get('fragment', ''), c.get('prefix', ''),
+                                bool(c.get('top', False)))
     return out
 
 

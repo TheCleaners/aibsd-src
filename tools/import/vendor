@@ -252,10 +252,12 @@ def cmake_config(args):
                         os.path.join(src, c.source), '-B', builddir,
                         '--debug-trycompile'] + targs + c.args, check=True)
     subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
-    out = os.path.join(project.dir, c.output)
+    out = os.path.join(_tree_top(project.dir) if c.top else project.dir,
+                       c.output)
     if c.fragment:
         return _write_fragment(c, builddir, srcroot, out)
-    tmp = tempfile.mkdtemp(prefix='.vendor-', dir=project.dir)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix='.vendor-', dir=os.path.dirname(out))
     try:
         a = argparse.Namespace(
             cmd='cmake', builddir=builddir, srcroot=srcroot,

@@ -531,3 +531,111 @@ class InstallScriptTest(unittest.TestCase):
         self.assertIn(('include/v1/site', '@K/inc/v1/site'), t.files)
         self.assertEqual(t.kept, ['inc/v1/site'])
         self.assertNotIn('include/v1/z', [d for d, _ in t.files])
+
+
+    def test_multiline_files(self):
+        # A long FILES list goes on, one file a line, to a line of
+        # its own with the closing parenthesis.
+        with open(os.path.join(self.b, 'cmake_install.cmake'), 'a') as f:
+            f.write('if(CMAKE_INSTALL_COMPONENT STREQUAL "long")\n')
+            f.write('  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/'
+                    'include/l" TYPE FILE FILES\n')
+            for n in ('a', 'b'):
+                f.write('    "%s"\n' % os.path.join(self.src,
+                                                    'lib/include', n))
+            f.write('    )\n')
+            f.write('endif()\n')
+        f = cmake.install_files(self.b)
+        self.assertEqual(sorted(f['long']), ['include/l/a', 'include/l/b'])
+
+    def test_installed_where_upstream_installs(self):
+        # The build copies a and b into include/v2, upstream installs
+        # them from their sources into include/v1; c, which upstream
+        # does not install, goes.
+        t = Target('files', 'gen')
+        t.files = [('include/v2/a', '@S/lib/include/a'),
+                   ('include/v2/b', '@S/lib/include/b'),
+                   ('include/v2/c', '@S/lib/include/c')]
+        real = cmake._ninja
+        cmake._ninja = lambda *a: ''
+        try:
+            cmake._installed_with(t, self.b, self.src)
+        finally:
+            cmake._ninja = real
+        self.assertEqual(sorted(d for d, _ in t.files),
+                         ['include/v1/a', 'include/v1/b', 'include/v1/site'])
+        self.assertIn(('include/v1/a', '@S/lib/include/a'), t.files)
+
+
+class RuntimeImportTest(unittest.TestCase):
+    """What compiler-rt's runtimes need: tree paths in link flags,
+    unversioned shared libraries, the monorepo links, output from the
+    top of the tree."""
+
+    def test_tree_flag(self):
+        b, s = '/b', '/s'
+        self.assertEqual(cmake._tree_flag(
+            '-Wl,--version-script,/b/lib/asan/a.vers', b, s),
+            '-Wl,--version-script,@K/lib/asan/a.vers')
+        self.assertEqual(cmake._tree_flag(
+            '-Wl,--dynamic-list=/s/x/list', b, s),
+            '-Wl,--dynamic-list=@S/x/list')
+        self.assertIsNone(cmake._tree_flag('-L/b/lib', b, s))
+
+    def test_tree_flag_nested_source(self):
+        # A source root inside the build tree is the source root.
+        self.assertEqual(cmake._tree_flag(
+            '-Wl,--version-script,/b/.m/v', '/b', '/b/.m'),
+            '-Wl,--version-script,@S/v')
+
+    def test_resolve(self):
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, 'src', 'lib'))
+            os.makedirs(os.path.join(d, 'b', '.monorepo'))
+            os.symlink(os.path.join(d, 'src'),
+                       os.path.join(d, 'b', '.monorepo', 'rt'))
+            b = os.path.join(d, 'b')
+            self.assertEqual(
+                cmake.resolve(os.path.join(b, '.monorepo/rt/lib'), b),
+                os.path.realpath(os.path.join(d, 'src', 'lib')))
+            self.assertEqual(cmake.resolve(os.path.join(b, 'x.o'), b),
+                             os.path.join(b, 'x.o'))
+        finally:
+            shutil.rmtree(d)
+
+    def test_unversioned(self):
+        t = Target('lib', 'clang_rt.asan-x86_64')
+        t.shared, t.unversioned = True, True
+        t.shlib_major, t.shlib_minor = '0', '0'
+        t.dirsuffix = '-shared'
+        self.assertEqual(bsdmk.dirname(t), 'libclang_rt.asan-x86_64-shared')
+        v = bsdmk.shlib_version(t, 'vendor')
+        self.assertIn('0.0 (upstream gives it no version)', v)
+        self.assertIn('major=0', v)
+
+
+    def test_subdirs_same_name(self):
+        a = Target('lib', 'rt')
+        a.static = True
+        b = Target('lib', 'rt')
+        b.shared, b.dirsuffix = True, '-shared'
+        c = Target('lib', 'user')
+        c.libs = ['rt']
+        self.assertEqual(bsdmk.subdirs({'librt': a, 'librt-shared': b,
+                                        'libuser': c}),
+                         'SUBDIR=\tlibrt librt-shared .WAIT libuser')
+
+
+class TopOutputTest(unittest.TestCase):
+
+    def test_top_parsed(self):
+        from nbimport import config
+        c = config._cmake_configs({'cmake': {'x': {
+            'source': 's', 'args': [], 'targets': ['t'],
+            'output': 'external/bsd/x', 'top': True}}}, 'import.conf')
+        self.assertTrue(c['x'].top)
+        c = config._cmake_configs({'cmake': {'x': {
+            'source': 's', 'args': [], 'targets': ['t'],
+            'output': 'o'}}}, 'import.conf')
+        self.assertFalse(c['x'].top)

@@ -138,6 +138,8 @@ class Target:
     shlib_major: str = ''
     shlib_minor: str = ''
     shlib_teeny: str = ''
+    unversioned: bool = False
+    dirsuffix: str = ''
     libkinds: dict = field(default_factory=dict)
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)

@@ -40,8 +40,18 @@ def _ninja(builddir, *args):
     return r.stdout if r.returncode == 0 else ''
 
 
+def resolve(p, builddir):
+    """P with the monorepo links (BUILDDIR/.monorepo, vendor's upstream
+    layout from symbolic links) resolved: what comes through them is
+    upstream source, not the build's."""
+    if p.startswith(os.path.join(builddir, '.monorepo') + '/'):
+        return os.path.realpath(p)
+    return p
+
+
 def _mark(p, builddir, srcroot):
     """An absolute path as @S/ or @B/, else unchanged."""
+    p = resolve(p, builddir)
     if p.startswith(builddir + '/'):
         return '@B/' + os.path.relpath(p, builddir)
     if p.startswith(srcroot + '/'):
@@ -253,7 +263,8 @@ class _Copies:
                         self.reads = {}
                     self.reads.setdefault(cur, set())   # perhaps none
             elif cur is not None and line.strip():
-                f = os.path.normpath(os.path.join(builddir, line.strip()))
+                f = resolve(os.path.normpath(
+                    os.path.join(builddir, line.strip())), builddir)
                 if f.startswith(builddir + '/'):
                     self.reads.setdefault(cur, set()).add(
                         os.path.relpath(f, builddir))
@@ -325,6 +336,7 @@ def _includes(paths, copies, kept, built, target, warn):
     b, s = copies.builddir, copies.srcroot
     for p, system in paths:
         opt = '-isystem' if system else '-I'
+        p = resolve(os.path.normpath(p), b)
         if p.startswith(s + '/') or p == s:
             out.append(opt + os.path.relpath(p, s))
             continue
