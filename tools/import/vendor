@@ -16,6 +16,7 @@ SOURCE a git checkout of upstream.  See README.
 """
 
 import argparse
+import glob
 import json
 import os
 import re
@@ -338,6 +339,7 @@ def _meson_cross(path, compiler):
         'cpp = [%s, %s]' % (q(t + '-' + cxx), q('--sysroot=' + root)),
         'ar = %s' % q(t + '-ar'), 'strip = %s' % q(t + '-strip'),
         "pkg-config = 'pkg-config'",
+    ] + _meson_llvm(root, q) + [
         '', '[properties]',
         'sys_root = %s' % q(root),
         'pkg_config_libdir = [%s, %s]' % (
@@ -348,6 +350,25 @@ def _meson_cross(path, compiler):
         'endian = %s' % q(endian), '']
     with open(path, 'w') as f:
         f.write('\n'.join(lines))
+
+
+def _meson_llvm(root, q):
+    """The cross file's llvm-config: llvm-config-sysroot for the newest
+    LLVM installed in ROOT (/usr/lib/llvm-<major>), whose own
+    llvm-config is a target program; none if there is none."""
+    found = []
+    for d in glob.glob(os.path.join(root, 'usr/lib/llvm-*')):
+        m = re.fullmatch(r'llvm-(\d+)', os.path.basename(d))
+        if m and os.path.exists(os.path.join(d, 'lib/cmake/llvm/'
+                                             'LLVMConfig.cmake')):
+            found.append((int(m.group(1)), d))
+    if not found:
+        return []
+    prefix = '/' + os.path.relpath(max(found)[1], root)
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'llvm-config-sysroot')
+    return ['llvm-config = [%s, %s, %s]' % (
+        q(tool), q('--sysroot=' + root), q('--prefix=' + prefix))]
 
 
 def _meson_mismatches(builddir, margs):

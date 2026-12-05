@@ -137,6 +137,14 @@ class MesonTest(unittest.TestCase):
                                      '-Wl,-rpath,/usr/lib/llvm-23/lib'])
         mk = bsdmk.makefile(t, 'test', self.src)
         self.assertIn('-L${DESTDIR}/usr/lib/llvm-23/lib', mk)
+        # llvm-config's -L<dir> -lLLVM-23: the directory is a run path.
+        t = meson.Target('prog', 'r')
+        meson._link(t, {'name': 'r'}, ['-L' + root + '/usr/lib/llvm-23/lib',
+                                       '-lLLVM-23'],
+                    self.build, self.src, {}, sysroot=root)
+        self.assertEqual(t.ldflags, ['-L@D/usr/lib/llvm-23/lib',
+                                     '-Wl,-rpath,/usr/lib/llvm-23/lib'])
+        self.assertEqual(t.syslibs, ['LLVM-23'])
         with self.assertRaises(meson.MesonError):
             meson._link(meson.Target('prog', 'q'), {'name': 'q'},
                         [root + '/usr/lib/libz.a'], self.build, self.src,

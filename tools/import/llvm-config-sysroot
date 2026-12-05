@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""llvm-config for an LLVM installed in a sysroot (the destdir), whose
+own llvm-config is a target program and cannot run on the build host.
+
+    llvm-config-sysroot --sysroot=ROOT --prefix=PREFIX [llvm-config options]
+
+Answers what meson's LLVM dependency asks (--version, --components,
+--cppflags, --shared-mode, --libs/--ldflags/--link-shared, --libdir,
+--includedir, --has-rtti, --system-libs, --targets-built) from the
+installed CMake package, ROOT/PREFIX/lib/cmake/llvm/LLVMConfig.cmake,
+as the installed llvm-config would for an LLVM linked as one shared
+library (LLVM_LINK_LLVM_DYLIB), with the sysroot's paths.  vendor meson
+-c names it in the cross file.
+"""
+
+import os
+import re
+import sys
+
+PSEUDO = ['all', 'all-targets', 'engine', 'native', 'nativecodegen']
+
+
+def package(path):
+    """{name: value} of LLVMConfig.cmake's plain set() lines."""
+    out = {}
+    with open(path) as f:
+        for line in f:
+            m = re.match(r'set\((\w+) (.*)\)\s*$', line)
+            if m:
+                out[m.group(1)] = m.group(2).strip('"')
+    return out
+
+
+def main(argv):
+    root = prefix = None
+    rest = []
+    for a in argv:
+        if a.startswith('--sysroot='):
+            root = a.split('=', 1)[1]
+        elif a.startswith('--prefix=') and prefix is None and root:
+            prefix = a.split('=', 1)[1]
+        else:
+            rest.append(a)
+    if not root or not prefix:
+        print('usage: llvm-config-sysroot --sysroot=ROOT --prefix=PREFIX '
+              'option...', file=sys.stderr)
+        return 2
+    top = os.path.join(root, prefix.lstrip('/'))
+    conf = os.path.join(top, 'lib', 'cmake', 'llvm', 'LLVMConfig.cmake')
+    try:
+        p = package(conf)
+    except OSError as e:
+        print('llvm-config-sysroot: %s' % e, file=sys.stderr)
+        return 1
+    if p.get('LLVM_LINK_LLVM_DYLIB') != 'ON':
+        print('llvm-config-sysroot: %s: not linked as one shared library'
+              % conf, file=sys.stderr)
+        return 1
+    libdir, incdir = os.path.join(top, 'lib'), os.path.join(top, 'include')
+    targets = p['LLVM_TARGETS_TO_BUILD'].split(';')
+    libs = [x[4:].lower() for x in p['LLVM_AVAILABLE_LIBS'].split(';')
+            if x.startswith('LLVM')]
+    comps = sorted(set(libs + [t.lower() for t in targets] + PSEUDO))
+    answers = {
+        '--version': [p['LLVM_PACKAGE_VERSION']],
+        '--components': [' '.join(comps)],
+        '--targets-built': [' '.join(targets)],
+        '--cppflags': ['-I%s %s' % (incdir, p.get('LLVM_DEFINITIONS', ''))],
+        '--cflags': ['-I%s %s' % (incdir, p.get('LLVM_DEFINITIONS', ''))],
+        '--cxxflags': ['-I%s -std=c++17 %s'
+                       % (incdir, p.get('LLVM_DEFINITIONS', ''))],
+        '--shared-mode': ['shared'],
+        '--libdir': [libdir],
+        '--includedir': [incdir],
+        '--prefix': [top],
+        '--has-rtti': ['YES' if p.get('LLVM_ENABLE_RTTI') == 'ON' else 'NO'],
+        '--assertion-mode': ['ON' if p.get('LLVM_ENABLE_ASSERTIONS') == 'ON'
+                             else 'OFF'],
+        '--ldflags': ['-L%s' % libdir],
+        '--libs': ['-lLLVM-%s' % p['LLVM_VERSION_MAJOR']],
+        '--libfiles': [os.path.join(libdir, 'libLLVM-%s.so'
+                                    % p['LLVM_VERSION_MAJOR'])],
+        '--system-libs': [''],
+        '--link-shared': [], '--link-static': None,
+    }
+    out = []
+    for a in rest:
+        if not a.startswith('-'):
+            if a.lower() not in comps:
+                print('llvm-config: error: component name not found: %s'
+                      % a, file=sys.stderr)
+                return 1
+            continue                # all of them are in libLLVM
+        if a not in answers or answers[a] is None:
+            print('llvm-config-sysroot: %s is not answered' % a,
+                  file=sys.stderr)
+            return 1
+        out += answers[a]
+    if out:
+        print('\n'.join(out))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

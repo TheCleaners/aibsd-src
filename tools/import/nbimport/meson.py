@@ -40,8 +40,8 @@ A cross build's sysroot (the compiler's --sysroot) is the destdir:
 its /usr/include, which pkg-config adds for dependencies, is the
 compiler's default and dropped; other directories in it become @D/<dir>
 (${DESTDIR}/<dir> in the Makefiles); a shared library in it linked by
-path is a system library (-l<name>), with its directory searched and
-run-time path set when that is not /usr/lib.
+path is a system library (-l<name>); a library directory in it other
+than /usr/lib is searched (-L) and set as a run-time path.
 """
 
 import json
@@ -435,7 +435,12 @@ def _sysroot_arg(a, sysroot):
             d = os.path.relpath(p, sysroot)
             if opt == '-Wl,-rpath,':
                 return [opt + '/' + d]
-            return [] if d in SYSLIBDIRS else [opt + '@D/' + d]
+            if d in SYSLIBDIRS:
+                return []
+            if opt == '-L':
+                # What it finds there is found there at run time too.
+                return [opt + '@D/' + d, '-Wl,-rpath,/' + d]
+            return [opt + '@D/' + d]
     return None
 
 
