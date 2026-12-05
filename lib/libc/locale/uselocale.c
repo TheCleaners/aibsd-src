@@ -63,7 +63,7 @@ int _lc_thread_locales;
 locale_t
 uselocale(locale_t newloc)
 {
-	struct _locale *old = _lc_thread_locale;
+	struct _locale *old = _thread_locale();
 
 	if (newloc == LC_GLOBAL_LOCALE)
 		_lc_thread_locale = NULL;
@@ -85,7 +85,7 @@ uselocale(locale_t newloc)
 const unsigned short *
 _ctype_tab_cur(void)
 {
-	struct _locale *loc = _lc_thread_locale;
+	struct _locale *loc = _thread_locale();
 
 	return loc != NULL ? RUNE_LOCALE(loc)->rl_ctype_tab : _ctype_tab_;
 }
@@ -93,7 +93,7 @@ _ctype_tab_cur(void)
 const short *
 _tolower_tab_cur(void)
 {
-	struct _locale *loc = _lc_thread_locale;
+	struct _locale *loc = _thread_locale();
 
 	return loc != NULL ? RUNE_LOCALE(loc)->rl_tolower_tab : _tolower_tab_;
 }
@@ -101,7 +101,7 @@ _tolower_tab_cur(void)
 const short *
 _toupper_tab_cur(void)
 {
-	struct _locale *loc = _lc_thread_locale;
+	struct _locale *loc = _thread_locale();
 
 	return loc != NULL ? RUNE_LOCALE(loc)->rl_toupper_tab : _toupper_tab_;
 }
@@ -109,7 +109,7 @@ _toupper_tab_cur(void)
 size_t
 _mb_cur_max_cur(void)
 {
-	struct _locale *loc = _lc_thread_locale;
+	struct _locale *loc = _thread_locale();
 
 	return loc != NULL ? _mb_cur_max_l(loc) : _mb_cur_max_global;
 }
