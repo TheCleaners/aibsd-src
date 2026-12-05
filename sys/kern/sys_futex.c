@@ -1917,18 +1917,16 @@ release_futex(uintptr_t const uptr, lwpid_t const tid, bool const is_pi,
 
 	/*
 	 * Look for a shared futex since we have no positive indication
-	 * it is private.  If we can't, tough.
+	 * it is private, creating it if no waiter has queued yet: a
+	 * waiter sets FUTEX_WAITERS before it enters the kernel, and one
+	 * that has not got there must find FUTEX_OWNER_DIED set when it
+	 * compares the word under the queue lock, or it would sleep with
+	 * no owner left to wake it.  If we can't, tough.
 	 */
-	error = futex_lookup(uaddr, /*shared*/true, &f);
+	error = futex_lookup_create(uaddr, /*shared*/true, &f);
 	if (error)
 		return;
-
-	/*
-	 * If there's no kernel state for this futex, there's nothing to
-	 * release.
-	 */
-	if (f == NULL)
-		return;
+	KASSERT(f != NULL);
 
 	/* Work under the futex queue lock.  */
 	futex_queue_lock(f);
