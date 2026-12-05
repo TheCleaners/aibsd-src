@@ -256,6 +256,13 @@ def _quote(f):
 def _word(f):
     """An upstream compile or link argument: its path made a make
     expression (_path), or quoted when it holds shell syntax."""
+    m = re.fullmatch(r'(-D\w+=)"@([KOS])/([\w+,./-]+)"', f)
+    if m:
+        # A file named in a macro, as a string: make expands the
+        # directory, the shell keeps the quotes.
+        top = {'K': '${IMPORT_KEPTDIR}', 'O': '${.OBJDIR}',
+               'S': '${IMPORT_SRCDIR}'}[m[2]]
+        return '%s\\"%s/%s\\"' % (m[1], top, m[3])
     if re.search(r'[^\w@%+=:,./-]', f):
         if _path(f) != f:
             raise EmitError('argument %s: a path with shell syntax' % f)

@@ -350,6 +350,25 @@ def _static_half(j, builddir, byfile):
     return True
 
 
+def _marked(p, what, builddir, srcroot, copies, kept, built, target):
+    """A file of the trees named in a flag: a source path, @O/ made
+    by the build, @K/ kept."""
+    if p.startswith(builddir + '/'):
+        rel = os.path.relpath(p, builddir)
+        kind, src = copies.origin(p)
+        if kind == 'copy':
+            return os.path.relpath(src, srcroot)
+        if kind == 'built':
+            built.add(rel)
+            return '@O/' + rel
+        kept.add(rel)
+        return '@K/' + rel
+    if p.startswith(srcroot + '/'):
+        return os.path.relpath(p, srcroot)
+    raise MesonError('%s: %s names %s, outside the trees'
+                     % (target, what, p))
+
+
 def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
            shared, sysroot=None):
     """A source's compile parameters, paths marked."""
@@ -388,23 +407,20 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
             continue
         if a == '-include' and i + 1 < len(params):
             p = os.path.realpath(os.path.join(builddir, params[i + 1]))
-            if p.startswith(builddir + '/'):
-                rel = os.path.relpath(p, builddir)
-                kind, src = copies.origin(p)
-                if kind == 'copy':
-                    out.append('-include' + os.path.relpath(src, srcroot))
-                elif kind == 'built':
-                    built.add(rel)
-                    out.append('-include@O/' + rel)
-                else:
-                    kept.add(rel)
-                    out.append('-include@K/' + rel)
-            elif p.startswith(srcroot + '/'):
-                out.append('-include' + os.path.relpath(p, srcroot))
-            else:
-                raise MesonError('%s: -include %s is outside the trees'
-                                 % (target, p))
+            out.append('-include' + _marked(p, '-include', builddir,
+                                            srcroot, copies, kept, built,
+                                            target))
             i += 2
+            continue
+        m = re.fullmatch(r'(-D\w+=)"(/[^"]*)"', a)
+        if m and (_under(m[2], builddir) or _under(m[2], srcroot)):
+            # A file named in a macro (libglvnd's MAPI_ABI_HEADER).
+            p = os.path.realpath(m[2])
+            f = _marked(p, a, builddir, srcroot, copies, kept, built,
+                        target)
+            out.append('%s"%s"' % (m[1], f if f.startswith('@')
+                                    else '@S/' + f))
+            i += 1
             continue
         out.append(a)
         i += 1
@@ -547,9 +563,12 @@ def _sysroot_arg(a, sysroot):
     return None
 
 
+_LINKFILEOPTS = ('-Wl,--version-script', '-Wl,--dynamic-list')
+
+
 def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
     libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
-    inwhole = False
+    inwhole, fileopt = False, None
     for a in largs:
         # Archives linked whole (meson's link_whole): libGL is only
         # these.
@@ -594,6 +613,21 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
             if d not in SYSLIBDIRS:
                 ldflags += ['-L@D/' + d, '-Wl,-rpath,/' + d]
             syslibs.append(ln[0])
+            continue
+        # A file of the sources the link reads (libglvnd's symbol
+        # versions), in the option or after it.
+        if a in _LINKFILEOPTS:
+            fileopt = a
+            continue
+        if fileopt:
+            opt, f, fileopt = fileopt + ',', a, None
+        else:
+            m = re.match(r'(-Wl,--(?:version-script|dynamic-list)[,=])(.*)$',
+                         a)
+            opt, f = m.groups() if m else (None, None)
+        if opt and _under(os.path.normpath(f), srcroot):
+            ldflags.append(opt + '@S/' + os.path.relpath(
+                os.path.normpath(f), srcroot))
             continue
         if builddir in a or srcroot in a:
             raise MesonError('%s: link argument %s names the trees'

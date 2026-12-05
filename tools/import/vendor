@@ -352,6 +352,11 @@ def _meson_cross(path, compiler):
         f.write('\n'.join(lines))
 
 
+# The project's Python generators run from dist/, which must stay as
+# imported: no __pycache__ written beside them.
+_NOBYTECODE = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+
+
 def _meson_llvm(root, q):
     """The cross file's llvm-config: llvm-config-sysroot for the newest
     LLVM installed in ROOT (/usr/lib/llvm-<major>), whose own
@@ -437,9 +442,9 @@ def meson_config(args):
         _meson_cross(cross, c.compiler)
         subprocess.run(['meson', 'setup', '--cross-file', cross] + c.args
                        + [builddir, os.path.join(srcroot, c.source)],
-                       check=True)
+                       check=True, env=_NOBYTECODE)
     subprocess.run(['meson', 'compile', '-C', builddir] + c.targets,
-                   check=True)
+                   check=True, env=_NOBYTECODE)
     out = os.path.join(_output_top(project.dir) if c.top else project.dir,
                        c.output)
     os.makedirs(os.path.dirname(out), exist_ok=True)

@@ -229,6 +229,29 @@ class MesonTest(unittest.TestCase):
         self.assertEqual(r.files, [('share/proj/table.def',
                                     '@S/proj/table.def')])
 
+    def test_version_script(self):
+        class T:
+            pass
+        t = T()
+        meson._link(t, {'name': 'v'},
+                    ['-Wl,--version-script,/s/dist/x/v.ver', '-lm'],
+                    '/b', '/s/dist', {})
+        self.assertEqual(t.ldflags, ['-Wl,--version-script,@S/x/v.ver'])
+        meson._link(t, {'name': 'v'},
+                    ['-Wl,--version-script', '/s/dist/x/v.ver'],
+                    '/b', '/s/dist', {})
+        self.assertEqual(t.ldflags, ['-Wl,--version-script,@S/x/v.ver'])
+        with self.assertRaises(meson.MesonError):
+            meson._link(t, {'name': 'v'},
+                        ['-Wl,--version-script,/b/gen.ver'],
+                        '/b', '/s/dist', {})
+
+    def test_macro_file(self):
+        self.assertEqual(
+            bsdmk._word('-DH="@K/gen/h.h"'),
+            '-DH=\\"${IMPORT_KEPTDIR}/gen/h.h\\"')
+        self.assertEqual(bsdmk._word('-DV="1.0"'), "'-DV=\"1.0\"'")
+
     def test_closure_by_id(self):
         ts = meson.read(self.build, self.src, warn=lambda m: None,
                         targets=['w-1.2'])
