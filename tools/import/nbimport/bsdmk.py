@@ -59,6 +59,8 @@ class EmitError(Exception):
     pass
 
 
+_KEPT = '-I${IMPORT_KEPTDIR}/'
+
 # sys.mk's .SUFFIXES order, the sources make can build an object from.
 SUFFIXES = ('.s', '.S', '.c', '.cc', '.cpp', '.cxx', '.C')
 
@@ -270,10 +272,14 @@ def dirname(t):
     return 'lib' + t.name if t.kind == 'lib' else t.name
 
 
-def makefile(t, generator, srcroot, host=False):
+def makefile(t, generator, srcroot, host=False, probed=None):
     """The Makefile of T; SRCROOT is the upstream tree, checked for
     files make could take in place of a source.  HOST: a tool for the
-    build host (bsd.hostlib.mk, bsd.hostprog.mk; static only)."""
+    build host (bsd.hostlib.mk, bsd.hostprog.mk; static only).
+    PROBED (host tools, cmakechecks.host_config()): its system libraries
+    that follow a probe ({lib: variable}), and that some kept headers
+    are made by the configuration directory, ${IMPORT_CONFIGDIR}, which
+    is searched before the kept directory."""
     made = {o for r in t.rules for o in r.outputs}
     if set(t.built) - made:
         raise EmitError('%s: no rule makes %s'
@@ -289,6 +295,10 @@ def makefile(t, generator, srcroot, host=False):
         out += ['HOST_MKDEP=\tCC=${HOST_CC:Q} ' + mkdep,
                 'HOST_MKDEPCXX=\tCC=${HOST_CXX:Q} ' + mkdep]
     out += ['.include <bsd.init.mk>', '']
+    if probed is not None:
+        # The probes' results (VAR=0 or 1), from the configuration
+        # directory, built first.
+        out += ['.-include "${IMPORT_CONFIGDIR}/probes.mk"', '']
     if host:
         out.append('HOST%s=\t%s' % ('LIB' if t.kind == 'lib' else 'PROG',
                                     t.name))
@@ -316,13 +326,19 @@ def makefile(t, generator, srcroot, host=False):
     for suf, ds in sorted(search_paths(t, srcroot).items(),
                           key=lambda x: SUFFIXES.index(x[0])):
         for d in ds:
-            out.append('.PATH%s:\t${IMPORT_SRCDIR}%s' % (suf, '/' + d if d
-                                                         else ''))
+            if d == '@K' or d.startswith('@K/'):
+                out.append('.PATH%s:\t${IMPORT_KEPTDIR}%s' % (suf, d[2:]))
+            else:
+                out.append('.PATH%s:\t${IMPORT_SRCDIR}%s'
+                           % (suf, '/' + d if d else ''))
     out.append('')
     out += ['SRCS+=\t\t%s' % n for n in names]
     out.append('')
     for lang in sorted(t.langflags):
         cpp, other = _split(t.langflags[lang])
+        if probed is not None:
+            cpp = [('-I${IMPORT_CONFIGDIR}/%s %s' % (f[len(_KEPT):], f))
+                   if f.startswith(_KEPT) else f for f in cpp]
         out.append('UPSTREAM_%s_CPPFLAGS=\t%s' % (lang, ' '.join(cpp)))
         out.append('UPSTREAM_%s_COPTS=\t%s' % (lang, ' '.join(other)))
     out.append('')
@@ -349,7 +365,12 @@ def makefile(t, generator, srcroot, host=False):
             out.append('LDADD+=\t\t-L%s -l%s' % (d, lib))
             out.append('DPADD+=\t\t%s/lib%s.so' % (d, lib))
     for lib in t.syslibs:
-        out.append('LDADD+=\t\t-l%s' % lib)
+        var = (probed or {}).get(lib)
+        if var:
+            out += ['.if ${%s:U0} == 1' % var, 'LDADD+=\t\t-l%s' % lib,
+                    '.endif']
+        else:
+            out.append('LDADD+=\t\t-l%s' % lib)
     if t.ldflags:
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
                                          ' '.join(_word(f)

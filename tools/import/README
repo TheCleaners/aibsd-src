@@ -150,6 +150,32 @@ target libraries with MKPIE=no, since NetBSD builds static libraries
 PIE; the host libraries apart from the large-file calls NetBSD's host
 flags select).
 
+Some build-tree files are not made by the build itself.  A configured
+source (clang's main, clang-driver.cpp, from a template) is kept like
+a configured header.  A file a CMake script makes at build time
+(`cmake -P'; LLVM's VCSRevision.h) is made at import time and kept,
+and the listing names the command; configure so that it holds nothing
+of the configuring checkout (LLVM: -DLLVM_APPEND_VC_REV=OFF).
+
+Host tools build on other hosts than the one that configured them, so
+the answers of CMake's host checks cannot be kept (does the host have
+mallinfo(), is dlopen in -ldl).  Configure afresh with
+--debug-trycompile, which keeps each check's program, and read before
+configuring again.  With -H, every kept header CMake configured from a
+check is kept as a template instead, its probed lines in both forms
+(nbimport/cmakechecks.py), and OUTDIR/config/ runs the checks' own
+programs with HOST_CC and HOST_CXX, writes the results to probes.mk,
+and makes the headers; it is built first, and each Makefile searches
+it before the kept directory.  A system library a check looked for
+(-ldl, -lrt) is linked when its probe found it.  A configured value
+that is no check's own result names its check (-F NAME=CHECK,
+HAVE_BACKTRACE=_Backtrace_SYM_FOUND) or a make expression for the
+build (-V NAME=EXPR, LLVM_DEFAULT_TARGET_TRIPLE=${MACHINE_GNU_PLATFORM});
+other values stay as configured: options and versions, and what CMake
+decides from the platform rather than a check, the same on every Unix
+host.  OUTDIR's Makefile.inc also sets IMPORT_CONFIGDIR, the objdir
+of config/.
+
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares
 ninja's side with the CMake reader (nbimport/ninjagraph.py) and

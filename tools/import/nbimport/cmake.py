@@ -116,19 +116,21 @@ def _group_flags(g, copies, kept, built, target, warn):
 
 
 def _artifact(j, builddir):
-    """The file a library builds.  For a versioned shared library the
-    file API gives only the link name (libc++.so); ninja's graph has
-    the symlink edge from the real file (libc++.so.1.0)."""
+    """The file a library or program builds.  For a versioned shared
+    library the file API gives only the link name (libc++.so), for a
+    versioned program the symlink (bin/clang to bin/clang-23); ninja's
+    graph has the symlink edge from the real file."""
     arts = [a['path'] for a in j.get('artifacts', [])]
     name = arts[0] if arts else j.get('nameOnDisk', '')
-    if j['type'] != 'SHARED_LIBRARY' or not name:
+    if j['type'] not in ('SHARED_LIBRARY', 'EXECUTABLE') or not name:
         return name
     for _ in range(3):
         r = subprocess.run(['ninja', '-C', builddir, '-t', 'query', name],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                            text=True)
         lines = r.stdout.splitlines()
-        if len(lines) < 3 or 'CMAKE_SYMLINK_LIBRARY' not in lines[1]:
+        if len(lines) < 3 or not re.search(
+                r'CMAKE_SYMLINK_(LIBRARY|EXECUTABLE)', lines[1]):
             break
         name = lines[2].strip()
     return name
@@ -234,17 +236,30 @@ def read(builddir, srcroot, warn=None, targets=None):
                     raise CMakeError('%s: precompiled headers; configure '
                                      'with -DCMAKE_DISABLE_PRECOMPILE_'
                                      'HEADERS=ON' % j['name'])
-                if not p.startswith(srcroot + '/'):
-                    raise CMakeError('%s: source %s is not in the source '
-                                     'tree' % (j['name'], p))
-                rel = os.path.relpath(p, srcroot)
+                if p.startswith(srcroot + '/'):
+                    rel = os.path.relpath(p, srcroot)
+                elif p.startswith(builddir + '/') and not _ninja(
+                        builddir, '-t', 'query',
+                        os.path.relpath(p, builddir)):
+                    # Configured (clang's clang-driver.cpp, from
+                    # llvm-driver-template.cpp.in): no build rule makes
+                    # it, so it is kept with the import.
+                    kept.add(os.path.relpath(p, builddir))
+                    rel = '@K/' + os.path.relpath(p, builddir)
+                else:
+                    raise CMakeError('%s: source %s is neither in the '
+                                     'source tree nor configured'
+                                     % (j['name'], p))
                 src = Source(rel, os.path.basename(rel))
                 src.owner = j['name']
                 # Not part of the description: how the link names it.
+                # (a build-tree source's from its build directory).
+                base = os.path.join(builddir, j['paths']['build']) \
+                    if rel.startswith('@K/') else \
+                    os.path.join(projtop, j['paths']['source'])
                 src.objpath = '/'.join(
                     '__' if c == '..' else c for c in os.path.relpath(
-                        p, os.path.join(projtop, j['paths']['source']))
-                    .split('/'))
+                        p, base).split('/'))
                 out.append((src, groups[gi]['language'], gflags[gi]))
             elif p.endswith('.o') and s.get('isGenerated'):
                 owner = objfile_owner(p)

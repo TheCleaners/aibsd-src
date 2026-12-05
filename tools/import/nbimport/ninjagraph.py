@@ -49,6 +49,15 @@ def _mark(p, builddir, srcroot):
     return p
 
 
+class ImportGen(ReadError):
+    """REL is made by a CMake script (cmake -P): build.sh cannot run
+    CMake, so its output is made at import time and kept."""
+
+    def __init__(self, rel, command):
+        super().__init__('%s: made by %s' % (rel, command))
+        self.rel, self.command = rel, command
+
+
 def _rule(builddir, srcroot, rel, tools):
     """The Rule that makes REL (build-tree relative), its tool a
     program of the build: TOOLS maps program paths to target names."""
@@ -68,6 +77,13 @@ def _rule(builddir, srcroot, rel, tools):
             raise ReadError('%s: command does more than one thing: %s'
                              % (rel, cmd))
     tool = tools.get(os.path.normpath(os.path.join(cwd, run[0])))
+    if tool is None and os.path.basename(run[0]) == 'cmake' and '-P' in run:
+        def mark(a):
+            for root, m in ((builddir, '@B'), (srcroot, '@S')):
+                a = a.replace(root + '/', m + '/').replace(root, m)
+            return a
+        raise ImportGen(rel, ' '.join(['cmake'] + [mark(a)
+                                                   for a in run[1:]]))
     if tool is None:
         raise ReadError('%s: made by %s, not a program of the build'
                          % (rel, run[0]))
@@ -401,7 +417,15 @@ def rules_of(t, builddir, srcroot, tools, rules):
     returns the tools they run."""
     need, todo, more = [], list(t.built), set()
     while todo:
-        r = rule_for(builddir, srcroot, todo.pop(), tools, rules)
+        rel = todo.pop()
+        try:
+            r = rule_for(builddir, srcroot, rel, tools, rules)
+        except ImportGen as g:
+            # Kept, as configured files are; the command is recorded.
+            t.built.remove(rel)
+            t.kept = sorted(set(t.kept) | {rel})
+            t.importgen[rel] = g.command
+            continue
         if r not in need:
             need.append(r)
             more.add(r.tool)
