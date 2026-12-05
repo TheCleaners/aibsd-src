@@ -61,6 +61,7 @@ COPTS.asan_interceptors.cpp += -fno-jump-tables -Os
 COPTS.asan_interceptors.cpp += -mlong-jump-table-offsets -Os
 .endif
 
+PREINIT_NOASLR=	yes	# shadow memory at fixed addresses
 .include "../preinit.mk"
 
 .include <bsd.lib.mk>
