@@ -1,7 +1,7 @@
 # $NetBSD: Makefile.inc,v 1.55 2025/09/10 23:07:39 nat Exp $
 
 COMPILER_RT_DIR=	${NETBSDSRCDIR}/sys/external/bsd/compiler_rt
-COMPILER_RT_SRCDIR=	${COMPILER_RT_DIR}/dist
+COMPILER_RT_SRCDIR=	${COMPILER_RT_DIR}/dist/compiler-rt
 
 .if ${LIBC_MACHINE_ARCH} == "powerpc" || ${LIBC_MACHINE_ARCH} == "powerpc64"
 COMPILER_RT_CPU_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/ppc
@@ -15,6 +15,7 @@ COMPILER_RT_ARCH_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/${LIBC_MACHINE_ARCH}
 .PATH: ${COMPILER_RT_ARCH_DIR}
 .PATH: ${COMPILER_RT_SRCDIR}/lib/builtins
 .PATH: ${COMPILER_RT_SRCDIR}/lib/profile
+CPPFLAGS+=	-I${COMPILER_RT_SRCDIR}/include
 
 # Complex support needs parts of libm
 #GENERIC_SRCS+=
@@ -226,14 +227,28 @@ GENERIC_SRCS+= \
 	umoddi3.c
 .endif
 
+# The profile runtime: PROFILE_SOURCES of lib/profile/CMakeLists.txt
+# (each platform file guards itself), until step 3 of the LLVM 23 plan
+# generates these lists.
 GENERIC_SRCS+= \
 	GCDAProfiling.c \
 	InstrProfiling.c \
 	InstrProfilingBuffer.c \
 	InstrProfilingFile.c \
+	InstrProfilingInternal.c \
+	InstrProfilingMerge.c \
+	InstrProfilingMergeFile.c \
+	InstrProfilingNameVar.c \
+	InstrProfilingPlatformAIX.c \
+	InstrProfilingPlatformDarwin.c \
+	InstrProfilingPlatformFuchsia.c \
+	InstrProfilingPlatformGPU.c \
 	InstrProfilingPlatformLinux.c \
+	InstrProfilingPlatformOther.c \
+	InstrProfilingPlatformWindows.c \
 	InstrProfilingUtil.c \
 	InstrProfilingValue.c \
+	InstrProfilingVersionVar.c \
 	InstrProfilingWriter.c
 
 .if ${MKPROFILE} != "no"
@@ -327,7 +342,9 @@ COPTS.${src}+=	-Wno-missing-prototypes \
 		-Wno-old-style-definition \
 		-Wno-strict-prototypes \
 		-Wno-uninitialized \
-		-Wno-cast-qual
+		-Wno-cast-qual \
+		-Wno-shadow \
+		-Wno-stack-protector
 .    endif
 .  endif
 .if ${MKSOFTFLOAT:Uno} != "no"

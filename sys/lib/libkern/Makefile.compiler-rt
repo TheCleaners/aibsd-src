@@ -1,7 +1,7 @@
 # $NetBSD: Makefile.compiler-rt,v 1.15 2025/10/20 14:31:40 nat Exp $
 
 COMPILER_RT_DIR=	${.PARSEDIR}/../../external/bsd/compiler_rt
-COMPILER_RT_SRCDIR=	${COMPILER_RT_DIR}/dist
+COMPILER_RT_SRCDIR=	${COMPILER_RT_DIR}/dist/compiler-rt
 
 .if ${MACHINE_ARCH} == "powerpc"
 COMPILER_RT_CPU_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/ppc
