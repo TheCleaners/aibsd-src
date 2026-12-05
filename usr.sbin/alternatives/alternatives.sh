@@ -71,6 +71,20 @@ regdir=/var/db/alternatives/registry
 statedir=/var/db/alternatives/state
 linkdir=/etc/alternatives
 
+# Scratch files, removed on exit.
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/alternatives.XXXXXX") || exit 1
+trap 'rm -rf "$tmpdir"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# With -n, what the command would have changed, so that the changes it
+# prints are those it would make: a group's choice, a provider file
+# registered, a registered provider removed (group/provider).
+nstate_group=
+nstate=
+nadd=
+nadd_name=
+ndrop=
+
 error()
 {
 	echo "$progname:" "$@" >&2
@@ -106,9 +120,9 @@ checkname()
 
 # providers <group>
 #
-#	The provider files of a group, base's then the registered ones;
-#	a registered file of the same name as base's is skipped (base's
-#	wins).
+#	The provider files of a group, base's then the registered ones,
+#	each by name; a registered file of the same name as base's is
+#	skipped (base's wins).
 #
 providers()
 {
@@ -121,8 +135,13 @@ providers()
 		[ -f "$f" ] || continue
 		n=${f##*/}
 		[ -f "$root$sysdir/$1/$n" ] && continue
+		[ "$1/$n" = "$ndrop" ] && continue
+		[ -n "$nadd" ] && [ "$1/$n" = "$nadd_name" ] && continue
 		printf '%s\n' "$f"
 	done
+	if [ -n "$nadd" ] && [ "${nadd_name%/*}" = "$1" ]; then
+		printf '%s\n' "$nadd"
+	fi
 }
 
 # groups
@@ -201,8 +220,8 @@ checkfile()
 # choose <group>
 #
 #	The provider file the group's links follow: the one set, if it
-#	is still there, else the one of the highest priority (the first
-#	by name among equals).
+#	is still there, else the one of the highest priority (among
+#	equals, the first in the order of providers()).
 #
 choose()
 {
@@ -210,7 +229,9 @@ choose()
 
 	g=$1
 	want=
-	if [ -f "$root$statedir/$g" ]; then
+	if [ "$g" = "$nstate_group" ]; then
+		want=$nstate
+	elif [ -f "$root$statedir/$g" ]; then
 		want=$(cat "$root$statedir/$g")
 	fi
 	best=
@@ -228,6 +249,28 @@ choose()
 		fi
 	done
 	printf '%s\n' "$best"
+}
+
+# clashes <group> [<file> ...]
+#
+#	Fail if the providers of the group (and the files given) link
+#	one name (the last component) at different paths: the name's
+#	link in /etc/alternatives would serve both.
+#
+clashes()
+{
+	local g f
+
+	g=$1
+	shift
+	for f in $(providers "$g") "$@"; do
+		links "$f"
+	done | awk '{
+		n = $1; sub(/.*\//, "", n)
+		if ((n in p) && p[n] != $1) { print n; exit 1 }
+		p[n] = $1
+	}' >|"$tmpdir/clash" ||
+	    die "$g: providers link $(cat "$tmpdir/clash") at different paths"
 }
 
 # update_group <group> [<file> ...]
@@ -252,9 +295,10 @@ update_group()
 		[ "$(field "$f" provider)" = "${f##*/}" ] ||
 		    die "$f: provider is not ${f##*/}"
 	done
+	clashes "$g"
 	chosen=$(choose "$g")
-	tmp=$(mktemp "${TMPDIR:-/tmp}/alternatives.XXXXXX") || exit 1
-	trap 'rm -f "$tmp"' EXIT HUP INT TERM
+	tmp=$tmpdir/links
+	: >|"$tmp"
 	for f in $(providers "$g") "$@"; do
 		links "$f"
 	done | sort -u -k1,1 >>"$tmp"
@@ -299,8 +343,6 @@ update_group()
 			run ln -s "$linkdir/$name" "$root$path"
 		fi
 	done <"$tmp"
-	rm -f "$tmp"
-	trap - EXIT HUP INT TERM
 }
 
 # setstate <group> <auto|provider>
@@ -309,6 +351,8 @@ setstate()
 {
 	if $nflag; then
 		echo "echo $2 >$root$statedir/$1"
+		nstate_group=$1
+		nstate=$2
 		return
 	fi
 	[ -d "$root$statedir" ] || mkdir -p "$root$statedir"
@@ -370,8 +414,16 @@ register)
 	g=$(field "$1" group)
 	p=$(field "$1" provider)
 	[ -f "$root$sysdir/$g/$p" ] && die "$g: $p is base's"
+	# The file as it would be registered, in place of one registered
+	# before under its name.
+	mkdir "$tmpdir/add"
+	cp "$1" "$tmpdir/add/$p"
+	nadd=$tmpdir/add/$p
+	nadd_name=$g/$p
+	clashes "$g"
 	run mkdir -p "$root$regdir/$g"
 	run cp "$1" "$root$regdir/$g/$p"
+	$nflag || nadd=
 	update_group "$g"
 	;;
 unregister)
@@ -380,11 +432,11 @@ unregister)
 	checkname provider "$2"
 	[ -f "$root$regdir/$1/$2" ] || die "$1: $2 is not registered"
 	# Its links, to take away those no other provider has.
-	gone=$(mktemp "${TMPDIR:-/tmp}/alternatives.XXXXXX") || exit 1
-	cat "$root$regdir/$1/$2" >>"$gone"
+	gone=$tmpdir/gone
+	cat "$root$regdir/$1/$2" >|"$gone"
 	run rm -f "$root$regdir/$1/$2"
+	$nflag && ndrop=$1/$2
 	update_group "$1" "$gone"
-	rm -f "$gone"
 	;;
 update)
 	[ $# -le 1 ] || usage

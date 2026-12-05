@@ -210,6 +210,47 @@ dry_run_body()
 	atf_check -s not-exit:0 test -e root/etc/alternatives
 }
 
+atf_test_case clash
+clash_head()
+{
+	atf_set "descr" "providers may not link one name at two paths"
+}
+clash_body()
+{
+	setup
+	atf_check $ALT -r root update
+	printf 'group cc\nprovider odd\npriority 5\nlink /usr/sbin/cc /x\n' \
+	    >odd
+	atf_check -s not-exit:0 -e match:"cc at different paths" \
+	    $ALT -r root register odd
+	atf_check -s not-exit:0 test -e root/var/db/alternatives/registry/cc/odd
+	follows cc old
+}
+
+atf_test_case dry_run_changes
+dry_run_changes_head()
+{
+	atf_set "descr" "-n shows the changes set, register and unregister make"
+}
+dry_run_changes_body()
+{
+	setup
+	atf_check $ALT -r root update
+	atf_check -o match:"ln -sfn /opt/new/bin/cc " \
+	    -o match:"ln -s /etc/alternatives/ld " \
+	    $ALT -n -r root register new
+	follows cc old
+	atf_check $ALT -r root register new
+	atf_check -o match:"ln -sfn /opt/old/bin/cc " \
+	    $ALT -n -r root set cc old
+	follows cc new
+	atf_check -o match:"rm -f root/etc/alternatives/ld" \
+	    -o match:"ln -sfn /opt/old/bin/cc " \
+	    $ALT -n -r root unregister cc new
+	follows cc new
+	follows ld new
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case auto
@@ -220,4 +261,6 @@ atf_init_test_cases()
 	atf_add_test_case base_protected
 	atf_add_test_case bad_files
 	atf_add_test_case dry_run
+	atf_add_test_case clash
+	atf_add_test_case dry_run_changes
 }
