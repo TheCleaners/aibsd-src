@@ -316,6 +316,12 @@ STRIP?=		strip
 	${HOST_COMPILE.cc} -o ${.TARGET}.o ${COPTS.${.IMPSRC:T}} ${CPUFLAGS.${.IMPSRC:T}} ${CPPFLAGS.${.IMPSRC:T}} ${.IMPSRC}
 	${MV} ${.TARGET}.o ${.TARGET}
 
+# Host-compiled assembly, through the C compiler driver
+.s.lo .S.lo:
+	${_MKTARGET_COMPILE}
+	${HOST_COMPILE.c} -o ${.TARGET}.o ${COPTS.${.IMPSRC:T}} ${CPUFLAGS.${.IMPSRC:T}} ${CPPFLAGS.${.IMPSRC:T}} ${.IMPSRC}
+	${MV} ${.TARGET}.o ${.TARGET}
+
 # Assembly
 .s.o:
 	${_MKTARGET_COMPILE}

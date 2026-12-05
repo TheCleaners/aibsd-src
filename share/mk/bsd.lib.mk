@@ -568,7 +568,11 @@ _INSTRANLIB=${empty(PRESERVE):?-a "${RANLIB} -t":}
 __archivebuild: .USE
 	${_MKTARGET_BUILD}
 	@rm -f ${.TARGET}
+.if ${LIBKEEPORDER:Uno} != "no"
+	${AR} ${_ARFL} ${.TARGET} ${.ALLSRC:M*o}
+.else
 	${AR} ${_ARFL} ${.TARGET} $$(NM=${NM} ${LORDER} ${.ALLSRC:M*o} | ${TSORT})
+.endif
 .endif
 
 .if !target(__archiveinstall)

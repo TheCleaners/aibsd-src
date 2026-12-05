@@ -1075,6 +1075,14 @@ LIBISPRIVATE	If not "no", act as "MKDEBUGLIB=no MKPIC=no MKPROFILE=no",
 		so that it can be incorporated into other shared objects.
 		Default: no
 
+LIBKEEPORDER	If not "no", archive the objects in the order of SRCS,
+		not in lorder(1)/tsort(1) order.  A shared library is
+		linked from the whole archive, so this keeps upstream's
+		link order, which decides the order of C++ static
+		constructors and which copy of a COMDAT group is kept.
+		Set by Makefiles generated from upstream build systems.
+		Default: no
+
 LIBISCXX	If not "no", Use ${CXX} instead of ${CC} to link
 		shared libraries.
 		This is useful for C++ libraries.
