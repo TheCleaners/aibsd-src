@@ -50,7 +50,7 @@ def license_of(data):
         if spdx == '' and 'SPDX-License-Identifier:' in line:
             s = _SPDX.sub('', line, count=1)
             s = _COMMENT_END.sub('', s, count=1)
-            spdx = s.rstrip(' \t')
+            spdx = s.rstrip(' \t.')     # no SPDX expression ends in '.'
         if _GPL_TEXT.search(line):
             gpl = True
         if _PERM_TEXT.search(line):
