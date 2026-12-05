@@ -3,6 +3,7 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-ifs
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

@@ -6,6 +6,7 @@ LIB=		clangFrontendTool
 MKPIC=		no
 MKPROFILE=	no
 LIBKEEPORDER=	yes
+LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -209,17 +210,17 @@ tools/clang/include/clang/AST/Attrs.inc: ${IMPORT_SRCDIR}/clang/include/clang/Ba
 DPSRCS+=	tools/clang/include/clang/AST/Attrs.inc
 CLEANFILES+=	tools/clang/include/clang/AST/Attrs.inc
 
-include/llvm/Frontend/OpenMP/OMP.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/Frontend/OpenMP/OMP.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/Frontend/OpenMP
-	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-min-tblgen} --gen-directive-impl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.inc
+	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-tblgen} --gen-directive-impl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.inc
 DPSRCS+=	include/llvm/Frontend/OpenMP/OMP.inc
 CLEANFILES+=	include/llvm/Frontend/OpenMP/OMP.inc
 
-include/llvm/Frontend/OpenMP/OMP.h.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/Frontend/OpenMP/OMP.h.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/Frontend/OpenMP
-	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-min-tblgen} --gen-directive-decl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.h.inc
+	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-tblgen} --gen-directive-decl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.h.inc
 DPSRCS+=	include/llvm/Frontend/OpenMP/OMP.h.inc
 CLEANFILES+=	include/llvm/Frontend/OpenMP/OMP.h.inc
 

@@ -1,0 +1,88 @@
+.\" Man page generated from reStructuredText
+.\" by the Docutils 0.23 manpage writer.
+.
+.
+.nr rst2man-indent-level 0
+.
+.de1 rstReportMargin
+\\$1 \\n[an-margin]
+level \\n[rst2man-indent-level]
+level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
+-
+\\n[rst2man-indent0]
+\\n[rst2man-indent1]
+\\n[rst2man-indent2]
+..
+.de1 INDENT
+.\" .rstReportMargin pre:
+. RS \\$1
+. nr rst2man-indent\\n[rst2man-indent-level] \\n[an-margin]
+. nr rst2man-indent-level +1
+.\" .rstReportMargin post:
+..
+.de UNINDENT
+. RE
+.\" indent \\n[an-margin]
+.\" old: \\n[rst2man-indent\\n[rst2man-indent-level]]
+.nr rst2man-indent-level -1
+.\" new: \\n[rst2man-indent\\n[rst2man-indent-level]]
+.in \\n[rst2man-indent\\n[rst2man-indent-level]]u
+..
+.TH "LLVM-EXTRACT-BUNDLE-ENTRY" "1" "2026-12-05" "23" "LLVM"
+.SH NAME
+llvm-extract-bundle-entry \- extract an offload bundle entry
+.SH SYNOPSIS
+.sp
+\fBllvm\-extract\-bundle\-entry\fP [\fIoptions\fP] URI
+.SH DESCRIPTION
+.sp
+\fBllvm\-extract\-offload\-entry\fP is a tool thet takes a URI argument and
+generates a code object file by extracting an offload bundle entry specified
+by the URI given.
+.sp
+The URI syntax is defined as:
+.INDENT 0.0
+.TP
+.B \-\- code\-block::bnf
+<code_object_uri> ::== <file_uri> | <memory_uri>
+<file_uri>        ::== \(dq\%<file://>\(dq<extract_file><range_specifier>
+<memory_uri>      ::== \(dqmemory://\(dq<process_id><range_specifier>
+<range_specifier> ::== [ \(dq#\(dq | \(dq?\(dq ]\(dqoffset=\(dq<number>\(dq&size=\(dq<number>
+<extract_file>    ::== URI_ENCODED_OS_FILE_PATH
+<process_id>      ::== DECIMAL_NUMBER
+<number>          ::== DECIMAL_NUMBER
+.UNINDENT
+.sp
+The output is always written to a file, whose name is generated from the URI input given.
+.SH OPTIONS
+.sp
+The following options are either agnostic of the file format or apply to
+multiple file formats.
+.INDENT 0.0
+.TP
+.B \-\-help, \-h
+Print a summary of command line options.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-o <file>
+Write output to <file>. Multiple input files cannot be used in combination
+with \-o.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-version, \-V
+Display the version of the \fBllvm\-extract\-bundle\-entry\fP executable.
+.UNINDENT
+.SH EXIT STATUS
+.sp
+\fBllvm\-extract\-bundle\-entry\fP exits with a non\-zero exit code if there is an error.
+Otherwise, it exits with code 0.
+.SH BUGS
+.sp
+To report bugs, please visit <\%<https://\:github\:.com/\:llvm/\:llvm-project/\:issues?\:q=state%3Aopen%20label%3Allvm-extract-bundle-entry>>.
+.SH Author
+Maintained by the LLVM Team (https://llvm.org/).
+.SH Copyright
+2003-2026, LLVM Project
+.\" End of generated man page.

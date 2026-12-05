@@ -3,6 +3,8 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-offload-binary
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-offload-binary ${BINDIR}/clang-offload-packager
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

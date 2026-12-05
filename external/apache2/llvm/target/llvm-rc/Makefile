@@ -3,6 +3,8 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-rc
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-rc ${BINDIR}/llvm-windres
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

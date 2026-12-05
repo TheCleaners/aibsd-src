@@ -518,8 +518,8 @@
 ./usr/libdata/debug/usr/bin/chpass.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/ci.debug		comp-rcs-debug		debug
 ./usr/libdata/debug/usr/bin/cksum.debug		comp-util-debug		debug
-./usr/libdata/debug/usr/bin/clang-tblgen.debug	comp-c-debug		llvm,debug
-./usr/libdata/debug/usr/bin/clang.debug		comp-c-debug		llvm,debug
+./usr/libdata/debug/usr/bin/clang-tblgen.debug	comp-obsolete		obsolete
+./usr/libdata/debug/usr/bin/clang.debug		comp-obsolete		obsolete
 ./usr/libdata/debug/usr/bin/cmp.debug		comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/co.debug		comp-rcs-debug		debug
 ./usr/libdata/debug/usr/bin/col.debug		comp-util-debug		debug
@@ -663,8 +663,8 @@
 ./usr/libdata/debug/usr/bin/lex.debug		comp-c-debug		debug
 ./usr/libdata/debug/usr/bin/lint.debug		comp-c-debug		debug
 ./usr/libdata/debug/usr/bin/lkbib.debug		comp-groff-debug	groff,debug
-./usr/libdata/debug/usr/bin/llvm-symbolizer.debug	comp-c-debug		llvm,debug
-./usr/libdata/debug/usr/bin/llvm-tblgen.debug	comp-c-debug		llvm,debug
+./usr/libdata/debug/usr/bin/llvm-symbolizer.debug	comp-obsolete	obsolete
+./usr/libdata/debug/usr/bin/llvm-tblgen.debug	comp-obsolete		obsolete
 ./usr/libdata/debug/usr/bin/locale.debug	comp-locale-debug	debug
 ./usr/libdata/debug/usr/bin/locate.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/lock.debug		comp-util-debug		debug

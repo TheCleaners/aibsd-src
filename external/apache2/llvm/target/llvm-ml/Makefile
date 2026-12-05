@@ -3,6 +3,8 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-ml
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-ml ${BINDIR}/llvm-ml64
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

@@ -3,6 +3,9 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	offload-arch
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	offload-arch ${BINDIR}/amdgpu-arch
+SYMLINKS+=	offload-arch ${BINDIR}/nvptx-arch
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

@@ -22,20 +22,22 @@ IMPORT_TOOL.llvm-tblgen=	${TOOL_LLVM_TBLGEN}
 IMPORT_TOOL.llvm-min-tblgen=	${TOOL_LLVM_MIN_TBLGEN}
 IMPORT_TOOL.clang-tblgen=	${TOOL_CLANG_TBLGEN}
 
-# Libraries from the tree: base's libedit and libz, shared; libzstd,
-# which base keeps private, as its PIC archive, with its header from
-# the source.
+# Libraries from the tree: base's libedit, libz and libzstd, shared, as
+# llvm-config and the CMake package tell other software to link them.
 IMPORT_LIB.edit=	${DESTDIR}/usr/lib/libedit.so
 IMPORT_LIB.z=		${DESTDIR}/usr/lib/libz.so
-.if !defined(IMPORT_LIB.zstd)
-IMPORT_LIB.zstd!=	cd ${NETBSDSRCDIR}/external/bsd/zstd/lib && ${PRINTOBJDIR}
-IMPORT_LIB.zstd:=	${IMPORT_LIB.zstd}/libzstd_pic.a
-.endif
-CPPFLAGS+=		-I${NETBSDSRCDIR}/external/bsd/zstd/dist/lib
+IMPORT_LIB.zstd=	${DESTDIR}/usr/lib/libzstd.so
 
-# Installed as upstream installs them, in a tree of their own version;
-# the programs find the shared libraries through their run path,
-# $ORIGIN/../lib.
-LLVM_PREFIX=		/usr/lib/llvm-23
-BINDIR=			${LLVM_PREFIX}/bin
-LIBDIR=			${LLVM_PREFIX}/lib
+# Installed as upstream installs them, in a tree of their own version
+# (the Makefiles set BINDIR and LIBDIR below it); the programs find the
+# shared libraries through their run path, $ORIGIN/../lib.  The
+# install-* directories hold the rest: headers, CMake packages, scripts.
+IMPORT_INSTALL_PREFIX=	/usr/lib/llvm-23
+IMPORT_FILES_PREFIX=	${DESTDIR}${IMPORT_INSTALL_PREFIX}
+IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
+			-m ${NONBINMODE}
+IMPORT_INSTALL_PROGRAM=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
+			-m ${BINMODE}
+.if !empty(.CURDIR:T:Minstall-*)
+install: install-files
+.endif

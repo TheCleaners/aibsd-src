@@ -3,9 +3,9 @@
 ./usr/bin/elf2aout				comp-sysutil-bin
 ./usr/bin/psim					comp-obsolete		obsolete
 ./usr/include/altivec.h				comp-obsolete		obsolete
-./usr/include/clang-13.0/altivec.h		comp-c-include		llvm
-./usr/include/clang-13.0/htmintrin.h		comp-c-include		llvm
-./usr/include/clang-13.0/htmxlintrin.h		comp-c-include		llvm
+./usr/include/clang-13.0/altivec.h		comp-obsolete		obsolete
+./usr/include/clang-13.0/htmintrin.h		comp-obsolete		obsolete
+./usr/include/clang-13.0/htmxlintrin.h		comp-obsolete		obsolete
 ./usr/include/clang-3.4/altivec.h		comp-obsolete		obsolete
 ./usr/include/clang-3.5/altivec.h		comp-obsolete		obsolete
 ./usr/include/clang-3.6/altivec.h		comp-obsolete		obsolete

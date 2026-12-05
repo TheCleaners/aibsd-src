@@ -3,6 +3,7 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-tblgen
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -263,10 +264,10 @@ COPTS.X86ModRMFilters.cpp+=	${UPSTREAM_CXX_COPTS}
 CPPFLAGS.X86RecognizableInstr.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.X86RecognizableInstr.cpp+=	${UPSTREAM_CXX_COPTS}
 
-include/llvm/CodeGen/GenVT.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/CodeGen/GenVT.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/CodeGen
-	cd ${.OBJDIR}/include/llvm/CodeGen && ${IMPORT_TOOL.llvm-min-tblgen} -gen-vt -I${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td --write-if-changed -o GenVT.inc
+	cd ${.OBJDIR}/include/llvm/CodeGen && ${IMPORT_TOOL.llvm-tblgen} -gen-vt -I${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td --write-if-changed -o GenVT.inc
 DPSRCS+=	include/llvm/CodeGen/GenVT.inc
 CLEANFILES+=	include/llvm/CodeGen/GenVT.inc
 

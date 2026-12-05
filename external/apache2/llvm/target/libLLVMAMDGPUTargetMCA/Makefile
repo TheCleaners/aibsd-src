@@ -6,6 +6,7 @@ LIB=		LLVMAMDGPUTargetMCA
 MKPIC=		no
 MKPROFILE=	no
 LIBKEEPORDER=	yes
+LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -58,10 +59,10 @@ lib/Target/AMDGPU/AMDGPUGenInstrInfo.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Cod
 DPSRCS+=	lib/Target/AMDGPU/AMDGPUGenInstrInfo.inc
 CLEANFILES+=	lib/Target/AMDGPU/AMDGPUGenInstrInfo.inc
 
-include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/IR
-	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-min-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
+	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
 DPSRCS+=	include/llvm/IR/Attributes.inc
 CLEANFILES+=	include/llvm/IR/Attributes.inc
 

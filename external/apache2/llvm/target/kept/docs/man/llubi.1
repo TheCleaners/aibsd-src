@@ -1,0 +1,165 @@
+.\" Man page generated from reStructuredText
+.\" by the Docutils 0.23 manpage writer.
+.
+.
+.nr rst2man-indent-level 0
+.
+.de1 rstReportMargin
+\\$1 \\n[an-margin]
+level \\n[rst2man-indent-level]
+level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
+-
+\\n[rst2man-indent0]
+\\n[rst2man-indent1]
+\\n[rst2man-indent2]
+..
+.de1 INDENT
+.\" .rstReportMargin pre:
+. RS \\$1
+. nr rst2man-indent\\n[rst2man-indent-level] \\n[an-margin]
+. nr rst2man-indent-level +1
+.\" .rstReportMargin post:
+..
+.de UNINDENT
+. RE
+.\" indent \\n[an-margin]
+.\" old: \\n[rst2man-indent\\n[rst2man-indent-level]]
+.nr rst2man-indent-level -1
+.\" new: \\n[rst2man-indent\\n[rst2man-indent-level]]
+.in \\n[rst2man-indent\\n[rst2man-indent-level]]u
+..
+.TH "LLUBI" "1" "2026-12-05" "23" "LLVM"
+.SH NAME
+llubi \- LLVM UB-aware Interpreter
+.SH SYNOPSIS
+.sp
+\fBllubi\fP [\fIoptions\fP] [\fIfilename\fP] [\fIprogram args\fP]
+.SH DESCRIPTION
+.sp
+\fBllubi\fP directly executes programs in LLVM bitcode format and tracks values in LLVM IR semantics.
+Unlike \fBlli\fP, \fBllubi\fP is designed to be aware of undefined behaviors during execution.
+It detects immediate undefined behaviors such as integer division by zero, and respects poison generating flags
+like \fInsw\fP and \fInuw\fP\&. As it captures most of the guardable undefined behaviors, it is highly suitable for
+constructing an interesting\-ness test for miscompilation bugs.
+.sp
+If \fIfilename\fP is not specified, then \fBllubi\fP reads the LLVM bitcode for the
+program from standard input.
+.sp
+The optional \fIargs\fP specified on the command line are passed to the program as
+arguments.
+.SH GENERAL OPTIONS
+.INDENT 0.0
+.TP
+.B \-fake\-argv0=executable
+Override the \fBargv[0]\fP value passed into the executing program.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-entry\-function=function
+Specify the name of the function to execute as the program\(aqs entry point.
+By default, \fBllubi\fP uses the function named \fBmain\fP\&.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-help
+Print a summary of command line options.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-verbose
+Print results for each instruction executed.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-version
+Print out the version of \fBllubi\fP and exit without doing anything else.
+.UNINDENT
+.SH INTERPRETER OPTIONS
+.INDENT 0.0
+.TP
+.B \-max\-mem=N
+Limit the amount of memory (in bytes) that can be allocated by the program, including
+stack, heap, and global variables. If the limit is exceeded, execution will be terminated.
+By default, there is no limit (N = 0).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-max\-stack\-depth=N
+Limit the maximum stack depth to N. If the limit is exceeded, execution will be terminated.
+The default limit is 256. Set N to 0 to disable the limit.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-max\-steps=N
+Limit the number of instructions executed to N. If the limit is reached, execution will
+be terminated. By default, there is no limit (N = 0).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-vscale=N
+Set the value of \fIllvm.vscale\fP to N. The default value is 4.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-seed=N
+Set the seed for random number generator to N. By default, the seed is 0.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-undef\-behavior=mode
+Set the behavior for undefined values (e.g., load from uninitialized memory or freeze a poison value).
+The options for \fImode\fP are:
+.INDENT 7.0
+.IP \(bu 2
+\fInondet\fP: Each load from the same uninitialized byte yields a freshly random value. This is the default behavior.
+.IP \(bu 2
+\fIzero\fP: Uninitialized values are treated as zero.
+.UNINDENT
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-nan\-behavior=mode
+Set the behavior for payload preserving behavior of floating\-point NaN values.
+The options for \fImode\fP are:
+.INDENT 7.0
+.IP \(bu 2
+\fInondet\fP: The actual behavior is randomly chosen from the modes below. This is the default behavior.
+.IP \(bu 2
+\fIpreferred\fP: The quiet bit is set and the payload is all\-zero.
+.IP \(bu 2
+\fIquieting\fP: The quiet bit is set and the payload is copied from any input operand that is a NaN.
+.IP \(bu 2
+\fIunchanged\fP: The quiet bit and payload are copied from any input operand that is a NaN.
+.IP \(bu 2
+\fItarget\-specific\fP: The quiet bit is set and the payload is picked from a known target\-specific set of extra possible NaN payloads.
+.UNINDENT
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-deterministic
+Disable interpreter\-introduced non\-determinism (off by default).
+This option implies \(aq\fB\-undef\-behavior=zero\fP\(aq and \(aq\fB\-nan\-behavior=preferred\fP\(aq.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-fuse\-fmuladd
+Treat \(aq\fBllvm.fmuladd.*\fP\(aq as \(aq\fBllvm.fma.*\fP\(aq. It is the default behavior.
+Otherwise, it is expanded into a * b + c.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-disable\-verify
+Disable the validation of the input LLVM IR. The user is responsible for the validity of inputs.
+The verifier is executed by default.
+.UNINDENT
+.SH EXIT STATUS
+.sp
+If \fBllubi\fP fails to load the program, or an error occurs during execution (e.g, an immediate undefined
+behavior is triggered), it will exit with an exit code of 1.
+If the return type of entry function is not an integer type, it will return 0.
+Otherwise, it will return the exit code of the program.
+.SH Author
+Maintained by the LLVM Team (https://llvm.org/).
+.SH Copyright
+2003-2026, LLVM Project
+.\" End of generated man page.

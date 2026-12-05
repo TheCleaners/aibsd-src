@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 4, 2026
+.Dd December 5, 2026
 .Dt MK.CONF 5
 .Os
 .\" turn off hyphenation
@@ -1432,17 +1432,8 @@ Indicates if libc++ will be built and installed
 .DFLT
 .Dq yes
 if
-.Sy MKLLVM=yes
-and on
-.Sy aarch64* ,
-.Sy earm* ,
-.Sy i386 ,
-.Sy powerpc ,
-.Sy powerpc64 ,
-.Sy sparc ,
-.Sy sparc64 ,
-or
-.Sy x86_64 ;
+.Sy MKLLVMRT=yes ,
+as LLVM is written in C++ on libc++;
 otherwise
 .Dq no .
 .
@@ -1508,13 +1499,15 @@ installed into
 .YorN
 Indicates whether
 .Xr clang 1
-is installed as a host tool and target compiler.
-.Pp
-If
-.Dq yes ,
-acts as
-.Sy MKLIBCXX=yes
-on various platforms.
+and
+.Xr ld.lld 1 ,
+LLVM's C and C++ compiler and linker, are built and installed, with
+their libraries, headers and CMake packages, under
+.Pa /usr/lib/llvm-23 .
+A component (see
+.Sy PRESET ) ;
+it needs
+.Sy MKLLVMRT .
 .Pp
 .Em Note :
 Use of
@@ -1525,21 +1518,26 @@ as the system compiler is controlled by
 .
 .It Sy MKLLVMRT
 .YorN
-Indicates whether to build the LLVM PIC libraries necessary
-for the various Mesa backend and the native JIT of the target
-architecture, if supported.
-(Radeon R300 and newer, LLVMPIPE for most.)
+Indicates whether LLVM itself is built and installed under
+.Pa /usr/lib/llvm-23 :
+its shared library
+.Pa libLLVM.so ,
+which Mesa uses for its shader compilers and the native JIT of the
+target architecture (Radeon R300 and newer, LLVMpipe), LLVM's tools,
+its headers and static libraries,
+.Xr llvm-config 1 ,
+and its CMake package.
+A component (see
+.Sy PRESET ) ,
+in the
+.Sy desktop
+preset;
+.Sy MKLLVM
+needs it.
 .DFLT
-If
-.Sy MKX11=yes
-and
-.Sy HAVE_MESA_VER>=19 ,
 .Dq yes
-on
-.Sy aarch64 ,
-.Sy amd64 ,
-and
-.Sy i386 ;
+if
+.Sy MKX11=yes ;
 otherwise
 .Dq no .
 .

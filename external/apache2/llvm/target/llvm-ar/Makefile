@@ -3,6 +3,10 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-ar
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-ar ${BINDIR}/llvm-dlltool
+SYMLINKS+=	llvm-ar ${BINDIR}/llvm-lib
+SYMLINKS+=	llvm-ar ${BINDIR}/llvm-ranlib
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

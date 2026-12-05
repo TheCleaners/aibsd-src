@@ -7,10 +7,11 @@
 #
 # host/, runtimes/ and target/ are generated builds; their top
 # directories only list the others, which read their own Makefile.inc
-# instead of this file.
+# instead of this file.  alternatives/ installs base LLVM's links.
 .if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host || \
     ${.CURDIR:tA} == ${.PARSEDIR:tA}/runtimes || \
-    ${.CURDIR:tA} == ${.PARSEDIR:tA}/target
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/target || \
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/alternatives
 .include <bsd.own.mk>
 .elif !defined(LLVM_TOPLEVEL_MK)
 LLVM_TOPLEVEL_MK=

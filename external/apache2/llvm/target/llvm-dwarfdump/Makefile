@@ -3,6 +3,7 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-dwarfdump
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -26,17 +27,17 @@ COPTS.Statistics.cpp+=	${UPSTREAM_CXX_COPTS}
 CPPFLAGS.llvm-dwarfdump.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.llvm-dwarfdump.cpp+=	${UPSTREAM_CXX_COPTS}
 
-include/llvm/IR/IntrinsicEnums.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/SDNodeProperties.td ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Intrinsics.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsAArch64.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsAMDGPU.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsARM.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsAVR.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsBPF.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsDirectX.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsHexagon.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsHexagonDep.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsLoongArch.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsMips.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsNVVM.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsPowerPC.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCV.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXAndes.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXCV.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXMIPS.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXTHead.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXsf.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsSPIRV.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsSystemZ.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsVE.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsVEVL.gen.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsWebAssembly.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsX86.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsXCore.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/IR/IntrinsicEnums.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/SDNodeProperties.td ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Intrinsics.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsAArch64.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsAMDGPU.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsARM.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsAVR.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsBPF.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsDirectX.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsHexagon.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsHexagonDep.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsLoongArch.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsMips.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsNVVM.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsPowerPC.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCV.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXAndes.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXCV.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXMIPS.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXTHead.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsRISCVXsf.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsSPIRV.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsSystemZ.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsVE.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsVEVL.gen.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsWebAssembly.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsX86.td ${IMPORT_SRCDIR}/llvm/include/llvm/IR/IntrinsicsXCore.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/IR
-	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-min-tblgen} -gen-intrinsic-enums -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Intrinsics.td --write-if-changed -o IntrinsicEnums.inc
+	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-tblgen} -gen-intrinsic-enums -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Intrinsics.td --write-if-changed -o IntrinsicEnums.inc
 DPSRCS+=	include/llvm/IR/IntrinsicEnums.inc
 CLEANFILES+=	include/llvm/IR/IntrinsicEnums.inc
 
-include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/IR
-	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-min-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
+	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
 DPSRCS+=	include/llvm/IR/Attributes.inc
 CLEANFILES+=	include/llvm/IR/Attributes.inc
 

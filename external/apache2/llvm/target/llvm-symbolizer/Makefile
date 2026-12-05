@@ -3,6 +3,8 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-symbolizer
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-symbolizer ${BINDIR}/llvm-addr2line
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

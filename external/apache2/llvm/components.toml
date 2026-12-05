@@ -1,0 +1,17 @@
+# Components of LLVM: build switches for the parts of the target build
+# (target/), installed under /usr/lib/llvm-23.  See
+# tools/import/nbimport/components.py; after a change, run
+# tools/import/vendor components.  The runtimes (libc++, libc++abi,
+# libunwind) are MKLIBCXX's, which both of these need.
+
+# On where Mesa uses it: in builds with X11, and the desktop preset.
+[MKLLVMRT]
+description = "LLVM itself: libLLVM.so, which Mesa uses, and LLVM's tools, headers, static libraries, llvm-config and CMake package"
+presets = ["desktop"]
+default = "MKX11"
+
+# Selecting the compiler is a choice (opt-in); selected, it comes whole.
+[MKLLVM]
+description = "clang and lld, LLVM's C and C++ compiler and linker, with their libraries, headers and CMake packages"
+needs = ["MKLLVMRT"]
+default = false

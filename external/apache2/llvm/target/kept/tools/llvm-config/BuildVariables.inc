@@ -26,7 +26,7 @@
 #define LLVM_INSTALL_INCLUDEDIR "include"
 #define LLVM_INSTALL_PACKAGE_DIR "lib/cmake/llvm"
 #define LLVM_TARGETS_BUILT "AArch64 AMDGPU ARM AVR BPF Hexagon Lanai LoongArch Mips MSP430 NVPTX PowerPC RISCV Sparc SPIRV SystemZ VE WebAssembly X86 XCore"
-#define LLVM_SYSTEM_LIBS "-lrt -lexecinfo -lpthread -lm -lz /usr/lib/libzstd.a"
+#define LLVM_SYSTEM_LIBS "-lrt -lexecinfo -lpthread -lm -lz -lzstd"
 #define LLVM_BUILD_SYSTEM "cmake"
 #define LLVM_HAS_RTTI 1
 #define LLVM_ENABLE_DYLIB 1

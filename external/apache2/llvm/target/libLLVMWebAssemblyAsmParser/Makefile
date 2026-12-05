@@ -6,6 +6,7 @@ LIB=		LLVMWebAssemblyAsmParser
 MKPIC=		no
 MKPROFILE=	no
 LIBKEEPORDER=	yes
+LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -61,10 +62,10 @@ lib/Target/WebAssembly/WebAssemblyGenAsmMatcher.inc: ${IMPORT_SRCDIR}/llvm/inclu
 DPSRCS+=	lib/Target/WebAssembly/WebAssemblyGenAsmMatcher.inc
 CLEANFILES+=	lib/Target/WebAssembly/WebAssemblyGenAsmMatcher.inc
 
-include/llvm/CodeGen/GenVT.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/CodeGen/GenVT.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/CodeGen
-	cd ${.OBJDIR}/include/llvm/CodeGen && ${IMPORT_TOOL.llvm-min-tblgen} -gen-vt -I${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td --write-if-changed -o GenVT.inc
+	cd ${.OBJDIR}/include/llvm/CodeGen && ${IMPORT_TOOL.llvm-tblgen} -gen-vt -I${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td --write-if-changed -o GenVT.inc
 DPSRCS+=	include/llvm/CodeGen/GenVT.inc
 CLEANFILES+=	include/llvm/CodeGen/GenVT.inc
 

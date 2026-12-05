@@ -3,6 +3,11 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-objcopy
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-objcopy ${BINDIR}/llvm-bitcode-strip
+SYMLINKS+=	llvm-objcopy ${BINDIR}/llvm-extract-bundle-entry
+SYMLINKS+=	llvm-objcopy ${BINDIR}/llvm-install-name-tool
+SYMLINKS+=	llvm-objcopy ${BINDIR}/llvm-strip
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

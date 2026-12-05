@@ -13,10 +13,6 @@
 ./usr/bin/c89					comp-c-bin
 ./usr/bin/c99					comp-c-bin
 ./usr/bin/cc					comp-c-bin		gcccmds
-./usr/bin/clang					comp-c-bin		llvm
-./usr/bin/clang++				comp-c-bin		llvm
-./usr/bin/clang-cpp				comp-c-bin		llvm
-./usr/bin/clang-tblgen				comp-c-bin		llvm
 ./usr/bin/config				comp-util-bin
 ./usr/bin/crunchgen				comp-c-bin
 ./usr/bin/crunchide				comp-c-bin
@@ -54,10 +50,7 @@
 ./usr/bin/ld.mcld				comp-obsolete		obsolete
 ./usr/bin/lex					comp-c-bin
 ./usr/bin/lint					comp-c-bin
-./usr/bin/lld					comp-obsolete		obsolete
 ./usr/bin/lldb					comp-obsolete		obsolete
-./usr/bin/llvm-symbolizer			comp-c-bin		llvm
-./usr/bin/llvm-tblgen				comp-c-bin		llvm
 ./usr/bin/lorder				comp-util-bin
 ./usr/bin/lto-dump				comp-c-bin		gcccmds
 ./usr/bin/luac					comp-util-bin
@@ -2163,8 +2156,8 @@
 ./usr/include/cdk/swindow.h			comp-obsolete		obsolete
 ./usr/include/cdk/template.h			comp-obsolete		obsolete
 ./usr/include/cdk/viewer.h			comp-obsolete		obsolete
-./usr/include/clang-13.0/stdatomic.h		comp-c-include		llvm
-./usr/include/clang-13.0/tgmath.h		comp-c-include		llvm
+./usr/include/clang-13.0/stdatomic.h		comp-obsolete		obsolete
+./usr/include/clang-13.0/tgmath.h		comp-obsolete		obsolete
 ./usr/include/clang-3.6/stdalign.h		comp-obsolete		obsolete
 ./usr/include/clang-3.6/stdatomic.h		comp-obsolete		obsolete
 ./usr/include/clang-3.6/stdnoreturn.h		comp-obsolete		obsolete

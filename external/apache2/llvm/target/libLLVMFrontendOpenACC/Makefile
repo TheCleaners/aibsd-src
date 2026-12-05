@@ -6,6 +6,7 @@ LIB=		LLVMFrontendOpenACC
 MKPIC=		no
 MKPROFILE=	no
 LIBKEEPORDER=	yes
+LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -20,17 +21,17 @@ UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidde
 CPPFLAGS.ACC.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.ACC.cpp+=	${UPSTREAM_CXX_COPTS}
 
-include/llvm/Frontend/OpenACC/ACC.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/Frontend/OpenACC/ACC.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/Frontend/OpenACC
-	cd ${.OBJDIR}/include/llvm/Frontend/OpenACC && ${IMPORT_TOOL.llvm-min-tblgen} --gen-directive-impl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td --write-if-changed -o ACC.inc
+	cd ${.OBJDIR}/include/llvm/Frontend/OpenACC && ${IMPORT_TOOL.llvm-tblgen} --gen-directive-impl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td --write-if-changed -o ACC.inc
 DPSRCS+=	include/llvm/Frontend/OpenACC/ACC.inc
 CLEANFILES+=	include/llvm/Frontend/OpenACC/ACC.inc
 
-include/llvm/Frontend/OpenACC/ACC.h.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/Frontend/OpenACC/ACC.h.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/Frontend/OpenACC
-	cd ${.OBJDIR}/include/llvm/Frontend/OpenACC && ${IMPORT_TOOL.llvm-min-tblgen} --gen-directive-decl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td --write-if-changed -o ACC.h.inc
+	cd ${.OBJDIR}/include/llvm/Frontend/OpenACC && ${IMPORT_TOOL.llvm-tblgen} --gen-directive-decl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenACC/ACC.td --write-if-changed -o ACC.h.inc
 DPSRCS+=	include/llvm/Frontend/OpenACC/ACC.h.inc
 CLEANFILES+=	include/llvm/Frontend/OpenACC/ACC.h.inc
 

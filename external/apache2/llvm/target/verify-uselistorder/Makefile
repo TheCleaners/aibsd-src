@@ -3,6 +3,7 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	verify-uselistorder
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
@@ -17,10 +18,10 @@ UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidde
 CPPFLAGS.verify-uselistorder.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.verify-uselistorder.cpp+=	${UPSTREAM_CXX_COPTS}
 
-include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-min-tblgen}
+include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/IR
-	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-min-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
+	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
 DPSRCS+=	include/llvm/IR/Attributes.inc
 CLEANFILES+=	include/llvm/IR/Attributes.inc
 

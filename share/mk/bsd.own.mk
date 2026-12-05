@@ -1638,15 +1638,6 @@ EXTERNAL_MESALIB_DIR?=	MesaLib.old
 EXTERNAL_MESALIB_DIR?=	MesaLib
 .endif
 
-# Default to LLVM run-time if x86 or aarch64 and X11 and Mesa 18 or newer
-# XXX This knows that MKX11=no is default below, but would
-# require splitting the below loop in two parts.
-.if ${MKX11:Uno} != "no" && ${HAVE_MESA_VER} >= 19
-MKLLVMRT.aarch64=	yes
-MKLLVMRT.amd64=		yes
-MKLLVMRT.i386=		yes
-.endif
-
 # Just-in-time compiler for bpf, npf acceleration
 MKSLJIT.aarch64=	yes
 MKSLJIT.i386=		yes
@@ -1705,8 +1696,6 @@ _MKVARS.no= \
 	MKKYUA \
 	MKLIBCXX \
 	MKLINT \
-	MKLLVM \
-	MKLLVMRT \
 	MKMANZ \
 	MKNOUVEAUFIRMWARE \
 	MKNSD \
@@ -1824,19 +1813,8 @@ MKNLS:=		no
 MKFIDO2:=	no
 .endif
 
-.if ${MACHINE_ARCH:Mearm*}
-_NEEDS_LIBCXX.${MACHINE_ARCH}=	yes
-.endif
-_NEEDS_LIBCXX.aarch64=		yes
-_NEEDS_LIBCXX.aarch64eb=	yes
-_NEEDS_LIBCXX.i386=		yes
-_NEEDS_LIBCXX.powerpc=		yes
-_NEEDS_LIBCXX.powerpc64=	yes
-_NEEDS_LIBCXX.sparc=		yes
-_NEEDS_LIBCXX.sparc64=		yes
-_NEEDS_LIBCXX.x86_64=		yes
-
-.if ${MKLLVM} == "yes" && ${_NEEDS_LIBCXX.${MACHINE_ARCH}:Uno} == "yes"
+# LLVM (the MKLLVMRT component, which MKLLVM needs) is C++ on libc++.
+.if ${MKLLVMRT:Uno} == "yes"
 MKLIBCXX:=	yes
 .endif
 

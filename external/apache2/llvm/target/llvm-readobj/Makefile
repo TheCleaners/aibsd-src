@@ -3,6 +3,8 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-readobj
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-readobj ${BINDIR}/llvm-readelf
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

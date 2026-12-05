@@ -1,5 +1,12 @@
 # $NetBSD: ad.aarch64,v 1.63 2026/02/12 04:26:10 kre Exp $
 #
+./usr/bin/clang					comp-obsolete		obsolete
+./usr/bin/clang++				comp-obsolete		obsolete
+./usr/bin/clang-cpp				comp-obsolete		obsolete
+./usr/bin/clang-tblgen				comp-obsolete		obsolete
+./usr/bin/lld					comp-obsolete		obsolete
+./usr/bin/llvm-symbolizer			comp-obsolete		obsolete
+./usr/bin/llvm-tblgen				comp-obsolete		obsolete
 ./usr/include/aarch64				comp-c-include
 ./usr/include/aarch64/ansi.h			comp-c-include
 ./usr/include/aarch64/aout_machdep.h		comp-c-include
@@ -118,10 +125,10 @@
 ./usr/include/arm/vfpreg.h			comp-c-include
 ./usr/include/arm/vmparam.h			comp-c-include
 ./usr/include/arm/wchar_limits.h		comp-c-include
-./usr/include/clang-13.0/arm64intr.h		comp-c-include		llvm
-./usr/include/clang-13.0/arm_acle.h		comp-c-include		llvm
-./usr/include/clang-13.0/arm_cmse.h		comp-c-include		llvm
-./usr/include/clang-13.0/arm_neon.h		comp-c-include		llvm
+./usr/include/clang-13.0/arm64intr.h		comp-obsolete		obsolete
+./usr/include/clang-13.0/arm_acle.h		comp-obsolete		obsolete
+./usr/include/clang-13.0/arm_cmse.h		comp-obsolete		obsolete
+./usr/include/clang-13.0/arm_neon.h		comp-obsolete		obsolete
 ./usr/include/clang-5.0/arm_acle.h		comp-obsolete		obsolete
 ./usr/include/clang-5.0/arm_neon.h		comp-obsolete		obsolete
 ./usr/include/clang-7.0/arm64intr.h		comp-obsolete		obsolete

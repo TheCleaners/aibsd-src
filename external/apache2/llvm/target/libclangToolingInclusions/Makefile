@@ -6,6 +6,7 @@ LIB=		clangToolingInclusions
 MKPIC=		no
 MKPROFILE=	no
 LIBKEEPORDER=	yes
+LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

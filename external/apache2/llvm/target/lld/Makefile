@@ -3,6 +3,11 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	lld
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	lld ${BINDIR}/ld.lld
+SYMLINKS+=	lld ${BINDIR}/ld64.lld
+SYMLINKS+=	lld ${BINDIR}/lld-link
+SYMLINKS+=	lld ${BINDIR}/wasm-ld
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=

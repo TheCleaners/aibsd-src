@@ -3,6 +3,8 @@
 .include <bsd.init.mk>
 
 PROG_CXX=	llvm-objdump
+BINDIR=		${IMPORT_INSTALL_PREFIX}/bin
+SYMLINKS+=	llvm-objdump ${BINDIR}/llvm-otool
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
