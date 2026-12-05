@@ -1029,6 +1029,7 @@ ttioctl(struct tty *tp, u_long cmd, void *data, int flag, struct lwp *l)
 {
 	struct proc *p;
 	struct linesw	*lp;
+	struct tty	*otp;
 	int		s, error;
 	struct pathbuf *pb;
 	struct nameidata nd;
@@ -1381,6 +1382,13 @@ unlock_constty:	mutex_exit(&constty_lock);
 		mutex_enter(&proc_lock);
 		mutex_spin_enter(&tty_lock);
 
+		/* A tty its driver has freed is no terminal any more. */
+		if (tp->t_dead) {
+			mutex_spin_exit(&tty_lock);
+			mutex_exit(&proc_lock);
+			return (EIO);
+		}
+
 		/* Session ctty vnode pointer set in vnode layer. */
 		if (!SESS_LEADER(p) ||
 		    ((p->p_session->s_ttyvp || tp->t_session) &&
@@ -1401,10 +1409,18 @@ unlock_constty:	mutex_exit(&constty_lock);
 		}
 		tp->t_session = p->p_session;
 		tp->t_pgrp = p->p_pgrp;
-		p->p_session->s_ttyp = tp;
+		otp = p->p_session->s_ttyp;
+		if (otp != tp) {
+			/* The session's reference; see tty_free(). */
+			tp->t_sessref++;
+			p->p_session->s_ttyp = tp;
+		} else
+			otp = NULL;
 		p->p_lflag |= PL_CONTROLT;
 		mutex_spin_exit(&tty_lock);
 		mutex_exit(&proc_lock);
+		if (otp != NULL)
+			tty_sessrele(otp);
 		break;
 	case FIOSETOWN: {		/* set pgrp of tty */
 		pid_t pgid = *(pid_t *)data;
@@ -2962,10 +2978,19 @@ tty_alloc(void)
  *
  * Be sure to call tty_detach() for any tty that has been
  * tty_attach()ed.
+ *
+ * A session keeps pointing at the tty that was its controlling
+ * terminal (s_ttyp) until the session is freed, and reads it on exit,
+ * for ps(1), accounting and uprintf().  The tty can go first: a
+ * USB serial adapter is unplugged, a wscons screen is deleted.  So
+ * the buffers go now, but the structure itself, left closed and
+ * without session or process group, stays until the last such
+ * session releases it in tty_sessrele().
  */
 void
 tty_free(struct tty *tp)
 {
+	struct session *sess;
 	int i;
 
 	mutex_enter(&proc_lock);
@@ -2974,8 +2999,30 @@ tty_free(struct tty *tp)
 		sigemptyset(&tp->t_sigs[i]);
 	if (tp->t_sigcount != 0)
 		TAILQ_REMOVE(&tty_sigqueue, tp, t_sigqueue);
+	tp->t_state = 0;
+	tp->t_pgrp = NULL;
+	tp->t_outq.c_cc = tp->t_rawq.c_cc = tp->t_canq.c_cc = 0;
+	sess = tp->t_session;		/* not closed first: see ttyclose() */
+	tp->t_session = NULL;
+	tp->t_dead = 1;
+	tp->t_sessref++;		/* ours, until the buffers are gone */
+	/*
+	 * Wake anyone still sleeping on it, such as exit1() in
+	 * ttywait() if the driver never closed it; they find it dead.
+	 * The condvars and selinfo stay until the memory goes.
+	 */
+	tp->t_gen++;
+	cv_broadcast(&tp->t_rawcv);
+	cv_broadcast(&tp->t_rawcvf);
+	cv_broadcast(&tp->t_cancv);
+	cv_broadcast(&tp->t_cancvf);
+	cv_broadcast(&tp->t_outcv);
+	cv_broadcast(&tp->t_outcvf);
 	mutex_exit(&tty_lock);
-	mutex_exit(&proc_lock);
+	if (sess != NULL)
+		proc_sessrele(sess);	/* releases proc_lock */
+	else
+		mutex_exit(&proc_lock);
 
 	callout_halt(&tp->t_rstrt_ch, NULL);
 	callout_destroy(&tp->t_rstrt_ch);
@@ -2983,6 +3030,25 @@ tty_free(struct tty *tp)
 	clfree(&tp->t_rawq);
 	clfree(&tp->t_canq);
 	clfree(&tp->t_outq);
+	tty_sessrele(tp);
+}
+
+/*
+ * Drop a reference taken for a session that had tp as its controlling
+ * terminal, and free tp if it was the last and the driver is done
+ * with it.
+ */
+void
+tty_sessrele(struct tty *tp)
+{
+	bool last;
+
+	mutex_spin_enter(&tty_lock);
+	KASSERT(tp->t_sessref > 0);
+	last = --tp->t_sessref == 0 && tp->t_dead;
+	mutex_spin_exit(&tty_lock);
+	if (!last)
+		return;
 	cv_destroy(&tp->t_rawcv);
 	cv_destroy(&tp->t_rawcvf);
 	cv_destroy(&tp->t_cancv);

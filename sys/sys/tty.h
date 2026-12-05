@@ -150,6 +150,9 @@ struct tty {
 	TAILQ_ENTRY(tty) t_sigqueue;	/* entry on pending signal list */
 	void	*t_softc;		/* pointer to driver's softc. */
 	volatile unsigned t_refcnt;	/* reference count for constty */
+	unsigned t_sessref;		/* sessions it is (was) the ctty of */
+	int	t_dead;			/* freed by its driver, awaiting */
+					/* the last session's release */
 };
 
 #ifdef TTY_ALLOW_PRIVATE
@@ -313,6 +316,7 @@ void	 tty_init(void);
 struct tty
 	*tty_alloc(void);
 void	 tty_free(struct tty *);
+void	 tty_sessrele(struct tty *);
 u_char	*firstc(struct clist *, int *);
 bool	 ttypull(struct tty *);
 int	 tty_unit(dev_t);

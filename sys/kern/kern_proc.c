@@ -597,6 +597,7 @@ void
 proc_sessrele(struct session *ss)
 {
 	struct pgrp *pg;
+	struct tty *tp = NULL;
 
 	KASSERT(mutex_owned(&proc_lock));
 	KASSERT(ss->s_count > 0);
@@ -608,6 +609,7 @@ proc_sessrele(struct session *ss)
 	 */
 	if (--ss->s_count == 0) {
 		pg = pg_remove(ss->s_sid);
+		tp = ss->s_ttyp;
 	} else {
 		pg = NULL;
 		ss = NULL;
@@ -619,6 +621,8 @@ proc_sessrele(struct session *ss)
 		kmem_free(pg, sizeof(struct pgrp));
 	if (ss)
 		kmem_free(ss, sizeof(struct session));
+	if (tp)
+		tty_sessrele(tp);	/* the session's reference */
 }
 
 /*
