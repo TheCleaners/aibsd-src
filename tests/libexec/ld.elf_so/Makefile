@@ -7,6 +7,7 @@ NOMAN=		# defined
 
 .if ${MKPIC} != "no"
 
+SUBDIR+=	helper_atexit_dso
 SUBDIR+=	helper_dso1
 SUBDIR+=	helper_dso3
 SUBDIR+=	helper_recurdso
@@ -38,6 +39,7 @@ SUBDIR+=	helper_use_static
 TESTSDIR=	${TESTSBASE}/libexec/ld.elf_so
 
 TESTS_C+=	t_dladdr
+TESTS_C+=	t_dlclose_atexit
 TESTS_C+=	t_dlclose_thread
 TESTS_C+=	t_dlerror-cleared
 TESTS_C+=	t_dlerror-false
@@ -58,6 +60,8 @@ LDFLAGS.t_dladdr+=		-Wl,-export-dynamic
 SRCS.t_ifunc_now=		t_ifunc.c
 SRCS.t_ifunc_norelro=		t_ifunc.c
 SRCS.t_ifunc_norelro_now=	t_ifunc.c
+
+LDADD.t_dlclose_atexit+=	-Wl,-rpath,${TESTSDIR}
 
 LDADD.t_dlclose_thread+=	-lpthread
 LDADD.t_dlclose_thread+=	-Wl,-rpath,${TESTSDIR}
