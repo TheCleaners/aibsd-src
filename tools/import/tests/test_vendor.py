@@ -288,6 +288,11 @@ class TestLicense(unittest.TestCase):
             b'/* SPDX-License-Identifier: GPL-2.0 */\n')
         self.assertEqual(lic, 'MIT')
 
+    def test_boxed_comment(self):
+        self.assertEqual(license.license_of(
+            b'|* SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception'
+            b'    *|\n'), 'Apache-2.0 WITH LLVM-exception')
+
     def test_notices(self):
         self.assertEqual(self.cls('/*\n * Permission is hereby granted\n'),
                          'permissive')

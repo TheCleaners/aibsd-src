@@ -26,7 +26,9 @@ import re
 HEAD_LINES = 40
 
 _SPDX = re.compile(r'.*SPDX-License-Identifier:[ \t]*')
-_COMMENT_END = re.compile(r'[ \t]*(\*/|-->).*$')
+# What closes the comment around a tag: */, -->, and the right edge of
+# a boxed comment (LLVM's `|* SPDX-License-Identifier: ...  *|').
+_COMMENT_END = re.compile(r'[ \t]*(\*/|-->|\*\|).*$')
 _GPL_TEXT = re.compile(r'GNU General Public License')
 _PERM_TEXT = re.compile(r'Permission is hereby granted|Redistribution and use|'
                         r'Permission to use, copy, modify')
