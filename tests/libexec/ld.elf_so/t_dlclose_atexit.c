@@ -100,10 +100,36 @@ ATF_TC_BODY(dlclose_atexit, tc)
 	ATF_CHECK_EQ_MSG(main_ran, 0, "the program's handler ran early");
 }
 
+ATF_TC(dlclose_cxa_atexit_arg);
+ATF_TC_HEAD(dlclose_cxa_atexit_arg, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A handler registered by a shared object with __cxa_atexit "
+	    "and no DSO handle runs with its argument when the object is "
+	    "unloaded");
+}
+ATF_TC_BODY(dlclose_cxa_atexit_arg, tc)
+{
+	void (*reg)(int *);
+	void *handle;
+	int ran = 0;
+
+	handle = dlopen("libh_helper_atexit_dso.so", RTLD_NOW);
+	ATF_REQUIRE_MSG(handle != NULL, "dlopen: %s", dlerror());
+	reg = (void (*)(int *))dlsym(handle, "register_cxa_atexit");
+	ATF_REQUIRE_MSG(reg != NULL, "dlsym: %s", dlerror());
+	(*reg)(&ran);
+	ATF_CHECK_EQ(ran, 0);
+
+	ATF_REQUIRE_EQ_MSG(dlclose(handle), 0, "dlclose: %s", dlerror());
+	ATF_CHECK_EQ_MSG(ran, 1, "the handler ran %d times", ran);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, dl_iterate_phdr_internal);
 	ATF_TP_ADD_TC(tp, dlclose_atexit);
+	ATF_TP_ADD_TC(tp, dlclose_cxa_atexit_arg);
 	return atf_no_error();
 }
