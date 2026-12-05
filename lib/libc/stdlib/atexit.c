@@ -177,20 +177,15 @@ __cxa_atexit(void (*func)(void *), void *arg, void *dso)
 {
 
 	/*
-	 * If this assertion fires, it is because the caller is not
-	 * properly passing &__dso_handle, which is never null, so the
-	 * caller cannot work safely in a shared object.  This is a bug
-	 * in the caller; the caller must be fixed to pass
-	 * &__dso_handle.
-	 *
-	 * If you want to register an atexit handler that is not tied
-	 * to the current shared object, then you must use atexit(3)
-	 * itself, not __cxa_atexit.
-	 *
-	 * DO NOT REMOVE THIS ASSERTION.
+	 * A null dso is the C++ ABI's own registration for atexit(3)
+	 * (section 3.3.6.3: "When the user registers exit functions
+	 * with atexit, they should be registered with NULL parameters
+	 * and DSO handles, i.e. __cxa_atexit ( f, NULL, NULL );"): the
+	 * handler is not tied to any object and runs at exit.  The
+	 * sanitizer runtimes register their atexit handlers so.  A
+	 * caller in a shared object that wants its handler run when the
+	 * object is unloaded passes &__dso_handle.
 	 */
-	_DIAGASSERT(dso != NULL);
-
 	return (__cxa_atexit_internal(func, arg, dso));
 }
 
