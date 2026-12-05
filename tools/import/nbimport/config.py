@@ -80,6 +80,24 @@
                                   file in output (bsdmk.fragment), for
                                   a library that compiles them into
                                   itself, in place of Makefiles
+
+    [meson.<name>]                a meson configuration for a NetBSD
+                                  target (vendor meson -c), from the
+                                  environment as for netbsd.cmake
+    source   = "."                the meson project, under dist
+    args     = ["-D...", ...]     meson options (no paths of the
+                                  configuring machine)
+    targets  = ["GL", ...]        meson targets to build and read
+    output   = "external/..."     where the generated files go, under
+                                  the project; with top, from the top
+                                  of the NetBSD source tree (for an
+                                  xsrc project, the tree vendor runs
+                                  from); Makefile.inc hand-written
+    top      = true
+    compiler = "gcc"              the cross compiler meson tests its
+                                  flags against: gcc (build.sh's
+                                  default) or clang
+    external = ["z"]              as vendor meson -x
 """
 
 import os
@@ -209,6 +227,55 @@ def _cmake_configs(conf, where):
     return out
 
 
+@dataclass
+class MesonConfig:
+    name: str
+    source: str
+    args: list
+    targets: list
+    output: str
+    top: bool = False
+    compiler: str = 'gcc'
+    external: list = field(default_factory=list)
+
+
+_MESON_KEYS = {'source', 'args', 'targets', 'output', 'top', 'compiler',
+               'external'}
+
+
+def _meson_configs(conf, where):
+    out = {}
+    for name, c in conf.get('meson', {}).items():
+        bad = set(c) - _MESON_KEYS
+        missing = {'source', 'args', 'targets', 'output'} - set(c)
+        if bad or missing:
+            raise ConfigError('%s: [meson.%s]: %s' % (
+                where, name, 'unknown ' + ' '.join(sorted(bad)) if bad
+                else 'no ' + ' '.join(sorted(missing))))
+        for k in ('source', 'output'):
+            v = c[k]
+            if os.path.isabs(v) or '..' in v.split('/'):
+                raise ConfigError('%s: [meson.%s]: bad %s %s'
+                                  % (where, name, k, v))
+        if c.get('compiler', 'gcc') not in ('gcc', 'clang'):
+            raise ConfigError('%s: [meson.%s]: compiler is gcc or clang'
+                              % (where, name))
+        for a in c['args']:
+            # meson's directory options are paths on the target.
+            if not a.startswith('-D') or '/home/' in a or (
+                    '=/' in a and not re.match(
+                        r'-D(prefix|[a-z]*dir)=/', a)):
+                raise ConfigError('%s: [meson.%s]: argument %s is not an '
+                                  'option or holds a path of the '
+                                  'configuring machine' % (where, name, a))
+        out[name] = MesonConfig(name, c['source'], list(c['args']),
+                                list(c['targets']), c['output'],
+                                bool(c.get('top', False)),
+                                c.get('compiler', 'gcc'),
+                                list(c.get('external', [])))
+    return out
+
+
 class Project:
 
     def __init__(self, directory):
@@ -253,6 +320,7 @@ class Project:
         allow = lic.get('allowlist')
         self.allowlist = os.path.join(self.dir, allow) if allow else None
         self.cmake = _cmake_configs(conf, self.conf_path)
+        self.meson = _meson_configs(conf, self.conf_path)
 
     @property
     def dist_dir(self):

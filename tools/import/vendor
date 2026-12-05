@@ -9,6 +9,7 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
        vendor cmake [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
        vendor meson [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
+       vendor meson -c NAME PROJECT BUILDDIR
 
 PROJECT is the directory holding import.conf (see nbimport/config.py),
 SOURCE a git checkout of upstream.  See README.
@@ -303,6 +304,152 @@ def cmake_config(args):
     return 0
 
 
+# meson's cpu_family and endianness per NetBSD MACHINE_ARCH.
+MESON_CPU = {
+    'x86_64': ('x86_64', 'little'), 'i386': ('x86', 'little'),
+    'aarch64': ('aarch64', 'little'), 'aarch64eb': ('aarch64', 'big'),
+    'earmv7hf': ('arm', 'little'), 'earmv7hfeb': ('arm', 'big'),
+    'earmv6hf': ('arm', 'little'), 'earmv5': ('arm', 'little'),
+    'powerpc': ('ppc', 'big'), 'powerpc64': ('ppc64', 'big'),
+    'riscv64': ('riscv64', 'little'), 'sparc64': ('sparc64', 'big'),
+    'mips64el': ('mips64', 'little'), 'mips64eb': ('mips64', 'big'),
+    'mipsel': ('mips', 'little'), 'mipseb': ('mips', 'big'),
+}
+
+
+def _meson_cross(path, compiler):
+    """Write a meson cross file for the NetBSD target in the
+    environment (TARGET_ENV), as netbsd.cmake reads it: build.sh's
+    cross tools, the destdir as sysroot and pkg-config's directory."""
+    env = {v: os.environ[v] for v in TARGET_ENV}
+    arch = env['NETBSD_ARCH']
+    if arch not in MESON_CPU:
+        raise SystemExit('vendor: no meson cpu family for %s' % arch)
+    family, endian = MESON_CPU[arch]
+    t = os.path.join(env['NETBSD_TOOLDIR'], 'bin', env['NETBSD_TRIPLE'])
+    root = os.path.abspath(env['NETBSD_SYSROOT'])
+    cc, cxx = ('gcc', 'g++') if compiler == 'gcc' else ('clang', 'clang++')
+
+    def q(x):
+        return "'%s'" % x.replace('\\', '\\\\').replace("'", "\\'")
+    lines = [
+        '[binaries]',
+        'c = [%s, %s]' % (q(t + '-' + cc), q('--sysroot=' + root)),
+        'cpp = [%s, %s]' % (q(t + '-' + cxx), q('--sysroot=' + root)),
+        'ar = %s' % q(t + '-ar'), 'strip = %s' % q(t + '-strip'),
+        "pkg-config = 'pkg-config'",
+        '', '[properties]',
+        'sys_root = %s' % q(root),
+        'pkg_config_libdir = [%s, %s]' % (
+            q(root + '/usr/lib/pkgconfig'),
+            q(root + '/usr/X11R7/lib/pkgconfig')),
+        '', '[host_machine]', "system = 'netbsd'",
+        'cpu_family = %s' % q(family), 'cpu = %s' % q(arch),
+        'endian = %s' % q(endian), '']
+    with open(path, 'w') as f:
+        f.write('\n'.join(lines))
+
+
+def _meson_mismatches(builddir, margs):
+    """The options of MARGS (-Dname=value) BUILDDIR was configured with
+    otherwise."""
+    with open(os.path.join(builddir, 'meson-info',
+                           'intro-buildoptions.json')) as f:
+        opts = {o['name']: o['value'] for o in json.load(f)}
+    bad = []
+    for a in margs:
+        k, _, v = a[2:].partition('=')
+        have = opts.get(k)
+        if isinstance(have, list):
+            want = [x for x in v.split(',') if x]
+        elif isinstance(have, bool):
+            want = v == 'true'
+        else:
+            want = v
+            if isinstance(have, int) and v.lstrip('-').isdigit():
+                want = int(v)
+        if have != want:
+            bad.append('%s is %r' % (k, have))
+    return bad
+
+
+def meson_config(args):
+    """vendor meson -c NAME PROJECT BUILDDIR: configure BUILDDIR with
+    the project's [meson.NAME] for the NetBSD target in the environment
+    (unless it already is, with the same options), build its targets,
+    and write the generated files to its output directory, keeping the
+    hand-written Makefile.inc and the shlib_version files."""
+    project = Project(args.builddir)
+    builddir = os.path.abspath(args.srcroot)
+    if args.config not in project.meson:
+        print('vendor: %s has no [meson.%s]' % (project.conf_path,
+                                                 args.config),
+              file=sys.stderr)
+        return 2
+    c = project.meson[args.config]
+    srcroot = project.dist_dir
+    if os.path.exists(os.path.join(builddir, 'meson-info')):
+        bad = _meson_mismatches(builddir, c.args)
+        if bad:
+            print('vendor: %s was configured differently: %s'
+                  % (builddir, '; '.join(bad)), file=sys.stderr)
+            return 1
+    else:
+        if os.path.exists(builddir) and os.listdir(builddir):
+            print('vendor: %s is neither empty nor configured' % builddir,
+                  file=sys.stderr)
+            return 1
+        need = [v for v in TARGET_ENV if not os.environ.get(v)]
+        if need:
+            print('vendor: [meson.%s] is for a NetBSD target: set %s'
+                  % (args.config, ' '.join(need)), file=sys.stderr)
+            return 2
+        cross = builddir + '.cross'
+        _meson_cross(cross, c.compiler)
+        subprocess.run(['meson', 'setup', '--cross-file', cross] + c.args
+                       + [builddir, os.path.join(srcroot, c.source)],
+                       check=True)
+    subprocess.run(['meson', 'compile', '-C', builddir] + c.targets,
+                   check=True)
+    out = os.path.join(_output_top(project.dir) if c.top else project.dir,
+                       c.output)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix='.vendor-', dir=os.path.dirname(out))
+    try:
+        a = argparse.Namespace(
+            cmd='meson', builddir=builddir, srcroot=srcroot,
+            target=c.targets, list=False, emit=tmp, host=False,
+            external=c.external)
+        if os.path.exists(os.path.join(out, 'Makefile.inc')):
+            shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
+        for d, _, names in os.walk(out) if os.path.isdir(out) else ():
+            if 'shlib_version' in names:
+                t = os.path.join(tmp, os.path.relpath(d, out))
+                os.makedirs(t, exist_ok=True)
+                shutil.copy2(os.path.join(d, 'shlib_version'), t)
+        rc = cmd_cmake(a)
+        if rc:
+            return rc
+        if os.path.exists(out):
+            shutil.rmtree(out)
+        os.rename(tmp, out)
+        tmp = None
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    print(os.path.relpath(out))
+    return 0
+
+
+def _output_top(d):
+    """Where a project's top output goes: the top of the NetBSD source
+    tree holding D, or for an xsrc project the tree vendor runs from."""
+    top = _installed_top(d)
+    if top and top[1] == '/usr/src':
+        return top[0]
+    return _tree_top(os.path.dirname(os.path.abspath(__file__)))
+
+
 def _native_dir(builddir, names):
     """BUILDDIR/.native: the host programs NAMES, as links to build.sh's
     tools (TOOLDIR/bin/nb<name>), under the names LLVM looks for."""
@@ -438,7 +585,7 @@ def _kept_text(data, builddir, srcroot):
 def cmd_cmake(args):
     """vendor cmake and vendor meson: read, then list or emit."""
     if getattr(args, 'config', None):
-        return cmake_config(args)
+        return (meson_config if args.cmd == 'meson' else cmake_config)(args)
     reader = meson if args.cmd == 'meson' else cmake
     native = getattr(args, 'native', None) or []
     kw = {}
@@ -662,14 +809,23 @@ def main():
     cm.add_argument('-t', '--target', action='append',
                     help='only this meson target and what it needs '
                     '(repeatable)')
+    cm.add_argument('-x', '--external', action='append', default=[],
+                    metavar='NAME',
+                    help='lib NAME comes from outside the build: link '
+                    '${IMPORT_LIB.NAME} (repeatable)')
     m = cm.add_mutually_exclusive_group(required=True)
     m.add_argument('-l', '--list', action='store_true',
                    help='targets, what they link with, kept and built files')
     m.add_argument('-e', '--emit', metavar='OUTDIR',
                    help='write <dir>/Makefile per target, wrappers, kept/ '
                    'and the SUBDIR Makefile')
-    cm.add_argument('builddir')
-    cm.add_argument('srcroot')
+    m.add_argument('-c', '--config', metavar='NAME',
+                   help='the project\'s [meson.NAME]: configure for the '
+                   'NetBSD target in the environment and build in '
+                   'BUILDDIR, write its output directory; the arguments '
+                   'are then PROJECT BUILDDIR')
+    cm.add_argument('builddir', help='BUILDDIR (with -c: PROJECT)')
+    cm.add_argument('srcroot', help='SRCROOT (with -c: BUILDDIR)')
     cm.set_defaults(func=cmd_cmake)
 
     args = p.parse_args()

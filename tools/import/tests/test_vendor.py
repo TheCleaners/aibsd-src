@@ -282,6 +282,52 @@ external = ["z"]
         with self.assertRaises(ConfigError):
             self.conf(CONF + base.replace('"o"', '"../o"') + 'args = []\n')
 
+    def test_meson_config(self):
+        p = self.conf(CONF + """
+[meson.target]
+source = "."
+args = ["-Dprefix=/usr/X11R7", "-Dgallium-drivers=softpipe"]
+targets = ["GL"]
+output = "external/mit/xorg/lib/mesa"
+top = true
+""")
+        c = p.meson['target']
+        self.assertEqual((c.source, c.targets, c.top, c.compiler),
+                         ('.', ['GL'], True, 'gcc'))
+        self.assertEqual(self.conf(CONF).meson, {})
+        base = '\n[meson.t]\nsource = "."\ntargets = []\noutput = "o"\n'
+        for bad in ('args = ["-Dpkg_config_path=/home/x/lib"]\n',
+                    'args = ["--cross-file=x"]\n',
+                    'args = []\ncompiler = "icc"\n',
+                    'args = []\nhost = true\n', ''):
+            with self.assertRaises(ConfigError):
+                self.conf(CONF + base + bad)
+
+    def test_meson_cross(self):
+        import importlib.machinery
+        v = importlib.machinery.SourceFileLoader('vendor', VENDOR)\
+            .load_module()
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: subprocess.run(['rm', '-rf', d]))
+        env = {'NETBSD_TOOLDIR': '/t', 'NETBSD_SYSROOT': '/r',
+               'NETBSD_TRIPLE': 'aarch64--netbsd', 'NETBSD_ARCH': 'aarch64'}
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            v._meson_cross(d + '/x', 'clang')
+        finally:
+            for k, val in old.items():
+                if val is None:
+                    os.environ.pop(k)
+                else:
+                    os.environ[k] = val
+        text = open(d + '/x').read()
+        self.assertIn("c = ['/t/bin/aarch64--netbsd-clang', '--sysroot=/r']",
+                      text)
+        self.assertIn("cpu_family = 'aarch64'", text)
+        self.assertIn("pkg_config_libdir = ['/r/usr/lib/pkgconfig', "
+                      "'/r/usr/X11R7/lib/pkgconfig']", text)
+
     def test_requires_keys(self):
         with self.assertRaises(ConfigError):
             self.conf('name = "x"\n')
