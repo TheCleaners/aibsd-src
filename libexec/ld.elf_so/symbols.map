@@ -15,7 +15,7 @@
     dlinfo;
     __dlinfo;
     dl_iterate_phdr;
-    ____dl_iterate_phdr;
+    __dl_iterate_phdr;
     _dlauxinfo;
     _rtld_tls_allocate;
     _rtld_tls_free;
