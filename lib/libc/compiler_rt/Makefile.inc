@@ -15,7 +15,6 @@ COMPILER_RT_ARCH_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/${LIBC_MACHINE_ARCH}
 .PATH: ${COMPILER_RT_ARCH_DIR}
 .PATH: ${COMPILER_RT_SRCDIR}/lib/builtins
 .PATH: ${COMPILER_RT_SRCDIR}/lib/profile
-CPPFLAGS+=	-I${COMPILER_RT_SRCDIR}/include
 
 # Complex support needs parts of libm
 #GENERIC_SRCS+=
@@ -342,7 +341,10 @@ COPTS.${src}+=	-Wno-missing-prototypes \
 		-Wno-old-style-definition \
 		-Wno-strict-prototypes \
 		-Wno-uninitialized \
-		-Wno-cast-qual \
+		-Wno-cast-qual
+.    endif
+.    if !empty(src:M*Profiling*)
+COPTS.${src}+=	-I${COMPILER_RT_SRCDIR}/include \
 		-Wno-shadow \
 		-Wno-stack-protector
 .    endif

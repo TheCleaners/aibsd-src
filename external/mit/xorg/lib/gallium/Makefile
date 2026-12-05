@@ -17,6 +17,13 @@ LIB=		gallium_dri
 DRIDIR=		${X11USRLIBDIR}/modules/dri
 DRIDEBUGDIR=	${DEBUGDIR}${X11USRLIBDIR}/modules/dri
 
+.if ${MKLLVMRT} != "no"
+# These LLVM 13 build files cannot build the LLVM 23 sources now under
+# dist/; generated ones replace them (T1 steps 2 to 4 of the LLVM 23
+# plan).  Until then the branch builds without LLVM: -c gcc, and
+# MKLLVM=no MKLLVMRT=no MKLIBCXX=no (X11 builds turn MKLLVMRT on).
+.error ${.PARSEDIR}: LLVM 13 build files; set MKLLVM=no MKLLVMRT=no MKLIBCXX=no
+.endif
 LLVM_INCLUDE_OBJDIR!=	cd ${NETBSDSRCDIR}/external/apache2/llvm/include && ${PRINTOBJDIR}
 
 CWARNFLAGS.clang += -Wno-atomic-alignment -Wno-unknown-warning-option -Wno-implicit-int-float-conversion -Wno-c99-designator

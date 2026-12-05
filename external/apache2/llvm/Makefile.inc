@@ -5,6 +5,12 @@ LLVM_TOPLEVEL_MK=
 
 .include <bsd.own.mk>
 
+# These LLVM 13 build files cannot build the LLVM 23 sources now under
+# dist/; generated ones replace them (T1 steps 2 to 4 of the LLVM 23
+# plan).  Until then the branch builds without LLVM: -c gcc, and
+# MKLLVM=no MKLLVMRT=no MKLIBCXX=no (X11 builds turn MKLLVMRT on).
+.error ${.PARSEDIR}: LLVM 13 build files; set MKLLVM=no MKLLVMRT=no MKLIBCXX=no
+
 COMMON_REVISION=	249b40b558955afe5ac2b549edcf2d7f859c8cc9
 CLANG_REVISION=		${COMMON_REVISION}
 LLVM_REVISION=		${COMMON_REVISION}
