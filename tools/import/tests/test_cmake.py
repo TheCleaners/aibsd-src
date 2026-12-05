@@ -1,0 +1,266 @@
+"""Tests for the CMake reader and the BSD make emitter, on a small CMake
+project configured and built in a temporary directory.
+
+    python3 -m unittest discover -s tools/import/tests
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from nbimport import bsdmk, cmake                     # noqa: E402
+from nbimport.desc import Rule, Source, Target         # noqa: E402
+
+# The project sits in up/proj, so sources are read relative to the
+# project's top while the source root is up/.
+FILES = {
+    'proj/CMakeLists.txt': '''
+cmake_minimum_required(VERSION 3.20)
+project(proj C CXX)
+configure_file(conf.h.in ${CMAKE_BINARY_DIR}/inc/conf.h)
+configure_file(pub/pub.h ${CMAKE_BINARY_DIR}/inc/pub.h COPYONLY)
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/inc/table.h
+  COMMAND gen ${CMAKE_SOURCE_DIR}/table.def -o table.h -d table.h.d
+  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/inc
+  DEPENDS gen ${CMAKE_SOURCE_DIR}/table.def
+  DEPFILE ${CMAKE_BINARY_DIR}/inc/table.h.d)
+add_custom_target(table DEPENDS ${CMAKE_BINARY_DIR}/inc/table.h)
+
+add_executable(gen gen/gen.c)
+
+add_library(objs OBJECT o/x.c)
+target_compile_definitions(objs PRIVATE OBJS_ONLY)
+set_target_properties(objs PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_library(a_static STATIC a/one.c a/two.c b/two.c $<TARGET_OBJECTS:objs>)
+add_library(a_shared SHARED a/one.c a/two.c b/two.c $<TARGET_OBJECTS:objs>)
+foreach(t a_static a_shared)
+  target_include_directories(${t} PRIVATE ${CMAKE_BINARY_DIR}/inc)
+  target_compile_definitions(${t} PRIVATE A_LIB)
+  set_target_properties(${t} PROPERTIES OUTPUT_NAME a)
+  add_dependencies(${t} table)
+endforeach()
+set_target_properties(a_shared PROPERTIES VERSION 3.1 SOVERSION 3)
+set_source_files_properties(a/one.c PROPERTIES COMPILE_OPTIONS -DONE_ONLY)
+
+add_executable(prog main.cc)
+target_link_libraries(prog a_static m)
+''',
+    'proj/conf.h.in': '#define CONF 1\n',
+    'proj/pub/pub.h': '#define PUB 1\n',
+    'proj/table.def': 'seven\n',
+    'proj/gen/gen.c': r'''#include <stdio.h>
+int main(int argc, char **argv) {
+    FILE *in = fopen(argv[1], "r"), *out = fopen(argv[3], "w"),
+         *dep = fopen(argv[5], "w");
+    char w[64];
+    if (!in || !out || !dep || fscanf(in, "%63s", w) != 1) return 1;
+    fprintf(out, "#define TABLE \"%s\"\n", w);
+    fprintf(dep, "%s: %s\n", argv[3], argv[1]);
+    return 0;
+}
+''',
+    'proj/o/x.c': 'int x(void) { return 1; }\n',
+    'proj/a/one.c': '#include "conf.h"\n#include "pub.h"\n'
+                    'int one(void) { return CONF + PUB; }\n',
+    'proj/a/two.c': '#include "table.h"\n'
+                    'const char *two(void) { return TABLE; }\n',
+    'proj/b/two.c': 'int two_b(void) { return 2; }\n',
+    'proj/main.cc': 'extern "C" int one(void);\n'
+                    'int main() { return one() - 2; }\n',
+}
+
+
+def tools():
+    return all(shutil.which(t) for t in ('cmake', 'ninja', 'cc', 'c++'))
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        f.write(data)
+
+
+@unittest.skipUnless(tools(), 'needs cmake, ninja, cc, c++')
+class CMakeTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.src = os.path.join(cls.tmp, 'up')
+        cls.build = os.path.join(cls.tmp, 'build')
+        for name, data in FILES.items():
+            write(os.path.join(cls.src, name), data)
+        cmake.query_dir(cls.build)
+        run = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   check=True)
+        subprocess.run(['cmake', '-G', 'Ninja', '-S',
+                        os.path.join(cls.src, 'proj'), '-B', cls.build,
+                        '-DCMAKE_BUILD_TYPE=Release'], **run)
+        subprocess.run(['ninja', '-C', cls.build], **run)
+        cls.ts = cmake.read(cls.build, cls.src)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_targets(self):
+        self.assertEqual(sorted(self.ts), ['gen', 'liba', 'prog'])
+
+    def test_static_shared_merged(self):
+        a = self.ts['liba']
+        self.assertTrue(a.static and a.shared)
+        self.assertEqual((a.shlib_major, a.shlib_minor), ('3', '1'))
+        self.assertEqual(sorted(a.cmake_targets), ['a_shared', 'a_static'])
+        self.assertNotIn('-fPIC', a.langflags['C'])
+
+    def test_object_library_and_groups(self):
+        a = self.ts['liba']
+        x = [s for s in a.sources if s.path == 'proj/o/x.c'][0]
+        self.assertEqual(x.owner, 'objs')
+        self.assertNotEqual(x.group, 'C')       # flags of its own set
+        self.assertIn('-DOBJS_ONLY', a.langflags[x.group])
+        self.assertIn('-DA_LIB', a.langflags['C'])
+
+    def test_per_source_flags(self):
+        one = [s for s in self.ts['liba'].sources
+               if s.path == 'proj/a/one.c'][0]
+        self.assertEqual(one.flags, ['-DONE_ONLY'])
+
+    def test_link_order(self):
+        self.assertEqual([s.path for s in self.ts['liba'].sources],
+                         ['proj/a/one.c', 'proj/a/two.c', 'proj/b/two.c',
+                          'proj/o/x.c'])
+
+    def test_kept_copied_built(self):
+        a = self.ts['liba']
+        self.assertEqual(a.kept, ['inc/conf.h', 'inc/pub.h'])
+        self.assertEqual(a.built, ['inc/table.h'])
+        self.assertIn('-I@O/inc', a.langflags['C'])
+        self.assertIn('-I@K/inc', a.langflags['C'])
+
+    def test_rule(self):
+        r = self.ts['liba'].rules[0]
+        self.assertEqual(r.tool, 'gen')
+        self.assertEqual(r.cwd, 'inc')
+        self.assertEqual(r.args, ['@S/proj/table.def', '-o', 'table.h'])
+        self.assertEqual(r.inputs, ['@S/proj/table.def'])
+
+    def test_links(self):
+        p = self.ts['prog']
+        self.assertEqual(p.libs, ['a'])
+        self.assertEqual(p.syslibs, ['m'])
+        self.assertEqual(p.linklang, 'CXX')
+
+    def test_targets_closure(self):
+        ts = cmake.read(self.build, self.src, targets=['prog'])
+        self.assertEqual(sorted(ts), ['gen', 'liba', 'prog'])
+        ts = cmake.read(self.build, self.src, targets=['gen'])
+        self.assertEqual(sorted(ts), ['gen'])
+
+    def test_makefile(self):
+        a = self.ts['liba']
+        mk = bsdmk.makefile(a, 'test', self.src)
+        self.assertIn('LIB=\t\ta\n', mk)
+        self.assertIn('SHLIB_MAJOR=\t3\n', mk)
+        self.assertIn('LIBKEEPORDER=\tyes\n', mk)
+        self.assertIn('SRCS+=\t\tb_two.c\n', mk)
+        self.assertIn('CPPFLAGS.b_two.c+=\t-I${IMPORT_SRCDIR}\n', mk)
+        self.assertIn('COPTS.one.c+=\t', mk)
+        self.assertIn('CPPFLAGS.one.c+=\t-DONE_ONLY\n', mk)
+        self.assertIn('inc/table.h: ${IMPORT_SRCDIR}/proj/table.def '
+                      '${IMPORT_TOOL.gen}\n', mk)
+        self.assertIn('\tcd ${.OBJDIR}/inc && ${IMPORT_TOOL.gen} '
+                      '${IMPORT_SRCDIR}/proj/table.def -o table.h\n', mk)
+        self.assertIn('DPSRCS+=\tinc/table.h\n', mk)
+        self.assertEqual(bsdmk.wrappers(a, 'test')['b_two.c'].splitlines()[-1],
+                         '#include "proj/b/two.c"')
+        self.assertIn('HOSTPROG=\tprog\n',
+                      bsdmk.makefile(self.ts['prog'], 'test', self.src,
+                                     host=True))
+
+    def test_subdirs(self):
+        self.assertEqual(bsdmk.subdirs(self.ts),
+                         'SUBDIR=\tgen .WAIT liba .WAIT prog')
+
+
+class EmitterTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def tree(self, *paths):
+        for p in paths:
+            write(os.path.join(self.tmp, p), '')
+
+    def lib(self, *paths):
+        t = Target('lib', 'x')
+        for p in paths:
+            s = Source(p, os.path.basename(p))
+            s.lang = s.group = 'C'
+            t.sources.append(s)
+        return t
+
+    def test_shadowing_orders_directories(self):
+        # generic floatdidf.c is shadowed by x86_64's; i386's .S files
+        # must not be found for generic .c sources.
+        self.tree('b/floatdidf.c', 'b/ashldi3.c', 'b/x86_64/floatdidf.c',
+                  'b/i386/ashldi3.S', 'b/i386/fp_mode.c')
+        t = self.lib('b/ashldi3.c', 'b/x86_64/floatdidf.c',
+                     'b/i386/fp_mode.c')
+        order = bsdmk.search_paths(t, self.tmp)
+        self.assertEqual(list(order), ['.c'])
+        self.assertLess(order['.c'].index('b/x86_64'), order['.c'].index('b'))
+
+    def test_earlier_suffix_refused(self):
+        self.tree('d/foo.S', 'd/foo.c')
+        t = self.lib('d/foo.c')
+        t.sources.append(Source('d/bar.S', 'bar.S', lang='ASM', group='ASM'))
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.search_paths(t, self.tmp)
+
+    def test_no_order(self):
+        self.tree('p/a.c', 'p/b.c', 'q/a.c', 'q/b.c')
+        t = self.lib('p/a.c', 'q/b.c')
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.search_paths(t, self.tmp)
+
+    def test_subdirs_cycle_and_missing(self):
+        a, b = Target('lib', 'a'), Target('lib', 'b')
+        a.libs, b.libs = ['b'], ['a']
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.subdirs({'liba': a, 'libb': b})
+        b.libs = ['c']
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.subdirs({'liba': a, 'libb': b})
+
+    def test_built_without_rule(self):
+        t = self.lib()
+        t.built = ['inc/t.h']
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.makefile(t, 'test', self.tmp)
+        t.rules = [Rule(['inc/t.h'], 'gen', 'inc', [], [])]
+        bsdmk.makefile(t, 'test', self.tmp)
+
+
+class LinkOrderTest(unittest.TestCase):
+
+    def test_last_occurrence(self):
+        # llvm-tblgen links Support, TableGen, Support: TableGen needs
+        # Support after it.
+        f = cmake._extra
+        self.assertEqual(f(['-a', '-b'], ['-a', '-x', '-b']), ['-x'])
+        self.assertIsNone(f(['-a', '-b'], ['-a']))
+
+
+if __name__ == '__main__':
+    unittest.main()

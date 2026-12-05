@@ -111,6 +111,36 @@ the files.<driver> part and srcs.mk, -b the build files read with their
 licenses, -g the GPL-only sources and their GPL-free fallbacks.  The reader needs GNU make and a C compiler (for the Kconfig
 headers).
 
+CMake projects (LLVM) are read by nbimport/cmake.py from a build tree
+configured with the Ninja generator and CMake's file API, and built;
+nbimport/bsdmk.py writes one <bsd.lib.mk> or <bsd.prog.mk> Makefile
+per library and program (<bsd.hostlib.mk>, <bsd.hostprog.mk> for host
+tools):
+
+	python3 -c 'from nbimport import cmake; cmake.query_dir("B")'
+	cmake -G Ninja -S $SRC/runtimes -B B -DCMAKE_TOOLCHAIN_FILE=... \
+	    -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON ...
+	ninja -C B
+	tools/import/vendor cmake -l B $SRC
+	tools/import/vendor cmake [-H] [-t TARGET] -e OUTDIR B $SRC
+
+Record the cmake command line with the import: the files the configure
+step writes and the build reads (config.h, __config_site) are kept,
+under OUTDIR/kept/.  The reader takes what the build actually did from
+ninja's graph and logs: the link order, files copied into the build
+tree (mapped back to their source directories), files made by build-
+time commands (tblgen output; each Makefile makes the ones it reads,
+running ${IMPORT_TOOL.<program>}), and the inputs of those commands.
+A static and a shared CMake target of one library become one Makefile.
+OUTDIR's Makefile.inc is written by hand: it sets IMPORT_SRCDIR (the
+upstream tree), IMPORT_KEPTDIR and IMPORT_TOOL.<program>.  The reader
+was checked on LLVM 23's libunwind, libc++abi, libc++, compiler-rt
+builtins and llvm-tblgen: built through the generated Makefiles, they
+have the objects, symbols, link order and code of CMake's build (the
+target libraries with MKPIE=no, since NetBSD builds static libraries
+PIE; the host libraries apart from the large-file calls NetBSD's host
+flags select).
+
 Tests
 -----
 

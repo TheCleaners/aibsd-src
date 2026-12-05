@@ -32,6 +32,34 @@ description does not depend on where the tree is checked out.
       fallback  project-relative path of a GPL-free file a build
                 without GPL code uses in its place
 
+    For a 'lib' or 'prog' (the CMake reader):
+      langflags {set: flags}: named flag sets, the whole compile
+                group, -D and -I included; per language the usual set
+                is named after it (C, CXX, ASM), others C_2, ...; -I paths are source-root
+                relative, or @K/<dir> for kept configured files
+      libs      libraries of the same build it links with, by name
+      syslibs   system libraries (-l<name>)
+      ldflags   other link flags
+      linklang  the language whose driver links it (C, CXX)
+      static, shared, shlib_major, shlib_minor
+      kept      build-tree files kept with the import (configured)
+      built     build-tree files a build-time command makes
+      rules     [Rule]: the commands that make them
+      cmake_targets  the CMake targets it came from
+
+    For a 'lib' or 'prog', Source.lang is the source's language,
+    Source.group its flag set, Source.flags (a list) flags it has
+    beyond those, Source.owner the CMake target (an object library,
+    perhaps) that compiles it; sources are in link order.
+
+    Rule        a build-time command (the CMake reader)
+      outputs   build-tree paths it makes
+      tool      the program it runs: a 'prog' target of the same build
+      cwd       build-tree directory it runs in
+      args      its arguments; @S/<path> is in the source tree,
+                @B/<path> in the build tree, others as they are
+      inputs    @S/ and @B/ paths it reads (from the build's deps log)
+
     BuildFile   path, license, cls, as for Source
 
 A source is renamed when name differs from its path's basename; the
@@ -48,6 +76,9 @@ class Source:
     flags: str = ''
     license: str = '-'
     cls: str = 'unknown'
+    lang: str = ''
+    group: str = ''
+    owner: str = ''
     skip: str = ''
     missing: bool = False
     replacement: str = ''
@@ -61,6 +92,15 @@ class Source:
     @property
     def permissive(self):
         return self.cls == 'permissive'
+
+
+@dataclass
+class Rule:
+    outputs: list
+    tool: str
+    cwd: str
+    args: list
+    inputs: list = field(default_factory=list)
 
 
 @dataclass
@@ -78,3 +118,17 @@ class Target:
     sources: list = field(default_factory=list)
     cflags: list = field(default_factory=list)
     buildfiles: list = field(default_factory=list)
+    # Libraries and programs (the CMake reader):
+    langflags: dict = field(default_factory=dict)
+    libs: list = field(default_factory=list)
+    syslibs: list = field(default_factory=list)
+    ldflags: list = field(default_factory=list)
+    linklang: str = ''
+    static: bool = False
+    shared: bool = False
+    shlib_major: str = ''
+    shlib_minor: str = ''
+    kept: list = field(default_factory=list)
+    built: list = field(default_factory=list)
+    rules: list = field(default_factory=list)
+    cmake_targets: list = field(default_factory=list)
