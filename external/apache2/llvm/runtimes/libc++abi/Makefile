@@ -73,7 +73,6 @@ COPTS.cxa_thread_atexit.cpp+=	${UPSTREAM_CXX_COPTS}
 
 LDADD+=		-lpthread
 LDADD+=		-lc
-LDADD+=		-lgcc_s
 LDFLAGS+=	-Wl,-z,defs -nostdlib++
 
 .include <bsd.lib.mk>

@@ -248,7 +248,6 @@ LDADD+=		-L${.OBJDIR}/../libc++abi -lc++abi
 DPADD+=		${.OBJDIR}/../libc++abi/libc++abi.so
 LDADD+=		-lpthread
 LDADD+=		-lc
-LDADD+=		-lgcc_s
 LDFLAGS+=	-Wl,-z,defs -nostdlib++
 
 .include <bsd.lib.mk>

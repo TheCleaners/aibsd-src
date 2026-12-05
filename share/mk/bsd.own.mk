@@ -250,8 +250,11 @@ HAVE_LIBGCC?=	yes
 .endif
 
 
-# Should libgcc have unwinding code?
-.if ${HAVE_LLVM:Uno} == "yes" || ${MACHINE_ARCH:Mearm*}
+# Should libgcc have unwinding code?  Not where libc carries the
+# unwinder for both compilers: LLVM's libunwind on x86_64 and i386,
+# which clang's driver expects there (it links no libgcc).
+.if ${HAVE_LLVM:Uno} == "yes" || ${MACHINE_ARCH:Mearm*} || \
+    ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 HAVE_LIBGCC_EH?=	no
 .else
 HAVE_LIBGCC_EH?=	yes

@@ -80,6 +80,17 @@ libgcc.map:	${LIBGCC_S_OBJS} ${G_SHLIB_MKMAP} ${G_SHLIB_MAPFILES}
 			    -e 's/^%\(if\|else\|elif\|endif\|define\)/#\1/' | \
 	  		${CC} ${G_LIBGCC2_CFLAGS} ${G_INCLUDES} -E -xassembler-with-cpp -; \
 	} | ${TOOL_AWK} -f ${G_SHLIB_MKMAP} > ${.TARGET}.tmp
+.if ${HAVE_LIBGCC_EH} == "no"
+	# Without the unwinder (libc carries it), GCC_3.3 and GCC_3.3.1
+	# would hold no symbol and vanish; programs and libstdc++ built
+	# against the unwinder in libgcc_s need them (their references,
+	# _Unwind_Resume@GCC_3.0 and the rest, then bind to libc's).
+	${TOOL_AWK} '/^GCC_3\.4 \{/ { print "GCC_3.3 {\n} GCC_3.0;"; \
+	    print "GCC_3.3.1 {\n} GCC_3.3;"; fix = 1 } \
+	    fix && /^\} GCC_3\.0;/ { print "} GCC_3.3.1;"; fix = 0; next } \
+	    { print }' ${.TARGET}.tmp > ${.TARGET}.tmp2
+	mv ${.TARGET}.tmp2 ${.TARGET}.tmp
+.endif
 	mv ${.TARGET}.tmp ${.TARGET} 
 
 .else
