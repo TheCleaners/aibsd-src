@@ -29,7 +29,7 @@
 .\"
 .\"     from: @(#)alloca.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd October 24, 2012
+.Dd December 5, 2026
 .Dt ALLOCA 3
 .Os
 .Sh NAME
@@ -85,6 +85,16 @@ machine dependent implementation of
 .Fn alloca
 in libc, its use is discouraged and in most cases it will not work.
 Using this implementation will produce linker warnings.
+For
+.Xr gcc 1
+and
+.Xr clang 1 ,
+.In stdlib.h
+defines
+.Fn alloca
+as their built-in in every language mode, including the strict ones such as
+.Fl std=c11 ,
+where they would not take the bare name as the built-in.
 .It
 The
 .Fn alloca

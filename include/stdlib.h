@@ -286,11 +286,19 @@ int	 getsubopt(char **, char * const *, char **);
  * Implementation-defined extensions
  */
 #if defined(_NETBSD_SOURCE)
-#if defined(__PCC__) && !defined(__GNUC__)
-#define alloca(size) __builtin_alloca(size)
+/*
+ * alloca must be the compiler's: a function cannot allocate in its
+ * caller's frame.  GCC and clang take the bare name as the built-in only
+ * in their GNU language modes, so name it in strict ones (-std=c11) too.
+ * Spelt as GNU code spells its own (#define alloca __builtin_alloca), so
+ * such a definition after this one is identical, not a redefinition.
+ */
+#if defined(__PCC__) || defined(__GNUC__)
+#undef alloca
+#define alloca __builtin_alloca
 #else
 void	*alloca(size_t);
-#endif /* __GNUC__ */
+#endif
 
 uint32_t arc4random(void);
 void	 arc4random_stir(void);
