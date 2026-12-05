@@ -955,6 +955,9 @@
 ./usr/lib/libzpool.so				base-zfs-shlib		compatfile,zfs
 ./usr/lib/libzpool.so.0				base-zfs-shlib		compatfile,zfs
 ./usr/lib/libzpool.so.0.0			base-zfs-shlib		compatfile,zfs
+./usr/lib/libzstd.so				base-sys-shlib		compatfile
+./usr/lib/libzstd.so.1				base-sys-shlib		compatfile
+./usr/lib/libzstd.so.1.0			base-sys-shlib		compatfile
 ./usr/lib/lua/5.1/gpio.so                    	base-obsolete		obsolete
 ./usr/lib/lua/5.1/sqlite.so                    	base-obsolete		obsolete
 ./usr/lib/lua/5.1/syslog.so                    	base-obsolete		obsolete
