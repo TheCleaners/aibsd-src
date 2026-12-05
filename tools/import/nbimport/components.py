@@ -13,7 +13,10 @@ build switch, an MK variable, owning coarse parts of a project:
                                   entries carry its keyword (drm_amdgpu)
     follow  = ["MKAMDGPUFIRMWARE"]  MK switches that default to "no"
                                   when it is off (set explicitly, they
-                                  stay as set)
+                                  stay as set) -- except where the
+                                  standard kernel (KERNELS) compiles in
+                                  one of its modules' drivers, which
+                                  still needs them
     default = true                on when nothing selects (the default)
 
 The generated bsd.components.mk holds the components, their transitive
@@ -34,6 +37,12 @@ FIELDS = {'description', 'needs', 'presets', 'modules', 'follow', 'default'}
 OUTPUT = 'share/mk/bsd.components.mk'
 PRESETS = 'tools/import/presets.toml'
 SETLISTS = ('distrib/sets/lists/modules', 'distrib/sets/lists/debug')
+# The standard kernel of each MACHINE_ARCH that has kernel modules a
+# component owns: a driver compiled into it still needs its firmware
+# when its module is off.  (MACHINE_ARCH, configuration.)
+KERNELS = (('x86_64', 'sys/arch/amd64/conf/GENERIC'),
+           ('i386', 'sys/arch/i386/conf/GENERIC'),
+           ('aarch64', 'sys/arch/evbarm/conf/GENERIC64'))
 
 
 class ComponentError(Exception):
@@ -62,6 +71,7 @@ class Component:
         self.default = bool(conf.get('default', True))
         self.allneeds = []          # transitive, filled by close()
         self.neededby = []
+        self.inkernel = []          # MACHINE_ARCHes, by in_kernels()
 
     @property
     def keyword(self):
@@ -107,7 +117,24 @@ def load(root, files=None):
                 raise ComponentError('%s: %s follows %s, a component: say '
                                      'needs instead' % (c.source, c.name, v))
     close(comps)
+    in_kernels(root, comps)
     return comps, presets
+
+
+def in_kernels(root, comps):
+    """Note, for each component with switches following it, the
+    MACHINE_ARCHes whose standard kernel compiles in one of its modules'
+    drivers (a `driver* at' line): there its switches do not follow it,
+    since the kernel needs what they install (a driver's firmware)."""
+    for c in comps.values():
+        if not c.follow:
+            continue
+        pat = re.compile(r'^\s*(%s)\*?\s+at\s' % '|'.join(
+            re.escape(m) for m in c.modules))
+        for arch, conf in KERNELS:
+            with open(os.path.join(root, conf)) as f:
+                if any(pat.match(line) for line in f):
+                    c.inkernel.append(arch)
 
 
 def close(comps):
@@ -161,7 +188,8 @@ def makefile(comps, presets):
                 '_COMPONENT_DEFAULT.%s=\t%s' % (n, 'yes' if c.default
                                                  else 'no')]
         for var, val in (('NEEDS', c.allneeds), ('NEEDEDBY', c.neededby),
-                         ('FOLLOW', c.follow)):
+                         ('FOLLOW', c.follow),
+                         ('INKERNEL', c.inkernel)):
             if val:
                 out.append('_COMPONENT_%s.%s=\t%s' % (var, n, ' '.join(val)))
     return '\n'.join(out) + '\n'

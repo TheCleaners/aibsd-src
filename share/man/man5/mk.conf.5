@@ -912,8 +912,13 @@ When it is
 .Sy MKAMDGPUFIRMWARE
 defaults to
 .Dq no
-too; a kernel with the driver compiled in still needs the
-firmware, so set that explicitly.
+too, except on platforms whose standard kernel
+.Pq Sy GENERIC , Sy GENERIC64
+compiles the driver in.
+A kernel of another configuration with the driver compiled in still
+needs the firmware: set
+.Sy MKAMDGPUFIRMWARE
+explicitly.
 .DFLT
 .Dq yes
 .
@@ -958,8 +963,13 @@ When it is
 .Sy MKNOUVEAUFIRMWARE
 defaults to
 .Dq no
-too; a kernel with the driver compiled in still needs the
-firmware, so set that explicitly.
+too, except on platforms whose standard kernel
+.Pq Sy GENERIC , Sy GENERIC64
+compiles the driver in.
+A kernel of another configuration with the driver compiled in still
+needs the firmware: set
+.Sy MKNOUVEAUFIRMWARE
+explicitly.
 .DFLT
 .Dq yes
 .
@@ -977,8 +987,13 @@ When it is
 .Sy MKRADEONFIRMWARE
 defaults to
 .Dq no
-too; a kernel with the driver compiled in still needs the
-firmware, so set that explicitly.
+too, except on platforms whose standard kernel
+.Pq Sy GENERIC , Sy GENERIC64
+compiles the driver in.
+A kernel of another configuration with the driver compiled in still
+needs the firmware: set
+.Sy MKRADEONFIRMWARE
+explicitly.
 .DFLT
 .Dq yes
 .
@@ -2557,6 +2572,9 @@ is the current architecture (as per
 .
 .It Sy PRESET
 Lighter systems than the default, which has every component.
+An empty
+.Sy PRESET
+is the same as none.
 Components are the
 .Sy MK
 variables that switch parts of imported projects (such as

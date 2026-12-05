@@ -1433,11 +1433,15 @@ MKWLAN.m68000?=		no
 # Components: switches for parts of imported projects, from the
 # generated bsd.components.mk (tools/import/vendor components).  Each
 # is set explicitly (mk.conf, -V, command line), else by PRESET (on if
-# one of its presets is listed), else by its default.  Then the
+# one of its presets is listed; an empty PRESET is none), else by its
+# default, which is the same on every architecture (where a component's
+# parts build at all is up to their Makefiles).  Then the
 # closure: a component that needs one set explicitly to "no" is off
 # with it (an error if itself set explicitly to "yes"), and what an
 # enabled component needs is on.  A component's _COMPONENT_FOLLOW
-# switches default to "no" when it is off.  `make -f
+# switches default to "no" when it is off, unless the standard kernel
+# of this MACHINE_ARCH compiles in one of its drivers
+# (_COMPONENT_INKERNEL), which needs them (its firmware).  `make -f
 # distrib/sets/mkvars.mk components' lists them and why.
 #
 .include <bsd.components.mk>
@@ -1453,7 +1457,7 @@ _PRESET_COMPONENTS:=	${PRESET:@_p@${_PRESET.${_p}}@}
 .if defined(${_c})
 _COMPONENTS_EXPLICIT+=	${_c}
 _COMPONENT_WHY.${_c}=	set
-.elif defined(PRESET)
+.elif !empty(PRESET)
 ${_c}=	${"${_PRESET_COMPONENTS:M${_c}}":?yes:no}
 _COMPONENT_WHY.${_c}=	PRESET=${PRESET}
 .else
@@ -1489,7 +1493,7 @@ _COMPONENT_WHY.${_n}=	needed by ${_c}
 .endfor
 
 .for _c in ${_COMPONENTS}
-.if ${${_c}} == "no"
+.if ${${_c}} == "no" && empty(_COMPONENT_INKERNEL.${_c}:M${MACHINE_ARCH})
 .for _v in ${_COMPONENT_FOLLOW.${_c}}
 ${_v}?=	no
 .endfor

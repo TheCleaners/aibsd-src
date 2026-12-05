@@ -61,6 +61,9 @@ class Tree:
         write(self.root, components.PRESETS, PRESETS)
         write(self.root, 'p/import.conf', 'name = "p"\n')
         write(self.root, 'p/components.toml', comps)
+        for arch, conf in components.KERNELS:
+            write(self.root, conf, 'drv*\tat pci?\n' if arch == 'i386'
+                  else '#drv*\tat pci?\n')
         for d in components.SETLISTS:
             os.makedirs(os.path.join(self.root, d))
         write(self.root, 'distrib/sets/lists/modules/mi', lists or (
@@ -100,6 +103,7 @@ class ComponentsTest(unittest.TestCase):
         self.assertIn('_COMPONENT_NEEDEDBY.MKCORE=\tMKDRV MKTOOL\n', mk)
         self.assertIn('_COMPONENT_FOLLOW.MKDRV=\tMKDRVFIRMWARE\n', mk)
         self.assertIn('_COMPONENT_DEFAULT.MKTOOL=\tno\n', mk)
+        self.assertIn('_COMPONENT_INKERNEL.MKDRV=\ti386\n', mk)
 
     def test_setlists(self):
         t = self.tree()
@@ -134,19 +138,25 @@ class ComponentsTest(unittest.TestCase):
 
 
 def bmake():
-    for m in ('bmake', 'nbmake'):
-        if shutil.which(m):
+    """A BSD make: $BMAKE, bmake or nbmake on the path, or the nbmake of
+    the tools directory $TOOLDIR."""
+    for m in (os.environ.get('BMAKE'), 'bmake', 'nbmake',
+              os.path.join(os.environ.get('TOOLDIR', '/nonexistent'),
+                           'bin', 'nbmake')):
+        if m and shutil.which(m):
             return m
     return None
 
 
-@unittest.skipUnless(bmake(), 'needs a BSD make')
 class ClosureTest(unittest.TestCase):
     """The closure in the tree's <bsd.own.mk>, on this test's
     components (bsd.components.mk found first on the path)."""
 
     @classmethod
     def setUpClass(cls):
+        if not bmake():
+            raise RuntimeError('the closure tests need a BSD make: put '
+                               'one on the path, or set BMAKE or TOOLDIR')
         cls.tree = Tree()
         comps, presets = cls.tree.load()
         cls.mkdir = os.path.join(cls.tree.root, 'mk')
@@ -190,6 +200,12 @@ class ClosureTest(unittest.TestCase):
         out = self.run_make('MKCORE=no')
         self.assertEqual((out['MKDRV'], out['MKDRVFIRMWARE']), ('no', 'no'))
 
+    def test_follow_kept_for_kernel(self):
+        out = self.run_make('MKDRV=no', 'MACHINE_ARCH=i386')
+        self.assertEqual(out['MKDRVFIRMWARE'], '-')
+        out = self.run_make('MKDRV=no', 'MACHINE_ARCH=x86_64')
+        self.assertEqual(out['MKDRVFIRMWARE'], 'no')
+
     def test_follow_explicit_stays(self):
         out = self.run_make('MKDRV=no', 'MKDRVFIRMWARE=yes')
         self.assertEqual(out['MKDRVFIRMWARE'], 'yes')
@@ -197,6 +213,9 @@ class ClosureTest(unittest.TestCase):
     def test_conflict(self):
         err = self.run_make('MKCORE=no', 'MKDRV=yes')
         self.assertIn('MKDRV=yes needs MKCORE, which is set to no', err)
+
+    def test_empty_preset(self):
+        self.assertEqual(self.run_make('PRESET='), self.run_make())
 
     def test_unknown_preset(self):
         self.assertIn('no preset bogus', self.run_make('PRESET=bogus'))

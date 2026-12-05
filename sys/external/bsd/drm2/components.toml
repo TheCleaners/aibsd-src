@@ -1,8 +1,10 @@
 # Components of Linux DRM: build switches for its kernel modules and the
 # firmware they load.  See tools/import/nbimport/components.py; after a
-# change, run tools/import/vendor components.  Kernels that have a
-# driver compiled in (radeon, nouveau in amd64 GENERIC) still want its
-# firmware: set its MK*FIRMWARE explicitly when the component is off.
+# change, run tools/import/vendor components.  A driver's firmware
+# follows it, except where the standard kernel compiles the driver in
+# (radeon, nouveau in amd64 GENERIC; the generator reads the kernel
+# configurations); other kernels with a driver compiled in want its
+# MK*FIRMWARE set explicitly when the component is off.
 
 [MKDRM]
 description = "the DRM core modules (drmkms and its helpers) and vgem"

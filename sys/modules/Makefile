@@ -363,11 +363,11 @@ SUBDIR+=	viac7temp
     ${MACHINE_ARCH} == "x86_64" || \
     ${MACHINE_CPU} == "aarch64"
 # DRM: the components in sys/external/bsd/drm2/components.toml.
-.if ${MKDRM} != "no"
-.if ${MKDRM_AMDGPU} != "no"
+.if ${MKDRM:Uyes} != "no"
+.if ${MKDRM_AMDGPU:Uyes} != "no"
 SUBDIR+=	amdgpu
 .endif
-.if ${MKDRM_GPL} != "no"
+.if ${MKDRM_GPL:Uyes} != "no"
 SUBDIR+=	astdrm		# GPL only (ast_dp.c, ast_dp501.c)
 SUBDIR+=	bochsdrm	# GPL only
 SUBDIR+=	virtiogpu	# GPL only (virtgpu_vram.c)
@@ -379,10 +379,10 @@ SUBDIR+=	drmkms_pci
 SUBDIR+=	vgem
 SUBDIR+=	drmkms_display
 SUBDIR+=	drmkms_sched
-.if ${MKDRM_NOUVEAU} != "no"
+.if ${MKDRM_NOUVEAU:Uyes} != "no"
 SUBDIR+=	nouveau
 .endif
-.if ${MKDRM_RADEON} != "no"
+.if ${MKDRM_RADEON:Uyes} != "no"
 SUBDIR+=	radeon
 .endif
 SUBDIR+=	drmkms_ttm
