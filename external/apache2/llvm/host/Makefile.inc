@@ -43,6 +43,9 @@ LLVM_HOST_NATIVE!=	case "$$(${HOST_CC} -dumpmachine)" in \
 	(riscv*) echo RISCV;; \
 	(m68k*) echo M68k;; \
 	(loongarch*) echo LoongArch;; \
-	(*) echo X86;; \
+	(*) echo unknown;; \
 	esac
+.if ${LLVM_HOST_NATIVE} == "unknown"
+.error LLVM has no target for this build host (as CMake would stop)
+.endif
 .endif

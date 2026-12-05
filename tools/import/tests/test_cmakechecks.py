@@ -86,7 +86,8 @@ class TemplateTest(unittest.TestCase):
         from nbimport import bsdmk
         self.assertEqual(bsdmk.host_copts(
             ['-fPIC', '-Wall', '-Wno-class-memaccess', '-pedantic', '-O3',
-             '-Werror=date-time']), ['-fPIC', '-O3'])
+             '-Werror=date-time', '-Wa,--noexecstack']),
+            ['-fPIC', '-O3', '-Wa,--noexecstack'])
         self.assertEqual(bsdmk.host_ldflags(
             ['-Wl,--gc-sections', '-Wl,-rpath,$ORIGIN/../lib:', '-pthread']),
             ['-pthread'])

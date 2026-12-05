@@ -281,8 +281,9 @@ def host_copts(flags):
     warning options: they change no code, and the configuring
     compiler's (GCC's -Wno-class-memaccess, -Wno-dangling-reference)
     are unknown to others."""
-    return [f for f in flags if not f.startswith('-W') and f != '-pedantic'
-            and not f.startswith('-pedantic-errors')]
+    return [f for f in flags
+            if (not f.startswith('-W') or f.startswith(('-Wa,', '-Wl,', '-Wp,')))
+            and f != '-pedantic' and not f.startswith('-pedantic-errors')]
 
 
 def host_ldflags(flags):
