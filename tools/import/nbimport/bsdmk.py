@@ -434,8 +434,9 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=()):
 def fragment(t, generator, srcroot, prefix):
     """Upstream target T as make variables, for a NetBSD library that
     compiles its sources into itself (compiler-rt's builtins into libc):
-    PREFIX_SRCS, the search directories PREFIX_PATH.<suffix> relative
-    to the import's dist directory in search order, each language's
+    PREFIX_SRCS, the search directories PREFIX_PATH.<suffix> under
+    ${PREFIX_SRCDIR} (the import's dist directory, which the including
+    Makefile sets) in search order, each language's
     flag sets PREFIX_<SET>_CPPFLAGS and PREFIX_<SET>_COPTS (a set per
     language, more where upstream's compile groups differ) with each
     source's set in PREFIX_SET.<source>, and a source's own
@@ -453,18 +454,23 @@ def fragment(t, generator, srcroot, prefix):
         if any(d == '@K' or d.startswith('@K/') for d in ds):
             raise EmitError('%s: a fragment carries no kept files'
                             % t.name)
-        out.append('%s_PATH%s=\t%s' % (prefix, suf, ' '.join(ds)))
+        out.append('%s_PATH%s=\t%s' % (prefix, suf, ' '.join(
+            '${%s_SRCDIR}%s' % (prefix, '/' + d if d else '') for d in ds)))
     out.append('')
     out += ['%s_SRCS+=\t%s' % (prefix, s.name) for s in t.sources]
     out.append('')
+    src = '${%s_SRCDIR}' % prefix
+
+    def local(fs):
+        return [f.replace('${IMPORT_SRCDIR}', src) for f in fs]
     for lang in sorted(t.langflags):
-        cpp, other = _split(t.langflags[lang])
+        cpp, other = (local(x) for x in _split(t.langflags[lang]))
         out.append('%s_%s_CPPFLAGS=\t%s' % (prefix, lang, ' '.join(cpp)))
         out.append('%s_%s_COPTS=\t%s' % (prefix, lang, ' '.join(other)))
     out.append('')
     for s in t.sources:
         out.append('%s_SET.%s=\t%s' % (prefix, s.name, s.group))
-        cpp, other = _split(s.flags)
+        cpp, other = (local(x) for x in _split(s.flags))
         if cpp:
             out.append('%s_CPPFLAGS.%s=\t%s'
                        % (prefix, s.name, ' '.join(cpp)))

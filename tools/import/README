@@ -192,8 +192,14 @@ needs LLVM's CMake modules from llvm/) is named in monorepo; vendor
 links the two in the build directory.  A target whose sources a NetBSD
 library compiles into itself (compiler-rt's builtins, into libc) is
 written as a fragment, one file of PREFIX_ variables: its sources, the
-search directories, the flag sets (bsdmk.fragment).  The library
+search directories under ${PREFIX_SRCDIR}, which the library sets to
+the dist directory, and the flag sets (bsdmk.fragment).  The library
 includes it and takes what it needs, saying why it leaves the rest.
+A target that only puts files in the build tree for installing (libc++'s
+headers) installs what upstream's install script installs with them,
+configured files included (__config_site).  Regenerating keeps
+NetBSD's files in the output: the Makefile.inc and each library's
+shlib_version.
 
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares

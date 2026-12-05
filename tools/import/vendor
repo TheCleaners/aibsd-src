@@ -264,8 +264,15 @@ def cmake_config(args):
             value=['%s=%s' % kv for kv in c.value.items()],
             external=c.external,
             include=['%s=%s' % kv for kv in c.includes.items()])
+        # NetBSD's files in the output, which vendor writes only when
+        # missing: the Makefile.inc and each library's shlib_version.
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
             shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
+        for d, _, names in os.walk(out) if os.path.isdir(out) else ():
+            if 'shlib_version' in names:
+                t = os.path.join(tmp, os.path.relpath(d, out))
+                os.makedirs(t, exist_ok=True)
+                shutil.copy2(os.path.join(d, 'shlib_version'), t)
         rc = cmd_cmake(a)
         if rc:
             return rc

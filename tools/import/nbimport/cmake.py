@@ -397,6 +397,42 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
 
 _COPY = re.compile(r'cmake$')
 
+_COMPONENT = re.compile(r'^if\(CMAKE_INSTALL_COMPONENT STREQUAL "([^"]+)"')
+_INSTALL = re.compile(r'^\s*file\(INSTALL DESTINATION "\$\{CMAKE_INSTALL_PREFIX\}'
+                      r'/([^"]*)" TYPE FILE (.*)\)\s*$')
+
+
+def install_files(builddir):
+    """What upstream's install scripts (cmake_install.cmake) install as
+    plain files, per component: {component: {destination path under
+    the prefix: the installed file}}."""
+    out = {}
+    for d, _, names in os.walk(builddir):
+        if 'cmake_install.cmake' not in names or '/CMakeFiles' in d:
+            continue
+        comp = None
+        with open(os.path.join(d, 'cmake_install.cmake')) as f:
+            for line in f:
+                m = _COMPONENT.match(line)
+                if m:
+                    comp = m.group(1)
+                    continue
+                if line.startswith('endif()'):
+                    comp = None
+                    continue
+                m = _INSTALL.match(line)
+                if not m or comp is None:
+                    continue
+                rest = m.group(2)
+                if 'RENAME' in rest.split():
+                    continue
+                files = shlex.split(rest.split(' FILES ', 1)[1]) \
+                    if ' FILES ' in rest else []
+                for src in files:
+                    dest = os.path.join(m.group(1), os.path.basename(src))
+                    out.setdefault(comp, {})[dest] = src
+    return out
+
 
 def _files_target(name, j, builddir, srcroot):
     """A target that only puts files in the build tree for installing
@@ -455,9 +491,45 @@ def _files_target(name, j, builddir, srcroot):
         else:
             raise CMakeError('%s: %s is a copy of %s, outside the trees'
                              % (name, dest, src))
+    _installed_with(t, builddir, srcroot)
     t.files.sort()
     t.built = sorted(set(t.built))
     return t if t.files else None
+
+
+def _installed_with(t, builddir, srcroot):
+    """Add to files target T what upstream installs with its files but
+    no rule of T makes: the files configured with the build (libc++'s
+    __config_site and __assertion_handler, which upstream installs
+    beside the headers T copies).  The component is the one whose
+    install script installs most of T's files."""
+    if not t.files:
+        return
+    have = {d for d, _ in t.files}
+    best, comp = 0, None
+    for c, files in install_files(builddir).items():
+        n = len(have & files.keys())
+        if n > best:
+            best, comp = n, files
+    if not comp or best * 2 < len(have):
+        return
+    for dest, src in sorted(comp.items()):
+        if dest in have:
+            continue
+        src = os.path.normpath(src)
+        if src.startswith(srcroot + '/'):
+            t.files.append((dest, '@S/' + os.path.relpath(src, srcroot)))
+            continue
+        if not src.startswith(builddir + '/'):
+            raise CMakeError('%s: installs %s, outside the trees'
+                             % (t.name, src))
+        b = os.path.relpath(src, builddir)
+        if _ninja(builddir, '-t', 'commands', '-s', b).strip() or \
+                not os.path.exists(src):
+            raise CMakeError('%s: installs %s, which the build makes'
+                             % (t.name, b))
+        t.kept.append(b)
+        t.files.append((dest, '@K/' + b))
 
 
 def _from_sources_only(builddir, dest, srcroot):

@@ -342,13 +342,16 @@ class EmitterTest(unittest.TestCase):
         t.sources.append(Source('b/x86_64/floatundidf.S', 'floatundidf.S',
                                 lang='ASM', group='ASM'))
         t.sources[0].flags = ['-DONE', '-O1']
-        t.langflags = {'C': ['-DHIDE', '-O3'], 'ASM': ['-DHIDE']}
+        t.langflags = {'C': ['-DHIDE', '-Iinc', '-O3'],
+                       'ASM': ['-DHIDE']}
         text = bsdmk.fragment(t, 'gen', self.tmp, 'BI')
-        self.assertIn('BI_PATH.S=\tb/x86_64\n', text)
-        self.assertIn('BI_PATH.c=\tb/x86_64 b\n', text)
+        self.assertIn('BI_PATH.S=\t${BI_SRCDIR}/b/x86_64\n', text)
+        self.assertIn('BI_PATH.c=\t${BI_SRCDIR}/b/x86_64 ${BI_SRCDIR}/b\n',
+                      text)
         self.assertIn('BI_SRCS+=\tabsvdi2.c\nBI_SRCS+=\tfloatdidf.c\n'
                       'BI_SRCS+=\tfloatundidf.S\n', text)
-        self.assertIn('BI_C_CPPFLAGS=\t-DHIDE\nBI_C_COPTS=\t-O3\n', text)
+        self.assertIn('BI_C_CPPFLAGS=\t-DHIDE -I${BI_SRCDIR}/inc\n'
+                      'BI_C_COPTS=\t-O3\n', text)
         self.assertIn('BI_SET.floatundidf.S=\tASM\n', text)
         self.assertIn('BI_CPPFLAGS.absvdi2.c=\t-DONE\n'
                       'BI_COPTS.absvdi2.c=\t-O1\n', text)
@@ -481,3 +484,50 @@ class LinkOrderTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InstallScriptTest(unittest.TestCase):
+    """Files upstream installs beside a files target's copies."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.src = os.path.join(self.tmp, 'src')
+        self.b = os.path.join(self.tmp, 'b')
+        os.makedirs(os.path.join(self.b, 'inc', 'v1'))
+        os.makedirs(os.path.join(self.src, 'lib', 'include'))
+        with open(os.path.join(self.b, 'inc', 'v1', 'site'), 'w') as f:
+            f.write('configured\n')
+        line = ('  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/'
+                'include/v1" TYPE FILE PERMISSIONS OWNER_READ FILES '
+                '"%s")\n')
+        with open(os.path.join(self.b, 'cmake_install.cmake'), 'w') as f:
+            f.write('if(CMAKE_INSTALL_COMPONENT STREQUAL "hdrs" OR '
+                    'NOT CMAKE_INSTALL_COMPONENT)\n')
+            f.write(line % os.path.join(self.src, 'lib/include/a'))
+            f.write(line % os.path.join(self.src, 'lib/include/b'))
+            f.write(line % os.path.join(self.b, 'inc/v1/site'))
+            f.write('endif()\n')
+            f.write('if(CMAKE_INSTALL_COMPONENT STREQUAL "other")\n')
+            f.write(line % os.path.join(self.src, 'lib/include/z'))
+            f.write('endif()\n')
+
+    def test_install_files(self):
+        f = cmake.install_files(self.b)
+        self.assertEqual(sorted(f), ['hdrs', 'other'])
+        self.assertEqual(f['hdrs']['include/v1/site'],
+                         os.path.join(self.b, 'inc/v1/site'))
+
+    def test_configured_files_join(self):
+        t = Target('files', 'gen')
+        t.files = [('include/v1/a', '@S/lib/include/a'),
+                   ('include/v1/b', '@S/lib/include/b')]
+        real = cmake._ninja
+        cmake._ninja = lambda *a: ''
+        try:
+            cmake._installed_with(t, self.b, self.src)
+        finally:
+            cmake._ninja = real
+        self.assertIn(('include/v1/site', '@K/inc/v1/site'), t.files)
+        self.assertEqual(t.kept, ['inc/v1/site'])
+        self.assertNotIn('include/v1/z', [d for d, _ in t.files])
