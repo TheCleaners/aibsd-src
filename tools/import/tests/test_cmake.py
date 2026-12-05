@@ -68,6 +68,18 @@ add_library(c STATIC c/c.c)
 target_include_directories(c PRIVATE ${CMAKE_BINARY_DIR}/inc)
 target_include_directories(c SYSTEM PRIVATE sys)
 add_dependencies(c ctab)
+# Files for installing, as clang's resource headers: a copy of a source
+# file and a copy of a built one.
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/res/pub.h
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${CMAKE_SOURCE_DIR}/pub/pub.h ${CMAKE_BINARY_DIR}/res/pub.h
+  DEPENDS ${CMAKE_SOURCE_DIR}/pub/pub.h)
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/res/ctab.h
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${CMAKE_BINARY_DIR}/inc/ctab.h ${CMAKE_BINARY_DIR}/res/ctab.h
+  DEPENDS ${CMAKE_BINARY_DIR}/inc/ctab.h)
+add_library(res INTERFACE ${CMAKE_BINARY_DIR}/res/pub.h
+  ${CMAKE_BINARY_DIR}/res/ctab.h)
 ''',
     'proj/c/c.c': '#include "ctab.h"\n#include <sysh.h>\n'
                   'const char *c(void) { return TABLE; }\n',
@@ -241,6 +253,24 @@ class CMakeTest(unittest.TestCase):
                       bsdmk.makefile(self.ts['prog'], 'test', self.src,
                                      host=True))
 
+    def test_files_target(self):
+        self.assertNotIn('res', self.ts)        # only when asked for
+        ts = cmake.read(self.build, self.src, targets=['res'])
+        t = ts['res']
+        self.assertEqual(t.kind, 'files')
+        self.assertEqual(t.files, [('res/ctab.h', '@B/inc/ctab.h'),
+                                   ('res/pub.h', '@S/proj/pub/pub.h')])
+        self.assertEqual(t.built, ['inc/ctab.h'])
+        self.assertEqual([r.tool for r in t.rules], ['gen2'])
+        self.assertIn('gen2', ts)
+        text = bsdmk.makefile(t, 'test', self.src, host=True)
+        self.assertIn('install-files: .PHONY realall', text)
+        self.assertIn('\tmkdir -p ${IMPORT_FILES_PREFIX}/res', text)
+        self.assertIn('${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/proj/pub/'
+                      '${f} ${IMPORT_FILES_PREFIX}/res/${f}', text)
+        self.assertIn('${IMPORT_INSTALL_FILE} ${.OBJDIR}/inc/${f} '
+                      '${IMPORT_FILES_PREFIX}/res/${f}', text)
+
     def test_subdirs(self):
         self.assertEqual(bsdmk.subdirs(self.ts),
                          'SUBDIR=\tlibd gen .WAIT liba .WAIT gen2 prog .WAIT libc')
@@ -298,6 +328,22 @@ class EmitterTest(unittest.TestCase):
         b.libs = ['c']
         with self.assertRaises(bsdmk.EmitError):
             bsdmk.subdirs({'liba': a, 'libb': b})
+
+    def test_external_lib(self):
+        a = Target('lib', 'a')
+        p = Target('prog', 'p')
+        p.libs = ['a', 'z']
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.subdirs({'liba': a, 'p': p})
+        self.assertEqual(bsdmk.subdirs({'liba': a, 'p': p}, {'z'}),
+                         'SUBDIR=\t%s .WAIT %s' % (bsdmk.dirname(a),
+                                                   bsdmk.dirname(p)))
+        p.linklang = 'C'
+        text = bsdmk.makefile(p, 'test', self.tmp, host=True,
+                              external={'z'})
+        self.assertIn('LDADD+=\t\t${IMPORT_LIB.z}\n', text)
+        self.assertIn('DPADD+=\t\t${IMPORT_LIB.z}\n', text)
+        self.assertIn('/liba.a\n', text)
 
     def test_stem_clash(self):
         t = self.lib('a/f.c')

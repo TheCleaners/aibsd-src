@@ -19,11 +19,26 @@
                                   count as permissive
     allowlist  = "file"           files allowed despite a non-permissive
                                   license, relative to the project
+
+    [cmake.<name>]                a CMake configuration the build files
+                                  are generated from (vendor cmake -c)
+    source   = "llvm"             the CMake project, under dist
+    args     = ["-D...", ...]     cmake arguments (no paths of the
+                                  configuring machine)
+    targets  = ["clang", ...]     what to build and read
+    output   = "host"             where the generated files go, under
+                                  the project; its Makefile.inc is
+                                  hand-written and kept
+    host     = true               host tools (vendor cmake -H)
+    follow   = {NAME = "CHECK"}   as vendor cmake -F
+    value    = {NAME = "EXPR"}    as vendor cmake -V
+    external = ["z"]              as vendor cmake -x
 """
 
 import os
 import re
 import tomllib
+from dataclasses import dataclass, field
 
 DEFAULT_PERMISSIVE = ['MIT', 'X11', 'ISC', 'Zlib', r'BSD-[0-9A-Za-z.-]+',
                       '0BSD', r'CC0-1\.0']
@@ -31,6 +46,51 @@ DEFAULT_PERMISSIVE = ['MIT', 'X11', 'ISC', 'Zlib', r'BSD-[0-9A-Za-z.-]+',
 
 class ConfigError(Exception):
     pass
+
+
+@dataclass
+class CMakeConfig:
+    name: str
+    source: str
+    args: list
+    targets: list
+    output: str
+    host: bool = False
+    follow: dict = field(default_factory=dict)
+    value: dict = field(default_factory=dict)
+    external: list = field(default_factory=list)
+
+
+_CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
+               'value', 'external'}
+
+
+def _cmake_configs(conf, where):
+    out = {}
+    for name, c in conf.get('cmake', {}).items():
+        bad = set(c) - _CMAKE_KEYS
+        missing = {'source', 'args', 'targets', 'output'} - set(c)
+        if bad or missing:
+            raise ConfigError('%s: [cmake.%s]: %s' % (
+                where, name, 'unknown ' + ' '.join(sorted(bad)) if bad
+                else 'no ' + ' '.join(sorted(missing))))
+        for k in ('source', 'output'):
+            v = c[k]
+            if os.path.isabs(v) or '..' in v.split('/'):
+                raise ConfigError('%s: [cmake.%s]: bad %s %s'
+                                  % (where, name, k, v))
+        for a in c['args']:
+            if '=/' in a or a.startswith('/') or '/home/' in a:
+                raise ConfigError('%s: [cmake.%s]: argument %s holds a path '
+                                  'of the configuring machine'
+                                  % (where, name, a))
+        out[name] = CMakeConfig(name, c['source'], list(c['args']),
+                                list(c['targets']), c['output'],
+                                bool(c.get('host', False)),
+                                dict(c.get('follow', {})),
+                                dict(c.get('value', {})),
+                                list(c.get('external', [])))
+    return out
 
 
 class Project:
@@ -76,6 +136,7 @@ class Project:
         self.permissive = lic.get('permissive', DEFAULT_PERMISSIVE)
         allow = lic.get('allowlist')
         self.allowlist = os.path.join(self.dir, allow) if allow else None
+        self.cmake = _cmake_configs(conf, self.conf_path)
 
     @property
     def dist_dir(self):

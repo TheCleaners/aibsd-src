@@ -319,7 +319,8 @@ def read(builddir, srcroot, warn=None, targets=None):
     out = {}
     while True:
         for k, t in _targets(raw, want, builddir, srcroot, copies, warn,
-                             link_of, sources_of, done=out).items():
+                             link_of, sources_of, done=out,
+                             named=set(targets or ())).items():
             if k in out:
                 if out[k].rules or t.rules:
                     t.rules = []
@@ -347,10 +348,17 @@ def read(builddir, srcroot, warn=None, targets=None):
 
 
 def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
-             sources_of, done):
+             sources_of, done, named=()):
+    """The libraries and programs of WANT; and the targets that only
+    put files in the build tree, when NAMED (asked for by name)."""
     out = {}
     for name, j in raw.items():
         if any(name in t.upstream_targets for t in done.values()):
+            continue
+        if name in named and j['type'] in ('UTILITY', 'INTERFACE_LIBRARY'):
+            t = _files_target(name, j, builddir, srcroot)
+            if t:
+                out[name] = t
             continue
         if name not in want or j['type'] not in (
                 'STATIC_LIBRARY', 'SHARED_LIBRARY', 'EXECUTABLE'):
@@ -384,6 +392,48 @@ def _targets(raw, want, builddir, srcroot, copies, warn, link_of,
         else:
             out[key] = t
     return out
+
+
+_COPY = re.compile(r'cmake$')
+
+
+def _files_target(name, j, builddir, srcroot):
+    """A target that only puts files in the build tree for installing
+    (clang-resource-headers: copies of source headers and tblgen
+    output), as a 'files' Target; None if it has no such files."""
+    t = Target('files', name)
+    t.upstream_targets = [name]
+    for s in j.get('sources', []):
+        p = s['path']
+        if not os.path.isabs(p):
+            p = os.path.join(srcroot, p)
+        if p.endswith('.rule') or not p.startswith(builddir + '/'):
+            continue
+        dest = os.path.relpath(p, builddir)
+        cmd = _ninja(builddir, '-t', 'commands', '-s', dest).strip()
+        run = None
+        for c in cmd.split(' && '):
+            w = shlex.split(c)
+            if w[:1] != ['cd']:
+                run = w
+        if not run or len(run) != 5 or not _COPY.search(run[0]) or \
+                run[1:3] not in (['-E', 'copy_if_different'],
+                                 ['-E', 'copy']):
+            raise CMakeError('%s: %s is made by %s, not a copy'
+                             % (name, dest, cmd))
+        src = os.path.normpath(run[3])
+        if src.startswith(srcroot + '/'):
+            t.files.append((dest, '@S/' + os.path.relpath(src, srcroot)))
+        elif src.startswith(builddir + '/'):
+            b = os.path.relpath(src, builddir)
+            t.files.append((dest, '@B/' + b))
+            t.built.append(b)
+        else:
+            raise CMakeError('%s: %s is a copy of %s, outside the trees'
+                             % (name, dest, src))
+    t.files.sort()
+    t.built = sorted(set(t.built))
+    return t if t.files else None
 
 
 def _nopic(lf, shared_target):

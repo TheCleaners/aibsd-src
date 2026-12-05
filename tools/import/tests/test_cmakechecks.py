@@ -88,6 +88,17 @@ class TemplateTest(unittest.TestCase):
         with self.assertRaises(cc.CheckError):      # program gone
             cc.template(CONFIGURED, TMPL, gone)
 
+    def test_portable(self):
+        c = cc.Check('V', True, 'C', '#include </src/top/llvm/cmake/u.h>\n'
+                     'int main(void) { return 0; }\n', '.c', ['-DX'])
+        p = cc.portable(c, '/src/top', '/b')
+        self.assertEqual(p.source, '#include <llvm/cmake/u.h>\n'
+                         'int main(void) { return 0; }\n')
+        self.assertEqual(p.flags, ['-DX', '-I${IMPORT_SRCDIR}'])
+        with self.assertRaises(cc.CheckError):
+            cc.portable(cc.Check('V', True, 'C', 'char *p = "/b/x";\n', '.c'),
+                        '/src/top', '/b')
+
     def test_lib(self):
         self.assertEqual(checks()['HAVE_LIBQ'].lib(), 'q')
         self.assertIsNone(checks()['_BT'].lib())

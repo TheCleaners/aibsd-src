@@ -16,8 +16,11 @@ SOURCE a git checkout of upstream.  See README.
 
 import argparse
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
@@ -174,8 +177,88 @@ def write_config(out, gen, tmpls, probes, checks, values):
                                             checks, values))
 
 
+def _cache_matches(builddir, cargs):
+    """Whether the configured tree BUILDDIR has each -DNAME=VALUE of
+    CARGS in its CMakeCache.txt."""
+    cache = {}
+    with open(os.path.join(builddir, 'CMakeCache.txt')) as f:
+        for line in f:
+            m = re.match(r'([A-Za-z0-9_]+):[A-Z]+=(.*)$', line.rstrip('\n'))
+            if m:
+                cache[m[1]] = m[2]
+    bad = []
+    for a in cargs:
+        m = re.match(r'-D([A-Za-z0-9_]+)(?::[A-Z]+)?=(.*)$', a)
+        have = cache.get(m[1]) if m else None
+        # CMake records a compiler given by name as the path it found.
+        if m and have and '/' not in m[2] and os.path.isabs(have):
+            have = os.path.basename(have)
+        if m and have != m[2]:
+            bad.append('%s (configured: %s)' % (a, cache.get(m[1])))
+    return bad
+
+
+def cmake_config(args):
+    """vendor cmake -c NAME PROJECT BUILDDIR: configure BUILDDIR with
+    the project's [cmake.NAME] (unless it already is, with the same
+    arguments), build its targets, and write the generated files to
+    its output directory, keeping the hand-written Makefile.inc."""
+    project = Project(args.builddir)
+    builddir = os.path.abspath(args.srcroot)
+    if args.config not in project.cmake:
+        print('vendor: %s has no [cmake.%s]' % (project.conf_path,
+                                                 args.config),
+              file=sys.stderr)
+        return 2
+    c = project.cmake[args.config]
+    srcroot = project.dist_dir
+    if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
+        bad = _cache_matches(builddir, c.args)
+        if bad:
+            print('vendor: %s was configured differently: %s'
+                  % (builddir, '; '.join(bad)), file=sys.stderr)
+            return 1
+    else:
+        if os.path.exists(builddir) and os.listdir(builddir):
+            print('vendor: %s is neither empty nor configured' % builddir,
+                  file=sys.stderr)
+            return 1
+        cmake.query_dir(builddir)
+        # --debug-trycompile keeps the host checks' programs, which
+        # the configuration directory runs (cmakechecks).
+        subprocess.run(['cmake', '-G', 'Ninja', '-S',
+                        os.path.join(srcroot, c.source), '-B', builddir,
+                        '--debug-trycompile'] + c.args, check=True)
+    subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
+    out = os.path.join(project.dir, c.output)
+    tmp = tempfile.mkdtemp(prefix='.vendor-', dir=project.dir)
+    try:
+        a = argparse.Namespace(
+            cmd='cmake', builddir=builddir, srcroot=srcroot,
+            target=c.targets, list=False, emit=tmp, host=c.host,
+            follow=['%s=%s' % kv for kv in c.follow.items()],
+            value=['%s=%s' % kv for kv in c.value.items()],
+            external=c.external)
+        if os.path.exists(os.path.join(out, 'Makefile.inc')):
+            shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
+        rc = cmd_cmake(a)
+        if rc:
+            return rc
+        if os.path.exists(out):
+            shutil.rmtree(out)
+        os.rename(tmp, out)
+        tmp = None
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    print(os.path.relpath(out))
+    return 0
+
+
 def cmd_cmake(args):
     """vendor cmake and vendor meson: read, then list or emit."""
+    if getattr(args, 'config', None):
+        return cmake_config(args)
     reader = meson if args.cmd == 'meson' else cmake
     ts = reader.read(args.builddir, args.srcroot,
                      targets=args.target or None)
@@ -201,6 +284,12 @@ def cmd_cmake(args):
         return 0
     gen = 'tools/import/vendor ' + args.cmd
     out = args.emit
+    external = set(getattr(args, 'external', None) or ())
+    unused = external - {lib for t in ts.values() for lib in t.libs}
+    if unused:
+        print('vendor: -x %s: no target links with it'
+              % ' '.join(sorted(unused)), file=sys.stderr)
+        return 2
     tmpls, probed = {}, None
     if args.host and args.cmd == 'cmake':
         follows = dict(x.split('=', 1) for x in args.follow)
@@ -218,7 +307,7 @@ def cmd_cmake(args):
         d = os.path.join(out, bsdmk.dirname(t))
         os.makedirs(d, exist_ok=True)
         text = bsdmk.makefile(t, gen, args.srcroot, host=args.host,
-                              probed=probed)
+                              probed=probed, external=external)
         with open(os.path.join(d, 'Makefile'), 'w') as f:
             f.write(text)
         sv = os.path.join(d, 'shlib_version')
@@ -241,7 +330,7 @@ def cmd_cmake(args):
         with open(os.path.join(args.builddir, k), 'rb') as f, \
                 open(dst, 'wb') as g:
             g.write(f.read())
-    sub = bsdmk.subdirs(ts)
+    sub = bsdmk.subdirs(ts, external)
     if probed is not None:
         sub = sub.replace('SUBDIR=\t', 'SUBDIR=\tconfig .WAIT ', 1)
     with open(os.path.join(out, 'Makefile'), 'w') as f:
@@ -249,7 +338,9 @@ def cmd_cmake(args):
                 '.include <bsd.subdir.mk>\n' % (gen, sub))
     if not os.path.exists(os.path.join(out, 'Makefile.inc')):
         print('vendor: %s needs a Makefile.inc setting IMPORT_SRCDIR, '
-              'IMPORT_KEPTDIR and IMPORT_TOOL.<name>' % out,
+              'IMPORT_KEPTDIR, IMPORT_TOOL.<name>%s%s' % (
+                  out, ', IMPORT_CONFIGDIR' if probed is not None else '',
+                  ', IMPORT_LIB.<name>' if external else ''),
               file=sys.stderr)
     return 0
 
@@ -326,6 +417,10 @@ def main():
                     metavar='NAME=CHECK',
                     help='with -H: configured NAME follows the host check '
                     'CHECK (repeatable)')
+    cm.add_argument('-x', '--external', action='append', default=[],
+                    metavar='NAME',
+                    help='lib NAME comes from outside the build; the tree '
+                    'provides it as ${IMPORT_LIB.NAME} (repeatable)')
     cm.add_argument('-V', '--value', action='append', default=[],
                     metavar='NAME=EXPR',
                     help='with -H: configured string NAME is the make '
@@ -337,8 +432,12 @@ def main():
                    help='write <dir>/Makefile per target, wrappers, kept/, '
                    'with -H config/ (the host probes), and the SUBDIR '
                    'Makefile')
-    cm.add_argument('builddir')
-    cm.add_argument('srcroot')
+    m.add_argument('-c', '--config', metavar='NAME',
+                   help='the project\'s [cmake.NAME]: configure and build '
+                   'in BUILDDIR, write its output directory; the arguments '
+                   'are then PROJECT BUILDDIR')
+    cm.add_argument('builddir', help='BUILDDIR (with -c: PROJECT)')
+    cm.add_argument('srcroot', help='SRCROOT (with -c: BUILDDIR)')
     cm.set_defaults(func=cmd_cmake)
 
     cm = sub.add_parser('meson', help='read a configured and built meson tree, write '

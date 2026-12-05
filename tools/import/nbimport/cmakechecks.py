@@ -32,6 +32,7 @@ options), and what CMake decides from the platform rather than a
 check, which is the same on every Unix host the tools build on.
 """
 
+import dataclasses
 import os
 import re
 import shlex
@@ -339,4 +340,21 @@ def host_config(targets, builddir, srcroot, follows=None, values=None):
                 libprobes[lib] = cs[0].var
                 if cs[0].var not in probes:
                     probes.append(cs[0].var)
+    for v in probes:
+        checks[v] = portable(checks[v], srcroot, builddir)
     return tmpls, probes, checks, libprobes, used
+
+
+def portable(c, srcroot, builddir):
+    """Check C with no path of the configuring machine: an #include of
+    a file in the source tree becomes one relative to it, found with
+    -I${IMPORT_SRCDIR}; any other mention of either tree is refused."""
+    src = re.sub(r'#(\s*)include\s*[<"]%s/([^>"]+)[>"]' % re.escape(srcroot),
+                 r'#\1include <\2>', c.source)
+    flags = list(c.flags)
+    if src != c.source:
+        flags.append('-I${IMPORT_SRCDIR}')
+    for root in (srcroot, builddir):
+        if root in src or any(root in f for f in flags):
+            raise CheckError('%s: its program names %s' % (c.var, root))
+    return dataclasses.replace(c, source=src, flags=flags)

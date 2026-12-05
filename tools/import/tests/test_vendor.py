@@ -256,6 +256,32 @@ class TestConfig(unittest.TestCase):
                     'dist = "dist"\n',
                     'dist = "dist"\nexclude = ["%s"]\n' % whole))
 
+    def test_cmake_config(self):
+        p = self.conf(CONF + """
+[cmake.host]
+source = "llvm"
+args = ["-DLLVM_ENABLE_PROJECTS=clang", "-DCMAKE_C_COMPILER=gcc"]
+targets = ["clang"]
+output = "host"
+host = true
+follow = { HAVE_BACKTRACE = "_Backtrace_SYM_FOUND" }
+value = { LLVM_DEFAULT_TARGET_TRIPLE = "${MACHINE_GNU_PLATFORM}" }
+external = ["z"]
+""")
+        c = p.cmake['host']
+        self.assertEqual((c.source, c.targets, c.output, c.host, c.external),
+                         ('llvm', ['clang'], 'host', True, ['z']))
+        self.assertEqual(c.follow, {'HAVE_BACKTRACE': '_Backtrace_SYM_FOUND'})
+        self.assertEqual(self.conf(CONF).cmake, {})
+        base = '\n[cmake.h]\nsource = "llvm"\ntargets = []\noutput = "o"\n'
+        for bad in ('args = ["-DCMAKE_C_COMPILER=/usr/bin/gcc"]\n',
+                    'args = ["-DX=1"]\nbogus = 1\n',
+                    'args = []\n'.replace('args = []\n', '')):
+            with self.assertRaises(ConfigError):
+                self.conf(CONF + base + bad)
+        with self.assertRaises(ConfigError):
+            self.conf(CONF + base.replace('"o"', '"../o"') + 'args = []\n')
+
     def test_requires_keys(self):
         with self.assertRaises(ConfigError):
             self.conf('name = "x"\n')

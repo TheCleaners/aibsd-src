@@ -58,6 +58,20 @@ class ImportGen(ReadError):
         self.rel, self.command = rel, command
 
 
+def _cmake_script(run):
+    """Whether the command RUN is a CMake script (cmake -P), which
+    build.sh cannot run: its output is made at import time and kept."""
+    return os.path.basename(run[0]) == 'cmake' and '-P' in run
+
+
+def _made_at_import(builddir, rel):
+    cmd = _ninja(builddir, '-t', 'commands', '-s', rel).strip()
+    if not cmd or '\n' in cmd:
+        return False
+    return any(_cmake_script(shlex.split(c)) for c in cmd.split(' && ')
+               if c.strip())
+
+
 def _rule(builddir, srcroot, rel, tools):
     """The Rule that makes REL (build-tree relative), its tool a
     program of the build: TOOLS maps program paths to target names."""
@@ -77,7 +91,7 @@ def _rule(builddir, srcroot, rel, tools):
             raise ReadError('%s: command does more than one thing: %s'
                              % (rel, cmd))
     tool = tools.get(os.path.normpath(os.path.join(cwd, run[0])))
-    if tool is None and os.path.basename(run[0]) == 'cmake' and '-P' in run:
+    if tool is None and _cmake_script(run):
         def mark(a):
             for root, m in ((builddir, '@B'), (srcroot, '@S')):
                 a = a.replace(root + '/', m + '/').replace(root, m)
@@ -282,7 +296,9 @@ class _Copies:
             src = [i for i in inputs if os.path.isabs(i)
                    and i.startswith(self.srcroot + '/')]
             res = ('built', None)
-            if len(src) == 1 and os.path.isfile(path) and \
+            if _made_at_import(self.builddir, rel):
+                res = ('configured', None)
+            elif len(src) == 1 and os.path.isfile(path) and \
                     _same(path, src[0]):
                 res = ('copy', src[0])
         self.cache[path] = res

@@ -176,6 +176,12 @@ decides from the platform rather than a check, the same on every Unix
 host.  OUTDIR's Makefile.inc also sets IMPORT_CONFIGDIR, the objdir
 of config/.
 
+A library from outside the build (zlib, zstd) is refused unless named
+with -x NAME: the tree builds it from its own sources (tools/libz,
+tools/libzstd for host tools), and the Makefiles link it as
+${IMPORT_LIB.NAME}, which Makefile.inc sets along with the include
+directory of its headers.
+
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares
 ninja's side with the CMake reader (nbimport/ninjagraph.py) and

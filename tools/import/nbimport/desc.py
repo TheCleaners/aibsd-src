@@ -142,3 +142,7 @@ class Target:
     rules: list = field(default_factory=list)
     upstream_targets: list = field(default_factory=list)
     importgen: dict = field(default_factory=dict)
+    # Installed files ('files' targets: clang's resource headers):
+    # (path under the install prefix, '@S/<source path>' or '@B/<built
+    # file>').
+    files: list = field(default_factory=list)
