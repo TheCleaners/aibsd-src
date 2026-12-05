@@ -16,13 +16,14 @@ compares the file with:
 
 shipped-defaults.conf
     every entry of every defaults file NetBSD installed as /etc/drirc
-    (from xsrc's history of MesaLib and MesaLib.old), in drirc form.
+    (from NetBSD's xsrc history of MesaLib and MesaLib.old), in drirc
+    form.
 gone
     "driver NAME": a driver an old file names that Mesa 26 does not
     have; "option NAME": an option the old Mesa defined or set whose
     name appears nowhere in Mesa 26's imported sources; "rename OLD
-    NEW": such an option that Mesa 26 has under a common or another
-    driver's prefix (radv_zero_vram is vk_zero_vram).  What this cannot
+    NEW": a Vulkan driver's option that Mesa 26 has as a common one
+    (radv_zero_vram is vk_zero_vram).  What this cannot
     decide is not listed, so postinstall keeps it.
 """
 
@@ -43,7 +44,10 @@ OLDTREES = ['external/mit/MesaLib/dist', 'external/mit/MesaLib.old/dist']
 NEW = 'external/mit/mesa/dist'
 
 OPTDEF = re.compile(r'DRI_CONF_OPT_[A-Z0-9_]+\(\s*([a-z][a-z0-9_]*)')
-PREFIXES = ('vk_', 'radv_', 'radeonsi_', 'anv_')
+# Driver prefixes an option may have lost for the common Vulkan one.
+PREFIXES = ('radv_', 'anv_')
+# NetBSD's own history only: what releases shipped.
+REF = 'upstream/trunk'
 
 
 def new_options(top):
@@ -62,14 +66,13 @@ def new_options(top):
 
 
 def renamed(old, new):
-    """old's name in new, under another of PREFIXES, or None."""
-    rest = old
+    """old's name in new as the common vk_ option, or None: only a
+    Vulkan driver's option that became common, never one driver's
+    option onto another's."""
     for p in PREFIXES:
-        if old.startswith(p):
-            rest = old[len(p):]
-            break
-    found = [p + rest for p in PREFIXES if p + rest in new and p + rest != old]
-    return found[0] if len(found) == 1 else None
+        if old.startswith(p) and 'vk_' + old[len(p):] in new:
+            return 'vk_' + old[len(p):]
+    return None
 
 
 def git(xsrc, *args):
@@ -81,7 +84,7 @@ def shipped(xsrc):
     """[(date, text)] of every distinct old defaults file, oldest first."""
     blobs = {}
     for p in OLD:
-        log = git(xsrc, 'log', '--all', '--format=%H %ad', '--date=short',
+        log = git(xsrc, 'log', REF, '--format=%H %ad', '--date=short',
                   '--', p).decode().split('\n')
         for line in filter(None, log):
             c, d = line.split()

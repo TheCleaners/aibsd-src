@@ -19,8 +19,10 @@
 # what is left to NEWFILE, and exits
 #	0  nothing to change	3  NEWFILE written	4  nothing left
 #	2  the old file is not understood; leave it alone.
-# Comments and the layout of the old file are not kept; postinstall
-# keeps the old file next to the new one.
+# The entries kept stay in the old file's order, as Mesa applies them
+# in order and the last that matches wins; comments and the layout are
+# not kept, and a file of comments alone counts as nothing left.
+# postinstall keeps the old file next to the new one.
 
 function fail(why) {
 	printf("%s: %s\n", FILENAME, why)
@@ -235,10 +237,9 @@ END {
 	flush()
 	if (bad)
 		exit 2
-	if (oldfile == "") {
-		print "no old file given"
-		exit 2
-	}
+	# An empty old file never starts a record: nothing in it.
+	if (oldfile == "")
+		exit 4
 	changed = 0
 	for (i = 1; i <= n_old; i++) {
 		k = odev[i] SUBSEP osec[i] SUBSEP oname[i] SUBSEP ovalue[i]
@@ -280,34 +281,37 @@ END {
 	if (n_kept == n_old && n_renamed == 0)
 		exit 0
 
-	# What is kept, grouped by device and section in first-seen order.
+	# What is kept, in order; a run of entries of one device and
+	# section stays in one element.
 	print "<?xml version=\"1.0\" standalone=\"yes\"?>" > out
 	print "<!-- Local settings, overriding Mesa's defaults in" > out
 	print "     /usr/X11R7/share/drirc.d. -->" > out
 	print "<driconf>" > out
+	pdev = psec = ""
+	open_ = 0
 	for (i = 1; i <= n_old; i++) {
-		if (!keep[i] || (odev[i] in devdone))
+		if (!keep[i])
 			continue
-		devdone[odev[i]] = 1
-		print "    <device" (odev[i] != "" ? " " odev[i] : "") ">" > out
-		split("", secdone)
-		for (j = i; j <= n_old; j++) {
-			if (!keep[j] || odev[j] != odev[i] ||
-			    (osec[j] in secdone))
-				continue
-			secdone[osec[j]] = 1
-			split(osec[j], w, " ")
-			print "        <" osec[j] ">" > out
-			for (m = j; m <= n_old; m++)
-				if (keep[m] && odev[m] == odev[i] &&
-				    osec[m] == osec[j])
-					print "            <option name=\"" \
-					    oname[m] "\" value=\"" ovalue[m] \
-					    "\" />" > out
+		if (open_ && (odev[i] != pdev || osec[i] != psec)) {
+			split(psec, w, " ")
 			print "        </" w[1] ">" > out
+			if (odev[i] != pdev)
+				print "    </device>" > out
 		}
-		print "    </device>" > out
+		if (!open_ || odev[i] != pdev)
+			print "    <device" (odev[i] != "" ? " " odev[i] : "") \
+			    ">" > out
+		if (!open_ || odev[i] != pdev || osec[i] != psec)
+			print "        <" osec[i] ">" > out
+		print "            <option name=\"" oname[i] "\" value=\"" \
+		    ovalue[i] "\" />" > out
+		pdev = odev[i]
+		psec = osec[i]
+		open_ = 1
 	}
+	split(psec, w, " ")
+	print "        </" w[1] ">" > out
+	print "    </device>" > out
 	print "</driconf>" > out
 	close(out)
 	exit 3

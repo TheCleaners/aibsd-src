@@ -1330,6 +1330,7 @@ do_drirc()
 	local new="${SCRATCHDIR}/drirc"
 	local report="${SCRATCHDIR}/drirc.report"
 	local backup="${file}.pre-mesa26"
+	local notfixed=""
 	local rc
 
 	# Nothing to do without the file, or without a Mesa that has the
@@ -1337,6 +1338,9 @@ do_drirc()
 	[ -f "${file}" ] && [ -f "${data}/migrate.awk" ] || return 0
 	set -- "${defaults}"/*.conf
 	[ -f "$1" ] || return 0
+	if [ "${op}" = "fix" ]; then
+		notfixed="${NOT_FIXED}"
+	fi
 
 	${RM} -f "${new}"
 	${AWK} -v out="${new}" -f "${data}/migrate.awk" \
@@ -1348,7 +1352,7 @@ do_drirc()
 	0)	return 0 ;;
 	3|4)	;;
 	*)	${SED} -e 's/^/	    /' "${report}"
-		msg "${file} not understood; check it by hand${NOT_FIXED}"
+		msg "${file} not understood; check it by hand${notfixed}"
 		return 1 ;;
 	esac
 
