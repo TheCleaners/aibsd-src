@@ -31,6 +31,10 @@ __KERNEL_RCSID(0, "$NetBSD: if_vioif.c,v 1.117 2026/12/04 06:32:06 ozaki-r Exp $
 
 #ifdef _KERNEL_OPT
 #include "opt_net_mpsafe.h"
+#include "opt_netcons.h"
+#endif
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+#define	VIOIF_NETCONS
 #endif
 
 #include <sys/param.h>
@@ -62,6 +66,9 @@ __KERNEL_RCSID(0, "$NetBSD: if_vioif.c,v 1.117 2026/12/04 06:32:06 ozaki-r Exp $
 #include <net/if_ether.h>
 
 #include <net/bpf.h>
+#ifdef VIOIF_NETCONS
+#include <net/netcons.h>
+#endif
 
 #include "ioconf.h"
 
@@ -340,6 +347,18 @@ struct vioif_softc {
 	u_int			 sc_tx_process_limit;
 	u_int			 sc_rx_intr_process_limit;
 	u_int			 sc_rx_process_limit;
+
+#ifdef VIOIF_NETCONS
+	/*
+	 * Network console frames: mbufs of our own, allocated at attach,
+	 * so that sending needs no allocation; transmit queue 0 gives them
+	 * back (vioif_tx_deq_locked).  sc_nc_busy is under that queue's
+	 * netq_lock.
+	 */
+#define	VIOIF_NC_NBUF	4
+	struct mbuf		*sc_nc_m[VIOIF_NC_NBUF];
+	unsigned		 sc_nc_busy;
+#endif
 };
 #define VIRTIO_NET_TX_MAXNSEGS		(16) /* XXX */
 #define VIRTIO_NET_CTRL_MAC_MAXENTRIES	(64) /* XXX */
@@ -423,6 +442,12 @@ static void	vioif_work_set(struct vioif_work *, void(*)(void *), void *);
 static void	vioif_work_add(struct workqueue *, struct vioif_work *);
 static void	vioif_work_wait(struct workqueue *, struct vioif_work *);
 static int	vioif_setup_sysctl(struct vioif_softc *);
+#ifdef VIOIF_NETCONS
+static void	vioif_netcons_attach(struct vioif_softc *);
+static bool	vioif_netcons_release(struct vioif_softc *, struct mbuf *);
+#else
+#define	vioif_netcons_release(sc, m)	false
+#endif
 static void	vioif_setup_stats(struct vioif_softc *);
 
 CFATTACH_DECL_NEW(vioif, sizeof(struct vioif_softc),
@@ -658,6 +683,9 @@ vioif_attach(device_t parent, device_t self, void *aux)
 	if_deferred_start_init(ifp, NULL);
 	ether_ifattach(ifp, sc->sc_mac);
 	ether_set_ifflags_cb(&sc->sc_ethercom, vioif_ifflags_cb);
+#ifdef VIOIF_NETCONS
+	vioif_netcons_attach(sc);
+#endif
 
 	return;
 
@@ -1843,6 +1871,13 @@ vioif_rx_deq_locked(struct vioif_softc *sc, struct virtio_softc *vsc,
 
 		m->m_len = m->m_pkthdr.len = len - sc->sc_hdr_size;
 		m_set_rcvif(m, ifp);
+#ifdef VIOIF_NETCONS
+		if (m->m_next == NULL &&
+		    netcons_input(ifp, mtod(m, void *), m->m_len)) {
+			m_freem(m);
+			continue;
+		}
+#endif
 		if_percpuq_enqueue(ifp->if_percpuq, m);
 	}
 
@@ -1944,6 +1979,9 @@ vioif_rx_intr(void *arg)
 
 done:
 	mutex_exit(&netq->netq_lock);
+#ifdef VIOIF_NETCONS
+	netcons_intr();
+#endif
 	return 1;
 }
 
@@ -1970,6 +2008,9 @@ vioif_rx_handle(void *xnetq)
 
 done:
 	mutex_exit(&netq->netq_lock);
+#ifdef VIOIF_NETCONS
+	netcons_intr();
+#endif
 }
 
 /*
@@ -2107,7 +2148,8 @@ vioif_tx_deq_locked(struct vioif_softc *sc, struct virtio_softc *vsc,
 		KASSERT(m != NULL);
 
 		if_statinc(ifp, if_opackets);
-		m_freem(m);
+		if (!vioif_netcons_release(sc, m))
+			m_freem(m);
 	}
 
 done:
@@ -2145,7 +2187,8 @@ vioif_tx_queue_clear(struct vioif_softc *sc, struct virtio_softc *vsc,
 			continue;
 
 		vioif_net_unload_mbuf(vsc, map);
-		m_freem(m);
+		if (!vioif_netcons_release(sc, m))
+			m_freem(m);
 	}
 
 	txc->txc_no_free_slots = false;
@@ -2821,7 +2864,184 @@ vioif_work_wait(struct workqueue *wq, struct vioif_work *work)
 
 MODULE(MODULE_CLASS_DRIVER, if_vioif, "virtio");
 
+#ifdef VIOIF_NETCONS
+/*
+ * Network console.  Frames go out on transmit queue 0 in mbufs of our
+ * own and are taken in through the receive queues, with no allocation
+ * or sleep, so that both work in ddb and at panic.  The queue
+ * locks are only tried; when netcons_forcing() is true (ddb, panic) the
+ * lock is passed over -- safe in ddb, where the other CPUs are stopped,
+ * a race with them at a panic without ddb, as for every netcons driver.
+ * Receiving in ddb still frees and allocates mbufs (as re(4) does),
+ * which can stop on a pool lock a stopped CPU holds.
+ */
+
+/* Whether m is a netcons buffer; if so it is free again.  */
+static bool
+vioif_netcons_release(struct vioif_softc *sc, struct mbuf *m)
+{
+	unsigned b;
+
+	for (b = 0; b < VIOIF_NC_NBUF; b++) {
+		if (sc->sc_nc_m[b] == m) {
+			sc->sc_nc_busy &= ~(1U << b);
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * Reap transmit queue 0's finished frames, as vioif_tx_handle_locked
+ * does: when the ring had been full, normal transmission is started
+ * again, since that handler will find nothing left to reap.
+ */
+static void
+vioif_netcons_reap(struct vioif_softc *sc, struct vioif_netqueue *netq)
+{
+	struct vioif_tx_context *txc = netq->netq_ctx;
+	size_t ndeq;
+
+	(void)vioif_tx_deq_locked(sc, sc->sc_virtio, netq,
+	    netq->netq_vq->vq_num, &ndeq);
+	if (ndeq > 0 && txc->txc_no_free_slots) {
+		txc->txc_no_free_slots = false;
+		softint_schedule(txc->txc_deferred_transmit);
+	}
+}
+
+static int
+vioif_netcons_send(void *arg, const void *frame, size_t len)
+{
+	struct vioif_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ethercom.ec_if;
+	struct virtio_softc *vsc = sc->sc_virtio;
+	struct vioif_netqueue *netq = &sc->sc_netqs[VIOIF_NETQ_TXQID(0)];
+	struct vioif_tx_context *txc = netq->netq_ctx;
+	struct virtqueue *vq = netq->netq_vq;
+	struct vioif_net_map *map;
+	struct mbuf *m;
+	int b, slot, error = 0;
+	bool locked;
+
+	if (len > MCLBYTES)
+		return EMSGSIZE;
+	locked = mutex_tryenter(&netq->netq_lock);
+	if (!locked && !netcons_forcing())
+		return EBUSY;
+	if (!ISSET(ifp->if_flags, IFF_RUNNING) || netq->netq_stopping ||
+	    !txc->txc_link_active) {
+		error = ENETDOWN;
+		goto out;
+	}
+	/* Finished frames give their buffers and slots back first.  */
+	vioif_netcons_reap(sc, netq);
+
+	b = ffs(~sc->sc_nc_busy & ((1U << VIOIF_NC_NBUF) - 1));
+	if (b == 0 || virtio_enqueue_prep(vsc, vq, &slot) != 0) {
+		error = ENOBUFS;
+		goto out;
+	}
+	b--;
+	m = sc->sc_nc_m[b];
+	memcpy(mtod(m, void *), frame, len);
+	if (len < ETHER_MIN_LEN - ETHER_CRC_LEN) {
+		memset(mtod(m, char *) + len, 0,
+		    ETHER_MIN_LEN - ETHER_CRC_LEN - len);
+		len = ETHER_MIN_LEN - ETHER_CRC_LEN;
+	}
+	m->m_len = m->m_pkthdr.len = len;
+
+	map = &netq->netq_maps[slot];
+	KASSERT(map->vnm_mbuf == NULL);
+	if (vioif_net_load_mbuf(vsc, map, m, BUS_DMA_WRITE) != 0) {
+		virtio_enqueue_abort(vsc, vq, slot);
+		error = ENOBUFS;
+		goto out;
+	}
+	memset(map->vnm_hdr, 0, sc->sc_hdr_size);
+	if (vioif_net_enqueue_tx(vsc, vq, slot, map) != 0) {
+		/* the slot is freed */
+		vioif_net_unload_mbuf(vsc, map);
+		error = ENOBUFS;
+		goto out;
+	}
+	sc->sc_nc_busy |= 1U << b;
+	vioif_notify(vsc, vq);
+out:
+	if (locked)
+		mutex_exit(&netq->netq_lock);
+	return error;
+}
+
+/* Network console polling: the receive queues and transmit queue 0.  */
+static void
+vioif_netcons_poll(void *arg)
+{
+	struct vioif_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ethercom.ec_if;
+	struct virtio_softc *vsc = sc->sc_virtio;
+	struct vioif_netqueue *netq;
+	size_t ndeq;
+	int i;
+	bool locked;
+
+	if (!ISSET(ifp->if_flags, IFF_RUNNING))
+		return;
+	for (i = 0; i < sc->sc_act_nvq_pairs; i++) {
+		netq = &sc->sc_netqs[VIOIF_NETQ_RXQID(i)];
+		locked = mutex_tryenter(&netq->netq_lock);
+		if (!locked && !netcons_forcing())
+			continue;
+		if (!netq->netq_stopping) {
+			(void)vioif_rx_deq_locked(sc, vsc, netq,
+			    netq->netq_vq->vq_num, &ndeq);
+			if (ndeq > 0)
+				vioif_populate_rx_mbufs_locked(sc, netq);
+		}
+		if (locked)
+			mutex_exit(&netq->netq_lock);
+	}
+	netq = &sc->sc_netqs[VIOIF_NETQ_TXQID(0)];
+	locked = mutex_tryenter(&netq->netq_lock);
+	if (!locked && !netcons_forcing())
+		return;
+	if (!netq->netq_stopping)
+		vioif_netcons_reap(sc, netq);
+	if (locked)
+		mutex_exit(&netq->netq_lock);
+}
+
+static const struct netcons_ops vioif_netcons_ops = {
+	.nco_send = vioif_netcons_send,
+	.nco_poll = vioif_netcons_poll,
+};
+
+static void
+vioif_netcons_attach(struct vioif_softc *sc)
+{
+	struct mbuf *m;
+	unsigned b;
+
+	for (b = 0; b < VIOIF_NC_NBUF; b++) {
+		MGETHDR(m, M_WAITOK, MT_DATA);
+		MCLGET(m, M_WAITOK);
+		if ((m->m_flags & M_EXT) == 0) {
+			m_freem(m);
+			aprint_error_dev(sc->sc_dev,
+			    "no network console buffers\n");
+			while (b-- > 0)
+				m_freem(sc->sc_nc_m[b]);
+			return;
+		}
+		sc->sc_nc_m[b] = m;
+	}
+	netcons_register(&sc->sc_ethercom.ec_if, &vioif_netcons_ops, sc);
+}
+#endif	/* VIOIF_NETCONS */
+
 #ifdef _MODULE
+
 #include "ioconf.c"
 #endif
 
