@@ -46,6 +46,15 @@
  * case through_sigtramp walks the normal way, through the trampoline,
  * and is an expected failure until libunwind is fixed.
  *
+ * Each walk must also recover the callee-saved registers: at run()'s
+ * frame as step_run() saw them, and at the frame of every call in
+ * progress as the callee found them at its first instruction.  Steps
+ * outside the test's scaffolding need the function under test among
+ * the frames.  At a one-byte ret that ends its function, where pc + 1
+ * is past the function, the rule is read from the FDE instead (CFA
+ * %rsp + 8, return address at CFA - 8), and the walk continues from the
+ * return address.
+ *
  * Steps in libc and in this program are checked; steps elsewhere (the
  * dynamic linker, whose own copies of some assembly have no unwind
  * information yet) are counted only.
@@ -96,24 +105,67 @@ struct range {
 	uintptr_t lo, hi;
 };
 
+/*
+ * The callee-saved registers whose rules are checked: their values at
+ * run()'s frame must come out of every walk as step_run() saw them, and
+ * at the frame of every call in progress as the callee found them on
+ * entry (struct call).  DWARF numbers, which libunwind's UNW_X86_64_*
+ * follow.
+ */
+static const int saved_regs[] = {
+	UNW_X86_64_RBX, UNW_X86_64_RBP, UNW_X86_64_R12, UNW_X86_64_R13,
+	UNW_X86_64_R14, UNW_X86_64_R15,
+};
+#define	NSAVED	__arraycount(saved_regs)
+
+struct walk {
+	void *frames[MAXFRAMES];
+	unw_word_t regs[MAXFRAMES][NSAVED];	/* from unwind_context */
+	unw_word_t sp[MAXFRAMES];		/* likewise */
+	size_t n;
+	bool stopped;	/* the last step found no return address */
+	bool bad_ret;	/* pc is a ret ending its function, with a wrong rule */
+};
+
+/*
+ * Calls in progress, as seen at the first instruction of the callee:
+ * the return address, the stack pointer after the return, and the
+ * caller's callee-saved registers, which a walk must recover for that
+ * frame for as long as the call lasts.
+ */
+struct call {
+	unw_word_t ra, sp;
+	unw_word_t regs[NSAVED];
+};
+static struct call calls[64];
+static size_t ncalls;
+
 static pid_t parent;
 static void *base[MAXFRAMES];
+static unw_word_t base_regs[NSAVED];	/* at base[2], run()'s frame */
 static size_t nbase;
 
 static unsigned long steps, libc_steps, prog_steps, other_steps;
-static unsigned long failures, faults, ret_steps;
+static unsigned long failures, faults, ret_steps, call_checks;
 static struct range libc_text, prog_text;
 static char first_failure[256];
 static bool verbose;
 static sigjmp_buf fault_env;
 static volatile bool in_unwind;
 
-/* __clone, found without a PLT slot of this program's (L2).  */
-static uintptr_t clone_addr;
+/* Functions a step may be in without the function under test above it. */
+static struct range step_run_fn, trap_set_fn, trap_clear_fn, rows_fn;
+static struct range test_fn;		/* do_X of the case */
 
-/* Steps of the parent in __clone's region without a return address.  */
-static uintptr_t prev_pc;
-static unsigned clone_region, clone_region_steps;
+/*
+ * __clone, found without a PLT slot of this program's, and its region
+ * without a return address: from the end of the system call to label 2
+ * (the parent's exit; label 4, the error path, follows it).
+ */
+static uintptr_t clone_addr;
+static struct range clone_region;
+static int clone_phase;			/* 1 success, 2 error, 0 other */
+static unsigned clone_region_steps[3];
 
 /* The child of __clone.  */
 static bool clone_child_checks;
@@ -124,7 +176,8 @@ static int child_status = -1;
 
 /* The through_sigtramp case: only steps in cfi_rows() count.  */
 static bool sigtramp_walk;
-static unsigned long rows_steps;
+static unsigned long rows_steps, rows_failures;
+static int rows_first_ok = -1;		/* the step at cfi_rows' pushq */
 
 static void
 fault(int sig)
@@ -181,43 +234,353 @@ text_of(uintptr_t pc, struct range *r)
 	*r = ol.text;
 }
 
+/* The range of the function at addr, from its unwind information. */
+static void
+function_of(uintptr_t addr, struct range *r)
+{
+	unw_context_t uctx;
+	unw_cursor_t cur;
+	unw_proc_info_t pi;
+
+	ATF_REQUIRE(unw_getcontext(&uctx) == 0);
+	ATF_REQUIRE(unw_init_local(&cur, &uctx) == 0);
+	ATF_REQUIRE(unw_set_reg(&cur, UNW_REG_IP, addr) == 0);
+	ATF_REQUIRE_MSG(unw_get_proc_info(&cur, &pi) == 0,
+	    "no unwind information at %#jx", (uintmax_t)addr);
+	r->lo = pi.start_ip;
+	r->hi = pi.end_ip;
+}
+
+static void
+say(const char *line, int len)
+{
+
+	if (len > 0)
+		(void)write(STDERR_FILENO, line, (size_t)len);
+}
+
 /*
  * The walk the normal way: _Unwind_Backtrace from here, through the
  * signal trampoline if called from a handler.  (Not backtrace(3): it
  * drops the last frame it finds, taking it for the one below ___start.)
  */
-struct walk {
+struct bwalk {
 	void **frames;
 	size_t n, max;
+	unw_word_t *regs;	/* if set: the saved registers at frame 2 */
 };
 
 static _Unwind_Reason_Code
 walk_frame(struct _Unwind_Context *ctx, void *arg)
 {
-	struct walk *w = arg;
+	struct bwalk *w = arg;
+	size_t i;
 
 	if (w->n == w->max)
 		return _URC_END_OF_STACK;	/* enough */
+	if (w->regs != NULL && w->n == 2) {
+		for (i = 0; i < NSAVED; i++)
+			w->regs[i] = _Unwind_GetGR(ctx, saved_regs[i]);
+	}
 	w->frames[w->n++] = (void *)_Unwind_GetIP(ctx);
 	return _URC_NO_REASON;
 }
 
 /* The return addresses and interrupted addresses above the caller. */
 static size_t __noinline
-unwind(void **frames, size_t max)
+unwind(void **frames, size_t max, unw_word_t *regs)
 {
-	struct walk w = { .frames = frames, .n = 0, .max = max };
+	struct bwalk w = { .frames = frames, .n = 0, .max = max,
+	    .regs = regs };
 
 	(void)_Unwind_Backtrace(walk_frame, &w);
 	return w.n;
 }
 
 /*
- * The walk from an interrupted context: frames[0] is the interrupted
- * pc, then the callers.  Returns 0 if pc has no unwind information.
+ * The rule at a one-byte ret that ends its function.  The walk cannot
+ * ask libunwind for it (pc + 1 is past the function), so the FDE is
+ * read here: its CIE's and its own instructions are run to the end,
+ * which is the rule at the last instruction, keeping only the CFA and
+ * the return address.  At a ret they must be %rsp + 8 and CFA - 8.
  */
+static uint64_t
+uleb(const uint8_t **pp)
+{
+	uint64_t v = 0;
+	unsigned shift = 0;
+	uint8_t b;
+
+	do {
+		b = *(*pp)++;
+		if (shift < 64)
+			v |= (uint64_t)(b & 0x7f) << shift;
+		shift += 7;
+	} while (b & 0x80);
+	return v;
+}
+
+static int64_t
+sleb(const uint8_t **pp)
+{
+	int64_t v = 0;
+	unsigned shift = 0;
+	uint8_t b;
+
+	do {
+		b = *(*pp)++;
+		if (shift < 64)
+			v |= (int64_t)(b & 0x7f) << shift;
+		shift += 7;
+	} while (b & 0x80);
+	if (shift < 64 && (b & 0x40))
+		v |= -((int64_t)1 << shift);
+	return v;
+}
+
+/* Bytes of a pointer in encoding enc (DW_EH_PE_*), or 0 if unknown.  */
 static size_t
-unwind_context(const ucontext_t *uc, void **frames, size_t max)
+enc_size(uint8_t enc, const uint8_t *p)
+{
+	const uint8_t *q = p;
+
+	switch (enc & 0x0f) {
+	case 0x00: case 0x04: case 0x0c:	return 8;
+	case 0x02: case 0x0a:			return 2;
+	case 0x03: case 0x0b:			return 4;
+	case 0x01: (void)uleb(&q);		return (size_t)(q - p);
+	case 0x09: (void)sleb(&q);		return (size_t)(q - p);
+	default:				return 0;
+	}
+}
+
+enum ra_kind { RA_OFFSET, RA_OTHER };
+
+struct cfa_state {
+	uint64_t cfa_reg;
+	int64_t cfa_off;
+	enum ra_kind ra;
+	int64_t ra_off;
+};
+
+/* Run instructions [p, end); false on anything not understood.  */
+static bool
+cfa_run(const uint8_t *p, const uint8_t *end, int64_t data_align,
+    uint8_t fde_enc, const struct cfa_state *init, struct cfa_state *st)
+{
+	struct cfa_state stack[8];
+	unsigned depth = 0;
+	uint64_t reg;
+	size_t sz;
+
+	while (p < end) {
+		uint8_t op = *p++;
+
+		switch (op & 0xc0) {
+		case 0x40:		/* advance_loc */
+			continue;
+		case 0x80:		/* offset */
+			reg = op & 0x3f;
+			if (reg == UNW_X86_64_RIP) {
+				st->ra = RA_OFFSET;
+				st->ra_off = (int64_t)uleb(&p) * data_align;
+			} else
+				(void)uleb(&p);
+			continue;
+		case 0xc0:		/* restore */
+			if ((op & 0x3f) == UNW_X86_64_RIP && init != NULL) {
+				st->ra = init->ra;
+				st->ra_off = init->ra_off;
+			}
+			continue;
+		}
+		switch (op) {
+		case 0x00:		/* nop */
+			break;
+		case 0x01:		/* set_loc */
+			if ((sz = enc_size(fde_enc, p)) == 0)
+				return false;
+			p += sz;
+			break;
+		case 0x02: p += 1; break;	/* advance_loc1 */
+		case 0x03: p += 2; break;	/* advance_loc2 */
+		case 0x04: p += 4; break;	/* advance_loc4 */
+		case 0x05:		/* offset_extended */
+		case 0x2f:		/* GNU_negative_offset_extended */
+			reg = uleb(&p);
+			if (reg == UNW_X86_64_RIP) {
+				st->ra = RA_OFFSET;
+				st->ra_off = (int64_t)uleb(&p) * data_align *
+				    (op == 0x2f ? -1 : 1);
+			} else
+				(void)uleb(&p);
+			break;
+		case 0x06:		/* restore_extended */
+			if (uleb(&p) == UNW_X86_64_RIP && init != NULL) {
+				st->ra = init->ra;
+				st->ra_off = init->ra_off;
+			}
+			break;
+		case 0x07:		/* undefined */
+		case 0x08:		/* same_value */
+			if (uleb(&p) == UNW_X86_64_RIP)
+				st->ra = RA_OTHER;
+			break;
+		case 0x09:		/* register */
+			if (uleb(&p) == UNW_X86_64_RIP)
+				st->ra = RA_OTHER;
+			(void)uleb(&p);
+			break;
+		case 0x0a:		/* remember_state */
+			if (depth == __arraycount(stack))
+				return false;
+			stack[depth++] = *st;
+			break;
+		case 0x0b:		/* restore_state */
+			if (depth == 0)
+				return false;
+			*st = stack[--depth];
+			break;
+		case 0x0c:		/* def_cfa */
+			st->cfa_reg = uleb(&p);
+			st->cfa_off = (int64_t)uleb(&p);
+			break;
+		case 0x0d:		/* def_cfa_register */
+			st->cfa_reg = uleb(&p);
+			break;
+		case 0x0e:		/* def_cfa_offset */
+			st->cfa_off = (int64_t)uleb(&p);
+			break;
+		case 0x10:		/* expression */
+		case 0x16:		/* val_expression */
+			if (uleb(&p) == UNW_X86_64_RIP)
+				st->ra = RA_OTHER;
+			p += uleb(&p);
+			break;
+		case 0x11:		/* offset_extended_sf */
+			reg = uleb(&p);
+			if (reg == UNW_X86_64_RIP) {
+				st->ra = RA_OFFSET;
+				st->ra_off = sleb(&p) * data_align;
+			} else
+				(void)sleb(&p);
+			break;
+		case 0x12:		/* def_cfa_sf */
+			st->cfa_reg = uleb(&p);
+			st->cfa_off = sleb(&p) * data_align;
+			break;
+		case 0x13:		/* def_cfa_offset_sf */
+			st->cfa_off = sleb(&p) * data_align;
+			break;
+		case 0x14:		/* val_offset */
+			if (uleb(&p) == UNW_X86_64_RIP)
+				st->ra = RA_OTHER;
+			(void)uleb(&p);
+			break;
+		case 0x15:		/* val_offset_sf */
+			if (uleb(&p) == UNW_X86_64_RIP)
+				st->ra = RA_OTHER;
+			(void)sleb(&p);
+			break;
+		case 0x2e:		/* GNU_args_size */
+			(void)uleb(&p);
+			break;
+		default:		/* def_cfa_expression and others */
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool
+ret_rule_ok(uintptr_t pc)
+{
+	struct dwarf_eh_bases bases;
+	const uint8_t *fde, *cie, *p, *end, *aug, *augdata;
+	struct cfa_state init, st;
+	uint8_t fde_enc = 0;
+	int64_t data_align;
+	uint32_t len;
+	size_t sz;
+
+	if ((fde = _Unwind_Find_FDE((const void *)pc, &bases)) == NULL)
+		return false;
+	memcpy(&len, fde, 4);
+	if (len == 0 || len == 0xffffffff)
+		return false;
+	end = fde + 4 + len;
+	memcpy(&len, fde + 4, 4);
+	cie = fde + 4 - len;
+
+	/* The CIE: version 1 or 3, augmentation "z..." or "".  */
+	memcpy(&len, cie, 4);
+	if (len == 0 || len == 0xffffffff)
+		return false;
+	p = cie + 9;			/* length, id, version */
+	aug = p;
+	p += strlen((const char *)aug) + 1;
+	(void)uleb(&p);			/* code alignment */
+	data_align = sleb(&p);
+	if (cie[8] == 1)
+		p++;			/* return address register */
+	else
+		(void)uleb(&p);
+	augdata = NULL;
+	if (aug[0] == 'z') {
+		sz = uleb(&p);
+		augdata = p + sz;
+		for (const uint8_t *a = aug + 1; *a != '\0'; a++) {
+			switch (*a) {
+			case 'R':
+				fde_enc = *p++;
+				break;
+			case 'L':
+				p++;
+				break;
+			case 'P':
+				p++;
+				if ((sz = enc_size(p[-1], p)) == 0)
+					return false;
+				p += sz;
+				break;
+			case 'S':
+				break;
+			default:
+				return false;
+			}
+		}
+		p = augdata;
+	} else if (aug[0] != '\0')
+		return false;
+	memset(&init, 0, sizeof(init));
+	init.ra = RA_OTHER;
+	if (!cfa_run(p, cie + 4 + len, data_align, fde_enc, NULL, &init))
+		return false;
+
+	/* The FDE: CIE pointer, pc_begin, pc_range, augmentation.  */
+	p = fde + 8;
+	if ((sz = enc_size(fde_enc, p)) == 0)
+		return false;
+	p += sz;
+	if ((sz = enc_size(fde_enc & 0x0f, p)) == 0)
+		return false;
+	p += sz;
+	if (augdata != NULL)
+		p += uleb(&p);
+	st = init;
+	if (!cfa_run(p, end, data_align, fde_enc, &init, &st))
+		return false;
+	return st.cfa_reg == UNW_X86_64_RSP && st.cfa_off == 8 &&
+	    st.ra == RA_OFFSET && st.ra_off == -8;
+}
+
+/*
+ * The walk from an interrupted context: frames[0] is the interrupted
+ * pc, then the callers, with the saved registers at each.  w->n is 0 if
+ * pc has no unwind information.
+ */
+static void
+unwind_context(const ucontext_t *uc, struct walk *w)
 {
 	static const struct {
 		int unw, mc;
@@ -237,74 +600,102 @@ unwind_context(const ucontext_t *uc, void **frames, size_t max)
 	unw_cursor_t cur;
 	unw_proc_info_t pi;
 	unw_word_t ip;
-	size_t i, n = 0;
+	size_t i;
+	int r;
 
+	w->n = 0;
+	w->stopped = w->bad_ret = false;
 	if (unw_getcontext(&uctx) != 0 || unw_init_local(&cur, &uctx) != 0)
-		return 0;
+		return;
 	for (i = 0; i < __arraycount(regs); i++) {
 		if (unw_set_reg(&cur, regs[i].unw,
 			(unw_word_t)g[regs[i].mc]) != 0)
-			return 0;
+			return;
 	}
 	if (unw_set_reg(&cur, UNW_REG_IP, pc) != 0 ||
 	    unw_get_proc_info(&cur, &pi) != 0)
-		return 0;
-	frames[n++] = (void *)pc;
+		return;
+	w->frames[0] = (void *)pc;
+	for (i = 0; i < NSAVED; i++)
+		w->regs[0][i] = g[regs[saved_regs[i]].mc];
+	w->sp[0] = g[_REG_RSP];
+	w->n = 1;
 	if (pc + 1 < pi.end_ip) {
 		/* The rule at pc applies, the next instruction's does not. */
 		if (unw_set_reg(&cur, UNW_REG_IP, pc + 1) != 0)
-			return n;
+			return;
 	} else if (*(const uint8_t *)pc == 0xc3) {
 		/*
 		 * A one-byte ret that ends its function: pc + 1 is past it.
-		 * Any correct rule there says the return address is on top
-		 * of the stack; continue from the caller.
+		 * Its rule must say the return address is on top of the
+		 * stack; then continue from the caller.
 		 */
 		const uintptr_t sp = g[_REG_RSP];
 
+		ret_steps++;
+		if (verbose)
+			say("  ret ending its function\n", 26);
+		if (!ret_rule_ok(pc)) {
+			w->bad_ret = true;
+			return;
+		}
 		if (unw_set_reg(&cur, UNW_REG_SP, sp + 8) != 0 ||
 		    unw_set_reg(&cur, UNW_REG_IP,
 			*(const uintptr_t *)sp) != 0)
-			return n;
-		frames[n++] = *(void *const *)sp;
-		ret_steps++;
+			return;
+		w->frames[1] = *(void *const *)sp;
+		memcpy(w->regs[1], w->regs[0], sizeof(w->regs[0]));
+		w->sp[1] = sp + 8;
+		w->n = 2;
 	} else {
-		return n;
+		return;
 	}
-	while (n < max && unw_step(&cur) > 0) {
+	while (w->n < MAXFRAMES && (r = unw_step(&cur)) > 0) {
 		if (unw_get_reg(&cur, UNW_REG_IP, &ip) != 0)
-			break;
-		frames[n++] = (void *)ip;
+			return;
+		w->frames[w->n] = (void *)ip;
+		for (i = 0; i < NSAVED; i++) {
+			if (unw_get_reg(&cur, saved_regs[i],
+				&w->regs[w->n][i]) != 0)
+				return;
+		}
+		if (unw_get_reg(&cur, UNW_REG_SP, &w->sp[w->n]) != 0)
+			return;
+		w->n++;
 	}
-	return n;
+	/* Stopped: the step ended for want of a return address.  */
+	w->stopped = w->n < MAXFRAMES && r == 0 &&
+	    unw_get_reg(&cur, UNW_REG_IP, &ip) == 0 && ip == 0;
 }
 
 /*
  * Wrong unwind rules send the unwinder to read arbitrary memory; a fault
  * there counts as a failed step, not a crashed test.
  */
-static size_t __noinline
-guarded_walk(const ucontext_t *uc, void **frames)
+static void __noinline
+guarded_walk(const ucontext_t *uc, struct walk *w)
 {
-	volatile size_t n = 0;
 
+	w->n = 0;
+	w->stopped = w->bad_ret = false;
 	if (sigsetjmp(fault_env, 1) != 0) {
 		faults++;
+		w->n = 0;
 	} else {
 		in_unwind = true;
-		n = uc != NULL ? unwind_context(uc, frames, MAXFRAMES) :
-		    unwind(frames, MAXFRAMES);
+		if (uc != NULL)
+			unwind_context(uc, w);
+		else
+			w->n = unwind(w->frames, MAXFRAMES, NULL);
 	}
 	in_unwind = false;
-	return n;
 }
 
-static void
-say(const char *line, int len)
+/* A walk that must end at pc: one frame, then no return address.  */
+static bool
+stops_at(const struct walk *w, uintptr_t pc)
 {
-
-	if (len > 0)
-		(void)write(STDERR_FILENO, line, (size_t)len);
+	return w->n == 1 && (uintptr_t)w->frames[0] == pc && w->stopped;
 }
 
 /*
@@ -315,42 +706,138 @@ say(const char *line, int len)
 static void
 check_clone_child(const ucontext_t *uc, uintptr_t pc)
 {
-	void *frames[MAXFRAMES];
-	Dl_info dli;
-	size_t n;
+	struct walk w;
 
-	if (dladdr((void *)pc, &dli) == 0 ||
-	    (uintptr_t)dli.dli_saddr != clone_addr)
+	if (!in_range(&clone_region, pc))
 		return;
 	clone_child_steps++;
-	n = guarded_walk(uc, frames);
-	if (n != 1 || (uintptr_t)frames[0] != pc)
+	guarded_walk(uc, &w);
+	if (!stops_at(&w, pc))
 		clone_child_failures++;
 	if (verbose) {
 		char line[128];
 
 		say(line, snprintf(line, sizeof(line),
-		    "child step %#jx: %zu frames, last %p\n",
-		    (uintmax_t)pc, n, n > 0 ? frames[n - 1] : NULL));
+		    "child step %#jx: %zu frames, last %p, %s\n",
+		    (uintmax_t)pc, w.n, w.n > 0 ? w.frames[w.n - 1] : NULL,
+		    w.stopped ? "stopped" : "not stopped"));
 	}
 }
 
 /*
- * Do frames[] start at pc and end in step_run()'s callers, with at least
- * pc before them?  (step_run() itself is not required: it reaches
- * trap_flag_clear() with a tail jump.)
+ * After a call instruction, at the callee's first instruction (the
+ * stack pointer moved down by 8 to a return address just after the
+ * previous step): remember the call with the caller's registers.
  */
-static bool
-reaches_callers(void *const *frames, size_t n, uintptr_t pc)
+static uintptr_t prev_pc, prev_sp;
+
+static void
+record_call(const ucontext_t *uc)
 {
-	size_t k;
+	static const int mc[] = {
+		_REG_RBX, _REG_RBP, _REG_R12, _REG_R13, _REG_R14, _REG_R15,
+	};
+	const __greg_t *g = uc->uc_mcontext.__gregs;
+	const uintptr_t pc = g[_REG_RIP], rsp = g[_REG_RSP];
+	const uintptr_t ppc = prev_pc, psp = prev_sp;
+	struct call *c;
+	unw_word_t ra;
+	size_t i;
+
+	__CTASSERT(__arraycount(mc) == NSAVED);
+	prev_pc = pc;
+	prev_sp = rsp;
+	if (psp == 0 || rsp != psp - 8)
+		return;
+	ra = *(const unw_word_t *)rsp;
+	if (ra <= ppc || ra > ppc + 15)
+		return;
+	for (i = 0; i < ncalls; i++) {
+		if (calls[i].ra == ra && calls[i].sp == rsp + 8)
+			break;
+	}
+	if (i == ncalls) {
+		if (ncalls == __arraycount(calls))
+			return;
+		ncalls++;
+	}
+	c = &calls[i];
+	c->ra = ra;
+	c->sp = rsp + 8;
+	for (i = 0; i < NSAVED; i++)
+		c->regs[i] = g[mc[i]];
+}
+
+/* Does every frame of a call in progress have its caller's registers? */
+static bool
+calls_match(const struct walk *w)
+{
+	size_t f, i;
+
+	for (f = 1; f < w->n; f++) {
+		for (i = 0; i < ncalls; i++) {
+			if (calls[i].ra != (unw_word_t)w->frames[f] ||
+			    calls[i].sp != w->sp[f])
+				continue;
+			call_checks++;
+			if (memcmp(calls[i].regs, w->regs[f],
+				sizeof(calls[i].regs)) != 0) {
+				if (verbose) {
+					char line[160];
+					size_t r;
+
+					for (r = 0; r < NSAVED; r++) {
+						if (calls[i].regs[r] !=
+						    w->regs[f][r])
+							break;
+					}
+					say(line, snprintf(line, sizeof(line),
+					    "  frame %zu (%#jx): register %d "
+					    "%#jx, at entry %#jx\n", f,
+					    (uintmax_t)calls[i].ra,
+					    saved_regs[r],
+					    (uintmax_t)w->regs[f][r],
+					    (uintmax_t)calls[i].regs[r]));
+				}
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+/*
+ * Do the frames start at pc and end in step_run()'s callers, with the
+ * callee-saved registers step_run() saw at the first of those?  Steps
+ * outside step_run(), the trap flag helpers and cfi_rows() also need
+ * the function under test among the frames before the callers, or a
+ * wrong frame size could have skipped it.
+ */
+static const char *
+reaches_callers(const void *const *frames, const unw_word_t (*regs)[NSAVED],
+    size_t n, uintptr_t pc)
+{
+	size_t j, k;
 
 	/* base[0] is in unwind(), base[1] in step_run(): skip both. */
-	if (n < nbase - 1 || (uintptr_t)frames[0] != pc)
-		return false;
+	if (n == 0 || (uintptr_t)frames[0] != pc)
+		return "pc not first";
+	if (n < nbase - 1)
+		return "too few frames";
 	k = n - (nbase - 2);
-	return memcmp(&frames[k], &base[2],
-	    (nbase - 2) * sizeof(base[0])) == 0;
+	if (memcmp(&frames[k], &base[2], (nbase - 2) * sizeof(base[0])) != 0)
+		return "callers not reached";
+	if (regs != NULL &&
+	    memcmp(regs[k], base_regs, sizeof(base_regs)) != 0)
+		return "callee-saved registers differ";
+	if (in_range(&step_run_fn, pc) || in_range(&trap_set_fn, pc) ||
+	    in_range(&trap_clear_fn, pc) || in_range(&rows_fn, pc))
+		return NULL;
+	for (j = 0; j < k; j++) {
+		if (in_range(&test_fn, (uintptr_t)frames[j]))
+			return NULL;
+	}
+	return "function under test skipped";
 }
 
 static void
@@ -358,10 +845,8 @@ handler(int sig, siginfo_t *si, void *ctx)
 {
 	const ucontext_t *uc = ctx;
 	uintptr_t pc = (uintptr_t)_UC_MACHINE_PC(uc);
-	void *frames[MAXFRAMES];
-	const char *how;
-	bool ok, region = false;
-	size_t n;
+	struct walk w;
+	const char *why;
 
 	/* Children of fork, vfork and clone inherit the trap flag. */
 	if (getpid() != parent) {
@@ -370,25 +855,8 @@ handler(int sig, siginfo_t *si, void *ctx)
 		return;
 	}
 
-	/*
-	 * In __clone the three instructions after the system call (jc,
-	 * cmpl, jne) have no return address, for the child's sake: the
-	 * parent's walk must stop there too.
-	 */
-	if (prev_pc != 0 && *(const uint16_t *)prev_pc == 0x050f) {
-		Dl_info dli;					/* syscall */
-
-		if (dladdr((void *)prev_pc, &dli) != 0 &&
-		    (uintptr_t)dli.dli_saddr == clone_addr)
-			clone_region = 3;
-	}
-	prev_pc = pc;
-	if (clone_region > 0) {
-		clone_region--;
-		clone_region_steps++;
-		region = true;
-	}
-
+	/* A new call at this call site and stack pointer? */
+	record_call(uc);
 	steps++;
 	if (in_range(&libc_text, pc))
 		libc_steps++;
@@ -423,34 +891,55 @@ handler(int sig, siginfo_t *si, void *ctx)
 
 	if (sigtramp_walk) {
 		/* Only cfi_rows()'s steps; frames[0] is in this handler. */
-		extern char cfi_rows[], cfi_rows_end[];
 		size_t i;
 
-		if (pc < (uintptr_t)cfi_rows || pc >= (uintptr_t)cfi_rows_end)
+		if (!in_range(&rows_fn, pc))
 			return;
 		rows_steps++;
-		n = guarded_walk(NULL, frames);
-		for (i = 0; i < n && (uintptr_t)frames[i] != pc; i++)
+		guarded_walk(NULL, &w);
+		for (i = 0; i < w.n && (uintptr_t)w.frames[i] != pc; i++)
 			continue;
-		ok = i < n && reaches_callers(&frames[i], n - i, pc);
-		how = "through the trampoline";
-	} else if (region) {
-		n = guarded_walk(uc, frames);
-		ok = n == 1 && (uintptr_t)frames[0] == pc;
-		how = "must stop at pc";
-	} else {
-		n = guarded_walk(uc, frames);
-		ok = reaches_callers(frames, n, pc);
-		how = "must reach step_run's callers";
+		why = i < w.n ? reaches_callers((const void *const *)
+		    &w.frames[i], NULL, w.n - i, pc) : "pc not found";
+		if (pc == rows_fn.lo)
+			rows_first_ok = why == NULL;
+		else if (why != NULL)
+			rows_failures++;
+		if (verbose && why != NULL) {
+			char line[96];
+
+			say(line, snprintf(line, sizeof(line),
+			    "  FAIL %zu frames: %s\n", w.n, why));
+		}
+		return;
 	}
-	if (ok)
+
+	guarded_walk(uc, &w);
+	if (in_range(&clone_region, pc)) {
+		/*
+		 * The parent runs the first instructions of __clone's region
+		 * without a return address too (jc, cmpl, jne; on the error
+		 * path only jc): its walk must stop there as well.
+		 */
+		clone_region_steps[clone_phase]++;
+		why = stops_at(&w, pc) ? NULL : "must stop at pc";
+	} else {
+		why = reaches_callers((const void *const *)w.frames,
+		    (const unw_word_t (*)[NSAVED])w.regs, w.n, pc);
+		if (why == NULL && !calls_match(&w))
+			why = "a caller's callee-saved registers differ";
+		if (w.bad_ret)
+			why = "the rule at a final ret is not CFA = %rsp + 8, "
+			    "return address at CFA - 8";
+	}
+	if (why == NULL)
 		return;
 
 	if (verbose) {
-		char line[64];
+		char line[96];
 
-		say(line, snprintf(line, sizeof(line), "  FAIL %zu frames\n",
-		    n));
+		say(line, snprintf(line, sizeof(line), "  FAIL %zu frames: %s\n",
+		    w.n, why));
 	}
 	if (failures++ == 0) {
 		Dl_info dli;
@@ -462,11 +951,66 @@ handler(int sig, siginfo_t *si, void *ctx)
 			off = pc - (uintptr_t)dli.dli_saddr;
 		}
 		snprintf(first_failure, sizeof(first_failure),
-		    "pc %#jx (%s+%#jx, %s), %zu frames, %s",
+		    "pc %#jx (%s+%#jx, %s), %zu frames: %s",
 		    (uintmax_t)pc, sym, (uintmax_t)off,
-		    in_range(&libc_text, pc) ? "libc" : "not libc", n, how);
+		    in_range(&libc_text, pc) ? "libc" : "not libc", w.n, why);
 	}
 }
+
+/*
+ * __clone's region without a return address, by address: after the
+ * system call come jc 4f, cmpl $0,%eax and jne 2f; it ends at 2, which
+ * comes before 4.
+ */
+static void
+find_clone_region(void)
+{
+	const uint8_t *p = (const uint8_t *)clone_addr;
+	const uint8_t *q;
+	uintptr_t to2, to4;
+	int i;
+
+	for (i = 0; i < 64; i++) {
+		if (p[i] == 0x0f && p[i + 1] == 0x05)
+			break;
+	}
+	ATF_REQUIRE_MSG(i < 64, "no syscall instruction in __clone");
+	q = p + i + 2;
+	clone_region.lo = (uintptr_t)q;
+	if (q[0] == 0x72) {			/* jc rel8 */
+		to4 = (uintptr_t)q + 2 + (int8_t)q[1];
+		q += 2;
+	} else {
+		ATF_REQUIRE_MSG(q[0] == 0x0f && q[1] == 0x82,
+		    "__clone: no jc after the system call");
+		int32_t rel;
+
+		memcpy(&rel, q + 2, 4);
+		to4 = (uintptr_t)q + 6 + rel;
+		q += 6;
+	}
+	ATF_REQUIRE_MSG(q[0] == 0x83 && q[1] == 0xf8 && q[2] == 0x00,
+	    "__clone: no cmpl $0,%%eax after jc");
+	q += 3;
+	if (q[0] == 0x75) {			/* jne rel8 */
+		to2 = (uintptr_t)q + 2 + (int8_t)q[1];
+	} else {
+		ATF_REQUIRE_MSG(q[0] == 0x0f && q[1] == 0x85,
+		    "__clone: no jne after cmpl");
+		int32_t rel;
+
+		memcpy(&rel, q + 2, 4);
+		to2 = (uintptr_t)q + 6 + rel;
+	}
+	ATF_REQUIRE_MSG(to2 < to4, "__clone: label 2 not before label 4");
+	clone_region.hi = to2;
+}
+
+void trap_flag_set(void);
+void trap_flag_clear(void);
+void cfi_rows_fn(void);
+
+static void step_run(void (*)(void));
 
 static void
 setup(void)
@@ -488,7 +1032,12 @@ setup(void)
 	clone_addr = (uintptr_t)dlsym(RTLD_DEFAULT, "__clone");
 	ATF_REQUIRE(clone_addr != 0);
 	ATF_REQUIRE(in_range(&libc_text, clone_addr));
+	find_clone_region();
 	text_of((uintptr_t)&setup, &prog_text);
+	function_of((uintptr_t)&step_run, &step_run_fn);
+	function_of((uintptr_t)&trap_flag_set, &trap_set_fn);
+	function_of((uintptr_t)&trap_flag_clear, &trap_clear_fn);
+	function_of((uintptr_t)&cfi_rows_fn, &rows_fn);
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = handler;
@@ -510,14 +1059,11 @@ setup(void)
  * pointer behind the compiler's back: done inline, a step between them
  * would unwind with the wrong frame size.
  *
- * cfi_rows() has a rule starting at each instruction after the first,
- * for the through_sigtramp case.  It pushes a zero: the rule before
- * addq takes that for the return address, so the wrong rule ends the
- * walk there instead of finding the callers by chance.
+ * cfi_rows_fn() has a rule starting at each instruction after the
+ * first, for the through_sigtramp case.  It pushes a zero: the rule
+ * before addq takes that for the return address, so the wrong rule ends
+ * the walk there instead of finding the callers by chance.
  */
-void trap_flag_set(void);
-void trap_flag_clear(void);
-void cfi_rows_fn(void);
 __asm(
 "	.text\n"
 "	.p2align 4\n"
@@ -547,7 +1093,6 @@ __asm(
 "	.p2align 4\n"
 "	.type	cfi_rows_fn,@function\n"
 "cfi_rows_fn:\n"
-"cfi_rows:\n"
 "	.cfi_startproc\n"
 "	pushq	$0\n"
 "	.cfi_adjust_cfa_offset 8\n"
@@ -555,7 +1100,6 @@ __asm(
 "	.cfi_adjust_cfa_offset -8\n"
 "	ret\n"
 "	.cfi_endproc\n"
-"cfi_rows_end:\n"
 "	.size	cfi_rows_fn, .-cfi_rows_fn\n"
 );
 
@@ -563,10 +1107,9 @@ static void __noinline
 step_run(void (*fn)(void))
 {
 
-	nbase = unwind(base, MAXFRAMES);
+	nbase = unwind(base, MAXFRAMES, base_regs);
 	ATF_REQUIRE(nbase >= 3);
 
-	prev_pc = 0;
 	trap_flag_set();
 	(*fn)();
 	trap_flag_clear();
@@ -577,6 +1120,7 @@ run(void (*fn)(void))
 {
 
 	setup();
+	function_of((uintptr_t)fn, &test_fn);
 	/*
 	 * Run once untraced, so that lazy binding has resolved the PLT
 	 * slots: stepping would otherwise go through ld.elf_so's
@@ -584,11 +1128,15 @@ run(void (*fn)(void))
 	 */
 	(*fn)();
 	child_status = -1;
+	memset(clone_region_steps, 0, sizeof(clone_region_steps));
+	ncalls = 0;
+	prev_pc = prev_sp = 0;
 	step_run(fn);
 	printf("%lu steps: %lu in libc, %lu in the program, %lu elsewhere "
-	    "(not checked); %lu at a ret ending its function; %lu failures "
-	    "(%lu faults in the unwinder)\n", steps, libc_steps, prog_steps,
-	    other_steps, ret_steps, failures, faults);
+	    "(not checked); %lu at a ret ending its function; %lu caller "
+	    "frames' registers checked; %lu failures (%lu faults in the "
+	    "unwinder)\n", steps, libc_steps, prog_steps, other_steps,
+	    ret_steps, call_checks, failures, faults);
 }
 
 static void
@@ -709,14 +1257,19 @@ do_clone(void)
 {
 	int (*clonep)(int (*)(void *), void *, int, void *) =
 	    (void *)clone_addr;
+	void *stack = clone_area.stack + sizeof(clone_area.stack);
 	pid_t pid;
 
 	for (size_t i = 0; i < __arraycount(clone_area.above); i++)
 		clone_area.above[i] = (void *)((uintptr_t)clone_child + 1);
-	pid = (*clonep)(clone_child,
-	    clone_area.stack + sizeof(clone_area.stack), SIGCHLD, NULL);
+	clone_phase = 1;
+	pid = (*clonep)(clone_child, stack, SIGCHLD, NULL);
 	wait_child(pid);
-	/* The error path of __clone. */
+	/* The system call's error path: the kernel refuses CLONE_PTRACE. */
+	clone_phase = 2;
+	(void)(*clonep)(clone_child, stack, CLONE_PTRACE | SIGCHLD, NULL);
+	/* The error path before the system call. */
+	clone_phase = 0;
 	(void)(*clonep)(NULL, NULL, SIGCHLD, NULL);
 }
 
@@ -730,9 +1283,14 @@ ATF_TC_BODY(clone, tc)
 {
 
 	check(do_clone);
-	ATF_CHECK_MSG(clone_region_steps == 3, "%u steps in __clone's "
-	    "region without a return address, expected 3",
-	    clone_region_steps);
+	ATF_CHECK_MSG(clone_region_steps[1] == 3, "%u steps in __clone's "
+	    "region without a return address on success, expected 3",
+	    clone_region_steps[1]);
+	ATF_CHECK_MSG(clone_region_steps[2] == 1, "%u steps in __clone's "
+	    "region without a return address on error, expected 1",
+	    clone_region_steps[2]);
+	ATF_CHECK_MSG(clone_region_steps[0] == 0, "%u steps in __clone's "
+	    "region without a system call", clone_region_steps[0]);
 	check_child();
 }
 
@@ -831,6 +1389,12 @@ ATF_TC_BODY(through_sigtramp, tc)
 	ATF_REQUIRE_MSG(rows_steps == 3, "%lu steps in cfi_rows, expected 3",
 	    rows_steps);
 	/*
+	 * No rule starts at the first instruction, so the walk through
+	 * __sigtramp2 must work there: this checks the trampoline's rules.
+	 */
+	ATF_CHECK_MSG(rows_first_ok == 1, "no walk through the trampoline "
+	    "from the first instruction");
+	/*
 	 * LLVM libunwind applies the rule in force before the address of
 	 * the frame a signal interrupted (parseFDEInstructions(),
 	 * codeOffset < pcoffset), not the one starting there, as libgcc
@@ -839,8 +1403,8 @@ ATF_TC_BODY(through_sigtramp, tc)
 	 */
 	atf_tc_expect_fail("libunwind ignores the unwind rule at the "
 	    "address of a signal-interrupted instruction");
-	ATF_CHECK_MSG(failures == 0, "%lu of %lu steps did not unwind; "
-	    "first: %s", failures, rows_steps, first_failure);
+	ATF_CHECK_MSG(rows_failures == 0, "%lu of 2 steps after the first "
+	    "did not unwind", rows_failures);
 }
 
 #endif /* __x86_64__ */
