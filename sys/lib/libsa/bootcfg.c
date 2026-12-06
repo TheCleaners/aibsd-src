@@ -213,6 +213,8 @@ perform_bootcfg(const char *conf, bootcfg_command command, const off_t maxsz)
 				/* No delimiter means invalid line */
 				bootcfg_info.desc[cmenu] = NULL;
 			}
+		} else if (!strncmp(key, "accent", 6)) {
+			bootcfg_info.accent = value;
 		} else if (!strncmp(key, "banner", 6)) {
 			if (cbanner < BOOTCFG_MAXBANNER)
 				bootcfg_info.banner[cbanner++] = value;
@@ -277,6 +279,21 @@ perform_bootcfg(const char *conf, bootcfg_command command, const off_t maxsz)
 	return 0;
 }
 
+/* One line of the flag, and the text beside it if any. */
+static void
+banner_flag(const char *flag, const char *text, const char *text2)
+{
+
+	if (sa_accent != NULL)
+		(*sa_accent)(1);
+	printf("%s", flag);
+	if (sa_accent != NULL)
+		(*sa_accent)(0);
+	if (text != NULL)
+		printf("  %s%s", text, text2);
+	printf("\n");
+}
+
 void
 print_bootcfg_banner(const char *bootprog_name, const char *bootprog_rev)
 {
@@ -288,14 +305,18 @@ print_bootcfg_banner(const char *bootprog_name, const char *bootprog_rev)
 		return;
 	}
 
-	/* If the user has not specified a banner, print a default one. */
+	/*
+	 * If the user has not specified a banner, print a default one:
+	 * the flag in the console's accent colour, if it has one.
+	 */
 
 	printf("\n");
-	printf("  \\\\-__,------,___.\n");
-	printf("   \\\\        __,---`  %s\n", bootprog_name);
-	printf("    \\\\       `---,_.  Revision %s\n", bootprog_rev);
-	printf("     \\\\-,_____,.---`\n");
-	printf("      \\\\\n");
-	printf("       \\\\\n");
-	printf("        \\\\\n\n");
+	banner_flag("  \\\\-__,------,___.", NULL, NULL);
+	banner_flag("   \\\\        __,---`", bootprog_name, "");
+	banner_flag("    \\\\       `---,_.", "Revision ", bootprog_rev);
+	banner_flag("     \\\\-,_____,.---`", NULL, NULL);
+	banner_flag("      \\\\", NULL, NULL);
+	banner_flag("       \\\\", NULL, NULL);
+	banner_flag("        \\\\", NULL, NULL);
+	printf("\n");
 }
