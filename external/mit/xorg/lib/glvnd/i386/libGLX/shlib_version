@@ -1,0 +1,7 @@
+#	$NetBSD$
+#
+# Started from upstream 0.0.0 by tools/import/vendor meson; bumped by NetBSD's rules from then on.
+#
+major=0
+minor=0
+teeny=0

@@ -1,0 +1,6 @@
+#	$NetBSD$
+#
+# NetBSD's major for libGL, kept from the Mesa it shipped.
+#
+major=3
+minor=0
