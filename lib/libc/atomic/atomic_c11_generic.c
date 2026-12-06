@@ -39,7 +39,9 @@
  * reach it lock-free, so that the two exclude each other: on x86 at any
  * alignment (GCC calls the sized helpers by size alone, and a locked
  * instruction is atomic at any alignment; a misaligned load or store is
- * done as a read-modify-write, atomic even across a cache line),
+ * done as a read-modify-write, atomic even across a cache line, if
+ * slower there, a bus lock; so it writes, and an atomic object in
+ * read-only memory must be aligned),
  * elsewhere when it is aligned to its size.  Any other object is
  * accessed under a lock, one of a table, chosen by its address: every
  * access to it is through these functions and takes the same one.  A
@@ -195,12 +197,15 @@ lock_for(const volatile void *p)
  * release); a sequentially consistent operation is fenced on both sides
  * too, to order it with the program's other seq_cst operations.
  */
+/* The order, without GCC's HLE bits (__ATOMIC_HLE_*). */
+#define	SEQ_CST(mo)	(((mo) & 0xffff) == __ATOMIC_SEQ_CST)
+
 static void
 lock(volatile unsigned int *l, int mo)
 {
 	unsigned int n = 0;
 
-	if (mo == __ATOMIC_SEQ_CST)
+	if (SEQ_CST(mo))
 		membar_sync();
 
 	while (atomic_swap_uint(l, 1) != 0) {
@@ -219,7 +224,7 @@ unlock(volatile unsigned int *l, int mo)
 
 	membar_release();
 	*l = 0;
-	if (mo == __ATOMIC_SEQ_CST)
+	if (SEQ_CST(mo))
 		membar_sync();
 }
 
@@ -307,7 +312,7 @@ __atomic_compare_exchange_c(size_t size, volatile void *p, void *expected,
 	}
 	l = lock_for(p);
 	/* Fenced as the stronger of the two orders asks. */
-	if (fail_mo == __ATOMIC_SEQ_CST)
+	if (SEQ_CST(fail_mo))
 		mo = __ATOMIC_SEQ_CST;
 	lock(l, mo);
 	ok = memcmp(OBJ(p), expected, size) == 0;
