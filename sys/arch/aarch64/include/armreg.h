@@ -74,7 +74,7 @@ reg_##regname##_write(uint64_t __val)				\
 	AARCH64REG_WRITE_INLINE3(regname, regdesc, )
 
 #define AARCH64REG_WRITEIMM_INLINE2(regname, regdesc)		\
-static __inline void __always_inline				\
+static __inline __always_inline void				\
 reg_##regname##_write(const uint64_t __val)			\
 {								\
 	__asm __volatile(					\
