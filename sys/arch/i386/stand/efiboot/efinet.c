@@ -343,9 +343,19 @@ efinet_init(struct iodesc *desc, void *machdep_hint)
 	if (!kernel_loaded) {
 		bi_netif.bus = eni->bus.type;
 		bi_netif.addr.tag = eni->bus.tag;
+		/*
+		 * The interface's own address, as its kernel driver reads
+		 * it: not the current one, which firmware may have set (a
+		 * dock's MAC address pass-through), unless that is all
+		 * the firmware gives.
+		 */
 		if (net->Mode->HwAddressSize == sizeof(bi_netif.hwaddr)) {
-			memcpy(bi_netif.hwaddr, &net->Mode->CurrentAddress,
-			    sizeof(bi_netif.hwaddr));
+			static const uint8_t zero[sizeof(bi_netif.hwaddr)];
+			const void *a = &net->Mode->PermanentAddress;
+
+			if (memcmp(a, zero, sizeof(zero)) == 0)
+				a = &net->Mode->CurrentAddress;
+			memcpy(bi_netif.hwaddr, a, sizeof(bi_netif.hwaddr));
 			bi_netif.hwaddr_valid = 1;
 		}
 		snprintf(bi_netif.ifname, sizeof(bi_netif.ifname), "net%d",
