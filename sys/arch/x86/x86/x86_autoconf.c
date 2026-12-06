@@ -49,6 +49,10 @@ __KERNEL_RCSID(0, "$NetBSD: x86_autoconf.c,v 1.92 2025/10/13 14:12:13 thorpej Ex
 #include <sys/proc.h>
 #include <sys/md5.h>
 #include <sys/kauth.h>
+#include <sys/pserialize.h>
+
+#include <net/if.h>
+#include <net/if_dl.h>
 
 #include <machine/autoconf.h>
 #include <machine/bootinfo.h>
@@ -333,6 +337,7 @@ static void
 findroot(void)
 {
 	struct btinfo_rootdevice *biv;
+	struct btinfo_netif *bin;
 	struct btinfo_bootdisk *bid;
 	struct btinfo_bootwedge *biw;
 	struct btinfo_biosgeom *big;
@@ -343,13 +348,43 @@ findroot(void)
 	if (booted_device)
 		return;
 
-	if (lookup_bootinfo(BTINFO_NETIF) != NULL) {
+	if ((bin = lookup_bootinfo(BTINFO_NETIF)) != NULL) {
 		/*
 		 * We got netboot interface information, but device_register()
-		 * failed to match it to a configured device.  Boot disk
-		 * information cannot be present at the same time, so give
-		 * up.
+		 * failed to match its bus address to a configured device:
+		 * one on a bus the loader cannot name, a USB adapter say.
+		 * Match its MAC address then.  Boot disk information cannot
+		 * be present at the same time, so give up otherwise.
 		 */
+		if (bin->common.len >= (int)sizeof(*bin) &&
+		    bin->hwaddr_valid) {
+			for (dv = deviter_first(&di, DEVITER_F_ROOT_FIRST);
+			     dv != NULL;
+			     dv = deviter_next(&di)) {
+				struct ifnet *ifp;
+				int s;
+				bool match = false;
+
+				if (device_class(dv) != DV_IFNET)
+					continue;
+				s = pserialize_read_enter();
+				ifp = ifunit(device_xname(dv));
+				if (ifp != NULL && ifp->if_sadl != NULL &&
+				    ifp->if_sadl->sdl_alen ==
+				    sizeof(bin->hwaddr) &&
+				    memcmp(CLLADDR(ifp->if_sadl), bin->hwaddr,
+				    sizeof(bin->hwaddr)) == 0)
+					match = true;
+				pserialize_read_exit(s);
+				if (match) {
+					booted_device = dv;
+					break;
+				}
+			}
+			deviter_release(&di);
+			if (booted_device != NULL)
+				return;
+		}
 		printf("%s: netboot interface not found.\n", __func__);
 		return;
 	}

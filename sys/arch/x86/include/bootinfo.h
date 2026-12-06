@@ -105,6 +105,15 @@ struct btinfo_netif {
 		unsigned int iobase; /* ISA */
 		unsigned int tag; /* PCI, BIOS format */
 	} addr;
+	/*
+	 * The interface's MAC address, for an interface the bus address
+	 * cannot name, such as a USB adapter (the address of its host
+	 * controller is all the firmware's device path gives).  Loaders
+	 * before this field pass a shorter record; check common.len.
+	 */
+	uint8_t hwaddr[6];
+	uint8_t hwaddr_valid;
+	uint8_t hwaddr_pad;
 };
 
 struct btinfo_console {
