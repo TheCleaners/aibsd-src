@@ -61,6 +61,32 @@ kernel_fpu_end(void)
 {
 	fpu_kern_leave();
 }
+#elif defined(__aarch64__)
+#include <arm/fpu.h>
+
+/*
+ * The same on aarch64, where Linux's kernel_fpu_begin is
+ * kernel_neon_begin: fpu_kern_enter saves the user's FP/SIMD state,
+ * raises to IPL_VM and enables the unit (CPACR_EL1.FPEN) until
+ * fpu_kern_leave.
+ */
+static inline bool
+kernel_fpu_available(void)
+{
+	return true;
+}
+
+static inline void
+kernel_fpu_begin(void)
+{
+	fpu_kern_enter();
+}
+
+static inline void
+kernel_fpu_end(void)
+{
+	fpu_kern_leave();
+}
 #endif
 
 #endif	/* _LINUX_FPU_H_ */

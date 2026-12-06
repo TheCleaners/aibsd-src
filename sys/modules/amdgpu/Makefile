@@ -21,6 +21,11 @@ CPPFLAGS+=	-include ${S}/external/bsd/drm2/amdgpu/kconfig_amdgpu.h
 # kernel_fpu_begin and kernel_fpu_end.
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 AMDGPU_CC_FLAGS_FPU=	-msse -msse2 -mhard-float
+.elif ${MACHINE_CPU} == "aarch64"
+# The FP and SIMD registers back (the kernel's -march has +nofp+nosimd;
+# a later -march wins), without fused multiply-add, as Linux's arm64
+# CC_FLAGS_FPU.
+AMDGPU_CC_FLAGS_FPU=	-march=armv8-a -ffp-contract=off
 .endif
 
 .PATH:	${S}/external/bsd/drm2/amdgpu

@@ -51,7 +51,7 @@
  * enables it on x86 and arm64.  The DCN display engines (Raven, 2018,
  * and later) need it.
  */
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
 #define	CONFIG_DRM_AMD_DC_FP			1
 #endif
 
