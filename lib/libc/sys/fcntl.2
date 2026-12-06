@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)fcntl.2	8.2 (Berkeley) 1/12/94
 .\"
-.Dd July 8, 2025
+.Dd December 5, 2026
 .Dt FCNTL 2
 .Os
 .Sh NAME
@@ -190,6 +190,17 @@ in the buffer pointed to by
 should be pointing to a buffer of at least
 .Dv MAXPATHLEN
 bytes.
+.It Dv F_DUPFD_QUERY
+Return 1 if the file descriptor
+.Fa arg
+refers to the same open file as
+.Fa fd ,
+as after
+.Xr dup 2
+or across
+.Xr fork 2 ;
+otherwise 0.
+Two separate opens of one file are different open files.
 .It Dv F_ADD_SEALS
 Add seals specified in
 .Fa arg
@@ -450,6 +461,8 @@ Value of flags.
 Value of file descriptor owner.
 .It Dv F_MAXFD
 Value of the highest file descriptor open by the process.
+.It Dv F_DUPFD_QUERY
+1 if both descriptors refer to the same open file, otherwise 0.
 .It Dv F_GET_SEALS
 Value of the seals currently associated with
 .Fa fd .
@@ -536,6 +549,14 @@ segment of a file to be locked is already shared-locked or
 exclusive-locked by another process.
 .It Bq Er EBADF
 .Fa fildes
+is not a valid open file descriptor.
+.Pp
+The argument
+.Fa cmd
+is
+.Dv F_DUPFD_QUERY
+and
+.Fa arg
 is not a valid open file descriptor.
 .Pp
 The argument
@@ -728,3 +749,7 @@ The
 .Dv F_DUPFD_CLOBOTH
 operation first appeared in
 .Nx 11.0 .
+The
+.Dv F_DUPFD_QUERY
+operation, from Linux, was added in
+.Nx 12.0 .

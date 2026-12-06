@@ -368,6 +368,38 @@ ATF_TC_CLEANUP(dup_mode, tc)
 	(void)unlink(path);
 }
 
+ATF_TC(dupfd_query);
+ATF_TC_HEAD(dupfd_query, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "F_DUPFD_QUERY tells duplicates from separate opens");
+}
+
+ATF_TC_BODY(dupfd_query, tc)
+{
+	int fd, fd2, fd3;
+
+	ATF_REQUIRE((fd = open("/dev/null", O_RDONLY)) >= 0);
+	ATF_REQUIRE((fd2 = dup(fd)) >= 0);
+	ATF_REQUIRE((fd3 = open("/dev/null", O_RDONLY)) >= 0);
+
+	ATF_CHECK_EQ(fcntl(fd, F_DUPFD_QUERY, fd), 1);
+	ATF_CHECK_EQ(fcntl(fd, F_DUPFD_QUERY, fd2), 1);
+	ATF_CHECK_EQ(fcntl(fd2, F_DUPFD_QUERY, fd), 1);
+	ATF_CHECK_EQ(fcntl(fd, F_DUPFD_QUERY, fd3), 0);
+
+	errno = 0;
+	ATF_CHECK_EQ(fcntl(fd, F_DUPFD_QUERY, -1), -1);
+	ATF_CHECK_EQ(errno, EBADF);
+	ATF_REQUIRE(close(fd3) == 0);
+	errno = 0;
+	ATF_CHECK_EQ(fcntl(fd, F_DUPFD_QUERY, fd3), -1);
+	ATF_CHECK_EQ(errno, EBADF);
+
+	ATF_REQUIRE(close(fd2) == 0);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -381,6 +413,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, dup_err);
 	ATF_TP_ADD_TC(tp, dup_max);
 	ATF_TP_ADD_TC(tp, dup_mode);
+	ATF_TP_ADD_TC(tp, dupfd_query);
 
 	return atf_no_error();
 }
