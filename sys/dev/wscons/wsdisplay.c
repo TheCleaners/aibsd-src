@@ -245,6 +245,46 @@ static int wsdisplay_console_attached;
 static struct wsdisplay_softc *wsdisplay_console_device;
 static struct wsscreen_internal wsdisplay_console_conf;
 
+/*
+ * The terminals of a console display that went away -- a GPU driver
+ * taking the console over from the firmware framebuffer, or unloading --
+ * wait here, with the sessions on them, for the next console display:
+ * it takes them over under the same unit, so /dev/ttyE* and the open
+ * files on them stay valid.  Meanwhile reads, writes and tty ioctls go
+ * on; output stays queued until the new display draws it.
+ */
+#define WSDISPLAY_EMULNAMELEN	16
+static struct {
+	int	unit;			/* -1: nothing parked */
+	struct tty *tty[WSDISPLAY_MAXSCREEN];
+	char	emul[WSDISPLAY_MAXSCREEN][WSDISPLAY_EMULNAMELEN];
+	int	focusidx;
+} wsdisplay_parked = { .unit = -1 };
+
+static struct tty *wsdisplay_parked_tty(dev_t);
+static bool wsdisplay_park(struct wsdisplay_softc *);
+static void wsdisplay_adopt(struct wsdisplay_softc *);
+static void wsdisplay_unpark_all(void);
+static void wsdisplay_hangup_tty(int);
+static int wsdisplay_tty_open(struct tty *, dev_t, int, struct lwp *);
+
+/*
+ * While the console screen's tty is parked, /dev/console must still
+ * name it (getty and login on constty go through cn_tab->cn_dev), and
+ * the kernel's messages go to the console there was before the display
+ * (serial, or nowhere).
+ */
+static int	wsdisplay_park_getc(dev_t);
+static void	wsdisplay_park_putc(dev_t, int);
+static void	wsdisplay_park_pollc(dev_t, int);
+static struct consdev wsdisplay_parkcons = {
+	.cn_getc = wsdisplay_park_getc,
+	.cn_putc = wsdisplay_park_putc,
+	.cn_pollc = wsdisplay_park_pollc,
+	.cn_dev = NODEV,
+	.cn_pri = CN_NORMAL,
+};
+
 static int wsdisplay_getc(dev_t);
 static void wsdisplay_pollc(dev_t, int);
 
@@ -503,6 +543,10 @@ wsdisplay_closescreen(struct wsdisplay_softc *sc, struct wsscreen *scr)
 {
 	int maj, mn, idx;
 
+	/* Its tty was parked (wsdisplay_park): no hangup, no revoke.  */
+	if (!WSSCREEN_HAS_TTY(scr))
+		return;
+
 	/* hangup */
 	if (WSSCREEN_HAS_TTY(scr)) {
 		struct tty *tp = scr->scr_tty;
@@ -659,6 +703,189 @@ wsdisplay_emul_attach(device_t parent, device_t self, void *aux)
 		cn_tab->cn_dev = makedev(maj, WSDISPLAYMINOR(device_unit(self),
 					 0));
 	}
+
+	if (ap->console && wsdisplay_parked.unit != -1)
+		wsdisplay_adopt(sc);
+}
+
+/*
+ * Park the terminals of the console display sc, which is being detached
+ * by force: each open screen's tty leaves its screen (which is then
+ * deleted without hanging the tty up), and waits in wsdisplay_parked.
+ * Screens no one has open are deleted as before.  Says whether the
+ * console screen's tty was parked.
+ */
+static bool
+wsdisplay_park(struct wsdisplay_softc *sc)
+{
+	struct wsscreen *scr;
+	bool console = false;
+	int i, s;
+
+	/* Terminals parked before and never adopted: let them go.  */
+	wsdisplay_unpark_all();
+
+	s = spltty();
+	wsdisplay_parked.unit = device_unit(sc->sc_dev);
+	wsdisplay_parked.focusidx = sc->sc_focus != NULL ? sc->sc_focusidx : 0;
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++) {
+		scr = sc->sc_scr[i];
+		wsdisplay_parked.tty[i] = NULL;
+		if (scr == NULL || !WSSCREEN_HAS_TTY(scr) ||
+		    (scr->scr_flags & SCR_OPEN) == 0)
+			continue;
+		wsdisplay_parked.tty[i] = scr->scr_tty;
+		strlcpy(wsdisplay_parked.emul[i], WSSCREEN_HAS_EMULATOR(scr) ?
+		    scr->scr_dconf->wsemul->name : "",
+		    sizeof(wsdisplay_parked.emul[i]));
+		scr->scr_tty = NULL;
+		scr->scr_flags &= ~SCR_OPEN;
+		if (scr->scr_dconf == &wsdisplay_console_conf)
+			console = true;
+	}
+	splx(s);
+	return console;
+}
+
+/*
+ * The console display sc takes over the terminals parked by the one
+ * before it: each goes into the screen of the same index (made if
+ * missing), with the window size of its new screen.  Until a tty is in
+ * its screen, the device entry points serve it as parked.
+ */
+static void
+wsdisplay_adopt(struct wsdisplay_softc *sc)
+{
+	struct wsscreen *scr;
+	struct tty *tp, *otp;
+	struct winsize ws;
+	const char *emul;
+	int i, s, n = 0;
+
+	if (wsdisplay_parked.unit != device_unit(sc->sc_dev)) {
+		/* The ttys' device numbers name another unit.  */
+		wsdisplay_unpark_all();
+		return;
+	}
+
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++) {
+		if ((tp = wsdisplay_parked.tty[i]) == NULL)
+			continue;
+		emul = wsdisplay_parked.emul[i][0] != '\0' ?
+		    wsdisplay_parked.emul[i] : NULL;
+		if (sc->sc_scr[i] == NULL)
+			(void)wsdisplay_addscreen(sc, i, NULL, emul);
+		if ((scr = sc->sc_scr[i]) == NULL || !WSSCREEN_HAS_TTY(scr)) {
+			wsdisplay_hangup_tty(i);
+			continue;
+		}
+		s = spltty();
+		otp = scr->scr_tty;
+		scr->scr_tty = tp;
+		if (tp->t_state & TS_ISOPEN)
+			scr->scr_flags |= SCR_OPEN;
+		wsdisplay_parked.tty[i] = NULL;
+		splx(s);
+		tty_detach(otp);
+		tty_free(otp);
+
+		if (WSSCREEN_HAS_EMULATOR(scr)) {
+			ws = tp->t_winsize;
+			ws.ws_row = scr->scr_dconf->scrdata->nrows;
+			ws.ws_col = scr->scr_dconf->scrdata->ncols;
+			mutex_spin_enter(&tty_lock);
+			if (memcmp(&tp->t_winsize, &ws, sizeof(ws)) != 0) {
+				tp->t_winsize = ws;
+				ttysig(tp, TTYSIG_PG1, SIGWINCH);
+			}
+			mutex_spin_exit(&tty_lock);
+		}
+		/* Draw what was written meanwhile.  */
+		(*tp->t_oproc)(tp);
+		n++;
+	}
+	wsdisplay_parked.unit = -1;
+	if (n > 0)
+		aprint_normal_dev(sc->sc_dev, "took over %d terminal%s\n", n,
+		    n == 1 ? "" : "s");
+	if (sc->sc_scr[wsdisplay_parked.focusidx] != NULL &&
+	    wsdisplay_parked.focusidx != sc->sc_focusidx)
+		(void)wsdisplay_switch(sc->sc_dev, wsdisplay_parked.focusidx,
+		    0);
+}
+
+/* Hang up and free every parked tty (no display will take them). */
+static void
+wsdisplay_unpark_all(void)
+{
+	int i;
+
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++)
+		if (wsdisplay_parked.tty[i] != NULL)
+			wsdisplay_hangup_tty(i);
+	wsdisplay_parked.unit = -1;
+}
+
+/*
+ * The parked tty of screen i, which no display takes: as
+ * wsdisplay_closescreen, hang it up and revoke its device, then free
+ * it.  It stays in its slot until the revoke is done, so that the
+ * revoke's close reaches it (ttyclose wakes every sleeper, even on a
+ * CLOCAL line the hangup leaves alone) and the calls in progress drain.
+ * Not at raised IPL.
+ */
+static void
+wsdisplay_hangup_tty(int i)
+{
+	struct tty *tp = wsdisplay_parked.tty[i];
+	dev_t dev = tp->t_dev;
+	int s;
+
+	(*tp->t_linesw->l_modem)(tp, 0);
+	if (dev != NODEV)
+		vdevgone(major(dev), minor(dev), minor(dev), VCHR);
+	s = spltty();
+	wsdisplay_parked.tty[i] = NULL;
+	splx(s);
+	tty_detach(tp);
+	tty_free(tp);
+}
+
+/* The parked tty of dev, if it waits for a display. */
+static struct tty *
+wsdisplay_parked_tty(dev_t dev)
+{
+
+	if (wsdisplay_parked.unit != (int)WSDISPLAYUNIT(dev) ||
+	    WSDISPLAYSCREEN(dev) >= WSDISPLAY_MAXSCREEN)
+		return NULL;
+	return wsdisplay_parked.tty[WSDISPLAYSCREEN(dev)];
+}
+
+/* The console while the console screen's tty is parked. */
+static int
+wsdisplay_park_getc(dev_t dev)
+{
+
+	if (wsdisplay_ocn != NULL && wsdisplay_ocn->cn_getc != NULL)
+		return (*wsdisplay_ocn->cn_getc)(wsdisplay_ocn->cn_dev);
+	return -1;
+}
+
+static void
+wsdisplay_park_putc(dev_t dev, int c)
+{
+
+	if (wsdisplay_ocn != NULL && wsdisplay_ocn->cn_putc != NULL)
+		(*wsdisplay_ocn->cn_putc)(wsdisplay_ocn->cn_dev, c);
+}
+
+static void
+wsdisplay_park_pollc(dev_t dev, int on)
+{
+
+	if (wsdisplay_ocn != NULL && wsdisplay_ocn->cn_pollc != NULL)
+		(*wsdisplay_ocn->cn_pollc)(wsdisplay_ocn->cn_dev, on);
 }
 
 /* Print function (for parent devices). */
@@ -687,14 +914,19 @@ wsemuldisplaydevprint(void *aux, const char *pnp)
  * the firmware framebuffer the console was drawn on.
  */
 static void
-wsdisplay_cnrelease(struct wsdisplay_softc *sc)
+wsdisplay_cnrelease(struct wsdisplay_softc *sc, bool parked)
 {
 
 	KASSERT(sc->sc_isconsole);
 	KASSERT(wsdisplay_console_device == sc);
 
-	if (cn_tab == &wsdisplay_cons)
-		cn_tab = wsdisplay_ocn;
+	if (cn_tab == &wsdisplay_cons) {
+		if (parked) {
+			wsdisplay_parkcons.cn_dev = wsdisplay_cons.cn_dev;
+			cn_tab = &wsdisplay_parkcons;
+		} else
+			cn_tab = wsdisplay_ocn;
+	}
 #if NWSKBD > 0
 	wskbd_release_console_display(sc->sc_dev);
 #endif
@@ -715,7 +947,8 @@ wsdisplay_emul_detach(device_t dev, int how)
 	if (sc->sc_isconsole) {
 		if ((how & DETACH_FORCE) == 0)
 			return EBUSY;
-		wsdisplay_cnrelease(sc);
+		/* Its terminals wait for the next console display.  */
+		wsdisplay_cnrelease(sc, wsdisplay_park(sc));
 	}
 
 	flag = (how & DETACH_FORCE ? WSDISPLAY_DELSCR_FORCE : 0);
@@ -984,7 +1217,7 @@ wsdisplay_cnattach(const struct wsscreen_descr *type, void *cookie,
 								  ccol, crow,
 								  defattr);
 
-	if (cn_tab != &wsdisplay_cons) {
+	if (cn_tab != &wsdisplay_cons && cn_tab != &wsdisplay_parkcons) {
 		wsdisplay_ocn = cn_tab;
 #ifdef WSDISPLAY_MULTICONS
 		if (wsdisplay_ocn != NULL) {
@@ -1184,6 +1417,8 @@ wsdisplayopen(dev_t dev, int flag, int mode, struct lwp *l)
 	int newopen, error;
 	struct wsscreen *scr;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL)
+		return wsdisplay_tty_open(tp, dev, flag, l);
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
 	if (sc == NULL)			/* make sure it was attached */
 		return ENXIO;
@@ -1203,28 +1438,8 @@ wsdisplayopen(dev_t dev, int flag, int mode, struct lwp *l)
 
 	if (WSSCREEN_HAS_TTY(scr)) {
 		tp = scr->scr_tty;
-		tp->t_oproc = wsdisplaystart;
-		tp->t_param = wsdisplayparam;
-		tp->t_dev = dev;
 		newopen = (tp->t_state & TS_ISOPEN) == 0;
-
-		if (kauth_authorize_device_tty(l->l_cred,
-			KAUTH_DEVICE_TTY_OPEN, tp))
-			return EBUSY;
-
-		if (newopen) {
-			ttychars(tp);
-			tp->t_iflag = TTYDEF_IFLAG;
-			tp->t_oflag = TTYDEF_OFLAG;
-			tp->t_cflag = TTYDEF_CFLAG;
-			tp->t_lflag = TTYDEF_LFLAG;
-			tp->t_ispeed = tp->t_ospeed = TTYDEF_SPEED;
-			wsdisplayparam(tp, &tp->t_termios);
-			ttsetwater(tp);
-		}
-		tp->t_state |= TS_CARR_ON;
-
-		error = ((*tp->t_linesw->l_open)(dev, tp));
+		error = wsdisplay_tty_open(tp, dev, flag, l);
 		if (error)
 			return error;
 
@@ -1242,6 +1457,33 @@ wsdisplayopen(dev_t dev, int flag, int mode, struct lwp *l)
 	return 0;
 }
 
+/* Open the tty of a screen, or of a parked one. */
+static int
+wsdisplay_tty_open(struct tty *tp, dev_t dev, int flag, struct lwp *l)
+{
+
+	tp->t_oproc = wsdisplaystart;
+	tp->t_param = wsdisplayparam;
+	tp->t_dev = dev;
+
+	if (kauth_authorize_device_tty(l->l_cred, KAUTH_DEVICE_TTY_OPEN, tp))
+		return EBUSY;
+
+	if ((tp->t_state & TS_ISOPEN) == 0) {
+		ttychars(tp);
+		tp->t_iflag = TTYDEF_IFLAG;
+		tp->t_oflag = TTYDEF_OFLAG;
+		tp->t_cflag = TTYDEF_CFLAG;
+		tp->t_lflag = TTYDEF_LFLAG;
+		tp->t_ispeed = tp->t_ospeed = TTYDEF_SPEED;
+		wsdisplayparam(tp, &tp->t_termios);
+		ttsetwater(tp);
+	}
+	tp->t_state |= TS_CARR_ON;
+
+	return (*tp->t_linesw->l_open)(dev, tp);
+}
+
 int
 wsdisplayclose(dev_t dev, int flag, int mode, struct lwp *l)
 {
@@ -1250,7 +1492,15 @@ wsdisplayclose(dev_t dev, int flag, int mode, struct lwp *l)
 	struct tty *tp;
 	struct wsscreen *scr;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL) {
+		/* It waits for a display; it stays parked, closed.  */
+		(*tp->t_linesw->l_close)(tp, flag);
+		ttyclose(tp);
+		return 0;
+	}
 	dv = device_lookup(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (dv == NULL)
+		return 0;
 	sc = device_private(dv);
 
 	if (ISWSDISPLAYSTAT(dev)) {
@@ -1312,7 +1562,11 @@ wsdisplayread(dev_t dev, struct uio *uio, int flag)
 	struct wsscreen *scr;
 	int error;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL)
+		return (*tp->t_linesw->l_read)(tp, uio, flag);
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (sc == NULL)
+		return ENXIO;
 
 	if (ISWSDISPLAYSTAT(dev)) {
 		error = wsevent_read(&sc->evar, uio, flag);
@@ -1339,7 +1593,11 @@ wsdisplaywrite(dev_t dev, struct uio *uio, int flag)
 	struct tty *tp;
 	struct wsscreen *scr;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL)
+		return (*tp->t_linesw->l_write)(tp, uio, flag);
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (sc == NULL)
+		return ENXIO;
 
 	if (ISWSDISPLAYSTAT(dev)) {
 		return 0;
@@ -1365,7 +1623,11 @@ wsdisplaypoll(dev_t dev, int events, struct lwp *l)
 	struct tty *tp;
 	struct wsscreen *scr;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL)
+		return (*tp->t_linesw->l_poll)(tp, events, l);
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (sc == NULL)
+		return POLLHUP;
 
 	if (ISWSDISPLAYSTAT(dev))
 		return wsevent_poll(&sc->evar, events, l);
@@ -1389,7 +1651,11 @@ wsdisplaykqfilter(dev_t dev, struct knote *kn)
 	struct wsdisplay_softc *sc;
 	struct wsscreen *scr;
 
+	if (wsdisplay_parked_tty(dev) != NULL)
+		return ttykqfilter(dev, kn);
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (sc == NULL)
+		return 1;
 
 	if (ISWSDISPLAYCTL(dev))
 		return 1;
@@ -1409,8 +1675,13 @@ wsdisplaytty(dev_t dev)
 {
 	struct wsdisplay_softc *sc;
 	struct wsscreen *scr;
+	struct tty *tp;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL)
+		return tp;
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (sc == NULL)
+		return NULL;
 
 	if (ISWSDISPLAYSTAT(dev))
 		panic("wsdisplaytty() on status device");
@@ -1433,7 +1704,17 @@ wsdisplayioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 	int error;
 	struct wsscreen *scr;
 
+	if ((tp = wsdisplay_parked_tty(dev)) != NULL) {
+		/* Only tty ioctls while it waits for a display.  */
+		error = (*tp->t_linesw->l_ioctl)(tp, cmd, data, flag, l);
+		if (error != EPASSTHROUGH)
+			return error;
+		error = ttioctl(tp, cmd, data, flag, l);
+		return error != EPASSTHROUGH ? error : ENXIO;
+	}
 	dv = device_lookup(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (dv == NULL)
+		return ENXIO;
 	sc = device_private(dv);
 
 #ifdef WSDISPLAY_COMPAT_USL
@@ -1842,7 +2123,13 @@ wsdisplaystart(struct tty *tp)
 		return;
 	}
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(tp->t_dev));
-	if ((scr = sc->sc_scr[WSDISPLAYSCREEN(tp->t_dev)]) == NULL) {
+	if (sc == NULL || wsdisplay_parked_tty(tp->t_dev) == tp) {
+		/* Parked: the output waits for the next display.  */
+		splx(s);
+		return;
+	}
+	if ((scr = sc->sc_scr[WSDISPLAYSCREEN(tp->t_dev)]) == NULL ||
+	    scr->scr_tty != tp) {
 		splx(s);
 		return;
 	}

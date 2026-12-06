@@ -13,3 +13,7 @@ fi
 if /sbin/sysctl -q hw.acpi.root; then
 	powerd=YES
 fi
+
+# Virtual terminals: the screens of wscons.conf(5), with a login on
+# ttyE1-ttyE3 (ttys(5)); screen 4 is left for X.
+wscons=YES
