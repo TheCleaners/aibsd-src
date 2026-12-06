@@ -4,10 +4,13 @@ OUTPUT_FORMAT("elf64-x86-64", "elf64-x86-64", "elf64-x86-64")
 OUTPUT_ARCH(i386:x86-64)
 ENTRY(_start)
 
+/*
+ * Only the text segment: the image becomes PE (objcopy takes sections),
+ * and a PT_PHDR outside every PT_LOAD is an error from binutils 2.46 on.
+ */
 PHDRS
 {
   text PT_LOAD;
-  headers PT_PHDR FILEHDR PHDRS;
 }
 
 SECTIONS
