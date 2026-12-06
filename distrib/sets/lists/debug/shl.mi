@@ -320,6 +320,7 @@
 ./usr/libdata/debug/usr/lib/libzfs_core.so.0.0.debug		comp-zfs-debug	debug,compatfile,zfs
 ./usr/libdata/debug/usr/lib/libzpool.so.0.0.debug		comp-zfs-debug	debug,compatfile,zfs
 ./usr/libdata/debug/usr/lib/libzstd.so.1.0.debug	comp-sys-debug	debug,compatfile
+./usr/libdata/debug/usr/lib/llvm-23/lib		base-sys-usr	debug,compatx11dir
 ./usr/libdata/debug/usr/lib/llvm-23/lib/libLLVM.so.23.1.debug	comp-sys-debug	debug,llvmrt,compatx11file
 ./usr/libdata/debug/usr/lib/llvm-23/lib/libLTO.so.23.1.debug	comp-sys-debug	debug,llvmrt
 ./usr/libdata/debug/usr/lib/llvm-23/lib/libRemarks.so.23.1.debug	comp-sys-debug	debug,llvmrt

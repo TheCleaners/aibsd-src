@@ -28,8 +28,8 @@ LLVM_MACHINE_ARCH=	${MLIBDIR}
 # keep no more).  clang assumes that on NetBSD/i386 and realigns a
 # function that keeps SSE values on the stack; GCC assumes 16 and does
 # not, unless told to (-mstackrealign, where needed only; Mesa's 32-bit
-# SSE2 code uses it too).  Both accept the option: it may reach clang++
-# (COPTS are C++'s too), which then realigns every function.
+# SSE2 code uses it too).  clang does not get it: there it would
+# realign every function.
 COMPAT_FPMATH?=		-mfpmath=sse
 .ifndef _COMPAT_AMD64_I386_MARCH_
 _COMPAT_AMD64_I386_MARCH_=1
