@@ -23,6 +23,15 @@ _GLVND_INSTALLED=	libGL libEGL libGLESv1_CM libGLESv2 libOpenGL \
 LIBISPRIVATE=		yes
 .endif
 
+# libGL and libEGL keep NetBSD's majors (3 and 0, from the Mesa it
+# shipped) for the binaries linked against them.  Upstream's sonames,
+# libGL.so.1 and libEGL.so.1, name the same libraries, and software
+# loads them by those names (Mesa's dril in the X server, SDL, Qt,
+# browsers): link them too.
+.if ${.CURDIR:T} == "libGL" || ${.CURDIR:T} == "libEGL"
+SYMLINKS+=		${.CURDIR:T}.so.${SHLIB_MAJOR} ${LIBDIR}/${.CURDIR:T}.so.1
+.endif
+
 IMPORT_FILES_PREFIX=	${DESTDIR}${X11ROOTDIR}
 IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}

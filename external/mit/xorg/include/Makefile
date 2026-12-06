@@ -3,11 +3,15 @@
 # *proto packages for xorg
 
 .include <bsd.own.mk>
+.include "${.PARSEDIR}/../lib/mesa-which.mk"	# MESA_GEN
 
 .if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64" || ${MACHINE} == "evbarm"
 SUBDIR+=	libvdpau
 .endif
-SUBDIR+=	KHR 
+# Mesa 21.3's <KHR/khrplatform.h>; with Mesa 26, libglvnd installs it.
+.if empty(MESA_GEN)
+SUBDIR+=	KHR
+.endif
 SUBDIR+=	xorgproto xbitmaps xcb-proto
 SUBDIR+=	.WAIT xtrans
 

@@ -1822,7 +1822,8 @@ MKLIBCXX:=	yes
 
 # Mesa 26 where its build is generated (external/mit/xorg/lib/mesa/
 # <arch>) and LLVM is built, its llvmpipe being on libLLVM.so; Mesa
-# 21.3 elsewhere.  Mesa 26's X server GLX is still MesaLib's (21.3).
+# 21.3 elsewhere.  The X server's GLX and DRI modules compile against
+# the headers of the Mesa that is built (mesa-which.mk, MESA_INCSRC).
 # The 32-bit compat libraries (MKCOMPATX11, MLIBDIR set) stay on 21.3:
 # Mesa 26 has no 32-bit configuration yet, nor LLVM 32-bit libraries.
 .if ${MACHINE_ARCH} == "x86_64" && ${MKLLVMRT:Uno} != "no" && \
