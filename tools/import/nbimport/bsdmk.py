@@ -66,6 +66,13 @@ _KEPT = '-I${IMPORT_KEPTDIR}/'
 # sets it before emitting.
 PER_ARCH = frozenset()
 
+# A library directory's compat subdirectory: empty but in a compat build
+# (MLIBDIR, e.g. i386 on amd64), whose libraries go in <dir>/i386 as
+# NetBSD's own do (/usr/lib/i386, /usr/X11R7/lib/i386).
+MLIBSUBDIR = '${MLIBDIR:D/${MLIBDIR}}'
+# Its mark in the readers' paths (meson._md).
+MLIB = '@MLIB@'
+
 
 def _kept_top(p):
     """The kept directory that holds kept file P."""
@@ -290,8 +297,8 @@ def _word(f):
     if re.search(r'[^\w@%+=:,./-]', f):
         if _path(f) != f:
             raise EmitError('argument %s: a path with shell syntax' % f)
-        return _quote(f)
-    return _path(f)
+        return _quote(f).replace(MLIB, MLIBSUBDIR)
+    return _path(f).replace(MLIB, MLIBSUBDIR)
 
 
 def _split(flags):
@@ -578,7 +585,9 @@ def install_lines(t):
         mine = {t.installname or t.name}
         real, var = t.installname or t.name, '${BINDIR}'
     else:
-        out.append('LIBDIR=\t\t${IMPORT_INSTALL_PREFIX}/%s' % t.installdir)
+        out.append('LIBDIR=\t\t${IMPORT_INSTALL_PREFIX}/%s%s' % (
+            t.installdir,
+            MLIBSUBDIR if os.path.basename(t.installdir) == 'lib' else ''))
         mine = set()
         if t.static:
             mine.add('lib%s.a' % t.name)

@@ -118,7 +118,7 @@ class EmitTest(unittest.TestCase):
         t.links = [('libq.so', 'libq.so.23.1'),
                    ('libq.so.23.1', 'libq.so.23.1.7')]
         self.assertEqual(bsdmk.install_lines(t), [
-            'LIBDIR=\t\t${IMPORT_INSTALL_PREFIX}/lib',
+            'LIBDIR=\t\t${IMPORT_INSTALL_PREFIX}/lib${MLIBDIR:D/${MLIBDIR}}',
             'MKPICINSTALL=\tno',
             'SYMLINKS+=\tlibq.so.23.1.7 ${LIBDIR}/libq.so.23.1'])
 

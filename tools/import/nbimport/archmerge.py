@@ -34,11 +34,16 @@ configured triple, a source a port has in assembly.  The output keeps
 one tree for all of them:
 
   - a Makefile is every port's, the lines that differ under
-    conditions on MACHINE_ARCH, one branch per different text:
+    conditions on IMPORT_ARCH, one branch per different text:
 
-        .if ${MACHINE_ARCH} == "x86_64"
+        .if ${IMPORT_ARCH} == "x86_64"
         SRCS+=		blake3_sse2_x86-64_unix.S
-        .endif	# MACHINE_ARCH
+        .endif	# IMPORT_ARCH
+
+    The output's Makefile.inc sets IMPORT_ARCH: the port, MACHINE_ARCH,
+    or in a compat build (MLIBDIR) the port its libraries are for, as
+    the compat build names it (compat/<port>/<compat>/bsd.<compat>.mk:
+    LLVM_MACHINE_ARCH, beside XORG_MACHINE_ARCH and the others);
 
   - a kept file is the same for every port, except those the
     configuration names (per_arch), kept per port in kept-<arch>/;
@@ -57,9 +62,12 @@ import re
 import shutil
 
 ARCHES = 'arches'
-ENDIF = '.endif\t# MACHINE_ARCH'
-_COND = re.compile(r'\.(if|elif) (\$\{MACHINE_ARCH\} == "\w+"'
-                   r'(?: \|\| \$\{MACHINE_ARCH\} == "\w+")*)$')
+VAR = 'IMPORT_ARCH'
+ENDIF = '.endif\t# ' + VAR
+# Read in the form outputs had before (MACHINE_ARCH) too.
+_ENDIFS = (ENDIF, '.endif\t# MACHINE_ARCH')
+_COND = re.compile(r'\.(if|elif) (\$\{(?:IMPORT|MACHINE)_ARCH\} == "\w+"'
+                   r'(?: \|\| \$\{(?:IMPORT|MACHINE)_ARCH\} == "\w+")*)$')
 # A port's own directory of kept files.
 KEPT_MD = 'kept-'
 
@@ -83,7 +91,7 @@ def project(lines, arch):
                 raise MergeError('%s out of place' % ln)
             take = arch in re.findall(r'"(\w+)"', m[2])
             continue
-        if ln == ENDIF:
+        if ln in _ENDIFS:
             if take is None:
                 raise MergeError('%s out of place' % ln)
             take = None
@@ -91,7 +99,7 @@ def project(lines, arch):
         if take is None or take:
             out.append(ln)
     if take is not None:
-        raise MergeError('a condition on MACHINE_ARCH without its end')
+        raise MergeError('a condition on the port without its end')
     return out
 
 
@@ -122,7 +130,7 @@ def merge(versions):
     lines every port has in common once, the others under conditions."""
     for _, ls in versions:
         for ln in ls:
-            if _COND.match(ln) or ln == ENDIF:
+            if _COND.match(ln) or ln in _ENDIFS:
                 raise MergeError('a port\'s own Makefile has %s' % ln)
     base = versions[0][1]
     maps = []
@@ -155,7 +163,7 @@ def merge(versions):
                     raise MergeError('the ports differ in part of a '
                                      'conditional or loop: %s' % c[0])
                 out.append('%s %s' % (word, ' || '.join(
-                    '${MACHINE_ARCH} == "%s"' % a for a in arches)))
+                    '${%s} == "%s"' % (VAR, a) for a in arches)))
                 out.extend(c)
                 word = '.elif'
             out.append(ENDIF)

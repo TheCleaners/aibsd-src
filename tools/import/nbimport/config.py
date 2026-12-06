@@ -75,12 +75,16 @@
                                   builds a part: what is not defined
                                   under those CMake directories; what
                                   the part needs must be in it
+    compat   = ["LLVM"]           the libraries a compat build (MLIBDIR:
+                                  i386 on amd64) makes, with what they
+                                  link: its own branch of the top
+                                  Makefile's SUBDIR
     merge    = true               one output for every MACHINE_ARCH: a
                                   NetBSD target's configuration, run
                                   once per port (NETBSD_ARCH), each
                                   run merged into the output (its
                                   Makefiles' lines that differ under
-                                  .if ${MACHINE_ARCH}; archmerge)
+                                  .if ${IMPORT_ARCH}; archmerge)
     per_arch = ["include/x.h"]    with merge: kept files that differ
                                   from port to port (the configured
                                   triple), kept per port in
@@ -146,6 +150,7 @@ class CMakeConfig:
     install: bool = False
     switch: str = ''
     parts: dict = field(default_factory=dict)
+    compat: list = field(default_factory=list)
     merge: bool = False
     per_arch: list = field(default_factory=list)
 
@@ -153,7 +158,7 @@ class CMakeConfig:
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
                'fragment', 'prefix', 'top', 'native', 'install',
-               'switch', 'parts', 'merge', 'per_arch'}
+               'switch', 'parts', 'compat', 'merge', 'per_arch'}
 
 
 def _cmake_configs(conf, where):
@@ -192,6 +197,10 @@ def _cmake_configs(conf, where):
             if k and not re.fullmatch(r'MK[A-Z0-9_]+', k):
                 raise ConfigError('%s: [cmake.%s]: bad switch %s'
                                   % (where, name, k))
+        if c.get('compat') and (not c.get('toolchain') or not all(
+                isinstance(n, str) and n for n in c['compat'])):
+            raise ConfigError('%s: [cmake.%s]: compat = [target names], '
+                              'for a NetBSD target' % (where, name))
         if c.get('parts') and not c.get('switch'):
             raise ConfigError('%s: [cmake.%s]: parts need a switch'
                               % (where, name))
@@ -249,6 +258,7 @@ def _cmake_configs(conf, where):
                                 c.get('switch', ''),
                                 {k: list(v['without']) for k, v in
                                  c.get('parts', {}).items()},
+                                list(c.get('compat', [])),
                                 bool(c.get('merge', False)),
                                 list(c.get('per_arch', [])))
     return out

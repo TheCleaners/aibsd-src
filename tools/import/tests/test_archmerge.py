@@ -52,8 +52,8 @@ class TestMerge(unittest.TestCase):
         m = am.merge([('x86_64', X86_64), ('i386', I386)])
         self.assertEqual(m.count('LIB=\tLLVMSupport'), 1)
         self.assertEqual(m.count('SRCS+=\tblake3.c'), 1)
-        self.assertIn('.if ${MACHINE_ARCH} == "x86_64"', m)
-        self.assertIn('.elif ${MACHINE_ARCH} == "i386"', m)
+        self.assertIn('.if ${IMPORT_ARCH} == "x86_64"', m)
+        self.assertIn('.elif ${IMPORT_ARCH} == "i386"', m)
 
     def test_projection_gives_each_port_back(self):
         vs = [('x86_64', X86_64), ('i386', I386), ('aarch64', AARCH64)]
@@ -65,9 +65,9 @@ class TestMerge(unittest.TestCase):
         m = am.merge([('x86_64', X86_64), ('i386', I386)])
         # x86_64's assembly and run path, then i386's run path alone.
         i = m.index('SRCS+=\tblake3_sse2_x86-64_unix.S')
-        self.assertEqual(m[i - 1], '.if ${MACHINE_ARCH} == "x86_64"')
+        self.assertEqual(m[i - 1], '.if ${IMPORT_ARCH} == "x86_64"')
         self.assertEqual(m[i + 3:i + 6], [
-            '.elif ${MACHINE_ARCH} == "i386"',
+            '.elif ${IMPORT_ARCH} == "i386"',
             'LDFLAGS+=\t-Wl,-rpath,$$ORIGIN/../lib/i486--netbsdelf',
             am.ENDIF])
 
@@ -76,8 +76,8 @@ class TestMerge(unittest.TestCase):
                  for x in AARCH64]
         m = am.merge([('x86_64', X86_64), ('i386', I386),
                       ('aarch64', other)])
-        self.assertIn('.elif ${MACHINE_ARCH} == "i386" || '
-                      '${MACHINE_ARCH} == "aarch64"', m)
+        self.assertIn('.elif ${IMPORT_ARCH} == "i386" || '
+                      '${IMPORT_ARCH} == "aarch64"', m)
 
     def test_identical_has_no_condition(self):
         m = am.merge([('x86_64', X86_64), ('i386', list(X86_64))])
@@ -104,12 +104,17 @@ class TestMerge(unittest.TestCase):
 
     def test_own_markers_refused(self):
         with self.assertRaises(am.MergeError):
-            am.merge([('x86_64', ['.if ${MACHINE_ARCH} == "x86_64"']),
+            am.merge([('x86_64', ['.if ${IMPORT_ARCH} == "x86_64"']),
                       ('i386', [])])
+
+    def test_old_condition_form_read(self):
+        old = [x.replace('IMPORT_ARCH', 'MACHINE_ARCH') for x in
+               am.merge([('x86_64', X86_64), ('i386', I386)])]
+        self.assertEqual(am.project(old, 'i386'), I386)
 
     def test_projection_checks_shape(self):
         with self.assertRaises(am.MergeError):
-            am.project(['.if ${MACHINE_ARCH} == "x86_64"', 'A=1'],
+            am.project(['.if ${IMPORT_ARCH} == "x86_64"', 'A=1'],
                        'x86_64')
         with self.assertRaises(am.MergeError):
             am.project([am.ENDIF], 'x86_64')
@@ -119,7 +124,8 @@ class TestMerge(unittest.TestCase):
         """What make sees for each port is that port's Makefile."""
         make = _bmake() or 'bmake'
         m = am.merge([('x86_64', X86_64), ('i386', I386)])
-        lines = [x for x in m if not x.startswith('.include')]
+        lines = ['IMPORT_ARCH=\t${MACHINE_ARCH}']
+        lines += [x for x in m if not x.startswith('.include')]
         lines += ['all:', '\t@echo ${SRCS} ${LDFLAGS}']
         with tempfile.TemporaryDirectory() as d:
             mk = os.path.join(d, 'Makefile')

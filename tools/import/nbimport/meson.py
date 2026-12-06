@@ -422,6 +422,12 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
                                     else '@S/' + f))
             i += 1
             continue
+        m = re.fullmatch(r'(-D\w+=)"(/[^"]*)"', a)
+        if m:
+            # Where the installed system has something.
+            out.append('%s"%s"' % (m[1], _installed_md(m[2])))
+            i += 1
+            continue
         out.append(a)
         i += 1
     return out
@@ -539,6 +545,28 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
 _LINKDROP = ('-shared', '-Wl,--start-group', '-Wl,--end-group')
 
 
+def _md(d):
+    """A system directory D, its compat subdirectory added when it is a
+    library directory (@MLIB@, the emitter's ${MLIBDIR:D/${MLIBDIR}}): a
+    compat build (MLIBDIR) links and runs with /usr/X11R7/lib/i386."""
+    return d + '@MLIB@' if os.path.basename(d) == 'lib' else d
+
+
+def _installed_md(v):
+    """A macro's value of installed paths (':' between them), each under
+    a library directory given its compat subdirectory there (_md):
+    libgbm's backends, /usr/X11R7/lib/gbm, are /usr/X11R7/lib/i386/gbm
+    for the compat build's libgbm."""
+    out = []
+    for p in v.split(':'):
+        c = p.split('/')
+        if p.startswith('/') and 'lib' in c:
+            k = len(c) - 1 - c[::-1].index('lib')
+            c[k] = _md('lib')
+        out.append('/'.join(c))
+    return ':'.join(out)
+
+
 def _sysroot_arg(a, sysroot):
     """A link argument naming a directory in the sysroot, made the
     destdir's (-L, -rpath-link) or the installed system's (-rpath):
@@ -553,13 +581,13 @@ def _sysroot_arg(a, sysroot):
                 return None
             d = os.path.relpath(p, sysroot)
             if opt == '-Wl,-rpath,':
-                return [opt + '/' + d]
+                return [opt + '/' + _md(d)]
             if d in SYSLIBDIRS:
                 return []
             if opt == '-L':
                 # What it finds there is found there at run time too.
-                return [opt + '@D/' + d, '-Wl,-rpath,/' + d]
-            return [opt + '@D/' + d]
+                return [opt + '@D/' + _md(d), '-Wl,-rpath,/' + _md(d)]
+            return [opt + '@D/' + _md(d)]
     return None
 
 
@@ -628,7 +656,7 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
                                  % (j['name'], a))
             d = os.path.dirname(os.path.relpath(f, sysroot))
             if d not in SYSLIBDIRS:
-                ldflags += ['-L@D/' + d, '-Wl,-rpath,/' + d]
+                ldflags += ['-L@D/' + _md(d), '-Wl,-rpath,/' + _md(d)]
             syslibs.append(ln[0])
             continue
         # A file of the sources the link reads (libglvnd's symbol

@@ -147,23 +147,42 @@ class MesonTest(unittest.TestCase):
             root + '/usr/lib/llvm-23/lib/libLLVM.so'],
             self.build, self.src, {}, sysroot=root)
         self.assertEqual(t.syslibs, ['z', 'm', 'LLVM'])
-        self.assertEqual(t.ldflags, ['-Wl,-rpath-link,@D/usr/X11R7/lib',
-                                     '-L@D/usr/lib/llvm-23/lib',
-                                     '-Wl,-rpath,/usr/lib/llvm-23/lib'])
+        # Library directories take a compat build's subdirectory (@M).
+        self.assertEqual(t.ldflags, ['-Wl,-rpath-link,@D/usr/X11R7/lib@MLIB@',
+                                     '-L@D/usr/lib/llvm-23/lib@MLIB@',
+                                     '-Wl,-rpath,/usr/lib/llvm-23/lib@MLIB@'])
         mk = bsdmk.makefile(t, 'test', self.src)
-        self.assertIn('-L${DESTDIR}/usr/lib/llvm-23/lib', mk)
+        self.assertIn('-L${DESTDIR}/usr/lib/llvm-23/lib${MLIBDIR:D/${MLIBDIR}}'
+                      ' -Wl,-rpath,/usr/lib/llvm-23/lib${MLIBDIR:D/${MLIBDIR}}',
+                      mk)
         # llvm-config's -L<dir> -lLLVM-23: the directory is a run path.
         t = meson.Target('prog', 'r')
         meson._link(t, {'name': 'r'}, ['-L' + root + '/usr/lib/llvm-23/lib',
                                        '-lLLVM-23'],
                     self.build, self.src, {}, sysroot=root)
-        self.assertEqual(t.ldflags, ['-L@D/usr/lib/llvm-23/lib',
-                                     '-Wl,-rpath,/usr/lib/llvm-23/lib'])
+        self.assertEqual(t.ldflags, ['-L@D/usr/lib/llvm-23/lib@MLIB@',
+                                     '-Wl,-rpath,/usr/lib/llvm-23/lib@MLIB@'])
         self.assertEqual(t.syslibs, ['LLVM-23'])
         with self.assertRaises(meson.MesonError):
             meson._link(meson.Target('prog', 'q'), {'name': 'q'},
                         [root + '/usr/lib/libz.a'], self.build, self.src,
                         {}, sysroot=root)
+
+    def test_installed_path_macro(self):
+        # An installed library directory in a macro takes a compat
+        # build's subdirectory; other installed paths stay.
+        fl = meson._flags(['-DDEFAULT_BACKENDS_PATH="/usr/X11R7/lib/gbm"',
+                           '-DDIRS="/usr/X11R7/etc/x:/usr/X11R7/share/x"',
+                           '-DX="/usr/lib/llvm-23/lib/clang"'],
+                          self.build, self.src, None, set(), set(), 't',
+                          None, False)
+        self.assertEqual(fl, [
+            '-DDEFAULT_BACKENDS_PATH="/usr/X11R7/lib@MLIB@/gbm"',
+            '-DDIRS="/usr/X11R7/etc/x:/usr/X11R7/share/x"',
+            '-DX="/usr/lib/llvm-23/lib@MLIB@/clang"'])
+        self.assertEqual(bsdmk._word(fl[0]),
+                         "'-DDEFAULT_BACKENDS_PATH=\"/usr/X11R7/lib"
+                         "${MLIBDIR:D/${MLIBDIR}}/gbm\"'")
 
     def test_kept_directory_search_order(self):
         # A kept directory holding a file of a source's name goes after
