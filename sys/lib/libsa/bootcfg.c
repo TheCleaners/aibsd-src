@@ -127,7 +127,7 @@ perform_bootcfg(const char *conf, bootcfg_command command, const off_t maxsz)
 	}
 
 	/* if a maximum size is being requested for the boot.cfg enforce it. */
-	if (0 < maxsz && st.st_size > maxsz) {
+	if (st.st_size < 0 || (0 < maxsz && st.st_size > maxsz)) {
 		close(fd);
 		return EFBIG;
 	}
