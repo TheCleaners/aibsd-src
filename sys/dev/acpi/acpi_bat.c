@@ -109,7 +109,8 @@ enum {
 	ACPIBAT_DISCHARGERATE	 = 7,
 	ACPIBAT_CHARGING	 = 8,
 	ACPIBAT_CHARGE_STATE	 = 9,
-	ACPIBAT_COUNT		 = 10
+	ACPIBAT_CYCLES		 = 10,
+	ACPIBAT_COUNT		 = 11
 };
 
 /*
@@ -131,6 +132,75 @@ enum {
 	ACPIBAT_BIF_TYPE	 = 11,
 	ACPIBAT_BIF_OEM		 = 12,
 	ACPIBAT_BIF_COUNT	 = 13
+};
+
+/*
+ * Extended Battery Information, _BIX (ACPI 4.0, sec. 10.2.2.2): _BIF's
+ * fields with a revision first, the cycle count and measurement details
+ * after the design capacities, and (revision 1, ACPI 6.0) the battery
+ * swapping capability last.  Firmware written for ACPI 4.0 and later may
+ * implement only _BIX, or keep a _BIF that no longer works.
+ */
+enum {
+	ACPIBAT_BIX_REVISION	 = 0,
+	ACPIBAT_BIX_UNIT	 = 1,
+	ACPIBAT_BIX_DCAPACITY	 = 2,
+	ACPIBAT_BIX_LFCCAPACITY	 = 3,
+	ACPIBAT_BIX_TECHNOLOGY	 = 4,
+	ACPIBAT_BIX_DVOLTAGE	 = 5,
+	ACPIBAT_BIX_WCAPACITY	 = 6,
+	ACPIBAT_BIX_LCAPACITY	 = 7,
+	ACPIBAT_BIX_CYCLES	 = 8,
+	ACPIBAT_BIX_ACCURACY	 = 9,
+	ACPIBAT_BIX_MAXSAMPLE	 = 10,
+	ACPIBAT_BIX_MINSAMPLE	 = 11,
+	ACPIBAT_BIX_MAXAVG	 = 12,
+	ACPIBAT_BIX_MINAVG	 = 13,
+	ACPIBAT_BIX_GRANULARITY1 = 14,
+	ACPIBAT_BIX_GRANULARITY2 = 15,
+	ACPIBAT_BIX_MODEL	 = 16,
+	ACPIBAT_BIX_SERIAL	 = 17,
+	ACPIBAT_BIX_TYPE	 = 18,
+	ACPIBAT_BIX_OEM		 = 19,
+	ACPIBAT_BIX_COUNT	 = 20	/* revision 0; revision 1 has 21 */
+};
+
+/*
+ * Where the fields acpibat uses sit in _BIF or _BIX.
+ */
+struct acpibat_info_layout {
+	const char	*name;
+	uint32_t	 count;		/* minimum number of elements */
+	int		 unit, dcapacity, lfccapacity, technology, dvoltage;
+	int		 wcapacity, lcapacity, cycles;
+	int		 granularity1, granularity2;
+	int		 model, serial, type, oem;	/* strings, in order */
+};
+
+static const struct acpibat_info_layout acpibat_bix_layout = {
+	.name = "_BIX", .count = ACPIBAT_BIX_COUNT,
+	.unit = ACPIBAT_BIX_UNIT, .dcapacity = ACPIBAT_BIX_DCAPACITY,
+	.lfccapacity = ACPIBAT_BIX_LFCCAPACITY,
+	.technology = ACPIBAT_BIX_TECHNOLOGY,
+	.dvoltage = ACPIBAT_BIX_DVOLTAGE, .wcapacity = ACPIBAT_BIX_WCAPACITY,
+	.lcapacity = ACPIBAT_BIX_LCAPACITY, .cycles = ACPIBAT_BIX_CYCLES,
+	.granularity1 = ACPIBAT_BIX_GRANULARITY1,
+	.granularity2 = ACPIBAT_BIX_GRANULARITY2,
+	.model = ACPIBAT_BIX_MODEL, .serial = ACPIBAT_BIX_SERIAL,
+	.type = ACPIBAT_BIX_TYPE, .oem = ACPIBAT_BIX_OEM,
+};
+
+static const struct acpibat_info_layout acpibat_bif_layout = {
+	.name = "_BIF", .count = ACPIBAT_BIF_COUNT,
+	.unit = ACPIBAT_BIF_UNIT, .dcapacity = ACPIBAT_BIF_DCAPACITY,
+	.lfccapacity = ACPIBAT_BIF_LFCCAPACITY,
+	.technology = ACPIBAT_BIF_TECHNOLOGY,
+	.dvoltage = ACPIBAT_BIF_DVOLTAGE, .wcapacity = ACPIBAT_BIF_WCAPACITY,
+	.lcapacity = ACPIBAT_BIF_LCAPACITY, .cycles = -1,
+	.granularity1 = ACPIBAT_BIF_GRANULARITY1,
+	.granularity2 = ACPIBAT_BIF_GRANULARITY2,
+	.model = ACPIBAT_BIF_MODEL, .serial = ACPIBAT_BIF_SERIAL,
+	.type = ACPIBAT_BIF_TYPE, .oem = ACPIBAT_BIF_OEM,
 };
 
 /*
@@ -158,6 +228,8 @@ struct acpibat_softc {
 	int32_t			 sc_wcapacity;
 	int                      sc_present;
 	bool			 sc_dying;
+	bool			 sc_has_bix;
+	bool			 sc_info_failed;	/* last attempt failed */
 };
 
 static const struct device_compatible_entry compat_data[] = {
@@ -184,8 +256,11 @@ static void	    acpibat_attach(device_t, device_t, void *);
 static int	    acpibat_detach(device_t, int);
 static int          acpibat_get_sta(device_t);
 static ACPI_OBJECT *acpibat_get_object(ACPI_HANDLE, const char *, uint32_t);
+static ACPI_STATUS  acpibat_get_info_from(device_t,
+			const struct acpibat_info_layout *);
 static void         acpibat_get_info(device_t);
-static void	    acpibat_print_info(device_t, ACPI_OBJECT *);
+static void	    acpibat_print_info(device_t, ACPI_OBJECT *,
+			const struct acpibat_info_layout *);
 static void         acpibat_get_status(device_t);
 static void         acpibat_update_info(void *);
 static void         acpibat_update_status(void *);
@@ -238,12 +313,8 @@ acpibat_attach(device_t parent, device_t self, void *aux)
 
 	config_interrupts(self, acpibat_init_envsys);
 
-	/*
-	 * If this is ever seen, the driver should be extended.
-	 */
 	rv = AcpiGetHandle(sc->sc_node->ad_handle, "_BIX", &tmp);
-	if (ACPI_SUCCESS(rv))
-		aprint_verbose_dev(self, "ACPI 4.0 functionality present\n");
+	sc->sc_has_bix = ACPI_SUCCESS(rv);
 }
 
 /*
@@ -338,7 +409,7 @@ acpibat_get_object(ACPI_HANDLE hdl, const char *pth, uint32_t count)
 		ACPI_FREE(buf.Pointer);
 		return NULL;
 	}
-	if (obj->Package.Count != count) {
+	if (obj->Package.Count < count) {
 		ACPI_FREE(buf.Pointer);
 		return NULL;
 	}
@@ -347,12 +418,12 @@ acpibat_get_object(ACPI_HANDLE hdl, const char *pth, uint32_t count)
 }
 
 /*
- * acpibat_get_info:
+ * acpibat_get_info_from:
  *
- * 	Get the battery info.
+ * 	Get the battery info from _BIX or _BIF.
  */
-static void
-acpibat_get_info(device_t dv)
+static ACPI_STATUS
+acpibat_get_info_from(device_t dv, const struct acpibat_info_layout *lo)
 {
 	struct acpibat_softc *sc = device_private(dv);
 	ACPI_HANDLE hdl = sc->sc_node->ad_handle;
@@ -361,14 +432,12 @@ acpibat_get_info(device_t dv)
 	int capunit, i, rateunit;
 	uint64_t val;
 
-	obj = acpibat_get_object(hdl, "_BIF", ACPIBAT_BIF_COUNT);
-	if (obj == NULL) {
-		rv = AE_ERROR;
-		goto out;
-	}
+	obj = acpibat_get_object(hdl, lo->name, lo->count);
+	if (obj == NULL)
+		return AE_ERROR;
 
 	elm = obj->Package.Elements;
-	for (i = ACPIBAT_BIF_UNIT; i < ACPIBAT_BIF_MODEL; i++) {
+	for (i = 0; i < lo->model; i++) {
 		if (elm[i].Type != ACPI_TYPE_INTEGER) {
 			rv = AE_TYPE;
 			goto out;
@@ -380,7 +449,7 @@ acpibat_get_info(device_t dv)
 		}
 	}
 
-	switch (elm[ACPIBAT_BIF_UNIT].Integer.Value) {
+	switch (elm[lo->unit].Integer.Value) {
 	case ACPIBAT_PWRUNIT_MA:
 		capunit = ENVSYS_SAMPHOUR;
 		rateunit = ENVSYS_SAMPS;
@@ -398,23 +467,31 @@ acpibat_get_info(device_t dv)
 	sc->sc_sensor[ACPIBAT_CAPACITY].units = capunit;
 
 	/* Design capacity. */
-	val = elm[ACPIBAT_BIF_DCAPACITY].Integer.Value;
+	val = elm[lo->dcapacity].Integer.Value;
 	sc->sc_sensor[ACPIBAT_DCAPACITY].value_cur = val * 1000;
 	sc->sc_sensor[ACPIBAT_DCAPACITY].state = ACPIBAT_VAL_ISVALID(val);
 
 	/* Last full charge capacity. */
-	val = elm[ACPIBAT_BIF_LFCCAPACITY].Integer.Value;
+	val = elm[lo->lfccapacity].Integer.Value;
 	sc->sc_sensor[ACPIBAT_LFCCAPACITY].value_cur = val * 1000;
 	sc->sc_sensor[ACPIBAT_LFCCAPACITY].state = ACPIBAT_VAL_ISVALID(val);
 
 	/* Design voltage. */
-	val = elm[ACPIBAT_BIF_DVOLTAGE].Integer.Value;
+	val = elm[lo->dvoltage].Integer.Value;
 	sc->sc_sensor[ACPIBAT_DVOLTAGE].value_cur = val * 1000;
 	sc->sc_sensor[ACPIBAT_DVOLTAGE].state = ACPIBAT_VAL_ISVALID(val);
 
+	/* Charge/discharge cycles, from _BIX only. */
+	if (lo->cycles >= 0) {
+		val = elm[lo->cycles].Integer.Value;
+		sc->sc_sensor[ACPIBAT_CYCLES].value_cur = val;
+		sc->sc_sensor[ACPIBAT_CYCLES].state = ACPIBAT_VAL_ISVALID(val);
+	} else
+		sc->sc_sensor[ACPIBAT_CYCLES].state = ENVSYS_SINVALID;
+
 	/* Design low and warning capacity. */
-	sc->sc_lcapacity = elm[ACPIBAT_BIF_LCAPACITY].Integer.Value * 1000;
-	sc->sc_wcapacity = elm[ACPIBAT_BIF_WCAPACITY].Integer.Value * 1000;
+	sc->sc_lcapacity = elm[lo->lcapacity].Integer.Value * 1000;
+	sc->sc_wcapacity = elm[lo->wcapacity].Integer.Value * 1000;
 
 	/*
 	 * Initialize the maximum of current capacity
@@ -423,15 +500,40 @@ acpibat_get_info(device_t dv)
 	val = sc->sc_sensor[ACPIBAT_LFCCAPACITY].value_cur;
 	sc->sc_sensor[ACPIBAT_CAPACITY].value_max = val;
 
-	acpibat_print_info(dv, elm);
+	acpibat_print_info(dv, elm, lo);
 
 out:
-	if (obj != NULL)
-		ACPI_FREE(obj);
+	ACPI_FREE(obj);
+	return rv;
+}
 
+/*
+ * acpibat_get_info:
+ *
+ * 	Get the battery info: from _BIX where the firmware has it (ACPI
+ * 	4.0 and later), as Linux does, else from _BIF.  A failure is
+ * 	reported once, not on every retry.
+ */
+static void
+acpibat_get_info(device_t dv)
+{
+	struct acpibat_softc *sc = device_private(dv);
+	const struct acpibat_info_layout *lo = &acpibat_bif_layout;
+	ACPI_STATUS rv = AE_NOT_FOUND;
+
+	if (sc->sc_has_bix) {
+		rv = acpibat_get_info_from(dv, &acpibat_bix_layout);
+		if (ACPI_SUCCESS(rv))
+			lo = &acpibat_bix_layout;
+	}
 	if (ACPI_FAILURE(rv))
-		aprint_error_dev(dv, "failed to evaluate _BIF: %s\n",
+		rv = acpibat_get_info_from(dv, lo);
+
+	if (ACPI_FAILURE(rv) && !sc->sc_info_failed)
+		aprint_error_dev(dv, "failed to evaluate %s%s: %s\n",
+		    sc->sc_has_bix ? "_BIX and " : "", lo->name,
 		    AcpiFormatException(rv));
+	sc->sc_info_failed = ACPI_FAILURE(rv);
 }
 
 /*
@@ -440,14 +542,15 @@ out:
  * 	Display the battery info.
  */
 static void
-acpibat_print_info(device_t dv, ACPI_OBJECT *elm)
+acpibat_print_info(device_t dv, ACPI_OBJECT *elm,
+    const struct acpibat_info_layout *lo)
 {
 	struct acpibat_softc *sc = device_private(dv);
 	const char *tech, *unit;
 	int32_t dcap, dvol;
 	int i;
 
-	for (i = ACPIBAT_BIF_OEM; i > ACPIBAT_BIF_GRANULARITY2; i--) {
+	for (i = lo->model; i <= lo->oem; i++) {
 		if (elm[i].Type != ACPI_TYPE_STRING)
 			return;
 		if (elm[i].String.Pointer == NULL)
@@ -456,8 +559,8 @@ acpibat_print_info(device_t dv, ACPI_OBJECT *elm)
 			return;
 	}
 
-	dcap = elm[ACPIBAT_BIF_DCAPACITY].Integer.Value;
-	dvol = elm[ACPIBAT_BIF_DVOLTAGE].Integer.Value;
+	dcap = elm[lo->dcapacity].Integer.Value;
+	dvol = elm[lo->dvoltage].Integer.Value;
 
 	/*
 	 * Try to detect whether the battery was switched.
@@ -469,16 +572,16 @@ acpibat_print_info(device_t dv, ACPI_OBJECT *elm)
 		sc->sc_dvoltage = dvol;
 	}
 
-	tech = (elm[ACPIBAT_BIF_TECHNOLOGY].Integer.Value != 0) ?
+	tech = (elm[lo->technology].Integer.Value != 0) ?
 	    "rechargeable" : "non-rechargeable";
 
 	aprint_normal_dev(dv, "%s %s %s battery\n",
-	    elm[ACPIBAT_BIF_OEM].String.Pointer,
-	    elm[ACPIBAT_BIF_TYPE].String.Pointer, tech);
+	    elm[lo->oem].String.Pointer,
+	    elm[lo->type].String.Pointer, tech);
 
 	aprint_debug_dev(dv, "model number %s, serial number %s\n",
-	    elm[ACPIBAT_BIF_MODEL].String.Pointer,
-	    elm[ACPIBAT_BIF_SERIAL].String.Pointer);
+	    elm[lo->model].String.Pointer,
+	    elm[lo->serial].String.Pointer);
 
 #define SCALE(x) (((int)x) / 1000000), ((((int)x) % 1000000) / 1000)
 
@@ -493,7 +596,7 @@ acpibat_print_info(device_t dv, ACPI_OBJECT *elm)
 	 * Granularity 2.	"Battery capacity granularity between warning
 	 *			 and full in [mAh] or [mWh]. [...]"
 	 */
-	switch (elm[ACPIBAT_BIF_UNIT].Integer.Value) {
+	switch (elm[lo->unit].Integer.Value) {
 	case ACPIBAT_PWRUNIT_MA:
 		unit = "Ah";
 		break;
@@ -502,10 +605,14 @@ acpibat_print_info(device_t dv, ACPI_OBJECT *elm)
 		break;
 	}
 
+	if (elm[lo->granularity1].Integer.Value == ACPIBAT_VAL_UNKNOWN ||
+	    elm[lo->granularity2].Integer.Value == ACPIBAT_VAL_UNKNOWN)
+		return;
+
 	aprint_verbose_dev(dv, "granularity: "
 	    "low->warn %d.%03d %s, warn->full %d.%03d %s\n",
-	    SCALE(elm[ACPIBAT_BIF_GRANULARITY1].Integer.Value * 1000), unit,
-	    SCALE(elm[ACPIBAT_BIF_GRANULARITY2].Integer.Value * 1000), unit);
+	    SCALE(elm[lo->granularity1].Integer.Value * 1000), unit,
+	    SCALE(elm[lo->granularity2].Integer.Value * 1000), unit);
 }
 
 /*
@@ -717,6 +824,7 @@ acpibat_init_envsys(device_t dv)
 	INITDATA(ACPIBAT_CAPACITY, ENVSYS_SWATTHOUR, "charge");
 	INITDATA(ACPIBAT_CHARGING, ENVSYS_BATTERY_CHARGE, "charging");
 	INITDATA(ACPIBAT_CHARGE_STATE, ENVSYS_BATTERY_CAPACITY, "charge state");
+	INITDATA(ACPIBAT_CYCLES, ENVSYS_INTEGER, "cycle count");
 
 #undef INITDATA
 
@@ -735,6 +843,8 @@ acpibat_init_envsys(device_t dv)
 	sc->sc_sensor[ACPIBAT_DCAPACITY].flags = ENVSYS_FMONNOTSUPP;
 	sc->sc_sensor[ACPIBAT_LFCCAPACITY].flags = ENVSYS_FMONNOTSUPP;
 	sc->sc_sensor[ACPIBAT_DVOLTAGE].flags = ENVSYS_FMONNOTSUPP;
+	sc->sc_sensor[ACPIBAT_CYCLES].flags = ENVSYS_FMONNOTSUPP;
+	sc->sc_sensor[ACPIBAT_CYCLES].state = ENVSYS_SINVALID;
 
 	/* Attach rnd(9) to the (dis)charge rates. */
 	sc->sc_sensor[ACPIBAT_CHARGERATE].flags |= ENVSYS_FHAS_ENTROPY;
