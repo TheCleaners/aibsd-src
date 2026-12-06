@@ -53,7 +53,11 @@ ENTRY(swapcontext)
 	.cfi_adjust_cfa_offset 8
 	pushq	%rsi				/* preserve ucp */
 	.cfi_adjust_cfa_offset 8
+	subq	$8,%rsp				/* align the stack */
+	.cfi_adjust_cfa_offset 8
 	call	PIC_PLT(_C_LABEL(_getcontext))
+	addq	$8,%rsp
+	.cfi_adjust_cfa_offset -8
 	popq	%rsi
 	.cfi_adjust_cfa_offset -8
 	popq	%rdi
@@ -65,7 +69,11 @@ ENTRY(swapcontext)
 	leaq	8(%rsp),%r11
 	movq	%r11,(56 + 24 * 8)(%rdi)
 	movq	%rsi,%rdi
+	subq	$8,%rsp				/* align the stack */
+	.cfi_adjust_cfa_offset 8
 	call	PIC_PLT(_C_LABEL(setcontext))
+	addq	$8,%rsp
+	.cfi_adjust_cfa_offset -8
 2:
 	ret
 	.cfi_endproc
