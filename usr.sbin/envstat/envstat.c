@@ -1127,11 +1127,18 @@ do {									\
 		ilen += 9;						\
 } while ( /* CONSTCOND*/ 0 )
 
-/* Print an integer sensor value */
+/* Print an integer sensor value; an unset (zero) limit stays blank */
 #define PRINTINT(a)							\
 do {									\
 	(void)printf(" %*u", (int)ilen, (a));				\
 	ilen = 8;							\
+} while ( /* CONSTCOND*/ 0 )
+#define PRINTLIM(a)							\
+do {									\
+	if (a)								\
+		PRINTINT(a);						\
+	else								\
+		ilen += 9;						\
 } while ( /* CONSTCOND*/ 0 )
 
 			if (statistics) {
@@ -1152,16 +1159,17 @@ do {									\
 					PRINTPCT(sensor->warnmin_value);
 					PRINTPCT(sensor->critmin_value);
 				} else {
-					PRINTINT(sensor->critmax_value);
-					PRINTINT(sensor->warnmax_value);
-					PRINTINT(sensor->warnmin_value);
-					PRINTINT(sensor->critmin_value);
+					PRINTLIM(sensor->critmax_value);
+					PRINTLIM(sensor->warnmax_value);
+					PRINTLIM(sensor->warnmin_value);
+					PRINTLIM(sensor->critmin_value);
 				}
 			}
 
 			if (!nflag)
 				(void)printf("%*s", (int)ilen - 3, stype);
 
+#undef PRINTLIM
 #undef PRINTINT
 #undef PRINTPCT
 
