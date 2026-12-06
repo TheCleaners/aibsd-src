@@ -34,8 +34,10 @@ __RCSID("$NetBSD: t_ptrace.c,v 1.7 2025/05/02 02:24:44 riastradh Exp $");
 #include <sys/ptrace.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <sys/wait.h>
 #include <err.h>
 #include <errno.h>
+#include <signal.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -230,6 +232,42 @@ ATF_TC_BODY(traceme_twice, tc)
 	ATF_REQUIRE_ERRNO(EBUSY, ptrace(PT_TRACE_ME, 0, NULL, 0) == -1);
 }
 
+ATF_TC(read_d_minus_one);
+ATF_TC_HEAD(read_d_minus_one, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Assert that ptrace(2) clears errno, so that PT_READ_D of a "
+	    "word holding -1 can be told from an error");
+}
+
+static volatile int minus_one = -1;
+
+ATF_TC_BODY(read_d_minus_one, tc)
+{
+	pid_t child, wpid;
+	int status, rv;
+
+	child = atf_utils_fork();
+	if (child == 0) {
+		FORKEE_ASSERT(ptrace(PT_TRACE_ME, 0, NULL, 0) != -1);
+		FORKEE_ASSERT(raise(SIGSTOP) != -1);
+		_exit(0);
+	}
+	RL(wpid = waitpid(child, &status, 0));
+	ATF_REQUIRE(wpid == child);
+	ATF_REQUIRE(WIFSTOPPED(status));
+
+	/* The child is a copy: minus_one is at the same address there. */
+	errno = EAGAIN;
+	rv = ptrace(PT_READ_D, child, __UNVOLATILE(&minus_one), 0);
+	ATF_CHECK_EQ(rv, -1);
+	ATF_CHECK_EQ_MSG(errno, 0, "errno %d after a successful PT_READ_D",
+	    errno);
+
+	RL(ptrace(PT_KILL, child, NULL, 0));
+	RL(waitpid(child, &status, 0));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -240,6 +278,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, attach_self);
 	ATF_TP_ADD_TC(tp, attach_chroot);
 	ATF_TP_ADD_TC(tp, traceme_twice);
+	ATF_TP_ADD_TC(tp, read_d_minus_one);
 
 	return atf_no_error();
 }

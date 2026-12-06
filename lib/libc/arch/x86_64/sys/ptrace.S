@@ -46,13 +46,19 @@
 ENTRY(ptrace)
 	/*
 	 * The following code calls __errno() to set it to 0 before
-	 * calling ptrace(2). Preserve and restore all the parameters
+	 * calling ptrace(2), so that a -1 returned as data (PT_READ_I,
+	 * PT_READ_D) can be told from an error. Preserve and restore all
+	 * the parameters; the extra 8 bytes keep the stack 16-byte
+	 * aligned at the call, as the ABI requires.
 	 */
 	pushq	%rdi
 	pushq	%rsi
 	pushq	%rdx
 	pushq	%rcx
+	subq	$8,%rsp
 	call	PIC_PLT(_C_LABEL(__errno))
+	movl	$0,(%rax)
+	addq	$8,%rsp
 	popq	%rcx
 	popq	%rdx
 	popq	%rsi
