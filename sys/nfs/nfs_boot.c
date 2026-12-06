@@ -200,6 +200,54 @@ nfs_boot_cleanup(struct nfs_diskless *nd, struct lwp *lwp)
 	nfs_boot_flushrt(nd->nd_ifp);
 }
 
+/*
+ * Wait for the interface's link to come up before the first request
+ * goes out: a frame sent before then is lost, and the request/retry
+ * schedule of DHCP or RARP then waits seconds for a reply that cannot
+ * come.  A link that has just been reset can take several seconds
+ * (autonegotiation, a USB adapter's PHY coming out of reset), so the
+ * wait follows the reported state rather than a fixed delay.  A driver
+ * that reports no link state gets the old fixed pause.
+ */
+#define	NFS_BOOT_LINKWAIT_MAX	30	/* seconds */
+#define	NFS_BOOT_LINKWAIT_NOSTATE 3	/* seconds, link state unknown */
+
+static void
+nfs_boot_linkwait(struct ifnet *ifp)
+{
+	const int step = MAX(1, hz / 20);
+	int waited = 0;
+	bool told = false;
+
+	for (;;) {
+		switch (ifp->if_link_state) {
+		case LINK_STATE_UP:
+			if (waited >= hz)
+				printf("nfs_boot: %s link up after %d ms\n",
+				    ifp->if_xname, waited * 1000 / hz);
+			return;
+		case LINK_STATE_UNKNOWN:
+			if (waited >= NFS_BOOT_LINKWAIT_NOSTATE * hz)
+				return;
+			break;
+		default:
+			if (waited >= hz && !told) {
+				printf("nfs_boot: waiting for %s link\n",
+				    ifp->if_xname);
+				told = true;
+			}
+			if (waited >= NFS_BOOT_LINKWAIT_MAX * hz) {
+				printf("nfs_boot: %s link still down, "
+				    "trying anyway\n", ifp->if_xname);
+				return;
+			}
+			break;
+		}
+		kpause("nfsbif", false, step, NULL);
+		waited += step;
+	}
+}
+
 int
 nfs_boot_ifupdown(struct ifnet *ifp, struct lwp *lwp, int up)
 {
@@ -241,8 +289,7 @@ nfs_boot_ifupdown(struct ifnet *ifp, struct lwp *lwp, int up)
 	}
 
 	if (up)
-		/* give the link some time to get up */
-		tsleep(nfs_boot_ifupdown, PZERO, "nfsbif", 3 * hz);
+		nfs_boot_linkwait(ifp);
 out:
 	soclose(so);
 	return (error);
@@ -340,8 +387,7 @@ nfs_boot_setaddress(struct ifnet *ifp, struct lwp *lwp,
 		goto out;
 	}
 
-	/* give the link some time to get up */
-	tsleep(nfs_boot_setaddress, PZERO, "nfsbtd", 3 * hz);
+	nfs_boot_linkwait(ifp);
 out:
 	soclose(so);
 	return (error);
