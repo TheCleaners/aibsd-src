@@ -58,7 +58,6 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include "linux_virtio_impl.h"
 
-#define	LVIO_MAXSEGS	64		/* per direction of one request */
 #define	LVIO_MAXSIZE	(64 * 1024 * 1024)
 
 struct lvio_slot {
@@ -72,6 +71,12 @@ struct lvio_vq {
 	struct lvio		*lv_lvio;
 	unsigned		lv_index;
 	struct lvio_slot	*lv_slots;
+	/*
+	 * Scratch for one request, too large for the stack.  The driver
+	 * serialises a queue's operations, as Linux requires.
+	 */
+	struct lvio_seg		*lv_segs;	/* 2 * LVIO_MAXSEGS */
+	bus_dma_segment_t	*lv_ds;		/* LVIO_MAXSEGS */
 };
 
 struct lvio {
@@ -207,6 +212,10 @@ lvio_alloc_vqs(struct lvio *l, unsigned nvqs, const char *const *names,
 			goto fail;
 		lv->lv_slots = kmem_zalloc(vq->vq_num * sizeof(lv->lv_slots[0]),
 		    KM_SLEEP);
+		lv->lv_segs = kmem_alloc(2 * LVIO_MAXSEGS *
+		    sizeof(lv->lv_segs[0]), KM_SLEEP);
+		lv->lv_ds = kmem_alloc(LVIO_MAXSEGS * sizeof(lv->lv_ds[0]),
+		    KM_SLEEP);
 		for (s = 0; s < vq->vq_num; s++) {
 			struct lvio_slot *sl = &lv->lv_slots[s];
 
@@ -267,9 +276,8 @@ lvio_ready(struct lvio *l, lvio_config_cb_t *cb, void *arg)
 
 static int
 lvio_load(struct virtio_softc *vsc, bus_dmamap_t map,
-    const struct lvio_seg *segs, unsigned n)
+    const struct lvio_seg *segs, unsigned n, bus_dma_segment_t *ds)
 {
-	bus_dma_segment_t ds[LVIO_MAXSEGS];
 	bus_size_t size = 0;
 	unsigned i;
 
@@ -282,6 +290,14 @@ lvio_load(struct virtio_softc *vsc, bus_dmamap_t map,
 	}
 	return bus_dmamap_load_raw(virtio_dmat(vsc), map, ds, n, size,
 	    BUS_DMA_NOWAIT);
+}
+
+/* Queue i's scratch segments, 2 * LVIO_MAXSEGS: out, then in.  */
+struct lvio_seg *
+lvio_vq_segs(struct lvio *l, unsigned i)
+{
+
+	return l->l_lvqs[i].lv_segs;
 }
 
 /*
@@ -308,13 +324,15 @@ lvio_vq_add(struct lvio *l, unsigned i, const struct lvio_seg *out,
 	sl = &l->l_lvqs[i].lv_slots[slot];
 	nsegs = 0;
 	if (nout > 0) {
-		error = lvio_load(vsc, sl->lsl_out, out, nout);
+		error = lvio_load(vsc, sl->lsl_out, out, nout,
+		    l->l_lvqs[i].lv_ds);
 		if (error)
 			goto abort;
 		nsegs += sl->lsl_out->dm_nsegs;
 	}
 	if (nin > 0) {
-		error = lvio_load(vsc, sl->lsl_in, in, nin);
+		error = lvio_load(vsc, sl->lsl_in, in, nin,
+		    l->l_lvqs[i].lv_ds);
 		if (error) {
 			if (nout > 0)
 				bus_dmamap_unload(virtio_dmat(vsc),
@@ -535,6 +553,12 @@ lvio_free_vqs(struct lvio *l)
 			kmem_free(lv->lv_slots,
 			    vq->vq_num * sizeof(lv->lv_slots[0]));
 		}
+		if (lv->lv_segs != NULL)
+			kmem_free(lv->lv_segs,
+			    2 * LVIO_MAXSEGS * sizeof(lv->lv_segs[0]));
+		if (lv->lv_ds != NULL)
+			kmem_free(lv->lv_ds,
+			    LVIO_MAXSEGS * sizeof(lv->lv_ds[0]));
 		if (vq->vq_num != 0)
 			virtio_free_vq(vsc, vq);
 	}

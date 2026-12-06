@@ -207,10 +207,21 @@ memdup_array_user(const void *ubuf, size_t n, size_t size)
 	return memdup_user(ubuf, n * size);
 }
 
-/* Copies from user space for kvfree: kmalloc memory serves.  */
-#define	vmemdup_user(ubuf, len)		memdup_user((ubuf), (len))
-#define	vmemdup_array_user(ubuf, n, size)				      \
-	memdup_array_user((ubuf), (n), (size))
+/*
+ * Copies from user space for kvfree, in kvmalloc memory, as Linux's:
+ * beyond a page it is vmalloc memory, which callers that hand it to a
+ * device walk page by page (virtio-gpu's command buffers).
+ */
+void	*vmemdup_user(const void *, size_t);
+
+static inline void *
+vmemdup_array_user(const void *ubuf, size_t n, size_t size)
+{
+
+	if (size != 0 && n > SIZE_MAX / size)
+		return ERR_PTR(-EOVERFLOW);
+	return vmemdup_user(ubuf, n * size);
+}
 
 static inline void *
 memset32(uint32_t *buf, uint32_t v, size_t n)

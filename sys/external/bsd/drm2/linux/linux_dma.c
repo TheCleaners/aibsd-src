@@ -456,6 +456,31 @@ dma_sync_single_for_device(struct device *dev, dma_addr_t addr, size_t size,
 }
 
 /*
+ * Whether entry sg is one physical run: always for an entry made from
+ * pages; for one made from a kernel buffer (sg_set_buf), only if the
+ * buffer's pages follow each other in physical memory.
+ */
+static bool
+sg_buf_contiguous(const struct scatterlist *sg)
+{
+	vaddr_t va, end;
+	paddr_t pa0, pa;
+
+	if (sg->nb_kva == 0 || sg->length == 0)
+		return true;
+	va = sg->nb_kva;
+	end = va + sg->length;
+	if (!pmap_extract(pmap_kernel(), va, &pa0))
+		return false;
+	for (va = trunc_page(va) + PAGE_SIZE; va < end; va += PAGE_SIZE) {
+		if (!pmap_extract(pmap_kernel(), va, &pa) ||
+		    pa != trunc_page(pa0) + (va - trunc_page(sg->nb_kva)))
+			return false;
+	}
+	return true;
+}
+
+/*
  * Scatterlists: one map for the list, in its first entry.  Returns
  * the number of DMA segments (entries may have been coalesced); the
  * first that many entries carry them, the rest have length 0.
@@ -478,6 +503,19 @@ dma_map_sg_attrs(struct device *dev, struct scatterlist *sgl, int nents,
 	if (segs == NULL)
 		return 0;
 	for_each_sg(sgl, sg, nents, i) {
+		if (!sg_buf_contiguous(sg)) {
+			/*
+			 * One entry, more than one physical run: kmem(9)
+			 * memory is contiguous only virtually, unlike Linux's
+			 * kmalloc memory.  Refuse rather than let the device
+			 * reach the wrong pages.
+			 */
+			printf("%s: entry %d (%u bytes at %p) is not physically"
+			    " contiguous\n", __func__, i, sg->length,
+			    (void *)sg->nb_kva);
+			error = EINVAL;
+			goto out;
+		}
 		segs[i].ds_addr = sg_phys(sg);
 		segs[i].ds_len = sg->length;
 		total += sg->length;

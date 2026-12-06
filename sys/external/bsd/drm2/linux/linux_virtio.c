@@ -46,6 +46,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/device.h>
 #include <sys/systm.h>
+#include <uvm/uvm_extern.h>
 
 #include <linux/dma-mapping.h>
 #include <linux/kernel.h>
@@ -305,45 +306,85 @@ virtio_config_write(struct virtio_device *vdev, unsigned off,
 	lvio_config_write(vdev->nb_lvio, off, buf, len);
 }
 
-/* The physical segments of the scatterlists sgs[0..n).  */
+/* Append [pa, pa + len) to segs[0..*kp), merged with the last if adjacent. */
+static int
+seg_append(struct lvio_seg *segs, unsigned max, unsigned *kp, paddr_t pa,
+    uint32_t len)
+{
+	unsigned k = *kp;
+
+	if (k > 0 && segs[k - 1].ls_pa + segs[k - 1].ls_len == pa &&
+	    segs[k - 1].ls_len <= UINT32_MAX - len) {
+		segs[k - 1].ls_len += len;
+		return 0;
+	}
+	if (k == max)
+		return -E2BIG;
+	segs[k].ls_pa = pa;
+	segs[k].ls_len = len;
+	*kp = k + 1;
+	return 0;
+}
+
+/*
+ * The physical segments of the scatterlists sgs[0..n).  An entry made
+ * for a kernel buffer (sg_set_buf) is followed page by page: kmem(9)
+ * memory over a page boundary is not physically contiguous, as
+ * Linux's kmalloc memory is.
+ */
 static int
 sgs_to_segs(struct scatterlist *sgs[], unsigned n, struct lvio_seg *segs,
     unsigned max, unsigned *nsegsp)
 {
 	struct scatterlist *sg;
 	unsigned i, k = 0;
+	int error;
 
 	for (i = 0; i < n; i++) {
 		for (sg = sgs[i]; sg != NULL; sg = sg_next(sg)) {
+			vaddr_t va, end;
+			paddr_t pa;
+			uint32_t len;
+
 			if (sg->length == 0)
 				continue;
-			if (k == max)
-				return -E2BIG;
-			segs[k].ls_pa = sg_phys(sg);
-			segs[k].ls_len = sg->length;
-			k++;
+			if (sg->nb_kva == 0) {
+				error = seg_append(segs, max, &k, sg_phys(sg),
+				    sg->length);
+				if (error)
+					return error;
+				continue;
+			}
+			for (va = sg->nb_kva, end = va + sg->length; va < end;
+			     va += len) {
+				len = MIN(end, trunc_page(va) + PAGE_SIZE) - va;
+				if (!pmap_extract(pmap_kernel(), va, &pa))
+					panic("%s: %#jx not mapped", __func__,
+					    (uintmax_t)va);
+				error = seg_append(segs, max, &k, pa, len);
+				if (error)
+					return error;
+			}
 		}
 	}
 	*nsegsp = k;
 	return 0;
 }
 
-#define	LINUX_VIRTIO_MAXSEGS	64	/* = LVIO_MAXSEGS */
-
 int
 virtqueue_add_sgs(struct virtqueue *vq, struct scatterlist *sgs[],
     unsigned int out_sgs, unsigned int in_sgs, void *data, gfp_t gfp)
 {
-	struct lvio_seg out[LINUX_VIRTIO_MAXSEGS], in[LINUX_VIRTIO_MAXSEGS];
+	struct lvio_seg *out = lvio_vq_segs(vq->vdev->nb_lvio, vq->index);
+	struct lvio_seg *in = out + LVIO_MAXSEGS;
 	unsigned nout, nin, used;
 	int error;
 
 	(void)gfp;
-	error = sgs_to_segs(sgs, out_sgs, out, __arraycount(out), &nout);
+	error = sgs_to_segs(sgs, out_sgs, out, LVIO_MAXSEGS, &nout);
 	if (error)
 		return error;
-	error = sgs_to_segs(sgs + out_sgs, in_sgs, in, __arraycount(in),
-	    &nin);
+	error = sgs_to_segs(sgs + out_sgs, in_sgs, in, LVIO_MAXSEGS, &nin);
 	if (error)
 		return error;
 	error = lvio_vq_add(vq->vdev->nb_lvio, vq->index, out, nout, in, nin,

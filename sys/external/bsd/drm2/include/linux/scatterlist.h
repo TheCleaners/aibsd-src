@@ -66,6 +66,14 @@ struct scatterlist {
 	/* NetBSD: in the first entry of a mapped list (linux_dma.c) */
 	bus_dmamap_t	dma_map;
 	bus_dma_tag_t	dma_tag;
+	/*
+	 * NetBSD: the kernel address sg_set_buf was given, or 0.  Linux's
+	 * kmalloc memory is physically contiguous, so an entry for a
+	 * buffer is one physical run from its first page; kmem(9) memory
+	 * is contiguous only virtually, so a user of the physical pages
+	 * follows the buffer page by page from here instead.
+	 */
+	vaddr_t		nb_kva;
 };
 
 CTASSERT((sizeof(struct scatterlist) & SG_PAGE_LINK_MASK) == 0);
@@ -150,6 +158,7 @@ sg_set_page(struct scatterlist *sg, struct page *page, unsigned int len,
 	sg_assign_page(sg, page);
 	sg->offset = offset;
 	sg->length = len;
+	sg->nb_kva = 0;
 }
 
 static inline struct page *
@@ -163,6 +172,7 @@ sg_set_buf(struct scatterlist *sg, const void *buf, unsigned int buflen)
 {
 	sg_set_page(sg, virt_to_page(buf), buflen,
 	    ((uintptr_t)buf) & (PAGE_SIZE - 1));
+	sg->nb_kva = (vaddr_t)buf;
 }
 
 static inline struct scatterlist *

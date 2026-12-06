@@ -63,11 +63,13 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <dev/mm.h>
 
 #include <linux/device.h>
+#include <linux/err.h>
 #include <linux/gfp.h>
 #include <linux/highmem.h>
 #include <linux/io.h>
 #include <linux/mm.h>
 #include <linux/mm_types.h>
+#include <linux/string.h>
 #include <linux/vmalloc.h>
 
 #include <asm/pgtable.h>
@@ -437,6 +439,22 @@ kvmalloc(size_t size, gfp_t gfp)
 	if (size <= PAGE_SIZE || (gfp & __GFP_WAIT) == 0)
 		return kmalloc(size, gfp);
 	return vmalloc_gfp(size, gfp);
+}
+
+void *
+vmemdup_user(const void *ubuf, size_t len)
+{
+	void *buf;
+	int error;
+
+	buf = kvmalloc(len, GFP_KERNEL);
+	if (buf == NULL)
+		return ERR_PTR(-ENOMEM);
+	if ((error = copyin(ubuf, buf, len)) != 0) {
+		kvfree(buf);
+		return ERR_PTR(-error);
+	}
+	return buf;
 }
 
 void

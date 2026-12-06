@@ -43,6 +43,13 @@
 struct lvio;
 struct pci_attach_args;
 
+/*
+ * Segments per direction of one request.  vmalloc memory comes page by
+ * page: a full virgl command buffer is 65 pages, and the page list of a
+ * 256 MB object's backing 256.  QEMU takes up to 1024 per request.
+ */
+#define	LVIO_MAXSEGS	256
+
 /* A physically contiguous piece of a buffer.  */
 struct lvio_seg {
 	uint64_t	ls_pa;
@@ -74,6 +81,7 @@ int		lvio_ready(struct lvio *, lvio_config_cb_t *, void *);
 int		lvio_vq_add(struct lvio *, unsigned, const struct lvio_seg *,
 		    unsigned, const struct lvio_seg *, unsigned, void *,
 		    unsigned *);
+struct lvio_seg *lvio_vq_segs(struct lvio *, unsigned);
 void		lvio_vq_kick(struct lvio *, unsigned);
 void *		lvio_vq_get(struct lvio *, unsigned, unsigned *, unsigned *);
 void		lvio_vq_disable_cb(struct lvio *, unsigned);
