@@ -24,7 +24,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd March 15, 2020
+.Dd December 5, 2026
 .Dt USBNET 9
 .Os
 .Sh NAME
@@ -35,6 +35,8 @@
 .Ss Functions offered by usbnet.h
 .Ft void
 .Fn usbnet_set_link "struct usbnet *un" "bool link"
+.Ft void
+.Fn usbnet_link_update "struct usbnet *un" "bool link"
 .Ft struct ifnet *
 .Fn usbnet_ifp "struct usbnet *un"
 .Ft struct ethercom *
@@ -223,6 +225,18 @@ Set the link status for this
 .Fa un
 to
 .Fa link .
+Called from the
+.Fn uno_statchg
+callback, with the MII lock held.
+.It Fn usbnet_link_update un link
+For a device without MII, whose driver finds the link state itself
+(typically from its
+.Fn uno_tick
+callback):
+set the link status as
+.Fn usbnet_set_link
+does, taking the MII lock, and report the change to the network stack.
+Must not be called with the MII lock held.
 .It Fn usbnet_ifp un
 Returns pointer to this
 .Fa un Ns 's

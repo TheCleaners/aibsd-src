@@ -1689,6 +1689,24 @@ usbnet_set_link(struct usbnet *un, bool link)
 	un->un_pri->unp_link = link;
 }
 
+/*
+ * usbnet_link_update(un, link)
+ *
+ *	For a driver without mii(4) that reads the link state from its
+ *	device (from uno_tick): record it, so that transmission waits for
+ *	a link, and report a change to the network stack.
+ */
+void
+usbnet_link_update(struct usbnet *un, bool link)
+{
+	struct ifnet * const ifp = usbnet_ifp(un);
+
+	mutex_enter(&un->un_pri->unp_miilock);
+	un->un_pri->unp_link = link;
+	mutex_exit(&un->un_pri->unp_miilock);
+	if_link_state_change(ifp, link ? LINK_STATE_UP : LINK_STATE_DOWN);
+}
+
 struct ifnet *
 usbnet_ifp(struct usbnet *un)
 {
