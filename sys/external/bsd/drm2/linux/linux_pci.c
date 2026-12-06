@@ -1982,8 +1982,12 @@ linux_pci_driver_match(const char *name, const struct pci_attach_args *pa)
  * two GPUs' probes side by side, through driver and DRM state written
  * for probes that interleave at most where they sleep.
  * (linux_virtio, with no busy-waiting drivers, keeps the kernel lock.)
+ * A waiter sleeps on a condition variable rather than on the mutex,
+ * which would spin for as long as the busy-waiting owner runs.
  */
 static kmutex_t linux_pci_probe_lock;
+static kcondvar_t linux_pci_probe_cv;
+static bool linux_pci_probe_busy;
 static ONCE_DECL(linux_pci_probe_once);
 
 static int
@@ -1991,7 +1995,30 @@ linux_pci_probe_lock_init(void)
 {
 
 	mutex_init(&linux_pci_probe_lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&linux_pci_probe_cv, "lnxprobe");
 	return 0;
+}
+
+static void
+linux_pci_probe_enter(void)
+{
+
+	RUN_ONCE(&linux_pci_probe_once, linux_pci_probe_lock_init);
+	mutex_enter(&linux_pci_probe_lock);
+	while (linux_pci_probe_busy)
+		cv_wait(&linux_pci_probe_cv, &linux_pci_probe_lock);
+	linux_pci_probe_busy = true;
+	mutex_exit(&linux_pci_probe_lock);
+}
+
+static void
+linux_pci_probe_exit(void)
+{
+
+	mutex_enter(&linux_pci_probe_lock);
+	linux_pci_probe_busy = false;
+	cv_signal(&linux_pci_probe_cv);
+	mutex_exit(&linux_pci_probe_lock);
 }
 
 static int
@@ -2107,11 +2134,10 @@ linux_pci_attach_real(device_t self)
 		ret = -ENXIO;	/* test hook: as if probe had failed */
 	} else {
 		pdev->dev.nbsd_attaching = true;
-		RUN_ONCE(&linux_pci_probe_once, linux_pci_probe_lock_init);
 		nlocks = linux_pci_unlock();
-		mutex_enter(&linux_pci_probe_lock);
+		linux_pci_probe_enter();
 		ret = (*drv->probe)(pdev, sc->lps_id);
-		mutex_exit(&linux_pci_probe_lock);
+		linux_pci_probe_exit();
 		linux_pci_relock(nlocks);
 		pdev->dev.nbsd_attaching = false;
 	}
@@ -2175,12 +2201,10 @@ linux_pci_driver_detach(device_t self, int flags)
 		if (sc->lps_driver->remove != NULL) {
 			int nlocks;
 
-			RUN_ONCE(&linux_pci_probe_once,
-			    linux_pci_probe_lock_init);
 			nlocks = linux_pci_unlock();
-			mutex_enter(&linux_pci_probe_lock);
+			linux_pci_probe_enter();
 			(*sc->lps_driver->remove)(pdev);
-			mutex_exit(&linux_pci_probe_lock);
+			linux_pci_probe_exit();
 			linux_pci_relock(nlocks);
 		}
 		pdev->driver = NULL;
