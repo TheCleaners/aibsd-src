@@ -343,6 +343,11 @@ efinet_init(struct iodesc *desc, void *machdep_hint)
 	if (!kernel_loaded) {
 		bi_netif.bus = eni->bus.type;
 		bi_netif.addr.tag = eni->bus.tag;
+		if (net->Mode->HwAddressSize == sizeof(bi_netif.hwaddr)) {
+			memcpy(bi_netif.hwaddr, &net->Mode->CurrentAddress,
+			    sizeof(bi_netif.hwaddr));
+			bi_netif.hwaddr_valid = 1;
+		}
 		snprintf(bi_netif.ifname, sizeof(bi_netif.ifname), "net%d",
 		    nif->nif_unit);
 		BI_ADD(&bi_netif, BTINFO_NETIF, sizeof(bi_netif));
