@@ -70,6 +70,11 @@ KMODARCHDIRS:=${ARCHDIR_SUBDIR:T}
 
 .if ${MKX11} != "no"
 MKXORG:=yes
+# Components can follow MKX11 (MKLLVMRT for Mesa): fix their values
+# before MKX11 goes off below.
+.for _c in ${_COMPONENTS}
+${_c}:=	${${_c}}
+.endfor
 # We have to force this off, because "MKX11" is still an option
 # that is in _MKVARS.
 MKX11:=no
