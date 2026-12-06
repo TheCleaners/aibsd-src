@@ -6,8 +6,7 @@ OLD_SUFFIX=.old
 .endif
 
 # Mesa 26 (HAVE_MESA_VER, bsd.own.mk): mesa/<arch>, generated from
-# its meson build.  The X server's GLX is still built from MesaLib's
-# sources (21.3).
+# its meson build.
 MESA_GEN=
 GLVND_GEN=
 .if ${HAVE_MESA_VER} == 26
@@ -22,4 +21,12 @@ MESA_LIBDIR.gbm:=	${.PARSEDIR}/${MESA_GEN}/libgbm
 .else
 MESA_LIBDIR.GL:=	${.PARSEDIR}/libGL${OLD_SUFFIX}
 MESA_LIBDIR.gbm:=	${.PARSEDIR}/libgbm${OLD_SUFFIX}
+.endif
+
+# The Mesa headers the X server's GLX and DRI modules compile against
+# (GL/internal/dri_interface.h): those of the Mesa that is installed.
+.if !empty(MESA_GEN)
+MESA_INCSRC:=	${X11SRCDIRMIT}/mesa/dist/include
+.else
+MESA_INCSRC:=	${X11SRCDIR.Mesa}/include
 .endif

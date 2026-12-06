@@ -5,6 +5,7 @@ NOFULLRELRO=	yes
 USE_FORT?=	yes # network server *and* setuid
 
 .include <bsd.own.mk>		# for NETBSDSRCDIR and mk.conf processing
+.include "${.PARSEDIR}/../../lib/mesa-which.mk"	# MESA_INCSRC
 
 # We can't use LIBISPRIVATE here as we need the ".so" installed.
 MKPICINSTALL:=	no
