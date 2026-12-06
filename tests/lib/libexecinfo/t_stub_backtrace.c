@@ -97,6 +97,32 @@ in_libc(uintptr_t pc)
 	return pc >= libc_lo && pc < libc_hi;
 }
 
+struct object_lookup {
+	uintptr_t pc;
+	const char *name;
+	uintptr_t base;
+};
+
+static int
+find_object(struct dl_phdr_info *info, size_t size, void *arg)
+{
+	struct object_lookup *ol = arg;
+	ElfW(Half) i;
+
+	for (i = 0; i < info->dlpi_phnum; i++) {
+		const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+		uintptr_t lo = info->dlpi_addr + ph->p_vaddr;
+
+		if (ph->p_type == PT_LOAD && ol->pc >= lo &&
+		    ol->pc < lo + ph->p_memsz) {
+			ol->name = info->dlpi_name;
+			ol->base = info->dlpi_addr;
+			return 1;
+		}
+	}
+	return 0;
+}
+
 static size_t __noinline
 guarded_backtrace(void **frames)
 {
@@ -135,6 +161,15 @@ handler(int sig, siginfo_t *si, void *ctx)
 
 		memset(&vdli, 0, sizeof(vdli));
 		(void)dladdr((void *)pc, &vdli);
+		if (vdli.dli_fname == NULL) {
+			/* dladdr() does not know ld.elf_so itself. */
+			struct object_lookup ol = { .pc = pc };
+
+			if (dl_iterate_phdr(find_object, &ol) == 1) {
+				vdli.dli_fname = ol.name;
+				vdli.dli_fbase = (void *)ol.base;
+			}
+		}
 		len = snprintf(line, sizeof(line), "step %#jx %s+%#jx %s\n",
 		    (uintmax_t)pc,
 		    vdli.dli_fname != NULL ? vdli.dli_fname : "?",
