@@ -55,6 +55,7 @@ _C_LABEL(__minbrk):
 	.text
 
 ENTRY(_brk)
+	.cfi_startproc
 #ifdef __PIC__
 	movq	PIC_GOT(_C_LABEL(__minbrk)),%rdx
 	cmpq	%rdi,(%rdx)
@@ -82,4 +83,5 @@ err:
 err:
 	_SYSCALL_ERR
 #endif
+	.cfi_endproc
 END(_brk)

@@ -52,7 +52,10 @@ WARN_REFERENCES(vfork, \
  *
  */
 ENTRY(vfork)
+	.cfi_startproc
 	popq	%r9		/* my rta into r9 */
+	.cfi_adjust_cfa_offset -8
+	.cfi_register rip, r9
 	SYSTRAP(vfork)
 	jc	err
 	decl	%edx
@@ -60,10 +63,13 @@ ENTRY(vfork)
 	jmp	*%r9
 err:
 	pushq	%r9
+	.cfi_adjust_cfa_offset 8
+	.cfi_offset rip, -8
 #ifdef __PIC__
 	movq	PIC_GOT(CERROR), %rcx
 	jmp	*%rcx
 #else
 	jmp	CERROR
 #endif
+	.cfi_endproc
 END(vfork)

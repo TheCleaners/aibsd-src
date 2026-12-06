@@ -52,11 +52,22 @@
 #define _SYSCALL_ERR	 						\
 	jmp CERROR
 
+/*
+ * _SYSCALL opens a stub whose body follows in the source file; the body
+ * must not move the stack and must end with SYSCALL_END, which places
+ * the error path and closes the frame description.  Like _PSEUDO_ENTRY,
+ * the description starts after ENTRY's profiling prologue.
+ */
 #define _SYSCALL(x,y)							\
-	.text; _ALIGN_TEXT;						\
+	ENTRY(x);							\
+	.cfi_startproc;							\
+	SYSTRAP(y);							\
+	jc 2f
+
+#define SYSCALL_END(x)							\
 	2: _SYSCALL_ERR;						\
-	_SYSCALL_NOERROR(x,y);						\
-	jc 2b
+	.cfi_endproc;							\
+	END(x)
 
 #define SYSCALL_NOERROR(x)						\
 	_SYSCALL_NOERROR(x,x)

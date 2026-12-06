@@ -48,8 +48,13 @@ WEAK_ALIAS(clone, __clone)
  * int clone(int (*fn)(void *), void *stack, int flags, void *arg);
  */
 ENTRY(__clone)
+	.cfi_startproc
 	pushq	%r12
+	.cfi_adjust_cfa_offset 8
+	.cfi_rel_offset r12, 0
 	pushq	%r13
+	.cfi_adjust_cfa_offset 8
+	.cfi_rel_offset r13, 0
 	/*
 	 * Sanity checks: func and stack may not be NULL.
 	 */
@@ -65,29 +70,54 @@ ENTRY(__clone)
 	movq	%rdx,%rdi
 
 	pushq	$0		/* dummy return address */
+	.cfi_adjust_cfa_offset 8
 
 	SYSTRAP(__clone)
 	jc	4f
 	cmpl	$0,%eax
 	jne	2f		/* we're the parent */
+	/*
+	 * Only the child runs this, on its new stack: it is the outermost
+	 * frame, so unwinding stops here.
+	 */
+	.cfi_remember_state
+	.cfi_undefined rip
 	movq	%r13,%rdi	/* restore argument */
 	call	*%r12		/* this is the clone, call the function */
 
 	movq	%rax,%rdi
 	call	PIC_PLT(_C_LABEL(_exit))
+	.cfi_restore_state
 
 2:
 	addq	$8,%rsp
+	.cfi_adjust_cfa_offset -8
 	popq	%r13
+	.cfi_adjust_cfa_offset -8
+	.cfi_restore r13
 	popq	%r12
+	.cfi_adjust_cfa_offset -8
+	.cfi_restore r12
 	ret
 3:
+	/* From the sanity checks: %r12 and %r13 pushed. */
+	.cfi_def_cfa_offset 24
+	.cfi_offset r12, -16
+	.cfi_offset r13, -24
 	movl	$EINVAL,%eax
 	jmp	5f
 4:
+	/* From the system call: the dummy return address pushed too. */
+	.cfi_def_cfa_offset 32
 	addq	$8,%rsp
+	.cfi_def_cfa_offset 24
 5:
 	popq	%r13
+	.cfi_adjust_cfa_offset -8
+	.cfi_restore r13
 	popq	%r12
+	.cfi_adjust_cfa_offset -8
+	.cfi_restore r12
 	_SYSCALL_ERR
+	.cfi_endproc
 END(__clone)

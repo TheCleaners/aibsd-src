@@ -45,4 +45,4 @@ _SYSCALL(__fork,fork)
 	decl	%edx	/* from 1 to 0 in child, 0 to -1 in parent */
 	andl	%edx,%eax
 	ret		/* pid = fork(); */
-END(__fork)
+SYSCALL_END(__fork)

@@ -49,7 +49,10 @@
  *
  */
 ENTRY(__vfork14)
+	.cfi_startproc
 	popq	%r9		/* my rta into r9 */
+	.cfi_adjust_cfa_offset -8
+	.cfi_register rip, r9
 	SYSTRAP(__vfork14)
 	jc	err
 	decl	%edx
@@ -57,5 +60,8 @@ ENTRY(__vfork14)
 	jmp	*%r9
 err:
 	pushq	%r9
+	.cfi_adjust_cfa_offset 8
+	.cfi_offset rip, -8
 	_SYSCALL_ERR
+.cfi_endproc
 END(__vfork14)

@@ -45,6 +45,7 @@ WARN_REFERENCES(sigprocmask, \
     "warning: reference to compatibility sigprocmask(); include <signal.h> for correct reference")
 
 ENTRY(sigprocmask)
+	.cfi_startproc
 	testq	%rsi,%rsi		# check new sigset pointer
 	jnz	1f			# if not null, indirect
 	movl	$1,%edi			# SIG_BLOCK
@@ -65,4 +66,5 @@ err:
 #else
 	jmp	CERROR
 #endif
+	.cfi_endproc
 END(sigprocmask)

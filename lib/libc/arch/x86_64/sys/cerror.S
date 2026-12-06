@@ -45,12 +45,18 @@
 	.protected	CERROR
 
 _ENTRY(CERROR)
+	.cfi_startproc
 	pushq	%r12
+	.cfi_adjust_cfa_offset 8
+	.cfi_rel_offset r12, 0
 	movl	%eax,%edi
 	movl	%eax,%r12d
 	call	PIC_PLT(_C_LABEL(__errno))
 	movl	%r12d,(%rax)
 	movq	$-1,%rax
 	popq	%r12
+	.cfi_adjust_cfa_offset -8
+	.cfi_restore r12
 	ret
+	.cfi_endproc
 END(CERROR)

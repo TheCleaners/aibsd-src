@@ -53,6 +53,7 @@ CURBRK:	.quad	_end
 	.text
 
 ENTRY(_sbrk)
+	.cfi_startproc
 #ifdef __PIC__
 	movq	PIC_GOT(CURBRK),%rdx
 	movq	(%rdx),%rax
@@ -83,4 +84,5 @@ out:
 err:
 	_SYSCALL_ERR
 #endif
+	.cfi_endproc
 END(_sbrk)

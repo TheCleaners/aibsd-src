@@ -44,6 +44,7 @@
 	.globl	_C_LABEL(__errno)
 
 ENTRY(ptrace)
+	.cfi_startproc
 	/*
 	 * The following code calls __errno() to set it to 0 before
 	 * calling ptrace(2), so that a -1 returned as data (PT_READ_I,
@@ -52,20 +53,31 @@ ENTRY(ptrace)
 	 * aligned at the call, as the ABI requires.
 	 */
 	pushq	%rdi
+	.cfi_adjust_cfa_offset 8
 	pushq	%rsi
+	.cfi_adjust_cfa_offset 8
 	pushq	%rdx
+	.cfi_adjust_cfa_offset 8
 	pushq	%rcx
+	.cfi_adjust_cfa_offset 8
 	subq	$8,%rsp
+	.cfi_adjust_cfa_offset 8
 	call	PIC_PLT(_C_LABEL(__errno))
 	movl	$0,(%rax)
 	addq	$8,%rsp
+	.cfi_adjust_cfa_offset -8
 	popq	%rcx
+	.cfi_adjust_cfa_offset -8
 	popq	%rdx
+	.cfi_adjust_cfa_offset -8
 	popq	%rsi
+	.cfi_adjust_cfa_offset -8
 	popq	%rdi
+	.cfi_adjust_cfa_offset -8
 	SYSTRAP(ptrace)
 	jc	err
 	ret
 err:
 	_SYSCALL_ERR
+	.cfi_endproc
 END(ptrace)

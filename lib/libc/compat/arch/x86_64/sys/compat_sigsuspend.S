@@ -45,6 +45,7 @@ WARN_REFERENCES(sigsuspend, \
     "warning: reference to compatibility sigsuspend(); include <signal.h> for correct reference")
 
 ENTRY(sigsuspend)
+	.cfi_startproc
 	movl	(%rdi),%edi		# indirect to mask arg
 	SYSTRAP(compat_13_sigsuspend13)
 	jc	err
@@ -57,4 +58,5 @@ err:
 #else
 	jmp	CERROR
 #endif
+	.cfi_endproc
 END(sigsuspend)

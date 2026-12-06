@@ -48,11 +48,16 @@
  */
 
 ENTRY(swapcontext)
+	.cfi_startproc
 	pushq	%rdi				/* preserve oucp */
+	.cfi_adjust_cfa_offset 8
 	pushq	%rsi				/* preserve ucp */
+	.cfi_adjust_cfa_offset 8
 	call	PIC_PLT(_C_LABEL(_getcontext))
 	popq	%rsi
+	.cfi_adjust_cfa_offset -8
 	popq	%rdi
+	.cfi_adjust_cfa_offset -8
 	testl	%eax,%eax
 	jnz	2f
 	movq	0(%rsp),%r11
@@ -63,4 +68,5 @@ ENTRY(swapcontext)
 	call	PIC_PLT(_C_LABEL(setcontext))
 2:
 	ret
+	.cfi_endproc
 END(swapcontext)
