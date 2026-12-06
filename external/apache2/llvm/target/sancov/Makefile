@@ -14,7 +14,7 @@ MAN=
 SRCS+=		sancov.cpp
 SRCS+=		sancov-driver.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/tools/sancov -I${IMPORT_KEPTDIR}/tools/sancov -I${IMPORT_SRCDIR}/llvm/tools/sancov -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/tools/sancov -I${IMPORT_KEPTDIR}/tools/sancov -I${IMPORT_SRCDIR}/llvm/tools/sancov -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.sancov.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
@@ -25,13 +25,17 @@ COPTS.sancov-driver.cpp+=	${UPSTREAM_CXX_COPTS}
 tools/sancov/Opts.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Option/OptParser.td ${IMPORT_SRCDIR}/llvm/tools/sancov/Opts.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/sancov
-	cd ${.OBJDIR}/tools/sancov && ${IMPORT_TOOL.llvm-tblgen} -gen-opt-parser-defs -I${IMPORT_SRCDIR}/llvm/tools/sancov -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/tools/sancov/Opts.td --write-if-changed -o Opts.inc
+	cd ${.OBJDIR}/tools/sancov && ${IMPORT_TOOL.llvm-tblgen} -gen-opt-parser-defs -I${IMPORT_SRCDIR}/llvm/tools/sancov -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/tools/sancov/Opts.td --write-if-changed -o Opts.inc
 DPSRCS+=	tools/sancov/Opts.inc
 CLEANFILES+=	tools/sancov/Opts.inc
 
 LDADD+=		-L${.OBJDIR}/../libLLVM -lLLVM
 DPADD+=		${.OBJDIR}/../libLLVM/libLLVM.so
 LDADD+=		-lpthread
+.if ${MACHINE_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
+.elif ${MACHINE_ARCH} == "i386"
+LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
+.endif	# MACHINE_ARCH
 
 .include <bsd.prog.mk>

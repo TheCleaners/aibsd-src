@@ -7,28 +7,28 @@
 tools/clang/lib/Headers/arm_vector_types.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_immcheck_incl.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_neon.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_neon_incl.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-vector-type -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_neon.td --write-if-changed -o arm_vector_types.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-vector-type -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_neon.td --write-if-changed -o arm_vector_types.h
 DPSRCS+=	tools/clang/lib/Headers/arm_vector_types.h
 CLEANFILES+=	tools/clang/lib/Headers/arm_vector_types.h
 
 tools/clang/lib/Headers/arm_sve.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_immcheck_incl.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sve.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sve_sme_incl.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-sve-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sve.td --write-if-changed -o arm_sve.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-sve-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sve.td --write-if-changed -o arm_sve.h
 DPSRCS+=	tools/clang/lib/Headers/arm_sve.h
 CLEANFILES+=	tools/clang/lib/Headers/arm_sve.h
 
 tools/clang/lib/Headers/arm_sme.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_immcheck_incl.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sme.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sve_sme_incl.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-sme-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sme.td --write-if-changed -o arm_sme.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-sme-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_sme.td --write-if-changed -o arm_sme.h
 DPSRCS+=	tools/clang/lib/Headers/arm_sme.h
 CLEANFILES+=	tools/clang/lib/Headers/arm_sme.h
 
 tools/clang/lib/Headers/arm_bf16.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_bf16.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_immcheck_incl.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_neon_incl.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-bf16 -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_bf16.td --write-if-changed -o arm_bf16.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-bf16 -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_bf16.td --write-if-changed -o arm_bf16.h
 DPSRCS+=	tools/clang/lib/Headers/arm_bf16.h
 CLEANFILES+=	tools/clang/lib/Headers/arm_bf16.h
 

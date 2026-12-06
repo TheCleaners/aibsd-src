@@ -1,12 +1,12 @@
 # $NetBSD: ad.aarch64,v 1.63 2026/02/12 04:26:10 kre Exp $
 #
-./usr/bin/clang					comp-obsolete		obsolete
-./usr/bin/clang++				comp-obsolete		obsolete
-./usr/bin/clang-cpp				comp-obsolete		obsolete
-./usr/bin/clang-tblgen				comp-obsolete		obsolete
-./usr/bin/lld					comp-obsolete		obsolete
-./usr/bin/llvm-symbolizer			comp-obsolete		obsolete
-./usr/bin/llvm-tblgen				comp-obsolete		obsolete
+./usr/bin/clang					comp-obsolete		!llvm,obsolete
+./usr/bin/clang++				comp-obsolete		!llvm,obsolete
+./usr/bin/clang-cpp				comp-obsolete		!llvm,obsolete
+./usr/bin/clang-tblgen				comp-obsolete		!llvm,obsolete
+./usr/bin/lld					comp-obsolete		!llvm,obsolete
+./usr/bin/llvm-symbolizer			comp-obsolete		!llvmrt,obsolete
+./usr/bin/llvm-tblgen				comp-obsolete		!llvmrt,obsolete
 ./usr/include/aarch64				comp-c-include
 ./usr/include/aarch64/ansi.h			comp-c-include
 ./usr/include/aarch64/aout_machdep.h		comp-c-include

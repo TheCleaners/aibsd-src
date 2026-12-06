@@ -20,6 +20,9 @@ IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
 IMPORT_FILES_PREFIX=	${DESTDIR}/usr
 IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}
+# Not in a compat build (MLIBDIR), whose libraries share the native
+# headers and modules, the same for every port.
+.if !defined(MLIBDIR)
 .if !empty(.CURDIR:T:Mgenerate-*-headers)
 includes: install-files
 .endif
@@ -30,6 +33,7 @@ install: install-files
 # A whole build walks every directory with `includes' first; the
 # modules install nothing then.
 includes: .PHONY
+.endif
 .endif
 
 # Built, not installed: libc compiles libunwind's sources itself

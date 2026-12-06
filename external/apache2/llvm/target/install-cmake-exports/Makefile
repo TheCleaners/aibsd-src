@@ -9,9 +9,12 @@ realall: ${DPSRCS}
 install-files: .PHONY realall
 	mkdir -p ${IMPORT_FILES_PREFIX}/lib/cmake/llvm
 .for f in LLVMConfig.cmake
-	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/cmake/modules/CMakeFiles/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR.md}/cmake/modules/CMakeFiles/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
 .endfor
-.for f in LLVMExports-release.cmake LLVMExports.cmake
+.for f in LLVMExports-release.cmake
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR.md}/cmake/modules/CMakeFiles/Export/488324e79e44ed4aa1c9ea53c513c58e/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
+.endfor
+.for f in LLVMExports.cmake
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/cmake/modules/CMakeFiles/Export/488324e79e44ed4aa1c9ea53c513c58e/${f} ${IMPORT_FILES_PREFIX}/lib/cmake/llvm/${f}
 .endfor
 .for f in LLVMConfigExtensions.cmake LLVMConfigVersion.cmake

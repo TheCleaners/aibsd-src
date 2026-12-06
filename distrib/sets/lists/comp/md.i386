@@ -1,12 +1,12 @@
 # $NetBSD: md.i386,v 1.216 2026/02/12 04:26:11 kre Exp $
 #
-./usr/bin/clang					comp-obsolete		obsolete
-./usr/bin/clang++				comp-obsolete		obsolete
-./usr/bin/clang-cpp				comp-obsolete		obsolete
-./usr/bin/clang-tblgen				comp-obsolete		obsolete
-./usr/bin/lld					comp-obsolete		obsolete
-./usr/bin/llvm-symbolizer			comp-obsolete		obsolete
-./usr/bin/llvm-tblgen				comp-obsolete		obsolete
+./usr/bin/clang					comp-obsolete		!llvm,obsolete
+./usr/bin/clang++				comp-obsolete		!llvm,obsolete
+./usr/bin/clang-cpp				comp-obsolete		!llvm,obsolete
+./usr/bin/clang-tblgen				comp-obsolete		!llvm,obsolete
+./usr/bin/lld					comp-obsolete		!llvm,obsolete
+./usr/bin/llvm-symbolizer			comp-obsolete		!llvmrt,obsolete
+./usr/bin/llvm-tblgen				comp-obsolete		!llvmrt,obsolete
 ./usr/include/clang-13.0/__wmmintrin_aes.h	comp-obsolete		obsolete
 ./usr/include/clang-13.0/__wmmintrin_pclmul.h	comp-obsolete		obsolete
 ./usr/include/clang-13.0/adxintrin.h		comp-obsolete		obsolete

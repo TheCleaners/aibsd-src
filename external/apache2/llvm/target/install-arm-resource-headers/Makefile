@@ -7,14 +7,14 @@
 tools/clang/lib/Headers/arm_mve.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_mve.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_mve_defs.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-mve-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_mve.td --write-if-changed -o arm_mve.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-mve-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_mve.td --write-if-changed -o arm_mve.h
 DPSRCS+=	tools/clang/lib/Headers/arm_mve.h
 CLEANFILES+=	tools/clang/lib/Headers/arm_mve.h
 
 tools/clang/lib/Headers/arm_cde.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_cde.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_mve_defs.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-cde-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_cde.td --write-if-changed -o arm_cde.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-arm-cde-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/arm_cde.td --write-if-changed -o arm_cde.h
 DPSRCS+=	tools/clang/lib/Headers/arm_cde.h
 CLEANFILES+=	tools/clang/lib/Headers/arm_cde.h
 

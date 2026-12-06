@@ -18,7 +18,7 @@ MAN=
 SRCS+=		lld.cpp
 SRCS+=		lld-driver.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_KEPTDIR}/tools/lld/tools/lld -I${IMPORT_SRCDIR}/lld/tools/lld -I${IMPORT_SRCDIR}/lld/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_KEPTDIR}/tools/lld/tools/lld -I${IMPORT_SRCDIR}/lld/tools/lld -I${IMPORT_SRCDIR}/lld/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.lld.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
@@ -49,6 +49,10 @@ DPADD+=		${.OBJDIR}/../liblldCommon/liblldCommon.a
 LDADD+=		-L${.OBJDIR}/../libLLVM -lLLVM
 DPADD+=		${.OBJDIR}/../libLLVM/libLLVM.so
 LDADD+=		-lpthread
+.if ${MACHINE_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--export-dynamic '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
+.elif ${MACHINE_ARCH} == "i386"
+LDFLAGS+=	-Wl,--export-dynamic '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
+.endif	# MACHINE_ARCH
 
 .include <bsd.prog.mk>

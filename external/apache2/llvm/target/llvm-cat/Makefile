@@ -12,22 +12,26 @@ MAN=
 
 SRCS+=		llvm-cat.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/tools/llvm-cat -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/tools/llvm-cat -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.llvm-cat.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.llvm-cat.cpp+=	${UPSTREAM_CXX_COPTS}
 
-include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-tblgen}
+include/llvm/IR/Attributes.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td ${IMPORT_TOOL.llvm-min-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/IR
-	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
+	cd ${.OBJDIR}/include/llvm/IR && ${IMPORT_TOOL.llvm-min-tblgen} -gen-attrs -I${IMPORT_SRCDIR}/llvm/include/llvm/IR -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/IR/Attributes.td --write-if-changed -o Attributes.inc
 DPSRCS+=	include/llvm/IR/Attributes.inc
 CLEANFILES+=	include/llvm/IR/Attributes.inc
 
 LDADD+=		-L${.OBJDIR}/../libLLVM -lLLVM
 DPADD+=		${.OBJDIR}/../libLLVM/libLLVM.so
 LDADD+=		-lpthread
+.if ${MACHINE_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
+.elif ${MACHINE_ARCH} == "i386"
+LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
+.endif	# MACHINE_ARCH
 
 .include <bsd.prog.mk>

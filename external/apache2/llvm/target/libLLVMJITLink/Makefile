@@ -51,7 +51,7 @@ SRCS+=		systemz.cpp
 SRCS+=		x86.cpp
 SRCS+=		x86_64.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/lib/ExecutionEngine/JITLink -I${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/lib/ExecutionEngine/JITLink -I${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.CompactUnwindSupport.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
@@ -132,7 +132,7 @@ COPTS.x86_64.cpp+=	${UPSTREAM_CXX_COPTS}
 lib/ExecutionEngine/JITLink/COFFOptions.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Option/OptParser.td ${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink/COFFOptions.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/lib/ExecutionEngine/JITLink
-	cd ${.OBJDIR}/lib/ExecutionEngine/JITLink && ${IMPORT_TOOL.llvm-tblgen} -gen-opt-parser-defs -I${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink/COFFOptions.td --write-if-changed -o COFFOptions.inc
+	cd ${.OBJDIR}/lib/ExecutionEngine/JITLink && ${IMPORT_TOOL.llvm-tblgen} -gen-opt-parser-defs -I${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/lib/ExecutionEngine/JITLink/COFFOptions.td --write-if-changed -o COFFOptions.inc
 DPSRCS+=	lib/ExecutionEngine/JITLink/COFFOptions.inc
 CLEANFILES+=	lib/ExecutionEngine/JITLink/COFFOptions.inc
 

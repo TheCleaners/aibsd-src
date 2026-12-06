@@ -7,14 +7,14 @@
 tools/clang/lib/Headers/hlsl/hlsl_inline_intrinsics_gen.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/HLSLIntrinsics.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers ${.OBJDIR}/tools/clang/lib/Headers/hlsl
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-hlsl-inline-intrinsics -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/HLSLIntrinsics.td --write-if-changed -o hlsl/hlsl_inline_intrinsics_gen.inc
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-hlsl-inline-intrinsics -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/HLSLIntrinsics.td --write-if-changed -o hlsl/hlsl_inline_intrinsics_gen.inc
 DPSRCS+=	tools/clang/lib/Headers/hlsl/hlsl_inline_intrinsics_gen.inc
 CLEANFILES+=	tools/clang/lib/Headers/hlsl/hlsl_inline_intrinsics_gen.inc
 
 tools/clang/lib/Headers/hlsl/hlsl_alias_intrinsics_gen.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/HLSLIntrinsics.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers ${.OBJDIR}/tools/clang/lib/Headers/hlsl
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-hlsl-alias-intrinsics -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/HLSLIntrinsics.td --write-if-changed -o hlsl/hlsl_alias_intrinsics_gen.inc
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-hlsl-alias-intrinsics -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/HLSLIntrinsics.td --write-if-changed -o hlsl/hlsl_alias_intrinsics_gen.inc
 DPSRCS+=	tools/clang/lib/Headers/hlsl/hlsl_alias_intrinsics_gen.inc
 CLEANFILES+=	tools/clang/lib/Headers/hlsl/hlsl_alias_intrinsics_gen.inc
 

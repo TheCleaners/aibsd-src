@@ -89,8 +89,8 @@
 ./usr/libdata/debug/usr/lib/libbozohttpd.so.1.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libbsdmalloc.so.0.1.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libbz2.so.1.1.debug			comp-sys-debug	debug,compatfile
-./usr/libdata/debug/usr/lib/libc++.so.1.1.debug			comp-sys-debug	debug,libcxx
-./usr/libdata/debug/usr/lib/libc++abi.so.1.0.debug		comp-sys-debug	debug,libcxx
+./usr/libdata/debug/usr/lib/libc++.so.1.1.debug			comp-sys-debug	debug,compatfile,libcxx
+./usr/libdata/debug/usr/lib/libc++abi.so.1.0.debug		comp-sys-debug	debug,compatfile,libcxx
 ./usr/libdata/debug/usr/lib/libc.so.12.227.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libcbor.so.0.5.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libcom_err.so.8.0.debug		comp-krb5-debug	debug,compatfile,kerberos
@@ -320,6 +320,11 @@
 ./usr/libdata/debug/usr/lib/libzfs_core.so.0.0.debug		comp-zfs-debug	debug,compatfile,zfs
 ./usr/libdata/debug/usr/lib/libzpool.so.0.0.debug		comp-zfs-debug	debug,compatfile,zfs
 ./usr/libdata/debug/usr/lib/libzstd.so.1.0.debug	comp-sys-debug	debug,compatfile
+./usr/libdata/debug/usr/lib/llvm-23/lib/libLLVM.so.23.1.debug	comp-sys-debug	debug,llvmrt
+./usr/libdata/debug/usr/lib/llvm-23/lib/libLTO.so.23.1.debug	comp-sys-debug	debug,llvmrt
+./usr/libdata/debug/usr/lib/llvm-23/lib/libRemarks.so.23.1.debug	comp-sys-debug	debug,llvmrt
+./usr/libdata/debug/usr/lib/llvm-23/lib/libclang-cpp.so.23.1.debug	comp-sys-debug	debug,llvm
+./usr/libdata/debug/usr/lib/llvm-23/lib/libclang.so.23.1.7.debug	comp-sys-debug	debug,llvm
 ./usr/libdata/debug/usr/lib/named/filter-aaaa.so.0.debug	comp-sys-debug	debug,compatfile,bind
 ./usr/libdata/debug/usr/lib/npf/ext_log.so.0.0.debug		comp-obsolete	debug,compatfile,npf,obsolete
 ./usr/libdata/debug/usr/lib/npf/ext_normalise.so.0.0.debug	comp-obsolete	debug,compatfile,npf,obsolete

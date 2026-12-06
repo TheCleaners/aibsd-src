@@ -12,7 +12,7 @@ MAN=
 
 SRCS+=		llvm-config.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	'-DCMAKE_CFG_INTDIR="Release"' -DLLVM_BUILD_STATIC -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_KEPTDIR}/tools/llvm-config -I${IMPORT_SRCDIR}/llvm/tools/llvm-config -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	'-DCMAKE_CFG_INTDIR="Release"' -DLLVM_BUILD_STATIC -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_KEPTDIR}/tools/llvm-config -I${IMPORT_SRCDIR}/llvm/tools/llvm-config -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.llvm-config.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
@@ -35,6 +35,10 @@ LDADD+=		-lrt
 LDADD+=		-lexecinfo
 LDADD+=		-lpthread
 LDADD+=		-lm
+.if ${MACHINE_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd:'
+.elif ${MACHINE_ARCH} == "i386"
+LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf:'
+.endif	# MACHINE_ARCH
 
 .include <bsd.prog.mk>

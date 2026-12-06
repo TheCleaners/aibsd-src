@@ -21,7 +21,7 @@ SRCS+=		SourceCodeBuilders.cpp
 SRCS+=		Stencil.cpp
 SRCS+=		Transformer.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-DCLANG_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/clang/lib/Tooling/Transformer -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-DCLANG_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/clang/lib/Tooling/Transformer -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -fno-common -Woverloaded-virtual -Wno-nested-anon-types -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.Parsing.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
@@ -42,126 +42,126 @@ COPTS.Transformer.cpp+=	${UPSTREAM_CXX_COPTS}
 tools/clang/include/clang/Basic/RegularKeywordAttrInfo.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/AttrDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-regular-keyword-attr-info -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o RegularKeywordAttrInfo.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-regular-keyword-attr-info -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o RegularKeywordAttrInfo.inc
 DPSRCS+=	tools/clang/include/clang/Basic/RegularKeywordAttrInfo.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/RegularKeywordAttrInfo.inc
 
 tools/clang/include/clang/Basic/DiagnosticGroups.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticASTKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCategories.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommentKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommonKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCrossTUKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDriverKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticFrontendKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticGroups.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticInstallAPIKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticLexKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticParseKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticRefactoringKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSemaKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSerializationKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticTrapKinds.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diag-groups -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticGroups.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diag-groups -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticGroups.inc
 DPSRCS+=	tools/clang/include/clang/Basic/DiagnosticGroups.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/DiagnosticGroups.inc
 
 tools/clang/include/clang/Basic/DiagnosticCommonKinds.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticASTKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCategories.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommentKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommonKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCrossTUKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDriverKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticFrontendKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticGroups.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticInstallAPIKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticLexKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticParseKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticRefactoringKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSemaKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSerializationKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticTrapKinds.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-defs -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonKinds.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-defs -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonKinds.inc
 DPSRCS+=	tools/clang/include/clang/Basic/DiagnosticCommonKinds.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/DiagnosticCommonKinds.inc
 
 tools/clang/include/clang/Basic/DiagnosticCommonInterface.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticASTKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCategories.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommentKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommonKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCrossTUKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDriverKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticFrontendKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticGroups.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticInstallAPIKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticLexKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticParseKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticRefactoringKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSemaKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSerializationKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticTrapKinds.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-iface -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonInterface.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-iface -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonInterface.inc
 DPSRCS+=	tools/clang/include/clang/Basic/DiagnosticCommonInterface.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/DiagnosticCommonInterface.inc
 
 tools/clang/include/clang/Basic/DiagnosticCommonEnums.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticASTKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCategories.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommentKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommonKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCrossTUKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDriverKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticFrontendKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticGroups.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticInstallAPIKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticLexKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticParseKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticRefactoringKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSemaKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSerializationKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticTrapKinds.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-enums -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonEnums.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-enums -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonEnums.inc
 DPSRCS+=	tools/clang/include/clang/Basic/DiagnosticCommonEnums.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/DiagnosticCommonEnums.inc
 
 tools/clang/include/clang/Basic/DiagnosticCommonCompatIDs.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticASTKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCategories.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommentKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCommonKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticCrossTUKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticDriverKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticFrontendKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticGroups.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticInstallAPIKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticLexKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticParseKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticRefactoringKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSemaKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticSerializationKinds.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DiagnosticTrapKinds.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-compat-ids -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonCompatIDs.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-diags-compat-ids -clang-component=Common -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Diagnostic.td --write-if-changed -o DiagnosticCommonCompatIDs.inc
 DPSRCS+=	tools/clang/include/clang/Basic/DiagnosticCommonCompatIDs.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/DiagnosticCommonCompatIDs.inc
 
 tools/clang/include/clang/Basic/Builtins.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Builtins.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/BuiltinsBase.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-builtins -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Builtins.td --write-if-changed -o Builtins.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-builtins -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Builtins.td --write-if-changed -o Builtins.inc
 DPSRCS+=	tools/clang/include/clang/Basic/Builtins.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/Builtins.inc
 
 tools/clang/include/clang/Basic/BuiltinTemplates.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/BuiltinTemplates.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-builtin-templates -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/BuiltinTemplates.td --write-if-changed -o BuiltinTemplates.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-builtin-templates -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/BuiltinTemplates.td --write-if-changed -o BuiltinTemplates.inc
 DPSRCS+=	tools/clang/include/clang/Basic/BuiltinTemplates.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/BuiltinTemplates.inc
 
 tools/clang/include/clang/Basic/AttrParsedAttrList.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/AttrDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-attr-parsed-attr-list -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o AttrParsedAttrList.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-attr-parsed-attr-list -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o AttrParsedAttrList.inc
 DPSRCS+=	tools/clang/include/clang/Basic/AttrParsedAttrList.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/AttrParsedAttrList.inc
 
 tools/clang/include/clang/Basic/AttrList.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/AttrDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/Basic
-	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-attr-list -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o AttrList.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/Basic && ${IMPORT_TOOL.clang-tblgen} -gen-clang-attr-list -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o AttrList.inc
 DPSRCS+=	tools/clang/include/clang/Basic/AttrList.inc
 CLEANFILES+=	tools/clang/include/clang/Basic/AttrList.inc
 
 tools/clang/include/clang/AST/TypeNodes.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/TypeNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/AST
-	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-type-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/TypeNodes.td --write-if-changed -o TypeNodes.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-type-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/TypeNodes.td --write-if-changed -o TypeNodes.inc
 DPSRCS+=	tools/clang/include/clang/AST/TypeNodes.inc
 CLEANFILES+=	tools/clang/include/clang/AST/TypeNodes.inc
 
 tools/clang/include/clang/AST/StmtNodes.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/AST
-	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-stmt-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td --write-if-changed -o StmtNodes.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-stmt-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td --write-if-changed -o StmtNodes.inc
 DPSRCS+=	tools/clang/include/clang/AST/StmtNodes.inc
 CLEANFILES+=	tools/clang/include/clang/AST/StmtNodes.inc
 
 tools/clang/include/clang/AST/DeclNodes.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/AST
-	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-decl-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td --write-if-changed -o DeclNodes.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-decl-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td --write-if-changed -o DeclNodes.inc
 DPSRCS+=	tools/clang/include/clang/AST/DeclNodes.inc
 CLEANFILES+=	tools/clang/include/clang/AST/DeclNodes.inc
 
 tools/clang/include/clang/AST/CommentNodes.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/CommentNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/AST
-	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-comment-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/CommentNodes.td --write-if-changed -o CommentNodes.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-comment-nodes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/CommentNodes.td --write-if-changed -o CommentNodes.inc
 DPSRCS+=	tools/clang/include/clang/AST/CommentNodes.inc
 CLEANFILES+=	tools/clang/include/clang/AST/CommentNodes.inc
 
 tools/clang/include/clang/AST/CommentCommandList.inc: ${IMPORT_SRCDIR}/clang/include/clang/AST/CommentCommands.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/AST
-	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-comment-command-list -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/AST/CommentCommands.td --write-if-changed -o CommentCommandList.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-comment-command-list -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/AST/CommentCommands.td --write-if-changed -o CommentCommandList.inc
 DPSRCS+=	tools/clang/include/clang/AST/CommentCommandList.inc
 CLEANFILES+=	tools/clang/include/clang/AST/CommentCommandList.inc
 
 tools/clang/include/clang/AST/Attrs.inc: ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/ASTNode.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/AttrDocs.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/DeclNodes.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/StmtNodes.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/include/clang/AST
-	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-attr-classes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o Attrs.inc
+	cd ${.OBJDIR}/tools/clang/include/clang/AST && ${IMPORT_TOOL.clang-tblgen} -gen-clang-attr-classes -I${IMPORT_SRCDIR}/clang/include/clang/AST -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/Attr.td --write-if-changed -o Attrs.inc
 DPSRCS+=	tools/clang/include/clang/AST/Attrs.inc
 CLEANFILES+=	tools/clang/include/clang/AST/Attrs.inc
 
-include/llvm/Frontend/OpenMP/OMP.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-tblgen}
+include/llvm/Frontend/OpenMP/OMP.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-min-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/Frontend/OpenMP
-	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-tblgen} --gen-directive-impl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.inc
+	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-min-tblgen} --gen-directive-impl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.inc
 DPSRCS+=	include/llvm/Frontend/OpenMP/OMP.inc
 CLEANFILES+=	include/llvm/Frontend/OpenMP/OMP.inc
 
-include/llvm/Frontend/OpenMP/OMP.h.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-tblgen}
+include/llvm/Frontend/OpenMP/OMP.h.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/Directive/DirectiveBase.td ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td ${IMPORT_TOOL.llvm-min-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/Frontend/OpenMP
-	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-tblgen} --gen-directive-decl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.h.inc
+	cd ${.OBJDIR}/include/llvm/Frontend/OpenMP && ${IMPORT_TOOL.llvm-min-tblgen} --gen-directive-decl -I${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/Frontend/OpenMP/OMP.td --write-if-changed -o OMP.h.inc
 DPSRCS+=	include/llvm/Frontend/OpenMP/OMP.h.inc
 CLEANFILES+=	include/llvm/Frontend/OpenMP/OMP.h.inc
 

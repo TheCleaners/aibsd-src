@@ -7,7 +7,7 @@
 tools/clang/lib/Headers/riscv_vector.h: ${IMPORT_SRCDIR}/clang/include/clang/Basic/riscv_vector.td ${IMPORT_SRCDIR}/clang/include/clang/Basic/riscv_vector_common.td ${IMPORT_TOOL.clang-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/clang/lib/Headers
-	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-riscv-vector-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/riscv_vector.td --write-if-changed -o riscv_vector.h
+	cd ${.OBJDIR}/tools/clang/lib/Headers && ${IMPORT_TOOL.clang-tblgen} -gen-riscv-vector-header -I${IMPORT_SRCDIR}/clang/lib/Headers -I${IMPORT_SRCDIR}/clang/include/clang/Basic -I${IMPORT_SRCDIR}/clang/include -I${.OBJDIR}/tools/clang/include -I${IMPORT_KEPTDIR}/tools/clang/include -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/clang/include/clang/Basic/riscv_vector.td --write-if-changed -o riscv_vector.h
 DPSRCS+=	tools/clang/lib/Headers/riscv_vector.h
 CLEANFILES+=	tools/clang/lib/Headers/riscv_vector.h
 

@@ -4,10 +4,11 @@
 
 # The generated build of LLVM for the installed system, under
 # /usr/lib/llvm-23: LLVM itself with MKLLVMRT, clang and lld with it
-# with MKLLVM (target/Makefile chooses).  It is generated for x86_64
-# so far; aarch64 and i386 follow with their configurations.  The tools
-# build makes host/; MKLIBCXX builds runtimes/.
-.if ${MKLLVMRT} != "no" && ${MACHINE_ARCH} == "x86_64"
+# with MKLLVM (target/Makefile chooses).  One generated tree for the
+# ports it is generated for (target/arches; <bsd.own.mk> turns the
+# switches off elsewhere).  The tools build makes host/; MKLIBCXX
+# builds runtimes/.
+.if ${MKLLVMRT} != "no"
 SUBDIR+=	target alternatives
 .endif
 

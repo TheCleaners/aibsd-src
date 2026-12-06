@@ -11,7 +11,9 @@ NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
 
+.if ${MACHINE_ARCH} == "x86_64"
 .PATH.S:	${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3
+.endif	# MACHINE_ARCH
 .PATH.c:	${IMPORT_SRCDIR}/llvm/lib/Support
 .PATH.c:	${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3
 .PATH.cpp:	${IMPORT_SRCDIR}/llvm/lib/Support
@@ -20,10 +22,12 @@ SRCS+=		blake3.c
 SRCS+=		blake3_dispatch.c
 SRCS+=		blake3_portable.c
 SRCS+=		blake3_neon.c
+.if ${MACHINE_ARCH} == "x86_64"
 SRCS+=		blake3_sse2_x86-64_unix.S
 SRCS+=		blake3_sse41_x86-64_unix.S
 SRCS+=		blake3_avx2_x86-64_unix.S
 SRCS+=		blake3_avx512_x86-64_unix.S
+.endif	# MACHINE_ARCH
 SRCS+=		ABIBreak.cpp
 SRCS+=		AMDGPUMetadata.cpp
 SRCS+=		APFixedPoint.cpp
@@ -197,13 +201,19 @@ SRCS+=		Valgrind.cpp
 SRCS+=		Watchdog.cpp
 SRCS+=		zOSLibFunctions.cpp
 
-UPSTREAM_ASM_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3 -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+.if ${MACHINE_ARCH} == "x86_64"
+UPSTREAM_ASM_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3 -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_ASM_COPTS=	-fPIC -O3
-UPSTREAM_C_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -I${IMPORT_SRCDIR}/third-party/siphash/include -I${IMPORT_SRCDIR}/libc -DNDEBUG
+.endif	# MACHINE_ARCH
+UPSTREAM_C_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -I${IMPORT_SRCDIR}/third-party/siphash/include -I${IMPORT_SRCDIR}/libc -DNDEBUG
 UPSTREAM_C_COPTS=	-fPIC -fno-semantic-interposition -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wstring-conversion -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -Wno-c99-extensions
-UPSTREAM_CXX_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -I${IMPORT_SRCDIR}/third-party/siphash/include -I${IMPORT_SRCDIR}/libc -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -I${IMPORT_SRCDIR}/third-party/siphash/include -I${IMPORT_SRCDIR}/libc -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables -Wno-c99-extensions
-UPSTREAM_C_2_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3 -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+.if ${MACHINE_ARCH} == "x86_64"
+UPSTREAM_C_2_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3 -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+.elif ${MACHINE_ARCH} == "i386"
+UPSTREAM_C_2_CPPFLAGS=	-DBLAKE3_NO_AVX2 -DBLAKE3_NO_AVX512 -DBLAKE3_NO_SSE2 -DBLAKE3_NO_SSE41 -DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/Support/BLAKE3 -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+.endif	# MACHINE_ARCH
 UPSTREAM_C_2_COPTS=	-fPIC -fno-semantic-interposition -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wstring-conversion -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3
 
 CPPFLAGS.blake3.c+=	${UPSTREAM_C_2_CPPFLAGS}
@@ -214,6 +224,7 @@ CPPFLAGS.blake3_portable.c+=	${UPSTREAM_C_2_CPPFLAGS}
 COPTS.blake3_portable.c+=	${UPSTREAM_C_2_COPTS}
 CPPFLAGS.blake3_neon.c+=	${UPSTREAM_C_2_CPPFLAGS}
 COPTS.blake3_neon.c+=	${UPSTREAM_C_2_COPTS}
+.if ${MACHINE_ARCH} == "x86_64"
 CPPFLAGS.blake3_sse2_x86-64_unix.S+=	${UPSTREAM_ASM_CPPFLAGS}
 COPTS.blake3_sse2_x86-64_unix.S+=	${UPSTREAM_ASM_COPTS}
 CPPFLAGS.blake3_sse41_x86-64_unix.S+=	${UPSTREAM_ASM_CPPFLAGS}
@@ -223,6 +234,7 @@ COPTS.blake3_avx2_x86-64_unix.S+=	${UPSTREAM_ASM_COPTS}
 CPPFLAGS.blake3_avx512_x86-64_unix.S+=	${UPSTREAM_ASM_CPPFLAGS}
 COPTS.blake3_avx512_x86-64_unix.S+=	${UPSTREAM_ASM_COPTS}
 COPTS.blake3_avx512_x86-64_unix.S+=	-mavx512vl
+.endif	# MACHINE_ARCH
 CPPFLAGS.ABIBreak.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.ABIBreak.cpp+=	${UPSTREAM_CXX_COPTS}
 CPPFLAGS.AMDGPUMetadata.cpp+=	${UPSTREAM_CXX_CPPFLAGS}

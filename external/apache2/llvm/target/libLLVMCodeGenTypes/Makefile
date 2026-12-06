@@ -15,16 +15,16 @@ MAN=
 
 SRCS+=		LowLevelType.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/CodeGenTypes -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-DLLVM_EXPORTS -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${IMPORT_SRCDIR}/llvm/lib/CodeGenTypes -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.LowLevelType.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
 COPTS.LowLevelType.cpp+=	${UPSTREAM_CXX_COPTS}
 
-include/llvm/CodeGen/GenVT.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_TOOL.llvm-tblgen}
+include/llvm/CodeGen/GenVT.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td ${IMPORT_TOOL.llvm-min-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/include/llvm/CodeGen
-	cd ${.OBJDIR}/include/llvm/CodeGen && ${IMPORT_TOOL.llvm-tblgen} -gen-vt -I${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td --write-if-changed -o GenVT.inc
+	cd ${.OBJDIR}/include/llvm/CodeGen && ${IMPORT_TOOL.llvm-min-tblgen} -gen-vt -I${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/include/llvm/CodeGen/ValueTypes.td --write-if-changed -o GenVT.inc
 DPSRCS+=	include/llvm/CodeGen/GenVT.inc
 CLEANFILES+=	include/llvm/CodeGen/GenVT.inc
 

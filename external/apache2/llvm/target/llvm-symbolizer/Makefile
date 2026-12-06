@@ -15,7 +15,7 @@ MAN=
 SRCS+=		llvm-symbolizer.cpp
 SRCS+=		llvm-symbolizer-driver.cpp
 
-UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/tools/llvm-symbolizer -I${IMPORT_KEPTDIR}/tools/llvm-symbolizer -I${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
+UPSTREAM_CXX_CPPFLAGS=	-D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -I${.OBJDIR}/tools/llvm-symbolizer -I${IMPORT_KEPTDIR}/tools/llvm-symbolizer -I${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include -DNDEBUG
 UPSTREAM_CXX_COPTS=	-fPIC -fno-semantic-interposition -fvisibility-inlines-hidden -Werror=date-time -Werror=unguarded-availability-new -Wall -Wextra -Wno-unused-parameter -Wwrite-strings -Wcast-qual -Wmissing-field-initializers -pedantic -Wno-long-long -Wc++98-compat-extra-semi -Wimplicit-fallthrough -Wcovered-switch-default -Wno-noexcept-type -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -Wsuggest-override -Wstring-conversion -Wno-pass-failed -Wmisleading-indentation -Wctad-maybe-unsupported -ffunction-sections -fdata-sections -O3 -std=c++17 -fno-exceptions -funwind-tables
 
 CPPFLAGS.llvm-symbolizer.cpp+=	${UPSTREAM_CXX_CPPFLAGS}
@@ -26,7 +26,7 @@ COPTS.llvm-symbolizer-driver.cpp+=	${UPSTREAM_CXX_COPTS}
 tools/llvm-symbolizer/Opts.inc: ${IMPORT_SRCDIR}/llvm/include/llvm/Option/OptParser.td ${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer/Opts.td ${IMPORT_TOOL.llvm-tblgen}
 	${_MKTARGET_CREATE}
 	mkdir -p ${.OBJDIR}/tools/llvm-symbolizer
-	cd ${.OBJDIR}/tools/llvm-symbolizer && ${IMPORT_TOOL.llvm-tblgen} -gen-opt-parser-defs -I${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer/Opts.td --write-if-changed -o Opts.inc
+	cd ${.OBJDIR}/tools/llvm-symbolizer && ${IMPORT_TOOL.llvm-tblgen} -gen-opt-parser-defs -I${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer -I${.OBJDIR}/include -I${IMPORT_KEPTDIR}/include -I${IMPORT_KEPTDIR.md}/include -I${IMPORT_SRCDIR}/llvm/include ${IMPORT_SRCDIR}/llvm/tools/llvm-symbolizer/Opts.td --write-if-changed -o Opts.inc
 DPSRCS+=	tools/llvm-symbolizer/Opts.inc
 CLEANFILES+=	tools/llvm-symbolizer/Opts.inc
 
@@ -37,6 +37,10 @@ DPADD+=		${.OBJDIR}/../libLLVMHTTP/libLLVMHTTP.a
 LDADD+=		-L${.OBJDIR}/../libLLVM -lLLVM
 DPADD+=		${.OBJDIR}/../libLLVM/libLLVM.so
 LDADD+=		-lpthread
+.if ${MACHINE_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
+.elif ${MACHINE_ARCH} == "i386"
+LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
+.endif	# MACHINE_ARCH
 
 .include <bsd.prog.mk>
