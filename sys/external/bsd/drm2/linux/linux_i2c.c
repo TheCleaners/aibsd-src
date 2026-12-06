@@ -86,13 +86,22 @@ i2c_add_adapter(struct i2c_adapter *adapter)
 		put_device(&adapter->dev);
 		return error;
 	}
+	adapter->nbsd_added = true;
 	return 0;
 }
 
+/*
+ * As Linux's, a no-op for an adapter that was never added or is already
+ * deleted: drivers unregister unconditionally what they registered only
+ * for some connectors (amdgpu_dm's DP aux channel, on every connector).
+ */
 void
 i2c_del_adapter(struct i2c_adapter *adapter)
 {
 
+	if (!adapter->nbsd_added)
+		return;
+	adapter->nbsd_added = false;
 	put_device(&adapter->dev);
 }
 
