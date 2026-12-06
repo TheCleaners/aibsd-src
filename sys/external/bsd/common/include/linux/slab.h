@@ -47,9 +47,32 @@
 /* Alignment that keeps a kmalloc'd object alone in its cache lines.  */
 #define	ARCH_DMA_MINALIGN	COHERENCY_UNIT
 
+/*
+ * kmalloc memory up to a page is kmem memory behind this header.
+ * Above a page it is a page-aligned run without one (linux_slab.c);
+ * a header allocation is never page-aligned, so the address tells.
+ * That holds because at least one byte follows the header in the
+ * same pool item (LINUX_KMALLOC_TOTAL): a kmalloc(0) of the header
+ * alone could end exactly at a pool page's end.
+ */
+#define	LINUX_KMALLOC_TOTAL(lm, size)	(sizeof(*(lm)) + MAX((size), 1))
 struct linux_malloc {
 	size_t	lm_size;
 } __aligned(ALIGNBYTES + 1);
+
+void	*linux_kmalloc_large(size_t, int, bool);
+void	*linux_kmalloc_run(size_t, bool);
+void	linux_kfree_run(const void *);
+size_t	linux_kmalloc_run_size(const void *);
+void	linux_kmalloc_fini(void);
+
+static inline bool
+linux_kmalloc_is_run(const void *p)
+{
+
+	/* Not PAGE_MASK: <linux/mm.h> redefines it with the opposite sense.  */
+	return ((uintptr_t)p & (PAGE_SIZE - 1)) == 0;
+}
 
 /*
  * kmem(9) knows only "may sleep" or not.  Everything else in gfp is a
@@ -76,10 +99,13 @@ kmalloc(size_t size, gfp_t gfp)
 
 	KASSERTMSG(size < SIZE_MAX - sizeof(*lm), "size=%zu", size);
 
+	if (sizeof(*lm) + size > PAGE_SIZE)
+		return linux_kmalloc_large(size, kmflags,
+		    (gfp & __GFP_ZERO) != 0);
 	if (gfp & __GFP_ZERO)
-		lm = kmem_intr_zalloc(sizeof(*lm) + size, kmflags);
+		lm = kmem_intr_zalloc(LINUX_KMALLOC_TOTAL(lm, size), kmflags);
 	else
-		lm = kmem_intr_alloc(sizeof(*lm) + size, kmflags);
+		lm = kmem_intr_alloc(LINUX_KMALLOC_TOTAL(lm, size), kmflags);
 	if (lm == NULL)
 		return NULL;
 
@@ -107,26 +133,21 @@ kcalloc(size_t n, size_t size, gfp_t gfp)
 	return kmalloc_array(n, size, (gfp | __GFP_ZERO));
 }
 
+static inline void kfree(const void *);
+static inline size_t ksize(const void *);
+
 static inline void *
 krealloc(void *ptr, size_t size, gfp_t gfp)
 {
-	struct linux_malloc *olm, *nlm;
-	int kmflags = linux_gfp_to_kmem(gfp);
+	void *p;
 
-	if (gfp & __GFP_ZERO)
-		nlm = kmem_intr_zalloc(sizeof(*nlm) + size, kmflags);
-	else
-		nlm = kmem_intr_alloc(sizeof(*nlm) + size, kmflags);
-	if (nlm == NULL)
+	if ((p = kmalloc(size, gfp)) == NULL)
 		return NULL;
-
-	nlm->lm_size = size;
 	if (ptr) {
-		olm = (struct linux_malloc *)ptr - 1;
-		memcpy(nlm + 1, olm + 1, MIN(nlm->lm_size, olm->lm_size));
-		kmem_intr_free(olm, sizeof(*olm) + olm->lm_size);
+		memcpy(p, ptr, MIN(size, ksize(ptr)));
+		kfree(ptr);
 	}
-	return nlm + 1;
+	return p;
 }
 
 static inline void
@@ -137,8 +158,12 @@ kfree(const void *ptr)
 	if (ptr == NULL)
 		return;
 
+	if (linux_kmalloc_is_run(ptr)) {
+		linux_kfree_run(ptr);
+		return;
+	}
 	lm = (struct linux_malloc *)__UNCONST(ptr) - 1;
-	kmem_intr_free(lm, sizeof(*lm) + lm->lm_size);
+	kmem_intr_free(lm, LINUX_KMALLOC_TOTAL(lm, lm->lm_size));
 }
 
 #define	SLAB_HWCACHE_ALIGN	__BIT(0)
@@ -317,6 +342,8 @@ ksize(const void *p)
 
 	if (p == NULL)
 		return 0;
+	if (linux_kmalloc_is_run(p))
+		return linux_kmalloc_run_size(p);
 	lm = (const struct linux_malloc *)p - 1;
 	return lm->lm_size;
 }
@@ -327,7 +354,10 @@ ksize(const void *p)
 #define	kstrdup_const(s, gfp)	kstrdup((s), (gfp))
 #define	kfree_const(p)		kfree(p)
 
-/* kmalloc(0) returns NULL here, so this is a null test.  */
+/*
+ * kmalloc(0) returns a distinct pointer here rather than Linux's
+ * ZERO_SIZE_PTR, so this is a null test.
+ */
 #define	ZERO_OR_NULL_PTR(p)	((p) == NULL)
 
 #include <linux/cleanup.h>

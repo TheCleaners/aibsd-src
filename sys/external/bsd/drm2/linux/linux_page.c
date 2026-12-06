@@ -430,14 +430,23 @@ vfree(const void *addr)
 
 /*
  * kvmalloc: kmalloc memory up to a page, or when the caller cannot
- * sleep; vmalloc memory beyond.  As Linux, which tries kmalloc first.
+ * sleep; beyond, a physically contiguous run if one is free (up to
+ * KVMALLOC_RUN_MAX, as Linux tries kmalloc up to its largest order
+ * first), else vmalloc memory.  A run is one segment to a device where
+ * vmalloc memory is one per page.
  */
+#define	KVMALLOC_RUN_MAX	(4UL * 1024 * 1024)
+
 void *
 kvmalloc(size_t size, gfp_t gfp)
 {
+	void *p;
 
 	if (size <= PAGE_SIZE || (gfp & __GFP_WAIT) == 0)
 		return kmalloc(size, gfp);
+	if (size <= KVMALLOC_RUN_MAX &&
+	    (p = linux_kmalloc_run(size, (gfp & __GFP_ZERO) != 0)) != NULL)
+		return p;
 	return vmalloc_gfp(size, gfp);
 }
 

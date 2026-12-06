@@ -9,3 +9,4 @@ file	external/bsd/common/linux/linux_srcu.c		linux
 file	external/bsd/common/linux/linux_tasklet.c	linux
 file	external/bsd/common/linux/linux_printk.c		linux
 file	external/bsd/common/linux/linux_work.c		linux
+file	external/bsd/common/linux/linux_slab.c		linux

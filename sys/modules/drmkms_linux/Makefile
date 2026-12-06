@@ -27,6 +27,7 @@ SRCS+=	linux_srcu.c
 SRCS+=	linux_tasklet.c
 SRCS+=	linux_printk.c
 SRCS+=	linux_work.c
+SRCS+=	linux_slab.c
 
 # drm2/linux
 SRCS+=	linux_atomic64.c

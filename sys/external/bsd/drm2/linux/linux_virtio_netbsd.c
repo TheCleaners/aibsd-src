@@ -206,8 +206,13 @@ lvio_alloc_vqs(struct lvio *l, unsigned nvqs, const char *const *names,
 		lv->lv_lvio = l;
 		lv->lv_index = i;
 		virtio_init_vq(vsc, vq, i, lvio_vq_intr, lv);
+		/*
+		 * Indirect tables of LVIO_MAXSEGS: lvio_vq_add refuses more
+		 * segments than the ring holds, and a longer request on a
+		 * bigger ring chains ring entries instead.
+		 */
 		error = virtio_alloc_vq(vsc, vq, LVIO_MAXSIZE,
-		    2 * LVIO_MAXSEGS, names[i]);
+		    LVIO_MAXSEGS, names[i]);
 		if (error)
 			goto fail;
 		lv->lv_slots = kmem_zalloc(vq->vq_num * sizeof(lv->lv_slots[0]),
@@ -340,6 +345,19 @@ lvio_vq_add(struct lvio *l, unsigned i, const struct lvio_seg *out,
 			goto abort;
 		}
 		nsegs += sl->lsl_in->dm_nsegs;
+	}
+	/*
+	 * The virtio standard caps a request (indirect table included) at
+	 * the queue size.  Linux's ring sends longer indirect requests and
+	 * QEMU takes them; we refuse, with an error the caller sees.
+	 */
+	if (nsegs > vq->vq_num) {
+		if (nout > 0)
+			bus_dmamap_unload(virtio_dmat(vsc), sl->lsl_out);
+		if (nin > 0)
+			bus_dmamap_unload(virtio_dmat(vsc), sl->lsl_in);
+		error = E2BIG;
+		goto abort;
 	}
 	error = virtio_enqueue_reserve(vsc, vq, slot, nsegs);
 	if (error) {

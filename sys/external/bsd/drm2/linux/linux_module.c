@@ -52,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/kthread.h>
 #include <linux/fs.h>
 #include <linux/sched.h>
+#include <linux/slab.h>
 #include <linux/static_init_netbsd.h>
 #include <linux/mutex.h>
 #include <linux/rcupdate.h>
@@ -203,6 +204,7 @@ linux_fini(void)
 	linux_writecomb_fini();
 	linux_workqueue_fini();
 	linux_rcu_gc_fini();
+	linux_kmalloc_fini();
 	linux_kmap_fini();
 	linux_idr_module_fini();
 	LINUX_STATIC_FINI_RUN();
