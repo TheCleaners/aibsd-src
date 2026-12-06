@@ -682,6 +682,27 @@ config_cfdriver_attach(struct cfdriver *cd)
 }
 
 /*
+ * Is a detached device of this driver (and attachment, if ca is not
+ * NULL) still waiting to be unlinked?  config_detach_release gives such
+ * a device's unit up at once, so cd_devs no longer shows it; it still
+ * uses its cfdriver and cfattach until config_collect_garbage frees it.
+ */
+static bool
+config_devs_parked(struct cfdriver *cd, struct cfattach *ca)
+{
+	device_t dev;
+
+	KASSERT(mutex_owned(&alldevs_lock));
+
+	TAILQ_FOREACH(dev, &alldevs, dv_list) {
+		if (dev->dv_del_gen != 0 && dev->dv_cfdriver == cd &&
+		    (ca == NULL || dev->dv_cfattach == ca))
+			return true;
+	}
+	return false;
+}
+
+/*
  * Remove a cfdriver from the system.
  */
 int
@@ -698,6 +719,8 @@ config_cfdriver_detach(struct cfdriver *cd)
 			break;
 		}
 	}
+	if (rc == 0 && config_devs_parked(cd, NULL))
+		rc = SET_ERROR(EBUSY);
 	config_alldevs_exit(&af);
 
 	if (rc != 0)
@@ -797,6 +820,8 @@ config_cfattach_detach_iattrs(const char *driver, struct cfattach *ca,
 			break;
 		}
 	}
+	if (rc == 0 && config_devs_parked(cd, ca))
+		rc = SET_ERROR(EBUSY);
 	config_alldevs_exit(&af);
 
 	if (rc != 0)
@@ -1590,8 +1615,12 @@ config_devunlink(device_t dev, struct devicelist *garbage)
 	TAILQ_REMOVE(&alldevs, dev, dv_list);
 	TAILQ_INSERT_TAIL(garbage, dev, dv_list);
 
-	/* Remove from cfdriver's array. */
-	cd->cd_devs[dev->dv_unit] = NULL;
+	/*
+	 * Remove from cfdriver's array, unless config_detach_release
+	 * already gave the unit up and another device has it now.
+	 */
+	if (dev->dv_unit < cd->cd_ndevs && cd->cd_devs[dev->dv_unit] == dev)
+		cd->cd_devs[dev->dv_unit] = NULL;
 
 	/*
 	 * If the device now has no units in use, unlink its softc array.
@@ -2434,6 +2463,15 @@ out:
 		else {
 			dev->dv_del_gen = alldevs_gen;
 			alldevs_garbage = true;
+			/*
+			 * The unlink waits for the device list's readers
+			 * and writers; the unit need not.  Lookups already
+			 * skip a device that is waiting for it, and a device
+			 * that replaces this one while they run -- a display
+			 * taking the console over during a driver's attach --
+			 * gets its unit, not the next one.
+			 */
+			device_cfdriver(dev)->cd_devs[dev->dv_unit] = NULL;
 		}
 	}
 	config_alldevs_exit(&af);
