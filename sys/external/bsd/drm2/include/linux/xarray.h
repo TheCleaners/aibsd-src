@@ -220,6 +220,10 @@ extern const struct xa_limit xa_limit_32b;
 #define	__xa_erase	xa_erase
 #define	__xa_alloc	xa_alloc
 
+/* The node allocator, set up by the compat layer's module.  */
+void	linux_xa_init(void);
+void	linux_xa_fini(void);
+
 /* Statically defined arrays; see <linux/static_init_netbsd.h>.  */
 void	xa_init_static(struct xarray *);
 void	xa_fini_static(struct xarray *);

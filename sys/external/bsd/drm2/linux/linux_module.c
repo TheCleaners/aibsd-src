@@ -58,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/tasklet.h>
 #include <linux/wait_bit.h>
 #include <linux/workqueue.h>
+#include <linux/xarray.h>
 
 MODULE(MODULE_CLASS_MISC, drmkms_linux, "i2cexec");
 
@@ -66,7 +67,11 @@ linux_init(void)
 {
 	int error;
 
-	/* Statically defined objects first: any code may use them.  */
+	/*
+	 * Statically defined objects first: any code may use them.
+	 * Their XArrays allocate no nodes before they are used.
+	 */
+	linux_xa_init();
 	LINUX_STATIC_INIT_RUN();
 
 #if defined(__i386__) || defined(__x86_64__)
@@ -159,6 +164,7 @@ fail3:	linux_rcu_gc_fini();
 fail2:	linux_kmap_fini();
 fail1:	linux_idr_module_fini();
 fail0:	LINUX_STATIC_FINI_RUN();
+	linux_xa_fini();
 	return error;
 }
 
@@ -200,6 +206,7 @@ linux_fini(void)
 	linux_kmap_fini();
 	linux_idr_module_fini();
 	LINUX_STATIC_FINI_RUN();
+	linux_xa_fini();
 }
 
 static int
