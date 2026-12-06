@@ -13,6 +13,9 @@ CFLAGS+=	-g
 # -i skips assembly.
 CTFFLAGS=	-i -L VERSION
 CTFMFLAGS=	-t -L VERSION
+# The build does not set VERSION; label a module's container with the
+# release, as Makefile.kern.inc labels the kernel's.
+CTFLABEL?=	${VERSION:UNetBSD ${:!${HOST_SH} $S/conf/osrelease.sh!}}
 # Keep symbols if built with "-g"
 .if !empty(COPTS:M*-g*) || ${MKDEBUG:Uno} == "yes"
 CTFFLAGS+=     -g
@@ -202,7 +205,7 @@ ${_PROGLINK}: ${OBJS} ${DPADD} ${KMODSCRIPT}
 		-o ${.TARGET} ${OBJS}
 .endif
 .if defined(CTFMERGE)
-	${CTFMERGE} ${CTFMFLAGS} -o ${.TARGET} ${OBJS}
+	VERSION=${CTFLABEL:Q} ${CTFMERGE} ${CTFMFLAGS} -o ${.TARGET} ${OBJS}
 .endif
 
 .if defined(PROGDEBUG)
