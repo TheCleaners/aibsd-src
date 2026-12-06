@@ -33,7 +33,7 @@ CPPFLAGS+=	-DTUKLIB_SYMBOL_PREFIX=lzma_
 CPPFLAGS+=	-DNETBSD_NATIVE_SHA256
 
 .PATH:	${XZSRCDIR}/src/common
-SRCS+=	tuklib_physmem.c tuklib_cpucores.c tuklib_mbstr_nonprint.c
+SRCS+=	tuklib_physmem.c tuklib_cpucores.c tuklib_cgroup.c tuklib_mbstr_nonprint.c
 SRCS+=	tuklib_mbstr_width.c tuklib_mbstr_wrap.c lzip_decoder.c
 SRCS+=	file_info.c filter_decoder.c string_conversion.c
 
