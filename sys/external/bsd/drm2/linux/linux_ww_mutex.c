@@ -43,6 +43,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_ww_mutex.c,v 1.18 2026/11/07 14:05:02 riastrad
 #include <linux/ww_mutex.h>
 #include <linux/errno.h>
 
+#include <asm/bug.h>
+
 #define	WW_WANTLOCK(WW, OWANTEDP)					      \
 	LOCKDEBUG_WANTLOCK((WW)->wwm_debug, (WW),			      \
 	    (uintptr_t)__builtin_return_address(0), 0, OWANTEDP)
@@ -113,13 +115,17 @@ ww_acquire_done_check(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 {
 
 	/*
-	 * If caller has invoked ww_acquire_done, we must already hold
-	 * this mutex.
+	 * If caller has invoked ww_acquire_done, it should already hold
+	 * this mutex.  Linux checks this only in debug kernels, with a
+	 * warning, and takes the lock anyway; amdgpu relies on that:
+	 * moving a shared buffer during a command submission, after
+	 * drm_exec has marked its context done, locks each importer's
+	 * reservation with that context (amdgpu_dma_buf_move_notify).
 	 */
 	KASSERT(mutex_owned(&mutex->wwm_lock));
-	KASSERTMSG((!ctx->wwx_acquire_done ||
-		(mutex->wwm_state == WW_CTX && mutex->wwm_u.ctx == ctx)),
-	    "ctx %p done acquiring locks, refusing to acquire %p",
+	WARN_ONCE(ctx->wwx_acquire_done &&
+	    !(mutex->wwm_state == WW_CTX && mutex->wwm_u.ctx == ctx),
+	    "ww_mutex: ctx %p done acquiring locks, acquires %p\n",
 	    ctx, mutex);
 }
 
