@@ -134,6 +134,7 @@ struct i2c_adapter {
 	int				nr;
 	char		 		name[48];
 	const struct i2c_adapter_quirks	*quirks;
+	bool				nbsd_added;	/* by i2c_add_adapter */
 };
 
 /*
