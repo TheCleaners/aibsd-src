@@ -379,6 +379,34 @@ GENERIC_SRCS+=	fp_mode.c
 COPTS.fp_mode.c+=	-fvisibility=hidden
 .endif
 
+# aarch64's outline atomics, the functions GCC and clang call for an
+# atomic operation by default there (-moutline-atomics): __aarch64_cas,
+# _swp, _ldadd, _ldclr, _ldeor and _ldset, for each size and memory
+# order, using the LSE instructions where the CPU has them.  GCC takes
+# them from libgcc; clang, which links none, from here, as does code
+# built by GCC and linked by clang (libstdc++.a).  One object each from
+# lse.S, as upstream's build makes them, and the CPU model that tells
+# them whether there is LSE (aarch64_cpu_model.c).  (Upstream's list,
+# where it is read, has them already.)
+.if ${LIBC_MACHINE_CPU} == "aarch64" && !exists(${COMPILER_RT_BUILTINS_MK})
+.PATH:	${.PARSEDIR}
+SRCS+=	aarch64_cpu_model.c
+CPPFLAGS.aarch64_cpu_model.c+=	-I${COMPILER_RT_SRCDIR}/lib/builtins
+.for pat in cas swp ldadd ldclr ldeor ldset
+.  for size in 1 2 4 8 ${pat:Mcas:C/.+/16/}
+.    for model in 1 2 3 4 5
+outline_atomic_${pat}${size}_${model}.S:
+	${_MKTARGET_CREATE}
+	printf '#define L_${pat}\n#define SIZE ${size}\n#define MODEL ${model}\n#define HAS_ASM_LSE 1\n#include "aarch64/lse.S"\n' > ${.TARGET}
+SRCS+=	outline_atomic_${pat}${size}_${model}.S
+CPPFLAGS.outline_atomic_${pat}${size}_${model}.S+= \
+	-I${COMPILER_RT_SRCDIR}/lib/builtins
+CLEANFILES+=	outline_atomic_${pat}${size}_${model}.S
+.    endfor
+.  endfor
+.endfor
+.endif
+
 # The 80-bit extended format's builtins (*xf*) where long double is
 # another: their types as older compiler-rt releases had them, which keeps
 # libc's exports (xf_long_double.h).

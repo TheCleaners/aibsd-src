@@ -12,7 +12,14 @@ SRCS.atomic+=	atomic_dec_32.S atomic_dec_64.S
 SRCS.atomic+=	atomic_inc_32.S atomic_inc_64.S
 SRCS.atomic+=	membar_ops.S
 #and cas nand or sub swap xor
-.for op in swp cas clr set eor add
+# libc has GCC's outline atomics from compiler-rt, the cas and swp ones
+# by these names (lib/libc/compiler_rt); the rest keep their names here.
+.if ${LIB} == "c"
+_AARCH64_LSE_OPS=	clr set eor add
+.else
+_AARCH64_LSE_OPS=	swp cas clr set eor add
+.endif
+.for op in ${_AARCH64_LSE_OPS}
 .for sz in 1 2 4 8
 .for ar in _relax _acq _rel _acq_rel _sync
 __aarch64_${op}${sz}${ar}.S: __aarch64_lse.S
