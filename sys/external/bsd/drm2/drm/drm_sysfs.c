@@ -34,6 +34,9 @@
 __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp $");
 
 #include <sys/device.h>
+#include <sys/mutex.h>
+#include <sys/queue.h>
+#include <sys/sysctl.h>
 #include <sys/systm.h>
 
 #include <prop/proplib.h>
@@ -41,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/kdev_t.h>
+#include <linux/pci.h>
 #include <drm/drm_ioctl.h>
 #include <linux/slab.h>
 
@@ -59,15 +63,96 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
  * DRM's minor registration expects.
  */
 
+/*
+ * The device of a minor, with what hw.drm2.pciinfo.<minor> reports
+ * about it.  On Linux, libdrm finds a node's PCI address and IDs in
+ * sysfs; a render node refuses GET_UNIQUE, and reading the IDs from
+ * /dev/pciN takes privileges a client lacks.  The sysctl answers for
+ * any node, to anyone.
+ */
+struct drm_minor_kdev {
+	struct device		mk_kdev;
+	LIST_ENTRY(drm_minor_kdev) mk_entry;
+	int			mk_index;
+	char			mk_pciinfo[128];	/* "" if not PCI */
+};
+
+static kmutex_t drm_minor_kdevs_lock;
+static LIST_HEAD(, drm_minor_kdev) drm_minor_kdevs =
+    LIST_HEAD_INITIALIZER(drm_minor_kdevs);
+static struct sysctllog *drm_sysfs_sysctllog;
+
+/*
+ * hw.drm2.pciinfo.<minor>: "pci:<domain>:<bus>:<dev>.<func>" -- the
+ * bus id GET_UNIQUE gives a primary node -- then vendor=, device=,
+ * subvendor=, subdevice= and revision=, in hex.
+ */
+static int
+drm_sysctl_pciinfo(SYSCTLFN_ARGS)
+{
+	struct drm_minor_kdev *mk;
+	char buf[sizeof(mk->mk_pciinfo)];
+	size_t len;
+	int error;
+
+	if (namelen == 1 && name[0] == CTL_QUERY)
+		return sysctl_query(SYSCTLFN_CALL(rnode));
+	if (newp != NULL)
+		return EPERM;
+	if (namelen != 1)
+		return EINVAL;
+
+	buf[0] = '\0';
+	mutex_enter(&drm_minor_kdevs_lock);
+	LIST_FOREACH(mk, &drm_minor_kdevs, mk_entry) {
+		if (mk->mk_index == name[0]) {
+			strlcpy(buf, mk->mk_pciinfo, sizeof(buf));
+			break;
+		}
+	}
+	mutex_exit(&drm_minor_kdevs_lock);
+	if (buf[0] == '\0')
+		return ENOENT;
+
+	len = strlen(buf) + 1;
+	if (oldp == NULL) {
+		*oldlenp = len;
+		return 0;
+	}
+	error = sysctl_copyout(l, buf, oldp, MIN(*oldlenp, len));
+	if (error == 0 && *oldlenp < len)
+		error = ENOMEM;
+	*oldlenp = len;
+	return error;
+}
+
 int
 drm_sysfs_init(void)
 {
+	const struct sysctlnode *rnode;
+	int error;
+
+	mutex_init(&drm_minor_kdevs_lock, MUTEX_DEFAULT, IPL_NONE);
+	error = sysctl_createv(&drm_sysfs_sysctllog, 0, NULL, &rnode,
+	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "drm2", NULL,
+	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL);
+	if (error == 0)
+		error = sysctl_createv(&drm_sysfs_sysctllog, 0, &rnode, NULL,
+		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "pciinfo",
+		    SYSCTL_DESCR("PCI address and IDs of a DRM minor"),
+		    drm_sysctl_pciinfo, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	if (error)
+		printf("drm: hw.drm2.pciinfo: error %d\n", error);
 	return 0;
 }
 
 void
 drm_sysfs_destroy(void)
 {
+
+	sysctl_teardown(&drm_sysfs_sysctllog);
+	KASSERT(LIST_EMPTY(&drm_minor_kdevs));
+	mutex_destroy(&drm_minor_kdevs_lock);
 }
 
 int
@@ -170,8 +255,13 @@ drm_sysfs_lease_event(struct drm_device *dev)
 static void
 drm_sysfs_minor_release(struct device *kdev)
 {
+	struct drm_minor_kdev *mk = container_of(kdev, struct drm_minor_kdev,
+	    mk_kdev);
 
-	kfree(kdev);
+	mutex_enter(&drm_minor_kdevs_lock);
+	LIST_REMOVE(mk, mk_entry);
+	mutex_exit(&drm_minor_kdevs_lock);
+	kfree(mk);
 }
 
 /*
@@ -182,13 +272,31 @@ drm_sysfs_minor_release(struct device *kdev)
 struct device *
 drm_sysfs_minor_alloc(struct drm_minor *minor)
 {
+	struct drm_minor_kdev *mk;
 	struct device *kdev;
 	const char *fmt;
 	int error;
 
-	kdev = kzalloc(sizeof(*kdev), GFP_KERNEL);
-	if (kdev == NULL)
+	mk = kzalloc(sizeof(*mk), GFP_KERNEL);
+	if (mk == NULL)
 		return ERR_PTR(-ENOMEM);
+	mk->mk_index = minor->index;
+	if (minor->dev->dev != NULL && dev_is_pci(minor->dev->dev)) {
+		struct pci_dev *pdev = to_pci_dev(minor->dev->dev);
+
+		snprintf(mk->mk_pciinfo, sizeof(mk->mk_pciinfo),
+		    "pci:%04x:%02x:%02x.%u vendor=0x%04x device=0x%04x"
+		    " subvendor=0x%04x subdevice=0x%04x revision=0x%02x",
+		    pci_domain_nr(pdev->bus), pdev->bus->number,
+		    PCI_SLOT(pdev->devfn), PCI_FUNC(pdev->devfn),
+		    pdev->vendor, pdev->device, pdev->subsystem_vendor,
+		    pdev->subsystem_device, pdev->revision);
+	}
+	mutex_enter(&drm_minor_kdevs_lock);
+	LIST_INSERT_HEAD(&drm_minor_kdevs, mk, mk_entry);
+	mutex_exit(&drm_minor_kdevs_lock);
+
+	kdev = &mk->mk_kdev;
 	device_initialize(kdev);
 	switch (minor->type) {
 	case DRM_MINOR_RENDER:
