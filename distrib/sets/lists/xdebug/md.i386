@@ -73,6 +73,7 @@
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/mesa_dri_drivers.so.0.debug	xdebug-dri-debug	xorg,debug,!mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/mesa_dri_drivers.so.0.debug	xdebug-obsolete	mesa_ver=26,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/mga_dri.so.2.debug	xdebug-obsolete		xorg,obsolete
+./usr/libdata/debug/usr/X11R7/lib/modules/dri/nouveau_dri.so.0.debug	xdebug-obsolete	mesa_ver=26,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/r128_dri.so.0.debug	xdebug-obsolete		xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/r200_dri.so.0.debug	xdebug-dri-debug		xorg,debug,!mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/r200_dri.so.0.debug	xdebug-obsolete	mesa_ver=26,obsolete
