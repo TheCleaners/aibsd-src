@@ -197,44 +197,11 @@ ${LIB1ASMFUNCS}: ${.CURDIR}/Makefile
 	printf '#define L${.PREFIX}\n#include <${G_LIB1ASMSRC}>\n' >${.TARGET}
 .endif
 
-.if ${LIB} == "gcc" && \
-    (${LIBGCC_MACHINE_ARCH} == "aarch64" || \
-     ${LIBGCC_MACHINE_ARCH} == "aarch64eb") # {
-# XXX lse.S objects are placed directly into "libgcc-objects" for GCC, and
-# are not pulled out by mknative-gcc easily.
-. for s in 1 2 4 8 16
-.  for m in 1 2 3 4 5
-.   for n in cas
-LSE_NAMES+=			${n}_${s}_${m}
-CPPFLAGS.${n}_${s}_${m}+=	-DL_${n} -DSIZE=${s} -DMODEL=${m}
-.   endfor
-.  endfor
-. endfor
-
-. for s in 1 2 4 8
-.  for m in 1 2 3 4 5
-.   for n in swp ldadd ldclr ldeor ldset
-LSE_NAMES+=			${n}_${s}_${m}
-CPPFLAGS.${n}_${s}_${m}+=	-DL_${n} -DSIZE=${s} -DMODEL=${m}
-.   endfor
-.  endfor
-. endfor
-
-LSE_SRC=	${GNUHOSTDIST}/libgcc/config/aarch64/lse.S
-
-${LSE_NAMES:=.o}: ${LSE_SRC} Makefile
-	${_MKTARGET_COMPILE}
-	${COMPILE.S} ${CPPFLAGS.${.TARGET:T:.o=}} -o ${.TARGET} ${LSE_SRC}
-
-${LSE_NAMES:=.go}: ${LSE_SRC} Makefile
-	${_MKTARGET_COMPILE}
-	${COMPILE.S} ${DEBUGFLAGS} ${CPPFLAGS.${.TARGET:T:.go=}} -o ${.TARGET} \
-		${LSE_SRC}
-
-# lse-init.c currently compiles to nothing for us
-G_LIB2ADD+=	${GNUHOSTDIST}/libgcc/config/aarch64/lse-init.c
-
-.endif # } arm64
+# aarch64's outline atomics (__aarch64_cas4_acq and the rest, GCC's
+# lse.S and lse-init.c) are not built here: libc has them, from
+# compiler-rt, for both compilers.  libgcc's copies would be found first
+# and never use the LSE instructions, since the flag that selects them is
+# set by lse-init.c on glibc only.
 
 .if (${LIBGCC_MACHINE_ARCH} == "x86_64" || \
      ${LIBGCC_MACHINE_ARCH} == "i386") # {
