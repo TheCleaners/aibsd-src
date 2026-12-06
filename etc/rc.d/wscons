@@ -48,6 +48,12 @@ wscons_start()
 		shift
 	done
 
+	# No display (a serial console, a headless machine): nothing to
+	# configure.  wsconscfg(8) works through the control device of the
+	# first display, which is missing then.
+	if [ -z "$DOIT" ] && ! ( : < /dev/ttyEcfg ) 2>/dev/null; then
+		return 0
+	fi
 
 	# args mean:
 	#	screen idx scr emul
