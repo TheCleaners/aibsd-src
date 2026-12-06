@@ -13,9 +13,13 @@ CFLAGS+=	-g
 # -i skips assembly.
 CTFFLAGS=	-i -L VERSION
 CTFMFLAGS=	-t -L VERSION
-# The build does not set VERSION; label a module's container with the
-# release, as Makefile.kern.inc labels the kernel's.
-CTFLABEL?=	${VERSION:UNetBSD ${:!${HOST_SH} $S/conf/osrelease.sh!}}
+# ctfmerge reads the label from VERSION; set it from CTFLABEL only, and
+# label a module's container with the release, as Makefile.kern.inc
+# labels the kernel's.
+.if !defined(CTFLABEL)
+_CTF_OSRELEASE!=	${HOST_SH} $S/conf/osrelease.sh
+CTFLABEL=	NetBSD ${_CTF_OSRELEASE}
+.endif
 # Keep symbols if built with "-g"
 .if !empty(COPTS:M*-g*) || ${MKDEBUG:Uno} == "yes"
 CTFFLAGS+=     -g

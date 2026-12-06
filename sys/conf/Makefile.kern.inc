@@ -248,10 +248,14 @@ SYSTEM_OBJ?=	${_MD_OBJS} ${OBJS} ${SYSTEM_LIB}
 SYSTEM_DEP+=	Makefile ${SYSTEM_OBJ:O}
 .if defined(CTFMERGE)
 # ctfmerge -L VERSION labels the container from the environment variable
-# VERSION, which the build does not set.  Label the kernel with the
-# release, as kern.ostype and kern.osrelease name it, unless VERSION is
-# given; bsd.kmodule.mk labels modules the same way.
-CTFLABEL?=	${VERSION:UNetBSD ${:!${HOST_SH} $S/conf/osrelease.sh!}}
+# VERSION, which the build does not set.  Set it from CTFLABEL only (an
+# unrelated VERSION must not relabel the kernel), by default the release
+# as kern.ostype and kern.osrelease name it; bsd.kmodule.mk labels
+# modules the same way.
+.if !defined(CTFLABEL)
+_CTF_OSRELEASE!=	${HOST_SH} $S/conf/osrelease.sh
+CTFLABEL=	NetBSD ${_CTF_OSRELEASE}
+.endif
 SYSTEM_CTFMERGE= VERSION=${CTFLABEL:Q} \
 		${CTFMERGE} ${CTFMFLAGS} -o ${.TARGET} ${SYSTEM_OBJ} ${EXTRA_OBJ} vers.o
 .else
