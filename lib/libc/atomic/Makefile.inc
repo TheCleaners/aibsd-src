@@ -4,6 +4,10 @@
 # gen sources
 .PATH:	${.PARSEDIR}
 
+# The compilers' generic __atomic_* helpers, for objects the sized ones
+# do not take.
+SRCS+=	atomic_c11_generic.c
+
 MAN+=	atomic_add.3 atomic_and.3 atomic_cas.3 atomic_dec.3 \
 	atomic_inc.3 atomic_ops.3 atomic_or.3 atomic_swap.3 \
 	membar_ops.3

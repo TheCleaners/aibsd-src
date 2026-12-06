@@ -21,6 +21,9 @@ TESTS_C+=	t___sync_nand
 TESTS_C+=	t___sync_compare_and_swap
 TESTS_C+=	t___sync_lock
 TESTS_C+=	t___atomic_8
+TESTS_C+=	t___atomic_generic
+LDADD.t___atomic_generic+=	-lpthread
+DPADD.t___atomic_generic+=	${LIBPTHREAD}
 
 # libc's 64-bit compare-and-swap for the 486, linked statically: it is
 # hidden in libc.
