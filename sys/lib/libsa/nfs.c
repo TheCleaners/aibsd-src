@@ -1,4 +1,4 @@
-/*	$NetBSD: nfs.c,v 1.54 2026/06/04 10:05:02 mlelstv Exp $	*/
+/*	$NetBSD: nfs.c,v 1.55 2026/12/05 15:38:42 mlelstv Exp $	*/
 
 /*-
  *  Copyright (c) 1993 John Brezak

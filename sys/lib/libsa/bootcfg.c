@@ -1,4 +1,4 @@
-/*	$NetBSD: bootcfg.c,v 1.10 2025/05/06 18:16:12 pgoyette Exp $	*/
+/*	$NetBSD: bootcfg.c,v 1.11 2026/12/05 15:52:34 mlelstv Exp $	*/
 
 /*-
  * Copyright (c) 2008 The NetBSD Foundation, Inc.
@@ -126,8 +126,14 @@ perform_bootcfg(const char *conf, bootcfg_command command, const off_t maxsz)
 		st.st_size = maxsz;
 	}
 
+	/* Catch invalid file size */
+	if (st.st_size < 0) {
+		close(fd);
+		return EINVAL;
+	}
+
 	/* if a maximum size is being requested for the boot.cfg enforce it. */
-	if (st.st_size < 0 || (0 < maxsz && st.st_size > maxsz)) {
+	if (0 < maxsz && st.st_size > maxsz) {
 		close(fd);
 		return EFBIG;
 	}
