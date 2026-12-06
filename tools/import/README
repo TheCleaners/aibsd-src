@@ -247,6 +247,21 @@ the output directory.  Mesa's sources are an xsrc project
 (xsrc/external/mit/mesa, its own vendor branch in xsrc); its
 Makefiles go into this tree (top = true).
 
+iris compiles OpenCL C helper shaders with two programs of Mesa's own,
+mesa_clc and vtn_bindgen2.  The import runs them (import.conf:
+-Dmesa-clc=system, so meson finds them on PATH) and keeps their outputs,
+kept/src/intel/shaders/intel_gfx*_shaders_binding.{cpp,h}; build.sh
+never runs them.  They are built for the importing host from the Mesa
+being imported, never another version, with
+
+	tools/import/mesa-clc-host MESA_DIST WORKDIR
+
+which also builds what mesa_clc needs and hosts seldom package for the
+current LLVM: KhronosGroup's SPIRV-LLVM-Translator from its release
+branch for the host LLVM, against the SPIRV-Headers commit the
+translator names.  It prints the directory to put first on PATH.  The
+host LLVM need not be the target's: the bindings are the same.
+
 For both readers: a shared library's version is NetBSD's, in a
 shlib_version file beside the Makefile (bsd.lib.mk reads it), since
 NetBSD numbers its libraries by its own ABI rules (libdrm.so.3 here,
