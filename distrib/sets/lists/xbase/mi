@@ -1268,9 +1268,9 @@
 ./usr/X11R7/lib/X11/xkb/types/pc			xbase-xkeyboard-config-lib	xorg
 ./usr/X11R7/lib/X11/xkb/xkbcomp				xbase-xkbcomp-bin		xorg
 ./usr/X11R7/lib/X11/xman.help				xbase-xman-lib	xorg
-./usr/X11R7/lib/gbm					base-x11-root	xorg
-./usr/X11R7/lib/modules					base-x11-root	xorg
-./usr/X11R7/lib/modules/dri				base-x11-root	xorg
+./usr/X11R7/lib/gbm					base-x11-root	xorg,compatx11file
+./usr/X11R7/lib/modules					base-x11-root	xorg,compatx11file
+./usr/X11R7/lib/modules/dri				base-x11-root	xorg,compatx11file
 ./usr/X11R7/lib/modules/drivers				base-x11-root	xorg
 ./usr/X11R7/lib/modules/extensions			base-x11-root	xorg
 ./usr/X11R7/lib/modules/fonts				base-x11-root	xorg
@@ -1787,9 +1787,9 @@
 ./usr/libdata/debug/usr/X11R7/lib/X11/locale		base-sys-usr	xorg
 ./usr/libdata/debug/usr/X11R7/lib/X11/locale/lib	base-sys-usr	xorg
 ./usr/libdata/debug/usr/X11R7/lib/X11/locale/lib/common	base-sys-usr	xorg
-./usr/libdata/debug/usr/X11R7/lib/gbm		base-sys-usr	xorg
-./usr/libdata/debug/usr/X11R7/lib/modules		base-sys-usr	xorg
-./usr/libdata/debug/usr/X11R7/lib/modules/dri		base-sys-usr	xorg
+./usr/libdata/debug/usr/X11R7/lib/gbm		base-sys-usr	xorg,compatx11file
+./usr/libdata/debug/usr/X11R7/lib/modules		base-sys-usr	xorg,compatx11file
+./usr/libdata/debug/usr/X11R7/lib/modules/dri		base-sys-usr	xorg,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/modules/drivers	base-sys-usr	xorg
 ./usr/libdata/debug/usr/X11R7/lib/modules/extensions	base-sys-usr	xorg
 ./usr/libdata/debug/usr/X11R7/libexec			base-sys-usr	xorg

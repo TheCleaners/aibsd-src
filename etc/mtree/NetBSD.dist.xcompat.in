@@ -1,3 +1,11 @@
 #	$NetBSD: NetBSD.dist.xcompat.in,v 1.1 2015/06/24 22:20:25 matt Exp $
 ./usr/X11R7/lib/@ARCH_SUBDIR@
+./usr/X11R7/lib/@ARCH_SUBDIR@/gbm
+./usr/X11R7/lib/@ARCH_SUBDIR@/modules
+./usr/X11R7/lib/@ARCH_SUBDIR@/modules/dri
 ./usr/libdata/debug/usr/X11R7/lib/@ARCH_SUBDIR@
+./usr/libdata/debug/usr/X11R7/lib/@ARCH_SUBDIR@/gbm
+./usr/libdata/debug/usr/X11R7/lib/@ARCH_SUBDIR@/modules
+./usr/libdata/debug/usr/X11R7/lib/@ARCH_SUBDIR@/modules/dri
+./usr/lib/llvm-23/lib/@ARCH_SUBDIR@
+./usr/libdata/debug/usr/lib/llvm-23/lib/@ARCH_SUBDIR@

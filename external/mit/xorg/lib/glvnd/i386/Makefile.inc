@@ -35,6 +35,7 @@ SYMLINKS+=		${.CURDIR:T}.so.${SHLIB_MAJOR} ${LIBDIR}/${.CURDIR:T}.so.1
 IMPORT_FILES_PREFIX=	${DESTDIR}${X11ROOTDIR}
 IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}
-.if ${.CURDIR:T} == "install-devel"
+# The native build installs these; a compat build (MLIBDIR) does not.
+.if ${.CURDIR:T} == "install-devel" && !defined(MLIBDIR)
 includes: install-files
 .endif

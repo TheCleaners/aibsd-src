@@ -958,10 +958,10 @@
 ./usr/lib/libzstd.so				base-sys-shlib		compatfile
 ./usr/lib/libzstd.so.1				base-sys-shlib		compatfile
 ./usr/lib/libzstd.so.1.0			base-sys-shlib		compatfile
-./usr/lib/llvm-23/lib/libLLVM-23.so		base-sys-shlib		llvmrt
-./usr/lib/llvm-23/lib/libLLVM.so		base-sys-shlib		llvmrt
-./usr/lib/llvm-23/lib/libLLVM.so.23		base-sys-shlib		llvmrt
-./usr/lib/llvm-23/lib/libLLVM.so.23.1		base-sys-shlib		llvmrt
+./usr/lib/llvm-23/lib/libLLVM-23.so		base-sys-shlib		llvmrt,compatx11file
+./usr/lib/llvm-23/lib/libLLVM.so		base-sys-shlib		llvmrt,compatx11file
+./usr/lib/llvm-23/lib/libLLVM.so.23		base-sys-shlib		llvmrt,compatx11file
+./usr/lib/llvm-23/lib/libLLVM.so.23.1		base-sys-shlib		llvmrt,compatx11file
 ./usr/lib/llvm-23/lib/libLTO.so			base-sys-shlib		llvmrt
 ./usr/lib/llvm-23/lib/libLTO.so.23		base-sys-shlib		llvmrt
 ./usr/lib/llvm-23/lib/libLTO.so.23.1		base-sys-shlib		llvmrt

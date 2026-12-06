@@ -47,6 +47,6 @@ LDADD+=		-lm
 LDADD+=		-lzstd
 LDADD+=		-ldrm
 LDADD+=		-lLLVM-23
-LDFLAGS+=	-Wl,--as-needed -Wl,--no-undefined -Wl,-O1 -Wl,--build-id=sha1 -Wl,--gc-sections -pthread -Wl,-rpath,/usr/X11R7/lib -L${DESTDIR}/usr/X11R7/lib -L${DESTDIR}/usr/lib/llvm-23/lib -Wl,-rpath,/usr/lib/llvm-23/lib
+LDFLAGS+=	-Wl,--as-needed -Wl,--no-undefined -Wl,-O1 -Wl,--build-id=sha1 -Wl,--gc-sections -pthread -Wl,-rpath,/usr/X11R7/lib${MLIBDIR:D/${MLIBDIR}} -L${DESTDIR}/usr/X11R7/lib${MLIBDIR:D/${MLIBDIR}} -L${DESTDIR}/usr/lib/llvm-23/lib${MLIBDIR:D/${MLIBDIR}} -Wl,-rpath,/usr/lib/llvm-23/lib${MLIBDIR:D/${MLIBDIR}}
 
 .include <bsd.lib.mk>

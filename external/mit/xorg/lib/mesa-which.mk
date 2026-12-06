@@ -10,8 +10,9 @@ OLD_SUFFIX=.old
 MESA_GEN=
 GLVND_GEN=
 .if ${HAVE_MESA_VER} == 26
-MESA_GEN:=	mesa/${MACHINE_ARCH}
-GLVND_GEN:=	glvnd/${MACHINE_ARCH}
+# The libraries' port: in a compat build, theirs (XORG_MACHINE_ARCH).
+MESA_GEN:=	mesa/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}}
+GLVND_GEN:=	glvnd/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}}
 .endif
 
 # Where libGL and libgbm are built, for what links them.

@@ -17,8 +17,15 @@ IMPORT_SRCDIR=		${X11SRCDIR}/external/mit/mesa/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
 
 LIBDIR=			${X11USRLIBDIR}
+# A compat build (i386 on amd64) compiles against its own libLLVM's
+# configuration (target/Makefile.inc); the installed llvm-config.h is
+# the native port's.
+.if defined(MLIBDIR)
+CPPFLAGS+=		-I${NETBSDSRCDIR}/external/apache2/llvm/target/kept-${LLVM_MACHINE_ARCH}/include
+.endif
 # Each library's link has the run-time path of what it links from the
-# destdir (/usr/X11R7/lib, and /usr/lib/llvm-23/lib for libLLVM).
+# destdir (/usr/X11R7/lib, and /usr/lib/llvm-23/lib for libLLVM; in a
+# compat build their i386 subdirectories).
 
 # What applications link (libGL, libEGL, libGLESv1_CM, libGLESv2,
 # libgbm), the drivers they reach through it (libgallium), and what is
@@ -52,10 +59,11 @@ SYMLINKS+=		libdril_dri.so.${SHLIB_MAJOR} ${LIBDIR}/${d}_dri.so
 IMPORT_FILES_PREFIX=	${DESTDIR}${X11ROOTDIR}
 IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}
-.if ${.CURDIR:T} == "install-devel"
+# The native build installs these; a compat build (MLIBDIR) does not.
+.if ${.CURDIR:T} == "install-devel" && !defined(MLIBDIR)
 includes: install-files
 .endif
-.if ${.CURDIR:T} == "install-runtime"
+.if ${.CURDIR:T} == "install-runtime" && !defined(MLIBDIR)
 install: install-files
 includes: .PHONY
 .endif

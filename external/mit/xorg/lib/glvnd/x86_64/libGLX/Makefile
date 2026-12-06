@@ -44,6 +44,6 @@ LDADD+=		${.OBJDIR}/../libwinsys_dispatch/libwinsys_dispatch.a
 DPADD+=		${.OBJDIR}/../libwinsys_dispatch/libwinsys_dispatch.a
 LDADD+=		-lX11
 LDADD+=		-lXext
-LDFLAGS+=	-Wl,--as-needed -Wl,--no-undefined -Wl,-O1 -Wl,-Bsymbolic -Wl,-rpath,/usr/X11R7/lib -L${DESTDIR}/usr/X11R7/lib
+LDFLAGS+=	-Wl,--as-needed -Wl,--no-undefined -Wl,-O1 -Wl,-Bsymbolic -Wl,-rpath,/usr/X11R7/lib${MLIBDIR:D/${MLIBDIR}} -L${DESTDIR}/usr/X11R7/lib${MLIBDIR:D/${MLIBDIR}}
 
 .include <bsd.lib.mk>

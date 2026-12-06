@@ -1534,7 +1534,7 @@
 ./usr/lib/llvm-23/include/llvm/WindowsManifest	base-sys-usr
 ./usr/lib/llvm-23/include/llvm/WindowsResource	base-sys-usr
 ./usr/lib/llvm-23/include/llvm/XRay		base-sys-usr
-./usr/lib/llvm-23/lib			base-sys-usr
+./usr/lib/llvm-23/lib			base-sys-usr	compatx11dir
 ./usr/lib/llvm-23/lib/clang		base-sys-usr
 ./usr/lib/llvm-23/lib/clang/23		base-sys-usr
 ./usr/lib/llvm-23/lib/clang/23/include	base-sys-usr
@@ -1630,7 +1630,7 @@
 ./usr/libdata/debug/usr/lib/i18n		base-i18n-root		compatfile
 ./usr/libdata/debug/usr/lib/llvm-23		base-sys-usr
 ./usr/libdata/debug/usr/lib/llvm-23/bin		base-sys-usr
-./usr/libdata/debug/usr/lib/llvm-23/lib		base-sys-usr
+./usr/libdata/debug/usr/lib/llvm-23/lib		base-sys-usr	compatx11dir
 ./usr/libdata/debug/usr/lib/named		base-sys-usr		compatfile
 ./usr/libdata/debug/usr/lib/npf			base-obsolete		obsolete
 ./usr/libdata/debug/usr/lib/private		base-sys-usr		compatfile

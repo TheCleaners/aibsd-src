@@ -124,6 +124,6 @@ LDADD+=		-lxcb-dri3
 LDADD+=		-lxcb-present
 LDADD+=		-lxcb-sync
 LDADD+=		-lxshmfence
-LDFLAGS+=	-Wl,--as-needed -Wl,--no-undefined -Wl,-O1 -Wl,-Bsymbolic -Wl,--gc-sections -L${DESTDIR}/usr/X11R7/lib -Wl,-rpath,/usr/X11R7/lib -pthread
+LDFLAGS+=	-Wl,--as-needed -Wl,--no-undefined -Wl,-O1 -Wl,-Bsymbolic -Wl,--gc-sections -L${DESTDIR}/usr/X11R7/lib${MLIBDIR:D/${MLIBDIR}} -Wl,-rpath,/usr/X11R7/lib${MLIBDIR:D/${MLIBDIR}} -pthread
 
 .include <bsd.lib.mk>
