@@ -39,6 +39,7 @@
 #define TWIDDLE_CHARS	"|/-\\"
 
 char	twiddle_toggle;
+void	(*sa_accent)(int);
 
 #ifdef LIBSA_SLOW_TWIDDLE
 #define	TWIDDLE_DELAY	4
@@ -73,7 +74,11 @@ twiddle(void)
 	if (pos != 0 && now - last < TWIDDLE_MS)
 		return;
 	last = now;
+	if (sa_accent != NULL)
+		(*sa_accent)(1);
 	putchar(TWIDDLE_CHARS[pos++ & 3]);
+	if (sa_accent != NULL)
+		(*sa_accent)(0);
 	putchar('\b');
 }
 #else
@@ -84,7 +89,11 @@ twiddle(void)
 
 	if (!twiddle_toggle) {
 		if ((pos & TWIDDLE_MASK) == 0) {
+			if (sa_accent != NULL)
+				(*sa_accent)(1);
 			putchar(TWIDDLE_CHARS[(pos >> TWIDDLE_DELAY) & 3]);
+			if (sa_accent != NULL)
+				(*sa_accent)(0);
 			putchar('\b');
 		}
 		pos++;

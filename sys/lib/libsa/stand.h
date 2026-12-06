@@ -253,6 +253,11 @@ void	vprintf(const char *, va_list)
 int	vsnprintf(char *, size_t, const char *, va_list)
     __attribute__((__format__(__printf__, 3, 0)));
 void	twiddle(void);
+/*
+ * Set by the console code if it can: switches to the accent colour
+ * (on != 0) and back, for the banner's flag and the spinner.
+ */
+extern void (*sa_accent)(int);
 void	kgets(char *, size_t);
 int	getfile(char *prompt, int mode);
 char	*strerror(int);

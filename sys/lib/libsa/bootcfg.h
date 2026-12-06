@@ -53,6 +53,7 @@ struct bootcfg_def {
 	int timeout;		 		/* Timeout in seconds */
 	int menuformat;				/* Letters instead of numbers */
 	int clear;				/* Clear the screen? */
+	char *accent;				/* Accent colour */
 };
 extern struct bootcfg_def bootcfg_info;
 
