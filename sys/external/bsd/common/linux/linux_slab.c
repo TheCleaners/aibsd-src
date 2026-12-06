@@ -83,6 +83,55 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <linux/slab.h>
 
+#ifdef _RUMPKERNEL
+
+/*
+ * A rump kernel has no physical pages to gather (no uvm_pglistalloc),
+ * and its kmem is the host's malloc, which gives no alignment that
+ * could tell a run from header memory: kmalloc above a page takes kmem
+ * memory with a header there, and linux_kmalloc_is_run is false.
+ */
+void *
+linux_kmalloc_large(size_t size, int kmflags, bool zero)
+{
+	struct linux_malloc *lm;
+
+	lm = zero ? kmem_intr_zalloc(LINUX_KMALLOC_TOTAL(lm, size), kmflags) :
+	    kmem_intr_alloc(LINUX_KMALLOC_TOTAL(lm, size), kmflags);
+	if (lm == NULL)
+		return NULL;
+	lm->lm_size = size;
+	return lm + 1;
+}
+
+void *
+linux_kmalloc_run(size_t size __unused, bool zero __unused)
+{
+
+	return NULL;
+}
+
+void
+linux_kfree_run(const void *p)
+{
+
+	panic("linux_kfree_run(%p) in a rump kernel", p);
+}
+
+size_t
+linux_kmalloc_run_size(const void *p)
+{
+
+	panic("linux_kmalloc_run_size(%p) in a rump kernel", p);
+}
+
+void
+linux_kmalloc_fini(void)
+{
+}
+
+#else	/* !_RUMPKERNEL */
+
 #if (defined(__x86_64__) && defined(__HAVE_DIRECT_MAP)) || \
     defined(__aarch64__)
 #define	LINUX_KMALLOC_DIRECT	1	/* all RAM is direct-mapped */
@@ -470,3 +519,5 @@ linux_kmalloc_fini(void)
 	evcnt_detach(&lk_ev_fallback);
 	lk_ready = false;
 }
+
+#endif	/* _RUMPKERNEL */

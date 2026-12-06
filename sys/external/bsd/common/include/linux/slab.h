@@ -70,8 +70,13 @@ static inline bool
 linux_kmalloc_is_run(const void *p)
 {
 
+#ifdef _RUMPKERNEL
+	/* No runs there (linux_slab.c), and malloc gives any alignment.  */
+	return false;
+#else
 	/* Not PAGE_MASK: <linux/mm.h> redefines it with the opposite sense.  */
 	return ((uintptr_t)p & (PAGE_SIZE - 1)) == 0;
+#endif
 }
 
 /*

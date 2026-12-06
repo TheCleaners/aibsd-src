@@ -6,6 +6,9 @@
 .include <bsd.own.mk>
 
 RUMPTOP=	${NETBSDSRCDIR}/sys/rump
+# <Makefile.rump> leaves _RUMPKERNEL out on native-ABI archs (x86), and
+# the sources test it (linux_slab.c, linux_sched.c, <linux/slab.h>).
+CPPFLAGS+=	-D_RUMPKERNEL
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/linux
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/common/linux
 
@@ -17,6 +20,7 @@ SRCS+=		linux_static_init.c
 SRCS+=		linux_xa.c
 SRCS+=		linux_dma_fence.c
 SRCS+=		linux_rcu.c
+SRCS+=		linux_slab.c
 SRCS+=		linux_printk.c
 SRCS+=		linux_work.c
 SRCS+=		linux_irq_work.c
