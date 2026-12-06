@@ -27,7 +27,7 @@
 .\"
 .\" $FreeBSD: head/share/man/man4/ure.4 291557 2015-12-01 05:12:13Z kevlo $
 .\"
-.Dd May 14, 2026
+.Dd December 5, 2026
 .Dt URE 4
 .Os
 .Sh NAME
@@ -47,16 +47,23 @@ RTL8152 USB Fast Ethernet devices including:
 .It Cable Matters 202023 USB 2.0 to 10/100 Fast Ethernet Network Adapter
 .El
 .Pp
-and RTL8153 USB Gigabit Ethernet devices including:
+RTL8153, RTL8153B and RTL8153D USB Gigabit Ethernet devices including:
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Anker A7611 Aluminum USB 3.0 to Ethernet Adapter
 .El
 .Pp
+and RTL8156 and RTL8156B USB 2.5 Gigabit Ethernet devices.
+.Pp
 The RTL8152 contains an integrated Fast Ethernet MAC, which supports
 both 10 and 100Mbps speeds in either full or half duplex.
-The RTL8153 has a Gigabit Ethernet MAC and additionally supports
+The RTL8153 family has a Gigabit Ethernet MAC and additionally supports
 1000Mbps speeds.
+The RTL8156 family adds 2500Mbps (the RTL8153D, which shares its
+design, stops at 1000Mbps); these chips have no MII bus, and the
+driver sets their media and polls their link itself.
+The RTL8157 and RTL8159 need firmware the driver does not yet load,
+and are not supported.
 .Pp
 It presently provides IPv4/TCPv4/UDPv4/TCPv6/UDPv6 checksumming in
 hardware.

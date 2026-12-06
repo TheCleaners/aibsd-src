@@ -1,6 +1,6 @@
 /*	$NetBSD: if_urevar.h,v 1.5 2019/08/09 06:46:35 mrg Exp $	*/
 
-/*	$OpenBSD: if_urereg.h,v 1.5 2018/11/02 21:32:30 jcs Exp $	*/
+/*	$OpenBSD: if_urereg.h,v 1.16 2026/11/06 09:12:07 kirill Exp $	*/
 /*-
  * Copyright (c) 2015-2016 Kevin Lo <kevlo@FreeBSD.org>
  * All rights reserved.
@@ -79,11 +79,41 @@ struct ure_txpkt {
 #define URE_RX_LIST_CNT		4
 #endif
 
-/* usbnet::un_flags values */
-#define	URE_FLAG_VER_4C00	0x0001
-#define	URE_FLAG_VER_4C10	0x0002
-#define	URE_FLAG_VER_5C00	0x0004
-#define	URE_FLAG_VER_5C10	0x0008
-#define	URE_FLAG_VER_5C20	0x0010
-#define	URE_FLAG_VER_5C30	0x0020
-#define	URE_FLAG_8152		0x1000	/* RTL8152 */
+/* ure_softc::sc_flags */
+#define	URE_FLAG_PHY_RESET	0x0002
+#define	URE_FLAG_8152		0x0010	/* RTL8152 */
+#define	URE_FLAG_8153B		0x0020	/* RTL8153B */
+#define	URE_FLAG_8156		0x0040	/* RTL8156 */
+#define	URE_FLAG_8156B		0x0080	/* RTL8156B, RTL8153D */
+#define	URE_FLAG_8157		0x0100	/* RTL8157, not supported yet */
+#define	URE_FLAG_8159		0x0200	/* RTL8159, not supported yet */
+#define	URE_FLAG_CHIP_MASK	0x03f0
+
+/* ure_softc::sc_chip */
+#define	URE_CHIP_VER_4C00	0x01
+#define	URE_CHIP_VER_4C10	0x02
+#define	URE_CHIP_VER_5C00	0x04
+#define	URE_CHIP_VER_5C10	0x08
+#define	URE_CHIP_VER_5C20	0x10
+#define	URE_CHIP_VER_5C30	0x20
+#define	URE_CHIP_VER_6010	0x40
+#define	URE_CHIP_VER_7420	0x80
+
+/*
+ * The 2.5 Gb/s chips (RTL8156, RTL8156B, RTL8153D) have no PHY that
+ * mii(4) knows; the driver reads their link state from the MAC and
+ * keeps its own media list.
+ */
+#define	URE_NOMII(sc)	\
+	((sc)->sc_flags & (URE_FLAG_8156 | URE_FLAG_8156B))
+
+struct ure_softc {
+	struct usbnet		sc_un;		/* first: usbnet's softc */
+	unsigned		sc_flags;
+	unsigned		sc_chip;
+	unsigned		sc_rxbufsz;
+	unsigned		sc_txbufsz;
+	kmutex_t		sc_medialock;	/* URE_NOMII media */
+	struct ifmedia		sc_ifmedia;	/* URE_NOMII media */
+	bool			sc_link;	/* URE_NOMII link */
+};
