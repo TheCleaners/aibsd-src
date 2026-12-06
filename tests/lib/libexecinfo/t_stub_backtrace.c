@@ -155,6 +155,8 @@ static volatile bool in_unwind;
 
 /* Functions a step may be in without the function under test above it. */
 static struct range step_run_fn, trap_set_fn, trap_clear_fn, rows_fn;
+static struct range sentinel_fn;
+static unsigned long sentinel_checks;	/* at sentinel_call's frame */
 static struct range test_fn;		/* do_X of the case */
 
 /*
@@ -344,6 +346,8 @@ enc_size(uint8_t enc, const uint8_t *p)
 {
 	const uint8_t *q = p;
 
+	if ((enc & 0x70) == 0x50)		/* DW_EH_PE_aligned */
+		return 0;
 	switch (enc & 0x0f) {
 	case 0x00: case 0x04: case 0x0c:	return 8;
 	case 0x02: case 0x0a:			return 2;
@@ -363,14 +367,21 @@ struct cfa_state {
 	int64_t ra_off;
 };
 
-/* Run instructions [p, end); false on anything not understood.  */
+/*
+ * Run instructions [p, end) for the rows at or before pc, the location
+ * starting at loc (code_align: the CIE's factor); false on anything not
+ * understood.  For a CIE, pc is ~0: all of its instructions apply.
+ */
 static bool
-cfa_run(const uint8_t *p, const uint8_t *end, int64_t data_align,
-    uint8_t fde_enc, const struct cfa_state *init, struct cfa_state *st)
+cfa_run(const uint8_t *p, const uint8_t *end, uint64_t code_align,
+    int64_t data_align, uintptr_t loc, uintptr_t pc,
+    const struct cfa_state *init, struct cfa_state *st)
 {
 	struct cfa_state stack[8];
 	unsigned depth = 0;
-	uint64_t reg;
+	uint64_t reg, delta;
+	uint16_t d2;
+	uint32_t d4;
 	size_t sz;
 
 	while (p < end) {
@@ -378,6 +389,9 @@ cfa_run(const uint8_t *p, const uint8_t *end, int64_t data_align,
 
 		switch (op & 0xc0) {
 		case 0x40:		/* advance_loc */
+			loc += (op & 0x3f) * code_align;
+			if (loc > pc)
+				return true;
 			continue;
 		case 0x80:		/* offset */
 			reg = op & 0x3f;
@@ -397,14 +411,25 @@ cfa_run(const uint8_t *p, const uint8_t *end, int64_t data_align,
 		switch (op) {
 		case 0x00:		/* nop */
 			break;
-		case 0x01:		/* set_loc */
-			if ((sz = enc_size(fde_enc, p)) == 0)
-				return false;
-			p += sz;
+		case 0x02:		/* advance_loc1 */
+		case 0x03:		/* advance_loc2 */
+		case 0x04:		/* advance_loc4 */
+			if (op == 0x02) {
+				delta = *p;
+				p += 1;
+			} else if (op == 0x03) {
+				memcpy(&d2, p, 2);
+				delta = d2;
+				p += 2;
+			} else {
+				memcpy(&d4, p, 4);
+				delta = d4;
+				p += 4;
+			}
+			loc += delta * code_align;
+			if (loc > pc)
+				return true;
 			break;
-		case 0x02: p += 1; break;	/* advance_loc1 */
-		case 0x03: p += 2; break;	/* advance_loc2 */
-		case 0x04: p += 4; break;	/* advance_loc4 */
 		case 0x05:		/* offset_extended */
 		case 0x2f:		/* GNU_negative_offset_extended */
 			reg = uleb(&p);
@@ -455,7 +480,8 @@ cfa_run(const uint8_t *p, const uint8_t *end, int64_t data_align,
 		case 0x16:		/* val_expression */
 			if (uleb(&p) == UNW_X86_64_RIP)
 				st->ra = RA_OTHER;
-			p += uleb(&p);
+			sz = uleb(&p);
+			p += sz;
 			break;
 		case 0x11:		/* offset_extended_sf */
 			reg = uleb(&p);
@@ -485,7 +511,7 @@ cfa_run(const uint8_t *p, const uint8_t *end, int64_t data_align,
 		case 0x2e:		/* GNU_args_size */
 			(void)uleb(&p);
 			break;
-		default:		/* def_cfa_expression and others */
+		default:	/* set_loc, def_cfa_expression, others */
 			return false;
 		}
 	}
@@ -499,6 +525,7 @@ ret_rule_ok(uintptr_t pc)
 	const uint8_t *fde, *cie, *p, *end, *aug, *augdata;
 	struct cfa_state init, st;
 	uint8_t fde_enc = 0;
+	uint64_t code_align;
 	int64_t data_align;
 	uint32_t len;
 	size_t sz;
@@ -514,12 +541,12 @@ ret_rule_ok(uintptr_t pc)
 
 	/* The CIE: version 1 or 3, augmentation "z..." or "".  */
 	memcpy(&len, cie, 4);
-	if (len == 0 || len == 0xffffffff)
+	if (len == 0 || len == 0xffffffff || (cie[8] != 1 && cie[8] != 3))
 		return false;
 	p = cie + 9;			/* length, id, version */
 	aug = p;
 	p += strlen((const char *)aug) + 1;
-	(void)uleb(&p);			/* code alignment */
+	code_align = uleb(&p);
 	data_align = sleb(&p);
 	if (cie[8] == 1)
 		p++;			/* return address register */
@@ -554,7 +581,8 @@ ret_rule_ok(uintptr_t pc)
 		return false;
 	memset(&init, 0, sizeof(init));
 	init.ra = RA_OTHER;
-	if (!cfa_run(p, cie + 4 + len, data_align, fde_enc, NULL, &init))
+	if (!cfa_run(p, cie + 4 + len, code_align, data_align, 0, ~(uintptr_t)0,
+		NULL, &init))
 		return false;
 
 	/* The FDE: CIE pointer, pc_begin, pc_range, augmentation.  */
@@ -565,10 +593,13 @@ ret_rule_ok(uintptr_t pc)
 	if ((sz = enc_size(fde_enc & 0x0f, p)) == 0)
 		return false;
 	p += sz;
-	if (augdata != NULL)
-		p += uleb(&p);
+	if (augdata != NULL) {
+		sz = uleb(&p);
+		p += sz;
+	}
 	st = init;
-	if (!cfa_run(p, end, data_align, fde_enc, &init, &st))
+	if (!cfa_run(p, end, code_align, data_align, (uintptr_t)bases.func,
+		pc, &init, &st))
 		return false;
 	return st.cfa_reg == UNW_X86_64_RSP && st.cfa_off == 8 &&
 	    st.ra == RA_OFFSET && st.ra_off == -8;
@@ -582,6 +613,10 @@ ret_rule_ok(uintptr_t pc)
 static void
 unwind_context(const ucontext_t *uc, struct walk *w)
 {
+	/*
+	 * In DWARF register order (UNW_X86_64_RAX = 0 ... R15 = 15), so
+	 * regs[n] is DWARF register n: saved_regs[] indexes it that way.
+	 */
 	static const struct {
 		int unw, mc;
 	} regs[] = {
@@ -780,6 +815,8 @@ calls_match(const struct walk *w)
 			    calls[i].sp != w->sp[f])
 				continue;
 			call_checks++;
+			if (in_range(&sentinel_fn, calls[i].ra))
+				sentinel_checks++;
 			if (memcmp(calls[i].regs, w->regs[f],
 				sizeof(calls[i].regs)) != 0) {
 				if (verbose) {
@@ -1010,6 +1047,26 @@ void trap_flag_set(void);
 void trap_flag_clear(void);
 void cfi_rows_fn(void);
 
+/*
+ * sentinel_call(fn, a1, ..., a5) calls fn(a1, ..., a5) with distinct
+ * values in the callee-saved registers (0x5a5a5a5a5a5a0001 in rbx, then
+ * rbp, r12 to r15), so every rule for a saved register is checked: a
+ * stub that saves one without its rule, or with a wrong offset, makes a
+ * walk recover something other than the sentinel at sentinel_call's
+ * frame (struct call).  On return it counts registers the stub did not
+ * preserve in sentinel_clobbers, and with sentinel_child_exit set, a
+ * child (fn returned 0) calls _exit(0) from there: the child of vfork
+ * must not return into a frame the parent still owns.
+ */
+long sentinel_call(const void *, long, long, long, long, long);
+extern volatile int sentinel_clobbers, sentinel_child_exit;
+extern void (*sentinel_exit)(int);
+volatile int sentinel_clobbers, sentinel_child_exit;
+void (*sentinel_exit)(int) = _exit;
+#define	SENTINEL_CALL(fn, a1, a2, a3, a4, a5)				\
+	sentinel_call((const void *)(fn), (long)(a1), (long)(a2),	\
+	    (long)(a3), (long)(a4), (long)(a5))
+
 static void step_run(void (*)(void));
 
 static void
@@ -1038,6 +1095,7 @@ setup(void)
 	function_of((uintptr_t)&trap_flag_set, &trap_set_fn);
 	function_of((uintptr_t)&trap_flag_clear, &trap_clear_fn);
 	function_of((uintptr_t)&cfi_rows_fn, &rows_fn);
+	function_of((uintptr_t)&sentinel_call, &sentinel_fn);
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = handler;
@@ -1101,6 +1159,93 @@ __asm(
 "	ret\n"
 "	.cfi_endproc\n"
 "	.size	cfi_rows_fn, .-cfi_rows_fn\n"
+"	.p2align 4\n"
+"	.globl	sentinel_call\n"
+"	.type	sentinel_call,@function\n"
+"sentinel_call:\n"
+"	.cfi_startproc\n"
+"	pushq	%rbp\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	.cfi_rel_offset rbp, 0\n"
+"	pushq	%rbx\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	.cfi_rel_offset rbx, 0\n"
+"	pushq	%r12\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	.cfi_rel_offset r12, 0\n"
+"	pushq	%r13\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	.cfi_rel_offset r13, 0\n"
+"	pushq	%r14\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	.cfi_rel_offset r14, 0\n"
+"	pushq	%r15\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	.cfi_rel_offset r15, 0\n"
+"	subq	$8,%rsp\n"
+"	.cfi_adjust_cfa_offset 8\n"
+"	movq	%rdi,%r11\n"
+"	movq	%rsi,%rdi\n"
+"	movq	%rdx,%rsi\n"
+"	movq	%rcx,%rdx\n"
+"	movq	%r8,%rcx\n"
+"	movq	%r9,%r8\n"
+"	movabsq	$0x5a5a5a5a5a5a0001,%rbx\n"
+"	movabsq	$0x5a5a5a5a5a5a0002,%rbp\n"
+"	movabsq	$0x5a5a5a5a5a5a0003,%r12\n"
+"	movabsq	$0x5a5a5a5a5a5a0004,%r13\n"
+"	movabsq	$0x5a5a5a5a5a5a0005,%r14\n"
+"	movabsq	$0x5a5a5a5a5a5a0006,%r15\n"
+"	xorl	%eax,%eax\n"
+"	call	*%r11\n"
+"	movabsq	$0x5a5a5a5a5a5a0001,%r11\n"
+"	cmpq	%r11,%rbx\n"
+"	jne	1f\n"
+"	movabsq	$0x5a5a5a5a5a5a0002,%r11\n"
+"	cmpq	%r11,%rbp\n"
+"	jne	1f\n"
+"	movabsq	$0x5a5a5a5a5a5a0003,%r11\n"
+"	cmpq	%r11,%r12\n"
+"	jne	1f\n"
+"	movabsq	$0x5a5a5a5a5a5a0004,%r11\n"
+"	cmpq	%r11,%r13\n"
+"	jne	1f\n"
+"	movabsq	$0x5a5a5a5a5a5a0005,%r11\n"
+"	cmpq	%r11,%r14\n"
+"	jne	1f\n"
+"	movabsq	$0x5a5a5a5a5a5a0006,%r11\n"
+"	cmpq	%r11,%r15\n"
+"	je	2f\n"
+"1:	lock incl sentinel_clobbers(%rip)\n"
+"2:	cmpl	$0,sentinel_child_exit(%rip)\n"
+"	je	3f\n"
+"	testq	%rax,%rax\n"
+"	jne	3f\n"
+"	xorl	%edi,%edi\n"
+"	call	*sentinel_exit(%rip)\n"
+"3:	addq	$8,%rsp\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	popq	%r15\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	.cfi_restore r15\n"
+"	popq	%r14\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	.cfi_restore r14\n"
+"	popq	%r13\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	.cfi_restore r13\n"
+"	popq	%r12\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	.cfi_restore r12\n"
+"	popq	%rbx\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	.cfi_restore rbx\n"
+"	popq	%rbp\n"
+"	.cfi_adjust_cfa_offset -8\n"
+"	.cfi_restore rbp\n"
+"	ret\n"
+"	.cfi_endproc\n"
+"	.size	sentinel_call, .-sentinel_call\n"
 );
 
 static void __noinline
@@ -1131,12 +1276,15 @@ run(void (*fn)(void))
 	memset(clone_region_steps, 0, sizeof(clone_region_steps));
 	ncalls = 0;
 	prev_pc = prev_sp = 0;
+	sentinel_checks = 0;
+	sentinel_clobbers = 0;
 	step_run(fn);
 	printf("%lu steps: %lu in libc, %lu in the program, %lu elsewhere "
 	    "(not checked); %lu at a ret ending its function; %lu caller "
-	    "frames' registers checked; %lu failures (%lu faults in the "
-	    "unwinder)\n", steps, libc_steps, prog_steps, other_steps,
-	    ret_steps, call_checks, failures, faults);
+	    "frames' registers checked (%lu with sentinels); %lu failures "
+	    "(%lu faults in the unwinder)\n", steps, libc_steps, prog_steps,
+	    other_steps, ret_steps, call_checks, sentinel_checks, failures,
+	    faults);
 }
 
 static void
@@ -1146,6 +1294,10 @@ check(void (*fn)(void))
 	run(fn);
 	ATF_REQUIRE_MSG(steps > 0, "no step was taken");
 	ATF_REQUIRE_MSG(libc_steps > 0, "no step in libc");
+	ATF_REQUIRE_MSG(sentinel_checks > 0, "no walk went through "
+	    "sentinel_call's frame");
+	ATF_CHECK_MSG(sentinel_clobbers == 0, "%d calls did not preserve "
+	    "the callee-saved registers", sentinel_clobbers);
 	ATF_CHECK_MSG(failures == 0, "%lu of %lu steps did not unwind; "
 	    "first: %s", failures, steps, first_failure);
 }
@@ -1199,7 +1351,7 @@ do_pipe(void)
 {
 	int fds[2];
 
-	if (pipe(fds) == 0) {
+	if (SENTINEL_CALL(pipe, fds, 0, 0, 0, 0) == 0) {
 		close(fds[0]);
 		close(fds[1]);
 	}
@@ -1211,7 +1363,7 @@ do_fork(void)
 {
 	pid_t pid;
 
-	pid = fork();
+	pid = (pid_t)SENTINEL_CALL(fork, 0, 0, 0, 0, 0);
 	if (pid == 0)
 		_exit(0);
 	wait_child(pid);
@@ -1223,9 +1375,10 @@ do_vfork(void)
 {
 	pid_t pid;
 
-	pid = vfork();
-	if (pid == 0)
-		_exit(0);
+	/* The child exits in sentinel_call(), not returning here. */
+	sentinel_child_exit = 1;
+	pid = (pid_t)SENTINEL_CALL(vfork, 0, 0, 0, 0, 0);
+	sentinel_child_exit = 0;
 	wait_child(pid);
 }
 STUB_CHILD_TC(vfork, "Unwind from every instruction of vfork(2)")
@@ -1255,22 +1408,22 @@ clone_child(void *arg)
 static void
 do_clone(void)
 {
-	int (*clonep)(int (*)(void *), void *, int, void *) =
-	    (void *)clone_addr;
+	const void *clonep = (const void *)clone_addr;
 	void *stack = clone_area.stack + sizeof(clone_area.stack);
 	pid_t pid;
 
 	for (size_t i = 0; i < __arraycount(clone_area.above); i++)
 		clone_area.above[i] = (void *)((uintptr_t)clone_child + 1);
 	clone_phase = 1;
-	pid = (*clonep)(clone_child, stack, SIGCHLD, NULL);
+	pid = (pid_t)SENTINEL_CALL(clonep, clone_child, stack, SIGCHLD, 0, 0);
 	wait_child(pid);
 	/* The system call's error path: the kernel refuses CLONE_PTRACE. */
 	clone_phase = 2;
-	(void)(*clonep)(clone_child, stack, CLONE_PTRACE | SIGCHLD, NULL);
+	(void)SENTINEL_CALL(clonep, clone_child, stack, CLONE_PTRACE | SIGCHLD,
+	    0, 0);
 	/* The error path before the system call. */
 	clone_phase = 0;
-	(void)(*clonep)(NULL, NULL, SIGCHLD, NULL);
+	(void)SENTINEL_CALL(clonep, 0, 0, SIGCHLD, 0, 0);
 }
 
 ATF_TC(clone);
@@ -1317,7 +1470,7 @@ do_getcontext(void)
 {
 	ucontext_t uc;
 
-	(void)getcontext(&uc);
+	(void)SENTINEL_CALL(getcontext, &uc, 0, 0, 0, 0);
 }
 STUB_TC(getcontext, "Unwind from every instruction of getcontext(2)")
 
@@ -1331,7 +1484,7 @@ do_swapcontext(void)
 	 * Saves the context, then resumes it: swapcontext() returns 0
 	 * once.  (ucp hides the aliasing from the compiler.)
 	 */
-	(void)swapcontext(&uc, ucp);
+	(void)SENTINEL_CALL(swapcontext, &uc, ucp, 0, 0, 0);
 }
 STUB_TC(swapcontext, "Unwind from every instruction of swapcontext(3)")
 
@@ -1340,7 +1493,7 @@ do_ptrace(void)
 {
 
 	/* Fails with EINVAL: the path through __cerror. */
-	(void)ptrace(PT_ATTACH, getpid(), NULL, 0);
+	(void)SENTINEL_CALL(ptrace, PT_ATTACH, getpid(), 0, 0, 0);
 }
 STUB_TC(ptrace, "Unwind from every instruction of ptrace(2) and __cerror")
 
@@ -1349,9 +1502,9 @@ do_brk(void)
 {
 	void *cur;
 
-	cur = sbrk(0);
+	cur = (void *)SENTINEL_CALL(sbrk, 0, 0, 0, 0, 0);
 	if (cur != (void *)-1)
-		(void)brk(cur);
+		(void)SENTINEL_CALL(brk, cur, 0, 0, 0, 0);
 }
 STUB_TC(brk, "Unwind from every instruction of sbrk(2) and brk(2)")
 
@@ -1359,10 +1512,10 @@ static void
 do_syscall(void)
 {
 
-	(void)syscall(SYS_getpid);
-	(void)__syscall(SYS_getpid);
+	(void)SENTINEL_CALL(syscall, SYS_getpid, 0, 0, 0, 0);
+	(void)SENTINEL_CALL(__syscall, SYS_getpid, 0, 0, 0, 0);
 	/* Fails with EINVAL. */
-	(void)shmat(-1, NULL, 0);
+	(void)SENTINEL_CALL(shmat, -1, 0, 0, 0, 0);
 }
 STUB_TC(syscall, "Unwind from every instruction of syscall(2), "
     "__syscall(2) and shmat(2)")
