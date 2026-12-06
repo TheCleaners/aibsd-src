@@ -30,6 +30,16 @@ GENERIC_SRCS+= \
 	multc3.c
 .endif
 
+# The 80-bit extended format's (mulxc3, divxc3) where long double is
+# another: their types as older compiler-rt releases had them, which keeps
+# libm's exports (xf_long_double.h).
+.if ${MACHINE_CPU} != "i386" && ${MACHINE_CPU} != "x86_64" && \
+    ${MACHINE_CPU} != "m68k"
+.for src in ${GENERIC_SRCS:M*xc3.c}
+COPTS.${src}+=	-include ${COMPILER_RT_DIR}/xf_long_double.h
+.endfor
+.endif
+
 .for src in ${GENERIC_SRCS}
 .  if exists(${COMPILER_RT_CPU_DIR}/${src:R}.S) || \
       exists(${COMPILER_RT_ARCH_DIR}/${src:R}.S)

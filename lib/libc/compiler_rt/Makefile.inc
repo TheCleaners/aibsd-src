@@ -369,6 +369,16 @@ COPTS.${src}+=	-Wno-missing-prototypes -Wno-old-style-definition \
 COPTS.fp_mode.c+=	-fvisibility=hidden
 .endif
 
+# The 80-bit extended format's builtins (*xf*) where long double is
+# another: their types as older compiler-rt releases had them, which keeps
+# libc's exports (xf_long_double.h).
+.if ${LIBC_MACHINE_CPU} != "i386" && ${LIBC_MACHINE_CPU} != "x86_64" && \
+    ${LIBC_MACHINE_CPU} != "m68k"
+.for src in ${GENERIC_SRCS:M*xf*}
+COPTS.${src}+=	-include ${COMPILER_RT_DIR}/xf_long_double.h
+.endfor
+.endif
+
 .for src in ${GENERIC_SRCS}
 .  if exists(${COMPILER_RT_CPU_DIR}/${src:R}.S) || \
       exists(${COMPILER_RT_ARCH_DIR}/${src:R}.S)
