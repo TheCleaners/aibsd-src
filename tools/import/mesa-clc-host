@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""mesa-clc-host -- build Mesa's mesa_clc and vtn_bindgen2 for the
+importing host, which a Mesa import runs (import.conf: -Dmesa-clc=system)
+to compile iris's OpenCL C helper shaders; their outputs are kept.
+
+    mesa-clc-host [-j N] [--llvm-config PATH] MESA_DIST WORKDIR
+
+MESA_DIST is the pristine Mesa tree (xsrc external/mit/mesa/dist),
+WORKDIR an empty or earlier work directory.  Builds, under WORKDIR:
+
+  1. KhronosGroup's SPIRV-LLVM-Translator, from its llvm_release_<N>0
+     branch for the host LLVM's major version N, against the
+     SPIRV-Headers commit the translator names (spirv-headers-tag.conf),
+     static, without its tests;
+  2. mesa_clc and vtn_bindgen2 from MESA_DIST with no drivers, linked
+     against that translator, the host LLVM and clang, and the host's
+     SPIRV-Tools (pkg-config; Mesa wants 2024.1 or later).
+
+and prints the directory to put first on PATH for `vendor meson -c'.
+Needs git, cmake, ninja, meson, pkg-config, the host LLVM and clang
+development files (libclang-cpp or the clang libraries) and
+SPIRV-Tools.  The host LLVM's version need not be the target's: the
+tools' output is SPIR-V, turned into C++ that builds NIR at run time.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+TRANSLATOR = 'https://github.com/KhronosGroup/SPIRV-LLVM-Translator.git'
+HEADERS = 'https://github.com/KhronosGroup/SPIRV-Headers.git'
+
+
+def run(argv, **kw):
+    print('+', ' '.join(argv), file=sys.stderr)
+    subprocess.run(argv, check=True, **kw)
+
+
+def output(argv):
+    return subprocess.run(argv, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def fetch(url, ref, dest):
+    """A shallow checkout of ref (a branch or a commit) at dest."""
+    if not os.path.isdir(os.path.join(dest, '.git')):
+        run(['git', 'init', '-q', dest])
+    run(['git', '-C', dest, 'fetch', '-q', '--depth', '1', url, ref])
+    run(['git', '-C', dest, 'checkout', '-q', '--force', 'FETCH_HEAD'])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('-j', type=int, default=os.cpu_count())
+    ap.add_argument('--llvm-config', default=shutil.which('llvm-config'))
+    ap.add_argument('dist')
+    ap.add_argument('workdir')
+    a = ap.parse_args()
+    if a.llvm_config is None:
+        sys.exit('mesa-clc-host: no llvm-config (use --llvm-config)')
+    dist = os.path.abspath(a.dist)
+    work = os.path.abspath(a.workdir)
+    os.makedirs(work, exist_ok=True)
+    prefix = os.path.join(work, 'prefix')
+
+    major = output([a.llvm_config, '--version']).split('.')[0]
+    cmakedir = output([a.llvm_config, '--cmakedir'])
+
+    tsrc = os.path.join(work, 'translator')
+    fetch(TRANSLATOR, 'llvm_release_%s0' % major, tsrc)
+    with open(os.path.join(tsrc, 'spirv-headers-tag.conf')) as f:
+        tag = f.read().strip()
+    hsrc = os.path.join(work, 'spirv-headers')
+    fetch(HEADERS, tag, hsrc)
+    tbuild = os.path.join(work, 'translator-build')
+    run(['cmake', '-S', tsrc, '-B', tbuild, '-G', 'Ninja',
+         '-DCMAKE_BUILD_TYPE=Release', '-DLLVM_DIR=' + cmakedir,
+         '-DLLVM_SPIRV_INCLUDE_TESTS=OFF', '-DBUILD_SHARED_LIBS=OFF',
+         '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
+         '-DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=' + hsrc,
+         '-DCMAKE_INSTALL_PREFIX=' + prefix])
+    run(['ninja', '-C', tbuild, '-j', str(a.j), 'install'])
+
+    native = os.path.join(work, 'native.ini')
+    with open(native, 'w') as f:
+        f.write("[binaries]\nllvm-config = '%s'\n" % a.llvm_config)
+    mbuild = os.path.join(work, 'mesa-build')
+    env = dict(os.environ)
+    pc = os.path.join(prefix, 'lib', 'pkgconfig')
+    env['PKG_CONFIG_PATH'] = pc + (':' + env['PKG_CONFIG_PATH']
+                                   if env.get('PKG_CONFIG_PATH') else '')
+    if not os.path.isfile(os.path.join(mbuild, 'build.ninja')):
+        run(['meson', 'setup', '--native-file', native, mbuild, dist,
+             '--prefix=' + prefix, '-Dbuildtype=release',
+             '-Dmesa-clc=enabled', '-Dinstall-mesa-clc=true',
+             '-Dgallium-drivers=', '-Dvulkan-drivers=', '-Dplatforms=',
+             '-Dglx=disabled', '-Degl=disabled', '-Dgbm=disabled',
+             '-Dopengl=false', '-Dgles1=disabled', '-Dgles2=disabled',
+             '-Dllvm=enabled', '-Dshared-llvm=enabled',
+             '-Dbuild-tests=false', '-Dvalgrind=disabled',
+             '-Dlibunwind=disabled'], env=env)
+    run(['ninja', '-C', mbuild, '-j', str(a.j),
+         'src/compiler/clc/mesa_clc', 'src/compiler/spirv/vtn_bindgen2'],
+        env=env)
+    bindir = os.path.join(work, 'bin')
+    os.makedirs(bindir, exist_ok=True)
+    for p in ('src/compiler/clc/mesa_clc',
+              'src/compiler/spirv/vtn_bindgen2'):
+        shutil.copy2(os.path.join(mbuild, p), bindir)
+    print(bindir)
+
+
+if __name__ == '__main__':
+    main()

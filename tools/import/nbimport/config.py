@@ -19,11 +19,91 @@
                                   count as permissive
     allowlist  = "file"           files allowed despite a non-permissive
                                   license, relative to the project
+
+    [cmake.<name>]                a CMake configuration the build files
+                                  are generated from (vendor cmake -c)
+    source   = "llvm"             the CMake project, under dist
+    args     = ["-D...", ...]     cmake arguments (no paths of the
+                                  configuring machine)
+    targets  = ["clang", ...]     what to build and read
+    output   = "host"             where the generated files go, under
+                                  the project; its Makefile.inc is
+                                  hand-written and kept
+    top      = true               output is from the top of the tree:
+                                  an import under sys/ (for kernels)
+                                  whose userland libraries build
+                                  elsewhere (compiler-rt's sanitizers,
+                                  in external/bsd/compiler_rt)
+    host     = true               host tools (vendor cmake -H)
+    follow   = {NAME = "CHECK"}   as vendor cmake -F
+    value    = {NAME = "EXPR"}    as vendor cmake -V
+    external = ["z"]              as vendor cmake -x
+    includes = {NAME = "HEADER"}  as vendor cmake -I
+    toolchain = "netbsd.cmake"    a CMake toolchain file in tools/import,
+                                  for a NetBSD target; it
+                                  reads the target from the environment
+                                  (NETBSD_TOOLDIR, NETBSD_SYSROOT,
+                                  NETBSD_TRIPLE, NETBSD_ARCH), which
+                                  vendor cmake -c requires
+    monorepo = {llvm = "external/apache2/llvm/dist/llvm"}
+                                  upstream directories beside the
+                                  dist's that another import holds,
+                                  from the top of the tree; vendor
+                                  links them with the dist's own in
+                                  the build directory and configures
+                                  there
+    native   = ["llvm-tblgen"]    programs the target build runs on the
+                                  building host, from build.sh's tools
+                                  (TOOLDIR/bin/nb<name>): vendor links
+                                  them as LLVM_NATIVE_TOOL_DIR, and the
+                                  Makefiles run ${IMPORT_TOOL.<name>},
+                                  which the Makefile.inc sets
+    install  = true               what upstream installs, as it
+                                  installs it: vendor runs its install
+                                  (into BUILDDIR/.install), and the
+                                  import is the libraries and programs
+                                  installed, with what they link, each
+                                  installed where upstream puts it
+                                  under CMAKE_INSTALL_PREFIX, and the
+                                  other installed files (headers, CMake
+                                  packages, scripts) as one files
+                                  target per install component
+    switch   = "MKLLVM"           the MK switch that builds the whole
+                                  output (its top Makefile's SUBDIR)
+    parts    = {MKLLVMRT = {without = ["tools/clang"]}}
+                                  when the switch is off, another
+                                  builds a part: what is not defined
+                                  under those CMake directories; what
+                                  the part needs must be in it
+    fragment = "x86_64.mk"        write the one target's sources and
+    prefix   = "BUILTINS"         flags as PREFIX_ variables to this
+                                  file in output (bsdmk.fragment), for
+                                  a library that compiles them into
+                                  itself, in place of Makefiles
+
+    [meson.<name>]                a meson configuration for a NetBSD
+                                  target (vendor meson -c), from the
+                                  environment as for netbsd.cmake
+    source   = "."                the meson project, under dist
+    args     = ["-D...", ...]     meson options (no paths of the
+                                  configuring machine)
+    targets  = ["GL", ...]        meson targets to build and read
+    output   = "external/..."     where the generated files go, under
+                                  the project; with top, from the top
+                                  of the NetBSD source tree (for an
+                                  xsrc project, the tree vendor runs
+                                  from); Makefile.inc hand-written
+    top      = true
+    compiler = "gcc"              the cross compiler meson tests its
+                                  flags against: gcc (build.sh's
+                                  default) or clang
+    external = ["z"]              as vendor meson -x
 """
 
 import os
 import re
 import tomllib
+from dataclasses import dataclass, field
 
 DEFAULT_PERMISSIVE = ['MIT', 'X11', 'ISC', 'Zlib', r'BSD-[0-9A-Za-z.-]+',
                       '0BSD', r'CC0-1\.0']
@@ -31,6 +111,170 @@ DEFAULT_PERMISSIVE = ['MIT', 'X11', 'ISC', 'Zlib', r'BSD-[0-9A-Za-z.-]+',
 
 class ConfigError(Exception):
     pass
+
+
+@dataclass
+class CMakeConfig:
+    name: str
+    source: str
+    args: list
+    targets: list
+    output: str
+    host: bool = False
+    follow: dict = field(default_factory=dict)
+    value: dict = field(default_factory=dict)
+    external: list = field(default_factory=list)
+    includes: dict = field(default_factory=dict)
+    toolchain: str = ''
+    monorepo: dict = field(default_factory=dict)
+    fragment: str = ''
+    prefix: str = ''
+    top: bool = False
+    native: list = field(default_factory=list)
+    install: bool = False
+    switch: str = ''
+    parts: dict = field(default_factory=dict)
+
+
+_CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
+               'value', 'external', 'includes', 'toolchain', 'monorepo',
+               'fragment', 'prefix', 'top', 'native', 'install',
+               'switch', 'parts'}
+
+
+def _cmake_configs(conf, where):
+    out = {}
+    for name, c in conf.get('cmake', {}).items():
+        bad = set(c) - _CMAKE_KEYS
+        missing = {'source', 'args', 'targets', 'output'} - set(c)
+        if bad or missing:
+            raise ConfigError('%s: [cmake.%s]: %s' % (
+                where, name, 'unknown ' + ' '.join(sorted(bad)) if bad
+                else 'no ' + ' '.join(sorted(missing))))
+        if c.get('host') and c.get('toolchain'):
+            raise ConfigError('%s: [cmake.%s]: host tools take no '
+                              'toolchain file' % (where, name))
+        for k in ('source', 'output', 'toolchain'):
+            v = c.get(k, '')
+            if os.path.isabs(v) or '..' in v.split('/'):
+                raise ConfigError('%s: [cmake.%s]: bad %s %s'
+                                  % (where, name, k, v))
+        for k, v in c.get('monorepo', {}).items():
+            if (os.path.isabs(v) or '..' in v.split('/')
+                    or '/' in k or k in ('', '.', '..')):
+                raise ConfigError('%s: [cmake.%s]: bad monorepo %s = %s'
+                                  % (where, name, k, v))
+        for n in c.get('native', []):
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', n):
+                raise ConfigError('%s: [cmake.%s]: bad native %s'
+                                  % (where, name, n))
+        if c.get('native') and not c.get('toolchain'):
+            raise ConfigError('%s: [cmake.%s]: native tools are for a '
+                              'NetBSD target' % (where, name))
+        if c.get('install') and (c.get('host') or c.get('fragment')):
+            raise ConfigError('%s: [cmake.%s]: install is for target '
+                              'Makefiles' % (where, name))
+        for k in [c.get('switch', '')] + list(c.get('parts', {})):
+            if k and not re.fullmatch(r'MK[A-Z0-9_]+', k):
+                raise ConfigError('%s: [cmake.%s]: bad switch %s'
+                                  % (where, name, k))
+        if c.get('parts') and not c.get('switch'):
+            raise ConfigError('%s: [cmake.%s]: parts need a switch'
+                              % (where, name))
+        for k, v in c.get('parts', {}).items():
+            if set(v) != {'without'} or not v['without'] or any(
+                    os.path.isabs(d) or '..' in d.split('/')
+                    for d in v['without']):
+                raise ConfigError('%s: [cmake.%s]: part %s: without = '
+                                  '[CMake directories]' % (where, name, k))
+        if bool(c.get('fragment')) != bool(c.get('prefix')):
+            raise ConfigError('%s: [cmake.%s]: fragment and prefix go '
+                              'together' % (where, name))
+        if c.get('fragment'):
+            f = c['fragment']
+            if '/' in f or not f.endswith('.mk') or c.get('host') \
+                    or len(c['targets']) != 1:
+                raise ConfigError('%s: [cmake.%s]: a fragment is one '
+                                  'target\'s, a NetBSD target\'s, in a '
+                                  'file NAME.mk' % (where, name))
+            if not re.fullmatch(r'[A-Z][A-Z0-9_]*', c['prefix']):
+                raise ConfigError('%s: [cmake.%s]: bad prefix %s'
+                                  % (where, name, c['prefix']))
+        for a in c['args']:
+            # The install prefix is a path on the target, the
+            # configuration's own; others are the configuring machine's.
+            if ('=/' in a and not a.startswith('-DCMAKE_INSTALL_PREFIX=/'))\
+                    or a.startswith('/') or '/home/' in a:
+                raise ConfigError('%s: [cmake.%s]: argument %s holds a path '
+                                  'of the configuring machine'
+                                  % (where, name, a))
+        out[name] = CMakeConfig(name, c['source'], list(c['args']),
+                                list(c['targets']), c['output'],
+                                bool(c.get('host', False)),
+                                dict(c.get('follow', {})),
+                                dict(c.get('value', {})),
+                                list(c.get('external', [])),
+                                dict(c.get('includes', {})),
+                                c.get('toolchain', ''),
+                                dict(c.get('monorepo', {})),
+                                c.get('fragment', ''), c.get('prefix', ''),
+                                bool(c.get('top', False)),
+                                list(c.get('native', [])),
+                                bool(c.get('install', False)),
+                                c.get('switch', ''),
+                                {k: list(v['without']) for k, v in
+                                 c.get('parts', {}).items()})
+    return out
+
+
+@dataclass
+class MesonConfig:
+    name: str
+    source: str
+    args: list
+    targets: list
+    output: str
+    top: bool = False
+    compiler: str = 'gcc'
+    external: list = field(default_factory=list)
+
+
+_MESON_KEYS = {'source', 'args', 'targets', 'output', 'top', 'compiler',
+               'external'}
+
+
+def _meson_configs(conf, where):
+    out = {}
+    for name, c in conf.get('meson', {}).items():
+        bad = set(c) - _MESON_KEYS
+        missing = {'source', 'args', 'targets', 'output'} - set(c)
+        if bad or missing:
+            raise ConfigError('%s: [meson.%s]: %s' % (
+                where, name, 'unknown ' + ' '.join(sorted(bad)) if bad
+                else 'no ' + ' '.join(sorted(missing))))
+        for k in ('source', 'output'):
+            v = c[k]
+            if os.path.isabs(v) or '..' in v.split('/'):
+                raise ConfigError('%s: [meson.%s]: bad %s %s'
+                                  % (where, name, k, v))
+        if c.get('compiler', 'gcc') not in ('gcc', 'clang'):
+            raise ConfigError('%s: [meson.%s]: compiler is gcc or clang'
+                              % (where, name))
+        for a in c['args']:
+            # meson's directory options are paths on the target, its
+            # own (libdir) and a project's (Mesa's dri-drivers-path).
+            if not a.startswith('-D') or '/home/' in a or (
+                    '=/' in a and not re.match(
+                        r'-D(prefix|[a-z_-]*(dir|-path))=/', a)):
+                raise ConfigError('%s: [meson.%s]: argument %s is not an '
+                                  'option or holds a path of the '
+                                  'configuring machine' % (where, name, a))
+        out[name] = MesonConfig(name, c['source'], list(c['args']),
+                                list(c['targets']), c['output'],
+                                bool(c.get('top', False)),
+                                c.get('compiler', 'gcc'),
+                                list(c.get('external', [])))
+    return out
 
 
 class Project:
@@ -68,10 +312,16 @@ class Project:
                     for up, _ in self.paths):
                 raise ConfigError('%s: exclude %s is under no [paths] entry'
                                   % (self.conf_path, e))
+            if any(e.rstrip('/') == up.rstrip('/') for up, _ in self.paths):
+                raise ConfigError('%s: exclude %s is a whole [paths] entry: '
+                                  'remove the entry instead'
+                                  % (self.conf_path, e))
         lic = conf.get('license', {})
         self.permissive = lic.get('permissive', DEFAULT_PERMISSIVE)
         allow = lic.get('allowlist')
         self.allowlist = os.path.join(self.dir, allow) if allow else None
+        self.cmake = _cmake_configs(conf, self.conf_path)
+        self.meson = _meson_configs(conf, self.conf_path)
 
     @property
     def dist_dir(self):

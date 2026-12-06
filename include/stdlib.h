@@ -286,11 +286,19 @@ int	 getsubopt(char **, char * const *, char **);
  * Implementation-defined extensions
  */
 #if defined(_NETBSD_SOURCE)
-#if defined(__PCC__) && !defined(__GNUC__)
-#define alloca(size) __builtin_alloca(size)
-#else
-void	*alloca(size_t);
-#endif /* __GNUC__ */
+/*
+ * alloca must be the compiler's: a function cannot allocate in its
+ * caller's frame.  GCC and clang take the bare name as the built-in only
+ * in their GNU language modes, so name it in strict ones (-std=c11) too,
+ * unless the program defined alloca itself first.  It is spelt as GNU
+ * code without <alloca.h> spells its own (autoconf's AC_FUNC_ALLOCA,
+ * gnulib), so such a definition after this one is identical, not a
+ * redefinition.  The declaration stays, for code that removes the macro.
+ */
+void	*(alloca)(size_t);
+#if (defined(__PCC__) || defined(__GNUC__)) && !defined(alloca)
+#define alloca __builtin_alloca
+#endif
 
 uint32_t arc4random(void);
 void	 arc4random_stir(void);

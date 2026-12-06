@@ -178,16 +178,16 @@ SUBDIR+=	../external/gpl3/${EXTERNAL_BINUTILS_SUBDIR}/lib	# libbfd depends on li
 .endif
 
 .if (${MKLIBCXX} != "no")
-SUBDIR+=	../external/bsd/libc++
+# The LLVM 23 runtimes are generated for x86_64 so far; i386 (the
+# 32-bit compat libraries) needs 64-bit atomics its userland lacks.
+.if !defined(MLIBDIR)
+SUBDIR+=	../external/apache2/llvm/runtimes
+.endif
 .endif
 
 .if (${MKGCC} != "no" && ${MKCXX} != "no" && ${MKLIBSTDCXX} != "no")
 SUBDIR+=	../external/gpl3/${EXTERNAL_GCC_SUBDIR}/lib/libstdc++-v3
 SUBDIR+=	../external/gpl3/${EXTERNAL_GCC_SUBDIR}/lib/libsupc++
-.endif
-
-.if (${MKLLVMRT} != "no" && (!defined(MLIBDIR) || ${MKCOMPATX11} != "no"))
-SUBDIR+=	../external/apache2/llvm/include
 .endif
 
 SUBDIR+=	../external/mit/libcbor/lib
@@ -206,10 +206,6 @@ SUBDIR+= ../external/gpl3/${EXTERNAL_GCC_SUBDIR}/lib/lib${sanitizer}
 .endif
 .endfor
 .endif
-.endif
-
-.if (${MKLLVMRT} != "no" && (!defined(MLIBDIR) || ${MKCOMPATX11} != "no"))
-SUBDIR+=	../external/apache2/llvm/librt
 .endif
 
 SUBDIR+=	../external/bsd/libarchive/lib	# depends on libxz, zstd

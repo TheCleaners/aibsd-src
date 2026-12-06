@@ -40,13 +40,52 @@ def _ninja(builddir, *args):
     return r.stdout if r.returncode == 0 else ''
 
 
+def resolve(p, builddir):
+    """P with the monorepo links (BUILDDIR/.monorepo, vendor's upstream
+    layout from symbolic links) resolved: what comes through them is
+    upstream source, not the build's."""
+    if p.startswith(os.path.join(builddir, '.monorepo') + '/'):
+        return os.path.realpath(p)
+    return p
+
+
 def _mark(p, builddir, srcroot):
     """An absolute path as @S/ or @B/, else unchanged."""
+    p = resolve(p, builddir)
     if p.startswith(builddir + '/'):
         return '@B/' + os.path.relpath(p, builddir)
     if p.startswith(srcroot + '/'):
         return '@S/' + os.path.relpath(p, srcroot)
     return p
+
+
+class ImportGen(ReadError):
+    """REL is made by a CMake or Python script, which build.sh cannot
+    run, so its output is made at import time and kept."""
+
+    def __init__(self, rel, command):
+        super().__init__('%s: made by %s' % (rel, command))
+        self.rel, self.command = rel, command
+
+
+def _cmake_script(run):
+    """The interpreter, if the command RUN is a script build.sh cannot
+    run: a CMake script (cmake -P) or a Python one (clang's
+    bundle_resources.py); its output is made at import time and kept."""
+    name = os.path.basename(run[0])
+    if name == 'cmake' and '-P' in run:
+        return 'cmake'
+    if re.fullmatch(r'python(3(\.[0-9]+)?)?', name):
+        return 'python3'
+    return None
+
+
+def _made_at_import(builddir, rel):
+    cmd = _ninja(builddir, '-t', 'commands', '-s', rel).strip()
+    if not cmd or '\n' in cmd:
+        return False
+    return any(_cmake_script(shlex.split(c)) for c in cmd.split(' && ')
+               if c.strip())
 
 
 def _rule(builddir, srcroot, rel, tools):
@@ -68,6 +107,18 @@ def _rule(builddir, srcroot, rel, tools):
             raise ReadError('%s: command does more than one thing: %s'
                              % (rel, cmd))
     tool = tools.get(os.path.normpath(os.path.join(cwd, run[0])))
+    interp = _cmake_script(run) if tool is None else None
+    if interp:
+        def mark(a):
+            for root, m in ((builddir, '@B'), (srcroot, '@S')):
+                a = a.replace(root + '/', m + '/').replace(root, m)
+            return a
+        # The interpreter by its name: its path is the configuring
+        # machine's.
+        words = [interp] + [mark(a) for a in run[1:]]
+        if cwd != builddir:
+            words = ['cd', mark(cwd), '&&'] + words
+        raise ImportGen(rel, ' '.join(words))
     if tool is None:
         raise ReadError('%s: made by %s, not a program of the build'
                          % (rel, run[0]))
@@ -223,7 +274,8 @@ class _Copies:
                         self.reads = {}
                     self.reads.setdefault(cur, set())   # perhaps none
             elif cur is not None and line.strip():
-                f = os.path.normpath(os.path.join(builddir, line.strip()))
+                f = resolve(os.path.normpath(
+                    os.path.join(builddir, line.strip())), builddir)
                 if f.startswith(builddir + '/'):
                     self.reads.setdefault(cur, set()).add(
                         os.path.relpath(f, builddir))
@@ -266,7 +318,9 @@ class _Copies:
             src = [i for i in inputs if os.path.isabs(i)
                    and i.startswith(self.srcroot + '/')]
             res = ('built', None)
-            if len(src) == 1 and os.path.isfile(path) and \
+            if _made_at_import(self.builddir, rel):
+                res = ('configured', None)
+            elif len(src) == 1 and os.path.isfile(path) and \
                     _same(path, src[0]):
                 res = ('copy', src[0])
         self.cache[path] = res
@@ -293,6 +347,7 @@ def _includes(paths, copies, kept, built, target, warn):
     b, s = copies.builddir, copies.srcroot
     for p, system in paths:
         opt = '-isystem' if system else '-I'
+        p = resolve(os.path.normpath(p), b)
         if p.startswith(s + '/') or p == s:
             out.append(opt + os.path.relpath(p, s))
             continue
@@ -401,7 +456,15 @@ def rules_of(t, builddir, srcroot, tools, rules):
     returns the tools they run."""
     need, todo, more = [], list(t.built), set()
     while todo:
-        r = rule_for(builddir, srcroot, todo.pop(), tools, rules)
+        rel = todo.pop()
+        try:
+            r = rule_for(builddir, srcroot, rel, tools, rules)
+        except ImportGen as g:
+            # Kept, as configured files are; the command is recorded.
+            t.built.remove(rel)
+            t.kept = sorted(set(t.kept) | {rel})
+            t.importgen[rel] = g.command
+            continue
         if r not in need:
             need.append(r)
             more.add(r.tool)

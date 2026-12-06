@@ -29,12 +29,23 @@ What meson adds:
 
 A shared library's -fPIC is dropped (BSD make compiles the shared
 objects PIC itself).  Meson's both_libraries gives one
-library, static and shared, as cmake.py merges a pair.  Generated
-sources (compiled files made by a command) are not handled yet: Mesa
-needs them (G1).
+library, static and shared, as cmake.py merges a pair.
+
+Generated sources (files a custom target makes that a target compiles,
+or lists for order, as headers) made at import time are kept and
+compiled from the kept directory (@K/), as cmake.py keeps configured
+sources; one made by a program of the build is not handled yet.
+
+A cross build's sysroot (the compiler's --sysroot) is the destdir:
+its /usr/include, which pkg-config adds for dependencies, is the
+compiler's default and dropped; other directories in it become @D/<dir>
+(${DESTDIR}/<dir> in the Makefiles); a shared library in it linked by
+path is a system library (-l<name>); a library directory in it other
+than /usr/lib is searched (-L) and set as a run-time path.
 """
 
 import json
+import re
 import os
 import shlex
 import sys
@@ -48,7 +59,12 @@ from .ninjagraph import (DROP, PIC, ReadError, _Copies, _check_paths,
 MesonError = ReadError
 
 LANGS = {'c': 'C', 'cpp': 'CXX'}
-KINDS = ('shared library', 'static library', 'executable')
+# Generated files a target compiles; any other it lists (headers,
+# tables) only so that they are made first.
+COMPILED = ('.c', '.cc', '.cpp', '.cxx', '.C', '.S', '.s')
+# Where the sysroot's libraries are found without -L or a run-time path.
+SYSLIBDIRS = ('lib', 'usr/lib')
+KINDS = ('shared library', 'shared module', 'static library', 'executable')
 
 
 def _intro(builddir):
@@ -64,6 +80,24 @@ def _intro(builddir):
 def _command(builddir, rel):
     cmd = _ninja(builddir, '-t', 'commands', '-s', rel).strip()
     return cmd.splitlines()[-1] if cmd else ''
+
+
+def _sysroot(intro):
+    """The compilers' --sysroot (one for the whole build), or None."""
+    roots = set()
+    for j in intro:
+        for ts in j['target_sources']:
+            for a in ts.get('compiler', []):
+                if a.startswith('--sysroot='):
+                    roots.add(os.path.realpath(a[len('--sysroot='):]))
+    if len(roots) > 1:
+        raise MesonError('compilers with different sysroots: %s'
+                         % ' '.join(sorted(roots)))
+    return roots.pop() if roots else None
+
+
+def _under(p, root):
+    return root is not None and (p == root or p.startswith(root + '/'))
 
 
 def _sources_of_objects(builddir, objs):
@@ -98,6 +132,7 @@ def read(builddir, srcroot, warn=None, targets=None):
     builddir = os.path.realpath(builddir)
     srcroot = os.path.realpath(srcroot)
     intro = _intro(builddir)
+    sysroot = _sysroot(intro)
     byfile = {}
     for j in intro:
         for f in j['filename']:
@@ -117,7 +152,11 @@ def read(builddir, srcroot, warn=None, targets=None):
             # meson wraps a command that captures its output or sets
             # its environment: `meson --internal exe ... -- argv'.
             wrapped = '--internal' in argv[:3] and '--' in argv
+            capture = None
             if wrapped:
+                pre = argv[:argv.index('--')]
+                if '--capture' in pre:
+                    capture = pre[pre.index('--capture') + 1]
                 argv = argv[argv.index('--') + 1:]
             prog = argv[0] if argv else ''
             if os.path.realpath(os.path.join(builddir, prog)) in tools:
@@ -128,12 +167,29 @@ def read(builddir, srcroot, warn=None, targets=None):
                 continue
             copies.importtime.add(os.path.realpath(f))
             # The interpreter by name: its path is the importing host's.
-            importgen[rel] = ' '.join(
-                [os.path.basename(prog)] + [
-                    _mark(os.path.normpath(os.path.join(builddir, a)),
-                          builddir, srcroot)
-                    if '/' in a and not a.startswith('-') else a
-                    for a in argv[1:]])
+            def path(a):
+                p = os.path.normpath(os.path.join(builddir, a))
+                if _under(p, sysroot) and not _under(p, builddir) and \
+                        not _under(p, srcroot):
+                    return '@D/' + os.path.relpath(p, sysroot)
+                return _mark(p, builddir, srcroot)
+
+            def word(a):
+                # A path, alone or joined to an option (--defines=PATH;
+                # not -DNAME=a/b, which names no file).
+                opt, eq, val = a.partition('=')
+                if a.startswith('-') and eq and '/' in val:
+                    if os.path.exists(os.path.join(builddir, val)):
+                        return opt + '=' + path(val)
+                    return a
+                if '/' in a and not a.startswith('-'):
+                    return path(a)
+                return a
+            words = [os.path.basename(prog)] + [word(a) for a in argv[1:]]
+            if capture is not None:
+                words += ['>', _mark(os.path.normpath(
+                    os.path.join(builddir, capture)), builddir, srcroot)]
+            importgen[rel] = ' '.join(words)
 
     def linkargs(j):
         for ts in j['target_sources']:
@@ -150,28 +206,38 @@ def read(builddir, srcroot, warn=None, targets=None):
                 out.append(byfile[f])
         return out
 
+    # By meson's target id: names can repeat (Mesa's glcpp is a
+    # library and a program).
     if targets is not None:
-        names = {j['name']: j for j in intro}
-        want, todo = set(), list(targets)
-        while todo:
-            n = todo.pop()
-            if n not in names:
+        ids = {j['id']: j for j in intro}
+        named = {}
+        for j in intro:
+            if j['type'] in KINDS:
+                named.setdefault(j['name'], []).append(j['id'])
+        want, todo = set(), []
+        for n in targets:
+            if n not in named:
                 raise MesonError('no meson target %s' % n)
-            if n not in want:
-                want.add(n)
-                todo += [d['name'] for d in deps(names[n])]
+            if len(named[n]) > 1:
+                raise MesonError('meson target %s is ambiguous' % n)
+            todo += named[n]
+        while todo:
+            i = todo.pop()
+            if i not in want:
+                want.add(i)
+                todo += [d['id'] for d in deps(ids[i])]
     else:
-        want = {j['name'] for j in intro}
+        want = {j['id'] for j in intro}
 
     out, halves = {}, []
     for j in intro:
-        if j['name'] not in want or j['type'] not in KINDS:
+        if j['id'] not in want or j['type'] not in KINDS:
             continue
         if _static_half(j, builddir, byfile):
             halves.append(j)
             continue
         key, t = _target(j, builddir, srcroot, copies, warn, byfile,
-                         linkargs(j), importgen)
+                         linkargs(j), importgen, sysroot)
         if key in out:
             raise MesonError('%s: two targets make %s' % (j['name'], key))
         out[key] = t
@@ -189,11 +255,79 @@ def read(builddir, srcroot, warn=None, targets=None):
     rules = {}
     for t in out.values():
         for tool in rules_of(t, builddir, srcroot, tools, rules):
-            if tool not in want:
+            if not any(j['id'] in want for j in intro
+                       if j['type'] == 'executable' and j['name'] == tool):
                 raise MesonError('%s: a file it reads is made by %s; read '
                                  'that target too' % (t.name, tool))
-    _check_paths(out, builddir, srcroot)
+    for t in _install_files(builddir, srcroot):
+        if t.name in out:
+            raise MesonError('%s: a target of that name' % t.name)
+        out[t.name] = t
+    _check_paths(out, builddir, srcroot, *([sysroot] if sysroot else []))
     return out
+
+
+# What meson installs besides targets, read; the rest it may install
+# is refused until an import needs it.
+_FILE_SECTIONS = ('configure', 'data', 'headers')
+_OTHER_SECTIONS = ('install_subdirs', 'symlinks', 'custom', 'emptydir')
+
+
+def _install_files(builddir, srcroot):
+    """'files' targets (install-<tag>) for what the configuration
+    installs besides its targets, whichever targets are read: headers,
+    configured files and data, at paths under the
+    install prefix.  A source file is installed from the source tree
+    (@S/); a file meson's configure writes (a pkg-config file) is kept
+    (@K/); one the build makes is refused."""
+    info = os.path.join(builddir, 'meson-info')
+    try:
+        with open(os.path.join(info, 'intro-install_plan.json')) as f:
+            plan = json.load(f)
+        with open(os.path.join(info, 'intro-buildoptions.json')) as f:
+            opts = {o['name']: o['value'] for o in json.load(f)}
+    except FileNotFoundError:
+        return []
+    for sec in _OTHER_SECTIONS:
+        if plan.get(sec):
+            raise MesonError('installs %s (%s): not read'
+                             % (sec, next(iter(plan[sec]))))
+    prefix = opts['prefix']
+    out = {}
+    for sec in _FILE_SECTIONS:
+        for src, e in sorted(plan.get(sec, {}).items()):
+            dest = e['destination']
+            m = re.fullmatch(r'\{(\w+)\}/(.*)', dest)
+            if not m or not isinstance(opts.get(m.group(1)), str):
+                raise MesonError('%s: install destination %s' % (src, dest))
+            d = opts[m.group(1)]
+            d = os.path.normpath(os.path.join(prefix, d, m.group(2)))
+            rel = os.path.relpath(d, prefix)
+            if rel.startswith('..'):
+                raise MesonError('%s: installed at %s, outside the prefix '
+                                 '%s' % (src, d, prefix))
+            tag = e.get('tag') or 'files'
+            t = out.get(tag)
+            if t is None:
+                t = out[tag] = Target('files', 'install-' + tag)
+                t.upstream_targets = []
+            src = os.path.realpath(src)
+            if _under(src, srcroot):
+                t.files.append((rel, '@S/' + os.path.relpath(src, srcroot)))
+            elif _under(src, builddir):
+                b = os.path.relpath(src, builddir)
+                if _ninja(builddir, '-t', 'query', b):
+                    raise MesonError('%s: installs %s, which the build '
+                                     'makes' % (t.name, b))
+                t.files.append((rel, '@K/' + b))
+                t.kept.append(b)
+            else:
+                raise MesonError('%s: installs %s, in neither tree'
+                                 % (t.name, src))
+    for t in out.values():
+        t.files.sort()
+        t.kept.sort()
+    return [out[k] for k in sorted(out)]
 
 
 def _static_half(j, builddir, byfile):
@@ -216,8 +350,27 @@ def _static_half(j, builddir, byfile):
     return True
 
 
+def _marked(p, what, builddir, srcroot, copies, kept, built, target):
+    """A file of the trees named in a flag: a source path, @O/ made
+    by the build, @K/ kept."""
+    if p.startswith(builddir + '/'):
+        rel = os.path.relpath(p, builddir)
+        kind, src = copies.origin(p)
+        if kind == 'copy':
+            return os.path.relpath(src, srcroot)
+        if kind == 'built':
+            built.add(rel)
+            return '@O/' + rel
+        kept.add(rel)
+        return '@K/' + rel
+    if p.startswith(srcroot + '/'):
+        return os.path.relpath(p, srcroot)
+    raise MesonError('%s: %s names %s, outside the trees'
+                     % (target, what, p))
+
+
 def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
-           shared):
+           shared, sysroot=None):
     """A source's compile parameters, paths marked."""
     out, i = [], 0
     while i < len(params):
@@ -237,6 +390,13 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
             if not p and i + 1 < len(params):
                 p, n = params[i + 1], 2
             p = os.path.realpath(os.path.join(builddir, p))
+            if _under(p, sysroot) and not _under(p, builddir) and \
+                    not _under(p, srcroot):
+                d = os.path.relpath(p, sysroot)
+                if d != 'usr/include':
+                    out.append(opt + '@D/' + d)
+                i += n
+                continue
             if not (p == builddir or p.startswith(builddir + '/') or
                     p.startswith(srcroot + '/') or p == srcroot):
                 raise MesonError('%s: include directory %s is outside the '
@@ -247,30 +407,28 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
             continue
         if a == '-include' and i + 1 < len(params):
             p = os.path.realpath(os.path.join(builddir, params[i + 1]))
-            if p.startswith(builddir + '/'):
-                rel = os.path.relpath(p, builddir)
-                kind, src = copies.origin(p)
-                if kind == 'copy':
-                    out.append('-include' + os.path.relpath(src, srcroot))
-                elif kind == 'built':
-                    built.add(rel)
-                    out.append('-include@O/' + rel)
-                else:
-                    kept.add(rel)
-                    out.append('-include@K/' + rel)
-            elif p.startswith(srcroot + '/'):
-                out.append('-include' + os.path.relpath(p, srcroot))
-            else:
-                raise MesonError('%s: -include %s is outside the trees'
-                                 % (target, p))
+            out.append('-include' + _marked(p, '-include', builddir,
+                                            srcroot, copies, kept, built,
+                                            target))
             i += 2
+            continue
+        m = re.fullmatch(r'(-D\w+=)"(/[^"]*)"', a)
+        if m and (_under(m[2], builddir) or _under(m[2], srcroot)):
+            # A file named in a macro (libglvnd's MAPI_ABI_HEADER).
+            p = os.path.realpath(m[2])
+            f = _marked(p, a, builddir, srcroot, copies, kept, built,
+                        target)
+            out.append('%s"%s"' % (m[1], f if f.startswith('@')
+                                    else '@S/' + f))
+            i += 1
             continue
         out.append(a)
         i += 1
     return out
 
 
-def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
+def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
+            sysroot=None):
     art = j['filename'][0]
     rel = os.path.relpath(art, builddir)
     owner = rel                        # its objects are in <rel>.p/
@@ -285,12 +443,8 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
                              % (j['name'], ts['language']))
         lang = LANGS[ts['language']]
         langs.add(lang)
-        if ts.get('generated_sources'):
-            raise MesonError('%s: generated sources (%s) are not handled '
-                             'yet' % (j['name'],
-                                      ts['generated_sources'][0]))
         fl = _flags(ts['parameters'], builddir, srcroot, copies, kept,
-                    built, owner, warn, shared)
+                    built, owner, warn, shared, sysroot)
         for p in ts['sources']:
             p = os.path.realpath(p)
             if not p.startswith(srcroot + '/'):
@@ -300,10 +454,23 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
             src = Source(r, os.path.basename(r))
             src.owner = j['name']
             srcs[p] = (src, lang, fl)
+        for p in ts.get('generated_sources', []):
+            p = os.path.realpath(os.path.join(builddir, p))
+            r = os.path.relpath(p, builddir)
+            if p not in copies.importtime:
+                raise MesonError('%s: generated source %s is made by a '
+                                 'program of the build; not handled yet'
+                                 % (j['name'], r))
+            kept.add(r)
+            if os.path.splitext(p)[1] not in COMPILED:
+                continue            # listed for order: kept, not compiled
+            src = Source('@K/' + r, os.path.basename(r))
+            src.owner = j['name']
+            srcs[p] = (src, lang, fl)
     # Link order: ninja's link edge, each object's source from its
     # compile edge.
     objs = link_objects(builddir, rel)
-    if not objs:
+    if not objs and '-Wl,--whole-archive' not in largs:
         raise MesonError('%s: no objects in the link of %s'
                          % (j['name'], rel))
     of = _sources_of_objects(builddir, objs)
@@ -325,21 +492,45 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
         key, t = j['name'], Target('prog', os.path.basename(art))
     else:
         ln = _libname(art)
+        m = re.fullmatch(r'([^/]+)\.so', os.path.basename(art))
+        if not ln and m and j['type'] in ('shared library',
+                                           'shared module'):
+            # Named without lib (name_prefix : ''): a module programs
+            # load by name, not one they link (libgbm's dri_gbm.so).
+            ln = (m.group(1), 'so', [])
+            module = True
+        else:
+            module = False
         if not ln:
             raise MesonError('%s: library name %s' % (j['name'], art))
-        key, t = 'lib' + ln[0], Target('lib', ln[0])
+        key, t = ('' if module else 'lib') + ln[0], Target('lib', ln[0])
+        t.module = module
         if ln[1] == 'so':
             t.shared = True
-            set_version(t, ln[2], '%s (%s)' % (j['name'], rel))
+            if ln[2]:
+                set_version(t, ln[2], '%s (%s)' % (j['name'], rel))
+            else:
+                # Upstream gives it none, its release in its name
+                # instead (Mesa's libgallium-26.3.1.so, which only
+                # Mesa's own libraries link): NetBSD's starts at 0.0.
+                set_version(t, ['0', '0'], j['name'])
+                t.unversioned = True
         else:
             t.static = True
     add_sources(t, order, lf)
     t.kept = sorted(kept)
     t.built = sorted(built)
     t.importgen = {f: c for f, c in importgen.items() if f in kept}
-    t.linklang = 'CXX' if 'CXX' in langs else 'C'
+    # The language meson links in: C++ for a library of C sources
+    # with C++ in its archives (Mesa's libgallium).
+    linker = [ts['linker'] for ts in j['target_sources'] if 'linker' in ts]
+    if linker:
+        t.linklang = ('CXX' if os.path.basename(linker[0][0]).endswith('++')
+                      else 'C')
+    else:
+        t.linklang = 'CXX' if 'CXX' in langs else 'C'
     t.upstream_targets = [j['name']]
-    _link(t, j, largs, builddir, srcroot, byfile)
+    _link(t, j, largs, builddir, srcroot, byfile, sysroot)
     link_only(t)
     return key, t
 
@@ -348,15 +539,69 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen):
 _LINKDROP = ('-shared', '-Wl,--start-group', '-Wl,--end-group')
 
 
-def _link(t, j, largs, builddir, srcroot, byfile):
-    libs, kinds, syslibs, ldflags = [], {}, [], []
+def _sysroot_arg(a, sysroot):
+    """A link argument naming a directory in the sysroot, made the
+    destdir's (-L, -rpath-link) or the installed system's (-rpath):
+    [flags], [] to drop it (a directory searched anyway), or None for
+    any other argument."""
+    if sysroot is None:
+        return None
+    for opt in ('-L', '-Wl,-rpath-link,', '-Wl,-rpath,'):
+        if a.startswith(opt):
+            p = os.path.realpath(a[len(opt):])
+            if not _under(p, sysroot):
+                return None
+            d = os.path.relpath(p, sysroot)
+            if opt == '-Wl,-rpath,':
+                return [opt + '/' + d]
+            if d in SYSLIBDIRS:
+                return []
+            if opt == '-L':
+                # What it finds there is found there at run time too.
+                return [opt + '@D/' + d, '-Wl,-rpath,/' + d]
+            return [opt + '@D/' + d]
+    return None
+
+
+_LINKFILEOPTS = ('-Wl,--version-script', '-Wl,--dynamic-list')
+
+
+def _linkfile(j, opt, f, builddir, srcroot):
+    """opt (ending in ',' or '=') with its file f, a file of the sources
+    (as @S/...); a file anywhere else is refused, not dropped."""
+    p = os.path.normpath(os.path.join(builddir, f))
+    if not _under(p, srcroot):
+        raise MesonError('%s: %s names %s, not a file of the sources'
+                         % (j['name'], opt.rstrip(',='), f))
+    return opt + '@S/' + os.path.relpath(p, srcroot)
+
+
+def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
+    libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
+    inwhole, fileopt = False, None
     for a in largs:
+        # The file of a link option given as two arguments
+        # (-Wl,--version-script <file>), before anything else reads it.
+        if fileopt:
+            ldflags.append(_linkfile(j, fileopt + ',', a, builddir,
+                                     srcroot))
+            fileopt = None
+            continue
+        # Archives linked whole (meson's link_whole): libGL is only
+        # these.
+        if a in ('-Wl,--whole-archive', '-Wl,--no-whole-archive'):
+            inwhole = a == '-Wl,--whole-archive'
+            continue
         if a in _LINKDROP or a in PIC or a.startswith('-fuse-ld='):
             continue
         if a.startswith('-Wl,-soname,'):
             continue                    # bsd.lib.mk sets it
         if a.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')) and (
                 '$ORIGIN' in a or builddir in a):
+            continue
+        sa = _sysroot_arg(a, sysroot)
+        if sa is not None:
+            ldflags += sa
             continue
         if a.startswith('-l'):
             syslibs.append(a[2:])
@@ -367,17 +612,45 @@ def _link(t, j, largs, builddir, srcroot, byfile):
             if not ln:
                 raise MesonError('%s: links %s' % (j['name'], a))
             libs.append(ln[0])
+            if inwhole:
+                if ln[1] != 'a':
+                    raise MesonError('%s: links %s whole' % (j['name'], a))
+                whole.append(ln[0])
             if kinds.setdefault(ln[0], ln[1]) != ln[1]:
                 raise MesonError('%s: links lib%s both static and shared'
                                  % (j['name'], ln[0]))
+            continue
+        if not a.startswith('-') and _under(f, sysroot):
+            ln = _libname(f)
+            if not ln or ln[1] != 'so':
+                raise MesonError('%s: links %s from the sysroot (only '
+                                 'shared libraries are handled)'
+                                 % (j['name'], a))
+            d = os.path.dirname(os.path.relpath(f, sysroot))
+            if d not in SYSLIBDIRS:
+                ldflags += ['-L@D/' + d, '-Wl,-rpath,/' + d]
+            syslibs.append(ln[0])
+            continue
+        # A file of the sources the link reads (libglvnd's symbol
+        # versions), in the option or after it.
+        if a in _LINKFILEOPTS:
+            fileopt = a
+            continue
+        m = re.match(r'(-Wl,--(?:version-script|dynamic-list)[,=])(.*)$', a)
+        if m:
+            ldflags.append(_linkfile(j, m.group(1), m.group(2), builddir,
+                                     srcroot))
             continue
         if builddir in a or srcroot in a:
             raise MesonError('%s: link argument %s names the trees'
                              % (j['name'], a))
         ldflags.append(a)
+    if fileopt:
+        raise MesonError('%s: %s without its file' % (j['name'], fileopt))
 
     def squeeze(xs):
         return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
     t.libs, t.libkinds = squeeze(libs), kinds
+    t.whole = list(dict.fromkeys(whole))
     t.syslibs = list(dict.fromkeys(syslibs))
     t.ldflags = list(dict.fromkeys(ldflags))

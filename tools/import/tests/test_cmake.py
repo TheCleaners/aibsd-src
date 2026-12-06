@@ -51,6 +51,16 @@ set_source_files_properties(a/one.c PROPERTIES COMPILE_OPTIONS -DONE_ONLY)
 
 add_subdirectory(sub)
 
+# A library whose static form carries another's objects, and whose
+# shared form names it through a linker script (libc++ and libc++abi).
+add_library(eabi OBJECT e/abi.c)
+target_compile_definitions(eabi PRIVATE EABI)
+set_target_properties(eabi PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(e_static STATIC e/e.c $<TARGET_OBJECTS:eabi>)
+add_library(e_shared SHARED e/e.c)
+set_target_properties(e_static e_shared PROPERTIES OUTPUT_NAME e)
+set_target_properties(e_shared PROPERTIES VERSION 2.0 SOVERSION 2)
+
 add_executable(prog main.cc)
 target_link_libraries(prog a_static m)
 
@@ -68,6 +78,18 @@ add_library(c STATIC c/c.c)
 target_include_directories(c PRIVATE ${CMAKE_BINARY_DIR}/inc)
 target_include_directories(c SYSTEM PRIVATE sys)
 add_dependencies(c ctab)
+# Files for installing, as clang's resource headers: a copy of a source
+# file and a copy of a built one.
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/res/pub.h
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${CMAKE_SOURCE_DIR}/pub/pub.h ${CMAKE_BINARY_DIR}/res/pub.h
+  DEPENDS ${CMAKE_SOURCE_DIR}/pub/pub.h)
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/res/ctab.h
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${CMAKE_BINARY_DIR}/inc/ctab.h ${CMAKE_BINARY_DIR}/res/ctab.h
+  DEPENDS ${CMAKE_BINARY_DIR}/inc/ctab.h)
+add_library(res INTERFACE ${CMAKE_BINARY_DIR}/res/pub.h
+  ${CMAKE_BINARY_DIR}/res/ctab.h)
 ''',
     'proj/c/c.c': '#include "ctab.h"\n#include <sysh.h>\n'
                   'const char *c(void) { return TABLE; }\n',
@@ -95,6 +117,8 @@ int main(int argc, char **argv) {
     'proj/a/two.c': '#include "table.h"\n'
                     'const char *two(void) { return TABLE; }\n',
     'proj/b/two.c': 'int two_b(void) { return 2; }\n',
+    'proj/e/e.c': 'int e(void) { return 5; }\n',
+    'proj/e/abi.c': 'int eabi(void) { return 6; }\n',
     'proj/main.cc': 'extern "C" int one(void);\n'
                     'int main() { return one() - 2; }\n',
 }
@@ -127,6 +151,9 @@ class CMakeTest(unittest.TestCase):
                         os.path.join(cls.src, 'proj'), '-B', cls.build,
                         '-DCMAKE_BUILD_TYPE=Release'], **run)
         subprocess.run(['ninja', '-C', cls.build], **run)
+        # What libc++'s build makes of its link name.
+        os.unlink(os.path.join(cls.build, 'libe.so'))
+        write(os.path.join(cls.build, 'libe.so'), 'INPUT(libe.so.2 -leabi)\n')
         cls.ts = cmake.read(cls.build, cls.src)
 
     @classmethod
@@ -134,7 +161,20 @@ class CMakeTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'prog'])
+        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'libe', 'prog'])
+
+    def test_static_carries_another(self):
+        e = self.ts['libe']
+        self.assertTrue(e.static and e.shared)
+        only = [s.path for s in e.sources if s.static_only]
+        self.assertEqual(only, ['proj/e/abi.c'])
+        self.assertEqual(e.ldscript, ['-leabi'])
+        mk = bsdmk.makefile(e, 'test', self.src)
+        self.assertIn('SRCS+=\t\te.c\n', mk)
+        self.assertIn('STATICSRCS+=\tabi.c\n', mk)
+        self.assertNotIn('SRCS+=\t\tabi.c', mk)
+        self.assertIn('SHLIB_LDSCRIPT_INPUTS=\t-leabi\n', mk)
+        self.assertIn('-DEABI', mk)
 
     def test_static_shared_merged(self):
         a = self.ts['liba']
@@ -241,9 +281,27 @@ class CMakeTest(unittest.TestCase):
                       bsdmk.makefile(self.ts['prog'], 'test', self.src,
                                      host=True))
 
+    def test_files_target(self):
+        self.assertNotIn('res', self.ts)        # only when asked for
+        ts = cmake.read(self.build, self.src, targets=['res'])
+        t = ts['res']
+        self.assertEqual(t.kind, 'files')
+        self.assertEqual(t.files, [('res/ctab.h', '@B/inc/ctab.h'),
+                                   ('res/pub.h', '@S/proj/pub/pub.h')])
+        self.assertEqual(t.built, ['inc/ctab.h'])
+        self.assertEqual([r.tool for r in t.rules], ['gen2'])
+        self.assertIn('gen2', ts)
+        text = bsdmk.makefile(t, 'test', self.src, host=True)
+        self.assertIn('install-files: .PHONY realall', text)
+        self.assertIn('\tmkdir -p ${IMPORT_FILES_PREFIX}/res', text)
+        self.assertIn('${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/proj/pub/'
+                      '${f} ${IMPORT_FILES_PREFIX}/res/${f}', text)
+        self.assertIn('${IMPORT_INSTALL_FILE} ${.OBJDIR}/inc/${f} '
+                      '${IMPORT_FILES_PREFIX}/res/${f}', text)
+
     def test_subdirs(self):
         self.assertEqual(bsdmk.subdirs(self.ts),
-                         'SUBDIR=\tlibd gen .WAIT liba .WAIT gen2 prog .WAIT libc')
+                         'SUBDIR=\tlibd libe gen .WAIT liba .WAIT gen2 prog .WAIT libc')
 
 
 class EmitterTest(unittest.TestCase):
@@ -277,6 +335,36 @@ class EmitterTest(unittest.TestCase):
         self.assertEqual(list(order), ['.c'])
         self.assertLess(order['.c'].index('b/x86_64'), order['.c'].index('b'))
 
+    def test_fragment(self):
+        self.tree('b/floatdidf.c', 'b/absvdi2.c', 'b/x86_64/floatdidf.c',
+                  'b/x86_64/floatundidf.S')
+        t = self.lib('b/absvdi2.c', 'b/x86_64/floatdidf.c')
+        t.sources.append(Source('b/x86_64/floatundidf.S', 'floatundidf.S',
+                                lang='ASM', group='ASM'))
+        t.sources[0].flags = ['-DONE', '-O1']
+        t.langflags = {'C': ['-DHIDE', '-Iinc', '-O3'],
+                       'ASM': ['-DHIDE']}
+        text = bsdmk.fragment(t, 'gen', self.tmp, 'BI')
+        self.assertIn('BI_PATH.S=\t${BI_SRCDIR}/b/x86_64\n', text)
+        self.assertIn('BI_PATH.c=\t${BI_SRCDIR}/b/x86_64 ${BI_SRCDIR}/b\n',
+                      text)
+        self.assertIn('BI_SRCS+=\tabsvdi2.c\nBI_SRCS+=\tfloatdidf.c\n'
+                      'BI_SRCS+=\tfloatundidf.S\n', text)
+        self.assertIn('BI_C_CPPFLAGS=\t-DHIDE -I${BI_SRCDIR}/inc\n'
+                      'BI_C_COPTS=\t-O3\n', text)
+        self.assertIn('BI_SET.floatundidf.S=\tASM\n', text)
+        self.assertIn('BI_CPPFLAGS.absvdi2.c=\t-DONE\n'
+                      'BI_COPTS.absvdi2.c=\t-O1\n', text)
+        self.assertNotIn('.include', text)
+
+    def test_fragment_sources_only(self):
+        self.tree('b/a.c')
+        t = self.lib('b/a.c')
+        t.built = ['gen.h']
+        t.rules = [Rule(['gen.h'], 'gen', '', [])]
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.fragment(t, 'gen', self.tmp, 'BI')
+
     def test_earlier_suffix_refused(self):
         self.tree('d/foo.S', 'd/foo.c')
         t = self.lib('d/foo.c')
@@ -299,6 +387,22 @@ class EmitterTest(unittest.TestCase):
         with self.assertRaises(bsdmk.EmitError):
             bsdmk.subdirs({'liba': a, 'libb': b})
 
+    def test_external_lib(self):
+        a = Target('lib', 'a')
+        p = Target('prog', 'p')
+        p.libs = ['a', 'z']
+        with self.assertRaises(bsdmk.EmitError):
+            bsdmk.subdirs({'liba': a, 'p': p})
+        self.assertEqual(bsdmk.subdirs({'liba': a, 'p': p}, {'z'}),
+                         'SUBDIR=\t%s .WAIT %s' % (bsdmk.dirname(a),
+                                                   bsdmk.dirname(p)))
+        p.linklang = 'C'
+        text = bsdmk.makefile(p, 'test', self.tmp, host=True,
+                              external={'z'})
+        self.assertIn('LDADD+=\t\t${IMPORT_LIB.z}\n', text)
+        self.assertIn('DPADD+=\t\t${IMPORT_LIB.z}\n', text)
+        self.assertIn('/liba.a\n', text)
+
     def test_stem_clash(self):
         t = self.lib('a/f.c')
         t.sources.append(Source('b/f.S', 'f.S', lang='ASM', group='ASM'))
@@ -308,6 +412,46 @@ class EmitterTest(unittest.TestCase):
         t.sources.append(Source('b/f.s', 'f.s', lang='ASM', group='ASM'))
         with self.assertRaises(bsdmk.EmitError):
             bsdmk.rename(t)
+
+    def test_ninja_and_shell_escapes(self):
+        # As CMake writes a run path for Ninja: $ doubled, \$ quoted.
+        f = '-Wl,-rpath,"\\$$ORIGIN/../lib:/b/lib:"'
+        t, = cmake._tokens(f)
+        self.assertEqual(t, '-Wl,-rpath,$ORIGIN/../lib:/b/lib:')
+        self.assertEqual(cmake._rpath(t, '/b'), '-Wl,-rpath,$ORIGIN/../lib')
+        self.assertIsNone(cmake._rpath('-Wl,-rpath,/b/lib', '/b'))
+        self.assertEqual(bsdmk._quote(cmake._rpath(t, '/b')),
+                         "'-Wl,-rpath,$$ORIGIN/../lib'")
+
+    def test_cxx_program(self):
+        t = Target('prog', 'p')
+        s = Source('p.cpp', 'p.cpp'); s.lang = s.group = 'CXX'
+        t.sources, t.linklang = [s], 'CXX'
+        self.assertIn('PROG_CXX=\tp\n', bsdmk.makefile(t, 'test', self.tmp))
+        self.assertIn('HOSTPROG=\tp\n',
+                      bsdmk.makefile(t, 'test', self.tmp, host=True))
+
+    def test_whole_archive(self):
+        t = self.lib('a.c')
+        t.shared, t.static = True, False
+        t.libs, t.libkinds, t.whole = ['P', 'Q', 'P'], {'P': 'a', 'Q': 'a'}, ['P']
+        mk = bsdmk.makefile(t, 'test', self.tmp)
+        self.assertEqual(mk.count('libP.a'), 2)     # LDADD and DPADD once
+        self.assertIn('LDADD+=\t\t-Wl,--whole-archive '
+                      '${.OBJDIR}/../libP/libP.a -Wl,--no-whole-archive\n', mk)
+        self.assertIn('LDADD+=\t\t${.OBJDIR}/../libQ/libQ.a\n', mk)
+
+    def test_wrapper_name_from_more_of_the_path(self):
+        # clang-cpp: three FrontendActions.cpp, two of them in a
+        # directory named Frontend.
+        t = self.lib('lib/Frontend/Rewrite/FA.cpp')
+        for p in ('lib/Frontend/FA.cpp',
+                  'lib/StaticAnalyzer/Frontend/FA.cpp'):
+            t.sources.append(Source(p, 'FA.cpp', lang='CXX', group='CXX'))
+        bsdmk.rename(t)
+        self.assertEqual([s.name for s in t.sources],
+                         ['FA.cpp', 'Frontend_FA.cpp',
+                          'StaticAnalyzer_Frontend_FA.cpp'])
 
     def test_rule_with_two_outputs(self):
         t = self.lib()
@@ -380,3 +524,158 @@ class LinkOrderTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InstallScriptTest(unittest.TestCase):
+    """Files upstream installs beside a files target's copies."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.src = os.path.join(self.tmp, 'src')
+        self.b = os.path.join(self.tmp, 'b')
+        os.makedirs(os.path.join(self.b, 'inc', 'v1'))
+        os.makedirs(os.path.join(self.src, 'lib', 'include'))
+        with open(os.path.join(self.b, 'inc', 'v1', 'site'), 'w') as f:
+            f.write('configured\n')
+        line = ('  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/'
+                'include/v1" TYPE FILE PERMISSIONS OWNER_READ FILES '
+                '"%s")\n')
+        with open(os.path.join(self.b, 'cmake_install.cmake'), 'w') as f:
+            f.write('if(CMAKE_INSTALL_COMPONENT STREQUAL "hdrs" OR '
+                    'NOT CMAKE_INSTALL_COMPONENT)\n')
+            f.write(line % os.path.join(self.src, 'lib/include/a'))
+            f.write(line % os.path.join(self.src, 'lib/include/b'))
+            f.write(line % os.path.join(self.b, 'inc/v1/site'))
+            f.write('endif()\n')
+            f.write('if(CMAKE_INSTALL_COMPONENT STREQUAL "other")\n')
+            f.write(line % os.path.join(self.src, 'lib/include/z'))
+            f.write('endif()\n')
+
+    def test_install_files(self):
+        f = cmake.install_files(self.b)
+        self.assertEqual(sorted(f), ['hdrs', 'other'])
+        self.assertEqual(f['hdrs']['include/v1/site'],
+                         os.path.join(self.b, 'inc/v1/site'))
+
+    def test_configured_files_join(self):
+        t = Target('files', 'gen')
+        t.files = [('include/v1/a', '@S/lib/include/a'),
+                   ('include/v1/b', '@S/lib/include/b')]
+        real = cmake._ninja
+        cmake._ninja = lambda *a: ''
+        try:
+            cmake._installed_with(t, self.b, self.src)
+        finally:
+            cmake._ninja = real
+        self.assertIn(('include/v1/site', '@K/inc/v1/site'), t.files)
+        self.assertEqual(t.kept, ['inc/v1/site'])
+        self.assertNotIn('include/v1/z', [d for d, _ in t.files])
+
+
+    def test_multiline_files(self):
+        # A long FILES list goes on, one file a line, to a line of
+        # its own with the closing parenthesis.
+        with open(os.path.join(self.b, 'cmake_install.cmake'), 'a') as f:
+            f.write('if(CMAKE_INSTALL_COMPONENT STREQUAL "long")\n')
+            f.write('  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/'
+                    'include/l" TYPE FILE FILES\n')
+            for n in ('a', 'b'):
+                f.write('    "%s"\n' % os.path.join(self.src,
+                                                    'lib/include', n))
+            f.write('    )\n')
+            f.write('endif()\n')
+        f = cmake.install_files(self.b)
+        self.assertEqual(sorted(f['long']), ['include/l/a', 'include/l/b'])
+
+    def test_installed_where_upstream_installs(self):
+        # The build copies a and b into include/v2, upstream installs
+        # them from their sources into include/v1; c, which upstream
+        # does not install, goes.
+        t = Target('files', 'gen')
+        t.files = [('include/v2/a', '@S/lib/include/a'),
+                   ('include/v2/b', '@S/lib/include/b'),
+                   ('include/v2/c', '@S/lib/include/c')]
+        real = cmake._ninja
+        cmake._ninja = lambda *a: ''
+        try:
+            cmake._installed_with(t, self.b, self.src)
+        finally:
+            cmake._ninja = real
+        self.assertEqual(sorted(d for d, _ in t.files),
+                         ['include/v1/a', 'include/v1/b', 'include/v1/site'])
+        self.assertIn(('include/v1/a', '@S/lib/include/a'), t.files)
+
+
+class RuntimeImportTest(unittest.TestCase):
+    """What compiler-rt's runtimes need: tree paths in link flags,
+    unversioned shared libraries, the monorepo links, output from the
+    top of the tree."""
+
+    def test_tree_flag(self):
+        b, s = '/b', '/s'
+        self.assertEqual(cmake._tree_flag(
+            '-Wl,--version-script,/b/lib/asan/a.vers', b, s),
+            '-Wl,--version-script,@K/lib/asan/a.vers')
+        self.assertEqual(cmake._tree_flag(
+            '-Wl,--dynamic-list=/s/x/list', b, s),
+            '-Wl,--dynamic-list=@S/x/list')
+        self.assertIsNone(cmake._tree_flag('-L/b/lib', b, s))
+
+    def test_tree_flag_nested_source(self):
+        # A source root inside the build tree is the source root.
+        self.assertEqual(cmake._tree_flag(
+            '-Wl,--version-script,/b/.m/v', '/b', '/b/.m'),
+            '-Wl,--version-script,@S/v')
+
+    def test_resolve(self):
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, 'src', 'lib'))
+            os.makedirs(os.path.join(d, 'b', '.monorepo'))
+            os.symlink(os.path.join(d, 'src'),
+                       os.path.join(d, 'b', '.monorepo', 'rt'))
+            b = os.path.join(d, 'b')
+            self.assertEqual(
+                cmake.resolve(os.path.join(b, '.monorepo/rt/lib'), b),
+                os.path.realpath(os.path.join(d, 'src', 'lib')))
+            self.assertEqual(cmake.resolve(os.path.join(b, 'x.o'), b),
+                             os.path.join(b, 'x.o'))
+        finally:
+            shutil.rmtree(d)
+
+    def test_unversioned(self):
+        t = Target('lib', 'clang_rt.asan-x86_64')
+        t.shared, t.unversioned = True, True
+        t.shlib_major, t.shlib_minor = '0', '0'
+        t.dirsuffix = '-shared'
+        self.assertEqual(bsdmk.dirname(t), 'libclang_rt.asan-x86_64-shared')
+        v = bsdmk.shlib_version(t, 'vendor')
+        self.assertIn('0.0 (upstream gives it no version)', v)
+        self.assertIn('major=0', v)
+
+
+    def test_subdirs_same_name(self):
+        a = Target('lib', 'rt')
+        a.static = True
+        b = Target('lib', 'rt')
+        b.shared, b.dirsuffix = True, '-shared'
+        c = Target('lib', 'user')
+        c.libs = ['rt']
+        self.assertEqual(bsdmk.subdirs({'librt': a, 'librt-shared': b,
+                                        'libuser': c}),
+                         'SUBDIR=\tlibrt librt-shared .WAIT libuser')
+
+
+class TopOutputTest(unittest.TestCase):
+
+    def test_top_parsed(self):
+        from nbimport import config
+        c = config._cmake_configs({'cmake': {'x': {
+            'source': 's', 'args': [], 'targets': ['t'],
+            'output': 'external/bsd/x', 'top': True}}}, 'import.conf')
+        self.assertTrue(c['x'].top)
+        c = config._cmake_configs({'cmake': {'x': {
+            'source': 's', 'args': [], 'targets': ['t'],
+            'output': 'o'}}}, 'import.conf')
+        self.assertFalse(c['x'].top)

@@ -18,18 +18,20 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/ELFTypes.h"
+#include "llvm/ObjectYAML/BBAddrMapYAML.h"
 #include "llvm/ObjectYAML/DWARFYAML.h"
 #include "llvm/ObjectYAML/YAML.h"
 #include "llvm/Support/YAMLTraits.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace llvm {
 namespace ELFYAML {
 
-StringRef dropUniqueSuffix(StringRef S);
-std::string appendUniqueSuffix(StringRef Name, const Twine& Msg);
+LLVM_ABI StringRef dropUniqueSuffix(StringRef S);
+LLVM_ABI std::string appendUniqueSuffix(StringRef Name, const Twine &Msg);
 
 // These types are invariant across 32/64-bit ELF, so for simplicity just
 // directly give them their exact sizes. We don't need to worry about
@@ -115,17 +117,18 @@ struct FileHeader {
   ELF_ELFOSABI OSABI;
   llvm::yaml::Hex8 ABIVersion;
   ELF_ET Type;
-  Optional<ELF_EM> Machine;
-  ELF_EF Flags;
+  std::optional<ELF_EM> Machine;
+  std::optional<ELF_EF> Flags;
   llvm::yaml::Hex64 Entry;
+  std::optional<StringRef> SectionHeaderStringTable;
 
-  Optional<llvm::yaml::Hex64> EPhOff;
-  Optional<llvm::yaml::Hex16> EPhEntSize;
-  Optional<llvm::yaml::Hex16> EPhNum;
-  Optional<llvm::yaml::Hex16> EShEntSize;
-  Optional<llvm::yaml::Hex64> EShOff;
-  Optional<llvm::yaml::Hex16> EShNum;
-  Optional<llvm::yaml::Hex16> EShStrNdx;
+  std::optional<llvm::yaml::Hex64> EPhOff;
+  std::optional<llvm::yaml::Hex16> EPhEntSize;
+  std::optional<llvm::yaml::Hex16> EPhNum;
+  std::optional<llvm::yaml::Hex16> EShEntSize;
+  std::optional<llvm::yaml::Hex64> EShOff;
+  std::optional<llvm::yaml::Hex16> EShNum;
+  std::optional<llvm::yaml::Hex16> EShStrNdx;
 };
 
 struct SectionHeader {
@@ -135,14 +138,14 @@ struct SectionHeader {
 struct Symbol {
   StringRef Name;
   ELF_STT Type;
-  Optional<StringRef> Section;
-  Optional<ELF_SHN> Index;
+  std::optional<StringRef> Section;
+  std::optional<ELF_SHN> Index;
   ELF_STB Binding;
-  Optional<llvm::yaml::Hex64> Value;
-  Optional<llvm::yaml::Hex64> Size;
-  Optional<uint8_t> Other;
+  std::optional<llvm::yaml::Hex64> Value;
+  std::optional<llvm::yaml::Hex64> Size;
+  std::optional<uint8_t> Other;
 
-  Optional<uint32_t> StName;
+  std::optional<uint32_t> StName;
 };
 
 struct SectionOrType {
@@ -152,17 +155,6 @@ struct SectionOrType {
 struct DynamicEntry {
   ELF_DYNTAG Tag;
   llvm::yaml::Hex64 Val;
-};
-
-struct BBAddrMapEntry {
-  struct BBEntry {
-    llvm::yaml::Hex64 AddressOffset;
-    llvm::yaml::Hex64 Size;
-    llvm::yaml::Hex64 Metadata;
-  };
-  llvm::yaml::Hex64 Address;
-  Optional<uint64_t> NumBlocks;
-  Optional<std::vector<BBEntry>> BBEntries;
 };
 
 struct StackSizeEntry {
@@ -176,7 +168,7 @@ struct NoteEntry {
   ELF_NT Type;
 };
 
-struct Chunk {
+struct LLVM_ABI Chunk {
   enum class ChunkKind {
     Dynamic,
     Group,
@@ -208,7 +200,7 @@ struct Chunk {
 
   ChunkKind Kind;
   StringRef Name;
-  Optional<llvm::yaml::Hex64> Offset;
+  std::optional<llvm::yaml::Hex64> Offset;
 
   // Usually chunks are not created implicitly, but rather loaded from YAML.
   // This flag is used to signal whether this is the case or not.
@@ -220,14 +212,14 @@ struct Chunk {
 
 struct Section : public Chunk {
   ELF_SHT Type;
-  Optional<ELF_SHF> Flags;
-  Optional<llvm::yaml::Hex64> Address;
-  Optional<StringRef> Link;
+  std::optional<ELF_SHF> Flags;
+  std::optional<llvm::yaml::Hex64> Address;
+  std::optional<StringRef> Link;
   llvm::yaml::Hex64 AddressAlign;
-  Optional<llvm::yaml::Hex64> EntSize;
+  std::optional<llvm::yaml::Hex64> EntSize;
 
-  Optional<yaml::BinaryRef> Content;
-  Optional<llvm::yaml::Hex64> Size;
+  std::optional<yaml::BinaryRef> Content;
+  std::optional<llvm::yaml::Hex64> Size;
 
   // Holds the original section index.
   unsigned OriginalSecNdx;
@@ -249,35 +241,35 @@ struct Section : public Chunk {
   // useful for creating invalid objects.
 
   // This can be used to override the sh_addralign field.
-  Optional<llvm::yaml::Hex64> ShAddrAlign;
+  std::optional<llvm::yaml::Hex64> ShAddrAlign;
 
   // This can be used to override the offset stored in the sh_name field.
   // It does not affect the name stored in the string table.
-  Optional<llvm::yaml::Hex64> ShName;
+  std::optional<llvm::yaml::Hex64> ShName;
 
   // This can be used to override the sh_offset field. It does not place the
   // section data at the offset specified.
-  Optional<llvm::yaml::Hex64> ShOffset;
+  std::optional<llvm::yaml::Hex64> ShOffset;
 
   // This can be used to override the sh_size field. It does not affect the
   // content written.
-  Optional<llvm::yaml::Hex64> ShSize;
+  std::optional<llvm::yaml::Hex64> ShSize;
 
   // This can be used to override the sh_flags field.
-  Optional<llvm::yaml::Hex64> ShFlags;
+  std::optional<llvm::yaml::Hex64> ShFlags;
 
   // This can be used to override the sh_type field. It is useful when we
   // want to use specific YAML keys for a section of a particular type to
   // describe the content, but still want to have a different final type
   // for the section.
-  Optional<ELF_SHT> ShType;
+  std::optional<ELF_SHT> ShType;
 };
 
 // Fill is a block of data which is placed outside of sections. It is
 // not present in the sections header table, but it might affect the output file
 // size and program headers produced.
 struct Fill : Chunk {
-  Optional<yaml::BinaryRef> Pattern;
+  std::optional<yaml::BinaryRef> Pattern;
   llvm::yaml::Hex64 Size;
 
   Fill() : Chunk(ChunkKind::Fill, /*Implicit=*/false) {}
@@ -293,9 +285,9 @@ struct SectionHeaderTable : Chunk {
     return S->Kind == ChunkKind::SectionHeaderTable;
   }
 
-  Optional<std::vector<SectionHeader>> Sections;
-  Optional<std::vector<SectionHeader>> Excluded;
-  Optional<bool> NoHeaders;
+  std::optional<std::vector<SectionHeader>> Sections;
+  std::optional<std::vector<SectionHeader>> Excluded;
+  std::optional<bool> NoHeaders;
 
   size_t getNumHeaders(size_t SectionsNum) const {
     if (IsImplicit || isDefault())
@@ -311,12 +303,13 @@ struct SectionHeaderTable : Chunk {
 };
 
 struct BBAddrMapSection : Section {
-  Optional<std::vector<BBAddrMapEntry>> Entries;
+  std::optional<std::vector<BBAddrMapYAML::BBAddrMapEntry>> Entries;
+  std::optional<std::vector<BBAddrMapYAML::PGOAnalysisMapEntry>> PGOAnalyses;
 
   BBAddrMapSection() : Section(ChunkKind::BBAddrMap) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -325,12 +318,12 @@ struct BBAddrMapSection : Section {
 };
 
 struct StackSizesSection : Section {
-  Optional<std::vector<StackSizeEntry>> Entries;
+  std::optional<std::vector<StackSizeEntry>> Entries;
 
   StackSizesSection() : Section(ChunkKind::StackSizes) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -343,19 +336,19 @@ struct StackSizesSection : Section {
 };
 
 struct DynamicSection : Section {
-  Optional<std::vector<DynamicEntry>> Entries;
+  std::optional<std::vector<DynamicEntry>> Entries;
 
   DynamicSection() : Section(ChunkKind::Dynamic) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::Dynamic; }
 };
 
 struct RawContentSection : Section {
-  Optional<llvm::yaml::Hex64> Info;
+  std::optional<llvm::yaml::Hex64> Info;
 
   RawContentSection() : Section(ChunkKind::RawContent) {}
 
@@ -364,7 +357,7 @@ struct RawContentSection : Section {
   }
 
   // Is used when a content is read as an array of bytes.
-  Optional<std::vector<uint8_t>> ContentBuf;
+  std::optional<std::vector<uint8_t>> ContentBuf;
 };
 
 struct NoBitsSection : Section {
@@ -374,29 +367,29 @@ struct NoBitsSection : Section {
 };
 
 struct NoteSection : Section {
-  Optional<std::vector<ELFYAML::NoteEntry>> Notes;
+  std::optional<std::vector<ELFYAML::NoteEntry>> Notes;
 
   NoteSection() : Section(ChunkKind::Note) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Notes", Notes.hasValue()}};
+    return {{"Notes", Notes.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::Note; }
 };
 
 struct HashSection : Section {
-  Optional<std::vector<uint32_t>> Bucket;
-  Optional<std::vector<uint32_t>> Chain;
+  std::optional<std::vector<uint32_t>> Bucket;
+  std::optional<std::vector<uint32_t>> Chain;
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Bucket", Bucket.hasValue()}, {"Chain", Chain.hasValue()}};
+    return {{"Bucket", Bucket.has_value()}, {"Chain", Chain.has_value()}};
   };
 
   // The following members are used to override section fields.
   // This is useful for creating invalid objects.
-  Optional<llvm::yaml::Hex64> NBucket;
-  Optional<llvm::yaml::Hex64> NChain;
+  std::optional<llvm::yaml::Hex64> NBucket;
+  std::optional<llvm::yaml::Hex64> NChain;
 
   HashSection() : Section(ChunkKind::Hash) {}
 
@@ -407,7 +400,7 @@ struct GnuHashHeader {
   // The number of hash buckets.
   // Not used when dumping the object, but can be used to override
   // the real number of buckets when emiting an object from a YAML document.
-  Optional<llvm::yaml::Hex32> NBuckets;
+  std::optional<llvm::yaml::Hex32> NBuckets;
 
   // Index of the first symbol in the dynamic symbol table
   // included in the hash table.
@@ -417,25 +410,25 @@ struct GnuHashHeader {
   // Not used when dumping the object, but can be used to override the real
   // number of words in the Bloom filter when emiting an object from a YAML
   // document.
-  Optional<llvm::yaml::Hex32> MaskWords;
+  std::optional<llvm::yaml::Hex32> MaskWords;
 
   // A shift constant used by the Bloom filter.
   llvm::yaml::Hex32 Shift2;
 };
 
 struct GnuHashSection : Section {
-  Optional<GnuHashHeader> Header;
-  Optional<std::vector<llvm::yaml::Hex64>> BloomFilter;
-  Optional<std::vector<llvm::yaml::Hex32>> HashBuckets;
-  Optional<std::vector<llvm::yaml::Hex32>> HashValues;
+  std::optional<GnuHashHeader> Header;
+  std::optional<std::vector<llvm::yaml::Hex64>> BloomFilter;
+  std::optional<std::vector<llvm::yaml::Hex32>> HashBuckets;
+  std::optional<std::vector<llvm::yaml::Hex32>> HashValues;
 
   GnuHashSection() : Section(ChunkKind::GnuHash) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Header", Header.hasValue()},
-            {"BloomFilter", BloomFilter.hasValue()},
-            {"HashBuckets", HashBuckets.hasValue()},
-            {"HashValues", HashValues.hasValue()}};
+    return {{"Header", Header.has_value()},
+            {"BloomFilter", BloomFilter.has_value()},
+            {"HashBuckets", HashBuckets.has_value()},
+            {"HashValues", HashValues.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::GnuHash; }
@@ -455,13 +448,13 @@ struct VerneedEntry {
 };
 
 struct VerneedSection : Section {
-  Optional<std::vector<VerneedEntry>> VerneedV;
-  Optional<llvm::yaml::Hex64> Info;
+  std::optional<std::vector<VerneedEntry>> VerneedV;
+  std::optional<llvm::yaml::Hex64> Info;
 
   VerneedSection() : Section(ChunkKind::Verneed) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Dependencies", VerneedV.hasValue()}};
+    return {{"Dependencies", VerneedV.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -470,12 +463,12 @@ struct VerneedSection : Section {
 };
 
 struct AddrsigSection : Section {
-  Optional<std::vector<YAMLFlowString>> Symbols;
+  std::optional<std::vector<YAMLFlowString>> Symbols;
 
   AddrsigSection() : Section(ChunkKind::Addrsig) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Symbols", Symbols.hasValue()}};
+    return {{"Symbols", Symbols.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::Addrsig; }
@@ -487,12 +480,12 @@ struct LinkerOption {
 };
 
 struct LinkerOptionsSection : Section {
-  Optional<std::vector<LinkerOption>> Options;
+  std::optional<std::vector<LinkerOption>> Options;
 
   LinkerOptionsSection() : Section(ChunkKind::LinkerOptions) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Options", Options.hasValue()}};
+    return {{"Options", Options.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -501,12 +494,12 @@ struct LinkerOptionsSection : Section {
 };
 
 struct DependentLibrariesSection : Section {
-  Optional<std::vector<YAMLFlowString>> Libs;
+  std::optional<std::vector<YAMLFlowString>> Libs;
 
   DependentLibrariesSection() : Section(ChunkKind::DependentLibraries) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Libraries", Libs.hasValue()}};
+    return {{"Libraries", Libs.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -515,22 +508,18 @@ struct DependentLibrariesSection : Section {
 };
 
 // Represents the call graph profile section entry.
-struct CallGraphEntry {
-  // The symbol of the source of the edge.
-  StringRef From;
-  // The symbol index of the destination of the edge.
-  StringRef To;
+struct CallGraphEntryWeight {
   // The weight of the edge.
   uint64_t Weight;
 };
 
 struct CallGraphProfileSection : Section {
-  Optional<std::vector<CallGraphEntry>> Entries;
+  std::optional<std::vector<CallGraphEntryWeight>> Entries;
 
   CallGraphProfileSection() : Section(ChunkKind::CallGraphProfile) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -539,33 +528,34 @@ struct CallGraphProfileSection : Section {
 };
 
 struct SymverSection : Section {
-  Optional<std::vector<uint16_t>> Entries;
+  std::optional<std::vector<uint16_t>> Entries;
 
   SymverSection() : Section(ChunkKind::Symver) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::Symver; }
 };
 
 struct VerdefEntry {
-  Optional<uint16_t> Version;
-  Optional<uint16_t> Flags;
-  Optional<uint16_t> VersionNdx;
-  Optional<uint32_t> Hash;
+  std::optional<uint16_t> Version;
+  std::optional<uint16_t> Flags;
+  std::optional<uint16_t> VersionNdx;
+  std::optional<uint32_t> Hash;
+  std::optional<uint16_t> VDAux;
   std::vector<StringRef> VerNames;
 };
 
 struct VerdefSection : Section {
-  Optional<std::vector<VerdefEntry>> Entries;
-  Optional<llvm::yaml::Hex64> Info;
+  std::optional<std::vector<VerdefEntry>> Entries;
+  std::optional<llvm::yaml::Hex64> Info;
 
   VerdefSection() : Section(ChunkKind::Verdef) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::Verdef; }
@@ -574,13 +564,13 @@ struct VerdefSection : Section {
 struct GroupSection : Section {
   // Members of a group contain a flag and a list of section indices
   // that are part of the group.
-  Optional<std::vector<SectionOrType>> Members;
-  Optional<StringRef> Signature; /* Info */
+  std::optional<std::vector<SectionOrType>> Members;
+  std::optional<StringRef> Signature; /* Info */
 
   GroupSection() : Section(ChunkKind::Group) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Members", Members.hasValue()}};
+    return {{"Members", Members.has_value()}};
   };
 
   static bool classof(const Chunk *S) { return S->Kind == ChunkKind::Group; }
@@ -590,17 +580,17 @@ struct Relocation {
   llvm::yaml::Hex64 Offset;
   YAMLIntUInt Addend;
   ELF_REL Type;
-  Optional<StringRef> Symbol;
+  std::optional<StringRef> Symbol;
 };
 
 struct RelocationSection : Section {
-  Optional<std::vector<Relocation>> Relocations;
+  std::optional<std::vector<Relocation>> Relocations;
   StringRef RelocatableSec; /* Info */
 
   RelocationSection() : Section(ChunkKind::Relocation) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Relocations", Relocations.hasValue()}};
+    return {{"Relocations", Relocations.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -609,12 +599,12 @@ struct RelocationSection : Section {
 };
 
 struct RelrSection : Section {
-  Optional<std::vector<llvm::yaml::Hex64>> Entries;
+  std::optional<std::vector<llvm::yaml::Hex64>> Entries;
 
   RelrSection() : Section(ChunkKind::Relr) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -623,12 +613,12 @@ struct RelrSection : Section {
 };
 
 struct SymtabShndxSection : Section {
-  Optional<std::vector<uint32_t>> Entries;
+  std::optional<std::vector<uint32_t>> Entries;
 
   SymtabShndxSection() : Section(ChunkKind::SymtabShndxSection) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -642,12 +632,12 @@ struct ARMIndexTableEntry {
 };
 
 struct ARMIndexTableSection : Section {
-  Optional<std::vector<ARMIndexTableEntry>> Entries;
+  std::optional<std::vector<ARMIndexTableEntry>> Entries;
 
   ARMIndexTableSection() : Section(ChunkKind::ARMIndexTable) {}
 
   std::vector<std::pair<StringRef, bool>> getEntries() const override {
-    return {{"Entries", Entries.hasValue()}};
+    return {{"Entries", Entries.has_value()}};
   };
 
   static bool classof(const Chunk *S) {
@@ -681,12 +671,12 @@ struct ProgramHeader {
   ELF_PF Flags;
   llvm::yaml::Hex64 VAddr;
   llvm::yaml::Hex64 PAddr;
-  Optional<llvm::yaml::Hex64> Align;
-  Optional<llvm::yaml::Hex64> FileSize;
-  Optional<llvm::yaml::Hex64> MemSize;
-  Optional<llvm::yaml::Hex64> Offset;
-  Optional<StringRef> FirstSec;
-  Optional<StringRef> LastSec;
+  std::optional<llvm::yaml::Hex64> Align;
+  std::optional<llvm::yaml::Hex64> FileSize;
+  std::optional<llvm::yaml::Hex64> MemSize;
+  std::optional<llvm::yaml::Hex64> Offset;
+  std::optional<StringRef> FirstSec;
+  std::optional<StringRef> LastSec;
 
   // This vector contains all chunks from [FirstSec, LastSec].
   std::vector<Chunk *> Chunks;
@@ -704,9 +694,9 @@ struct Object {
   // cleaner and nicer if we read them from the YAML as a separate
   // top-level key, which automatically ensures that invariants like there
   // being a single SHT_SYMTAB section are upheld.
-  Optional<std::vector<Symbol>> Symbols;
-  Optional<std::vector<Symbol>> DynamicSymbols;
-  Optional<DWARFYAML::Data> DWARF;
+  std::optional<std::vector<Symbol>> Symbols;
+  std::optional<std::vector<Symbol>> DynamicSymbols;
+  std::optional<DWARFYAML::Data> DWARF;
 
   std::vector<Section *> getSections() {
     std::vector<Section *> Ret;
@@ -723,21 +713,20 @@ struct Object {
     llvm_unreachable("the section header table chunk must always be present");
   }
 
-  unsigned getMachine() const;
+  LLVM_ABI ELF_ELFOSABI getOSAbi() const;
+  LLVM_ABI unsigned getMachine() const;
 };
 
-bool shouldAllocateFileSpace(ArrayRef<ProgramHeader> Phdrs,
-                             const NoBitsSection &S);
+LLVM_ABI bool shouldAllocateFileSpace(ArrayRef<ProgramHeader> Phdrs,
+                                      const NoBitsSection &S);
 
 } // end namespace ELFYAML
 } // end namespace llvm
 
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::StackSizeEntry)
-LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::BBAddrMapEntry)
-LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::BBAddrMapEntry::BBEntry)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::DynamicEntry)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::LinkerOption)
-LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::CallGraphEntry)
+LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::CallGraphEntryWeight)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::NoteEntry)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::ProgramHeader)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::ELFYAML::SectionHeader)
@@ -754,207 +743,200 @@ namespace llvm {
 namespace yaml {
 
 template <> struct ScalarTraits<ELFYAML::YAMLIntUInt> {
-  static void output(const ELFYAML::YAMLIntUInt &Val, void *Ctx,
-                     raw_ostream &Out);
-  static StringRef input(StringRef Scalar, void *Ctx,
-                         ELFYAML::YAMLIntUInt &Val);
+  LLVM_ABI static void output(const ELFYAML::YAMLIntUInt &Val, void *Ctx,
+                              raw_ostream &Out);
+  LLVM_ABI static StringRef input(StringRef Scalar, void *Ctx,
+                                  ELFYAML::YAMLIntUInt &Val);
   static QuotingType mustQuote(StringRef) { return QuotingType::None; }
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_ET> {
-  static void enumeration(IO &IO, ELFYAML::ELF_ET &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_ET &Value);
 };
 
 template <> struct ScalarEnumerationTraits<ELFYAML::ELF_PT> {
-  static void enumeration(IO &IO, ELFYAML::ELF_PT &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_PT &Value);
 };
 
 template <> struct ScalarEnumerationTraits<ELFYAML::ELF_NT> {
-  static void enumeration(IO &IO, ELFYAML::ELF_NT &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_NT &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_EM> {
-  static void enumeration(IO &IO, ELFYAML::ELF_EM &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_EM &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_ELFCLASS> {
-  static void enumeration(IO &IO, ELFYAML::ELF_ELFCLASS &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_ELFCLASS &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_ELFDATA> {
-  static void enumeration(IO &IO, ELFYAML::ELF_ELFDATA &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_ELFDATA &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_ELFOSABI> {
-  static void enumeration(IO &IO, ELFYAML::ELF_ELFOSABI &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_ELFOSABI &Value);
 };
 
 template <>
 struct ScalarBitSetTraits<ELFYAML::ELF_EF> {
-  static void bitset(IO &IO, ELFYAML::ELF_EF &Value);
+  LLVM_ABI static void bitset(IO &IO, ELFYAML::ELF_EF &Value);
 };
 
 template <> struct ScalarBitSetTraits<ELFYAML::ELF_PF> {
-  static void bitset(IO &IO, ELFYAML::ELF_PF &Value);
+  LLVM_ABI static void bitset(IO &IO, ELFYAML::ELF_PF &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_SHT> {
-  static void enumeration(IO &IO, ELFYAML::ELF_SHT &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_SHT &Value);
 };
 
 template <>
 struct ScalarBitSetTraits<ELFYAML::ELF_SHF> {
-  static void bitset(IO &IO, ELFYAML::ELF_SHF &Value);
+  LLVM_ABI static void bitset(IO &IO, ELFYAML::ELF_SHF &Value);
 };
 
 template <> struct ScalarEnumerationTraits<ELFYAML::ELF_SHN> {
-  static void enumeration(IO &IO, ELFYAML::ELF_SHN &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_SHN &Value);
 };
 
 template <> struct ScalarEnumerationTraits<ELFYAML::ELF_STB> {
-  static void enumeration(IO &IO, ELFYAML::ELF_STB &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_STB &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_STT> {
-  static void enumeration(IO &IO, ELFYAML::ELF_STT &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_STT &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_REL> {
-  static void enumeration(IO &IO, ELFYAML::ELF_REL &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_REL &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_DYNTAG> {
-  static void enumeration(IO &IO, ELFYAML::ELF_DYNTAG &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_DYNTAG &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::ELF_RSS> {
-  static void enumeration(IO &IO, ELFYAML::ELF_RSS &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::ELF_RSS &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::MIPS_AFL_REG> {
-  static void enumeration(IO &IO, ELFYAML::MIPS_AFL_REG &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::MIPS_AFL_REG &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::MIPS_ABI_FP> {
-  static void enumeration(IO &IO, ELFYAML::MIPS_ABI_FP &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::MIPS_ABI_FP &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::MIPS_AFL_EXT> {
-  static void enumeration(IO &IO, ELFYAML::MIPS_AFL_EXT &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::MIPS_AFL_EXT &Value);
 };
 
 template <>
 struct ScalarEnumerationTraits<ELFYAML::MIPS_ISA> {
-  static void enumeration(IO &IO, ELFYAML::MIPS_ISA &Value);
+  LLVM_ABI static void enumeration(IO &IO, ELFYAML::MIPS_ISA &Value);
 };
 
 template <>
 struct ScalarBitSetTraits<ELFYAML::MIPS_AFL_ASE> {
-  static void bitset(IO &IO, ELFYAML::MIPS_AFL_ASE &Value);
+  LLVM_ABI static void bitset(IO &IO, ELFYAML::MIPS_AFL_ASE &Value);
 };
 
 template <>
 struct ScalarBitSetTraits<ELFYAML::MIPS_AFL_FLAGS1> {
-  static void bitset(IO &IO, ELFYAML::MIPS_AFL_FLAGS1 &Value);
+  LLVM_ABI static void bitset(IO &IO, ELFYAML::MIPS_AFL_FLAGS1 &Value);
 };
 
 template <>
 struct MappingTraits<ELFYAML::FileHeader> {
-  static void mapping(IO &IO, ELFYAML::FileHeader &FileHdr);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::FileHeader &FileHdr);
 };
 
 template <> struct MappingTraits<ELFYAML::SectionHeader> {
-  static void mapping(IO &IO, ELFYAML::SectionHeader &SHdr);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::SectionHeader &SHdr);
 };
 
 template <> struct MappingTraits<ELFYAML::ProgramHeader> {
-  static void mapping(IO &IO, ELFYAML::ProgramHeader &FileHdr);
-  static std::string validate(IO &IO, ELFYAML::ProgramHeader &FileHdr);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::ProgramHeader &FileHdr);
+  LLVM_ABI static std::string validate(IO &IO, ELFYAML::ProgramHeader &FileHdr);
 };
 
 template <>
 struct MappingTraits<ELFYAML::Symbol> {
-  static void mapping(IO &IO, ELFYAML::Symbol &Symbol);
-  static std::string validate(IO &IO, ELFYAML::Symbol &Symbol);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::Symbol &Symbol);
+  LLVM_ABI static std::string validate(IO &IO, ELFYAML::Symbol &Symbol);
 };
 
 template <> struct MappingTraits<ELFYAML::StackSizeEntry> {
-  static void mapping(IO &IO, ELFYAML::StackSizeEntry &Rel);
-};
-
-template <> struct MappingTraits<ELFYAML::BBAddrMapEntry> {
-  static void mapping(IO &IO, ELFYAML::BBAddrMapEntry &Rel);
-};
-
-template <> struct MappingTraits<ELFYAML::BBAddrMapEntry::BBEntry> {
-  static void mapping(IO &IO, ELFYAML::BBAddrMapEntry::BBEntry &Rel);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::StackSizeEntry &Rel);
 };
 
 template <> struct MappingTraits<ELFYAML::GnuHashHeader> {
-  static void mapping(IO &IO, ELFYAML::GnuHashHeader &Rel);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::GnuHashHeader &Rel);
 };
 
 template <> struct MappingTraits<ELFYAML::DynamicEntry> {
-  static void mapping(IO &IO, ELFYAML::DynamicEntry &Rel);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::DynamicEntry &Rel);
 };
 
 template <> struct MappingTraits<ELFYAML::NoteEntry> {
-  static void mapping(IO &IO, ELFYAML::NoteEntry &N);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::NoteEntry &N);
 };
 
 template <> struct MappingTraits<ELFYAML::VerdefEntry> {
-  static void mapping(IO &IO, ELFYAML::VerdefEntry &E);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::VerdefEntry &E);
 };
 
 template <> struct MappingTraits<ELFYAML::VerneedEntry> {
-  static void mapping(IO &IO, ELFYAML::VerneedEntry &E);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::VerneedEntry &E);
 };
 
 template <> struct MappingTraits<ELFYAML::VernauxEntry> {
-  static void mapping(IO &IO, ELFYAML::VernauxEntry &E);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::VernauxEntry &E);
 };
 
 template <> struct MappingTraits<ELFYAML::LinkerOption> {
-  static void mapping(IO &IO, ELFYAML::LinkerOption &Sym);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::LinkerOption &Sym);
 };
 
-template <> struct MappingTraits<ELFYAML::CallGraphEntry> {
-  static void mapping(IO &IO, ELFYAML::CallGraphEntry &E);
+template <> struct MappingTraits<ELFYAML::CallGraphEntryWeight> {
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::CallGraphEntryWeight &E);
 };
 
 template <> struct MappingTraits<ELFYAML::Relocation> {
-  static void mapping(IO &IO, ELFYAML::Relocation &Rel);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::Relocation &Rel);
 };
 
 template <> struct MappingTraits<ELFYAML::ARMIndexTableEntry> {
-  static void mapping(IO &IO, ELFYAML::ARMIndexTableEntry &E);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::ARMIndexTableEntry &E);
 };
 
 template <> struct MappingTraits<std::unique_ptr<ELFYAML::Chunk>> {
-  static void mapping(IO &IO, std::unique_ptr<ELFYAML::Chunk> &C);
-  static std::string validate(IO &io, std::unique_ptr<ELFYAML::Chunk> &C);
+  LLVM_ABI static void mapping(IO &IO, std::unique_ptr<ELFYAML::Chunk> &C);
+  LLVM_ABI static std::string validate(IO &io,
+                                       std::unique_ptr<ELFYAML::Chunk> &C);
 };
 
 template <>
 struct MappingTraits<ELFYAML::Object> {
-  static void mapping(IO &IO, ELFYAML::Object &Object);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::Object &Object);
 };
 
 template <> struct MappingTraits<ELFYAML::SectionOrType> {
-  static void mapping(IO &IO, ELFYAML::SectionOrType &sectionOrType);
+  LLVM_ABI static void mapping(IO &IO, ELFYAML::SectionOrType &sectionOrType);
 };
 
 } // end namespace yaml

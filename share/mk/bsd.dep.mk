@@ -20,7 +20,7 @@ MKDEP_SUFFIXES?=	.o .d
 __acpp_flags=	${_ASM_TRADITIONAL_CPP}
 
 .if defined(NODPSRCS)
-.for f in ${SRCS} ${DPSRCS}
+.for f in ${SRCS} ${STATICSRCS} ${DPSRCS}
 .if "${NODPSRCS:M${f}}" == ""
 __DPSRCS.all+=	${f:C/\.(c|m|s|S|C|cc|cpp|cxx)$/.d/}
 .endif
@@ -28,6 +28,7 @@ __DPSRCS.all+=	${f:C/\.(c|m|s|S|C|cc|cpp|cxx)$/.d/}
 beforedepend: ${DPSRCS}
 .else
 __DPSRCS.all+=	${SRCS:C/\.(c|m|s|S|C|cc|cpp|cxx)$/.d/} \
+		${STATICSRCS:C/\.(c|m|s|S|C|cc|cpp|cxx)$/.d/} \
 		${DPSRCS:C/\.(c|m|s|S|C|cc|cpp|cxx)$/.d/}
 .endif
 __DPSRCS.d=	${__DPSRCS.all:O:u:M*.d}

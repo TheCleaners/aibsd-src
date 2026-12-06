@@ -250,11 +250,25 @@ HAVE_LIBGCC?=	yes
 .endif
 
 
-# Should libgcc have unwinding code?
-.if ${HAVE_LLVM:Uno} == "yes" || ${MACHINE_ARCH:Mearm*}
+# Should libgcc have unwinding code?  Not where libc carries the
+# unwinder for both compilers: LLVM's libunwind on x86_64 and i386,
+# which clang's driver expects there (it links no libgcc).
+.if ${HAVE_LLVM:Uno} == "yes" || ${MACHINE_ARCH:Mearm*} || \
+    ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 HAVE_LIBGCC_EH?=	no
 .else
 HAVE_LIBGCC_EH?=	yes
+.endif
+
+# libc's unwinder, without libgcc_eh: LLVM's libunwind where libc has
+# its source list (external/apache2/llvm/libunwind/<arch>.mk),
+# NetBSD's older one (sys/lib/libunwind) elsewhere.
+_LIBC_LLVM_UNWIND.i386=		yes
+_LIBC_LLVM_UNWIND.x86_64=	yes
+.if ${HAVE_LIBGCC_EH} == "no" && ${_LIBC_LLVM_UNWIND.${MACHINE_ARCH}:Uno} == "yes"
+HAVE_LLVM_UNWIND?=	yes
+.else
+HAVE_LLVM_UNWIND?=	no
 .endif
 
 # Coverity does not like SSP
@@ -539,6 +553,7 @@ TOOL_INSTALLBOOT=	${TOOLDIR}/bin/${_TOOL_PREFIX}installboot
 TOOL_INSTALL_INFO=	${TOOLDIR}/bin/${_TOOL_PREFIX}install-info
 TOOL_JOIN=		${TOOLDIR}/bin/${_TOOL_PREFIX}join
 TOOL_LLVM_TBLGEN=	${TOOLDIR}/bin/${_TOOL_PREFIX}llvm-tblgen
+TOOL_LLVM_MIN_TBLGEN=	${TOOLDIR}/bin/${_TOOL_PREFIX}llvm-min-tblgen
 TOOL_M4=		${TOOLDIR}/bin/${_TOOL_PREFIX}m4
 TOOL_M68KELF2AOUT=	${TOOLDIR}/bin/${_TOOL_PREFIX}m68k-elf2aout
 TOOL_MACPPCFIXCOFF=	${TOOLDIR}/bin/${_TOOL_PREFIX}macppc-fixcoff
@@ -662,6 +677,7 @@ TOOL_INSTALLBOOT=	installboot
 TOOL_INSTALL_INFO=	install-info
 TOOL_JOIN=		join
 TOOL_LLVM_TBLGEN=	llvm-tblgen
+TOOL_LLVM_MIN_TBLGEN=	llvm-min-tblgen
 TOOL_M4=		m4
 TOOL_M68KELF2AOUT=	m68k-elf2aout
 TOOL_MACPPCFIXCOFF=	macppc-fixcoff
@@ -1615,21 +1631,7 @@ HAVE_XORG_SERVER_VER?=120
 HAVE_MESA_VER?=19
 .endif
 
-HAVE_MESA_VER?=	21
-.if ${HAVE_MESA_VER} == 19
-EXTERNAL_MESALIB_DIR?=	MesaLib.old
-.elif ${HAVE_MESA_VER} == 21
-EXTERNAL_MESALIB_DIR?=	MesaLib
-.endif
-
-# Default to LLVM run-time if x86 or aarch64 and X11 and Mesa 18 or newer
-# XXX This knows that MKX11=no is default below, but would
-# require splitting the below loop in two parts.
-.if ${MKX11:Uno} != "no" && ${HAVE_MESA_VER} >= 19
-MKLLVMRT.aarch64=	yes
-MKLLVMRT.amd64=		yes
-MKLLVMRT.i386=		yes
-.endif
+# HAVE_MESA_VER's default is set once MKLLVMRT is (below).
 
 # Just-in-time compiler for bpf, npf acceleration
 MKSLJIT.aarch64=	yes
@@ -1689,8 +1691,6 @@ _MKVARS.no= \
 	MKKYUA \
 	MKLIBCXX \
 	MKLINT \
-	MKLLVM \
-	MKLLVMRT \
 	MKMANZ \
 	MKNOUVEAUFIRMWARE \
 	MKNSD \
@@ -1808,20 +1808,32 @@ MKNLS:=		no
 MKFIDO2:=	no
 .endif
 
-.if ${MACHINE_ARCH:Mearm*}
-_NEEDS_LIBCXX.${MACHINE_ARCH}=	yes
+# LLVM's build is generated for x86_64 so far (external/apache2/llvm);
+# elsewhere its components build nothing, whatever selects them.
+.if ${MACHINE_ARCH} != "x86_64"
+MKLLVM:=	no
+MKLLVMRT:=	no
 .endif
-_NEEDS_LIBCXX.aarch64=		yes
-_NEEDS_LIBCXX.aarch64eb=	yes
-_NEEDS_LIBCXX.i386=		yes
-_NEEDS_LIBCXX.powerpc=		yes
-_NEEDS_LIBCXX.powerpc64=	yes
-_NEEDS_LIBCXX.sparc=		yes
-_NEEDS_LIBCXX.sparc64=		yes
-_NEEDS_LIBCXX.x86_64=		yes
 
-.if ${MKLLVM} == "yes" && ${_NEEDS_LIBCXX.${MACHINE_ARCH}:Uno} == "yes"
+# LLVM (the MKLLVMRT component, which MKLLVM needs) is C++ on libc++.
+.if ${MKLLVMRT:Uno} != "no"
 MKLIBCXX:=	yes
+.endif
+
+# Mesa 26 where its build is generated (external/mit/xorg/lib/mesa/
+# <arch>) and LLVM is built, its llvmpipe being on libLLVM.so; Mesa
+# 21.3 elsewhere.  Mesa 26's X server GLX is still MesaLib's (21.3).
+# The 32-bit compat libraries (MKCOMPATX11, MLIBDIR set) stay on 21.3:
+# Mesa 26 has no 32-bit configuration yet, nor LLVM 32-bit libraries.
+.if ${MACHINE_ARCH} == "x86_64" && ${MKLLVMRT:Uno} != "no" && \
+    !defined(MLIBDIR)
+HAVE_MESA_VER?=	26
+.endif
+HAVE_MESA_VER?=	21
+.if ${HAVE_MESA_VER} == 19
+EXTERNAL_MESALIB_DIR?=	MesaLib.old
+.else
+EXTERNAL_MESALIB_DIR?=	MesaLib
 .endif
 
 #

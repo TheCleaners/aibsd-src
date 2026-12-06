@@ -1,7 +1,7 @@
 # $NetBSD: Makefile.inc,v 1.55 2025/09/10 23:07:39 nat Exp $
 
 COMPILER_RT_DIR=	${NETBSDSRCDIR}/sys/external/bsd/compiler_rt
-COMPILER_RT_SRCDIR=	${COMPILER_RT_DIR}/dist
+COMPILER_RT_SRCDIR=	${COMPILER_RT_DIR}/dist/compiler-rt
 
 .if ${LIBC_MACHINE_ARCH} == "powerpc" || ${LIBC_MACHINE_ARCH} == "powerpc64"
 COMPILER_RT_CPU_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/ppc
@@ -14,7 +14,6 @@ COMPILER_RT_ARCH_DIR=	${COMPILER_RT_SRCDIR}/lib/builtins/${LIBC_MACHINE_ARCH}
 .PATH: ${COMPILER_RT_CPU_DIR}
 .PATH: ${COMPILER_RT_ARCH_DIR}
 .PATH: ${COMPILER_RT_SRCDIR}/lib/builtins
-.PATH: ${COMPILER_RT_SRCDIR}/lib/profile
 
 # Complex support needs parts of libm
 #GENERIC_SRCS+=
@@ -226,19 +225,10 @@ GENERIC_SRCS+= \
 	umoddi3.c
 .endif
 
-GENERIC_SRCS+= \
-	GCDAProfiling.c \
-	InstrProfiling.c \
-	InstrProfilingBuffer.c \
-	InstrProfilingFile.c \
-	InstrProfilingPlatformLinux.c \
-	InstrProfilingUtil.c \
-	InstrProfilingValue.c \
-	InstrProfilingWriter.c
-
-.if ${MKPROFILE} != "no"
-POBJS+= InstrProfilingRuntime.po
-.endif
+# No profile runtime (lib/profile): upstream builds it hidden, into
+# each instrumented program, which finds its own counters through its
+# own sections; a copy in libc.so served no program.  clang links it
+# as libclang_rt.profile.a, installed with clang.
 
 .if ${LIBC_MACHINE_ARCH} == "powerpc" || ${LIBC_MACHINE_ARCH} == "powerpc64"
 GENERIC_SRCS+= \
@@ -316,6 +306,69 @@ GENERIC_SRCS+= \
 #	bswapsi2.S
 .endif
 
+# Where upstream's build of the builtins is read for this architecture
+# (sys/external/bsd/compiler_rt/builtins/, vendor cmake -c), libc takes
+# them from that list, as upstream compiles them; the lists above serve
+# the other architectures.  Not
+# taken, as nothing on NetBSD calls them from libc:
+# - Darwin's: apple_versioning.c, os_version_check.c, eprintf.c;
+# - emutls.c: NetBSD has native TLS;
+# - enable_execute_stack.c, trampoline_setup.c, clear_cache.c: the
+#   compilers emit no calls to them on these architectures;
+# - the single- and double-precision arithmetic the hardware does
+#   (add, sub, mul, div, compare, extend, trunc, fix and float of sf
+#   and df): soft-float only;
+# - the complex arithmetic: libm's, from its own list; muldc3.c, which
+#   libc has always exported, stays;
+# - gcc_personality_v0.c where libgcc_eh provides the unwinder;
+# - on x86_64, the 64-bit integer arithmetic, byte swaps and ffs, which
+#   it does in instructions: only 32-bit targets call these;
+# - cpu_model's x86.c (__cpu_model, __cpu_indicator_init, for
+#   __builtin_cpu_supports and target_clones): upstream makes them
+#   hidden so that each program carries its own copy, which a shared
+#   libc cannot give; they wait for a static companion to libc.
+COMPILER_RT_BUILTINS_MK=	${COMPILER_RT_DIR}/builtins/${LIBC_MACHINE_ARCH}.mk
+.if exists(${COMPILER_RT_BUILTINS_MK})
+BUILTINS_SRCDIR=	${COMPILER_RT_DIR}/dist
+.include "${COMPILER_RT_BUILTINS_MK}"
+GENERIC_SRCS=
+LIBC_BUILTINS_NOT=	apple_versioning.c os_version_check.c eprintf.c \
+	emutls.c enable_execute_stack.c trampoline_setup.c clear_cache.c \
+	add[sd]f3.c sub[sd]f3.c mul[sd]f3.c div[sd]f3.c compare[sd]f2.c \
+	extendsfdf2.c truncdfsf2.c fix[sd]fsi.c floatsi[sd]f.c \
+	floatunsi[sd]f.c \
+	mulsc3.c mulxc3.c multc3.c div[dsxt]c3.c
+.if ${HAVE_LIBGCC_EH} != "no"
+LIBC_BUILTINS_NOT+=	gcc_personality_v0.c
+.endif
+.if ${LIBC_MACHINE_ARCH} == "x86_64"
+LIBC_BUILTINS_NOT+=	ashldi3.c ashrdi3.c lshrdi3.c cmpdi2.c ucmpdi2.c \
+	divdi3.c moddi3.c muldi3.c udivdi3.c umoddi3.c udivmoddi4.c \
+	divmoddi4.c negdi2.c bswapsi2.c bswapdi2.c ffssi2.c x86.c
+.endif
+.for suf in .S .c
+.PATH${suf}:	${BUILTINS_PATH${suf}}
+.endfor
+# Upstream's flags, but exported from libc where upstream builds them
+# hidden for its static archive; without its options for C++, its
+# clang-only warning options (libc may be built by GCC) and
+# -fomit-frame-pointer (the profiled libc, -pg, keeps them), and with the
+# warnings relaxed as for libc's other compiler-rt sources.
+.for src in ${BUILTINS_SRCS:${LIBC_BUILTINS_NOT:@p@N${p}@:ts:}}
+SRCS+=	${src}
+CPPFLAGS.${src}+=	${BUILTINS_${BUILTINS_SET.${src}}_CPPFLAGS:N-DVISIBILITY_HIDDEN} \
+			${BUILTINS_CPPFLAGS.${src}}
+COPTS.${src}+=	${BUILTINS_${BUILTINS_SET.${src}}_COPTS:N-fvisibility=hidden:N-fPIC:N-nostdinc++:N-fomit-frame-pointer:N-W*} \
+		${BUILTINS_COPTS.${src}}
+.  if ${src:E} == "c"
+COPTS.${src}+=	-Wno-missing-prototypes -Wno-old-style-definition \
+		-Wno-strict-prototypes -Wno-uninitialized -Wno-cast-qual
+.  endif
+.endfor
+# __fe_getround and __fe_raise_inexact serve the builtins only.
+COPTS.fp_mode.c+=	-fvisibility=hidden
+.endif
+
 .for src in ${GENERIC_SRCS}
 .  if exists(${COMPILER_RT_CPU_DIR}/${src:R}.S) || \
       exists(${COMPILER_RT_ARCH_DIR}/${src:R}.S)
@@ -335,16 +388,6 @@ COPTS.${src}+=	-D__SOFT_FP__
 .endif
 .endfor
 
-LINTFLAGS.GCDAProfiling.c += -X 123,132,351 # Ok, this is just sloppy
-LINTFLAGS.GCDAProfiling.c += -X 286,287 # missing prototypes
-LINTFLAGS.GCDAProfiling.c += -X 298 # vax
-LINTFLAGS.InstrProfiling.c += -X 298 # vax
-LINTFLAGS.InstrProfiling.c += -X 351
-LINTFLAGS.InstrProfilingFile.c += -X 351
-LINTFLAGS.InstrProfilingPlatformLinux.c += -X 190,351
-LINTFLAGS.InstrProfilingValue.c += -X 132,231,275,351
-LINTFLAGS.InstrProfilingValue.c += -X 298 # vax
-LINTFLAGS.InstrProfilingWriter.c += -X 132
 LINTFLAGS.absvdi2.c += -X 117,351
 LINTFLAGS.absvsi2.c += -X 117,351
 LINTFLAGS.absvsi3.c += -X 351

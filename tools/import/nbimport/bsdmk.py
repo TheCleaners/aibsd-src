@@ -59,6 +59,8 @@ class EmitError(Exception):
     pass
 
 
+_KEPT = '-I${IMPORT_KEPTDIR}/'
+
 # sys.mk's .SUFFIXES order, the sources make can build an object from.
 SUFFIXES = ('.s', '.S', '.c', '.cc', '.cpp', '.cxx', '.C')
 
@@ -74,12 +76,20 @@ def rename(t):
                 raise EmitError('%s: %s: a .s source is not preprocessed, '
                                 'so no wrapper can include it'
                                 % (t.name, s.path))
-            d = os.path.basename(os.path.dirname(s.path))
-            s.name = '%s_%s' % (d, s.name)
-            stem = os.path.splitext(s.name)[0]
-            if stem in seen:
+            # Named after its directory, and more of the path where
+            # that is taken too (clang-cpp has three FrontendActions.cpp,
+            # two in directories named Frontend).
+            parts = os.path.dirname(s.path).split('/')
+            for k in range(1, len(parts) + 1):
+                name = '%s_%s' % ('_'.join(parts[-k:]),
+                                  os.path.basename(s.path))
+                stem = os.path.splitext(name)[0]
+                if stem not in seen:
+                    break
+            else:
                 raise EmitError('%s: %s: no unique wrapper name'
                                 % (t.name, s.path))
+            s.name = name
         seen.add(stem)
 
 
@@ -91,10 +101,17 @@ def wrappers(t, generator):
             for s in t.sources if s.renamed}
 
 
-def search_paths(t, srcroot):
+def search_paths(t, srcroot, kept=None):
     """{suffix: [directory]}: per suffix, the directories of T's sources
     with that suffix, in an order where make finds each source and not
-    another file of its name."""
+    another file of its name.  A kept directory (@K/<dir>) holds the
+    files KEPT names (all targets' kept files; T's own by default)."""
+    kept = set(t.kept if kept is None else kept)
+
+    def exists(f):
+        if f == '@K' or f.startswith('@K/'):
+            return os.path.normpath(f[3:]) in kept
+        return os.path.exists(os.path.join(srcroot, f))
     dirs, order = {}, {}
     plain = [s for s in t.sources if not s.renamed]
     for s in plain:
@@ -116,8 +133,7 @@ def search_paths(t, srcroot):
                 continue
             mine = os.path.dirname(s.path)
             for d in ds:
-                if d != mine and os.path.exists(
-                        os.path.join(srcroot, d, s.name)):
+                if d != mine and exists(os.path.join(d, s.name)):
                     before[d].add(mine)
         done, out = set(), []
         while len(out) < len(ds):
@@ -135,7 +151,7 @@ def search_paths(t, srcroot):
         for other in SUFFIXES[:SUFFIXES.index(suf)]:
             for d in order.get(other, []):
                 f = os.path.join(d, stem + other)
-                if os.path.exists(os.path.join(srcroot, f)):
+                if exists(f):
                     raise EmitError('%s: make would build %s from %s'
                                     % (t.name, s.path, f))
     return order
@@ -154,6 +170,8 @@ def _path(f):
                 return opt + '${IMPORT_KEPTDIR}/' + p[3:]
             if p.startswith('@O/'):
                 return opt + '${.OBJDIR}/' + p[3:]
+            if p.startswith('@D/'):
+                return opt + '${DESTDIR}/' + p[3:]
             if not p.startswith('/'):
                 return opt + '${IMPORT_SRCDIR}/' + p
     return f
@@ -213,7 +231,11 @@ def rules(t):
             out.append('%s: %s' % (o, r.outputs[0]))
         out.append('%s: %s %s' % (r.outputs[0], ins, tool))
         out.append('\t${_MKTARGET_CREATE}')
-        out.append('\tmkdir -p ${.OBJDIR}/%s' % r.cwd)
+        # The command's directory, and the outputs' when deeper.
+        dirs = [r.cwd] + sorted({os.path.dirname(o) for o in r.outputs}
+                                - {r.cwd, ''})
+        out.append('\tmkdir -p %s' % ' '.join('${.OBJDIR}/' + d
+                                               for d in dirs))
         out.append('\tcd ${.OBJDIR}/%s && %s %s'
                    % (r.cwd, tool, ' '.join(_rulearg(a, t) for a in r.args)))
         out.append('DPSRCS+=\t%s' % outs)
@@ -234,6 +256,13 @@ def _quote(f):
 def _word(f):
     """An upstream compile or link argument: its path made a make
     expression (_path), or quoted when it holds shell syntax."""
+    m = re.fullmatch(r'(-D\w+=)"@([KOS])/([\w+,./-]+)"', f)
+    if m:
+        # A file named in a macro, as a string: make expands the
+        # directory, the shell keeps the quotes.
+        top = {'K': '${IMPORT_KEPTDIR}', 'O': '${.OBJDIR}',
+               'S': '${IMPORT_SRCDIR}'}[m[2]]
+        return '%s\\"%s/%s\\"' % (m[1], top, m[3])
     if re.search(r'[^\w@%+=:,./-]', f):
         if _path(f) != f:
             raise EmitError('argument %s: a path with shell syntax' % f)
@@ -249,6 +278,8 @@ def _split(flags):
 
 
 def upstream_version(t):
+    if t.unversioned:
+        return 'none'
     return '.'.join(v for v in (t.shlib_major, t.shlib_minor,
                                 t.shlib_teeny) if v)
 
@@ -257,8 +288,10 @@ def shlib_version(t, generator):
     """A first shlib_version for a new library, from upstream's
     version.  It is NetBSD's from then on: never regenerated."""
     out = ['#\t$NetBSD$', '#',
-           '# Started from upstream %s by %s; bumped by NetBSD\'s rules '
-           'from then on.' % (upstream_version(t), generator),
+           '# Started from %s by %s; bumped by NetBSD\'s rules '
+           'from then on.' % ('0.0 (upstream gives it no version)'
+                              if t.unversioned else
+                              'upstream ' + upstream_version(t), generator),
            '#', 'major=%s' % t.shlib_major,
            'minor=%s' % (t.shlib_minor or '0')]
     if t.shlib_teeny:
@@ -267,19 +300,56 @@ def shlib_version(t, generator):
 
 
 def dirname(t):
-    return 'lib' + t.name if t.kind == 'lib' else t.name
+    if t.kind == 'lib' and not t.module:
+        return 'lib' + t.name + t.dirsuffix
+    return t.name + t.dirsuffix
 
 
-def makefile(t, generator, srcroot, host=False):
+def host_copts(flags):
+    """A host build's copy of upstream's compile options, without its
+    warning options: they change no code, and the configuring
+    compiler's (GCC's -Wno-class-memaccess, -Wno-dangling-reference)
+    are unknown to others."""
+    return [f for f in flags
+            if (not f.startswith('-W') or f.startswith(('-Wa,', '-Wl,', '-Wp,')))
+            and f != '-pedantic' and not f.startswith('-pedantic-errors')]
+
+
+def host_ldflags(flags):
+    """A host build's link options without what depends on the
+    configuring host's linker or install layout: run paths ($ORIGIN
+    relative, for shared LLVM libraries; the host build links them
+    statically, and an empty element would search the current
+    directory) and section garbage collection (GNU ld and lld spell
+    it --gc-sections, Apple's linker -dead_strip)."""
+    out = []
+    for f in flags:
+        if f.startswith(('-Wl,-rpath,', '-Wl,-rpath-link,')):
+            continue
+        if f in ('-Wl,--gc-sections', '-Wl,-dead_strip'):
+            continue
+        out.append(f)
+    return out
+
+
+def makefile(t, generator, srcroot, host=False, probed=None, external=(),
+             kept=None):
     """The Makefile of T; SRCROOT is the upstream tree, checked for
     files make could take in place of a source.  HOST: a tool for the
-    build host (bsd.hostlib.mk, bsd.hostprog.mk; static only)."""
+    build host (bsd.hostlib.mk, bsd.hostprog.mk; static only).
+    PROBED (host tools, cmakechecks.host_config()): its system libraries
+    that follow a probe ({lib: variable}), and that some kept headers
+    are made by the configuration directory, ${IMPORT_CONFIGDIR}, which
+    is searched before the kept directory."""
     made = {o for r in t.rules for o in r.outputs}
     if set(t.built) - made:
         raise EmitError('%s: no rule makes %s'
                         % (t.name, ' '.join(sorted(set(t.built) - made))))
+    if t.kind == 'files':
+        return files_makefile(t, generator, host)
     rename(t)
-    names = [s.name for s in t.sources]
+    names = [s.name for s in t.sources if not s.static_only]
+    static_names = [s.name for s in t.sources if s.static_only]
     out = ['# Generated by %s for %s; do not edit.' % (generator, t.name),
            '']
     if host:
@@ -289,10 +359,16 @@ def makefile(t, generator, srcroot, host=False):
         out += ['HOST_MKDEP=\tCC=${HOST_CC:Q} ' + mkdep,
                 'HOST_MKDEPCXX=\tCC=${HOST_CXX:Q} ' + mkdep]
     out += ['.include <bsd.init.mk>', '']
+    if probed is not None:
+        # The probes' results (VAR=0 or 1), from the configuration
+        # directory, built first.
+        out += ['.-include "${IMPORT_CONFIGDIR}/probes.mk"', '']
     if host:
         out.append('HOST%s=\t%s' % ('LIB' if t.kind == 'lib' else 'PROG',
                                     t.name))
     elif t.kind == 'lib':
+        if t.module:
+            out.append('LIBISMODULE=\tyes')
         out.append('LIB=\t\t%s' % t.name)
         if t.shared:
             # NetBSD numbers its shared libraries by its own ABI
@@ -307,23 +383,41 @@ def makefile(t, generator, srcroot, host=False):
         out.append('LIBKEEPORDER=\tyes')
         if t.linklang == 'CXX' and '-nostdlib++' not in t.ldflags:
             out.append('LIBISCXX=\tyes')
+    elif t.linklang == 'CXX' and not host:
+        # Linked by the C++ driver, which adds the C++ library.
+        out.append('PROG_CXX=\t%s' % t.name)
     else:
         out.append('PROG=\t\t%s' % t.name)
+    out += install_lines(t)
     # Upstream's warning flags, and its choice of which are errors;
     # NetBSD's -Werror is for its own code.
     out += ['NOGCCERROR=\tyes', 'NOCLANGERROR=\tyes']
     out += ['MAN=', '']
-    for suf, ds in sorted(search_paths(t, srcroot).items(),
+    for suf, ds in sorted(search_paths(t, srcroot, kept).items(),
                           key=lambda x: SUFFIXES.index(x[0])):
         for d in ds:
-            out.append('.PATH%s:\t${IMPORT_SRCDIR}%s' % (suf, '/' + d if d
-                                                         else ''))
+            if d == '@K' or d.startswith('@K/'):
+                out.append('.PATH%s:\t${IMPORT_KEPTDIR}%s' % (suf, d[2:]))
+            else:
+                out.append('.PATH%s:\t${IMPORT_SRCDIR}%s'
+                           % (suf, '/' + d if d else ''))
     out.append('')
     out += ['SRCS+=\t\t%s' % n for n in names]
+    if static_names:
+        # What the static library carries of another library.
+        out.append('')
+        out += ['STATICSRCS+=\t%s' % n for n in static_names]
+    if t.ldscript:
+        out += ['', 'SHLIB_LDSCRIPT_INPUTS=\t%s' % ' '.join(t.ldscript)]
     out.append('')
     for lang in sorted(t.langflags):
         cpp, other = _split(t.langflags[lang])
+        if probed is not None:
+            cpp = [('-I${IMPORT_CONFIGDIR}/%s %s' % (f[len(_KEPT):], f))
+                   if f.startswith(_KEPT) else f for f in cpp]
         out.append('UPSTREAM_%s_CPPFLAGS=\t%s' % (lang, ' '.join(cpp)))
+        if host:
+            other = host_copts(other)
         out.append('UPSTREAM_%s_COPTS=\t%s' % (lang, ' '.join(other)))
     out.append('')
     for s in t.sources:
@@ -340,20 +434,46 @@ def makefile(t, generator, srcroot, host=False):
     out += rules(t)
     # The kind upstream linked: an archive by its path (-l would take
     # the shared library where both are built), a shared library by -l.
+    whole_done = set()
     for lib in t.libs:
         d = '${.OBJDIR}/../lib%s' % lib
-        if host or t.libkinds.get(lib, 'so') == 'a':
+        if lib in external:
+            # A library from outside the build, which the tree provides:
+            # the Makefile.inc names its archive.
+            out.append('LDADD+=\t\t${IMPORT_LIB.%s}' % lib)
+            out.append('DPADD+=\t\t${IMPORT_LIB.%s}' % lib)
+        elif lib in t.whole:
+            # Every member (libLLVM is its archives, whole), once:
+            # upstream lists them again after the whole group, which
+            # whole would link twice.
+            if lib in whole_done:
+                continue
+            whole_done.add(lib)
+            out.append('LDADD+=\t\t-Wl,--whole-archive %s/lib%s.a '
+                       '-Wl,--no-whole-archive' % (d, lib))
+            out.append('DPADD+=\t\t%s/lib%s.a' % (d, lib))
+        elif host or t.libkinds.get(lib, 'so') == 'a':
             out.append('LDADD+=\t\t%s/lib%s.a' % (d, lib))
             out.append('DPADD+=\t\t%s/lib%s.a' % (d, lib))
         else:
             out.append('LDADD+=\t\t-L%s -l%s' % (d, lib))
             out.append('DPADD+=\t\t%s/lib%s.so' % (d, lib))
     for lib in t.syslibs:
-        out.append('LDADD+=\t\t-l%s' % lib)
-    if t.ldflags:
+        var = (probed or {}).get(lib)
+        if var:
+            out += ['.if ${%s:U0} == 1' % var, 'LDADD+=\t\t-l%s' % lib,
+                    '.endif']
+        else:
+            out.append('LDADD+=\t\t-l%s' % lib)
+    ldflags = host_ldflags(t.ldflags) if host else t.ldflags
+    if ldflags:
+        # Tree paths become make variables after quoting, which would
+        # keep the shell from seeing them but not make.
+        words = [_word(f).replace('@K/', '${IMPORT_KEPTDIR}/')
+                 .replace('@S/', '${IMPORT_SRCDIR}/')
+                 .replace('@D/', '${DESTDIR}/') for f in ldflags]
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
-                                         ' '.join(_word(f)
-                                                  for f in t.ldflags)))
+                                         ' '.join(words)))
     if host and t.kind == 'prog' and t.linklang == 'CXX':
         # bsd.hostprog.mk links with HOST_LINK.c.
         out.append('HOST_LINK.c=\t${HOST_LINK.cc}')
@@ -363,27 +483,172 @@ def makefile(t, generator, srcroot, host=False):
     return '\n'.join(out) + '\n'
 
 
-def subdirs(targets):
+def fragment(t, generator, srcroot, prefix):
+    """Upstream target T as make variables, for a NetBSD library that
+    compiles its sources into itself (compiler-rt's builtins into libc):
+    PREFIX_SRCS, the search directories PREFIX_PATH.<suffix> under
+    ${PREFIX_SRCDIR} (the import's dist directory, which the including
+    Makefile sets) in search order, each language's
+    flag sets PREFIX_<SET>_CPPFLAGS and PREFIX_<SET>_COPTS (a set per
+    language, more where upstream's compile groups differ) with each
+    source's set in PREFIX_SET.<source>, and a source's own
+    flags in PREFIX_CPPFLAGS.<source> and PREFIX_COPTS.<source>.  The
+    including Makefile chooses what it takes, and says why."""
+    if t.rules or t.built or t.kept:
+        raise EmitError('%s: a fragment carries sources only, not made '
+                        'or kept files' % t.name)
+    rename(t)
+    out = ['# Generated by %s for %s; do not edit.' % (generator, t.name),
+           '# Upstream\'s sources and flags, for a library that compiles',
+           '# them into itself; it chooses what to take.', '']
+    for suf, ds in sorted(search_paths(t, srcroot).items(),
+                          key=lambda x: SUFFIXES.index(x[0])):
+        if any(d == '@K' or d.startswith('@K/') for d in ds):
+            raise EmitError('%s: a fragment carries no kept files'
+                            % t.name)
+        out.append('%s_PATH%s=\t%s' % (prefix, suf, ' '.join(
+            '${%s_SRCDIR}%s' % (prefix, '/' + d if d else '') for d in ds)))
+    out.append('')
+    out += ['%s_SRCS+=\t%s' % (prefix, s.name) for s in t.sources]
+    out.append('')
+    src = '${%s_SRCDIR}' % prefix
+
+    def local(fs):
+        return [f.replace('${IMPORT_SRCDIR}', src) for f in fs]
+    for lang in sorted(t.langflags):
+        cpp, other = (local(x) for x in _split(t.langflags[lang]))
+        out.append('%s_%s_CPPFLAGS=\t%s' % (prefix, lang, ' '.join(cpp)))
+        out.append('%s_%s_COPTS=\t%s' % (prefix, lang, ' '.join(other)))
+    out.append('')
+    for s in t.sources:
+        out.append('%s_SET.%s=\t%s' % (prefix, s.name, s.group))
+        cpp, other = (local(x) for x in _split(s.flags))
+        if cpp:
+            out.append('%s_CPPFLAGS.%s=\t%s'
+                       % (prefix, s.name, ' '.join(cpp)))
+        if other:
+            out.append('%s_COPTS.%s=\t%s' % (prefix, s.name, ' '.join(other)))
+    return '\n'.join(out).rstrip('\n') + '\n'
+
+
+def install_lines(t):
+    """Where and how a library or program is installed, when the import
+    was read with upstream's install: in its directory under
+    ${IMPORT_INSTALL_PREFIX}, by upstream's name, with upstream's links
+    (bsd.links.mk's SYMLINKS); a library upstream does not install is
+    private."""
+    out = []
+    if t.kind == 'lib' and t.private:
+        return ['LIBISPRIVATE=\tyes']
+    if not t.installdir:
+        return out
+    if t.kind == 'prog':
+        out.append('BINDIR=\t\t${IMPORT_INSTALL_PREFIX}/%s' % t.installdir)
+        if t.installname and t.installname != t.name:
+            out.append('PROGNAME=\t%s' % t.installname)
+        mine = {t.installname or t.name}
+        real, var = t.installname or t.name, '${BINDIR}'
+    else:
+        out.append('LIBDIR=\t\t${IMPORT_INSTALL_PREFIX}/%s' % t.installdir)
+        mine = set()
+        if t.static:
+            mine.add('lib%s.a' % t.name)
+        real = None
+        if t.shared:
+            # bsd.lib.mk's names, from the version upstream gives
+            # (vendor writes it to shlib_version when there is none).
+            v = upstream_version(t)
+            mine |= {'lib%s.so' % t.name,
+                     'lib%s.so.%s' % (t.name, t.shlib_major),
+                     'lib%s.so.%s' % (t.name, v)}
+            real = 'lib%s.so.${SHLIB_FULLVERSION}' % t.name
+            if 'lib%s.a' % t.name not in t.installnames:
+                # Upstream installs no archive beside it.
+                out.append('MKPICINSTALL=\tno')
+        var = '${LIBDIR}'
+    links = dict(t.links)
+    for name in sorted(set(t.installnames) | set(links)):
+        if name in mine:
+            continue
+        to = links.get(name)
+        if to is None or (to not in mine and to not in links):
+            to = real
+        if to is None:
+            raise EmitError('%s: upstream installs %s, which this build '
+                            'does not make' % (t.name, name))
+        out.append('SYMLINKS+=\t%s %s/%s' % (to, var, name))
+    return out
+
+
+def files_makefile(t, generator, host):
+    """The Makefile of a 'files' target: makes its built files, and
+    `make install-files' installs them all under
+    ${IMPORT_FILES_PREFIX} with ${IMPORT_INSTALL_FILE} (the caller's
+    install command: the tools build's or the target build's)."""
+    out = ['# Generated by %s for %s; do not edit.' % (generator, t.name),
+           '# Makes its built files; install-files installs all of them '
+           'under', '# ${IMPORT_FILES_PREFIX}.', '',
+           '.include <bsd.%sinit.mk>' % ('host' if host else ''), '']
+    out += rules(t)
+    out.append('realall: ${DPSRCS}')
+    out.append('')
+    # Grouped by where they come from and where they go, in .for loops.
+    groups, renamed = {}, []
+    progs = set(t.programs)
+    for dest, origin in t.files:
+        top = {'@S/': '${IMPORT_SRCDIR}', '@K/': '${IMPORT_KEPTDIR}'}.get(
+            origin[:3], '${.OBJDIR}')
+        frm = '/'.join(x for x in (top, os.path.dirname(origin[3:])) if x)
+        name = os.path.basename(origin[3:])
+        if name != os.path.basename(dest):
+            renamed.append((frm, name, dest, dest in progs))
+            continue
+        groups.setdefault((frm, os.path.dirname(dest), dest in progs),
+                          []).append(name)
+    out.append('install-files: .PHONY realall')
+    for d in sorted({d for _, d, _ in groups} |
+                    {os.path.dirname(x[2]) for x in renamed}):
+        out.append('\tmkdir -p ${IMPORT_FILES_PREFIX}/%s' % d)
+    for (frm, d, prog), names in sorted(groups.items()):
+        out.append('.for f in %s' % ' '.join(sorted(names)))
+        out.append('\t${IMPORT_INSTALL_%s} %s/${f} '
+                   '${IMPORT_FILES_PREFIX}/%s/${f}'
+                   % ('PROGRAM' if prog else 'FILE', frm, d))
+        out.append('.endfor')
+    for frm, name, dest, prog in sorted(renamed):
+        out.append('\t${IMPORT_INSTALL_%s} %s/%s ${IMPORT_FILES_PREFIX}/%s'
+                   % ('PROGRAM' if prog else 'FILE', frm, name, dest))
+    out += ['', '.include <bsd.obj.mk>', '.include <bsd.clean.mk>']
+    return '\n'.join(out) + '\n'
+
+
+def subdirs(targets, external=()):
     """The SUBDIR line for TARGETS ({key: Target}): their directories
     in levels separated by .WAIT, each after the libraries it links
-    with and the tools its rules run."""
-    by = {}
+    with and the tools its rules run.  EXTERNAL names libraries from
+    outside the build, which the tree provides."""
+    # By directory: a runtime's archive and shared library may be two
+    # (compiler-rt's lib<name> and lib<name>-shared), one name.
+    by, dirs_of = {}, {}
     for t in targets.values():
-        by[t.name] = t
+        by[dirname(t)] = t
+        dirs_of.setdefault(t.name, set()).add(dirname(t))
     need = {}
-    for t in targets.values():
-        deps = set(t.libs) | {r.tool for r in t.rules}
-        missing = deps - set(by)
+    for d, t in by.items():
+        deps = (set(t.libs) | {r.tool for r in t.rules}) - set(external)
+        missing = deps - set(dirs_of)
         if missing:
             raise EmitError('%s: needs %s, not among the targets'
                             % (t.name, ' '.join(sorted(missing))))
-        need[t.name] = deps
+        need[d] = set().union(*[dirs_of[n] for n in deps]) if deps \
+            else set()
     levels, done = [], set()
     while len(done) < len(by):
-        ready = sorted(n for n in by if n not in done and need[n] <= done)
+        ready = sorted((d for d in by if d not in done and need[d] <= done),
+                       key=lambda d: (by[d].name, d))
         if not ready:
             raise EmitError('dependency cycle among %s'
                             % ' '.join(sorted(set(by) - done)))
-        levels.append([dirname(by[n]) for n in ready])
+        levels.append(ready)
         done |= set(ready)
     return 'SUBDIR=\t' + ' .WAIT '.join(' '.join(l) for l in levels)

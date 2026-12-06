@@ -14,11 +14,23 @@
 #ifndef LLVM_TRANSFORMS_IPO_BLOCKEXTRACTOR_H
 #define LLVM_TRANSFORMS_IPO_BLOCKEXTRACTOR_H
 
+#include "llvm/Support/Compiler.h"
+#include <vector>
+
 #include "llvm/IR/PassManager.h"
 
 namespace llvm {
-struct BlockExtractorPass : PassInfoMixin<BlockExtractorPass> {
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+class BasicBlock;
+
+struct BlockExtractorPass : OptionalPassInfoMixin<BlockExtractorPass> {
+  LLVM_ABI
+  BlockExtractorPass(std::vector<std::vector<BasicBlock *>> &&GroupsOfBlocks,
+                     bool EraseFunctions);
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+
+private:
+  std::vector<std::vector<BasicBlock *>> GroupsOfBlocks;
+  bool EraseFunctions;
 };
 } // namespace llvm
 

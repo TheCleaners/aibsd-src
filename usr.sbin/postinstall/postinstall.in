@@ -1310,6 +1310,87 @@ do_dhcpcdrundir()
 
 
 #
+#	drirc
+#
+# Before Mesa 26, Mesa's whole defaults file was installed as /etc/drirc.
+# Mesa 26 reads its defaults from /usr/X11R7/share/drirc.d, then
+# /etc/drirc as local overrides, so the old copy would put old defaults
+# back over the new ones.  Keep only the local settings in it; the
+# rules and the data are Mesa's, installed with it.
+#
+
+additem drirc "/etc/drirc holds only local Mesa settings"
+do_drirc()
+{
+	[ -n "$1" ] || err 3 "USAGE: do_drirc fix|check"
+	local op="$1"
+	local file="${DEST_DIR}/etc/drirc"
+	local data="${DEST_DIR}/usr/X11R7/share/mesa/drirc-upgrade"
+	local defaults="${DEST_DIR}/usr/X11R7/share/drirc.d"
+	local new="${SCRATCHDIR}/drirc"
+	local report="${SCRATCHDIR}/drirc.report"
+	local backup="${file}.pre-mesa26"
+	local notfixed=""
+	local rc
+
+	# Nothing to do without the file, or without a Mesa that has the
+	# migration (one before 26, or no X11).
+	[ -f "${file}" ] && [ -f "${data}/migrate.awk" ] || return 0
+	set -- "${defaults}"/*.conf
+	[ -f "$1" ] || return 0
+	if [ "${op}" = "fix" ]; then
+		notfixed="${NOT_FIXED}"
+	fi
+
+	${RM} -f "${new}"
+	${AWK} -v out="${new}" -f "${data}/migrate.awk" \
+	    kind=gone "${data}/gone" \
+	    kind=shipped "${data}/shipped-defaults.conf" \
+	    kind=new "$@" kind=old "${file}" > "${report}"
+	rc=$?
+	case ${rc} in
+	0)	return 0 ;;
+	3|4)	;;
+	*)	${SED} -e 's/^/	    /' "${report}"
+		msg "${file} not understood; check it by hand${notfixed}"
+		return 1 ;;
+	esac
+
+	${SED} -e 's/^/	    /' "${report}"
+	if [ "${op}" = "check" ]; then
+		if [ ${rc} -eq 3 ]; then
+			msg "${file} has old Mesa defaults; keep only the above"
+		else
+			msg "${file} has only old Mesa defaults; remove it"
+		fi
+		return 1
+	fi
+	[ -e "${backup}" ] && backup="${backup}.$$"
+	if ! cp -p "${file}" "${backup}"; then
+		msg "Can't save ${file} as ${backup}"
+		return 1
+	fi
+	if [ ${rc} -eq 3 ]; then
+		# Rewrite in place, keeping the file's owner and mode.
+		if ! cat "${new}" > "${file}"; then
+			msg "Can't update ${file}; the old one is ${backup}"
+			return 1
+		fi
+		msg "Kept only local settings in ${file}; the old one is" \
+		    "${backup}"
+	else
+		if ! ${RM} -f "${file}"; then
+			msg "Can't remove ${file}"
+			return 1
+		fi
+		msg "Removed ${file}, which had only old defaults; the old" \
+		    "one is ${backup}"
+	fi
+	return 0
+}
+
+
+#
 #	envsys
 #
 
@@ -2641,7 +2722,7 @@ do_obsolete_stand_debug()
 # NOTE: This item is last to allow other items to move obsolete files.
 # Except for opensslcertsrehash, which only makes sense _after_ all
 # obsolete files (in particular, now-distrusted CA certificates) have
-# been removed.
+# been removed, and alternatives, which links to what remains.
 #
 
 listarchsubdirs()
@@ -2784,6 +2865,42 @@ do_opensslcertsrehash()
 		/usr/sbin/certctl rehash
 		;;
 	*)	err 3 "USAGE: do_opensslcerts fix|check"
+		;;
+	esac
+}
+
+
+#
+#	alternatives
+#
+# Extracting sets puts back the default provider's links of each group;
+# make them follow the choices recorded again (see alternatives(8)).
+# After obsolete, so that removed providers' files are gone.
+#
+
+additem alternatives "links of alternatives(8) follow the choices made"
+do_alternatives()
+{
+	local alt out
+
+	[ -n "$1" ] || err 3 "USAGE: do_alternatives fix|check"
+
+	# The script of the system being fixed, which knows its layout.
+	alt="${DEST_DIR}/usr/sbin/alternatives"
+	[ -f "$alt" ] || return 0
+
+	case $1 in
+	check)
+		out=$(sh "$alt" -n -r "${DEST_DIR}" update) || return 1
+		if [ -n "$out" ]; then
+			msg "alternatives(8) links do not follow the choices made"
+			return 1
+		fi
+		;;
+	fix)
+		sh "$alt" -r "${DEST_DIR}" update
+		;;
+	*)	err 3 "USAGE: do_alternatives fix|check"
 		;;
 	esac
 }

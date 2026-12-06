@@ -6,6 +6,7 @@ TESTSDIR=	${TESTSBASE}/lib/libc/stdlib
 
 TESTS_C+=	t_a64l
 TESTS_C+=	t_abs
+TESTS_C+=	t_alloca
 TESTS_C+=	t_atoi
 TESTS_C+=	t_div
 TESTS_C+=	t_getenv
@@ -33,6 +34,9 @@ BINDIR=		${TESTSDIR}
 PROGS+=		h_atexit
 PROGS+=		h_getopt h_getopt_long
 PROGS+=		h_sort
+
+# A strict language mode, where alloca is not the built-in by name.
+COPTS.t_alloca.c+=	-std=c11
 
 CFLAGS.t_posix_memalign.c+=	-fno-builtin-posix_memalign
 CFLAGS.t_posix_memalign.c+=	-fno-builtin-aligned_alloc

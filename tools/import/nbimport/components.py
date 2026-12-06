@@ -17,7 +17,11 @@ build switch, an MK variable, owning coarse parts of a project:
                                   standard kernel (KERNELS) compiles in
                                   one of its modules' drivers, which
                                   still needs them
-    default = true                on when nothing selects (the default)
+    default = true                on when nothing selects (the default);
+                                  false, off; or an MK variable
+                                  ("MKX11"), whose value it takes: on
+                                  when that is set to anything but
+                                  "no" (it defaults to "no")
 
 The generated bsd.components.mk holds the components, their transitive
 needs and dependents, and the presets; <bsd.own.mk> reads it and
@@ -68,7 +72,12 @@ class Component:
         self.presets = list(conf.get('presets', []))
         self.modules = list(conf.get('modules', []))
         self.follow = list(conf.get('follow', []))
-        self.default = bool(conf.get('default', True))
+        d = conf.get('default', True)
+        if isinstance(d, str) and not NAME.match(d):
+            raise ComponentError('%s: %s: default %r is neither true, '
+                                 'false nor an MK variable'
+                                 % (source, name, d))
+        self.default = d if isinstance(d, str) else bool(d)
         self.allneeds = []          # transitive, filled by close()
         self.neededby = []
         self.inkernel = []          # MACHINE_ARCHes, by in_kernels()
@@ -153,6 +162,12 @@ def close(comps):
     for c in comps.values():
         c.allneeds = sorted(walk(c, []))
     for c in comps.values():
+        # <bsd.own.mk> reads a default before the closure settles the
+        # components, so it may not follow one.
+        if isinstance(c.default, str) and c.default in comps:
+            raise ComponentError('%s: %s: default follows %s, a component'
+                                 % (c.source, c.name, c.default))
+    for c in comps.values():
         c.neededby = sorted(d.name for d in comps.values()
                             if c.name in d.allneeds)
     for c in comps.values():
@@ -162,6 +177,13 @@ def close(comps):
                     raise ComponentError(
                         '%s: %s is in preset %s, but %s, which it needs, '
                         'is not' % (c.source, c.name, p, n))
+
+
+def _default(d):
+    if isinstance(d, str):
+        # Its value as set, before <bsd.own.mk> defaults it ("no").
+        return '${"${%s:Uno}" != "no":?yes:no}' % d
+    return 'yes' if d else 'no'
 
 
 def makefile(comps, presets):
@@ -185,8 +207,7 @@ def makefile(comps, presets):
     for n in names:
         c = comps[n]
         out += ['', '_COMPONENT_DESC.%s=\t%s' % (n, c.description),
-                '_COMPONENT_DEFAULT.%s=\t%s' % (n, 'yes' if c.default
-                                                 else 'no')]
+                '_COMPONENT_DEFAULT.%s=\t%s' % (n, _default(c.default))]
         for var, val in (('NEEDS', c.allneeds), ('NEEDEDBY', c.neededby),
                          ('FOLLOW', c.follow),
                          ('INKERNEL', c.inkernel)):

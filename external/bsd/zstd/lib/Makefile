@@ -1,12 +1,15 @@
 # $NetBSD: Makefile,v 1.10 2026/05/01 14:32:50 christos Exp $
 
-LIBISPRIVATE=pic
 NOLINT=yes	# XXX
 WARNS?=		4
 .include <bsd.init.mk>
 USE_FORT?= yes
 
 CPPFLAGS+= -I${.OBJDIR}
+# As upstream builds it: only the interface zstd.h and zdict.h mark
+# visible (ZSTDLIB_API) is exported, not the internals (HUF_, FSE_,
+# POOL_, divsufsort).
+COPTS+=	-fvisibility=hidden
 DIST=${.CURDIR}/../dist
 SRCDIR=${DIST}/lib
 
@@ -79,12 +82,13 @@ dependall: all
 
 ${PC}: ${PC}.in
 	@${_MKTARGET_CREATE}
-	@(V=$$( (echo '#include <zstd.h>'; echo ZSTD_LIB_VERSION) | \
-	    ${CC} -E - | tail -1 | tr -d ' ') && \
+	@(V=$$(${TOOL_SED} -En \
+	    's/^\#define ZSTD_VERSION_(MAJOR|MINOR|RELEASE) +([0-9]+).*/\2/p' \
+	    ${SRCDIR}/zstd.h | paste -sd. -) && \
 	    ${TOOL_SED} -e s,@VERSION@,$$V, \
-		-e s,@PREFIX@,/usr, -e s,@EXEC_PREFIX@,/usr/bin, \
+		-e 's,@PREFIX@,/usr,' -e 's,@EXEC_PREFIX@,$${prefix},' \
 		-e s,@INCLUDEDIR@,/usr/include, -e s,@LIBDIR@,/usr/lib, \
-		-e s,@LIBS_PRIVATE@,, \
+		-e 's, *@LIBS_MT@,,' -e 's,@LIBS_PRIVATE@,-pthread,' \
 	    < ${.ALLSRC} > ${.TARGET})
 .endif
 

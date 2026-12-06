@@ -488,6 +488,9 @@ _LIBS=
 OBJS+=${SRCS:N*.h:N*.sh:R:S/$/.o/g}
 
 STOBJS+=${OBJS}
+# Objects only the static library has (a library it carries inside,
+# as libc++.a carries libc++abi; the shared one names it instead).
+STOBJS+=${STATICSRCS:N*.h:R:S/$/.o/g}
 
 LOBJS+=${LSRCS:.c=.ln} ${SRCS:M*.c:.c=.ln}
 
@@ -670,7 +673,8 @@ LDADD+= -lgcc
 .if ${LIBISCXX} != "no"
 LIBCC:=	${CXX}
 . if ${MKLIBCXX} == "yes"
-LIBDPLIBS+=     c++	${.CURDIR}/../../../../../external/bsd/libc++/lib
+LIBDPLIBS+=     c++	${NETBSDSRCDIR}/external/apache2/llvm/runtimes/libc++ \
+		c++abi	${NETBSDSRCDIR}/external/apache2/llvm/runtimes/libc++abi
 . else
 LIBDPLIBS+=     stdc++	${.CURDIR}/../../../../../external/gpl3/${EXTERNAL_GCC_SUBDIR}/lib/libstdc++-v3
 . endif
@@ -735,7 +739,11 @@ ${_LIB.so.full}: ${_MAINLIBDEPS}
 	${HOST_LN} -sf ${_LIB.so.full} ${_LIB.so.major}.tmp
 	${MV} ${_LIB.so.major}.tmp ${_LIB.so.major}
 .endif
+.if defined(SHLIB_LDSCRIPT_INPUTS)
+	echo "INPUT(${_LIB.so.major} ${SHLIB_LDSCRIPT_INPUTS})" > ${_LIB.so}.tmp
+.else
 	${HOST_LN} -sf ${_LIB.so.full} ${_LIB.so}.tmp
+.endif
 	${MV} ${_LIB.so}.tmp ${_LIB.so}
 
 # If there's a file listing expected symbols, fail if the diff from it
@@ -972,7 +980,15 @@ ${_DEST.OBJ}/${_LIB.so.full}: ${_LIB.so.full}
 .endif
 .endif
 .if ${MAKELINKLIB} != "no" && ${LINKINSTALL} != "no"
+.if defined(SHLIB_LDSCRIPT_INPUTS)
+.if ${_LIBSODIR} != ${LIBDIR}
+.error SHLIB_LDSCRIPT_INPUTS is for libraries in LIBDIR
+.endif
+	${INSTALL_FILE} -o ${LIBOWN} -g ${LIBGRP} -m ${NONBINMODE} \
+	    ${_LIB.so} ${_DEST.OBJ}/${_LIB.so}
+.else
 	${INSTALL_SYMLINK}  ${_LIB.so.full} ${_DEST.OBJ}/${_LIB.so}
+.endif
 .if ${_LIBSODIR} != ${LIBDIR}
 	${INSTALL_SYMLINK} -l r ${_DEST.OBJ}/${_LIB.so.full} \
 	    ${_DEST.LIB}/${_LIB.so}

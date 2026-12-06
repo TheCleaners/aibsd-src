@@ -260,6 +260,11 @@ _XCBLIBLIST= \
 
 # Ugly one-offs
 LIBX11_XCB=	${DESTDIR}${X11USRLIBDIR}/libX11-xcb.a
+# Mesa 26 builds libGL and libEGL shared only.
+.if ${HAVE_MESA_VER:U} == "26"
+LIBGL?=		${DESTDIR}${X11USRLIBDIR}/libGL.so
+LIBEGL?=	${DESTDIR}${X11USRLIBDIR}/libEGL.so
+.endif
 LIBXCB=	${DESTDIR}${X11USRLIBDIR}/libxcb.a
 
 .for _lib in ${_X11LIBLIST}

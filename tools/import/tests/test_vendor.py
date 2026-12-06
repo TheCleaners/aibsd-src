@@ -250,6 +250,86 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ConfigError):
             self.conf(CONF.replace('dist = "dist"\n',
                                    'dist = "dist"\nexclude = ["docs"]\n'))
+        for whole in ('src/lib', 'include/one.h'):
+            with self.assertRaises(ConfigError):
+                self.conf(CONF.replace(
+                    'dist = "dist"\n',
+                    'dist = "dist"\nexclude = ["%s"]\n' % whole))
+
+    def test_cmake_config(self):
+        p = self.conf(CONF + """
+[cmake.host]
+source = "llvm"
+args = ["-DLLVM_ENABLE_PROJECTS=clang", "-DCMAKE_C_COMPILER=gcc"]
+targets = ["clang"]
+output = "host"
+host = true
+follow = { HAVE_BACKTRACE = "_Backtrace_SYM_FOUND" }
+value = { LLVM_DEFAULT_TARGET_TRIPLE = "${MACHINE_GNU_PLATFORM}" }
+external = ["z"]
+""")
+        c = p.cmake['host']
+        self.assertEqual((c.source, c.targets, c.output, c.host, c.external),
+                         ('llvm', ['clang'], 'host', True, ['z']))
+        self.assertEqual(c.follow, {'HAVE_BACKTRACE': '_Backtrace_SYM_FOUND'})
+        self.assertEqual(self.conf(CONF).cmake, {})
+        base = '\n[cmake.h]\nsource = "llvm"\ntargets = []\noutput = "o"\n'
+        for bad in ('args = ["-DCMAKE_C_COMPILER=/usr/bin/gcc"]\n',
+                    'args = ["-DX=1"]\nbogus = 1\n',
+                    'args = []\n'.replace('args = []\n', '')):
+            with self.assertRaises(ConfigError):
+                self.conf(CONF + base + bad)
+        with self.assertRaises(ConfigError):
+            self.conf(CONF + base.replace('"o"', '"../o"') + 'args = []\n')
+
+    def test_meson_config(self):
+        p = self.conf(CONF + """
+[meson.target]
+source = "."
+args = ["-Dprefix=/usr/X11R7", "-Dgallium-drivers=softpipe",
+        "-Ddri-drivers-path=/usr/X11R7/lib/modules/dri"]
+targets = ["GL"]
+output = "external/mit/xorg/lib/mesa"
+top = true
+""")
+        c = p.meson['target']
+        self.assertEqual((c.source, c.targets, c.top, c.compiler),
+                         ('.', ['GL'], True, 'gcc'))
+        self.assertEqual(self.conf(CONF).meson, {})
+        base = '\n[meson.t]\nsource = "."\ntargets = []\noutput = "o"\n'
+        for bad in ('args = ["-Dpkg_config_path=/home/x/lib"]\n',
+                    # meson's search paths are the configuring machine's.
+                    'args = ["-Dpkg_config_path=/opt/x/lib"]\n',
+                    'args = ["--cross-file=x"]\n',
+                    'args = []\ncompiler = "icc"\n',
+                    'args = []\nhost = true\n', ''):
+            with self.assertRaises(ConfigError):
+                self.conf(CONF + base + bad)
+
+    def test_meson_cross(self):
+        import importlib.machinery
+        v = importlib.machinery.SourceFileLoader('vendor', VENDOR)\
+            .load_module()
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: subprocess.run(['rm', '-rf', d]))
+        env = {'NETBSD_TOOLDIR': '/t', 'NETBSD_SYSROOT': '/r',
+               'NETBSD_TRIPLE': 'aarch64--netbsd', 'NETBSD_ARCH': 'aarch64'}
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            v._meson_cross(d + '/x', 'clang')
+        finally:
+            for k, val in old.items():
+                if val is None:
+                    os.environ.pop(k)
+                else:
+                    os.environ[k] = val
+        text = open(d + '/x').read()
+        self.assertIn("c = ['/t/bin/aarch64--netbsd-clang', '--sysroot=/r']",
+                      text)
+        self.assertIn("cpu_family = 'aarch64'", text)
+        self.assertIn("pkg_config_libdir = ['/r/usr/lib/pkgconfig', "
+                      "'/r/usr/X11R7/lib/pkgconfig']", text)
 
     def test_requires_keys(self):
         with self.assertRaises(ConfigError):
@@ -288,6 +368,13 @@ class TestLicense(unittest.TestCase):
             b'/* SPDX-License-Identifier: GPL-2.0 */\n')
         self.assertEqual(lic, 'MIT')
 
+    def test_boxed_comment(self):
+        self.assertEqual(license.license_of(
+            b'|* SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception'
+            b'    *|\n'), 'Apache-2.0 WITH LLVM-exception')
+        self.assertEqual(license.license_of(
+            b'// SPDX-License-Identifier: MIT.\n'), 'MIT')
+
     def test_notices(self):
         self.assertEqual(self.cls('/*\n * Permission is hereby granted\n'),
                          'permissive')
@@ -310,3 +397,46 @@ class TestLicense(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class KeptTextTest(unittest.TestCase):
+    """Kept configured files lose this machine's paths."""
+
+    def setUp(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader('vendor_mod', VENDOR)
+        spec = importlib.util.spec_from_loader('vendor_mod', loader)
+        self.v = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.v)
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.top = os.path.join(t, 'src')
+        self.src = os.path.join(self.top, 'external', 'x')
+        self.build = os.path.join(t, 'build')
+        self.sysroot = os.path.join(t, 'destdir')
+        write(os.path.join(self.top, 'build.sh'), b'')
+        write(os.path.join(self.build, 'CMakeCache.txt'),
+              b'CMAKE_INSTALL_PREFIX:PATH=/usr/lib/x-1\n')
+        os.makedirs(self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_paths_rewritten(self):
+        os.environ['NETBSD_SYSROOT'] = self.sysroot
+        try:
+            data = ('"%s/dist" "%s" "-lz %s/usr/lib/libq.a"' % (
+                self.src, self.build, self.sysroot)).encode()
+            out = self.v._kept_text(data, self.build, self.src)
+        finally:
+            del os.environ['NETBSD_SYSROOT']
+        self.assertEqual(out, b'"/usr/src/external/x/dist" "/usr/lib/x-1" '
+                              b'"-lz /usr/lib/libq.a"')
+
+    def test_home_path_refused(self):
+        home = os.path.expanduser('~')
+        if home == '/':
+            self.skipTest('no home directory')
+        data = ('"%s/elsewhere"' % home).encode()
+        self.assertIsNone(self.v._kept_text(data, self.build, self.src))

@@ -1058,6 +1058,12 @@ SHLIB_MAJOR
 SHLIB_MINOR
 SHLIB_TEENY	Major, minor, and teeny version numbers of shared library
 
+SHLIB_LDSCRIPT_INPUTS
+		If set, lib${LIB}.so is a linker script rather than a
+		symbolic link: INPUT(lib${LIB}.so.${SHLIB_MAJOR} followed
+		by these inputs), so that linking with -l${LIB} also
+		links them (libc++: -lc++abi).
+
 USE_SHLIBDIR	If not "no", use ${SHLIBINSTALLDIR} instead of ${LIBDIR}
 		as the path to install shared libraries to.
 		USE_SHLIBDIR must be defined before <bsd.own.mk> is included.
@@ -1111,6 +1117,11 @@ SRCS		List of source files to build the library.  Suffix types
 		.s, .c, and .f are supported.  Note, .s files are preferred
 		to .c files of the same name.  (This is not the default for
 		versions of make.)
+
+STATICSRCS	Source files whose objects go into the static library
+		only: a library carried inside the static one, whose
+		shared form the shared library names instead (libc++.a
+		carries libc++abi).
 
 LIBDPLIBS/
 PROGDPLIBS	A list of the tuples:
@@ -1636,6 +1647,9 @@ DPADD		Additional dependencies for the program.  Usually used for
 		LIBXXF86DGA?=		${DESTDIR}/usr/X11R7/lib/libXxf86dga.a
 		LIBXXF86MISC?=		${DESTDIR}/usr/X11R7/lib/libXxf86misc.a
 		LIBXXF86VM?=		${DESTDIR}/usr/X11R7/lib/libXxf86vm.a
+
+		With Mesa 26 (HAVE_MESA_VER 26), which builds them shared
+		only, LIBGL and LIBEGL name libGL.so and libEGL.so.
 
 STRIPFLAG	The option passed to the install program to cause the binary
 		to be stripped.

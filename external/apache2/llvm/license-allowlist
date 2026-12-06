@@ -1,0 +1,17 @@
+# Files of the LLVM import that are not under a permissive license, and
+# why they may be in the tree (tools/import/vendor license).  Paths as
+# given to the check, from the top of the tree.
+
+# GPL with the autoconf exception: a script CMake may run on the build
+# machine to guess its triple; nothing of it is built or installed.
+external/apache2/llvm/dist/llvm/cmake/config.guess
+
+# CC-BY-3.0: community documents, not built or installed.
+external/apache2/llvm/dist/llvm/docs/CodeOfConduct.rst
+external/apache2/llvm/dist/llvm/docs/ReportingGuide.rst
+external/apache2/llvm/dist/llvm/docs/ResponseGuide.rst
+
+# Apache-2.0 WITH LLVM-exception, misspelt in the SPDX tag ("LLVM
+# Exceptions"); the notice above it is LLVM's usual one.
+external/apache2/llvm/dist/llvm/include/llvm/Transforms/Utils/TriggerCrashPass.h
+external/apache2/llvm/dist/llvm/lib/Transforms/Utils/TriggerCrashPass.cpp

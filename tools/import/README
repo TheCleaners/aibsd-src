@@ -150,6 +150,68 @@ target libraries with MKPIE=no, since NetBSD builds static libraries
 PIE; the host libraries apart from the large-file calls NetBSD's host
 flags select).
 
+Some build-tree files are not made by the build itself.  A configured
+source (clang's main, clang-driver.cpp, from a template) is kept like
+a configured header.  A file a CMake script makes at build time
+(`cmake -P'; LLVM's VCSRevision.h) is made at import time and kept,
+and the listing names the command; configure so that it holds nothing
+of the configuring checkout (LLVM: -DLLVM_APPEND_VC_REV=OFF).
+
+Host tools build on other hosts than the one that configured them, so
+the answers of CMake's host checks cannot be kept (does the host have
+mallinfo(), is dlopen in -ldl).  Configure afresh with
+--debug-trycompile, which keeps each check's program, and read before
+configuring again.  With -H, every kept header CMake configured from a
+check is kept as a template instead, its probed lines in both forms
+(nbimport/cmakechecks.py), and OUTDIR/config/ runs the checks' own
+programs with HOST_CC and HOST_CXX, writes the results to probes.mk,
+and makes the headers; it is built first, and each Makefile searches
+it before the kept directory.  A system library a check looked for
+(-ldl, -lrt) is linked when its probe found it.  A configured value
+that is no check's own result names its check (-F NAME=CHECK,
+HAVE_BACKTRACE=_Backtrace_SYM_FOUND) or a make expression for the
+build (-V NAME=EXPR, LLVM_DEFAULT_TARGET_TRIPLE=${MACHINE_GNU_PLATFORM});
+other values stay as configured: options and versions, and what CMake
+decides from the platform rather than a check, the same on every Unix
+host.  OUTDIR's Makefile.inc also sets IMPORT_CONFIGDIR, the objdir
+of config/.
+
+A library from outside the build (zlib, zstd) is refused unless named
+with -x NAME: the tree builds it from its own sources (tools/libz,
+tools/libzstd for host tools), and the Makefiles link it as
+${IMPORT_LIB.NAME}, which Makefile.inc sets along with the include
+directory of its headers.
+
+An import's [cmake.NAME] tables (nbimport/config.py) record the
+configuration, so that vendor cmake -c NAME PROJECT BUILDDIR redoes it:
+configures (for a NetBSD target, with the toolchain file
+tools/import/netbsd.cmake, which reads the target from the
+environment), builds and writes the output directory.  An upstream
+directory beside the dist's that another import holds (compiler-rt
+needs LLVM's CMake modules from llvm/) is named in monorepo; vendor
+links the two in the build directory.  A target whose sources a NetBSD
+library compiles into itself (compiler-rt's builtins, into libc) is
+written as a fragment, one file of PREFIX_ variables: its sources, the
+search directories under ${PREFIX_SRCDIR}, which the library sets to
+the dist directory, and the flag sets (bsdmk.fragment).  The library
+includes it and takes what it needs, saying why it leaves the rest.
+A target that only puts files in the build tree for installing (libc++'s
+headers) installs what upstream's install script installs with them,
+configured files included (__config_site).  Regenerating keeps
+NetBSD's files in the output: the Makefile.inc and each library's
+shlib_version.  top = true puts the output under the top of the tree
+rather than the project: compiler-rt lives under sys/ for kernels, its
+userland runtimes build in external/bsd/compiler_rt.  A build-tree
+file a link flag names (a version script) and a file a Python step
+writes beside its stamp (compiler-rt's .syms export lists, made from
+the built archive) are made at import and kept, as configured files
+are.  Upstream's runtimes are shared libraries without a version,
+which clang links by path: theirs starts at 0.0, as NetBSD's older
+build had them, and where upstream builds the archive and the shared
+library from different sources (asan's dynamic runtime) the shared one
+gets a Makefile of its own, lib<name>-shared.  What vendor finds
+through the monorepo links is upstream source, never build output.
+
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares
 ninja's side with the CMake reader (nbimport/ninjagraph.py) and
@@ -163,9 +225,42 @@ writes through the same emitter:
 Meson's introspection data gives the targets and each source's
 compile arguments; the link order, the source of each object (from its
 compile edge) and what each compile read come from ninja.  Commands
-build.sh cannot run (Python generators) are run at import time: their
-outputs are kept, and -l shows the command.  both_libraries becomes
-one library, static and shared.
+build.sh cannot run (Python generators, bison) are run at import
+time: their outputs are kept, and -l shows the command; a generated
+source is compiled from the kept directory.  both_libraries becomes
+one library, static and shared.  The cross build's sysroot is the
+destdir: its include and library directories become ${DESTDIR}/...
+in the Makefiles (its /usr/include and /usr/lib, the compiler's own,
+are dropped), and a shared library linked from it by path is linked
+as -l<name>, with its directory and run-time path when that is not
+/usr/lib.
+
+An import's [meson.NAME] tables record the configuration, and
+
+	tools/import/vendor meson -c NAME PROJECT BUILDDIR
+
+redoes it for the NetBSD target in the environment (the variables
+netbsd.cmake reads): vendor writes the cross file (build.sh's cross
+compiler, gcc or clang as the table says, the destdir as sysroot and
+pkg-config's directories), configures, builds the targets and writes
+the output directory.  Mesa's sources are an xsrc project
+(xsrc/external/mit/mesa, its own vendor branch in xsrc); its
+Makefiles go into this tree (top = true).
+
+iris compiles OpenCL C helper shaders with two programs of Mesa's own,
+mesa_clc and vtn_bindgen2.  The import runs them (import.conf:
+-Dmesa-clc=system, so meson finds them on PATH) and keeps their outputs,
+kept/src/intel/shaders/intel_gfx*_shaders_binding.{cpp,h}; build.sh
+never runs them.  They are built for the importing host from the Mesa
+being imported, never another version, with
+
+	tools/import/mesa-clc-host MESA_DIST WORKDIR
+
+which also builds what mesa_clc needs and hosts seldom package for the
+current LLVM: KhronosGroup's SPIRV-LLVM-Translator from its release
+branch for the host LLVM, against the SPIRV-Headers commit the
+translator names.  It prints the directory to put first on PATH.  The
+host LLVM need not be the target's: the bindings are the same.
 
 For both readers: a shared library's version is NetBSD's, in a
 shlib_version file beside the Makefile (bsd.lib.mk reads it), since

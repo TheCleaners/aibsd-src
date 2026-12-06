@@ -59,7 +59,7 @@ CPPFLAGS+=	-I${DESTDIR}${X11INCDIR}/X11 \
 		-I${DESTDIR}${X11INCDIR}/pixman-1 \
 		-I${X11SRCDIR.${DRIVER}}/../include
 
-LIBDPLIBS+=	gbm ${.CURDIR}/../../../lib/libgbm${OLD_SUFFIX}
+LIBDPLIBS+=	gbm ${MESA_LIBDIR.gbm}
 
 COPTS+=		-fcommon
 

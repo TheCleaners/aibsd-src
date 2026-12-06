@@ -3366,6 +3366,7 @@
 ./usr/tests/lib/libc/stdlib/h_sort			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_a64l			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_abs			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_alloca			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_atexit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_atoi			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_div			tests-lib-tests		compattestfile,atf
@@ -7994,6 +7995,10 @@
 ./usr/tests/usr.sbin					tests-usr.sbin-tests	compattestfile,atf
 ./usr/tests/usr.sbin/Atffile				tests-usr.sbin-tests	compattestfile,atf
 ./usr/tests/usr.sbin/Kyuafile				tests-usr.sbin-tests	compattestfile,atf,kyua
+./usr/tests/usr.sbin/alternatives		tests-usr.sbin-tests	compattestfile,atf
+./usr/tests/usr.sbin/alternatives/Atffile	tests-usr.sbin-tests	compattestfile,atf
+./usr/tests/usr.sbin/alternatives/Kyuafile	tests-usr.sbin-tests	compattestfile,atf,kyua
+./usr/tests/usr.sbin/alternatives/t_alternatives	tests-usr.sbin-tests	compattestfile,atf
 ./usr/tests/usr.sbin/certctl				tests-usr.sbin-tests	compattestfile,atf
 ./usr/tests/usr.sbin/certctl/Atffile			tests-usr.sbin-tests	compattestfile,atf
 ./usr/tests/usr.sbin/certctl/Kyuafile			tests-usr.sbin-tests	compattestfile,atf,kyua

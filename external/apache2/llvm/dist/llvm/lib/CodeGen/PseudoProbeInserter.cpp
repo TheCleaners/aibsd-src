@@ -18,24 +18,29 @@
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/PseudoProbe.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/MC/MCPseudoProbe.h"
-#include "llvm/Target/TargetMachine.h"
-#include <unordered_set>
+#include "llvm/ProfileData/SampleProf.h"
 
 #define DEBUG_TYPE "pseudo-probe-inserter"
 
 using namespace llvm;
 
 namespace {
+
+// A real instruction is a non-meta, non-pseudo instruction. Calls (including
+// call pseudos like tail-call returns) are also treated as real because they
+// expand to a branch and any preceding call probe must be preserved.
+static bool isCallOrRealInstruction(const MachineInstr &MI) {
+  return MI.isCall() || (!MI.isPseudo() && !MI.isMetaInstruction());
+}
+
 class PseudoProbeInserter : public MachineFunctionPass {
 public:
   static char ID;
 
-  PseudoProbeInserter() : MachineFunctionPass(ID) {
-    initializePseudoProbeInserterPass(*PassRegistry::getPassRegistry());
-  }
+  PseudoProbeInserter() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return "Pseudo Probe Inserter"; }
 
@@ -44,13 +49,22 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
+  bool doInitialization(Module &M) override {
+    ShouldRun = M.getNamedMetadata(PseudoProbeDescMetadataName);
+    return false;
+  }
+
   bool runOnMachineFunction(MachineFunction &MF) override {
+    if (!ShouldRun)
+      return false;
     const TargetInstrInfo *TII = MF.getSubtarget().getInstrInfo();
     bool Changed = false;
     for (MachineBasicBlock &MBB : MF) {
       MachineInstr *FirstInstr = nullptr;
       for (MachineInstr &MI : MBB) {
-        if (!MI.isPseudo())
+        // Pseudo instructions like TCRETURNdi results in a branch instruction
+        // and the call probe for that tail call should be preserved.
+        if (isCallOrRealInstruction(MI))
           FirstInstr = &MI;
         if (MI.isCall()) {
           if (DILocation *DL = MI.getDebugLoc()) {
@@ -86,8 +100,10 @@ public:
         auto MII = MBB.rbegin();
         while (MII != MBB.rend()) {
           // Skip all pseudo probes followed by a real instruction since they
-          // are not dangling.
-          if (!MII->isPseudo())
+          // are not dangling. Treat call pseudos (e.g. tail-call returns)
+          // as real instructions to keep this consistent with the forward
+          // scan above.
+          if (isCallOrRealInstruction(*MII))
             break;
           auto Cur = MII++;
           if (Cur->getOpcode() != TargetOpcode::PSEUDO_PROBE)
@@ -102,62 +118,36 @@ public:
         // Probes not surrounded by any real instructions in the same block are
         // called dangling probes. Since there's no good way to pick up a sample
         // collection point for dangling probes at compile time, they are being
-        // tagged so that the profile correlation tool will not report any
+        // removed so that the profile correlation tool will not report any
         // samples collected for them and it's up to the counts inference tool
         // to get them a reasonable count.
+        SmallVector<MachineInstr *, 4> ToBeRemoved;
         for (MachineInstr &MI : MBB) {
           if (MI.isPseudoProbe())
-            MI.addPseudoProbeAttribute(PseudoProbeAttributes::Dangling);
+            ToBeRemoved.push_back(&MI);
         }
+
+        for (auto *MI : ToBeRemoved)
+          MI->eraseFromParent();
+
+        Changed |= !ToBeRemoved.empty();
       }
     }
 
-    // Remove redundant dangling probes. Same dangling probes are redundant
-    // since they all have the same semantic that is to rely on the counts
-    // inference too to get reasonable count for the same original block.
-    // Therefore, there's no need to keep multiple copies of them.
-    auto Hash = [](const MachineInstr *MI) {
-      return std::hash<uint64_t>()(MI->getOperand(0).getImm()) ^
-             std::hash<uint64_t>()(MI->getOperand(1).getImm());
-    };
-
-    auto IsEqual = [](const MachineInstr *Left, const MachineInstr *Right) {
-      return Left->getOperand(0).getImm() == Right->getOperand(0).getImm() &&
-             Left->getOperand(1).getImm() == Right->getOperand(1).getImm() &&
-             Left->getOperand(3).getImm() == Right->getOperand(3).getImm() &&
-             Left->getDebugLoc() == Right->getDebugLoc();
-    };
-
-    SmallVector<MachineInstr *, 4> ToBeRemoved;
-    std::unordered_set<MachineInstr *, decltype(Hash), decltype(IsEqual)>
-        DanglingProbes(0, Hash, IsEqual);
-
-    for (MachineBasicBlock &MBB : MF) {
-      for (MachineInstr &MI : MBB) {
-        if (MI.isPseudoProbe()) {
-          if ((uint32_t)MI.getPseudoProbeAttribute() &
-              (uint32_t)PseudoProbeAttributes::Dangling)
-            if (!DanglingProbes.insert(&MI).second)
-              ToBeRemoved.push_back(&MI);
-        }
-      }
-    }
-
-    for (auto *MI : ToBeRemoved)
-      MI->eraseFromParent();
-
-    Changed |= !ToBeRemoved.empty();
     return Changed;
   }
 
 private:
   uint64_t getFuncGUID(Module *M, DILocation *DL) {
-    auto *SP = DL->getScope()->getSubprogram();
-    auto Name = SP->getLinkageName();
-    if (Name.empty())
-      Name = SP->getName();
-    return Function::getGUID(Name);
+    auto Name = DL->getSubprogramLinkageName();
+    // CoroSplit Pass will change the debug info with suffixes i.e. `.resume`,
+    // `.destroy`, `.cleanup`. Strip these suffixes to make the GUID consistent
+    // with the pseudo probe
+    Name = FunctionSamples::getCanonicalCoroFnName(Name);
+    return Function::getGUIDAssumingExternalLinkage(Name);
   }
+
+  bool ShouldRun = false;
 };
 } // namespace
 

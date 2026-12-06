@@ -20,7 +20,8 @@
 ./usr/lib/libbozohttpd_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libbsdmalloc_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libbz2_pic.a				comp-c-piclib		compatfile,picinstall
-./usr/lib/libc++_pic.a				comp-c-piclib		compatfile,picinstall,libcxx
+./usr/lib/libc++_pic.a				comp-c-piclib		picinstall,libcxx
+./usr/lib/libc++abi_pic.a			comp-c-piclib		picinstall,libcxx
 ./usr/lib/libc_pic.a				comp-c-piclib		compatfile,picinstall
 ./usr/lib/libcbor_pic.a				comp-c-piclib		compatfile,picinstall
 ./usr/lib/libcdk_pic.a				comp-obsolete		obsolete
@@ -306,7 +307,7 @@
 ./usr/lib/libzfs_core_pic.a			comp-zfs-piclib		compatfile,picinstall,zfs
 ./usr/lib/libzfs_pic.a				comp-zfs-piclib		compatfile,picinstall,zfs
 ./usr/lib/libzpool_pic.a			comp-zfs-piclib		compatfile,picinstall,zfs
-./usr/lib/libzstd_pic.a				comp-obsolete		obsolete
+./usr/lib/libzstd_pic.a				comp-c-piclib		compatfile,picinstall
 ./usr/libexec/liblto_plugin.so			comp-c-bin              gcc
 ./usr/libexec/liblto_plugin.so.0		comp-c-bin              gcc
 ./usr/libexec/liblto_plugin.so.0.1		comp-c-bin              gcc

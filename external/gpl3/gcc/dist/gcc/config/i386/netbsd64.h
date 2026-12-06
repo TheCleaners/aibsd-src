@@ -78,3 +78,9 @@ along with GCC; see the file COPYING3.  If not see
 #undef SUBTARGET_SHADOW_OFFSET
 #define SUBTARGET_SHADOW_OFFSET \
   (TARGET_LP64 ? HOST_WIDE_INT_1 << 46 : HOST_WIDE_INT_1 << 30)
+
+/* libc carries LLVM's unwinder here, which finds a program's tables
+   through PT_GNU_EH_FRAME, static programs too: always link the
+   index, as clang does.  */
+#undef LINK_EH_SPEC
+#define LINK_EH_SPEC "--eh-frame-hdr "

@@ -9,19 +9,25 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
        vendor cmake [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
        vendor meson [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
+       vendor meson -c NAME PROJECT BUILDDIR
 
 PROJECT is the directory holding import.conf (see nbimport/config.py),
 SOURCE a git checkout of upstream.  See README.
 """
 
 import argparse
+import glob
+import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from nbimport import (bsdmk, cmake, components, dist,  # noqa: E402
+from nbimport import (bsdmk, cmake, cmakechecks, components, dist,  # noqa: E402
                       generate, kbuild, kernmk, license, meson)
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
@@ -155,11 +161,474 @@ def cmd_kbuild(args):
     return 0
 
 
+def write_config(out, gen, tmpls, probes, checks, values, libprobes):
+    """The host probes: config/Makefile, kept/probes/, the templates
+    kept/<header>.in."""
+    for k, text in tmpls.items():
+        dst = os.path.join(out, 'kept', k + '.in')
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, 'w') as f:
+            f.write(text)
+    pd = os.path.join(out, 'kept', 'probes')
+    os.makedirs(pd, exist_ok=True)
+    for v in probes:
+        with open(os.path.join(pd, v + checks[v].suffix), 'w') as f:
+            f.write(checks[v].source)
+    os.makedirs(os.path.join(out, 'config'), exist_ok=True)
+    with open(os.path.join(out, 'config', 'Makefile'), 'w') as f:
+        f.write(cmakechecks.config_makefile(gen, sorted(tmpls), probes,
+                                            checks, values, libprobes))
+
+
+def _cache_matches(builddir, cargs):
+    """Whether the configured tree BUILDDIR has each -DNAME=VALUE of
+    CARGS in its CMakeCache.txt."""
+    cache = {}
+    with open(os.path.join(builddir, 'CMakeCache.txt')) as f:
+        for line in f:
+            m = re.match(r'([A-Za-z0-9_]+):[A-Z]+=(.*)$', line.rstrip('\n'))
+            if m:
+                cache[m[1]] = m[2]
+    bad = []
+    for a in cargs:
+        m = re.match(r'-D([A-Za-z0-9_]+)(?::[A-Z]+)?=(.*)$', a)
+        # CMake takes these and keeps none in its cache.
+        if m and re.match(r'CMAKE_(C|CXX|ASM)_COMPILER_WORKS$', m[1]):
+            continue
+        have = cache.get(m[1]) if m else None
+        # CMake records a compiler given by name as the path it found.
+        if m and have and '/' not in m[2] and os.path.isabs(have):
+            have = os.path.basename(have)
+        if m and have != m[2]:
+            bad.append('%s (configured: %s)' % (a, cache.get(m[1])))
+    return bad
+
+
+# What a [cmake.NAME] toolchain file reads: build.sh's TOOLDIR, the
+# DESTDIR to build against, ${MACHINE_GNU_PLATFORM}, ${MACHINE_ARCH}.
+TARGET_ENV = ('NETBSD_TOOLDIR', 'NETBSD_SYSROOT', 'NETBSD_TRIPLE',
+              'NETBSD_ARCH')
+
+
+def cmake_config(args):
+    """vendor cmake -c NAME PROJECT BUILDDIR: configure BUILDDIR with
+    the project's [cmake.NAME] (unless it already is, with the same
+    arguments), build its targets, and write the generated files to
+    its output directory, keeping the hand-written Makefile.inc."""
+    project = Project(args.builddir)
+    builddir = os.path.abspath(args.srcroot)
+    if args.config not in project.cmake:
+        print('vendor: %s has no [cmake.%s]' % (project.conf_path,
+                                                 args.config),
+              file=sys.stderr)
+        return 2
+    c = project.cmake[args.config]
+    srcroot = project.dist_dir
+    if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
+        bad = _cache_matches(builddir, c.args)
+        if bad:
+            print('vendor: %s was configured differently: %s'
+                  % (builddir, '; '.join(bad)), file=sys.stderr)
+            return 1
+    else:
+        if os.path.exists(builddir) and os.listdir(builddir):
+            print('vendor: %s is neither empty nor configured' % builddir,
+                  file=sys.stderr)
+            return 1
+        targs = []
+        if c.toolchain:
+            need = [v for v in TARGET_ENV if not os.environ.get(v)]
+            if need:
+                print('vendor: [cmake.%s] is for a NetBSD target: set %s'
+                      % (args.config, ' '.join(need)), file=sys.stderr)
+                return 2
+            targs = ['-DCMAKE_TOOLCHAIN_FILE=%s'
+                     % os.path.join(os.path.dirname(os.path.abspath(
+                         __file__)), c.toolchain)]
+            if c.native:
+                targs.append('-DLLVM_NATIVE_TOOL_DIR=%s'
+                             % _native_dir(builddir, c.native))
+        cmake.query_dir(builddir)
+        src = srcroot
+        if c.monorepo:
+            src = _monorepo(project, srcroot, builddir, c.monorepo)
+        # --debug-trycompile keeps the host checks' programs, which
+        # the configuration directory runs (cmakechecks).
+        subprocess.run(['cmake', '-G', 'Ninja', '-S',
+                        os.path.join(src, c.source), '-B', builddir,
+                        '--debug-trycompile'] + targs + c.args, check=True)
+    subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
+    prefix = None
+    if c.install:
+        # The install's manifest says what upstream installs.
+        inst = os.path.join(builddir, '.install')
+        subprocess.run(['ninja', '-C', builddir, 'install'], check=True,
+                       stdout=subprocess.DEVNULL,
+                       env=dict(os.environ, DESTDIR=inst))
+        prefix = _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
+    out = os.path.join(_tree_top(project.dir) if c.top else project.dir,
+                       c.output)
+    if c.fragment:
+        return _write_fragment(c, builddir, srcroot, out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix='.vendor-', dir=os.path.dirname(out))
+    try:
+        a = argparse.Namespace(
+            cmd='cmake', builddir=builddir, srcroot=srcroot,
+            target=c.targets, list=False, emit=tmp, host=c.host,
+            follow=['%s=%s' % kv for kv in c.follow.items()],
+            value=['%s=%s' % kv for kv in c.value.items()],
+            external=c.external,
+            include=['%s=%s' % kv for kv in c.includes.items()],
+            native=c.native, install=prefix, switch=c.switch,
+            parts=c.parts)
+        # NetBSD's files in the output, which vendor writes only when
+        # missing: the Makefile.inc and each library's shlib_version.
+        if os.path.exists(os.path.join(out, 'Makefile.inc')):
+            shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
+        for d, _, names in os.walk(out) if os.path.isdir(out) else ():
+            if 'shlib_version' in names:
+                t = os.path.join(tmp, os.path.relpath(d, out))
+                os.makedirs(t, exist_ok=True)
+                shutil.copy2(os.path.join(d, 'shlib_version'), t)
+        rc = cmd_cmake(a)
+        if rc:
+            return rc
+        if os.path.exists(out):
+            shutil.rmtree(out)
+        os.rename(tmp, out)
+        tmp = None
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    print(os.path.relpath(out))
+    return 0
+
+
+# meson's cpu_family and endianness per NetBSD MACHINE_ARCH.
+MESON_CPU = {
+    'x86_64': ('x86_64', 'little'), 'i386': ('x86', 'little'),
+    'aarch64': ('aarch64', 'little'), 'aarch64eb': ('aarch64', 'big'),
+    'earmv7hf': ('arm', 'little'), 'earmv7hfeb': ('arm', 'big'),
+    'earmv6hf': ('arm', 'little'), 'earmv5': ('arm', 'little'),
+    'powerpc': ('ppc', 'big'), 'powerpc64': ('ppc64', 'big'),
+    'riscv64': ('riscv64', 'little'), 'sparc64': ('sparc64', 'big'),
+    'mips64el': ('mips64', 'little'), 'mips64eb': ('mips64', 'big'),
+    'mipsel': ('mips', 'little'), 'mipseb': ('mips', 'big'),
+}
+
+
+def _meson_cross(path, compiler):
+    """Write a meson cross file for the NetBSD target in the
+    environment (TARGET_ENV), as netbsd.cmake reads it: build.sh's
+    cross tools, the destdir as sysroot and pkg-config's directory."""
+    env = {v: os.environ[v] for v in TARGET_ENV}
+    arch = env['NETBSD_ARCH']
+    if arch not in MESON_CPU:
+        raise SystemExit('vendor: no meson cpu family for %s' % arch)
+    family, endian = MESON_CPU[arch]
+    t = os.path.join(env['NETBSD_TOOLDIR'], 'bin', env['NETBSD_TRIPLE'])
+    root = os.path.abspath(env['NETBSD_SYSROOT'])
+    cc, cxx = ('gcc', 'g++') if compiler == 'gcc' else ('clang', 'clang++')
+
+    def q(x):
+        return "'%s'" % x.replace('\\', '\\\\').replace("'", "\\'")
+    lines = [
+        '[binaries]',
+        'c = [%s, %s]' % (q(t + '-' + cc), q('--sysroot=' + root)),
+        'cpp = [%s, %s]' % (q(t + '-' + cxx), q('--sysroot=' + root)),
+        'ar = %s' % q(t + '-ar'), 'strip = %s' % q(t + '-strip'),
+        "pkg-config = 'pkg-config'",
+    ] + _meson_llvm(root, q) + [
+        '', '[properties]',
+        'sys_root = %s' % q(root),
+        'pkg_config_libdir = [%s, %s]' % (
+            q(root + '/usr/lib/pkgconfig'),
+            q(root + '/usr/X11R7/lib/pkgconfig')),
+        '', '[host_machine]', "system = 'netbsd'",
+        'cpu_family = %s' % q(family), 'cpu = %s' % q(arch),
+        'endian = %s' % q(endian), '']
+    with open(path, 'w') as f:
+        f.write('\n'.join(lines))
+
+
+# The project's Python generators run from dist/, which must stay as
+# imported: no __pycache__ written beside them.
+_NOBYTECODE = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+
+
+def _meson_llvm(root, q):
+    """The cross file's llvm-config: llvm-config-sysroot for the newest
+    LLVM installed in ROOT (/usr/lib/llvm-<major>), whose own
+    llvm-config is a target program; none if there is none."""
+    found = []
+    for d in glob.glob(os.path.join(root, 'usr/lib/llvm-*')):
+        m = re.fullmatch(r'llvm-(\d+)', os.path.basename(d))
+        if m and os.path.exists(os.path.join(d, 'lib/cmake/llvm/'
+                                             'LLVMConfig.cmake')):
+            found.append((int(m.group(1)), d))
+    if not found:
+        return []
+    prefix = '/' + os.path.relpath(max(found)[1], root)
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'llvm-config-sysroot')
+    return ['llvm-config = [%s, %s, %s]' % (
+        q(tool), q('--sysroot=' + root), q('--prefix=' + prefix))]
+
+
+def _meson_mismatches(builddir, margs):
+    """The options of MARGS (-Dname=value) BUILDDIR was configured with
+    otherwise."""
+    with open(os.path.join(builddir, 'meson-info',
+                           'intro-buildoptions.json')) as f:
+        opts = {o['name']: o['value'] for o in json.load(f)}
+    bad = []
+    for a in margs:
+        k, _, v = a[2:].partition('=')
+        have = opts.get(k)
+        if isinstance(have, list):
+            want = [x for x in v.split(',') if x]
+        elif isinstance(have, bool):
+            want = v == 'true'
+        else:
+            want = v
+            if isinstance(have, int) and v.lstrip('-').isdigit():
+                want = int(v)
+        if have != want:
+            bad.append('%s is %r' % (k, have))
+    return bad
+
+
+def meson_config(args):
+    """vendor meson -c NAME PROJECT BUILDDIR: configure BUILDDIR with
+    the project's [meson.NAME] for the NetBSD target in the environment
+    (unless it already is, with the same options), build its targets,
+    and write the generated files to its output directory, keeping the
+    hand-written Makefile.inc and the shlib_version files."""
+    project = Project(args.builddir)
+    builddir = os.path.abspath(args.srcroot)
+    if args.config not in project.meson:
+        print('vendor: %s has no [meson.%s]' % (project.conf_path,
+                                                 args.config),
+              file=sys.stderr)
+        return 2
+    c = project.meson[args.config]
+    srcroot = project.dist_dir
+    if os.path.exists(os.path.join(builddir, 'meson-info')):
+        bad = _meson_mismatches(builddir, c.args)
+        # The target and compiler are the cross file's.
+        cross = builddir + '.cross'
+        if not [v for v in TARGET_ENV if not os.environ.get(v)]:
+            _meson_cross(cross + '.new', c.compiler)
+            with open(cross + '.new') as f, open(cross) as g:
+                if f.read() != g.read():
+                    bad.append('another target or compiler (%s)' % cross)
+            os.remove(cross + '.new')
+        if bad:
+            print('vendor: %s was configured differently: %s'
+                  % (builddir, '; '.join(bad)), file=sys.stderr)
+            return 1
+    else:
+        if os.path.exists(builddir) and os.listdir(builddir):
+            print('vendor: %s is neither empty nor configured' % builddir,
+                  file=sys.stderr)
+            return 1
+        need = [v for v in TARGET_ENV if not os.environ.get(v)]
+        if need:
+            print('vendor: [meson.%s] is for a NetBSD target: set %s'
+                  % (args.config, ' '.join(need)), file=sys.stderr)
+            return 2
+        cross = builddir + '.cross'
+        _meson_cross(cross, c.compiler)
+        subprocess.run(['meson', 'setup', '--cross-file', cross] + c.args
+                       + [builddir, os.path.join(srcroot, c.source)],
+                       check=True, env=_NOBYTECODE)
+    subprocess.run(['meson', 'compile', '-C', builddir] + c.targets,
+                   check=True, env=_NOBYTECODE)
+    out = os.path.join(_output_top(project.dir) if c.top else project.dir,
+                       c.output)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix='.vendor-', dir=os.path.dirname(out))
+    try:
+        a = argparse.Namespace(
+            cmd='meson', builddir=builddir, srcroot=srcroot,
+            target=c.targets, list=False, emit=tmp, host=False,
+            external=c.external)
+        if os.path.exists(os.path.join(out, 'Makefile.inc')):
+            shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
+        for d, _, names in os.walk(out) if os.path.isdir(out) else ():
+            if 'shlib_version' in names:
+                t = os.path.join(tmp, os.path.relpath(d, out))
+                os.makedirs(t, exist_ok=True)
+                shutil.copy2(os.path.join(d, 'shlib_version'), t)
+        rc = cmd_cmake(a)
+        if rc:
+            return rc
+        if os.path.exists(out):
+            shutil.rmtree(out)
+        os.rename(tmp, out)
+        tmp = None
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    print(os.path.relpath(out))
+    return 0
+
+
+def _output_top(d):
+    """Where a project's top output goes: the top of the NetBSD source
+    tree holding D, or for an xsrc project the tree vendor runs from."""
+    top = _installed_top(d)
+    if top and top[1] == '/usr/src':
+        return top[0]
+    return _tree_top(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _native_dir(builddir, names):
+    """BUILDDIR/.native: the host programs NAMES, as links to build.sh's
+    tools (TOOLDIR/bin/nb<name>), under the names LLVM looks for."""
+    d = os.path.join(builddir, '.native')
+    os.makedirs(d)
+    for n in names:
+        tool = os.path.join(os.environ['NETBSD_TOOLDIR'], 'bin', 'nb' + n)
+        if not os.access(tool, os.X_OK):
+            raise SystemExit('vendor: native %s: no %s (build the tools '
+                             'first)' % (n, tool))
+        os.symlink(tool, os.path.join(d, n))
+    return d
+
+
+def _tree_top(d):
+    """The top of the source tree holding directory D."""
+    d = os.path.abspath(d)
+    while not os.path.exists(os.path.join(d, 'build.sh')):
+        if os.path.dirname(d) == d:
+            raise SystemExit('vendor: %s is not in a NetBSD source tree' % d)
+        d = os.path.dirname(d)
+    return d
+
+
+def _installed_top(d):
+    """(top, where it lives on an installed system) for the tree
+    holding directory D: NetBSD's sources (build.sh) in /usr/src, xsrc
+    (external/mit and local, no build.sh) in /usr/xsrc; None for a
+    directory in neither."""
+    d = os.path.abspath(d)
+    while True:
+        if os.path.exists(os.path.join(d, 'build.sh')):
+            return d, '/usr/src'
+        if os.path.isdir(os.path.join(d, 'external', 'mit')) and \
+                os.path.isdir(os.path.join(d, 'local')):
+            return d, '/usr/xsrc'
+        if os.path.dirname(d) == d:
+            return None
+        d = os.path.dirname(d)
+
+
+def _monorepo(project, srcroot, builddir, monorepo):
+    """An upstream monorepo layout in BUILDDIR/.monorepo: the dist's
+    directories beside those MONOREPO names from other imports (paths
+    from the top of the tree), as symbolic links.  CMake resolves them,
+    so the sources it reports are the dist's own."""
+    top = _tree_top(project.dir)
+    mono = os.path.join(builddir, '.monorepo')
+    os.makedirs(mono)
+    for e in os.listdir(srcroot):
+        if e not in monorepo:
+            os.symlink(os.path.join(srcroot, e), os.path.join(mono, e))
+    for e, path in monorepo.items():
+        target = os.path.join(top, path)
+        if not os.path.isdir(target):
+            raise SystemExit('vendor: monorepo %s: no directory %s'
+                             % (e, target))
+        os.symlink(target, os.path.join(mono, e))
+    return mono
+
+
+def _write_fragment(c, builddir, srcroot, out):
+    """[cmake.NAME]'s fragment: its one target's sources and flags."""
+    ts = cmake.read(builddir, srcroot, targets=c.targets)
+    if len(ts) != 1:
+        print('vendor: [cmake.%s]: %d libraries for one fragment'
+              % (c.name, len(ts)), file=sys.stderr)
+        return 1
+    t, = ts.values()
+    text = bsdmk.fragment(t, 'tools/import/vendor cmake', srcroot, c.prefix)
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, c.fragment)
+    with open(path + '.tmp', 'w') as f:
+        f.write(text)
+    os.rename(path + '.tmp', path)
+    print(os.path.relpath(path))
+    return 0
+
+
+def _cache_value(builddir, name):
+    """NAME's value in BUILDDIR's CMakeCache.txt, or ''."""
+    with open(os.path.join(builddir, 'CMakeCache.txt')) as f:
+        for line in f:
+            if line.startswith(name + ':'):
+                return line.rstrip('\n').split('=', 1)[1]
+    return ''
+
+
+def _install_prefix(builddir):
+    """The prefix BUILDDIR builds for: CMake's CMAKE_INSTALL_PREFIX or
+    meson's prefix option."""
+    if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
+        return _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
+    f = os.path.join(builddir, 'meson-info', 'intro-buildoptions.json')
+    if not os.path.exists(f):
+        raise SystemExit('vendor: %s is configured by neither CMake nor '
+                         'meson' % builddir)
+    with open(f) as fp:
+        for o in json.load(fp):
+            if o['name'] == 'prefix':
+                return o['value']
+    return ''
+
+
+def _kept_text(data, builddir, srcroot):
+    """A kept file's bytes without this machine's paths.  CMake writes
+    some into configured files (llvm-config's source and build roots,
+    a library by full path): the tree's top becomes /usr/src, where the
+    system's sources live (xsrc's /usr/xsrc); the build directory the install prefix it
+    builds for; the sysroot (NETBSD_SYSROOT) nothing, leaving the path
+    on the installed system.  Any other path under $HOME is an error."""
+    prefix = _install_prefix(builddir)
+    subst = [(os.path.realpath(builddir), prefix),
+             (os.path.abspath(builddir), prefix)]
+    top = _installed_top(srcroot)
+    if top:
+        subst += [(os.path.realpath(top[0]), top[1]), top]
+    if os.environ.get('NETBSD_SYSROOT'):
+        subst.append((os.path.abspath(os.environ['NETBSD_SYSROOT']), ''))
+    # Longest first: the build directory or sysroot may lie in the tree.
+    for old, new in sorted(set(subst), key=lambda p: -len(p[0])):
+        data = data.replace(old.encode(), new.encode())
+    home = os.path.expanduser('~')
+    if home != '/' and home.encode() in data:
+        return None
+    # A source root in neither tree has no installed place to map to.
+    if not top and any(r.encode() in data for r in (
+            os.path.realpath(srcroot), os.path.abspath(srcroot))):
+        return None
+    return data
+
+
 def cmd_cmake(args):
     """vendor cmake and vendor meson: read, then list or emit."""
+    if getattr(args, 'config', None):
+        return (meson_config if args.cmd == 'meson' else cmake_config)(args)
     reader = meson if args.cmd == 'meson' else cmake
+    native = getattr(args, 'native', None) or []
+    kw = {}
+    if native:
+        kw['native'] = (os.path.join(args.builddir, '.native'), native)
+    if getattr(args, 'install', None):
+        kw['install'] = args.install
     ts = reader.read(args.builddir, args.srcroot,
-                     targets=args.target or None)
+                     targets=args.target or None, **kw)
     if args.list:
         for key, t in sorted(ts.items()):
             what = t.kind
@@ -182,11 +651,34 @@ def cmd_cmake(args):
         return 0
     gen = 'tools/import/vendor ' + args.cmd
     out = args.emit
+    external = set(getattr(args, 'external', None) or ())
+    unused = external - {lib for t in ts.values() for lib in t.libs}
+    if unused:
+        print('vendor: -x %s: no target links with it'
+              % ' '.join(sorted(unused)), file=sys.stderr)
+        return 2
+    tmpls, probed = {}, None
+    if args.host and args.cmd == 'cmake':
+        follows = dict(x.split('=', 1) for x in args.follow)
+        values = dict(x.split('=', 1) for x in args.value)
+        includes = dict(x.split('=', 1) for x in args.include)
+        tmpls, probes, checks, libprobes, _ = cmakechecks.host_config(
+            ts, args.builddir, args.srcroot, follows, values, includes)
+        if probes:
+            probed = libprobes
+            write_config(out, gen, tmpls, probes, checks, values, libprobes)
+    elif any(getattr(args, a, None) for a in ('follow', 'value', 'include')):
+        print('vendor: -F, -V and -I are for cmake -H', file=sys.stderr)
+        return 2
+    # The kept directory holds every target's kept files.
+    allkept = {k for t in ts.values() for k in t.kept}
     kept = set()
     for t in ts.values():
         d = os.path.join(out, bsdmk.dirname(t))
         os.makedirs(d, exist_ok=True)
-        text = bsdmk.makefile(t, gen, args.srcroot, host=args.host)
+        text = bsdmk.makefile(t, gen, args.srcroot, host=args.host,
+                              probed=probed, external=external,
+                              kept=allkept)
         with open(os.path.join(d, 'Makefile'), 'w') as f:
             f.write(text)
         sv = os.path.join(d, 'shlib_version')
@@ -195,24 +687,53 @@ def cmd_cmake(args):
             with open(sv, 'w') as f:
                 f.write(bsdmk.shlib_version(t, gen))
             print('vendor: %s: new, from upstream\'s version %s; if NetBSD '
-                  'already ships lib%s, put its shlib_version here instead'
-                  % (sv, bsdmk.upstream_version(t), t.name), file=sys.stderr)
+                  'already ships %s, put its shlib_version here instead'
+                  % (sv, bsdmk.upstream_version(t), bsdmk.dirname(t)),
+                  file=sys.stderr)
         for name, w in bsdmk.wrappers(t, gen).items():
             with open(os.path.join(d, name), 'w') as f:
                 f.write(w)
         kept |= set(t.kept)
     for k in sorted(kept):
+        if k in tmpls:
+            continue                # config/ makes it from k.in
         dst = os.path.join(out, 'kept', k)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(os.path.join(args.builddir, k), 'rb') as f, \
-                open(dst, 'wb') as g:
-            g.write(f.read())
+        with open(os.path.join(args.builddir, k), 'rb') as f:
+            data = _kept_text(f.read(), args.builddir, args.srcroot)
+        if data is None:
+            print('vendor: kept file %s holds a local path' % k,
+                  file=sys.stderr)
+            return 1
+        with open(dst, 'wb') as g:
+            g.write(data)
+    sub = bsdmk.subdirs(ts, external | set(native))
+    switch = getattr(args, 'switch', '')
+    if switch:
+        # The whole with its switch; else each part with its own.
+        lines = ['.if ${%s:Uno} != "no"' % switch, sub]
+        for part, without in sorted((getattr(args, 'parts', None)
+                                     or {}).items()):
+            mine = {k: t for k, t in ts.items()
+                    if not any(d == w or d.startswith(w + '/')
+                               for d in t.upstream_dirs for w in without)}
+            try:
+                psub = bsdmk.subdirs(mine, external | set(native))
+            except bsdmk.EmitError as e:
+                print('vendor: part %s: %s' % (part, e), file=sys.stderr)
+                return 1
+            lines += ['.elif ${%s:Uno} != "no"' % part, psub]
+        sub = '\n'.join(lines + ['.endif'])
+    if probed is not None:
+        sub = sub.replace('SUBDIR=\t', 'SUBDIR=\tconfig .WAIT ', 1)
     with open(os.path.join(out, 'Makefile'), 'w') as f:
         f.write('# Generated by %s; do not edit.\n\n%s\n\n'
-                '.include <bsd.subdir.mk>\n' % (gen, bsdmk.subdirs(ts)))
+                '.include <bsd.subdir.mk>\n' % (gen, sub))
     if not os.path.exists(os.path.join(out, 'Makefile.inc')):
         print('vendor: %s needs a Makefile.inc setting IMPORT_SRCDIR, '
-              'IMPORT_KEPTDIR and IMPORT_TOOL.<name>' % out,
+              'IMPORT_KEPTDIR, IMPORT_TOOL.<name>%s%s' % (
+                  out, ', IMPORT_CONFIGDIR' if probed is not None else '',
+                  ', IMPORT_LIB.<name>' if external else ''),
               file=sys.stderr)
     return 0
 
@@ -285,14 +806,35 @@ def main():
     cm.add_argument('-t', '--target', action='append',
                     help='only this CMake target and what it needs '
                     '(repeatable)')
+    cm.add_argument('-F', '--follow', action='append', default=[],
+                    metavar='NAME=CHECK',
+                    help='with -H: configured NAME follows the host check '
+                    'CHECK (repeatable)')
+    cm.add_argument('-x', '--external', action='append', default=[],
+                    metavar='NAME',
+                    help='lib NAME comes from outside the build; the tree '
+                    'provides it as ${IMPORT_LIB.NAME} (repeatable)')
+    cm.add_argument('-V', '--value', action='append', default=[],
+                    metavar='NAME=EXPR',
+                    help='with -H: configured string or word NAME is the '
+                    'make expression EXPR at build time (repeatable)')
+    cm.add_argument('-I', '--include', action='append', default=[],
+                    metavar='NAME=HEADER',
+                    help='with -H: configured NAME, which CMake set from the '
+                    'platform, is whether HEADER compiles (repeatable)')
     m = cm.add_mutually_exclusive_group(required=True)
     m.add_argument('-l', '--list', action='store_true',
                    help='targets, what they link with, kept and built files')
     m.add_argument('-e', '--emit', metavar='OUTDIR',
-                   help='write <dir>/Makefile per target, wrappers, kept/ '
-                   'and the SUBDIR Makefile')
-    cm.add_argument('builddir')
-    cm.add_argument('srcroot')
+                   help='write <dir>/Makefile per target, wrappers, kept/, '
+                   'with -H config/ (the host probes), and the SUBDIR '
+                   'Makefile')
+    m.add_argument('-c', '--config', metavar='NAME',
+                   help='the project\'s [cmake.NAME]: configure and build '
+                   'in BUILDDIR, write its output directory; the arguments '
+                   'are then PROJECT BUILDDIR')
+    cm.add_argument('builddir', help='BUILDDIR (with -c: PROJECT)')
+    cm.add_argument('srcroot', help='SRCROOT (with -c: BUILDDIR)')
     cm.set_defaults(func=cmd_cmake)
 
     cm = sub.add_parser('meson', help='read a configured and built meson tree, write '
@@ -302,14 +844,23 @@ def main():
     cm.add_argument('-t', '--target', action='append',
                     help='only this meson target and what it needs '
                     '(repeatable)')
+    cm.add_argument('-x', '--external', action='append', default=[],
+                    metavar='NAME',
+                    help='lib NAME comes from outside the build: link '
+                    '${IMPORT_LIB.NAME} (repeatable)')
     m = cm.add_mutually_exclusive_group(required=True)
     m.add_argument('-l', '--list', action='store_true',
                    help='targets, what they link with, kept and built files')
     m.add_argument('-e', '--emit', metavar='OUTDIR',
                    help='write <dir>/Makefile per target, wrappers, kept/ '
                    'and the SUBDIR Makefile')
-    cm.add_argument('builddir')
-    cm.add_argument('srcroot')
+    m.add_argument('-c', '--config', metavar='NAME',
+                   help='the project\'s [meson.NAME]: configure for the '
+                   'NetBSD target in the environment and build in '
+                   'BUILDDIR, write its output directory; the arguments '
+                   'are then PROJECT BUILDDIR')
+    cm.add_argument('builddir', help='BUILDDIR (with -c: PROJECT)')
+    cm.add_argument('srcroot', help='SRCROOT (with -c: BUILDDIR)')
     cm.set_defaults(func=cmd_cmake)
 
     args = p.parse_args()

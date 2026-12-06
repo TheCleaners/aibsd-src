@@ -93,6 +93,7 @@
 ./etc/X11/xinit					base-x11-root
 ./etc/X11/xserver				base-x11-root
 ./etc/X11/xsm					base-x11-root
+./etc/alternatives				base-sys-root
 ./etc/atf					base-atf-bin
 ./etc/autofs					base-sys-root
 ./etc/cgd					base-sys-root
@@ -979,14 +980,105 @@
 ./usr/include/altq				base-c-usr
 ./usr/include/arpa				base-c-usr
 ./usr/include/c++				base-cxx-usr
-./usr/include/c++/__iterator			base-cxx-usr
-./usr/include/c++/__memory			base-cxx-usr
-./usr/include/c++/__ranges			base-cxx-usr
-./usr/include/c++/__utility			base-cxx-usr
-./usr/include/c++/experimental			base-cxx-usr
-./usr/include/c++/ext				base-cxx-usr
+./usr/include/c++/__iterator			base-obsolete		obsolete
+./usr/include/c++/__memory			base-obsolete		obsolete
+./usr/include/c++/__ranges			base-obsolete		obsolete
+./usr/include/c++/__utility			base-obsolete		obsolete
+./usr/include/c++/experimental			base-obsolete		obsolete
+./usr/include/c++/ext			base-obsolete		obsolete
+./usr/include/c++/v1			base-cxx-usr
+./usr/include/c++/v1/__algorithm			base-cxx-usr
+./usr/include/c++/v1/__atomic			base-cxx-usr
+./usr/include/c++/v1/__atomic/support			base-cxx-usr
+./usr/include/c++/v1/__bit			base-cxx-usr
+./usr/include/c++/v1/__charconv			base-cxx-usr
+./usr/include/c++/v1/__chrono			base-cxx-usr
+./usr/include/c++/v1/__compare			base-cxx-usr
+./usr/include/c++/v1/__concepts			base-cxx-usr
+./usr/include/c++/v1/__condition_variable			base-cxx-usr
+./usr/include/c++/v1/__configuration			base-cxx-usr
+./usr/include/c++/v1/__coroutine			base-cxx-usr
+./usr/include/c++/v1/__cstddef			base-cxx-usr
+./usr/include/c++/v1/__cxx03			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__algorithm			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__atomic			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__bit			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__chrono			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__condition_variable			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__configuration			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__debug_utils			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__exception			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__functional			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__fwd			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__ios			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__iterator			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__locale_dir			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__locale_dir/locale_base_api			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__math			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__memory			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__mutex			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__numeric			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__ostream			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__random			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__string			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__support			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__support/ibm			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__support/xlocale			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__system_error			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__thread			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__thread/support			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__tuple			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__type_traits			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__utility			base-cxx-usr
+./usr/include/c++/v1/__cxx03/__variant			base-cxx-usr
+./usr/include/c++/v1/__cxx03/experimental			base-cxx-usr
+./usr/include/c++/v1/__cxx03/ext			base-cxx-usr
+./usr/include/c++/v1/__debug_utils			base-cxx-usr
+./usr/include/c++/v1/__exception			base-cxx-usr
+./usr/include/c++/v1/__expected			base-cxx-usr
+./usr/include/c++/v1/__filesystem			base-cxx-usr
+./usr/include/c++/v1/__flat_map			base-cxx-usr
+./usr/include/c++/v1/__flat_set			base-cxx-usr
+./usr/include/c++/v1/__format			base-cxx-usr
+./usr/include/c++/v1/__functional			base-cxx-usr
+./usr/include/c++/v1/__fwd			base-cxx-usr
+./usr/include/c++/v1/__ios			base-cxx-usr
+./usr/include/c++/v1/__iterator			base-cxx-usr
+./usr/include/c++/v1/__locale_dir			base-cxx-usr
+./usr/include/c++/v1/__locale_dir/locale_base_api			base-cxx-usr
+./usr/include/c++/v1/__locale_dir/support			base-cxx-usr
+./usr/include/c++/v1/__locale_dir/support/no_locale			base-cxx-usr
+./usr/include/c++/v1/__math			base-cxx-usr
+./usr/include/c++/v1/__mdspan			base-cxx-usr
+./usr/include/c++/v1/__memory			base-cxx-usr
+./usr/include/c++/v1/__memory_resource			base-cxx-usr
+./usr/include/c++/v1/__mutex			base-cxx-usr
+./usr/include/c++/v1/__new			base-cxx-usr
+./usr/include/c++/v1/__numeric			base-cxx-usr
+./usr/include/c++/v1/__ostream			base-cxx-usr
+./usr/include/c++/v1/__pstl			base-cxx-usr
+./usr/include/c++/v1/__pstl/backends			base-cxx-usr
+./usr/include/c++/v1/__pstl/cpu_algos			base-cxx-usr
+./usr/include/c++/v1/__random			base-cxx-usr
+./usr/include/c++/v1/__ranges			base-cxx-usr
+./usr/include/c++/v1/__stop_token			base-cxx-usr
+./usr/include/c++/v1/__string			base-cxx-usr
+./usr/include/c++/v1/__support			base-cxx-usr
+./usr/include/c++/v1/__support/ibm			base-cxx-usr
+./usr/include/c++/v1/__support/xlocale			base-cxx-usr
+./usr/include/c++/v1/__system_error			base-cxx-usr
+./usr/include/c++/v1/__thread			base-cxx-usr
+./usr/include/c++/v1/__thread/support			base-cxx-usr
+./usr/include/c++/v1/__tuple			base-cxx-usr
+./usr/include/c++/v1/__type_traits			base-cxx-usr
+./usr/include/c++/v1/__utility			base-cxx-usr
+./usr/include/c++/v1/__variant			base-cxx-usr
+./usr/include/c++/v1/__vector			base-cxx-usr
+./usr/include/c++/v1/experimental			base-cxx-usr
+./usr/include/c++/v1/experimental/__simd			base-cxx-usr
+./usr/include/c++/v1/ext			base-cxx-usr
 ./usr/include/cdk				base-obsolete		obsolete
-./usr/include/clang-13.0			base-c-usr
+./usr/include/clang-13.0			base-obsolete		obsolete
 ./usr/include/clang-3.4				base-obsolete		obsolete
 ./usr/include/clang-3.5				base-obsolete		obsolete
 ./usr/include/clang-3.6				base-obsolete		obsolete
@@ -1194,14 +1286,14 @@
 ./usr/include/uvm				base-c-usr
 ./usr/include/vm				base-obsolete		obsolete
 ./usr/lib					base-sys-usr		compatdir
-./usr/lib/clang					base-sys-usr
-./usr/lib/clang/13.0.0				base-sys-usr
-./usr/lib/clang/13.0.0/include			base-sys-usr
-./usr/lib/clang/13.0.0/include/sanitizer	base-sys-usr
-./usr/lib/clang/13.0.0/include/xray		base-sys-usr
-./usr/lib/clang/13.0.0/lib			base-sys-usr
-./usr/lib/clang/13.0.0/lib/netbsd		base-sys-usr
-./usr/lib/clang/13.0.0/share			base-sys-usr
+./usr/lib/clang					base-obsolete	obsolete
+./usr/lib/clang/13.0.0				base-obsolete	obsolete
+./usr/lib/clang/13.0.0/include			base-obsolete	obsolete
+./usr/lib/clang/13.0.0/include/sanitizer	base-obsolete	obsolete
+./usr/lib/clang/13.0.0/include/xray		base-obsolete	obsolete
+./usr/lib/clang/13.0.0/lib			base-obsolete	obsolete
+./usr/lib/clang/13.0.0/lib/netbsd		base-obsolete	obsolete
+./usr/lib/clang/13.0.0/share			base-obsolete	obsolete
 ./usr/lib/clang/7.0.0				base-obsolete	obsolete
 ./usr/lib/clang/7.0.0/include			base-obsolete	obsolete
 ./usr/lib/clang/7.0.0/include/sanitizer		base-obsolete	obsolete
@@ -1226,6 +1318,257 @@
 ./usr/lib/libssp.so				base-obsolete		obsolete
 ./usr/lib/libusb.a				base-obsolete		obsolete
 ./usr/lib/libusb.so				base-obsolete		obsolete
+./usr/lib/llvm-23			base-sys-usr
+./usr/lib/llvm-23/bin				base-sys-usr
+./usr/lib/llvm-23/include			base-sys-usr
+./usr/lib/llvm-23/include/clang			base-sys-usr
+./usr/lib/llvm-23/include/clang-c		base-sys-usr
+./usr/lib/llvm-23/include/clang/APINotes	base-sys-usr
+./usr/lib/llvm-23/include/clang/AST		base-sys-usr
+./usr/lib/llvm-23/include/clang/ASTMatchers	base-sys-usr
+./usr/lib/llvm-23/include/clang/ASTMatchers/Dynamic	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis/Analyses	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis/Analyses/LifetimeSafety	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis/DomainSpecific	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis/FlowSensitive	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis/FlowSensitive/Models	base-sys-usr
+./usr/lib/llvm-23/include/clang/Analysis/Support	base-sys-usr
+./usr/lib/llvm-23/include/clang/Basic		base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR		base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Dialect	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Dialect/Builder	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Dialect/IR	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Dialect/OpenACC	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Dialect/OpenMP	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Dialect/Transforms	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/FrontendAction	base-sys-usr
+./usr/lib/llvm-23/include/clang/CIR/Interfaces	base-sys-usr
+./usr/lib/llvm-23/include/clang/CodeGen		base-sys-usr
+./usr/lib/llvm-23/include/clang/Config		base-sys-usr
+./usr/lib/llvm-23/include/clang/CrossTU		base-sys-usr
+./usr/lib/llvm-23/include/clang/DependencyScanning	base-sys-usr
+./usr/lib/llvm-23/include/clang/DirectoryWatcher	base-sys-usr
+./usr/lib/llvm-23/include/clang/Driver		base-sys-usr
+./usr/lib/llvm-23/include/clang/Edit		base-sys-usr
+./usr/lib/llvm-23/include/clang/ExtractAPI	base-sys-usr
+./usr/lib/llvm-23/include/clang/ExtractAPI/Serialization	base-sys-usr
+./usr/lib/llvm-23/include/clang/Format		base-sys-usr
+./usr/lib/llvm-23/include/clang/Frontend	base-sys-usr
+./usr/lib/llvm-23/include/clang/FrontendTool	base-sys-usr
+./usr/lib/llvm-23/include/clang/Index		base-sys-usr
+./usr/lib/llvm-23/include/clang/IndexSerialization	base-sys-usr
+./usr/lib/llvm-23/include/clang/InstallAPI	base-sys-usr
+./usr/lib/llvm-23/include/clang/Interpreter	base-sys-usr
+./usr/lib/llvm-23/include/clang/Lex		base-sys-usr
+./usr/lib/llvm-23/include/clang/Options		base-sys-usr
+./usr/lib/llvm-23/include/clang/Parse		base-sys-usr
+./usr/lib/llvm-23/include/clang/Rewrite		base-sys-usr
+./usr/lib/llvm-23/include/clang/Rewrite/Core	base-sys-usr
+./usr/lib/llvm-23/include/clang/Rewrite/Frontend	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Analyses	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Analyses/CallGraph	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Analyses/EntityPointerLevel	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Analyses/PointerFlow	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Analyses/TypeConstrainedPointers	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Analyses/UnsafeBufferUsage	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/EntityLinker	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/Model	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/Serialization	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/SummaryData	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/Support	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/TUSummary	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Core/WholeProgramAnalysis	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Frontend	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/SourceTransformation	base-sys-usr
+./usr/lib/llvm-23/include/clang/ScalableStaticAnalysis/Tool	base-sys-usr
+./usr/lib/llvm-23/include/clang/Sema		base-sys-usr
+./usr/lib/llvm-23/include/clang/Serialization	base-sys-usr
+./usr/lib/llvm-23/include/clang/StaticAnalyzer	base-sys-usr
+./usr/lib/llvm-23/include/clang/StaticAnalyzer/Checkers	base-sys-usr
+./usr/lib/llvm-23/include/clang/StaticAnalyzer/Core	base-sys-usr
+./usr/lib/llvm-23/include/clang/StaticAnalyzer/Core/BugReporter	base-sys-usr
+./usr/lib/llvm-23/include/clang/StaticAnalyzer/Core/PathSensitive	base-sys-usr
+./usr/lib/llvm-23/include/clang/StaticAnalyzer/Frontend	base-sys-usr
+./usr/lib/llvm-23/include/clang/Support		base-sys-usr
+./usr/lib/llvm-23/include/clang/Testing		base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling		base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/ASTDiff	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Core	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Inclusions	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Refactoring	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Refactoring/Extract	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Refactoring/Rename	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Syntax	base-sys-usr
+./usr/lib/llvm-23/include/clang/Tooling/Transformer	base-sys-usr
+./usr/lib/llvm-23/include/clang/UnifiedSymbolResolution	base-sys-usr
+./usr/lib/llvm-23/include/lld			base-sys-usr
+./usr/lib/llvm-23/include/lld/Common		base-sys-usr
+./usr/lib/llvm-23/include/llvm			base-sys-usr
+./usr/lib/llvm-23/include/llvm-c		base-sys-usr
+./usr/lib/llvm-23/include/llvm-c/Transforms	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ABI		base-sys-usr
+./usr/lib/llvm-23/include/llvm/ADT		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Analysis		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Analysis/Utils	base-sys-usr
+./usr/lib/llvm-23/include/llvm/AsmParser	base-sys-usr
+./usr/lib/llvm-23/include/llvm/BinaryFormat	base-sys-usr
+./usr/lib/llvm-23/include/llvm/BinaryFormat/ELFRelocs	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Bitcode		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Bitstream	base-sys-usr
+./usr/lib/llvm-23/include/llvm/CAS		base-sys-usr
+./usr/lib/llvm-23/include/llvm/CGData		base-sys-usr
+./usr/lib/llvm-23/include/llvm/CodeGen		base-sys-usr
+./usr/lib/llvm-23/include/llvm/CodeGen/GlobalISel	base-sys-usr
+./usr/lib/llvm-23/include/llvm/CodeGen/MIRParser	base-sys-usr
+./usr/lib/llvm-23/include/llvm/CodeGen/PBQP	base-sys-usr
+./usr/lib/llvm-23/include/llvm/CodeGenTypes	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Config		base-sys-usr
+./usr/lib/llvm-23/include/llvm/DTLTO		base-sys-usr
+./usr/lib/llvm-23/include/llvm/DWARFCFIChecker	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DWARFLinker	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DWARFLinker/Classic	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DWARFLinker/Parallel	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DWP		base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/BTF	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/CodeView	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/DWARF	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/DWARF/LowLevel	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/GSYM	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/LogicalView	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/LogicalView/Core	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/LogicalView/Readers	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/MSF	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/PDB	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/PDB/DIA	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/PDB/Native	base-sys-usr
+./usr/lib/llvm-23/include/llvm/DebugInfo/Symbolize	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Debuginfod	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Demangle		base-sys-usr
+./usr/lib/llvm-23/include/llvm/ExecutionEngine	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ExecutionEngine/JITLink	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ExecutionEngine/Orc	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ExecutionEngine/Orc/Debugging	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ExecutionEngine/Orc/Shared	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ExecutionEngine/Orc/TargetProcess	base-sys-usr
+./usr/lib/llvm-23/include/llvm/FileCheck	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/Atomic	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/Debug	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/Directive	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/Driver	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/HLSL	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/Offloading	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/OpenACC	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Frontend/OpenMP	base-sys-usr
+./usr/lib/llvm-23/include/llvm/FuzzMutate	base-sys-usr
+./usr/lib/llvm-23/include/llvm/HTTP		base-sys-usr
+./usr/lib/llvm-23/include/llvm/IR		base-sys-usr
+./usr/lib/llvm-23/include/llvm/IRPrinter	base-sys-usr
+./usr/lib/llvm-23/include/llvm/IRReader		base-sys-usr
+./usr/lib/llvm-23/include/llvm/InterfaceStub	base-sys-usr
+./usr/lib/llvm-23/include/llvm/LTO		base-sys-usr
+./usr/lib/llvm-23/include/llvm/LTO/legacy	base-sys-usr
+./usr/lib/llvm-23/include/llvm/LineEditor	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Linker		base-sys-usr
+./usr/lib/llvm-23/include/llvm/MC		base-sys-usr
+./usr/lib/llvm-23/include/llvm/MC/MCDisassembler	base-sys-usr
+./usr/lib/llvm-23/include/llvm/MC/MCParser	base-sys-usr
+./usr/lib/llvm-23/include/llvm/MCA		base-sys-usr
+./usr/lib/llvm-23/include/llvm/MCA/HardwareUnits	base-sys-usr
+./usr/lib/llvm-23/include/llvm/MCA/Stages	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy		base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy/COFF	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy/DXContainer	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy/ELF	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy/MachO	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy/XCOFF	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjCopy/wasm	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Object		base-sys-usr
+./usr/lib/llvm-23/include/llvm/ObjectYAML	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Option		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Passes		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Plugins		base-sys-usr
+./usr/lib/llvm-23/include/llvm/ProfileData	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ProfileData/Coverage	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Remarks		base-sys-usr
+./usr/lib/llvm-23/include/llvm/SandboxIR	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/FileSystem	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/LSP	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/Solaris	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/Solaris/sys	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/SystemZ	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/SystemZ/zos_wrappers	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Support/Windows	base-sys-usr
+./usr/lib/llvm-23/include/llvm/TableGen		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Target		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Target/GlobalISel	base-sys-usr
+./usr/lib/llvm-23/include/llvm/TargetParser	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Telemetry	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Testing		base-sys-usr
+./usr/lib/llvm-23/include/llvm/Testing/ADT	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Testing/Annotations	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Testing/Demangle	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Testing/Support	base-sys-usr
+./usr/lib/llvm-23/include/llvm/TextAPI		base-sys-usr
+./usr/lib/llvm-23/include/llvm/ToolDrivers	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ToolDrivers/llvm-dlltool	base-sys-usr
+./usr/lib/llvm-23/include/llvm/ToolDrivers/llvm-lib	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/AggressiveInstCombine	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Coroutines	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/HipStdPar	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/IPO	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/InstCombine	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Instrumentation	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Scalar	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Utils	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Vectorize	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Vectorize/SandboxVectorizer	base-sys-usr
+./usr/lib/llvm-23/include/llvm/Transforms/Vectorize/SandboxVectorizer/Passes	base-sys-usr
+./usr/lib/llvm-23/include/llvm/WindowsDriver	base-sys-usr
+./usr/lib/llvm-23/include/llvm/WindowsManifest	base-sys-usr
+./usr/lib/llvm-23/include/llvm/WindowsResource	base-sys-usr
+./usr/lib/llvm-23/include/llvm/XRay		base-sys-usr
+./usr/lib/llvm-23/lib			base-sys-usr
+./usr/lib/llvm-23/lib/clang		base-sys-usr
+./usr/lib/llvm-23/lib/clang/23		base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/cuda_wrappers	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/cuda_wrappers/__utility	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/cuda_wrappers/bits	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/fuzzer	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/llvm_libc_wrappers	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/llvm_offload_wrappers	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/openmp_wrappers	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/orc	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/ppc_wrappers	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/profile	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/sanitizer	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/xray	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/include/zos_wrappers	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/lib	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/lib/netbsd	base-sys-usr
+./usr/lib/llvm-23/lib/clang/23/share	base-sys-usr
+./usr/lib/llvm-23/lib/cmake			base-sys-usr
+./usr/lib/llvm-23/lib/cmake/clang		base-sys-usr
+./usr/lib/llvm-23/lib/cmake/lld			base-sys-usr
+./usr/lib/llvm-23/lib/cmake/llvm		base-sys-usr
+./usr/lib/llvm-23/lib/libear			base-sys-usr
+./usr/lib/llvm-23/lib/libscanbuild		base-sys-usr
+./usr/lib/llvm-23/lib/libscanbuild/resources	base-sys-usr
+./usr/lib/llvm-23/libexec			base-sys-usr
+./usr/lib/llvm-23/man				base-sys-usr
+./usr/lib/llvm-23/man/man1			base-sys-usr
+./usr/lib/llvm-23/share				base-sys-usr
+./usr/lib/llvm-23/share/clang			base-sys-usr
+./usr/lib/llvm-23/share/opt-viewer		base-sys-usr
+./usr/lib/llvm-23/share/scan-build		base-sys-usr
+./usr/lib/llvm-23/share/scan-view		base-sys-usr
 ./usr/lib/lua					base-sys-usr		compatfile
 ./usr/lib/lua/5.1				base-obsolete		obsolete
 ./usr/lib/lua/5.3				base-obsolete		obsolete
@@ -1285,6 +1628,9 @@
 ./usr/libdata/debug/usr/games			base-sys-usr
 ./usr/libdata/debug/usr/lib			base-sys-usr		compatdir
 ./usr/libdata/debug/usr/lib/i18n		base-i18n-root		compatfile
+./usr/libdata/debug/usr/lib/llvm-23		base-sys-usr
+./usr/libdata/debug/usr/lib/llvm-23/bin		base-sys-usr
+./usr/libdata/debug/usr/lib/llvm-23/lib		base-sys-usr
 ./usr/libdata/debug/usr/lib/named		base-sys-usr		compatfile
 ./usr/libdata/debug/usr/lib/npf			base-obsolete		obsolete
 ./usr/libdata/debug/usr/lib/private		base-sys-usr		compatfile
@@ -1458,6 +1804,7 @@
 ./usr/sbin/ac					base-sysutil-bin
 ./usr/sbin/accton				base-sysutil-bin
 ./usr/sbin/acpidump				base-sysutil-bin	acpi
+./usr/sbin/alternatives				base-sysutil-bin
 ./usr/sbin/altqd				base-router-bin
 ./usr/sbin/altqstat				base-router-bin
 ./usr/sbin/amd					base-amd-bin
@@ -1892,6 +2239,8 @@
 ./usr/sbin/zdump				base-sysutil-bin
 ./usr/sbin/zic					base-sysutil-bin
 ./usr/share					base-sys-share
+./usr/share/alternatives			base-sys-share
+./usr/share/alternatives/llvm			base-sys-share
 ./usr/share/atf					base-atf-share
 ./usr/share/atf/atf-run.hooks			base-atf-bin		share,atf,!kyua
 ./usr/share/atf/atf-run.hooks			base-obsolete		share,kyua,obsolete
@@ -3441,6 +3790,10 @@
 ./usr/share/ldscripts				base-obsolete		obsolete
 ./usr/share/legal				base-sys-share
 ./usr/share/legal/COPYRIGHT			base-sys-share		share
+./usr/share/libc++			base-cxx-usr
+./usr/share/libc++/v1			base-cxx-usr
+./usr/share/libc++/v1/std			base-cxx-usr
+./usr/share/libc++/v1/std.compat			base-cxx-usr
 ./usr/share/lkm					base-obsolete		obsolete
 ./usr/share/lkm/README				base-obsolete		obsolete
 ./usr/share/lkm/misc				base-obsolete		obsolete
@@ -6451,6 +6804,9 @@
 ./var/cron					base-cron-root
 ./var/cron/tabs					base-cron-root
 ./var/db					base-sys-root
+./var/db/alternatives				base-sys-root
+./var/db/alternatives/registry			base-sys-root
+./var/db/alternatives/state			base-sys-root
 ./var/db/dhcpcd					base-dhcpcd-root
 ./var/db/ns					base-sys-root
 ./var/db/obsolete				base-sys-root

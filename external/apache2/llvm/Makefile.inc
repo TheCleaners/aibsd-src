@@ -1,9 +1,28 @@
 #	$NetBSD: Makefile.inc,v 1.8 2023/06/04 17:48:05 lukem Exp $
 
-.if !defined(LLVM_TOPLEVEL_MK)
+# Everything below the host/ case is the retired LLVM 13 build (its
+# version, revision and flags are those of LLVM 13): the build files
+# that include it stop at the .error below, and steps 3 and 4 of the
+# LLVM 23 plan replace them and this file with generated ones.
+#
+# host/, runtimes/ and target/ are generated builds; their top
+# directories only list the others, which read their own Makefile.inc
+# instead of this file.  alternatives/ installs base LLVM's links.
+.if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host || \
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/runtimes || \
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/target || \
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/alternatives
+.include <bsd.own.mk>
+.elif !defined(LLVM_TOPLEVEL_MK)
 LLVM_TOPLEVEL_MK=
 
 .include <bsd.own.mk>
+
+# These LLVM 13 build files cannot build the LLVM 23 sources now under
+# dist/; generated ones replace them (T1 steps 2 to 4 of the LLVM 23
+# plan).  Until then the branch builds without LLVM: -c gcc, and
+# MKLLVM=no MKLLVMRT=no MKLIBCXX=no (X11 builds turn MKLLVMRT on).
+.error ${.PARSEDIR}: LLVM 13 build files; set MKLLVM=no MKLLVMRT=no MKLIBCXX=no
 
 COMMON_REVISION=	249b40b558955afe5ac2b549edcf2d7f859c8cc9
 CLANG_REVISION=		${COMMON_REVISION}

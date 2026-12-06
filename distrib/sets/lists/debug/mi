@@ -40,7 +40,9 @@
 ./usr/lib/libbozohttpd_g.a			comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libbsdmalloc_g.a			comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libbz2_g.a				comp-c-debuglib		debuglib,compatfile
-./usr/lib/libc++_g.a				comp-c-debuglib		debuglib,compatfile,libcxx
+./usr/lib/libc++_g.a				comp-c-debuglib		debuglib,libcxx
+./usr/lib/libc++abi_g.a				comp-c-debuglib		debuglib,libcxx
+./usr/lib/libc++experimental_g.a			comp-c-debuglib		debuglib,libcxx
 ./usr/lib/libc_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libcbor_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libcom_err_g.a			comp-c-debuglib		debuglib,kerberos,compatfile
@@ -287,7 +289,7 @@
 ./usr/lib/libzfs_core_g.a			comp-c-debuglib		debuglib,compatfile,zfs
 ./usr/lib/libzfs_g.a				comp-c-debuglib		debuglib,compatfile,zfs
 ./usr/lib/libzpool_g.a				comp-c-debuglib		debuglib,compatfile,zfs
-./usr/lib/libzstd_g.a				comp-obsolete		obsolete
+./usr/lib/libzstd_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/libdata/debug/bin/cat.debug		comp-util-debug		debug
 ./usr/libdata/debug/bin/chio.debug		comp-util-debug		debug
 ./usr/libdata/debug/bin/chmod.debug		comp-util-debug		debug
@@ -516,8 +518,8 @@
 ./usr/libdata/debug/usr/bin/chpass.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/ci.debug		comp-rcs-debug		debug
 ./usr/libdata/debug/usr/bin/cksum.debug		comp-util-debug		debug
-./usr/libdata/debug/usr/bin/clang-tblgen.debug	comp-c-debug		llvm,debug
-./usr/libdata/debug/usr/bin/clang.debug		comp-c-debug		llvm,debug
+./usr/libdata/debug/usr/bin/clang-tblgen.debug	comp-obsolete		obsolete
+./usr/libdata/debug/usr/bin/clang.debug		comp-obsolete		obsolete
 ./usr/libdata/debug/usr/bin/cmp.debug		comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/co.debug		comp-rcs-debug		debug
 ./usr/libdata/debug/usr/bin/col.debug		comp-util-debug		debug
@@ -661,8 +663,8 @@
 ./usr/libdata/debug/usr/bin/lex.debug		comp-c-debug		debug
 ./usr/libdata/debug/usr/bin/lint.debug		comp-c-debug		debug
 ./usr/libdata/debug/usr/bin/lkbib.debug		comp-groff-debug	groff,debug
-./usr/libdata/debug/usr/bin/llvm-symbolizer.debug	comp-c-debug		llvm,debug
-./usr/libdata/debug/usr/bin/llvm-tblgen.debug	comp-c-debug		llvm,debug
+./usr/libdata/debug/usr/bin/llvm-symbolizer.debug	comp-obsolete	obsolete
+./usr/libdata/debug/usr/bin/llvm-tblgen.debug	comp-obsolete		obsolete
 ./usr/libdata/debug/usr/bin/locale.debug	comp-locale-debug	debug
 ./usr/libdata/debug/usr/bin/locate.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/lock.debug		comp-util-debug		debug
@@ -2215,6 +2217,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/h_sort.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_a64l.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_abs.debug		tests-lib-debug		debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_alloca.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_atoi.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_div.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_environment.debug	tests-obsolete		obsolete,compattestfile

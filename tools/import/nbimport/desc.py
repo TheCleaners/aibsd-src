@@ -43,6 +43,9 @@ description does not depend on where the tree is checked out.
       libs      libraries of the same build it links with, by name, in
                 link order (repeated where upstream repeats them)
       libkinds  {name: 'a' or 'so'}: which of the two upstream linked
+      whole     archives among libs linked whole (--whole-archive):
+                every member, as a shared library made of archives
+                (libLLVM) needs
       syslibs   system libraries (-l<name>)
       ldflags   other link flags
       linklang  the language whose driver links it (C, CXX)
@@ -91,6 +94,8 @@ class Source:
     replacement: str = ''
     wrapper: bool = False
     fallback: str = ''
+    # In the static library only (a library it carries, cmake._merge).
+    static_only: bool = False
 
     @property
     def renamed(self):
@@ -136,9 +141,38 @@ class Target:
     shlib_major: str = ''
     shlib_minor: str = ''
     shlib_teeny: str = ''
+    unversioned: bool = False
+    # A shared object loaded by its name (dlopen), not linked: named
+    # without lib (Mesa's dri_gbm.so; LIBISMODULE).
+    module: bool = False
+    dirsuffix: str = ''
     libkinds: dict = field(default_factory=dict)
+    whole: list = field(default_factory=list)
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)
     upstream_targets: list = field(default_factory=list)
+    # A shared library whose link name is a linker script: what it
+    # links besides the library itself (libc++: ['-lc++abi']).
+    ldscript: list = field(default_factory=list)
     importgen: dict = field(default_factory=dict)
+    # Installed files ('files' targets: clang's resource headers):
+    # (path under the install prefix, '@S/<source path>' or '@B/<built
+    # file>').
+    files: list = field(default_factory=list)
+    # Where upstream installs it (an import read with an install
+    # prefix): the directory under the prefix ('' when upstream does
+    # not install it: a library only what is installed links, private
+    # to the build); the installed file's name; every name upstream
+    # installs it by, its links' included; the links [(name, what it
+    # points at)], in that directory.  A files target: its paths
+    # installed as programs.
+    # The CMake directories it comes from (under the build tree): the
+    # one its target is defined in; a files target's install scripts'.
+    upstream_dirs: list = field(default_factory=list)
+    installdir: str = ''
+    installname: str = ''
+    installnames: list = field(default_factory=list)
+    links: list = field(default_factory=list)
+    private: bool = False
+    programs: list = field(default_factory=list)

@@ -59,11 +59,10 @@ FFLAGS+=	${REPROFLAGS}
 # NetBSD sources use C99 style, with some GCC extensions.
 # Coverity does not like -std=gnu99 (XXX untested but likely not gnu11 either)
 #
-# XXX Ideally we would not rely on GNU extensions, but currently some
-# code uses alloca(3) which -std=c11 compiles broken-at-runtime.  Until
-# we fix that (PR toolchain/58969: use of alloca is warning, not error,
-# with -std=c11), we have to continue using -std=gnu11 and not
-# -std=c11.
+# XXX Ideally we would not rely on GNU extensions.  alloca(3) no longer
+# needs them: <stdlib.h> names the compiler's built-in in strict modes
+# too (PR toolchain/58969), but other GNU extensions are still used, so
+# -std=gnu11 stays the default.
 .if !defined(COVERITY_TOP_CONFIG) && empty(CFLAGS:M*-std=*)
 CFLAGS+=	${${ACTIVE_CC} == "clang":? -std=gnu11 :}
 CFLAGS+=	${${ACTIVE_CC} == "gcc":? -std=gnu11 :}

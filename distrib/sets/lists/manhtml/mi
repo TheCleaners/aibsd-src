@@ -2360,6 +2360,7 @@
 ./usr/share/man/html8/alpha/boot.html		man-sys-htmlman		html
 ./usr/share/man/html8/alpha/mkbootimage.html	man-sysutil-htmlman	html
 ./usr/share/man/html8/alpha/setnetbootinfo.html	man-sysutil-htmlman	html
+./usr/share/man/html8/alternatives.html		man-sysutil-htmlman	html
 ./usr/share/man/html8/altqd.html		man-router-htmlman	html
 ./usr/share/man/html8/amd.html			man-amd-htmlman		html
 ./usr/share/man/html8/amd64/boot.html		man-obsolete		obsolete

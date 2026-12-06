@@ -95,6 +95,8 @@
 #   do-lib:          builds and installs prerequisites from lib.
 #   do-compat-lib:   builds and installs prerequisites from compat/lib
 #                    if ${MKCOMPAT} != "no".
+#   do-llvm:         builds and installs LLVM (MKLLVMRT), which X11's
+#                    Mesa links, before do-x11.
 #   do-x11:          builds and installs X11 tools and libraries
 #                    from src/external/mit/xorg if ${MKX11} != "no".
 #   do-build:        builds and installs the entire system.
@@ -243,6 +245,10 @@ BUILDTARGETS+=	do-sanitizer
 .if ${MKSANITIZER:Uno} == "yes"
 BUILDTARGETS+=	do-sanitizer-tools
 .endif
+.endif
+# LLVM before X11: Mesa links libLLVM.so and includes its headers.
+.if ${MKLLVMRT:Uno} != "no" && ${MKX11} != "no"
+BUILDTARGETS+=	do-llvm
 .endif
 .if ${MKX11} != "no"
 BUILDTARGETS+=	do-x11
@@ -475,6 +481,9 @@ do-compat-lib: .PHONY .MAKE
 
 do-sanitizer: .PHONY .MAKE
 	${MAKEDIRTARGET} external/bsd/compiler_rt build_install
+
+do-llvm: .PHONY .MAKE
+	${MAKEDIRTARGET} external/apache2/llvm build_install
 
 do-sanitizer-tools: .PHONY .MAKE
 .if !exists(${TOOLDIR}/lib/clang) && ${HAVE_LLVM:Uno} == "yes"
