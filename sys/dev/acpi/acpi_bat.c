@@ -248,6 +248,23 @@ static const struct device_compatible_entry compat_data[] = {
  */
 #define ACPIBAT_VAL_UNKNOWN	0xFFFFFFFF
 
+/*
+ * Firmware with 64-bit ACPI integers (a DSDT of revision 2 or later)
+ * writes "unknown" as 64-bit all-ones; fold it into the 32-bit value,
+ * as the fields are 32-bit (Linux keeps them as u32).
+ */
+static void
+acpibat_fold_unknown(ACPI_OBJECT *elm, int n)
+{
+	int i;
+
+	for (i = 0; i < n; i++) {
+		if (elm[i].Type == ACPI_TYPE_INTEGER &&
+		    elm[i].Integer.Value == ~(UINT64)0)
+			elm[i].Integer.Value = ACPIBAT_VAL_UNKNOWN;
+	}
+}
+
 #define ACPIBAT_VAL_ISVALID(x)						      \
 	(((x) != ACPIBAT_VAL_UNKNOWN) ? ENVSYS_SVALID : ENVSYS_SINVALID)
 
@@ -429,6 +446,9 @@ acpibat_get_info_from(device_t dv, const struct acpibat_info_layout *lo)
 	ACPI_HANDLE hdl = sc->sc_node->ad_handle;
 	ACPI_OBJECT *elm, *obj;
 	ACPI_STATUS rv = AE_OK;
+	const int used[] = { lo->unit, lo->dcapacity, lo->lfccapacity,
+	    lo->technology, lo->dvoltage, lo->wcapacity, lo->lcapacity,
+	    lo->cycles, lo->granularity1, lo->granularity2 };
 	int capunit, i, rateunit;
 	uint64_t val;
 
@@ -437,13 +457,23 @@ acpibat_get_info_from(device_t dv, const struct acpibat_info_layout *lo)
 		return AE_ERROR;
 
 	elm = obj->Package.Elements;
+	acpibat_fold_unknown(elm, lo->model);
 	for (i = 0; i < lo->model; i++) {
 		if (elm[i].Type != ACPI_TYPE_INTEGER) {
 			rv = AE_TYPE;
 			goto out;
 		}
-		if (elm[i].Integer.Value != ACPIBAT_VAL_UNKNOWN &&
-		    elm[i].Integer.Value >= INT_MAX) {
+	}
+
+	/*
+	 * Range-check only the fields used: firmware may leave the others
+	 * (revision, accuracy, sampling times) as a 64-bit "unknown".
+	 */
+	for (i = 0; i < (int)__arraycount(used); i++) {
+		if (used[i] < 0)
+			continue;
+		if (elm[used[i]].Integer.Value != ACPIBAT_VAL_UNKNOWN &&
+		    elm[used[i]].Integer.Value >= INT_MAX) {
 			rv = AE_LIMIT;
 			goto out;
 		}
@@ -637,6 +667,7 @@ acpibat_get_status(device_t dv)
 	}
 
 	elm = obj->Package.Elements;
+	acpibat_fold_unknown(elm, ACPIBAT_BST_COUNT);
 	for (i = ACPIBAT_BST_STATE; i < ACPIBAT_BST_COUNT; i++) {
 		if (elm[i].Type != ACPI_TYPE_INTEGER) {
 			rv = AE_TYPE;
