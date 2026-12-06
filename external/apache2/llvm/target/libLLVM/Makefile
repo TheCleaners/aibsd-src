@@ -435,6 +435,8 @@ LDADD+=		-lm
 LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Xlinker -Bsymbolic-functions '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd:' -Wl,--version-script,${IMPORT_KEPTDIR}/lib/tools/llvm-shlib/simple_version_script.map
 .elif ${IMPORT_ARCH} == "i386"
 LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Xlinker -Bsymbolic-functions '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf:' -Wl,--version-script,${IMPORT_KEPTDIR}/lib/tools/llvm-shlib/simple_version_script.map
+.elif ${IMPORT_ARCH} == "aarch64"
+LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Xlinker -Bsymbolic-functions '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/aarch64--netbsd:' -Wl,--version-script,${IMPORT_KEPTDIR}/lib/tools/llvm-shlib/simple_version_script.map
 .endif	# IMPORT_ARCH
 
 .include <bsd.lib.mk>

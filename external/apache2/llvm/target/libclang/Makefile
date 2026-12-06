@@ -393,6 +393,8 @@ LDADD+=		-lpthread
 LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Wl,--version-script,${IMPORT_SRCDIR}/clang/tools/libclang/libclang.map '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
 .elif ${IMPORT_ARCH} == "i386"
 LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Wl,--version-script,${IMPORT_SRCDIR}/clang/tools/libclang/libclang.map '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
+.elif ${IMPORT_ARCH} == "aarch64"
+LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Wl,--version-script,${IMPORT_SRCDIR}/clang/tools/libclang/libclang.map '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/aarch64--netbsd'
 .endif	# IMPORT_ARCH
 
 .include <bsd.lib.mk>

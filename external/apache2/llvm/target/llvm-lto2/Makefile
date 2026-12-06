@@ -60,6 +60,8 @@ LDADD+=		-lpthread
 LDFLAGS+=	-Wl,--export-dynamic -Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
 .elif ${IMPORT_ARCH} == "i386"
 LDFLAGS+=	-Wl,--export-dynamic -Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
+.elif ${IMPORT_ARCH} == "aarch64"
+LDFLAGS+=	-Wl,--export-dynamic -Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/aarch64--netbsd'
 .endif	# IMPORT_ARCH
 
 .include <bsd.prog.mk>

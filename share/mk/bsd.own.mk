@@ -1810,9 +1810,11 @@ MKNLS:=		no
 MKFIDO2:=	no
 .endif
 
-# LLVM's build is generated for x86_64 and i386 (external/apache2/llvm);
-# elsewhere its components build nothing, whatever selects them.
-.if ${MACHINE_ARCH} != "x86_64" && ${MACHINE_ARCH} != "i386"
+# LLVM's build is generated for x86_64, i386 and aarch64
+# (external/apache2/llvm); elsewhere its components build nothing,
+# whatever selects them.
+.if ${MACHINE_ARCH} != "x86_64" && ${MACHINE_ARCH} != "i386" && \
+    ${MACHINE_ARCH} != "aarch64"
 MKLLVM:=	no
 MKLLVMRT:=	no
 .endif
