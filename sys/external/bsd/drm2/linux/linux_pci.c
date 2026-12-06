@@ -1965,29 +1965,87 @@ linux_pci_driver_match(const char *name, const struct pci_attach_args *pa)
 	    PCI_SUBSYS_ID(subsys), (uint32_t)(pa->pa_class >> 8)) != NULL;
 }
 
+/*
+ * The Linux driver's own code (probe, remove, shutdown, power
+ * management) runs without the big kernel lock, as it was written for
+ * a kernel without one.  autoconf calls these with the lock held, and
+ * a driver busy-waits for its hardware (amdgpu polls the SMU, the PSP
+ * and display registers for seconds when the GPU does not answer):
+ * holding the lock across that would stall every interrupt handler and
+ * soft interrupt that still needs it, system-wide, until the heartbeat
+ * check panics.  Sleeping drops the lock anyway, so autoconf sees
+ * nothing new; the NetBSD interfaces the drivers reach that want the
+ * lock (attaching drmfb, the console) take it themselves.
+ *
+ * Probe and remove still run one at a time, as Linux runs them: without
+ * the kernel lock, autoconf's configroot threads would otherwise run
+ * two GPUs' probes side by side, through driver and DRM state written
+ * for probes that interleave at most where they sleep.
+ * (linux_virtio, with no busy-waiting drivers, keeps the kernel lock.)
+ */
+static kmutex_t linux_pci_probe_lock;
+static ONCE_DECL(linux_pci_probe_once);
+
+static int
+linux_pci_probe_lock_init(void)
+{
+
+	mutex_init(&linux_pci_probe_lock, MUTEX_DEFAULT, IPL_NONE);
+	return 0;
+}
+
+static int
+linux_pci_unlock(void)
+{
+	int nlocks;
+
+	KERNEL_UNLOCK_ALL(NULL, &nlocks);
+	return nlocks;
+}
+
+static void
+linux_pci_relock(int nlocks)
+{
+
+	if (nlocks > 0)
+		KERNEL_LOCK(nlocks, NULL);
+}
+
 static bool
 linux_pci_pmf_suspend(device_t self, const pmf_qual_t *qual)
 {
 	struct linux_pci_softc *sc = device_private(self);
+	int nlocks = linux_pci_unlock();
+	bool ok;
 
-	return linux_pci_pm_suspend(&sc->lps_pdev);
+	ok = linux_pci_pm_suspend(&sc->lps_pdev);
+	linux_pci_relock(nlocks);
+	return ok;
 }
 
 static bool
 linux_pci_pmf_resume(device_t self, const pmf_qual_t *qual)
 {
 	struct linux_pci_softc *sc = device_private(self);
+	int nlocks = linux_pci_unlock();
+	bool ok;
 
-	return linux_pci_pm_resume(&sc->lps_pdev);
+	ok = linux_pci_pm_resume(&sc->lps_pdev);
+	linux_pci_relock(nlocks);
+	return ok;
 }
 
 static bool
 linux_pci_pmf_shutdown(device_t self, int howto)
 {
 	struct linux_pci_softc *sc = device_private(self);
+	int nlocks;
 
-	if (sc->lps_driver->shutdown != NULL)
+	if (sc->lps_driver->shutdown != NULL) {
+		nlocks = linux_pci_unlock();
 		(*sc->lps_driver->shutdown)(&sc->lps_pdev);
+		linux_pci_relock(nlocks);
+	}
 	return true;
 }
 
@@ -2041,7 +2099,7 @@ linux_pci_attach_real(device_t self)
 	struct linux_pci_softc *sc = device_private(self);
 	struct pci_driver *drv = sc->lps_driver;
 	struct pci_dev *pdev = &sc->lps_pdev;
-	int ret;
+	int ret, nlocks;
 
 	pdev->driver = drv;
 	if (linux_pci_fail_next_probe) {
@@ -2049,7 +2107,12 @@ linux_pci_attach_real(device_t self)
 		ret = -ENXIO;	/* test hook: as if probe had failed */
 	} else {
 		pdev->dev.nbsd_attaching = true;
+		RUN_ONCE(&linux_pci_probe_once, linux_pci_probe_lock_init);
+		nlocks = linux_pci_unlock();
+		mutex_enter(&linux_pci_probe_lock);
 		ret = (*drv->probe)(pdev, sc->lps_id);
+		mutex_exit(&linux_pci_probe_lock);
+		linux_pci_relock(nlocks);
 		pdev->dev.nbsd_attaching = false;
 	}
 	if (ret) {
@@ -2109,8 +2172,17 @@ linux_pci_driver_detach(device_t self, int flags)
 		return error;
 	if (sc->lps_probed) {
 		pmf_device_deregister(self);
-		if (sc->lps_driver->remove != NULL)
+		if (sc->lps_driver->remove != NULL) {
+			int nlocks;
+
+			RUN_ONCE(&linux_pci_probe_once,
+			    linux_pci_probe_lock_init);
+			nlocks = linux_pci_unlock();
+			mutex_enter(&linux_pci_probe_lock);
 			(*sc->lps_driver->remove)(pdev);
+			mutex_exit(&linux_pci_probe_lock);
+			linux_pci_relock(nlocks);
+		}
 		pdev->driver = NULL;
 		sc->lps_probed = false;
 	}

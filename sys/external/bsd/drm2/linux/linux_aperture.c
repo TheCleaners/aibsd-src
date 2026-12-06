@@ -237,7 +237,9 @@ int
 aperture_remove_all_conflicting_devices(const char *name)
 {
 
+	KERNEL_LOCK(1, NULL);	/* the console switch; probe runs unlocked */
 	(void)wsdisplay_cnquiesce();
+	KERNEL_UNLOCK_ONE(NULL);
 	return aperture_remove_conflicting_devices(0, ~(resource_size_t)0,
 	    name);
 }
@@ -256,8 +258,11 @@ aperture_remove_conflicting_pci_devices(struct pci_dev *pdev, const char *name)
 	device_t self = pdev->dev.bsddev;
 	unsigned bar;
 
-	if (self != NULL && device_getprop_bool(self, "is_console"))
+	if (self != NULL && device_getprop_bool(self, "is_console")) {
+		KERNEL_LOCK(1, NULL);	/* the console switch */
 		(void)wsdisplay_cnquiesce();
+		KERNEL_UNLOCK_ONE(NULL);
+	}
 
 	for (bar = 0; bar < PCI_NUM_RESOURCES && bar < 6; bar++) {
 		const bus_size_t len = pci_resource_len(pdev, bar);
