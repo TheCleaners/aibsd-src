@@ -38,6 +38,16 @@ __KERNEL_RCSID(0, "$NetBSD: usbnet.c,v 1.122 2026/02/01 03:33:19 riastradh Exp $
 #include <sys/kmem.h>
 #include <sys/module.h>
 #include <sys/atomic.h>
+#include <sys/cpu.h>
+
+#ifdef _KERNEL_OPT
+#include "opt_netcons.h"
+#endif
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+#define	USBNET_NETCONS
+#include <net/netcons.h>
+#include <ddb/db_active.h>
+#endif
 
 #include <dev/usb/usbnet.h>
 #include <dev/usb/usbhist.h>
@@ -94,6 +104,21 @@ struct usbnet_private {
 	struct timeval		unp_rx_notice;
 	struct timeval		unp_tx_notice;
 	struct timeval		unp_intr_notice;
+
+#ifdef USBNET_NETCONS
+	/*
+	 * Network console transmit: transfers of its own on the TX pipe
+	 * (the ifnet's chains stay the ifnet's), a bit each in
+	 * unp_nc_busy while queued, and one mbuf to hand frames to the
+	 * driver's uno_tx_prepare.  unp_nc_ready (under unp_txlock):
+	 * the pipes are open and the transfers exist.
+	 */
+#define	USBNET_NC_NXFER	8
+	struct usbnet_chain	unp_nc_chain[USBNET_NC_NXFER];
+	volatile unsigned	unp_nc_busy;
+	bool			unp_nc_ready;
+	struct mbuf		*unp_nc_m;
+#endif
 };
 
 #define un_cdata(un)	(&(un)->un_pri->unp_cdata)
@@ -299,6 +324,11 @@ usbnet_enqueue(struct usbnet * const un, uint8_t *buf, size_t buflen,
 
 	usbnet_isowned_rx(un);
 
+#ifdef USBNET_NETCONS
+	if (netcons_input(ifp, buf, buflen))
+		return;
+#endif
+
 	m = usbnet_newbuf(buflen);
 	if (m == NULL) {
 		DPRINTF("%jd: no memory", unp->unp_number, 0, 0, 0);
@@ -329,6 +359,11 @@ usbnet_input(struct usbnet * const un, uint8_t *buf, size_t buflen)
 	    unp->unp_number, (uintptr_t)buf, buflen, 0);
 
 	usbnet_isowned_rx(un);
+
+#ifdef USBNET_NETCONS
+	if (netcons_input(ifp, buf, buflen))
+		return;
+#endif
 
 	m = usbnet_newbuf(buflen);
 	if (m == NULL) {
@@ -398,10 +433,16 @@ done:
 	usbd_setup_xfer(xfer, c, c->unc_buf, un->un_rx_bufsz,
 	    un->un_rx_xfer_flags, USBD_NO_TIMEOUT, usbnet_rxeof);
 	usbd_transfer(xfer);
+#ifdef USBNET_NETCONS
+	netcons_intr();
+#endif
 	return;
 
 out:
 	mutex_exit(&unp->unp_rxlock);
+#ifdef USBNET_NETCONS
+	netcons_intr();
+#endif
 }
 
 static void
@@ -768,6 +809,199 @@ usbnet_tx_list_fini(struct usbnet * const un)
 
 /* End of common TX functions */
 
+#ifdef USBNET_NETCONS
+/*
+ * Network console, for every usbnet driver.  Frames go out on transfers
+ * of their own, prepared by the driver's uno_tx_prepare like any other.
+ * Normally they are queued like the ifnet's, from where an adaptive lock
+ * may be taken (netcons' retry timer; printf itself holds a spin lock,
+ * so it gets EBUSY and the text waits for the timer).  In ddb and after
+ * a panic, with the other CPUs stopped, the host controller is polled:
+ * each frame is sent and waited for, and nco_poll runs the controller's
+ * completions, which bring received frames to netcons_input.
+ */
+static void usbnet_nc_txeof(struct usbd_xfer *, void *, usbd_status);
+
+static bool
+usbnet_nc_init(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	if (unp->unp_nc_m == NULL)
+		return false;
+	for (size_t i = 0; i < USBNET_NC_NXFER; i++) {
+		struct usbnet_chain *c = &unp->unp_nc_chain[i];
+
+		c->unc_un = un;
+		if (c->unc_xfer != NULL)
+			continue;
+		if (usbd_create_xfer(unp->unp_ep[USBNET_ENDPT_TX],
+		    un->un_tx_bufsz, un->un_tx_xfer_flags, 0,
+		    &c->unc_xfer) != 0) {
+			aprint_error_dev(un->un_dev,
+			    "no network console transfers\n");
+			return false;
+		}
+		c->unc_buf = usbd_get_buffer(c->unc_xfer);
+	}
+	unp->unp_nc_busy = 0;
+	return true;
+}
+
+/* After the pipes were aborted: nothing is queued any more. */
+static void
+usbnet_nc_fini(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	for (size_t i = 0; i < USBNET_NC_NXFER; i++) {
+		struct usbnet_chain *c = &unp->unp_nc_chain[i];
+
+		if (c->unc_xfer != NULL) {
+			usbd_destroy_xfer(c->unc_xfer);
+			c->unc_xfer = NULL;
+			c->unc_buf = NULL;
+		}
+	}
+	unp->unp_nc_busy = 0;
+}
+
+static void
+usbnet_nc_txeof(struct usbd_xfer *xfer, void *priv, usbd_status status)
+{
+	struct usbnet_chain * const c = priv;
+	struct usbnet * const un = c->unc_un;
+	struct usbnet_private * const unp = un->un_pri;
+	const unsigned b = c - unp->unp_nc_chain;
+
+	if (status == USBD_STALLED && !netcons_forcing())
+		usbd_clear_endpoint_stall_async(unp->unp_ep[USBNET_ENDPT_TX]);
+	atomic_and_uint(&unp->unp_nc_busy, ~(1U << b));
+}
+
+/*
+ * Polling, in ddb or after a panic.  usbd_set_polling takes the bus
+ * lock outside ddb, which after a panic may belong to a stopped CPU (or
+ * to this one, in the USB code): then there is no polling.
+ */
+static bool
+usbnet_nc_poll_enter(struct usbnet * const un)
+{
+	struct usbd_bus * const bus = un->un_udev->ud_bus;
+
+	if (!db_active) {
+		if (!mutex_tryenter(bus->ub_lock))
+			return false;
+		mutex_exit(bus->ub_lock);
+	}
+	usbd_set_polling(un->un_udev, 1);
+	return true;
+}
+
+static void
+usbnet_nc_poll_exit(struct usbnet * const un)
+{
+
+	usbd_set_polling(un->un_udev, 0);
+}
+
+static int
+usbnet_nc_send(void *arg, const void *frame, size_t len)
+{
+	struct usbnet * const un = arg;
+	struct usbnet_private * const unp = un->un_pri;
+	const bool forcing = netcons_forcing();
+	struct usbnet_chain *c;
+	struct mbuf * const m = unp->unp_nc_m;
+	unsigned length, b, i;
+	bool locked, polling = false;
+	int error = 0;
+
+	if (len > MCLBYTES)
+		return EMSGSIZE;
+	/* Queueing a transfer takes adaptive locks. */
+	if (!forcing && (cpu_intr_p() || curcpu()->ci_mtx_count != 0 ||
+	    mutex_owned(un->un_udev->ud_bus->ub_lock)))
+		return EBUSY;
+	locked = mutex_tryenter(&unp->unp_txlock);
+	if (!locked && !forcing)
+		return EBUSY;
+	if (!unp->unp_nc_ready || unp->unp_txstopped || !unp->unp_link ||
+	    usbnet_isdying(un)) {
+		error = ENETDOWN;
+		goto out;
+	}
+	if (forcing && !(polling = usbnet_nc_poll_enter(un))) {
+		error = EBUSY;
+		goto out;
+	}
+
+	b = ffs(~unp->unp_nc_busy & ((1U << USBNET_NC_NXFER) - 1));
+	if (b == 0) {
+		error = ENOBUFS;
+		goto out;
+	}
+	b--;
+	c = &unp->unp_nc_chain[b];
+
+	memcpy(mtod(m, void *), frame, len);
+	if (len < ETHER_MIN_LEN - ETHER_CRC_LEN) {
+		memset(mtod(m, char *) + len, 0,
+		    ETHER_MIN_LEN - ETHER_CRC_LEN - len);
+		len = ETHER_MIN_LEN - ETHER_CRC_LEN;
+	}
+	m->m_len = m->m_pkthdr.len = len;
+	m->m_pkthdr.csum_flags = 0;
+	m->m_pkthdr.csum_data = 0;
+	length = (*un->un_ops->uno_tx_prepare)(un, m, c);
+	if (length == 0) {
+		error = EMSGSIZE;
+		goto out;
+	}
+
+	atomic_or_uint(&unp->unp_nc_busy, 1U << b);
+	usbd_setup_xfer(c->unc_xfer, c, c->unc_buf, length,
+	    un->un_tx_xfer_flags, 10000, usbnet_nc_txeof);
+	if (usbd_transfer(c->unc_xfer) != USBD_IN_PROGRESS) {
+		atomic_and_uint(&unp->unp_nc_busy, ~(1U << b));
+		error = EIO;
+		goto out;
+	}
+	/* Polled: see it out, for up to 200ms. */
+	for (i = 0; polling && i < 20000 &&
+	    (unp->unp_nc_busy & (1U << b)) != 0; i++) {
+		usbd_dopoll(un->un_iface);
+		DELAY(10);
+	}
+out:
+	if (polling)
+		usbnet_nc_poll_exit(un);
+	if (locked)
+		mutex_exit(&unp->unp_txlock);
+	return error;
+}
+
+/* Interrupts do this normally; in ddb and after a panic, polling. */
+static void
+usbnet_nc_poll(void *arg)
+{
+	struct usbnet * const un = arg;
+	struct usbnet_private * const unp = un->un_pri;
+
+	if (!netcons_forcing() || !unp->unp_nc_ready || usbnet_isdying(un))
+		return;
+	if (usbnet_nc_poll_enter(un)) {
+		usbd_dopoll(un->un_iface);
+		usbnet_nc_poll_exit(un);
+	}
+}
+
+static const struct netcons_ops usbnet_nc_ops = {
+	.nco_send = usbnet_nc_send,
+	.nco_poll = usbnet_nc_poll,
+};
+#endif	/* USBNET_NETCONS */
+
 /* Endpoint pipe management. */
 
 static void
@@ -881,9 +1115,15 @@ usbnet_init_rx_tx(struct usbnet * const un)
 	}
 
 	/* Allow transmit.  */
+#ifdef USBNET_NETCONS
+	bool nc = usbnet_nc_init(un);
+#endif
 	mutex_enter(&unp->unp_txlock);
 	KASSERT(unp->unp_txstopped);
 	unp->unp_txstopped = false;
+#ifdef USBNET_NETCONS
+	unp->unp_nc_ready = nc;
+#endif
 	mutex_exit(&unp->unp_txlock);
 
 	/* Start up the receive pipe(s). */
@@ -899,6 +1139,9 @@ out:
 	if (error) {
 		usbnet_rx_list_fini(un);
 		usbnet_tx_list_fini(un);
+#ifdef USBNET_NETCONS
+		usbnet_nc_fini(un);
+#endif
 		usbnet_ep_close_pipes(un);
 	}
 
@@ -1166,6 +1409,9 @@ usbnet_stop(struct usbnet *un, struct ifnet *ifp, int disable)
 	mutex_enter(&unp->unp_txlock);
 	unp->unp_txstopped = true;
 	unp->unp_timer = 0;
+#ifdef USBNET_NETCONS
+	unp->unp_nc_ready = false;
+#endif
 	mutex_exit(&unp->unp_txlock);
 
 	/*
@@ -1207,6 +1453,9 @@ usbnet_stop(struct usbnet *un, struct ifnet *ifp, int disable)
 	/* Free RX/TX resources. */
 	usbnet_rx_list_fini(un);
 	usbnet_tx_list_fini(un);
+#ifdef USBNET_NETCONS
+	usbnet_nc_fini(un);
+#endif
 
 	/* Close pipes. */
 	usbnet_ep_close_pipes(un);
@@ -1564,6 +1813,16 @@ usbnet_attach_ifp(struct usbnet *un,
 	/* Now ready, and attached. */
 	IFQ_SET_READY(&ifp->if_snd);
 
+#ifdef USBNET_NETCONS
+	if (!usbnet_empty_eaddr(un) && un->un_ops->uno_tx_prepare != NULL) {
+		struct mbuf *m = m_gethdr(M_WAIT, MT_DATA);
+
+		MCLGET(m, M_WAIT);
+		unp->unp_nc_m = m;
+		netcons_register(ifp, &usbnet_nc_ops, un);
+	}
+#endif
+
 	usbd_add_drv_event(USB_EVENT_DRIVER_ATTACH, un->un_udev, un->un_dev);
 
 	if (!pmf_device_register(un->un_dev, NULL, NULL))
@@ -1589,6 +1848,11 @@ usbnet_detach(device_t self, int flags)
 	 * cannot be brought back up.
 	 */
 	atomic_store_relaxed(&unp->unp_dying, true);
+
+#ifdef USBNET_NETCONS
+	if (unp->unp_nc_m != NULL)
+		netcons_deregister(ifp);
+#endif
 
 	/*
 	 * If we're still running on the network, stop and wait for all
@@ -1627,6 +1891,12 @@ usbnet_detach(device_t self, int flags)
 
 	usbnet_rx_list_free(un);
 	usbnet_tx_list_free(un);
+#ifdef USBNET_NETCONS
+	if (unp->unp_nc_m != NULL) {
+		m_freem(unp->unp_nc_m);
+		unp->unp_nc_m = NULL;
+	}
+#endif
 
 	rnd_detach_source(&unp->unp_rndsrc);
 
