@@ -369,6 +369,16 @@ COPTS.${src}+=	-Wno-missing-prototypes -Wno-old-style-definition \
 COPTS.fp_mode.c+=	-fvisibility=hidden
 .endif
 
+# The floating-point environment's helpers (__fe_getround,
+# __fe_raise_inexact) that the 128-bit arithmetic (addtf3 and the rest)
+# calls: the architecture's own where compiler-rt has one, else its
+# generic one (round to nearest).  For the builtins only.  (Upstream's
+# list, where it is read, has it already.)
+.if !exists(${COMPILER_RT_BUILTINS_MK})
+GENERIC_SRCS+=	fp_mode.c
+COPTS.fp_mode.c+=	-fvisibility=hidden
+.endif
+
 # The 80-bit extended format's builtins (*xf*) where long double is
 # another: their types as older compiler-rt releases had them, which keeps
 # libc's exports (xf_long_double.h).
