@@ -62,6 +62,31 @@ items.
 See the description for each keyword for guidance and limitations on
 using multiple entries.
 .Bl -tag -width timeout
+.It Sy accent
+The colour the x86 UEFI boot loader draws the flag of the standard
+welcome text and the progress spinner in: a colour value
+.Ar rrggbb
+in hexadecimal, without
+.Ql #
+(which starts a comment), such as
+.Li f26711 ,
+or
+.Sy orange
+(the default, the same as
+.Li f26711 ) ,
+one of the firmware's text colours
+.Sy black , blue , green , cyan , red , magenta , brown ,
+.Sy lightgray , darkgray , lightblue , lightgreen , lightcyan ,
+.Sy lightred , lightmagenta , yellow
+and
+.Sy white ,
+or
+.Sy off
+for none.
+A colour value is drawn exactly on a graphics console whose
+firmware lays out text as EDK2 does, and in the firmware's brown
+otherwise.
+On a serial console the accent is drawn with ANSI colour sequences.
 .It Sy banner
 The text from banner lines is displayed instead of the standard welcome text
 by the boot loader.
