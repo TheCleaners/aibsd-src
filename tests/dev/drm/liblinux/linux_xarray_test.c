@@ -50,11 +50,24 @@
 
 static int objs[64];		/* entries must be 4-byte aligned */
 
+/* What linux_module.c does for the xarray before any driver runs. */
+static void
+xa_test_setup(void)
+{
+	static bool done;
+
+	if (done)
+		return;
+	linux_xa_init();
+	done = true;
+}
+
 const char *
 drm_linux_test_xa_basic(void)
 {
 	struct xarray xa;
 
+	xa_test_setup();
 	xa_init_flags(&xa, 0);
 	CHECK(xa_empty(&xa));
 	CHECK(xa_store(&xa, 5, &objs[0], GFP_KERNEL) == NULL);
@@ -78,6 +91,7 @@ drm_linux_test_xa_load_under_lock(void)
 	struct xarray xa;
 	void *a, *b, *c;
 
+	xa_test_setup();
 	xa_init_flags(&xa, 0);
 	CHECK(xa_store(&xa, 1, &objs[0], GFP_KERNEL) == NULL);
 	xa_lock(&xa);
@@ -100,6 +114,7 @@ drm_linux_test_xa_alloc_limits(void)
 	uint32_t id;
 	int i;
 
+	xa_test_setup();
 	xa_init_flags(&xa, XA_FLAGS_ALLOC);
 	for (i = 0; i < 4; i++) {
 		CHECK(xa_alloc(&xa, &id, &objs[i], XA_LIMIT(10, 13),
@@ -126,6 +141,7 @@ drm_linux_test_xa_iterate(void)
 	void *entry;
 	size_t i, n;
 
+	xa_test_setup();
 	xa_init_flags(&xa, 0);
 	for (i = 0; i < __arraycount(keys); i++)
 		(void)xa_store(&xa, keys[i], &objs[i], GFP_KERNEL);
@@ -163,6 +179,7 @@ drm_linux_test_xa_static(void)
 {
 	uint32_t id;
 
+	xa_test_setup();
 	LINUX_STATIC_INIT_RUN();
 	LINUX_STATIC_INIT_RUN();	/* built-in kernels run it per module */
 	CHECK(xa_empty(&static_xa));
@@ -183,6 +200,7 @@ drm_linux_test_xa_ops(void)
 	uint32_t id, next;
 	XA_STATE(xas, &xa, 0);
 
+	xa_test_setup();
 	xa_init_flags(&xa, XA_FLAGS_ALLOC);
 	/* cmpxchg stores only when the entry is old; NULL erases.  */
 	CHECK(xa_cmpxchg(&xa, 3, NULL, &objs[0], GFP_KERNEL) == NULL);
@@ -251,6 +269,7 @@ drm_linux_test_xa_reserve(void)
 	void *entry;
 	int n;
 
+	xa_test_setup();
 	/* Ordinary: NULL erases.  */
 	xa_init(&xa);
 	CHECK(xa_store(&xa, 3, &objs[0], GFP_KERNEL) == NULL);
