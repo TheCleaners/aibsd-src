@@ -109,6 +109,22 @@ linux_inl(unsigned long port)
 #define	inb(port)	linux_inb(port)
 #define	inw(port)	linux_inw(port)
 #define	inl(port)	linux_inl(port)
+#else
+
+/*
+ * No I/O port space (Linux's CONFIG_HAS_IOPORT unset): drivers test
+ * IS_ENABLED(CONFIG_HAS_IOPORT) and keep their port accesses in
+ * branches the compiler drops.  Declared, as Linux's asm-generic/io.h
+ * does, so that those branches compile; a call left in fails the build.
+ */
+#define	_LINUX_NO_IOPORT	__attribute__((__error__("I/O port access " \
+				    "without I/O ports (CONFIG_HAS_IOPORT)")))
+uint8_t		inb(unsigned long) _LINUX_NO_IOPORT;
+uint16_t	inw(unsigned long) _LINUX_NO_IOPORT;
+uint32_t	inl(unsigned long) _LINUX_NO_IOPORT;
+void		outb(uint8_t, unsigned long) _LINUX_NO_IOPORT;
+void		outw(uint16_t, unsigned long) _LINUX_NO_IOPORT;
+void		outl(uint32_t, unsigned long) _LINUX_NO_IOPORT;
 #endif
 
 #endif  /* _ASM_IO_H_ */
