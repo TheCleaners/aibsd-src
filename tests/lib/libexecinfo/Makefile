@@ -7,12 +7,15 @@ TESTSDIR=	${TESTSBASE}/lib/libexecinfo
 TESTS_C+=	t_backtrace
 TESTS_C+=	t_sig_backtrace
 TESTS_C+=	t_backtrace_sandbox
+TESTS_C+=	t_stub_backtrace
 STRIPFLAG=
 
 LDADD+=		-lexecinfo -lelf
 DPADD+=		${LIBEXECINFO} ${LIBELF}
 
 COPTS.t_backtrace.c=	-Wno-stack-protector
+# Bind at load time: lazy binding would step through ld.elf_so.
+LDFLAGS.t_stub_backtrace=	-Wl,-z,now
 
 # XXX temporary hack
 .if ${MACHINE_CPU} == "arm"

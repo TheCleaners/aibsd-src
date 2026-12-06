@@ -4068,6 +4068,7 @@
 ./usr/tests/lib/libexecinfo/t_backtrace			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libexecinfo/t_backtrace_sandbox		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libexecinfo/t_sig_backtrace		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libexecinfo/t_stub_backtrace		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libi386					tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libi386/Atffile				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libi386/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
