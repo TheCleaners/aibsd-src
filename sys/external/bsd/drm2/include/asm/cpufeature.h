@@ -77,4 +77,8 @@ clflush(const void *p)
 
 #endif	/* x86 */
 
+#ifdef __aarch64__
+#include <asm/virt.h>
+#endif
+
 #endif	/* _LINUX_ASM_CPUFEATURE_H_ */
