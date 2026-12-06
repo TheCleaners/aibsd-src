@@ -821,7 +821,24 @@ ukbd_decode(struct ukbd_softc *sc, struct ukbd_data *ud)
 		ukbd_translate_keycodes(sc, ud, trtab_apple_iso);
 
 	nkeys = 0;
+	/*
+	 * Modifiers go first, released ones and then pressed ones: a
+	 * keyboard (or a KVM) may change Shift and press a letter in the
+	 * same report, and the letter must see the Shift as that report
+	 * has it.  Their usages (0xe0-0xe7) are the highest, so in the
+	 * loop below they would come after it.
+	 */
+	for (i = 0xe0; i <= 0xe7; i++) {
+		if (!isset(ud->keys, i) && isset(sc->sc_odata.keys, i))
+			ADDKEY(ukbd_translate_modifier(sc, i | RELEASE));
+	}
+	for (i = 0xe0; i <= 0xe7; i++) {
+		if (isset(ud->keys, i) && !isset(sc->sc_odata.keys, i))
+			ADDKEY(ukbd_translate_modifier(sc, i | PRESS));
+	}
 	for (i = 0; i < MAXKEYS; i++) {
+		if (i >= 0xe0 && i <= 0xe7)
+			continue;	/* done above */
 #ifdef GDIUM_KEYBOARD_HACK
 			if (sc->sc_flags & FLAG_GDIUM_FN && i == 0x82) {
 				if (isset(ud->keys, i))
