@@ -590,6 +590,20 @@ void	x86_write_flags(u_long);
 
 void	x86_reset(void);
 
+/*
+ * The ways to reset the machine, for machdep.reset_methods; x86_reset()
+ * tries them in the order listed in its comment, cpu_reset() the triple
+ * fault last.
+ */
+#define	X86_RESET_ACPI		0x01	/* FADT reset register */
+#define	X86_RESET_EFI		0x02	/* UEFI ResetSystem (cold) */
+#define	X86_RESET_KBC		0x04	/* keyboard controller pulse */
+#define	X86_RESET_CF9		0x08	/* Reset Control register */
+#define	X86_RESET_PORT92	0x10	/* Fast A20 and Init register */
+#define	X86_RESET_TRIPLE	0x20	/* triple fault (cpu_reset) */
+#define	X86_RESET_ALL		0x3f
+extern int x86_reset_methods;
+
 /* -------------------------------------------------------------------------- */
 
 /* 

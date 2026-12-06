@@ -54,6 +54,7 @@ __KERNEL_RCSID(0, "$NetBSD: x86_machdep.c,v 1.160 2025/12/05 17:58:12 khorben Ex
 #include <sys/sysctl.h>
 #include <sys/extent.h>
 #include <sys/rnd.h>
+#include <sys/reboot.h>
 
 #include <x86/bootspace.h>
 #include <x86/cpuvar.h>
@@ -1218,6 +1219,52 @@ search_again:
 	goto search_again;
 }
 
+/*
+ * Ask the 8042 keyboard controller to pulse the CPU's reset line, as
+ * Linux does: wait for its input buffer to drain before each command,
+ * and repeat the command, since a controller (often an embedded
+ * controller imitating one) can be busy or drop the first.  A status
+ * port that reads all ones has nothing behind it.  Many machines
+ * without a real 8042 ignore the command; the next method then runs.
+ */
+static void
+x86_reset_kbc(void)
+{
+	int i, j;
+
+	if (inb(IO_KBD + KBSTATP) == 0xff)
+		return;
+	for (i = 0; i < 10; i++) {
+		for (j = 0; j < 100000; j++) {	/* up to about 0.2 s */
+			if ((inb(IO_KBD + KBSTATP) & KBS_IBF) == 0)
+				break;
+			delay(2);
+		}
+		outb(IO_KBD + KBCMDP, KBC_PULSE0);
+		delay(50);
+	}
+	delay(100000);
+}
+
+/*
+ * machdep.reset_methods chooses among the ways to reset the machine (to
+ * find out which work on a given board, as the firmware's reset register
+ * can be a request to the firmware's System Management Mode, which may
+ * hang or power off instead).  UEFI ResetSystem is off by default and
+ * tried after the port methods: it runs firmware code in a kernel that
+ * may have just panicked.
+ */
+int x86_reset_methods = X86_RESET_ACPI | X86_RESET_KBC | X86_RESET_CF9 |
+    X86_RESET_PORT92 | X86_RESET_TRIPLE;
+
+static void
+x86_reset_trying(const char *how)
+{
+
+	if (boothowto & AB_VERBOSE)
+		printf("reset: %s\n", how);
+}
+
 void
 x86_reset(void)
 {
@@ -1228,7 +1275,8 @@ x86_reset(void)
 	 * If ACPI is active, try to reset using the reset register
 	 * defined in the FADT.
 	 */
-	if (acpi_active) {
+	if (acpi_active && (x86_reset_methods & X86_RESET_ACPI)) {
+		x86_reset_trying("ACPI reset register");
 		if (acpi_reset() == 0) {
 			delay(500000); /* wait 0.5 sec to see if that did it */
 		}
@@ -1240,10 +1288,10 @@ x86_reset(void)
 	 * connected to the RESET pin on the CPU in many PCs.  We tell the
 	 * keyboard controller to pulse this line a couple of times.
 	 */
-	outb(IO_KBD + KBCMDP, KBC_PULSE0);
-	delay(100000);
-	outb(IO_KBD + KBCMDP, KBC_PULSE0);
-	delay(100000);
+	if (x86_reset_methods & X86_RESET_KBC) {
+		x86_reset_trying("keyboard controller");
+		x86_reset_kbc();
+	}
 
 	/*
 	 * Attempt to force a reset via the Reset Control register at
@@ -1255,9 +1303,12 @@ x86_reset(void)
 	 * second write forces a 0 -> 1 transition in bit 2 to trigger
 	 * a reset.
 	 */
-	outb(0xcf9, 0x2);
-	outb(0xcf9, 0x6);
-	DELAY(500000);	/* wait 0.5 sec to see if that did it */
+	if (x86_reset_methods & X86_RESET_CF9) {
+		x86_reset_trying("Reset Control register");
+		outb(0xcf9, 0x2);
+		outb(0xcf9, 0x6);
+		DELAY(500000);	/* wait 0.5 sec to see if that did it */
+	}
 
 	/*
 	 * Attempt to force a reset via the Fast A20 and Init register
@@ -1266,13 +1317,25 @@ x86_reset(void)
 	 * preserve bit 1 while setting bit 0. We also must clear bit
 	 * 0 before setting it if it isn't already clear.
 	 */
-	b = inb(0x92);
-	if (b != 0xff) {
-		if ((b & 0x1) != 0)
-			outb(0x92, b & 0xfe);
-		outb(0x92, b | 0x1);
-		DELAY(500000);	/* wait 0.5 sec to see if that did it */
+	if (x86_reset_methods & X86_RESET_PORT92) {
+		x86_reset_trying("Fast A20 and Init register");
+		b = inb(0x92);
+		if (b != 0xff) {
+			if ((b & 0x1) != 0)
+				outb(0x92, b & 0xfe);
+			outb(0x92, b | 0x1);
+			DELAY(500000);	/* wait 0.5 sec to see if that did it */
+		}
 	}
+
+	if (x86_reset_methods & X86_RESET_EFI) {
+		x86_reset_trying("UEFI ResetSystem");
+		efi_runtime_reset(EFI_RESET_COLD);
+		delay(500000);
+	}
+
+	if (x86_reset_methods & X86_RESET_TRIPLE)
+		x86_reset_trying("triple fault");
 }
 
 static int
@@ -1362,6 +1425,26 @@ get_booted_kernel(void)
 /*
  * machine dependent system variables.
  */
+/*
+ * machdep.reset_methods: any non-empty set of the known methods.  A set
+ * without the triple fault halts if the others fail.
+ */
+static int
+sysctl_machdep_reset_methods(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int error, v = x86_reset_methods;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v == 0 || (v & ~X86_RESET_ALL) != 0)
+		return EINVAL;
+	x86_reset_methods = v;
+	return 0;
+}
+
 static int
 sysctl_machdep_booted_kernel(SYSCTLFN_ARGS)
 {
@@ -1580,6 +1663,17 @@ SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 		       CTLTYPE_BOOL, "user_ldt",
 		       SYSCTL_DESCR("Whether USER_LDT is enabled"),
 		       NULL, 0, &x86_user_ldt_enabled, 0,
+		       CTL_MACHDEP, CTL_CREATE, CTL_EOL);
+
+	sysctl_createv(clog, 0, NULL, NULL,
+		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
+		       CTLTYPE_INT, "reset_methods",
+		       SYSCTL_DESCR("Ways to reset the machine: "
+		           "0x01 ACPI reset register, 0x04 keyboard controller, "
+		           "0x08 port 0xcf9, 0x10 port 0x92, 0x02 UEFI "
+		           "ResetSystem (with EFI runtime support), "
+		           "0x20 triple fault; tried in that order"),
+		       sysctl_machdep_reset_methods, 0, &x86_reset_methods, 0,
 		       CTL_MACHDEP, CTL_CREATE, CTL_EOL);
 
 #ifndef XENPV

@@ -968,6 +968,46 @@ efi_runtime_gettime(struct efi_tm *tm, struct efi_tmcap *tmcap)
 }
 
 /*
+ * efi_runtime_reset(type)
+ *
+ *	Call RT->ResetSystem, which does not return if it works.  Used
+ *	at the very end of shutdown, with interrupts off and other CPUs
+ *	halted, possibly after a panic: skip it rather than wait if a
+ *	call is in progress, and skip it if the panic left this CPU in
+ *	a state efi_runtime_enter asserts against (inside a kernel FPU
+ *	section, or under a copyin/copyout fault handler), which would
+ *	only panic again.
+ */
+void
+efi_runtime_reset(enum efi_reset type)
+{
+	struct efi_runtime_cookie cookie;
+	label_t label;
+
+	if (efi_runtime_pmap == NULL || efi_rt.rt_reset == NULL)
+		return;
+	if (curcpu()->ci_kfpu_spl != -1 ||
+	    ((struct pcb *)lwp_getpcb(curlwp))->pcb_onfault != NULL)
+		return;
+	/*
+	 * Testing the lock and then taking it in efi_runtime_enter is
+	 * a race only while other CPUs run, which they no longer do.
+	 */
+	if (!mutex_tryenter(&efi_runtime_lock))
+		return;
+	mutex_exit(&efi_runtime_lock);
+
+	if (setjmp(&label)) {
+		(void)efi_runtime_faulted();
+		return;
+	}
+
+	efi_runtime_enter(&cookie, &label);
+	(void)efi_rt.rt_reset(type, 0, 0, NULL);
+	efi_runtime_exit(&cookie);
+}
+
+/*
  * efi_runtime_settime(tm)
  *
  *	Call RT->SetTime, or return EFI_UNSUPPORTED if unsupported.
@@ -1096,3 +1136,10 @@ static struct efi_ops efi_runtime_ops = {
 };
 
 #endif	/* EFI_RUNTIME */
+
+#ifndef EFI_RUNTIME
+void
+efi_runtime_reset(enum efi_reset type)
+{
+}
+#endif

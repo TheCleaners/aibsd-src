@@ -247,6 +247,12 @@ struct btinfo_memmap;
 struct btinfo_memmap *efi_get_e820memmap(void);
 
 /*
+ * Reset or power off through the firmware (UEFI ResetSystem); returns
+ * only if that is not available or did not work.
+ */
+void efi_runtime_reset(enum efi_reset);
+
+/*
 void efi_boot_finish(void);
 int efi_boot_minimal(uint64_t);
 void *efi_get_table(struct uuid *);

@@ -1428,6 +1428,21 @@ Most architectures define at least the following variables.
 .It Li machdep.booted_kernel	string	no
 .El
 .\" XXX: Document the above.
+.Pp
+On x86 (amd64 and i386):
+.Bl -tag -width "123456"
+.It Li machdep.reset_methods
+The ways the kernel tries to reset the machine at reboot, as a mask:
+0x01 the ACPI reset register,
+0x04 the keyboard controller,
+0x08 I/O port 0xcf9,
+0x10 I/O port 0x92,
+0x02 UEFI ResetSystem (only in a kernel with EFI runtime support),
+and 0x20 a triple fault, tried in that order.
+The default is every method except UEFI ResetSystem.
+A mask without the triple fault halts the machine if the others fail.
+Zero and unknown bits are refused.
+.El
 .Ss The net.* subtree
 The string and integer information available for the
 .Li net

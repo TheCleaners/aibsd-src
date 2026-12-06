@@ -1661,6 +1661,10 @@ cpu_reset(void)
 	}
 
 	x86_reset();
+	if ((x86_reset_methods & X86_RESET_TRIPLE) == 0) {
+		for (;;)
+			x86_hlt();
+	}
 
 	/*
 	 * Try to cause a triple fault and watchdog reset by making the IDT
