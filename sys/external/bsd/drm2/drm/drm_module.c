@@ -194,7 +194,7 @@ drm_init(void)
 		return error;
 
 	if (ISSET(boothowto, AB_DEBUG))
-		__drm_debug = DRM_UT_DRIVER;
+		__drm_debug = BIT(DRM_UT_DRIVER);
 
 	LINUX_STATIC_INIT_RUN();
 	error = LINUX_INITCALLS_RUN();
