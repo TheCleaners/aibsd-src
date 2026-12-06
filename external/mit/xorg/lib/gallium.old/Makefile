@@ -18,15 +18,11 @@ LIB=		gallium_dri
 DRIDIR=		${X11USRLIBDIR}/modules/dri
 DRIDEBUGDIR=	${DEBUGDIR}${X11USRLIBDIR}/modules/dri
 
-LLVM_INCLUDE_OBJDIR!=	cd ${NETBSDSRCDIR}/external/apache2/llvm/include && ${PRINTOBJDIR}
-
 CWARNFLAGS.clang += -Wno-atomic-alignment -Wno-unknown-warning-option -Wno-implicit-int-float-conversion
 
 CXXFLAGS+=	-std=c++14
 CFLAGS+=	-std=gnu11
-CPPFLAGS+=	-I${DESTDIR}${X11INCDIR}/libdrm \
-		-I${NETBSDSRCDIR}/external/apache2/llvm/dist/llvm/include \
-		-I${LLVM_INCLUDE_OBJDIR} -I${NETBSDSRCDIR}/external/apache2/llvm/config
+CPPFLAGS+=	-I${DESTDIR}${X11INCDIR}/libdrm
 
 CFLAGS+=	-pthread
 LDFLAGS+=	-pthread

@@ -20,8 +20,9 @@ XORG_MACHINE_ARCH=	${MLIBDIR}
 # 64-bit atomics then calls into libc).  Floating point in SSE2, as
 # the 64-bit libraries do it, for both compilers: each operation
 # rounded to its type, not kept in the x87's 80 bits until a spill.
-# Values still return in %st(0), the i386 ABI's way.  A program built
-# without SSE (ld.elf_so) empties COMPAT_FPMATH.
+# Values still return in %st(0), the i386 ABI's way.  What is built
+# without SSE (-mno-sse, as ld.elf_so is) empties COMPAT_FPMATH, or
+# GCC refuses the SSE arithmetic.
 COMPAT_FPMATH?=		-mfpmath=sse
 .ifndef _COMPAT_AMD64_I386_MARCH_
 _COMPAT_AMD64_I386_MARCH_=1
