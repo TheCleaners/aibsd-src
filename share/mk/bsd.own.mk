@@ -251,10 +251,11 @@ HAVE_LIBGCC?=	yes
 
 
 # Should libgcc have unwinding code?  Not where libc carries the
-# unwinder for both compilers: LLVM's libunwind on x86_64 and i386,
-# which clang's driver expects there (it links no libgcc).
+# unwinder for both compilers: LLVM's libunwind on x86_64, i386 and
+# aarch64, which clang's driver expects there (it links no libgcc).
 .if ${HAVE_LLVM:Uno} == "yes" || ${MACHINE_ARCH:Mearm*} || \
-    ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
+    ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386" || \
+    ${MACHINE_ARCH} == "aarch64"
 HAVE_LIBGCC_EH?=	no
 .else
 HAVE_LIBGCC_EH?=	yes
@@ -263,6 +264,7 @@ HAVE_LIBGCC_EH?=	yes
 # libc's unwinder, without libgcc_eh: LLVM's libunwind where libc has
 # its source list (external/apache2/llvm/libunwind/<arch>.mk),
 # NetBSD's older one (sys/lib/libunwind) elsewhere.
+_LIBC_LLVM_UNWIND.aarch64=	yes
 _LIBC_LLVM_UNWIND.i386=		yes
 _LIBC_LLVM_UNWIND.x86_64=	yes
 .if ${HAVE_LIBGCC_EH} == "no" && ${_LIBC_LLVM_UNWIND.${MACHINE_ARCH}:Uno} == "yes"

@@ -50,6 +50,12 @@
 		  NETBSD_TARGET_LINK_SPEC	\
 		  AARCH64_ERRATA_LINK_SPEC
 
+/* libc carries LLVM's unwinder here, which finds a program's tables
+   through PT_GNU_EH_FRAME, static programs too: always link the
+   index, as clang does.  */
+#undef LINK_EH_SPEC
+#define LINK_EH_SPEC "--eh-frame-hdr "
+
 #undef TARGET_OS_CPP_BUILTINS
 #define TARGET_OS_CPP_BUILTINS()		\
   do						\
