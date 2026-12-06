@@ -73,23 +73,25 @@ ENTRY(__clone)
 	.cfi_adjust_cfa_offset 8
 
 	SYSTRAP(__clone)
-	jc	4f
-	cmpl	$0,%eax
-	jne	2f		/* we're the parent */
 	/*
-	 * Only the child runs this, on its new stack: it is the outermost
-	 * frame, so unwinding stops here.
+	 * From here the child runs on its new stack, where it is the
+	 * outermost frame, so unwinding stops here.  The parent shares the
+	 * next three instructions and stops here as well, until it leaves
+	 * at 2 or 4.
 	 */
 	.cfi_remember_state
 	.cfi_undefined rip
+	jc	4f
+	cmpl	$0,%eax
+	jne	2f		/* we're the parent */
 	movq	%r13,%rdi	/* restore argument */
 	call	*%r12		/* this is the clone, call the function */
 
 	movq	%rax,%rdi
 	call	PIC_PLT(_C_LABEL(_exit))
-	.cfi_restore_state
 
 2:
+	.cfi_restore_state
 	addq	$8,%rsp
 	.cfi_adjust_cfa_offset -8
 	popq	%r13
