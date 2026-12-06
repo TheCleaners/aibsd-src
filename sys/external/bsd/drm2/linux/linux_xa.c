@@ -39,6 +39,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_xa.c,v 1.4 2024/05/22 15:59:25 riastradh Exp $
  * (and negative-lookups -- finding a free key).
  */
 
+#include <sys/cpu.h>
+#include <sys/pool.h>
 #include <sys/rbtree.h>
 
 #include <linux/xarray.h>
@@ -104,14 +106,57 @@ xa_exit(struct xarray *xa, bool took)
 		xa_unlock(xa);
 }
 
-/* May we sleep to allocate?  Never while the caller holds xa_lock.  */
-static int
-xa_kmflags(struct xarray *xa, gfp_t gfp)
+/*
+ * Nodes come from a pool cache at IPL_VM: Linux lets an array made with
+ * XA_FLAGS_LOCK_IRQ change in interrupt context (amdgpu frees a PASID
+ * from a fence callback in its interrupt handler), where kmem(9) may
+ * not be used.
+ */
+static pool_cache_t	xa_node_cache;
+
+void
+linux_xa_init(void)
 {
 
-	if (xa->xa_owner == curlwp)
-		return KM_NOSLEEP;
-	return (gfp & __GFP_WAIT) ? KM_SLEEP : KM_NOSLEEP;
+	xa_node_cache = pool_cache_init(sizeof(struct node), 0, 0, 0,
+	    "linuxxa", NULL, IPL_VM, NULL, NULL, NULL);
+}
+
+void
+linux_xa_fini(void)
+{
+
+	pool_cache_destroy(xa_node_cache);
+	xa_node_cache = NULL;
+}
+
+/*
+ * May we sleep to allocate?  Never while the caller holds xa_lock, nor
+ * in interrupt context.  (PR_ZERO would not clear an object from the
+ * per-CPU cache, hence the memset.)
+ */
+static struct node *
+xa_node_alloc(struct xarray *xa, gfp_t gfp)
+{
+	struct node *n;
+	int flags;
+
+	if (xa->xa_owner == curlwp || cpu_intr_p() || cpu_softintr_p() ||
+	    !(gfp & __GFP_WAIT))
+		flags = PR_NOWAIT;
+	else
+		flags = PR_WAITOK;
+	n = pool_cache_get(xa_node_cache, flags);
+	if (n != NULL)
+		memset(n, 0, sizeof(*n));
+	return n;
+}
+
+static void
+xa_node_free(struct node *n)
+{
+
+	pool_cache_put(xa_node_cache, n);
 }
 
 void
@@ -162,7 +207,7 @@ xa_destroy(struct xarray *xa)
 	 */
 	while ((n = RB_TREE_MIN(&xa->xa_tree)) != NULL) {
 		rb_tree_remove_node(&xa->xa_tree, n);
-		kmem_free(n, sizeof(*n));
+		xa_node_free(n);
 	}
 	mutex_destroy(&xa->xa_lock);
 }
@@ -194,7 +239,7 @@ xa_store_node(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
 
 	KASSERT(((uintptr_t)datum & 0x3) == 0);
 
-	n = kmem_zalloc(sizeof(*n), xa_kmflags(xa, gfp));
+	n = xa_node_alloc(xa, gfp);
 	if (n == NULL)
 		return XA_ERROR(-ENOMEM);
 	n->n_key = key;
@@ -212,7 +257,7 @@ xa_store_node(struct xarray *xa, unsigned long key, void *datum, gfp_t gfp)
 
 	if (collision != n) {
 		datum = collision->n_datum;
-		kmem_free(collision, sizeof(*collision));
+		xa_node_free(collision);
 		return datum;
 	}
 	return NULL;
@@ -246,7 +291,7 @@ xa_alloc(struct xarray *xa, uint32_t *idp, void *datum, struct xa_limit limit,
 	KASSERTMSG(limit.min <= limit.max, "min=%"PRIu32" max=%"PRIu32,
 	    limit.min, limit.max);
 
-	n = kmem_zalloc(sizeof(*n), xa_kmflags(xa, gfp));
+	n = xa_node_alloc(xa, gfp);
 	if (n == NULL)
 		return -ENOMEM;
 	n->n_datum = datum;
@@ -270,7 +315,7 @@ xa_alloc(struct xarray *xa, uint32_t *idp, void *datum, struct xa_limit limit,
 out:	xa_exit(xa, took);
 
 	if (error) {
-		kmem_free(n, sizeof(*n));
+		xa_node_free(n);
 		return error;
 	}
 	*idp = key64;
@@ -334,7 +379,7 @@ xa_erase(struct xarray *xa, unsigned long key)
 
 	if (n) {
 		datum = n->n_datum;
-		kmem_free(n, sizeof(*n));
+		xa_node_free(n);
 	}
 	return datum;
 }
