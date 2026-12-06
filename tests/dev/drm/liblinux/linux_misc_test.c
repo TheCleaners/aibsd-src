@@ -315,7 +315,8 @@ drm_linux_test_misc_parse(void)
 	unsigned long long ull;
 	struct tm tm;
 	struct ratelimit_state rs;
-	unsigned long a[2], b[2];
+	DECLARE_BITMAP(a, 128);
+	DECLARE_BITMAP(b, 128);
 	uint32_t arr[3];
 
 	CHECK(kstrtouint("42\n", 10, &u) == 0 && u == 42);
