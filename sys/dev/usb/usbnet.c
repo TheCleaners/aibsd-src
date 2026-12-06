@@ -46,6 +46,7 @@ __KERNEL_RCSID(0, "$NetBSD: usbnet.c,v 1.122 2026/02/01 03:33:19 riastradh Exp $
 #if defined(NETCONS) || defined(NETCONS_NOAUTH)
 #define	USBNET_NETCONS
 #include <net/netcons.h>
+#include <sys/intr.h>
 #include <ddb/db_active.h>
 #endif
 
@@ -116,12 +117,18 @@ struct usbnet_private {
 #define	USBNET_NC_NXFER	8
 	struct usbnet_chain	unp_nc_chain[USBNET_NC_NXFER];
 	volatile unsigned	unp_nc_busy;
+	volatile unsigned	unp_nc_stuck;	/* polled, not seen done */
 	bool			unp_nc_ready;
 	struct mbuf		*unp_nc_m;
+	void			*unp_nc_si;	/* runs netcons_intr */
 #endif
 };
 
 #define un_cdata(un)	(&(un)->un_pri->unp_cdata)
+
+#ifdef USBNET_NETCONS
+static void usbnet_nc_input_done(struct usbnet *);
+#endif
 
 volatile unsigned usbnet_number;
 
@@ -325,8 +332,10 @@ usbnet_enqueue(struct usbnet * const un, uint8_t *buf, size_t buflen,
 	usbnet_isowned_rx(un);
 
 #ifdef USBNET_NETCONS
-	if (netcons_input(ifp, buf, buflen))
+	if (netcons_input(ifp, buf, buflen)) {
+		usbnet_nc_input_done(un);
 		return;
+	}
 #endif
 
 	m = usbnet_newbuf(buflen);
@@ -361,8 +370,10 @@ usbnet_input(struct usbnet * const un, uint8_t *buf, size_t buflen)
 	usbnet_isowned_rx(un);
 
 #ifdef USBNET_NETCONS
-	if (netcons_input(ifp, buf, buflen))
+	if (netcons_input(ifp, buf, buflen)) {
+		usbnet_nc_input_done(un);
 		return;
+	}
 #endif
 
 	m = usbnet_newbuf(buflen);
@@ -433,16 +444,10 @@ done:
 	usbd_setup_xfer(xfer, c, c->unc_buf, un->un_rx_bufsz,
 	    un->un_rx_xfer_flags, USBD_NO_TIMEOUT, usbnet_rxeof);
 	usbd_transfer(xfer);
-#ifdef USBNET_NETCONS
-	netcons_intr();
-#endif
 	return;
 
 out:
 	mutex_exit(&unp->unp_rxlock);
-#ifdef USBNET_NETCONS
-	netcons_intr();
-#endif
 }
 
 static void
@@ -458,9 +463,29 @@ usbnet_txeof(struct usbd_xfer *xfer, void *priv, usbd_status status)
 	USBNETHIST_CALLARGSN(5, "%jd: enter: status %#jx xfer %#jx",
 	    unp->unp_number, status, (uintptr_t)xfer, 0);
 
+#ifdef USBNET_NETCONS
+	/*
+	 * In ddb or after a panic, polling may complete this while the
+	 * lock's owner is a thread that cannot run (preempted by the
+	 * soft interrupt ddb was entered from): go on without it then,
+	 * as nothing else runs.
+	 */
+	bool locked = true;
+
+	if (netcons_forcing())
+		locked = mutex_tryenter(&unp->unp_txlock);
+	else
+		mutex_enter(&unp->unp_txlock);
+#define	USBNET_TXEOF_UNLOCK()	do {					\
+	if (locked)							\
+		mutex_exit(&unp->unp_txlock);				\
+} while (0)
+#else
 	mutex_enter(&unp->unp_txlock);
+#define	USBNET_TXEOF_UNLOCK()	mutex_exit(&unp->unp_txlock)
+#endif
 	if (unp->unp_txstopped || usbnet_isdying(un)) {
-		mutex_exit(&unp->unp_txlock);
+		USBNET_TXEOF_UNLOCK();
 		return;
 	}
 
@@ -489,7 +514,8 @@ usbnet_txeof(struct usbd_xfer *xfer, void *priv, usbd_status status)
 		break;
 	}
 
-	mutex_exit(&unp->unp_txlock);
+	USBNET_TXEOF_UNLOCK();
+#undef	USBNET_TXEOF_UNLOCK
 
 	if (status == USBD_NORMAL_COMPLETION && !IFQ_IS_EMPTY(&ifp->if_snd))
 		(*ifp->if_start)(ifp);
@@ -822,6 +848,33 @@ usbnet_tx_list_fini(struct usbnet * const un)
  */
 static void usbnet_nc_txeof(struct usbd_xfer *, void *, usbd_status);
 
+/*
+ * What a command asks for (reset, ddb) is done by netcons_intr, with no
+ * locks held.  Not from the transfer callback: ddb entered there would
+ * stop the receive pipe, whose next transfer starts only after the
+ * callback returns, and with it the console's input.  A soft interrupt
+ * of its own instead; in ddb, netcons' getc calls netcons_intr itself.
+ * After a panic outside ddb nothing calls it: a reset that arrives then
+ * is not acted on.  A break or panic inside a receive callback stops
+ * the console's input the same way, for the same reason: ddb then needs
+ * another console's keyboard.
+ */
+static void
+usbnet_nc_intr(void *arg)
+{
+
+	netcons_intr();
+}
+
+static void
+usbnet_nc_input_done(struct usbnet *un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	if (unp->unp_nc_si != NULL && !netcons_forcing())
+		softint_schedule(unp->unp_nc_si);
+}
+
 static bool
 usbnet_nc_init(struct usbnet * const un)
 {
@@ -844,7 +897,7 @@ usbnet_nc_init(struct usbnet * const un)
 		}
 		c->unc_buf = usbd_get_buffer(c->unc_xfer);
 	}
-	unp->unp_nc_busy = 0;
+	unp->unp_nc_busy = unp->unp_nc_stuck = 0;
 	return true;
 }
 
@@ -863,7 +916,7 @@ usbnet_nc_fini(struct usbnet * const un)
 			c->unc_buf = NULL;
 		}
 	}
-	unp->unp_nc_busy = 0;
+	unp->unp_nc_busy = unp->unp_nc_stuck = 0;
 }
 
 static void
@@ -881,8 +934,10 @@ usbnet_nc_txeof(struct usbd_xfer *xfer, void *priv, usbd_status status)
 
 /*
  * Polling, in ddb or after a panic.  usbd_set_polling takes the bus
- * lock outside ddb, which after a panic may belong to a stopped CPU (or
- * to this one, in the USB code): then there is no polling.
+ * lock outside ddb, which after a panic may belong to a CPU that will
+ * not let it go (or to this one, in the USB code): then there is no
+ * polling.  The check races with CPUs still running after a panic; at
+ * worst usbd_set_polling then waits for the lock.
  */
 static bool
 usbnet_nc_poll_enter(struct usbnet * const un)
@@ -911,26 +966,50 @@ usbnet_nc_send(void *arg, const void *frame, size_t len)
 	struct usbnet * const un = arg;
 	struct usbnet_private * const unp = un->un_pri;
 	const bool forcing = netcons_forcing();
+	struct usbd_bus * const bus = un->un_udev->ud_bus;
 	struct usbnet_chain *c;
 	struct mbuf * const m = unp->unp_nc_m;
-	unsigned length, b, i;
-	bool locked, polling = false;
+	unsigned length, b, i, stuck;
+	bool locked = false, polling = false;
 	int error = 0;
 
 	if (len > MCLBYTES)
 		return EMSGSIZE;
-	/* Queueing a transfer takes adaptive locks. */
-	if (!forcing && (cpu_intr_p() || curcpu()->ci_mtx_count != 0 ||
-	    mutex_owned(un->un_udev->ud_bus->ub_lock)))
-		return EBUSY;
-	locked = mutex_tryenter(&unp->unp_txlock);
-	if (!locked && !forcing)
-		return EBUSY;
+	if (!forcing) {
+		/* Queueing a transfer takes adaptive locks. */
+		if (cpu_intr_p() || curcpu()->ci_mtx_count != 0 ||
+		    mutex_owned(bus->ub_lock))
+			return EBUSY;
+		if (!mutex_tryenter(&unp->unp_txlock))
+			return EBUSY;
+		locked = true;
+	}
+	/*
+	 * Forcing, the TX lock is not taken: polling runs the
+	 * interface's own completions, and usbnet_txeof takes it.
+	 */
 	if (!unp->unp_nc_ready || unp->unp_txstopped || !unp->unp_link ||
 	    usbnet_isdying(un)) {
 		error = ENETDOWN;
 		goto out;
 	}
+
+	/*
+	 * Frames that polling did not see done have no timeout running
+	 * (none is armed while polling); abort them now that the bus
+	 * lock may be taken, which hands their slots back.
+	 */
+	if (locked && (stuck = atomic_swap_uint(&unp->unp_nc_stuck, 0)) != 0) {
+		mutex_enter(bus->ub_lock);
+		for (b = 0; b < USBNET_NC_NXFER; b++) {
+			c = &unp->unp_nc_chain[b];
+			if ((stuck & (1U << b)) != 0 &&
+			    c->unc_xfer->ux_status == USBD_IN_PROGRESS)
+				usbd_xfer_abort(c->unc_xfer);
+		}
+		mutex_exit(bus->ub_lock);
+	}
+
 	if (forcing && !(polling = usbnet_nc_poll_enter(un))) {
 		error = EBUSY;
 		goto out;
@@ -973,6 +1052,8 @@ usbnet_nc_send(void *arg, const void *frame, size_t len)
 		usbd_dopoll(un->un_iface);
 		DELAY(10);
 	}
+	if (polling && (unp->unp_nc_busy & (1U << b)) != 0)
+		atomic_or_uint(&unp->unp_nc_stuck, 1U << b);
 out:
 	if (polling)
 		usbnet_nc_poll_exit(un);
@@ -1819,6 +1900,8 @@ usbnet_attach_ifp(struct usbnet *un,
 
 		MCLGET(m, M_WAIT);
 		unp->unp_nc_m = m;
+		unp->unp_nc_si = softint_establish(SOFTINT_NET | SOFTINT_MPSAFE,
+		    usbnet_nc_intr, un);
 		netcons_register(ifp, &usbnet_nc_ops, un);
 	}
 #endif
@@ -1892,6 +1975,10 @@ usbnet_detach(device_t self, int flags)
 	usbnet_rx_list_free(un);
 	usbnet_tx_list_free(un);
 #ifdef USBNET_NETCONS
+	if (unp->unp_nc_si != NULL) {
+		softint_disestablish(unp->unp_nc_si);
+		unp->unp_nc_si = NULL;
+	}
 	if (unp->unp_nc_m != NULL) {
 		m_freem(unp->unp_nc_m);
 		unp->unp_nc_m = NULL;
