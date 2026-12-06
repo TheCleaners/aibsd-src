@@ -17,22 +17,12 @@ LIB=		gallium_dri
 DRIDIR=		${X11USRLIBDIR}/modules/dri
 DRIDEBUGDIR=	${DEBUGDIR}${X11USRLIBDIR}/modules/dri
 
-.if ${MKLLVMRT} != "no"
-# These LLVM 13 build files cannot build the LLVM 23 sources now under
-# dist/; generated ones replace them (T1 steps 2 to 4 of the LLVM 23
-# plan).  Until then the branch builds without LLVM: -c gcc, and
-# MKLLVM=no MKLLVMRT=no MKLIBCXX=no (X11 builds turn MKLLVMRT on).
-.error ${.PARSEDIR}: LLVM 13 build files; set MKLLVM=no MKLLVMRT=no MKLIBCXX=no
-.endif
-LLVM_INCLUDE_OBJDIR!=	cd ${NETBSDSRCDIR}/external/apache2/llvm/include && ${PRINTOBJDIR}
 
 CWARNFLAGS.clang += -Wno-atomic-alignment -Wno-unknown-warning-option -Wno-implicit-int-float-conversion -Wno-c99-designator
 
 CXXFLAGS+=	-std=c++14
 CFLAGS+=	-std=gnu11
-CPPFLAGS+=	-I${DESTDIR}${X11INCDIR}/libdrm \
-		-I${NETBSDSRCDIR}/external/apache2/llvm/dist/llvm/include \
-		-I${LLVM_INCLUDE_OBJDIR} -I${NETBSDSRCDIR}/external/apache2/llvm/config
+CPPFLAGS+=	-I${DESTDIR}${X11INCDIR}/libdrm
 
 CFLAGS+=	-pthread
 LDFLAGS+=	-pthread
@@ -129,7 +119,12 @@ BUILD_I915=1
 .endif
 .if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64" || ${MACHINE} == "evbarm"
 BUILD_NOUVEAU=1
-. if ${MKLLVMRT} != "no"
+# Mesa 21.3 and 19 build without LLVM: their LLVM use was written for
+# LLVM 13, which LLVM 23 replaced; llvmpipe and radeonsi are Mesa 26's
+# (lib/mesa), which ports with LLVM build.
+MESA_OLD_LLVM=	no
+
+. if ${MESA_OLD_LLVM} != "no"
 BUILD_RADEON=1
 . endif
 BUILD_VDPAU=1
@@ -143,7 +138,7 @@ BUILD_VDPAU=1
     !empty(MACHINE_ARCH:Mmips*) || \
     !empty(MACHINE_ARCH:Mearm*) || \
     !empty(MACHINE_ARCH:Marm*)
-. if ${MKLLVMRT} != "no"
+. if ${MESA_OLD_LLVM} != "no"
 BUILD_LLVMPIPE=1
 . endif
 .endif
@@ -215,7 +210,7 @@ GALLIUM_SOURCES.auxiliary/draw= \
 	draw_vs_exec.c \
 	draw_vs_variant.c
 
-.if ${MKLLVMRT} != "no"
+.if ${MESA_OLD_LLVM} != "no"
 GALLIUM_SOURCES.auxiliary/draw+= \
 	draw_llvm.c \
 	draw_llvm_sample.c \
@@ -354,7 +349,7 @@ GALLIUM_SOURCES.auxiliary/nir = \
 	nir_to_tgsi.c \
 	tgsi_to_nir.c
 
-.if ${MKLLVMRT} != "no"
+.if ${MESA_OLD_LLVM} != "no"
 GALLIUM_SOURCES.auxiliary/nir+=	nir_to_tgsi_info.c
 .endif
 
@@ -397,7 +392,7 @@ CPPFLAGS.${_f} +=	-I${X11SRCDIR.Mesa}/src/util
 GALLIUM_SOURCES.auxiliary/renderonly= \
 	renderonly.c
 
-.if ${MKLLVMRT} != "no"
+.if ${MESA_OLD_LLVM} != "no"
 GALLIUM_SOURCES.auxiliary/gallivm= \
 	lp_bld_arit.c \
 	lp_bld_arit_overflow.c \

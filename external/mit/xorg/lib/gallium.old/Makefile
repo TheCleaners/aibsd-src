@@ -107,7 +107,12 @@ BUILD_I915=1
 .endif
 .if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64" || ${MACHINE} == "evbarm"
 BUILD_NOUVEAU=1
-. if ${MKLLVMRT} != "no"
+# Mesa 21.3 and 19 build without LLVM: their LLVM use was written for
+# LLVM 13, which LLVM 23 replaced; llvmpipe and radeonsi are Mesa 26's
+# (lib/mesa), which ports with LLVM build.
+MESA_OLD_LLVM=	no
+
+. if ${MESA_OLD_LLVM} != "no"
 BUILD_RADEON=1
 . endif
 BUILD_VDPAU=1
@@ -121,7 +126,7 @@ BUILD_VDPAU=1
     !empty(MACHINE_ARCH:Mmips*) || \
     !empty(MACHINE_ARCH:Mearm*) || \
     !empty(MACHINE_ARCH:Marm*)
-. if ${MKLLVMRT} != "no"
+. if ${MESA_OLD_LLVM} != "no"
 BUILD_LLVMPIPE=1
 . endif
 .endif
@@ -186,7 +191,7 @@ GALLIUM_SOURCES.auxiliary/draw= \
 	draw_vs_exec.c \
 	draw_vs_variant.c
 
-.if ${MKLLVMRT} != "no"
+.if ${MESA_OLD_LLVM} != "no"
 GALLIUM_SOURCES.auxiliary/draw+= \
 	draw_llvm.c \
 	draw_llvm_sample.c \

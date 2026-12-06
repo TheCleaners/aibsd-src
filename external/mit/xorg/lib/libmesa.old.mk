@@ -532,7 +532,12 @@ CPPFLAGS+=	\
 	-DENABLE_SHADER_CACHE \
 	-DHAVE_MINCORE
 
-.if ${MKLLVMRT} != "no"
+# Mesa 21.3 and 19 build without LLVM: their LLVM use was written for
+# LLVM 13, which LLVM 23 replaced; llvmpipe and radeonsi are Mesa 26's
+# (lib/mesa), which ports with LLVM build.
+MESA_OLD_LLVM=	no
+
+.if ${MESA_OLD_LLVM} != "no"
 LLVM_VERSION!=		cd ${NETBSDSRCDIR}/external/apache2/llvm && ${MAKE} -V LLVM_VERSION
 HAVE_LLVM_VERSION!=	expr ${LLVM_VERSION:R:R} \* 256 + ${LLVM_VERSION:R:E} \* 16
 CPPFLAGS+=	\
