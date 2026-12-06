@@ -51,12 +51,13 @@ struct i2c_algo_bit_data {
 
 extern const struct i2c_algorithm i2c_bit_algo;
 
+/* As Linux's: the bit-banging algorithm, then i2c_add_adapter.  */
 static inline int
 i2c_bit_add_bus(struct i2c_adapter *adapter)
 {
 
 	adapter->algo = &i2c_bit_algo;
-	return 0;
+	return i2c_add_adapter(adapter);
 }
 
 #endif  /* _LINUX_I2C_ALGO_BIT_H_ */

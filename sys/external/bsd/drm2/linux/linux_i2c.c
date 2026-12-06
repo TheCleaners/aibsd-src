@@ -76,6 +76,7 @@ i2c_add_adapter(struct i2c_adapter *adapter)
 {
 	int error;
 
+	KASSERT(!adapter->nbsd_added);
 	adapter->nr = (int)atomic_inc_uint_nv(&linux_i2c_adapter_nr) - 1;
 	if (adapter->timeout == 0)
 		adapter->timeout = hz;
