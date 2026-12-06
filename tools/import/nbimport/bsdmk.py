@@ -61,6 +61,27 @@ class EmitError(Exception):
 
 _KEPT = '-I${IMPORT_KEPTDIR}/'
 
+# Kept files each port has its own of (a merged output's per_arch,
+# archmerge): in ${IMPORT_KEPTDIR.md}, the port's kept-<arch>/.  vendor
+# sets it before emitting.
+PER_ARCH = frozenset()
+
+
+def _kept_top(p):
+    """The kept directory that holds kept file P."""
+    return ('${IMPORT_KEPTDIR.md}' if os.path.normpath(p) in PER_ARCH
+            else '${IMPORT_KEPTDIR}')
+
+
+def _kept_dirs(opt, d):
+    """OPT (-I, -isystem) with kept directory D: the port's own
+    directory too when a per-port file lies under it."""
+    d = d.rstrip('/')
+    out = opt + '${IMPORT_KEPTDIR}' + ('/' + d if d else '')
+    if any(not d or f.startswith(d + '/') for f in PER_ARCH):
+        out += ' ' + opt + '${IMPORT_KEPTDIR.md}' + ('/' + d if d else '')
+    return out
+
 # sys.mk's .SUFFIXES order, the sources make can build an object from.
 SUFFIXES = ('.s', '.S', '.c', '.cc', '.cpp', '.cxx', '.C')
 
@@ -162,12 +183,15 @@ def _path(f):
     for opt in ('-I', '-isystem', '-include'):
         if f.startswith(opt) and len(f) > len(opt):
             p = f[len(opt):]
-            if p in ('@K/.', '@O/.', '.'):
+            if p == '@K/.':
+                return _kept_dirs(opt, '')
+            if p in ('@O/.', '.'):
                 p = p[:-1].rstrip('/')
-                return opt + {'@K': '${IMPORT_KEPTDIR}', '@O': '${.OBJDIR}',
-                              '': '${IMPORT_SRCDIR}'}[p]
+                return opt + {'@O': '${.OBJDIR}', '': '${IMPORT_SRCDIR}'}[p]
             if p.startswith('@K/'):
-                return opt + '${IMPORT_KEPTDIR}/' + p[3:]
+                if os.path.normpath(p[3:]) in PER_ARCH:
+                    return opt + '${IMPORT_KEPTDIR.md}/' + p[3:]
+                return _kept_dirs(opt, p[3:])
             if p.startswith('@O/'):
                 return opt + '${.OBJDIR}/' + p[3:]
             if p.startswith('@D/'):
@@ -187,7 +211,7 @@ def _rulepath(p, t):
         if r in t.built:
             return '${.OBJDIR}/' + r
         if r in t.kept:
-            return '${IMPORT_KEPTDIR}/' + r
+            return _kept_top(r) + '/' + r
         if any(f.startswith(r + '/') for f in t.built) or \
                 any(f.startswith(r + '/') for f in t.kept):
             raise EmitError('%s: %s is a build-tree directory with made '
@@ -204,7 +228,7 @@ def _rulearg(a, t):
         d = a[5:]
         if d in t.built or d in t.kept:
             return '-I' + _rulepath('@B/' + d, t)
-        return '-I${.OBJDIR}/%s -I${IMPORT_KEPTDIR}/%s' % (d, d)
+        return '-I${.OBJDIR}/%s %s' % (d, _kept_dirs('-I', d))
     m = re.match(r'(-[^@]*?)?(@[SB]/.*)$', a)
     if m:
         return (m[1] or '') + _rulepath(m[2], t)
@@ -260,7 +284,7 @@ def _word(f):
     if m:
         # A file named in a macro, as a string: make expands the
         # directory, the shell keeps the quotes.
-        top = {'K': '${IMPORT_KEPTDIR}', 'O': '${.OBJDIR}',
+        top = {'K': _kept_top(m[3]), 'O': '${.OBJDIR}',
                'S': '${IMPORT_SRCDIR}'}[m[2]]
         return '%s\\"%s/%s\\"' % (m[1], top, m[3])
     if re.search(r'[^\w@%+=:,./-]', f):
@@ -397,6 +421,10 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
                           key=lambda x: SUFFIXES.index(x[0])):
         for d in ds:
             if d == '@K' or d.startswith('@K/'):
+                if any(f.startswith(d[3:] + '/' if d[3:] else '')
+                       for f in PER_ARCH):
+                    raise EmitError('%s: a source in %s, which holds a '
+                                    'per-port kept file' % (t.name, d))
                 out.append('.PATH%s:\t${IMPORT_KEPTDIR}%s' % (suf, d[2:]))
             else:
                 out.append('.PATH%s:\t${IMPORT_SRCDIR}%s'
@@ -469,7 +497,8 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
     if ldflags:
         # Tree paths become make variables after quoting, which would
         # keep the shell from seeing them but not make.
-        words = [_word(f).replace('@K/', '${IMPORT_KEPTDIR}/')
+        words = [re.sub(r'@K/([\w+,./-]*)',
+                        lambda m: _kept_top(m[1]) + '/' + m[1], _word(f))
                  .replace('@S/', '${IMPORT_SRCDIR}/')
                  .replace('@D/', '${DESTDIR}/') for f in ldflags]
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
@@ -596,8 +625,8 @@ def files_makefile(t, generator, host):
     groups, renamed = {}, []
     progs = set(t.programs)
     for dest, origin in t.files:
-        top = {'@S/': '${IMPORT_SRCDIR}', '@K/': '${IMPORT_KEPTDIR}'}.get(
-            origin[:3], '${.OBJDIR}')
+        top = {'@S/': '${IMPORT_SRCDIR}',
+               '@K/': _kept_top(origin[3:])}.get(origin[:3], '${.OBJDIR}')
         frm = '/'.join(x for x in (top, os.path.dirname(origin[3:])) if x)
         name = os.path.basename(origin[3:])
         if name != os.path.basename(dest):

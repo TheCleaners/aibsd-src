@@ -212,6 +212,26 @@ library from different sources (asan's dynamic runtime) the shared one
 gets a Makefile of its own, lib<name>-shared.  What vendor finds
 through the monorepo links is upstream source, never build output.
 
+A NetBSD target's configuration serves every port with merge = true:
+its arguments name the triple as @NETBSD_TRIPLE@, vendor cmake -c runs
+it once per port (the environment's NETBSD_ARCH), and each run is
+merged into the one output (nbimport/archmerge.py).  A Makefile keeps
+the lines the ports share once and the others under conditions on
+MACHINE_ARCH, one branch per different text; the file arches lists
+the ports merged.  A run projects the merged Makefiles back to each
+other port's own, then merges all of them with its new output, so a
+port run again replaces its own lines and keeps the others'.  Kept
+files must be the same for every port, but those named in per_arch
+(a configured header naming the triple), which each port keeps in
+kept-<arch>/ and the Makefiles reach as ${IMPORT_KEPTDIR.md} (set in
+Makefile.inc to the port's own); the merge refuses any other kept file
+that differs, and a port with other targets than the rest.  Configure
+so that what differs is what must: LLVM adds the large-file defines on
+a 32-bit target, which NetBSD (its off_t 64 bits everywhere) does not
+look at, unless LLVM_FORCE_SMALLFILE_FOR_ANDROID is set.  Dates a
+build writes (Sphinx's man pages) are the dist import's commit time
+(SOURCE_DATE_EPOCH), the same in every run.
+
 meson projects (Mesa, libdrm) are read by nbimport/meson.py from a
 tree configured with a cross file for the target and built; it shares
 ninja's side with the CMake reader (nbimport/ninjagraph.py) and

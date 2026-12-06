@@ -75,6 +75,18 @@
                                   builds a part: what is not defined
                                   under those CMake directories; what
                                   the part needs must be in it
+    merge    = true               one output for every MACHINE_ARCH: a
+                                  NetBSD target's configuration, run
+                                  once per port (NETBSD_ARCH), each
+                                  run merged into the output (its
+                                  Makefiles' lines that differ under
+                                  .if ${MACHINE_ARCH}; archmerge)
+    per_arch = ["include/x.h"]    with merge: kept files that differ
+                                  from port to port (the configured
+                                  triple), kept per port in
+                                  kept-<arch>/, which the Makefiles
+                                  reach as ${IMPORT_KEPTDIR.md}; any
+                                  other kept file must be the same
     fragment = "x86_64.mk"        write the one target's sources and
     prefix   = "BUILTINS"         flags as PREFIX_ variables to this
                                   file in output (bsdmk.fragment), for
@@ -134,12 +146,14 @@ class CMakeConfig:
     install: bool = False
     switch: str = ''
     parts: dict = field(default_factory=dict)
+    merge: bool = False
+    per_arch: list = field(default_factory=list)
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
                'fragment', 'prefix', 'top', 'native', 'install',
-               'switch', 'parts'}
+               'switch', 'parts', 'merge', 'per_arch'}
 
 
 def _cmake_configs(conf, where):
@@ -187,6 +201,17 @@ def _cmake_configs(conf, where):
                     for d in v['without']):
                 raise ConfigError('%s: [cmake.%s]: part %s: without = '
                                   '[CMake directories]' % (where, name, k))
+        if c.get('merge') and (not c.get('toolchain') or c.get('fragment')
+                               or c.get('top')):
+            raise ConfigError('%s: [cmake.%s]: merge is for a NetBSD '
+                              'target\'s Makefiles' % (where, name))
+        if c.get('per_arch') and not c.get('merge'):
+            raise ConfigError('%s: [cmake.%s]: per_arch goes with merge'
+                              % (where, name))
+        for k in c.get('per_arch', []):
+            if os.path.isabs(k) or '..' in k.split('/') or not k:
+                raise ConfigError('%s: [cmake.%s]: bad per_arch %s'
+                                  % (where, name, k))
         if bool(c.get('fragment')) != bool(c.get('prefix')):
             raise ConfigError('%s: [cmake.%s]: fragment and prefix go '
                               'together' % (where, name))
@@ -223,7 +248,9 @@ def _cmake_configs(conf, where):
                                 bool(c.get('install', False)),
                                 c.get('switch', ''),
                                 {k: list(v['without']) for k, v in
-                                 c.get('parts', {}).items()})
+                                 c.get('parts', {}).items()},
+                                bool(c.get('merge', False)),
+                                list(c.get('per_arch', [])))
     return out
 
 

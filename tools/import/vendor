@@ -16,6 +16,7 @@ SOURCE a git checkout of upstream.  See README.
 """
 
 import argparse
+import dataclasses
 import glob
 import json
 import os
@@ -27,7 +28,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from nbimport import (bsdmk, cmake, cmakechecks, components, dist,  # noqa: E402
+from nbimport import (archmerge, bsdmk, cmake, cmakechecks, components, dist,  # noqa: E402
                       generate, kbuild, kernmk, license, meson)
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
@@ -224,6 +225,27 @@ def cmake_config(args):
         return 2
     c = project.cmake[args.config]
     srcroot = project.dist_dir
+    if c.toolchain:
+        need = [v for v in TARGET_ENV if not os.environ.get(v)]
+        if need:
+            print('vendor: [cmake.%s] is for a NetBSD target: set %s'
+                  % (args.config, ' '.join(need)), file=sys.stderr)
+            return 2
+        # One configuration for every port: its triple from the
+        # environment, as the toolchain file takes the rest.
+        c = dataclasses.replace(c, args=[
+            a.replace('@NETBSD_TRIPLE@', os.environ['NETBSD_TRIPLE'])
+            for a in c.args])
+    if any('@NETBSD_TRIPLE@' in a for a in c.args):
+        print('vendor: [cmake.%s]: @NETBSD_TRIPLE@ is for a NetBSD target'
+              % args.config, file=sys.stderr)
+        return 2
+    env = dict(os.environ)
+    when = _dist_date(srcroot)
+    if when:
+        # Dates the build writes (the man pages') are the import's, the
+        # same in every port's run and every rerun.
+        env['SOURCE_DATE_EPOCH'] = when
     if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
         bad = _cache_matches(builddir, c.args)
         if bad:
@@ -237,11 +259,6 @@ def cmake_config(args):
             return 1
         targs = []
         if c.toolchain:
-            need = [v for v in TARGET_ENV if not os.environ.get(v)]
-            if need:
-                print('vendor: [cmake.%s] is for a NetBSD target: set %s'
-                      % (args.config, ' '.join(need)), file=sys.stderr)
-                return 2
             targs = ['-DCMAKE_TOOLCHAIN_FILE=%s'
                      % os.path.join(os.path.dirname(os.path.abspath(
                          __file__)), c.toolchain)]
@@ -256,15 +273,17 @@ def cmake_config(args):
         # the configuration directory runs (cmakechecks).
         subprocess.run(['cmake', '-G', 'Ninja', '-S',
                         os.path.join(src, c.source), '-B', builddir,
-                        '--debug-trycompile'] + targs + c.args, check=True)
-    subprocess.run(['ninja', '-C', builddir] + c.targets, check=True)
+                        '--debug-trycompile'] + targs + c.args, check=True,
+                       env=env)
+    subprocess.run(['ninja', '-C', builddir] + c.targets, check=True,
+                   env=env)
     prefix = None
     if c.install:
         # The install's manifest says what upstream installs.
         inst = os.path.join(builddir, '.install')
         subprocess.run(['ninja', '-C', builddir, 'install'], check=True,
                        stdout=subprocess.DEVNULL,
-                       env=dict(os.environ, DESTDIR=inst))
+                       env=dict(env, DESTDIR=inst))
         prefix = _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
     out = os.path.join(_tree_top(project.dir) if c.top else project.dir,
                        c.output)
@@ -281,7 +300,8 @@ def cmake_config(args):
             external=c.external,
             include=['%s=%s' % kv for kv in c.includes.items()],
             native=c.native, install=prefix, switch=c.switch,
-            parts=c.parts)
+            parts=c.parts, per_arch=c.per_arch,
+            arch=os.environ['NETBSD_ARCH'] if c.merge else None)
         # NetBSD's files in the output, which vendor writes only when
         # missing: the Makefile.inc and each library's shlib_version.
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
@@ -294,13 +314,28 @@ def cmake_config(args):
         rc = cmd_cmake(a)
         if rc:
             return rc
+        if c.merge:
+            # The other ports' output kept, this port's replaced.
+            merged = tempfile.mkdtemp(prefix='.vendor-',
+                                      dir=os.path.dirname(out))
+            os.rmdir(merged)
+            try:
+                archmerge.merge_tree(out, tmp, os.environ['NETBSD_ARCH'],
+                                     merged)
+            except archmerge.MergeError as e:
+                shutil.rmtree(merged, ignore_errors=True)
+                print('vendor: %s: %s' % (os.path.relpath(out), e),
+                      file=sys.stderr)
+                return 1
+            shutil.rmtree(tmp)
+            tmp = merged
         if os.path.exists(out):
             shutil.rmtree(out)
         os.rename(tmp, out)
         tmp = None
     finally:
         if tmp:
-            shutil.rmtree(tmp)
+            shutil.rmtree(tmp, ignore_errors=True)
     print(os.path.relpath(out))
     return 0
 
@@ -482,6 +517,13 @@ def _output_top(d):
     if top and top[1] == '/usr/src':
         return top[0]
     return _tree_top(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _dist_date(dist_dir):
+    """The commit time of the dist tree's import (seconds), or None."""
+    r = subprocess.run(['git', '-C', dist_dir, 'log', '-1', '--format=%ct',
+                        '--', '.'], capture_output=True, text=True)
+    return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
 def _native_dir(builddir, names):
@@ -670,8 +712,16 @@ def cmd_cmake(args):
     elif any(getattr(args, a, None) for a in ('follow', 'value', 'include')):
         print('vendor: -F, -V and -I are for cmake -H', file=sys.stderr)
         return 2
-    # The kept directory holds every target's kept files.
+    # The kept directory holds every target's kept files; a merged
+    # output's per-port ones go to kept-<arch>.
     allkept = {k for t in ts.values() for k in t.kept}
+    arch = getattr(args, 'arch', None)
+    per_arch = set(getattr(args, 'per_arch', None) or ())
+    if per_arch - allkept:
+        print('vendor: per_arch %s: no such kept file'
+              % ' '.join(sorted(per_arch - allkept)), file=sys.stderr)
+        return 2
+    bsdmk.PER_ARCH = frozenset(per_arch)
     kept = set()
     for t in ts.values():
         d = os.path.join(out, bsdmk.dirname(t))
@@ -697,7 +747,8 @@ def cmd_cmake(args):
     for k in sorted(kept):
         if k in tmpls:
             continue                # config/ makes it from k.in
-        dst = os.path.join(out, 'kept', k)
+        dst = os.path.join(out, archmerge.KEPT_MD + arch if k in per_arch
+                           else 'kept', k)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(os.path.join(args.builddir, k), 'rb') as f:
             data = _kept_text(f.read(), args.builddir, args.srcroot)
