@@ -9,4 +9,4 @@
 FILESDIR=	${X11ROOTDIR}/share/mesa/drirc-upgrade
 FILES=		gone migrate.awk shipped-defaults.conf
 
-.include <bsd.files.mk>
+.include <bsd.prog.mk>
