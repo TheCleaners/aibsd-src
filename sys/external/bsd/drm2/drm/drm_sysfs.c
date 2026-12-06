@@ -134,7 +134,8 @@ drm_sysfs_init(void)
 
 	mutex_init(&drm_minor_kdevs_lock, MUTEX_DEFAULT, IPL_NONE);
 	error = sysctl_createv(&drm_sysfs_sysctllog, 0, NULL, &rnode,
-	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "drm2", NULL,
+	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "drm2",
+	    SYSCTL_DESCR("DRM driver parameters"),
 	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL);
 	if (error == 0)
 		error = sysctl_createv(&drm_sysfs_sysctllog, 0, &rnode, NULL,
@@ -281,7 +282,13 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 	if (mk == NULL)
 		return ERR_PTR(-ENOMEM);
 	mk->mk_index = minor->index;
-	if (minor->dev->dev != NULL && dev_is_pci(minor->dev->dev)) {
+	/*
+	 * Accel minors are numbered apart from card and render minors,
+	 * and have no device node yet: no entry, lest accel0 answer for
+	 * card0.
+	 */
+	if (minor->type != DRM_MINOR_ACCEL &&
+	    minor->dev->dev != NULL && dev_is_pci(minor->dev->dev)) {
 		struct pci_dev *pdev = to_pci_dev(minor->dev->dev);
 
 		snprintf(mk->mk_pciinfo, sizeof(mk->mk_pciinfo),
