@@ -74,6 +74,8 @@ description does not depend on where the tree is checked out.
 
 A source is renamed when name differs from its path's basename; the
 emitters build it through a wrapper that #includes the upstream file.
+A source with ifdef (a Kconfig symbol) is wrapped too, the #include
+inside #ifdef ifdef: built only where the configuration has it.
 """
 
 from dataclasses import dataclass, field
@@ -93,6 +95,8 @@ class Source:
     missing: bool = False
     replacement: str = ''
     wrapper: bool = False
+    # Built only where this Kconfig symbol is defined (a wrapper).
+    ifdef: str = ''
     fallback: str = ''
     # In the static library only (a library it carries, cmake._merge).
     static_only: bool = False
@@ -100,6 +104,11 @@ class Source:
     @property
     def renamed(self):
         return self.name != self.path.rsplit('/', 1)[-1]
+
+    @property
+    def wrapped(self):
+        """Built through a generated wrapper: renamed, or conditional."""
+        return self.renamed or bool(self.ifdef)
 
     @property
     def permissive(self):

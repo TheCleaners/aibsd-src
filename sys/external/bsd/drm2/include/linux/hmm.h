@@ -36,9 +36,9 @@
  * tables into a device's.  Not supported (userptr, plan core change 3);
  * the pfn encoding is here for code that decodes it.
  */
-#define	HMM_PFN_VALID		(1UL << 63)
-#define	HMM_PFN_WRITE		(1UL << 62)
-#define	HMM_PFN_ERROR		(1UL << 61)
+#define	HMM_PFN_VALID		(1UL << (BITS_PER_LONG - 1))
+#define	HMM_PFN_WRITE		(1UL << (BITS_PER_LONG - 2))
+#define	HMM_PFN_ERROR		(1UL << (BITS_PER_LONG - 3))
 #define	HMM_PFN_FLAGS		(HMM_PFN_VALID | HMM_PFN_WRITE | HMM_PFN_ERROR)
 
 struct mmu_interval_notifier;

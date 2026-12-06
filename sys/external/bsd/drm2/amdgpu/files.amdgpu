@@ -357,7 +357,7 @@ file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_amdkfd.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_userq.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_cgs.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_job.c	amdgpu
-file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_ioc32.c	amdgpu
+file	external/bsd/drm2/amdgpu/renamed/amdgpu_ioc32.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/amdgpu/amdgpu_acpi.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/pm/swsmu/smu11/arcturus_ppt.c	amdgpu
 file	external/bsd/drm2/dist/drm/amd/pm/swsmu/smu11/navi10_ppt.c	amdgpu

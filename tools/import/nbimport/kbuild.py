@@ -42,6 +42,21 @@ the "drm" style, and these as well:
                                 fallback for a GPL-only one
     skip = { "x.c" = "why" }    tree-relative sources not built
 
+Both styles take these:
+
+    ifdef = { "x.c" = "CONFIG_X" }  tree-relative sources Kbuild builds
+                                only with CONFIG_X, which the Kconfig
+                                headers set on some architectures only:
+                                the "driver" style builds them through a
+                                wrapper that #includes them inside
+                                #ifdef CONFIG_X; in the "drm" style the
+                                local replacement does that itself
+    arches = ["x86_64", "i386"] the architectures whose kernels build
+                                from these lists [all of ARCHES]; where
+                                Kbuild names other sources for one of
+                                them than for x86_64, the difference
+                                must be in ifdef (check_arches)
+
 A unit's objects are expanded as Kbuild does: an object X.o with
 X-y set stands for the objects of X-y (a composite object, a module),
 and entries that are not objects (subdirectories) are dropped.
@@ -87,6 +102,11 @@ class KbuildError(Exception):
     pass
 
 
+# The architectures the generated lists serve, x86_64's first: the lists
+# are evaluated for it (generate.ARCH).
+ARCHES = ('x86_64', 'i386', 'aarch64')
+
+
 class Driver:
     """One driver's [kbuild.drivers.<name>] entry, with [kbuild]'s."""
 
@@ -124,6 +144,14 @@ class Driver:
         self.extra = list(d.get('extra', []))
         self.local = d.get('local')
         self.skip = dict(d.get('skip', {}))
+        self.ifdef = dict(d.get('ifdef', {}))
+        self.arches = list(d.get('arches', ARCHES))
+        for a in self.arches:
+            if a not in ARCHES:
+                raise KbuildError('%s: unknown architecture %s' % (name, a))
+        # The lists are x86_64's; the others are checked against it.
+        if self.arches[:1] != ['x86_64']:
+            raise KbuildError('%s: arches must start with x86_64' % name)
 
     def mapflag(self, f):
         """Flag F with the placeholders mapped (empty if it maps away)."""
@@ -381,7 +409,8 @@ def _driver_sources(drv, objs, t, cl):
             raise KbuildError('%s: no source %s (an assembler or generated '
                               'source needs support here)' % (drv.name, src))
         lic, cls = _license(cl, os.path.join(drv.tree_dir, src))
-        t.sources.append(Source(drv.tree + '/' + src, nm, fl, lic, cls))
+        t.sources.append(Source(drv.tree + '/' + src, nm, fl, lic, cls,
+                                ifdef=drv.ifdef.get(src, '')))
 
 
 def _drm_sources(project, drv, objs, t, cl, warn):
@@ -416,5 +445,35 @@ def _drm_sources(project, drv, objs, t, cl, warn):
             s.replacement = os.path.relpath(mine, project.dir)
             inc = '#include "../%s/%s/%s"' % (project.dist, drv.tree, p)
             with open(mine) as f:
-                s.wrapper = any(line.rstrip('\n') == inc for line in f)
+                lines = [line.rstrip('\n') for line in f]
+            s.wrapper = inc in lines
+        if p in drv.ifdef:
+            s.ifdef = drv.ifdef[p]
+            if not s.replacement or '#ifdef ' + s.ifdef not in lines:
+                raise KbuildError('%s: %s is built only with %s: its local '
+                                  'replacement must test it (#ifdef %s)'
+                                  % (drv.name, p, s.ifdef, s.ifdef))
         t.sources.append(s)
+
+
+def check_arches(project, name, warn=None):
+    """Driver NAME's sources for each of its architectures, against
+    x86_64's: a source Kbuild names for some of them only must be in the
+    driver's ifdef (and is then built everywhere, empty where its symbol
+    is not set).  Returns the problems, as lines."""
+    drv = Driver(project, name)
+    lists = {}
+    for a in drv.arches:
+        _, t = read(project, name, a, warn=warn)
+        lists[a] = {s.path.split('/', 1)[1] for s in t.sources}
+    base = lists[drv.arches[0]]
+    bad = []
+    for a in drv.arches[1:]:
+        for p in sorted(base ^ lists[a]):
+            if p not in drv.ifdef:
+                yes, no = ((a, drv.arches[0]) if p in lists[a]
+                           else (drv.arches[0], a))
+                bad.append('%s: %s is built on %s but not on %s: list it '
+                           'in ifdef (or leave %s out of arches)'
+                           % (name, p, yes, no, a))
+    return bad

@@ -339,18 +339,31 @@ void		linux_atomic64_fini(void);
 
 #ifdef __HAVE_ATOMIC64_OPS
 
+/*
+ * Where a 64-bit load or store is two instructions (i386), read and
+ * write through cmpxchg8b, as Linux does there: a plain access would
+ * tear, and amdgpu's 64-bit doorbells are written with atomic64_set.
+ */
 static inline uint64_t
 atomic64_read(const struct atomic64 *a)
 {
 	/* no membar */
+#ifdef _LP64
 	return a->a_v;
+#else
+	return atomic_cas_64((volatile uint64_t *)(uintptr_t)&a->a_v, 0, 0);
+#endif
 }
 
 static inline void
 atomic64_set(struct atomic64 *a, uint64_t v)
 {
 	/* no membar */
+#ifdef _LP64
 	a->a_v = v;
+#else
+	(void)atomic_swap_64(&a->a_v, v);
+#endif
 }
 
 static inline void

@@ -690,7 +690,7 @@ file	external/bsd/drm2/dist/drm/nouveau/nvkm/engine/sw/nvsw.c	nouveau
 file	external/bsd/drm2/nouveau/renamed/nouveau_nvkm_engine_vp_g84.c	nouveau
 file	external/bsd/drm2/dist/drm/nouveau/nouveau_drm.c	nouveau
 file	external/bsd/drm2/dist/drm/nouveau/nouveau_hwmon.c	nouveau
-file	external/bsd/drm2/dist/drm/nouveau/nouveau_ioc32.c	nouveau
+file	external/bsd/drm2/nouveau/renamed/nouveau_ioc32.c	nouveau
 file	external/bsd/drm2/dist/drm/nouveau/nouveau_nvif.c	nouveau
 file	external/bsd/drm2/dist/drm/nouveau/nouveau_vga.c	nouveau
 file	external/bsd/drm2/dist/drm/nouveau/nouveau_bo.c	nouveau

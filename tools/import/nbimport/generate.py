@@ -7,10 +7,14 @@ gets, for x86_64:
   - <sys>/modules/D/srcs.mk,
   - the wrappers in D/renamed/.
 
-The lists are x86_64's.  The DRM core, radeon and nouveau have the
-same lists on aarch64; amdgpu does not (its display code's
-floating-point files are x86-only), so amdgpu on another architecture
-needs lists of its own (`vendor kbuild -a' shows them).
+The lists are x86_64's, and serve each architecture in a driver's
+arches: where Kbuild names other sources for one of them (a source
+built only with a Kconfig symbol some architectures set, as
+CONFIG_COMPAT on 64-bit ones), the driver's ifdef makes it build
+everywhere and compile to nothing where the symbol is not set, and
+generation fails on a difference ifdef does not cover.  amdgpu serves
+x86 only: on aarch64 its display code's floating-point files differ
+(`vendor kbuild -a' shows the lists).
 """
 
 import os
@@ -55,6 +59,11 @@ def run(project, check=False, warn=None):
     not permissive and the built sources that are neither permissive
     nor GPL, as (path, class, license)."""
     changed, notes = [], []
+    bad = []
+    for name in project.conf.get('kbuild', {}).get('drivers', {}):
+        bad += kbuild.check_arches(project, name, warn)
+    if bad:
+        raise kbuild.KbuildError('\n'.join(bad))
     for name in project.conf.get('kbuild', {}).get('drivers', {}):
         out, (wdir, w), t = kbuild_outputs(project, name, warn)
         for path, text in out.items():
