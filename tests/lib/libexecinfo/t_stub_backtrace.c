@@ -52,7 +52,6 @@
 
 #include <dlfcn.h>
 #include <link.h>
-#include <execinfo.h>
 #include <sched.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -123,6 +122,43 @@ find_object(struct dl_phdr_info *info, size_t size, void *arg)
 	return 0;
 }
 
+/*
+ * The unwinder's interface, declared here rather than through
+ * <unwind.h>.  backtrace(3) is not used: it drops the last frame it
+ * finds, taking it for the one below ___start, which would hide the
+ * stub where a walk in the child of __clone must stop.
+ */
+struct _Unwind_Context;
+typedef int (*unwind_trace_fn)(struct _Unwind_Context *, void *);
+int _Unwind_Backtrace(unwind_trace_fn, void *);
+uintptr_t _Unwind_GetIP(struct _Unwind_Context *);
+
+struct walk {
+	void **frames;
+	size_t n, max;
+};
+
+static int
+walk_frame(struct _Unwind_Context *ctx, void *arg)
+{
+	struct walk *w = arg;
+
+	if (w->n == w->max)
+		return 5;	/* _URC_END_OF_STACK: enough */
+	w->frames[w->n++] = (void *)_Unwind_GetIP(ctx);
+	return 0;
+}
+
+/* The return addresses and interrupted addresses above the caller. */
+static size_t __noinline
+unwind(void **frames, size_t max)
+{
+	struct walk w = { .frames = frames, .n = 0, .max = max };
+
+	(void)_Unwind_Backtrace(walk_frame, &w);
+	return w.n;
+}
+
 static size_t __noinline
 guarded_backtrace(void **frames)
 {
@@ -132,10 +168,41 @@ guarded_backtrace(void **frames)
 		faults++;
 	} else {
 		in_unwind = true;
-		n = backtrace(frames, MAXFRAMES);
+		n = unwind(frames, MAXFRAMES);
 	}
 	in_unwind = false;
 	return n;
+}
+
+/*
+ * In the child of __clone, from the system call on, the stub is the
+ * outermost frame on the child's new stack: a backtrace must stop at
+ * the interrupted address, not walk past the top of that stack.
+ */
+static bool clone_child_checks;
+static unsigned long clone_child_steps, clone_child_failures;
+
+static void
+check_clone_child(uintptr_t pc)
+{
+	void *frames[MAXFRAMES];
+	Dl_info dli;
+	size_t n;
+
+	if (dladdr((void *)pc, &dli) == 0 ||
+	    dli.dli_saddr != (void *)__clone)
+		return;
+	clone_child_steps++;
+	n = guarded_backtrace(frames);
+	if (n == 0 || (uintptr_t)frames[n - 1] != pc)
+		clone_child_failures++;
+	if (verbose) {
+		char line[128];
+		int len = snprintf(line, sizeof(line),
+		    "child step %#jx: %zu frames, last %p\n",
+		    (uintmax_t)pc, n, n > 0 ? frames[n - 1] : NULL);
+		(void)write(STDERR_FILENO, line, (size_t)len);
+	}
 }
 
 static void
@@ -148,8 +215,11 @@ handler(int sig, siginfo_t *si, void *ctx)
 	bool found_pc = false, found_tail = false;
 
 	/* Children of fork, vfork and clone inherit the trap flag. */
-	if (getpid() != parent)
+	if (getpid() != parent) {
+		if (clone_child_checks)
+			check_clone_child(pc);
 		return;
+	}
 
 	steps++;
 	if (in_libc(pc))
@@ -190,14 +260,14 @@ handler(int sig, siginfo_t *si, void *ctx)
 		}
 	}
 	/*
-	 * The callers below step_run() must be the ones it saw itself:
-	 * base[1] onwards (base[0] is a pc inside step_run()).
+	 * The callers of step_run() must be the ones it saw itself:
+	 * base[2] onwards (base[0] is in unwind(), base[1] in step_run()).
 	 */
-	if (found_pc && n >= nbase - 1) {
-		k = n - (nbase - 1);
+	if (found_pc && n >= nbase - 2) {
+		k = n - (nbase - 2);
 		found_tail = k > i &&
-		    memcmp(&frames[k], &base[1],
-			(nbase - 1) * sizeof(base[0])) == 0;
+		    memcmp(&frames[k], &base[2],
+			(nbase - 2) * sizeof(base[0])) == 0;
 	}
 	if (found_pc && found_tail)
 		return;
@@ -311,8 +381,8 @@ static void __noinline
 step_run(void (*fn)(void))
 {
 
-	nbase = backtrace(base, MAXFRAMES);
-	ATF_REQUIRE(nbase >= 2);
+	nbase = unwind(base, MAXFRAMES);
+	ATF_REQUIRE(nbase >= 3);
 
 	trap_flag_set();
 	(*fn)();
@@ -404,12 +474,28 @@ do_vfork(void)
 }
 STUB_TC(vfork, "Unwind from every instruction of vfork(2)")
 
-static char clone_stack[64 * 1024] __aligned(16);
+/*
+ * The child's stack, with a plausible return address planted just above
+ * its top: a rule that still describes the parent's frame there would
+ * make the walk continue into clone_child() instead of stopping.
+ */
+static struct {
+	char stack[64 * 1024];
+	void *above[8];
+} clone_area __aligned(16);
+
+static int clone_status;
 
 static int
 clone_child(void *arg)
 {
-	return 0;
+
+	/* Steps in __clone before this function: all must have stopped. */
+	if (!clone_child_checks)
+		return 0;
+	if (clone_child_steps == 0)
+		return 100;
+	return clone_child_failures > 99 ? 99 : (int)clone_child_failures;
 }
 
 static void
@@ -418,14 +504,33 @@ do_clone(void)
 	pid_t pid;
 	int status;
 
-	pid = __clone(clone_child, clone_stack + sizeof(clone_stack),
+	for (size_t i = 0; i < __arraycount(clone_area.above); i++)
+		clone_area.above[i] = (void *)((uintptr_t)clone_child + 1);
+	pid = __clone(clone_child, clone_area.stack + sizeof(clone_area.stack),
 	    SIGCHLD, NULL);
-	if (pid > 0)
-		(void)waitpid(pid, &status, 0);
+	if (pid > 0 && waitpid(pid, &status, 0) == pid)
+		clone_status = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+	else
+		clone_status = -2;
 	/* The error path of __clone. */
 	(void)__clone(NULL, NULL, SIGCHLD, NULL);
 }
 STUB_TC(clone, "Unwind from every instruction of clone(2) in the parent")
+
+ATF_TC(clone_child);
+ATF_TC_HEAD(clone_child, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Unwind from __clone in the child: the walk stops at the stub");
+}
+ATF_TC_BODY(clone_child, tc)
+{
+
+	clone_child_checks = true;
+	check(do_clone);
+	ATF_CHECK_MSG(clone_status == 0, "child: status %d (failed steps, "
+	    "or 100 for no step checked)", clone_status);
+}
 
 static void
 do_getcontext(void)
@@ -506,6 +611,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fork);
 	ATF_TP_ADD_TC(tp, vfork);
 	ATF_TP_ADD_TC(tp, clone);
+	ATF_TP_ADD_TC(tp, clone_child);
 	ATF_TP_ADD_TC(tp, getcontext);
 	ATF_TP_ADD_TC(tp, swapcontext);
 	ATF_TP_ADD_TC(tp, ptrace);
