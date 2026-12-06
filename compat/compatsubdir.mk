@@ -31,6 +31,9 @@ SUBDIR+= ../../../tests/share		# because MKSHARE=no above
 SUBDIR+= ../../../external/bsd/atf/tests
 .endif
 .if ${MKCOMPATX11} != no && ${MKX11} != no && make(obj)
+.if ${HAVE_MESA_VER} == 26
+SUBDIR+= ../../../external/apache2/llvm	# Mesa's libLLVM.so
+.endif
 SUBDIR+= ../../../external/mit/xorg/lib
 .endif # } MKX11
 .endif # } BOOTSTRAP_SUBDIRS

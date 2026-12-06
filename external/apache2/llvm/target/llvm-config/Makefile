@@ -35,10 +35,10 @@ LDADD+=		-lrt
 LDADD+=		-lexecinfo
 LDADD+=		-lpthread
 LDADD+=		-lm
-.if ${MACHINE_ARCH} == "x86_64"
+.if ${IMPORT_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd:'
-.elif ${MACHINE_ARCH} == "i386"
+.elif ${IMPORT_ARCH} == "i386"
 LDFLAGS+=	-Wl,--gc-sections '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf:'
-.endif	# MACHINE_ARCH
+.endif	# IMPORT_ARCH
 
 .include <bsd.prog.mk>

@@ -508,6 +508,10 @@ do-x11: .PHONY .MAKE
 	${MAKEDIRTARGET} external/mit/xorg/tools all
 	${MAKEDIRTARGET} external/mit/xorg/lib build_install
 .if ${MKCOMPATX11} != "no"
+.if ${HAVE_MESA_VER} == 26
+	# Mesa 26's llvmpipe links libLLVM.so: the compat build's own first.
+	${MAKEDIRTARGET} compat build_install BOOTSTRAP_SUBDIRS="../../../external/apache2/llvm"
+.endif
 	${MAKEDIRTARGET} compat build_install BOOTSTRAP_SUBDIRS="../../../external/mit/xorg/lib"
 .endif
 .else

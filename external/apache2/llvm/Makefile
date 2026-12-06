@@ -9,7 +9,12 @@
 # switches off elsewhere).  The tools build makes host/; MKLIBCXX
 # builds runtimes/.
 .if ${MKLLVMRT} != "no"
+.if defined(MLIBDIR)
+# A compat build: libLLVM.so alone (target's MLIBDIR branch).
+SUBDIR+=	target
+.else
 SUBDIR+=	target alternatives
+.endif
 .endif
 
 # build_install, for the top level's do-llvm.

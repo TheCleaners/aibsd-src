@@ -15,6 +15,13 @@ AVAILABLE_COMPILER=	clang
 IMPORT_TOP:=		${.PARSEDIR}
 IMPORT_SRCDIR=		${NETBSDSRCDIR}/external/apache2/llvm/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
+# The port the Makefiles' branches are for: in a compat build the
+# libraries' port (compat/<port>/<compat>/bsd.<compat>.mk).
+.if defined(MLIBDIR)
+IMPORT_ARCH=		${LLVM_MACHINE_ARCH}
+.else
+IMPORT_ARCH=		${MACHINE_ARCH}
+.endif
 
 # The headers (generate-*-headers): `make install' installs them.
 IMPORT_FILES_PREFIX=	${DESTDIR}/usr

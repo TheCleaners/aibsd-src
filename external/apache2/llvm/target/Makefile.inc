@@ -16,8 +16,15 @@ AVAILABLE_COMPILER=	clang
 IMPORT_TOP:=		${.PARSEDIR}
 IMPORT_SRCDIR=		${NETBSDSRCDIR}/external/apache2/llvm/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
+# The port the Makefiles' branches are for: in a compat build the
+# libraries' port (compat/<port>/<compat>/bsd.<compat>.mk).
+.if defined(MLIBDIR)
+IMPORT_ARCH=		${LLVM_MACHINE_ARCH}
+.else
+IMPORT_ARCH=		${MACHINE_ARCH}
+.endif
 # The kept files each port has its own of (import.conf's per_arch).
-IMPORT_KEPTDIR.md=	${IMPORT_TOP}/kept-${MACHINE_ARCH}
+IMPORT_KEPTDIR.md=	${IMPORT_TOP}/kept-${IMPORT_ARCH}
 
 # TableGen runs on the building machine: build.sh's tools.
 IMPORT_TOOL.llvm-tblgen=	${TOOL_LLVM_TBLGEN}
@@ -26,9 +33,16 @@ IMPORT_TOOL.clang-tblgen=	${TOOL_CLANG_TBLGEN}
 
 # Libraries from the tree: base's libedit, libz and libzstd, shared, as
 # llvm-config and the CMake package tell other software to link them.
-IMPORT_LIB.edit=	${DESTDIR}/usr/lib/libedit.so
-IMPORT_LIB.z=		${DESTDIR}/usr/lib/libz.so
-IMPORT_LIB.zstd=	${DESTDIR}/usr/lib/libzstd.so
+IMPORT_LIB.edit=	${DESTDIR}/usr/lib${MLIBDIR:D/${MLIBDIR}}/libedit.so
+IMPORT_LIB.z=		${DESTDIR}/usr/lib${MLIBDIR:D/${MLIBDIR}}/libz.so
+IMPORT_LIB.zstd=	${DESTDIR}/usr/lib${MLIBDIR:D/${MLIBDIR}}/libzstd.so
+
+# A compat build makes libLLVM.so alone (the top Makefile's MLIBDIR
+# branch), in lib/<compat>; the archives it links are built, not
+# installed.
+.if defined(MLIBDIR) && ${.CURDIR:T} != "libLLVM"
+LIBISPRIVATE=	yes
+.endif
 
 # Installed as upstream installs them, in a tree of their own version
 # (the Makefiles set BINDIR and LIBDIR below it); the programs find the

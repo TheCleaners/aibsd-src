@@ -233,10 +233,10 @@ DPADD+=		${.OBJDIR}/../libclang-cpp/libclang-cpp.so
 LDADD+=		-L${.OBJDIR}/../libLLVM -lLLVM
 DPADD+=		${.OBJDIR}/../libLLVM/libLLVM.so
 LDADD+=		-lpthread
-.if ${MACHINE_ARCH} == "x86_64"
+.if ${IMPORT_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,--export-dynamic -Wl,--gc-sections -Xlinker --long-plt '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
-.elif ${MACHINE_ARCH} == "i386"
+.elif ${IMPORT_ARCH} == "i386"
 LDFLAGS+=	-Wl,--export-dynamic -Wl,--gc-sections -Xlinker --long-plt '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
-.endif	# MACHINE_ARCH
+.endif	# IMPORT_ARCH
 
 .include <bsd.prog.mk>

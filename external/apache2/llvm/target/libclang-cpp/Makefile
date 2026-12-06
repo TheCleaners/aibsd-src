@@ -8,7 +8,7 @@ MKSTATICLIB=	no
 MKPROFILE=	no
 LIBKEEPORDER=	yes
 LIBISCXX=	yes
-LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib
+LIBDIR=		${IMPORT_INSTALL_PREFIX}/lib${MLIBDIR:D/${MLIBDIR}}
 MKPICINSTALL=	no
 NOGCCERROR=	yes
 NOCLANGERROR=	yes
@@ -4496,10 +4496,10 @@ CLEANFILES+=	include/llvm/Analysis/TargetLibraryInfo.inc
 LDADD+=		-L${.OBJDIR}/../libLLVM -lLLVM
 DPADD+=		${.OBJDIR}/../libLLVM/libLLVM.so
 LDADD+=		-lpthread
-.if ${MACHINE_ARCH} == "x86_64"
+.if ${IMPORT_ARCH} == "x86_64"
 LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Xlinker -Bsymbolic-functions '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/x86_64--netbsd'
-.elif ${MACHINE_ARCH} == "i386"
+.elif ${IMPORT_ARCH} == "i386"
 LDFLAGS+=	-Wl,-z,defs -Wl,--gc-sections -Xlinker -Bsymbolic-functions '-Wl,-rpath,$$ORIGIN/../lib:$$ORIGIN/../lib/i486--netbsdelf'
-.endif	# MACHINE_ARCH
+.endif	# IMPORT_ARCH
 
 .include <bsd.lib.mk>
