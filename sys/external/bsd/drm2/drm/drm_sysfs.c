@@ -274,7 +274,8 @@ struct device *
 drm_sysfs_minor_alloc(struct drm_minor *minor)
 {
 	struct drm_minor_kdev *mk;
-	struct device *kdev;
+	struct device *kdev, *dev;
+	struct pci_dev *pdev;
 	const char *fmt;
 	int error;
 
@@ -287,10 +288,19 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 	 * and have no device node yet: no entry, lest accel0 answer for
 	 * card0.
 	 */
-	if (minor->type != DRM_MINOR_ACCEL &&
-	    minor->dev->dev != NULL && dev_is_pci(minor->dev->dev)) {
-		struct pci_dev *pdev = to_pci_dev(minor->dev->dev);
-
+	/*
+	 * A device on a PCI transport -- virtio-gpu's virtio device, whose
+	 * parent is the virtio-pci function -- reports that function, as
+	 * libdrm finds it on Linux by going up from a virtio device.
+	 */
+	pdev = NULL;
+	for (dev = minor->dev->dev; dev != NULL; dev = dev->parent) {
+		if (dev_is_pci(dev)) {
+			pdev = to_pci_dev(dev);
+			break;
+		}
+	}
+	if (minor->type != DRM_MINOR_ACCEL && pdev != NULL) {
 		snprintf(mk->mk_pciinfo, sizeof(mk->mk_pciinfo),
 		    "pci:%04x:%02x:%02x.%u vendor=0x%04x device=0x%04x"
 		    " subvendor=0x%04x subdevice=0x%04x revision=0x%02x",
