@@ -8,7 +8,7 @@
 #
 .include "Makefile.inc"
 
-CONFIGURE_ARGS+=	--enable-threads=no --disable-nls --disable-sandbox
+CONFIGURE_ARGS+=	--enable-threads=posix --disable-nls --disable-sandbox
 CONFIGURE_ARGS+=	--disable-assembler
 .if ${MAKEVERBOSE} == 0
 CONFIGURE_ARGS+=	--silent

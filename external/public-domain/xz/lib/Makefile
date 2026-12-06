@@ -59,9 +59,7 @@ SRCS+=	common.c block_util.c easy_preset.c filter_common.c \
 	index_decoder.c index_hash.c stream_buffer_decoder.c \
 	stream_decoder.c stream_flags_decoder.c vli_decoder.c
 
-.if !defined(HOSTLIB)
 SRCS+=	 stream_encoder_mt.c stream_decoder_mt.c
-.endif
 
 .PATH:	${XZSRCDIR}/src/liblzma/delta
 SRCS+=	delta_common.c delta_encoder.c delta_decoder.c

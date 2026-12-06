@@ -45,7 +45,9 @@ FILESNAME_${XZSRCDIR}/po/${lang}.gmo=	xz.mo
 .if defined(HOSTPROG)
 HOST_CPPFLAGS+=	${CPPFLAGS:N-Wp,-iremap,*}
 XZLIBDIR!=	cd ${NETBSDSRCDIR}/tools/xz-lib && ${PRINTOBJDIR}
-LDADD+=	-L${XZLIBDIR} -llzma
+# liblzma is threaded; NetBSD's libc has no pthread_create, nor older glibc.
+HOST_CFLAGS+=	-pthread
+LDADD+=	-L${XZLIBDIR} -llzma -pthread
 DPADD+=	${XZLIBDIR}/liblzma.a
 .else
 DPADD_AFTER+=	${LIBLZMA} ${LIBINTL} ${LIBPTHREAD}

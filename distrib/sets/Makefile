@@ -17,7 +17,10 @@ all:
 
 COMPRESS_PROGRAM=${"${USE_XZ_SETS:Uno}"!="no":?${TOOL_XZ}:${TOOL_GZIP}}
 TAR_SUFF=${"${USE_XZ_SETS:Uno}"!="no":?tar.xz:tgz}
-XZ_OPT?=		-9
+# Multi-threaded xz (-T0), whose output depends on the block size only, not
+# on the number of threads; --no-adjust fails rather than fall back to the
+# single-threaded format.  The builder's XZ_DEFAULTS must not change it.
+XZ_OPT?=		-9 -T0 --no-adjust
 GZIP_FLAGS=	${GZIP_N_FLAG}
 UMASK=		umask 022
 
@@ -36,6 +39,7 @@ SETSENV=	DESTDIR=${DESTDIR:Q} \
 		COMPRESS_PROGRAM=${COMPRESS_PROGRAM:Q} \
 		GZIP=${GZIP_FLAGS:Q} \
 		XZ_OPT=${XZ_OPT:Q} \
+		XZ_DEFAULTS= \
 		TAR_SUFF=${TAR_SUFF:Q} \
 		PKG_CREATE=${TOOL_PKG_CREATE:Q} \
 		SED=${TOOL_SED:Q} \
