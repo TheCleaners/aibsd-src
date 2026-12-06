@@ -14,4 +14,19 @@ LDELFSO_MACHINE_CPU=	${MLIBDIR}
 GOMP_MACHINE_ARCH=	${MLIBDIR}
 XORG_MACHINE_ARCH=	${MLIBDIR}
 
+# The 32-bit libraries run on amd64 processors only: the x86-64
+# baseline (cmpxchg8b, cmov, SSE2), which GCC's -m32 already assumes
+# here, for clang too, whose -m32 would target NetBSD/i386's 486 (its
+# 64-bit atomics then calls into libc).  Floating point in SSE2, as
+# the 64-bit libraries do it, for both compilers: each operation
+# rounded to its type, not kept in the x87's 80 bits until a spill.
+# Values still return in %st(0), the i386 ABI's way.  A program built
+# without SSE (ld.elf_so) empties COMPAT_FPMATH.
+COMPAT_FPMATH?=		-mfpmath=sse
+.ifndef _COMPAT_AMD64_I386_MARCH_
+_COMPAT_AMD64_I386_MARCH_=1
+COPTS+=			-march=x86-64 ${COMPAT_FPMATH}
+CPUFLAGS+=		-march=x86-64
+.endif
+
 .include "${.PARSEDIR}/../../m32.mk"

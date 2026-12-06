@@ -132,6 +132,9 @@ COPTS+=		-fomit-frame-pointer
 
 .if ${LDELFSO_MACHINE_ARCH} == "i386" || ${LDELFSO_MACHINE_ARCH} == "x86_64"
 COPTS+=		-mno-3dnow -mno-mmx -mno-sse -mno-sse2 -mno-sse3
+# No SSE, so not the SSE arithmetic the compat build asks for
+# (compat/amd64/i386/bsd.i386.mk); the linker does no floating point.
+COMPAT_FPMATH=
 .endif
 
 
