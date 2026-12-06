@@ -34,14 +34,20 @@
  * than its size: a uint64_t on i386, aligned to 4.  (GCC's libatomic
  * has them elsewhere; NetBSD has no libatomic.)
  *
- * An object of 1, 2, 4 or 8 bytes that is aligned to its size at run
- * time is handled by the sized operations, inline or libc's
- * __atomic_*_<n>, as the compiler handles one it knows is aligned: so
- * code that reaches the object both ways agrees.  Any other object is
+ * An object of 1, 2, 4 or 8 bytes is handled by the sized operations,
+ * inline or libc's __atomic_*_<n>, wherever another compiler's code may
+ * reach it lock-free, so that the two exclude each other: on x86 at any
+ * alignment (GCC calls the sized helpers by size alone, and a locked
+ * instruction is atomic at any alignment; a misaligned load or store is
+ * done as a read-modify-write, atomic even across a cache line),
+ * elsewhere when it is aligned to its size.  Any other object is
  * accessed under a lock, one of a table, chosen by its address: every
- * access to it is through these functions and takes the same one.
- * Not async-signal-safe for those objects: a signal handler that reaches
- * one the interrupted thread holds the lock of waits forever.
+ * access to it is through these functions and takes the same one.  A
+ * 16-byte object is always locked: code built with -mcx16 that reaches
+ * the same object with cmpxchg16b is not excluded.  Not async-signal-
+ * safe for locked objects (a signal handler that reaches one whose lock
+ * the interrupted thread holds waits forever), nor safe in a child forked
+ * while another thread held a lock.
  */
 
 #include <sys/cdefs.h>
@@ -70,6 +76,11 @@ bool	__atomic_compare_exchange_c(size_t, volatile void *, void *,
  * An 8-byte object on a port whose sized operations are calls (i386):
  * what this file is for.
  */
+#if defined(__i386__) || defined(__x86_64__)
+#define	ANY_ALIGNMENT	1	/* locked instructions are atomic at any */
+#else
+#define	ANY_ALIGNMENT	0
+#endif
 #ifdef __clang__
 #pragma clang diagnostic ignored "-Watomic-alignment"
 #endif
@@ -83,7 +94,12 @@ bool	__atomic_compare_exchange_c(size_t, volatile void *, void *,
 static void								\
 load_##n(const volatile void *p, void *v, int mo)			\
 {									\
-	T x = __atomic_load_n((const volatile T *)p, mo);		\
+	T x;								\
+	if (ALIGNED(p, n))						\
+		x = __atomic_load_n((const volatile T *)p, mo);		\
+	else								\
+		x = __atomic_fetch_add((volatile T *)OBJ(p), 0,		\
+		    __ATOMIC_SEQ_CST);					\
 	memcpy(v, &x, sizeof(x));					\
 }									\
 static void								\
@@ -91,7 +107,11 @@ store_##n(volatile void *p, const void *v, int mo)			\
 {									\
 	T x;								\
 	memcpy(&x, v, sizeof(x));					\
-	__atomic_store_n((volatile T *)p, x, mo);			\
+	if (ALIGNED(p, n))						\
+		__atomic_store_n((volatile T *)p, x, mo);		\
+	else								\
+		(void)__atomic_exchange_n((volatile T *)p, x,		\
+		    __ATOMIC_SEQ_CST);					\
 }									\
 static void								\
 exchange_##n(volatile void *p, const void *v, void *old, int mo)	\
@@ -116,6 +136,10 @@ cmpxchg_##n(volatile void *p, void *expected, const void *desired,	\
 	return ok;							\
 }
 
+/* The object, its qualifiers gone. */
+#define	OBJ(p)		((void *)(uintptr_t)(p))
+#define	ALIGNED(p, n)	(((uintptr_t)(p) & ((n) - 1)) == 0)
+
 typedef uint16_t	a16_t __aligned(2);
 typedef uint32_t	a32_t __aligned(4);
 SIZED_OPS(1, uint8_t)
@@ -127,8 +151,8 @@ SIZED_OPS(8, a64_t)
 #endif
 
 /*
- * Whether the sized operations take an object of SIZE bytes at P: it is
- * aligned to its size (one byte always is).
+ * Whether the sized operations take an object of SIZE bytes at P: on x86
+ * any, elsewhere one aligned to its size (one byte always is).
  */
 static bool
 sized(size_t size, const volatile void *p)
@@ -141,14 +165,11 @@ sized(size_t size, const volatile void *p)
 #ifdef __HAVE_ATOMIC64_OPS
 	case 8:
 #endif
-		return ((uintptr_t)p & (size - 1)) == 0;
+		return ANY_ALIGNMENT || ALIGNED(p, size);
 	default:
 		return false;
 	}
 }
-
-/* The object, its qualifiers gone, for memcpy. */
-#define	OBJ(p)		((void *)(uintptr_t)(p))
 
 #define	NLOCKS	1024		/* a power of two */
 
@@ -169,10 +190,18 @@ lock_for(const volatile void *p)
 	return &locks[h & (NLOCKS - 1)];
 }
 
+/*
+ * The lock orders the object's accesses among themselves (acquire,
+ * release); a sequentially consistent operation is fenced on both sides
+ * too, to order it with the program's other seq_cst operations.
+ */
 static void
-lock(volatile unsigned int *l)
+lock(volatile unsigned int *l, int mo)
 {
 	unsigned int n = 0;
+
+	if (mo == __ATOMIC_SEQ_CST)
+		membar_sync();
 
 	while (atomic_swap_uint(l, 1) != 0) {
 		while (*l != 0) {
@@ -185,11 +214,13 @@ lock(volatile unsigned int *l)
 }
 
 static void
-unlock(volatile unsigned int *l)
+unlock(volatile unsigned int *l, int mo)
 {
 
 	membar_release();
 	*l = 0;
+	if (mo == __ATOMIC_SEQ_CST)
+		membar_sync();
 }
 
 void
@@ -208,9 +239,9 @@ __atomic_load_c(size_t size, const volatile void *src, void *dst, int mo)
 		}
 	}
 	l = lock_for(src);
-	lock(l);
+	lock(l, mo);
 	memcpy(dst, OBJ(src), size);
-	unlock(l);
+	unlock(l, mo);
 }
 
 void
@@ -229,9 +260,9 @@ __atomic_store_c(size_t size, volatile void *dst, void *src, int mo)
 		}
 	}
 	l = lock_for(dst);
-	lock(l);
+	lock(l, mo);
 	memcpy(OBJ(dst), src, size);
-	unlock(l);
+	unlock(l, mo);
 }
 
 void
@@ -251,10 +282,10 @@ __atomic_exchange_c(size_t size, volatile void *p, void *val, void *old,
 		}
 	}
 	l = lock_for(p);
-	lock(l);
+	lock(l, mo);
 	memcpy(old, OBJ(p), size);
 	memcpy(OBJ(p), val, size);
-	unlock(l);
+	unlock(l, mo);
 }
 
 bool
@@ -275,12 +306,15 @@ __atomic_compare_exchange_c(size_t size, volatile void *p, void *expected,
 		}
 	}
 	l = lock_for(p);
-	lock(l);
+	/* Fenced as the stronger of the two orders asks. */
+	if (fail_mo == __ATOMIC_SEQ_CST)
+		mo = __ATOMIC_SEQ_CST;
+	lock(l, mo);
 	ok = memcmp(OBJ(p), expected, size) == 0;
 	if (ok)
 		memcpy(OBJ(p), desired, size);
 	else
 		memcpy(expected, OBJ(p), size);
-	unlock(l);
+	unlock(l, mo);
 	return ok;
 }

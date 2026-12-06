@@ -220,6 +220,48 @@ ATF_TC_BODY(race_misaligned, tc)
 	ATF_CHECK(!torn);
 }
 
+#if defined(__i386__) || defined(__x86_64__)
+/*
+ * The sized path, as GCC takes it for the same field: it calls the sized
+ * helpers by size alone, whatever the alignment.
+ */
+typedef uint64_t u64a_t __aligned(8);
+
+static void *
+add_odd_sized(void *arg)
+{
+	size_t k;
+
+	for (k = 0; k < NITER; k++)
+		__atomic_fetch_add((volatile u64a_t *)(void *)&odd.v,
+		    UINT64_C(0x100000001), __ATOMIC_SEQ_CST);
+	return arg;
+}
+
+ATF_TC(race_mixed);
+ATF_TC_HEAD(race_mixed, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "the generic helpers and the sized "
+	    "ones exclude each other on 8 bytes aligned to 4");
+}
+ATF_TC_BODY(race_mixed, tc)
+{
+	pthread_t t[NTHREADS];
+	uint64_t z = 0, r;
+	size_t i;
+
+	__atomic_store(&odd.v, &z, __ATOMIC_SEQ_CST);
+	for (i = 0; i < NTHREADS; i++)
+		ATF_REQUIRE(pthread_create(&t[i], NULL,
+		    i % 2 ? add_odd_sized : add_odd, NULL) == 0);
+	for (i = 0; i < NTHREADS; i++)
+		ATF_REQUIRE(pthread_join(t[i], NULL) == 0);
+	__atomic_load(&odd.v, &r, __ATOMIC_SEQ_CST);
+	ATF_CHECK_EQ(r, (uint64_t)NTHREADS * NITER * UINT64_C(0x100000001));
+	ATF_CHECK(!torn);
+}
+#endif
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -227,5 +269,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misaligned);
 	ATF_TP_ADD_TC(tp, race_big);
 	ATF_TP_ADD_TC(tp, race_misaligned);
+#if defined(__i386__) || defined(__x86_64__)
+	ATF_TP_ADD_TC(tp, race_mixed);
+#endif
 	return atf_no_error();
 }
