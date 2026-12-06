@@ -220,7 +220,12 @@ ENTRY(_membar_sync)
 	ret
 END(_membar_sync)
 
-#if defined(__HAVE_ATOMIC64_OPS) || defined(_KERNEL)
+/*
+ * The kernel's 64-bit compare-and-swap; it is patched to the cmpxchg8b
+ * below when the processor has it.  Userland's is chosen when libc is
+ * loaded (atomic_cas_64_up.S).
+ */
+#ifdef _KERNEL
 #ifdef XENPV
 STRONG_ALIAS(_atomic_cas_64,_atomic_cas_cx8)
 #else
@@ -257,6 +262,7 @@ ENTRY(_atomic_cas_64)
 	jmp	1b
 END(_atomic_cas_64)
 #endif /* !XENPV */
+#endif /* _KERNEL */
 
 ENTRY(_atomic_cas_cx8)
 	/* 49 bytes of instructions */
@@ -277,7 +283,6 @@ ENTRY(_atomic_cas_cx8)
 #endif
 END(_atomic_cas_cx8)
 LABEL(_atomic_cas_cx8_end)
-#endif /* __HAVE_ATOMIC64_OPS || _KERNEL */
 
 ALIAS(atomic_add_32,_atomic_add_32)
 ALIAS(atomic_add_int,_atomic_add_32)
@@ -344,11 +349,11 @@ ALIAS(atomic_cas_uint_ni,_atomic_cas_32_ni)
 ALIAS(atomic_cas_ulong_ni,_atomic_cas_32_ni)
 ALIAS(atomic_cas_ptr_ni,_atomic_cas_32_ni)
 
-#if defined(__HAVE_ATOMIC64_OPS) || defined(_KERNEL)
+#ifdef _KERNEL
 ALIAS(atomic_cas_64,_atomic_cas_64)
 ALIAS(atomic_cas_64_ni,_atomic_cas_64)
 ALIAS(__sync_val_compare_and_swap_8,_atomic_cas_64)
-#endif /* __HAVE_ATOMIC64_OPS || _KERNEL */
+#endif /* _KERNEL */
 
 ALIAS(membar_acquire,_membar_acquire)
 ALIAS(membar_release,_membar_release)

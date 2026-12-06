@@ -116,16 +116,13 @@ typedef __register_t	register_t;
 #define	__HAVE_OLD_DISKLABEL
 #define	__HAVE_CPU_RNG
 
-#if defined(_KERNEL)
 /*
  * Processors < i586 do not have cmpxchg8b, and we compile for i486
- * by default. The kernel tsc driver uses them though, and handles < i586
- * by patching.  E.g. rump kernels and crash(8) and a selection of
- * other run-in-userspace code defines _KERNEL, but is careful not to
- * build anything using 64bit atomic ops by default.
+ * by default.  The kernel handles < i586 by patching; libc picks
+ * cmpxchg8b or, on a 486, a restartable sequence once, when it is
+ * loaded (common/lib/libc/arch/i386/atomic/atomic_cas_64_up.S).
  */
 #define	__HAVE_ATOMIC64_OPS
-#endif
 #define	__HAVE_ATOMIC_AS_MEMBAR
 #define	__HAVE_CPU_LWP_SETPRIVATE
 #define	__HAVE_INTR_CONTROL

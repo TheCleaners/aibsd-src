@@ -130,6 +130,21 @@ atf_sync_tas(__sync_lock_test_and_set_4, uint32_t, PRIx32);
 atf_sync_tas(__sync_lock_test_and_set_8, uint64_t, PRIx64);
 #endif
 
+/*
+ * GCC emits no store at all for an 8-byte __sync_lock_release when it
+ * has no 8-byte compare-and-swap (i386 code for the 486), where clang
+ * calls __atomic_store_8.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && \
+    !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8) && !defined(_LP64)
+#define SYNC_REL_EXPECT_FAIL(TYPE) \
+	if (sizeof(TYPE) == 8) \
+		atf_tc_expect_fail("GCC drops an 8-byte __sync_lock_release" \
+		    " without an 8-byte compare-and-swap")
+#else
+#define SYNC_REL_EXPECT_FAIL(TYPE) do { } while (0)
+#endif
+
 #define atf_sync_rel(NAME, TYPE, FMT) \
 ATF_TC(NAME); \
 ATF_TC_HEAD(NAME, tc) \
@@ -142,6 +157,7 @@ ATF_TC_BODY(NAME, tc) \
 	TYPE expval; \
 	val = (TYPE)LOCKEDVAL; \
 	expval = (TYPE)UNLOCKEDVAL; \
+	SYNC_REL_EXPECT_FAIL(TYPE); \
 	NAME(&val); \
 	ATF_REQUIRE_MSG(val == expval, \
 	    "val expects 0x%" FMT " but 0x%" FMT, expval, val); \

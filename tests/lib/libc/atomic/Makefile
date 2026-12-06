@@ -20,6 +20,14 @@ TESTS_C+=	t___sync_xor
 TESTS_C+=	t___sync_nand
 TESTS_C+=	t___sync_compare_and_swap
 TESTS_C+=	t___sync_lock
+TESTS_C+=	t___atomic_8
+
+# libc's 64-bit compare-and-swap for the 486, linked statically: it is
+# hidden in libc.
+.if ${MACHINE_ARCH} == "i386"
+TESTS_C+=	t_atomic64_up
+LDSTATIC.t_atomic64_up=	-static
+.endif
 
 # The code conforms to new NAND semantics.  So this warning is not
 # necessary here.
