@@ -1351,7 +1351,7 @@ do_pipe(void)
 {
 	int fds[2];
 
-	if (SENTINEL_CALL(pipe, fds, 0, 0, 0, 0) == 0) {
+	if ((int)SENTINEL_CALL(pipe, fds, 0, 0, 0, 0) == 0) {
 		close(fds[0]);
 		close(fds[1]);
 	}
