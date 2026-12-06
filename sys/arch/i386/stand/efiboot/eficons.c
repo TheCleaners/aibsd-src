@@ -48,6 +48,9 @@ struct btinfo_console btinfo_console;
 
 static EFI_GRAPHICS_OUTPUT_PROTOCOL *efi_gop;
 static int efi_gop_mode = -1;
+
+static bool efi_accent_on;
+static void efi_accent_cell(UINTN, UINTN);
 static CHAR16 keybuf[16];
 static int keybuf_read = 0;
 static int keybuf_write = 0;
@@ -321,9 +324,223 @@ efi_cons_putc(int c)
 
 	buf[0] = c;
 	buf[1] = 0;
+	if (efi_accent_on && c > ' ') {
+		UINTN col = ST->ConOut->Mode->CursorColumn;
+		UINTN row = ST->ConOut->Mode->CursorRow;
+
+		Output(buf);
+		efi_accent_cell(col, row);
+		return 1;
+	}
 	Output(buf);
 
 	return 1;
+}
+
+/*
+ * The accent colour (libsa's sa_accent): the flag in the banner and the
+ * spinner.  One of the firmware's 16 text colours, or a colour value
+ * (rrggbb in hex, or orange, the default), see efi_accent_cell(); on a serial
+ * console the ANSI equivalent.
+ */
+static const struct {
+	const char *name;
+	const char *ansi;
+} efi_colors[16] = {
+	{ "black", "30" },	{ "blue", "34" },
+	{ "green", "32" },	{ "cyan", "36" },
+	{ "red", "31" },	{ "magenta", "35" },
+	{ "brown", "33" },	{ "lightgray", "37" },
+	{ "darkgray", "90" },	{ "lightblue", "94" },
+	{ "lightgreen", "92" },	{ "lightcyan", "96" },
+	{ "lightred", "91" },	{ "lightmagenta", "95" },
+	{ "yellow", "93" },	{ "white", "97" },
+};
+static int efi_accent = EFI_BROWN;		/* -1: none */
+static char efi_accent_ansi[24] = "38;2;242;103;17";
+static UINTN efi_accent_saved;
+
+/*
+ * The firmware has only 16 text colours, and even those vary (its brown
+ * is an orange brown in the VGA palette, olive in EDK2's).  So an accent
+ * given as a colour value (orange is one) is drawn in brown and, on a
+ * graphics console, each such character then repainted: its cell is
+ * read back from the screen and the pixels in the firmware's brown set
+ * to the accent colour.  The cells are where EDK2's graphics console
+ * puts them (8x19 glyphs, the text area centred).  The brown is learnt
+ * from the first cell, the colour most of its non-black pixels have; if
+ * that is a grey, the cells are not where assumed (another font), and
+ * the firmware's colour stays.
+ */
+#define EFI_CELL_W	8
+#define EFI_CELL_H	19
+static EFI_GRAPHICS_OUTPUT_BLT_PIXEL efi_accent_rgb =	/* orange */
+    { .Blue = 0x11, .Green = 0x67, .Red = 0xf2 };
+static bool efi_accent_is_rgb = true;
+static EFI_GRAPHICS_OUTPUT_BLT_PIXEL efi_cell[EFI_CELL_W * EFI_CELL_H];
+static EFI_GRAPHICS_OUTPUT_BLT_PIXEL efi_brown;
+static int efi_brown_state;		/* 0 unknown, 1 known, -1 give up */
+
+static bool
+efi_px_eq(EFI_GRAPHICS_OUTPUT_BLT_PIXEL a, EFI_GRAPHICS_OUTPUT_BLT_PIXEL b)
+{
+
+	return a.Blue == b.Blue && a.Green == b.Green && a.Red == b.Red;
+}
+
+static bool
+efi_brown_learn(void)
+{
+	int i, j, n, best = -1, bestn = 0;
+	EFI_GRAPHICS_OUTPUT_BLT_PIXEL p;
+
+	for (i = 0; i < __arraycount(efi_cell); i++) {
+		p = efi_cell[i];
+		if ((p.Blue | p.Green | p.Red) == 0)
+			continue;
+		for (n = 0, j = 0; j < __arraycount(efi_cell); j++)
+			n += efi_px_eq(p, efi_cell[j]);
+		if (n > bestn) {
+			bestn = n;
+			best = i;
+		}
+	}
+	if (best < 0)
+		return false;		/* a blank cell: try the next */
+	p = efi_cell[best];
+	if (p.Blue == p.Green && p.Green == p.Red) {
+		efi_brown_state = -1;	/* grey: not our character */
+		return false;
+	}
+	efi_brown = p;
+	efi_brown_state = 1;
+	return true;
+}
+
+static void
+efi_accent_cell(UINTN col, UINTN row)
+{
+	EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *info;
+	UINTN cols, rows, x, y;
+	EFI_STATUS status;
+	bool changed = false;
+	int i;
+
+	if (!efi_accent_is_rgb || efi_brown_state < 0 ||
+	    efi_gop == NULL || efi_gop->Mode == NULL ||
+	    (info = efi_gop->Mode->Info) == NULL)
+		return;
+	status = uefi_call_wrapper(ST->ConOut->QueryMode, 4, ST->ConOut,
+	    ST->ConOut->Mode->Mode, &cols, &rows);
+	if (EFI_ERROR(status) || col >= cols || row >= rows ||
+	    cols * EFI_CELL_W > info->HorizontalResolution ||
+	    rows * EFI_CELL_H > info->VerticalResolution)
+		return;
+	x = (info->HorizontalResolution - cols * EFI_CELL_W) / 2 +
+	    col * EFI_CELL_W;
+	y = (info->VerticalResolution - rows * EFI_CELL_H) / 2 +
+	    row * EFI_CELL_H;
+
+	status = uefi_call_wrapper(efi_gop->Blt, 10, efi_gop, efi_cell,
+	    EfiBltVideoToBltBuffer, x, y, 0, 0, EFI_CELL_W, EFI_CELL_H, 0);
+	if (EFI_ERROR(status))
+		return;
+	if (efi_brown_state == 0 && !efi_brown_learn())
+		return;
+	for (i = 0; i < __arraycount(efi_cell); i++) {
+		if (efi_px_eq(efi_cell[i], efi_brown)) {
+			efi_cell[i] = efi_accent_rgb;
+			changed = true;
+		}
+	}
+	if (changed)
+		uefi_call_wrapper(efi_gop->Blt, 10, efi_gop, efi_cell,
+		    EfiBltBufferToVideo, 0, 0, x, y, EFI_CELL_W, EFI_CELL_H, 0);
+}
+
+static void
+efi_cons_accent(int on)
+{
+
+	if (efi_accent < 0 || (on != 0) == efi_accent_on)
+		return;
+	efi_accent_on = (on != 0);
+	if (internal_putchar == efi_cons_putc) {
+		if (on) {
+			efi_accent_saved = ST->ConOut->Mode->Attribute;
+			uefi_call_wrapper(ST->ConOut->SetAttribute, 2,
+			    ST->ConOut, EFI_TEXT_ATTR(efi_accent,
+			    (efi_accent_saved >> 4) & 0x7));
+		} else
+			uefi_call_wrapper(ST->ConOut->SetAttribute, 2,
+			    ST->ConOut, efi_accent_saved);
+	} else if (on)
+		printf("\033[%sm", efi_accent_is_rgb ? efi_accent_ansi :
+		    efi_colors[efi_accent].ansi);
+	else
+		printf("\033[0m");
+}
+
+static int
+efi_hexdigit(char c)
+{
+
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+/*
+ * From boot.cfg's accent=: one of the firmware's colour names, orange,
+ * rrggbb in hex (boot.cfg takes # for a comment), "off", or NULL for the
+ * default (orange).
+ */
+void
+efi_cons_set_accent(const char *name)
+{
+	int i, d, rgb[3];
+
+	sa_accent = efi_cons_accent;
+	if (name == NULL)
+		return;
+	if (strcmp(name, "off") == 0) {
+		efi_accent = -1;
+		return;
+	}
+	if (strcmp(name, "orange") == 0)
+		name = "f26711";
+	if (strlen(name) == 6) {
+		for (i = 0; i < 3; i++) {
+			if ((d = efi_hexdigit(name[2 * i])) < 0)
+				break;
+			rgb[i] = d << 4;
+			if ((d = efi_hexdigit(name[1 + 2 * i])) < 0)
+				break;
+			rgb[i] |= d;
+		}
+		if (i == 3) {
+			efi_accent = EFI_BROWN;
+			efi_accent_is_rgb = true;
+			efi_accent_rgb.Red = rgb[0];
+			efi_accent_rgb.Green = rgb[1];
+			efi_accent_rgb.Blue = rgb[2];
+			snprintf(efi_accent_ansi, sizeof(efi_accent_ansi),
+			    "38;2;%d;%d;%d", rgb[0], rgb[1], rgb[2]);
+			return;
+		}
+	}
+	for (i = 0; i < __arraycount(efi_colors); i++) {
+		if (strcmp(name, efi_colors[i].name) == 0) {
+			efi_accent = i;
+			efi_accent_is_rgb = false;
+			return;
+		}
+	}
+	printf("accent: unknown colour %s\n", name);
 }
 
 /*ARGSUSED*/

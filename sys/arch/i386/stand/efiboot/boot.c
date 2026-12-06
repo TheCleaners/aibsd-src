@@ -325,6 +325,8 @@ boot(void)
 		bootcfg_info.timeout = boot_params.bp_timeout;
 	}
 
+	efi_cons_set_accent(bootcfg_info.accent);
+
 	/*
 	 * If console set in boot.cfg, switch to it.
 	 * This will print the banner, so we don't need to explicitly do it
