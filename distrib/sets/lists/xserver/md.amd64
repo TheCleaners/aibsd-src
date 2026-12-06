@@ -11,6 +11,7 @@
 ./usr/X11R7/lib/X11/doc/README.fonts			xserver-obsolete	obsolete
 ./usr/X11R7/lib/X11/doc/README.modes			xserver-xorg-server-lib	xorg
 ./usr/X11R7/lib/X11/doc/README.rapidaccess		xserver-obsolete	obsolete
+./usr/X11R7/lib/modules/dri/crocus_dri.so		xserver-xf86-video-intel-drivers	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/i810_dri.so			xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/dri/i810_dri.so.0		xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/dri/i915_dri.so			xserver-xf86-video-intel-drivers	xorg
@@ -20,6 +21,7 @@
 ./usr/X11R7/lib/modules/dri/i965_dri.so		xserver-obsolete	mesa_ver=26,obsolete
 ./usr/X11R7/lib/modules/dri/i965_dri.so.0		xserver-xf86-video-intel-drivers	xorg,!mesa_ver=26
 ./usr/X11R7/lib/modules/dri/i965_dri.so.0	xserver-obsolete	mesa_ver=26,obsolete
+./usr/X11R7/lib/modules/dri/iris_dri.so			xserver-xf86-video-intel-drivers	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/mach64_dri.so		xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/dri/mach64_dri.so.0		xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/dri/mesa_dri_drivers.so		xserver-dri-drivers	xorg,!mesa_ver=26

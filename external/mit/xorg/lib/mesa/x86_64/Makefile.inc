@@ -41,7 +41,7 @@ LIBDIR=			${X11USRLIBDIR}/gbm
 # plan gives it, for the gallium-drivers of import.conf).
 .if ${.CURDIR:T} == "libdril_dri"
 LIBDIR=			${X11USRLIBDIR}/modules/dri
-.for d in swrast kms_swrast radeonsi r600 r300 nouveau virtio_gpu i915
+.for d in swrast kms_swrast radeonsi r600 r300 nouveau virtio_gpu i915 crocus iris
 SYMLINKS+=		libdril_dri.so.${SHLIB_MAJOR} ${LIBDIR}/${d}_dri.so
 .endfor
 .endif
