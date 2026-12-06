@@ -508,6 +508,24 @@ sys_fcntl(struct lwp *l, const struct sys_fcntl_args *uap, register_t *retval)
 		*retval = tmp;
 		break;
 
+	case F_DUPFD_QUERY: {
+		/* Do the two descriptors share one open file?  */
+		const int fd2 = (int)(uintptr_t)SCARG(uap, arg);
+		file_t *fp2;
+
+		if (fd2 == fd) {
+			*retval = 1;
+			break;
+		}
+		if ((fp2 = fd_getfile(fd2)) == NULL) {
+			error = SET_ERROR(EBADF);
+			break;
+		}
+		*retval = (fp2 == fp);
+		fd_putfile(fd2);
+		break;
+	}
+
 	default:
 		error = SET_ERROR(EINVAL);
 	}
