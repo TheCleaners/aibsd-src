@@ -143,7 +143,9 @@ device	rpifwclk: fdt_clock
 attach	rpifwclk at fdt
 device	rpifwpd
 attach	rpifwpd at fdt
-file	arch/evbarm/rpi/rpi_fw.c		rpifw | rpifwclk | rpifwpd
+device	rpidvp: fdt_clock
+attach	rpidvp at fdt
+file	arch/evbarm/rpi/rpi_fw.c		rpifw | rpifwclk | rpifwpd | rpidvp
 
 # Raspberry Pi Mailbox interface
 device  vcmbox: sysmon_envsys

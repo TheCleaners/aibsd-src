@@ -37,6 +37,12 @@
  *	rpifwpd	"raspberrypi,bcm2835-power": power domains the firmware
  *		switches (one cell: the device tree's domain number, the
  *		firmware's minus one).
+ *	rpidvp	"brcm,brcm2711-dvp": the HDMI cores' clock gates and resets
+ *		on BCM2711 (see below).
+ *
+ * On BCM2711 the firmware also stands in for the PM block's V3D power
+ * domain and reset ("brcm,bcm2711-pm", whose node bcmpmwdog drives
+ * as the watchdog): it powers the 3D core up and down itself.
  *
  * The display driver (vc4) takes its pixel and HDMI clocks from here.
  */
@@ -53,6 +59,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <dev/clk/clk_backend.h>
 #include <dev/fdt/fdtvar.h>
 #include <dev/fdt/fdt_powerdomain.h>
+#include <dev/fdt/fdt_reset.h>
 
 #include <evbarm/rpi/vcprop.h>
 
@@ -81,13 +88,89 @@ rpifw_match(device_t parent, cfdata_t cf, void *aux)
 	return of_compatible_match(faa->faa_phandle, rpifw_compat) ? 10 : 0;
 }
 
+/*
+ * The PM block's V3D domain and reset (BCM2711), through the firmware:
+ * domain cell 1 (GRAFX_V3D) and reset cell 0 (V3D) of the
+ * "brcm,bcm2711-pm" node.  A reset is a power cycle of the core.
+ */
+#define	BCM2711_PM_DOMAIN_GRAFX_V3D	1
+#define	BCM2711_PM_RESET_V3D		0
+
+static void
+rpifw_pm_enable(device_t dev, const uint32_t *cells, bool on)
+{
+	int error;
+
+	/* cells[0] is the phandle, cells[1] the domain.  */
+	if (be32toh(cells[1]) != BCM2711_PM_DOMAIN_GRAFX_V3D) {
+		aprint_error_dev(dev, "PM domain %u not provided\n",
+		    be32toh(cells[1]));
+		return;
+	}
+	if ((error = rpi_set_domain(VCPROP_DOMAIN_V3D, on ? 1 : 0)) != 0)
+		aprint_error_dev(dev, "V3D power %s: error %d\n",
+		    on ? "on" : "off", error);
+}
+
+static const struct fdtbus_powerdomain_controller_func rpifw_pm_pd_funcs = {
+	.pdc_enable = rpifw_pm_enable,
+};
+
+static void *
+rpifw_pm_reset_acquire(device_t dev, const void *data, size_t len)
+{
+	if (len != 4 || be32dec(data) != BCM2711_PM_RESET_V3D)
+		return NULL;
+	return __UNCONST(&rpifw_pm_pd_funcs);	/* any non-NULL cookie */
+}
+
+static void
+rpifw_pm_reset_release(device_t dev, void *priv)
+{
+}
+
+static int
+rpifw_pm_reset_assert(device_t dev, void *priv)
+{
+	return rpi_set_domain(VCPROP_DOMAIN_V3D, 0);
+}
+
+static int
+rpifw_pm_reset_deassert(device_t dev, void *priv)
+{
+	return rpi_set_domain(VCPROP_DOMAIN_V3D, 1);
+}
+
+static const struct fdtbus_reset_controller_func rpifw_pm_reset_funcs = {
+	.acquire = rpifw_pm_reset_acquire,
+	.release = rpifw_pm_reset_release,
+	.reset_assert = rpifw_pm_reset_assert,
+	.reset_deassert = rpifw_pm_reset_deassert,
+};
+
+static const struct device_compatible_entry rpifw_pm_compat[] = {
+	{ .compat = "brcm,bcm2711-pm" },
+	DEVICE_COMPAT_EOL
+};
+
 static void
 rpifw_attach(device_t parent, device_t self, void *aux)
 {
 	struct fdt_attach_args * const faa = aux;
+	int pm;
 
 	aprint_naive("\n");
 	aprint_normal(": Raspberry Pi firmware\n");
+
+	pm = of_find_bycompat(OF_finddevice("/"), "brcm,bcm2711-pm");
+	if (pm > 0 && of_compatible_match(pm, rpifw_pm_compat)) {
+		fdtbus_register_powerdomain_controller(self, pm,
+		    &rpifw_pm_pd_funcs);
+		fdtbus_register_reset_controller(self, pm,
+		    &rpifw_pm_reset_funcs);
+		aprint_verbose_dev(self, "V3D power and reset\n");
+	}
+
 	fdt_add_bus(self, faa->faa_phandle, faa);
 }
 
@@ -295,7 +378,8 @@ CFATTACH_DECL_NEW(rpifwpd, 0, rpifwpd_match, rpifwpd_attach, NULL, NULL);
 static void
 rpifwpd_enable(device_t dev, const uint32_t *cells, bool on)
 {
-	const uint32_t domain = be32toh(cells[0]) + 1;
+	/* cells[0] is the phandle, cells[1] the domain.  */
+	const uint32_t domain = be32toh(cells[1]) + 1;
 	int error;
 
 	if ((error = rpi_set_domain(domain, on ? 1 : 0)) != 0)
@@ -324,4 +408,167 @@ rpifwpd_attach(device_t parent, device_t self, void *aux)
 	aprint_normal(": firmware power domains\n");
 	fdtbus_register_powerdomain_controller(self, faa->faa_phandle,
 	    &rpifwpd_funcs);
+}
+
+/*
+ * BCM2711's DVP block ("brcm,brcm2711-dvp"): two clock gates (cell 0
+ * and 1: HDMI0's and HDMI1's 108 MHz) and the HDMI cores' resets,
+ * fed by the node's clock.  The firmware leaves the gates open and the
+ * cores out of reset when it hands over, and their register bits are
+ * not documented: the clocks report their parent's rate and enabling
+ * keeps them running; a reset leaves the core as the firmware set it
+ * up.
+ */
+
+#define	RPIDVP_NCLKS	2
+
+struct rpidvp_softc {
+	device_t		sc_dev;
+	struct clk		*sc_parent;
+	struct clk_domain	sc_clkdom;
+	struct clk		sc_clk[RPIDVP_NCLKS];
+};
+
+static int	rpidvp_match(device_t, cfdata_t, void *);
+static void	rpidvp_attach(device_t, device_t, void *);
+
+CFATTACH_DECL_NEW(rpidvp, sizeof(struct rpidvp_softc),
+    rpidvp_match, rpidvp_attach, NULL, NULL);
+
+static const struct device_compatible_entry rpidvp_compat[] = {
+	{ .compat = "brcm,brcm2711-dvp" },
+	DEVICE_COMPAT_EOL
+};
+
+static struct clk *
+rpidvp_decode(device_t dev, int cc_phandle, const void *data, size_t len)
+{
+	struct rpidvp_softc * const sc = device_private(dev);
+	uint32_t i;
+
+	if (len != 4 || (i = be32dec(data)) >= RPIDVP_NCLKS)
+		return NULL;
+	return &sc->sc_clk[i];
+}
+
+static const struct fdtbus_clock_controller_func rpidvp_fdt_funcs = {
+	.decode = rpidvp_decode,
+};
+
+static struct clk *
+rpidvp_get(void *priv, const char *name)
+{
+	struct rpidvp_softc * const sc = priv;
+	u_int i;
+
+	for (i = 0; i < RPIDVP_NCLKS; i++) {
+		if (strcmp(sc->sc_clk[i].name, name) == 0)
+			return &sc->sc_clk[i];
+	}
+	return NULL;
+}
+
+static void
+rpidvp_put(void *priv, struct clk *clk)
+{
+}
+
+static u_int
+rpidvp_get_rate(void *priv, struct clk *clk)
+{
+	struct rpidvp_softc * const sc = priv;
+
+	return sc->sc_parent != NULL ? clk_get_rate(sc->sc_parent) : 0;
+}
+
+static int
+rpidvp_enable(void *priv, struct clk *clk)
+{
+	return 0;
+}
+
+static int
+rpidvp_disable(void *priv, struct clk *clk)
+{
+	return 0;
+}
+
+static struct clk *
+rpidvp_get_parent(void *priv, struct clk *clk)
+{
+	struct rpidvp_softc * const sc = priv;
+
+	return sc->sc_parent;
+}
+
+static const struct clk_funcs rpidvp_clk_funcs = {
+	.get = rpidvp_get,
+	.put = rpidvp_put,
+	.get_rate = rpidvp_get_rate,
+	.enable = rpidvp_enable,
+	.disable = rpidvp_disable,
+	.get_parent = rpidvp_get_parent,
+};
+
+static void *
+rpidvp_reset_acquire(device_t dev, const void *data, size_t len)
+{
+	if (len != 4)
+		return NULL;
+	return device_private(dev);
+}
+
+static void
+rpidvp_reset_release(device_t dev, void *priv)
+{
+}
+
+static int
+rpidvp_reset_op(device_t dev, void *priv)
+{
+	return 0;
+}
+
+static const struct fdtbus_reset_controller_func rpidvp_reset_funcs = {
+	.acquire = rpidvp_reset_acquire,
+	.release = rpidvp_reset_release,
+	.reset_assert = rpidvp_reset_op,
+	.reset_deassert = rpidvp_reset_op,
+};
+
+static int
+rpidvp_match(device_t parent, cfdata_t cf, void *aux)
+{
+	const struct fdt_attach_args *faa = aux;
+
+	return of_compatible_match(faa->faa_phandle, rpidvp_compat);
+}
+
+static void
+rpidvp_attach(device_t parent, device_t self, void *aux)
+{
+	struct rpidvp_softc * const sc = device_private(self);
+	const struct fdt_attach_args *faa = aux;
+	static const char *const names[RPIDVP_NCLKS] = {
+		"hdmi0-108MHz", "hdmi1-108MHz",
+	};
+	u_int i;
+
+	sc->sc_dev = self;
+	sc->sc_parent = fdtbus_clock_get_index(faa->faa_phandle, 0);
+	sc->sc_clkdom.name = device_xname(self);
+	sc->sc_clkdom.funcs = &rpidvp_clk_funcs;
+	sc->sc_clkdom.priv = sc;
+	for (i = 0; i < RPIDVP_NCLKS; i++) {
+		sc->sc_clk[i].domain = &sc->sc_clkdom;
+		sc->sc_clk[i].name = names[i];
+		clk_attach(&sc->sc_clk[i]);
+	}
+
+	aprint_naive("\n");
+	aprint_normal(": HDMI clocks and resets (as the firmware set up)\n");
+	fdtbus_register_clock_controller(self, faa->faa_phandle,
+	    &rpidvp_fdt_funcs);
+	fdtbus_register_reset_controller(self, faa->faa_phandle,
+	    &rpidvp_reset_funcs);
 }
