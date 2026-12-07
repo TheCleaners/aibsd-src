@@ -75,7 +75,8 @@ struct linux_rpm {
 	bool			active;
 	bool			dying;		/* no more idle work */
 	bool			autosuspend;
-	bool			forced;		/* by pm_runtime_force_suspend */
+	bool			forced;		/* pm_runtime_force_suspend ran */
+	bool			forced_active;	/* and the device was active */
 	int			delay_ms;	/* autosuspend delay */
 	unsigned long		last_busy;	/* jiffies */
 	struct delayed_work	idle_work;	/* suspends when idle */
@@ -262,7 +263,8 @@ pm_runtime_disable(struct device *dev)
 /*
  * System sleep for a device whose sleep is its runtime suspend
  * (DEFINE_RUNTIME_DEV_PM_OPS): suspend it now, runtime PM disabled,
- * whoever uses it; pm_runtime_force_resume brings it back as it was.
+ * whoever uses it; pm_runtime_force_resume brings it back if it was
+ * up and is in use (else the next user resumes it).
  */
 int
 pm_runtime_force_suspend(struct device *dev)
@@ -274,6 +276,7 @@ pm_runtime_force_suspend(struct device *dev)
 		return 0;
 	pm_runtime_disable(dev);
 	mutex_enter(&rpm->lock);
+	rpm->forced_active = rpm->active;
 	if (rpm->active) {
 		if ((error = rpm_callback(dev, false)) != 0) {
 			mutex_exit(&rpm->lock);
@@ -283,8 +286,8 @@ pm_runtime_force_suspend(struct device *dev)
 		rpm_domain(dev, false);
 		rpm->active = false;
 		dev->power.runtime_status = RPM_SUSPENDED;
-		rpm->forced = true;
 	}
+	rpm->forced = true;
 	mutex_exit(&rpm->lock);
 	return 0;
 }
@@ -298,7 +301,13 @@ pm_runtime_force_resume(struct device *dev)
 	if (rpm == NULL)
 		return 0;
 	mutex_enter(&rpm->lock);
-	if (rpm->forced) {
+	if (!rpm->forced) {
+		/* Not ours to undo: the driver's own disable stays.  */
+		mutex_exit(&rpm->lock);
+		return 0;
+	}
+	/* Back up only what was up and has users; idle stays down.  */
+	if (rpm->forced_active && rpm->usage > 0) {
 		rpm_domain(dev, true);
 		if ((error = rpm_callback(dev, true)) != 0) {
 			rpm_domain(dev, false);
@@ -307,8 +316,8 @@ pm_runtime_force_resume(struct device *dev)
 			dev->power.runtime_status = RPM_ACTIVE;
 			rpm->last_busy = jiffies;
 		}
-		rpm->forced = false;
 	}
+	rpm->forced = false;
 	mutex_exit(&rpm->lock);
 	pm_runtime_enable(dev);
 	return error;
