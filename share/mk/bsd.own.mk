@@ -1831,8 +1831,8 @@ MKLIBCXX:=	yes
 # The 32-bit compat libraries (MKCOMPATX11) are i386's, on the compat
 # build's own libLLVM.so (external/apache2/llvm/target, its MLIBDIR
 # branch).
-.if (${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386") && \
-    ${MKLLVMRT:Uno} != "no"
+.if (${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386" || \
+     ${MACHINE_ARCH} == "aarch64") && ${MKLLVMRT:Uno} != "no"
 HAVE_MESA_VER?=	26
 .endif
 HAVE_MESA_VER?=	21

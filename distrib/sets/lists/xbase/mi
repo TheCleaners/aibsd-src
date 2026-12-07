@@ -1753,8 +1753,6 @@
 ./usr/X11R7/share					base-x11-root	xorg
 ./usr/X11R7/share/aclocal				base-x11-root	xorg
 ./usr/X11R7/share/drirc.d				base-x11-root	xorg
-./usr/X11R7/share/drirc.d/00-crocus-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
-./usr/X11R7/share/drirc.d/00-iris-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-mesa-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-r300-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-r600-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
