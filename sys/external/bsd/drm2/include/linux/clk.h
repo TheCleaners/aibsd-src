@@ -32,21 +32,61 @@
 #ifndef	_LINUX_CLK_H_
 #define	_LINUX_CLK_H_
 
-/* XXX Use FDT as a proxy for clk API until we have a clk flag.  */
+#include <linux/kconfig_netbsd.h>
 
-#ifdef _KERNEL_OPT
-#include "opt_fdt.h"
-#endif
+#include <linux/device_netbsd.h>
 
-#ifdef FDT
+struct device;
+
+#ifdef CONFIG_OF
+
+/*
+ * Linux's clock API over NetBSD's clocks (the same struct clk, found
+ * through the device's FDT node).  As on Linux, a NULL clock (an
+ * optional one that is absent) is valid and does nothing.  Preparing
+ * is enabling's sleepable half; here enabling may sleep already.
+ */
 
 #include <dev/clk/clk.h>
 
-#else
+#define	devm_clk_get		linux_devm_clk_get
+#define	devm_clk_get_optional	linux_devm_clk_get_optional
+#define	clk_prepare		linux_clk_prepare
+#define	clk_unprepare		linux_clk_unprepare
+#define	clk_prepare_enable	linux_clk_prepare_enable
+#define	clk_disable_unprepare	linux_clk_disable_unprepare
+#define	clk_get_rate		linux_clk_get_rate
+#define	clk_set_rate		linux_clk_set_rate
+#define	clk_round_rate		linux_clk_round_rate
+#define	clk_set_min_rate	linux_clk_set_min_rate
+#define	clk_get_parent		linux_clk_get_parent
+
+struct clk	*devm_clk_get(struct device *, const char *);
+struct clk	*devm_clk_get_optional(struct device *, const char *);
+int		clk_prepare_enable(struct clk *);
+void		clk_disable_unprepare(struct clk *);
+unsigned long	clk_get_rate(struct clk *);
+int		clk_set_rate(struct clk *, unsigned long);
+long		clk_round_rate(struct clk *, unsigned long);
+int		clk_set_min_rate(struct clk *, unsigned long);
+struct clk	*clk_get_parent(struct clk *);
+
+static inline int
+clk_prepare(struct clk *clk)
+{
+	return 0;
+}
+
+static inline void
+clk_unprepare(struct clk *clk)
+{
+}
+
+#else	/* !CONFIG_OF */
 
 struct clk;
 
-/* No clocks without FDT, so no struct clk to pass: never called.  */
+/* No clocks without a device tree, so no struct clk: never called.  */
 static inline unsigned
 clk_get_rate(struct clk *clk)
 {
@@ -65,6 +105,6 @@ clk_round_rate(struct clk *clk, unsigned long rate)
 	panic("unreachable");
 }
 
-#endif
+#endif	/* CONFIG_OF */
 
 #endif	/* _LINUX_CLK_H_ */

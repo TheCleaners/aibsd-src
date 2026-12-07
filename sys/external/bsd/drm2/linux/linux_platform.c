@@ -51,6 +51,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/slab.h>
 #include <linux/static_init_netbsd.h>
 #include <linux/string.h>
@@ -194,10 +195,16 @@ platform_bind_all(void)
 			printf("%s: probe by %s failed: %d\n",
 			    dev_name(&pdev->dev), drv->driver.name, error);
 
+		/* What the failed probe managed goes, as on Linux.  */
+		if (error)
+			devres_release_all(&pdev->dev);
+
 		mutex_lock(&platform_lock);
 		pdev->pd_deferred = error == -EPROBE_DEFER;
 		/* A failure passes the device on to the next driver.  */
-		pdev->pd_attempted = error == 0 || pdev->pd_deferred;
+		pdev->pd_attempted = (error == 0 || pdev->pd_deferred) &&
+		    !pdev->pd_rearm;
+		pdev->pd_rearm = false;
 		pdev->pd_failed = error == 0 || pdev->pd_deferred ? NULL : drv;
 		if (error == 0) {
 			pdev->pd_driver = drv;
@@ -231,6 +238,7 @@ platform_unbind_locked(struct platform_device *pdev)
 	mutex_unlock(&platform_lock);
 	if (drv->remove != NULL)
 		(*drv->remove)(pdev);
+	devres_release_all(&pdev->dev);	/* what the driver managed */
 	mutex_lock(&platform_lock);
 	pdev->pd_driver = NULL;
 	pdev->dev.driver = NULL;
@@ -245,6 +253,7 @@ platform_device_release(struct device *dev)
 {
 	struct platform_device *pdev = to_platform_device(dev);
 
+	linux_pm_runtime_fini(&pdev->dev);
 	kfree(pdev->dev.platform_data);
 	kfree(pdev->resource);
 	kfree(__UNCONST(pdev->name));
@@ -273,6 +282,11 @@ platform_device_alloc(const char *name, int id)
 	pdev->dev.bus = &platform_bus_type;
 	pdev->dev.release = platform_device_release;
 	device_initialize(&pdev->dev);
+	/* Runtime PM as on Linux: possible, off until enabled, idle.  */
+	pdev->dev.power.rpm_capable = true;
+	pdev->dev.power.disable_depth = 1;
+	pdev->dev.power.runtime_auto = true;
+	pdev->dev.power.runtime_status = RPM_SUSPENDED;
 	return pdev;
 }
 
@@ -393,7 +407,11 @@ __platform_driver_register(struct platform_driver *drv,
 	list_for_each_entry(pdev, &platform_devices, pd_list) {
 		const struct platform_device_id *id;
 
-		if (pdev->pd_driver == NULL && platform_match(drv, pdev, &id))
+		if (pdev->pd_driver != NULL || !platform_match(drv, pdev, &id))
+			continue;
+		if (pdev->pd_busy)
+			pdev->pd_rearm = true;	/* once its probe returns */
+		else
 			pdev->pd_attempted = false;
 	}
 	mutex_unlock(&platform_lock);

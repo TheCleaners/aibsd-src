@@ -41,149 +41,77 @@
 
 struct device;
 
-static inline void
-pm_runtime_allow(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_disable(struct device *dev __unused)
-{
-}
-
-static inline int
-pm_runtime_get(struct device *dev __unused)
-{
-	return 0;
-}
-
-static inline int
-pm_runtime_get_noresume(struct device *dev __unused)
-{
-	return 0;
-}
-
-static inline int
-pm_runtime_get_sync(struct device *dev __unused)
-{
-	return 0;
-}
-
-static inline void
-pm_runtime_mark_last_busy(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_put(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_put_sync(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_put_autosuspend(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_put_noidle(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_set_active(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_set_autosuspend_delay(struct device *dev __unused,
-    unsigned ms __unused)
-{
-}
-
-static inline void
-pm_runtime_use_autosuspend(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_dont_use_autosuspend(struct device *dev __unused)
-{
-}
-
-static inline void
-pm_runtime_forbid(struct device *dev __unused)
-{
-}
-
-static inline int
-pm_runtime_get_if_in_use(struct device *dev __unused)
-{
-	return 1;
-}
-
 /*
- * Runtime power management -- powering an idle device down while the
- * system runs -- is not implemented (plan, core change 6): devices are
- * always active, so they are never suspended at runtime and resuming
- * succeeds at once.
+ * Runtime power management: powering an idle device down while the
+ * system runs, through its driver's runtime_suspend/runtime_resume
+ * (and its device-tree power domain).  Devices that can (platform
+ * devices, dev->power.rpm_capable) count their users and are resumed
+ * by the first and suspended after the last, at once or after the
+ * autosuspend delay.  Others (PCI devices: a GPU's own power-down is
+ * not wired up) are always active: resuming succeeds at once and they
+ * are never suspended.
  */
-static inline void
-pm_runtime_enable(struct device *dev __unused)
-{
-}
 
-static inline int
-pm_runtime_resume_and_get(struct device *dev __unused)
-{
-	return 0;
-}
+#define	pm_runtime_enable		 linux_pm_runtime_enable
+#define	devm_pm_runtime_enable		 linux_devm_pm_runtime_enable
+#define	pm_runtime_disable		 linux_pm_runtime_disable
+#define	pm_runtime_allow		 linux_pm_runtime_allow
+#define	pm_runtime_forbid		 linux_pm_runtime_forbid
+#define	pm_runtime_get			 linux_pm_runtime_get
+#define	pm_runtime_get_noresume		 linux_pm_runtime_get_noresume
+#define	pm_runtime_get_sync		 linux_pm_runtime_get_sync
+#define	pm_runtime_resume_and_get	 linux_pm_runtime_resume_and_get
+#define	pm_runtime_get_if_active	 linux_pm_runtime_get_if_active
+#define	pm_runtime_get_if_in_use	 linux_pm_runtime_get_if_in_use
+#define	pm_runtime_put			 linux_pm_runtime_put
+#define	pm_runtime_put_sync		 linux_pm_runtime_put_sync
+#define	pm_runtime_put_sync_suspend	 linux_pm_runtime_put_sync_suspend
+#define	pm_runtime_put_autosuspend	 linux_pm_runtime_put_autosuspend
+#define	pm_runtime_put_noidle		 linux_pm_runtime_put_noidle
+#define	pm_runtime_mark_last_busy	 linux_pm_runtime_mark_last_busy
+#define	pm_runtime_set_active		 linux_pm_runtime_set_active
+#define	pm_runtime_set_suspended	 linux_pm_runtime_set_suspended
+#define	pm_runtime_set_autosuspend_delay	 linux_pm_runtime_set_autosuspend_delay
+#define	pm_runtime_use_autosuspend	 linux_pm_runtime_use_autosuspend
+#define	pm_runtime_dont_use_autosuspend	 linux_pm_runtime_dont_use_autosuspend
+#define	pm_runtime_resume		 linux_pm_runtime_resume
+#define	pm_runtime_suspend		 linux_pm_runtime_suspend
+#define	pm_runtime_autosuspend		 linux_pm_runtime_autosuspend
+#define	pm_runtime_suspended		 linux_pm_runtime_suspended
+#define	pm_runtime_status_suspended	 linux_pm_runtime_status_suspended
+#define	pm_runtime_active		 linux_pm_runtime_active
+#define	pm_runtime_autosuspend_expiration	 linux_pm_runtime_autosuspend_expiration
 
-/* The device is active: count a use and say so (1).  */
-static inline int
-pm_runtime_get_if_active(struct device *dev __unused)
-{
-	return 1;
-}
+void	pm_runtime_enable(struct device *);
+int	devm_pm_runtime_enable(struct device *);
+void	pm_runtime_disable(struct device *);
+void	pm_runtime_allow(struct device *);
+void	pm_runtime_forbid(struct device *);
+int	pm_runtime_get(struct device *);
+void	pm_runtime_get_noresume(struct device *);
+int	pm_runtime_get_sync(struct device *);
+int	pm_runtime_resume_and_get(struct device *);
+int	pm_runtime_get_if_active(struct device *);
+int	pm_runtime_get_if_in_use(struct device *);
+int	pm_runtime_put(struct device *);
+int	pm_runtime_put_sync(struct device *);
+int	pm_runtime_put_sync_suspend(struct device *);
+int	pm_runtime_put_autosuspend(struct device *);
+void	pm_runtime_put_noidle(struct device *);
+void	pm_runtime_mark_last_busy(struct device *);
+int	pm_runtime_set_active(struct device *);
+int	pm_runtime_set_suspended(struct device *);
+void	pm_runtime_set_autosuspend_delay(struct device *, int);
+void	pm_runtime_use_autosuspend(struct device *);
+void	pm_runtime_dont_use_autosuspend(struct device *);
+int	pm_runtime_resume(struct device *);
+int	pm_runtime_suspend(struct device *);
+int	pm_runtime_autosuspend(struct device *);
+bool	pm_runtime_suspended(struct device *);
+bool	pm_runtime_status_suspended(struct device *);
+bool	pm_runtime_active(struct device *);
+uint64_t pm_runtime_autosuspend_expiration(struct device *);
 
-static inline int
-pm_runtime_resume(struct device *dev __unused)
-{
-	return 0;
-}
-
-static inline int
-pm_runtime_suspend(struct device *dev __unused)
-{
-	return -EAGAIN;
-}
-
-static inline int
-pm_runtime_autosuspend(struct device *dev __unused)
-{
-	return -EAGAIN;
-}
-
-static inline bool
-pm_runtime_suspended(struct device *dev __unused)
-{
-	return false;
-}
-
-static inline bool
-pm_runtime_status_suspended(struct device *dev __unused)
-{
-	return false;
-}
-
-static inline uint64_t
-pm_runtime_autosuspend_expiration(struct device *dev __unused)
-{
-	return 0;
-}
+void	linux_pm_runtime_fini(struct device *);	/* device released */
 
 #endif  /* _LINUX_PM_RUNTIME_H_ */

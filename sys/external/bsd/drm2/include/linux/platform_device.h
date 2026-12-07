@@ -67,6 +67,7 @@ struct platform_device {
 	struct platform_driver	*pd_driver;	/* bound to */
 	bool			pd_busy;	/* in a probe or remove */
 	bool			pd_gone;	/* being unregistered */
+	bool			pd_rearm;	/* a driver came during a probe */
 	struct platform_driver	*pd_failed;	/* last probe failed (compared only) */
 	bool			pd_attempted;	/* probed since a driver came */
 	bool			pd_deferred;	/* last probe: -EPROBE_DEFER */

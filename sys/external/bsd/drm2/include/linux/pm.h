@@ -42,12 +42,22 @@
  * Defined before the includes: <linux/device.h> embeds it, and some of
  * them lead back there.
  */
+struct linux_rpm;
+
+/* dev_pm_info.runtime_status */
+#define	RPM_ACTIVE	0
+#define	RPM_RESUMING	1
+#define	RPM_SUSPENDED	2
+#define	RPM_SUSPENDING	3
+
 struct dev_pm_info {
 	bool		is_prepared;
 	bool		is_suspended;
 	bool		runtime_auto;
 	int		runtime_status;
-	unsigned int	disable_depth;	/* runtime PM disabled (always, here) */
+	unsigned int	disable_depth;	/* runtime PM disabled */
+	bool		rpm_capable;	/* runtime PM works (platform) */
+	struct linux_rpm *rpm;		/* its state, from first enable */
 };
 
 #include <linux/completion.h>

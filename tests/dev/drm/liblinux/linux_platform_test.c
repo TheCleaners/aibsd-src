@@ -43,6 +43,8 @@
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/platform_device.h>
+#include <linux/pm.h>
+#include <linux/pm_runtime.h>
 #include <linux/static_init_netbsd.h>
 
 #include "drm_linux_tests.h"
@@ -313,5 +315,142 @@ drm_linux_test_platform_handover(void)
 
 	platform_device_unregister(pdev);
 	platform_driver_unregister(&second_driver);
+	return NULL;
+}
+
+/*
+ * Runtime PM of a platform device: the first user resumes it, the last
+ * suspends it (at once, or later from the work item); a PCI-style
+ * device without it is always active.  And what a deferred probe
+ * managed is released before the next try.
+ */
+static int rpm_resumes, rpm_suspends, rpm_probes, rpm_released;
+
+static int
+rpm_resume_cb(struct device *dev)
+{
+	rpm_resumes++;
+	return 0;
+}
+
+static int
+rpm_suspend_cb(struct device *dev)
+{
+	rpm_suspends++;
+	return 0;
+}
+
+static const struct dev_pm_ops rpm_ops = {
+	.runtime_resume = rpm_resume_cb,
+	.runtime_suspend = rpm_suspend_cb,
+};
+
+static void
+rpm_release_action(void *cookie)
+{
+	rpm_released++;
+}
+
+static int
+rpm_probe(struct platform_device *pdev)
+{
+	int error;
+
+	rpm_probes++;
+	error = devm_add_action(&pdev->dev, rpm_release_action, NULL);
+	if (error)
+		return error;
+	if (rpm_probes == 1)
+		return -EPROBE_DEFER;	/* first try: not yet */
+	return devm_pm_runtime_enable(&pdev->dev);
+}
+
+static struct platform_driver rpm_driver = {
+	.probe = rpm_probe,
+	.driver = { .name = "test-rpm", .pm = &rpm_ops },
+};
+
+static struct platform_driver rpm_kick_driver = {
+	.probe = second_probe,
+	.driver = { .name = "test-rpm-kick" },
+};
+
+const char *
+drm_linux_test_platform_runtime_pm(void)
+{
+	struct platform_device *pdev, *kick;
+	struct device plain;
+	int i;
+
+	drm_linux_test_setup();
+	LINUX_STATIC_INIT_RUN();
+	rpm_resumes = rpm_suspends = rpm_probes = rpm_released = 0;
+
+	/* Deferred once: what it managed is released at once.  */
+	CHECK(platform_driver_register(&rpm_driver) == 0);
+	pdev = platform_device_register_data(NULL, "test-rpm",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	CHECK(!IS_ERR(pdev));
+	CHECK(rpm_probes == 1 && rpm_released == 1);
+	CHECK(pdev->dev.driver == NULL);
+
+	/* A bind elsewhere lets it go again; now it binds.  */
+	CHECK(platform_driver_register(&rpm_kick_driver) == 0);
+	kick = platform_device_register_data(NULL, "test-rpm-kick",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	CHECK(!IS_ERR(kick));
+	CHECK(rpm_probes == 2 && pdev->dev.driver != NULL);
+	CHECK(rpm_released == 1);
+
+	/* Suspended until used; resumed once for two users.  */
+	CHECK(pm_runtime_status_suspended(&pdev->dev));
+	CHECK(pm_runtime_get_if_active(&pdev->dev) == 0);
+	CHECK(pm_runtime_resume_and_get(&pdev->dev) == 0);
+	CHECK(pm_runtime_get_sync(&pdev->dev) == 0);
+	CHECK(rpm_resumes == 1 && pm_runtime_active(&pdev->dev));
+	CHECK(pm_runtime_get_if_active(&pdev->dev) == 1);
+	pm_runtime_put_noidle(&pdev->dev);
+
+	/* The last put_sync suspends at once.  */
+	CHECK(pm_runtime_put_sync(&pdev->dev) == 0);
+	CHECK(rpm_suspends == 0);
+	CHECK(pm_runtime_put_sync(&pdev->dev) == 0);
+	CHECK(rpm_suspends == 1 && pm_runtime_status_suspended(&pdev->dev));
+
+	/* An asynchronous put suspends from the work item.  */
+	CHECK(pm_runtime_resume_and_get(&pdev->dev) == 0);
+	CHECK(rpm_resumes == 2);
+	pm_runtime_mark_last_busy(&pdev->dev);
+	CHECK(pm_runtime_put_autosuspend(&pdev->dev) == 0);
+	for (i = 0; i < 100 && rpm_suspends < 2; i++)
+		kpause("rpmtest", false, 1, NULL);
+	CHECK(rpm_suspends == 2);
+
+	/* forbid: resumed and kept so; allow lets it go.  */
+	pm_runtime_forbid(&pdev->dev);
+	CHECK(rpm_resumes == 3);
+	CHECK(pm_runtime_suspend(&pdev->dev) == -EAGAIN);
+	pm_runtime_allow(&pdev->dev);
+	for (i = 0; i < 100 && rpm_suspends < 3; i++)
+		kpause("rpmtest", false, 1, NULL);
+	CHECK(rpm_suspends == 3);
+
+	/* Unbinding disables runtime PM (devm) and releases the rest.  */
+	platform_driver_unregister(&rpm_driver);
+	CHECK(rpm_released == 2);
+	CHECK(pdev->dev.power.disable_depth > 0);
+	CHECK(pm_runtime_resume_and_get(&pdev->dev) == -EACCES);
+
+	/* A device without runtime PM: always active.  */
+	memset(&plain, 0, sizeof(plain));
+	CHECK(pm_runtime_resume_and_get(&plain) == 0);
+	CHECK(pm_runtime_get_if_active(&plain) == 1);
+	CHECK(pm_runtime_suspend(&plain) == -EAGAIN);
+	CHECK(!pm_runtime_status_suspended(&plain));
+	CHECK(pm_runtime_put_sync(&plain) == 0);
+
+	platform_device_unregister(kick);
+	platform_device_unregister(pdev);
+	platform_driver_unregister(&rpm_kick_driver);
 	return NULL;
 }

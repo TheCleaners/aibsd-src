@@ -30,29 +30,63 @@
 #define _LINUX_COMPONENT_H_
 
 /*
- * The component framework binds devices that make up one function (a
- * GPU's display and the HDMI audio driver that uses it) once all have
- * appeared.  Not provided: components are accepted and never bound, so
- * the audio side is not connected (plan, HDMI/DP audio).
+ * The component framework: a device made of several (a display
+ * controller and its outputs, each a device with a driver of its own)
+ * comes up when all of its parts have appeared.  The aggregate's
+ * driver lists the parts it needs (a match); each part's driver adds
+ * itself as a component.  Once every part is present, the aggregate's
+ * bind runs and binds the parts in the match's order
+ * (component_bind_all).  When a part or the aggregate goes, the
+ * aggregate is unbound first.
  */
+
+#include <linux/device_netbsd.h>
+
 struct device;
+struct component_match;
 
 struct component_ops {
 	int	(*bind)(struct device *, struct device *, void *);
 	void	(*unbind)(struct device *, struct device *, void *);
 };
 
-static inline int
-component_add(struct device *dev, const struct component_ops *ops)
-{
-	(void)dev; (void)ops;
-	return 0;
-}
+struct component_master_ops {
+	int	(*bind)(struct device *);
+	void	(*unbind)(struct device *);
+};
+
+#define	component_add			linux_component_add
+#define	component_del			linux_component_del
+#define	component_master_add_with_match	linux_component_master_add_with_match
+#define	component_master_del		linux_component_master_del
+#define	component_match_add_release	linux_component_match_add_release
+#define	component_bind_all		linux_component_bind_all
+#define	component_unbind_all		linux_component_unbind_all
+#define	component_compare_dev		linux_component_compare_dev
+#define	component_compare_of		linux_component_compare_of
+#define	component_release_of		linux_component_release_of
+
+int	component_add(struct device *, const struct component_ops *);
+void	component_del(struct device *, const struct component_ops *);
+int	component_master_add_with_match(struct device *,
+	    const struct component_master_ops *, struct component_match *);
+void	component_master_del(struct device *,
+	    const struct component_master_ops *);
+void	component_match_add_release(struct device *,
+	    struct component_match **, void (*)(struct device *, void *),
+	    int (*)(struct device *, void *), void *);
+int	component_bind_all(struct device *, void *);
+void	component_unbind_all(struct device *, void *);
+
+int	component_compare_dev(struct device *, void *);
+int	component_compare_of(struct device *, void *);
+void	component_release_of(struct device *, void *);
 
 static inline void
-component_del(struct device *dev, const struct component_ops *ops)
+component_match_add(struct device *parent, struct component_match **matchp,
+    int (*compare)(struct device *, void *), void *data)
 {
-	(void)dev; (void)ops;
+	component_match_add_release(parent, matchp, NULL, compare, data);
 }
 
 #endif	/* _LINUX_COMPONENT_H_ */
