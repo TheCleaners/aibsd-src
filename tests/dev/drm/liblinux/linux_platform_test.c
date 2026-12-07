@@ -243,3 +243,75 @@ drm_linux_test_platform_defer_nested(void)
 	platform_driver_unregister(&defer_driver);
 	return NULL;
 }
+
+/*
+ * Two drivers for one device: the first one's failing probe hands the
+ * device to the second; and with the first working, unregistering it
+ * hands the device over too.
+ */
+static int first_probes, second_probes, first_result;
+
+static int
+first_probe(struct platform_device *pdev)
+{
+	first_probes++;
+	return first_result;
+}
+
+static int
+second_probe(struct platform_device *pdev)
+{
+	second_probes++;
+	return 0;
+}
+
+static const struct platform_device_id handover_ids[] = {
+	{ .name = "test-handover" },
+	{ .name = "" }
+};
+
+static struct platform_driver first_driver = {
+	.probe = first_probe,
+	.driver = { .name = "test-first" },
+	.id_table = handover_ids,
+};
+
+static struct platform_driver second_driver = {
+	.probe = second_probe,
+	.driver = { .name = "test-second" },
+	.id_table = handover_ids,
+};
+
+const char *
+drm_linux_test_platform_handover(void)
+{
+	struct platform_device *pdev;
+
+	drm_linux_test_setup();
+	LINUX_STATIC_INIT_RUN();
+	first_probes = second_probes = 0;
+
+	/* A failing probe: the next driver gets the device.  */
+	first_result = -EIO;
+	CHECK(platform_driver_register(&first_driver) == 0);
+	CHECK(platform_driver_register(&second_driver) == 0);
+	pdev = platform_device_register_data(NULL, "test-handover",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	CHECK(!IS_ERR(pdev));
+	CHECK(first_probes == 1 && second_probes == 1);
+	CHECK(pdev->dev.driver == &second_driver.driver);
+	platform_device_unregister(pdev);
+
+	/* Unregistering the bound driver: the other one takes over.  */
+	first_result = 0;
+	pdev = platform_device_register_data(NULL, "test-handover",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	CHECK(!IS_ERR(pdev));
+	CHECK(first_probes == 2 && pdev->dev.driver == &first_driver.driver);
+	platform_driver_unregister(&first_driver);
+	CHECK(second_probes == 2 && pdev->dev.driver == &second_driver.driver);
+
+	platform_device_unregister(pdev);
+	platform_driver_unregister(&second_driver);
+	return NULL;
+}

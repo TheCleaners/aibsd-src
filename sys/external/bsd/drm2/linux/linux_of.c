@@ -362,6 +362,13 @@ of_parse_phandle_with_args(const struct device_node *np, const char *name,
 		return -ENOENT;
 	n = len / sizeof(*v);
 	for (i = 0, cur = 0; i < n; cur++) {
+		/* A zero phandle is an empty slot of one cell.  */
+		if (v[i] == 0) {
+			if (cur == index)
+				return -ENOENT;
+			i++;
+			continue;
+		}
 		target = fdtbus_get_phandle_from_native(be32toh(v[i]));
 		if (target <= 0)
 			return -EINVAL;
@@ -553,7 +560,25 @@ struct of_pdev_entry {
 
 static LIST_HEAD(, of_pdev_entry) of_pdevs = LIST_HEAD_INITIALIZER(of_pdevs);
 
-/* The platform device made for phandle, or NULL.  */
+/* The entry for phandle, or NULL; of_lock held.  */
+static struct of_pdev_entry *
+of_pdev_lookup(int phandle)
+{
+	struct of_pdev_entry *e;
+
+	KASSERT(mutex_owned(&of_lock));
+	LIST_FOREACH(e, &of_pdevs, ope_list) {
+		if (e->ope_phandle == phandle)
+			return e;
+	}
+	return NULL;
+}
+
+/*
+ * The platform device made for phandle, or NULL.  The list holds a
+ * reference until linux_of_platform_device_destroy; this returns none
+ * of its own.
+ */
 struct platform_device *
 linux_of_find_device_by_phandle(int phandle)
 {
@@ -562,37 +587,50 @@ linux_of_find_device_by_phandle(int phandle)
 
 	RUN_ONCE(&of_once, of_init);
 	mutex_enter(&of_lock);
-	LIST_FOREACH(e, &of_pdevs, ope_list) {
-		if (e->ope_phandle == phandle) {
-			pdev = e->ope_pdev;
-			break;
-		}
+	if ((e = of_pdev_lookup(phandle)) != NULL)
+		pdev = e->ope_pdev;
+	mutex_exit(&of_lock);
+	return pdev;
+}
+
+/* The platform device for np, referenced, as Linux's; NULL if none.  */
+struct platform_device *
+of_find_device_by_node(struct device_node *np)
+{
+	struct of_pdev_entry *e;
+	struct platform_device *pdev = NULL;
+
+	if (np == NULL)
+		return NULL;
+	RUN_ONCE(&of_once, of_init);
+	mutex_enter(&of_lock);
+	if ((e = of_pdev_lookup(np->phandle)) != NULL) {
+		pdev = e->ope_pdev;
+		get_device(&pdev->dev);
 	}
 	mutex_exit(&of_lock);
 	return pdev;
 }
 
-struct platform_device *
-of_find_device_by_node(struct device_node *np)
+/* Give back the interrupt numbers among n resources.  */
+static void
+of_free_irqs(const struct resource *res, unsigned n)
 {
-	struct platform_device *pdev;
+	unsigned i;
 
-	if (np == NULL)
-		return NULL;
-	pdev = linux_of_find_device_by_phandle(np->phandle);
-	if (pdev != NULL)
-		get_device(&pdev->dev);
-	return pdev;
+	for (i = 0; i < n; i++) {
+		if (res[i].flags == IORESOURCE_IRQ)
+			linux_irq_free(res[i].start, 1);
+	}
 }
 
 static int
 of_count_regs(int phandle)
 {
-	bus_addr_t addr;
-	bus_size_t size;
+	uint64_t addr, size;
 	int n;
 
-	for (n = 0; fdtbus_get_reg(phandle, n, &addr, &size) == 0; n++)
+	for (n = 0; fdtbus_get_reg64(phandle, n, &addr, &size) == 0; n++)
 		continue;
 	return n;
 }
@@ -618,7 +656,7 @@ linux_of_platform_device_create(int phandle, struct device *parent,
 {
 	struct device_node *np;
 	struct platform_device *pdev;
-	struct of_pdev_entry *e;
+	struct of_pdev_entry *e, *other;
 	struct resource *res;
 	int nreg, nintr, i, irq, error;
 
@@ -633,10 +671,9 @@ linux_of_platform_device_create(int phandle, struct device *parent,
 	if (res == NULL)
 		return ERR_PTR(-ENOMEM);
 	for (i = 0; i < nreg; i++) {
-		bus_addr_t addr;
-		bus_size_t size;
+		uint64_t addr, size;
 
-		(void)fdtbus_get_reg(phandle, i, &addr, &size);
+		(void)fdtbus_get_reg64(phandle, i, &addr, &size);
 		res[i].start = addr;
 		res[i].end = addr + size - 1;
 		res[i].flags = IORESOURCE_MEM;
@@ -666,14 +703,30 @@ linux_of_platform_device_create(int phandle, struct device *parent,
 		platform_device_put(pdev);
 		goto fail;
 	}
-	kfree(res);
-	res = NULL;
-	(void)linux_dma_init(&pdev->dev, dmat, dmat);
+	if ((error = linux_dma_init(&pdev->dev, dmat, dmat)) != 0) {
+		platform_device_put(pdev);
+		goto fail;
+	}
 
+	/*
+	 * Listed (holding the device's first reference) before it is
+	 * added, so that the probe it gets finds it; unless another
+	 * thread made one for the node meanwhile, which wins.
+	 */
 	e = kmem_zalloc(sizeof(*e), KM_SLEEP);
 	e->ope_phandle = phandle;
 	e->ope_pdev = pdev;
 	mutex_enter(&of_lock);
+	if ((other = of_pdev_lookup(phandle)) != NULL) {
+		struct platform_device *opdev = other->ope_pdev;
+
+		mutex_exit(&of_lock);
+		kmem_free(e, sizeof(*e));
+		platform_device_put(pdev);
+		of_free_irqs(res, nreg + nintr);
+		kfree(res);
+		return opdev;
+	}
 	LIST_INSERT_HEAD(&of_pdevs, e, ope_list);
 	mutex_exit(&of_lock);
 
@@ -683,16 +736,49 @@ linux_of_platform_device_create(int phandle, struct device *parent,
 		mutex_exit(&of_lock);
 		kmem_free(e, sizeof(*e));
 		platform_device_put(pdev);
-		return ERR_PTR(error);
-	}
-	return pdev;
-
-fail:	for (i = 0; i < nintr; i++) {
-		if (res != NULL && res[nreg + i].flags == IORESOURCE_IRQ)
-			linux_irq_free(res[nreg + i].start, 1);
+		goto fail;
 	}
 	kfree(res);
+	return pdev;
+
+fail:	if (res != NULL) {
+		of_free_irqs(res, nreg + nintr);
+		kfree(res);
+	}
 	return ERR_PTR(error);
+}
+
+/*
+ * Undo linux_of_platform_device_create: unbind and unregister the
+ * device, drop the list's reference and give back its interrupts.
+ */
+void
+linux_of_platform_device_destroy(struct platform_device *pdev)
+{
+	struct of_pdev_entry *e;
+	struct resource *res;
+	unsigned n;
+
+	mutex_enter(&of_lock);
+	LIST_FOREACH(e, &of_pdevs, ope_list) {
+		if (e->ope_pdev == pdev)
+			break;
+	}
+	if (e != NULL)
+		LIST_REMOVE(e, ope_list);
+	mutex_exit(&of_lock);
+	if (e == NULL)
+		return;
+	kmem_free(e, sizeof(*e));
+
+	/* The resources go with the device's last reference.  */
+	n = pdev->num_resources;
+	res = kmemdup(pdev->resource, n * sizeof(*res), GFP_KERNEL);
+	platform_device_unregister(pdev);	/* unbinds: no handlers left */
+	if (res != NULL) {
+		of_free_irqs(res, n);
+		kfree(res);
+	}
 }
 
 /*

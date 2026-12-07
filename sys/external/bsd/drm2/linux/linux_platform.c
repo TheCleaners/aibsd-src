@@ -39,6 +39,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/atomic.h>
+#include <sys/condvar.h>
 #include <sys/systm.h>
 
 #include <linux/device.h>
@@ -51,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/static_init_netbsd.h>
 #include <linux/string.h>
 
 const struct bus_type platform_bus_type = {
@@ -58,6 +60,12 @@ const struct bus_type platform_bus_type = {
 };
 
 static DEFINE_MUTEX(platform_lock);
+
+/* Signalled when a device's probe or remove finishes (pd_busy).  */
+static void platform_cv_init(kcondvar_t *cv) { cv_init(cv, "lxplatfm"); }
+static void platform_cv_fini(kcondvar_t *cv) { cv_destroy(cv); }
+static kcondvar_t platform_cv
+    __LINUX_STATIC_INIT(platform_cv, platform_cv_init, platform_cv_fini);
 static LIST_HEAD(platform_devices);
 static LIST_HEAD(platform_drivers);
 static volatile unsigned platform_auto_id;
@@ -76,9 +84,10 @@ platform_match(struct platform_driver *drv, struct platform_device *pdev,
 
 	*idp = NULL;
 #ifdef CONFIG_OF
-	if (pdev->dev.of_node != NULL && drv->driver.of_match_table != NULL)
-		return of_match_node(drv->driver.of_match_table,
-		    pdev->dev.of_node) != NULL;
+	if (pdev->dev.of_node != NULL && drv->driver.of_match_table != NULL &&
+	    of_match_node(drv->driver.of_match_table,
+		pdev->dev.of_node) != NULL)
+		return true;
 #endif
 	if (drv->id_table != NULL) {
 		for (id = drv->id_table; id->name[0] != '\0'; id++) {
@@ -100,11 +109,41 @@ platform_match(struct platform_driver *drv, struct platform_device *pdev,
 static bool
 platform_wants_probe(struct platform_device *pdev)
 {
-	if (pdev->pd_driver != NULL || pdev->pd_probing)
+	if (pdev->pd_driver != NULL || pdev->pd_busy || pdev->pd_gone)
 		return false;
 	if (!pdev->pd_attempted)
 		return true;
 	return pdev->pd_deferred && pdev->pd_tried_gen != platform_gen;
+}
+
+/*
+ * The next driver to try on pdev: the first that matches it, after the
+ * one whose probe last failed on it (if that is still registered).
+ */
+static struct platform_driver *
+platform_next_driver(struct platform_device *pdev,
+    const struct platform_device_id **idp)
+{
+	struct platform_driver *drv;
+	bool skip = false;
+
+	if (pdev->pd_failed != NULL) {
+		list_for_each_entry(drv, &platform_drivers, pdrv_list) {
+			if (drv == pdev->pd_failed) {
+				skip = true;
+				break;
+			}
+		}
+	}
+	list_for_each_entry(drv, &platform_drivers, pdrv_list) {
+		if (skip) {
+			skip = drv != pdev->pd_failed;
+			continue;
+		}
+		if (platform_match(drv, pdev, idp))
+			return drv;
+	}
+	return NULL;
 }
 
 /*
@@ -126,33 +165,40 @@ platform_bind_all(void)
 		list_for_each_entry(pdev, &platform_devices, pd_list) {
 			if (!platform_wants_probe(pdev))
 				continue;
-			list_for_each_entry(drv, &platform_drivers, pdrv_list) {
-				if (platform_match(drv, pdev, &id))
-					break;
-			}
-			if (&drv->pdrv_list != &platform_drivers)
+			if ((drv = platform_next_driver(pdev, &id)) != NULL)
 				break;
-			drv = NULL;
 			pdev->pd_attempted = true;	/* no driver yet */
 			pdev->pd_deferred = false;
+			pdev->pd_failed = NULL;
 		}
 		if (drv == NULL) {
 			mutex_unlock(&platform_lock);
 			return;
 		}
-		pdev->pd_probing = true;
+		/*
+		 * Busy until the probe returns: unregistering the device
+		 * or its driver waits for that.  The generation is read
+		 * now, so that a bind during the probe makes a deferral
+		 * worth another try.
+		 */
+		pdev->pd_busy = true;
+		pdev->pd_tried_gen = platform_gen;
 		pdev->id_entry = id;
 		pdev->dev.driver = &drv->driver;
 		get_device(&pdev->dev);
 		mutex_unlock(&platform_lock);
 
 		error = drv->probe != NULL ? (*drv->probe)(pdev) : 0;
+		if (error && error != -ENODEV && error != -ENXIO &&
+		    error != -EPROBE_DEFER)
+			printf("%s: probe by %s failed: %d\n",
+			    dev_name(&pdev->dev), drv->driver.name, error);
 
 		mutex_lock(&platform_lock);
-		pdev->pd_probing = false;
-		pdev->pd_attempted = true;
 		pdev->pd_deferred = error == -EPROBE_DEFER;
-		pdev->pd_tried_gen = platform_gen;
+		/* A failure passes the device on to the next driver.  */
+		pdev->pd_attempted = error == 0 || pdev->pd_deferred;
+		pdev->pd_failed = error == 0 || pdev->pd_deferred ? NULL : drv;
 		if (error == 0) {
 			pdev->pd_driver = drv;
 			platform_gen++;		/* deferred ones may go now */
@@ -160,30 +206,38 @@ platform_bind_all(void)
 			pdev->dev.driver = NULL;
 			pdev->id_entry = NULL;
 		}
+		pdev->pd_busy = false;
+		cv_broadcast(&platform_cv);
 		mutex_unlock(&platform_lock);
-		if (error && error != -ENODEV && error != -ENXIO &&
-		    error != -EPROBE_DEFER)
-			printf("%s: probe by %s failed: %d\n",
-			    dev_name(&pdev->dev), drv->driver.name, error);
 		put_device(&pdev->dev);
 	}
 }
 
+/*
+ * Unbind pdev (if bound) once no probe or remove of it runs; called
+ * and returns with platform_lock held.  pd_driver stays set while the
+ * driver's remove runs, so that unregistering that driver waits.
+ */
 static void
-platform_unbind(struct platform_device *pdev)
+platform_unbind_locked(struct platform_device *pdev)
 {
 	struct platform_driver *drv;
 
-	mutex_lock(&platform_lock);
-	drv = pdev->pd_driver;
-	pdev->pd_driver = NULL;
-	mutex_unlock(&platform_lock);
-	if (drv == NULL)
+	while (pdev->pd_busy)
+		cv_wait(&platform_cv, &platform_lock.mtx_lock);
+	if ((drv = pdev->pd_driver) == NULL)
 		return;
+	pdev->pd_busy = true;
+	mutex_unlock(&platform_lock);
 	if (drv->remove != NULL)
 		(*drv->remove)(pdev);
+	mutex_lock(&platform_lock);
+	pdev->pd_driver = NULL;
 	pdev->dev.driver = NULL;
 	pdev->id_entry = NULL;
+	pdev->pd_attempted = false;	/* another driver may take it */
+	pdev->pd_busy = false;
+	cv_broadcast(&platform_cv);
 }
 
 static void
@@ -318,8 +372,9 @@ platform_device_unregister(struct platform_device *pdev)
 
 	if (IS_ERR_OR_NULL(pdev))
 		return;
-	platform_unbind(pdev);
 	mutex_lock(&platform_lock);
+	pdev->pd_gone = true;		/* no new probes */
+	platform_unbind_locked(pdev);
 	list_del_init(&pdev->pd_list);
 	mutex_unlock(&platform_lock);
 	device_unregister(&pdev->dev);
@@ -351,22 +406,27 @@ platform_driver_unregister(struct platform_driver *drv)
 {
 	struct platform_device *pdev;
 
+	/*
+	 * Off the list first, so no new probe picks it; then wait for
+	 * its probes and removes in progress and unbind its devices.
+	 */
+	mutex_lock(&platform_lock);
+	list_del(&drv->pdrv_list);
 	for (;;) {
-		mutex_lock(&platform_lock);
 		list_for_each_entry(pdev, &platform_devices, pd_list) {
-			if (pdev->pd_driver == drv)
+			if (pdev->dev.driver == &drv->driver)
 				break;
 		}
-		if (&pdev->pd_list == &platform_devices) {
-			list_del(&drv->pdrv_list);
-			mutex_unlock(&platform_lock);
-			return;
-		}
+		if (&pdev->pd_list == &platform_devices)
+			break;
 		get_device(&pdev->dev);
+		platform_unbind_locked(pdev);
 		mutex_unlock(&platform_lock);
-		platform_unbind(pdev);
 		put_device(&pdev->dev);
+		mutex_lock(&platform_lock);
 	}
+	mutex_unlock(&platform_lock);
+	platform_bind_all();	/* other drivers may take what it left */
 }
 
 int

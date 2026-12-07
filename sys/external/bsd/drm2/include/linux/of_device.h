@@ -63,6 +63,7 @@ struct platform_device;
 struct platform_device *linux_of_find_device_by_phandle(int);
 struct platform_device *linux_of_platform_device_create(int, struct device *,
 	    bus_dma_tag_t);
+void	linux_of_platform_device_destroy(struct platform_device *);
 int	linux_of_platform_create_matching(const struct of_device_id * const *,
 	    unsigned, struct device *, bus_dma_tag_t);
 

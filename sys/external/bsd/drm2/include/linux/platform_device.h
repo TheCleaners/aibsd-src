@@ -65,7 +65,9 @@ struct platform_device {
 	/* NetBSD */
 	struct list_head	pd_list;
 	struct platform_driver	*pd_driver;	/* bound to */
-	bool			pd_probing;	/* in its driver's probe */
+	bool			pd_busy;	/* in a probe or remove */
+	bool			pd_gone;	/* being unregistered */
+	struct platform_driver	*pd_failed;	/* last probe failed (compared only) */
 	bool			pd_attempted;	/* probed since a driver came */
 	bool			pd_deferred;	/* last probe: -EPROBE_DEFER */
 	unsigned		pd_tried_gen;	/* platform_gen of that probe */
