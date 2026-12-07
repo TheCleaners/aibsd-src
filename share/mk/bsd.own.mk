@@ -1828,9 +1828,10 @@ MKLIBCXX:=	yes
 # <arch>) and LLVM is built, its llvmpipe being on libLLVM.so; Mesa
 # 21.3 elsewhere.  The X server's GLX and DRI modules compile against
 # the headers of the Mesa that is built (mesa-which.mk, MESA_INCSRC).
-# The 32-bit compat libraries (MKCOMPATX11) are i386's, on the compat
-# build's own libLLVM.so (external/apache2/llvm/target, its MLIBDIR
-# branch).
+# amd64's 32-bit compat libraries (MKCOMPATX11) are i386's, on the
+# compat build's own libLLVM.so (external/apache2/llvm/target, its
+# MLIBDIR branch).  aarch64's (earmv7hf) are not generated yet: its
+# compat build still makes Mesa 21.3.
 .if (${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386" || \
      ${MACHINE_ARCH} == "aarch64") && ${MKLLVMRT:Uno} != "no"
 HAVE_MESA_VER?=	26
