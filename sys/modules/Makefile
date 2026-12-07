@@ -374,6 +374,7 @@ SUBDIR+=	virtiogpu	# GPL only (virtgpu_vram.c)
 SUBDIR+=	vkms		# GPL only
 .if ${MACHINE_CPU} == "aarch64"
 SUBDIR+=	vc4drm		# GPL only; Raspberry Pi display
+SUBDIR+=	v3ddrm		# GPL only; Raspberry Pi 4/5 3D
 .endif
 .endif
 SUBDIR+=	drmkms

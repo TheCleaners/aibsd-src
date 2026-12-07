@@ -136,6 +136,18 @@ struct dev_pm_ops {
 #define	RUNTIME_PM_OPS(suspend_fn, resume_fn, idle_fn)			      \
 	SET_RUNTIME_PM_OPS(suspend_fn, resume_fn, idle_fn)
 
+/*
+ * A device whose system sleep is its runtime suspend: name, with the
+ * runtime callbacks, and pm_runtime_force_* (<linux/pm_runtime.h>)
+ * for sleep.
+ */
+#define	DEFINE_RUNTIME_DEV_PM_OPS(name, suspend_fn, resume_fn, idle_fn)	      \
+	const struct dev_pm_ops name = {				      \
+		SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend,	      \
+		    pm_runtime_force_resume),				      \
+		SET_RUNTIME_PM_OPS(suspend_fn, resume_fn, idle_fn)	      \
+	}
+
 /* CONFIG_PM and CONFIG_PM_SLEEP are on.  */
 #define	pm_ptr(p)		(p)
 #define	pm_sleep_ptr(p)		(p)

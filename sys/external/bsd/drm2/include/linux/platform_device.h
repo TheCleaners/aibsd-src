@@ -40,6 +40,7 @@
 #include <sys/types.h>
 
 #include <linux/device.h>
+#include <linux/interrupt.h>	/* platform_get_irq users request it */
 #include <linux/ioport.h>
 #include <linux/list.h>
 #include <linux/types.h>

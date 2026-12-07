@@ -75,6 +75,7 @@ struct linux_rpm {
 	bool			active;
 	bool			dying;		/* no more idle work */
 	bool			autosuspend;
+	bool			forced;		/* by pm_runtime_force_suspend */
 	int			delay_ms;	/* autosuspend delay */
 	unsigned long		last_busy;	/* jiffies */
 	struct delayed_work	idle_work;	/* suspends when idle */
@@ -256,6 +257,61 @@ pm_runtime_disable(struct device *dev)
 	mutex_enter(&rpm->lock);
 	dev->power.disable_depth++;
 	mutex_exit(&rpm->lock);
+}
+
+/*
+ * System sleep for a device whose sleep is its runtime suspend
+ * (DEFINE_RUNTIME_DEV_PM_OPS): suspend it now, runtime PM disabled,
+ * whoever uses it; pm_runtime_force_resume brings it back as it was.
+ */
+int
+pm_runtime_force_suspend(struct device *dev)
+{
+	struct linux_rpm *rpm = rpm_of(dev);
+	int error;
+
+	if (rpm == NULL)
+		return 0;
+	pm_runtime_disable(dev);
+	mutex_enter(&rpm->lock);
+	if (rpm->active) {
+		if ((error = rpm_callback(dev, false)) != 0) {
+			mutex_exit(&rpm->lock);
+			pm_runtime_enable(dev);
+			return error;
+		}
+		rpm_domain(dev, false);
+		rpm->active = false;
+		dev->power.runtime_status = RPM_SUSPENDED;
+		rpm->forced = true;
+	}
+	mutex_exit(&rpm->lock);
+	return 0;
+}
+
+int
+pm_runtime_force_resume(struct device *dev)
+{
+	struct linux_rpm *rpm = rpm_of(dev);
+	int error = 0;
+
+	if (rpm == NULL)
+		return 0;
+	mutex_enter(&rpm->lock);
+	if (rpm->forced) {
+		rpm_domain(dev, true);
+		if ((error = rpm_callback(dev, true)) != 0) {
+			rpm_domain(dev, false);
+		} else {
+			rpm->active = true;
+			dev->power.runtime_status = RPM_ACTIVE;
+			rpm->last_busy = jiffies;
+		}
+		rpm->forced = false;
+	}
+	mutex_exit(&rpm->lock);
+	pm_runtime_enable(dev);
+	return error;
 }
 
 static void

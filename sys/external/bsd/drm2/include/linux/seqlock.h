@@ -117,6 +117,11 @@ read_seqcount_retry(const struct seqcount *seqcount, unsigned gen)
 	return __read_seqcount_retry(seqcount, gen);
 }
 
+/* Without lockdep the raw forms are the plain ones.  */
+#define	raw_write_seqcount_begin	write_seqcount_begin
+#define	raw_write_seqcount_end		write_seqcount_end
+#define	raw_read_seqcount_begin		read_seqcount_begin
+
 static inline unsigned
 raw_read_seqcount(const struct seqcount *seqcount)
 {

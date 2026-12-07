@@ -88,6 +88,8 @@
 ./@MODULEDIR@/radeon/radeon.kmod		modules-base-kernel	kmod,drm_radeon
 ./@MODULEDIR@/sljit				modules-base-kernel	kmod,sljit
 ./@MODULEDIR@/sljit/sljit.kmod			modules-base-kernel	kmod,sljit
+./@MODULEDIR@/v3ddrm				modules-base-kernel	kmod,drm_gpl
+./@MODULEDIR@/v3ddrm/v3ddrm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/vc4drm				modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/vc4drm/vc4drm.kmod		modules-base-kernel	kmod,drm_gpl
 ./@MODULEDIR@/vgem				modules-base-kernel	kmod,drm

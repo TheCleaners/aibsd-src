@@ -28,7 +28,7 @@ _COMPONENT_DEFAULT.MKDRM_AMDGPU=	yes
 _COMPONENT_NEEDS.MKDRM_AMDGPU=	MKDRM
 _COMPONENT_FOLLOW.MKDRM_AMDGPU=	MKAMDGPUFIRMWARE
 
-_COMPONENT_DESC.MKDRM_GPL=	GPL-only DRM code: the ast, bochs, virtio-gpu, vkms and (Raspberry Pi) vc4 drivers, and GPL-only parts of the others
+_COMPONENT_DESC.MKDRM_GPL=	GPL-only DRM code: the ast, bochs, virtio-gpu, vkms and (Raspberry Pi) vc4 and v3d drivers, and GPL-only parts of the others
 _COMPONENT_DEFAULT.MKDRM_GPL=	yes
 _COMPONENT_NEEDS.MKDRM_GPL=	MKDRM
 

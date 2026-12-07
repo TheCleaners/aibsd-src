@@ -81,8 +81,12 @@ struct device;
 #define	pm_runtime_status_suspended	 linux_pm_runtime_status_suspended
 #define	pm_runtime_active		 linux_pm_runtime_active
 #define	pm_runtime_autosuspend_expiration	 linux_pm_runtime_autosuspend_expiration
+#define	pm_runtime_force_suspend	 linux_pm_runtime_force_suspend
+#define	pm_runtime_force_resume		 linux_pm_runtime_force_resume
 
 void	pm_runtime_enable(struct device *);
+int	pm_runtime_force_suspend(struct device *);
+int	pm_runtime_force_resume(struct device *);
 int	devm_pm_runtime_enable(struct device *);
 void	pm_runtime_disable(struct device *);
 void	pm_runtime_allow(struct device *);

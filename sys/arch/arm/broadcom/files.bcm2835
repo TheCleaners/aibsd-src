@@ -165,3 +165,6 @@ defflag opt_bcm283x.h			SOC_BCM2837: SOC_BCM2836
 
 # VideoCore display (vc4 DRM driver)
 include "external/bsd/drm2/vc4/files.vc4drm"
+
+# VideoCore 3D core of BCM2711/BCM2712 (v3d DRM driver)
+include "external/bsd/drm2/v3d/files.v3ddrm"

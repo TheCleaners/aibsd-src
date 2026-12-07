@@ -1,0 +1,36 @@
+#	$NetBSD$
+
+# v3ddrm: Linux's v3d driver (dist/drm/v3d, GPL only), the 3D core of
+# the BCM2711 and BCM2712 (Raspberry Pi 4, 400, 5).  It attaches to the
+# core's device-tree node and makes a Linux platform device of it
+# (v3d_netbsd.c).
+
+device	v3ddrm: drmkms, drmkms_sched
+attach	v3ddrm at fdt
+makeoptions	v3ddrm	"CPPFLAGS.v3ddrm"+="${DRMKMS_CPPFLAGS}"
+makeoptions	v3ddrm	"COPTS.v3ddrm"+="${DRMKMS_COPTS}"
+makeoptions	v3ddrm	"CPPFLAGS.v3ddrm"+="-DKBUILD_MODNAME_ID=v3ddrm"
+
+file	external/bsd/drm2/v3d/v3d_netbsd.c		v3ddrm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/v3d/v3d_bo.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_bo.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_drv.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_fence.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_fence.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_gem.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_gem.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_irq.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_irq.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_mmu.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_mmu.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_perfmon.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_perfmon.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_power.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_power.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_sched.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_sched.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_submit.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_submit.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/v3d/v3d_sysfs.c		v3ddrm & !drm_no_gpl	# GPL only
+makeoptions	v3ddrm	"CWARNFLAGS.v3d_sysfs.c"+="${DRM_LINUX_CWARNFLAGS}"
