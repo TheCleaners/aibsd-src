@@ -68,7 +68,17 @@ struct linux_irq {
 	irq_handler_t		li_handler;
 	void			*li_dev_id;
 	const char		*li_name;
-	volatile bool		li_disabled;
+	/*
+	 * Handler off: disable_irq nests (li_depth); the oneshot mask of
+	 * a soft interrupt is apart from it, so the thread's unmask does
+	 * not undo a disable_irq.  A device-tree line is also masked at
+	 * its controller while disabled, if the controller can: a level
+	 * the device still asserts would otherwise fire on and on.
+	 */
+	volatile bool		li_disabled;	/* li_depth > 0 */
+	volatile unsigned	li_depth;
+	volatile bool		li_soft_masked;	/* soft oneshot mask */
+	bool			li_line_maskable; /* device-tree, maskable */
 	bool			li_soft;	/* IRQ domain: no handle */
 	int			li_fdt_phandle;	/* device-tree interrupt, or 0 */
 	u_int			li_fdt_index;	/* its index in "interrupts" */
@@ -188,6 +198,7 @@ linux_irq_lookup(unsigned int irq)
 
 static bool linux_irq_mask(struct linux_irq *);
 static void linux_irq_unmask(struct linux_irq *);
+static void linux_irq_line_mask(struct linux_irq *, bool);
 
 /* Hand the interrupt to its thread, masking it first if oneshot.  */
 static void
@@ -206,7 +217,7 @@ linux_irq_intr(void *arg)
 	struct linux_irq *li = arg;
 	irqreturn_t ret;
 
-	if (li->li_disabled)
+	if (li->li_disabled || li->li_soft_masked)
 		return 0;
 	ret = (*li->li_handler)((int)(li - linux_irqs), li->li_dev_id);
 	if (ret == IRQ_WAKE_THREAD && li->li_wq != NULL)
@@ -246,7 +257,7 @@ static bool
 linux_irq_mask(struct linux_irq *li)
 {
 	if (li->li_soft) {
-		li->li_disabled = true;
+		li->li_soft_masked = true;
 		return true;
 	}
 #ifdef CONFIG_OF
@@ -264,7 +275,7 @@ static void
 linux_irq_unmask(struct linux_irq *li)
 {
 	if (li->li_soft)
-		li->li_disabled = false;
+		li->li_soft_masked = false;
 #ifdef CONFIG_OF
 	else if (li->li_fdt_phandle != 0)
 		fdtbus_intr_unmask(li->li_fdt_phandle, li->li_cookie);
@@ -334,7 +345,10 @@ request_threaded_irq(unsigned int irq, irq_handler_t handler,
 	li->li_handler = handler;
 	li->li_dev_id = dev_id;
 	li->li_name = name;
-	li->li_disabled = (flags & IRQF_NO_AUTOEN) != 0;
+	li->li_depth = (flags & IRQF_NO_AUTOEN) != 0;
+	li->li_disabled = li->li_depth > 0;
+	li->li_soft_masked = false;
+	li->li_line_maskable = false;
 	li->li_thread_fn = thread_fn;
 	li->li_wq = wq;
 	li->li_thread_pending = 0;
@@ -354,12 +368,16 @@ request_threaded_irq(unsigned int irq, irq_handler_t handler,
 			error = -EINVAL;
 			goto fail1;
 		}
-		if (li->li_oneshot &&
-		    !fdtbus_intr_maskable(li->li_fdt_phandle, cookie)) {
+		li->li_line_maskable = fdtbus_intr_maskable(li->li_fdt_phandle,
+		    cookie);
+		if (li->li_oneshot && !li->li_line_maskable) {
 			fdtbus_intr_disestablish(li->li_fdt_phandle, cookie);
 			error = -EOPNOTSUPP;
 			goto fail1;
 		}
+		/* Started disabled (IRQF_NO_AUTOEN): masked as well.  */
+		if (li->li_disabled && li->li_line_maskable)
+			fdtbus_intr_mask(li->li_fdt_phandle, cookie);
 #endif
 	} else {
 		pci_intr_setattr(li->li_pc, &ih, PCI_INTR_MPSAFE, true);
@@ -420,6 +438,10 @@ free_irq(unsigned int irq, void *dev_id)
 		workqueue_wait(wq, &li->li_work);
 	}
 
+	/* A line still disabled by the driver is masked: unmask it.  */
+	if (li->li_depth > 0)
+		linux_irq_line_mask(li, false);
+
 	/* Waits for a running handler to return.  */
 	if (li->li_soft)
 		synchronize_irq(irq);
@@ -436,6 +458,9 @@ free_irq(unsigned int irq, void *dev_id)
 	li->li_dev_id = NULL;
 	li->li_thread_fn = NULL;
 	li->li_wq = NULL;
+	li->li_depth = 0;
+	li->li_soft_masked = false;
+	li->li_line_maskable = false;
 	mutex_exit(&linux_irq_lock);
 
 	if (wq != NULL)
@@ -501,13 +526,36 @@ synchronize_irq(unsigned int irq __unused)
 	xc_barrier(XC_HIGHPRI_IPL(IPL_VM));
 }
 
+/*
+ * The device-tree line of li at its controller, if it can (counted,
+ * so apart from the oneshot mask); not before the cookie is stored.
+ */
+static void
+linux_irq_line_mask(struct linux_irq *li, bool mask)
+{
+#ifdef CONFIG_OF
+	void *cookie = atomic_load_consume(&li->li_cookie);
+
+	if (!li->li_line_maskable || cookie == NULL)
+		return;
+	if (mask)
+		fdtbus_intr_mask(li->li_fdt_phandle, cookie);
+	else
+		fdtbus_intr_unmask(li->li_fdt_phandle, cookie);
+#endif
+}
+
 void
 disable_irq_nosync(unsigned int irq)
 {
 	struct linux_irq *li = linux_irq_lookup(irq);
 
-	if (li != NULL)
+	if (li == NULL)
+		return;
+	if (atomic_inc_uint_nv(&li->li_depth) == 1) {
 		li->li_disabled = true;
+		linux_irq_line_mask(li, true);
+	}
 }
 
 /* The handler will not be called again, nor is it running.  */
@@ -529,8 +577,13 @@ enable_irq(unsigned int irq)
 {
 	struct linux_irq *li = linux_irq_lookup(irq);
 
-	if (li != NULL)
+	if (li == NULL)
+		return;
+	KASSERTMSG(li->li_depth > 0, "unbalanced enable_irq(%u)", irq);
+	if (atomic_dec_uint_nv(&li->li_depth) == 0) {
+		linux_irq_line_mask(li, false);
 		li->li_disabled = false;
+	}
 }
 
 /*
@@ -619,7 +672,7 @@ generic_handle_domain_irq(struct irq_domain *d, irq_hw_number_t hwirq)
 
 	if (irq == 0 || (li = linux_irq_lookup(irq)) == NULL)
 		return -EINVAL;
-	if (li->li_handler != NULL && !li->li_disabled)
-		(void)(*li->li_handler)(irq, li->li_dev_id);
+	if (li->li_handler != NULL)
+		(void)linux_irq_intr(li);	/* and wakes its thread */
 	return 0;
 }
