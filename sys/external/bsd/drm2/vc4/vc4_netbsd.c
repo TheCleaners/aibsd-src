@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
+#include <linux/slab.h>
 #include <linux/static_init_netbsd.h>
 
 #include <drm/drm_netbsd.h>
@@ -88,7 +89,7 @@ struct vc4drm_softc {
 	device_t		sc_dev;
 	int			sc_phandle;
 	bus_dma_tag_t		sc_dmat;
-	struct device		sc_ldev;	/* the Linux devices' parent */
+	struct device		*sc_ldev;	/* the Linux devices' parent */
 	struct platform_device	**sc_pdevs;	/* parts, then the gpu */
 	unsigned		sc_npdevs;
 	unsigned		sc_maxpdevs;
@@ -121,10 +122,15 @@ vc4drm_match(device_t parent, cfdata_t cf, void *aux)
 	return of_compatible_match(faa->faa_phandle, vc4drm_compat);
 }
 
-/* The parent's Linux device lives in the softc: nothing to free.  */
+/*
+ * The parent's Linux device outlives the softc while its children are
+ * referenced (an open DRM device holds the gpu device): its own memory.
+ */
 static void
-vc4drm_ldev_release(struct device *dev __unused)
+vc4drm_ldev_release(struct device *dev)
 {
+
+	kfree(dev);
 }
 
 static int
@@ -132,7 +138,7 @@ vc4drm_add(struct vc4drm_softc *sc, int phandle)
 {
 	struct platform_device *pdev;
 
-	pdev = linux_of_platform_device_create(phandle, &sc->sc_ldev,
+	pdev = linux_of_platform_device_create(phandle, sc->sc_ldev,
 	    sc->sc_dmat);
 	if (IS_ERR(pdev))
 		return PTR_ERR(pdev);
@@ -202,10 +208,15 @@ vc4drm_attach(device_t parent, device_t self, void *aux)
 	aprint_naive("\n");
 	aprint_normal(": VideoCore display\n");
 
-	sc->sc_ldev.bsddev = self;
-	device_initialize(&sc->sc_ldev);
-	sc->sc_ldev.release = vc4drm_ldev_release;
-	(void)dev_set_name(&sc->sc_ldev, "%s", device_xname(self));
+	if ((sc->sc_ldev = kzalloc(sizeof(*sc->sc_ldev), GFP_KERNEL)) ==
+	    NULL) {
+		aprint_error_dev(self, "no memory\n");
+		return;
+	}
+	sc->sc_ldev->bsddev = self;
+	device_initialize(sc->sc_ldev);
+	sc->sc_ldev->release = vc4drm_ldev_release;
+	(void)dev_set_name(sc->sc_ldev, "%s", device_xname(self));
 
 	if ((error = vc4drm_add_parts(sc, OF_finddevice("/"))) != 0 ||
 	    (error = vc4drm_add(sc, sc->sc_phandle)) != 0) {
@@ -229,7 +240,15 @@ vc4drm_detach(device_t self, int flags)
 		kmem_free(sc->sc_pdevs, sc->sc_maxpdevs * sizeof(sc->sc_pdevs[0]));
 		sc->sc_pdevs = NULL;
 	}
-	put_device(&sc->sc_ldev);
+	/*
+	 * An open DRM device may keep the gpu device, and so this, past
+	 * detach; the DRM device was unregistered (and gave up the console,
+	 * the one user of the NetBSD device) when the gpu device went.
+	 */
+	if (sc->sc_ldev != NULL) {
+		put_device(sc->sc_ldev);
+		sc->sc_ldev = NULL;
+	}
 	return 0;
 }
 
