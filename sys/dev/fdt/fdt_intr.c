@@ -312,6 +312,21 @@ fdtbus_intr_mask(int phandle, void *cookie)
 	fdtbus_put_interrupt_cookie(c);
 }
 
+/* Whether the controller of an established interrupt can mask it.  */
+bool
+fdtbus_intr_maskable(int phandle, void *cookie)
+{
+	struct fdtbus_interrupt_cookie *c;
+	bool maskable;
+
+	if ((c = fdtbus_get_interrupt_cookie(cookie)) == NULL)
+		return false;
+	maskable = c->c_ic->ic_funcs->mask != NULL &&
+	    c->c_ic->ic_funcs->unmask != NULL;
+	fdtbus_put_interrupt_cookie(c);
+	return maskable;
+}
+
 void
 fdtbus_intr_unmask(int phandle, void *cookie)
 {

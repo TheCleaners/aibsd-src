@@ -81,37 +81,71 @@ fdtbus_get_clock_controller(int phandle)
 	return NULL;
 }
 
-static struct clk *
-fdtbus_clock_get_index_prop(int phandle, u_int index, const char *prop)
+/*
+ * Clock index of the list prop: 0 with *clkp, or ENOENT if the list has
+ * no such entry, EAGAIN if its controller has not registered (yet),
+ * EINVAL if the controller does not know the clock.
+ */
+static int
+fdtbus_clock_get_index_prop_err(int phandle, u_int index, const char *prop,
+    struct clk **clkp)
 {
 	struct fdtbus_clock_controller *cc;
-	struct clk *clk = NULL;
 	const u_int *p;
 	u_int n, clock_cells;
 	int len, resid;
 
+	*clkp = NULL;
 	p = fdtbus_get_prop(phandle, prop, &len);
 	if (p == NULL)
-		return NULL;
+		return ENOENT;
 
 	for (n = 0, resid = len; resid > 0; n++) {
 		const int cc_phandle =
 		    fdtbus_get_phandle_from_native(be32toh(p[0]));
 		if (of_getprop_uint32(cc_phandle, "#clock-cells", &clock_cells))
-			break;
+			return EINVAL;
 		if (n == index) {
 			cc = fdtbus_get_clock_controller(cc_phandle);
 			if (cc == NULL)
-				break;
-			clk = cc->cc_funcs->decode(cc->cc_dev, cc_phandle,
+				return EAGAIN;
+			*clkp = cc->cc_funcs->decode(cc->cc_dev, cc_phandle,
 			    clock_cells > 0 ? &p[1] : NULL, clock_cells * 4);
-			break;
+			return *clkp != NULL ? 0 : EINVAL;
 		}
 		resid -= (clock_cells + 1) * 4;
 		p += clock_cells + 1;
 	}
 
+	return ENOENT;
+}
+
+static struct clk *
+fdtbus_clock_get_index_prop(int phandle, u_int index, const char *prop)
+{
+	struct clk *clk;
+
+	(void)fdtbus_clock_get_index_prop_err(phandle, index, prop, &clk);
 	return clk;
+}
+
+/* As fdtbus_clock_get_index, telling why there is no clock (above). */
+int
+fdtbus_clock_get_index_err(int phandle, u_int index, struct clk **clkp)
+{
+	return fdtbus_clock_get_index_prop_err(phandle, index, "clocks", clkp);
+}
+
+/* As fdtbus_clock_get, telling why there is no clock (above). */
+int
+fdtbus_clock_get_err(int phandle, const char *clkname, struct clk **clkp)
+{
+	u_int index;
+
+	*clkp = NULL;
+	if (fdtbus_get_index(phandle, "clock-names", clkname, &index) != 0)
+		return ENOENT;
+	return fdtbus_clock_get_index_err(phandle, index, clkp);
 }
 
 struct clk *

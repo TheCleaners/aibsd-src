@@ -41,6 +41,8 @@ int		fdtbus_register_clock_controller(device_t, int,
 
 struct clk *	fdtbus_clock_get(int, const char *);
 struct clk *	fdtbus_clock_get_index(int, u_int);
+int		fdtbus_clock_get_err(int, const char *, struct clk **);
+int		fdtbus_clock_get_index_err(int, u_int, struct clk **);
 struct clk *	fdtbus_clock_byname(const char *);
 void		fdtbus_clock_assign(int);
 u_int		fdtbus_clock_count(int, const char *);

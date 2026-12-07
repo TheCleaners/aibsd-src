@@ -69,11 +69,15 @@ static void *	gic_fdt_establish(device_t, u_int *, int, int,
 		    int (*)(void *), void *, const char *);
 static void	gic_fdt_disestablish(device_t, void *);
 static bool	gic_fdt_intrstr(device_t, u_int *, char *, size_t);
+static void	gic_fdt_mask(device_t, void *);
+static void	gic_fdt_unmask(device_t, void *);
 
 struct fdtbus_interrupt_controller_func gic_fdt_funcs = {
 	.establish = gic_fdt_establish,
 	.disestablish = gic_fdt_disestablish,
-	.intrstr = gic_fdt_intrstr
+	.intrstr = gic_fdt_intrstr,
+	.mask = gic_fdt_mask,
+	.unmask = gic_fdt_unmask,
 };
 
 struct gic_fdt_irqhandler {
@@ -345,6 +349,23 @@ gic_fdt_disestablish(device_t dev, void *ih)
 	}
 
 	panic("%s: interrupt not established", __func__);
+}
+
+/*
+ * Mask and unmask the line of an established interrupt (the cookie is
+ * its interrupt source).  Counted: as many unmasks as masks re-enable
+ * it.  A shared line is masked for all its handlers.
+ */
+static void
+gic_fdt_mask(device_t dev, void *ih)
+{
+	intr_mask(ih);
+}
+
+static void
+gic_fdt_unmask(device_t dev, void *ih)
+{
+	intr_unmask(ih);
 }
 
 static int
