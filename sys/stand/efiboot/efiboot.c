@@ -119,17 +119,42 @@ void
 efi_cleanup(void)
 {
 	EFI_STATUS status;
-	EFI_MEMORY_DESCRIPTOR *memmap;
-	UINTN nentries, mapkey, descsize;
+	EFI_MEMORY_DESCRIPTOR *memmap = NULL;
+	UINTN nentries, mapkey, descsize, mapsize, bufsize = 0;
 	UINT32 descver;
+	int try;
 
-	memmap = LibMemoryMap(&nentries, &mapkey, &descsize, &descver);
-
-	status = uefi_call_wrapper(BS->ExitBootServices, 2, IH, mapkey);
-	if (EFI_ERROR(status)) {
+	/*
+	 * ExitBootServices fails with EFI_INVALID_PARAMETER when the memory
+	 * map changed after the key was read (firmware events may allocate
+	 * at any time); the specification has the loader read the map again
+	 * and retry.  The buffer comes from our own heap, with room for a
+	 * few more entries, so a retry allocates nothing from the firmware.
+	 */
+	for (try = 0; try < 8; try++) {
+		mapsize = bufsize;
+		status = uefi_call_wrapper(BS->GetMemoryMap, 5, &mapsize,
+		    memmap, &mapkey, &descsize, &descver);
+		if (status == EFI_BUFFER_TOO_SMALL) {
+			if (memmap != NULL)
+				dealloc(memmap, bufsize);
+			bufsize = mapsize + 8 * descsize;
+			memmap = alloc(bufsize);
+			if (memmap == NULL)
+				break;
+			continue;
+		}
+		if (EFI_ERROR(status))
+			break;
+		status = uefi_call_wrapper(BS->ExitBootServices, 2, IH, mapkey);
+		if (status != EFI_INVALID_PARAMETER)
+			break;
+	}
+	if (memmap == NULL || EFI_ERROR(status)) {
 		printf("WARNING: ExitBootServices failed\n");
 		return;
 	}
+	nentries = mapsize / descsize;
 
 #ifdef EFIBOOT_RUNTIME_ADDRESS
 	efi_fdt_set_virtual_address_map(memmap, nentries, mapkey, descsize, descver);
