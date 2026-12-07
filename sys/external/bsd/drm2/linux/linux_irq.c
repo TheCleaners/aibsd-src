@@ -97,6 +97,8 @@ struct linux_irq {
 };
 
 static kmutex_t linux_irq_lock;
+/* disable_irq's depth and the line mask change together (any CPU).  */
+static kmutex_t linux_irq_disable_lock;
 static struct linux_irq linux_irqs[LINUX_NIRQ];
 
 void
@@ -104,12 +106,14 @@ linux_irq_init(void)
 {
 
 	mutex_init(&linux_irq_lock, MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&linux_irq_disable_lock, MUTEX_DEFAULT, IPL_VM);
 }
 
 void
 linux_irq_fini(void)
 {
 
+	mutex_destroy(&linux_irq_disable_lock);
 	mutex_destroy(&linux_irq_lock);
 }
 
@@ -552,10 +556,12 @@ disable_irq_nosync(unsigned int irq)
 
 	if (li == NULL)
 		return;
-	if (atomic_inc_uint_nv(&li->li_depth) == 1) {
+	mutex_spin_enter(&linux_irq_disable_lock);
+	if (++li->li_depth == 1) {
 		li->li_disabled = true;
 		linux_irq_line_mask(li, true);
 	}
+	mutex_spin_exit(&linux_irq_disable_lock);
 }
 
 /* The handler will not be called again, nor is it running.  */
@@ -579,11 +585,18 @@ enable_irq(unsigned int irq)
 
 	if (li == NULL)
 		return;
-	KASSERTMSG(li->li_depth > 0, "unbalanced enable_irq(%u)", irq);
-	if (atomic_dec_uint_nv(&li->li_depth) == 0) {
+	mutex_spin_enter(&linux_irq_disable_lock);
+	if (li->li_depth == 0) {
+		/* As Linux, which warns and leaves it enabled.  */
+		mutex_spin_exit(&linux_irq_disable_lock);
+		printf("linux irq %u: unbalanced enable_irq\n", irq);
+		return;
+	}
+	if (--li->li_depth == 0) {
 		linux_irq_line_mask(li, false);
 		li->li_disabled = false;
 	}
+	mutex_spin_exit(&linux_irq_disable_lock);
 }
 
 /*

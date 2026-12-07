@@ -246,6 +246,7 @@ vc4drm_detach(device_t self, int flags)
 	 * the one user of the NetBSD device) when the gpu device went.
 	 */
 	if (sc->sc_ldev != NULL) {
+		sc->sc_ldev->bsddev = NULL;
 		put_device(sc->sc_ldev);
 		sc->sc_ldev = NULL;
 	}
