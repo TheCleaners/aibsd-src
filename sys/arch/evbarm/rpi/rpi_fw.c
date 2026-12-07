@@ -231,14 +231,14 @@ rpifwclk_set_rate(void *priv, struct clk *clk, u_int rate)
 	    0 : EIO;
 }
 
-/* The firmware keeps its clocks running; enabling one asks it to.  */
+/*
+ * The firmware runs its clocks itself (gating them would starve the
+ * VideoCore's own users): enabling and disabling are no-ops.
+ */
 static int
 rpifwclk_enable(void *priv, struct clk *clk)
 {
-	struct rpifwclk_clk * const c = (struct rpifwclk_clk *)clk;
-	uint32_t buf[2] = { htole32(c->id), htole32(1) };
-
-	return rpi_property(VCPROPTAG_SET_CLOCKSTATE, buf, sizeof(buf));
+	return 0;
 }
 
 static int

@@ -92,6 +92,7 @@ bcmmbox_attach(struct bcm2835mbox_softc *sc)
 		bcm2835mbox_sc = sc;
 
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&sc->sc_req_lock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_intr_lock, MUTEX_DEFAULT, IPL_VM);
 	for (i = 0; i < BCM2835_MBOX_NUMCHANNELS; ++i)
 		cv_init(&sc->sc_chan[i], "bcmmbox");
@@ -164,12 +165,15 @@ bcmmbox_request(uint8_t chan, void *buf, size_t buflen, uint32_t *pres)
 {
 	struct bcm2835mbox_softc *sc = bcm2835mbox_sc;
 	void *dma_buf;
+
 	bus_dmamap_t map;
 	bus_dma_segment_t segs[1];
 	int nsegs;
 	int error;
 
-	KASSERT(sc != NULL);
+	/* Not yet attached: a power domain switched early, say.  */
+	if (sc == NULL)
+		return ENXIO;
 
 	error = bus_dmamem_alloc(sc->sc_dmat, buflen, 16, 0, segs, 1,
 	    &nsegs, BUS_DMA_WAITOK);
@@ -192,8 +196,14 @@ bcmmbox_request(uint8_t chan, void *buf, size_t buflen, uint32_t *pres)
 
 	bus_dmamap_sync(sc->sc_dmat, map, 0, buflen,
 	     BUS_DMASYNC_PREWRITE|BUS_DMASYNC_PREREAD);
+	/*
+	 * The answer names no request: with two in flight, one could
+	 * take the other's.  So one at a time.
+	 */
+	mutex_enter(&sc->sc_req_lock);
 	bcmmbox_write(chan, map->dm_segs[0].ds_addr);
 	bcmmbox_read(chan, pres);
+	mutex_exit(&sc->sc_req_lock);
 	bus_dmamap_sync(sc->sc_dmat, map, 0, buflen,
 	    BUS_DMASYNC_POSTWRITE|BUS_DMASYNC_POSTREAD);
 

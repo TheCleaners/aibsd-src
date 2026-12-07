@@ -53,6 +53,7 @@ struct bcm2835mbox_softc {
 	void *sc_intrh;
 
 	kmutex_t sc_lock;
+	kmutex_t sc_req_lock;		/* one request in flight */
 	kmutex_t sc_intr_lock;
 	kcondvar_t sc_chan[BCM2835_MBOX_NUMCHANNELS];
 	uint32_t sc_mbox[BCM2835_MBOX_NUMCHANNELS];
