@@ -37,6 +37,10 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/kmem.h>
+#include <sys/mutex.h>
+#include <sys/once.h>
+#include <sys/queue.h>
 
 #include <dev/clk/clk.h>
 #include <dev/fdt/fdtvar.h>
@@ -122,14 +126,76 @@ linux_clk_get_rate(struct clk *clk)
 	return clk_get_rate(clk);
 }
 
-int
-linux_clk_set_rate(struct clk *clk, unsigned long rate)
+/*
+ * Rate floors (clk_set_min_rate).  NetBSD's clocks have no
+ * constraints, so a clock with a floor is remembered here with the
+ * rate last asked of it; it runs at the larger of the two, and lowering
+ * the floor brings it back to that rate, as on Linux.
+ */
+struct linux_clk_floor {
+	LIST_ENTRY(linux_clk_floor) cf_list;
+	struct clk		*cf_clk;
+	unsigned long		cf_min;		/* floor */
+	unsigned long		cf_req;		/* last rate asked */
+};
+
+static LIST_HEAD(, linux_clk_floor) clk_floors =
+    LIST_HEAD_INITIALIZER(clk_floors);
+static kmutex_t clk_floor_lock;
+static ONCE_DECL(clk_floor_once);
+
+static int
+clk_floor_init(void)
 {
-	if (clk == NULL)
-		return 0;
+	mutex_init(&clk_floor_lock, MUTEX_DEFAULT, IPL_NONE);
+	return 0;
+}
+
+/* clk's floor entry, made if create; clk_floor_lock held.  */
+static struct linux_clk_floor *
+clk_floor_lookup(struct clk *clk, bool create)
+{
+	struct linux_clk_floor *cf;
+
+	KASSERT(mutex_owned(&clk_floor_lock));
+	LIST_FOREACH(cf, &clk_floors, cf_list) {
+		if (cf->cf_clk == clk)
+			return cf;
+	}
+	if (!create)
+		return NULL;
+	cf = kmem_zalloc(sizeof(*cf), KM_SLEEP);
+	cf->cf_clk = clk;
+	cf->cf_req = clk_get_rate(clk);
+	LIST_INSERT_HEAD(&clk_floors, cf, cf_list);
+	return cf;
+}
+
+static int
+clk_set_rate_u(struct clk *clk, unsigned long rate)
+{
 	if (rate > UINT_MAX)
 		return -EINVAL;
 	return -clk_set_rate(clk, rate);
+}
+
+int
+linux_clk_set_rate(struct clk *clk, unsigned long rate)
+{
+	struct linux_clk_floor *cf;
+	int error;
+
+	if (clk == NULL)
+		return 0;
+	RUN_ONCE(&clk_floor_once, clk_floor_init);
+	mutex_enter(&clk_floor_lock);
+	if ((cf = clk_floor_lookup(clk, false)) != NULL) {
+		cf->cf_req = rate;
+		rate = MAX(rate, cf->cf_min);
+	}
+	error = clk_set_rate_u(clk, rate);
+	mutex_exit(&clk_floor_lock);
+	return error;
 }
 
 long
@@ -142,19 +208,26 @@ linux_clk_round_rate(struct clk *clk, unsigned long rate)
 	return clk_round_rate(clk, rate);
 }
 
-/*
- * A floor on the rate.  NetBSD's clocks have no constraints; raising
- * the rate to the floor is what the users here (a core clock fast
- * enough for the display) need.  A floor of zero lifts nothing.
- */
+/* A floor on the rate (see above); zero lifts it.  */
 int
 linux_clk_set_min_rate(struct clk *clk, unsigned long rate)
 {
-	if (clk == NULL || rate == 0)
+	struct linux_clk_floor *cf;
+	unsigned long target;
+	int error = 0;
+
+	if (clk == NULL)
 		return 0;
-	if (linux_clk_get_rate(clk) >= rate)
-		return 0;
-	return linux_clk_set_rate(clk, rate);
+	RUN_ONCE(&clk_floor_once, clk_floor_init);
+	mutex_enter(&clk_floor_lock);
+	if ((cf = clk_floor_lookup(clk, rate != 0)) != NULL) {
+		cf->cf_min = rate;
+		target = MAX(cf->cf_req, cf->cf_min);
+		if (target != clk_get_rate(clk))
+			error = clk_set_rate_u(clk, target);
+	}
+	mutex_exit(&clk_floor_lock);
+	return error;
 }
 
 struct clk *

@@ -28,7 +28,7 @@
 
 /*
  * Runtime power management (Linux's pm_runtime) for the devices that
- * can (dev->power.rpm_capable, set for platform devices).
+ * can (platform devices: linux_pm_runtime_init gives them the state).
  *
  * A device is active or suspended.  Each pm_runtime_get counts a user;
  * the first resumes the device (its device-tree power domain on, then
@@ -73,6 +73,7 @@ struct linux_rpm {
 	struct device		*dev;
 	int			usage;		/* users */
 	bool			active;
+	bool			dying;		/* no more idle work */
 	bool			autosuspend;
 	int			delay_ms;	/* autosuspend delay */
 	unsigned long		last_busy;	/* jiffies */
@@ -161,12 +162,19 @@ rpm_suspend_locked(struct linux_rpm *rpm)
 }
 
 /* Jiffies until the device may be suspended; 0 if it may now.  */
+/* A negative autosuspend delay: the driver wants it never suspended.  */
+static bool
+rpm_never_idle(struct linux_rpm *rpm)
+{
+	return rpm->autosuspend && rpm->delay_ms < 0;
+}
+
 static unsigned long
 rpm_idle_wait(struct linux_rpm *rpm)
 {
 	unsigned long expires;
 
-	if (!rpm->autosuspend || rpm->delay_ms <= 0)
+	if (!rpm->autosuspend || rpm->delay_ms == 0)
 		return 0;
 	expires = rpm->last_busy + msecs_to_jiffies(rpm->delay_ms);
 	return time_after(expires, jiffies) ? expires - jiffies : 0;
@@ -180,7 +188,8 @@ rpm_idle_work(struct work_struct *work)
 	unsigned long wait;
 
 	mutex_enter(&rpm->lock);
-	if (rpm->usage == 0 && rpm->active) {
+	if (rpm->usage == 0 && rpm->active && !rpm->dying &&
+	    !rpm_never_idle(rpm)) {
 		if ((wait = rpm_idle_wait(rpm)) != 0)
 			schedule_delayed_work(&rpm->idle_work, wait);
 		else
@@ -193,7 +202,8 @@ rpm_idle_work(struct work_struct *work)
 static int
 rpm_idle_locked(struct linux_rpm *rpm, bool sync)
 {
-	if (rpm->usage > 0 || !rpm->active)
+	if (rpm->usage > 0 || !rpm->active || rpm->dying ||
+	    rpm_never_idle(rpm))
 		return 0;
 	if (sync && rpm_idle_wait(rpm) == 0)
 		return rpm_suspend_locked(rpm);
@@ -201,26 +211,34 @@ rpm_idle_locked(struct linux_rpm *rpm, bool sync)
 	return 0;
 }
 
+/*
+ * A device that can: its state from creation, so that what a driver
+ * sets up before enabling (a use counted, the state it is in, the
+ * autosuspend delay) holds.  Disabled once, allowed, suspended, as on
+ * Linux.
+ */
+void
+linux_pm_runtime_init(struct device *dev)
+{
+	struct linux_rpm *rpm;
+
+	rpm = kmem_zalloc(sizeof(*rpm), KM_SLEEP);
+	mutex_init(&rpm->lock, MUTEX_DEFAULT, IPL_NONE);
+	rpm->dev = dev;
+	INIT_DELAYED_WORK(&rpm->idle_work, rpm_idle_work);
+	dev->power.disable_depth = 1;
+	dev->power.runtime_auto = true;
+	dev->power.runtime_status = RPM_SUSPENDED;
+	dev->power.rpm = rpm;
+}
+
 void
 pm_runtime_enable(struct device *dev)
 {
-	struct linux_rpm *rpm, *new;
+	struct linux_rpm *rpm = rpm_of(dev);
 
-	if (!dev->power.rpm_capable)
+	if (rpm == NULL)
 		return;
-	if ((rpm = rpm_of(dev)) == NULL) {
-		new = kmem_zalloc(sizeof(*new), KM_SLEEP);
-		mutex_init(&new->lock, MUTEX_DEFAULT, IPL_NONE);
-		new->dev = dev;
-		INIT_DELAYED_WORK(&new->idle_work, rpm_idle_work);
-		rpm = atomic_cas_ptr(&dev->power.rpm, NULL, new);
-		if (rpm != NULL) {
-			mutex_destroy(&new->lock);
-			kmem_free(new, sizeof(*new));
-		} else {
-			rpm = new;
-		}
-	}
 	mutex_enter(&rpm->lock);
 	if (dev->power.disable_depth > 0)
 		dev->power.disable_depth--;
@@ -351,7 +369,7 @@ pm_runtime_get_if_active(struct device *dev)
 	if (rpm == NULL)
 		return 1;
 	mutex_enter(&rpm->lock);
-	if (dev->power.disable_depth > 0 && !rpm->active) {
+	if (dev->power.disable_depth > 0) {
 		ret = -EINVAL;
 	} else if (rpm->active) {
 		rpm->usage++;
@@ -373,7 +391,7 @@ pm_runtime_get_if_in_use(struct device *dev)
 	if (rpm == NULL)
 		return 1;
 	mutex_enter(&rpm->lock);
-	if (dev->power.disable_depth > 0 && !rpm->active) {
+	if (dev->power.disable_depth > 0) {
 		ret = -EINVAL;
 	} else if (rpm->active && rpm->usage > 0) {
 		rpm->usage++;
@@ -583,7 +601,7 @@ pm_runtime_autosuspend_expiration(struct device *dev)
 	struct linux_rpm *rpm = rpm_of(dev);
 
 	if (rpm == NULL || !rpm->autosuspend || rpm->delay_ms <= 0)
-		return 0;
+		return 0;	/* none, or never */
 	return (uint64_t)jiffies_to_msecs(rpm->last_busy +
 	    msecs_to_jiffies(rpm->delay_ms)) * 1000000;
 }
@@ -596,8 +614,12 @@ linux_pm_runtime_fini(struct device *dev)
 
 	if (rpm == NULL)
 		return;
-	dev->power.rpm = NULL;
+	/* A running idle work may not queue itself again.  */
+	mutex_enter(&rpm->lock);
+	rpm->dying = true;
+	mutex_exit(&rpm->lock);
 	cancel_delayed_work_sync(&rpm->idle_work);
+	dev->power.rpm = NULL;
 	mutex_destroy(&rpm->lock);
 	kmem_free(rpm, sizeof(*rpm));
 }

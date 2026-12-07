@@ -282,11 +282,7 @@ platform_device_alloc(const char *name, int id)
 	pdev->dev.bus = &platform_bus_type;
 	pdev->dev.release = platform_device_release;
 	device_initialize(&pdev->dev);
-	/* Runtime PM as on Linux: possible, off until enabled, idle.  */
-	pdev->dev.power.rpm_capable = true;
-	pdev->dev.power.disable_depth = 1;
-	pdev->dev.power.runtime_auto = true;
-	pdev->dev.power.runtime_status = RPM_SUSPENDED;
+	linux_pm_runtime_init(&pdev->dev);	/* runtime PM, as on Linux */
 	return pdev;
 }
 

@@ -56,7 +56,6 @@ struct dev_pm_info {
 	bool		runtime_auto;
 	int		runtime_status;
 	unsigned int	disable_depth;	/* runtime PM disabled */
-	bool		rpm_capable;	/* runtime PM works (platform) */
 	struct linux_rpm *rpm;		/* its state, from first enable */
 };
 

@@ -45,7 +45,7 @@ struct device;
  * Runtime power management: powering an idle device down while the
  * system runs, through its driver's runtime_suspend/runtime_resume
  * (and its device-tree power domain).  Devices that can (platform
- * devices, dev->power.rpm_capable) count their users and are resumed
+ * devices, given the state by linux_pm_runtime_init) count their users and are resumed
  * by the first and suspended after the last, at once or after the
  * autosuspend delay.  Others (PCI devices: a GPU's own power-down is
  * not wired up) are always active: resuming succeeds at once and they
@@ -112,6 +112,7 @@ bool	pm_runtime_status_suspended(struct device *);
 bool	pm_runtime_active(struct device *);
 uint64_t pm_runtime_autosuspend_expiration(struct device *);
 
+void	linux_pm_runtime_init(struct device *);	/* device can */
 void	linux_pm_runtime_fini(struct device *);	/* device released */
 
 #endif  /* _LINUX_PM_RUNTIME_H_ */

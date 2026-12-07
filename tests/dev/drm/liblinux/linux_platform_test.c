@@ -441,6 +441,38 @@ drm_linux_test_platform_runtime_pm(void)
 	CHECK(pdev->dev.power.disable_depth > 0);
 	CHECK(pm_runtime_resume_and_get(&pdev->dev) == -EACCES);
 
+	/*
+	 * Set up before enabling, as many drivers do: one user counted,
+	 * already powered, never suspended (negative delay) until the
+	 * delay is set to zero.
+	 */
+	{
+		struct platform_device *early;
+		int r0 = rpm_resumes, s0 = rpm_suspends;
+
+		early = platform_device_register_data(NULL, "test-rpm-early",
+		    PLATFORM_DEVID_NONE, NULL, 0);
+		CHECK(!IS_ERR(early));
+		early->dev.driver = &rpm_driver.driver;	/* for its pm ops */
+		pm_runtime_get_noresume(&early->dev);
+		CHECK(pm_runtime_set_active(&early->dev) == 0);
+		pm_runtime_set_autosuspend_delay(&early->dev, -1);
+		pm_runtime_use_autosuspend(&early->dev);
+		pm_runtime_enable(&early->dev);
+		CHECK(pm_runtime_active(&early->dev));
+		CHECK(pm_runtime_get_sync(&early->dev) == 0);
+		CHECK(rpm_resumes == r0);	/* was active already */
+		CHECK(pm_runtime_put_sync(&early->dev) == 0);
+		CHECK(pm_runtime_put_sync(&early->dev) == 0);
+		CHECK(rpm_suspends == s0 && pm_runtime_active(&early->dev));
+		pm_runtime_set_autosuspend_delay(&early->dev, 0);
+		CHECK(pm_runtime_suspend(&early->dev) == 0);
+		CHECK(rpm_suspends == s0 + 1);
+		pm_runtime_disable(&early->dev);
+		early->dev.driver = NULL;
+		platform_device_unregister(early);
+	}
+
 	/* A device without runtime PM: always active.  */
 	memset(&plain, 0, sizeof(plain));
 	CHECK(pm_runtime_resume_and_get(&plain) == 0);
