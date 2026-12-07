@@ -35,6 +35,7 @@ __KERNEL_RCSID(0, "$NetBSD: vcprop_subr.c,v 1.10 2021/03/08 13:53:08 mlelstv Exp
 #include <sys/bus.h>
 #include <sys/device.h>
 #include <sys/endian.h>
+#include <sys/kmem.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -498,6 +499,43 @@ rpi_fb_set_pixelorder(uint32_t order)
 	}
 
 	return 0;
+}
+
+/*
+ * One property request of the firmware: tag with len bytes of data,
+ * which the answer replaces.  For requests without a helper of their
+ * own (the clocks of the firmware's clock controller, Linux's
+ * rpi_firmware_property).
+ */
+int
+rpi_property(uint32_t tag, void *data, size_t len)
+{
+	struct vcprop_buffer_hdr *hdr;
+	struct vcprop_tag *vt, *end;
+	size_t vlen = roundup(len, 4), buflen;
+	uint32_t res;
+	int error;
+
+	buflen = sizeof(*hdr) + sizeof(*vt) + vlen + sizeof(*end);
+	hdr = kmem_zalloc(buflen, KM_SLEEP);
+	vt = (struct vcprop_tag *)(hdr + 1);
+	end = (struct vcprop_tag *)((char *)(vt + 1) + vlen);
+	hdr->vpb_len = htole32(buflen);
+	hdr->vpb_rcode = htole32(VCPROP_PROCESS_REQUEST);
+	vt->vpt_tag = htole32(tag);
+	vt->vpt_len = htole32(vlen);
+	vt->vpt_rcode = htole32(VCPROPTAG_REQUEST);
+	memcpy(vt + 1, data, len);
+	end->vpt_tag = htole32(VCPROPTAG_NULL);
+
+	error = bcmmbox_request(BCMMBOX_CHANARM2VC, hdr, buflen, &res);
+	if (error == 0 && (!vcprop_buffer_success_p(hdr) ||
+	    !vcprop_tag_success_p(vt)))
+		error = EIO;
+	if (error == 0)
+		memcpy(data, vt + 1, len);
+	kmem_free(hdr, buflen);
+	return error;
 }
 
 int

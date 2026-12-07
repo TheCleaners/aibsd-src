@@ -136,6 +136,15 @@ file	arch/arm/broadcom/bcm2835_pwm.c		bcmpwm		needs-flag
 file    arch/evbarm/rpi/vcprop_subr.c		bcmmbox
 makeoptions     "COPTS.vcprop_subr.c"+="-fno-stack-protector"
 
+# Raspberry Pi firmware: its node, clocks and power domains
+device	rpifw: fdt
+attach	rpifw at fdt
+device	rpifwclk: fdt_clock
+attach	rpifwclk at fdt
+device	rpifwpd
+attach	rpifwpd at fdt
+file	arch/evbarm/rpi/rpi_fw.c		rpifw | rpifwclk | rpifwpd
+
 # Raspberry Pi Mailbox interface
 device  vcmbox: sysmon_envsys
 attach  vcmbox at bcmmboxbus

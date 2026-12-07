@@ -1,0 +1,327 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * The Raspberry Pi firmware's device-tree node and the controllers
+ * under it, over the mailbox property interface (vcprop_subr.c):
+ *
+ *	rpifw	"raspberrypi,bcm2835-firmware": attaches its children.
+ *	rpifwclk "raspberrypi,firmware-clocks": clocks the firmware owns
+ *		(one cell: the firmware's clock id), their rates set and
+ *		read through it.
+ *	rpifwpd	"raspberrypi,bcm2835-power": power domains the firmware
+ *		switches (one cell: the device tree's domain number, the
+ *		firmware's minus one).
+ *
+ * The display driver (vc4) takes its pixel and HDMI clocks from here.
+ */
+
+#include <sys/cdefs.h>
+__KERNEL_RCSID(0, "$NetBSD$");
+
+#include <sys/param.h>
+#include <sys/types.h>
+#include <sys/device.h>
+#include <sys/kmem.h>
+#include <sys/systm.h>
+
+#include <dev/clk/clk_backend.h>
+#include <dev/fdt/fdtvar.h>
+#include <dev/fdt/fdt_powerdomain.h>
+
+#include <evbarm/rpi/vcprop.h>
+
+static int	rpifw_match(device_t, cfdata_t, void *);
+static void	rpifw_attach(device_t, device_t, void *);
+static int	rpifwclk_match(device_t, cfdata_t, void *);
+static void	rpifwclk_attach(device_t, device_t, void *);
+static int	rpifwpd_match(device_t, cfdata_t, void *);
+static void	rpifwpd_attach(device_t, device_t, void *);
+
+/* The firmware node: a bus for the controllers under it.  */
+
+static const struct device_compatible_entry rpifw_compat[] = {
+	{ .compat = "raspberrypi,bcm2835-firmware" },
+	DEVICE_COMPAT_EOL
+};
+
+CFATTACH_DECL_NEW(rpifw, 0, rpifw_match, rpifw_attach, NULL, NULL);
+
+static int
+rpifw_match(device_t parent, cfdata_t cf, void *aux)
+{
+	const struct fdt_attach_args *faa = aux;
+
+	/* Over syscon, which takes simple-mfd nodes too.  */
+	return of_compatible_match(faa->faa_phandle, rpifw_compat) ? 10 : 0;
+}
+
+static void
+rpifw_attach(device_t parent, device_t self, void *aux)
+{
+	struct fdt_attach_args * const faa = aux;
+
+	aprint_naive("\n");
+	aprint_normal(": Raspberry Pi firmware\n");
+	fdt_add_bus(self, faa->faa_phandle, faa);
+}
+
+/* Clocks.  */
+
+#define	RPIFWCLK_MAXID	32
+
+struct rpifwclk_clk {
+	struct clk	base;
+	uint32_t	id;		/* the firmware's */
+	uint32_t	min, max;	/* rates, Hz; 0 if unknown */
+};
+
+struct rpifwclk_softc {
+	device_t		sc_dev;
+	struct clk_domain	sc_clkdom;
+	kmutex_t		sc_lock;
+	struct rpifwclk_clk	*sc_clks[RPIFWCLK_MAXID];
+};
+
+static const struct device_compatible_entry rpifwclk_compat[] = {
+	{ .compat = "raspberrypi,firmware-clocks" },
+	DEVICE_COMPAT_EOL
+};
+
+CFATTACH_DECL_NEW(rpifwclk, sizeof(struct rpifwclk_softc),
+    rpifwclk_match, rpifwclk_attach, NULL, NULL);
+
+/* rate of clock id by tag (GET/SET rate, min, max); 0 if it fails.  */
+static uint32_t
+rpifwclk_rate_op(uint32_t tag, uint32_t id, uint32_t rate)
+{
+	uint32_t buf[3] = { htole32(id), htole32(rate), 0 /* turbo */ };
+
+	if (rpi_property(tag, buf, sizeof(buf)) != 0)
+		return 0;
+	return le32toh(buf[1]);
+}
+
+static struct clk *
+rpifwclk_clk(struct rpifwclk_softc *sc, uint32_t id)
+{
+	struct rpifwclk_clk *c, *new;
+
+	if (id >= RPIFWCLK_MAXID)
+		return NULL;
+	mutex_enter(&sc->sc_lock);
+	c = sc->sc_clks[id];
+	mutex_exit(&sc->sc_lock);
+	if (c != NULL)
+		return &c->base;
+
+	new = kmem_zalloc(sizeof(*new), KM_SLEEP);
+	new->id = id;
+	new->min = rpifwclk_rate_op(VCPROPTAG_GET_MIN_CLOCKRATE, id, 0);
+	new->max = rpifwclk_rate_op(VCPROPTAG_GET_MAX_CLOCKRATE, id, 0);
+	new->base.domain = &sc->sc_clkdom;
+	new->base.name = kmem_asprintf("fwclk%u", id);
+
+	mutex_enter(&sc->sc_lock);
+	if ((c = sc->sc_clks[id]) == NULL) {
+		sc->sc_clks[id] = c = new;
+		new = NULL;
+	}
+	mutex_exit(&sc->sc_lock);
+	if (new != NULL) {
+		kmem_strfree(__UNCONST(new->base.name));
+		kmem_free(new, sizeof(*new));
+	} else {
+		clk_attach(&c->base);
+	}
+	return &c->base;
+}
+
+static struct clk *
+rpifwclk_decode(device_t dev, int cc_phandle, const void *data, size_t len)
+{
+	struct rpifwclk_softc * const sc = device_private(dev);
+
+	if (len != 4)
+		return NULL;
+	return rpifwclk_clk(sc, be32dec(data));
+}
+
+static const struct fdtbus_clock_controller_func rpifwclk_fdt_funcs = {
+	.decode = rpifwclk_decode,
+};
+
+static struct clk *
+rpifwclk_get(void *priv, const char *name)
+{
+	struct rpifwclk_softc * const sc = priv;
+	struct clk *clk = NULL;
+	u_int id;
+
+	mutex_enter(&sc->sc_lock);
+	for (id = 0; id < RPIFWCLK_MAXID; id++) {
+		struct rpifwclk_clk *c = sc->sc_clks[id];
+
+		if (c != NULL && strcmp(c->base.name, name) == 0) {
+			clk = &c->base;
+			break;
+		}
+	}
+	mutex_exit(&sc->sc_lock);
+	return clk;
+}
+
+static void
+rpifwclk_put(void *priv, struct clk *clk)
+{
+}
+
+static u_int
+rpifwclk_get_rate(void *priv, struct clk *clk)
+{
+	struct rpifwclk_clk * const c = (struct rpifwclk_clk *)clk;
+
+	return rpifwclk_rate_op(VCPROPTAG_GET_CLOCKRATE, c->id, 0);
+}
+
+static u_int
+rpifwclk_round_rate(void *priv, struct clk *clk, u_int rate)
+{
+	struct rpifwclk_clk * const c = (struct rpifwclk_clk *)clk;
+
+	if (c->max != 0 && rate > c->max)
+		rate = c->max;
+	if (rate < c->min)
+		rate = c->min;
+	return rate;
+}
+
+static int
+rpifwclk_set_rate(void *priv, struct clk *clk, u_int rate)
+{
+	struct rpifwclk_clk * const c = (struct rpifwclk_clk *)clk;
+
+	rate = rpifwclk_round_rate(priv, clk, rate);
+	return rpifwclk_rate_op(VCPROPTAG_SET_CLOCKRATE, c->id, rate) != 0 ?
+	    0 : EIO;
+}
+
+/* The firmware keeps its clocks running; enabling one asks it to.  */
+static int
+rpifwclk_enable(void *priv, struct clk *clk)
+{
+	struct rpifwclk_clk * const c = (struct rpifwclk_clk *)clk;
+	uint32_t buf[2] = { htole32(c->id), htole32(1) };
+
+	return rpi_property(VCPROPTAG_SET_CLOCKSTATE, buf, sizeof(buf));
+}
+
+static int
+rpifwclk_disable(void *priv, struct clk *clk)
+{
+	return 0;
+}
+
+static const struct clk_funcs rpifwclk_clk_funcs = {
+	.get = rpifwclk_get,
+	.put = rpifwclk_put,
+	.get_rate = rpifwclk_get_rate,
+	.set_rate = rpifwclk_set_rate,
+	.round_rate = rpifwclk_round_rate,
+	.enable = rpifwclk_enable,
+	.disable = rpifwclk_disable,
+};
+
+static int
+rpifwclk_match(device_t parent, cfdata_t cf, void *aux)
+{
+	const struct fdt_attach_args *faa = aux;
+
+	return of_compatible_match(faa->faa_phandle, rpifwclk_compat);
+}
+
+static void
+rpifwclk_attach(device_t parent, device_t self, void *aux)
+{
+	struct rpifwclk_softc * const sc = device_private(self);
+	const struct fdt_attach_args *faa = aux;
+
+	sc->sc_dev = self;
+	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NONE);
+	sc->sc_clkdom.name = device_xname(self);
+	sc->sc_clkdom.funcs = &rpifwclk_clk_funcs;
+	sc->sc_clkdom.priv = sc;
+
+	aprint_naive("\n");
+	aprint_normal(": firmware clocks\n");
+	fdtbus_register_clock_controller(self, faa->faa_phandle,
+	    &rpifwclk_fdt_funcs);
+}
+
+/* Power domains.  */
+
+static const struct device_compatible_entry rpifwpd_compat[] = {
+	{ .compat = "raspberrypi,bcm2835-power" },
+	DEVICE_COMPAT_EOL
+};
+
+CFATTACH_DECL_NEW(rpifwpd, 0, rpifwpd_match, rpifwpd_attach, NULL, NULL);
+
+static void
+rpifwpd_enable(device_t dev, const uint32_t *cells, bool on)
+{
+	const uint32_t domain = be32toh(cells[0]) + 1;
+	int error;
+
+	if ((error = rpi_set_domain(domain, on ? 1 : 0)) != 0)
+		aprint_error_dev(dev, "domain %u %s: error %d\n", domain,
+		    on ? "on" : "off", error);
+}
+
+static const struct fdtbus_powerdomain_controller_func rpifwpd_funcs = {
+	.pdc_enable = rpifwpd_enable,
+};
+
+static int
+rpifwpd_match(device_t parent, cfdata_t cf, void *aux)
+{
+	const struct fdt_attach_args *faa = aux;
+
+	return of_compatible_match(faa->faa_phandle, rpifwpd_compat);
+}
+
+static void
+rpifwpd_attach(device_t parent, device_t self, void *aux)
+{
+	const struct fdt_attach_args *faa = aux;
+
+	aprint_naive("\n");
+	aprint_normal(": firmware power domains\n");
+	fdtbus_register_powerdomain_controller(self, faa->faa_phandle,
+	    &rpifwpd_funcs);
+}

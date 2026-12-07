@@ -547,6 +547,7 @@ int rpi_fb_initcursor(bus_addr_t, int, int);
 int rpi_fb_set_pixelorder(uint32_t);
 int rpi_fb_get_pixelorder(uint32_t *);
 
+int rpi_property(uint32_t, void *, size_t);
 int rpi_set_domain(uint32_t, uint32_t);
 int rpi_get_domain(uint32_t, uint32_t *);
 

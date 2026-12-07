@@ -206,6 +206,9 @@ applesmc*	at fdt? pass 3		# Apple RTKIT based SMC
 bcmmbox*	at fdt?			# Broadcom VideoCore IV mailbox
 bcmmbox*	at acpi?
 vcmbox* 	at bcmmbox?
+rpifw*		at fdt? pass 1		# Raspberry Pi firmware
+rpifwclk*	at fdt? pass 1		# Raspberry Pi firmware clocks
+rpifwpd*	at fdt? pass 1		# Raspberry Pi firmware power domains
 qemufwcfg*	at fdt?			# QEMU Firmware Configuration device
 qemufwcfg*	at acpi?
 
