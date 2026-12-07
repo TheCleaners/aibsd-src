@@ -59,6 +59,8 @@ struct device_node {
 	const char		*full_name;	/* name@unit */
 	struct fwnode_handle	fwnode;
 
+	struct device_node	*parent;	/* NULL for the root */
+
 	/* NetBSD */
 	int			phandle;	/* OF handle of the node */
 	struct property		*properties;	/* of_find_property's */
@@ -146,6 +148,13 @@ struct device_node *of_find_compatible_node(struct device_node *,
 struct device_node *of_get_parent(const struct device_node *);
 struct device_node *of_get_next_child(const struct device_node *,
 	    struct device_node *);
+/* Whether np's name, without its unit address, is name.  */
+static inline bool
+of_node_name_eq(const struct device_node *np, const char *name)
+{
+	return np != NULL && strcmp(np->name, name) == 0;
+}
+
 struct device_node *of_get_child_by_name(const struct device_node *,
 	    const char *);
 const struct of_device_id *of_match_node(const struct of_device_id *,
@@ -269,5 +278,8 @@ of_property_read_string(const struct device_node *np, const char *name,
 #endif	/* CONFIG_OF */
 
 DEFINE_FREE(device_node, struct device_node *, if (_T) of_node_put(_T))
+
+/* Linux declares of_device_get_match_data here.  */
+#include <linux/of_device.h>
 
 #endif	/* _LINUX_OF_H_ */

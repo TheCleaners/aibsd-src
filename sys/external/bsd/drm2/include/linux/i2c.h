@@ -235,6 +235,14 @@ int	i2c_add_adapter(struct i2c_adapter *);
 void	i2c_del_adapter(struct i2c_adapter *);
 int	devm_i2c_add_adapter(struct device *, struct i2c_adapter *);
 
+#define	i2c_put_adapter			linux_i2c_put_adapter
+#define	of_get_i2c_adapter_by_node	linux_of_get_i2c_adapter_by_node
+
+struct device_node;
+void	i2c_put_adapter(struct i2c_adapter *);
+struct i2c_adapter *
+	of_get_i2c_adapter_by_node(struct device_node *);	/* CONFIG_OF */
+
 static inline void *
 i2c_get_adapdata(const struct i2c_adapter *adapter)
 {

@@ -29,15 +29,109 @@
 #ifndef	_LINUX_OF_GRAPH_H_
 #define	_LINUX_OF_GRAPH_H_
 
+/*
+ * Device-tree graphs (Documentation/devicetree/bindings/graph.txt): a
+ * device's "port@N" children, perhaps in a "ports" node, each with
+ * "endpoint@M" children whose "remote-endpoint" names the endpoint of
+ * the device at the other end of a link.  Display drivers find their
+ * encoders, bridges and panels this way (linux_of.c).
+ */
+
+#include <linux/errno.h>
 #include <linux/of.h>
 
-/* No device tree (see <linux/of.h>): graphs have no endpoints.  */
+#ifdef CONFIG_OF
+
+#define	of_graph_is_present		linux_of_graph_is_present
+#define	of_graph_parse_endpoint		linux_of_graph_parse_endpoint
+#define	of_graph_get_next_endpoint	linux_of_graph_get_next_endpoint
+#define	of_graph_get_endpoint_by_regs	linux_of_graph_get_endpoint_by_regs
+#define	of_graph_get_remote_endpoint	linux_of_graph_get_remote_endpoint
+#define	of_graph_get_port_parent	linux_of_graph_get_port_parent
+#define	of_graph_get_remote_port	linux_of_graph_get_remote_port
+#define	of_graph_get_remote_port_parent	linux_of_graph_get_remote_port_parent
+#define	of_graph_get_remote_node	linux_of_graph_get_remote_node
+
+bool	of_graph_is_present(const struct device_node *);
+int	of_graph_parse_endpoint(const struct device_node *,
+	    struct of_endpoint *);
+struct device_node *of_graph_get_next_endpoint(const struct device_node *,
+	    struct device_node *);
+struct device_node *of_graph_get_endpoint_by_regs(const struct device_node *,
+	    int, int);
+struct device_node *of_graph_get_remote_endpoint(const struct device_node *);
+struct device_node *of_graph_get_port_parent(struct device_node *);
+struct device_node *of_graph_get_remote_port(const struct device_node *);
+struct device_node *of_graph_get_remote_port_parent(
+	    const struct device_node *);
+struct device_node *of_graph_get_remote_node(const struct device_node *,
+	    uint32_t, uint32_t);
+
+#else	/* !CONFIG_OF */
+
+/* Without a device tree there are no graphs.  */
 
 static inline bool
 of_graph_is_present(const struct device_node *node)
 {
 	(void)node;
 	return false;
+}
+
+static inline int
+of_graph_parse_endpoint(const struct device_node *node,
+    struct of_endpoint *endpoint)
+{
+	(void)node;
+	(void)endpoint;
+	return -ENOSYS;
+}
+
+static inline struct device_node *
+of_graph_get_next_endpoint(const struct device_node *parent,
+    struct device_node *prev)
+{
+	(void)parent;
+	(void)prev;
+	return NULL;
+}
+
+static inline struct device_node *
+of_graph_get_endpoint_by_regs(const struct device_node *parent, int port,
+    int endpoint)
+{
+	(void)parent;
+	(void)port;
+	(void)endpoint;
+	return NULL;
+}
+
+static inline struct device_node *
+of_graph_get_remote_endpoint(const struct device_node *node)
+{
+	(void)node;
+	return NULL;
+}
+
+static inline struct device_node *
+of_graph_get_port_parent(struct device_node *node)
+{
+	(void)node;
+	return NULL;
+}
+
+static inline struct device_node *
+of_graph_get_remote_port(const struct device_node *node)
+{
+	(void)node;
+	return NULL;
+}
+
+static inline struct device_node *
+of_graph_get_remote_port_parent(const struct device_node *node)
+{
+	(void)node;
+	return NULL;
 }
 
 static inline struct device_node *
@@ -49,5 +143,12 @@ of_graph_get_remote_node(const struct device_node *node, uint32_t port,
 	(void)endpoint;
 	return NULL;
 }
+
+#endif	/* CONFIG_OF */
+
+#define	for_each_endpoint_of_node(parent, child)			      \
+	for ((child) = of_graph_get_next_endpoint((parent), NULL);	      \
+	     (child) != NULL;						      \
+	     (child) = of_graph_get_next_endpoint((parent), (child)))
 
 #endif	/* _LINUX_OF_GRAPH_H_ */

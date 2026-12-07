@@ -242,6 +242,13 @@ struct hdr_sink_metadata {
 	(HDMI_INFOFRAME_HEADER_SIZE + HDMI_##TYPE##_INFOFRAME_SIZE)
 
 #define	HDMI_INFOFRAME_HEADER_SIZE	4
+
+/*
+ * Room for any InfoFrame: HDMI 1.3a (table 5-14) allows a length of 27
+ * bytes after the header; with Linux's margin (HDMI_INFOFRAME_SIZE(MAX)).
+ */
+#define	HDMI_MAX_INFOFRAME_SIZE		29
+
 struct hdmi_infoframe_header {
 	enum hdmi_infoframe_type	type;
 	uint8_t				version;

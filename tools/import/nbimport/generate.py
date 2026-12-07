@@ -10,9 +10,11 @@ gets, for x86_64:
 The lists are x86_64's, and serve each architecture in a driver's
 arches: where Kbuild names other sources for one of them (a source
 built only with a Kconfig symbol some architectures set, as
-CONFIG_COMPAT on 64-bit ones), the driver's ifdef makes it build
-everywhere and compile to nothing where the symbol is not set, and
-generation fails on a difference ifdef does not cover.  amdgpu serves
+CONFIG_COMPAT on 64-bit ones or CONFIG_OF on Arm), the driver's ifdef
+makes it build everywhere and compile to nothing where the symbol is
+not set -- so the lists also take the ifdef sources only other
+architectures name -- and generation fails on a difference ifdef does
+not cover.  amdgpu serves
 x86 only: on aarch64 its display code's floating-point files differ
 (`vendor kbuild -a' shows the lists).
 """
@@ -33,6 +35,19 @@ def kbuild_outputs(project, name, warn=None):
     """{path: text} for driver NAME, and the wrapper directory with its
     {name: text}; and the Target."""
     drv, t = kbuild.read(project, name, ARCH, warn=warn)
+    have = {src.path for src in t.sources}
+    for a in drv.arches:
+        if a == ARCH:
+            continue
+        _, ta = kbuild.read(project, name, a, warn=warn)
+        for src in ta.sources:
+            if src.ifdef and src.path not in have:
+                # Where the sorted lists would have it.
+                i = next((i for i, o in enumerate(t.sources)
+                          if drv.sort and o.path > src.path),
+                         len(t.sources))
+                t.sources.insert(i, src)
+                have.add(src.path)
     wrapdir = name + '/renamed'
     lay = kernmk.Layout(os.path.relpath(project.dir, drv.sys),
                         project.dist, wrapdir, drv.flagmap)

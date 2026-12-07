@@ -32,6 +32,7 @@
 #ifndef _LINUX_TIMER_H_
 #define _LINUX_TIMER_H_
 
+#include <sys/atomic.h>
 #include <sys/callout.h>
 
 #include <linux/jiffies.h>
@@ -39,6 +40,7 @@
 
 struct timer_list {
 	struct callout tl_callout;
+	bool		tl_shutdown;	/* timer_shutdown_sync: no re-arming */
 };
 
 #define	from_timer(V, T, F)	container_of(T, __typeof__(*(V)), F)
@@ -52,6 +54,7 @@ timer_setup(struct timer_list *timer, void (*fn)(struct timer_list *),
 {
 
 	callout_init(&timer->tl_callout, 0);
+	timer->tl_shutdown = false;
 
 	/* XXX Super-sketchy casts!  */
 	callout_setfunc(&timer->tl_callout, (void (*)(void *))(void *)fn,
@@ -64,6 +67,8 @@ mod_timer(struct timer_list *timer, unsigned long then)
 	const unsigned long now = jiffies;
 	int pending;
 
+	if (atomic_load_relaxed(&timer->tl_shutdown))
+		return 0;
 	pending = callout_pending(&timer->tl_callout);
 	callout_schedule(&timer->tl_callout, (now < then? (then - now) : 0));
 	return pending;
@@ -135,6 +140,19 @@ static inline unsigned long
 round_jiffies_up_relative(unsigned long j)
 {
 	return roundup(j, hz);
+}
+
+/*
+ * Stop the timer for good: from here on mod_timer leaves it stopped, so
+ * a callback that re-arms itself cannot outlive this (a mod_timer
+ * racing from elsewhere can, as in Linux without the base lock).
+ */
+static inline int
+timer_shutdown_sync(struct timer_list *timer)
+{
+
+	atomic_store_relaxed(&timer->tl_shutdown, true);
+	return del_timer_sync(timer);
 }
 
 #define	timer_delete_sync(T)	del_timer_sync(T)

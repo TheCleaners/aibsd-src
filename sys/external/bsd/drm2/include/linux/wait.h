@@ -153,6 +153,43 @@ remove_wait_queue(wait_queue_head_t *wq, wait_queue_entry_t *e)
 	spin_unlock_irqrestore(&wq->lock, flags);
 }
 
+/*
+ * Waiting with an entry, Linux's open-coded way:
+ *
+ *	DEFINE_WAIT(wait);
+ *	for (;;) {
+ *		prepare_to_wait(&wq, &wait, TASK_INTERRUPTIBLE);
+ *		if (condition)
+ *			break;
+ *		schedule();	(or schedule_timeout)
+ *	}
+ *	finish_wait(&wq, &wait);
+ *
+ * The entry, on the queue from prepare_to_wait, wakes the task
+ * (wake_up_state; see linux_sched.c) and leaves the queue on wakeup.  A
+ * wakeup between prepare_to_wait and schedule makes the task running
+ * again, so schedule does not sleep: none is lost.
+ */
+#define	autoremove_wake_function	linux_autoremove_wake_function
+#define	prepare_to_wait			linux_prepare_to_wait
+#define	prepare_to_wait_exclusive	linux_prepare_to_wait_exclusive
+#define	finish_wait			linux_finish_wait
+
+int	autoremove_wake_function(wait_queue_entry_t *, unsigned int, int,
+	    void *);
+void	prepare_to_wait(wait_queue_head_t *, wait_queue_entry_t *, int);
+void	prepare_to_wait_exclusive(wait_queue_head_t *, wait_queue_entry_t *,
+	    int);
+void	finish_wait(wait_queue_head_t *, wait_queue_entry_t *);
+
+#define	DEFINE_WAIT_FUNC(name, function)				      \
+	wait_queue_entry_t name = {					      \
+		.private = current,					      \
+		.func = (function),					      \
+		.entry = LIST_HEAD_INIT((name).entry),			      \
+	}
+#define	DEFINE_WAIT(name)	DEFINE_WAIT_FUNC(name, autoremove_wake_function)
+
 #define	init_waitqueue_head	linux_init_waitqueue_head
 #define	__wake_up_all		linux___wake_up_all
 #define	__wake_up_all_locked	linux___wake_up_all_locked

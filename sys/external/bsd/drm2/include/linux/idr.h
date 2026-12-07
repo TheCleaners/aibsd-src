@@ -133,6 +133,14 @@ ida_alloc_max(struct ida *ida, unsigned max, gfp_t gfp)
 	return ida_simple_get(ida, 0, max + 1, gfp);
 }
 
+/* An id in [min, max].  */
+static inline int
+ida_alloc_range(struct ida *ida, unsigned min, unsigned max, gfp_t gfp)
+{
+
+	return ida_simple_get(ida, min, max + 1, gfp);
+}
+
 static inline int
 ida_alloc_min(struct ida *ida, unsigned min, gfp_t gfp)
 {

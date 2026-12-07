@@ -102,6 +102,13 @@ jiffies_to_usecs(unsigned int j)
 	return (unsigned int)((unsigned long)j*1000000/hz);
 }
 
+static inline uint64_t
+jiffies_to_nsecs(unsigned long j)
+{
+
+	return (uint64_t)j * (1000000000 / hz);
+}
+
 static inline unsigned int
 timespec_to_jiffies(const struct timespec *ts)
 {

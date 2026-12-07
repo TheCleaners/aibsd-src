@@ -49,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <dev/fdt/fdtvar.h>
 
 #include <linux/of.h>
+#include <linux/of_graph.h>
 #include <linux/of_device.h>
 #include <linux/device.h>
 #include <linux/dma-mapping.h>
@@ -102,6 +103,7 @@ linux_of_node(int phandle)
 
 	n = kmem_zalloc(sizeof(*n), KM_SLEEP);
 	n->one_node.phandle = phandle;
+	n->one_node.parent = linux_of_node(OF_parent(phandle));
 	n->one_node.full_name = kmem_strdupsize(base, NULL, KM_SLEEP);
 	if ((at = strchr(base, '@')) != NULL) {
 		char *name = kmem_zalloc(at - base + 1, KM_SLEEP);
@@ -435,6 +437,158 @@ of_get_child_by_name(const struct device_node *parent, const char *name)
 	return NULL;
 }
 
+/*
+ * Graphs; see <linux/of_graph.h>.  Nodes live as long as the tree, so
+ * of_node_put has nothing to give back and these take no references.
+ */
+
+bool
+of_graph_is_present(const struct device_node *np)
+{
+	struct device_node *ports;
+
+	if (np == NULL)
+		return false;
+	if ((ports = of_get_child_by_name(np, "ports")) != NULL)
+		np = ports;
+	return of_get_child_by_name(np, "port") != NULL;
+}
+
+/* A port's or endpoint's number, its "reg" (0 without one).  */
+static unsigned
+of_graph_reg(const struct device_node *np)
+{
+	uint32_t reg;
+
+	if (of_property_read_u32(np, "reg", &reg) != 0)
+		reg = 0;
+	return reg;
+}
+
+int
+of_graph_parse_endpoint(const struct device_node *ep,
+    struct of_endpoint *endpoint)
+{
+
+	memset(endpoint, 0, sizeof(*endpoint));
+	endpoint->local_node = ep;
+	endpoint->id = of_graph_reg(ep);
+	if (ep->parent != NULL)
+		endpoint->port = of_graph_reg(ep->parent);
+	return 0;
+}
+
+/*
+ * The endpoint after prev (NULL: the first) of all the ports of
+ * device parent, in tree order; NULL after the last.
+ */
+struct device_node *
+of_graph_get_next_endpoint(const struct device_node *parent,
+    struct device_node *prev)
+{
+	struct device_node *ports, *port, *ep;
+
+	if (parent == NULL)
+		return NULL;
+	if (prev == NULL) {
+		if ((ports = of_get_child_by_name(parent, "ports")) != NULL)
+			parent = ports;
+		port = NULL;
+		ep = NULL;
+	} else {
+		port = prev->parent;
+		parent = port->parent;
+		ep = prev;
+	}
+
+	for (;;) {
+		if (port != NULL) {
+			while ((ep = of_get_next_child(port, ep)) != NULL) {
+				if (of_node_name_eq(ep, "endpoint"))
+					return ep;
+			}
+		}
+		/* The next port.  */
+		do {
+			port = of_get_next_child(parent, port);
+		} while (port != NULL && !of_node_name_eq(port, "port"));
+		if (port == NULL)
+			return NULL;
+		ep = NULL;
+	}
+}
+
+/*
+ * The endpoint reg of port port_reg of device parent; -1 for either
+ * matches any.
+ */
+struct device_node *
+of_graph_get_endpoint_by_regs(const struct device_node *parent,
+    int port_reg, int reg)
+{
+	struct of_endpoint e;
+	struct device_node *ep;
+
+	for_each_endpoint_of_node(parent, ep) {
+		of_graph_parse_endpoint(ep, &e);
+		if ((port_reg == -1 || e.port == (unsigned)port_reg) &&
+		    (reg == -1 || e.id == (unsigned)reg))
+			return ep;
+	}
+	return NULL;
+}
+
+struct device_node *
+of_graph_get_remote_endpoint(const struct device_node *ep)
+{
+	return of_parse_phandle(ep, "remote-endpoint", 0);
+}
+
+/* The device a port belongs to (above its "ports" node, if any).  */
+struct device_node *
+of_graph_get_port_parent(struct device_node *port)
+{
+	struct device_node *np;
+
+	if (port == NULL || (np = port->parent) == NULL)
+		return NULL;
+	if (of_node_name_eq(np, "ports"))
+		np = np->parent;
+	return np;
+}
+
+struct device_node *
+of_graph_get_remote_port(const struct device_node *ep)
+{
+	struct device_node *remote = of_graph_get_remote_endpoint(ep);
+
+	return remote != NULL ? remote->parent : NULL;
+}
+
+struct device_node *
+of_graph_get_remote_port_parent(const struct device_node *ep)
+{
+	return of_graph_get_port_parent(of_graph_get_remote_port(ep));
+}
+
+/*
+ * The device at the other end of endpoint `endpoint' of port `port' of
+ * device np, if it is enabled.
+ */
+struct device_node *
+of_graph_get_remote_node(const struct device_node *np, uint32_t port,
+    uint32_t endpoint)
+{
+	struct device_node *ep, *remote;
+
+	if ((ep = of_graph_get_endpoint_by_regs(np, port, endpoint)) == NULL)
+		return NULL;
+	if ((remote = of_graph_get_remote_port_parent(ep)) == NULL ||
+	    !of_device_is_available(remote))
+		return NULL;
+	return remote;
+}
+
 /* The node after phandle in a depth-first walk of the tree, or 0.  */
 static int
 of_walk_next(int phandle)
@@ -696,6 +850,8 @@ linux_of_platform_device_create(int phandle, struct device *parent,
 		goto fail;
 	}
 	pdev->dev.parent = parent;
+	/* The NetBSD device the parent stands for, if any (DRM's console). */
+	pdev->dev.bsddev = parent != NULL ? parent->bsddev : NULL;
 	pdev->dev.of_node = np;
 	pdev->dev.fwnode = of_fwnode_handle(np);
 	if ((error = platform_device_add_resources(pdev, res, nreg + nintr))

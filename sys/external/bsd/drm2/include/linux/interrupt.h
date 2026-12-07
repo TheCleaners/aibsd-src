@@ -39,6 +39,7 @@
 
 #include <dev/pci/pcivar.h>
 
+#include <linux/device_netbsd.h>	/* struct device */
 #include <linux/irqreturn.h>
 #include <linux/hardirq.h>
 #include <linux/kernel.h>
@@ -60,9 +61,14 @@ typedef irqreturn_t (*irq_handler_t)(int, void *);
 #define	IRQ_NOTCONNECTED	(1U << 31)
 
 #define	IRQF_SHARED	0x00000080	/* line may be shared: always here */
+#define	IRQF_ONESHOT	0x00002000	/* masked until the thread has run */
 #define	IRQF_NO_SUSPEND	0x00004000
+#define	IRQF_NO_AUTOEN	0x00080000	/* disabled until enable_irq */
 
 #define	request_irq		linux_request_irq
+#define	request_threaded_irq	linux_request_threaded_irq
+#define	devm_request_irq	linux_devm_request_irq
+#define	devm_request_threaded_irq linux_devm_request_threaded_irq
 #define	free_irq		linux_free_irq
 #define	disable_irq		linux_disable_irq
 #define	disable_irq_nosync	linux_disable_irq_nosync
@@ -71,6 +77,12 @@ typedef irqreturn_t (*irq_handler_t)(int, void *);
 
 int	request_irq(unsigned int, irq_handler_t, unsigned long, const char *,
 	    void *);
+int	request_threaded_irq(unsigned int, irq_handler_t, irq_handler_t,
+	    unsigned long, const char *, void *);
+int	devm_request_irq(struct device *, unsigned int, irq_handler_t,
+	    unsigned long, const char *, void *);
+int	devm_request_threaded_irq(struct device *, unsigned int,
+	    irq_handler_t, irq_handler_t, unsigned long, const char *, void *);
 const void *
 	free_irq(unsigned int, void *);
 void	disable_irq(unsigned int);

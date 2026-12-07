@@ -5,7 +5,9 @@ SRCS+=	drm_dp_dual_mode_helper.c
 SRCS+=	drm_dp_helper.c
 SRCS+=	drm_dp_mst_topology.c
 SRCS+=	drm_dsc_helper.c
+SRCS+=	drm_hdmi_audio_helper.c
 SRCS+=	drm_hdmi_helper.c
+SRCS+=	drm_hdmi_state_helper.c
 SRCS+=	drm_scdc_helper.c
 
 # GPL-only upstream sources.
@@ -20,5 +22,7 @@ COPTS.drm_dp_helper.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_dp_mst_topology.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_dsc_helper.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_hdcp_helper.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.drm_hdmi_audio_helper.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_hdmi_helper.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.drm_hdmi_state_helper.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_scdc_helper.c+=	${DRM_LINUX_CWARNFLAGS}

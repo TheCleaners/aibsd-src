@@ -65,6 +65,15 @@ refcount_dec_not_one(struct refcount *rc)
 	return true;
 }
 
+/* Decrement a count that must not reach zero here.  */
+static inline void
+refcount_dec(struct refcount *rc)
+{
+	int new __diagused = atomic_dec_return(&rc->rc_count);
+
+	KASSERTMSG(new > 0, "refcount_dec to %d", new);
+}
+
 static inline void
 refcount_inc(struct refcount *rc)
 {

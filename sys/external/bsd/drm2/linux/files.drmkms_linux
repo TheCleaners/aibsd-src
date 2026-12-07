@@ -45,9 +45,11 @@ file	external/bsd/drm2/linux/linux_pci_driver.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_faux.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_platform.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_pm_runtime.c	drmkms_linux
+file	external/bsd/drm2/linux/linux_rational.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_component.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_of.c		drmkms_linux & fdt
 file	external/bsd/drm2/linux/linux_clk.c		drmkms_linux & fdt
+file	external/bsd/drm2/linux/linux_gpio.c		drmkms_linux & fdt
 file	external/bsd/drm2/linux/linux_radixtree.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_rbtree.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_rwsem.c		drmkms_linux

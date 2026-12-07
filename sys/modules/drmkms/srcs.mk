@@ -71,6 +71,7 @@ SRCS+=	drm_vma_manager.c
 
 # GPL-only upstream sources.
 .if ${MKDRM_GPL:Uyes} != "no"
+SRCS+=	drm_of.c
 SRCS+=	drm_bridge_helper.c
 SRCS+=	drm_fb_dma_helper.c
 SRCS+=	drm_gem_atomic_helper.c
@@ -87,6 +88,7 @@ SRCS+=	drm_writeback_nogpl.c	# GPL-free fallback
 .endif
 
 # Upstream sources get Linux's warning profile.
+COPTS.drm_of.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.buddy.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_client_setup.c+=	${DRM_LINUX_CWARNFLAGS}
 COPTS.drm_fbdev_client.c+=	${DRM_LINUX_CWARNFLAGS}

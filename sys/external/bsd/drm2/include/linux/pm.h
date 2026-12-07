@@ -128,6 +128,14 @@ struct dev_pm_ops {
 #define	SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn)			      \
 	SET_SYSTEM_SLEEP_PM_OPS(suspend_fn, resume_fn)
 
+/* Runtime PM callbacks (<linux/pm_runtime.h>).  */
+#define	SET_RUNTIME_PM_OPS(suspend_fn, resume_fn, idle_fn)		      \
+	.runtime_suspend = (suspend_fn),				      \
+	.runtime_resume = (resume_fn),					      \
+	.runtime_idle = (idle_fn)
+#define	RUNTIME_PM_OPS(suspend_fn, resume_fn, idle_fn)			      \
+	SET_RUNTIME_PM_OPS(suspend_fn, resume_fn, idle_fn)
+
 /* CONFIG_PM and CONFIG_PM_SLEEP are on.  */
 #define	pm_ptr(p)		(p)
 #define	pm_sleep_ptr(p)		(p)

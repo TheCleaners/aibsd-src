@@ -197,6 +197,30 @@ memdup_user_nul(const void *ubuf, size_t len)
 	return buf;
 }
 
+/*
+ * strndup_user(ustr, n): a kmalloc'd copy of the NUL-terminated string
+ * ustr from user space, n bytes at most with the NUL; -EINVAL if it is
+ * longer, else an ERR_PTR on failure.
+ */
+static inline char *
+strndup_user(const char *ustr, long n)
+{
+	char *buf;
+	size_t done;
+	int error;
+
+	if (n <= 0)
+		return ERR_PTR(-EINVAL);
+	buf = kmalloc(n, GFP_KERNEL);
+	if (buf == NULL)
+		return ERR_PTR(-ENOMEM);
+	if ((error = copyinstr(ustr, buf, n, &done)) != 0) {
+		kfree(buf);
+		return ERR_PTR(error == ENAMETOOLONG ? -EINVAL : -error);
+	}
+	return buf;
+}
+
 /* An array of n elements of size bytes: overflow is -EOVERFLOW.  */
 static inline void *
 memdup_array_user(const void *ubuf, size_t n, size_t size)

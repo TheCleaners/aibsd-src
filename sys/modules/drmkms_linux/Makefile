@@ -76,10 +76,12 @@ SRCS+=	linux_pci_driver.c
 SRCS+=	linux_faux.c
 SRCS+=	linux_platform.c
 SRCS+=	linux_pm_runtime.c
+SRCS+=	linux_rational.c
 SRCS+=	linux_component.c
 .if ${MACHINE} == "evbarm"
 SRCS+=	linux_of.c
 SRCS+=	linux_clk.c
+SRCS+=	linux_gpio.c
 .endif
 SRCS+=	linux_radixtree.c
 SRCS+=	linux_rbtree.c

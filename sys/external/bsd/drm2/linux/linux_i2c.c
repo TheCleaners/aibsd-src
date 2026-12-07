@@ -42,8 +42,16 @@ __KERNEL_RCSID(0, "$NetBSD: linux_i2c.c,v 1.7 2022/05/22 18:41:14 riastradh Exp 
 #include <dev/i2c/i2cvar.h>
 #include <dev/i2c/i2c_bitbang.h> /* XXX include order botch */
 
+#include <linux/kconfig_netbsd.h>
+#ifdef CONFIG_OF
+#include <dev/fdt/fdtvar.h>
+#endif
+
 #include <linux/i2c.h>
 #include <linux/i2c-algo-bit.h>
+#include <linux/kernel.h>
+#include <linux/of.h>
+#include <linux/slab.h>
 
 static int	netbsd_i2c_transfer(i2c_tag_t, struct i2c_msg *, int);
 static i2c_op_t	linux_i2c_flags_op(uint16_t, bool);
@@ -225,6 +233,12 @@ i2c_transfer(struct i2c_adapter *adapter, struct i2c_msg *msgs, int n)
 	return ret;
 }
 
+/*
+ * Linux messages as NetBSD i2c operations, the bus held by the caller.
+ * A write followed by a read of the same device is one operation, the
+ * write as its command and the read as its data, with a repeated start
+ * between (EDID, register reads); other messages go one by one.
+ */
 static int
 netbsd_i2c_transfer(i2c_tag_t i2c, struct i2c_msg *msgs, int n)
 {
@@ -235,6 +249,20 @@ netbsd_i2c_transfer(i2c_tag_t i2c, struct i2c_msg *msgs, int n)
 		const i2c_op_t op = linux_i2c_flags_op(msgs[i].flags,
 		    ((i + 1) == n));
 		const int flags = linux_i2c_flags_flags(msgs[i].flags);
+
+		if (!ISSET(msgs[i].flags, I2C_M_RD | I2C_M_STOP) &&
+		    i + 1 < n && ISSET(msgs[i + 1].flags, I2C_M_RD) &&
+		    msgs[i + 1].addr == msgs[i].addr) {
+			error = iic_exec(i2c,
+			    linux_i2c_flags_op(msgs[i + 1].flags, i + 2 == n),
+			    msgs[i].addr, msgs[i].buf, msgs[i].len,
+			    msgs[i + 1].buf, msgs[i + 1].len,
+			    linux_i2c_flags_flags(msgs[i + 1].flags));
+			if (error)
+				return -error;
+			i++;
+			continue;
+		}
 
 		switch (op) {
 		case I2C_OP_READ:
@@ -281,6 +309,80 @@ linux_i2c_flags_flags(uint16_t flags __unused)
 	return 0;
 }
 
+/*
+ * Linux adapters on NetBSD i2c controllers (iic(4) tags), for drivers
+ * that take a bus from the device tree (of_get_i2c_adapter_by_node:
+ * an HDMI encoder's "ddc-i2c-bus" or "ddc").
+ */
+struct linux_iic_adapter {
+	struct i2c_adapter	lia_adapter;
+	i2c_tag_t		lia_tag;
+};
+
+static int
+linux_iic_xfer(struct i2c_adapter *adapter, struct i2c_msg *msgs, int n)
+{
+	struct linux_iic_adapter *lia = container_of(adapter,
+	    struct linux_iic_adapter, lia_adapter);
+	int error, ret;
+
+	if ((error = iic_acquire_bus(lia->lia_tag, 0)) != 0)
+		return -error;
+	ret = netbsd_i2c_transfer(lia->lia_tag, msgs, n);
+	iic_release_bus(lia->lia_tag, 0);
+	return ret;
+}
+
+static uint32_t
+linux_iic_functionality(struct i2c_adapter *adapter __unused)
+{
+	return I2C_FUNC_I2C | I2C_FUNC_SMBUS_EMUL;
+}
+
+static const struct i2c_algorithm linux_iic_algo = {
+	.master_xfer	= linux_iic_xfer,
+	.functionality	= linux_iic_functionality,
+};
+
+#ifdef CONFIG_OF
+/*
+ * An adapter for the i2c controller of node np, or NULL if it has none
+ * attached; i2c_put_adapter gives it back.
+ */
+struct i2c_adapter *
+of_get_i2c_adapter_by_node(struct device_node *np)
+{
+	struct linux_iic_adapter *lia;
+	i2c_tag_t tag;
+
+	if (np == NULL || (tag = fdtbus_i2c_get_tag(np->phandle)) == NULL)
+		return NULL;
+	if ((lia = kzalloc(sizeof(*lia), GFP_KERNEL)) == NULL)
+		return NULL;
+	lia->lia_tag = tag;
+	lia->lia_adapter.algo = &linux_iic_algo;
+	lia->lia_adapter.retries = 3;
+	strlcpy(lia->lia_adapter.name, np->full_name,
+	    sizeof(lia->lia_adapter.name));
+	if (i2c_add_adapter(&lia->lia_adapter) != 0) {
+		kfree(lia);
+		return NULL;
+	}
+	return &lia->lia_adapter;
+}
+#endif
+
+/* Give back an adapter of_get_i2c_adapter_by_node made.  */
+void
+i2c_put_adapter(struct i2c_adapter *adapter)
+{
+
+	if (adapter == NULL || adapter->algo != &linux_iic_algo)
+		return;
+	i2c_del_adapter(adapter);
+	kfree(container_of(adapter, struct linux_iic_adapter, lia_adapter));
+}
+
 /* Bit-banging */
 
 const struct i2c_algorithm i2c_bit_algo = {

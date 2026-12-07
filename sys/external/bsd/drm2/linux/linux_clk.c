@@ -65,28 +65,31 @@ __KERNEL_RCSID(0, "$NetBSD$");
 /*
  * The clock id names (or the first, if id is NULL); NULL if the node
  * names none, ERR_PTR(-EPROBE_DEFER) if its controller has not come
- * yet.
+ * yet, ERR_PTR(-EINVAL) if the controller does not know it.
  */
 static struct clk *
 linux_clk_lookup(struct device *dev, const char *id)
 {
 	struct clk *clk;
-	int phandle, len;
+	int phandle, error;
 
 	if (dev->of_node == NULL)
 		return NULL;
 	phandle = dev->of_node->phandle;
-	if (fdtbus_get_prop(phandle, "clocks", &len) == NULL || len == 0)
+	if (id != NULL)
+		error = fdtbus_clock_get_err(phandle, id, &clk);
+	else
+		error = fdtbus_clock_get_index_err(phandle, 0, &clk);
+	switch (error) {
+	case 0:
+		return clk;
+	case ENOENT:
 		return NULL;
-	if (id != NULL) {
-		if (of_property_match_string(dev->of_node, "clock-names",
-			id) < 0)
-			return NULL;
-		clk = fdtbus_clock_get(phandle, id);
-	} else {
-		clk = fdtbus_clock_get_index(phandle, 0);
+	case EAGAIN:
+		return ERR_PTR(-EPROBE_DEFER);
+	default:
+		return ERR_PTR(-error);
 	}
-	return clk != NULL ? clk : ERR_PTR(-EPROBE_DEFER);
 }
 
 struct clk *

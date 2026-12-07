@@ -41,7 +41,9 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/errno.h>
+#include <sys/atomic.h>
 #include <sys/mutex.h>
+#include <sys/workqueue.h>
 #include <sys/xcall.h>
 
 #include <dev/pci/pcivar.h>
@@ -53,6 +55,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <linux/interrupt.h>
 #include <linux/irqdomain.h>
+#include <linux/device.h>
 #include <linux/slab.h>
 
 #define	LINUX_NIRQ	512
@@ -69,6 +72,18 @@ struct linux_irq {
 	bool			li_soft;	/* IRQ domain: no handle */
 	int			li_fdt_phandle;	/* device-tree interrupt, or 0 */
 	u_int			li_fdt_index;	/* its index in "interrupts" */
+
+	/*
+	 * Threaded handler (request_threaded_irq): run in a thread of
+	 * its own when the handler returns IRQ_WAKE_THREAD.  With
+	 * IRQF_ONESHOT the line stays masked until it has run.
+	 */
+	irq_handler_t		li_thread_fn;
+	struct workqueue	*li_wq;
+	struct work		li_work;
+	volatile unsigned	li_thread_pending;
+	bool			li_oneshot;
+	bool			li_masked;	/* by the oneshot wake */
 };
 
 static kmutex_t linux_irq_lock;
@@ -171,38 +186,160 @@ linux_irq_lookup(unsigned int irq)
 	return &linux_irqs[irq];
 }
 
+static bool linux_irq_mask(struct linux_irq *);
+static void linux_irq_unmask(struct linux_irq *);
+
+/* Hand the interrupt to its thread, masking it first if oneshot.  */
+static void
+linux_irq_wake_thread(struct linux_irq *li)
+{
+
+	if (atomic_swap_uint(&li->li_thread_pending, 1) != 0)
+		return;		/* already queued (and masked) */
+	li->li_masked = li->li_oneshot && linux_irq_mask(li);
+	workqueue_enqueue(li->li_wq, &li->li_work, NULL);
+}
+
 static int
 linux_irq_intr(void *arg)
 {
 	struct linux_irq *li = arg;
+	irqreturn_t ret;
 
 	if (li->li_disabled)
 		return 0;
-	return (*li->li_handler)((int)(li - linux_irqs), li->li_dev_id) !=
-	    IRQ_NONE;
+	ret = (*li->li_handler)((int)(li - linux_irqs), li->li_dev_id);
+	if (ret == IRQ_WAKE_THREAD && li->li_wq != NULL)
+		linux_irq_wake_thread(li);
+	return ret != IRQ_NONE;
+}
+
+static void
+linux_irq_thread(struct work *wk __unused, void *arg)
+{
+	struct linux_irq *li = arg;
+	const bool masked = li->li_masked;
+
+	/* Another wake from here on queues the thread again.  */
+	atomic_swap_uint(&li->li_thread_pending, 0);
+	(void)(*li->li_thread_fn)((int)(li - linux_irqs), li->li_dev_id);
+	if (masked)
+		linux_irq_unmask(li);
+}
+
+/* The primary handler of a threaded interrupt that gives none.  */
+static irqreturn_t
+linux_irq_default_primary(int irq __unused, void *dev_id __unused)
+{
+	return IRQ_WAKE_THREAD;
+}
+
+/*
+ * Mask and unmask a oneshot interrupt's line (request_threaded_irq
+ * made sure its controller can).  A soft interrupt (IRQ domain) has no
+ * line: its owner calls the handler, which is skipped while disabled.
+ * An interrupt that comes before request_threaded_irq has stored the
+ * cookie cannot be masked (as fdtbus_intr_establish warns): the thread
+ * still runs, and the line stays unmasked that once.
+ */
+static bool
+linux_irq_mask(struct linux_irq *li)
+{
+	if (li->li_soft) {
+		li->li_disabled = true;
+		return true;
+	}
+#ifdef CONFIG_OF
+	void *cookie = atomic_load_consume(&li->li_cookie);
+
+	if (li->li_fdt_phandle != 0 && cookie != NULL) {
+		fdtbus_intr_mask(li->li_fdt_phandle, cookie);
+		return true;
+	}
+#endif
+	return false;
+}
+
+static void
+linux_irq_unmask(struct linux_irq *li)
+{
+	if (li->li_soft)
+		li->li_disabled = false;
+#ifdef CONFIG_OF
+	else if (li->li_fdt_phandle != 0)
+		fdtbus_intr_unmask(li->li_fdt_phandle, li->li_cookie);
+#endif
 }
 
 int
 request_irq(unsigned int irq, irq_handler_t handler, unsigned long flags,
     const char *name, void *dev_id)
 {
+	return request_threaded_irq(irq, handler, NULL, flags, name, dev_id);
+}
+
+/*
+ * request_irq with a thread function too: thread_fn runs in a thread of
+ * the interrupt's own, where it may sleep, whenever the handler returns
+ * IRQ_WAKE_THREAD (a NULL handler always does).  IRQF_ONESHOT keeps the
+ * line masked from then until thread_fn has returned; its controller
+ * must be able to mask it (-EOPNOTSUPP otherwise, and for PCI).
+ * IRQF_NO_AUTOEN leaves the interrupt disabled until enable_irq.
+ */
+int
+request_threaded_irq(unsigned int irq, irq_handler_t handler,
+    irq_handler_t thread_fn, unsigned long flags, const char *name,
+    void *dev_id)
+{
 	struct linux_irq *li;
 	pci_intr_handle_t ih;
+	struct workqueue *wq = NULL;
 	void *cookie;
+	int error;
+
+	if (handler == NULL && thread_fn == NULL)
+		return -EINVAL;
+	if (handler == NULL) {
+		/* As in Linux: else a level-triggered line stays raised.  */
+		if ((flags & IRQF_ONESHOT) == 0)
+			return -EINVAL;
+		handler = linux_irq_default_primary;
+	}
+	if (irq == 0 || irq >= LINUX_NIRQ)
+		return -EINVAL;
+	if (thread_fn != NULL) {
+		error = workqueue_create(&wq, name, linux_irq_thread,
+		    &linux_irqs[irq], PRI_KTHREAD, IPL_VM, WQ_MPSAFE);
+		if (error)
+			return -error;
+	}
 
 	mutex_enter(&linux_irq_lock);
 	if ((li = linux_irq_lookup(irq)) == NULL) {
 		mutex_exit(&linux_irq_lock);
-		return -EINVAL;
+		error = -EINVAL;
+		goto fail0;
 	}
 	if (li->li_cookie != NULL) {
 		mutex_exit(&linux_irq_lock);
-		return -EBUSY;
+		error = -EBUSY;
+		goto fail0;
+	}
+	if (thread_fn != NULL && (flags & IRQF_ONESHOT) != 0 &&
+	    !li->li_soft && li->li_fdt_phandle == 0) {
+		mutex_exit(&linux_irq_lock);
+		error = -EOPNOTSUPP;	/* a PCI interrupt: cannot mask */
+		goto fail0;
 	}
 	li->li_handler = handler;
 	li->li_dev_id = dev_id;
 	li->li_name = name;
-	li->li_disabled = false;
+	li->li_disabled = (flags & IRQF_NO_AUTOEN) != 0;
+	li->li_thread_fn = thread_fn;
+	li->li_wq = wq;
+	li->li_thread_pending = 0;
+	li->li_oneshot = thread_fn != NULL && (flags & IRQF_ONESHOT) != 0;
+	li->li_masked = false;
 	ih = li->li_ih;
 	mutex_exit(&linux_irq_lock);
 
@@ -213,21 +350,43 @@ request_irq(unsigned int irq, irq_handler_t handler, unsigned long flags,
 		cookie = fdtbus_intr_establish_xname(li->li_fdt_phandle,
 		    li->li_fdt_index, IPL_VM, FDT_INTR_MPSAFE, linux_irq_intr,
 		    li, name);
-		if (cookie == NULL)
-			return -EINVAL;
+		if (cookie == NULL) {
+			error = -EINVAL;
+			goto fail1;
+		}
+		if (li->li_oneshot &&
+		    !fdtbus_intr_maskable(li->li_fdt_phandle, cookie)) {
+			fdtbus_intr_disestablish(li->li_fdt_phandle, cookie);
+			error = -EOPNOTSUPP;
+			goto fail1;
+		}
 #endif
 	} else {
 		pci_intr_setattr(li->li_pc, &ih, PCI_INTR_MPSAFE, true);
 		cookie = pci_intr_establish_xname(li->li_pc, ih, IPL_VM,
 		    linux_irq_intr, li, name);
-		if (cookie == NULL)
-			return -EINVAL;
+		if (cookie == NULL) {
+			error = -EINVAL;
+			goto fail1;
+		}
 	}
 
 	mutex_enter(&linux_irq_lock);
-	li->li_cookie = cookie;
+	atomic_store_release(&li->li_cookie, cookie);
 	mutex_exit(&linux_irq_lock);
 	return 0;
+
+fail1:	if (wq != NULL)
+		workqueue_wait(wq, &li->li_work);
+	mutex_enter(&linux_irq_lock);
+	li->li_handler = NULL;
+	li->li_dev_id = NULL;
+	li->li_thread_fn = NULL;
+	li->li_wq = NULL;
+	mutex_exit(&linux_irq_lock);
+fail0:	if (wq != NULL)
+		workqueue_destroy(wq);
+	return error;
 }
 
 /* Detach the handler; returns the name request_irq was given.  */
@@ -235,6 +394,7 @@ const void *
 free_irq(unsigned int irq, void *dev_id)
 {
 	struct linux_irq *li;
+	struct workqueue *wq;
 	void *cookie;
 	const char *name;
 
@@ -246,7 +406,19 @@ free_irq(unsigned int irq, void *dev_id)
 	}
 	cookie = li->li_cookie;
 	name = li->li_name;
+	wq = li->li_wq;
 	mutex_exit(&linux_irq_lock);
+
+	/*
+	 * A threaded interrupt: stop the handler waking the thread, and
+	 * let a queued run finish -- it unmasks the line, while the
+	 * cookie is still valid.
+	 */
+	if (wq != NULL) {
+		li->li_disabled = true;
+		synchronize_irq(irq);
+		workqueue_wait(wq, &li->li_work);
+	}
 
 	/* Waits for a running handler to return.  */
 	if (li->li_soft)
@@ -262,8 +434,60 @@ free_irq(unsigned int irq, void *dev_id)
 	li->li_cookie = NULL;
 	li->li_handler = NULL;
 	li->li_dev_id = NULL;
+	li->li_thread_fn = NULL;
+	li->li_wq = NULL;
 	mutex_exit(&linux_irq_lock);
+
+	if (wq != NULL)
+		workqueue_destroy(wq);
 	return name;
+}
+
+/* request_threaded_irq undone by free_irq when dev's driver detaches.  */
+struct linux_irq_devres {
+	unsigned int	irq;
+	void		*dev_id;
+};
+
+static void
+linux_irq_devres_release(void *arg)
+{
+	struct linux_irq_devres *r = arg;
+
+	(void)free_irq(r->irq, r->dev_id);
+	kfree(r);
+}
+
+int
+devm_request_threaded_irq(struct device *dev, unsigned int irq,
+    irq_handler_t handler, irq_handler_t thread_fn, unsigned long flags,
+    const char *name, void *dev_id)
+{
+	struct linux_irq_devres *r;
+	int error;
+
+	if (name == NULL)
+		name = dev_name(dev);
+	if ((r = kmalloc(sizeof(*r), GFP_KERNEL)) == NULL)
+		return -ENOMEM;
+	r->irq = irq;
+	r->dev_id = dev_id;
+	error = request_threaded_irq(irq, handler, thread_fn, flags, name,
+	    dev_id);
+	if (error) {
+		kfree(r);
+		return error;
+	}
+	return devm_add_action_or_reset(dev, linux_irq_devres_release, r);
+}
+
+int
+devm_request_irq(struct device *dev, unsigned int irq,
+    irq_handler_t handler, unsigned long flags, const char *name,
+    void *dev_id)
+{
+	return devm_request_threaded_irq(dev, irq, handler, NULL, flags,
+	    name, dev_id);
 }
 
 /*
@@ -291,8 +515,13 @@ void
 disable_irq(unsigned int irq)
 {
 
+	struct linux_irq *li = linux_irq_lookup(irq);
+
 	disable_irq_nosync(irq);
 	synchronize_irq(irq);
+	/* And its thread, as in Linux (so not from the thread).  */
+	if (li != NULL && li->li_wq != NULL)
+		workqueue_wait(li->li_wq, &li->li_work);
 }
 
 void

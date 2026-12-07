@@ -27,7 +27,9 @@ CPPFLAGS+=	-DKBUILD_MODNAME_ID=${KMOD}
 
 # Like Kbuild: compiler attributes available everywhere without includes.
 CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/compiler_types.h
-# The Linux configuration DRM is built with (Linux's autoconf.h).
+# The Linux configuration DRM is built with (Linux's autoconf.h), and
+# IS_ENABLED to test it (linux/kconfig.h), as Kbuild force-includes them.
+CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/kconfig.h
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/kconfig_netbsd.h
 # Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/device_netbsd.h
@@ -44,7 +46,7 @@ CWARNFLAGS+=	-Wno-missing-field-initializers
 
 # Linux's warning profile, for upstream sources (srcs.mk applies it);
 # see files.drmkms.
-DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare -Wno-dangling-pointer -Wno-array-bounds
+DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare -Wno-dangling-pointer -Wno-array-bounds -Wno-unused-variable
 
 # XXX Is this the right place to set this?
 CPPFLAGS+=	-DDIAGNOSTIC

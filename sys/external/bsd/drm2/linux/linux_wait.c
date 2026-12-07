@@ -35,6 +35,8 @@
 #include <sys/poll.h>
 #include <sys/select.h>
 
+#include <linux/sched.h>
+#include <linux/spinlock.h>
 #include <linux/wait.h>
 
 /*
@@ -165,4 +167,56 @@ linux___waitqueue_sleep(wait_queue_head_t *wq, uint64_t gen, bool intr,
 		return -ERESTARTSYS;
 	KASSERTMSG(error == 0, "error=%d", error);
 	return 0;
+}
+
+/* Entry waits; see <linux/wait.h>.  */
+
+int
+linux_autoremove_wake_function(wait_queue_entry_t *e, unsigned int mode,
+    int sync __unused, void *key __unused)
+{
+	int woken = wake_up_state(e->private, mode);
+
+	if (woken)
+		list_del_init(&e->entry);
+	return woken;
+}
+
+void
+linux_prepare_to_wait(wait_queue_head_t *wq, wait_queue_entry_t *e, int state)
+{
+	unsigned long flags;
+
+	e->flags &= ~WQ_FLAG_EXCLUSIVE;
+	spin_lock_irqsave(&wq->lock, flags);
+	if (list_empty(&e->entry))
+		__add_wait_queue(wq, e);
+	set_current_state(state);
+	spin_unlock_irqrestore(&wq->lock, flags);
+}
+
+void
+linux_prepare_to_wait_exclusive(wait_queue_head_t *wq, wait_queue_entry_t *e,
+    int state)
+{
+	unsigned long flags;
+
+	e->flags |= WQ_FLAG_EXCLUSIVE;
+	spin_lock_irqsave(&wq->lock, flags);
+	if (list_empty(&e->entry))
+		__add_wait_queue_entry_tail(wq, e);
+	set_current_state(state);
+	spin_unlock_irqrestore(&wq->lock, flags);
+}
+
+void
+linux_finish_wait(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+	unsigned long flags;
+
+	__set_current_state(TASK_RUNNING);
+	spin_lock_irqsave(&wq->lock, flags);
+	if (!list_empty(&e->entry))
+		list_del_init(&e->entry);
+	spin_unlock_irqrestore(&wq->lock, flags);
 }
