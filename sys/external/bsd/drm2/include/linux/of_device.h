@@ -32,4 +32,40 @@
 #ifndef	_LINUX_OF_DEVICE_H_
 #define	_LINUX_OF_DEVICE_H_
 
+#include <linux/device.h>
+#include <linux/mod_devicetable.h>
+#include <linux/of.h>
+
+#ifdef CONFIG_OF
+
+static inline const struct of_device_id *
+of_match_device(const struct of_device_id *matches, const struct device *dev)
+{
+	if (matches == NULL || dev == NULL)
+		return NULL;
+	return of_match_node(matches, dev->of_node);
+}
+
+/* The data of the driver's match entry for dev's node.  */
+static inline const void *
+of_device_get_match_data(const struct device *dev)
+{
+	const struct of_device_id *m;
+
+	if (dev->driver == NULL)
+		return NULL;
+	m = of_match_device(dev->driver->of_match_table, dev);
+	return m != NULL ? m->data : NULL;
+}
+
+/* NetBSD: platform devices for device-tree nodes (linux_of.c).  */
+struct platform_device;
+struct platform_device *linux_of_find_device_by_phandle(int);
+struct platform_device *linux_of_platform_device_create(int, struct device *,
+	    bus_dma_tag_t);
+int	linux_of_platform_create_matching(const struct of_device_id * const *,
+	    unsigned, struct device *, bus_dma_tag_t);
+
+#endif	/* CONFIG_OF */
+
 #endif	/* _LINUX_OF_DEVICE_H_ */

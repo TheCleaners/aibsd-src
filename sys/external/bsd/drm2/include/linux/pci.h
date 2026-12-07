@@ -60,6 +60,7 @@
 #include <linux/interrupt.h>
 #include <linux/ioport.h>
 #include <linux/kernel.h>
+#include <linux/of.h>		/* dev.of_node; radeon reads Open Firmware */
 
 struct acpi_devnode;
 struct pci_driver;

@@ -43,10 +43,12 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <linux/device.h>
 #include <linux/err.h>
+#include <linux/io.h>
 #include <linux/ioport.h>
 #include <linux/list.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/string.h>
@@ -59,62 +61,127 @@ static DEFINE_MUTEX(platform_lock);
 static LIST_HEAD(platform_devices);
 static LIST_HEAD(platform_drivers);
 static volatile unsigned platform_auto_id;
+static unsigned platform_gen;		/* bumped by each successful bind */
 
-/* Matched by driver name, not by an id_table entry.  */
-static const struct platform_device_id platform_name_match;
-
-static const struct platform_device_id *
-platform_match(struct platform_driver *drv, struct platform_device *pdev)
+/*
+ * Whether drv drives pdev: by the device tree (the driver's
+ * of_match_table, for a device with a node), else by id_table, else
+ * by name, as Linux's platform_match.
+ */
+static bool
+platform_match(struct platform_driver *drv, struct platform_device *pdev,
+    const struct platform_device_id **idp)
 {
 	const struct platform_device_id *id;
 
+	*idp = NULL;
+#ifdef CONFIG_OF
+	if (pdev->dev.of_node != NULL && drv->driver.of_match_table != NULL)
+		return of_match_node(drv->driver.of_match_table,
+		    pdev->dev.of_node) != NULL;
+#endif
 	if (drv->id_table != NULL) {
-		for (id = drv->id_table; id->name[0] != '\0'; id++)
-			if (strcmp(id->name, pdev->name) == 0)
-				return id;
-		return NULL;
+		for (id = drv->id_table; id->name[0] != '\0'; id++) {
+			if (strcmp(id->name, pdev->name) == 0) {
+				*idp = id;
+				return true;
+			}
+		}
+		return false;
 	}
-	if (drv->driver.name != NULL && strcmp(drv->driver.name, pdev->name)
-	    == 0)
-		return &platform_name_match;
-	return NULL;
+	return drv->driver.name != NULL &&
+	    strcmp(drv->driver.name, pdev->name) == 0;
 }
 
-/* Bind pdev to drv if they match; platform_lock held.  */
-static void
-platform_try_bind(struct platform_driver *drv, struct platform_device *pdev)
+/*
+ * Whether pdev is worth a probe: never tried since a driver it might
+ * match came, or deferred (-EPROBE_DEFER) and something bound since.
+ */
+static bool
+platform_wants_probe(struct platform_device *pdev)
 {
-	const struct platform_device_id *id;
+	if (pdev->pd_driver != NULL || pdev->pd_probing)
+		return false;
+	if (!pdev->pd_attempted)
+		return true;
+	return pdev->pd_deferred && pdev->pd_tried_gen != platform_gen;
+}
+
+/*
+ * Probe every device that wants it with its driver.  Probes run without
+ * platform_lock: they register devices, drivers and components of their
+ * own, which bind (in nested calls) before the probe returns.
+ */
+static void
+platform_bind_all(void)
+{
+	struct platform_device *pdev;
+	struct platform_driver *drv;
+	const struct platform_device_id *id = NULL;
 	int error;
 
-	if (pdev->pd_driver != NULL)
-		return;
-	if ((id = platform_match(drv, pdev)) == NULL)
-		return;
-	pdev->id_entry = drv->id_table != NULL ? id : NULL;
-	pdev->dev.driver = &drv->driver;
-	error = drv->probe != NULL ? (*drv->probe)(pdev) : 0;
-	if (error) {
-		pdev->dev.driver = NULL;
-		pdev->id_entry = NULL;
-		if (error != -ENODEV && error != -ENXIO)
+	for (;;) {
+		mutex_lock(&platform_lock);
+		drv = NULL;
+		list_for_each_entry(pdev, &platform_devices, pd_list) {
+			if (!platform_wants_probe(pdev))
+				continue;
+			list_for_each_entry(drv, &platform_drivers, pdrv_list) {
+				if (platform_match(drv, pdev, &id))
+					break;
+			}
+			if (&drv->pdrv_list != &platform_drivers)
+				break;
+			drv = NULL;
+			pdev->pd_attempted = true;	/* no driver yet */
+			pdev->pd_deferred = false;
+		}
+		if (drv == NULL) {
+			mutex_unlock(&platform_lock);
+			return;
+		}
+		pdev->pd_probing = true;
+		pdev->id_entry = id;
+		pdev->dev.driver = &drv->driver;
+		get_device(&pdev->dev);
+		mutex_unlock(&platform_lock);
+
+		error = drv->probe != NULL ? (*drv->probe)(pdev) : 0;
+
+		mutex_lock(&platform_lock);
+		pdev->pd_probing = false;
+		pdev->pd_attempted = true;
+		pdev->pd_deferred = error == -EPROBE_DEFER;
+		pdev->pd_tried_gen = platform_gen;
+		if (error == 0) {
+			pdev->pd_driver = drv;
+			platform_gen++;		/* deferred ones may go now */
+		} else {
+			pdev->dev.driver = NULL;
+			pdev->id_entry = NULL;
+		}
+		mutex_unlock(&platform_lock);
+		if (error && error != -ENODEV && error != -ENXIO &&
+		    error != -EPROBE_DEFER)
 			printf("%s: probe by %s failed: %d\n",
 			    dev_name(&pdev->dev), drv->driver.name, error);
-		return;
+		put_device(&pdev->dev);
 	}
-	pdev->pd_driver = drv;
 }
 
 static void
 platform_unbind(struct platform_device *pdev)
 {
-	struct platform_driver *drv = pdev->pd_driver;
+	struct platform_driver *drv;
 
+	mutex_lock(&platform_lock);
+	drv = pdev->pd_driver;
+	pdev->pd_driver = NULL;
+	mutex_unlock(&platform_lock);
 	if (drv == NULL)
 		return;
 	if (drv->remove != NULL)
 		(*drv->remove)(pdev);
-	pdev->pd_driver = NULL;
 	pdev->dev.driver = NULL;
 	pdev->id_entry = NULL;
 }
@@ -131,59 +198,109 @@ platform_device_release(struct device *dev)
 }
 
 struct platform_device *
-platform_device_register_resndata(struct device *parent, const char *name,
-    int id, const struct resource *res, unsigned int nres, const void *data,
-    size_t size)
+platform_device_alloc(const char *name, int id)
 {
-	struct platform_driver *drv;
 	struct platform_device *pdev;
-	int error;
 
 	pdev = kzalloc(sizeof(*pdev), GFP_KERNEL);
 	if (pdev == NULL)
-		return ERR_PTR(-ENOMEM);
+		return NULL;
 	pdev->name = kstrdup(name, GFP_KERNEL);
+	if (pdev->name == NULL) {
+		kfree(pdev);
+		return NULL;
+	}
 	if (id == PLATFORM_DEVID_AUTO) {
 		pdev->id_auto = true;
 		id = atomic_inc_uint_nv(&platform_auto_id) - 1;
 	}
 	pdev->id = id;
 	INIT_LIST_HEAD(&pdev->pd_list);
-	if (nres) {
-		pdev->resource = kmemdup(res, nres * sizeof(*res), GFP_KERNEL);
-		pdev->num_resources = nres;
-	}
-	if (size)
-		pdev->dev.platform_data = kmemdup(data, size, GFP_KERNEL);
-	pdev->dev.parent = parent;
 	pdev->dev.bus = &platform_bus_type;
 	pdev->dev.release = platform_device_release;
-	if (pdev->name == NULL || (nres && pdev->resource == NULL) ||
-	    (size && pdev->dev.platform_data == NULL)) {
-		platform_device_release(&pdev->dev);
-		return ERR_PTR(-ENOMEM);
+	device_initialize(&pdev->dev);
+	return pdev;
+}
+
+int
+platform_device_add_resources(struct platform_device *pdev,
+    const struct resource *res, unsigned int nres)
+{
+	struct resource *r = NULL;
+
+	if (nres) {
+		r = kmemdup(res, nres * sizeof(*res), GFP_KERNEL);
+		if (r == NULL)
+			return -ENOMEM;
 	}
-	device_initialize(&pdev->dev);	/* before naming, as on Linux */
-	if (id == PLATFORM_DEVID_NONE)
-		error = dev_set_name(&pdev->dev, "%s", name);
+	kfree(pdev->resource);
+	pdev->resource = r;
+	pdev->num_resources = nres;
+	return 0;
+}
+
+int
+platform_device_add_data(struct platform_device *pdev, const void *data,
+    size_t size)
+{
+	void *d = NULL;
+
+	if (size) {
+		d = kmemdup(data, size, GFP_KERNEL);
+		if (d == NULL)
+			return -ENOMEM;
+	}
+	kfree(pdev->dev.platform_data);
+	pdev->dev.platform_data = d;
+	return 0;
+}
+
+int
+platform_device_add(struct platform_device *pdev)
+{
+	int error;
+
+	if (pdev->id == PLATFORM_DEVID_NONE)
+		error = dev_set_name(&pdev->dev, "%s", pdev->name);
 	else
-		error = dev_set_name(&pdev->dev, "%s.%d%s", name, id,
-		    pdev->id_auto ? ".auto" : "");
+		error = dev_set_name(&pdev->dev, "%s.%d%s", pdev->name,
+		    pdev->id, pdev->id_auto ? ".auto" : "");
 	if (error == 0)
 		error = device_add(&pdev->dev);
-	if (error) {
-		put_device(&pdev->dev);
-		return ERR_PTR(error);
-	}
+	if (error)
+		return error;
 
 	mutex_lock(&platform_lock);
 	list_add_tail(&pdev->pd_list, &platform_devices);
-	list_for_each_entry(drv, &platform_drivers, pdrv_list) {
-		platform_try_bind(drv, pdev);
-		if (pdev->pd_driver != NULL)
-			break;
-	}
 	mutex_unlock(&platform_lock);
+	platform_bind_all();
+	return 0;
+}
+
+void
+platform_device_put(struct platform_device *pdev)
+{
+	if (!IS_ERR_OR_NULL(pdev))
+		put_device(&pdev->dev);
+}
+
+struct platform_device *
+platform_device_register_resndata(struct device *parent, const char *name,
+    int id, const struct resource *res, unsigned int nres, const void *data,
+    size_t size)
+{
+	struct platform_device *pdev;
+	int error;
+
+	if ((pdev = platform_device_alloc(name, id)) == NULL)
+		return ERR_PTR(-ENOMEM);
+	pdev->dev.parent = parent;
+	if ((error = platform_device_add_resources(pdev, res, nres)) != 0 ||
+	    (error = platform_device_add_data(pdev, data, size)) != 0 ||
+	    (error = platform_device_add(pdev)) != 0) {
+		platform_device_put(pdev);
+		return ERR_PTR(error);
+	}
 	return pdev;
 }
 
@@ -201,8 +318,8 @@ platform_device_unregister(struct platform_device *pdev)
 
 	if (IS_ERR_OR_NULL(pdev))
 		return;
-	mutex_lock(&platform_lock);
 	platform_unbind(pdev);
+	mutex_lock(&platform_lock);
 	list_del_init(&pdev->pd_list);
 	mutex_unlock(&platform_lock);
 	device_unregister(&pdev->dev);
@@ -217,9 +334,15 @@ __platform_driver_register(struct platform_driver *drv,
 	drv->driver.bus = &platform_bus_type;
 	mutex_lock(&platform_lock);
 	list_add_tail(&drv->pdrv_list, &platform_drivers);
-	list_for_each_entry(pdev, &platform_devices, pd_list)
-		platform_try_bind(drv, pdev);
+	/* The unbound devices it matches are worth a probe.  */
+	list_for_each_entry(pdev, &platform_devices, pd_list) {
+		const struct platform_device_id *id;
+
+		if (pdev->pd_driver == NULL && platform_match(drv, pdev, &id))
+			pdev->pd_attempted = false;
+	}
 	mutex_unlock(&platform_lock);
+	platform_bind_all();
 	return 0;
 }
 
@@ -228,12 +351,73 @@ platform_driver_unregister(struct platform_driver *drv)
 {
 	struct platform_device *pdev;
 
+	for (;;) {
+		mutex_lock(&platform_lock);
+		list_for_each_entry(pdev, &platform_devices, pd_list) {
+			if (pdev->pd_driver == drv)
+				break;
+		}
+		if (&pdev->pd_list == &platform_devices) {
+			list_del(&drv->pdrv_list);
+			mutex_unlock(&platform_lock);
+			return;
+		}
+		get_device(&pdev->dev);
+		mutex_unlock(&platform_lock);
+		platform_unbind(pdev);
+		put_device(&pdev->dev);
+	}
+}
+
+int
+__platform_register_drivers(struct platform_driver * const *drivers,
+    unsigned int count, struct module *owner)
+{
+	unsigned int i;
+	int error;
+
+	for (i = 0; i < count; i++) {
+		error = __platform_driver_register(drivers[i], owner);
+		if (error) {
+			while (i-- > 0)
+				platform_driver_unregister(drivers[i]);
+			return error;
+		}
+	}
+	return 0;
+}
+
+void
+platform_unregister_drivers(struct platform_driver * const *drivers,
+    unsigned int count)
+{
+	while (count-- > 0)
+		platform_driver_unregister(drivers[count]);
+}
+
+/* The first device drv is bound to, referenced; NULL if none.  */
+struct device *
+platform_find_device_by_driver(struct device *start,
+    const struct device_driver *ddrv)
+{
+	struct platform_device *pdev;
+	bool past = start == NULL;
+
 	mutex_lock(&platform_lock);
-	list_for_each_entry(pdev, &platform_devices, pd_list)
-		if (pdev->pd_driver == drv)
-			platform_unbind(pdev);
-	list_del(&drv->pdrv_list);
+	list_for_each_entry(pdev, &platform_devices, pd_list) {
+		if (!past) {
+			past = &pdev->dev == start;
+			continue;
+		}
+		if (pdev->pd_driver != NULL &&
+		    &pdev->pd_driver->driver == ddrv) {
+			get_device(&pdev->dev);
+			mutex_unlock(&platform_lock);
+			return &pdev->dev;
+		}
+	}
 	mutex_unlock(&platform_lock);
+	return NULL;
 }
 
 struct resource *
@@ -249,4 +433,99 @@ platform_get_resource(struct platform_device *pdev, unsigned int type,
 			return r;
 	}
 	return NULL;
+}
+
+struct resource *
+platform_get_resource_byname(struct platform_device *pdev, unsigned int type,
+    const char *name)
+{
+	u32 i;
+
+	for (i = 0; i < pdev->num_resources; i++) {
+		struct resource *r = &pdev->resource[i];
+
+		if ((r->flags & type) && r->name != NULL &&
+		    strcmp(r->name, name) == 0)
+			return r;
+	}
+	return NULL;
+}
+
+/* Interrupt resources hold interrupt numbers (linux_irq.c) in start.  */
+int
+platform_get_irq_optional(struct platform_device *pdev, unsigned int num)
+{
+	struct resource *r;
+
+	if ((r = platform_get_resource(pdev, IORESOURCE_IRQ, num)) == NULL)
+		return -ENXIO;
+	return r->start;
+}
+
+int
+platform_get_irq(struct platform_device *pdev, unsigned int num)
+{
+	int irq = platform_get_irq_optional(pdev, num);
+
+	if (irq < 0)
+		dev_err(&pdev->dev, "IRQ index %u not found\n", num);
+	return irq;
+}
+
+int
+platform_get_irq_byname_optional(struct platform_device *pdev,
+    const char *name)
+{
+	struct resource *r;
+
+	if ((r = platform_get_resource_byname(pdev, IORESOURCE_IRQ, name))
+	    == NULL)
+		return -ENXIO;
+	return r->start;
+}
+
+int
+platform_get_irq_byname(struct platform_device *pdev, const char *name)
+{
+	int irq = platform_get_irq_byname_optional(pdev, name);
+
+	if (irq < 0)
+		dev_err(&pdev->dev, "IRQ %s not found\n", name);
+	return irq;
+}
+
+static void __iomem *
+platform_ioremap(struct platform_device *pdev, struct resource *r)
+{
+	void __iomem *va;
+
+	if (r == NULL)
+		return IOMEM_ERR_PTR(-EINVAL);
+	va = devm_ioremap(&pdev->dev, r->start, resource_size(r));
+	return va != NULL ? va : IOMEM_ERR_PTR(-ENOMEM);
+}
+
+void __iomem *
+devm_platform_get_and_ioremap_resource(struct platform_device *pdev,
+    unsigned int num, struct resource **resp)
+{
+	struct resource *r = platform_get_resource(pdev, IORESOURCE_MEM, num);
+
+	if (resp != NULL)
+		*resp = r;
+	return platform_ioremap(pdev, r);
+}
+
+void __iomem *
+devm_platform_ioremap_resource(struct platform_device *pdev, unsigned int num)
+{
+	return devm_platform_get_and_ioremap_resource(pdev, num, NULL);
+}
+
+void __iomem *
+devm_platform_ioremap_resource_byname(struct platform_device *pdev,
+    const char *name)
+{
+	return platform_ioremap(pdev,
+	    platform_get_resource_byname(pdev, IORESOURCE_MEM, name));
 }

@@ -41,6 +41,7 @@ __RCSID("$NetBSD$");
 #include <sys/errno.h>
 
 #include <linux/fs.h>
+#include <linux/io.h>
 #include <linux/mm.h>
 
 int
@@ -49,4 +50,12 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 {
 
 	return ENODEV;
+}
+
+/* No device memory to map in a rump kernel.  */
+void __iomem *
+devm_ioremap(struct device *dev, resource_size_t pa, size_t size)
+{
+
+	return NULL;
 }

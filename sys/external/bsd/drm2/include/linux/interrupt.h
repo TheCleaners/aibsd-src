@@ -81,6 +81,7 @@ void	synchronize_irq(unsigned int);
 /* For the PCI glue: numbers for n allocated handles, and their release.  */
 int	linux_irq_alloc(pci_chipset_tag_t, const pci_intr_handle_t *, int);
 void	linux_irq_free(int, int);
+int	linux_irq_alloc_fdt(int, u_int);	/* CONFIG_OF */
 void	linux_irq_init(void);
 void	linux_irq_fini(void);
 

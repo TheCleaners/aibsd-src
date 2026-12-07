@@ -36,4 +36,12 @@
 #include <linux/types.h>
 #include <linux/uuid.h>
 
+/* A device-tree match entry, as Linux lays it out.  */
+struct of_device_id {
+	char		name[32];
+	char		type[32];
+	char		compatible[128];
+	const void	*data;
+};
+
 #endif	/* _LINUX_MOD_DEVICETABLE_H_ */

@@ -156,3 +156,90 @@ drm_linux_test_platform_bus(void)
 	CHECK(removes == 2);		/* already unbound */
 	return NULL;
 }
+
+/*
+ * A probe that registers a device of its own, whose driver binds it
+ * before the outer probe returns; and a probe that defers until that
+ * has happened, retried once something has bound.
+ */
+static int nested_probes, child_probes, defer_probes;
+static struct platform_device *child;
+
+static int
+child_probe(struct platform_device *pdev)
+{
+	child_probes++;
+	return 0;
+}
+
+static struct platform_driver child_driver = {
+	.probe = child_probe,
+	.driver = { .name = "test-child" },
+};
+
+static int
+nested_probe(struct platform_device *pdev)
+{
+	nested_probes++;
+	child = platform_device_register_data(&pdev->dev, "test-child",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	if (IS_ERR(child))
+		return PTR_ERR(child);
+	return child_probes == 1 ? 0 : -EIO;	/* bound in here */
+}
+
+static struct platform_driver nested_driver = {
+	.probe = nested_probe,
+	.driver = { .name = "test-nested" },
+};
+
+static int
+defer_probe(struct platform_device *pdev)
+{
+	defer_probes++;
+	return child_probes == 0 ? -EPROBE_DEFER : 0;
+}
+
+static struct platform_driver defer_driver = {
+	.probe = defer_probe,
+	.driver = { .name = "test-defer" },
+};
+
+const char *
+drm_linux_test_platform_defer_nested(void)
+{
+	struct platform_device *nested, *deferred;
+
+	drm_linux_test_setup();
+	LINUX_STATIC_INIT_RUN();
+	nested_probes = child_probes = defer_probes = 0;
+	child = NULL;
+
+	/* Deferred: tried, left unbound, not retried while nothing binds. */
+	CHECK(platform_driver_register(&defer_driver) == 0);
+	deferred = platform_device_register_data(NULL, "test-defer",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	CHECK(!IS_ERR(deferred));
+	CHECK(defer_probes == 1 && deferred->dev.driver == NULL);
+	CHECK(platform_driver_register(&child_driver) == 0);
+	CHECK(defer_probes == 1 && deferred->dev.driver == NULL);
+
+	/* Nested: the child binds inside the parent's probe.  */
+	CHECK(platform_driver_register(&nested_driver) == 0);
+	nested = platform_device_register_data(NULL, "test-nested",
+	    PLATFORM_DEVID_NONE, NULL, 0);
+	CHECK(!IS_ERR(nested));
+	CHECK(nested_probes == 1 && child_probes == 1);
+	CHECK(nested->dev.driver != NULL && child->dev.driver != NULL);
+
+	/* The binds above let the deferred device go.  */
+	CHECK(defer_probes == 2 && deferred->dev.driver != NULL);
+
+	platform_device_unregister(child);
+	platform_device_unregister(nested);
+	platform_device_unregister(deferred);
+	platform_driver_unregister(&nested_driver);
+	platform_driver_unregister(&child_driver);
+	platform_driver_unregister(&defer_driver);
+	return NULL;
+}

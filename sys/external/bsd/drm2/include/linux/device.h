@@ -99,6 +99,7 @@ struct device_driver {
 	const char			*name;
 	const struct bus_type		*bus;
 	struct module			*owner;
+	const struct of_device_id	*of_match_table;
 	const struct dev_pm_ops		*pm;
 };
 

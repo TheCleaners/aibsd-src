@@ -247,4 +247,7 @@ int	devm_arch_io_reserve_memtype_wc(struct device *, resource_size_t,
 void *		devm_memremap(struct device *, resource_size_t, size_t,
 		    unsigned long);
 
+/* An error in a __iomem pointer, as ERR_PTR.  */
+#define	IOMEM_ERR_PTR(err)	((void __iomem *)ERR_PTR(err))
+
 #endif  /* _LINUX_IO_H_ */

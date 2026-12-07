@@ -46,6 +46,11 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <dev/pci/pcivar.h>
 
+#include <linux/kconfig_netbsd.h>
+#ifdef CONFIG_OF
+#include <dev/fdt/fdtvar.h>
+#endif
+
 #include <linux/interrupt.h>
 #include <linux/irqdomain.h>
 #include <linux/slab.h>
@@ -62,6 +67,8 @@ struct linux_irq {
 	const char		*li_name;
 	volatile bool		li_disabled;
 	bool			li_soft;	/* IRQ domain: no handle */
+	int			li_fdt_phandle;	/* device-tree interrupt, or 0 */
+	u_int			li_fdt_index;	/* its index in "interrupts" */
 };
 
 static kmutex_t linux_irq_lock;
@@ -116,6 +123,27 @@ linux_irq_alloc(pci_chipset_tag_t pc, const pci_intr_handle_t *ihs, int n)
 	mutex_exit(&linux_irq_lock);
 	return base;
 }
+
+#ifdef CONFIG_OF
+/*
+ * A number for the index'th interrupt of device-tree node phandle;
+ * negative error if none is free.  Established by request_irq.
+ */
+int
+linux_irq_alloc_fdt(int phandle, u_int index)
+{
+	int irq = linux_irq_alloc(NULL, NULL, 1);
+
+	if (irq < 0)
+		return irq;
+	mutex_enter(&linux_irq_lock);
+	linux_irqs[irq].li_soft = false;
+	linux_irqs[irq].li_fdt_phandle = phandle;
+	linux_irqs[irq].li_fdt_index = index;
+	mutex_exit(&linux_irq_lock);
+	return irq;
+}
+#endif
 
 /* Give back numbers base..base+n-1, whose handlers must be freed.  */
 void
@@ -180,6 +208,14 @@ request_irq(unsigned int irq, irq_handler_t handler, unsigned long flags,
 
 	if (li->li_soft) {
 		cookie = li;	/* delivered by linux_irq_soft_handle */
+#ifdef CONFIG_OF
+	} else if (li->li_fdt_phandle != 0) {
+		cookie = fdtbus_intr_establish_xname(li->li_fdt_phandle,
+		    li->li_fdt_index, IPL_VM, FDT_INTR_MPSAFE, linux_irq_intr,
+		    li, name);
+		if (cookie == NULL)
+			return -EINVAL;
+#endif
 	} else {
 		pci_intr_setattr(li->li_pc, &ih, PCI_INTR_MPSAFE, true);
 		cookie = pci_intr_establish_xname(li->li_pc, ih, IPL_VM,
@@ -215,6 +251,10 @@ free_irq(unsigned int irq, void *dev_id)
 	/* Waits for a running handler to return.  */
 	if (li->li_soft)
 		synchronize_irq(irq);
+#ifdef CONFIG_OF
+	else if (li->li_fdt_phandle != 0)
+		fdtbus_intr_disestablish(li->li_fdt_phandle, cookie);
+#endif
 	else
 		pci_intr_disestablish(li->li_pc, cookie);
 

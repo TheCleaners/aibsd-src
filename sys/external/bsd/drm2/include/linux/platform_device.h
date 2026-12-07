@@ -65,6 +65,10 @@ struct platform_device {
 	/* NetBSD */
 	struct list_head	pd_list;
 	struct platform_driver	*pd_driver;	/* bound to */
+	bool			pd_probing;	/* in its driver's probe */
+	bool			pd_attempted;	/* probed since a driver came */
+	bool			pd_deferred;	/* last probe: -EPROBE_DEFER */
+	unsigned		pd_tried_gen;	/* platform_gen of that probe */
 };
 
 struct platform_driver {
@@ -85,6 +89,22 @@ struct platform_driver {
 #define	__platform_driver_register		linux___platform_driver_register
 #define	platform_driver_unregister		linux_platform_driver_unregister
 #define	platform_get_resource			linux_platform_get_resource
+#define	platform_get_resource_byname		linux_platform_get_resource_byname
+#define	platform_device_alloc			linux_platform_device_alloc
+#define	platform_device_add_resources		linux_platform_device_add_resources
+#define	platform_device_add_data		linux_platform_device_add_data
+#define	platform_device_add			linux_platform_device_add
+#define	platform_device_put			linux_platform_device_put
+#define	__platform_register_drivers		linux___platform_register_drivers
+#define	platform_unregister_drivers		linux_platform_unregister_drivers
+#define	platform_find_device_by_driver		linux_platform_find_device_by_driver
+#define	platform_get_irq			linux_platform_get_irq
+#define	platform_get_irq_optional		linux_platform_get_irq_optional
+#define	platform_get_irq_byname			linux_platform_get_irq_byname
+#define	platform_get_irq_byname_optional	linux_platform_get_irq_byname_optional
+#define	devm_platform_ioremap_resource		linux_devm_platform_ioremap_resource
+#define	devm_platform_ioremap_resource_byname	linux_devm_platform_ioremap_resource_byname
+#define	devm_platform_get_and_ioremap_resource	linux_devm_platform_get_and_ioremap_resource
 
 extern const struct bus_type platform_bus_type;
 
@@ -109,6 +129,40 @@ void	platform_driver_unregister(struct platform_driver *);
 struct resource *
 	platform_get_resource(struct platform_device *, unsigned int,
 	    unsigned int);
+struct resource *
+	platform_get_resource_byname(struct platform_device *, unsigned int,
+	    const char *);
+struct platform_device *
+	platform_device_alloc(const char *, int);
+int	platform_device_add_resources(struct platform_device *,
+	    const struct resource *, unsigned int);
+int	platform_device_add_data(struct platform_device *, const void *,
+	    size_t);
+int	platform_device_add(struct platform_device *);
+void	platform_device_put(struct platform_device *);
+int	__platform_register_drivers(struct platform_driver * const *,
+	    unsigned int, struct module *);
+void	platform_unregister_drivers(struct platform_driver * const *,
+	    unsigned int);
+struct device *
+	platform_find_device_by_driver(struct device *,
+	    const struct device_driver *);
+int	platform_get_irq(struct platform_device *, unsigned int);
+int	platform_get_irq_optional(struct platform_device *, unsigned int);
+int	platform_get_irq_byname(struct platform_device *, const char *);
+int	platform_get_irq_byname_optional(struct platform_device *,
+	    const char *);
+void __iomem *
+	devm_platform_ioremap_resource(struct platform_device *,
+	    unsigned int);
+void __iomem *
+	devm_platform_ioremap_resource_byname(struct platform_device *,
+	    const char *);
+void __iomem *
+	devm_platform_get_and_ioremap_resource(struct platform_device *,
+	    unsigned int, struct resource **);
+
+#define	platform_register_drivers(drivers, count)			      	__platform_register_drivers((drivers), (count), THIS_MODULE)
 
 #define	platform_driver_register(drv)					      \
 	__platform_driver_register((drv), THIS_MODULE)

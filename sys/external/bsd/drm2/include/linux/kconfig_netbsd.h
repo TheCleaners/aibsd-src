@@ -117,4 +117,13 @@
 #define	CONFIG_ARM				1
 #endif
 
+/*
+ * The device tree: the Arm kernels have FDT (evbarm), and the drivers
+ * of SoC GPUs find their devices, clocks and interrupts in it
+ * (<linux/of.h>, linux_of.c).
+ */
+#if defined(__aarch64__) || defined(__arm__)
+#define	CONFIG_OF				1
+#endif
+
 #endif	/* _LINUX_KCONFIG_NETBSD_H_ */
