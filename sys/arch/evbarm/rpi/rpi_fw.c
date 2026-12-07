@@ -618,16 +618,6 @@ static const struct device_compatible_entry rpiddc_compat[] = {
 	DEVICE_COMPAT_EOL
 };
 
-static bool
-rpiddc_block_ok(const uint8_t *block)
-{
-	uint8_t sum = 0;
-
-	for (u_int i = 0; i < EDID_BLOCK_SIZE; i++)
-		sum += block[i];
-	return sum == 0;
-}
-
 /*
  * EDID block blockno of the display: by the request naming the display,
  * and for HDMI0 (the firmware's default display) by the older request
@@ -647,7 +637,7 @@ rpiddc_get_block(struct rpiddc_softc *sc, uint32_t blockno, uint8_t *block)
 	req.blockno = blockno;
 	req.display = sc->sc_display;
 	error = rpi_property(VCPROPTAG_GET_EDID_BLOCK_DISP, &req, sizeof(req));
-	if ((error != 0 || req.display != 0 || !rpiddc_block_ok(req.data)) &&
+	if ((error != 0 || req.display != 0) &&
 	    sc->sc_display == RPI_DISPLAY_HDMI0) {
 		memset(&req, 0, sizeof(req));
 		req.blockno = blockno;
@@ -656,17 +646,16 @@ rpiddc_get_block(struct rpiddc_softc *sc, uint32_t blockno, uint8_t *block)
 	}
 	if (error)
 		return error;
-	if (req.display != 0 || !rpiddc_block_ok(req.data))
+	if (req.display != 0)
 		return EIO;	/* no such block: nothing connected */
 	memcpy(block, req.data, EDID_BLOCK_SIZE);
 	return 0;
 }
 
 static int
-rpiddc_exec(void *priv, i2c_op_t op, i2c_addr_t addr, const void *cmdbuf,
-    size_t cmdlen, void *buf, size_t len, int flags)
+rpiddc_xfer(struct rpiddc_softc *sc, i2c_op_t op, i2c_addr_t addr,
+    const void *cmdbuf, size_t cmdlen, void *buf, size_t len)
 {
-	struct rpiddc_softc * const sc = priv;
 	uint8_t block[EDID_BLOCK_SIZE];
 	const uint8_t *cmd = cmdbuf;
 	uint8_t *out = buf;
@@ -708,10 +697,24 @@ rpiddc_exec(void *priv, i2c_op_t op, i2c_addr_t addr, const void *cmdbuf,
 		/* The offset wraps in the segment, as the EEPROM's does.  */
 		sc->sc_offset += n;
 	}
-	/* A stop ends the transfer; the segment pointer resets after it. */
+	return 0;
+}
+
+static int
+rpiddc_exec(void *priv, i2c_op_t op, i2c_addr_t addr, const void *cmdbuf,
+    size_t cmdlen, void *buf, size_t len, int flags)
+{
+	struct rpiddc_softc * const sc = priv;
+	int error;
+
+	error = rpiddc_xfer(sc, op, addr, cmdbuf, cmdlen, buf, len);
+	/*
+	 * A stop resets the segment pointer (E-DDC), whatever the
+	 * transfer did; a segment write is followed by a repeated start.
+	 */
 	if (I2C_OP_STOP_P(op))
 		sc->sc_segment = 0;
-	return 0;
+	return error;
 }
 
 static int
