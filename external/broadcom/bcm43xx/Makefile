@@ -2,7 +2,7 @@
 
 NOMAN=	# define
 
-FILES=	LICENCE.broadcom_bcm43xx BCM43430A1.hcd
+FILES=	LICENCE.broadcom_bcm43xx LICENCE.cypress BCM43430A1.hcd BCM4345C5.hcd
 
 FILESDIR=	/usr${FIRMWAREDIR}/bcm43xx
 

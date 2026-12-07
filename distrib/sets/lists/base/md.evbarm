@@ -27,6 +27,7 @@
 ./libdata/firmware/if_bwfm/brcmfmac43456-sdio.bin	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac43456-sdio.clm_blob	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac43456-sdio.pine64,pinebook-pro.txt	base-firmware-root	firmware
+./libdata/firmware/if_bwfm/brcmfmac43456-sdio.raspberrypi,400.txt	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac4354-sdio.bin	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac4356-sdio.bin	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac4373-sdio.bin	base-firmware-root	firmware

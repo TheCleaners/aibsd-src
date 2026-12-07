@@ -151,6 +151,8 @@
 ./libdata/firmware/if_athn/athn-license		base-firmware-root	firmware
 ./libdata/firmware/if_bwfm			base-firmware-root
 ./libdata/firmware/if_bwfm/LICENCE.broadcom_bcm43xx	base-firmware-root	firmware
+./libdata/firmware/if_bwfm/LICENCE.cypress		base-firmware-root	firmware
+./libdata/firmware/if_bwfm/LICENCE.synaptics		base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac43143.bin	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac43236b.bin	base-firmware-root	firmware
 ./libdata/firmware/if_bwfm/brcmfmac43242a.bin	base-firmware-root	firmware
@@ -1645,7 +1647,9 @@
 ./usr/libdata/firmware				base-firmware-usr
 ./usr/libdata/firmware/bcm43xx			base-firmware-usr
 ./usr/libdata/firmware/bcm43xx/BCM43430A1.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C5.hcd	base-firmware-usr	firmware
 ./usr/libdata/firmware/bcm43xx/LICENCE.broadcom_bcm43xx		base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/LICENCE.cypress		base-firmware-usr	firmware
 ./usr/libdata/ldscripts				base-c-usr
 ./usr/libdata/lint				base-c-usr
 ./usr/libdata/lint/strict-bool			base-c-usr

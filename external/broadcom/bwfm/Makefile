@@ -14,6 +14,8 @@ BWFM_WANT_SDIO_FIRMWARE=	yes
 FILESDIR=	${FIRMWAREDIR}/if_bwfm
 
 FILES=	dist/LICENCE.broadcom_bcm43xx
+FILES+=	dist/LICENCE.cypress
+FILES+=	dist/LICENCE.synaptics
 
 FILES+=	dist/brcmfmac43143.bin
 FILES+=	dist/brcmfmac43236b.bin
@@ -62,6 +64,7 @@ FILES+=	dist/brcmfmac43430-sdio.raspberrypi,3-model-b.txt
 FILES+=	dist/brcmfmac43455-sdio.raspberrypi,3-model-b-plus.txt
 FILES+=	dist/brcmfmac43455-sdio.raspberrypi,4-model-b.txt
 FILES+=	dist/brcmfmac43456-sdio.pine64,pinebook-pro.txt
+FILES+=	dist/brcmfmac43456-sdio.raspberrypi,400.txt
 
 # The raspberrypi,model-zero-w uses the same nvram config as the
 # raspberrypi,3-model-b.
