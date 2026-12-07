@@ -372,6 +372,9 @@ SUBDIR+=	astdrm		# GPL only (ast_dp.c, ast_dp501.c)
 SUBDIR+=	bochsdrm	# GPL only
 SUBDIR+=	virtiogpu	# GPL only (virtgpu_vram.c)
 SUBDIR+=	vkms		# GPL only
+.if ${MACHINE_CPU} == "aarch64"
+SUBDIR+=	vc4drm		# GPL only; Raspberry Pi display
+.endif
 .endif
 SUBDIR+=	drmkms
 SUBDIR+=	drmkms_linux

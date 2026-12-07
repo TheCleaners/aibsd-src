@@ -1,0 +1,56 @@
+#	$NetBSD$
+
+# vc4drm: Linux's vc4 driver (dist/drm/vc4, GPL only), the display
+# pipeline of the Raspberry Pi's VideoCore: the HVS compositor, pixel
+# valves, HDMI, composite (VEC), DSI, DPI and the writeback (TXP).  It
+# attaches to the "brcm,bcm2711-vc5"/"brcm,bcm2835-vc4" node, makes
+# Linux platform devices for it and its parts, and the parts' drivers
+# bind as components (vc4_netbsd.c).  The firmware calls it makes go
+# through the mailbox (vc4_rpi_firmware.c).
+
+device	vc4drm: drmkms, drmfbbus
+attach	vc4drm at fdt
+makeoptions	vc4drm	"CPPFLAGS.vc4drm"+="${DRMKMS_CPPFLAGS}"
+makeoptions	vc4drm	"COPTS.vc4drm"+="${DRMKMS_COPTS}"
+makeoptions	vc4drm	"CPPFLAGS.vc4drm"+="-DKBUILD_MODNAME_ID=vc4drm"
+
+file	external/bsd/drm2/vc4/vc4_netbsd.c		vc4drm & !drm_no_gpl
+file	external/bsd/drm2/vc4/vc4_rpi_firmware.c	vc4drm & !drm_no_gpl
+file	external/bsd/drm2/dist/drm/vc4/vc4_bo.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_bo.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_crtc.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_crtc.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_dpi.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_dpi.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_drv.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_drv.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_fence.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_fence.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_gem.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_gem.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_hdmi.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_hdmi.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_hdmi_phy.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_hdmi_phy.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_hvs.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_hvs.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_irq.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_irq.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_kms.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_kms.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_perfmon.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_perfmon.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_plane.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_plane.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_render_cl.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_render_cl.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_txp.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_txp.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_v3d.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_v3d.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_validate.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_validate.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_validate_shaders.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_validate_shaders.c"+="${DRM_LINUX_CWARNFLAGS}"
+file	external/bsd/drm2/dist/drm/vc4/vc4_vec.c		vc4drm & !drm_no_gpl	# GPL only
+makeoptions	vc4drm	"CWARNFLAGS.vc4_vec.c"+="${DRM_LINUX_CWARNFLAGS}"

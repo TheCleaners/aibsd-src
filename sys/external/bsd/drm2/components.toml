@@ -37,7 +37,7 @@ follow = ["MKNOUVEAUFIRMWARE"]
 # which use GPL-free replacements without it (DRM_NO_GPL); see
 # mk.conf(5).
 [MKDRM_GPL]
-description = "GPL-only DRM code: the ast, bochs, virtio-gpu and vkms drivers, and GPL-only parts of the others"
+description = "GPL-only DRM code: the ast, bochs, virtio-gpu, vkms and (Raspberry Pi) vc4 drivers, and GPL-only parts of the others"
 needs = ["MKDRM"]
 presets = ["desktop"]
-modules = ["astdrm", "bochsdrm", "virtiogpu", "vkms"]
+modules = ["astdrm", "bochsdrm", "virtiogpu", "vkms", "vc4drm"]

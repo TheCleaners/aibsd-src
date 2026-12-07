@@ -162,3 +162,6 @@ defflag opt_rpi.h                               RPI_HWCURSOR
 defflag	opt_bcm283x.h			SOC_BCM2835
 defflag	opt_bcm283x.h			SOC_BCM2836
 defflag opt_bcm283x.h			SOC_BCM2837: SOC_BCM2836
+
+# VideoCore display (vc4 DRM driver)
+include "external/bsd/drm2/vc4/files.vc4drm"
