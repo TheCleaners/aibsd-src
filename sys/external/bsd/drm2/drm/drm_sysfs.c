@@ -339,6 +339,7 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 		const char *compat, *c;
 		char path[256];
 		size_t n, clen;
+		bool any;
 		int len;
 
 		if (phandle <= 0 ||
@@ -347,13 +348,23 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 		n = snprintf(mk->mk_ofinfo, sizeof(mk->mk_ofinfo),
 		    "platform:%s compatible=", path);
 		compat = fdtbus_get_prop(phandle, "compatible", &len);
-		for (c = compat; c != NULL && c < compat + len &&
-		     n < sizeof(mk->mk_ofinfo); c += clen + 1) {
+		any = false;
+		for (c = compat; c != NULL && c < compat + len;
+		     c += clen + 1) {
 			/* The last string may lack its end in a bad tree.  */
 			clen = strnlen(c, compat + len - c);
+			if (clen == 0)
+				continue;
+			/*
+			 * Whole strings only: one that is cut short may be the
+			 * name of another device.
+			 */
+			if (n + (any ? 1 : 0) + clen >= sizeof(mk->mk_ofinfo))
+				break;
 			n += snprintf(mk->mk_ofinfo + n,
 			    sizeof(mk->mk_ofinfo) - n, "%s%.*s",
-			    c == compat ? "" : " ", (int)clen, c);
+			    any ? " " : "", (int)clen, c);
+			any = true;
 		}
 		break;
 	}
