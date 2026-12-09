@@ -230,7 +230,7 @@ static void
 file_release(struct file *f)
 {
 
-	KASSERT(f->f_bsdfile == NULL);
+	KASSERT(atomic_load_relaxed(&f->f_bsdfiles) == 0);
 	/* Before release: it may free the wait queues we are on.  */
 	file_detach_poll(f);
 	if (f->f_op != NULL && f->f_op->release != NULL)
@@ -521,6 +521,15 @@ put_unused_fd(unsigned fd)
  *
  *	Make descriptor fd (from get_unused_fd_flags) refer to f.  The
  *	caller's reference to f passes to the descriptor.
+ *
+ *	A file may be installed more than once: a buffer that is exported
+ *	twice gives two descriptors for its one file.  Each gets a file
+ *	of NetBSD's own that leads to f and holds one reference to it, so
+ *	nothing has to be known about another descriptor's file, which
+ *	may be on its way out.  What Linux keeps in the file (position,
+ *	private data, the release at the last reference) is shared; the
+ *	non-blocking flag is each descriptor's own, and is copied into
+ *	the file before each read and write (sync_nonblock).
  */
 void
 fd_install(unsigned fd, struct file *f)
@@ -529,7 +538,6 @@ fd_install(unsigned fd, struct file *f)
 	file_t *fp;
 
 	KASSERTMSG(r != NULL, "fd %u not reserved by this thread", fd);
-	KASSERT(f->f_bsdfile == NULL);
 	list_del(&r->link);
 	fp = r->fp;
 
@@ -539,7 +547,7 @@ fd_install(unsigned fd, struct file *f)
 	fp->f_type = DTYPE_MISC;
 	fp->f_ops = &linux_fileops;
 	fp->f_data = f;
-	f->f_bsdfile = fp;
+	atomic_inc_uint(&f->f_bsdfiles);
 	if (r->cloexec)
 		fd_set_exclose(curlwp, fd, true);
 	fd_affix(curproc, fp, fd);
@@ -912,7 +920,7 @@ linux_fop_close(file_t *fp)
 	struct file *f = fp->f_data;
 
 	fp->f_data = NULL;
-	f->f_bsdfile = NULL;
+	atomic_dec_uint(&f->f_bsdfiles);
 	fput(f);
 	return 0;
 }
@@ -981,7 +989,7 @@ linux_chrdev_open(unsigned linux_major, dev_t dev, int fflags)
 		error = linux_errno(ret);
 		goto fail;
 	}
-	f->f_bsdfile = fp;
+	atomic_inc_uint(&f->f_bsdfiles);
 	return fd_clone(fp, fd, fflags, &linux_fileops, f);
 
 fail:	f->f_op = NULL;		/* not opened: no release */

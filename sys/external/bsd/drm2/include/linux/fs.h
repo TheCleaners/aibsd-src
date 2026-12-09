@@ -147,7 +147,11 @@ struct file {
 	loff_t				f_pos;
 
 	/* NetBSD */
-	file_t				*f_bsdfile;	/* once installed */
+	/*
+	 * How many of NetBSD's files lead here: one for each descriptor
+	 * the file was installed at (fd_install), each with a reference.
+	 */
+	volatile unsigned		f_bsdfiles;
 	struct selinfo			f_sel;		/* poll */
 	struct wait_queue_head		*f_pollwq[LINUX_FILE_POLLWQ];
 	kmutex_t			f_lock;		/* f_pollwq */

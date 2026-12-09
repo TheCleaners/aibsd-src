@@ -199,6 +199,35 @@ file_body(void)
 	fput(g);
 	CHECK(o.released == 1);
 	CHECK(o.wq.selinfo == NULL);	/* detached before release */
+
+	/*
+	 * One file at two descriptors, as a buffer that is exported
+	 * twice is: each descriptor holds a reference, both lead to the
+	 * same file, and it is released with the last of them.
+	 */
+	o.released = 0;
+	f = anon_inode_getfile("test", &t_fops, &o, O_RDWR);
+	CHECK(!IS_ERR(f));
+	fd = get_unused_fd_flags(0);
+	fd2 = get_unused_fd_flags(0);
+	CHECK(fd >= 0 && fd2 >= 0 && fd != fd2);
+	get_file(f);
+	fd_install(fd, f);
+	fd_install(fd2, f);
+	CHECK(file_count(f) == 2);
+	g = fget(fd2);
+	CHECK(g == f);
+	fput(g);
+	CHECK(fd_getfile(fd) != NULL);
+	CHECK(fd_close(fd) == 0);
+	CHECK(o.released == 0);
+	CHECK(fget(fd) == NULL);
+	g = fget(fd2);
+	CHECK(g == f && file_count(g) == 2);
+	fput(g);
+	CHECK(fd_getfile(fd2) != NULL);
+	CHECK(fd_close(fd2) == 0);
+	CHECK(o.released == 1);
 	return NULL;
 }
 
