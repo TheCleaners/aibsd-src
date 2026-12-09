@@ -2287,14 +2287,19 @@ com_txsoft(struct com_softc *sc, struct tty *tp)
 	else
 		ndflush(&tp->t_outq, (int)(sc->sc_tba - tp->t_outq.c_cf));
 
-/* This used to be (*tp->t_linesw->l_start)(tp) which is probably more
- * correct, however... in the softirq case, it won't work as comstartsoft
- * will try and drop the spin lock and there isn't one of those when called
- * from here.  In any case, l_start is just comstartsoft or comstart anyway
- * and there are other places in this code that just calls comstart, so
- * do likewise.
- */
-	comstart(tp);
+	/*
+	 * Output done.  Other line disciplines (Bluetooth, SLIP, PPP)
+	 * feed their frames from l_start and stall without it.  The tty
+	 * discipline's l_start only reaches comstart(), which is called
+	 * directly: on ports run from a workqueue (COM_HW_SOFTIRQ) the
+	 * output routine expects the tty lock, not held here, so those
+	 * keep comstart() for every discipline.
+	 */
+	if (tp->t_linesw != ttyldisc_default() &&
+	    !ISSET(sc->sc_hwflags, COM_HW_SOFTIRQ))
+		(*tp->t_linesw->l_start)(tp);
+	else
+		comstart(tp);
 }
 
 static inline void
