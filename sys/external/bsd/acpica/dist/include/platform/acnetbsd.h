@@ -49,6 +49,13 @@
 #define ACPI_USE_LOCAL_CACHE
 #define ACPI_CAST_PTHREAD_T(x)  ((ACPI_THREAD_ID) ACPI_TO_INTEGER (x))
 
+/*
+ * ACPICA's defaults compute these by subtracting a null pointer, which
+ * is undefined in C.
+ */
+#define ACPI_TO_INTEGER(p)      ((ACPI_SIZE) (uintptr_t) (p))
+#define ACPI_OFFSET(d, f)       __builtin_offsetof (d, f)
+
 #ifdef _LP64
 #define ACPI_MACHINE_WIDTH      64
 #else
