@@ -265,7 +265,7 @@ hci_event_command_status(struct hci_unit *unit, struct mbuf *m)
 		ep.status,
 		ep.num_cmd_pkts);
 
-	hci_num_cmds(unit, ep.num_cmd_pkts);
+	hci_num_cmds(unit, ep.num_cmd_pkts, ep.opcode != HCI_CMD_NOP);
 
 	/*
 	 * post processing of pending commands
@@ -310,7 +310,8 @@ hci_event_command_compl(struct hci_unit *unit, struct mbuf *m)
 		HCI_OGF(le16toh(ep.opcode)), HCI_OCF(le16toh(ep.opcode)),
 		ep.num_cmd_pkts);
 
-	hci_num_cmds(unit, ep.num_cmd_pkts);
+	hci_num_cmds(unit, ep.num_cmd_pkts,
+	    le16toh(ep.opcode) != HCI_CMD_NOP);
 
 	/*
 	 * I am not sure if this is completely correct, it is not guaranteed
@@ -405,8 +406,7 @@ hci_event_num_compl_pkts(struct hci_unit *unit, struct mbuf *m)
 		link = hci_link_lookup_handle(unit, handle);
 		if (link) {
 			if (link->hl_type == HCI_LINK_ACL) {
-				num_acl += num;
-				hci_acl_complete(link, num);
+				num_acl += hci_acl_complete(link, num);
 			} else {
 				num_sco += num;
 				hci_sco_complete(link, num);
@@ -427,8 +427,12 @@ hci_event_num_compl_pkts(struct hci_unit *unit, struct mbuf *m)
 	 * than worry about wasting cycles when we are not busy.
 	 */
 
-	unit->hci_num_acl_pkts += num_acl;
+	/* Never more free buffers than the controller has. */
+	unit->hci_num_acl_pkts = MIN(unit->hci_num_acl_pkts + num_acl,
+	    unit->hci_max_acl_pkts);
 	unit->hci_num_sco_pkts += num_sco;
+	if (num_acl > 0)
+		hci_txstall_done(unit, true);
 
 	link = TAILQ_FIRST(&unit->hci_links);
 	while (link && (unit->hci_num_acl_pkts > 0 || unit->hci_num_sco_pkts > 0)) {

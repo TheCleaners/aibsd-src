@@ -403,6 +403,9 @@
  */
 
 #define HCI_OPCODE(gf,cf)		((((gf) & 0x3f) << 10) | ((cf) & 0x3ff))
+
+/* No command: Command Status/Complete that only returns credits */
+#define HCI_CMD_NOP			0x0000
 #define HCI_OCF(op)			((op) & 0x3ff)
 #define HCI_OGF(op)			(((op) >> 10) & 0x3f)
 
@@ -2510,6 +2513,11 @@ struct hci_if {
 	void	(*output_sco)(device_t, struct mbuf *);
 	void	(*get_stats)(device_t, struct bt_stats *, int);
 	int	ipl;		/* for locking */
+	/*
+	 * Optional: the controller stopped answering.  The driver
+	 * arranges a restart from power-up, as far as it can.
+	 */
+	void	(*dead)(device_t);
 };
 
 /*
@@ -2545,6 +2553,18 @@ struct hci_unit {
 	uint8_t		 hci_max_sco_size;	/* SCO payload mtu */
 	uint16_t	 hci_num_sco_pkts;	/* free SCO packet buffers */
 	uint16_t	 hci_max_sco_pkts;	/* max SCO packet buffers */
+	callout_t	 hci_txstall;		/* ACL buffers not returned */
+	int		 hci_txblocked;		/* when they ran out, or 0 */
+	callout_t	 hci_cmdwd;		/* command not answered */
+	int		 hci_cmdout;		/* commands not yet answered */
+	int		 hci_cmdsent;		/* when it went out, ticks */
+	int		 hci_cmdlat;		/* slowest answer seen, ticks */
+	int		 hci_recovery;		/* how long the transport may take
+						 * to recover by itself, ticks; the
+						 * watchdogs wait at least this */
+	int		 hci_enabling;		/* threads waiting in hci_enable */
+	bool		 hci_detaching;		/* detach waits for them */
+	int		 hci_txwait;		/* longest recent wait, ticks */
 
 	TAILQ_HEAD(,hci_link)	hci_links;	/* list of ACL/SCO links */
 	LIST_HEAD(,hci_memo)	hci_memos;	/* cached memo list */
@@ -2588,7 +2608,7 @@ void hci_acl_linkmode(struct hci_link *);
 void hci_acl_recv(struct mbuf *, struct hci_unit *);
 int hci_acl_send(struct mbuf *, struct hci_link *, struct l2cap_channel *);
 void hci_acl_start(struct hci_link *);
-void hci_acl_complete(struct hci_link *, int);
+int hci_acl_complete(struct hci_link *, int);
 struct hci_link *hci_sco_newconn(struct hci_unit *, bdaddr_t *);
 void hci_sco_recv(struct mbuf *, struct hci_unit *);
 void hci_sco_start(struct hci_link *);
@@ -2597,6 +2617,8 @@ struct hci_link *hci_link_alloc(struct hci_unit *, bdaddr_t *, uint8_t);
 void hci_link_free(struct hci_link *, int);
 struct hci_link *hci_link_lookup_bdaddr(struct hci_unit *, bdaddr_t *, uint8_t);
 struct hci_link *hci_link_lookup_handle(struct hci_unit *, uint16_t);
+void hci_txstall_arm(struct hci_unit *);
+void hci_txstall_done(struct hci_unit *, bool);
 
 /* hci_misc.c */
 int hci_route_lookup(bdaddr_t *, bdaddr_t *);
@@ -2617,7 +2639,7 @@ int hci_enable(struct hci_unit *);
 void hci_disable(struct hci_unit *);
 struct hci_unit *hci_unit_lookup(const bdaddr_t *);
 int hci_send_cmd(struct hci_unit *, uint16_t, void *, uint8_t);
-void hci_num_cmds(struct hci_unit *, uint8_t);
+void hci_num_cmds(struct hci_unit *, uint8_t, bool);
 bool hci_input_event(struct hci_unit *, struct mbuf *);
 bool hci_input_acl(struct hci_unit *, struct mbuf *);
 bool hci_input_sco(struct hci_unit *, struct mbuf *);

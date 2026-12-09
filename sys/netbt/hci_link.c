@@ -637,8 +637,13 @@ hci_acl_start(struct hci_link *link)
 	if (link->hl_state != HCI_LINK_OPEN)
 		return;
 
-	if (link->hl_txqlen == 0 || unit->hci_num_acl_pkts == 0)
+	if (link->hl_txqlen == 0)
 		return;
+
+	if (unit->hci_num_acl_pkts == 0) {
+		hci_txstall_arm(unit);
+		return;
+	}
 
 	/* find first PDU with data to send */
 	pdu = TAILQ_FIRST(&link->hl_txq);
@@ -698,6 +703,9 @@ hci_acl_start(struct hci_link *link)
 		}
 	}
 
+	if (unit->hci_num_acl_pkts == 0 && link->hl_txqlen > 0)
+		hci_txstall_arm(unit);
+
 	/*
 	 * We had our turn now, move to the back of the queue to let
 	 * other links have a go at the output buffers..
@@ -711,28 +719,37 @@ hci_acl_start(struct hci_link *link)
 /*
  * Confirm ACL packets cleared from Controller buffers. We scan our PDU
  * list to clear pending fragments and signal upstream for more data
- * when a PDU is complete.
+ * when a PDU is complete.  Returns the number of packets that matched
+ * fragments we sent, which is what the controller really freed.
  */
-void
+int
 hci_acl_complete(struct hci_link *link, int num)
 {
 	struct l2cap_pdu *pdu;
 	struct l2cap_channel *chan;
+	int done = 0;
 
 	DPRINTFN(5, "handle #%d (%d)\n", link->hl_handle, num);
 
 	while (num > 0) {
+		/*
+		 * Fragments go out in queue order, so the first PDU is
+		 * the one with fragments in the controller.  If it has
+		 * none, the controller reports more than we sent (a
+		 * damaged event): stop, or we would loop on it forever.
+		 */
 		pdu = TAILQ_FIRST(&link->hl_txq);
-		if (pdu == NULL) {
+		if (pdu == NULL || pdu->lp_pending == 0) {
 			aprint_error_dev(link->hl_unit->hci_dev,
 			    "%d packets completed on handle #%x but none pending!\n",
 			    num, link->hl_handle);
 
-			return;
+			return done;
 		}
 
 		if (num >= pdu->lp_pending) {
 			num -= pdu->lp_pending;
+			done += pdu->lp_pending;
 			pdu->lp_pending = 0;
 
 			if (MBUFQ_FIRST(&pdu->lp_data) == NULL) {
@@ -751,9 +768,12 @@ hci_acl_complete(struct hci_link *link, int num)
 			}
 		} else {
 			pdu->lp_pending -= num;
+			done += num;
 			num = 0;
 		}
 	}
+
+	return done;
 }
 
 /*******************************************************************************
@@ -959,8 +979,10 @@ hci_link_free(struct hci_link *link, int err)
 	while ((pdu = TAILQ_FIRST(&link->hl_txq)) != NULL) {
 		TAILQ_REMOVE(&link->hl_txq, pdu, lp_next);
 		MBUFQ_DRAIN(&pdu->lp_data);
-		if (pdu->lp_pending)
+		if (pdu->lp_pending) {
 			link->hl_unit->hci_num_acl_pkts += pdu->lp_pending;
+			hci_txstall_done(link->hl_unit, false);
+		}
 
 		pool_put(&l2cap_pdu_pool, pdu);
 	}

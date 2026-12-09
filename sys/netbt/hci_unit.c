@@ -47,6 +47,14 @@ __KERNEL_RCSID(0, "$NetBSD: hci_unit.c,v 1.16 2021/08/07 16:19:18 thorpej Exp $"
 
 #include <netbt/bluetooth.h>
 #include <netbt/hci.h>
+#include <netbt/l2cap.h>
+
+static void hci_txstall_timeout(void *);
+static void hci_cmd_timeout(void *);
+static void hci_cmd_watch(struct hci_unit *);
+static int hci_enable_unit(struct hci_unit *);
+
+#define HCI_INIT_TRIES	3	/* resets before a silent controller is dead */
 
 struct hci_unit_list hci_unit_list = SIMPLEQ_HEAD_INITIALIZER(hci_unit_list);
 
@@ -112,6 +120,12 @@ hci_attach_pcb(const struct hci_if *hci_if, device_t dev, uint16_t flags)
 	TAILQ_INIT(&unit->hci_links);
 	LIST_INIT(&unit->hci_memos);
 
+	callout_init(&unit->hci_txstall, 0);
+	callout_setfunc(&unit->hci_txstall, hci_txstall_timeout, unit);
+	unit->hci_recovery = 2 * hz;
+	callout_init(&unit->hci_cmdwd, 0);
+	callout_setfunc(&unit->hci_cmdwd, hci_cmd_timeout, unit);
+
 	mutex_enter(bt_lock);
 	SIMPLEQ_INSERT_TAIL(&hci_unit_list, unit, hci_next);
 	mutex_exit(bt_lock);
@@ -124,20 +138,58 @@ hci_detach_pcb(struct hci_unit *unit)
 {
 
 	mutex_enter(bt_lock);
+
+	/*
+	 * A thread may sleep in hci_enable() waiting for the controller
+	 * to initialise; wake it and let it leave before the unit goes.
+	 */
+	unit->hci_detaching = true;
+	cv_broadcast(&unit->hci_init);
+	while (unit->hci_enabling > 0)
+		cv_wait(&unit->hci_init, bt_lock);
+
 	hci_disable(unit);
 
 	SIMPLEQ_REMOVE(&hci_unit_list, unit, hci_unit, hci_next);
 	mutex_exit(bt_lock);
 
+	callout_halt(&unit->hci_txstall, NULL);
+	callout_destroy(&unit->hci_txstall);
+	callout_halt(&unit->hci_cmdwd, NULL);
+	callout_destroy(&unit->hci_cmdwd);
 	cv_destroy(&unit->hci_init);
 	mutex_destroy(&unit->hci_devlock);
 	free(unit, M_BLUETOOTH);
 }
 
+/*
+ * One enable at a time, and none once the unit is being detached.  The
+ * detach waits for an enable in progress to leave (see hci_detach_pcb).
+ */
 int
 hci_enable(struct hci_unit *unit)
 {
 	int err;
+
+	if (unit->hci_detaching)
+		return ENXIO;
+	if (unit->hci_enabling > 0)
+		return EBUSY;
+
+	unit->hci_enabling++;
+	err = hci_enable_unit(unit);
+	unit->hci_enabling--;
+	if (unit->hci_detaching) {
+		cv_broadcast(&unit->hci_init);
+		err = ENXIO;
+	}
+	return err;
+}
+
+static int
+hci_enable_unit(struct hci_unit *unit)
+{
+	int err, tries;
 
 	/*
 	 * Bluetooth spec says that a device can accept one
@@ -179,16 +231,45 @@ hci_enable(struct hci_unit *unit)
 	if (err)
 		goto bad2;
 
-	while (unit->hci_flags & BTF_INIT) {
+	/*
+	 * Each initialisation step must be answered within five seconds.
+	 * Some controllers drop the first command after their link comes
+	 * up, so an unanswered step resets the controller again, with
+	 * fresh command credit; one that still does not answer is
+	 * declared dead, so that whoever holds the line can restart it.
+	 * The command watchdog takes over once initialisation is done.
+	 * If the device is detached meanwhile, the detach does the
+	 * cleanup.
+	 */
+	for (tries = 1; (unit->hci_flags & BTF_INIT) &&
+	    !unit->hci_detaching;) {
 		err = cv_timedwait_sig(&unit->hci_init, bt_lock, 5 * hz);
+		if (err != EWOULDBLOCK || tries == HCI_INIT_TRIES) {
+			if (err)
+				break;
+			continue;
+		}
+		tries++;
+		aprint_normal_dev(unit->hci_dev,
+		    "no answer during initialisation, resetting again\n");
+		MBUFQ_DRAIN(&unit->hci_cmdwait);
+		callout_stop(&unit->hci_cmdwd);
+		unit->hci_cmdout = 0;
+		unit->hci_num_cmd_pkts = 1;
+		err = hci_send_cmd(unit, HCI_CMD_RESET, NULL, 0);
 		if (err)
-			goto bad2;
-
-		/* XXX
-		 * "What If", while we were sleeping, the device
-		 * was removed and detached? Ho Hum.
-		 */
+			break;
 	}
+	if (unit->hci_detaching)
+		return ENXIO;
+	if (err == EWOULDBLOCK) {
+		aprint_error_dev(unit->hci_dev,
+		    "no answer during initialisation: controller stopped\n");
+		if (unit->hci_if->dead != NULL)
+			(*unit->hci_if->dead)(unit->hci_dev);
+	}
+	if (err)
+		goto bad2;
 
 	/*
 	 * Attach Bluetooth Device Hub
@@ -201,6 +282,8 @@ hci_enable(struct hci_unit *unit)
 bad2:
 	(*unit->hci_if->disable)(unit->hci_dev);
 	unit->hci_flags &= ~BTF_RUNNING;
+	callout_stop(&unit->hci_cmdwd);
+	unit->hci_cmdout = 0;
 bad1:
 	softint_disestablish(unit->hci_rxint);
 	unit->hci_rxint = NULL;
@@ -233,6 +316,11 @@ hci_disable(struct hci_unit *unit)
 
 	(*unit->hci_if->disable)(unit->hci_dev);
 	unit->hci_flags &= ~BTF_RUNNING;
+
+	callout_stop(&unit->hci_txstall);
+	unit->hci_txblocked = 0;
+	callout_stop(&unit->hci_cmdwd);
+	unit->hci_cmdout = 0;
 
 	/*
 	 * close down any links, take care to close SCO first since
@@ -285,9 +373,17 @@ hci_unit_lookup(const bdaddr_t *addr)
  * update num_cmd_pkts and push on pending commands queue
  */
 void
-hci_num_cmds(struct hci_unit *unit, uint8_t num)
+hci_num_cmds(struct hci_unit *unit, uint8_t num, bool answered)
 {
 	struct mbuf *m;
+
+	/* An answer: the controller is alive.  */
+	if (answered && unit->hci_cmdout > 0) {
+		unit->hci_cmdlat = MAX(unit->hci_cmdlat,
+		    getticks() - unit->hci_cmdsent);
+		unit->hci_cmdout--;
+		callout_stop(&unit->hci_cmdwd);
+	}
 
 	unit->hci_num_cmd_pkts = num;
 
@@ -295,6 +391,27 @@ hci_num_cmds(struct hci_unit *unit, uint8_t num)
 		MBUFQ_DEQUEUE(&unit->hci_cmdwait, m);
 		hci_output_cmd(unit, m);
 	}
+
+	/* Still waiting: for other commands, or for credit to send.  */
+	if ((unit->hci_cmdout > 0 || MBUFQ_FIRST(&unit->hci_cmdwait) != NULL)
+	    && !callout_pending(&unit->hci_cmdwd))
+		hci_cmd_watch(unit);
+}
+
+/*
+ * A controller answers every command, with Command Status or Command
+ * Complete, within milliseconds, and returns command credit with the
+ * answers.  One that leaves a command unanswered, or a queued command
+ * without credit, for many times its slowest answer has stopped.
+ */
+static void
+hci_cmd_watch(struct hci_unit *unit)
+{
+
+	unit->hci_cmdsent = getticks();
+	callout_schedule(&unit->hci_cmdwd,
+	    MAX(MIN(MAX(10 * unit->hci_cmdlat, 2 * hz), 10 * hz),
+	    unit->hci_recovery));
 }
 
 /*
@@ -332,9 +449,11 @@ hci_send_cmd(struct hci_unit *unit, uint16_t opcode, void *buf, uint8_t len)
 		HCI_OGF(opcode), HCI_OCF(opcode));
 
 	/* and send it on */
-	if (unit->hci_num_cmd_pkts == 0)
+	if (unit->hci_num_cmd_pkts == 0) {
 		MBUFQ_ENQUEUE(&unit->hci_cmdwait, m);
-	else
+		if (!callout_pending(&unit->hci_cmdwd))
+			hci_cmd_watch(unit);
+	} else
 		hci_output_cmd(unit, m);
 
 	return 0;
@@ -522,6 +641,9 @@ hci_output_cmd(struct hci_unit *unit, struct mbuf *m)
 
 	unit->hci_num_cmd_pkts--;
 
+	if (unit->hci_cmdout++ == 0)
+		hci_cmd_watch(unit);
+
 	/*
 	 * If context is set, this was from a HCI raw socket
 	 * and a record needs to be dropped from the sockbuf.
@@ -576,4 +698,139 @@ hci_complete_sco(struct hci_unit *unit, struct mbuf *m)
 
 	mutex_exit(&unit->hci_devlock);
 	return true;
+}
+
+/*
+ * ACL buffer stalls.
+ *
+ * The controller returns ACL buffers with Number Of Completed Packets
+ * events.  On a transport that can lose bytes such an event may be
+ * lost, and the buffers it returned are then gone for as long as the
+ * link lives.  When the buffers run out with data waiting, wait for
+ * their return several times as long as recent waits took; past that,
+ * close the links holding them.  Closing a link returns its buffers.
+ *
+ * While the controller pages a device to connect it, its radio serves
+ * the other links little or not at all, for up to the page timeout;
+ * buffers held then are not lost, so the wait goes on, but no longer
+ * than the longest page timeout there is.
+ */
+#define HCI_TXSTALL_MIN		(2 * hz)
+#define HCI_TXSTALL_MAX		(20 * hz)
+#define HCI_TXSTALL_FACTOR	8
+#define HCI_PAGE_MAX		(41 * hz)	/* 0xffff slots of 0.625 ms */
+
+void
+hci_txstall_arm(struct hci_unit *unit)
+{
+	int limit;
+
+	KASSERT(mutex_owned(bt_lock));
+
+	if (unit->hci_txblocked != 0)
+		return;
+	unit->hci_txblocked = getticks() | 1;
+
+	limit = unit->hci_txwait * HCI_TXSTALL_FACTOR;
+	limit = MAX(limit, HCI_TXSTALL_MIN);
+	limit = MIN(limit, HCI_TXSTALL_MAX);
+	limit = MAX(limit, unit->hci_recovery);
+	callout_schedule(&unit->hci_txstall, limit);
+}
+
+/* Buffers came back: by an event (a wait to learn from) or a close. */
+void
+hci_txstall_done(struct hci_unit *unit, bool event)
+{
+	int wait;
+
+	KASSERT(mutex_owned(bt_lock));
+
+	if (unit->hci_txblocked == 0)
+		return;
+
+	if (event) {
+		wait = getticks() - unit->hci_txblocked;
+		if (wait > unit->hci_txwait)
+			unit->hci_txwait = wait;
+		else
+			unit->hci_txwait -= unit->hci_txwait / 8;
+	}
+	unit->hci_txblocked = 0;
+	callout_stop(&unit->hci_txstall);
+}
+
+/*
+ * No answer to a command: the controller has stopped.  Its driver
+ * restarts it if it can; there is nothing else to do with a controller
+ * that does not listen.
+ */
+static void
+hci_cmd_timeout(void *arg)
+{
+	struct hci_unit *unit = arg;
+
+	mutex_enter(bt_lock);
+	if (callout_pending(&unit->hci_cmdwd) || (unit->hci_cmdout == 0 &&
+	    MBUFQ_FIRST(&unit->hci_cmdwait) == NULL))
+		goto out;
+	if (unit->hci_enabling > 0) {
+		/* hci_enable() keeps the time while initialising */
+		callout_schedule(&unit->hci_cmdwd, hz);
+		goto out;
+	}
+	unit->hci_cmdout = 0;
+	aprint_error_dev(unit->hci_dev,
+	    "no answer to a command for %d ms: controller stopped\n",
+	    (getticks() - unit->hci_cmdsent) * 1000 / hz);
+	if (unit->hci_if->dead != NULL)
+		(*unit->hci_if->dead)(unit->hci_dev);
+out:
+	mutex_exit(bt_lock);
+}
+
+static void
+hci_txstall_timeout(void *arg)
+{
+	struct hci_unit *unit = arg;
+	struct hci_link *link;
+	struct l2cap_pdu *pdu;
+	hci_discon_cp cp;
+
+	mutex_enter(bt_lock);
+	if (callout_pending(&unit->hci_txstall) ||
+	    unit->hci_txblocked == 0 || unit->hci_num_acl_pkts > 0)
+		goto out;
+
+	TAILQ_FOREACH(link, &unit->hci_links, hl_next) {
+		if (link->hl_type == HCI_LINK_ACL &&
+		    link->hl_state == HCI_LINK_WAIT_CONNECT &&
+		    getticks() - unit->hci_txblocked < HCI_PAGE_MAX) {
+			/* paging: keep waiting */
+			callout_schedule(&unit->hci_txstall, HCI_TXSTALL_MIN);
+			goto out;
+		}
+	}
+
+	aprint_error_dev(unit->hci_dev,
+	    "no ACL buffers returned for %d ms, closing links holding them\n",
+	    (getticks() - unit->hci_txblocked) * 1000 / hz);
+	unit->hci_txblocked = 0;
+
+	TAILQ_FOREACH(link, &unit->hci_links, hl_next) {
+		if (link->hl_type != HCI_LINK_ACL ||
+		    link->hl_state != HCI_LINK_OPEN)
+			continue;
+		TAILQ_FOREACH(pdu, &link->hl_txq, lp_next)
+			if (pdu->lp_pending > 0)
+				break;
+		if (pdu == NULL)
+			continue;
+
+		cp.con_handle = htole16(link->hl_handle);
+		cp.reason = 0x13; /* "Remote User Terminated Connection" */
+		(void)hci_send_cmd(unit, HCI_CMD_DISCONNECT, &cp, sizeof(cp));
+	}
+out:
+	mutex_exit(bt_lock);
 }
