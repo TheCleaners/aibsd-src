@@ -337,7 +337,7 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 		    dev->of_node != NULL ? dev->of_node->phandle : 0;
 		const char *compat, *c;
 		char path[256];
-		size_t n;
+		size_t n, clen;
 		int len;
 
 		if (phandle <= 0 ||
@@ -347,10 +347,12 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 		    "platform:%s compatible=", path);
 		compat = fdtbus_get_prop(phandle, "compatible", &len);
 		for (c = compat; c != NULL && c < compat + len &&
-		     n < sizeof(mk->mk_ofinfo); c += strlen(c) + 1) {
+		     n < sizeof(mk->mk_ofinfo); c += clen + 1) {
+			/* The last string may lack its end in a bad tree.  */
+			clen = strnlen(c, compat + len - c);
 			n += snprintf(mk->mk_ofinfo + n,
-			    sizeof(mk->mk_ofinfo) - n, "%s%s",
-			    c == compat ? "" : ",", c);
+			    sizeof(mk->mk_ofinfo) - n, "%s%.*s",
+			    c == compat ? "" : ",", (int)clen, c);
 		}
 		break;
 	}
