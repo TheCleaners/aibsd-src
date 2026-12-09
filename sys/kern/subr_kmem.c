@@ -68,6 +68,22 @@
  *
  * This option is enabled on DIAGNOSTIC.
  *
+ * KMEM_PATTERN: make reads of memory that was never written, or was
+ *	freed, give the same wrong answer every time.
+ *	New memory is filled with KMEM_PATTERN_NEW bytes before the caller
+ *	gets it (kmem_zalloc then zeroes it as always), and freed memory
+ *	with KMEM_PATTERN_FREED bytes.  Code that reads a field it never
+ *	set, or one in memory it has given back, then meets a fixed
+ *	pattern in place of whatever the memory last held, which is zero
+ *	or a still valid value often enough to hide the bug for years.
+ *	On the 64-bit ports a pointer made of either default pattern is
+ *	not an address, and its use faults.  A test of one flag sees the
+ *	bit as the pattern has it, so only one of the two wrong ways:
+ *	"options KMEM_PATTERN_NEW=0x5a" (or _FREED) builds a kernel with
+ *	another pattern, for a second machine or a second run.
+ *	For test kernels: every allocation and every free pay a memset.
+ *	Not with KMSAN, whose view of the memory this would falsify.
+ *
  *  |CHUNK|CHUNK|CHUNK|CHUNK|CHUNK|CHUNK|CHUNK|CHUNK|CHUNK| |
  *  +-----+-----+-----+-----+-----+-----+-----+-----+-----+-+
  *  |     |     |     |     |     |     |     |     |/////|U|
@@ -223,6 +239,21 @@ static size_t kmem_cache_big_maxidx __read_mostly;
 static void *kmem_freecheck;
 #endif
 
+#if defined(KMEM_PATTERN)
+#if defined(KMSAN)
+#error KMEM_PATTERN and KMSAN exclude each other
+#endif
+#ifndef KMEM_PATTERN_NEW
+#define	KMEM_PATTERN_NEW	0xa5
+#endif
+#ifndef KMEM_PATTERN_FREED
+#define	KMEM_PATTERN_FREED	0xdf
+#endif
+#define	kmem_pattern(p, c, n)	memset((p), (c), (n))
+#else
+#define	kmem_pattern(p, c, n)	__nothing
+#endif
+
 #if defined(KMEM_SIZE)
 #define	SIZE_SIZE	sizeof(size_t)
 static void kmem_size_set(void *, size_t);
@@ -285,7 +316,7 @@ CTASSERT(KM_NOSLEEP == PR_NOWAIT);
 void *
 kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 {
-#ifdef KASAN
+#if defined(KASAN) || defined(KMEM_PATTERN)
 	const size_t origsize = requested_size;
 #endif
 	size_t allocsz, index;
@@ -327,12 +358,14 @@ kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 		FREECHECK_OUT(&kmem_freecheck, p);
 		KASSERT(size < coherency_unit ||
 		    ALIGNED_POINTER(p, coherency_unit));
+		kmem_pattern(p, KMEM_PATTERN_NEW, origsize);
 		return p;
 	}
 
 	if (__predict_true(p != NULL)) {
 		FREECHECK_OUT(&kmem_freecheck, p);
 		kmem_size_set(p, requested_size);
+		kmem_pattern(p, KMEM_PATTERN_NEW, origsize);
 		kasan_mark(p, origsize, size, KASAN_KMEM_REDZONE);
 		return p;
 	}
@@ -395,6 +428,7 @@ kmem_intr_free(void *p, size_t requested_size)
 	kmem_size_check(p, requested_size);
 	FREECHECK_IN(&kmem_freecheck, p);
 	LOCKDEBUG_MEM_CHECK(p, size);
+	kmem_pattern(p, KMEM_PATTERN_FREED, size);
 
 	pool_cache_put(pc, p);
 }

@@ -657,6 +657,28 @@ Functions for use in
 to check lock chains etc. are also enabled.
 These checks are very expensive and can decrease performance on
 multi-processor machines by a factor of three.
+.It Cd options KMEM_PATTERN
+Fills memory from
+.Xr kmem 9
+with a fixed byte pattern before the caller gets it, and with a second
+pattern when it is freed.
+Code that reads a field it never set, or memory it has given back,
+then misbehaves the same way on every run, where it would otherwise
+depend on what the memory last held and often go unnoticed.
+.Xr kmem_zalloc 9
+still returns zeroed memory.
+Every allocation and every free pay for writing the memory once:
+an option for test kernels.
+The patterns are 0xa5 and 0xdf;
+.Em options KMEM_PATTERN_NEW=value
+and
+.Em options KMEM_PATTERN_FREED=value
+set others.
+Code that tests a single bit sees it as the pattern has it, so a
+second test kernel with the complement of a pattern finds what the
+first cannot.
+It cannot be combined with
+.Em options KMSAN .
 .It Cd options KDTRACE_HOOKS
 Adds hooks for the DTrace tracing facility, which allows users to
 analyze many aspects of system and application behavior.
