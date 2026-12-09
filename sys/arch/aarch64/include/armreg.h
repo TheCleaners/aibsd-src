@@ -541,7 +541,11 @@ AARCH64REG_READ_INLINE(id_aa64pfr0_el1)
 AARCH64REG_READ_INLINE(id_aa64pfr1_el1)
 AARCH64REG_READ_INLINE(id_aa64pfr2_el1)
 
-AARCH64REG_READ_INLINE(id_aa64smfr0_el1)
+/*
+ * By encoding: an assembler names this register only when SME is
+ * enabled for it, and reading it needs no such feature.
+ */
+AARCH64REG_READ_INLINE2(id_aa64smfr0_el1, s3_0_c0_c4_5)
 AARCH64REG_READ_INLINE(id_aa64fpfr0_el1)
 
 #define	ID_AA64PFR1_EL1_RASFRAC		__BITS(15,12)
@@ -559,7 +563,8 @@ AARCH64REG_READ_INLINE(id_aa64fpfr0_el1)
 #define	 ID_AA64PFR1_EL1_BT_NONE	 0
 #define	 ID_AA64PFR1_EL1_BT_SUPPORTED	 1
 
-AARCH64REG_READ_INLINE(id_aa64zfr0_el1)
+/* By encoding, as for ID_AA64SMFR0_EL1; here the feature is SVE. */
+AARCH64REG_READ_INLINE2(id_aa64zfr0_el1, s3_0_c0_c4_4)
 AARCH64REG_READ_INLINE(id_pfr1_el1)
 AARCH64REG_READ_INLINE(isr_el1)
 AARCH64REG_READ_INLINE(midr_el1)
