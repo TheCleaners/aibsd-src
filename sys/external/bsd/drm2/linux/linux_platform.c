@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <linux/aperture.h>
 #include <linux/device.h>
+#include <linux/dma-mapping.h>
 #include <linux/err.h>
 #include <linux/io.h>
 #include <linux/ioport.h>
@@ -287,6 +288,13 @@ platform_device_alloc(const char *name, int id)
 	pdev->dev.bus = &platform_bus_type;
 	pdev->dev.release = platform_device_release;
 	device_initialize(&pdev->dev);
+	/*
+	 * As on Linux, a platform device has a DMA mask of its own, of
+	 * 32 bits until its driver sets another: dma_set_mask() fails
+	 * for a device without one.
+	 */
+	pdev->platform_dma_mask = DMA_BIT_MASK(32);
+	pdev->dev.dma_mask = &pdev->platform_dma_mask;
 	linux_pm_runtime_init(&pdev->dev);	/* runtime PM, as on Linux */
 	return pdev;
 }
