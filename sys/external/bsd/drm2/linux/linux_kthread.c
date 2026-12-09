@@ -397,7 +397,7 @@ linux_kthread_run_worker(unsigned flags, const char *fmt, ...)
 	vsnprintf(worker->kw_name, sizeof(worker->kw_name), fmt, va);
 	va_end(va);
 
-	worker->kw_wq = alloc_ordered_workqueue(worker->kw_name, 0);
+	worker->kw_wq = alloc_ordered_workqueue("%s", 0, worker->kw_name);
 	if (worker->kw_wq == NULL) {
 		kmem_free(worker, sizeof(*worker));
 		return ERR_PTR(-ENOMEM);

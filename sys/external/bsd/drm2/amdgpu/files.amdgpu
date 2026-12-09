@@ -15,7 +15,7 @@ makeoptions	amdgpu	"CPPFLAGS.amdgpu"+="-include $S/external/bsd/drm2/amdgpu/kcon
 
 # Linux's CC_FLAGS_FPU, for DC's floating-point code, which runs between
 # kernel_fpu_begin and kernel_fpu_end.
-makeoptions	amdgpu	"AMDGPU_CC_FLAGS_FPU"+="-msse -msse2 -mhard-float"
+makeoptions	amdgpu	"AMDGPU_CC_FLAGS_FPU"+="-msse -msse2 ${${ACTIVE_CC} == clang :? -mno-soft-float : -mhard-float}"
 
 file	external/bsd/drm2/amdgpu/amdgpu_netbsd.c	amdgpu
 # It compiles amdgpu's headers, which want Linux's warning profile.

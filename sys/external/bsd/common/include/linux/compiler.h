@@ -75,10 +75,14 @@
  * attribute alone, and NetBSD code writes "__inline __always_inline".
  * Linux headers write "static __always_inline" and would otherwise
  * define non-inline static functions (unused-function warnings).  C
- * allows a function specifier to appear twice.
+ * allows a function specifier to appear twice; clang warns about it,
+ * so that warning is off from here on.
  */
 #undef	__always_inline
 #define	__always_inline	inline __attribute__((__always_inline__))
+#ifdef __clang__
+#pragma clang diagnostic ignored "-Wduplicate-decl-specifier"
+#endif
 #define	__deprecated	/* nothing */
 #define	__acquire(X)	/* nothing */
 #define	__release(X)	/* nothing */

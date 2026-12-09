@@ -61,7 +61,7 @@ unregister_reboot_notifier(struct notifier_block *block)
 	return 0;
 }
 
-static inline void
+static inline __dead void
 emergency_restart(void)
 {
 

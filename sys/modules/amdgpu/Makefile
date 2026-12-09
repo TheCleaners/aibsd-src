@@ -20,7 +20,10 @@ CPPFLAGS+=	-include ${S}/external/bsd/drm2/amdgpu/kconfig_amdgpu.h
 # Linux's CC_FLAGS_FPU, for DC's floating-point code, which runs between
 # kernel_fpu_begin and kernel_fpu_end.
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
-AMDGPU_CC_FLAGS_FPU=	-msse -msse2 -mhard-float
+# clang has no -mhard-float for x86; -mno-soft-float undoes the kernel's
+# -msoft-float there.
+AMDGPU_CC_FLAGS_FPU=	-msse -msse2 \
+			${${ACTIVE_CC} == "clang" :? -mno-soft-float : -mhard-float}
 .elif ${MACHINE_CPU} == "aarch64"
 # The FP and SIMD registers back (the kernel's -march has +nofp+nosimd;
 # a later -march wins), without fused multiply-add, as Linux's arm64

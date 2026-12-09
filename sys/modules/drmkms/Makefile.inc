@@ -46,7 +46,7 @@ CWARNFLAGS+=	-Wno-missing-field-initializers
 
 # Linux's warning profile, for upstream sources (srcs.mk applies it);
 # see files.drmkms.
-DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers -Wno-maybe-uninitialized -Wno-format -Wno-write-strings -Wno-sign-compare -Wno-dangling-pointer -Wno-array-bounds -Wno-unused-variable
+DRM_LINUX_CWARNFLAGS=	-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers ${CC_WNO_MAYBE_UNINITIALIZED} -Wno-format -Wno-write-strings -Wno-sign-compare ${CC_WNO_DANGLING_POINTER} -Wno-array-bounds -Wno-unused-variable ${${ACTIVE_CC} == clang :? -Wno-gnu-variable-sized-type-not-at-end :}
 
 # XXX Is this the right place to set this?
 CPPFLAGS+=	-DDIAGNOSTIC
