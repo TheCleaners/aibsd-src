@@ -510,6 +510,7 @@ rpi_fb_set_pixelorder(uint32_t order)
 int
 rpi_property(uint32_t tag, void *data, size_t len)
 {
+	uint32_t sbuf[32] __aligned(16);
 	struct vcprop_buffer_hdr *hdr;
 	struct vcprop_tag *vt, *end;
 	size_t vlen = roundup(len, 4), buflen;
@@ -517,7 +518,12 @@ rpi_property(uint32_t tag, void *data, size_t len)
 	int error;
 
 	buflen = sizeof(*hdr) + sizeof(*vt) + vlen + sizeof(*end);
-	hdr = kmem_zalloc(buflen, KM_SLEEP);
+	/* Small requests on the stack: they may come where nothing sleeps. */
+	if (buflen <= sizeof(sbuf)) {
+		memset(sbuf, 0, sizeof(sbuf));
+		hdr = (struct vcprop_buffer_hdr *)sbuf;
+	} else
+		hdr = kmem_zalloc(buflen, KM_SLEEP);
 	vt = (struct vcprop_tag *)(hdr + 1);
 	end = (struct vcprop_tag *)((char *)(vt + 1) + vlen);
 	hdr->vpb_len = htole32(buflen);
@@ -529,12 +535,19 @@ rpi_property(uint32_t tag, void *data, size_t len)
 	end->vpt_tag = htole32(VCPROPTAG_NULL);
 
 	error = bcmmbox_request(BCMMBOX_CHANARM2VC, hdr, buflen, &res);
-	if (error == 0 && (!vcprop_buffer_success_p(hdr) ||
-	    !vcprop_tag_success_p(vt)))
+	/*
+	 * Only the buffer's code tells: the firmware leaves the tag's
+	 * response bit clear on requests it carries out without an
+	 * answer (setting a GPIO line's config, stopping its display
+	 * driver).  A request's own status, where it has one, is in its
+	 * data, for the caller.
+	 */
+	if (error == 0 && !vcprop_buffer_success_p(hdr))
 		error = EIO;
 	if (error == 0)
 		memcpy(data, vt + 1, len);
-	kmem_free(hdr, buflen);
+	if ((void *)hdr != (void *)sbuf)
+		kmem_free(hdr, buflen);
 	return error;
 }
 

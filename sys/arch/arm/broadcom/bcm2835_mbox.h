@@ -57,6 +57,11 @@ struct bcm2835mbox_softc {
 	kmutex_t sc_intr_lock;
 	kcondvar_t sc_chan[BCM2835_MBOX_NUMCHANNELS];
 	uint32_t sc_mbox[BCM2835_MBOX_NUMCHANNELS];
+
+	/* For requests that may not sleep: see bcmmbox_request_polled.  */
+	void *sc_pbuf;
+	size_t sc_pbuflen;
+	bus_dmamap_t sc_pmap;
 };
 
 void bcm2835_mbox_read(bus_space_tag_t, bus_space_handle_t, uint8_t,

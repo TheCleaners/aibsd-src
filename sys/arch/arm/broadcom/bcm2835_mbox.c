@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: bcm2835_mbox.c,v 1.17 2021/08/07 16:18:43 thorpej Ex
 #include <sys/kernel.h>
 #include <sys/timetc.h>
 #include <sys/bus.h>
+#include <sys/cpu.h>
 #include <sys/mutex.h>
 
 #include <arm/broadcom/bcm2835_mbox.h>
@@ -82,6 +83,84 @@ bcmmbox_intr1(struct bcm2835mbox_softc *sc, int cv)
 	return ret;
 }
 
+#define	BCMMBOX_PBUFLEN	512
+
+/*
+ * The buffer for requests made where nothing may sleep, allocated now
+ * so that those need no allocation.
+ */
+static void
+bcmmbox_polled_init(struct bcm2835mbox_softc *sc)
+{
+	bus_dma_segment_t seg;
+	int nsegs;
+
+	if (bus_dmamem_alloc(sc->sc_dmat, BCMMBOX_PBUFLEN, 16, 0, &seg, 1,
+	    &nsegs, BUS_DMA_WAITOK) != 0)
+		return;
+	if (bus_dmamem_map(sc->sc_dmat, &seg, nsegs, BCMMBOX_PBUFLEN,
+	    &sc->sc_pbuf, BUS_DMA_WAITOK) != 0)
+		goto free;
+	if (bus_dmamap_create(sc->sc_dmat, BCMMBOX_PBUFLEN, 1,
+	    BCMMBOX_PBUFLEN, 0, BUS_DMA_WAITOK, &sc->sc_pmap) != 0)
+		goto unmap;
+	if (bus_dmamap_load(sc->sc_dmat, sc->sc_pmap, sc->sc_pbuf,
+	    BCMMBOX_PBUFLEN, NULL, BUS_DMA_WAITOK) != 0)
+		goto destroy;
+	sc->sc_pbuflen = BCMMBOX_PBUFLEN;
+	return;
+
+destroy:
+	bus_dmamap_destroy(sc->sc_dmat, sc->sc_pmap);
+unmap:
+	bus_dmamem_unmap(sc->sc_dmat, sc->sc_pbuf, BCMMBOX_PBUFLEN);
+free:
+	bus_dmamem_free(sc->sc_dmat, &seg, nsegs);
+	sc->sc_pbuf = NULL;
+}
+
+/*
+ * A request with the IPL raised, as at power off: nothing may sleep or
+ * wait for a lock, and nothing else talks to the firmware any more.  So
+ * the preallocated buffer, the registers directly, and a bounded wait.
+ */
+static int
+bcmmbox_request_polled(struct bcm2835mbox_softc *sc, uint8_t chan,
+    void *buf, size_t buflen, uint32_t *pres)
+{
+	uint32_t mbox;
+	int us;
+
+	if (sc->sc_pbuf == NULL || buflen > sc->sc_pbuflen)
+		return EINVAL;
+
+	memcpy(sc->sc_pbuf, buf, buflen);
+	bus_dmamap_sync(sc->sc_dmat, sc->sc_pmap, 0, buflen,
+	    BUS_DMASYNC_PREWRITE|BUS_DMASYNC_PREREAD);
+	bcm2835_mbox_write(sc->sc_iot, sc->sc_ioh, chan,
+	    sc->sc_pmap->dm_segs[0].ds_addr);
+	for (us = 0; us < 1000000; us++) {
+		bus_space_barrier(sc->sc_iot, sc->sc_ioh, 0,
+		    BCM2835_MBOX_SIZE, BUS_SPACE_BARRIER_READ);
+		if ((bus_space_read_4(sc->sc_iot, sc->sc_ioh,
+		    BCM2835_MBOX0_STATUS) & BCM2835_MBOX_STATUS_EMPTY) != 0) {
+			delay(1);
+			continue;
+		}
+		mbox = bus_space_read_4(sc->sc_iot, sc->sc_ioh,
+		    BCM2835_MBOX0_READ);
+		if (BCM2835_MBOX_CHAN(mbox) == chan)
+			break;
+	}
+	bus_dmamap_sync(sc->sc_dmat, sc->sc_pmap, 0, buflen,
+	    BUS_DMASYNC_POSTWRITE|BUS_DMASYNC_POSTREAD);
+	if (us == 1000000)
+		return ETIMEDOUT;
+	*pres = BCM2835_MBOX_DATA(mbox);
+	memcpy(buf, sc->sc_pbuf, buflen);
+	return 0;
+}
+
 void
 bcmmbox_attach(struct bcm2835mbox_softc *sc)
 {
@@ -101,6 +180,8 @@ bcmmbox_attach(struct bcm2835mbox_softc *sc)
 	if (sc->sc_intrh != NULL)
 		bus_space_write_4(sc->sc_iot, sc->sc_ioh, BCM2835_MBOX_CFG,
 		    BCM2835_MBOX_CFG_DATAIRQEN);
+
+	bcmmbox_polled_init(sc);
 
 	baa.baa_dmat = sc->sc_dmat;
 	sc->sc_platdev = config_found(sc->sc_dev, &baa, NULL, CFARGS_NONE);
@@ -128,11 +209,19 @@ bcmmbox_read(uint8_t chan, uint32_t *data)
 
 	KASSERT(sc != NULL);
 
+	/*
+	 * Poll when the interrupt cannot come: cold, not yet
+	 * established, or IPL already over it, as at power off.  (Ask
+	 * before taking the interrupt lock, which raises the IPL.)
+	 */
+	const bool poll = cold || sc->sc_intrh == NULL ||
+	    curcpu()->ci_cpl >= IPL_VM;
+
 	mutex_enter(&sc->sc_lock);
 
 	mutex_enter(&sc->sc_intr_lock);
 	while (BCM2835_MBOX_CHAN(sc->sc_mbox[chan]) == 0) {
-		if (cold || sc->sc_intrh == NULL)
+		if (poll)
 			bcmmbox_intr1(sc, 0);
 		else
 			cv_wait(&sc->sc_chan[chan], &sc->sc_intr_lock);
@@ -174,6 +263,9 @@ bcmmbox_request(uint8_t chan, void *buf, size_t buflen, uint32_t *pres)
 	/* Not yet attached: a power domain switched early, say.  */
 	if (sc == NULL)
 		return ENXIO;
+	/* IPL raised, as at power off: no sleeping, no waiting for locks. */
+	if (!cold && curcpu()->ci_cpl >= IPL_VM)
+		return bcmmbox_request_polled(sc, chan, buf, buflen, pres);
 
 	error = bus_dmamem_alloc(sc->sc_dmat, buflen, 16, 0, segs, 1,
 	    &nsegs, BUS_DMA_WAITOK);
