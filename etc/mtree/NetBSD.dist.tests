@@ -452,6 +452,7 @@
 ./usr/tests/usr.bin/config/support/conf
 ./usr/tests/usr.bin/cpio
 ./usr/tests/usr.bin/compress
+./usr/tests/usr.bin/ctfconvert
 ./usr/tests/usr.bin/cut
 ./usr/tests/usr.bin/diff
 ./usr/tests/usr.bin/diff3

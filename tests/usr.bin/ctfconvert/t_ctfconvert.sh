@@ -1,0 +1,29 @@
+# $NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+#
+
+# DW_FORM_strx2 is a two-byte index.  Read as one byte, every later
+# attribute of the entry is taken from the wrong place: the variable
+# loses its type, or the conversion fails or crashes.
+atf_test_case strx2
+strx2_head()
+{
+	atf_set "descr" "ctfconvert reads DWARF 5 two-byte string indexes"
+	atf_set "require.progs" "cc ctfconvert ctfdump"
+}
+strx2_body()
+{
+	atf_check cc -c -o h_strx2.o "$(atf_get_srcdir)/h_strx2.S"
+	atf_check ctfconvert -g -L VERSION h_strx2.o
+	atf_check -o match:'strx2_var' \
+	    -o match:'int encoding=SIGNED offset=0 bits=32' \
+	    ctfdump -d -t h_strx2.o
+}
+
+atf_init_test_cases()
+{
+	atf_add_test_case strx2
+}

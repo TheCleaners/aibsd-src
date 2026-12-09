@@ -230,7 +230,7 @@ _dwarf_attr_init(Dwarf_Debug dbg, Dwarf_Section *ds, uint64_t *offsetp,
 		atref.u[0].u64 = dbg->read(ds->ds_data, offsetp, 1);
 		break;
 	case DW_FORM_strx2:
-		atref.u[0].u64 = dbg->read(ds->ds_data, offsetp, 1);
+		atref.u[0].u64 = dbg->read(ds->ds_data, offsetp, 2);
 		break;
 	case DW_FORM_strx3:
 		atref.u[0].u64 = dbg->read(ds->ds_data, offsetp, 3);
