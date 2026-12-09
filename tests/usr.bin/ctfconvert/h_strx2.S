@@ -9,6 +9,10 @@
 /*
  * DWARF 5 by hand: one variable, "int strx2_var", whose names use
  * DW_FORM_strx2 (a two-byte index into the string offsets table).
+ *
+ * The string offsets are relocations against .debug_str, as a
+ * compiler writes them, and the variable's name is the last of them:
+ * its relocation ends exactly where the section ends.
  */
 #ifdef _LP64
 #define	ADDRSIZE	8
@@ -90,10 +94,10 @@ strx2_var:
 	.short	5			/* version */
 	.short	0			/* padding */
 .Lstroff_base:
-	.long	.Lstr0 - .Lstr
-	.long	.Lstr1 - .Lstr
-	.long	.Lstr2 - .Lstr
-	.long	.Lstr3 - .Lstr
+	.long	.Lstr0
+	.long	.Lstr1
+	.long	.Lstr2
+	.long	.Lstr3
 .Lstroff_end:
 
 	.section .debug_str,"MS",%progbits,1

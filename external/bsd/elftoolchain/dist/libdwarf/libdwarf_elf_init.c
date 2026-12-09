@@ -79,7 +79,7 @@ _dwarf_elf_apply_rel_reloc(Dwarf_Debug dbg, void *buf, uint64_t bufsize,
 			continue; /* Unknown or non-absolute relocation. */
 
 		offset = rel.r_offset;
-		if (offset + size >= bufsize)
+		if (offset + size > bufsize)
 			continue;
 
 		if (endian == ELFDATA2MSB)
@@ -120,7 +120,7 @@ _dwarf_elf_apply_rela_reloc(Dwarf_Debug dbg, void *buf, uint64_t bufsize,
 		size = _dwarf_get_reloc_size(dbg, type);
 		if (size == 0)
 			continue; /* Unknown or non-absolute relocation. */
-		if (offset + size >= bufsize)
+		if (offset + size > bufsize)
 			continue;
 
 		if (endian == ELFDATA2MSB)

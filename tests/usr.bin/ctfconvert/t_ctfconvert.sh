@@ -8,6 +8,11 @@
 # DW_FORM_strx2 is a two-byte index.  Read as one byte, every later
 # attribute of the entry is taken from the wrong place: the variable
 # loses its type, or the conversion fails or crashes.
+#
+# The variable's name is the last entry of the string offsets table.
+# Where relocations carry their addend (amd64, aarch64), a reader that
+# skips a relocation ending at the end of its section takes the
+# table's first string for it.
 atf_test_case strx2
 strx2_head()
 {
@@ -18,7 +23,7 @@ strx2_body()
 {
 	atf_check cc -c -o h_strx2.o "$(atf_get_srcdir)/h_strx2.S"
 	atf_check ctfconvert -g -L VERSION h_strx2.o
-	atf_check -o match:'strx2_var' \
+	atf_check -o match:'\[0\] 1 +strx2_var' \
 	    -o match:'int encoding=SIGNED offset=0 bits=32' \
 	    ctfdump -d -t h_strx2.o
 }
