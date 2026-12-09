@@ -100,6 +100,42 @@ def _under(p, root):
     return root is not None and (p == root or p.startswith(root + '/'))
 
 
+def _carry(out):
+    """Whatever links a static library that carries others (link_whole
+    of static libraries) links them right after it, whole where it links
+    the carrier whole: BSD make archives a library's own objects only."""
+    def expand(lib, seen):
+        c = out.get('lib' + lib)
+        res = []
+        for x in (c.carries if c else []):
+            if x in seen:
+                continue
+            seen.add(x)
+            res.append(x)
+            res += expand(x, seen)
+        return res
+    for t in out.values():
+        if not any(out.get('lib' + l) and out['lib' + l].carries
+                   for l in t.libs):
+            continue
+        libs = []
+        for lib in t.libs:
+            libs.append(lib)
+            for x in expand(lib, {lib}):
+                libs.append(x)
+                t.libkinds.setdefault(x, 'a')
+                if lib in t.whole and x not in t.whole:
+                    t.whole.append(x)
+        t.libs = libs
+
+
+def _object_archive(o):
+    """The archive whose objects directory (<archive>.p/) holds object
+    O, a path relative to the build directory; None if none does."""
+    m = re.match(r'^(.*?\.a)\.p/', o)
+    return m.group(1) if m else None
+
+
 def _sources_of_objects(builddir, objs):
     """{object: absolute source path} from ninja's compile edges."""
     out = {}
@@ -198,12 +234,22 @@ def read(builddir, srcroot, warn=None, targets=None):
         return []
 
     def deps(j):
-        """The libraries of the build J links with."""
+        """The libraries of the build J links with, and those whose
+        objects a static library J holds (link_whole)."""
         out = []
         for a in linkargs(j):
             f = os.path.realpath(os.path.join(builddir, a))
             if not a.startswith('-') and f in byfile:
                 out.append(byfile[f])
+        if j['type'] == 'static library':
+            own = os.path.relpath(j['filename'][0], builddir)
+            for o in link_objects(builddir, own):
+                arch = _object_archive(o)
+                if arch is None or arch == own:
+                    continue
+                f = os.path.realpath(os.path.join(builddir, arch))
+                if f in byfile and byfile[f] not in out:
+                    out.append(byfile[f])
         return out
 
     # By meson's target id: names can repeat (Mesa's glcpp is a
@@ -252,6 +298,7 @@ def read(builddir, srcroot, warn=None, targets=None):
                              'read' % j['name'])
         t.static = True
         t.upstream_targets.append(j['name'])
+    _carry(out)
     rules = {}
     for t in out.values():
         for tool in rules_of(t, builddir, srcroot, tools, rules):
@@ -479,6 +526,24 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
     if not objs and '-Wl,--whole-archive' not in largs:
         raise MesonError('%s: no objects in the link of %s'
                          % (j['name'], rel))
+    # A static library linking others whole holds their objects: it
+    # carries those libraries instead (Target.carries).
+    carries = []
+    if j['type'] == 'static library':
+        mine = []
+        for o in objs:
+            arch = _object_archive(o)
+            if arch is None or arch == rel:
+                mine.append(o)
+                continue
+            f = os.path.realpath(os.path.join(builddir, arch))
+            ln = _libname(f) if f in byfile else None
+            if not ln or ln[1] != 'a':
+                raise MesonError('%s: object %s of no static library of '
+                                 'the build' % (j['name'], o))
+            if ln[0] not in carries:
+                carries.append(ln[0])
+        objs = mine
     of = _sources_of_objects(builddir, objs)
     order = []
     for o in objs:
@@ -537,6 +602,7 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
         t.linklang = 'CXX' if 'CXX' in langs else 'C'
     t.upstream_targets = [j['name']]
     _link(t, j, largs, builddir, srcroot, byfile, sysroot)
+    t.carries = carries
     link_only(t)
     return key, t
 

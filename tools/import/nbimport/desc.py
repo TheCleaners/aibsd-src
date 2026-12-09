@@ -157,6 +157,10 @@ class Target:
     dirsuffix: str = ''
     libkinds: dict = field(default_factory=dict)
     whole: list = field(default_factory=list)
+    # A static library that holds other archives' objects (meson's
+    # link_whole of static libraries): those libraries, by name, which
+    # whatever links it links after it (the reader adds them).
+    carries: list = field(default_factory=list)
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)
