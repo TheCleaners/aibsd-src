@@ -119,6 +119,13 @@ void		pmap_ldt_sync(struct pmap *);
 void		pmap_kremove_local(vaddr_t, vsize_t);
 
 #define	__HAVE_PMAP_PV_TRACK	1
+
+/*
+ * When pmap_page_protect(pg, VM_PROT_NONE) returns, no CPU can reach
+ * the page through an old mapping: the TLB shootdown has been done
+ * (pmap_tlb_shootnow), not left for a later pmap_update().
+ */
+#define	PMAP_PAGE_PROTECT_SYNC	1
 void		pmap_pv_init(void);
 void		pmap_pv_track(paddr_t, psize_t);
 void		pmap_pv_untrack(paddr_t, psize_t);

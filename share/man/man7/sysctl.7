@@ -2749,8 +2749,10 @@ move to another page, and whatever used the page goes on using the new
 one.
 Pages that are wired, busy or the kernel's own stay where they are.
 Only requests that may wait have pages relocated for them.
-On by default; read-only and off on machines where pages cannot be
-relocated safely.
+On by default; read-only and off on ports that have not declared
+their
+.Xr pmap 9
+fit for it.
 .It Li vm.contig.aggressive
 When that fails, take free pages one by one, having the page daemon
 free more, until a run turns up or nothing more can be freed.

@@ -905,6 +905,23 @@ no bits set in
 .Fa prot ) .
 Access permissions must never be added to a page as a result of
 this call.
+.Pp
+A
+.Nm
+module defines
+.Dv PMAP_PAGE_PROTECT_SYNC
+in
+.In machine/pmap.h
+if, when a call with no bits set in
+.Fa prot
+returns, no CPU can reach the page through a mapping that existed
+before the call: every translation cached for it has been invalidated
+on every CPU, and not left for a later
+.Fn pmap_update
+or for the other CPUs to do in their own time.
+The virtual memory system then moves the contents of pages in use to
+other pages when it needs particular physical pages, copying a page
+right after such a call.
 .It bool Fn "pmap_clear_modify" "struct vm_page *pg"
 Clear the
 .Dq modified

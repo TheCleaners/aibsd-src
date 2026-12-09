@@ -57,6 +57,13 @@
 #define	PMAP_TLB_NEED_SHOOTDOWN		1
 #endif
 
+/*
+ * When pmap_page_protect(pg, VM_PROT_NONE) returns, no CPU can reach
+ * the page through an old mapping: TLB entries are invalidated on
+ * every CPU by the instruction itself (TLBI ...IS).
+ */
+#define	PMAP_PAGE_PROTECT_SYNC	1
+
 #define	PMAP_TLB_FLUSH_ASID_ON_RESET	true
 
 /* Maximum number of ASIDs. Some CPUs have less.*/

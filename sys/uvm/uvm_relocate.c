@@ -48,9 +48,11 @@
  *
  * The page is copied as soon as pmap_page_protect(pg, VM_PROT_NONE)
  * returns, so by then no CPU may still write through an old mapping.
- * Where the pmap leaves other CPUs' TLB entries for a later
- * pmap_update(), a write could land in the old page after the copy and
- * be lost; there, pages are not relocated.
+ * Not every pmap promises that: some leave other CPUs' TLB entries
+ * for a later pmap_update(), or ask the other CPUs to drop them and
+ * do not wait.  A write could then land in the old page after the
+ * copy and be lost.  Pages are relocated only where the port says its
+ * pmap is done when it returns, by defining PMAP_PAGE_PROTECT_SYNC.
  */
 
 #include <sys/cdefs.h>
@@ -66,17 +68,18 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm.h>
 #include <uvm/uvm_pdpolicy.h>
 
-#if defined(MULTIPROCESSOR) && defined(PMAP_TLB_NEED_SHOOTDOWN)
-const bool uvm_page_relocate_safe = false;
-#else
+#ifdef PMAP_PAGE_PROTECT_SYNC
 const bool uvm_page_relocate_safe = true;
+#else
+const bool uvm_page_relocate_safe = false;
 #endif
 
 /*
  * uvm_page_relocate: give pg's contents and identity to a new page.
  *
- * => on UVM_RELOC_OK, pg belongs to the caller: unowned, off the paging
- *    queues, mapped nowhere, flags PG_CLEAN, as a page from
+ * => on UVM_RELOC_OK, pg belongs to the caller: unowned, dequeued (the
+ *    paging queues drop it in their own time, as they do a page that
+ *    is freed), mapped nowhere, flags PG_CLEAN, as a page from
  *    uvm_pglistalloc; free it with uvm_pagefree
  * => on any other result nothing has changed
  * => UVM_RELOC_FREE: the page is free; take it from the free list
@@ -162,13 +165,15 @@ uvm_page_relocate(struct vm_page *pg)
 		return UVM_RELOC_PINNED;
 	}
 
-	/* At the same offset: where pages have colours, the same colour. */
-	npg = uvm_pagealloc(NULL, pg->offset, NULL, 0);
+	/* A page of the same colour, if there is one. */
+	npg = uvm_pagealloc(NULL, ptoa((voff_t)VM_PGCOLOR(pg)), NULL,
+	    UVM_FLAG_COLORMATCH);
 	if (npg == NULL) {
 		rw_exit(slock);
 		return UVM_RELOC_NOMEM;
 	}
 	KASSERT(npg->flags == (PG_BUSY | PG_CLEAN | PG_FAKE));
+	npg->offset = pg->offset;
 
 	/*
 	 * Unmap the page everywhere.  Faults on it now wait for the
@@ -210,12 +215,16 @@ uvm_page_relocate(struct vm_page *pg)
 		}
 	}
 	/*
-	 * The new page starts on the inactive queue.  Its mappings are
-	 * gone, so whoever uses it next faults and activates it; a page
-	 * nobody uses is not made to look used by having been moved.
+	 * The new page starts cold.  Its mappings are gone, so whoever
+	 * uses it next faults and activates it; a page nobody uses is
+	 * not made to look used by having been moved.  A policy that
+	 * counts the page as queued from here on puts new pages with
+	 * the active ones, so it is told otherwise; one that does not
+	 * yet, enqueues new pages cold by itself.
 	 */
 	uvm_pageenqueue(npg);
-	uvm_pagedeactivate(npg);
+	if (uvmpdpol_pageisqueued_p(npg))
+		uvm_pagedeactivate(npg);
 	uvm_pageunlock2(pg, npg);
 
 	npg->flags &= ~PG_BUSY;
