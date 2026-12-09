@@ -109,7 +109,7 @@
 #define	PL011_MSR_RI		PL011_FR_RI
 
 /* ifls */
-#define PL011_IFLS_MASK		0x001f
+#define PL011_IFLS_MASK		0x003f
 #define	PL011_IFLS_1EIGHTH	0
 #define	PL011_IFLS_1QUARTER	1
 #define	PL011_IFLS_1HALF	2

@@ -273,6 +273,13 @@ pwrite1(struct plcom_instance *pi, bus_size_t o, uint8_t val)
 {
 	if (!ISSET(pi->pi_flags, PLC_FLAG_32BIT_ACCESS)) {
 		bus_space_write_1(pi->pi_iot, pi->pi_ioh, o, val);
+	} else if (o == PL01XCOM_DR) {
+		/*
+		 * Never read the data register to merge a write into
+		 * it: the read takes a byte from the receive FIFO, and
+		 * that byte is lost.
+		 */
+		bus_space_write_4(pi->pi_iot, pi->pi_ioh, o, val);
 	} else {
 		const size_t shift = 8 * (o & 3);
 		o &= -4;
@@ -1464,12 +1471,21 @@ plcomparam(struct tty *tp, struct termios *t)
 			break;
 		case PLCOM_TYPE_PL011:
 		case PLCOM_TYPE_GENERIC_UART:
-			lvl = PL011_IFLS_3QUARTERS;
+			/*
+			 * Without RTS/CTS nothing holds the sender back,
+			 * and the interrupt must come while the FIFO still
+			 * has room: at 3 Mbaud a quarter of it lasts 27us,
+			 * seven eighths 93us.  With RTS/CTS the hardware
+			 * drops RTS at this level, so a low one would stop
+			 * the sender all the time.
+			 */
+			lvl = ISSET(t->c_cflag, CRTSCTS) ?
+			    PL011_IFLS_1HALF : PL011_IFLS_1EIGHTH;
 			sc->sc_ifls = PL011_IFLS_RXIFLS(lvl);
 
 			lvl = PL011_IFLS_1QUARTER;
 			sc->sc_ifls |= PL011_IFLS_TXIFLS(lvl);
-			sc->sc_burstlen = uimin(sc->sc_fifolen * 3 / 4, 1);
+			sc->sc_burstlen = uimax(sc->sc_fifolen * 3 / 4, 1);
 			break;
 		}
 	} else
@@ -1670,6 +1686,15 @@ plcom_loadchannelregs(struct plcom_softc *sc)
 
 	case PLCOM_TYPE_PL011:
 	case PLCOM_TYPE_GENERIC_UART:
+		/*
+		 * A transfer is reported done once its last byte is in
+		 * the FIFO: let the FIFO drain before changing the line.
+		 * Bounded at 100ms, a full FIFO down to about 3200 baud.
+		 */
+		for (int i = 0; i < 10000 &&
+		    (!ISSET(PREAD4(pi, PL01XCOM_FR), PL01X_FR_TXFE) ||
+		     ISSET(PREAD4(pi, PL01XCOM_FR), PL01X_FR_BUSY)); i++)
+			delay(10);
 		PWRITE2(pi, PL011COM_CR, 0);
 		if (sc->sc_frequency != 0) {
 			PWRITE1(pi, PL011COM_FBRD, sc->sc_ratel);
@@ -1759,6 +1784,48 @@ plcom_hwiflow(struct plcom_softc *sc)
 }
 
 
+/*
+ * The PL011 raises its transmit interrupt when the FIFO's level falls
+ * through the trigger level, not while it is below it: a burst that
+ * leaves the FIFO at or under the trigger is never followed by an
+ * interrupt.  So fill the FIFO until it is full or the data runs out.
+ * A full FIFO is above the trigger and its interrupt will come; when
+ * all the data fit, the transfer is over as far as the tty goes, and
+ * the caller finishes it at once.
+ */
+static void
+plcom_pl011_txfill(struct plcom_softc *sc)
+{
+	struct plcom_instance *pi = &sc->sc_pi;
+
+	KASSERT(mutex_owned(&sc->sc_lock));
+
+	while (sc->sc_tbc > 0 &&
+	    !ISSET(PREAD4(pi, PL01XCOM_FR), PL01X_FR_TXFF)) {
+		PWRITE1(pi, PL01XCOM_DR, *sc->sc_tba);
+		sc->sc_tbc--;
+		sc->sc_tba++;
+	}
+}
+
+/* All the data is in the FIFO: stop asking for interrupts, report done. */
+static void
+plcom_pl011_txdone(struct plcom_softc *sc)
+{
+	struct plcom_instance *pi = &sc->sc_pi;
+
+	KASSERT(mutex_owned(&sc->sc_lock));
+
+	if (ISSET(sc->sc_imsc, PL011_INT_TX)) {
+		CLR(sc->sc_imsc, PL011_INT_TX);
+		PWRITE4(pi, PL011COM_IMSC, sc->sc_imsc);
+	}
+	if (sc->sc_tx_busy) {
+		sc->sc_tx_busy = 0;
+		sc->sc_tx_done = 1;
+	}
+}
+
 void
 plcomstart(struct tty *tp)
 {
@@ -1812,7 +1879,16 @@ plcomstart(struct tty *tp)
 	}
 
 	/* Output the first chunk of the contiguous buffer. */
-	{
+	if (pi->pi_type == PLCOM_TYPE_PL011 ||
+	    pi->pi_type == PLCOM_TYPE_GENERIC_UART) {
+		plcom_pl011_txfill(sc);
+		if (sc->sc_tbc == 0) {
+			plcom_pl011_txdone(sc);
+			mutex_spin_exit(&sc->sc_lock);
+			softint_schedule(sc->sc_si);
+			return;
+		}
+	} else {
 		int n;
 
 		n = sc->sc_tbc;
@@ -2098,8 +2174,19 @@ plcomintr(void *arg)
 		if (!ISSET(fr, PL01X_FR_RXFE) &&
 		    !ISSET(sc->sc_rx_flags, RX_IBUF_OVERFLOWED)) {
 			while (cc > 0) {
-				put[0] = PREAD1(pi, PL01XCOM_DR);
-				rsr = PREAD1(pi, PL01XCOM_RSR);
+				if (pi->pi_type == PLCOM_TYPE_PL010) {
+					put[0] = PREAD1(pi, PL01XCOM_DR);
+					rsr = PREAD1(pi, PL01XCOM_RSR);
+				} else {
+					/*
+					 * One read returns the byte and its
+					 * error bits.
+					 */
+					uint32_t dr = PREAD4(pi, PL01XCOM_DR);
+
+					put[0] = dr & 0xff;
+					rsr = (dr >> 8) & PL01X_RSR_ERROR;
+				}
 				/* Clear any error status.  */
 				if (ISSET(rsr, PL01X_RSR_ERROR))
 					PWRITE1(pi, PL01XCOM_ECR, 0);
@@ -2192,11 +2279,18 @@ plcomintr(void *arg)
 				break;
 			case PLCOM_TYPE_PL011:
 			case PLCOM_TYPE_GENERIC_UART:
-				rxintr = ISSET(istatus, PL011_INT_RX);
+				/*
+				 * A receive interrupt with the FIFO empty is
+				 * stale: the bytes that raised it were read
+				 * in an earlier pass.  Clear it.  Disabling
+				 * the UART instead would drop whatever
+				 * arrives meanwhile, with no overrun reported.
+				 */
+				rxintr = ISSET(istatus,
+				    PL011_INT_RX | PL011_INT_RT);
 				if (rxintr) {
-					PWRITE2(pi, PL011COM_CR, 0);
-					delay(10);
-					PWRITE2(pi, PL011COM_CR, sc->sc_cr);
+					PWRITE4(pi, PL011COM_ICR,
+					    PL011_INT_RX | PL011_INT_RT);
 					continue;
 				}
 				break;
@@ -2330,7 +2424,13 @@ plcomintr(void *arg)
 			 * Output the next chunk of the contiguous
 			 * buffer, if any.
 			 */
-			if (sc->sc_tbc > 0) {
+			if (sc->sc_tbc > 0 &&
+			    (pi->pi_type == PLCOM_TYPE_PL011 ||
+			     pi->pi_type == PLCOM_TYPE_GENERIC_UART)) {
+				plcom_pl011_txfill(sc);
+				if (sc->sc_tbc == 0)
+					plcom_pl011_txdone(sc);
+			} else if (sc->sc_tbc > 0) {
 				int n;
 
 				n = sc->sc_tbc;
