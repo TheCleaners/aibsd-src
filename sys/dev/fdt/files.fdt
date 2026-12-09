@@ -62,6 +62,9 @@ file	dev/fdt/fdt_pwm.c			fdt & fdt_pwm
 define	fdt_regulator
 file	dev/fdt/fdt_regulator.c			fdt & fdt_regulator
 
+define	fdt_serdev: fdt_clock, fdt_gpio, fdt_regulator
+file	dev/fdt/fdt_serdev.c			fdt_serdev
+
 define	fdt_reset
 file	dev/fdt/fdt_reset.c			fdt & fdt_reset
 
@@ -186,12 +189,13 @@ attach	genfb at fdt with simplefb
 file	dev/fdt/simplefb.c			simplefb
 
 # NS 8250 compatible UART
-attach	com at fdt with ns8250_uart: fdt_clock
+attach	com at fdt with ns8250_uart: fdt_clock, fdt_serdev
 file	dev/fdt/ns8250_uart.c			ns8250_uart
 
 # Designware APB UART
-attach	com at fdt with dw_apb_uart: fdt_clock, fdt_reset
+attach	com at fdt with dw_apb_uart: fdt_clock, fdt_reset, fdt_serdev
 file	dev/fdt/dw_apb_uart.c			dw_apb_uart
+file	dev/fdt/com_serdev.c			ns8250_uart | dw_apb_uart
 
 # EHCI
 attach	ehci at fdt with ehci_fdt: fdt_clock, fdt_phy, fdt_reset

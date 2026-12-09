@@ -134,6 +134,8 @@ dw_apb_uart_attach(device_t parent, device_t self, void *aux)
 	com_init_regs_stride_width(&sc->sc_regs, bst, bsh, addr, reg_shift, reg_iowidth);
 
 	com_attach_subr(sc);
+	if (!ISSET(sc->sc_hwflags, COM_HW_CONSOLE))
+		com_fdt_serdev_init(sc, phandle);
 
 	if (!fdtbus_intr_str(phandle, 0, intrstr, sizeof(intrstr))) {
 		aprint_error_dev(self, "failed to decode interrupt\n");

@@ -1133,6 +1133,12 @@ comopen(dev_t dev, int flag, int mode, struct lwp *l)
 	if (kauth_authorize_device_tty(l->l_cred, KAUTH_DEVICE_TTY_OPEN, tp))
 		return (EBUSY);
 
+	/* The chip behind the port starts fresh with each first open.  */
+	if (sc->sc_power != NULL &&
+	    !ISSET(tp->t_state, TS_ISOPEN) && tp->t_wopen == 0 &&
+	    (error = (*sc->sc_power)(sc, true)) != 0)
+		return error;
+
 	/* Run at the IPL_SOFTfoo level */
 	if (ISSET(sc->sc_hwflags, COM_HW_SOFTIRQ))
 		s = splsoftserial();
@@ -1271,6 +1277,8 @@ bad:
 		 * Clean up the state as appropriate.
 		 */
 		com_shutdown(sc);
+		if (sc->sc_power != NULL)
+			(*sc->sc_power)(sc, false);
 	}
 
 	return (error);
@@ -1306,6 +1314,8 @@ comclose(dev_t dev, int flag, int mode, struct lwp *l)
 		 * processes waiting for carrier on the non-dialout node.
 		 */
 		com_shutdown(sc);
+		if (sc->sc_power != NULL)
+			(*sc->sc_power)(sc, false);
 	}
 
 	return (0);
@@ -2360,6 +2370,32 @@ comsoftwq(struct work *wk, void *arg)
 	}
 
 	comsoft(sc);
+}
+
+/*
+ * RTS and CTS for a chip powering up behind the port, before the tty
+ * is open.
+ */
+void
+com_chip_rts(struct com_softc *sc, bool on)
+{
+	uint8_t mcr;
+
+	mutex_spin_enter(&sc->sc_lock);
+	mcr = CSR_READ_1(&sc->sc_regs, COM_REG_MCR);
+	if (on)
+		SET(mcr, MCR_RTS);
+	else
+		CLR(mcr, MCR_RTS);
+	CSR_WRITE_1(&sc->sc_regs, COM_REG_MCR, mcr);
+	mutex_spin_exit(&sc->sc_lock);
+}
+
+int
+com_chip_cts(struct com_softc *sc)
+{
+
+	return ISSET(CSR_READ_1(&sc->sc_regs, COM_REG_MSR), MSR_CTS) != 0;
 }
 
 int

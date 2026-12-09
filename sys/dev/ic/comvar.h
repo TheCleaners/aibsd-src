@@ -223,6 +223,13 @@ struct com_softc {
 	void (*disable)(struct com_softc *);
 	int enabled;
 
+	/*
+	 * Power for a chip behind the port, on for the first open and off
+	 * after the last close.  May sleep; called with no locks held.
+	 */
+	int (*sc_power)(struct com_softc *, bool);
+	void *sc_power_arg;
+
 	struct pps_state sc_pps_state;	/* pps state */
 
 #ifdef RND_COM
@@ -237,6 +244,8 @@ struct com_softc {
 int comprobe1(bus_space_tag_t, bus_space_handle_t);
 int comintr(void *);
 void com_attach_subr(struct com_softc *);
+void com_chip_rts(struct com_softc *, bool);
+int com_chip_cts(struct com_softc *);
 int com_probe_subr(struct com_regs *);
 int com_detach(device_t, int);
 bool com_resume(device_t, const pmf_qual_t *);

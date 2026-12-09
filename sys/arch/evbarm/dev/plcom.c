@@ -821,6 +821,12 @@ plcomopen(dev_t dev, int flag, int mode, struct lwp *l)
 	if (kauth_authorize_device_tty(l->l_cred, KAUTH_DEVICE_TTY_OPEN, tp))
 		return (EBUSY);
 
+	/* The chip behind the port starts fresh with each first open.  */
+	if (sc->sc_power != NULL &&
+	    !ISSET(tp->t_state, TS_ISOPEN) && tp->t_wopen == 0 &&
+	    (error = (*sc->sc_power)(sc, true)) != 0)
+		return error;
+
 	s = spltty();
 
 	/*
@@ -962,6 +968,8 @@ bad:
 		 * Clean up the state as appropriate.
 		 */
 		plcom_shutdown(sc);
+		if (sc->sc_power != NULL)
+			(*sc->sc_power)(sc, false);
 	}
 
 	return error;
@@ -991,6 +999,8 @@ plcomclose(dev_t dev, int flag, int mode, struct lwp *l)
 		 * processes waiting for carrier on the non-dialout node.
 		 */
 		plcom_shutdown(sc);
+		if (sc->sc_power != NULL)
+			(*sc->sc_power)(sc, false);
 	}
 
 	return 0;

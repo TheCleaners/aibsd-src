@@ -153,6 +153,13 @@ struct plcom_softc {
 	void (*disable) (struct plcom_softc *);
 	int enabled;
 
+	/*
+	 * Power for a chip behind the port, on for the first open and off
+	 * after the last close.  May sleep; called with no locks held.
+	 */
+	int (*sc_power)(struct plcom_softc *, bool);
+	void *sc_power_arg;
+
 	/* PPS signal on DCD, with or without inkernel clock disciplining */
 	u_char	sc_ppsmask;			/* pps signal mask */
 	u_char	sc_ppsassert;			/* pps leading edge */

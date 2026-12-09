@@ -44,6 +44,45 @@ __KERNEL_RCSID(0, "$NetBSD: plcom_fdt.c,v 1.7 2025/09/06 22:53:47 thorpej Exp $"
 static int	plcom_fdt_match(device_t, cfdata_t, void *);
 static void	plcom_fdt_attach(device_t, device_t, void *);
 
+/*
+ * The port's control register, for a chip powering up behind it: the
+ * UART on so the lines are driven, RTS as asked.
+ */
+static void
+plcom_fdt_rts(device_t self, bool on)
+{
+	struct plcom_softc * const sc = device_private(self);
+	uint32_t cr = PL01X_CR_UARTEN | PL011_CR_TXE | PL011_CR_RXE;
+
+	if (on)
+		cr |= PL011_CR_RTS;
+	mutex_spin_enter(&sc->sc_lock);
+	bus_space_write_4(sc->sc_pi.pi_iot, sc->sc_pi.pi_ioh, PL011COM_CR,
+	    cr);
+	mutex_spin_exit(&sc->sc_lock);
+}
+
+static int
+plcom_fdt_cts(device_t self)
+{
+	struct plcom_softc * const sc = device_private(self);
+
+	return (bus_space_read_4(sc->sc_pi.pi_iot, sc->sc_pi.pi_ioh,
+	    PL01XCOM_FR) & PL01X_FR_CTS) != 0;
+}
+
+static const struct fdt_serdev_uart plcom_fdt_serdev_ops = {
+	.su_rts = plcom_fdt_rts,
+	.su_cts = plcom_fdt_cts,
+};
+
+static int
+plcom_fdt_power(struct plcom_softc *sc, bool on)
+{
+
+	return fdt_serdev_power(sc->sc_power_arg, on);
+}
+
 static const struct device_compatible_entry compat_data[] = {
 	{ .compat = "arm,pl011", .value = PLCOM_TYPE_PL011 },
 	{ .compat = "arm,sbsa-uart", .value = PLCOM_TYPE_GENERIC_UART },
@@ -87,6 +126,12 @@ plcom_fdt_attach(device_t parent, device_t self, void *aux)
 
 	sc->sc_dev = self;
 
+	/*
+	 * Route the pins the device tree names, CTS and RTS included;
+	 * firmware sets up only some of them.
+	 */
+	fdtbus_pinctrl_set_config(phandle, "default");
+
 	/* Enable clocks */
 	for (int i = 0; (clk = fdtbus_clock_get_index(phandle, i)); i++) {
 		if (clk_enable(clk) != 0) {
@@ -126,6 +171,12 @@ plcom_fdt_attach(device_t parent, device_t self, void *aux)
 		aprint_error_dev(self, "couldn't install interrupt handler\n");
 		return;
 	}
+
+	/* A chip behind the port is powered while the tty is open.  */
+	if (!ISSET(sc->sc_hwflags, PLCOM_HW_CONSOLE) &&
+	    (sc->sc_power_arg =
+	     fdt_serdev_init(self, phandle, &plcom_fdt_serdev_ops)) != NULL)
+		sc->sc_power = plcom_fdt_power;
 }
 
 static int

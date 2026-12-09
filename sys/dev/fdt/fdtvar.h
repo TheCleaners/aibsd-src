@@ -84,6 +84,18 @@ int		fdtbus_get_reg_byname(int, const char *, bus_addr_t *,
 		    bus_size_t *);
 int		fdtbus_get_reg64(int, u_int, uint64_t *, uint64_t *);
 int		fdtbus_get_reg64_cpu(int, u_int, uint64_t *, uint64_t *);
+
+/* A chip behind a serial port, powered while the tty is open.  */
+struct fdt_serdev;
+struct fdt_serdev_uart {
+	void	(*su_rts)(device_t, bool);	/* assert RTS or not */
+	int	(*su_cts)(device_t);	/* 1 asserted, 0 not, -1 unknown */
+};
+struct fdt_serdev *fdt_serdev_init(device_t, int,
+		    const struct fdt_serdev_uart *);
+int		fdt_serdev_power(struct fdt_serdev *, bool);
+struct com_softc;
+void		com_fdt_serdev_init(struct com_softc *, int);
 int		fdtbus_get_addr_cells(int);
 int		fdtbus_get_size_cells(int);
 int		fdtbus_get_reg_shift(int, int);

@@ -155,6 +155,8 @@ ns8250_uart_attach(device_t parent, device_t self, void *aux)
 	}
 
 	com_attach_subr(sc);
+	if (!ISSET(sc->sc_hwflags, COM_HW_CONSOLE))
+		com_fdt_serdev_init(sc, faa->faa_phandle);
 
 	if (!fdtbus_intr_str(faa->faa_phandle, 0, intrstr, sizeof(intrstr))) {
 		aprint_error_dev(self, "failed to decode interrupt\n");

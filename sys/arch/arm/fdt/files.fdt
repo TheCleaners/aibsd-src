@@ -44,7 +44,7 @@ device  l2cc: mpcorebus
 attach  l2cc at fdt with l2cc_fdt
 file    arch/arm/fdt/l2cc_fdt.c			l2cc_fdt
 
-attach	plcom at fdt with plcom_fdt: fdt_clock
+attach	plcom at fdt with plcom_fdt: fdt_clock, fdt_serdev
 file	arch/arm/fdt/plcom_fdt.c		plcom_fdt
 
 attach	plkmi at fdt with plkmi_fdt: fdt_clock
