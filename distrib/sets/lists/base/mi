@@ -1647,7 +1647,25 @@
 ./usr/libdata/firmware				base-firmware-usr
 ./usr/libdata/firmware/bcm43xx			base-firmware-usr
 ./usr/libdata/firmware/bcm43xx/BCM43430A1.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM43430A1.raspberrypi,3-model-b.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM43430A1.raspberrypi,model-zero-w.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM43430B0.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM43430B0.raspberrypi,model-zero-2-w.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM43430B0.raspberrypi,model-zero-3-w.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4343A2.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4343A2.raspberrypi,0-compute-module.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,3-model-a-plus.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,3-model-b-plus.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,4-compute-module.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,4-model-a.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,4-model-b.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,5-compute-module.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,5-model-b.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C0.raspberrypi,500.hcd	base-firmware-usr	firmware
 ./usr/libdata/firmware/bcm43xx/BCM4345C5.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C5.raspberrypi,4-compute-module.hcd	base-firmware-usr	firmware
+./usr/libdata/firmware/bcm43xx/BCM4345C5.raspberrypi,400.hcd	base-firmware-usr	firmware
 ./usr/libdata/firmware/bcm43xx/LICENCE.broadcom_bcm43xx		base-firmware-usr	firmware
 ./usr/libdata/firmware/bcm43xx/LICENCE.cypress		base-firmware-usr	firmware
 ./usr/libdata/ldscripts				base-c-usr
