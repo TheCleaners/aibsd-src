@@ -847,9 +847,10 @@ out:	if (f != NULL && !IS_ERR(f))
 /*
  * 13. vmalloc memory is page-aligned and recognized (is_vmalloc_addr,
  * also inside it); kmalloc memory is not.  kvmalloc gives kmalloc memory
- * up to a page and vmalloc memory beyond; kvfree frees either; kvrealloc
- * moves between them, keeping the contents.  vmalloc_to_page follows the
- * mapping page by page.
+ * up to a page; beyond, a run of pages if one is free or else vmalloc
+ * memory, and vmalloc memory past the longest run it tries for; kvfree
+ * frees either; kvrealloc moves between them, keeping the contents.
+ * vmalloc_to_page follows the mapping page by page.
  */
 static void
 test_vmalloc(void)
@@ -887,12 +888,20 @@ test_vmalloc(void)
 	CHECK(kv != NULL && !is_vmalloc_addr(kv));
 	memset(kv, 'x', 64);
 	kv = kvrealloc(kv, 5 * PAGE_SIZE, GFP_KERNEL);
-	CHECK(kv != NULL && is_vmalloc_addr(kv));
+	CHECK(kv != NULL);
 	CHECK(kv[0] == 'x' && kv[63] == 'x');
+	kv[5 * PAGE_SIZE - 1] = 'y';
 	kvfree(kv);
 	kv = NULL;
 
+	/* A free run of pages, or vmalloc memory: either is right. */
 	kv = kvmalloc(2 * PAGE_SIZE, GFP_KERNEL);
+	CHECK(kv != NULL);
+	kv[2 * PAGE_SIZE - 1] = 'y';
+	kvfree(kv);
+	kv = NULL;
+	/* Past the longest run it tries for: vmalloc memory. */
+	kv = kvmalloc(4UL * 1024 * 1024 + PAGE_SIZE, GFP_KERNEL);
 	CHECK(kv != NULL && is_vmalloc_addr(kv));
 	kvfree(kv);
 	kv = NULL;
