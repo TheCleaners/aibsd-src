@@ -36,6 +36,11 @@
  *					percent of each free list, leaving
  *					the odd ones free: no free run
  *					longer than one page among them
+ *	kern.contig_test.fragment_movable = P
+ *					the same, but the held pages are
+ *					movable: unwired pages of an
+ *					anonymous memory object, on the
+ *					paging queues, mapped nowhere
  *	kern.contig_test.alloc = N	one contiguous request of N pages
  *					that may not wait (N > 0) or may
  *					(N < 0, for -N pages), then freed
@@ -52,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/kernel.h>
 #include <sys/module.h>
 #include <sys/mutex.h>
+#include <sys/rwlock.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
 #include <sys/time.h>
@@ -63,6 +69,7 @@ static char result[128];
 static kmutex_t run_lock;		/* one operation at a time */
 static struct pglist pinned;
 static size_t npinned;
+static struct uvm_object *holder;	/* owns the movable held pages */
 
 static void
 release(void)
@@ -73,6 +80,10 @@ release(void)
 		TAILQ_REMOVE(&pinned, pg, pageq.queue);
 		uvm_pagefree(pg);
 	}
+	if (holder != NULL) {
+		uao_detach(holder);	/* frees its pages */
+		holder = NULL;
+	}
 	npinned = 0;
 }
 
@@ -81,14 +92,20 @@ release(void)
  * so that every list is fragmented, not only the one ordinary
  * allocations prefer.  Stays clear of the reserves: at 100 percent,
  * all that is left free is the reserves and the odd pages.
+ *
+ * Wired: the held pages belong to nobody and can never move.  Movable:
+ * they belong to an anonymous memory object, dirty and active, as a
+ * process's memory would be, so the page daemon may page them out
+ * where there is swap, and whatever relocates pages may move them.
  */
 static void
-fragment(int percent)
+fragment(int percent, bool movable)
 {
 	struct pglist odd;
 	struct vm_page *pg;
 	uvm_physseg_t psi;
-	size_t want[VM_NFREELIST], i, nodd;
+	size_t want[VM_NFREELIST], i, nodd, total;
+	voff_t off, o;
 	int fl;
 
 	release();
@@ -100,6 +117,46 @@ fragment(int percent)
 		    (uvm_physseg_get_end(psi) - uvm_physseg_get_start(psi)) *
 		    percent / 100;
 	nodd = 0;
+	if (movable) {
+		total = 0;
+		for (fl = 0; fl < VM_NFREELIST; fl++)
+			total += want[fl];
+		holder = uao_create(ptoa((voff_t)total), 0);
+		off = 0;
+		rw_enter(holder->vmobjlock, RW_WRITER);
+		for (fl = VM_NFREELIST - 1; fl >= 0; fl--) {
+			for (i = 0; i < want[fl]; i++) {
+				if (uvm_availmem(false) <= uvmexp.freetarg * 2)
+					break;
+				pg = uvm_pagealloc_strat(holder, off, NULL, 0,
+				    UVM_PGA_STRAT_ONLY, fl);
+				if (pg == NULL)
+					break;
+				off += PAGE_SIZE;
+				pg->flags &= ~PG_FAKE;
+				uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+				uvm_page_unbusy(&pg, 1);
+			}
+		}
+		/* Free the odd ones; the even ones go on the paging queues. */
+		for (o = 0; o < off; o += PAGE_SIZE) {
+			pg = uvm_pagelookup(holder, o);
+			KASSERT(pg != NULL);
+			if ((atop(VM_PAGE_TO_PHYS(pg)) & 1) != 0) {
+				uvm_pagefree(pg);
+				nodd++;
+			} else {
+				uvm_pagelock(pg);
+				uvm_pageactivate(pg);
+				uvm_pageunlock(pg);
+				npinned++;
+			}
+		}
+		rw_exit(holder->vmobjlock);
+		snprintf(result, sizeof(result), "pinned %zu freed %zu",
+		    npinned, nodd);
+		return;
+	}
 	/*
 	 * Highest list first: on most ports the small, low-address lists
 	 * come last, and the reserve floor would otherwise spare them.
@@ -169,7 +226,13 @@ sysctl_op(SYSCTLFN_ARGS)
 		if (n < 1 || n > 100)
 			error = EINVAL;
 		else
-			fragment(n);
+			fragment(n, false);
+		break;
+	case 4:		/* fragment_movable */
+		if (n < 1 || n > 100)
+			error = EINVAL;
+		else
+			fragment(n, true);
 		break;
 	case 2:		/* alloc */
 		if (n == 0)
@@ -202,6 +265,8 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		{ "alloc", "One contiguous request of this many pages "
 		    "(negative: may wait)", 2 },
 		{ "release", "Free the pinned pages", 3 },
+		{ "fragment_movable", "The same, held as movable pages of "
+		    "an anonymous object", 4 },
 	};
 	const struct sysctlnode *rnode;
 	int error;
