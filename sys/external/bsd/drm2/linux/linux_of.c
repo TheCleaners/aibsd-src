@@ -784,7 +784,7 @@ of_count_regs(int phandle)
 	uint64_t addr, size;
 	int n;
 
-	for (n = 0; fdtbus_get_reg64(phandle, n, &addr, &size) == 0; n++)
+	for (n = 0; fdtbus_get_reg64_cpu(phandle, n, &addr, &size) == 0; n++)
 		continue;
 	return n;
 }
@@ -827,7 +827,7 @@ linux_of_platform_device_create(int phandle, struct device *parent,
 	for (i = 0; i < nreg; i++) {
 		uint64_t addr, size;
 
-		(void)fdtbus_get_reg64(phandle, i, &addr, &size);
+		(void)fdtbus_get_reg64_cpu(phandle, i, &addr, &size);
 		res[i].start = addr;
 		res[i].end = addr + size - 1;
 		res[i].flags = IORESOURCE_MEM;

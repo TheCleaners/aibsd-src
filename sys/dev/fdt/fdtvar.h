@@ -83,6 +83,7 @@ int		fdtbus_get_reg(int, u_int, bus_addr_t *, bus_size_t *);
 int		fdtbus_get_reg_byname(int, const char *, bus_addr_t *,
 		    bus_size_t *);
 int		fdtbus_get_reg64(int, u_int, uint64_t *, uint64_t *);
+int		fdtbus_get_reg64_cpu(int, u_int, uint64_t *, uint64_t *);
 int		fdtbus_get_addr_cells(int);
 int		fdtbus_get_size_cells(int);
 int		fdtbus_get_reg_shift(int, int);

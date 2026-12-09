@@ -86,6 +86,7 @@ fdtbus_phandle2offset(int phandle)
 }
 
 static bool fdtbus_decoderegprop = true;
+static uint64_t fdtbus_translate_range(int, uint64_t);
 
 void
 fdtbus_set_decoderegprop(bool decode)
@@ -213,11 +214,23 @@ fdtbus_get_cells(const uint8_t *buf, int cells)
 static uint64_t
 fdtbus_decode_range(int phandle, uint64_t paddr)
 {
-	const int parent = OF_parent(phandle);
-	if (parent == -1)
-		return paddr;
 
 	if (!fdtbus_decoderegprop)
+		return paddr;
+	return fdtbus_translate_range(phandle, paddr);
+}
+
+/*
+ * paddr, an address on the bus below phandle, as an address of the
+ * root: through the ranges of phandle and its ancestors, whether or not
+ * the platform decodes reg properties itself (see
+ * fdtbus_set_decoderegprop).
+ */
+static uint64_t
+fdtbus_translate_range(int phandle, uint64_t paddr)
+{
+	const int parent = OF_parent(phandle);
+	if (parent == -1)
 		return paddr;
 
 	const uint8_t *buf;
@@ -230,7 +243,7 @@ fdtbus_decode_range(int phandle, uint64_t paddr)
 
 	if (len == 0) {
 		/* pass through to parent */
-		return fdtbus_decode_range(parent, paddr);
+		return fdtbus_translate_range(parent, paddr);
 	}
 
 	const int addr_cells = fdtbus_get_addr_cells(phandle);
@@ -253,7 +266,7 @@ fdtbus_decode_range(int phandle, uint64_t paddr)
 #endif
 
 		if (paddr >= cba && paddr < cba + cl)
-			return fdtbus_decode_range(parent, pba) + (paddr - cba);
+			return fdtbus_translate_range(parent, pba) + (paddr - cba);
 
 		len -= (addr_cells + paddr_cells + size_cells) * 4;
 	}
@@ -297,8 +310,9 @@ fdtbus_get_reg(int phandle, u_int index, bus_addr_t *paddr, bus_size_t *psize)
 	return 0;
 }
 
-int
-fdtbus_get_reg64(int phandle, u_int index, uint64_t *paddr, uint64_t *psize)
+static int
+fdtbus_get_reg64_1(int phandle, u_int index, uint64_t *paddr,
+    uint64_t *psize, bool cpu)
 {
 	uint64_t addr, size;
 	const uint8_t *buf;
@@ -327,7 +341,9 @@ fdtbus_get_reg64(int phandle, u_int index, uint64_t *paddr, uint64_t *psize)
 	size = fdtbus_get_cells(buf, size_cells);
 
 	if (paddr) {
-		*paddr = fdtbus_decode_range(OF_parent(phandle), addr);
+		*paddr = cpu ?
+		    fdtbus_translate_range(OF_parent(phandle), addr) :
+		    fdtbus_decode_range(OF_parent(phandle), addr);
 #ifdef FDTBUS_DEBUG
 		const char *name = fdt_get_name(fdtbus_get_data(),
 		    fdtbus_phandle2offset(phandle), NULL);
@@ -339,6 +355,27 @@ fdtbus_get_reg64(int phandle, u_int index, uint64_t *paddr, uint64_t *psize)
 		*psize = size;
 
 	return 0;
+}
+
+int
+fdtbus_get_reg64(int phandle, u_int index, uint64_t *paddr, uint64_t *psize)
+{
+
+	return fdtbus_get_reg64_1(phandle, index, paddr, psize, false);
+}
+
+/*
+ * As fdtbus_get_reg64, but the address always as the CPU sees it,
+ * translated through the ranges of the node's ancestors even where the
+ * platform's bus space tags decode bus addresses themselves (the
+ * Broadcom SoCs).  For code that maps registers without a bus space tag.
+ */
+int
+fdtbus_get_reg64_cpu(int phandle, u_int index, uint64_t *paddr,
+    uint64_t *psize)
+{
+
+	return fdtbus_get_reg64_1(phandle, index, paddr, psize, true);
 }
 
 bool
