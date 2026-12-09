@@ -471,15 +471,31 @@ __sg_page_iter_start(struct sg_page_iter *piter,
 	piter->sg_pgoffset = pgoffset;
 }
 
+static inline int
+sg_page_count(struct scatterlist *sg)
+{
+	return (PAGE_ALIGN(sg->offset + sg->length) >> PAGE_SHIFT);
+}
+
+/*
+ * The pages of a mapped entry, by its DMA address and length.  They are
+ * not those of its CPU extent where the mapping merged neighbours.
+ */
+static inline int
+sg_dma_page_count(struct scatterlist *sg)
+{
+	return (PAGE_ALIGN((sg_dma_address(sg) & (PAGE_SIZE - 1)) +
+	    sg_dma_len(sg)) >> PAGE_SHIFT);
+}
+
 static inline void
 _sg_iter_next(struct sg_page_iter *iter, bool is_dma)
 {
 	struct scatterlist *sg;
-	unsigned int pgcount, sglength;
+	unsigned int pgcount;
 
 	sg = iter->sg;
-	sglength = is_dma ? sg_dma_len(sg) : sg->length;
-	pgcount = (sg->offset + sglength + PAGE_SIZE - 1) >> PAGE_SHIFT;
+	pgcount = is_dma ? sg_dma_page_count(sg) : sg_page_count(sg);
 
 	++iter->sg_pgoffset;
 	while (iter->sg_pgoffset >= pgcount) {
@@ -494,22 +510,13 @@ _sg_iter_next(struct sg_page_iter *iter, bool is_dma)
 			sg = NULL;
 			break;
 		}
-		sglength = is_dma ? sg_dma_len(sg) : sg->length;
-		pgcount = (sg->offset + sglength + PAGE_SIZE - 1) >> PAGE_SHIFT;
+		pgcount = is_dma ? sg_dma_page_count(sg) : sg_page_count(sg);
 	}
 	iter->sg = sg;
 }
 
-static inline int
-sg_page_count(struct scatterlist *sg)
-{
-	return (PAGE_ALIGN(sg->offset + sg->length) >> PAGE_SHIFT);
-}
-#define	sg_dma_page_count(sg) \
-	sg_page_count(sg)
-
 static inline bool
-__sg_page_iter_next(struct sg_page_iter *piter)
+__sg_page_iter_step(struct sg_page_iter *piter, bool is_dma)
 {
 	unsigned int pgcount;
 
@@ -522,7 +529,8 @@ __sg_page_iter_next(struct sg_page_iter *piter)
 	piter->internal.pg_advance = 1;
 
 	while (1) {
-		pgcount = sg_page_count(piter->sg);
+		pgcount = is_dma ? sg_dma_page_count(piter->sg) :
+		    sg_page_count(piter->sg);
 		if (likely(piter->sg_pgoffset < pgcount))
 			break;
 		piter->sg_pgoffset -= pgcount;
@@ -534,8 +542,10 @@ __sg_page_iter_next(struct sg_page_iter *piter)
 	}
 	return (1);
 }
+#define	__sg_page_iter_next(itr) \
+	__sg_page_iter_step(itr, false)
 #define	__sg_page_iter_dma_next(itr) \
-	__sg_page_iter_next(&(itr)->base)
+	__sg_page_iter_step(&(itr)->base, true)
 
 static inline void
 _sg_iter_init(struct scatterlist *sgl, struct sg_page_iter *iter,

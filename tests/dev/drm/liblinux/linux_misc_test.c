@@ -57,6 +57,7 @@
 #include <linux/seq_file.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
+#include <linux/scatterlist.h>
 #include <linux/srcu.h>
 #include <linux/static_init_netbsd.h>
 #include <linux/string.h>
@@ -672,5 +673,97 @@ drm_linux_test_misc_hrtimer(void)
 	kpause("hrtest", false, MAX(2, hz / 10), NULL);
 	CHECK(hrt_state.fired == 4);	/* stopped */
 	hrtimer_cancel(&hrt);
+	return NULL;
+}
+
+/*
+ * A list of five entries (1, 2, 1, 3, 1 pages) whose mapping merged
+ * them into two DMA entries (5 and 3 pages), as bus_dma does with
+ * neighbours: the DMA walks must see exactly the eight mapped pages, at
+ * the DMA addresses, and the walks of the pages exactly the eight
+ * pages, or those of the entries asked for.
+ */
+const char *
+drm_linux_test_misc_sg_iter(void)
+{
+	static const unsigned int pages[5] = { 1, 2, 1, 3, 1 };
+	static const dma_addr_t dma_at[8] = {
+		0x100000, 0x101000, 0x102000, 0x103000, 0x104000,
+		0x400000, 0x401000, 0x402000,
+	};
+	struct scatterlist sgl[5], *sg;
+	struct sg_table sgt = { .sgl = sgl, .nents = 2, .orig_nents = 5 };
+	struct sg_dma_page_iter dma_iter;
+	struct sg_page_iter iter;
+	unsigned int i, n;
+
+	CTASSERT(PAGE_SIZE == 0x1000);
+	sg_init_table(sgl, 5);
+	for_each_sg(sgl, sg, 5, i) {
+		sg->offset = 0;
+		sg->length = pages[i] * PAGE_SIZE;
+		sg_dma_address(sg) = 0;
+		sg_dma_len(sg) = 0;
+	}
+	sg_dma_address(&sgl[0]) = dma_at[0];
+	sg_dma_len(&sgl[0]) = 5 * PAGE_SIZE;
+	sg_dma_address(&sgl[1]) = dma_at[5];
+	sg_dma_len(&sgl[1]) = 3 * PAGE_SIZE;
+
+	CHECK(sg_page_count(&sgl[1]) == 2);
+	CHECK(sg_dma_page_count(&sgl[1]) == 3);
+	CHECK(sg_dma_page_count(&sgl[2]) == 0);
+
+	/* The DMA pages of the table, with the loop macro.  */
+	n = 0;
+	for_each_sgtable_dma_page(&sgt, &dma_iter, 0) {
+		CHECK(n < 8);
+		CHECK(sg_page_iter_dma_address(&dma_iter) == dma_at[n]);
+		n++;
+	}
+	CHECK(n == 8);
+
+	/* The same with the step function drivers call themselves.  */
+	n = 0;
+	__sg_page_iter_start(&dma_iter.base, sgl, sgt.nents, 0);
+	while (__sg_page_iter_dma_next(&dma_iter)) {
+		CHECK(n < 8);
+		CHECK(sg_page_iter_dma_address(&dma_iter) == dma_at[n]);
+		n++;
+	}
+	CHECK(n == 8);
+
+	/* The pages of the table: all five entries, by their own sizes.  */
+	n = 0;
+	for_each_sgtable_page(&sgt, &iter, 0)
+		n++;
+	CHECK(n == 8);
+	n = 0;
+	__sg_page_iter_start(&iter, sgl, sgt.orig_nents, 0);
+	while (__sg_page_iter_next(&iter))
+		n++;
+	CHECK(n == 8);
+
+	/* A walk of the first two entries stops though the list goes on.  */
+	n = 0;
+	for_each_sg_page(sgl, &iter, 2, 0) {
+		CHECK(iter.sg == &sgl[0] || iter.sg == &sgl[1]);
+		n++;
+	}
+	CHECK(n == 3);
+
+	/* Starting at a page offset, across the first DMA entry's end.  */
+	n = 0;
+	for_each_sgtable_dma_page(&sgt, &dma_iter, 4) {
+		CHECK(n < 4);
+		CHECK(sg_page_iter_dma_address(&dma_iter) == dma_at[4 + n]);
+		n++;
+	}
+	CHECK(n == 4);
+
+	/* A mapped entry that does not start on a page boundary.  */
+	sg_dma_address(&sgl[1]) = 0x400800;
+	sg_dma_len(&sgl[1]) = PAGE_SIZE;
+	CHECK(sg_dma_page_count(&sgl[1]) == 2);
 	return NULL;
 }
