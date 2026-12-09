@@ -214,12 +214,15 @@ uvm_pglistalloc_c_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
 			/*
 			 * We've wrapped around the end of this segment
 			 * so restart at the beginning but now our limit
-			 * is were we started.
+			 * is were we started.  Candidates that start
+			 * below that point and end beyond it have not
+			 * been tried either: the limit is on where they
+			 * start, not on where they end.
 			 */
 			second_pass = true;
 			candidate = roundup2(ulmax(low, uvm_physseg_get_avail_start(psi)), alignment);
 			limit = ulmin(limit, uvm_physseg_get_avail_start(psi) +
-			    uvm_physseg_get_start_hint(psi));
+			    uvm_physseg_get_start_hint(psi) + num - 1);
 			skip = 0;
 			continue;
 		}
@@ -320,7 +323,7 @@ uvm_pglistalloc_c_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
 		 * The number of pages we can skip checking
 		 * (might be 0 if cnt > num).
 		 */
-		skip = uimax(num - cnt, 0);
+		skip = MAX(num - cnt, 0);	/* signed: cnt may exceed num */
 		candidate += cnt;
 	}
 
@@ -524,8 +527,25 @@ uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
 
 	/* Are there even any free pages? */
 	if (uvm_availmem(false) <=
-	    (uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel))
+	    (uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel)) {
+		/*
+		 * No: nothing to search.  A range that no segment covers
+		 * is an error all the same, and not one to wait out.
+		 */
+		for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
+		     psi = uvm_physseg_get_next(psi)) {
+			if (atop(high) > uvm_physseg_get_avail_start(psi) &&
+			    atop(low) < uvm_physseg_get_avail_end(psi)) {
+				valid = true;
+				break;
+			}
+		}
+		if (!valid) {
+			uvm_pgfl_unlock();
+			return EINVAL;
+		}
 		goto out;
+	}
 
 	for (fl = 0; fl < VM_NFREELIST; fl++) {
 #if (VM_PHYSSEG_STRAT == VM_PSTRAT_BIGFIRST)
