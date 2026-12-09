@@ -156,6 +156,7 @@ pregulator*	at fdt? pass 4
 gpiokeys*	at fdt?
 wskbd*		at gpiokeys? console ? mux 1
 gpioleds*	at fdt?
+gpiopoweroff*	at fdt?			# Power off through a GPIO line
 
 # System Controller
 syscon* 	at fdt? pass 1		# Generic System Controller

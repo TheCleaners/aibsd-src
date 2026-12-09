@@ -115,6 +115,10 @@ device	gpioleds: fdt_gpio, leds
 attach	gpioleds at fdt
 file	dev/fdt/gpioleds.c			gpioleds
 
+device	gpiopoweroff: fdt_gpio
+attach	gpiopoweroff at fdt
+file	dev/fdt/gpiopoweroff.c			gpiopoweroff
+
 file	dev/fdt/fdt_port.c			fdt_port
 
 device	connector: fdt_port
