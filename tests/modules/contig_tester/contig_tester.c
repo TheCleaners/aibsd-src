@@ -57,6 +57,15 @@
  *	kern.contig_test.straddle = N	ask for a free run of N pages that
  *					lies across the point where the
  *					search of its segment starts
+ *	kern.contig_test.fill_movable = N
+ *					take N percent of the free pages
+ *					and hold them all as movable pages,
+ *					with no gaps
+ *	kern.contig_test.squeeze = N	starve, then a request of N pages
+ *					that may wait, while a thread takes
+ *					the first pages the page daemon frees
+ *	kern.contig_test.starve = 1	take every free page a process may
+ *					have, until release
  *	kern.contig_test.drain = 1	have every pool give back its idle
  *					pages, as the page daemon does when
  *					memory is short
@@ -71,6 +80,8 @@
 __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
+#include <sys/atomic.h>
+#include <sys/kthread.h>
 #include <sys/pool.h>
 #include <sys/types.h>
 #include <sys/kernel.h>
@@ -92,6 +103,7 @@ static size_t npinned;
 static struct uvm_object *holder;	/* owns the movable held pages */
 static vaddr_t holder_va;		/* where it is mapped, or 0 */
 static vsize_t holder_size;		/* of the mapping */
+static bool holder_fill;		/* no page was freed to make gaps */
 static voff_t holder_used;		/* offsets below this have had pages */
 static struct pglist kept;		/* runs kept by hold */
 
@@ -144,8 +156,8 @@ holder_walk(bool write, size_t *np)
 		for (; o < holder_used && n < __arraycount(batch);
 		     o += PAGE_SIZE) {
 			pg = uvm_pagelookup(holder, o);
-			/* To fill: those that will stay, the even ones. */
-			if (pg != NULL && (!write ||
+			/* To fill: those that will stay. */
+			if (pg != NULL && (!write || holder_fill ||
 			    (atop(VM_PAGE_TO_PHYS(pg)) & 1) == 0))
 				batch[n++] = o;
 		}
@@ -176,7 +188,7 @@ holder_walk(bool write, size_t *np)
  * where there is swap, and whatever relocates pages may move them.
  */
 static void
-fragment(int percent, bool movable)
+fragment(int percent, bool movable, bool fill)
 {
 	struct pglist odd;
 	struct vm_page *pg;
@@ -199,6 +211,7 @@ fragment(int percent, bool movable)
 		for (fl = 0; fl < VM_NFREELIST; fl++)
 			total += want[fl];
 		holder = uao_create(ptoa((voff_t)total), 0);
+		holder_fill = fill;
 
 		/*
 		 * Map the holder in the kernel before it has pages, and
@@ -253,7 +266,7 @@ fragment(int percent, bool movable)
 		for (o = 0; o < off; o += PAGE_SIZE) {
 			pg = uvm_pagelookup(holder, o);
 			KASSERT(pg != NULL);
-			if ((atop(VM_PAGE_TO_PHYS(pg)) & 1) != 0) {
+			if (!fill && (atop(VM_PAGE_TO_PHYS(pg)) & 1) != 0) {
 				uvm_pagefree(pg);
 				nodd++;
 			} else {
@@ -376,6 +389,73 @@ out:
 		    error);
 	else
 		snprintf(result, sizeof(result), "ok");
+}
+
+/*
+ * Take free pages until a process gets no more: a request that has to
+ * move pages then finds none to move them to, until the page daemon
+ * has freed some.
+ */
+static void
+starve(void)
+{
+	struct vm_page *pg;
+	size_t n = 0;
+
+	while ((pg = uvm_pagealloc(NULL, 0, NULL, 0)) != NULL) {
+		TAILQ_INSERT_TAIL(&pinned, pg, pageq.queue);
+		n++;
+	}
+	snprintf(result, sizeof(result), "starved %zu", n);
+}
+
+/*
+ * A request made with no page free, and a thread that takes what the
+ * page daemon frees first, up to a few times the request: the request
+ * finds no page to move pages to and has to wait for more.
+ */
+static struct pglist eaten;
+static size_t eater_max;
+static bool eater_stop;
+
+static void
+eater(void *arg)
+{
+	struct vm_page *pg;
+	size_t n = 0;
+
+	while (!atomic_load_relaxed(&eater_stop) && n < eater_max) {
+		pg = uvm_pagealloc(NULL, 0, NULL, 0);
+		if (pg == NULL) {
+			kpause("contigeat", false, 1, NULL);
+			continue;
+		}
+		TAILQ_INSERT_TAIL(&eaten, pg, pageq.queue);
+		n++;
+	}
+	kthread_exit(0);
+}
+
+static void
+squeeze(int n)
+{
+	struct lwp *l;
+	int error;
+
+	starve();
+	TAILQ_INIT(&eaten);
+	eater_max = 4 * (size_t)n;
+	atomic_store_relaxed(&eater_stop, false);
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, eater, NULL, &l, "contigeat");
+	if (error) {
+		snprintf(result, sizeof(result), "kthread_create: %d", error);
+		return;
+	}
+	alloc(-n, false);
+	atomic_store_relaxed(&eater_stop, true);
+	(void)kthread_join(l);
+	TAILQ_CONCAT(&pinned, &eaten, pageq.queue);
 }
 
 /*
@@ -558,7 +638,7 @@ sysctl_op(SYSCTLFN_ARGS)
 		if (n < 1 || n > 100)
 			error = EINVAL;
 		else
-			fragment(n, false);
+			fragment(n, false, false);
 		break;
 	case 5:		/* verify */
 		verify();
@@ -581,6 +661,21 @@ sysctl_op(SYSCTLFN_ARGS)
 		else
 			straddle(n);
 		break;
+	case 12:	/* fill_movable */
+		if (n < 1 || n > 100)
+			error = EINVAL;
+		else
+			fragment(n, true, true);
+		break;
+	case 13:	/* squeeze */
+		if (n < 1)
+			error = EINVAL;
+		else
+			squeeze(n);
+		break;
+	case 11:	/* starve */
+		starve();
+		break;
 	case 10:	/* drain */
 		drain();
 		break;
@@ -594,7 +689,7 @@ sysctl_op(SYSCTLFN_ARGS)
 		if (n < 1 || n > 100)
 			error = EINVAL;
 		else
-			fragment(n, true);
+			fragment(n, true, false);
 		break;
 	case 2:		/* alloc */
 		if (n == 0)
@@ -638,6 +733,11 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		{ "straddle", "Ask for a free run of this many pages that "
 		    "lies across the search's starting point", 9 },
 		{ "drain", "Have every pool give back its idle pages", 10 },
+		{ "starve", "Take every free page a process may have", 11 },
+		{ "squeeze", "Starve, then a request of this many pages "
+		    "that may wait, with a thread taking what is freed", 13 },
+		{ "fill_movable", "Hold this percentage of the free pages "
+		    "as movable pages, with no gaps", 12 },
 		{ "census", "What stands in the way of each run of this "
 		    "many pages", 8 },
 	};

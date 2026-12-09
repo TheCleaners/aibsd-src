@@ -185,13 +185,10 @@ contig_requests(void)
 static void
 release(void)
 {
-	bool on = true;
 	int one = 1;
 
 	(void)sysctlbyname("kern.contig_test.release", NULL, NULL, &one,
 	    sizeof(one));
-	(void)sysctlbyname("vm.contig.aggressive", NULL, NULL, &on,
-	    sizeof(on));
 }
 
 /*
@@ -199,8 +196,8 @@ release(void)
  * move in each is relocated, the system's own pages included.  Short
  * runs, because whatever owns many pages has kernel memory of its own
  * among them, which cannot move; most runs of 16 pages have none.  Runs
- * with a page that cannot move must fail at once, not take all memory
- * first.  Returns how far the named counter moved.
+ * with a page that cannot move fail at once.  Returns how far the named
+ * counter moved.
  */
 static uint64_t
 sweep(const char *counter)
@@ -208,10 +205,7 @@ sweep(const char *counter)
 	char result[128];
 	const uint64_t before = contig_count(counter);
 	uint64_t moved;
-	bool off = false;
 
-	ATF_REQUIRE_EQ(sysctlbyname("vm.contig.aggressive", NULL, NULL, &off,
-		sizeof(off)), 0);
 	op("sweep", 16, result, sizeof(result));
 	moved = contig_count(counter) - before;
 	printf("%s; %s: %" PRIu64 "\n", result, counter, moved);
@@ -397,6 +391,125 @@ ATF_TC_CLEANUP(relocate, tc)
 	release();
 }
 
+ATF_TC_WITH_CLEANUP(relocate_wait);
+ATF_TC_HEAD(relocate_wait, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "With no free page to move pages to, "
+	    "a request that may wait is served once the page daemon has "
+	    "freed some, or fails; no page loses its contents");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate_wait, tc)
+{
+	static const char path[] = "/var/tmp/t_contig.file";
+	const size_t pgsz = sysconf(_SC_PAGESIZE);
+	const size_t step = pgsz / sizeof(uint64_t);
+	const uint64_t waits = contig_count("waits for memory to relocate to");
+	struct uvmexp_sysctl u;
+	size_t len = sizeof(u), npages, n;
+	volatile uint64_t *mem;
+	char result[128];
+	bool on;
+	int fd;
+
+	load();
+	len = sizeof(on);
+	if (sysctlbyname("vm.contig.relocate", &on, &len, NULL, 0) != 0 || !on)
+		atf_tc_skip("pages are not relocated here");
+
+	/*
+	 * Something for the page daemon to free: a file's clean pages,
+	 * several times what it frees at a go, so that the system has
+	 * memory to come by while we hold the rest.
+	 */
+	len = sizeof(u);
+	ATF_REQUIRE_EQ(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0), 0);
+	npages = MAX(16384, 4 * (size_t)u.freetarg);
+	ATF_REQUIRE_MSG((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600))
+	    != -1, "%s: %s", path, strerror(errno));
+	ATF_REQUIRE_EQ(ftruncate(fd, npages * pgsz), 0);
+	mem = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE(mem != MAP_FAILED);
+	for (n = 0; n < npages; n++)
+		mem[n * step] = pattern(n, 2);
+	ATF_REQUIRE_EQ(msync(__UNVOLATILE(mem), npages * pgsz, MS_SYNC), 0);
+	ATF_REQUIRE_EQ(munmap(__UNVOLATILE(mem), npages * pgsz), 0);
+
+	/*
+	 * Movable pages, then every free page taken, and the first ones
+	 * the page daemon frees too: a run can only be made of the
+	 * movable pages, and there is nowhere to move them until the page
+	 * daemon has freed more of the file's.
+	 *
+	 * Whether the request is then served depends on the machine:
+	 * where the movable pages lie (pages taken in between them rule
+	 * out the runs they are in), and how the page daemon gets on.  It
+	 * may fail for want of memory; what it must not do is hang, or
+	 * cost a page its contents.
+	 */
+	op("fill_movable", 10, result, sizeof(result));
+	printf("fill_movable 10%%: %s\n", result);
+	if (strstr(result, "not mapped") != NULL)
+		atf_tc_skip("%s", result);
+	op("squeeze", 256, result, sizeof(result));
+	printf("256 pages, may wait: %s\n", result);
+	printf("waits: %" PRIu64 "\n",
+	    contig_count("waits for memory to relocate to") - waits);
+	ATF_CHECK_MSG(strncmp(result, "ok ", 3) == 0 ||
+	    strncmp(result, "12 ", 3) == 0, "%s", result);
+	op("verify", 1, result, sizeof(result));
+	printf("%s\n", result);
+	ATF_CHECK_MSG(strstr(result, " bad 0") != NULL, "after: %s", result);
+	release();
+	(void)close(fd);
+	(void)unlink(path);
+}
+ATF_TC_CLEANUP(relocate_wait, tc)
+{
+
+	release();
+	(void)unlink("/var/tmp/t_contig.file");
+}
+
+ATF_TC_WITH_CLEANUP(unmovable);
+ATF_TC_HEAD(unmovable, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "With memory fragmented by pages that "
+	    "cannot move, a request that may wait fails without taking the "
+	    "system's free memory first");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(unmovable, tc)
+{
+	char result[128];
+	uint64_t runs;
+	bool on;
+	size_t len = sizeof(on);
+
+	load();
+	if (sysctlbyname("vm.contig.relocate", &on, &len, NULL, 0) != 0 || !on)
+		atf_tc_skip("pages are not relocated here");
+	op("fragment", 100, result, sizeof(result));
+	printf("fragment 100%%: %s\n", result);
+	runs = contig_count("aggressive loop runs");
+	/* More than what the fragmenter leaves free in one piece, mostly. */
+	op("alloc", -4096, result, sizeof(result));
+	printf("4096 pages, may wait: %s\n", result);
+	ATF_CHECK_MSG(strncmp(result, "ok ", 3) == 0 ||
+	    strncmp(result, "12 ", 3) == 0, "%s", result);
+	ATF_CHECK_EQ_MSG(contig_count("aggressive loop runs"), runs,
+	    "the aggressive loop ran");
+	release();
+}
+ATF_TC_CLEANUP(unmovable, tc)
+{
+
+	release();
+}
+
 ATF_TC_WITH_CLEANUP(relocate_anon);
 ATF_TC_HEAD(relocate_anon, tc)
 {
@@ -554,6 +667,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fragmented);
 	ATF_TP_ADD_TC(tp, straddle);
 	ATF_TP_ADD_TC(tp, relocate);
+	ATF_TP_ADD_TC(tp, relocate_wait);
+	ATF_TP_ADD_TC(tp, unmovable);
 	ATF_TP_ADD_TC(tp, relocate_anon);
 	ATF_TP_ADD_TC(tp, relocate_file);
 	return atf_no_error();
