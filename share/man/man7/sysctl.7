@@ -2754,6 +2754,9 @@ the last walk older than
 .Li vm.fragmentation.interval ,
 pacing itself to
 .Li vm.fragmentation.budget .
+Such a read returns the older figures at once, unless the reader has
+privilege: it then waits for an unpaced walk, and never gets figures
+older than the interval.
 .Bl -tag -width "interval"
 .It Li stats
 An array of
@@ -2768,8 +2771,8 @@ The age, in milliseconds, at which a read starts a new walk
 .It Li budget
 The percent of one CPU a walk may use
 .Pq 1 to 100, default 1 ;
-the walk sleeps after each chunk of pages in proportion to the time
-the chunk took.
+the walk sleeps after each chunk of pages in proportion to the CPU
+time the chunk took.
 .It Li refresh
 Writing 1, which needs privilege, starts an unpaced walk and returns
 when it is done.
