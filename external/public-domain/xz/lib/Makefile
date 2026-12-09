@@ -1,4 +1,4 @@
-# $NetBSD: Makefile,v 1.13 2026/04/08 21:00:52 christos Exp $
+# $NetBSD: Makefile,v 1.14 2026/12/06 20:38:15 jakllsch Exp $
 
 .include <bsd.init.mk>
 
@@ -33,9 +33,9 @@ CPPFLAGS+=	-DTUKLIB_SYMBOL_PREFIX=lzma_
 CPPFLAGS+=	-DNETBSD_NATIVE_SHA256
 
 .PATH:	${XZSRCDIR}/src/common
-SRCS+=	tuklib_physmem.c tuklib_cpucores.c tuklib_cgroup.c tuklib_mbstr_nonprint.c
-SRCS+=	tuklib_mbstr_width.c tuklib_mbstr_wrap.c lzip_decoder.c
-SRCS+=	file_info.c filter_decoder.c string_conversion.c
+SRCS+=	tuklib_physmem.c tuklib_cgroup.c tuklib_cpucores.c
+SRCS+=	tuklib_mbstr_nonprint.c tuklib_mbstr_width.c tuklib_mbstr_wrap.c
+SRCS+=	lzip_decoder.c file_info.c filter_decoder.c string_conversion.c
 
 .PATH:	${XZSRCDIR}/src/liblzma/check
 SRCS+=	check.c 
@@ -59,7 +59,9 @@ SRCS+=	common.c block_util.c easy_preset.c filter_common.c \
 	index_decoder.c index_hash.c stream_buffer_decoder.c \
 	stream_decoder.c stream_flags_decoder.c vli_decoder.c
 
+.if !defined(HOSTLIB)
 SRCS+=	 stream_encoder_mt.c stream_decoder_mt.c
+.endif
 
 .PATH:	${XZSRCDIR}/src/liblzma/delta
 SRCS+=	delta_common.c delta_encoder.c delta_decoder.c

@@ -1,4 +1,4 @@
-/* $NetBSD: bwfm.c,v 1.41 2026/12/06 19:36:43 jmcneill Exp $ */
+/* $NetBSD: bwfm.c,v 1.44 2026/12/08 00:50:15 jmcneill Exp $ */
 /* $OpenBSD: bwfm.c,v 1.5 2017/10/16 22:27:16 patrick Exp $ */
 /*
  * Copyright (c) 2010-2016 Broadcom Corporation
@@ -29,6 +29,7 @@
 #include <sys/socket.h>
 #include <sys/systm.h>
 #include <sys/workqueue.h>
+#include <sys/cpu.h>
 
 #include <net/bpf.h>
 #include <net/if.h>
@@ -553,7 +554,7 @@ bwfm_start(struct ifnet *ifp)
 
 	/* TODO: return if no link? */
 
-	if (sc->sc_setpm) {
+	if (sc->sc_setpm && !cpu_softintr_p()) {
 		sc->sc_setpm = false;
 		if (bwfm_fwvar_cmd_set_int(sc, BWFM_C_SET_PM, sc->sc_pm))
 			printf("%s: could not set power\n", DEVNAME(sc));
@@ -2249,8 +2250,12 @@ bwfm_rx_event_cb(struct bwfm_softc *sc, struct mbuf *m)
 		if (ntohl(e->msg.status) != BWFM_E_STATUS_PARTIAL) {
 			/* Scan complete */
 			s = splnet();
-			if (ic->ic_opmode != IEEE80211_M_MONITOR)
+			if (ic->ic_opmode != IEEE80211_M_MONITOR) {
 				ieee80211_end_scan(ic);
+				if (sc->sc_link_up) {
+					ic->ic_state = IEEE80211_S_RUN;
+				}
+			}
 			splx(s);
 			break;
 		}
@@ -2286,8 +2291,10 @@ bwfm_rx_event_cb(struct bwfm_softc *sc, struct mbuf *m)
 
 	case BWFM_E_SET_SSID:
 		if (ntohl(e->msg.status) == BWFM_E_STATUS_SUCCESS) {
+			sc->sc_link_up = true;
 			ieee80211_new_state(ic, IEEE80211_S_RUN, -1);
 		} else {
+			sc->sc_link_up = false;
 			ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
 		}
 		break;
@@ -2296,6 +2303,7 @@ bwfm_rx_event_cb(struct bwfm_softc *sc, struct mbuf *m)
 		if (ntohl(e->msg.status) == BWFM_E_STATUS_SUCCESS) {
 			ieee80211_new_state(ic, IEEE80211_S_ASSOC, -1);
 		} else {
+			sc->sc_link_up = false;
 			ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
 		}
 		break;
@@ -2306,6 +2314,7 @@ bwfm_rx_event_cb(struct bwfm_softc *sc, struct mbuf *m)
 			break;
 
 		/* Link status has changed */
+		sc->sc_link_up = false;
 		ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
 		break;
 
