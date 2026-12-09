@@ -96,6 +96,7 @@ CONTIG_EVCNT_DEFINE(aggressive, "aggressive loop succeeded");
 CONTIG_EVCNT_DEFINE(aggrpages, "aggressive loop pages taken");
 CONTIG_EVCNT_DEFINE(waits, "waits for memory to relocate to");
 CONTIG_EVCNT_DEFINE(retries, "searches repeated: pages in use");
+CONTIG_EVCNT_DEFINE(others, "searches repeated: another request's pages");
 CONTIG_EVCNT_DEFINE(pooldrains, "searches repeated: pools drained");
 CONTIG_EVCNT_DEFINE(failed, "failed");
 CONTIG_EVCNT_DEFINE(failednowait, "failed, could not wait");
@@ -120,6 +121,18 @@ CONTIG_EVCNT_DEFINE(latlong, "latency 1 s or more");
  * relocation ones (contig lock).
  */
 static kmutex_t uvm_contig_stat_lock;
+
+/*
+ * Requests that relocate pages search one at a time, in the order they
+ * came to it: a request that searches again goes behind those that are
+ * waiting.  The lock alone would not do: it is handed to nobody, and a
+ * request that lets go of it and takes it again without having slept
+ * could keep another from it for as long as it went on.
+ */
+static kmutex_t uvm_contig_turn_lock;
+static kcondvar_t uvm_contig_turn_cv;
+static uint64_t uvm_contig_turn_next;	/* the next to come gets this */
+static uint64_t uvm_contig_turn_now;	/* this one searches */
 static kmutex_t uvm_frag_lock;		/* vm.fragmentation, below */
 static kcondvar_t uvm_frag_cv;		/* its work and results */
 static void uvm_contig_account(int, int, uint64_t, bool);
@@ -142,6 +155,8 @@ SDT_PROBE_DEFINE4(sdt, uvm, contig, request,
     "u_long"/*boundary in pages*/, "int"/*waitok*/);
 SDT_PROBE_DEFINE3(sdt, uvm, contig, done,
     "int"/*error*/, "int"/*path*/, "u_long"/*microseconds*/);
+
+static bool uvm_contig_page_spare_p(const struct vm_page *);
 
 /*
  * uvm_pglistalloc: allocate a list of pages
@@ -286,7 +301,8 @@ uvm_pglistalloc_contig_aggressive(int num, paddr_t low, paddr_t high,
 
 			for (i = 0; i < acnt; i++) {
 				pg = PHYS_TO_VM_PAGE(spa - alignment + ptoa(i));
-				if ((pg->flags & PG_PGLCA) == 0) {
+				if ((pg->flags & PG_PGLCA) == 0 ||
+				    uvm_contig_page_spare_p(pg)) {
 					break;
 				}
 			}
@@ -306,7 +322,8 @@ uvm_pglistalloc_contig_aggressive(int num, paddr_t low, paddr_t high,
 		}
 		for (; run < num; run++) {
 			pg = PHYS_TO_VM_PAGE(spa + ptoa(run));
-			if ((pg->flags & PG_PGLCA) == 0) {
+			if ((pg->flags & PG_PGLCA) == 0 ||
+			    uvm_contig_page_spare_p(pg)) {
 				break;
 			}
 		}
@@ -361,15 +378,154 @@ uvm_pglistalloc_contig_aggressive(int num, paddr_t low, paddr_t high,
 struct uvm_contig_why {
 	bool	nomem;		/* no page to move a page to */
 	u_int	transient;	/* candidates lost to a page in use just then */
+	u_int	other;		/* ... to a page of another request */
+	bool	yield;		/* ... of one that this request gives way to */
+	struct uvm_page_spare *spare;	/* pages the request has set aside */
+	bool	keep;		/* it has been short of memory */
 };
+
+/*
+ * A request that waits for memory to move a run's pages to sets aside
+ * the free pages it can get meanwhile: what it has, nobody takes from
+ * under it, however many others want memory too.  Such a page is
+ * marked PG_PGLCA and, having no owner to be at an offset in, carries
+ * in its offset whose it is: several requests may be gathering pages
+ * at once, and each takes only its own for free.
+ */
+#ifdef _LP64
+#define	UVM_CONTIG_TAG(v)		((voff_t)(v))
+#define	uvm_contig_page_tag(pg)		atomic_load_relaxed(&(pg)->offset)
+#else
+/*
+ * An offset is two words here and cannot be read at once: both halves
+ * carry the tag, so that a read torn between two values is neither
+ * this request's tag nor none.
+ */
+#define	UVM_CONTIG_TAG(v)						\
+	((voff_t)(((uint64_t)(v) << 32) | (v)))
+#define	uvm_contig_page_tag(pg)						\
+	(*(const volatile voff_t *)&(pg)->offset)
+#endif
+
+/*
+ * The pages a request has gathered for the run it is making are marked
+ * PG_PGLCA as well, and tagged as that request's too, apart from those
+ * it has set aside: while it moves the run's other pages, another
+ * request may set aside a page that was freed inside the run, and that
+ * one is not part of it.
+ */
+#define	UVM_CONTIG_SPARE_TAG(sp)	UVM_CONTIG_TAG((uintptr_t)(sp))
+#define	UVM_CONTIG_HELD_TAG(sp)		UVM_CONTIG_TAG((uintptr_t)(sp) | 1)
+/* ... and of those, the ones that came off the free lists for it. */
+#define	UVM_CONTIG_FRESH_TAG(sp)	UVM_CONTIG_TAG((uintptr_t)(sp) | 3)
+__CTASSERT(__alignof(struct uvm_page_spare) >= 4);
+
+/*
+ * Whether a page is one that some request has set aside or gathered
+ * for a run, as far as can be told without a lock.  (The aggressive loop marks the pages it
+ * holds PG_PGLCA too; those are fresh from uvm_pagealloc(), at offset
+ * zero.)
+ */
+static bool
+uvm_contig_page_spare_p(const struct vm_page *pg)
+{
+	/* The mark is published after the tag (uvm_contig_spare_add). */
+	const uint32_t flags = atomic_load_acquire(&pg->flags);
+
+	return (flags & (PG_PGLCA | PG_STAT | PG_FREE)) == PG_PGLCA &&
+	    uvm_contig_page_tag(pg) != 0;
+}
+
+static void
+uvm_contig_spare_add(struct uvm_page_spare *spare, struct vm_page *pg,
+    bool owned)
+{
+
+	/*
+	 * The tag before the mark: whoever sees the mark without a lock
+	 * goes by the tag for whose the page is.
+	 */
+	pg->offset = UVM_CONTIG_SPARE_TAG(spare);
+	atomic_store_release(&pg->flags,
+	    PG_BUSY | PG_CLEAN | PG_FAKE | PG_PGLCA);
+	/* As a page from uvm_pagealloc() is: relocation hands it on so. */
+	if (!owned) {
+		UVM_PAGE_OWN(pg, "pglspare");
+	}
+	TAILQ_INSERT_TAIL(&spare->list, pg, pageq.queue);
+	spare->n++;
+}
+
+/*
+ * Free what is set aside beyond max pages.  A request has at most as
+ * many pages as the run it asked for, set aside and gathered for a run
+ * together: as a run fills, the loose pages give way to it.
+ */
+static void
+uvm_contig_spare_trim(struct uvm_page_spare *spare, int max)
+{
+	struct vm_page *pg;
+
+	while (spare->n > max) {
+		pg = TAILQ_FIRST(&spare->list);
+		TAILQ_REMOVE(&spare->list, pg, pageq.queue);
+		spare->n--;
+		pg->flags &= ~PG_PGLCA;
+		uvm_pagefree(pg);
+	}
+}
+
+/* Unlocked, for a hint, or with the page's state held still. */
+static bool
+uvm_contig_spare_mine(const struct uvm_page_spare *spare,
+    const struct vm_page *pg, uint32_t flags)
+{
+
+	return spare->n > 0 && (flags & (PG_PGLCA | PG_STAT)) == PG_PGLCA &&
+	    uvm_contig_page_tag(pg) == UVM_CONTIG_SPARE_TAG(spare);
+}
+
+/*
+ * A page of another request is in the way of a run.  That request is
+ * served or gives up, and this one waits for it -- but two requests
+ * that each have pages of the run the other is after would wait for
+ * each other.  So the tags order them: the request with the higher tag
+ * gives way, and keeps nothing until it has not met the other again.
+ */
+static void
+uvm_contig_other(struct uvm_contig_why *why, const struct vm_page *pg)
+{
+	const voff_t tag = uvm_contig_page_tag(pg);
+
+	why->other++;
+	if (tag != 0 && tag < UVM_CONTIG_SPARE_TAG(why->spare))
+		why->yield = true;
+}
+
+/* Whether the request has gathered the page for the run it is making. */
+static bool
+uvm_contig_held_mine(const struct uvm_page_spare *spare,
+    const struct vm_page *pg)
+{
+
+	const voff_t tag = uvm_contig_page_tag(pg);
+
+	return (atomic_load_relaxed(&pg->flags) & (PG_PGLCA | PG_STAT)) ==
+	    PG_PGLCA && (tag == UVM_CONTIG_HELD_TAG(spare) ||
+	    tag == UVM_CONTIG_FRESH_TAG(spare));
+}
 
 /* Unlocked: a hint that saves trying runs that cannot work. */
 static bool
-uvm_contig_page_hint(struct vm_page *pg, bool relocate)
+uvm_contig_page_hint(struct vm_page *pg, bool relocate,
+    const struct uvm_page_spare *spare)
 {
 	const uint32_t flags = atomic_load_relaxed(&pg->flags);
 
 	if ((flags & PG_FREE) != 0)
+		return true;
+	/* One the request set aside is its own to take. */
+	if (relocate && uvm_contig_spare_mine(spare, pg, flags))
 		return true;
 	if (!relocate || (flags & PG_STAT) == 0 ||
 	    (flags & (PG_BUSY | PG_RELEASED | PG_PAGEOUT | PG_PGLCA)) != 0)
@@ -415,15 +571,20 @@ static int
 uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
     struct uvm_contig_why *why)
 {
-	struct pglist held;
-	struct vm_page *pg;
+	struct pglist held, back;
+	struct vm_page *pg, *npg;
 	struct evcnt *ev;
 	uint32_t kind;
-	int i, r, try, nfree = 0;
+	struct uvm_page_spare *const spare = why->spare;
+	int i, r, try, owed, nfree = 0, nheld;
+	bool foreign = false, fresh, other = false;
 
 	/*
 	 * The free pages first: the pages the others move to are then
-	 * allocated outside the run.
+	 * allocated outside the run.  A page that this request has set
+	 * aside is as good as free; another request's is in use for now.
+	 * (Runs are taken one request at a time, so no page here is
+	 * marked for a run.)
 	 */
 	TAILQ_INIT(&held);
 	uvm_pgfl_lock();
@@ -431,20 +592,48 @@ uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
 		pg = uvm_physseg_get_pg(psi, base + i);
 		if ((pg->flags & PG_FREE) != 0) {
 			uvm_pglist_add(pg, &held);
+			pg->offset = UVM_CONTIG_FRESH_TAG(spare);
 			pg->flags |= PG_PGLCA;
 			nfree++;
+		} else if ((pg->flags & PG_PGLCA) == 0) {
+			continue;
+		} else if (uvm_contig_spare_mine(spare, pg, pg->flags)) {
+			TAILQ_REMOVE(&spare->list, pg, pageq.queue);
+			spare->n--;
+			pg->flags = PG_CLEAN | PG_PGLCA;
+			pg->offset = UVM_CONTIG_HELD_TAG(spare);
+			UVM_PAGE_OWN(pg, NULL);
+			TAILQ_INSERT_TAIL(&held, pg, pageq.queue);
+			STAT_INCR(uvm_pglistalloc_npages);
+			nfree++;
+		} else {
+			foreign = true;
+			uvm_contig_other(why, pg);
+			break;
 		}
 	}
 	uvm_pgfl_unlock();
+	nheld = nfree;
+	uvm_contig_spare_trim(spare, num - nheld);
+	if (foreign) {
+		/* Its request is served or gives up: in use, for now. */
+		r = UVM_RELOC_BUSY;
+		other = true;
+		i = 0;
+		goto out;
+	}
 
 	/*
-	 * The others each move to a free page.  Not out of the reserves,
-	 * which a kernel thread would be given, and not at all when there
-	 * are too few for the whole run: pages moved for a run that is
-	 * then abandoned were moved for nothing.
+	 * The others each move to a page set aside, or to a free one.
+	 * Not out of the reserves, which a kernel thread would be given,
+	 * and not at all when there are too few for the whole run: pages
+	 * moved for a run that is then abandoned were moved for nothing.
+	 * What is set aside counts in full, what is free only beyond the
+	 * reserves; a run that has nothing left to move needs neither.
 	 */
-	if (uvm_availmem(false) < num - nfree +
-	    uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel) {
+	if (num - nheld > spare->n &&
+	    uvm_availmem(false) < num - nheld - spare->n +
+	    (int)(uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel)) {
 		r = UVM_RELOC_NOMEM;
 		i = 0;
 		goto out;
@@ -453,11 +642,22 @@ uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
 	r = UVM_RELOC_OK;
 	for (i = 0; i < num; i++) {
 		pg = uvm_physseg_get_pg(psi, base + i);
-		if ((pg->flags & PG_PGLCA) != 0)
+		if (uvm_contig_held_mine(spare, pg))
 			continue;
+		if ((atomic_load_relaxed(&pg->flags) & PG_PGLCA) != 0) {
+			/*
+			 * Freed since the first pass, and set aside by
+			 * another request: in use, for now.
+			 */
+			r = UVM_RELOC_BUSY;
+			other = true;
+			uvm_contig_other(why, pg);
+			break;
+		}
+		fresh = false;
 		for (try = 0;; try++) {
 			kind = atomic_load_relaxed(&pg->flags) & PG_STAT;
-			r = uvm_page_relocate(pg);
+			r = uvm_page_relocate(pg, spare);
 			if (r == UVM_RELOC_OK) {
 				TAILQ_INSERT_TAIL(&held, pg, pageq.queue);
 				STAT_INCR(uvm_pglistalloc_npages);
@@ -469,12 +669,29 @@ uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
 					uvm_contig_ev_relocfile.ev_count++;
 				break;
 			}
+			if (r == UVM_RELOC_LOCKED && try < 2) {
+				/*
+				 * Whoever has the owner's lock -- the page
+				 * daemon as likely as not, looking at this
+				 * very page -- is mostly done in a moment.
+				 */
+				yield();
+				continue;
+			}
+			/* Freed, and set aside by another request since. */
+			if (r == UVM_RELOC_UNMOVABLE &&
+			    (atomic_load_relaxed(&pg->flags) & PG_PGLCA) != 0) {
+				r = UVM_RELOC_BUSY;
+				other = true;
+				uvm_contig_other(why, pg);
+			}
 			if (r != UVM_RELOC_FREE || try == 2)
 				break;
 			/* Freed since we looked: take it if it still is. */
 			uvm_pgfl_lock();
 			if ((pg->flags & PG_FREE) != 0) {
 				uvm_pglist_add(pg, &held);
+				fresh = true;
 				r = UVM_RELOC_OK;
 			}
 			uvm_pgfl_unlock();
@@ -487,7 +704,12 @@ uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
 				r = UVM_RELOC_BUSY;
 			break;
 		}
+		pg->offset = fresh ? UVM_CONTIG_FRESH_TAG(spare) :
+		    UVM_CONTIG_HELD_TAG(spare);
 		pg->flags |= PG_PGLCA;
+		nheld++;
+		/* It may have moved to a free page, not to one of ours. */
+		uvm_contig_spare_trim(spare, num - nheld);
 	}
 
 out:
@@ -499,7 +721,8 @@ out:
 			break;
 		case UVM_RELOC_BUSY:
 			ev = &uvm_contig_ev_refbusy;
-			why->transient++;
+			if (!other)
+				why->transient++;
 			break;
 		case UVM_RELOC_PINNED:	ev = &uvm_contig_ev_refpinned; break;
 		case UVM_RELOC_NOMEM:
@@ -510,6 +733,46 @@ out:
 		}
 		ev->ev_count++;
 		uvm_contig_ev_abandoned.ev_count++;
+		if (r == UVM_RELOC_NOMEM || (why->keep && !why->yield &&
+		    (r == UVM_RELOC_LOCKED || r == UVM_RELOC_BUSY))) {
+			/*
+			 * The run wants only memory, or -- for a request
+			 * that has been short of memory -- a moment: what
+			 * has been got of it so far is set aside, not
+			 * given back for others to take.  It counts as
+			 * free when the run is tried again, and pages can
+			 * move to it.  With what was set aside before it
+			 * is no more than a run's worth: the search goes
+			 * on to other candidates without gathering pages
+			 * from each.
+			 *
+			 * But for the pages that came off the free lists
+			 * for it while that left free memory below what
+			 * an ordinary allocation leaves (uvm_pagealloc()
+			 * stops at reserve_kernel): a run is made of them
+			 * whatever is left, as it always was, but what a
+			 * request sleeps on, it has not taken out of the
+			 * reserve.
+			 */
+			KASSERT(spare->n + nheld <= num);
+			owed = (int)uvmexp.reserve_kernel - uvm_availmem(false);
+			TAILQ_INIT(&back);
+			TAILQ_FOREACH_SAFE(pg, &held, pageq.queue, npg) {
+				TAILQ_REMOVE(&held, pg, pageq.queue);
+				if (owed > 0 && uvm_contig_page_tag(pg) ==
+				    UVM_CONTIG_FRESH_TAG(spare)) {
+					owed--;
+					pg->flags &= ~PG_PGLCA;
+					TAILQ_INSERT_TAIL(&back, pg,
+					    pageq.queue);
+					continue;
+				}
+				STAT_DECR(uvm_pglistalloc_npages);
+				uvm_contig_spare_add(spare, pg, false);
+			}
+			uvm_pglistfree(&back);
+			return i;
+		}
 		TAILQ_FOREACH(pg, &held, pageq.queue)
 			pg->flags &= ~PG_PGLCA;
 		uvm_pglistfree(&held);
@@ -518,7 +781,7 @@ out:
 
 	for (i = 0; i < num; i++) {
 		pg = uvm_physseg_get_pg(psi, base + i);
-		KASSERT((pg->flags & PG_PGLCA) != 0);
+		KASSERT(uvm_contig_held_mine(spare, pg));
 		pg->flags &= ~PG_PGLCA;
 		TAILQ_REMOVE(&held, pg, pageq.queue);
 		TAILQ_INSERT_TAIL(rlist, pg, pageq.queue);
@@ -548,9 +811,10 @@ uvm_contig_scan_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
 	const paddr_t end = MIN(atop(high), uvm_physseg_get_avail_end(psi));
 	const paddr_t hint = astart + uvm_physseg_get_start_hint(psi);
 	paddr_t cand, limit;
+	struct vm_page *pg;
 	u_int looked = 0;
 	bool wrapped = false;
-	int i;
+	int i, j;
 
 	cand = roundup2(MAX(first, hint), align);
 	limit = end;
@@ -572,10 +836,32 @@ uvm_contig_scan_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
 		/* From the end: one page that will not do rules out most. */
 		for (i = num - 1; i >= 0; i--) {
 			if (!uvm_contig_page_hint(uvm_physseg_get_pg(psi,
-			    cand - start + i), relocate))
+			    cand - start + i), relocate, why->spare))
 				break;
 		}
 		looked += num - i;
+		if (i >= 0 && relocate && uvm_contig_page_spare_p(
+		    uvm_physseg_get_pg(psi, cand - start + i))) {
+			/*
+			 * Another request's page: in use, for now.  Not
+			 * worth waiting for is a candidate that has a page
+			 * of the kernel's own as well, which will not move
+			 * (one that is busy or off the queues just now
+			 * may).
+			 */
+			for (j = i - 1; j >= 0; j--) {
+				pg = uvm_physseg_get_pg(psi, cand - start + j);
+				if ((atomic_load_relaxed(&pg->flags) &
+				    (PG_FREE | PG_STAT)) == 0 &&
+				    !uvm_contig_page_spare_p(pg))
+					break;
+			}
+			for (j = (j < 0) ? i : -1; j >= 0; j--) {
+				pg = uvm_physseg_get_pg(psi, cand - start + j);
+				if (uvm_contig_page_spare_p(pg))
+					uvm_contig_other(why, pg);
+			}
+		}
 		if (i < 0) {
 			if (relocate)
 				i = uvm_contig_take(psi, cand - start, num,
@@ -633,21 +919,53 @@ uvm_contig_scan(int num, paddr_t low, paddr_t high, paddr_t alignment,
 }
 
 /*
+ * The page daemon frees memory up to its target, which may be less
+ * than a run takes: raise the target for its next pass to what the run
+ * takes.  The largest such wish stands, not their sum: those who wait
+ * are served one after the other from the same memory.
+ */
+static void
+uvm_contig_want_free(int num)
+{
+	const int want = num + uvmexp.reserve_pagedaemon +
+	    uvmexp.reserve_kernel - uvmexp.freetarg;
+	u_int old;
+
+	if (want <= 0)
+		return;
+	do {
+		old = atomic_load_relaxed(&uvm_extrapages);
+		if (old >= (u_int)want)
+			return;
+	} while (atomic_cas_uint(&uvm_extrapages, old, (u_int)want) != old);
+}
+
+/*
  * A run of contiguous pages.  Called with the per-CPU free page caches
  * paused: every free page is on the free lists.
  *
  * First a run of free pages.  Failing that, for a request that may
  * wait, a run made by relocating the pages in the way; such a caller
- * holds no lock that unmapping a page takes.  When that fails, why it
- * failed says whether trying again can help:
+ * holds no lock that unmapping a page takes, and none that the page
+ * daemon needs to free memory.  (A lock that the pool drain thread is
+ * after -- a pool's drain hook or destructor, the buffer cache, a
+ * reclaim hook -- costs the caller a bounded wait.)  When that fails,
+ * why it failed says whether trying again can help:
  *
- * - There were too few free pages to move the pages of a run to.  The
- *   page daemon can make some, as long as anything is reclaimable:
- *   wait for it, and search again, unless others take what it frees
- *   as fast as it frees it.
+ * - There were too few free pages to move the pages of a run to.  Set
+ *   aside those there are, and wait for the page daemon to make more
+ *   for as long as anything is reclaimable.  The request keeps what
+ *   it has got, so each wait brings it nearer, and it needs no rule
+ *   for when to give up other than that nothing more can be freed.
+ *   It never has more than the run it asked for, and keeps nothing
+ *   that it took out of the reserve that ordinary allocations leave
+ *   (tests/models/uvm/ContigSpare.tla has these rules, and what was
+ *   checked of them).
  * - Pages were busy or their owners locked at that moment.  Search
  *   again a tick later, as long as each search loses fewer candidates
- *   that way than the one before.
+ *   that way than the one before, or the request has got further
+ *   with a run (it keeps what it has got of one, once it has been
+ *   short of memory).
  * - Every candidate has a page that cannot move.  Many such pages are
  *   the kernel pools' own, held for items that have since been freed:
  *   have the pools release them, once, and search again -- unless the
@@ -658,79 +976,183 @@ uvm_contig_scan(int num, paddr_t low, paddr_t high, paddr_t alignment,
  * Where pages cannot be relocated, the last resort is to take free
  * pages one by one until a run turns up (the aggressive loop).
  */
+/*
+ * uvm_contig_turn_enter: wait for this request's turn to search, and
+ * take the lock that keeps the aggressive loop out as well.
+ */
+static void
+uvm_contig_turn_enter(void)
+{
+	uint64_t turn;
+
+	mutex_enter(&uvm_contig_turn_lock);
+	turn = uvm_contig_turn_next++;
+	while (uvm_contig_turn_now != turn)
+		cv_wait(&uvm_contig_turn_cv, &uvm_contig_turn_lock);
+	mutex_exit(&uvm_contig_turn_lock);
+	mutex_enter(&uvm_pglistalloc_contig_lock);
+}
+
+static void
+uvm_contig_turn_exit(void)
+{
+
+	mutex_exit(&uvm_pglistalloc_contig_lock);
+	mutex_enter(&uvm_contig_turn_lock);
+	uvm_contig_turn_now++;
+	cv_broadcast(&uvm_contig_turn_cv);
+	mutex_exit(&uvm_contig_turn_lock);
+}
+
 static int
 uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
     paddr_t boundary, struct pglist *rlist, int waitok, int *pathp)
 {
+	const int reserves = uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel;
 	struct uvm_contig_why why;
+	struct uvm_page_spare spare;
+	struct vm_page *pg;
 	u_int transient = UINT_MAX;
 	uint64_t ticket;
-	int error, avail, pools, stalled = 0;
-	bool drained = false;
+	int error, pools, active, inactive, got, kept = 0, pause = 1;
+	bool drained = false, keep = false, again = false;
 
+	TAILQ_INIT(&spare.list);
+	spare.n = 0;
 	for (;;) {
 		ticket = uvm_wait_prepare();
-		avail = uvm_availmem(false);
 		memset(&why, 0, sizeof(why));
+		why.spare = &spare;
+		why.keep = keep;
 
 		/* Free pages, unless free memory is down to the reserves. */
-		if (uvm_availmem(false) >
-		    uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel) {
+		if (uvm_availmem(false) > reserves) {
 			error = uvm_contig_scan(num, low, high, alignment,
 			    boundary, rlist, false, &why);
 			if (error == 0) {
 				*pathp = CONTIG_FREERUN;
-				return 0;
+				break;
 			}
 		}
 		if (!waitok) {
 			uvm_kick_pdaemon();
-			return ENOMEM;
-		}
-		if (!uvm_contig_relocate || !uvm_page_relocate_safe)
+			error = ENOMEM;
 			break;
+		}
+		if (!uvm_contig_relocate || !uvm_page_relocate_safe) {
+			error = uvm_pglistalloc_contig_aggressive(num, low,
+			    high, alignment, boundary, rlist);
+			if (error == 0)
+				*pathp = CONTIG_AGGRESSIVE;
+			break;
+		}
 
-		mutex_enter(&uvm_pglistalloc_contig_lock);
+		uvm_contig_turn_enter();
 		error = uvm_contig_scan(num, low, high, alignment, boundary,
 		    rlist, true, &why);
-		mutex_exit(&uvm_pglistalloc_contig_lock);
+		uvm_contig_turn_exit();
 		if (error == 0) {
 			*pathp = CONTIG_RELOCATE;
-			return 0;
+			break;
 		}
 
+		KASSERT(spare.n <= num);
+		error = ENOMEM;
+		if (why.yield || (!why.nomem && why.other != 0)) {
+			/*
+			 * Another request's pages were in the way: search
+			 * again when it may have got further, for as long
+			 * as it is there.  It ends by its own rules, and
+			 * the tags keep two from waiting for each other:
+			 * the one that gave way lets the other have what
+			 * it had set aside, and sets nothing aside again
+			 * before it has searched without meeting it.  The
+			 * pause grows with each repeat, to an eighth of a
+			 * second.
+			 */
+			if (why.yield)
+				uvm_contig_spare_trim(&spare, 0);
+			mutex_enter(&uvm_contig_stat_lock);
+			uvm_contig_ev_others.ev_count++;
+			mutex_exit(&uvm_contig_stat_lock);
+			uvm_pgflcache_resume();
+			kpause("pglother", false, pause, NULL);
+			uvm_pgflcache_pause();
+			pause = MIN(pause * 2, MAX(1, hz / 8));
+			continue;
+		}
 		if (why.nomem) {
-			if (!uvm_reclaimable())
-				return ENOMEM;
-			/* The other CPUs get their caches back meanwhile. */
+			/*
+			 * Set aside what free pages there are, up to as
+			 * many as the run has pages to move at most, and
+			 * search again with those: what the page daemon
+			 * frees, others take too, and a request that only
+			 * looked each time whether enough was free at
+			 * once could look for ever.  From now on it also
+			 * keeps what it has got of a run that it cannot
+			 * finish yet.
+			 */
+			keep = true;
+			for (got = 0; spare.n < num &&
+			    uvm_availmem(false) > reserves &&
+			    (pg = uvm_pagealloc(NULL, 0, NULL, 0)) != NULL;
+			    got++)
+				uvm_contig_spare_add(&spare, pg, true);
+			transient = UINT_MAX;
+			if (got > 0) {
+				again = false;
+				continue;
+			}
+
+			/*
+			 * None to be had: wait for the page daemon, as
+			 * anything that wants memory and may sleep does
+			 * -- unless it has nothing to free, the run takes
+			 * more than there is to free at all, or there is
+			 * no page daemon yet.
+			 */
+			uvm_estimatepageable(&active, &inactive);
+			if (uvm.pagedaemon_lwp == NULL || !uvm_reclaimable() ||
+			    num + reserves > uvm_availmem(false) + spare.n +
+			    active + inactive) {
+				/*
+				 * Unless memory was freed since the look
+				 * for it above (what was reclaimable is
+				 * free now): then search once more.
+				 */
+				if (!again && spare.n < num &&
+				    uvm_availmem(false) > reserves) {
+					again = true;
+					continue;
+				}
+				break;
+			}
 			mutex_enter(&uvm_contig_stat_lock);
 			uvm_contig_ev_waits.ev_count++;
 			mutex_exit(&uvm_contig_stat_lock);
 			/*
 			 * The page daemon frees up to its target, which
-			 * may be less than this run takes: tell it.
+			 * may be less than this run still takes: tell it.
 			 */
-			atomic_add_int(&uvm_extrapages, num);
+			uvm_contig_want_free(num - spare.n);
 			uvm_pgflcache_resume();
 			uvm_wait("pglcontig", ticket);
 			uvm_pgflcache_pause();
-			/*
-			 * Twice running no more free than when the search
-			 * began: others take what the page daemon frees as
-			 * fast as it frees it.
-			 */
-			if (uvm_availmem(false) > avail)
-				stalled = 0;
-			else if (++stalled == 2)
-				return ENOMEM;
-			transient = UINT_MAX;
-		} else if (why.transient != 0 && why.transient < transient) {
+		} else if (why.transient != 0 &&
+		    (why.transient < transient || spare.n > kept)) {
 			mutex_enter(&uvm_contig_stat_lock);
 			uvm_contig_ev_retries.ev_count++;
 			mutex_exit(&uvm_contig_stat_lock);
-			transient = why.transient;
+			/*
+			 * The least lost and the most kept so far: each
+			 * repeat betters one of them, so they end.
+			 */
+			if (why.transient < transient)
+				transient = why.transient;
+			if (spare.n > kept)
+				kept = spare.n;
 			/* A tick, for whoever has them to be done. */
-			kpause("pglcontig", false, 1, NULL);
+			kpause("pglretry", false, 1, NULL);
 		} else if (!drained) {
 			/*
 			 * Not unless the pools hold a run's worth more
@@ -743,23 +1165,31 @@ uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
 				    pools);
 			if (pools <
 			    atomic_load_relaxed(&uvm_contig_poolfloor) + num)
-				return ENOMEM;
+				break;
+			/*
+			 * The pool drain thread does it, and may be at
+			 * other work first: the wait for it is bounded.
+			 * Not drained (not yet, or no such thread this
+			 * early): the floor stays, and one more search
+			 * costs little.
+			 */
 			drained = true;
-			mutex_enter(&uvm_contig_stat_lock);
-			uvm_contig_ev_pooldrains.ev_count++;
-			mutex_exit(&uvm_contig_stat_lock);
-			uvm_pool_drain_all();
-			atomic_store_relaxed(&uvm_contig_poolfloor,
-			    pool_totalpages());
+			uvm_pgflcache_resume();
+			if (uvm_pool_drain_all()) {
+				mutex_enter(&uvm_contig_stat_lock);
+				uvm_contig_ev_pooldrains.ev_count++;
+				mutex_exit(&uvm_contig_stat_lock);
+				atomic_store_relaxed(&uvm_contig_poolfloor,
+				    pool_totalpages());
+			}
+			uvm_pgflcache_pause();
 			transient = UINT_MAX;
 		} else
-			return ENOMEM;
+			break;
 	}
 
-	error = uvm_pglistalloc_contig_aggressive(num, low, high, alignment,
-	    boundary, rlist);
-	if (error == 0)
-		*pathp = CONTIG_AGGRESSIVE;
+	/* What was set aside and not used. */
+	uvm_contig_spare_trim(&spare, 0);
 	return error;
 }
 
@@ -1030,6 +1460,8 @@ uvm_pglistalloc_init(void)
 
 	mutex_init(&uvm_pglistalloc_contig_lock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&uvm_contig_stat_lock, MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&uvm_contig_turn_lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&uvm_contig_turn_cv, "pglturn");
 	mutex_init(&uvm_frag_lock, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&uvm_frag_cv, "fragwalk");
 }

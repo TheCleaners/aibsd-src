@@ -83,9 +83,13 @@ const bool uvm_page_relocate_safe = false;
  *    uvm_pglistalloc; free it with uvm_pagefree
  * => on any other result nothing has changed
  * => UVM_RELOC_FREE: the page is free; take it from the free list
+ * => the new page is allocated, of pg's colour; when none can be and
+ *    spare has pages, one of those is used and taken off spare (they
+ *    are as uvm_pagealloc(NULL, ...) returned them but for PG_PGLCA,
+ *    which marks them as set aside and is cleared here)
  */
 int
-uvm_page_relocate(struct vm_page *pg)
+uvm_page_relocate(struct vm_page *pg, struct uvm_page_spare *spare)
 {
 	struct uvm_object *uobj;
 	struct vm_anon *anon;
@@ -165,9 +169,28 @@ uvm_page_relocate(struct vm_page *pg)
 		return UVM_RELOC_PINNED;
 	}
 
-	/* A page of the same colour, if there is one. */
-	npg = uvm_pagealloc(NULL, ptoa((voff_t)VM_PGCOLOR(pg)), NULL,
-	    UVM_FLAG_COLORMATCH);
+	/*
+	 * A page of the same colour, if there is one.  Not out of the
+	 * reserve, which a kernel thread would be given, for a caller
+	 * that keeps what it gets while it waits for memory.
+	 */
+	npg = NULL;
+	if (spare == NULL ||
+	    uvm_availmem(false) > (int)uvmexp.reserve_kernel) {
+		npg = uvm_pagealloc(NULL, ptoa((voff_t)VM_PGCOLOR(pg)), NULL,
+		    UVM_FLAG_COLORMATCH);
+	}
+	if (npg == NULL && spare != NULL && spare->n > 0) {
+		/*
+		 * One the caller set aside, of whatever colour: as the
+		 * allocator itself gives another colour when it has none
+		 * of the one asked for.
+		 */
+		npg = TAILQ_FIRST(&spare->list);
+		TAILQ_REMOVE(&spare->list, npg, pageq.queue);
+		spare->n--;
+		npg->flags &= ~PG_PGLCA;
+	}
 	if (npg == NULL) {
 		rw_exit(slock);
 		return UVM_RELOC_NOMEM;

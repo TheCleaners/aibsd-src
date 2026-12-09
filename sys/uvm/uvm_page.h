@@ -363,7 +363,16 @@ void uvm_pagelock(struct vm_page *);
 void uvm_pagelock2(struct vm_page *, struct vm_page *);
 void uvm_pageunlock(struct vm_page *);
 void uvm_pageunlock2(struct vm_page *, struct vm_page *);
-int uvm_page_relocate(struct vm_page *);
+/*
+ * Pages set aside to relocate pages to when none can be allocated: as
+ * uvm_pagealloc(NULL, ...) returned them, on the list by pageq.queue.
+ */
+struct uvm_page_spare {
+	struct pglist	list;
+	int		n;
+};
+
+int uvm_page_relocate(struct vm_page *, struct uvm_page_spare *);
 extern const bool uvm_page_relocate_safe;
 void uvm_page_unbusy(struct vm_page **, int);
 struct vm_page *uvm_pagelookup(struct uvm_object *, voff_t);

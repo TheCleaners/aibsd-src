@@ -2753,8 +2753,9 @@ their
 .Xr pmap 9
 fit for it.
 .Pp
-When no run can be made for want of a free page to move pages to, the
-request waits for the page daemon to free some and tries again.
+When no run can be made for want of free pages to move pages to, the
+request sets aside the free pages there are and waits for the page
+daemon to free more, for as long as it has anything to free.
 When pages that cannot move are in the way, the kernel's pools are
 made to release the pages they hold and do not use, and the request
 tries once more.

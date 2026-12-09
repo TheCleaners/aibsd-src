@@ -130,6 +130,8 @@ static bool uvmpd_pool_drain_run = false;
 static kcondvar_t uvmpd_pool_drain_all_cv;
 static uint64_t uvmpd_pool_drain_all_want;	/* uvmpd_pool_drain_lock */
 static uint64_t uvmpd_pool_drain_all_done;	/* uvmpd_pool_drain_lock */
+static u_int uvmpd_pool_drain_all_lat;		/* uvmpd_pool_drain_lock */
+static bool uvmpd_pool_drain_ready;
 
 /*
  * State for requesting page daemon wakeups, which may be triggered
@@ -539,6 +541,7 @@ uvm_pageout(void *arg)
 	if (kthread_create(PRI_VM, KTHREAD_MPSAFE, NULL,
 	    uvmpd_pool_drain_thread, NULL, NULL, "pooldrain"))
 		panic("fork pooldrain");
+	atomic_store_release(&uvmpd_pool_drain_ready, true);
 
 	/*
 	 * ensure correct priority and set paging parameters...
@@ -1353,6 +1356,22 @@ uvmpd_pool_drain_thread(void *arg)
 		uvm_pgflcache_pause();
 
 		/*
+		 * if someone asked for it (uvm_pool_drain_all), every
+		 * pool, of everything it does not use.  first: they wait.
+		 */
+		mutex_enter(&uvmpd_pool_drain_lock);
+		if (all != uvmpd_pool_drain_all_done) {
+			mutex_exit(&uvmpd_pool_drain_lock);
+			pool_drain_all();
+			mutex_enter(&uvmpd_pool_drain_lock);
+			KASSERT(all > uvmpd_pool_drain_all_done);
+			KASSERT(all <= uvmpd_pool_drain_all_want);
+			uvmpd_pool_drain_all_done = all;
+			cv_broadcast(&uvmpd_pool_drain_all_cv);
+		}
+		mutex_exit(&uvmpd_pool_drain_lock);
+
+		/*
 		 * kill unused metadata buffers.
 		 */
 		bufcnt = uvmexp.freetarg - uvm_availmem(false);
@@ -1372,20 +1391,6 @@ uvmpd_pool_drain_thread(void *arg)
 			(void)uvm_reclaim_run(bufcnt);
 
 		/*
-		 * if someone asked for it (uvm_pool_drain_all), every
-		 * pool, of everything it does not use.
-		 */
-		mutex_enter(&uvmpd_pool_drain_lock);
-		if (all != uvmpd_pool_drain_all_done) {
-			mutex_exit(&uvmpd_pool_drain_lock);
-			pool_drain_all();
-			mutex_enter(&uvmpd_pool_drain_lock);
-			uvmpd_pool_drain_all_done = all;
-			cv_broadcast(&uvmpd_pool_drain_all_cv);
-		}
-		mutex_exit(&uvmpd_pool_drain_lock);
-
-		/*
 		 * drain a pool, and then re-enable the freelist cache.
 		 */
 		(void)pool_drain(&curpool);
@@ -1402,27 +1407,53 @@ uvmpd_pool_drain_thread(void *arg)
 
 /*
  * uvm_pool_drain_all: have every pool release the pages it holds and
- * does not use, now, and wait until that is done.
+ * does not use, now, and wait for that.
  *
  * => for when particular physical pages are wanted and the pools' idle
  *    pages are in the way; reclaiming memory is the page daemon's job
  * => the work is done by the pool drain thread, which holds no lock:
- *    the pools' drain hooks and destructors take locks the caller may
- *    hold
+ *    the pools' drain hooks and destructors take locks, and so does
+ *    what else that thread does (buffers, reclaim hooks)
+ * => the wait is bounded, by four times what such waits have taken (a
+ *    second, the first time): a caller that holds a lock the thread
+ *    is after gets its answer late, and is not stuck
+ * => returns true if the pools were drained on return; false if that
+ *    was still to be done, or cannot be done yet (no thread, early in
+ *    boot)
  * => may sleep
  */
-void
+bool
 uvm_pool_drain_all(void)
 {
 	uint64_t want;
+	u_int start, waited, timo;
+	bool done;
+
+	if (!atomic_load_acquire(&uvmpd_pool_drain_ready))
+		return false;
 
 	mutex_enter(&uvmpd_pool_drain_lock);
 	want = ++uvmpd_pool_drain_all_want;
 	uvmpd_pool_drain_run = true;
 	cv_signal(&uvmpd_pool_drain_cv);
-	while (uvmpd_pool_drain_all_done < want)
-		cv_wait(&uvmpd_pool_drain_all_cv, &uvmpd_pool_drain_lock);
+	timo = uvmpd_pool_drain_all_lat == 0 ? hz :
+	    4 * uvmpd_pool_drain_all_lat;
+	start = getticks();
+	for (;;) {
+		waited = (u_int)getticks() - start;
+		done = uvmpd_pool_drain_all_done >= want;
+		if (done || waited >= timo)
+			break;
+		(void)cv_timedwait(&uvmpd_pool_drain_all_cv,
+		    &uvmpd_pool_drain_lock, timo - waited);
+	}
+	if (done) {
+		/* The longest of late, a tick at the least. */
+		uvmpd_pool_drain_all_lat = MAX(MAX(waited, 1),
+		    uvmpd_pool_drain_all_lat - uvmpd_pool_drain_all_lat / 8);
+	}
 	mutex_exit(&uvmpd_pool_drain_lock);
+	return done;
 }
 
 static void
