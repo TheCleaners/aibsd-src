@@ -43,7 +43,9 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
 
 #include <linux/device.h>
 #include <linux/err.h>
+#include <linux/kconfig_netbsd.h>
 #include <linux/kdev_t.h>
+#include <linux/of.h>
 #include <linux/pci.h>
 #include <drm/drm_ioctl.h>
 #include <linux/slab.h>
@@ -52,6 +54,10 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
 #include <drm/drm_file.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_sysfs.h>
+
+#ifdef CONFIG_OF
+#include <dev/fdt/fdtvar.h>
+#endif
 
 #include "../dist/drm/drm_internal.h"
 
@@ -64,17 +70,19 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
  */
 
 /*
- * The device of a minor, with what hw.drm2.pciinfo.<minor> reports
- * about it.  On Linux, libdrm finds a node's PCI address and IDs in
- * sysfs; a render node refuses GET_UNIQUE, and reading the IDs from
- * /dev/pciN takes privileges a client lacks.  The sysctl answers for
- * any node, to anyone.
+ * The device of a minor, with what hw.drm2.pciinfo.<minor> or
+ * hw.drm2.ofinfo.<minor> reports about it.  On Linux, libdrm finds a
+ * node's PCI address and IDs, or its device tree node, in sysfs; a
+ * render node refuses GET_UNIQUE, and reading the IDs from /dev/pciN
+ * takes privileges a client lacks.  The sysctls answer for any node,
+ * to anyone.
  */
 struct drm_minor_kdev {
 	struct device		mk_kdev;
 	LIST_ENTRY(drm_minor_kdev) mk_entry;
 	int			mk_index;
 	char			mk_pciinfo[128];	/* "" if not PCI */
+	char			mk_ofinfo[384];	/* "" if no device tree node */
 };
 
 static kmutex_t drm_minor_kdevs_lock;
@@ -86,12 +94,17 @@ static struct sysctllog *drm_sysfs_sysctllog;
  * hw.drm2.pciinfo.<minor>: "pci:<domain>:<bus>:<dev>.<func>" -- the
  * bus id GET_UNIQUE gives a primary node -- then vendor=, device=,
  * subvendor=, subdevice= and revision=, in hex.
+ *
+ * hw.drm2.ofinfo.<minor>, for a device that has a device tree node
+ * and is not on PCI: "platform:<the node's path>", then compatible=
+ * with the node's compatible strings, separated by commas.
  */
 static int
-drm_sysctl_pciinfo(SYSCTLFN_ARGS)
+drm_sysctl_businfo(SYSCTLFN_ARGS)
 {
 	struct drm_minor_kdev *mk;
-	char buf[sizeof(mk->mk_pciinfo)];
+	const bool of = strcmp(rnode->sysctl_name, "ofinfo") == 0;
+	char buf[MAX(sizeof(mk->mk_pciinfo), sizeof(mk->mk_ofinfo))];
 	size_t len;
 	int error;
 
@@ -106,7 +119,8 @@ drm_sysctl_pciinfo(SYSCTLFN_ARGS)
 	mutex_enter(&drm_minor_kdevs_lock);
 	LIST_FOREACH(mk, &drm_minor_kdevs, mk_entry) {
 		if (mk->mk_index == name[0]) {
-			strlcpy(buf, mk->mk_pciinfo, sizeof(buf));
+			strlcpy(buf, of ? mk->mk_ofinfo : mk->mk_pciinfo,
+			    sizeof(buf));
 			break;
 		}
 	}
@@ -141,9 +155,14 @@ drm_sysfs_init(void)
 		error = sysctl_createv(&drm_sysfs_sysctllog, 0, &rnode, NULL,
 		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "pciinfo",
 		    SYSCTL_DESCR("PCI address and IDs of a DRM minor"),
-		    drm_sysctl_pciinfo, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+		    drm_sysctl_businfo, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	if (error == 0)
+		error = sysctl_createv(&drm_sysfs_sysctllog, 0, &rnode, NULL,
+		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "ofinfo",
+		    SYSCTL_DESCR("Device tree node of a DRM minor"),
+		    drm_sysctl_businfo, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 	if (error)
-		printf("drm: hw.drm2.pciinfo: error %d\n", error);
+		printf("drm: hw.drm2 bus information: error %d\n", error);
 	return 0;
 }
 
@@ -309,6 +328,33 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 		    pdev->vendor, pdev->device, pdev->subsystem_vendor,
 		    pdev->subsystem_device, pdev->revision);
 	}
+#ifdef CONFIG_OF
+	/* The device itself or the one it stands on, as for PCI.  */
+	for (dev = minor->dev->dev;
+	     minor->type != DRM_MINOR_ACCEL && pdev == NULL && dev != NULL;
+	     dev = dev->parent) {
+		const int phandle =
+		    dev->of_node != NULL ? dev->of_node->phandle : 0;
+		const char *compat, *c;
+		char path[256];
+		size_t n;
+		int len;
+
+		if (phandle <= 0 ||
+		    !fdtbus_get_path(phandle, path, sizeof(path)))
+			continue;
+		n = snprintf(mk->mk_ofinfo, sizeof(mk->mk_ofinfo),
+		    "platform:%s compatible=", path);
+		compat = fdtbus_get_prop(phandle, "compatible", &len);
+		for (c = compat; c != NULL && c < compat + len &&
+		     n < sizeof(mk->mk_ofinfo); c += strlen(c) + 1) {
+			n += snprintf(mk->mk_ofinfo + n,
+			    sizeof(mk->mk_ofinfo) - n, "%s%s",
+			    c == compat ? "" : ",", c);
+		}
+		break;
+	}
+#endif
 	mutex_enter(&drm_minor_kdevs_lock);
 	LIST_INSERT_HEAD(&drm_minor_kdevs, mk, mk_entry);
 	mutex_exit(&drm_minor_kdevs_lock);
