@@ -170,6 +170,7 @@ static bool pool_cache_put_nocache(pool_cache_t, void *);
 void *pool_page_alloc(struct pool *, int);
 void pool_page_free(struct pool *, void *);
 
+static int pool_reclaim1(struct pool *, bool);
 static void *pool_page_alloc_meta(struct pool *, int);
 static void pool_page_free_meta(struct pool *, void *);
 
@@ -1651,6 +1652,17 @@ pool_nput(struct pool *pp)
 int
 pool_reclaim(struct pool *pp)
 {
+
+	return pool_reclaim1(pp, false);
+}
+
+/*
+ * Release the pool's empty pages: those not used for a while, or with
+ * now, every one above the pool's minimum.
+ */
+static int
+pool_reclaim1(struct pool *pp, bool now)
+{
 	struct pool_item_header *ph, *phnext;
 	struct pool_pagelist pq;
 	struct pool_cache *pc;
@@ -1702,7 +1714,7 @@ pool_reclaim(struct pool *pp)
 			break;
 
 		KASSERT(ph->ph_nmissing == 0);
-		if (curtime - ph->ph_time < pool_inactive_time)
+		if (!now && curtime - ph->ph_time < pool_inactive_time)
 			continue;
 
 		/*
@@ -1778,6 +1790,58 @@ pool_drain(struct pool **ppp)
 		*ppp = pp;
 
 	return reclaimed;
+}
+
+/*
+ * Have every pool release what it holds and does not use, now: the
+ * items in its caches, and every empty page, however lately it was
+ * used.  For when particular physical pages are wanted and pools'
+ * idle pages are in the way; the caches fill again at the cost of new
+ * pages, which a pool used from interrupt handlers has to find then.
+ *
+ * The pools' drain hooks and the caches' destructors run from here,
+ * and take locks of their own: call this holding none, as the page
+ * daemon's pool drain thread does (uvm_pool_drain_all).
+ */
+void
+pool_drain_all(void)
+{
+	struct pool *pp, *next;
+	pool_cache_t pc;
+
+	mutex_enter(&pool_head_lock);
+	for (pp = TAILQ_FIRST(&pool_head); pp != NULL; pp = next) {
+		/*
+		 * A pool with a reference stays on the list, and a cache
+		 * with one is not taken apart.  A cache that is no longer
+		 * on its list is being destroyed: leave its pool alone.
+		 */
+		pc = NULL;
+		if (atomic_load_relaxed(&pp->pr_cache) != NULL) {
+			TAILQ_FOREACH(pc, &pool_cache_head, pc_cachelist) {
+				if (&pc->pc_pool == pp)
+					break;
+			}
+			if (pc == NULL) {
+				next = TAILQ_NEXT(pp, pr_poollist);
+				continue;
+			}
+			pc->pc_refcnt++;
+		}
+		pp->pr_refcnt++;
+		mutex_exit(&pool_head_lock);
+
+		if (pp->pr_npages != 0)
+			(void)pool_reclaim1(pp, true);
+
+		mutex_enter(&pool_head_lock);
+		next = TAILQ_NEXT(pp, pr_poollist);
+		pp->pr_refcnt--;
+		if (pc != NULL)
+			pc->pc_refcnt--;
+		cv_broadcast(&pool_busy);
+	}
+	mutex_exit(&pool_head_lock);
 }
 
 /*

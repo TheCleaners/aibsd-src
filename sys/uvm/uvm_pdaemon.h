@@ -86,6 +86,7 @@ struct krwlock;
 uint64_t uvm_wait_prepare(void);
 void uvm_wait(const char *, uint64_t);
 bool uvm_reclaimable(void);
+void uvm_pool_drain_all(void);
 
 struct krwlock *uvmpd_trylockowner(struct vm_page *);
 #ifdef VMSWAP

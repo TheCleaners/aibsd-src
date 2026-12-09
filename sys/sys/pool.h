@@ -317,6 +317,7 @@ void		pool_setlowat(struct pool *, int);
 void		pool_sethiwat(struct pool *, int);
 void		pool_sethardlimit(struct pool *, int, const char *, int);
 bool		pool_drain(struct pool **);
+void		pool_drain_all(void);
 int		pool_totalpages(void);
 int		pool_totalpages_locked(void);
 

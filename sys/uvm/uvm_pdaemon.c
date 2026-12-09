@@ -127,6 +127,9 @@ static volatile unsigned uvm_waiter_wakeup __cacheline_aligned;
 static kmutex_t uvmpd_pool_drain_lock; /* IPL_NONE */
 static kcondvar_t uvmpd_pool_drain_cv;
 static bool uvmpd_pool_drain_run = false;
+static kcondvar_t uvmpd_pool_drain_all_cv;
+static uint64_t uvmpd_pool_drain_all_want;	/* uvmpd_pool_drain_lock */
+static uint64_t uvmpd_pool_drain_all_done;	/* uvmpd_pool_drain_lock */
 
 /*
  * State for requesting page daemon wakeups, which may be triggered
@@ -530,6 +533,7 @@ uvm_pageout(void *arg)
 	mutex_init(&uvmpd_waiter_lock, MUTEX_DEFAULT, IPL_SOFTBIO);
 	mutex_init(&uvmpd_pool_drain_lock, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&uvmpd_pool_drain_cv, "pooldrain");
+	cv_init(&uvmpd_pool_drain_all_cv, "pooldrall");
 
 	/* Create the pool drainer kernel thread. */
 	if (kthread_create(PRI_VM, KTHREAD_MPSAFE, NULL,
@@ -1310,6 +1314,7 @@ static void
 uvmpd_pool_drain_thread(void *arg)
 {
 	struct pool *firstpool, *curpool;
+	uint64_t all;
 	int bufcnt, lastslept;
 	bool cycled;
 
@@ -1329,6 +1334,7 @@ uvmpd_pool_drain_thread(void *arg)
 			}
 		}
 		uvmpd_pool_drain_run = false;
+		all = uvmpd_pool_drain_all_want;
 		mutex_exit(&uvmpd_pool_drain_lock);
 
 		/*
@@ -1366,6 +1372,20 @@ uvmpd_pool_drain_thread(void *arg)
 			(void)uvm_reclaim_run(bufcnt);
 
 		/*
+		 * if someone asked for it (uvm_pool_drain_all), every
+		 * pool, of everything it does not use.
+		 */
+		mutex_enter(&uvmpd_pool_drain_lock);
+		if (all != uvmpd_pool_drain_all_done) {
+			mutex_exit(&uvmpd_pool_drain_lock);
+			pool_drain_all();
+			mutex_enter(&uvmpd_pool_drain_lock);
+			uvmpd_pool_drain_all_done = all;
+			cv_broadcast(&uvmpd_pool_drain_all_cv);
+		}
+		mutex_exit(&uvmpd_pool_drain_lock);
+
+		/*
 		 * drain a pool, and then re-enable the freelist cache.
 		 */
 		(void)pool_drain(&curpool);
@@ -1378,6 +1398,31 @@ uvmpd_pool_drain_thread(void *arg)
 		uvm_pgflcache_resume();
 	}
 	/*NOTREACHED*/
+}
+
+/*
+ * uvm_pool_drain_all: have every pool release the pages it holds and
+ * does not use, now, and wait until that is done.
+ *
+ * => for when particular physical pages are wanted and the pools' idle
+ *    pages are in the way; reclaiming memory is the page daemon's job
+ * => the work is done by the pool drain thread, which holds no lock:
+ *    the pools' drain hooks and destructors take locks the caller may
+ *    hold
+ * => may sleep
+ */
+void
+uvm_pool_drain_all(void)
+{
+	uint64_t want;
+
+	mutex_enter(&uvmpd_pool_drain_lock);
+	want = ++uvmpd_pool_drain_all_want;
+	uvmpd_pool_drain_run = true;
+	cv_signal(&uvmpd_pool_drain_cv);
+	while (uvmpd_pool_drain_all_done < want)
+		cv_wait(&uvmpd_pool_drain_all_cv, &uvmpd_pool_drain_lock);
+	mutex_exit(&uvmpd_pool_drain_lock);
 }
 
 static void
