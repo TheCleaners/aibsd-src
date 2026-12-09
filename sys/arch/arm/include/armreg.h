@@ -686,6 +686,8 @@
 #define ARM_A7_TLBDATAOP_INDEX		__BITS(6,0)
 
 #if !defined(__ASSEMBLER__) && defined(_KERNEL)
+#include <sys/types.h>		/* bool, uint32_t */
+
 static inline bool
 arm_cond_ok_p(uint32_t insn, uint32_t psr)
 {
