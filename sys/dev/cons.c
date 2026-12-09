@@ -55,6 +55,7 @@ __KERNEL_RCSID(0, "$NetBSD: cons.c,v 1.97 2026/11/10 03:05:00 thorpej Exp $");
 #include <sys/poll.h>
 #include <sys/proc.h>
 #include <sys/pserialize.h>
+#include <sys/sysctl.h>
 #include <sys/systm.h>
 #include <sys/tty.h>
 #include <sys/vnode.h>
@@ -122,6 +123,56 @@ void
 cn_set_isconsole_func(bool (*func)(dev_t))
 {
 	_cn_isconsole_func = func;
+}
+
+static struct consdev *(*cn_mirror_func)(void);
+
+void
+cn_set_mirror_func(struct consdev *(*func)(void))
+{
+	cn_mirror_func = func;
+}
+
+/*
+ * kern.consdevs: every device that is a console now, the primary
+ * (cn_tab) first, then the hardware layer (cn_hw) and a console the
+ * primary mirrors.  init(8) starts the getty of an onifconsole line of
+ * ttys(5) when its device is one of them.
+ */
+static int
+sysctl_consdevs(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct consdev *cn[3];
+	dev_t devs[__arraycount(cn)];
+	u_int i, j, n = 0;
+
+	cn[0] = cn_tab;
+	cn[1] = cn_hw;
+	cn[2] = cn_mirror_func != NULL ? (*cn_mirror_func)() : NULL;
+	for (i = 0; i < __arraycount(cn); i++) {
+		if (cn[i] == NULL || cn[i]->cn_dev == NODEV)
+			continue;
+		for (j = 0; j < n; j++)
+			if (devs[j] == cn[i]->cn_dev)
+				break;
+		if (j == n)
+			devs[n++] = cn[i]->cn_dev;
+	}
+	node.sysctl_data = devs;
+	node.sysctl_size = n * sizeof(devs[0]);
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+SYSCTL_SETUP(sysctl_kern_consdevs_setup, "sysctl kern.consdevs setup")
+{
+
+	sysctl_createv(clog, 0, NULL, NULL,
+	    CTLFLAG_PERMANENT,
+	    CTLTYPE_STRUCT, "consdevs",
+	    SYSCTL_DESCR("Console devices, the primary first"),
+	    sysctl_consdevs, 0, NULL, 0,
+	    CTL_KERN, CTL_CREATE, CTL_EOL);
 }
 
 void

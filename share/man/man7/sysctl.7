@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd November 27, 2026
+.Dd December 8, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -300,6 +300,7 @@ privilege may change the value.
 .It kern.ccpu	integer	no
 .It kern.clockrate	struct clockinfo	no
 .It kern.consdev	integer	no
+.It kern.consdevs	dev_t[\|]	no
 .It kern.coredump	node	not applicable
 .It kern.cp_id	struct	no
 .It kern.cp_time	uint64_t[\|]	no
@@ -461,6 +462,23 @@ Refer to
 for additional details.
 .It Li kern.consdev ( Dv KERN_CONSDEV )
 Console device.
+.It Li kern.consdevs
+The devices that are a console now, as an array of
+.Vt dev_t ,
+the primary console
+.Pq Li kern.consdev
+first.
+A serial console a display took over and mirrors
+.Pq Cd options WSDISPLAY_MULTICONS
+stays in the list.
+.Xr init 8
+starts the
+.Xr getty 8
+of an
+.Ic onifconsole
+line of
+.Xr ttys 5
+when its device is one of them.
 .It Li kern.coredump
 Settings related to set-id processes coredumps.
 By default, set-id processes do not dump core in situations where

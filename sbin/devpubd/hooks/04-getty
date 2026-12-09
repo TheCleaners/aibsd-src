@@ -1,0 +1,30 @@
+#!/bin/sh
+#
+# $NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors.
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# A terminal that appears after boot (a display, a USB serial port):
+# have init(8) look at /etc/ttys again, so the getty its entry waits
+# with starts, and the console entry stands down if the display took
+# the console over.
+#
+
+event="$1"
+shift
+
+case $event in
+device-attach)
+	for dev; do
+		case $dev in
+		wsdisplay[0-9]*|ucom[0-9]*|com[0-9]*|plcom[0-9]*)
+			# Harmless before multi-user mode: init ignores it
+			# in single-user mode and while /etc/rc runs.
+			/bin/kill -HUP 1
+			exit 0
+			;;
+		esac
+	done
+	;;
+esac

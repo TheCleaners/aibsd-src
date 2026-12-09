@@ -205,7 +205,7 @@ find_login_ttys(void)
 
 	setttyent();
 	while ((tty = getttyent()) != NULL)
-		if ((tty->ty_status & TTY_ON) != 0 &&
+		if ((tty->ty_status & (TTY_ON | TTY_ONIFCONSOLE)) != 0 &&
 		    strstr(tty->ty_getty, "getty") != NULL) {
 			if (Ncon == Maxcon) {
 				if ((nCon = realloc(Con, (Maxcon + 10) *

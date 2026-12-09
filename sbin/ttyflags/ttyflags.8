@@ -32,7 +32,7 @@
 .\"
 .\" <<Id: LICENSE,v 1.2 2000/06/14 15:57:33 cgd Exp>>
 .\"
-.Dd October 7, 2006
+.Dd December 8, 2026
 .Dt TTYFLAGS 8
 .Os
 .Sh NAME
@@ -53,7 +53,13 @@ The options are as follows:
 .Bl -tag -width Ds
 .It Fl a
 Set the flags for all terminals in
-.Pa /etc/ttys .
+.Pa /etc/ttys ,
+except those marked
+.Ic onifconsole
+whose device is not a console device
+.Po see
+.Xr ttys 5
+.Pc .
 .It Fl v
 Be verbose about what the terminals' flags will be set to.
 .El

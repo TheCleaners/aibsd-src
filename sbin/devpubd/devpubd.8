@@ -86,11 +86,22 @@ script, which configures Bluetooth controllers that attach after
 .Pa /etc/rc.d/bluetooth
 started, such as one
 .Xr btattach 8
-restarted or a USB adapter plugged in.
+restarted or a USB adapter plugged in, and the
+.Pa 04-getty
+script, which has
+.Xr init 8
+read
+.Xr ttys 5
+again when a display or serial port attaches in multi-user mode, so its
+line gets a
+.Xr getty 8 .
 Additional scripts may be added for other dynamic device actions.
 .Sh SEE ALSO
+.Xr ttys 5 ,
 .Xr btattach 8 ,
 .Xr drvctl 8 ,
+.Xr getty 8 ,
+.Xr init 8 ,
 .Xr MAKEDEV 8
 .Sh HISTORY
 A

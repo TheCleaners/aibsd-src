@@ -41,6 +41,7 @@
 
 #define	_TTYS_OFF	"off"
 #define	_TTYS_ON	"on"
+#define	_TTYS_ONIFCONSOLE	"onifconsole"
 #define	_TTYS_SECURE	"secure"
 #define	_TTYS_WINDOW	"window"
 #define	_TTYS_CLASS	"class"
@@ -61,6 +62,7 @@ struct ttyent {
 #define	TTY_SOFTCAR	0x10	/* ignore hardware carrier (dev. spec.) */
 #define	TTY_MDMBUF	0x20	/* set 'MDMBUF' on open (dev. specific) */
 #define TTY_DTRCTS      0x40    /* set 'CDTRCTS' on open (dev. specific) */
+#define	TTY_ONIFCONSOLE	0x80	/* enable logins if a console device */
 	int	ty_status;	/* status flags */
 	__aconst char *ty_window;/* command to start up window manager */
 	__aconst char *ty_comment;/* comment field */

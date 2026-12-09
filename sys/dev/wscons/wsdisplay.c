@@ -333,6 +333,17 @@ wsdisplay_cn_isconsole(dev_t dev)
 		wsdisplay_ocn->cn_dev == dev);
 }
 
+/* The console this display mirrors: kern.consdevs (see cons.c). */
+static struct consdev *
+wsdisplay_cn_mirror(void)
+{
+
+	if (cn_tab == &wsdisplay_cons && !wsdisplay_multicons_suspended &&
+	    wsdisplay_multicons_enable)
+		return wsdisplay_ocn;
+	return NULL;
+}
+
 static void
 wsscreen_getc_poll(void *priv)
 {
@@ -1222,6 +1233,7 @@ wsdisplay_cnattach(const struct wsscreen_descr *type, void *cookie,
 #ifdef WSDISPLAY_MULTICONS
 		if (wsdisplay_ocn != NULL) {
 			cn_set_isconsole_func(wsdisplay_cn_isconsole);
+			cn_set_mirror_func(wsdisplay_cn_mirror);
 		}
 #endif
 	}

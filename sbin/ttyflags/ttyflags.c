@@ -46,11 +46,14 @@ __RCSID("$NetBSD: ttyflags.c,v 1.19 2014/05/04 20:43:30 mrg Exp $");
 
 #include <sys/types.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/sysctl.h>
 
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <paths.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,6 +62,7 @@ __RCSID("$NetBSD: ttyflags.c,v 1.19 2014/05/04 20:43:30 mrg Exp $");
 #include <unistd.h>
 
 static int change_all(void);
+static bool console_device(const char *);
 static int change_ttyflags(struct ttyent *);
 static int change_ttys(char **);
 __dead static void usage(void);
@@ -123,10 +127,46 @@ change_all(void)
 	int rval;
 
 	rval = 0;
-	for (tep = getttyent(); tep != NULL; tep = getttyent())
+	for (tep = getttyent(); tep != NULL; tep = getttyent()) {
+		/*
+		 * An onifconsole line that is no console is left alone:
+		 * the port may carry something else (a Bluetooth chip
+		 * that opening it would power up).
+		 */
+		if ((tep->ty_status & (TTY_ON | TTY_ONIFCONSOLE)) ==
+		    TTY_ONIFCONSOLE && !console_device(tep->ty_name))
+			continue;
 		if (change_ttyflags(tep))
 			rval = 1;
+	}
 	return (rval);
+}
+
+/*
+ * Whether the line named name is one of the console devices
+ * (kern.consdevs; a kernel without that list has one, kern.consdev).
+ */
+static bool
+console_device(const char *name)
+{
+	char path[PATH_MAX];
+	struct stat st;
+	dev_t devs[8];
+	size_t len = sizeof(devs), i;
+
+	(void)snprintf(path, sizeof(path), "%s%s", _PATH_DEV, name);
+	if (stat(path, &st) == -1 || !S_ISCHR(st.st_mode))
+		return false;
+	if (sysctlbyname("kern.consdevs", devs, &len, NULL, 0) == -1) {
+		len = sizeof(devs[0]);
+		if (errno != ENOENT ||
+		    sysctlbyname("kern.consdev", devs, &len, NULL, 0) == -1)
+			return false;
+	}
+	for (i = 0; i < len / sizeof(devs[0]); i++)
+		if (devs[i] == st.st_rdev)
+			return true;
+	return false;
 }
 
 /*

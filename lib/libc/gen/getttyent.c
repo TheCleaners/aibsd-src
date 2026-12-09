@@ -130,9 +130,11 @@ getttyent(void)
 #define	vcmp(e)	!strncmp(p, e, sizeof(e) - 1) && p[sizeof(e) - 1] == '='
 	for (; *p; p = skip(p, &zapchar)) {
 		if (scmp(_TTYS_OFF))
-			tty.ty_status &= ~TTY_ON;
+			tty.ty_status &= ~(TTY_ON | TTY_ONIFCONSOLE);
 		else if (scmp(_TTYS_ON))
 			tty.ty_status |= TTY_ON;
+		else if (scmp(_TTYS_ONIFCONSOLE))
+			tty.ty_status |= TTY_ONIFCONSOLE;
 		else if (scmp(_TTYS_SECURE))
 			tty.ty_status |= TTY_SECURE;
 		else if (scmp(_TTYS_LOCAL))

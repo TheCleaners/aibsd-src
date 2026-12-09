@@ -32,7 +32,7 @@
 .\"
 .\"     @(#)init.8	8.6 (Berkeley) 5/26/95
 .\"
-.Dd September 1, 2019
+.Dd December 8, 2026
 .Dt INIT 8
 .Os
 .Sh NAME
@@ -268,6 +268,40 @@ the change takes effect at the end of the current
 login session (e.g., the next time
 .Nm
 starts a process on the line).
+.Pp
+A line whose device node exists but whose device does not
+(opening it fails with
+.Er ENXIO
+or
+.Er ENODEV ) ,
+such as a display screen on a machine without a display or a USB
+serial port not plugged in, gets no process: it waits until the next
+.Dv SIGHUP .
+.Xr devpubd 8
+sends one when a display or serial port attaches.
+A line marked
+.Ic onifconsole
+in
+.Xr ttys 5
+is treated the same way while its device is not one of the console
+devices
+.Pq Va kern.consdevs :
+a serial console keeps its login after a display takes the console over
+and mirrors it to the serial port.
+.Pp
+The
+.Dq console
+and
+.Dq constty
+lines name whatever device is the console
+.Pq Va kern.consdev :
+a serial port on one boot, the first screen of the display on another.
+When that device has a line of its own that is on, the console line
+gets no process, so two
+.Xr getty 8
+processes do not share one terminal.
+A process already running on the console line keeps the device it
+opened and is not restarted when it ends.
 If a line is commented out or deleted from
 .Xr ttys 5 ,
 .Nm

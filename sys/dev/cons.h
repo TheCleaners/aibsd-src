@@ -94,6 +94,13 @@ typedef struct cnm_state {
 extern bool (*_cn_isconsole_func)(dev_t);
 void	cn_set_isconsole_func(bool (*)(dev_t));
 
+/*
+ * Another console the primary (cn_tab) sends its output to and takes
+ * input from: the serial console a display took over (wsdisplay's
+ * multicons).  Listed in kern.consdevs.
+ */
+void	cn_set_mirror_func(struct consdev *(*)(void));
+
 #define	_cn_isconsole__cn_tab(d) (cn_tab != NULL && (d) == cn_tab->cn_dev)
 #define	_cn_isconsole__cn_hw(d)	 (cn_hw  != NULL && (d) == cn_hw->cn_dev)
 #define	_cn_isconsole(d)	 (_cn_isconsole__cn_tab(d) ||		\

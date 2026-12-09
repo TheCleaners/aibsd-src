@@ -4,17 +4,25 @@
 #
 # name	getty				type	status		comments
 #
+# The serial ports are onifconsole: the one the console is on keeps a
+# login when a display takes the console over (and mirrors it); ports
+# used for anything else (a Bluetooth controller) get none.
+#
 console	"/usr/libexec/getty default"	vt100	off secure
 constty	"/usr/libexec/getty default"	vt100	on secure
-ttyE0	"/usr/libexec/getty Pc"		wsvt25	off secure
-ttyE1	"/usr/libexec/getty Pc"		wsvt25	off secure
-ttyE2	"/usr/libexec/getty Pc"		wsvt25	off secure
-ttyE3	"/usr/libexec/getty Pc"		wsvt25	off secure
-tty00	"/usr/libexec/getty default"	unknown off secure
-tty01	"/usr/libexec/getty default"	unknown off secure
-tty02	"/usr/libexec/getty default"	unknown off secure
-tty03	"/usr/libexec/getty default"	unknown off secure
-tty04	"/usr/libexec/getty default"	unknown off secure
-tty05	"/usr/libexec/getty default"	unknown off secure
-tty06	"/usr/libexec/getty default"	unknown off secure
-tty07	"/usr/libexec/getty default"	unknown off secure
+ttyE0	"/usr/libexec/getty Pc"		wsvt25	on secure
+ttyE1	"/usr/libexec/getty Pc"		wsvt25	on secure
+ttyE2	"/usr/libexec/getty Pc"		wsvt25	on secure
+ttyE3	"/usr/libexec/getty Pc"		wsvt25	on secure
+tty00	"/usr/libexec/getty default"	unknown onifconsole secure
+tty01	"/usr/libexec/getty default"	unknown onifconsole secure
+tty02	"/usr/libexec/getty default"	unknown onifconsole secure
+tty03	"/usr/libexec/getty default"	unknown onifconsole secure
+tty04	"/usr/libexec/getty default"	unknown onifconsole secure
+tty05	"/usr/libexec/getty default"	unknown onifconsole secure
+tty06	"/usr/libexec/getty default"	unknown onifconsole secure
+tty07	"/usr/libexec/getty default"	unknown onifconsole secure
+plcom0	"/usr/libexec/getty default"	unknown onifconsole secure
+plcom1	"/usr/libexec/getty default"	unknown onifconsole secure
+plcom2	"/usr/libexec/getty default"	unknown onifconsole secure
+plcom3	"/usr/libexec/getty default"	unknown onifconsole secure

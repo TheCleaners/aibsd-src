@@ -156,6 +156,8 @@ typedef struct init_session {
 	int	se_flags;		/* status of session */
 #define	SE_SHUTDOWN	0x1		/* session won't be restarted */
 #define	SE_PRESENT	0x2		/* session is in /etc/ttys */
+#define	SE_IFCONSOLE	0x4		/* only while a console device */
+#define	SE_PARKED	0x8		/* no device when last tried */
 	char	*se_device;		/* filename of port */
 	char	*se_getty;		/* what to run on that port */
 	char	**se_getty_argv;	/* pre-parsed argument array */
@@ -180,6 +182,9 @@ static int setupargv(session_t *, struct ttyent *);
 static pid_t start_getty(session_t *);
 static void free_session(session_t *);
 static session_t *new_session(session_t *, int, struct ttyent *);
+static void console_sessions(void);
+static bool is_console_device(const char *);
+static void unlink_session(session_t *);
 static session_t *sessions;
 static void setsecuritylevel(int);
 static int getsecuritylevel(void);
@@ -1092,8 +1097,8 @@ new_session(session_t *sprev, int session_index, struct ttyent *typ)
 {
 	session_t *sp;
 
-	if ((typ->ty_status & TTY_ON) == 0 || typ->ty_name == NULL ||
-	    typ->ty_getty == NULL)
+	if ((typ->ty_status & (TTY_ON | TTY_ONIFCONSOLE)) == 0 ||
+	    typ->ty_name == NULL || typ->ty_getty == NULL)
 		return NULL;
 
 	sp = malloc(sizeof (session_t));
@@ -1102,6 +1107,8 @@ new_session(session_t *sprev, int session_index, struct ttyent *typ)
 	(void)memset(sp, 0, sizeof *sp);
 
 	sp->se_flags = SE_PRESENT;
+	if ((typ->ty_status & (TTY_ON | TTY_ONIFCONSOLE)) == TTY_ONIFCONSOLE)
+		sp->se_flags |= SE_IFCONSOLE;
 	sp->se_index = session_index;
 
 	(void)asprintf(&sp->se_device, "%s%s", _PATH_DEV, typ->ty_name);
@@ -1228,6 +1235,7 @@ read_ttys(void)
 		if ((snext = new_session(sp, ++session_index, typ)) != NULL)
 			sp = snext;
 	(void)endttyent();
+	console_sessions();
 
 	return (state_func_t)multi_user;
 }
@@ -1273,6 +1281,37 @@ start_getty(session_t *sp)
 	sigset_t mask;
 	time_t current_time = time(NULL);
 	bool do_sleep = false;
+	int fd;
+
+	/*
+	 * An onifconsole line whose device is no console now, and a port
+	 * whose node exists but whose device does not (a display screen
+	 * on a board without one, a USB serial port not plugged in), get
+	 * no getty: the latter would only fail and be started again.  The
+	 * entry waits until init is told to look again (SIGHUP; see
+	 * devpubd(8)).  Opening without blocking waits for no carrier.
+	 */
+	if ((sp->se_flags & SE_IFCONSOLE) != 0 &&
+	    !is_console_device(sp->se_device))
+		return 0;
+	/*
+	 * Only a line that never ran, was parked, or whose getty ended at
+	 * once is tried: after a login session the device is there, and
+	 * opening a serial port then would wait out its hang-up time.
+	 */
+	if ((sp->se_flags & SE_PARKED) != 0 || sp->se_started.tv_sec == 0 ||
+	    (current_time >= sp->se_started.tv_sec &&
+	     current_time - sp->se_started.tv_sec < GETTY_SPACING)) {
+		fd = open(sp->se_device,
+		    O_RDWR | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+		if (fd == -1 && (errno == ENXIO || errno == ENODEV)) {
+			sp->se_flags |= SE_PARKED;
+			return 0;
+		}
+		sp->se_flags &= ~SE_PARKED;
+		if (fd != -1)
+			(void)close(fd);
+	}
 
 	if (current_time >= sp->se_started.tv_sec &&
 	    current_time - sp->se_started.tv_sec < GETTY_SPACING) {
@@ -1419,7 +1458,7 @@ static void
 collect_child(pid_t pid, int status)
 {
 #ifndef LETS_GET_SMALL
-	session_t *sp, *sprev, *snext;
+	session_t *sp;
 
 	if (! sessions)
 		return;
@@ -1432,13 +1471,7 @@ collect_child(pid_t pid, int status)
 	sp->se_process = 0;
 
 	if (sp->se_flags & SE_SHUTDOWN) {
-		if ((sprev = sp->se_prev) != NULL)
-			sprev->se_next = sp->se_next;
-		else
-			sessions = sp->se_next;
-		if ((snext = sp->se_next) != NULL)
-			snext->se_prev = sp->se_prev;
-		free_session(sp);
+		unlink_session(sp);
 		return;
 	}
 
@@ -1447,6 +1480,8 @@ collect_child(pid_t pid, int status)
 		requested_transition = clean_ttys;
 		return;
 	}
+	if (pid == 0)		/* no device: waits for the next SIGHUP */
+		return;
 
 	sp->se_process = pid;
 	(void)gettimeofday(&sp->se_started, NULL);
@@ -1488,7 +1523,7 @@ multi_user(void)
 {
 	pid_t pid;
 	int status;
-	session_t *sp;
+	session_t *sp, *snext;
 
 	requested_transition = 0;
 
@@ -1501,14 +1536,22 @@ multi_user(void)
 	if (getsecuritylevel() == 0)
 		setsecuritylevel(1);
 
-	for (sp = sessions; sp; sp = sp->se_next) {
+	for (sp = sessions; sp; sp = snext) {
+		snext = sp->se_next;
 		if (sp->se_process)
 			continue;
+		/* Turned off, gone from ttys, or no more logins: no getty.  */
+		if (sp->se_flags & SE_SHUTDOWN) {
+			unlink_session(sp);
+			continue;
+		}
 		if ((pid = start_getty(sp)) == -1) {
 			/* serious trouble */
 			requested_transition = clean_ttys;
 			break;
 		}
+		if (pid == 0)
+			continue;
 		sp->se_process = pid;
 		(void)gettimeofday(&sp->se_started, NULL);
 		add_session(sp);
@@ -1553,14 +1596,17 @@ clean_ttys(void)
 				    session_index);
 				sp->se_index = session_index;
 			}
-			if ((typ->ty_status & TTY_ON) == 0 ||
+			if ((typ->ty_status & (TTY_ON | TTY_ONIFCONSOLE)) == 0 ||
 			    typ->ty_getty == 0) {
 				sp->se_flags |= SE_SHUTDOWN;
 				if (sp->se_process != 0)
 					(void)kill(sp->se_process, SIGHUP);
 				continue;
 			}
-			sp->se_flags &= ~SE_SHUTDOWN;
+			sp->se_flags &= ~(SE_SHUTDOWN | SE_IFCONSOLE);
+			if ((typ->ty_status & (TTY_ON | TTY_ONIFCONSOLE)) ==
+			    TTY_ONIFCONSOLE)
+				sp->se_flags |= SE_IFCONSOLE;
 			if (setupargv(sp, typ) == 0) {
 				warning("can't parse getty for port `%s'",
 				    sp->se_device);
@@ -1584,8 +1630,98 @@ clean_ttys(void)
 			if (sp->se_process != 0)
 				(void)kill(sp->se_process, SIGHUP);
 		}
+	console_sessions();
 
 	return (state_func_t)multi_user;
+}
+
+/*
+ * Whether path is one of the console devices (kern.consdevs): the
+ * primary, and a serial console a display took over and mirrors.  A
+ * kernel without that list has one console, kern.consdev.
+ */
+static bool
+is_console_device(const char *path)
+{
+	struct stat st;
+	dev_t devs[8];
+	size_t len = sizeof(devs), i;
+
+	if (stat(path, &st) == -1 || !S_ISCHR(st.st_mode))
+		return false;
+	if (sysctlbyname("kern.consdevs", devs, &len, NULL, 0) == -1) {
+		len = sizeof(devs[0]);
+		if (errno != ENOENT ||
+		    sysctlbyname("kern.consdev", devs, &len, NULL, 0) == -1)
+			return false;
+	}
+	for (i = 0; i < len / sizeof(devs[0]); i++)
+		if (devs[i] == st.st_rdev)
+			return true;
+	return false;
+}
+
+/*
+ * The console entries (constty, console) name whatever device the
+ * console is: a serial port on one boot, the display's first screen on
+ * another.  When that device has an entry of its own that is on, a
+ * second getty on the console entry would fight it for the terminal:
+ * the console entry stands down.  A session already running on it
+ * opened the console of its time (the serial port, before a display
+ * took the console over) and keeps it: it is not restarted when it
+ * ends.
+ */
+static void
+console_sessions(void)
+{
+	session_t *sp, *op, *snext;
+	struct stat st;
+	dev_t consdev;
+	size_t len = sizeof(consdev);
+	const size_t devlen = sizeof(_PATH_DEV) - 1;
+
+	if (sysctlbyname("kern.consdev", &consdev, &len, NULL, 0) == -1 ||
+	    consdev == NODEV)
+		return;
+	for (sp = sessions; sp != NULL; sp = snext) {
+		snext = sp->se_next;
+		if (strcmp(sp->se_device + devlen, "constty") != 0 &&
+		    strcmp(sp->se_device + devlen, "console") != 0)
+			continue;
+		for (op = sessions; op != NULL; op = op->se_next) {
+			if (op == sp || (op->se_flags & SE_SHUTDOWN) != 0)
+				continue;
+			/* Only a line that will have a getty there.  */
+			if ((op->se_flags & SE_IFCONSOLE) != 0 &&
+			    !is_console_device(op->se_device))
+				continue;
+			if (stat(op->se_device, &st) == 0 &&
+			    S_ISCHR(st.st_mode) && st.st_rdev == consdev)
+				break;
+		}
+		if (op == NULL)
+			continue;
+		if (sp->se_process != 0) {
+			/* collect_child removes it when it ends */
+			sp->se_flags |= SE_SHUTDOWN;
+			continue;
+		}
+		unlink_session(sp);
+	}
+}
+
+/* Take sp, which runs no process, off the list and free it.  */
+static void
+unlink_session(session_t *sp)
+{
+
+	if (sp->se_prev != NULL)
+		sp->se_prev->se_next = sp->se_next;
+	else
+		sessions = sp->se_next;
+	if (sp->se_next != NULL)
+		sp->se_next->se_prev = sp->se_prev;
+	free_session(sp);
 }
 
 /*

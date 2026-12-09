@@ -29,7 +29,7 @@
 .\"
 .\"     from: @(#)ttys.5	8.1 (Berkeley) 6/4/93
 .\"
-.Dd July 6, 2024
+.Dd December 8, 2026
 .Dt TTYS 5
 .Os
 .Sh NAME
@@ -106,9 +106,24 @@ should
 .Pq or should not
 execute the command given in the second field.
 .\"
+.It Ic onifconsole
+As
+.Ic on ,
+while the line's device is a console device
+.Pq the Va kern.consdevs No sysctl ,
+and as
+.Ic off
+otherwise; a process already running on the line when it stops being
+a console device runs until it ends.
+A serial port stays a console device when a display takes the console
+over and mirrors it, so its line keeps a login; a serial port used for
+something else gets none.
+.\"
 .It Ic secure
 If
 .Ic on
+or
+.Ic onifconsole
 is specified, allows users with a uid of 0
 .Pq e.g. Qq root
 to login on this line.
