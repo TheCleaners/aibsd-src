@@ -51,6 +51,11 @@ device	bcm2838pcie: pcibus
 attach bcm2838pcie at fdt with bcm2838pcie_fdt
 file	arch/arm/broadcom/bcm2838_pcie.c	bcm2838pcie
 
+# Set-top-box L2 interrupt controllers (BCM2711 AON: HDMI hot-plug, CEC)
+device	bcmstbintc
+attach	bcmstbintc at fdt
+file	arch/arm/broadcom/bcmstb_intc.c		bcmstbintc
+
 # AUX
 device	bcmaux: fdt_clock
 attach	bcmaux at fdt with bcmaux_fdt

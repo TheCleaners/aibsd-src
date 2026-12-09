@@ -190,6 +190,7 @@ bcmicu* 	at fdt? pass 1		# Broadcom BCM283x ICU
 tegralic*	at fdt? pass 1		# NVIDIA Tegra LIC
 gic*		at fdt? pass 1		# ARM GICv2
 gic*		at acpi?
+bcmstbintc*	at fdt? pass 2		# Broadcom STB L2 interrupt controller
 armgic0 	at gic?
 gicvthree*	at fdt? pass 1		# ARM GICv3
 gicvthree*	at acpi?

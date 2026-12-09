@@ -278,6 +278,7 @@ struct vcprop_tag_boardserial {
 #define	VCPROP_CLK_PIXEL	9
 #define	VCPROP_CLK_PWM		10
 #define	VCPROP_CLK_EMMC2	12
+#define	VCPROP_CLK_M2MC		13	/* HDMI state machines (BCM2711) */
 
 struct vcprop_clock {
 	uint32_t pclk;

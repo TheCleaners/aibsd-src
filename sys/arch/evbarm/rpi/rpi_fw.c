@@ -236,6 +236,15 @@ rpifwclk_clk(struct rpifwclk_softc *sc, uint32_t id)
 	new = kmem_zalloc(sizeof(*new), KM_SLEEP);
 	new->id = id;
 	new->min = rpifwclk_rate_op(VCPROPTAG_GET_MIN_CLOCKRATE, id, 0);
+	/*
+	 * The firmware gives M2MC, the clock of both HDMI controllers'
+	 * state machines, no minimum, and leaves it stopped when no
+	 * display was connected at boot.  It must run for the
+	 * controllers' registers to answer; 120 MHz is the floor Linux
+	 * uses.  The display driver raises it for each mode.
+	 */
+	if (id == VCPROP_CLK_M2MC && new->min < 120000000)
+		new->min = 120000000;
 	new->max = rpifwclk_rate_op(VCPROPTAG_GET_MAX_CLOCKRATE, id, 0);
 	new->base.domain = &sc->sc_clkdom;
 	new->base.name = kmem_asprintf("fwclk%u", id);
@@ -326,12 +335,22 @@ rpifwclk_set_rate(void *priv, struct clk *clk, u_int rate)
 
 /*
  * The firmware runs its clocks itself (gating them would starve the
- * VideoCore's own users): enabling and disabling are no-ops.
+ * VideoCore's own users), so disabling is a no-op and enabling only
+ * starts a clock the firmware left stopped: with no display connected
+ * at boot it does not start the HDMI state machine clock, whose rate
+ * then reads 0, and the HDMI controller's registers hang the CPU when
+ * accessed.  Such a clock starts at its minimum rate.
  */
 static int
 rpifwclk_enable(void *priv, struct clk *clk)
 {
-	return 0;
+	struct rpifwclk_clk * const c = (struct rpifwclk_clk *)clk;
+
+	if (c->min == 0 ||
+	    rpifwclk_rate_op(VCPROPTAG_GET_CLOCKRATE, c->id, 0) != 0)
+		return 0;
+	return rpifwclk_rate_op(VCPROPTAG_SET_CLOCKRATE, c->id, c->min) != 0 ?
+	    0 : EIO;
 }
 
 static int
