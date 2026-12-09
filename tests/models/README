@@ -1,0 +1,72 @@
+$NetBSD$
+
+Models of kernel protocols
+
+Small models of parts of the kernel where the order of events between
+threads decides whether the code is right, each checked exhaustively
+by a model checker for a few threads.  A test shows that the runs it
+happens to make come out right; a model shows it for every order the
+model allows.
+
+What is here
+
+uvm/PoolDrain.tla	uvm_pool_drain_all() and the page daemon's pool
+			drain thread: nobody is told "drained" without
+			a whole drain after the request, no wakeup is
+			lost, and with the bounded wait nobody is stuck.
+uvm/ContigSpare.tla	The pages a request for a run of contiguous
+			pages sets aside while it waits for memory
+			(uvm_pglistalloc_contig, uvm_contig_take): it
+			never has more than the run it asked for,
+			keeps nothing that it took out of the reserve,
+			is given only pages it gathered itself, and
+			returns with nothing set aside; and where only
+			the requests are in each other's way, each of
+			them returns -- none waits for another for
+			ever.
+
+Running them
+
+	TLA2TOOLS=/path/to/tla2tools.jar ./run-models
+
+The TLA+ models are written in PlusCal, in a comment at the top of
+each .tla file, with the TLA+ translation below it.  After a change to
+the PlusCal text, translate again (java -cp tla2tools.jar pcal.trans
+File.tla) before running.
+
+Keeping a model true to the code
+
+A model that no longer describes the code proves nothing about it.
+Three things hold the two together.
+
+1. MANIFEST names the functions each model describes and records the
+   SHA-256 of each function's text.  check-sync fails when one has
+   changed; it is to run before changes are pushed.  Then read the
+   change, bring the model in line, run it, and record the new text
+   with "check-sync -u".  A change that leaves the model's steps as
+   they are (a comment, a counter) needs only the last step.
+
+2. The invariants a model proves are asserted in the code where they
+   can be (KASSERT), under the same names in a comment where they
+   cannot, so that the kernel's own tests exercise the same claims.
+
+3. The labels in a model follow the code's steps, and the model's
+   header says which label is which step.  Each constant says which
+   expression in the code it stands for; where the code tells two
+   values apart (two reserves, two timeouts), so does the model.
+
+Writing one
+
+Keep the configurations small: the models are run before every push,
+and all of them together are to take a few minutes.  A configuration
+that needs longer is run by hand when the model changes, and is not
+kept here.  A few pages and two threads show what more would;
+a second configuration with other numbers costs less than one large
+one.
+
+Model the steps at which other threads can see a change: each lock
+taken and released, each sleep and wakeup, each published value.  Keep
+ghost variables for what a property needs to say and the code does not
+keep.  Check that the model can fail: break it the way the code could
+be broken (leave out a wakeup, publish the wrong value) and see the
+checker object, before believing its silence.

@@ -1,0 +1,80 @@
+#!/bin/sh
+#	$NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# check-sync: has a function that a model describes changed since the
+# model was last checked against it?
+#
+# A model is of use for as long as it describes the code.  MANIFEST
+# names, for each model, the functions it describes and the SHA-256 of
+# each function's text.  This compares them with the source tree and
+# fails if any differ: read the change, bring the model in line with
+# it, run the model (run-models), and record the new text with
+# "check-sync -u".
+#
+# usage: check-sync [-u] [srcdir]
+
+update=false
+if [ "$1" = "-u" ]; then
+	update=true
+	shift
+fi
+dir=$(dirname "$0")
+src=${1:-$dir/../..}
+manifest=$dir/MANIFEST
+
+sha256()
+{
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum | cut -d' ' -f1
+	else
+		cksum -a sha256 | cut -d' ' -f1
+	fi
+}
+
+# The text of a function: from the line before the one its name begins,
+# as style(9) writes definitions, to the closing brace in column one.
+function_text()
+{
+	awk -v name="$2" '
+		!found && index($0, name "(") == 1 { print prev; found = 1 }
+		found { print }
+		found && /^}/ { exit }
+		{ prev = $0 }
+	' "$1"
+}
+
+status=0
+tmp=$(mktemp) || exit 1
+trap 'rm -f "$tmp"' EXIT
+while IFS= read -r line; do
+	case $line in
+	''|'#'*)
+		printf '%s\n' "$line" >>"$tmp"
+		continue
+		;;
+	esac
+	set -- $line
+	model=$1 file=$2 func=$3 old=$4
+	text=$(function_text "$src/$file" "$func")
+	if [ -z "$text" ]; then
+		echo "check-sync: $file: $func: not found" >&2
+		status=1
+		new=$old
+	else
+		new=$(printf '%s\n' "$text" | sha256)
+	fi
+	if [ "$new" != "$old" ] && ! $update; then
+		echo "check-sync: $func ($file) has changed:" \
+		    "check $model against it" >&2
+		status=1
+	fi
+	printf '%s\t%s\t\t%s\t\t%s\n' "$model" "$file" "$func" "$new" >>"$tmp"
+done <"$manifest"
+if $update && [ $status -eq 0 ]; then
+	cat "$tmp" >"$manifest"
+fi
+exit $status

@@ -1,0 +1,44 @@
+#!/bin/sh
+#	$NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# run-models: run every model here through its checker.
+#
+# The TLA+ models (*.tla, one run per *.cfg beside them) need Java and
+# the TLA+ tools: set TLA2TOOLS to tla2tools.jar.  Nothing is written
+# into the source tree.
+#
+# usage: run-models [model.cfg ...]
+
+dir=$(cd "$(dirname "$0")" && pwd)
+: "${TLA2TOOLS:?set TLA2TOOLS to tla2tools.jar}"
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+
+[ $# -gt 0 ] || set -- "$dir"/*/*.cfg
+status=0
+for cfg; do
+	# Model_variant.cfg is a second run of Model.tla.
+	spec=${cfg%.cfg}
+	spec=${spec%%_*}.tla
+	[ -f "$spec" ] || spec=${cfg%.cfg}.tla
+	name=$(basename "${cfg%.cfg}")
+	cp "$spec" "$cfg" "$work"/ || exit 1
+	if (cd "$work" && java -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+	    -workers auto -metadir "$work/states.$name" \
+	    -config "$(basename "$cfg")" "$(basename "$spec")") \
+	    >"$work/$name.out" 2>&1 &&
+	    grep -q "No error has been found" "$work/$name.out"; then
+		echo "$name: ok," \
+		    "$(sed -n 's/^\([0-9]* states generated, [0-9]* distinct\).*/\1/p' \
+		    "$work/$name.out" | tail -1) states"
+	else
+		echo "$name: FAILED"
+		grep -E "Error|violated" "$work/$name.out" | head -5
+		status=1
+	fi
+done
+exit $status
