@@ -662,7 +662,10 @@ bcmstb_conf_hook(void *v, int bus, int dev, int fn, pcireg_t id)
 		    | __SHIFTIN(dev, PCIE_EXT_CFG_INDEX_SLOT)
 		    | __SHIFTIN(fn, PCIE_EXT_CFG_INDEX_FUNC);
 
-		rpi_notify_xhci_reset(idx);
+		int error = rpi_notify_xhci_reset(idx);
+		if (error != 0)
+			aprint_error("bcm2838pcie: VL805 firmware load"
+			    " (notify xHCI reset) failed: %d\n", error);
 	}
 
 	return PCI_CONF_DEFAULT;

@@ -288,6 +288,7 @@ tegra210xphy*	at tegra210xpad?
 # PCIE
 applepcie*	at fdt?			# Apple PCIe
 pcihost*	at fdt?			# Generic PCI host controller
+bcm2838pcie*	at fdt?			# Broadcom BCM2711 PCIe (Raspberry Pi 4/400)
 acpipchb*	at acpi?		# ACPI PCIe host bridge
 rkpcie* 	at fdt?			# Rockchip AXI PCIE
 rkpciephy*	at fdt? pass 9		# Rockchip AXI PCIE PHY
@@ -372,7 +373,7 @@ com*		at puc? port ?
 # I2C controllers
 options 	I2C_MAX_ADDR=0xfff
 appleiic*	at fdt?			# Apple I2C
-bsciic* 	at fdt?			# Broadcom BCM283x Serial Control
+bsciic* 	at fdt? pass 4		# Broadcom BCM283x Serial Control
 bsciic* 	at acpi?
 dwiic*		at fdt?			# Designware I2C
 dwiic*		at acpi?
@@ -424,6 +425,7 @@ sun60ia733ppu*	at fdt? pass 0		# Allwinner A733 PPU
 amdccp* 	at fdt?			# AMD Cryptographic Coprocessor RNG
 amdccp* 	at acpi?
 bcmrng* 	at fdt?			# Broadcom BCM283x RNG
+bcm2838rng*	at fdt?			# Broadcom BCM2711 RNG200
 mesonrng*	at fdt?			# Amlogic Meson RNG
 rkv1crypto* 	at fdt?			# Rockchip Crypto v1
 sun8icrypto* 	at fdt?			# Allwinner Crypto Engine
@@ -574,6 +576,7 @@ rkusbphy*	at rkusb?
 #rktcphy* 	at rktypec?
 sunxiusbphy*	at fdt? pass 9		# Allwinner USB PHY
 sunxiusb3phy*	at fdt? pass 9		# Allwinner USB3 PHY
+usbnopphy*	at fdt? pass 9		# USB PHY without controls
 tegrausbphy*	at fdt?			# NVIDIA Tegra USB PHY
 dwctwo* 	at fdt?			# Designware USB DRD
 ehci*		at fdt?			# EHCI

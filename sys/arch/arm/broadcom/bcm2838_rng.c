@@ -50,6 +50,7 @@ CFATTACH_DECL_NEW(bcm2838rng_fdt, sizeof(struct bcm2838rng_softc),
     bcm2838rng_match, bcm2838rng_attach, NULL, NULL);
 
 static const struct device_compatible_entry compat_data[] = {
+	{ .compat = "brcm,bcm2711-rng200" },
 	{ .compat = "brcm,bcm2838-rng200" },
 	DEVICE_COMPAT_EOL
 };
