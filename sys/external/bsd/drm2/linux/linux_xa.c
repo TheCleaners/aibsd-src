@@ -39,6 +39,9 @@ __KERNEL_RCSID(0, "$NetBSD: linux_xa.c,v 1.4 2024/05/22 15:59:25 riastradh Exp $
  * (and negative-lookups -- finding a free key).
  */
 
+#include <sys/param.h>
+#include <sys/types.h>
+
 #include <sys/cpu.h>
 #include <sys/pool.h>
 #include <sys/rbtree.h>
