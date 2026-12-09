@@ -77,6 +77,7 @@ extern	struct consdev *cn_tab;
 extern	struct consdev *cn_hw;
 extern	void (*cn_tap)(int);
 extern	int (*cn_tapgetc)(void);
+extern	void (*cn_writetap)(const char *, size_t);
 
 void	cn_set_tab(struct consdev *);
 

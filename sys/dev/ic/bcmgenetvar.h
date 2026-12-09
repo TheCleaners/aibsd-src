@@ -75,6 +75,16 @@ struct genet_softc {
 	struct genet_ring	sc_rx;
 
 	krndsource_t		sc_rndsource;
+
+	/*
+	 * Network console: frames sent from buffers of our own, and which
+	 * of them each transmit descriptor holds (-1: none).
+	 */
+	bus_dma_segment_t	sc_nc_seg;
+	bus_dmamap_t		sc_nc_map;
+	void			*sc_nc_va;
+	uint32_t		sc_nc_busy;
+	int8_t			sc_tx_ncbuf[GENET_DMA_DESC_COUNT];
 };
 
 int	genet_attach(struct genet_softc *);

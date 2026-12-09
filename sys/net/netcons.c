@@ -61,7 +61,8 @@
  * the kernel debugger) and "input <text>" (console input, read by ddb).
  *
  * Configuration (x86: the boot loader's "netcons" command or boot.cfg
- * line), words separated by spaces:
+ * line; arm: the kernel argument netcons=, words joined by commas),
+ * words separated by spaces or commas:
  *
  *	off			no network console
  *	broadcast		send broadcasts (the default)
@@ -113,6 +114,13 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <machine/cpu.h>
 #include <machine/cpu_counter.h>
 #define	NC_HAVE_BOOTINFO
+#elif defined(__aarch64__) || defined(__arm__)
+#include <sys/kmem.h>
+#include <sys/reboot.h>
+#include <arm/bootconfig.h>
+#include <machine/cpu.h>
+#include <machine/cpu_counter.h>
+#define	NC_HAVE_BOOTARGS
 #endif
 
 #define	NC_RINGSZ	(64 * 1024)		/* power of two */
@@ -203,6 +211,16 @@ netcons_append(const char *p, size_t n)
 			nc.tail = nc.head - NC_RINGSZ;	/* lose the oldest */
 	}
 	NC_UNLOCK(s);
+}
+
+/* What programs write to /dev/console. */
+static void
+netcons_write(const char *p, size_t n)
+{
+
+	netcons_append(p, n);
+	if (memchr(p, '\n', n) != NULL)
+		netcons_flush(false);
 }
 
 static void
@@ -706,12 +724,13 @@ netcons_configure(const char *spec)
 	int n;
 
 	for (;;) {
-		while (*spec == ' ' || *spec == '\t')
+		while (*spec == ' ' || *spec == '\t' || *spec == ',')
 			spec++;
 		if (*spec == '\0')
 			break;
 		w = spec;
-		while (*spec != '\0' && *spec != ' ' && *spec != '\t')
+		while (*spec != '\0' && *spec != ' ' && *spec != '\t' &&
+		    *spec != ',')
 			spec++;
 		len = spec - w;
 
@@ -768,6 +787,19 @@ netcons_register(struct ifnet *ifp, const struct netcons_ops *ops,
 			return;
 	}
 #endif
+#ifdef NC_HAVE_BOOTARGS
+	if (boot_args != NULL) {
+		char *spec = get_bootconf_string(boot_args, "netcons");
+
+		if (spec != NULL) {
+			bool on = netcons_configure(spec);
+
+			kmem_free(spec, strlen(spec) + 1);
+			if (!on)
+				return;
+		}
+	}
+#endif
 
 	/* Start with what the kernel has printed so far. */
 	NC_LOCK(s);
@@ -786,7 +818,7 @@ netcons_register(struct ifnet *ifp, const struct netcons_ops *ops,
 	}
 	memcpy(nc.enaddr, CLLADDR(ifp->if_sadl), ETHER_ADDR_LEN);
 	strlcpy(nc.macstr, ether_sprintf(nc.enaddr), sizeof(nc.macstr));
-#ifdef NC_HAVE_BOOTINFO
+#if defined(NC_HAVE_BOOTINFO) || defined(NC_HAVE_BOOTARGS)
 	nc.nonce = (cpu_hascounter() ? cpu_counter32() : 0) ^
 #else
 	nc.nonce = 0 ^
@@ -801,6 +833,7 @@ netcons_register(struct ifnet *ifp, const struct netcons_ops *ops,
 	membar_producer();
 	nc.ops = ops;
 	cn_tap = netcons_putc;
+	cn_writetap = netcons_write;
 	if (nc.haskey || nc.noauth)
 		cn_tapgetc = netcons_getc;
 
@@ -834,6 +867,7 @@ netcons_deregister(struct ifnet *ifp)
 	if (nc.ifp != ifp || nc.ops == NULL)
 		return;
 	cn_tap = NULL;
+	cn_writetap = NULL;
 	cn_tapgetc = NULL;
 	callout_halt(&nc.retry, NULL);
 	nc.ops = NULL;

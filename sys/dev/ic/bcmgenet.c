@@ -30,7 +30,10 @@
  * Broadcom GENETv5
  */
 
+#ifdef _KERNEL_OPT
 #include "opt_ddb.h"
+#include "opt_netcons.h"
+#endif
 
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: bcmgenet.c,v 1.26 2026/11/26 12:35:53 msaitoh Exp $");
@@ -57,6 +60,15 @@ __KERNEL_RCSID(0, "$NetBSD: bcmgenet.c,v 1.26 2026/11/26 12:35:53 msaitoh Exp $"
 
 #include <dev/ic/bcmgenetreg.h>
 #include <dev/ic/bcmgenetvar.h>
+
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+#include <net/netcons.h>
+
+#define	GENET_NC_NBUF		8
+#define	GENET_NC_BUFSZ		2048
+
+static void	genet_netcons_attach(struct genet_softc *);
+#endif
 
 CTASSERT(MCLBYTES == 2048);
 
@@ -618,6 +630,14 @@ genet_free_txbuf(struct genet_softc *sc, int index)
 {
 	struct genet_bufmap *bmap;
 
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	if (sc->sc_tx_ncbuf[index] >= 0) {
+		sc->sc_nc_busy &= ~(1U << sc->sc_tx_ncbuf[index]);
+		sc->sc_tx_ncbuf[index] = -1;
+		return 1;
+	}
+#endif
+
 	bmap = &sc->sc_tx.buf_map[index];
 	if (bmap->mbuf == NULL)
 		return 0;
@@ -680,8 +700,10 @@ genet_stop_locked(struct genet_softc *sc, int disable)
 	genet_disable_intr(sc);
 
 	/* Free TX buffers */
+	GENET_TXLOCK(sc);
 	for (i=0; i<TX_DESC_COUNT; ++i)
 		genet_free_txbuf(sc, i);
+	GENET_TXUNLOCK(sc);
 
 	sc->sc_if_flags &= ~IFF_RUNNING;
 	ifp->if_flags &= ~IFF_RUNNING;
@@ -740,6 +762,22 @@ genet_rxintr(struct genet_softc *sc, int qid)
 		}
 
 		m = sc->sc_rx.buf_map[index].mbuf;
+
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+		/* A network console frame: taken here, the buffer reused. */
+		bus_dmamap_sync(sc->sc_rx.buf_tag,
+		    sc->sc_rx.buf_map[index].map, 0,
+		    sc->sc_rx.buf_map[index].map->dm_mapsize,
+		    BUS_DMASYNC_POSTREAD);
+		if (netcons_input(ifp, mtod(m, char *) + ETHER_ALIGN,
+		    len - ETHER_ALIGN)) {
+			bus_dmamap_sync(sc->sc_rx.buf_tag,
+			    sc->sc_rx.buf_map[index].map, 0,
+			    sc->sc_rx.buf_map[index].map->dm_mapsize,
+			    BUS_DMASYNC_PREREAD);
+			goto next;
+		}
+#endif
 
 		if ((m0 = genet_alloc_mbufcl(sc)) == NULL) {
 			if_statinc(ifp, if_ierrors);
@@ -891,9 +929,14 @@ genet_intr(void *arg)
 	}
 
 	if (val & GENET_IRQ_TXDMA_DONE) {
+		GENET_TXLOCK(sc);
 		genet_txintr(sc, GENET_DMA_DEFAULT_QUEUE);
+		GENET_TXUNLOCK(sc);
 	}
 
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	netcons_intr();
+#endif
 	return 1;
 }
 
@@ -1090,6 +1133,7 @@ genet_attach(struct genet_softc *sc)
 
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NET);
 	mutex_init(&sc->sc_txlock, MUTEX_DEFAULT, IPL_NET);
+	memset(sc->sc_tx_ncbuf, -1, sizeof(sc->sc_tx_ncbuf));
 	callout_init(&sc->sc_stat_ch, CALLOUT_MPSAFE);
 	callout_setfunc(&sc->sc_stat_ch, genet_tick, sc);
 
@@ -1153,8 +1197,131 @@ genet_attach(struct genet_softc *sc)
 	rnd_attach_source(&sc->sc_rndsource, ifp->if_xname, RND_TYPE_NET,
 	    RND_FLAG_DEFAULT);
 
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+	genet_netcons_attach(sc);
+#endif
 	return 0;
 }
+
+#if defined(NETCONS) || defined(NETCONS_NOAUTH)
+/*
+ * Network console transmit: one frame on the ring from a buffer of our
+ * own, without mbufs, interrupts or sleeping, so that it works in any
+ * context.  genet_txintr gives the buffer back.
+ */
+static int
+genet_netcons_send(void *arg, const void *frame, size_t len)
+{
+	struct genet_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ec.ec_if;
+	const int qid = GENET_DMA_DEFAULT_QUEUE;
+	bus_addr_t paddr;
+	u_int queued;
+	int b, index, error = 0;
+	bool locked;
+
+	if (len > GENET_NC_BUFSZ)
+		return EMSGSIZE;
+	locked = mutex_tryenter(&sc->sc_txlock);
+	if (!locked && !netcons_forcing())
+		return EBUSY;
+	if (!sc->sc_txrunning || ifp->if_link_state == LINK_STATE_DOWN) {
+		error = ENETDOWN;
+		goto out;
+	}
+
+	queued = (sc->sc_tx.pidx - sc->sc_tx.cidx) & 0xffff;
+	b = ffs(~sc->sc_nc_busy & ((1U << GENET_NC_NBUF) - 1));
+	if (b == 0 || queued >= TX_DESC_COUNT - 1) {
+		error = ENOBUFS;
+		goto out;
+	}
+	b--;
+
+	memcpy((char *)sc->sc_nc_va + b * GENET_NC_BUFSZ, frame, len);
+	if (len < ETHER_MIN_LEN - ETHER_CRC_LEN) {
+		memset((char *)sc->sc_nc_va + b * GENET_NC_BUFSZ + len, 0,
+		    ETHER_MIN_LEN - ETHER_CRC_LEN - len);
+		len = ETHER_MIN_LEN - ETHER_CRC_LEN;
+	}
+	bus_dmamap_sync(sc->sc_dmat, sc->sc_nc_map, b * GENET_NC_BUFSZ, len,
+	    BUS_DMASYNC_PREWRITE);
+
+	index = sc->sc_tx.pidx % TX_DESC_COUNT;
+	sc->sc_tx_ncbuf[index] = b;
+	sc->sc_nc_busy |= 1U << b;
+	paddr = sc->sc_nc_map->dm_segs[0].ds_addr + b * GENET_NC_BUFSZ;
+	genet_setup_txdesc(sc, index, GENET_TX_DESC_STATUS_SOP |
+	    GENET_TX_DESC_STATUS_EOP | GENET_TX_DESC_STATUS_CRC |
+	    GENET_TX_DESC_STATUS_QTAG, paddr, len);
+	sc->sc_tx.queued++;
+	sc->sc_tx.pidx = (sc->sc_tx.pidx + 1) & 0xffff;
+	WR4(sc, GENET_TX_DMA_PROD_INDEX(qid), sc->sc_tx.pidx);
+out:
+	if (locked)
+		mutex_exit(&sc->sc_txlock);
+	return error;
+}
+
+/* Network console polling: the rings, without interrupts. */
+static void
+genet_netcons_poll(void *arg)
+{
+	struct genet_softc *sc = arg;
+	struct ifnet *ifp = &sc->sc_ec.ec_if;
+	bool locked;
+
+	if ((ifp->if_flags & IFF_RUNNING) == 0)
+		return;
+	locked = mutex_tryenter(&sc->sc_lock);
+	if (locked || netcons_forcing())
+		genet_rxintr(sc, GENET_DMA_DEFAULT_QUEUE);
+	if (locked)
+		mutex_exit(&sc->sc_lock);
+	locked = mutex_tryenter(&sc->sc_txlock);
+	if (locked || netcons_forcing())
+		genet_txintr(sc, GENET_DMA_DEFAULT_QUEUE);
+	if (locked)
+		mutex_exit(&sc->sc_txlock);
+}
+
+static const struct netcons_ops genet_netcons_ops = {
+	.nco_send = genet_netcons_send,
+	.nco_poll = genet_netcons_poll,
+};
+
+static void
+genet_netcons_attach(struct genet_softc *sc)
+{
+	const bus_size_t size = GENET_NC_NBUF * GENET_NC_BUFSZ;
+	int nsegs;
+
+	if (bus_dmamem_alloc(sc->sc_dmat, size, PAGE_SIZE, 0, &sc->sc_nc_seg,
+		1, &nsegs, BUS_DMA_NOWAIT) != 0)
+		goto fail;
+	if (bus_dmamem_map(sc->sc_dmat, &sc->sc_nc_seg, nsegs, size,
+		&sc->sc_nc_va, BUS_DMA_NOWAIT | BUS_DMA_COHERENT) != 0)
+		goto fail_free;
+	if (bus_dmamap_create(sc->sc_dmat, size, 1, size, 0, BUS_DMA_NOWAIT,
+		&sc->sc_nc_map) != 0)
+		goto fail_unmap;
+	if (bus_dmamap_load(sc->sc_dmat, sc->sc_nc_map, sc->sc_nc_va, size,
+		NULL, BUS_DMA_NOWAIT) != 0)
+		goto fail_destroy;
+	netcons_register(&sc->sc_ec.ec_if, &genet_netcons_ops, sc);
+	return;
+
+fail_destroy:
+	bus_dmamap_destroy(sc->sc_dmat, sc->sc_nc_map);
+fail_unmap:
+	bus_dmamem_unmap(sc->sc_dmat, sc->sc_nc_va, size);
+fail_free:
+	bus_dmamem_free(sc->sc_dmat, &sc->sc_nc_seg, 1);
+fail:
+	sc->sc_nc_va = NULL;
+	aprint_error_dev(sc->sc_dev, "no network console buffers\n");
+}
+#endif	/* NETCONS || NETCONS_NOAUTH */
 
 #ifdef DDB
 void	genet_debug(void);

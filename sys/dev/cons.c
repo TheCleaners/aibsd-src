@@ -100,6 +100,8 @@ static dev_t cn_devdev[2];	/* the device it is */
 struct	consdev *cn_tab;	/* physical console device info */
 void	(*cn_tap)(int);	/* also gets every console character */
 int	(*cn_tapgetc)(void);	/* another source of console input */
+/* also gets what programs write to /dev/console (init, rc, the shell) */
+void	(*cn_writetap)(const char *, size_t);
 
 /*
  * Some platforms have a split upper/lower console scheme and have
@@ -268,7 +270,37 @@ cnwrite(dev_t dev, struct uio *uio, int flag)
 	/* Redirect output, if that's appropriate. */
 	if (!cn_redirect(&dev, 0, &error, &ctp))
 		return error;
-	error = cdev_write(dev, uio, flag);
+	if (cn_writetap == NULL) {
+		error = cdev_write(dev, uio, flag);
+		cn_release(ctp);
+		return error;
+	}
+
+	/* Through a buffer of ours, which the tap sees too. */
+	while (uio->uio_resid > 0) {
+		char buf[256];
+		struct iovec iov;
+		struct uio kuio;
+		size_t n = MIN(sizeof(buf), (size_t)uio->uio_resid);
+
+		error = uiomove(buf, n, uio);
+		if (error != 0)
+			break;
+		(*cn_writetap)(buf, n);
+		iov.iov_base = buf;
+		iov.iov_len = n;
+		kuio.uio_iov = &iov;
+		kuio.uio_iovcnt = 1;
+		kuio.uio_offset = 0;
+		kuio.uio_resid = n;
+		kuio.uio_rw = UIO_WRITE;
+		UIO_SETUP_SYSSPACE(&kuio);
+		error = cdev_write(dev, &kuio, flag);
+		/* What the device did not take was not written. */
+		uio->uio_resid += kuio.uio_resid;
+		if (error != 0 || kuio.uio_resid != 0)
+			break;
+	}
 	cn_release(ctp);
 	return error;
 }
