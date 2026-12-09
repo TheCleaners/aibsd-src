@@ -73,6 +73,8 @@ static const struct rtypeinfo rtypetbl[] = {
 	RTYPE(LDST8_ABS_LO12_NC),
 	RTYPE(ADR_PREL_PG_HI21_NC),
 	RTYPE(ADR_PREL_PG_HI21),
+	RTYPE(ADR_GOT_PAGE),
+	RTYPE(LD64_GOT_LO12_NC),
 	RTYPE(JUMP26),
 	RTYPE(CALL26),
 	RTYPE(PREL32),
@@ -271,6 +273,15 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data,
 	case R_AARCH64_ADR_PREL_PG_HI21_NC:
 		nc = true;
 		/* FALLTHRU */
+	case R_AARCH64_ADR_GOT_PAGE:
+		/*
+		 * A module has no GOT.  The compiler reaches a weak symbol
+		 * through one (adrp x0,:got:<sym>; ldr x0,[x0,#:got_lo12:<sym>])
+		 * even when it is defined, as the end of a link set is.  Relax
+		 * the pair as the static linker does: adrp to the symbol's
+		 * own page here, add of its low bits for the ldr below.
+		 */
+		/* FALLTHRU */
 	case R_AARCH64_ADR_PREL_PG_HI21:
 		/*
 		 * Page(S + A) - Page(P)
@@ -289,6 +300,25 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data,
 		*insn = htole32((le32toh(*insn) &
 		    ~(__BITS(30,29) | __BITS(23,5))) |
 		    (immlo << 29) | (immhi << 5));
+		break;
+
+	case R_AARCH64_LD64_GOT_LO12_NC:
+		/*
+		 * ldr xT,[xN,#:got_lo12:<sym>] becomes add xT,xN,#:lo12:<sym>
+		 * (see R_AARCH64_ADR_GOT_PAGE).  Only a symbol that resolved
+		 * can be relaxed; an undefined weak one would need a GOT
+		 * entry holding zero.
+		 */
+		if ((le32toh(*insn) & 0xffc00000) != 0xf9400000 ||
+		    saddr == 0) {
+			printf("kobj_reloc: cannot relax GOT load at %p"
+			    " (base+0x%jx)\n", where, off);
+			error = 1;
+			break;
+		}
+		val = (saddr + addend) & WIDTHMASK(12);
+		*insn = htole32(0x91000000 | (val << 10) |
+		    (le32toh(*insn) & __BITS(9,0)));
 		break;
 
 	case R_AARCH64_JUMP26:
