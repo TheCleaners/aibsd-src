@@ -24,7 +24,7 @@
 .\" ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd August 11, 2017
+.Dd December 7, 2026
 .Dt BTATTACH 8
 .Os
 .Sh NAME
@@ -34,6 +34,7 @@
 .Nm
 .Op Fl dFfoPp
 .Op Fl i Ar speed
+.Op Fl n Ar name
 .Op Ar type
 .Ar tty
 .Ar speed
@@ -89,8 +90,39 @@ Infineon UniStone (PBA31308) modules
 .Pp
 When the line discipline is activated,
 .Nm
-detaches and sleeps until it receives a
-.Dv SIGHUP .
+detaches and sleeps until it receives a signal, then closes the line
+and exits.
+.Pp
+If the controller stops answering, the
+.Cm btuart
+and three-wire
+.Pq H5
+line disciplines hang the line up: when the controller leaves a command
+unanswered, when it does not answer during initialization, and, for
+three-wire, when link establishment goes unanswered.
+.Nm
+then closes the line, opens it again and initializes the controller as
+at the start.
+Where the device tree describes the controller behind the serial port,
+closing the line powers the controller off and opening it powers it up
+again, so a hung controller comes back as new.
+The first restart waits a second; each one within a minute of the last
+waits twice as long, up to 64 seconds.
+Restarts and their errors are logged with
+.Xr syslog 3 .
+The
+.Cm bcsp
+discipline cannot report a stopped controller.
+.Pp
+The restarted controller is a new device, not yet enabled.
+With
+.Xr devpubd 8
+running, the
+.Pa 03-bluetooth
+hook configures it as
+.Pa /etc/rc.d/bluetooth
+did at boot; otherwise run
+.Dl /etc/rc.d/bluetooth configure Ar device
 .Pp
 The command line options are as follows:
 .Bl -tag -width ".Fl i Ar speed"
@@ -105,6 +137,12 @@ Enable flow control.
 Specify an alternate
 .Ar speed
 for the Bluetooth module to use during the initialization phase.
+.It Fl n Ar name
+Use
+.Ar name
+as the controller name when the controller does not report one.
+See
+.Sx FIRMWARE .
 .It Fl o
 Enable odd parity.
 .It Fl P
@@ -121,6 +159,58 @@ Test mode tries to guess the speed using the received link-establish
 packet from HCI, or
 .Xr btuart 4 ,
 if there is no response.
+.Sh FIRMWARE
+The
+.Cm bcm43xx
+types load a patch file from
+.Pa /usr/libdata/firmware/bcm43xx
+before the controller is used:
+.Ar name Ns Pa \&. Ns Va hw.model Ns Pa .hcd
+if it exists, else
+.Ar name Ns Pa .hcd ,
+where
+.Ar name
+is the name the controller reports, such as
+.Dq BCM4345C5 .
+.Pp
+A controller that was powered up in autobaud mode, with its CTS input
+asserted, answers no other commands than reset and firmware download until
+its patch file is loaded, so it reports no name.
+The kernel powers controllers it finds in the device tree with that line
+deasserted, so this happens only when something else powered the controller.
+Then the name comes from
+.Fl n ,
+or, without it, the file is the single one for the board,
+.Pa *. Ns Va hw.model Ns Pa .hcd .
+Boards made with either of two controllers, such as the Raspberry Pi
+Compute Module 4 and Zero 2 W, have a file for each and then need
+.Fl n .
+.Pp
+The patch file for the Synaptics SYN43430A1 controller found on some
+Raspberry Pi Zero 2 W boards is not distributed, because of its licence.
+To use such a board, download
+.Pa SYN43430A1.hcd
+from Raspberry Pi's bluez-firmware and install it as
+.Pa /usr/libdata/firmware/bcm43xx/BCM43430A1.raspberrypi,model-zero-2-w.hcd .
+Without it, such a controller gets the general
+.Pa BCM43430A1.hcd ,
+which is meant for the Broadcom part of that name.
+Where a name must be given, these boards use
+.Fl n Ar BCM43430A1 ,
+and Zero 2 W boards with the other controller
+.Fl n Ar BCM43430B0 .
+.Pp
+The patch is sent at the operating
+.Ar speed
+when the controller accepts the change, else at the initial speed.
+The controller then restarts at its initial speed, is reset, and is set to
+.Ar speed
+again.
+Each command is given a second to answer.
+A controller that refuses a reset is still running and only draws a warning.
+.Nm
+gives up when a controller stays silent, refuses a command of the patch file,
+or refuses the final speed.
 .Sh FILES
 .Bl -tag -compact -width 20n
 .It Pa /var/run/btattach- Ns Bro tty Brc Ns .pid
@@ -129,7 +219,8 @@ if there is no response.
 .Xr bcsp 4 ,
 .Xr bluetooth 4 ,
 .Xr btuart 4 ,
-.Xr btconfig 8
+.Xr btconfig 8 ,
+.Xr devpubd 8
 .Sh HISTORY
 The
 .Nm

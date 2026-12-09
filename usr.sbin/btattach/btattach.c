@@ -31,17 +31,22 @@ __RCSID("$NetBSD: btattach.c,v 1.16 2023/02/07 20:45:44 mlelstv Exp $");
 
 #include <sys/ioctl.h>
 #include <sys/param.h>
+#include <sys/time.h>
 #include <sys/uio.h>
 
 #include <bluetooth.h>
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
+#include <stdbool.h>
+#include <syslog.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include <util.h>
 
@@ -50,9 +55,18 @@ __RCSID("$NetBSD: btattach.c,v 1.16 2023/02/07 20:45:44 mlelstv Exp $");
 static void sighandler(int);
 __dead static void usage(void);
 static void test(const char *, tcflag_t, tcflag_t);
+static int attach(const char *, const struct devtype *, tcflag_t, tcflag_t,
+    unsigned int, unsigned int);
+static void restart_failed(void);
+static void errors_to_syslog(void);
+static void log_errors(int);
+
+static bool restarting;		/* errors now mean a failed restart */
+static int errfd = -1;		/* reads what err(3) wrote, once detached */
 
 static int sigcount = 0;	/* signals received */
-static int opt_debug = 0;	/* global? */
+int opt_debug = 0;
+const char *opt_name;
 
 static const struct devtype types[] = {
     {
@@ -67,6 +81,7 @@ static const struct devtype types[] = {
 	.line = "btuart",
 	.descr = "Broadcom BCM43xx",
 	.init = &init_bcm43xx,
+	.cflag = CRTSCTS,
 	.speed = B115200,
     },
     {
@@ -164,7 +179,6 @@ int
 main(int argc, char *argv[])
 {
 	const struct devtype *type;
-	struct termios tio;
 	unsigned int init_speed, speed;
 	tcflag_t cflag, Cflag;
 	int fd, ch, tflag, i;
@@ -177,7 +191,7 @@ main(int argc, char *argv[])
 	tflag = 0;
 	name = "btuart";
 
-	while ((ch = getopt(argc, argv, "dFfi:oPpt")) != -1) {
+	while ((ch = getopt(argc, argv, "dFfi:n:oPpt")) != -1) {
 		switch (ch) {
 		case 'd':
 			opt_debug++;
@@ -196,6 +210,10 @@ main(int argc, char *argv[])
 			if (ptr[0] != '\0')
 				errx(EXIT_FAILURE, "invalid speed: %s", optarg);
 
+			break;
+
+		case 'n':
+			opt_name = optarg;
 			break;
 
 		case 'o':
@@ -255,9 +273,92 @@ main(int argc, char *argv[])
 	if (init_speed == 0)
 		init_speed = (type->speed ? type->speed : speed);
 
+	fd = attach(argv[0], type, cflag, Cflag, init_speed, speed);
+
+	if (opt_debug == 0 && daemon(0, 0) < 0)
+		warn("detach failed!");
+
+	/* store PID in "/var/run/btattach-{tty}.pid" */
+	ptr = strrchr(argv[0], '/');
+	asprintf(&ptr, "%s-%s", getprogname(), (ptr ? ptr + 1 : argv[0]));
+	if (ptr == NULL || pidfile(ptr) < 0)
+		warn("no pidfile");
+
+	free(ptr);
+
+	(void)signal(SIGHUP, sighandler);
+	(void)signal(SIGINT, sighandler);
+	(void)signal(SIGTERM, sighandler);
+	(void)signal(SIGTSTP, sighandler);
+	(void)signal(SIGUSR1, sighandler);
+	(void)signal(SIGUSR2, sighandler);
+
+	/*
+	 * The line discipline hangs the line up when the controller
+	 * stops answering.  Closing the line powers the chip off, where
+	 * the port can, and opening it again powers it up from off; the
+	 * firmware goes in again as at the start.  Restarts that come
+	 * quickly one after another wait longer each time.
+	 */
+	openlog(getprogname(), LOG_PID, LOG_DAEMON);
+	if (opt_debug == 0)
+		errors_to_syslog();
+	atexit(restart_failed);
+	struct timespec last = { 0, 0 };	/* end of the last restart */
+	for (int backoff = 1; sigcount == 0;) {
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+		struct timespec now;
+
+		if (poll(&pfd, 1, INFTIM) < 0 || sigcount != 0)
+			continue;
+		if ((pfd.revents & POLLHUP) == 0) {
+			/*
+			 * A line discipline that cannot report a stopped
+			 * controller: wait for a signal, as before.
+			 */
+			if (pfd.revents & (POLLERR | POLLNVAL))
+				while (sigcount == 0)
+					pause();
+			continue;
+		}
+
+		/* A minute after the last restart starts the count anew.  */
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if (last.tv_sec == 0 || now.tv_sec - last.tv_sec > 60)
+			backoff = 1;
+		else
+			backoff = MIN(backoff * 2, 64);
+
+		syslog(LOG_WARNING, "%s: controller stopped; restarting it "
+		    "in %d s", argv[0], backoff);
+		close(fd);
+		sleep(backoff);
+		if (sigcount != 0)
+			break;
+		restarting = true;
+		fd = attach(argv[0], type, cflag, Cflag, init_speed, speed);
+		restarting = false;
+		log_errors(LOG_WARNING);
+		syslog(LOG_NOTICE, "%s: controller restarted", argv[0]);
+		clock_gettime(CLOCK_MONOTONIC, &last);
+	}
+
+	return EXIT_SUCCESS;
+}
+
+/*
+ * Open the line, load the controller and start the line discipline.
+ */
+static int
+attach(const char *path, const struct devtype *type, tcflag_t cflag,
+    tcflag_t Cflag, unsigned int init_speed, unsigned int speed)
+{
+	struct termios tio;
+	int fd;
+
 	/* open tty */
-	if ((fd = open(argv[0], O_RDWR | O_EXLOCK, 0)) < 0)
-		err(EXIT_FAILURE, "%s", argv[0]);
+	if ((fd = open(path, O_RDWR | O_EXLOCK, 0)) < 0)
+		err(EXIT_FAILURE, "%s", path);
 
 	/* setup tty */
 	if (tcgetattr(fd, &tio) < 0)
@@ -286,28 +387,62 @@ main(int argc, char *argv[])
 	if (ioctl(fd, TIOCSLINED, type->line) < 0)
 		err(EXIT_FAILURE, "%s", type->line);
 
-	if (opt_debug == 0 && daemon(0, 0) < 0)
-		warn("detach failed!");
+	return fd;
+}
 
-	/* store PID in "/var/run/btattach-{tty}.pid" */
-	ptr = strrchr(argv[0], '/');
-	asprintf(&ptr, "%s-%s", getprogname(), (ptr ? ptr + 1 : argv[0]));
-	if (ptr == NULL || pidfile(ptr) < 0)
-		warn("no pidfile");
+/*
+ * Once detached, stderr goes nowhere; send what err(3) and warn(3)
+ * write to syslog instead, through a pipe read here.
+ */
+static void
+errors_to_syslog(void)
+{
+	int p[2];
 
-	free(ptr);
+	if (pipe2(p, O_CLOEXEC | O_NONBLOCK) < 0)
+		return;
+	if (dup2(p[1], STDERR_FILENO) < 0) {
+		close(p[0]);
+		close(p[1]);
+		return;
+	}
+	close(p[1]);
+	errfd = p[0];
+}
 
-	(void)signal(SIGHUP, sighandler);
-	(void)signal(SIGINT, sighandler);
-	(void)signal(SIGTERM, sighandler);
-	(void)signal(SIGTSTP, sighandler);
-	(void)signal(SIGUSR1, sighandler);
-	(void)signal(SIGUSR2, sighandler);
+static void
+log_errors(int prio)
+{
+	char buf[1024], *line, *next;
+	ssize_t n;
 
-	while (sigcount == 0)
-		select(0, NULL, NULL, NULL, NULL);
+	if (errfd < 0)
+		return;
+	while ((n = read(errfd, buf, sizeof(buf) - 1)) > 0) {
+		buf[n] = '\0';
+		for (line = buf; *line != '\0'; line = next) {
+			if ((next = strchr(line, '\n')) != NULL)
+				*next++ = '\0';
+			else
+				next = line + strlen(line);
+			if (*line != '\0')
+				syslog(prio, "%s", line);
+		}
+	}
+}
 
-	return EXIT_SUCCESS;
+static void
+restart_failed(void)
+{
+
+	if (!restarting)
+		return;
+	if (sigcount != 0) {
+		/* Stopped during the restart; not a failure.  */
+		return;
+	}
+	log_errors(LOG_ERR);
+	syslog(LOG_ERR, "controller restart failed; exiting");
 }
 
 static void
@@ -316,7 +451,7 @@ usage(void)
 	size_t i;
 
 	fprintf(stderr,
-		"Usage: %s [-dFfoPp] [-i speed] [type] tty speed\n"
+		"Usage: %s [-dFfoPp] [-i speed] [-n name] [type] tty speed\n"
 		"       %s -t [-dFfoPp] tty\n"
 		"\n"
 		"Where:\n"
@@ -324,6 +459,7 @@ usage(void)
 		"\t-F          disable flow control\n"
 		"\t-f          enable flow control\n"
 		"\t-i speed    init speed\n"
+		"\t-n name     controller name, when it reports none\n"
 		"\t-o          odd parity\n"
 		"\t-P          no parity\n"
 		"\t-p          even parity\n"

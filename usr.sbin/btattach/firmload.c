@@ -28,6 +28,7 @@
 
 #include <sys/param.h>
 #include <sys/sysctl.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,12 +53,11 @@ firmware_search(char *paths, const char *drvname, const char *imgname)
 		if (debug)
 			printf("%s: trying %s...\n", __func__, f);
 		fd = open(f, O_RDONLY);
+		if (fd != -1 && debug)
+			printf("%s: using image at %s\n", __func__, f);
 		free(f);
-		if (fd != -1) {
-			if (debug)
-				printf("%s: using image at %s\n", __func__, f);
+		if (fd != -1)
 			return fd;
-		}
 		p = strtok(NULL, HW_FIRMWARE_PATH_DELIM);
 	}
 
@@ -81,4 +81,47 @@ firmware_open(const char *drvname, const char *imgname)
 	free(paths);
 
 	return fd;
+}
+
+/*
+ * Count the images of drvname whose names end in suffix, over all
+ * firmware directories, and return the name of the first in name.
+ */
+int
+firmware_find(const char *drvname, const char *suffix, char *name,
+    size_t namelen)
+{
+	size_t len, slen = strlen(suffix);
+	char *paths, *p, *d;
+	struct dirent *de;
+	DIR *dir;
+	int n = 0;
+
+	paths = asysctlbyname(HW_FIRMWARE_PATH, &len);
+	if (paths == NULL)
+		return -1;
+
+	for (p = strtok(paths, HW_FIRMWARE_PATH_DELIM); p != NULL;
+	    p = strtok(NULL, HW_FIRMWARE_PATH_DELIM)) {
+		if (asprintf(&d, "%s/%s", p, drvname) == -1)
+			break;
+		dir = opendir(d);
+		free(d);
+		if (dir == NULL)
+			continue;
+		while ((de = readdir(dir)) != NULL) {
+			size_t l = strlen(de->d_name);
+
+			if (l <= slen || strcmp(de->d_name + l - slen, suffix))
+				continue;
+			if (n++ == 0)
+				strlcpy(name, de->d_name, namelen);
+			else if (strcmp(name, de->d_name) == 0)
+				n--;	/* the same image in another directory */
+		}
+		closedir(dir);
+	}
+	free(paths);
+
+	return n;
 }

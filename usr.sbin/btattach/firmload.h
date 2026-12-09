@@ -40,5 +40,6 @@
  *   Returns a file descriptor on success, and -1 on failure.
  */
 int	firmware_open(const char *, const char *);
+int	firmware_find(const char *, const char *, char *, size_t);
 
 #endif /* !_HAVE_FIRMLOAD_H */

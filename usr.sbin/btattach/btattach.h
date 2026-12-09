@@ -53,3 +53,6 @@ devinit_t init_unistone;
 int uart_send_cmd(int, uint16_t, void *, size_t);
 size_t uart_recv_ev(int, uint8_t, void *, size_t);
 size_t uart_recv_cc(int, uint16_t, void *, size_t);
+
+extern int opt_debug;
+extern const char *opt_name;	/* controller name if it gives none */
