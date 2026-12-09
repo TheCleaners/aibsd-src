@@ -94,6 +94,10 @@ avdtpCheckResponse(int recvfd, bool *isCommand, uint8_t *trans, uint8_t
 	if ((buffer[0] & MESSAGETYPE) == COMMAND) {
 		if (datasize)
 			*datasize = 0;
+		if (data && datasize && len > 2) {
+			memcpy(data, buffer + 2, len - 2);
+			*datasize = len - 2;
+		}
 		if (sep && len > 2)
 			*sep = buffer[2] >> 2;
 		*isCommand = true;
@@ -175,11 +179,28 @@ avdtpSendAccept(int fd, int recvfd, uint8_t trans, uint8_t myCommand)
 int
 avdtpSendReject(int fd, int recvfd, uint8_t trans, uint8_t myCommand)
 {
-	uint8_t data[4];
+	uint8_t data[3];
 
 	data[0] = (uint8_t)(trans << 4 | RESPONSEREJECT);
 	data[1] = myCommand;
-	data[2] = 0;
+	data[2] = NOT_SUPPORTED_COMMAND;
+
+	write(fd, data, sizeof(data));
+
+	return 0;
+}
+
+/*
+ * General Reject: the answer to a command whose signal identifier we
+ * do not know (AVDTP 1.3, 8.18).
+ */
+int
+avdtpSendGeneralReject(int fd, uint8_t trans, uint8_t signal)
+{
+	uint8_t data[2];
+
+	data[0] = (uint8_t)(trans << 4 | GENERALREJECT);
+	data[1] = signal & SIGNALID_MASK;
 
 	write(fd, data, sizeof(data));
 

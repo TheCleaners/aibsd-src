@@ -5,12 +5,12 @@
 WARNS?=		6
 
 PROG=		bta2dpd
-SRCS=		bta2dpd.c avdtp.c sbc_encode.c
+SRCS=		bta2dpd.c avdtp.c readahead.c sbc_encode.c
 MAN=		bta2dpd.8
 
 CPPFLAGS+=	-I.
-DPADD+=		${LIBBLUETOOTH} ${LIBEVENT} ${LIBUTIL}
-LDADD+=		-lbluetooth -levent -lutil
+DPADD+=		${LIBBLUETOOTH} ${LIBEVENT} ${LIBUTIL} ${LIBPTHREAD}
+LDADD+=		-lbluetooth -levent -lutil -lpthread
 CLEANFILES+=	sbc_crc.h sbc_coeffs.h
 
 sbc_encode.c:	sbc_coeffs.h sbc_crc.h

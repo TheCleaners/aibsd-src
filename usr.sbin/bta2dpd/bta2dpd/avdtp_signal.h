@@ -71,6 +71,7 @@
 
 /* Message Types */
 #define COMMAND				0x0
+#define GENERALREJECT			0x1
 #define RESPONSEACCEPT			0x2
 #define RESPONSEREJECT			0x3
 
@@ -138,4 +139,5 @@ int avdtpSendCapabilitiesResponseSBC(int, int, int, uint8_t, uint8_t,
     uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 int avdtpSendAccept(int, int, uint8_t, uint8_t);
 int avdtpSendReject(int, int, uint8_t, uint8_t);
+int avdtpSendGeneralReject(int, uint8_t, uint8_t);
 

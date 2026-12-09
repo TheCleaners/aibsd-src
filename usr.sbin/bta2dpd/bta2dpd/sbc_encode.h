@@ -73,3 +73,7 @@ u_int FLS(uint8_t);
 ssize_t stream(int, int, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t,
     size_t, int);
 ssize_t recvstream(int, int);
+void stream_drain(void);
+void stream_reset(void);
+
+extern int sink_delay_us;

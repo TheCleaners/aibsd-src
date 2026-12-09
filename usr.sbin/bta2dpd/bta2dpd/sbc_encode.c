@@ -35,17 +35,35 @@
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/param.h>
+#include <sys/socket.h>
 #include <errno.h>
 #include <endian.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <poll.h>
+#include <syslog.h>
+#include <time.h>
 #include <inttypes.h>
 
 #include <sbc_coeffs.h>
 #include <sbc_crc.h>
+#include "readahead.h"
 #include "sbc_encode.h"
+
+#define SEND_LEAD_US	60000	/* send this far ahead of playback */
+#define RESYNC_US	250000	/* this far behind, restart the clock */
+#define SEND_WAIT_MS	500	/* longest wait for socket space */
+#define INPUT_WAIT_MS	100	/* longest wait for input per call */
+#define SINK_DELAY_US	500000	/* assumed until the sink reports one */
+
+/* Shared with stream_drain(): when the stream started, how much is sent. */
+static struct timespec start;
+static int64_t media_us;
+int sink_delay_us;	/* from AVDTP Delay Report, 0 if none */
+static int sized_us;	/* sink delay the send buffer is sized for */
+static bool eof;	/* the input ended with the last packet */
 
 static uint8_t make_crc(uint8_t);
 uint8_t Crc8(uint8_t, uint8_t *, size_t, ssize_t);
@@ -815,27 +833,45 @@ make_frame(uint8_t *frame, int16_t *input)
 	return frame - frameStart;
 }
 
-static ssize_t
-readloop(int fd, void *buf, size_t nbytes)
+/*
+ * Let the socket hold as much audio as the sink can bridge, its
+ * reported delay: a longer stall drains the sink anyway.  Each packet
+ * takes a cluster of buffer space besides its bytes; the default
+ * buffer holds only a few packets and turns any backlog at the
+ * controller into a gap.  Above the system limit (kern.sbmax), take
+ * the largest size it allows.
+ */
+static void
+size_sndbuf(int fd, int hold_us, time_t pkt_us, size_t pkt_bytes)
 {
-	size_t count;
-	ssize_t ret;
+	int sz, want;
 
-	count = 0;
-	while (nbytes > 0) {
-		ret = read(fd, ((char *)buf) + count, nbytes);
-		if (ret < 0) {
-			if (count == 0)
-				return ret;
-			break;
+	sz = want = ((int)(hold_us / pkt_us) + 1) *
+	    (int)(pkt_bytes + MCLBYTES);
+	while (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sz, sizeof(sz)) == -1) {
+		if (errno != ENOBUFS || sz <= (int)(pkt_bytes + MCLBYTES)) {
+			syslog(LOG_WARNING, "SO_SNDBUF %d: %m", sz);
+			return;
 		}
-		if (ret == 0)
-			break;
-		count += (size_t)ret;
-		nbytes -= (size_t)ret;
+		sz -= sz / 4;
 	}
+	if (sz < want)
+		syslog(LOG_WARNING, "send buffer limited to %d of %d bytes "
+		    "(kern.sbmax)", sz, want);
+}
 
-	return (ssize_t) count;
+/*
+ * A new stream: the clock and the send buffer start over.  The sink's
+ * delay belongs to the connection; it may come before the stream.
+ */
+void
+stream_reset(void)
+{
+
+	memset(&start, 0, sizeof(start));
+	media_us = 0;
+	sized_us = 0;
+	eof = false;
 }
 
 ssize_t
@@ -843,17 +879,19 @@ stream(int in, int outfd, uint8_t mode, uint8_t freq, uint8_t bands, uint8_t
     blocks, uint8_t alloc_method, uint8_t bitpool, size_t mtu, int volume)
 {
 	struct rtpHeader myHeader;
-	struct timeval myTime;
+	struct timespec now, due;
+	struct pollfd pfd;
 	uint8_t *whole, *frameData;
 	int16_t music[2048];
 	ssize_t len, mySize[16], offset, next_pkt;
 	ssize_t pkt_len;
 	size_t readsize, totalSize;
 	size_t frequency;
-	static size_t ts = 0;
+	static uint32_t ts = 0;
 	static uint16_t seqnumber = 0;
-	static time_t prevTime, readTime, sleepTime, timeNow;
-	int numpkts, tries;
+	time_t readTime;
+	int64_t ahead;
+	int numpkts, r;
 
 	global_mode = mode;
 	global_bitpool = bitpool;
@@ -906,23 +944,36 @@ stream(int in, int outfd, uint8_t mode, uint8_t freq, uint8_t bands, uint8_t
 
 	totalSize = sizeof(myHeader);
 
+	readsize = (size_t)((global_blocks * global_bands * global_chan) * 2);
+
+	/*
+	 * Wait for a full packet of input (at most 13 frames), or the
+	 * end.  If the input is stalled, send nothing now; the caller
+	 * comes back.
+	 */
+	if (!ra_wait(13 * readsize, INPUT_WAIT_MS))
+		return 0;
+
 	frameData = malloc(mtu);
 	if (frameData == NULL)
 		return -1;
-
-	readsize = (size_t)((global_blocks * global_bands * global_chan) * 2);
 
 	numpkts = 0;
 	next_pkt = 0;
 	len = 0;
 	pkt_len = 80;
 	readTime = 0;
-	while (totalSize + ((size_t)pkt_len * 2) <= mtu) {
+	while (!eof && totalSize + ((size_t)pkt_len * 2) <= mtu) {
 
-		len = readloop(in, music, readsize);
+		len = (ssize_t)ra_read(music, readsize);
+		if (len < (ssize_t)readsize) {
+			/* the end: send what is left, padded with silence */
+			eof = true;
+			if (len <= 0)
+				break;
+			memset((char *)music + len, 0, readsize - (size_t)len);
+		}
 		readTime += (time_t)readsize;
-		if (len < (int)readsize)
-			break;
 
 		pkt_len = make_frame(frameData + next_pkt, music);
 
@@ -935,7 +986,7 @@ stream(int in, int outfd, uint8_t mode, uint8_t freq, uint8_t bands, uint8_t
 			break;
 	}
 
-	if (len < (int)readsize) {
+	if (numpkts == 0) {
 		free(frameData);
 		return -1;
 	}
@@ -953,43 +1004,104 @@ stream(int in, int outfd, uint8_t mode, uint8_t freq, uint8_t bands, uint8_t
 	memcpy(whole + offset, frameData, (size_t)next_pkt);
 	free(frameData);
 
-	/* Wait if necessary to avoid rapid playback. */
-	gettimeofday(&myTime, NULL);
-	timeNow = myTime.tv_sec * 1000000 + myTime.tv_usec;
-	if (prevTime == 0)
-		prevTime = timeNow;
-	else
-		sleepTime += readTime - (timeNow - prevTime);
-	if (sleepTime >= 1000) {
-		usleep(500);
-		sleepTime -= 1000;
+	/* Size the send buffer for the sink's delay, again if it changes. */
+	if (readTime > 0) {
+		int hold_us = sink_delay_us > 0 ? sink_delay_us : SINK_DELAY_US;
+
+		if (hold_us != sized_us) {
+			size_sndbuf(outfd, hold_us, readTime, totalSize);
+			sized_us = hold_us;
+		}
 	}
-	prevTime = timeNow;
 
-	tries = 1;
-send_again:
-	len = write(outfd, whole, totalSize);
+	/*
+	 * Send in step with playback: each packet is due when the
+	 * audio before it has played, less a small lead that covers
+	 * scheduling delays.  Sending faster only fills the radio's
+	 * buffers and the sink's, and floods the controller's host
+	 * interface.  If the input stalled and we are far behind,
+	 * start the clock again instead of catching up in a burst.
+	 */
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (media_us == 0 && start.tv_sec == 0 && start.tv_nsec == 0)
+		start = now;
+	ahead = media_us - SEND_LEAD_US -
+	    ((int64_t)(now.tv_sec - start.tv_sec) * 1000000 +
+	    (now.tv_nsec - start.tv_nsec) / 1000);
+	if (ahead < -RESYNC_US) {
+		start = now;
+		media_us = 0;
+	} else if (ahead > 0) {
+		due = start;
+		due.tv_sec += (time_t)((media_us - SEND_LEAD_US) / 1000000);
+		due.tv_nsec += (long)((media_us - SEND_LEAD_US) % 1000000) * 1000;
+		if (due.tv_nsec < 0) {
+			due.tv_sec--;
+			due.tv_nsec += 1000000000;
+		} else if (due.tv_nsec >= 1000000000) {
+			due.tv_sec++;
+			due.tv_nsec -= 1000000000;
+		}
+		while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME,
+		    &due, NULL) == EINTR)
+			continue;
+	}
+	media_us += readTime;
 
-	if (len == -1 && errno == EAGAIN) {
-		tries --;
-		if (tries >= 0) {
-			usleep(1);
-			goto send_again;
-		} else
-			len = (ssize_t)totalSize;
-	} else if (len == -1 && (errno == EINPROGRESS ||
-	    errno == EWOULDBLOCK)) {
-		usleep(1);
-			len = (ssize_t)totalSize;
+	/* A full socket means wait, not drop: a dropped packet is a gap. */
+	pfd.fd = outfd;
+	pfd.events = POLLOUT;
+	for (;;) {
+		len = write(outfd, whole, totalSize);
+		if (len != -1 || (errno != EAGAIN && errno != EWOULDBLOCK &&
+		    errno != EINPROGRESS && errno != ENOBUFS))
+			break;
+		r = poll(&pfd, 1, SEND_WAIT_MS);
+		if (r > 0 || (r == -1 && errno == EINTR))
+			continue;
+		/* the link is stuck: skip this packet, keep going */
+		len = (ssize_t)totalSize;
+		break;
 	}
 
 	seqnumber++;
-	ts += (1000000 * (size_t)(global_blocks * global_bands)
-	    / frequency) * (size_t)numpkts;
+	/* RTP timestamps count samples (A2DP 1.3, 4.3.3.1). */
+	ts += (uint32_t)(global_blocks * global_bands * numpkts);
 
 	free(whole);
 
+	/*
+	 * Report the end with the last packet: a file at its end never
+	 * reads as ready again, so there may be no further call.
+	 */
+	if (eof)
+		return -1;
 	return len;
+}
+
+/*
+ * Wait until what was sent has played: our clock's share, then the
+ * sink's delay.  Closing earlier throws the end of the audio away.
+ */
+void
+stream_drain(void)
+{
+	struct timespec due;
+	int64_t us;
+
+	if (start.tv_sec == 0 && start.tv_nsec == 0)
+		return;
+	us = media_us + (sink_delay_us > 0 ? sink_delay_us : SINK_DELAY_US);
+	due = start;
+	due.tv_sec += (time_t)(us / 1000000);
+	due.tv_nsec += (long)(us % 1000000) * 1000;
+	if (due.tv_nsec >= 1000000000) {
+		due.tv_sec++;
+		due.tv_nsec -= 1000000000;
+	}
+	while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due,
+	    NULL) == EINTR)
+		continue;
 }
 
 ssize_t

@@ -88,6 +88,7 @@ __RCSID("$NetBSD: bta2dpd.c,v 1.10 2026/07/30 22:39:02 andvar Exp $");
 #include <errno.h>
 
 #include "avdtp_signal.h"
+#include "readahead.h"
 #include "sbc_encode.h"
 
 #define A2DP_SINK	0x110b
@@ -252,6 +253,7 @@ static int startFileInd = 0;
 int audfile;
 
 static void do_interrupt(int, short, void *);
+static void send_next(void);
 static void do_recv(int, short, void *);
 static void do_ctlreq(int, short, void *);
 static void bt_exit(int fd);
@@ -537,6 +539,7 @@ main(int ac, char *av[])
 	}
 
 again:
+	sink_delay_us = 0;	/* a new connection, a new sink */
 	base = event_init();
 
 	if (asSpeaker == 0) {
@@ -555,6 +558,7 @@ again:
 
 	event_base_loop(base, 0);
 	event_base_free(base);
+	ra_stop();
 
 	sdp_close(ss);
 
@@ -717,8 +721,26 @@ do_ctlreq(int fd, short ev, void *arg)
 			if (state < 6)
 				state = 6;
 			break;
+		case AVDTP_DELAYREPORT:
+			/*
+			 * The sink's playback delay in 1/10 ms (AVDTP 1.3,
+			 * 8.19).  Sinks send it whenever it changes; a
+			 * source has to accept it or the sink may stop the
+			 * stream.
+			 */
+			if (bufflen >= 3) {
+				sink_delay_us = (buff[1] << 8 | buff[2]) * 100;
+				if (verbose)
+					log_debug("Sink delay %d us",
+					    sink_delay_us);
+			}
+			avdtpSendAccept(fd, fd, trans, signal);
+			break;
 		default:
-			avdtpSendReject(fd, fd, trans, signal);
+			if (signal == 0 || signal > AVDTP_DELAYREPORT)
+				avdtpSendGeneralReject(fd, trans, signal);
+			else
+				avdtpSendReject(fd, fd, trans, signal);
 		}
 		if (verbose)
 			log_debug("Received command %d", signal);
@@ -762,14 +784,21 @@ do_ctlreq(int fd, short ev, void *arg)
 				state = 6;
 			break;
 		default:
-			avdtpSendReject(fd, fd, trans, signal);
+			/* A response is never answered, not even one we
+			 * did not expect. */
+			break;
 		}
 		if (verbose)
 			log_debug("Responded to command %d", signal);
 	}
 
 
-	if (state < 5 || state > 7)
+	/*
+	 * Set the stream up once: after Open (5) and Start (6).  Commands
+	 * that arrive while streaming (7), such as Delay Report, must not
+	 * open a second transport channel.
+	 */
+	if (state < 5 || state > 6)
 		return;
 
 	if (asSpeaker && state == 6) {
@@ -817,10 +846,9 @@ opened_connection:
 			log_err(EXIT_FAILURE, "recv_ev: %m");
 		state = 7;
 	} else {
-		event_set(&interrupt_ev, audfile, EV_READ | EV_PERSIST,
-		    do_interrupt, NULL);
-		if (event_add(&interrupt_ev, NULL) < 0)
-			log_err(EXIT_FAILURE, "interrupt_ev: %m");
+		stream_reset();
+		event_set(&interrupt_ev, -1, 0, do_interrupt, NULL);
+		send_next();
 		state = 7;
 	}
 
@@ -849,44 +877,49 @@ do_recv(int fd, short ev, void *arg)
 }
 
 
+/*
+ * Send the next packet as soon as the event loop has looked at the
+ * control channel.  stream() keeps the pace.
+ */
+static void
+send_next(void)
+{
+	static const struct timeval soon = { 0, 0 };
+
+	if (event_add(&interrupt_ev, &soon) < 0)
+		log_err(EXIT_FAILURE, "interrupt_ev: %m");
+}
+
 static void
 do_interrupt(int fd, short ev, void *arg)
 {
-	static int currentFileInd = 0;
 	ssize_t len;
+	int error;
 
-	if (currentFileInd == 0)
-		currentFileInd = startFileInd;
-
-	len = stream(fd, sc, channel_mode, frequency, bands, blocks,
-	    alloc_method, bitpool, mtu, volume);
-
-
-next_file:
-	if (dontStop && len == -1)
-		usleep(1);
-	else if (len == -1 && currentFileInd >= numfiles -1) {
-		event_del(&interrupt_ev);
-		bt_exit(fd);
-	} else if (len == -1) {
-		close(fd);
-		currentFileInd++;
-		audfile = open(files2open[currentFileInd], O_RDONLY);
-		if (audfile < 0) {
-			log_warn("error opening file %s: %m",
-			    files2open[currentFileInd]);
-			goto next_file;
+	if (!ra_running()) {
+		/* The reader takes the open file and the ones after it. */
+		error = ra_start(audfile, files2open + startFileInd + 1,
+		    numfiles > 0 ? numfiles - startFileInd - 1 : 0, dontStop);
+		if (error != 0) {
+			errno = error;
+			log_err(EXIT_FAILURE, "audio input: %m");
 		}
-
-		event_del(&interrupt_ev);
-		event_set(&interrupt_ev, audfile, EV_READ |
-		    EV_PERSIST, do_interrupt, NULL);
-		if (event_add(&interrupt_ev, NULL) < 0)
-			log_err(EXIT_FAILURE, "interrupt_ev: %m");
+		audfile = -1;
 	}
 
-	if (verbose)
+	len = stream(-1, sc, channel_mode, frequency, bands, blocks,
+	    alloc_method, bitpool, mtu, volume);
+	if (len == -1) {
+		/* the end of the input went out with the last packet */
+		event_del(&interrupt_ev);
+		stream_drain();
+		bt_exit(-1);
+		return;
+	}
+
+	if (verbose && len > 0)
 		log_debug("Streaming %zd bytes", len);
+	send_next();
 }
 
 /*
@@ -1070,10 +1103,9 @@ just_encode:
 		if (userset_mtu)
 			mtu = userset_mtu;
 		sc = STDOUT_FILENO;
-		event_set(&interrupt_ev, audfile, EV_READ | EV_PERSIST,
-		    do_interrupt, NULL);
-		if (event_add(&interrupt_ev, NULL) < 0)
-			log_err(EXIT_FAILURE, "interrupt_ev: %m");
+		stream_reset();
+		event_set(&interrupt_ev, -1, 0, do_interrupt, NULL);
+		send_next();
 	}
 
 	return 0;
