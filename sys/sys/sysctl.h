@@ -1157,6 +1157,10 @@ int	sysctl_createv(struct sysctllog **, int,
 		       const struct sysctlnode **, const struct sysctlnode **,
 		       int, int, const char *, const char *,
 		       sysctlfn, u_quad_t, void *, size_t, ...);
+int	sysctl_createv_num(struct sysctllog **, int,
+			   const struct sysctlnode **, int *,
+			   int, int, const char *, const char *,
+			   sysctlfn, u_quad_t, void *, size_t, ...);
 int	sysctl_destroyv(struct sysctlnode *, ...);
 
 #define	VERIFY_FN(ctl_type, c_type) \
@@ -1177,6 +1181,9 @@ VERIFY_FN(CTLTYPE_LONG, long)
 
 #define	sysctl_createv(lg, cfl, rn, cn, fl, type, nm, desc, fn, qv, newp, ...) \
     sysctl_createv(lg, cfl, rn, cn, fl, type, nm, desc, fn, qv, \
+	    __sysctl_verify_##type##_arg(newp), __VA_ARGS__)
+#define	sysctl_createv_num(lg, cfl, rn, np, fl, type, nm, desc, fn, qv, newp, ...) \
+    sysctl_createv_num(lg, cfl, rn, np, fl, type, nm, desc, fn, qv, \
 	    __sysctl_verify_##type##_arg(newp), __VA_ARGS__)
 
 /*

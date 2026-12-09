@@ -941,6 +941,7 @@ MLINKS+=strlist.9 strlist_append.9 \
 MLINKS+=sysctl.9 old_sysctl.9 \
 	sysctl.9 sysctl_create.9 \
 	sysctl.9 sysctl_createv.9 \
+	sysctl.9 sysctl_createv_num.9 \
 	sysctl.9 sysctl_destroy.9 \
 	sysctl.9 sysctl_destroyv.9 \
 	sysctl.9 sysctl_dispatch.9 \

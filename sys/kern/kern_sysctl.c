@@ -1964,15 +1964,14 @@ out:
  * own nodes without orphaning the others when they are done.
  * ********************************************************************
  */
-#undef sysctl_createv
-int
-sysctl_createv(struct sysctllog **log, int cflags,
-	       const struct sysctlnode **rnode, const struct sysctlnode **cnode,
-	       int flags, int type, const char *namep, const char *descr,
-	       sysctlfn func, u_quad_t qv, void *newp, size_t newlen,
-	       ...)
+static int
+sysctl_vcreatev(struct sysctllog **log, int cflags,
+		const struct sysctlnode **rnode, const struct sysctlnode **cnode,
+		int *nump,
+		int flags, int type, const char *namep, const char *descr,
+		sysctlfn func, u_quad_t qv, void *newp, size_t newlen,
+		va_list ap)
 {
-	va_list ap;
 	int error, ni, namelen, name[CTL_MAXNAME];
 	const struct sysctlnode *root, *pnode;
 	struct sysctlnode nnode, onode, *dnode;
@@ -2002,7 +2001,6 @@ sysctl_createv(struct sysctllog **log, int cflags,
 	/*
 	 * where do we put it?
 	 */
-	va_start(ap, newlen);
 	namelen = 0;
 	error = 0;
 	ni = -1;
@@ -2020,7 +2018,6 @@ sysctl_createv(struct sysctllog **log, int cflags,
 			break;
 		}
 	} while (name[ni] != CTL_EOL && name[ni] != CTL_CREATE);
-	va_end(ap);
 	if (error)
 		return error;
 	namelen = ni + (name[ni] == CTL_CREATE ? 1 : 0);
@@ -2197,9 +2194,20 @@ sysctl_createv(struct sysctllog **log, int cflags,
 	}
 
 	/*
+	 * The node's number, from the copy sysctl_create() gave back:
+	 * unlike the node's address, it stays what it is.
+	 */
+	if (error == 0 && nump != NULL)
+		*nump = onode.sysctl_num;
+
+	/*
 	 * now it should be safe to release the lock state.  note that
 	 * the pointer to the newly created node being passed back may
-	 * not be "good" for very long.
+	 * not be "good" for very long: the node is one element of its
+	 * parent's array of children, which is moved, and the old one
+	 * freed, when another child makes it grow (sysctl_realloc).  A
+	 * caller that wants to name the node later takes its number,
+	 * with sysctl_createv_num().
 	 */
 	sysctl_unlock();
 
@@ -2212,6 +2220,48 @@ sysctl_createv(struct sysctllog **log, int cflags,
 #endif
 	}
 
+	return error;
+}
+
+#undef sysctl_createv
+int
+sysctl_createv(struct sysctllog **log, int cflags,
+	       const struct sysctlnode **rnode, const struct sysctlnode **cnode,
+	       int flags, int type, const char *namep, const char *descr,
+	       sysctlfn func, u_quad_t qv, void *newp, size_t newlen,
+	       ...)
+{
+	va_list ap;
+	int error;
+
+	va_start(ap, newlen);
+	error = sysctl_vcreatev(log, cflags, rnode, cnode, NULL, flags, type,
+	    namep, descr, func, qv, newp, newlen, ap);
+	va_end(ap);
+	return error;
+}
+
+/*
+ * sysctl_createv(), handing back the new node's number in *nump in
+ * place of its address.  The number is read with the tree locked and
+ * names the node for as long as it exists; with CTL_CREATE in the
+ * name it is the number that was picked.
+ */
+#undef sysctl_createv_num
+int
+sysctl_createv_num(struct sysctllog **log, int cflags,
+		   const struct sysctlnode **rnode, int *nump,
+		   int flags, int type, const char *namep, const char *descr,
+		   sysctlfn func, u_quad_t qv, void *newp, size_t newlen,
+		   ...)
+{
+	va_list ap;
+	int error;
+
+	va_start(ap, newlen);
+	error = sysctl_vcreatev(log, cflags, rnode, NULL, nump, flags, type,
+	    namep, descr, func, qv, newp, newlen, ap);
+	va_end(ap);
 	return error;
 }
 

@@ -19658,6 +19658,7 @@
 ./usr/share/man/cat9/sysctl.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/sysctl_create.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/sysctl_createv.0		comp-sys-catman		.cat
+./usr/share/man/cat9/sysctl_createv_num.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/sysctl_destroy.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/sysctl_destroyv.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/sysctl_dispatch.0		comp-sys-catman		.cat
@@ -28378,6 +28379,7 @@
 ./usr/share/man/html9/sysctl.html		comp-sys-htmlman	html
 ./usr/share/man/html9/sysctl_create.html	comp-sys-htmlman	html
 ./usr/share/man/html9/sysctl_createv.html	comp-sys-htmlman	html
+./usr/share/man/html9/sysctl_createv_num.html	comp-sys-htmlman	html
 ./usr/share/man/html9/sysctl_destroy.html	comp-sys-htmlman	html
 ./usr/share/man/html9/sysctl_destroyv.html	comp-sys-htmlman	html
 ./usr/share/man/html9/sysctl_dispatch.html	comp-sys-htmlman	html
@@ -37296,6 +37298,7 @@
 ./usr/share/man/man9/sysctl.9			comp-sys-man		.man
 ./usr/share/man/man9/sysctl_create.9		comp-sys-man		.man
 ./usr/share/man/man9/sysctl_createv.9		comp-sys-man		.man
+./usr/share/man/man9/sysctl_createv_num.9	comp-sys-man		.man
 ./usr/share/man/man9/sysctl_destroy.9		comp-sys-man		.man
 ./usr/share/man/man9/sysctl_destroyv.9		comp-sys-man		.man
 ./usr/share/man/man9/sysctl_dispatch.9		comp-sys-man		.man

@@ -54,6 +54,11 @@ Primary external interfaces:
 "int flags" "int type" "const char *namep" "const char *desc" \
 "sysctlfn func" "u_quad_t qv" "void *newp" "size_t newlen" ...
 .Ft int
+.Fn sysctl_createv_num "struct sysctllog **log" "int cflags" \
+"const struct sysctlnode **rnode" "int *nump" \
+"int flags" "int type" "const char *namep" "const char *desc" \
+"sysctlfn func" "u_quad_t qv" "void *newp" "size_t newlen" ...
+.Ft int
 .Fn sysctl_destroyv "struct sysctlnode *rnode" ...
 .Ft void
 .Fn sysctl_free "struct sysctlnode *rnode"
@@ -110,6 +115,7 @@ main SYSCTL lock.
 The only functions that can be called when the lock is not held are
 .Fn sysctl_lock ,
 .Fn sysctl_createv ,
+.Fn sysctl_createv_num ,
 .Fn sysctl_destroyv ,
 and
 .Fn old_sysctl .
@@ -348,6 +354,24 @@ If the
 argument is not
 .Dv NULL ,
 on return it will be adjusted to point to the address of the new node.
+That address is good only for as long as the node's parent gets no
+further child: the children of a node are one array, which is moved,
+and the old one freed, when it has to grow.
+It may be used at once as the
+.Fa rnode
+of the next creation in the same single-threaded setup, and is not to
+be kept.
+.Pp
+.Fn sysctl_createv_num
+is
+.Fn sysctl_createv
+with the new node's number, stored through
+.Fa nump ,
+in place of its address.
+The number is taken while the tree is locked and names the node for as
+long as it exists, so it is what a subsystem keeps when it adds nodes
+below this one later: it then names the parent in full, from the root,
+in the variable arguments.
 .Pp
 The
 .Fa flags
