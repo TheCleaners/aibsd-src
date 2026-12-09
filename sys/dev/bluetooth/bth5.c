@@ -32,6 +32,7 @@
 __KERNEL_RCSID(0, "$NetBSD: bth5.c,v 1.9 2024/07/05 04:31:50 rin Exp $");
 
 #include <sys/types.h>
+#include <sys/atomic.h>
 #include <sys/param.h>
 #include <sys/callout.h>
 #include <sys/conf.h>
@@ -40,12 +41,15 @@ __KERNEL_RCSID(0, "$NetBSD: bth5.c,v 1.9 2024/07/05 04:31:50 rin Exp $");
 #include <sys/fcntl.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
 #include <sys/malloc.h>
 #include <sys/mbuf.h>
 #include <sys/proc.h>
 #include <sys/sysctl.h>
 #include <sys/syslimits.h>
 #include <sys/systm.h>
+#include <sys/poll.h>
+#include <sys/select.h>
 #include <sys/tty.h>
 
 #include <netbt/bluetooth.h>
@@ -117,7 +121,8 @@ struct bth5_softc {
 	uint32_t sc_seq_retries;
 	callout_t sc_seq_timer;
 	uint32_t sc_seq_timeout;
-	uint32_t sc_seq_winsize;
+	uint32_t sc_seq_winsize;		/* largest window we offer */
+	uint32_t sc_seq_txwin;			/* window agreed with the peer */
 	uint32_t sc_seq_retry_limit;
 	bool	 sc_oof_flow_control;
 
@@ -128,9 +133,40 @@ struct bth5_softc {
 	bool sc_le_muzzled;
 	bth5_le_state_t sc_le_state;
 	callout_t sc_le_timer;
+	u_int sc_le_rounds;			/* unanswered rounds */
+
+	bool sc_dead;				/* the controller stopped */
+	struct selinfo sc_rsel;			/* waiting for that */
 
 	struct sysctllog *sc_log;		/* sysctl log */
+
+	/* link quality counters, read-only under hw.<dev> */
+	int sc_cnt_rx_bad;			/* failed integrity checks */
+	int sc_cnt_rx_oos;			/* reliable packets out of sequence */
+	int sc_cnt_tx_timeout;			/* retransmission timer expiries */
+	int sc_cnt_xoff;			/* peer asked us to pause */
+
+	/* out-of-frame flow control from the peer */
+	bool sc_oof_xoff;			/* paused by the peer */
+	int sc_oof_xofftime;			/* since when, ticks */
+	int sc_oof_xofflong;			/* longest pause seen, ticks */
+	callout_t sc_oof_timer;			/* ends a pause whose XON was lost */
+
+	/* the peer's low-power state */
+	bool sc_peer_asleep;			/* said SLEEP, not woken yet */
+	int sc_wake_wait;			/* next WAKEUP resend, ticks */
+	callout_t sc_wake_timer;		/* resends WAKEUP */
+
+	struct bth5_recbuf *sc_rec;		/* flight recorder */
+	struct bth5_recbuf *sc_rec_prev;	/* frozen by the previous unit */
 };
+
+/*
+ * A recording frozen by a lost link outlives its unit: losing the link
+ * hangs up the line, closing it detaches the unit, and the next unit
+ * offers the recording as rec_prev.
+ */
+static struct bth5_recbuf *bth5_rec_last;
 
 /* sc_flags */
 #define	BTH5_XMIT	(1 << 0)	/* transmit active */
@@ -147,6 +183,20 @@ static int bth5ioctl(struct tty *, u_long, void *, int, struct lwp *);
 
 static int bth5_slip_transmit(struct tty *);
 static int bth5_slip_receive(int, struct tty *);
+static void bth5_oof_timeout(void *);
+static void bth5_set_recovery(struct bth5_softc *);
+static void bth5_requeue_unacked(struct bth5_softc *);
+static void bth5_wake_peer(struct bth5_softc *);
+static void bth5_peer_awake(struct bth5_softc *);
+static void bth5_wake_timeout(void *);
+static void bth5_tx_le(struct bth5_softc *, const uint8_t *, int);
+static struct bth5_rec *bth5_rec(struct bth5_softc *, int, int, int, int,
+    int);
+static void bth5_rec_pkt(struct bth5_softc *, int, struct mbuf *, int);
+static void bth5_rec_freeze(struct bth5_softc *);
+static void bth5_rec_counters(struct bth5_softc *);
+static int bth5_sysctl_rec_frozen(SYSCTLFN_PROTO);
+static int bth5_sysctl_state(SYSCTLFN_PROTO);
 
 static void bth5_pktintegrity_transmit(struct bth5_softc *);
 static void bth5_pktintegrity_receive(struct bth5_softc *, struct mbuf *);
@@ -175,6 +225,8 @@ static int bth5_start_le(struct bth5_softc *);
 static void bth5_terminate_le(struct bth5_softc *);
 static void bth5_input_le(struct bth5_softc *, struct mbuf *);
 static void bth5_le_timeout(void *);
+static int bth5poll(struct tty *, int, struct lwp *);
+static void bth5_dead(device_t);
 
 static void bth5_start(struct bth5_softc *);
 
@@ -208,7 +260,7 @@ static struct linesw bth5_disc = {
 	.l_rint = bth5_slip_receive,
 	.l_start = bth5_slip_transmit,
 	.l_modem = ttymodem,
-	.l_poll = ttyerrpoll
+	.l_poll = bth5poll
 };
 
 static const struct hci_if bth5_hci = {
@@ -219,6 +271,7 @@ static const struct hci_if bth5_hci = {
 	.output_sco = bth5_output_sco,
 	.get_stats = bth5_stats,
 	.ipl = IPL_TTY,
+	.dead = bth5_dead,
 };
 
 /* ARGSUSED */
@@ -274,12 +327,21 @@ bthfive_attach(device_t parent __unused, device_t self, void *aux __unused)
 	aprint_naive("\n");
 
 	sc->sc_dev = self;
+	selinit(&sc->sc_rsel);
 	callout_init(&sc->sc_seq_timer, 0);
 	callout_setfunc(&sc->sc_seq_timer, bth5_timer_timeout, sc);
 	callout_init(&sc->sc_le_timer, 0);
 	callout_setfunc(&sc->sc_le_timer, bth5_le_timeout, sc);
+	sc->sc_rec = kmem_zalloc(sizeof(*sc->sc_rec), KM_SLEEP);
+	sc->sc_rec_prev = bth5_rec_last;
+	bth5_rec_last = NULL;
+	callout_init(&sc->sc_wake_timer, 0);
+	callout_setfunc(&sc->sc_wake_timer, bth5_wake_timeout, sc);
+	callout_init(&sc->sc_oof_timer, 0);
+	callout_setfunc(&sc->sc_oof_timer, bth5_oof_timeout, sc);
 	sc->sc_seq_timeout = BTH5_SEQ_TX_TIMEOUT;
 	sc->sc_seq_winsize = BTH5_SEQ_TX_WINSIZE;
+	sc->sc_seq_txwin = BTH5_SEQ_TX_WINSIZE;
 	sc->sc_seq_retry_limit = BTH5_SEQ_TX_RETRY_LIMIT;
 	MBUFQ_INIT(&sc->sc_seqq);
 	MBUFQ_INIT(&sc->sc_seq_retryq);
@@ -290,6 +352,7 @@ bthfive_attach(device_t parent __unused, device_t self, void *aux __unused)
 
 	/* Attach Bluetooth unit */
 	sc->sc_unit = hci_attach_pcb(&bth5_hci, self, 0);
+	bth5_set_recovery(sc);
 
 	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
 	    0, CTLTYPE_NODE, device_xname(self),
@@ -333,6 +396,71 @@ bthfive_attach(device_t parent __unused, device_t self, void *aux __unused)
 	    0, CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
 		goto err;
 	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY, CTLTYPE_INT,
+	    "rx_bad", SYSCTL_DESCR("packets failing integrity checks"),
+	    NULL, 0, &sc->sc_cnt_rx_bad,
+	    0, CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY, CTLTYPE_INT,
+	    "xoff", SYSCTL_DESCR("pauses the peer asked for"),
+	    NULL, 0, &sc->sc_cnt_xoff,
+	    0, CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY | CTLFLAG_PRIVATE, CTLTYPE_STRUCT,
+	    "rec", SYSCTL_DESCR("flight recorder (struct bth5_recbuf)"),
+	    NULL, 0, sc->sc_rec, sizeof(struct bth5_recbuf),
+	    CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if (sc->sc_rec_prev != NULL &&
+	    (rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY | CTLFLAG_PRIVATE, CTLTYPE_STRUCT,
+	    "rec_prev", SYSCTL_DESCR("recording frozen by the previous "
+	    "unit's loss (struct bth5_recbuf)"),
+	    NULL, 0, sc->sc_rec_prev, sizeof(struct bth5_recbuf),
+	    CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY, CTLTYPE_STRING,
+	    "state", SYSCTL_DESCR("link and transmit state"),
+	    bth5_sysctl_state, 0, (void *)sc, 0,
+	    CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READWRITE, CTLTYPE_INT,
+	    "rec_frozen", SYSCTL_DESCR("recorder frozen; 0 restarts it"),
+	    bth5_sysctl_rec_frozen, 0, (void *)sc, 0,
+	    CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY, CTLTYPE_INT,
+	    "rx_out_of_seq", SYSCTL_DESCR("reliable packets out of sequence"),
+	    NULL, 0, &sc->sc_cnt_rx_oos,
+	    0, CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY, CTLTYPE_INT,
+	    "tx_timeouts", SYSCTL_DESCR("retransmission timer expiries"),
+	    NULL, 0, &sc->sc_cnt_tx_timeout,
+	    0, CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
+	if ((rc = sysctl_createv(&sc->sc_log, 0, NULL, &node,
+	    CTLFLAG_READONLY, CTLTYPE_INT,
+	    "txwin", SYSCTL_DESCR("transmit window agreed with the peer"),
+	    NULL, 0, &sc->sc_seq_txwin,
+	    0, CTL_HW, bth5_node_num, CTL_CREATE, CTL_EOL)) != 0) {
+		goto err;
+	}
 	return;
 
 err:
@@ -358,8 +486,78 @@ bthfive_detach(device_t self, int flags __unused)
 
 	callout_halt(&sc->sc_le_timer, NULL);
 	callout_destroy(&sc->sc_le_timer);
+	callout_halt(&sc->sc_oof_timer, NULL);
+	callout_destroy(&sc->sc_oof_timer);
+	callout_halt(&sc->sc_wake_timer, NULL);
+	callout_destroy(&sc->sc_wake_timer);
+	seldestroy(&sc->sc_rsel);
+
+	/* whatever a unit never enabled still holds */
+	if (sc->sc_txp != NULL) {
+		m_freem(sc->sc_txp);
+		sc->sc_txp = NULL;
+	}
+	if (sc->sc_rxp != NULL) {
+		m_freem(sc->sc_rxp);
+		sc->sc_rxp = NULL;
+	}
+	MBUFQ_DRAIN(&sc->sc_dgq);
+	MBUFQ_DRAIN(&sc->sc_seqq);
+	MBUFQ_DRAIN(&sc->sc_seq_retryq);
+	MBUFQ_DRAIN(&sc->sc_cmdq);
+	MBUFQ_DRAIN(&sc->sc_aclq);
+	MBUFQ_DRAIN(&sc->sc_scoq);
+
+	/* The nodes point into this softc.  */
+	sysctl_teardown(&sc->sc_log);
+	if (sc->sc_rec->rb_frozen) {
+		if (bth5_rec_last != NULL)
+			kmem_free(bth5_rec_last, sizeof(*bth5_rec_last));
+		bth5_rec_last = sc->sc_rec;
+	} else
+		kmem_free(sc->sc_rec, sizeof(*sc->sc_rec));
+	sc->sc_rec = NULL;
+	if (sc->sc_rec_prev != NULL)
+		kmem_free(sc->sc_rec_prev, sizeof(*sc->sc_rec_prev));
+	sc->sc_rec_prev = NULL;
 
 	return 0;
+}
+
+/*
+ * The tty polls as hung up once the controller has stopped: its
+ * program (btattach) closes the line and opens it again, which starts
+ * the chip from power-up where the port can do that.
+ */
+static int
+bth5poll(struct tty *tp, int events __unused, struct lwp *l)
+{
+	struct bth5_softc *sc = tp->t_sc;
+
+	if (sc == NULL)
+		return POLLHUP;
+	/*
+	 * Record first: a dead() after the check below then finds us.
+	 * selrecord() and selnotify() share a lock, so a dead() before
+	 * the record is seen by the check.
+	 */
+	selrecord(l, &sc->sc_rsel);
+	return sc->sc_dead ? POLLHUP : 0;
+}
+
+static void
+bth5_dead(device_t self)
+{
+	struct bth5_softc *sc = device_private(self);
+
+	if (sc->sc_dead)
+		return;
+	sc->sc_dead = true;
+	bth5_rec(sc, BTH5_REC_DEAD, 0, 0, 0, 0);
+	bth5_rec_counters(sc);
+	bth5_rec_freeze(sc);
+	aprint_error_dev(self, "controller stopped, hanging up the line\n");
+	selnotify(&sc->sc_rsel, POLLHUP, 0);
 }
 
 
@@ -443,6 +641,8 @@ bth5close(struct tty *tp, int flag __unused)
 
 	MBUFQ_DRAIN(&sc->sc_dgq);
 	bth5_sequencing_reset(sc);
+	sc->sc_peer_asleep = false;
+	callout_stop(&sc->sc_wake_timer);
 
 	ttylock(tp);
 	ttyflush(tp, FREAD | FWRITE);
@@ -502,6 +702,14 @@ bth5_slip_transmit(struct tty *tp)
 	uint8_t *rptr;
 	int s;
 
+	/* closed */
+	if (sc == NULL)
+		return 0;
+
+	/* The peer asked for a pause; XON or the timer resumes.  */
+	if (sc->sc_oof_xoff)
+		return 0;
+
 	m = sc->sc_txp;
 	if (m == NULL) {
 		s = spltty();
@@ -510,6 +718,10 @@ bth5_slip_transmit(struct tty *tp)
 		bth5_mux_transmit(sc);
 		return 0;
 	}
+
+	/* resume where the last call stopped: past the mbufs sent */
+	while (m->m_len == 0 && m->m_next != NULL)
+		m = m->m_next;
 
 	count = 0;
 	rlen = 0;
@@ -533,19 +745,28 @@ bth5_slip_transmit(struct tty *tp)
 			rlen++;
 			rptr++;
 		}
-		if (sc->sc_oof_flow_control == true) {
-			if (sc->sc_slip_txrsv == BTH5_SLIP_ESCAPE_XON ||
-			    sc->sc_slip_txrsv == BTH5_SLIP_ESCAPE_XOFF) {
-				rlen++;
-				rptr++;
-			}
+		/* only an XON or XOFF escape leaves these, negotiated or not */
+		if (sc->sc_slip_txrsv == BTH5_SLIP_ESCAPE_XON ||
+		    sc->sc_slip_txrsv == BTH5_SLIP_ESCAPE_XOFF) {
+			rlen++;
+			rptr++;
 		}
 
 		sc->sc_slip_txrsv = 0;
 	}
 
 	for(;;) {
+		/* keep a pause effective: little queued beyond the UART */
+		if (sc->sc_oof_flow_control &&
+		    tp->t_outq.c_cc >= BTH5_OOF_OUTQ)
+			break;
 		if (rlen >= m->m_len) {
+			/*
+			 * Mark this mbuf sent: if the queue fills in a later
+			 * one, the next call starts over from the first, and
+			 * must not send these bytes again.
+			 */
+			m->m_len = 0;
 			m = m->m_next;
 			if (m == NULL) {
 				if (putc(BTH5_SLIP_PKTEND, &tp->t_outq) < 0)
@@ -637,15 +858,376 @@ bth5_slip_transmit(struct tty *tp)
 	return 0;
 }
 
+static struct bth5_rec *
+bth5_rec(struct bth5_softc *sc, int ev, int flags, int ident, int len,
+    int arg)
+{
+	struct bth5_recbuf *rb = sc->sc_rec;
+	struct bth5_rec *r;
+	struct timeval tv;
+
+	if (rb == NULL || rb->rb_frozen)
+		return NULL;
+	r = &rb->rb_ent[(atomic_inc_32_nv(&rb->rb_head) - 1) % BTH5_REC_N];
+	microuptime(&tv);
+	r->r_us = (uint32_t)(tv.tv_sec * 1000000 + tv.tv_usec);
+	r->r_ev = ev;
+	r->r_flags = flags;
+	r->r_ident = ident;
+	r->r_len = len;
+	r->r_arg = arg;
+	memset(r->r_data, 0, sizeof(r->r_data));
+	return r;
+}
+
+/* A packet with its header: flags, ident, length and first bytes. */
+static void
+bth5_rec_pkt(struct bth5_softc *sc, int ev, struct mbuf *m, int arg)
+{
+	struct bth5_recbuf *rb = sc->sc_rec;
+	struct bth5_rec *r;
+	struct timeval tv;
+	bth5_hdr_t hdr;
+	int len;
+
+	if (rb == NULL || rb->rb_frozen)
+		return;
+	r = &rb->rb_ent[(atomic_inc_32_nv(&rb->rb_head) - 1) % BTH5_REC_N];
+	microuptime(&tv);
+	r->r_us = (uint32_t)(tv.tv_sec * 1000000 + tv.tv_usec);
+	r->r_ev = ev;
+	r->r_arg = arg;
+	memset(r->r_data, 0, sizeof(r->r_data));
+	if (m->m_pkthdr.len < sizeof(hdr)) {
+		r->r_flags = r->r_ident = 0;
+		r->r_len = m->m_pkthdr.len;
+		return;
+	}
+	m_copydata(m, 0, sizeof(hdr), &hdr);
+	r->r_flags = hdr.flags;
+	r->r_ident = hdr.ident;
+	r->r_len = BTH5_GET_PLEN(&hdr);
+	len = MIN(m->m_pkthdr.len - (int)sizeof(hdr), (int)sizeof(r->r_data));
+	if (len > 0)
+		m_copydata(m, sizeof(hdr), len, r->r_data);
+}
+
+/*
+ * The unit's counters go with it when the line is hung up; the frozen
+ * recording keeps them for the post-mortem.
+ */
+static void
+bth5_rec_counters(struct bth5_softc *sc)
+{
+	struct bth5_rec *r;
+	uint16_t v[4];
+
+	r = bth5_rec(sc, BTH5_REC_COUNTERS, 0, 0, 0, 0);
+	if (r == NULL)
+		return;
+	v[0] = MIN(sc->sc_cnt_rx_bad, UINT16_MAX);
+	v[1] = MIN(sc->sc_cnt_rx_oos, UINT16_MAX);
+	v[2] = MIN(sc->sc_cnt_tx_timeout, UINT16_MAX);
+	v[3] = MIN(sc->sc_cnt_xoff, UINT16_MAX);
+	memcpy(r->r_data, v, sizeof(v));
+}
+
+static void
+bth5_rec_freeze(struct bth5_softc *sc)
+{
+
+	if (sc->sc_rec != NULL)
+		sc->sc_rec->rb_frozen = 1;
+}
+
+static int
+bth5_mbufq_len(struct mbuf *m)
+{
+	int n;
+
+	for (n = 0; m != NULL; m = MBUFQ_NEXT(m))
+		n++;
+	return n;
+}
+
+static int
+bth5_sysctl_state(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct bth5_softc *sc = node.sysctl_data;
+	char buf[192];
+	int s;
+
+	s = splserial();
+	snprintf(buf, sizeof(buf),
+	    "le=%d choke=%d xmit=%d txp=%d xoff=%d asleep=%d "
+	    "win=%d/%d txseq=%d rxseq=%d "
+	    "q=cmd%d,acl%d,sco%d,seq%d,retry%d,dg%d outq=%d",
+	    sc->sc_le_state, sc->sc_mux_choke,
+	    (sc->sc_flags & BTH5_XMIT) != 0, sc->sc_txp != NULL,
+	    sc->sc_oof_xoff, sc->sc_peer_asleep,
+	    sc->sc_seq_winspace, sc->sc_seq_txwin, sc->sc_seq_txseq,
+	    sc->sc_seq_expected_rxseq,
+	    bth5_mbufq_len(MBUFQ_FIRST(&sc->sc_cmdq)),
+	    bth5_mbufq_len(MBUFQ_FIRST(&sc->sc_aclq)),
+	    bth5_mbufq_len(MBUFQ_FIRST(&sc->sc_scoq)),
+	    bth5_mbufq_len(MBUFQ_FIRST(&sc->sc_seqq)),
+	    bth5_mbufq_len(MBUFQ_FIRST(&sc->sc_seq_retryq)),
+	    bth5_mbufq_len(MBUFQ_FIRST(&sc->sc_dgq)),
+	    sc->sc_tp != NULL ? sc->sc_tp->t_outq.c_cc : -1);
+	splx(s);
+
+	node.sysctl_data = buf;
+	node.sysctl_size = sizeof(buf);
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static int
+bth5_sysctl_rec_frozen(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct bth5_softc *sc = node.sysctl_data;
+	struct bth5_recbuf *rb = sc->sc_rec;
+	int error, t;
+
+	t = rb->rb_frozen;
+	node.sysctl_data = &t;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (t != 0) {
+		rb->rb_frozen = 1;
+		return 0;
+	}
+	rb->rb_frozen = 1;
+	memset(rb->rb_ent, 0, sizeof(rb->rb_ent));
+	rb->rb_head = 0;
+	rb->rb_frozen = 0;
+	return 0;
+}
+
+/*
+ * Pause or resume our transmission at the peer's request.  An XON can be
+ * lost like any byte, so a pause also ends by itself, after four times
+ * the longest recent pause (between 20 ms and 500 ms).
+ */
+static void
+bth5_oof(struct bth5_softc *sc, bool xoff)
+{
+	int t;
+
+	if (xoff) {
+		if (!sc->sc_oof_xoff) {
+			sc->sc_oof_xoff = true;
+			sc->sc_oof_xofftime = getticks();
+			sc->sc_cnt_xoff++;
+			bth5_rec(sc, BTH5_REC_XOFF, 0, 0, 0, 0);
+		}
+		t = MIN(MAX(4 * sc->sc_oof_xofflong, mstohz(20) + 1),
+		    mstohz(500));
+		callout_schedule(&sc->sc_oof_timer, t);
+		return;
+	}
+	if (!sc->sc_oof_xoff)
+		return;
+	callout_stop(&sc->sc_oof_timer);
+	bth5_rec(sc, BTH5_REC_XON, 0, 0, 0, 0);
+	t = getticks() - sc->sc_oof_xofftime;
+	if (t > sc->sc_oof_xofflong)
+		sc->sc_oof_xofflong = t;
+	else
+		sc->sc_oof_xofflong -= sc->sc_oof_xofflong / 8;
+	sc->sc_oof_xoff = false;
+	bth5_slip_transmit(sc->sc_tp);
+}
+
+/*
+ * A packet may take the whole retransmission window to get through;
+ * only past that has the controller stopped.  Set at attach and at
+ * each link up, so that changed settings take effect.
+ */
+static void
+bth5_set_recovery(struct bth5_softc *sc)
+{
+
+	if (sc->sc_unit != NULL)
+		sc->sc_unit->hci_recovery =
+		    sc->sc_seq_retry_limit * sc->sc_seq_timeout + hz;
+}
+
+/*
+ * The link starts over: packets sent but not acknowledged go back to
+ * the front of their queues, in order, to be sent again on the new
+ * link.  The HCI layer counted them as sent, so dropping them would
+ * lose their buffer credits and leave their commands unanswered.
+ */
+static void
+bth5_requeue_unacked(struct bth5_softc *sc)
+{
+	MBUFQ_HEAD() cmdq, aclq;
+	struct mbuf *m;
+	bth5_hdr_t hdr;
+	int s, ncmd = 0, nacl = 0;
+
+	MBUFQ_INIT(&cmdq);
+	MBUFQ_INIT(&aclq);
+
+	s = splserial();
+	for (;;) {
+		MBUFQ_DEQUEUE(&sc->sc_seq_retryq, m);
+		if (m == NULL)
+			break;
+		m_copydata(m, 0, sizeof(hdr), &hdr);
+		m_adj(m, sizeof(hdr));
+		if (hdr.ident == BTH5_CHANNEL_HCI_CMD) {
+			MBUFQ_ENQUEUE(&cmdq, m);
+			ncmd++;
+		} else if (hdr.ident == BTH5_CHANNEL_HCI_ACL) {
+			MBUFQ_ENQUEUE(&aclq, m);
+			nacl++;
+		}
+		else
+			m_freem(m);
+	}
+	for (;;) {
+		MBUFQ_DEQUEUE(&sc->sc_cmdq, m);
+		if (m == NULL)
+			break;
+		MBUFQ_ENQUEUE(&cmdq, m);
+	}
+	for (;;) {
+		MBUFQ_DEQUEUE(&sc->sc_aclq, m);
+		if (m == NULL)
+			break;
+		MBUFQ_ENQUEUE(&aclq, m);
+	}
+	for (;;) {
+		MBUFQ_DEQUEUE(&cmdq, m);
+		if (m == NULL)
+			break;
+		MBUFQ_ENQUEUE(&sc->sc_cmdq, m);
+	}
+	for (;;) {
+		MBUFQ_DEQUEUE(&aclq, m);
+		if (m == NULL)
+			break;
+		MBUFQ_ENQUEUE(&sc->sc_aclq, m);
+	}
+	splx(s);
+	bth5_rec(sc, BTH5_REC_REQUEUE, 0, 0, ncmd, nacl);
+}
+
+static const uint8_t sync[] = BTH5_LE_SYNC;
+static const uint8_t syncresp[] = BTH5_LE_SYNCRESP;
+static const uint8_t conf[] = BTH5_LE_CONF;
+static const uint8_t confresp[] = BTH5_LE_CONFRESP;
+static const uint8_t le_wakeup[] = BTH5_LE_WAKEUP;
+static const uint8_t le_woken[] = BTH5_LE_WOKEN;
+static const uint8_t le_sleep[] = BTH5_LE_SLEEP;
+
+/* Send a link-establishment message (2 or 3 bytes). */
+static void
+bth5_tx_le(struct bth5_softc *sc, const uint8_t *msg, int len)
+{
+	struct mbuf *m;
+
+	MGETHDR(m, M_DONTWAIT, MT_DATA);
+	if (m == NULL) {
+		aprint_error_dev(sc->sc_dev, "out of memory\n");
+		return;
+	}
+	m->m_pkthdr.len = m->m_len = 0;
+	m_copyback(m, 0, len, msg);
+	if (!bth5_tx_unreliable_pkt(sc, m, BTH5_CHANNEL_LE))
+		aprint_error_dev(sc->sc_dev, "le-packet transmit failed\n");
+}
+
+/*
+ * Wake a sleeping peer: WAKEUP now, again after 10 ms, 20 ms, ... up to
+ * 320 ms apart, until it answers WOKEN or sends anything at all.
+ */
+static void
+bth5_wake_peer(struct bth5_softc *sc)
+{
+
+	if (!sc->sc_peer_asleep || callout_pending(&sc->sc_wake_timer))
+		return;
+	if (sc->sc_wake_wait == 0)
+		sc->sc_wake_wait = BTH5_WAKE_FIRST;
+	bth5_tx_le(sc, le_wakeup, sizeof(le_wakeup));
+	callout_schedule(&sc->sc_wake_timer, sc->sc_wake_wait);
+	sc->sc_wake_wait = MIN(2 * sc->sc_wake_wait, BTH5_WAKE_MAX);
+}
+
+static void
+bth5_wake_timeout(void *arg)
+{
+	struct bth5_softc *sc = arg;
+	int s;
+
+	s = spltty();
+	if (sc->sc_peer_asleep && sc->sc_tp != NULL)
+		bth5_wake_peer(sc);
+	splx(s);
+}
+
+static void
+bth5_peer_awake(struct bth5_softc *sc)
+{
+
+	sc->sc_peer_asleep = false;
+	sc->sc_wake_wait = 0;
+	callout_stop(&sc->sc_wake_timer);
+	bth5_rec(sc, BTH5_REC_PEERAWAKE, 0, 0, 0, 0);
+	if (sc->sc_le_state == le_state_garrulous) {
+		bth5_set_choke(sc, false);
+		bth5_mux_transmit(sc);
+	}
+}
+
+static void
+bth5_oof_timeout(void *arg)
+{
+	struct bth5_softc *sc = arg;
+	int s;
+
+	s = spltty();
+	if (sc->sc_oof_xoff) {
+		sc->sc_oof_xoff = false;
+		bth5_rec(sc, BTH5_REC_XOFFEND, 0, 0, 0, 0);
+		if (sc->sc_tp != NULL)
+			bth5_slip_transmit(sc->sc_tp);
+	}
+	splx(s);
+}
+
 static int
 bth5_slip_receive(int c, struct tty *tp)
 {
 	struct bth5_softc *sc = tp->t_sc;
 	struct mbuf *m = sc->sc_rxp;
-	int discard = 0;
+	int discard = 0, stored;
 	const char *errstr;
 
+	/* a byte the UART saw damaged: its frame is lost */
+	if (c & (TTY_FE | TTY_PE)) {
+		discard = 1;
+		errstr = "line error";
+		c &= TTY_CHARMASK;
+		goto discarded;
+	}
 	c &= TTY_CHARMASK;
+
+	/*
+	 * With out-of-frame flow control, raw XON and XOFF may come
+	 * anywhere in the stream, even inside a packet; they are never
+	 * data (data carries them escaped).
+	 */
+	if (sc->sc_oof_flow_control &&
+	    (c == BTH5_SLIP_XON || c == BTH5_SLIP_XOFF)) {
+		bth5_oof(sc, c == BTH5_SLIP_XOFF);
+		return 0;
+	}
 
 	/* If we already started a packet, find the trailing end of it. */
 	if (m) {
@@ -659,7 +1241,9 @@ bth5_slip_receive(int c, struct tty *tp)
 				aprint_error_dev(sc->sc_dev,
 				    "out of memory\n");
 				sc->sc_stats.err_rx++;
-				return 0;	/* (lost sync) */
+				discard = 1;
+				errstr = "out of memory";
+				goto discarded;
 			}
 
 			m = m->m_next;
@@ -702,6 +1286,11 @@ bth5_slip_receive(int c, struct tty *tp)
 				sc->sc_stats.byte_rx++;
 				return 0;
 			}
+			if (sc->sc_slip_rxexp == BTH5_SLIP_ESCAPE) {
+				discard = 1;
+				errstr = "frame ends inside an escape";
+				break;
+			}
 
 			DPRINTFN(4, ("%s%s: slip receive end\n",
 			    (m->m_len % 16 != 0) ? "\n" :  "",
@@ -729,6 +1318,11 @@ bth5_slip_receive(int c, struct tty *tp)
 		DPRINTFN(4, (" 0x%02x%s",
 		    c, (m->m_len % 16 == 15) ? "\n" :  ""));
 
+		/*
+		 * Count only bytes stored: a frame whose length counts
+		 * more than it holds overruns its integrity checks.
+		 */
+		stored = m->m_len;
 		switch (sc->sc_slip_rxexp) {
 		case BTH5_SLIP_PKTSTART:
 			discard = 1;
@@ -736,15 +1330,18 @@ bth5_slip_receive(int c, struct tty *tp)
 			break;
 
 		case BTH5_SLIP_ESCAPE:
+			/*
+			 * The XON and XOFF escapes mean nothing else, so
+			 * they are decoded whatever was negotiated: across
+			 * a link restart the peer may still use them.
+			 */
 			if (c == BTH5_SLIP_ESCAPE_PKTEND)
 				mtod(m, uint8_t *)[m->m_len++] =
 				    BTH5_SLIP_PKTEND;
-			else if (sc->sc_oof_flow_control == true &&
-						c == BTH5_SLIP_ESCAPE_XON)
+			else if (c == BTH5_SLIP_ESCAPE_XON)
 				mtod(m, uint8_t *)[m->m_len++] =
 				    BTH5_SLIP_XON;
-			else if (sc->sc_oof_flow_control == true &&
-						c == BTH5_SLIP_ESCAPE_XOFF)
+			else if (c == BTH5_SLIP_ESCAPE_XOFF)
 				mtod(m, uint8_t *)[m->m_len++] =
 				    BTH5_SLIP_XOFF;
 			else if (c == BTH5_SLIP_ESCAPE_ESCAPE)
@@ -760,10 +1357,22 @@ bth5_slip_receive(int c, struct tty *tp)
 		default:
 			mtod(m, uint8_t *)[m->m_len++] = c;
 		}
-		sc->sc_rxp->m_pkthdr.len++;
+		sc->sc_rxp->m_pkthdr.len += m->m_len - stored;
+		/* longer than any frame: the end was lost */
+		if (sc->sc_rxp->m_pkthdr.len > BTH5_FRAME_MAX) {
+			discard = 1;
+			errstr = "frame too long";
+		}
 	}
 	if (discard) {
 discarded:
+		bth5_rec(sc, BTH5_REC_SLIPBAD, 0, 0, 0, c);
+		/* a frame with a bad byte is damaged: drop it, find the next */
+		if (sc->sc_rxp != NULL) {
+			m_freem(sc->sc_rxp);
+			sc->sc_rxp = NULL;
+			sc->sc_slip_rxexp = BTH5_SLIP_PKTSTART;
+		}
 #ifdef BTH5_DEBUG
 		DPRINTFN(4, ("%s: receives unexpected byte 0x%02x: %s\n",
 		    device_xname(sc->sc_dev), c, errstr));
@@ -792,11 +1401,15 @@ bth5_pktintegrity_transmit(struct bth5_softc *sc)
 
 	pldlen = m->m_pkthdr.len - sizeof(bth5_hdr_t);
 
+	/* as for the acknowledgement: the header may be from a first send */
 	if (sc->sc_pi_txcrc)
 		hdrp->flags |= BTH5_FLAGS_CRC_PRESENT;
+	else
+		hdrp->flags &= ~BTH5_FLAGS_CRC_PRESENT;
 
 	BTH5_SET_PLEN(hdrp, pldlen);
 	BTH5_SET_CSUM(hdrp);
+	bth5_rec_pkt(sc, BTH5_REC_TX, m, 0);
 
 	if (sc->sc_pi_txcrc) {
 		struct mbuf *_m;
@@ -826,7 +1439,7 @@ bth5_pktintegrity_receive(struct bth5_softc *sc, struct mbuf *m)
 {
 	bth5_hdr_t *hdrp = mtod(m, bth5_hdr_t *);
 	u_int pldlen;
-	int discard = 0;
+	int discard = 0, why = 0;
 	uint16_t crc = 0xffff;
 	const char *errstr;
 
@@ -836,23 +1449,41 @@ bth5_pktintegrity_receive(struct bth5_softc *sc, struct mbuf *m)
 		bth5_packet_print(m);
 #endif
 
-	KASSERT(m->m_len >= sizeof(bth5_hdr_t));
+	/*
+	 * Bytes lost on the wire (a UART overrun) can leave a frame
+	 * shorter than its header: drop it like any other damaged frame.
+	 */
+	if (m->m_pkthdr.len < sizeof(bth5_hdr_t) ||
+	    m_length(m) != m->m_pkthdr.len ||
+	    (m->m_len < sizeof(bth5_hdr_t) &&
+	     (m = m_pullup(m, sizeof(bth5_hdr_t))) == NULL)) {
+		sc->sc_cnt_rx_bad++;
+		bth5_rec(sc, BTH5_REC_RXBAD, 0, 0,
+		    m != NULL ? m->m_pkthdr.len : 0, BTH5_REC_BAD_SHORT);
+		if (m != NULL)
+			m_freem(m);
+		return;
+	}
+	hdrp = mtod(m, bth5_hdr_t *);
 
 	pldlen = m->m_pkthdr.len - sizeof(bth5_hdr_t) -
 	    ((hdrp->flags & BTH5_FLAGS_CRC_PRESENT) ? sizeof(crc) : 0);
 	if (pldlen > 0xfff) {
 		discard = 1;
 		errstr = "Payload Length";
+		why = BTH5_REC_BAD_PLEN;
 		goto discarded;
 	}
 	if (hdrp->csum != BTH5_GET_CSUM(hdrp)) {
 		discard = 1;
 		errstr = "Checksum";
+		why = BTH5_REC_BAD_CSUM;
 		goto discarded;
 	}
 	if (BTH5_GET_PLEN(hdrp) != pldlen) {
 		discard = 1;
 		errstr = "Payload Length";
+		why = BTH5_REC_BAD_PLEN;
 		goto discarded;
 	}
 	if (hdrp->flags & BTH5_FLAGS_CRC_PRESENT) {
@@ -864,17 +1495,19 @@ bth5_pktintegrity_receive(struct bth5_softc *sc, struct mbuf *m)
 		i = 0;
 		n = 0;
 		for (_m = m; _m != NULL; _m = _m->m_next) {
-			buf = mtod(m, uint8_t *);
+			buf = mtod(_m, uint8_t *);
 			for (n = 0;
 			    n < _m->m_len && i < sizeof(bth5_hdr_t) + pldlen;
 			    n++, i++)
 				bth5_crc_update(&crc, *(buf + n));
 		}
 
-		m_copydata(_m, n, sizeof(crc0), &crc0);
+		m_copydata(m, sizeof(bth5_hdr_t) + pldlen, sizeof(crc0),
+		    &crc0);
 		if (be16toh(crc0) != bth5_crc_reverse(crc)) {
 			discard = 1;
 			errstr = "CRC";
+			why = BTH5_REC_BAD_CRC;
 		} else
 			/* Shaves CRC */
 			m_adj(m, (int)(0 - sizeof(crc)));
@@ -888,9 +1521,13 @@ discarded:
 #else
 		__USE(errstr);
 #endif
+		bth5_rec_pkt(sc, BTH5_REC_RXBAD, m, why);
+		sc->sc_cnt_rx_bad++;
 		m_freem(m);
-	} else
+	} else {
+		bth5_rec_pkt(sc, BTH5_REC_RX, m, 0);
 		bth5_mux_receive(sc, m);
+	}
 }
 
 static const uint16_t crctbl[] = {
@@ -938,6 +1575,17 @@ bth5_mux_transmit(struct bth5_softc *sc)
 
 	DPRINTFN(2, ("%s: mux transmit: sc_flags=0x%x, choke=%d",
 	    device_xname(sc->sc_dev), sc->sc_flags, sc->sc_mux_choke));
+
+	/*
+	 * One frame at a time: while a frame is still going out, the
+	 * next one waits; bth5_slip_transmit() calls back here once
+	 * the frame is complete.  Taking another packet now would drop
+	 * the frame in flight and splice the new one into it.
+	 */
+	if (sc->sc_txp != NULL) {
+		DPRINTFN(2, (", frame in flight\n"));
+		return;
+	}
 
 	if (sc->sc_mux_choke) {
 		struct mbuf *_m = NULL;
@@ -1000,9 +1648,15 @@ transmit:
 	DPRINTFN(2, (", txack=%d, send_ack=%d\n",
 	    bth5_get_txack(sc), sc->sc_mux_send_ack));
 
+	/*
+	 * Set the acknowledgement, do not merge it: a retransmission
+	 * carries the header of its first send, which may even share
+	 * storage with the copy kept for the next retransmission.
+	 */
 	hdrp = mtod(m, bth5_hdr_t *);
-	hdrp->flags |=
-	    (bth5_get_txack(sc) << BTH5_FLAGS_ACK_SHIFT) & BTH5_FLAGS_ACK_MASK;
+	hdrp->flags = (hdrp->flags & ~BTH5_FLAGS_ACK_MASK) |
+	    ((bth5_get_txack(sc) << BTH5_FLAGS_ACK_SHIFT) &
+	    BTH5_FLAGS_ACK_MASK);
 	if (sc->sc_mux_send_ack == true)
 		sc->sc_mux_send_ack = false;
 
@@ -1032,12 +1686,14 @@ bth5_mux_receive(struct bth5_softc *sc, struct mbuf *m)
 
 	microtime(&sc->sc_mux_lastrx);
 
+	/* a peer that sends is awake, whether or not WOKEN got through */
+	if (sc->sc_peer_asleep && hdrp->ident != BTH5_CHANNEL_LE)
+		bth5_peer_awake(sc);
+
 	/* if the Ack Packet received then discard */
 	if (BTH5_FLAGS_SEQ(hdrp->flags) == 0 &&
 	    hdrp->ident == BTH5_IDENT_ACKPKT &&
 	    BTH5_GET_PLEN(hdrp) == 0) {
-		sc->sc_seq_txseq = BTH5_FLAGS_ACK(hdrp->flags);
-		bth5_send_ack_command(sc);
 		bth5_mux_transmit(sc);
 		m_freem(m);
 		return;
@@ -1098,12 +1754,11 @@ static void
 bth5_sequencing_receive(struct bth5_softc *sc, struct mbuf *m)
 {
 	bth5_hdr_t hdr;
-	uint32_t exp_rxseq, rxack, rxseq;
+	uint32_t exp_rxseq, rxseq;
 
 	exp_rxseq = sc->sc_seq_expected_rxseq & BTH5_FLAGS_SEQ_MASK;
 	m_copydata(m, 0, sizeof(bth5_hdr_t), &hdr);
 	rxseq = BTH5_FLAGS_SEQ(hdr.flags);
-	rxack = BTH5_FLAGS_ACK(hdr.flags);
 
 	DPRINTFN(1, ("%s: seq receive: rxseq=%d, expected %d\n",
 	    device_xname(sc->sc_dev), rxseq, exp_rxseq));
@@ -1119,6 +1774,9 @@ bth5_sequencing_receive(struct bth5_softc *sc, struct mbuf *m)
 	m_adj(m, sizeof(bth5_hdr_t) - sizeof(uint8_t));
 
 	if (rxseq != exp_rxseq) {
+		sc->sc_cnt_rx_oos++;
+		bth5_rec(sc, BTH5_REC_RXOOS, hdr.flags, hdr.ident,
+		    BTH5_GET_PLEN(&hdr), exp_rxseq);
 		m_freem(m);
 
 		bth5_send_ack_command(sc);
@@ -1168,13 +1826,16 @@ bth5_sequencing_receive(struct bth5_softc *sc, struct mbuf *m)
 		m_freem(m);
 		break;
 	}
-	bth5_send_ack_command(sc);
-	sc->sc_seq_txseq = rxack;
+	/*
+	 * rxack only acknowledges our packets (bth5_signal_rxack frees
+	 * them); our next sequence number advances on transmit alone.
+	 * Acknowledge at once so the peer's window never waits for its
+	 * retransmission timer.
+	 */
 	sc->sc_seq_expected_rxseq = (rxseq + 1) & BTH5_FLAGS_SEQ_MASK;
 	sc->sc_seq_total_rxpkts++;
-
-	if (sc->sc_seq_total_rxpkts % sc->sc_seq_winack == 0)
-		bth5_mux_transmit(sc);
+	bth5_send_ack_command(sc);
+	bth5_mux_transmit(sc);
 }
 
 static bool
@@ -1184,24 +1845,32 @@ bth5_tx_reliable_pkt(struct bth5_softc *sc, struct mbuf *m, u_int protocol_id)
 	struct mbuf *_m;
 	struct mbuf *_retrans;
 	u_int pldlen;
-	int s;
+	int s, why = 0;
 
 	DPRINTFN(1, ("%s: seq transmit:"
 	    "protocol_id=%d, winspace=%d, txseq=%d\n", device_xname(sc->sc_dev),
 	    protocol_id, sc->sc_seq_winspace, sc->sc_seq_txseq));
 
 	for (pldlen = 0, _m = m; _m != NULL; _m = _m->m_next) {
-		if (_m->m_len < 0)
+		if (_m->m_len < 0) {
+			why = 1;
 			goto out;
+		}
 		pldlen += _m->m_len;
 	}
-	if (pldlen > 0xfff)
+	if (pldlen > 0xfff) {
+		why = 2;
 		goto out;
-	if (protocol_id == BTH5_IDENT_ACKPKT || protocol_id > 15)
+	}
+	if (protocol_id == BTH5_IDENT_ACKPKT || protocol_id > 15) {
+		why = 3;
 		goto out;
+	}
 
-	if (sc->sc_seq_winspace == 0)
+	if (sc->sc_seq_winspace == 0) {
+		why = 4;
 		goto out;
+	}
 
 	M_PREPEND(m, sizeof(bth5_hdr_t), M_DONTWAIT);
 	if (m == NULL) {
@@ -1231,6 +1900,7 @@ bth5_tx_reliable_pkt(struct bth5_softc *sc, struct mbuf *m, u_int protocol_id)
 	_retrans = m_copym(m, 0, M_COPYALL, M_DONTWAIT);
 	if (_retrans == NULL) {
 		aprint_error_dev(sc->sc_dev, "out of memory\n");
+		why = 5;
 		goto out;
 	}
 	MBUFQ_ENQUEUE(&sc->sc_seq_retryq, _retrans);
@@ -1239,6 +1909,7 @@ bth5_tx_reliable_pkt(struct bth5_softc *sc, struct mbuf *m, u_int protocol_id)
 
 	return true;
 out:
+	bth5_rec(sc, BTH5_REC_TXDROP, 0, protocol_id, pldlen, why);
 	m_freem(m);
 	return false;
 }
@@ -1274,8 +1945,8 @@ bth5_signal_rxack(struct bth5_softc *sc, uint32_t rxack)
 				MBUFQ_DEQUEUE(&sc->sc_seq_retryq, m0);
 				m_freem(m0);
 				sc->sc_seq_winspace++;
-				if (sc->sc_seq_winspace > sc->sc_seq_winsize)
-					sc->sc_seq_winspace = sc->sc_seq_winsize;
+				if (sc->sc_seq_winspace > sc->sc_seq_txwin)
+					sc->sc_seq_winspace = sc->sc_seq_txwin;
 			}
 			break;
 		}
@@ -1284,7 +1955,7 @@ bth5_signal_rxack(struct bth5_softc *sc, uint32_t rxack)
 	splx(s);
 	sc->sc_seq_retries = 0;
 
-	if (sc->sc_seq_winspace == sc->sc_seq_winsize)
+	if (sc->sc_seq_winspace == sc->sc_seq_txwin)
 		callout_stop(&sc->sc_seq_timer);
 	else
 		callout_schedule(&sc->sc_seq_timer, sc->sc_seq_timeout);
@@ -1302,10 +1973,18 @@ bth5_timer_timeout(void *arg)
 {
 	struct bth5_softc *sc = arg;
 	struct mbuf *m, *_m;
-	int s, i = 0;
+	int s, i = 0, rflags = 0, rident = 0;
 
 	DPRINTFN(1, ("%s: seq timeout: retries=%d\n",
 	    device_xname(sc->sc_dev), sc->sc_seq_retries));
+
+	/* The peer asked us to wait, or sleeps: that is no lost packet. */
+	if (sc->sc_oof_xoff || sc->sc_peer_asleep) {
+		if (sc->sc_peer_asleep)
+			bth5_wake_peer(sc);
+		callout_schedule(&sc->sc_seq_timer, sc->sc_seq_timeout);
+		return;
+	}
 
 	bth5_send_ack_command(sc);
 	bth5_mux_transmit(sc);
@@ -1314,21 +1993,32 @@ bth5_timer_timeout(void *arg)
 	    m = MBUFQ_NEXT(m)) {
 		_m = m_copym(m, 0, M_COPYALL, M_DONTWAIT);
 		if (_m == NULL) {
+			splx(s);
 			aprint_error_dev(sc->sc_dev, "out of memory\n");
+			callout_schedule(&sc->sc_seq_timer,
+			    sc->sc_seq_timeout);
 			return;
 		}
 		MBUFQ_ENQUEUE(&sc->sc_seqq, _m);
-		i++;
+		if (i++ == 0) {
+			rflags = mtod(m, bth5_hdr_t *)->flags;
+			rident = mtod(m, bth5_hdr_t *)->ident;
+		}
 	}
 	splx(s);
 
 	if (i != 0) {
+		sc->sc_cnt_tx_timeout++;
+		bth5_rec(sc, BTH5_REC_RETX, rflags, rident, i,
+		    sc->sc_seq_retries);
 		if (++sc->sc_seq_retries < sc->sc_seq_retry_limit)
 			callout_schedule(&sc->sc_seq_timer, sc->sc_seq_timeout);
 		else {
 			aprint_error_dev(sc->sc_dev,
 			    "reached the retry limit."
 			    " restart the link-establishment\n");
+			bth5_rec(sc, BTH5_REC_RETRYLIMIT, 0, 0, 0, 0);
+			bth5_requeue_unacked(sc);
 			bth5_sequencing_reset(sc);
 			bth5_start_le(sc);
 			return;
@@ -1349,9 +2039,12 @@ bth5_sequencing_reset(struct bth5_softc *sc)
 
 
 	sc->sc_seq_txseq = 0;
-	sc->sc_seq_winspace = sc->sc_seq_winsize;
+	sc->sc_seq_winspace = sc->sc_seq_txwin;
 	sc->sc_seq_retries = 0;
 	callout_stop(&sc->sc_seq_timer);
+
+	callout_stop(&sc->sc_oof_timer);
+	sc->sc_oof_xoff = false;
 
 	sc->sc_mux_send_ack = false;
 
@@ -1470,10 +2163,6 @@ bth5_unreliabletx_callback(struct bth5_softc *sc, struct mbuf *m)
 /*
  * BTUART H5 Link Establishment Protocol functions
  */
-static const uint8_t sync[] = BTH5_LE_SYNC;
-static const uint8_t syncresp[] = BTH5_LE_SYNCRESP;
-static const uint8_t conf[] = BTH5_LE_CONF;
-static const uint8_t confresp[] = BTH5_LE_CONFRESP;
 
 static int
 bth5_start_le(struct bth5_softc *sc)
@@ -1482,6 +2171,12 @@ bth5_start_le(struct bth5_softc *sc)
 	DPRINTF(("%s: start link-establish\n", device_xname(sc->sc_dev)));
 
 	bth5_set_choke(sc, true);
+
+	/* Options are negotiated per link; a new link starts without. */
+	sc->sc_oof_flow_control = false;
+	sc->sc_pi_txcrc = false;
+	sc->sc_peer_asleep = false;
+	callout_stop(&sc->sc_wake_timer);
 
 	if (!sc->sc_le_muzzled) {
 		struct mbuf *m;
@@ -1503,6 +2198,7 @@ bth5_start_le(struct bth5_softc *sc)
 	callout_schedule(&sc->sc_le_timer, BTH5_LE_TSHY_TIMEOUT);
 
 	sc->sc_le_state = le_state_shy;
+	bth5_rec(sc, BTH5_REC_LE, 0, 0, 0, sc->sc_le_state);
 	return 0;
 }
 
@@ -1579,9 +2275,11 @@ bth5_input_le(struct bth5_softc *sc, struct mbuf *m)
 			DPRINTF(("%s: state change to curious\n",
 			    device_xname(sc->sc_dev)));
 			rplypkt = conf;
+			len = sizeof(conf);	/* conf carries the config field */
 			callout_schedule(&sc->sc_le_timer,
 			    BTH5_LE_TCONF_TIMEOUT);
 			sc->sc_le_state = le_state_curious;
+			bth5_rec(sc, BTH5_REC_LE, 0, 0, 0, sc->sc_le_state);
 		} else
 			aprint_error_dev(sc->sc_dev,
 			    "received an unknown packet at shy\n");
@@ -1602,17 +2300,34 @@ bth5_input_le(struct bth5_softc *sc, struct mbuf *m)
 			    device_xname(sc->sc_dev)));
 
 			memcpy(config, conf, sizeof(uint16_t));
-			config[2] = (uint8_t)rcvpkt[1];
+			config[2] = mtod(m, const uint8_t *)[2];
 			sc->sc_seq_winack = config[2] & BTH5_CONFIG_ACK_MASK;
+			/*
+			 * The peer's window bounds how many reliable packets
+			 * may be in flight; packets beyond it are dropped
+			 * unacknowledged and only come back as retransmissions.
+			 */
+			sc->sc_seq_txwin = MIN(sc->sc_seq_winsize,
+			    MAX(sc->sc_seq_winack, 1));
 			if (config[2] & BTH5_CONFIG_FLOW_MASK)
 				sc->sc_oof_flow_control = true;
 			else
 				sc->sc_oof_flow_control = false;
+			sc->sc_pi_txcrc = (config[2] & BTH5_CONFIG_DIC_MASK) != 0;
+			aprint_normal_dev(sc->sc_dev, "link up: window %d%s%s\n",
+			    sc->sc_seq_txwin,
+			    sc->sc_oof_flow_control ? ", flow control" : "",
+			    sc->sc_pi_txcrc ? ", CRC" : "");
 
 			bth5_sequencing_reset(sc);
 			bth5_set_choke(sc, false);
 			callout_stop(&sc->sc_le_timer);
+			bth5_set_recovery(sc);
 			sc->sc_le_state = le_state_garrulous;
+			bth5_rec(sc, BTH5_REC_LE, 0, 0, 0, sc->sc_le_state);
+			sc->sc_le_rounds = 0;
+			/* send what waited for the link */
+			bth5_mux_transmit(sc);
 		} else
 			aprint_error_dev(sc->sc_dev,
 			    "received unknown packet at curious\n");
@@ -1626,10 +2341,36 @@ bth5_input_le(struct bth5_softc *sc, struct mbuf *m)
 			aprint_error_dev(sc->sc_dev,
 			    "received sync! peer to reset?\n");
 
+			/*
+			 * The peer has started over: so do we, with our
+			 * own SYNC and timer, and no traffic until the
+			 * link is up again.
+			 */
+			bth5_requeue_unacked(sc);
 			bth5_sequencing_reset(sc);
+			(void)bth5_start_le(sc);
 			rplypkt = syncresp;
-			sc->sc_le_state = le_state_shy;
-		} else
+		} else if (*rcvpkt == *(const uint16_t *)le_wakeup) {
+			/* the peer wakes us: we never sleep, so answer */
+			rplypkt = le_woken;
+			if (sc->sc_peer_asleep)
+				bth5_peer_awake(sc);
+		} else if (*rcvpkt == *(const uint16_t *)le_woken) {
+			if (sc->sc_peer_asleep)
+				bth5_peer_awake(sc);
+		} else if (*rcvpkt == *(const uint16_t *)le_sleep) {
+			/* hold traffic; wake it when there is some */
+			sc->sc_peer_asleep = true;
+			bth5_set_choke(sc, true);
+			bth5_rec(sc, BTH5_REC_PEERSLEEP, 0, 0, 0, 0);
+			if (MBUFQ_FIRST(&sc->sc_cmdq) ||
+			    MBUFQ_FIRST(&sc->sc_aclq) ||
+			    MBUFQ_FIRST(&sc->sc_scoq) ||
+			    MBUFQ_FIRST(&sc->sc_seq_retryq))
+				bth5_wake_peer(sc);
+		} else if (*rcvpkt != *(const uint16_t *)syncresp &&
+		    *rcvpkt != *(const uint16_t *)confresp)
+			/* late duplicates of the handshake are harmless */
 			aprint_error_dev(sc->sc_dev,
 			    "received unknown packet at garrulous\n");
 		break;
@@ -1666,6 +2407,13 @@ bth5_le_timeout(void *arg)
 
 	DPRINTFN(0, ("%s: le timeout: state %d, muzzled %d\n",
 	    device_xname(sc->sc_dev), sc->sc_le_state, sc->sc_le_muzzled));
+
+	/* A controller that answers no round of link establishment has
+	 * stopped.  */
+	if (++sc->sc_le_rounds > BTH5_LE_ROUNDS) {
+		bth5_dead(sc->sc_dev);
+		return;
+	}
 
 	switch (sc->sc_le_state) {
 	case le_state_shy:
@@ -1745,12 +2493,26 @@ bth5_disable(device_t self)
 	m_freem(sc->sc_txp);
 	sc->sc_txp = NULL;
 
+	bth5_rec(sc, BTH5_REC_DISABLE, 0, 0, 0, 0);
 	MBUFQ_DRAIN(&sc->sc_cmdq);
 	MBUFQ_DRAIN(&sc->sc_aclq);
 	MBUFQ_DRAIN(&sc->sc_scoq);
 
+	/* a frame cut short: the next one opens with a fresh 0xc0 */
+	sc->sc_slip_txrsv = BTH5_SLIP_PKTSTART;
+	sc->sc_slip_rxexp = BTH5_SLIP_PKTSTART;
+
 	sc->sc_flags &= ~BTH5_ENABLED;
 	splx(s);
+
+	/*
+	 * Packets of the old session must not be retransmitted to a
+	 * controller the HCI layer is about to reset; restart the link so
+	 * both ends start their sequence numbers over.
+	 */
+	bth5_sequencing_reset(sc);
+	if (sc->sc_tp != NULL)
+		bth5_start_le(sc);
 }
 
 static void
@@ -1759,16 +2521,36 @@ bth5_start(struct bth5_softc *sc)
 	struct mbuf *m;
 
 	KASSERT((sc->sc_flags & BTH5_XMIT) == 0);
-	KASSERT(sc->sc_txp == NULL);
 
-	if (MBUFQ_FIRST(&sc->sc_aclq)) {
+	/*
+	 * Until the link is up, packets wait here.  The sequencing layer
+	 * starts over when the link comes up, so whatever it held would
+	 * be lost, though the HCI layer counted it as sent.  The link
+	 * coming up calls back through bth5_mux_transmit().
+	 */
+	if (sc->sc_mux_choke) {
+		if (sc->sc_peer_asleep && (MBUFQ_FIRST(&sc->sc_cmdq) ||
+		    MBUFQ_FIRST(&sc->sc_aclq) || MBUFQ_FIRST(&sc->sc_scoq)))
+			bth5_wake_peer(sc);
+		return;
+	}
+
+	/*
+	 * Reliable packets wait here while the send window is full: the
+	 * sequencing layer would have to drop them, and the HCI layer has
+	 * already counted each one against the controller's buffers, so
+	 * every drop would lose a buffer credit for good.  An incoming
+	 * acknowledgement opens the window and calls back through
+	 * bth5_mux_transmit().
+	 */
+	if (MBUFQ_FIRST(&sc->sc_aclq) && sc->sc_seq_winspace > 0) {
 		MBUFQ_DEQUEUE(&sc->sc_aclq, m);
 		sc->sc_stats.acl_tx++;
 		sc->sc_flags |= BTH5_XMIT;
 		bth5_tx_reliable_pkt(sc, m, BTH5_CHANNEL_HCI_ACL);
 	}
 
-	if (MBUFQ_FIRST(&sc->sc_cmdq)) {
+	if (MBUFQ_FIRST(&sc->sc_cmdq) && sc->sc_seq_winspace > 0) {
 		MBUFQ_DEQUEUE(&sc->sc_cmdq, m);
 		sc->sc_stats.cmd_tx++;
 		sc->sc_flags |= BTH5_XMIT;

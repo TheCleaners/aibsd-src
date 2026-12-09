@@ -354,6 +354,9 @@ bcsp_detach(device_t self, int flags __unused)
 	callout_halt(&sc->sc_le_timer, NULL);
 	callout_destroy(&sc->sc_le_timer);
 
+	/* The nodes point into this softc.  */
+	sysctl_teardown(&sc->sc_log);
+
 	return 0;
 }
 

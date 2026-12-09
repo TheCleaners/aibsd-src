@@ -63,7 +63,8 @@ typedef struct {
 #define BTH5_FLAGS_PROTOCOL_REL	0x80
 
 #define BTH5_CONFIG_ACK_MASK	0x07
-#define BTH5_CONFIG_FLOW_MASK	(1 << 7)
+#define BTH5_CONFIG_FLOW_MASK	(1 << 3)	/* out-of-frame XON/XOFF */
+#define BTH5_CONFIG_DIC_MASK	(1 << 4)	/* CRC on every packet */
 
 #define BTH5_SET_PLEN(hdrp, n)				\
 	do {						\
@@ -90,6 +91,9 @@ typedef struct {
 #define BTH5_SLIP_ESCAPE_ESCAPE	0xdd
 #define BTH5_SLIP_ESCAPE_XON	0xde
 #define BTH5_SLIP_ESCAPE_XOFF	0xdf
+
+/* header, longest payload, CRC */
+#define BTH5_FRAME_MAX		(4 + 0xfff + 2)
 
 
 /* definitions of Sequencing Layer */
@@ -119,10 +123,81 @@ typedef enum {
 
 #define BTH5_LE_SYNC		{ 0x01, 0x7e };
 #define BTH5_LE_SYNCRESP	{ 0x02, 0x7d };
-#define BTH5_LE_CONF		{ 0x03, 0xfc, 0x0f };
-#define BTH5_LE_CONFRESP	{ 0x04, 0x7b, 0x0f };
+/*
+ * Our configuration: a window of 7, and out-of-frame flow control and
+ * CRCs, which a three-wire link has no other way to get; the peer's
+ * response says which it takes.
+ */
+#define BTH5_LE_CONF		{ 0x03, 0xfc, 0x1f };
+#define BTH5_LE_CONFRESP	{ 0x04, 0x7b, 0x07 };
+/*
+ * Low power: a peer going to sleep says SLEEP; a sender wakes a
+ * sleeping peer with WAKEUP until it answers WOKEN.
+ */
+#define BTH5_LE_WAKEUP		{ 0x05, 0xfa };
+#define BTH5_LE_WOKEN		{ 0x06, 0xf9 };
+#define BTH5_LE_SLEEP		{ 0x07, 0x78 };
+#define BTH5_WAKE_FIRST		mstohz(10)	/* then doubling */
+#define BTH5_WAKE_MAX		mstohz(320)
+
+/*
+ * With out-of-frame flow control a pause stops only bytes not yet
+ * given to the UART; keep that little, a FIFO's worth or two.
+ */
+#define BTH5_OOF_OUTQ		64
 
 #define BTH5_LE_TSHY_TIMEOUT	hz	/* XXXX: 1sec ? */
 #define BTH5_LE_TCONF_TIMEOUT	hz	/* XXXX: 1sec ? */
+#define BTH5_LE_ROUNDS		10	/* unanswered, then dead */
+
+/*
+ * Flight recorder: the last BTH5_REC_N packets and link events, read as
+ * hw.bthfiveN.rec (a struct bth5_recbuf).  It freezes when the
+ * controller is declared dead, so that what led up to it stays, and the
+ * next unit offers it as hw.bthfiveN.rec_prev; writing 0 to
+ * hw.bthfiveN.rec_frozen clears and restarts a unit's own recording.
+ */
+#define BTH5_REC_N		4096
+
+#define BTH5_REC_TX		1	/* packet handed to SLIP */
+#define BTH5_REC_RX		2	/* packet passed integrity checks */
+#define BTH5_REC_RXBAD		3	/* arg: BTH5_REC_BAD_* */
+#define BTH5_REC_RXOOS		4	/* out of sequence; arg: expected */
+#define BTH5_REC_SLIPBAD	5	/* SLIP discard; arg: the byte */
+#define BTH5_REC_XOFF		6
+#define BTH5_REC_XON		7
+#define BTH5_REC_XOFFEND	8	/* pause ended without XON */
+#define BTH5_REC_RETX		9	/* len: packets; arg: retries so far */
+#define BTH5_REC_RETRYLIMIT	10
+#define BTH5_REC_LE		11	/* arg: new link-establishment state */
+#define BTH5_REC_DEAD		12	/* host declared the controller dead */
+#define BTH5_REC_PEERSLEEP	13	/* peer said SLEEP */
+#define BTH5_REC_PEERAWAKE	14	/* peer woke (WOKEN or any traffic) */
+#define BTH5_REC_TXDROP		15	/* reliable packet dropped; arg: why */
+#define BTH5_REC_REQUEUE	16	/* len: commands, arg: ACL packets */
+#define BTH5_REC_DISABLE	17	/* unit disabled, queues drained */
+#define BTH5_REC_COUNTERS	18	/* data: rx_bad, rx_oos, tx_timeouts, xoff */
+
+#define BTH5_REC_BAD_SHORT	1
+#define BTH5_REC_BAD_PLEN	2
+#define BTH5_REC_BAD_CSUM	3
+#define BTH5_REC_BAD_CRC	4
+
+struct bth5_rec {
+	uint32_t	r_us;		/* uptime, microseconds */
+	uint8_t		r_ev;		/* BTH5_REC_* */
+	uint8_t		r_flags;	/* packet header flags byte */
+	uint8_t		r_ident;	/* packet protocol identifier */
+	uint8_t		r_pad;
+	uint16_t	r_len;		/* payload length */
+	uint16_t	r_arg;
+	uint8_t		r_data[8];	/* first payload bytes */
+};
+
+struct bth5_recbuf {
+	uint32_t	rb_head;	/* records written; next is head % N */
+	uint32_t	rb_frozen;
+	struct bth5_rec	rb_ent[BTH5_REC_N];
+};
 
 #endif	/* !_DEV_BLUETOOTH_BTH5_H_ */
