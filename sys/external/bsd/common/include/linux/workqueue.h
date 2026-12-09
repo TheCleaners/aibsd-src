@@ -146,7 +146,7 @@ int	linux_workqueue_init(void);
 void	linux_workqueue_fini(void);
 
 #define	create_singlethread_workqueue(name)				      \
-	alloc_ordered_workqueue((name), 0)
+	alloc_ordered_workqueue("%s", 0, (name))
 
 struct workqueue_struct *
 	linux_alloc_workqueue_fmt(int, unsigned, const char *, ...)
