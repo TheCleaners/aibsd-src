@@ -378,7 +378,10 @@ out:
 		snprintf(result, sizeof(result), "ok");
 }
 
-/* Every pool once around: pool_drain takes them in turn. */
+/*
+ * Every pool once around: pool_drain takes them in turn, leaving out
+ * those with no pages, so the first may not come round again.
+ */
 static void
 drain(void)
 {
@@ -390,7 +393,7 @@ drain(void)
 		(void)pool_drain(&pp);
 		if (first == NULL)
 			first = pp;
-	} while (++n < 100000 && (n == 1 || pp != first));
+	} while (++n < 1024 && (n == 1 || pp != first));
 	snprintf(result, sizeof(result), "drained %d pools, pages %d -> %d",
 	    n, before, pool_totalpages());
 }
