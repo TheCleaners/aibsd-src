@@ -167,6 +167,7 @@ dev_type_stop(plcomstop);
 dev_type_tty(plcomtty);
 dev_type_poll(plcompoll);
 
+extern struct consdev plcomcons;
 int	plcomcngetc	(dev_t);
 void	plcomcnputc	(dev_t, int);
 void	plcomcnpollc	(dev_t, int);
@@ -588,7 +589,15 @@ plcom_attach_subr(struct plcom_softc *sc)
 		/* locate the major number */
 		maj = cdevsw_lookup_major(&plcom_cdevsw);
 
-		tp->t_dev = cn_tab->cn_dev = makedev(maj, device_unit(sc->sc_dev));
+		tp->t_dev = plcomcons.cn_dev =
+		    makedev(maj, device_unit(sc->sc_dev));
+		/*
+		 * A display may hold the console by now and hand it back
+		 * later: our own entry must name the device.  Until a
+		 * display attaches, /dev/console still opens this port.
+		 */
+		if (cn_tab != NULL && cn_tab->cn_dev == NODEV)
+			cn_tab->cn_dev = plcomcons.cn_dev;
 
 		aprint_normal_dev(sc->sc_dev, "console\n");
 	}

@@ -856,8 +856,16 @@ fifodone:
 		/* locate the major number */
 		maj = cdevsw_lookup_major(&com_cdevsw);
 
-		tp->t_dev = cn_tab->cn_dev = makedev(maj,
+		tp->t_dev = comcons.cn_dev = makedev(maj,
 						     device_unit(sc->sc_dev));
+		/*
+		 * A display may hold the console by now (a firmware
+		 * framebuffer preattached early) and hand it back to us
+		 * later: our own entry must name the device.  Until a
+		 * display attaches, /dev/console still opens this port.
+		 */
+		if (cn_tab != NULL && cn_tab->cn_dev == NODEV)
+			cn_tab->cn_dev = comcons.cn_dev;
 
 		aprint_normal_dev(sc->sc_dev, "console\n");
 	}
