@@ -1200,9 +1200,20 @@ audio_properties(struct audio_softc *sc)
 	if (error)
 		return error;
 
-	device_setprop_string(sc->sc_dev, "name", adev.name);
-	device_setprop_string(sc->sc_dev, "version", adev.version);
-	device_setprop_string(sc->sc_dev, "config", adev.config);
+	/*
+	 * A driver may fill a field completely (a name of exactly
+	 * MAX_AUDIO_DEV_LEN characters), leaving no terminator.
+	 */
+#define	AUDIO_SETPROP(key, field) do {					\
+	char buf_[sizeof(adev.field) + 1];				\
+	memcpy(buf_, adev.field, sizeof(adev.field));			\
+	buf_[sizeof(adev.field)] = '\0';				\
+	device_setprop_string(sc->sc_dev, key, buf_);			\
+} while (0)
+	AUDIO_SETPROP("name", name);
+	AUDIO_SETPROP("version", version);
+	AUDIO_SETPROP("config", config);
+#undef AUDIO_SETPROP
 
 	return 0;
 }
