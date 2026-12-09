@@ -35,7 +35,7 @@
 
 struct clk_domain {
 	const char *name;
-	const struct sysctlnode *node;
+	int sysctl_num;		/* of hw.clk.<name>; 0: not created */
 	const struct clk_funcs *funcs;
 	void *priv;
 };

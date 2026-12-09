@@ -37,28 +37,37 @@ __KERNEL_RCSID(0, "$NetBSD: clk.c,v 1.8 2024/06/12 06:23:56 rin Exp $");
 #include <dev/clk/clk_backend.h>
 
 static struct sysctllog *clk_log;
-static const struct sysctlnode *clk_node;
+
+/*
+ * hw.clk and the domains under it are kept by number, and nodes are
+ * created by their path from the root.  A pointer to a sysctl node is
+ * good only until its parent gets another child: the children are an
+ * array, which moves when it grows.  Clocks attach long after their
+ * domain's node was made.
+ */
+static int clk_sysctl_num;	/* hw.clk; 0: not created */
 
 static int
 create_clk_node(void)
 {
-	const struct sysctlnode *hw_node;
+	const struct sysctlnode *node;
 	int error;
 
-	if (clk_node)
+	if (clk_sysctl_num != 0)
 		return 0;
 
-	error = sysctl_createv(&clk_log, 0, NULL, &hw_node,
+	error = sysctl_createv(&clk_log, 0, NULL, NULL,
 	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "hw", NULL,
 	    NULL, 0, NULL, 0, CTL_HW, CTL_EOL);
 	if (error)
 		return error;
 
-	error = sysctl_createv(&clk_log, 0, &hw_node, &clk_node,
+	error = sysctl_createv(&clk_log, 0, NULL, &node,
 	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "clk", NULL,
-	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL);
 	if (error)
 		return error;
+	clk_sysctl_num = node->sysctl_num;
 
 	return 0;
 }
@@ -66,20 +75,22 @@ create_clk_node(void)
 static int
 create_domain_node(struct clk_domain *domain)
 {
+	const struct sysctlnode *node;
 	int error;
 
-	if (domain->node)
+	if (domain->sysctl_num != 0)
 		return 0;
 
 	error = create_clk_node();
 	if (error)
 		return error;
 
-	error = sysctl_createv(&clk_log, 0, &clk_node, &domain->node,
+	error = sysctl_createv(&clk_log, 0, NULL, &node,
 	    0, CTLTYPE_NODE, domain->name, NULL,
-	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	    NULL, 0, NULL, 0, CTL_HW, clk_sysctl_num, CTL_CREATE, CTL_EOL);
 	if (error)
 		return error;
+	domain->sysctl_num = node->sysctl_num;
 
 	return 0;
 }
@@ -153,7 +164,7 @@ clk_attach(struct clk *clk)
 	struct clk_domain *domain = clk->domain;
 	char *name;
 	size_t namelen;
-	int error;
+	int error, num;
 
 	KASSERT(domain != NULL);
 
@@ -177,29 +188,34 @@ clk_attach(struct clk *clk)
 	if (error != 0)
 		goto sysctl_failed;
 
-	error = sysctl_createv(&clk_log, 0, &domain->node, &node,
+	error = sysctl_createv(&clk_log, 0, NULL, &node,
 	    CTLFLAG_PRIVATE, CTLTYPE_NODE, name, NULL,
-	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	    NULL, 0, NULL, 0,
+	    CTL_HW, clk_sysctl_num, domain->sysctl_num, CTL_CREATE, CTL_EOL);
 	if (error)
 		goto sysctl_failed;
+	num = node->sysctl_num;
 
-	error = sysctl_createv(&clk_log, 0, &node, NULL,
+	error = sysctl_createv(&clk_log, 0, NULL, NULL,
 	    CTLFLAG_PRIVATE, CTLTYPE_QUAD, "rate", NULL,
 	    clk_sysctl_rate_helper, 0, (void *)clk, 0,
+	    CTL_HW, clk_sysctl_num, domain->sysctl_num, num,
 	    CTL_CREATE, CTL_EOL);
 	if (error)
 		goto sysctl_failed;
 
-	error = sysctl_createv(&clk_log, 0, &node, NULL,
+	error = sysctl_createv(&clk_log, 0, NULL, NULL,
 	    CTLFLAG_PRIVATE, CTLTYPE_STRING, "parent", NULL,
 	    clk_sysctl_parent_helper, 0, (void *)clk, 0,
+	    CTL_HW, clk_sysctl_num, domain->sysctl_num, num,
 	    CTL_CREATE, CTL_EOL);
 	if (error)
 		goto sysctl_failed;
 
-	error = sysctl_createv(&clk_log, 0, &node, NULL,
+	error = sysctl_createv(&clk_log, 0, NULL, NULL,
 	    CTLFLAG_PRIVATE, CTLTYPE_STRING, "parent_domain", NULL,
 	    clk_sysctl_parent_domain_helper, 0, (void *)clk, 0,
+	    CTL_HW, clk_sysctl_num, domain->sysctl_num, num,
 	    CTL_CREATE, CTL_EOL);
 	if (error)
 		goto sysctl_failed;
