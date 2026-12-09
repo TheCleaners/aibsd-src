@@ -6,9 +6,18 @@ HPROGS+=	genpat5
 HPROGS+=	renumber
 PROGS+=		linux
 
-C_COMPILE=	cc -O2 -Wall -Werror
+C_COMPILE=	${CC:Ucc} -O2 -Wall -Werror
 
+# The policies are the kernel's own files, built with PDSIM defined;
+# pdsim.h stands in for the kernel, so nothing else of it is needed and
+# the simulators build on any host.
+SYSSRC?=	${.CURDIR}/../../../../sys
+.PATH:		${SYSSRC}/uvm
+
+# The simulators of the kernel's policies, and lirs.  The reference
+# policies and trace tools in Haskell (make haskell) need ghc.
 all:	_mkall
+haskell: ${HPROGS} linux
 
 
 # clock-pro
@@ -35,16 +44,11 @@ PDSIM_CPRO_VARIANTS+=	adaptive
 
 PDSIM_PROGS+=	${PDSIM_CPRO_VARIANTS:S/^/pdsim.cpro_/}
 PDSIM_PROGS.DBG+=	${PDSIM_CPRO_VARIANTS:S/^/pdsim.dbg.cpro_/}
-PDPOL=		uvm_pdpolicy_clockpro.c
-SYSSRC=		${NETBSDSRC}/sys
-.PATH:		${SYSSRC}/uvm
-
 .for _V in ${PDSIM_CPRO_VARIANTS}
-_P=pdsim.cpro_${_V}
-${_P}:	pdsim.c ${PDPOL}
-	${C_COMPILE} -I. -I${SYSSRC} -DPDSIM ${CPRO_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC}
-pdsim.dbg.cpro_${_V}:	pdsim.c ${PDPOL}
-	${C_COMPILE} -I. -I${SYSSRC} -DPDSIM -DDEBUG ${CPRO_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC}
+pdsim.cpro_${_V}:	pdsim.c pdsim.h uvm_pdpolicy_clockpro.c
+	${C_COMPILE} -I${.CURDIR} -DPDSIM ${CPRO_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC:M*.c}
+pdsim.dbg.cpro_${_V}:	pdsim.c pdsim.h uvm_pdpolicy_clockpro.c
+	${C_COMPILE} -I${.CURDIR} -DPDSIM -DDEBUG ${CPRO_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC:M*.c}
 .endfor
 
 
@@ -58,25 +62,20 @@ PDSIM_CLOCK_VARIANTS+=	inact90
 
 PDSIM_PROGS+=	${PDSIM_CLOCK_VARIANTS:S/^/pdsim.clock_/}
 PDSIM_PROGS.DBG+=	${PDSIM_CLOCK_VARIANTS:S/^/pdsim.dbg.clock_/}
-PDPOL=		uvm_pdpolicy_clock.c
-SYSSRC=		/sys
-.PATH:		${SYSSRC}/uvm
 .for _V in ${PDSIM_CLOCK_VARIANTS}
-_P=pdsim.clock_${_V}
-${_P}:	pdsim.c ${PDPOL}
-	${C_COMPILE} -I. -I${SYSSRC} -DPDSIM ${CLOCK_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC}
-pdsim.dbg.clock_${_V}:	pdsim.c ${PDPOL}
-	${C_COMPILE} -I. -I${SYSSRC} -DPDSIM -DDEBUG ${CLOCK_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC}
+pdsim.clock_${_V}:	pdsim.c pdsim.h uvm_pdpolicy_clock.c
+	${C_COMPILE} -I${.CURDIR} -DPDSIM ${CLOCK_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC:M*.c}
+pdsim.dbg.clock_${_V}:	pdsim.c pdsim.h uvm_pdpolicy_clock.c
+	${C_COMPILE} -I${.CURDIR} -DPDSIM -DDEBUG ${CLOCK_CFLAGS.${_V}} -o ${.TARGET} ${.ALLSRC:M*.c}
 .endfor
 
 
-PROGS+=		${PDSIM_PROGS}
-PROGS+=		${PDSIM_PROGS.DBG}
+PDSIM_ALL=	${PDSIM_PROGS} ${PDSIM_PROGS.DBG}
+PROGS+=		${PDSIM_ALL}
 
 ALLPROGS=	${PROGS} ${CPROGS} ${HPROGS} ${TESTPROGS}
+_mkall:	${PDSIM_ALL} ${CPROGS}
 .SUFFIXES:	.hs
-
-_mkall: ${ALLPROGS}
 
 clean:
 	rm -rf ${ALLPROGS}

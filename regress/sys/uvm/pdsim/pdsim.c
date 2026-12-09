@@ -39,6 +39,12 @@ struct vm_page *pages;
 
 struct uvmexp uvmexp;
 
+/* The one CPU, and the lock of the one owner of every page. */
+static struct uvm_cpu pdsim_ucpu;
+struct cpu_info pdsim_cpu = { .ci_data = { .cpu_uvm = &pdsim_ucpu } };
+int pdsim_ticks;
+static krwlock_t pdsim_ownerlock;
+
 int npagein;
 int nfault;
 int raio;
@@ -55,6 +61,65 @@ struct {
 
 TAILQ_HEAD(, vm_page) freeq;
 
+/*
+ * As uvm_pageunlock(): what was meant for the page while it was
+ * locked, the policy is now told to make real.
+ */
+static void
+pdsim_pageunlock(struct vm_page *pg)
+{
+
+	if ((pg->pqflags & PQ_INTENT_SET) == 0 ||
+	    (pg->pqflags & PQ_INTENT_QUEUED) != 0) {
+		mutex_exit(&pg->interlock);
+		return;
+	}
+	pg->pqflags |= PQ_INTENT_QUEUED;
+	mutex_exit(&pg->interlock);
+	uvmpdpol_pagerealize(pg);
+}
+
+/* As uvm_pageactivate() and uvm_pageenqueue(), page lock and all. */
+static void
+pdsim_pageactivate(struct vm_page *pg)
+{
+
+	uvm_pagelock(pg);
+	uvmpdpol_pageactivate(pg);
+	pdsim_pageunlock(pg);
+}
+
+#if defined(READAHEAD)
+static void
+pdsim_pageenqueue(struct vm_page *pg)
+{
+
+	uvm_pagelock(pg);
+	if (!uvmpdpol_pageisqueued_p(pg)) {
+		uvmpdpol_pageenqueue(pg);
+	}
+	pdsim_pageunlock(pg);
+}
+#endif /* defined(READAHEAD) */
+
+/*
+ * The page daemon's way to the lock of a page's owner.  Called with
+ * the page locked; there is one owner, and nobody else to have its
+ * lock.
+ */
+krwlock_t *
+uvmpd_trylockowner(struct vm_page *pg)
+{
+
+	KASSERT(mutex_owned(&pg->interlock));
+	mutex_exit(&pg->interlock);
+	if (pg->uobject == NULL) {
+		return NULL;
+	}
+	rw_enter(&pdsim_ownerlock, RW_WRITER);
+	return &pdsim_ownerlock;
+}
+
 struct vm_page *
 pdsim_pagealloc(struct uvm_object *obj, int idx)
 {
@@ -68,7 +133,8 @@ pdsim_pagealloc(struct uvm_object *obj, int idx)
 	pg->offset = idx << PAGE_SHIFT;
 	pg->uanon = NULL;
 	pg->uobject = obj;
-	pg->pqflags = 0;
+	pg->flags = PG_FILE;
+	pg->_mdflags = 0;
 	obj->pages[idx] = pg;
 	uvmexp.free--;
 	uvmexp.filepages++;
@@ -90,7 +156,12 @@ pdsim_pagefree(struct vm_page *pg)
 	}
 #endif /* defined(SHOWFREE) */
 
-	uvmpdpol_pagedequeue(pg);
+	/* As uvm_pagefree() does, with the owner's lock held. */
+	uvm_pagelock(pg);
+	if (uvmpdpol_pageisqueued_p(pg)) {
+		uvmpdpol_pagedequeue(pg);
+	}
+	pdsim_pageunlock(pg);
 
 	KASSERT(pg->uanon == NULL);
 	obj = pg->uobject;
@@ -101,7 +172,9 @@ pdsim_pagefree(struct vm_page *pg)
 		KASSERT(obj->pages[idx] == pg);
 		obj->pages[idx] = NULL;
 		uvmexp.filepages--;
+		pg->uobject = NULL;
 	}
+	pg->flags = 0;
 	TAILQ_INSERT_HEAD(&freeq, pg, pageq);
 	uvmexp.free++;
 }
@@ -123,17 +196,17 @@ pdsim_pagemarkreferenced(struct vm_page *pg)
 	pg->_mdflags |= MDPG_REFERENCED;
 }
 
-boolean_t
+bool
 pmap_is_referenced(struct vm_page *pg)
 {
 
-	return pg->_mdflags & MDPG_REFERENCED;
+	return (pg->_mdflags & MDPG_REFERENCED) != 0;
 }
 
-boolean_t
+bool
 pmap_clear_reference(struct vm_page *pg)
 {
-	boolean_t referenced = pmap_is_referenced(pg);
+	bool referenced = pmap_is_referenced(pg);
 
 	pg->_mdflags &= ~MDPG_REFERENCED;
 
@@ -147,6 +220,7 @@ pdsim_init(int n)
 	int i;
 
 	uvmpdpol_init();
+	uvmpdpol_init_cpu(&pdsim_ucpu);
 	uvmexp.npages = n;
 	uvmpdpol_reinit();
 
@@ -163,15 +237,22 @@ static void
 pdsim_reclaimone(void)
 {
 	struct vm_page *pg;
+	krwlock_t *lock;
 
+	/* A pass of the page daemon that is after one page. */
 	uvmexp.freetarg = 1;
 	while (uvmexp.free < uvmexp.freetarg) {
+		pdsim_ticks += hz;
 		uvmpdpol_tune();
 		uvmpdpol_scaninit();
-		pg = uvmpdpol_selectvictim();
+		lock = NULL;
+		pg = uvmpdpol_selectvictim(&lock);
 		if (pg != NULL) {
+			KASSERT(lock == &pdsim_ownerlock);
 			pdsim_pagefree(pg);
+			rw_exit(lock);
 		}
+		uvmpdpol_scanfini();
 		uvmpdpol_balancequeue(0);
 	}
 }
@@ -212,8 +293,7 @@ retry:
 	printf("%d	# FLT\n", index);
 #endif
 	pdsim_pagemarkreferenced(pg);
-	uvmpdpol_pageactivate(pg);
-	uvmpdpol_pageactivate(pg);
+	pdsim_pageactivate(pg);
 	dump("fault");
 #if defined(READAHEAD)
 	pg = pdsim_pagelookup(obj, index + 1);
@@ -230,7 +310,7 @@ ra_retry:
 		printf("%d	# READ-AHEAD\n", index + 1);
 #endif
 	}
-	uvmpdpol_pageenqueue(pg);
+	pdsim_pageenqueue(pg);
 	dump("read-ahead");
 #endif /* defined(READAHEAD) */
 }
@@ -240,19 +320,15 @@ struct uvm_object obj;
 static void
 test(void)
 {
-	memset(&obj, 0, sizeof(obj));
-	char *ln;
+	char ln[64];
 
-	for (;; free(ln)) {
+	memset(&obj, 0, sizeof(obj));
+	while (fgets(ln, sizeof(ln), stdin) != NULL) {
 		int i;
 		int ch;
 
-		ln = fparseln(stdin, NULL, NULL, NULL, 0); 
-		if (ln == NULL) {
-			break;
-		}
 		ch = *ln;
-		if (ch == '\0') {
+		if (ch == '\0' || ch == '\n') {
 			break;
 		}
 		if (ch == 'd') {
@@ -260,6 +336,11 @@ test(void)
 			continue;
 		}
 		i = atoi(ln);
+		if (i < 0 || i >= MAXID - 1) {
+			fprintf(stderr, "page %d: not in 0..%d\n", i,
+			    MAXID - 2);
+			exit(1);
+		}
 		fault(&obj, i);
 #if defined(SHOWQLEN)
 		showqlen();
@@ -286,10 +367,14 @@ int
 main(int argc, char *argv[])
 {
 
-	setvbuf(stderr, NULL, _IOFBF, 0); /* XXX */
-
+	if (argc != 2 || atoi(argv[1]) < 1) {
+		fprintf(stderr, "usage: %s npages < trace\n", argv[0]);
+		exit(1);
+	}
 	pdsim_init(atoi(argv[1]));
 	test();
+	/* The count the policies are compared by. */
+	fprintf(stderr, "%d references, %d page-ins\n", nfault, npagein);
 	DPRINTF("io %d (%d + ra %d) / flt %d\n",
 	    npagein + raio, npagein, raio, nfault);
 	DPRINTF("rahit / raio= %d / %d\n", rahit, raio);

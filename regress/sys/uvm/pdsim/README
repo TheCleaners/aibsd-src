@@ -3,6 +3,28 @@ $NetBSD: README,v 1.1 2006/10/09 12:32:46 yamt Exp $
 this directory contains some random test programs for page replacement
 policies found in sys/uvm/uvm_pdpolicy*.
 
-TODO:
-	- write how to use.
-	- write a makefile.
+pdsim is the kernel's own policy code (sys/uvm/uvm_pdpolicy_clock.c,
+uvm_pdpolicy_clockpro.c, built with PDSIM defined) on a simulated
+memory of a given number of pages; pdsim.h and pdsim.c stand in for the
+rest of the kernel, for one thread on one CPU.  The policies' locking
+and other assertions are live, so a run also checks those.
+
+	make			(any make that reads this Makefile, any host)
+	./pdsim.clock_default npages < trace
+	./pdsim.cpro_default npages < trace
+
+A trace is page numbers (0..102398), one a line, in the order they are
+referenced; every page is a page of one file.  Each page that has to be
+read in is written to standard output ("n	# FLT"), and the totals to
+standard error:
+
+	100000 references, 20388 page-ins
+
+Fewer page-ins for the same trace and memory is the better policy for
+that trace.  The pdsim.dbg.* programs also print the policy's queues.
+The page daemon is after one page at a time here, anonymous memory,
+dirty pages and more than one CPU do not occur, and a reference costs
+nothing: the numbers compare the policies' choices, not kernels.
+
+lirs is the LIRS policy; "make haskell" (needs ghc) builds reference
+policies (lru, lfu, opt, rand, nbsd, linux) and trace tools.

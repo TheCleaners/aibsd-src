@@ -270,18 +270,14 @@ test(void)
 {
 	struct object obj;
 	memset(&obj, 0, sizeof(obj));
-	char *ln;
+	char ln[64];
 
-	for (;; free(ln)) {
+	while (fgets(ln, sizeof(ln), stdin) != NULL) {
 		int i;
 		int ch;
 
-		ln = fparseln(stdin, NULL, NULL, NULL, 0); 
-		if (ln == NULL) {
-			break;
-		}
 		ch = *ln;
-		if (ch == '\0') {
+		if (ch == '\0' || ch == '\n') {
 			break;
 		}
 #if 1
