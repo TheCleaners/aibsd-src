@@ -162,9 +162,15 @@ clk_attach(struct clk *clk)
 		return 0;
 	}
 
-	namelen = strlen(clk->name) + 1;
+	/*
+	 * A sysctl name may not start with a digit (device tree fixed
+	 * clocks are named "27MHz-clock" and the like): prefix one.
+	 */
+	const char *prefix = isdigit((unsigned char)clk->name[0]) ?
+	    "clk_" : "";
+	namelen = strlen(prefix) + strlen(clk->name) + 1;
 	name = kmem_zalloc(namelen, KM_SLEEP);
-	memcpy(name, clk->name, namelen);
+	snprintf(name, namelen, "%s%s", prefix, clk->name);
 	clk_normalize_name(name);
 
 	error = create_domain_node(domain);
