@@ -76,8 +76,7 @@ nfssvc32_addsock_in(struct nfsd_args *nfsdarg, const void *argp)
 static int
 nfssvc32_setexports_in(struct mountd_exports_list *mel, const void *argp)
 {
-	/* Has a const member, so C wants an initializer; copyin fills it. */
-	struct netbsd32_mountd_exports_list args32 = { .mel_nexports = 0 };
+	struct netbsd32_mountd_exports_list args32;
 	int error;
 
 	error = copyin(argp, &args32, sizeof args32);
