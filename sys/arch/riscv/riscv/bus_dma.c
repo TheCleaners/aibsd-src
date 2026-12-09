@@ -803,10 +803,14 @@ _bus_dmamap_load_raw(bus_dma_tag_t t, bus_dmamap_t map,
 		sgsize = MIN(ds->ds_len, size);
 		if (sgsize == 0)
 			continue;
-		const bool coherent =
-		    (ds->_ds_flags & _BUS_DMAMAP_COHERENT) != 0;
+		/*
+		 * Coherent or not is decided from the tag's ranges alone,
+		 * in _bus_dmamap_load_paddr.  The flag in the caller's
+		 * segment is not an input: nothing sets it there,
+		 * bus_dmamem_alloc included.
+		 */
 		error = _bus_dmamap_load_paddr(t, map, ds->ds_addr,
-		    sgsize, coherent);
+		    sgsize, false);
 		if (__predict_false(error != 0))
 			break;
 		size -= sgsize;
