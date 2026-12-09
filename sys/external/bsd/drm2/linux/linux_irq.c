@@ -323,7 +323,12 @@ request_threaded_irq(unsigned int irq, irq_handler_t handler,
 	if (irq == 0 || irq >= LINUX_NIRQ)
 		return -EINVAL;
 	if (thread_fn != NULL) {
-		error = workqueue_create(&wq, name, linux_irq_thread,
+		/* Linux's thread name, cut to what a thread's name holds.  */
+		char wqname[MAXCOMLEN];
+
+		snprintf(wqname, sizeof(wqname), "irq/%u-%s", irq,
+		    name != NULL ? name : "");
+		error = workqueue_create(&wq, wqname, linux_irq_thread,
 		    &linux_irqs[irq], PRI_KTHREAD, IPL_VM, WQ_MPSAFE);
 		if (error)
 			return -error;
