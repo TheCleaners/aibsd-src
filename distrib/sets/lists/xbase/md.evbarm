@@ -9,3 +9,4 @@
 ./usr/X11R7/lib/libvdpau.so			xbase-libvdpau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libvdpau.so.1			xbase-libvdpau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libvdpau.so.1.0			xbase-libvdpau-lib		xorg,compatx11file
+./usr/X11R7/share/drirc.d/00-v3d-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26

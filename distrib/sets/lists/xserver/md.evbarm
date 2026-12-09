@@ -30,6 +30,8 @@
 ./usr/X11R7/lib/modules/dri/radeonsi_dri.so		xserver-xf86-video-radeon-drivers	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/radeonsi_dri.so	xserver-obsolete	!mesa_ver=26,obsolete
 ./usr/X11R7/lib/modules/dri/radeonsi_dri.so.0	xserver-obsolete	obsolete
+./usr/X11R7/lib/modules/dri/v3d_dri.so		xserver-gallium-drivers	xorg,mesa_ver=26
+./usr/X11R7/lib/modules/dri/vc4_dri.so		xserver-gallium-drivers	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/virtio_gpu_dri.so		xserver-gallium-drivers	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/drivers/ati_drv.so		xserver-xf86-video-ati-drivers	xorg
 ./usr/X11R7/lib/modules/drivers/ati_drv.so.19		xserver-obsolete	obsolete

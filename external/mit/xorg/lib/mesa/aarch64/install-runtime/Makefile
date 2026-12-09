@@ -21,6 +21,9 @@ install-files: .PHONY realall
 .for f in 00-radeonsi-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/radeonsi/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
+.for f in 00-v3d-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/v3d/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
 .for f in 00-virtio_gpu-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/virgl/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
