@@ -135,7 +135,10 @@ static uint64_t uvm_contig_turn_next;	/* the next to come gets this */
 static uint64_t uvm_contig_turn_now;	/* this one searches */
 static kmutex_t uvm_frag_lock;		/* vm.fragmentation, below */
 static kcondvar_t uvm_frag_cv;		/* its work and results */
-static void uvm_contig_account(int, int, uint64_t, bool);
+static void uvm_contig_account(int, int, int, uint64_t, bool, bool);
+
+/* vm.contig.stats; uvm_contig_stat_lock */
+static struct uvm_contigstat uvm_contig_stats[UVM_CONTIG_ORDERS];
 
 #define	CONTIG_FREERUN		1
 #define	CONTIG_AGGRESSIVE	2
@@ -1006,7 +1009,8 @@ uvm_contig_turn_exit(void)
 
 static int
 uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
-    paddr_t boundary, struct pglist *rlist, int waitok, int *pathp)
+    paddr_t boundary, struct pglist *rlist, int waitok, int *pathp,
+    bool *waitedp)
 {
 	const int reserves = uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel;
 	struct uvm_contig_why why;
@@ -1136,6 +1140,7 @@ uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
 			 */
 			uvm_contig_want_free(num - spare.n);
 			uvm_pgflcache_resume();
+			*waitedp = true;
 			uvm_wait("pglcontig", ticket);
 			uvm_pgflcache_pause();
 		} else if (why.transient != 0 &&
@@ -1406,6 +1411,7 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 		struct timespec t0, t1;
 		uint64_t ns;
 		int path = 0;
+		bool waited = false;
 
 		/* Timed from the drain of the per-CPU free page caches. */
 		SDT_PROBE4(sdt, uvm, contig, request, num, atop(alignment),
@@ -1413,13 +1419,14 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 		nanouptime(&t0);
 		uvm_pgflcache_pause();
 		res = uvm_pglistalloc_contig(num, low, high, alignment,
-					     boundary, rlist, waitok, &path);
+					     boundary, rlist, waitok, &path,
+					     &waited);
 		uvm_pgflcache_resume();
 		nanouptime(&t1);
 		timespecsub(&t1, &t0, &t1);
 		ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
 		SDT_PROBE3(sdt, uvm, contig, done, res, path, ns / 1000);
-		uvm_contig_account(res, path, ns, waitok);
+		uvm_contig_account(num, res, path, ns, waitok, waited);
 	} else {
 		/*
 		 * Turn off the caching of free pages - we need everything
@@ -1467,23 +1474,39 @@ uvm_pglistalloc_init(void)
 }
 
 static void
-uvm_contig_account(int error, int path, uint64_t ns, bool waitok)
+uvm_contig_account(int num, int error, int path, uint64_t ns, bool waitok,
+    bool waited)
 {
+	struct uvm_contigstat *const uc = &uvm_contig_stats[num < 2 ? 0 :
+	    MIN(ilog2((u_int)num), UVM_CONTIG_ORDERS - 1)];
 
 	mutex_enter(&uvm_contig_stat_lock);
 	uvm_contig_ev_requests.ev_count++;
+	uc->uc_requests++;
 	if (error != 0) {
 		uvm_contig_ev_failed.ev_count++;
+		uc->uc_failed++;
 		/* These had only the free runs: nothing was moved for them. */
-		if (!waitok && error == ENOMEM)
+		if (!waitok && error == ENOMEM) {
 			uvm_contig_ev_failednowait.ev_count++;
+			uc->uc_nowait++;
+		}
 	}
-	else if (path == CONTIG_FREERUN)
+	else if (path == CONTIG_FREERUN) {
 		uvm_contig_ev_freerun.ev_count++;
-	else if (path == CONTIG_RELOCATE)
+		uc->uc_freerun++;
+	} else if (path == CONTIG_RELOCATE) {
 		uvm_contig_ev_relocated.ev_count++;
-	else if (path == CONTIG_AGGRESSIVE)
+		uc->uc_relocated++;
+	} else if (path == CONTIG_AGGRESSIVE) {
 		uvm_contig_ev_aggressive.ev_count++;
+		uc->uc_aggressive++;
+	}
+	if (waited)
+		uc->uc_waited++;
+	uc->uc_ns += ns;
+	if (ns > uc->uc_ns_max)
+		uc->uc_ns_max = ns;
 	if (ns < 1000000)
 		uvm_contig_ev_lat1ms.ev_count++;
 	else if (ns < 10000000)
@@ -1853,6 +1876,27 @@ sysctl_vm_fragmentation_tune(SYSCTLFN_ARGS)
 	return 0;
 }
 
+/*
+ * vm.contig.stats: the requests by size, as they stand.
+ */
+static int
+sysctl_vm_contig_stats(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct uvm_contigstat *uc;
+	int error;
+
+	uc = kmem_alloc(sizeof(uvm_contig_stats), KM_SLEEP);
+	mutex_enter(&uvm_contig_stat_lock);
+	memcpy(uc, uvm_contig_stats, sizeof(uvm_contig_stats));
+	mutex_exit(&uvm_contig_stat_lock);
+	node.sysctl_data = uc;
+	node.sysctl_size = sizeof(uvm_contig_stats);
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	kmem_free(uc, sizeof(uvm_contig_stats));
+	return error;
+}
+
 SYSCTL_SETUP(sysctl_vm_fragmentation_setup, "vm.fragmentation")
 {
 	const struct sysctlnode *rnode;
@@ -1872,6 +1916,13 @@ SYSCTL_SETUP(sysctl_vm_fragmentation_setup, "vm.fragmentation")
 		    CTLTYPE_BOOL, "relocate",
 		    SYSCTL_DESCR("Relocate pages to make contiguous runs"),
 		    NULL, 0, &uvm_contig_relocate, 0,
+		    CTL_CREATE, CTL_EOL);
+		sysctl_createv(clog, 0, &rnode, NULL,
+		    CTLFLAG_PERMANENT | CTLFLAG_READONLY,
+		    CTLTYPE_STRUCT, "stats",
+		    SYSCTL_DESCR("Requests for contiguous pages by size"),
+		    sysctl_vm_contig_stats, 0, NULL,
+		    sizeof(uvm_contig_stats),
 		    CTL_CREATE, CTL_EOL);
 	}
 

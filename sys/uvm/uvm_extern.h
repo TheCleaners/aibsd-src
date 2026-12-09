@@ -532,6 +532,25 @@ struct uvm_fragstat {
 	uint32_t	uf_pad;
 };
 
+/*
+ * vm.contig.stats: the requests for contiguous pages by how many pages
+ * they asked for, [k] those for 2^k up to 2^(k+1) - 1 pages (the last,
+ * those for that many and more).  Counts and times, no addresses:
+ * readable by anyone.
+ */
+#define	UVM_CONTIG_ORDERS	16
+struct uvm_contigstat {
+	uint64_t	uc_requests;
+	uint64_t	uc_freerun;	/* served by a run that was free */
+	uint64_t	uc_relocated;	/* ... by one pages were moved out of */
+	uint64_t	uc_aggressive;	/* ... by the aggressive loop */
+	uint64_t	uc_failed;
+	uint64_t	uc_nowait;	/* of the failed: could not wait */
+	uint64_t	uc_waited;	/* waited for memory to be freed */
+	uint64_t	uc_ns;		/* time taken, all together */
+	uint64_t	uc_ns_max;	/* ... by the one that took longest */
+};
+
 #ifdef _KERNEL
 /* we need this before including uvm_page.h on some platforms */
 extern struct uvmexp uvmexp;

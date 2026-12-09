@@ -113,6 +113,14 @@ memory is being allocated; the header says how old they are.
 See
 .Xr sysctl 7
 for how often the kernel walks.
+A second table says what became of the requests for contiguous pages
+since boot
+.Pq the Va vm.contig.stats No sysctl ,
+by how many pages they asked for, in powers of two: how many were
+served by a run that was free, by one that pages were moved out of, or
+by the aggressive loop, how many failed, how many of those could not
+wait, how many waited for memory, and how long they took on average
+and at most.
 .It Fl f
 Report fork statistics.
 .It Fl H

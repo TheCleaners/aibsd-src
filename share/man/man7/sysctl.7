@@ -2694,6 +2694,7 @@ privilege may change the value.
 .It vm.bufmem_hiwater	int	yes
 .It vm.bufmem_lowater	int	yes
 .It vm.contig.relocate	bool	yes
+.It vm.contig.stats	struct uvm_contigstat	no
 .It vm.execmax	int	yes
 .It vm.execmin	int	yes
 .It vm.filemax	int	yes
@@ -2763,6 +2764,20 @@ With this off, such a request instead takes free pages one by one,
 having the page daemon free more, until a run turns up or nothing more
 can be freed, which can take all of the system's free memory for a
 time.
+.It Li vm.contig.stats
+What became of the requests since boot, by how many pages they asked
+for: an array of
+.Vt struct uvm_contigstat ,
+the first for one page, each further one for twice as many pages and
+up to the next, the last for all larger ones.
+Each has the number of requests, of those served by a run that was
+free, by a run that pages were moved out of and by the aggressive
+loop, of those that failed and of the failed that could not wait, of
+those that waited for memory, and the time all of them took and the
+longest took, in nanoseconds.
+.Xr vmstat 1
+.Fl F
+shows it.
 .El
 .It Li vm.execmax ( Dv VM_EXECMAX )
 The percentage of physical memory which will be reclaimed

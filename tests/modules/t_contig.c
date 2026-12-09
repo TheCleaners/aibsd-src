@@ -273,17 +273,53 @@ ATF_TC_HEAD(counters, tc)
 }
 ATF_TC_BODY(counters, tc)
 {
+	struct uvm_contigstat uc0[UVM_CONTIG_ORDERS], uc1[UVM_CONTIG_ORDERS];
 	char result[128];
 	uint64_t before, after;
+	size_t len;
+	int k;
 
 	load();
 	before = contig_requests();
+	len = sizeof(uc0);
+	ATF_REQUIRE_EQ_MSG(sysctlbyname("vm.contig.stats", uc0, &len, NULL,
+	    0), 0, "vm.contig.stats: %s", strerror(errno));
+	ATF_REQUIRE_EQ(len, sizeof(uc0));
 	op("alloc", 16, result, sizeof(result));
 	after = contig_requests();
+	len = sizeof(uc1);
+	ATF_REQUIRE_EQ_MSG(sysctlbyname("vm.contig.stats", uc1, &len, NULL,
+	    0), 0, "vm.contig.stats: %s", strerror(errno));
 	printf("16 pages, no wait: %s\n", result);
 	ATF_CHECK_MSG(strncmp(result, "ok ", 3) == 0, "%s", result);
 	ATF_CHECK_MSG(after >= before + 1, "requests %" PRIu64 " -> %"
 	    PRIu64, before, after);
+
+	/*
+	 * By size: the request is one of those for 16 to 31 pages, was
+	 * served, and took some time; others may come in between, but
+	 * nothing is ever taken back.
+	 */
+	ATF_CHECK_MSG(uc1[4].uc_requests >= uc0[4].uc_requests + 1,
+	    "16 to 31 pages: %" PRIu64 " -> %" PRIu64, uc0[4].uc_requests,
+	    uc1[4].uc_requests);
+	ATF_CHECK(uc1[4].uc_freerun + uc1[4].uc_relocated +
+	    uc1[4].uc_aggressive >= uc0[4].uc_freerun + uc0[4].uc_relocated +
+	    uc0[4].uc_aggressive + 1);
+	ATF_CHECK(uc1[4].uc_ns > uc0[4].uc_ns);
+	ATF_CHECK(uc1[4].uc_ns_max > 0);
+	for (k = 0; k < UVM_CONTIG_ORDERS; k++) {
+		ATF_CHECK_MSG(uc1[k].uc_requests >= uc0[k].uc_requests,
+		    "order %d", k);
+		ATF_CHECK_MSG(uc1[k].uc_requests == uc1[k].uc_freerun +
+		    uc1[k].uc_relocated + uc1[k].uc_aggressive +
+		    uc1[k].uc_failed, "order %d: %" PRIu64 " requests, %"
+		    PRIu64 " served or failed", k, uc1[k].uc_requests,
+		    uc1[k].uc_freerun + uc1[k].uc_relocated +
+		    uc1[k].uc_aggressive + uc1[k].uc_failed);
+		ATF_CHECK_MSG(uc1[k].uc_nowait <= uc1[k].uc_failed,
+		    "order %d", k);
+	}
 }
 
 ATF_TC_WITH_CLEANUP(fragmented);

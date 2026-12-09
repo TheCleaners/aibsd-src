@@ -296,6 +296,7 @@ void	deref_kptr(const void *, void *, size_t, const char *);
 void	drvstats(int *);
 void	doevcnt(int verbose, int type);
 void	dofrag(void);
+static void	docontig(void);
 void	dohashstat(int, int, const char *);
 void	dohashstat_sysctl(int, int, const char *);
 void	dointr(int verbose);
@@ -1352,6 +1353,44 @@ dofrag(void)
 		(void)putchar('\n');
 	}
 	free(uf);
+	docontig();
+}
+
+/*
+ * What became of the requests for contiguous pages, by how many pages
+ * they asked for (vm.contig.stats).
+ */
+static void
+docontig(void)
+{
+	struct uvm_contigstat uc[UVM_CONTIG_ORDERS];
+	size_t len = sizeof(uc);
+	int k;
+
+	/* A kernel without it has the first table all the same. */
+	if (sysctlbyname("vm.contig.stats", uc, &len, NULL, 0) == -1)
+		return;
+	len /= sizeof(uc[0]);
+	(void)printf("\nrequests for contiguous pages, by pages asked for; "
+	    "times in ms\n");
+	(void)printf("%8s %9s %9s %9s %9s %7s %7s %7s %9s %9s\n", "pages",
+	    "requests", "free run", "relocated", "aggr.", "failed", "nowait",
+	    "waited", "mean", "longest");
+	for (k = 0; (size_t)k < len; k++) {
+		char hdr[24];
+
+		if (uc[k].uc_requests == 0)
+			continue;
+		(void)snprintf(hdr, sizeof(hdr), "%s%llu",
+		    (size_t)k == len - 1 ? ">=" : "", 1ULL << k);
+		(void)printf("%8s %9" PRIu64 " %9" PRIu64 " %9" PRIu64
+		    " %9" PRIu64 " %7" PRIu64 " %7" PRIu64 " %7" PRIu64
+		    " %9.3f %9.3f\n", hdr, uc[k].uc_requests,
+		    uc[k].uc_freerun, uc[k].uc_relocated, uc[k].uc_aggressive,
+		    uc[k].uc_failed, uc[k].uc_nowait, uc[k].uc_waited,
+		    (double)uc[k].uc_ns / uc[k].uc_requests / 1e6,
+		    (double)uc[k].uc_ns_max / 1e6);
+	}
 }
 
 void
