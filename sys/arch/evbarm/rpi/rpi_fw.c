@@ -45,7 +45,8 @@
  *
  * On BCM2711 the firmware also stands in for the PM block's V3D power
  * domain and reset ("brcm,bcm2711-pm", whose node bcmpmwdog drives
- * as the watchdog): it powers the 3D core up and down itself.
+ * as the watchdog): it powers the 3D core up and down itself.  The
+ * core's bus bridge it leaves closed; that is opened and closed here.
  *
  * The display driver (vc4) takes its pixel and HDMI clocks from here.
  */
@@ -106,6 +107,125 @@ rpifw_match(device_t parent, cfdata_t cf, void *aux)
 #define	BCM2711_PM_DOMAIN_GRAFX_V3D	1
 #define	BCM2711_PM_RESET_V3D		0
 
+/*
+ * The 3D core sits behind an asynchronous bus bridge with a control
+ * register for each of its two sides, in the block the PM node names
+ * "rpivid_asb".  While a side's clear request is set the bridge passes
+ * nothing, and the core's registers read 0xdeadbeef; the bridge
+ * acknowledges both setting and clearing the request.  The firmware
+ * powers the core and releases its reset, and leaves the bridge
+ * closed.
+ *
+ * Asked to power the core down again, the firmware has been seen not
+ * to answer, nor any request after that one; why is not known.  Until
+ * it is, the core stays powered once it has been powered: off means
+ * its bridge closed and the core held in reset, by the PM block's own
+ * reset line for it (written with the block's password).
+ *
+ * Register layouts as in Broadcom's register description of the
+ * BCM2835 (apb_async_bridge_ctrl.h, cpr_powman.h).
+ */
+#define	ASB_V3D_S_CTRL		0x08	/* the core's side */
+#define	ASB_V3D_M_CTRL		0x0c	/* the bus's side */
+#define	 ASB_CTRL_CLR_REQ	__BIT(0)
+#define	 ASB_CTRL_CLR_ACK	__BIT(1)
+
+#define	PM_GRAFX		0x10c
+#define	 PM_GRAFX_V3DRSTN	__BIT(6)	/* 0: held in reset */
+#define	PM_PASSWORD		0x5a000000
+#define	PM_PASSWORD_MASK	0xff000000
+
+static bus_space_tag_t		rpifw_asb_bst;
+static bus_space_handle_t	rpifw_asb_bsh;	/* the bridge block */
+static bus_space_handle_t	rpifw_pm_bsh;	/* the PM block */
+static bool			rpifw_asb_mapped;
+static bool			rpifw_v3d_powered;
+
+/* Have one side of the bridge pass (open) or hold back and drain.  */
+static int
+rpifw_asb_side(device_t dev, bus_size_t reg, bool open)
+{
+	const uint32_t want = open ? 0 : ASB_CTRL_CLR_ACK;
+	uint32_t v;
+	int n;
+
+	v = bus_space_read_4(rpifw_asb_bst, rpifw_asb_bsh, reg);
+	if (open)
+		v &= ~ASB_CTRL_CLR_REQ;
+	else
+		v |= ASB_CTRL_CLR_REQ;
+	bus_space_write_4(rpifw_asb_bst, rpifw_asb_bsh, reg, v);
+	/* Acknowledged at once when idle; a drain takes what it takes. */
+	for (n = 0; n < 10000; n++) {
+		v = bus_space_read_4(rpifw_asb_bst, rpifw_asb_bsh, reg);
+		if ((v & ASB_CTRL_CLR_ACK) == want)
+			return 0;
+		delay(10);
+	}
+	aprint_error_dev(dev, "V3D bus bridge (%#x) did not %s: %#x\n",
+	    (unsigned)reg, open ? "open" : "close", v);
+	return ETIMEDOUT;
+}
+
+/*
+ * Open: the core's side first, so that it is ready when the bus
+ * reaches it; close in the reverse order, so that nothing more
+ * arrives while the core's side drains.
+ */
+static int
+rpifw_asb_v3d(device_t dev, bool open)
+{
+	int error;
+
+	error = rpifw_asb_side(dev, open ? ASB_V3D_S_CTRL : ASB_V3D_M_CTRL,
+	    open);
+	if (error == 0)
+		error = rpifw_asb_side(dev,
+		    open ? ASB_V3D_M_CTRL : ASB_V3D_S_CTRL, open);
+	return error;
+}
+
+/* The core's reset line: only with its bridge closed.  */
+static void
+rpifw_v3d_reset(bool assert)
+{
+	uint32_t v;
+
+	v = bus_space_read_4(rpifw_asb_bst, rpifw_pm_bsh, PM_GRAFX);
+	v &= ~PM_PASSWORD_MASK;
+	if (assert)
+		v &= ~PM_GRAFX_V3DRSTN;
+	else
+		v |= PM_GRAFX_V3DRSTN;
+	bus_space_write_4(rpifw_asb_bst, rpifw_pm_bsh, PM_GRAFX,
+	    PM_PASSWORD | v);
+	delay(100);
+}
+
+/* The core out of reset and reachable, or unreachable and in reset.  */
+static int
+rpifw_v3d_power(device_t dev, bool on)
+{
+	int error;
+
+	if (!rpifw_asb_mapped)
+		return ENXIO;
+	if (!on) {
+		error = rpifw_asb_v3d(dev, false);
+		rpifw_v3d_reset(true);
+		return error;
+	}
+	if (!rpifw_v3d_powered) {
+		error = rpi_set_domain(VCPROP_DOMAIN_V3D, 1);
+		if (error)
+			return error;
+		rpifw_v3d_powered = true;
+	}
+	rpifw_v3d_reset(false);
+	error = rpifw_asb_v3d(dev, true);
+	return error;
+}
+
 static void
 rpifw_pm_enable(device_t dev, const uint32_t *cells, bool on)
 {
@@ -117,7 +237,7 @@ rpifw_pm_enable(device_t dev, const uint32_t *cells, bool on)
 		    be32toh(cells[1]));
 		return;
 	}
-	if ((error = rpi_set_domain(VCPROP_DOMAIN_V3D, on ? 1 : 0)) != 0)
+	if ((error = rpifw_v3d_power(dev, on)) != 0)
 		aprint_error_dev(dev, "V3D power %s: error %d\n",
 		    on ? "on" : "off", error);
 }
@@ -142,13 +262,13 @@ rpifw_pm_reset_release(device_t dev, void *priv)
 static int
 rpifw_pm_reset_assert(device_t dev, void *priv)
 {
-	return rpi_set_domain(VCPROP_DOMAIN_V3D, 0);
+	return rpifw_v3d_power(dev, false);
 }
 
 static int
 rpifw_pm_reset_deassert(device_t dev, void *priv)
 {
-	return rpi_set_domain(VCPROP_DOMAIN_V3D, 1);
+	return rpifw_v3d_power(dev, true);
 }
 
 static const struct fdtbus_reset_controller_func rpifw_pm_reset_funcs = {
@@ -174,6 +294,29 @@ rpifw_attach(device_t parent, device_t self, void *aux)
 
 	pm = of_find_bycompat(OF_finddevice("/"), "brcm,bcm2711-pm");
 	if (pm > 0 && of_compatible_match(pm, rpifw_pm_compat)) {
+		bus_addr_t addr;
+		bus_size_t size;
+
+		bus_addr_t pmaddr;
+		bus_size_t pmsize;
+
+		if (fdtbus_get_reg_byname(pm, "rpivid_asb", &addr,
+		    &size) != 0 || size < ASB_V3D_M_CTRL + 4 ||
+		    fdtbus_get_reg_byname(pm, "pm", &pmaddr,
+		    &pmsize) != 0 || pmsize < PM_GRAFX + 4 ||
+		    bus_space_map(faa->faa_bst, addr, size, 0,
+		    &rpifw_asb_bsh) != 0) {
+			aprint_error_dev(self,
+			    "no V3D bus bridge: the 3D core stays shut\n");
+		} else if (bus_space_map(faa->faa_bst, pmaddr, pmsize, 0,
+		    &rpifw_pm_bsh) != 0) {
+			bus_space_unmap(faa->faa_bst, rpifw_asb_bsh, size);
+			aprint_error_dev(self,
+			    "no V3D bus bridge: the 3D core stays shut\n");
+		} else {
+			rpifw_asb_bst = faa->faa_bst;
+			rpifw_asb_mapped = true;
+		}
 		fdtbus_register_powerdomain_controller(self, pm,
 		    &rpifw_pm_pd_funcs);
 		fdtbus_register_reset_controller(self, pm,
