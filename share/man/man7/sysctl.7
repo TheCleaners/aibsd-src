@@ -2693,6 +2693,8 @@ privilege may change the value.
 .It vm.bufmem	int	no
 .It vm.bufmem_hiwater	int	yes
 .It vm.bufmem_lowater	int	yes
+.It vm.contig.aggressive	bool	yes
+.It vm.contig.relocate	bool	yes
 .It vm.execmax	int	yes
 .It vm.execmin	int	yes
 .It vm.filemax	int	yes
@@ -2732,6 +2734,29 @@ buffer cache.
 .It Li vm.bufmem_hiwater ( Dv VM_BUFMEM_HIWATER )
 The maximum amount of kernel memory to be used for the
 buffer cache.
+.It Li vm.contig
+How the kernel makes runs of contiguous physical pages, which devices
+and large mappings need, when no run of free pages will do.
+The outcome of each request is counted in the
+.Dq uvm contig
+event counters shown by
+.Xr vmstat 1
+.Fl e .
+.Bl -tag -width "123456"
+.It Li vm.contig.relocate
+Make a run by relocating the pages in the way: each page's contents
+move to another page, and whatever used the page goes on using the new
+one.
+Pages that are wired, busy or the kernel's own stay where they are.
+Only requests that may wait have pages relocated for them.
+On by default; read-only and off on machines where pages cannot be
+relocated safely.
+.It Li vm.contig.aggressive
+When that fails, take free pages one by one, having the page daemon
+free more, until a run turns up or nothing more can be freed.
+This can take all of the system's free memory for a time.
+On by default.
+.El
 .It Li vm.execmax ( Dv VM_EXECMAX )
 The percentage of physical memory which will be reclaimed
 from other types of memory usage to store cached executable data.

@@ -76,11 +76,12 @@ kmutex_t uvm_pglistalloc_contig_lock;
 
 /*
  * Contiguous allocation statistics (vmstat -e, group "uvm contig"):
- * how each request was satisfied, the pages the aggressive loop
- * allocated while searching (a measure of the pressure it caused),
- * and how long requests took, failed ones included, from draining the
- * per-CPU free page caches to the answer, sleeps for memory included.
- * Aggregates only, readable by anyone.
+ * how each request was satisfied, the pages relocated to make runs,
+ * by kind, and why pages refused to move, the pages the aggressive
+ * loop allocated while searching (a measure of the pressure it
+ * caused), and how long requests took, failed ones included, from
+ * draining the per-CPU free page caches to the answer, sleeps for
+ * memory included.  Aggregates only, readable by anyone.
  */
 #define	CONTIG_EVCNT_DEFINE(name, desc)					\
 static struct evcnt uvm_contig_ev_##name =				\
@@ -93,20 +94,40 @@ CONTIG_EVCNT_DEFINE(aggrruns, "aggressive loop runs");
 CONTIG_EVCNT_DEFINE(aggressive, "aggressive loop succeeded");
 CONTIG_EVCNT_DEFINE(aggrpages, "aggressive loop pages taken");
 CONTIG_EVCNT_DEFINE(failed, "failed");
+CONTIG_EVCNT_DEFINE(failednowait, "failed, could not wait");
+CONTIG_EVCNT_DEFINE(relocated, "relocation succeeded");
+CONTIG_EVCNT_DEFINE(relocanon, "anon pages relocated");
+CONTIG_EVCNT_DEFINE(relocaobj, "anonymous object pages relocated");
+CONTIG_EVCNT_DEFINE(relocfile, "file pages relocated");
+CONTIG_EVCNT_DEFINE(abandoned, "relocation runs abandoned");
+CONTIG_EVCNT_DEFINE(reflocked, "relocation refused: owner locked");
+CONTIG_EVCNT_DEFINE(refbusy, "relocation refused: page busy");
+CONTIG_EVCNT_DEFINE(refpinned, "relocation refused: page wired or loaned");
+CONTIG_EVCNT_DEFINE(refnomem, "relocation refused: no memory");
+CONTIG_EVCNT_DEFINE(refunmovable, "relocation refused: page not movable");
 CONTIG_EVCNT_DEFINE(lat1ms, "latency under 1 ms");
 CONTIG_EVCNT_DEFINE(lat10ms, "latency under 10 ms");
 CONTIG_EVCNT_DEFINE(lat100ms, "latency under 100 ms");
 CONTIG_EVCNT_DEFINE(lat1s, "latency under 1 s");
 CONTIG_EVCNT_DEFINE(latlong, "latency 1 s or more");
 
-/* Serialises the counters above but aggrruns and aggrpages (contig lock). */
+/*
+ * Serialises the counters above, but aggrruns, aggrpages and the
+ * relocation ones (contig lock).
+ */
 static kmutex_t uvm_contig_stat_lock;
 static kmutex_t uvm_frag_lock;		/* vm.fragmentation, below */
 static kcondvar_t uvm_frag_cv;		/* its work and results */
-static void uvm_contig_account(int, int, uint64_t);
+static void uvm_contig_account(int, int, uint64_t, bool);
 
 #define	CONTIG_FREERUN		1
 #define	CONTIG_AGGRESSIVE	2
+#define	CONTIG_RELOCATE		3
+
+/* vm.contig.relocate: make runs by relocating pages. */
+static bool uvm_contig_relocate = true;
+/* vm.contig.aggressive: failing that, take memory until a run turns up. */
+static bool uvm_contig_aggressive = true;
 
 /* Arguments are a word wide: pages and microseconds fit everywhere. */
 SDT_PROBE_DEFINE4(sdt, uvm, contig, request,
@@ -508,6 +529,214 @@ uvm_pglistalloc_contig_aggressive(int num, paddr_t low, paddr_t high,
 	return error;
 }
 
+/*
+ * Relocation: where no free run exists, make one.  Find a run of pages
+ * that are each free or movable, take the free ones off the free
+ * lists, and move the others' contents and identities elsewhere
+ * (uvm_page_relocate).  Nothing is paged out and nothing waits, so
+ * this comes before the aggressive loop.
+ */
+
+/* Unlocked: a hint that saves trying runs that cannot work. */
+static bool
+uvm_contig_page_hint(struct vm_page *pg)
+{
+	const uint32_t flags = atomic_load_relaxed(&pg->flags);
+
+	if ((flags & PG_FREE) != 0)
+		return true;
+	if ((flags & PG_STAT) == 0 ||
+	    (flags & (PG_BUSY | PG_RELEASED | PG_PAGEOUT | PG_PGLCA)) != 0)
+		return false;
+	return atomic_load_relaxed(&pg->wire_count) == 0 &&
+	    atomic_load_relaxed(&pg->loan_count) == 0 &&
+	    uvmpdpol_pageisqueued_p(pg);
+}
+
+/*
+ * Make the num pages from index base of the segment ours, in order on
+ * rlist.  Returns num, or with nothing kept, the offset of the page
+ * that would not move; *nomemp says there was no page to move it to,
+ * which no other run will cure.  Called with the contig lock held.
+ */
+static int
+uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
+    bool *nomemp)
+{
+	struct pglist held;
+	struct vm_page *pg;
+	struct evcnt *ev;
+	uint32_t kind;
+	int i, r, try;
+
+	/*
+	 * The free pages first: the pages the others move to are then
+	 * allocated outside the run.
+	 */
+	TAILQ_INIT(&held);
+	uvm_pgfl_lock();
+	for (i = 0; i < num; i++) {
+		pg = uvm_physseg_get_pg(psi, base + i);
+		if ((pg->flags & PG_FREE) != 0) {
+			uvm_pglist_add(pg, &held);
+			pg->flags |= PG_PGLCA;
+		}
+	}
+	uvm_pgfl_unlock();
+
+	r = UVM_RELOC_OK;
+	for (i = 0; i < num; i++) {
+		pg = uvm_physseg_get_pg(psi, base + i);
+		if ((pg->flags & PG_PGLCA) != 0)
+			continue;
+		for (try = 0;; try++) {
+			kind = atomic_load_relaxed(&pg->flags) & PG_STAT;
+			r = uvm_page_relocate(pg);
+			if (r == UVM_RELOC_OK) {
+				TAILQ_INSERT_TAIL(&held, pg, pageq.queue);
+				STAT_INCR(uvm_pglistalloc_npages);
+				if (kind == PG_ANON)
+					uvm_contig_ev_relocanon.ev_count++;
+				else if (kind == PG_AOBJ)
+					uvm_contig_ev_relocaobj.ev_count++;
+				else
+					uvm_contig_ev_relocfile.ev_count++;
+				break;
+			}
+			if (r != UVM_RELOC_FREE || try == 2)
+				break;
+			/* Freed since we looked: take it if it still is. */
+			uvm_pgfl_lock();
+			if ((pg->flags & PG_FREE) != 0) {
+				uvm_pglist_add(pg, &held);
+				r = UVM_RELOC_OK;
+			}
+			uvm_pgfl_unlock();
+			if (r == UVM_RELOC_OK)
+				break;
+		}
+		if (r != UVM_RELOC_OK) {
+			/* Free, taken, free again: someone is using it. */
+			if (r == UVM_RELOC_FREE)
+				r = UVM_RELOC_BUSY;
+			break;
+		}
+		pg->flags |= PG_PGLCA;
+	}
+
+	if (i < num) {
+		switch (r) {
+		case UVM_RELOC_LOCKED:	ev = &uvm_contig_ev_reflocked; break;
+		case UVM_RELOC_BUSY:	ev = &uvm_contig_ev_refbusy; break;
+		case UVM_RELOC_PINNED:	ev = &uvm_contig_ev_refpinned; break;
+		case UVM_RELOC_NOMEM:
+			ev = &uvm_contig_ev_refnomem;
+			*nomemp = true;
+			break;
+		default:		ev = &uvm_contig_ev_refunmovable; break;
+		}
+		ev->ev_count++;
+		uvm_contig_ev_abandoned.ev_count++;
+		TAILQ_FOREACH(pg, &held, pageq.queue)
+			pg->flags &= ~PG_PGLCA;
+		uvm_pglistfree(&held);
+		return i;
+	}
+
+	for (i = 0; i < num; i++) {
+		pg = uvm_physseg_get_pg(psi, base + i);
+		KASSERT((pg->flags & PG_PGLCA) != 0);
+		pg->flags &= ~PG_PGLCA;
+		TAILQ_REMOVE(&held, pg, pageq.queue);
+		TAILQ_INSERT_TAIL(rlist, pg, pageq.queue);
+	}
+	KASSERT(TAILQ_EMPTY(&held));
+	return num;
+}
+
+/*
+ * One segment.  Returns whether rlist now holds the run; *nomemp, that
+ * the search is over for want of memory.
+ */
+static bool
+uvm_contig_relocate_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
+    paddr_t alignment, paddr_t boundary, struct pglist *rlist, bool *nomemp)
+{
+	const paddr_t start = uvm_physseg_get_start(psi);
+	const paddr_t align = atop(alignment);
+	const paddr_t bmask = ~(atop(boundary) - 1);
+	paddr_t cand, limit;
+	u_int looked = 0;
+	int i;
+
+	cand = roundup2(MAX(atop(low), uvm_physseg_get_avail_start(psi)),
+	    align);
+	limit = MIN(atop(high), uvm_physseg_get_avail_end(psi));
+	while (cand + num <= limit) {
+		if (boundary != 0 &&
+		    ((cand ^ (cand + num - 1)) & bmask) != 0) {
+			/* Crosses a boundary: start at the boundary. */
+			cand = roundup2((cand + num - 1) & bmask, align);
+			continue;
+		}
+		/* From the end: one page that cannot move rules out most. */
+		for (i = num - 1; i >= 0; i--) {
+			if (!uvm_contig_page_hint(uvm_physseg_get_pg(psi,
+			    cand - start + i)))
+				break;
+		}
+		looked += num - i;
+		if (i < 0) {
+			i = uvm_contig_take(psi, cand - start, num, rlist,
+			    nomemp);
+			if (i == num)
+				return true;
+			if (*nomemp)
+				return false;
+		}
+		/* No run holds page i: go on after it. */
+		cand = roundup2(cand + i + 1, align);
+		if (looked >= 65536) {
+			looked = 0;
+			preempt_point();
+		}
+	}
+	return false;
+}
+
+static int
+uvm_pglistalloc_contig_relocate(int num, paddr_t low, paddr_t high,
+    paddr_t alignment, paddr_t boundary, struct pglist *rlist)
+{
+	uvm_physseg_t psi;
+	int fl, error = ENOMEM;
+	bool nomem = false;
+
+	mutex_enter(&uvm_pglistalloc_contig_lock);
+	for (fl = 0; fl < VM_NFREELIST && error != 0 && !nomem; fl++) {
+#if (VM_PHYSSEG_STRAT == VM_PSTRAT_BIGFIRST)
+		for (psi = uvm_physseg_get_last(); uvm_physseg_valid_p(psi);
+		     psi = uvm_physseg_get_prev(psi))
+#else
+		for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
+		     psi = uvm_physseg_get_next(psi))
+#endif
+		{
+			if (uvm_physseg_get_free_list(psi) != fl)
+				continue;
+			if (uvm_contig_relocate_ps(psi, num, low, high,
+			    alignment, boundary, rlist, &nomem)) {
+				error = 0;
+				break;
+			}
+			if (nomem)
+				break;
+		}
+	}
+	mutex_exit(&uvm_pglistalloc_contig_lock);
+	return error;
+}
+
 static int
 uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
     paddr_t boundary, struct pglist *rlist, int waitok, int *pathp)
@@ -584,15 +813,26 @@ out:
 	uvm_pgfl_unlock();
 
 	/*
-	 * If that didn't work, try the more aggressive approach.
+	 * If that didn't work, make a run by relocating pages, and failing
+	 * that, try the more aggressive approach.  Only for requests that
+	 * may wait: such a caller holds no lock that unmapping a page or
+	 * the paging code takes.
 	 */
 
 	if (error) {
 		if (waitok) {
-			error = uvm_pglistalloc_contig_aggressive(num, low, high,
-			    alignment, boundary, rlist);
-			if (error == 0)
-				*pathp = CONTIG_AGGRESSIVE;
+			if (uvm_contig_relocate && uvm_page_relocate_safe) {
+				error = uvm_pglistalloc_contig_relocate(num,
+				    low, high, alignment, boundary, rlist);
+				if (error == 0)
+					*pathp = CONTIG_RELOCATE;
+			}
+			if (error && uvm_contig_aggressive) {
+				error = uvm_pglistalloc_contig_aggressive(num,
+				    low, high, alignment, boundary, rlist);
+				if (error == 0)
+					*pathp = CONTIG_AGGRESSIVE;
+			}
 		} else {
 			uvm_pglistfree(rlist);
 			uvm_kick_pdaemon();
@@ -812,7 +1052,7 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 		timespecsub(&t1, &t0, &t1);
 		ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
 		SDT_PROBE3(sdt, uvm, contig, done, res, path, ns / 1000);
-		uvm_contig_account(res, path, ns);
+		uvm_contig_account(res, path, ns, waitok);
 	} else {
 		/*
 		 * Turn off the caching of free pages - we need everything
@@ -858,15 +1098,21 @@ uvm_pglistalloc_init(void)
 }
 
 static void
-uvm_contig_account(int error, int path, uint64_t ns)
+uvm_contig_account(int error, int path, uint64_t ns, bool waitok)
 {
 
 	mutex_enter(&uvm_contig_stat_lock);
 	uvm_contig_ev_requests.ev_count++;
-	if (error != 0)
+	if (error != 0) {
 		uvm_contig_ev_failed.ev_count++;
+		/* These had only the free runs: nothing was moved for them. */
+		if (!waitok)
+			uvm_contig_ev_failednowait.ev_count++;
+	}
 	else if (path == CONTIG_FREERUN)
 		uvm_contig_ev_freerun.ev_count++;
+	else if (path == CONTIG_RELOCATE)
+		uvm_contig_ev_relocated.ev_count++;
 	else if (path == CONTIG_AGGRESSIVE)
 		uvm_contig_ev_aggressive.ev_count++;
 	if (ns < 1000000)
@@ -1241,6 +1487,31 @@ sysctl_vm_fragmentation_tune(SYSCTLFN_ARGS)
 SYSCTL_SETUP(sysctl_vm_fragmentation_setup, "vm.fragmentation")
 {
 	const struct sysctlnode *rnode;
+
+	if (sysctl_createv(clog, 0, NULL, &rnode,
+	    CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "contig",
+	    SYSCTL_DESCR("Contiguous physical memory allocation"),
+	    NULL, 0, NULL, 0,
+	    CTL_VM, CTL_CREATE, CTL_EOL) == 0) {
+		/* Where pages cannot be relocated: off, and it stays off. */
+		if (!uvm_page_relocate_safe)
+			uvm_contig_relocate = false;
+		sysctl_createv(clog, 0, &rnode, NULL,
+		    CTLFLAG_PERMANENT | (uvm_page_relocate_safe ?
+		    CTLFLAG_READWRITE : CTLFLAG_READONLY),
+		    CTLTYPE_BOOL, "relocate",
+		    SYSCTL_DESCR("Relocate pages to make contiguous runs"),
+		    NULL, 0, &uvm_contig_relocate, 0,
+		    CTL_CREATE, CTL_EOL);
+		sysctl_createv(clog, 0, &rnode, NULL,
+		    CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		    CTLTYPE_BOOL, "aggressive",
+		    SYSCTL_DESCR("Failing that, take memory until a run "
+			"turns up"),
+		    NULL, 0, &uvm_contig_aggressive, 0,
+		    CTL_CREATE, CTL_EOL);
+	}
 
 	if (sysctl_createv(clog, 0, NULL, &rnode,
 	    CTLFLAG_PERMANENT,

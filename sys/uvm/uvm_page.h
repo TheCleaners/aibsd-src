@@ -238,6 +238,17 @@ struct vm_page {
  */
 
 /*
+ * uvm_page_relocate() results.
+ */
+#define	UVM_RELOC_OK		0	/* moved; the page is the caller's */
+#define	UVM_RELOC_FREE		1	/* the page is free */
+#define	UVM_RELOC_LOCKED	2	/* its owner's lock is taken */
+#define	UVM_RELOC_BUSY		3	/* busy: I/O or a fault in progress */
+#define	UVM_RELOC_PINNED	4	/* wired or loaned */
+#define	UVM_RELOC_NOMEM		5	/* no page to move it to */
+#define	UVM_RELOC_UNMOVABLE	6	/* not a page the page daemon handles */
+
+/*
  * if you want to renumber PG_CLEAN and PG_DIRTY, check __CTASSERTs in
  * uvm_page_status.c first.
  */
@@ -352,6 +363,8 @@ void uvm_pagelock(struct vm_page *);
 void uvm_pagelock2(struct vm_page *, struct vm_page *);
 void uvm_pageunlock(struct vm_page *);
 void uvm_pageunlock2(struct vm_page *, struct vm_page *);
+int uvm_page_relocate(struct vm_page *);
+extern const bool uvm_page_relocate_safe;
 void uvm_page_unbusy(struct vm_page **, int);
 struct vm_page *uvm_pagelookup(struct uvm_object *, voff_t);
 void uvm_pageunwire(struct vm_page *);
