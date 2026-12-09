@@ -604,6 +604,13 @@ set_pages_cache(bus_dma_segment_t *seg, size_t size, u_int mode)
 	error = pmap_page_set_cacheattr(pgs, n, mode);
 	kmem_free(pgs, n * sizeof(*pgs));
 	return error;
+#elif defined(__arm__) || defined(__aarch64__)
+	/*
+	 * The attribute comes with the kernel mapping: arm's
+	 * bus_dmamem_map maps BUS_DMA_PREFETCHABLE write-combining (and
+	 * BUS_DMA_COHERENT uncached) and keeps the caches clean.
+	 */
+	return 0;
 #else
 	return mode == PMAP_WRITE_BACK ? 0 : EOPNOTSUPP;
 #endif
