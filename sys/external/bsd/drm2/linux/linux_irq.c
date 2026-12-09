@@ -525,14 +525,18 @@ devm_request_irq(struct device *dev, unsigned int irq,
 }
 
 /*
- * Wait for handlers running on other CPUs to return: a cross call at
- * IPL_VM cannot run on a CPU while an IPL_VM handler runs there.
+ * Wait for handlers running on other CPUs to return: a high-priority
+ * cross call runs as a soft interrupt on every CPU, which cannot begin
+ * on a CPU while a hard interrupt handler runs there.  (Cross calls
+ * take the soft interrupt levels only; the handlers' own level is not
+ * one.)
  */
 void
 synchronize_irq(unsigned int irq __unused)
 {
 
-	xc_barrier(XC_HIGHPRI_IPL(IPL_VM));
+	if (!cold)
+		xc_barrier(XC_HIGHPRI);
 }
 
 /*
