@@ -26,7 +26,7 @@
 .\"
 .\" $FreeBSD: head/usr.bin/timeout/timeout.1 268861 2014-07-18 22:56:59Z bapt $
 .\"
-.Dd December 13, 2022
+.Dd December 9, 2026
 .Dt TIMEOUT 1
 .Os
 .Sh NAME
@@ -64,6 +64,13 @@ even if it times out.
 Do not propagate timeout to the
 .Ar command
 children.
+Without this option the signal goes to the process group that
+.Nm
+makes for itself and
+.Ar command ,
+and to
+.Ar command
+itself if it has left that group.
 .It Fl s Ar sig , Fl Fl signal Ar sig
 Specify the signal to send on timeout.
 By default,

@@ -211,6 +211,7 @@
 ./usr/libdata/debug/usr/tests/usr.bin/mkdep		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/netpgpverify	tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/tar		tests-usr.bin-debug	compattestfile,atf
+./usr/libdata/debug/usr/tests/usr.bin/timeout		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.sbin			tests-usr.sbin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.sbin/inetd		tests-usr.sbin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/util			tests-obsolete		obsolete
@@ -6873,6 +6874,11 @@
 ./usr/tests/usr.bin/tar/test_patterns_3.tar.uu			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tar/test_patterns_4.tar.uu			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tar/test_print_longpath.tar.Z.uu		tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/timeout				tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/timeout/Atffile			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/timeout/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
+./usr/tests/usr.bin/timeout/h_newpgrp			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/timeout/t_timeout			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tmux				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tmux/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tmux/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua

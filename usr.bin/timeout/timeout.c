@@ -180,6 +180,26 @@ set_interval(double iv)
 		err(EX_OSERR, "setitimer()");
 }
 
+/*
+ * Send signo to the command: to it alone with -f, else to our process
+ * group, which the command and what it started are in unless they
+ * left it.  The command itself is what the time limit is for, so it
+ * gets the signal also when it has made a process group or a session
+ * of its own, as a server does.
+ */
+static void
+send_signal(pid_t pid, int signo, bool foreground)
+{
+
+	if (foreground) {
+		kill(pid, signo);
+		return;
+	}
+	killpg(getpgrp(), signo);
+	if (getpgid(pid) != getpgrp())
+		kill(pid, signo);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -318,10 +338,7 @@ main(int argc, char **argv)
 			sig_alrm = 0;
 
 			timedout = true;
-			if (!foreground)
-				killpg(pgid, killsig);
-			else
-				kill(pid, killsig);
+			send_signal(pid, killsig, foreground != 0);
 
 			if (do_second_kill) {
 				set_interval(second_kill);
@@ -333,7 +350,7 @@ main(int argc, char **argv)
 
 		} else if (sig_term) {
 			if (!foreground)
-				killpg(pgid, killsig);
+				send_signal(pid, killsig, false);
 			else
 				kill(pid, (int)sig_term);
 

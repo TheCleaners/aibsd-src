@@ -191,6 +191,7 @@
 ./usr/libdata/debug/usr/tests/usr.bin/mkdep
 ./usr/libdata/debug/usr/tests/usr.bin/netpgpverify
 ./usr/libdata/debug/usr/tests/usr.bin/tar
+./usr/libdata/debug/usr/tests/usr.bin/timeout
 ./usr/libdata/debug/usr/tests/usr.sbin
 ./usr/libdata/debug/usr/tests/usr.sbin/inetd
 ./usr/tests
@@ -494,6 +495,7 @@
 ./usr/tests/usr.bin/sort
 ./usr/tests/usr.bin/stat
 ./usr/tests/usr.bin/tar
+./usr/tests/usr.bin/timeout
 ./usr/tests/usr.bin/tmux
 ./usr/tests/usr.bin/tr
 ./usr/tests/usr.bin/unifdef
