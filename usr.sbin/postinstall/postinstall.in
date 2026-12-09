@@ -595,8 +595,16 @@ exclude()
 #
 exclude_libs()
 {
-	local targets="$(find lib*.so.* -prune -type l -exec readlink '{}' + 2> /dev/null \
-	    | ${SED} -e 's@.*/@@' | ${SORT} -u)"
+	# A link named as what it points to (/usr/lib/libc.so.12.N to
+	# /lib/libc.so.12.N) is a library's second name, not a claim on
+	# it: it protects nothing, itself least of all, and goes when
+	# the library does.
+	local targets="$(for f in lib*.so.*; do
+		[ -h "$f" ] || continue
+		t="$(readlink "$f" 2> /dev/null)" || continue
+		t="${t##*/}"
+		[ "$t" = "$f" ] || printf '%s\n' "$t"
+	    done | ${SORT} -u)"
 	${GREP} -F -v -x "$targets"
 }
 
