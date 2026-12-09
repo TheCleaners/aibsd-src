@@ -40,12 +40,17 @@ __RCSID("$NetBSD$");
 
 #include <sys/module.h>
 #include <sys/param.h>
+#include <sys/mman.h>
 #include <sys/sysctl.h>
+#include <sys/wait.h>
 
 #include <uvm/uvm_extern.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
+#include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,20 +151,110 @@ fragreport(const char *when)
 	return total;
 }
 
-/* The "uvm contig requests" event counter, from vmstat -e. */
+/* A "uvm contig" event counter, from vmstat -e; 0 while it is zero. */
+static uint64_t
+contig_count(const char *name)
+{
+	FILE *f;
+	char line[256], want[128];
+	size_t len;
+	uint64_t n = 0;
+
+	len = snprintf(want, sizeof(want), "uvm contig %s ", name);
+	ATF_REQUIRE((f = popen("vmstat -e", "r")) != NULL);
+	while (fgets(line, sizeof(line), f) != NULL) {
+		if (strncmp(line, want, len) != 0)
+			continue;
+		/* Not a longer name that starts the same.  */
+		if (line[len + strspn(line + len, " ")] < '0' ||
+		    line[len + strspn(line + len, " ")] > '9')
+			continue;
+		n = strtoull(line + len, NULL, 10);
+	}
+	pclose(f);
+	return n;
+}
+
 static uint64_t
 contig_requests(void)
 {
-	FILE *f;
-	char line[256];
-	uint64_t n = 0;
 
-	ATF_REQUIRE((f = popen("vmstat -e", "r")) != NULL);
-	while (fgets(line, sizeof(line), f) != NULL)
-		if (strncmp(line, "uvm contig requests ", 20) == 0)
-			n = strtoull(line + 20, NULL, 10);
-	pclose(f);
-	return n;
+	return contig_count("requests");
+}
+
+static void
+release(void)
+{
+	bool on = true;
+	int one = 1;
+
+	(void)sysctlbyname("kern.contig_test.release", NULL, NULL, &one,
+	    sizeof(one));
+	(void)sysctlbyname("vm.contig.aggressive", NULL, NULL, &on,
+	    sizeof(on));
+}
+
+/*
+ * Ask for every run of 16 pages of physical memory in turn: what can
+ * move in each is relocated, the system's own pages included.  Short
+ * runs, because whatever owns many pages has kernel memory of its own
+ * among them, which cannot move; most runs of 16 pages have none.  Runs
+ * with a page that cannot move must fail at once, not take all memory
+ * first.  Returns how far the named counter moved.
+ */
+static uint64_t
+sweep(const char *counter)
+{
+	char result[128];
+	const uint64_t before = contig_count(counter);
+	uint64_t moved;
+	bool off = false;
+
+	ATF_REQUIRE_EQ(sysctlbyname("vm.contig.aggressive", NULL, NULL, &off,
+		sizeof(off)), 0);
+	op("sweep", 16, result, sizeof(result));
+	moved = contig_count(counter) - before;
+	printf("%s; %s: %" PRIu64 "\n", result, counter, moved);
+	return moved;
+}
+
+/*
+ * Fragment most of memory with movable pages, each holding a pattern,
+ * and check that relocation is there to be tested.  Returns the pages
+ * held.
+ */
+static uint64_t
+fragment_movable(void)
+{
+	char result[128];
+	bool on;
+	size_t len = sizeof(on);
+	uint64_t held;
+
+	load();
+	if (sysctlbyname("vm.contig.relocate", &on, &len, NULL, 0) != 0)
+		atf_tc_skip("no vm.contig.relocate");
+	if (!on)
+		atf_tc_skip("vm.contig.relocate is off");
+	/* Not all: what mapping and running the test take needs room. */
+	op("fragment_movable", 90, result, sizeof(result));
+	printf("fragment_movable 90%%: %s\n", result);
+	if (strstr(result, "not mapped") != NULL)
+		atf_tc_skip("%s", result);
+	ATF_REQUIRE_MSG(sscanf(result, "pinned %" SCNu64, &held) == 1, "%s",
+	    result);
+	op("verify", 1, result, sizeof(result));
+	ATF_REQUIRE_MSG(strstr(result, " bad 0") != NULL, "before: %s",
+	    result);
+	return held;
+}
+
+/* What byte n of a test region holds in pass gen. */
+static inline uint64_t
+pattern(size_t n, uint64_t gen)
+{
+
+	return (n + gen) * 0x9e3779b97f4a7c15ULL;
 }
 
 ATF_TC(report);
@@ -236,10 +331,230 @@ ATF_TC_CLEANUP(fragmented, tc)
 	    sizeof(one));
 }
 
+ATF_TC(straddle);
+ATF_TC_HEAD(straddle, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A free run is found when the point "
+	    "where the search of its segment starts lies inside it");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(straddle, tc)
+{
+	static const int sizes[] = { 2, 16, 256 };
+	char result[128];
+	size_t i;
+	int try;
+
+	load();
+	for (i = 0; i < __arraycount(sizes); i++) {
+		/* Someone else may take a page of the run: try again. */
+		for (try = 0; try < 5; try++) {
+			op("straddle", sizes[i], result, sizeof(result));
+			if (strcmp(result, "ok") == 0)
+				break;
+		}
+		printf("%3d pages: %s\n", sizes[i], result);
+		ATF_CHECK_MSG(strcmp(result, "ok") == 0, "%d pages: %s",
+		    sizes[i], result);
+	}
+}
+
+ATF_TC_WITH_CLEANUP(relocate);
+ATF_TC_HEAD(relocate, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "With most of memory fragmented by "
+	    "movable pages, requests that may wait are served by relocating "
+	    "pages, and every page keeps its contents");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate, tc)
+{
+	static const int sizes[] = { 2, 16, 256, 1024 };
+	char result[128];
+	uint64_t held, moved;
+	size_t i;
+
+	held = fragment_movable();
+	for (i = 0; i < __arraycount(sizes); i++) {
+		op("alloc", -sizes[i], result, sizeof(result));
+		printf("%4d pages, may wait: %s\n", sizes[i], result);
+		ATF_CHECK_MSG(strncmp(result, "ok ", 3) == 0, "%d pages: %s",
+		    sizes[i], result);
+	}
+	/* Those the free memory left may have served; these it cannot. */
+	moved = sweep("anonymous object pages relocated");
+	ATF_CHECK_MSG(moved >= held / 4, "%" PRIu64 " pages relocated, of %"
+	    PRIu64 " held", moved, held);
+	op("verify", 1, result, sizeof(result));
+	printf("%s\n", result);
+	ATF_CHECK_MSG(strstr(result, " bad 0") != NULL, "after: %s", result);
+	release();
+}
+ATF_TC_CLEANUP(relocate, tc)
+{
+
+	release();
+}
+
+ATF_TC_WITH_CLEANUP(relocate_anon);
+ATF_TC_HEAD(relocate_anon, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A process's memory keeps its "
+	    "contents while the process writes it and runs are made out of "
+	    "the pages it lies in");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate_anon, tc)
+{
+	const size_t pgsz = sysconf(_SC_PAGESIZE);
+	struct uvmexp_sysctl u;
+	size_t len = sizeof(u), npages, n;
+	volatile uint64_t *mem;
+	uint64_t gen, bad = 0, moved;
+	char result[128];
+	sigset_t set;
+	int pfd[2], status, sig;
+	pid_t pid;
+	char c;
+
+	/* The child says when it has filled its memory. */
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR1);
+	ATF_REQUIRE_EQ(sigprocmask(SIG_BLOCK, &set, NULL), 0);
+
+	(void)fragment_movable();
+
+	/*
+	 * Half of what is free now: it lies in the gaps between the held
+	 * pages, so every run made from here on has our pages in it.
+	 */
+	ATF_REQUIRE_EQ(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0), 0);
+	npages = (size_t)u.free / 2;
+	mem = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE_MSG(mem != MAP_FAILED, "mmap %zu pages: %s", npages,
+	    strerror(errno));
+	ATF_REQUIRE_EQ(pipe(pfd), 0);
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		/*
+		 * Each pass checks what the last one wrote in each page
+		 * and writes anew, until the parent closes the pipe.
+		 */
+		const size_t step = pgsz / sizeof(*mem);
+
+		close(pfd[1]);
+		(void)fcntl(pfd[0], F_SETFL, O_NONBLOCK);
+		for (n = 0; n < npages; n++)
+			mem[n * step] = pattern(n, 0);
+		(void)kill(getppid(), SIGUSR1);		/* filled */
+		for (gen = 0;; gen++) {
+			for (n = 0; n < npages; n++) {
+				if (mem[n * step] != pattern(n, gen))
+					bad++;
+				mem[n * step] = pattern(n, gen + 1);
+			}
+			if (read(pfd[0], &c, 1) == 0)
+				break;
+		}
+		for (n = 0; n < npages; n++) {
+			if (mem[n * step] != pattern(n, gen + 1))
+				bad++;
+		}
+		printf("child: %" PRIu64 " passes over %zu pages, %" PRIu64
+		    " bad\n", gen + 1, npages, bad);
+		fflush(stdout);
+		_exit(bad != 0);
+	}
+	close(pfd[0]);
+	ATF_REQUIRE_EQ(sigwait(&set, &sig), 0);
+	moved = sweep("anon pages relocated");
+	ATF_CHECK_MSG(moved >= npages / 8, "%" PRIu64 " anon pages relocated, "
+	    "of the child's %zu", moved, npages);
+	close(pfd[1]);
+	ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "the child's memory changed under it (status %#x)", status);
+	op("verify", 1, result, sizeof(result));
+	printf("%s\n", result);
+	ATF_CHECK_MSG(strstr(result, " bad 0") != NULL, "after: %s", result);
+	release();
+}
+ATF_TC_CLEANUP(relocate_anon, tc)
+{
+
+	release();
+}
+
+ATF_TC_WITH_CLEANUP(relocate_file);
+ATF_TC_HEAD(relocate_file, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A file's cached pages keep their "
+	    "contents while runs are made out of the pages they lie in");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate_file, tc)
+{
+	static const char path[] = "/var/tmp/t_contig.file";
+	const size_t pgsz = sysconf(_SC_PAGESIZE);
+	const size_t npages = 16384, step = pgsz / sizeof(uint64_t);
+	volatile uint64_t *mem;
+	uint64_t bad = 0, moved;
+	char result[128];
+	size_t n;
+	int fd;
+
+	(void)fragment_movable();
+
+	/*
+	 * A file written now has its pages in the gaps between the held
+	 * pages.  Not in the work directory: that may be memory itself.
+	 */
+	ATF_REQUIRE_MSG((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600))
+	    != -1, "%s: %s", path, strerror(errno));
+	ATF_REQUIRE_EQ(ftruncate(fd, npages * pgsz), 0);
+	mem = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE(mem != MAP_FAILED);
+	for (n = 0; n < npages; n++)
+		mem[n * step] = pattern(n, 1);
+	ATF_REQUIRE_EQ(msync(__UNVOLATILE(mem), npages * pgsz, MS_SYNC), 0);
+
+	moved = sweep("file pages relocated");
+	ATF_CHECK_MSG(moved >= npages / 8, "%" PRIu64 " file pages relocated, "
+	    "of the file's %zu", moved, npages);
+	for (n = 0; n < npages; n++) {
+		if (mem[n * step] != pattern(n, 1))
+			bad++;
+	}
+	printf("%zu pages of the file checked, %" PRIu64 " bad\n", npages,
+	    bad);
+	ATF_CHECK_EQ(bad, 0);
+	op("verify", 1, result, sizeof(result));
+	ATF_CHECK_MSG(strstr(result, " bad 0") != NULL, "after: %s", result);
+	(void)munmap(__UNVOLATILE(mem), npages * pgsz);
+	(void)close(fd);
+	(void)unlink(path);
+	release();
+}
+ATF_TC_CLEANUP(relocate_file, tc)
+{
+
+	(void)unlink("/var/tmp/t_contig.file");
+	release();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, report);
 	ATF_TP_ADD_TC(tp, counters);
 	ATF_TP_ADD_TC(tp, fragmented);
+	ATF_TP_ADD_TC(tp, straddle);
+	ATF_TP_ADD_TC(tp, relocate);
+	ATF_TP_ADD_TC(tp, relocate_anon);
+	ATF_TP_ADD_TC(tp, relocate_file);
 	return atf_no_error();
 }

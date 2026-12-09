@@ -40,11 +40,29 @@
  *					the same, but the held pages are
  *					movable: unwired pages of an
  *					anonymous memory object, on the
- *					paging queues, mapped nowhere
+ *					paging queues, mapped in the kernel
+ *					and filled with a pattern
+ *	kern.contig_test.verify = 1	check the pattern in every held
+ *					movable page, through the mapping
  *	kern.contig_test.alloc = N	one contiguous request of N pages
  *					that may not wait (N > 0) or may
  *					(N < 0, for -N pages), then freed
- *	kern.contig_test.release = 1	free the pinned pages
+ *	kern.contig_test.hold = N	one request of N pages that may
+ *					wait, kept until release, so that
+ *					further requests look elsewhere
+ *	kern.contig_test.sweep = N	a request that may wait for each
+ *					run of N pages of physical memory
+ *					in turn, freed at once: relocates
+ *					every movable page there is
+ *	kern.contig_test.straddle = N	ask for a free run of N pages that
+ *					lies across the point where the
+ *					search of its segment starts
+ *	kern.contig_test.drain = 1	have every pool give back its idle
+ *					pages, as the page daemon does when
+ *					memory is short
+ *	kern.contig_test.census = N	what is in memory, and what stands
+ *					in the way of each run of N pages
+ *	kern.contig_test.release = 1	free the pinned and the kept pages
  *	kern.contig_test.result		"ok <ns>", "<errno> <ns>", or
  *					what fragment pinned
  */
@@ -53,6 +71,7 @@
 __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
+#include <sys/pool.h>
 #include <sys/types.h>
 #include <sys/kernel.h>
 #include <sys/module.h>
@@ -63,13 +82,21 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/time.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_pdpolicy.h>
 #include <uvm/uvm_physseg.h>
 
-static char result[128];
+static char result[256];
 static kmutex_t run_lock;		/* one operation at a time */
 static struct pglist pinned;
 static size_t npinned;
 static struct uvm_object *holder;	/* owns the movable held pages */
+static vaddr_t holder_va;		/* where it is mapped, or 0 */
+static vsize_t holder_size;		/* of the mapping */
+static voff_t holder_used;		/* offsets below this have had pages */
+static struct pglist kept;		/* runs kept by hold */
+
+/* What a held movable page contains, from its offset in the holder. */
+#define	PATTERN(o)	((uint64_t)(o) * 0x9e3779b97f4a7c15ULL + 0x636f6e746967ULL)
 
 static void
 release(void)
@@ -81,10 +108,60 @@ release(void)
 		uvm_pagefree(pg);
 	}
 	if (holder != NULL) {
+		if (holder_va != 0) {
+			/* Drops the mapping's reference. */
+			uvm_unmap(kernel_map, holder_va,
+			    holder_va + holder_size);
+			holder_va = 0;
+		}
 		uao_detach(holder);	/* frees its pages */
 		holder = NULL;
 	}
+	uvm_pglistfree(&kept);
 	npinned = 0;
+}
+
+/*
+ * Write the pattern in every page that will be held, or check it in
+ * every page that is, through the kernel mapping: the pages are found under the holder's lock a batch
+ * at a time, and touched without it, as a fault takes it.  Returns the
+ * pages that did not hold their pattern; *np is the pages visited.
+ */
+static size_t
+holder_walk(bool write, size_t *np)
+{
+	static voff_t batch[512];	/* run_lock */
+	struct vm_page *pg;
+	volatile uint64_t *p;
+	const size_t last = PAGE_SIZE / sizeof(*p) - 1;
+	size_t bad = 0, n, i;
+	voff_t o;
+
+	*np = 0;
+	for (o = 0; o < holder_used;) {
+		n = 0;
+		rw_enter(holder->vmobjlock, RW_READER);
+		for (; o < holder_used && n < __arraycount(batch);
+		     o += PAGE_SIZE) {
+			pg = uvm_pagelookup(holder, o);
+			/* To fill: those that will stay, the even ones. */
+			if (pg != NULL && (!write ||
+			    (atop(VM_PAGE_TO_PHYS(pg)) & 1) == 0))
+				batch[n++] = o;
+		}
+		rw_exit(holder->vmobjlock);
+		for (i = 0; i < n; i++) {
+			p = (void *)(holder_va + (vaddr_t)batch[i]);
+			if (write) {
+				p[0] = PATTERN(batch[i]);
+				p[last] = ~PATTERN(batch[i]);
+			} else if (p[0] != PATTERN(batch[i]) ||
+			    p[last] != ~PATTERN(batch[i]))
+				bad++;
+		}
+		*np += n;
+	}
+	return bad;
 }
 
 /*
@@ -104,9 +181,9 @@ fragment(int percent, bool movable)
 	struct pglist odd;
 	struct vm_page *pg;
 	uvm_physseg_t psi;
-	size_t want[VM_NFREELIST], i, nodd, total;
+	size_t want[VM_NFREELIST], i, nodd, total, n;
 	voff_t off, o;
-	int fl;
+	int fl, error;
 
 	release();
 	TAILQ_INIT(&odd);
@@ -122,6 +199,27 @@ fragment(int percent, bool movable)
 		for (fl = 0; fl < VM_NFREELIST; fl++)
 			total += want[fl];
 		holder = uao_create(ptoa((voff_t)total), 0);
+
+		/*
+		 * Map the holder in the kernel before it has pages, and
+		 * fill the pages that will stay before the others are
+		 * freed: the page tables and whatever else mapping takes
+		 * are then allocated elsewhere, not in the gaps to come,
+		 * where each such page would rule out the run it is in.
+		 * The mapping holds a reference of its own.
+		 */
+		holder_size = (vsize_t)ptoa(total);
+		holder_va = vm_map_min(kernel_map);
+		uao_reference(holder);
+		error = total == 0 ? ENOMEM :
+		    uvm_map(kernel_map, &holder_va, holder_size, holder, 0, 0,
+		    UVM_MAPFLAG(UVM_PROT_RW, UVM_PROT_RW, UVM_INH_NONE,
+		    UVM_ADV_RANDOM, 0));
+		if (error) {
+			uao_detach(holder);
+			holder_va = 0;
+		}
+
 		off = 0;
 		rw_enter(holder->vmobjlock, RW_WRITER);
 		for (fl = VM_NFREELIST - 1; fl >= 0; fl--) {
@@ -138,7 +236,20 @@ fragment(int percent, bool movable)
 				uvm_page_unbusy(&pg, 1);
 			}
 		}
+		rw_exit(holder->vmobjlock);
+		holder_used = off;
+
+		/*
+		 * Fill the even ones through the mapping: they are then
+		 * mapped, referenced and dirty, as memory in use is, and
+		 * verify can tell whether each still holds its own
+		 * contents.
+		 */
+		if (holder_va != 0)
+			(void)holder_walk(true, &n);
+
 		/* Free the odd ones; the even ones go on the paging queues. */
+		rw_enter(holder->vmobjlock, RW_WRITER);
 		for (o = 0; o < off; o += PAGE_SIZE) {
 			pg = uvm_pagelookup(holder, o);
 			KASSERT(pg != NULL);
@@ -153,8 +264,8 @@ fragment(int percent, bool movable)
 			}
 		}
 		rw_exit(holder->vmobjlock);
-		snprintf(result, sizeof(result), "pinned %zu freed %zu",
-		    npinned, nodd);
+		snprintf(result, sizeof(result), "pinned %zu freed %zu%s",
+		    npinned, nodd, holder_va != 0 ? "" : ", not mapped");
 		return;
 	}
 	/*
@@ -187,7 +298,20 @@ fragment(int percent, bool movable)
 }
 
 static void
-alloc(int n)
+verify(void)
+{
+	size_t bad, n;
+
+	if (holder == NULL || holder_va == 0) {
+		snprintf(result, sizeof(result), "nothing to verify");
+		return;
+	}
+	bad = holder_walk(false, &n);
+	snprintf(result, sizeof(result), "verified %zu bad %zu", n, bad);
+}
+
+static void
+alloc(int n, bool hold)
 {
 	struct pglist list;
 	struct timespec t0, t1;
@@ -200,7 +324,9 @@ alloc(int n)
 	error = uvm_pglistalloc(size, 0, ~(paddr_t)0, PAGE_SIZE, 0, &list,
 	    1, waitok);
 	nanouptime(&t1);
-	if (error == 0)
+	if (error == 0 && hold)
+		TAILQ_CONCAT(&kept, &list, pageq.queue);
+	else if (error == 0)
 		uvm_pglistfree(&list);
 	timespecsub(&t1, &t0, &t1);
 	ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
@@ -208,6 +334,209 @@ alloc(int n)
 		snprintf(result, sizeof(result), "ok %" PRIu64, ns);
 	else
 		snprintf(result, sizeof(result), "%d %" PRIu64, error, ns);
+}
+
+/*
+ * The search of a segment starts where the last request served from it
+ * ended, and wraps around.  Make a free run of n pages that begins below
+ * that point and ends above it, and ask for exactly that run.
+ */
+static void
+straddle(int n)
+{
+	const psize_t size = ptoa((psize_t)n);
+	struct pglist list;
+	paddr_t a;
+	int error, step = 1;
+
+	/* Twice the run, anywhere. */
+	error = uvm_pglistalloc(2 * size, 0, ~(paddr_t)0, PAGE_SIZE, 0,
+	    &list, 1, 0);
+	if (error)
+		goto out;
+	a = VM_PAGE_TO_PHYS(TAILQ_FIRST(&list));
+	uvm_pglistfree(&list);
+
+	/* Its first half: the next search starts in the middle. */
+	step = 2;
+	error = uvm_pglistalloc(size, a, a + size, PAGE_SIZE, 0, &list, 1, 0);
+	if (error)
+		goto out;
+	uvm_pglistfree(&list);
+
+	/* One page further on: this run lies across the middle. */
+	step = 3;
+	error = uvm_pglistalloc(size, a + PAGE_SIZE, a + size + PAGE_SIZE,
+	    PAGE_SIZE, 0, &list, 1, 0);
+	if (error == 0)
+		uvm_pglistfree(&list);
+out:
+	if (error)
+		snprintf(result, sizeof(result), "step %d: error %d", step,
+		    error);
+	else
+		snprintf(result, sizeof(result), "ok");
+}
+
+/* Every pool once around: pool_drain takes them in turn. */
+static void
+drain(void)
+{
+	struct pool *first = NULL, *pp;
+	const int before = pool_totalpages();
+	int n = 0;
+
+	do {
+		(void)pool_drain(&pp);
+		if (first == NULL)
+			first = pp;
+	} while (++n < 100000 && (n == 1 || pp != first));
+	snprintf(result, sizeof(result), "drained %d pools, pages %d -> %d",
+	    n, before, pool_totalpages());
+}
+
+static void
+sweep(int n)
+{
+	struct pglist list;
+	struct timespec t0, t1;
+	uvm_physseg_t psi;
+	paddr_t base, end;
+	size_t tried = 0, made = 0;
+
+	nanouptime(&t0);
+	for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
+	     psi = uvm_physseg_get_next(psi)) {
+		end = uvm_physseg_get_avail_end(psi);
+		for (base = roundup(uvm_physseg_get_avail_start(psi), n);
+		     base + n <= end; base += n) {
+			/* Long enough, on a machine with much memory. */
+			if ((tried & 1023) == 0) {
+				nanouptime(&t1);
+				if (t1.tv_sec - t0.tv_sec >= 120)
+					goto out;
+			}
+			/* A run that ends where addresses do cannot be asked for. */
+			if (ptoa(base + n) < ptoa(base))
+				break;
+			tried++;
+			if (uvm_pglistalloc(ptoa((psize_t)n), ptoa(base),
+			    ptoa(base + n), PAGE_SIZE, 0, &list, 1, 1) == 0) {
+				uvm_pglistfree(&list);
+				made++;
+			}
+		}
+	}
+out:
+	nanouptime(&t1);
+	timespecsub(&t1, &t0, &t1);
+	snprintf(result, sizeof(result), "swept %zu runs, made %zu, %lld ms",
+	    tried, made, (long long)t1.tv_sec * 1000 + t1.tv_nsec / 1000000);
+}
+
+/*
+ * What memory holds, by what can be done with it, and for each run of
+ * n pages, the first kind found in it that cannot move.  Read without
+ * locks: a picture of a system at rest.
+ */
+static void
+census(int n)
+{
+	enum { FREE, MOVABLE, UNOWNED, WIRED, LOANED, BUSY, UNQUEUED, NKIND };
+	static const char *const name[NKIND] = { "free", "movable",
+	    "unowned", "wired", "loaned", "busy", "unqueued" };
+	size_t pages[NKIND], blocked[NKIND], runs = 0, clean = 0;
+	uvm_physseg_t psi;
+	struct vm_page *pg;
+	paddr_t i, start, end;
+	uint32_t flags;
+	int k, first;
+	size_t len;
+
+	memset(pages, 0, sizeof(pages));
+	memset(blocked, 0, sizeof(blocked));
+	for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
+	     psi = uvm_physseg_get_next(psi)) {
+		start = uvm_physseg_get_avail_start(psi);
+		end = uvm_physseg_get_avail_end(psi);
+		first = -1;
+		for (i = roundup(start, n); i + n <= end; i++) {
+			pg = uvm_physseg_get_pg(psi,
+			    i - uvm_physseg_get_start(psi));
+			flags = pg->flags;
+			if ((flags & PG_FREE) != 0)
+				k = FREE;
+			else if ((flags & PG_STAT) == 0)
+				k = UNOWNED;
+			else if (pg->wire_count != 0)
+				k = WIRED;
+			else if (pg->loan_count != 0)
+				k = LOANED;
+			else if ((flags & (PG_BUSY | PG_RELEASED |
+			    PG_PAGEOUT)) != 0)
+				k = BUSY;
+			else if (!uvmpdpol_pageisqueued_p(pg))
+				k = UNQUEUED;
+			else
+				k = MOVABLE;
+			pages[k]++;
+			if (k > MOVABLE && first == -1)
+				first = k;
+			if ((i + 1) % n == 0) {
+				runs++;
+				if (first == -1)
+					clean++;
+				else
+					blocked[first]++;
+				first = -1;
+			}
+		}
+	}
+	if (n == 1) {
+		/* Where the unowned pages of the largest segment are. */
+		uvm_physseg_t big = uvm_physseg_get_first();
+		size_t part[16], np, j = 0;
+		paddr_t prev = 0;
+
+		for (psi = big; uvm_physseg_valid_p(psi);
+		     psi = uvm_physseg_get_next(psi))
+			if (uvm_physseg_get_avail_end(psi) -
+			    uvm_physseg_get_avail_start(psi) >
+			    uvm_physseg_get_avail_end(big) -
+			    uvm_physseg_get_avail_start(big))
+				big = psi;
+		start = uvm_physseg_get_avail_start(big);
+		end = uvm_physseg_get_avail_end(big);
+		np = end - start;
+		memset(part, 0, sizeof(part));
+		len = 0;
+		for (i = start; i < end; i++) {
+			pg = uvm_physseg_get_pg(big,
+			    i - uvm_physseg_get_start(big));
+			if ((pg->flags & (PG_FREE | PG_STAT)) != 0)
+				continue;
+			part[(i - start) * 16 / np]++;
+			/* Gaps between them, from the middle on. */
+			if (i >= start + np / 2 && j < 24 &&
+			    len < sizeof(result)) {
+				if (j++ != 0)
+					len += snprintf(result + len,
+					    sizeof(result) - len, "%s%lu",
+					    j == 2 ? "gaps " : ",",
+					    (u_long)(i - prev));
+				prev = i;
+			}
+		}
+		for (k = 0; k < 16 && len < sizeof(result); k++)
+			len += snprintf(result + len, sizeof(result) - len,
+			    "%s%zu", k == 0 ? "; 16ths " : ",", part[k]);
+		return;
+	}
+	len = snprintf(result, sizeof(result), "runs %zu clean %zu;", runs,
+	    clean);
+	for (k = 0; k < NKIND && len < sizeof(result); k++)
+		len += snprintf(result + len, sizeof(result) - len,
+		    " %s %zu/%zu", name[k], pages[k], blocked[k]);
 }
 
 static int
@@ -228,6 +557,36 @@ sysctl_op(SYSCTLFN_ARGS)
 		else
 			fragment(n, false);
 		break;
+	case 5:		/* verify */
+		verify();
+		break;
+	case 6:		/* hold */
+		if (n < 1)
+			error = EINVAL;
+		else
+			alloc(-n, true);
+		break;
+	case 7:		/* sweep */
+		if (n < 1)
+			error = EINVAL;
+		else
+			sweep(n);
+		break;
+	case 9:		/* straddle */
+		if (n < 2)
+			error = EINVAL;
+		else
+			straddle(n);
+		break;
+	case 10:	/* drain */
+		drain();
+		break;
+	case 8:		/* census */
+		if (n < 1)
+			error = EINVAL;
+		else
+			census(n);
+		break;
 	case 4:		/* fragment_movable */
 		if (n < 1 || n > 100)
 			error = EINVAL;
@@ -238,7 +597,7 @@ sysctl_op(SYSCTLFN_ARGS)
 		if (n == 0)
 			error = EINVAL;
 		else
-			alloc(n);
+			alloc(n, false);
 		break;
 	case 3:		/* release */
 		release();
@@ -264,9 +623,20 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		    "each free list", 1 },
 		{ "alloc", "One contiguous request of this many pages "
 		    "(negative: may wait)", 2 },
-		{ "release", "Free the pinned pages", 3 },
+		{ "release", "Free the pinned and the kept pages", 3 },
 		{ "fragment_movable", "The same, held as movable pages of "
 		    "an anonymous object", 4 },
+		{ "verify", "Check the pattern in the held movable pages",
+		    5 },
+		{ "hold", "One request of this many pages that may wait, "
+		    "kept until release", 6 },
+		{ "sweep", "A request for each run of this many pages of "
+		    "memory in turn", 7 },
+		{ "straddle", "Ask for a free run of this many pages that "
+		    "lies across the search's starting point", 9 },
+		{ "drain", "Have every pool give back its idle pages", 10 },
+		{ "census", "What stands in the way of each run of this "
+		    "many pages", 8 },
 	};
 	const struct sysctlnode *rnode;
 	int error;
@@ -276,6 +646,7 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 	case MODULE_CMD_INIT:
 		mutex_init(&run_lock, MUTEX_DEFAULT, IPL_NONE);
 		TAILQ_INIT(&pinned);
+		TAILQ_INIT(&kept);
 		strlcpy(result, "not run", sizeof(result));
 		error = sysctl_createv(&clog, 0, NULL, &rnode,
 		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "contig_test",
