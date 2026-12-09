@@ -958,10 +958,16 @@ _bus_dmamap_sync_linear(bus_dma_tag_t t, bus_dmamap_t map, bus_addr_t offset,
 {
 	bus_dma_segment_t *ds = map->dm_segs;
 	vaddr_t va = (vaddr_t) map->_dm_origbuf;
+	/*
+	 * A map loaded with bus_dmamap_load_raw() has no buffer address:
+	 * its segments are reached through the direct map.
+	 */
+	bool raw = map->_dm_buftype == _BUS_DMA_BUFTYPE_RAW;
 #ifdef _ARM32_NEED_BUS_DMA_BOUNCE
 	if (map->_dm_flags & _BUS_DMAMAP_IS_BOUNCING) {
 		struct arm32_bus_dma_cookie * const cookie = map->_dm_cookie;
 		va = (vaddr_t) cookie->id_bouncebuf;
+		raw = false;
 	}
 #endif
 
@@ -974,9 +980,17 @@ _bus_dmamap_sync_linear(bus_dma_tag_t t, bus_dmamap_t map, bus_addr_t offset,
 
 		paddr_t pa = _bus_dma_busaddr_to_paddr(t, ds->ds_addr + offset);
 		size_t seglen = uimin(len, ds->ds_len - offset);
+		vaddr_t sva = va + offset;
 
+		if (raw) {
+#ifdef __HAVE_MM_MD_DIRECT_MAPPED_PHYS
+			if (!mm_md_direct_mapped_phys(pa, &sva))
+#endif
+				panic("%s: raw segment at %#" PRIxPADDR
+				    " is not mapped", __func__, pa);
+		}
 		if ((ds->_ds_flags & _BUS_DMAMAP_COHERENT) == 0)
-			_bus_dmamap_sync_segment(va + offset, pa, seglen, ops,
+			_bus_dmamap_sync_segment(sva, pa, seglen, ops,
 			    false);
 
 		offset += seglen;
