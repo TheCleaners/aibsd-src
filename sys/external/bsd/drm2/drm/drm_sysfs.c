@@ -97,7 +97,8 @@ static struct sysctllog *drm_sysfs_sysctllog;
  *
  * hw.drm2.ofinfo.<minor>, for a device that has a device tree node
  * and is not on PCI: "platform:<the node's path>", then compatible=
- * with the node's compatible strings, separated by commas.
+ * with the node's compatible strings, separated by spaces (each has
+ * a comma of its own, "vendor,device").
  */
 static int
 drm_sysctl_businfo(SYSCTLFN_ARGS)
@@ -352,7 +353,7 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 			clen = strnlen(c, compat + len - c);
 			n += snprintf(mk->mk_ofinfo + n,
 			    sizeof(mk->mk_ofinfo) - n, "%s%.*s",
-			    c == compat ? "" : ",", (int)clen, c);
+			    c == compat ? "" : " ", (int)clen, c);
 		}
 		break;
 	}
