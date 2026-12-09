@@ -66,6 +66,7 @@ __KERNEL_RCSID(0, "$NetBSD: drmfb.c,v 1.16 2022/09/01 17:54:47 riastradh Exp $")
 #include <drm/drm_client.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_device.h>
+#include <drm/drm_drv.h>
 #include <drm/drm_modes.h>
 #include <drm/drmfb.h>
 
@@ -138,10 +139,13 @@ drmfb_attach(device_t parent, device_t self, void *aux)
 
 	/*
 	 * The console, if the firmware's was on this device, or nobody
-	 * claimed it (linux_console_claim), and no other display holds it.
+	 * claimed it (linux_console_claim: for this driver, or any), and
+	 * no other display holds it.
 	 */
 	if ((device_getprop_bool(parent, "is_console") ||
-		linux_console_claim()) && wsdisplay_cnquiesce())
+		linux_console_claim(dfa->dfa_dev != NULL ?
+		    dfa->dfa_dev->driver->name : NULL)) &&
+	    wsdisplay_cnquiesce())
 		is_console = true;
 	prop_dictionary_set_bool(dict, "is_console", is_console);
 

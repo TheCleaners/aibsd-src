@@ -1384,6 +1384,19 @@ wsdisplay_resize(device_t dv, void (*resize)(void *), void *arg)
 	}
 }
 
+/*
+ * True while an early console display (wsdisplay_preattach or
+ * wsdisplay_cnattach, no wsdisplay attached yet) holds the console: a
+ * firmware framebuffer the next display driver may take over.
+ */
+bool
+wsdisplay_cnearly(void)
+{
+
+	return wsdisplay_console_device == NULL &&
+	    wsdisplay_console_initted != 0 && cn_tab == &wsdisplay_cons;
+}
+
 bool
 wsdisplay_cnquiesce(void)
 {

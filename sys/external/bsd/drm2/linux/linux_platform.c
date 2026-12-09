@@ -42,6 +42,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/condvar.h>
 #include <sys/systm.h>
 
+#include <linux/aperture.h>
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/io.h>
@@ -158,6 +159,7 @@ platform_bind_all(void)
 	struct platform_device *pdev;
 	struct platform_driver *drv;
 	const struct platform_device_id *id = NULL;
+	u_int gen;
 	int error;
 
 	for (;;) {
@@ -189,7 +191,10 @@ platform_bind_all(void)
 		get_device(&pdev->dev);
 		mutex_unlock(&platform_lock);
 
+		gen = linux_console_heir_gen();
 		error = drv->probe != NULL ? (*drv->probe)(pdev) : 0;
+		if (error)
+			linux_console_heir_drop(gen);
 		if (error && error != -ENODEV && error != -ENXIO &&
 		    error != -EPROBE_DEFER)
 			printf("%s: probe by %s failed: %d\n",

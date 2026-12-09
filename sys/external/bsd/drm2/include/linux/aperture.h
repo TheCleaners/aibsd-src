@@ -68,6 +68,8 @@ int	aperture_remove_conflicting_pci_devices(struct pci_dev *,
 /* NetBSD: module glue, before a Linux PCI driver's devices attach.  */
 void	linux_pci_evict_firmware_fb(const char *);
 void	linux_console_unclaim(void);
-bool	linux_console_claim(void);
+bool	linux_console_claim(const char *);
+u_int	linux_console_heir_gen(void);
+void	linux_console_heir_drop(u_int);
 
 #endif	/* _LINUX_APERTURE_H_ */

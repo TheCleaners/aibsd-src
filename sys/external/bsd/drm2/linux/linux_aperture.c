@@ -54,7 +54,9 @@
 __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/device.h>
+#include <sys/lwp.h>
 #include <sys/systm.h>
 
 #include <dev/pci/pcireg.h>
@@ -74,11 +76,11 @@ __KERNEL_RCSID(0, "$NetBSD$");
  * to one PCI display function, which need not be the one whose memory
  * holds the framebuffer (with several display devices).
  */
-static void
+static bool
 evict(device_t *devs, int n, const char *name, device_t heir)
 {
 	int i, error;
-	bool console;
+	bool console, had_console = false;
 
 	for (i = 0; i < n; i++) {
 		console = device_getprop_bool(devs[i], "is_console");
@@ -92,7 +94,9 @@ evict(device_t *devs, int n, const char *name, device_t heir)
 		}
 		if (console && heir != NULL)
 			device_setprop_bool(heir, "is_console", true);
+		had_console |= console;
 	}
+	return had_console;
 }
 
 /*
@@ -103,8 +107,16 @@ evict(device_t *devs, int n, const char *name, device_t heir)
  * the integrated one): once its driver attached without a console, the
  * console is unclaimed, and the next drmfb to attach takes it, as fbcon
  * goes to the first framebuffer on Linux.
+ *
+ * Without such a function (a platform display, as on most arm boards)
+ * the console is unclaimed for the driver that removed the firmware
+ * framebuffer it was drawn on: only that driver's drmfb may take it,
+ * whichever display attaches first.
  */
 static volatile bool linux_console_unclaimed;
+static char linux_console_heir[32];	/* driver name; empty: any */
+static u_int linux_console_heir_set;	/* generation of the last heir */
+static struct lwp *linux_console_heir_lwp;	/* the thread that named it */
 
 /*
  * linux_console_unclaim()
@@ -116,7 +128,67 @@ void
 linux_console_unclaim(void)
 {
 
+	linux_console_heir[0] = '\0';
 	linux_console_unclaimed = true;
+}
+
+/*
+ * The console was on a firmware framebuffer driver name removed, and
+ * no PCI display function carries it (is_console, from MD code, or
+ * inherited from an evicted genfb): name's drmfb takes it.
+ */
+static void
+linux_console_unclaim_for(const char *name)
+{
+	deviter_t di;
+	device_t d;
+
+	KASSERT(KERNEL_LOCKED_P());
+	for (d = deviter_first(&di, DEVITER_F_ROOT_FIRST); d != NULL;
+	     d = deviter_next(&di)) {
+		if (device_parent(d) == NULL ||
+		    !device_is_a(device_parent(d), "pci"))
+			continue;
+		if (device_getprop_bool(d, "is_console"))
+			break;
+	}
+	deviter_release(&di);
+	if (d != NULL)
+		return;
+	strlcpy(linux_console_heir, name, sizeof(linux_console_heir));
+	linux_console_heir_lwp = curlwp;
+	atomic_store_relaxed(&linux_console_heir_set,
+	    linux_console_heir_set + 1);
+	linux_console_unclaimed = true;
+}
+
+/*
+ * linux_console_heir_gen(), linux_console_heir_drop(gen)
+ *
+ *	Around a driver's probe or bind: if it failed after it named
+ *	itself the console's heir (removing the firmware framebuffer),
+ *	its drmfb will not come, and any display may take the console.
+ *	Only a heir named by this thread meanwhile goes: another driver
+ *	probing at the same time may have named itself since.
+ */
+u_int
+linux_console_heir_gen(void)
+{
+
+	return atomic_load_relaxed(&linux_console_heir_set);
+}
+
+void
+linux_console_heir_drop(u_int gen)
+{
+
+	KERNEL_LOCK(1, NULL);
+	if (linux_console_heir_set != gen &&
+	    linux_console_heir_lwp == curlwp) {
+		linux_console_heir[0] = '\0';
+		linux_console_heir_lwp = NULL;
+	}
+	KERNEL_UNLOCK_ONE(NULL);
 }
 
 /*
@@ -127,11 +199,15 @@ linux_console_unclaim(void)
  *	still checks that no display holds it (wsdisplay_cnquiesce).
  */
 bool
-linux_console_claim(void)
+linux_console_claim(const char *name)
 {
 
 	if (!linux_console_unclaimed)
 		return false;
+	if (linux_console_heir[0] != '\0' &&
+	    (name == NULL || strcmp(name, linux_console_heir) != 0))
+		return false;
+	linux_console_heir[0] = '\0';
 	linux_console_unclaimed = false;
 	return true;
 }
@@ -190,7 +266,7 @@ linux_pci_evict_firmware_fb(const char *name)
  *	Detach the firmware framebuffers (genfb) whose memory is in
  *	[base, base + size).
  */
-static int
+static bool
 remove_conflicting(resource_size_t base, resource_size_t size,
     const char *name, device_t heir)
 {
@@ -198,6 +274,7 @@ remove_conflicting(resource_size_t base, resource_size_t size,
 	deviter_t di;
 	device_t d;
 	int n = 0;
+	bool console;
 
 	KERNEL_LOCK(1, NULL);
 	for (d = deviter_first(&di, DEVITER_F_ROOT_FIRST); d != NULL;
@@ -215,9 +292,9 @@ remove_conflicting(resource_size_t base, resource_size_t size,
 			devs[n++] = d;
 	}
 	deviter_release(&di);
-	evict(devs, n, name, heir);
+	console = evict(devs, n, name, heir);
 	KERNEL_UNLOCK_ONE(NULL);
-	return 0;
+	return console;
 }
 
 int
@@ -225,23 +302,35 @@ aperture_remove_conflicting_devices(resource_size_t base, resource_size_t size,
     const char *name)
 {
 
-	return remove_conflicting(base, size, name, NULL);
+	(void)remove_conflicting(base, size, name, NULL);
+	return 0;
 }
 
 /*
  * aperture_remove_all_conflicting_devices(name)
  *
- *	Every firmware framebuffer goes, and the early console stops.
+ *	Every firmware framebuffer goes, and the early console stops.  A
+ *	console that was drawn on a firmware framebuffer (the early
+ *	console, or an attached genfb's) passes to the taking driver: its
+ *	drmfb takes it (platform drivers such as vc4, with no PCI function
+ *	MD code could mark is_console).
  */
 int
 aperture_remove_all_conflicting_devices(const char *name)
 {
+	bool early, evicted;
 
 	KERNEL_LOCK(1, NULL);	/* the console switch; probe runs unlocked */
+	early = wsdisplay_cnearly();
 	(void)wsdisplay_cnquiesce();
 	KERNEL_UNLOCK_ONE(NULL);
-	return aperture_remove_conflicting_devices(0, ~(resource_size_t)0,
-	    name);
+	evicted = remove_conflicting(0, ~(resource_size_t)0, name, NULL);
+	if (early || evicted) {
+		KERNEL_LOCK(1, NULL);
+		linux_console_unclaim_for(name);
+		KERNEL_UNLOCK_ONE(NULL);
+	}
+	return 0;
 }
 
 /*

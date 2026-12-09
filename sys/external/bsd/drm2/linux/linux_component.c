@@ -45,6 +45,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/queue.h>
 #include <sys/systm.h>
 
+#include <linux/aperture.h>
 #include <linux/component.h>
 #include <linux/device.h>
 #include <linux/err.h>
@@ -234,12 +235,15 @@ aggregate_find_components(struct aggregate *agg)
 static int
 aggregate_try_bind(struct aggregate *agg)
 {
+	u_int gen;
 	int error;
 
 	KASSERT(mutex_owned(&component_lock));
 	if (agg->a_bound || !aggregate_find_components(agg))
 		return 0;
+	gen = linux_console_heir_gen();
 	if ((error = (*agg->a_ops->bind)(agg->a_parent)) != 0) {
+		linux_console_heir_drop(gen);
 		if (error != -EPROBE_DEFER)
 			printf("%s: aggregate bind failed: %d\n",
 			    dev_name(agg->a_parent), error);
