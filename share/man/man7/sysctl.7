@@ -2693,7 +2693,6 @@ privilege may change the value.
 .It vm.bufmem	int	no
 .It vm.bufmem_hiwater	int	yes
 .It vm.bufmem_lowater	int	yes
-.It vm.contig.aggressive	bool	yes
 .It vm.contig.relocate	bool	yes
 .It vm.execmax	int	yes
 .It vm.execmin	int	yes
@@ -2753,11 +2752,16 @@ On by default; read-only and off on ports that have not declared
 their
 .Xr pmap 9
 fit for it.
-.It Li vm.contig.aggressive
-When that fails, take free pages one by one, having the page daemon
-free more, until a run turns up or nothing more can be freed.
-This can take all of the system's free memory for a time.
-On by default.
+.Pp
+When no run can be made for want of a free page to move pages to, the
+request waits for the page daemon to free some and tries again.
+When pages that cannot move are in the way, the kernel's pools are
+made to release the pages they hold and do not use, and the request
+tries once more.
+With this off, such a request instead takes free pages one by one,
+having the page daemon free more, until a run turns up or nothing more
+can be freed, which can take all of the system's free memory for a
+time.
 .El
 .It Li vm.execmax ( Dv VM_EXECMAX )
 The percentage of physical memory which will be reclaimed
