@@ -184,197 +184,6 @@ uvm_pglist_add(struct vm_page *pg, struct pglist *rlist)
 }
 
 static int
-uvm_pglistalloc_c_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
-    paddr_t alignment, paddr_t boundary, struct pglist *rlist)
-{
-	long candidate, limit, candidateidx, end, idx;
-	int skip;
-	long pagemask;
-	bool second_pass;
-#ifdef DEBUG
-	paddr_t idxpa, lastidxpa;
-	paddr_t cidx = 0;	/* XXX: GCC */
-#endif
-#ifdef PGALLOC_VERBOSE
-	printf("pgalloc: contig %d pgs from psi %d\n", num, psi);
-#endif
-
-	low = atop(low);
-	high = atop(high);
-
-	/*
-	 * Make sure that physseg falls within with range to be allocated from.
-	 */
-	if (high <= uvm_physseg_get_avail_start(psi) ||
-	    low >= uvm_physseg_get_avail_end(psi))
-		return -1;
-
-	/*
-	 * We start our search at the just after where the last allocation
-	 * succeeded.
-	 */
-	alignment = atop(alignment);
-	candidate = roundup2(ulmax(low, uvm_physseg_get_avail_start(psi) +
-		uvm_physseg_get_start_hint(psi)), alignment);
-	limit = ulmin(high, uvm_physseg_get_avail_end(psi));
-	pagemask = ~((boundary >> PAGE_SHIFT) - 1);
-	skip = 0;
-	second_pass = false;
-
-	for (;;) {
-		bool ok = true;
-		signed int cnt;
-
-		if (candidate + num > limit) {
-			if (uvm_physseg_get_start_hint(psi) == 0 || second_pass) {
-				/*
-				 * We've run past the allowable range.
-				 */
-				return 0; /* FAIL = 0 pages*/
-			}
-			/*
-			 * We've wrapped around the end of this segment
-			 * so restart at the beginning but now our limit
-			 * is were we started.  Candidates that start
-			 * below that point and end beyond it have not
-			 * been tried either: the limit is on where they
-			 * start, not on where they end.
-			 */
-			second_pass = true;
-			candidate = roundup2(ulmax(low, uvm_physseg_get_avail_start(psi)), alignment);
-			limit = ulmin(limit, uvm_physseg_get_avail_start(psi) +
-			    uvm_physseg_get_start_hint(psi) + num - 1);
-			skip = 0;
-			continue;
-		}
-		if (boundary != 0 &&
-		    ((candidate ^ (candidate + num - 1)) & pagemask) != 0) {
-			/*
-			 * Region crosses boundary. Jump to the boundary
-			 * just crossed and ensure alignment.
-			 */
-			candidate = (candidate + num - 1) & pagemask;
-			candidate = roundup2(candidate, alignment);
-			skip = 0;
-			continue;
-		}
-#ifdef DEBUG
-		/*
-		 * Make sure this is a managed physical page.
-		 */
-
-		if (uvm_physseg_find(candidate, &cidx) != psi)
-			panic("pgalloc contig: botch1");
-		if (cidx != candidate - uvm_physseg_get_start(psi))
-			panic("pgalloc contig: botch2");
-		if (uvm_physseg_find(candidate + num - 1, &cidx) != psi)
-			panic("pgalloc contig: botch3");
-		if (cidx != candidate - uvm_physseg_get_start(psi) + num - 1)
-			panic("pgalloc contig: botch4");
-#endif
-		candidateidx = candidate - uvm_physseg_get_start(psi);
-		end = candidateidx + num;
-
-		/*
-		 * Found a suitable starting page.  See if the range is free.
-		 */
-#ifdef PGALLOC_VERBOSE
-		printf("%s: psi=%d candidate=%#lx end=%#lx skip=%#x, align=%#"PRIxPADDR,
-		    __func__, psi, candidateidx, end, skip, alignment);
-#endif
-		/*
-		 * We start at the end and work backwards since if we find a
-		 * non-free page, it makes no sense to continue.
-		 *
-		 * But on the plus size we have "vetted" some number of free
-		 * pages.  If this iteration fails, we may be able to skip
-		 * testing most of those pages again in the next pass.
-		 */
-		for (idx = end - 1; idx >= candidateidx + skip; idx--) {
-			if (VM_PAGE_IS_FREE(uvm_physseg_get_pg(psi, idx)) == 0) {
-				ok = false;
-				break;
-			}
-
-#ifdef DEBUG
-			if (idx > candidateidx) {
-				idxpa = VM_PAGE_TO_PHYS(uvm_physseg_get_pg(psi, idx));
-				lastidxpa = VM_PAGE_TO_PHYS(uvm_physseg_get_pg(psi, idx - 1));
-				if ((lastidxpa + PAGE_SIZE) != idxpa) {
-					/*
-					 * Region not contiguous.
-					 */
-					panic("pgalloc contig: botch5");
-				}
-				if (boundary != 0 &&
-				    ((lastidxpa ^ idxpa) & ~(boundary - 1))
-				    != 0) {
-					/*
-					 * Region crosses boundary.
-					 */
-					panic("pgalloc contig: botch6");
-				}
-			}
-#endif
-		}
-
-		if (ok) {
-			while (skip-- > 0) {
-				KDASSERT(VM_PAGE_IS_FREE(uvm_physseg_get_pg(psi, candidateidx + skip)));
-			}
-#ifdef PGALLOC_VERBOSE
-			printf(": ok\n");
-#endif
-			break;
-		}
-
-#ifdef PGALLOC_VERBOSE
-		printf(": non-free at %#x\n", idx - candidateidx);
-#endif
-		/*
-		 * count the number of pages we can advance
-		 * since we know they aren't all free.
-		 */
-		cnt = idx + 1 - candidateidx;
-		/*
-		 * now round up that to the needed alignment.
-		 */
-		cnt = roundup2(cnt, alignment);
-		/*
-		 * The number of pages we can skip checking
-		 * (might be 0 if cnt > num).
-		 */
-		skip = MAX(num - cnt, 0);	/* signed: cnt may exceed num */
-		candidate += cnt;
-	}
-
-	/*
-	 * we have a chunk of memory that conforms to the requested constraints.
-	 */
-	for (idx = candidateidx; idx < end; idx++)
-		uvm_pglist_add(uvm_physseg_get_pg(psi, idx), rlist);
-
-	/*
-	 * the next time we need to search this segment, start after this
-	 * chunk of pages we just allocated.
-	 */
-	uvm_physseg_set_start_hint(psi, candidate + num -
-	    uvm_physseg_get_avail_start(psi));
-	KASSERTMSG(uvm_physseg_get_start_hint(psi) <=
-	    uvm_physseg_get_avail_end(psi) - uvm_physseg_get_avail_start(psi),
-	    "%lx %lu (%#lx) <= %#"PRIxPADDR" - %#"PRIxPADDR" (%#"PRIxPADDR")",
-	    candidate + num,
-	    uvm_physseg_get_start_hint(psi), uvm_physseg_get_start_hint(psi),
-	    uvm_physseg_get_avail_end(psi), uvm_physseg_get_avail_start(psi),
-	    uvm_physseg_get_avail_end(psi) - uvm_physseg_get_avail_start(psi));
-
-#ifdef PGALLOC_VERBOSE
-	printf("got %d pgs\n", num);
-#endif
-	return num; /* number of pages allocated */
-}
-
-static int
 uvm_pglistalloc_contig_aggressive(int num, paddr_t low, paddr_t high,
     paddr_t alignment, paddr_t boundary, struct pglist *rlist)
 {
@@ -530,27 +339,56 @@ uvm_pglistalloc_contig_aggressive(int num, paddr_t low, paddr_t high,
 }
 
 /*
- * Relocation: where no free run exists, make one.  Find a run of pages
- * that are each free or movable, take the free ones off the free
- * lists, and move the others' contents and identities elsewhere
- * (uvm_page_relocate).  Nothing is paged out and nothing waits, so
- * this comes before the aggressive loop.
+ * Runs of contiguous pages.
+ *
+ * A segment is searched without a lock for a run in which every page
+ * is free, or, for a request that may have pages relocated, free or
+ * movable.  The free pages are then taken off the free lists, whose
+ * locks are held for that long only, and the others' contents and
+ * identities moved elsewhere (uvm_page_relocate).  What the search saw
+ * is a hint: taking the pages looks again, with the locks.  A run that
+ * stays free while it is searched for is found.
  */
 
 /* Unlocked: a hint that saves trying runs that cannot work. */
 static bool
-uvm_contig_page_hint(struct vm_page *pg)
+uvm_contig_page_hint(struct vm_page *pg, bool relocate)
 {
 	const uint32_t flags = atomic_load_relaxed(&pg->flags);
 
 	if ((flags & PG_FREE) != 0)
 		return true;
-	if ((flags & PG_STAT) == 0 ||
+	if (!relocate || (flags & PG_STAT) == 0 ||
 	    (flags & (PG_BUSY | PG_RELEASED | PG_PAGEOUT | PG_PGLCA)) != 0)
 		return false;
 	return atomic_load_relaxed(&pg->wire_count) == 0 &&
 	    atomic_load_relaxed(&pg->loan_count) == 0 &&
 	    uvmpdpol_pageisqueued_p(pg);
+}
+
+/*
+ * Take the num pages from index base of the segment, in order onto
+ * rlist, if every one of them is free.  Returns num, or with nothing
+ * taken, the offset of the last page that is not free.
+ */
+static int
+uvm_contig_take_free(uvm_physseg_t psi, long base, int num,
+    struct pglist *rlist)
+{
+	int i;
+
+	uvm_pgfl_lock();
+	for (i = num - 1; i >= 0; i--) {
+		if ((uvm_physseg_get_pg(psi, base + i)->flags & PG_FREE) == 0)
+			break;
+	}
+	if (i < 0) {
+		for (i = 0; i < num; i++)
+			uvm_pglist_add(uvm_physseg_get_pg(psi, base + i),
+			    rlist);
+	}
+	uvm_pgfl_unlock();
+	return i;
 }
 
 /*
@@ -656,41 +494,65 @@ uvm_contig_take(uvm_physseg_t psi, long base, int num, struct pglist *rlist,
 
 /*
  * One segment.  Returns whether rlist now holds the run; *nomemp, that
- * the search is over for want of memory.
+ * the search is over for want of memory to move pages to.
+ *
+ * The search starts where the last run taken from the segment ended,
+ * so that a series of requests does not walk the same pages each time,
+ * and wraps around to the candidates that start before that point.
  */
 static bool
-uvm_contig_relocate_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
-    paddr_t alignment, paddr_t boundary, struct pglist *rlist, bool *nomemp)
+uvm_contig_scan_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
+    paddr_t alignment, paddr_t boundary, struct pglist *rlist, bool relocate,
+    bool *nomemp)
 {
 	const paddr_t start = uvm_physseg_get_start(psi);
+	const paddr_t astart = uvm_physseg_get_avail_start(psi);
 	const paddr_t align = atop(alignment);
 	const paddr_t bmask = ~(atop(boundary) - 1);
+	const paddr_t first = roundup2(MAX(atop(low), astart), align);
+	const paddr_t end = MIN(atop(high), uvm_physseg_get_avail_end(psi));
+	const paddr_t hint = astart + uvm_physseg_get_start_hint(psi);
 	paddr_t cand, limit;
 	u_int looked = 0;
+	bool wrapped = false;
 	int i;
 
-	cand = roundup2(MAX(atop(low), uvm_physseg_get_avail_start(psi)),
-	    align);
-	limit = MIN(atop(high), uvm_physseg_get_avail_end(psi));
-	while (cand + num <= limit) {
+	cand = roundup2(MAX(first, hint), align);
+	limit = end;
+	for (;;) {
+		if (cand + num > limit) {
+			if (wrapped || hint <= first)
+				return false;
+			wrapped = true;
+			cand = first;
+			limit = MIN(end, hint + num - 1);
+			continue;
+		}
 		if (boundary != 0 &&
 		    ((cand ^ (cand + num - 1)) & bmask) != 0) {
 			/* Crosses a boundary: start at the boundary. */
 			cand = roundup2((cand + num - 1) & bmask, align);
 			continue;
 		}
-		/* From the end: one page that cannot move rules out most. */
+		/* From the end: one page that will not do rules out most. */
 		for (i = num - 1; i >= 0; i--) {
 			if (!uvm_contig_page_hint(uvm_physseg_get_pg(psi,
-			    cand - start + i)))
+			    cand - start + i), relocate))
 				break;
 		}
 		looked += num - i;
 		if (i < 0) {
-			i = uvm_contig_take(psi, cand - start, num, rlist,
-			    nomemp);
-			if (i == num)
+			if (relocate)
+				i = uvm_contig_take(psi, cand - start, num,
+				    rlist, nomemp);
+			else
+				i = uvm_contig_take_free(psi, cand - start,
+				    num, rlist);
+			if (i == num) {
+				uvm_physseg_set_start_hint(psi,
+				    cand + num - astart);
 				return true;
+			}
 			if (*nomemp)
 				return false;
 		}
@@ -701,19 +563,17 @@ uvm_contig_relocate_ps(uvm_physseg_t psi, int num, paddr_t low, paddr_t high,
 			preempt_point();
 		}
 	}
-	return false;
 }
 
+/* Every segment that has part of the range, free list by free list. */
 static int
-uvm_pglistalloc_contig_relocate(int num, paddr_t low, paddr_t high,
-    paddr_t alignment, paddr_t boundary, struct pglist *rlist)
+uvm_contig_scan(int num, paddr_t low, paddr_t high, paddr_t alignment,
+    paddr_t boundary, struct pglist *rlist, bool relocate, bool *nomemp)
 {
 	uvm_physseg_t psi;
-	int fl, error = ENOMEM;
-	bool nomem = false;
+	int fl;
 
-	mutex_enter(&uvm_pglistalloc_contig_lock);
-	for (fl = 0; fl < VM_NFREELIST && error != 0 && !nomem; fl++) {
+	for (fl = 0; fl < VM_NFREELIST; fl++) {
 #if (VM_PHYSSEG_STRAT == VM_PSTRAT_BIGFIRST)
 		for (psi = uvm_physseg_get_last(); uvm_physseg_valid_p(psi);
 		     psi = uvm_physseg_get_prev(psi))
@@ -722,95 +582,37 @@ uvm_pglistalloc_contig_relocate(int num, paddr_t low, paddr_t high,
 		     psi = uvm_physseg_get_next(psi))
 #endif
 		{
-			if (uvm_physseg_get_free_list(psi) != fl)
+			if (uvm_physseg_get_free_list(psi) != fl ||
+			    atop(high) <= uvm_physseg_get_avail_start(psi) ||
+			    atop(low) >= uvm_physseg_get_avail_end(psi))
 				continue;
-			if (uvm_contig_relocate_ps(psi, num, low, high,
-			    alignment, boundary, rlist, &nomem)) {
-				error = 0;
-				break;
-			}
-			if (nomem)
-				break;
+			if (uvm_contig_scan_ps(psi, num, low, high, alignment,
+			    boundary, rlist, relocate, nomemp))
+				return 0;
+			if (*nomemp)
+				return ENOMEM;
 		}
 	}
-	mutex_exit(&uvm_pglistalloc_contig_lock);
-	return error;
+	return ENOMEM;
 }
 
 static int
 uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
     paddr_t boundary, struct pglist *rlist, int waitok, int *pathp)
 {
-	int fl;
-	int error;
-	uvm_physseg_t psi;
+	bool nomem = false;
+	int error = ENOMEM;
 
-	/* Default to "lose". */
-	error = ENOMEM;
-	bool valid = false;
-
-	/*
-	 * Block all memory allocation and lock the free list.
-	 */
-	uvm_pgfl_lock();
-
-	/* Are there even any free pages? */
-	if (uvm_availmem(false) <=
-	    (uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel)) {
-		/*
-		 * No: nothing to search.  A range that no segment covers
-		 * is an error all the same, and not one to wait out.
-		 */
-		for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
-		     psi = uvm_physseg_get_next(psi)) {
-			if (atop(high) > uvm_physseg_get_avail_start(psi) &&
-			    atop(low) < uvm_physseg_get_avail_end(psi)) {
-				valid = true;
-				break;
-			}
-		}
-		if (!valid) {
-			uvm_pgfl_unlock();
-			return EINVAL;
-		}
-		goto out;
-	}
-
-	for (fl = 0; fl < VM_NFREELIST; fl++) {
-#if (VM_PHYSSEG_STRAT == VM_PSTRAT_BIGFIRST)
-		for (psi = uvm_physseg_get_last(); uvm_physseg_valid_p(psi); psi = uvm_physseg_get_prev(psi))
-#else
-		for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi); psi = uvm_physseg_get_next(psi))
-#endif
-		{
-			if (uvm_physseg_get_free_list(psi) != fl)
-				continue;
-
-			int done = uvm_pglistalloc_c_ps(psi, num, low, high,
-			    alignment, boundary, rlist);
-			if (done >= 0) {
-				valid = true;
-				num -= done;
-			}
-			if (num == 0) {
-#ifdef PGALLOC_VERBOSE
-				printf("pgalloc: %"PRIxMAX"-%"PRIxMAX"\n",
-				       (uintmax_t) VM_PAGE_TO_PHYS(TAILQ_FIRST(rlist)),
-				       (uintmax_t) VM_PAGE_TO_PHYS(TAILQ_LAST(rlist, pglist)));
-#endif
-				error = 0;
-				*pathp = CONTIG_FREERUN;
-				goto out;
-			}
+	/* A run of free pages, unless free memory is down to the reserves. */
+	if (uvm_availmem(false) >
+	    uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel) {
+		error = uvm_contig_scan(num, low, high, alignment, boundary,
+		    rlist, false, &nomem);
+		if (error == 0) {
+			*pathp = CONTIG_FREERUN;
+			return 0;
 		}
 	}
-	if (!valid) {
-		uvm_pgfl_unlock();
-		return EINVAL;
-	}
-
-out:
-	uvm_pgfl_unlock();
 
 	/*
 	 * If that didn't work, make a run by relocating pages, and failing
@@ -818,25 +620,25 @@ out:
 	 * may wait: such a caller holds no lock that unmapping a page or
 	 * the paging code takes.
 	 */
-
-	if (error) {
-		if (waitok) {
-			if (uvm_contig_relocate && uvm_page_relocate_safe) {
-				error = uvm_pglistalloc_contig_relocate(num,
-				    low, high, alignment, boundary, rlist);
-				if (error == 0)
-					*pathp = CONTIG_RELOCATE;
-			}
-			if (error && uvm_contig_aggressive) {
-				error = uvm_pglistalloc_contig_aggressive(num,
-				    low, high, alignment, boundary, rlist);
-				if (error == 0)
-					*pathp = CONTIG_AGGRESSIVE;
-			}
-		} else {
-			uvm_pglistfree(rlist);
-			uvm_kick_pdaemon();
+	if (!waitok) {
+		uvm_kick_pdaemon();
+		return error;
+	}
+	if (uvm_contig_relocate && uvm_page_relocate_safe) {
+		mutex_enter(&uvm_pglistalloc_contig_lock);
+		error = uvm_contig_scan(num, low, high, alignment, boundary,
+		    rlist, true, &nomem);
+		mutex_exit(&uvm_pglistalloc_contig_lock);
+		if (error == 0) {
+			*pathp = CONTIG_RELOCATE;
+			return 0;
 		}
+	}
+	if (uvm_contig_aggressive) {
+		error = uvm_pglistalloc_contig_aggressive(num, low, high,
+		    alignment, boundary, rlist);
+		if (error == 0)
+			*pathp = CONTIG_AGGRESSIVE;
 	}
 	return error;
 }
@@ -1015,6 +817,7 @@ int
 uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
     paddr_t boundary, struct pglist *rlist, int nsegs, int waitok)
 {
+	uvm_physseg_t psi;
 	int num, res;
 
 	KASSERT(!cpu_intr_p());
@@ -1034,6 +837,19 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 	low = roundup2(low, alignment);
 
 	TAILQ_INIT(rlist);
+
+	/*
+	 * A range that no segment has a page of is an error, and not one
+	 * to wait out, however little memory is free.
+	 */
+	for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
+	     psi = uvm_physseg_get_next(psi)) {
+		if (atop(high) > uvm_physseg_get_avail_start(psi) &&
+		    atop(low) < uvm_physseg_get_avail_end(psi))
+			break;
+	}
+	if (!uvm_physseg_valid_p(psi))
+		return (EINVAL);
 
 	if (nsegs < num || alignment != PAGE_SIZE || boundary != 0) {
 		struct timespec t0, t1;
@@ -1106,7 +922,7 @@ uvm_contig_account(int error, int path, uint64_t ns, bool waitok)
 	if (error != 0) {
 		uvm_contig_ev_failed.ev_count++;
 		/* These had only the free runs: nothing was moved for them. */
-		if (!waitok)
+		if (!waitok && error == ENOMEM)
 			uvm_contig_ev_failednowait.ev_count++;
 	}
 	else if (path == CONTIG_FREERUN)
