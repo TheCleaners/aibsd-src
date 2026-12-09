@@ -431,7 +431,7 @@ systrace_load(void *dummy)
 
 
 static int
-systrace_unload()
+systrace_unload(void)
 {
 	int error;
 

@@ -21,6 +21,8 @@ ARCH=${MACHINE_CPU}
 .PATH: ${OSNETDIR}/dev/dtrace/${ARCH}
 
 COPTS.dtrace.c += ${CC_WNO_CAST_FUNCTION_TYPE}
+# The same casts and one definition without a prototype, as clang names them.
+COPTS.dtrace.c += ${${ACTIVE_CC} == "clang" :? -Wno-cast-function-type-mismatch -Wno-strict-prototypes :}
 
 KMOD=		dtrace
 SRCS=		dtrace.c \

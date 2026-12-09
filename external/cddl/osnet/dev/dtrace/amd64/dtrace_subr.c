@@ -364,7 +364,7 @@ dtrace_gethrtime_init(void *arg)
  * Returns nanoseconds since boot.
  */
 uint64_t
-dtrace_gethrtime()
+dtrace_gethrtime(void)
 {
 	uint64_t tsc;
 	uint32_t lo;
