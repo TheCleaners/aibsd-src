@@ -526,10 +526,19 @@ put_unused_fd(unsigned fd)
  *	twice gives two descriptors for its one file.  Each gets a file
  *	of NetBSD's own that leads to f and holds one reference to it, so
  *	nothing has to be known about another descriptor's file, which
- *	may be on its way out.  What Linux keeps in the file (position,
- *	private data, the release at the last reference) is shared; the
- *	non-blocking flag is each descriptor's own, and is copied into
- *	the file before each read and write (sync_nonblock).
+ *	may be on its way out.  The private data and the release at the
+ *	last reference are shared.
+ *
+ *	Two things that Linux keeps once, in the file, are each
+ *	descriptor's own here: the offset read and write work at, and
+ *	the non-blocking flag, which a descriptor starts with as the
+ *	file has it at that moment and which is copied into the file
+ *	before each read and write (sync_nonblock).  Seeks on two
+ *	descriptors both write the file's position, each under its own
+ *	lock.  None of it shows as long as the files installed twice are
+ *	dma-bufs, which have no read or write and seek only to tell
+ *	their size; a file with read or write that is installed twice
+ *	needs the offset and the flag in one place first.
  */
 void
 fd_install(unsigned fd, struct file *f)
