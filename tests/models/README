@@ -25,6 +25,16 @@ uvm/ContigSpare.tla	The pages a request for a run of contiguous
 			them returns -- none waits for another for
 			ever.
 
+uvm/ClockProLock.tla	The locks taken where the CLOCK-Pro policy
+			moves a page's reference bit out of the pmap
+			(clockpro_movereferencebit), by a fault that
+			hands a page to the policy with its object
+			locked, by the page daemon looking for a
+			victim, and by anyone locking two pages: no
+			deadlock, no lock taken twice, and nobody
+			waits for a lock in an order another thread
+			takes the other way round.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models

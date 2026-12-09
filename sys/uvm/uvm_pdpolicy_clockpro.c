@@ -638,56 +638,51 @@ clockpro_tune(void)
 	}
 }
 
+/*
+ * clockpro_movereferencebit: move the page's reference bit from the
+ * pmap to the page.
+ *
+ * With "locked" the caller holds the page's owner's lock.  Without, it
+ * may hold anything else: the policy's lock always, and, when a fault
+ * hands a page to the policy (uvmpdpol_pagerealize()), the lock of
+ * that page and of the object it faults on, which may be this page's
+ * owner too.  So nothing is waited for here and the policy's lock is
+ * not let go of: the page's lock and its owner's are tried, and a page
+ * missed keeps its bit in the pmap for the next look.  Waiting for
+ * either deadlocks: against the caller itself (the owner's lock),
+ * against another thread here (taking the policy's lock again with a
+ * page's lock held), against uvm_pagelock2() (a second page's lock).
+ * tests/models/uvm/ClockProLock.tla is the model of it.
+ */
 static void
 clockpro_movereferencebit(struct vm_page *pg, bool locked)
 {
-	struct krwlock *lock;
-	bool referenced;
+	struct krwlock *lock = NULL;
+	bool referenced, held = true;
 
 	KASSERT(mutex_owned(&clockpro.lock));
 	KASSERT(!locked || uvm_page_owner_locked_p(pg, false));
 	if (!locked) {
+		if (!mutex_tryenter(&pg->interlock)) {
+			PDPOL_EVCNT_INCR(lockfail);
+			return;
+		}
 		/*
-		 * acquire interlock to stabilize page identity.
-		 * if we have caught the page in a state of flux
-		 * and it should be dequeued, abort.  it will be
-		 * dequeued later.
+		 * a page caught in a state of flux, that should be
+		 * dequeued: it will be, later.
 		 */
-		mutex_enter(&pg->interlock);
-	        if ((pg->uobject == NULL && pg->uanon == NULL) ||
-	            pg->wire_count > 0) {
-	            	mutex_exit(&pg->interlock);
-			PDPOL_EVCNT_INCR(lockfail);
-			return;
-		}
-		mutex_exit(&clockpro.lock);	/* XXX */
-		lock = uvmpd_trylockowner(pg);
-		/* pg->interlock now dropped */
-		mutex_enter(&clockpro.lock);	/* XXX */
-		if (lock == NULL) {
-			/*
-			 * XXXuvmplock
-			 */
-			PDPOL_EVCNT_INCR(lockfail);
-			return;
-		}
-		PDPOL_EVCNT_INCR(locksuccess);
-
-		/* check page didn't change state while in trylock */
-		mutex_enter(&pg->interlock);
 		if ((pg->uobject == NULL && pg->uanon == NULL) ||
 		    pg->wire_count > 0 ||
-		    clockpro_getq(pg) == CLOCKPRO_NOQUEUE) {
-		    mutex_exit(&pg->interlock);
-		    if (!locked)
-		        rw_exit(lock);
-		    return;
+		    (lock = uvmpd_tryownerlock(pg, &held)) == NULL) {
+			mutex_exit(&pg->interlock);
+			PDPOL_EVCNT_INCR(lockfail);
+			return;
 		}
 		mutex_exit(&pg->interlock);
-
+		PDPOL_EVCNT_INCR(locksuccess);
 	}
 	referenced = pmap_clear_reference(pg);
-	if (!locked) {
+	if (!held) {
 		rw_exit(lock);
 	}
 	if (referenced) {

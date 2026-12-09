@@ -89,6 +89,7 @@ bool uvm_reclaimable(void);
 bool uvm_pool_drain_all(void);
 
 struct krwlock *uvmpd_trylockowner(struct vm_page *);
+struct krwlock *uvmpd_tryownerlock(struct vm_page *, bool *);
 #ifdef VMSWAP
 bool uvmpd_dropswap(struct vm_page *);
 #else

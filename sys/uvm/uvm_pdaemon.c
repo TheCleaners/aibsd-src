@@ -719,6 +719,41 @@ uvmpd_page_owner_lock(struct vm_page *pg)
 }
 
 /*
+ * uvmpd_tryownerlock: the page's owner's lock without waiting for it,
+ * for a caller that holds other locks and may hold an owner's lock
+ * already (a fault holds its object's lock when it hands a page to
+ * the policy, and the page at hand may be that object's).
+ *
+ * => called with the page's interlock held; it stays held.
+ * => returns the lock, write locked: *heldp says whether the caller
+ *    had it write locked already and so must not release it.
+ * => returns NULL if the lock is not to be had now, or the page has
+ *    no owner.
+ */
+
+krwlock_t *
+uvmpd_tryownerlock(struct vm_page *pg, bool *heldp)
+{
+	krwlock_t *slock;
+
+	KASSERT(mutex_owned(&pg->interlock));
+
+	/* An orphaned loaned page: left to uvmpd_trylockowner().  */
+	if (pg->uobject == NULL && (pg->flags & PG_ANON) == 0)
+		return NULL;
+	if ((slock = uvmpd_page_owner_lock(pg)) == NULL)
+		return NULL;
+	if (rw_write_held(slock)) {
+		*heldp = true;
+		return slock;
+	}
+	if (!rw_tryenter(slock, RW_WRITER))
+		return NULL;
+	*heldp = false;
+	return slock;
+}
+
+/*
  * uvmpd_trylockowner: trylock the page's owner.
  *
  * => called with page interlock held.
