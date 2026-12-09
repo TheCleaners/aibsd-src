@@ -1259,8 +1259,14 @@ uvmpdpol_pagerealize(struct vm_page *pg)
 {
 	struct clockpro_state * const s = &clockpro;
 
+	/*
+	 * uvm_pageunlock() has let go of the page by now: take it again,
+	 * for whatever is meant for it at this moment.
+	 */
 	mutex_enter(&s->lock);
+	mutex_enter(&pg->interlock);
 	uvmpdpol_pagerealize_locked(pg);
+	mutex_exit(&pg->interlock);
 	mutex_exit(&s->lock);
 }
 
@@ -1387,6 +1393,8 @@ uvmpdpol_selectvictim(struct krwlock **plock)
 	            	mutex_exit(&pg->interlock);
 			clockpro_pagedequeue(pg);
 			pg->pqflags &= ~(PQ_INITIALREF|PQ_SPECULATIVE);
+			/* The loop takes the lock again. */
+			mutex_exit(&s->lock);
 	            	continue;
 		}
 		mutex_exit(&s->lock);
