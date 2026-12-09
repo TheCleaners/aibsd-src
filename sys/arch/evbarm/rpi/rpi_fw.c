@@ -122,8 +122,8 @@ rpifw_match(device_t parent, cfdata_t cf, void *aux)
  * its bridge closed and the core held in reset, by the PM block's own
  * reset line for it (written with the block's password).
  *
- * Register layouts as in Broadcom's register description of the
- * BCM2835 (apb_async_bridge_ctrl.h, cpr_powman.h).
+ * Register layouts as in Broadcom's BSD-licensed register description
+ * of the BCM2835 (apb_async_bridge_ctrl.h, cpr_powman.h).
  */
 #define	ASB_V3D_S_CTRL		0x08	/* the core's side */
 #define	ASB_V3D_M_CTRL		0x0c	/* the bus's side */
