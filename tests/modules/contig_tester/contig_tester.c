@@ -64,6 +64,11 @@
  *	kern.contig_test.squeeze = N	starve, then a request of N pages
  *					that may wait, while a thread takes
  *					the first pages the page daemon frees
+ *	kern.contig_test.served = N	a request of N pages that has to
+ *					wait for memory and must then be
+ *					served; releases everything
+ *	kern.contig_test.served2 = N	the same, two requests at once
+ *	kern.contig_test.served_same = N the same, both for the same run
  *	kern.contig_test.starve = 1	take every free page a process may
  *					have, until release
  *	kern.contig_test.drain = 1	have every pool give back its idle
@@ -71,6 +76,9 @@
  *					memory is short
  *	kern.contig_test.census = N	what is in memory, and what stands
  *					in the way of each run of N pages
+ *	kern.contig_test.profile = 1	what each page would cost to free,
+ *					and for aligned blocks of several
+ *					sizes the costliest page in each
  *	kern.contig_test.release = 1	free the pinned and the kept pages
  *	kern.contig_test.result		"ok <ns>", "<errno> <ns>", or
  *					what fragment pinned
@@ -85,6 +93,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/pool.h>
 #include <sys/types.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
+#include <sys/lwp.h>
 #include <sys/module.h>
 #include <sys/mutex.h>
 #include <sys/rwlock.h>
@@ -96,7 +106,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm_pdpolicy.h>
 #include <uvm/uvm_physseg.h>
 
-static char result[256];
+static char result[1280];
 static kmutex_t run_lock;		/* one operation at a time */
 static struct pglist pinned;
 static size_t npinned;
@@ -417,17 +427,55 @@ starve(void)
 static struct pglist eaten;
 static size_t eater_max;
 static bool eater_stop;
+static struct lwp *eater_watch;	/* stop once it waits for memory */
+static kmutex_t eater_lock;	/* stopping, against taking one more page */
+
+/* On return the thread takes no more pages. */
+static void
+eater_halt(void)
+{
+
+	mutex_enter(&eater_lock);
+	eater_stop = true;
+	mutex_exit(&eater_lock);
+}
 
 static void
 eater(void *arg)
 {
+	struct lwp *const watch = eater_watch;
+	const int start = getticks();
+	const char *wmesg;
 	struct vm_page *pg;
 	size_t n = 0;
 
-	while (!atomic_load_relaxed(&eater_stop) && n < eater_max) {
+	while (n < eater_max) {
+		if (watch != NULL) {
+			/* The request's wait for the page daemon. */
+			wmesg = atomic_load_relaxed(&watch->l_wmesg);
+			if (watch->l_stat == LSSLEEP && wmesg != NULL &&
+			    strcmp(wmesg, "pglcontig") == 0)
+				break;
+			if (getticks() - start > 10 * hz)
+				break;
+		}
+		mutex_enter(&eater_lock);
+		if (eater_stop) {
+			mutex_exit(&eater_lock);
+			break;
+		}
 		pg = uvm_pagealloc(NULL, 0, NULL, 0);
+		mutex_exit(&eater_lock);
 		if (pg == NULL) {
-			kpause("contigeat", false, 1, NULL);
+			/*
+			 * Watching: not a tick's sleep, in which the page
+			 * daemon would free enough for the request not to
+			 * have to wait.
+			 */
+			if (watch != NULL && ncpu > 1)
+				yield();
+			else
+				kpause("contigeat", false, 1, NULL);
 			continue;
 		}
 		TAILQ_INSERT_TAIL(&eaten, pg, pageq.queue);
@@ -445,7 +493,8 @@ squeeze(int n)
 	starve();
 	TAILQ_INIT(&eaten);
 	eater_max = 4 * (size_t)n;
-	atomic_store_relaxed(&eater_stop, false);
+	eater_watch = NULL;
+	eater_stop = false;
 	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
 	    NULL, eater, NULL, &l, "contigeat");
 	if (error) {
@@ -453,9 +502,251 @@ squeeze(int n)
 		return;
 	}
 	alloc(-n, false);
-	atomic_store_relaxed(&eater_stop, true);
+	eater_halt();
 	(void)kthread_join(l);
 	TAILQ_CONCAT(&pinned, &eaten, pageq.queue);
+}
+
+/*
+ * A request that has to wait for memory, and must then be served.
+ *
+ * Every free page a process may have is taken as a page of an
+ * anonymous object.  A run of n of them is given contents and put on
+ * the paging queues, so that those pages can move, and that run is
+ * asked for (or two runs, by two requests at once): all of its pages
+ * have to move, and there is nowhere to
+ * move them to.  A thread takes what the page daemon frees until it
+ * sees the request waiting for the page daemon; from then on what is
+ * freed is there to be had, and nothing stands in the request's way.
+ * The page daemon needs something it can free: the caller's business.
+ */
+struct served_req {
+	paddr_t		base;
+	int		n;
+	int		error;
+	bool		giveback;	/* free the run at once: another wants it */
+	struct pglist	list;
+};
+
+static void
+served_request(struct served_req *r)
+{
+
+	r->error = uvm_pglistalloc(ptoa((psize_t)r->n), ptoa(r->base),
+	    ptoa(r->base + r->n), PAGE_SIZE, 0, &r->list, 1, 1);
+	if (r->error == 0 && r->giveback) {
+		/*
+		 * The run is for the other request to have.  A page of it
+		 * that the thread took would never move, and the other
+		 * request would be right to fail.
+		 */
+		eater_halt();
+		uvm_pglistfree(&r->list);
+	}
+}
+
+static void
+served_other(void *arg)
+{
+
+	served_request(arg);
+	kthread_exit(0);
+}
+
+static void
+served(int n, int nreq, bool same)
+{
+	/* Requests for the same run: one run, which each gives back. */
+	const int nruns = same ? 1 : nreq;
+	struct served_req req[2];
+	struct timespec t0, t1;
+	struct vm_page *pg, *spg = NULL;
+	struct uvm_object *scratch;
+	struct lwp *l, *l2 = NULL;
+	uvm_physseg_t psi;
+	paddr_t start, end, i, pa;
+	vaddr_t sva;
+	voff_t off, *offs;
+	uint64_t *sp;
+	size_t w;
+	size_t moved = 0, bad = 0, taken = 0;
+	int error, k, q, found = 0;
+
+	KASSERT(nreq >= 1 && nreq <= (int)__arraycount(req));
+	release();
+	offs = kmem_alloc(nreq * n * sizeof(*offs), KM_SLEEP);
+
+	/*
+	 * A page to write contents from and read them into: mapped and
+	 * wired now, while there is memory for that.
+	 */
+	scratch = uao_create(PAGE_SIZE, 0);
+	sva = vm_map_min(kernel_map);
+	error = uvm_map(kernel_map, &sva, PAGE_SIZE, scratch, 0, 0,
+	    UVM_MAPFLAG(UVM_PROT_RW, UVM_PROT_RW, UVM_INH_NONE,
+	    UVM_ADV_RANDOM, 0));
+	if (error) {
+		uao_detach(scratch);
+		sva = 0;
+	} else if ((error = uvm_map_pageable(kernel_map, sva,
+	    sva + PAGE_SIZE, false, 0)) == 0) {
+		rw_enter(scratch->vmobjlock, RW_READER);
+		spg = uvm_pagelookup(scratch, 0);
+		rw_exit(scratch->vmobjlock);
+	}
+	if (spg == NULL) {
+		snprintf(result, sizeof(result), "no scratch page: %d",
+		    error);
+		goto out;
+	}
+	sp = (uint64_t *)sva;
+
+	holder = uao_create(ptoa((voff_t)uvmexp.npages), 0);
+	holder_va = 0;
+	holder_fill = true;
+	rw_enter(holder->vmobjlock, RW_WRITER);
+	for (off = 0;; off += PAGE_SIZE) {
+		pg = uvm_pagealloc(holder, off, NULL, 0);
+		if (pg == NULL)
+			break;
+		pg->flags &= ~PG_FAKE;
+		uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+		uvm_page_unbusy(&pg, 1);
+	}
+	holder_used = off;
+
+	/* Runs that were free: all of each is the holder's now. */
+	for (psi = uvm_physseg_get_first();
+	     found < nruns && uvm_physseg_valid_p(psi);
+	     psi = uvm_physseg_get_next(psi)) {
+		start = uvm_physseg_get_start(psi);
+		end = uvm_physseg_get_avail_end(psi);
+		for (i = roundup(uvm_physseg_get_avail_start(psi), n);
+		     found < nruns && i + n <= end; i += n) {
+			for (k = 0; k < n; k++) {
+				pg = uvm_physseg_get_pg(psi, i + k - start);
+				if ((pg->flags & PG_FREE) != 0 ||
+				    pg->uobject != holder)
+					break;
+			}
+			if (k < n)
+				continue;
+			for (k = 0; k < n; k++) {
+				pg = uvm_physseg_get_pg(psi, i + k - start);
+				offs[found * n + k] = pg->offset;
+				for (w = 0; w < PAGE_SIZE / sizeof(*sp); w++)
+					sp[w] = PATTERN(pg->offset) + w;
+				uvm_pagecopy(spg, pg);
+				uvm_pagelock(pg);
+				uvm_pageactivate(pg);
+				uvm_pageunlock(pg);
+			}
+			req[found].base = i;
+			req[found].n = n;
+			req[found].error = 0;
+			req[found].giveback = same;
+			TAILQ_INIT(&req[found].list);
+			found++;
+		}
+	}
+	rw_exit(holder->vmobjlock);
+	if (found < nruns) {
+		snprintf(result, sizeof(result),
+		    "no free run of %d pages (%d of %d)", n, found + 1, nruns);
+		goto out;
+	}
+
+	if (same) {
+		req[1] = req[0];
+		TAILQ_INIT(&req[1].list);
+	}
+
+	/*
+	 * The thread takes what is freed until it sees the request
+	 * waiting, but not all that the caller left for the page daemon
+	 * to free.
+	 */
+	TAILQ_INIT(&eaten);
+	eater_max = 64 * (size_t)n;
+	eater_watch = curlwp;
+	eater_stop = false;
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, eater, NULL, &l, "contigeat");
+	if (error) {
+		snprintf(result, sizeof(result), "kthread_create: %d", error);
+		goto out;
+	}
+	/* What the page daemon has freed in the meantime. */
+	while ((pg = uvm_pagealloc(NULL, 0, NULL, 0)) != NULL)
+		TAILQ_INSERT_TAIL(&pinned, pg, pageq.queue);
+
+	/* The requests, the second one from a thread of its own. */
+	nanouptime(&t0);
+	if (nreq > 1 && kthread_create(PRI_NONE,
+	    KTHREAD_MPSAFE | KTHREAD_MUSTJOIN, NULL, served_other, &req[1],
+	    &l2, "contigreq") != 0) {
+		l2 = NULL;
+		req[1].error = EAGAIN;
+	}
+	served_request(&req[0]);
+	if (l2 != NULL)
+		(void)kthread_join(l2);
+	nanouptime(&t1);
+	eater_halt();
+	(void)kthread_join(l);
+	TAILQ_FOREACH(pg, &eaten, pageq.queue) {
+		pa = VM_PAGE_TO_PHYS(pg);
+		for (q = 0; q < nruns; q++) {
+			if (pa >= ptoa(req[q].base) &&
+			    pa < ptoa(req[q].base + n))
+				taken++;
+		}
+	}
+	TAILQ_CONCAT(&pinned, &eaten, pageq.queue);
+	error = 0;
+	for (q = 0; q < nreq; q++) {
+		if (req[q].error == 0 && !req[q].giveback)
+			uvm_pglistfree(&req[q].list);
+		else if (req[q].error != 0 && error == 0)
+			error = req[q].error;
+	}
+
+	/* Each page of each run: elsewhere now, with what it had. */
+	rw_enter(holder->vmobjlock, RW_READER);
+	rw_enter(scratch->vmobjlock, RW_WRITER);
+	for (q = 0; q < nruns; q++) {
+		for (k = 0; k < n; k++) {
+			pg = uvm_pagelookup(holder, offs[q * n + k]);
+			if (pg == NULL) {
+				bad++;
+				continue;
+			}
+			pa = VM_PAGE_TO_PHYS(pg);
+			if (pa < ptoa(req[q].base) ||
+			    pa >= ptoa(req[q].base + n))
+				moved++;
+			uvm_pagecopy(pg, spg);
+			for (w = 0; w < PAGE_SIZE / sizeof(*sp); w++) {
+				if (sp[w] != PATTERN(offs[q * n + k]) + w) {
+					bad++;
+					break;
+				}
+			}
+		}
+	}
+	rw_exit(scratch->vmobjlock);
+	rw_exit(holder->vmobjlock);
+
+	timespecsub(&t1, &t0, &t1);
+	snprintf(result, sizeof(result),
+	    "%s%.0d %" PRIu64 " moved %zu bad %zu taken %zu",
+	    error == 0 ? "ok" : "", error,
+	    (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec, moved, bad, taken);
+out:
+	release();
+	if (sva != 0)	/* drops the mapping's reference */
+		uvm_unmap(kernel_map, sva, sva + PAGE_SIZE);
+	kmem_free(offs, nreq * n * sizeof(*offs));
 }
 
 /*
@@ -622,6 +913,102 @@ census(int n)
 		    " %s %zu/%zu", name[k], pages[k], blocked[k]);
 }
 
+/*
+ * What each page would cost to free -- nothing, dropping a clean file
+ * page, moving it, or it cannot be freed -- and for aligned blocks of
+ * several sizes the costliest page in each: how many blocks are free,
+ * come free by dropping alone, by moving as well, or not at all.  The
+ * classes and the per-size view are those of Halbuer et al., "The New
+ * Costs of Physical Memory Fragmentation", DIMES 2024.  Read without
+ * locks: a picture of a system at rest.
+ */
+static void
+profile(void)
+{
+	enum { C_FREE, C_DROP, C_MOVE, C_FIXED, C_N };
+	enum { FREE, FILECLEAN, FILE, ANON, AOBJ, BUSY, UNOWNED, WIRED,
+	    LOANED, UNQUEUED, NKIND };
+	static const char *const name[NKIND] = { "free", "fileclean",
+	    "file", "anon", "aobj", "busy", "unowned", "wired", "loaned",
+	    "unqueued" };
+	static const uint8_t cost[NKIND] = { C_FREE, C_DROP, C_MOVE, C_MOVE,
+	    C_MOVE, C_MOVE, C_FIXED, C_FIXED, C_FIXED, C_FIXED };
+	static const u_int shift[] = { 4, 6, 8, 9, 10, 12, 14, 16, 18 };
+	enum { NSIZE = __arraycount(shift) };
+	size_t pages[NKIND], blocks[NSIZE][C_N], cnt[NSIZE];
+	uint8_t worst[NSIZE];
+	uvm_physseg_t psi;
+	struct vm_page *pg;
+	paddr_t i, end, mask;
+	uint32_t flags;
+	size_t len;
+	u_int j;
+	int k;
+
+	memset(pages, 0, sizeof(pages));
+	memset(blocks, 0, sizeof(blocks));
+	for (psi = uvm_physseg_get_first(); uvm_physseg_valid_p(psi);
+	     psi = uvm_physseg_get_next(psi)) {
+		/* A block is counted when all of it lies in the segment. */
+		memset(cnt, 0, sizeof(cnt));
+		memset(worst, 0, sizeof(worst));
+		end = uvm_physseg_get_avail_end(psi);
+		for (i = uvm_physseg_get_avail_start(psi); i < end; i++) {
+			pg = uvm_physseg_get_pg(psi,
+			    i - uvm_physseg_get_start(psi));
+			flags = pg->flags;
+			if ((flags & PG_FREE) != 0)
+				k = FREE;
+			else if ((flags & PG_STAT) == 0)
+				k = UNOWNED;
+			else if (pg->wire_count != 0)
+				k = WIRED;
+			else if (pg->loan_count != 0)
+				k = LOANED;
+			else if ((flags & (PG_BUSY | PG_RELEASED |
+			    PG_PAGEOUT)) != 0)
+				k = BUSY;
+			else if (!uvmpdpol_pageisqueued_p(pg))
+				k = UNQUEUED;
+			else if ((flags & PG_ANON) != 0)
+				k = ANON;
+			else if ((flags & PG_AOBJ) != 0)
+				k = AOBJ;
+			else if ((flags & (PG_CLEAN | PG_DIRTY)) == PG_CLEAN)
+				k = FILECLEAN;
+			else
+				k = FILE;
+			pages[k]++;
+			for (j = 0; j < NSIZE; j++) {
+				mask = ((paddr_t)1 << shift[j]) - 1;
+				if ((i & mask) == 0) {
+					cnt[j] = 0;
+					worst[j] = C_FREE;
+				}
+				cnt[j]++;
+				if (cost[k] > worst[j])
+					worst[j] = cost[k];
+				if ((i & mask) == mask && cnt[j] == mask + 1)
+					blocks[j][worst[j]]++;
+			}
+		}
+	}
+	len = snprintf(result, sizeof(result), "pages:");
+	for (k = 0; k < NKIND && len < sizeof(result); k++)
+		len += snprintf(result + len, sizeof(result) - len,
+		    " %s %zu", name[k], pages[k]);
+	if (len < sizeof(result))
+		len += snprintf(result + len, sizeof(result) - len,
+		    " (pools %d)\n", pool_totalpages());
+	for (j = 0; j < NSIZE && len < sizeof(result); j++)
+		len += snprintf(result + len, sizeof(result) - len,
+		    "%u: blocks %zu free %zu drop %zu move %zu fixed %zu\n",
+		    1U << shift[j], blocks[j][C_FREE] + blocks[j][C_DROP] +
+		    blocks[j][C_MOVE] + blocks[j][C_FIXED],
+		    blocks[j][C_FREE], blocks[j][C_DROP], blocks[j][C_MOVE],
+		    blocks[j][C_FIXED]);
+}
+
 static int
 sysctl_op(SYSCTLFN_ARGS)
 {
@@ -673,11 +1060,32 @@ sysctl_op(SYSCTLFN_ARGS)
 		else
 			squeeze(n);
 		break;
+	case 15:	/* served */
+		if (n < 1 || n > 65536)
+			error = EINVAL;
+		else
+			served(n, 1, false);
+		break;
+	case 16:	/* served2 */
+		if (n < 1 || n > 65536)
+			error = EINVAL;
+		else
+			served(n, 2, false);
+		break;
+	case 17:	/* served_same */
+		if (n < 1 || n > 65536)
+			error = EINVAL;
+		else
+			served(n, 2, true);
+		break;
 	case 11:	/* starve */
 		starve();
 		break;
 	case 10:	/* drain */
 		drain();
+		break;
+	case 14:	/* profile */
+		profile();
 		break;
 	case 8:		/* census */
 		if (n < 1)
@@ -734,12 +1142,19 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		    "lies across the search's starting point", 9 },
 		{ "drain", "Have every pool give back its idle pages", 10 },
 		{ "starve", "Take every free page a process may have", 11 },
+		{ "served", "A request of this many pages that has to "
+		    "wait for memory and must then be served", 15 },
+		{ "served2", "The same, with two requests at once", 16 },
+		{ "served_same", "The same, with two requests at once for "
+		    "the same run, which each gives back", 17 },
 		{ "squeeze", "Starve, then a request of this many pages "
 		    "that may wait, with a thread taking what is freed", 13 },
 		{ "fill_movable", "Hold this percentage of the free pages "
 		    "as movable pages, with no gaps", 12 },
 		{ "census", "What stands in the way of each run of this "
 		    "many pages", 8 },
+		{ "profile", "What each page costs to free, and the "
+		    "costliest page of each block of several sizes", 14 },
 	};
 	const struct sysctlnode *rnode;
 	int error;
@@ -748,6 +1163,7 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 	switch (cmd) {
 	case MODULE_CMD_INIT:
 		mutex_init(&run_lock, MUTEX_DEFAULT, IPL_NONE);
+		mutex_init(&eater_lock, MUTEX_DEFAULT, IPL_NONE);
 		TAILQ_INIT(&pinned);
 		TAILQ_INIT(&kept);
 		strlcpy(result, "not run", sizeof(result));
@@ -769,6 +1185,7 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 			    CTL_EOL);
 		if (error) {
 			sysctl_teardown(&clog);
+			mutex_destroy(&eater_lock);
 			mutex_destroy(&run_lock);
 		}
 		return error;
@@ -778,6 +1195,7 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		mutex_enter(&run_lock);
 		release();
 		mutex_exit(&run_lock);
+		mutex_destroy(&eater_lock);
 		mutex_destroy(&run_lock);
 		return 0;
 	default:

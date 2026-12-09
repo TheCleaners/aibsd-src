@@ -41,6 +41,7 @@ __RCSID("$NetBSD$");
 #include <sys/module.h>
 #include <sys/param.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/wait.h>
 
@@ -391,6 +392,203 @@ ATF_TC_CLEANUP(relocate, tc)
 	release();
 }
 
+/*
+ * Something for the page daemon to free: a file's clean pages, several
+ * times what it frees at a go, so that there is memory to come by
+ * while the test holds the rest.
+ */
+static const char reclaim_path[] = "/var/tmp/t_contig.file";
+
+static int
+reclaimable_file(void)
+{
+	const size_t pgsz = sysconf(_SC_PAGESIZE);
+	const size_t step = pgsz / sizeof(uint64_t);
+	struct uvmexp_sysctl u;
+	size_t len = sizeof(u), npages, n;
+	volatile uint64_t *mem;
+	int fd;
+
+	ATF_REQUIRE_EQ(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0), 0);
+	npages = MAX(16384, 4 * (size_t)u.freetarg);
+	ATF_REQUIRE_MSG((fd = open(reclaim_path, O_RDWR | O_CREAT | O_TRUNC,
+	    0600)) != -1, "%s: %s", reclaim_path, strerror(errno));
+	ATF_REQUIRE_EQ(ftruncate(fd, npages * pgsz), 0);
+	mem = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
+	ATF_REQUIRE(mem != MAP_FAILED);
+	for (n = 0; n < npages; n++)
+		mem[n * step] = pattern(n, 2);
+	ATF_REQUIRE_EQ(msync(__UNVOLATILE(mem), npages * pgsz, MS_SYNC), 0);
+	ATF_REQUIRE_EQ(munmap(__UNVOLATILE(mem), npages * pgsz), 0);
+	return fd;
+}
+
+/* Bring the file's pages back into memory. */
+static void
+reclaimable_touch(int fd)
+{
+	const size_t pgsz = sysconf(_SC_PAGESIZE);
+	volatile char *mem;
+	struct stat st;
+	size_t n;
+
+	ATF_REQUIRE_EQ(fstat(fd, &st), 0);
+	mem = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+	ATF_REQUIRE(mem != MAP_FAILED);
+	for (n = 0; n < (size_t)st.st_size; n += pgsz)
+		(void)mem[n];
+	ATF_REQUIRE_EQ(munmap(__UNVOLATILE(mem), st.st_size), 0);
+}
+
+/*
+ * The tester takes all free memory as pages that can move, asks for a
+ * run of them (or for two, by two requests at once), and keeps memory
+ * short until a request waits: nothing is in the way but the want of
+ * memory, which the page daemon ends by freeing the file's pages.
+ *
+ * The requests have to be served every time.  They also have to have
+ * found memory short, and that is not in the tester's hands alone:
+ * the page daemon may free what a request needs in the moment before
+ * it looks.  Go round until it has happened.
+ */
+static void
+served(const char *opname, size_t pages)
+{
+	static const char *const why[] = {
+		"relocation refused: no memory",
+		"waits for memory to relocate to",
+		"relocation refused: owner locked",
+		"relocation refused: page busy",
+		"relocation refused: page wired or loaned",
+		"relocation refused: page not movable",
+		"searches repeated: pages in use",
+		"searches repeated: pools drained",
+		"searches repeated: another request's pages",
+	};
+	uint64_t before[__arraycount(why)], n[__arraycount(why)];
+	unsigned long long ns;
+	size_t len, moved, bad, taken, i;
+	char result[128];
+	uint64_t short_of = 0;
+	bool on;
+	int fd, round, err, voids = 0;
+
+	load();
+	len = sizeof(on);
+	if (sysctlbyname("vm.contig.relocate", &on, &len, NULL, 0) != 0 || !on)
+		atf_tc_skip("pages are not relocated here");
+	fd = reclaimable_file();
+
+	for (round = 0; round < 7 && short_of == 0; round++) {
+		if (round > 0)
+			reclaimable_touch(fd);
+		for (i = 0; i < __arraycount(why); i++)
+			before[i] = contig_count(why[i]);
+		op(opname, 64, result, sizeof(result));
+		for (i = 0; i < __arraycount(why); i++)
+			n[i] = contig_count(why[i]) - before[i];
+		printf("%s 64: %s; short of memory: %" PRIu64 ", waits: %"
+		    PRIu64 "; refused for a locked owner %" PRIu64
+		    ", busy %" PRIu64 ", pinned %" PRIu64 ", not movable %"
+		    PRIu64 "; searches repeated %" PRIu64 ", pools drained %"
+		    PRIu64 ", for another request %" PRIu64 "\n", opname,
+		    result, n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7],
+		    n[8]);
+		if (strncmp(result, "no free run", 11) == 0)
+			atf_tc_skip("%s", result);
+		/*
+		 * A request frees the pages it has emptied when it gives
+		 * a run up without having been short of memory, or gives
+		 * way to another request.  The tester's thread takes
+		 * what is free, and what it takes never moves: with a
+		 * page of the run gone that way, a request is right to
+		 * fail, and the round says nothing.  Not every round may
+		 * go so.
+		 */
+		if (sscanf(result, "%d %*u moved %*u bad %*u taken %zu",
+		    &err, &taken) == 2 && err != 0 && taken > 0) {
+			printf("round %d void: %zu pages of a run were taken "
+			    "meanwhile\n", round, taken);
+			ATF_REQUIRE_MSG(++voids <= 2, "%s", result);
+			continue;
+		}
+		ATF_REQUIRE_MSG(sscanf(result, "ok %llu moved %zu bad %zu",
+		    &ns, &moved, &bad) == 3, "%s", result);
+		ATF_CHECK_EQ_MSG(moved, pages, "%s", result);
+		ATF_CHECK_EQ_MSG(bad, 0, "%s", result);
+		short_of += n[0];
+	}
+	ATF_CHECK_MSG(short_of >= 1, "memory was not short in %d rounds",
+	    round);
+	(void)close(fd);
+	(void)unlink(reclaim_path);
+}
+
+ATF_TC_WITH_CLEANUP(relocate_served);
+ATF_TC_HEAD(relocate_served, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "With no free page to move a run's "
+	    "pages to, a request that may wait is served once the page "
+	    "daemon has freed some; no page loses its contents");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate_served, tc)
+{
+
+	served("served", 64);
+}
+ATF_TC_CLEANUP(relocate_served, tc)
+{
+
+	release();
+	(void)unlink(reclaim_path);
+}
+
+ATF_TC_WITH_CLEANUP(relocate_served_two);
+ATF_TC_HEAD(relocate_served_two, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Two requests at once that both "
+	    "have to wait for memory to move their runs' pages to are "
+	    "both served");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate_served_two, tc)
+{
+
+	served("served2", 128);
+}
+ATF_TC_CLEANUP(relocate_served_two, tc)
+{
+
+	release();
+	(void)unlink(reclaim_path);
+}
+
+ATF_TC_WITH_CLEANUP(relocate_served_same);
+ATF_TC_HEAD(relocate_served_same, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Two requests at once for the same "
+	    "run, which have to wait for memory to move its pages to and "
+	    "each give it back at once, are both served: neither loses "
+	    "to what the other has gathered of the run");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "900");
+}
+ATF_TC_BODY(relocate_served_same, tc)
+{
+
+	served("served_same", 64);
+}
+ATF_TC_CLEANUP(relocate_served_same, tc)
+{
+
+	release();
+	(void)unlink(reclaim_path);
+}
+
 ATF_TC_WITH_CLEANUP(relocate_wait);
 ATF_TC_HEAD(relocate_wait, tc)
 {
@@ -402,13 +600,8 @@ ATF_TC_HEAD(relocate_wait, tc)
 }
 ATF_TC_BODY(relocate_wait, tc)
 {
-	static const char path[] = "/var/tmp/t_contig.file";
-	const size_t pgsz = sysconf(_SC_PAGESIZE);
-	const size_t step = pgsz / sizeof(uint64_t);
 	const uint64_t waits = contig_count("waits for memory to relocate to");
-	struct uvmexp_sysctl u;
-	size_t len = sizeof(u), npages, n;
-	volatile uint64_t *mem;
+	size_t len;
 	char result[128];
 	bool on;
 	int fd;
@@ -418,24 +611,7 @@ ATF_TC_BODY(relocate_wait, tc)
 	if (sysctlbyname("vm.contig.relocate", &on, &len, NULL, 0) != 0 || !on)
 		atf_tc_skip("pages are not relocated here");
 
-	/*
-	 * Something for the page daemon to free: a file's clean pages,
-	 * several times what it frees at a go, so that the system has
-	 * memory to come by while we hold the rest.
-	 */
-	len = sizeof(u);
-	ATF_REQUIRE_EQ(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0), 0);
-	npages = MAX(16384, 4 * (size_t)u.freetarg);
-	ATF_REQUIRE_MSG((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600))
-	    != -1, "%s: %s", path, strerror(errno));
-	ATF_REQUIRE_EQ(ftruncate(fd, npages * pgsz), 0);
-	mem = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
-	    fd, 0);
-	ATF_REQUIRE(mem != MAP_FAILED);
-	for (n = 0; n < npages; n++)
-		mem[n * step] = pattern(n, 2);
-	ATF_REQUIRE_EQ(msync(__UNVOLATILE(mem), npages * pgsz, MS_SYNC), 0);
-	ATF_REQUIRE_EQ(munmap(__UNVOLATILE(mem), npages * pgsz), 0);
+	fd = reclaimable_file();
 
 	/*
 	 * Movable pages, then every free page taken, and the first ones
@@ -464,13 +640,13 @@ ATF_TC_BODY(relocate_wait, tc)
 	ATF_CHECK_MSG(strstr(result, " bad 0") != NULL, "after: %s", result);
 	release();
 	(void)close(fd);
-	(void)unlink(path);
+	(void)unlink(reclaim_path);
 }
 ATF_TC_CLEANUP(relocate_wait, tc)
 {
 
 	release();
-	(void)unlink("/var/tmp/t_contig.file");
+	(void)unlink(reclaim_path);
 }
 
 ATF_TC_WITH_CLEANUP(unmovable);
@@ -667,6 +843,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fragmented);
 	ATF_TP_ADD_TC(tp, straddle);
 	ATF_TP_ADD_TC(tp, relocate);
+	ATF_TP_ADD_TC(tp, relocate_served);
+	ATF_TP_ADD_TC(tp, relocate_served_two);
+	ATF_TP_ADD_TC(tp, relocate_served_same);
 	ATF_TP_ADD_TC(tp, relocate_wait);
 	ATF_TP_ADD_TC(tp, unmovable);
 	ATF_TP_ADD_TC(tp, relocate_anon);
