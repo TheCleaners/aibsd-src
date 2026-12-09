@@ -44,6 +44,14 @@ dma/FreshPage.tla	The pages of a new buffer that a program fills
 			before the program's first store, so nothing
 			is written back over what the program wrote.
 
+kern/SysctlNode.tla	What a subsystem keeps of a sysctl node it
+			created (sysctl_createv_num, sysctl_realloc;
+			clk's hw.clk nodes): threads that each add a
+			child to one parent, whose array of children
+			moves as it grows, and name their child again
+			later never read a freed array, and each
+			holds its own child's number.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models

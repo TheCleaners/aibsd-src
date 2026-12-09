@@ -50,7 +50,6 @@ static int clk_sysctl_num;	/* hw.clk; 0: not created */
 static int
 create_clk_node(void)
 {
-	const struct sysctlnode *node;
 	int error;
 
 	if (clk_sysctl_num != 0)
@@ -62,20 +61,14 @@ create_clk_node(void)
 	if (error)
 		return error;
 
-	error = sysctl_createv(&clk_log, 0, NULL, &node,
+	return sysctl_createv_num(&clk_log, 0, NULL, &clk_sysctl_num,
 	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "clk", NULL,
 	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL);
-	if (error)
-		return error;
-	clk_sysctl_num = node->sysctl_num;
-
-	return 0;
 }
 
 static int
 create_domain_node(struct clk_domain *domain)
 {
-	const struct sysctlnode *node;
 	int error;
 
 	if (domain->sysctl_num != 0)
@@ -85,14 +78,9 @@ create_domain_node(struct clk_domain *domain)
 	if (error)
 		return error;
 
-	error = sysctl_createv(&clk_log, 0, NULL, &node,
+	return sysctl_createv_num(&clk_log, 0, NULL, &domain->sysctl_num,
 	    0, CTLTYPE_NODE, domain->name, NULL,
 	    NULL, 0, NULL, 0, CTL_HW, clk_sysctl_num, CTL_CREATE, CTL_EOL);
-	if (error)
-		return error;
-	domain->sysctl_num = node->sysctl_num;
-
-	return 0;
 }
 
 static int
@@ -160,7 +148,6 @@ clk_normalize_name(char *name)
 int
 clk_attach(struct clk *clk)
 {
-	const struct sysctlnode *node;
 	struct clk_domain *domain = clk->domain;
 	char *name;
 	size_t namelen;
@@ -188,13 +175,12 @@ clk_attach(struct clk *clk)
 	if (error != 0)
 		goto sysctl_failed;
 
-	error = sysctl_createv(&clk_log, 0, NULL, &node,
+	error = sysctl_createv_num(&clk_log, 0, NULL, &num,
 	    CTLFLAG_PRIVATE, CTLTYPE_NODE, name, NULL,
 	    NULL, 0, NULL, 0,
 	    CTL_HW, clk_sysctl_num, domain->sysctl_num, CTL_CREATE, CTL_EOL);
 	if (error)
 		goto sysctl_failed;
-	num = node->sysctl_num;
 
 	error = sysctl_createv(&clk_log, 0, NULL, NULL,
 	    CTLFLAG_PRIVATE, CTLTYPE_QUAD, "rate", NULL,
