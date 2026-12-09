@@ -204,12 +204,13 @@ tegramc*	at fdt?	pass 4		# NVIDIA Tegra MC
 
 # Firmware devices
 applesmc*	at fdt? pass 3		# Apple RTKIT based SMC
-bcmmbox*	at fdt?			# Broadcom VideoCore IV mailbox
+bcmmbox*	at fdt? pass 2		# Broadcom VideoCore IV mailbox (firmware lines and clocks need it early)
 bcmmbox*	at acpi?
 vcmbox* 	at bcmmbox?
 rpifw*		at fdt? pass 1		# Raspberry Pi firmware
 rpifwclk*	at fdt? pass 1		# Raspberry Pi firmware clocks
 rpifwpd*	at fdt? pass 1		# Raspberry Pi firmware power domains
+rpifwgpio*	at fdt? pass 1		# Raspberry Pi firmware GPIO lines
 rpidvp*		at fdt? pass 1		# BCM2711 HDMI clocks and resets
 rpiddc*		at fdt?			# BCM2711 HDMI DDC (EDID via firmware)
 iic*		at rpiddc?

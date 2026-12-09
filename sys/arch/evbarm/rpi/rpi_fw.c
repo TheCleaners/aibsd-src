@@ -55,8 +55,12 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/cpu.h>
+#include <sys/kernel.h>
 #include <sys/device.h>
+#include <sys/gpio.h>
 #include <sys/kmem.h>
+#include <sys/mutex.h>
 #include <sys/systm.h>
 
 #include <dev/clk/clk_backend.h>
@@ -73,6 +77,8 @@ static int	rpifwclk_match(device_t, cfdata_t, void *);
 static void	rpifwclk_attach(device_t, device_t, void *);
 static int	rpifwpd_match(device_t, cfdata_t, void *);
 static void	rpifwpd_attach(device_t, device_t, void *);
+static int	rpifwgpio_match(device_t, cfdata_t, void *);
+static void	rpifwgpio_attach(device_t, device_t, void *);
 
 /* The firmware node: a bus for the controllers under it.  */
 
@@ -770,4 +776,199 @@ rpiddc_attach(device_t parent, device_t self, void *aux)
 	sc->sc_i2c.ic_cookie = sc;
 	sc->sc_i2c.ic_exec = rpiddc_exec;
 	iicbus_attach(self, &sc->sc_i2c);
+}
+
+/*
+ * GPIO lines behind the firmware: an expander the VideoCore drives.
+ * On the Pi 400 they switch Bluetooth and the WiFi chip on, the power
+ * LED off, the SD card's supply and signalling voltage, and the
+ * board's power (the gpio-poweroff line).  The firmware numbers them
+ * from 128; the request's first word comes back 0 on success.
+ */
+
+#define	RPIFWGPIO_BASE		128
+#define	RPIFWGPIO_NPINS		8
+
+struct rpifwgpio_softc {
+	device_t		sc_dev;
+	kmutex_t		sc_lock;	/* serialises read-modify-write */
+};
+
+struct rpifwgpio_pin {
+	u_int			pin_no;
+	bool			pin_actlo;
+};
+
+static const struct device_compatible_entry rpifwgpio_compat[] = {
+	{ .compat = "raspberrypi,firmware-gpio" },
+	DEVICE_COMPAT_EOL
+};
+
+CFATTACH_DECL_NEW(rpifwgpio, sizeof(struct rpifwgpio_softc),
+    rpifwgpio_match, rpifwgpio_attach, NULL, NULL);
+
+/* line config: direction (1 out), polarity, termination, pull-up */
+struct rpifwgpio_config {
+	uint32_t	gpio;		/* in: line; out: status */
+	uint32_t	direction;
+	uint32_t	polarity;
+	uint32_t	term_en;
+	uint32_t	term_pull_up;
+	uint32_t	state;		/* set only */
+};
+
+static int
+rpifwgpio_get_state(u_int pin, int *val)
+{
+	uint32_t buf[2] = { htole32(RPIFWGPIO_BASE + pin), 0 };
+	int error;
+
+	if ((error = rpi_property(VCPROPTAG_GET_GPIO_STATE, buf,
+	    sizeof(buf))) != 0)
+		return error;
+	if (le32toh(buf[0]) != 0)
+		return EIO;
+	*val = le32toh(buf[1]) != 0;
+	return 0;
+}
+
+static int
+rpifwgpio_set_state(u_int pin, int val)
+{
+	uint32_t buf[2] = { htole32(RPIFWGPIO_BASE + pin), htole32(val) };
+	int error;
+
+	if ((error = rpi_property(VCPROPTAG_SET_GPIO_STATE, buf,
+	    sizeof(buf))) != 0)
+		return error;
+	return le32toh(buf[0]) != 0 ? EIO : 0;
+}
+
+/* Make the line an output, keeping its level, or an input.  */
+static int
+rpifwgpio_set_direction(u_int pin, bool out)
+{
+	struct rpifwgpio_config c = { .gpio = htole32(RPIFWGPIO_BASE + pin) };
+	int error, val = 0;
+
+	if ((error = rpi_property(VCPROPTAG_GET_GPIO_CONFIG, &c,
+	    offsetof(struct rpifwgpio_config, state))) != 0)
+		return error;
+	if (le32toh(c.gpio) != 0)
+		return EIO;
+	if (out && (error = rpifwgpio_get_state(pin, &val)) != 0)
+		return error;
+	c.gpio = htole32(RPIFWGPIO_BASE + pin);
+	c.direction = htole32(out ? 1 : 0);
+	c.state = htole32(val);
+	if ((error = rpi_property(VCPROPTAG_SET_GPIO_CONFIG, &c,
+	    sizeof(c))) != 0)
+		return error;
+	return le32toh(c.gpio) != 0 ? EIO : 0;
+}
+
+static void *
+rpifwgpio_acquire(device_t dev, const void *data, size_t len, int flags)
+{
+	struct rpifwgpio_softc * const sc = device_private(dev);
+	const u_int *cells = data;
+	struct rpifwgpio_pin *pin;
+	u_int no;
+
+	/* <&controller line flags> */
+	if (len != 12)
+		return NULL;
+	no = be32toh(cells[1]);
+	if (no >= RPIFWGPIO_NPINS)
+		return NULL;
+	if ((flags & (GPIO_PIN_INPUT | GPIO_PIN_OUTPUT)) != 0) {
+		mutex_enter(&sc->sc_lock);
+		const int error = rpifwgpio_set_direction(no,
+		    (flags & GPIO_PIN_OUTPUT) != 0);
+		mutex_exit(&sc->sc_lock);
+		if (error != 0) {
+			aprint_error_dev(dev, "line %u: direction: %d\n",
+			    no, error);
+			return NULL;
+		}
+	}
+	pin = kmem_zalloc(sizeof(*pin), KM_SLEEP);
+	pin->pin_no = no;
+	pin->pin_actlo = (be32toh(cells[2]) & 1) != 0;
+	return pin;
+}
+
+static void
+rpifwgpio_release(device_t dev, void *priv)
+{
+	kmem_free(priv, sizeof(struct rpifwgpio_pin));
+}
+
+static int
+rpifwgpio_read(device_t dev, void *priv, bool raw)
+{
+	struct rpifwgpio_pin * const pin = priv;
+	int val;
+
+	if (rpifwgpio_get_state(pin->pin_no, &val) != 0)
+		return 0;
+	if (!raw && pin->pin_actlo)
+		val = !val;
+	return val;
+}
+
+static void
+rpifwgpio_write(device_t dev, void *priv, int val, bool raw)
+{
+	struct rpifwgpio_softc * const sc = device_private(dev);
+	struct rpifwgpio_pin * const pin = priv;
+	int error;
+
+	/*
+	 * Power off writes with the IPL raised, where no lock may be
+	 * waited for; nothing else uses the lines then.
+	 */
+	const bool locked = cold || curcpu()->ci_cpl < IPL_VM;
+
+	if (!raw && pin->pin_actlo)
+		val = !val;
+	if (locked)
+		mutex_enter(&sc->sc_lock);
+	error = rpifwgpio_set_state(pin->pin_no, val != 0);
+	if (locked)
+		mutex_exit(&sc->sc_lock);
+	if (error != 0)
+		device_printf(dev, "line %u: set %d: %d\n", pin->pin_no,
+		    val != 0, error);
+}
+
+static const struct fdtbus_gpio_controller_func rpifwgpio_funcs = {
+	.acquire = rpifwgpio_acquire,
+	.release = rpifwgpio_release,
+	.read = rpifwgpio_read,
+	.write = rpifwgpio_write,
+};
+
+static int
+rpifwgpio_match(device_t parent, cfdata_t cf, void *aux)
+{
+	struct fdt_attach_args * const faa = aux;
+
+	return of_compatible_match(faa->faa_phandle, rpifwgpio_compat);
+}
+
+static void
+rpifwgpio_attach(device_t parent, device_t self, void *aux)
+{
+	struct rpifwgpio_softc * const sc = device_private(self);
+	struct fdt_attach_args * const faa = aux;
+
+	sc->sc_dev = self;
+	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NONE);
+
+	/* The mailbox may come later; lines are asked for from pass 4.  */
+	aprint_naive("\n");
+	aprint_normal(": firmware GPIO, %u lines\n", RPIFWGPIO_NPINS);
+	fdtbus_register_gpio_controller(self, faa->faa_phandle,
+	    &rpifwgpio_funcs);
 }
