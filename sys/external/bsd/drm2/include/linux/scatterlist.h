@@ -485,9 +485,15 @@ _sg_iter_next(struct sg_page_iter *iter, bool is_dma)
 	while (iter->sg_pgoffset >= pgcount) {
 		iter->sg_pgoffset -= pgcount;
 		sg = sg_next(sg);
-		--iter->maxents;
-		if (sg == NULL || iter->maxents == 0)
+		/*
+		 * The entries to visit are used up: stop, also when the
+		 * list goes on.  A mapped list has fewer DMA entries than
+		 * entries where the mapping merged neighbours.
+		 */
+		if (sg == NULL || --iter->maxents == 0) {
+			sg = NULL;
 			break;
+		}
 		sglength = is_dma ? sg_dma_len(sg) : sg->length;
 		pgcount = (sg->offset + sglength + PAGE_SIZE - 1) >> PAGE_SHIFT;
 	}
