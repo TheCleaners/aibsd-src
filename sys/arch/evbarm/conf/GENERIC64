@@ -592,6 +592,27 @@ xhci*		at acpi?		# XHCI
 usb*		at usbus?
 
 include "dev/usb/usbdevices.config"
+
+# Bluetooth controllers on a UART (Raspberry Pi 3/4/400 and others; see
+# btattach(8)) and SDIO; USB ones come with the USB devices above.
+pseudo-device	btuart			# Bluetooth HCI UART (H4)
+pseudo-device	bcsp			# BlueCore Serial Protocol
+pseudo-device	bthfive			# Bluetooth HCI UART (H5)
+sbt*		at sdmmc?		# Bluetooth SDIO
+bthub*		at btuart?
+bthub*		at bcsp?
+bthub*		at bthfive?
+bthub*		at sbt?
+
+# Bluetooth HID (keyboards, mice), audio
+bthidev*	at bthub?
+btms*		at bthidev? reportid ?
+wsmouse*	at btms? mux 0
+btkbd*		at bthidev? reportid ?
+wskbd*		at btkbd? console ? mux 1
+btmagic*	at bthub?
+wsmouse*	at btmagic? mux 0
+btsco*		at bthub?
 midi*		at midibus?
 pseudo-device	sequencer			# MIDI sequencer
 

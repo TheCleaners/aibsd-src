@@ -1,0 +1,46 @@
+#!/bin/sh
+#
+# $NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors.
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Configure Bluetooth controllers that appear after /etc/rc.d/bluetooth
+# started: a serial controller btattach(8) restarted, or one plugged in.
+#
+
+event="$1"
+shift
+
+started=/var/run/bluetooth.started
+
+case $event in
+device-attach)
+	devs=
+	for dev; do
+		case $dev in
+		ubt[0-9]*|sbt[0-9]*|btuart[0-9]*|bthfive[0-9]*|bcsp[0-9]*)
+			devs="$devs $dev"
+			;;
+		esac
+	done
+	# Only once /etc/rc.d/bluetooth started (also by onestart) in
+	# this boot: the file holds the boot time it started in.
+	[ -n "$devs" ] && [ -e $started ] || exit 0
+	[ "$(/bin/cat $started)" = "$(/sbin/sysctl -n kern.boottime)" ] || exit 0
+
+	# A serial link may still be coming up; wait for it to take "up".
+	(
+		for dev in $devs; do
+			i=0
+			until /usr/sbin/btconfig $dev up 2>/dev/null; do
+				i=$((i + 1))
+				[ $i -lt 30 ] || break
+				sleep 1
+			done
+		done
+		/etc/rc.d/bluetooth oneconfigure $devs 2>&1 |
+		    logger -t devpubd-bluetooth
+	) </dev/null >/dev/null 2>&1 &
+	;;
+esac

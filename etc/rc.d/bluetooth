@@ -13,6 +13,8 @@ name="bluetooth"
 rcvar=$name
 start_cmd="bluetooth_start"
 stop_cmd="bluetooth_stop"
+configure_cmd="bluetooth_configure"
+extra_commands="configure"
 
 btattach_cmd="/usr/sbin/btattach"
 btconfig_cmd="/usr/sbin/btconfig"
@@ -24,6 +26,81 @@ btattach_conf="/etc/bluetooth/btattach.conf"
 btdevctl_conf="/etc/bluetooth/btdevctl.conf"
 
 required_files="${btattach_conf} ${btdevctl_conf}"
+
+# Present while started, holding the boot time (a file left from an
+# earlier boot does not count): devpubd's hook configures controllers
+# that appear later (restarted by btattach, or plugged in).
+started_file="/var/run/bluetooth.started"
+
+#
+# Enable one controller with maximum security settings (not discoverable,
+# not connectable, auth and encryption required for all connections),
+# relaxed link policy settings and the link master role, set a class of
+# device for Computer, then apply any options from the 'btconfig_<dev>'
+# or 'btconfig_args' variables on top of settings relaxing the security
+# requirements, so that these can be overridden (btconfig parses all
+# command line options before acting)
+#
+bluetooth_enable_dev()
+{
+	local dev="$1" args
+
+	eval args=\${btconfig_${dev}:-\${btconfig_args}}
+	${btconfig_cmd} ${dev} enable -iscan -pscan auth encrypt
+	${btconfig_cmd} ${dev} switch hold sniff park master
+	${btconfig_cmd} ${dev} class 0x000100
+	${btconfig_cmd} ${dev} iscan pscan -auth -encrypt ${args}
+}
+
+#
+# Attach the local service drivers listed for the given controllers,
+# or for all of them
+#
+bluetooth_attach_services()
+{
+	local service addr dev junk want
+
+	while read -r service addr dev junk; do
+		case ${service} in
+		\#*|"")
+			continue
+			;;
+		esac
+
+		if [ -z "${dev}" ] || [ -n "${junk}" ]; then
+			echo "${name}: invalid entry"
+			return 1
+		fi
+
+		if [ $# -gt 0 ]; then
+			for want; do
+				[ "${want}" = "${dev}" ] && break
+			done
+			[ "${want}" = "${dev}" ] || continue
+		fi
+
+		echo "attaching Bluetooth ${service} service from \"${addr}\""
+		${btdevctl_cmd} -A -a "${addr}" -d "${dev}" -s "${service}"
+	done < ${btdevctl_conf}
+}
+
+#
+# Configure controllers that appeared after the start
+#
+bluetooth_configure()
+{
+	local dev
+
+	if [ $# -eq 0 ]; then
+		echo "usage: $0 configure device ..." 1>&2
+		return 1
+	fi
+	for dev; do
+		echo "configuring Bluetooth controller ${dev}"
+		bluetooth_enable_dev ${dev}
+	done
+	bluetooth_attach_services "$@"
+}
 
 bluetooth_start()
 {
@@ -47,23 +124,10 @@ bluetooth_start()
 	# If ${btconfig_devices} is set, it is treated as a list of devices
 	# to configure. Otherwise, all available devices will be configured
 	#
-	# For each device we are configuring, enable it with maximum security
-	# settings (not discoverable, not connectable, auth and encryption
-	# required for all connections), relaxed link policy settings and
-	# the link master role, set a class of device for Computer, then apply
-	# any options from the 'btconfig_<dev>' or 'btconfig_args' variables
-	# on top of settings relaxing the security requirements, so that these
-	# can be overridden (btconfig parses all command line options before
-	# acting)
-	#
 	echo -n "configuring Bluetooth controllers:"
 	for dev in ${btconfig_devices:-$(${btconfig_cmd} -l)}; do
 		echo -n " ${dev}"
-		eval args=\${btconfig_${dev}:-\${btconfig_args}}
-		${btconfig_cmd} ${dev} enable -iscan -pscan auth encrypt
-		${btconfig_cmd} ${dev} switch hold sniff park master
-		${btconfig_cmd} ${dev} class 0x000100
-		${btconfig_cmd} ${dev} iscan pscan -auth -encrypt ${args}
+		bluetooth_enable_dev ${dev}
 	done
 	echo "."
 
@@ -78,21 +142,7 @@ bluetooth_start()
 	#
 	# attach local Bluetooth service drivers
 	#
-	while read -r service addr dev junk; do
-		case ${service} in
-		\#*|"")
-			continue
-			;;
-		esac
-
-		if [ -z "${dev}" ] || [ -n "${junk}" ]; then
-			echo "${name}: invalid entry"
-			return 1
-		fi
-
-		echo "attaching Bluetooth ${service} service from \"${addr}\""
-		${btdevctl_cmd} -A -a "${addr}" -d "${dev}" -s "${service}"
-	done < ${btdevctl_conf}
+	bluetooth_attach_services || return 1
 
 	#
 	# start Bluetooth Service Discovery server
@@ -101,10 +151,13 @@ bluetooth_start()
 		echo "starting Bluetooth Service Discovery server"
 		${sdpd_cmd} ${sdpd_flags}
 	fi
+	/sbin/sysctl -n kern.boottime > ${started_file}
 }
 
 bluetooth_stop()
 {
+	rm -f ${started_file}
+
 	#
 	# disable Bluetooth controllers, detaching local service drivers
 	#
@@ -131,4 +184,4 @@ bluetooth_stop()
 }
 
 load_rc_config ${name}
-run_rc_command "$1"
+run_rc_command "$@"
