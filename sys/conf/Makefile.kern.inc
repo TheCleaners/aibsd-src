@@ -97,6 +97,13 @@ CWARNFLAGS+=	-Wno-sign-compare
 CWARNFLAGS.clang+=	-Wno-unknown-pragmas -Wno-conversion \
 			-Wno-self-assign \
 			-Wno-error=constant-conversion
+# Counters and handles that are written and never read (debug counts,
+# the kauth listeners kept for a later unlisten): reported, not fatal.
+CWARNFLAGS.clang+=	-Wno-error=unused-but-set-variable \
+			-Wno-error=unused-but-set-global
+# Fixed-width fields that hold no terminator (on-disk names, SCSI
+# inquiry strings, ACPI names) are initialized from string literals.
+CWARNFLAGS.clang+=	-Wno-unterminated-string-initialization
 CWARNFLAGS+=		${CC_WNO_ADDRESS_OF_PACKED_MEMBER}
 
 CWARNFLAGS.ah_regdomain.c= ${${ACTIVE_CC} == "clang":? \

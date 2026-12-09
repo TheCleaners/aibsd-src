@@ -43,6 +43,10 @@ CPPFLAGS+=	${${MKDTRACE:Uno} != "no" :? -DKDTRACE_HOOKS :}
 AFLAGS+=	-D_LOCORE -Wa,--fatal-warnings
 
 CWARNFLAGS.clang+=	-Wno-error=constant-conversion
+# As for the kernel (Makefile.kern.inc).
+CWARNFLAGS.clang+=	-Wno-error=unused-but-set-variable \
+			-Wno-error=unused-but-set-global \
+			-Wno-unterminated-string-initialization
 
 # XXX until the kernel is fixed again...
 CFLAGS+=	-fno-strict-aliasing
