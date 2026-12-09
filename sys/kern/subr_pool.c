@@ -1745,6 +1745,49 @@ pool_reclaim1(struct pool *pp, bool now)
 }
 
 /*
+ * Hold a pool for draining: a pool with a reference stays on the list
+ * and is not destroyed, and a cache with one is not taken apart --
+ * draining a pool invalidates its cache, which uses the cache's per-CPU
+ * structures, and destroying a cache frees those before it waits for
+ * the pool's reference.  A cache that is no longer on its list is
+ * being destroyed: false, leave its pool alone.
+ *
+ * Called and returns with pool_head_lock held.
+ */
+static bool
+pool_drain_hold(struct pool *pp, pool_cache_t *pcp)
+{
+	pool_cache_t pc = NULL;
+
+	KASSERT(mutex_owned(&pool_head_lock));
+
+	if (atomic_load_relaxed(&pp->pr_cache) != NULL) {
+		TAILQ_FOREACH(pc, &pool_cache_head, pc_cachelist) {
+			if (&pc->pc_pool == pp)
+				break;
+		}
+		if (pc == NULL)
+			return false;
+		pc->pc_refcnt++;
+	}
+	pp->pr_refcnt++;
+	*pcp = pc;
+	return true;
+}
+
+static void
+pool_drain_rele(struct pool *pp, pool_cache_t pc)
+{
+
+	KASSERT(mutex_owned(&pool_head_lock));
+
+	pp->pr_refcnt--;
+	if (pc != NULL)
+		pc->pc_refcnt--;
+	cv_broadcast(&pool_busy);
+}
+
+/*
  * Drain pools, one at a time. The drained pool is returned within ppp.
  *
  * Note, must never be called from interrupt context.
@@ -1752,8 +1795,9 @@ pool_reclaim1(struct pool *pp, bool now)
 bool
 pool_drain(struct pool **ppp)
 {
-	bool reclaimed;
+	bool reclaimed, held;
 	struct pool *pp;
+	pool_cache_t pc = NULL;
 
 	KASSERT(!TAILQ_EMPTY(&pool_head));
 
@@ -1774,17 +1818,18 @@ pool_drain(struct pool **ppp)
 		 * one pool in the system being active.
 		 */
 	} while (pp == NULL || pp->pr_npages == 0);
-	pp->pr_refcnt++;
+	held = pool_drain_hold(pp, &pc);
 	mutex_exit(&pool_head_lock);
 
 	/* Drain the cache (if any) and pool.. */
-	reclaimed = pool_reclaim(pp);
+	reclaimed = held && pool_reclaim(pp);
 
 	/* Finally, unlock the pool. */
-	mutex_enter(&pool_head_lock);
-	pp->pr_refcnt--;
-	cv_broadcast(&pool_busy);
-	mutex_exit(&pool_head_lock);
+	if (held) {
+		mutex_enter(&pool_head_lock);
+		pool_drain_rele(pp, pc);
+		mutex_exit(&pool_head_lock);
+	}
 
 	if (ppp != NULL)
 		*ppp = pp;
@@ -1811,24 +1856,10 @@ pool_drain_all(void)
 
 	mutex_enter(&pool_head_lock);
 	for (pp = TAILQ_FIRST(&pool_head); pp != NULL; pp = next) {
-		/*
-		 * A pool with a reference stays on the list, and a cache
-		 * with one is not taken apart.  A cache that is no longer
-		 * on its list is being destroyed: leave its pool alone.
-		 */
-		pc = NULL;
-		if (atomic_load_relaxed(&pp->pr_cache) != NULL) {
-			TAILQ_FOREACH(pc, &pool_cache_head, pc_cachelist) {
-				if (&pc->pc_pool == pp)
-					break;
-			}
-			if (pc == NULL) {
-				next = TAILQ_NEXT(pp, pr_poollist);
-				continue;
-			}
-			pc->pc_refcnt++;
+		if (!pool_drain_hold(pp, &pc)) {
+			next = TAILQ_NEXT(pp, pr_poollist);
+			continue;
 		}
-		pp->pr_refcnt++;
 		mutex_exit(&pool_head_lock);
 
 		if (pp->pr_npages != 0)
@@ -1836,10 +1867,7 @@ pool_drain_all(void)
 
 		mutex_enter(&pool_head_lock);
 		next = TAILQ_NEXT(pp, pr_poollist);
-		pp->pr_refcnt--;
-		if (pc != NULL)
-			pc->pc_refcnt--;
-		cv_broadcast(&pool_busy);
+		pool_drain_rele(pp, pc);
 	}
 	mutex_exit(&pool_head_lock);
 }
