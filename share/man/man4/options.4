@@ -677,6 +677,9 @@ set others.
 Code that tests a single bit sees it as the pattern has it, so a
 second test kernel with the complement of a pattern finds what the
 first cannot.
+A pointer made of the pattern is no valid address on the 64-bit ports
+and faults when followed; on a 32-bit port it can be a mapped kernel
+address, and following it may go unnoticed.
 It cannot be combined with
 .Em options KMSAN .
 .It Cd options KDTRACE_HOOKS
