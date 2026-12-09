@@ -180,6 +180,14 @@ bus_dmamap_load_pages(bus_dma_tag_t tag, bus_dmamap_t map,
 		segs = stacksegs;
 	}
 
+	/*
+	 * Only the address and the length are set below, and a port's
+	 * bus_dmamap_load_raw reads its own fields of the segments as
+	 * well (arm takes a segment for coherent, and never syncs it,
+	 * by one of them): no stale memory there.
+	 */
+	memset(segs, 0, nsegs * sizeof(segs[0]));
+
 	for (seg = 0; seg < nsegs; seg++) {
 		page = &pgs[seg]->p_vmp;
 		paddr_t paddr = VM_PAGE_TO_PHYS(page);

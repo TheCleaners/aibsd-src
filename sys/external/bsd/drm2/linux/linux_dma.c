@@ -343,6 +343,11 @@ map_phys(struct device *dev, paddr_t pa, size_t size,
 	    &ldm->ldm_map);
 	if (error)
 		goto fail0;
+	/*
+	 * All of it: a port's bus_dmamap_load_raw reads its own fields
+	 * of the segments it is given (arm: whether one is coherent).
+	 */
+	memset(&seg, 0, sizeof(seg));
 	seg.ds_addr = pa;
 	seg.ds_len = size;
 	error = bus_dmamap_load_raw(ldm->ldm_tag, ldm->ldm_map, &seg, 1, size,
@@ -499,7 +504,8 @@ dma_map_sg_attrs(struct device *dev, struct scatterlist *sgl, int nents,
 
 	KASSERT(ld != NULL);
 	KASSERT(nents > 0);
-	segs = kmem_alloc(nents * sizeof(*segs), km);
+	/* Zeroed: bus_dmamap_load_raw reads the port's own fields too.  */
+	segs = kmem_zalloc(nents * sizeof(*segs), km);
 	if (segs == NULL)
 		return 0;
 	for_each_sg(sgl, sg, nents, i) {

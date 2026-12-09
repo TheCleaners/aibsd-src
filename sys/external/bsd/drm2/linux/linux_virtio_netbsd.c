@@ -219,7 +219,8 @@ lvio_alloc_vqs(struct lvio *l, unsigned nvqs, const char *const *names,
 		    KM_SLEEP);
 		lv->lv_segs = kmem_alloc(2 * LVIO_MAXSEGS *
 		    sizeof(lv->lv_segs[0]), KM_SLEEP);
-		lv->lv_ds = kmem_alloc(LVIO_MAXSEGS * sizeof(lv->lv_ds[0]),
+		/* Zeroed: bus_dmamap_load_raw reads the port's own fields. */
+		lv->lv_ds = kmem_zalloc(LVIO_MAXSEGS * sizeof(lv->lv_ds[0]),
 		    KM_SLEEP);
 		for (s = 0; s < vq->vq_num; s++) {
 			struct lvio_slot *sl = &lv->lv_slots[s];
