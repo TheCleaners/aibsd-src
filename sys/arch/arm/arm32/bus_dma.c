@@ -831,6 +831,10 @@ _bus_dmamap_load_raw(bus_dma_tag_t t, bus_dmamap_t map,
 	}
 
 	/* XXX TBD bounce */
+#ifdef _ARM32_NEED_BUS_DMA_BOUNCE
+	/* Not bouncing, whatever an earlier load of this map did.  */
+	map->_dm_flags &= ~_BUS_DMAMAP_IS_BOUNCING;
+#endif
 
 	map->dm_mapsize = size0;
 	map->_dm_origbuf = NULL;
@@ -988,16 +992,18 @@ _bus_dmamap_sync_linear(bus_dma_tag_t t, bus_dmamap_t map, bus_addr_t offset,
 		size_t seglen = uimin(len, ds->ds_len - offset);
 		vaddr_t sva = va + offset;
 
-		if (raw) {
+		/* A coherent segment needs no sync, so no address either.  */
+		if ((ds->_ds_flags & _BUS_DMAMAP_COHERENT) == 0) {
+			if (raw) {
 #ifdef __HAVE_MM_MD_DIRECT_MAPPED_PHYS
-			if (!mm_md_direct_mapped_phys(pa, &sva))
+				if (!mm_md_direct_mapped_phys(pa, &sva))
 #endif
-				panic("%s: raw segment at %#" PRIxPADDR
-				    " is not mapped", __func__, pa);
-		}
-		if ((ds->_ds_flags & _BUS_DMAMAP_COHERENT) == 0)
+					panic("%s: raw segment at %#" PRIxPADDR
+					    " is not mapped", __func__, pa);
+			}
 			_bus_dmamap_sync_segment(sva, pa, seglen, ops,
 			    false);
+		}
 
 		offset += seglen;
 		len -= seglen;
