@@ -536,6 +536,11 @@ dma_map_sg_attrs(struct device *dev, struct scatterlist *sgl, int nents,
 		bus_dmamap_destroy(ld->ld_tag, map);
 		goto out;
 	}
+	/*
+	 * For a new buffer this sync is what takes the pages' zero-fill
+	 * out of the CPU cache, before anything is written past the cache
+	 * (tests/models/dma/FreshPage.tla: Flushed).
+	 */
 	if ((attrs & DMA_ATTR_SKIP_CPU_SYNC) == 0)
 		bus_dmamap_sync(ld->ld_tag, map, 0, total, pre_sync(dir));
 	n = map->dm_nsegs;

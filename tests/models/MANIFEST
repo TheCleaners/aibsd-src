@@ -23,3 +23,7 @@ uvm/ClockProLock.tla	sys/uvm/uvm_pdaemon.c		uvmpd_tryownerlock		5ba293dab200d3a5
 uvm/ClockProLock.tla	sys/uvm/uvm_pdaemon.c		uvmpd_trylockowner		10d207e51dacf8d9218b8c190122209818d905b92c7b7a401f0f8c610d60ef69
 uvm/ClockProLock.tla	sys/uvm/uvm_page.c		uvm_pageunlock		31676a31058129a193776a87575a6a5e92e74401c3d4c9dfce563dbce2fa922d
 uvm/ClockProLock.tla	sys/uvm/uvm_page.c		uvm_pagelock2		2ff2229830aa7f25d72ac9459adddfbf14e57f54cb1deb4a1380bc1a14b89485
+dma/FreshPage.tla	sys/external/bsd/drm2/linux/linux_dma.c		dma_map_sg_attrs		7a734a912ea834c24d601104f6f9261b9e2b1f426c8d6e0351b9bdc1c6c783bd
+dma/FreshPage.tla	sys/arch/arm/arm32/bus_dma.c		_bus_dmamap_load_raw		b07104e12b856d3c66c566ba26c277c02d1f8e55ace72233b7ef5b8c6bad6f54
+dma/FreshPage.tla	sys/arch/arm/arm32/bus_dma.c		_bus_dmamap_sync_linear		c48e736e06c16a325de4313f7ccbe688b7fe65d1df63dd88e551cdea882b71be
+dma/FreshPage.tla	sys/external/bsd/drm2/linux/linux_mmap.c		linux_vma_enter		280fbe7b2caef3298cb254127a2692e7a977bba64338e8c0c59d751265abe9db

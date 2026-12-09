@@ -35,12 +35,22 @@ uvm/ClockProLock.tla	The locks taken where the CLOCK-Pro policy
 			waits for a lock in an order another thread
 			takes the other way round.
 
+dma/FreshPage.tla	The pages of a new buffer that a program fills
+			through an uncached mapping and a device
+			without cache-coherent DMA reads
+			(dma_map_sg_attrs, _bus_dmamap_load_raw,
+			_bus_dmamap_sync_linear, linux_vma_enter): the
+			zero-fill left in the CPU cache is written out
+			before the program's first store, so nothing
+			is written back over what the program wrote.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models
 
-The TLA+ models are written in PlusCal, in a comment at the top of
-each .tla file, with the TLA+ translation below it.  After a change to
+The TLA+ models with more than one thread are written in PlusCal, in
+a comment at the top of the .tla file, with the TLA+ translation below
+it.  After a change to
 the PlusCal text, translate again (java -cp tla2tools.jar pcal.trans
 File.tla) before running.
 
