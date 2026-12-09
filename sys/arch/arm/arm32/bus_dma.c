@@ -834,6 +834,11 @@ _bus_dmamap_load_raw(bus_dma_tag_t t, bus_dmamap_t map,
 #ifdef _ARM32_NEED_BUS_DMA_BOUNCE
 	/* Not bouncing, whatever an earlier load of this map did.  */
 	map->_dm_flags &= ~_BUS_DMAMAP_IS_BOUNCING;
+	if (map->_dm_cookie != NULL) {
+		struct arm32_bus_dma_cookie * const cookie = map->_dm_cookie;
+
+		cookie->id_flags &= ~_BUS_DMA_IS_BOUNCING;
+	}
 #endif
 
 	map->dm_mapsize = size0;

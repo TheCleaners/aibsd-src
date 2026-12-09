@@ -2205,9 +2205,10 @@ sysctl_vcreatev(struct sysctllog **log, int cflags,
 	 * the pointer to the newly created node being passed back may
 	 * not be "good" for very long: the node is one element of its
 	 * parent's array of children, which is moved, and the old one
-	 * freed, when another child makes it grow (sysctl_realloc).  A
-	 * caller that wants to name the node later takes its number,
-	 * with sysctl_createv_num().
+	 * freed, when another child makes it grow (sysctl_realloc), and
+	 * whose elements shift when a sibling with a lower number is
+	 * created or destroyed.  A caller that wants to name the node
+	 * later takes its number, with sysctl_createv_num().
 	 */
 	sysctl_unlock();
 

@@ -19,6 +19,12 @@
  * tree lock; sysctl_createv_num() hands back the node's number, taken
  * with the lock held.
  *
+ * Not modelled: the array is kept in the order of the node numbers,
+ * so its elements also shift, without a new array, when a node is
+ * created or destroyed before them.  An address kept across that
+ * names another node; a number does not change, and is never reused
+ * while the node exists.
+ *
  * Checked, for threads that each create a child of the same parent
  * and later name their child again:
  * - no thread reads an array that has been freed (Live);

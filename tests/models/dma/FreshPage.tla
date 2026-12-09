@@ -28,6 +28,14 @@
  * - once the buffer is mapped for the device, the cache holds nothing
  *   of it that is still to be written back (Flushed).
  *
+ * Assumed, not checked: the program writes only after the buffer is
+ * mapped for the device (Write waits for Map).  That is the order of a
+ * driver that takes a buffer's table once, when it creates the buffer,
+ * and keeps it for the buffer's lifetime.  A driver that maps for the
+ * device only after the program has written is outside the model: the
+ * sync would then write the zeros over the program's data, and the
+ * cache has to be cleaned before the program's mapping is entered.
+ *
  * Steps: Zero the page allocation's zero-fill; Map bus_dmamap_load_raw
  * and the sync that follows it; Write a store through the program's
  * mapping; Evict the CPU writing a dirty line back, at any time.

@@ -41,9 +41,10 @@ static struct sysctllog *clk_log;
 /*
  * hw.clk and the domains under it are kept by number, and nodes are
  * created by their path from the root.  A pointer to a sysctl node is
- * good only until its parent gets another child: the children are an
- * array, which moves when it grows.  Clocks attach long after their
- * domain's node was made.
+ * good only until its parent gets or loses a child: the children are
+ * an array in the order of their numbers, which moves when it grows,
+ * and whose entries shift when a node is put in or taken out before
+ * them.  Clocks attach long after their domain's node was made.
  */
 static int clk_sysctl_num;	/* hw.clk; 0: not created */
 
