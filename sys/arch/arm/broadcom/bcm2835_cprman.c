@@ -40,6 +40,7 @@ __KERNEL_RCSID(0, "$NetBSD: bcm2835_cprman.c,v 1.5 2021/01/27 03:10:19 thorpej E
 #include <dev/fdt/fdtvar.h>
 
 #include <arm/broadcom/bcm2835var.h>
+#include <evbarm/rpi/vcprop.h>
 
 enum {
 	CPRMAN_CLOCK_TIMER = 17,
@@ -121,6 +122,57 @@ cprman_put(void *priv, struct clk *clk)
 {
 }
 
+/*
+ * Clocks the firmware runs for us: rate and state through its
+ * property interface, by its clock id.
+ */
+static u_int
+cprman_fw_id(u_int id)
+{
+	switch (id) {
+	case CPRMAN_CLOCK_PWM:
+		return VCPROP_CLK_PWM;
+	default:
+		return 0;
+	}
+}
+
+static int
+cprman_fw_op(uint32_t tag, u_int fwid, uint32_t *val)
+{
+	uint32_t buf[2] = { htole32(fwid), htole32(*val) };
+	int error;
+
+	if ((error = rpi_property(tag, buf, sizeof(buf))) != 0)
+		return error;
+	*val = le32toh(buf[1]);
+	return 0;
+}
+
+static int
+cprman_set_rate(void *priv, struct clk *baseclk, u_int rate)
+{
+	struct cprman_clk *clk = container_of(baseclk, struct cprman_clk, base);
+	const u_int fwid = cprman_fw_id(clk->id);
+	uint32_t val = rate;
+
+	if (fwid == 0)
+		return ENXIO;
+	return cprman_fw_op(VCPROPTAG_SET_CLOCKRATE, fwid, &val);
+}
+
+static int
+cprman_enable(void *priv, struct clk *baseclk)
+{
+	struct cprman_clk *clk = container_of(baseclk, struct cprman_clk, base);
+	const u_int fwid = cprman_fw_id(clk->id);
+	uint32_t val = 1;	/* on, the clock exists */
+
+	if (fwid == 0)
+		return 0;	/* the firmware keeps it running */
+	return cprman_fw_op(VCPROPTAG_SET_CLOCKSTATE, fwid, &val);
+}
+
 static u_int
 cprman_get_rate(void *priv, struct clk *baseclk)
 {
@@ -136,6 +188,14 @@ cprman_get_rate(void *priv, struct clk *baseclk)
 		return bcm283x_clk_get_rate_emmc();
 	case CPRMAN_CLOCK_EMMC2:
 		return bcm283x_clk_get_rate_emmc2();
+	case CPRMAN_CLOCK_PWM: {
+		uint32_t rate = 0;
+
+		if (cprman_fw_op(VCPROPTAG_GET_CLOCKRATE,
+		    cprman_fw_id(clk->id), &rate) != 0)
+			return 0;
+		return rate;
+	}
 	default:
 		panic("unsupported clock id %d\n", clk->id);
 	}
@@ -145,6 +205,8 @@ static const struct clk_funcs cprman_clk_funcs = {
 	.get = cprman_get,
 	.put = cprman_put,
 	.get_rate = cprman_get_rate,
+	.set_rate = cprman_set_rate,
+	.enable = cprman_enable,
 };
 
 static void
@@ -185,6 +247,7 @@ cprman_attach(device_t parent, device_t self, void *aux)
 	cprman_add_clock(sc, CPRMAN_CLOCK_VPU, "vpu");
 	cprman_add_clock(sc, CPRMAN_CLOCK_EMMC, "emmc");
 	cprman_add_clock(sc, CPRMAN_CLOCK_EMMC2, "emmc2");
+	cprman_add_clock(sc, CPRMAN_CLOCK_PWM, "pwm");
 
 	aprint_naive("\n");
 	aprint_normal(": BCM283x Clock Controller\n");

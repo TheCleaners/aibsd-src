@@ -125,6 +125,7 @@ bcmpwm_attach(device_t parent, device_t self, void *aux)
 		return;
 	}
 
+	fdtbus_clock_assign(phandle);	/* assigned-clock-rates */
 	sc->sc_clk = fdtbus_clock_get_index(phandle, 0);
 	if (sc->sc_clk == NULL) {
 		aprint_error(": couldn't get clk\n");

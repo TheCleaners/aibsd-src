@@ -274,6 +274,7 @@ gpio*		at gpiobus?
 mesonpwm*	at fdt? pass 3		# Amlogic PWM
 rkpwm*		at fdt? pass 3		# Rockchip PWM
 sunxipwm*	at fdt? pass 3		# Allwinner PWM
+bcmpwm*		at fdt? pass 3		# Broadcom BCM283x PWM
 
 # MPIO / Pinmux
 imxiomux*	at fdt? pass 2		# IMX IOMUX
