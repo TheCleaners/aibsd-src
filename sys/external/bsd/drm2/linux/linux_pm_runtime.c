@@ -131,7 +131,10 @@ rpm_resume_locked(struct linux_rpm *rpm)
 	if (dev->power.disable_depth > 0)
 		return -EACCES;
 	rpm_domain(dev, true);
+	/* As on Linux: no longer "suspended" while the driver resumes. */
+	dev->power.runtime_status = RPM_RESUMING;
 	if ((error = rpm_callback(dev, true)) != 0) {
+		dev->power.runtime_status = RPM_SUSPENDED;
 		rpm_domain(dev, false);
 		return error;
 	}
@@ -155,8 +158,11 @@ rpm_suspend_locked(struct linux_rpm *rpm)
 		return -EAGAIN;
 	if (dev->power.disable_depth > 0)
 		return -EACCES;
-	if ((error = rpm_callback(dev, false)) != 0)
+	dev->power.runtime_status = RPM_SUSPENDING;
+	if ((error = rpm_callback(dev, false)) != 0) {
+		dev->power.runtime_status = RPM_ACTIVE;
 		return error;		/* stays active */
+	}
 	rpm_domain(dev, false);
 	rpm->active = false;
 	dev->power.runtime_status = RPM_SUSPENDED;
@@ -645,18 +651,24 @@ pm_runtime_suspended(struct device *dev)
 	    !atomic_load_relaxed(&rpm->active);
 }
 
+/*
+ * As on Linux, by the state recorded: a device being resumed is not
+ * suspended (its driver's resume touches the hardware), one being
+ * suspended is not active.
+ */
 bool
 pm_runtime_status_suspended(struct device *dev)
 {
-	struct linux_rpm *rpm = rpm_of(dev);
-
-	return rpm != NULL && !atomic_load_relaxed(&rpm->active);
+	return rpm_of(dev) != NULL &&
+	    atomic_load_relaxed(&dev->power.runtime_status) == RPM_SUSPENDED;
 }
 
 bool
 pm_runtime_active(struct device *dev)
 {
-	return !pm_runtime_status_suspended(dev);
+	return rpm_of(dev) == NULL ||
+	    atomic_load_relaxed(&dev->power.runtime_status) == RPM_ACTIVE ||
+	    dev->power.disable_depth > 0;
 }
 
 /* When an autosuspend would happen, in ns since boot; 0 if not set.  */
