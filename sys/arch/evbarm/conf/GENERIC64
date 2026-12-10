@@ -213,8 +213,8 @@ rpifwclk*	at fdt? pass 1		# Raspberry Pi firmware clocks
 rpifwpd*	at fdt? pass 1		# Raspberry Pi firmware power domains
 rpifwgpio*	at fdt? pass 1		# Raspberry Pi firmware GPIO lines
 rpidvp*		at fdt? pass 1		# BCM2711 HDMI clocks and resets
-rpiddc*		at fdt?			# BCM2711 HDMI DDC (EDID via firmware)
-iic*		at rpiddc?
+bcmhdmiiic*	at fdt?			# BCM2711 HDMI DDC
+iic*		at bcmhdmiiic?
 qemufwcfg*	at fdt?			# QEMU Firmware Configuration device
 qemufwcfg*	at acpi?
 

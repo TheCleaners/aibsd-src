@@ -150,11 +150,14 @@ device	rpifwpd
 attach	rpifwpd at fdt
 device	rpidvp: fdt_clock
 attach	rpidvp at fdt
-device	rpiddc: i2cbus
-attach	rpiddc at fdt
 device	rpifwgpio: fdt_gpio
 attach	rpifwgpio at fdt
-file	arch/evbarm/rpi/rpi_fw.c		rpifw | rpifwclk | rpifwpd | rpidvp | rpiddc | rpifwgpio
+file	arch/evbarm/rpi/rpi_fw.c		rpifw | rpifwclk | rpifwpd | rpidvp | rpifwgpio
+
+# BCM2711 HDMI DDC (i2c)
+device	bcmhdmiiic: i2cbus
+attach	bcmhdmiiic at fdt
+file	arch/arm/broadcom/bcm2711_hdmi_iic.c	bcmhdmiiic
 
 # Raspberry Pi Mailbox interface
 device  vcmbox: sysmon_envsys
