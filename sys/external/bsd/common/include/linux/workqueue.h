@@ -106,7 +106,6 @@ struct delayed_work {
 	struct callout			dw_callout;
 	TAILQ_ENTRY(delayed_work)	dw_entry;
 	int				dw_resched;
-	volatile unsigned		dw_disabled;	/* disable count */
 	enum {
 		DELAYED_WORK_IDLE,
 		DELAYED_WORK_SCHEDULED,

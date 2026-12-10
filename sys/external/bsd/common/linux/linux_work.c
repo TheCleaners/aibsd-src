@@ -80,6 +80,10 @@ static bool		acquire_work(struct work_struct *,
 			    struct workqueue_struct *);
 static void		release_work(struct work_struct *,
 			    struct workqueue_struct *);
+static bool		cancel_work_wait(struct work_struct *);
+static bool		cancel_delayed_work_wait(struct delayed_work *);
+static void		unclaim_work(struct work_struct *,
+			    struct workqueue_struct *, bool);
 static void		wait_for_current_work(struct work_struct *,
 			    struct workqueue_struct *);
 static void		dw_callout_init(struct workqueue_struct *,
@@ -631,7 +635,7 @@ disable_work_sync(struct work_struct *work)
 {
 
 	work_disable_raise(&work->work_disable);
-	return cancel_work_sync(work);
+	return cancel_work_wait(work);
 }
 
 bool
@@ -749,6 +753,25 @@ release_work(struct work_struct *work, struct workqueue_struct *wq)
 }
 
 /*
+ * unclaim_work(work, wq, fresh)
+ *
+ *	Give back a claim just made by acquire_work and not acted on.
+ *	If work had no queue before the claim (fresh), it has none
+ *	again: a work item that was refused has not been on wq.
+ *
+ *	Caller must hold wq's lock.
+ */
+static void
+unclaim_work(struct work_struct *work, struct workqueue_struct *wq,
+    bool fresh)
+{
+
+	release_work(work, wq);
+	if (fresh)
+		atomic_store_relaxed(&work->work_owner, 0);
+}
+
+/*
  * schedule_work(work)
  *
  *	If work is not already queued on system_wq, queue it to be run
@@ -780,11 +803,12 @@ schedule_work(struct work_struct *work)
 bool
 queue_work(struct workqueue_struct *wq, struct work_struct *work)
 {
-	bool newly_queued;
+	bool newly_queued, fresh;
 
 	KASSERT(wq != NULL);
 
 	mutex_enter(&wq->wq_lock);
+	fresh = (work_queue(work) == NULL);
 	if (!acquire_work(work, wq)) {
 		/*
 		 * It was already on this workqueue.  Nothing to do
@@ -793,7 +817,7 @@ queue_work(struct workqueue_struct *wq, struct work_struct *work)
 		newly_queued = false;
 	} else if (__predict_false(work_disabled_p(&work->work_disable))) {
 		/* Disabled: give the claim back.  */
-		release_work(work, wq);
+		unclaim_work(work, wq, fresh);
 		newly_queued = false;
 	} else {
 		/*
@@ -869,6 +893,27 @@ out:	return cancelled_p;
  */
 bool
 cancel_work_sync(struct work_struct *work)
+{
+	bool cancelled_p;
+
+	/*
+	 * Disabled for as long as we wait, as in Linux: otherwise the
+	 * run we wait for could queue the work item again behind us.
+	 */
+	work_disable_raise(&work->work_disable);
+	cancelled_p = cancel_work_wait(work);
+	atomic_dec_uint(&work->work_disable);
+
+	return cancelled_p;
+}
+
+/*
+ * cancel_work_wait(work)
+ *
+ *	cancel_work_sync for a caller that has disabled work.
+ */
+static bool
+cancel_work_wait(struct work_struct *work)
 {
 	struct workqueue_struct *wq;
 	bool cancelled_p = false;
@@ -952,7 +997,6 @@ INIT_DELAYED_WORK(struct delayed_work *dw, void (*fn)(struct work_struct *))
 	INIT_WORK(&dw->work, fn);
 	dw->dw_state = DELAYED_WORK_IDLE;
 	dw->dw_resched = -1;
-	dw->dw_disabled = 0;
 
 	/*
 	 * Defer callout_init until we are going to schedule the
@@ -1056,17 +1100,18 @@ queue_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
     unsigned long ticks)
 {
 	bool newly_queued;
-	bool claimed;
+	bool claimed, fresh;
 
 	mutex_enter(&wq->wq_lock);
+	fresh = (work_queue(&dw->work) == NULL);
 	claimed = acquire_work(&dw->work, wq);
-	if (__predict_false(work_disabled_p(&dw->dw_disabled))) {
+	if (__predict_false(work_disabled_p(&dw->work.work_disable))) {
 		/*
 		 * Disabled: give a new claim back, and leave one that
 		 * was there to the disabler, which is cancelling it.
 		 */
 		if (claimed)
-			release_work(&dw->work, wq);
+			unclaim_work(&dw->work, wq, fresh);
 		mutex_exit(&wq->wq_lock);
 		return false;
 	}
@@ -1141,14 +1186,15 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
     unsigned long ticks)
 {
 	bool timer_modified;
-	bool claimed;
+	bool claimed, fresh;
 
 	mutex_enter(&wq->wq_lock);
+	fresh = (work_queue(&dw->work) == NULL);
 	claimed = acquire_work(&dw->work, wq);
-	if (__predict_false(work_disabled_p(&dw->dw_disabled))) {
+	if (__predict_false(work_disabled_p(&dw->work.work_disable))) {
 		/* As in queue_delayed_work.  */
 		if (claimed)
-			release_work(&dw->work, wq);
+			unclaim_work(&dw->work, wq, fresh);
 		mutex_exit(&wq->wq_lock);
 		return false;
 	}
@@ -1429,6 +1475,24 @@ cancel_delayed_work(struct delayed_work *dw)
 bool
 cancel_delayed_work_sync(struct delayed_work *dw)
 {
+	bool cancelled_p;
+
+	/* Disabled for as long as we wait; see cancel_work_sync.  */
+	work_disable_raise(&dw->work.work_disable);
+	cancelled_p = cancel_delayed_work_wait(dw);
+	atomic_dec_uint(&dw->work.work_disable);
+
+	return cancelled_p;
+}
+
+/*
+ * cancel_delayed_work_wait(dw)
+ *
+ *	cancel_delayed_work_sync for a caller that has disabled dw.
+ */
+static bool
+cancel_delayed_work_wait(struct delayed_work *dw)
+{
 	struct workqueue_struct *wq;
 	bool cancelled_p;
 
@@ -1459,9 +1523,6 @@ cancel_delayed_work_sync(struct delayed_work *dw)
 				/* Not on the queue, so didn't cancel. */
 				cancelled_p = false;
 			}
-			/* If it's still running, wait for it to complete.  */
-			if (wq->wq_current_work == &dw->work)
-				wait_for_current_work(&dw->work, wq);
 			break;
 		case DELAYED_WORK_SCHEDULED:
 			/*
@@ -1510,6 +1571,14 @@ cancel_delayed_work_sync(struct delayed_work *dw)
 			panic("invalid delayed work state: %d",
 			    dw->dw_state);
 		}
+		/*
+		 * Whatever state it was in, a run may be in progress:
+		 * a work item that schedules itself again is scheduled
+		 * and running at once.  Wait for it to complete.  Does
+		 * not dereference dw.
+		 */
+		if (wq->wq_current_work == &dw->work)
+			wait_for_current_work(&dw->work, wq);
 	}
 	mutex_exit(&wq->wq_lock);
 
@@ -1669,9 +1738,16 @@ flush_delayed_work(struct delayed_work *dw)
 			 * complete.
 			 */
 			break;
+		case DELAYED_WORK_CANCELLED:
+			/*
+			 * Someone is cancelling it and waits for the
+			 * callout, which will let go of it.  It is no
+			 * longer to run: leave it, and wait below for
+			 * a run in progress.
+			 */
+			break;
 		case DELAYED_WORK_SCHEDULED:
 		case DELAYED_WORK_RESCHEDULED:
-		case DELAYED_WORK_CANCELLED:
 			/*
 			 * The callout is scheduled, and may have even
 			 * started.  Mark it as scheduled so that if
@@ -1767,9 +1843,15 @@ queue_rcu_work_cb(struct rcu_head *r)
 void
 queue_rcu_work(struct workqueue_struct *wq, struct rcu_work *rw)
 {
+	bool fresh;
 
 	mutex_enter(&wq->wq_lock);
-	if (acquire_work(&rw->work, wq)) {
+	fresh = (work_queue(&rw->work) == NULL);
+	if (!acquire_work(&rw->work, wq)) {
+		/* Already waiting or queued.  */
+	} else if (__predict_false(work_disabled_p(&rw->work.work_disable))) {
+		unclaim_work(&rw->work, wq, fresh);
+	} else {
 		init_rcu_head(&rw->rw_rcu);
 		SDT_PROBE2(sdt, linux, work, rcu,  rw, wq);
 		TAILQ_INSERT_TAIL(&wq->wq_rcu, &rw->work, work_entry);
@@ -1783,8 +1865,8 @@ bool
 disable_delayed_work_sync(struct delayed_work *dw)
 {
 
-	work_disable_raise(&dw->dw_disabled);
-	return cancel_delayed_work_sync(dw);
+	work_disable_raise(&dw->work.work_disable);
+	return cancel_delayed_work_wait(dw);
 }
 
 /* Undo one disable; true when dw can be queued again.  */
@@ -1794,9 +1876,9 @@ enable_delayed_work(struct delayed_work *dw)
 	unsigned old;
 
 	do {
-		old = dw->dw_disabled;
+		old = dw->work.work_disable;
 		if (old == 0)
 			return true;
-	} while (atomic_cas_uint(&dw->dw_disabled, old, old - 1) != old);
+	} while (atomic_cas_uint(&dw->work.work_disable, old, old - 1) != old);
 	return old == 1;
 }

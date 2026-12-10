@@ -785,6 +785,8 @@ static struct {
 	volatile unsigned	ran, dran;
 	volatile unsigned	bad;		/* ran while sealed */
 	volatile unsigned	stop;
+	struct delayed_work	again;
+	volatile unsigned	inside;		/* wd_again is running */
 } wd;
 
 static void
@@ -803,6 +805,17 @@ wd_dwork(struct work_struct *work)
 	atomic_inc_uint(&wd.dran);
 	if (atomic_load_relaxed(&wd.dsealed))
 		atomic_inc_uint(&wd.bad);
+}
+
+/* Puts itself back with a delay and then is busy for a while.  */
+static void
+wd_again(struct work_struct *work)
+{
+
+	atomic_store_relaxed(&wd.inside, 1);
+	(void)queue_delayed_work(wd.wq, &wd.again, 10 * hz);
+	kpause("wdtesta", false, MAX(2, hz / 5), NULL);
+	atomic_store_relaxed(&wd.inside, 0);
 }
 
 static void
@@ -865,6 +878,22 @@ drm_linux_test_misc_work_disable(void)
 	CHECK(!delayed_work_pending(&wd.dwork));
 	CHECK(enable_delayed_work(&wd.dwork));
 	CHECK(wd.dran == ran);
+
+	/*
+	 * A work item that is running and has scheduled itself again:
+	 * the cancel takes back the new schedule and still waits for
+	 * the run in progress.
+	 */
+	INIT_DELAYED_WORK(&wd.again, wd_again);
+	CHECK(queue_delayed_work(wd.wq, &wd.again, 0));
+	for (i = 0; i < 500 && !(atomic_load_relaxed(&wd.inside) &&
+	    delayed_work_pending(&wd.again)); i++)
+		kpause("wdtest", false, 1, NULL);
+	CHECK(atomic_load_relaxed(&wd.inside));
+	CHECK(delayed_work_pending(&wd.again));
+	CHECK(cancel_delayed_work_sync(&wd.again));
+	CHECK(!atomic_load_relaxed(&wd.inside));
+	CHECK(!delayed_work_pending(&wd.again));
 
 	/* Against threads that queue all the time.  */
 	for (i = 0; i < __arraycount(l); i++)
