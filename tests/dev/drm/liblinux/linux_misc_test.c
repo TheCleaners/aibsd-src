@@ -1074,7 +1074,7 @@ static void
 wwt_owner(void *arg)
 {
 	struct ww_acquire_ctx ctx;
-	bool again = (arg != NULL);
+	bool again = (arg == &wwt);	/* a null arg arrives as the lwp */
 
 	ww_acquire_init(&ctx, &wwt_class);
 	(void)ww_mutex_lock(&wwt.m, &ctx);
