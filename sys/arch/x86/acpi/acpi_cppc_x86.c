@@ -92,7 +92,9 @@ cppc_x86_ffh_write(const ACPI_GENERIC_ADDRESS *ga, uint64_t val)
 		mask = __BIT(ga->BitWidth) - 1;
 	v &= ~(mask << ga->BitOffset);
 	v |= (val & mask) << ga->BitOffset;
-	wrmsr((u_int)ga->Address, v);
+	/* Nor need a field the table has written be writable.  */
+	if (wrmsr_safe((u_int)ga->Address, v) != 0)
+		return AE_ACCESS;
 	return AE_OK;
 }
 

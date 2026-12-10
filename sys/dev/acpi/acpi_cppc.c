@@ -138,6 +138,7 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 	ACPI_INTEGER val;
 	ACPI_STATUS rv;
 	CPCPackageElement i;
+	int bound;
 
 	aprint_naive("\n");
 	aprint_normal(": Processor Performance Control (%s)\n", cpu_name(ci));
@@ -222,12 +223,12 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 	 * registers can be reached from here.  The rest waits for every
 	 * CPU to run.
 	 */
-	kpreempt_disable();
+	bound = curlwp_bind();	/* a register elsewhere may sleep */
 	if (ci == curcpu() && sc->sc_oncpu) {
 		sc->sc_ok = cppc_start(sc);
 		sc->sc_started = true;
 	}
-	kpreempt_enable();
+	curlwp_bindx(bound);
 	if (!sc->sc_oncpu) {
 		sc->sc_ok = cppc_start(sc);
 		sc->sc_started = true;
@@ -275,8 +276,9 @@ cppc_parse_cpc(struct cppc_softc *sc)
 	    ACPI_TYPE_INTEGER) {
 		return AE_TYPE;
 	}
-	sc->sc_ncpc =
-	    sc->sc_cpc->Package.Elements[CPCNumEntries].Integer.Value;
+	/* No more entries than the package holds, whatever it says.  */
+	sc->sc_ncpc = MIN(sc->sc_cpc->Package.Count,
+	    sc->sc_cpc->Package.Elements[CPCNumEntries].Integer.Value);
 
 	return AE_OK;
 }
@@ -398,7 +400,8 @@ cppc_cpufreq_init(struct cppc_softc *sc)
 			return rv;
 		}
 	}
-	if (min_freq && nom_freq) {
+	if (min_freq && nom_freq && nom_freq > min_freq &&
+	    perf[1] > perf[3]) {
 		sc->sc_freq_range = nom_freq - min_freq;
 		sc->sc_perf_range = perf[1] - perf[3];
 	} else {

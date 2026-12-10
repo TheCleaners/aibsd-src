@@ -196,6 +196,25 @@ ENTRY(rdmsr_safe)
 	ret
 END(rdmsr_safe)
 
+/* int wrmsr_safe(u_int msr, uint64_t data) */
+ENTRY(wrmsr_safe)
+	movl	CPUVAR(CURLWP), %ecx
+	movl	L_PCB(%ecx), %ecx
+	movl	$_C_LABEL(msr_onfault), PCB_ONFAULT(%ecx)
+
+	movl	4(%esp), %ecx /* u_int msr */
+	movl	8(%esp), %eax /* low-order bits */
+	movl	12(%esp), %edx /* high-order bits */
+	wrmsr
+	xorl	%eax, %eax    /* "no error" */
+
+	movl	CPUVAR(CURLWP), %ecx
+	movl	L_PCB(%ecx), %ecx
+	movl	%eax, PCB_ONFAULT(%ecx)
+
+	ret
+END(wrmsr_safe)
+
 /*
  * MSR operations fault handler
  */

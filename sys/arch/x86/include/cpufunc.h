@@ -641,6 +641,7 @@ rdmsr_locked(u_int msr)
 }
 
 int	rdmsr_safe(u_int, uint64_t *);
+int	wrmsr_safe(u_int, uint64_t);
 
 static inline void
 wrmsr(u_int msr, uint64_t val)

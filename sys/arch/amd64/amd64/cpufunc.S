@@ -343,6 +343,24 @@ ENTRY(rdmsr_safe)
 	ret
 END(rdmsr_safe)
 
+/* int wrmsr_safe(u_int msr, uint64_t data) */
+ENTRY(wrmsr_safe)
+	movq	CPUVAR(CURLWP), %r8
+	movq	L_PCB(%r8), %r8
+	movq	$_C_LABEL(msr_onfault), PCB_ONFAULT(%r8)
+
+	movl	%edi, %ecx
+	movl	%esi, %eax
+	movq	%rsi, %rdx
+	shrq	$32, %rdx
+	wrmsr
+
+	xorq	%rax, %rax
+	movq	%rax, PCB_ONFAULT(%r8)
+	KMSAN_INIT_RET(4)
+	ret
+END(wrmsr_safe)
+
 ENTRY(msr_onfault)
 	movq	CPUVAR(CURLWP), %r8
 	movq	L_PCB(%r8), %r8
