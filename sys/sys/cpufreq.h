@@ -109,11 +109,31 @@ struct cpufreq_attach_args {
 	u_int		ca_current;	/* the rate now, one of them */
 	/* Set the rate.  Called by the domain's thread only; may sleep. */
 	int		(*ca_set)(void *, u_int);
+	/*
+	 * Hardware that follows the load itself gives ca_range and no
+	 * ca_set: the lowest and the highest rate it may choose, kHz,
+	 * and what to prefer between them (CPUFREQ_PREF_*).  ca_rates
+	 * then holds its lowest and highest rate, ca_current is not
+	 * used, and the load is not measured.  Called by the domain's
+	 * thread only; may sleep.
+	 */
+	int		(*ca_range)(void *, u_int, u_int, u_int);
+	/* Optional: the rate now, kHz.  May sleep. */
+	u_int		(*ca_get)(void *);
 	void		*ca_cookie;
 };
 
+#define	CPUFREQ_PREF_PERFORMANCE	0
+#define	CPUFREQ_PREF_BALANCED		128
+#define	CPUFREQ_PREF_SAVING		255
+
 #define	CPUFREQ_REQ_MIN		0	/* not below */
 #define	CPUFREQ_REQ_MAX		1	/* not above */
+/*
+ * Or'ed in: the request passes on what the firmware asks for.  The
+ * administrator can have these ignored (kern.cpufreq.<name>.firmware).
+ */
+#define	CPUFREQ_REQ_FIRMWARE	0x10
 
 #define	CPUFREQ_POLICY_AUTO	0	/* the rate follows the load */
 #define	CPUFREQ_POLICY_FIXED	1	/* the rate last given */
@@ -129,6 +149,9 @@ u_int		cpufreq_domain_rate(struct cpufreq_domain *);
 
 struct cpufreq_req *
 		cpufreq_req_add(struct cpufreq_domain *, int, u_int,
+		    const char *);
+struct cpufreq_req *
+		cpufreq_req_add_cpu(struct cpu_info *, int, u_int,
 		    const char *);
 void		cpufreq_req_update(struct cpufreq_req *, u_int);
 void		cpufreq_req_remove(struct cpufreq_req *);

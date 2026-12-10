@@ -7,7 +7,7 @@
  */
 
 /*
- * The arithmetic of the CPU clock rates (cpufreq_pick,
+ * The arithmetic of the CPU clock rates (cpufreq_pick, cpufreq_range,
  * cpufreq_util_step and cpufreq_want in sys/kern/kern_cpufreq.c,
  * copied here), for every input.
  *
@@ -16,6 +16,15 @@
  * ceiling if any rate is that low; it is enough for what is wanted
  * and for the floor, as far as the ceiling and the rates allow; and
  * no lower rate would do.
+ *
+ * cpufreq_range, for hardware that chooses its own rate between a
+ * lowest and a highest, and any policy, fixed rate, floor and ceiling:
+ * the range lies within what the hardware can do; its top is not
+ * above the ceiling if the hardware can go that low; its bottom is
+ * not below the floor as far as the top allows; without a floor or a
+ * ceiling the automatic policy leaves the hardware its whole range;
+ * every other policy gives one rate, and a fixed rate that is allowed
+ * is given as it is.
  *
  * cpufreq_util_step, for any share up to one, any time and any busy
  * time: the share stays at most one; a fully busy interval does not
@@ -36,6 +45,10 @@ typedef unsigned int uint32_t;
 #define	UINT_MAX		0xffffffffU
 #define	CPUFREQ_UTIL_ONE	1024U
 #define	CPUFREQ_HALFLIFE_NS	32000000U
+#define	CPUFREQ_POLICY_AUTO	0
+#define	CPUFREQ_POLICY_FIXED	1
+#define	CPUFREQ_POLICY_MAX	2
+#define	CPUFREQ_POLICY_MIN	3
 
 static u_int
 cpufreq_pick(const u_int *rates, u_int n, u_int want, u_int flr, u_int ceil)
@@ -110,6 +123,41 @@ cpufreq_want(u_int cur, u_int util, u_int headroom8)
 	return w > UINT_MAX ? UINT_MAX : (u_int)w;
 }
 
+static void
+cpufreq_range(u_int lowest, u_int highest, u_int policy, u_int fixed,
+    u_int flr, u_int ceil, u_int *lop, u_int *hip)
+{
+	u_int lo, hi;
+
+	hi = highest;
+	if (hi > ceil)
+		hi = ceil;
+	if (hi < lowest)
+		hi = lowest;
+	lo = lowest;
+	if (lo < flr)
+		lo = flr;
+	if (lo > hi)
+		lo = hi;
+	switch (policy) {
+	case CPUFREQ_POLICY_FIXED:
+		if (fixed < lo)
+			fixed = lo;
+		if (fixed > hi)
+			fixed = hi;
+		lo = hi = fixed;
+		break;
+	case CPUFREQ_POLICY_MAX:
+		lo = hi;
+		break;
+	case CPUFREQ_POLICY_MIN:
+		hi = lo;
+		break;
+	}
+	*lop = lo;
+	*hip = hi;
+}
+
 u_int nondet_uint(void);
 uint64_t nondet_u64(void);
 
@@ -160,6 +208,35 @@ main(void)
 	__CPROVER_assert(!lower_would_do, "the lowest that is enough");
 	__CPROVER_assert(rates[0] <= ceil || r == rates[0],
 	    "the lowest when none is under the ceiling");
+
+	/* cpufreq_range */
+	{
+		u_int lowest = nondet_uint(), highest = nondet_uint();
+		u_int policy = nondet_uint(), fixed = nondet_uint();
+		u_int f = nondet_uint(), c = nondet_uint(), lo, hi, top;
+
+		__CPROVER_assume(lowest <= highest);
+		__CPROVER_assume(policy <= CPUFREQ_POLICY_MIN);
+		cpufreq_range(lowest, highest, policy, fixed, f, c, &lo, &hi);
+		top = highest < c ? highest : c;
+		if (top < lowest)
+			top = lowest;
+		__CPROVER_assert(lowest <= lo && lo <= hi && hi <= highest,
+		    "within what the hardware can do");
+		__CPROVER_assert(c < lowest || hi <= c,
+		    "range: not above the ceiling");
+		if (policy == CPUFREQ_POLICY_AUTO)
+			__CPROVER_assert(f > top || lo >= f,
+			    "range: not below the floor");
+		if (policy == CPUFREQ_POLICY_AUTO && f == 0 && c == UINT_MAX)
+			__CPROVER_assert(lo == lowest && hi == highest,
+			    "left alone: the whole range");
+		if (policy != CPUFREQ_POLICY_AUTO)
+			__CPROVER_assert(lo == hi, "one rate");
+		if (policy == CPUFREQ_POLICY_FIXED && fixed <= top &&
+		    fixed >= lowest && fixed >= f)
+			__CPROVER_assert(lo == fixed, "the fixed rate itself");
+	}
 
 	/* cpufreq_util_step */
 	{

@@ -73,10 +73,13 @@ kern/CpuFreq.tla	Who decides the rate of a CPU clock and who
 			not set aside by the load, and a floor or a
 			ceiling is honoured.
 kern/CpuFreqPick.c	The arithmetic of the same (cpufreq_pick,
-			cpufreq_util_step, cpufreq_want), for every
-			input: the rate picked is one of the rates,
-			under the ceiling, enough if any is and the
-			lowest such; the share of time busy stays in
+			cpufreq_range, cpufreq_util_step,
+			cpufreq_want), for every input: the rate
+			picked is one of the rates, under the ceiling,
+			enough if any is and the lowest such; the
+			range given to hardware that chooses its own
+			rate lies within what it can do and under the
+			ceiling; the share of time busy stays in
 			range and every interval from a tenth of a
 			millisecond on moves it.
 
