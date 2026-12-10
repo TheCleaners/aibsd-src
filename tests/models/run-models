@@ -11,16 +11,49 @@
 # the TLA+ tools: set TLA2TOOLS to tla2tools.jar.  Nothing is written
 # into the source tree.
 #
-# usage: run-models [model.cfg ...]
+# The C models (*.c) need CBMC (goto-cc, goto-instrument, cbmc) and are
+# skipped without it.  Each is checked with stores delayed in a store
+# buffer (--mm tso), and must hold as it is and fail with -DNO_BARRIER.
+#
+# usage: run-models [model.cfg | model.c ...]
 
 dir=$(cd "$(dirname "$0")" && pwd)
 : "${TLA2TOOLS:?set TLA2TOOLS to tla2tools.jar}"
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
-[ $# -gt 0 ] || set -- "$dir"/*/*.cfg
+cbmc_run()
+{
+	# cbmc_run file.c [-Dmacro]: the checker's verdict
+	cp "$1" "$work"/ || return 1
+	(cd "$work" && rm -f m.gb mi.gb &&
+	    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
+	    goto-instrument --mm tso m.gb mi.gb >/dev/null 2>&1 &&
+	    cbmc mi.gb 2>&1 | sed -n 's/^VERIFICATION //p')
+}
+
+[ $# -gt 0 ] || set -- "$dir"/*/*.cfg "$dir"/*/*.c
 status=0
 for cfg; do
+	case $cfg in
+	*.c)
+		name=$(basename "${cfg%.c}")
+		if ! command -v cbmc >/dev/null 2>&1 ||
+		    ! command -v goto-instrument >/dev/null 2>&1; then
+			echo "$name: skipped, no cbmc"
+			continue
+		fi
+		holds=$(cbmc_run "$cfg")
+		broken=$(cbmc_run "$cfg" -DNO_BARRIER)
+		if [ "$holds" = SUCCESSFUL ] && [ "$broken" = FAILED ]; then
+			echo "$name: ok, and fails without the barrier"
+		else
+			echo "$name: FAILED (as it is: ${holds:-no verdict};" \
+			    "without the barrier: ${broken:-no verdict})"
+			status=1
+		fi
+		continue;;
+	esac
 	# Model_variant.cfg is a second run of Model.tla.
 	spec=${cfg%.cfg}
 	spec=${spec%%_*}.tla

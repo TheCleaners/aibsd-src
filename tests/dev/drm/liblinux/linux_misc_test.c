@@ -36,6 +36,7 @@
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/kthread.h>
 
 #include <linux/atomic.h>
 #include <linux/compiler.h>
@@ -62,6 +63,7 @@
 #include <linux/static_init_netbsd.h>
 #include <linux/string.h>
 #include <linux/string_helpers.h>
+#include <linux/workqueue.h>
 
 #include "drm_linux_tests.h"
 
@@ -765,5 +767,132 @@ drm_linux_test_misc_sg_iter(void)
 	sg_dma_address(&sgl[1]) = 0x400800;
 	sg_dma_len(&sgl[1]) = PAGE_SIZE;
 	CHECK(sg_dma_page_count(&sgl[1]) == 2);
+	return NULL;
+}
+
+/*
+ * disable_work_sync, disable_delayed_work_sync: from the return to the
+ * matching enable the work item is refused, is not pending and does
+ * not run, also while other threads keep queueing it; the disables
+ * nest.
+ */
+static struct {
+	struct workqueue_struct	*wq;
+	struct work_struct	work;
+	struct delayed_work	dwork;
+	volatile unsigned	sealed;		/* work must not run */
+	volatile unsigned	dsealed;	/* dwork must not run */
+	volatile unsigned	ran, dran;
+	volatile unsigned	bad;		/* ran while sealed */
+	volatile unsigned	stop;
+} wd;
+
+static void
+wd_work(struct work_struct *work)
+{
+
+	atomic_inc_uint(&wd.ran);
+	if (atomic_load_relaxed(&wd.sealed))
+		atomic_inc_uint(&wd.bad);
+}
+
+static void
+wd_dwork(struct work_struct *work)
+{
+
+	atomic_inc_uint(&wd.dran);
+	if (atomic_load_relaxed(&wd.dsealed))
+		atomic_inc_uint(&wd.bad);
+}
+
+static void
+wd_queuer(void *cookie)
+{
+	unsigned n = 0;
+
+	while (!atomic_load_relaxed(&wd.stop)) {
+		queue_work(wd.wq, &wd.work);
+		if (n & 1)
+			queue_delayed_work(wd.wq, &wd.dwork, 0);
+		else
+			mod_delayed_work(wd.wq, &wd.dwork, 0);
+		/* A rump kernel does not preempt: let the others run.  */
+		if ((++n & 0x3f) == 0)
+			kpause("wdtestq", false, 1, NULL);
+	}
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_misc_work_disable(void)
+{
+	struct lwp *l[4];
+	unsigned i, ran;
+
+	drm_linux_test_setup();
+
+	memset(&wd, 0, sizeof(wd));
+	wd.wq = alloc_ordered_workqueue("wdtest", 0);
+	CHECK(wd.wq != NULL);
+	INIT_WORK(&wd.work, wd_work);
+	INIT_DELAYED_WORK(&wd.dwork, wd_dwork);
+
+	/* A work item that was never queued: disabled, it is refused.  */
+	CHECK(!disable_work_sync(&wd.work));
+	CHECK(!queue_work(wd.wq, &wd.work));
+	CHECK(!work_pending(&wd.work));
+	CHECK(!disable_work_sync(&wd.work));	/* disables nest */
+	CHECK(!enable_work(&wd.work));
+	CHECK(!queue_work(wd.wq, &wd.work));
+	CHECK(enable_work(&wd.work));
+	CHECK(queue_work(wd.wq, &wd.work));
+	flush_work(&wd.work);
+	CHECK(wd.ran == 1);
+
+	CHECK(!disable_delayed_work_sync(&wd.dwork));
+	CHECK(!queue_delayed_work(wd.wq, &wd.dwork, 0));
+	CHECK(!mod_delayed_work(wd.wq, &wd.dwork, 0));
+	CHECK(!delayed_work_pending(&wd.dwork));
+	CHECK(enable_delayed_work(&wd.dwork));
+	CHECK(queue_delayed_work(wd.wq, &wd.dwork, 0));
+	flush_delayed_work(&wd.dwork);
+	CHECK(wd.dran == 1);
+
+	/* Disabling takes a pending work item off: it does not run.  */
+	ran = wd.dran;
+	CHECK(queue_delayed_work(wd.wq, &wd.dwork, 10 * hz));
+	CHECK(disable_delayed_work_sync(&wd.dwork));
+	CHECK(!delayed_work_pending(&wd.dwork));
+	CHECK(enable_delayed_work(&wd.dwork));
+	CHECK(wd.dran == ran);
+
+	/* Against threads that queue all the time.  */
+	for (i = 0; i < __arraycount(l); i++)
+		CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN,
+		    NULL, wd_queuer, NULL, &l[i], "wdtestq%u", i) == 0);
+	for (i = 0; i < 400; i++) {
+		(void)disable_work_sync(&wd.work);
+		atomic_store_relaxed(&wd.sealed, 1);
+		(void)disable_delayed_work_sync(&wd.dwork);
+		atomic_store_relaxed(&wd.dsealed, 1);
+		/* Time for a work item queued in spite of it to run.  */
+		kpause("wdtest", false, 1, NULL);
+		atomic_store_relaxed(&wd.dsealed, 0);
+		(void)enable_delayed_work(&wd.dwork);
+		atomic_store_relaxed(&wd.sealed, 0);
+		(void)enable_work(&wd.work);
+		if ((i & 7) == 0)
+			kpause("wdtest", false, 1, NULL);
+	}
+	atomic_store_relaxed(&wd.stop, 1);
+	for (i = 0; i < __arraycount(l); i++)
+		CHECK(kthread_join(l[i]) == 0);
+	(void)cancel_work_sync(&wd.work);
+	(void)cancel_delayed_work_sync(&wd.dwork);
+	destroy_workqueue(wd.wq);
+
+	CHECK(wd.ran > 1);		/* the queuers got through */
+	CHECK(wd.dran > 1);
+	CHECK(wd.bad == 0);
 	return NULL;
 }

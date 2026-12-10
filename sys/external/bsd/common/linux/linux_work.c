@@ -576,6 +576,40 @@ INIT_WORK(struct work_struct *work, void (*fn)(struct work_struct *))
 }
 
 /*
+ * work_disable_raise(count), work_disabled_p(count)
+ *
+ *	A disabler and a queuer need not share a lock: for a work item
+ *	that was never queued, the cancel in disable_work_sync finds no
+ *	queue and takes none.  So the disabler raises the count and
+ *	then reads work_owner; the queuer claims the work item in
+ *	work_owner and then reads the count.  With each store made
+ *	before the load that follows it, one of the two sees the
+ *	other: the queuer gives its claim back, or the disabler finds
+ *	the queue and takes the work item off under its lock
+ *	(tests/models/linux/WorkDisable.tla).
+ */
+static void
+work_disable_raise(volatile unsigned *count)
+{
+
+	atomic_inc_uint(count);
+#ifndef __HAVE_ATOMIC_AS_MEMBAR
+	membar_sync();
+#endif
+}
+
+/* Call with the work item claimed, or the answer may be stale.  */
+static bool
+work_disabled_p(volatile unsigned *count)
+{
+
+#ifndef __HAVE_ATOMIC_AS_MEMBAR
+	membar_sync();
+#endif
+	return atomic_load_relaxed(count) != 0;
+}
+
+/*
  * disable_work(work), disable_work_sync(work), enable_work(work)
  *
  *	Linux 6.10's disabling: queue_work refuses a disabled work item
@@ -588,7 +622,7 @@ bool
 disable_work(struct work_struct *work)
 {
 
-	atomic_inc_uint(&work->work_disable);
+	work_disable_raise(&work->work_disable);
 	return cancel_work(work);
 }
 
@@ -596,7 +630,7 @@ bool
 disable_work_sync(struct work_struct *work)
 {
 
-	atomic_inc_uint(&work->work_disable);
+	work_disable_raise(&work->work_disable);
 	return cancel_work_sync(work);
 }
 
@@ -750,10 +784,18 @@ queue_work(struct workqueue_struct *wq, struct work_struct *work)
 
 	KASSERT(wq != NULL);
 
-	if (__predict_false(atomic_load_relaxed(&work->work_disable)))
-		return false;
 	mutex_enter(&wq->wq_lock);
-	if (__predict_true(acquire_work(work, wq))) {
+	if (!acquire_work(work, wq)) {
+		/*
+		 * It was already on this workqueue.  Nothing to do
+		 * since it is already queued.
+		 */
+		newly_queued = false;
+	} else if (__predict_false(work_disabled_p(&work->work_disable))) {
+		/* Disabled: give the claim back.  */
+		release_work(work, wq);
+		newly_queued = false;
+	} else {
 		/*
 		 * It wasn't on any workqueue at all.  Put it on this
 		 * one, and signal the worker thread that there is work
@@ -763,12 +805,6 @@ queue_work(struct workqueue_struct *wq, struct work_struct *work)
 		cv_broadcast(&wq->wq_cv);
 		SDT_PROBE2(sdt, linux, work, queue,  work, wq);
 		newly_queued = true;
-	} else {
-		/*
-		 * It was already on this workqueue.  Nothing to do
-		 * since it is already queued.
-		 */
-		newly_queued = false;
 	}
 	mutex_exit(&wq->wq_lock);
 
@@ -1020,11 +1056,21 @@ queue_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
     unsigned long ticks)
 {
 	bool newly_queued;
+	bool claimed;
 
-	if (dw->dw_disabled)
-		return false;
 	mutex_enter(&wq->wq_lock);
-	if (__predict_true(acquire_work(&dw->work, wq))) {
+	claimed = acquire_work(&dw->work, wq);
+	if (__predict_false(work_disabled_p(&dw->dw_disabled))) {
+		/*
+		 * Disabled: give a new claim back, and leave one that
+		 * was there to the disabler, which is cancelling it.
+		 */
+		if (claimed)
+			release_work(&dw->work, wq);
+		mutex_exit(&wq->wq_lock);
+		return false;
+	}
+	if (__predict_true(claimed)) {
 		/*
 		 * It wasn't on any workqueue at all.  Schedule it to
 		 * run on this one.
@@ -1095,11 +1141,18 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
     unsigned long ticks)
 {
 	bool timer_modified;
+	bool claimed;
 
-	if (dw->dw_disabled)
-		return false;
 	mutex_enter(&wq->wq_lock);
-	if (acquire_work(&dw->work, wq)) {
+	claimed = acquire_work(&dw->work, wq);
+	if (__predict_false(work_disabled_p(&dw->dw_disabled))) {
+		/* As in queue_delayed_work.  */
+		if (claimed)
+			release_work(&dw->work, wq);
+		mutex_exit(&wq->wq_lock);
+		return false;
+	}
+	if (claimed) {
 		/*
 		 * It wasn't on any workqueue at all.  Schedule it to
 		 * run on this one.
@@ -1730,7 +1783,7 @@ bool
 disable_delayed_work_sync(struct delayed_work *dw)
 {
 
-	atomic_inc_uint(&dw->dw_disabled);
+	work_disable_raise(&dw->dw_disabled);
 	return cancel_delayed_work_sync(dw);
 }
 

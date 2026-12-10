@@ -33,3 +33,16 @@ kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_createv_num		ced38a20a5bebe90
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_realloc		3384af18ad78dccfcdad37f3dd771ed43d7aa3a4639d6412a0153825d0e4d6e5
 kern/SysctlNode.tla	sys/dev/clk/clk.c		create_clk_node		89427e4d3ac1eb2151ade9698cd1a5ef47bf0b4a3788f8f4116b848773c7b3a4
 kern/SysctlNode.tla	sys/dev/clk/clk.c		create_domain_node		13a4e173ed59b5ebf13d3fc83861aa2fe9a644923af9e2e9a75f1461449e171a
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		queue_work		2429718add5bf53f81cfa4b6bfb9679a621f0af7a5a2ac7251124de6b4a03c76
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		acquire_work		f34db73f37b79a145ce687049babce14462405512d391001f0785fdbfb273029
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		release_work		3471cb52dec2befa6796146e03a23c90456e5770738a92045f9077862bf5dbbb
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		disable_work_sync		64d5fcc0144ce69ad9c4bbc9e322407f8a0ff09e49e227f8658db89aba7efcc3
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work_sync		c41fbe34e7835e44661cc63fbabe20e1cc19e66c31a90a0fdb142bdd27f95111
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		wait_for_current_work		d4c56d61b7c4fbcb42ce07f6b5b2636efb4bcc0b1bd6f2c2d9cfe33da9c3fbf4
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		a1c7e9558e10f89fff605235999666ba6ea2837cc999fb655cbf811c8c67bc57
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		enable_work		6b03b197a3491fc75798b767f0c9ff3227f7ec2b7085833ff1102e5457caf760
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		queue_delayed_work		3b985c28a43c7e2c3c6c1e0ce08e6391d436a8430b7bcd9082fe67e0722874cf
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		mod_delayed_work		eca92cbc01cdea534f6e30d8acb848e7dc85418220a00421ae289380890c8090
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		disable_delayed_work_sync		8b50e6fcc52afbd5925bef6587d7dbafa9dc380c6ddcc090b7a6830195c18083
+linux/WorkDisableBarrier.c	sys/external/bsd/common/linux/linux_work.c		work_disable_raise		4d9f25f22d73ec0856ab328bdbb8a1d76350cf39cb2a4be5a6ebdde503d845fa
+linux/WorkDisableBarrier.c	sys/external/bsd/common/linux/linux_work.c		work_disabled_p		097a018a121ac43674f48ca145430b35fdd4dc1d054b8ce0e682ceab7b53a3f0

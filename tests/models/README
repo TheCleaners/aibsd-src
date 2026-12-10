@@ -52,9 +52,25 @@ kern/SysctlNode.tla	What a subsystem keeps of a sysctl node it
 			later never read a freed array, and each
 			holds its own child's number.
 
+linux/WorkDisable.tla	A work item that one thread disables for
+			teardown while others queue it
+			(disable_work_sync, queue_work, the worker):
+			from the disable's return to the enable it is
+			neither on the queue nor running, though the
+			two sides need not share a lock.
+linux/WorkDisableBarrier.c
+			The two stores and two loads that model rests
+			on, with stores that reach other CPUs late:
+			one side sees the other given membar_sync()
+			between store and load, and not without.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models
+
+The C models need CBMC and are skipped without it; run-models checks
+each with stores delayed in a store buffer, as it is and with its
+barrier left out, and wants the second to fail.
 
 The TLA+ models with more than one thread are written in PlusCal, in
 a comment at the top of the .tla file, with the TLA+ translation below
