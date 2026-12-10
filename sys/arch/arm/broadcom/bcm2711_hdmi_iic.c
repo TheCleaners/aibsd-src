@@ -25,9 +25,9 @@
  * a transaction that follows one without a stop begin with a repeated
  * start.
  *
- * A write without a stop that a read follows -- how an EDID is read:
- * the offset, then the bytes -- is not sent when it is asked for but
- * kept, and sent with the read as the controller's write-then-read:
+ * A write without a stop that a read follows -- the offset before a
+ * register is read, or the E-DDC segment before an EDID block -- is
+ * not sent when it is asked for but kept, and sent with the read as the controller's write-then-read:
  * a read alone after a write without a stop did not work reliably on
  * the hardware (it ends flagged as not acknowledged).
  *
@@ -43,11 +43,11 @@
  * - A read cannot be continued: the controller does not acknowledge
  *   the last byte it reads, with or without a stop.  A read of more
  *   than 32 bytes is therefore issued as several reads, each with its
- *   own start and stop, which a device with an address pointer (an
- *   EDID EEPROM, SCDC) continues where the last one ended.  Within
- *   one E-DDC segment that is exact; a read that runs on in a segment
- *   other than 0 for more than 32 bytes would fall back to segment 0,
- *   since the stop resets the segment pointer.
+ *   own start and stop.  One that follows a one-byte write is taken
+ *   for a read at an offset (EDID, SCDC): each part sends the offset
+ *   again, moved on, and before it the write that came before the
+ *   whole (the E-DDC segment pointer, which a stop resets).  Any other
+ *   long read relies on the device going on where it stopped.
  * - The second register block of the node ("auto-i2c") can run
  *   transactions by itself; it is left alone, as the firmware left it.
  */
@@ -91,6 +91,10 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #define	BSC_MAXBYTES		32
 
+/* Bounds of sc_patience.  */
+#define	BSC_PATIENCE_MIN	8
+#define	BSC_PATIENCE_MAX	512
+
 struct bcmhdmiiic_softc {
 	device_t		sc_dev;
 	bus_space_tag_t		sc_bst;
@@ -103,6 +107,13 @@ struct bcmhdmiiic_softc {
 	size_t			sc_pend_len;	/* 0: none */
 	uint8_t			sc_pend[BSC_MAXBYTES];
 	bool			sc_held;	/* last one sent had no stop */
+	i2c_addr_t		sc_held_addr;	/* and went here */
+
+	/*
+	 * How many times a transaction's own length is waited for it:
+	 * raised when one runs out, for targets that hold the clock.
+	 */
+	u_int			sc_patience;
 };
 
 #define	BSC_READ(sc, reg)						\
@@ -163,18 +174,29 @@ bcmhdmiiic_xact(struct bcmhdmiiic_softc *sc, i2c_addr_t addr,
 	 * times that before giving up.
 	 */
 	us = (u_int)((nw + nr + 2) * 9 * 1000000ULL / sc->sc_freq);
-	for (waited = 0;; waited += us / 8) {
+	for (waited = 0;;) {
 		status = BSC_READ(sc, BSC_IIC_ENABLE);
 		if (status & BSC_IIC_ENABLE_DONE)
 			break;
-		if (waited > 8 * us) {
+		if (waited > sc->sc_patience * us) {
 			BSC_WRITE(sc, BSC_IIC_ENABLE, 0);
+			/* The next one, or the retry, is given longer.  */
+			if (sc->sc_patience < BSC_PATIENCE_MAX)
+				sc->sc_patience *= 2;
 			return ETIMEDOUT;
 		}
-		if (cold || (flags & I2C_F_POLL) != 0 || us / 8 < 2 * tick)
+		/*
+		 * Its own length is waited out busily; past that the
+		 * target is holding the clock, and the CPU is given up
+		 * where it may be.
+		 */
+		if (waited <= 2 * us || cold || (flags & I2C_F_POLL) != 0) {
 			delay(us / 8);
-		else
-			kpause("bcmddc", false, mstohz(us / 8000), NULL);
+			waited += us / 8;
+		} else {
+			kpause("bcmddc", false, 1, NULL);
+			waited += tick;
+		}
 	}
 	BSC_WRITE(sc, BSC_IIC_ENABLE, 0);
 	if (status & BSC_IIC_ENABLE_NOACK)
@@ -200,6 +222,7 @@ bcmhdmiiic_step(struct bcmhdmiiic_softc *sc, i2c_addr_t addr,
 		enable |= BSC_IIC_ENABLE_RESTART;
 	error = bcmhdmiiic_xact(sc, addr, w, nw, r, nr, enable, flags);
 	sc->sc_held = error == 0 && (enable & BSC_IIC_ENABLE_NOSTOP) != 0;
+	sc->sc_held_addr = addr;
 	return error;
 }
 
@@ -232,8 +255,9 @@ bcmhdmiiic_exec(void *priv, i2c_op_t op, i2c_addr_t addr,
 	struct bcmhdmiiic_softc * const sc = priv;
 	const bool rd = I2C_OP_READ_P(op);
 	const uint8_t *cmd = cmdbuf, *w;
-	uint8_t wbuf[BSC_MAXBYTES], *data = buf;
-	size_t nw, n, off;
+	uint8_t wbuf[BSC_MAXBYTES], pfx[BSC_MAXBYTES], *data = buf;
+	i2c_addr_t pfx_addr = 0;
+	size_t nw, n, off, npfx = 0;
 	int error;
 
 	/*
@@ -246,6 +270,10 @@ bcmhdmiiic_exec(void *priv, i2c_op_t op, i2c_addr_t addr,
 	    !(rd && cmdlen == 0 && addr == sc->sc_pend_addr)) {
 		(void)bcmhdmiiic_write(sc, sc->sc_pend_addr, sc->sc_pend,
 		    sc->sc_pend_len, false, flags);
+		/* A read that follows may have to send it again.  */
+		memcpy(pfx, sc->sc_pend, sc->sc_pend_len);
+		pfx_addr = sc->sc_pend_addr;
+		npfx = sc->sc_pend_len;
 		sc->sc_pend_len = 0;
 	}
 
@@ -295,8 +323,12 @@ bcmhdmiiic_exec(void *priv, i2c_op_t op, i2c_addr_t addr,
 
 	/*
 	 * A read.  What is sent before it, the command or the kept
-	 * write, goes with its first 32 bytes as a write-then-read; the
-	 * rest are reads of their own (see above).
+	 * write, goes with its first 32 bytes as a write-then-read.
+	 * The rest are transactions of their own (see above): with a
+	 * command of one byte, taken for the offset to read at, the
+	 * same again with the offset moved on, and before it the write
+	 * that preceded the first (the segment pointer, which the stop
+	 * in between has reset).
 	 */
 	if (sc->sc_pend_len != 0) {
 		w = sc->sc_pend;
@@ -308,17 +340,57 @@ bcmhdmiiic_exec(void *priv, i2c_op_t op, i2c_addr_t addr,
 	}
 	if (nw > BSC_MAXBYTES)
 		return EINVAL;
-	if (len == 0)
-		return nw == 0 ? 0 :
-		    bcmhdmiiic_write(sc, addr, w, nw, I2C_OP_STOP_P(op), flags);
+	if (len == 0) {
+		if (nw == 0)	/* a probe of the address */
+			return bcmhdmiiic_step(sc, addr, NULL, 0, wbuf, 1, 0,
+			    flags);
+		return bcmhdmiiic_write(sc, addr, w, nw, I2C_OP_STOP_P(op),
+		    flags);
+	}
 	for (off = 0; off < len; off += n) {
 		n = MIN(len - off, BSC_MAXBYTES);
-		error = bcmhdmiiic_step(sc, addr, w, off == 0 ? nw : 0,
-		    data + off, n, 0, flags);
+		if (off == 0) {
+			error = bcmhdmiiic_step(sc, addr, w, nw, data, n, 0,
+			    flags);
+		} else if (nw == 1 && w[0] + off <= 0xff) {
+			if (npfx != 0)
+				(void)bcmhdmiiic_write(sc, pfx_addr, pfx,
+				    npfx, false, flags);
+			wbuf[0] = w[0] + off;
+			error = bcmhdmiiic_step(sc, addr, wbuf, 1, data + off,
+			    n, 0, flags);
+		} else {
+			error = bcmhdmiiic_step(sc, addr, NULL, 0, data + off,
+			    n, 0, flags);
+		}
 		if (error)
 			return error;
 	}
 	return 0;
+}
+
+/*
+ * The bus is given up.  A write still kept, its read never having
+ * come, goes out now, with a stop; nothing of one caller's is left
+ * for the next.
+ */
+static void
+bcmhdmiiic_release_bus(void *priv, int flags)
+{
+	struct bcmhdmiiic_softc * const sc = priv;
+
+	if (sc->sc_pend_len != 0) {
+		(void)bcmhdmiiic_write(sc, sc->sc_pend_addr, sc->sc_pend,
+		    sc->sc_pend_len, true, flags);
+		sc->sc_pend_len = 0;
+	} else if (sc->sc_held) {
+		/* Left without a stop: an empty read ends it.  */
+		uint8_t b;
+
+		(void)bcmhdmiiic_step(sc, sc->sc_held_addr, NULL, 0, &b, 1, 0,
+		    flags);
+	}
+	sc->sc_held = false;
 }
 
 static int
@@ -352,11 +424,13 @@ bcmhdmiiic_attach(device_t parent, device_t self, void *aux)
 	aprint_naive("\n");
 	aprint_normal(": HDMI DDC\n");
 
+	sc->sc_patience = BSC_PATIENCE_MIN;
 	BSC_WRITE(sc, BSC_IIC_ENABLE, 0);
 	BSC_WRITE(sc, BSC_CTLHI, BSC_READ(sc, BSC_CTLHI) | BSC_CTLHI_4BYTE);
 
 	iic_tag_init(&sc->sc_i2c);
 	sc->sc_i2c.ic_cookie = sc;
 	sc->sc_i2c.ic_exec = bcmhdmiiic_exec;
+	sc->sc_i2c.ic_release_bus = bcmhdmiiic_release_bus;
 	iicbus_attach(self, &sc->sc_i2c);
 }
