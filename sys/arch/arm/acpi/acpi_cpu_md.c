@@ -80,6 +80,14 @@ acpicpu_md_attach(device_t parent, device_t self, void *aux)
  * 	Return a bitmask of ACPICPU_FLAG_* platform specific quirks.
  *
  */
+/* Nothing here takes the P-states over from this driver.  */
+bool
+acpicpu_md_pstate_taken(void)
+{
+
+	return false;
+}
+
 uint32_t
 acpicpu_md_flags(void)
 {
@@ -184,7 +192,12 @@ acpicpu_md_pstate_sysctl_target(SYSCTLFN_ARGS)
 	if (error || newp == NULL)
 		return error;
 
-	cpufreq_set_all(freq);
+	/* A rate given by hand stays: the clock domain keeps to it.  */
+	if (acpicpu_domain != NULL)
+		cpufreq_domain_policy(acpicpu_domain, CPUFREQ_POLICY_FIXED,
+		    freq * 1000);
+	else
+		cpufreq_set_all(freq);
 
 	return 0;
 }

@@ -58,6 +58,8 @@ static int		  acpicpu_detach(device_t, int);
 static int		  acpicpu_once_attach(void);
 static int		  acpicpu_once_detach(void);
 static void		  acpicpu_start(device_t);
+static void		  acpicpu_domain_attach(device_t);
+static int		  acpicpu_domain_set(void *, u_int);
 
 static ACPI_STATUS	  acpicpu_object(ACPI_HANDLE, struct acpicpu_object *);
 static uint32_t		  acpicpu_cap(struct acpicpu_softc *);
@@ -75,6 +77,7 @@ static const char	 *acpicpu_debug_print_dep(uint32_t);
 
 static uint32_t		  acpicpu_count = 0;
 struct acpicpu_softc	**acpicpu_sc = NULL;
+struct cpufreq_domain	 *acpicpu_domain = NULL;
 static bool		  acpicpu_dynamic = true;
 static bool		  acpicpu_passive = true;
 
@@ -254,6 +257,10 @@ acpicpu_once_detach(void)
 	if (acpicpu_count != 0)
 		return EDEADLK;
 
+	if (acpicpu_domain != NULL) {
+		cpufreq_domain_unregister(acpicpu_domain);
+		acpicpu_domain = NULL;
+	}
 	cpufreq_deregister();
 
 	if (acpicpu_sc != NULL)
@@ -271,7 +278,7 @@ acpicpu_start(device_t self)
 	uint32_t i;
 
 	/* The firmware's ceiling as it stands, for each CPU.  */
-	if ((sc->sc_flags & ACPICPU_FLAG_P_CEIL) != 0)
+	if ((sc->sc_flags & (ACPICPU_FLAG_P | ACPICPU_FLAG_P_CEIL)) != 0)
 		(void)AcpiOsExecute(OSL_NOTIFY_HANDLER,
 		    acpicpu_pstate_ceiling, self);
 
@@ -328,7 +335,64 @@ acpicpu_start(device_t self)
 
 		if (cpufreq_register(&cf) != 0)
 			aprint_error_dev(self, "failed to register cpufreq\n");
+		else
+			acpicpu_domain_attach(self);
 	}
+}
+
+/* Set every CPU to the rate; cpufreq(9) carries it to each.  */
+static int
+acpicpu_domain_set(void *cookie, u_int khz)
+{
+
+	cpufreq_set_all(khz / 1000);
+	return cpufreq_get(curcpu()) == khz / 1000 ? 0 : EIO;
+}
+
+/*
+ * The P-states as a clock domain of every CPU: from here on the rate
+ * follows the load, within what is asked of the domain.
+ */
+static void
+acpicpu_domain_attach(device_t self)
+{
+	struct acpicpu_softc *sc = device_private(self);
+	struct cpufreq_attach_args ca;
+	u_int *rates, n = 0, cur, k;
+	uint32_t i;
+
+	/* The table runs from the fastest state down.  */
+	rates = kmem_alloc(sc->sc_pstate_count * sizeof(*rates), KM_SLEEP);
+	for (i = sc->sc_pstate_count; i-- > 0;) {
+		const u_int khz = sc->sc_pstate[i].ps_freq * 1000;
+
+		if (khz != 0 && (n == 0 || khz > rates[n - 1]))
+			rates[n++] = khz;
+	}
+	if (n == 0)
+		goto out;
+
+	cur = cpufreq_get(curcpu()) * 1000;
+	for (k = 0; k < n; k++) {
+		if (rates[k] == cur)
+			break;
+	}
+	if (k == n) {
+		cur = rates[n - 1];
+		cpufreq_set_all(cur / 1000);
+	}
+
+	memset(&ca, 0, sizeof(ca));
+	ca.ca_name = "cpu";
+	ca.ca_rates = rates;
+	ca.ca_nrates = n;
+	ca.ca_current = cur;
+	ca.ca_set = acpicpu_domain_set;
+	acpicpu_domain = cpufreq_domain_register(&ca);
+	if (acpicpu_domain == NULL)
+		aprint_error_dev(self, "couldn't register the clock domain\n");
+out:
+	kmem_free(rates, sc->sc_pstate_count * sizeof(*rates));
 }
 
 SYSCTL_SETUP(acpicpu_sysctl, "acpi_cpu sysctls")
@@ -578,15 +642,11 @@ acpicpu_notify(ACPI_HANDLE hdl, uint32_t evt, void *aux)
 
 	case ACPICPU_P_NOTIFY:
 
-		if ((sc->sc_flags & ACPICPU_FLAG_P_CEIL) != 0) {
-			func = acpicpu_pstate_ceiling;
-			break;
-		}
-
-		if ((sc->sc_flags & ACPICPU_FLAG_P) == 0)
+		if ((sc->sc_flags &
+		    (ACPICPU_FLAG_P | ACPICPU_FLAG_P_CEIL)) == 0)
 			return;
 
-		func = acpicpu_pstate_callback;
+		func = acpicpu_pstate_ceiling;
 		break;
 
 	case ACPICPU_T_NOTIFY:
@@ -637,6 +697,10 @@ acpicpu_resume(device_t self, const pmf_qual_t *qual)
 
 	if ((sc->sc_flags & ACPICPU_FLAG_P) != 0)
 		(void)AcpiOsExecute(handler, acpicpu_pstate_resume, self);
+
+	/* The firmware's ceiling may have moved meanwhile.  */
+	if ((sc->sc_flags & (ACPICPU_FLAG_P | ACPICPU_FLAG_P_CEIL)) != 0)
+		(void)AcpiOsExecute(handler, acpicpu_pstate_ceiling, self);
 
 	if ((sc->sc_flags & ACPICPU_FLAG_T) != 0)
 		(void)AcpiOsExecute(handler, acpicpu_tstate_resume, self);

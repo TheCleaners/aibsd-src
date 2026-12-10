@@ -228,10 +228,12 @@ acpicpu_pstate_resume(void *aux)
 }
 
 /*
- * The firmware's ceiling, where the processor sets its own level: a
- * "not above" request on the CPU's clock domain for as long as _PPC
- * names a state other than the first.  Runs from the ACPI task queue
- * only, one at a time.
+ * The firmware's ceiling, _PPC: a "not above" request on the CPU's
+ * clock domain for as long as it names a state other than the first.
+ * The request is the whole of it: acpicpu_pstate_set() sets what it
+ * is asked for, and whether the firmware is listened to is the clock
+ * domain's to say.  Runs from the ACPI task queue only, one at a
+ * time.
  */
 void
 acpicpu_pstate_ceiling(void *aux)
@@ -258,31 +260,6 @@ acpicpu_pstate_ceiling(void *aux)
 		    CPUFREQ_REQ_MAX | CPUFREQ_REQ_FIRMWARE, khz,
 		    device_xname(self));
 	}
-}
-
-void
-acpicpu_pstate_callback(void *aux)
-{
-	struct acpicpu_softc *sc;
-	device_t self = aux;
-	uint32_t freq;
-
-	sc = device_private(self);
-	mutex_enter(&sc->sc_mtx);
-	acpicpu_pstate_change(sc);
-
-	freq = sc->sc_pstate[sc->sc_pstate_max].ps_freq;
-
-	if (sc->sc_pstate_saved == 0)
-		sc->sc_pstate_saved = sc->sc_pstate_current;
-
-	if (sc->sc_pstate_saved <= freq) {
-		freq = sc->sc_pstate_saved;
-		sc->sc_pstate_saved = 0;
-	}
-
-	mutex_exit(&sc->sc_mtx);
-	cpufreq_set(sc->sc_ci, freq);
 }
 
 static ACPI_STATUS
@@ -990,7 +967,7 @@ acpicpu_pstate_set(void *aux, void *cpu_freq)
 	 * The access needs to be protected since the currently
 	 * available maximum and minimum may change dynamically.
 	 */
-	for (i = sc->sc_pstate_max; i <= sc->sc_pstate_min; i++) {
+	for (i = 0; i < sc->sc_pstate_count; i++) {
 
 		if (__predict_false(sc->sc_pstate[i].ps_freq == 0))
 			continue;

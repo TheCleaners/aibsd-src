@@ -1112,7 +1112,12 @@ acpicpu_md_pstate_sysctl_set(SYSCTLFN_ARGS)
 	if (err != 0 || newp == NULL)
 		return err;
 
-	cpufreq_set_all(freq);
+	/* A rate given by hand stays: the clock domain keeps to it.  */
+	if (acpicpu_domain != NULL)
+		cpufreq_domain_policy(acpicpu_domain, CPUFREQ_POLICY_FIXED,
+		    freq * 1000);
+	else
+		cpufreq_set_all(freq);
 
 	return 0;
 }

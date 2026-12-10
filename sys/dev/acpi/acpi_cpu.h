@@ -194,6 +194,8 @@ struct acpicpu_object {
 };
 
 struct cpufreq_req;
+struct cpufreq_domain;
+extern struct cpufreq_domain *acpicpu_domain;
 
 struct acpicpu_softc {
 	device_t		 sc_dev;
@@ -247,7 +249,6 @@ void		 acpicpu_pstate_detach(device_t);
 void		 acpicpu_pstate_start(device_t);
 void		 acpicpu_pstate_suspend(void *);
 void		 acpicpu_pstate_resume(void *);
-void		 acpicpu_pstate_callback(void *);
 void		 acpicpu_pstate_ceiling(void *);
 void		 acpicpu_pstate_get(void *, void *);
 void		 acpicpu_pstate_set(void *, void *);
