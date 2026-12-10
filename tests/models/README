@@ -72,6 +72,15 @@ x86/TlbShoot.tla	How one CPU gets the others to drop TLB entries
 			count at zero or a packet whose owner has
 			gone; no two interrupts become one; every
 			initiator returns.
+x86/MemType.tla		One memory type for every mapping of a page
+			while its type is changed
+			(pmap_page_set_cacheattr, pmap_enter): it
+			holds if a change and a pmap_enter of the page
+			exclude each other as wholes, which is the
+			callers' part, or if the page is marked as
+			changing under its lock and pmap_enter gives
+			way; not if mappers are only kept out while
+			the type is being changed.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):
