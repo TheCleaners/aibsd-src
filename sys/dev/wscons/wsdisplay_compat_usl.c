@@ -274,22 +274,35 @@ usl_attachack(struct usl_syncdata *sd, int ack)
 	return 0;
 }
 
+/*
+ * The process did not acknowledge that its screen is shown again.
+ *
+ * It has been signalled, and whatever it does next it does as the
+ * screen's owner: it draws, and reads the keyboard in the mode it
+ * asked for.  So the switch is completed, not undone.  Undoing it
+ * (going back to the screen before) left the process drawing over a
+ * screen the kernel took for another's, with the keyboard set up for
+ * that other screen: keys were misread by the one and typed unseen
+ * into the other.  A process that is gone is found below and its
+ * screen released; one that hangs holds its screen either way.
+ */
 static void
 usl_attachtimeout(void *arg)
 {
 	struct usl_syncdata *sd = arg;
-
-	printf("%s\n", __func__);
 
 	if (!(sd->s_flags & SF_ATTACHPENDING)) {
 		printf("%s: not attaching\n", __func__);
 		return;
 	}
 
+	printf("wsdisplay: pid %d did not acknowledge its screen; "
+	    "switched to it regardless\n", sd->s_pid);
+
 	sd->s_flags &= ~SF_ATTACHPENDING;
 
 	if (sd->s_callback)
-		(*sd->s_callback)(sd->s_cbarg, EIO, 0);
+		(*sd->s_callback)(sd->s_cbarg, 0, 0);
 
 	(void) usl_sync_check(sd);
 }
