@@ -65,7 +65,8 @@ struct workqueue_struct {
 	struct work_struct	*wq_current_work;
 	int			wq_flags;
 	bool			wq_dying;
-	uint64_t		wq_gen;
+	bool			wq_inbatch; /* worker is in a batch */
+	uint64_t		wq_gen;	    /* batches completed */
 	struct lwp		*wq_lwp;
 	const char		*wq_name;
 };
@@ -296,6 +297,7 @@ linux_alloc_workqueue_fmt(int flags, unsigned max_active, const char *fmt,
 	wq->wq_current_work = NULL;
 	wq->wq_flags = 0;
 	wq->wq_dying = false;
+	wq->wq_inbatch = false;
 	wq->wq_gen = 0;
 	wq->wq_lwp = NULL;
 	wq->wq_name = name;
@@ -440,6 +442,7 @@ linux_workqueue_thread(void *cookie)
 		 * after the batch.
 		 */
 		SDT_PROBE1(sdt, linux, work, batch__start,  wq);
+		wq->wq_inbatch = true;
 		for (i = 0; i < 2; i++) {
 			if (TAILQ_EMPTY(q[i]))
 				continue;
@@ -476,7 +479,8 @@ linux_workqueue_thread(void *cookie)
 			TAILQ_REMOVE(q[i], &marker, work_entry);
 		}
 
-		/* Notify cancel that we've completed a batch of work.  */
+		/* Notify cancel and flush that we've completed a batch.  */
+		wq->wq_inbatch = false;
 		wq->wq_gen++;
 		cv_broadcast(&wq->wq_cv);
 		SDT_PROBE1(sdt, linux, work, batch__done,  wq);
@@ -1602,58 +1606,42 @@ flush_scheduled_work(void)
 	flush_workqueue(system_wq);
 }
 
-struct flush_work {
-	kmutex_t		fw_lock;
-	kcondvar_t		fw_cv;
-	struct work_struct	fw_work;
-	bool			fw_done;
-};
-
-static void
-flush_work_cb(struct work_struct *work)
-{
-	struct flush_work *fw = container_of(work, struct flush_work, fw_work);
-
-	mutex_enter(&fw->fw_lock);
-	fw->fw_done = true;
-	cv_broadcast(&fw->fw_cv);
-	mutex_exit(&fw->fw_lock);
-}
-
 /*
  * flush_workqueue(wq)
  *
- *	Wait for all work queued on wq to complete.  This does not
- *	include delayed work.
+ *	Wait for all work queued on wq to complete: the work on the
+ *	queue and the delayed work whose delay is over.  This does not
+ *	include delayed work still waiting for its delay.
+ *
+ *	The worker runs its two queues in batches, and a batch runs
+ *	at least what was on the first queue when it started and what
+ *	was on the second when it turned to that.  So what was queued
+ *	before now has run when the first batch that starts after now
+ *	has ended: the next batch to end if none is in progress, the
+ *	one after that if one is -- or sooner, if the worker runs out
+ *	of work before then.  (A work item put on the first queue as a
+ *	marker says nothing about the second queue, which the worker
+ *	turns to afterwards.)
  */
 void
 flush_workqueue(struct workqueue_struct *wq)
 {
-	struct flush_work fw;
+	uint64_t gen;
 
 	if (lwp_getspecific(workqueue_key) == wq) {
 		SDT_PROBE1(sdt, linux, work, flush__self,  wq);
 		return;
 	}
 
-	mutex_init(&fw.fw_lock, MUTEX_DEFAULT, IPL_VM);
-	cv_init(&fw.fw_cv, "lxwqflsh");
-	INIT_WORK(&fw.fw_work, &flush_work_cb);
-	fw.fw_done = false;
-
 	SDT_PROBE1(sdt, linux, work, flush__start,  wq);
-	queue_work(wq, &fw.fw_work);
-
-	mutex_enter(&fw.fw_lock);
-	while (!fw.fw_done)
-		cv_wait(&fw.fw_cv, &fw.fw_lock);
-	mutex_exit(&fw.fw_lock);
+	mutex_enter(&wq->wq_lock);
+	gen = wq->wq_gen + (wq->wq_inbatch ? 2 : 1);
+	while (wq->wq_gen < gen &&
+	    (wq->wq_inbatch || !TAILQ_EMPTY(&wq->wq_queue) ||
+		!TAILQ_EMPTY(&wq->wq_dqueue)))
+		cv_wait(&wq->wq_cv, &wq->wq_lock);
+	mutex_exit(&wq->wq_lock);
 	SDT_PROBE1(sdt, linux, work, flush__done,  wq);
-
-	KASSERT(fw.fw_done);
-	/* no DESTROY_WORK */
-	cv_destroy(&fw.fw_cv);
-	mutex_destroy(&fw.fw_lock);
 }
 
 /*

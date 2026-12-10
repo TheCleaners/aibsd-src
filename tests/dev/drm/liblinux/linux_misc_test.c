@@ -786,6 +786,8 @@ static struct {
 	volatile unsigned	bad;		/* ran while sealed */
 	volatile unsigned	stop;
 	struct delayed_work	again;
+	struct delayed_work	slow;
+	volatile unsigned	sran;
 	volatile unsigned	inside;		/* wd_again is running */
 } wd;
 
@@ -805,6 +807,15 @@ wd_dwork(struct work_struct *work)
 	atomic_inc_uint(&wd.dran);
 	if (atomic_load_relaxed(&wd.dsealed))
 		atomic_inc_uint(&wd.bad);
+}
+
+/* Takes a while before it has done its work.  */
+static void
+wd_slow(struct work_struct *work)
+{
+
+	kpause("wdtests", false, MAX(2, hz / 5), NULL);
+	atomic_inc_uint(&wd.sran);
 }
 
 /* Puts itself back with a delay and then is busy for a while.  */
@@ -878,6 +889,16 @@ drm_linux_test_misc_work_disable(void)
 	CHECK(!delayed_work_pending(&wd.dwork));
 	CHECK(enable_delayed_work(&wd.dwork));
 	CHECK(wd.dran == ran);
+
+	/*
+	 * Flushing a delayed work item that is waiting for its delay
+	 * runs it now and returns when it has run.
+	 */
+	INIT_DELAYED_WORK(&wd.slow, wd_slow);
+	CHECK(queue_delayed_work(wd.wq, &wd.slow, 10 * hz));
+	CHECK(flush_delayed_work(&wd.slow));
+	CHECK(wd.sran == 1);
+	CHECK(!delayed_work_pending(&wd.slow));
 
 	/*
 	 * A work item that is running and has scheduled itself again:

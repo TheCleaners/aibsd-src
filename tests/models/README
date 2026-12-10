@@ -81,6 +81,13 @@ x86/MemType.tla		One memory type for every mapping of a page
 			changing under its lock and pmap_enter gives
 			way; not if mappers are only kept out while
 			the type is being changed.
+linux/WorkFlush.tla	Waiting for all the work on a queue
+			(flush_workqueue): the worker runs its two
+			lists in batches and counts them; a flush
+			waits for the first batch that starts after
+			it.  Every piece of work that was on a list or
+			running when the flush was called has run when
+			it returns, and every flush returns.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):

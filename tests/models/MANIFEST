@@ -39,7 +39,7 @@ linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		release_work		
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		disable_work_sync		702273abd3e90cd283e60cc24863453b78b12d937b61155f5eb19609ad4be63c
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work_sync		67b3b9fb0bddd22a912ba49160c1041d775b196b39688c6af90aab9402f574bc
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		wait_for_current_work		d4c56d61b7c4fbcb42ce07f6b5b2636efb4bcc0b1bd6f2c2d9cfe33da9c3fbf4
-linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		a1c7e9558e10f89fff605235999666ba6ea2837cc999fb655cbf811c8c67bc57
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		b986ed8a35f62a912a2ef090b6c1981c30ef4813d291ee2e9ae892fdf0d015b7
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		enable_work		6b03b197a3491fc75798b767f0c9ff3227f7ec2b7085833ff1102e5457caf760
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		queue_delayed_work		a7a7df107b88ad1d9df6237e7c6782fe1c7adfc06607b21e6c4be2b37dd44034
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		mod_delayed_work		08a785f3667ca63d493a983682ca144fd508d04c186bcf857e00acbbf7e6f04f
@@ -61,7 +61,7 @@ linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed_work_done		75bc56ba8bdf833f13a3ef9946b578f2327c5ad43ad558ad076b79c95e0a65c2
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		flush_delayed_work		63ce06f3afde2fcf989c70e7ff3ce59521391798219de19b56fd3740c90300ef
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_timeout		c0b6331ab5bca88d6f8e6cccb5fa3f265c33f530f224d8dbb6ddc3cfb0d97ce0
-linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		a1c7e9558e10f89fff605235999666ba6ea2837cc999fb655cbf811c8c67bc57
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		b986ed8a35f62a912a2ef090b6c1981c30ef4813d291ee2e9ae892fdf0d015b7
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		dw_callout_init		06ec3c57206a5123449053185e55522f53bf6ca27f029edb918ffef5dbdec36e
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		dw_callout_destroy		df2d1788553d222c717e3b93ebc1c190226ea4ee5ed98d5f01145bda94ad863e
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		unclaim_work		cff96e4557f9e169b072f20e2735d7b80559fddc45a95ae8b82ac6aac17521b2
@@ -79,3 +79,5 @@ x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		cacheattr_set_locked		a4d9cd9
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		page_is_mapped		d1bc4901ea7dcca7688eeb12d81222d4cfa5ebe1ecb247afc202b5f9d8a72dbe
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		pmap_page_set_cacheattr		fa84934a9adec2879e76e3def0e7ff3f9a63d6d89e1332dfc6d538e106c5c1d6
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		pmap_page_cacheattr		afde8596d0d5e41043587bb0b3f2e055b71af38e569b9cb2518bc44be59eb1c1
+linux/WorkFlush.tla	sys/external/bsd/common/linux/linux_work.c		flush_workqueue		7164454bb8b5d0fb15a6b3faff55ffab8c153e286694b7f56ea212aef5b22f0c
+linux/WorkFlush.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		b986ed8a35f62a912a2ef090b6c1981c30ef4813d291ee2e9ae892fdf0d015b7
