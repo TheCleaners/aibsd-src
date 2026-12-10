@@ -298,10 +298,24 @@ test_mappings(void)
 	CHECK((*kvtopte(kva) & CACHEBITS) ==
 	    pmap_pat_flags(PMAP_WRITE_COMBINE));
 
-	/* Refusals: another mode; going back while mapped.  */
+	/* Refused: another mode.  */
 	CHECK(pmap_page_set_cacheattr(&pg, 1, PMAP_NOCACHE) == EBUSY);
-	CHECK(pmap_page_set_cacheattr(&pg, 1, PMAP_WRITE_BACK) == EBUSY);
 	CHECK(pmap_page_cacheattr(pg) == PMAP_WRITE_COMBINE);
+
+	/*
+	 * A mapping pmap_enter made in the kernel's pmap, as
+	 * bus_dmamem_map makes them, is changed with the page: by the
+	 * page, and by its address.
+	 */
+	CHECK(pmap_page_set_cacheattr(&pg, 1, PMAP_WRITE_BACK) == 0);
+	CHECK((*kvtopte(kva) & CACHEBITS) == 0);
+	CHECK(dmap_bits(pa) == 0);
+	CHECK(pmap_kva_set_cacheattr(kva, PAGE_SIZE, PMAP_NOCACHE) == 0);
+	CHECK((*kvtopte(kva) & CACHEBITS) == pmap_pat_flags(PMAP_NOCACHE));
+	CHECK(dmap_bits(pa) == (int64_t)pmap_pat_flags(PMAP_NOCACHE));
+	CHECK(pmap_page_cacheattr(pg) == PMAP_NOCACHE);
+	CHECK(pmap_page_set_cacheattr(&pg, 1, PMAP_WRITE_BACK) == 0);
+	CHECK((*kvtopte(kva) & CACHEBITS) == 0);
 
 	pmap_remove(pmap_kernel(), kva, kva + PAGE_SIZE);
 	pmap_update(pmap_kernel());

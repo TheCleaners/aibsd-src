@@ -201,18 +201,42 @@ page_set_code(struct vm_page *pg, int code)
 	mutex_spin_exit(&pp->pp_lock);
 }
 
-/* Does the page have managed mappings (other than the direct map)?  */
-static bool
-page_is_mapped(struct vm_page *pg)
+/*
+ * The page's managed mappings (those pmap_enter made; not the direct
+ * map, not pmap_kenter_pa's).  One in the kernel's pmap is its owner's
+ * and is changed with the page: its address goes into kvas[], at most
+ * CACHEATTR_NKVA of them.  One in a user pmap, or more kernel ones
+ * than that, cannot be changed from here: the page is busy.
+ *
+ * Returns the number of kernel mappings, or -1 if the page is busy.
+ */
+#define	CACHEATTR_NKVA	4
+
+static int
+page_mappings(struct vm_page *pg, vaddr_t kvas[CACHEATTR_NKVA])
 {
 	struct pmap_page *pp = VM_PAGE_TO_PP(pg);
-	bool mapped;
+	struct pv_entry *pve;
+	int n = 0;
 
 	mutex_spin_enter(&pp->pp_lock);
-	mapped = pp->pp_pte.pte_ptp != NULL || pp->pp_pte.pte_va != 0 ||
-	    !LIST_EMPTY(&pp->pp_pvlist);
+	if (pp->pp_pte.pte_ptp != NULL) {
+		n = -1;
+	} else if (pp->pp_pte.pte_va != 0) {
+		kvas[n++] = pp->pp_pte.pte_va;
+	}
+	if (n >= 0) {
+		LIST_FOREACH(pve, &pp->pp_pvlist, pve_list) {
+			if (pve->pve_pte.pte_ptp != NULL ||
+			    n == CACHEATTR_NKVA) {
+				n = -1;
+				break;
+			}
+			kvas[n++] = pve->pve_pte.pte_va;
+		}
+	}
 	mutex_spin_exit(&pp->pp_lock);
-	return mapped;
+	return n;
 }
 
 /*
@@ -427,9 +451,10 @@ cacheattr_set_locked(struct vm_page **pgs, const vaddr_t *kvas, size_t n,
 {
 	const int code = cacheattr_code(mode);
 	vaddr_t *flushvas = NULL;
+	vaddr_t own[CACHEATTR_NKVA];
 	bool changed = false;
 	size_t i, nflush = 0;
-	int error;
+	int error, j, nown;
 
 	KASSERT(mutex_owned(&cacheattr_lock));
 	KASSERT(code >= 0);
@@ -437,7 +462,7 @@ cacheattr_set_locked(struct vm_page **pgs, const vaddr_t *kvas, size_t n,
 	/*
 	 * Refuse, before changing anything: another non-default mode (go
 	 * back to write-back first, as with Linux's memory types), or
-	 * existing managed mappings, which would keep the old mode.
+	 * mappings in a user pmap, which would keep the old mode.
 	 */
 	for (i = 0; i < n; i++) {
 		const int cur = page_code(pgs[i]);
@@ -446,7 +471,7 @@ cacheattr_set_locked(struct vm_page **pgs, const vaddr_t *kvas, size_t n,
 			continue;
 		if (cur != PP_ATTRS_CACHE_WB && code != PP_ATTRS_CACHE_WB)
 			return EBUSY;
-		if (page_is_mapped(pgs[i]))
+		if (page_mappings(pgs[i], own) < 0)
 			return EBUSY;
 	}
 
@@ -469,6 +494,15 @@ cacheattr_set_locked(struct vm_page **pgs, const vaddr_t *kvas, size_t n,
 			changed |= cacheattr_set_pte(kvas[i], mode);
 		if (page_code(pgs[i]) == code)
 			continue;
+		/*
+		 * The owner's managed kernel mappings (bus_dmamem_map
+		 * makes such).  The owner keeps others from mapping the
+		 * page meanwhile, so the list is as it was above.
+		 */
+		nown = page_mappings(pgs[i], own);
+		KASSERT(nown >= 0);
+		for (j = 0; j < nown; j++)
+			changed |= cacheattr_set_pte(own[j], mode);
 #ifdef __HAVE_DIRECT_MAP
 		changed |= cacheattr_set_pte(
 		    PMAP_DIRECT_MAP(VM_PAGE_TO_PHYS(pgs[i])), mode);
@@ -505,13 +539,20 @@ out:
 /*
  * pmap_page_set_cacheattr(pgs, n, mode)
  *
- *	Set the cache mode of n managed pages, which must not be mapped
- *	(other than by the kernel's direct map): PMAP_WRITE_BACK,
+ *	Set the cache mode of n managed pages: PMAP_WRITE_BACK,
  *	PMAP_WRITE_COMBINE, PMAP_NOCACHE or PMAP_NOCACHE_OVR.  A page in
  *	a mode other than write-back can only go back to write-back.
- *	Returns 0, EINVAL (bad mode), EBUSY (conflicting mode or mapped
- *	page).  May sleep.  On error nothing has changed, except that
- *	2MB direct-map pages may have been split.
+ *
+ *	The pages must not be mapped in a user pmap, and nobody may map
+ *	them while this runs: no pmap_enter of one of them may overlap
+ *	the call (tests/models/x86/MemType.tla).  Mappings the caller
+ *	has in the kernel's pmap are changed with the pages, as is the
+ *	direct map; with a non-default mode, flush or stop using other
+ *	pmap_kenter_pa mappings first (or use pmap_kva_set_cacheattr).
+ *
+ *	Returns 0, EINVAL (bad mode), EBUSY (conflicting mode or page
+ *	mapped by a user pmap).  May sleep.  On error nothing has
+ *	changed, except that 2MB direct-map pages may have been split.
  */
 int
 pmap_page_set_cacheattr(struct vm_page **pgs, size_t n, u_int mode)

@@ -75,8 +75,8 @@ uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca
 x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091
 x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		f93f269d5d233dd6653028c18db4e4f036aa6bc52ab058392f9f3e510ffb8d53
 uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		f93f269d5d233dd6653028c18db4e4f036aa6bc52ab058392f9f3e510ffb8d53
-x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		cacheattr_set_locked		a4d9cd97b8bfbcbf3629ecc64b473b492cf6902ff7e092d65fc9f496c9a39336
-x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		page_is_mapped		d1bc4901ea7dcca7688eeb12d81222d4cfa5ebe1ecb247afc202b5f9d8a72dbe
+x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		cacheattr_set_locked		e417553cb198011233a738f3b382186347f0b21cd32ebb69be84e6ad5e25fb3e
+x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		page_mappings		8438265a291cb165474007084a1c19e5fbe445a73d315db964517be1cdcc9d71
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		pmap_page_set_cacheattr		fa84934a9adec2879e76e3def0e7ff3f9a63d6d89e1332dfc6d538e106c5c1d6
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		pmap_page_cacheattr		afde8596d0d5e41043587bb0b3f2e055b71af38e569b9cb2518bc44be59eb1c1
 linux/WorkFlush.tla	sys/external/bsd/common/linux/linux_work.c		flush_workqueue		7164454bb8b5d0fb15a6b3faff55ffab8c153e286694b7f56ea212aef5b22f0c
