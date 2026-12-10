@@ -92,6 +92,8 @@ TC(misc_hrtimer, "hrtimers: absolute expiry, forwarding, periodic restart")
 TC(misc_sg_iter, "scatterlist page walks of a mapped list whose entries were merged")
 TC(misc_work_disable, "a disabled work item is refused, not pending and "
     "does not run, also while other threads keep queueing it")
+TC(misc_ww_mutex, "wound/wait mutexes locked with and without a "
+    "context at once: no waiter left asleep, -EALREADY, -EDEADLK")
 TC(misc_initcalls, "initcalls run per module by level; module_exit "
     "undoes; a failed init unwinds without its own exit")
 
@@ -118,6 +120,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_hrtimer);
 	ATF_TP_ADD_TC(tp, misc_sg_iter);
 	ATF_TP_ADD_TC(tp, misc_work_disable);
+	ATF_TP_ADD_TC(tp, misc_ww_mutex);
 	ATF_TP_ADD_TC(tp, misc_initcalls);
 	ATF_TP_ADD_TC(tp, shrinker_list_lru);
 	ATF_TP_ADD_TC(tp, shrinker_reclaim);

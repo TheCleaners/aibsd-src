@@ -64,6 +64,7 @@
 #include <linux/string.h>
 #include <linux/string_helpers.h>
 #include <linux/workqueue.h>
+#include <linux/ww_mutex.h>
 
 #include "drm_linux_tests.h"
 
@@ -1012,5 +1013,165 @@ drm_linux_test_misc_work_disable(void)
 	CHECK(wd.ran > 1);		/* the queuers got through */
 	CHECK(wd.dran > 1);
 	CHECK(wd.bad == 0);
+	return NULL;
+}
+
+/*
+ * A wound/wait mutex locked with acquire contexts and without at the
+ * same time.  Every wait is bounded here, so a thread left sleeping
+ * shows as a failed check, not as a test that hangs.
+ */
+static DEFINE_WW_CLASS(wwt_class);
+
+static struct {
+	struct ww_mutex		m;
+	volatile unsigned	stage;	/* of the context thread */
+	volatile unsigned	go;
+	volatile int		ret;
+	volatile unsigned	plain;	/* locks taken without a context */
+} wwt;
+
+static bool
+wwt_until(volatile unsigned *v, unsigned want)	/* v only grows */
+{
+	unsigned i;
+
+	for (i = 0; i < 2 * hz && atomic_load_relaxed(v) < want; i++)
+		kpause("wwtest", false, 1, NULL);
+	return atomic_load_relaxed(v) >= want;
+}
+
+/* Lock without a context, once.  */
+static void
+wwt_plain(void *arg)
+{
+
+	(void)ww_mutex_lock(&wwt.m, NULL);
+	atomic_inc_uint(&wwt.plain);
+	ww_mutex_unlock(&wwt.m);
+	kthread_exit(0);
+}
+
+/* An older context that waits for the mutex.  */
+static void
+wwt_waiter(void *arg)
+{
+	struct ww_acquire_ctx ctx;
+
+	ww_acquire_init(&ctx, &wwt_class);
+	atomic_store_relaxed(&wwt.stage, 1);
+	(void)wwt_until(&wwt.go, 1);
+	wwt.ret = ww_mutex_lock(&wwt.m, &ctx);
+	atomic_store_relaxed(&wwt.stage, 2);
+	if (wwt.ret == 0)
+		ww_mutex_unlock(&wwt.m);
+	ww_acquire_fini(&ctx);
+	kthread_exit(0);
+}
+
+/* A context that holds the mutex and locks it again when told.  */
+static void
+wwt_owner(void *arg)
+{
+	struct ww_acquire_ctx ctx;
+	bool again = (arg != NULL);
+
+	ww_acquire_init(&ctx, &wwt_class);
+	(void)ww_mutex_lock(&wwt.m, &ctx);
+	atomic_store_relaxed(&wwt.stage, 1);
+	(void)wwt_until(&wwt.go, 1);
+	if (again)
+		wwt.ret = ww_mutex_lock(&wwt.m, &ctx);
+	atomic_store_relaxed(&wwt.stage, 2);
+	(void)wwt_until(&wwt.go, 2);
+	ww_mutex_unlock(&wwt.m);
+	ww_acquire_fini(&ctx);
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_misc_ww_mutex(void)
+{
+	struct ww_acquire_ctx ctx;
+	struct lwp *lc, *lp;
+	int ret;
+
+	drm_linux_test_setup();
+
+	/*
+	 * 1. A waiting context gets the mutex although a thread without
+	 *    a context came in between: the owner's unlock then hands
+	 *    the mutex to nobody, and neither does the other's.
+	 */
+	memset(&wwt, 0, sizeof(wwt));
+	ww_mutex_init(&wwt.m, &wwt_class);
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwt_waiter, NULL, &lc, "wwtestc") == 0);
+	CHECK(wwt_until(&wwt.stage, 1));	/* its context is the older */
+	ww_acquire_init(&ctx, &wwt_class);
+	CHECK(ww_mutex_lock(&wwt.m, &ctx) == 0);
+	atomic_store_relaxed(&wwt.go, 1);
+	kpause("wwtest", false, hz/10, NULL);	/* it waits in the tree */
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwt_plain, NULL, &lp, "wwtestp") == 0);
+	kpause("wwtest", false, hz/10, NULL);	/* and this one, without */
+	ww_mutex_unlock(&wwt.m);
+	ww_acquire_fini(&ctx);
+	CHECK(wwt_until(&wwt.plain, 1));
+	CHECK(wwt_until(&wwt.stage, 2));	/* not asleep on a free mutex */
+	CHECK(wwt.ret == 0);
+	(void)kthread_join(lc);
+	(void)kthread_join(lp);
+	CHECK(!ww_mutex_is_locked(&wwt.m));
+	ww_mutex_destroy(&wwt.m);
+
+	/*
+	 * 2. The owner locks its mutex again while a thread without a
+	 *    context waits for it: -EALREADY, not a wait for itself.
+	 */
+	memset(&wwt, 0, sizeof(wwt));
+	ww_mutex_init(&wwt.m, &wwt_class);
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwt_owner, &wwt, &lc, "wwtesto") == 0);
+	CHECK(wwt_until(&wwt.stage, 1));
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwt_plain, NULL, &lp, "wwtestp") == 0);
+	kpause("wwtest", false, hz/10, NULL);
+	atomic_store_relaxed(&wwt.go, 1);
+	CHECK(wwt_until(&wwt.stage, 2));
+	CHECK(wwt.ret == -EALREADY);
+	atomic_store_relaxed(&wwt.go, 2);
+	(void)kthread_join(lc);
+	(void)kthread_join(lp);
+	CHECK(wwt.plain == 1);
+	ww_mutex_destroy(&wwt.m);
+
+	/*
+	 * 3. A younger context is told to back off from a mutex an
+	 *    older one holds, also while a thread without a context
+	 *    waits for it.
+	 */
+	memset(&wwt, 0, sizeof(wwt));
+	ww_mutex_init(&wwt.m, &wwt_class);
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwt_owner, NULL, &lc, "wwtesto") == 0);
+	CHECK(wwt_until(&wwt.stage, 1));
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwt_plain, NULL, &lp, "wwtestp") == 0);
+	kpause("wwtest", false, hz/10, NULL);
+	atomic_store_relaxed(&wwt.go, 1);
+	ww_acquire_init(&ctx, &wwt_class);
+	/* Were it to wait, the owner lets go in the end.  */
+	ret = ww_mutex_lock(&wwt.m, &ctx);
+	if (ret == 0)
+		ww_mutex_unlock(&wwt.m);
+	ww_acquire_fini(&ctx);
+	atomic_store_relaxed(&wwt.go, 2);
+	(void)kthread_join(lc);
+	(void)kthread_join(lp);
+	CHECK(ret == -EDEADLK);
+	CHECK(wwt.plain == 1);
+	ww_mutex_destroy(&wwt.m);
+
 	return NULL;
 }

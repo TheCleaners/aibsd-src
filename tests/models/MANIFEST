@@ -90,3 +90,7 @@ kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_schedule_locked		0452f69a0
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_halt		aac34a8cf7b09613b5b75d4c010a130f1a3a87b6458afab8c2445f9b815ff817
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_wait		a39b36b7e4b1504c322ec0c5ee9af62acaf3c2ff99f169c07d38d592c6862f6e
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_softclock		9d8cb98950d71e13e61ca68fc0dff7ed11ba6a3960913b4f44c8add7253bde94
+linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock		df5eaa4066b10739a0c97f79526f348d1ea406793897281f1fb3c3e028c6efc9
+linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock_noctx		69648114bfdfc73756c1bad894ffe6b9741b43819154648d2e74373e0cf79bdc
+linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock_wait		17aadc1f6d0963a58d7fcffb41a4546bb2e8122b1dbcaf7d546ae40ab592e0f9
+linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_unlock		1b402c80c79369992ea16808ab04a9d61fa44cd968c9f514c5df36964db2d760

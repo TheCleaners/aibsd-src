@@ -390,6 +390,16 @@ ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 			mutex->wwm_state == WW_WANTOWN) &&
 		    mutex->wwm_u.ctx == ctx)
 			break;
+		/*
+		 * Unlocked, and not handed to us: only an unlock by a
+		 * context hands the mutex on.  Take it, or we sleep on
+		 * a free mutex until some other context happens by.
+		 */
+		if (mutex->wwm_state == WW_UNLOCKED) {
+			mutex->wwm_state = WW_CTX;
+			mutex->wwm_u.ctx = ctx;
+			break;
+		}
 	}
 
 	rb_tree_remove_node(&mutex->wwm_waiters, ctx);
@@ -445,6 +455,13 @@ ww_mutex_lock_wait_sig(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 		if ((mutex->wwm_state == WW_CTX ||
 			mutex->wwm_state == WW_WANTOWN) &&
 		    mutex->wwm_u.ctx == ctx) {
+			ret = 0;
+			break;
+		}
+		/* Unlocked, and not handed to us: take it (see above).  */
+		if (mutex->wwm_state == WW_UNLOCKED) {
+			mutex->wwm_state = WW_CTX;
+			mutex->wwm_u.ctx = ctx;
 			ret = 0;
 			break;
 		}
@@ -625,16 +642,22 @@ retry:	switch (mutex->wwm_state) {
 		ww_mutex_state_wait(mutex, WW_OWNED);
 		goto retry;
 	case WW_CTX:
-		break;
 	case WW_WANTOWN:
-		ww_mutex_state_wait(mutex, WW_WANTOWN);
-		goto retry;
+		/*
+		 * Owned by a context, with or without a thread that has
+		 * none waiting for it: either way there is an owner to
+		 * compare ourselves with.  (Waiting for WW_WANTOWN to
+		 * pass first would be waiting for ourselves if the owner
+		 * is us, and leaves the older-or-younger question
+		 * unasked if it is not.)
+		 */
+		break;
 	default:
 		panic("wait/wound mutex %p in bad state: %d",
 		    mutex, (int)mutex->wwm_state);
 	}
 
-	KASSERT(mutex->wwm_state == WW_CTX);
+	KASSERT(mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
 	KASSERT(mutex->wwm_u.ctx != NULL);
 	KASSERT((mutex->wwm_u.ctx == ctx) ||
 	    (mutex->wwm_u.ctx->wwx_owner != curlwp));
@@ -750,20 +773,22 @@ retry:	switch (mutex->wwm_state) {
 		}
 		goto retry;
 	case WW_CTX:
-		break;
 	case WW_WANTOWN:
-		ret = ww_mutex_state_wait_sig(mutex, WW_WANTOWN);
-		if (ret) {
-			KASSERTMSG(ret == -EINTR, "ret=%d", ret);
-			goto out_unlock;
-		}
-		goto retry;
+		/*
+		 * Owned by a context, with or without a thread that has
+		 * none waiting for it: either way there is an owner to
+		 * compare ourselves with.  (Waiting for WW_WANTOWN to
+		 * pass first would be waiting for ourselves if the owner
+		 * is us, and leaves the older-or-younger question
+		 * unasked if it is not.)
+		 */
+		break;
 	default:
 		panic("wait/wound mutex %p in bad state: %d",
 		    mutex, (int)mutex->wwm_state);
 	}
 
-	KASSERT(mutex->wwm_state == WW_CTX);
+	KASSERT(mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
 	KASSERT(mutex->wwm_u.ctx != NULL);
 	KASSERT((mutex->wwm_u.ctx == ctx) ||
 	    (mutex->wwm_u.ctx->wwx_owner != curlwp));
@@ -869,16 +894,22 @@ retry:	switch (mutex->wwm_state) {
 		ww_mutex_state_wait(mutex, WW_OWNED);
 		goto retry;
 	case WW_CTX:
-		break;
 	case WW_WANTOWN:
-		ww_mutex_state_wait(mutex, WW_WANTOWN);
-		goto retry;
+		/*
+		 * Owned by a context, with or without a thread that has
+		 * none waiting for it: either way there is an owner to
+		 * compare ourselves with.  (Waiting for WW_WANTOWN to
+		 * pass first would be waiting for ourselves if the owner
+		 * is us, and leaves the older-or-younger question
+		 * unasked if it is not.)
+		 */
+		break;
 	default:
 		panic("wait/wound mutex %p in bad state: %d",
 		    mutex, (int)mutex->wwm_state);
 	}
 
-	KASSERT(mutex->wwm_state == WW_CTX);
+	KASSERT(mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
 	KASSERT(mutex->wwm_u.ctx != NULL);
 	KASSERTMSG((mutex->wwm_u.ctx->wwx_owner != curlwp),
 	    "locking %p against myself: %p", mutex, curlwp);
@@ -952,20 +983,22 @@ retry:	switch (mutex->wwm_state) {
 		}
 		goto retry;
 	case WW_CTX:
-		break;
 	case WW_WANTOWN:
-		ret = ww_mutex_state_wait_sig(mutex, WW_WANTOWN);
-		if (ret) {
-			KASSERTMSG(ret == -EINTR, "ret=%d", ret);
-			goto out_unlock;
-		}
-		goto retry;
+		/*
+		 * Owned by a context, with or without a thread that has
+		 * none waiting for it: either way there is an owner to
+		 * compare ourselves with.  (Waiting for WW_WANTOWN to
+		 * pass first would be waiting for ourselves if the owner
+		 * is us, and leaves the older-or-younger question
+		 * unasked if it is not.)
+		 */
+		break;
 	default:
 		panic("wait/wound mutex %p in bad state: %d",
 		    mutex, (int)mutex->wwm_state);
 	}
 
-	KASSERT(mutex->wwm_state == WW_CTX);
+	KASSERT(mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
 	KASSERT(mutex->wwm_u.ctx != NULL);
 	KASSERTMSG((mutex->wwm_u.ctx->wwx_owner != curlwp),
 	    "locking %p against myself: %p", mutex, curlwp);

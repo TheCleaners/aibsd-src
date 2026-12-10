@@ -108,6 +108,12 @@ kern/CalloutMove.tla	A callout scheduled again from another CPU
 			is the only place that knows it is running.
 			When callout_halt returns the function is not
 			running, and it never runs twice at once.
+linux/WwMutex.tla	A wound/wait mutex locked with acquire contexts
+			and without at once: a waiting context takes
+			a mutex it wakes to find unlocked, and treats
+			one owned by a context the same whether or
+			not a thread without a context waits.  One
+			owner at a time; every thread gets through.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):

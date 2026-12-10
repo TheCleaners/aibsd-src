@@ -42,6 +42,7 @@
 	X(drm_linux_test_misc_hrtimer)					      \
 	X(drm_linux_test_misc_sg_iter)					      \
 	X(drm_linux_test_misc_work_disable)				      \
+	X(drm_linux_test_misc_ww_mutex)					      \
 	X(drm_linux_test_misc_initcalls)				      \
 	X(drm_linux_test_device_lifetime)				      \
 	X(drm_linux_test_device_devres)					      \
