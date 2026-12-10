@@ -91,6 +91,7 @@ static struct hwp_cpu	*hwp_cpus;		/* by cpu_index() */
 static struct hwp_domain *hwp_domains;
 static u_int		hwp_ndomains;
 static bool		hwp_epp, hwp_epb;
+static bool		hwp_unusable;	/* the levels make no sense */
 
 CFATTACH_DECL_NEW(hwp, sizeof(struct hwp_softc),
     hwp_match, hwp_attach, hwp_detach, NULL);
@@ -119,6 +120,8 @@ hwp_match(device_t parent, cfdata_t cf, void *aux)
 	/* One for each CPU, and not a second on a later scan.  */
 	if (hwp_cpus != NULL && hwp_cpus[cpu_index(ci)].hc_attached)
 		return 0;
+	if (hwp_unusable)
+		return 0;
 	/* The CPUs of a package are alike in this: ask the one at hand.  */
 	return hwp_capable(ci);
 }
@@ -136,6 +139,23 @@ hwp_attach(device_t parent, device_t self, void *aux)
 	aprint_normal(": hardware-controlled performance states\n");
 
 	if (hwp_cpus == NULL) {
+		uint64_t caps;
+
+		/*
+		 * The other frequency drivers stand back once this one
+		 * says it is here, so first see, on the CPU at hand,
+		 * that the levels can be used.  The registers answer
+		 * only once HWP is on.
+		 */
+		wrmsr(MSR_PM_ENABLE, rdmsr(MSR_PM_ENABLE) | PM_ENABLE_HWP);
+		caps = rdmsr(MSR_HWP_CAPABILITIES);
+		if (__SHIFTOUT(caps, HWP_CAP_LOWEST) == 0 ||
+		    __SHIFTOUT(caps, HWP_CAP_LOWEST) >
+		    __SHIFTOUT(caps, HWP_CAP_HIGHEST)) {
+			aprint_error_dev(self, "levels not usable\n");
+			hwp_unusable = true;
+			return;
+		}
 		hwp_cpus = kmem_zalloc(maxcpus * sizeof(*hwp_cpus), KM_SLEEP);
 		/*
 		 * The rest waits for every CPU to run: the registers
