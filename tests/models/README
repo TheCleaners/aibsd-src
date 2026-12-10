@@ -25,6 +25,15 @@ uvm/ContigSpare.tla	The pages a request for a run of contiguous
 			them returns -- none waits for another for
 			ever.
 
+uvm/RelocTlb.tla	A page moved to another physical page while
+			other CPUs write to it through their TLBs
+			(uvm_page_relocate, pmap_page_protect): no
+			write is lost and the page's dirty state is
+			not, given that no CPU has the old page in its
+			TLB when pmap_page_protect returns -- and not
+			if the other CPUs are asked and not waited
+			for, asked later, or asked before the page
+			table entry is gone.
 uvm/ClockProLock.tla	The locks taken where the CLOCK-Pro policy
 			moves a page's reference bit out of the pmap
 			(clockpro_movereferencebit), by a fault that
