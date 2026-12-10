@@ -32,15 +32,24 @@ if [ -n "${TEMPLATE}" ]; then
 	grep -v '^}$' "${TEMPLATE}"
 fi
 
+# In a module the bounds are defined inside the set's output section,
+# so that they are relative to it.  Defined between sections of a
+# relocatable link they have no section of their own: GNU ld gives them
+# the section that follows, lld the one before, and with lld the start
+# of a set then is the end of whatever precedes it.
 for s in $SETS; do
-        printf '   . = ALIGN(4);\n'
-        printf '   PROVIDE (__start_%s = .);\n' $s
 	if [ -n "${TEMPLATE}" ]; then
-		printf '   %s : { *(%s) }\n' $s $s
+		printf '   %s :\n   {\n' $s
+		printf '     PROVIDE (__start_%s = .);\n' $s
+		printf '     *(%s)\n' $s
+		printf '     PROVIDE (__stop_%s = .);\n' $s
+		printf '   }\n'
 	else
+		printf '   . = ALIGN(4);\n'
+		printf '   PROVIDE (__start_%s = .);\n' $s
 		printf '   *(%s)\n' $s
+		printf '   PROVIDE (__stop_%s = .);\n' $s
 	fi
-        printf '   PROVIDE (__stop_%s = .);\n' $s
 done
 
 if [ -n "${TEMPLATE}" ]; then
