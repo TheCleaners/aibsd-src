@@ -109,13 +109,20 @@ ATF_TC_BODY(pt_kill, tc)
 		printf("%d: read %c\n", pid, q);
 		SYSCALL(ptrace(PT_ATTACH, pid, NULL, 0), 0);
 		printf("%d: attached\n", pid);
+		/*
+		 * The attach only posts the stop.  The child is not ours
+		 * to continue before it has stopped and the stop has been
+		 * collected, which the waiting thread does.
+		 */
+		SYSCALL(pthread_join(thread, NULL), 0);
 		SYSCALL(write(fdto[1], &p, 1), 1);
-		waitpid(pid, NULL, WNOHANG);
 		printf("%d: sent\n", pid);
 		SYSCALL(ptrace(PT_CONTINUE, pid, (void *)1, 0), 0);
 		SYSCALL(read(fdfrom[0], &p, 1), 1);
 		printf("%d: received\n", pid);
 		SYSCALL(ptrace(PT_STOP, pid, NULL, 0), 0);
+		SYSCALL(waitpid(pid, &status, 0), pid);
+		ATF_REQUIRE(WIFSTOPPED(status));
 		SYSCALL(ptrace(PT_KILL, pid, NULL, 0), 0);
 		SYSCALL(waitpid(pid, &status, 0), pid);
 		ATF_REQUIRE(status == 9);
