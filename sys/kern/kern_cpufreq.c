@@ -75,6 +75,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/syslog.h>
 #include <sys/systm.h>
 #include <sys/time.h>
+#include <sys/xcall.h>
 
 #define	CPUFREQ_UTIL_ONE	1024U		/* busy all the time */
 #define	CPUFREQ_HALFLIFE_NS	32000000U
@@ -105,7 +106,8 @@ struct cpufreq_req {
 	struct cpufreq_domain	*cr_domain;
 	int			cr_kind;
 	bool			cr_firmware;
-	u_int			cr_cpu;		/* while cr_domain is NULL */
+	bool			cr_bycpu;	/* cpufreq_req_add_cpu */
+	u_int			cr_cpu;		/* cr_bycpu */
 	u_int			cr_khz;
 	const char		*cr_who;
 };
@@ -124,7 +126,9 @@ struct cpufreq_domain {
 	kmutex_t		cd_lock;
 	kcondvar_t		cd_cv;
 	void			*cd_sih;	/* cpufreq_kick */
+	struct lwp		*cd_lwp;	/* the thread */
 	bool			cd_kick;
+	bool			cd_dying;	/* cpufreq_domain_unregister */
 	LIST_HEAD(, cpufreq_req) cd_reqs;
 	struct cpufreq_req	*cd_admin_min, *cd_admin_max;
 
@@ -150,10 +154,13 @@ struct cpufreq_domain {
 	uint64_t		cd_deny_wait;
 	uint64_t		cd_nsets;
 	u_int			cd_lo, cd_hi;	/* kHz, the range last set */
+	u_int			cd_denied_lo, cd_denied_hi, cd_denied_pref;
 	u_int			cd_pref_set;
 	bool			cd_range_set;
 
 	struct sysctllog	*cd_log;
+	char			*cd_avail;	/* the rates, as text */
+	size_t			cd_availlen;
 };
 
 struct cpufreq_cpu *cpufreq_cpus __read_mostly;
@@ -606,6 +613,10 @@ cpufreq_thread(void *arg)
 			 * tick that sees it up does not kick.
 			 */
 			atomic_store_relaxed(&cd->cd_kick, false);
+			if (cd->cd_dying) {
+				mutex_exit(&cd->cd_lock);
+				kthread_exit(0);
+			}
 			now = cpufreq_now();
 			target = cpufreq_resolve(cd, now, &burst);
 			atomic_store_relaxed(&cd->cd_holdoff,
@@ -678,6 +689,10 @@ cpufreq_range_thread(void *arg)
 		for (;;) {
 			/* Down before the look, as in cpufreq_thread.  */
 			atomic_store_relaxed(&cd->cd_kick, false);
+			if (cd->cd_dying) {
+				mutex_exit(&cd->cd_lock);
+				kthread_exit(0);
+			}
 			cpufreq_range(cd->cd_rates[0],
 			    cd->cd_rates[cd->cd_nrates - 1], cd->cd_policy,
 			    cd->cd_fixed, cd->cd_floor, cd->cd_ceil, &lo, &hi);
@@ -688,8 +703,12 @@ cpufreq_range_thread(void *arg)
 					cv_wait(&cd->cd_cv, &cd->cd_lock);
 				continue;
 			}
+			/* A refused range waits its time; another does not.  */
 			now = cpufreq_now();
-			if (cd->cd_deny_wait == 0 || now >= cd->cd_denied_until)
+			if (cd->cd_deny_wait == 0 ||
+			    now >= cd->cd_denied_until ||
+			    lo != cd->cd_denied_lo || hi != cd->cd_denied_hi ||
+			    pref != cd->cd_denied_pref)
 				break;
 			(void)cv_timedwait(&cd->cd_cv, &cd->cd_lock,
 			    MAX(1, mstohz((cd->cd_denied_until - now) /
@@ -714,6 +733,9 @@ cpufreq_range_thread(void *arg)
 			    MIN(2 * cd->cd_deny_wait, CPUFREQ_DENY_MAX_NS);
 			cd->cd_denied_until = cpufreq_now() +
 			    cd->cd_deny_wait;
+			cd->cd_denied_lo = lo;
+			cd->cd_denied_hi = hi;
+			cd->cd_denied_pref = pref;
 		}
 	}
 }
@@ -773,6 +795,8 @@ cpufreq_req_add_cpu(struct cpu_info *ci, int kind, u_int khz,
 	struct cpufreq_domain *cd;
 
 	RUN_ONCE(&cpufreq_once, cpufreq_domain_init);
+	cr->cr_bycpu = true;
+	cr->cr_cpu = cpu_index(ci);
 
 	mutex_enter(&cpufreq_list_lock);
 	cd = cpufreq_domain_of(ci);
@@ -781,7 +805,6 @@ cpufreq_req_add_cpu(struct cpu_info *ci, int kind, u_int khz,
 	if (cd != NULL) {
 		cpufreq_req_enlist(cd, cr);
 	} else {
-		cr->cr_cpu = cpu_index(ci);
 		LIST_INSERT_HEAD(&cpufreq_waiting, cr, cr_list);
 	}
 	mutex_exit(&cpufreq_list_lock);
@@ -793,6 +816,8 @@ void
 cpufreq_req_update(struct cpufreq_req *cr, u_int khz)
 {
 	struct cpufreq_domain *cd;
+
+	KASSERT(!cpu_intr_p());
 
 	mutex_enter(&cpufreq_list_lock);
 	cd = cr->cr_domain;
@@ -812,6 +837,8 @@ void
 cpufreq_req_remove(struct cpufreq_req *cr)
 {
 	struct cpufreq_domain *cd;
+
+	KASSERT(!cpu_intr_p());
 
 	mutex_enter(&cpufreq_list_lock);
 	cd = cr->cr_domain;
@@ -890,8 +917,14 @@ cpufreq_sysctl_policy(SYSCTLFN_ARGS)
 		return error;
 	for (i = 0; i < __arraycount(cpufreq_policy_names); i++) {
 		if (strcmp(buf, cpufreq_policy_names[i]) == 0) {
+			/*
+			 * Fixed, with no rate given: the rate last
+			 * set, which for hardware that chooses its
+			 * own is the top of its range, not whatever
+			 * it happens to run at.
+			 */
 			cpufreq_domain_policy(cd, i, i == CPUFREQ_POLICY_FIXED ?
-			    cpufreq_domain_rate(cd) : 0);
+			    atomic_load_relaxed(&cd->cd_cur) : 0);
 			return 0;
 		}
 	}
@@ -1048,6 +1081,8 @@ cpufreq_sysctl_setup(struct cpufreq_domain *cd)
 
 	len = cd->cd_nrates * 12;
 	avail = kmem_zalloc(len, KM_SLEEP);
+	cd->cd_avail = avail;
+	cd->cd_availlen = len;
 	for (i = 0; i < cd->cd_nrates; i++)
 		off += snprintf(avail + off, len - off, "%s%u",
 		    i ? " " : "", cd->cd_rates[i]);
@@ -1181,9 +1216,9 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 			taken = true;
 	}
 	if (taken || cpufreq_all != NULL || cd->cd_sih == NULL ||
-	    kthread_create(PRI_NONE, KTHREAD_MPSAFE, NULL,
+	    kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN, NULL,
 	    cd->cd_range != NULL ? cpufreq_range_thread : cpufreq_thread, cd,
-	    NULL, "cpufreq/%s", cd->cd_name) != 0) {
+	    &cd->cd_lwp, "cpufreq/%s", cd->cd_name) != 0) {
 		mutex_exit(&cpufreq_list_lock);
 		if (cd->cd_sih != NULL)
 			softint_disestablish(cd->cd_sih);
@@ -1213,4 +1248,64 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 
 	cpufreq_sysctl_setup(cd);
 	return cd;
+}
+
+/*
+ * The domain goes away: its driver detaches.  The driver has removed
+ * the requests it made with cpufreq_req_add; those made for a CPU
+ * wait for the CPU's next domain.  The rate stays as it was last set.
+ */
+void
+cpufreq_domain_unregister(struct cpufreq_domain *cd)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	struct cpufreq_req *cr, *ncr;
+
+	/* No new readers of the settings, and the running ones finish.  */
+	sysctl_teardown(&cd->cd_log);
+
+	mutex_enter(&cpufreq_list_lock);
+	LIST_REMOVE(cd, cd_list);
+	if (cpufreq_all == cd)
+		atomic_store_release(&cpufreq_all, NULL);
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		struct cpufreq_cpu * const cc = &cpufreq_cpus[cpu_index(ci)];
+
+		if (cc->cc_domain == cd)
+			atomic_store_release(&cc->cc_domain, NULL);
+	}
+	mutex_enter(&cd->cd_lock);
+	LIST_FOREACH_SAFE(cr, &cd->cd_reqs, cr_list, ncr) {
+		LIST_REMOVE(cr, cr_list);
+		if (cr->cr_bycpu) {
+			cr->cr_domain = NULL;
+			LIST_INSERT_HEAD(&cpufreq_waiting, cr, cr_list);
+		} else {
+			KASSERT(cr == cd->cd_admin_min ||
+			    cr == cd->cd_admin_max);
+			kmem_free(cr, sizeof(*cr));
+		}
+	}
+	cd->cd_dying = true;
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+	mutex_exit(&cpufreq_list_lock);
+
+	/*
+	 * A tick that read the domain before it was taken away has
+	 * finished once every CPU has run something else, and the
+	 * soft interrupt it may have asked for once that is gone.
+	 */
+	xc_barrier(0);
+	softint_disestablish(cd->cd_sih);
+	(void)kthread_join(cd->cd_lwp);
+
+	kcpuset_destroy(cd->cd_cpus);
+	cv_destroy(&cd->cd_cv);
+	mutex_destroy(&cd->cd_lock);
+	if (cd->cd_avail != NULL)
+		kmem_free(cd->cd_avail, cd->cd_availlen);
+	kmem_free(cd->cd_rates, cd->cd_nrates * sizeof(u_int));
+	kmem_free(cd, sizeof(*cd));
 }

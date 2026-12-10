@@ -83,6 +83,12 @@ kern/CpuFreqPick.c	The arithmetic of the same (cpufreq_pick,
 			range and every interval from a tenth of a
 			millisecond on moves it.
 
+kern/CpuFreqGone.tla	A clock domain that goes away while a tick, the
+			soft interrupt, the domain's thread or a request
+			made for a CPU may still be using it: nothing
+			touches it once freed, requests are on the
+			right list, and unregistering ends.
+
 x86/TlbShoot.tla	How one CPU gets the others to drop TLB entries
 			and knows when they have (pmap_tlb_shootnow,
 			pmap_tlb_intr): one mailbox taken by

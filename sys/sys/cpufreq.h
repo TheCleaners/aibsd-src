@@ -142,6 +142,7 @@ struct cpufreq_attach_args {
 
 struct cpufreq_domain *
 		cpufreq_domain_register(const struct cpufreq_attach_args *);
+void		cpufreq_domain_unregister(struct cpufreq_domain *);
 struct cpufreq_domain *
 		cpufreq_domain_of(struct cpu_info *);
 void		cpufreq_domain_policy(struct cpufreq_domain *, int, u_int);
