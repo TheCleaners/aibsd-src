@@ -88,6 +88,13 @@ linux/WorkFlush.tla	Waiting for all the work on a queue
 			it.  Every piece of work that was on a list or
 			running when the flush was called has run when
 			it returns, and every flush returns.
+vfs/HoldPaths.tla	A design model, for code not yet written: a
+			disk whose paths reset and come back, writes
+			held meanwhile, and the software that brings a
+			path back.  Nothing is sent to another device
+			and everything resumes, if that software is
+			resident, has memory set aside and checks who
+			answers on a path before using it.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):
