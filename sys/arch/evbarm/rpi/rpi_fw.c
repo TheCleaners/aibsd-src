@@ -564,10 +564,10 @@ rpifwclk_sysctl_rate(SYSCTLFN_ARGS)
 {
 	struct sysctlnode node = *rnode;
 	const uint32_t tag = (uint32_t)(uintptr_t)rnode->sysctl_data;
-	int rate;
+	int64_t rate;	/* above 2^31 Hz on newer boards */
 
 	/* The clock's id is the name of the node above.  */
-	rate = (int)rpifwclk_rate_op(tag, name[-2], 0);
+	rate = rpifwclk_rate_op(tag, name[-2], 0);
 	node.sysctl_data = &rate;
 	return sysctl_lookup(SYSCTLFN_CALL(&node));
 }
@@ -589,13 +589,13 @@ rpifwclk_sysctl_attach(struct rpifwclk_softc *sc)
 		    NULL, 0, NULL, 0, rpifwclk_names[i].id, CTL_EOL) != 0)
 			continue;
 		(void)sysctl_createv(&sc->sc_log, 0, &node, NULL, 0,
-		    CTLTYPE_INT, "rate",
+		    CTLTYPE_QUAD, "rate",
 		    SYSCTL_DESCR("Rate last asked for, Hz"),
 		    rpifwclk_sysctl_rate, 0,
 		    (void *)(uintptr_t)VCPROPTAG_GET_CLOCKRATE, 0,
 		    CTL_CREATE, CTL_EOL);
 		(void)sysctl_createv(&sc->sc_log, 0, &node, NULL, 0,
-		    CTLTYPE_INT, "measured",
+		    CTLTYPE_QUAD, "measured",
 		    SYSCTL_DESCR("Rate as the firmware measures it, Hz"),
 		    rpifwclk_sysctl_rate, 0,
 		    (void *)(uintptr_t)VCPROPTAG_GET_CLOCK_MEASURED, 0,
