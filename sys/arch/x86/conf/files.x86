@@ -53,6 +53,10 @@ device	coretemp: sysmon_envsys
 attach	coretemp at cpufeaturebus
 file	arch/x86/x86/coretemp.c		coretemp
 
+device	hwp
+attach	hwp at cpufeaturebus
+file	arch/x86/x86/hwp.c		hwp
+
 device	est
 attach	est at cpufeaturebus
 file	arch/x86/x86/est.c		est

@@ -121,6 +121,8 @@
 #define ACPICPU_FLAG_T_FADT	 __BIT(20)	/* Throttling with FADT      */
 #define ACPICPU_FLAG_T_DEP	 __BIT(21)	/* T-state CPU coordination  */
 
+#define ACPICPU_FLAG_P_CEIL	 __BIT(22)	/* P-states: only the ceiling */
+
 /*
  * This is AML_RESOURCE_GENERIC_REGISTER,
  * included here separately for convenience.
@@ -191,6 +193,8 @@ struct acpicpu_object {
 	uint32_t		 ao_pblkaddr;
 };
 
+struct cpufreq_req;
+
 struct acpicpu_softc {
 	device_t		 sc_dev;
 	struct cpu_info		*sc_ci;
@@ -212,6 +216,7 @@ struct acpicpu_softc {
 	uint32_t		 sc_pstate_count;
 	uint32_t		 sc_pstate_max;
 	uint32_t		 sc_pstate_min;
+	struct cpufreq_req	*sc_pstate_ceil;	/* ACPICPU_FLAG_P_CEIL */
 
 	struct acpicpu_tstate	*sc_tstate;
 	struct acpicpu_dep	 sc_tstate_dep;
@@ -243,6 +248,7 @@ void		 acpicpu_pstate_start(device_t);
 void		 acpicpu_pstate_suspend(void *);
 void		 acpicpu_pstate_resume(void *);
 void		 acpicpu_pstate_callback(void *);
+void		 acpicpu_pstate_ceiling(void *);
 void		 acpicpu_pstate_get(void *, void *);
 void		 acpicpu_pstate_set(void *, void *);
 
@@ -259,6 +265,7 @@ struct cpu_info *acpicpu_md_match(device_t, cfdata_t, void *);
 struct cpu_info *acpicpu_md_attach(device_t, device_t, void *);
 
 uint32_t	 acpicpu_md_flags(void);
+bool		 acpicpu_md_pstate_taken(void);
 int		 acpicpu_md_cstate_start(struct acpicpu_softc *);
 int		 acpicpu_md_cstate_stop(void);
 void		 acpicpu_md_cstate_enter(int, int);

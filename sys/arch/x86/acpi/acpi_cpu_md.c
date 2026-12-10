@@ -141,6 +141,17 @@ acpicpu_md_attach(device_t parent, device_t self, void *aux)
 	return cfaa->ci;
 }
 
+/*
+ * With hwp(4) the processor chooses its performance level itself and
+ * no longer listens to the P-state controls.
+ */
+bool
+acpicpu_md_pstate_taken(void)
+{
+
+	return x86_hwp_present;
+}
+
 uint32_t
 acpicpu_md_flags(void)
 {

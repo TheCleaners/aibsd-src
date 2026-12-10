@@ -1338,6 +1338,7 @@
 #define MSR_THERM_STATUS	0x19c
 #define MSR_THERM2_CTL		0x19d	/* Pentium M */
 #define MSR_MISC_ENABLE		0x1a0
+#define MSR_ENERGY_PERF_BIAS	0x1b0	/* 0 speed ... 15 saving */
 #define 	IA32_MISC_FAST_STR_EN	__BIT(0)
 #define 	IA32_MISC_ATCC_EN	__BIT(3)
 #define 	IA32_MISC_PERFMON_EN	__BIT(7)
@@ -1421,6 +1422,23 @@
 #define MSR_MC4_ADDR		0x412
 #define MSR_MC4_MISC		0x413
 				/* 0x480 - 0x490 VMX */
+#define MSR_PM_ENABLE		0x770
+#define 	PM_ENABLE_HWP		__BIT(0)	/* stays set until reset */
+#define MSR_HWP_CAPABILITIES	0x771
+#define 	HWP_CAP_HIGHEST		__BITS(7, 0)
+#define 	HWP_CAP_GUARANTEED	__BITS(15, 8)
+#define 	HWP_CAP_EFFICIENT	__BITS(23, 16)
+#define 	HWP_CAP_LOWEST		__BITS(31, 24)
+#define MSR_HWP_REQUEST_PKG	0x772
+#define MSR_HWP_INTERRUPT	0x773
+#define MSR_HWP_REQUEST		0x774
+#define 	HWP_REQ_MIN		__BITS(7, 0)
+#define 	HWP_REQ_MAX		__BITS(15, 8)
+#define 	HWP_REQ_DESIRED		__BITS(23, 16)	/* 0: the CPU's choice */
+#define 	HWP_REQ_EPP		__BITS(31, 24)	/* 0 speed ... 255 saving */
+#define 	HWP_REQ_WINDOW		__BITS(41, 32)
+#define 	HWP_REQ_PKG		__BIT(42)
+#define MSR_HWP_STATUS		0x777
 #define MSR_X2APIC_BASE		0x800	/* 0x800 - 0xBFF */
 #define  MSR_X2APIC_ID			0x002	/* x2APIC ID. (RO) */
 #define  MSR_X2APIC_VERS		0x003	/* Version. (RO) */

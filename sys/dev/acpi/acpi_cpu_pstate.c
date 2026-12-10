@@ -92,6 +92,17 @@ acpicpu_pstate_attach(device_t self)
 			sc->sc_flags |= ACPICPU_FLAG_P_XPSS;
 	}
 
+	/*
+	 * Where the processor sets its own performance level, the
+	 * P-states are not ours to set.  The table still says what
+	 * the firmware means by its ceiling, _PPC.
+	 */
+	if (acpicpu_md_pstate_taken()) {
+		sc->sc_flags |= ACPICPU_FLAG_P_CEIL;
+		acpicpu_pstate_reset(sc);
+		return;
+	}
+
 	rv = acpicpu_pstate_pct(sc);
 
 	if (ACPI_FAILURE(rv)) {
@@ -159,6 +170,17 @@ acpicpu_pstate_detach(device_t self)
 	struct acpicpu_softc *sc = device_private(self);
 	size_t size;
 
+	if ((sc->sc_flags & ACPICPU_FLAG_P_CEIL) != 0) {
+		if (sc->sc_pstate_ceil != NULL)
+			cpufreq_req_remove(sc->sc_pstate_ceil);
+		sc->sc_pstate_ceil = NULL;
+		size = sc->sc_pstate_count * sizeof(*sc->sc_pstate);
+		if (sc->sc_pstate != NULL)
+			kmem_free(sc->sc_pstate, size);
+		sc->sc_flags &= ~ACPICPU_FLAG_P_CEIL;
+		return;
+	}
+
 	if ((sc->sc_flags & ACPICPU_FLAG_P) == 0)
 		return;
 
@@ -203,6 +225,39 @@ void
 acpicpu_pstate_resume(void *aux)
 {
 	/* Nothing. */
+}
+
+/*
+ * The firmware's ceiling, where the processor sets its own level: a
+ * "not above" request on the CPU's clock domain for as long as _PPC
+ * names a state other than the first.  Runs from the ACPI task queue
+ * only, one at a time.
+ */
+void
+acpicpu_pstate_ceiling(void *aux)
+{
+	device_t self = aux;
+	struct acpicpu_softc *sc = device_private(self);
+	uint32_t khz = 0;
+
+	mutex_enter(&sc->sc_mtx);
+	acpicpu_pstate_change(sc);
+	if (sc->sc_pstate_max != 0)
+		khz = sc->sc_pstate[sc->sc_pstate_max].ps_freq * 1000;
+	mutex_exit(&sc->sc_mtx);
+
+	if (khz == 0) {
+		if (sc->sc_pstate_ceil != NULL) {
+			cpufreq_req_remove(sc->sc_pstate_ceil);
+			sc->sc_pstate_ceil = NULL;
+		}
+	} else if (sc->sc_pstate_ceil != NULL) {
+		cpufreq_req_update(sc->sc_pstate_ceil, khz);
+	} else {
+		sc->sc_pstate_ceil = cpufreq_req_add_cpu(sc->sc_ci,
+		    CPUFREQ_REQ_MAX | CPUFREQ_REQ_FIRMWARE, khz,
+		    device_xname(self));
+	}
 }
 
 void

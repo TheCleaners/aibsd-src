@@ -270,6 +270,11 @@ acpicpu_start(device_t self)
 	struct cpufreq cf;
 	uint32_t i;
 
+	/* The firmware's ceiling as it stands, for each CPU.  */
+	if ((sc->sc_flags & ACPICPU_FLAG_P_CEIL) != 0)
+		(void)AcpiOsExecute(OSL_NOTIFY_HANDLER,
+		    acpicpu_pstate_ceiling, self);
+
 	/*
 	 * Run the state-specific initialization routines. These
 	 * must run only once, after interrupts have been enabled,
@@ -572,6 +577,11 @@ acpicpu_notify(ACPI_HANDLE hdl, uint32_t evt, void *aux)
 		break;
 
 	case ACPICPU_P_NOTIFY:
+
+		if ((sc->sc_flags & ACPICPU_FLAG_P_CEIL) != 0) {
+			func = acpicpu_pstate_ceiling;
+			break;
+		}
 
 		if ((sc->sc_flags & ACPICPU_FLAG_P) == 0)
 			return;

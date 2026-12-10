@@ -587,6 +587,15 @@ cpu_rescan(device_t self, const char *ifattr, const int *locators)
 	cfaa.ci = ci;
 
 	if (ifattr_match(ifattr, "cpufeaturebus")) {
+		/*
+		 * First, so that the drivers of the old frequency
+		 * controls know that these are taken over: hwp(4)
+		 * keeps itself to one device a CPU.
+		 */
+		cfaa.name = "selfgov";
+		(void)config_found(self, &cfaa, NULL,
+		    CFARGS(.iattr = "cpufeaturebus"));
+
 		if (ci->ci_frequency == NULL) {
 			cfaa.name = "frequency";
 			ci->ci_frequency =
