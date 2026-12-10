@@ -628,15 +628,34 @@ mm_md_physacc(paddr_t pa, vm_prot_t prot)
 }
 
 /*
- * Memory is mapped cached.  Anything else behind /dev/mem is a device:
- * a cached or merely uncached mapping lets the CPU widen, repeat and
- * reorder accesses, and registers then read wrong.
+ * How /dev/mem maps a physical address.  Memory the kernel uses is
+ * mapped cached.  What lies between the first and the last of it and
+ * is not the kernel's is memory kept back for the firmware (its
+ * tables, a framebuffer): uncached, and safe to read unaligned.
+ * Everything beyond is a device: a cached or merely uncached mapping
+ * lets the CPU widen, repeat and reorder accesses, and registers then
+ * read wrong.
  */
 paddr_t
 mm_md_mmap_flags(paddr_t pa)
 {
+	paddr_t lowest = ~(paddr_t)0, highest = 0;
+	int i;
+
 	if (in_dram_p(pa, 0))
 		return ARM_MMAP_WRITEBACK;
+
+	for (i = 0; i < bootconfig.dramblocks; i++) {
+		const paddr_t s = bootconfig.dram[i].address;
+		const paddr_t e = s + ptoa(bootconfig.dram[i].pages);
+
+		if (s < lowest)
+			lowest = s;
+		if (e > highest)
+			highest = e;
+	}
+	if (pa >= lowest && pa < highest)
+		return ARM_MMAP_NOCACHE;
 
 	return __SHIFTIN(AARCH64_MMAP_DEVICE, ARM_MMAP_MASK);
 }
