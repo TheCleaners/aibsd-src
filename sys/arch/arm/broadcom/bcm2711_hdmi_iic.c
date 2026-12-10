@@ -191,8 +191,8 @@ bcmhdmiiic_xact(struct bcmhdmiiic_softc *sc, i2c_addr_t addr,
 		 * where it may be.
 		 */
 		if (waited <= 2 * us || cold || (flags & I2C_F_POLL) != 0) {
-			delay(us / 8);
-			waited += us / 8;
+			delay(MAX(us / 8, 1));
+			waited += MAX(us / 8, 1);
 		} else {
 			kpause("bcmddc", false, 1, NULL);
 			waited += tick;
