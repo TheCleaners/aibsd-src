@@ -115,7 +115,7 @@ start_httpd()
 
 	# start httpd in daemon mode
 	atf_check -s exit:0 env LD_PRELOAD=/usr/lib/librumphijack.so \
-	    /usr/libexec/httpd -P $HTTPD_PID -i $ip -b -s $(pwd)
+	    /usr/libexec/httpd -P $HTTPD_PID -i $ip -b -n -s $(pwd)
 
 	export RUMP_SERVER=$backup
 
