@@ -84,6 +84,13 @@ struct dma_resv_list {
 struct dma_resv {
 	struct ww_mutex			lock;
 	struct dma_resv_list __rcu	*fences;
+	/*
+	 * Counts the lists there have been: a lockless walk that comes
+	 * back after a pause cannot tell a new list from the one it
+	 * remembers by its address, which the allocator may hand out
+	 * again.
+	 */
+	unsigned			gen;
 };
 
 /*
@@ -101,6 +108,7 @@ struct dma_resv_iter {
 	unsigned		index;
 	struct dma_resv_list	*fences;
 	unsigned		num_fences;
+	unsigned		gen;		/* of fences; unlocked walk */
 	bool			is_restarted;
 };
 
@@ -201,6 +209,7 @@ dma_resv_iter_begin(struct dma_resv_iter *cursor, struct dma_resv *obj,
 	cursor->index = 0;
 	cursor->fences = NULL;
 	cursor->num_fences = 0;
+	cursor->gen = 0;
 	cursor->is_restarted = false;
 }
 

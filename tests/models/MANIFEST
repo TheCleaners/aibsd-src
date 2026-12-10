@@ -94,3 +94,7 @@ linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock		d
 linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock_noctx		69648114bfdfc73756c1bad894ffe6b9741b43819154648d2e74373e0cf79bdc
 linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock_wait		17aadc1f6d0963a58d7fcffb41a4546bb2e8122b1dbcaf7d546ae40ab592e0f9
 linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_unlock		1b402c80c79369992ea16808ab04a9d61fa44cd968c9f514c5df36964db2d760
+linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		iter_restart_unlocked		2c8e6098e4fc674ebb75c3df124a77ad5f2b614f7612234532fca5ab5441794b
+linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		iter_walk_unlocked		6ed8917506f8f8c3b69ec058fc5d7fc30dc26a5e9296df32ace95ab99142d7ca
+linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_publish		679083e58751359b526eb56b3ba291ac3b386157587fb3b4a83934c295306b4a
+linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_defer_free		b11cc7ef1a5b18b3cd85fd762b562b3b3bf7f9c812156304d615bb5b95419cd7

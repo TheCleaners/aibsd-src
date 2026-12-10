@@ -101,6 +101,19 @@ list_alloc(uint32_t max)
 	return list;
 }
 
+/*
+ * Make list obj's list, for lockless readers too.  The list first,
+ * then the count: a reader that has seen the new count sees the new
+ * list or a later one.  Caller holds obj's lock.
+ */
+static void
+list_publish(struct dma_resv *obj, struct dma_resv_list *list)
+{
+
+	atomic_store_release(&obj->fences, list);
+	atomic_store_release(&obj->gen, obj->gen + 1);
+}
+
 static void
 list_free_cb(struct rcu_head *rcu)
 {
@@ -153,6 +166,7 @@ dma_resv_init(struct dma_resv *obj)
 
 	ww_mutex_init(&obj->lock, &reservation_ww_class);
 	obj->fences = NULL;
+	obj->gen = 0;
 }
 
 /*
@@ -360,7 +374,7 @@ dma_resv_reserve_fences(struct dma_resv *obj, unsigned num)
 	}
 	new->num_fences = j;
 
-	atomic_store_release(&obj->fences, new);
+	list_publish(obj, new);
 	if (old != NULL) {
 		/* The old list holds every reference not moved over.  */
 		for (i = j = 0; i < old->num_fences; i++) {
@@ -460,6 +474,8 @@ iter_restart_unlocked(struct dma_resv_iter *cursor)
 
 	cursor->index = 0;
 	cursor->is_restarted = true;
+	/* The count first: the list is then at least as new as it.  */
+	cursor->gen = atomic_load_acquire(&cursor->obj->gen);
 	cursor->fences = atomic_load_consume(&cursor->obj->fences);
 	cursor->num_fences = cursor->fences == NULL ? 0 :
 	    atomic_load_acquire(&cursor->fences->num_fences);
@@ -476,7 +492,13 @@ iter_walk_unlocked(struct dma_resv_iter *cursor)
 {
 
 	for (;;) {
-		if (cursor->fences != atomic_load_consume(&cursor->obj->fences)) {
+		/*
+		 * Another list, or -- after a pause, during which the
+		 * one remembered may have been freed -- another list
+		 * at the same address?
+		 */
+		if (cursor->gen != atomic_load_acquire(&cursor->obj->gen) ||
+		    cursor->fences != atomic_load_consume(&cursor->obj->fences)) {
 			iter_restart_unlocked(cursor);
 			continue;
 		}
@@ -746,7 +768,7 @@ dma_resv_copy_fences(struct dma_resv *dst, struct dma_resv *src)
 	}
 
 	old = dma_resv_list_locked(dst);
-	atomic_store_release(&dst->fences, new);
+	list_publish(dst, new);
 	if (old != NULL) {
 		list_put_fences(old);
 		list_defer_free(old);

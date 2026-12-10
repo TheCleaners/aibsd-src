@@ -331,6 +331,105 @@ drm_linux_test_resv_basic(void)
 }
 
 /*
+ * A lockless walk that sleeps while the list it remembers is replaced
+ * and freed, and a later list gets the same memory: the walk must see
+ * that the list is another one and start over, not go on at its old
+ * place in it.
+ */
+const char *
+drm_linux_test_resv_reuse(void)
+{
+	struct dma_resv obj, empty;
+	struct dma_fence *f[3], *g[3], *x;
+	struct dma_resv_iter cursor;
+	struct dma_resv_list *first;
+	uint64_t c;
+	unsigned i, try;
+	bool again = false;
+
+	drm_linux_test_setup();
+	tf_live = 0;
+	c = dma_fence_context_alloc(6);
+
+	dma_resv_init(&obj);
+	dma_resv_init(&empty);
+
+	/*
+	 * Lists are freed by another thread, and an allocator may keep
+	 * what a thread frees for that thread: fill such a cache first,
+	 * so that what is freed later can come back to this one.
+	 */
+	for (i = 0; i < 32; i++) {
+		lock(&obj);
+		CHECK(dma_resv_reserve_fences(&obj, 4) == 0);
+		CHECK(dma_resv_copy_fences(&obj, &empty) == 0);
+		dma_resv_unlock(&obj);
+	}
+	rcu_barrier();
+
+	lock(&obj);
+	CHECK(dma_resv_reserve_fences(&obj, 4) == 0);
+	for (i = 0; i < 3; i++) {
+		f[i] = tf_new(c + i, 1);
+		dma_resv_add_fence(&obj, f[i], DMA_RESV_USAGE_WRITE);
+	}
+	first = obj.fences;
+	dma_resv_unlock(&obj);
+
+	dma_resv_iter_begin(&cursor, &obj, DMA_RESV_USAGE_BOOKKEEP);
+	CHECK(dma_resv_iter_first_unlocked(&cursor) == f[0]);
+	CHECK(dma_resv_iter_next_unlocked(&cursor) == f[1]);
+
+	/* Until a new list of the first one's size has its address.  */
+	for (try = 0; try < 64 && !again; try++) {
+		lock(&obj);
+		CHECK(dma_resv_reserve_fences(&obj, 8) == 0);
+		dma_resv_unlock(&obj);
+		rcu_barrier();		/* the list before is freed */
+		lock(&obj);
+		CHECK(dma_resv_copy_fences(&obj, &empty) == 0);
+		CHECK(dma_resv_reserve_fences(&obj, 4) == 0);
+		again = (obj.fences == first);
+		if (again) {
+			for (i = 0; i < 3; i++) {
+				g[i] = tf_new(c + 3 + i, 1);
+				dma_resv_add_fence(&obj, g[i],
+				    DMA_RESV_USAGE_WRITE);
+			}
+		}
+		dma_resv_unlock(&obj);
+		rcu_barrier();
+	}
+
+	if (again) {
+		x = dma_resv_iter_next_unlocked(&cursor);
+		CHECK(dma_resv_iter_is_restarted(&cursor));
+		CHECK(x == g[0]);
+		CHECK(dma_resv_iter_next_unlocked(&cursor) == g[1]);
+		CHECK(dma_resv_iter_next_unlocked(&cursor) == g[2]);
+		CHECK(dma_resv_iter_next_unlocked(&cursor) == NULL);
+	} else {
+		printf("resv_reuse: the allocator gave no list its old "
+		    "address back; nothing tested\n");
+	}
+	dma_resv_iter_end(&cursor);
+
+	for (i = 0; i < 3; i++) {
+		dma_fence_signal(f[i]);
+		dma_fence_put(f[i]);
+		if (again) {
+			dma_fence_signal(g[i]);
+			dma_fence_put(g[i]);
+		}
+	}
+	dma_resv_fini(&obj);
+	dma_resv_fini(&empty);
+	rcu_barrier();
+	CHECK(tf_live == 0);
+	return NULL;
+}
+
+/*
  * Fence arrays.
  */
 

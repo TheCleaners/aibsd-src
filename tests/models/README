@@ -114,6 +114,12 @@ linux/WwMutex.tla	A wound/wait mutex locked with acquire contexts
 			one owned by a context the same whether or
 			not a thread without a context waits.  One
 			owner at a time; every thread gets through.
+linux/ResvWalk.tla	A lockless walk of a reservation object's
+			fences that pauses between calls while the
+			list is replaced, freed, and its memory given
+			to a later list: the object counts its lists
+			and the walk starts over when the count has
+			changed.  It never goes on in another list.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):

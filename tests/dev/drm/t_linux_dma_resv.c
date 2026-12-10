@@ -77,6 +77,8 @@ TC(resv_basic, "add_fence replacement rules, usage filtering, locked and "
 TC(fence_array, "fence arrays: first error, members signalled early, "
     "empty arrays, iteration, and members signalled by several threads "
     "at once")
+TC(resv_reuse, "a lockless walk starts over when the list was replaced "
+    "by another at the same address")
 TC(resv_stress, "writers add, replace and signal fences and reallocate "
     "the list while readers iterate without the lock; no reader sees a "
     "released fence and no reference leaks")
@@ -86,6 +88,7 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, resv_basic);
 	ATF_TP_ADD_TC(tp, fence_array);
+	ATF_TP_ADD_TC(tp, resv_reuse);
 	ATF_TP_ADD_TC(tp, resv_stress);
 
 	return atf_no_error();
