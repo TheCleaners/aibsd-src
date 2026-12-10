@@ -76,6 +76,7 @@ static struct usl_syncdata *usl_sync_get(struct wsscreen *);
 
 static int usl_detachproc(void *, int, void (*)(void *, int, int), void *);
 static int usl_detachack(struct usl_syncdata *, int);
+static bool usl_sync_takeback(struct usl_syncdata *, int);
 static void usl_detachtimeout(void *);
 static int usl_attachproc(void *, int, void (*)(void *, int, int), void *);
 static int usl_attachack(struct usl_syncdata *, int);
@@ -222,18 +223,23 @@ static void
 usl_detachtimeout(void *arg)
 {
 	struct usl_syncdata *sd = arg;
-
-	printf("%s\n", __func__);
+	bool undo;
 
 	if (!(sd->s_flags & SF_DETACHPENDING)) {
 		printf("%s: not detaching\n", __func__);
 		return;
 	}
 
+	/* As for the attach: see usl_sync_takeback().  */
+	undo = usl_sync_takeback(sd, sd->s_relsig);
+	printf("wsdisplay: pid %d did not release its screen; %s\n",
+	    sd->s_pid, undo ? "it was not reached, not switched" :
+	    "switched away regardless");
+
 	sd->s_flags &= ~SF_DETACHPENDING;
 
 	if (sd->s_callback)
-		(*sd->s_callback)(sd->s_cbarg, EIO, 0);
+		(*sd->s_callback)(sd->s_cbarg, undo ? EIO : 0, 0);
 
 	(void) usl_sync_check(sd);
 }
@@ -275,34 +281,76 @@ usl_attachack(struct usl_syncdata *sd, int ack)
 }
 
 /*
- * The process did not acknowledge that its screen is shown again.
+ * The process did not answer a signal within the time allowed.  Has
+ * it been told at all?
  *
- * It has been signalled, and whatever it does next it does as the
- * screen's owner: it draws, and reads the keyboard in the mode it
- * asked for.  So the switch is completed, not undone.  Undoing it
- * (going back to the screen before) left the process drawing over a
- * screen the kernel took for another's, with the keyboard set up for
- * that other screen: keys were misread by the one and typed unseen
- * into the other.  A process that is gone is found below and its
- * screen released; one that hangs holds its screen either way.
+ * If the signal is still pending -- the process is stopped, or holds
+ * the signal blocked, or does not get to run -- it knows nothing of
+ * the switch.  The signal is taken back and the switch undone: kernel
+ * and process then agree that nothing happened, and nobody is left on
+ * the screen of a process that does not respond.
+ *
+ * If the signal has been delivered, the process acts on it, late or
+ * without telling: it draws and reads the keyboard as the screen's
+ * owner, or has stopped doing so.  The switch is then gone through
+ * with.  Undoing it left the process drawing over a screen the kernel
+ * took for another's, with the keyboard set up for that other screen:
+ * keys were misread by the one and typed unseen into the other.
+ *
+ * Returns true if the signal was taken back.
  */
+static bool
+usl_sync_takeback(struct usl_syncdata *sd, int sig)
+{
+	struct proc *p;
+	struct lwp *l;
+	ksiginfoq_t kq;
+	sigset_t set;
+	bool pending = false;
+
+	ksiginfo_queue_init(&kq);
+	mutex_enter(&proc_lock);
+	if ((p = proc_find(sd->s_pid)) != NULL && p == sd->s_proc) {
+		mutex_enter(p->p_lock);
+		if (sigismember(&p->p_sigpend.sp_set, sig))
+			pending = true;
+		LIST_FOREACH(l, &p->p_lwps, l_sibling) {
+			if (sigismember(&l->l_sigpend.sp_set, sig))
+				pending = true;
+		}
+		if (pending) {
+			sigemptyset(&set);
+			sigaddset(&set, sig);
+			sigclearall(p, &set, &kq);
+		}
+		mutex_exit(p->p_lock);
+	}
+	mutex_exit(&proc_lock);
+	ksiginfo_queue_drain(&kq);
+
+	return pending;
+}
+
 static void
 usl_attachtimeout(void *arg)
 {
 	struct usl_syncdata *sd = arg;
+	bool undo;
 
 	if (!(sd->s_flags & SF_ATTACHPENDING)) {
 		printf("%s: not attaching\n", __func__);
 		return;
 	}
 
-	printf("wsdisplay: pid %d did not acknowledge its screen; "
-	    "switched to it regardless\n", sd->s_pid);
+	undo = usl_sync_takeback(sd, sd->s_acqsig);
+	printf("wsdisplay: pid %d did not acknowledge its screen; %s\n",
+	    sd->s_pid, undo ? "it was not reached, not switched" :
+	    "switched to it regardless");
 
 	sd->s_flags &= ~SF_ATTACHPENDING;
 
 	if (sd->s_callback)
-		(*sd->s_callback)(sd->s_cbarg, 0, 0);
+		(*sd->s_callback)(sd->s_cbarg, undo ? EIO : 0, 0);
 
 	(void) usl_sync_check(sd);
 }
