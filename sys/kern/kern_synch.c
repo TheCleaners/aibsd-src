@@ -81,6 +81,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_synch.c,v 1.367 2026/10/05 15:01:51 skrll Exp $
 
 #include <sys/atomic.h>
 #include <sys/cpu.h>
+#include <sys/cpufreq.h>
 #include <sys/dtrace_bsd.h>
 #include <sys/evcnt.h>
 #include <sys/intr.h>
@@ -507,8 +508,12 @@ updatertime(lwp_t *l, const struct bintime *now)
 {
 	static bool backwards = false;
 
-	if (__predict_false(l->l_flag & LW_IDLE))
+	if (__predict_false(l->l_flag & LW_IDLE)) {
+		/* How long a CPU idled decides its clock's rate.  */
+		if (__predict_false(atomic_load_consume(&cpufreq_cpus) != NULL))
+			cpufreq_idle_done(l, now);
 		return;
+	}
 
 	if (__predict_false(bintimecmp(now, &l->l_stime, <)) && !backwards) {
 		char caller[128];

@@ -1,0 +1,915 @@
+/*	$NetBSD$	*/
+
+/*
+ * Copyright (c) 2026 The aiBSD contributors.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/*
+ * The rate of the CPUs' clocks.
+ *
+ * A driver that can change the rate of a CPU clock registers a
+ * domain: the CPUs that share the clock, the rates, and a function
+ * that sets one.  What rate a domain runs at is decided here, from
+ * three things.
+ *
+ * The load.  Each clock tick a CPU works out how much of the time
+ * since the last one it was busy, from the time its idle LWP ran,
+ * which the scheduler tells exactly at each switch away from it
+ * (cpufreq_idle_done).  Interrupts and soft interrupts run on top of
+ * whatever LWP there is, the idle one too, so a tick that lands in
+ * one counts its interval as busy.  That goes into an average that
+ * forgets with a half-life (cpufreq_util_step); a CPU that has not
+ * been idle at all for a few ticks counts as fully busy at once.  The
+ * rate the CPU wants is the current rate times that share, plus some
+ * headroom: a CPU busy four fifths of the time at one rate wants the
+ * next.
+ *
+ * The policy: follow the load, the highest or lowest rate, or a rate
+ * fixed by the administrator.
+ *
+ * Requests by other parts of the kernel: not below a rate (something
+ * that needs the CPU at a deadline), not above a rate (heat).  Where
+ * the two cross, the ceiling wins (cpufreq_pick).
+ *
+ * Setting a rate may take long and may sleep, so it is done by one
+ * thread per domain, without the domain's lock, and by nothing else.
+ * Whoever changes a policy or a request does so with the lock and
+ * kicks the thread; a tick stores what its CPU wants and kicks if
+ * that raises the rate, unless a kick is on its way.  The thread
+ * takes the kick flag down, resolves, sets, and does so again: it
+ * sleeps only when the rate it last set is the rate resolved
+ * (tests/models/kern/CpuFreq.tla).
+ *
+ * Three things adapt to what is measured.  The time a rate change
+ * takes is measured, and the rate is not raised for a load that has
+ * not lasted that long.  Slowing down waits until the
+ * load has stayed low for a hold time; if the load is back before as
+ * long again has passed the hold doubles, if it stays away four times
+ * as long it halves, and it is never less than a multiple of the time
+ * a rate change takes.  And the headroom grows when a CPU was found
+ * fully busy below the highest rate, the estimate having been too
+ * low, and shrinks again with each slowing down.
+ */
+
+#include <sys/cdefs.h>
+__KERNEL_RCSID(0, "$NetBSD$");
+
+#include <sys/param.h>
+#include <sys/types.h>
+#include <sys/atomic.h>
+#include <sys/condvar.h>
+#include <sys/cpu.h>
+#include <sys/cpufreq.h>
+#include <sys/intr.h>
+#include <sys/kcpuset.h>
+#include <sys/kernel.h>
+#include <sys/kmem.h>
+#include <sys/kthread.h>
+#include <sys/lwp.h>
+#include <sys/mutex.h>
+#include <sys/once.h>
+#include <sys/queue.h>
+#include <sys/sysctl.h>
+#include <sys/systm.h>
+#include <sys/time.h>
+
+#define	CPUFREQ_UTIL_ONE	1024U		/* busy all the time */
+#define	CPUFREQ_HALFLIFE_NS	32000000U
+#define	CPUFREQ_BURST_TICKS	3		/* never idle: fully busy */
+#define	CPUFREQ_HEADROOM_MIN	9		/* eighths: 1.125 */
+#define	CPUFREQ_HEADROOM_MAX	16		/* 2 */
+#define	CPUFREQ_HOLD_SETS	16		/* hold >= this many sets */
+#define	CPUFREQ_HOLD_MAX_NS	(16 * 1000 * 1000 * 1000ULL)
+#define	CPUFREQ_DENY_MIN_NS	(1000 * 1000 * 1000ULL)
+#define	CPUFREQ_DENY_MAX_NS	(64 * 1000 * 1000 * 1000ULL)
+
+struct cpufreq_cpu {
+	struct cpufreq_domain	*cc_domain;
+	/* The CPU's own, at IPL_SCHED.  */
+	uint64_t		cc_stamp;	/* ns: the last tick */
+	uint64_t		cc_idle;	/* ns: idle LWP ran, finished */
+	uint64_t		cc_idle_seen;	/* ns: same at the last tick */
+	uint64_t		cc_busyrun;	/* ns: not idle since */
+	/* Read by the domain's thread.  */
+	u_int			cc_ticks;	/* getticks() at the last */
+	u_int			cc_util;	/* of CPUFREQ_UTIL_ONE */
+	u_int			cc_want;	/* kHz */
+	bool			cc_burst;
+} __aligned(COHERENCY_UNIT);
+
+struct cpufreq_req {
+	LIST_ENTRY(cpufreq_req)	cr_list;
+	struct cpufreq_domain	*cr_domain;
+	int			cr_kind;
+	u_int			cr_khz;
+	const char		*cr_who;
+};
+
+struct cpufreq_domain {
+	LIST_ENTRY(cpufreq_domain) cd_list;
+	const char		*cd_name;
+	kcpuset_t		*cd_cpus;
+	u_int			*cd_rates;
+	u_int			cd_nrates;
+	int			(*cd_set)(void *, u_int);
+	void			*cd_cookie;
+
+	kmutex_t		cd_lock;
+	kcondvar_t		cd_cv;
+	void			*cd_sih;	/* cpufreq_kick */
+	bool			cd_kick;
+	LIST_HEAD(, cpufreq_req) cd_reqs;
+	struct cpufreq_req	*cd_admin_min, *cd_admin_max;
+
+	/* Written with cd_lock, read by ticks without.  */
+	u_int			cd_cur;		/* kHz, the rate last set */
+	u_int			cd_policy;
+	u_int			cd_fixed;
+	u_int			cd_floor;	/* largest "not below" */
+	u_int			cd_ceil;	/* smallest "not above" */
+	u_int			cd_headroom;	/* eighths */
+	bool			cd_holdoff;	/* a raise is held back */
+
+	/* The thread's.  */
+	uint64_t		cd_hold;	/* ns */
+	uint64_t		cd_settime;	/* ns, average */
+	uint64_t		cd_quiet_since;	/* ns, 0: not quiet */
+	uint64_t		cd_busy_since;	/* ns, 0: not busy */
+	uint64_t		cd_slowed_at;	/* ns, 0: not yet */
+	u_int			cd_denied;	/* kHz the set refused */
+	uint64_t		cd_denied_until;
+	uint64_t		cd_deny_wait;
+	uint64_t		cd_nsets;
+
+	struct sysctllog	*cd_log;
+};
+
+struct cpufreq_cpu *cpufreq_cpus __read_mostly;
+
+static struct cpufreq_domain *cpufreq_all;	/* the domain of every CPU */
+static LIST_HEAD(, cpufreq_domain) cpufreq_domains =
+    LIST_HEAD_INITIALIZER(cpufreq_domains);
+static kmutex_t cpufreq_list_lock;
+static ONCE_DECL(cpufreq_once);
+
+/*
+ * The arithmetic.  tests/models/kern/CpuFreqPick.c checks these three
+ * for every input: copies, kept the same by check-sync.
+ */
+
+/*
+ * The rate for what is wanted, between a floor and a ceiling: the
+ * lowest rate that is enough, but none above the ceiling if any rate
+ * is that low.  The ceiling is applied last: a floor above it counts
+ * as the ceiling.
+ */
+static u_int
+cpufreq_pick(const u_int *rates, u_int n, u_int want, u_int flr, u_int ceil)
+{
+	u_int i, r;
+
+	if (want < flr)
+		want = flr;
+	if (want > ceil)
+		want = ceil;
+	r = rates[0];
+	for (i = 0; i < n; i++) {
+		if (rates[i] > ceil)
+			break;
+		r = rates[i];
+		if (rates[i] >= want)
+			break;
+	}
+	return r;
+}
+
+/* 2^(-k/8) in 1/65536ths.  */
+static const uint32_t cpufreq_decay8[8] = {
+	65536, 60097, 55109, 50535, 46341, 42495, 38968, 35734
+};
+
+/*
+ * The share of time busy, after dt more, of which busy was: the old
+ * share fades by half each half-life and the new one takes its place.
+ */
+static u_int
+cpufreq_util_step(u_int util, uint64_t dt, uint64_t busy)
+{
+	u_int y, e, rest, share, i;
+
+	if (dt == 0)
+		return util;
+	if (busy > dt)
+		busy = dt;
+	/*
+	 * What is kept of the old share, 2^(-dt/half-life), in
+	 * 65536ths: whole eighths of a half-life from the table, and
+	 * for the rest, less than an eighth, 1 - ln 2 * rest/half-life
+	 * (in 32768ths), which is within half a percent there.
+	 */
+	if (dt >= 16 * CPUFREQ_HALFLIFE_NS)
+		y = 0;				/* all forgotten */
+	else {
+		e = (u_int)dt / (CPUFREQ_HALFLIFE_NS / 8);
+		rest = (u_int)dt % (CPUFREQ_HALFLIFE_NS / 8);
+		y = cpufreq_decay8[e % 8] >> (e / 8);
+		y = (y * (32768 - 22713 * (rest >> 7) /
+		    (CPUFREQ_HALFLIFE_NS >> 7))) >> 15;
+	}
+	/* Two thousand parts of the time tell the share well enough.  */
+	for (i = 0; i < 64 && dt > 2048; i++) {
+		dt >>= 1;
+		busy >>= 1;
+	}
+	share = (u_int)busy * CPUFREQ_UTIL_ONE / (u_int)dt;
+	/* Rounded towards the new share, so that it is reached.  */
+	return (util * y + share * (65536 - y) +
+	    (share > util ? 65535 : 0)) >> 16;
+}
+
+static u_int
+cpufreq_want(u_int cur, u_int util, u_int headroom8)
+{
+	uint64_t w;
+
+	w = (uint64_t)cur * util * headroom8 / (8ULL * CPUFREQ_UTIL_ONE);
+	return w > UINT_MAX ? UINT_MAX : (u_int)w;
+}
+
+/* A time since boot in ns: 2^64 ns is 584 years.  */
+static uint64_t
+cpufreq_bt2ns(const struct bintime *bt)
+{
+
+	return (uint64_t)bt->sec * 1000000000ULL +
+	    (((bt->frac >> 32) * 1000000000ULL) >> 32);
+}
+
+static uint64_t
+cpufreq_now(void)
+{
+	struct bintime bt;
+
+	binuptime(&bt);
+	return cpufreq_bt2ns(&bt);
+}
+
+static int
+cpufreq_domain_init(void)
+{
+
+	mutex_init(&cpufreq_list_lock, MUTEX_DEFAULT, IPL_NONE);
+	return 0;
+}
+
+static void
+cpufreq_kick_locked(struct cpufreq_domain *cd)
+{
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+	atomic_store_relaxed(&cd->cd_kick, true);
+	cv_signal(&cd->cd_cv);
+}
+
+/* Soft interrupt: a tick found that its CPU's load changes the rate.  */
+static void
+cpufreq_kick(void *arg)
+{
+	struct cpufreq_domain * const cd = arg;
+
+	mutex_enter(&cd->cd_lock);
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+}
+
+/*
+ * The scheduler switches away from a CPU's idle LWP, which ran since
+ * l_stime.  Called on that CPU at IPL_SCHED.
+ */
+void
+cpufreq_idle_done(struct lwp *l, const struct bintime *now)
+{
+	struct cpufreq_cpu * const cc = &cpufreq_cpus[cpu_index(l->l_cpu)];
+	const uint64_t t1 = cpufreq_bt2ns(now), t0 = cpufreq_bt2ns(&l->l_stime);
+
+	if (t1 > t0)
+		cc->cc_idle += t1 - t0;
+}
+
+/*
+ * Each clock tick, on each CPU: what the CPU wants now, stored, and
+ * then a look at whether that raises the domain's rate.  intr: the
+ * tick interrupted an interrupt or a soft interrupt.
+ */
+void
+cpufreq_tick(struct cpu_info *ci, bool intr)
+{
+	struct cpufreq_cpu * const cc = &cpufreq_cpus[cpu_index(ci)];
+	struct cpufreq_domain *cd = atomic_load_consume(&cc->cc_domain);
+	struct lwp * const idle = ci->ci_data.cpu_idlelwp;
+	uint64_t now, idletime, dt, didle;
+	u_int cur, want, pick, policy;
+
+	if (__predict_false(cd == NULL)) {
+		/* A CPU attached after a domain of every CPU was made.  */
+		cd = atomic_load_consume(&cpufreq_all);
+		if (cd == NULL)
+			return;
+		atomic_store_release(&cc->cc_domain, cd);
+	}
+	if (idle == NULL)
+		return;
+
+	now = cpufreq_now();
+	atomic_store_relaxed(&cc->cc_ticks, (u_int)getticks());
+	idletime = cc->cc_idle;
+	if (ci->ci_onproc == idle) {
+		const uint64_t since = cpufreq_bt2ns(&idle->l_stime);
+
+		if (now > since)
+			idletime += now - since;
+	}
+	if (cc->cc_stamp == 0 || now <= cc->cc_stamp) {
+		cc->cc_stamp = now;
+		cc->cc_idle_seen = idletime;
+		return;
+	}
+	dt = now - cc->cc_stamp;
+	didle = idletime > cc->cc_idle_seen ? idletime - cc->cc_idle_seen : 0;
+	if (didle > dt)
+		didle = dt;
+	if (intr)
+		didle = 0;
+	cc->cc_stamp = now;
+	cc->cc_idle_seen = idletime;
+
+	atomic_store_relaxed(&cc->cc_util, cpufreq_util_step(cc->cc_util,
+	    dt, dt - didle));
+	cc->cc_busyrun = (didle == 0) ? cc->cc_busyrun + dt : 0;
+	atomic_store_relaxed(&cc->cc_burst, cc->cc_busyrun >=
+	    (uint64_t)CPUFREQ_BURST_TICKS * (1000000000ULL / hz));
+
+	cur = atomic_load_relaxed(&cd->cd_cur);
+	want = cpufreq_want(cur, cc->cc_burst ? CPUFREQ_UTIL_ONE : cc->cc_util,
+	    atomic_load_relaxed(&cd->cd_headroom));
+	atomic_store_relaxed(&cc->cc_want, want);
+
+	/* The store first, then the look: see the model.  */
+	policy = atomic_load_relaxed(&cd->cd_policy);
+	if (policy != CPUFREQ_POLICY_AUTO)
+		return;
+	pick = cpufreq_pick(cd->cd_rates, cd->cd_nrates, want,
+	    atomic_load_relaxed(&cd->cd_floor),
+	    atomic_load_relaxed(&cd->cd_ceil));
+	/*
+	 * No kick where one is on its way, nor while the thread holds
+	 * a raise back and looks again by itself.
+	 */
+	if (pick > cur && !atomic_load_relaxed(&cd->cd_kick) &&
+	    !atomic_load_relaxed(&cd->cd_holdoff))
+		softint_schedule(cd->cd_sih);
+}
+
+/*
+ * What the domain's CPUs want: the most any of them does.  A CPU
+ * whose last tick is long past (it sleeps without ticks) wants what
+ * is left of its share by now.
+ */
+static u_int
+cpufreq_domain_want(struct cpufreq_domain *cd, bool *burstp)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	const u_int ticks = (u_int)getticks();
+	u_int want = 0, w, late;
+
+	*burstp = false;
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		struct cpufreq_cpu *cc = &cpufreq_cpus[cpu_index(ci)];
+
+		if (cc->cc_domain != cd)
+			continue;
+		w = atomic_load_relaxed(&cc->cc_want);
+		late = ticks - atomic_load_relaxed(&cc->cc_ticks);
+		if (late > 4 && late < INT_MAX) {
+			w = cpufreq_want(cd->cd_cur, cpufreq_util_step(
+			    atomic_load_relaxed(&cc->cc_util),
+			    (uint64_t)late * (1000000000ULL / hz), 0),
+			    cd->cd_headroom);
+		} else if (atomic_load_relaxed(&cc->cc_burst))
+			*burstp = true;
+		if (w > want)
+			want = w;
+	}
+	return want;
+}
+
+static void
+cpufreq_limits(struct cpufreq_domain *cd)
+{
+	struct cpufreq_req *cr;
+	u_int flr = 0, ceil = UINT_MAX;
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+	LIST_FOREACH(cr, &cd->cd_reqs, cr_list) {
+		if (cr->cr_kind == CPUFREQ_REQ_MIN) {
+			if (cr->cr_khz > flr)
+				flr = cr->cr_khz;
+		} else if (cr->cr_khz < ceil)
+			ceil = cr->cr_khz;
+	}
+	atomic_store_relaxed(&cd->cd_floor, flr);
+	atomic_store_relaxed(&cd->cd_ceil, ceil);
+}
+
+/* The hold is never less than a multiple of what a rate change costs. */
+static uint64_t
+cpufreq_hold_min(const struct cpufreq_domain *cd)
+{
+
+	return MAX(CPUFREQ_HOLD_SETS * cd->cd_settime,
+	    (uint64_t)2 * CPUFREQ_HALFLIFE_NS);
+}
+
+/*
+ * The rate the domain is to run at, from the load, the policy and the
+ * requests as they are now.
+ */
+static u_int
+cpufreq_resolve(struct cpufreq_domain *cd, uint64_t now, bool *burstp)
+{
+	u_int want, t;
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+
+	*burstp = false;
+	switch (cd->cd_policy) {
+	case CPUFREQ_POLICY_FIXED:
+		want = cd->cd_fixed;
+		break;
+	case CPUFREQ_POLICY_MAX:
+		want = UINT_MAX;
+		break;
+	case CPUFREQ_POLICY_MIN:
+		want = 0;
+		break;
+	default:
+		want = cpufreq_domain_want(cd, burstp);
+		break;
+	}
+	t = cpufreq_pick(cd->cd_rates, cd->cd_nrates, want, cd->cd_floor,
+	    cd->cd_ceil);
+
+	if (cd->cd_policy == CPUFREQ_POLICY_AUTO && t < cd->cd_cur) {
+		/* Slowing down waits for the load to stay low.  */
+		if (cd->cd_quiet_since == 0)
+			cd->cd_quiet_since = now;
+		if (now - cd->cd_quiet_since < MAX(cd->cd_hold,
+		    cpufreq_hold_min(cd)))
+			t = cpufreq_pick(cd->cd_rates, cd->cd_nrates,
+			    cd->cd_cur, cd->cd_floor, cd->cd_ceil);
+	} else
+		cd->cd_quiet_since = 0;
+
+	if (cd->cd_policy == CPUFREQ_POLICY_AUTO && t > cd->cd_cur) {
+		/*
+		 * Nor is the rate raised for a load that lasts less
+		 * long than raising it takes.
+		 */
+		if (cd->cd_busy_since == 0)
+			cd->cd_busy_since = now;
+		if (now - cd->cd_busy_since < cd->cd_settime)
+			t = cpufreq_pick(cd->cd_rates, cd->cd_nrates,
+			    cd->cd_cur, cd->cd_floor, cd->cd_ceil);
+	} else
+		cd->cd_busy_since = 0;
+
+	/* A rate the set refused is left alone for a while.  */
+	if (t == cd->cd_denied && now < cd->cd_denied_until)
+		t = cd->cd_cur;
+	return t;
+}
+
+/* A rate was set: what that says about the hold and the headroom.  */
+static void
+cpufreq_learn(struct cpufreq_domain *cd, u_int from, u_int to, bool burst,
+    uint64_t now, uint64_t took)
+{
+	const uint64_t holdmin = cpufreq_hold_min(cd);
+	u_int headroom = cd->cd_headroom;
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+
+	cd->cd_settime = cd->cd_settime == 0 ? took :
+	    (7 * cd->cd_settime + took) / 8;
+	cd->cd_nsets++;
+	if (cd->cd_policy != CPUFREQ_POLICY_AUTO)
+		return;
+	if (to > from) {
+		if (cd->cd_slowed_at != 0) {
+			const uint64_t since = now - cd->cd_slowed_at;
+
+			if (since < cd->cd_hold)
+				cd->cd_hold = MIN(2 * cd->cd_hold,
+				    CPUFREQ_HOLD_MAX_NS);
+			else if (since >= 4 * cd->cd_hold)
+				cd->cd_hold = cd->cd_hold / 2;
+		}
+		/* The estimate was too low if a CPU had to saturate.  */
+		if (burst && headroom < CPUFREQ_HEADROOM_MAX)
+			headroom++;
+	} else {
+		cd->cd_slowed_at = now;
+		if (headroom > CPUFREQ_HEADROOM_MIN)
+			headroom--;
+	}
+	if (cd->cd_hold < holdmin)
+		cd->cd_hold = holdmin;
+	atomic_store_relaxed(&cd->cd_headroom, headroom);
+}
+
+static void
+cpufreq_thread(void *arg)
+{
+	struct cpufreq_domain * const cd = arg;
+	uint64_t now, t0, took;
+	u_int target, from;
+	bool burst;
+	int error;
+
+	mutex_enter(&cd->cd_lock);
+	for (;;) {
+		/* Resolve; sleep only if that is the rate last set.  */
+		for (;;) {
+			/*
+			 * The flag goes down before the resolve: a
+			 * tick that sees it up does not kick.
+			 */
+			atomic_store_relaxed(&cd->cd_kick, false);
+			now = cpufreq_now();
+			target = cpufreq_resolve(cd, now, &burst);
+			atomic_store_relaxed(&cd->cd_holdoff,
+			    target == cd->cd_cur &&
+			    (cd->cd_busy_since != 0 || (cd->cd_denied != 0 &&
+			    now < cd->cd_denied_until)));
+			if (target != cd->cd_cur)
+				break;
+			/*
+			 * Above the lowest rate allowed, look again by
+			 * itself: slowing down is nobody's kick.  The
+			 * same while a load has yet to last, and while
+			 * a refused rate waits its time.
+			 */
+			if ((cd->cd_policy == CPUFREQ_POLICY_AUTO &&
+			    cd->cd_cur > cpufreq_pick(cd->cd_rates,
+			    cd->cd_nrates, 0, cd->cd_floor, cd->cd_ceil)) ||
+			    cd->cd_busy_since != 0 ||
+			    (cd->cd_denied != 0 &&
+			    now < cd->cd_denied_until)) {
+				(void)cv_timedwait(&cd->cd_cv, &cd->cd_lock,
+				    MAX(1, mstohz(CPUFREQ_HALFLIFE_NS /
+				    1000000)));
+			} else {
+				while (!cd->cd_kick)
+					cv_wait(&cd->cd_cv, &cd->cd_lock);
+			}
+		}
+		from = cd->cd_cur;
+		mutex_exit(&cd->cd_lock);
+
+		t0 = cpufreq_now();
+		error = (*cd->cd_set)(cd->cd_cookie, target);
+		now = cpufreq_now();
+		took = now - t0;
+
+		mutex_enter(&cd->cd_lock);
+		if (error == 0) {
+			atomic_store_relaxed(&cd->cd_cur, target);
+			cd->cd_denied = 0;
+			cd->cd_deny_wait = 0;
+			cpufreq_learn(cd, from, target, burst, now, took);
+		} else {
+			/* Refused: not again until twice as long has passed. */
+			cd->cd_deny_wait = cd->cd_deny_wait == 0 ?
+			    CPUFREQ_DENY_MIN_NS :
+			    MIN(2 * cd->cd_deny_wait, CPUFREQ_DENY_MAX_NS);
+			cd->cd_denied = target;
+			cd->cd_denied_until = now + cd->cd_deny_wait;
+		}
+	}
+}
+
+/*
+ * Requests: not below, or not above, a rate, for as long as they
+ * stand.
+ */
+struct cpufreq_req *
+cpufreq_req_add(struct cpufreq_domain *cd, int kind, u_int khz,
+    const char *who)
+{
+	struct cpufreq_req *cr;
+
+	KASSERT(kind == CPUFREQ_REQ_MIN || kind == CPUFREQ_REQ_MAX);
+
+	cr = kmem_zalloc(sizeof(*cr), KM_SLEEP);
+	cr->cr_domain = cd;
+	cr->cr_kind = kind;
+	cr->cr_khz = khz;
+	cr->cr_who = who;
+	mutex_enter(&cd->cd_lock);
+	LIST_INSERT_HEAD(&cd->cd_reqs, cr, cr_list);
+	cpufreq_limits(cd);
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+	return cr;
+}
+
+void
+cpufreq_req_update(struct cpufreq_req *cr, u_int khz)
+{
+	struct cpufreq_domain * const cd = cr->cr_domain;
+
+	mutex_enter(&cd->cd_lock);
+	cr->cr_khz = khz;
+	cpufreq_limits(cd);
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+}
+
+void
+cpufreq_req_remove(struct cpufreq_req *cr)
+{
+	struct cpufreq_domain * const cd = cr->cr_domain;
+
+	mutex_enter(&cd->cd_lock);
+	LIST_REMOVE(cr, cr_list);
+	cpufreq_limits(cd);
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+	kmem_free(cr, sizeof(*cr));
+}
+
+/* The policy; for CPUFREQ_POLICY_FIXED, the rate.  */
+void
+cpufreq_domain_policy(struct cpufreq_domain *cd, int policy, u_int khz)
+{
+
+	mutex_enter(&cd->cd_lock);
+	if (policy == CPUFREQ_POLICY_FIXED)
+		cd->cd_fixed = khz;
+	atomic_store_relaxed(&cd->cd_policy, policy);
+	cd->cd_quiet_since = 0;
+	cd->cd_busy_since = 0;
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+}
+
+u_int
+cpufreq_domain_rate(struct cpufreq_domain *cd)
+{
+
+	return atomic_load_relaxed(&cd->cd_cur);
+}
+
+struct cpufreq_domain *
+cpufreq_domain_of(struct cpu_info *ci)
+{
+
+	if (cpufreq_cpus == NULL)
+		return NULL;
+	return atomic_load_relaxed(&cpufreq_cpus[cpu_index(ci)].cc_domain);
+}
+
+static const char * const cpufreq_policy_names[] = {
+	[CPUFREQ_POLICY_AUTO] = "auto",
+	[CPUFREQ_POLICY_FIXED] = "fixed",
+	[CPUFREQ_POLICY_MAX] = "max",
+	[CPUFREQ_POLICY_MIN] = "min",
+};
+
+static int
+cpufreq_sysctl_policy(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct cpufreq_domain * const cd = node.sysctl_data;
+	char buf[8];
+	int error;
+	u_int i;
+
+	strlcpy(buf, cpufreq_policy_names[atomic_load_relaxed(&cd->cd_policy)],
+	    sizeof(buf));
+	node.sysctl_data = buf;
+	node.sysctl_size = sizeof(buf);
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	for (i = 0; i < __arraycount(cpufreq_policy_names); i++) {
+		if (strcmp(buf, cpufreq_policy_names[i]) == 0) {
+			cpufreq_domain_policy(cd, i, i == CPUFREQ_POLICY_FIXED ?
+			    cpufreq_domain_rate(cd) : 0);
+			return 0;
+		}
+	}
+	return EINVAL;
+}
+
+/* The rate: reading it tells; writing it fixes it.  */
+static int
+cpufreq_sysctl_rate(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct cpufreq_domain * const cd = node.sysctl_data;
+	int khz = cpufreq_domain_rate(cd), error;
+
+	node.sysctl_data = &khz;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (khz <= 0)
+		return EINVAL;
+	cpufreq_domain_policy(cd, CPUFREQ_POLICY_FIXED, khz);
+	return 0;
+}
+
+/* The administrator's own "not below" and "not above"; 0 lifts one.  */
+static int
+cpufreq_sysctl_limit(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct cpufreq_domain * const cd = node.sysctl_data;
+	const int kind = (strcmp(rnode->sysctl_name, "min") == 0) ?
+	    CPUFREQ_REQ_MIN : CPUFREQ_REQ_MAX;
+	struct cpufreq_req **crp = (kind == CPUFREQ_REQ_MIN) ?
+	    &cd->cd_admin_min : &cd->cd_admin_max;
+	struct cpufreq_req *cr;
+	int khz, error;
+
+	mutex_enter(&cd->cd_lock);
+	khz = *crp != NULL ? (*crp)->cr_khz : 0;
+	mutex_exit(&cd->cd_lock);
+
+	node.sysctl_data = &khz;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (khz < 0)
+		return EINVAL;
+
+	/* One writer at a time: sysctl's own lock is held.  */
+	cr = *crp;
+	if (khz == 0) {
+		if (cr != NULL) {
+			*crp = NULL;
+			cpufreq_req_remove(cr);
+		}
+	} else if (cr != NULL)
+		cpufreq_req_update(cr, khz);
+	else
+		*crp = cpufreq_req_add(cd, kind, khz, "sysctl");
+	return 0;
+}
+
+static void
+cpufreq_sysctl_setup(struct cpufreq_domain *cd)
+{
+	const struct sysctlnode *root, *node;
+	char *avail;
+	size_t len, off = 0;
+	u_int i;
+
+	len = cd->cd_nrates * 12;
+	avail = kmem_zalloc(len, KM_SLEEP);
+	for (i = 0; i < cd->cd_nrates; i++)
+		off += snprintf(avail + off, len - off, "%s%u",
+		    i ? " " : "", cd->cd_rates[i]);
+
+	if (sysctl_createv(&cd->cd_log, 0, NULL, &root, CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "cpufreq", SYSCTL_DESCR("CPU clock rates"),
+	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL) != 0 ||
+	    sysctl_createv(&cd->cd_log, 0, &root, &node, 0,
+	    CTLTYPE_NODE, cd->cd_name, NULL,
+	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL) != 0)
+		return;
+
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
+	    CTLTYPE_STRING, "policy",
+	    SYSCTL_DESCR("auto, max, min or fixed"),
+	    cpufreq_sysctl_policy, 0, (void *)cd, 8, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
+	    CTLTYPE_INT, "rate",
+	    SYSCTL_DESCR("The rate, kHz; writing fixes it at the lowest "
+	    "rate that is enough"),
+	    cpufreq_sysctl_rate, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
+	    CTLTYPE_INT, "min", SYSCTL_DESCR("Not below, kHz; 0 for none"),
+	    cpufreq_sysctl_limit, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
+	    CTLTYPE_INT, "max", SYSCTL_DESCR("Not above, kHz; 0 for none"),
+	    cpufreq_sysctl_limit, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_STRING, "available", SYSCTL_DESCR("The rates, kHz"),
+	    NULL, 0, avail, off + 1, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "changes", SYSCTL_DESCR("Rate changes made"),
+	    NULL, 0, &cd->cd_nsets, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "hold",
+	    SYSCTL_DESCR("Wait before slowing down, ns"),
+	    NULL, 0, &cd->cd_hold, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "cost",
+	    SYSCTL_DESCR("Time a rate change takes, ns, average"),
+	    NULL, 0, &cd->cd_settime, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_INT, "headroom", SYSCTL_DESCR("Headroom, eighths"),
+	    NULL, 0, &cd->cd_headroom, 0, CTL_CREATE, CTL_EOL);
+}
+
+/*
+ * A clock domain.  A domain of every CPU takes in the CPUs attached
+ * later too.  Returns NULL if one of its CPUs has a domain already or
+ * the thread cannot be made.
+ */
+struct cpufreq_domain *
+cpufreq_domain_register(const struct cpufreq_attach_args *ca)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	struct cpufreq_domain *cd;
+	struct cpufreq_cpu *cpus;
+	bool taken = false;
+	u_int i;
+
+	KASSERT(ca->ca_nrates >= 1);
+	for (i = 1; i < ca->ca_nrates; i++)
+		KASSERT(ca->ca_rates[i - 1] < ca->ca_rates[i]);
+	for (i = 0; i < ca->ca_nrates; i++) {
+		if (ca->ca_rates[i] == ca->ca_current)
+			break;
+	}
+	KASSERT(i < ca->ca_nrates);
+
+	RUN_ONCE(&cpufreq_once, cpufreq_domain_init);
+
+	cd = kmem_zalloc(sizeof(*cd), KM_SLEEP);
+	cd->cd_name = ca->ca_name;
+	cd->cd_nrates = ca->ca_nrates;
+	cd->cd_rates = kmem_alloc(ca->ca_nrates * sizeof(u_int), KM_SLEEP);
+	memcpy(cd->cd_rates, ca->ca_rates, ca->ca_nrates * sizeof(u_int));
+	cd->cd_set = ca->ca_set;
+	cd->cd_cookie = ca->ca_cookie;
+	cd->cd_cur = ca->ca_current;
+	cd->cd_policy = CPUFREQ_POLICY_AUTO;
+	cd->cd_ceil = UINT_MAX;
+	cd->cd_headroom = 10;			/* 1.25 */
+	cd->cd_hold = 2 * CPUFREQ_HALFLIFE_NS;
+	LIST_INIT(&cd->cd_reqs);
+	mutex_init(&cd->cd_lock, MUTEX_DEFAULT, IPL_SOFTCLOCK);
+	cv_init(&cd->cd_cv, "cpufreq");
+	kcpuset_create(&cd->cd_cpus, true);
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (ca->ca_cpus == NULL ||
+		    kcpuset_isset(ca->ca_cpus, cpu_index(ci)))
+			kcpuset_set(cd->cd_cpus, cpu_index(ci));
+	}
+	cd->cd_sih = softint_establish(SOFTINT_CLOCK | SOFTINT_MPSAFE,
+	    cpufreq_kick, cd);
+
+	mutex_enter(&cpufreq_list_lock);
+	if (cpufreq_cpus == NULL) {
+		cpus = kmem_zalloc(maxcpus * sizeof(*cpus), KM_SLEEP);
+		atomic_store_release(&cpufreq_cpus, cpus);
+	}
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (kcpuset_isset(cd->cd_cpus, cpu_index(ci)) &&
+		    cpufreq_cpus[cpu_index(ci)].cc_domain != NULL)
+			taken = true;
+	}
+	if (taken || cpufreq_all != NULL || cd->cd_sih == NULL ||
+	    kthread_create(PRI_NONE, KTHREAD_MPSAFE, NULL, cpufreq_thread, cd,
+	    NULL, "cpufreq/%s", cd->cd_name) != 0) {
+		mutex_exit(&cpufreq_list_lock);
+		if (cd->cd_sih != NULL)
+			softint_disestablish(cd->cd_sih);
+		kcpuset_destroy(cd->cd_cpus);
+		cv_destroy(&cd->cd_cv);
+		mutex_destroy(&cd->cd_lock);
+		kmem_free(cd->cd_rates, cd->cd_nrates * sizeof(u_int));
+		kmem_free(cd, sizeof(*cd));
+		return NULL;
+	}
+	LIST_INSERT_HEAD(&cpufreq_domains, cd, cd_list);
+	if (ca->ca_cpus == NULL)
+		atomic_store_release(&cpufreq_all, cd);
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (kcpuset_isset(cd->cd_cpus, cpu_index(ci)))
+			atomic_store_release(
+			    &cpufreq_cpus[cpu_index(ci)].cc_domain, cd);
+	}
+	mutex_exit(&cpufreq_list_lock);
+
+	cpufreq_sysctl_setup(cd);
+	return cd;
+}

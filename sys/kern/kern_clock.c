@@ -90,6 +90,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_clock.c,v 1.151 2023/09/02 17:44:59 riastradh E
 #include <sys/time.h>
 #include <sys/timetc.h>
 #include <sys/cpu.h>
+#include <sys/cpufreq.h>
 #include <sys/atomic.h>
 #include <sys/rndsource.h>
 #include <sys/heartbeat.h>
@@ -329,6 +330,12 @@ hardclock(struct clockframe *frame)
 	}
 	if ((--ci->ci_schedstate.spc_ticks) <= 0)
 		sched_tick(ci);
+
+#ifndef _RUMPKERNEL
+	if (__predict_false(atomic_load_consume(&cpufreq_cpus) != NULL))
+		cpufreq_tick(ci, CLKF_INTR(frame) ||
+		    (curlwp->l_pflag & LP_INTR) != 0);
+#endif
 
 	if (CPU_IS_PRIMARY(ci)) {
 		atomic_store_relaxed(&hardclock_ticks,

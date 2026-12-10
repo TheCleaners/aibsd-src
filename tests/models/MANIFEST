@@ -102,3 +102,14 @@ linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		iter_restart_un
 linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		iter_walk_unlocked		6ed8917506f8f8c3b69ec058fc5d7fc30dc26a5e9296df32ace95ab99142d7ca
 linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_publish		679083e58751359b526eb56b3ba291ac3b386157587fb3b4a83934c295306b4a
 linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_defer_free		b11cc7ef1a5b18b3cd85fd762b562b3b3bf7f9c812156304d615bb5b95419cd7
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_tick		07280bb0609e7bdad5e5fdb1594951ffaf45ac59dc1b1a5cf9aa44a38eb55c9a
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_kick		194a96a548606e1713ffebb3e29e9c4aab9c6e101d33f7c5b68493baae70c06e
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		284eaa1cc4f27a68ffa8a535c857f8fbf56ffcf9324bd903cb71d6f59c6348ea
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_resolve		51e2d5da9e1a16bb5bf3c630baae100ecfc3e222833fd4c2617a0c6d4f377463
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_policy		3792afd52cfd4349824d225e510a13db428d616aabbf5a13932810c1630df944
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_req_add		5fa21db673cb2b5136d37dd2821924eed1819003ecf70c04033e40d9abedcfe2
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_req_update		b81dd233e49bff423a7dfd28a6692d116e3c53a513eb076ab8eb5a509d04019e
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_req_remove		2da2208a273fd61b9f4bae87e02f2a5acf9e64edf39bc5dfd2c6a3953f87d393
+kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_pick		9a7c7731f3e8c81ded0dc1cc95121818053a7df1d7cd56b7b93eeaac8ff80215
+kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_util_step		279595e1195323fcba77df84282617fa11c631c2c79d1ace2234c2ec705c631d
+kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_want		06095e305e9cf3111eb95806979c7a112171647918f182a725510a5cf29c3deb

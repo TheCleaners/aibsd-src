@@ -61,6 +61,25 @@ kern/SysctlNode.tla	What a subsystem keeps of a sysctl node it
 			later never read a freed array, and each
 			holds its own child's number.
 
+kern/CpuFreq.tla	Who decides the rate of a CPU clock and who
+			sets it (cpufreq_tick, cpufreq_thread,
+			cpufreq_resolve): the load, the policy and the
+			requests of other parts of the kernel change
+			under one lock, and one thread sets the rate
+			without it.  Whenever the thread sleeps and
+			nobody is about to wake it, the hardware runs
+			at the rate that follows from the inputs as
+			they are: a rate the administrator fixed is
+			not set aside by the load, and a floor or a
+			ceiling is honoured.
+kern/CpuFreqPick.c	The arithmetic of the same (cpufreq_pick,
+			cpufreq_util_step, cpufreq_want), for every
+			input: the rate picked is one of the rates,
+			under the ceiling, enough if any is and the
+			lowest such; the share of time busy stays in
+			range and every interval from a tenth of a
+			millisecond on moves it.
+
 x86/TlbShoot.tla	How one CPU gets the others to drop TLB entries
 			and knows when they have (pmap_tlb_shootnow,
 			pmap_tlb_intr): one mailbox taken by

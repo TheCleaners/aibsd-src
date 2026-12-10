@@ -88,6 +88,54 @@ int		cpufreq_get_state(uint32_t, struct cpufreq_state *);
 int		cpufreq_get_state_index(uint32_t, struct cpufreq_state *);
 void		cpufreq_set(struct cpu_info *, uint32_t);
 void		cpufreq_set_all(uint32_t);
+
+/*
+ * Clock domains: CPUs that share a clock, the rates it can run at,
+ * and the one place that decides which (kern_cpufreq.c).  Rates are
+ * in kHz.  The interface above is one backend without a policy.
+ */
+struct cpufreq_domain;
+struct cpufreq_req;
+struct bintime;
+struct cpufreq_cpu;
+struct kcpuset;
+struct lwp;
+
+struct cpufreq_attach_args {
+	const char	*ca_name;	/* sysctl kern.cpufreq.<name> */
+	const struct kcpuset *ca_cpus;	/* NULL: every CPU */
+	const u_int	*ca_rates;	/* ascending, at least one */
+	u_int		ca_nrates;
+	u_int		ca_current;	/* the rate now, one of them */
+	/* Set the rate.  Called by the domain's thread only; may sleep. */
+	int		(*ca_set)(void *, u_int);
+	void		*ca_cookie;
+};
+
+#define	CPUFREQ_REQ_MIN		0	/* not below */
+#define	CPUFREQ_REQ_MAX		1	/* not above */
+
+#define	CPUFREQ_POLICY_AUTO	0	/* the rate follows the load */
+#define	CPUFREQ_POLICY_FIXED	1	/* the rate last given */
+#define	CPUFREQ_POLICY_MAX	2
+#define	CPUFREQ_POLICY_MIN	3
+
+struct cpufreq_domain *
+		cpufreq_domain_register(const struct cpufreq_attach_args *);
+struct cpufreq_domain *
+		cpufreq_domain_of(struct cpu_info *);
+void		cpufreq_domain_policy(struct cpufreq_domain *, int, u_int);
+u_int		cpufreq_domain_rate(struct cpufreq_domain *);
+
+struct cpufreq_req *
+		cpufreq_req_add(struct cpufreq_domain *, int, u_int,
+		    const char *);
+void		cpufreq_req_update(struct cpufreq_req *, u_int);
+void		cpufreq_req_remove(struct cpufreq_req *);
+
+void		cpufreq_tick(struct cpu_info *, bool);
+void		cpufreq_idle_done(struct lwp *, const struct bintime *);
+extern struct cpufreq_cpu *cpufreq_cpus;
 #endif	/* _KERNEL */
 
 #endif /* _SYS_CPUFREQ_H_ */

@@ -39,6 +39,7 @@ file	kern/kern_clock.c		kern
 file	kern/kern_condvar.c		kern
 file	kern/kern_core.c		coredump
 file	kern/kern_cpu.c			kern
+file	kern/kern_cpufreq.c		kern
 
 #kern/kern_ctf.c is only needed as part of dtrace_fbt module
 #file	kern/kern_ctf.c			kdtrace_hooks

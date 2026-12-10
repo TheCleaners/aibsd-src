@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD: rpi_vcmbox.c,v 1.8 2021/03/08 13:53:08 mlelstv Exp $
 #include <sys/types.h>
 #include <sys/bus.h>
 #include <sys/conf.h>
+#include <sys/cpufreq.h>
 #include <sys/device.h>
 #include <sys/endian.h>
 #include <sys/kmem.h>
@@ -85,6 +86,8 @@ struct vcmbox_softc {
 	int			sc_node_current;
 	int			sc_node_min;
 	int			sc_node_max;
+	struct cpufreq_domain	*sc_domain;
+	u_int			sc_rates[2];	/* kHz */
 };
 
 static const char *vcmbox_sensor_name[VCMBOX_NSENSORS] = {
@@ -107,6 +110,7 @@ static int	vcmbox_write_clockrate(struct vcmbox_softc *, uint32_t, int,
 
 static int	vcmbox_cpufreq_init(struct vcmbox_softc *);
 static int	vcmbox_cpufreq_sysctl_helper(SYSCTLFN_PROTO);
+static int	vcmbox_cpufreq_set(void *, u_int);
 
 static void	vcmbox_create_sensors(struct vcmbox_softc *);
 static void	vcmbox_sensor_get_limits(struct sysmon_envsys *,
@@ -298,6 +302,33 @@ vcmbox_cpufreq_init(struct vcmbox_softc *sc)
 	if (error)
 		goto sysctl_failed;
 
+	/*
+	 * The firmware starts the CPUs at the lowest rate and leaves
+	 * the rest to the system: all of them are one clock domain
+	 * with two rates.
+	 */
+	if (sc->sc_cpu_minrate < sc->sc_cpu_maxrate) {
+		struct cpufreq_attach_args ca;
+		uint32_t rate;
+
+		sc->sc_rates[0] = sc->sc_cpu_minrate / 1000;
+		sc->sc_rates[1] = sc->sc_cpu_maxrate / 1000;
+		if (vcmbox_read_clockrate(sc, VCPROPTAG_GET_CLOCKRATE,
+		    VCPROP_CLK_ARM, &rate) != 0)
+			rate = sc->sc_cpu_minrate;
+		memset(&ca, 0, sizeof(ca));
+		ca.ca_name = "cpu";
+		ca.ca_rates = sc->sc_rates;
+		ca.ca_nrates = 2;
+		ca.ca_current = sc->sc_rates[rate > sc->sc_cpu_minrate];
+		ca.ca_set = vcmbox_cpufreq_set;
+		ca.ca_cookie = sc;
+		sc->sc_domain = cpufreq_domain_register(&ca);
+		if (sc->sc_domain == NULL)
+			aprint_error_dev(sc->sc_dev,
+			    "couldn't register the clock domain\n");
+	}
+
 	return 0;
 
 sysctl_failed:
@@ -340,7 +371,7 @@ vcmbox_cpufreq_sysctl_helper(SYSCTLFN_ARGS)
 	if (error || newp == NULL)
 		return error;
 
-	if (fq == oldfq || rnode->sysctl_num != sc->sc_node_target)
+	if (rnode->sysctl_num != sc->sc_node_target)
 		return 0;
 
 	if (fq < RATE2MHZ(sc->sc_cpu_minrate))
@@ -348,8 +379,26 @@ vcmbox_cpufreq_sysctl_helper(SYSCTLFN_ARGS)
 	if (fq > RATE2MHZ(sc->sc_cpu_maxrate))
 		fq = RATE2MHZ(sc->sc_cpu_maxrate);
 
+	/* A rate asked for here is a fixed rate (kern.cpufreq.cpu).  */
+	if (sc->sc_domain != NULL) {
+		cpufreq_domain_policy(sc->sc_domain, CPUFREQ_POLICY_FIXED,
+		    fq * 1000);
+		return 0;
+	}
+	if (fq == oldfq)
+		return 0;
 	return vcmbox_write_clockrate(sc, VCPROPTAG_SET_CLOCKRATE,
 	    VCPROP_CLK_ARM, MHZ2RATE(fq));
+}
+
+/* The clock domain's rate, for its thread (sys/kern/kern_cpufreq.c).  */
+static int
+vcmbox_cpufreq_set(void *cookie, u_int khz)
+{
+	struct vcmbox_softc * const sc = cookie;
+
+	return vcmbox_write_clockrate(sc, VCPROPTAG_SET_CLOCKRATE,
+	    VCPROP_CLK_ARM, khz * 1000);
 }
 
 static void
