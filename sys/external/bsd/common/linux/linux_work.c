@@ -1728,6 +1728,15 @@ flush_work(struct work_struct *work)
 	if ((wq = work_queue(work)) == NULL)
 		return false;
 
+	/* Neither queued nor running: nothing to wait for either.  */
+	mutex_enter(&wq->wq_lock);
+	if (work_queue(work) != wq ||
+	    (!work_claimed(work, wq) && wq->wq_current_work != work)) {
+		mutex_exit(&wq->wq_lock);
+		return false;
+	}
+	mutex_exit(&wq->wq_lock);
+
 	flush_workqueue(wq);
 	return true;
 }
