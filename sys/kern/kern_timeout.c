@@ -445,9 +445,17 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 		return;
 	}
 
+	/*
+	 * A callout whose function is running stays with the CPU it
+	 * runs on: that CPU's cc_active is all that says so, and
+	 * callout_halt(), callout_destroy() and callout_active look
+	 * for it only on the callout's CPU.  Moved, the callout could be
+	 * halted and freed under its function, or run a second time
+	 * beside it.
+	 */
 	cc = curcpu()->ci_data.cpu_callout;
 	if ((c->c_flags & CALLOUT_BOUND) != 0 || cc == occ ||
-	    !mutex_tryenter(cc->cc_lock)) {
+	    occ->cc_active == c || !mutex_tryenter(cc->cc_lock)) {
 		/* Leave on existing CPU. */
 		c->c_time = to_ticks + occ->cc_ticks;
 		c->c_flags |= CALLOUT_PENDING;

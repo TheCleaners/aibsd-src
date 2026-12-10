@@ -102,6 +102,12 @@ linux/RcuWork.tla	Work queued after an RCU grace period, and
 			and waited for by a cancel that waits.  An
 			item is taken only off the list it is on; when
 			such a cancel returns the item may be freed.
+kern/CalloutMove.tla	A callout scheduled again from another CPU
+			while its function runs, and halted: the
+			callout stays with the CPU it runs on, which
+			is the only place that knows it is running.
+			When callout_halt returns the function is not
+			running, and it never runs twice at once.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):
