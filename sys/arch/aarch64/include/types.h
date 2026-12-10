@@ -106,6 +106,7 @@ typedef __uint64_t __register_t;
 #define __HAVE_MINIMAL_EMUL
 #define __HAVE_MM_MD_DIRECT_MAPPED_PHYS
 #define __HAVE_MM_MD_KERNACC
+#define __HAVE_MM_MD_MMAP_FLAGS
 #define __HAVE_NEW_STYLE_BUS_H
 #define __HAVE_OLD_DISKLABEL	/* compatibility */
 #define __HAVE_SYSCALL_INTERN

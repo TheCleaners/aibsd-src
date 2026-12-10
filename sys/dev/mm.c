@@ -420,7 +420,11 @@ mm_mmap(dev_t dev, off_t off, int acc)
 	if (mm_md_physacc(off, prot) != 0) {
 		return -1;
 	}
+#ifdef __HAVE_MM_MD_MMAP_FLAGS
+	return (off >> PGSHIFT) | mm_md_mmap_flags(off);
+#else
 	return off >> PGSHIFT;
+#endif
 }
 
 static int

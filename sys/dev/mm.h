@@ -94,4 +94,13 @@ bool	mm_md_direct_mapped_io(void *, paddr_t *);
  */
 bool	mm_md_page_color(paddr_t, int *);
 
+/*
+ * Optional hook for the mapping attributes of a physical page mapped
+ * through /dev/mem: returns the machine-dependent flag bits that
+ * mm_mmap() combines with the page number it returns.
+ *
+ * machine/types.h must define __HAVE_MM_MD_MMAP_FLAGS to use this.
+ */
+paddr_t	mm_md_mmap_flags(paddr_t);
+
 #endif /* _SYS_DEV_MM_H_ */

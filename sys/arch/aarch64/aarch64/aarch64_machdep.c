@@ -627,6 +627,20 @@ mm_md_physacc(paddr_t pa, vm_prot_t prot)
 	    KAUTH_MACHDEP_UNMANAGEDMEM, NULL, NULL, NULL, NULL);
 }
 
+/*
+ * Memory is mapped cached.  Anything else behind /dev/mem is a device:
+ * a cached or merely uncached mapping lets the CPU widen, repeat and
+ * reorder accesses, and registers then read wrong.
+ */
+paddr_t
+mm_md_mmap_flags(paddr_t pa)
+{
+	if (in_dram_p(pa, 0))
+		return ARM_MMAP_WRITEBACK;
+
+	return __SHIFTIN(AARCH64_MMAP_DEVICE, ARM_MMAP_MASK);
+}
+
 #ifdef __HAVE_MM_MD_KERNACC
 int
 mm_md_kernacc(void *ptr, vm_prot_t prot, bool *handled)
