@@ -195,6 +195,12 @@ wsevent_fini(struct wseventvar *ev)
 #endif
 		return;
 	}
+	/*
+	 * Whoever still waits in poll, as on a device that is taken
+	 * away under its users, is woken to find the queue gone; the
+	 * callers have marked it closed before coming here.
+	 */
+	selnotify(&ev->sel, 0, 0);
 	seldestroy(&ev->sel);
 	kmem_free(ev->q, WSEVENT_QSIZE * sizeof(*ev->q));
 	ev->q = NULL;

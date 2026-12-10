@@ -729,9 +729,15 @@ wsmux_detach_sc(struct wsevsrc *me)
 			(void)wsevsrc_set_display(me, NULL);
 	} else
 #endif
-	if (me->me_evp != NULL) {
+	if (me->me_evp != NULL && me->me_evp != &me->me_evar) {
 		DPRINTF(("wsmux_detach_sc: close\n"));
-		/* mux device is open, so close multiplexee */
+		/*
+		 * The mux device is open and the multiplexee was opened
+		 * through it: close it.  One that was opened by itself
+		 * is not the mux's to close: its own close, which the
+		 * detach brings about, has an event queue to take down,
+		 * with those who wait on it.
+		 */
 		(void)wsevsrc_close(me);
 	}
 
