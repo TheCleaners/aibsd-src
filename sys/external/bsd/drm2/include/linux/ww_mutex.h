@@ -80,6 +80,7 @@ struct ww_mutex {
 	struct ww_class		*wwm_class;
 	struct rb_tree		wwm_waiters;
 	kcondvar_t		wwm_cv;
+	unsigned		wwm_nowait;	/* waiting without a context */
 };
 
 /* XXX Make the nm output a little more greppable...  */

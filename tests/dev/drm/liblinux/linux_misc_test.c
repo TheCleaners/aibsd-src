@@ -1029,6 +1029,7 @@ static struct {
 	volatile unsigned	go;
 	volatile int		ret;
 	volatile unsigned	plain;	/* locks taken without a context */
+	volatile unsigned	seen;	/* of those, when the waiter got it */
 } wwt;
 
 static bool
@@ -1062,6 +1063,7 @@ wwt_waiter(void *arg)
 	atomic_store_relaxed(&wwt.stage, 1);
 	(void)wwt_until(&wwt.go, 1);
 	wwt.ret = ww_mutex_lock(&wwt.m, &ctx);
+	wwt.seen = atomic_load_relaxed(&wwt.plain);
 	atomic_store_relaxed(&wwt.stage, 2);
 	if (wwt.ret == 0)
 		ww_mutex_unlock(&wwt.m);
@@ -1089,11 +1091,72 @@ wwt_owner(void *arg)
 	kthread_exit(0);
 }
 
+/*
+ * Three contexts and two mutexes: the oldest and the middle one wait
+ * for a mutex the youngest holds, and the middle one holds the mutex
+ * the oldest wants next.
+ */
+static struct {
+	struct ww_mutex		m1, m2;
+	volatile unsigned	old, mid, young, go;
+	volatile int		oldret, midret;
+} wwc;
+
+static void
+wwc_old(void *arg)
+{
+	struct ww_acquire_ctx ctx;
+
+	ww_acquire_init(&ctx, &wwt_class);
+	atomic_store_relaxed(&wwc.old, 1);
+	(void)wwt_until(&wwc.go, 2);
+	(void)ww_mutex_lock(&wwc.m1, &ctx);	/* waits for the youngest */
+	wwc.oldret = ww_mutex_lock(&wwc.m2, &ctx);
+	atomic_store_relaxed(&wwc.old, 2);
+	if (wwc.oldret == 0)
+		ww_mutex_unlock(&wwc.m2);
+	ww_mutex_unlock(&wwc.m1);
+	ww_acquire_fini(&ctx);
+	kthread_exit(0);
+}
+
+static void
+wwc_mid(void *arg)
+{
+	struct ww_acquire_ctx ctx;
+
+	ww_acquire_init(&ctx, &wwt_class);
+	(void)ww_mutex_lock(&wwc.m2, &ctx);
+	atomic_store_relaxed(&wwc.mid, 1);
+	(void)wwt_until(&wwc.go, 1);
+	wwc.midret = ww_mutex_lock(&wwc.m1, &ctx);	/* waits likewise */
+	atomic_store_relaxed(&wwc.mid, 2);
+	if (wwc.midret == 0)
+		ww_mutex_unlock(&wwc.m1);
+	ww_mutex_unlock(&wwc.m2);
+	ww_acquire_fini(&ctx);
+	kthread_exit(0);
+}
+
+static void
+wwc_young(void *arg)
+{
+	struct ww_acquire_ctx ctx;
+
+	ww_acquire_init(&ctx, &wwt_class);
+	(void)ww_mutex_lock(&wwc.m1, &ctx);
+	atomic_store_relaxed(&wwc.young, 1);
+	(void)wwt_until(&wwc.go, 3);
+	ww_mutex_unlock(&wwc.m1);
+	ww_acquire_fini(&ctx);
+	kthread_exit(0);
+}
+
 const char *
 drm_linux_test_misc_ww_mutex(void)
 {
 	struct ww_acquire_ctx ctx;
-	struct lwp *lc, *lp;
+	struct lwp *lc, *lp, *lo;
 	int ret;
 
 	drm_linux_test_setup();
@@ -1120,6 +1183,7 @@ drm_linux_test_misc_ww_mutex(void)
 	CHECK(wwt_until(&wwt.plain, 1));
 	CHECK(wwt_until(&wwt.stage, 2));	/* not asleep on a free mutex */
 	CHECK(wwt.ret == 0);
+	CHECK(wwt.seen == 1);	/* after a context, the one without */
 	(void)kthread_join(lc);
 	(void)kthread_join(lp);
 	CHECK(!ww_mutex_is_locked(&wwt.m));
@@ -1172,6 +1236,38 @@ drm_linux_test_misc_ww_mutex(void)
 	CHECK(ret == -EDEADLK);
 	CHECK(wwt.plain == 1);
 	ww_mutex_destroy(&wwt.m);
+
+	/*
+	 * 4. A context waiting for a mutex backs off when the mutex
+	 *    comes to an older context and it holds another: the older
+	 *    one may want that next, and would wait for it for good.
+	 */
+	memset(&wwc, 0, sizeof(wwc));
+	ww_mutex_init(&wwc.m1, &wwt_class);
+	ww_mutex_init(&wwc.m2, &wwt_class);
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwc_old, NULL, &lo, "wwtest1") == 0);
+	CHECK(wwt_until(&wwc.old, 1));
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwc_mid, NULL, &lc, "wwtest2") == 0);
+	CHECK(wwt_until(&wwc.mid, 1));
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+	    wwc_young, NULL, &lp, "wwtest3") == 0);
+	CHECK(wwt_until(&wwc.young, 1));
+	atomic_store_relaxed(&wwc.go, 1);
+	kpause("wwtest", false, hz/10, NULL);	/* the middle one waits */
+	atomic_store_relaxed(&wwc.go, 2);
+	kpause("wwtest", false, hz/10, NULL);	/* and the oldest */
+	atomic_store_relaxed(&wwc.go, 3);	/* the youngest unlocks */
+	CHECK(wwt_until(&wwc.mid, 2));
+	CHECK(wwc.midret == -EDEADLK);
+	CHECK(wwt_until(&wwc.old, 2));
+	CHECK(wwc.oldret == 0);
+	(void)kthread_join(lo);
+	(void)kthread_join(lc);
+	(void)kthread_join(lp);
+	ww_mutex_destroy(&wwc.m1);
+	ww_mutex_destroy(&wwc.m2);
 
 	return NULL;
 }

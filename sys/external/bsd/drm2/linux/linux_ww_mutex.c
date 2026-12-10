@@ -208,6 +208,7 @@ ww_mutex_init(struct ww_mutex *mutex, struct ww_class *class)
 	mutex->wwm_state = WW_UNLOCKED;
 	mutex->wwm_class = class;
 	rb_tree_init(&mutex->wwm_waiters, &ww_acquire_ctx_rb_ops);
+	mutex->wwm_nowait = 0;
 	cv_init(&mutex->wwm_cv, "linuxwwm");
 #ifdef LOCKDEBUG
 	mutex->wwm_debug = LOCKDEBUG_ALLOC(mutex, &ww_lockops,
@@ -227,6 +228,7 @@ ww_mutex_destroy(struct ww_mutex *mutex)
 {
 
 	KASSERT(mutex->wwm_state == WW_UNLOCKED);
+	KASSERT(mutex->wwm_nowait == 0);
 
 #ifdef LOCKDEBUG
 	LOCKDEBUG_FREE(mutex->wwm_debug, mutex);
@@ -346,6 +348,69 @@ ww_mutex_state_wait_sig(struct ww_mutex *mutex, enum ww_mutex_state state)
 }
 
 /*
+ * ww_mutex_ctx_take(mutex, ctx)
+ *
+ *	Take the unlocked mutex for ctx.  Contexts waiting in the tree
+ *	are woken to look at their new owner: one that is younger than
+ *	it and holds other mutexes has to back off (ww_mutex_must_die).
+ *
+ *	Caller must hold mutex's internal lock.
+ *
+ *	Internal subroutine.
+ */
+static void
+ww_mutex_ctx_take(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
+{
+
+	KASSERT(mutex_owned(&mutex->wwm_lock));
+	KASSERT(mutex->wwm_state == WW_UNLOCKED);
+
+	mutex->wwm_state = WW_CTX;
+	mutex->wwm_u.ctx = ctx;
+	if (RB_TREE_MIN(&mutex->wwm_waiters) != NULL)
+		cv_broadcast(&mutex->wwm_cv);
+}
+
+/*
+ * ww_mutex_may_claim(mutex, ctx)
+ *
+ *	True if ctx, waiting in the tree, may take the mutex itself:
+ *	it is unlocked, no thread without a context waits for it (those
+ *	go first after a context: see ww_mutex_unlock), and ctx is the
+ *	oldest waiting.
+ *
+ *	Internal subroutine.
+ */
+static bool
+ww_mutex_may_claim(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
+{
+
+	return mutex->wwm_state == WW_UNLOCKED &&
+	    mutex->wwm_nowait == 0 &&
+	    RB_TREE_MIN(&mutex->wwm_waiters) == ctx;
+}
+
+/*
+ * ww_mutex_must_die(mutex, ctx)
+ *
+ *	True if ctx, waiting in the tree, has to back off: the mutex
+ *	has come to an older context while ctx waited, and ctx holds
+ *	other mutexes that the older one may be waiting for.  The test
+ *	ww_mutex_lock makes on arrival, made again for each new owner.
+ *
+ *	Internal subroutine.
+ */
+static bool
+ww_mutex_must_die(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
+{
+
+	return ctx->wwx_acquired > 0 &&
+	    (mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN) &&
+	    mutex->wwm_u.ctx != ctx &&
+	    mutex->wwm_u.ctx->wwx_ticket < ctx->wwx_ticket;
+}
+
+/*
  * ww_mutex_lock_wait(mutex, ctx)
  *
  *	With mutex locked and in the WW_CTX or WW_WANTOWN state, owned
@@ -354,16 +419,21 @@ ww_mutex_state_wait_sig(struct ww_mutex *mutex, enum ww_mutex_state state)
  *	not update the mutex state otherwise.
  *
  *	Caller must not already hold mutex.  Caller must hold mutex's
- *	internal lock.  Uninterruptible; never fails.
+ *	internal lock.  Uninterruptible.  With die, returns -EDEADLK
+ *	without the mutex if it comes to an older context while ctx
+ *	holds others; otherwise never fails.
  *
  *	May sleep.
  *
  *	Internal subroutine.
  */
-static void
-ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
+static int
+ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx,
+    bool die)
 {
 	struct ww_acquire_ctx *collision __diagused;
+	bool claim = false;
+	int ret = 0;
 
 	KASSERT(mutex_owned(&mutex->wwm_lock));
 
@@ -391,21 +461,27 @@ ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 		    mutex->wwm_u.ctx == ctx)
 			break;
 		/*
-		 * Unlocked, and not handed to us: only an unlock by a
-		 * context hands the mutex on.  Take it, or we sleep on
-		 * a free mutex until some other context happens by.
+		 * Unlocked, and not handed to us: take it, or we sleep
+		 * on a free mutex until some other context happens by.
 		 */
-		if (mutex->wwm_state == WW_UNLOCKED) {
-			mutex->wwm_state = WW_CTX;
-			mutex->wwm_u.ctx = ctx;
+		if (ww_mutex_may_claim(mutex, ctx)) {
+			claim = true;
+			break;
+		}
+		if (die && ww_mutex_must_die(mutex, ctx)) {
+			ret = -EDEADLK;
 			break;
 		}
 	}
 
 	rb_tree_remove_node(&mutex->wwm_waiters, ctx);
+	if (claim)
+		ww_mutex_ctx_take(mutex, ctx);
 
-	KASSERT(mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
-	KASSERT(mutex->wwm_u.ctx == ctx);
+	KASSERT(ret != 0 ||
+	    mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
+	KASSERT(ret != 0 || mutex->wwm_u.ctx == ctx);
+	return ret;
 }
 
 /*
@@ -414,8 +490,10 @@ ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
  *	With mutex locked and in the WW_CTX or WW_WANTOWN state, owned
  *	by another thread with an acquire context, wait to acquire
  *	mutex and return 0, or return -EINTR if interrupted by a
- *	signal.  While waiting, record ctx in the tree of waiters.
- *	Does not update the mutex state otherwise.
+ *	signal, or, with die, -EDEADLK if the mutex comes to an older
+ *	context while ctx holds others.  While waiting, record ctx in
+ *	the tree of waiters.  Does not update the mutex state
+ *	otherwise.
  *
  *	Caller must not already hold mutex.  Caller must hold mutex's
  *	internal lock.
@@ -425,9 +503,11 @@ ww_mutex_lock_wait(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
  *	Internal subroutine.
  */
 static int
-ww_mutex_lock_wait_sig(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
+ww_mutex_lock_wait_sig(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx,
+    bool die)
 {
 	struct ww_acquire_ctx *collision __diagused;
+	bool claim = false;
 	int ret;
 
 	KASSERT(mutex_owned(&mutex->wwm_lock));
@@ -459,10 +539,13 @@ ww_mutex_lock_wait_sig(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 			break;
 		}
 		/* Unlocked, and not handed to us: take it (see above).  */
-		if (mutex->wwm_state == WW_UNLOCKED) {
-			mutex->wwm_state = WW_CTX;
-			mutex->wwm_u.ctx = ctx;
+		if (ww_mutex_may_claim(mutex, ctx)) {
+			claim = true;
 			ret = 0;
+			break;
+		}
+		if (die && ww_mutex_must_die(mutex, ctx)) {
+			ret = -EDEADLK;
 			break;
 		}
 		if (ret) {
@@ -474,8 +557,11 @@ ww_mutex_lock_wait_sig(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 	}
 
 	rb_tree_remove_node(&mutex->wwm_waiters, ctx);
+	if (claim)
+		ww_mutex_ctx_take(mutex, ctx);
 
-	KASSERTMSG((ret == 0 || ret == -EINTR), "ret=%d", ret);
+	KASSERTMSG((ret == 0 || ret == -EINTR || ret == -EDEADLK),
+	    "ret=%d", ret);
 	KASSERT(ret != 0 ||
 	    mutex->wwm_state == WW_CTX || mutex->wwm_state == WW_WANTOWN);
 	KASSERT(ret != 0 || mutex->wwm_u.ctx == ctx);
@@ -505,7 +591,9 @@ retry:	switch (mutex->wwm_state) {
 	case WW_OWNED:
 		KASSERTMSG((mutex->wwm_u.owner != curlwp),
 		    "locking %p against myself: %p", mutex, curlwp);
+		mutex->wwm_nowait++;
 		ww_mutex_state_wait(mutex, WW_OWNED);
+		mutex->wwm_nowait--;
 		goto retry;
 	case WW_CTX:
 		KASSERT(mutex->wwm_u.ctx != NULL);
@@ -514,7 +602,9 @@ retry:	switch (mutex->wwm_state) {
 	case WW_WANTOWN:
 		KASSERTMSG((mutex->wwm_u.ctx->wwx_owner != curlwp),
 		    "locking %p against myself: %p", mutex, curlwp);
+		mutex->wwm_nowait++;
 		ww_mutex_state_wait(mutex, WW_WANTOWN);
+		mutex->wwm_nowait--;
 		goto retry;
 	default:
 		panic("wait/wound mutex %p in bad state: %d",
@@ -552,7 +642,9 @@ retry:	switch (mutex->wwm_state) {
 	case WW_OWNED:
 		KASSERTMSG((mutex->wwm_u.owner != curlwp),
 		    "locking %p against myself: %p", mutex, curlwp);
+		mutex->wwm_nowait++;
 		ret = ww_mutex_state_wait_sig(mutex, WW_OWNED);
+		mutex->wwm_nowait--;
 		if (ret) {
 			KASSERTMSG(ret == -EINTR, "ret=%d", ret);
 			goto out;
@@ -565,7 +657,9 @@ retry:	switch (mutex->wwm_state) {
 	case WW_WANTOWN:
 		KASSERTMSG((mutex->wwm_u.ctx->wwx_owner != curlwp),
 		    "locking %p against myself: %p", mutex, curlwp);
+		mutex->wwm_nowait++;
 		ret = ww_mutex_state_wait_sig(mutex, WW_WANTOWN);
+		mutex->wwm_nowait--;
 		if (ret) {
 			KASSERTMSG(ret == -EINTR, "ret=%d", ret);
 			goto out;
@@ -632,8 +726,7 @@ ww_mutex_lock(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 retry:	switch (mutex->wwm_state) {
 	case WW_UNLOCKED:
 		WW_WANTLOCK(mutex, &owanted);
-		mutex->wwm_state = WW_CTX;
-		mutex->wwm_u.ctx = ctx;
+		ww_mutex_ctx_take(mutex, ctx);
 		goto locked;
 	case WW_OWNED:
 		WW_WANTLOCK(mutex, &owanted);
@@ -694,7 +787,11 @@ retry:	switch (mutex->wwm_state) {
 	 * Owned by a lower-priority party.  Ask that party to wake us
 	 * when it is done or it realizes it needs to back off.
 	 */
-	ww_mutex_lock_wait(mutex, ctx);
+	ret = ww_mutex_lock_wait(mutex, ctx, true);
+	if (ret) {
+		KASSERTMSG(ret == -EDEADLK, "ret=%d", ret);
+		goto out_unlock;
+	}
 
 locked:	KASSERT((mutex->wwm_state == WW_CTX) ||
 	    (mutex->wwm_state == WW_WANTOWN));
@@ -759,8 +856,7 @@ ww_mutex_lock_interruptible(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 retry:	switch (mutex->wwm_state) {
 	case WW_UNLOCKED:
 		WW_WANTLOCK(mutex, &owanted);
-		mutex->wwm_state = WW_CTX;
-		mutex->wwm_u.ctx = ctx;
+		ww_mutex_ctx_take(mutex, ctx);
 		goto locked;
 	case WW_OWNED:
 		WW_WANTLOCK(mutex, &owanted);
@@ -825,9 +921,9 @@ retry:	switch (mutex->wwm_state) {
 	 * Owned by a lower-priority party.  Ask that party to wake us
 	 * when it is done or it realizes it needs to back off.
 	 */
-	ret = ww_mutex_lock_wait_sig(mutex, ctx);
+	ret = ww_mutex_lock_wait_sig(mutex, ctx, true);
 	if (ret) {
-		KASSERTMSG(ret == -EINTR, "ret=%d", ret);
+		KASSERTMSG(ret == -EINTR || ret == -EDEADLK, "ret=%d", ret);
 		goto out_unlock;
 	}
 
@@ -885,8 +981,7 @@ ww_mutex_lock_slow(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 	ww_acquire_done_check(mutex, ctx);
 retry:	switch (mutex->wwm_state) {
 	case WW_UNLOCKED:
-		mutex->wwm_state = WW_CTX;
-		mutex->wwm_u.ctx = ctx;
+		ww_mutex_ctx_take(mutex, ctx);
 		goto locked;
 	case WW_OWNED:
 		KASSERTMSG((mutex->wwm_u.owner != curlwp),
@@ -918,7 +1013,7 @@ retry:	switch (mutex->wwm_state) {
 	 * Owned by another party, of any priority.  Ask that party to
 	 * wake us when it's done.
 	 */
-	ww_mutex_lock_wait(mutex, ctx);
+	(void)ww_mutex_lock_wait(mutex, ctx, false);
 
 locked:	KASSERT((mutex->wwm_state == WW_CTX) ||
 	    (mutex->wwm_state == WW_WANTOWN));
@@ -970,8 +1065,7 @@ ww_mutex_lock_slow_interruptible(struct ww_mutex *mutex,
 	ww_acquire_done_check(mutex, ctx);
 retry:	switch (mutex->wwm_state) {
 	case WW_UNLOCKED:
-		mutex->wwm_state = WW_CTX;
-		mutex->wwm_u.ctx = ctx;
+		ww_mutex_ctx_take(mutex, ctx);
 		goto locked;
 	case WW_OWNED:
 		KASSERTMSG((mutex->wwm_u.owner != curlwp),
@@ -1007,7 +1101,7 @@ retry:	switch (mutex->wwm_state) {
 	 * Owned by another party, of any priority.  Ask that party to
 	 * wake us when it's done.
 	 */
-	ret = ww_mutex_lock_wait_sig(mutex, ctx);
+	ret = ww_mutex_lock_wait_sig(mutex, ctx, false);
 	if (ret) {
 		KASSERTMSG(ret == -EINTR, "ret=%d", ret);
 		goto out_unlock;
@@ -1051,8 +1145,7 @@ ww_mutex_trylock(struct ww_mutex *mutex, struct ww_acquire_ctx *ctx)
 		    ctx->wwx_class, mutex->wwm_class);
 		KASSERTMSG((ctx->wwx_acquired != ~0U),
 		    "ctx %p finished, can't be used any more", ctx);
-		mutex->wwm_state = WW_CTX;
-		mutex->wwm_u.ctx = ctx;
+		ww_mutex_ctx_take(mutex, ctx);
 		WW_WANTLOCK(mutex, NULL);
 		WW_LOCKED(mutex, NULL);
 		ctx->wwx_acquired++;
@@ -1140,17 +1233,12 @@ ww_mutex_unlock(struct ww_mutex *mutex)
 	case WW_UNLOCKED:
 		panic("unlocking unlocked wait/wound mutex: %p", mutex);
 	case WW_OWNED:
-		/* Let the context lockers fight over it.  */
-		mutex->wwm_u.owner = NULL;
-		mutex->wwm_state = WW_UNLOCKED;
-		break;
-	case WW_CTX:
-		ww_mutex_unlock_release(mutex);
 		/*
-		 * If there are any waiters with contexts, grant the
-		 * lock to the highest-priority one.  Otherwise, just
-		 * unlock it.
+		 * After a thread without a context, the waiting
+		 * contexts' turn: grant the lock to the oldest, if
+		 * there is one.
 		 */
+		mutex->wwm_u.owner = NULL;
 		if ((ctx = RB_TREE_MIN(&mutex->wwm_waiters)) != NULL) {
 			mutex->wwm_state = WW_CTX;
 			mutex->wwm_u.ctx = ctx;
@@ -1158,10 +1246,23 @@ ww_mutex_unlock(struct ww_mutex *mutex)
 			mutex->wwm_state = WW_UNLOCKED;
 		}
 		break;
+	case WW_CTX:
 	case WW_WANTOWN:
 		ww_mutex_unlock_release(mutex);
-		/* Let the non-context lockers fight over it.  */
-		mutex->wwm_state = WW_UNLOCKED;
+		/*
+		 * After a context, the turn of the threads waiting
+		 * without one, if there are any: unlock it for them
+		 * (the waiting contexts leave it alone meanwhile, see
+		 * ww_mutex_may_claim).  Otherwise grant the lock to
+		 * the oldest waiting context, or just unlock it.
+		 */
+		if (mutex->wwm_nowait == 0 &&
+		    (ctx = RB_TREE_MIN(&mutex->wwm_waiters)) != NULL) {
+			mutex->wwm_state = WW_CTX;
+			mutex->wwm_u.ctx = ctx;
+		} else {
+			mutex->wwm_state = WW_UNLOCKED;
+		}
 		break;
 	}
 	cv_broadcast(&mutex->wwm_cv);
