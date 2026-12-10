@@ -59,7 +59,7 @@
  * stores and the two loads above from membar_sync() between each
  * store and the load that follows it.  Delayed work
  * (queue_delayed_work, mod_delayed_work, disable_delayed_work_sync)
- * follows the same order and is not modelled separately.
+ * follows the same order; its states are in DelayedWork.tla.
  *
  * WorkDisable.cfg is the code as it is (Check = "claimed").  "early"
  * and "locked" are the two insufficient orders, kept to show that the

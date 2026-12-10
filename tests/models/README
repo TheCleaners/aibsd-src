@@ -58,6 +58,14 @@ linux/WorkDisable.tla	A work item that one thread disables for
 			from the disable's return to the enable it is
 			neither on the queue nor running, though the
 			two sides need not share a lock.
+linux/DelayedWork.tla	A delayed work item between the threads that
+			queue it, change its delay, cancel, flush and
+			disable it, its callout and the worker, through
+			the four states it has while claimed: disabled
+			and returned, it is not queued, not running and
+			its callout neither armed nor fired; the
+			states keep their shape; none of the code's
+			assertions fails.
 linux/WorkDisableBarrier.c
 			The two stores and two loads that model rests
 			on, with stores that reach other CPUs late:

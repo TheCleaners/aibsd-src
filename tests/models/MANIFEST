@@ -53,3 +53,16 @@ linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		flush_delayed_work		63ce06f3afde2fcf989c70e7ff3ce59521391798219de19b56fd3740c90300ef
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_timeout		c0b6331ab5bca88d6f8e6cccb5fa3f265c33f530f224d8dbb6ddc3cfb0d97ce0
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		queue_rcu_work		0fca970f6f6f0403f5f9888c87c738f7c9abbd490f7f727a7bca2da2a81611fe
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		queue_delayed_work		a7a7df107b88ad1d9df6237e7c6782fe1c7adfc06607b21e6c4be2b37dd44034
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		mod_delayed_work		08a785f3667ca63d493a983682ca144fd508d04c186bcf857e00acbbf7e6f04f
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed_work		656e28aef31c5698301faf91b2d4a98f3a084cb2de0430a1aaade3ab590f9f9e
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		disable_delayed_work_sync		9e21977f162a23d407d7925369d9f8fa38b8860f52a4a7e610170634c0aa8771
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed_work_wait		48ca56708e059790f27a972c8cb3f0b72f856c3ce1be7d6c0cabd19b3bda1f95
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed_work_done		75bc56ba8bdf833f13a3ef9946b578f2327c5ad43ad558ad076b79c95e0a65c2
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		flush_delayed_work		63ce06f3afde2fcf989c70e7ff3ce59521391798219de19b56fd3740c90300ef
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_timeout		c0b6331ab5bca88d6f8e6cccb5fa3f265c33f530f224d8dbb6ddc3cfb0d97ce0
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		a1c7e9558e10f89fff605235999666ba6ea2837cc999fb655cbf811c8c67bc57
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		dw_callout_init		06ec3c57206a5123449053185e55522f53bf6ca27f029edb918ffef5dbdec36e
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		dw_callout_destroy		df2d1788553d222c717e3b93ebc1c190226ea4ee5ed98d5f01145bda94ad863e
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		unclaim_work		cff96e4557f9e169b072f20e2735d7b80559fddc45a95ae8b82ac6aac17521b2
+linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		wait_for_current_work		d4c56d61b7c4fbcb42ce07f6b5b2636efb4bcc0b1bd6f2c2d9cfe33da9c3fbf4
