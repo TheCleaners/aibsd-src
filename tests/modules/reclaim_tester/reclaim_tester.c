@@ -34,9 +34,10 @@
  * call it, and memory must come back.
  *
  * Writing 1 to kern.reclaim_test.run hoards pages until free memory is
- * below the page daemon's minimum, wakes the page daemon, and waits (up
- * to 10 s) for the hook to have been called and free memory to be back
- * above the target; then frees the rest.  kern.reclaim_test.result says
+ * below the page daemon's minimum and wakes the page daemon, again each
+ * time the daemon found the memory elsewhere, until the hook has been
+ * called and free memory is back above the target (up to 60 s); then
+ * frees the rest.  kern.reclaim_test.result says
  * "ok" or what went wrong.
  */
 
@@ -113,20 +114,16 @@ hoard_free_all(void)
 	(void)hoard_free(SIZE_MAX);
 }
 
+/* Hoard until free memory is below the page daemon's minimum.  */
 static void
-test_pressure(void)
+hoard_fill(void)
 {
 	struct vm_page *pg;
-	int i;
-
-	hook_calls = 0;
-	hook_freed = 0;
-	uvm_reclaim_hook_add(&hook);
 
 	/*
-	 * Hoard until below the page daemon's minimum.  Ordinary
-	 * allocations stop at the kernel's reserve, which can be above
-	 * it; dig into the reserve, but stop at half the minimum.
+	 * Ordinary allocations stop at the kernel's reserve, which can
+	 * be above the minimum; dig into the reserve, but stop at half
+	 * the minimum.
 	 */
 	while (uvm_availmem(false) > uvmexp.freemin / 2) {
 		pg = uvm_pagealloc(NULL, 0, NULL, 0);
@@ -139,12 +136,35 @@ test_pressure(void)
 		nhoard++;
 		mutex_exit(&hoard_lock);
 	}
-	uvm_kick_pdaemon();
+}
 
-	/* The page daemon calls us, and memory comes back.  */
-	for (i = 0; i < 10 * hz && (hook_calls == 0 ||
-		 uvm_availmem(false) < uvmexp.freetarg); i++)
+static void
+test_pressure(void)
+{
+	const int limit = 60 * hz;
+	int i;
+
+	hook_calls = 0;
+	hook_freed = 0;
+	uvm_reclaim_hook_add(&hook);
+
+	/*
+	 * The page daemon asks the hooks only for what its own scan and
+	 * the buffer cache did not give.  On a machine with much cached
+	 * file data that is nothing at first: take what it freed as
+	 * well, again and again, until the hoard is what is left to
+	 * take from.  Then it calls us, and memory comes back.
+	 */
+	for (i = 0; i < limit; i++) {
+		if (hook_calls == 0 &&
+		    uvm_availmem(false) >= uvmexp.freetarg) {
+			hoard_fill();
+			uvm_kick_pdaemon();
+		} else if (hook_calls != 0 &&
+		    uvm_availmem(false) >= uvmexp.freetarg)
+			break;
 		kpause("reclaimt", false, 1, NULL);
+	}
 
 	if (hook_calls == 0)
 		snprintf(result, sizeof(result),
