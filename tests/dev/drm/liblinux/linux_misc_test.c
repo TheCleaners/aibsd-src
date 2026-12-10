@@ -788,6 +788,9 @@ static struct {
 	struct delayed_work	again;
 	struct delayed_work	slow;
 	volatile unsigned	sran;
+	struct rcu_work		rwork;
+	struct rcu_head		rhead;
+	volatile unsigned	rran;
 	volatile unsigned	inside;		/* wd_again is running */
 } wd;
 
@@ -807,6 +810,24 @@ wd_dwork(struct work_struct *work)
 	atomic_inc_uint(&wd.dran);
 	if (atomic_load_relaxed(&wd.dsealed))
 		atomic_inc_uint(&wd.bad);
+}
+
+/*
+ * Keeps the callbacks behind it waiting: those handed over once this
+ * one has been taken up.
+ */
+static void
+wd_rcu_slow(struct rcu_head *head)
+{
+
+	kpause("wdtestr", false, MAX(2, hz / 5), NULL);
+}
+
+static void
+wd_rcu(struct work_struct *work)
+{
+
+	atomic_inc_uint(&wd.rran);
 }
 
 /* Takes a while before it has done its work.  */
@@ -852,6 +873,7 @@ drm_linux_test_misc_work_disable(void)
 {
 	struct lwp *l[4];
 	unsigned i, ran;
+	bool c;
 
 	drm_linux_test_setup();
 
@@ -899,6 +921,52 @@ drm_linux_test_misc_work_disable(void)
 	CHECK(flush_delayed_work(&wd.slow));
 	CHECK(wd.sran == 1);
 	CHECK(!delayed_work_pending(&wd.slow));
+
+	/*
+	 * Work waiting for an RCU grace period: a cancel that waits
+	 * returns with it neither waiting, queued nor running (true
+	 * unless it had run already), and it can be queued again.
+	 */
+	INIT_RCU_WORK(&wd.rwork, wd_rcu);
+	call_rcu(&wd.rhead, wd_rcu_slow);
+	kpause("wdtest", false, MAX(1, hz / 20), NULL);
+	queue_rcu_work(wd.wq, &wd.rwork);
+	c = cancel_work_sync(&wd.rwork.work);
+	ran = wd.rran;
+	CHECK(c);
+	CHECK(ran == 0);
+	CHECK(!work_pending(&wd.rwork.work));
+	rcu_barrier();
+	flush_workqueue(wd.wq);
+	CHECK(wd.rran == ran);
+
+	/* The queue's lists are whole: other work still runs.  */
+	i = wd.ran;
+	CHECK(queue_work(wd.wq, &wd.work));
+	flush_workqueue(wd.wq);
+	CHECK(wd.ran == i + 1);
+
+	queue_rcu_work(wd.wq, &wd.rwork);
+	rcu_barrier();
+	flush_workqueue(wd.wq);
+	CHECK(wd.rran == ran + 1);
+
+	/* Disabled while it waits: its callback drops it.  */
+	ran = wd.rran;
+	call_rcu(&wd.rhead, wd_rcu_slow);
+	kpause("wdtest", false, MAX(1, hz / 20), NULL);
+	queue_rcu_work(wd.wq, &wd.rwork);
+	CHECK(!disable_work(&wd.rwork.work));
+	rcu_barrier();
+	flush_workqueue(wd.wq);
+	CHECK(wd.rran == ran);
+	CHECK(!work_pending(&wd.rwork.work));
+	queue_rcu_work(wd.wq, &wd.rwork);
+	rcu_barrier();
+	flush_workqueue(wd.wq);
+	CHECK(wd.rran == ran);
+	CHECK(!work_pending(&wd.rwork.work));
+	(void)enable_work(&wd.rwork.work);
 
 	/*
 	 * A work item that is running and has scheduled itself again:

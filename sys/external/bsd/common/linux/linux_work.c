@@ -840,6 +840,31 @@ queue_work(struct workqueue_struct *wq, struct work_struct *work)
 }
 
 /*
+ * work_awaits_rcu(work, wq)
+ *
+ *	True if work, claimed by wq, is waiting for an RCU grace period
+ *	(queue_rcu_work) rather than on a list of work to run.  Its
+ *	callback has been handed to call_rcu and cannot be taken back:
+ *	such work cannot be taken off its list by a cancel, only
+ *	dropped by the callback itself.
+ *
+ *	Caller must hold wq's lock.
+ */
+static bool
+work_awaits_rcu(struct work_struct *work, struct workqueue_struct *wq)
+{
+	struct work_struct *w;
+
+	KASSERT(mutex_owned(&wq->wq_lock));
+
+	TAILQ_FOREACH(w, &wq->wq_rcu, work_entry) {
+		if (w == work)
+			return true;
+	}
+	return false;
+}
+
+/*
  * cancel_work(work)
  *
  *	If work was queued, remove it from the queue and return true.
@@ -866,7 +891,18 @@ cancel_work(struct work_struct *work)
 		cancelled_p = false;
 	} else {
 		/* Check whether it's on the queue.  */
-		if (work_claimed(work, wq)) {
+		if (!work_claimed(work, wq)) {
+			/* Not on the queue.  Couldn't cancel it.  */
+			cancelled_p = false;
+		} else if (__predict_false(work_awaits_rcu(work, wq))) {
+			/*
+			 * Waiting for a grace period: its callback
+			 * will come and needs it.  Not cancelled; if
+			 * the caller disabled it, the callback drops
+			 * it instead of queueing it.
+			 */
+			cancelled_p = false;
+		} else {
 			/*
 			 * It is still on the queue.  Take it off the
 			 * queue and report successful cancellation.
@@ -876,9 +912,6 @@ cancel_work(struct work_struct *work)
 			release_work(work, wq);
 			/* Can't dereference work after this point.  */
 			cancelled_p = true;
-		} else {
-			/* Not on the queue.  Couldn't cancel it.  */
-			cancelled_p = false;
 		}
 	}
 	mutex_exit(&wq->wq_lock);
@@ -935,6 +968,17 @@ cancel_work_wait(struct work_struct *work)
 		 */
 		cancelled_p = false;
 	} else {
+		/*
+		 * If it is waiting for a grace period, wait for its
+		 * callback: the caller has disabled the work, so the
+		 * callback drops it -- unless it ran before it could
+		 * see that, in which case the work is on the queue.
+		 */
+		while (work_claimed(work, wq) && work_awaits_rcu(work, wq)) {
+			KASSERT(work->work_disable > 0);
+			cv_wait(&wq->wq_cv, &wq->wq_lock);
+			cancelled_p = true;
+		}
 		/* Check whether it's on the queue.  */
 		if (work_claimed(work, wq)) {
 			/*
@@ -946,9 +990,6 @@ cancel_work_wait(struct work_struct *work)
 			release_work(work, wq);
 			/* Can't dereference work after this point.  */
 			cancelled_p = true;
-		} else {
-			/* Not on the queue.  Couldn't cancel it.  */
-			cancelled_p = false;
 		}
 		/* If it's still running, wait for it to complete.  */
 		if (wq->wq_current_work == work)
@@ -1817,9 +1858,19 @@ queue_rcu_work_cb(struct rcu_head *r)
 	KASSERT(work_queue(&rw->work) == wq);
 	destroy_rcu_head(&rw->rw_rcu);
 	TAILQ_REMOVE(&wq->wq_rcu, &rw->work, work_entry);
-	TAILQ_INSERT_TAIL(&wq->wq_queue, &rw->work, work_entry);
+	if (__predict_false(work_disabled_p(&rw->work.work_disable))) {
+		/*
+		 * Disabled since it was queued, by a disable or by a
+		 * cancel that is waiting for us: drop it.
+		 */
+		SDT_PROBE2(sdt, linux, work, cancel,  &rw->work, wq);
+		release_work(&rw->work, wq);
+		/* Can't dereference rw after this point.  */
+	} else {
+		TAILQ_INSERT_TAIL(&wq->wq_queue, &rw->work, work_entry);
+		SDT_PROBE2(sdt, linux, work, queue,  &rw->work, wq);
+	}
 	cv_broadcast(&wq->wq_cv);
-	SDT_PROBE2(sdt, linux, work, queue,  &rw->work, wq);
 	mutex_exit(&wq->wq_lock);
 }
 

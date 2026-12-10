@@ -46,7 +46,7 @@ linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		mod_delayed_wo
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		disable_delayed_work_sync		9e21977f162a23d407d7925369d9f8fa38b8860f52a4a7e610170634c0aa8771
 linux/WorkDisableBarrier.c	sys/external/bsd/common/linux/linux_work.c		work_disable_raise		4d9f25f22d73ec0856ab328bdbb8a1d76350cf39cb2a4be5a6ebdde503d845fa
 linux/WorkDisableBarrier.c	sys/external/bsd/common/linux/linux_work.c		work_disabled_p		097a018a121ac43674f48ca145430b35fdd4dc1d054b8ce0e682ceab7b53a3f0
-linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work_wait		bd39d2e88f06a4e5ee58863d2e59b121e2ddc10044aca125efbc558297e6bca3
+linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work_wait		600aa05281b67a8a27011a8fd713f9734140a46cb27d03f51e3551518de9f806
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		unclaim_work		cff96e4557f9e169b072f20e2735d7b80559fddc45a95ae8b82ac6aac17521b2
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed_work_sync		585eaff211581df84e1dda2819a63e49b49e7686fd9acb66cb6ac480758f5a43
 linux/WorkDisable.tla	sys/external/bsd/common/linux/linux_work.c		cancel_delayed_work_wait		48ca56708e059790f27a972c8cb3f0b72f856c3ce1be7d6c0cabd19b3bda1f95
@@ -81,3 +81,8 @@ x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		pmap_page_set_cacheattr		fa84
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		pmap_page_cacheattr		afde8596d0d5e41043587bb0b3f2e055b71af38e569b9cb2518bc44be59eb1c1
 linux/WorkFlush.tla	sys/external/bsd/common/linux/linux_work.c		flush_workqueue		7164454bb8b5d0fb15a6b3faff55ffab8c153e286694b7f56ea212aef5b22f0c
 linux/WorkFlush.tla	sys/external/bsd/common/linux/linux_work.c		linux_workqueue_thread		b986ed8a35f62a912a2ef090b6c1981c30ef4813d291ee2e9ae892fdf0d015b7
+linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		queue_rcu_work		0fca970f6f6f0403f5f9888c87c738f7c9abbd490f7f727a7bca2da2a81611fe
+linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		queue_rcu_work_cb		cbf4077d4d2362388081a9a113a9810dc7ee21b776d066ce123308024887708d
+linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work		9ab2e8aa1cec939773bdf8d7429b0ea34cde2340bf7c20583b7538fbe99b2791
+linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work_wait		600aa05281b67a8a27011a8fd713f9734140a46cb27d03f51e3551518de9f806
+linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		work_awaits_rcu		d872ea791f9b3e3271f5f6b91ba305279725a40130ef71a44e0fbbc8df8c080d

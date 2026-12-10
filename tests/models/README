@@ -95,6 +95,13 @@ vfs/HoldPaths.tla	A design model, for code not yet written: a
 			and everything resumes, if that software is
 			resident, has memory set aside and checks who
 			answers on a path before using it.
+linux/RcuWork.tla	Work queued after an RCU grace period, and
+			cancelling or disabling it meanwhile: the
+			callback, once handed over, cannot be taken
+			back, so its work is dropped by the callback
+			and waited for by a cancel that waits.  An
+			item is taken only off the list it is on; when
+			such a cancel returns the item may be freed.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):
