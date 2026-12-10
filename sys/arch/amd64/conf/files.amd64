@@ -191,9 +191,12 @@ include "dev/apm/files.apm"
 include "dev/acpi/files.acpi"
 file	arch/amd64/acpi/acpi_wakeup_low.S	acpi & !xenpv
 
-# ACPI collaborative performance control, registers in the CPU
+# ACPI collaborative performance control, registers in the CPU.
+# Not under Xen, where the CPUs are not the machine's.
+ifdef cpufeaturebus
 attach	acpicppc at cpufeaturebus with acpicppc_cpu
 file	arch/x86/acpi/acpi_cppc_x86.c		acpicppc_cpu
+endif
 
 # Microsoft Hyper-V
 include "dev/hyperv/files.hyperv"
