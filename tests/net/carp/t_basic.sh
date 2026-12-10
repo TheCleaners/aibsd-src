@@ -216,11 +216,16 @@ setup_carp6()
 
 wait_carp6_handover()
 {
-	local i=0
+	local end=
 
 	export RUMP_SERVER=$SOCK_CLIENT
 
-	while [ $i -ne 5 ]; do
+	# The backup takes over 3 * advbase + advskew / 256 seconds after
+	# the last advertisement (3.8 s here), and the address then goes
+	# through duplicate address detection.  A ping that fails may
+	# return at once, so the wait is by the clock, not by tries.
+	end=$(($(date +%s) + 10))
+	while :; do
 		$DEBUG && echo "Trying ping6 $IP6_CARP"
 		rump.ping6 -n -X 1 -c 1 $IP6_CARP >/dev/null
 		if [ $? = 0 ]; then
@@ -228,12 +233,11 @@ wait_carp6_handover()
 			break;
 		fi
 		$DEBUG && echo "Failed ping6 $IP6_CARP"
-		i=$((i + 1))
+		if [ $(date +%s) -ge $end ]; then
+			atf_fail "Failed to failover (10 sec)"
+		fi
+		sleep 0.2
 	done
-
-	if [ $i -eq 5 ]; then
-		atf_fail "Failed to failover (5 sec)"
-	fi
 }
 
 test_carp_handover_ipv6()
