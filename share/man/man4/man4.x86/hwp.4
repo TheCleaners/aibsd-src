@@ -1,0 +1,103 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 10, 2026
+.Dt HWP 4 x86
+.Os
+.Sh NAME
+.Nm hwp
+.Nd Intel hardware-controlled performance states
+.Sh SYNOPSIS
+.Cd "hwp* at cpu?"
+.Sh DESCRIPTION
+The
+.Nm
+driver supports the mode of Intel processors in which the processor
+chooses its own speed from the load it sees
+.Pq Hardware-Controlled Performance States, also sold as Speed Shift .
+The kernel does not set a speed.
+It gives the processor a range to stay within and says what to favour
+between speed and saving energy; the processor does the rest, and
+changes speed far more often than the kernel could.
+.Pp
+The processor describes its speeds as levels.
+The driver reads the lowest and the highest level of every CPU, the
+level at which the CPU does the most work for its energy and the
+level it can sustain, and converts them to frequencies.
+CPUs with the same levels form one clock domain, named after the first
+of them; a processor with two kinds of cores has two.
+Each domain is printed when the driver attaches:
+.Bd -literal -offset indent
+hwp0: domain cpu0: 100 to 3800 MHz, most efficient 800, sustained 1800, with a preference
+.Ed
+.Pp
+Where
+.Nm
+attaches, the other frequency drivers leave the CPUs alone.
+.Xr acpicpu 4
+still reads the firmware's speed limit and asks the domain to stay
+below it.
+.Pp
+Each domain has a node under
+.Ic kern.cpufreq
+in
+.Xr sysctl 8 :
+.Bl -tag -width "preference" -offset indent
+.It Ic rate
+The speed at which the CPUs of the domain ran while they were running,
+since the node was last read; where they differ, the highest.
+In kHz.
+Writing a rate fixes the speed there.
+.It Ic available
+The lowest and the highest rate.
+.It Ic policy
+.Cm auto :
+the processor chooses within the whole range.
+.Cm max
+and
+.Cm min
+hold it at the top or the bottom.
+.Cm fixed
+holds it at the rate last written.
+.It Ic min , max
+Not below and not above this rate; 0 for no limit.
+.It Ic requests
+The limits in force, one a line: the kind, the rate and who asked.
+A limit of the firmware's is marked.
+.It Ic firmware
+1 keeps the limits that the firmware asks for, which is the default;
+0 sets them aside.
+Firmware commonly lowers the top speed on battery or when hot; setting
+its limits aside is logged.
+.It Ic preference
+What the processor should favour, from 0 for speed to 255 for saving
+energy; 128 at start.
+Present where the processor takes a preference.
+.El
+.Sh DIAGNOSTICS
+.Bl -diag
+.It "hwp0: levels not usable"
+The processor reports levels that make no sense.
+The driver leaves the machine to the other frequency drivers.
+.El
+.Sh SEE ALSO
+.Xr acpicpu 4 ,
+.Xr x86/est 4 ,
+.Xr sysctl 8 ,
+.Xr cpufreq 9
+.Rs
+.%A Intel Corporation
+.%T Intel 64 and IA-32 Architectures Software Developer's Manual
+.%V Volume 3
+.%O section "Hardware-Controlled Performance States (HWP)"
+.Re
+.Sh CAVEATS
+Once switched on, the mode stays on until the machine is reset.
+.Pp
+The driver does not attach in a virtual machine.
+.Pp
+The lowest level a processor reports can be below the speed it
+actually goes down to.
