@@ -139,6 +139,96 @@ acpi_find_table_sdt(ACPI_PHYSICAL_ADDRESS pa,
 }
 
 /*
+ * acpi_find_table_listed --
+ *
+ * 	Returns true if the specified physical address is within a
+ * 	table that the XSDT/RSDT lists.  ACPICA keeps only one of
+ * 	several tables with the same contents, so the firmware's list
+ * 	can name tables that the root table list does not have.
+ *
+ */
+static bool
+acpi_find_table_listed(ACPI_PHYSICAL_ADDRESS pa,
+    ACPI_PHYSICAL_ADDRESS *paddr, uint32_t *plen)
+{
+	ACPI_PHYSICAL_ADDRESS sdt_pa, table_pa;
+	ACPI_TABLE_RSDP *rsdp;
+	ACPI_TABLE_HEADER *thdr;
+	uint8_t *sdt, *entry;
+	uint32_t sdt_len, table_len, i, count;
+	size_t entry_size;
+	bool found = false;
+
+	sdt_pa = AcpiOsGetRootPointer();
+	KASSERT(sdt_pa != 0);
+
+	rsdp = AcpiOsMapMemory(sdt_pa, sizeof(ACPI_TABLE_RSDP));
+	if (rsdp == NULL) {
+		return false;
+	}
+	if (rsdp->Revision > 1 && rsdp->XsdtPhysicalAddress) {
+		sdt_pa = rsdp->XsdtPhysicalAddress;
+		entry_size = sizeof(uint64_t);
+	} else {
+		sdt_pa = rsdp->RsdtPhysicalAddress;
+		entry_size = sizeof(uint32_t);
+	}
+	AcpiOsUnmapMemory(rsdp, sizeof(ACPI_TABLE_RSDP));
+	if (sdt_pa == 0) {
+		return false;
+	}
+
+	thdr = AcpiOsMapMemory(sdt_pa, sizeof(ACPI_TABLE_HEADER));
+	if (thdr == NULL) {
+		return false;
+	}
+	sdt_len = thdr->Length;
+	AcpiOsUnmapMemory(thdr, sizeof(ACPI_TABLE_HEADER));
+	if (sdt_len < sizeof(ACPI_TABLE_HEADER)) {
+		return false;
+	}
+
+	sdt = AcpiOsMapMemory(sdt_pa, sdt_len);
+	if (sdt == NULL) {
+		return false;
+	}
+	count = (sdt_len - sizeof(ACPI_TABLE_HEADER)) / entry_size;
+	entry = sdt + sizeof(ACPI_TABLE_HEADER);
+	for (i = 0; i < count && !found; i++, entry += entry_size) {
+		/* The entries of the XSDT are not aligned. */
+		if (entry_size == sizeof(uint64_t)) {
+			uint64_t v;
+
+			memcpy(&v, entry, sizeof(v));
+			table_pa = v;
+		} else {
+			uint32_t v;
+
+			memcpy(&v, entry, sizeof(v));
+			table_pa = v;
+		}
+		if (table_pa == 0 || pa < table_pa) {
+			continue;
+		}
+		thdr = AcpiOsMapMemory(table_pa, sizeof(ACPI_TABLE_HEADER));
+		if (thdr == NULL) {
+			continue;
+		}
+		table_len = thdr->Length;
+		AcpiOsUnmapMemory(thdr, sizeof(ACPI_TABLE_HEADER));
+		if (table_len >= sizeof(ACPI_TABLE_HEADER) &&
+		    pa - table_pa < table_len) {
+			*paddr = table_pa;
+			*plen = table_len;
+			found = true;
+		}
+	}
+	AcpiOsUnmapMemory(sdt, sdt_len);
+
+	return found;
+}
+
+/*
  * acpi_find_table --
  *
  * 	Find an ACPI table that overlaps the specified physical address.
@@ -226,6 +316,11 @@ acpi_find_table(ACPI_PHYSICAL_ADDRESS pa,
 		AcpiOsUnmapMemory(tcpa, tcpa_tdesc_len);
 
 	AcpiUtReleaseMutex(ACPI_MTX_TABLES);
+
+	/* Check for a table that only the firmware's list names. */
+	if (!found_table) {
+		found_table = acpi_find_table_listed(pa, paddr, plen);
+	}
 
 	return found_table;
 }
