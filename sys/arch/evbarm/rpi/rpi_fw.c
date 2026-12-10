@@ -64,6 +64,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <dev/clk/clk_backend.h>
 #include <dev/i2c/i2cvar.h>
 #include <dev/fdt/fdtvar.h>
+#include <sys/sysctl.h>
 #include <dev/fdt/fdt_powerdomain.h>
 #include <dev/fdt/fdt_reset.h>
 
@@ -137,7 +138,6 @@ static bus_space_handle_t	rpifw_asb_bsh;	/* the bridge block */
 static bus_space_handle_t	rpifw_pm_bsh;	/* the PM block */
 static bool			rpifw_asb_mapped;
 static bool			rpifw_v3d_powered;
-
 /* Have one side of the bridge pass (open) or hold back and drain.  */
 static int
 rpifw_asb_side(device_t dev, bus_size_t reg, bool open)
@@ -339,7 +339,11 @@ struct rpifwclk_softc {
 	struct clk_domain	sc_clkdom;
 	kmutex_t		sc_lock;
 	struct rpifwclk_clk	*sc_clks[RPIFWCLK_MAXID];
+	struct sysctllog	*sc_log;
 };
+
+static void	rpifwclk_sysctl_attach(struct rpifwclk_softc *);
+static uint32_t	rpifwclk_rate_op(uint32_t, uint32_t, uint32_t);
 
 static const struct device_compatible_entry rpifwclk_compat[] = {
 	{ .compat = "raspberrypi,firmware-clocks" },
@@ -533,6 +537,70 @@ rpifwclk_attach(device_t parent, device_t self, void *aux)
 	aprint_normal(": firmware clocks\n");
 	fdtbus_register_clock_controller(self, faa->faa_phandle,
 	    &rpifwclk_fdt_funcs);
+	rpifwclk_sysctl_attach(sc);
+}
+
+/*
+ * What the firmware does with its clocks, to look at: for each, the
+ * rate it was last asked for and the rate it measures.  The two
+ * differ where the firmware runs a clock by its own rules, which it
+ * does for most of them.
+ */
+static const struct {
+	uint32_t	id;
+	const char	*name;
+} rpifwclk_names[] = {
+	{ VCPROP_CLK_EMMC, "emmc" },	{ VCPROP_CLK_UART, "uart" },
+	{ VCPROP_CLK_ARM, "arm" },	{ VCPROP_CLK_CORE, "core" },
+	{ VCPROP_CLK_V3D, "v3d" },	{ VCPROP_CLK_H264, "h264" },
+	{ VCPROP_CLK_ISP, "isp" },	{ VCPROP_CLK_SDRAM, "sdram" },
+	{ VCPROP_CLK_PIXEL, "pixel" },	{ VCPROP_CLK_PWM, "pwm" },
+	{ 11, "hevc" },			{ VCPROP_CLK_EMMC2, "emmc2" },
+	{ VCPROP_CLK_M2MC, "m2mc" },	{ 14, "pixel_bvb" },
+};
+
+static int
+rpifwclk_sysctl_rate(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	const uint32_t tag = (uint32_t)(uintptr_t)rnode->sysctl_data;
+	int rate;
+
+	/* The clock's id is the name of the node above.  */
+	rate = (int)rpifwclk_rate_op(tag, name[-2], 0);
+	node.sysctl_data = &rate;
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static void
+rpifwclk_sysctl_attach(struct rpifwclk_softc *sc)
+{
+	const struct sysctlnode *devnode, *node;
+	u_int i;
+
+	if (sysctl_createv(&sc->sc_log, 0, NULL, &devnode, 0,
+	    CTLTYPE_NODE, device_xname(sc->sc_dev),
+	    SYSCTL_DESCR("Firmware clocks"),
+	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	for (i = 0; i < __arraycount(rpifwclk_names); i++) {
+		if (sysctl_createv(&sc->sc_log, 0, &devnode, &node, 0,
+		    CTLTYPE_NODE, rpifwclk_names[i].name, NULL,
+		    NULL, 0, NULL, 0, rpifwclk_names[i].id, CTL_EOL) != 0)
+			continue;
+		(void)sysctl_createv(&sc->sc_log, 0, &node, NULL, 0,
+		    CTLTYPE_INT, "rate",
+		    SYSCTL_DESCR("Rate last asked for, Hz"),
+		    rpifwclk_sysctl_rate, 0,
+		    (void *)(uintptr_t)VCPROPTAG_GET_CLOCKRATE, 0,
+		    CTL_CREATE, CTL_EOL);
+		(void)sysctl_createv(&sc->sc_log, 0, &node, NULL, 0,
+		    CTLTYPE_INT, "measured",
+		    SYSCTL_DESCR("Rate as the firmware measures it, Hz"),
+		    rpifwclk_sysctl_rate, 0,
+		    (void *)(uintptr_t)VCPROPTAG_GET_CLOCK_MEASURED, 0,
+		    CTL_CREATE, CTL_EOL);
+	}
 }
 
 /* Power domains.  */
