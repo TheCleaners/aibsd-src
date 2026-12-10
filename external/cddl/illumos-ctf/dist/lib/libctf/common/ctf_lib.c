@@ -467,7 +467,24 @@ ctf_fdcreate_int(int fd, int *errp, ctf_sect_t *ctfp)
 	 */
 	if (nbytes >= sizeof (Elf32_Ehdr) &&
 	    bcmp(&hdr.e32.e_ident[EI_MAG0], ELFMAG, SELFMAG) == 0) {
-#ifdef	_BIG_ENDIAN
+		/*
+		 * illumos defines one of _BIG_ENDIAN and _LITTLE_ENDIAN.
+		 * NetBSD defines both, as the values _BYTE_ORDER is
+		 * compared with.
+		 */
+#if defined(_BYTE_ORDER)
+#if _BYTE_ORDER == _BIG_ENDIAN
+		uchar_t order = ELFDATA2MSB;
+#else
+		uchar_t order = ELFDATA2LSB;
+#endif
+#elif defined(BYTE_ORDER)
+#if BYTE_ORDER == BIG_ENDIAN
+		uchar_t order = ELFDATA2MSB;
+#else
+		uchar_t order = ELFDATA2LSB;
+#endif
+#elif defined(_BIG_ENDIAN)
 		uchar_t order = ELFDATA2MSB;
 #else
 		uchar_t order = ELFDATA2LSB;
