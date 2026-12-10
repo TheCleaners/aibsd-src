@@ -132,6 +132,7 @@ int		fdt_find_with_property(const char *, int *);
 
 int		fdtbus_print(void *, const char *);
 
+bus_dma_tag_t	fdtbus_node_dma_tag(int);
 bus_dma_tag_t	fdtbus_dma_tag_create(int, const struct fdt_dma_range *,
 		    u_int);
 bus_space_tag_t	fdtbus_bus_tag_create(int, uint32_t);

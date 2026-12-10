@@ -109,6 +109,13 @@ static const struct device_compatible_entry vc4drm_compat[] = {
 	DEVICE_COMPAT_EOL
 };
 
+/* The scaler, whose view of memory the display's DMA follows.  */
+static const struct device_compatible_entry vc4drm_hvs_compat[] = {
+	{ .compat = "brcm,bcm2711-hvs" },
+	{ .compat = "brcm,bcm2835-hvs" },
+	DEVICE_COMPAT_EOL
+};
+
 static int
 vc4drm_match(device_t parent, cfdata_t cf, void *aux)
 {
@@ -199,6 +206,7 @@ vc4drm_attach(device_t parent, device_t self, void *aux)
 	struct vc4drm_softc * const sc = device_private(self);
 	struct fdt_attach_args * const faa = aux;
 	struct platform_device *gpu;
+	const struct device_compatible_entry *hvs;
 	int error;
 
 	sc->sc_dev = self;
@@ -207,6 +215,25 @@ vc4drm_attach(device_t parent, device_t self, void *aux)
 
 	aprint_naive("\n");
 	aprint_normal(": VideoCore display\n");
+
+	/*
+	 * The node this attaches at stands for the whole display and
+	 * sits at the root, but the memory is read by the scaler, which
+	 * is on the SoC's bus and addresses memory as that bus does: on
+	 * the BCM2711 through the VideoCore's uncached alias, the
+	 * bus's dma-ranges.  The frame buffer addresses written into
+	 * the scaler's display lists must be those, so the display's
+	 * DMA is the scaler's.
+	 */
+	for (hvs = vc4drm_hvs_compat; hvs->compat != NULL; hvs++) {
+		const int phandle = of_find_bycompat(OF_finddevice("/"),
+		    hvs->compat);
+
+		if (phandle > 0) {
+			sc->sc_dmat = fdtbus_node_dma_tag(phandle);
+			break;
+		}
+	}
 
 	if ((sc->sc_ldev = kzalloc(sizeof(*sc->sc_ldev), GFP_KERNEL)) ==
 	    NULL) {

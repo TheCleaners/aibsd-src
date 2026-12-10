@@ -281,21 +281,33 @@ fdt_dma_translate(int phandle, struct fdt_dma_range **ranges, u_int *nranges)
 	return 1;
 }
 
-static bus_dma_tag_t
-fdt_get_dma_tag(struct fdt_node *node)
+/*
+ * The DMA tag of a node: memory as the buses above it address it
+ * (their dma-ranges).  For a driver that does the DMA of a device
+ * which is not the node it attached at.
+ */
+bus_dma_tag_t
+fdtbus_node_dma_tag(int phandle)
 {
 	struct fdt_dma_range *ranges = NULL;
 	u_int nranges = 0;
 	int parent;
 
-	parent = OF_parent(node->n_phandle);
+	parent = OF_parent(phandle);
 	while (parent != -1) {
 		if (fdt_dma_translate(parent, &ranges, &nranges) != 0)
 			break;
 		parent = OF_parent(parent);
 	}
 
-	return fdtbus_dma_tag_create(node->n_phandle, ranges, nranges);
+	return fdtbus_dma_tag_create(phandle, ranges, nranges);
+}
+
+static bus_dma_tag_t
+fdt_get_dma_tag(struct fdt_node *node)
+{
+
+	return fdtbus_node_dma_tag(node->n_phandle);
 }
 
 static uint32_t
