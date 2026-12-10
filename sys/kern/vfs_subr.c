@@ -1339,7 +1339,15 @@ set_statvfs_info(const char *onp, int ukon, const char *fromp, int ukfrom,
 				return error;
 			}
 
+			/*
+			 * A root directory that is the root ("/", after
+			 * chroot("/")) adds nothing in front of the path:
+			 * "/" and "/mnt" would make "//mnt", a name
+			 * nothing looks the mount up by.
+			 */
 			len = strlen(bp);
+			if (len == 1 && bp[0] == '/')
+				len = 0;
 			if (len > sizeof(sfs->f_mntonname) - 1)
 				len = sizeof(sfs->f_mntonname) - 1;
 			(void)strncpy(sfs->f_mntonname, bp, len);

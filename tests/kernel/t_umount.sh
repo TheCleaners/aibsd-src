@@ -97,7 +97,32 @@ umount_cleanup()
 	vnconfig -u "${VND}"
 }
 
+atf_test_case chroot_root cleanup
+chroot_root_head()
+{
+	atf_set "descr" "A mount made after chroot(\"/\") has the name" \
+	    "it was given, and unmounts by it"
+	atf_set "require.user" "root"
+}
+chroot_root_body()
+{
+	mp=$(pwd -P)/mp
+
+	atf_check mkdir mp
+	atf_check chroot / /sbin/mount -t tmpfs tmpfs "${mp}"
+	atf_check -o match:" on ${mp} type tmpfs" -x \
+	    "mount | grep ' type tmpfs' | grep '/mp '"
+	atf_check umount "${mp}"
+}
+chroot_root_cleanup()
+{
+	umount -f "$(pwd -P)/mp" 2>/dev/null
+	umount -f "/$(pwd -P)/mp" 2>/dev/null
+	true
+}
+
 atf_init_test_cases()
 {
+	atf_add_test_case chroot_root
 	atf_add_test_case umount
 }
