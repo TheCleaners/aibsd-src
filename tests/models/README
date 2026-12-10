@@ -61,6 +61,17 @@ kern/SysctlNode.tla	What a subsystem keeps of a sysctl node it
 			later never read a freed array, and each
 			holds its own child's number.
 
+x86/TlbShoot.tla	How one CPU gets the others to drop TLB entries
+			and knows when they have (pmap_tlb_shootnow,
+			pmap_tlb_intr): one mailbox taken by
+			compare-and-swap, a count of CPUs still to
+			answer, a done bit in the initiator's packet.
+			When the initiator returns each target has
+			dropped the entries or is in its handler about
+			to; no handler finds the mailbox empty, the
+			count at zero or a packet whose owner has
+			gone; no two interrupts become one; every
+			initiator returns.
 linux/WorkDisable.tla	A work item that one thread disables for
 			teardown while others queue it
 			(disable_work_sync, queue_work, the worker):

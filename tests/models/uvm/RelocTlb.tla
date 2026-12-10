@@ -28,8 +28,10 @@
  * modified bit in the page table entry, and faults if that entry is
  * gone; with no TLB entry it loads one from the page table entry, and
  * faults if there is none.  A fault waits for the owner's lock and
- * maps whatever page the owner then has.  A CPU drops its TLB entry
- * when it gets round to a shootdown request.
+ * maps whatever page the owner then has.  A CPU answers a shootdown
+ * request when it gets round to it, and drops its TLB entry after it
+ * has answered, as pmap_tlb_intr does: between the two it is in the
+ * interrupt handler and runs nothing else (x86/TlbShoot.tla).
  *
  * Checked:
  * - with the owner's lock free, every write that has completed is in
@@ -38,7 +40,8 @@
  *   to be dirty, or its state is unknown and the pmap has the
  *   modified bit (NoLostDirty);
  * - once the owner has the new page, no CPU has the old one in its
- *   TLB (TlbCoherent).
+ *   TLB, unless it is in the handler and about to drop it
+ *   (TlbCoherent).
  *
  * The labels follow the code.  uvm_page_relocate: R0 the owner's
  * lock, R1 pmap_page_protect -- the page table entry is removed, its
@@ -48,7 +51,8 @@
  * pmap_copy_page, R4 the owner gets the new page, R5 the lock is
  * given up.  A CPU: A1 one step of a write as above, A2 the fault
  * with the owner's lock, A3 pmap_enter and the lock given up.  I1: a
- * CPU acts on a shootdown request.
+ * CPU answers a shootdown request, or drops its entry and returns
+ * from the handler.
  *
  * RelocTlb.cfg is the code where it relocates pages (Shoot = "sync").
  * Three other pmap behaviours fail NoLostWrite and are kept outside
@@ -80,6 +84,7 @@ variables
     ptemod = FALSE,                     \* its modified bit
     tlb = [c \in CPUs |-> NoEntry],
     pend = [c \in CPUs |-> FALSE],      \* shootdown asked of c
+    inintr = [c \in CPUs |-> FALSE],    \* c has answered, not yet dropped
     content = [p \in Pages |-> {}],     \* the writes a page holds
     attrmod = [p \in Pages |-> FALSE],  \* modified, kept with the page
     status = [p \in Pages |-> "unknown"],   \* uvm_pagegetdirty
@@ -122,7 +127,8 @@ process cpu \in CPUs
 variables i = 0;
 begin
 A0: while i < Writes do
-A1:     if tlb[self].pg # "none" /\ tlb[self].d then
+A1:     await ~inintr[self];
+        if tlb[self].pg # "none" /\ tlb[self].d then
             content[tlb[self].pg] := content[tlb[self].pg]
                 \cup {<<self, i>>};
             done := done \cup {<<self, i>>};
@@ -137,8 +143,10 @@ A1:     if tlb[self].pg # "none" /\ tlb[self].d then
         elsif present then              \* the CPU loads its TLB
             tlb[self] := [pg |-> mapped, d |-> ptemod];
         else                            \* a fault
-A2:         acquire(self);
-A3:         if ~present then            \* pmap_enter
+A2:         await ~inintr[self];
+            acquire(self);
+A3:         await ~inintr[self];
+            if ~present then            \* pmap_enter
                 present := TRUE;
                 mapped := owner;
                 ptemod := FALSE;
@@ -154,20 +162,25 @@ end process;
 process ipi = "ipi"
 begin
 I0: while TRUE do
-I1:     with c \in {x \in CPUs : pend[x]} do
-            tlb[c] := NoEntry;
-            pend[c] := FALSE;
+I1:     with c \in {x \in CPUs : pend[x] \/ inintr[x]} do
+            if ~inintr[c] then          \* the answer: pmap_tlb_intr
+                pend[c] := FALSE;
+                inintr[c] := TRUE;
+            else                        \* pmap_tlb_invalidate, return
+                tlb[c] := NoEntry;
+                inintr[c] := FALSE;
+            end if;
         end with;
     end while;
 end process;
 
 end algorithm; *)
 \* BEGIN TRANSLATION
-VARIABLES lock, owner, present, mapped, ptemod, tlb, pend, content, attrmod, 
-          status, done, pc, st, i
+VARIABLES lock, owner, present, mapped, ptemod, tlb, pend, inintr, content, 
+          attrmod, status, done, pc, st, i
 
-vars == << lock, owner, present, mapped, ptemod, tlb, pend, content, attrmod, 
-           status, done, pc, st, i >>
+vars == << lock, owner, present, mapped, ptemod, tlb, pend, inintr, content, 
+           attrmod, status, done, pc, st, i >>
 
 ProcSet == {"reloc"} \cup (CPUs) \cup {"ipi"}
 
@@ -179,6 +192,7 @@ Init == (* Global variables *)
         /\ ptemod = FALSE
         /\ tlb = [c \in CPUs |-> NoEntry]
         /\ pend = [c \in CPUs |-> FALSE]
+        /\ inintr = [c \in CPUs |-> FALSE]
         /\ content = [p \in Pages |-> {}]
         /\ attrmod = [p \in Pages |-> FALSE]
         /\ status = [p \in Pages |-> "unknown"]
@@ -195,8 +209,8 @@ R0 == /\ pc["reloc"] = "R0"
       /\ lock = "free"
       /\ lock' = "reloc"
       /\ pc' = [pc EXCEPT !["reloc"] = "R0f"]
-      /\ UNCHANGED << owner, present, mapped, ptemod, tlb, pend, content, 
-                      attrmod, status, done, st, i >>
+      /\ UNCHANGED << owner, present, mapped, ptemod, tlb, pend, inintr, 
+                      content, attrmod, status, done, st, i >>
 
 R0f == /\ pc["reloc"] = "R0f"
        /\ IF Shoot = "first"
@@ -204,13 +218,13 @@ R0f == /\ pc["reloc"] = "R0f"
                   /\ pc' = [pc EXCEPT !["reloc"] = "R0w"]
              ELSE /\ pc' = [pc EXCEPT !["reloc"] = "R1"]
                   /\ pend' = pend
-       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, content, 
-                       attrmod, status, done, st, i >>
+       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, inintr, 
+                       content, attrmod, status, done, st, i >>
 
 R0w == /\ pc["reloc"] = "R0w"
        /\ \A c \in CPUs : ~pend[c]
        /\ pc' = [pc EXCEPT !["reloc"] = "R1"]
-       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, 
+       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, inintr, 
                        content, attrmod, status, done, st, i >>
 
 R1 == /\ pc["reloc"] = "R1"
@@ -225,35 +239,36 @@ R1 == /\ pc["reloc"] = "R1"
             ELSE /\ TRUE
                  /\ pend' = pend
       /\ pc' = [pc EXCEPT !["reloc"] = "R2"]
-      /\ UNCHANGED << lock, owner, mapped, tlb, content, status, done, st, i >>
+      /\ UNCHANGED << lock, owner, mapped, tlb, inintr, content, status, done, 
+                      st, i >>
 
 R2 == /\ pc["reloc"] = "R2"
       /\ IF Shoot = "sync"
             THEN /\ \A c \in CPUs : ~pend[c]
             ELSE /\ TRUE
       /\ pc' = [pc EXCEPT !["reloc"] = "R3"]
-      /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, content, 
-                      attrmod, status, done, st, i >>
+      /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, inintr, 
+                      content, attrmod, status, done, st, i >>
 
 R3 == /\ pc["reloc"] = "R3"
       /\ st' = (IF status["old"] # "unknown" THEN status["old"]
                 ELSE IF attrmod["old"] THEN "dirty" ELSE "clean")
       /\ pc' = [pc EXCEPT !["reloc"] = "R3c"]
-      /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, content, 
-                      attrmod, status, done, i >>
+      /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, inintr, 
+                      content, attrmod, status, done, i >>
 
 R3c == /\ pc["reloc"] = "R3c"
        /\ content' = [content EXCEPT !["new"] = content["old"]]
        /\ pc' = [pc EXCEPT !["reloc"] = "R4"]
-       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, 
+       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, inintr, 
                        attrmod, status, done, st, i >>
 
 R4 == /\ pc["reloc"] = "R4"
       /\ status' = [status EXCEPT !["new"] = st]
       /\ owner' = "new"
       /\ pc' = [pc EXCEPT !["reloc"] = "R5"]
-      /\ UNCHANGED << lock, present, mapped, ptemod, tlb, pend, content, 
-                      attrmod, done, st, i >>
+      /\ UNCHANGED << lock, present, mapped, ptemod, tlb, pend, inintr, 
+                      content, attrmod, done, st, i >>
 
 R5 == /\ pc["reloc"] = "R5"
       /\ lock' = "free"
@@ -262,8 +277,8 @@ R5 == /\ pc["reloc"] = "R5"
             ELSE /\ TRUE
                  /\ pend' = pend
       /\ pc' = [pc EXCEPT !["reloc"] = "Done"]
-      /\ UNCHANGED << owner, present, mapped, ptemod, tlb, content, attrmod, 
-                      status, done, st, i >>
+      /\ UNCHANGED << owner, present, mapped, ptemod, tlb, inintr, content, 
+                      attrmod, status, done, st, i >>
 
 reloc == R0 \/ R0f \/ R0w \/ R1 \/ R2 \/ R3 \/ R3c \/ R4 \/ R5
 
@@ -272,9 +287,10 @@ A0(self) == /\ pc[self] = "A0"
                   THEN /\ pc' = [pc EXCEPT ![self] = "A1"]
                   ELSE /\ pc' = [pc EXCEPT ![self] = "Done"]
             /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, 
-                            content, attrmod, status, done, st, i >>
+                            inintr, content, attrmod, status, done, st, i >>
 
 A1(self) == /\ pc[self] = "A1"
+            /\ ~inintr[self]
             /\ IF tlb[self].pg # "none" /\ tlb[self].d
                   THEN /\ content' = [content EXCEPT ![tlb[self].pg] =                      content[tlb[self].pg]
                                                                        \cup {<<self, i[self]>>}]
@@ -296,17 +312,19 @@ A1(self) == /\ pc[self] = "A1"
                                              /\ tlb' = tlb
                                   /\ UNCHANGED ptemod
                        /\ UNCHANGED << content, done, i >>
-            /\ UNCHANGED << lock, owner, present, mapped, pend, attrmod, 
-                            status, st >>
+            /\ UNCHANGED << lock, owner, present, mapped, pend, inintr, 
+                            attrmod, status, st >>
 
 A2(self) == /\ pc[self] = "A2"
+            /\ ~inintr[self]
             /\ lock = "free"
             /\ lock' = self
             /\ pc' = [pc EXCEPT ![self] = "A3"]
-            /\ UNCHANGED << owner, present, mapped, ptemod, tlb, pend, content, 
-                            attrmod, status, done, st, i >>
+            /\ UNCHANGED << owner, present, mapped, ptemod, tlb, pend, inintr, 
+                            content, attrmod, status, done, st, i >>
 
 A3(self) == /\ pc[self] = "A3"
+            /\ ~inintr[self]
             /\ IF ~present
                   THEN /\ present' = TRUE
                        /\ mapped' = owner
@@ -319,19 +337,25 @@ A3(self) == /\ pc[self] = "A3"
                        /\ UNCHANGED status
             /\ lock' = "free"
             /\ pc' = [pc EXCEPT ![self] = "A0"]
-            /\ UNCHANGED << owner, tlb, pend, content, attrmod, done, st, i >>
+            /\ UNCHANGED << owner, tlb, pend, inintr, content, attrmod, done, 
+                            st, i >>
 
 cpu(self) == A0(self) \/ A1(self) \/ A2(self) \/ A3(self)
 
 I0 == /\ pc["ipi"] = "I0"
       /\ pc' = [pc EXCEPT !["ipi"] = "I1"]
-      /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, content, 
-                      attrmod, status, done, st, i >>
+      /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, inintr, 
+                      content, attrmod, status, done, st, i >>
 
 I1 == /\ pc["ipi"] = "I1"
-      /\ \E c \in {x \in CPUs : pend[x]}:
-           /\ tlb' = [tlb EXCEPT ![c] = NoEntry]
-           /\ pend' = [pend EXCEPT ![c] = FALSE]
+      /\ \E c \in {x \in CPUs : pend[x] \/ inintr[x]}:
+           IF ~inintr[c]
+              THEN /\ pend' = [pend EXCEPT ![c] = FALSE]
+                   /\ inintr' = [inintr EXCEPT ![c] = TRUE]
+                   /\ tlb' = tlb
+              ELSE /\ tlb' = [tlb EXCEPT ![c] = NoEntry]
+                   /\ inintr' = [inintr EXCEPT ![c] = FALSE]
+                   /\ pend' = pend
       /\ pc' = [pc EXCEPT !["ipi"] = "I0"]
       /\ UNCHANGED << lock, owner, present, mapped, ptemod, content, attrmod, 
                       status, done, st, i >>
@@ -354,6 +378,6 @@ NoLostDirty == lock = "free" /\ content[owner] # {} =>
           \/ present /\ mapped = owner /\ ptemod
 
 TlbCoherent == owner = "new" =>
-    \A c \in CPUs : tlb[c].pg \in {"none", "new"}
+    \A c \in CPUs : tlb[c].pg \in {"none", "new"} \/ inintr[c]
 
 =============================================================================

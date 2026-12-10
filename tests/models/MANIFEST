@@ -72,3 +72,6 @@ vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_flush		2ac67b2c3d45ec0248b0b1d29e
 uvm/RelocTlb.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		0a19f4fbce09694b23db81454f7ca4beb8d7cc990c7ce1706be00cb8a2ea5fa9
 uvm/RelocTlb.tla	sys/arch/x86/x86/pmap.c		pmap_pp_remove		7fbd8b609cfac6cd2ec6827a90e0a5cc7f2007564735e1ce368c6f3db4f75ea1
 uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091
+x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091
+x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		f93f269d5d233dd6653028c18db4e4f036aa6bc52ab058392f9f3e510ffb8d53
+uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		f93f269d5d233dd6653028c18db4e4f036aa6bc52ab058392f9f3e510ffb8d53
