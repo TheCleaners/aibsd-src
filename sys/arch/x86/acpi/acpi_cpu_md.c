@@ -149,7 +149,7 @@ bool
 acpicpu_md_pstate_taken(void)
 {
 
-	return x86_hwp_present;
+	return x86_selfgov_present;
 }
 
 uint32_t

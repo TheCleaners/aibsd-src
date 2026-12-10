@@ -84,6 +84,7 @@ options 	SPECTRE_V2_GCC_MITIGATION
 
 # CPU features
 hwp*		at cpu?		# Intel hardware-controlled performance states
+acpicppc*	at cpu?		# ACPI collaborative performance control
 acpicpu*	at cpu?		# ACPI CPU (including frequency scaling)
 coretemp*	at cpu?		# Intel on-die thermal sensor
 est0		at cpu0		# Intel Enhanced SpeedStep (non-ACPI)

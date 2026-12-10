@@ -834,6 +834,7 @@
 ./usr/share/man/cat4/acpiacad.0			man-sys-catman		.cat
 ./usr/share/man/cat4/acpibat.0			man-sys-catman		.cat
 ./usr/share/man/cat4/acpibut.0			man-sys-catman		.cat
+./usr/share/man/cat4/acpicppc.0			man-sys-catman		.cat
 ./usr/share/man/cat4/acpicpu.0			man-sys-catman		.cat
 ./usr/share/man/cat4/acpidalb.0			man-sys-catman		.cat
 ./usr/share/man/cat4/acpiec.0			man-sys-catman		.cat
@@ -4446,6 +4447,7 @@
 ./usr/share/man/man4/acpiacad.4			man-sys-man		.man
 ./usr/share/man/man4/acpibat.4			man-sys-man		.man
 ./usr/share/man/man4/acpibut.4			man-sys-man		.man
+./usr/share/man/man4/acpicppc.4			man-sys-man		.man
 ./usr/share/man/man4/acpicpu.4			man-sys-man		.man
 ./usr/share/man/man4/acpidalb.4			man-sys-man		.man
 ./usr/share/man/man4/acpiec.4			man-sys-man		.man

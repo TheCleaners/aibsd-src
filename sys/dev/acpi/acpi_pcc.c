@@ -46,6 +46,9 @@ __KERNEL_RCSID(0, "$NetBSD: acpi_pcc.c,v 1.1 2020/12/13 20:27:53 jmcneill Exp $"
 #define	PCC_MEMORY_BARRIER()	membar_sync()
 #if defined(__aarch64__)
 #define	PCC_DMA_BARRIER()	__asm __volatile("dsb sy" ::: "memory")
+#elif defined(__x86_64__) || defined(__i386__)
+/* Stores are seen in the order made; only they must be out.  */
+#define	PCC_DMA_BARRIER()	membar_sync()
 #else
 #error PCC_BARRIER not implemented on this platform
 #endif

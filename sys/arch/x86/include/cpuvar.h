@@ -96,7 +96,7 @@ struct cpufeature_attach_args {
 };
 
 /* hwp(4) has attached: MSR_PERF_CTL and the like are not listened to. */
-extern bool x86_hwp_present;
+extern bool x86_selfgov_present;
 
 #ifdef _KERNEL
 #include <sys/kcpuset.h>

@@ -80,7 +80,7 @@ int cpu_vendor;
 char cpu_brand_string[49];
 
 int x86_fpu_save __read_mostly;
-bool x86_hwp_present __read_mostly;	/* hwp(4) has attached */
+bool x86_selfgov_present __read_mostly;	/* a driver of CPUs that choose their rate themselves has attached */
 unsigned int x86_fpu_save_size __read_mostly = sizeof(struct save87);
 uint64_t x86_xsave_features __read_mostly = 0;
 size_t x86_xsave_offsets[XSAVE_MAX_COMPONENT+1] __read_mostly;

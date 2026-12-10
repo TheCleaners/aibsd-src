@@ -751,6 +751,7 @@
 ./usr/share/man/html4/acpiacad.html		man-sys-htmlman		html
 ./usr/share/man/html4/acpibat.html		man-sys-htmlman		html
 ./usr/share/man/html4/acpibut.html		man-sys-htmlman		html
+./usr/share/man/html4/acpicppc.html		man-sys-htmlman		html
 ./usr/share/man/html4/acpicpu.html		man-sys-htmlman		html
 ./usr/share/man/html4/acpidalb.html		man-sys-htmlman		html
 ./usr/share/man/html4/acpiec.html		man-sys-htmlman		html

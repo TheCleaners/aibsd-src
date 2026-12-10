@@ -115,8 +115,9 @@ file	dev/acpi/acpi_pcc.c		acpipcc
 
 # ACPI Collaborative Processor Performance Control
 device	acpicppc: acpipcc
-attach	acpicppc at acpinodebus
+attach	acpicppc at acpinodebus with acpicppc_acpi
 file	dev/acpi/acpi_cppc.c		acpicppc
+file	dev/acpi/acpi_cppc_acpi.c	acpicppc_acpi
 
 # ACPI Virtual Machine Generation ID
 device	acpivmgenid

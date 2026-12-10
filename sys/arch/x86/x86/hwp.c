@@ -24,7 +24,7 @@
  *
  * Once switched on, HWP stays on until reset, and the P-state
  * controls of old (MSR_PERF_CTL) are ignored: acpicpu(4) leaves its
- * P-states alone when this driver has attached (x86_hwp_present).
+ * P-states alone when this driver has attached (x86_selfgov_present).
  * To keep the old controls, disable hwp at boot.
  */
 
@@ -122,8 +122,11 @@ hwp_match(device_t parent, cfdata_t cf, void *aux)
 		return 0;
 	if (hwp_unusable)
 		return 0;
-	/* The CPUs of a package are alike in this: ask the one at hand.  */
-	return hwp_capable(ci);
+	/*
+	 * The CPUs of a package are alike in this: ask the one at hand.
+	 * Above acpicppc(4): this is the processor's own interface.
+	 */
+	return hwp_capable(ci) ? 2 : 0;
 }
 
 static void
@@ -165,7 +168,7 @@ hwp_attach(device_t parent, device_t self, void *aux)
 	}
 	hwp_cpus[cpu_index(sc->sc_ci)].hc_attached = true;
 	hwp_cpus[cpu_index(sc->sc_ci)].hc_ok = true;
-	x86_hwp_present = true;
+	x86_selfgov_present = true;
 
 	(void)pmf_device_register(self, NULL, hwp_resume);
 }

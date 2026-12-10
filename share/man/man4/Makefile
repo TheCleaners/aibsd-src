@@ -105,7 +105,7 @@ MAN+=	irframe.4 cir.4 irframetty.4 oboe.4
 #	smccir.4
 
 # ACPI devices
-MAN+=	acpi.4 acpiacad.4 acpibat.4 acpibut.4 acpicpu.4 \
+MAN+=	acpi.4 acpiacad.4 acpibat.4 acpibut.4 acpicppc.4 acpicpu.4 \
 	acpidalb.4 acpiec.4 acpifan.4 acpihed.4 acpilid.4 \
 	acpipmtr.4 acpismbus.4 acpitz.4 acpivga.4 acpivmgenid.4 \
 	acpiwdrt.4 acpiwmi.4

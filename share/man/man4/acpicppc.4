@@ -1,0 +1,125 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 10, 2026
+.Dt ACPICPPC 4
+.Os
+.Sh NAME
+.Nm acpicppc
+.Nd ACPI Collaborative Processor Performance Control
+.Sh SYNOPSIS
+.Cd "acpicppc* at cpu?"
+.Pq x86
+.Cd "acpicppc* at acpi?"
+.Pq elsewhere
+.Sh DESCRIPTION
+The
+.Nm
+driver controls the speed of processors that the firmware describes
+with a
+.Li _CPC
+object.
+Speeds are levels on a scale of the processor's own; the firmware
+names the registers through which the levels are read and asked for.
+The driver converts levels to frequencies by the frequency of the
+nominal level, which the firmware gives or, on x86, the processor's
+base frequency.
+.Pp
+What the driver does depends on the machine.
+.Ss The processor chooses the level itself
+Where the machine offers autonomous selection, the kernel does not set
+a speed.
+It gives the processor a range to stay within and says what to favour
+between speed and saving energy, and the processor does the rest.
+CPUs with the same levels form one clock domain, named after the first
+of them.
+Each domain is printed when the driver attaches:
+.Bd -literal -offset indent
+acpicppc0: domain cpu0: 409 to 5663 MHz, nominal 4401, most efficient from 3002
+.Ed
+.Pp
+Below the rate given as most efficient, running slower no longer
+saves energy for the work done.
+Where the firmware names a level the processor can sustain, it is
+printed too.
+.Pp
+Each domain has a node under
+.Ic kern.cpufreq
+in
+.Xr sysctl 8 ,
+with the variables described in
+.Xr x86/hwp 4 :
+.Ic rate ,
+.Ic available ,
+.Ic policy ,
+.Ic min ,
+.Ic max ,
+.Ic requests ,
+.Ic firmware
+and
+.Ic preference .
+The preference has an effect where the firmware names a register for
+it.
+.Pp
+Where
+.Nm
+governs the CPUs, the other frequency drivers leave them alone.
+On x86 a driver for the processor's own interface, such as
+.Xr x86/hwp 4 ,
+comes first, and
+.Nm
+attaches where there is none.
+.Pp
+On x86 the registers are usually fields of the processor's
+model-specific registers, which the driver reads and writes on the CPU
+they belong to.
+AMD processors with preferred cores report, as the highest level, the
+order in which their cores should be chosen; the driver uses the level
+the cores reach instead and prints the reported one in a verbose boot.
+.Ss The level is set from outside
+Where the machine has no autonomous selection, the driver sets no
+level by itself.
+Each CPU has a node
+.Ic machdep.cpufreq.cpuN
+with
+.Bl -tag -width "available" -offset indent
+.It Ic target
+The level asked for, as a frequency where the firmware gives the
+frequencies of the levels.
+.It Ic current
+The same.
+.It Ic available
+The highest, nominal, lowest efficient and lowest level.
+.El
+.Pp
+This is not supported where the registers are the processor's own.
+.Sh DIAGNOSTICS
+.Bl -diag
+.It "acpicppc0: levels not usable"
+The levels read make no sense, or a register could not be reached.
+The driver leaves the CPU to the other frequency drivers.
+.It "acpicppc0: no autonomous selection: not supported"
+The level would have to be set from outside through registers of the
+processor.
+.El
+.Sh SEE ALSO
+.Xr acpi 4 ,
+.Xr acpicpu 4 ,
+.Xr x86/hwp 4 ,
+.Xr sysctl 8 ,
+.Xr cpufreq 9
+.Rs
+.%A UEFI Forum
+.%T Advanced Configuration and Power Interface (ACPI) Specification
+.%O section "Collaborative Processor Performance Control"
+.Re
+.Sh CAVEATS
+Once switched on, the mode stays on until the machine is reset.
+.Pp
+The order of preferred cores is not used for scheduling.
+.Pp
+The lowest level a processor reports can be below the speed it
+actually goes down to.
