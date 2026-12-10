@@ -72,6 +72,20 @@ linux/WorkDisableBarrier.c
 			one side sees the other given membar_sync()
 			between store and load, and not without.
 
+vfs/HoldReplay.tla	A journalled file system on a disk that resets
+			under it and comes back, losing part of its
+			write cache (wapbl_write_commit and its two
+			cache flushes; the layer that is to hold I/O
+			while a disk is away): at every moment the
+			medium holds a log that can be replayed, the
+			metadata of what the log has given up, and no
+			metadata ahead of its commit -- if the layer
+			keeps every acknowledged write until a flush
+			has covered it and writes them again first, or
+			if it fails the next flush and the journal
+			writes again from its log.  Repeating only the
+			requests in flight is not enough.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models

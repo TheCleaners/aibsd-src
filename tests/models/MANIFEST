@@ -66,3 +66,6 @@ linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		dw_callout_ini
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		dw_callout_destroy		df2d1788553d222c717e3b93ebc1c190226ea4ee5ed98d5f01145bda94ad863e
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		unclaim_work		cff96e4557f9e169b072f20e2735d7b80559fddc45a95ae8b82ac6aac17521b2
 linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		wait_for_current_work		d4c56d61b7c4fbcb42ce07f6b5b2636efb4bcc0b1bd6f2c2d9cfe33da9c3fbf4
+vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_write_commit		093c8d33e66dd38d138b790da11fd3974a260d6b488aea21dfdb119b2a42efee
+vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_cache_sync		a59e7510c7c34dffd67b74d82c979e1aaf6fa116d45b607335ab51023b712a2e
+vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_flush		2ac67b2c3d45ec0248b0b1d29ea1c9f4b75e7b75fb39b7b3b8668f7c7c5e8a25
