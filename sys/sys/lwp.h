@@ -366,6 +366,7 @@ int	lwp_suspend(lwp_t *, lwp_t *);
 int	lwp_create1(lwp_t *, const void *, size_t, u_long, lwpid_t *);
 void	lwp_start(lwp_t *, int);
 void	lwp_migrate(lwp_t *, struct cpu_info *);
+int	lwp_setaffinity(lwp_t *, const kcpuset_t *);
 lwp_t *	lwp_find2(pid_t, lwpid_t);
 lwp_t *	lwp_find(proc_t *, int);
 void	lwp_userret(lwp_t *);

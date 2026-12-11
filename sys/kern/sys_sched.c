@@ -328,6 +328,158 @@ genkcpuset(kcpuset_t **dset, const cpuset_t *sset, size_t size)
 }
 
 /*
+ * sched_affinity_target:
+ *
+ *	Look at each CPU of the set, to
+ *	 - check that it has no assigned processor set,
+ *	 - check that at least one CPU of the set is online,
+ *	 - find the first CPU to migrate to.
+ *
+ *	Returns EPERM if a CPU is in a processor set or all are
+ *	offline.  *cip is NULL if the set is empty.  Called with
+ *	cpu_lock held, which the caller keeps until the set is assigned,
+ *	against CPUs going online or offline and processor sets.
+ */
+static int
+sched_affinity_target(const kcpuset_t *kcset, struct cpu_info **cip)
+{
+	struct cpu_info *ici, *ci;
+	CPU_INFO_ITERATOR cii;
+	bool alloff;
+
+	KASSERT(mutex_owned(&cpu_lock));
+
+	ci = NULL;
+	alloff = false;
+	for (CPU_INFO_FOREACH(cii, ici)) {
+		struct schedstate_percpu *ispc;
+
+		if (!kcpuset_isset(kcset, cpu_index(ici))) {
+			continue;
+		}
+
+		ispc = &ici->ci_schedstate;
+		/* Check that CPU is not in the processor-set */
+		if (ispc->spc_psid != PS_NONE) {
+			return EPERM;
+		}
+		/* Skip offline CPUs */
+		if (ispc->spc_flags & SPCF_OFFLINE) {
+			alloff = true;
+			continue;
+		}
+		/* Target CPU to migrate */
+		if (ci == NULL) {
+			ci = ici;
+		}
+	}
+	if (ci == NULL && alloff) {
+		/* All CPUs in the set are offline */
+		return EPERM;
+	}
+	*cip = ci;
+	return 0;
+}
+
+/*
+ * sched_affinity_assign:
+ *
+ *	Give the LWP the affinity set kcset and migrate it to ci, a CPU
+ *	of the set; or take its affinity away if kcset is NULL.  The
+ *	LWP holds a reference to the set from then on.  A set the LWP
+ *	had is put on the list *kcpulst if this was its last reference,
+ *	for the caller to destroy.  Returns false for a zombie.
+ */
+static bool
+sched_affinity_assign(struct lwp *t, kcpuset_t *kcset, struct cpu_info *ci,
+    kcpuset_t **kcpulst)
+{
+
+	lwp_lock(t);
+	/* No affinity for zombie LWPs. */
+	if (t->l_stat == LSZOMB) {
+		lwp_unlock(t);
+		return false;
+	}
+	/* First, release existing affinity, if any. */
+	if (t->l_affinity) {
+		kcpuset_unuse(t->l_affinity, kcpulst);
+	}
+	if (kcset) {
+		/*
+		 * Hold a reference on affinity mask, assign mask to
+		 * LWP and migrate it to another CPU (unlocks LWP).
+		 */
+		kcpuset_use(kcset);
+		t->l_affinity = kcset;
+		lwp_migrate(t, ci);
+	} else {
+		/* Old affinity mask is released, just clear. */
+		t->l_affinity = NULL;
+		lwp_unlock(t);
+	}
+	return true;
+}
+
+/*
+ * lwp_setaffinity:
+ *
+ *	Restrict an LWP to the CPUs of a set, for the kernel's own
+ *	threads; NULL or an empty set lifts the restriction.  The set
+ *	is copied.  The rules are those of _sched_setaffinity(2): EPERM
+ *	if a CPU of the set is in a processor set or none is online.
+ *	An LWP bound to one CPU, as kthread_create(9) makes it when
+ *	given a CPU, is refused with EINVAL.
+ *
+ *	The caller sees to it that the LWP does not go away: it is
+ *	curlwp, or a kernel thread that the caller will join.  May
+ *	sleep.
+ */
+int
+lwp_setaffinity(struct lwp *l, const kcpuset_t *set)
+{
+	kcpuset_t *kcset = NULL, *kcpulst = NULL;
+	struct cpu_info *ci = NULL;
+	int error = 0;
+
+	ASSERT_SLEEPABLE();
+
+	if ((l->l_pflag & LP_BOUND) != 0)
+		return EINVAL;
+
+	if (set != NULL)
+		kcpuset_clone(&kcset, set);
+
+	mutex_enter(&cpu_lock);
+	if (kcset != NULL) {
+		error = sched_affinity_target(kcset, &ci);
+		if (error)
+			goto out;
+		if (ci == NULL) {
+			/* Empty set */
+			kcpuset_unuse(kcset, &kcpulst);
+			kcset = NULL;
+		}
+	}
+	if (!sched_affinity_assign(l, kcset, ci, &kcpulst))
+		error = ESRCH;
+out:
+	mutex_exit(&cpu_lock);
+
+	/*
+	 * Drop the initial reference (the LWP has the ownership now),
+	 * and destroy whatever is in the G/C list, if filled.
+	 */
+	if (kcset) {
+		kcpuset_unuse(kcset, &kcpulst);
+	}
+	if (kcpulst) {
+		kcpuset_destroy(kcpulst);
+	}
+	return error;
+}
+
+/*
  * Set affinity.
  */
 int
@@ -341,11 +493,9 @@ sys__sched_setaffinity(struct lwp *l,
 		syscallarg(const cpuset_t *) cpuset;
 	} */
 	kcpuset_t *kcset, *kcpulst = NULL;
-	struct cpu_info *ici, *ci;
+	struct cpu_info *ci;
 	struct proc *p;
 	struct lwp *t;
-	CPU_INFO_ITERATOR cii;
-	bool alloff;
 	lwpid_t lid;
 	u_int lcnt;
 	int error;
@@ -355,46 +505,14 @@ sys__sched_setaffinity(struct lwp *l,
 		return error;
 
 	/*
-	 * Traverse _each_ CPU to:
-	 *  - Check that CPUs in the mask have no assigned processor set.
-	 *  - Check that at least one CPU from the mask is online.
-	 *  - Find the first target CPU to migrate.
-	 *
 	 * To avoid the race with CPU online/offline calls and processor sets,
 	 * cpu_lock will be locked for the entire operation.
 	 */
-	ci = NULL;
-	alloff = false;
 	mutex_enter(&cpu_lock);
-	for (CPU_INFO_FOREACH(cii, ici)) {
-		struct schedstate_percpu *ispc;
-
-		if (!kcpuset_isset(kcset, cpu_index(ici))) {
-			continue;
-		}
-
-		ispc = &ici->ci_schedstate;
-		/* Check that CPU is not in the processor-set */
-		if (ispc->spc_psid != PS_NONE) {
-			error = EPERM;
-			goto out;
-		}
-		/* Skip offline CPUs */
-		if (ispc->spc_flags & SPCF_OFFLINE) {
-			alloff = true;
-			continue;
-		}
-		/* Target CPU to migrate */
-		if (ci == NULL) {
-			ci = ici;
-		}
-	}
+	error = sched_affinity_target(kcset, &ci);
+	if (error)
+		goto out;
 	if (ci == NULL) {
-		if (alloff) {
-			/* All CPUs in the set are offline */
-			error = EPERM;
-			goto out;
-		}
 		/* Empty set */
 		kcpuset_unuse(kcset, &kcpulst);
 		kcset = NULL;
@@ -440,30 +558,8 @@ sys__sched_setaffinity(struct lwp *l,
 		if (lid && lid != t->l_lid) {
 			continue;
 		}
-		lwp_lock(t);
-		/* No affinity for zombie LWPs. */
-		if (t->l_stat == LSZOMB) {
-			lwp_unlock(t);
-			continue;
-		}
-		/* First, release existing affinity, if any. */
-		if (t->l_affinity) {
-			kcpuset_unuse(t->l_affinity, &kcpulst);
-		}
-		if (kcset) {
-			/*
-			 * Hold a reference on affinity mask, assign mask to
-			 * LWP and migrate it to another CPU (unlocks LWP).
-			 */
-			kcpuset_use(kcset);
-			t->l_affinity = kcset;
-			lwp_migrate(t, ci);
-		} else {
-			/* Old affinity mask is released, just clear. */
-			t->l_affinity = NULL;
-			lwp_unlock(t);
-		}
-		lcnt++;
+		if (sched_affinity_assign(t, kcset, ci, &kcpulst))
+			lcnt++;
 	}
 	mutex_exit(p->p_lock);
 	if (lcnt == 0) {

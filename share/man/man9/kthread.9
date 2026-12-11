@@ -27,13 +27,14 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd April 21, 2015
+.Dd December 11, 2026
 .Dt KTHREAD 9
 .Os
 .Sh NAME
 .Nm kthread_create ,
 .Nm kthread_exit ,
 .Nm kthread_join ,
+.Nm lwp_setaffinity ,
 .Nm kthread_fpu_enter ,
 .Nm kthread_fpu_exit
 .Nd kernel threads
@@ -46,6 +47,10 @@
 .Fn kthread_exit "int ecode"
 .Ft int
 .Fn kthread_join "lwp_t *l"
+.In sys/lwp.h
+.Ft int
+.Fn lwp_setaffinity "lwp_t *l" "const kcpuset_t *set"
+.In sys/kthread.h
 .Ft int
 .Fn kthread_fpu_enter
 .Ft void
@@ -168,6 +173,67 @@ created using the
 .Dv KTHREAD_MUSTJOIN
 flag and would wait on
 .Fa kthread_exit .
+.It Fn lwp_setaffinity "l" "set"
+Restrict the thread
+.Fa l
+to the CPUs of
+.Fa set ,
+as
+.Xr _sched_setaffinity 2
+does for the threads of a user process.
+The set is copied.
+An empty set, or
+.Dv NULL ,
+lifts the restriction.
+.Pp
+A thread to be kept on one CPU is better given that CPU in
+.Fn kthread_create ;
+.Fn lwp_setaffinity
+is for a set of several, such as the CPUs of one package or the CPUs
+near a device.
+To have the thread never run outside the set, create it with
+.Dv KTHREAD_IDLE ,
+call
+.Fn lwp_setaffinity ,
+and only then make it runnable:
+.Bd -literal -offset indent
+error = kthread_create(pri, KTHREAD_MPSAFE | KTHREAD_IDLE, NULL,
+    func, arg, &l, "name");
+if (error == 0) {
+	error = lwp_setaffinity(l, set);
+	mutex_enter(proc0.p_lock);
+	lwp_lock(l);
+	setrunnable(l);
+	/* l is now unlocked */
+	mutex_exit(proc0.p_lock);
+}
+.Ed
+.Pp
+A thread that is running when its set changes moves to a CPU of the
+set at its next switch.
+A thread may call
+.Fn lwp_setaffinity
+on itself.
+For another thread the caller must ensure that it does not go away
+during the call: a kthread created with
+.Dv KTHREAD_MUSTJOIN
+and not yet joined qualifies.
+.Pp
+.Fn lwp_setaffinity
+may sleep.
+It fails with:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+The thread was bound to one CPU by
+.Fn kthread_create .
+.It Bq Er EPERM
+A CPU of the set belongs to a processor set, or none of them is online.
+.It Bq Er ESRCH
+The thread has exited.
+.It Bq Er EOPNOTSUPP
+The kernel cannot place threads on chosen CPUs, as is the case in a
+rump kernel.
+.El
 .It Fn kthread_fpu_enter
 Allow the current kthread to use any machine-dependent per-CPU
 floating-point units or SIMD vector units normally available to user
@@ -213,8 +279,10 @@ The kthread framework itself is implemented within the file
 Data structures and function prototypes for the framework are located in
 .Pa sys/sys/kthread.h .
 .Sh SEE ALSO
+.Xr _sched_setaffinity 2 ,
 .Xr condvar 9 ,
 .Xr driver 9 ,
+.Xr kcpuset 9 ,
 .Xr softint 9 ,
 .Xr workqueue 9
 .Sh HISTORY

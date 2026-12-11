@@ -582,6 +582,18 @@ sched_nice(struct proc *p, int level)
 	/* nothing to do for now */
 }
 
+/*
+ * An LWP runs on whichever virtual CPU is free when it is scheduled,
+ * so a CPU set cannot be honoured, and saying that it was would
+ * mislead a caller that relies on it.
+ */
+int
+lwp_setaffinity(struct lwp *l, const kcpuset_t *set)
+{
+
+	return EOPNOTSUPP;
+}
+
 void
 setrunnable(struct lwp *l)
 {

@@ -31,6 +31,7 @@ TESTS_C+=	t_linux_mm
 .endif
 
 TESTS_SH=	t_abi_uvm
+TESTS_SH+=	t_affinity
 TESTS_SH+=	t_modload
 TESTS_SH+= 	t_klua_pr_52864
 TESTS_SH+=	t_threadpool
@@ -39,6 +40,7 @@ SUBDIR=		k_helper
 SUBDIR+=	k_helper2
 SUBDIR+=	k_helper3
 SUBDIR+=	k_uvm
+SUBDIR+=	affinity_tester
 SUBDIR+=	reclaim_tester
 SUBDIR+=	contig_tester
 SUBDIR+=	callout_tester

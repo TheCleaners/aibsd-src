@@ -457,6 +457,8 @@
 ./usr/libdata/debug/usr/tests/kernel/setjmp_tester/setjmp_tester.kmod.debug		tests-sys-debug	atf,debug
 ./usr/libdata/debug/usr/tests/modules/contig_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/contig_tester/contig_tester.kmod.debug	tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/affinity_tester			tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/affinity_tester/affinity_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/callout_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/callout_tester/callout_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/k_helper				tests-sys-debug	atf,debug,rump

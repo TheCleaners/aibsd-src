@@ -10,6 +10,8 @@
 ./usr/tests/kernel/threadpool_tester/threadpool_tester.kmod tests-obsolete	obsolete
 ./usr/tests/modules/Atffile			tests-sys-tests		atf,rump
 ./usr/tests/modules/Kyuafile			tests-sys-tests		atf,rump,kyua
+./usr/tests/modules/affinity_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/affinity_tester/affinity_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/contig_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/contig_tester/contig_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/callout_tester			tests-sys-tests		atf,rump
@@ -27,6 +29,7 @@
 ./usr/tests/modules/reclaim_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/reclaim_tester/reclaim_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/t_abi_uvm			tests-sys-tests		atf,rump
+./usr/tests/modules/t_affinity			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_builtin			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_contig			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_callout			tests-sys-tests		atf,rump
