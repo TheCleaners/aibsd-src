@@ -293,8 +293,10 @@ ATF_TC(mmap_split_fork);
 ATF_TC_HEAD(mmap_split_fork, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "a mapping split by munmap and "
-	    "mprotect and copied by fork keeps working; a prefault into the "
-	    "unmapped hole is skipped; every ->open has its ->close");
+	    "mprotect and copied by fork keeps working after the children "
+	    "are gone, even where ->close clears the VMA's private data as "
+	    "TTM's does; a prefault into the unmapped hole is skipped; the "
+	    "driver sees one VMA: no ->open, one ->close");
 	atf_tc_set_md_var(tc, "require.user", "root");
 }
 ATF_TC_BODY(mmap_split_fork, tc)
@@ -311,13 +313,16 @@ ATF_TC_BODY(mmap_split_fork, tc)
 	check_page(p, 2);		/* prefaults page 3: not mapped */
 	ATF_CHECK_EQ(in_child(touch_page3, p), SIGSEGV);
 	ATF_CHECK_EQ(in_child(read_all_but_3, p), 0);
+	/* The children's copies are gone: the parent's must still fault.  */
 	for (i = 0; i < NPAGES; i++)
 		if (i != 3)
 			check_page(p, i);
-	ATF_CHECK(stat("opens") >= 2);
+	ATF_CHECK_EQ(stat("orphans"), 0);
+	ATF_CHECK_EQ(stat("opens"), 0);
+	ATF_CHECK_EQ(stat("closes"), 0);
 	ATF_REQUIRE_EQ(munmap(p, NPAGES * pgsz), 0);
 	ATF_REQUIRE_EQ(close(fd), 0);
-	ATF_CHECK_EQ(stat("closes"), stat("opens") + 1);
+	ATF_CHECK_EQ(stat("closes"), 1);
 	ATF_CHECK_EQ(stat("releases"), 1);
 }
 

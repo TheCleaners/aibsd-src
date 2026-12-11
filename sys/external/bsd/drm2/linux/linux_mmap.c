@@ -48,8 +48,12 @@
  *
  * One VMA per mmap, shared by all its map entries: UVM takes a reference
  * on the object for each new entry (split, fork, mremap) and drops one
- * for each removed, which are Linux's vm_ops->open and ->close.  The
- * first reference is the mmap itself, as Linux opens no new VMA for it.
+ * for each removed.  To the driver that is one VMA's life: its ->mmap
+ * handler, then ->close once the last entry is gone, and no ->open.
+ * Linux would open a VMA of its own for each copy and close each, but
+ * here the copies share the one: a handler that clears what ->close
+ * leaves behind (TTM sets vm_private_data to NULL) would take it from
+ * every copy still mapped, and a fault there would find nothing.
  *
  * Locks.  UVM calls pgo_fault with the maps read-locked (Linux's
  * mmap_lock) and the object locked; we drop the object lock at once.  A
@@ -250,11 +254,9 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 static void
 linux_vma_reference(struct uvm_object *uobj)
 {
-	struct linux_vma *lv = uobj_to_lv(uobj);
 
+	/* Another map entry of the same VMA: nothing for the driver.  */
 	atomic_inc_uint(&uobj->uo_refs);
-	if (lv->lv_vma.vm_ops != NULL && lv->lv_vma.vm_ops->open != NULL)
-		(*lv->lv_vma.vm_ops->open)(&lv->lv_vma);
 }
 
 static void
@@ -264,14 +266,14 @@ linux_vma_detach(struct uvm_object *uobj)
 	struct linux_vma_remap *lr;
 	struct linux_vma_span *ls;
 
+	if (atomic_dec_uint_nv(&uobj->uo_refs) > 0)
+		return;
 	/*
-	 * Every reference is a VMA: close it.  (linux_file_mmap's failure
-	 * path comes here before vm_ops is set: nothing to close.)
+	 * The last entry is gone: the VMA closes.  (linux_file_mmap's
+	 * failure path comes here before vm_ops is set: nothing to close.)
 	 */
 	if (lv->lv_vma.vm_ops != NULL && lv->lv_vma.vm_ops->close != NULL)
 		(*lv->lv_vma.vm_ops->close)(&lv->lv_vma);
-	if (atomic_dec_uint_nv(&uobj->uo_refs) > 0)
-		return;
 	if (lv->lv_mapping != NULL) {
 		mutex_enter(&linux_vma_lock);
 		LIST_REMOVE(lv, lv_list);

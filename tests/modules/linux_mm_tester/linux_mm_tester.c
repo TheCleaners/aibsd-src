@@ -970,9 +970,10 @@ struct mt_file {
 
 static volatile unsigned mt_live;
 static struct mt_file *mt_cur;		/* the latest test file */
+static volatile unsigned mt_orphans;
 static volatile unsigned mt_mmaps, mt_opens, mt_closes, mt_faults,
     mt_retries, mt_nopages, mt_prefaults, mt_releases;
-static char mt_stats[128];
+static char mt_stats[160];
 
 static void
 mt_vm_open(struct vm_area_struct *vma)
@@ -980,10 +981,12 @@ mt_vm_open(struct vm_area_struct *vma)
 	atomic_inc_uint(&mt_opens);
 }
 
+/* As TTM's ttm_bo_vm_close: the VMA's private data is gone after it.  */
 static void
 mt_vm_close(struct vm_area_struct *vma)
 {
 	atomic_inc_uint(&mt_closes);
+	vma->vm_private_data = NULL;
 }
 
 static vm_fault_t
@@ -994,6 +997,10 @@ mt_vm_fault(struct vm_fault *vmf)
 	vm_fault_t ret;
 
 	atomic_inc_uint(&mt_faults);
+	if (mf == NULL) {		/* faulted after its ->close */
+		atomic_inc_uint(&mt_orphans);
+		return VM_FAULT_SIGBUS;
+	}
 	if (i >= MT_NPAGES)
 		return VM_FAULT_SIGBUS;
 	if (i == 5 && !mf->mf_retried) {
@@ -1091,6 +1098,7 @@ mt_newfd(bool remap)
 	}
 	if (set_pages_array_wc(&mf->mf_pages[MT_NPAGES - 1], 1) != 0)
 		printf("mt_newfd: set_pages_array_wc failed\n");
+	mt_orphans = 0;
 	mt_mmaps = mt_opens = mt_closes = mt_faults = mt_retries =
 	    mt_nopages = mt_prefaults = mt_releases = 0;
 	atomic_inc_uint(&mt_live);
@@ -1125,8 +1133,9 @@ sysctl_mmap_stats(SYSCTLFN_ARGS)
 
 	snprintf(mt_stats, sizeof(mt_stats),
 	    "mmaps %u opens %u closes %u faults %u retries %u nopages %u "
-	    "prefaults %u releases %u", mt_mmaps, mt_opens, mt_closes,
-	    mt_faults, mt_retries, mt_nopages, mt_prefaults, mt_releases);
+	    "prefaults %u releases %u orphans %u", mt_mmaps, mt_opens,
+	    mt_closes, mt_faults, mt_retries, mt_nopages, mt_prefaults,
+	    mt_releases, mt_orphans);
 	node.sysctl_data = mt_stats;
 	return sysctl_lookup(SYSCTLFN_CALL(&node));
 }
