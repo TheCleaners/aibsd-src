@@ -59,7 +59,9 @@
  * the largest of what they want); the hold before slowing down, for
  * which a tick in the code kicks only to raise the rate and the
  * thread, while above the lowest rate allowed, looks again by itself
- * after a time; a rate set that fails.
+ * after a time; a rate set that fails; the wait while the driver's
+ * devices are suspended and the rate set again afterwards
+ * (CpuFreqSleep.tla).
  *)
 EXTENDS Naturals, TLC
 

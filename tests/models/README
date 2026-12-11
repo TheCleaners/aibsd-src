@@ -88,6 +88,13 @@ kern/CpuFreqGone.tla	A clock domain that goes away while a tick, the
 			made for a CPU may still be using it: nothing
 			touches it once freed, requests are on the
 			right list, and unregistering ends.
+kern/CpuFreqSleep.tla	A clock domain across a suspend, where the
+			hardware forgets and each CPU's device comes
+			back by itself (cpufreq_domain_suspend,
+			cpufreq_domain_resume): nothing is written to
+			or read from a CPU that is not on again, and
+			once all are back every CPU is given the rate
+			again.
 
 x86/TlbShoot.tla	How one CPU gets the others to drop TLB entries
 			and knows when they have (pmap_tlb_shootnow,

@@ -109,6 +109,7 @@ static const ACPI_GENERIC_ADDRESS *
 				 ACPI_GENERIC_ADDRESS *);
 static bool		cppc_start(struct cppc_softc *);
 static int		cppc_finalize(device_t);
+static bool		cppc_suspend(device_t, const pmf_qual_t *);
 static bool		cppc_resume(device_t, const pmf_qual_t *);
 
 static struct cppc_softc **cppc_scs;		/* by cpu_index() */
@@ -246,7 +247,7 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 		(*md->cm_taken)();
 
 	config_finalize_register(self, cppc_finalize);
-	(void)pmf_device_register(self, NULL, cppc_resume);
+	(void)pmf_device_register(self, cppc_suspend, cppc_resume);
 }
 
 /*
@@ -1036,16 +1037,46 @@ cppc_finalize(device_t self)
 	return 0;
 }
 
-/* CPPC is off again after a suspend, and the range gone.  */
+/*
+ * Across a suspend.  The platform forgets that CPPC was on, the range
+ * and the counters, and until this CPU's CPPC is on again what is
+ * written to its registers is lost and what is read means nothing.
+ * So the domain's thread and the readers of the rate stay out, from
+ * the first of the domain's devices to suspend until the last is
+ * back (cpufreq_domain_suspend, cpufreq_domain_resume): cppc_start
+ * below then has the softc to itself, and the range is handed down
+ * anew by the thread, to every CPU of the domain, when all of them
+ * are on.
+ *
+ * What the registers are reached through needs no waiting for.  The
+ * CPU's own registers are there as soon as the CPU runs.  System
+ * memory and I/O go through ACPICA, which is back before any device
+ * resumes (AcpiLeaveSleepState comes before pmf_system_resume).  A
+ * PCC subspace is shared memory and a doorbell with no state here to
+ * bring back.
+ */
+static bool
+cppc_suspend(device_t self, const pmf_qual_t *qual)
+{
+	struct cppc_softc * const sc = device_private(self);
+
+	if (sc->sc_auto && sc->sc_ok && cppc_domains != NULL &&
+	    cppc_domains[sc->sc_domain].cd_domain != NULL) {
+		sc->sc_suspended = cppc_domains[sc->sc_domain].cd_domain;
+		cpufreq_domain_suspend(sc->sc_suspended);
+	}
+	return true;
+}
+
 static void
 cppc_resume_cpu(struct cppc_softc *sc)
 {
 
 	if (!sc->sc_ok)
 		return;
-	(void)cppc_start(sc);
-	if (sc->sc_written)
-		cppc_range_write(sc, true);
+	/* The registers hold nothing of ours: the highest level first.  */
+	sc->sc_written = false;
+	sc->sc_ok = cppc_start(sc);
 }
 
 static void
@@ -1059,11 +1090,19 @@ static bool
 cppc_resume(device_t self, const pmf_qual_t *qual)
 {
 	struct cppc_softc * const sc = device_private(self);
+	const bool was = sc->sc_ok;
 
 	if (sc->sc_oncpu)
 		xc_wait(xc_unicast(0, cppc_resume_xc, sc, NULL,
 		    sc->sc_cpuinfo));
 	else
 		cppc_resume_cpu(sc);
+	if (was && !sc->sc_ok)
+		aprint_error_dev(self, "after the resume: %s: the CPU's "
+		    "rate is no longer governed from here\n", sc->sc_why);
+	if (sc->sc_suspended != NULL) {
+		cpufreq_domain_resume(sc->sc_suspended);
+		sc->sc_suspended = NULL;
+	}
 	return true;
 }

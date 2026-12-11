@@ -1,0 +1,411 @@
+---------------------------- MODULE CpuFreqSleep ----------------------------
+(*	$NetBSD$	*)
+
+(*
+ * Copyright (c) 2026 The aiBSD contributors.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ *)
+
+(*
+ * A CPU clock domain across a suspend (cpufreq_domain_suspend,
+ * cpufreq_domain_resume, cpufreq_thread, cpufreq_range_thread and
+ * cpufreq_domain_rate in sys/kern/kern_cpufreq.c, and the drivers
+ * that call the first two from their power handlers).
+ *
+ * While the machine sleeps the hardware forgets: the rate or the range
+ * it was given, and with some hardware that it was switched on at all.
+ * Until a CPU's driver has switched it on again, a write to it is lost
+ * or is a fault, and what is read from it means nothing.  Each CPU has
+ * a device of its own, and the power handlers are called for one
+ * device after another, so the CPUs of a domain come back one by one.
+ * Meanwhile the domain's thread is kicked as ever (a limit the
+ * firmware changed over the sleep, the administrator), and the rate is
+ * read (sysctl).
+ *
+ * The rules:
+ * - a driver's suspend handler calls cpufreq_domain_suspend: with the
+ *   domain's lock it counts the device in (cd_suspended) and waits
+ *   until nobody is in the driver (cd_busy == 0);
+ * - the thread does not go into the driver while cd_suspended != 0,
+ *   and neither does a reader of the rate; whoever goes in counts
+ *   itself in cd_busy with the lock held;
+ * - a driver's resume handler switches its CPU on again and then calls
+ *   cpufreq_domain_resume: with the lock it marks what the hardware
+ *   was given as gone (cd_stale; for a range, cd_range_set = false),
+ *   counts the device out, and kicks the thread once none is left;
+ * - the thread hands the rate or range down again when it is marked
+ *   gone, even where it is the one last set.
+ *
+ * Checked, for two CPUs, two suspends (each of which may stop early:
+ * a device refused), changes of what is wanted and readers of the
+ * rate, in any order:
+ * - nothing is written to or read from a CPU that is not on (Safe);
+ * - whenever the thread sleeps with nothing on its way, every CPU
+ *   holds what is wanted (Settled);
+ * - that state is reached and stays (Ends).
+ *
+ * The labels follow the code.  The thread: G1 the flag taken down and
+ * the look, one hold of the lock; Gs the wait while suspended; Gw the
+ * wait for a kick; G2 the driver; G3 the result recorded.  The power
+ * handlers: M1 cpufreq_domain_suspend, M1w its wait; M2 the machine
+ * sleeps and wakes; M3a the driver switches its CPU on, M3b
+ * cpufreq_domain_resume.  A1 a change of what is wanted.  E1 to E3 a
+ * reader (cpufreq_domain_rate).
+ *
+ * CpuFreqSleep.cfg is the code (all four TRUE).  Kept outside the
+ * tree, to fail: a thread that does not look at cd_suspended (Gate =
+ * FALSE): it writes to a CPU that is not on yet; a suspend that does
+ * not wait (Wait = FALSE): a write under way lands after the sleep;
+ * a resume that marks nothing (Stale = FALSE): the hardware is never
+ * given the rate again; a flag where the count is (Count = FALSE):
+ * the first device back lets the thread at the others.
+ *
+ * Not modelled: a set or range the driver refuses (the mark stays and
+ * the thread offers it again after a wait); the domain going away
+ * (CpuFreqGone.tla); the load (CpuFreq.tla).
+ *)
+EXTENDS Naturals, FiniteSets, TLC
+
+CONSTANTS Gate,     \* the threads and cpufreq_domain_rate test cd_suspended
+          Wait,     \* cpufreq_domain_suspend: while (cd_busy != 0) cv_wait
+          Stale,    \* cpufreq_domain_resume: cd_stale = true
+          Count     \* cd_suspended++ and --, not a flag
+
+CPUs == {1, 2}
+Vals == {1, 2}
+
+(* --fair algorithm CpuFreqSleep
+variables
+    on = [c \in CPUs |-> TRUE],     \* the CPU's hardware is switched on
+    hw = [c \in CPUs |-> 0],        \* what it was given; 0: nothing
+    cur = 0,            \* cd_cur, cd_lo/cd_hi: what was last handed down
+    want = 1,           \* what the policy and the requests resolve to
+    kick = TRUE,        \* cd_kick
+    suspended = 0,      \* cd_suspended
+    busy = 0,           \* cd_busy
+    stale = FALSE,      \* cd_stale, !cd_range_set
+    bad = FALSE;
+
+define
+    Safe == ~bad
+    AllOn == \A c \in CPUs : on[c]
+    Settled == (pc["thread"] = "Gw" /\ ~kick /\ suspended = 0) =>
+                   \A c \in CPUs : hw[c] = want
+    Ends == <>[](\A c \in CPUs : on[c] /\ hw[c] = want)
+end define;
+
+process thread = "thread"
+variables t = 0;
+begin
+G1: while TRUE do
+        kick := FALSE;
+        if Gate /\ suspended # 0 then
+Gs:         await kick;                 \* cv_wait: the resume kicks
+        elsif want = cur /\ ~stale then
+Gw:         await kick;                 \* cv_wait
+        else
+            t := want;
+            stale := FALSE;
+            busy := busy + 1;
+G2:         \* ca_set or ca_range: every CPU of the domain, asleep
+            if ~AllOn then
+                bad := TRUE;
+            end if;
+            hw := [c \in CPUs |-> IF on[c] THEN t ELSE hw[c]];
+G3:         busy := busy - 1;
+            cur := t;
+        end if;
+    end while;
+end process;
+
+process pmf = "pmf"
+variables n = 0, done = {}, slept = FALSE;
+begin
+M0: while n < 2 do
+        n := n + 1;
+        slept := FALSE;
+M1:     while done # CPUs /\ ~slept do
+            either
+                with c \in CPUs \ done do
+                    suspended := IF Count THEN suspended + 1 ELSE 1;
+                    done := done \cup {c};
+                end with;
+M1w:            await ~Wait \/ busy = 0;
+            or
+                slept := TRUE;          \* a device refused: back up
+            end either;
+        end while;
+M2:     if done = CPUs /\ ~slept then
+            \* The machine sleeps and wakes.
+            on := [c \in CPUs |-> FALSE];
+            hw := [c \in CPUs |-> 0];
+        end if;
+M3:     while done # {} do
+            with c \in done do
+                on[c] := TRUE;          \* the driver: the CPU on again
+                done := done \ {c};
+            end with;
+M3b:        \* cpufreq_domain_resume
+            if Stale then
+                stale := TRUE;
+            end if;
+            if Count then
+                if suspended = 1 then
+                    kick := TRUE;
+                end if;
+                suspended := suspended - 1;
+            else
+                suspended := 0;
+                kick := TRUE;
+            end if;
+        end while;
+    end while;
+end process;
+
+process admin = "admin"
+variables k = 0;
+begin
+A0: while k < 2 do
+        k := k + 1;
+A1:     with v \in Vals do              \* with the lock, and the kick
+            want := v;
+        end with;
+        kick := TRUE;
+    end while;
+end process;
+
+process reader = "reader"
+variables r = 0;
+begin
+E0: while r < 2 do
+        r := r + 1;
+E1:     if ~Gate \/ suspended = 0 then
+            busy := busy + 1;
+E2:         if ~AllOn then              \* ca_get, asleep
+                bad := TRUE;
+            end if;
+E3:         busy := busy - 1;
+        end if;
+    end while;
+end process;
+
+end algorithm; *)
+\* BEGIN TRANSLATION (chksum(pcal) = "ab7010a1" /\ chksum(tla) = "63f34e96")
+VARIABLES on, hw, cur, want, kick, suspended, busy, stale, bad, pc
+
+(* define statement *)
+Safe == ~bad
+AllOn == \A c \in CPUs : on[c]
+Settled == (pc["thread"] = "Gw" /\ ~kick /\ suspended = 0) =>
+               \A c \in CPUs : hw[c] = want
+Ends == <>[](\A c \in CPUs : on[c] /\ hw[c] = want)
+
+VARIABLES t, n, done, slept, k, r
+
+vars == << on, hw, cur, want, kick, suspended, busy, stale, bad, pc, t, n,
+           done, slept, k, r >>
+
+ProcSet == {"thread"} \cup {"pmf"} \cup {"admin"} \cup {"reader"}
+
+Init == (* Global variables *)
+        /\ on = [c \in CPUs |-> TRUE]
+        /\ hw = [c \in CPUs |-> 0]
+        /\ cur = 0
+        /\ want = 1
+        /\ kick = TRUE
+        /\ suspended = 0
+        /\ busy = 0
+        /\ stale = FALSE
+        /\ bad = FALSE
+        (* Process thread *)
+        /\ t = 0
+        (* Process pmf *)
+        /\ n = 0
+        /\ done = {}
+        /\ slept = FALSE
+        (* Process admin *)
+        /\ k = 0
+        (* Process reader *)
+        /\ r = 0
+        /\ pc = [self \in ProcSet |-> CASE self = "thread" -> "G1"
+                                        [] self = "pmf" -> "M0"
+                                        [] self = "admin" -> "A0"
+                                        [] self = "reader" -> "E0"]
+
+G1 == /\ pc["thread"] = "G1"
+      /\ kick' = FALSE
+      /\ IF Gate /\ suspended # 0
+            THEN /\ pc' = [pc EXCEPT !["thread"] = "Gs"]
+                 /\ UNCHANGED << busy, stale, t >>
+            ELSE /\ IF want = cur /\ ~stale
+                       THEN /\ pc' = [pc EXCEPT !["thread"] = "Gw"]
+                            /\ UNCHANGED << busy, stale, t >>
+                       ELSE /\ t' = want
+                            /\ stale' = FALSE
+                            /\ busy' = busy + 1
+                            /\ pc' = [pc EXCEPT !["thread"] = "G2"]
+      /\ UNCHANGED << on, hw, cur, want, suspended, bad, n, done, slept, k, r >>
+
+Gs == /\ pc["thread"] = "Gs"
+      /\ kick
+      /\ pc' = [pc EXCEPT !["thread"] = "G1"]
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, bad, t,
+                      n, done, slept, k, r >>
+
+Gw == /\ pc["thread"] = "Gw"
+      /\ kick
+      /\ pc' = [pc EXCEPT !["thread"] = "G1"]
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, bad, t,
+                      n, done, slept, k, r >>
+
+G2 == /\ pc["thread"] = "G2"
+      /\ IF ~AllOn
+            THEN /\ bad' = TRUE
+            ELSE /\ TRUE
+                 /\ bad' = bad
+      /\ hw' = [c \in CPUs |-> IF on[c] THEN t ELSE hw[c]]
+      /\ pc' = [pc EXCEPT !["thread"] = "G3"]
+      /\ UNCHANGED << on, cur, want, kick, suspended, busy, stale, t, n, done,
+                      slept, k, r >>
+
+G3 == /\ pc["thread"] = "G3"
+      /\ busy' = busy - 1
+      /\ cur' = t
+      /\ pc' = [pc EXCEPT !["thread"] = "G1"]
+      /\ UNCHANGED << on, hw, want, kick, suspended, stale, bad, t, n, done,
+                      slept, k, r >>
+
+thread == G1 \/ Gs \/ Gw \/ G2 \/ G3
+
+M0 == /\ pc["pmf"] = "M0"
+      /\ IF n < 2
+            THEN /\ n' = n + 1
+                 /\ slept' = FALSE
+                 /\ pc' = [pc EXCEPT !["pmf"] = "M1"]
+            ELSE /\ pc' = [pc EXCEPT !["pmf"] = "Done"]
+                 /\ UNCHANGED << n, slept >>
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, bad, t,
+                      done, k, r >>
+
+M1 == /\ pc["pmf"] = "M1"
+      /\ IF done # CPUs /\ ~slept
+            THEN /\ \/ /\ \E c \in CPUs \ done:
+                            /\ suspended' = IF Count THEN suspended + 1 ELSE 1
+                            /\ done' = (done \cup {c})
+                       /\ pc' = [pc EXCEPT !["pmf"] = "M1w"]
+                       /\ slept' = slept
+                    \/ /\ slept' = TRUE
+                       /\ pc' = [pc EXCEPT !["pmf"] = "M1"]
+                       /\ UNCHANGED <<suspended, done>>
+            ELSE /\ pc' = [pc EXCEPT !["pmf"] = "M2"]
+                 /\ UNCHANGED << suspended, done, slept >>
+      /\ UNCHANGED << on, hw, cur, want, kick, busy, stale, bad, t, n, k, r >>
+
+M1w == /\ pc["pmf"] = "M1w"
+       /\ ~Wait \/ busy = 0
+       /\ pc' = [pc EXCEPT !["pmf"] = "M1"]
+       /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, bad, t,
+                       n, done, slept, k, r >>
+
+M2 == /\ pc["pmf"] = "M2"
+      /\ IF done = CPUs /\ ~slept
+            THEN /\ on' = [c \in CPUs |-> FALSE]
+                 /\ hw' = [c \in CPUs |-> 0]
+            ELSE /\ TRUE
+                 /\ UNCHANGED << on, hw >>
+      /\ pc' = [pc EXCEPT !["pmf"] = "M3"]
+      /\ UNCHANGED << cur, want, kick, suspended, busy, stale, bad, t, n, done,
+                      slept, k, r >>
+
+M3 == /\ pc["pmf"] = "M3"
+      /\ IF done # {}
+            THEN /\ \E c \in done:
+                      /\ on' = [on EXCEPT ![c] = TRUE]
+                      /\ done' = done \ {c}
+                 /\ pc' = [pc EXCEPT !["pmf"] = "M3b"]
+            ELSE /\ pc' = [pc EXCEPT !["pmf"] = "M0"]
+                 /\ UNCHANGED << on, done >>
+      /\ UNCHANGED << hw, cur, want, kick, suspended, busy, stale, bad, t, n,
+                      slept, k, r >>
+
+M3b == /\ pc["pmf"] = "M3b"
+       /\ IF Stale
+             THEN /\ stale' = TRUE
+             ELSE /\ TRUE
+                  /\ stale' = stale
+       /\ IF Count
+             THEN /\ IF suspended = 1
+                        THEN /\ kick' = TRUE
+                        ELSE /\ TRUE
+                             /\ kick' = kick
+                  /\ suspended' = suspended - 1
+             ELSE /\ suspended' = 0
+                  /\ kick' = TRUE
+       /\ pc' = [pc EXCEPT !["pmf"] = "M3"]
+       /\ UNCHANGED << on, hw, cur, want, busy, bad, t, n, done, slept, k, r >>
+
+pmf == M0 \/ M1 \/ M1w \/ M2 \/ M3 \/ M3b
+
+A0 == /\ pc["admin"] = "A0"
+      /\ IF k < 2
+            THEN /\ k' = k + 1
+                 /\ pc' = [pc EXCEPT !["admin"] = "A1"]
+            ELSE /\ pc' = [pc EXCEPT !["admin"] = "Done"]
+                 /\ k' = k
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, bad, t,
+                      n, done, slept, r >>
+
+A1 == /\ pc["admin"] = "A1"
+      /\ \E v \in Vals:
+           want' = v
+      /\ kick' = TRUE
+      /\ pc' = [pc EXCEPT !["admin"] = "A0"]
+      /\ UNCHANGED << on, hw, cur, suspended, busy, stale, bad, t, n, done,
+                      slept, k, r >>
+
+admin == A0 \/ A1
+
+E0 == /\ pc["reader"] = "E0"
+      /\ IF r < 2
+            THEN /\ r' = r + 1
+                 /\ pc' = [pc EXCEPT !["reader"] = "E1"]
+            ELSE /\ pc' = [pc EXCEPT !["reader"] = "Done"]
+                 /\ r' = r
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, bad, t,
+                      n, done, slept, k >>
+
+E1 == /\ pc["reader"] = "E1"
+      /\ IF ~Gate \/ suspended = 0
+            THEN /\ busy' = busy + 1
+                 /\ pc' = [pc EXCEPT !["reader"] = "E2"]
+            ELSE /\ pc' = [pc EXCEPT !["reader"] = "E0"]
+                 /\ busy' = busy
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, stale, bad, t, n,
+                      done, slept, k, r >>
+
+E2 == /\ pc["reader"] = "E2"
+      /\ IF ~AllOn
+            THEN /\ bad' = TRUE
+            ELSE /\ TRUE
+                 /\ bad' = bad
+      /\ pc' = [pc EXCEPT !["reader"] = "E3"]
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, busy, stale, t, n,
+                      done, slept, k, r >>
+
+E3 == /\ pc["reader"] = "E3"
+      /\ busy' = busy - 1
+      /\ pc' = [pc EXCEPT !["reader"] = "E0"]
+      /\ UNCHANGED << on, hw, cur, want, kick, suspended, stale, bad, t, n,
+                      done, slept, k, r >>
+
+reader == E0 \/ E1 \/ E2 \/ E3
+
+Next == thread \/ pmf \/ admin \/ reader
+
+Spec == /\ Init /\ [][Next]_vars
+        /\ WF_vars(Next)
+
+\* END TRANSLATION
+
+=============================================================================

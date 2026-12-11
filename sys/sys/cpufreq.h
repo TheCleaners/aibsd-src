@@ -147,6 +147,14 @@ struct cpufreq_domain *
 		cpufreq_domain_of(struct cpu_info *);
 void		cpufreq_domain_policy(struct cpufreq_domain *, int, u_int);
 u_int		cpufreq_domain_rate(struct cpufreq_domain *);
+/*
+ * From the power handlers of each device of the domain's driver: the
+ * device loses its state, and has it back.  Between the two nothing
+ * calls ca_set, ca_range or ca_get; after the last resume the rate or
+ * range is handed down again.
+ */
+void		cpufreq_domain_suspend(struct cpufreq_domain *);
+void		cpufreq_domain_resume(struct cpufreq_domain *);
 
 struct cpufreq_req *
 		cpufreq_req_add(struct cpufreq_domain *, int, u_int,

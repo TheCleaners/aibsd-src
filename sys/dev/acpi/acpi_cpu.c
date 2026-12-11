@@ -695,8 +695,18 @@ acpicpu_suspend(device_t self, const pmf_qual_t *qual)
 	if ((sc->sc_flags & ACPICPU_FLAG_C) != 0)
 		(void)acpicpu_cstate_suspend(self);
 
-	if ((sc->sc_flags & ACPICPU_FLAG_P) != 0)
+	if ((sc->sc_flags & ACPICPU_FLAG_P) != 0) {
+		/*
+		 * The clock domain's thread sets no rate from here
+		 * until every CPU is back: the rate is the firmware's
+		 * again after the sleep.
+		 */
+		if (acpicpu_domain != NULL) {
+			sc->sc_pstate_suspended = acpicpu_domain;
+			cpufreq_domain_suspend(acpicpu_domain);
+		}
 		(void)acpicpu_pstate_suspend(self);
+	}
 
 	if ((sc->sc_flags & ACPICPU_FLAG_T) != 0)
 		(void)acpicpu_tstate_suspend(self);
@@ -717,8 +727,21 @@ acpicpu_resume(device_t self, const pmf_qual_t *qual)
 	if ((sc->sc_flags & ACPICPU_FLAG_C) != 0)
 		(void)AcpiOsExecute(handler, acpicpu_cstate_resume, self);
 
-	if ((sc->sc_flags & ACPICPU_FLAG_P) != 0)
+	if ((sc->sc_flags & ACPICPU_FLAG_P) != 0) {
 		(void)AcpiOsExecute(handler, acpicpu_pstate_resume, self);
+		/*
+		 * The rate this CPU runs at is not known any more; the
+		 * domain sets its rate again once all CPUs are back.
+		 */
+		mutex_enter(&sc->sc_mtx);
+		sc->sc_pstate_current = 0;
+		mutex_exit(&sc->sc_mtx);
+		if (sc->sc_pstate_suspended != NULL) {
+			if (sc->sc_pstate_suspended == acpicpu_domain)
+				cpufreq_domain_resume(acpicpu_domain);
+			sc->sc_pstate_suspended = NULL;
+		}
+	}
 
 	/* The firmware's ceiling may have moved meanwhile.  */
 	if ((sc->sc_flags & (ACPICPU_FLAG_P | ACPICPU_FLAG_P_CEIL)) != 0)

@@ -104,7 +104,7 @@ linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_publish		6
 linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_defer_free		b11cc7ef1a5b18b3cd85fd762b562b3b3bf7f9c812156304d615bb5b95419cd7
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_tick		f1f0974dcb8b791d8626fdc18d77ee258964523196b303830a914e69f7db39fb
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_kick		194a96a548606e1713ffebb3e29e9c4aab9c6e101d33f7c5b68493baae70c06e
-kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		6fa5900f73ebca35e9fec0b3ac3618010b4f06e60ba5f40ad942808252a7da64
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		e741428dfdeb0095e685af11845ec6d6da5b87075ad7005495ada4138968649d
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_resolve		51e2d5da9e1a16bb5bf3c630baae100ecfc3e222833fd4c2617a0c6d4f377463
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_policy		3792afd52cfd4349824d225e510a13db428d616aabbf5a13932810c1630df944
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_req_add		81dea16c49ff5a5da0ff3316553887cb6f989c6e88d73c16544a7f37ce470f34
@@ -114,8 +114,13 @@ kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_pick		9a7c7731f3e8c81ded0dc1
 kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_range		aa8c875461b680a3df03c865b0ff77ad0886d49b1e012c537d5ed23f52476aef
 kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_util_step		279595e1195323fcba77df84282617fa11c631c2c79d1ace2234c2ec705c631d
 kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_want		06095e305e9cf3111eb95806979c7a112171647918f182a725510a5cf29c3deb
-kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_register		05403ded61bed9e94ba78677cf4e8ad1965a08d1140bab15085bf16239f732cb
-kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_unregister		319fb05d478185d664d5bdaac06a64ce102316184df64a9c6942f32566777062
+kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_register		de301477165e67969c74c35d2cde198c47cb588c7680dd21a42bb36dd0356bc9
+kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_unregister		8d192671382c08280363857fd7813b12943edcf7a20ef47ceb0d812dbbb769df
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_add_cpu		31faa083d0fe72f2e89f7009eeb827f55f73e3647be440647fc903f3016e8cf5
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_update		7d3c4d63d432bacddd5070ab4269893e56403735b17e284e67788099c1b564af
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_remove		174629e18e5dad80abb9c640a92e151d216229f132de9fca34ea63c96d0d7f8c
+kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_suspend		2cc5d89a4595e82a96af5afd8b34e76ad983305e4d200981f0a6c879d2fb0938
+kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_resume		ec1953525d2bd90b13704c642364b78a4a50bff5d84fb3974dc46fd9cb54e169
+kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		e741428dfdeb0095e685af11845ec6d6da5b87075ad7005495ada4138968649d
+kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_range_thread		3d42cc16be51a40c388b2bfc71ad4bf188d8286ab2390912320d4a36aca9f487
+kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_rate		8f75277dad53b38c02c7164480f06579e6392c2bb69eda9903f23e538341f34c

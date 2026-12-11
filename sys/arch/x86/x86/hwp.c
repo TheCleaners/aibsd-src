@@ -86,12 +86,14 @@ struct hwp_domain {
 struct hwp_softc {
 	device_t		sc_dev;
 	struct cpu_info		*sc_ci;
+	struct cpufreq_domain	*sc_suspended;	/* told of the suspend */
 };
 
 static int	hwp_match(device_t, cfdata_t, void *);
 static void	hwp_attach(device_t, device_t, void *);
 static int	hwp_detach(device_t, int);
 static int	hwp_finalize(device_t);
+static bool	hwp_suspend(device_t, const pmf_qual_t *);
 static bool	hwp_resume(device_t, const pmf_qual_t *);
 
 static struct hwp_cpu	*hwp_cpus;		/* by cpu_index() */
@@ -178,7 +180,7 @@ hwp_attach(device_t parent, device_t self, void *aux)
 	hwp_cpus[cpu_index(sc->sc_ci)].hc_ok = true;
 	x86_selfgov_present = true;
 
-	(void)pmf_device_register(self, NULL, hwp_resume);
+	(void)pmf_device_register(self, hwp_suspend, hwp_resume);
 }
 
 static int
@@ -440,7 +442,27 @@ hwp_finalize(device_t self)
 	return 0;
 }
 
-/* On the CPU: HWP is off again after a suspend, and the request gone.  */
+/*
+ * HWP is off again after a suspend, and a write to its request
+ * register a fault until this CPU has switched it on again: the
+ * domain's thread stays out from here until hwp_resume has run for
+ * every CPU of the domain.
+ */
+static bool
+hwp_suspend(device_t self, const pmf_qual_t *qual)
+{
+	struct hwp_softc *sc = device_private(self);
+	const struct hwp_cpu * const hc = &hwp_cpus[cpu_index(sc->sc_ci)];
+
+	if (hc->hc_ok && hwp_domains != NULL &&
+	    hwp_domains[hc->hc_domain].hd_domain != NULL) {
+		sc->sc_suspended = hwp_domains[hc->hc_domain].hd_domain;
+		cpufreq_domain_suspend(sc->sc_suspended);
+	}
+	return true;
+}
+
+/* On the CPU: HWP on again, and the request it had until the next.  */
 static void
 hwp_resume_xc(void *arg1, void *arg2)
 {
@@ -455,6 +477,9 @@ hwp_resume_xc(void *arg1, void *arg2)
 	wrmsr(MSR_PM_ENABLE, rdmsr(MSR_PM_ENABLE) | PM_ENABLE_HWP);
 	if (hc->hc_request != 0)
 		wrmsr(MSR_HWP_REQUEST, hc->hc_request);
+	/* What ran while the machine slept is no measurement.  */
+	hc->hc_aperf = rdmsr(MSR_APERF);
+	hc->hc_mperf = rdmsr(MSR_MPERF);
 }
 
 static bool
@@ -463,5 +488,10 @@ hwp_resume(device_t self, const pmf_qual_t *qual)
 	struct hwp_softc *sc = device_private(self);
 
 	xc_wait(xc_unicast(0, hwp_resume_xc, NULL, NULL, sc->sc_ci));
+	/* The thread hands the range down again once all are back.  */
+	if (sc->sc_suspended != NULL) {
+		cpufreq_domain_resume(sc->sc_suspended);
+		sc->sc_suspended = NULL;
+	}
 	return true;
 }

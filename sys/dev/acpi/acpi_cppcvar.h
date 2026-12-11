@@ -30,6 +30,8 @@
 #ifndef _DEV_ACPI_ACPI_CPPCVAR_H_
 #define _DEV_ACPI_ACPI_CPPCVAR_H_
 
+struct cpufreq_domain;
+
 /*
  * What the port gives the driver.  A _CPC register in "functional
  * fixed hardware" is the processor's own: only the port knows how to
@@ -78,6 +80,7 @@ struct cppc_softc {
 	const char *		sc_why;		/* !sc_ok: what failed */
 	bool			sc_counters;
 	bool			sc_written;	/* sc_lo, sc_hi, sc_pref hold */
+	struct cpufreq_domain *	sc_suspended;	/* told of the suspend */
 	uint32_t		sc_lowest;	/* levels */
 	uint32_t		sc_nonlinear;
 	uint32_t		sc_nominal;

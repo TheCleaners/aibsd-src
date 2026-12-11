@@ -42,6 +42,14 @@
  * sleeps only when the rate it last set is the rate resolved
  * (tests/models/kern/CpuFreq.tla).
  *
+ * Across a suspend the hardware forgets what it was given, and until
+ * a CPU's driver has switched it on again it must not be written to
+ * or read.  A driver says so from its power handlers, for each of its
+ * devices: cpufreq_domain_suspend, after which nobody is in the driver
+ * and nobody goes in, and cpufreq_domain_resume once the device's
+ * hardware is back.  When the last device is back the thread hands
+ * the rate or the range down again (tests/models/kern/CpuFreqSleep.tla).
+ *
  * Three things adapt to what is measured.  The time a rate change
  * takes is measured, and the rate is not raised for a load that has
  * not lasted that long.  Slowing down waits until the
@@ -129,6 +137,11 @@ struct cpufreq_domain {
 	struct lwp		*cd_lwp;	/* the thread */
 	bool			cd_kick;
 	bool			cd_dying;	/* cpufreq_domain_unregister */
+	/* With cd_lock: the driver across a suspend.  */
+	kcondvar_t		cd_idlecv;	/* cd_busy is 0 */
+	u_int			cd_suspended;	/* devices not yet back */
+	u_int			cd_busy;	/* callers in the driver */
+	bool			cd_stale;	/* the hardware forgot the rate */
 	LIST_HEAD(, cpufreq_req) cd_reqs;
 	struct cpufreq_req	*cd_admin_min, *cd_admin_max;
 
@@ -645,7 +658,7 @@ cpufreq_thread(void *arg)
 	struct cpufreq_domain * const cd = arg;
 	uint64_t now, t0, took;
 	u_int target, from;
-	bool burst;
+	bool burst, stale;
 	int error;
 
 	mutex_enter(&cd->cd_lock);
@@ -661,13 +674,24 @@ cpufreq_thread(void *arg)
 				mutex_exit(&cd->cd_lock);
 				kthread_exit(0);
 			}
+			/* Not into the driver until its devices are back.  */
+			if (cd->cd_suspended != 0) {
+				cv_wait(&cd->cd_cv, &cd->cd_lock);
+				continue;
+			}
 			now = cpufreq_now();
 			target = cpufreq_resolve(cd, now, &burst);
 			atomic_store_relaxed(&cd->cd_holdoff,
 			    target == cd->cd_cur &&
 			    (cd->cd_busy_since != 0 || (cd->cd_denied != 0 &&
 			    now < cd->cd_denied_until)));
-			if (target != cd->cd_cur)
+			/*
+			 * A rate the hardware forgot is set again, the
+			 * same one too; refused, after the wait.
+			 */
+			if (target != cd->cd_cur || (cd->cd_stale &&
+			    (cd->cd_deny_wait == 0 ||
+			    now >= cd->cd_denied_until)))
 				break;
 			/*
 			 * Above the lowest rate allowed, look again by
@@ -678,7 +702,7 @@ cpufreq_thread(void *arg)
 			if ((cd->cd_policy == CPUFREQ_POLICY_AUTO &&
 			    cd->cd_cur > cpufreq_pick(cd->cd_rates,
 			    cd->cd_nrates, 0, cd->cd_floor, cd->cd_ceil)) ||
-			    cd->cd_busy_since != 0 ||
+			    cd->cd_busy_since != 0 || cd->cd_stale ||
 			    (cd->cd_denied != 0 &&
 			    now < cd->cd_denied_until)) {
 				(void)cv_timedwait(&cd->cd_cv, &cd->cd_lock,
@@ -690,6 +714,9 @@ cpufreq_thread(void *arg)
 			}
 		}
 		from = cd->cd_cur;
+		stale = cd->cd_stale;
+		cd->cd_stale = false;
+		cd->cd_busy++;
 		mutex_exit(&cd->cd_lock);
 
 		t0 = cpufreq_now();
@@ -698,12 +725,20 @@ cpufreq_thread(void *arg)
 		took = now - t0;
 
 		mutex_enter(&cd->cd_lock);
+		if (--cd->cd_busy == 0)
+			cv_broadcast(&cd->cd_idlecv);
 		if (error == 0) {
 			atomic_store_relaxed(&cd->cd_cur, target);
 			cd->cd_denied = 0;
 			cd->cd_deny_wait = 0;
-			cpufreq_learn(cd, from, target, burst, now, took);
+			/* The same rate again says nothing about the load. */
+			if (target != from)
+				cpufreq_learn(cd, from, target, burst, now,
+				    took);
 		} else {
+			/* What the hardware forgot it still lacks.  */
+			if (stale)
+				cd->cd_stale = true;
 			/* Refused: not again until twice as long has passed. */
 			cd->cd_deny_wait = cd->cd_deny_wait == 0 ?
 			    CPUFREQ_DENY_MIN_NS :
@@ -737,6 +772,11 @@ cpufreq_range_thread(void *arg)
 				mutex_exit(&cd->cd_lock);
 				kthread_exit(0);
 			}
+			/* Not into the driver until its devices are back.  */
+			if (cd->cd_suspended != 0) {
+				cv_wait(&cd->cd_cv, &cd->cd_lock);
+				continue;
+			}
 			cpufreq_range(cd->cd_rates[0],
 			    cd->cd_rates[cd->cd_nrates - 1], cd->cd_policy,
 			    cd->cd_fixed, cd->cd_floor, cd->cd_ceil, &lo, &hi);
@@ -758,11 +798,14 @@ cpufreq_range_thread(void *arg)
 			    MAX(1, mstohz((cd->cd_denied_until - now) /
 			    1000000)));
 		}
+		cd->cd_busy++;
 		mutex_exit(&cd->cd_lock);
 
 		error = (*cd->cd_range)(cd->cd_cookie, lo, hi, pref);
 
 		mutex_enter(&cd->cd_lock);
+		if (--cd->cd_busy == 0)
+			cv_broadcast(&cd->cd_idlecv);
 		if (error == 0) {
 			cd->cd_lo = lo;
 			cd->cd_hi = hi;
@@ -921,10 +964,66 @@ cpufreq_domain_policy(struct cpufreq_domain *cd, int policy, u_int khz)
 u_int
 cpufreq_domain_rate(struct cpufreq_domain *cd)
 {
+	u_int khz;
 
-	if (cd->cd_get != NULL)
-		return (*cd->cd_get)(cd->cd_cookie);
-	return atomic_load_relaxed(&cd->cd_cur);
+	if (cd->cd_get == NULL)
+		return atomic_load_relaxed(&cd->cd_cur);
+
+	/* Nothing is asked of hardware that is not back.  */
+	mutex_enter(&cd->cd_lock);
+	if (cd->cd_suspended != 0) {
+		khz = cd->cd_cur;
+		mutex_exit(&cd->cd_lock);
+		return khz;
+	}
+	cd->cd_busy++;
+	mutex_exit(&cd->cd_lock);
+
+	khz = (*cd->cd_get)(cd->cd_cookie);
+
+	mutex_enter(&cd->cd_lock);
+	if (--cd->cd_busy == 0)
+		cv_broadcast(&cd->cd_idlecv);
+	mutex_exit(&cd->cd_lock);
+	return khz;
+}
+
+/*
+ * A device of the domain's driver is about to lose its state: the
+ * machine suspends.  Called from the device's suspend handler, once
+ * for each device.  On return nobody is in the driver, and nobody
+ * goes in before every device that came here has been through
+ * cpufreq_domain_resume.
+ */
+void
+cpufreq_domain_suspend(struct cpufreq_domain *cd)
+{
+
+	mutex_enter(&cd->cd_lock);
+	cd->cd_suspended++;
+	while (cd->cd_busy != 0)
+		cv_wait(&cd->cd_idlecv, &cd->cd_lock);
+	mutex_exit(&cd->cd_lock);
+}
+
+/*
+ * The device is back, and its hardware as the driver's resume handler
+ * left it: without the rate or the range it had.  When the last
+ * device is back the thread hands that down again.
+ */
+void
+cpufreq_domain_resume(struct cpufreq_domain *cd)
+{
+
+	mutex_enter(&cd->cd_lock);
+	KASSERT(cd->cd_suspended != 0);
+	if (cd->cd_range != NULL)
+		cd->cd_range_set = false;
+	else
+		cd->cd_stale = true;
+	if (--cd->cd_suspended == 0)
+		cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
 }
 
 struct cpufreq_domain *
@@ -1240,6 +1339,7 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 	LIST_INIT(&cd->cd_reqs);
 	mutex_init(&cd->cd_lock, MUTEX_DEFAULT, IPL_SOFTCLOCK);
 	cv_init(&cd->cd_cv, "cpufreq");
+	cv_init(&cd->cd_idlecv, "cpufreqi");
 	kcpuset_create(&cd->cd_cpus, true);
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		if (ca->ca_cpus == NULL ||
@@ -1268,6 +1368,7 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 			softint_disestablish(cd->cd_sih);
 		kcpuset_destroy(cd->cd_cpus);
 		cv_destroy(&cd->cd_cv);
+		cv_destroy(&cd->cd_idlecv);
 		mutex_destroy(&cd->cd_lock);
 		kmem_free(cd->cd_rates, cd->cd_nrates * sizeof(u_int));
 		kmem_free(cd, sizeof(*cd));
@@ -1347,6 +1448,7 @@ cpufreq_domain_unregister(struct cpufreq_domain *cd)
 
 	kcpuset_destroy(cd->cd_cpus);
 	cv_destroy(&cd->cd_cv);
+	cv_destroy(&cd->cd_idlecv);
 	mutex_destroy(&cd->cd_lock);
 	if (cd->cd_avail != NULL)
 		kmem_free(cd->cd_avail, cd->cd_availlen);

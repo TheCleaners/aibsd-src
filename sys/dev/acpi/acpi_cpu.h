@@ -219,6 +219,7 @@ struct acpicpu_softc {
 	uint32_t		 sc_pstate_max;
 	uint32_t		 sc_pstate_min;
 	struct cpufreq_req	*sc_pstate_ceil;	/* ACPICPU_FLAG_P_CEIL */
+	struct cpufreq_domain	*sc_pstate_suspended;	/* told of it */
 
 	struct acpicpu_tstate	*sc_tstate;
 	struct acpicpu_dep	 sc_tstate_dep;
