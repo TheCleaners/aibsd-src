@@ -259,7 +259,15 @@ struct tpm_header {
  * pp. 31--34
  * https://trustedcomputinggroup.org/wp-content/uploads/TCG_TPM2_r1p59_Part2_Structures_pub.pdf#page=49
  */
+#define	TPM2_CC_Startup			0x00000144
+#define	TPM2_CC_Shutdown		0x00000145
 #define	TPM2_CC_GetRandom		0x0000017b
+
+/*
+ * [TPM20-LIB], Part 2 `Structures', `TPM_SU (Startup Type)'
+ */
+#define	TPM2_SU_CLEAR			0x0000
+#define	TPM2_SU_STATE			0x0001
 
 /*
  * [TPM20-LIB], Part 3 `Structures', Sec. 6.6.3 `TPM_RC Values',
@@ -270,6 +278,7 @@ struct tpm_header {
 #define	TPM2_RC_BAD_TAG			0x01e
 
 #define	TPM2_RC_VER1			0x100
+#define	TPM2_RC_INITIALIZE		(TPM2_RC_VER1 + 0x000)
 
 #define	TPM2_RC_FMT1			0x080
 

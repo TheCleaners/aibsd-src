@@ -84,6 +84,7 @@ struct tpm_softc {
 	enum tpm_version sc_ver;
 	kmutex_t sc_lock;
 	bool sc_busy;
+	bool sc_userpending;	/* a response /dev/tpm has yet to read */
 
 	const struct tpm_intf *sc_intf;
 	bus_space_tag_t sc_bt;
@@ -94,6 +95,8 @@ struct tpm_softc {
 	uint32_t sc_status;
 	uint32_t sc_caps;
 
+	void *sc_crb;		/* CRB interface state */
+
 	struct krndsource sc_rnd;
 	struct workqueue *sc_rndwq;
 	struct work sc_rndwk;
@@ -103,6 +106,7 @@ struct tpm_softc {
 
 bool tpm_suspend(device_t, const pmf_qual_t *);
 bool tpm_resume(device_t, const pmf_qual_t *);
+int tpm_rng_attach(struct tpm_softc *);
 
 #endif
 

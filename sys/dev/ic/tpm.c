@@ -230,19 +230,28 @@ out:	if (endwrite)
 	return true;
 }
 
-static bool
-tpm20_suspend(struct tpm_softc *sc)
+/*
+ * TPM2_Shutdown or TPM2_Startup: a command of one parameter, answered
+ * by a bare header.  Returns the response code through codep.
+ */
+static int
+tpm20_startup_shutdown(struct tpm_softc *sc, uint32_t cc, uint16_t su,
+    uint32_t *codep)
 {
-	static const uint8_t command[12] = {
-		0x80, 0x01,		/* TPM_ST_NO_SESSIONS */
-		0x00, 0x00, 0x00, 12,	/* Length in bytes */
-		0x00, 0x00, 0x01, 0x45,	/* TPM_CC_Shutdown */
-		0x00, 0x01		/* TPM_SU_STATE */
-	};
+	struct {
+		struct tpm_header hdr;
+		uint16_t su;
+	} __packed command;
 	struct tpm_header response;
 	size_t nread;
 	bool endwrite = false, endread = false;
 	int error;
+
+	CTASSERT(sizeof(command) == 12);
+	command.hdr.tag = htobe16(TPM2_ST_NO_SESSIONS);
+	command.hdr.length = htobe32(sizeof(command));
+	command.hdr.code = htobe32(cc);
+	command.su = htobe16(su);
 
 	/*
 	 * Write the command.
@@ -257,8 +266,8 @@ tpm20_suspend(struct tpm_softc *sc)
 
 	error = (*sc->sc_intf->write)(sc, &command, sizeof(command));
 	if (error) {
-		device_printf(sc->sc_dev, "write TPM_ORD_SaveState failed:"
-		    " %d\n", error);
+		device_printf(sc->sc_dev, "write of command 0x%x failed:"
+		    " %d\n", cc, error);
 		goto out;
 	}
 
@@ -290,6 +299,7 @@ tpm20_suspend(struct tpm_softc *sc)
 	}
 	if (nread != sizeof(response)) {
 		device_printf(sc->sc_dev, "short header read: %zu\n", nread);
+		error = EIO;
 		goto out;
 	}
 
@@ -305,16 +315,16 @@ tpm20_suspend(struct tpm_softc *sc)
 	 * Verify the response looks reasonable.
 	 */
 	if (be16toh(response.tag) != TPM2_ST_NO_SESSIONS ||
-	    be32toh(response.length) != sizeof(response) ||
-	    be32toh(response.code) != TPM2_RC_SUCCESS) {
+	    be32toh(response.length) != sizeof(response)) {
 		device_printf(sc->sc_dev,
-		    "TPM_CC_Shutdown failed: tag=0x%x length=0x%x code=0x%x\n",
+		    "command 0x%x: tag=0x%x length=0x%x code=0x%x\n", cc,
 		    be16toh(response.tag),
 		    be32toh(response.length),
 		    be32toh(response.code));
 		error = EIO;
 		goto out;
 	}
+	*codep = be32toh(response.code);
 
 	/* Success!  */
 	error = 0;
@@ -323,33 +333,87 @@ out:	if (endwrite)
 		error = (*sc->sc_intf->end)(sc, UIO_WRITE, error);
 	if (endread)
 		error = (*sc->sc_intf->end)(sc, UIO_READ, error);
-	if (error)
+	return error;
+}
+
+static bool
+tpm20_suspend(struct tpm_softc *sc)
+{
+	uint32_t code;
+
+	if (tpm20_startup_shutdown(sc, TPM2_CC_Shutdown, TPM2_SU_STATE,
+		&code) != 0)
 		return false;
+	if (code != TPM2_RC_SUCCESS) {
+		device_printf(sc->sc_dev, "TPM_CC_Shutdown failed:"
+		    " code=0x%x\n", code);
+		return false;
+	}
 	return true;
+}
+
+/*
+ * The firmware starts the TPM again on the way out of sleep and has it
+ * restore the state it saved.  Where firmware leaves that out, this
+ * does it; where not, the TPM says it is initialized already.
+ */
+static void
+tpm20_resume(struct tpm_softc *sc)
+{
+	uint32_t code;
+
+	if (tpm20_startup_shutdown(sc, TPM2_CC_Startup, TPM2_SU_STATE,
+		&code) != 0)
+		return;
+	if (code == TPM2_RC_SUCCESS)
+		aprint_verbose_dev(sc->sc_dev,
+		    "firmware left the TPM stopped; started\n");
+	else if (code != TPM2_RC_INITIALIZE)
+		device_printf(sc->sc_dev, "TPM_CC_Startup failed:"
+		    " code=0x%x\n", code);
 }
 
 bool
 tpm_suspend(device_t dev, const pmf_qual_t *qual)
 {
 	struct tpm_softc *sc = device_private(dev);
+	bool ok;
 
+	/*
+	 * Not in the middle of somebody's command.  A response nobody
+	 * has read yet is lost to this one.
+	 */
+	mutex_enter(&sc->sc_lock);
+	sc->sc_userpending = false;
 	switch (sc->sc_ver) {
 	case TPM_1_2:
-		return tpm12_suspend(sc);
+		ok = tpm12_suspend(sc);
+		break;
 	case TPM_2_0:
-		return tpm20_suspend(sc);
+		ok = tpm20_suspend(sc);
+		break;
 	default:
 		panic("%s: impossible", __func__);
 	}
+	mutex_exit(&sc->sc_lock);
+
+	return ok;
 }
 
 bool
 tpm_resume(device_t dev, const pmf_qual_t *qual)
 {
+	struct tpm_softc *sc = device_private(dev);
+
 	/*
-	 * Don't do anything, the BIOS is supposed to restore the previously
-	 * saved state.
+	 * The BIOS is supposed to restore the previously saved state.
+	 * A TPM 2.0 can be asked whether it did.
 	 */
+	if (sc->sc_ver == TPM_2_0) {
+		mutex_enter(&sc->sc_lock);
+		tpm20_resume(sc);
+		mutex_exit(&sc->sc_lock);
+	}
 	return true;
 }
 
@@ -773,6 +837,16 @@ tpm_rng_work(struct work *wk, void *cookie)
 	mutex_enter(&sc->sc_lock);
 
 	/*
+	 * A command of ours between somebody's command and their read of
+	 * its response would cost them the response.  They get asked
+	 * again.
+	 */
+	if (sc->sc_userpending) {
+		mutex_exit(&sc->sc_lock);
+		return;
+	}
+
+	/*
 	 * Issue as many commands as needed to fulfill the request, but
 	 * stop if anything fails.
 	 */
@@ -818,6 +892,26 @@ tpm_rng_get(size_t nbytes, void *cookie)
 		workqueue_enqueue(sc->sc_rndwq, &sc->sc_rndwk, NULL);
 }
 
+/*
+ * Make the TPM's random number generator an entropy source.
+ */
+int
+tpm_rng_attach(struct tpm_softc *sc)
+{
+	int rv;
+
+	/* XXX Run this at higher priority?  */
+	if ((rv = workqueue_create(&sc->sc_rndwq, device_xname(sc->sc_dev),
+		    tpm_rng_work, sc, PRI_NONE, IPL_VM, WQ_MPSAFE)) != 0)
+		return rv;
+	rndsource_setcb(&sc->sc_rnd, tpm_rng_get, sc);
+	rnd_attach_source(&sc->sc_rnd, device_xname(sc->sc_dev),
+	    RND_TYPE_RNG,
+	    RND_FLAG_COLLECT_VALUE|RND_FLAG_ESTIMATE_VALUE|RND_FLAG_HASCB);
+
+	return 0;
+}
+
 static int
 tpm_tis12_init(struct tpm_softc *sc)
 {
@@ -837,16 +931,7 @@ tpm_tis12_init(struct tpm_softc *sc)
 	/* Abort whatever it thought it was doing. */
 	bus_space_write_1(sc->sc_bt, sc->sc_bh, TPM_STS, TPM_STS_CMD_READY);
 
-	/* XXX Run this at higher priority?  */
-	if ((rv = workqueue_create(&sc->sc_rndwq, device_xname(sc->sc_dev),
-		    tpm_rng_work, sc, PRI_NONE, IPL_VM, WQ_MPSAFE)) != 0)
-		return rv;
-	rndsource_setcb(&sc->sc_rnd, tpm_rng_get, sc);
-	rnd_attach_source(&sc->sc_rnd, device_xname(sc->sc_dev),
-	    RND_TYPE_RNG,
-	    RND_FLAG_COLLECT_VALUE|RND_FLAG_ESTIMATE_VALUE|RND_FLAG_HASCB);
-
-	return 0;
+	return tpm_rng_attach(sc);
 }
 
 static int
@@ -1025,7 +1110,8 @@ tpmopen(dev_t dev, int flag, int mode, struct lwp *l)
 	struct tpm_softc *sc = device_lookup_private(&tpm_cd, minor(dev));
 	int ret = 0;
 
-	if (sc == NULL)
+	/* No softc, or one whose attachment gave up.  */
+	if (sc == NULL || sc->sc_intf == NULL)
 		return ENXIO;
 
 	mutex_enter(&sc->sc_lock);
@@ -1053,6 +1139,7 @@ tpmclose(dev_t dev, int flag, int mode, struct lwp *l)
 		ret = EINVAL;
 	} else {
 		sc->sc_busy = false;
+		sc->sc_userpending = false;
 	}
 	mutex_exit(&sc->sc_lock);
 
@@ -1100,6 +1187,7 @@ tpmread(dev_t dev, struct uio *uio, int flags)
 
 out:	if (end)
 		rv = (*sc->sc_intf->end)(sc, UIO_READ, rv);
+	sc->sc_userpending = false;
 
 	mutex_exit(&sc->sc_lock);
 
@@ -1150,6 +1238,7 @@ tpmwrite(dev_t dev, struct uio *uio, int flags)
 
 out:	if (end)
 		rv = (*sc->sc_intf->end)(sc, UIO_WRITE, rv);
+	sc->sc_userpending = (rv == 0);
 
 	mutex_exit(&sc->sc_lock);
 	return rv;

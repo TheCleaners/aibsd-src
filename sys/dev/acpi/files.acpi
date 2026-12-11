@@ -183,6 +183,7 @@ file	dev/acpi/attimer_acpi.c		attimer_acpi
 # Trusted Platform Module
 attach tpm at acpinodebus with tpm_acpi
 file   dev/acpi/tpm_acpi.c		tpm_acpi
+file   dev/acpi/tpm_crb.c		tpm_acpi
 
 # Yamaha OPL3-SAx
 attach	ym at acpinodebus with ym_acpi
