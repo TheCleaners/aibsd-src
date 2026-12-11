@@ -88,6 +88,13 @@ kern/CpuFreqGone.tla	A clock domain that goes away while a tick, the
 			made for a CPU may still be using it: nothing
 			touches it once freed, requests are on the
 			right list, and unregistering ends.
+acpi/CppcRates.run.c	The rates of a CPU whose CPPC level the kernel
+			sets (cppc_rates and the conversions between
+			levels and kHz): the list ascends without a
+			rate twice, from the lowest level's rate to the
+			highest's with the nominal one among them, and
+			the level asked for a rate runs at exactly it.
+			Run, not model-checked: see run-models.
 kern/CpuFreqSleep.tla	A clock domain across a suspend, where the
 			hardware forgets and each CPU's device comes
 			back by itself (cpufreq_domain_suspend,

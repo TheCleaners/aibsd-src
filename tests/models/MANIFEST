@@ -124,3 +124,6 @@ kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_resume		ec1953525d
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		e741428dfdeb0095e685af11845ec6d6da5b87075ad7005495ada4138968649d
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_range_thread		3d42cc16be51a40c388b2bfc71ad4bf188d8286ab2390912320d4a36aca9f487
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_rate		8f75277dad53b38c02c7164480f06579e6392c2bb69eda9903f23e538341f34c
+acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_level_to_khz		32713e49c279989a9d4b6b71322faaed1192282b5ee06557245a60dbd4592db6
+acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_khz_to_level		262ce6d0f6583f1efb32287d9e1a0bcef61c0162b3b0f360b1cf03ea6cf9693a
+acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_rates		a32e08b495b40007684f886b17473a05e6a85f36f38eb6f15dfab4f5faf5cce2

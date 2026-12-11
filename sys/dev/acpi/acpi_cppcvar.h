@@ -63,7 +63,7 @@ struct cppc_softc {
 	u_int			sc_ncpc;
 	const struct acpicppc_md *sc_md;
 
-	/* The level is set from here: machdep.cpufreq.cpuN.  */
+	/* machdep.cpufreq.cpuN: the older names for setting the level.  */
 	char *			sc_available;
 	int			sc_node_target;
 	int			sc_node_current;
@@ -72,8 +72,17 @@ struct cppc_softc {
 	u_int			sc_freq_range;
 	u_int			sc_perf_range;
 
-	/* The platform chooses the level itself: a clock domain.  */
+	/*
+	 * A clock domain: the platform chooses the level itself within
+	 * a range given to it (sc_auto), or the level is the domain's
+	 * rate, set from here (sc_desired).
+	 */
 	bool			sc_auto;
+	bool			sc_desired;
+	bool			sc_psd;		/* _PSD: the two below hold */
+	uint32_t		sc_psd_domain;
+	uint32_t		sc_psd_type;
+	uint32_t		sc_level;	/* sc_desired: last asked for */
 	bool			sc_oncpu;	/* registers reached on the CPU */
 	bool			sc_started;
 	bool			sc_ok;

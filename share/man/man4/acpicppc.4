@@ -79,31 +79,86 @@ they belong to.
 AMD processors with preferred cores report, as the highest level, the
 order in which their cores should be chosen; the driver uses the level
 the cores reach instead and prints the reported one in a verbose boot.
-.Ss The level is set from outside
-Where the machine has no autonomous selection, the driver sets no
-level by itself.
-Each CPU has a node
+.Ss The kernel sets the level
+Where the machine has no autonomous selection, or none that takes a
+range, the kernel asks for a level itself, from the load.
+The levels then are the rates of a clock domain: the lowest level,
+and from the lowest level that is still efficient to the highest in
+up to sixteen even steps, the nominal level among them.
+.Bd -literal -offset indent
+acpicppc0: domain cpu0: 1000 to 3000 MHz set from here, nominal 2800, most efficient from 1200
+.Ed
+.Pp
+Which CPUs share a domain is the firmware's to say, with a
+.Li _PSD
+object: CPUs that depend on each other and are to be set alike by the
+operating system form one domain, and every one of them is asked for
+the level.
+A CPU without such an object, or whose dependencies the platform
+resolves itself, is a domain of its own.
+.Pp
+The domain's node under
+.Ic kern.cpufreq
+has the variables of a domain that the kernel governs, described in
+.Xr cpufreq 9 :
+.Ic rate ,
+.Ic available ,
+.Ic policy ,
+.Ic min ,
+.Ic max ,
+.Ic requests ,
+.Ic firmware ,
+.Ic changes ,
+.Ic hold ,
+.Ic cost
+and
+.Ic headroom .
+The older names stay for now: each CPU has a node
 .Ic machdep.cpufreq.cpuN
 with
 .Bl -tag -width "available" -offset indent
 .It Ic target
-The level asked for, as a frequency where the firmware gives the
-frequencies of the levels.
+The domain's rate in MHz.
+Writing it fixes the rate, as writing
+.Ic kern.cpufreq. Ns Ar domain Ns Ic .rate
+does.
 .It Ic current
-The same.
+The same, read only.
 .It Ic available
-The highest, nominal, lowest efficient and lowest level.
+The domain's rates in MHz, the highest first.
 .El
-.Pp
+.Ss The level is set by hand
+Where the firmware does not say what frequency a level stands for and
+the port does not know either, the driver sets no level by itself.
+Each CPU has a node
+.Ic machdep.cpufreq.cpuN
+as above, in the firmware's own numbers, and what is written to
+.Ic target
+is asked for as it is.
 This is not supported where the registers are the processor's own.
 .Sh DIAGNOSTICS
 .Bl -diag
 .It "acpicppc0: levels not usable"
-The levels read make no sense, or a register could not be reached.
-The driver leaves the CPU to the other frequency drivers.
-.It "acpicppc0: no autonomous selection: not supported"
-The level would have to be set from outside through registers of the
+.It "acpicppc0: levels cannot be read"
+.It "acpicppc0: CPPC cannot be switched on"
+.It "acpicppc0: autonomous selection cannot be switched on"
+.It "acpicppc0: autonomous selection cannot be switched off"
+The step named failed, or the levels read make no sense.
+At the first CPU the driver leaves the machine to the other frequency
+drivers.
+At a later CPU the message goes on to say that the CPU's rate is not
+governed from here: the others are, and this one is listed in
+.Ic kern.cpufreq.ungoverned .
+Where CPPC was on already, the CPU is left to choose its level itself
+if it can, and else asked for its nominal level.
+.It "acpicppc0: domain cpu0: the level cannot be set"
+A CPU of the domain refused the first level asked of it.
+The domain is not made.
+.It "acpicppc0: no control of the level: not supported"
+The level would have to be set by hand through registers of the
 processor.
+.It "acpicppc0: after the resume: ..."
+The CPU did not take CPPC up again after a suspend.
 .El
 .Sh SEE ALSO
 .Xr acpi 4 ,

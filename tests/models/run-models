@@ -15,6 +15,12 @@
 # skipped without it.  Each is checked with stores delayed in a store
 # buffer (--mm tso), and must hold as it is and fail with -DNO_BARRIER.
 #
+# Arithmetic that CBMC does not decide in reasonable time (divisions by
+# a value it must take as unknown) is checked by running it instead:
+# *.run.c tries every case of a small range and random ones beyond, is
+# compiled with the host's cc, and must print "ok" as it is and fail
+# with -DNO_BARRIER.
+#
 # usage: run-models [model.cfg | model.c ...]
 
 dir=$(cd "$(dirname "$0")" && pwd)
@@ -32,10 +38,29 @@ cbmc_run()
 	    cbmc mi.gb 2>&1 | sed -n 's/^VERIFICATION //p')
 }
 
+cc_run()
+{
+	# cc_run file.c [-Dmacro]: what it prints, if it succeeds
+	${CC:-cc} -O2 ${2:+"$2"} -o "$work/run" "$1" &&
+	    "$work/run" 2>&1 | head -1 | sed -n 's/^\(ok\).*/\1/p'
+}
+
 [ $# -gt 0 ] || set -- "$dir"/*/*.cfg "$dir"/*/*.c
 status=0
 for cfg; do
 	case $cfg in
+	*.run.c)
+		name=$(basename "${cfg%.run.c}")
+		holds=$(cc_run "$cfg")
+		broken=$(cc_run "$cfg" -DNO_BARRIER)
+		if [ "$holds" = ok ] && [ -z "$broken" ]; then
+			echo "$name: ok, and fails without the barrier"
+		else
+			echo "$name: FAILED (as it is: ${holds:-not ok};" \
+			    "without the barrier: ${broken:-not ok})"
+			status=1
+		fi
+		continue;;
 	*.c)
 		name=$(basename "${cfg%.c}")
 		if ! command -v cbmc >/dev/null 2>&1 ||

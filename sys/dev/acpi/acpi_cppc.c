@@ -34,6 +34,7 @@
 __KERNEL_RCSID(0, "$NetBSD: acpi_cppc.c,v 1.3 2025/01/31 12:29:19 jmcneill Exp $");
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/bus.h>
 #include <sys/cpu.h>
 #include <sys/cpufreq.h>
@@ -83,14 +84,27 @@ typedef enum CPCPackageElement {
 #define	CPPC_PCC_READ	0x00
 #define	CPPC_PCC_WRITE	0x01
 
+/* _PSD: how the processors of a dependency domain are coordinated.  */
+#define	CPPC_PSD_SW_ALL	0xfc	/* the OS sets each of them alike */
+#define	CPPC_PSD_SW_ANY	0xfd	/* the OS sets any one of them */
+#define	CPPC_PSD_HW_ALL	0xfe	/* the platform, from what each asks */
+
+/* The rates of a domain whose level is set from here: cppc_rates.  */
+#define	CPPC_STEPS	16
+#define	CPPC_NRATES	(CPPC_STEPS + 3)
+
 /*
  * The CPUs that take the same range, where the platform chooses the
- * level itself.
+ * level itself, or the same level, where it is set from here.
  */
 struct cppc_domain {
 	struct cpufreq_domain	*cd_domain;
 	kcpuset_t		*cd_cpus;
-	u_int			cd_rates[2];
+	bool			cd_desired;	/* the level is set from here */
+	u_int			cd_rates[CPPC_NRATES];
+	u_int			cd_nrates;
+	u_int			cd_khz;		/* cppc_set: the rate to set */
+	int			cd_error;	/* cppc_set: a CPU refused */
 	u_int			cd_nonlinear, cd_nominal, cd_guaranteed; /* kHz */
 	char			cd_name[16];
 	kmutex_t		cd_lock;	/* one measurement at a time */
@@ -99,7 +113,10 @@ struct cppc_domain {
 };
 
 static ACPI_STATUS 	cppc_parse_cpc(struct cppc_softc *);
+static void		cppc_parse_psd(struct cppc_softc *);
 static ACPI_STATUS 	cppc_cpufreq_init(struct cppc_softc *);
+static ACPI_STATUS	cppc_sysctl_nodes(struct cppc_softc *,
+			    int (*)(SYSCTLFN_PROTO));
 static ACPI_STATUS	cppc_read(struct cppc_softc *, CPCPackageElement,
 				  ACPI_INTEGER *);
 static ACPI_STATUS	cppc_write(struct cppc_softc *, CPCPackageElement,
@@ -108,6 +125,7 @@ static const ACPI_GENERIC_ADDRESS *
 			cppc_reg(struct cppc_softc *, CPCPackageElement,
 				 ACPI_GENERIC_ADDRESS *);
 static bool		cppc_start(struct cppc_softc *);
+static int		cppc_set(void *, u_int);
 static int		cppc_finalize(device_t);
 static bool		cppc_suspend(device_t, const pmf_qual_t *);
 static bool		cppc_resume(device_t, const pmf_qual_t *);
@@ -122,6 +140,14 @@ acpicppc_attached(struct cpu_info *ci)
 {
 
 	return cppc_scs != NULL && cppc_scs[cpu_index(ci)] != NULL;
+}
+
+/* The CPU is, or is to be, in a clock domain.  */
+static inline bool
+cppc_governed(const struct cppc_softc *sc)
+{
+
+	return sc->sc_auto || sc->sc_desired;
 }
 
 /*
@@ -139,6 +165,7 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 	ACPI_INTEGER val;
 	ACPI_STATUS rv;
 	CPCPackageElement i;
+	bool always = false;
 	int bound;
 
 	aprint_naive("\n");
@@ -169,9 +196,10 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 	/*
 	 * Where the platform can choose the level itself, between a
 	 * lowest and a highest one given to it, it is a clock domain
-	 * that governs itself.  The rate of a level must be known for
-	 * that: _CPC (revision 3) or the port says what the nominal
-	 * level runs at.
+	 * that governs itself.  Where it cannot, or not within a range,
+	 * the level is the rate of a clock domain and set from here.
+	 * The rate of a level must be known for either: _CPC (revision
+	 * 3) or the port says what the nominal level runs at.
 	 */
 	if (sc->sc_ncpc > CPCNominalFrequency &&
 	    sc->sc_cpc->Package.Elements[CPCNominalFrequency].Type ==
@@ -189,14 +217,20 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 		const ACPI_OBJECT * const obj =
 		    &sc->sc_cpc->Package.Elements[CPCAutonomousSelectionEnable];
 
-		sc->sc_auto = (obj->Type == ACPI_TYPE_INTEGER) ?
-		    obj->Integer.Value != 0 :
+		/* A number other than 0: it chooses, whatever it is told.  */
+		always = obj->Type == ACPI_TYPE_INTEGER &&
+		    obj->Integer.Value != 0;
+		sc->sc_auto = always ||
 		    cppc_reg(sc, CPCAutonomousSelectionEnable, &ga) != NULL;
 	}
 	if (cppc_reg(sc, CPCMinimumPerformanceReg, &ga) == NULL ||
 	    cppc_reg(sc, CPCMaximumPerformanceReg, &ga) == NULL ||
 	    sc->sc_nominal_khz == 0 || cppc_unusable)
 		sc->sc_auto = false;
+	if (!sc->sc_auto && !always && sc->sc_nominal_khz != 0 &&
+	    !cppc_unusable &&
+	    cppc_reg(sc, CPCDesiredPerformanceReg, &ga) != NULL)
+		sc->sc_desired = true;
 	if (sc->sc_oncpu && (md == NULL || md->cm_ffh_read == NULL ||
 	    md->cm_ffh_write == NULL)) {
 		aprint_error_dev(self,
@@ -204,19 +238,23 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 		return;
 	}
 
-	if (!sc->sc_auto) {
+	if (!cppc_governed(sc)) {
 		/*
-		 * The level is set from outside, through sysctl.  Not
+		 * No rate is known for the levels, or no level can be
+		 * asked for.  What is left is the level set by hand
+		 * through sysctl, in the firmware's own numbers.  Not
 		 * with registers that only the CPU itself reaches.
 		 */
 		if (sc->sc_oncpu) {
 			aprint_error_dev(self,
-			    "no autonomous selection: not supported\n");
+			    "no control of the level: not supported\n");
 			return;
 		}
 		cppc_cpufreq_init(sc);
 		return;
 	}
+	if (sc->sc_desired)
+		cppc_parse_psd(sc);
 
 	/*
 	 * The other frequency drivers stand back once this one says it
@@ -239,6 +277,7 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 		if (cppc_ndomains == 0)
 			cppc_unusable = true;
 		sc->sc_auto = false;
+		sc->sc_desired = false;
 		return;
 	}
 	if (!sc->sc_started)
@@ -282,6 +321,44 @@ cppc_parse_cpc(struct cppc_softc *sc)
 	    sc->sc_cpc->Package.Elements[CPCNumEntries].Integer.Value);
 
 	return AE_OK;
+}
+
+/*
+ * cppc_parse_psd --
+ *
+ *	The optional _PSD: which processors' levels depend on each
+ *	other, and who sees to it that they agree.
+ */
+static void
+cppc_parse_psd(struct cppc_softc *sc)
+{
+	ACPI_BUFFER buf;
+	ACPI_OBJECT *obj, *elm;
+	u_int i;
+
+	buf.Pointer = NULL;
+	buf.Length = ACPI_ALLOCATE_BUFFER;
+	if (ACPI_FAILURE(AcpiEvaluateObjectTyped(sc->sc_handle, "_PSD", NULL,
+	    &buf, ACPI_TYPE_PACKAGE)))
+		return;
+	obj = buf.Pointer;
+	if (obj->Package.Count != 1 ||
+	    obj->Package.Elements[0].Type != ACPI_TYPE_PACKAGE ||
+	    obj->Package.Elements[0].Package.Count != 5)
+		goto out;
+	/* Entries, revision, domain, coordination, processors.  */
+	elm = obj->Package.Elements[0].Package.Elements;
+	for (i = 0; i < 5; i++) {
+		if (elm[i].Type != ACPI_TYPE_INTEGER)
+			goto out;
+	}
+	if (elm[0].Integer.Value != 5 || elm[2].Integer.Value > UINT32_MAX)
+		goto out;
+	sc->sc_psd_domain = (uint32_t)elm[2].Integer.Value;
+	sc->sc_psd_type = (uint32_t)elm[3].Integer.Value;
+	sc->sc_psd = true;
+out:
+	ACPI_FREE(buf.Pointer);
 }
 
 /*
@@ -379,11 +456,8 @@ cppc_cpufreq_init(struct cppc_softc *sc)
 		CPCLowestPerformance
 	};
 	ACPI_INTEGER perf[4], min_freq = 0, nom_freq = 0, last;
-	const struct sysctlnode *node, *cpunode;
-	struct sysctllog *log = NULL;
-	struct cpu_info *ci = sc->sc_cpuinfo;
 	ACPI_STATUS rv;
-	int error, i, n;
+	int i, n;
 
 	/*
 	 * Read optional nominal and lowest frequencies. These are used,
@@ -434,6 +508,21 @@ cppc_cpufreq_init(struct cppc_softc *sc)
 	sc->sc_max_target = cppc_perf_to_freq(sc, perf[0]);
 	sc->sc_min_target = cppc_perf_to_freq(sc, perf[3]);
 
+	return cppc_sysctl_nodes(sc, cppc_cpufreq_sysctl);
+}
+
+/*
+ * cppc_sysctl_nodes --
+ *
+ *	The nodes machdep.cpufreq.cpuN.{target,current,available}.
+ */
+static ACPI_STATUS
+cppc_sysctl_nodes(struct cppc_softc *sc, int (*func)(SYSCTLFN_PROTO))
+{
+	const struct sysctlnode *node, *cpunode;
+	struct sysctllog *log = NULL;
+	int error;
+
 	error = sysctl_createv(&log, 0, NULL, &node,
 	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "machdep", NULL,
 	    NULL, 0, NULL, 0, CTL_MACHDEP, CTL_EOL);
@@ -449,7 +538,7 @@ cppc_cpufreq_init(struct cppc_softc *sc)
 	}
 
 	error = sysctl_createv(&log, 0, &node, &cpunode,
-	    0, CTLTYPE_NODE, cpu_name(ci), NULL,
+	    0, CTLTYPE_NODE, cpu_name(sc->sc_cpuinfo), NULL,
 	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 	if (error != 0) {
 		goto sysctl_failed;
@@ -457,7 +546,7 @@ cppc_cpufreq_init(struct cppc_softc *sc)
 
 	error = sysctl_createv(&log, 0, &cpunode, &node,
 	    CTLFLAG_READWRITE, CTLTYPE_INT, "target", NULL,
-	    cppc_cpufreq_sysctl, 0, (void *)sc, 0,
+	    func, 0, (void *)sc, 0,
 	    CTL_CREATE, CTL_EOL);
 	if (error != 0) {
 		goto sysctl_failed;
@@ -466,7 +555,7 @@ cppc_cpufreq_init(struct cppc_softc *sc)
 
 	error = sysctl_createv(&log, 0, &cpunode, &node,
 	    CTLFLAG_READONLY, CTLTYPE_INT, "current", NULL,
-	    cppc_cpufreq_sysctl, 0, (void *)sc, 0,
+	    func, 0, (void *)sc, 0,
 	    CTL_CREATE, CTL_EOL);
 	if (error != 0) {
 		goto sysctl_failed;
@@ -607,24 +696,78 @@ cppc_reg(struct cppc_softc *sc, CPCPackageElement index,
 }
 
 /*
- * The platform chooses the level itself.
+ * A clock domain: the platform chooses the level itself, or the level
+ * is set from here.
  */
 
-/* Levels are in proportion to rates: the nominal level's is known.  */
+/*
+ * Levels are in proportion to rates: the nominal level's is known.
+ * tests/models/acpi/CppcRates.run.c checks these two and cppc_rates:
+ * copies, kept the same by check-sync.
+ */
+static u_int
+cppc_level_to_khz(u_int nominal_khz, uint32_t nominal, uint32_t level)
+{
+
+	return (u_int)((uint64_t)level * nominal_khz / nominal);
+}
+
+static uint32_t
+cppc_khz_to_level(u_int nominal_khz, uint32_t nominal, u_int khz, bool up)
+{
+	const uint64_t n = (uint64_t)khz * nominal;
+
+	return (uint32_t)(up ? howmany(n, nominal_khz) : n / nominal_khz);
+}
+
 static u_int
 cppc_level_khz(const struct cppc_softc *sc, uint32_t level)
 {
 
-	return (u_int)((uint64_t)level * sc->sc_nominal_khz / sc->sc_nominal);
+	return cppc_level_to_khz(sc->sc_nominal_khz, sc->sc_nominal, level);
 }
 
 static uint32_t
 cppc_khz_level(const struct cppc_softc *sc, u_int khz, bool up)
 {
-	const uint64_t n = (uint64_t)khz * sc->sc_nominal;
 
-	return (uint32_t)(up ? howmany(n, sc->sc_nominal_khz) :
-	    n / sc->sc_nominal_khz);
+	return cppc_khz_to_level(sc->sc_nominal_khz, sc->sc_nominal, khz, up);
+}
+
+/*
+ * cppc_rates --
+ *
+ *	The rates of a domain whose level is set from here, ascending:
+ *	the lowest level's; from the lowest level that is efficient to
+ *	the highest in even steps, no more than CPPC_STEPS of them; and
+ *	the nominal level's among these.  No rate twice.  Returns how
+ *	many, at most CPPC_NRATES.
+ */
+static u_int
+cppc_rates(u_int nominal_khz, uint32_t nominal, uint32_t lowest,
+    uint32_t nonlinear, uint32_t highest, u_int *rates)
+{
+	const uint32_t span = highest - nonlinear;
+	const u_int steps = MIN(span, CPPC_STEPS);
+	uint32_t levels[CPPC_NRATES];
+	u_int i, j, khz, nl = 0, n = 0;
+
+	levels[nl++] = lowest;
+	for (i = 0; i <= steps; i++)
+		levels[nl++] = nonlinear + (steps == 0 ? 0 :
+		    (uint32_t)((uint64_t)span * i / steps));
+	/* The nominal level in its place among them.  */
+	for (j = nl; j > 0 && levels[j - 1] > nominal; j--)
+		levels[j] = levels[j - 1];
+	levels[j] = nominal;
+	nl++;
+
+	for (i = 0; i < nl; i++) {
+		khz = cppc_level_to_khz(nominal_khz, nominal, levels[i]);
+		if (n == 0 || khz > rates[n - 1])
+			rates[n++] = khz;
+	}
+	return n;
 }
 
 /*
@@ -682,8 +825,10 @@ cppc_start(struct cppc_softc *sc)
 		cppc_failsafe(sc, 0);
 		return false;
 	}
+	/* Nor a highest level whose rate is no number of kHz.  */
 	if (lowest == 0 || lowest > nominal || nominal > highest ||
-	    highest > UINT32_MAX / 2) {
+	    highest > UINT32_MAX / 2 ||
+	    highest * sc->sc_nominal_khz / nominal > UINT_MAX) {
 		sc->sc_why = "levels not usable";
 		cppc_failsafe(sc, 0);
 		return false;
@@ -710,15 +855,40 @@ cppc_start(struct cppc_softc *sc)
 	    val != 0 && val <= highest)
 		sc->sc_reference = val;
 
-	if (cppc_reg(sc, CPCAutonomousSelectionEnable, &ga) != NULL &&
-	    ACPI_FAILURE(cppc_write(sc, CPCAutonomousSelectionEnable, 1))) {
-		sc->sc_why = "autonomous selection cannot be switched on";
-		cppc_failsafe(sc, nominal);
-		return false;
+	if (sc->sc_desired) {
+		/*
+		 * The level is set from here: the platform is not to
+		 * choose one, and the whole of its range is open to
+		 * what is asked for.  The level itself comes with the
+		 * domain's first rate.
+		 */
+		if (cppc_reg(sc, CPCAutonomousSelectionEnable, &ga) != NULL &&
+		    ACPI_FAILURE(cppc_write(sc, CPCAutonomousSelectionEnable,
+		    0))) {
+			sc->sc_why =
+			    "autonomous selection cannot be switched off";
+			cppc_failsafe(sc, nominal);
+			return false;
+		}
+		if (cppc_reg(sc, CPCMaximumPerformanceReg, &ga) != NULL)
+			(void)cppc_write(sc, CPCMaximumPerformanceReg,
+			    highest);
+		if (cppc_reg(sc, CPCMinimumPerformanceReg, &ga) != NULL)
+			(void)cppc_write(sc, CPCMinimumPerformanceReg,
+			    lowest);
+	} else {
+		if (cppc_reg(sc, CPCAutonomousSelectionEnable, &ga) != NULL &&
+		    ACPI_FAILURE(cppc_write(sc, CPCAutonomousSelectionEnable,
+		    1))) {
+			sc->sc_why =
+			    "autonomous selection cannot be switched on";
+			cppc_failsafe(sc, nominal);
+			return false;
+		}
+		/* No level asked for: the choice is the platform's.  */
+		if (cppc_reg(sc, CPCDesiredPerformanceReg, &ga) != NULL)
+			(void)cppc_write(sc, CPCDesiredPerformanceReg, 0);
 	}
-	/* No level asked for: the choice is the platform's.  */
-	if (cppc_reg(sc, CPCDesiredPerformanceReg, &ga) != NULL)
-		(void)cppc_write(sc, CPCDesiredPerformanceReg, 0);
 
 	sc->sc_counters =
 	    cppc_reg(sc, CPCReferencePerformanceCounterReg, &ga) != NULL &&
@@ -814,7 +984,7 @@ cppc_call_cpu(struct cpu_info *ci, const struct cppc_call *cc)
 {
 	struct cppc_softc * const sc = cppc_scs[cpu_index(ci)];
 
-	if (sc == NULL || !sc->sc_auto || !sc->sc_ok ||
+	if (sc == NULL || !cppc_governed(sc) || !sc->sc_ok ||
 	    sc->sc_oncpu != cc->cc_oncpu)
 		return;
 	if (cc->cc_domain != NULL &&
@@ -877,6 +1047,68 @@ cppc_range(void *cookie, u_int lo, u_int hi, u_int pref)
 	return 0;
 }
 
+/*
+ * The level is set from here: the level of the rate, on the CPU's own
+ * scale, to each CPU of the domain.  One of them may be enough for
+ * the platform (_PSD, "any"); asking all alike is right for every
+ * kind of domain.
+ */
+static void
+cppc_set_cpu(struct cppc_softc *sc, struct cppc_domain *cd)
+{
+	uint32_t level;
+
+	level = cppc_khz_level(sc, cd->cd_khz, true);
+	level = MAX(sc->sc_lowest, MIN(sc->sc_highest, level));
+	if (ACPI_FAILURE(cppc_write(sc, CPCDesiredPerformanceReg, level)))
+		atomic_store_relaxed(&cd->cd_error, EIO);
+	else
+		sc->sc_level = level;
+}
+
+/*
+ * The rate is the domain's once every CPU has been asked for it.  A
+ * CPU that refused leaves the others at the new level; the domain
+ * keeps the old rate as its own and offers this one again later.
+ */
+static int
+cppc_set(void *cookie, u_int khz)
+{
+	struct cppc_domain * const cd = cookie;
+
+	/* Only the domain's thread comes here.  */
+	cd->cd_khz = khz;
+	atomic_store_relaxed(&cd->cd_error, 0);
+	cppc_call(cd, cppc_set_cpu);
+	return atomic_load_relaxed(&cd->cd_error);
+}
+
+/*
+ * machdep.cpufreq.cpuN.target and .current, the older names, for a
+ * CPU whose level is its clock domain's rate: MHz.  A rate given by
+ * hand stays: the domain keeps to it (kern.cpufreq.<domain>.policy).
+ */
+static int
+cppc_alias_sysctl(SYSCTLFN_ARGS)
+{
+	struct cppc_softc * const sc = rnode->sysctl_data;
+	struct cpufreq_domain * const dom =
+	    cppc_domains[sc->sc_domain].cd_domain;
+	struct sysctlnode node = *rnode;
+	int mhz = (int)(cpufreq_domain_rate(dom) / 1000), error;
+
+	node.sysctl_data = &mhz;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error != 0 || newp == NULL)
+		return error;
+	if (rnode->sysctl_num != sc->sc_node_target)
+		return 0;
+	if (mhz <= 0 || mhz > INT_MAX / 1000)
+		return EINVAL;
+	cpufreq_domain_policy(dom, CPUFREQ_POLICY_FIXED, (u_int)mhz * 1000);
+	return 0;
+}
+
 /* The highest rate any CPU of the domain ran at since the last look.  */
 static u_int
 cppc_get(void *cookie)
@@ -891,7 +1123,7 @@ cppc_get(void *cookie)
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		const struct cppc_softc * const sc = cppc_scs[cpu_index(ci)];
 
-		if (sc != NULL && sc->sc_auto && sc->sc_ok &&
+		if (sc != NULL && cppc_governed(sc) && sc->sc_ok &&
 		    kcpuset_isset(cd->cd_cpus, cpu_index(ci)) &&
 		    sc->sc_khz > khz)
 			khz = sc->sc_khz;
@@ -908,6 +1140,34 @@ cppc_start_cpu(struct cppc_softc *sc, struct cppc_domain *cd)
 		sc->sc_ok = cppc_start(sc);
 		sc->sc_started = true;
 	}
+}
+
+/*
+ * Do two CPUs belong in one domain?  Where the platform chooses the
+ * level, all that take the same range do: the same levels on the same
+ * scale.  Where the level is set from here, only those the firmware
+ * says depend on each other with the OS to keep them alike (_PSD);
+ * with the platform coordinating them, or nothing said, each CPU's
+ * level is its own.
+ */
+static bool
+cppc_same_domain(const struct cppc_softc *sc, const struct cppc_softc *so)
+{
+
+	if (!cppc_governed(so) || !so->sc_ok ||
+	    so->sc_desired != sc->sc_desired ||
+	    so->sc_lowest != sc->sc_lowest ||
+	    so->sc_nominal != sc->sc_nominal ||
+	    so->sc_highest != sc->sc_highest ||
+	    so->sc_nominal_khz != sc->sc_nominal_khz)
+		return false;
+	if (!sc->sc_desired)
+		return true;
+	return sc->sc_psd && so->sc_psd &&
+	    sc->sc_psd_domain == so->sc_psd_domain &&
+	    sc->sc_psd_type == so->sc_psd_type &&
+	    (sc->sc_psd_type == CPPC_PSD_SW_ALL ||
+	    sc->sc_psd_type == CPPC_PSD_SW_ANY);
 }
 
 static int
@@ -931,14 +1191,14 @@ cppc_finalize(device_t self)
 		struct cppc_softc * const sc = cppc_scs[cpu_index(ci)];
 		bool differ = false;
 
-		if (sc == NULL || !sc->sc_auto || !sc->sc_ok ||
+		if (sc == NULL || !cppc_governed(sc) || !sc->sc_ok ||
 		    sc->sc_md == NULL || sc->sc_md->cm_highest == NULL)
 			continue;
 		for (CPU_INFO_FOREACH(cij, cj)) {
 			const struct cppc_softc * const so =
 			    cppc_scs[cpu_index(cj)];
 
-			if (so != NULL && so->sc_auto && so->sc_ok &&
+			if (so != NULL && cppc_governed(so) && so->sc_ok &&
 			    so->sc_reported != sc->sc_reported)
 				differ = true;
 		}
@@ -947,12 +1207,12 @@ cppc_finalize(device_t self)
 		sc->sc_highest = MAX(sc->sc_highest, sc->sc_nominal);
 	}
 
-	/* A domain for each set of CPUs with the same levels and scale.  */
+	/* The domains: see cppc_same_domain.  */
 	cppc_domains = kmem_zalloc(ncpu * sizeof(*cppc_domains), KM_SLEEP);
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		struct cppc_softc * const sc = cppc_scs[cpu_index(ci)];
 
-		if (sc == NULL || !sc->sc_auto)
+		if (sc == NULL || !cppc_governed(sc))
 			continue;
 		if (!sc->sc_ok) {
 			/*
@@ -978,11 +1238,7 @@ cppc_finalize(device_t self)
 
 			if (cj == ci)
 				break;
-			if (so != NULL && so->sc_auto && so->sc_ok &&
-			    so->sc_lowest == sc->sc_lowest &&
-			    so->sc_nominal == sc->sc_nominal &&
-			    so->sc_highest == sc->sc_highest &&
-			    so->sc_nominal_khz == sc->sc_nominal_khz) {
+			if (so != NULL && cppc_same_domain(sc, so)) {
 				cd = &cppc_domains[so->sc_domain];
 				sc->sc_domain = so->sc_domain;
 				break;
@@ -993,8 +1249,20 @@ cppc_finalize(device_t self)
 			cd = &cppc_domains[n++];
 			kcpuset_create(&cd->cd_cpus, true);
 			mutex_init(&cd->cd_lock, MUTEX_DEFAULT, IPL_NONE);
-			cd->cd_rates[0] = cppc_level_khz(sc, sc->sc_lowest);
-			cd->cd_rates[1] = cppc_level_khz(sc, sc->sc_highest);
+			cd->cd_desired = sc->sc_desired;
+			if (cd->cd_desired) {
+				cd->cd_nrates = cppc_rates(sc->sc_nominal_khz,
+				    sc->sc_nominal, sc->sc_lowest,
+				    MIN(sc->sc_nonlinear, sc->sc_highest),
+				    sc->sc_highest, cd->cd_rates);
+			} else {
+				cd->cd_rates[0] =
+				    cppc_level_khz(sc, sc->sc_lowest);
+				cd->cd_rates[1] =
+				    cppc_level_khz(sc, sc->sc_highest);
+				cd->cd_nrates =
+				    cd->cd_rates[0] == cd->cd_rates[1] ? 1 : 2;
+			}
 			cd->cd_nonlinear = cppc_level_khz(sc, sc->sc_nonlinear);
 			cd->cd_nominal = sc->sc_nominal_khz;
 			cd->cd_guaranteed =
@@ -1007,17 +1275,32 @@ cppc_finalize(device_t self)
 	cppc_ndomains = n;
 
 	for (cd = cppc_domains; cd < cppc_domains + n; cd++) {
-		const bool flat = cd->cd_rates[0] == cd->cd_rates[1];
+		const u_int top = cd->cd_rates[cd->cd_nrates - 1];
 		char sustained[32] = "";
 
 		memset(&ca, 0, sizeof(ca));
 		ca.ca_name = cd->cd_name;
 		ca.ca_cpus = cd->cd_cpus;
 		ca.ca_rates = cd->cd_rates;
-		ca.ca_nrates = flat ? 1 : 2;
-		ca.ca_range = cppc_range;
-		ca.ca_get = cppc_get;
+		ca.ca_nrates = cd->cd_nrates;
 		ca.ca_cookie = cd;
+		if (cd->cd_desired) {
+			/*
+			 * The domain starts from a rate of its list:
+			 * the highest, until the load says otherwise.
+			 */
+			if (cppc_set(cd, top) != 0) {
+				aprint_error_dev(self, "domain %s: the level "
+				    "cannot be set: its CPUs' rates are not "
+				    "governed from here\n", cd->cd_name);
+				continue;
+			}
+			ca.ca_current = top;
+			ca.ca_set = cppc_set;
+		} else {
+			ca.ca_range = cppc_range;
+			ca.ca_get = cppc_get;
+		}
 		cd->cd_domain = cpufreq_domain_register(&ca);
 		if (cd->cd_domain == NULL) {
 			aprint_error_dev(self,
@@ -1028,11 +1311,31 @@ cppc_finalize(device_t self)
 		if (cd->cd_guaranteed != 0)
 			snprintf(sustained, sizeof(sustained),
 			    ", sustained %u", cd->cd_guaranteed / 1000);
-		aprint_normal_dev(self, "domain %s: %u to %u MHz, "
+		aprint_normal_dev(self, "domain %s: %u to %u MHz%s, "
 		    "nominal %u, most efficient from %u%s\n",
-		    cd->cd_name, cd->cd_rates[0] / 1000,
-		    cd->cd_rates[1] / 1000, cd->cd_nominal / 1000,
-		    cd->cd_nonlinear / 1000, sustained);
+		    cd->cd_name, cd->cd_rates[0] / 1000, top / 1000,
+		    cd->cd_desired ? " set from here" : "",
+		    cd->cd_nominal / 1000, cd->cd_nonlinear / 1000, sustained);
+	}
+
+	/* The older names, where the level is set from here.  */
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		struct cppc_softc * const sc = cppc_scs[cpu_index(ci)];
+		size_t len, off = 0;
+		u_int i;
+
+		if (sc == NULL || !sc->sc_desired || !sc->sc_ok)
+			continue;
+		cd = &cppc_domains[sc->sc_domain];
+		if (cd->cd_domain == NULL)
+			continue;
+		len = cd->cd_nrates * strlen("########## ") + 1;
+		sc->sc_available = kmem_zalloc(len, KM_SLEEP);
+		for (i = cd->cd_nrates; i-- > 0;)
+			off += snprintf(sc->sc_available + off, len - off,
+			    "%s%u", off != 0 ? " " : "",
+			    cd->cd_rates[i] / 1000);
+		(void)cppc_sysctl_nodes(sc, cppc_alias_sysctl);
 	}
 	return 0;
 }
@@ -1060,7 +1363,7 @@ cppc_suspend(device_t self, const pmf_qual_t *qual)
 {
 	struct cppc_softc * const sc = device_private(self);
 
-	if (sc->sc_auto && sc->sc_ok && cppc_domains != NULL &&
+	if (cppc_governed(sc) && sc->sc_ok && cppc_domains != NULL &&
 	    cppc_domains[sc->sc_domain].cd_domain != NULL) {
 		sc->sc_suspended = cppc_domains[sc->sc_domain].cd_domain;
 		cpufreq_domain_suspend(sc->sc_suspended);
