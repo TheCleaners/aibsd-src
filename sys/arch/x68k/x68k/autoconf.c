@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: autoconf.c,v 1.69 2024/01/07 07:58:35 isaki Exp $");
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/vnode.h>
 #include <sys/reboot.h>
 #include <sys/conf.h>
 #include <sys/device.h>
@@ -153,6 +154,9 @@ device_register(device_t dev, void *aux)
 	return;
 
 found:
+	/* Matched before the root was mounted, or not at all.  */
+	if (rootvnode != NULL)
+		return;
 	if (booted_device) {
 		/* XXX should be a "panic()" */
 		printf("warning: double match for boot device (%s, %s)\n",

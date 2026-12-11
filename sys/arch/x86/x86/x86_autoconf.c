@@ -644,6 +644,10 @@ device_register(device_t dev, void *aux)
 	if (isaboot == NULL && pciboot == NULL)
 		return;
 
+	/* Matched before the root was mounted, or not at all.  */
+	if (rootvnode != NULL)
+		return;
+
 	if (booted_device != NULL) {
 		/* XXX should be a panic() */
 		dmatch(__func__, dev, "device/register");

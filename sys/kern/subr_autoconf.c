@@ -114,6 +114,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_autoconf.c,v 1.322 2026/11/16 20:30:07 riastrad
 #include <sys/stdarg.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
+#include <sys/vnode.h>
 #include <sys/unistd.h>
 
 #include <machine/limits.h>
@@ -1903,11 +1904,21 @@ config_device_register(device_t dev, void *aux)
 	struct device_register_args args = {
 		.aux = aux,
 	};
+	device_t booted = booted_device;
 
 	/* We don't really care if this fails. */
 	device_call(dev, DEVICE_REGISTER(&args));
 
 	device_register(dev, aux);
+
+	/*
+	 * The ports' device_register() matches devices against what the
+	 * boot loader said it booted from.  Once the root is mounted that
+	 * is decided: a device attaching later (one coming back after a
+	 * detach, a hot-plugged one) does not change it.
+	 */
+	if (rootvnode != NULL)
+		booted_device = booted;
 }
 
 /*
@@ -2450,6 +2461,12 @@ config_detach_release(device_t dev, int flags)
 
 	if (dev->dv_cfdata != NULL && (flags & DETACH_QUIET) == 0)
 		aprint_normal_dev(dev, "detached\n");
+
+	/* Not to be found through these once it is freed.  */
+	if (booted_device == dev)
+		booted_device = NULL;
+	if (root_device == dev)
+		root_device = NULL;
 
 out:
 	config_detach_exit(dev);

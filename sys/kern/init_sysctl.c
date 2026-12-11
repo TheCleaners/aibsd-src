@@ -1494,8 +1494,10 @@ sysctl_root_device(SYSCTLFN_ARGS)
 	struct sysctlnode node;
 
 	node = *rnode;
-	node.sysctl_data = __UNCONST(device_xname(root_device));
-	node.sysctl_size = strlen(device_xname(root_device)) + 1;
+	/* NULL once the root's device has detached.  */
+	node.sysctl_data = __UNCONST(root_device != NULL ?
+	    device_xname(root_device) : "");
+	node.sysctl_size = strlen(node.sysctl_data) + 1;
 	return (sysctl_lookup(SYSCTLFN_CALL(&node)));
 }
 

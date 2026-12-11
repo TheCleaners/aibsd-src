@@ -269,7 +269,8 @@ device_register(device_t dev, void *aux)
 			found = pciboot;
 	}
 
-	if (found) {
+	/* Matched before the root was mounted, or not at all.  */
+	if (found && rootvnode == NULL) {
 		if (booted_device) {
 			/* XXX should be a "panic()" */
 			printf("warning: double match for boot device (%s, %s)\n",
