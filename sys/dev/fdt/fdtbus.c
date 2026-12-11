@@ -34,6 +34,9 @@ __KERNEL_RCSID(0, "$NetBSD: fdtbus.c,v 1.48 2025/10/04 01:38:02 thorpej Exp $");
 #include <sys/device.h>
 #include <sys/kmem.h>
 #include <sys/cpu.h>
+#include <sys/mutex.h>
+#include <sys/once.h>
+#include <sys/queue.h>
 
 #include <sys/bus.h>
 
@@ -263,6 +266,9 @@ fdt_dma_translate(int phandle, struct fdt_dma_range **ranges, u_int *nranges)
 
 	const int entry_size = (addr_cells + paddr_cells + size_cells) * 4;
 
+	if (len < entry_size)
+		return 1;	/* not one whole entry: as if there were none */
+
 	*nranges = len / entry_size;
 	*ranges = kmem_alloc(sizeof(struct fdt_dma_range) * *nranges, KM_SLEEP);
 	for (n = 0; len >= entry_size; n++, len -= entry_size) {
@@ -282,25 +288,71 @@ fdt_dma_translate(int phandle, struct fdt_dma_range **ranges, u_int *nranges)
 }
 
 /*
+ * The DMA tags made, one for a node and for good: a tag cannot be
+ * given back (the ports make them by hand), and whoever asks for a
+ * node's tag again, a driver at each attach or the node added a
+ * second time, gets the one there is.
+ */
+struct fdt_dma_tag {
+	SLIST_ENTRY(fdt_dma_tag) dt_list;
+	int			dt_phandle;
+	bus_dma_tag_t		dt_tag;
+};
+
+static SLIST_HEAD(, fdt_dma_tag) fdt_dma_tags =
+    SLIST_HEAD_INITIALIZER(fdt_dma_tags);
+static kmutex_t fdt_dma_tags_lock;
+static ONCE_DECL(fdt_dma_tags_once);
+
+static int
+fdt_dma_tags_init(void)
+{
+
+	mutex_init(&fdt_dma_tags_lock, MUTEX_DEFAULT, IPL_NONE);
+	return 0;
+}
+
+/*
  * The DMA tag of a node: memory as the buses above it address it
  * (their dma-ranges).  For a driver that does the DMA of a device
- * which is not the node it attached at.
+ * which is not the node it attached at.  The tag is the node's, the
+ * same at each call, and stays.
  */
 bus_dma_tag_t
 fdtbus_node_dma_tag(int phandle)
 {
 	struct fdt_dma_range *ranges = NULL;
+	struct fdt_dma_tag *dt;
 	u_int nranges = 0;
 	int parent;
 
-	parent = OF_parent(phandle);
-	while (parent != -1) {
-		if (fdt_dma_translate(parent, &ranges, &nranges) != 0)
-			break;
-		parent = OF_parent(parent);
-	}
+	RUN_ONCE(&fdt_dma_tags_once, fdt_dma_tags_init);
 
-	return fdtbus_dma_tag_create(phandle, ranges, nranges);
+	/* Held while the tag is made: nobody makes a second meanwhile.  */
+	mutex_enter(&fdt_dma_tags_lock);
+	SLIST_FOREACH(dt, &fdt_dma_tags, dt_list) {
+		if (dt->dt_phandle == phandle)
+			break;
+	}
+	if (dt == NULL) {
+		parent = OF_parent(phandle);
+		while (parent != -1) {
+			if (fdt_dma_translate(parent, &ranges, &nranges) != 0)
+				break;
+			parent = OF_parent(parent);
+		}
+
+		dt = kmem_alloc(sizeof(*dt), KM_SLEEP);
+		dt->dt_phandle = phandle;
+		/* The tag has its own copy of the ranges.  */
+		dt->dt_tag = fdtbus_dma_tag_create(phandle, ranges, nranges);
+		if (ranges != NULL)
+			kmem_free(ranges, sizeof(*ranges) * nranges);
+		SLIST_INSERT_HEAD(&fdt_dma_tags, dt, dt_list);
+	}
+	mutex_exit(&fdt_dma_tags_lock);
+
+	return dt->dt_tag;
 }
 
 static bus_dma_tag_t
