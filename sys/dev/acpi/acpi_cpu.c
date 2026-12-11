@@ -340,13 +340,35 @@ acpicpu_start(device_t self)
 	}
 }
 
-/* Set every CPU to the rate; cpufreq(9) carries it to each.  */
+/*
+ * Set every CPU to the rate; cpufreq(9) carries it to each.  The rate
+ * is the domain's only once every CPU has it: acpicpu_pstate_set()
+ * leaves a CPU's sc_pstate_current at the rate it set and at 0 where
+ * it could not (a state this CPU's table lacks, a register that did
+ * not follow).  A CPU that failed is named there; here the domain is
+ * told, which keeps what it had as the rate and offers this one again
+ * later.  The CPUs that took it stay at it meanwhile.
+ */
 static int
 acpicpu_domain_set(void *cookie, u_int khz)
 {
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	struct acpicpu_softc *sc;
+	int error = 0;
 
 	cpufreq_set_all(khz / 1000);
-	return cpufreq_get(curcpu()) == khz / 1000 ? 0 : EIO;
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		sc = acpicpu_sc[ci->ci_acpiid];
+		if (sc == NULL || (sc->sc_flags & ACPICPU_FLAG_P) == 0)
+			continue;
+		mutex_enter(&sc->sc_mtx);
+		if (sc->sc_pstate_current != khz / 1000)
+			error = EIO;
+		mutex_exit(&sc->sc_mtx);
+	}
+	return error;
 }
 
 /*
