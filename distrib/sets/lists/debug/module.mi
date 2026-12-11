@@ -482,6 +482,8 @@
 ./usr/libdata/debug/usr/tests/modules/t_ufetchstore.debug		tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/recmutex_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/recmutex_tester/recmutex_tester.kmod.debug	tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/mbuf_jumbo_tester			tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/mbuf_jumbo_tester/mbuf_jumbo_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/taskqueue_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/taskqueue_tester/taskqueue_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/threadpool_tester			tests-sys-debug	atf,debug,rump

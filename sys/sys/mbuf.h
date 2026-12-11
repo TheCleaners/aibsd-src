@@ -327,6 +327,12 @@ MBUF_DEFINE(_mbuf_dummy, 1, 1);
 #define MINCLSIZE	(MHLEN+MLEN+1)	/* smallest amount to put in cluster */
 
 /*
+ * Jumbo clusters are clusters of a size above MCLBYTES, which
+ * m_cljget(), m_getjcl() and m_get2() hand out.  There is one size:
+ */
+#define MJUMPAGESIZE	PAGE_SIZE	/* a page */
+
+/*
  * The *real* struct mbuf
  */
 MBUF_DEFINE(mbuf, MHLEN, MLEN);
@@ -754,10 +760,13 @@ int	m_apply(struct mbuf *, int, int,
     int (*)(void *, void *, unsigned int), void *);
 void	m_cat(struct mbuf *,struct mbuf *);
 void	m_clget(struct mbuf *, int);
+void	m_cljget(struct mbuf *, int, int);
 void	m_copyback(struct mbuf *, int, int, const void *);
 struct	mbuf *m_copyback_cow(struct mbuf *, int, int, const void *, int);
 int	m_makewritable(struct mbuf **, int, int, int);
 struct	mbuf *m_getcl(int, int, int);
+struct	mbuf *m_getjcl(int, int, int, int);
+struct	mbuf *m_get2(int, int, int, int);
 void	m_copydata(struct mbuf *, int, int, void *);
 void	m_verify_packet(struct mbuf *);
 struct	mbuf *m_free(struct mbuf *);

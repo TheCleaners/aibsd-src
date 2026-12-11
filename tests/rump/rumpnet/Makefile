@@ -4,6 +4,13 @@
 
 TESTSDIR=	${TESTSBASE}/rump/rumpnet
 
+TESTS_C=	t_mbuf_jumbo
+
+PROGDPLIBS+=	kernspace	${.CURDIR}/../kernspace
+LDADD+=		-lrumpnet_netinet -lrumpnet_net -lrumpnet ${LIBRUMPBASE}
+
+WARNS=	4
+
 TESTS_SH=	t_shmif
 
 .include <bsd.test.mk>

@@ -27,13 +27,16 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd June 28, 2022
+.Dd December 11, 2026
 .Dt MBUF 9
 .Os
 .Sh NAME
 .Nm mbuf ,
 .Nm m_get ,
 .Nm m_gethdr ,
+.Nm m_get2 ,
+.Nm m_getjcl ,
+.Nm m_cljget ,
 .Nm m_devget ,
 .Nm m_copym ,
 .Nm m_copypacket ,
@@ -72,6 +75,12 @@
 .Fn m_get "int how" "int type"
 .Ft struct mbuf *
 .Fn m_gethdr "int how" "int type"
+.Ft struct mbuf *
+.Fn m_get2 "int size" "int how" "int type" "int flags"
+.Ft struct mbuf *
+.Fn m_getjcl "int how" "int type" "int flags" "int size"
+.Ft void
+.Fn m_cljget "struct mbuf *m" "int how" "int size"
 .Ft struct mbuf *
 .Fn m_devget "char *buf" "int totlen" "int off" "struct ifnet *ifp"
 .Ft struct mbuf *
@@ -251,6 +260,73 @@ from caller.
 The
 .Fa type
 parameter is an mbuf type.
+.It Fn m_get2 "int size" "int how" "int type" "int flags"
+Allocates an mbuf with room for
+.Fa size
+bytes in one piece: an mbuf alone if they fit in it, else an mbuf with
+the smallest cluster that holds them, which is a cluster of
+.Dv MCLBYTES
+or a jumbo cluster of
+.Dv MJUMPAGESIZE
+bytes, the size of a page.
+Returns
+.Dv NULL
+if
+.Fa size
+is larger than that or if nothing could be allocated.
+With
+.Dv M_PKTHDR
+in
+.Fa flags
+the mbuf has a packet header.
+The length of the mbuf is zero.
+.It Fn m_getjcl "int how" "int type" "int flags" "int size"
+Allocates an mbuf with a cluster of exactly
+.Fa size
+bytes, which must be
+.Dv MCLBYTES
+or
+.Dv MJUMPAGESIZE ,
+and returns
+.Dv NULL
+if it cannot.
+With
+.Dv M_PKTHDR
+in
+.Fa flags
+the mbuf has a packet header.
+.It Fn m_cljget "struct mbuf *m" "int how" "int size"
+Allocates a cluster of exactly
+.Fa size
+bytes, which must be
+.Dv MCLBYTES
+or
+.Dv MJUMPAGESIZE ,
+and adds it to the mbuf
+.Fa m ,
+as
+.Fn MCLGET
+does with a cluster of
+.Dv MCLBYTES .
+The flag
+.Dv M_EXT
+is set upon success.
+.Pp
+A jumbo cluster is a cluster in every respect: one physically
+contiguous, writable buffer that mbufs share by reference.
+The clusters of
+.Dv MJUMPAGESIZE
+come from a pool of their own, whose limit is the
+.Xr sysctl 7
+variable
+.Va kern.mbuf.nmbjumbop .
+Unless it has been set, the limit is the number of such clusters that
+take as much memory as
+.Va kern.mbuf.nmbclusters
+clusters do, and follows that variable.
+Where a page is no larger than
+.Dv MCLBYTES
+there is no such pool and the limit reads as zero.
 .It Fn m_devget "char *buf" "int totlen" "int off" "struct ifnet *ifp"
 Copies
 .Fa len

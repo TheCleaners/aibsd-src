@@ -191,6 +191,7 @@
 ./usr/libdata/debug/usr/tests/rump			tests-syscall-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/rump/modautoload		tests-syscall-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/rump/rumpkern		tests-syscall-debug	compattestfile,atf
+./usr/libdata/debug/usr/tests/rump/rumpnet		tests-syscall-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/rump/rumpkern/h_client	tests-syscall-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/rump/rumpkern/h_server	tests-syscall-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/rump/rumpvfs		tests-syscall-debug	compattestfile,atf
@@ -4687,6 +4688,7 @@
 ./usr/tests/rump/rumpnet/Atffile			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpnet/Kyuafile			tests-rump-tests	atf,rump,kyua
 ./usr/tests/rump/rumpnet/t_shmif			tests-rump-tests	atf,rump
+./usr/tests/rump/rumpnet/t_mbuf_jumbo		tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpvfs				tests-rump-tests	compattestfile,atf
 ./usr/tests/rump/rumpvfs/Atffile			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpvfs/Kyuafile			tests-rump-tests	atf,rump,kyua

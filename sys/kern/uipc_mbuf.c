@@ -94,6 +94,43 @@ __KERNEL_RCSID(0, "$NetBSD: uipc_mbuf.c,v 1.255 2024/12/15 11:07:10 skrll Exp $"
 pool_cache_t mb_cache;	/* mbuf cache */
 static pool_cache_t mcl_cache;	/* mbuf cluster cache */
 
+/*
+ * Jumbo clusters: clusters of the sizes above MCLBYTES that
+ * m_cljget() hands out, each size from a pool cache of its own.
+ *
+ * A jumbo cluster is a cluster like any other (M_EXT_CLUSTER): one
+ * physically contiguous buffer whose physical address is in
+ * ext_paddr where the pool knows it, which bus_dma(9) relies on.  A
+ * size that does not fit in a page therefore needs pages that are
+ * contiguous, also when the pool grows from an interrupt handler.
+ * Only the page-size class is here, because its pages are single
+ * ones.
+ *
+ * Each class has a limit on the number of its clusters.  By default
+ * it is the number that takes as much memory as nmbclusters clusters
+ * of MCLBYTES, and follows nmbclusters; set through sysctl it stays
+ * as set.
+ */
+struct mjumbo_class {
+	u_int		mjc_size;	/* cluster size */
+	const char	*mjc_wchan;	/* pool name */
+	const char	*mjc_sysctl;	/* name of the limit in kern.mbuf */
+	const char	*mjc_warnmsg;
+	pool_cache_t	mjc_cache;
+	int		mjc_limit;
+	bool		mjc_limit_set;	/* by the administrator */
+};
+
+static struct mjumbo_class mjumbo_classes[] = {
+	{
+		/* mjc_size is PAGE_SIZE, which need not be a constant. */
+		.mjc_wchan = "mjumpgpl",
+		.mjc_sysctl = "nmbjumbop",
+		.mjc_warnmsg = "WARNING: mjumpgpl limit reached; "
+		    "increase kern.mbuf.nmbjumbop",
+	},
+};
+
 struct mbstat mbstat;
 int max_linkhdr;
 int max_protohdr;
@@ -172,6 +209,76 @@ nmbclusters_limit(void)
 }
 
 /*
+ * The number of clusters of a jumbo class that take as much memory as
+ * n clusters of MCLBYTES.
+ */
+static int
+mjumbo_count(const struct mjumbo_class *mjc, int n)
+{
+
+	return MAX(1, (uint64_t)n * MCLBYTES / mjc->mjc_size);
+}
+
+/*
+ * The jumbo class of clusters of the given size, NULL if there is
+ * none.
+ */
+static struct mjumbo_class *
+mjumbo_class_lookup(size_t size)
+{
+	struct mjumbo_class *mjc;
+
+	for (mjc = mjumbo_classes;
+	     mjc < &mjumbo_classes[__arraycount(mjumbo_classes)]; mjc++) {
+		if (mjc->mjc_size == size && mjc->mjc_cache != NULL)
+			return mjc;
+	}
+	return NULL;
+}
+
+/*
+ * Set the limits of the jumbo classes that follow nmbclusters.
+ */
+static void
+mjumbo_setlimits(void)
+{
+	struct mjumbo_class *mjc;
+
+	for (mjc = mjumbo_classes;
+	     mjc < &mjumbo_classes[__arraycount(mjumbo_classes)]; mjc++) {
+		if (mjc->mjc_cache == NULL || mjc->mjc_limit_set)
+			continue;
+		mjc->mjc_limit = mjumbo_count(mjc, nmbclusters);
+		pool_cache_sethardlimit(mjc->mjc_cache, mjc->mjc_limit,
+		    mjc->mjc_warnmsg, 60);
+	}
+}
+
+static void
+mjumbo_init(void)
+{
+	struct mjumbo_class *mjc;
+
+	mjumbo_classes[0].mjc_size = MJUMPAGESIZE;
+
+	for (mjc = mjumbo_classes;
+	     mjc < &mjumbo_classes[__arraycount(mjumbo_classes)]; mjc++) {
+		/*
+		 * Where a page is no larger than a cluster, clusters
+		 * serve.
+		 */
+		if (mjc->mjc_size <= MCLBYTES)
+			continue;
+		mjc->mjc_cache = pool_cache_init(mjc->mjc_size,
+		    COHERENCY_UNIT, 0, 0, mjc->mjc_wchan, NULL, IPL_VM,
+		    NULL, NULL, NULL);
+		KASSERT(mjc->mjc_cache != NULL);
+		pool_cache_set_drain_hook(mjc->mjc_cache, mb_drain, NULL);
+	}
+	mjumbo_setlimits();
+}
+
+/*
  * Initialize the mbuf allocator.
  */
 void
@@ -211,6 +318,8 @@ mbinit(void)
 	 * reached message max once a minute.
 	 */
 	pool_cache_sethardlimit(mcl_cache, nmbclusters, mclpool_warnmsg, 60);
+
+	mjumbo_init();
 
 	mbstat_percpu = percpu_alloc(sizeof(struct mbstat_cpu));
 
@@ -314,6 +423,7 @@ sysctl_kern_mbuf(SYSCTLFN_ARGS)
 		nmbclusters = newval;
 		pool_cache_sethardlimit(mcl_cache, nmbclusters,
 		    mclpool_warnmsg, 60);
+		mjumbo_setlimits();
 		break;
 	case MBUF_MBLOWAT:
 		mblowat = newval;
@@ -437,6 +547,38 @@ sysctl_kern_mbuf_stats(SYSCTLFN_ARGS)
 	return sysctl_lookup(SYSCTLFN_CALL(&node));
 }
 
+/*
+ * sysctl helper routine for the limit of a jumbo cluster class.  Like
+ * nmbclusters it can be raised only, up to the memory that
+ * nmbclusters_limit clusters would take.
+ */
+static int
+sysctl_kern_mbuf_jumbo(SYSCTLFN_ARGS)
+{
+	struct mjumbo_class *mjc = rnode->sysctl_data;
+	struct sysctlnode node;
+	int error, newval;
+
+	node = *rnode;
+	node.sysctl_data = &newval;
+	newval = mjc->mjc_limit;
+
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (mjc->mjc_cache == NULL)
+		return SET_ERROR(EOPNOTSUPP);
+	if (newval < mjc->mjc_limit)
+		return SET_ERROR(EINVAL);
+	if (newval > mjumbo_count(mjc, nmbclusters_limit()))
+		return SET_ERROR(EINVAL);
+	mjc->mjc_limit = newval;
+	mjc->mjc_limit_set = true;
+	pool_cache_sethardlimit(mjc->mjc_cache, mjc->mjc_limit,
+	    mjc->mjc_warnmsg, 60);
+	return 0;
+}
+
 static void
 sysctl_kern_mbuf_setup(void)
 {
@@ -499,6 +641,16 @@ sysctl_kern_mbuf_setup(void)
 		       SYSCTL_DESCR("Limit of nmbclusters"),
 		       sysctl_kern_mbuf, 0, NULL, 0,
 		       CTL_KERN, KERN_MBUF, MBUF_NMBCLUSTERS_LIMIT, CTL_EOL);
+	for (struct mjumbo_class *mjc = mjumbo_classes;
+	     mjc < &mjumbo_classes[__arraycount(mjumbo_classes)]; mjc++) {
+		sysctl_createv(&mbuf_sysctllog, 0, NULL, NULL,
+			       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
+			       CTLTYPE_INT, mjc->mjc_sysctl,
+			       SYSCTL_DESCR("Limit on the number of jumbo "
+					    "mbuf clusters of one size"),
+			       sysctl_kern_mbuf_jumbo, 0, (void *)mjc, 0,
+			       CTL_KERN, KERN_MBUF, CTL_CREATE, CTL_EOL);
+	}
 }
 
 static int
@@ -661,6 +813,103 @@ m_clget(struct mbuf *m, int how)
 	/* ext_paddr initialized above */
 
 	mowner_ref(m, M_EXT|M_EXT_CLUSTER);
+}
+
+/*
+ * Attach a cluster of the given size, which is MCLBYTES or the size
+ * of a jumbo class, as m_clget() attaches one of MCLBYTES.
+ */
+void
+m_cljget(struct mbuf *m, int how, int size)
+{
+	struct mjumbo_class *mjc;
+
+	if (size == MCLBYTES) {
+		m_clget(m, how);
+		return;
+	}
+	mjc = mjumbo_class_lookup(size);
+	if (__predict_false(mjc == NULL))
+		panic("%s: no clusters of size %d", __func__, size);
+
+	m->m_ext_storage.ext_buf = (char *)pool_cache_get_paddr(mjc->mjc_cache,
+	    how == M_WAIT ? (PR_WAITOK|PR_LIMITFAIL) : PR_NOWAIT,
+	    &m->m_ext_storage.ext_paddr);
+
+	if (m->m_ext_storage.ext_buf == NULL)
+		return;
+
+	/* One page from its start: contiguous by nature. */
+	KASSERTMSG(((vaddr_t)m->m_ext_storage.ext_buf & PAGE_MASK) == 0 &&
+	    mjc->mjc_size <= PAGE_SIZE,
+	    "m=%p m->m_ext_storage.ext_buf=%p size=%u",
+	    m, m->m_ext_storage.ext_buf, mjc->mjc_size);
+
+	MCLINITREFERENCE(m);
+	m->m_data = m->m_ext.ext_buf;
+	m->m_flags = (m->m_flags & ~M_EXTCOPYFLAGS) |
+	    M_EXT|M_EXT_CLUSTER|M_EXT_RW;
+	m->m_ext.ext_size = mjc->mjc_size;
+	m->m_ext.ext_free = NULL;
+	m->m_ext.ext_arg = NULL;
+	/* ext_paddr initialized above */
+
+	mowner_ref(m, M_EXT|M_EXT_CLUSTER);
+}
+
+/*
+ * An mbuf with a cluster of the given size, as m_cljget() takes it.
+ */
+struct mbuf *
+m_getjcl(int how, int type, int flags, int size)
+{
+	struct mbuf *mp;
+
+	if ((flags & M_PKTHDR) != 0)
+		mp = m_gethdr(how, type);
+	else
+		mp = m_get(how, type);
+
+	if (mp == NULL)
+		return NULL;
+
+	m_cljget(mp, how, size);
+	if ((mp->m_flags & M_EXT) != 0)
+		return mp;
+
+	m_free(mp);
+	return NULL;
+}
+
+/*
+ * An mbuf with room for size bytes in one piece: the mbuf alone if
+ * they fit in it, else with the smallest cluster that holds them.
+ * NULL if no cluster is large enough.
+ */
+struct mbuf *
+m_get2(int size, int how, int type, int flags)
+{
+	const struct mjumbo_class *mjc, *best = NULL;
+
+	KASSERT(size >= 0);
+
+	if (size <= MHLEN || (size <= MLEN && (flags & M_PKTHDR) == 0)) {
+		if ((flags & M_PKTHDR) != 0)
+			return m_gethdr(how, type);
+		return m_get(how, type);
+	}
+	if (size <= MCLBYTES)
+		return m_getcl(how, type, flags);
+
+	for (mjc = mjumbo_classes;
+	     mjc < &mjumbo_classes[__arraycount(mjumbo_classes)]; mjc++) {
+		if (mjc->mjc_cache != NULL && mjc->mjc_size >= (u_int)size &&
+		    (best == NULL || mjc->mjc_size < best->mjc_size))
+			best = mjc;
+	}
+	if (best == NULL)
+		return NULL;
+	return m_getjcl(how, type, flags, best->mjc_size);
 }
 
 struct mbuf *
@@ -2006,7 +2255,18 @@ m_ext_free(struct mbuf *m)
 			m_ext_free(m->m_ext_ref);
 			m->m_ext_ref = m;
 		} else if ((m->m_flags & M_EXT_CLUSTER) != 0) {
-			pool_cache_put_paddr(mcl_cache,
+			pool_cache_t cache = mcl_cache;
+
+			if (__predict_false(m->m_ext.ext_size != MCLBYTES)) {
+				struct mjumbo_class *mjc =
+				    mjumbo_class_lookup(m->m_ext.ext_size);
+
+				KASSERTMSG(mjc != NULL,
+				    "mbuf %p: cluster of unknown size %zu",
+				    m, (size_t)m->m_ext.ext_size);
+				cache = mjc->mjc_cache;
+			}
+			pool_cache_put_paddr(cache,
 			    m->m_ext.ext_buf, m->m_ext.ext_paddr);
 		} else if (m->m_ext.ext_free) {
 			(*m->m_ext.ext_free)(m,
