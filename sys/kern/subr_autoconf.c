@@ -114,7 +114,6 @@ __KERNEL_RCSID(0, "$NetBSD: subr_autoconf.c,v 1.322 2026/11/16 20:30:07 riastrad
 #include <sys/stdarg.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
-#include <sys/vnode.h>
 #include <sys/unistd.h>
 
 #include <machine/limits.h>
@@ -256,6 +255,13 @@ static bool alldevs_garbage = false;
  * sleep may be gone after it if this changed.
  */
 static u_int config_ndetached;
+
+/*
+ * Set once the root file system is mounted: from then on the boot
+ * device is decided.  Kept here, not read from the VFS, so that
+ * autoconfiguration does not depend on it.
+ */
+static bool config_rootfs_is_mounted __read_mostly;
 
 static struct devicelist config_pending =
     TAILQ_HEAD_INITIALIZER(config_pending);
@@ -1926,8 +1932,19 @@ config_device_register(device_t dev, void *aux)
 	 * may sleep, and a detach meanwhile may have freed the device
 	 * saved (or cleared it here): then there is none to go back to.
 	 */
-	if (rootvnode != NULL && booted_device != booted)
+	if (config_rootfs_is_mounted && booted_device != booted)
 		booted_device = config_ndetached == ndetached ? booted : NULL;
+}
+
+/*
+ * The root file system is mounted: devices attaching from now on do
+ * not change which one the system booted from.
+ */
+void
+config_rootfs_mounted(void)
+{
+
+	config_rootfs_is_mounted = true;
 }
 
 /*

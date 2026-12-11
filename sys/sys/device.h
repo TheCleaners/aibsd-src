@@ -563,6 +563,7 @@ cfdata_t config_search(device_t, void *, const struct cfargs *);
 cfdata_t config_rootsearch(cfsubmatch_t, const char *, void *);
 device_t config_found(device_t, void *, cfprint_t, const struct cfargs *);
 device_t config_rootfound(const char *, void *);
+void	config_rootfs_mounted(void);
 device_t config_attach(device_t, cfdata_t, void *, cfprint_t,
 	    const struct cfargs *);
 device_t config_found_acquire(device_t, void *, cfprint_t,

@@ -1352,6 +1352,7 @@ done:
 			panic("cannot find root vnode, error=%d", error);
 		cwdi0.cwdi_cdir = rootvnode;
 		cwdi0.cwdi_rdir = NULL;
+		config_rootfs_mounted();
 
 		/*
 		 * Now that root is mounted, we can fixup initproc's CWD
