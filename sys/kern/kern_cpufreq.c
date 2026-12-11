@@ -567,16 +567,20 @@ cpufreq_hold_min(const struct cpufreq_domain *cd)
 
 /*
  * The rate the domain is to run at, from the load, the policy and the
- * requests as they are now.
+ * requests as they are now.  *heldp: that would be the rate a set
+ * refused, whose time to be offered again has not come, and the rate
+ * last set stands in for it.
  */
 static u_int
-cpufreq_resolve(struct cpufreq_domain *cd, uint64_t now, bool *burstp)
+cpufreq_resolve(struct cpufreq_domain *cd, uint64_t now, bool *burstp,
+    bool *heldp)
 {
 	u_int want, t;
 
 	KASSERT(mutex_owned(&cd->cd_lock));
 
 	*burstp = false;
+	*heldp = false;
 	switch (cd->cd_policy) {
 	case CPUFREQ_POLICY_FIXED:
 		want = cd->cd_fixed;
@@ -619,8 +623,10 @@ cpufreq_resolve(struct cpufreq_domain *cd, uint64_t now, bool *burstp)
 		cd->cd_busy_since = 0;
 
 	/* A rate the set refused is left alone for a while.  */
-	if (t == cd->cd_denied && now < cd->cd_denied_until)
+	if (t == cd->cd_denied && now < cd->cd_denied_until) {
 		t = cd->cd_cur;
+		*heldp = true;
+	}
 	return t;
 }
 
@@ -668,7 +674,7 @@ cpufreq_thread(void *arg)
 	struct cpufreq_domain * const cd = arg;
 	uint64_t now, t0, took;
 	u_int target, from;
-	bool burst;
+	bool burst, held;
 	int error;
 
 	mutex_enter(&cd->cd_lock);
@@ -690,18 +696,19 @@ cpufreq_thread(void *arg)
 				continue;
 			}
 			now = cpufreq_now();
-			target = cpufreq_resolve(cd, now, &burst);
+			target = cpufreq_resolve(cd, now, &burst, &held);
 			atomic_store_relaxed(&cd->cd_holdoff,
 			    target == cd->cd_cur &&
 			    (cd->cd_busy_since != 0 || (cd->cd_denied != 0 &&
 			    now < cd->cd_denied_until)));
 			/*
-			 * A rate the hardware forgot is set again, the
-			 * same one too; refused, after the wait.
+			 * A rate the hardware forgot, or may hold only
+			 * in part after a refused set, is set again, the
+			 * same one too, and at once: a limit that came
+			 * down meanwhile does not wait.  Only the refused
+			 * rate itself waits its time.
 			 */
-			if (target != cd->cd_cur || (cd->cd_stale &&
-			    (cd->cd_deny_wait == 0 ||
-			    now >= cd->cd_denied_until)))
+			if (target != cd->cd_cur || (cd->cd_stale && !held))
 				break;
 			/*
 			 * Above the lowest rate allowed, look again by
@@ -828,6 +835,13 @@ cpufreq_range_thread(void *arg)
 			cd->cd_nsets++;
 			atomic_store_relaxed(&cd->cd_cur, hi);
 		} else {
+			/*
+			 * Refused, perhaps after some of the CPUs took
+			 * it: the range last set is not what they hold,
+			 * so any other range is handed down at once, the
+			 * old one too.  Only this one waits its time.
+			 */
+			cd->cd_range_set = false;
 			cd->cd_deny_wait = cd->cd_deny_wait == 0 ?
 			    CPUFREQ_DENY_MIN_NS :
 			    MIN(2 * cd->cd_deny_wait, CPUFREQ_DENY_MAX_NS);

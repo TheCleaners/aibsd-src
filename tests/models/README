@@ -101,7 +101,10 @@ kern/CpuFreqSleep.tla	A clock domain across a suspend, where the
 			cpufreq_domain_resume): nothing is written to
 			or read from a CPU that is not on again, and
 			once all are back every CPU is given the rate
-			again.
+			again; a set refused after some CPUs took it
+			leaves the rate unknown, and the next rate
+			wanted is handed down at once unless it is the
+			refused one, whose wait applies.
 
 x86/TlbShoot.tla	How one CPU gets the others to drop TLB entries
 			and knows when they have (pmap_tlb_shootnow,
