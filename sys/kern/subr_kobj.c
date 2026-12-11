@@ -89,6 +89,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_kobj.c,v 1.80 2026/07/17 14:37:18 thorpej Exp $
 
 static int	kobj_relocate(kobj_t, bool);
 static int	kobj_checksyms(kobj_t, bool);
+static int	kobj_linkset_bounds(kobj_t);
 static void	kobj_out(const char *, int, kobj_t, const char *, ...)
     __printflike(4, 5);
 static void	kobj_jettison(kobj_t);
@@ -625,6 +626,14 @@ kobj_load(kobj_t ko)
 	}
 
 	/*
+	 * Give the object the bounds of its own link sets, before its
+	 * symbols are compared with and resolved against the kernel's.
+	 */
+	error = kobj_linkset_bounds(ko);
+	if (error)
+		goto out;
+
+	/*
 	 * Perform local relocations only.  Relocations relating to global
 	 * symbols will be done by kobj_affix().
 	 */
@@ -993,6 +1002,118 @@ kobj_findbase(kobj_t ko, int sec)
 			return (uintptr_t)ko->ko_progtab[i].addr;
 		}
 	}
+	return 0;
+}
+
+/*
+ * kobj_linkset_bounds:
+ *
+ *	Define the bounds of the object's own link sets.
+ *
+ *	A link set is walked from __start_link_set_<set> to
+ *	__stop_link_set_<set>.  The linker makes these symbols in a
+ *	final link only; in a relocatable one, as a module is, they stay
+ *	undefined unless a linker script defines them.  Left undefined
+ *	they would be resolved against the kernel's set of the same name,
+ *	and the module would walk that set and never its own.
+ *
+ *	So for every undefined bound whose set the object carries (a
+ *	section named link_set_<set>), the bound is defined here from
+ *	where that section was loaded.  The bound becomes a local symbol:
+ *	it is the object's own, as the hidden visibility of
+ *	__link_set_decl() says, it is relocated with the local symbols,
+ *	and no other module can pick it up from the kernel's symbol
+ *	tables.
+ *
+ *	An object without such a section keeps its undefined bounds, and
+ *	they resolve against the kernel's set (dtrace_sdt walks the
+ *	kernel's sets that way), the weak end of __link_set_decl() like
+ *	the start.  Bounds an object defines itself are not touched.
+ *
+ *	A set in two loaded sections (same name, different flags, which
+ *	a relocatable link keeps apart) has no single pair of bounds:
+ *	if more than one of them has contents the load fails.
+ *
+ *	The idea is that of FreeBSD's link_elf_fix_link_set()
+ *	(sys/kern/link_elf_obj.c).
+ */
+static int
+kobj_linkset_bounds(kobj_t ko)
+{
+	static const char startn[] = "__start_";
+	static const char stopn[] = "__stop_";
+	static const char setn[] = "link_set_";
+	const char *name, *set;
+	Elf_Sym *sym, *ms;
+	bool start;
+	int i, sec, nsec;
+
+	if (ko->ko_symcnt == 0)
+		return 0;
+
+	/* Entry zero is the undefined symbol. */
+	for (ms = (sym = ko->ko_symtab) + ko->ko_symcnt, sym++; sym < ms;
+	    sym++) {
+		if (sym->st_shndx != SHN_UNDEF || sym->st_name == 0 ||
+		    sym->st_name >= ko->ko_strtabsz)
+			continue;
+		if (ELF_ST_BIND(sym->st_info) != STB_GLOBAL &&
+		    ELF_ST_BIND(sym->st_info) != STB_WEAK)
+			continue;
+
+		name = ko->ko_strtab + sym->st_name;
+		if (strncmp(name, startn, sizeof(startn) - 1) == 0) {
+			start = true;
+			set = name + sizeof(startn) - 1;
+		} else if (strncmp(name, stopn, sizeof(stopn) - 1) == 0) {
+			start = false;
+			set = name + sizeof(stopn) - 1;
+		} else
+			continue;
+		if (strncmp(set, setn, sizeof(setn) - 1) != 0 ||
+		    set[sizeof(setn) - 1] == '\0')
+			continue;
+
+		/*
+		 * Find the set's section.  One with contents is taken
+		 * before an empty one.
+		 */
+		sec = -1;
+		nsec = 0;
+		for (i = 0; i < ko->ko_nprogtab; i++) {
+			if (strcmp(ko->ko_progtab[i].name, set) != 0)
+				continue;
+			if (ko->ko_progtab[i].size != 0) {
+				nsec++;
+				sec = i;
+			} else if (sec == -1)
+				sec = i;
+		}
+		if (sec == -1) {
+			/*
+			 * Not ours: the kernel's set.  __link_set_decl()
+			 * declares the end weak; it is to resolve as the
+			 * start does, or fail the load as the start does.
+			 */
+			sym->st_info = ELF_ST_INFO(STB_GLOBAL,
+			    ELF_ST_TYPE(sym->st_info));
+			continue;
+		}
+		if (nsec > 1) {
+			kobj_error(ko, "link set `%s' is in %d sections",
+			    set, nsec);
+			return SET_ERROR(ENOEXEC);
+		}
+
+		sym->st_value = (Elf_Addr)(uintptr_t)ko->ko_progtab[sec].addr;
+		if (!start)
+			sym->st_value += ko->ko_progtab[sec].size;
+		sym->st_size = 0;
+		sym->st_shndx = ko->ko_progtab[sec].sec;
+		sym->st_info = ELF_ST_INFO(STB_LOCAL,
+		    ELF_ST_TYPE(sym->st_info));
+	}
+
 	return 0;
 }
 

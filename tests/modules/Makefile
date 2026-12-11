@@ -17,6 +17,7 @@ TESTS_C+=	t_ufetchstore
 TESTS_C+=	t_reclaim
 TESTS_C+=	t_contig
 TESTS_C+=	t_callout
+TESTS_C+=	t_linkset
 CPPFLAGS.t_ufetchstore.c+=-I${.CURDIR}/ufetchstore
 .for i in t_modctl t_builtin t_kcov
 LDADD.${i}=	-lprop
@@ -41,6 +42,7 @@ SUBDIR+=	k_uvm
 SUBDIR+=	reclaim_tester
 SUBDIR+=	contig_tester
 SUBDIR+=	callout_tester
+SUBDIR+=	linkset_tester
 SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
 .if ${MACHINE} == "amd64"
