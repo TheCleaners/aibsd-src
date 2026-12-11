@@ -40,6 +40,9 @@ struct laglist {
 	u_int lag_dlt;
 	u_int lag_hlen;
 	struct bpf_if **lag_drvp;
+	bpf_write_fn_t lag_write;
+	void *lag_write_arg;
+	u_int lag_write_maxlen;
 
 	TAILQ_ENTRY(laglist) lag_entries;
 };
@@ -48,6 +51,8 @@ static TAILQ_HEAD(, laglist) lagdrvs = TAILQ_HEAD_INITIALIZER(lagdrvs);
 
 static void bpf_stub_attach(struct ifnet *, u_int, u_int, struct bpf_if **);
 static void bpf_stub_detach(struct ifnet *);
+static int bpf_stub_set_write(struct ifnet *, u_int, bpf_write_fn_t, void *,
+    u_int);
 
 static void bpf_stub_null(void);
 static void bpf_stub_warn(void);
@@ -69,6 +74,8 @@ struct bpf_ops bpf_ops_stub = {
 
 	.bpf_mtap_softint_init =	(void *)bpf_stub_null,
 	.bpf_mtap_softint =		(void *)bpf_stub_warn,
+
+	.bpf_set_write =	bpf_stub_set_write,
 };
 struct bpf_ops *bpf_ops;
 
@@ -83,6 +90,7 @@ bpf_stub_attach(struct ifnet *ifp, u_int dlt, u_int hlen, struct bpf_if **drvp)
 	lag->lag_dlt = dlt;
 	lag->lag_hlen = hlen;
 	lag->lag_drvp = drvp;
+	lag->lag_write = NULL;
 
 	mutex_enter(&handovermtx);
 	/*
@@ -143,6 +151,45 @@ bpf_stub_detach(struct ifnet *ifp)
 	}
 }
 
+/*
+ * A write function is kept with the attachment it is for, and set
+ * when the attachment is handed over.
+ */
+static int
+bpf_stub_set_write(struct ifnet *ifp, u_int dlt, bpf_write_fn_t fn, void *arg,
+    u_int maxlen)
+{
+	struct laglist *lag;
+	bool didhand = false;
+	int error = ENOENT;
+
+	mutex_enter(&handovermtx);
+	while (handover) {
+		didhand = true;
+		cv_wait(&handovercv, &handovermtx);
+	}
+	if (didhand) {
+		mutex_exit(&handovermtx);
+		KASSERT(bpf_ops != &bpf_ops_stub); /* revisit when unloadable */
+		return bpf_ops->bpf_set_write(ifp, dlt, fn, arg, maxlen);
+	}
+	TAILQ_FOREACH(lag, &lagdrvs, lag_entries) {
+		if (lag->lag_ifp != ifp || lag->lag_dlt != dlt)
+			continue;
+		if (lag->lag_write != NULL) {
+			error = EEXIST;
+			break;
+		}
+		lag->lag_write = fn;
+		lag->lag_write_arg = arg;
+		lag->lag_write_maxlen = maxlen;
+		error = 0;
+		break;
+	}
+	mutex_exit(&handovermtx);
+	return error;
+}
+
 static void
 bpf_stub_null(void)
 {
@@ -191,6 +238,11 @@ bpf_ops_handover_enter(struct bpf_ops *newops)
 		mutex_exit(&handovermtx);
 		newops->bpf_attach(lag->lag_ifp, lag->lag_dlt,
 		    lag->lag_hlen, lag->lag_drvp);
+		if (lag->lag_write != NULL) {
+			(void)newops->bpf_set_write(lag->lag_ifp,
+			    lag->lag_dlt, lag->lag_write, lag->lag_write_arg,
+			    lag->lag_write_maxlen);
+		}
 		kmem_free(lag, sizeof(*lag));
 		mutex_enter(&handovermtx);
 	}

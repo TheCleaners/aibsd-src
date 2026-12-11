@@ -16,6 +16,8 @@
 ./usr/tests/modules/contig_tester/contig_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/callout_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/callout_tester/callout_tester.kmod	tests-sys-tests	atf,rump
+./usr/tests/modules/bpf_write_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/bpf_write_tester/bpf_write_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/k_helper			tests-sys-tests		atf,rump
 ./usr/tests/modules/k_helper/k_helper.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/k_helper2			tests-sys-tests		atf,rump
@@ -33,6 +35,7 @@
 ./usr/tests/modules/t_builtin			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_contig			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_callout			tests-sys-tests		atf,rump
+./usr/tests/modules/t_bpf_write			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_kcov			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_klua_pr_52864 		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_linkset			tests-sys-tests		atf,rump

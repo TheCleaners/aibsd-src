@@ -24,7 +24,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd June 25, 2018
+.Dd December 11, 2026
 .Dt BPF 9
 .Os
 .Sh NAME
@@ -33,6 +33,12 @@
 .Sh SYNOPSIS
 .In sys/mbuf.h
 .In net/bpf.h
+.Ft int
+.Fo bpf_set_write
+.Fa "struct ifnet *ifp" "u_int dlt"
+.Fa "int (*fn)(struct ifnet *, struct mbuf *, void *)" "void *arg"
+.Fa "u_int maxlen"
+.Fc
 .Sh DESCRIPTION
 .Nm
 is called via an operations vector described by the following struct:
@@ -59,6 +65,65 @@ It is either a
 implementation or a real implementation, depending on whether
 .Nm
 is absent or present in the kernel, respectively.
+.Ss Write functions
+What a process writes to a
+.Xr bpf 4
+descriptor is one packet, which goes to the output function of the
+interface with the link level header of the descriptor's link type
+taken off.
+That is defined for a few link types only, and it is of no use to a
+link type that an interface attaches beside its own with
+.Fn bpf_attach2
+and that describes something its output function does not take, as the
+radio headers of a wireless interface do.
+.Pp
+.Fn bpf_set_write
+gives the link type
+.Fa dlt
+of the interface
+.Fa ifp
+a write function.
+A packet written to a descriptor of that link type is then handed to
+.Fa fn
+with the interface, the packet and
+.Fa arg ,
+exactly as it was written: an mbuf chain with a packet header, from
+which nothing was taken off.
+The write filter of the descriptor has been applied.
+A packet longer than
+.Fa maxlen
+bytes, or than the MTU of the interface if
+.Fa maxlen
+is zero, is refused with
+.Er EMSGSIZE
+and not handed on.
+.Fa fn
+is called from the thread that writes, with no lock held; it frees the
+packet, and what it returns is the error of the
+.Xr write 2 .
+Packets written are not fed back to the interface's input
+.Pq Dv BIOCSFEEDBACK
+for such a link type.
+.Pp
+The link type must have been attached.
+It can have one write function, which stays until
+.Fn bpf_detach :
+that waits for calls in progress, so
+.Fa fn
+and
+.Fa arg
+must remain valid until it returns.
+.Fn bpf_set_write
+returns zero,
+.Er ENOENT
+if the interface has no such link type, or
+.Er EEXIST
+if the link type has a write function already.
+It may be called before
+.Nm
+is present in the kernel, as
+.Fn bpf_attach2
+may.
 .Sh CODE REFERENCES
 The
 .Nm

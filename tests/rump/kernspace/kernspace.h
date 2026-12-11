@@ -47,6 +47,9 @@ void rumptest_workqueue_wait_pause(void);
 void rumptest_taskqueue(const char *);
 void rumptest_recmutex(const char *);
 void rumptest_mbuf_jumbo(const char *);
+struct bpf_write_result;
+void rumptest_bpf_write_setup(const char *);
+void rumptest_bpf_write_result(struct bpf_write_result *);
 void rumptest_callout_lock(const char *);
 
 void rumptest_sendsig(char *);

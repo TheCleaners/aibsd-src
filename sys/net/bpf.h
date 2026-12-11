@@ -439,6 +439,13 @@ struct bpf_ctx {
 
 struct bpf_if;
 
+/*
+ * A write function takes the packets that are written to descriptors
+ * of one link type of an interface (bpf_set_write), in place of the
+ * interface's output function.
+ */
+typedef int (*bpf_write_fn_t)(struct ifnet *, struct mbuf *, void *);
+
 struct bpf_ops {
 	void (*bpf_attach)(struct ifnet *, u_int, u_int, struct bpf_if **);
 	void (*bpf_detach)(struct ifnet *);
@@ -458,6 +465,9 @@ struct bpf_ops {
 	    void (*)(struct bpf_if *, struct ifnet *, int, int));
 	int (*bpf_deregister_track_event)(struct bpf_if **,
 	    void (*)(struct bpf_if *, struct ifnet *, int, int));
+
+	int (*bpf_set_write)(struct ifnet *, u_int, bpf_write_fn_t, void *,
+	    u_int);
 };
 
 extern struct bpf_ops *bpf_ops;
@@ -574,6 +584,17 @@ bpf_deregister_track_event(struct bpf_if **_dp,
 	if (bpf_ops->bpf_deregister_track_event == NULL)
 		return ENXIO;
 	return bpf_ops->bpf_deregister_track_event(_dp, _fun);
+}
+
+/*
+ * Have what is written to descriptors of link type _dlt of _ifp go to
+ * _fn.  After bpf_attach2() for that type; until bpf_detach().
+ */
+static __inline int
+bpf_set_write(struct ifnet *_ifp, u_int _dlt, bpf_write_fn_t _fn, void *_arg,
+    u_int _maxlen)
+{
+	return bpf_ops->bpf_set_write(_ifp, _dlt, _fn, _arg, _maxlen);
 }
 
 void	bpf_setops(void);

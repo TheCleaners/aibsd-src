@@ -236,7 +236,7 @@ static void	bpf_freed(struct bpf_d *);
 static void	bpf_free_filter(struct bpf_filter *);
 static void	bpf_ifname(struct ifnet *, struct ifreq *);
 static void	*bpf_mcpy(void *, const void *, size_t);
-static int	bpf_movein(struct ifnet *, struct uio *, int, uint64_t,
+static int	bpf_movein(struct ifnet *, struct uio *, int, bool, uint64_t,
 		    struct mbuf **, struct sockaddr *,
 		    struct bpf_filter **);
 static void	bpf_attachd(struct bpf_d *, struct bpf_if *);
@@ -296,8 +296,9 @@ const struct cdevsw bpf_cdevsw = {
 };
 
 static int
-bpf_movein(struct ifnet *ifp, struct uio *uio, int linktype, uint64_t mtu,
-    struct mbuf **mp, struct sockaddr *sockp, struct bpf_filter **wfilter)
+bpf_movein(struct ifnet *ifp, struct uio *uio, int linktype, bool whole,
+    uint64_t mtu, struct mbuf **mp, struct sockaddr *sockp,
+    struct bpf_filter **wfilter)
 {
 	struct mbuf *m, *m0, *n;
 	int error;
@@ -314,8 +315,15 @@ bpf_movein(struct ifnet *ifp, struct uio *uio, int linktype, uint64_t mtu,
 	 * is forwarded as is.
 	 * Also, we are careful to leave room at the front of the mbuf
 	 * for the link level header.
+	 *
+	 * For a link type with a write function of its own, the packet
+	 * goes to that function whole, whatever the type is.
 	 */
-	switch (linktype) {
+	if (whole) {
+		sockp->sa_family = AF_UNSPEC;
+		hlen = 0;
+		align = 0;
+	} else switch (linktype) {
 
 	case DLT_SLIP:
 		sockp->sa_family = AF_INET;
@@ -818,6 +826,8 @@ bpf_write(struct file *fp, off_t *offp, struct uio *uio,
 	int error;
 	static struct sockaddr_storage dst;
 	struct psref psref;
+	bpf_write_fn_t wfn;
+	uint64_t maxlen;
 	int bound;
 
 	/*
@@ -851,14 +861,30 @@ bpf_write(struct file *fp, off_t *offp, struct uio *uio,
 		goto out;
 	}
 
-	error = bpf_movein(ifp, uio, (int)bp->bif_dlt, ifp->if_mtu, &m,
-	    (struct sockaddr *) &dst, &d->bd_wfilter);
+	/*
+	 * The link type's own write function, if it has one, takes the
+	 * packet as it was written.  The function is set before its
+	 * argument and length limit can be needed, and stays.
+	 */
+	wfn = atomic_load_acquire(&bp->bif_write);
+	maxlen = ifp->if_mtu;
+	if (wfn != NULL && bp->bif_write_maxlen != 0)
+		maxlen = bp->bif_write_maxlen;
+
+	error = bpf_movein(ifp, uio, (int)bp->bif_dlt, wfn != NULL, maxlen,
+	    &m, (struct sockaddr *) &dst, &d->bd_wfilter);
 	if (error)
 		goto out;
 
-	if (m->m_pkthdr.len > ifp->if_mtu) {
+	if (m->m_pkthdr.len > maxlen) {
 		m_freem(m);
 		error = EMSGSIZE;
+		goto out;
+	}
+
+	if (wfn != NULL) {
+		/* The function frees the mbuf. */
+		error = (*wfn)(ifp, m, bp->bif_write_arg);
 		goto out;
 	}
 
@@ -2172,6 +2198,9 @@ _bpfattach(struct ifnet *ifp, u_int dlt, u_int hdrlen, struct bpf_if **driverp)
 	PSLIST_INIT(&bp->bif_dlist_head);
 	psref_target_init(&bp->bif_psref, bpf_psref_class);
 	SLIST_INIT(&bp->bif_trackers);
+	bp->bif_write = NULL;
+	bp->bif_write_arg = NULL;
+	bp->bif_write_maxlen = 0;
 
 	BPF_IFLIST_WRITER_INSERT_HEAD(bp);
 
@@ -2577,6 +2606,47 @@ SYSCTL_SETUP(sysctl_net_bpf_setup, "bpf sysctls")
 
 }
 
+/*
+ * Give the link type dlt of ifp a write function: what is written to
+ * a descriptor of that type goes to fn(ifp, m, arg) as one packet in
+ * an mbuf chain, exactly as written, in place of the interface's
+ * output function.  fn is called from the writing thread with no lock
+ * held, frees the mbuf, and returns an error number for write(2).
+ * maxlen is the longest packet that may be written, or zero for the
+ * interface's MTU.
+ *
+ * The type must be attached (bpf_attach2) and can have one function,
+ * which stays until bpf_detach(): that waits for calls in progress,
+ * so the function and its argument must be valid until it returns.
+ */
+static int
+_bpf_set_write(struct ifnet *ifp, u_int dlt, bpf_write_fn_t fn, void *arg,
+    u_int maxlen)
+{
+	struct bpf_if *bp;
+	int error = ENOENT;
+
+	KASSERT(fn != NULL);
+
+	mutex_enter(&bpf_mtx);
+	BPF_IFLIST_WRITER_FOREACH(bp) {
+		if (bp->bif_ifp != ifp || bp->bif_dlt != dlt)
+			continue;
+		if (bp->bif_write != NULL) {
+			error = EEXIST;
+			break;
+		}
+		bp->bif_write_arg = arg;
+		bp->bif_write_maxlen = maxlen;
+		atomic_store_release(&bp->bif_write, fn);
+		error = 0;
+		break;
+	}
+	mutex_exit(&bpf_mtx);
+
+	return error;
+}
+
 static int
 _bpf_register_track_event(struct bpf_if **driverp,
     void (*_fun)(struct bpf_if *, struct ifnet *, int, int))
@@ -2640,6 +2710,7 @@ struct bpf_ops bpf_ops_kernel = {
 	.bpf_change_type =	_bpf_change_type,
 	.bpf_register_track_event = _bpf_register_track_event,
 	.bpf_deregister_track_event = _bpf_deregister_track_event,
+	.bpf_set_write =	_bpf_set_write,
 
 	.bpf_mtap =		_bpf_mtap,
 	.bpf_mtap2 =		_bpf_mtap2,

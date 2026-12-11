@@ -5,8 +5,10 @@
 TESTSDIR=	${TESTSBASE}/rump/rumpnet
 
 TESTS_C=	t_mbuf_jumbo
+TESTS_C+=	t_bpf_write
 
 PROGDPLIBS+=	kernspace	${.CURDIR}/../kernspace
+LDADD.t_bpf_write+=	-lrumpdev_bpf -lrumpdev
 LDADD+=		-lrumpnet_netinet -lrumpnet_net -lrumpnet ${LIBRUMPBASE}
 
 WARNS=	4

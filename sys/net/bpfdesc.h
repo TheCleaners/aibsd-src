@@ -187,6 +187,9 @@ struct bpf_if {
 	struct pslist_head bif_dlist_head;
 	struct psref_target bif_psref;
 	SLIST_HEAD(, bpf_event_tracker) bif_trackers;
+	bpf_write_fn_t bif_write;	/* takes what is written, or NULL */
+	void *bif_write_arg;
+	u_int bif_write_maxlen;
 #endif
 };
 
