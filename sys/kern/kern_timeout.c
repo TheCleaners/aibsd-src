@@ -82,6 +82,40 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
  * timeouts and 0 or negative for due timeouts.
  */
 
+/*
+ * Callouts with a lock (callout_init_mtx, callout_init_recmutex).
+ *
+ * The function of such a callout is called with the lock held, and
+ * whoever schedules or stops the callout holds the lock too.  The
+ * soft interrupt takes the lock after it has taken the callout off
+ * the wheel and given up the callout lock, and may have to wait for
+ * it -- for someone who then stops the callout or gives it a new
+ * time, and must be sure the function is not called for the old one.
+ *
+ * So the CPU that has taken such a callout says in cc_exec how far it
+ * is: CC_EXEC_WAIT until it has the callout's lock, then
+ * CC_EXEC_RUNNING, from where the call can no longer be prevented.  A
+ * holder of the lock that finds CC_EXEC_WAIT makes it
+ * CC_EXEC_CANCELLED, and the soft interrupt, once it has the lock,
+ * gives it back without calling.  cc_exec is written under the lock
+ * of the callout that is the CPU's cc_active: by the soft interrupt
+ * holding nothing else, by the others holding the callout lock too.
+ * A cancelled callout is no longer the CPU's cc_active: it may be
+ * destroyed or freed by its owner as soon as the lock is released, and
+ * the soft interrupt does not look at it again.  The soft interrupt
+ * has still to take the lock once, and the lock must stay until it
+ * has.  The CPU keeps the callout's address in cc_leaving for that
+ * time, which callout_halt() waits out: the lock may go when it has
+ * returned.  A soft interrupt that called the function likewise stops
+ * being cc_active, and becomes cc_leaving, before it gives up the
+ * lock.
+ *
+ * Callouts without a lock take none of this: callout_softclock()
+ * tells the two kinds apart in the test it makes for callouts that
+ * need the kernel lock.  tests/models/kern/CalloutLock.tla is the
+ * model.
+ */
+
 #define	_CALLOUT_PRIVATE
 
 #include <sys/param.h>
@@ -91,6 +125,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
 #include <sys/lwp.h>
 #include <sys/mutex.h>
 #include <sys/proc.h>
+#include <sys/recmutex.h>
 #include <sys/sleepq.h>
 #include <sys/syncobj.h>
 #include <sys/evcnt.h>
@@ -175,6 +210,9 @@ struct callout_cpu {
 	u_int		cc_ticks;
 	lwp_t		*cc_lwp;
 	callout_impl_t	*cc_active;
+	u_int		cc_exec;	/* cc_active has a lock: how far */
+	callout_impl_t	*cc_leaving;	/* done with it but for its lock */
+	void		*cc_exec_lock;	/* the lock of the callout taken */
 	struct evcnt	cc_ev_late;
 	struct evcnt	cc_ev_block;
 	struct callout_circq cc_todo;		/* Worklist */
@@ -184,6 +222,10 @@ struct callout_cpu {
 	struct cpu_info	*cc_cpu;
 };
 
+#define	CC_EXEC_WAIT		0	/* taking the callout's lock */
+#define	CC_EXEC_CANCELLED	1	/* stopped meanwhile: no call */
+#define	CC_EXEC_RUNNING		2	/* has the lock; function called */
+
 #ifdef DDB
 static struct callout_cpu ccb;
 #endif
@@ -191,6 +233,7 @@ static struct callout_cpu ccb;
 #ifndef CRASH /* _KERNEL */
 static void	callout_softclock(void *);
 static void	callout_wait(callout_impl_t *, void *, kmutex_t *);
+static bool	callout_wait_locked(callout_impl_t *, kmutex_t *);
 
 static struct callout_cpu callout_cpu0 __cacheline_aligned;
 static void *callout_sih __read_mostly;
@@ -284,6 +327,86 @@ callout_running_somewhere_else(callout_impl_t *c, struct callout_cpu *cc)
 }
 
 /*
+ * Check if a soft interrupt on an LWP that isn't curlwp is running the
+ * callout, or is done with it but has yet to take or to give up the
+ * callout's lock: what callout_halt() waits for.  The callout stays on
+ * the CPU meanwhile.
+ */
+static inline bool
+callout_busy_somewhere_else(callout_impl_t *c, struct callout_cpu *cc)
+{
+	KASSERT(c->c_cpu == cc);
+
+	return (cc->cc_active == c || cc->cc_leaving == c) &&
+	    cc->cc_lwp != curlwp;
+}
+
+/*
+ * The lock of a callout that has one: a mutex or a recursive mutex.
+ */
+static inline void
+callout_lock_enter(u_int flags, void *lk)
+{
+
+	if ((flags & CALLOUT_RECMTX) != 0)
+		recmutex_enter(lk);
+	else
+		mutex_enter(lk);
+}
+
+static inline void
+callout_lock_exit(u_int flags, void *lk)
+{
+
+	if ((flags & CALLOUT_RECMTX) != 0)
+		recmutex_exit(lk);
+	else
+		mutex_exit(lk);
+}
+
+static inline bool
+callout_lock_owned(callout_impl_t *c)
+{
+
+	if ((c->c_flags & CALLOUT_RECMTX) != 0)
+		return recmutex_owned(c->c_lock);
+	return mutex_owned(c->c_lock);
+}
+
+/*
+ * callout_cancel_exec:
+ *
+ *	The callout is not pending.  If its CPU's soft interrupt has
+ *	taken it and is still on its way to the callout's lock, which
+ *	the caller holds, see to it that the function is not called.
+ *	Called with the callout lock held.
+ */
+static inline bool
+callout_cancel_exec(callout_impl_t *c, struct callout_cpu *cc)
+{
+
+	KASSERT((c->c_flags & CALLOUT_LOCKED) != 0);
+	KASSERT((c->c_flags & CALLOUT_PENDING) == 0);
+	KASSERT(c->c_cpu == cc);
+	KASSERT(callout_lock_owned(c));
+
+	if (cc->cc_active != c || cc->cc_exec != CC_EXEC_WAIT)
+		return false;
+	KASSERT(cc->cc_lwp != curlwp);
+	cc->cc_exec = CC_EXEC_CANCELLED;
+	/*
+	 * The soft interrupt no longer has the callout, which may be
+	 * destroyed or freed once our caller gives up the lock.  It has
+	 * still to take the lock, though, to find that it was cancelled:
+	 * callout_halt() waits for that as well.
+	 */
+	cc->cc_active = NULL;
+	cc->cc_leaving = c;
+	c->c_flags &= ~(CALLOUT_FIRED | CALLOUT_INVOKING);
+	return true;
+}
+
+/*
  * callout_startup:
  *
  *	Initialize the callout facility, called at system startup time.
@@ -361,6 +484,7 @@ callout_init(callout_t *cs, u_int flags)
 	struct callout_cpu *cc;
 
 	KASSERT((flags & ~CALLOUT_FLAGMASK) == 0);
+	KASSERT((flags & CALLOUT_RETURNUNLOCKED) == 0);
 
 	SDT_PROBE2(sdt, kernel, callout, init,  cs, flags);
 
@@ -374,6 +498,42 @@ callout_init(callout_t *cs, u_int flags)
 	}
 	c->c_flags = flags | CALLOUT_BOUND;
 	c->c_cpu = &callout_cpu0;
+}
+
+/*
+ * callout_init_mtx, callout_init_recmutex:
+ *
+ *	Initialize a callout whose function is called with a mutex, or
+ *	a recursive mutex, held.  The callout is scheduled and stopped
+ *	with that lock held.  The function returns with the lock held,
+ *	entered once, unless CALLOUT_RETURNUNLOCKED says that it
+ *	releases the lock itself.  The kernel lock is not taken.
+ */
+static void
+callout_init_lock(callout_t *cs, void *lk, u_int flags, u_int kind)
+{
+	callout_impl_t *c = (callout_impl_t *)cs;
+
+	KASSERT(lk != NULL);
+	KASSERT((flags & ~(CALLOUT_MPSAFE | CALLOUT_RETURNUNLOCKED)) == 0);
+
+	callout_init(cs, CALLOUT_MPSAFE);
+	c->c_lock = lk;
+	c->c_flags |= kind | (flags & CALLOUT_RETURNUNLOCKED);
+}
+
+void
+callout_init_mtx(callout_t *cs, kmutex_t *mtx, u_int flags)
+{
+
+	callout_init_lock(cs, mtx, flags, CALLOUT_MTX);
+}
+
+void
+callout_init_recmutex(callout_t *cs, recmutex_t *rm, u_int flags)
+{
+
+	callout_init_lock(cs, rm, flags, CALLOUT_RECMTX);
 }
 
 /*
@@ -423,6 +583,7 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 
 	KASSERT(to_ticks >= 0);
 	KASSERT(c->c_func != NULL);
+	KASSERT((c->c_flags & CALLOUT_LOCKED) == 0 || callout_lock_owned(c));
 
 	/* Initialize the time here, it won't change. */
 	occ = c->c_cpu;
@@ -446,16 +607,26 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 	}
 
 	/*
+	 * The soft interrupt may have taken the callout for its old
+	 * time and be waiting for the callout's lock, which we hold:
+	 * that call is not to be made.
+	 */
+	if (__predict_false((c->c_flags & CALLOUT_LOCKED) != 0))
+		(void)callout_cancel_exec(c, occ);
+
+	/*
 	 * A callout whose function is running stays with the CPU it
 	 * runs on: that CPU's cc_active is all that says so, and
 	 * callout_halt(), callout_destroy() and callout_active look
 	 * for it only on the callout's CPU.  Moved, the callout could be
 	 * halted and freed under its function, or run a second time
-	 * beside it.
+	 * beside it.  So does one whose soft interrupt has yet to pass
+	 * the callout's lock (cc_leaving), for callout_halt().
 	 */
 	cc = curcpu()->ci_data.cpu_callout;
 	if ((c->c_flags & CALLOUT_BOUND) != 0 || cc == occ ||
-	    occ->cc_active == c || !mutex_tryenter(cc->cc_lock)) {
+	    occ->cc_active == c || occ->cc_leaving == c ||
+	    !mutex_tryenter(cc->cc_lock)) {
 		/* Leave on existing CPU. */
 		c->c_time = to_ticks + occ->cc_ticks;
 		c->c_flags |= CALLOUT_PENDING;
@@ -530,10 +701,14 @@ callout_stop(callout_t *cs)
 
 	KASSERT(c->c_magic == CALLOUT_MAGIC);
 
+	KASSERT((c->c_flags & CALLOUT_LOCKED) == 0 || callout_lock_owned(c));
+
 	lock = callout_lock(c);
 
 	if ((c->c_flags & CALLOUT_PENDING) != 0)
 		CIRCQ_REMOVE(&c->c_list);
+	else if (__predict_false((c->c_flags & CALLOUT_LOCKED) != 0))
+		(void)callout_cancel_exec(c, c->c_cpu);
 	expired = ((c->c_flags & CALLOUT_FIRED) != 0);
 	c->c_flags &= ~(CALLOUT_PENDING|CALLOUT_FIRED);
 
@@ -554,6 +729,10 @@ callout_stop(callout_t *cs)
  *	those locks, otherwise the two could deadlock.  If 'interlock' is
  *	non-NULL and we must wait for the callout to complete, it will be
  *	released and re-acquired before returning.
+ *
+ *	For a callout with a lock, 'interlock' may be that lock, entered
+ *	once.  Then a call that the soft interrupt is about to make is
+ *	prevented, and nothing is reported for it.
  */
 bool
 callout_halt(callout_t *cs, void *interlock)
@@ -561,9 +740,30 @@ callout_halt(callout_t *cs, void *interlock)
 	callout_impl_t *c = (callout_impl_t *)cs;
 	kmutex_t *lock;
 
+	bool locked;
+
 	KASSERT(c->c_magic == CALLOUT_MAGIC);
 	KASSERT(!cpu_intr_p());
-	KASSERT(interlock == NULL || mutex_owned(interlock));
+
+	/*
+	 * Does the caller hold the callout's own lock?  A recursive
+	 * mutex must have been entered once: it is given up to wait.
+	 */
+	locked = (c->c_flags & CALLOUT_LOCKED) != 0 &&
+	    interlock == c->c_lock;
+	if (__predict_false(locked)) {
+		KASSERT(callout_lock_owned(c));
+		KASSERT((c->c_flags & CALLOUT_RECMTX) == 0 ||
+		    !recmutex_recursed(c->c_lock));
+	} else {
+		KASSERT(interlock == NULL || mutex_owned(interlock));
+		/*
+		 * Not with the callout's own lock held and not named: the
+		 * soft interrupt would wait for the lock, and we for it.
+		 */
+		KASSERT((c->c_flags & CALLOUT_LOCKED) == 0 ||
+		    !callout_lock_owned(c));
+	}
 
 	/* Fast path. */
 	lock = callout_lock(c);
@@ -571,8 +771,12 @@ callout_halt(callout_t *cs, void *interlock)
 	    c, c->c_func, c->c_arg, c->c_flags);
 	if ((c->c_flags & CALLOUT_PENDING) != 0)
 		CIRCQ_REMOVE(&c->c_list);
+	else if (__predict_false(locked))
+		(void)callout_cancel_exec(c, c->c_cpu);
 	c->c_flags &= ~(CALLOUT_PENDING|CALLOUT_FIRED);
-	if (__predict_false(callout_running_somewhere_else(c, c->c_cpu))) {
+	if (__predict_false(callout_busy_somewhere_else(c, c->c_cpu))) {
+		if (locked)
+			return callout_wait_locked(c, lock);
 		callout_wait(c, interlock, lock);
 		return true;
 	}
@@ -609,7 +813,7 @@ callout_wait(callout_impl_t *c, void *interlock, kmutex_t *lock)
 		 * - the callout itself has called callout_halt() (nice!)
 		 */
 		cc = c->c_cpu;
-		if (__predict_true(!callout_running_somewhere_else(c, cc)))
+		if (__predict_true(!callout_busy_somewhere_else(c, cc)))
 			break;
 
 		/* It's running - need to wait for it to complete. */
@@ -651,6 +855,117 @@ callout_wait(callout_impl_t *c, void *interlock, kmutex_t *lock)
 	mutex_spin_exit(lock);
 	if (__predict_false(relock != NULL))
 		mutex_enter(relock);
+}
+
+/*
+ * callout_wait_locked:
+ *
+ *	Slow path for callout_halt() by a caller that holds the lock of
+ *	a callout that has one.  The callout is not pending, and a soft
+ *	interrupt on its way to the lock has been cancelled; it still
+ *	has to get the lock to find that out, or its function is
+ *	running without the lock (CALLOUT_RETURNUNLOCKED).  Give the
+ *	lock up, wait, and stop the callout again with the lock held,
+ *	so that each stop is as sure as the first.  Returns true if a
+ *	function was running.
+ */
+static bool __noinline
+callout_wait_locked(callout_impl_t *c, kmutex_t *lock)
+{
+	struct callout_cpu *cc;
+	struct lwp *l;
+	void *lk;
+	u_int lkflags;
+	bool ran;
+	int nlocks;
+
+	l = curlwp;
+	lk = c->c_lock;
+	lkflags = c->c_flags & CALLOUT_LOCKED;
+	ran = false;
+	for (;;) {
+		cc = c->c_cpu;
+		if (__predict_true(!callout_busy_somewhere_else(c, cc)))
+			break;
+		KASSERT(cc->cc_active != c || cc->cc_exec != CC_EXEC_WAIT);
+		if (cc->cc_active == c && cc->cc_exec == CC_EXEC_RUNNING)
+			ran = true;
+
+		/*
+		 * As in callout_wait(), the lock is released without
+		 * the callout lock held.
+		 */
+		mutex_spin_exit(lock);
+		callout_lock_exit(lkflags, lk);
+
+		lock = callout_lock(c);
+		cc = c->c_cpu;
+		if (callout_busy_somewhere_else(c, cc)) {
+			KASSERT(l->l_wchan == NULL);
+			cc->cc_nwait++;
+			cc->cc_ev_block.ev_count++;
+			nlocks = sleepq_enter(&cc->cc_sleepq, l, cc->cc_lock);
+			sleepq_enqueue(&cc->cc_sleepq, cc, "callout",
+			    &callout_syncobj, false);
+			sleepq_block(0, false, &callout_syncobj, nlocks);
+		} else
+			mutex_spin_exit(lock);
+
+		/* Someone may have scheduled it meanwhile. */
+		callout_lock_enter(lkflags, lk);
+		lock = callout_lock(c);
+		if ((c->c_flags & CALLOUT_PENDING) != 0)
+			CIRCQ_REMOVE(&c->c_list);
+		else
+			(void)callout_cancel_exec(c, c->c_cpu);
+		c->c_flags &= ~(CALLOUT_PENDING|CALLOUT_FIRED);
+	}
+
+	SDT_PROBE5(sdt, kernel, callout, halt__done,
+	    c, c->c_func, c->c_arg, c->c_flags, /*expired*/ran);
+
+	mutex_spin_exit(lock);
+	return ran;
+}
+
+/*
+ * callout_lock_barrier:
+ *
+ *	Wait until no soft interrupt has the lock 'lk' to take or to
+ *	give up for a callout that it took before now.  For the owner
+ *	of a lock whose callouts are all stopped, and some of them
+ *	freed after callout_stop() so that callout_halt() cannot wait
+ *	for them: when this returns the lock may be destroyed.  The
+ *	caller does not hold the lock, and may sleep.
+ */
+void
+callout_lock_barrier(void *lk)
+{
+	struct callout_cpu *cc;
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+	struct lwp *l = curlwp;
+	int nlocks;
+
+	KASSERT(!cpu_intr_p());
+	KASSERT(!cpu_softintr_p());
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		cc = ci->ci_data.cpu_callout;
+		mutex_spin_enter(cc->cc_lock);
+		while (cc->cc_exec_lock == lk) {
+			KASSERT(cc->cc_lwp != l);
+			KASSERT(l->l_wchan == NULL);
+			cc->cc_nwait++;
+			cc->cc_ev_block.ev_count++;
+			nlocks = sleepq_enter(&cc->cc_sleepq, l, cc->cc_lock);
+			sleepq_enqueue(&cc->cc_sleepq, cc, "callout",
+			    &callout_syncobj, false);
+			sleepq_block(0, false, &callout_syncobj, nlocks);
+			mutex_spin_enter(cc->cc_lock);
+		}
+		mutex_spin_exit(cc->cc_lock);
+	}
 }
 
 #ifdef notyet
@@ -825,6 +1140,55 @@ callout_hardclock(void)
  *	Soft interrupt handler, scheduled above if there is work to
  * 	be done.  Callouts are made in soft interrupt context.
  */
+/*
+ * callout_softclock_locked:
+ *
+ *	Call the function of a callout that has a lock, unless the
+ *	callout was stopped or given a new time while we waited for
+ *	the lock.  cc_exec is CC_EXEC_WAIT and the callout lock is not
+ *	held.  The callout may be freed once it is cancelled: only its
+ *	lock is used.
+ */
+static void __noinline
+callout_softclock_locked(struct callout_cpu *cc, callout_impl_t *c, void *lk,
+    void (*func)(void *), void *arg, u_int flags)
+{
+
+	callout_lock_enter(flags, lk);
+	if (cc->cc_exec == CC_EXEC_CANCELLED) {
+		callout_lock_exit(flags, lk);
+		return;
+	}
+	KASSERT(cc->cc_exec == CC_EXEC_WAIT);
+	cc->cc_exec = CC_EXEC_RUNNING;
+
+	SDT_PROBE4(sdt, kernel, callout, entry,  c, func, arg, flags);
+	(*func)(arg);
+	SDT_PROBE4(sdt, kernel, callout, return,  c, func, arg, flags);
+
+	if ((flags & CALLOUT_RETURNUNLOCKED) != 0)
+		return;
+	/* As it was entered: once. */
+	KASSERTMSG((flags & CALLOUT_RECMTX) == 0 ||
+	    (recmutex_owned(lk) && !recmutex_recursed(lk)),
+	    "callout %p func %p returned with its lock recursed or released",
+	    c, func);
+	KASSERTMSG((flags & CALLOUT_MTX) == 0 || mutex_owned(lk),
+	    "callout %p func %p released its lock", c, func);
+
+	/*
+	 * Done with the callout before the lock is given up, so that
+	 * whoever takes the lock next and stops the callout may destroy
+	 * it.  We still hold the lock: callout_halt() waits until we
+	 * have left.
+	 */
+	mutex_spin_enter(cc->cc_lock);
+	cc->cc_active = NULL;
+	cc->cc_leaving = c;
+	mutex_spin_exit(cc->cc_lock);
+	callout_lock_exit(flags, lk);
+}
+
 static void
 callout_softclock(void *v)
 {
@@ -832,8 +1196,9 @@ callout_softclock(void *v)
 	struct callout_cpu *cc;
 	void (*func)(void *);
 	void *arg;
-	int mpsafe, count, ticks, delta;
-	u_int flags __unused;
+	int count, ticks, delta;
+	u_int flags;
+	void *lk;
 	lwp_t *l;
 
 	l = curlwp;
@@ -863,22 +1228,40 @@ callout_softclock(void *v)
 
 		c->c_flags = (c->c_flags & ~CALLOUT_PENDING) |
 		    (CALLOUT_FIRED | CALLOUT_INVOKING);
-		mpsafe = (c->c_flags & CALLOUT_MPSAFE);
 		func = c->c_func;
 		arg = c->c_arg;
 		cc->cc_active = c;
 		flags = c->c_flags;
-
-		mutex_spin_exit(cc->cc_lock);
 		KASSERT(func != NULL);
-		SDT_PROBE4(sdt, kernel, callout, entry,  c, func, arg, flags);
-		if (__predict_false(!mpsafe)) {
+
+		/*
+		 * One test for the common kind: no kernel lock, and no
+		 * lock of its own.
+		 */
+		if (__predict_true((flags & (CALLOUT_MPSAFE | CALLOUT_LOCKED))
+		    == CALLOUT_MPSAFE)) {
+			mutex_spin_exit(cc->cc_lock);
+			SDT_PROBE4(sdt, kernel, callout, entry,
+			    c, func, arg, flags);
+			(*func)(arg);
+			SDT_PROBE4(sdt, kernel, callout, return,
+			    c, func, arg, flags);
+		} else if ((flags & CALLOUT_LOCKED) != 0) {
+			lk = c->c_lock;
+			cc->cc_exec = CC_EXEC_WAIT;
+			cc->cc_exec_lock = lk;
+			mutex_spin_exit(cc->cc_lock);
+			callout_softclock_locked(cc, c, lk, func, arg, flags);
+		} else {
+			mutex_spin_exit(cc->cc_lock);
+			SDT_PROBE4(sdt, kernel, callout, entry,
+			    c, func, arg, flags);
 			KERNEL_LOCK(1, NULL);
 			(*func)(arg);
 			KERNEL_UNLOCK_ONE(NULL);
-		} else
-			(*func)(arg);
-		SDT_PROBE4(sdt, kernel, callout, return,  c, func, arg, flags);
+			SDT_PROBE4(sdt, kernel, callout, return,
+			    c, func, arg, flags);
+		}
 		KASSERTMSG(l->l_blcnt == 0,
 		    "callout %p func %p leaked %d biglocks",
 		    c, func, l->l_blcnt);
@@ -890,6 +1273,8 @@ callout_softclock(void *v)
 		 * to complete, awaken them.
 		 */
 		cc->cc_active = NULL;
+		cc->cc_leaving = NULL;
+		cc->cc_exec_lock = NULL;
 		if ((count = cc->cc_nwait) != 0) {
 			cc->cc_nwait = 0;
 			/* sleepq_wake() drops the lock. */

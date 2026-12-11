@@ -85,6 +85,22 @@ kern/Recmutex.tla	A recursive mutex (recmutex_enter,
 			depth is the number of times the owner entered;
 			a wait returns with the mutex entered once.
 
+kern/CalloutLock.tla	A callout whose function runs with a mutex or a
+			recursive mutex held (callout_init_mtx,
+			callout_init_recmutex; callout_softclock_locked,
+			callout_cancel_exec, callout_wait_locked): the
+			soft interrupt that has taken the callout waits
+			for the lock while its holder stops the
+			callout, gives it a new time or halts it, also
+			from within a recursed section.  The function
+			is called only for a time that is set, once,
+			with the lock held; callout_stop() says
+			whether it was; a callout that was stopped may
+			be destroyed when the lock is given up; after
+			callout_halt(), or callout_lock_barrier() for a
+			callout stopped for good, no soft interrupt has
+			the lock to take; everyone finishes.
+
 kern/CpuFreq.tla	Who decides the rate of a CPU clock and who
 			sets it (cpufreq_tick, cpufreq_thread,
 			cpufreq_resolve): the load, the policy and the

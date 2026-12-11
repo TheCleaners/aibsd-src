@@ -187,6 +187,11 @@ Where the code can be changed, a condition variable of the object and
 .Fn recmutex_cv_wait
 say better what is waited for.
 .El
+.Pp
+A
+.Xr callout 9
+can be tied to a recursive mutex with
+.Fn callout_init_recmutex .
 .Sh DIAGNOSTICS
 Kernels built with
 .Dv DIAGNOSTIC
@@ -204,5 +209,6 @@ mutex was initialized.
 The recursive mutexes are implemented in
 .Pa sys/kern/kern_recmutex.c .
 .Sh SEE ALSO
+.Xr callout 9 ,
 .Xr condvar 9 ,
 .Xr mutex 9

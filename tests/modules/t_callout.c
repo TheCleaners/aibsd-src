@@ -62,9 +62,88 @@ ATF_TC_BODY(halt_moved, tc)
 	run(1);
 }
 
+/* Callouts with a lock: tests 100 and up of the module, in its order. */
+#define	LOCK_TC(tname, num, tdescr)					      \
+ATF_TC(tname);								      \
+ATF_TC_HEAD(tname, tc)							      \
+{									      \
+	atf_tc_set_md_var(tc, "descr", tdescr);				      \
+	atf_tc_set_md_var(tc, "require.user", "root");			      \
+	atf_tc_set_md_var(tc, "timeout", "300");			      \
+}									      \
+ATF_TC_BODY(tname, tc)							      \
+{									      \
+									      \
+	run(num);							      \
+}
+
+LOCK_TC(fire_mtx, 100,
+    "The function of a callout with a mutex runs with it held and schedules itself")
+LOCK_TC(fire_mtx_unlocked, 101,
+    "The function of a callout with a mutex runs with it held and schedules itself (the function releases the lock)")
+LOCK_TC(fire_rec, 102,
+    "The function of a callout with a recursive mutex runs with it held and schedules itself")
+LOCK_TC(fire_rec_unlocked, 103,
+    "The function of a callout with a recursive mutex runs with it held and schedules itself (the function releases the lock)")
+LOCK_TC(stop_mtx, 104,
+    "callout_stop by the holder of a mutex prevents a call that was due")
+LOCK_TC(stop_rec, 105,
+    "callout_stop by the holder of a recursive mutex prevents a call that was due")
+LOCK_TC(stop_rec_recursed, 106,
+    "callout_stop by the holder of a recursive mutex prevents a call that was due, from a recursed section")
+LOCK_TC(schedule_mtx, 107,
+    "callout_schedule by the holder of a mutex replaces a call that was due")
+LOCK_TC(schedule_rec, 108,
+    "callout_schedule by the holder of a recursive mutex replaces a call that was due")
+LOCK_TC(schedule_rec_recursed, 109,
+    "callout_schedule by the holder of a recursive mutex replaces a call that was due, from a recursed section")
+LOCK_TC(halt_mtx, 110,
+    "callout_halt by the holder of a mutex prevents a call that was due")
+LOCK_TC(halt_rec, 111,
+    "callout_halt by the holder of a recursive mutex prevents a call that was due")
+LOCK_TC(stress_mtx, 112,
+    "Threads schedule, stop and halt a callout with a mutex; no call that was not asked for")
+LOCK_TC(stress_mtx_unlocked, 113,
+    "Threads schedule, stop and halt a callout with a mutex; no call that was not asked for (the function releases the lock)")
+LOCK_TC(stress_rec, 114,
+    "Threads schedule, stop and halt a callout with a recursive mutex; no call that was not asked for")
+LOCK_TC(stress_rec_unlocked, 115,
+    "Threads schedule, stop and halt a callout with a recursive mutex; no call that was not asked for (the function releases the lock)")
+LOCK_TC(destroy_mtx, 116,
+    "A callout with a mutex is destroyed right after callout_stop")
+LOCK_TC(destroy_rec, 117,
+    "A callout with a recursive mutex is destroyed right after callout_stop")
+LOCK_TC(halt_stopped, 118,
+    "callout_halt after callout_stop waits for a soft interrupt that has the lock to take")
+LOCK_TC(barrier_mtx, 119,
+    "After callout_lock_barrier the mutex of a stopped and freed callout is destroyed")
+LOCK_TC(barrier_rec, 120,
+    "After callout_lock_barrier the recursive mutex of a stopped and freed callout is destroyed")
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, halt_moved);
+	ATF_TP_ADD_TC(tp, fire_mtx);
+	ATF_TP_ADD_TC(tp, fire_mtx_unlocked);
+	ATF_TP_ADD_TC(tp, fire_rec);
+	ATF_TP_ADD_TC(tp, fire_rec_unlocked);
+	ATF_TP_ADD_TC(tp, stop_mtx);
+	ATF_TP_ADD_TC(tp, stop_rec);
+	ATF_TP_ADD_TC(tp, stop_rec_recursed);
+	ATF_TP_ADD_TC(tp, schedule_mtx);
+	ATF_TP_ADD_TC(tp, schedule_rec);
+	ATF_TP_ADD_TC(tp, schedule_rec_recursed);
+	ATF_TP_ADD_TC(tp, halt_mtx);
+	ATF_TP_ADD_TC(tp, halt_rec);
+	ATF_TP_ADD_TC(tp, stress_mtx);
+	ATF_TP_ADD_TC(tp, stress_mtx_unlocked);
+	ATF_TP_ADD_TC(tp, stress_rec);
+	ATF_TP_ADD_TC(tp, stress_rec_unlocked);
+	ATF_TP_ADD_TC(tp, destroy_mtx);
+	ATF_TP_ADD_TC(tp, destroy_rec);
+	ATF_TP_ADD_TC(tp, halt_stopped);
+	ATF_TP_ADD_TC(tp, barrier_mtx);
+	ATF_TP_ADD_TC(tp, barrier_rec);
 	return atf_no_error();
 }

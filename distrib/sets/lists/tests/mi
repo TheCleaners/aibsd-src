@@ -4668,6 +4668,7 @@
 ./usr/tests/rump/rumpkern/h_client/h_stresscli		tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/h_server			tests-rump-tests	compattestfile,atf
 ./usr/tests/rump/rumpkern/h_server/h_simpleserver	tests-rump-tests	atf,rump
+./usr/tests/rump/rumpkern/t_callout_lock		tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_copy			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_kern			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_lwproc			tests-rump-tests	atf,rump

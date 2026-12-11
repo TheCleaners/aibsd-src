@@ -28,6 +28,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/sysctl.h>
 #include <sys/systm.h>
 
+#include "callout_lock_tests.h"
+
 MODULE(MODULE_CLASS_MISC, callout_tester, NULL);
 
 static char result[128];
@@ -177,6 +179,14 @@ sysctl_run(SYSCTLFN_ARGS)
 	switch (n) {
 	case 1:	test_halt_moved();	break;
 	default:
+		/* From 100 on: the tests of callouts with a lock. */
+		if (n >= 100 && n < 100 + CALLOUT_LOCK_NTESTS) {
+			const char *msg = callout_lock_tests[n - 100].fn();
+
+			strlcpy(result, msg != NULL ? msg : "ok",
+			    sizeof(result));
+			break;
+		}
 		strlcpy(result, "no such test", sizeof(result));
 		error = EINVAL;
 	}

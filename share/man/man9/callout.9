@@ -27,13 +27,16 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd January 12, 2020
+.Dd December 11, 2026
 .Dt CALLOUT 9
 .Os
 .Sh NAME
 .Nm callout_init ,
+.Nm callout_init_mtx ,
+.Nm callout_init_recmutex ,
 .Nm callout_destroy ,
 .Nm callout_halt ,
+.Nm callout_lock_barrier ,
 .Nm callout_setfunc ,
 .Nm callout_schedule ,
 .Nm callout_reset ,
@@ -48,7 +51,13 @@
 .Ft void
 .Fn "callout_init" "callout_t *c" "u_int flags"
 .Ft void
+.Fn "callout_init_mtx" "callout_t *c" "kmutex_t *mtx" "u_int flags"
+.Ft void
+.Fn "callout_init_recmutex" "callout_t *c" "recmutex_t *rm" "u_int flags"
+.Ft void
 .Fn "callout_destroy" "callout_t *c"
+.Ft void
+.Fn "callout_lock_barrier" "void *lock"
 .Ft void
 .Fn "callout_setfunc" "callout_t *c" "void (*func)(void *)" "void *arg"
 .Ft void
@@ -111,6 +120,120 @@ argument is
 the handler will be called without getting the global kernel lock.
 In this case it should only use functions that are multiprocessor
 safe.
+.
+.It Fn callout_init_mtx c mtx flags
+.It Fn callout_init_recmutex c rm flags
+Initializes the callout handle
+.Fa c
+as a callout with a lock: the
+.Xr mutex 9
+.Fa mtx ,
+or the
+.Xr recmutex 9
+.Fa rm .
+The handler is called with the lock held and without the global kernel
+lock, and returns with the lock held, entered once.
+If
+.Fa flags
+is
+.Dv CALLOUT_RETURNUNLOCKED ,
+the handler releases the lock itself before it returns.
+.Pp
+Whoever calls
+.Fn callout_schedule ,
+.Fn callout_reset
+or
+.Fn callout_stop
+for such a callout must hold the lock; a recursive mutex may be
+entered more than once.
+In return these functions are exact: when the timer has expired and
+the handler has not yet been given the lock, which the caller holds,
+.Fn callout_stop
+still prevents the call and returns false, and
+.Fn callout_schedule
+and
+.Fn callout_reset
+replace the call that was due by one at the new time.
+A handler that has released the lock under
+.Dv CALLOUT_RETURNUNLOCKED
+may still be running.
+.Pp
+.Fn callout_halt
+may be called with the lock held, entered once, and the lock as
+.Fa interlock ;
+it then prevents a call that was due, as
+.Fn callout_stop
+does, and returns true only if the handler was running.
+Called without the lock, it stops a pending callout and waits; it
+must then be the only one still using the callout.
+.Pp
+Once
+.Fn callout_stop
+has returned for a callout with a lock, the callout is neither pending
+nor active, and the callout facility does not refer to the callout
+handle again unless the callout is scheduled again.
+The holder of the lock may therefore call
+.Fn callout_destroy ,
+and free the memory of the handle and what the handler would have
+worked on, at once or after it has released the lock, without calling
+.Fn callout_halt .
+There is one exception: with
+.Dv CALLOUT_RETURNUNLOCKED
+a handler that has released the lock may still be running when
+.Fn callout_stop
+returns.
+Whatever it uses after that point must stay, and the callout must not
+be destroyed, until
+.Fn callout_halt ,
+called without the lock, has waited for it.
+.Pp
+The lock has to live longer than that.
+A soft interrupt that was on its way to the handler when the callout
+was stopped has still to take the lock and release it, to find that
+out; one whose handler has returned has still to release it.
+.Fn callout_halt
+waits for both, also when the callout was stopped before: the lock may
+be destroyed once
+.Fn callout_halt
+has returned for the callouts that use it, not earlier.
+A callout whose memory was given back after
+.Fn callout_stop
+cannot be halted any more.
+For the lock of such callouts there is
+.Fn callout_lock_barrier ,
+which takes the
+.Xr mutex 9
+or
+.Xr recmutex 9
+that callouts were initialised with and returns when no soft
+interrupt has that lock to take or to release for a callout it took
+before the call.
+Its caller has stopped every callout that uses the lock, schedules
+none of them again, does not hold the lock, and may sleep; when
+.Fn callout_lock_barrier
+has returned, the lock may be destroyed.
+The owner of a lock that many callouts have used over time, such as
+that of a device or protocol instance, calls it once before it
+destroys the lock.
+.Pp
+.Fn callout_halt
+must not be called with
+.Dv NULL
+or another lock as
+.Fa interlock
+by a caller that holds the callout's lock: the soft interrupt would
+wait for the lock and the caller for the soft interrupt.
+.Pp
+While the lock of a callout is held, the soft interrupt that wants it
+waits, and with it every other callout that is due on the same CPU.
+The lock is for short sections.
+Its holder must not wait for anything that a callout brings about, a
+sleep with a timeout least of all: the timer that would end the sleep
+may be due on that CPU, behind the callout whose soft interrupt waits
+for the lock, and neither would ever proceed.
+.Pp
+The lock is taken in a soft interrupt, so a mutex that is held while
+sleeping delays all callouts of that CPU.
 .
 .It Fn callout_destroy c
 Destroys the callout, preventing further use.
@@ -371,6 +494,7 @@ callout will never have multiple concurrent invocations.
 .Xr condvar 9 ,
 .Xr hz 9 ,
 .Xr mutex 9 ,
+.Xr recmutex 9 ,
 .Xr softint 9 ,
 .Xr workqueue 9
 .Sh HISTORY

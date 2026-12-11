@@ -54,9 +54,13 @@ typedef struct callout {
 #define	CALLOUT_PENDING		0x0002	/* callout is on the queue */
 #define	CALLOUT_FIRED		0x0004	/* callout has fired */
 #define	CALLOUT_INVOKING	0x0008	/* callout function is being invoked */
+#define	CALLOUT_MTX		0x0010	/* function runs with a mutex held */
+#define	CALLOUT_RECMTX		0x0020	/* ... with a recursive mutex held */
+#define	CALLOUT_LOCKED		(CALLOUT_MTX | CALLOUT_RECMTX)
 
 /* End-user flags. */
 #define	CALLOUT_MPSAFE		0x0100	/* does not need kernel_lock */
+#define	CALLOUT_RETURNUNLOCKED	0x0200	/* function releases the lock */
 #define	CALLOUT_FLAGMASK	0xff00
 
 #define CALLOUT_FMT	"\177\020\
@@ -64,7 +68,10 @@ b\00BOUND\0\
 b\01PENDING\0\
 b\02FIRED\0\
 b\03INVOKING\0\
-b\10MPSAFE\0"
+b\04MTX\0\
+b\05RECMTX\0\
+b\10MPSAFE\0\
+b\11RETURNUNLOCKED\0"
 
 #ifdef _CALLOUT_PRIVATE
 
@@ -96,6 +103,7 @@ typedef struct callout_impl {
 	int	c_time;				/* when callout fires */
 	u_int	c_flags;			/* state of this entry */
 	u_int	c_magic;			/* magic number */
+	void	*c_lock;			/* mutex or recursive mutex */
 } callout_impl_t;
 #define	CALLOUT_MAGIC		0x11deeba1
 
@@ -103,18 +111,23 @@ typedef struct callout_impl {
 
 #ifdef _KERNEL
 struct cpu_info;
+struct kmutex;
+struct recmutex;
 
 void	callout_startup(void);
 void	callout_init_cpu(struct cpu_info *);
 void	callout_hardclock(void);
 
 void	callout_init(callout_t *, u_int);
+void	callout_init_mtx(callout_t *, struct kmutex *, u_int);
+void	callout_init_recmutex(callout_t *, struct recmutex *, u_int);
 void	callout_destroy(callout_t *);
 void	callout_setfunc(callout_t *, void (*)(void *), void *);
 void	callout_reset(callout_t *, int, void (*)(void *), void *);
 void	callout_schedule(callout_t *, int);
 bool	callout_stop(callout_t *);
 bool	callout_halt(callout_t *, void *);
+void	callout_lock_barrier(void *);
 bool	callout_pending(callout_t *);
 bool	callout_expired(callout_t *);
 bool	callout_active(callout_t *);

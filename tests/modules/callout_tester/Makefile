@@ -5,7 +5,10 @@
 KMOD=		callout_tester
 KMODULEDIR=	${TESTSBASE}/modules/${KMOD}
 
-SRCS=		callout_tester.c
+.PATH:		${.CURDIR}/../../rump/kernspace
+
+SRCS=		callout_tester.c callout_lock.c
+CPPFLAGS+=	-I${.CURDIR}/../../rump/kernspace
 
 ATFFILE=	no
 NOMAN=		# defined

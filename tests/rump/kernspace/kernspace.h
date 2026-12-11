@@ -46,6 +46,7 @@ void rumptest_workqueue_wait_pause(void);
 
 void rumptest_taskqueue(const char *);
 void rumptest_recmutex(const char *);
+void rumptest_callout_lock(const char *);
 
 void rumptest_sendsig(char *);
 void rumptest_localsig(int);
