@@ -29,6 +29,7 @@
 ./usr/libdata/debug/usr/X11R7/bin/ioport.debug		xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/bin/pcitweak.debug	xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/bin/scanpci.debug		xdebug-obsolete	xorg,obsolete
+./usr/libdata/debug/usr/X11R7/bin/vainfo.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/bin/xorgconfig.debug	xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/libI810XvMC.so.1.0.debug	xdebug-libI810XvMC-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libIntelXvMC.so.1.0.debug	xdebug-libIntelXvMC-debug		xorg,debug,compatx11file
@@ -37,6 +38,10 @@
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_amdgpu.so.1.4.debug	xdebug-libdrm_amdgpu-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_intel.so.0.2.debug	xdebug-libdrm_intel-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_nouveau.so.3.2.debug	xdebug-libdrm_nouveau-debug		xorg,debug,compatx11file
+./usr/libdata/debug/usr/X11R7/lib/libva-drm.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libva-glx.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libva-x11.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libva.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libvdpau.so.1.0.debug		xdebug-libvdpau-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i810_dri.so.0.debug	xdebug-obsolete		xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i915_dri.so.0.debug	xdebug-xf86-video-intel-debug		xorg,debug,!mesa_ver=26

@@ -9,10 +9,16 @@ OLD_SUFFIX=.old
 # its meson build.
 MESA_GEN=
 GLVND_GEN=
+LIBVA_GEN=
 .if ${HAVE_MESA_VER} == 26
 # The libraries' port: in a compat build, theirs (XORG_MACHINE_ARCH).
 MESA_GEN:=	mesa/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}}
 GLVND_GEN:=	glvnd/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}}
+# libva (VA-API), on the ports it is generated for: those whose Mesa
+# has the VA front end.
+.if exists(${.PARSEDIR}/libva/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}})
+LIBVA_GEN:=	libva/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}}
+.endif
 .endif
 
 # Where libGL and libgbm are built, for what links them.

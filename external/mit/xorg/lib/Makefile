@@ -49,8 +49,9 @@ SUBDIR+=libGL${OLD_SUFFIX}
 .else
 # libGL, libEGL and the GLES libraries from libglvnd; Mesa, a vendor
 # behind them, built against its headers: libGLX_mesa, libEGL_mesa,
-# libgbm and the drivers in libgallium.
-SUBDIR+=${GLVND_GEN} .WAIT ${MESA_GEN}
+# libgbm and the drivers in libgallium.  libva (its GLX display links
+# libGL) loads the VA drivers, which are libgallium.
+SUBDIR+=${GLVND_GEN} .WAIT ${MESA_GEN} ${LIBVA_GEN}
 # For postinstall(8): an /etc/drirc from before Mesa 26.
 SUBDIR+=mesa/drirc-upgrade
 .endif

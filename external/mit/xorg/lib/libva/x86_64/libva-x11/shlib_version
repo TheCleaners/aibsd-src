@@ -1,0 +1,7 @@
+#	$NetBSD$
+#
+# Started from upstream 2.2400.0 by tools/import/vendor meson; bumped by NetBSD's rules from then on.
+#
+major=2
+minor=2400
+teeny=0

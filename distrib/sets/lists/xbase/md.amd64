@@ -1,5 +1,6 @@
 # $NetBSD: md.amd64,v 1.24 2026/06/10 05:52:39 mrg Exp $
 #
+./usr/X11R7/bin/vainfo				xbase-libva-bin		xorg,mesa_ver=26
 ./usr/X11R7/lib/libI810XvMC.so			xbase-libI810XvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libI810XvMC.so.1		xbase-libI810XvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libI810XvMC.so.1.0		xbase-libI810XvMC-lib		xorg,compatx11file
@@ -21,6 +22,18 @@
 ./usr/X11R7/lib/libdrm_nouveau.so		xbase-libdrm_nouveau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libdrm_nouveau.so.3		xbase-libdrm_nouveau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libdrm_nouveau.so.3.2		xbase-libdrm_nouveau-lib		xorg,compatx11file
+./usr/X11R7/lib/libva-drm.so		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-drm.so.2		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-drm.so.2.2400.0		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-glx.so		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-glx.so.2		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-glx.so.2.2400.0		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-x11.so		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-x11.so.2		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva-x11.so.2.2400.0		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva.so		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva.so.2		xbase-libva-lib		xorg,mesa_ver=26
+./usr/X11R7/lib/libva.so.2.2400.0		xbase-libva-lib		xorg,mesa_ver=26
 ./usr/X11R7/lib/libvdpau.so			xbase-libvdpau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libvdpau.so.1			xbase-libvdpau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libvdpau.so.1.0			xbase-libvdpau-lib		xorg,compatx11file

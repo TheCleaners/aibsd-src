@@ -38,6 +38,7 @@
 ./usr/X11R7/include/libkms
 ./usr/X11R7/include/libxcvt
 ./usr/X11R7/include/pixman-1
+./usr/X11R7/include/va
 ./usr/X11R7/include/vdpau
 ./usr/X11R7/include/xcb
 ./usr/X11R7/include/xorg
