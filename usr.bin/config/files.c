@@ -347,9 +347,26 @@ fixfiles(void)
 				panic("fixfiles ht_lookup(%s)", fi->fi_base);
 			/*
 			 * If the new file comes from a different source,
-			 * allow the new one to override the old one.
+			 * the new one overrides the old one, provided it
+			 * is declared "override".  Of any other file it is
+			 * an accident, which would leave the old file out
+			 * of the kernel.
 			 */
 			if (fi->fi_path != ofi->fi_path) {
+				if ((fi->fi_flags & FI_OVERRIDE) == 0) {
+					cfgxerror(fi->fi_where.w_srcfile,
+					    fi->fi_where.w_srcline,
+					    "%s would take the place of %s: "
+					    "both give %s.o, and it is not "
+					    "declared override",
+					    fi->fi_path, ofi->fi_path,
+					    fi->fi_base);
+					cfgxerror(ofi->fi_where.w_srcfile,
+					    ofi->fi_where.w_srcline,
+					    "here is the file that would be "
+					    "left out: %s", ofi->fi_path);
+					err = 1;
+				}
 				if (ht_replace(basetab, fi->fi_base, fi) != 1)
 					panic("fixfiles ht_replace(%s)",
 					    fi->fi_base);

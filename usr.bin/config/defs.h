@@ -107,7 +107,7 @@ extern const char *progname;
  * The next two lines define the current version of the config(1) binary,
  * and the minimum version of the configuration files it supports.
  */
-#define CONFIG_VERSION		20240118
+#define CONFIG_VERSION		20261211
 #define CONFIG_MINVERSION	0
 
 struct where {
@@ -376,6 +376,7 @@ struct files {
 #define	FI_NEEDSCOUNT	0x02	/* needs-count */
 #define	FI_NEEDSFLAG	0x04	/* needs-flag */
 #define	FI_HIDDEN	0x08	/* obscured by other(s), base names overlap */
+#define	FI_OVERRIDE	0x10	/* override: meant to obscure another */
 
 extern size_t nselfiles;
 extern struct files **selfiles;

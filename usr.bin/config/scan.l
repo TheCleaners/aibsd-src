@@ -170,6 +170,7 @@ maxusers	return MAXUSERS;
 minor		return MINOR;
 needs-count	return NEEDS_COUNT;
 needs-flag	return NEEDS_FLAG;
+override	return OVERRIDE;
 no		return NO;
 -no		return CNO;
 object		return XOBJECT;

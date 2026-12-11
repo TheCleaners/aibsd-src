@@ -47,7 +47,11 @@ file	arch/arm/apple/apple_pmgr.c		apple_pmgr
 
 # SMC
 attach	applesmc at fdt with apple_rtkitsmc: fdt_gpio
-file	arch/arm/apple/apple_smc.c		apple_rtkitsmc
+# The driver for the SMC behind RTKit is the whole of applesmc here: it
+# stands in for the core of that device in dev/ic, which is the one for
+# the SMC of Intel machines.
+version	20261211		# file ... override
+file	arch/arm/apple/apple_smc.c		apple_rtkitsmc	override
 
 # Watchdog timer
 device	applewdog: fdt_power, sysmon_wdog

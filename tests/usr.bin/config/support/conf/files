@@ -39,3 +39,17 @@ define	i {}
 device	d: i
 attach	d at root
 file	d.c	d
+
+# Two files of one base name in two directories: only one is compiled.
+define	samename
+file	one/same.c	samename
+file	two/same.c	samename
+
+# The same, with the second one declared to take the place of the first.
+define	sameover
+file	one/over.c	sameover
+file	two/over.c	sameover	override
+
+# Declared so, with nothing to take the place of.
+define	overnone
+file	two/none.c	overnone	override

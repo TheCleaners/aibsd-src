@@ -78,11 +78,13 @@ file	arch/x86/x86/spectre.c
 
 file	arch/i386/i386/mptramp.S	multiprocessor & ! xenpv
 
-file	crypto/des/arch/i386/des_enc.S		des
-file	crypto/des/arch/i386/des_cbc.S		des
+# In assembly, in place of the C files of the same names.
+version	20261211		# file ... override
+file	crypto/des/arch/i386/des_enc.S		des	override
+file	crypto/des/arch/i386/des_cbc.S		des	override
 
-file	crypto/blowfish/arch/i386/bf_enc.S	blowfish
-file	crypto/blowfish/arch/i386/bf_cbc.S	blowfish & !i386_cpu
+file	crypto/blowfish/arch/i386/bf_enc.S	blowfish	override
+file	crypto/blowfish/arch/i386/bf_cbc.S	blowfish & !i386_cpu	override
 
 #
 # Stack-less Just-In-Time compiler

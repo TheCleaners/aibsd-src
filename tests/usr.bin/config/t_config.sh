@@ -299,6 +299,56 @@ ifdef_body() {
 	test_output ifdef
 }
 
+# Two files that give the same object file.
+test_case same_name fail "A file may not take the place of another of the" \
+    "same base name without being declared override"
+same_name_config_str="
+include \"${srcdir}/d_min\"
+select samename
+"
+same_name_body() {
+	run_and_check_prep same_name
+	atf_check -o ignore -s ne:0 \
+	    -e match:'two/same\.c would take the place of one/same\.c' \
+	    -e match:'file that would be left out: one/same\.c' \
+	    config -s "${supportdir}" -b compile/same_name "${config}"
+}
+
+test_case same_name_override pass "A file declared override takes the" \
+    "place of another of the same base name without a warning"
+same_name_override_config_str="
+include \"${srcdir}/d_min\"
+select sameover
+select overnone
+"
+check_same_name_override()
+{
+	local f=Makefile
+
+	grep -q 'two/over\.c' $f &&
+	! grep -q 'one/over\.c' $f &&
+	grep -q 'two/none\.c' $f &&
+	:
+}
+same_name_override_body() {
+	run_and_check_prep same_name_override
+	atf_check -o ignore -e empty -s exit:0 \
+	    config -s "${supportdir}" -b compile/same_name_override "${config}"
+	test_output same_name_override
+}
+
+test_case same_path fail "The same file declared twice is an error"
+same_path_config_str="
+include \"${srcdir}/d_min\"
+file one/same.c samename
+select samename
+"
+same_path_body() {
+	run_and_check_prep same_path
+	atf_check -o ignore -e match:'duplicate file one/same\.c' -s ne:0 \
+	    config -s "${supportdir}" -b compile/same_path "${config}"
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case shadow_instance
@@ -315,4 +365,7 @@ atf_init_test_cases()
 	atf_add_test_case devi
 	atf_add_test_case min
 	atf_add_test_case ifdef
+	atf_add_test_case same_name
+	atf_add_test_case same_name_override
+	atf_add_test_case same_path
 }

@@ -181,7 +181,7 @@ static struct loclist *namelocvals(const char *, struct loclist *);
 %token	XMACHINE MAJOR MAKEOPTIONS MAXUSERS MAXPARTITIONS MINOR
 %token	MKFLAGVAR
 %token	NEEDS_COUNT NEEDS_FLAG NO CNO
-%token	XOBJECT OBSOLETE ON OPTIONS
+%token	XOBJECT OBSOLETE ON OPTIONS OVERRIDE
 %token	PACKAGE PLUSEQ PREFIX BUILDPREFIX PSEUDO_DEVICE PSEUDO_ROOT
 %token	ROOT
 %token	SELECT SINGLE SOURCE
@@ -481,6 +481,7 @@ fflags:
 fflag:
 	  NEEDS_COUNT			{ $$ = FI_NEEDSCOUNT; }
 	| NEEDS_FLAG			{ $$ = FI_NEEDSFLAG; }
+	| OVERRIDE			{ $$ = FI_OVERRIDE; }
 ;
 
 /* extra compile directive for a source file */
