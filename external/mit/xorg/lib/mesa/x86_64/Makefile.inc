@@ -21,11 +21,17 @@ LIBDIR=			${X11USRLIBDIR}
 # destdir (/usr/X11R7/lib, and /usr/lib/llvm-23/lib for libLLVM).
 
 # What applications link (libGL, libEGL, libGLESv1_CM, libGLESv2,
-# libgbm), the drivers they reach through it (libgallium), and what is
-# loaded by name: libgbm's backend, the DRI driver stub.  The rest are
-# parts of those, not installed.
+# libgbm), the drivers they reach through it (libgallium, the VA
+# drivers too), and what is loaded by name: libgbm's backend, the DRI
+# driver stub, and what the Vulkan loader opens by the path in a
+# manifest (share/vulkan): the Vulkan driver, radv, and Mesa's layers.
+# The rest are parts of those, not installed.
+#
+# The patent-encumbered codecs (H.264, H.265, VC-1) of the VA drivers
+# and of radv's video extensions follow MKMESA_PATENT_CODECS
+# (mk.conf(5)), in the generated Makefiles.
 _MESA_INSTALLED=	libGLX_mesa libEGL_mesa libgbm libgallium-* dri_gbm \
-			libdril_dri
+			libdril_dri libvulkan_radeon libVkLayer_MESA_*
 .if empty(_MESA_INSTALLED:@p@${.CURDIR:T:M${p}}@)
 LIBISPRIVATE=		yes
 .endif
@@ -46,7 +52,20 @@ SYMLINKS+=		libdril_dri.so.${SHLIB_MAJOR} ${LIBDIR}/${d}_dri.so
 .endfor
 .endif
 
-# Headers, pkg-config files (install-devel), and Mesa's drirc defaults
+# libva loads a VA driver as <driver>_drv_video.so from the same
+# directory (libva's driverdir, Mesa's va-libs-path): each is
+# libgallium, which holds the VA front end, as upstream installs them
+# (the names are those of src/gallium/targets/dri/meson.build for the
+# gallium-drivers of import.conf).
+.if !empty(.CURDIR:T:Mlibgallium-*)
+.for d in r600 radeonsi nouveau virtio_gpu
+SYMLINKS+=		../../lib${LIB}.so.${SHLIB_MAJOR} \
+			${X11USRLIBDIR}/modules/dri/${d}_drv_video.so
+.endfor
+.endif
+
+# Headers, pkg-config files (install-devel), and Mesa's drirc defaults,
+# the Vulkan manifests and the overlay layer's control script
 # (install-runtime), under the X11 prefix.  The headers are installed
 # with the other X11 headers, before any library is built.
 IMPORT_FILES_PREFIX=	${DESTDIR}${X11ROOTDIR}
@@ -58,4 +77,11 @@ includes: install-files
 .if ${.CURDIR:T} == "install-runtime"
 install: install-files
 includes: .PHONY
+# The overlay layer's control script is a program (meson's install_mode
+# r-xr-xr-x), which meson's install plan does not record.
+install: install-overlay-control
+install-overlay-control: .PHONY install-files
+	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} -m ${BINMODE} \
+	    ${IMPORT_SRCDIR}/src/vulkan/overlay-layer/mesa-overlay-control.py \
+	    ${IMPORT_FILES_PREFIX}/bin/mesa-overlay-control.py
 .endif

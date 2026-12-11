@@ -47,17 +47,9 @@ SUBDIR+=libXi libXxf86vm \
 .if empty(MESA_GEN)
 SUBDIR+=libGL${OLD_SUFFIX}
 .else
-# libGL, libEGL and the GLES libraries from libglvnd; Mesa, a vendor
-# behind them, built against its headers: libGLX_mesa, libEGL_mesa,
-# libgbm and the drivers in libgallium.  libva (its GLX display links
-# libGL) loads the VA drivers, which are libgallium.
-SUBDIR+=${GLVND_GEN} .WAIT ${MESA_GEN} ${LIBVA_GEN}
-# For postinstall(8): an /etc/drirc from before Mesa 26.
-SUBDIR+=mesa/drirc-upgrade
-# Vulkan: the headers (installed with the other headers) and the
-# loader, libvulkan, which applications link; it opens Mesa's driver
-# and layers by their manifests.
-SUBDIR+=${VULKAN_GEN}
+# libGL, libEGL and the GLES libraries from libglvnd.  Mesa, a vendor
+# behind them, follows below.
+SUBDIR+=${GLVND_GEN}
 .endif
 SUBDIR+=libXScrnSaver libXfont libXfont2 \
 	libXinerama libXmu libXmuu libXpm libXrender \
@@ -83,6 +75,21 @@ SUBDIR+=libgbm${OLD_SUFFIX}
 # libEGL depends upon libgbm
 SUBDIR+=.WAIT libEGL${OLD_SUFFIX}
 .endif
+.endif
+
+.if !empty(MESA_GEN)
+# Mesa, built against libglvnd's headers: libGLX_mesa, libEGL_mesa,
+# libgbm and the drivers in libgallium, and where it is generated its
+# Vulkan driver and layers, which link libXrandr and xcb-util's
+# libraries.  libva (its GLX display links libGL) loads the VA drivers,
+# which are libgallium.
+SUBDIR+=.WAIT ${MESA_GEN} ${LIBVA_GEN}
+# For postinstall(8): an /etc/drirc from before Mesa 26.
+SUBDIR+=mesa/drirc-upgrade
+# Vulkan: the headers (installed with the other headers) and the
+# loader, libvulkan, which applications link; it opens Mesa's driver
+# and layers by their manifests.
+SUBDIR+=${VULKAN_GEN}
 .endif
 
 .include <bsd.buildinstall.mk>

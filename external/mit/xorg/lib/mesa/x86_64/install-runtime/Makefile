@@ -7,10 +7,29 @@
 realall: ${DPSRCS}
 
 install-files: .PHONY realall
+	mkdir -p ${IMPORT_FILES_PREFIX}/bin
 	mkdir -p ${IMPORT_FILES_PREFIX}/share/drirc.d
 	mkdir -p ${IMPORT_FILES_PREFIX}/share/glvnd/egl_vendor.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/explicit_layer.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/implicit_layer.d
+.for f in radeon_icd.x86_64.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/amd/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d/${f}
+.endfor
 .for f in 50_mesa.json
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/egl/${f} ${IMPORT_FILES_PREFIX}/share/glvnd/egl_vendor.d/${f}
+.endfor
+.for f in VkLayer_MESA_device_select.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/device-select-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/implicit_layer.d/${f}
+.endfor
+.for f in VkLayer_MESA_overlay.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/overlay-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/explicit_layer.d/${f}
+.endfor
+.for f in VkLayer_MESA_vram_report_limit.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/vram-report-limit-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/explicit_layer.d/${f}
+.endfor
+.for f in 00-radv-defaults.conf 01-radv-performance.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/amd/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
 .for f in 00-crocus-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/crocus/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
@@ -32,6 +51,9 @@ install-files: .PHONY realall
 .endfor
 .for f in 00-mesa-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/util/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
+.for f in mesa-overlay-control.py
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/vulkan/overlay-layer/${f} ${IMPORT_FILES_PREFIX}/bin/${f}
 .endfor
 
 .include <bsd.obj.mk>

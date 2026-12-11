@@ -36,6 +36,9 @@
 ./usr/libdata/debug/usr/X11R7/bin/xorgconfig.debug	xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/libI810XvMC.so.1.0.debug	xdebug-libI810XvMC-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libIntelXvMC.so.1.0.debug	xdebug-libIntelXvMC-debug		xorg,debug,compatx11file
+./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_device_select.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_overlay.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libchromeXvMC.so.1.0.debug	xdebug-libchromeXvMC-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libchromeXvMCPro.so.1.0.debug	xdebug-libchromeXvMCPro-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_amdgpu.so.1.4.debug	xdebug-libdrm_amdgpu-debug		xorg,debug,compatx11file
@@ -47,6 +50,7 @@
 ./usr/libdata/debug/usr/X11R7/lib/libva.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libvdpau.so.1.0.debug		xdebug-libvdpau-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libvulkan.so.1.4.363.debug	xdebug-libvulkan-debug	xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libvulkan_radeon.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i810_dri.so.0.debug	xdebug-obsolete		xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i915_dri.so.0.debug	xdebug-xf86-video-intel-debug		xorg,debug,!mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i915_dri.so.0.debug	xdebug-obsolete	mesa_ver=26,obsolete

@@ -1559,6 +1559,22 @@ on
 .Dq yes
 on other platforms.
 .
+.It Sy MKMESA_PATENT_CODECS
+.YorN
+Indicates whether Mesa's video acceleration
+.Pq VA-API
+drivers and the video extensions of its Vulkan driver are built with
+the codecs that are covered by patents in some countries: H.264, H.265
+and VC-1, decoding and encoding.
+If
+.Dq no ,
+they offer only the royalty-free codecs
+.Pq AV1, VP9, MPEG-1/2 and JPEG ,
+as Mesa's own build does unless asked otherwise.
+The decoding and encoding itself is done by the graphics hardware.
+.DFLT
+.Dq yes
+.
 .It Sy MKMAKEMANDB
 .YorN
 Indicates if the whatis tools
