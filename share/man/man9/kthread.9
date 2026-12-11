@@ -224,8 +224,15 @@ may sleep.
 It fails with:
 .Bl -tag -width Er
 .It Bq Er EINVAL
-The thread was bound to one CPU by
-.Fn kthread_create .
+The thread is bound to one CPU: by
+.Fn kthread_create ,
+or because it is within a section that began with
+.Xr curlwp_bind 9
+and has not ended with
+.Xr curlwp_bindx 9 .
+Such a section relies on the thread staying on its CPU, so the
+restriction cannot be changed from within it, nor for another thread
+that is in one.
 .It Bq Er EPERM
 A CPU of the set belongs to a processor set, or none of them is online.
 .It Bq Er ESRCH

@@ -99,9 +99,40 @@ bound_cleanup() {
 	unload
 }
 
+atf_test_case offline cleanup
+offline_head() {
+	atf_set "descr" "The only CPU of a restricted kernel thread cannot be set offline or put in a processor set"
+	atf_set "require.user" "root"
+	atf_set "require.progs" "cpuctl psrset"
+	atf_set "timeout" "300"
+}
+offline_body() {
+	run_test hold
+	cpu=$(sysctl -n kern.affinity_tester.cpu)
+	atf_check -s not-exit:0 -o ignore -e ignore cpuctl offline "$cpu"
+	set=$(psrset -c)
+	echo "$set" > psrset.id
+	atf_check -s not-exit:0 -o ignore -e ignore psrset -a "$set" "$cpu"
+	if ! sysctl -q -w kern.affinity_tester.run=release; then
+		atf_fail "$(sysctl -n kern.affinity_tester.result)"
+	fi
+}
+offline_cleanup() {
+	cpu=$(sysctl -n kern.affinity_tester.cpu 2>/dev/null)
+	if [ -n "$cpu" ] && [ "$cpu" -ge 0 ]; then
+		cpuctl online "$cpu" >/dev/null 2>&1
+		sysctl -q -w kern.affinity_tester.run=release
+	fi
+	if [ -f psrset.id ]; then
+		psrset -d "$(cat psrset.id)" >/dev/null 2>&1
+	fi
+	unload
+}
+
 atf_init_test_cases() {
 	atf_add_test_case self
 	atf_add_test_case other
 	atf_add_test_case idle
 	atf_add_test_case bound
+	atf_add_test_case offline
 }

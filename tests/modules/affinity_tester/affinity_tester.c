@@ -298,6 +298,84 @@ test_bound(void)
 	return NULL;
 }
 
+/*
+ * A thread restricted to one CPU, asleep there, that stays until it is
+ * released: for what cpuctl(8) and psrset(8) make of it meanwhile.
+ * kern.affinity_tester.cpu says which CPU.
+ */
+static struct sleeper held;
+static lwp_t *held_lwp;
+static int held_cpu = -1;
+
+static const char *
+test_hold(void)
+{
+	kcpuset_t *set;
+	int error;
+
+	CHECK(held_lwp == NULL);
+	memset(&held, 0, sizeof(held));
+	mutex_init(&held.lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&held.cv, "afftest");
+	held.target = last_usable();
+	kcpuset_create(&set, true);
+	kcpuset_set(set, cpu_index(held.target));
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, sleeper_thread, &held, &held_lwp, "affheld");
+	if (error) {
+		held_lwp = NULL;
+		kcpuset_destroy(set);
+		cv_destroy(&held.cv);
+		mutex_destroy(&held.lock);
+	}
+	CHECK(error == 0);
+	mutex_enter(&held.lock);
+	while (!held.asleep)
+		cv_wait(&held.cv, &held.lock);
+	mutex_exit(&held.lock);
+	error = lwp_setaffinity(held_lwp, set);
+	kcpuset_destroy(set);
+	/* Once round, so that it sleeps on its CPU. */
+	mutex_enter(&held.lock);
+	held.go++;
+	cv_broadcast(&held.cv);
+	while (held.seen != held.go || !held.asleep)
+		cv_wait(&held.cv, &held.lock);
+	mutex_exit(&held.lock);
+	held_cpu = cpu_index(held.target);
+	CHECK(error == 0);
+	CHECK(held_lwp->l_cpu == held.target);
+	return NULL;
+}
+
+static const char *
+test_release(void)
+{
+	u_int elsewhere;
+	bool online;
+
+	CHECK(held_lwp != NULL);
+	online = usable(held.target);
+	mutex_enter(&held.lock);
+	held.go++;
+	cv_broadcast(&held.cv);
+	while (held.seen != held.go || !held.asleep)
+		cv_wait(&held.cv, &held.lock);
+	held.done = true;
+	cv_broadcast(&held.cv);
+	elsewhere = held.elsewhere;
+	mutex_exit(&held.lock);
+	kthread_join(held_lwp);
+	held_lwp = NULL;
+	held_cpu = -1;
+	cv_destroy(&held.cv);
+	mutex_destroy(&held.lock);
+	/* Its CPU is as it was, and it never ran on another. */
+	CHECK(online);
+	CHECK(elsewhere == 0);
+	return NULL;
+}
+
 static const struct {
 	const char *name;
 	const char *(*fn)(void);
@@ -306,6 +384,8 @@ static const struct {
 	{ "other",	test_other },
 	{ "idle",	test_idle },
 	{ "bound",	test_bound },
+	{ "hold",	test_hold },
+	{ "release",	test_release },
 };
 
 static int
@@ -369,6 +449,12 @@ affinity_tester_init(void)
 	    NULL, 0, result, sizeof(result), CTL_CREATE, CTL_EOL);
 	if (error)
 		goto fail;
+	error = sysctl_createv(&clog, 0, &rnode, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_INT, "cpu",
+	    SYSCTL_DESCR("CPU of the thread that is held, or -1"),
+	    NULL, 0, &held_cpu, 0, CTL_CREATE, CTL_EOL);
+	if (error)
+		goto fail;
 	return 0;
 
 fail:
@@ -385,6 +471,8 @@ affinity_tester_modcmd(modcmd_t cmd, void *arg)
 	case MODULE_CMD_INIT:
 		return affinity_tester_init();
 	case MODULE_CMD_FINI:
+		if (held_lwp != NULL)
+			return EBUSY;
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;

@@ -444,6 +444,10 @@ lwp_setaffinity(struct lwp *l, const kcpuset_t *set)
 
 	ASSERT_SLEEPABLE();
 
+	/*
+	 * Bound by kthread_create(), or inside a curlwp_bind() section,
+	 * which relies on the thread staying where it is.
+	 */
 	if ((l->l_pflag & LP_BOUND) != 0)
 		return EINVAL;
 
