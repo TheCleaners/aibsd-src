@@ -148,3 +148,12 @@ dev/VioifDetach.tla	sys/net/netcons.c		netcons_deregister		32efdde7639f931386767
 dev/VioifDetach.tla	sys/net/netcons.c		netcons_flush		fcfdc8faf9ad9403748b6c751d451e9338c58575823b19fd71244cbfda09d9e0
 dev/VioifDetach.tla	sys/net/netcons.c		netcons_getc		c1ec3b9348601acc00982c792a0214b11fbc91b10217928880f891f8775f7cf9
 dev/VioifDetach.tla	sys/dev/pci/virtio_pci.c		virtio_pci_kick_10		91312536fb9cf7b6d49ce31d2f5d4e28839bf88ce3b697bd58a2b1cef45ac5af
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_enqueue_locked		f8693a9f721f49d1c656ea1f74e35d50422679bd2b3b78affb97d9ed5512ac81
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_run_locked		41f0c8665936b5949bae565d32386f5a8968a4fefa70bb2d6a389fafac0c0c89
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_thread_loop		acdfd48a055cdc231fca5e6d2e09b1445089bab1d79659698dd04cdc790c3b3a
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_cancel_locked		bffcd5d089abf9598da28529ecadb6cc26de2ffd88dcbb95a2ea4073b968ac33
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_drain		27b0e89e088f93722b3f898bd783f6c20400ad0482fc6092fa338ceba96f86c5
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_block		10210d1dcef225f41980d0a7ab8d902446738a24ae3358e2b4e6b40c8b6645fb
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_unblock		c697e71cf06b2325609cd1e90dae955d430f19f768b94efdc634f2abe37316c2
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_free		3ab6f7595d37a028326855caa7779a269f57110e9f68c68158a1b51adadad299
+kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_thread_enqueue		44daf16c70d0bff76f8e1d5f08876928b08322c9a9733a45508055eb7dd48cc9

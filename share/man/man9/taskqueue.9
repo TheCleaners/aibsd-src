@@ -1,0 +1,465 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2000 Doug Rabson
+.\"
+.\" All rights reserved.
+.\"
+.\" This program is free software.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE DEVELOPERS ``AS IS'' AND ANY EXPRESS OR
+.\" IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+.\" OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+.\" IN NO EVENT SHALL THE DEVELOPERS BE LIABLE FOR ANY DIRECT, INDIRECT,
+.\" INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+.\" NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+.\" DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+.\" THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+.\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+.\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+.\"
+.\" From FreeBSD share/man/man9/taskqueue.9 at e5fc61423efa.
+.\"
+.Dd December 10, 2026
+.Dt TASKQUEUE 9
+.Os
+.Sh NAME
+.Nm taskqueue ,
+.Nm taskqueue_create ,
+.Nm taskqueue_create_fast ,
+.Nm taskqueue_start_threads ,
+.Nm taskqueue_start_threads_cpuset ,
+.Nm taskqueue_set_callback ,
+.Nm taskqueue_free ,
+.Nm taskqueue_enqueue ,
+.Nm taskqueue_enqueue_flags ,
+.Nm taskqueue_enqueue_timeout ,
+.Nm taskqueue_cancel ,
+.Nm taskqueue_cancel_timeout ,
+.Nm taskqueue_drain ,
+.Nm taskqueue_drain_timeout ,
+.Nm taskqueue_drain_all ,
+.Nm taskqueue_quiesce ,
+.Nm taskqueue_block ,
+.Nm taskqueue_unblock ,
+.Nm taskqueue_member ,
+.Nm taskqueue_poll_is_busy ,
+.Nm taskqueue_run ,
+.Nm TASK_INIT ,
+.Nm TASK_INITIALIZER ,
+.Nm TIMEOUT_TASK_INIT ,
+.Nm TASKQUEUE_DECLARE ,
+.Nm TASKQUEUE_DEFINE ,
+.Nm TASKQUEUE_DEFINE_THREAD ,
+.Nm TASKQUEUE_FAST_DEFINE ,
+.Nm TASKQUEUE_FAST_DEFINE_THREAD
+.Nd asynchronous task execution
+.Sh SYNOPSIS
+.In sys/param.h
+.In sys/malloc.h
+.In sys/taskqueue.h
+.Bd -literal
+typedef void task_fn_t(void *context, int pending);
+
+typedef void (*taskqueue_enqueue_fn)(void *context);
+
+struct task {
+	STAILQ_ENTRY(task)	ta_link;	/* link for queue */
+	uint16_t		ta_pending;	/* count times queued */
+	uint8_t			ta_priority;	/* priority of task in queue */
+	uint8_t			ta_flags;	/* flags */
+	task_fn_t		*ta_func;	/* task handler */
+	void			*ta_context;	/* argument for handler */
+};
+
+enum taskqueue_callback_type {
+	TASKQUEUE_CALLBACK_TYPE_INIT,
+	TASKQUEUE_CALLBACK_TYPE_SHUTDOWN,
+};
+
+typedef void (*taskqueue_callback_fn)(void *context);
+
+struct timeout_task;
+.Ed
+.Ft struct taskqueue *
+.Fn taskqueue_create "const char *name" "int mflags" "taskqueue_enqueue_fn enqueue" "void *context"
+.Ft struct taskqueue *
+.Fn taskqueue_create_fast "const char *name" "int mflags" "taskqueue_enqueue_fn enqueue" "void *context"
+.Ft int
+.Fn taskqueue_start_threads "struct taskqueue **tqp" "int count" "pri_t pri" "const char *name" "..."
+.Ft int
+.Fn taskqueue_start_threads_cpuset "struct taskqueue **tqp" "int count" "pri_t pri" "const kcpuset_t *mask" "const char *name" "..."
+.Ft void
+.Fn taskqueue_set_callback "struct taskqueue *queue" "enum taskqueue_callback_type cb_type" "taskqueue_callback_fn callback" "void *context"
+.Ft void
+.Fn taskqueue_free "struct taskqueue *queue"
+.Ft int
+.Fn taskqueue_enqueue "struct taskqueue *queue" "struct task *task"
+.Ft int
+.Fn taskqueue_enqueue_flags "struct taskqueue *queue" "struct task *task" "int flags"
+.Ft int
+.Fn taskqueue_enqueue_timeout "struct taskqueue *queue" "struct timeout_task *timeout_task" "int ticks"
+.Ft int
+.Fn taskqueue_cancel "struct taskqueue *queue" "struct task *task" "u_int *pendp"
+.Ft int
+.Fn taskqueue_cancel_timeout "struct taskqueue *queue" "struct timeout_task *timeout_task" "u_int *pendp"
+.Ft void
+.Fn taskqueue_drain "struct taskqueue *queue" "struct task *task"
+.Ft void
+.Fn taskqueue_drain_timeout "struct taskqueue *queue" "struct timeout_task *timeout_task"
+.Ft void
+.Fn taskqueue_drain_all "struct taskqueue *queue"
+.Ft void
+.Fn taskqueue_quiesce "struct taskqueue *queue"
+.Ft void
+.Fn taskqueue_block "struct taskqueue *queue"
+.Ft void
+.Fn taskqueue_unblock "struct taskqueue *queue"
+.Ft int
+.Fn taskqueue_member "struct taskqueue *queue" "struct lwp *l"
+.Ft int
+.Fn taskqueue_poll_is_busy "struct taskqueue *queue" "struct task *task"
+.Ft void
+.Fn taskqueue_run "struct taskqueue *queue"
+.Ft void
+.Fn taskqueue_thread_enqueue "void *context"
+.Fn TASK_INIT "struct task *task" "int priority" "task_fn_t func" "void *context"
+.Fn TASK_INITIALIZER "int priority" "task_fn_t func" "void *context"
+.Fn TIMEOUT_TASK_INIT "struct taskqueue *queue" "struct timeout_task *timeout_task" "int priority" "task_fn_t func" "void *context"
+.Fn TASKQUEUE_DECLARE "name"
+.Fn TASKQUEUE_DEFINE "name" "taskqueue_enqueue_fn enqueue" "void *context" "init"
+.Fn TASKQUEUE_FAST_DEFINE "name" "taskqueue_enqueue_fn enqueue" "void *context" "init"
+.Fn TASKQUEUE_DEFINE_THREAD "name"
+.Fn TASKQUEUE_FAST_DEFINE_THREAD "name"
+.Sh DESCRIPTION
+A task queue runs functions later, in a kernel thread or a software
+interrupt handler.
+A
+.Em task
+is a function with an argument and a priority.
+A task that is enqueued several times before it starts runs once, and
+its function is told how many enqueues the run stands for.
+A task can be cancelled, waited for, and enqueued after a time; a
+queue can be blocked, and waited for as a whole.
+The interface is that of
+.Fx .
+.Ss Queues
+.Fn taskqueue_create
+makes a queue.
+.Fa name
+names it,
+.Fa mflags
+is
+.Dv M_WAITOK
+or
+.Dv M_NOWAIT
+of
+.Xr malloc 9 ,
+and
+.Fa enqueue
+is called with
+.Fa context
+whenever a task was added to a queue that is not blocked; it has to
+see to it that the queue is run, by waking a thread or scheduling a
+software interrupt whose handler calls
+.Fn taskqueue_run .
+It is called with the queue's lock held and must not sleep.
+For a queue served by its own threads, pass
+.Fn taskqueue_thread_enqueue
+and the address of the variable that holds the pointer to the queue,
+and start the threads with
+.Fn taskqueue_start_threads .
+.Pp
+Such a queue is locked by an adaptive mutex: tasks may be enqueued and
+cancelled from threads and from software interrupt handlers.
+A queue made by
+.Fn taskqueue_create_fast
+is locked by a spin mutex at
+.Dv IPL_SCHED ,
+so that tasks may be enqueued and cancelled from hardware interrupt
+handlers up to that level as well.
+.Pp
+.Fn taskqueue_start_threads
+starts
+.Fa count
+threads that run the tasks of
+.Fa *tqp ,
+at the priority
+.Fa pri
+as
+.Xr kthread_create 9
+takes it
+.Dv ( PRI_NONE
+for the default of kernel threads),
+named by the format
+.Fa name
+and its arguments.
+The threads do not hold the kernel lock.
+It may be called once for a queue.
+With several threads a queue runs several tasks at once, and one task
+again while an earlier run of it has not returned, if it was enqueued
+meanwhile.
+.Pp
+.Fn taskqueue_start_threads_cpuset
+does the same and keeps the threads to the CPUs of
+.Fa mask ,
+which is copied.
+Each thread restricts itself with
+.Xr lwp_setaffinity 9
+and moves to a CPU of the set before it calls the init callback or runs
+a task.
+If the set cannot be applied, the thread says so on the console and
+runs unrestricted.
+.Pp
+.Fn taskqueue_set_callback
+registers a function that every thread of the queue calls: for
+.Dv TASKQUEUE_CALLBACK_TYPE_INIT
+before it runs any task (set it before the threads are started), for
+.Dv TASKQUEUE_CALLBACK_TYPE_SHUTDOWN
+after its last task.
+.Pp
+.Fn taskqueue_free
+frees a queue.
+It first waits for the timeout tasks that are armed, lifts a block,
+then lets the threads run every task on the queue and waits for them
+to exit.
+A task that goes on enqueueing itself, or a timeout task that goes on
+arming itself, keeps it from returning.
+Timeout tasks must have been drained or have fired before; nothing may
+use the queue any more.
+.Ss Tasks
+.Fn TASK_INIT
+and
+.Fn TASK_INITIALIZER
+set a task up with its
+.Fa priority
+(0 to 255),
+function and argument.
+.Pp
+.Fn taskqueue_enqueue
+puts a task on a queue: if its
+.Va ta_pending
+is not zero, that count is incremented (up to
+.Dv USHRT_MAX )
+and nothing else happens; otherwise the task goes before the first
+queued task of a lower priority, behind those of its own priority.
+It allocates no memory and returns 0.
+.Fn taskqueue_enqueue_flags
+takes
+.Fa flags
+in addition:
+.Bl -tag -width TASKQUEUE_FAIL_IF_CANCELING
+.It Dv TASKQUEUE_FAIL_IF_PENDING
+Return
+.Er EEXIST
+and count nothing if the task is on the queue already.
+.It Dv TASKQUEUE_FAIL_IF_CANCELING
+Return
+.Er ECANCELED
+if the task is running and was cancelled during this run.
+.El
+.Pp
+To run a task, the queue takes it off, notes
+.Va ta_pending
+and clears it, and calls the function with
+.Va ta_context
+and the noted count, without the queue's lock.
+From then on the task may be enqueued again.
+The function may free the task.
+.Pp
+.Fn taskqueue_cancel
+takes a task off the queue.
+It stores the pending count in
+.Fa *pendp
+unless that is
+.Dv NULL ,
+and returns
+.Er EBUSY
+if the task's function is running at the moment, otherwise 0.
+It does not wake a thread and does not wait.
+To cancel and wait:
+.Bd -literal -offset indent
+while (taskqueue_cancel(tq, task, NULL) != 0)
+	taskqueue_drain(tq, task);
+.Ed
+.Pp
+.Fn taskqueue_drain
+waits until the task is neither on the queue nor running.
+Nothing keeps the task from being enqueued again at once; the caller
+has to see to that by other means.
+.Fn taskqueue_drain_all
+waits until every task that was on the queue has run and every task
+that was running has returned; tasks enqueued meanwhile are not waited
+for.
+.Fn taskqueue_quiesce
+waits until the queue is empty and nothing runs, however long tasks go
+on being enqueued.
+These functions sleep and are for threads; they must not be called by
+a task of the same queue for itself.
+.Pp
+.Fn taskqueue_poll_is_busy
+returns non-zero if the task is on the queue or running.
+.Fn taskqueue_member
+returns 1 if
+.Fa l
+is one of the queue's threads, otherwise 0.
+.Ss Timeout tasks
+.Fn TIMEOUT_TASK_INIT
+sets up a task with a
+.Xr callout 9
+for one queue.
+.Fn taskqueue_enqueue_timeout
+enqueues it after
+.Fa ticks
+clock ticks, at once if
+.Fa ticks
+is zero.
+A timeout that is armed already is set to the new time; with negative
+.Fa ticks
+it is left as it is, and one that is not armed is armed for the
+absolute value.
+The function returns the task's pending count, one more if the timeout
+was armed, or \-1 and does nothing while the timeout task is being
+drained.
+.Pp
+.Fn taskqueue_cancel_timeout
+stops the timeout and takes the task off the queue.
+It reports as
+.Fn taskqueue_cancel
+does, and counts a timeout that had not yet enqueued the task as one
+more pending.
+It does not wait for a callout that is firing; that callout then does
+nothing.
+.Fn taskqueue_drain_timeout
+stops the timeout, waits for a firing callout, and waits for the task
+as
+.Fn taskqueue_drain
+does.
+Afterwards the timeout task may be freed.
+.Ss Blocking
+.Fn taskqueue_block
+keeps the queue from being notified: while it is blocked, enqueueing
+a task does not call the queue's notification function, so no thread
+is woken and no soft interrupt scheduled for it.
+.Fn taskqueue_unblock
+lifts the block and notifies the queue if tasks are on it.
+Blocks do not count: one
+.Fn taskqueue_unblock
+lifts the block whoever set it.
+.Pp
+This is what a block guarantees: a queue whose threads are all idle
+when it is blocked starts no task until it is unblocked.
+It guarantees nothing more.
+A thread or handler that is working through the queue, or that was
+notified before the block and has not got there yet, goes on taking
+tasks until the queue is empty, those enqueued after the block
+included, and
+.Fn taskqueue_run
+runs a blocked queue like any other.
+.Fn taskqueue_block
+does not wait for anything.
+To have nothing running, use
+.Fn taskqueue_quiesce
+or
+.Fn taskqueue_drain_all ,
+and keep tasks from being enqueued by other means.
+.Pp
+Code that blocks a queue and then drains one of its tasks, and
+unblocks afterwards, relies on the above: the drain returns when the
+task was enqueued before the block, since its notification has
+happened.
+A task that was enqueued on a blocked queue while every thread was
+idle stays queued, and draining it, or the queue, waits for the block
+to be lifted, which must then be done by another thread.
+.Ss Defining queues
+.Fn TASKQUEUE_DECLARE
+declares
+.Vt struct taskqueue *taskqueue_name .
+.Fn TASKQUEUE_DEFINE
+defines that variable and has the queue created during system
+initialisation by
+.Fn taskqueue_create
+with the given
+.Fa enqueue
+and
+.Fa context ;
+.Fa init
+is a C statement executed afterwards, to start threads or establish a
+software interrupt.
+.Fn TASKQUEUE_DEFINE_THREAD
+defines a queue with one thread of its own.
+.Fn TASKQUEUE_FAST_DEFINE
+and
+.Fn TASKQUEUE_FAST_DEFINE_THREAD
+do the same with
+.Fn taskqueue_create_fast .
+These macros work in code that is linked into the kernel itself; a
+module creates its queues when it is loaded and frees them when it is
+unloaded.
+.Ss Predefined task queues
+.Bl -tag -width taskqueue_swi_giant
+.It Va taskqueue_thread
+Run by a kernel thread, without the kernel lock.
+Its tasks may sleep.
+.It Va taskqueue_swi
+Run by a software interrupt at
+.Dv SOFTINT_CLOCK
+on the CPU that enqueued the task, without the kernel lock.
+.It Va taskqueue_swi_giant
+The same, with the kernel lock held.
+.It Va taskqueue_fast
+Run as
+.Va taskqueue_swi
+is, and locked by a spin mutex: for tasks enqueued by hardware
+interrupt handlers.
+.El
+.Pp
+Tasks on these shared queues wait for whatever else is on them.
+Code that cannot bear that creates a queue of its own.
+.Sh CODE REFERENCES
+The task queues are implemented in
+.Pa sys/kern/subr_taskqueue.c .
+.Sh SEE ALSO
+.Xr callout 9 ,
+.Xr condvar 9 ,
+.Xr kcpuset 9 ,
+.Xr kthread 9 ,
+.Xr mutex 9 ,
+.Xr softint 9 ,
+.Xr workqueue 9
+.Sh HISTORY
+The interface first appeared in
+.Fx 5.0 .
+.Sh AUTHORS
+The original manual page was written by
+.An Doug Rabson .
+.Sh CAVEATS
+.Fn taskqueue_block
+behaves as the code of
+.Fx
+does, which is less than its manual page promises there.
+.Pp
+Compared with
+.Fx :
+.Fn taskqueue_free
+lets armed timeout tasks fire and run;
+the priority of the threads is a
+.Nx
+priority;
+the CPU set of
+.Fn taskqueue_start_threads_cpuset
+is a
+.Xr kcpuset 9 ;
+there are no
+.Fn taskqueue_start_threads_in_proc
+and
+.Fn taskqueue_enqueue_timeout_sbt ,
+and no task flag for the network epoch.

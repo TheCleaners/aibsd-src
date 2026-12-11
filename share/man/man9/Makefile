@@ -66,7 +66,7 @@ MAN+=	secmodel_suser.9 \
 	spi.9 splraiseipl.9 \
 	strlist.9 \
 	suspendsched.9 \
-	sysctl.9 sysmon_envsys.9 sysmon_pswitch.9 sysmon_taskq.9 tc.9 \
+	sysctl.9 sysmon_envsys.9 sysmon_pswitch.9 sysmon_taskq.9 taskqueue.9 tc.9 \
 	tcp_congctl.9 thmap.9 threadpool.9 timecounter.9 time_second.9 todr.9 \
 	ts2timo.9 tvtohz.9 \
 	ubc.9 ucas.9 ucom.9 ufetch.9 uiomove.9 \
@@ -972,6 +972,34 @@ MLINKS+=sysmon_taskq.9 sysmon_task_queue_fini.9 \
 	sysmon_taskq.9 sysmon_task_queue_sched.9
 MLINKS+=time_second.9 boottime.9 time_second.9 time_uptime.9
 MLINKS+=timecounter.9 tc_init.9
+MLINKS+=taskqueue.9 taskqueue_create.9 \
+	taskqueue.9 taskqueue_create_fast.9 \
+	taskqueue.9 taskqueue_start_threads.9 \
+	taskqueue.9 taskqueue_start_threads_cpuset.9 \
+	taskqueue.9 taskqueue_set_callback.9 \
+	taskqueue.9 taskqueue_free.9 \
+	taskqueue.9 taskqueue_enqueue.9 \
+	taskqueue.9 taskqueue_enqueue_flags.9 \
+	taskqueue.9 taskqueue_enqueue_timeout.9 \
+	taskqueue.9 taskqueue_cancel.9 \
+	taskqueue.9 taskqueue_cancel_timeout.9 \
+	taskqueue.9 taskqueue_drain.9 \
+	taskqueue.9 taskqueue_drain_timeout.9 \
+	taskqueue.9 taskqueue_drain_all.9 \
+	taskqueue.9 taskqueue_quiesce.9 \
+	taskqueue.9 taskqueue_block.9 \
+	taskqueue.9 taskqueue_unblock.9 \
+	taskqueue.9 taskqueue_member.9 \
+	taskqueue.9 taskqueue_poll_is_busy.9 \
+	taskqueue.9 taskqueue_run.9 \
+	taskqueue.9 TASK_INIT.9 \
+	taskqueue.9 TASK_INITIALIZER.9 \
+	taskqueue.9 TIMEOUT_TASK_INIT.9 \
+	taskqueue.9 TASKQUEUE_DECLARE.9 \
+	taskqueue.9 TASKQUEUE_DEFINE.9 \
+	taskqueue.9 TASKQUEUE_DEFINE_THREAD.9 \
+	taskqueue.9 TASKQUEUE_FAST_DEFINE.9 \
+	taskqueue.9 TASKQUEUE_FAST_DEFINE_THREAD.9
 MLINKS+=tc.9 tc_intr_establish.9 \
 	tc.9 tc_intr_disestablish.9 \
 	tc.9 tc_intr_evcnt.9 \

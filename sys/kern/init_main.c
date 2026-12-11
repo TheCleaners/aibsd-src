@@ -158,6 +158,7 @@ extern void *_binary_splash_image_end;
 #include <sys/pserialize.h>
 #include <sys/pset.h>
 #include <sys/sysctl.h>
+#include <sys/taskqueue.h>
 #include <sys/reboot.h>
 #include <sys/event.h>
 #include <sys/mbuf.h>
@@ -458,6 +459,9 @@ main(void)
 
 	/* Initialize timekeeping. */
 	time_init();
+
+	/* Create the system's task queues; needs the boot CPU's softints. */
+	taskqueue_init();
 
 	/*
 	 * Initialize mbuf's.  Do this now because we might attempt to

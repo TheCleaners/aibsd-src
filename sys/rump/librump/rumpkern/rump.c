@@ -66,6 +66,7 @@ __KERNEL_RCSID(0, "$NetBSD: rump.c,v 1.361 2023/10/05 19:41:07 ad Exp $");
 #include <sys/sysctl.h>
 #include <sys/syscall.h>
 #include <sys/syscallvar.h>
+#include <sys/taskqueue.h>
 #include <sys/threadpool.h>
 #include <sys/timetc.h>
 #include <sys/tty.h>
@@ -398,6 +399,8 @@ rump_init_callback(void (*cpuinit_callback) (void))
 	rump_thread_allow(NULL);
 
 	rnd_init_softint();
+
+	taskqueue_init();
 
 	kqueue_init();
 	iostat_init();

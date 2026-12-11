@@ -12,6 +12,10 @@ COPTS.pf.c+=		${CC_WNO_IMPLICIT_FALLTHROUGH}
 COPTS.radeon_cs.c+=	${CC_WNO_IMPLICIT_FALLTHROUGH}
 COPTS.via_dmablit.c+=	${CC_WNO_IMPLICIT_FALLTHROUGH}
 
+# The record of a running task and the barrier of a drain are on the
+# stack and off the queue's lists again before the function returns.
+COPTS.subr_taskqueue.c+=	${CC_WNO_DANGLING_POINTER}
+
 .if defined(HAVE_GCC) && ${HAVE_GCC} >= 8 && ${ACTIVE_CC} == "gcc" && \
     (${MACHINE_ARCH} == "mipseb" || ${MACHINE_ARCH} == "mipsel")
 COPTS.linux_machdep.c+=	-Wno-error=unused-but-set-variable

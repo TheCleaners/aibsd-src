@@ -34,6 +34,7 @@ TESTS_SH=	t_abi_uvm
 TESTS_SH+=	t_affinity
 TESTS_SH+=	t_modload
 TESTS_SH+= 	t_klua_pr_52864
+TESTS_SH+=	t_taskqueue
 TESTS_SH+=	t_threadpool
 
 SUBDIR=		k_helper
@@ -45,6 +46,7 @@ SUBDIR+=	reclaim_tester
 SUBDIR+=	contig_tester
 SUBDIR+=	callout_tester
 SUBDIR+=	linkset_tester
+SUBDIR+=	taskqueue_tester
 SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
 .if ${MACHINE} == "amd64"

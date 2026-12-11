@@ -159,6 +159,7 @@ file	kern/subr_storpath.c		kern
 file	kern/subr_tftproot.c		tftproot
 file	kern/subr_time.c		kern
 file	kern/subr_time_arith.c		kern
+file	kern/subr_taskqueue.c		kern
 file	kern/subr_thmap.c		kern
 file	kern/subr_userconf.c		userconf
 file	kern/subr_vmem.c		kern

@@ -39,6 +39,9 @@
 ./usr/tests/modules/t_modctl			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modload			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_reclaim			tests-sys-tests		atf,rump
+./usr/tests/modules/t_taskqueue			tests-sys-tests		atf,rump
+./usr/tests/modules/taskqueue_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/taskqueue_tester/taskqueue_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/t_threadpool		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_ufetchstore		tests-sys-tests		atf,rump
 ./usr/tests/modules/threadpool_tester		tests-sys-tests		atf,rump

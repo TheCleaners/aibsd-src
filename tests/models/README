@@ -61,6 +61,21 @@ kern/SysctlNode.tla	What a subsystem keeps of a sysctl node it
 			later never read a freed array, and each
 			holds its own child's number.
 
+kern/Taskqueue.tla	A task queue with several threads, and clients
+			that enqueue, cancel and drain tasks and block
+			and unblock the queue (taskqueue_enqueue_locked,
+			taskqueue_run_locked, taskqueue_cancel_locked,
+			taskqueue_drain, taskqueue_free): a task is on
+			the queue exactly while its pending count is
+			not zero; every accepted enqueue is still
+			pending, was reported to a run, or to a cancel;
+			a task is left on the queue with every thread
+			asleep only while the queue is blocked; no
+			drain and no thread sleeps for ever, also when
+			the task drained is cancelled, and when it was
+			enqueued before a block and is drained under
+			it; freeing the queue runs what is on it.
+
 kern/CpuFreq.tla	Who decides the rate of a CPU clock and who
 			sets it (cpufreq_tick, cpufreq_thread,
 			cpufreq_resolve): the load, the policy and the
