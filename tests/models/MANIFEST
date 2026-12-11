@@ -104,7 +104,7 @@ linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_publish		6
 linux/ResvWalk.tla	sys/external/bsd/drm2/linux/linux_dma_resv.c		list_defer_free		b11cc7ef1a5b18b3cd85fd762b562b3b3bf7f9c812156304d615bb5b95419cd7
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_tick		f1f0974dcb8b791d8626fdc18d77ee258964523196b303830a914e69f7db39fb
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_kick		194a96a548606e1713ffebb3e29e9c4aab9c6e101d33f7c5b68493baae70c06e
-kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		e741428dfdeb0095e685af11845ec6d6da5b87075ad7005495ada4138968649d
+kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		acf764f3ad266679819ba5fe707a83b8697e16ff95b3cb2754906e140469d7a6
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_resolve		51e2d5da9e1a16bb5bf3c630baae100ecfc3e222833fd4c2617a0c6d4f377463
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_policy		3792afd52cfd4349824d225e510a13db428d616aabbf5a13932810c1630df944
 kern/CpuFreq.tla	sys/kern/kern_cpufreq.c		cpufreq_req_add		81dea16c49ff5a5da0ff3316553887cb6f989c6e88d73c16544a7f37ce470f34
@@ -121,7 +121,7 @@ kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_update		7d3c4d63d432ba
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_remove		174629e18e5dad80abb9c640a92e151d216229f132de9fca34ea63c96d0d7f8c
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_suspend		2cc5d89a4595e82a96af5afd8b34e76ad983305e4d200981f0a6c879d2fb0938
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_resume		ec1953525d2bd90b13704c642364b78a4a50bff5d84fb3974dc46fd9cb54e169
-kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		e741428dfdeb0095e685af11845ec6d6da5b87075ad7005495ada4138968649d
+kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_thread		acf764f3ad266679819ba5fe707a83b8697e16ff95b3cb2754906e140469d7a6
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_range_thread		3d42cc16be51a40c388b2bfc71ad4bf188d8286ab2390912320d4a36aca9f487
 kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_rate		8f75277dad53b38c02c7164480f06579e6392c2bb69eda9903f23e538341f34c
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_level_to_khz		32713e49c279989a9d4b6b71322faaed1192282b5ee06557245a60dbd4592db6

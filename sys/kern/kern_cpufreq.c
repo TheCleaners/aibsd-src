@@ -381,6 +381,16 @@ cpufreq_domain_init(void)
 	return 0;
 }
 
+/*
+ * At boot, not with the first domain: where no driver governs a CPU,
+ * kern.cpufreq.ungoverned is what says so.
+ */
+SYSCTL_SETUP(sysctl_cpufreq_setup, "kern.cpufreq")
+{
+
+	RUN_ONCE(&cpufreq_once, cpufreq_domain_init);
+}
+
 static void
 cpufreq_kick_locked(struct cpufreq_domain *cd)
 {
@@ -658,7 +668,7 @@ cpufreq_thread(void *arg)
 	struct cpufreq_domain * const cd = arg;
 	uint64_t now, t0, took;
 	u_int target, from;
-	bool burst, stale;
+	bool burst;
 	int error;
 
 	mutex_enter(&cd->cd_lock);
@@ -714,7 +724,6 @@ cpufreq_thread(void *arg)
 			}
 		}
 		from = cd->cd_cur;
-		stale = cd->cd_stale;
 		cd->cd_stale = false;
 		cd->cd_busy++;
 		mutex_exit(&cd->cd_lock);
@@ -736,9 +745,13 @@ cpufreq_thread(void *arg)
 				cpufreq_learn(cd, from, target, burst, now,
 				    took);
 		} else {
-			/* What the hardware forgot it still lacks.  */
-			if (stale)
-				cd->cd_stale = true;
+			/*
+			 * Refused, but perhaps after some of the CPUs took
+			 * it: what the hardware holds is not known, so a
+			 * rate is handed down again whatever is wanted
+			 * next, the old one too.
+			 */
+			cd->cd_stale = true;
 			/* Refused: not again until twice as long has passed. */
 			cd->cd_deny_wait = cd->cd_deny_wait == 0 ?
 			    CPUFREQ_DENY_MIN_NS :
