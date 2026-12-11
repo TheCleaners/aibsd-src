@@ -337,7 +337,12 @@ struct vioif_softc {
 
 	bus_dma_segment_t	 sc_segs[1];
 	void			*sc_dmamem;
+	bus_size_t		 sc_dmamemsize;
 	void			*sc_kmem;
+	size_t			 sc_kmemsize;
+
+	bool			 sc_attached;	/* attach completed */
+	bool			 sc_dying;	/* detaching: no init */
 
 	void			*sc_cfg_softint;
 
@@ -375,6 +380,7 @@ struct vioif_softc {
 /* cfattach interface functions */
 static int	vioif_match(device_t, cfdata_t, void *);
 static void	vioif_attach(device_t, device_t, void *);
+static int	vioif_detach(device_t, int);
 static int	vioif_finalize_teardown(device_t);
 
 /* ifnet interface functions */
@@ -449,9 +455,13 @@ static bool	vioif_netcons_release(struct vioif_softc *, struct mbuf *);
 #define	vioif_netcons_release(sc, m)	false
 #endif
 static void	vioif_setup_stats(struct vioif_softc *);
+static void	vioif_teardown_stats(struct vioif_softc *);
+static void	vioif_free_mems(struct vioif_softc *);
+static void	vioif_softints_disestablish(struct vioif_softc *);
+static void	vioif_dmamap_destroy(struct vioif_softc *, bus_dmamap_t *);
 
 CFATTACH_DECL_NEW(vioif, sizeof(struct vioif_softc),
-		  vioif_match, vioif_attach, NULL, NULL);
+		  vioif_match, vioif_attach, vioif_detach, NULL);
 
 static void
 vioif_intr_barrier(void)
@@ -686,6 +696,7 @@ vioif_attach(device_t parent, device_t self, void *aux)
 #ifdef VIOIF_NETCONS
 	vioif_netcons_attach(sc);
 #endif
+	sc->sc_attached = true;
 
 	return;
 
@@ -724,6 +735,182 @@ vioif_finalize_teardown(device_t self)
 }
 
 /*
+ * Detach (drvctl, the host unplugging the device, the virtio device
+ * detaching).  The order matters, as interrupts, soft interrupts and
+ * the work queue all reach into what is freed here:
+ *
+ * 1. sc_dying: vioif_init() refuses, so nothing starts the device
+ *    again once it is stopped;
+ * 2. the network console, which sends through the device from any CPU
+ *    that prints; then stop: reset (the device raises nothing after
+ *    it), interrupt barrier, the queued work waited for;
+ * 3. virtio_child_detach(): reset again, the interrupts disestablished
+ *    (waiting for a handler that runs), so no handler schedules a soft
+ *    interrupt any more;
+ * 4. the soft interrupts, which an interrupt raised before the reset
+ *    may still have pending (disestablishing waits for one that runs):
+ *    they reach the interface, which must still be there;
+ * 5. the interface: after if_detach() nothing transmits or calls an
+ *    ioctl;
+ * 6. the DMA memory, the queues -- emptied, as their buffers died with
+ *    the reset -- the counters, sysctl, the work queue, the lock.
+ */
+static int
+vioif_detach(device_t self, int flags)
+{
+	struct vioif_softc *sc = device_private(self);
+	struct virtio_softc *vsc = sc->sc_virtio;
+	struct ifnet *ifp = &sc->sc_ethercom.ec_if;
+	struct vioif_ctrlqueue *ctrlq = &sc->sc_ctrlq;
+	size_t i, nvqs;
+
+	if (!sc->sc_attached) {
+		/* A failed attach: only the work queue may be left.  */
+		vioif_finalize_teardown(self);
+		return 0;
+	}
+
+	/*
+	 * No new control command; one in flight completes first, while
+	 * the device and its interrupts are still there.
+	 */
+	if (sc->sc_has_ctrl) {
+		mutex_enter(&ctrlq->ctrlq_wait_lock);
+		sc->sc_dying = true;
+		cv_broadcast(&ctrlq->ctrlq_wait);
+		while (ctrlq->ctrlq_inuse != FREE)
+			cv_wait(&ctrlq->ctrlq_wait, &ctrlq->ctrlq_wait_lock);
+		mutex_exit(&ctrlq->ctrlq_wait_lock);
+	} else
+		sc->sc_dying = true;
+
+#ifdef VIOIF_NETCONS
+	/*
+	 * The console sends through the transmit queue and notifies the
+	 * device through the transport, from any CPU that prints: it goes
+	 * before the device is stopped (deregistering waits for a send in
+	 * progress), so that no message reaches a reset device or, after
+	 * virtio_child_detach(), a transport without its queues.
+	 */
+	netcons_deregister(ifp);
+#endif
+
+	IFNET_LOCK(ifp);
+	if (ifp->if_flags & IFF_RUNNING)
+		vioif_stop(ifp, 1);
+	IFNET_UNLOCK(ifp);
+
+	virtio_child_detach(vsc);
+	vioif_softints_disestablish(sc);
+
+#ifdef VIOIF_NETCONS
+	/* The stop gave back any that were in the transmit queue.  */
+	for (i = 0; i < VIOIF_NC_NBUF; i++) {
+		if (sc->sc_nc_m[i] != NULL) {
+			m_freem(sc->sc_nc_m[i]);
+			sc->sc_nc_m[i] = NULL;
+		}
+	}
+#endif
+	ether_ifdetach(ifp);
+	if_detach(ifp);
+
+	vioif_teardown_stats(sc);
+	sysctl_teardown(&sc->sc_sysctllog);
+
+	/* The maps first: their number is the queue's, gone with it.  */
+	vioif_free_mems(sc);
+	nvqs = sc->sc_max_nvq_pairs * 2;
+	for (i = 0; i < nvqs; i++)
+		vioif_netqueue_teardown(sc, vsc, i);
+	if (sc->sc_has_ctrl) {
+		virtio_free_vq_after_reset(vsc, ctrlq->ctrlq_vq);
+		cv_destroy(&ctrlq->ctrlq_wait);
+		mutex_destroy(&ctrlq->ctrlq_wait_lock);
+	}
+	vioif_free_queues(sc);
+
+	vioif_finalize_teardown(self);
+	mutex_destroy(&sc->sc_lock);
+	sc->sc_attached = false;
+
+	return 0;
+}
+
+/* The soft interrupts of the queues and the configuration.  */
+static void
+vioif_softints_disestablish(struct vioif_softc *sc)
+{
+	struct vioif_netqueue *netq;
+	struct vioif_tx_context *txc;
+	size_t i, netq_num;
+
+	netq_num = sc->sc_max_nvq_pairs * 2;
+	for (i = 0; i < netq_num; i++) {
+		netq = &sc->sc_netqs[i];
+		if (netq->netq_vq == NULL)
+			continue;
+		if (netq->netq_softint != NULL) {
+			softint_disestablish(netq->netq_softint);
+			netq->netq_softint = NULL;
+		}
+		if (VIOIF_NETQ_DIR(i) == VIOIF_NETQ_TX) {
+			txc = netq->netq_ctx;
+			if (txc->txc_deferred_transmit != NULL) {
+				softint_disestablish(
+				    txc->txc_deferred_transmit);
+				txc->txc_deferred_transmit = NULL;
+			}
+		}
+	}
+	if (sc->sc_cfg_softint != NULL) {
+		softint_disestablish(sc->sc_cfg_softint);
+		sc->sc_cfg_softint = NULL;
+	}
+}
+
+/* Undo vioif_alloc_mems(), the queues still allocated.  */
+static void
+vioif_free_mems(struct vioif_softc *sc)
+{
+	struct vioif_ctrlqueue *ctrlq = &sc->sc_ctrlq;
+	struct vioif_netqueue *netq;
+	size_t qid, i, netq_num;
+
+	netq_num = sc->sc_max_nvq_pairs * 2;
+	if (sc->sc_kmem != NULL) {
+		for (qid = 0; qid < netq_num; qid++) {
+			netq = &sc->sc_netqs[qid];
+			if (netq->netq_maps == NULL)
+				continue;
+			for (i = 0; i < sc->sc_vqs[qid].vq_num; i++) {
+				vioif_dmamap_destroy(sc,
+				    &netq->netq_maps[i].vnm_mbuf_map);
+				vioif_dmamap_destroy(sc,
+				    &netq->netq_maps[i].vnm_hdr_map);
+			}
+			netq->netq_maps = NULL;
+		}
+		kmem_free(sc->sc_kmem, sc->sc_kmemsize);
+		sc->sc_kmem = NULL;
+	}
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_mq_dmamap);
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_mac_addr_dmamap);
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_tbl_mc_dmamap);
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_tbl_uc_dmamap);
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_rx_dmamap);
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_status_dmamap);
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_cmd_dmamap);
+	if (sc->sc_dmamem != NULL) {
+		bus_dmamem_unmap(virtio_dmat(sc->sc_virtio), sc->sc_dmamem,
+		    sc->sc_dmamemsize);
+		bus_dmamem_free(virtio_dmat(sc->sc_virtio), &sc->sc_segs[0],
+		    1);
+		sc->sc_dmamem = NULL;
+	}
+}
+
+/*
  * Interface functions for ifnet
  */
 static int
@@ -734,6 +921,9 @@ vioif_init(struct ifnet *ifp)
 	struct vioif_netqueue *netq;
 	struct vioif_ctrlqueue *ctrlq = &sc->sc_ctrlq;
 	int r, i;
+
+	if (sc->sc_dying)
+		return ENXIO;
 
 	vioif_stop(ifp, 0);
 
@@ -1059,6 +1249,35 @@ out:
 }
 
 static void
+vioif_teardown_stats(struct vioif_softc *sc)
+{
+	struct vioif_netqueue *netq;
+	struct vioif_tx_context *txc;
+	struct vioif_rx_context *rxc;
+	size_t i, netq_num;
+
+	netq_num = sc->sc_max_nvq_pairs * 2;
+	for (i = 0; i < netq_num; i++) {
+		netq = &sc->sc_netqs[i];
+		evcnt_detach(&netq->netq_mbuf_load_failed);
+		evcnt_detach(&netq->netq_enqueue_failed);
+		switch (VIOIF_NETQ_DIR(i)) {
+		case VIOIF_NETQ_RX:
+			rxc = netq->netq_ctx;
+			evcnt_detach(&rxc->rxc_mbuf_enobufs);
+			break;
+		case VIOIF_NETQ_TX:
+			txc = netq->netq_ctx;
+			evcnt_detach(&txc->txc_defrag_failed);
+			evcnt_detach(&txc->txc_pcq_full);
+			break;
+		}
+	}
+	evcnt_detach(&sc->sc_ctrlq.ctrlq_cmd_load_failed);
+	evcnt_detach(&sc->sc_ctrlq.ctrlq_cmd_failed);
+}
+
+static void
 vioif_setup_stats(struct vioif_softc *sc)
 {
 	struct vioif_netqueue *netq;
@@ -1125,6 +1344,8 @@ vioif_dmamap_destroy(struct vioif_softc *sc, bus_dmamap_t *map)
 {
 
 	if (*map) {
+		if ((*map)->dm_nsegs > 0)
+			bus_dmamap_unload(virtio_dmat(sc->sc_virtio), *map);
 		bus_dmamap_destroy(virtio_dmat(sc->sc_virtio), *map);
 		*map = NULL;
 	}
@@ -1233,6 +1454,7 @@ vioif_alloc_mems(struct vioif_softc *sc)
 	/* assign DMA memory */
 	memset(vaddr, 0, dmamemsize);
 	sc->sc_dmamem = vaddr;
+	sc->sc_dmamemsize = dmamemsize;
 	p = (intptr_t) vaddr;
 
 	for (qid = 0; qid < netq_num; qid++) {
@@ -1274,6 +1496,7 @@ vioif_alloc_mems(struct vioif_softc *sc)
 
 	vaddr = kmem_zalloc(kmemsize, KM_SLEEP);
 	sc->sc_kmem = vaddr;
+	sc->sc_kmemsize = kmemsize;
 
 	/* assign allocated kmem */
 	p = (intptr_t) vaddr;
@@ -1397,6 +1620,7 @@ vioif_alloc_mems(struct vioif_softc *sc)
 	return 0;
 
 err_reqs:
+	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_mq_dmamap);
 	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_tbl_mc_dmamap);
 	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_tbl_uc_dmamap);
 	vioif_dmamap_destroy(sc, &ctrlq->ctrlq_rx_dmamap);
@@ -1587,6 +1811,7 @@ vioif_netqueue_teardown(struct vioif_softc *sc, struct virtio_softc *vsc,
 	struct vioif_netqueue *netq;
 	struct vioif_rx_context *rxc;
 	struct vioif_tx_context *txc;
+	struct mbuf *m;
 	int dir;
 
 	netq = &sc->sc_netqs[qid];
@@ -1605,14 +1830,24 @@ vioif_netqueue_teardown(struct vioif_softc *sc, struct virtio_softc *vsc,
 	case VIOIF_NETQ_TX:
 		txc = netq->netq_ctx;
 		netq->netq_ctx = NULL;
-		softint_disestablish(txc->txc_deferred_transmit);
+		if (txc->txc_deferred_transmit != NULL)
+			softint_disestablish(txc->txc_deferred_transmit);
+		while ((m = pcq_get(txc->txc_intrq)) != NULL)
+			m_freem(m);
 		pcq_destroy(txc->txc_intrq);
 		kmem_free(txc, sizeof(*txc));
 		break;
 	}
 
-	softint_disestablish(netq->netq_softint);
-	virtio_free_vq(vsc, netq->netq_vq);
+	if (netq->netq_softint != NULL) {
+		softint_disestablish(netq->netq_softint);
+		netq->netq_softint = NULL;
+	}
+	/*
+	 * After a reset (detach) the buffers the device was given are not
+	 * coming back; on attach's error path nothing was posted.
+	 */
+	virtio_free_vq_after_reset(vsc, netq->netq_vq);
 	mutex_destroy(&netq->netq_lock);
 	netq->netq_vq = NULL;
 }
@@ -2329,18 +2564,27 @@ done:
 /*
  * Control vq
  */
-/* issue a VIRTIO_NET_CTRL_RX class command and wait for completion */
-static void
+/*
+ * Take the control queue for one command; ENXIO once the device is
+ * detaching (vioif_detach waits for a command in flight, then refuses
+ * new ones, as no interrupt will complete them after the reset).
+ */
+static int
 vioif_ctrl_acquire(struct vioif_softc *sc)
 {
 	struct vioif_ctrlqueue *ctrlq = &sc->sc_ctrlq;
 
 	mutex_enter(&ctrlq->ctrlq_wait_lock);
-	while (ctrlq->ctrlq_inuse != FREE)
+	while (ctrlq->ctrlq_inuse != FREE && !sc->sc_dying)
 		cv_wait(&ctrlq->ctrlq_wait, &ctrlq->ctrlq_wait_lock);
+	if (sc->sc_dying) {
+		mutex_exit(&ctrlq->ctrlq_wait_lock);
+		return ENXIO;
+	}
 	ctrlq->ctrlq_inuse = INUSE;
 	ctrlq->ctrlq_owner = curlwp;
 	mutex_exit(&ctrlq->ctrlq_wait_lock);
+	return 0;
 }
 
 static void
@@ -2500,7 +2744,9 @@ vioif_ctrl_rx(struct vioif_softc *sc, int cmd, bool onoff)
 	if (!sc->sc_has_ctrl)
 		return ENOTSUP;
 
-	vioif_ctrl_acquire(sc);
+	r = vioif_ctrl_acquire(sc);
+	if (r != 0)
+		return r;
 
 	rx->onoff = onoff;
 	specs[0].dmamap = sc->sc_ctrlq.ctrlq_rx_dmamap;
@@ -2539,7 +2785,9 @@ vioif_ctrl_mq_vq_pairs_set(struct vioif_softc *sc, int nvq_pairs)
 	if (nvq_pairs <= 1)
 		return EINVAL;
 
-	vioif_ctrl_acquire(sc);
+	r = vioif_ctrl_acquire(sc);
+	if (r != 0)
+		return r;
 
 	mq->virtqueue_pairs = virtio_rw16(sc->sc_virtio, nvq_pairs);
 	specs[0].dmamap = sc->sc_ctrlq.ctrlq_mq_dmamap;
@@ -2579,7 +2827,9 @@ vioif_set_mac_addr(struct vioif_softc *sc)
 
 	features = virtio_features(sc->sc_virtio);
 	if (features & VIRTIO_NET_F_CTRL_MAC_ADDR) {
-		vioif_ctrl_acquire(sc);
+		r = vioif_ctrl_acquire(sc);
+		if (r != 0)
+			return r;
 
 		memcpy(ma->mac, sc->sc_mac, ETHER_ADDR_LEN);
 		specs[0].dmamap = sc->sc_ctrlq.ctrlq_mac_addr_dmamap;
@@ -2618,7 +2868,9 @@ vioif_set_rx_filter(struct vioif_softc *sc)
 	if (!sc->sc_has_ctrl)
 		return ENOTSUP;
 
-	vioif_ctrl_acquire(sc);
+	r = vioif_ctrl_acquire(sc);
+	if (r != 0)
+		return r;
 
 	specs[0].dmamap = sc->sc_ctrlq.ctrlq_tbl_uc_dmamap;
 	specs[0].buf = mac_tbl_uc;

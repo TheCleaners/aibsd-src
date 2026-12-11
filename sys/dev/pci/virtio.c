@@ -76,6 +76,7 @@ static const char *virtio_device_name[] = {
 };
 #define NDEVNAMES	__arraycount(virtio_device_name)
 
+static void	virtio_free_vq_mem(struct virtio_softc *, struct virtqueue *);
 static void	virtio_reset_vq(struct virtio_softc *,
 		    struct virtqueue *);
 
@@ -773,6 +774,23 @@ virtio_reset_vq(struct virtio_softc *sc, struct virtqueue *vq)
 	vq->vq_queued++;
 }
 
+/*
+ * Free a virtqueue after the device has been reset (a child detaching,
+ * possibly after virtio_child_detach()): what the driver had posted will
+ * never be used, so the ring is not checked, and the device is not
+ * touched -- the reset cleared its queue configuration, and after
+ * virtio_child_detach() the transport has no queues to address.  The
+ * driver has unloaded and freed what its buffers held.
+ */
+void
+virtio_free_vq_after_reset(struct virtio_softc *sc, struct virtqueue *vq)
+{
+
+	if (vq->vq_vaddr == NULL)
+		return;
+	virtio_free_vq_mem(sc, vq);
+}
+
 /* Initialize vq */
 void
 virtio_init_vq_vqdone(struct virtio_softc *sc, struct virtqueue *vq,
@@ -952,6 +970,18 @@ virtio_free_vq(struct virtio_softc *sc, struct virtqueue *vq)
 	/* tell device that there's no virtqueue any longer */
 	sc->sc_ops->setup_queue(sc, vq->vq_index, 0);
 
+	virtio_free_vq_mem(sc, vq);
+	return 0;
+}
+
+/*
+ * The virtqueue's memory and maps, without a word to the device (which
+ * the caller has told, or reset).
+ */
+static void
+virtio_free_vq_mem(struct virtio_softc *sc, struct virtqueue *vq)
+{
+
 	vq_sync_aring_all(sc, vq, BUS_DMASYNC_POSTWRITE);
 
 	kmem_free(vq->vq_descx, sizeof(vq->vq_descx[0]) * vq->vq_num);
@@ -963,8 +993,6 @@ virtio_free_vq(struct virtio_softc *sc, struct virtqueue *vq)
 	mutex_destroy(&vq->vq_uring_lock);
 	mutex_destroy(&vq->vq_aring_lock);
 	memset(vq, 0, sizeof(*vq));
-
-	return 0;
 }
 
 /*

@@ -127,3 +127,12 @@ kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_rate		8f75277dad53
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_level_to_khz		32713e49c279989a9d4b6b71322faaed1192282b5ee06557245a60dbd4592db6
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_khz_to_level		262ce6d0f6583f1efb32287d9e1a0bcef61c0162b3b0f360b1cf03ea6cf9693a
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_rates		a32e08b495b40007684f886b17473a05e6a85f36f38eb6f15dfab4f5faf5cce2
+dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_detach		d9e2cf45d6935c78f0c6b80372a00bdf8c04305a9894b7fbb1923e64f054f0f4
+dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_ctrl_acquire		a837cd7ce4a1370d2782e0d4a15d3ed3cdf6d1f9f07b03fa833123f9f3625400
+dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_softints_disestablish		7c8298ea7fb65b592c6b44f94e6cf1d682241bff7c05e1945bfae84e8ec8b886
+dev/VioifDetach.tla	sys/dev/pci/virtio.c		virtio_child_detach		7c323e13e91c9b674ac40f79bbcc1db48b9f4ec602b60ebcdd3c2de37c914f32
+dev/VioifDetach.tla	sys/dev/pci/virtio.c		virtio_free_vq_after_reset		b71961cd81d662d8747f27f64fa033df28c33a6ca6565404fbbafa690a1e74c0
+dev/VioifDetach.tla	sys/dev/pci/virtio.c		virtio_free_vq		64a846b77294720c2812cdd73e4c1896f10cc122d5f635c2397b72d2b6589ae5
+dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_netqueue_teardown		092a4e391c08452dba640bf2151d0987b93167664c9ddf582b9081315e02df28
+dev/VioifDetach.tla	sys/net/netcons.c		netcons_deregister		23fc7201fc4319806e98e45196601f0b8c3e65c9bbcc13d4f3c912789ffb1a9d
+dev/VioifDetach.tla	sys/dev/pci/virtio_pci.c		virtio_pci_kick_10		91312536fb9cf7b6d49ce31d2f5d4e28839bf88ce3b697bd58a2b1cef45ac5af

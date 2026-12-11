@@ -208,6 +208,7 @@ void virtio_init_vq_vqdone(struct virtio_softc *,struct virtqueue *, int,
 int virtio_alloc_vq(struct virtio_softc*, struct virtqueue*, int, int,
 		    const char*);
 int virtio_free_vq(struct virtio_softc*, struct virtqueue*);
+void virtio_free_vq_after_reset(struct virtio_softc *, struct virtqueue *);
 void virtio_reset(struct virtio_softc *);
 int virtio_reinit_start(struct virtio_softc *);
 void virtio_reinit_end(struct virtio_softc *);

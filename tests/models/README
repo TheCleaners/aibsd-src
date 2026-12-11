@@ -199,6 +199,20 @@ vfs/HoldReplay.tla	A journalled file system on a disk that resets
 			writes again from its log.  Repeating only the
 			requests in flight is not enough.
 
+dev/VioifDetach.tla	Detaching vioif(4) while the device raises
+			interrupts, soft interrupts are pending and a
+			control command may be in flight: no soft
+			interrupt runs on freed queues or a detached
+			interface, and the command and the detach both
+			end, no handler reads a freed ring and no queue
+			register is written after the child detach --
+			if detach refuses new commands and waits for
+			one in flight before the reset, takes the soft
+			interrupts away after the interrupts and before
+			the interface and the queues, and frees the
+			queues after the child detach without touching
+			the device.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models
