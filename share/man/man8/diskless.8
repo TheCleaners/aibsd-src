@@ -379,8 +379,10 @@ The kernel then looks for an interface with the same link address and,
 when one attaches, brings it up and gives it the root's address,
 netmask, MTU and default route again, so that the root goes on without
 anything from userland, which cannot run while the root is away.
-An interface that userland has given an IPv4 address in the meantime
-is taken as it is.
+An interface that userland has given an IPv4 address in the meantime,
+even while the kernel waits for its link, is taken as it is.
+An interface that goes again before it is set up is left alone, as is
+another adapter that takes its name.
 Each event is logged, as in
 .Bd -literal -offset indent
 nfs root: path ure0 lost, no path left; holding I/O until one returns
@@ -399,7 +401,8 @@ and the counts
 .Pq Li lost , regained , refused ;
 setting
 .Li vfs.nfs.root.reattach
-to 0 leaves a returning interface alone.
+to 0 leaves a returning interface alone, and setting it back to 1 while
+the path is lost looks for the interface again at once.
 .Sh SERVER CONFIGURATION
 Before a client can bootstrap over the network,
 its server must be configured.

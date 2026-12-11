@@ -98,6 +98,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <net/route.h>
 
 #include <netinet/in.h>
+#include <netinet/in_var.h>
 
 #include <nfs/rpcv2.h>
 #include <nfs/nfsproto.h>
@@ -142,6 +143,7 @@ static void	nfs_bootroot_ifhook(void *, unsigned long, void *);
 static void	nfs_bootroot_kick(void *);
 static void	nfs_bootroot_work(struct work *, void *);
 static void	nfs_bootroot_sysctl(void);
+static bool	nfs_bootroot_hasinet(struct ifnet *);
 
 static u_int
 nfs_bootroot_prefixlen(struct in_addr mask)
@@ -292,7 +294,6 @@ static u_int
 nfs_bootroot_find(char *xname, bool *hasinet)
 {
 	struct ifnet *ifp;
-	struct ifaddr *ifa;
 	struct psref psref;
 	u_int idx = 0;
 	int s, bound;
@@ -313,15 +314,7 @@ nfs_bootroot_find(char *xname, bool *hasinet)
 	pserialize_read_exit(s);
 	if (idx != 0) {
 		strlcpy(xname, ifp->if_xname, IFNAMSIZ);
-		*hasinet = false;
-		s = pserialize_read_enter();
-		IFADDR_READER_FOREACH(ifa, ifp) {
-			if (ifa->ifa_addr->sa_family == AF_INET) {
-				*hasinet = true;
-				break;
-			}
-		}
-		pserialize_read_exit(s);
+		*hasinet = nfs_bootroot_hasinet(ifp);
 		if_put(ifp, &psref);
 	}
 	curlwp_bindx(bound);
@@ -329,27 +322,58 @@ nfs_bootroot_find(char *xname, bool *hasinet)
 }
 
 /*
- * The interface with index idx if it is still attached and, with match,
- * still has the path's link address (an index can be given to a new
- * interface), else NULL.
+ * Whether ifp is still the path's interface: not detaching, at index
+ * idx, and either the interface a caller named (want) or, for the
+ * search, one with the path's link address (an index or a name can be
+ * given to another interface).
  */
+static bool
+nfs_bootroot_same(const struct ifnet *ifp, u_int idx,
+    const struct ifnet *want)
+{
+	const struct sockaddr_dl *sdl;
+
+	if (if_is_deactivated(ifp) || ifp->if_index != idx)
+		return false;
+	if (want != NULL)
+		return ifp == want;
+	sdl = ifp->if_sadl;
+	return sdl != NULL && sdl->sdl_alen == nbr.lladdrlen &&
+	    memcmp(CLLADDR(sdl), nbr.lladdr, nbr.lladdrlen) == 0;
+}
+
+/* The interface with index idx if it is still the path's, else NULL.  */
 static const struct ifnet *
-nfs_bootroot_present(u_int idx, bool match)
+nfs_bootroot_present(u_int idx, const struct ifnet *want)
 {
 	const struct ifnet *ifp;
-	const struct sockaddr_dl *sdl;
 	int s;
 
 	s = pserialize_read_enter();
 	ifp = if_byindex(idx);
-	if (ifp != NULL && match) {
-		sdl = ifp->if_sadl;
-		if (sdl == NULL || sdl->sdl_alen != nbr.lladdrlen ||
-		    memcmp(CLLADDR(sdl), nbr.lladdr, nbr.lladdrlen) != 0)
-			ifp = NULL;
-	}
+	if (ifp != NULL && !nfs_bootroot_same(ifp, idx, want))
+		ifp = NULL;
 	pserialize_read_exit(s);
 	return ifp;
+}
+
+/* Whether ifp has an IPv4 address.  */
+static bool
+nfs_bootroot_hasinet(struct ifnet *ifp)
+{
+	struct ifaddr *ifa;
+	bool has = false;
+	int s;
+
+	s = pserialize_read_enter();
+	IFADDR_READER_FOREACH(ifa, ifp) {
+		if (ifa->ifa_addr->sa_family == AF_INET) {
+			has = true;
+			break;
+		}
+	}
+	pserialize_read_exit(s);
+	return has;
 }
 
 /* Wait for the link of interface idx, as nfs_boot_linkwait() does.  */
@@ -382,84 +406,131 @@ nfs_bootroot_linkwait(u_int idx)
 }
 
 /*
- * Give interface xname (index idx) the recorded setup of the root's
- * path.  Only adds: the interface up, the MTU, the address, the default
- * route (EEXIST is fine).
+ * Give interface idx the recorded setup of the root's path.  Only adds:
+ * the interface up, the MTU, the address, the default route (EEXIST is
+ * fine).  Each step works on the interface itself, held only for that
+ * step (the link wait can be long, and a detach waits for holders), and
+ * looks first, under the interface's ioctl lock, whether it is still
+ * the path's and still without an IPv4 address: between the steps it
+ * can go and another interface take its name or index, and userland
+ * (dhcpcd) can configure it.  EALREADY: userland configured it meanwhile.
  */
 static int
-nfs_bootroot_setup(const char *xname, u_int idx)
+nfs_bootroot_setup(u_int idx, const struct ifnet *want)
 {
-	struct lwp *l = curlwp;
 	struct socket *so;
+	struct ifnet *ifp;
+	struct psref psref;
 	struct ifreq ifr;
-	struct ifaliasreq ifra;
-	struct sockaddr_in *sin;
-	int error;
+	struct in_aliasreq ifra;
+	int error, bound;
 
-	error = socreate(AF_INET, &so, SOCK_DGRAM, 0, l, NULL);
+	error = socreate(AF_INET, &so, SOCK_DGRAM, 0, curlwp, NULL);
 	if (error)
 		return error;
+	bound = curlwp_bind();
 
-	memset(&ifr, 0, sizeof(ifr));
-	strlcpy(ifr.ifr_name, xname, sizeof(ifr.ifr_name));
-	error = ifioctl(so, SIOCGIFFLAGS, &ifr, l);
+	ifp = if_get_byindex(idx, &psref);
+	if (ifp == NULL) {
+		curlwp_bindx(bound);
+		error = ENXIO;
+		goto out;
+	}
+	KERNEL_LOCK_UNLESS_IFP_MPSAFE(ifp);
+	IFNET_LOCK(ifp);
+	if (!nfs_bootroot_same(ifp, idx, want))
+		error = ENXIO;
+	else if (nfs_bootroot_hasinet(ifp))
+		error = EALREADY;
+	else if ((ifp->if_flags & IFF_UP) == 0)
+		error = if_flags_set(ifp, ifp->if_flags | IFF_UP);
+	if (error == 0 && nbr.mtu >= NFSBR_MIN_MTU && ifp->if_mtu != nbr.mtu) {
+		memset(&ifr, 0, sizeof(ifr));
+		strlcpy(ifr.ifr_name, ifp->if_xname, sizeof(ifr.ifr_name));
+		ifr.ifr_mtu = nbr.mtu;
+		(void)if_ioctl(ifp, SIOCSIFMTU, &ifr);
+	}
+	IFNET_UNLOCK(ifp);
+	KERNEL_UNLOCK_UNLESS_IFP_MPSAFE(ifp);
+	if_put(ifp, &psref);
+	curlwp_bindx(bound);
 	if (error)
 		goto out;
-	if ((ifr.ifr_flags & IFF_UP) == 0) {
-		ifr.ifr_flags |= IFF_UP;
-		error = ifioctl(so, SIOCSIFFLAGS, &ifr, l);
-		if (error)
-			goto out;
-	}
-	if (nbr.mtu >= NFSBR_MIN_MTU) {
-		memset(&ifr, 0, sizeof(ifr));
-		strlcpy(ifr.ifr_name, xname, sizeof(ifr.ifr_name));
-		ifr.ifr_mtu = nbr.mtu;
-		(void)ifioctl(so, SIOCSIFMTU, &ifr, l);
-	}
+
 	nfs_bootroot_linkwait(idx);
 
-	memset(&ifra, 0, sizeof(ifra));
-	strlcpy(ifra.ifra_name, xname, sizeof(ifra.ifra_name));
-	sin = (struct sockaddr_in *)&ifra.ifra_addr;
-	sin->sin_len = sizeof(*sin);
-	sin->sin_family = AF_INET;
-	sin->sin_addr = nbr.myip;
-	if (nbr.mask.s_addr != INADDR_ANY) {
-		sin = (struct sockaddr_in *)&ifra.ifra_mask;
-		sin->sin_len = sizeof(*sin);
-		sin->sin_family = AF_INET;
-		sin->sin_addr = nbr.mask;
-	}
-	error = ifioctl(so, SIOCAIFADDR, &ifra, l);
-	if (error)
+	bound = curlwp_bind();
+	ifp = if_get_byindex(idx, &psref);
+	if (ifp == NULL) {
+		curlwp_bindx(bound);
+		error = ENXIO;
 		goto out;
-	if (nbr.gwip.s_addr != INADDR_ANY)
+	}
+	memset(&ifra, 0, sizeof(ifra));
+	strlcpy(ifra.ifra_name, ifp->if_xname, sizeof(ifra.ifra_name));
+	ifra.ifra_addr.sin_len = sizeof(ifra.ifra_addr);
+	ifra.ifra_addr.sin_family = AF_INET;
+	ifra.ifra_addr.sin_addr = nbr.myip;
+	if (nbr.mask.s_addr != INADDR_ANY) {
+		ifra.ifra_mask.sin_len = sizeof(ifra.ifra_mask);
+		ifra.ifra_mask.sin_family = AF_INET;
+		ifra.ifra_mask.sin_addr = nbr.mask;
+	}
+	/* The locks and their order as for an ioctl (doifioctl).  */
+	KERNEL_LOCK_UNLESS_IFP_MPSAFE(ifp);
+	IFNET_LOCK(ifp);
+	if (!nfs_bootroot_same(ifp, idx, want))
+		error = ENXIO;
+	else if (nfs_bootroot_hasinet(ifp))
+		error = EALREADY;
+	else {
+		KERNEL_LOCK_IF_IFP_MPSAFE(ifp);
+		error = in_control(so, SIOCAIFADDR, &ifra, ifp);
+		KERNEL_UNLOCK_IF_IFP_MPSAFE(ifp);
+	}
+	IFNET_UNLOCK(ifp);
+	KERNEL_UNLOCK_UNLESS_IFP_MPSAFE(ifp);
+	/*
+	 * The route follows the address: through this interface while
+	 * it has it (a detach takes the address away first).
+	 */
+	if (error == 0 && nbr.gwip.s_addr != INADDR_ANY &&
+	    !if_is_deactivated(ifp))
 		nfs_boot_defrt(&nbr.gwip);
+	if_put(ifp, &psref);
+	curlwp_bindx(bound);
 out:
 	soclose(so);
 	return error;
 }
 
 /*
- * Make interface ifp the root's path.  With configure, give it the
- * recorded setup first (the same address on another interface: a
- * policy's choice); without, take it as it is configured.  For a policy
- * that brings the root back over another interface; the search below
- * calls the same steps for the interface that returns.
+ * Make interface idx the root's path: the interface want, or for the
+ * search (want NULL) the one with the path's link address.  With
+ * configure, give it the recorded setup first (the same address on
+ * another interface: a policy's choice); without, or when userland gave
+ * it an IPv4 address meanwhile, take it as it is configured.  For a
+ * policy that brings the root back over another interface; the search
+ * below calls the same steps for the interface that returns.
  */
 static int
-nfs_bootroot_take(const char *xname, u_int idx, bool configure, bool match)
+nfs_bootroot_take(const char *xname, u_int idx, bool configure,
+    const struct ifnet *want)
 {
 	const struct ifnet *ifp;
 	char how[48];
 	int error = 0;
 
-	if (configure)
-		error = nfs_bootroot_setup(xname, idx);
+	if (configure) {
+		error = nfs_bootroot_setup(idx, want);
+		if (error == EALREADY) {	/* userland was faster */
+			configure = false;
+			error = 0;
+		}
+	}
 	mutex_enter(&nbr.lock);
 	if (error == 0 && nbr.ifindex == 0 &&
-	    (ifp = nfs_bootroot_present(idx, match)) != NULL) {
+	    (ifp = nfs_bootroot_present(idx, want)) != NULL) {
 		/*
 		 * Under the lock that the detach hook takes, and after
 		 * looking at the index table, which the interface leaves
@@ -492,7 +563,7 @@ nfs_bootroot_path_take(struct ifnet *ifp, bool configure)
 	if (!nbr.recorded)
 		return ENXIO;
 	strlcpy(xname, ifp->if_xname, sizeof(xname));
-	return nfs_bootroot_take(xname, ifp->if_index, configure, false);
+	return nfs_bootroot_take(xname, ifp->if_index, configure, ifp);
 }
 
 /* The search, in a thread: find the path's interface, set it up.  */
@@ -500,7 +571,7 @@ static void
 nfs_bootroot_work(struct work *wk, void *arg)
 {
 	char xname[IFNAMSIZ];
-	bool hasinet;
+	bool hasinet = false;
 	u_int idx;
 	int error;
 
@@ -514,11 +585,12 @@ nfs_bootroot_work(struct work *wk, void *arg)
 
 	idx = nfs_bootroot_find(xname, &hasinet);
 	if (idx != 0) {
-		error = nfs_bootroot_take(xname, idx, !hasinet, true);
+		error = nfs_bootroot_take(xname, idx, !hasinet, NULL);
 		if (error == 0)
 			return;
 		mutex_enter(&nbr.lock);
-		storpath_refused(&nbr.sp, xname, "could not be set up");
+		storpath_refused(&nbr.sp, xname, error == ENXIO ?
+		    "went away during set-up" : "could not be set up");
 		mutex_exit(&nbr.lock);
 	}
 
@@ -543,6 +615,30 @@ nfs_bootroot_server(struct sockaddr_in *sin, char *host, size_t hostlen)
 	return true;
 }
 
+/*
+ * vfs.nfs.root.reattach.  Turned off, the search stops at its next
+ * step; turned back on while the path is lost, it starts again at once
+ * rather than at the next interface attach.
+ */
+static int
+nfs_bootroot_sysctl_reattach(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int val, error;
+
+	val = nbr.enable;
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	mutex_enter(&nbr.lock);
+	nbr.enable = val != 0;
+	if (nbr.enable && nbr.ifindex == 0)
+		nfs_bootroot_schedule(NFSBR_SCAN_MIN_MS);
+	mutex_exit(&nbr.lock);
+	return 0;
+}
+
 static void
 nfs_bootroot_sysctl(void)
 {
@@ -555,7 +651,7 @@ nfs_bootroot_sysctl(void)
 	sysctl_createv(NULL, 0, &node, NULL, CTLFLAG_READWRITE,
 	    CTLTYPE_INT, "reattach",
 	    SYSCTL_DESCR("Set the root's interface up again when it returns"),
-	    NULL, 0, &nbr.enable, 0, CTL_CREATE, CTL_EOL);
+	    nfs_bootroot_sysctl_reattach, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 	sysctl_createv(NULL, 0, &node, NULL, 0, CTLTYPE_STRING, "server",
 	    SYSCTL_DESCR("The root's server and export"),
 	    NULL, 0, nbr.host, 0, CTL_CREATE, CTL_EOL);
