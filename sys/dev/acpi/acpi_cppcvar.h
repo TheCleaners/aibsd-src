@@ -75,6 +75,7 @@ struct cppc_softc {
 	bool			sc_oncpu;	/* registers reached on the CPU */
 	bool			sc_started;
 	bool			sc_ok;
+	const char *		sc_why;		/* !sc_ok: what failed */
 	bool			sc_counters;
 	bool			sc_written;	/* sc_lo, sc_hi, sc_pref hold */
 	uint32_t		sc_lowest;	/* levels */

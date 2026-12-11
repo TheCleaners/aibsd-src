@@ -234,7 +234,7 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 		sc->sc_started = true;
 	}
 	if (sc->sc_started && !sc->sc_ok) {
-		aprint_error_dev(self, "levels not usable\n");
+		aprint_error_dev(self, "%s\n", sc->sc_why);
 		if (cppc_ndomains == 0)
 			cppc_unusable = true;
 		sc->sc_auto = false;
@@ -627,11 +627,37 @@ cppc_khz_level(const struct cppc_softc *sc, u_int khz, bool up)
 }
 
 /*
+ * cppc_failsafe --
+ *
+ *	CPPC is on at this CPU and it will not be governed from here.
+ *	It is not left at whatever level the registers happened to
+ *	hold: where the platform can choose the level it does, and
+ *	else the CPU is asked for the level given, if any.
+ */
+static void
+cppc_failsafe(struct cppc_softc *sc, ACPI_INTEGER level)
+{
+	ACPI_GENERIC_ADDRESS ga;
+	const bool desired =
+	    cppc_reg(sc, CPCDesiredPerformanceReg, &ga) != NULL;
+
+	if (cppc_reg(sc, CPCAutonomousSelectionEnable, &ga) != NULL &&
+	    ACPI_SUCCESS(cppc_write(sc, CPCAutonomousSelectionEnable, 1))) {
+		if (desired)
+			(void)cppc_write(sc, CPCDesiredPerformanceReg, 0);
+		return;
+	}
+	if (desired && level != 0)
+		(void)cppc_write(sc, CPCDesiredPerformanceReg, level);
+}
+
+/*
  * cppc_start --
  *
  *	Switch CPPC on and note what the CPU can do.  On the CPU, where
  *	its registers are reached from there only (sc_oncpu).  Also
- *	after a resume: the platform has forgotten everything.
+ *	after a resume: the platform has forgotten everything.  Where
+ *	it fails sc_why says at what.
  */
 static bool
 cppc_start(struct cppc_softc *sc)
@@ -639,18 +665,28 @@ cppc_start(struct cppc_softc *sc)
 	ACPI_GENERIC_ADDRESS ga;
 	ACPI_INTEGER lowest, nominal, highest, val;
 
+	sc->sc_why = NULL;
 	if (cppc_reg(sc, CPCCPPCEnableReg, &ga) != NULL &&
-	    ACPI_FAILURE(cppc_write(sc, CPCCPPCEnableReg, 1)))
+	    ACPI_FAILURE(cppc_write(sc, CPCCPPCEnableReg, 1))) {
+		/* Nothing has changed at the CPU.  */
+		sc->sc_why = "CPPC cannot be switched on";
 		return false;
+	}
 
 	/* The levels answer only once CPPC is on.  */
 	if (ACPI_FAILURE(cppc_read(sc, CPCLowestPerformance, &lowest)) ||
 	    ACPI_FAILURE(cppc_read(sc, CPCNominalPerformance, &nominal)) ||
-	    ACPI_FAILURE(cppc_read(sc, CPCHighestPerformance, &highest)))
+	    ACPI_FAILURE(cppc_read(sc, CPCHighestPerformance, &highest))) {
+		sc->sc_why = "levels cannot be read";
+		cppc_failsafe(sc, 0);
 		return false;
+	}
 	if (lowest == 0 || lowest > nominal || nominal > highest ||
-	    highest > UINT32_MAX / 2)
+	    highest > UINT32_MAX / 2) {
+		sc->sc_why = "levels not usable";
+		cppc_failsafe(sc, 0);
 		return false;
+	}
 	sc->sc_lowest = lowest;
 	sc->sc_nominal = nominal;
 	if (sc->sc_reported != highest) {
@@ -674,8 +710,11 @@ cppc_start(struct cppc_softc *sc)
 		sc->sc_reference = val;
 
 	if (cppc_reg(sc, CPCAutonomousSelectionEnable, &ga) != NULL &&
-	    ACPI_FAILURE(cppc_write(sc, CPCAutonomousSelectionEnable, 1)))
+	    ACPI_FAILURE(cppc_write(sc, CPCAutonomousSelectionEnable, 1))) {
+		sc->sc_why = "autonomous selection cannot be switched on";
+		cppc_failsafe(sc, nominal);
 		return false;
+	}
 	/* No level asked for: the choice is the platform's.  */
 	if (cppc_reg(sc, CPCDesiredPerformanceReg, &ga) != NULL)
 		(void)cppc_write(sc, CPCDesiredPerformanceReg, 0);
@@ -915,7 +954,15 @@ cppc_finalize(device_t self)
 		if (sc == NULL || !sc->sc_auto)
 			continue;
 		if (!sc->sc_ok) {
-			aprint_error_dev(sc->sc_dev, "levels not usable\n");
+			/*
+			 * An earlier CPU passed and the other frequency
+			 * drivers stood back for it; this one did not.
+			 * It is in no clock domain: no limit asked for
+			 * and no preference reaches it.
+			 */
+			aprint_error_dev(sc->sc_dev, "%s: the CPU's rate is "
+			    "not governed from here\n",
+			    sc->sc_why != NULL ? sc->sc_why : "not started");
 			continue;
 		}
 		aprint_verbose_dev(sc->sc_dev, "levels %u to %u (reported "

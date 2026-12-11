@@ -51,9 +51,16 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #define	HWP_UNIT		100000U
 #define	HWP_UNIT_HYBRID_CORE	78741U
 
+/* Why a CPU is in no clock domain: hc_why.  */
+#define	HWP_WHY_NONE	0
+#define	HWP_WHY_NOHWP	1	/* this CPU has no HWP */
+#define	HWP_WHY_LEVELS	2	/* its levels make no sense */
+
 struct hwp_cpu {
+	device_t	hc_dev;
 	bool		hc_attached;
 	bool		hc_ok;
+	uint8_t		hc_why;
 	uint8_t		hc_lowest;
 	uint8_t		hc_efficient;
 	uint8_t		hc_guaranteed;
@@ -166,6 +173,7 @@ hwp_attach(device_t parent, device_t self, void *aux)
 		 */
 		config_finalize_register(self, hwp_finalize);
 	}
+	hwp_cpus[cpu_index(sc->sc_ci)].hc_dev = self;
 	hwp_cpus[cpu_index(sc->sc_ci)].hc_attached = true;
 	hwp_cpus[cpu_index(sc->sc_ci)].hc_ok = true;
 	x86_selfgov_present = true;
@@ -196,6 +204,7 @@ hwp_start_xc(void *arg1, void *arg2)
 	x86_cpuid(6, regs);
 	if ((regs[0] & CPUID_DSPM_HWP) == 0) {
 		hc->hc_ok = false;
+		hc->hc_why = HWP_WHY_NOHWP;
 		return;
 	}
 
@@ -210,7 +219,12 @@ hwp_start_xc(void *arg1, void *arg2)
 	hc->hc_efficient = __SHIFTOUT(caps, HWP_CAP_EFFICIENT);
 	hc->hc_guaranteed = __SHIFTOUT(caps, HWP_CAP_GUARANTEED);
 	if (hc->hc_lowest == 0 || hc->hc_lowest > hc->hc_highest) {
+		/*
+		 * HWP is on, and stays: the CPU goes on choosing its
+		 * level itself, between the limits it woke up with.
+		 */
 		hc->hc_ok = false;
+		hc->hc_why = HWP_WHY_LEVELS;
 		return;
 	}
 
@@ -349,8 +363,24 @@ hwp_finalize(device_t self)
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		struct hwp_cpu * const hc = &hwp_cpus[cpu_index(ci)];
 
-		if (!hc->hc_ok)
+		if (!hc->hc_ok) {
+			/*
+			 * The first CPU passed and the P-states were
+			 * left alone for it; this one did not.  It is
+			 * in no clock domain: no limit asked for and
+			 * no preference reaches it.
+			 */
+			if (hc->hc_why == HWP_WHY_LEVELS)
+				aprint_error_dev(hc->hc_dev, "levels %u to "
+				    "%u not usable: the CPU chooses its rate "
+				    "itself, without limits from here\n",
+				    hc->hc_lowest, hc->hc_highest);
+			else if (hc->hc_why == HWP_WHY_NOHWP)
+				aprint_error_dev(hc->hc_dev, "no HWP on this "
+				    "CPU: its rate stays as the firmware "
+				    "left it\n");
 			continue;
+		}
 		hd = NULL;
 		for (CPU_INFO_FOREACH(cij, cj)) {
 			const struct hwp_cpu * const ho =

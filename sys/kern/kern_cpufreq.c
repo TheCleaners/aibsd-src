@@ -316,11 +316,55 @@ cpufreq_now(void)
 	return cpufreq_bt2ns(&bt);
 }
 
+/*
+ * The CPUs that no domain has: a driver governs the others, and these
+ * run at whatever rate the firmware or their own hardware chooses,
+ * with no limit asked for here reaching them.  Empty where all is
+ * well.
+ */
+static int
+cpufreq_sysctl_ungoverned(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	const size_t len = (size_t)maxcpus * 12 + 1;
+	size_t off = 0;
+	char *buf;
+	int error;
+
+	buf = kmem_zalloc(len, KM_SLEEP);
+	mutex_enter(&cpufreq_list_lock);
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (cpufreq_all != NULL || (cpufreq_cpus != NULL &&
+		    cpufreq_cpus[cpu_index(ci)].cc_domain != NULL))
+			continue;
+		if (off < len)
+			off += snprintf(buf + off, len - off, "%s%s",
+			    off != 0 ? " " : "", cpu_name(ci));
+	}
+	mutex_exit(&cpufreq_list_lock);
+	node.sysctl_data = buf;
+	node.sysctl_size = MIN(off, len - 1) + 1;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	kmem_free(buf, len);
+	return error;
+}
+
 static int
 cpufreq_domain_init(void)
 {
+	const struct sysctlnode *root;
 
 	mutex_init(&cpufreq_list_lock, MUTEX_DEFAULT, IPL_NONE);
+	if (sysctl_createv(NULL, 0, NULL, &root, CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "cpufreq", SYSCTL_DESCR("CPU clock rates"),
+	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL) == 0)
+		(void)sysctl_createv(NULL, 0, &root, NULL, CTLFLAG_PERMANENT,
+		    CTLTYPE_STRING, "ungoverned",
+		    SYSCTL_DESCR("CPUs in no clock domain"),
+		    cpufreq_sysctl_ungoverned, 0, NULL, 0,
+		    CTL_CREATE, CTL_EOL);
 	return 0;
 }
 
