@@ -663,6 +663,7 @@ bool		device_attached_to_iattr(device_t, const char *);
 
 device_t	device_find_by_xname_acquire(const char *);
 device_t	device_find_by_xname(const char *);
+bool		device_global_xname(device_t const *, char *, size_t);
 device_t	device_find_by_driver_unit_acquire(const char *, int);
 device_t	device_find_by_driver_unit(const char *, int);
 

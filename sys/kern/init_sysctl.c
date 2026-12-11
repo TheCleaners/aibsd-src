@@ -1492,12 +1492,13 @@ int
 sysctl_root_device(SYSCTLFN_ARGS)
 {
 	struct sysctlnode node;
+	char xname[DEVICE_XNAME_SIZE];
 
+	/* "" once the root's device has detached.  */
+	(void)device_global_xname(&root_device, xname, sizeof(xname));
 	node = *rnode;
-	/* NULL once the root's device has detached.  */
-	node.sysctl_data = __UNCONST(root_device != NULL ?
-	    device_xname(root_device) : "");
-	node.sysctl_size = strlen(node.sysctl_data) + 1;
+	node.sysctl_data = xname;
+	node.sysctl_size = strlen(xname) + 1;
 	return (sysctl_lookup(SYSCTLFN_CALL(&node)));
 }
 

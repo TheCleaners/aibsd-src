@@ -255,11 +255,12 @@ static int
 sysctl_machdep_booted_device(SYSCTLFN_ARGS)
 {
 	struct sysctlnode node = *rnode;
+	char xname[DEVICE_XNAME_SIZE];
 
-	if (booted_device == NULL)
+	if (!device_global_xname(&booted_device, xname, sizeof(xname)))
 		return (EOPNOTSUPP);
-	node.sysctl_data = __UNCONST(device_xname(booted_device));
-	node.sysctl_size = strlen(device_xname(booted_device)) + 1;
+	node.sysctl_data = xname;
+	node.sysctl_size = strlen(xname) + 1;
 	return (sysctl_lookup(SYSCTLFN_CALL(&node)));
 }
 

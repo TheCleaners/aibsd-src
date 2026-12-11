@@ -251,6 +251,12 @@ static int alldevs_nread = 0;
 static int alldevs_nwrite = 0;
 static bool alldevs_garbage = false;
 
+/*
+ * Devices detached, under the kernel lock: a device seen before a
+ * sleep may be gone after it if this changed.
+ */
+static u_int config_ndetached;
+
 static struct devicelist config_pending =
     TAILQ_HEAD_INITIALIZER(config_pending);
 static kmutex_t config_misc_lock;
@@ -1905,6 +1911,7 @@ config_device_register(device_t dev, void *aux)
 		.aux = aux,
 	};
 	device_t booted = booted_device;
+	const u_int ndetached = config_ndetached;
 
 	/* We don't really care if this fails. */
 	device_call(dev, DEVICE_REGISTER(&args));
@@ -1915,10 +1922,12 @@ config_device_register(device_t dev, void *aux)
 	 * The ports' device_register() matches devices against what the
 	 * boot loader said it booted from.  Once the root is mounted that
 	 * is decided: a device attaching later (one coming back after a
-	 * detach, a hot-plugged one) does not change it.
+	 * detach, a hot-plugged one) does not change it.  The callbacks
+	 * may sleep, and a detach meanwhile may have freed the device
+	 * saved (or cleared it here): then there is none to go back to.
 	 */
-	if (rootvnode != NULL)
-		booted_device = booted;
+	if (rootvnode != NULL && booted_device != booted)
+		booted_device = config_ndetached == ndetached ? booted : NULL;
 }
 
 /*
@@ -2462,7 +2471,13 @@ config_detach_release(device_t dev, int flags)
 	if (dev->dv_cfdata != NULL && (flags & DETACH_QUIET) == 0)
 		aprint_normal_dev(dev, "detached\n");
 
-	/* Not to be found through these once it is freed.  */
+	/*
+	 * Not to be found through these once it is freed: cleared before
+	 * the device leaves the list under alldevs_lock, so a reader that
+	 * finds it there under that lock still has a device
+	 * (device_global_xname).
+	 */
+	config_ndetached++;
 	if (booted_device == dev)
 		booted_device = NULL;
 	if (root_device == dev)
@@ -3097,6 +3112,29 @@ retry:	if (unit < 0 || unit >= cd->cd_ndevs ||
 	mutex_exit(&config_misc_lock);
 
 	return dv;
+}
+
+/*
+ * device_global_xname:
+ *
+ *	Copy the name of the device that *devp points to -- a global a
+ *	detach clears, such as booted_device or root_device -- to buf, or
+ *	"" if there is none, safely against that detach.  Returns whether
+ *	there was one.
+ */
+bool
+device_global_xname(device_t const *devp, char *buf, size_t len)
+{
+	device_t dv;
+
+	mutex_enter(&alldevs_lock);
+	dv = *devp;
+	if (dv != NULL)
+		strlcpy(buf, device_xname(dv), len);
+	else if (len > 0)
+		buf[0] = '\0';
+	mutex_exit(&alldevs_lock);
+	return dv != NULL;
 }
 
 /*
