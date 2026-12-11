@@ -155,6 +155,7 @@ file	kern/subr_pserialize.c		kern
 file	kern/subr_scanf.c		kern
 file	kern/subr_psref.c		kern
 file	kern/subr_specificdata.c	kern
+file	kern/subr_storpath.c		kern
 file	kern/subr_tftproot.c		tftproot
 file	kern/subr_time.c		kern
 file	kern/subr_time_arith.c		kern

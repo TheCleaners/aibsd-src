@@ -43,6 +43,7 @@
 ./usr/libdata/debug/usr/tests/fs/lfs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/msdosfs		tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/nfs			tests-fs-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/fs/nfs/nfsroot		tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/nfs/nfsservice		tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/nullfs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/psshfs			tests-fs-debug		compattestfile,atf
@@ -1630,6 +1631,11 @@
 ./usr/tests/fs/nfs					tests-fs-tests		compattestfile,atf
 ./usr/tests/fs/nfs/Atffile				tests-fs-tests		atf,rump
 ./usr/tests/fs/nfs/Kyuafile				tests-fs-tests		atf,rump,kyua
+./usr/tests/fs/nfs/nfsroot				tests-fs-tests		compattestfile,atf
+./usr/tests/fs/nfs/nfsroot/Atffile			tests-fs-tests		atf
+./usr/tests/fs/nfs/nfsroot/Kyuafile			tests-fs-tests		atf,kyua
+./usr/tests/fs/nfs/nfsroot/h_nfsroot_reattach		tests-fs-tests		atf
+./usr/tests/fs/nfs/nfsroot/t_nfsroot_reattach		tests-fs-tests		atf
 ./usr/tests/fs/nfs/nfsservice				tests-fs-tests		compattestfile,atf
 ./usr/tests/fs/nfs/nfsservice/exports			tests-fs-tests		atf,rump
 ./usr/tests/fs/nfs/nfsservice/rumpnfsd			tests-fs-tests		atf,rump

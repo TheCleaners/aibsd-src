@@ -25,7 +25,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd January 8, 2026
+.Dd December 10, 2026
 .Dt DISKLESS 8
 .Os
 .Sh NAME
@@ -368,6 +368,38 @@ The kernel calls the
 function to get the last-modified time of the root
 directory, and uses it to check the system clock.
 .El
+.Ss 4. When the root's interface goes away
+The interface the root was mounted over is the root's path to the
+server.
+Should it detach \(em a USB adapter unplugged or reset, a driver
+that re-enumerates its device \(em its address and routes go with it,
+while the root holds: it is a hard mount, whose requests are sent again
+until the server answers.
+The kernel then looks for an interface with the same link address and,
+when one attaches, brings it up and gives it the root's address,
+netmask, MTU and default route again, so that the root goes on without
+anything from userland, which cannot run while the root is away.
+An interface that userland has given an IPv4 address in the meantime
+is taken as it is.
+Each event is logged, as in
+.Bd -literal -offset indent
+nfs root: path ure0 lost, no path left; holding I/O until one returns
+nfs root: path ure0 regained after 7 s, 10.0.0.53/24 restored (1 regained)
+.Ed
+.Pp
+The sysctl nodes under
+.Li vfs.nfs.root
+show the server and export
+.Pq Li server ,
+the interface
+.Pq Li path ,
+the usable paths
+.Pq Li paths_up
+and the counts
+.Pq Li lost , regained , refused ;
+setting
+.Li vfs.nfs.root.reattach
+to 0 leaves a returning interface alone.
 .Sh SERVER CONFIGURATION
 Before a client can bootstrap over the network,
 its server must be configured.

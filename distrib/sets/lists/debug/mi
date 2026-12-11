@@ -1827,6 +1827,7 @@
 ./usr/libdata/debug/usr/tests/fs/lfs/t_resize.debug			tests-fs-debug		lfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/lfs/t_rfw.debug			tests-fs-debug		lfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/msdosfs/t_snapshot.debug		tests-fs-debug		msdosfs,debug,atf,rump
+./usr/libdata/debug/usr/tests/fs/nfs/nfsroot/h_nfsroot_reattach.debug		tests-fs-debug		debug,atf
 ./usr/libdata/debug/usr/tests/fs/nfs/nfsservice/rumpnfsd.debug			tests-fs-debug		nfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/nfs/t_mountd.debug			tests-fs-debug		nfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/nullfs/t_basic.debug			tests-fs-debug		nullfs,debug,atf,rump

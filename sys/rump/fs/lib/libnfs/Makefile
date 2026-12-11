@@ -6,7 +6,7 @@
 LIB=	rumpfs_nfs
 COMMENT=NFS client
 
-SRCS=	krpc_subr.c nfs_bio.c nfs_boot.c nfs_kq.c nfs_node.c		\
+SRCS=	krpc_subr.c nfs_bio.c nfs_boot.c nfs_bootroot.c nfs_kq.c nfs_node.c		\
 	nfs_socket.c nfs_clntsocket.c nfs_clntsubs.c nfs_subs.c		\
 	nfs_iod.c nfs_vfsops.c nfs_vnops.c nfs_bootdhcp.c nfs_bootparam.c
 

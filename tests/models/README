@@ -213,6 +213,17 @@ dev/VioifDetach.tla	Detaching vioif(4) while the device raises
 			queues after the child detach without touching
 			the device.
 
+vfs/NfsRootPath.tla	A diskless root's network path
+			(nfs_bootroot.c): interfaces with the path's
+			link address detach and attach again, an
+			attach told before the interface has an index
+			or a link address; the path is never left on
+			an interface whose detach hook has run, and the
+			root ends up on the interface that stays -- if
+			the take looks at the interface again under the
+			lock the detach hook takes, and a look that
+			finds nothing schedules the next.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models

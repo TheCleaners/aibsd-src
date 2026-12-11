@@ -102,7 +102,6 @@ static int md_mount(struct sockaddr_in *mdsin, char *path,
 	struct nfs_args *argp, struct lwp *l);
 
 static int nfs_boot_delroute_matcher(struct rtentry *, void *);
-static void nfs_boot_defrt(struct in_addr *);
 static  int nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *);
 
 
@@ -574,7 +573,7 @@ out:
 /*
  * Install a default route to the passed IP address.
  */
-static void
+void
 nfs_boot_defrt(struct in_addr *gw_ip)
 {
 	struct sockaddr dst, gw, mask;

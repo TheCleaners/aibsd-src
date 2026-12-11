@@ -100,6 +100,13 @@ int nfs_boot_sendrecv(struct socket *, struct sockaddr_in *,
 int nfs_bootdhcp(struct nfs_diskless *, struct lwp *, int *);
 int nfs_bootparam(struct nfs_diskless *, struct lwp *, int *);
 int nfs_bootstatic(struct nfs_diskless *, struct lwp *, int *);
+void nfs_boot_defrt(struct in_addr *);
+
+/* The diskless root and its path (nfs_bootroot.c).  */
+void nfs_bootroot_record(const struct nfs_diskless *);
+void nfs_bootroot_path_lost(struct ifnet *);
+int nfs_bootroot_path_take(struct ifnet *, bool);
+bool nfs_bootroot_server(struct sockaddr_in *, char *, size_t);
 
 extern int (*nfs_bootstatic_callback)(struct nfs_diskless *);
 

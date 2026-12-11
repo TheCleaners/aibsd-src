@@ -127,6 +127,13 @@ kern/CpuFreqSleep.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_rate		8f75277dad53
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_level_to_khz		32713e49c279989a9d4b6b71322faaed1192282b5ee06557245a60dbd4592db6
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_khz_to_level		262ce6d0f6583f1efb32287d9e1a0bcef61c0162b3b0f360b1cf03ea6cf9693a
 acpi/CppcRates.run.c	sys/dev/acpi/acpi_cppc.c		cppc_rates		a32e08b495b40007684f886b17473a05e6a85f36f38eb6f15dfab4f5faf5cce2
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_path_lost		3a229687e264800c60f6f9bed139411cb4c304fe2b75ff7eff171586cf55b26a
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_ifhook		d82becf67446ac738173da0f113e46d4ff99d697163b6b681861ba598c1c2ff9
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_kick		d462fb8048c6bfc56d36225f7084470850d6fe5e736295cf3bbc23328c5aeeb0
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_work		06aeadc3e08d6edda1892abb04f7483e577898d34d99a0a3b0521e8f9020aaa9
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_take		8ffb0c5f4190de9d16d7fe3056b8227637a734396e7603d1b016a01b941fc5e4
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_present		0ab0ee50b754cde5f6b15dce5715065c7a1ebc401d477cce79902545ae04bc23
+vfs/NfsRootPath.tla	sys/nfs/nfs_bootroot.c		nfs_bootroot_find		e880d086e2c6a748d5e8c3ee953396f117f5bc2f2a3bc99ed30e513023961b98
 dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_detach		d9e2cf45d6935c78f0c6b80372a00bdf8c04305a9894b7fbb1923e64f054f0f4
 dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_ctrl_acquire		a837cd7ce4a1370d2782e0d4a15d3ed3cdf6d1f9f07b03fa833123f9f3625400
 dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_softints_disestablish		7c8298ea7fb65b592c6b44f94e6cf1d682241bff7c05e1945bfae84e8ec8b886

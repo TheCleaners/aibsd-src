@@ -382,6 +382,9 @@ nfs_mountroot(void)
 #endif
 	setrootfstime(n);
 
+	/* Set the root's interface up again should it detach.  */
+	nfs_bootroot_record(nd);
+
 out:
 	if (error)
 		nfs_boot_cleanup(nd, l);

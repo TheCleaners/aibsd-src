@@ -126,6 +126,7 @@ SRCS+=	init_sysctl_base.c	\
 	subr_scanf.c		\
 	subr_psref.c		\
 	subr_specificdata.c	\
+	subr_storpath.c		\
 	subr_time.c		\
 	subr_time_arith.c	\
 	subr_thmap.c		\

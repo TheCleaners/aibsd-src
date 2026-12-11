@@ -35,6 +35,7 @@
 ./usr/libdata/debug/usr/tests/fs/lfs
 ./usr/libdata/debug/usr/tests/fs/msdosfs
 ./usr/libdata/debug/usr/tests/fs/nfs
+./usr/libdata/debug/usr/tests/fs/nfs/nfsroot
 ./usr/libdata/debug/usr/tests/fs/nfs/nfsservice
 ./usr/libdata/debug/usr/tests/fs/nullfs
 ./usr/libdata/debug/usr/tests/fs/psshfs
@@ -243,6 +244,7 @@
 ./usr/tests/fs/lfs
 ./usr/tests/fs/msdosfs
 ./usr/tests/fs/nfs
+./usr/tests/fs/nfs/nfsroot
 ./usr/tests/fs/nfs/nfsservice
 ./usr/tests/fs/nullfs
 ./usr/tests/fs/psshfs

@@ -6,6 +6,7 @@
 TESTSDIR=       ${TESTSBASE}/fs/nfs
 
 SUBDIR+= 	nfsservice
+SUBDIR+=	nfsroot
 
 TESTS_C=	t_mountd
 
