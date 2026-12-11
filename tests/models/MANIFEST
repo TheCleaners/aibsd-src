@@ -157,3 +157,9 @@ kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_block		10210d1dcef225f41
 kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_unblock		c697e71cf06b2325609cd1e90dae955d430f19f768b94efdc634f2abe37316c2
 kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_free		3ab6f7595d37a028326855caa7779a269f57110e9f68c68158a1b51adadad299
 kern/Taskqueue.tla	sys/kern/subr_taskqueue.c		taskqueue_thread_enqueue		44daf16c70d0bff76f8e1d5f08876928b08322c9a9733a45508055eb7dd48cc9
+kern/Recmutex.tla	sys/kern/kern_recmutex.c		recmutex_acquired		a4e898c5dc8d006e2ac7d9c6846d13fe40f6c0e1c9d53dedc12fe01605b737cf
+kern/Recmutex.tla	sys/kern/kern_recmutex.c		recmutex_release		59bfb9de0795925cb2fb0028b85a1aad70ce6a34a371556bb1fc86767a8c64f4
+kern/Recmutex.tla	sys/kern/kern_recmutex.c		recmutex_enter		0c5e3fc61a635cd0889ec1d0f9e9ec18859afc974b8418063cb399a608c5eed6
+kern/Recmutex.tla	sys/kern/kern_recmutex.c		recmutex_exit		ddc4db5c30c1f42e075e6c26460a5869789c918a02038f6b4c6df6cc515d6c03
+kern/Recmutex.tla	sys/kern/kern_recmutex.c		recmutex_cv_wait		31ad5a19debbda485804915d71bbafc407c548156cf9eec440cdca919c96dea9
+kern/Recmutex.tla	sys/kern/kern_recmutex.c		recmutex_sleep		8e269bd59e68850b0344c03039accfaad386e9df57cd655fa7017fa17356f6bd

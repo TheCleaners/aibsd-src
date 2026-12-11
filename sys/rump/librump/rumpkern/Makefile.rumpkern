@@ -86,6 +86,7 @@ SRCS+=	init_sysctl_base.c	\
 	kern_prot.c		\
 	kern_rate.c		\
 	kern_reboot.c		\
+	kern_recmutex.c		\
 	kern_resource.c		\
 	kern_rwlock_obj.c	\
 	kern_scdebug.c		\

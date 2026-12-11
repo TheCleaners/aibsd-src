@@ -38,6 +38,9 @@
 ./usr/tests/modules/t_linkset			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modctl			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modload			tests-sys-tests		atf,rump
+./usr/tests/modules/recmutex_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/recmutex_tester/recmutex_tester.kmod tests-sys-tests	atf,rump
+./usr/tests/modules/t_recmutex			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_reclaim			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_taskqueue			tests-sys-tests		atf,rump
 ./usr/tests/modules/taskqueue_tester		tests-sys-tests		atf,rump

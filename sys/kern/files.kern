@@ -75,6 +75,7 @@ file	kern/kern_prot.c		kern
 file	kern/kern_ras.c			kern
 file	kern/kern_rate.c		kern
 file	kern/kern_reboot.c		kern
+file	kern/kern_recmutex.c		kern
 file	kern/kern_resource.c		kern
 file	kern/kern_runq.c		kern
 file	kern/kern_rwlock.c		kern

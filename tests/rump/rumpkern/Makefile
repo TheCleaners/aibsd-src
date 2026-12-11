@@ -9,6 +9,7 @@ TESTS_C+=	t_kern
 TESTS_C+=	t_lwproc
 TESTS_C+=	t_modcmd
 TESTS_C+=	t_modlinkset
+TESTS_C+=	t_recmutex
 TESTS_C+=	t_signals
 TESTS_C+=	t_taskqueue
 TESTS_C+=	t_threads

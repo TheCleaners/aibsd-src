@@ -4673,6 +4673,7 @@
 ./usr/tests/rump/rumpkern/t_lwproc			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_modcmd			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_modlinkset			tests-rump-tests	atf,rump
+./usr/tests/rump/rumpkern/t_recmutex			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_signals			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_taskqueue			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_sp				tests-rump-tests	atf,rump

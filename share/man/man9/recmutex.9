@@ -1,0 +1,208 @@
+.\"	$NetBSD$
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND ANY EXPRESS OR
+.\" IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+.\" OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+.\" IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+.\" INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+.\" BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+.\" LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+.\" AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+.\" OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 11, 2026
+.Dt RECMUTEX 9
+.Os
+.Sh NAME
+.Nm recmutex ,
+.Nm recmutex_init ,
+.Nm recmutex_destroy ,
+.Nm recmutex_enter ,
+.Nm recmutex_tryenter ,
+.Nm recmutex_exit ,
+.Nm recmutex_owned ,
+.Nm recmutex_recursed ,
+.Nm recmutex_cv_wait ,
+.Nm recmutex_cv_wait_sig ,
+.Nm recmutex_cv_timedwait ,
+.Nm recmutex_cv_timedwait_sig ,
+.Nm recmutex_sleep
+.Nd recursive mutexes for imported code
+.Sh SYNOPSIS
+.In sys/recmutex.h
+.Ft void
+.Fn recmutex_init "recmutex_t *rm" "int ipl"
+.Ft void
+.Fn recmutex_destroy "recmutex_t *rm"
+.Ft void
+.Fn recmutex_enter "recmutex_t *rm"
+.Ft bool
+.Fn recmutex_tryenter "recmutex_t *rm"
+.Ft void
+.Fn recmutex_exit "recmutex_t *rm"
+.Ft bool
+.Fn recmutex_owned "recmutex_t *rm"
+.Ft bool
+.Fn recmutex_recursed "recmutex_t *rm"
+.Ft void
+.Fn recmutex_cv_wait "kcondvar_t *cv" "recmutex_t *rm"
+.Ft int
+.Fn recmutex_cv_wait_sig "kcondvar_t *cv" "recmutex_t *rm"
+.Ft int
+.Fn recmutex_cv_timedwait "kcondvar_t *cv" "recmutex_t *rm" "int ticks"
+.Ft int
+.Fn recmutex_cv_timedwait_sig "kcondvar_t *cv" "recmutex_t *rm" "int ticks"
+.Ft int
+.Fn recmutex_sleep "recmutex_t *rm" "wchan_t ident" "bool catch_p" "const char *wmesg" "int ticks"
+.Sh DESCRIPTION
+A recursive mutex is a mutual exclusion lock that the LWP holding it
+may enter again.
+It is held until that LWP has left it as often as it entered.
+.Pp
+Recursive mutexes exist for code imported from systems that have such
+locks, for example code written for
+.Fx Ap s
+.Dv MTX_RECURSE
+mutexes, which takes a lock in functions that are also called with
+the lock held.
+.Sy New code must not use them .
+Code written for this kernel uses
+.Xr mutex 9
+and knows which of its functions run with the lock held;
+a lock that may or may not be held on entry hides what a function
+can rely on, and what a callee can undo.
+.Pp
+A recursive mutex is built on an adaptive
+.Xr mutex 9
+and behaves like one towards other LWPs: they sleep or spin until it
+is free.
+It is for threads and soft interrupt handlers, not for hardware
+interrupt handlers.
+.Sh FUNCTIONS
+.Bl -tag -width Ds
+.It Fn recmutex_init rm ipl
+Initializes the mutex.
+.Fa ipl
+is
+.Dv IPL_NONE ,
+or the soft interrupt level of the highest-priority soft interrupt
+handler that takes the mutex:
+.Dv IPL_SOFTCLOCK ,
+.Dv IPL_SOFTBIO ,
+.Dv IPL_SOFTNET
+or
+.Dv IPL_SOFTSERIAL .
+Higher levels are refused: the holder is told by the LWP that runs,
+and a hardware interrupt handler runs as the LWP it interrupted.
+.It Fn recmutex_destroy rm
+Destroys the mutex, which must not be held.
+.It Fn recmutex_enter rm
+Takes the mutex, waiting for another holder; if the caller holds it
+already, enters it once more.
+.It Fn recmutex_tryenter rm
+Does the same without waiting, and returns false if another LWP holds
+the mutex.
+.It Fn recmutex_exit rm
+Leaves the mutex once.
+It is released when the holder has left it as often as it entered.
+.It Fn recmutex_owned rm
+Returns true if the caller holds the mutex.
+Unlike
+.Xr mutex_owned 9
+the answer is exact and may be used to decide, though code that needs
+to should be given a second look.
+.It Fn recmutex_recursed rm
+Returns true if the caller, who holds the mutex, has entered it more
+than once.
+.It Fn recmutex_cv_wait cv rm
+.It Fn recmutex_cv_wait_sig cv rm
+.It Fn recmutex_cv_timedwait cv rm ticks
+.It Fn recmutex_cv_timedwait_sig cv rm ticks
+Wait on the condition variable
+.Fa cv
+as the functions of
+.Xr condvar 9
+with the same names do, giving the mutex up meanwhile.
+The mutex must be held and
+.Em not recursed :
+a function further up the call chain that holds the mutex does not
+expect to lose it.
+This is the rule of
+.Fx Ap s
+.Fn msleep
+and
+.Fn cv_wait .
+.It Fn recmutex_sleep rm ident catch_p wmesg ticks
+Sleep on the address
+.Fa ident
+until
+.Xr wakeup 9
+is called for it, giving the mutex up meanwhile, for code that was
+written for
+.Fx Ap s
+.Fn msleep
+and
+.Fn mtx_sleep
+with a recursive mutex.
+The mutex must be held and not recursed.
+With
+.Fa catch_p
+a signal ends the sleep, with
+.Er EINTR
+or
+.Er ERESTART ;
+with
+.Fa ticks
+other than zero the sleep ends after that time, with
+.Er EWOULDBLOCK .
+.Fa wmesg
+names the sleep in
+.Xr ps 1 .
+.Pp
+The caller is asleep on the address before the mutex is given up, so
+a wakeup from someone who holds the mutex is not missed.
+Someone who calls
+.Xr wakeup 9
+without the mutex may do so just before the sleep begins, which then
+lasts until the next wakeup or the timeout; that is so in
+.Fx
+too.
+Where the code can be changed, a condition variable of the object and
+.Fn recmutex_cv_wait
+say better what is waited for.
+.El
+.Sh DIAGNOSTICS
+Kernels built with
+.Dv DIAGNOSTIC
+check that the mutex is left by its holder, not destroyed while held,
+not used from a hardware interrupt handler, and not recursed where it
+is given up.
+With
+.Dv LOCKDEBUG
+the mutex inside is tracked as every
+.Xr mutex 9
+is: a holder that returns to user space or exits is reported, as is
+memory freed with a held mutex in it, and the report says where the
+mutex was initialized.
+.Sh CODE REFERENCES
+The recursive mutexes are implemented in
+.Pa sys/kern/kern_recmutex.c .
+.Sh SEE ALSO
+.Xr condvar 9 ,
+.Xr mutex 9

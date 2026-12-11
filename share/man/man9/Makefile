@@ -52,7 +52,7 @@ MAN=	accept_filter.9 accf_data.9 accf_http.9 acl.9 \
 	percpu.9 pfil.9 physio.9 pktqueue.9 pmap.9 pmatch.9 pmf.9 pool.9 \
 	pool_cache.9 portfeatures.9 powerhook_establish.9 ppsratecheck.9 \
 	preempt.9 proc_find.9 pserialize.9 pslist.9 psref.9 putter.9 \
-	radio.9 ras.9 rasops.9 ratecheck.9 resettodr.9 rnd.9 \
+	radio.9 ras.9 rasops.9 ratecheck.9 recmutex.9 resettodr.9 rnd.9 \
 	roundup.9 rssadapt.9 rt_timer.9 rwlock.9 RUN_ONCE.9 STACK.9 \
 	scanc.9 \
 	sched_4bsd.9 sched_m2.9 scsipi.9 \
@@ -841,6 +841,18 @@ MLINKS+=ras.9 ras_lookup.9 \
 	ras.9 ras_purgeall.9
 MLINKS+=rasops.9 rasops_init.9 \
 	rasops.9 rasops_reconfig.9
+MLINKS+=recmutex.9 recmutex_init.9 \
+	recmutex.9 recmutex_destroy.9 \
+	recmutex.9 recmutex_enter.9 \
+	recmutex.9 recmutex_tryenter.9 \
+	recmutex.9 recmutex_exit.9 \
+	recmutex.9 recmutex_owned.9 \
+	recmutex.9 recmutex_recursed.9 \
+	recmutex.9 recmutex_cv_wait.9 \
+	recmutex.9 recmutex_cv_wait_sig.9 \
+	recmutex.9 recmutex_cv_timedwait.9 \
+	recmutex.9 recmutex_cv_timedwait_sig.9 \
+	recmutex.9 recmutex_sleep.9
 MLINKS+=rnd.9 rnd_attach_source.9 rnd.9 rnd_detach_source.9 \
 	rnd.9 rnd_add_data.9 rnd.9 rnd_add_uint32.9
 MLINKS+=roundup.9 howmany.9 \

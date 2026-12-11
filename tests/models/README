@@ -76,6 +76,15 @@ kern/Taskqueue.tla	A task queue with several threads, and clients
 			enqueued before a block and is drained under
 			it; freeing the queue runs what is on it.
 
+kern/Recmutex.tla	A recursive mutex (recmutex_enter,
+			recmutex_exit, recmutex_cv_wait,
+			recmutex_sleep): threads enter, enter again,
+			leave and wait.  A thread that compares the
+			owner with itself without the mutex gets the
+			truth; one thread at a time is inside; the
+			depth is the number of times the owner entered;
+			a wait returns with the mutex entered once.
+
 kern/CpuFreq.tla	Who decides the rate of a CPU clock and who
 			sets it (cpufreq_tick, cpufreq_thread,
 			cpufreq_resolve): the load, the policy and the
