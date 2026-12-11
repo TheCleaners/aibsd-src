@@ -144,5 +144,7 @@ dev/VioifDetach.tla	sys/dev/pci/virtio.c		virtio_child_detach		7c323e13e91c9b674
 dev/VioifDetach.tla	sys/dev/pci/virtio.c		virtio_free_vq_after_reset		b71961cd81d662d8747f27f64fa033df28c33a6ca6565404fbbafa690a1e74c0
 dev/VioifDetach.tla	sys/dev/pci/virtio.c		virtio_free_vq		64a846b77294720c2812cdd73e4c1896f10cc122d5f635c2397b72d2b6589ae5
 dev/VioifDetach.tla	sys/dev/pci/if_vioif.c		vioif_netqueue_teardown		092a4e391c08452dba640bf2151d0987b93167664c9ddf582b9081315e02df28
-dev/VioifDetach.tla	sys/net/netcons.c		netcons_deregister		23fc7201fc4319806e98e45196601f0b8c3e65c9bbcc13d4f3c912789ffb1a9d
+dev/VioifDetach.tla	sys/net/netcons.c		netcons_deregister		32efdde7639f931386767cf0fb4030f82a4981c4248382a10263ae65921948fa
+dev/VioifDetach.tla	sys/net/netcons.c		netcons_flush		fcfdc8faf9ad9403748b6c751d451e9338c58575823b19fd71244cbfda09d9e0
+dev/VioifDetach.tla	sys/net/netcons.c		netcons_getc		c1ec3b9348601acc00982c792a0214b11fbc91b10217928880f891f8775f7cf9
 dev/VioifDetach.tla	sys/dev/pci/virtio_pci.c		virtio_pci_kick_10		91312536fb9cf7b6d49ce31d2f5d4e28839bf88ce3b697bd58a2b1cef45ac5af

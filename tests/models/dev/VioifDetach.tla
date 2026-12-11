@@ -54,13 +54,24 @@
  * before the reset read a freed ring; deregistering the network
  * console after the child detach (NcLate = TRUE) lets a message be
  * sent through a transport without its queues.
+ *
+ * The network console (sys/net/netcons.c): a printer looks whether a
+ * driver is registered (nc.ops), takes the send lock (nc.sending, a CAS
+ * that gives up when held), looks again (NcRecheck) and only then calls
+ * the driver; netcons_getc polls the same way.  Deregistering takes the
+ * send lock before it clears nc.ops (NcLockFirst).  Kept outside the
+ * tree, to fail: clearing nc.ops first and waiting for the sender after
+ * it (NcLockFirst = FALSE), or calling the driver without the second
+ * look (NcRecheck = FALSE), lets a printer call through a NULL nc.ops.
  *)
-EXTENDS Naturals, TLC
+EXTENDS Naturals, Sequences, TLC
 
 CONSTANTS Drain,    \* D1: sc_dying, refuse and wait for a command in flight
           Order,    \* "code", "ifearly", "qearly", "beforechild"
           FreeRegs, \* the queue free writes the device's queue registers
-          NcLate    \* netcons_deregister after the child detach
+          NcLate,   \* netcons_deregister after the child detach
+          NcLockFirst, \* deregister takes the send lock, then clears
+          NcRecheck \* the sender looks at nc.ops again under the lock
 
 (* --algorithm VioifDetach
 variables
@@ -72,8 +83,8 @@ variables
     ifatt = TRUE,       \* interface attached
     queues = TRUE,      \* queues allocated
     regs = TRUE,        \* the transport can address the queues
-    ncreg = TRUE,       \* the network console is registered
-    ncsend = FALSE,     \* a console message is being sent
+    ncreg = TRUE,       \* nc.ops: the network console is registered
+    sending = FALSE,    \* nc.sending: the send lock
     dying = FALSE,
     inuse = "FREE",     \* ctrlq_inuse: "FREE" "INUSE" "DONE"
     posted = FALSE,     \* a command is in the control queue
@@ -83,6 +94,22 @@ define
     Safe == ~bad
     Ends == <>(pc["client"] = "Done" /\ pc["detach"] = "Done")
 end define;
+
+\* netcons_deregister.
+procedure deregister()
+begin
+R1: if NcLockFirst then
+        await ~sending;                 \* spin on the CAS
+        sending := TRUE;
+R2:     ncreg := FALSE;
+    else
+        ncreg := FALSE;
+R3:     await ~sending;
+        sending := TRUE;
+    end if;
+R4: sending := FALSE;
+    return;
+end procedure;
 
 fair process device = "device"
 begin
@@ -132,15 +159,29 @@ end process;
 
 \* Any CPU that prints: the console enqueues a frame and notifies the
 \* device (virtio_enqueue_commit -> the transport's kick, which reads
-\* its queue table); deregistering waits for a send in progress.
+\* its queue table).  netcons_flush: look at nc.ops, take nc.sending by
+\* CAS (give up when held), look again, send, release.
 fair process printer = "printer"
 begin
-P1: while ncreg do
-        ncsend := TRUE;
-P2:     if ~regs \/ ~queues then
+P1: while TRUE do
+        if ~ncreg then
+            goto P1;                    \* nothing registered: returns
+        end if;
+P2:     if sending then
+            goto P1;                    \* CAS lost: the holder sends it
+        else
+            sending := TRUE;
+        end if;
+P3:     if NcRecheck /\ ~ncreg then
+            sending := FALSE;           \* deregistered meanwhile
+            goto P1;
+        end if;
+P4:     if ~ncreg then
+            bad := TRUE;                \* nco_send through a NULL nc.ops
+        elsif ~regs \/ ~queues then
             bad := TRUE;
         end if;
-        ncsend := FALSE;
+P5:     sending := FALSE;
     end while;
 end process;
 
@@ -166,8 +207,7 @@ D1: if Drain then
 D1w:    await inuse = "FREE";
     end if;
 D2: if ~NcLate then
-        await ~ncsend;                  \* netcons_deregister
-        ncreg := FALSE;
+        call deregister();
     end if;
 D2r: reset := TRUE;
     if Order = "beforechild" then
@@ -177,8 +217,7 @@ D3: intr := FALSE;                     \* virtio_child_detach
     raised := 0;
     regs := FALSE;
 D3n: if NcLate then
-        await ~ncsend;
-        ncreg := FALSE;
+        call deregister();
     end if;
 D4: if Order \in {"code", "beforechild"} then
         si_est := FALSE;
@@ -202,9 +241,9 @@ D5c:    ifatt := FALSE;
 end process;
 
 end algorithm; *)
-\* BEGIN TRANSLATION (chksum(pcal) = "d8c13c70" /\ chksum(tla) = "5ad8a67f")
+\* BEGIN TRANSLATION (chksum(pcal) = "c8654f93" /\ chksum(tla) = "3824767c")
 VARIABLES reset, intr, raised, si_est, si_pend, ifatt, queues, regs, ncreg, 
-          ncsend, dying, inuse, posted, bad, pc
+          sending, dying, inuse, posted, bad, pc, stack
 
 (* define statement *)
 Safe == ~bad
@@ -212,7 +251,7 @@ Ends == <>(pc["client"] = "Done" /\ pc["detach"] = "Done")
 
 
 vars == << reset, intr, raised, si_est, si_pend, ifatt, queues, regs, ncreg, 
-           ncsend, dying, inuse, posted, bad, pc >>
+           sending, dying, inuse, posted, bad, pc, stack >>
 
 ProcSet == {"device"} \cup {"ctrldev"} \cup {"handler"} \cup {"softint"} \cup {"printer"} \cup {"client"} \cup {"detach"}
 
@@ -226,11 +265,12 @@ Init == (* Global variables *)
         /\ queues = TRUE
         /\ regs = TRUE
         /\ ncreg = TRUE
-        /\ ncsend = FALSE
+        /\ sending = FALSE
         /\ dying = FALSE
         /\ inuse = "FREE"
         /\ posted = FALSE
         /\ bad = FALSE
+        /\ stack = [self \in ProcSet |-> << >>]
         /\ pc = [self \in ProcSet |-> CASE self = "device" -> "Dev"
                                         [] self = "ctrldev" -> "Cd"
                                         [] self = "handler" -> "H"
@@ -238,6 +278,42 @@ Init == (* Global variables *)
                                         [] self = "printer" -> "P1"
                                         [] self = "client" -> "C1"
                                         [] self = "detach" -> "D1"]
+
+R1(self) == /\ pc[self] = "R1"
+            /\ IF NcLockFirst
+                  THEN /\ ~sending
+                       /\ sending' = TRUE
+                       /\ pc' = [pc EXCEPT ![self] = "R2"]
+                       /\ ncreg' = ncreg
+                  ELSE /\ ncreg' = FALSE
+                       /\ pc' = [pc EXCEPT ![self] = "R3"]
+                       /\ UNCHANGED sending
+            /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, 
+                            queues, regs, dying, inuse, posted, bad, stack >>
+
+R2(self) == /\ pc[self] = "R2"
+            /\ ncreg' = FALSE
+            /\ pc' = [pc EXCEPT ![self] = "R4"]
+            /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, 
+                            queues, regs, sending, dying, inuse, posted, bad, 
+                            stack >>
+
+R3(self) == /\ pc[self] = "R3"
+            /\ ~sending
+            /\ sending' = TRUE
+            /\ pc' = [pc EXCEPT ![self] = "R4"]
+            /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, 
+                            queues, regs, ncreg, dying, inuse, posted, bad, 
+                            stack >>
+
+R4(self) == /\ pc[self] = "R4"
+            /\ sending' = FALSE
+            /\ pc' = [pc EXCEPT ![self] = Head(stack[self]).pc]
+            /\ stack' = [stack EXCEPT ![self] = Tail(stack[self])]
+            /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, 
+                            queues, regs, ncreg, dying, inuse, posted, bad >>
+
+deregister(self) == R1(self) \/ R2(self) \/ R3(self) \/ R4(self)
 
 Dev == /\ pc["device"] = "Dev"
        /\ IF ~reset
@@ -247,7 +323,7 @@ Dev == /\ pc["device"] = "Dev"
              ELSE /\ pc' = [pc EXCEPT !["device"] = "Done"]
                   /\ UNCHANGED raised
        /\ UNCHANGED << reset, intr, si_est, si_pend, ifatt, queues, regs, 
-                       ncreg, ncsend, dying, inuse, posted, bad >>
+                       ncreg, sending, dying, inuse, posted, bad, stack >>
 
 device == Dev
 
@@ -264,7 +340,7 @@ Cd == /\ pc["ctrldev"] = "Cd"
             ELSE /\ pc' = [pc EXCEPT !["ctrldev"] = "Done"]
                  /\ UNCHANGED << raised, inuse, posted >>
       /\ UNCHANGED << reset, intr, si_est, si_pend, ifatt, queues, regs, ncreg, 
-                      ncsend, dying, bad >>
+                      sending, dying, bad, stack >>
 
 ctrldev == Cd
 
@@ -280,8 +356,8 @@ H == /\ pc["handler"] = "H"
                       ELSE /\ si_pend' = TRUE
                            /\ bad' = bad
      /\ pc' = [pc EXCEPT !["handler"] = "H"]
-     /\ UNCHANGED << reset, intr, si_est, ifatt, queues, regs, ncreg, ncsend, 
-                     dying, inuse, posted >>
+     /\ UNCHANGED << reset, intr, si_est, ifatt, queues, regs, ncreg, sending, 
+                     dying, inuse, posted, stack >>
 
 handler == H
 
@@ -294,30 +370,53 @@ S == /\ pc["softint"] = "S"
                 /\ bad' = bad
      /\ pc' = [pc EXCEPT !["softint"] = "S"]
      /\ UNCHANGED << reset, intr, raised, si_est, ifatt, queues, regs, ncreg, 
-                     ncsend, dying, inuse, posted >>
+                     sending, dying, inuse, posted, stack >>
 
 softint == S
 
 P1 == /\ pc["printer"] = "P1"
-      /\ IF ncreg
-            THEN /\ ncsend' = TRUE
-                 /\ pc' = [pc EXCEPT !["printer"] = "P2"]
-            ELSE /\ pc' = [pc EXCEPT !["printer"] = "Done"]
-                 /\ UNCHANGED ncsend
+      /\ IF ~ncreg
+            THEN /\ pc' = [pc EXCEPT !["printer"] = "P1"]
+            ELSE /\ pc' = [pc EXCEPT !["printer"] = "P2"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncreg, dying, inuse, posted, bad >>
+                      regs, ncreg, sending, dying, inuse, posted, bad, stack >>
 
 P2 == /\ pc["printer"] = "P2"
-      /\ IF ~regs \/ ~queues
+      /\ IF sending
+            THEN /\ pc' = [pc EXCEPT !["printer"] = "P1"]
+                 /\ UNCHANGED sending
+            ELSE /\ sending' = TRUE
+                 /\ pc' = [pc EXCEPT !["printer"] = "P3"]
+      /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
+                      regs, ncreg, dying, inuse, posted, bad, stack >>
+
+P3 == /\ pc["printer"] = "P3"
+      /\ IF NcRecheck /\ ~ncreg
+            THEN /\ sending' = FALSE
+                 /\ pc' = [pc EXCEPT !["printer"] = "P1"]
+            ELSE /\ pc' = [pc EXCEPT !["printer"] = "P4"]
+                 /\ UNCHANGED sending
+      /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
+                      regs, ncreg, dying, inuse, posted, bad, stack >>
+
+P4 == /\ pc["printer"] = "P4"
+      /\ IF ~ncreg
             THEN /\ bad' = TRUE
-            ELSE /\ TRUE
-                 /\ bad' = bad
-      /\ ncsend' = FALSE
+            ELSE /\ IF ~regs \/ ~queues
+                       THEN /\ bad' = TRUE
+                       ELSE /\ TRUE
+                            /\ bad' = bad
+      /\ pc' = [pc EXCEPT !["printer"] = "P5"]
+      /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
+                      regs, ncreg, sending, dying, inuse, posted, stack >>
+
+P5 == /\ pc["printer"] = "P5"
+      /\ sending' = FALSE
       /\ pc' = [pc EXCEPT !["printer"] = "P1"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncreg, dying, inuse, posted >>
+                      regs, ncreg, dying, inuse, posted, bad, stack >>
 
-printer == P1 \/ P2
+printer == P1 \/ P2 \/ P3 \/ P4 \/ P5
 
 C1 == /\ pc["client"] = "C1"
       /\ inuse = "FREE" \/ (Drain /\ dying)
@@ -327,7 +426,7 @@ C1 == /\ pc["client"] = "C1"
             ELSE /\ inuse' = "INUSE"
                  /\ pc' = [pc EXCEPT !["client"] = "C2"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncreg, ncsend, dying, posted, bad >>
+                      regs, ncreg, sending, dying, posted, bad, stack >>
 
 C2 == /\ pc["client"] = "C2"
       /\ IF ~reset
@@ -336,14 +435,14 @@ C2 == /\ pc["client"] = "C2"
                  /\ UNCHANGED posted
       /\ pc' = [pc EXCEPT !["client"] = "C3"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncreg, ncsend, dying, inuse, bad >>
+                      regs, ncreg, sending, dying, inuse, bad, stack >>
 
 C3 == /\ pc["client"] = "C3"
       /\ inuse = "DONE"
       /\ inuse' = "FREE"
       /\ pc' = [pc EXCEPT !["client"] = "Done"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncreg, ncsend, dying, posted, bad >>
+                      regs, ncreg, sending, dying, posted, bad, stack >>
 
 client == C1 \/ C2 \/ C3
 
@@ -354,23 +453,24 @@ D1 == /\ pc["detach"] = "D1"
             ELSE /\ pc' = [pc EXCEPT !["detach"] = "D2"]
                  /\ dying' = dying
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncreg, ncsend, inuse, posted, bad >>
+                      regs, ncreg, sending, inuse, posted, bad, stack >>
 
 D1w == /\ pc["detach"] = "D1w"
        /\ inuse = "FREE"
        /\ pc' = [pc EXCEPT !["detach"] = "D2"]
        /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                       regs, ncreg, ncsend, dying, inuse, posted, bad >>
+                       regs, ncreg, sending, dying, inuse, posted, bad, stack >>
 
 D2 == /\ pc["detach"] = "D2"
       /\ IF ~NcLate
-            THEN /\ ~ncsend
-                 /\ ncreg' = FALSE
-            ELSE /\ TRUE
-                 /\ ncreg' = ncreg
-      /\ pc' = [pc EXCEPT !["detach"] = "D2r"]
+            THEN /\ stack' = [stack EXCEPT !["detach"] = << [ procedure |->  "deregister",
+                                                              pc        |->  "D2r" ] >>
+                                                          \o stack["detach"]]
+                 /\ pc' = [pc EXCEPT !["detach"] = "R1"]
+            ELSE /\ pc' = [pc EXCEPT !["detach"] = "D2r"]
+                 /\ stack' = stack
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                      regs, ncsend, dying, inuse, posted, bad >>
+                      regs, ncreg, sending, dying, inuse, posted, bad >>
 
 D2r == /\ pc["detach"] = "D2r"
        /\ reset' = TRUE
@@ -380,25 +480,26 @@ D2r == /\ pc["detach"] = "D2r"
                   /\ UNCHANGED queues
        /\ pc' = [pc EXCEPT !["detach"] = "D3"]
        /\ UNCHANGED << intr, raised, si_est, si_pend, ifatt, regs, ncreg, 
-                       ncsend, dying, inuse, posted, bad >>
+                       sending, dying, inuse, posted, bad, stack >>
 
 D3 == /\ pc["detach"] = "D3"
       /\ intr' = FALSE
       /\ raised' = 0
       /\ regs' = FALSE
       /\ pc' = [pc EXCEPT !["detach"] = "D3n"]
-      /\ UNCHANGED << reset, si_est, si_pend, ifatt, queues, ncreg, ncsend, 
-                      dying, inuse, posted, bad >>
+      /\ UNCHANGED << reset, si_est, si_pend, ifatt, queues, ncreg, sending, 
+                      dying, inuse, posted, bad, stack >>
 
 D3n == /\ pc["detach"] = "D3n"
        /\ IF NcLate
-             THEN /\ ~ncsend
-                  /\ ncreg' = FALSE
-             ELSE /\ TRUE
-                  /\ ncreg' = ncreg
-       /\ pc' = [pc EXCEPT !["detach"] = "D4"]
+             THEN /\ stack' = [stack EXCEPT !["detach"] = << [ procedure |->  "deregister",
+                                                               pc        |->  "D4" ] >>
+                                                           \o stack["detach"]]
+                  /\ pc' = [pc EXCEPT !["detach"] = "R1"]
+             ELSE /\ pc' = [pc EXCEPT !["detach"] = "D4"]
+                  /\ stack' = stack
        /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, queues, 
-                       regs, ncsend, dying, inuse, posted, bad >>
+                       regs, ncreg, sending, dying, inuse, posted, bad >>
 
 D4 == /\ pc["detach"] = "D4"
       /\ IF Order \in {"code", "beforechild"}
@@ -418,14 +519,14 @@ D4 == /\ pc["detach"] = "D4"
                             /\ pc' = [pc EXCEPT !["detach"] = "D4c"]
                             /\ ifatt' = ifatt
                  /\ UNCHANGED << si_est, si_pend >>
-      /\ UNCHANGED << reset, intr, raised, regs, ncreg, ncsend, dying, inuse, 
-                      posted >>
+      /\ UNCHANGED << reset, intr, raised, regs, ncreg, sending, dying, inuse, 
+                      posted, stack >>
 
 D5 == /\ pc["detach"] = "D5"
       /\ ifatt' = FALSE
       /\ pc' = [pc EXCEPT !["detach"] = "D6"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, queues, regs, 
-                      ncreg, ncsend, dying, inuse, posted, bad >>
+                      ncreg, sending, dying, inuse, posted, bad, stack >>
 
 D6 == /\ pc["detach"] = "D6"
       /\ IF FreeRegs /\ ~regs
@@ -435,14 +536,14 @@ D6 == /\ pc["detach"] = "D6"
       /\ queues' = FALSE
       /\ pc' = [pc EXCEPT !["detach"] = "Done"]
       /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, regs, ncreg, 
-                      ncsend, dying, inuse, posted >>
+                      sending, dying, inuse, posted, stack >>
 
 D4b == /\ pc["detach"] = "D4b"
        /\ si_est' = FALSE
        /\ si_pend' = FALSE
        /\ pc' = [pc EXCEPT !["detach"] = "D6b"]
-       /\ UNCHANGED << reset, intr, raised, ifatt, queues, regs, ncreg, ncsend, 
-                       dying, inuse, posted, bad >>
+       /\ UNCHANGED << reset, intr, raised, ifatt, queues, regs, ncreg, 
+                       sending, dying, inuse, posted, bad, stack >>
 
 D6b == /\ pc["detach"] = "D6b"
        /\ IF FreeRegs /\ ~regs
@@ -452,20 +553,20 @@ D6b == /\ pc["detach"] = "D6b"
        /\ queues' = FALSE
        /\ pc' = [pc EXCEPT !["detach"] = "Done"]
        /\ UNCHANGED << reset, intr, raised, si_est, si_pend, ifatt, regs, 
-                       ncreg, ncsend, dying, inuse, posted >>
+                       ncreg, sending, dying, inuse, posted, stack >>
 
 D4c == /\ pc["detach"] = "D4c"
        /\ si_est' = FALSE
        /\ si_pend' = FALSE
        /\ pc' = [pc EXCEPT !["detach"] = "D5c"]
-       /\ UNCHANGED << reset, intr, raised, ifatt, queues, regs, ncreg, ncsend, 
-                       dying, inuse, posted, bad >>
+       /\ UNCHANGED << reset, intr, raised, ifatt, queues, regs, ncreg, 
+                       sending, dying, inuse, posted, bad, stack >>
 
 D5c == /\ pc["detach"] = "D5c"
        /\ ifatt' = FALSE
        /\ pc' = [pc EXCEPT !["detach"] = "Done"]
        /\ UNCHANGED << reset, intr, raised, si_est, si_pend, queues, regs, 
-                       ncreg, ncsend, dying, inuse, posted, bad >>
+                       ncreg, sending, dying, inuse, posted, bad, stack >>
 
 detach == D1 \/ D1w \/ D2 \/ D2r \/ D3 \/ D3n \/ D4 \/ D5 \/ D6 \/ D4b
              \/ D6b \/ D4c \/ D5c
@@ -476,6 +577,7 @@ Terminating == /\ \A self \in ProcSet: pc[self] = "Done"
 
 Next == device \/ ctrldev \/ handler \/ softint \/ printer \/ client
            \/ detach
+           \/ (\E self \in ProcSet: deregister(self))
            \/ Terminating
 
 Spec == /\ Init /\ [][Next]_vars
@@ -485,7 +587,7 @@ Spec == /\ Init /\ [][Next]_vars
         /\ WF_vars(softint)
         /\ WF_vars(printer)
         /\ WF_vars(client)
-        /\ SF_vars(detach)
+        /\ SF_vars(detach) /\ SF_vars(deregister("detach"))
 
 Termination == <>(\A self \in ProcSet: pc[self] = "Done")
 

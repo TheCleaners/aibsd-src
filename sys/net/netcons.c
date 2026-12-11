@@ -310,6 +310,13 @@ netcons_flush(bool partial)
 	if (atomic_cas_uint(&nc.sending, 0, 1) != 0)
 		return;
 	membar_acquire();
+	/*
+	 * Deregistered between the look and the lock: nothing to send
+	 * through.  While the lock is held the ops stay (deregistering
+	 * takes it before clearing them).
+	 */
+	if (nc.ops == NULL)
+		goto out;
 
 	if (nc.unicast && !nc.dstmac_known) {
 		if (partial)		/* from the retry timer only */
@@ -615,11 +622,26 @@ netcons_intr(void)
 static int
 netcons_getc(void)
 {
+	const struct netcons_ops *ops;
 	int c = -1, s;
 
 	if (nc.ops == NULL)
 		return -1;
-	(*nc.ops->nco_poll)(nc.arg);
+	if (netcons_forcing()) {
+		/*
+		 * ddb or a panic: the other CPUs are stopped, so nothing
+		 * deregisters, and one of them may hold the send lock.
+		 */
+		if ((ops = nc.ops) != NULL)
+			(*ops->nco_poll)(nc.arg);
+	} else if (atomic_cas_uint(&nc.sending, 0, 1) == 0) {
+		/* Else a sender has it: the input waits for the next call. */
+		membar_acquire();
+		if (nc.ops != NULL)
+			(*nc.ops->nco_poll)(nc.arg);
+		membar_release();
+		nc.sending = 0;
+	}
 	netcons_intr();
 	NC_LOCK(s);
 	if (nc.inhead != nc.intail)
@@ -870,9 +892,16 @@ netcons_deregister(struct ifnet *ifp)
 	cn_writetap = NULL;
 	cn_tapgetc = NULL;
 	callout_halt(&nc.retry, NULL);
-	nc.ops = NULL;
+	/*
+	 * The send lock first: a send in progress finishes with the ops it
+	 * started with, and a sender that takes the lock after this sees
+	 * none (netcons_flush looks again once it holds the lock).
+	 */
 	while (atomic_cas_uint(&nc.sending, 0, 1) != 0)
-		continue;
+		SPINLOCK_BACKOFF_HOOK;
+	membar_acquire();
+	nc.ops = NULL;
 	nc.ifp = NULL;
+	membar_release();
 	nc.sending = 0;
 }
