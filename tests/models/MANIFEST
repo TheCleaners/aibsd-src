@@ -89,7 +89,7 @@ linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		work_awaits_rcu		d
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_schedule_locked		85b18d641c66ef8befc568cb3bf793f5c418337ca50c30f94d5ee8225ce148aa
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_halt		97f4251d51af73f3c9d576aad22ba51f808c23446f47a0ae9b51c135c29e6a6f
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_wait		1fc92df71f8de4cf35f6a0dda8f73ca28229370245a6868e8039e65282ab8010
-kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_softclock		7031f69bbc7d58a7a91aa4c86cb4d5ae63f5878e29a608a2983df40b1cc3c2b0
+kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_softclock		24a823acc0f492ef830fbc1342c177b5911fdebe84358eeb975feba62706ad4c
 linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock		2a29d492611bf6971254c3f75e928026c59194d366472f30171b0e4c12794d76
 linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock_noctx		9910428d9efb431bf25e0ac2e2075cedec2628572462bb7e14f04a8820e68e51
 linux/WwMutex.tla	sys/external/bsd/drm2/linux/linux_ww_mutex.c		ww_mutex_lock_wait		84f7731d7e80df472947cd3c7c4eb68ce3c44eb82f3a01d308f01113c83277e4
@@ -169,7 +169,7 @@ kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_stop		e85c96e8a3060b2f0270
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_halt		97f4251d51af73f3c9d576aad22ba51f808c23446f47a0ae9b51c135c29e6a6f
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_wait_locked		21a9a9a0d7b925c4a6cdd636008fc9c090d8ca28753fbb79b1e45b4b9c9a0571
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_softclock_locked		38488c793d284bd1f7b989e976e7bc3cf9f81831cf0706ea7805b7e1781025fa
-kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_softclock		7031f69bbc7d58a7a91aa4c86cb4d5ae63f5878e29a608a2983df40b1cc3c2b0
+kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_softclock		24a823acc0f492ef830fbc1342c177b5911fdebe84358eeb975feba62706ad4c
 kern/CalloutLock.tla	sys/kern/kern_recmutex.c		recmutex_enter		0c5e3fc61a635cd0889ec1d0f9e9ec18859afc974b8418063cb399a608c5eed6
 kern/CalloutLock.tla	sys/kern/kern_recmutex.c		recmutex_exit		ddc4db5c30c1f42e075e6c26460a5869789c918a02038f6b4c6df6cc515d6c03
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		entropy_cold_enter		28aeb1047858896fa4c43803f2f9f1d1be8143bad8c77712fba3ad5ba9ac5a9c
@@ -184,4 +184,4 @@ kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_add_data_cold		6d543da9b62051a
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		entropy_bootrequest		2b13d592890468526b3e524b1a8ba7d9fa973e1e4db41a027e201711cd56dc50
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_lock_sources		ed4f5dd6cc6f68d41e89ce3a8f5f4825815f52e32c6df85720178c0a9dceb3f0
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_unlock_sources		c5638ad0f251bcb5b2a8889ed6f0d5a2d19b86bded2747d8de627abea6329ee3
-kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_lock_barrier		fe2a8ba07e5a60df51ecaa81531b4b3afe8b287318bbc02ba41c4bce95f0fd4a
+kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_lock_barrier		3bf99f66b2e4a5b3824a4cf52916097733d8ed2e5b83749176637043e0616243

@@ -213,6 +213,7 @@ struct callout_cpu {
 	u_int		cc_exec;	/* cc_active has a lock: how far */
 	callout_impl_t	*cc_leaving;	/* done with it but for its lock */
 	void		*cc_exec_lock;	/* the lock of the callout taken */
+	bool		cc_exec_recmtx;	/* ... is a recursive mutex */
 	struct evcnt	cc_ev_late;
 	struct evcnt	cc_ev_block;
 	struct callout_circq cc_todo;		/* Worklist */
@@ -955,6 +956,13 @@ callout_lock_barrier(void *lk)
 		mutex_spin_enter(cc->cc_lock);
 		while (cc->cc_exec_lock == lk) {
 			KASSERT(cc->cc_lwp != l);
+			/*
+			 * The soft interrupt wants the lock or holds it:
+			 * a caller who held it would wait for ever.
+			 */
+			KASSERTMSG(cc->cc_exec_recmtx ? !recmutex_owned(lk) :
+			    !mutex_owned(lk),
+			    "callout_lock_barrier: lock %p held", lk);
 			KASSERT(l->l_wchan == NULL);
 			cc->cc_nwait++;
 			cc->cc_ev_block.ev_count++;
@@ -1250,6 +1258,7 @@ callout_softclock(void *v)
 			lk = c->c_lock;
 			cc->cc_exec = CC_EXEC_WAIT;
 			cc->cc_exec_lock = lk;
+			cc->cc_exec_recmtx = (flags & CALLOUT_RECMTX) != 0;
 			mutex_spin_exit(cc->cc_lock);
 			callout_softclock_locked(cc, c, lk, func, arg, flags);
 		} else {

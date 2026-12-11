@@ -209,7 +209,12 @@ that callouts were initialised with and returns when no soft
 interrupt has that lock to take or to release for a callout it took
 before the call.
 Its caller has stopped every callout that uses the lock, schedules
-none of them again, does not hold the lock, and may sleep; when
+none of them again, does not hold the lock, and may sleep.
+A function that returns without the lock
+.Pq Dv CALLOUT_RETURNUNLOCKED
+and takes the lock again to schedule its callout has to have been
+kept from doing so as well.
+When
 .Fn callout_lock_barrier
 has returned, the lock may be destroyed.
 The owner of a lock that many callouts have used over time, such as
