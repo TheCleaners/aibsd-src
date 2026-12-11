@@ -218,6 +218,11 @@ def read(builddir, srcroot, warn=None, targets=None):
                     if os.path.exists(os.path.join(builddir, val)):
                         return opt + '=' + path(val)
                     return a
+                # A directory joined to its option letter (glslang's
+                # -I/dir).
+                if re.match(r'-[A-Za-z]/', a) and \
+                        os.path.exists(a[2:]):
+                    return a[:2] + path(a[2:])
                 if '/' in a and not a.startswith('-'):
                     return path(a)
                 return a
@@ -326,7 +331,8 @@ def _install_files(builddir, srcroot):
     configured files and data, at paths under the
     install prefix.  A source file is installed from the source tree
     (@S/); a file meson's configure writes (a pkg-config file) is kept
-    (@K/); one the build makes is refused."""
+    (@K/), and so is one a custom target makes and installs, built
+    here; any other file the build makes is refused."""
     info = os.path.join(builddir, 'meson-info')
     try:
         with open(os.path.join(info, 'intro-install_plan.json')) as f:
@@ -363,7 +369,11 @@ def _install_files(builddir, srcroot):
                 t.files.append((rel, '@S/' + os.path.relpath(src, srcroot)))
             elif _under(src, builddir):
                 b = os.path.relpath(src, builddir)
-                if _ninja(builddir, '-t', 'query', b):
+                # A file configure wrote is known to ninja when a
+                # compile reads it (libva's va_version.h), but no edge
+                # makes it.
+                if re.search(r'^  input:', _ninja(builddir, '-t', 'query', b),
+                             re.M):
                     raise MesonError('%s: installs %s, which the build '
                                      'makes' % (t.name, b))
                 t.files.append((rel, '@K/' + b))
@@ -371,6 +381,42 @@ def _install_files(builddir, srcroot):
             else:
                 raise MesonError('%s: installs %s, in neither tree'
                                  % (t.name, src))
+    # A file a custom target makes and installs (a Vulkan driver's ICD
+    # manifest, written by a Python step): made at import and kept,
+    # as other outputs of commands build.sh cannot run.  Libraries and
+    # programs among the installed targets are the targets themselves.
+    with open(os.path.join(info, 'intro-targets.json')) as f:
+        custom = {os.path.realpath(o) for j in json.load(f)
+                  if j['type'] == 'custom' for o in j['filename']}
+    for src, e in sorted(plan.get('targets', {}).items()):
+        src = os.path.realpath(src)
+        if src not in custom:
+            continue
+        dest = e['destination']
+        m = re.fullmatch(r'\{(\w+)\}/(.*)', dest)
+        if not m or not isinstance(opts.get(m.group(1)), str):
+            raise MesonError('%s: install destination %s' % (src, dest))
+        d = os.path.normpath(os.path.join(prefix, opts[m.group(1)],
+                                          m.group(2)))
+        rel = os.path.relpath(d, prefix)
+        if rel.startswith('..'):
+            raise MesonError('%s: installed at %s, outside the prefix '
+                             '%s' % (src, d, prefix))
+        b = os.path.relpath(src, builddir)
+        _ninja(builddir, b)
+        with open(src, 'rb') as f:
+            data = f.read()
+        for tree in (builddir, srcroot):
+            if tree.encode() in data:
+                raise MesonError('%s: installed file names a path of '
+                                 'the configuring machine' % b)
+        tag = e.get('tag') or 'files'
+        t = out.get(tag)
+        if t is None:
+            t = out[tag] = Target('files', 'install-' + tag)
+            t.upstream_targets = []
+        t.files.append((rel, '@K/' + b))
+        t.kept.append(b)
     for t in out.values():
         t.files.sort()
         t.kept.sort()
@@ -730,7 +776,9 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
         if a in _LINKFILEOPTS:
             fileopt = a
             continue
-        m = re.match(r'(-Wl,--(?:version-script|dynamic-list)[,=])(.*)$', a)
+        # ld takes its long options with one dash too (libva:
+        # -Wl,-version-script,<file>).
+        m = re.match(r'(-Wl,--?(?:version-script|dynamic-list)[,=])(.*)$', a)
         if m:
             ldflags.append(_linkfile(j, m.group(1), m.group(2), builddir,
                                      srcroot))

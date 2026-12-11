@@ -176,6 +176,13 @@ decides from the platform rather than a check, the same on every Unix
 host.  OUTDIR's Makefile.inc also sets IMPORT_CONFIGDIR, the objdir
 of config/.
 
+An argument holding an absolute path is refused, as a path of the
+configuring machine, unless it is the install prefix, one of CMake's
+install directories (CMAKE_INSTALL_SYSCONFDIR), or an option of the
+project named in target_paths: a path on the target, searched at run
+time (the Vulkan loader's FALLBACK_DATA_DIRS).  top = true puts an
+xsrc project's output in this tree, as for meson.
+
 A library from outside the build (zlib, zstd) is refused unless named
 with -x NAME: the tree builds it from its own sources (tools/libz,
 tools/libzstd for host tools), and the Makefiles link it as
@@ -245,9 +252,11 @@ writes through the same emitter:
 Meson's introspection data gives the targets and each source's
 compile arguments; the link order, the source of each object (from its
 compile edge) and what each compile read come from ninja.  Commands
-build.sh cannot run (Python generators, bison) are run at import
-time: their outputs are kept, and -l shows the command; a generated
-source is compiled from the kept directory.  both_libraries becomes
+build.sh cannot run (Python generators, bison, glslangValidator) are
+run at import time: their outputs are kept, and -l shows the command;
+a generated source is compiled from the kept directory.  A file such
+a command makes for installing (a Vulkan driver's manifest) is kept
+and installed with the configuration's other files.  both_libraries becomes
 one library, static and shared.  The cross build's sysroot is the
 destdir: its include and library directories become ${DESTDIR}/...
 in the Makefiles (its /usr/include and /usr/lib, the compiler's own,
@@ -266,6 +275,21 @@ pkg-config's directories), configures, builds the targets and writes
 the output directory.  Mesa's sources are an xsrc project
 (xsrc/external/mit/mesa, its own vendor branch in xsrc); its
 Makefiles go into this tree (top = true).
+
+A meson option that only sets macros and picks sources can follow a
+build switch instead of being fixed at import: [meson.NAME.switch.MKVAR]
+(nbimport/config.py) lists the compile flags that differ, each with its
+value when the MK variable is "no", and the sources compiled only
+otherwise.  The configuration is the one of the switch on; the
+Makefiles hold both: such a flag is written in its place as
+${${MKVAR:Uyes} != "no":?<on>:<off>}, such a source inside the same
+condition, in upstream's order.  vendor refuses a description that no
+Makefile uses.  The description is checked against meson by configuring
+the other setting and comparing intro-targets.json (every target's
+sources and parameters) of the two trees: they must differ in exactly
+what the table lists.  Mesa's video-codecs is the case:
+MKMESA_PATENT_CODECS=no builds video-codecs=all_free from the
+Makefiles of video-codecs=all.
 
 iris compiles OpenCL C helper shaders with two programs of Mesa's own,
 mesa_clc and vtn_bindgen2.  The import runs them (import.conf:

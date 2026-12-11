@@ -111,7 +111,8 @@ def _tokens(fragment):
 
 def _rpath(t, builddir):
     """-Wl,-rpath,LIST without LIST's build-tree entries (CMake's build
-    run path), or None if nothing else is left."""
+    run path) and empty ones (which would search the current
+    directory), or None if nothing else is left."""
     head, _, paths = t.partition('-rpath,')
     keep = [p for p in paths.split(':')
             if p and not p.startswith(builddir)]
@@ -341,7 +342,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                         syslibs.append(t[2:])
                     elif t.startswith('-Wl,-rpath-link,') and builddir in t:
                         continue                    # the build tree
-                    elif t.startswith('-Wl,-rpath,') and builddir in t:
+                    elif t.startswith('-Wl,-rpath,'):
                         t = _rpath(t, builddir)     # the build tree's
                         if t:
                             ldflags.append(t)
@@ -361,7 +362,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                         continue
                     if t.startswith('-Wl,-rpath-link,') and builddir in t:
                         continue
-                    if t.startswith('-Wl,-rpath,') and builddir in t:
+                    if t.startswith('-Wl,-rpath,'):
                         t = _rpath(t, builddir)
                         if not t:
                             continue

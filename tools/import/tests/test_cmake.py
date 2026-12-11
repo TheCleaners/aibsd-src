@@ -420,6 +420,10 @@ class EmitterTest(unittest.TestCase):
         self.assertEqual(t, '-Wl,-rpath,$ORIGIN/../lib:/b/lib:')
         self.assertEqual(cmake._rpath(t, '/b'), '-Wl,-rpath,$ORIGIN/../lib')
         self.assertIsNone(cmake._rpath('-Wl,-rpath,/b/lib', '/b'))
+        # An empty element (the current directory) goes too, whatever
+        # else the list holds.
+        self.assertEqual(cmake._rpath('-Wl,-rpath,/usr/X11R7/lib:', '/b'),
+                         '-Wl,-rpath,/usr/X11R7/lib')
         self.assertEqual(bsdmk._quote(cmake._rpath(t, '/b')),
                          "'-Wl,-rpath,$$ORIGIN/../lib'")
 

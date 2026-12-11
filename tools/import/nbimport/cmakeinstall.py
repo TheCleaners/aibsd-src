@@ -237,11 +237,17 @@ def installed(p, raw, builddir):
         for a in j.get('artifacts', []):
             by_artifact[os.path.normpath(os.path.join(builddir,
                                                       a['path']))] = n
+    by_real = {os.path.realpath(a): n for a, n in by_artifact.items()}
     owner, out = {}, {}
     for path, (comp, kind, src) in sorted(p.items()):
         if kind != 'target':
             continue
         n = by_artifact.get(os.path.normpath(src))
+        if n is None:
+            # A versioned library is installed under each of its names
+            # (libx.so, libx.so.1, libx.so.1.2), links in the build
+            # tree to the one file; the file API names one of them.
+            n = by_real.get(os.path.realpath(src))
         if n is None and comp in raw and raw[comp]['type'] in \
                 ('EXECUTABLE', 'STATIC_LIBRARY', 'SHARED_LIBRARY'):
             n = comp    # LLVM's versioned program (clang-23), by component

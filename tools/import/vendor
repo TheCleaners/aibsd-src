@@ -285,7 +285,9 @@ def cmake_config(args):
                        stdout=subprocess.DEVNULL,
                        env=dict(env, DESTDIR=inst))
         prefix = _cache_value(builddir, 'CMAKE_INSTALL_PREFIX')
-    out = os.path.join(_tree_top(project.dir) if c.top else project.dir,
+    # top: the NetBSD source tree's top, also for an xsrc project (as
+    # for meson's).
+    out = os.path.join(_output_top(project.dir) if c.top else project.dir,
                        c.output)
     if c.fragment:
         return _write_fragment(c, builddir, srcroot, out)
@@ -496,9 +498,23 @@ def meson_config(args):
                 t = os.path.join(tmp, os.path.relpath(d, out))
                 os.makedirs(t, exist_ok=True)
                 shutil.copy2(os.path.join(d, 'shlib_version'), t)
-        rc = cmd_cmake(a)
+        bsdmk.SWITCHES = c.switch
+        bsdmk.SWITCH_USED = set()
+        try:
+            rc = cmd_cmake(a)
+        finally:
+            used, bsdmk.SWITCHES = bsdmk.SWITCH_USED, {}
         if rc:
             return rc
+        # A switch describes the configuration: what it names and no
+        # Makefile holds is a description gone stale.
+        stale = sorted('%s: %s' % (var, x) for var, sw in c.switch.items()
+                       for x in list(sw['flags']) + sw['sources']
+                       if (var, x) not in used)
+        if stale:
+            print('vendor: [meson.%s.switch]: in no Makefile: %s'
+                  % (args.config, '; '.join(stale)), file=sys.stderr)
+            return 1
         if os.path.exists(out):
             shutil.rmtree(out)
         os.rename(tmp, out)

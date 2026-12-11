@@ -68,6 +68,10 @@
                                   other installed files (headers, CMake
                                   packages, scripts) as one files
                                   target per install component
+    target_paths = ["FALLBACK_DATA_DIRS"]
+                                  options of the project whose values
+                                  are paths on the target (searched at
+                                  run time), as the install prefix is
     switch   = "MKLLVM"           the MK switch that builds the whole
                                   output (its top Makefile's SUBDIR)
     parts    = {MKLLVMRT = {without = ["tools/clang"]}}
@@ -114,6 +118,18 @@
                                   flags against: gcc (build.sh's
                                   default) or clang
     external = ["z"]              as vendor meson -x
+
+    [meson.<name>.switch.<MKVAR>] what of the configuration follows a
+                                  build switch, an MK variable that
+                                  is "no" or not: the configuration
+                                  is the one of the switch on, and
+                                  the Makefiles hold both (a meson
+                                  option that only sets macros and
+                                  picks sources; Mesa's video-codecs)
+    flags    = {"-DX=1" = "-DX=0"}  a compile flag as configured, and
+                                  what it is with the switch off
+    sources  = ["src/a.c", ...]   sources (under source) compiled
+                                  only with the switch on
 """
 
 import os
@@ -158,7 +174,8 @@ class CMakeConfig:
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
                'fragment', 'prefix', 'top', 'native', 'install',
-               'switch', 'parts', 'compat', 'merge', 'per_arch'}
+               'switch', 'parts', 'compat', 'merge', 'per_arch',
+               'target_paths'}
 
 
 def _cmake_configs(conf, where):
@@ -234,10 +251,20 @@ def _cmake_configs(conf, where):
             if not re.fullmatch(r'[A-Z][A-Z0-9_]*', c['prefix']):
                 raise ConfigError('%s: [cmake.%s]: bad prefix %s'
                                   % (where, name, c['prefix']))
+        tpaths = c.get('target_paths', [])
+        if not all(isinstance(n, str) and
+                   re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', n) for n in tpaths):
+            raise ConfigError('%s: [cmake.%s]: target_paths = [option '
+                              'names]' % (where, name))
         for a in c['args']:
-            # The install prefix is a path on the target, the
-            # configuration's own; others are the configuring machine's.
-            if ('=/' in a and not a.startswith('-DCMAKE_INSTALL_PREFIX=/'))\
+            # The install prefix and CMake's install directories
+            # (GNUInstallDirs) are paths on the target, the
+            # configuration's own, and so are the project's options
+            # named in target_paths; others are the configuring
+            # machine's.
+            if ('=/' in a and not re.match(
+                    r'-DCMAKE_INSTALL_(PREFIX|[A-Z]+DIR)=/', a)
+                    and a[2:].partition('=')[0] not in tpaths)\
                     or a.startswith('/') or '/home/' in a:
                 raise ConfigError('%s: [cmake.%s]: argument %s holds a path '
                                   'of the configuring machine'
@@ -274,10 +301,43 @@ class MesonConfig:
     top: bool = False
     compiler: str = 'gcc'
     external: list = field(default_factory=list)
+    # {MK variable: {'flags': {on: off}, 'sources': [path, ...]}}
+    switch: dict = field(default_factory=dict)
 
 
 _MESON_KEYS = {'source', 'args', 'targets', 'output', 'top', 'compiler',
-               'external'}
+               'external', 'switch'}
+
+# A switched flag is a word make and the shell pass as it is.
+_SWITCH_FLAG = re.compile(r'-[DU][\w=+.,/-]+')
+
+
+def _meson_switches(c, where, name):
+    out = {}
+    for var, sw in c.get('switch', {}).items():
+        what = '%s: [meson.%s.switch.%s]' % (where, name, var)
+        if not re.fullmatch(r'MK[A-Z0-9_]+', var):
+            raise ConfigError('%s: not an MK variable' % what)
+        if not isinstance(sw, dict) or set(sw) - {'flags', 'sources'}:
+            raise ConfigError('%s: flags and sources' % what)
+        flags, sources = sw.get('flags', {}), sw.get('sources', [])
+        if not flags and not sources:
+            raise ConfigError('%s: switches nothing' % what)
+        for on, off in flags.items():
+            if not (_SWITCH_FLAG.fullmatch(on) and isinstance(off, str)
+                    and _SWITCH_FLAG.fullmatch(off)) or on == off:
+                raise ConfigError('%s: bad flags %s = %s' % (what, on, off))
+        for s in sources:
+            if os.path.isabs(s) or '..' in s.split('/'):
+                raise ConfigError('%s: bad source %s' % (what, s))
+        out[var] = {'flags': dict(flags), 'sources': list(sources)}
+    flags = [f for sw in out.values() for f in sw['flags']]
+    sources = [s for sw in out.values() for s in sw['sources']]
+    for x in flags + sources:
+        if (flags + sources).count(x) > 1:
+            raise ConfigError('%s: [meson.%s]: %s follows two switches'
+                              % (where, name, x))
+    return out
 
 
 def _meson_configs(conf, where):
@@ -310,7 +370,8 @@ def _meson_configs(conf, where):
                                 list(c['targets']), c['output'],
                                 bool(c.get('top', False)),
                                 c.get('compiler', 'gcc'),
-                                list(c.get('external', [])))
+                                list(c.get('external', [])),
+                                _meson_switches(c, where, name))
     return out
 
 

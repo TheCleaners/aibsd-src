@@ -36,6 +36,10 @@ liba = both_libraries('a', 'a/one.c', 'a/two.c', table,
   version : '3.1.0', c_args : ['-DPATH="/usr/share/x"'])
 subdir('sub')
 executable('prog', 'main.c', link_with : liba.get_shared_lib())
+custom_target('manifest', output : 'proj.json', input : 'table.def',
+  command : [python3, files('gen.py'), '@INPUT@', '@OUTPUT@'],
+  install : true, install_dir : get_option('datadir') / 'proj',
+  install_tag : 'runtime')
 gen_c = custom_target('gen_c', output : 'gen.c',
   command : [python3, files('gensrc.py')], capture : true)
 gen_h = custom_target('gen_h', output : 'gen.h', input : 'table.def',
@@ -245,8 +249,11 @@ class MesonTest(unittest.TestCase):
         self.assertEqual(d.files, [('include/proj.h', '@K/proj.h'),
                                    ('include/proj/pub.h', '@S/proj/a/pub.h')])
         self.assertEqual(d.kept, ['proj.h'])
-        self.assertEqual(r.files, [('share/proj/table.def',
+        # A file a custom target installs is made at import and kept.
+        self.assertEqual(r.files, [('share/proj/proj.json', '@K/proj.json'),
+                                   ('share/proj/table.def',
                                     '@S/proj/table.def')])
+        self.assertEqual(r.kept, ['proj.json'])
 
     def test_version_script(self):
         class T:
