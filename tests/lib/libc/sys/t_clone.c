@@ -323,10 +323,40 @@ ATF_TC_BODY(clone_clofork_copied, tc)
 	clofork_clone(clofork_child_copied, CLONE_VM);
 }
 
+/*
+ * A child sharing the table (CLONE_FILES) that execs keeps a close-on-fork
+ * descriptor: exec gives it a private copy of the table, and nothing is
+ * forked there.  The shell's redirection fails if the descriptor is gone.
+ */
+static int
+clofork_child_exec(void *arg)
+{
+	char cmd[32];
+
+	snprintf(cmd, sizeof(cmd), ": <&%d", *(int *)arg);
+	execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+	return 13;
+}
+
+ATF_TC(clone_files_clofork_exec);
+ATF_TC_HEAD(clone_files_clofork_exec, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "a child of clone(2) with "
+	    "CLONE_FILES keeps a close-on-fork descriptor across exec");
+}
+
+ATF_TC_BODY(clone_files_clofork_exec, tc)
+{
+
+	clofork_clone(clofork_child_exec, CLONE_VM | CLONE_FILES);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, clone_files_clofork);
 	ATF_TP_ADD_TC(tp, clone_clofork_copied);
+	ATF_TP_ADD_TC(tp, clone_files_clofork_exec);
 
 	ATF_TP_ADD_TC(tp, clone_basic);
 	ATF_TP_ADD_TC(tp, clone_null_stack);

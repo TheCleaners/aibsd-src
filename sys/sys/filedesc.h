@@ -210,6 +210,7 @@ int	fd_allocfile(file_t **, int *);
 void	fd_affix(struct proc *, file_t *, unsigned);
 void	fd_abort(struct proc *, file_t *, unsigned);
 filedesc_t *fd_copy(void);
+filedesc_t *fd_copy_unshare(void);
 filedesc_t *fd_init(filedesc_t *);
 void	fd_share(proc_t *);
 void	fd_hold(lwp_t *);

@@ -2100,7 +2100,7 @@ linux_sys_close_range(struct lwp *l,
 		return EINVAL;
 
 	if (flags & LINUX_CLOSE_RANGE_UNSHARE) {
-		fdp = fd_copy();
+		fdp = fd_copy_unshare();
 		fd_free();
 	        l->l_proc->p_fd = fdp;
 	        l->l_fd = fdp;

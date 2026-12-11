@@ -1423,8 +1423,8 @@ fd_hold(lwp_t *l)
 /*
  * Copy a filedesc structure.
  */
-filedesc_t *
-fd_copy(void)
+static filedesc_t *
+fd_copy1(bool forking)
 {
 	filedesc_t *newfdp, *fdp;
 	fdfile_t *ff, **ffp, **nffp, *ff2;
@@ -1498,7 +1498,8 @@ fd_copy(void)
 	}
 	newfdp->fd_freefile = fdp->fd_freefile;
 	newfdp->fd_exclose = fdp->fd_exclose;
-	newfdp->fd_foclose = false;	/* no close-on-fork will be copied */
+	/* A fork leaves close-on-fork descriptors out; an unshare keeps them.  */
+	newfdp->fd_foclose = forking ? false : fdp->fd_foclose;
 
 	ffp = fdp->fd_dt->dt_ff;
 	nffp = newdt->dt_ff;
@@ -1513,10 +1514,10 @@ fd_copy(void)
 			KASSERT(!fd_isused(newfdp, i));
 			continue;
 		}
-		if (__predict_false(ff->ff_foclose ||
+		if (__predict_false((forking && ff->ff_foclose) ||
 				    fp->f_type == DTYPE_KQUEUE)) {
 			/* kqueue descriptors cannot be copied. */
-			/* close-on-fork descriptors aren't either */
+			/* close-on-fork descriptors aren't, into a child */
 			if (i < newfdp->fd_freefile) {
 				newfdp->fd_freefile = i;
 			}
@@ -1537,7 +1538,7 @@ fd_copy(void)
 		}
 		ff2->ff_file = fp;
 		ff2->ff_exclose = ff->ff_exclose;
-		ff2->ff_foclose = false;
+		ff2->ff_foclose = forking ? false : ff->ff_foclose;
 		ff2->ff_allocated = true;
 
 		/* Fix up bitmaps. */
@@ -1558,6 +1559,30 @@ fd_copy(void)
 	mutex_exit(&fdp->fd_lock);
 
 	return newfdp;
+}
+
+/*
+ * The descriptor table of a new process (fork, posix_spawn): close-on-fork
+ * descriptors are left out.
+ */
+filedesc_t *
+fd_copy(void)
+{
+
+	return fd_copy1(true);
+}
+
+/*
+ * A private copy of the current table for the same process, which shared
+ * it (exec after clone(CLONE_FILES), Linux unshare(CLONE_FILES)): nothing
+ * is forked, so close-on-fork descriptors stay, with their flag; exec then
+ * clears the flag (fd_closeexec).
+ */
+filedesc_t *
+fd_copy_unshare(void)
+{
+
+	return fd_copy1(false);
 }
 
 /*
@@ -1791,7 +1816,7 @@ fd_closeexec(void)
 		/*
 		 * Always unshare fd table on any exec
 		 */
-		fdp = fd_copy();
+		fdp = fd_copy_unshare();
 		fd_free();
 		p->p_fd = fdp;
 		l->l_fd = fdp;
