@@ -24,7 +24,7 @@ file	external/bsd/drm2/linux/linux_mempool.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_x86.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_dma_resv.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_dmi.c		drmkms_linux
-file	external/bsd/drm2/linux/linux_file.c		drmkms_linux
+file	external/bsd/drm2/linux/linux_kfile.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_firmware.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_hdmi.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_hrtimer.c		drmkms_linux
@@ -53,7 +53,7 @@ file	external/bsd/drm2/linux/linux_gpio.c		drmkms_linux & fdt
 file	external/bsd/drm2/linux/linux_radixtree.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_rbtree.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_rwsem.c		drmkms_linux
-file	external/bsd/drm2/linux/linux_sched.c		drmkms_linux
+file	external/bsd/drm2/linux/linux_task.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_set_memory.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_shrinker.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_static_init.c	drmkms_linux

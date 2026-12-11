@@ -34,7 +34,7 @@
 
 /*
  * 32-bit processes on a 64-bit kernel (COMPAT_NETBSD32).  Their ioctls
- * on Linux files go to f_op->compat_ioctl, as on Linux (linux_file.c),
+ * on Linux files go to f_op->compat_ioctl, as on Linux (linux_kfile.c),
  * which reads 32-bit structures and widens 32-bit user pointers.
  */
 

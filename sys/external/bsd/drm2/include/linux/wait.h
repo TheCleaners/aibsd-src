@@ -166,7 +166,7 @@ remove_wait_queue(wait_queue_head_t *wq, wait_queue_entry_t *e)
  *	finish_wait(&wq, &wait);
  *
  * The entry, on the queue from prepare_to_wait, wakes the task
- * (wake_up_state; see linux_sched.c) and leaves the queue on wakeup.  A
+ * (wake_up_state; see linux_task.c) and leaves the queue on wakeup.  A
  * wakeup between prepare_to_wait and schedule makes the task running
  * again, so schedule does not sleep: none is lost.
  */
@@ -296,7 +296,7 @@ waitqueue_active(wait_queue_head_t *wq)
 
 /*
  * Notify the poll and kqueue waiters of the Linux file whose selinfo a
- * wait queue carries (see poll_wait); linux_file.c.
+ * wait queue carries (see poll_wait); linux_kfile.c.
  */
 struct selinfo;
 #define	linux_file_selnotify	linux_linux_file_selnotify

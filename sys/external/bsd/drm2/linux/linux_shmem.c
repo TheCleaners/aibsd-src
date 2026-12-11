@@ -31,7 +31,7 @@
  *
  * A shmem file has an anonymous inode whose mapping holds a UVM
  * anonymous object (uao_create) the size of the file; the inode
- * detaches it when its last reference goes (linux_file.c).
+ * detaches it when its last reference goes (linux_kfile.c).
  *
  * shmem_read_folio_gfp returns a page of the object with a reference:
  * uvm_obj_wirepages brings it in (zero-filled, or from swap) and wires

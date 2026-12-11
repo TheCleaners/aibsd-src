@@ -7,7 +7,7 @@
 
 RUMPTOP=	${NETBSDSRCDIR}/sys/rump
 # <Makefile.rump> leaves _RUMPKERNEL out on native-ABI archs (x86), and
-# the sources test it (linux_slab.c, linux_sched.c, <linux/slab.h>).
+# the sources test it (linux_slab.c, linux_task.c, <linux/slab.h>).
 CPPFLAGS+=	-D_RUMPKERNEL
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/linux
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/common/linux
@@ -34,7 +34,7 @@ SRCS+=		linux_platform.c
 SRCS+=		linux_pm_runtime.c
 SRCS+=		linux_component.c
 SRCS+=		linux_devres.c
-SRCS+=		linux_file.c
+SRCS+=		linux_kfile.c
 SRCS+=		linux_mmap_stub.c
 SRCS+=		linux_dma_stub.c
 SRCS+=		linux_aperture_stub.c
@@ -42,7 +42,7 @@ SRCS+=		linux_dma_buf.c
 SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c
 SRCS+=		linux_kthread.c
-SRCS+=		linux_sched.c
+SRCS+=		linux_task.c
 SRCS+=		linux_idr.c
 SRCS+=		linux_maple_tree.c
 SRCS+=		linux_hrtimer.c

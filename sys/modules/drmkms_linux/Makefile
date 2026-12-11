@@ -55,7 +55,7 @@ SRCS+=	linux_acpi.c
 .endif
 SRCS+=	linux_dma_resv.c
 SRCS+=	linux_dmi.c
-SRCS+=	linux_file.c
+SRCS+=	linux_kfile.c
 SRCS+=	linux_firmware.c
 SRCS+=	linux_hrtimer.c
 SRCS+=	linux_hdmi.c
@@ -86,7 +86,7 @@ SRCS+=	linux_gpio.c
 SRCS+=	linux_radixtree.c
 SRCS+=	linux_rbtree.c
 SRCS+=	linux_rwsem.c
-SRCS+=	linux_sched.c
+SRCS+=	linux_task.c
 SRCS+=	linux_set_memory.c
 SRCS+=	linux_shrinker.c
 SRCS+=	linux_static_init.c

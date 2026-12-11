@@ -31,7 +31,7 @@
 
 /*
  * Files with no file system behind them (sync files, syncobj fds,
- * dma-bufs): all share one anonymous inode.  See linux_file.c.
+ * dma-bufs): all share one anonymous inode.  See linux_kfile.c.
  */
 
 #include <linux/file_netbsd.h>

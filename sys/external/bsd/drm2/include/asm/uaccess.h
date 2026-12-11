@@ -54,7 +54,7 @@ access_ok(const void *uaddr __unused, size_t nbytes __unused)
  * The ioctl window.  NetBSD's sys_ioctl copies an ioctl's argument
  * into a kernel buffer before calling the driver; Linux drivers expect
  * a user pointer and copy themselves.  So while a Linux ioctl runs
- * (linux_file.c), the calling task records the kernel buffer, and the
+ * (linux_kfile.c), the calling task records the kernel buffer, and the
  * driver is handed the buffer's own address as its "user" pointer --
  * never a valid user address, so unambiguous.  Copies within that
  * range are served from the buffer; all others go to user space.

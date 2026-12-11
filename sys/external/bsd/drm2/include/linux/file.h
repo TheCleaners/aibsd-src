@@ -37,7 +37,7 @@
  * Descriptors for Linux files.  Linux reserves a descriptor number
  * first (get_unused_fd_flags), creates the file independently, then
  * installs it (fd_install) or gives the number back (put_unused_fd).
- * See linux_file.c for how this maps onto NetBSD's fd_allocfile,
+ * See linux_kfile.c for how this maps onto NetBSD's fd_allocfile,
  * fd_affix and fd_abort.
  */
 

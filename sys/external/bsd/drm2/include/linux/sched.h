@@ -67,7 +67,7 @@ struct linux_kthread;
 /*
  * Task states, for sleeping Linux's way: set_current_state(), check the
  * condition, schedule(); a waker sets the condition and calls
- * wake_up_process().  See linux_sched.c.
+ * wake_up_process().  See linux_task.c.
  */
 #define	TASK_RUNNING		0
 #define	TASK_UNINTERRUPTIBLE	__BIT(0)
@@ -84,7 +84,7 @@ struct linux_kthread;
 
 /*
  * Tasks: one per thread (lwp), made on first use of `current' and freed
- * when the lwp exits; see linux_sched.c.  The fields Linux code reads
+ * when the lwp exits; see linux_task.c.  The fields Linux code reads
  * directly are refreshed from the lwp and its process each time
  * `current' is evaluated, so they describe the calling thread.
  *
@@ -110,7 +110,7 @@ struct task_struct {
 	volatile unsigned	t_refs;		/* get/put_task_struct */
 	void			*t_ioctl_buf;	/* see <asm/uaccess.h> */
 	size_t			t_ioctl_len;
-	struct list_head	t_fd_reserved;	/* see linux_file.c */
+	struct list_head	t_fd_reserved;	/* see linux_kfile.c */
 	void			*t_vmfault;	/* see linux_mmap.c */
 	kmutex_t		t_sleep_lock;	/* __state; spin */
 	kcondvar_t		t_sleep_cv;

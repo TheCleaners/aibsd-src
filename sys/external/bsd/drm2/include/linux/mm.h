@@ -504,7 +504,7 @@ vmf_insert_pfn_pmd(struct vm_fault *vmf __unused, unsigned long pfn __unused,
 void	linux_mmap_init(void);
 void	linux_mmap_fini(void);
 
-/* For linux_file.c: fo_mmap of a Linux file.  */
+/* For linux_kfile.c: fo_mmap of a Linux file.  */
 #define	linux_file_mmap		linux_linux_file_mmap
 int	linux_file_mmap(struct file *, off_t *, size_t, int, int *, int *,
 	    struct uvm_object **, int *);

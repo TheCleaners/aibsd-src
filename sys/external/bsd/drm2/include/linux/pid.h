@@ -32,7 +32,7 @@
 /*
  * Process identities that can outlive the process: a struct pid is
  * refcounted, and pid_task() answers NULL once the process has exited.
- * See linux_sched.c.
+ * See linux_task.c.
  */
 
 #include <sys/types.h>

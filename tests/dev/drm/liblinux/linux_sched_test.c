@@ -27,7 +27,7 @@
  */
 
 /*
- * Kernel-side tests of the drm2 Linux tasks (linux_sched.c) and the
+ * Kernel-side tests of the drm2 Linux tasks (linux_task.c) and the
  * kthreads built on them (linux_kthread.c); see drm_linux_tests.h.
  */
 

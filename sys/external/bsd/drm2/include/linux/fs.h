@@ -39,7 +39,7 @@
  * (anon_inode_getfile) and they live by their own reference count.
  * Installing one in a descriptor (fd_install) attaches it to a NetBSD
  * file_t whose fileops call the Linux file_operations; that file_t
- * holds one reference.  See linux_file.c.
+ * holds one reference.  See linux_kfile.c.
  */
 
 #include <asm/uaccess.h>

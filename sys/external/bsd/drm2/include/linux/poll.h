@@ -38,7 +38,7 @@
  * each wait queue it may become ready on, and returns the events ready
  * now.  Here poll_wait attaches the file's selinfo to the queue (whose
  * wakeups then selnotify it, see <linux/wait.h>) and records the
- * polling thread.  See linux_file.c.
+ * polling thread.  See linux_kfile.c.
  */
 
 #include <sys/poll.h>

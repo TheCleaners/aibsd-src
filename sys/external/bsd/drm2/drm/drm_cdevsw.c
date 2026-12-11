@@ -36,7 +36,7 @@
  * node makes a Linux file whose open method -- 7.3's drm_stub_open,
  * then the driver's drm_open -- finds the minor and sets the file up.
  * Read, poll, kqueue, ioctl and close then go through the Linux file
- * layer (linux_file.c), i.e. through DRM's own file operations; mmap
+ * layer (linux_kfile.c), i.e. through DRM's own file operations; mmap
  * will, once Linux files map memory (fo_mmap; not yet).
  * NetBSD minor numbers are DRM minor indices: card0 is 0, renderD128
  * is 128.

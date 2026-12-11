@@ -27,7 +27,7 @@
  */
 
 /*
- * Kernel-side tests of the drm2 Linux file layer (linux_file.c); see
+ * Kernel-side tests of the drm2 Linux file layer (linux_kfile.c); see
  * drm_linux_tests.h.  They need a process with a descriptor table, so
  * they run in a rump process created for them, in a kthread.
  */

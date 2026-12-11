@@ -33,7 +33,7 @@
  * Pseudo file systems, which Linux code mounts internally to get
  * inodes (DRM does, for an anonymous inode per device).  Inodes here
  * need no file system, so these only keep the bookkeeping Linux code
- * expects.  See linux_file.c.
+ * expects.  See linux_kfile.c.
  */
 
 #include <linux/fs.h>
