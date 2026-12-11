@@ -90,6 +90,7 @@ struct ctask {
 	int		id;
 	int		delay;
 	struct tlog	*log;
+	struct timespec	when;		/* a timeout task: its first run */
 };
 
 static void
@@ -511,6 +512,8 @@ ttask_fn(void *arg, int pending)
 {
 	struct ctask *ct = arg;
 
+	if (ct->runs == 0)
+		nanouptime(&ct->when);
 	atomic_add_int(&ct->pending, pending);
 	atomic_inc_uint(&ct->runs);
 }
@@ -521,6 +524,7 @@ test_timeout_on(bool fast)
 	struct taskqueue *tq;
 	struct timeout_task tt;
 	struct ctask ct;
+	struct timespec ts0, ts1;
 	u_int pend;
 	int i, t0;
 
@@ -528,13 +532,21 @@ test_timeout_on(bool fast)
 	memset(&ct, 0, sizeof(ct));
 	TIMEOUT_TASK_INIT(tq, &tt, 0, ttask_fn, &ct);
 
-	/* Not before its time, and then once. */
-	t0 = getticks();
+	/*
+	 * Not before its time, and then once.  By the clock, taken when
+	 * the task runs, not by getticks(): a CPU counts the ticks of
+	 * its callouts by its own clock interrupt, which is not in step
+	 * with the one that getticks() counts by, and the first tick is
+	 * a part of one.  That part is all that is allowed for.
+	 */
+	nanouptime(&ts0);
 	CHECK(taskqueue_enqueue_timeout(tq, &tt, hz / 5) == 0);
 	for (i = 0; i < 10 * hz && ct.runs == 0; i++)
 		nap(1);
 	CHECK(ct.runs == 1 && ct.pending == 1);
-	CHECK(getticks() - t0 >= hz / 5);
+	timespecsub(&ct.when, &ts0, &ts1);
+	CHECK(ts1.tv_sec > 0 ||
+	    ts1.tv_nsec / 1000 >= (long)(hz / 5 - 1) * tick);
 
 	/* Zero ticks: at once. */
 	CHECK(taskqueue_enqueue_timeout(tq, &tt, 0) == 0);
