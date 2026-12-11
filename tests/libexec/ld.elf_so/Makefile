@@ -44,6 +44,7 @@ TESTS_C+=	t_dlclose_thread
 TESTS_C+=	t_dlerror-cleared
 TESTS_C+=	t_dlerror-false
 TESTS_C+=	t_dlinfo
+TESTS_C+=	t_dlopen_x11
 TESTS_C+=	t_dlvsym
 TESTS_C+=	t_hash
 TESTS_C+=	t_ifunc

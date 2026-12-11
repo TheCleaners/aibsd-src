@@ -787,6 +787,19 @@ _rtld_init(caddr_t mapbase, caddr_t relocbase, const char *execname)
 	    RTLD_DEFAULT_LIBRARY_PATH "/" RTLD_ARCH_SUBDIR);
 #endif
 
+#ifdef RTLD_DEFAULT_X11_LIBRARY_PATH
+	/*
+	 * The X libraries come after the system's (a leading colon
+	 * appends), the ABI's own directory before the native one.
+	 */
+#ifdef RTLD_ARCH_SUBDIR
+	_rtld_add_paths(execname, &_rtld_default_paths,
+	    ":" RTLD_DEFAULT_X11_LIBRARY_PATH "/" RTLD_ARCH_SUBDIR);
+#endif
+	_rtld_add_paths(execname, &_rtld_default_paths,
+	    ":" RTLD_DEFAULT_X11_LIBRARY_PATH);
+#endif
+
 	/* Make the object list empty. */
 	_rtld_objlist = NULL;
 	_rtld_objtail = &_rtld_objlist;

@@ -111,6 +111,14 @@ ELFNAME(ldd)(int fd, char *prog, char *path, const char *fmt1, const char *fmt2)
 #endif
 	_rtld_add_paths(path, &_rtld_default_paths, RTLD_DEFAULT_LIBRARY_PATH);
 
+	/* As ld.elf_so: the X libraries after the system's. */
+#ifdef RTLD_ARCH_SUBDIR
+	_rtld_add_paths(path, &_rtld_default_paths,
+	    ":" RTLD_DEFAULT_X11_LIBRARY_PATH "/" RTLD_ARCH_SUBDIR);
+#endif
+	_rtld_add_paths(path, &_rtld_default_paths,
+	    ":" RTLD_DEFAULT_X11_LIBRARY_PATH);
+
 	_rtld_paths = NULL;
 	_rtld_trust = (st.st_mode & (S_ISUID | S_ISGID)) == 0;
 	if (_rtld_trust)

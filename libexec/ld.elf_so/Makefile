@@ -142,6 +142,10 @@ COMPAT_FPMATH=
 CPPFLAGS+=	-DRTLD_DEFAULT_LIBRARY_PATH=\"${SHLIBDIR}:${LIBDIR}\"
 .endif
 
+# The X libraries are searched after the system's, so a program that
+# opens one by name needs no run path.
+CPPFLAGS+=	-DRTLD_DEFAULT_X11_LIBRARY_PATH=\"${X11ROOTDIR}/lib\"
+
 LDADD+=		-Wl,--version-script=${.CURDIR}/symbols.map
 LDADD+=		-L${CLIBOBJ} -L${DESTDIR}${LIBDIR}
 .if ${MKPICLIB} != "no"
