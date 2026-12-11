@@ -190,16 +190,12 @@ sys___clone(struct lwp *l, const struct sys___clone_args *uap,
 		return SET_ERROR(EINVAL);
 
 	/*
-	 * Linux doesn't have close-on-fork yet, so we don't
-	 * know what they will do combining CLONE_FILES with
-	 * close-on-fork (which are not really compatible).
-	 * This might need to be changed in the future (another
-	 * option would be to just disable FORK_SHAREFILES)
+	 * Close-on-fork acts where the descriptor table is copied
+	 * (fd_copy).  With CLONE_FILES the child shares the table, as
+	 * a thread does: there is no copy and nothing to close, so the
+	 * flag stays with the descriptor for a later fork.  FreeBSD's
+	 * rfork(2) without RFFDG does the same.
 	 */
-	if ((flags & FORK_SHAREFILES) != 0) {
-		if (l->l_fd != NULL && l->l_fd->fd_foclose)
-			return SET_ERROR(EINVAL);
-	}
 
 	/*
 	 * Note that the Linux API does not provide a portable way of

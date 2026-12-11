@@ -41,6 +41,7 @@ __RCSID("$NetBSD: t_clone.c,v 1.6 2024/09/27 18:50:01 riastradh Exp $");
 #include <sys/wait.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
@@ -247,8 +248,85 @@ ATF_TC_BODY(clone_out_of_proc, tc)
 	putstack(stack);
 }
 
+/*
+ * Close-on-fork and clone(2): with CLONE_FILES the child shares the
+ * descriptor table, so a close-on-fork descriptor is there and stays
+ * open; without it the table is copied and the descriptor is closed
+ * in the child only.
+ */
+static int
+clofork_child(void *arg)
+{
+	const int fd = *(int *)arg;
+	int flags;
+
+	flags = fcntl(fd, F_GETFD);
+	return flags == -1 ? 10 : (flags & FD_CLOFORK) ? 0 : 11;
+}
+
+static int
+clofork_child_copied(void *arg)
+{
+	const int fd = *(int *)arg;
+
+	return (fcntl(fd, F_GETFD) == -1 && errno == EBADF) ? 0 : 12;
+}
+
+static void
+clofork_clone(int (*fn)(void *), int cloneflags)
+{
+	void *stack = getstack();
+	pid_t pid;
+	int fd, stat;
+
+	fd = open("/dev/null", O_RDONLY | O_CLOFORK);
+	ATF_REQUIRE_MSG(fd != -1, "open: %s", strerror(errno));
+	pid = __clone(fn, stack, cloneflags | SIGCHLD, &fd);
+	ATF_REQUIRE_MSG(pid != -1, "clone() failed: %s", strerror(errno));
+	ATF_REQUIRE_EQ(waitpid(pid, &stat, 0), pid);
+	ATF_REQUIRE(WIFEXITED(stat));
+	ATF_CHECK_EQ_MSG(WEXITSTATUS(stat), 0, "child exit %d",
+	    WEXITSTATUS(stat));
+	/* The parent's descriptor is open either way.  */
+	ATF_CHECK(fcntl(fd, F_GETFD) & FD_CLOFORK);
+	ATF_CHECK_EQ(close(fd), 0);
+	putstack(stack);
+}
+
+ATF_TC(clone_files_clofork);
+ATF_TC_HEAD(clone_files_clofork, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "clone(2) with CLONE_FILES "
+	    "succeeds while a descriptor is close-on-fork, and the child "
+	    "shares it");
+}
+
+ATF_TC_BODY(clone_files_clofork, tc)
+{
+
+	clofork_clone(clofork_child, CLONE_VM | CLONE_FILES);
+}
+
+ATF_TC(clone_clofork_copied);
+ATF_TC_HEAD(clone_clofork_copied, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "clone(2) without CLONE_FILES "
+	    "copies the descriptor table and closes a close-on-fork "
+	    "descriptor in the child");
+}
+
+ATF_TC_BODY(clone_clofork_copied, tc)
+{
+
+	clofork_clone(clofork_child_copied, CLONE_VM);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
+	ATF_TP_ADD_TC(tp, clone_files_clofork);
+	ATF_TP_ADD_TC(tp, clone_clofork_copied);
 
 	ATF_TP_ADD_TC(tp, clone_basic);
 	ATF_TP_ADD_TC(tp, clone_null_stack);
