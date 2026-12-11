@@ -161,6 +161,17 @@ struct entropy_cpu_lock {
 };
 
 /*
+ * struct entropy_cold_lock
+ *
+ *	State for exclusive access to the global entropy state while
+ *	cold.
+ */
+struct entropy_cold_lock {
+	int		ecol_s;
+	bool		ecol_locked;
+};
+
+/*
  * struct rndsource_cpu
  *
  *	Per-CPU rndsource state.
@@ -268,8 +279,10 @@ static int	sysctl_entropy_consolidate(SYSCTLFN_ARGS);
 static int	sysctl_entropy_gather(SYSCTLFN_ARGS);
 static void	filt_entropy_read_detach(struct knote *);
 static int	filt_entropy_read_event(struct knote *, long);
-static int	entropy_request(size_t, int);
+static int	entropy_request(size_t, int, struct entropy_cold_lock *);
 static void	rnd_add_data_internal(struct krndsource *, const void *,
+		    uint32_t, uint32_t, bool);
+static void	rnd_add_data_cold(struct krndsource *, const void *, uint32_t,
 		    uint32_t, uint32_t, bool);
 static void	rnd_add_data_1(struct krndsource *, const void *, uint32_t,
 		    uint32_t, bool, uint32_t, bool);
@@ -658,7 +671,9 @@ entropy_bootrequest(void)
 	 * Request enough to satisfy the maximum entropy shortage.
 	 * This is harmless overkill if the bootloader provided a seed.
 	 */
-	error = entropy_request(MINENTROPYBYTES, ENTROPY_WAIT);
+	mutex_enter(&E->lock);
+	error = entropy_request(MINENTROPYBYTES, ENTROPY_WAIT, NULL);
+	mutex_exit(&E->lock);
 	KASSERTMSG(error == 0, "error=%d", error);
 }
 
@@ -853,12 +868,60 @@ entropy_account_cpu(struct entropy_cpu *ec)
 }
 
 /*
+ * entropy_cold_enter(lock, try)
+ *
+ *	Get exclusive access to the global entropy state while cold.
+ *	Other threads, which can run while cold in a rump kernel, are
+ *	excluded with the global entropy lock, once it exists and
+ *	unless we are in hard interrupt context.  Interrupts on the
+ *	current CPU are blocked as well: a hard interrupt handler does
+ *	not take the lock, and it interrupts only a thread that has
+ *	not blocked interrupts yet.  The lock is taken first, so that
+ *	nobody waits for it with interrupts blocked.
+ *
+ *	If try is true, the caller may hold spin locks: do not wait
+ *	for the lock, and return false if it is taken.  Otherwise
+ *	always return true.
+ */
+static bool
+entropy_cold_enter(struct entropy_cold_lock *lock, bool try)
+{
+
+	lock->ecol_locked = false;
+	if (entropy_percpu != NULL && !cpu_intr_p()) {
+		if (!try)
+			mutex_enter(&E->lock);
+		else if (!mutex_tryenter(&E->lock))
+			return false;
+		lock->ecol_locked = true;
+	}
+	lock->ecol_s = splhigh();
+	return true;
+}
+
+/*
+ * entropy_cold_exit(lock)
+ *
+ *	Release what entropy_cold_enter acquired.
+ */
+static void
+entropy_cold_exit(struct entropy_cold_lock *lock)
+{
+
+	splx(lock->ecol_s);
+	if (lock->ecol_locked)
+		mutex_exit(&E->lock);
+}
+
+/*
  * entropy_enter_early(buf, len, nbits)
  *
  *	Do entropy bookkeeping globally, before we have established
  *	per-CPU pools.  Enter directly into the global pool in the hope
  *	that we enter enough before the first entropy_extract to thwart
  *	iterative-guessing attacks; entropy_extract will warn if not.
+ *
+ *	Caller must have exclusive access with entropy_cold_enter.
  */
 static void
 entropy_enter_early(const void *buf, size_t len, unsigned nbits)
@@ -866,7 +929,9 @@ entropy_enter_early(const void *buf, size_t len, unsigned nbits)
 	bool notify = false;
 	int s;
 
-	KASSERT(cold);
+	KASSERT(cold || mutex_owned(&E->lock));
+	KASSERT(entropy_percpu == NULL || cpu_intr_p() ||
+	    mutex_owned(&E->lock));
 
 	/*
 	 * We're early at boot before multithreading and multi-CPU
@@ -932,7 +997,11 @@ entropy_enter(const void *buf, size_t len, unsigned nbits, bool count)
 	 * samples directly into the global pool.
 	 */
 	if (__predict_false(cold)) {
+		struct entropy_cold_lock coldlock;
+
+		(void)entropy_cold_enter(&coldlock, /*try*/false);
 		entropy_enter_early(buf, len, nbits);
+		entropy_cold_exit(&coldlock);
 		return;
 	}
 
@@ -1003,7 +1072,12 @@ entropy_enter_intr(const void *buf, size_t len, unsigned nbits, bool count)
 	 * samples directly into the global pool.
 	 */
 	if (__predict_false(cold)) {
+		struct entropy_cold_lock coldlock;
+
+		if (!entropy_cold_enter(&coldlock, /*try*/true))
+			return false;
 		entropy_enter_early(buf, len, nbits);
+		entropy_cold_exit(&coldlock);
 		return true;
 	}
 
@@ -1427,7 +1501,8 @@ entropy_gather(void)
 	int error;
 
 	mutex_enter(&E->lock);
-	error = entropy_request(ENTROPY_CAPACITY, ENTROPY_WAIT|ENTROPY_SIG);
+	error = entropy_request(ENTROPY_CAPACITY, ENTROPY_WAIT|ENTROPY_SIG,
+	    NULL);
 	mutex_exit(&E->lock);
 
 	return error;
@@ -1497,8 +1572,10 @@ entropy_extract(void *buf, size_t len, int flags)
 {
 	static const struct timeval interval = {.tv_sec = 60, .tv_usec = 0};
 	static struct timeval lasttime; /* serialized by E->lock */
+	struct entropy_cold_lock coldlock = {0}; /* XXXGCC */
+	const bool cold_p = cold;
 	bool printed = false;
-	int s = -1/*XXXGCC*/, error;
+	int error;
 
 	if (ISSET(flags, ENTROPY_WAIT)) {
 		ASSERT_SLEEPABLE();
@@ -1514,8 +1591,8 @@ entropy_extract(void *buf, size_t len, int flags)
 	 * contending with interrupts on the current CPU, but we are
 	 * contending with other threads, to exclude them with a mutex.
 	 */
-	if (__predict_false(cold))
-		s = splhigh();
+	if (__predict_false(cold_p))
+		(void)entropy_cold_enter(&coldlock, /*try*/false);
 	else
 		mutex_enter(&E->lock);
 
@@ -1529,10 +1606,12 @@ entropy_extract(void *buf, size_t len, int flags)
 		 * from any sources we can, but don't worry if it
 		 * fails -- best effort.
 		 */
-		(void)entropy_request(ENTROPY_CAPACITY, flags);
+		(void)entropy_request(ENTROPY_CAPACITY, flags,
+		    cold_p ? &coldlock : NULL);
 	} else while (E->bitsneeded > 0 && E->samplesneeded > 0) {
 		/* Ask for more, synchronously if possible.  */
-		error = entropy_request(len, flags);
+		error = entropy_request(len, flags,
+		    cold_p ? &coldlock : NULL);
 		if (error)
 			break;
 
@@ -1619,8 +1698,8 @@ entropy_extract(void *buf, size_t len, int flags)
 	}
 
 out:	/* Release the global lock and return the error.  */
-	if (__predict_false(cold))
-		splx(s);
+	if (__predict_false(cold_p))
+		entropy_cold_exit(&coldlock);
 	else
 		mutex_exit(&E->lock);
 	return error;
@@ -1792,6 +1871,8 @@ void
 rnd_attach_source(struct krndsource *rs, const char *name, uint32_t type,
     uint32_t flags)
 {
+	struct entropy_cold_lock coldlock = {0}; /* XXXGCC */
+	const bool cold_p = cold;
 	uint32_t extra[4];
 	unsigned i = 0;
 
@@ -1829,10 +1910,14 @@ rnd_attach_source(struct krndsource *rs, const char *name, uint32_t type,
 	extra[i++] = entropy_timer();
 
 	/* Wire it into the global list of random sources.  */
-	if (__predict_true(!cold))
+	if (__predict_false(cold_p))
+		(void)entropy_cold_enter(&coldlock, /*try*/false);
+	else
 		mutex_enter(&E->lock);
 	LIST_INSERT_HEAD(&E->sources, rs, list);
-	if (__predict_true(!cold))
+	if (__predict_false(cold_p))
+		entropy_cold_exit(&coldlock);
+	else
 		mutex_exit(&E->lock);
 	extra[i++] = entropy_timer();
 
@@ -1902,9 +1987,9 @@ rnd_lock_sources(int flags)
 	KASSERT(!cpu_intr_p());
 
 	while (E->sourcelock) {
-		KASSERT(!cold);
 		if (!ISSET(flags, ENTROPY_WAIT))
 			return SET_ERROR(EWOULDBLOCK);
+		KASSERT(mutex_owned(&E->lock));
 		if (ISSET(flags, ENTROPY_SIG)) {
 			error = cv_wait_sig(&E->sourcelock_cv, &E->lock);
 			if (error)
@@ -1936,7 +2021,7 @@ rnd_unlock_sources(void)
 	KASSERTMSG(E->sourcelock == curlwp, "lwp %p releasing lock held by %p",
 	    curlwp, E->sourcelock);
 	E->sourcelock = NULL;
-	if (__predict_true(!cold))
+	if (__predict_true(entropy_percpu != NULL))
 		cv_signal(&E->sourcelock_cv);
 }
 
@@ -1956,11 +2041,14 @@ rnd_sources_locked(void)
 }
 
 /*
- * entropy_request(nbytes, flags)
+ * entropy_request(nbytes, flags, coldlock)
  *
  *	Request nbytes bytes of entropy from all sources in the system.
  *	OK if we overdo it.  Caller must hold the global entropy lock;
- *	will release and re-acquire it.
+ *	will release and re-acquire it.  A caller that has exclusive
+ *	access with entropy_cold_enter instead passes its coldlock,
+ *	and that is released and re-acquired, interrupt priority level
+ *	included; other callers pass NULL.
  *
  *	May be called very early at boot, before entropy_init.
  *
@@ -1968,12 +2056,12 @@ rnd_sources_locked(void)
  *	If flags & ENTROPY_SIG, allow interruption by signal.
  */
 static int
-entropy_request(size_t nbytes, int flags)
+entropy_request(size_t nbytes, int flags, struct entropy_cold_lock *coldlock)
 {
 	struct krndsource *rs;
 	int error;
 
-	KASSERT(__predict_false(cold) || mutex_owned(&E->lock));
+	KASSERT(coldlock != NULL || mutex_owned(&E->lock));
 	KASSERT(!cpu_intr_p());
 	if ((flags & ENTROPY_WAIT) != 0 && __predict_false(!cold))
 		ASSERT_SLEEPABLE();
@@ -2005,10 +2093,14 @@ entropy_request(size_t nbytes, int flags)
 			continue;
 
 		/* Drop the lock while we call the callback.  */
-		if (__predict_true(!cold))
+		if (__predict_false(coldlock != NULL))
+			entropy_cold_exit(coldlock);
+		else
 			mutex_exit(&E->lock);
 		(*rs->get)(nbytes, rs->getarg);
-		if (__predict_true(!cold))
+		if (__predict_false(coldlock != NULL))
+			(void)entropy_cold_enter(coldlock, /*try*/false);
+		else
 			mutex_enter(&E->lock);
 	}
 
@@ -2277,6 +2369,15 @@ rnd_add_data_1(struct krndsource *rs, const void *buf, uint32_t len,
 	bool fullyused;
 
 	/*
+	 * If we're still cold, enter the sample and count it for the
+	 * source in one go.
+	 */
+	if (__predict_false(cold)) {
+		rnd_add_data_cold(rs, buf, len, entropybits, flag, intr_p);
+		return;
+	}
+
+	/*
 	 * For the interrupt-like path, use entropy_enter_intr and take
 	 * note of whether it consumed the full sample; otherwise, use
 	 * entropy_enter, which always consumes the full sample.
@@ -2293,38 +2394,53 @@ rnd_add_data_1(struct krndsource *rs, const void *buf, uint32_t len,
 	 * contributed from this source.
 	 */
 	if (fullyused) {
-		if (__predict_false(cold)) {
-			const int s = splhigh();
-			rs->total = add_sat(rs->total, entropybits);
-			switch (flag) {
-			case RND_FLAG_COLLECT_TIME:
-				rs->time_delta.insamples =
-				    add_sat(rs->time_delta.insamples, 1);
-				break;
-			case RND_FLAG_COLLECT_VALUE:
-				rs->value_delta.insamples =
-				    add_sat(rs->value_delta.insamples, 1);
-				break;
-			}
-			splx(s);
-		} else {
-			struct rndsource_cpu *rc = percpu_getref(rs->state);
+		struct rndsource_cpu *rc = percpu_getref(rs->state);
 
-			atomic_store_relaxed(&rc->rc_entropybits,
-			    add_sat(rc->rc_entropybits, entropybits));
-			switch (flag) {
-			case RND_FLAG_COLLECT_TIME:
-				atomic_store_relaxed(&rc->rc_timesamples,
-				    add_sat(rc->rc_timesamples, 1));
-				break;
-			case RND_FLAG_COLLECT_VALUE:
-				atomic_store_relaxed(&rc->rc_datasamples,
-				    add_sat(rc->rc_datasamples, 1));
-				break;
-			}
-			percpu_putref(rs->state);
+		atomic_store_relaxed(&rc->rc_entropybits,
+		    add_sat(rc->rc_entropybits, entropybits));
+		switch (flag) {
+		case RND_FLAG_COLLECT_TIME:
+			atomic_store_relaxed(&rc->rc_timesamples,
+			    add_sat(rc->rc_timesamples, 1));
+			break;
+		case RND_FLAG_COLLECT_VALUE:
+			atomic_store_relaxed(&rc->rc_datasamples,
+			    add_sat(rc->rc_datasamples, 1));
+			break;
 		}
+		percpu_putref(rs->state);
 	}
+}
+
+/*
+ * rnd_add_data_cold(rs, buf, len, entropybits, flag, intr_p)
+ *
+ *	Internal subroutine for rnd_add_data_1 while cold: enter the
+ *	sample into the global pool and count it for the source, with
+ *	exclusive access throughout.  On the interrupt-like path, drop
+ *	the sample if another thread has that access.
+ */
+static void
+rnd_add_data_cold(struct krndsource *rs, const void *buf, uint32_t len,
+    uint32_t entropybits, uint32_t flag, bool intr_p)
+{
+	struct entropy_cold_lock coldlock;
+
+	if (!entropy_cold_enter(&coldlock, /*try*/intr_p))
+		return;
+	entropy_enter_early(buf, len, entropybits);
+	rs->total = add_sat(rs->total, entropybits);
+	switch (flag) {
+	case RND_FLAG_COLLECT_TIME:
+		rs->time_delta.insamples =
+		    add_sat(rs->time_delta.insamples, 1);
+		break;
+	case RND_FLAG_COLLECT_VALUE:
+		rs->value_delta.insamples =
+		    add_sat(rs->value_delta.insamples, 1);
+		break;
+	}
+	entropy_cold_exit(&coldlock);
 }
 
 /*

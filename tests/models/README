@@ -85,6 +85,18 @@ kern/Recmutex.tla	A recursive mutex (recmutex_enter,
 			depth is the number of times the owner entered;
 			a wait returns with the mutex entered once.
 
+kern/EntropyCold.tla	The global entropy pool while "cold" is cleared
+			with threads running, as in a rump kernel
+			(entropy_cold_enter, rnd_add_data_cold,
+			entropy_enter, entropy_extract,
+			entropy_request): a clock thread samples as an
+			interrupt handler would, a thread extracts and
+			asks a source for more, a third clears "cold".
+			One thread at a time is at the pool; nobody
+			releases a lock it does not hold; a sample is
+			dropped whole or entered and counted for its
+			source.
+
 kern/CalloutLock.tla	A callout whose function runs with a mutex or a
 			recursive mutex held (callout_init_mtx,
 			callout_init_recmutex; callout_softclock_locked,
