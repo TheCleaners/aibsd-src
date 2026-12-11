@@ -54,6 +54,10 @@ SUBDIR+=libGL${OLD_SUFFIX}
 SUBDIR+=${GLVND_GEN} .WAIT ${MESA_GEN} ${LIBVA_GEN}
 # For postinstall(8): an /etc/drirc from before Mesa 26.
 SUBDIR+=mesa/drirc-upgrade
+# Vulkan: the headers (installed with the other headers) and the
+# loader, libvulkan, which applications link; it opens Mesa's driver
+# and layers by their manifests.
+SUBDIR+=${VULKAN_GEN}
 .endif
 SUBDIR+=libXScrnSaver libXfont libXfont2 \
 	libXinerama libXmu libXmuu libXpm libXrender \

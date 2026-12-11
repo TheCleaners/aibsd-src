@@ -40,6 +40,8 @@
 ./usr/X11R7/include/pixman-1
 ./usr/X11R7/include/va
 ./usr/X11R7/include/vdpau
+./usr/X11R7/include/vk_video
+./usr/X11R7/include/vulkan
 ./usr/X11R7/include/xcb
 ./usr/X11R7/include/xorg
 ./usr/X11R7/lib
@@ -151,6 +153,8 @@
 ./usr/X11R7/lib/X11/xkb/symbols/sun_vndr
 ./usr/X11R7/lib/X11/xkb/symbols/xfree68_vndr
 ./usr/X11R7/lib/X11/xkb/types
+./usr/X11R7/lib/cmake
+./usr/X11R7/lib/cmake/VulkanLoader
 ./usr/X11R7/lib/gbm
 ./usr/X11R7/lib/modules
 ./usr/X11R7/lib/modules/dri
@@ -188,6 +192,8 @@
 ./usr/X11R7/man/man8
 ./usr/X11R7/share
 ./usr/X11R7/share/aclocal
+./usr/X11R7/share/cmake
+./usr/X11R7/share/cmake/VulkanHeaders
 ./usr/X11R7/share/drirc.d
 ./usr/X11R7/share/examples
 ./usr/X11R7/share/examples/ssh-askpass
@@ -198,6 +204,13 @@
 ./usr/X11R7/share/mesa
 ./usr/X11R7/share/mesa/drirc-upgrade
 ./usr/X11R7/share/pciids
+./usr/X11R7/share/vulkan
+./usr/X11R7/share/vulkan/explicit_layer.d
+./usr/X11R7/share/vulkan/icd.d
+./usr/X11R7/share/vulkan/implicit_layer.d
+./usr/X11R7/share/vulkan/registry
+./usr/X11R7/share/vulkan/registry/profiles
+./usr/X11R7/share/vulkan/registry/spec_tools
 ./usr/X11R7/share/xcb
 ./usr/libdata/debug/usr/X11R7
 ./usr/libdata/debug/usr/X11R7/bin

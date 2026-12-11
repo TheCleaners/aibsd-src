@@ -22,11 +22,15 @@ SUBDIR=	appres bdftopcf bdftruncate beforelight bitmap ccmakedep \
 SUBDIR+=ssh-askpass
 SUBDIR+=xsetwallpaper
 
-# vainfo, where libva is built (lib/mesa-which.mk).
+# vainfo and vulkaninfo, where libva and Vulkan are built
+# (lib/mesa-which.mk).
 .include <bsd.own.mk>
 .include "../lib/mesa-which.mk"
 .if !empty(LIBVA_GEN)
 SUBDIR+=libva-utils/${LIBVA_GEN:T}
+.endif
+.if !empty(VULKAN_GEN)
+SUBDIR+=vulkan-tools
 .endif
 
 .include <bsd.subdir.mk>

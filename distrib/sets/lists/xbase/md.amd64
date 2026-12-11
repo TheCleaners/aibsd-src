@@ -1,6 +1,9 @@
 # $NetBSD: md.amd64,v 1.24 2026/06/10 05:52:39 mrg Exp $
 #
 ./usr/X11R7/bin/vainfo				xbase-libva-bin		xorg,mesa_ver=26
+./usr/X11R7/bin/vkcube				xbase-vulkan-tools-bin	xorg,mesa_ver=26
+./usr/X11R7/bin/vkcubepp			xbase-vulkan-tools-bin	xorg,mesa_ver=26
+./usr/X11R7/bin/vulkaninfo			xbase-vulkan-tools-bin	xorg,mesa_ver=26
 ./usr/X11R7/lib/libI810XvMC.so			xbase-libI810XvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libI810XvMC.so.1		xbase-libI810XvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libI810XvMC.so.1.0		xbase-libI810XvMC-lib		xorg,compatx11file
@@ -37,6 +40,9 @@
 ./usr/X11R7/lib/libvdpau.so			xbase-libvdpau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libvdpau.so.1			xbase-libvdpau-lib		xorg,compatx11file
 ./usr/X11R7/lib/libvdpau.so.1.0			xbase-libvdpau-lib		xorg,compatx11file
+./usr/X11R7/lib/libvulkan.so			xbase-libvulkan-lib	xorg,mesa_ver=26
+./usr/X11R7/lib/libvulkan.so.1			xbase-libvulkan-lib	xorg,mesa_ver=26
+./usr/X11R7/lib/libvulkan.so.1.4.363		xbase-libvulkan-lib	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-crocus-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-iris-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/pciids/pci.ids		xbase-obsolete		obsolete

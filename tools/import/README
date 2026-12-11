@@ -291,6 +291,20 @@ what the table lists.  Mesa's video-codecs is the case:
 MKMESA_PATENT_CODECS=no builds video-codecs=all_free from the
 Makefiles of video-codecs=all.
 
+Mesa's Vulkan driver (radv) and layers are targets of the same
+configuration as its OpenGL side, so that what the two share is built
+once.  The Vulkan headers, the loader and the tools are CMake projects
+in xsrc (external/mit/vulkan-headers, vulkan-loader, vulkan-tools),
+each read against a destdir that has the one before installed:
+
+	tools/import/vendor cmake -c headers $X/vulkan-headers B1
+	tools/import/vendor cmake -c loader $X/vulkan-loader B2
+	tools/import/vendor cmake -c tools $X/vulkan-tools B3
+
+The three are of one Vulkan header version, the one Mesa's own copy of
+the headers has.  radv's GLSL shaders need glslangValidator 12.2 or
+later on the importing host.
+
 iris compiles OpenCL C helper shaders with two programs of Mesa's own,
 mesa_clc and vtn_bindgen2.  The import runs them (import.conf:
 -Dmesa-clc=system, so meson finds them on PATH) and keeps their outputs,

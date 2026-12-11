@@ -285,6 +285,8 @@
 ./usr/X11R7/include/pixman-1				base-x11-root	xorg
 ./usr/X11R7/include/va				base-x11-root	xorg
 ./usr/X11R7/include/vdpau				base-x11-root	xorg
+./usr/X11R7/include/vk_video			base-x11-root		xorg
+./usr/X11R7/include/vulkan			base-x11-root		xorg
 ./usr/X11R7/include/xcb					base-x11-root	xorg
 ./usr/X11R7/include/xorg				base-x11-root	xorg
 ./usr/X11R7/lib						base-x11-root	xorg,compatx11dir
@@ -1269,6 +1271,8 @@
 ./usr/X11R7/lib/X11/xkb/types/pc			xbase-xkeyboard-config-lib	xorg
 ./usr/X11R7/lib/X11/xkb/xkbcomp				xbase-xkbcomp-bin		xorg
 ./usr/X11R7/lib/X11/xman.help				xbase-xman-lib	xorg
+./usr/X11R7/lib/cmake				base-x11-root		xorg
+./usr/X11R7/lib/cmake/VulkanLoader		base-x11-root		xorg
 ./usr/X11R7/lib/gbm					base-x11-root	xorg,compatx11file
 ./usr/X11R7/lib/modules					base-x11-root	xorg,compatx11file
 ./usr/X11R7/lib/modules/dri				base-x11-root	xorg,compatx11file
@@ -1753,6 +1757,8 @@
 ./usr/X11R7/man/whatis.db				xbase-x11-man	man,xorg,!makemandb
 ./usr/X11R7/share					base-x11-root	xorg
 ./usr/X11R7/share/aclocal				base-x11-root	xorg
+./usr/X11R7/share/cmake				base-x11-root		xorg
+./usr/X11R7/share/cmake/VulkanHeaders		base-x11-root		xorg
 ./usr/X11R7/share/drirc.d				base-x11-root	xorg
 ./usr/X11R7/share/drirc.d/00-mesa-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-r300-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
@@ -1778,6 +1784,13 @@
 ./usr/X11R7/share/mesa/drirc-upgrade/migrate.awk	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/mesa/drirc-upgrade/shipped-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/pciids				base-x11-root	xorg
+./usr/X11R7/share/vulkan			base-x11-root		xorg
+./usr/X11R7/share/vulkan/explicit_layer.d	base-x11-root		xorg
+./usr/X11R7/share/vulkan/icd.d			base-x11-root		xorg
+./usr/X11R7/share/vulkan/implicit_layer.d	base-x11-root		xorg
+./usr/X11R7/share/vulkan/registry		base-x11-root		xorg
+./usr/X11R7/share/vulkan/registry/profiles	base-x11-root		xorg
+./usr/X11R7/share/vulkan/registry/spec_tools	base-x11-root		xorg
 ./usr/X11R7/share/xcb					base-x11-root	xorg
 ./usr/libdata/debug/usr/X11R7				base-sys-usr	xorg
 ./usr/libdata/debug/usr/X11R7/bin			base-sys-usr	xorg
