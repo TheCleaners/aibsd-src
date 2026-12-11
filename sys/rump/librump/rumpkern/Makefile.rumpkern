@@ -253,7 +253,6 @@ COPTS.if_ethersubr.c+=		${CC_WNO_CAST_FUNCTION_TYPE}
 COPTS.kern_hook.c+=		${CC_WNO_CAST_FUNCTION_TYPE}
 COPTS.subr_vmem.c+=		${CC_WNO_CAST_FUNCTION_TYPE}
 COPTS.subr_pool.c+=		${CC_WNO_CAST_FUNCTION_TYPE}
-COPTS.subr_taskqueue.c+=		${CC_WNO_DANGLING_POINTER}
 COPTS.rump.c+=			${CC_WNO_CAST_FUNCTION_TYPE}
 
 .include <bsd.lib.mk>

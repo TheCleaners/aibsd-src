@@ -440,6 +440,15 @@ taskqueue_task_nop_fn(void *context, int pending)
 }
 
 /*
+ * The function below puts a record that is on its stack on a list of
+ * the queue and takes it off again before it returns.  GCC cannot see
+ * the second half.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC_PREREQ__(12, 0)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdangling-pointer"
+#endif
+/*
  * Block until all currently queued tasks in this taskqueue
  * have begun execution.  Tasks queued during execution of
  * this function are ignored.
@@ -474,6 +483,10 @@ taskqueue_drain_tq_queue(struct taskqueue *queue)
 		taskqueue_wait_done(queue);
 	return (1);
 }
+
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC_PREREQ__(12, 0)
+#pragma GCC diagnostic pop
+#endif
 
 /*
  * Block until all currently executing tasks for this taskqueue
@@ -528,6 +541,15 @@ taskqueue_unblock(struct taskqueue *queue)
 }
 
 /*
+ * The function below puts a record that is on its stack on a list of
+ * the queue and takes it off again before it returns.  GCC cannot see
+ * the second half.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC_PREREQ__(12, 0)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdangling-pointer"
+#endif
+/*
  * Run the queued tasks, highest priority first, until the queue is
  * empty.  The lock is released around each task.
  *
@@ -572,6 +594,9 @@ taskqueue_run_locked(struct taskqueue *queue)
 	}
 	LIST_REMOVE(&tb, tb_link);
 }
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC_PREREQ__(12, 0)
+#pragma GCC diagnostic pop
+#endif
 
 void
 taskqueue_run(struct taskqueue *queue)
