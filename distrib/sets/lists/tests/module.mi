@@ -30,6 +30,8 @@
 ./usr/tests/modules/k_uvm/k_uvm.kmod		tests-sys-tests		atf,rump
 ./usr/tests/modules/linkset_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/linkset_tester/linkset_tester.kmod	tests-sys-tests	atf,rump
+./usr/tests/modules/malloc_align_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/malloc_align_tester/malloc_align_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/reclaim_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/reclaim_tester/reclaim_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/t_abi_uvm			tests-sys-tests		atf,rump
@@ -42,6 +44,7 @@
 ./usr/tests/modules/t_kcov			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_klua_pr_52864 		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_linkset			tests-sys-tests		atf,rump
+./usr/tests/modules/t_malloc_align		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modctl			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modload			tests-sys-tests		atf,rump
 ./usr/tests/modules/recmutex_tester		tests-sys-tests		atf,rump

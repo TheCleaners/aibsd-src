@@ -75,6 +75,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_malloc.c,v 1.158 2019/11/14 16:23:52 maxv Exp $
 #include <sys/param.h>
 #include <sys/malloc.h>
 #include <sys/kmem.h>
+#include <sys/stddef.h>
 #include <sys/asan.h>
 #include <sys/msan.h>
 
@@ -94,12 +95,20 @@ MALLOC_DEFINE(M_MRTABLE, "mrt", "multicast routing tables");
 /*
  * Header contains total size, including the header itself.
  */
+/*
+ * The header is as aligned as the strictest type, so that what follows it
+ * is too: malloc(9), like malloc(3), returns memory suitable for any
+ * object.  Code written for other kernels relies on that (an AES key
+ * schedule declared 16-byte aligned, used with aligned vector loads).
+ */
+#define	MALLOC_ALIGN	MAX(ALIGNBYTES + 1, __alignof(max_align_t))
+
 struct malloc_header {
 	size_t mh_size;
 #ifdef KASAN
 	size_t mh_rqsz;
 #endif
-} __aligned(ALIGNBYTES + 1);
+} __aligned(MALLOC_ALIGN);
 
 void *
 kern_malloc(unsigned long reqsize, int flags)
