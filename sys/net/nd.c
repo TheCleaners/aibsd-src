@@ -30,6 +30,7 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: nd.c,v 1.10 2026/03/26 04:35:17 ozaki-r Exp $");
 
+#include <sys/atomic.h>
 #include <sys/callout.h>
 #include <sys/mbuf.h>
 #include <sys/socketvar.h> /* for softnet_lock */
@@ -148,6 +149,13 @@ nd_timer(void *arg)
 			ln->ln_state = ND_LLINFO_UNREACHABLE;
 			ln->ln_asked = 1;
 			missed = ND_LLINFO_PROBE;
+			/*
+			 * A neighbour that has answered before no longer
+			 * does: the one thing that tells an interface
+			 * that hears nothing from a network that has
+			 * nothing to say (if_nud_lost in <net/if.h>).
+			 */
+			atomic_inc_uint(&ifp->if_nud_lost);
 			/* nd_missed() consumers can use missed to know if
 			 * they need to send ICMP UNREACHABLE or not. */
 		}

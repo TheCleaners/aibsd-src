@@ -440,6 +440,15 @@ typedef struct ifnet {
 	LIST_HEAD(, in6_multi)
 			if_multiaddrs;	/* 6: */
 	khook_list_t	*if_linkstate_hooks;	/* :: */
+	/*
+	 * Neighbours that had answered (their link-layer address was
+	 * known) and then failed the probes of neighbour unreachability
+	 * detection, ARP's and IPv6's alike (sys/net/nd.c).  A count
+	 * that only grows, read without a lock: a driver compares it
+	 * with what it was when it last received a frame.
+	 */
+	volatile unsigned int
+			if_nud_lost;	/* :: */
 #endif
 } ifnet_t;
 
