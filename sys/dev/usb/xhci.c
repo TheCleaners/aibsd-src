@@ -151,6 +151,7 @@ static void xhci_abortx(struct usbd_xfer *);
 static bool xhci_dying(struct usbd_bus *);
 static void xhci_get_lock(struct usbd_bus *, kmutex_t **);
 static usbd_status xhci_reset_device(struct usbd_device *);
+static int xhci_epstate(struct usbd_pipe *);
 static usbd_status xhci_new_device(device_t, struct usbd_bus *, int, int, int,
     struct usbd_port *);
 static int xhci_roothub_ctrl(struct usbd_bus *, usb_device_request_t *,
@@ -240,6 +241,7 @@ static const struct usbd_bus_methods xhci_bus_methods = {
 	.ubm_newdev = xhci_new_device,
 	.ubm_rhctrl = xhci_roothub_ctrl,
 	.ubm_resetdev = xhci_reset_device,
+	.ubm_epstate = xhci_epstate,
 };
 
 static const struct usbd_pipe_methods xhci_root_intr_methods = {
@@ -3197,6 +3199,37 @@ xhci_reset_device(struct usbd_device *dev)
 	mutex_exit(bus->ub_lock);
 
 	return USBD_NORMAL_COMPLETION;
+}
+
+/*
+ * usbd_get_pipe_info: the endpoint's state in the device context, as
+ * the controller last wrote it (sect 4.8.3 notes when it may lag).
+ */
+static int
+xhci_epstate(struct usbd_pipe *pipe)
+{
+	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
+	struct xhci_slot * const xs = pipe->up_dev->ud_hcpriv;
+	usb_endpoint_descriptor_t * const ed = pipe->up_endpoint->ue_edesc;
+
+	/* The root hub has no slot. */
+	if (xs == NULL || xs->xs_idx == 0)
+		return USBD_EP_UNKNOWN;
+
+	switch (xhci_get_epstate(sc, xs, xhci_ep_get_dci(ed))) {
+	case XHCI_EPSTATE_DISABLED:
+		return USBD_EP_DISABLED;
+	case XHCI_EPSTATE_RUNNING:
+		return USBD_EP_RUNNING;
+	case XHCI_EPSTATE_HALTED:
+		return USBD_EP_HALTED;
+	case XHCI_EPSTATE_STOPPED:
+		return USBD_EP_STOPPED;
+	case XHCI_EPSTATE_ERROR:
+		return USBD_EP_ERROR;
+	default:
+		return USBD_EP_UNKNOWN;
+	}
 }
 
 static usbd_status

@@ -347,6 +347,8 @@ usbd_close_pipe(struct usbd_pipe *pipe)
 
 	usbd_lock_pipe(pipe);
 	SDT_PROBE1(usb, device, pipe, close,  pipe);
+	/* Nobody is told of anything from here on. */
+	pipe->up_statecb = NULL;
 	if (!SIMPLEQ_EMPTY(&pipe->up_queue)) {
 		printf("WARNING: pipe closed with active xfers on addr %d\n",
 		    pipe->up_dev->ud_addr);
@@ -894,6 +896,160 @@ usbd_clear_endpoint_toggle(struct usbd_pipe *pipe)
 
 	SDT_PROBE1(usb, device, pipe, clear__endpoint__toggle,  pipe);
 	pipe->up_methods->upm_cleartoggle(pipe);
+}
+
+/*
+ * usbd_get_pipe_info(pipe, info)
+ *
+ *	How the pipe stands: the host controller's state of its
+ *	endpoint (USBD_EP_UNKNOWN from a controller that does not
+ *	tell) and what waits on its queue.  A look, for diagnosis and
+ *	for deciding how to recover; it may be out of date at once.
+ */
+void
+usbd_get_pipe_info(struct usbd_pipe *pipe, struct usbd_pipe_info *info)
+{
+	struct usbd_bus * const bus = pipe->up_dev->ud_bus;
+	struct usbd_xfer *xfer;
+
+	memset(info, 0, sizeof(*info));
+	usbd_lock_pipe(pipe);
+	if (bus->ub_methods->ubm_epstate != NULL)
+		info->upi_epstate = bus->ub_methods->ubm_epstate(pipe);
+	else
+		info->upi_epstate = USBD_EP_UNKNOWN;
+	SIMPLEQ_FOREACH(xfer, &pipe->up_queue, ux_next)
+		info->upi_queued++;
+	info->upi_running = pipe->up_running != 0;
+	usbd_unlock_pipe(pipe);
+}
+
+/*
+ * usbd_pipe_set_state_callback(pipe, fn, arg)
+ *
+ *	Has the host controller call fn(pipe, arg, state) when it gives
+ *	the pipe's endpoint up (USBD_EP_GIVENUP: nothing runs on it,
+ *	transfers handed to the pipe are refused and those waiting on
+ *	it never complete) and when it takes it up again (another
+ *	state).  fn is called with the bus lock held, from a thread or
+ *	a soft interrupt -- without it only where the controller is
+ *	polled --: it may not sleep, nor call into the USB stack; it
+ *	notes what it is told and has its own thread act.  fn NULL
+ *	ends it.  Once this has returned, and once usbd_close_pipe has
+ *	been entered, the old fn is not called and not running: arg
+ *	must live until then, and need not longer.
+ *
+ *	A controller that never gives an endpoint up never calls.
+ */
+void
+usbd_pipe_set_state_callback(struct usbd_pipe *pipe, usbd_pipe_state_fn fn,
+    void *arg)
+{
+
+	usbd_lock_pipe(pipe);
+	pipe->up_statecb = fn;
+	pipe->up_statearg = arg;
+	usbd_unlock_pipe(pipe);
+}
+
+/*
+ * The default pipe is the stack's, not a driver's: once the host
+ * controller gives it up, nothing reaches the device any more -- no
+ * request, no clearing of a halt, no reset in place (usbd_reset_device
+ * talks to the device through it) -- and its drivers wait for
+ * transfers that do not come.  The device is taken off and enumerated
+ * anew, as unplugging and plugging it would do: its drivers are
+ * detached, the port reset, and drivers attached to what answers.
+ *
+ * Not on and on for a device that is lost again as soon as it is back:
+ * after USBD_RESTART_MAX times with less than USBD_REATTACH_LOST_SECS
+ * between one and the next, it is left as it is until it is unplugged,
+ * and that is said.  A device not yet enumerated is the hub's
+ * business: the enumeration fails.  Nothing for a device no longer on
+ * its port.  On a bus being detached the request is only recorded.  If the default pipe comes
+ * back before the event thread has got to it (a reset in place under
+ * way), the request is withdrawn (usbd_pipe_state_changed).
+ */
+static void
+usbd_pipe0_lost(struct usbd_device *dev)
+{
+	struct usbd_port * const up = dev->ud_powersrc;
+	struct usbd_bus * const bus = dev->ud_bus;
+
+	KASSERT(mutex_owned(bus->ub_lock));
+
+	if (up == NULL || up->up_parent == NULL || up->up_dev != dev ||
+	    !dev->ud_enumerated)
+		return;
+	if (time_uptime - up->up_losttime > USBD_REATTACH_LOST_SECS)
+		up->up_lostcnt = 0;
+	up->up_losttime = time_uptime;
+	if (up->up_lostcnt >= USBD_RESTART_MAX) {
+		if (up->up_lostcnt == USBD_RESTART_MAX) {
+			up->up_lostcnt++;
+			device_printf(bus->ub_usbctl, "device at address %d: "
+			    "default pipe given up %d times in a row: "
+			    "left as it is until unplugged\n", dev->ud_addr,
+			    USBD_RESTART_MAX + 1);
+		}
+		return;
+	}
+	up->up_lostcnt++;
+	up->up_reattach = USBD_REATTACH_LOST;
+	/*
+	 * While the bus is being detached no explore pass begins: the
+	 * request waits on the port, for the pass that a detach which
+	 * is refused asks for (usb_detach); one that goes through takes
+	 * the port with it.
+	 */
+	if (bus->ub_detaching)
+		return;
+	bus->ub_needsexplore = 1;
+	cv_signal(&bus->ub_needsexplore_cv);
+}
+
+/*
+ * For the host controller, with the bus lock held.  Not while the bus
+ * is polled: the lock is not taken then, and the pipe's owner may be
+ * in the middle of setting or clearing its callback.
+ */
+void
+usbd_pipe_state_changed(struct usbd_pipe *pipe, int state)
+{
+
+	if (pipe->up_dev->ud_bus->ub_usepolling)
+		return;
+	KASSERT(mutex_owned(pipe->up_dev->ud_bus->ub_lock));
+
+	if (pipe == pipe->up_dev->ud_pipe0) {
+		struct usbd_port * const up = pipe->up_dev->ud_powersrc;
+
+		if (state == USBD_EP_GIVENUP)
+			usbd_pipe0_lost(pipe->up_dev);
+		else if (up != NULL && up->up_dev == pipe->up_dev &&
+		    up->up_reattach == USBD_REATTACH_LOST)
+			up->up_reattach = 0;
+	}
+	if (pipe->up_statecb != NULL)
+		(*pipe->up_statecb)(pipe, pipe->up_statearg, state);
+}
+
+const char *
+usbd_epstate_name(int state)
+{
+	static const char * const names[] = {
+		[USBD_EP_UNKNOWN] = "state unknown",
+		[USBD_EP_DISABLED] = "disabled",
+		[USBD_EP_RUNNING] = "running",
+		[USBD_EP_HALTED] = "halted",
+		[USBD_EP_STOPPED] = "stopped",
+		[USBD_EP_ERROR] = "error",
+		[USBD_EP_GIVENUP] = "given up",
+	};
+
+	if (state < 0 || (size_t)state >= __arraycount(names))
+		state = USBD_EP_UNKNOWN;
+	return names[state];
 }
 
 usbd_status

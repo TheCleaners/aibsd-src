@@ -97,6 +97,12 @@
 .Fn usbd_clear_endpoint_stall "struct usbd_pipe *pipe"
 .Ft usbd_status
 .Fn usbd_clear_endpoint_stall_async "struct usbd_pipe *pipe"
+.Ft void
+.Fn usbd_get_pipe_info "struct usbd_pipe *pipe" "struct usbd_pipe_info *info"
+.Ft const char *
+.Fn usbd_epstate_name "int state"
+.Ft void
+.Fn usbd_pipe_set_state_callback "struct usbd_pipe *pipe" "void (*fn)(struct usbd_pipe *, void *, int)" "void *arg"
 .Ft usbd_status
 .Fn usbd_reset_device "struct usbd_device *dev"
 .Ft void
@@ -946,6 +952,83 @@ and the
 function works like
 .Fn usb_detach_broadcast .
 .\" XXX add an actual code example.
+.Sh PIPE STATE
+.Fn usbd_get_pipe_info
+fills in
+.Fa info
+with how
+.Fa pipe
+stands at the moment of the call:
+.Bl -tag -width upi_epstate
+.It Va upi_epstate
+The host controller's state of the pipe's endpoint:
+.Dv USBD_EP_RUNNING ,
+.Dv USBD_EP_HALTED
+(a transfer failed, and nothing moves until the endpoint is reset),
+.Dv USBD_EP_STOPPED ,
+.Dv USBD_EP_ERROR ,
+.Dv USBD_EP_DISABLED ,
+.Dv USBD_EP_GIVENUP
+(the controller has given the endpoint up after errors it could not
+recover from: transfers handed to the pipe are refused, those waiting
+on it stay there until they are aborted, and the pipe has to be closed
+and opened, its halt cleared, or the device reset;
+for the default pipe, which is the stack's, the stack does that itself:
+the device is taken off and enumerated anew, as unplugging and plugging
+it would, its drivers detached and attached again \(em
+up to five times when it is lost again within a minute each time,
+then it is left as it is until it is unplugged, and that is logged),
+or
+.Dv USBD_EP_UNKNOWN
+from a controller that does not tell.
+.Xr xhci 4
+tells.
+.It Va upi_queued
+The number of transfers waiting on the pipe.
+.It Va upi_running
+Whether the first of them has been handed to the controller.
+.El
+.Pp
+It is meant for a driver that finds a pipe silent and has to decide
+how to recover, and for its report of what it found.
+.Pp
+A driver that wants to be told, not to ask, calls
+.Fn usbd_pipe_set_state_callback :
+the host controller then calls
+.Fa fn
+with
+.Fa pipe ,
+.Fa arg
+and
+.Dv USBD_EP_GIVENUP
+when it gives the pipe's endpoint up, and with another state when the
+endpoint is taken up again (its driver cleared the halt, the device was
+reset).
+.Fa fn
+is called with the bus lock held, from a thread or a soft interrupt,
+and so may not sleep, nor call into the USB stack: it notes what
+it is told and leaves the rest to a thread of the driver's.
+While the bus is polled (from
+.Xr ddb 4 ,
+or a console after a panic) it is not called: what changes then is
+not reported.
+A
+.Fa fn
+of
+.Dv NULL
+ends the calls.
+When
+.Fn usbd_pipe_set_state_callback
+has returned, and from the moment
+.Fn usbd_close_pipe
+is entered, the callback set before is neither called nor running:
+.Fa arg
+has to live until then and no longer.
+A controller that never gives an endpoint up never calls; only
+.Xr xhci 4
+does.
+.Fn usbd_epstate_name
+returns a word for the state.
 .Sh RESETTING A DEVICE
 .Fn usbd_reset_device
 resets the device at its hub port and brings it back to the address

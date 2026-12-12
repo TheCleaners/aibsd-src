@@ -136,6 +136,28 @@ void usbd_clear_endpoint_stall_async(struct usbd_pipe *);
 
 void usbd_clear_endpoint_toggle(struct usbd_pipe *);
 
+/*
+ * How a pipe stands: the host controller's state of its endpoint, and
+ * the transfers waiting on it.
+ */
+struct usbd_pipe_info {
+	int	upi_epstate;	/* USBD_EP_* */
+	u_int	upi_queued;	/* transfers on the pipe's queue */
+	bool	upi_running;	/* the first of them is with the controller */
+};
+#define USBD_EP_UNKNOWN	0	/* the controller cannot tell */
+#define USBD_EP_DISABLED 1
+#define USBD_EP_RUNNING	2
+#define USBD_EP_HALTED	3	/* an error; it waits to be reset */
+#define USBD_EP_STOPPED	4
+#define USBD_EP_ERROR	5
+#define USBD_EP_GIVENUP	6	/* by the controller: nothing runs on it */
+void usbd_get_pipe_info(struct usbd_pipe *, struct usbd_pipe_info *);
+typedef void (*usbd_pipe_state_fn)(struct usbd_pipe *, void *, int);
+void usbd_pipe_set_state_callback(struct usbd_pipe *, usbd_pipe_state_fn,
+    void *);
+const char *usbd_epstate_name(int);
+
 usbd_status usbd_reset_device(struct usbd_device *);
 void usbd_reset_device_block(struct usbd_device *);
 void usbd_reset_device_unblock(struct usbd_device *);

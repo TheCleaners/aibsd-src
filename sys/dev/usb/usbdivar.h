@@ -54,6 +54,7 @@
  *	ubm_rhctrl              -
  *	ubm_resetdev		-	Will take lock; may sleep
  *	ubm_newaddr		x	the pipe is idle
+ *	ubm_epstate		x
  *
  *	PIPE METHOD		LOCK	NOTES
  *	----------------------- -------	-------------------------
@@ -126,6 +127,9 @@ struct usbd_bus_methods {
 	 */
 	usbd_status	      (*ubm_resetdev)(struct usbd_device *);
 	void		      (*ubm_newaddr)(struct usbd_pipe *);
+
+	/* The controller's state of the pipe's endpoint: USBD_EP_*. */
+	int		      (*ubm_epstate)(struct usbd_pipe *);
 };
 
 struct usbd_pipe_methods {
@@ -448,6 +452,7 @@ usbd_status	usbd_fill_iface_data(struct usbd_device *, int, int);
 void		usb_free_device(struct usbd_device *);
 
 void		usb_transfer_complete(struct usbd_xfer *);
+void		usbd_pipe_state_changed(struct usbd_pipe *, int);
 int		usb_disconnect_port(struct usbd_port *, device_t, int);
 
 usbd_status	usbd_endpoint_acquire(struct usbd_device *,

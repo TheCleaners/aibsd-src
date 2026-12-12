@@ -1742,10 +1742,17 @@ usbd_probe_and_attach(device_t parent, struct usbd_device *dev,
 	 * and enumerated anew (usbd_pipe0_lost), during the attach of its
 	 * drivers too; before, it fails the enumeration.  (Here rather than
 	 * in usbd_new_device: host controllers with their own new-device
-	 * method, xhci's, come through here too.)
+	 * method, xhci's, come through here too.)  One given up just
+	 * before, too late to fail the enumeration, counts as well: the
+	 * host controller is asked.
 	 */
 	mutex_enter(dev->ud_bus->ub_lock);
 	dev->ud_enumerated = true;
+	if (dev->ud_pipe0 != NULL &&
+	    dev->ud_bus->ub_methods->ubm_epstate != NULL &&
+	    dev->ud_bus->ub_methods->ubm_epstate(dev->ud_pipe0) ==
+	    USBD_EP_GIVENUP)
+		usbd_pipe_state_changed(dev->ud_pipe0, USBD_EP_GIVENUP);
 	mutex_exit(dev->ud_bus->ub_lock);
 
 	/* First try with device specific drivers. */
