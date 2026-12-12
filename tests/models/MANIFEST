@@ -251,3 +251,11 @@ usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_cleartoggle		4e58e466bb73a8882fb48899c
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_timer		8268e3c8518786284525a1b2102444eaa6407f5d21801c728e6675db2443154c
 kern/PoolGrow.tla	sys/kern/subr_pool.c		pool_grow		f9c6c275b182f07bf7e94748489212f698fd34c2db3476632df3a369e88e5372
+net/VapDestroy.tla	sys/net80211/ieee80211.c		ieee80211_vap_detach		62c593e1f6c1913d4f0ed671cadcea39fe64e74311e10552e544cbba8b1539cb
+net/VapDeliver.tla	sys/net80211/ieee80211_netbsd.c		ieee80211_vap_deliver_data		16be697ec1bd29db2d6fd8efff61a4fb3c7b07342ecbc172cbd222b120c7867e
+net/VapDeliver.tla	sys/net/if.c		if_get_byindex		ea5a5fded311956fdf70645c87872d4f78a0e8d63c085bba649306854d0471b3
+net/VapDeliver.tla	sys/net/if.c		if_detach		e3d5cdfea670d28e9e01c026ab2ad4572a498c0da8f247148f22ed59880964a8
+net/VapDeliver.tla	sys/net/if.c		if_deactivate		abf08be454882334163375130597ee9069bf573e03c2aa3698e7f18c24d6458d
+net/VapDeliver.tla	sys/net/if.c		if_percpuq_enqueue		656bcc75f370c09d7d0dc696ed1679c5efcba6815fecf4abbb420fd8b772c097
+net/VapDeliver.tla	sys/net/if.c		if_percpuq_softint		61b035e315f1a1662536c78338ae8ace67236a5176f94c2f86b05ae5bada8472
+net/VapDeliver.tla	sys/net/if.c		if_percpuq_destroy		86640b3fd9f54e570a187f87a203291e5356f4e3576c91a031be57a867ebd9bb

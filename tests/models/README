@@ -260,6 +260,29 @@ vfs/HoldReplay.tla	A journalled file system on a disk that resets
 			if it fails the next flush and the journal
 			writes again from its log.  Repeating only the
 			requests in flight is not enough.
+net/VapDeliver.tla	A frame handed to the interface of an 802.11
+			vap while the interface is detached
+			(ieee80211_vap_deliver_data, if_get_byindex,
+			if_detach, the per-CPU input queue): the
+			reference on the interface is taken through
+			the index table inside a read section, the
+			frame is queued under it, and the queue's
+			teardown waits for its soft interrupts and
+			frees what is left, so no reference is taken
+			on a destroyed target, no frame is queued on a
+			queue that is gone and no input routine runs
+			once if_detach has returned -- and not if the
+			vap's pointer is used without the table,
+			without pserialize_perform, without the
+			barrier or if_deactivate, with the queue torn
+			down first, or without the purge.
+net/VapDestroy.tla	net80211's destroy of a vap against its
+			management frame timer, its state tasks and a
+			writer of raw frames: the vap stopped under the
+			com lock, the tasks drained, the timer halted
+			with no lock held, bpf detached waiting for
+			writers, then freed; nothing looks at the vap
+			once it is freed, and the destroy finishes.
 
 dev/VioifDetach.tla	Detaching vioif(4) while the device raises
 			interrupts, soft interrupts are pending and a

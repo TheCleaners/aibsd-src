@@ -2669,6 +2669,9 @@
 ./usr/libdata/debug/usr/tests/net/net/t_tcp.debug		tests-net-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/net/net/t_udp.debug		tests-net-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/net/net/t_unix.debug		tests-net-debug		debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/net/net80211/t_appie.debug	tests-net-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/net/net80211/t_crypto.debug	tests-net-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/net/net80211/t_wtap.debug	tests-net-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/net/sys/t_connect.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/net/sys/t_listen.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/net/sys/t_rfc6056.debug			tests-net-debug		debug,atf,compattestfile

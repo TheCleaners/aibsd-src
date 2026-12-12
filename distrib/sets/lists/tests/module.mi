@@ -53,6 +53,9 @@
 ./usr/tests/modules/mbuf_jumbo_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/mbuf_jumbo_tester/mbuf_jumbo_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/t_mbuf_jumbo		tests-sys-tests		atf,rump
+./usr/tests/modules/t_wlan			tests-sys-tests		atf,rump
+./usr/tests/modules/wlan_tester			tests-sys-tests		atf,rump
+./usr/tests/modules/wlan_tester/wlan_tester.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/t_reclaim			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_taskqueue			tests-sys-tests		atf,rump
 ./usr/tests/modules/taskqueue_tester		tests-sys-tests		atf,rump

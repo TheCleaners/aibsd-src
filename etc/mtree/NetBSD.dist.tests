@@ -167,6 +167,7 @@
 ./usr/libdata/debug/usr/tests/net/ipsec
 ./usr/libdata/debug/usr/tests/net/mcast
 ./usr/libdata/debug/usr/tests/net/net
+./usr/libdata/debug/usr/tests/net/net80211
 ./usr/libdata/debug/usr/tests/net/sys
 ./usr/libdata/debug/usr/tests/net/tcp
 ./usr/libdata/debug/usr/tests/rump
@@ -403,6 +404,7 @@
 ./usr/tests/net/mpls
 ./usr/tests/net/ndp
 ./usr/tests/net/net
+./usr/tests/net/net80211
 ./usr/tests/net/npf
 ./usr/tests/net/route
 ./usr/tests/net/sys

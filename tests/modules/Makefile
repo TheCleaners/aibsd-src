@@ -41,6 +41,7 @@ TESTS_SH+=	t_malloc_align
 TESTS_SH+=	t_mbuf_jumbo
 TESTS_SH+=	t_taskqueue
 TESTS_SH+=	t_threadpool
+TESTS_SH+=	t_wlan
 
 SUBDIR=		k_helper
 SUBDIR+=	k_helper2
@@ -59,6 +60,7 @@ SUBDIR+=	mbuf_jumbo_tester
 SUBDIR+=	taskqueue_tester
 SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
+SUBDIR+=	wlan_tester
 .if ${MACHINE} == "amd64"
 SUBDIR+=	x86_pte_tester
 SUBDIR+=	cacheattr_tester

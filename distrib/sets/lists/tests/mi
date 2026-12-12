@@ -186,6 +186,7 @@
 ./usr/libdata/debug/usr/tests/net/ipsec			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/mcast			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/net			tests-net-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/net/net80211		tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/sys			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/tcp			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/rump			tests-syscall-debug	compattestfile,atf
@@ -4614,6 +4615,12 @@
 ./usr/tests/net/net/t_tcp				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net/t_udp				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net/t_unix				tests-net-tests		compattestfile,atf
+./usr/tests/net/net80211				tests-net-tests		compattestfile,atf
+./usr/tests/net/net80211/Atffile			tests-net-tests		atf,rump
+./usr/tests/net/net80211/Kyuafile			tests-net-tests		atf,rump,kyua
+./usr/tests/net/net80211/t_appie			tests-net-tests		atf,rump
+./usr/tests/net/net80211/t_crypto			tests-net-tests		atf,rump
+./usr/tests/net/net80211/t_wtap			tests-net-tests		atf,rump
 ./usr/tests/net/npf					tests-net-tests		compattestfile,atf
 ./usr/tests/net/npf/Atffile				tests-net-tests		atf,rump
 ./usr/tests/net/npf/Kyuafile				tests-net-tests		atf,rump,kyua
