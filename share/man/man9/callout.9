@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 11, 2026
+.Dd December 12, 2026
 .Dt CALLOUT 9
 .Os
 .Sh NAME
@@ -41,6 +41,9 @@
 .Nm callout_setfunc ,
 .Nm callout_schedule ,
 .Nm callout_reset ,
+.Nm callout_schedule_ns ,
+.Nm callout_reset_ns ,
+.Nm callout_nsecuptime ,
 .Nm callout_stop ,
 .Nm callout_pending ,
 .Nm callout_expired ,
@@ -68,6 +71,13 @@
 .Ft void
 .Fn "callout_reset" "callout_t *c" "int ticks" \
     "void (*func)(void *)" "void *arg"
+.Ft void
+.Fn "callout_schedule_ns" "callout_t *c" "uint64_t when" "uint64_t slack"
+.Ft void
+.Fn "callout_reset_ns" "callout_t *c" "uint64_t when" "uint64_t slack" \
+    "void (*func)(void *)" "void *arg"
+.Ft uint64_t
+.Fn "callout_nsecuptime" "void"
 .Ft bool
 .Fn "callout_stop" "callout_t *c"
 .Ft bool
@@ -318,6 +328,51 @@ in conjunction with
 it is clearer, and slightly more efficient, than using
 .Fn callout_reset .
 .
+.It Fn callout_schedule_ns c when slack
+As
+.Fn callout_schedule ,
+but the timer expires at a time rather than after a number of ticks:
+.Fa when
+is in nanoseconds of uptime, on the clock that
+.Fn callout_nsecuptime
+reads.
+The function is called no earlier than
+.Fa when ,
+and no later than
+.Fa when No + Fa slack
+as far as the clock interrupt hardware allows; the slack lets the
+system serve callouts that are due close together with one interrupt.
+.Pp
+Such a callout does not wait for the next
+.Xr hardclock 9
+tick.
+Where the CPU has a one-shot timer driven by
+.Xr clockintr 9 ,
+an event of the CPU's clock interrupt queue is set for the earliest
+callout of the CPU, and the soft interrupt runs it when due; elsewhere
+the tick takes what is due, and the callout runs at the first tick after
+.Fa when .
+A
+.Fa when
+in the past runs the callout at the next opportunity.
+.Pp
+A callout may be scheduled in ticks and in time by turns; the last
+call decides.
+.
+.It Fn callout_reset_ns c when slack func arg
+.Fn callout_setfunc
+and
+.Fn callout_schedule_ns
+together, as
+.Fn callout_reset .
+.
+.It Fn callout_nsecuptime
+Returns the time since boot in nanoseconds, the clock of
+.Fn callout_schedule_ns .
+A deadline that is a duration from now is
+.Fn callout_nsecuptime
+plus the duration.
+.
 .It Fn callout_stop c
 Requests that the timer associated with the callout handle
 .Fa c
@@ -508,8 +563,10 @@ priority level or thread on the current CPU.
 The callout facility provides only one guarantee in this regard: any given
 callout will never have multiple concurrent invocations.
 .Sh SEE ALSO
+.Xr clockintr 9 ,
 .Xr condvar 9 ,
 .Xr hz 9 ,
+.Xr kpause 9 ,
 .Xr mutex 9 ,
 .Xr recmutex 9 ,
 .Xr softint 9 ,

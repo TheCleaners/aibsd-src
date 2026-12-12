@@ -341,10 +341,15 @@ sleepq_uncatch(lwp_t *l)
  * 	example if the LWP's containing process is exiting.
  *
  *	timo is a timeout in ticks.  timo = 0 specifies an infinite timeout.
+ *	sleepq_block_ns() takes a deadline instead: not before when,
+ *	nanoseconds of uptime (callout_nsecuptime()), and by when + slack
+ *	as far as the timer goes.
  */
-int
-sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
+static int
+sleepq_block1(int timo, uint64_t when, uint64_t slack, bool catch_p,
+    syncobj_t *syncobj, int nlocks)
 {
+	const bool timed = timo != 0 || when != 0;
 	const int mask = LW_CANCELLED|LW_WEXIT|LW_WCORE|LW_PENDSIG;
 	int error = 0, sig, flag;
 	struct proc *p;
@@ -355,7 +360,7 @@ sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
 
 	/* Blocking on a lock is the turnstiles' business, not a sleep. */
 	if (syncobj != &mutex_syncobj && syncobj != &rw_syncobj)
-		LOCKDEBUG_SLEEP(l->l_wmesg, timo != 0);
+		LOCKDEBUG_SLEEP(l->l_wmesg, timed);
 
 	/*
 	 * If sleeping interruptably, check for pending signals, exits or
@@ -391,13 +396,16 @@ sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
 		if (timo) {
 			l->l_flag &= ~LW_STIMO;
 			callout_schedule(&l->l_timeout_ch, timo);
+		} else if (when) {
+			l->l_flag &= ~LW_STIMO;
+			callout_schedule_ns(&l->l_timeout_ch, when, slack);
 		}
 		l->l_boostpri = l->l_syncobj->sobj_boostpri;
 		spc_lock(l->l_cpu);
 		mi_switch(l);
 
 		/* The LWP and sleep queue are now unlocked. */
-		if (timo) {
+		if (timed) {
 			/*
 			 * Even if the callout appears to have fired, we
 			 * need to stop it in order to synchronise with
@@ -452,6 +460,22 @@ sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
 		KERNEL_LOCK(nlocks, NULL);
 	}
 	return error;
+}
+
+int
+sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
+{
+
+	return sleepq_block1(timo, 0, 0, catch_p, syncobj, nlocks);
+}
+
+int
+sleepq_block_ns(uint64_t when, uint64_t slack, bool catch_p,
+    syncobj_t *syncobj, int nlocks)
+{
+
+	KASSERT(when != 0);
+	return sleepq_block1(0, when, slack, catch_p, syncobj, nlocks);
 }
 
 /*

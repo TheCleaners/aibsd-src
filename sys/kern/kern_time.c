@@ -368,6 +368,23 @@ clock_getres1(clockid_t clock_id, struct timespec *ts)
 	return 0;
 }
 
+/*
+ * A deadline left from now, in nanoseconds of uptime.  Sleeps longer
+ * than 2^33 seconds are cut there; nanosleep1 sleeps again for what
+ * is left.
+ */
+static uint64_t
+nanosleep_deadline(const struct timespec *left)
+{
+	const time_t max = (time_t)1 << 33;
+
+	if (left->tv_sec < 0)
+		return callout_nsecuptime();
+	if (left->tv_sec >= max)
+		return callout_nsecuptime() + (uint64_t)max * 1000000000;
+	return callout_nsecuptime() + timespec2ns(left);
+}
+
 /* ARGSUSED */
 int
 sys___nanosleep50(struct lwp *l, const struct sys___nanosleep50_args *uap,
@@ -428,9 +445,14 @@ int
 nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
     struct timespec *rmt)
 {
-	struct timespec rmtstart;
+	struct timespec rmtstart, rq;
 	int error, timo;
 
+	/*
+	 * ts2timo() rounds a relative request up to a whole tick in
+	 * place; the deadline path below wants the request as given.
+	 */
+	rq = *rqt;
 	if ((error = ts2timo(clock_id, flags, rqt, &timo, &rmtstart)) != 0) {
 		if (error == ETIMEDOUT) {
 			error = 0;
@@ -445,6 +467,73 @@ nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
 	 */
 	if (timo == 0)
 		timo = 1;
+
+	/*
+	 * The clocks that run with uptime, or are stepped against it,
+	 * sleep until a deadline in nanoseconds rather than for ticks.
+	 * CLOCK_MONOTONIC is uptime: an absolute time is the deadline
+	 * itself.  Otherwise the deadline is the time left from now;
+	 * should CLOCK_REALTIME be stepped meanwhile, the loop below
+	 * finds time left and sleeps again.
+	 */
+	if (clock_id == CLOCK_MONOTONIC || clock_id == CLOCK_REALTIME) {
+		uint64_t when;
+
+		if (clock_id == CLOCK_MONOTONIC && (flags & TIMER_ABSTIME) &&
+		    rq.tv_sec < ((time_t)1 << 33))
+			when = timespec2ns(&rq);
+		else {
+			struct timespec left;
+
+			if (flags & TIMER_ABSTIME) {
+				if (clock_gettime1(clock_id, &left) != 0)
+					goto ticks;
+				timespecsub(&rq, &left, &left);
+			} else
+				left = rq;
+			when = nanosleep_deadline(&left);
+		}
+		if (when == 0)
+			when = 1;
+	again_ns:
+		error = kpause_ns("nanoslp", true, when, 0, NULL);
+		if (error == EWOULDBLOCK)
+			error = 0;
+		if (rmt != NULL || error == 0) {
+			struct timespec rmtend;
+			struct timespec t0;
+			struct timespec *t;
+			int err;
+
+			err = clock_gettime1(clock_id, &rmtend);
+			if (err != 0)
+				return err;
+
+			t = (rmt != NULL) ? rmt : &t0;
+			if (flags & TIMER_ABSTIME) {
+				timespecsub(&rq, &rmtend, t);
+			} else {
+				if (timespeccmp(&rmtend, &rmtstart, <))
+					timespecclear(t); /* clock wound back */
+				else
+					timespecsub(&rmtend, &rmtstart, t);
+				if (timespeccmp(&rq, t, <))
+					timespecclear(t);
+				else
+					timespecsub(&rq, t, t);
+			}
+			if (t->tv_sec < 0)
+				timespecclear(t);
+			if (error == 0 && timespecisset(t)) {
+				when = nanosleep_deadline(t);
+				goto again_ns;
+			}
+		}
+		if (error == ERESTART)
+			error = SET_ERROR(EINTR);
+		return error;
+	}
+ticks:
 again:
 	error = kpause("nanoslp", true, timo, NULL);
 	if (error == EWOULDBLOCK)

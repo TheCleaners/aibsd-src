@@ -116,6 +116,36 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
  * model.
  */
 
+/*
+ * Callouts scheduled by time (callout_schedule_ns).
+ *
+ * The wheel keeps time in ticks, so a callout on it runs at a tick,
+ * up to a tick late plus however long the soft interrupt takes to
+ * come.  A callout given a deadline in nanoseconds of uptime instead
+ * goes on its CPU's time tree, ordered by deadline plus slack
+ * (c_key), and the CPU's clockintr(9) event (cc_event) is scheduled
+ * for the tree's first c_key.  cc_armed is what the event was last
+ * asked for, under cc_lock; a schedule whose c_key is earlier moves
+ * the event, from another CPU too (clockintr kicks that CPU then).
+ *
+ * The event's callback only schedules the soft interrupt.  That takes
+ * callouts off the head of the tree onto the todo list while their
+ * deadline has passed, runs the todo list as for the wheel, puts back
+ * on the tree whatever it finds is not due after all (a callout moved
+ * to a later time while it was on the todo list stays there, as on
+ * the wheel), and at the end, under cc_lock, schedules the event for
+ * the tree's first c_key, or cancels it.  A callout so never runs
+ * before its deadline, and the event is due by every deadline plus
+ * slack on the tree whenever no soft interrupt is pending or running
+ * (NoEarly and Covered in tests/models/kern/CalloutTime.tla).
+ *
+ * The rest -- running, stopping, halting, lock-bound callouts, moving
+ * between CPUs -- is the same for both kinds.  Where clockintr does
+ * not run (rump kernels, a CPU before its timer is handed over, ports
+ * without a one-shot timer) callout_hardclock() takes due callouts
+ * off the tree as well, at tick granularity.
+ */
+
 #define	_CALLOUT_PRIVATE
 
 #include <sys/param.h>
@@ -134,6 +164,12 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
 #include <sys/cpu.h>
 #include <sys/kmem.h>
 #include <sys/sdt.h>
+#include <sys/rbtree.h>
+#include <sys/time.h>
+#include <sys/timetc.h>
+#ifndef _RUMPKERNEL
+#include <sys/clockintr.h>
+#endif
 
 #ifdef DDB
 #include <machine/db_machdep.h>
@@ -219,9 +255,16 @@ struct callout_cpu {
 	struct evcnt	cc_ev_block;
 	struct callout_circq cc_todo;		/* Worklist */
 	struct callout_circq cc_wheel[BUCKETS];	/* Queues of timeouts */
+	rb_tree_t	cc_tree;		/* TIMED callouts by c_key */
+	uint64_t	cc_armed;		/* cc_event's time, or ~0 */
 	char		cc_name1[12];
 	char		cc_name2[12];
 	struct cpu_info	*cc_cpu;
+	/* Last, so that crash(8), which goes without, agrees on the rest. */
+#if !defined(_RUMPKERNEL) && !defined(CRASH)
+	struct clockintr cc_event;		/* due by the tree's head */
+	bool		cc_event_bound;
+#endif
 };
 
 #define	CC_EXEC_WAIT		0	/* taking the callout's lock */
@@ -316,6 +359,172 @@ callout_lock(callout_impl_t *c)
 		mutex_spin_exit(lock);
 	}
 }
+
+static int
+callout_tree_compare_nodes(void *ctx, const void *n1, const void *n2)
+{
+	const callout_impl_t *c1 = n1, *c2 = n2;
+
+	if (c1->c_key != c2->c_key)
+		return c1->c_key < c2->c_key ? -1 : 1;
+	if (c1 != c2)
+		return (uintptr_t)c1 < (uintptr_t)c2 ? -1 : 1;
+	return 0;
+}
+
+static int
+callout_tree_compare_key(void *ctx, const void *n, const void *k)
+{
+	const callout_impl_t *c = n;
+	const uint64_t key = *(const uint64_t *)k;
+
+	if (c->c_key != key)
+		return c->c_key < key ? -1 : 1;
+	return 0;
+}
+
+static const rb_tree_ops_t callout_tree_ops = {
+	.rbto_compare_nodes = callout_tree_compare_nodes,
+	.rbto_compare_key = callout_tree_compare_key,
+	.rbto_node_offset = offsetof(callout_impl_t, c_node),
+	.rbto_context = NULL,
+};
+
+static void
+callout_cpu_init_lists(struct callout_cpu *cc)
+{
+	int b;
+
+	CIRCQ_INIT(&cc->cc_todo);
+	for (b = 0; b < BUCKETS; b++)
+		CIRCQ_INIT(&cc->cc_wheel[b]);
+	rb_tree_init(&cc->cc_tree, &callout_tree_ops);
+	cc->cc_armed = UINT64_MAX;
+}
+
+/*
+ * The time callouts are scheduled in: nanoseconds of uptime, the
+ * clock clockintr(9) keeps.
+ */
+uint64_t
+callout_nsecuptime(void)
+{
+	struct timespec ts;
+
+	nanouptime(&ts);
+	return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+/* Ask cc's clockintr event for key (cc_lock held). */
+static void
+callout_event_arm(struct callout_cpu *cc, uint64_t key)
+{
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	cc->cc_armed = key;
+#ifndef _RUMPKERNEL
+	if (cc->cc_event_bound)
+		clockintr_schedule(&cc->cc_event, key);
+#endif
+}
+
+/*
+ * The end of a soft interrupt, or a CPU's event being bound: the event
+ * is due by the tree's head, or cancelled if the tree is empty.
+ */
+static void
+callout_event_rearm(struct callout_cpu *cc)
+{
+	callout_impl_t *c;
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	if ((c = RB_TREE_MIN(&cc->cc_tree)) != NULL) {
+		callout_event_arm(cc, c->c_key);
+	} else if (cc->cc_armed != UINT64_MAX) {
+		cc->cc_armed = UINT64_MAX;
+#ifndef _RUMPKERNEL
+		if (cc->cc_event_bound)
+			clockintr_cancel(&cc->cc_event);
+#endif
+	}
+	/* Covered (tests/models/kern/CalloutTime.tla). */
+	KASSERT(c == NULL || cc->cc_armed <= c->c_key);
+}
+
+/* Put a TIMED callout on cc's tree (cc_lock held). */
+static void
+callout_tree_insert(struct callout_cpu *cc, callout_impl_t *c)
+{
+	callout_impl_t *other __diagused;
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	KASSERT(c->c_cpu == cc);
+	KASSERT((c->c_flags & (CALLOUT_TIMED | CALLOUT_INTREE)) ==
+	    CALLOUT_TIMED);
+	c->c_flags |= CALLOUT_INTREE;
+	other = rb_tree_insert_node(&cc->cc_tree, c);
+	KASSERT(other == c);
+}
+
+/* Take a pending callout off the tree or its list (its CPU's lock held). */
+static inline void
+callout_unlink(callout_impl_t *c)
+{
+
+	KASSERT((c->c_flags & CALLOUT_PENDING) != 0);
+	if ((c->c_flags & CALLOUT_INTREE) != 0) {
+		rb_tree_remove_node(&c->c_cpu->cc_tree, c);
+		c->c_flags &= ~CALLOUT_INTREE;
+	} else
+		CIRCQ_REMOVE(&c->c_list);
+}
+
+/*
+ * Move the callouts at the head of cc's tree whose deadline has
+ * passed to the todo list.  Those after the first that has not passed
+ * are due later than now by their slack at least.
+ */
+static bool
+callout_tree_take_due(struct callout_cpu *cc, uint64_t now)
+{
+	callout_impl_t *c;
+	bool took = false;
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	while ((c = RB_TREE_MIN(&cc->cc_tree)) != NULL && c->c_when <= now) {
+		rb_tree_remove_node(&cc->cc_tree, c);
+		c->c_flags &= ~CALLOUT_INTREE;
+		CIRCQ_INSERT(&c->c_list, &cc->cc_todo);
+		took = true;
+	}
+	return took;
+}
+
+#ifndef _RUMPKERNEL
+/* The clockintr event: the time tree's head is due. */
+static void
+callout_clockintr(struct clockrequest *cr, void *frame, void *arg)
+{
+
+	softint_schedule(callout_sih);
+}
+
+/*
+ * For each CPU, once clockintr(9) has its queue: bind the CPU's event,
+ * and arm it for anything scheduled by time before.
+ */
+void
+callout_init_cpu_clockintr(struct cpu_info *ci)
+{
+	struct callout_cpu *cc = ci->ci_data.cpu_callout;
+
+	clockintr_bind(&cc->cc_event, ci, callout_clockintr, cc);
+	mutex_spin_enter(cc->cc_lock);
+	cc->cc_event_bound = true;
+	callout_event_rearm(cc);
+	mutex_spin_exit(cc->cc_lock);
+}
+#endif
 
 /*
  * Check if the callout is currently running on an LWP that isn't curlwp.
@@ -418,15 +627,12 @@ void
 callout_startup(void)
 {
 	struct callout_cpu *cc;
-	int b;
 
 	KASSERT(curcpu()->ci_data.cpu_callout == NULL);
 
 	cc = &callout_cpu0;
 	cc->cc_lock = mutex_obj_alloc(MUTEX_DEFAULT, IPL_SCHED);
-	CIRCQ_INIT(&cc->cc_todo);
-	for (b = 0; b < BUCKETS; b++)
-		CIRCQ_INIT(&cc->cc_wheel[b]);
+	callout_cpu_init_lists(cc);
 	curcpu()->ci_data.cpu_callout = cc;
 }
 
@@ -441,14 +647,11 @@ void
 callout_init_cpu(struct cpu_info *ci)
 {
 	struct callout_cpu *cc;
-	int b;
 
 	if ((cc = ci->ci_data.cpu_callout) == NULL) {
 		cc = kmem_zalloc(sizeof(*cc), KM_SLEEP);
 		cc->cc_lock = mutex_obj_alloc(MUTEX_DEFAULT, IPL_SCHED);
-		CIRCQ_INIT(&cc->cc_todo);
-		for (b = 0; b < BUCKETS; b++)
-			CIRCQ_INIT(&cc->cc_wheel[b]);
+		callout_cpu_init_lists(cc);
 	} else {
 		/* Boot CPU, one time only. */
 		callout_sih = softint_establish(SOFTINT_CLOCK | SOFTINT_MPSAFE,
@@ -602,6 +805,15 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 	 */
 	if ((c->c_flags & CALLOUT_PENDING) != 0) {
 		/* Leave on existing CPU. */
+		if (__predict_false((c->c_flags & CALLOUT_TIMED) != 0)) {
+			/* From the time tree or the todo list to ticks. */
+			callout_unlink(c);
+			c->c_flags &= ~CALLOUT_TIMED;
+			c->c_time = to_ticks + occ->cc_ticks;
+			CIRCQ_INSERT(&c->c_list, &occ->cc_todo);
+			mutex_spin_exit(lock);
+			return;
+		}
 		old_time = c->c_time;
 		c->c_time = to_ticks + occ->cc_ticks;
 		if (c->c_time - old_time < 0) {
@@ -619,6 +831,7 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 	 */
 	if (__predict_false((c->c_flags & CALLOUT_LOCKED) != 0))
 		(void)callout_cancel_exec(c, occ);
+	c->c_flags &= ~CALLOUT_TIMED;
 
 	/*
 	 * A callout whose function is running stays with the CPU it
@@ -692,6 +905,99 @@ callout_schedule(callout_t *cs, int to_ticks)
 }
 
 /*
+ * Schedule a callout for a time: not before when, nanoseconds of
+ * uptime (callout_nsecuptime()), and by when + slack as far as the
+ * timer goes.  Which CPU it goes to follows callout_schedule_locked().
+ */
+static void
+callout_schedule_ns_locked(callout_impl_t *c, kmutex_t *lock, uint64_t when,
+    uint64_t slack)
+{
+	struct callout_cpu *cc, *occ;
+	uint64_t key;
+
+	KASSERT(c->c_func != NULL);
+	KASSERT((c->c_flags & CALLOUT_LOCKED) == 0 || callout_lock_owned(c));
+
+	key = when + slack;
+	if (key < when)
+		key = UINT64_MAX;
+	occ = c->c_cpu;
+	c->c_flags &= ~(CALLOUT_FIRED | CALLOUT_INVOKING);
+
+	if ((c->c_flags & CALLOUT_PENDING) != 0) {
+		/*
+		 * On the todo list for a time that has passed: the soft
+		 * interrupt looks at the time again when it takes it, so
+		 * a later time can stay there.
+		 */
+		if ((c->c_flags & (CALLOUT_TIMED | CALLOUT_INTREE)) ==
+		    CALLOUT_TIMED && when >= c->c_when) {
+			c->c_when = when;
+			c->c_key = key;
+			mutex_spin_exit(lock);
+			return;
+		}
+		callout_unlink(c);
+		cc = occ;
+	} else {
+		if (__predict_false((c->c_flags & CALLOUT_LOCKED) != 0))
+			(void)callout_cancel_exec(c, occ);
+		/* As in callout_schedule_locked(). */
+		cc = curcpu()->ci_data.cpu_callout;
+		if ((c->c_flags & CALLOUT_BOUND) != 0 || cc == occ ||
+		    occ->cc_active == c || occ->cc_leaving == c ||
+		    !mutex_tryenter(cc->cc_lock)) {
+			cc = occ;
+		} else {
+			c->c_cpu = cc;
+			SDT_PROBE6(sdt, kernel, callout, migrate,
+			    c, c->c_func, c->c_arg, c->c_flags,
+			    occ->cc_cpu, cc->cc_cpu);
+		}
+	}
+
+	c->c_flags |= CALLOUT_PENDING | CALLOUT_TIMED;
+	c->c_when = when;
+	c->c_key = key;
+	callout_tree_insert(cc, c);
+	if (key < cc->cc_armed)
+		callout_event_arm(cc, key);
+	if (cc != occ)
+		mutex_spin_exit(cc->cc_lock);
+	mutex_spin_exit(lock);
+}
+
+void
+callout_reset_ns(callout_t *cs, uint64_t when, uint64_t slack,
+    void (*func)(void *), void *arg)
+{
+	callout_impl_t *c = (callout_impl_t *)cs;
+	kmutex_t *lock;
+
+	KASSERT(c->c_magic == CALLOUT_MAGIC);
+	KASSERT(func != NULL);
+
+	lock = callout_lock(c);
+	SDT_PROBE4(sdt, kernel, callout, setfunc,  cs, func, arg, c->c_flags);
+	c->c_func = func;
+	c->c_arg = arg;
+	callout_schedule_ns_locked(c, lock, when, slack);
+}
+
+void
+callout_schedule_ns(callout_t *cs, uint64_t when, uint64_t slack)
+{
+	callout_impl_t *c = (callout_impl_t *)cs;
+	kmutex_t *lock;
+
+	KASSERT(c->c_magic == CALLOUT_MAGIC);
+
+	lock = callout_lock(c);
+	callout_schedule_ns_locked(c, lock, when, slack);
+}
+
+/*
  * callout_stop:
  *
  *	Try to cancel a pending callout.  It may be too late: the callout
@@ -712,7 +1018,7 @@ callout_stop(callout_t *cs)
 	lock = callout_lock(c);
 
 	if ((c->c_flags & CALLOUT_PENDING) != 0)
-		CIRCQ_REMOVE(&c->c_list);
+		callout_unlink(c);
 	else if (__predict_false((c->c_flags & CALLOUT_LOCKED) != 0))
 		(void)callout_cancel_exec(c, c->c_cpu);
 	expired = ((c->c_flags & CALLOUT_FIRED) != 0);
@@ -776,7 +1082,7 @@ callout_halt(callout_t *cs, void *interlock)
 	SDT_PROBE4(sdt, kernel, callout, halt,
 	    c, c->c_func, c->c_arg, c->c_flags);
 	if ((c->c_flags & CALLOUT_PENDING) != 0)
-		CIRCQ_REMOVE(&c->c_list);
+		callout_unlink(c);
 	else if (__predict_false(locked))
 		(void)callout_cancel_exec(c, c->c_cpu);
 	c->c_flags &= ~(CALLOUT_PENDING|CALLOUT_FIRED);
@@ -851,7 +1157,7 @@ callout_wait(callout_impl_t *c, void *interlock, kmutex_t *lock)
 		 */
 		lock = callout_lock(c);
 		if ((c->c_flags & CALLOUT_PENDING) != 0)
-			CIRCQ_REMOVE(&c->c_list);
+			callout_unlink(c);
 		c->c_flags &= ~(CALLOUT_PENDING|CALLOUT_FIRED);
 	}
 
@@ -921,7 +1227,7 @@ callout_wait_locked(callout_impl_t *c, kmutex_t *lock)
 		callout_lock_enter(lkflags, lk);
 		lock = callout_lock(c);
 		if ((c->c_flags & CALLOUT_PENDING) != 0)
-			CIRCQ_REMOVE(&c->c_list);
+			callout_unlink(c);
 		else
 			(void)callout_cancel_exec(c, c->c_cpu);
 		c->c_flags &= ~(CALLOUT_PENDING|CALLOUT_FIRED);
@@ -1160,6 +1466,15 @@ callout_hardclock(void)
 	}
 
 	needsoftclock = !CIRCQ_EMPTY(&cc->cc_todo);
+
+	/* Time callouts, where no clockintr event takes them. */
+	if (__predict_false(RB_TREE_MIN(&cc->cc_tree) != NULL)) {
+#ifndef _RUMPKERNEL
+		if (!cc->cc_event_bound || !clockintr_active())
+#endif
+		if (callout_tree_take_due(cc, callout_nsecuptime()))
+			needsoftclock = true;
+	}
 	mutex_spin_exit(cc->cc_lock);
 
 	if (needsoftclock)
@@ -1229,6 +1544,7 @@ callout_softclock(void *v)
 	void (*func)(void *);
 	void *arg;
 	int count, ticks, delta;
+	uint64_t now;
 	u_int flags;
 	void *lk;
 	lwp_t *l;
@@ -1239,6 +1555,8 @@ callout_softclock(void *v)
 
 	mutex_spin_enter(cc->cc_lock);
 	cc->cc_lwp = l;
+	now = callout_nsecuptime();
+	(void)callout_tree_take_due(cc, now);
 	while (!CIRCQ_EMPTY(&cc->cc_todo)) {
 		c = CIRCQ_FIRST(&cc->cc_todo);
 		KASSERT(c->c_magic == CALLOUT_MAGIC);
@@ -1248,15 +1566,28 @@ callout_softclock(void *v)
 		KASSERT((c->c_flags & CALLOUT_FIRED) == 0);
 		CIRCQ_REMOVE(&c->c_list);
 
-		/* If due run it, otherwise insert it into the right bucket. */
-		ticks = cc->cc_ticks;
-		delta = (int)((unsigned)c->c_time - (unsigned)ticks);
-		if (delta > 0) {
-			CIRCQ_INSERT(&c->c_list, BUCKET(cc, delta, c->c_time));
-			continue;
+		/*
+		 * If due run it, otherwise put it back: a time callout
+		 * on the tree, a tick callout into the right bucket.
+		 */
+		if (__predict_false((c->c_flags & CALLOUT_TIMED) != 0)) {
+			if (c->c_when > now) {
+				callout_tree_insert(cc, c);
+				continue;
+			}
+		} else {
+			ticks = cc->cc_ticks;
+			delta = (int)((unsigned)c->c_time - (unsigned)ticks);
+			if (delta > 0) {
+				CIRCQ_INSERT(&c->c_list,
+				    BUCKET(cc, delta, c->c_time));
+				continue;
+			}
+			if (delta < 0)
+				cc->cc_ev_late.ev_count++;
 		}
-		if (delta < 0)
-			cc->cc_ev_late.ev_count++;
+		/* NoEarly (tests/models/kern/CalloutTime.tla). */
+		KASSERT((c->c_flags & CALLOUT_TIMED) == 0 || c->c_when <= now);
 
 		c->c_flags = (c->c_flags & ~CALLOUT_PENDING) |
 		    (CALLOUT_FIRED | CALLOUT_INVOKING);
@@ -1315,6 +1646,7 @@ callout_softclock(void *v)
 			mutex_spin_enter(cc->cc_lock);
 		}
 	}
+	callout_event_rearm(cc);
 	cc->cc_lwp = NULL;
 	mutex_spin_exit(cc->cc_lock);
 }

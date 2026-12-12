@@ -28,12 +28,13 @@
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
 .\" ------------------------------------------------------------
-.Dd July 20, 2011
+.Dd December 12, 2026
 .Dt KPAUSE 9
 .Os
 .\" ------------------------------------------------------------
 .Sh NAME
-.Nm kpause
+.Nm kpause ,
+.Nm kpause_ns
 .Nd make the calling LWP sleep
 .\" ------------------------------------------------------------
 .Sh SYNOPSIS
@@ -42,6 +43,10 @@
 .Ft int
 .Fn kpause \
 "const char *wmesg" "bool intr" "int timeo" "kmutex_t *mtx"
+.Ft int
+.Fn kpause_ns \
+"const char *wmesg" "bool intr" "uint64_t when" "uint64_t slack" \
+"kmutex_t *mtx"
 .\" ------------------------------------------------------------
 .Sh DESCRIPTION
 .Fn kpause
@@ -83,6 +88,20 @@ one suitable for
 .Fn kpause .
 .Pp
 Zero means no timeout.
+.It Fa when , slack
+For
+.Fn kpause_ns ,
+which sleeps until a time rather than for a number of ticks:
+.Fa when
+is in nanoseconds of uptime, as
+.Xr callout_nsecuptime 9
+reads it, and must not be zero.
+The sleep ends no earlier than
+.Fa when ,
+and no later than
+.Fa when No + Fa slack
+as far as the clock interrupt hardware allows; see
+.Xr callout_schedule_ns 9 .
 .It Fa mtx
 Convenience and symmetry with other synchronization operations.
 If not
@@ -119,6 +138,7 @@ The timeout expired.
 .\" ------------------------------------------------------------
 .Sh SEE ALSO
 .Xr sigaction 2 ,
+.Xr callout 9 ,
 .Xr condvar 9 ,
 .Xr delay 9 ,
 .Xr errno 9 ,

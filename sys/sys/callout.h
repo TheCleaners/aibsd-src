@@ -34,19 +34,22 @@
 #define _SYS_CALLOUT_H_
 
 #include <sys/types.h>
+#ifdef _CALLOUT_PRIVATE
+#include <sys/rbtree.h>
+#endif
 
 /*
  * The callout implementation is private to kern_timeout.c yet uses
  * caller-supplied storage, as lightweight callout operations are
  * critical to system performance.
  *
- * The size of callout_t must remain constant in order to ensure ABI
- * compatibility for kernel modules: it may become smaller, but must
- * not grow.  If more space is required, rearrange the members of
- * callout_impl_t.
+ * Kernel modules embed callout_t, so its size is part of the kernel
+ * ABI: a change of size goes with a kernel version bump.  It grew by
+ * two 64-bit words for callouts scheduled by time.
  */
 typedef struct callout {
 	void	*_c_store[10];
+	uint64_t _c_store64[2];
 } callout_t;
 
 /* Internal flags. */
@@ -57,6 +60,8 @@ typedef struct callout {
 #define	CALLOUT_MTX		0x0010	/* function runs with a mutex held */
 #define	CALLOUT_RECMTX		0x0020	/* ... with a recursive mutex held */
 #define	CALLOUT_LOCKED		(CALLOUT_MTX | CALLOUT_RECMTX)
+#define	CALLOUT_TIMED		0x0040	/* scheduled by time, not ticks */
+#define	CALLOUT_INTREE		0x0080	/* pending on the time tree */
 
 /* End-user flags. */
 #define	CALLOUT_MPSAFE		0x0100	/* does not need kernel_lock */
@@ -70,6 +75,8 @@ b\02FIRED\0\
 b\03INVOKING\0\
 b\04MTX\0\
 b\05RECMTX\0\
+b\06TIMED\0\
+b\07INTREE\0\
 b\10MPSAFE\0\
 b\11RETURNUNLOCKED\0"
 
@@ -96,7 +103,10 @@ struct callout_circq {
 struct callout_cpu;
 
 typedef struct callout_impl {
-	struct callout_circq c_list;		/* linkage on queue */
+	union {
+		struct callout_circq c_list;	/* on the wheel or todo */
+		struct rb_node c_node;		/* on the time tree */
+	};
 	void	(*c_func)(void *);		/* function to call */
 	void	*c_arg;				/* function argument */
 	struct callout_cpu * volatile c_cpu;	/* associated CPU */
@@ -104,6 +114,8 @@ typedef struct callout_impl {
 	u_int	c_flags;			/* state of this entry */
 	u_int	c_magic;			/* magic number */
 	void	*c_lock;			/* mutex or recursive mutex */
+	uint64_t c_when;			/* TIMED: deadline, ns uptime */
+	uint64_t c_key;				/* TIMED: c_when + slack */
 } callout_impl_t;
 #define	CALLOUT_MAGIC		0x11deeba1
 
@@ -116,6 +128,7 @@ struct recmutex;
 
 void	callout_startup(void);
 void	callout_init_cpu(struct cpu_info *);
+void	callout_init_cpu_clockintr(struct cpu_info *);
 void	callout_hardclock(void);
 
 void	callout_init(callout_t *, u_int);
@@ -125,6 +138,10 @@ void	callout_destroy(callout_t *);
 void	callout_setfunc(callout_t *, void (*)(void *), void *);
 void	callout_reset(callout_t *, int, void (*)(void *), void *);
 void	callout_schedule(callout_t *, int);
+void	callout_reset_ns(callout_t *, uint64_t, uint64_t,
+	    void (*)(void *), void *);
+void	callout_schedule_ns(callout_t *, uint64_t, uint64_t);
+uint64_t callout_nsecuptime(void);
 bool	callout_stop(callout_t *);
 bool	callout_halt(callout_t *, void *);
 void	callout_lock_barrier(void *);

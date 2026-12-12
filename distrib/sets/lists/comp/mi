@@ -36338,9 +36338,12 @@
 ./usr/share/man/man9/callout_invoking.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_lock_barrier.9	comp-sys-man		.man
 ./usr/share/man/man9/callout_lock_held.9		comp-sys-man		.man
+./usr/share/man/man9/callout_nsecuptime.9	comp-sys-man		.man
 ./usr/share/man/man9/callout_pending.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_reset.9		comp-sys-man		.man
+./usr/share/man/man9/callout_reset_ns.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_schedule.9		comp-sys-man		.man
+./usr/share/man/man9/callout_schedule_ns.9	comp-sys-man		.man
 ./usr/share/man/man9/callout_setfunc.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_stop.9		comp-sys-man		.man
 ./usr/share/man/man9/cardbus.9			comp-sys-man		.man
@@ -36829,6 +36832,7 @@
 ./usr/share/man/man9/kmem_zalloc.9		comp-sys-man		.man
 ./usr/share/man/man9/knote.9			comp-sys-man		.man
 ./usr/share/man/man9/kpause.9			comp-sys-man		.man
+./usr/share/man/man9/kpause_ns.9			comp-sys-man		.man
 ./usr/share/man/man9/kpgsignal.9		comp-sys-man		.man
 ./usr/share/man/man9/kpreempt.9			comp-sys-man		.man
 ./usr/share/man/man9/kpreempt_disable.9		comp-sys-man		.man

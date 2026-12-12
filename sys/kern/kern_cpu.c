@@ -176,6 +176,7 @@ mi_cpu_attach(struct cpu_info *ci)
 	softint_init(ci);
 	callout_init_cpu(ci);
 	clockintr_init_cpu(ci);
+	callout_init_cpu_clockintr(ci);
 	xc_init_cpu(ci);
 	pool_cache_cpu_init(ci);
 	selsysinit(ci);

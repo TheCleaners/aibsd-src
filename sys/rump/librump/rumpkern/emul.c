@@ -29,6 +29,7 @@
 __KERNEL_RCSID(0, "$NetBSD: emul.c,v 1.202 2024/07/28 13:01:55 bad Exp $");
 
 #include <sys/param.h>
+#include <sys/callout.h>
 #include <sys/cprng.h>
 #include <sys/filedesc.h>
 #include <sys/fstrans.h>
@@ -148,6 +149,28 @@ kpause(const char *wmesg, bool intr, int timeo, kmutex_t *mtx)
 	sec = timeo / hz;
 	nsec = (timeo % hz) * (1000000000 / hz);
 	rv = rumpuser_clock_sleep(RUMPUSER_CLOCK_RELWALL, sec, nsec);
+	KASSERT(rv == 0);
+
+	if (mtx)
+		mutex_enter(mtx);
+
+	return 0;
+}
+
+int
+kpause_ns(const char *wmesg, bool intr, uint64_t when, uint64_t slack,
+    kmutex_t *mtx)
+{
+	uint64_t now, left;
+	int rv __diagused;
+
+	if (mtx)
+		mutex_exit(mtx);
+
+	now = callout_nsecuptime();
+	left = when > now ? when - now : 0;
+	rv = rumpuser_clock_sleep(RUMPUSER_CLOCK_RELWALL,
+	    left / 1000000000, left % 1000000000);
 	KASSERT(rv == 0);
 
 	if (mtx)

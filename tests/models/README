@@ -136,6 +136,22 @@ kern/ClockIntr.tla	Per-CPU queues of clock interrupt events
 			for the earliest event as it was before running
 			the last one.
 
+kern/CalloutTime.tla	Callouts due at a time rather than a tick
+			(callout_schedule_ns_locked, callout_softclock,
+			callout_tree_take_due, callout_event_rearm,
+			callout_hardclock): per-CPU trees ordered by
+			deadline plus slack, a clock interrupt event
+			armed for the earliest, scheduling and stopping
+			from any CPU, and a soft interrupt that takes
+			what is due in tree order and runs it.  No
+			callout runs before its time; a CPU at rest
+			with callouts has its event set no later than
+			the earliest of them, and believes so
+			(cc_armed).  Fails without arming at insert,
+			when the soft interrupt rearms for the earliest
+			callout as it was when it started, and without
+			the time check before running.
+
 kern/LwpContinue.tla	An LWP created suspended and the continue that
 			starts it (lwp_start, lwp_userret, lwp_continue):
 			the LWP suspends itself on its way to user
