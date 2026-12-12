@@ -24,7 +24,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd December 5, 2026
+.Dd December 11, 2026
 .Dt USBNET 9
 .Os
 .Sh NAME
@@ -37,6 +37,10 @@
 .Fn usbnet_set_link "struct usbnet *un" "bool link"
 .Ft void
 .Fn usbnet_link_update "struct usbnet *un" "bool link"
+.Ft void
+.Fn usbnet_reset "struct usbnet *un" "const char *why"
+.Ft int
+.Fn usbnet_reset_stopped "struct usbnet *un" "const char *why"
 .Ft struct ifnet *
 .Fn usbnet_ifp "struct usbnet *un"
 .Ft struct ethercom *
@@ -408,6 +412,23 @@ internally by
 .Pq optional .
 May or may not be called under
 .Xr IFNET_LOCK 9 .
+.It Ft int Fn (*uno_reset) "struct usbnet *un"
+(optional)
+Called after the device was reset
+.Pq see Sx DEVICE RESET ,
+with the interface stopped, to set the chip up as the driver's attach
+routine did: everything
+.Dq uno_init
+relies on and does not do itself.
+The interface's Ethernet address, capabilities and media are kept.
+The chip must be left set up for the media the interface had: where
+the PHY came through the reset with its link, no link change follows
+and
+.Dq uno_statchg
+is not called.
+Returns a standard
+.Xr errno 2
+value; a failure has the device attached anew.
 .It Ft int Fn (*uno_init) "struct ifnet *ifp"
 Initialize hardware activity
 .Pq optional .
@@ -620,6 +641,147 @@ After aborting all USB Tx/Rx transfers when bringing an interface down,
 the framework calls the optional
 .Fn uno_stop
 callback to disable the hardware.
+.Sh STALL WATCHDOG
+Some devices stop moving frames while their USB transfers still
+complete: transmissions leave and none arrive, and nothing reports an
+error.
+That alone is also what a network with nothing to say looks like, so
+the watchdog asks for more.
+Once a second, while the interface runs with link,
+.Nm
+checks whether all of this holds:
+.Bl -bullet -compact
+.It
+at least four transmit transfers have completed since the last frame
+arrived;
+.It
+that frame is older than four times the usual gap between frames on
+this interface while it has traffic, kept between 2 and 8 seconds (3
+seconds while no such rhythm is known); gaps of two seconds and more
+count as idleness and do not enter into it;
+.It
+since that frame, a neighbour that had answered before has stopped
+answering: the network stack probes a neighbour it has not heard from
+when it sends to it (neighbour unreachability detection, for ARP as
+for IPv6) and counts those that fail the probes, per interface.
+.El
+.Pp
+Left to itself the stack takes some 40 seconds from a neighbour's last
+sign of life to give it up.
+So when the first two hold and no neighbour is lost,
+.Nm
+asks the stack to probe the neighbours in use on the interface now
+.Pq Fn nd_probe_now ; event counter Dq stalls: neighbours probed :
+those heard from within the last half minute or sent to since, and the
+routers.
+Within three seconds each has answered, which is a frame received and
+ends the matter, or is lost, and the watchdog acts: some three seconds
+after the silence has grown long enough.
+On a network where the answers come this is all that happens, without
+a line in the message buffer.
+The silence is only the occasion to ask, which is why so short a one
+will do: asking in vain costs a few probes.
+While nothing but the answers arrives, or no neighbour is in use, the
+question is put again after twice as long each time, once a minute at
+most; frames less than two seconds apart end that.
+A device that goes deaf on an interface with traffic is so found within
+some ten seconds, also after the interface has been idle; within some
+seventy where frames arrive seconds apart while many more are sent.
+A neighbour entered by hand is not probed, and a host that talks to
+nobody is not watched.
+A neighbour that leaves a network otherwise silent looks the same as a
+deaf device.
+.Pp
+If so, it reports the silence in the message buffer and, if the driver
+has an
+.Dq uno_reset
+callback, resets the device
+.Pq event counter Dq device resets ,
+as
+.Fn usbnet_reset
+does.
+Two transmit watchdog timeouts in a row do the same.
+.Pp
+The watchdog never has a device detached and attached anew: the
+interface with its addresses and routes would go, on no more than the
+above.
+For a driver without
+.Dq uno_reset ,
+and where the host controller cannot reset a device in place, it says
+so once and leaves the device as it is.
+.Pp
+After a reset that brought no frame back, the next silence must last
+twice as long, up to 1024 times; the first frame received restores the
+usual limit.
+The sysctl variable
+.Va hw.usbnet.stall_reset
+set to 0 turns the watchdog's resets off.
+.Sh DEVICE RESET
+.Fn usbnet_reset
+asks for the device to be reset and set up again with the interface
+kept: its addresses, routes and packet filter listeners stay, and so
+does whatever is stacked on it.
+It only asks, and returns at once; the work is done by a job of the
+system's thread pool
+.Pq see Xr threadpool 9 ,
+which says
+.Fa why
+in the message buffer before it begins (the device may carry the
+console) and then
+.Bl -enum -compact
+.It
+stops the interface as bringing it down does;
+.It
+resets the device at its hub port with
+.Fn usbd_reset_device
+.Pq see Xr usbdi 9 ,
+after which the device is as it was when its driver attached;
+.It
+calls the driver's
+.Dq uno_reset
+callback, which sets the chip up as the driver's attach routine did;
+.It
+starts the interface as bringing it up does
+.Pq Dq uno_init ,
+and selects its media again.
+.El
+.Pp
+Nothing is done unless the interface is running, or while an earlier
+request is still being served.
+.Pp
+.Fn usbnet_reset_stopped
+is for a driver's
+.Dq uno_init
+callback that finds its device not answering while the interface is
+being brought up \(em nothing but a reset will make it answer, and
+.Fn usbnet_reset
+acts on a running interface only.
+It resets the device and calls
+.Dq uno_reset
+there and then, with the interface lock held as
+.Dq uno_init
+has it, and returns 0, after which
+.Dq uno_init
+goes on, or an error to fail with; a device that cannot be reset in
+place is detached and attached anew.
+.Pp
+If the driver has no
+.Dq uno_reset
+callback, if the host controller cannot reset a device in place, if
+the device has a second function with a driver of its own, or if the
+device does not come back as it was, the device is detached and
+attached anew instead, as unplugging it and plugging it back in would
+.Pq Dq device resets by re-enumeration :
+the interface that attaches then is a new one.
+This is for
+.Fn usbnet_reset ,
+that is, for a driver that was asked or that knows its device to be
+out of order; the stall watchdog's reset is done in place or not at
+all.
+.Pp
+A driver that lets its users ask for a reset must stop those callers
+before it calls
+.Fn usbnet_detach .
 .Sh MII
 For devices that have MII support these callbacks in
 .Fa struct usbnet_ops

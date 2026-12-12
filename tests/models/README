@@ -293,6 +293,34 @@ usb/UsbDeviceReset.tla	A device reset with its driver attached
 			runs: detached by the explore thread, by
 			another (a bus going away), and with another
 			driver on the device.
+usb/UsbnetReset.tla	The reset of a USB network device with its
+			interface kept (usbnet_reset, from the stall
+			watchdog or a driver's sysctl handler) against
+			the interface's detach: nothing reads the softc
+			once it is freed, every queued reset is served,
+			and detach finishes; the driver tears its
+			sysctl nodes down before usbnet_detach, which
+			waits for the reset outside IFNET_LOCK and
+			ends a device reset not yet begun itself, also
+			one asked for by a thread that brings the
+			interface up (usbnet_reset_stopped).
+			Three runs: the device detached by the explore
+			thread, and the driver alone detached by
+			another thread (drvctl -d), with the explore
+			thread held up and with it running.
+usb/UsbnetStall.run.c	When a USB network interface that receives
+			nothing is taken for deaf (usbnet_stall_gap,
+			usbnet_stall_verdict): never on a network where
+			no neighbour has stopped answering, whatever is
+			sent and however long the silence, with the
+			neighbours asked at most some sixty times an
+			hour; else the receive pipe first, within some
+			ten seconds on an interface with traffic (also
+			after it was idle) and seventy where frames
+			come seconds apart, then the device's reset at
+			doubling intervals where it can be reset in
+			place, and nothing more where it cannot.  Run,
+			not model-checked: see run-models.
 usb/UsbPipeAbort.tla	The queue of a USB pipe against an abort of it
 			(usbd_transfer, usb_transfer_complete,
 			usbd_ar_pipe): one callback at a time, nothing

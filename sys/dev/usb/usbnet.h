@@ -144,6 +144,8 @@ typedef unsigned (*usbnet_tx_prepare_cb)(struct usbnet *, struct mbuf *,
 /* Receive some packets callback. */
 typedef void (*usbnet_rx_loop_cb)(struct usbnet *, struct usbnet_chain *,
 				  uint32_t);
+/* Set the chip up as at attach, after the device's reset. */
+typedef int (*usbnet_reset_cb)(struct usbnet *);
 /* Tick callback. */
 typedef void (*usbnet_tick_cb)(struct usbnet *);
 /* Interrupt pipe callback. */
@@ -179,6 +181,7 @@ struct usbnet_ops {
 	usbnet_mii_statchg_cb	uno_statchg;		/* M */
 	usbnet_tx_prepare_cb	uno_tx_prepare;		/* T */
 	usbnet_rx_loop_cb	uno_rx_loop;		/* R */
+	usbnet_reset_cb		uno_reset;		/* I */
 	usbnet_tick_cb		uno_tick;		/* n */
 	usbnet_intr_cb		uno_intr;		/* n */
 };
@@ -275,6 +278,8 @@ struct usbnet {
 
 void usbnet_set_link(struct usbnet *, bool);
 void usbnet_link_update(struct usbnet *, bool);
+void	usbnet_reset(struct usbnet *, const char *);
+int	usbnet_reset_stopped(struct usbnet *, const char *);
 
 struct ifnet *usbnet_ifp(struct usbnet *);
 struct ethercom *usbnet_ec(struct usbnet *);
