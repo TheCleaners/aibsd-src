@@ -43,7 +43,11 @@ struct clockintr_stat {
 	uint64_t cs_run;		/* events run */
 	uint64_t cs_spurious;		/* dispatch calls with nothing queued */
 	uint64_t cs_kicks;		/* kicks sent to other CPUs */
-	uint64_t cs_late[CLOCKINTR_NLATE]; /* lateness histogram */
+	/*
+	 * Events by lateness: [0] under 1024 ns, [b] from 2^(b+9) ns to
+	 * twice that, the last one everything beyond.
+	 */
+	uint64_t cs_late[CLOCKINTR_NLATE];
 };
 
 #ifdef _KERNEL
@@ -63,6 +67,7 @@ struct cpu_info;
  * the queue lock held.
  */
 struct intrclock {
+	const char *ic_name;		/* for kern.clockintr.intrclock */
 	void *ic_cookie;
 	void (*ic_rearm)(void *, uint64_t);
 	void (*ic_trigger)(void *);

@@ -63,6 +63,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/ipi.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
+#include <sys/sysctl.h>
 #include <sys/systm.h>
 #include <sys/timevar.h>
 
@@ -602,6 +603,129 @@ clockqueue_intrclock_reprogram(struct clockqueue *cq)
 	    cq->cq_armed <= TAILQ_FIRST(&cq->cq_pend)->cl_expiration)
 		return;		/* already set early enough */
 	clockqueue_rearm(cq, clockintr_nsecuptime());
+}
+
+/*
+ * kern.clockintr: statistics summed over all CPUs, and the timer in use.
+ */
+static void
+clockintr_stat_sum(struct clockintr_stat *sum)
+{
+	struct clockintr_stat one;
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+	struct clockqueue *cq;
+	uint64_t *s, *o;
+	uint32_t gen;
+	u_int i;
+
+	memset(sum, 0, sizeof(*sum));
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		cq = clockqueue_of(ci);
+		if (cq == NULL)
+			continue;
+		do {
+			while ((gen = atomic_load_acquire(&cq->cq_gen)) == 0)
+				SPINLOCK_BACKOFF_HOOK;
+			memcpy(&one, &cq->cq_stat, sizeof(one));
+			membar_consumer();
+		} while (gen != atomic_load_relaxed(&cq->cq_gen));
+		s = (uint64_t *)sum;
+		o = (uint64_t *)&one;
+		for (i = 0; i < sizeof(one) / sizeof(uint64_t); i++)
+			s[i] += o[i];
+	}
+}
+
+static int
+sysctl_clockintr_stat(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct clockintr_stat sum;
+
+	clockintr_stat_sum(&sum);
+	node.sysctl_data = &sum;
+	node.sysctl_size = sizeof(sum);
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static int
+sysctl_clockintr_field(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct clockintr_stat sum;
+	uint64_t v;
+
+	clockintr_stat_sum(&sum);
+	memcpy(&v, (const char *)&sum + (uintptr_t)rnode->sysctl_data,
+	    sizeof(v));
+	node.sysctl_data = &v;
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+static int
+sysctl_clockintr_intrclock(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+	struct clockqueue *cq;
+	char ic[32] = "none";
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		cq = clockqueue_of(ci);
+		if (cq != NULL && (cq->cq_flags & CQ_INTRCLOCK) &&
+		    cq->cq_intrclock.ic_name != NULL) {
+			strlcpy(ic, cq->cq_intrclock.ic_name, sizeof(ic));
+			break;
+		}
+	}
+	node.sysctl_data = ic;
+	node.sysctl_size = strlen(ic) + 1;
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+SYSCTL_SETUP(sysctl_kern_clockintr_setup, "kern.clockintr")
+{
+	static const struct {
+		const char *name, *descr;
+		size_t off;
+	} fields[] = {
+#define F(n, d)	{ #n, d, offsetof(struct clockintr_stat, cs_##n) }
+		F(dispatched, "Time spent dispatching (ns)"),
+		F(early, "Timer interrupts that found nothing due"),
+		F(earliness, "Total earliness of those (ns)"),
+		F(lateness, "Total lateness of dispatches that ran events (ns)"),
+		F(prompt, "Timer interrupts that ran events"),
+		F(run, "Events run"),
+		F(spurious, "Timer interrupts with nothing queued"),
+		F(kicks, "Kicks sent to other CPUs"),
+#undef F
+	};
+	const struct sysctlnode *node;
+	u_int i;
+
+	if (sysctl_createv(clog, 0, NULL, &node, CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "clockintr",
+	    SYSCTL_DESCR("Clock interrupt queues"),
+	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_STRING, "intrclock",
+	    SYSCTL_DESCR("Timer driving the queues"),
+	    sysctl_clockintr_intrclock, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_STRUCT, "stats",
+	    SYSCTL_DESCR("struct clockintr_stat summed over CPUs"),
+	    sysctl_clockintr_stat, 0, NULL, sizeof(struct clockintr_stat),
+	    CTL_CREATE, CTL_EOL);
+	for (i = 0; i < __arraycount(fields); i++) {
+		sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+		    CTLTYPE_QUAD, fields[i].name,
+		    SYSCTL_DESCR(fields[i].descr),
+		    sysctl_clockintr_field, 0, (void *)fields[i].off, 0,
+		    CTL_CREATE, CTL_EOL);
+	}
 }
 
 /*
