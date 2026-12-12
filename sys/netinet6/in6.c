@@ -1310,6 +1310,8 @@ in6_update_ifa1(struct ifnet *ifp, struct in6_aliasreq *ifra,
 		ia->ia6_lifetime.ia6t_pltime = 0;
 		ia->ia6_lifetime.ia6t_preferred = time_uptime;
 	}
+	if (!hostIsNew)
+		nd6_timer_kick();
 
 	if (!send_rtm_newaddr) {
 		/*
@@ -1423,6 +1425,10 @@ in6_update_ifa1(struct ifnet *ifp, struct in6_aliasreq *ifra,
 		/* +1 ensures callout is always used */
 		nd6_dad_start(&ia->ia_ifa, dad_delay + 1);
 	}
+
+	/* Now on the list for the walk, if new. */
+	if (hostIsNew)
+		nd6_timer_kick();
 
 	if (iap != NULL) {
 		*iap = ia;

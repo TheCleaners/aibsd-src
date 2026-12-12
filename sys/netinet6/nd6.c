@@ -113,12 +113,16 @@ static void nd6_llinfo_missed(struct ifnet *, const union l3addr *,
     int16_t, struct mbuf *);
 static void nd6_timer(void *);
 static void nd6_timer_work(struct work *, void *);
+static void nd6_timer_due(time_t *, const struct in6_ifaddr *, bool);
 static struct nd_opt_hdr *nd6_option(union nd_opts *);
 
 static callout_t nd6_slowtimo_ch;
 static callout_t nd6_timer_ch;
 static struct workqueue	*nd6_timer_wq;
 static struct work	nd6_timer_wk;
+static unsigned int	nd6_timer_queued;	/* nd6_timer_wk on the queue */
+static kmutex_t		nd6_timer_lock;		/* nd6_timer_gen, callout time */
+static unsigned int	nd6_timer_gen;		/* lifetime changes */
 
 struct nd_domain nd6_nd_domain = {
 	.nd_family = AF_INET6,
@@ -153,6 +157,8 @@ nd6_init(void)
 
 	callout_init(&nd6_slowtimo_ch, CALLOUT_MPSAFE);
 	callout_init(&nd6_timer_ch, CALLOUT_MPSAFE);
+	callout_setfunc(&nd6_timer_ch, nd6_timer, NULL);
+	mutex_init(&nd6_timer_lock, MUTEX_DEFAULT, IPL_NONE);
 
 	error = workqueue_create(&nd6_timer_wq, "nd6_timer",
 	    nd6_timer_work, NULL, PRI_SOFTNET, IPL_SOFTNET, WQ_MPSAFE);
@@ -162,7 +168,7 @@ nd6_init(void)
 	/* start timer */
 	callout_reset(&nd6_slowtimo_ch, ND6_SLOWTIMER_INTERVAL * hz,
 	    nd6_slowtimo, NULL);
-	callout_reset(&nd6_timer_ch, hz, nd6_timer, NULL);
+	/* nd6_timer: set by the first address with a finite lifetime. */
 }
 
 struct nd_kifinfo *
@@ -453,9 +459,13 @@ nd6_timer_work(struct work *wk, void *arg)
 	struct in6_ifaddr *ia6, *nia6;
 	int s, bound;
 	struct psref psref;
+	time_t next = 0, now = time_uptime;
+	unsigned int gen;
 
-	callout_reset(&nd6_timer_ch, nd6_prune * hz,
-	    nd6_timer, NULL);
+	atomic_store_relaxed(&nd6_timer_queued, 0);
+	mutex_enter(&nd6_timer_lock);
+	gen = nd6_timer_gen;
+	mutex_exit(&nd6_timer_lock);
 
 	SOFTNET_KERNEL_LOCK_UNLESS_NET_MPSAFE();
 
@@ -497,6 +507,7 @@ nd6_timer_work(struct work *wk, void *arg)
 				ia6->ia6_flags |= IN6_IFF_DEPRECATED;
 				rt_addrmsg(RTM_NEWADDR, (struct ifaddr *)ia6);
 			}
+			nd6_timer_due(&next, ia6, false);
 		} else {
 			/*
 			 * A new RA might have made a deprecated address
@@ -506,6 +517,7 @@ nd6_timer_work(struct work *wk, void *arg)
 				ia6->ia6_flags &= ~IN6_IFF_DEPRECATED;
 				rt_addrmsg(RTM_NEWADDR, (struct ifaddr *)ia6);
 			}
+			nd6_timer_due(&next, ia6, true);
 		}
 		s = pserialize_read_enter();
 		ia6_release(ia6, &psref);
@@ -514,13 +526,69 @@ nd6_timer_work(struct work *wk, void *arg)
 	curlwp_bindx(bound);
 
 	SOFTNET_KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+
+	/*
+	 * A lifetime changed during the walk may have been missed: run
+	 * again at once.  Otherwise wait for the first address to become
+	 * deprecated or invalid, at least nd6_prune seconds; with none
+	 * to come, stay unset until nd6_timer_kick().
+	 */
+	mutex_enter(&nd6_timer_lock);
+	if (gen != nd6_timer_gen)
+		callout_schedule(&nd6_timer_ch, 1);
+	else if (next != 0) {
+		time_t wait = MAX(next - now, MAX(nd6_prune, 1));
+
+		callout_schedule(&nd6_timer_ch,
+		    (int)MIN(wait, (time_t)(INT_MAX / 2 / hz)) * hz);
+	}
+	mutex_exit(&nd6_timer_lock);
+}
+
+/*
+ * The uptime at which ia6 becomes invalid, or deprecated if it is
+ * still preferred, lowers *next (0: none yet).  IFA6_IS_DEPRECATED and
+ * IFA6_IS_INVALID turn true one second past the lifetime.
+ */
+static void
+nd6_timer_due(time_t *next, const struct in6_ifaddr *ia6, bool preferred)
+{
+	const struct in6_addrlifetime *lt = &ia6->ia6_lifetime;
+	time_t t;
+
+	if (lt->ia6t_vltime != ND6_INFINITE_LIFETIME) {
+		t = ia6->ia6_updatetime + (time_t)lt->ia6t_vltime + 1;
+		if (*next == 0 || t < *next)
+			*next = t;
+	}
+	if (preferred && lt->ia6t_pltime != ND6_INFINITE_LIFETIME) {
+		t = ia6->ia6_updatetime + (time_t)lt->ia6t_pltime + 1;
+		if (*next == 0 || t < *next)
+			*next = t;
+	}
+}
+
+/*
+ * An address's lifetimes were set: walk the addresses soon, to set the
+ * timer for them.
+ */
+void
+nd6_timer_kick(void)
+{
+
+	mutex_enter(&nd6_timer_lock);
+	nd6_timer_gen++;
+	callout_schedule(&nd6_timer_ch, 1);
+	mutex_exit(&nd6_timer_lock);
 }
 
 static void
 nd6_timer(void *ignored_arg)
 {
 
-	workqueue_enqueue(nd6_timer_wq, &nd6_timer_wk, NULL);
+	/* A kick may come while the work waits on the queue. */
+	if (atomic_cas_uint(&nd6_timer_queued, 0, 1) == 0)
+		workqueue_enqueue(nd6_timer_wq, &nd6_timer_wk, NULL);
 }
 
 /*
