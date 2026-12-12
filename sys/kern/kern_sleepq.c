@@ -43,6 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_sleepq.c,v 1.88 2026/01/04 01:41:42 riastradh E
 #include <sys/cpu.h>
 #include <sys/intr.h>
 #include <sys/kernel.h>
+#include <sys/lockdebug.h>
 #include <sys/ktrace.h>
 #include <sys/pool.h>
 #include <sys/proc.h>
@@ -351,6 +352,10 @@ sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
 	bool early = false;
 
 	ktrcsw(1, 0, syncobj);
+
+	/* Blocking on a lock is the turnstiles' business, not a sleep. */
+	if (syncobj != &mutex_syncobj && syncobj != &rw_syncobj)
+		LOCKDEBUG_SLEEP(l->l_wmesg, timo != 0);
 
 	/*
 	 * If sleeping interruptably, check for pending signals, exits or

@@ -15,6 +15,8 @@ __RCSID("$NetBSD$");
 #include <sys/sysctl.h>
 
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <atf-c.h>
@@ -63,6 +65,66 @@ ATF_TC_BODY(halt_moved, tc)
 }
 
 /* Callouts with a lock: tests 100 and up of the module, in its order. */
+/*
+ * The counts that a LOCKDEBUG kernel has of sleeps under the wait
+ * message, entered with an adaptive mutex held: without a timeout and
+ * with one, over all places.
+ */
+static void
+sleepheld_counts(const char *wmesg, unsigned long long *untimed,
+    unsigned long long *timed)
+{
+	const char *name = "kern.lockdebug.sleepheld";
+	unsigned long long u, t;
+	char *buf, *line, *last, w[32];
+	size_t len;
+
+	*untimed = *timed = 0;
+	if (sysctlbyname(name, NULL, &len, NULL, 0) != 0)
+		atf_tc_skip("no %s: not a LOCKDEBUG kernel", name);
+	len += 4096;
+	ATF_REQUIRE((buf = malloc(len)) != NULL);
+	ATF_REQUIRE_EQ_MSG(sysctlbyname(name, buf, &len, NULL, 0), 0,
+	    "%s: %s", name, strerror(errno));
+	for (line = strtok_r(buf, "\n", &last); line != NULL;
+	    line = strtok_r(NULL, "\n", &last)) {
+		if (sscanf(line, "%llu %llu %31s", &u, &t, w) == 3 &&
+		    strcmp(w, wmesg) == 0) {
+			*untimed += u;
+			*timed += t;
+		}
+	}
+	free(buf);
+}
+
+ATF_TC(sleepheld);
+ATF_TC_HEAD(sleepheld, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "a LOCKDEBUG kernel counts the "
+	    "sleeps entered with an adaptive mutex held, those with a "
+	    "timeout apart from those without");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(sleepheld, tc)
+{
+	unsigned long long tu0, tt0, wu0, wt0, tu1, tt1, wu1, wt1;
+
+	sleepheld_counts("slhtimed", &tu0, &tt0);
+	sleepheld_counts("slhwait", &wu0, &wt0);
+	run(2);
+	sleepheld_counts("slhtimed", &tu1, &tt1);
+	sleepheld_counts("slhwait", &wu1, &wt1);
+
+	/*
+	 * One sleep of each kind, each with two mutexes held: the
+	 * test's, and the one the tester holds while a test runs.
+	 */
+	ATF_CHECK_EQ_MSG(tt1 - tt0, 2, "timed %llu -> %llu", tt0, tt1);
+	ATF_CHECK_EQ_MSG(tu1 - tu0, 0, "untimed %llu -> %llu", tu0, tu1);
+	ATF_CHECK_EQ_MSG(wu1 - wu0, 2, "untimed %llu -> %llu", wu0, wu1);
+	ATF_CHECK_EQ_MSG(wt1 - wt0, 0, "timed %llu -> %llu", wt0, wt1);
+}
+
 #define	LOCK_TC(tname, num, tdescr)					      \
 ATF_TC(tname);								      \
 ATF_TC_HEAD(tname, tc)							      \
@@ -124,6 +186,7 @@ ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, halt_moved);
+	ATF_TP_ADD_TC(tp, sleepheld);
 	ATF_TP_ADD_TC(tp, fire_mtx);
 	ATF_TP_ADD_TC(tp, fire_mtx_unlocked);
 	ATF_TP_ADD_TC(tp, fire_rec);

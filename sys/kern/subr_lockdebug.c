@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_lockdebug.c,v 1.83 2022/09/02 06:01:38 nakayama
 
 #ifdef _KERNEL_OPT
 #include "opt_ddb.h"
+#include "ksyms.h"
 #endif
 
 #include <sys/param.h>
@@ -53,6 +54,8 @@ __KERNEL_RCSID(0, "$NetBSD: subr_lockdebug.c,v 1.83 2022/09/02 06:01:38 nakayama
 #include <sys/rbtree.h>
 #include <sys/ksyms.h>
 #include <sys/kcov.h>
+#include <sys/pserialize.h>
+#include <sys/sysctl.h>
 
 #include <machine/lock.h>
 
@@ -98,7 +101,7 @@ typedef struct lockdebug {
 	uint8_t		ld_flags;
 	uint8_t		ld_shwant;	/* advisory */
 	uint8_t		ld_exwant;	/* advisory */
-	uint8_t		ld_unused;
+	uint8_t		ld_callouts;	/* callouts bound to the lock */
 } volatile lockdebug_t;
 
 typedef _TAILQ_HEAD(lockdebuglist, struct lockdebug, volatile) lockdebuglist_t;
@@ -326,6 +329,7 @@ lockdebug_alloc(const char *func, size_t line, volatile void *lock,
 	ld->ld_unlocked = 0;
 	ld->ld_lwp = NULL;
 	ld->ld_initaddr = initaddr;
+	ld->ld_callouts = 0;
 	ld->ld_flags = (lo->lo_type == LOCKOPS_SLEEP ? LD_SLEEPER : 0);
 	lockdebug_lock_cpus();
 	(void)rb_tree_insert_node(&ld_rb_tree, __UNVOLATILE(ld));
@@ -669,6 +673,263 @@ lockdebug_barrier(const char *func, size_t line, volatile void *onelock,
 		    l->l_shlocks);
 	}
 }
+
+/*
+ * Sleeps entered with an adaptive mutex held.
+ *
+ * A mutex is for short waits: whoever wants one that is held spins or
+ * blocks with nothing to wake it but the release, and a soft interrupt
+ * that wants it keeps every other handler of its level on that CPU
+ * waiting.  A thread that sleeps with a mutex held makes all of that
+ * as long as its sleep.  Such sleeps are counted here, one count for
+ * each mutex held, by the place where the mutex was initialised, the
+ * place where it was taken and the wait message of the sleep, those
+ * with a timeout apart from those without.  Blocking on another mutex
+ * or on a reader/writer lock is not a sleep in this sense, and
+ * reader/writer locks held across a sleep are not counted: they are
+ * made for it.
+ *
+ * The table has a fixed size and is filled at splhigh under a spin
+ * lock; what does not fit is counted as dropped.  The wait message is
+ * copied, since it may be a string of a module that is gone by the
+ * time the table is read.  sysctl kern.lockdebug.sleepheld gives the
+ * table as text, to the super user: it has kernel addresses in it.
+ */
+#ifdef _KERNEL
+#define	LD_SLEEP_SLOTS	512		/* a power of two */
+
+struct ld_sleep {
+	uintptr_t	ls_initaddr;	/* where the mutex was initialised */
+	uintptr_t	ls_locked;	/* where it was taken */
+	char		ls_wmesg[16];
+	uint64_t	ls_count[2];	/* untimed, timed */
+};
+
+static struct ld_sleep		ld_sleeps[LD_SLEEP_SLOTS];
+static __cpu_simple_lock_t	ld_sleep_lk;
+static uint64_t			ld_sleep_dropped;
+static uint64_t			ld_sleep_total[2];
+
+extern lockops_t mutex_adaptive_lockops;	/* kern_mutex.c */
+
+static inline bool
+lockdebug_ismutex(lockdebug_t *ld)
+{
+
+	/* An adaptive mutex (a recmutex(9) is one inside), by its ops. */
+	return ld->ld_lockops == &mutex_adaptive_lockops;
+}
+
+static void
+lockdebug_sleep_count(lockdebug_t *ld, const char *wmesg, bool timed)
+{
+	const uintptr_t initaddr = ld->ld_initaddr;
+	const uintptr_t locked = ld->ld_locked;
+	struct ld_sleep *ls;
+	char w[sizeof(ls->ls_wmesg)];
+	u_int h, i;
+
+	memset(w, 0, sizeof(w));
+	strlcpy(w, wmesg != NULL ? wmesg : "", sizeof(w));
+	h = (u_int)((initaddr >> 2) * 31 + (locked >> 2) * 131 + w[0] +
+	    (w[1] << 8));
+
+	__cpu_simple_lock(&ld_sleep_lk);
+	ld_sleep_total[timed]++;
+	for (i = 0; i < LD_SLEEP_SLOTS; i++) {
+		ls = &ld_sleeps[(h + i) & (LD_SLEEP_SLOTS - 1)];
+		if (ls->ls_initaddr == 0) {
+			ls->ls_initaddr = initaddr;
+			ls->ls_locked = locked;
+			memcpy(ls->ls_wmesg, w, sizeof(w));
+		} else if (ls->ls_initaddr != initaddr ||
+		    ls->ls_locked != locked ||
+		    memcmp(ls->ls_wmesg, w, sizeof(w)) != 0)
+			continue;
+		ls->ls_count[timed]++;
+		break;
+	}
+	if (i == LD_SLEEP_SLOTS)
+		ld_sleep_dropped++;
+	__cpu_simple_unlock(&ld_sleep_lk);
+}
+
+/*
+ * lockdebug_sleep:
+ *
+ *	The LWP is about to sleep, other than for a lock.  Count the
+ *	sleep against each adaptive mutex that it holds.  If the sleep
+ *	has a timeout and a callout is bound to one of them (see
+ *	callout_init_mtx()), panic: the soft interrupt that is to end
+ *	the sleep may be the one that waits for the mutex.
+ */
+void
+lockdebug_sleep(const char *func, size_t line, const char *wmesg, bool timed)
+{
+	struct lwp *l = curlwp;
+	lockdebug_t *ld;
+	int s;
+
+	if (__predict_false(panicstr != NULL || ld_panic))
+		return;
+	if (__predict_true(TAILQ_FIRST(&l->l_ld_locks) == NULL))
+		return;
+
+	/* Only the LWP itself changes the list, and what it holds stays. */
+	s = splhigh();
+	TAILQ_FOREACH(ld, &l->l_ld_locks, ld_chain) {
+		if (!lockdebug_ismutex(ld))
+			continue;
+		if (__predict_false(timed && ld->ld_callouts != 0)) {
+			__cpu_simple_lock(&ld->ld_spinlock);
+			lockdebug_abort1(func, line, ld, s,
+			    "sleep with a timeout, holding the lock of a "
+			    "callout", true);
+			return;
+		}
+		lockdebug_sleep_count(ld, wmesg, timed);
+	}
+	splx(s);
+}
+
+/*
+ * lockdebug_callout:
+ *
+ *	A callout is bound to the mutex, or one that was is destroyed.
+ *	The count does not go beyond its field: a lock with that many
+ *	callouts keeps the mark for good.  The lock may be gone before
+ *	its last callout is destroyed.
+ */
+void
+lockdebug_callout(volatile void *lock, bool bound)
+{
+	lockdebug_t *ld;
+	int s;
+
+	if (__predict_false(panicstr != NULL || ld_panic))
+		return;
+
+	s = splhigh();
+	if ((ld = lockdebug_lookup1(lock)) != NULL) {
+		if (bound) {
+			if (ld->ld_callouts != UINT8_MAX)
+				ld->ld_callouts++;
+		} else if (ld->ld_callouts != 0 &&
+		    ld->ld_callouts != UINT8_MAX)
+			ld->ld_callouts--;
+		__cpu_simple_unlock(&ld->ld_spinlock);
+	}
+	splx(s);
+}
+
+#ifndef _RUMPKERNEL
+static int
+lockdebug_sleep_name(char *buf, size_t len, uintptr_t addr)
+{
+#if NKSYMS > 0 || NDDB > 0 || NMODULAR > 0
+	const char *mod, *sym;
+	unsigned long val;
+	int n = -1, s;
+
+	s = pserialize_read_enter();
+	if (ksyms_getname(&mod, &sym, (vaddr_t)addr,
+	    KSYMS_CLOSEST | KSYMS_PROC) == 0) {
+		if (ksyms_getval_unlocked(mod, sym, NULL, &val,
+		    KSYMS_ANY) == 0 && val <= addr)
+			n = snprintf(buf, len, "%s+%#lx", sym,
+			    (unsigned long)(addr - val));
+		else
+			n = snprintf(buf, len, "%s", sym);
+	}
+	pserialize_read_exit(s);
+	if (n >= 0)
+		return n;
+#endif
+	return snprintf(buf, len, "%#" PRIxPTR, addr);
+}
+
+/*
+ * sysctl kern.lockdebug.sleepheld: the table as text, a line for each
+ * place: sleeps without a timeout, sleeps with one, the wait message,
+ * where the mutex was initialised, where it was taken.
+ */
+static int
+lockdebug_sysctl_sleepheld(SYSCTLFN_ARGS)
+{
+	const size_t linelen = 160;
+	const size_t size = (LD_SLEEP_SLOTS + 3) * linelen;
+	struct sysctlnode node;
+	struct ld_sleep *copy, *ls;
+	uint64_t dropped, total[2];
+	char *buf, in[64], at[64];
+	size_t off = 0;
+	u_int i;
+	int error, s;
+
+	if (oldp == NULL && newp == NULL) {
+		*oldlenp = size;
+		return 0;
+	}
+
+	copy = kmem_alloc(sizeof(ld_sleeps), KM_SLEEP);
+	buf = kmem_alloc(size, KM_SLEEP);
+
+	s = splhigh();
+	__cpu_simple_lock(&ld_sleep_lk);
+	memcpy(copy, ld_sleeps, sizeof(ld_sleeps));
+	dropped = ld_sleep_dropped;
+	total[0] = ld_sleep_total[0];
+	total[1] = ld_sleep_total[1];
+	__cpu_simple_unlock(&ld_sleep_lk);
+	splx(s);
+
+	off += snprintf(buf + off, size - off,
+	    "%10s %10s %-15s %s\n", "untimed", "timed", "wmesg",
+	    "mutex initialised in, taken in");
+	for (i = 0; i < LD_SLEEP_SLOTS; i++) {
+		ls = &copy[i];
+		if (ls->ls_initaddr == 0)
+			continue;
+		lockdebug_sleep_name(in, sizeof(in), ls->ls_initaddr);
+		lockdebug_sleep_name(at, sizeof(at), ls->ls_locked);
+		ls->ls_wmesg[sizeof(ls->ls_wmesg) - 1] = '\0';
+		off += snprintf(buf + off, size - off,
+		    "%10" PRIu64 " %10" PRIu64 " %-15s %s, %s\n",
+		    ls->ls_count[0], ls->ls_count[1], ls->ls_wmesg, in, at);
+		if (off >= size - linelen)
+			break;
+	}
+	off += snprintf(buf + off, size - off,
+	    "%10" PRIu64 " %10" PRIu64 " %-15s\n%10" PRIu64 " %10s %-15s\n",
+	    total[0], total[1], "(all)", dropped, "", "(not recorded)");
+
+	node = *rnode;
+	node.sysctl_data = buf;
+	node.sysctl_size = off + 1;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+
+	kmem_free(buf, size);
+	kmem_free(copy, sizeof(ld_sleeps));
+	return error;
+}
+
+SYSCTL_SETUP(lockdebug_sysctl_setup, "sysctl kern.lockdebug subtree setup")
+{
+	const struct sysctlnode *rnode;
+
+	if (sysctl_createv(clog, 0, NULL, &rnode, CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "lockdebug",
+	    SYSCTL_DESCR("Lock debugging"),
+	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	sysctl_createv(clog, 0, &rnode, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_PRIVATE,
+	    CTLTYPE_STRING, "sleepheld",
+	    SYSCTL_DESCR("Sleeps entered with an adaptive mutex held"),
+	    lockdebug_sysctl_sleepheld, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+}
+#endif	/* !_RUMPKERNEL */
+#endif	/* _KERNEL */
 
 /*
  * lockdebug_mem_check:

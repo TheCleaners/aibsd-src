@@ -121,6 +121,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/kernel.h>
+#include <sys/lockdebug.h>
 #include <sys/callout.h>
 #include <sys/lwp.h>
 #include <sys/mutex.h>
@@ -521,6 +522,8 @@ callout_init_lock(callout_t *cs, void *lk, u_int flags, u_int kind)
 	callout_init(cs, CALLOUT_MPSAFE);
 	c->c_lock = lk;
 	c->c_flags |= kind | (flags & CALLOUT_RETURNUNLOCKED);
+	/* A recursive mutex begins with its mutex. */
+	LOCKDEBUG_CALLOUT(lk, true);
 }
 
 void
@@ -563,6 +566,8 @@ callout_destroy(callout_t *cs)
 	KASSERTMSG(!callout_running_somewhere_else(c, c->c_cpu),
 	    "running callout %p: c_func (%p) c_flags (%#x) destroyed from %p",
 	    c, c->c_func, c->c_flags, __builtin_return_address(0));
+	if ((c->c_flags & CALLOUT_LOCKED) != 0)
+		LOCKDEBUG_CALLOUT(c->c_lock, false);
 	c->c_magic = 0;
 }
 

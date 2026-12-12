@@ -652,6 +652,14 @@ It does not check lock order: a deadlock between two locks taken in
 opposite orders still hangs.
 It will also check for memory being freed to not contain initialised
 lock primitives.
+Sleeps that a thread enters with an adaptive mutex held are counted,
+by the place where the mutex was initialised, the place where it was
+taken and the wait message, those with a timeout apart from those
+without; the super user reads the counts with
+.Li sysctl kern.lockdebug.sleepheld .
+A sleep with a timeout while holding a mutex that a callout is bound to
+.Pq see Xr callout 9
+is a panic.
 Functions for use in
 .Xr ddb 4
 to check lock chains etc. are also enabled.

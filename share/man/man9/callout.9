@@ -236,6 +236,10 @@ Its holder must not wait for anything that a callout brings about, a
 sleep with a timeout least of all: the timer that would end the sleep
 may be due on that CPU, behind the callout whose soft interrupt waits
 for the lock, and neither would ever proceed.
+A kernel with
+.Cd options LOCKDEBUG
+panics when a thread goes to sleep with a timeout while it holds a
+lock that a callout is bound to.
 .Pp
 The lock is taken in a soft interrupt, so a mutex that is held while
 sleeping delays all callouts of that CPU.

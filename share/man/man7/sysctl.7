@@ -782,6 +782,16 @@ of the
 .It Li kern.labelsector ( Dv KERN_LABELSECTOR )
 The sector number containing the
 .Xr disklabel 5 .
+.It Li kern.lockdebug.sleepheld
+In a kernel with
+.Cd options LOCKDEBUG ,
+the sleeps that threads entered with an adaptive mutex held, as text:
+for each place the number of sleeps without a timeout, the number with
+one, the wait message, where the mutex was initialised and where it
+was taken.
+The last lines give the sums and the number of sleeps that did not fit
+into the table.
+Only the super user can read it.
 .It Li kern.login_name_max ( Dv KERN_LOGIN_NAME_MAX )
 The size of the storage required for a login name, in bytes,
 including the terminating NUL.

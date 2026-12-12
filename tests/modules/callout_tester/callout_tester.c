@@ -19,6 +19,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/atomic.h>
 #include <sys/callout.h>
+#include <sys/condvar.h>
 #include <sys/cpu.h>
 #include <sys/kernel.h>
 #include <sys/kthread.h>
@@ -163,6 +164,59 @@ out:
 	mutex_destroy(&mv.lock);
 }
 
+/*
+ * Sleeps with an adaptive mutex held, one with a timeout and one
+ * without, under wait messages of their own: for the test of the
+ * counts that a LOCKDEBUG kernel keeps of such sleeps.
+ */
+struct sleepheld {
+	kmutex_t	held;
+	kmutex_t	lock;
+	kcondvar_t	cv;
+	callout_t	ch;
+	bool		woken;
+};
+
+static void
+sleepheld_wake(void *arg)
+{
+	struct sleepheld *sh = arg;
+
+	mutex_enter(&sh->lock);
+	sh->woken = true;
+	cv_broadcast(&sh->cv);
+	mutex_exit(&sh->lock);
+}
+
+static void
+test_sleepheld(void)
+{
+	struct sleepheld sh;
+
+	mutex_init(&sh.held, MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&sh.lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&sh.cv, "slhwait");
+	callout_init(&sh.ch, CALLOUT_MPSAFE);
+	callout_setfunc(&sh.ch, sleepheld_wake, &sh);
+	sh.woken = false;
+
+	mutex_enter(&sh.held);
+	kpause("slhtimed", false, 2, NULL);
+	mutex_enter(&sh.lock);
+	callout_schedule(&sh.ch, 2);
+	while (!sh.woken)
+		cv_wait(&sh.cv, &sh.lock);
+	mutex_exit(&sh.lock);
+	mutex_exit(&sh.held);
+
+	callout_halt(&sh.ch, NULL);
+	callout_destroy(&sh.ch);
+	cv_destroy(&sh.cv);
+	mutex_destroy(&sh.lock);
+	mutex_destroy(&sh.held);
+	strlcpy(result, "ok", sizeof(result));
+}
+
 static int
 sysctl_run(SYSCTLFN_ARGS)
 {
@@ -178,6 +232,7 @@ sysctl_run(SYSCTLFN_ARGS)
 	strlcpy(result, "started", sizeof(result));
 	switch (n) {
 	case 1:	test_halt_moved();	break;
+	case 2:	test_sleepheld();	break;
 	default:
 		/* From 100 on: the tests of callouts with a lock. */
 		if (n >= 100 && n < 100 + CALLOUT_LOCK_NTESTS) {
