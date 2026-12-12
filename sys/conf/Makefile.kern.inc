@@ -398,6 +398,22 @@ OBJS=	${ALLFILES:C|\.[csS]$|.o|}
 SRCS=	${ALLFILES:M*.[csS]}
 .endif # ___USE_SUFFIX_RULES___
 
+# Every object of the kernel has a name of its own.  config(1) sees to
+# that among the files it lists; the objects that the port's Makefile
+# adds (MD_OBJS, the objects of MD_CFILES and MD_SFILES, EXTRA_OBJ) are
+# checked against those here: a second object of a name would take the
+# place of the first in the build directory.
+_OBJNAMES=	${_MD_OBJS:T} ${MD_CFILES:T:R:=.o} ${MD_SFILES:T:R:=.o}
+_OBJNAMES:=	${_OBJNAMES:O:u} ${OBJS:T} ${EXTRA_OBJ:T}
+.if ${_OBJNAMES:O} != ${_OBJNAMES:O:u}
+.for _o in ${_OBJNAMES:O:u}
+.if ${_OBJNAMES:M${_o}:[#]} > 1
+_OBJDUPS+=	${_o}
+.endif
+.endfor
+.error More than one file of the kernel gives: ${_OBJDUPS}
+.endif
+
 .if !defined(___USE_SUFFIX_RULES___)
 .for _s in ${_CFILES}
 .if !commands(${_s:T:R}.o)
