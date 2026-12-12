@@ -935,6 +935,25 @@ callout_wait_locked(callout_impl_t *c, kmutex_t *lock)
 }
 
 /*
+ * callout_lock_held:
+ *
+ *	True if the callout has a lock (callout_init_mtx(),
+ *	callout_init_recmutex()) and the caller holds it.  For code
+ *	that is handed a callout and has to choose between what a
+ *	holder of the lock may do (callout_stop() is exact) and what
+ *	only others may (callout_halt() without the lock).
+ */
+bool
+callout_lock_held(callout_t *cs)
+{
+	callout_impl_t *c = (callout_impl_t *)cs;
+
+	KASSERT(c->c_magic == CALLOUT_MAGIC);
+
+	return (c->c_flags & CALLOUT_LOCKED) != 0 && callout_lock_owned(c);
+}
+
+/*
  * callout_lock_barrier:
  *
  *	Wait until no soft interrupt has the lock 'lk' to take or to

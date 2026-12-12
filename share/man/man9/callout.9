@@ -37,6 +37,7 @@
 .Nm callout_destroy ,
 .Nm callout_halt ,
 .Nm callout_lock_barrier ,
+.Nm callout_lock_held ,
 .Nm callout_setfunc ,
 .Nm callout_schedule ,
 .Nm callout_reset ,
@@ -58,6 +59,8 @@
 .Fn "callout_destroy" "callout_t *c"
 .Ft void
 .Fn "callout_lock_barrier" "void *lock"
+.Ft bool
+.Fn "callout_lock_held" "callout_t *c"
 .Ft void
 .Fn "callout_setfunc" "callout_t *c" "void (*func)(void *)" "void *arg"
 .Ft void
@@ -228,6 +231,11 @@ or another lock as
 .Fa interlock
 by a caller that holds the callout's lock: the soft interrupt would
 wait for the lock and the caller for the soft interrupt.
+.Fn callout_lock_held
+returns true if
+.Fa c
+was initialised with a lock and the caller holds that lock, for code
+that is handed a callout and has to choose between the two.
 .Pp
 While the lock of a callout is held, the soft interrupt that wants it
 waits, and with it every other callout that is due on the same CPU.

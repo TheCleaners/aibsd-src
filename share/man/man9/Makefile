@@ -262,7 +262,8 @@ MLINKS+=callout.9 callout_init.9 callout.9 callout_destroy.9 \
 	callout.9 callout_pending.9 callout.9 callout_expired.9 \
 	callout.9 callout_invoking.9 callout.9 callout_ack.9 \
 	callout.9 timeout.9 callout.9 untimeout.9 \
-	callout.9 callout_halt.9 callout.9 callout_lock_barrier.9
+	callout.9 callout_halt.9 callout.9 callout_lock_barrier.9 \
+	callout.9 callout_lock_held.9
 MLINKS+=cardbus.9 cardbus_attach_card.9 \
 	cardbus.9 cardbus_detach_card.9 \
 	cardbus.9 cardbus_function_enable.9 \

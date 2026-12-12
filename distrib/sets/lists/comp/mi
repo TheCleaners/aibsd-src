@@ -18575,6 +18575,7 @@
 ./usr/share/man/cat9/callout_init_recmutex.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/callout_invoking.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/callout_lock_barrier.0	comp-sys-catman		.cat
+./usr/share/man/cat9/callout_lock_held.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/callout_pending.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/callout_reset.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/callout_schedule.0		comp-sys-catman		.cat
@@ -27393,6 +27394,7 @@
 ./usr/share/man/html9/callout_init_recmutex.html	comp-sys-htmlman	html
 ./usr/share/man/html9/callout_invoking.html	comp-sys-htmlman	html
 ./usr/share/man/html9/callout_lock_barrier.html	comp-sys-htmlman	html
+./usr/share/man/html9/callout_lock_held.html	comp-sys-htmlman	html
 ./usr/share/man/html9/callout_pending.html	comp-sys-htmlman	html
 ./usr/share/man/html9/callout_reset.html	comp-sys-htmlman	html
 ./usr/share/man/html9/callout_schedule.html	comp-sys-htmlman	html
@@ -36319,6 +36321,7 @@
 ./usr/share/man/man9/callout_init_recmutex.9	comp-sys-man		.man
 ./usr/share/man/man9/callout_invoking.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_lock_barrier.9	comp-sys-man		.man
+./usr/share/man/man9/callout_lock_held.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_pending.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_reset.9		comp-sys-man		.man
 ./usr/share/man/man9/callout_schedule.9		comp-sys-man		.man

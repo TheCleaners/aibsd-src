@@ -128,6 +128,7 @@ void	callout_schedule(callout_t *, int);
 bool	callout_stop(callout_t *);
 bool	callout_halt(callout_t *, void *);
 void	callout_lock_barrier(void *);
+bool	callout_lock_held(callout_t *);
 bool	callout_pending(callout_t *);
 bool	callout_expired(callout_t *);
 bool	callout_active(callout_t *);
