@@ -31,6 +31,7 @@
 
 bool	tsc_is_invariant(void);
 bool	tsc_delay_usable(void);
+extern uint64_t tsc_freq;
 void	tsc_delay(unsigned int);
 void	tsc_setfunc(struct cpu_info *);
 void	tsc_tc_init(void);

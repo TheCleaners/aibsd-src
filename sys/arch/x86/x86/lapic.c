@@ -50,6 +50,7 @@ __KERNEL_RCSID(0, "$NetBSD: lapic.c,v 1.94 2026/02/07 01:52:33 riastradh Exp $")
 #include <sys/device.h>
 #include <sys/timetc.h>
 #include <sys/clockintr.h>
+#include <sys/xcall.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -574,12 +575,23 @@ extern u_int i8254_get_timecount(struct timecounter *);
 
 /*
  * One-shot mode: the timer interrupts once when programmed, and
- * clockintr(9) decides when.  Used when delay() need not count the
- * timer's periods (the TSC serves); lapic_oneshot = false keeps the
+ * clockintr(9) decides when.  Every CPU starts periodic; once all CPUs
+ * run and the TSC has proven invariant and in step across them, they
+ * all switch (lapic_clockintr_start).  delay() then counts TSC cycles,
+ * no longer the timer's periods.  lapic_oneshot = false keeps the
  * periodic mode.
  */
 bool lapic_oneshot = true;
-static bool lapic_oneshot_on;
+
+/*
+ * TSC-deadline mode, where the CPU has it: the timer fires when the TSC
+ * reaches the value written to MSR_TSC_DEADLINE.  The deadline is
+ * absolute and in the timecounter's own units, so no timer calibration
+ * error builds up, and an MSR write costs less than the xAPIC's MMIO.
+ * lapic_tscdeadline = false keeps the count-down timer.
+ */
+bool lapic_tscdeadline = true;
+static bool lapic_tscdeadline_on;
 
 static void
 lapic_rearm(void *cookie, uint64_t nsecs)
@@ -589,6 +601,11 @@ lapic_rearm(void *cookie, uint64_t nsecs)
 	/* Long waits end early; the dispatch then rearms for the rest. */
 	if (nsecs > 1000000000ULL)
 		nsecs = 1000000000ULL;
+	if (lapic_tscdeadline_on) {
+		cycles = nsecs * tsc_freq / 1000000000ULL;
+		wrmsr(MSR_TSC_DEADLINE, rdtsc() + MAX(cycles, 1));
+		return;
+	}
 	cycles = nsecs * lapic_per_second / 1000000000ULL;
 	if (cycles == 0)
 		cycles = 1;
@@ -601,18 +618,41 @@ static void
 lapic_trigger(void *cookie)
 {
 
+	if (lapic_tscdeadline_on) {
+		/* A deadline already passed fires at once; 0 would disarm. */
+		wrmsr(MSR_TSC_DEADLINE, 1);
+		return;
+	}
 	lapic_writereg(LAPIC_ICR_TIMER, 1);
 }
 
-static const struct intrclock lapic_intrclock = {
+static struct intrclock lapic_intrclock = {
+	.ic_name = "lapic",
 	.ic_cookie = NULL,
 	.ic_rearm = lapic_rearm,
 	.ic_trigger = lapic_trigger,
 };
 
+/* On each CPU, at IPL_HIGH: from periodic to one-shot under clockintr. */
 static void
 lapic_oneshot_start(void)
 {
+
+	if (lapic_tscdeadline_on) {
+		wrmsr(MSR_TSC_DEADLINE, 0);
+		lapic_writereg(LAPIC_LVT_TIMER, LAPIC_LVT_TMM_TSCDLT
+		    | LAPIC_TIMER_VECTOR);
+		/*
+		 * In xAPIC mode the LVT write is MMIO: it must reach the
+		 * APIC before the deadline MSR is written (Intel SDM vol. 3,
+		 * TSC-deadline mode).
+		 */
+		if (!x2apic_mode)
+			x86_mfence();
+		clockintr_cpu_init(&lapic_intrclock);
+		clockintr_trigger();
+		return;
+	}
 
 	lapic_writereg(LAPIC_LVT_TIMER, LAPIC_LVT_TMM_ONESHOT
 	    | LAPIC_LVT_MASKED | LAPIC_TIMER_VECTOR);
@@ -630,7 +670,7 @@ lapic_clockintr(void *arg, struct intrframe *frame)
 	struct cpu_info *ci = curcpu();
 
 	ci->ci_isources[LIR_TIMER]->is_evcnt.ev_count++;
-	if (lapic_oneshot_on) {
+	if (clockintr_active()) {
 		clockintr_dispatch(frame);
 		return;
 	}
@@ -642,7 +682,7 @@ void
 lapic_reset(void)
 {
 
-	if (lapic_oneshot_on) {
+	if (clockintr_active()) {
 		/* After resume: one-shot again, and run what is due. */
 		lapic_oneshot_start();
 		lapic_writereg(LAPIC_EOI, 0);
@@ -676,34 +716,63 @@ lapic_initclock(void)
 		 */
 		if (!lapic_from_cpuid)
 			lapic_calibrate_timer(true);
-
 		/*
-		 * One-shot mode needs delay() off the timer's periods and
-		 * leaves no periodic count for a timecounter.
+		 * Hook up time counter.  This assume that all LAPICs have
+		 * the same frequency.
 		 */
-		if (lapic_oneshot && lapic_per_second != 0 &&
-		    tsc_delay_usable()) {
-			delay_func = tsc_delay;
-			lapic_oneshot_on = true;
-			aprint_verbose("lapic: one-shot timer, "
-			    "clock interrupts by clockintr\n");
-		} else {
-			/*
-			 * Hook up time counter.  This assume that all
-			 * LAPICs have the same frequency.
-			 */
-			lapic_timecounter.tc_frequency = lapic_per_second;
-			tc_init(&lapic_timecounter);
-		}
-	}
-
-	if (lapic_oneshot_on) {
-		lapic_oneshot_start();
-		return;
+		lapic_timecounter.tc_frequency = lapic_per_second;
+		tc_init(&lapic_timecounter);
 	}
 
 	/* Start local apic countdown timer running, in repeated mode. */
 	lapic_reset();
+}
+
+static void
+lapic_clockintr_start_cpu(void *arg1, void *arg2)
+{
+	int s;
+
+	s = splhigh();
+	lapic_oneshot_start();
+	splx(s);
+}
+
+/*
+ * Once all CPUs run and the TSC is known: switch every CPU's timer to
+ * one-shot under clockintr(9), where the TSC can take over delay() and
+ * the local APIC timecounter can go (it counts the periodic mode's
+ * periods).  Otherwise the timers stay periodic.
+ */
+void
+lapic_clockintr_start(void)
+{
+	int error;
+
+	if (!lapic_oneshot || x86_initclock_func != lapic_initclock ||
+	    lapic_per_second == 0 || !tsc_delay_usable())
+		return;
+	error = tc_detach(&lapic_timecounter);
+	if (error != 0 && error != ESRCH) {
+		aprint_error("lapic: timer stays periodic: "
+		    "timecounter in use (%d)\n", error);
+		return;
+	}
+
+	/*
+	 * No new lapic_delay() from here on; one in progress keeps its CPU
+	 * from preemption, so it ends before that CPU's switch below.
+	 */
+	delay_func = tsc_delay;
+	membar_producer();
+
+	lapic_tscdeadline_on = lapic_tscdeadline &&
+	    ISSET(cpu_feature[1], CPUID2_DEADLINE);
+	if (lapic_tscdeadline_on)
+		lapic_intrclock.ic_name = "lapic-tsc-deadline";
+	xc_wait(xc_broadcast(0, lapic_clockintr_start_cpu, NULL, NULL));
+	aprint_verbose("lapic: %s timers, clock interrupts by clockintr\n",
+	    lapic_tscdeadline_on ? "TSC-deadline" : "one-shot");
 }
 
 /*

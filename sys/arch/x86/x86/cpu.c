@@ -797,6 +797,11 @@ cpu_boot_secondary_processors(void)
 
 	/* Now that we know about the TSC, attach the timecounter. */
 	tsc_tc_init();
+
+#if NLAPIC > 0
+	/* And clock interrupts may come from one-shot timers. */
+	lapic_clockintr_start();
+#endif
 }
 #endif
 
