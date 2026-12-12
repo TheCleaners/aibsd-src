@@ -1752,7 +1752,8 @@ lwp_userret(struct lwp *l)
 			 * The flags were read unlocked: lwp_continue() may
 			 * have cleared LW_WSUSPEND since, and found nothing
 			 * to wake as this LWP was not yet LSSUSPENDED.
-			 * Suspending now would be for good.
+			 * Suspending now would be for good (NotLost in
+			 * tests/models/kern/LwpContinue.tla).
 			 */
 			if ((l->l_flag & LW_WSUSPEND) == 0) {
 				lwp_unlock(l);

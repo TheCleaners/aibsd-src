@@ -259,3 +259,12 @@ net/VapDeliver.tla	sys/net/if.c		if_deactivate		abf08be454882334163375130597ee90
 net/VapDeliver.tla	sys/net/if.c		if_percpuq_enqueue		656bcc75f370c09d7d0dc696ed1679c5efcba6815fecf4abbb420fd8b772c097
 net/VapDeliver.tla	sys/net/if.c		if_percpuq_softint		61b035e315f1a1662536c78338ae8ace67236a5176f94c2f86b05ae5bada8472
 net/VapDeliver.tla	sys/net/if.c		if_percpuq_destroy		86640b3fd9f54e570a187f87a203291e5356f4e3576c91a031be57a867ebd9bb
+kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockintr_dispatch		b597d49d0a21d48c6e0ca0f91645bdbaa9af08a6e4f72b12af44e71a7dda6803
+kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockintr_schedule_locked		fd9e43bb0bac9372ed207eccccdc552cef211f5783b2616524af5bb58691dba0
+kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockintr_cancel_locked		29e615cbd4042759aab7ccd3b79e90c4f52eb5066d70716c937ad550bac9e7fd
+kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockqueue_rearm		20da293612794af1f7f166d2cfb8b4820ab9eac29ee8000ffd0115be5e44f47c
+kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockqueue_intrclock_reprogram		7aaf9ad261a11b482ff84afb2fbe09b07c3540c8c24d79c1e5c7d509cd6449b1
+kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockintr_kick		3f0ebfb409b8e10d3da35681cff3ce47ca58e18da77b68f4c7990af86e8730df
+kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_start		eb0266855b4007069097972e1f7d06de40fe9c6a3da21cbbfb9ff26ad50ff934
+kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_userret		bd74c578d38e326b55e105922f3614143073f5cca2344cf77081c47e61e7fee9
+kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_continue		2215f77c9cb2916828d87e107a32b33a7ddcba54010ffb98cc337a96bb1e2732

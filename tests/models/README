@@ -120,6 +120,30 @@ kern/CalloutLock.tla	A callout whose function runs with a mutex or a
 			callout stopped for good, no soft interrupt has
 			the lock to take; everyone finishes.
 
+kern/ClockIntr.tla	Per-CPU queues of clock interrupt events
+			(clockintr_dispatch, clockintr_schedule_locked,
+			clockintr_cancel_locked, clockqueue_rearm): any
+			CPU schedules and cancels, only the queue's CPU
+			programs its one-shot timer, and interrupts
+			come late or spuriously.  A CPU at rest with
+			events has its timer set for the earliest, or
+			an interrupt or kick on its way, and believes
+			so (cq_armed); no event runs early; a cancel
+			sticks against the callback's request to run
+			again.  Fails without the kick to another CPU,
+			without the time check in the dispatch, without
+			CQ_IGNORE_REQUEST, and when the dispatch rearms
+			for the earliest event as it was before running
+			the last one.
+
+kern/LwpContinue.tla	An LWP created suspended and the continue that
+			starts it (lwp_start, lwp_userret, lwp_continue):
+			the LWP suspends itself on its way to user
+			space after reading its flags without locks.
+			Once the continue is done the LWP is not left
+			suspended; it was before the flag was checked
+			again under the locks.
+
 kern/CpuFreq.tla	Who decides the rate of a CPU clock and who
 			sets it (cpufreq_tick, cpufreq_thread,
 			cpufreq_resolve): the load, the policy and the

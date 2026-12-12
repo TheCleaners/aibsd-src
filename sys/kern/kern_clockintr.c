@@ -292,7 +292,8 @@ clockintr_dispatch(void *frame)
 				break;
 		}
 
-		/* Due: run it, without the lock. */
+		/* Due: run it, without the lock.  NoEarly (ClockIntr.tla). */
+		KASSERT(cl->cl_expiration <= cq->cq_uptime);
 		clockqueue_late(cq, cq->cq_uptime - cl->cl_expiration);
 		clockqueue_pend_delete(cq, cl);
 		request->cr_expiration = cl->cl_expiration;
@@ -344,7 +345,10 @@ rearm:
 	membar_producer();
 	cq->cq_gen = MAX(1, ogen + 1);
 
-	/* The model's invariant: a resting queue's head is covered. */
+	/*
+	 * ArmedCovers (tests/models/kern/ClockIntr.tla): a queue left with
+	 * events has its timer armed no later than the earliest.
+	 */
 	KASSERT(TAILQ_EMPTY(&cq->cq_pend) ||
 	    (cq->cq_flags & CQ_INTRCLOCK) == 0 ||
 	    (cq->cq_armed != 0 &&
