@@ -48,6 +48,8 @@ __KERNEL_RCSID(0, "$NetBSD: if_ure.c,v 1.65 2026/11/26 12:35:54 msaitoh Exp $");
 
 #include <sys/param.h>
 #include <sys/cprng.h>
+#include <sys/atomic.h>
+#include <sys/sysctl.h>
 
 #include <net/route.h>
 
@@ -96,6 +98,7 @@ static int	ure_rxcsum(struct ifnet *, struct ure_rxpkt *);
 static void	ure_rtl8152_init(struct ure_softc *);
 static int	ure_rtl8153_init(struct ure_softc *);
 static int	ure_rtl8153b_init(struct ure_softc *);
+static void	ure_sysctl_attach(struct ure_softc *);
 static int	ure_rtl8152_nic_reset(struct ure_softc *);
 static int	ure_rtl8153_nic_reset(struct ure_softc *);
 static uint16_t	ure_rtl8153_phy_status(struct ure_softc *, int);
@@ -120,6 +123,7 @@ static void	ure_uno_rx_loop(struct usbnet *, struct usbnet_chain *,
 				uint32_t);
 static int	ure_uno_init(struct ifnet *);
 static void	ure_uno_tick(struct usbnet *);
+static int	ure_uno_reset(struct usbnet *);
 
 static int	ure_match(device_t, cfdata_t, void *);
 static void	ure_attach(device_t, device_t, void *);
@@ -137,6 +141,7 @@ static const struct usbnet_ops ure_ops = {
 	.uno_tx_prepare = ure_uno_tx_prepare,
 	.uno_rx_loop = ure_uno_rx_loop,
 	.uno_init = ure_uno_init,
+	.uno_reset = ure_uno_reset,
 	.uno_tick = ure_uno_tick,
 };
 
@@ -150,6 +155,19 @@ ure_ctl(struct ure_softc *sc, uint8_t rw, uint16_t val, uint16_t index,
 	if (URE_DYING(sc))
 		return 0;
 
+	/*
+	 * The chip's registers are behind its control endpoint.  Once a
+	 * request has gone unanswered or has failed, none is sent until
+	 * the device has been reset (ure_uno_reset), which the tick asks
+	 * for: a chip in that state is not read register by register, a
+	 * timeout each, under locks that others wait for.
+	 */
+	if (atomic_load_relaxed(&sc->sc_ctlfail)) {
+		if (rw == URE_CTL_READ)
+			memset(buf, 0, len);
+		return -1;
+	}
+
 	if (rw == URE_CTL_WRITE)
 		req.bmRequestType = UT_WRITE_VENDOR_DEVICE;
 	else
@@ -161,9 +179,19 @@ ure_ctl(struct ure_softc *sc, uint8_t rw, uint16_t val, uint16_t index,
 
 	DPRINTFN(5, ("ure_ctl: rw %d, val %04hu, index %04hu, len %d\n",
 	    rw, val, index, len));
-	err = usbd_do_request(URE_UDEV(sc), &req, buf);
+	err = usbd_do_request_flags(URE_UDEV(sc), &req, buf, 0, NULL,
+	    URE_CTL_TIMEOUT_MS);
 	if (err) {
 		DPRINTF(("ure_ctl: error %d\n", err));
+		atomic_inc_uint(&sc->sc_ctlerrs);
+		/*
+		 * Not answered, or failed after the host controller's
+		 * own tries (which may have given the endpoint up until
+		 * the device is reset): the chip's state is not known.
+		 */
+		if ((err == USBD_TIMEOUT || err == USBD_IOERROR) &&
+		    !URE_DYING(sc))
+			atomic_store_relaxed(&sc->sc_ctlfail, true);
 		if (rw == URE_CTL_READ)
 			memset(buf, 0, len);
 		return -1;
@@ -333,7 +361,15 @@ ure_uno_mii_read_reg(struct usbnet *un, int phy, int reg, uint16_t *val)
 		return 0;
 	}
 
+	/*
+	 * A value that was not read is not passed off as one: zeros
+	 * would be taken for a PHY without a link.
+	 */
+	const unsigned errs = atomic_load_relaxed(&sc->sc_ctlerrs);
+
 	*val = ure_phy_read(sc, URE_OCP_BASE_MII + reg * 2);
+	if (atomic_load_relaxed(&sc->sc_ctlerrs) != errs)
+		return EIO;
 
 	return 0;
 }
@@ -380,6 +416,19 @@ ure_uno_miibus_statchg(struct ifnet *ifp)
 	}
 	if (!link)
 		return;
+
+	/*
+	 * The first link after a reset: what the MAC accepts and has
+	 * enabled as the link finds it, logged with the reset's stages.
+	 */
+	const bool trace = usbnet_reset_tracing(un);
+	if (trace) {
+		device_printf(un->un_dev, "link up: media %#x, receive "
+		    "configuration %#x, command %#x\n",
+		    mii->mii_media_active,
+		    ure_read_4(sc, URE_PLA_RCR, URE_MCU_TYPE_PLA),
+		    ure_read_1(sc, URE_PLA_CR, URE_MCU_TYPE_PLA));
+	}
 	usbnet_set_link(un, true);
 
 	/*
@@ -389,6 +438,12 @@ ure_uno_miibus_statchg(struct ifnet *ifp)
 	 */
 	if (ifp->if_flags & IFF_RUNNING)
 		ure_mac_init(sc);
+	if (trace) {
+		device_printf(un->un_dev, "link up: after the MAC's setup: "
+		    "receive configuration %#x, command %#x\n",
+		    ure_read_4(sc, URE_PLA_RCR, URE_MCU_TYPE_PLA),
+		    ure_read_1(sc, URE_PLA_CR, URE_MCU_TYPE_PLA));
+	}
 }
 
 static void
@@ -469,7 +524,7 @@ ure_reset(struct ure_softc *sc)
 	ure_write_1(sc, URE_PLA_CR, URE_MCU_TYPE_PLA, URE_CR_RST);
 
 	for (i = 0; i < URE_TIMEOUT; i++) {
-		if (URE_DYING(sc))
+		if (URE_DYING(sc) || atomic_load_relaxed(&sc->sc_ctlfail))
 			return;
 		if (!(ure_read_1(sc, URE_PLA_CR, URE_MCU_TYPE_PLA) &
 		    URE_CR_RST))
@@ -571,21 +626,136 @@ ure_mac_init(struct ure_softc *sc)
 	URE_CLRBIT_2(sc, URE_PLA_MISC_1, URE_MCU_TYPE_PLA, URE_RXDY_GATED_EN);
 }
 
+/*
+ * EEE on the RTL8153 family: the MAC's low-power idle in both
+ * directions, and the 100 and 1000 Mb/s abilities the PHY advertises
+ * (the link partner learns of a change at the next negotiation).
+ */
+static void
+ure_eee_set(struct ure_softc *sc, bool on)
+{
+
+	if (on) {
+		URE_SETBIT_2(sc, URE_PLA_EEE_CR, URE_MCU_TYPE_PLA,
+		    URE_EEE_RX_EN | URE_EEE_TX_EN);
+		ure_phy_write(sc, URE_OCP_EEE_ADV,
+		    URE_EEE_100TX | URE_EEE_1000T);
+	} else {
+		URE_CLRBIT_2(sc, URE_PLA_EEE_CR, URE_MCU_TYPE_PLA,
+		    URE_EEE_RX_EN | URE_EEE_TX_EN);
+		ure_phy_write(sc, URE_OCP_EEE_ADV, 0);
+	}
+}
+
+/*
+ * The power saving hw.ureN.* leaves on or switches off, after the chip
+ * setup has made its own choices.  The RTL8153 family only: the
+ * RTL8152 is a USB 2 device, and its ALDPS is set differently.
+ */
+static void
+ure_power_policy(struct ure_softc *sc)
+{
+	static uint8_t u1u2_off[8];
+
+	if (sc->sc_flags & URE_FLAG_8152)
+		return;
+	if (!sc->sc_pm_lpm && URE_UDEV(sc)->ud_speed == USB_SPEED_SUPER) {
+		if (sc->sc_flags &
+		    (URE_FLAG_8153B | URE_FLAG_8156 | URE_FLAG_8156B))
+			URE_CLRBIT_2(sc, URE_USB_LPM_CONFIG,
+			    URE_MCU_TYPE_USB, LPM_U1U2_EN);
+		else
+			ure_write_mem(sc, URE_USB_TOLERANCE,
+			    URE_BYTE_EN_SIX_BYTES, u1u2_off,
+			    sizeof(u1u2_off));
+	}
+	if (!sc->sc_pm_aldps)
+		ure_phy_write(sc, URE_OCP_POWER_CFG,
+		    ure_phy_read(sc, URE_OCP_POWER_CFG) & ~URE_EN_ALDPS);
+	if (sc->sc_pm_eee >= 0)
+		ure_eee_set(sc, sc->sc_pm_eee != 0);
+}
+
+/*
+ * The chip's setup from power-on or a USB reset, which each init
+ * (ure_uno_init) builds on and does not repeat: the wait for the
+ * chip's own start, the PHY switched on, power cut and its wake-ups
+ * off, the link-change polling.  At attach, and after the device was
+ * reset (usbnet_reset).
+ */
+static int
+ure_chip_init(struct ure_softc *sc)
+{
+
+	switch (sc->sc_flags & URE_FLAG_CHIP_MASK) {
+	case URE_FLAG_8152:
+		ure_rtl8152_init(sc);
+		return 0;
+	case URE_FLAG_8153B:
+	case URE_FLAG_8156:
+	case URE_FLAG_8156B:
+		return ure_rtl8153b_init(sc);
+	default:
+		return ure_rtl8153_init(sc);
+	}
+}
+
+static int
+ure_uno_reset(struct usbnet *un)
+{
+	struct ure_softc * const sc = URE_SC(un);
+	int error;
+
+	/* The device was reset: its control endpoint is asked again. */
+	atomic_store_relaxed(&sc->sc_ctlfail, false);
+	sc->sc_ctlfail_told = false;
+
+	error = ure_chip_init(sc);
+	/*
+	 * Still not answered, right after its reset: not asked for
+	 * again and again.  The error has the device attached anew.
+	 */
+	if (error == 0 && atomic_load_relaxed(&sc->sc_ctlfail))
+		error = EIO;
+	return error;
+}
+
 static int
 ure_uno_init(struct ifnet *ifp)
 {
 	struct usbnet * const un = ifp->if_softc;
 	struct ure_softc * const sc = URE_SC(un);
 	int error;
+	int tries;
 
-	if (sc->sc_flags & URE_FLAG_8152)
-		error = ure_rtl8152_nic_reset(sc);
-	else
-		error = ure_rtl8153_nic_reset(sc);
-	if (error)
-		return error;
+	/*
+	 * The chip stopped answering its control requests while the
+	 * interface was down (ure_ctl), or does so now: nothing but a
+	 * reset of the device makes it answer, and nobody else asks for
+	 * one for an interface that is down -- the tick does not run.
+	 * Once before, if it is known already, and once after a first
+	 * try that ran into it.
+	 */
+	for (tries = 0;; tries++) {
+		if (atomic_load_relaxed(&sc->sc_ctlfail)) {
+			error = usbnet_reset_stopped(un,
+			    "a control request failed with the interface "
+			    "down");
+			if (error)
+				return error;
+		}
+		if (sc->sc_flags & URE_FLAG_8152)
+			error = ure_rtl8152_nic_reset(sc);
+		else
+			error = ure_rtl8153_nic_reset(sc);
+		if (error == 0)
+			break;
+		if (!atomic_load_relaxed(&sc->sc_ctlfail) || tries == 1)
+			return error;
+	}
 
 	ure_mac_init(sc);
+	ure_power_policy(sc);
 
 	if (URE_NOMII(sc)) {
 		/*
@@ -625,6 +795,15 @@ ure_uno_tick(struct usbnet *un)
 {
 	struct ure_softc * const sc = URE_SC(un);
 	bool link;
+
+	/*
+	 * A control request went unanswered or failed (ure_ctl): the
+	 * chip cannot be read or set until it is reset.  Asked for once.
+	 */
+	if (atomic_load_relaxed(&sc->sc_ctlfail) && !sc->sc_ctlfail_told) {
+		sc->sc_ctlfail_told = true;
+		usbnet_reset(un, "a control request failed");
+	}
 
 	if (!URE_NOMII(sc) || usbnet_isdying(un))
 		return;
@@ -717,6 +896,8 @@ ure_media_upd(struct ifnet *ifp)
 	if (sc->sc_flags & URE_FLAG_PHY_RESET) {
 		sc->sc_flags &= ~URE_FLAG_PHY_RESET;
 		for (i = 0; i < URE_PHY_TIMEOUT; i++) {
+			if (atomic_load_relaxed(&sc->sc_ctlfail))
+				break;
 			usbd_delay_ms(URE_UDEV(sc), 1);
 			if (!(ure_phy_read(sc,
 			    URE_OCP_BASE_MII + MII_BMCR) & BMCR_RESET))
@@ -1087,6 +1268,8 @@ ure_wait_oob(struct ure_softc *sc)
 	for (i = 0; i < URE_TIMEOUT; i++) {
 		if (URE_DYING(sc))
 			return ENXIO;
+		if (atomic_load_relaxed(&sc->sc_ctlfail))
+			return EIO;
 		if (ure_read_1(sc, URE_PLA_OOB_CTRL, URE_MCU_TYPE_PLA) &
 		    URE_LINK_LIST_READY)
 			return 0;
@@ -1457,6 +1640,7 @@ ure_attach(device_t parent, device_t self, void *aux)
 
 	/* Set these up now for ure_ctl().  */
 	usbnet_attach(un);
+	ure_sysctl_attach(sc);
 
 	un->un_phyno = 0;
 	sc->sc_txbufsz = URE_TX_BUFSZ;
@@ -1532,20 +1716,7 @@ ure_attach(device_t parent, device_t self, void *aux)
 	un->un_rx_bufsz = sc->sc_rxbufsz;
 	un->un_tx_bufsz = sc->sc_txbufsz;
 
-	switch (sc->sc_flags & URE_FLAG_CHIP_MASK) {
-	case URE_FLAG_8152:
-		ure_rtl8152_init(sc);
-		error = 0;
-		break;
-	case URE_FLAG_8153B:
-	case URE_FLAG_8156:
-	case URE_FLAG_8156B:
-		error = ure_rtl8153b_init(sc);
-		break;
-	default:
-		error = ure_rtl8153_init(sc);
-		break;
-	}
+	error = ure_chip_init(sc);
 	if (error)
 		return;
 
@@ -1559,6 +1730,16 @@ ure_attach(device_t parent, device_t self, void *aux)
 	 * Some chips don't provide a viable MAC address, e.g., what's present
 	 * on the NanoPi R1 and R2S.
 	 */
+	/*
+	 * Not one whose requests went unanswered, though: what was read
+	 * is nothing then, the chip is not set up, and an interface
+	 * with an address made up here would stand for another machine.
+	 */
+	if (atomic_load_relaxed(&sc->sc_ctlfail)) {
+		aprint_error_dev(self, "a control request failed during "
+		    "attach: no interface\n");
+		return;
+	}
 	if (ETHER_IS_ZERO(eaddr)) {
 		maclo = 0x00f0 | ETHER_MACADDR_UL |
 		    (cprng_strong32() & 0xffff0000);
@@ -1612,11 +1793,92 @@ ure_attach(device_t parent, device_t self, void *aux)
 }
 
 static int
+ure_sysctl_pm(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	/* eee also takes -1: as the chip comes up.  */
+	const int lo = strcmp(rnode->sysctl_name, "eee") == 0 ? -1 : 0;
+	int v, error;
+
+	v = *(int *)rnode->sysctl_data;
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < lo || v > 1)
+		return EINVAL;
+	*(int *)rnode->sysctl_data = v;
+	return 0;
+}
+
+/*
+ * hw.ureN.reset: writing 1 has the device reset (usbnet_reset), as the
+ * usbnet stall watchdog does.
+ */
+static int
+ure_sysctl_reset(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct ure_softc * const sc = rnode->sysctl_data;
+	int v = 0, error;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v != 1)
+		return EINVAL;
+	usbnet_reset(&sc->sc_un, "asked for by sysctl");
+	return 0;
+}
+
+/* hw.ureN.lpm, .aldps, .eee: taken at the next init (ifconfig up).  */
+static void
+ure_sysctl_attach(struct ure_softc *sc)
+{
+	const struct sysctlnode *rnode;
+	device_t dev = sc->sc_un.un_dev;
+
+	sc->sc_pm_lpm = 1;
+	sc->sc_pm_aldps = 1;
+	sc->sc_pm_eee = -1;
+	if (sysctl_createv(&sc->sc_sysctllog, 0, NULL, &rnode, 0,
+	    CTLTYPE_NODE, device_xname(dev),
+	    SYSCTL_DESCR("ure(4) power saving, from the next init"),
+	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	(void)sysctl_createv(&sc->sc_sysctllog, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "lpm",
+	    SYSCTL_DESCR("USB U1/U2 link power management (SuperSpeed)"),
+	    ure_sysctl_pm, 0, &sc->sc_pm_lpm, 0, CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&sc->sc_sysctllog, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "aldps",
+	    SYSCTL_DESCR("PHY power down while the link is down (ALDPS)"),
+	    ure_sysctl_pm, 0, &sc->sc_pm_aldps, 0, CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&sc->sc_sysctllog, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "eee",
+	    SYSCTL_DESCR("Energy-efficient Ethernet: 1 on, 0 off, "
+		"-1 as the chip comes up"),
+	    ure_sysctl_pm, 0, &sc->sc_pm_eee, 0, CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&sc->sc_sysctllog, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "reset",
+	    SYSCTL_DESCR("Write 1: reset the device, as the stall "
+		"watchdog does"),
+	    ure_sysctl_reset, 0, (void *)sc, 0, CTL_CREATE, CTL_EOL);
+}
+
+static int
 ure_detach(device_t self, int flags)
 {
 	struct ure_softc * const sc = device_private(self);
 	int error;
 
+	/*
+	 * The sysctl nodes first: their handlers use the usbnet softc,
+	 * which usbnet_detach frees, and sysctl_teardown waits for any
+	 * still running.
+	 */
+	sysctl_teardown(&sc->sc_sysctllog);
 	error = usbnet_detach(self, flags);
 	if (error)
 		return error;

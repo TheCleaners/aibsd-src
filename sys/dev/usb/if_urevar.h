@@ -116,4 +116,24 @@ struct ure_softc {
 	kmutex_t		sc_medialock;	/* URE_NOMII media */
 	struct ifmedia		sc_ifmedia;	/* URE_NOMII media */
 	bool			sc_link;	/* URE_NOMII link */
+
+	/*
+	 * Control requests (ure_ctl): how many have failed, and that
+	 * one went unanswered or failed for good, since when none is
+	 * sent (until the device's reset); the tick has asked for that
+	 * reset.
+	 */
+	volatile unsigned	sc_ctlerrs;
+	volatile bool		sc_ctlfail;
+	bool			sc_ctlfail_told;
+
+	/*
+	 * Power saving, applied at each init (hw.ureN.*): U1/U2 link
+	 * power management on SuperSpeed, ALDPS, and EEE (-1: as the
+	 * chip comes up).
+	 */
+	int			sc_pm_lpm;
+	int			sc_pm_aldps;
+	int			sc_pm_eee;
+	struct sysctllog	*sc_sysctllog;
 };

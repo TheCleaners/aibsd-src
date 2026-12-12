@@ -205,6 +205,8 @@ usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_stall_check		cebacc3cfc2bf968db
 usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_watchdog		7540e64b5f968d1f50f72275c0546380c47bca0529f828a54f23520a7aaf2bbc
 usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_stop		957b7e881db8f8e7e37291c0cc5504daee885bbcdd07b85fe51d2e05d788f637
 usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_detach		a3b67ee70f7e5770701fc9c767ba12aeb5ab700c1920c561ffb1f983ddbaa9cf
+usb/UsbnetReset.tla	sys/dev/usb/if_ure.c		ure_detach		8d52b0992ddcf502e132b1aa77e6ed700624e0f6ad75852098f07a20b57b46f1
+usb/UsbnetReset.tla	sys/dev/usb/if_ure.c		ure_sysctl_reset		43dab55ee5646b7db034c09249fd62e07ade75a3f4b7908c099754abe928d392
 usb/UsbnetStall.run.c	sys/dev/usb/usbnet.c		usbnet_stall_gap		394a881b0fa911826e8e62bf95c5c7eb1f75bc890ba70a2d31c40303b8c25785
 usb/UsbnetStall.run.c	sys/dev/usb/usbnet.c		usbnet_stall_verdict		7462947772ed3e59a2e14e0f3769fbb137d61f004abe49ee8f27569ac2a20cc4
 usb/UsbnetStall.run.c	sys/dev/usb/usbnet.c		usbnet_rx_seen		025e6cd16cd5283e496c704dd105ce726b8711e20ccac8354f8a6fa00c4c4224

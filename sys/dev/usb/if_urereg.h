@@ -35,6 +35,7 @@
 #define	URE_CTL_WRITE		0x02
 
 #define	URE_TIMEOUT		1000
+#define	URE_CTL_TIMEOUT_MS	1000	/* a register access */
 #define	URE_PHY_PATCH_TIMEOUT	5000
 #define	URE_PHY_TIMEOUT		2000
 

@@ -27,7 +27,7 @@
 .\"
 .\" $FreeBSD: head/share/man/man4/ure.4 291557 2015-12-01 05:12:13Z kevlo $
 .\"
-.Dd December 5, 2026
+.Dd December 11, 2026
 .Dt URE 4
 .Os
 .Sh NAME
@@ -75,10 +75,43 @@ TSOv4 and v6 offload are not presently supported.
 .Pp
 For more information on configuring this device, see
 .Xr ifconfig 8 .
+.Sh SYSCTL VARIABLES
+Each device has a node
+.Va hw.ureN ,
+for the RTL8153 family:
+.Bl -tag -width Ds
+.It Va hw.ureN.lpm
+USB U1/U2 link power management on SuperSpeed ports (default 1).
+.It Va hw.ureN.aldps
+Advanced link-down power saving: the PHY powers down while the cable
+carries no link (default 1).
+.It Va hw.ureN.eee
+Energy-efficient Ethernet: 1 on, 0 off, \-1 as the chip comes up
+(default).
+.It Va hw.ureN.reset
+Writing 1 has the device reset, as the stall watchdog of
+.Xr usbnet 9
+does: the interface stops, the device is reset at its port and set up
+again, and the interface runs on with its addresses.
+.El
+.Pp
+The first three take effect at the next initialization of the
+interface
+.Pq Nm ifconfig Cm down No and Cm up , No or a reset ,
+and are there to tell which power saving a device or a link partner
+does not get along with.
 .Sh DIAGNOSTICS
+.Bl -diag
+.It "ure%d: a control request failed during attach: no interface"
+The chip did not answer while the driver set it up.
+No interface is made for it: what was read from it, the Ethernet
+address for one, is not to be trusted.
+Unplugging the device and plugging it in again attaches it anew.
+.El
+.Pp
 See
 .Xr usbnet 4
-for diagnostics.
+for other diagnostics.
 .Sh SEE ALSO
 .Xr arp 4 ,
 .Xr ifmedia 4 ,
