@@ -155,6 +155,8 @@ file	kern/subr_prof.c		kern
 file	kern/subr_pserialize.c		kern
 file	kern/subr_scanf.c		kern
 file	kern/subr_psref.c		kern
+define	sbuf
+file	kern/subr_sbuf.c		sbuf
 file	kern/subr_specificdata.c	kern
 file	kern/subr_storpath.c		kern
 file	kern/subr_tftproot.c		tftproot
