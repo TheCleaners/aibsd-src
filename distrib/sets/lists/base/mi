@@ -1244,6 +1244,7 @@
 ./usr/include/net				base-c-usr
 ./usr/include/net/agr				base-c-usr
 ./usr/include/net80211				base-c-usr
+./usr/include/net80211/legacy			base-c-usr
 ./usr/include/netatalk				base-c-usr
 ./usr/include/netbt				base-c-usr
 ./usr/include/netcan				base-c-usr
