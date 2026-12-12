@@ -43,6 +43,9 @@ struct clockintr_stat {
 	uint64_t cs_run;		/* events run */
 	uint64_t cs_spurious;		/* dispatch calls with nothing queued */
 	uint64_t cs_kicks;		/* kicks sent to other CPUs */
+	uint64_t cs_stops;		/* hardclocks stopped by idle CPUs */
+	uint64_t cs_skipped;		/* hardclock periods skipped so */
+	uint64_t cs_steps;		/* steps of waits beyond the timer */
 	/*
 	 * Events by lateness: [0] under 1024 ns, [b] from 2^(b+9) ns to
 	 * twice that, the last one everything beyond.
@@ -59,6 +62,18 @@ struct clockintr_stat {
 struct clockqueue;
 struct clockrequest;
 struct cpu_info;
+
+/* The longest a one-shot timer is set for, in ns. */
+#define CLOCKINTR_MAXWAIT	10000000000ULL
+
+/* nsecs (at most CLOCKINTR_MAXWAIT) as cycles at freq Hz, no overflow. */
+static __inline uint64_t
+clockintr_ns2cycles(uint64_t nsecs, uint64_t freq)
+{
+
+	return nsecs / 1000000000ULL * freq +
+	    nsecs % 1000000000ULL * freq / 1000000000ULL;
+}
 
 /*
  * Machine-dependent interface: the CPU's one-shot timer.  rearm makes
@@ -126,6 +141,8 @@ struct clockqueue {
 	volatile uint32_t cq_gen;	/* [o] cq_stat generation */
 	volatile uint32_t cq_dispatch;	/* [o] dispatch running */
 	uint32_t cq_flags;		/* [q] CQ_* */
+	uint64_t cq_idle_when;		/* [q] first hardclock skipped */
+	uint64_t cq_timer;		/* [q] when the timer is set for */
 };
 
 #define CQ_INIT			0x00000001	/* initialized */
@@ -133,6 +150,7 @@ struct clockqueue {
 #define CQ_IGNORE_REQUEST	0x00000004	/* drop the running request */
 #define CQ_NEED_WAKEUP		0x00000008	/* a barrier waits */
 #define CQ_DISPATCHING		0x00000010	/* dispatch will rearm */
+#define CQ_TICKLESS		0x00000020	/* idle, hardclock stopped */
 
 /* Machine-dependent code. */
 void clockintr_cpu_init(const struct intrclock *);
@@ -152,6 +170,21 @@ void clockintr_stagger(struct clockintr *, uint64_t, uint32_t, uint32_t);
 void clockintr_unbind(struct clockintr *, uint32_t);
 uint64_t clockrequest_advance(struct clockrequest *, uint64_t);
 uint64_t clockintr_nsecuptime(void);
+
+void hardclock_bytime(uint64_t, uint64_t);
+void hardclock_keep(uint64_t);
+
+/* Tickless idle. */
+void clockintr_idle_enter(void);
+void clockintr_idle_exit(void);
+bool clockintr_hardclock_stop(u_int, uint64_t *, uint64_t *);
+uint64_t clockintr_hardclock_restart(uint64_t, struct clockrequest *);
+void clockintr_hardclock_pull(struct cpu_info *, uint64_t);
+void tick_clockintr_cpu(void);
+uint64_t clockintr_cp_idle(struct cpu_info *);
+bool tick_stop_ok(struct cpu_info *);
+bool tick_stop(void);
+void tick_restart(uint64_t, uint64_t);
 
 #define CL_BARRIER	0x00000001	/* wait for a running callback */
 #define CL_FLAG_MASK	0x00000001

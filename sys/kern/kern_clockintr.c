@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/atomic.h>
+#include <sys/callout.h>
 #include <sys/clockintr.h>
 #include <sys/cpu.h>
 #include <sys/intr.h>
@@ -65,6 +66,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/kmem.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
+#include <sys/timetc.h>
 #include <sys/timevar.h>
 
 static void clockintr_cancel_locked(struct clockintr *);
@@ -84,6 +86,7 @@ static uint64_t nsec_advance(uint64_t *, uint64_t, uint64_t);
 static u_int clockintr_kick_ipi;
 #endif
 static uint64_t hardclock_period;	/* ns */
+static int clockintr_tickless = 1;	/* kern.clockintr.tickless */
 
 static inline struct clockqueue *
 clockqueue_of(struct cpu_info *ci)
@@ -188,6 +191,7 @@ clockintr_cpu_init(const struct intrclock *ic)
 	if ((cq->cq_flags & CQ_INTRCLOCK) == 0) {
 		cq->cq_intrclock = *ic;
 		cq->cq_flags |= CQ_INTRCLOCK;
+		tick_clockintr_cpu();
 	}
 	/*
 	 * Keep the CPUs' hardclocks apart so they do not all contend
@@ -203,6 +207,9 @@ clockintr_cpu_init(const struct intrclock *ic)
 		clockintr_schedule_locked(&cq->cq_hardclock, next);
 	}
 	mutex_spin_exit(&cq->cq_mtx);
+
+	/* From now on the tick count is kept by time. */
+	hardclock_bytime(hardclock_period, clockintr_nsecuptime());
 }
 
 /*
@@ -337,9 +344,15 @@ rearm:
 		cq->cq_stat.cs_prompt++;
 		cq->cq_stat.cs_run += run;
 	} else if (!TAILQ_EMPTY(&cq->cq_pend)) {
-		cq->cq_stat.cs_early++;
-		cq->cq_stat.cs_earliness +=
-		    TAILQ_FIRST(&cq->cq_pend)->cl_expiration - cq->cq_uptime;
+		uint64_t due = MIN(TAILQ_FIRST(&cq->cq_pend)->cl_expiration,
+		    cq->cq_timer);
+
+		/* Before the timer was due, or a step of a long wait. */
+		if (cq->cq_uptime < due) {
+			cq->cq_stat.cs_early++;
+			cq->cq_stat.cs_earliness += due - cq->cq_uptime;
+		} else
+			cq->cq_stat.cs_steps++;
 	} else
 		cq->cq_stat.cs_spurious++;
 	membar_producer();
@@ -533,14 +546,236 @@ clockintr_stagger(struct clockintr *cl, uint64_t period, uint32_t numer,
 }
 
 /*
+ * Tickless idle (tests/models/kern/TickIdle.tla).  An idle CPU stops
+ * its hardclock until the earliest tick callout on its wheel needs it
+ * (callout_idle_enter, which holds the wheel's lock across the choice
+ * so that no callout comes in unseen), and catches up the periods it
+ * skipped when it wakes for any reason (callout_idle_exit).  Time
+ * callouts have their own event and need nothing here.  The last CPU
+ * to stop also bounds its sleep so that the timecounter is wound
+ * within the bound.
+ */
+void
+clockintr_idle_enter(void)
+{
+	struct cpu_info *ci = curcpu();
+	struct clockqueue *cq = clockqueue_of(ci);
+	int s;
+
+	if (!atomic_load_relaxed(&clockintr_tickless) || cq == NULL ||
+	    (cq->cq_flags & CQ_INTRCLOCK) == 0 || !tick_stop_ok(ci))
+		return;
+	s = splsched();
+	callout_idle_enter(ci);
+	splx(s);
+}
+
+void
+clockintr_idle_exit(void)
+{
+	struct cpu_info *ci = curcpu();
+	struct clockqueue *cq = clockqueue_of(ci);
+	int s;
+
+	if (cq == NULL || (atomic_load_relaxed(&cq->cq_flags) &
+	    CQ_TICKLESS) == 0)
+		return;
+	s = splsched();
+	callout_idle_exit(ci, NULL);
+	splx(s);
+}
+
+/*
+ * The longest the last ticking CPU may sleep: a second, or a quarter of
+ * the time the timecounter takes to wrap.
+ */
+static uint64_t
+clockintr_windup_bound(void)
+{
+	struct timecounter *tc = timecounter;
+	uint64_t wrap;
+
+	if (tc->tc_frequency == 0)
+		return 1000000000ULL;
+	wrap = (uint64_t)tc->tc_counter_mask * 1000000000ULL /
+	    tc->tc_frequency;
+	return MIN(1000000000ULL, wrap / 4);
+}
+
+static void
+clockqueue_stat_begin(struct clockqueue *cq, uint32_t *ogen)
+{
+
+	*ogen = cq->cq_gen;
+	cq->cq_gen = 0;
+	membar_producer();
+}
+
+static void
+clockqueue_stat_end(struct clockqueue *cq, uint32_t ogen)
+{
+
+	membar_producer();
+	cq->cq_gen = MAX(1, ogen + 1);
+}
+
+/*
+ * The calling CPU's hardclock, from its idle loop, with its callout
+ * wheel lock held: stop it if the wheel has no work within dist ticks
+ * of the next period (dist 0: none at all).  On success *whenp is the
+ * first expiration skipped and *periodp the period.
+ */
+bool
+clockintr_hardclock_stop(u_int dist, uint64_t *whenp, uint64_t *periodp)
+{
+	struct clockqueue *cq = clockqueue_cur();
+	struct clockintr *cl = &cq->cq_hardclock;
+	uint64_t now, when, wake;
+	uint32_t ogen;
+
+	mutex_spin_enter(&cq->cq_mtx);
+	if ((cq->cq_flags & CQ_TICKLESS) != 0 ||
+	    (cl->cl_flags & CLST_PENDING) == 0 || cq->cq_running == cl) {
+		mutex_spin_exit(&cq->cq_mtx);
+		return false;
+	}
+	when = cl->cl_expiration;
+	/* The wheel's next work is due at the hardclock of count +dist. */
+	wake = dist == 0 ? UINT64_MAX : when + (uint64_t)(dist - 1) *
+	    hardclock_period;
+	if (wake <= when + hardclock_period) {
+		/* Needed within the next period anyway. */
+		mutex_spin_exit(&cq->cq_mtx);
+		return false;
+	}
+	if (tick_stop()) {
+		/* WindupBound: nobody else ticks. */
+		now = clockintr_nsecuptime();
+		wake = MIN(wake, now + clockintr_windup_bound());
+	}
+	clockintr_schedule_locked(cl, wake);
+	/* Later than the timer is set for: set it for the new head. */
+	clockqueue_rearm(cq, clockintr_nsecuptime());
+	/* Under the generation for clockintr_cp_idle. */
+	clockqueue_stat_begin(cq, &ogen);
+	cq->cq_flags |= CQ_TICKLESS;
+	cq->cq_idle_when = when;
+	cq->cq_stat.cs_stops++;
+	clockqueue_stat_end(cq, ogen);
+	mutex_spin_exit(&cq->cq_mtx);
+
+	*whenp = when;
+	*periodp = hardclock_period;
+	return true;
+}
+
+/*
+ * The calling CPU's hardclock again from next, the first expiration in
+ * the future on its old period grid, once callout_idle_exit has caught
+ * its wheel up to there; from the hardclock's own callback (cr) or the
+ * idle loop.  callout_idle_exit then accounts for the periods skipped
+ * (tick_restart).
+ */
+uint64_t
+clockintr_hardclock_restart(uint64_t next, struct clockrequest *cr)
+{
+	struct clockqueue *cq = clockqueue_cur();
+	uint64_t when, n;
+	uint32_t ogen;
+
+	mutex_spin_enter(&cq->cq_mtx);
+	KASSERT(cq->cq_flags & CQ_TICKLESS);
+	KASSERT(cq->cq_cpu == curcpu());
+	when = cq->cq_idle_when;
+	KASSERT(next >= when);
+	n = (next - when) / hardclock_period;
+	if (cr != NULL) {
+		/* From the callback: dispatch puts it back at next. */
+		cr->cr_expiration = next;
+		cr->cr_flags |= CR_RESCHEDULE;
+	} else
+		clockintr_schedule_locked(&cq->cq_hardclock, next);
+	/*
+	 * The periods skipped were idle, counted where statclock(9)
+	 * would have, together with the flag for clockintr_cp_idle.
+	 */
+	clockqueue_stat_begin(cq, &ogen);
+	cq->cq_flags &= ~CQ_TICKLESS;
+	if (stathz == 0)
+		cq->cq_cpu->ci_schedstate.spc_cp_time[CP_IDLE] += n;
+	cq->cq_stat.cs_skipped += n;
+	clockqueue_stat_end(cq, ogen);
+	mutex_spin_exit(&cq->cq_mtx);
+	return n;
+}
+
+/*
+ * ci's idle ticks for kern.cp_time and the like: those counted, and
+ * those it is skipping now.
+ */
+uint64_t
+clockintr_cp_idle(struct cpu_info *ci)
+{
+	struct clockqueue *cq = clockqueue_of(ci);
+	uint64_t idle, when, now;
+	uint32_t gen;
+	bool stopped;
+
+	if (cq == NULL || (atomic_load_relaxed(&cq->cq_flags) & CQ_INIT) == 0)
+		return ci->ci_schedstate.spc_cp_time[CP_IDLE];
+	do {
+		while ((gen = atomic_load_acquire(&cq->cq_gen)) == 0)
+			SPINLOCK_BACKOFF_HOOK;
+		stopped = (atomic_load_relaxed(&cq->cq_flags) &
+		    CQ_TICKLESS) != 0;
+		when = cq->cq_idle_when;
+		idle = ci->ci_schedstate.spc_cp_time[CP_IDLE];
+		membar_consumer();
+	} while (gen != atomic_load_relaxed(&cq->cq_gen));
+	/* As the restart will count them: those due by now. */
+	if (stopped && stathz == 0 && (now = clockintr_nsecuptime()) >= when)
+		idle += (now - when) / hardclock_period + 1;
+	return idle;
+}
+
+/*
+ * A tick callout was put on ci's wheel, which is stopped, due by the
+ * hardclock that would have run at when: wake ci by then
+ * (Covered).  Called with ci's callout wheel lock held.
+ */
+void
+clockintr_hardclock_pull(struct cpu_info *ci, uint64_t when)
+{
+	struct clockqueue *cq = clockqueue_of(ci);
+	struct clockintr *cl = &cq->cq_hardclock;
+
+	mutex_spin_enter(&cq->cq_mtx);
+	if ((cq->cq_flags & CQ_TICKLESS) != 0 &&
+	    (cl->cl_flags & CLST_PENDING) != 0 && when < cl->cl_expiration)
+		clockintr_schedule_locked(cl, when);
+	mutex_spin_exit(&cq->cq_mtx);
+}
+
+/*
  * hardclock(9), once for every period that passed.
  */
 static void
 clockintr_hardclock(struct clockrequest *cr, void *frame, void *arg)
 {
-	uint64_t count, i;
+	struct clockqueue *cq = cr->cr_queue;
+	uint64_t count, i, when;
 
+	if (__predict_false(cq->cq_flags & CQ_TICKLESS)) {
+		/* Woken from tickless idle by its own event. */
+		callout_idle_exit(cq->cq_cpu, cr);
+		return;
+	}
+
+	when = cr->cr_expiration;
 	count = clockrequest_advance(cr, hardclock_period);
+	KASSERT(count > 0);
+	/* The tick count, up to the last expiration run for. */
+	hardclock_keep(when + (count - 1) * hardclock_period);
 	for (i = 0; i < count; i++)
 		hardclock(frame);
 }
@@ -583,7 +818,7 @@ clockqueue_pend_insert(struct clockqueue *cq, struct clockintr *cl,
 static void
 clockqueue_rearm(struct clockqueue *cq, uint64_t now)
 {
-	uint64_t exp;
+	uint64_t exp, wait;
 
 	KASSERT(mutex_owned(&cq->cq_mtx));
 	KASSERT(cq->cq_cpu == curcpu());
@@ -591,11 +826,15 @@ clockqueue_rearm(struct clockqueue *cq, uint64_t now)
 
 	exp = TAILQ_FIRST(&cq->cq_pend)->cl_expiration;
 	cq->cq_armed = exp;
-	if (now < exp)
-		cq->cq_intrclock.ic_rearm(cq->cq_intrclock.ic_cookie,
-		    exp - now);
-	else
+	if (now < exp) {
+		/* Longer waits go in steps. */
+		wait = MIN(exp - now, CLOCKINTR_MAXWAIT);
+		cq->cq_timer = now + wait;
+		cq->cq_intrclock.ic_rearm(cq->cq_intrclock.ic_cookie, wait);
+	} else {
+		cq->cq_timer = now;
 		cq->cq_intrclock.ic_trigger(cq->cq_intrclock.ic_cookie);
+	}
 }
 
 static void
@@ -704,6 +943,9 @@ SYSCTL_SETUP(sysctl_kern_clockintr_setup, "kern.clockintr")
 		F(run, "Events run"),
 		F(spurious, "Timer interrupts with nothing queued"),
 		F(kicks, "Kicks sent to other CPUs"),
+		F(stops, "Hardclocks stopped by idle CPUs"),
+		F(skipped, "Hardclock periods skipped by idle CPUs"),
+		F(steps, "Timer interrupts of waits longer than it is set for"),
 #undef F
 	};
 	const struct sysctlnode *node;
@@ -718,6 +960,11 @@ SYSCTL_SETUP(sysctl_kern_clockintr_setup, "kern.clockintr")
 	    CTLTYPE_STRING, "intrclock",
 	    SYSCTL_DESCR("Timer driving the queues"),
 	    sysctl_clockintr_intrclock, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+	    CTLTYPE_INT, "tickless",
+	    SYSCTL_DESCR("Idle CPUs stop their hardclock"),
+	    NULL, 0, &clockintr_tickless, 0, CTL_CREATE, CTL_EOL);
 	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
 	    CTLTYPE_STRUCT, "stats",
 	    SYSCTL_DESCR("struct clockintr_stat summed over CPUs"),

@@ -215,14 +215,205 @@ static u_int
 get_intr_timecount(struct timecounter *tc)
 {
 
-	return (u_int)getticks();
+	/* Not getticks(): that may read the time, so this. */
+	return (u_int)atomic_load_relaxed(&hardclock_ticks);
 }
+
+static u_int tick_raise(uint64_t, bool);
+
+/*
+ * The tick count by time.  Until CPUs' clock interrupts come through
+ * clockintr(9), the primary CPU's hardclock counts ticks one by one.
+ * From the first such CPU on, the count is the time in periods plus an
+ * offset fixed then, and the hardclock of every CPU raises it to the
+ * count of the expiration it runs for: no CPU in particular keeps it,
+ * so any may go without its tick (tests/models/kern/TickIdle.tla).
+ * Raising it to a value, rather than adding to it, keeps it from
+ * running ahead of the time when several CPUs or a catch-up of
+ * skipped periods count the same tick.
+ */
+static bool tick_bytime;		/* the count is kept by time */
+static int64_t tick_offset;		/* count - uptime in periods */
+static uint64_t tick_period;		/* ns */
+
+/*
+ * Switch the count to time; the first CPU to start its clockintr
+ * hardclock calls this, with the hardclock period.
+ */
+void
+hardclock_bytime(uint64_t period, uint64_t now)
+{
+	static volatile u_int starting;
+
+	if (atomic_load_relaxed(&starting) != 0)
+		return;
+	/*
+	 * The interrupt timecounter counts these ticks: with the count
+	 * kept by time, and the time read from the count, neither would
+	 * move.  It goes for good, unless it is the one in use; then the
+	 * count goes up by one a tick as before.
+	 */
+	if (!tc_retire(&intr_timecounter))
+		return;
+	if (atomic_cas_uint(&starting, 0, 1) != 0)
+		return;
+	tick_period = period;
+	tick_offset = (int64_t)getticks() - (int64_t)(now / period);
+	atomic_store_release(&tick_bytime, true);
+}
+
+/*
+ * Raise the count to that of when, nanoseconds of uptime at which a
+ * hardclock was due; wind the timecounter for each tick it advanced.
+ */
+void
+hardclock_keep(uint64_t when)
+{
+
+	if (__predict_false(!atomic_load_acquire(&tick_bytime)))
+		return;
+	(void)tick_raise(when, true);
+}
+
+/*
+ * Raise the count to that of when, and return the count; wind the
+ * timecounter for each tick it advanced if wind.
+ */
+static u_int
+tick_raise(uint64_t when, bool wind)
+{
+	u_int old, new;
+
+	new = (u_int)((int64_t)(when / tick_period) + tick_offset);
+	old = atomic_load_relaxed((volatile u_int *)&hardclock_ticks);
+	for (;;) {
+		u_int prev;
+
+		/* NotAhead and Monotone: only ever raised. */
+		if ((int)(new - old) <= 0)
+			return old;
+		prev = atomic_cas_uint((volatile u_int *)&hardclock_ticks,
+		    old, new);
+		if (prev == old)
+			break;
+		old = prev;
+	}
+	if (wind)
+		tc_ticktock_n(new - old);
+	return new;
+}
+
+/*
+ * Tickless idle.  An idle CPU whose clock interrupts come through
+ * clockintr(9) may stop its hardclock until it is next needed
+ * (clockintr_idle_enter); tick_nstopped counts such CPUs.  While every
+ * CPU is stopped nobody keeps the tick count, so getticks() and the
+ * coarse clocks (getnanouptime() and the like) read the time instead,
+ * and the last CPU to stop wakes in time to wind the timecounter.
+ */
+static volatile u_int tick_nstopped;	/* CPUs with hardclock stopped */
+static volatile u_int tick_nclockintr;	/* CPUs with clockintr */
 
 int
 getticks(void)
 {
+
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	return atomic_load_relaxed(&hardclock_ticks);
 }
+
+bool
+tick_allstopped(void)
+{
+
+	u_int n = atomic_load_relaxed(&tick_nstopped);
+
+	/* Not before the CPUs are counted (ncpu 0 early on). */
+	return __predict_false(n != 0) && n == (u_int)ncpu;
+}
+
+/*
+ * Nobody ticks: the count and the timecounter by now, as a tick would
+ * have left them.  The coarse clocks thus still come from windups
+ * only, and stay monotone when the ticks resume.
+ */
+void
+tick_catchup(void)
+{
+
+#ifndef _RUMPKERNEL
+	if (atomic_load_acquire(&tick_bytime))
+		(void)tick_raise(clockintr_nsecuptime(), true);
+#endif
+}
+
+#ifndef _RUMPKERNEL
+/* A CPU's clock interrupts come through clockintr(9) from now on. */
+void
+tick_clockintr_cpu(void)
+{
+
+	atomic_inc_uint(&tick_nclockintr);
+}
+
+/*
+ * Whether ci may go without its tick: every CPU has clockintr (so the
+ * tick count is kept by time and any may stop), nothing needs a tick
+ * per period (profiling, DTrace's profile probes), and the time does
+ * not itself come from the tick.
+ */
+bool
+tick_stop_ok(struct cpu_info *ci)
+{
+
+	if (atomic_load_relaxed(&tick_nclockintr) != (u_int)ncpu ||
+	    !atomic_load_acquire(&tick_bytime))
+		return false;
+	if (psdiv != 1 || profprocs != 0)
+		return false;
+	if (timecounter == &intr_timecounter)
+		return false;
+#ifdef KDTRACE_HOOKS
+	if (cyclic_clock_func[cpu_index(ci)] != NULL)
+		return false;
+#endif
+	return true;
+}
+
+/*
+ * The calling CPU stops its tick; true if it is the last to (the
+ * caller bounds its sleep then).
+ */
+bool
+tick_stop(void)
+{
+
+	heartbeat_suspend();
+	return atomic_inc_uint_nv(&tick_nstopped) == (u_int)ncpu;
+}
+
+/*
+ * The calling CPU ticks again after skipping n periods, the last of
+ * them due at last: the count raised to them, the timecounter wound
+ * if nobody else was ticking, the skipped periods counted as idle.
+ */
+void
+tick_restart(uint64_t last, uint64_t n)
+{
+	struct cpu_info *ci = curcpu();
+	bool all = tick_allstopped();
+
+	if (n > 0)
+		(void)tick_raise(last, true);
+	if (all)
+		tc_windup_now();
+	atomic_dec_uint(&tick_nstopped);
+	if (__predict_false(atomic_load_consume(&cpufreq_cpus) != NULL))
+		cpufreq_tick(ci, false);
+	heartbeat_resume();
+}
+#endif	/* !_RUMPKERNEL */
 
 /*
  * Initialize clock frequencies and start both clocks running.
@@ -341,11 +532,19 @@ hardclock(struct clockframe *frame)
 		    (curlwp->l_pflag & LP_INTR) != 0);
 #endif
 
-	if (CPU_IS_PRIMARY(ci)) {
-		atomic_store_relaxed(&hardclock_ticks,
-		    atomic_load_relaxed(&hardclock_ticks) + 1);
-		tc_ticktock();
+	if (__predict_false(!atomic_load_acquire(&tick_bytime))) {
+		if (CPU_IS_PRIMARY(ci)) {
+			atomic_store_relaxed(&hardclock_ticks,
+			    atomic_load_relaxed(&hardclock_ticks) + 1);
+			tc_ticktock();
+		}
 	}
+#ifndef _RUMPKERNEL
+	else if (!clockintr_active()) {
+		/* A periodic tick beside clockintr CPUs: count by now. */
+		hardclock_keep(clockintr_nsecuptime());
+	}
+#endif
 
 	/*
 	 * Make sure the CPUs and timecounter are making progress.

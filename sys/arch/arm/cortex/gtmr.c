@@ -279,10 +279,13 @@ gtmr_rearm(void *cookie, uint64_t nsecs)
 	struct gtmr_softc * const sc = cookie;
 	uint64_t cycles;
 
-	/* Long waits end early; the dispatch then rearms for the rest. */
-	if (nsecs > 1000000000ULL)
-		nsecs = 1000000000ULL;
-	cycles = nsecs * sc->sc_freq / 1000000000ULL;
+	/*
+	 * Long waits end early; the dispatch then rearms for the rest.
+	 * An idle CPU with nothing due sleeps for this long.
+	 */
+	if (nsecs > CLOCKINTR_MAXWAIT)
+		nsecs = CLOCKINTR_MAXWAIT;
+	cycles = clockintr_ns2cycles(nsecs, sc->sc_freq);
 	gtmr_write_cval(sc, gtmr_read_cntct(sc) + MAX(cycles, 1));
 	isb();
 	gtmr_unmask(sc);

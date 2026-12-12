@@ -270,6 +270,8 @@ getuptime32(void)
 /*
  * sysctl helper routine for kern.timercounter.hardware
  */
+static struct timecounter *tc_retired;	/* tc_retire() */
+
 static int
 sysctl_kern_timecounter_hardware(SYSCTLFN_ARGS)
 {
@@ -304,6 +306,8 @@ sysctl_kern_timecounter_hardware(SYSCTLFN_ARGS)
 	for (newtc = timecounters; newtc != NULL; newtc = newtc->tc_next) {
 		if (strcmp(newname, newtc->tc_name) != 0)
 			continue;
+		if (newtc == tc_retired)
+			break;
 		/* Warm up new timecounter. */
 		(void)newtc->tc_get_timecount(newtc);
 		(void)newtc->tc_get_timecount(newtc);
@@ -552,6 +556,8 @@ getbinuptime(struct bintime *bt)
 	u_int gen;
 
 	TC_COUNT(ngetbinuptime);
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
 		gen = th->th_generation;
@@ -568,6 +574,8 @@ getnanouptime(struct timespec *tsp)
 	u_int gen;
 
 	TC_COUNT(ngetnanouptime);
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
 		gen = th->th_generation;
@@ -584,6 +592,8 @@ getmicrouptime(struct timeval *tvp)
 	u_int gen;
 
 	TC_COUNT(ngetmicrouptime);
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
 		gen = th->th_generation;
@@ -601,6 +611,8 @@ getbintime(struct bintime *bt)
 	u_int gen;
 
 	TC_COUNT(ngetbintime);
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
 		gen = th->th_generation;
@@ -619,6 +631,8 @@ dogetnanotime(struct timespec *tsp)
 	u_int gen;
 
 	TC_COUNT(ngetnanotime);
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
 		gen = th->th_generation;
@@ -651,6 +665,8 @@ getmicrotime(struct timeval *tvp)
 	u_int gen;
 
 	TC_COUNT(ngetmicrotime);
+	if (__predict_false(tick_allstopped()))
+		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
 		gen = th->th_generation;
@@ -1495,12 +1511,65 @@ static int tc_tick;
 void
 tc_ticktock(void)
 {
-	static int count;
 
-	if (++count < tc_tick)
-		return;
-	count = 0;
+	tc_ticktock_n(1);
+}
+
+/*
+ * Ticks counted by whichever CPU raised the tick count
+ * (hardclock_keep), so possibly by several CPUs at once: the timecounter
+ * is wound when tc_tick of them have gathered.
+ */
+/*
+ * A timecounter that can no longer count, as the interrupt one once
+ * clock interrupts come when due rather than every tick: it is not
+ * picked nor can it be selected again.  Fails if it is in use.
+ */
+bool
+tc_retire(struct timecounter *tc)
+{
+	bool ok;
+
 	mutex_spin_enter(&timecounter_lock);
+	ok = timecounter != tc;
+	if (ok) {
+		tc->tc_quality = -1;
+		tc_retired = tc;
+	}
+	mutex_spin_exit(&timecounter_lock);
+	return ok;
+}
+
+void
+tc_windup_now(void)
+{
+
+	mutex_spin_enter(&timecounter_lock);
+	tc_windup();
+	mutex_spin_exit(&timecounter_lock);
+}
+
+void
+tc_ticktock_n(u_int n)
+{
+	static volatile u_int count;
+
+	if (atomic_add_int_nv(&count, n) < (u_int)tc_tick)
+		return;
+	/*
+	 * Whoever holds the lock is winding already; the count stays up
+	 * for the next tick.  So this may be reached from under the lock
+	 * too, as when a message printed while winding is stamped with
+	 * the time while no CPU ticks (tick_catchup).
+	 */
+	if (!mutex_tryenter(&timecounter_lock))
+		return;
+	if (atomic_load_relaxed(&count) < (u_int)tc_tick) {
+		/* Another CPU wound it meanwhile. */
+		mutex_spin_exit(&timecounter_lock);
+		return;
+	}
+	atomic_store_relaxed(&count, 0);
 	if (__predict_false(timecounter_bad != 0)) {
 		/* An existing timecounter has gone bad, pick a new one. */
 		(void)atomic_swap_uint(&timecounter_bad, 0);

@@ -608,15 +608,18 @@ lapic_rearm(void *cookie, uint64_t nsecs)
 {
 	uint64_t cycles;
 
-	/* Long waits end early; the dispatch then rearms for the rest. */
-	if (nsecs > 1000000000ULL)
-		nsecs = 1000000000ULL;
+	/*
+	 * Long waits end early; the dispatch then rearms for the rest.
+	 * An idle CPU with nothing due sleeps for this long.
+	 */
+	if (nsecs > CLOCKINTR_MAXWAIT)
+		nsecs = CLOCKINTR_MAXWAIT;
 	if (lapic_tscdeadline_on) {
-		cycles = nsecs * tsc_freq / 1000000000ULL;
+		cycles = clockintr_ns2cycles(nsecs, tsc_freq);
 		wrmsr(MSR_TSC_DEADLINE, rdtsc() + MAX(cycles, 1));
 		return;
 	}
-	cycles = nsecs * lapic_per_second / 1000000000ULL;
+	cycles = clockintr_ns2cycles(nsecs, lapic_per_second);
 	if (cycles == 0)
 		cycles = 1;
 	if (cycles > UINT32_MAX)

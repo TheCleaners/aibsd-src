@@ -68,6 +68,8 @@ extern int psratio;		/* ratio: prof / stat */
 /* Accessors. */
 
 int getticks(void);
+bool tick_allstopped(void);
+void tick_catchup(void);
 
 #define PROFSRC_CLOCK	0
 

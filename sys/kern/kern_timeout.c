@@ -150,6 +150,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/bitops.h>
 #include <sys/kernel.h>
 #include <sys/lockdebug.h>
 #include <sys/callout.h>
@@ -196,9 +197,21 @@ __KERNEL_RCSID(0, "$NetBSD: kern_timeout.c,v 1.79 2023/10/08 13:23:05 ad Exp $")
             ? &(cc)->cc_wheel[MASKWHEEL(2, (abs)) + 2*WHEELSIZE]	\
             : &(cc)->cc_wheel[MASKWHEEL(3, (abs)) + 3*WHEELSIZE])
 
+#ifndef _RUMPKERNEL
+#define MOVEBUCKET(cc, wheel, time)	callout_bucket_move((cc), (wheel), (time))
+#else
 #define MOVEBUCKET(cc, wheel, time)					\
     CIRCQ_APPEND(&(cc)->cc_todo,					\
         &(cc)->cc_wheel[MASKWHEEL((wheel), (time)) + (wheel)*WHEELSIZE])
+#endif
+
+#ifndef _RUMPKERNEL
+#define CALLOUT_CPU_CURRENT(cc)		callout_cpu_current(cc)
+#define CALLOUT_TODO_WAKE(cc, t)	callout_todo_wake((cc), (t))
+#else
+#define CALLOUT_CPU_CURRENT(cc)		__nothing
+#define CALLOUT_TODO_WAKE(cc, t)	__nothing
+#endif
 
 /*
  * Circular queue definitions.
@@ -264,6 +277,12 @@ struct callout_cpu {
 #if !defined(_RUMPKERNEL) && !defined(CRASH)
 	struct clockintr cc_event;		/* due by the tree's head */
 	bool		cc_event_bound;
+	/* Tickless idle (tests/models/kern/TickIdle.tla). */
+	bool		cc_tickless;		/* hardclock stopped */
+	u_int		cc_idle_ticks;		/* cc_ticks when it stopped */
+	uint64_t	cc_idle_when;		/* first hardclock skipped */
+	uint64_t	cc_idle_period;		/* hardclock period */
+	uint64_t	cc_busy[BUCKETS / 64];	/* buckets maybe not empty */
 #endif
 };
 
@@ -523,6 +542,228 @@ callout_init_cpu_clockintr(struct cpu_info *ci)
 	cc->cc_event_bound = true;
 	callout_event_rearm(cc);
 	mutex_spin_exit(cc->cc_lock);
+}
+
+/*
+ * Tickless idle (tests/models/kern/TickIdle.tla).  A bit per bucket
+ * says it may hold callouts: set when softclock puts one there,
+ * cleared when the bucket is moved to the todo list or found empty.
+ * An idle CPU looks for the first busy bucket its tick would move and
+ * stops its hardclock until then (callout_idle_enter).  Its cc_ticks
+ * stands still meanwhile; whoever needs the count current (a schedule
+ * onto it, its soft interrupt, its waking) brings it up to the time
+ * first (callout_wheel_catchup), moving the buckets the skipped ticks
+ * would have moved.
+ */
+static inline void
+callout_bucket_mark(struct callout_cpu *cc, u_int b)
+{
+
+	cc->cc_busy[b / 64] |= (uint64_t)1 << (b % 64);
+}
+
+static inline void
+callout_bucket_move(struct callout_cpu *cc, u_int wheel, u_int time)
+{
+	u_int b = MASKWHEEL(wheel, time) + wheel * WHEELSIZE;
+
+	CIRCQ_APPEND(&cc->cc_todo, &cc->cc_wheel[b]);
+	cc->cc_busy[b / 64] &= ~((uint64_t)1 << (b % 64));
+}
+
+/*
+ * The first busy bucket of a wheel, counting from index start, as an
+ * offset from it; WHEELSIZE if none.  Empty buckets met on the way
+ * lose their bit.
+ */
+static u_int
+callout_wheel_busy(struct callout_cpu *cc, u_int wheel, u_int start)
+{
+	uint64_t *w = &cc->cc_busy[wheel * (WHEELSIZE / 64)];
+	u_int off = 0, i = start, b, span, f;
+	uint64_t m;
+
+	while (off < WHEELSIZE) {
+		b = i % 64;
+		span = MIN(64 - b, WHEELSIZE - off);
+		m = w[i / 64] >> b;
+		if (span < 64)
+			m &= ((uint64_t)1 << span) - 1;
+		if (m == 0) {
+			off += span;
+			i = (i + span) % WHEELSIZE;
+			continue;
+		}
+		f = ffs64(m) - 1;
+		if (!CIRCQ_EMPTY(&cc->cc_wheel[wheel * WHEELSIZE + i + f])) 
+			return off + f;
+		w[i / 64] &= ~((uint64_t)1 << (b + f));
+	}
+	return WHEELSIZE;
+}
+
+/*
+ * How many ticks from cc_ticks the wheel first has work: the tick
+ * that moves the first busy bucket.  0 if none within 2^31 ticks.
+ */
+static u_int
+callout_wheel_next(struct callout_cpu *cc)
+{
+	u_int wheel, first, j, cur = cc->cc_ticks;
+	uint64_t dist, best = UINT64_MAX;
+
+	for (wheel = 0; wheel < BUCKETS / WHEELSIZE; wheel++) {
+		u_int shift = wheel * WHEELBITS;
+
+		/* The first tick past cur that moves this wheel. */
+		first = wheel == 0 ? cur + 1 : ((cur >> shift) + 1) << shift;
+		j = callout_wheel_busy(cc, wheel, MASKWHEEL(wheel, first));
+		if (j == WHEELSIZE)
+			continue;
+		dist = (uint64_t)(first - cur) + ((uint64_t)j << shift);
+		best = MIN(best, dist);
+	}
+	return best > INT_MAX ? 0 : (u_int)best;
+}
+
+/*
+ * cc's tick count by now, its hardclock stopped: every hardclock due
+ * by now counts.  Then the buckets those ticks would have moved go to
+ * the todo list.  Returns whether any did.  cc_lock held.
+ */
+static bool
+callout_wheel_catchup(struct callout_cpu *cc, uint64_t now)
+{
+	u_int wheel, cur, target, first, step, n, j;
+	uint64_t skipped;
+	bool moved = false;
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	KASSERT(cc->cc_tickless);
+	if (now < cc->cc_idle_when)
+		return false;
+	skipped = (now - cc->cc_idle_when) / cc->cc_idle_period + 1;
+	target = cc->cc_idle_ticks + (u_int)MIN(skipped, INT_MAX);
+	cur = cc->cc_ticks;
+	if ((int)(target - cur) <= 0)
+		return false;
+	for (wheel = 0; wheel < BUCKETS / WHEELSIZE; wheel++) {
+		u_int shift = wheel * WHEELBITS;
+
+		step = 1U << shift;
+		first = wheel == 0 ? cur + 1 : ((cur >> shift) + 1) << shift;
+		if ((int)(first - target) > 0)
+			break;
+		n = (target - first) / step + 1;
+		for (j = 0; j < MIN(n, WHEELSIZE); j++) {
+			u_int b = MASKWHEEL(wheel, first + j * step) +
+			    wheel * WHEELSIZE;
+
+			if ((cc->cc_busy[b / 64] &
+			    ((uint64_t)1 << (b % 64))) == 0)
+				continue;
+			moved |= !CIRCQ_EMPTY(&cc->cc_wheel[b]);
+			MOVEBUCKET(cc, wheel, first + j * step);
+		}
+	}
+	cc->cc_ticks = target;
+	return moved;
+}
+
+/* The time of tick t on tickless cc's old hardclock grid. */
+static uint64_t
+callout_tick_time(struct callout_cpu *cc, u_int t)
+{
+	int k = (int)(t - cc->cc_idle_ticks);
+
+	return cc->cc_idle_when + (uint64_t)(MAX(k, 1) - 1) *
+	    cc->cc_idle_period;
+}
+
+/*
+ * Before cc's tick count is used: up to now if cc is stopped, and its
+ * hardclock pulled in at once if that moved callouts to do.
+ */
+static inline void
+callout_cpu_current(struct callout_cpu *cc)
+{
+
+	if (__predict_false(cc->cc_tickless) &&
+	    callout_wheel_catchup(cc, callout_nsecuptime()))
+		clockintr_hardclock_pull(cc->cc_cpu, 0);
+}
+
+/*
+ * A tick callout went on stopped cc's todo list, due at tick t: wake
+ * cc by then to sort it (Covered).
+ */
+static inline void
+callout_todo_wake(struct callout_cpu *cc, u_int t)
+{
+
+	if (__predict_false(cc->cc_tickless))
+		clockintr_hardclock_pull(cc->cc_cpu, callout_tick_time(cc, t));
+}
+
+/*
+ * The idle loop, at splsched, about to wait: stop the hardclock until
+ * the wheel next needs it, if allowed (clockintr_idle_enter).
+ */
+void
+callout_idle_enter(struct cpu_info *ci)
+{
+	struct callout_cpu *cc = ci->ci_data.cpu_callout;
+	uint64_t when, period;
+
+	mutex_spin_enter(cc->cc_lock);
+	if (!cc->cc_tickless && cc->cc_event_bound &&
+	    CIRCQ_EMPTY(&cc->cc_todo) && cc->cc_active == NULL &&
+	    clockintr_hardclock_stop(callout_wheel_next(cc), &when,
+	    &period)) {
+		cc->cc_tickless = true;
+		cc->cc_idle_ticks = cc->cc_ticks;
+		cc->cc_idle_when = when;
+		cc->cc_idle_period = period;
+	}
+	mutex_spin_exit(cc->cc_lock);
+}
+
+/*
+ * The CPU is awake: from its hardclock's own event (cr), or the idle
+ * loop as it leaves.  Bring the wheel up to now, start the hardclock
+ * again at the next period, and account for those skipped.
+ */
+void
+callout_idle_exit(struct cpu_info *ci, struct clockrequest *cr)
+{
+	struct callout_cpu *cc = ci->ci_data.cpu_callout;
+	uint64_t now, next, last, skipped;
+	bool todo;
+
+	KASSERT(ci == curcpu());
+	mutex_spin_enter(cc->cc_lock);
+	/* Its own event finds it stopped; else it would not tick again. */
+	KASSERT(cr == NULL || cc->cc_tickless);
+	if (!cc->cc_tickless) {
+		mutex_spin_exit(cc->cc_lock);
+		return;
+	}
+	now = callout_nsecuptime();
+	(void)callout_wheel_catchup(cc, now);
+	if (now < cc->cc_idle_when)
+		next = cc->cc_idle_when;
+	else
+		next = cc->cc_idle_when + ((now - cc->cc_idle_when) /
+		    cc->cc_idle_period + 1) * cc->cc_idle_period;
+	cc->cc_tickless = false;
+	todo = !CIRCQ_EMPTY(&cc->cc_todo);
+	skipped = clockintr_hardclock_restart(next, cr);
+	last = next - cc->cc_idle_period;
+	mutex_spin_exit(cc->cc_lock);
+
+	tick_restart(last, skipped);
+	if (todo)
+		softint_schedule(callout_sih);
 }
 #endif
 
@@ -805,12 +1046,14 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 	 */
 	if ((c->c_flags & CALLOUT_PENDING) != 0) {
 		/* Leave on existing CPU. */
+		CALLOUT_CPU_CURRENT(occ);
 		if (__predict_false((c->c_flags & CALLOUT_TIMED) != 0)) {
 			/* From the time tree or the todo list to ticks. */
 			callout_unlink(c);
 			c->c_flags &= ~CALLOUT_TIMED;
 			c->c_time = to_ticks + occ->cc_ticks;
 			CIRCQ_INSERT(&c->c_list, &occ->cc_todo);
+			CALLOUT_TODO_WAKE(occ, c->c_time);
 			mutex_spin_exit(lock);
 			return;
 		}
@@ -819,6 +1062,7 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 		if (c->c_time - old_time < 0) {
 			CIRCQ_REMOVE(&c->c_list);
 			CIRCQ_INSERT(&c->c_list, &occ->cc_todo);
+			CALLOUT_TODO_WAKE(occ, c->c_time);
 		}
 		mutex_spin_exit(lock);
 		return;
@@ -847,15 +1091,19 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 	    occ->cc_active == c || occ->cc_leaving == c ||
 	    !mutex_tryenter(cc->cc_lock)) {
 		/* Leave on existing CPU. */
+		CALLOUT_CPU_CURRENT(occ);
 		c->c_time = to_ticks + occ->cc_ticks;
 		c->c_flags |= CALLOUT_PENDING;
 		CIRCQ_INSERT(&c->c_list, &occ->cc_todo);
+		CALLOUT_TODO_WAKE(occ, c->c_time);
 	} else {
 		/* Move to this CPU. */
 		c->c_cpu = cc;
+		CALLOUT_CPU_CURRENT(cc);
 		c->c_time = to_ticks + cc->cc_ticks;
 		c->c_flags |= CALLOUT_PENDING;
 		CIRCQ_INSERT(&c->c_list, &cc->cc_todo);
+		CALLOUT_TODO_WAKE(cc, c->c_time);
 		mutex_spin_exit(cc->cc_lock);
 		SDT_PROBE6(sdt, kernel, callout, migrate,
 		    c, c->c_func, c->c_arg, c->c_flags,
@@ -1556,6 +1804,11 @@ callout_softclock(void *v)
 	mutex_spin_enter(cc->cc_lock);
 	cc->cc_lwp = l;
 	now = callout_nsecuptime();
+#ifndef _RUMPKERNEL
+	/* An interrupt on a stopped CPU: its ticks by now first. */
+	if (__predict_false(cc->cc_tickless))
+		(void)callout_wheel_catchup(cc, now);
+#endif
 	(void)callout_tree_take_due(cc, now);
 	while (!CIRCQ_EMPTY(&cc->cc_todo)) {
 		c = CIRCQ_FIRST(&cc->cc_todo);
@@ -1579,8 +1832,13 @@ callout_softclock(void *v)
 			ticks = cc->cc_ticks;
 			delta = (int)((unsigned)c->c_time - (unsigned)ticks);
 			if (delta > 0) {
-				CIRCQ_INSERT(&c->c_list,
-				    BUCKET(cc, delta, c->c_time));
+				struct callout_circq *b =
+				    BUCKET(cc, delta, c->c_time);
+
+				CIRCQ_INSERT(&c->c_list, b);
+#if !defined(_RUMPKERNEL)
+				callout_bucket_mark(cc, b - cc->cc_wheel);
+#endif
 				continue;
 			}
 			if (delta < 0)

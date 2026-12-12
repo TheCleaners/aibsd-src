@@ -129,6 +129,9 @@ struct recmutex;
 void	callout_startup(void);
 void	callout_init_cpu(struct cpu_info *);
 void	callout_init_cpu_clockintr(struct cpu_info *);
+void	callout_idle_enter(struct cpu_info *);
+struct clockrequest;
+void	callout_idle_exit(struct cpu_info *, struct clockrequest *);
 void	callout_hardclock(void);
 
 void	callout_init(callout_t *, u_int);

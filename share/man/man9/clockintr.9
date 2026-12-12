@@ -224,11 +224,59 @@ Whether the calling CPU's clock interrupts come through its queue.
 A timer driver that can also run periodically uses this to decide
 what its interrupt handler does.
 .El
+.Ss Idle CPUs without a tick
+Once every CPU's clock interrupts come through its queue, the tick
+count that
+.Xr getticks 9
+returns follows the time: each
+.Xr hardclock 9
+sets it to the count of the period it is for, rather than adding one.
+The
+.Dq clockinterrupt
+timecounter, which counts those ticks, is retired then: the time
+would come from the count and the count from the time.
+It can no longer be selected, unless it was in use, in which case the
+count goes up by one a tick as before and no CPU stops its tick.
+An idle CPU may then stop its
+.Xr hardclock 9
+event before it waits: the idle loop sets the event for the first
+tick
+.Xr callout 9
+on the CPU's wheel instead, or not at all if it has none, and the
+timer interrupts only for that or for time callouts.
+Whatever wakes the CPU, it starts the event again at the next period
+and catches up on what it skipped: the wheel's tick count and the
+buckets those ticks would have moved, and the idle time
+.Va kern.cp_time
+reports, which also counts the ticks a stopped CPU is skipping.
+A callout scheduled onto a stopped CPU brings its wheel up to the time
+first and wakes it.
+While no CPU ticks,
+.Xr getticks 9
+and the coarse clocks
+.Po
+.Xr getnanouptime 9
+and the like
+.Pc
+wind the timecounter themselves when they find a period has passed,
+and the last CPU to stop wakes within a second, or a quarter of the
+time the timecounter takes to wrap, to wind it.
+.Pp
+A CPU keeps its tick while profiling or DTrace profile probes need
+one per period, while the timecounter is the tick itself, or while
+work is waiting on its wheel; and none stops unless every CPU has a
+one-shot timer.
+The timer is never set more than ten seconds ahead, so a CPU with
+nothing due still wakes at that interval.
 .Sh SYSCTLS
 .Bl -tag -width abcd
 .It Va kern.clockintr.intrclock
 The name of the timer driving the queues, or
 .Dq none .
+.It Va kern.clockintr.tickless
+Whether idle CPUs stop their
+.Xr hardclock 9
+event; 1 by default.
 .It Va kern.clockintr.stats
 A
 .Vt struct clockintr_stat ,
@@ -237,7 +285,7 @@ summed over all CPUs; its fields are also given one by one:
 .It Va dispatched
 nanoseconds spent dispatching
 .It Va early
-dispatches with nothing due
+dispatches with nothing due, before the timer was due
 .It Va earliness
 total nanoseconds those came early
 .It Va lateness
@@ -250,6 +298,12 @@ events run
 dispatches with nothing queued
 .It Va kicks
 interprocessor interrupts sent to other CPUs' queues
+.It Va stops
+hardclock events stopped by idle CPUs
+.It Va skipped
+hardclock periods those skipped
+.It Va steps
+timer interrupts of waits longer than the timer is set for
 .El
 .Pp
 .Va cs_late
@@ -259,6 +313,10 @@ beyond.
 .El
 .Sh CODE REFERENCES
 .Pa sys/kern/kern_clockintr.c ;
+the tick count and the idle CPUs' wheels in
+.Pa sys/kern/kern_clock.c
+and
+.Pa sys/kern/kern_timeout.c ;
 the x86 local APIC timer in
 .Pa sys/arch/x86/x86/lapic.c ,
 the Arm generic timer in
@@ -266,6 +324,8 @@ the Arm generic timer in
 .Pp
 .Pa tests/models/kern/ClockIntr.tla
 models the queues, the dispatch and the kicks between CPUs.
+.Pa tests/models/kern/TickIdle.tla
+models idle CPUs without a tick and the tick count kept without one.
 .Sh SEE ALSO
 .Xr callout 9 ,
 .Xr hardclock 9 ,

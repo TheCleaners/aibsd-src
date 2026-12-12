@@ -152,6 +152,24 @@ kern/CalloutTime.tla	Callouts due at a time rather than a tick
 			callout as it was when it started, and without
 			the time check before running.
 
+kern/TickIdle.tla	Idle CPUs without a tick, and the tick count kept
+			without one (hardclock_keep, getticks,
+			tick_catchup, callout_idle_enter,
+			callout_idle_exit, callout_wheel_catchup,
+			clockintr_hardclock_stop, callout_cpu_current):
+			a stopped CPU wakes for the first tick callout
+			on its wheel; scheduling onto it first brings
+			its wheel up to the time and then wakes it in
+			time for the new callout; the count is raised
+			by whoever ticks, or read from the time when
+			nobody does.  The count never goes back nor
+			ahead of the time, no tick callout runs early
+			or is left without a wake, and the timecounter
+			is wound within its bound.  Fails with a stale
+			wheel count, without the wake, without the
+			bound on the last CPU to stop, and when the
+			count is incremented rather than set.
+
 kern/LwpContinue.tla	An LWP created suspended and the continue that
 			starts it (lwp_start, lwp_userret, lwp_continue):
 			the LWP suspends itself on its way to user
