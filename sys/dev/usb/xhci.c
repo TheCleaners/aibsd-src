@@ -2411,6 +2411,48 @@ xhci_rhpsc(struct xhci_softc * const sc, u_int ctlrport)
 }
 
 /* Process Transfer Events */
+/*
+ * USBD_FORCE_SHORT_XFER: a transfer out ends with a short packet, so
+ * that the device sees where it ends.  One whose length is a multiple
+ * of the endpoint's packet size gets a zero-length packet after it;
+ * any other ends short by itself -- a zero-length packet after that
+ * would be a second, empty transfer to the device.
+ *
+ * USBD_ZLP_ALWAYS: the packet follows all the same.  urtwn(4) was
+ * found to time out on transmit on this controller without it, though
+ * its transfers end short and it works without on ehci(4); why is not
+ * known, so it keeps what it had, and nothing else gets it.
+ *
+ * The transfer event of the data is held back for the one of the
+ * zero-length packet by the same test, so the two cannot differ:
+ *
+ *	length		TDs		completes on
+ *	0		one, empty	its event
+ *	not k * mps	one		its event
+ *	k * mps, k > 0	data, empty	the empty one's event; the
+ *					data's sets the length only
+ *	any but 0, with USBD_ZLP_ALWAYS: as the last line
+ *
+ * Which of the two an event is for shows in the length of the TRB it
+ * points at on the ring (XHCI_TRB_2_REM_GET of the ring's TRB is that
+ * TRB's own length, not the event's remainder).  A read is never held
+ * back.
+ */
+static bool
+xhci_bulk_zlp(struct usbd_xfer *xfer)
+{
+	const u_int mps =
+	    UGETW(xfer->ux_pipe->up_endpoint->ue_edesc->wMaxPacketSize) &
+	    0x7ff;
+
+	if (usbd_xfer_isread(xfer) || xfer->ux_length == 0)
+		return false;
+	if ((xfer->ux_flags & USBD_ZLP_ALWAYS) != 0)
+		return true;
+	return (xfer->ux_flags & USBD_FORCE_SHORT_XFER) != 0 &&
+	    mps != 0 && xfer->ux_length % mps == 0;
+}
+
 static void
 xhci_event_transfer(struct xhci_softc * const sc,
     const struct xhci_trb * const trb)
@@ -2582,7 +2624,7 @@ xhci_event_transfer(struct xhci_softc * const sc,
 	 */
 	if (xfertype == UE_BULK &&
 	    err == USBD_NORMAL_COMPLETION &&
-	    (xfer->ux_flags & USBD_FORCE_SHORT_XFER) &&
+	    xhci_bulk_zlp(xfer) &&
 	    XHCI_TRB_2_REM_GET(le32toh(xr->xr_trb[idx].trb_2)) != 0) {
 		DPRINTFN(100, "short xfer %#jx: suppress notification status "
 		    "%ju pipe %#jx", (uintptr_t)xfer, xfer->ux_status,
@@ -4811,7 +4853,7 @@ xhci_device_bulk_start(struct usbd_xfer *xfer)
 	    XHCI_TRB_3_IOC_BIT;
 	xhci_xfer_put_trb(xx, i++, parameter, status, control);
 
-	if (!isread && (xfer->ux_flags & USBD_FORCE_SHORT_XFER)) {
+	if (xhci_bulk_zlp(xfer)) {
 		status = XHCI_TRB_2_IRQ_SET(0) |
 		    XHCI_TRB_2_TDSZ_SET(0) |
 		    XHCI_TRB_2_BYTES_SET(0);

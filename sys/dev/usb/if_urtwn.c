@@ -817,7 +817,8 @@ urtwn_alloc_tx_list(struct urtwn_softc *sc)
 			data->pidx = j;
 
 			error = usbd_create_xfer(sc->tx_pipe[j],
-			    URTWN_TXBUFSZ, USBD_FORCE_SHORT_XFER, 0,
+			    URTWN_TXBUFSZ,
+			    USBD_FORCE_SHORT_XFER | USBD_ZLP_ALWAYS, 0,
 			    &data->xfer);
 			if (error) {
 				aprint_error_dev(sc->sc_dev,
@@ -2884,8 +2885,13 @@ urtwn_tx(struct urtwn_softc *sc, struct mbuf *m, struct ieee80211_node *ni,
 	m_copydata(m, 0, m->m_pkthdr.len, (char *)&txd[0] + txd_len + padsize);
 
 	s = splnet();
+	/*
+	 * On xhci(4) transmit was found to time out unless a zero-length
+	 * packet follows every transfer (USBD_ZLP_ALWAYS), also one
+	 * that ends short, as all of these do; the reason is not known.
+	 */
 	usbd_setup_xfer(data->xfer, data, data->buf, xferlen,
-	    USBD_FORCE_SHORT_XFER, URTWN_TX_TIMEOUT,
+	    USBD_FORCE_SHORT_XFER | USBD_ZLP_ALWAYS, URTWN_TX_TIMEOUT,
 	    urtwn_txeof);
 	error = usbd_transfer(data->xfer);
 	if (__predict_false(error != USBD_NORMAL_COMPLETION &&

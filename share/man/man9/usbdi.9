@@ -577,6 +577,18 @@ When waiting for completion, allow signals to trigger wake up.
 Short reads are not an error
 .It Dv USBD_FORCE_SHORT_XFER
 Force last short packet on write
+.Pq a zero-length packet follows a transfer whose length is a multiple \
+of the endpoint's packet size; any other ends short by itself
+.It Dv USBD_ZLP_ALWAYS
+A zero-length packet follows every bulk write of some length, also one
+that ends with a short packet, to which it is a second, empty transfer.
+Acted on by
+.Xr xhci 4
+only, and set by
+.Xr urtwn 4
+only, whose transmits were found to time out on that controller
+without it for a reason not known; not for other drivers, and to be
+removed once that is understood.
 .El
 .Pp
 The
