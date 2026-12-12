@@ -356,6 +356,19 @@ dev/VioifDetach.tla	Detaching vioif(4) while the device raises
 			queues after the child detach without touching
 			the device.
 
+dev/VconsDraw.tla	A virtual console drawn from a soft interrupt
+			when its text changes rather than every frame
+			(VCONS_DRAW_INTR): one drawing at a time, a
+			taken token always has its drawing on the way,
+			no change is left with nobody to draw it, every
+			change is drawn, and after the tear-down
+			nothing is scheduled or left in flight.
+dev/VconsDrawBarrier.c	The writer's count before its look at the
+			token, and the drawing's token given back
+			before its second look at the count: one sees
+			the other given membar_sync() between store
+			and load, and not without.
+
 vfs/NfsRootPath.tla	A diskless root's network path
 			(nfs_bootroot.c): interfaces with the path's
 			link address detach and attach again, an

@@ -96,6 +96,9 @@ struct vcons_data_private {
 	int intr_valid;
 	void *intr_softint;
 	int use_intr;		/* use intr drawing when non-zero */
+	unsigned int intr_state; /* VCONS_DRAW_*: a drawing on its way */
+	int intr_last;		/* ticks at the last drawing */
+	kmutex_t intr_lock;	/* drawing vs. replacing the buffers */
 	struct lwp *init_lwp;	/* vcons_init_thread, joined by vcons_fini */
 #endif
 };
@@ -173,12 +176,53 @@ vcons_use_intr(const struct vcons_screen *scr)
 #endif
 }
 
+#ifdef VCONS_DRAW_INTR
+/*
+ * Drawing when the text changes.  A change is counted in scr_dirty;
+ * whoever counts one then makes sure a drawing is on its way.  The
+ * token says whether one is: taken (ARMED) from the moment a writer
+ * or the drawing itself schedules the next step until the drawing has
+ * taken the count and given the token back.  While it is taken
+ * exactly one step is in flight, the soft interrupt or the callout
+ * that brings it back a frame later, so drawings never overlap.
+ * DEAD after vcons_halt: nothing is scheduled any more.
+ * tests/models/dev/VconsDraw.tla.
+ */
+#define	VCONS_DRAW_IDLE		0
+#define	VCONS_DRAW_ARMED	1
+#define	VCONS_DRAW_DEAD		2
+
+static inline bool
+vcons_draw_take(struct vcons_data_private *vdp)
+{
+
+	return vdp->use_intr != 0 &&
+	    atomic_load_relaxed(&vdp->intr_state) == VCONS_DRAW_IDLE &&
+	    atomic_cas_uint(&vdp->intr_state, VCONS_DRAW_IDLE,
+		VCONS_DRAW_ARMED) == VCONS_DRAW_IDLE;
+}
+#endif
+
 static inline void
 vcons_dirty(struct vcons_screen *scr)
 {
 #ifdef VCONS_DRAW_INTR
+	struct vcons_data_private *vdp = scr->scr_vd->private;
+
 	membar_release();
 	atomic_inc_uint(&scr->scr_dirty);
+	/*
+	 * Count, then look at the token; the drawing gives the token
+	 * back, then looks at the count.  One of the two sees the
+	 * other (tests/models/dev/VconsDrawBarrier.c).
+	 */
+	membar_sync();
+	if (vcons_draw_take(vdp)) {
+		/* Takes no lock: printf may come here from anywhere. */
+		kpreempt_disable();
+		softint_schedule(vdp->intr_softint);
+		kpreempt_enable();
+	}
 #endif
 }
 
@@ -240,6 +284,8 @@ vcons_init_common(struct vcons_data *vd, void *cookie,
 		    vcons_softintr, vd);
 		callout_init(&vdp->intr, CALLOUT_MPSAFE);
 		callout_setfunc(&vdp->intr, vcons_intr, vd);
+		mutex_init(&vdp->intr_lock, MUTEX_DEFAULT, IPL_NONE);
+		vdp->intr_state = VCONS_DRAW_IDLE;
 		vdp->intr_valid = 1;
 
 		if (kthread_create(PRI_NONE, KTHREAD_MUSTJOIN, NULL,
@@ -288,9 +334,18 @@ vcons_halt(struct vcons_data *vd)
 	if (vdp->intr_valid) {
 		vdp->intr_valid = 0;
 		vdp->use_intr = 0;
+		/*
+		 * Let the drawing on its way finish (with use_intr clear
+		 * it draws nothing and does not come back), then mark the
+		 * token so that no writer starts another.
+		 */
+		while (atomic_cas_uint(&vdp->intr_state, VCONS_DRAW_IDLE,
+		    VCONS_DRAW_DEAD) != VCONS_DRAW_IDLE)
+			kpause("vconsdrw", false, 1, NULL);
 		callout_halt(&vdp->intr, NULL);
 		callout_destroy(&vdp->intr);
 		softint_disestablish(vdp->intr_softint);
+		mutex_destroy(&vdp->intr_lock);
 	}
 #endif
 	callout_halt(&vdp->switch_callout, NULL);
@@ -587,7 +642,8 @@ vcons_resize(struct vcons_data *vd)
 	int orows, ocols, obase, nbase, rows, cols, r;
 
 #ifdef VCONS_DRAW_INTR
-	callout_halt(&vdp->intr, NULL);
+	/* Keep the drawing off the buffers while they are replaced. */
+	mutex_enter(&vdp->intr_lock);
 #endif
 	LIST_FOREACH(scr, &vdp->screens, next) {
 		ri = &scr->scr_ri;
@@ -623,7 +679,7 @@ vcons_resize(struct vcons_data *vd)
 	if (vd->active != NULL)
 		vcons_redraw_screen(vd->active);
 #ifdef VCONS_DRAW_INTR
-	callout_schedule(&vdp->intr, mstohz(33));
+	mutex_exit(&vdp->intr_lock);
 #endif
 }
 
@@ -687,7 +743,8 @@ vcons_load_font(void *v, void *cookie, struct wsdisplay_font *f)
 
 	vcons_lock(vd->active);
 #ifdef VCONS_DRAW_INTR
-	callout_halt(&vdp->intr, NULL);
+	/* Keep the drawing off the buffers while they are replaced. */
+	mutex_enter(&vdp->intr_lock);
 #endif
 	/* set the new font and re-initialize things */
 	ri->ri_font = font;
@@ -727,7 +784,7 @@ vcons_load_font(void *v, void *cookie, struct wsdisplay_font *f)
 	 * redraw the screen for now.
 	 */
 	vcons_redraw_screen(vd->active);
-	callout_schedule(&vdp->intr, mstohz(33));
+	mutex_exit(&vdp->intr_lock);
 #endif
 	/* no need to draw anything, wsdisplay should reset the terminal */
 
@@ -1770,31 +1827,59 @@ vcons_intr(void *cookie)
 	softint_schedule(vdp->intr_softint);
 }
 
+/*
+ * Draw what changed, at most once a frame (33 ms), and only when
+ * something did: the token is taken (vcons_dirty), so this is the one
+ * drawing on its way.
+ */
 static void
 vcons_softintr(void *cookie)
 {
 	struct vcons_data *vd = cookie;
 	struct vcons_data_private *vdp = vd->private;
 	struct vcons_screen *scr = vd->active;
+	const int frame = MAX(mstohz(33), 1);
 	unsigned int dirty;
+	int now, since;
 
-	if (scr && vdp->use_intr) {
-		if (!SCREEN_IS_BUSY(scr)) {
-			dirty = atomic_swap_uint(&scr->scr_dirty, 0);
-			membar_acquire();
-			if (vdp->use_intr == 2) {
-				if ((scr->scr_flags & VCONS_NO_REDRAW) == 0) {
-					vdp->use_intr = 1;
-					vcons_redraw_screen(scr);
-				}
-			} else if (dirty > 0) {
-				if ((scr->scr_flags & VCONS_NO_REDRAW) == 0)
-					vcons_update_screen(scr);
-			}
+	if (scr && vdp->use_intr && (vdp->use_intr == 2 ||
+	    atomic_load_relaxed(&scr->scr_dirty) != 0)) {
+		now = getticks();
+		since = now - vdp->intr_last;
+		if (since >= 0 && since < frame) {
+			/* Drawn less than a frame ago: back then. */
+			callout_schedule(&vdp->intr, frame - since);
+			return;
 		}
+		if (SCREEN_IS_BUSY(scr) || !mutex_tryenter(&vdp->intr_lock)) {
+			/* Busy, or its buffers are replaced: next frame. */
+			callout_schedule(&vdp->intr, frame);
+			return;
+		}
+		dirty = atomic_swap_uint(&scr->scr_dirty, 0);
+		membar_acquire();
+		if (vdp->use_intr == 2) {
+			if ((scr->scr_flags & VCONS_NO_REDRAW) == 0) {
+				vdp->use_intr = 1;
+				vcons_redraw_screen(scr);
+			}
+		} else if (dirty > 0) {
+			if ((scr->scr_flags & VCONS_NO_REDRAW) == 0)
+				vcons_update_screen(scr);
+		}
+		vdp->intr_last = now;
+		mutex_exit(&vdp->intr_lock);
 	}
 
-	callout_schedule(&vdp->intr, mstohz(33));
+	/*
+	 * Give the token back, then look again: a writer that found it
+	 * taken while this drew left its change to this drawing.
+	 */
+	atomic_store_relaxed(&vdp->intr_state, VCONS_DRAW_IDLE);
+	membar_sync();
+	if (scr != NULL && atomic_load_relaxed(&scr->scr_dirty) != 0 &&
+	    vcons_draw_take(vdp))
+		callout_schedule(&vdp->intr, frame);
 }
 
 static void
@@ -1804,7 +1889,8 @@ vcons_init_thread(void *cookie)
 	struct vcons_data_private *vdp = vd->private;
 
 	vdp->use_intr = 2;
-	callout_schedule(&vdp->intr, mstohz(33));
+	if (vcons_draw_take(vdp))
+		callout_schedule(&vdp->intr, MAX(mstohz(33), 1));
 	kthread_exit(0);
 }
 #endif /* VCONS_DRAW_INTR */
