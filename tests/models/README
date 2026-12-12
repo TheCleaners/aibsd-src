@@ -291,7 +291,8 @@ usb/UsbDeviceReset.tla	A device reset with its driver attached
 			touches the device once it is freed, every
 			request returns, and a detach finishes.  Three
 			runs: detached by the explore thread, by
-			another (a bus going away), and with another
+			another (a bus going away, the bus closed to
+			the explore thread first), and with another
 			driver on the device.
 usb/UsbnetReset.tla	The reset of a USB network device with its
 			interface kept (usbnet_reset, from the stall

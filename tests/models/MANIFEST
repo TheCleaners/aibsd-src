@@ -196,6 +196,8 @@ usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usb_disconnect_port		66b81c75efcd
 usb/UsbDeviceReset.tla	sys/dev/usb/uhub.c		uhub_explore		61cc4045b05813379b59e832a38f1333953a01fd17841685b91fa2973da6f0f0
 usb/UsbDeviceReset.tla	sys/dev/usb/xhci.c		xhci_reset_device		15616c31751960e7946ff39019f4b5e74d479b41965eb01b0b8c1850540db856
 usb/UsbDeviceReset.tla	sys/dev/usb/usbdi.c		usbd_pipe0_lost		7cf81b42bdb171c263165e22f335c2326977fb61aaf59d6acdc5aec7aa1710e6
+usb/UsbDeviceReset.tla	sys/dev/usb/usb.c		usb_detach		020ca64789635e8d4afe95128fd3aafddb337f7cb91cdc077bea5a6c95719e96
+usb/UsbDeviceReset.tla	sys/dev/usb/usb.c		usb_discover		d0fac74067665c860b787451f2ae9f68767441c3beab42d574fd39c6ccf3cad0
 usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_reset		360422bcbf15f06de069ea0f40f83147849a76391e4313a2b7b405510e0e0668
 usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_reset_ask		96aceabd0e485e1dc2b340c276dcf5c4ca7e2170fc6c345e67256e528f93e6c1
 usb/UsbnetReset.tla	sys/dev/usb/usbnet.c		usbnet_reset_job		3a139d01087ad06eb69f82eb5f145cf3cdfd1cffb8dc244922d9fd363a89e8c1

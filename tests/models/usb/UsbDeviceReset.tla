@@ -40,6 +40,10 @@
  *   from another thread, usb_detach); only then are the drivers
  *   detached, and each driver's detach waits for its own thread to be
  *   out of usbd_reset_device;
+ * - usb_detach first closes the bus to the explore thread
+ *   (ub_detaching): the pass under way (ub_exploring) is waited for,
+ *   and no new pass begins, so the bus's devices are not walked,
+ *   attached under or reset while they are taken off.
  *
  * Checked, for a driver that resets any number of times, another user
  * of the device (ugen(4), a second interface's driver) that sends
@@ -60,7 +64,10 @@
  * closes).  The explore thread: E0 looks at the port and takes
  * the request, E1 the interfaces locked, E2 the default pipe suspended
  * (E2w: its transfers have ended), E3 port and controller reset, E4
- * the pipe resumed, E4a address and configuration set, E5 the result.
+ * the pipe resumed, E4a address and configuration set, E5 the result,
+ * EX the pass over.  usb_detach: B0 the bus closed to new passes, B1
+ * the pass under way waited for, B2 the devices taken off.  A pass
+ * that finds nothing to do changes nothing and is not shown.
  * usb_disconnect_port: X0 usbd_reset_device_block (X0w: a reset
  * under way has ended), X1 the default pipe suspended, X2 the drivers
  * detached (X2w: their threads have left), X3 the device freed.
@@ -74,14 +81,17 @@
  *
  * UsbDeviceReset.cfg has the explore thread detach,
  * UsbDeviceReset_busdetach.cfg another thread, and in
- * UsbDeviceReset_other.cfg the other user is another driver.  Kept
+ * UsbDeviceReset_other.cfg the other user is another driver.  With
+ * the bus closed to the explore thread (Gate), a bus detach meets no
+ * reset under way: the busdetach configuration passes without
+ * WaitRunning as well.  Kept
  * outside the tree, to fail: no cancel (Cancel = FALSE): the driver
  * sleeps for ever and so does the detach waiting for it; the default pipe not
  * suspended (Suspend = FALSE): the ring is reset under a transfer;
  * the interfaces not locked (IfaceLock = FALSE): a pipe opens in the
  * middle; a detach from another thread that does not wait for the
- * reset under way (WaitRunning = FALSE): both suspend the default
- * pipe, and the reset's resume opens it under the detach; a device
+ * reset under way, by either rule (WaitRunning = FALSE, Gate =
+ * FALSE): both suspend the default pipe, and the reset's resume opens it under the detach; a device
  * with another driver reset all the same (Other = TRUE, Refuse =
  * FALSE): that driver's request reaches a device not yet set up; the
  * late port change taken for a new device (LateOk = FALSE): the
@@ -96,7 +106,9 @@ CONSTANTS Cancel,       \* usb_disconnect_port ends a request not begun
           BusDetach,    \* the detach comes from another thread
           Other,        \* the other user is another driver's
           Refuse,       \* a device with another driver is not reset
-          LateOk        \* a reset's late port change is known for one
+          LateOk,       \* a reset's late port change is known for one
+          Gate          \* usb_detach waits for the explore pass under
+                        \* way, and no new pass begins
 
 (* --algorithm UsbDeviceReset
 variables
@@ -120,6 +132,8 @@ variables
     inuser = FALSE,
     userstop = FALSE,
     res = "ok",
+    exploring = FALSE,  \* ub_exploring: a pass of uhub_explore
+    detaching = FALSE,  \* ub_detaching: usb_detach has begun
     bad = FALSE;
 
 define
@@ -230,14 +244,17 @@ end process;
 fair process explore = "explore"
 begin
 E0: while ~freed /\ ~going do
+        \* usb_discover: no pass begins while the bus is being detached
+        await ~(Gate /\ detaching);
         either
             \* nothing to do this time
-            skip;
+            goto E0;
         or
             \* the port reports a reset change with the device there:
             \* its own reset's, if it was just reset; else some
             \* controllers' way of telling of a new device
             await late;
+            exploring := TRUE;
             late := FALSE;
             if ~(LateOk /\ recent) /\ ~BusDetach then
                 spurious := TRUE;
@@ -246,10 +263,15 @@ E0: while ~freed /\ ~going do
         or
             \* the port reports the device gone
             if ~BusDetach then
+                exploring := TRUE;
                 call disconnect();
+            else
+                \* (another thread detaches: nothing to do here)
+                goto E0;
             end if;
         or
             await rst = "req";
+            exploring := TRUE;
             rst := "run";
 E1:         if dpipes \/ upipes \/ (Other /\ Refuse) then
                 \* a pipe is open, or another driver is attached:
@@ -290,6 +312,7 @@ E6:                 call disconnect();
                 end either;
             end if;
         end either;
+EX:     exploring := FALSE;
     end while;
 end process;
 
@@ -297,17 +320,22 @@ fair process busdetach = "busdetach"
 begin
 B0: if BusDetach then
         either
-            call disconnect();
+            detaching := TRUE;
+            \* the pass under way is waited for
+B1:         if Gate then
+                await ~exploring;
+            end if;
+B2:         call disconnect();
         or
             skip;
         end either;
     end if;
 end process;
 end algorithm; *)
-\* BEGIN TRANSLATION (chksum(pcal) = "b0a9522e" /\ chksum(tla) = "edede3ad")
+\* BEGIN TRANSLATION
 VARIABLES freed, rst, rsterr, going, setup, late, recent, spurious, p0susp, 
           p0flight, p0held, iflock, dpipes, upipes, indrv, drvstop, inuser, 
-          userstop, res, bad, pc, stack
+          userstop, res, exploring, detaching, bad, pc, stack
 
 (* define statement *)
 Safe == ~bad
@@ -318,7 +346,7 @@ Ends == going ~> freed
 
 vars == << freed, rst, rsterr, going, setup, late, recent, spurious, p0susp, 
            p0flight, p0held, iflock, dpipes, upipes, indrv, drvstop, inuser, 
-           userstop, res, bad, pc, stack >>
+           userstop, res, exploring, detaching, bad, pc, stack >>
 
 ProcSet == {"driver"} \cup {"user"} \cup {"explore"} \cup {"busdetach"}
 
@@ -342,6 +370,8 @@ Init == (* Global variables *)
         /\ inuser = FALSE
         /\ userstop = FALSE
         /\ res = "ok"
+        /\ exploring = FALSE
+        /\ detaching = FALSE
         /\ bad = FALSE
         /\ stack = [self \in ProcSet |-> << >>]
         /\ pc = [self \in ProcSet |-> CASE self = "driver" -> "D0"
@@ -364,7 +394,8 @@ X0(self) == /\ pc[self] = "X0"
                        /\ stack' = stack
             /\ UNCHANGED << freed, setup, late, recent, spurious, p0susp, 
                             p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                            drvstop, inuser, userstop, res, bad >>
+                            drvstop, inuser, userstop, res, exploring, 
+                            detaching, bad >>
 
 X0w(self) == /\ pc[self] = "X0w"
              /\ IF WaitRunning
@@ -374,7 +405,7 @@ X0w(self) == /\ pc[self] = "X0w"
              /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, 
                              spurious, p0susp, p0flight, p0held, iflock, 
                              dpipes, upipes, indrv, drvstop, inuser, userstop, 
-                             res, bad, stack >>
+                             res, exploring, detaching, bad, stack >>
 
 X1(self) == /\ pc[self] = "X1"
             /\ IF p0held
@@ -385,7 +416,8 @@ X1(self) == /\ pc[self] = "X1"
             /\ pc' = [pc EXCEPT ![self] = "X1w"]
             /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, 
                             spurious, p0flight, p0held, iflock, dpipes, upipes, 
-                            indrv, drvstop, inuser, userstop, res, stack >>
+                            indrv, drvstop, inuser, userstop, res, exploring, 
+                            detaching, stack >>
 
 X1w(self) == /\ pc[self] = "X1w"
              /\ ~p0flight
@@ -393,7 +425,7 @@ X1w(self) == /\ pc[self] = "X1w"
              /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, 
                              spurious, p0susp, p0flight, p0held, iflock, 
                              dpipes, upipes, indrv, drvstop, inuser, userstop, 
-                             res, bad, stack >>
+                             res, exploring, detaching, bad, stack >>
 
 X2(self) == /\ pc[self] = "X2"
             /\ drvstop' = TRUE
@@ -401,7 +433,8 @@ X2(self) == /\ pc[self] = "X2"
             /\ pc' = [pc EXCEPT ![self] = "X2w"]
             /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, 
                             spurious, p0susp, p0flight, p0held, iflock, dpipes, 
-                            upipes, indrv, inuser, res, bad, stack >>
+                            upipes, indrv, inuser, res, exploring, detaching, 
+                            bad, stack >>
 
 X2w(self) == /\ pc[self] = "X2w"
              /\ ~indrv /\ ~inuser
@@ -409,7 +442,7 @@ X2w(self) == /\ pc[self] = "X2w"
              /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, 
                              spurious, p0susp, p0flight, p0held, iflock, 
                              dpipes, upipes, indrv, drvstop, inuser, userstop, 
-                             res, bad, stack >>
+                             res, exploring, detaching, bad, stack >>
 
 X3(self) == /\ pc[self] = "X3"
             /\ freed' = TRUE
@@ -417,7 +450,8 @@ X3(self) == /\ pc[self] = "X3"
             /\ stack' = [stack EXCEPT ![self] = Tail(stack[self])]
             /\ UNCHANGED << rst, rsterr, going, setup, late, recent, spurious, 
                             p0susp, p0flight, p0held, iflock, dpipes, upipes, 
-                            indrv, drvstop, inuser, userstop, res, bad >>
+                            indrv, drvstop, inuser, userstop, res, exploring, 
+                            detaching, bad >>
 
 disconnect(self) == X0(self) \/ X0w(self) \/ X1(self) \/ X1w(self)
                        \/ X2(self) \/ X2w(self) \/ X3(self)
@@ -428,7 +462,8 @@ D0 == /\ pc["driver"] = "D0"
       /\ pc' = [pc EXCEPT !["driver"] = "D1"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, 
-                      drvstop, inuser, userstop, res, bad, stack >>
+                      drvstop, inuser, userstop, res, exploring, detaching, 
+                      bad, stack >>
 
 D1 == /\ pc["driver"] = "D1"
       /\ IF freed
@@ -439,7 +474,7 @@ D1 == /\ pc["driver"] = "D1"
       /\ pc' = [pc EXCEPT !["driver"] = "D2"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, upipes, indrv, drvstop, 
-                      inuser, userstop, res, stack >>
+                      inuser, userstop, res, exploring, detaching, stack >>
 
 D2 == /\ pc["driver"] = "D2"
       /\ IF freed
@@ -456,7 +491,7 @@ D2 == /\ pc["driver"] = "D2"
                  /\ bad' = bad
       /\ UNCHANGED << freed, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, inuser, userstop, stack >>
+                      drvstop, inuser, userstop, exploring, detaching, stack >>
 
 D3 == /\ pc["driver"] = "D3"
       /\ rst = "done"
@@ -469,7 +504,7 @@ D3 == /\ pc["driver"] = "D3"
       /\ pc' = [pc EXCEPT !["driver"] = "D4"]
       /\ UNCHANGED << freed, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, inuser, userstop, stack >>
+                      drvstop, inuser, userstop, exploring, detaching, stack >>
 
 D4 == /\ pc["driver"] = "D4"
       /\ IF freed
@@ -483,14 +518,15 @@ D4 == /\ pc["driver"] = "D4"
       /\ pc' = [pc EXCEPT !["driver"] = "D5"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, upipes, indrv, drvstop, 
-                      inuser, userstop, res, stack >>
+                      inuser, userstop, res, exploring, detaching, stack >>
 
 D5 == /\ pc["driver"] = "D5"
       /\ indrv' = FALSE
       /\ pc' = [pc EXCEPT !["driver"] = "D0"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, 
-                      drvstop, inuser, userstop, res, bad, stack >>
+                      drvstop, inuser, userstop, res, exploring, detaching, 
+                      bad, stack >>
 
 driver == D0 \/ D1 \/ D2 \/ D3 \/ D4 \/ D5
 
@@ -500,7 +536,7 @@ U0 == /\ pc["user"] = "U0"
       /\ pc' = [pc EXCEPT !["user"] = "U1"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, userstop, res, bad, stack >>
+                      drvstop, userstop, res, exploring, detaching, bad, stack >>
 
 U1 == /\ pc["user"] = "U1"
       /\ IF freed
@@ -525,7 +561,7 @@ U1 == /\ pc["user"] = "U1"
                        /\ UNCHANGED <<p0flight, bad>>
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0held, iflock, dpipes, indrv, drvstop, inuser, 
-                      userstop, res, stack >>
+                      userstop, res, exploring, detaching, stack >>
 
 U2 == /\ pc["user"] = "U2"
       /\ p0flight' = FALSE
@@ -533,56 +569,66 @@ U2 == /\ pc["user"] = "U2"
       /\ pc' = [pc EXCEPT !["user"] = "U3"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0held, iflock, dpipes, indrv, drvstop, inuser, 
-                      userstop, res, bad, stack >>
+                      userstop, res, exploring, detaching, bad, stack >>
 
 U3 == /\ pc["user"] = "U3"
       /\ inuser' = FALSE
       /\ pc' = [pc EXCEPT !["user"] = "U0"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, userstop, res, bad, stack >>
+                      drvstop, userstop, res, exploring, detaching, bad, stack >>
 
 user == U0 \/ U1 \/ U2 \/ U3
 
 E0 == /\ pc["explore"] = "E0"
       /\ IF ~freed /\ ~going
-            THEN /\ \/ /\ TRUE
-                       /\ pc' = [pc EXCEPT !["explore"] = "E0"]
-                       /\ UNCHANGED <<rst, late, spurious, stack>>
+            THEN /\ ~(Gate /\ detaching)
+                 /\ \/ /\ pc' = [pc EXCEPT !["explore"] = "E0"]
+                       /\ UNCHANGED <<rst, late, spurious, exploring, stack>>
                     \/ /\ late
+                       /\ exploring' = TRUE
                        /\ late' = FALSE
                        /\ IF ~(LateOk /\ recent) /\ ~BusDetach
                              THEN /\ spurious' = TRUE
                                   /\ stack' = [stack EXCEPT !["explore"] = << [ procedure |->  "disconnect",
-                                                                                pc        |->  "E0" ] >>
+                                                                                pc        |->  "EX" ] >>
                                                                             \o stack["explore"]]
                                   /\ pc' = [pc EXCEPT !["explore"] = "X0"]
-                             ELSE /\ pc' = [pc EXCEPT !["explore"] = "E0"]
+                             ELSE /\ pc' = [pc EXCEPT !["explore"] = "EX"]
                                   /\ UNCHANGED << spurious, stack >>
                        /\ rst' = rst
                     \/ /\ IF ~BusDetach
-                             THEN /\ stack' = [stack EXCEPT !["explore"] = << [ procedure |->  "disconnect",
-                                                                                pc        |->  "E0" ] >>
+                             THEN /\ exploring' = TRUE
+                                  /\ stack' = [stack EXCEPT !["explore"] = << [ procedure |->  "disconnect",
+                                                                                pc        |->  "EX" ] >>
                                                                             \o stack["explore"]]
                                   /\ pc' = [pc EXCEPT !["explore"] = "X0"]
                              ELSE /\ pc' = [pc EXCEPT !["explore"] = "E0"]
-                                  /\ stack' = stack
+                                  /\ UNCHANGED << exploring, stack >>
                        /\ UNCHANGED <<rst, late, spurious>>
                     \/ /\ rst = "req"
+                       /\ exploring' = TRUE
                        /\ rst' = "run"
                        /\ pc' = [pc EXCEPT !["explore"] = "E1"]
                        /\ UNCHANGED <<late, spurious, stack>>
             ELSE /\ pc' = [pc EXCEPT !["explore"] = "Done"]
-                 /\ UNCHANGED << rst, late, spurious, stack >>
+                 /\ UNCHANGED << rst, late, spurious, exploring, stack >>
       /\ UNCHANGED << freed, rsterr, going, setup, recent, p0susp, p0flight, 
                       p0held, iflock, dpipes, upipes, indrv, drvstop, inuser, 
-                      userstop, res, bad >>
+                      userstop, res, detaching, bad >>
+
+EX == /\ pc["explore"] = "EX"
+      /\ exploring' = FALSE
+      /\ pc' = [pc EXCEPT !["explore"] = "E0"]
+      /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
+                      p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
+                      drvstop, inuser, userstop, res, detaching, bad, stack >>
 
 E1 == /\ pc["explore"] = "E1"
       /\ IF dpipes \/ upipes \/ (Other /\ Refuse)
             THEN /\ rsterr' = "inuse"
                  /\ rst' = "done"
-                 /\ pc' = [pc EXCEPT !["explore"] = "E0"]
+                 /\ pc' = [pc EXCEPT !["explore"] = "EX"]
                  /\ UNCHANGED iflock
             ELSE /\ IF IfaceLock
                        THEN /\ iflock' = TRUE
@@ -592,7 +638,7 @@ E1 == /\ pc["explore"] = "E1"
                  /\ UNCHANGED << rst, rsterr >>
       /\ UNCHANGED << freed, going, setup, late, recent, spurious, p0susp, 
                       p0flight, p0held, dpipes, upipes, indrv, drvstop, inuser, 
-                      userstop, res, bad, stack >>
+                      userstop, res, exploring, detaching, bad, stack >>
 
 E2 == /\ pc["explore"] = "E2"
       /\ IF Suspend
@@ -603,15 +649,15 @@ E2 == /\ pc["explore"] = "E2"
                  /\ UNCHANGED << p0susp, p0held >>
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0flight, iflock, dpipes, upipes, indrv, drvstop, inuser, 
-                      userstop, res, bad, stack >>
+                      userstop, res, exploring, detaching, bad, stack >>
 
 E2w == /\ pc["explore"] = "E2w"
        /\ ~p0flight
        /\ pc' = [pc EXCEPT !["explore"] = "E3"]
        /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, 
                        spurious, p0susp, p0flight, p0held, iflock, dpipes, 
-                       upipes, indrv, drvstop, inuser, userstop, res, bad, 
-                       stack >>
+                       upipes, indrv, drvstop, inuser, userstop, res, 
+                       exploring, detaching, bad, stack >>
 
 E3 == /\ pc["explore"] = "E3"
       /\ IF freed \/ p0flight \/ dpipes \/ upipes
@@ -621,7 +667,8 @@ E3 == /\ pc["explore"] = "E3"
       /\ pc' = [pc EXCEPT !["explore"] = "E4"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, inuser, userstop, res, stack >>
+                      drvstop, inuser, userstop, res, exploring, detaching, 
+                      stack >>
 
 E4 == /\ pc["explore"] = "E4"
       /\ IF freed
@@ -634,14 +681,15 @@ E4 == /\ pc["explore"] = "E4"
       /\ pc' = [pc EXCEPT !["explore"] = "E4a"]
       /\ UNCHANGED << freed, rst, rsterr, going, late, recent, spurious, 
                       p0flight, iflock, dpipes, upipes, indrv, drvstop, inuser, 
-                      userstop, res, stack >>
+                      userstop, res, exploring, detaching, stack >>
 
 E4a == /\ pc["explore"] = "E4a"
        /\ setup' = FALSE
        /\ pc' = [pc EXCEPT !["explore"] = "E5"]
        /\ UNCHANGED << freed, rst, rsterr, going, late, recent, spurious, 
                        p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                       drvstop, inuser, userstop, res, bad, stack >>
+                       drvstop, inuser, userstop, res, exploring, detaching, 
+                       bad, stack >>
 
 E5 == /\ pc["explore"] = "E5"
       /\ iflock' = FALSE
@@ -651,42 +699,61 @@ E5 == /\ pc["explore"] = "E5"
             /\ \/ /\ late' = TRUE
                \/ /\ TRUE
                   /\ late' = late
-            /\ pc' = [pc EXCEPT !["explore"] = "E0"]
+            /\ pc' = [pc EXCEPT !["explore"] = "EX"]
          \/ /\ rsterr' = "fail"
             /\ rst' = "done"
             /\ pc' = [pc EXCEPT !["explore"] = "E6"]
             /\ UNCHANGED <<late, recent>>
       /\ UNCHANGED << freed, going, setup, spurious, p0susp, p0flight, p0held, 
                       dpipes, upipes, indrv, drvstop, inuser, userstop, res, 
-                      bad, stack >>
+                      exploring, detaching, bad, stack >>
 
 E6 == /\ pc["explore"] = "E6"
       /\ stack' = [stack EXCEPT !["explore"] = << [ procedure |->  "disconnect",
-                                                    pc        |->  "E0" ] >>
+                                                    pc        |->  "EX" ] >>
                                                 \o stack["explore"]]
       /\ pc' = [pc EXCEPT !["explore"] = "X0"]
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, inuser, userstop, res, bad >>
+                      drvstop, inuser, userstop, res, exploring, detaching, 
+                      bad >>
 
-explore == E0 \/ E1 \/ E2 \/ E2w \/ E3 \/ E4 \/ E4a \/ E5 \/ E6
+explore == E0 \/ EX \/ E1 \/ E2 \/ E2w \/ E3 \/ E4 \/ E4a \/ E5 \/ E6
 
 B0 == /\ pc["busdetach"] = "B0"
       /\ IF BusDetach
-            THEN /\ \/ /\ stack' = [stack EXCEPT !["busdetach"] = << [ procedure |->  "disconnect",
-                                                                       pc        |->  "Done" ] >>
-                                                                   \o stack["busdetach"]]
-                       /\ pc' = [pc EXCEPT !["busdetach"] = "X0"]
+            THEN /\ \/ /\ detaching' = TRUE
+                       /\ pc' = [pc EXCEPT !["busdetach"] = "B1"]
                     \/ /\ TRUE
                        /\ pc' = [pc EXCEPT !["busdetach"] = "Done"]
-                       /\ stack' = stack
+                       /\ UNCHANGED detaching
             ELSE /\ pc' = [pc EXCEPT !["busdetach"] = "Done"]
-                 /\ stack' = stack
+                 /\ UNCHANGED detaching
       /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
                       p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
-                      drvstop, inuser, userstop, res, bad >>
+                      drvstop, inuser, userstop, res, exploring, bad, stack >>
 
-busdetach == B0
+B1 == /\ pc["busdetach"] = "B1"
+      /\ IF Gate
+            THEN /\ ~exploring
+            ELSE /\ TRUE
+      /\ pc' = [pc EXCEPT !["busdetach"] = "B2"]
+      /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
+                      p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
+                      drvstop, inuser, userstop, res, exploring, detaching, 
+                      bad, stack >>
+
+B2 == /\ pc["busdetach"] = "B2"
+      /\ stack' = [stack EXCEPT !["busdetach"] = << [ procedure |->  "disconnect",
+                                                      pc        |->  "Done" ] >>
+                                                  \o stack["busdetach"]]
+      /\ pc' = [pc EXCEPT !["busdetach"] = "X0"]
+      /\ UNCHANGED << freed, rst, rsterr, going, setup, late, recent, spurious, 
+                      p0susp, p0flight, p0held, iflock, dpipes, upipes, indrv, 
+                      drvstop, inuser, userstop, res, exploring, detaching, 
+                      bad >>
+
+busdetach == B0 \/ B1 \/ B2
 
 Next == driver \/ user \/ explore \/ busdetach
            \/ (\E self \in ProcSet: disconnect(self))
@@ -697,5 +764,5 @@ Spec == /\ Init /\ [][Next]_vars
         /\ WF_vars(explore) /\ WF_vars(disconnect("explore"))
         /\ WF_vars(busdetach) /\ WF_vars(disconnect("busdetach"))
 
-\* END TRANSLATION 
-================================================================================
+\* END TRANSLATION
+====
