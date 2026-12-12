@@ -858,6 +858,20 @@ umass_detach(device_t self, int flags)
 	DPRINTFM(UDMASS_USB, "sc %#jx detached", (uintptr_t)sc, 0, 0, 0);
 	SDT_PROBE1(usb, umass, device, detach__start,  sc);
 
+	/*
+	 * Not forced: the bus under it goes first, while all is as it
+	 * was.  A disk in use refuses (EBUSY), and umass is left working,
+	 * its pipes and its bus untouched; a later detach finds them as
+	 * they were.
+	 */
+	scbus = sc->bus;
+	if ((flags & DETACH_FORCE) == 0 && scbus != NULL &&
+	    scbus->sc_child != NULL) {
+		rv = config_detach(scbus->sc_child, flags);
+		if (rv)
+			goto out;
+	}
+
 	mutex_enter(&sc->sc_lock);
 	sc->sc_dying = true;
 	mutex_exit(&sc->sc_lock);
@@ -873,8 +887,17 @@ umass_detach(device_t self, int flags)
 
 	scbus = sc->bus;
 	if (scbus != NULL) {
+		/*
+		 * Its pipes aborted, what the bus has in flight comes back,
+		 * and the bus can go.  If its child refuses all the same,
+		 * the bus stays with it: freeing it would leave the child
+		 * without a parent's bus and make a later detach of umass
+		 * look done while the child is still there.
+		 */
 		if (scbus->sc_child != NULL)
 			rv = config_detach(scbus->sc_child, flags);
+		if (rv)
+			goto out;
 
 		switch (sc->sc_cmd) {
 		case UMASS_CPROTO_RBC:
@@ -903,9 +926,6 @@ umass_detach(device_t self, int flags)
 		/* protocol detach is expected to free sc->bus */
 		KASSERT(sc->bus == NULL);
 	}
-
-	if (rv)
-		goto out;
 
 	umass_disco(sc);
 
