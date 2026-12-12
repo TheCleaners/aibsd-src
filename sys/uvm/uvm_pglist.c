@@ -1591,7 +1591,7 @@ uvm_frag_rtime(void)
 static void
 uvm_frag_pace(struct uvm_frag_pace *p)
 {
-	const uint64_t tick = 1000000000 / hz;
+	const uint64_t tick_ns = 1000000000 / hz;
 	const uint64_t rt = uvm_frag_rtime();
 	uint64_t t0, now;
 
@@ -1601,7 +1601,7 @@ uvm_frag_pace(struct uvm_frag_pace *p)
 		p->debt += (rt - p->rt0) * (100 - p->budget) / p->budget;
 	if (p->budget == 100)
 		p->debt = 0;
-	if (p->debt < tick) {
+	if (p->debt < tick_ns) {
 		preempt_point();
 		p->rt0 = uvm_frag_rtime();
 		return;
@@ -1609,9 +1609,9 @@ uvm_frag_pace(struct uvm_frag_pace *p)
 
 	mutex_enter(&uvm_frag_lock);
 	t0 = uvm_frag_now();
-	while (p->debt >= tick && !atomic_load_relaxed(&uvm_frag_urgent)) {
+	while (p->debt >= tick_ns && !atomic_load_relaxed(&uvm_frag_urgent)) {
 		(void)cv_timedwait(&uvm_frag_cv, &uvm_frag_lock,
-		    (int)MIN(p->debt / tick, INT_MAX));
+		    (int)MIN(p->debt / tick_ns, INT_MAX));
 		now = uvm_frag_now();
 		p->debt -= MIN(p->debt, now - t0);
 		t0 = now;
