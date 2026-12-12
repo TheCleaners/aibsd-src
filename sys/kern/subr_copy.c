@@ -87,7 +87,9 @@ __KERNEL_RCSID(0, "$NetBSD: subr_copy.c,v 1.21 2026/01/04 02:11:26 riastradh Exp
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/cpu.h>
 
+#include <sys/evcnt.h>
 #include <sys/fcntl.h>
 #include <sys/proc.h>
 #include <sys/sdt.h>
@@ -287,6 +289,86 @@ again:
 	uio->uio_resid--;
 	uio->uio_offset++;
 	return (0);
+}
+
+/*
+ * Like copyin() and copyout(), but a page fault on the user address is
+ * not served: where the memory is not mapped as the copy needs it, the
+ * copy fails with EFAULT, and nothing sleeps.  For callers that hold
+ * spin mutexes or cannot be preempted, and that try again with the
+ * copy that may sleep once they have let go.
+ *
+ * While the copy runs the LWP is marked LP_NOFAULT, and the trap code
+ * of the port goes straight to the copy's fault handler for a marked
+ * LWP in place of calling uvm_fault().  The port also says, with
+ * cpu_copy_nofault_ready(), whether a copy would start with anything
+ * but copying; if so nothing is copied.  The LWP is not preempted in
+ * between, so that the answer holds for the copy.  A port without
+ * these does not define __HAVE_COPY_NOFAULT, and its copies of this
+ * kind copy nothing.
+ *
+ * How often the callers have to take their other way is counted:
+ * vmstat -e, group "copy nofault".
+ */
+#ifdef __HAVE_COPY_NOFAULT
+static struct evcnt copy_nofault_ev_calls =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "copy nofault", "calls");
+static struct evcnt copy_nofault_ev_fault =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "copy nofault", "failed");
+static struct evcnt copy_nofault_ev_notready =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "copy nofault", "not ready");
+EVCNT_ATTACH_STATIC(copy_nofault_ev_calls);
+EVCNT_ATTACH_STATIC(copy_nofault_ev_fault);
+EVCNT_ATTACH_STATIC(copy_nofault_ev_notready);
+
+static int
+copy_nofault(const void *from, void *to, size_t len, bool in)
+{
+	struct lwp * const l = curlwp;
+	const int omark = l->l_pflag & LP_NOFAULT;
+	int error;
+
+	KASSERT(!cpu_intr_p());
+	KASSERT(!cpu_softintr_p());
+
+	if (len == 0)
+		return 0;
+
+	kpreempt_disable();
+	copy_nofault_ev_calls.ev_count++;
+	if (!cpu_copy_nofault_ready()) {
+		copy_nofault_ev_notready.ev_count++;
+		kpreempt_enable();
+		return EFAULT;
+	}
+	l->l_pflag |= LP_NOFAULT;
+	error = in ? copyin(from, to, len) : copyout(from, to, len);
+	l->l_pflag = (l->l_pflag & ~LP_NOFAULT) | omark;
+	if (error != 0)
+		copy_nofault_ev_fault.ev_count++;
+	kpreempt_enable();
+	return error;
+}
+#endif
+
+int
+copyin_nofault(const void *uaddr, void *kaddr, size_t len)
+{
+#ifdef __HAVE_COPY_NOFAULT
+	return copy_nofault(uaddr, kaddr, len, true);
+#else
+	return len == 0 ? 0 : EFAULT;
+#endif
+}
+
+int
+copyout_nofault(const void *kaddr, void *uaddr, size_t len)
+{
+#ifdef __HAVE_COPY_NOFAULT
+	return copy_nofault(kaddr, uaddr, len, false);
+#else
+	return len == 0 ? 0 : EFAULT;
+#endif
 }
 
 /*

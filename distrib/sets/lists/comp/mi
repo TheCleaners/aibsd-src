@@ -18648,9 +18648,11 @@
 ./usr/share/man/cat9/cons.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/copy.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/copyin.0			comp-sys-catman		.cat
+./usr/share/man/cat9/copyin_nofault.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/copyin_proc.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/copyinstr.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/copyout.0			comp-sys-catman		.cat
+./usr/share/man/cat9/copyout_nofault.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/copyout_proc.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/copyoutstr.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/copystr.0			comp-sys-catman		.cat
@@ -27462,9 +27464,11 @@
 ./usr/share/man/html9/cons.html			comp-sys-htmlman	html
 ./usr/share/man/html9/copy.html			comp-sys-htmlman	html
 ./usr/share/man/html9/copyin.html		comp-sys-htmlman	html
+./usr/share/man/html9/copyin_nofault.html		comp-sys-htmlman	html
 ./usr/share/man/html9/copyin_proc.html		comp-sys-htmlman	html
 ./usr/share/man/html9/copyinstr.html		comp-sys-htmlman	html
 ./usr/share/man/html9/copyout.html		comp-sys-htmlman	html
+./usr/share/man/html9/copyout_nofault.html		comp-sys-htmlman	html
 ./usr/share/man/html9/copyout_proc.html		comp-sys-htmlman	html
 ./usr/share/man/html9/copyoutstr.html		comp-sys-htmlman	html
 ./usr/share/man/html9/copystr.html		comp-sys-htmlman	html
@@ -36388,9 +36392,11 @@
 ./usr/share/man/man9/cons.9			comp-sys-man		.man
 ./usr/share/man/man9/copy.9			comp-sys-man		.man
 ./usr/share/man/man9/copyin.9			comp-sys-man		.man
+./usr/share/man/man9/copyin_nofault.9		comp-sys-man		.man
 ./usr/share/man/man9/copyin_proc.9		comp-sys-man		.man
 ./usr/share/man/man9/copyinstr.9		comp-sys-man		.man
 ./usr/share/man/man9/copyout.9			comp-sys-man		.man
+./usr/share/man/man9/copyout_nofault.9		comp-sys-man		.man
 ./usr/share/man/man9/copyout_proc.9		comp-sys-man		.man
 ./usr/share/man/man9/copyoutstr.9		comp-sys-man		.man
 ./usr/share/man/man9/copystr.9			comp-sys-man		.man

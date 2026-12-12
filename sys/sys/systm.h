@@ -297,6 +297,8 @@ int	vsnprintf(char *, size_t, const char *, va_list) __printflike(3, 0);
 int	kvprintf(const char *, void (*)(int, void *), void *, int, va_list)
 	    __printflike(1, 0);
 
+int	copyin_nofault(const void *, void *, size_t);
+int	copyout_nofault(const void *, void *, size_t);
 
 void	vprintf_flags(int, const char *, va_list) __printflike(2, 0);
 

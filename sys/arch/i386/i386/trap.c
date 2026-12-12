@@ -589,6 +589,16 @@ kernelfault:
 			}
 		}
 
+		/*
+		 * A copy from or to user memory that must not sleep
+		 * (copyin_nofault): the fault is not served, the copy
+		 * fails.
+		 */
+		if (__predict_false((l->l_pflag & LP_NOFAULT) != 0) &&
+		    cr2 < VM_MAXUSER_ADDRESS &&
+		    (onfault = onfault_handler(pcb, frame)) != NULL)
+			goto copyefault;
+
 		goto faultcommon;
 
 	case T_PAGEFLT|T_USER: {	/* page fault */

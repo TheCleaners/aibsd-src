@@ -32,7 +32,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd August 28, 2005
+.Dd December 11, 2026
 .Dt COPY 9
 .Os
 .Sh NAME
@@ -41,7 +41,9 @@
 .Nm copyout ,
 .Nm copystr ,
 .Nm copyinstr ,
-.Nm copyoutstr
+.Nm copyoutstr ,
+.Nm copyin_nofault ,
+.Nm copyout_nofault
 .Nd kernel space to/from user space copy functions
 .Sh SYNOPSIS
 .In sys/types.h
@@ -56,6 +58,10 @@
 .Fn copyinstr "const void *uaddr" "void *kaddr" "size_t len" "size_t *done"
 .Ft int
 .Fn copyoutstr "const void *kaddr" "void *uaddr" "size_t len" "size_t *done"
+.Ft int
+.Fn copyin_nofault "const void *uaddr" "void *kaddr" "size_t len"
+.Ft int
+.Fn copyout_nofault "const void *kaddr" "void *uaddr" "size_t len"
 .Ft int
 .Fn copyin_proc "struct proc *p" "const void *uaddr" "void *kaddr" "size_t len"
 .Ft int
@@ -158,6 +164,43 @@ except it operates on kernel addresses when the
 flag is passed in
 .Fa ioctlflags
 from the ioctl call.
+.It Fn copyin_nofault
+.It Fn copyout_nofault
+Like
+.Fn copyin
+and
+.Fn copyout ,
+except that a page fault on the user-space address is not served.
+Where the memory is not mapped in the way the copy needs \(em no page
+has been given to it yet, the page was taken away, or a write needs a
+page to be copied or made writable first \(em the copy stops and
+.Er EFAULT
+is returned; nothing sleeps.
+They are for callers that hold spin mutexes or must not be switched
+away from, who drop what they hold and use
+.Fn copyin
+or
+.Fn copyout
+when these fail: failure does not mean that the address is bad, and
+how much was copied before it is not told.
+They also fail, with nothing copied, for a thread whose address
+space the CPU has yet to load after a switch.
+On a CPU that does not keep the accessed and modified bits of a page
+itself, a page whose bits the kernel has still to set fails as well,
+so that these copies fail often there.
+The event counters of the group
+.Dq copy nofault
+count the calls and the failures.
+The kernel-space address must be of memory that is wired.
+They may not be called from an interrupt handler, hard or soft.
+The thread is not preempted for the whole copy, so they are for short
+copies: a lengthy one delays whatever waits for that CPU.
+.Pp
+A port provides these when it defines
+.Dv __HAVE_COPY_NOFAULT ;
+on other ports they copy nothing and return
+.Er EFAULT
+for any length above zero, so that callers always take their other way.
 .El
 .Sh RETURN VALUES
 The

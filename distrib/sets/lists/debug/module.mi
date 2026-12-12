@@ -463,6 +463,8 @@
 ./usr/libdata/debug/usr/tests/modules/callout_tester/callout_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/bpf_write_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/bpf_write_tester/bpf_write_tester.kmod.debug	tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/copy_nofault_tester			tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/copy_nofault_tester/copy_nofault_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/k_helper				tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/k_helper/k_helper.kmod.debug			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/k_helper2				tests-sys-debug	atf,debug,rump
@@ -478,6 +480,7 @@
 ./usr/libdata/debug/usr/tests/modules/t_contig.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_callout.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_bpf_write.debug			tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/t_copy_nofault.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_kcov.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_linkset.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_modctl.debug			tests-sys-debug	debug,atf,rump

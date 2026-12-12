@@ -421,6 +421,14 @@ void cpu_svs_init(struct cpu_info *);
 void cpu_speculation_init(struct cpu_info *);
 
 #define	curcpu()		x86_curcpu()
+
+/*
+ * For copyin_nofault(): may a copy from or to user memory start now
+ * and do nothing but copy?  Not while the pmap of the LWP has still to
+ * be loaded, which the copy would do first and which may block.  Asked
+ * with preemption disabled.
+ */
+#define	cpu_copy_nofault_ready()	(curcpu()->ci_want_pmapload == 0)
 #define	curlwp			x86_curlwp()
 #define	curpcb			((struct pcb *)lwp_getpcb(curlwp))
 

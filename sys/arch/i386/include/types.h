@@ -131,6 +131,7 @@ typedef __register_t	register_t;
 #define	__HAVE_TLS_VARIANT_II
 #define	__HAVE_COMMON___TLS_GET_ADDR
 #define	__HAVE_UCAS_FULL
+#define	__HAVE_COPY_NOFAULT
 #define	__HAVE_RAS
 #define	__HAVE_BOOT_DURATION
 

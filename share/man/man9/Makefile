@@ -306,7 +306,8 @@ MLINKS+=cons.9 cnbell.9 cons.9 cngetc.9 cons.9 cngetsn.9 cons.9 cnpollc.9 \
 MLINKS+=copy.9 copyin.9 copy.9 copyout.9 copy.9 copystr.9 \
 	copy.9 copyinstr.9 copy.9 copyoutstr.9 \
 	copy.9 copyin_proc.9 copy.9 copyout_proc.9 \
-	copy.9 ioctl_copyin.9 copy.9 ioctl_copyout.9
+	copy.9 ioctl_copyin.9 copy.9 ioctl_copyout.9 \
+	copy.9 copyin_nofault.9 copy.9 copyout_nofault.9
 MLINKS+=cpu_dumpconf.9 cpu_dump.9 cpu_dumpconf.9 cpu_dumpsize.9 \
 	cpu_dumpconf.9 dumpsys.9
 MLINKS+=cpu_lwp_fork.9 child_return.9 cpu_lwp_fork.9 lwp_trampoline.9
