@@ -169,6 +169,15 @@ kern/TickIdle.tla	Idle CPUs without a tick, and the tick count kept
 			wheel count, without the wake, without the
 			bound on the last CPU to stop, and when the
 			count is incremented rather than set.
+kern/TcScale.run.c	The time of a timecounter delta (tc_mul128,
+			bintime_add_tc_delta): the delta times the scale
+			is added to the time in full 128 bits once it
+			no longer fits 64, as when no CPU wound the
+			timecounter for over a second, and the result
+			equals a 128-bit reference for every scale,
+			delta and starting time tried.  Fails when the
+			64-bit product is kept for large deltas.  Run,
+			not model-checked: see run-models.
 
 kern/LwpContinue.tla	An LWP created suspended and the continue that
 			starts it (lwp_start, lwp_userret, lwp_continue):

@@ -300,6 +300,11 @@ kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_idle_exit		b27d90ec23fd8a53ab
 kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_schedule_locked		b4fd4215037f2b1e66b370773e59b26c11b0792c4060595e66a3360f87e89e73
 kern/TickIdle.tla	sys/kern/kern_clock.c		hardclock_bytime		597f41219c593f8a63ee5a15b5fd09125dd23113be7bcbb1e6bad948c3d4c801
 kern/TickIdle.tla	sys/kern/kern_tc.c		tc_retire		66ba74c4e00386b04b727f572762a3d756fbeea025ecb86e4586f5675c2eab48
+kern/TickIdle.tla	sys/kern/kern_clockintr.c		clockintr_windup_bound		86f4b87996f15b7fb5d7f6b245020cebf5da5855343bade830b707c4f4fb8ed3
+kern/TickIdle.tla	sys/kern/kern_ntptime.c		ntp_wants_each_second		d74303182330bf5c10d16bcc3012ae7e1e9d95591fe0cfe650a58ebed1f4ab35
+kern/TickIdle.tla	sys/sys/timevar.h		tick_coarse_catchup		03367fc2835f4f39019c0d0fb80fbbb150f9c75a020fd324adbf6d6b48b4eea5
+kern/TcScale.run.c	sys/kern/kern_tc.c		tc_mul128		273edd01d6192eb79822dfd721c16ad443da9bed2193a5a665625ae2eccecaa9
+kern/TcScale.run.c	sys/kern/kern_tc.c		bintime_add_tc_delta		1686ba8f12b64527a1dc8e9d81a5685c9b08faaacb2c400ff38590b75fe48bd6
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_start		eb0266855b4007069097972e1f7d06de40fe9c6a3da21cbbfb9ff26ad50ff934
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_userret		bd74c578d38e326b55e105922f3614143073f5cca2344cf77081c47e61e7fee9
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_continue		2215f77c9cb2916828d87e107a32b33a7ddcba54010ffb98cc337a96bb1e2732

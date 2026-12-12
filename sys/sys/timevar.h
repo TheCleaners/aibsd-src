@@ -238,6 +238,25 @@ void	ptimers_free(struct proc *, int);
 #define	time_uptime	getuptime()
 #define	time_uptime32	getuptime32()
 
+/*
+ * While no CPU ticks, nothing winds the timecounter up, and the coarse
+ * clocks read below are as old as the last windup: a CPU woken by an
+ * interrupt would see them that far behind until it ticks again.  They
+ * are brought up to date first (tick_catchup), as getticks() and the
+ * get*time() functions do.
+ */
+extern volatile u_int tick_nstopped;
+void	tick_catchup(void);
+
+static inline void
+tick_coarse_catchup(void)
+{
+	const u_int n = atomic_load_relaxed(&tick_nstopped);
+
+	if (__predict_false(n != 0 && n == (u_int)ncpu))
+		tick_catchup();
+}
+
 #ifdef __HAVE_ATOMIC64_LOADSTORE
 
 extern volatile time_t time__second;	/* current second in the epoch */
@@ -246,12 +265,14 @@ extern volatile time_t time__uptime;	/* system uptime in seconds */
 static inline time_t
 getrealtime(void)
 {
+	tick_coarse_catchup();
 	return atomic_load_relaxed(&time__second);
 }
 
 static inline time_t
 getuptime(void)
 {
+	tick_coarse_catchup();
 	return atomic_load_relaxed(&time__uptime);
 }
 

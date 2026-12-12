@@ -24,7 +24,13 @@
  * onto an idle CPU first brings its wheel up to the time, and pulls its
  * wake earlier when the new callout is due before it.  The timecounter
  * must be wound within B of the last winding whatever the CPUs do: the
- * last CPU to stop ticking sets its wake no later than that.
+ * last CPU to stop ticking sets its wake no later than that.  B is a
+ * quarter of the time the counter takes to wrap at the width it is read
+ * with, years for a 64-bit counter, or a second while NTP or adjtime(2)
+ * must see each second (clockintr_windup_bound); the time of a counter
+ * delta is exact however long (tests/models/kern/TcScale), so nothing
+ * else bounds it.  The coarse clocks (time_uptime and the like) are
+ * reads too: they catch up first while no CPU ticks.
  *
  * The time (now) runs by itself: it is read from a counter that does
  * not count these ticks.  The interrupt timecounter would, and is

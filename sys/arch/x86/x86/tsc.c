@@ -55,6 +55,7 @@ __KERNEL_RCSID(0, "$NetBSD: tsc.c,v 1.67 2026/09/30 06:29:55 andvar Exp $");
 #define	ABS(a)			((a) >= 0 ? (a) : -(a))
 
 static u_int	tsc_get_timecount(struct timecounter *);
+static uint64_t	tsc_get_timecount64(struct timecounter *);
 
 
 static uint64_t	tsc_dummy_cacheline __cacheline_aligned;
@@ -77,6 +78,8 @@ static volatile struct cpu_info	*tsc_sync_cpu;
 static struct timecounter tsc_timecounter = {
 	.tc_get_timecount = tsc_get_timecount,
 	.tc_counter_mask = ~0U,
+	.tc_get_timecount64 = tsc_get_timecount64,
+	.tc_counter_mask64 = ~(uint64_t)0,
 	.tc_name = "TSC",
 	.tc_quality = 3000,
 };
@@ -445,8 +448,9 @@ tsc_delay(unsigned int us)
 	}
 }
 
-static u_int
-tsc_get_timecount(struct timecounter *tc)
+/* The full 64 bits: the TSC does not wrap for a century. */
+static uint64_t
+tsc_get_timecount64(struct timecounter *tc)
 {
 #if defined(_LP64) && defined(DIAGNOSTIC) /* requires atomic 64-bit store */
 	static __cpu_simple_lock_t lock = __SIMPLELOCK_UNLOCKED;
@@ -476,10 +480,17 @@ tsc_get_timecount(struct timecounter *tc)
 		__cpu_simple_unlock(&lock);
 	}
 	l->l_md.md_tsc = cur;
-	return (uint32_t)cur;
+	return cur;
 #else
-	return cpu_counter32();
+	return cpu_counter();
 #endif
+}
+
+static u_int
+tsc_get_timecount(struct timecounter *tc)
+{
+
+	return (u_int)tsc_get_timecount64(tc);
 }
 
 /*

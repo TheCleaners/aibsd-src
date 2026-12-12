@@ -311,7 +311,7 @@ tick_raise(uint64_t when, bool wind)
  * coarse clocks (getnanouptime() and the like) read the time instead,
  * and the last CPU to stop wakes in time to wind the timecounter.
  */
-static volatile u_int tick_nstopped;	/* CPUs with hardclock stopped */
+volatile u_int tick_nstopped;		/* CPUs with hardclock stopped */
 static volatile u_int tick_nclockintr;	/* CPUs with clockintr */
 
 int

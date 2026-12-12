@@ -556,6 +556,32 @@ ntp_update_second(int64_t *adjustment, time_t *newsec)
 }
 
 /*
+ * Whether ntp_update_second() must run within each second as it
+ * passes, rather than for several at once when tc_windup() comes late
+ * (no CPU ticking): while adjtime(2) slews, the PLL works off a phase
+ * offset, or a leap second is pending.  A slew applies its rate until
+ * the next windup, so one that ends within a long gap would overshoot,
+ * and a leap second is inserted only by a windup within the second it
+ * is due.  A constant frequency correction holds across any gap.
+ * Read without the lock: a change made now is seen by the next CPU to
+ * stop ticking.
+ */
+bool
+ntp_wants_each_second(void)
+{
+
+	/* A torn read on a 32-bit CPU at worst keeps the second. */
+	if (time_adjtime != 0)
+		return true;
+#ifdef NTP
+	if (time_offset != 0 || time_state != TIME_OK ||
+	    (time_status & (STA_INS | STA_DEL)) != 0)
+		return true;
+#endif
+	return false;
+}
+
+/*
  * ntp_init() - initialize variables and structures
  *
  * This routine must be called after the kernel variables hz and tick

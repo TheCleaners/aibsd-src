@@ -37,7 +37,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd September 18, 2021
+.Dd December 12, 2026
 .Dt TIMECOUNTER 9
 .Os
 .Sh NAME
@@ -79,6 +79,8 @@ struct timecounter {
 	int			tc_quality;
 	void			*tc_priv;
 	struct timecounter	*tc_next;
+	timecounter_get64_t	*tc_get_timecount64;
+	uint64_t		tc_counter_mask64;
 }
 .Ed
 .Pp
@@ -113,6 +115,22 @@ Negative means
 Pointer to the timecounter's private parts.
 .It Va tc_next
 For internal use.
+.It Fn "uint64_t (*tc_get_timecount64)" "struct timecounter *"
+Optional: reads the counter at its full width, up to 64 bits.
+Where it is set, the time is kept through it and
+.Va tc_counter_mask64 ,
+and
+.Fa tc_get_timecount
+is only read for its low 32 bits.
+The timecounter must be wound up
+.Pq Fn tc_windup
+before it wraps, so a 32-bit counter of a few GHz keeps some CPU waking
+several times a second even when the system is idle; a counter that
+wraps after years lets every CPU stop ticking for as long as it has
+nothing to do.
+.It Va tc_counter_mask64
+The mask for
+.Fa tc_get_timecount64 .
 .El
 .Pp
 To register a new timecounter,

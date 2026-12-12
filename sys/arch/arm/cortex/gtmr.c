@@ -57,6 +57,7 @@ static int gtmr_match(device_t, cfdata_t, void *);
 static void gtmr_attach(device_t, device_t, void *);
 
 static u_int gtmr_get_timecount(struct timecounter *);
+static uint64_t gtmr_get_timecount64(struct timecounter *);
 
 static uint64_t gtmr_read_cntct(struct gtmr_softc *);
 static uint32_t gtmr_read_ctl(struct gtmr_softc *);
@@ -74,6 +75,9 @@ static struct timecounter gtmr_timecounter = {
 	.tc_get_timecount = gtmr_get_timecount,
 	.tc_poll_pps = 0,
 	.tc_counter_mask = ~0u,
+	.tc_get_timecount64 = gtmr_get_timecount64,
+	/* 56 bits is the least the architecture allows. */
+	.tc_counter_mask64 = ((uint64_t)1 << 56) - 1,
 	.tc_frequency = 0,			/* set by cpu_initclocks() */
 	.tc_name = NULL,			/* set by attach */
 	.tc_quality = 500,
@@ -516,4 +520,16 @@ gtmr_get_timecount(struct timecounter *tc)
 	struct gtmr_softc * const sc = tc->tc_priv;
 
 	return (u_int) gtmr_read_cntct(sc);
+}
+
+/*
+ * The whole count, at least 56 bits wide: years before it wraps even at
+ * the 1 GHz of later architecture versions.
+ */
+static uint64_t
+gtmr_get_timecount64(struct timecounter *tc)
+{
+	struct gtmr_softc * const sc = tc->tc_priv;
+
+	return gtmr_read_cntct(sc);
 }

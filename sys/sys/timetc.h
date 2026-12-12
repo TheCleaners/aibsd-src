@@ -42,6 +42,7 @@
 struct timecounter;
 struct timespec;
 typedef u_int timecounter_get_t(struct timecounter *);
+typedef uint64_t timecounter_get64_t(struct timecounter *);
 typedef void timecounter_pps_t(struct timecounter *);
 
 struct timecounter {
@@ -75,6 +76,18 @@ struct timecounter {
 		/* Pointer to the timecounter's private parts. */
 	struct timecounter	*tc_next;
 		/* Pointer to the next timecounter. */
+	timecounter_get64_t	*tc_get_timecount64;
+		/*
+		 * Optional: reads the counter at its full width, up to 64
+		 * bits; then tc_counter_mask64 masks it and the time is
+		 * read through this, tc_get_timecount only for code that
+		 * wants the low 32 bits.  A counter that does not wrap
+		 * for years lets the timecounter go that long without
+		 * tc_windup(), so a CPU that does not tick need not wake
+		 * to wind it up.
+		 */
+	uint64_t		tc_counter_mask64;
+		/* The mask for tc_get_timecount64. */
 };
 
 #ifdef _KERNEL

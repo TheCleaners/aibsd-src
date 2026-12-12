@@ -68,6 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/systm.h>
 #include <sys/timetc.h>
 #include <sys/timevar.h>
+#include <sys/timex.h>
 
 static void clockintr_cancel_locked(struct clockintr *);
 static void clockintr_hardclock(struct clockrequest *, void *, void *);
@@ -586,20 +587,31 @@ clockintr_idle_exit(void)
 }
 
 /*
- * The longest the last ticking CPU may sleep: a second, or a quarter of
- * the time the timecounter takes to wrap.
+ * The longest the last ticking CPU may sleep: a quarter of the time the
+ * timecounter takes to wrap, at the width it is read with (64 bits for
+ * most, a few years).  The time is scaled exactly however long the
+ * delta (kern_tc.c), so nothing else bounds it, except that while NTP
+ * or adjtime(2) adjusts the clock, or a leap second is due, the seconds
+ * must be wound one by one (ntp_wants_each_second): then a second.
  */
 static uint64_t
 clockintr_windup_bound(void)
 {
 	struct timecounter *tc = timecounter;
-	uint64_t wrap;
+	const uint64_t f = tc->tc_frequency, cap = 3600 * 1000000000ULL;
+	uint64_t mask, secs, wrap;
 
-	if (tc->tc_frequency == 0)
+	if (f == 0 || ntp_wants_each_second())
 		return 1000000000ULL;
-	wrap = (uint64_t)tc->tc_counter_mask * 1000000000ULL /
-	    tc->tc_frequency;
-	return MIN(1000000000ULL, wrap / 4);
+	mask = tc->tc_get_timecount64 != NULL ? tc->tc_counter_mask64 :
+	    tc->tc_counter_mask;
+	secs = mask / f;
+	if (secs >= 4 * 3600)
+		return cap;
+	wrap = secs * 1000000000ULL;
+	if (f <= UINT64_MAX / 1000000000ULL)
+		wrap += mask % f * 1000000000ULL / f;
+	return wrap / 4;
 }
 
 static void
