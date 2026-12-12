@@ -63,10 +63,19 @@ struct clockqueue;
 struct clockrequest;
 struct cpu_info;
 
-/* The longest a one-shot timer is set for, in ns. */
-#define CLOCKINTR_MAXWAIT	10000000000ULL
+/*
+ * The longest a one-shot timer is set for, in ns: an hour, as long as
+ * the last ticking CPU may sleep (clockintr_windup_bound).  It bounds
+ * the arithmetic, not how often an idle CPU wakes: a CPU with nothing
+ * due sleeps until something is.  A timer that cannot count this far
+ * stops short and the dispatch rearms for the rest.
+ */
+#define CLOCKINTR_MAXWAIT	(3600 * 1000000000ULL)
 
-/* nsecs (at most CLOCKINTR_MAXWAIT) as cycles at freq Hz, no overflow. */
+/*
+ * nsecs (at most CLOCKINTR_MAXWAIT) as cycles at freq Hz, without
+ * overflow for freq up to 18 GHz.
+ */
 static __inline uint64_t
 clockintr_ns2cycles(uint64_t nsecs, uint64_t freq)
 {

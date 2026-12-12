@@ -609,8 +609,8 @@ lapic_rearm(void *cookie, uint64_t nsecs)
 	uint64_t cycles;
 
 	/*
-	 * Long waits end early; the dispatch then rearms for the rest.
-	 * An idle CPU with nothing due sleeps for this long.
+	 * The TSC deadline reaches any wait; the count-down timer stops
+	 * at 2^32 counts, and the dispatch then rearms for the rest.
 	 */
 	if (nsecs > CLOCKINTR_MAXWAIT)
 		nsecs = CLOCKINTR_MAXWAIT;

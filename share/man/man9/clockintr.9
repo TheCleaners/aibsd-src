@@ -259,15 +259,20 @@ and the coarse clocks
 and the like
 .Pc
 wind the timecounter themselves when they find a period has passed,
-and the last CPU to stop wakes within a second, or a quarter of the
-time the timecounter takes to wrap, to wind it.
+and the last CPU to stop wakes within a quarter of the time the
+timecounter takes to wrap, to wind it: at most an hour where the
+counter is read at 64 bits
+.Pq Xr timecounter 9 ,
+but a second while
+.Xr adjtime 2
+or NTP adjusts the clock or a leap second is due.
 .Pp
 A CPU keeps its tick while profiling or DTrace profile probes need
 one per period, while the timecounter is the tick itself, or while
 work is waiting on its wheel; and none stops unless every CPU has a
 one-shot timer.
-The timer is never set more than ten seconds ahead, so a CPU with
-nothing due still wakes at that interval.
+A CPU with nothing due sleeps until something is; the timer is set at
+most an hour ahead.
 .Sh SYSCTLS
 .Bl -tag -width abcd
 .It Va kern.clockintr.intrclock
