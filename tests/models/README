@@ -308,6 +308,23 @@ usb/UsbnetReset.tla	The reset of a USB network device with its
 			thread, and the driver alone detached by
 			another thread (drvctl -d), with the explore
 			thread held up and with it running.
+usb/UsbnetRxPipe.tla	The receive pipe of a USB network interface
+			and those that act on it: its transfers'
+			completion, the tick task starting it anew --
+			for the stall watchdog, and every minute for a
+			pipe known to be dead, whether the watchdog is
+			switched on or not --, the interface stopped
+			and started, the detach.  Nothing is done to a
+			pipe that is not there, none is opened over
+			one that is, a stopped interface has no pipe,
+			a failed restart leaves one state, and an
+			interface that runs with nothing on its
+			receive pipe gets transfers again or is
+			stopped; the host controller's word that it
+			has given the endpoint up
+			(usbd_pipe_set_state_callback) never arrives
+			after the pipe is closed.  Two runs: the
+			watchdog off, and on.
 usb/UsbnetStall.run.c	When a USB network interface that receives
 			nothing is taken for deaf (usbnet_stall_gap,
 			usbnet_stall_verdict): never on a network where

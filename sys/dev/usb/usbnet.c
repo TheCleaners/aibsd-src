@@ -134,10 +134,27 @@ struct usbnet_private {
 	bool			unp_reset_queued;
 	bool			unp_reset_asked;	/* by a driver: any way */
 	bool			unp_reset_noplace;	/* not in place: found */
+	bool			unp_halt_refused;	/* said (restart_rx) */
+
+	/*
+	 * A receive pipe known to be dead (unp_rxlock): how many of its
+	 * transfers the host controller did not take when they were
+	 * handed back, that it has told us (usbnet_rx_pipe_state, which
+	 * sets unp_rx_givenup_ev) it has given the endpoint up, or
+	 * that usbnet_restart_rx() left the interface without a pipe,
+	 * and since when (usbnet_rx_dead_check).
+	 */
+	unsigned		unp_rx_refused;
+	bool			unp_rx_givenup;
+	bool			unp_rx_lost;
+	volatile unsigned	unp_rx_givenup_ev;	/* told (atomic) */
+	uint64_t		unp_rx_dead_ms;
 	const char		*unp_reset_why;
 	struct threadpool_job	unp_reset_job;
 	struct threadpool	*unp_reset_pool;
 	struct usbnet		*unp_un;
+	struct evcnt		unp_ev_rxrestart;
+	struct evcnt		unp_ev_rxdead;
 	struct evcnt		unp_ev_reset;
 	struct evcnt		unp_ev_reenum;
 	struct evcnt		unp_ev_probe;
@@ -214,9 +231,11 @@ SYSCTL_SETUP(sysctl_hw_usbnet_setup, "sysctl hw.usbnet setup")
 
 	err = sysctl_createv(clog, 0, &rnode, &cnode,
 	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE, CTLTYPE_INT,
-	    "stall_reset", SYSCTL_DESCR("Reset a device that receives "
-		"nothing while it transmits, or whose transmissions time "
-		"out twice in a row"),
+	    "stall_reset", SYSCTL_DESCR("Restart the receive pipe of, then "
+		"reset, a device that receives nothing while it transmits; "
+		"reset one whose transmissions time out twice in a row "
+		"(a receive pipe known to be dead is started anew either "
+		"way)"),
 	    NULL, 0, &usbnet_stall_reset, sizeof(usbnet_stall_reset),
 	    CTL_CREATE, CTL_EOL);
 	if (err)
@@ -463,6 +482,9 @@ usbnet_input(struct usbnet * const un, uint8_t *buf, size_t buflen)
 #define	USBNET_STALL_PROBE_MS	60000	/* between two askings at most */
 #define	USBNET_STALL_ASKED_MS	5000	/* an asking's answers come within */
 
+/* A receive pipe known to be dead is started anew this often. */
+#define	USBNET_RX_DEAD_MS	60000
+
 /* What the stall check finds is to be done (usbnet_stall_verdict). */
 #define	USBNET_STALL_NONE	0
 #define	USBNET_STALL_RESTART	1	/* the receive pipe anew */
@@ -475,6 +497,9 @@ static void usbnet_stop(struct usbnet *, struct ifnet *, int);
 static bool usbnet_reset_ask(struct usbnet * const, const char *, bool);
 static void usbnet_reenumerate(struct usbnet * const);
 static int usbnet_media_upd(struct ifnet *);
+static int usbnet_rx_list_init(struct usbnet * const);
+static void usbnet_rx_list_fini(struct usbnet * const);
+static void usbnet_rx_start_locked(struct usbnet * const);
 
 static uint64_t
 usbnet_now_ms(void)
@@ -533,6 +558,25 @@ usbnet_rx_seen(struct usbnet * const un)
 		unp->unp_stall_probes = 0;
 	if (atomic_load_relaxed(&unp->unp_stall_backoff) != 0)
 		atomic_store_relaxed(&unp->unp_stall_backoff, 0);
+}
+
+/* How the receive and transmit pipes stand, for the log.  */
+static void
+usbnet_print_pipes(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	struct usbd_pipe * const rx = unp->unp_ep[USBNET_ENDPT_RX];
+	struct usbd_pipe * const tx = unp->unp_ep[USBNET_ENDPT_TX];
+	struct usbd_pipe_info ri, ti;
+
+	if (rx == NULL || tx == NULL)
+		return;
+	usbd_get_pipe_info(rx, &ri);
+	usbd_get_pipe_info(tx, &ti);
+	device_printf(un->un_dev, "receive endpoint %s, %u transfers "
+	    "waiting; transmit endpoint %s, %u waiting\n",
+	    usbd_epstate_name(ri.upi_epstate), ri.upi_queued,
+	    usbd_epstate_name(ti.upi_epstate), ti.upi_queued);
 }
 
 /*
@@ -795,6 +839,251 @@ usbnet_reset_job(struct threadpool_job *job)
 }
 
 /*
+ * From the host controller, with its lock held: noted and no more --
+ * unp_rxlock is held around usbd_transfer, which takes that lock.
+ * The tick reads it.  The pipe is closed, which ends these calls,
+ * before the softc goes.
+ */
+static void
+usbnet_rx_pipe_state(struct usbd_pipe *pipe, void *arg, int state)
+{
+	struct usbnet * const un = arg;
+
+	atomic_store_relaxed(&un->un_pri->unp_rx_givenup_ev,
+	    state == USBD_EP_GIVENUP);
+}
+
+/*
+ * Start the receive side anew, from the tick task: its transfers
+ * taken back, the pipe closed and opened again -- which gives the
+ * host controller a fresh endpoint, whatever state the old one was
+ * left in (halted after an error nobody cleared, say) -- and the halt
+ * cleared on the device, which puts its data toggle or sequence
+ * number where that of a pipe just opened is.  The device keeps its
+ * registers and the interface keeps running.
+ *
+ * A device that answers the request with a stall says that the
+ * endpoint is not there in the state it is in (USB 2.0, 9.4.5): it has
+ * lost its configuration -- a device that restarted by itself is deaf
+ * in just this way -- or it does not do the request at all, as some
+ * do not though they must.  GET_CONFIGURATION, which every state
+ * answers, tells the two apart.
+ *
+ * usbnet_stop() waits for the tick task before it touches the pipes;
+ * if it has begun meanwhile, the receive side is left stopped for it.
+ * NULL, or why the pipe could not be started again -- which is more
+ * than silence, and has the device reset, in place or not.
+ */
+static const char *
+usbnet_restart_rx(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	struct usbd_pipe *pipe = unp->unp_ep[USBNET_ENDPT_RX];
+	const usb_config_descriptor_t *cd;
+	const char *why;
+	uint8_t conf;
+	usbd_status err;
+
+	mutex_enter(&unp->unp_rxlock);
+	if (unp->unp_rx_lost) {
+		/* An earlier run left no pipe: from the opening on. */
+		KASSERT(unp->unp_rxstopped);
+		KASSERT(pipe == NULL);
+		unp->unp_rx_lost = false;
+	} else if (unp->unp_rxstopped || pipe == NULL) {
+		mutex_exit(&unp->unp_rxlock);
+		return NULL;	/* stopping: nothing to do */
+	}
+	/* Completions give their transfers back from here on. */
+	unp->unp_rxstopped = true;
+	mutex_exit(&unp->unp_rxlock);
+
+	if (pipe != NULL) {
+		usbd_abort_pipe(pipe);
+		usbnet_rx_list_fini(un);
+		usbd_close_pipe(pipe);
+		unp->unp_ep[USBNET_ENDPT_RX] = NULL;
+	}
+
+	err = usbd_open_pipe(un->un_iface, un->un_ed[USBNET_ENDPT_RX],
+	    USBD_EXCLUSIVE_USE | USBD_MPSAFE, &unp->unp_ep[USBNET_ENDPT_RX]);
+	if (err) {
+		device_printf(un->un_dev, "receive pipe: open failed: %s\n",
+		    usbd_errstr(err));
+		why = "its receive pipe does not open";
+		goto fail;
+	}
+	atomic_store_relaxed(&unp->unp_rx_givenup_ev, 0);
+	usbd_pipe_set_state_callback(unp->unp_ep[USBNET_ENDPT_RX],
+	    usbnet_rx_pipe_state, un);
+	err = usbd_clear_endpoint_stall(unp->unp_ep[USBNET_ENDPT_RX]);
+	if (err == USBD_STALLED) {
+		cd = usbd_get_config_descriptor(un->un_udev);
+		conf = 0;
+		err = usbd_get_config(un->un_udev, &conf);
+		if (err || cd == NULL || conf != cd->bConfigurationValue) {
+			if (err)
+				device_printf(un->un_dev, "receive pipe: the "
+				    "device refuses to clear the endpoint's "
+				    "halt and does not tell its "
+				    "configuration: %s\n", usbd_errstr(err));
+			else
+				device_printf(un->un_dev, "receive pipe: the "
+				    "device refuses to clear the endpoint's "
+				    "halt: it is in configuration %u, not "
+				    "%u\n", conf,
+				    cd ? cd->bConfigurationValue : 0);
+			why = "it has lost its configuration";
+			goto fail;
+		}
+		/* Said once: such a device does it every time. */
+		if (!unp->unp_halt_refused) {
+			unp->unp_halt_refused = true;
+			device_printf(un->un_dev, "receive pipe: the device "
+			    "refuses to clear the endpoint's halt, with its "
+			    "configuration intact: the new pipe is used\n");
+		}
+	} else if (err) {
+		device_printf(un->un_dev, "receive pipe: clearing the "
+		    "endpoint's halt failed: %s\n", usbd_errstr(err));
+		why = "its receive pipe does not open";
+		goto fail;
+	}
+	if (usbnet_rx_list_init(un)) {
+		device_printf(un->un_dev, "receive pipe: no transfers\n");
+		why = "its receive pipe does not open";
+		goto fail;
+	}
+
+	mutex_enter(&unp->unp_rxlock);
+	/*
+	 * usbnet_stop() sets unp_stopped before it takes unp_rxlock
+	 * to stop the receive side: seen here, or else it has yet to
+	 * stop the receive side, after this.
+	 */
+	if (!unp->unp_stopped && !usbnet_isdying(un))
+		usbnet_rx_start_locked(un);
+	mutex_exit(&unp->unp_rxlock);
+
+	return NULL;
+
+fail:
+	/*
+	 * The interface is left without a receive pipe, in one state
+	 * whatever failed.  The device's reset, which the caller asks
+	 * for where it may, opens it with the others; where that does
+	 * not come, usbnet_rx_dead_check() has this tried again.
+	 */
+	usbnet_rx_list_fini(un);
+	if (unp->unp_ep[USBNET_ENDPT_RX] != NULL) {
+		usbd_close_pipe(unp->unp_ep[USBNET_ENDPT_RX]);
+		unp->unp_ep[USBNET_ENDPT_RX] = NULL;
+	}
+	mutex_enter(&unp->unp_rxlock);
+	unp->unp_rx_lost = true;
+	unp->unp_rx_dead_ms = usbnet_now_ms();
+	mutex_exit(&unp->unp_rxlock);
+	return why;
+}
+
+/*
+ * A receive pipe known to be dead: the host controller has given the
+ * endpoint up, error after error -- it then takes no transfer handed
+ * to the pipe, and one that was already waiting on it when that
+ * happened stays there and never completes, so the controller tells
+ * us (usbnet_rx_pipe_state; one that cannot is never heard from, and
+ * nothing changes for it) --, or it did not take a transfer
+ * for another reason, or no pipe could be opened when the last one
+ * was closed.  That is not the silence
+ * the stall watchdog weighs, which may be the network's: nothing can
+ * arrive, whatever the neighbours do, and nothing below will change
+ * that by itself.  So the pipe is started anew, slowly, every
+ * USBNET_RX_DEAD_MS for as long as it stays so, whether the stall
+ * watchdog is switched on (it is usually there first, if anything is
+ * sent) or off: hw.usbnet.stall_reset=0 says not to act on silence,
+ * not to leave a dead pipe dead -- on a machine whose root is on this
+ * interface that would be for good.  The device is reset only where
+ * the switch allows it.
+ */
+static void
+usbnet_rx_refused(struct usbnet * const un, usbd_status err)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	KASSERT(mutex_owned(&unp->unp_rxlock));
+
+	if (unp->unp_rx_refused++ != 0)
+		return;
+	unp->unp_rx_dead_ms = usbnet_now_ms();
+	device_printf(un->un_dev, "receive pipe: a transfer was not taken "
+	    "(%s): the pipe is started anew in %u s, if nothing else has "
+	    "by then\n", usbd_errstr(err), USBNET_RX_DEAD_MS / 1000);
+}
+
+static void
+usbnet_rx_dead_check(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	struct ifnet * const ifp = usbnet_ifp(un);
+	const uint64_t now = usbnet_now_ms();
+	unsigned refused;
+	const char *why;
+	bool lost, givenup = false, first = false;
+
+	if (usbnet_isdying(un) || (ifp->if_flags & IFF_RUNNING) == 0)
+		return;
+	givenup = atomic_load_relaxed(&unp->unp_rx_givenup_ev) != 0;
+
+	mutex_enter(&unp->unp_rxlock);
+	refused = unp->unp_rx_refused;
+	lost = unp->unp_rx_lost;
+	if (!givenup) {
+		/* Never told, or taken up again since. */
+		unp->unp_rx_givenup = false;
+	} else if (!unp->unp_rx_givenup && !unp->unp_rxstopped) {
+		unp->unp_rx_givenup = true;
+		/* Unless a refused transfer has started the time. */
+		if (refused == 0) {
+			unp->unp_rx_dead_ms = now;
+			first = true;
+		}
+	}
+	givenup = unp->unp_rx_givenup;
+	if ((refused == 0 && !lost && !givenup) ||
+	    (unp->unp_rxstopped && !lost) ||
+	    now - unp->unp_rx_dead_ms < USBNET_RX_DEAD_MS) {
+		mutex_exit(&unp->unp_rxlock);
+		if (first)
+			device_printf(un->un_dev, "receive pipe: the host "
+			    "controller has given its endpoint up: the pipe "
+			    "is started anew in %u s, if nothing else has "
+			    "by then\n", USBNET_RX_DEAD_MS / 1000);
+		return;
+	}
+	unp->unp_rx_dead_ms = now;
+	mutex_exit(&unp->unp_rxlock);
+
+	if (lost)
+		device_printf(un->un_dev, "no receive pipe for %u s: "
+		    "opening one\n", USBNET_RX_DEAD_MS / 1000);
+	else
+		device_printf(un->un_dev, "receive endpoint %s, %u of %u "
+		    "receive transfers not taken, for %u s: starting the "
+		    "receive pipe anew\n",
+		    givenup ? "given up by the host controller" : "in use",
+		    refused, un->un_rx_list_cnt, USBNET_RX_DEAD_MS / 1000);
+	usbnet_print_pipes(un);
+	unp->unp_ev_rxdead.ev_count++;
+
+	if ((why = usbnet_restart_rx(un)) == NULL)
+		return;
+	if (usbnet_stall_reset && usbnet_reset_ask(un, why, true))
+		return;
+	device_printf(un->un_dev, "%s: tried again in %u s\n", why,
+	    USBNET_RX_DEAD_MS / 1000);
+}
+
+/*
  * Has the device gone deaf?  What the tick knows, and what is to be
  * done about it: nothing, the receive pipe started anew, the device
  * reset in place, or -- nothing left to try -- that said.
@@ -878,6 +1167,7 @@ usbnet_stall_check(struct usbnet * const un)
 	    unp->unp_reset_pool != NULL && !unp->unp_reset_noplace;
 	uint64_t now, silent;
 	unsigned unanswered, backoff, lost, nprobed;
+	const char *why;
 	int step, v;
 
 	if (!usbnet_stall_reset || usbnet_isdying(un) ||
@@ -893,9 +1183,6 @@ usbnet_stall_check(struct usbnet * const un)
 	    unp->unp_rx_tx_mark;
 	lost = atomic_load_relaxed(&ifp->if_nud_lost) - unp->unp_rx_nud_mark;
 	step = unp->unp_stall_step;
-	/* No receive pipe restart yet: the step after it. */
-	if (step == USBNET_STALL_NONE)
-		step = USBNET_STALL_RESTART;
 	v = unp->unp_rxstopped ? USBNET_STALL_NONE :
 	    usbnet_stall_verdict(silent, unp->unp_rx_gap_ms, unanswered,
 		backoff, lost, unp->unp_stall_probes,
@@ -930,8 +1217,25 @@ usbnet_stall_check(struct usbnet * const un)
 	device_printf(un->un_dev, "nothing received for %ju ms while %u "
 	    "transfers were sent and %u neighbour%s stopped answering\n",
 	    (uintmax_t)silent, unanswered, lost, lost == 1 ? "" : "s");
+	usbnet_print_pipes(un);
 
 	switch (v) {
+	case USBNET_STALL_RESTART:
+		unp->unp_ev_rxrestart.ev_count++;
+		device_printf(un->un_dev, "starting the receive pipe anew\n");
+		/*
+		 * A pipe that cannot be opened again, or a device that
+		 * has lost its configuration, is more than silence: the
+		 * device is reset, in place where that can be done, and
+		 * attached anew where not -- there is no interface to
+		 * keep on a device that is not configured.
+		 */
+		if ((why = usbnet_restart_rx(un)) != NULL &&
+		    !usbnet_reset_ask(un, why, true))
+			device_printf(un->un_dev, "no reset could be asked "
+			    "for: the receive pipe is tried again in %u "
+			    "s\n", USBNET_RX_DEAD_MS / 1000);
+		break;
 	case USBNET_STALL_RESET:
 		atomic_store_relaxed(&unp->unp_stall_backoff, backoff + 1);
 		usbnet_reset_ask(un, "receives nothing", false);
@@ -998,7 +1302,14 @@ done:
 	/* Setup new transfer. */
 	usbd_setup_xfer(xfer, c, c->unc_buf, un->un_rx_bufsz,
 	    un->un_rx_xfer_flags, USBD_NO_TIMEOUT, usbnet_rxeof);
-	usbd_transfer(xfer);
+	status = usbd_transfer(xfer);
+	if (status != USBD_IN_PROGRESS && status != USBD_NORMAL_COMPLETION) {
+		/* It is off the pipe, and nothing brings it back. */
+		mutex_enter(&unp->unp_rxlock);
+		if (!usbnet_isdying(un) && !unp->unp_rxstopped)
+			usbnet_rx_refused(un, status);
+		mutex_exit(&unp->unp_rxlock);
+	}
 	return;
 
 out:
@@ -1304,23 +1615,37 @@ usbnet_rx_list_fini(struct usbnet * const un)
 /* End of common RX functions */
 
 static void
-usbnet_rx_start_pipes(struct usbnet * const un)
+usbnet_rx_start_locked(struct usbnet * const un)
 {
 	struct usbnet_cdata * const cd = un_cdata(un);
 	struct usbnet_private * const unp = un->un_pri;
 
-	mutex_enter(&unp->unp_rxlock);
+	KASSERT(mutex_owned(&unp->unp_rxlock));
 	KASSERT(unp->unp_rxstopped);
 	unp->unp_rxstopped = false;
+	unp->unp_rx_refused = 0;
+	unp->unp_rx_givenup = false;
+	unp->unp_rx_lost = false;
 
 	for (size_t i = 0; i < un->un_rx_list_cnt; i++) {
 		struct usbnet_chain *c = &cd->uncd_rx_chain[i];
+		usbd_status err;
 
 		usbd_setup_xfer(c->unc_xfer, c, c->unc_buf, un->un_rx_bufsz,
 		    un->un_rx_xfer_flags, USBD_NO_TIMEOUT, usbnet_rxeof);
-		usbd_transfer(c->unc_xfer);
+		err = usbd_transfer(c->unc_xfer);
+		if (err != USBD_IN_PROGRESS && err != USBD_NORMAL_COMPLETION)
+			usbnet_rx_refused(un, err);
 	}
+}
 
+static void
+usbnet_rx_start_pipes(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	mutex_enter(&unp->unp_rxlock);
+	usbnet_rx_start_locked(un);
 	mutex_exit(&unp->unp_rxlock);
 }
 
@@ -1680,6 +2005,11 @@ usbnet_ep_open_pipes(struct usbnet * const un)
 		if (err) {
 			usbnet_ep_close_pipes(un);
 			return err;
+		}
+		if (i == USBNET_ENDPT_RX) {
+			atomic_store_relaxed(&unp->unp_rx_givenup_ev, 0);
+			usbd_pipe_set_state_callback(unp->unp_ep[i],
+			    usbnet_rx_pipe_state, un);
 		}
 	}
 
@@ -2052,6 +2382,9 @@ usbnet_stop(struct usbnet *un, struct ifnet *ifp, int disable)
 
 	mutex_enter(&unp->unp_rxlock);
 	unp->unp_rxstopped = true;
+	unp->unp_rx_refused = 0;
+	unp->unp_rx_givenup = false;
+	unp->unp_rx_lost = false;
 	mutex_exit(&unp->unp_rxlock);
 
 	mutex_enter(&unp->unp_txlock);
@@ -2176,6 +2509,7 @@ usbnet_watchdog(struct ifnet *ifp)
 	 */
 	if (again && usbnet_stall_reset && un->un_ops->uno_reset != NULL &&
 	    !unp->unp_reset_noplace) {
+		usbnet_print_pipes(un);
 		usbnet_reset_ask(un, "transmission timed out twice", false);
 	}
 
@@ -2207,6 +2541,7 @@ usbnet_tick_task(void *arg)
 	if (timeout)
 		usbnet_watchdog(ifp);
 
+	usbnet_rx_dead_check(un);
 	usbnet_stall_check(un);
 
 	/* Call driver if requested. */
@@ -2394,6 +2729,10 @@ usbnet_attach(struct usbnet *un)
 	usb_init_task(&unp->unp_ticktask, usbnet_tick_task, un,
 	    USB_TASKQ_MPSAFE);
 	unp->unp_un = un;
+	evcnt_attach_dynamic(&unp->unp_ev_rxrestart, EVCNT_TYPE_MISC, NULL,
+	    device_xname(un->un_dev), "stalls: receive pipe restarted");
+	evcnt_attach_dynamic(&unp->unp_ev_rxdead, EVCNT_TYPE_MISC, NULL,
+	    device_xname(un->un_dev), "dead receive pipe started anew");
 	evcnt_attach_dynamic(&unp->unp_ev_reset, EVCNT_TYPE_MISC, NULL,
 	    device_xname(un->un_dev), "device resets");
 	evcnt_attach_dynamic(&unp->unp_ev_reenum, EVCNT_TYPE_MISC, NULL,
@@ -2656,6 +2995,8 @@ usbnet_detach(device_t self, int flags)
 	evcnt_detach(&unp->unp_ev_probe);
 	evcnt_detach(&unp->unp_ev_reenum);
 	evcnt_detach(&unp->unp_ev_reset);
+	evcnt_detach(&unp->unp_ev_rxdead);
+	evcnt_detach(&unp->unp_ev_rxrestart);
 
 	kmem_free(unp, sizeof(*unp));
 	un->un_pri = NULL;

@@ -692,15 +692,38 @@ nobody is not watched.
 A neighbour that leaves a network otherwise silent looks the same as a
 deaf device.
 .Pp
-If so, it reports the silence in the message buffer and, if the driver
-has an
+If so, it reports the silence in the message buffer together with what
+the host controller says of the receive and transmit endpoints
+.Pq see Fn usbd_get_pipe_info in Xr usbdi 9 ,
+which tells whether the host's side or the device was stuck, and takes
+the cheaper of two steps first:
+.Bl -enum
+.It
+The receive pipe is started anew: its transfers are taken back, the
+pipe is closed and opened again, and the endpoint's halt is cleared on
+the device.
+A device that refuses that request with a stall is asked for its
+configuration: one that still has it does not do the request, and is
+used with the new pipe all the same; one that has lost it \(em a device
+that restarted by itself is deaf in just this way \(em is reset, as is
+one that does not answer or whose pipe does not open again.
+That reset is done in place where the driver and the controller can,
+and by attaching the device anew where they cannot: there is no
+interface to keep on a device without its configuration.
+The device keeps its state and the interface keeps running.
+Counted in the event counter
+.Dq stalls: receive pipe restarted .
+.It
+If the silence lasts as long again and the driver has an
 .Dq uno_reset
-callback, resets the device
-.Pq event counter Dq device resets ,
+callback, the device is reset
+.Pq Dq device resets ,
 as
 .Fn usbnet_reset
 does.
-Two transmit watchdog timeouts in a row do the same.
+.El
+.Pp
+Two transmit watchdog timeouts in a row lead to the reset at once.
 .Pp
 The watchdog never has a device detached and attached anew: the
 interface with its addresses and routes would go, on no more than the
@@ -715,7 +738,37 @@ twice as long, up to 1024 times; the first frame received restores the
 usual limit.
 The sysctl variable
 .Va hw.usbnet.stall_reset
-set to 0 turns the watchdog's resets off.
+set to 0 turns the watchdog's steps off, for every interface: nothing is
+done about silence, nor about transmissions that time out.
+On a machine whose root file system is reached through the interface
+this leaves a device that has gone deaf deaf for good, since nothing
+that could set the variable back, or bring the interface down and up,
+can be read from that file system any more; it is not for such
+machines.
+.Pp
+One thing is done whatever the variable says.
+A receive pipe that is known to be dead \(em the host controller has
+told
+.Nm
+that it has given the endpoint up, error after error
+.Po
+.Fn usbd_pipe_set_state_callback ,
+see
+.Xr usbdi 9 ;
+only
+.Xr xhci 4
+gives endpoints up, and tells
+.Pc ,
+or did not take a
+transfer handed back to it, or the pipe could not be opened again
+\(em is not a silence to weigh:
+nothing can arrive on it, and nothing below will change that.
+It is started anew every 60 seconds for as long as it stays so
+.Pq event counter Dq dead receive pipe started anew ;
+with the watchdog on, and frames being sent, the watchdog is usually
+there first.
+The device is reset over a pipe that does not open only where the
+variable allows it.
 .Sh DEVICE RESET
 .Fn usbnet_reset
 asks for the device to be reset and set up again with the interface
