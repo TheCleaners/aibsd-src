@@ -111,6 +111,15 @@ CWARNFLAGS.ah_regdomain.c= ${${ACTIVE_CC} == "clang":? \
 
 CWARNFLAGS.ioconf.c= ${${ACTIVE_CC} == "clang":? -Wno-unused-const-variable :}
 
+# qat(4) lays its request cookie out as the device reads it: a buffer
+# list header, which ends in a flexible array, with its buffers behind
+# it as the next member (struct qat_sym_cookie, qatvar.h).
+.for f in qat.c qat_ae.c qat_c2xxx.c qat_c3xxx.c qat_c62x.c qat_d15xx.c \
+    qat_hw15.c qat_hw17.c
+CWARNFLAGS.${f}+= ${${ACTIVE_CC} == "clang":? \
+    -Wno-gnu-variable-sized-type-not-at-end :}
+.endfor
+
 CFLAGS+=	-ffreestanding -fno-zero-initialized-in-bss
 CFLAGS+=	-fno-delete-null-pointer-checks
 CFLAGS+=	${DEBUG} ${COPTS}
