@@ -24,6 +24,7 @@ TESTS_C+=	t_condwait
 TESTS_C+=	t_detach
 TESTS_C+=	t_equal
 TESTS_SH+=	t_exit
+TESTS_C+=	t_explicit_sched
 TESTS_C+=	t_fork
 TESTS_C+=	t_fpu
 TESTS_C+=	t_join

@@ -4204,6 +4204,7 @@
 ./usr/tests/lib/libpthread/t_detach			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_equal			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_exit			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libpthread/t_explicit_sched		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_fork			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_fpu			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_join			tests-lib-tests		compattestfile,atf
