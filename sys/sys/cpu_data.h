@@ -176,6 +176,7 @@ struct cpu_data {
 	struct uvm_cpu	*cpu_uvm;		/* uvm per-cpu data */
 	u_int		cpu_faultrng;		/* counter for fault rng */
 	void		*cpu_callout;		/* per-CPU callout state */
+	void		*cpu_clockq;		/* clock interrupt queue */
 	void		*cpu_softcpu;		/* soft interrupt table */
 	TAILQ_HEAD(,buf) cpu_biodone;		/* finished block xfers */
 	percpu_cpu_t	cpu_percpu;		/* per-cpu data */

@@ -80,6 +80,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_clock.c,v 1.151 2023/09/02 17:44:59 riastradh E
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/callout.h>
+#include <sys/clockintr.h>
 #include <sys/kernel.h>
 #include <sys/proc.h>
 #include <sys/resourcevar.h>
@@ -243,6 +244,9 @@ initclocks(void)
 	 * timecounter, in case it needs to adjust hz.
 	 */
 	const int old_hz = hz;
+#ifndef _RUMPKERNEL
+	clockintr_init();
+#endif
 	cpu_initclocks();
 	if (old_hz != hz) {
 		tick = 1000000 / hz;
