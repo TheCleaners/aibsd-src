@@ -30,6 +30,8 @@
 #define	_X86_TSC_H_
 
 bool	tsc_is_invariant(void);
+bool	tsc_delay_usable(void);
+void	tsc_delay(unsigned int);
 void	tsc_setfunc(struct cpu_info *);
 void	tsc_tc_init(void);
 void	tsc_sync_ap(struct cpu_info *);

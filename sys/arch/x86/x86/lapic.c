@@ -49,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD: lapic.c,v 1.94 2026/02/07 01:52:33 riastradh Exp $")
 #include <sys/systm.h>
 #include <sys/device.h>
 #include <sys/timetc.h>
+#include <sys/clockintr.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -571,19 +572,82 @@ static struct timecounter lapic_timecounter = {
 
 extern u_int i8254_get_timecount(struct timecounter *);
 
+/*
+ * One-shot mode: the timer interrupts once when programmed, and
+ * clockintr(9) decides when.  Used when delay() need not count the
+ * timer's periods (the TSC serves); lapic_oneshot = false keeps the
+ * periodic mode.
+ */
+bool lapic_oneshot = true;
+static bool lapic_oneshot_on;
+
+static void
+lapic_rearm(void *cookie, uint64_t nsecs)
+{
+	uint64_t cycles;
+
+	/* Long waits end early; the dispatch then rearms for the rest. */
+	if (nsecs > 1000000000ULL)
+		nsecs = 1000000000ULL;
+	cycles = nsecs * lapic_per_second / 1000000000ULL;
+	if (cycles == 0)
+		cycles = 1;
+	if (cycles > UINT32_MAX)
+		cycles = UINT32_MAX;
+	lapic_writereg(LAPIC_ICR_TIMER, (uint32_t)cycles);
+}
+
+static void
+lapic_trigger(void *cookie)
+{
+
+	lapic_writereg(LAPIC_ICR_TIMER, 1);
+}
+
+static const struct intrclock lapic_intrclock = {
+	.ic_cookie = NULL,
+	.ic_rearm = lapic_rearm,
+	.ic_trigger = lapic_trigger,
+};
+
+static void
+lapic_oneshot_start(void)
+{
+
+	lapic_writereg(LAPIC_LVT_TIMER, LAPIC_LVT_TMM_ONESHOT
+	    | LAPIC_LVT_MASKED | LAPIC_TIMER_VECTOR);
+	lapic_writereg(LAPIC_DCR_TIMER, LAPIC_DCRT_DIV1);
+	lapic_writereg(LAPIC_ICR_TIMER, 0);
+	lapic_writereg(LAPIC_LVT_TIMER, LAPIC_LVT_TMM_ONESHOT
+	    | LAPIC_TIMER_VECTOR);
+	clockintr_cpu_init(&lapic_intrclock);
+	clockintr_trigger();
+}
+
 void
 lapic_clockintr(void *arg, struct intrframe *frame)
 {
 	struct cpu_info *ci = curcpu();
 
-	ci->ci_lapic_counter += lapic_tval;
 	ci->ci_isources[LIR_TIMER]->is_evcnt.ev_count++;
+	if (lapic_oneshot_on) {
+		clockintr_dispatch(frame);
+		return;
+	}
+	ci->ci_lapic_counter += lapic_tval;
 	hardclock((struct clockframe *)frame);
 }
 
 void
 lapic_reset(void)
 {
+
+	if (lapic_oneshot_on) {
+		/* After resume: one-shot again, and run what is due. */
+		lapic_oneshot_start();
+		lapic_writereg(LAPIC_EOI, 0);
+		return;
+	}
 
 	/*
 	 * Mask the clock interrupt and set mode,
@@ -612,12 +676,30 @@ lapic_initclock(void)
 		 */
 		if (!lapic_from_cpuid)
 			lapic_calibrate_timer(true);
+
 		/*
-		 * Hook up time counter.  This assume that all LAPICs have
-		 * the same frequency.
+		 * One-shot mode needs delay() off the timer's periods and
+		 * leaves no periodic count for a timecounter.
 		 */
-		lapic_timecounter.tc_frequency = lapic_per_second;
-		tc_init(&lapic_timecounter);
+		if (lapic_oneshot && lapic_per_second != 0 &&
+		    tsc_delay_usable()) {
+			delay_func = tsc_delay;
+			lapic_oneshot_on = true;
+			aprint_verbose("lapic: one-shot timer, "
+			    "clock interrupts by clockintr\n");
+		} else {
+			/*
+			 * Hook up time counter.  This assume that all
+			 * LAPICs have the same frequency.
+			 */
+			lapic_timecounter.tc_frequency = lapic_per_second;
+			tc_init(&lapic_timecounter);
+		}
+	}
+
+	if (lapic_oneshot_on) {
+		lapic_oneshot_start();
+		return;
 	}
 
 	/* Start local apic countdown timer running, in repeated mode. */

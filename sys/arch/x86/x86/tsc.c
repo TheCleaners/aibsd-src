@@ -56,7 +56,6 @@ __KERNEL_RCSID(0, "$NetBSD: tsc.c,v 1.67 2026/09/30 06:29:55 andvar Exp $");
 
 static u_int	tsc_get_timecount(struct timecounter *);
 
-static void	tsc_delay(unsigned int);
 
 static uint64_t	tsc_dummy_cacheline __cacheline_aligned;
 uint64_t	tsc_freq __read_mostly;	/* exported for sysctl */
@@ -421,7 +420,19 @@ cpu_hascounter(void)
 	return cpu_feature[0] & CPUID_TSC;
 }
 
-static void
+/*
+ * Whether delay() may count TSC cycles: the TSC runs at a known rate
+ * and the timecounter code found no reason to distrust it.
+ */
+bool
+tsc_delay_usable(void)
+{
+
+	return tsc_freq != 0 && tsc_is_invariant() &&
+	    tsc_timecounter.tc_quality >= 0;
+}
+
+void
 tsc_delay(unsigned int us)
 {
 	uint64_t start, delta;
