@@ -1,5 +1,5 @@
 /*
- * File generated with ../../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/gallium/auxiliary/driver_trace/enums2names.py, please do not edit manually.
+ * File generated with src/gallium/auxiliary/driver_trace/enums2names.py, please do not edit manually.
  */
 #include "tr_util.h"
 

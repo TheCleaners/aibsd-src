@@ -205,7 +205,7 @@ extern int _mesa_glsl_debug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 102 "../../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 102 "src/compiler/glsl/glsl_parser.yy"
 
    int n;
    int64_t n64;

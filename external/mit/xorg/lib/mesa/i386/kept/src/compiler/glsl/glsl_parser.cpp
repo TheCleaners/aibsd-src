@@ -72,7 +72,7 @@
 #define yynerrs         _mesa_glsl_nerrs
 
 /* First part of user prologue.  */
-#line 1 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1 "src/compiler/glsl/glsl_parser.yy"
 
 /*
  * Copyright © 2008, 2009 Intel Corporation
@@ -2498,7 +2498,7 @@ YYLTYPE yylloc = yyloc_default;
 
 
 /* User initialization code.  */
-#line 90 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 90 "src/compiler/glsl/glsl_parser.yy"
 {
    yylloc.first_line = 1;
    yylloc.first_column = 1;
@@ -2719,7 +2719,7 @@ yyreduce:
   switch (yyn)
     {
   case 2: /* $@1: %empty  */
-#line 300 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 300 "src/compiler/glsl/glsl_parser.yy"
    {
       _mesa_glsl_initialize_types(state);
    }
@@ -2727,7 +2727,7 @@ yyreduce:
     break;
 
   case 3: /* translation_unit: version_statement extension_statement_list $@1 external_declaration_list  */
-#line 304 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 304 "src/compiler/glsl/glsl_parser.yy"
    {
       delete state->symbols;
       state->symbols = new(ralloc_parent(state)) glsl_symbol_table;
@@ -2750,7 +2750,7 @@ yyreduce:
     break;
 
   case 5: /* version_statement: VERSION_TOK INTCONSTANT EOL  */
-#line 327 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 327 "src/compiler/glsl/glsl_parser.yy"
    {
       state->process_version_directive(&(yylsp[-1]), (yyvsp[-1].n), NULL);
       if (state->error) {
@@ -2761,7 +2761,7 @@ yyreduce:
     break;
 
   case 6: /* version_statement: VERSION_TOK INTCONSTANT any_identifier EOL  */
-#line 334 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 334 "src/compiler/glsl/glsl_parser.yy"
    {
       state->process_version_directive(&(yylsp[-2]), (yyvsp[-2].n), (yyvsp[-1].identifier));
       if (state->error) {
@@ -2772,31 +2772,31 @@ yyreduce:
     break;
 
   case 7: /* pragma_statement: PRAGMA_DEBUG_ON EOL  */
-#line 343 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 343 "src/compiler/glsl/glsl_parser.yy"
                        { (yyval.node) = NULL; }
 #line 2778 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 8: /* pragma_statement: PRAGMA_DEBUG_OFF EOL  */
-#line 344 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 344 "src/compiler/glsl/glsl_parser.yy"
                           { (yyval.node) = NULL; }
 #line 2784 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 9: /* pragma_statement: PRAGMA_OPTIMIZE_ON EOL  */
-#line 345 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 345 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.node) = NULL; }
 #line 2790 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 10: /* pragma_statement: PRAGMA_OPTIMIZE_OFF EOL  */
-#line 346 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 346 "src/compiler/glsl/glsl_parser.yy"
                              { (yyval.node) = NULL; }
 #line 2796 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 11: /* pragma_statement: PRAGMA_INVARIANT_ALL EOL  */
-#line 348 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 348 "src/compiler/glsl/glsl_parser.yy"
    {
       /* Pragma invariant(all) cannot be used in a fragment shader.
        *
@@ -2824,7 +2824,7 @@ yyreduce:
     break;
 
   case 12: /* pragma_statement: PRAGMA_WARNING_ON EOL  */
-#line 372 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 372 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *mem_ctx = state->linalloc;
       (yyval.node) = new(mem_ctx) ast_warnings_toggle(true);
@@ -2833,7 +2833,7 @@ yyreduce:
     break;
 
   case 13: /* pragma_statement: PRAGMA_WARNING_OFF EOL  */
-#line 377 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 377 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *mem_ctx = state->linalloc;
       (yyval.node) = new(mem_ctx) ast_warnings_toggle(false);
@@ -2842,7 +2842,7 @@ yyreduce:
     break;
 
   case 19: /* extension_statement: EXTENSION any_identifier COLON any_identifier EOL  */
-#line 396 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 396 "src/compiler/glsl/glsl_parser.yy"
    {
       if (!_mesa_glsl_process_extension((yyvsp[-3].identifier), & (yylsp[-3]), (yyvsp[-1].identifier), & (yylsp[-1]), state)) {
          YYERROR;
@@ -2852,7 +2852,7 @@ yyreduce:
     break;
 
   case 20: /* external_declaration_list: external_declaration  */
-#line 405 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 405 "src/compiler/glsl/glsl_parser.yy"
    {
       /* FINISHME: The NULL test is required because pragmas are set to
        * FINISHME: NULL. (See production rule for external_declaration.)
@@ -2864,7 +2864,7 @@ yyreduce:
     break;
 
   case 21: /* external_declaration_list: external_declaration_list external_declaration  */
-#line 413 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 413 "src/compiler/glsl/glsl_parser.yy"
    {
       /* FINISHME: The NULL test is required because pragmas are set to
        * FINISHME: NULL. (See production rule for external_declaration.)
@@ -2876,7 +2876,7 @@ yyreduce:
     break;
 
   case 22: /* external_declaration_list: external_declaration_list extension_statement  */
-#line 420 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 420 "src/compiler/glsl/glsl_parser.yy"
                                                    {
       if (!state->allow_extension_directive_midshader) {
          _mesa_glsl_error(& (yylsp[0]), state,
@@ -2889,7 +2889,7 @@ yyreduce:
     break;
 
   case 25: /* primary_expression: variable_identifier  */
-#line 437 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 437 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_identifier, NULL, NULL, NULL);
@@ -2900,7 +2900,7 @@ yyreduce:
     break;
 
   case 26: /* primary_expression: INTCONSTANT  */
-#line 444 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 444 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_int_constant, NULL, NULL, NULL);
@@ -2911,7 +2911,7 @@ yyreduce:
     break;
 
   case 27: /* primary_expression: UINTCONSTANT  */
-#line 451 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 451 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_uint_constant, NULL, NULL, NULL);
@@ -2922,7 +2922,7 @@ yyreduce:
     break;
 
   case 28: /* primary_expression: INT64CONSTANT  */
-#line 458 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 458 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_int64_constant, NULL, NULL, NULL);
@@ -2933,7 +2933,7 @@ yyreduce:
     break;
 
   case 29: /* primary_expression: UINT64CONSTANT  */
-#line 465 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 465 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_uint64_constant, NULL, NULL, NULL);
@@ -2944,7 +2944,7 @@ yyreduce:
     break;
 
   case 30: /* primary_expression: FLOAT16CONSTANT  */
-#line 472 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 472 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_float16_constant, NULL, NULL, NULL);
@@ -2955,7 +2955,7 @@ yyreduce:
     break;
 
   case 31: /* primary_expression: FLOATCONSTANT  */
-#line 479 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 479 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_float_constant, NULL, NULL, NULL);
@@ -2966,7 +2966,7 @@ yyreduce:
     break;
 
   case 32: /* primary_expression: DOUBLECONSTANT  */
-#line 486 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 486 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_double_constant, NULL, NULL, NULL);
@@ -2977,7 +2977,7 @@ yyreduce:
     break;
 
   case 33: /* primary_expression: BOOLCONSTANT  */
-#line 493 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 493 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_bool_constant, NULL, NULL, NULL);
@@ -2988,7 +2988,7 @@ yyreduce:
     break;
 
   case 34: /* primary_expression: CSCSTANDARD  */
-#line 500 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 500 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_csc_standard, NULL, NULL, NULL);
@@ -2999,7 +2999,7 @@ yyreduce:
     break;
 
   case 35: /* primary_expression: '(' expression ')'  */
-#line 507 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 507 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[-1].expression);
    }
@@ -3007,7 +3007,7 @@ yyreduce:
     break;
 
   case 37: /* postfix_expression: postfix_expression '[' integer_expression ']'  */
-#line 515 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 515 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_array_index, (yyvsp[-3].expression), (yyvsp[-1].expression), NULL);
@@ -3017,7 +3017,7 @@ yyreduce:
     break;
 
   case 38: /* postfix_expression: function_call  */
-#line 521 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 521 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[0].expression);
    }
@@ -3025,7 +3025,7 @@ yyreduce:
     break;
 
   case 39: /* postfix_expression: postfix_expression DOT_TOK FIELD_SELECTION  */
-#line 525 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 525 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_field_selection, (yyvsp[-2].expression), NULL, NULL);
@@ -3036,7 +3036,7 @@ yyreduce:
     break;
 
   case 40: /* postfix_expression: postfix_expression INC_OP  */
-#line 532 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 532 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_post_inc, (yyvsp[-1].expression), NULL, NULL);
@@ -3046,7 +3046,7 @@ yyreduce:
     break;
 
   case 41: /* postfix_expression: postfix_expression DEC_OP  */
-#line 538 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 538 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_post_dec, (yyvsp[-1].expression), NULL, NULL);
@@ -3056,7 +3056,7 @@ yyreduce:
     break;
 
   case 49: /* function_call_header_with_parameters: function_call_header assignment_expression  */
-#line 569 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 569 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[-1].expression);
       (yyval.expression)->set_location((yylsp[-1]));
@@ -3066,7 +3066,7 @@ yyreduce:
     break;
 
   case 50: /* function_call_header_with_parameters: function_call_header_with_parameters ',' assignment_expression  */
-#line 575 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 575 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[-2].expression);
       (yyval.expression)->set_location((yylsp[-2]));
@@ -3076,7 +3076,7 @@ yyreduce:
     break;
 
   case 52: /* function_identifier: type_specifier  */
-#line 591 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 591 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_function_expression((yyvsp[0].type_specifier));
@@ -3086,7 +3086,7 @@ yyreduce:
     break;
 
   case 53: /* function_identifier: postfix_expression  */
-#line 597 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 597 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_function_expression((yyvsp[0].expression));
@@ -3096,7 +3096,7 @@ yyreduce:
     break;
 
   case 55: /* unary_expression: INC_OP unary_expression  */
-#line 612 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 612 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_pre_inc, (yyvsp[0].expression), NULL, NULL);
@@ -3106,7 +3106,7 @@ yyreduce:
     break;
 
   case 56: /* unary_expression: DEC_OP unary_expression  */
-#line 618 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 618 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_pre_dec, (yyvsp[0].expression), NULL, NULL);
@@ -3116,7 +3116,7 @@ yyreduce:
     break;
 
   case 57: /* unary_expression: unary_operator unary_expression  */
-#line 624 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 624 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression((yyvsp[-1].n), (yyvsp[0].expression), NULL, NULL);
@@ -3126,31 +3126,31 @@ yyreduce:
     break;
 
   case 58: /* unary_operator: '+'  */
-#line 633 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 633 "src/compiler/glsl/glsl_parser.yy"
          { (yyval.n) = ast_plus; }
 #line 3132 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 59: /* unary_operator: '-'  */
-#line 634 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 634 "src/compiler/glsl/glsl_parser.yy"
          { (yyval.n) = ast_neg; }
 #line 3138 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 60: /* unary_operator: '!'  */
-#line 635 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 635 "src/compiler/glsl/glsl_parser.yy"
          { (yyval.n) = ast_logic_not; }
 #line 3144 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 61: /* unary_operator: '~'  */
-#line 636 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 636 "src/compiler/glsl/glsl_parser.yy"
          { (yyval.n) = ast_bit_not; }
 #line 3150 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 63: /* multiplicative_expression: multiplicative_expression '*' unary_expression  */
-#line 642 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 642 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_mul, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3160,7 +3160,7 @@ yyreduce:
     break;
 
   case 64: /* multiplicative_expression: multiplicative_expression '/' unary_expression  */
-#line 648 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 648 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_div, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3170,7 +3170,7 @@ yyreduce:
     break;
 
   case 65: /* multiplicative_expression: multiplicative_expression '%' unary_expression  */
-#line 654 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 654 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_mod, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3180,7 +3180,7 @@ yyreduce:
     break;
 
   case 67: /* additive_expression: additive_expression '+' multiplicative_expression  */
-#line 664 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 664 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_add, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3190,7 +3190,7 @@ yyreduce:
     break;
 
   case 68: /* additive_expression: additive_expression '-' multiplicative_expression  */
-#line 670 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 670 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_sub, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3200,7 +3200,7 @@ yyreduce:
     break;
 
   case 70: /* shift_expression: shift_expression LEFT_OP additive_expression  */
-#line 680 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 680 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_lshift, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3210,7 +3210,7 @@ yyreduce:
     break;
 
   case 71: /* shift_expression: shift_expression RIGHT_OP additive_expression  */
-#line 686 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 686 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_rshift, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3220,7 +3220,7 @@ yyreduce:
     break;
 
   case 73: /* relational_expression: relational_expression '<' shift_expression  */
-#line 696 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 696 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_less, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3230,7 +3230,7 @@ yyreduce:
     break;
 
   case 74: /* relational_expression: relational_expression '>' shift_expression  */
-#line 702 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 702 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_greater, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3240,7 +3240,7 @@ yyreduce:
     break;
 
   case 75: /* relational_expression: relational_expression LE_OP shift_expression  */
-#line 708 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 708 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_lequal, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3250,7 +3250,7 @@ yyreduce:
     break;
 
   case 76: /* relational_expression: relational_expression GE_OP shift_expression  */
-#line 714 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 714 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_gequal, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3260,7 +3260,7 @@ yyreduce:
     break;
 
   case 78: /* equality_expression: equality_expression EQ_OP relational_expression  */
-#line 724 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 724 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_equal, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3270,7 +3270,7 @@ yyreduce:
     break;
 
   case 79: /* equality_expression: equality_expression NE_OP relational_expression  */
-#line 730 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 730 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_nequal, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3280,7 +3280,7 @@ yyreduce:
     break;
 
   case 81: /* and_expression: and_expression '&' equality_expression  */
-#line 740 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 740 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_bit_and, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3290,7 +3290,7 @@ yyreduce:
     break;
 
   case 83: /* exclusive_or_expression: exclusive_or_expression '^' and_expression  */
-#line 750 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 750 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_bit_xor, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3300,7 +3300,7 @@ yyreduce:
     break;
 
   case 85: /* inclusive_or_expression: inclusive_or_expression '|' exclusive_or_expression  */
-#line 760 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 760 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_bit_or, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3310,7 +3310,7 @@ yyreduce:
     break;
 
   case 87: /* logical_and_expression: logical_and_expression AND_OP inclusive_or_expression  */
-#line 770 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 770 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_logic_and, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3320,7 +3320,7 @@ yyreduce:
     break;
 
   case 89: /* logical_xor_expression: logical_xor_expression XOR_OP logical_and_expression  */
-#line 780 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 780 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_logic_xor, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3330,7 +3330,7 @@ yyreduce:
     break;
 
   case 91: /* logical_or_expression: logical_or_expression OR_OP logical_xor_expression  */
-#line 790 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 790 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression_bin(ast_logic_or, (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3340,7 +3340,7 @@ yyreduce:
     break;
 
   case 93: /* conditional_expression: logical_or_expression '?' expression ':' assignment_expression  */
-#line 800 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 800 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression(ast_conditional, (yyvsp[-4].expression), (yyvsp[-2].expression), (yyvsp[0].expression));
@@ -3350,7 +3350,7 @@ yyreduce:
     break;
 
   case 95: /* assignment_expression: unary_expression assignment_operator assignment_expression  */
-#line 810 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 810 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_expression((yyvsp[-1].n), (yyvsp[-2].expression), (yyvsp[0].expression), NULL);
@@ -3360,73 +3360,73 @@ yyreduce:
     break;
 
   case 96: /* assignment_operator: '='  */
-#line 818 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 818 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_assign; }
 #line 3366 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 97: /* assignment_operator: MUL_ASSIGN  */
-#line 819 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 819 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_mul_assign; }
 #line 3372 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 98: /* assignment_operator: DIV_ASSIGN  */
-#line 820 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 820 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_div_assign; }
 #line 3378 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 99: /* assignment_operator: MOD_ASSIGN  */
-#line 821 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 821 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_mod_assign; }
 #line 3384 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 100: /* assignment_operator: ADD_ASSIGN  */
-#line 822 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 822 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_add_assign; }
 #line 3390 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 101: /* assignment_operator: SUB_ASSIGN  */
-#line 823 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 823 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_sub_assign; }
 #line 3396 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 102: /* assignment_operator: LEFT_ASSIGN  */
-#line 824 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 824 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_ls_assign; }
 #line 3402 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 103: /* assignment_operator: RIGHT_ASSIGN  */
-#line 825 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 825 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_rs_assign; }
 #line 3408 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 104: /* assignment_operator: AND_ASSIGN  */
-#line 826 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 826 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_and_assign; }
 #line 3414 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 105: /* assignment_operator: XOR_ASSIGN  */
-#line 827 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 827 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_xor_assign; }
 #line 3420 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 106: /* assignment_operator: OR_ASSIGN  */
-#line 828 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 828 "src/compiler/glsl/glsl_parser.yy"
                       { (yyval.n) = ast_or_assign; }
 #line 3426 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 107: /* expression: assignment_expression  */
-#line 833 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 833 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[0].expression);
    }
@@ -3434,7 +3434,7 @@ yyreduce:
     break;
 
   case 108: /* expression: expression ',' assignment_expression  */
-#line 837 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 837 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       if ((yyvsp[-2].expression)->oper != ast_sequence) {
@@ -3451,7 +3451,7 @@ yyreduce:
     break;
 
   case 110: /* declaration: function_prototype ';'  */
-#line 857 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 857 "src/compiler/glsl/glsl_parser.yy"
    {
       state->symbols->pop_scope();
       (yyval.node) = (yyvsp[-1].function);
@@ -3460,7 +3460,7 @@ yyreduce:
     break;
 
   case 111: /* declaration: init_declarator_list ';'  */
-#line 862 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 862 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = (yyvsp[-1].declarator_list);
    }
@@ -3468,7 +3468,7 @@ yyreduce:
     break;
 
   case 112: /* declaration: PRECISION precision_qualifier type_specifier ';'  */
-#line 866 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 866 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyvsp[-1].type_specifier)->default_precision = (yyvsp[-2].n);
       (yyval.node) = (yyvsp[-1].type_specifier);
@@ -3477,7 +3477,7 @@ yyreduce:
     break;
 
   case 113: /* declaration: interface_block  */
-#line 871 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 871 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_interface_block *block = (ast_interface_block *) (yyvsp[0].node);
       if (block->layout.has_layout() || block->layout.has_memory()) {
@@ -3495,7 +3495,7 @@ yyreduce:
     break;
 
   case 117: /* function_header_with_parameters: function_header parameter_declaration  */
-#line 897 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 897 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.function) = (yyvsp[-1].function);
       (yyval.function)->parameters.push_tail(& (yyvsp[0].parameter_declarator)->link);
@@ -3504,7 +3504,7 @@ yyreduce:
     break;
 
   case 118: /* function_header_with_parameters: function_header_with_parameters ',' parameter_declaration  */
-#line 902 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 902 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.function) = (yyvsp[-2].function);
       (yyval.function)->parameters.push_tail(& (yyvsp[0].parameter_declarator)->link);
@@ -3513,7 +3513,7 @@ yyreduce:
     break;
 
   case 119: /* function_header: fully_specified_type variable_identifier '('  */
-#line 910 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 910 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.function) = new(ctx) ast_function();
@@ -3532,7 +3532,7 @@ yyreduce:
     break;
 
   case 120: /* parameter_declarator: type_specifier any_identifier  */
-#line 928 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 928 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.parameter_declarator) = new(ctx) ast_parameter_declarator();
@@ -3547,7 +3547,7 @@ yyreduce:
     break;
 
   case 121: /* parameter_declarator: layout_qualifier type_specifier any_identifier  */
-#line 939 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 939 "src/compiler/glsl/glsl_parser.yy"
    {
       _mesa_glsl_error(&(yylsp[-2]), state, "is is not allowed on function parameter");
       YYERROR;
@@ -3556,7 +3556,7 @@ yyreduce:
     break;
 
   case 122: /* parameter_declarator: type_specifier any_identifier array_specifier  */
-#line 944 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 944 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.parameter_declarator) = new(ctx) ast_parameter_declarator();
@@ -3572,7 +3572,7 @@ yyreduce:
     break;
 
   case 123: /* parameter_declaration: parameter_qualifier parameter_declarator  */
-#line 959 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 959 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.parameter_declarator) = (yyvsp[0].parameter_declarator);
       (yyval.parameter_declarator)->type->qualifier = (yyvsp[-1].type_qualifier);
@@ -3584,7 +3584,7 @@ yyreduce:
     break;
 
   case 124: /* parameter_declaration: parameter_qualifier parameter_type_specifier  */
-#line 967 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 967 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.parameter_declarator) = new(ctx) ast_parameter_declarator();
@@ -3601,7 +3601,7 @@ yyreduce:
     break;
 
   case 125: /* parameter_qualifier: %empty  */
-#line 983 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 983 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
    }
@@ -3609,7 +3609,7 @@ yyreduce:
     break;
 
   case 126: /* parameter_qualifier: CONST_TOK parameter_qualifier  */
-#line 987 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 987 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).flags.q.constant)
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate const qualifier");
@@ -3621,7 +3621,7 @@ yyreduce:
     break;
 
   case 127: /* parameter_qualifier: PRECISE parameter_qualifier  */
-#line 995 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 995 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).flags.q.precise)
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate precise qualifier");
@@ -3633,7 +3633,7 @@ yyreduce:
     break;
 
   case 128: /* parameter_qualifier: parameter_direction_qualifier parameter_qualifier  */
-#line 1003 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1003 "src/compiler/glsl/glsl_parser.yy"
    {
       if (((yyvsp[-1].type_qualifier).flags.q.in || (yyvsp[-1].type_qualifier).flags.q.out) && ((yyvsp[0].type_qualifier).flags.q.in || (yyvsp[0].type_qualifier).flags.q.out))
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate in/out/inout qualifier");
@@ -3649,7 +3649,7 @@ yyreduce:
     break;
 
   case 129: /* parameter_qualifier: precision_qualifier parameter_qualifier  */
-#line 1015 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1015 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).precision != ast_precision_none)
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate precision qualifier");
@@ -3665,7 +3665,7 @@ yyreduce:
     break;
 
   case 130: /* parameter_qualifier: memory_qualifier parameter_qualifier  */
-#line 1027 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1027 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       (yyval.type_qualifier).merge_qualifier(&(yylsp[-1]), state, (yyvsp[0].type_qualifier), false);
@@ -3674,7 +3674,7 @@ yyreduce:
     break;
 
   case 131: /* parameter_direction_qualifier: IN_TOK  */
-#line 1034 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1034 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.in = 1;
@@ -3683,7 +3683,7 @@ yyreduce:
     break;
 
   case 132: /* parameter_direction_qualifier: OUT_TOK  */
-#line 1039 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1039 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.out = 1;
@@ -3692,7 +3692,7 @@ yyreduce:
     break;
 
   case 133: /* parameter_direction_qualifier: INOUT_TOK  */
-#line 1044 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1044 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.in = 1;
@@ -3702,7 +3702,7 @@ yyreduce:
     break;
 
   case 136: /* init_declarator_list: init_declarator_list ',' any_identifier  */
-#line 1058 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1058 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -3716,7 +3716,7 @@ yyreduce:
     break;
 
   case 137: /* init_declarator_list: init_declarator_list ',' any_identifier array_specifier  */
-#line 1068 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1068 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-1].identifier), (yyvsp[0].array_specifier), NULL);
@@ -3730,7 +3730,7 @@ yyreduce:
     break;
 
   case 138: /* init_declarator_list: init_declarator_list ',' any_identifier array_specifier '=' initializer  */
-#line 1078 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1078 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-3].identifier), (yyvsp[-2].array_specifier), (yyvsp[0].expression));
@@ -3744,7 +3744,7 @@ yyreduce:
     break;
 
   case 139: /* init_declarator_list: init_declarator_list ',' any_identifier '=' initializer  */
-#line 1088 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1088 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-2].identifier), NULL, (yyvsp[0].expression));
@@ -3758,7 +3758,7 @@ yyreduce:
     break;
 
   case 140: /* single_declaration: fully_specified_type  */
-#line 1102 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1102 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       /* Empty declaration list is valid. */
@@ -3769,7 +3769,7 @@ yyreduce:
     break;
 
   case 141: /* single_declaration: fully_specified_type any_identifier  */
-#line 1109 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1109 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -3784,7 +3784,7 @@ yyreduce:
     break;
 
   case 142: /* single_declaration: fully_specified_type any_identifier array_specifier  */
-#line 1120 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1120 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-1].identifier), (yyvsp[0].array_specifier), NULL);
@@ -3799,7 +3799,7 @@ yyreduce:
     break;
 
   case 143: /* single_declaration: fully_specified_type any_identifier array_specifier '=' initializer  */
-#line 1131 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1131 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-3].identifier), (yyvsp[-2].array_specifier), (yyvsp[0].expression));
@@ -3814,7 +3814,7 @@ yyreduce:
     break;
 
   case 144: /* single_declaration: fully_specified_type any_identifier '=' initializer  */
-#line 1142 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1142 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-2].identifier), NULL, (yyvsp[0].expression));
@@ -3829,7 +3829,7 @@ yyreduce:
     break;
 
   case 145: /* single_declaration: INVARIANT variable_identifier  */
-#line 1153 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1153 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -3845,7 +3845,7 @@ yyreduce:
     break;
 
   case 146: /* single_declaration: PRECISE variable_identifier  */
-#line 1165 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1165 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -3861,7 +3861,7 @@ yyreduce:
     break;
 
   case 147: /* fully_specified_type: type_specifier  */
-#line 1180 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1180 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.fully_specified_type) = new(ctx) ast_fully_specified_type();
@@ -3872,7 +3872,7 @@ yyreduce:
     break;
 
   case 148: /* fully_specified_type: type_qualifier type_specifier  */
-#line 1187 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1187 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.fully_specified_type) = new(ctx) ast_fully_specified_type();
@@ -3891,7 +3891,7 @@ yyreduce:
     break;
 
   case 149: /* layout_qualifier: LAYOUT_TOK '(' layout_qualifier_id_list ')'  */
-#line 1205 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1205 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
    }
@@ -3899,7 +3899,7 @@ yyreduce:
     break;
 
   case 151: /* layout_qualifier_id_list: layout_qualifier_id_list ',' layout_qualifier_id  */
-#line 1213 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1213 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-2].type_qualifier);
       if (!(yyval.type_qualifier).merge_qualifier(& (yylsp[0]), state, (yyvsp[0].type_qualifier), true)) {
@@ -3910,7 +3910,7 @@ yyreduce:
     break;
 
   case 152: /* layout_qualifier_id: any_identifier  */
-#line 1223 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1223 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
 
@@ -4477,7 +4477,7 @@ yyreduce:
     break;
 
   case 153: /* layout_qualifier_id: any_identifier '=' constant_expression  */
-#line 1786 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1786 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       linear_ctx *ctx = state->linalloc;
@@ -4659,7 +4659,7 @@ yyreduce:
     break;
 
   case 154: /* layout_qualifier_id: interface_block_layout_qualifier  */
-#line 1964 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1964 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[0].type_qualifier);
       /* Layout qualifiers for ARB_uniform_buffer_object. */
@@ -4677,7 +4677,7 @@ yyreduce:
     break;
 
   case 155: /* interface_block_layout_qualifier: ROW_MAJOR  */
-#line 1990 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1990 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.row_major = 1;
@@ -4686,7 +4686,7 @@ yyreduce:
     break;
 
   case 156: /* interface_block_layout_qualifier: PACKED_TOK  */
-#line 1995 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 1995 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.packed = 1;
@@ -4695,7 +4695,7 @@ yyreduce:
     break;
 
   case 157: /* interface_block_layout_qualifier: SHARED  */
-#line 2000 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2000 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.shared = 1;
@@ -4704,7 +4704,7 @@ yyreduce:
     break;
 
   case 158: /* subroutine_qualifier: SUBROUTINE  */
-#line 2008 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2008 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.subroutine = 1;
@@ -4713,7 +4713,7 @@ yyreduce:
     break;
 
   case 159: /* subroutine_qualifier: SUBROUTINE '(' subroutine_type_list ')'  */
-#line 2013 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2013 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.subroutine = 1;
@@ -4723,7 +4723,7 @@ yyreduce:
     break;
 
   case 160: /* subroutine_type_list: any_identifier  */
-#line 2022 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2022 "src/compiler/glsl/glsl_parser.yy"
    {
         linear_ctx *ctx = state->linalloc;
         ast_declaration *decl = new(ctx)  ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -4736,7 +4736,7 @@ yyreduce:
     break;
 
   case 161: /* subroutine_type_list: subroutine_type_list ',' any_identifier  */
-#line 2031 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2031 "src/compiler/glsl/glsl_parser.yy"
    {
         linear_ctx *ctx = state->linalloc;
         ast_declaration *decl = new(ctx)  ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -4749,7 +4749,7 @@ yyreduce:
     break;
 
   case 162: /* interpolation_qualifier: SMOOTH  */
-#line 2043 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2043 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.smooth = 1;
@@ -4758,7 +4758,7 @@ yyreduce:
     break;
 
   case 163: /* interpolation_qualifier: FLAT  */
-#line 2048 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2048 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.flat = 1;
@@ -4767,7 +4767,7 @@ yyreduce:
     break;
 
   case 164: /* interpolation_qualifier: NOPERSPECTIVE  */
-#line 2053 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2053 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.noperspective = 1;
@@ -4776,7 +4776,7 @@ yyreduce:
     break;
 
   case 165: /* type_qualifier: INVARIANT  */
-#line 2062 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2062 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.invariant = 1;
@@ -4785,7 +4785,7 @@ yyreduce:
     break;
 
   case 166: /* type_qualifier: PRECISE  */
-#line 2067 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2067 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.precise = 1;
@@ -4794,7 +4794,7 @@ yyreduce:
     break;
 
   case 173: /* type_qualifier: precision_qualifier  */
-#line 2078 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2078 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(&(yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).precision = (yyvsp[0].n);
@@ -4803,7 +4803,7 @@ yyreduce:
     break;
 
   case 174: /* type_qualifier: PRECISE type_qualifier  */
-#line 2096 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2096 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).flags.q.precise)
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate \"precise\" qualifier");
@@ -4815,7 +4815,7 @@ yyreduce:
     break;
 
   case 175: /* type_qualifier: INVARIANT type_qualifier  */
-#line 2104 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2104 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).flags.q.invariant)
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate \"invariant\" qualifier");
@@ -4844,7 +4844,7 @@ yyreduce:
     break;
 
   case 176: /* type_qualifier: interpolation_qualifier type_qualifier  */
-#line 2129 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2129 "src/compiler/glsl/glsl_parser.yy"
    {
       /* Section 4.3 of the GLSL 1.40 specification states:
        * "...qualified with one of these interpolation qualifiers"
@@ -4872,7 +4872,7 @@ yyreduce:
     break;
 
   case 177: /* type_qualifier: layout_qualifier type_qualifier  */
-#line 2153 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2153 "src/compiler/glsl/glsl_parser.yy"
    {
       /* In the absence of ARB_shading_language_420pack, layout qualifiers may
        * appear no later than auxiliary storage qualifiers. There is no
@@ -4890,7 +4890,7 @@ yyreduce:
     break;
 
   case 178: /* type_qualifier: subroutine_qualifier type_qualifier  */
-#line 2167 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2167 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       (yyval.type_qualifier).merge_qualifier(&(yylsp[-1]), state, (yyvsp[0].type_qualifier), false);
@@ -4899,7 +4899,7 @@ yyreduce:
     break;
 
   case 179: /* type_qualifier: auxiliary_storage_qualifier type_qualifier  */
-#line 2172 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2172 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).has_auxiliary_storage()) {
          _mesa_glsl_error(&(yylsp[-1]), state,
@@ -4919,7 +4919,7 @@ yyreduce:
     break;
 
   case 180: /* type_qualifier: storage_qualifier type_qualifier  */
-#line 2188 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2188 "src/compiler/glsl/glsl_parser.yy"
    {
       /* Section 4.3 of the GLSL 1.20 specification states:
        * "Variable declarations may have a storage qualifier specified..."
@@ -4948,7 +4948,7 @@ yyreduce:
     break;
 
   case 181: /* type_qualifier: precision_qualifier type_qualifier  */
-#line 2213 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2213 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type_qualifier).precision != ast_precision_none)
          _mesa_glsl_error(&(yylsp[-1]), state, "duplicate precision qualifier");
@@ -4964,7 +4964,7 @@ yyreduce:
     break;
 
   case 182: /* type_qualifier: memory_qualifier type_qualifier  */
-#line 2225 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2225 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       (yyval.type_qualifier).merge_qualifier(&(yylsp[-1]), state, (yyvsp[0].type_qualifier), false);
@@ -4973,7 +4973,7 @@ yyreduce:
     break;
 
   case 183: /* auxiliary_storage_qualifier: CENTROID  */
-#line 2233 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2233 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.centroid = 1;
@@ -4982,7 +4982,7 @@ yyreduce:
     break;
 
   case 184: /* auxiliary_storage_qualifier: SAMPLE  */
-#line 2238 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2238 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.sample = 1;
@@ -4991,7 +4991,7 @@ yyreduce:
     break;
 
   case 185: /* auxiliary_storage_qualifier: PATCH  */
-#line 2243 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2243 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.patch = 1;
@@ -5000,7 +5000,7 @@ yyreduce:
     break;
 
   case 186: /* auxiliary_storage_qualifier: PERPRIMITIVE  */
-#line 2248 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2248 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.per_primitive = 1;
@@ -5009,7 +5009,7 @@ yyreduce:
     break;
 
   case 187: /* storage_qualifier: CONST_TOK  */
-#line 2255 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2255 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.constant = 1;
@@ -5018,7 +5018,7 @@ yyreduce:
     break;
 
   case 188: /* storage_qualifier: ATTRIBUTE  */
-#line 2260 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2260 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.attribute = 1;
@@ -5027,7 +5027,7 @@ yyreduce:
     break;
 
   case 189: /* storage_qualifier: VARYING  */
-#line 2265 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2265 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.varying = 1;
@@ -5036,7 +5036,7 @@ yyreduce:
     break;
 
   case 190: /* storage_qualifier: IN_TOK  */
-#line 2270 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2270 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.in = 1;
@@ -5045,7 +5045,7 @@ yyreduce:
     break;
 
   case 191: /* storage_qualifier: OUT_TOK  */
-#line 2275 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2275 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.out = 1;
@@ -5074,7 +5074,7 @@ yyreduce:
     break;
 
   case 192: /* storage_qualifier: INOUT_TOK  */
-#line 2300 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2300 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.in = 1;
@@ -5090,7 +5090,7 @@ yyreduce:
     break;
 
   case 193: /* storage_qualifier: UNIFORM  */
-#line 2312 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2312 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.uniform = 1;
@@ -5099,7 +5099,7 @@ yyreduce:
     break;
 
   case 194: /* storage_qualifier: BUFFER  */
-#line 2317 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2317 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.buffer = 1;
@@ -5108,7 +5108,7 @@ yyreduce:
     break;
 
   case 195: /* storage_qualifier: SHARED  */
-#line 2322 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2322 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.shared_storage = 1;
@@ -5117,7 +5117,7 @@ yyreduce:
     break;
 
   case 196: /* storage_qualifier: TASKPAYLOAD  */
-#line 2327 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2327 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.task_payload = 1;
@@ -5126,7 +5126,7 @@ yyreduce:
     break;
 
   case 197: /* storage_qualifier: PIXEL_LOCAL  */
-#line 2332 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2332 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.pixel_local_storage = GLSL_PIXEL_LOCAL_STORAGE_INOUT;
@@ -5135,7 +5135,7 @@ yyreduce:
     break;
 
   case 198: /* storage_qualifier: PIXEL_LOCAL_IN  */
-#line 2337 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2337 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.pixel_local_storage = GLSL_PIXEL_LOCAL_STORAGE_IN;
@@ -5144,7 +5144,7 @@ yyreduce:
     break;
 
   case 199: /* storage_qualifier: PIXEL_LOCAL_OUT  */
-#line 2342 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2342 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.pixel_local_storage = GLSL_PIXEL_LOCAL_STORAGE_OUT;
@@ -5153,7 +5153,7 @@ yyreduce:
     break;
 
   case 200: /* memory_qualifier: COHERENT  */
-#line 2350 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2350 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.coherent = 1;
@@ -5162,7 +5162,7 @@ yyreduce:
     break;
 
   case 201: /* memory_qualifier: VOLATILE  */
-#line 2355 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2355 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q._volatile = 1;
@@ -5171,7 +5171,7 @@ yyreduce:
     break;
 
   case 202: /* memory_qualifier: RESTRICT  */
-#line 2360 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2360 "src/compiler/glsl/glsl_parser.yy"
    {
       STATIC_ASSERT(sizeof((yyval.type_qualifier).flags.q) <= sizeof((yyval.type_qualifier).flags.i));
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
@@ -5181,7 +5181,7 @@ yyreduce:
     break;
 
   case 203: /* memory_qualifier: READONLY  */
-#line 2366 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2366 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.read_only = 1;
@@ -5190,7 +5190,7 @@ yyreduce:
     break;
 
   case 204: /* memory_qualifier: WRITEONLY  */
-#line 2371 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2371 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.write_only = 1;
@@ -5199,7 +5199,7 @@ yyreduce:
     break;
 
   case 205: /* array_specifier: '[' ']'  */
-#line 2379 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2379 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.array_specifier) = new(ctx) ast_array_specifier((yylsp[-1]), new(ctx) ast_expression(
@@ -5211,7 +5211,7 @@ yyreduce:
     break;
 
   case 206: /* array_specifier: '[' constant_expression ']'  */
-#line 2387 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2387 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.array_specifier) = new(ctx) ast_array_specifier((yylsp[-2]), (yyvsp[-1].expression));
@@ -5221,7 +5221,7 @@ yyreduce:
     break;
 
   case 207: /* array_specifier: array_specifier '[' ']'  */
-#line 2393 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2393 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.array_specifier) = (yyvsp[-2].array_specifier);
@@ -5235,7 +5235,7 @@ yyreduce:
     break;
 
   case 208: /* array_specifier: array_specifier '[' constant_expression ']'  */
-#line 2403 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2403 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.array_specifier) = (yyvsp[-3].array_specifier);
 
@@ -5247,7 +5247,7 @@ yyreduce:
     break;
 
   case 210: /* type_specifier: type_specifier_nonarray array_specifier  */
-#line 2415 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2415 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_specifier) = (yyvsp[-1].type_specifier);
       (yyval.type_specifier)->array_specifier = (yyvsp[0].array_specifier);
@@ -5256,7 +5256,7 @@ yyreduce:
     break;
 
   case 211: /* type_specifier_nonarray: basic_type_specifier_nonarray  */
-#line 2423 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2423 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.type_specifier) = new(ctx) ast_type_specifier((yyvsp[0].type));
@@ -5266,7 +5266,7 @@ yyreduce:
     break;
 
   case 212: /* type_specifier_nonarray: struct_specifier  */
-#line 2429 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2429 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.type_specifier) = new(ctx) ast_type_specifier((yyvsp[0].struct_specifier));
@@ -5276,7 +5276,7 @@ yyreduce:
     break;
 
   case 213: /* type_specifier_nonarray: TYPE_IDENTIFIER  */
-#line 2435 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2435 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.type_specifier) = new(ctx) ast_type_specifier((yyvsp[0].identifier));
@@ -5286,19 +5286,19 @@ yyreduce:
     break;
 
   case 214: /* basic_type_specifier_nonarray: VOID_TOK  */
-#line 2443 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2443 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.type) = &glsl_type_builtin_void; }
 #line 5292 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 215: /* basic_type_specifier_nonarray: BASIC_TYPE_TOK  */
-#line 2444 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2444 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.type) = (yyvsp[0].type); }
 #line 5298 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 216: /* basic_type_specifier_nonarray: UNSIGNED BASIC_TYPE_TOK  */
-#line 2446 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2446 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].type) == &glsl_type_builtin_int) {
          (yyval.type) = &glsl_type_builtin_uint;
@@ -5311,7 +5311,7 @@ yyreduce:
     break;
 
   case 217: /* precision_qualifier: HIGHP  */
-#line 2458 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2458 "src/compiler/glsl/glsl_parser.yy"
    {
       state->check_precision_qualifiers_allowed(&(yylsp[0]));
       (yyval.n) = ast_precision_high;
@@ -5320,7 +5320,7 @@ yyreduce:
     break;
 
   case 218: /* precision_qualifier: MEDIUMP  */
-#line 2463 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2463 "src/compiler/glsl/glsl_parser.yy"
    {
       state->check_precision_qualifiers_allowed(&(yylsp[0]));
       (yyval.n) = ast_precision_medium;
@@ -5329,7 +5329,7 @@ yyreduce:
     break;
 
   case 219: /* precision_qualifier: LOWP  */
-#line 2468 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2468 "src/compiler/glsl/glsl_parser.yy"
    {
       state->check_precision_qualifiers_allowed(&(yylsp[0]));
       (yyval.n) = ast_precision_low;
@@ -5338,7 +5338,7 @@ yyreduce:
     break;
 
   case 220: /* struct_specifier: STRUCT any_identifier '{' struct_declaration_list '}'  */
-#line 2476 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2476 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.struct_specifier) = new(ctx) ast_struct_specifier((yyvsp[-3].identifier), (yyvsp[-1].declarator_list));
@@ -5349,7 +5349,7 @@ yyreduce:
     break;
 
   case 221: /* struct_specifier: STRUCT '{' struct_declaration_list '}'  */
-#line 2483 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2483 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
 
@@ -5367,7 +5367,7 @@ yyreduce:
     break;
 
   case 222: /* struct_declaration_list: struct_declaration  */
-#line 2500 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2500 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.declarator_list) = (yyvsp[0].declarator_list);
       (yyvsp[0].declarator_list)->link.self_link();
@@ -5376,7 +5376,7 @@ yyreduce:
     break;
 
   case 223: /* struct_declaration_list: struct_declaration_list struct_declaration  */
-#line 2505 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2505 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.declarator_list) = (yyvsp[-1].declarator_list);
       (yyval.declarator_list)->link.insert_before(& (yyvsp[0].declarator_list)->link);
@@ -5385,7 +5385,7 @@ yyreduce:
     break;
 
   case 224: /* struct_declaration: fully_specified_type struct_declarator_list ';'  */
-#line 2513 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2513 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_fully_specified_type *const type = (yyvsp[-2].fully_specified_type);
@@ -5424,7 +5424,7 @@ yyreduce:
     break;
 
   case 225: /* struct_declarator_list: struct_declarator  */
-#line 2551 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2551 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.declaration) = (yyvsp[0].declaration);
       (yyvsp[0].declaration)->link.self_link();
@@ -5433,7 +5433,7 @@ yyreduce:
     break;
 
   case 226: /* struct_declarator_list: struct_declarator_list ',' struct_declarator  */
-#line 2556 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2556 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.declaration) = (yyvsp[-2].declaration);
       (yyval.declaration)->link.insert_before(& (yyvsp[0].declaration)->link);
@@ -5442,7 +5442,7 @@ yyreduce:
     break;
 
   case 227: /* struct_declarator: any_identifier  */
-#line 2564 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2564 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.declaration) = new(ctx) ast_declaration((yyvsp[0].identifier), NULL, NULL);
@@ -5452,7 +5452,7 @@ yyreduce:
     break;
 
   case 228: /* struct_declarator: any_identifier array_specifier  */
-#line 2570 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2570 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.declaration) = new(ctx) ast_declaration((yyvsp[-1].identifier), (yyvsp[0].array_specifier), NULL);
@@ -5462,7 +5462,7 @@ yyreduce:
     break;
 
   case 230: /* initializer: '{' initializer_list '}'  */
-#line 2580 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2580 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[-1].expression);
    }
@@ -5470,7 +5470,7 @@ yyreduce:
     break;
 
   case 231: /* initializer: '{' initializer_list ',' '}'  */
-#line 2584 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2584 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.expression) = (yyvsp[-2].expression);
    }
@@ -5478,7 +5478,7 @@ yyreduce:
     break;
 
   case 232: /* initializer_list: initializer  */
-#line 2591 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2591 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.expression) = new(ctx) ast_aggregate_initializer();
@@ -5489,7 +5489,7 @@ yyreduce:
     break;
 
   case 233: /* initializer_list: initializer_list ',' initializer  */
-#line 2598 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2598 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyvsp[-2].expression)->expressions.push_tail(& (yyvsp[0].expression)->link);
    }
@@ -5497,13 +5497,13 @@ yyreduce:
     break;
 
   case 235: /* statement: compound_statement  */
-#line 2610 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2610 "src/compiler/glsl/glsl_parser.yy"
                              { (yyval.node) = (ast_node *) (yyvsp[0].compound_statement); }
 #line 5503 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 244: /* compound_statement: '{' '}'  */
-#line 2626 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2626 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.compound_statement) = new(ctx) ast_compound_statement(true, NULL);
@@ -5513,7 +5513,7 @@ yyreduce:
     break;
 
   case 245: /* $@2: %empty  */
-#line 2632 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2632 "src/compiler/glsl/glsl_parser.yy"
    {
       state->symbols->push_scope();
    }
@@ -5521,7 +5521,7 @@ yyreduce:
     break;
 
   case 246: /* compound_statement: '{' $@2 statement_list '}'  */
-#line 2636 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2636 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.compound_statement) = new(ctx) ast_compound_statement(true, (yyvsp[-1].node));
@@ -5532,13 +5532,13 @@ yyreduce:
     break;
 
   case 247: /* statement_no_new_scope: compound_statement_no_new_scope  */
-#line 2645 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2645 "src/compiler/glsl/glsl_parser.yy"
                                    { (yyval.node) = (ast_node *) (yyvsp[0].compound_statement); }
 #line 5538 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 249: /* compound_statement_no_new_scope: '{' '}'  */
-#line 2651 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2651 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.compound_statement) = new(ctx) ast_compound_statement(false, NULL);
@@ -5548,7 +5548,7 @@ yyreduce:
     break;
 
   case 250: /* compound_statement_no_new_scope: '{' statement_list '}'  */
-#line 2657 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2657 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.compound_statement) = new(ctx) ast_compound_statement(false, (yyvsp[-1].node));
@@ -5558,7 +5558,7 @@ yyreduce:
     break;
 
   case 251: /* statement_list: statement  */
-#line 2666 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2666 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].node) == NULL) {
          _mesa_glsl_error(& (yylsp[0]), state, "<nil> statement");
@@ -5572,7 +5572,7 @@ yyreduce:
     break;
 
   case 252: /* statement_list: statement_list statement  */
-#line 2676 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2676 "src/compiler/glsl/glsl_parser.yy"
    {
       if ((yyvsp[0].node) == NULL) {
          _mesa_glsl_error(& (yylsp[0]), state, "<nil> statement");
@@ -5585,7 +5585,7 @@ yyreduce:
     break;
 
   case 253: /* statement_list: statement_list extension_statement  */
-#line 2685 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2685 "src/compiler/glsl/glsl_parser.yy"
    {
       if (!state->allow_extension_directive_midshader) {
          _mesa_glsl_error(& (yylsp[-1]), state,
@@ -5598,7 +5598,7 @@ yyreduce:
     break;
 
   case 254: /* expression_statement: ';'  */
-#line 2697 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2697 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_expression_statement(NULL);
@@ -5608,7 +5608,7 @@ yyreduce:
     break;
 
   case 255: /* expression_statement: expression ';'  */
-#line 2703 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2703 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_expression_statement((yyvsp[-1].expression));
@@ -5618,7 +5618,7 @@ yyreduce:
     break;
 
   case 256: /* selection_statement: IF '(' expression ')' selection_rest_statement  */
-#line 2712 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2712 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = new(state->linalloc) ast_selection_statement((yyvsp[-2].expression), (yyvsp[0].selection_rest_statement).then_statement,
                                                         (yyvsp[0].selection_rest_statement).else_statement);
@@ -5628,7 +5628,7 @@ yyreduce:
     break;
 
   case 257: /* selection_rest_statement: statement ELSE statement  */
-#line 2721 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2721 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.selection_rest_statement).then_statement = (yyvsp[-2].node);
       (yyval.selection_rest_statement).else_statement = (yyvsp[0].node);
@@ -5637,7 +5637,7 @@ yyreduce:
     break;
 
   case 258: /* selection_rest_statement: statement  */
-#line 2726 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2726 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.selection_rest_statement).then_statement = (yyvsp[0].node);
       (yyval.selection_rest_statement).else_statement = NULL;
@@ -5646,7 +5646,7 @@ yyreduce:
     break;
 
   case 259: /* condition: expression  */
-#line 2734 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2734 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = (ast_node *) (yyvsp[0].expression);
    }
@@ -5654,7 +5654,7 @@ yyreduce:
     break;
 
   case 260: /* condition: fully_specified_type any_identifier '=' initializer  */
-#line 2738 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2738 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_declaration *decl = new(ctx) ast_declaration((yyvsp[-2].identifier), NULL, (yyvsp[0].expression));
@@ -5669,7 +5669,7 @@ yyreduce:
     break;
 
   case 261: /* switch_statement: SWITCH '(' expression ')' switch_body  */
-#line 2756 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2756 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = new(state->linalloc) ast_switch_statement((yyvsp[-2].expression), (yyvsp[0].switch_body));
       (yyval.node)->set_location_range((yylsp[-4]), (yylsp[0]));
@@ -5678,7 +5678,7 @@ yyreduce:
     break;
 
   case 262: /* switch_body: '{' '}'  */
-#line 2764 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2764 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.switch_body) = new(state->linalloc) ast_switch_body(NULL);
       (yyval.switch_body)->set_location_range((yylsp[-1]), (yylsp[0]));
@@ -5687,7 +5687,7 @@ yyreduce:
     break;
 
   case 263: /* switch_body: '{' case_statement_list '}'  */
-#line 2769 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2769 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.switch_body) = new(state->linalloc) ast_switch_body((yyvsp[-1].case_statement_list));
       (yyval.switch_body)->set_location_range((yylsp[-2]), (yylsp[0]));
@@ -5696,7 +5696,7 @@ yyreduce:
     break;
 
   case 264: /* case_label: CASE expression ':'  */
-#line 2777 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2777 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.case_label) = new(state->linalloc) ast_case_label((yyvsp[-1].expression));
       (yyval.case_label)->set_location((yylsp[-1]));
@@ -5705,7 +5705,7 @@ yyreduce:
     break;
 
   case 265: /* case_label: DEFAULT ':'  */
-#line 2782 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2782 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.case_label) = new(state->linalloc) ast_case_label(NULL);
       (yyval.case_label)->set_location((yylsp[0]));
@@ -5714,7 +5714,7 @@ yyreduce:
     break;
 
   case 266: /* case_label_list: case_label  */
-#line 2790 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2790 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_case_label_list *labels = new(state->linalloc) ast_case_label_list();
 
@@ -5726,7 +5726,7 @@ yyreduce:
     break;
 
   case 267: /* case_label_list: case_label_list case_label  */
-#line 2798 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2798 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.case_label_list) = (yyvsp[-1].case_label_list);
       (yyval.case_label_list)->labels.push_tail(& (yyvsp[0].case_label)->link);
@@ -5735,7 +5735,7 @@ yyreduce:
     break;
 
   case 268: /* case_statement: case_label_list statement  */
-#line 2806 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2806 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_case_statement *stmts = new(state->linalloc) ast_case_statement((yyvsp[-1].case_label_list));
       stmts->set_location((yylsp[0]));
@@ -5747,7 +5747,7 @@ yyreduce:
     break;
 
   case 269: /* case_statement: case_statement statement  */
-#line 2814 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2814 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.case_statement) = (yyvsp[-1].case_statement);
       (yyval.case_statement)->stmts.push_tail(& (yyvsp[0].node)->link);
@@ -5756,7 +5756,7 @@ yyreduce:
     break;
 
   case 270: /* case_statement_list: case_statement  */
-#line 2822 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2822 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_case_statement_list *cases= new(state->linalloc) ast_case_statement_list();
       cases->set_location((yylsp[0]));
@@ -5768,7 +5768,7 @@ yyreduce:
     break;
 
   case 271: /* case_statement_list: case_statement_list case_statement  */
-#line 2830 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2830 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.case_statement_list) = (yyvsp[-1].case_statement_list);
       (yyval.case_statement_list)->cases.push_tail(& (yyvsp[0].case_statement)->link);
@@ -5777,7 +5777,7 @@ yyreduce:
     break;
 
   case 272: /* iteration_statement: WHILE '(' condition ')' statement_no_new_scope  */
-#line 2838 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2838 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_iteration_statement(ast_iteration_statement::ast_while,
@@ -5788,7 +5788,7 @@ yyreduce:
     break;
 
   case 273: /* iteration_statement: DO statement_no_new_scope WHILE '(' expression ')' ';'  */
-#line 2845 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2845 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_iteration_statement(ast_iteration_statement::ast_do_while,
@@ -5799,7 +5799,7 @@ yyreduce:
     break;
 
   case 274: /* iteration_statement: FOR '(' for_init_statement for_rest_statement ')' statement_no_new_scope  */
-#line 2852 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2852 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_iteration_statement(ast_iteration_statement::ast_for,
@@ -5810,7 +5810,7 @@ yyreduce:
     break;
 
   case 278: /* conditionopt: %empty  */
-#line 2868 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2868 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = NULL;
    }
@@ -5818,7 +5818,7 @@ yyreduce:
     break;
 
   case 279: /* for_rest_statement: conditionopt ';'  */
-#line 2875 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2875 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.for_rest_statement).cond = (yyvsp[-1].node);
       (yyval.for_rest_statement).rest = NULL;
@@ -5827,7 +5827,7 @@ yyreduce:
     break;
 
   case 280: /* for_rest_statement: conditionopt ';' expression  */
-#line 2880 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2880 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.for_rest_statement).cond = (yyvsp[-2].node);
       (yyval.for_rest_statement).rest = (yyvsp[0].expression);
@@ -5836,7 +5836,7 @@ yyreduce:
     break;
 
   case 281: /* jump_statement: CONTINUE ';'  */
-#line 2889 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2889 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_jump_statement(ast_jump_statement::ast_continue, NULL);
@@ -5846,7 +5846,7 @@ yyreduce:
     break;
 
   case 282: /* jump_statement: BREAK ';'  */
-#line 2895 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2895 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_jump_statement(ast_jump_statement::ast_break, NULL);
@@ -5856,7 +5856,7 @@ yyreduce:
     break;
 
   case 283: /* jump_statement: RETURN ';'  */
-#line 2901 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2901 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_jump_statement(ast_jump_statement::ast_return, NULL);
@@ -5866,7 +5866,7 @@ yyreduce:
     break;
 
   case 284: /* jump_statement: RETURN expression ';'  */
-#line 2907 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2907 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_jump_statement(ast_jump_statement::ast_return, (yyvsp[-1].expression));
@@ -5876,7 +5876,7 @@ yyreduce:
     break;
 
   case 285: /* jump_statement: DISCARD ';'  */
-#line 2913 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2913 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_jump_statement(ast_jump_statement::ast_discard, NULL);
@@ -5886,7 +5886,7 @@ yyreduce:
     break;
 
   case 286: /* demote_statement: DEMOTE ';'  */
-#line 2922 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2922 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.node) = new(ctx) ast_demote_statement();
@@ -5896,37 +5896,37 @@ yyreduce:
     break;
 
   case 287: /* external_declaration: function_definition  */
-#line 2930 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2930 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.node) = (yyvsp[0].function_definition); }
 #line 5902 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 288: /* external_declaration: declaration  */
-#line 2931 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2931 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.node) = (yyvsp[0].node); }
 #line 5908 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 289: /* external_declaration: pragma_statement  */
-#line 2932 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2932 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.node) = (yyvsp[0].node); }
 #line 5914 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 290: /* external_declaration: layout_defaults  */
-#line 2933 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2933 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.node) = (yyvsp[0].node); }
 #line 5920 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 291: /* external_declaration: ';'  */
-#line 2934 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2934 "src/compiler/glsl/glsl_parser.yy"
                             { (yyval.node) = NULL; }
 #line 5926 "src/compiler/glsl/glsl_parser.cpp"
     break;
 
   case 292: /* function_definition: function_prototype compound_statement_no_new_scope  */
-#line 2939 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2939 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       (yyval.function_definition) = new(ctx) ast_function_definition();
@@ -5940,7 +5940,7 @@ yyreduce:
     break;
 
   case 293: /* interface_block: basic_interface_block  */
-#line 2953 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2953 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = (yyvsp[0].interface_block);
    }
@@ -5948,7 +5948,7 @@ yyreduce:
     break;
 
   case 294: /* interface_block: layout_qualifier interface_block  */
-#line 2957 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2957 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_interface_block *block = (ast_interface_block *) (yyvsp[0].node);
 
@@ -5965,7 +5965,7 @@ yyreduce:
     break;
 
   case 295: /* interface_block: memory_qualifier interface_block  */
-#line 2970 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2970 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_interface_block *block = (ast_interface_block *)(yyvsp[0].node);
 
@@ -5984,7 +5984,7 @@ yyreduce:
     break;
 
   case 296: /* basic_interface_block: interface_qualifier NEW_IDENTIFIER '{' member_list '}' instance_name_opt ';'  */
-#line 2988 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 2988 "src/compiler/glsl/glsl_parser.yy"
    {
       ast_interface_block *const block = (yyvsp[-1].interface_block);
 
@@ -6004,7 +6004,7 @@ yyreduce:
     break;
 
   case 297: /* interface_qualifier: IN_TOK  */
-#line 3007 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3007 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.in = 1;
@@ -6013,7 +6013,7 @@ yyreduce:
     break;
 
   case 298: /* interface_qualifier: OUT_TOK  */
-#line 3012 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3012 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.out = 1;
@@ -6022,7 +6022,7 @@ yyreduce:
     break;
 
   case 299: /* interface_qualifier: UNIFORM  */
-#line 3017 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3017 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.uniform = 1;
@@ -6031,7 +6031,7 @@ yyreduce:
     break;
 
   case 300: /* interface_qualifier: BUFFER  */
-#line 3022 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3022 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.buffer = 1;
@@ -6040,7 +6040,7 @@ yyreduce:
     break;
 
   case 301: /* interface_qualifier: PIXEL_LOCAL  */
-#line 3027 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3027 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.pixel_local_storage = GLSL_PIXEL_LOCAL_STORAGE_INOUT;
@@ -6049,7 +6049,7 @@ yyreduce:
     break;
 
   case 302: /* interface_qualifier: PIXEL_LOCAL_IN  */
-#line 3032 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3032 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.pixel_local_storage = GLSL_PIXEL_LOCAL_STORAGE_IN;
@@ -6058,7 +6058,7 @@ yyreduce:
     break;
 
   case 303: /* interface_qualifier: PIXEL_LOCAL_OUT  */
-#line 3037 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3037 "src/compiler/glsl/glsl_parser.yy"
    {
       memset(& (yyval.type_qualifier), 0, sizeof((yyval.type_qualifier)));
       (yyval.type_qualifier).flags.q.pixel_local_storage = GLSL_PIXEL_LOCAL_STORAGE_OUT;
@@ -6067,7 +6067,7 @@ yyreduce:
     break;
 
   case 304: /* interface_qualifier: auxiliary_storage_qualifier interface_qualifier  */
-#line 3042 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3042 "src/compiler/glsl/glsl_parser.yy"
    {
       if (!(yyvsp[-1].type_qualifier).flags.q.patch && !(yyvsp[-1].type_qualifier).flags.q.per_primitive) {
          _mesa_glsl_error(&(yylsp[-1]), state, "invalid interface qualifier");
@@ -6083,7 +6083,7 @@ yyreduce:
     break;
 
   case 305: /* instance_name_opt: %empty  */
-#line 3057 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3057 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.interface_block) = new(state->linalloc) ast_interface_block(NULL, NULL);
    }
@@ -6091,7 +6091,7 @@ yyreduce:
     break;
 
   case 306: /* instance_name_opt: NEW_IDENTIFIER  */
-#line 3061 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3061 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.interface_block) = new(state->linalloc) ast_interface_block((yyvsp[0].identifier), NULL);
       (yyval.interface_block)->set_location((yylsp[0]));
@@ -6100,7 +6100,7 @@ yyreduce:
     break;
 
   case 307: /* instance_name_opt: NEW_IDENTIFIER array_specifier  */
-#line 3066 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3066 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.interface_block) = new(state->linalloc) ast_interface_block((yyvsp[-1].identifier), (yyvsp[0].array_specifier));
       (yyval.interface_block)->set_location_range((yylsp[-1]), (yylsp[0]));
@@ -6109,7 +6109,7 @@ yyreduce:
     break;
 
   case 308: /* member_list: member_declaration  */
-#line 3074 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3074 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.declarator_list) = (yyvsp[0].declarator_list);
       (yyvsp[0].declarator_list)->link.self_link();
@@ -6118,7 +6118,7 @@ yyreduce:
     break;
 
   case 309: /* member_list: member_declaration member_list  */
-#line 3079 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3079 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.declarator_list) = (yyvsp[-1].declarator_list);
       (yyvsp[0].declarator_list)->link.insert_before(& (yyval.declarator_list)->link);
@@ -6127,7 +6127,7 @@ yyreduce:
     break;
 
   case 310: /* member_declaration: fully_specified_type struct_declarator_list ';'  */
-#line 3087 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3087 "src/compiler/glsl/glsl_parser.yy"
    {
       linear_ctx *ctx = state->linalloc;
       ast_fully_specified_type *type = (yyvsp[-2].fully_specified_type);
@@ -6152,7 +6152,7 @@ yyreduce:
     break;
 
   case 311: /* layout_uniform_defaults: layout_qualifier layout_uniform_defaults  */
-#line 3111 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3111 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       if (!(yyval.type_qualifier).merge_qualifier(& (yylsp[-1]), state, (yyvsp[0].type_qualifier), false, true)) {
@@ -6163,7 +6163,7 @@ yyreduce:
     break;
 
   case 313: /* layout_buffer_defaults: layout_qualifier layout_buffer_defaults  */
-#line 3122 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3122 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       if (!(yyval.type_qualifier).merge_qualifier(& (yylsp[-1]), state, (yyvsp[0].type_qualifier), false, true)) {
@@ -6174,7 +6174,7 @@ yyreduce:
     break;
 
   case 315: /* layout_in_defaults: layout_qualifier layout_in_defaults  */
-#line 3133 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3133 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       if (!(yyval.type_qualifier).merge_qualifier(& (yylsp[-1]), state, (yyvsp[0].type_qualifier), false, true)) {
@@ -6188,7 +6188,7 @@ yyreduce:
     break;
 
   case 316: /* layout_in_defaults: layout_qualifier IN_TOK ';'  */
-#line 3143 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3143 "src/compiler/glsl/glsl_parser.yy"
    {
       if (!(yyvsp[-2].type_qualifier).validate_in_qualifier(& (yylsp[-2]), state)) {
          YYERROR;
@@ -6198,7 +6198,7 @@ yyreduce:
     break;
 
   case 317: /* layout_out_defaults: layout_qualifier layout_out_defaults  */
-#line 3152 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3152 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.type_qualifier) = (yyvsp[-1].type_qualifier);
       if (!(yyval.type_qualifier).merge_qualifier(& (yylsp[-1]), state, (yyvsp[0].type_qualifier), false, true)) {
@@ -6212,7 +6212,7 @@ yyreduce:
     break;
 
   case 318: /* layout_out_defaults: layout_qualifier OUT_TOK ';'  */
-#line 3162 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3162 "src/compiler/glsl/glsl_parser.yy"
    {
       if (!(yyvsp[-2].type_qualifier).validate_out_qualifier(& (yylsp[-2]), state)) {
          YYERROR;
@@ -6222,7 +6222,7 @@ yyreduce:
     break;
 
   case 319: /* layout_defaults: layout_uniform_defaults  */
-#line 3171 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3171 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = NULL;
       if (!state->default_uniform_qualifier->
@@ -6238,7 +6238,7 @@ yyreduce:
     break;
 
   case 320: /* layout_defaults: layout_buffer_defaults  */
-#line 3183 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3183 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = NULL;
       if (!state->default_shader_storage_qualifier->
@@ -6264,7 +6264,7 @@ yyreduce:
     break;
 
   case 321: /* layout_defaults: layout_in_defaults  */
-#line 3205 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3205 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = NULL;
       if (!(yyvsp[0].type_qualifier).merge_into_in_qualifier(& (yylsp[0]), state, (yyval.node))) {
@@ -6278,7 +6278,7 @@ yyreduce:
     break;
 
   case 322: /* layout_defaults: layout_out_defaults  */
-#line 3215 "../../../../../src/aibsd-xsrc/external/mit/mesa/dist/src/compiler/glsl/glsl_parser.yy"
+#line 3215 "src/compiler/glsl/glsl_parser.yy"
    {
       (yyval.node) = NULL;
       if (!(yyvsp[0].type_qualifier).merge_into_out_qualifier(& (yylsp[0]), state, (yyval.node))) {
