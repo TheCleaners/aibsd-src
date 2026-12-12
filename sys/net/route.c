@@ -162,11 +162,13 @@ static struct pool	rttimer_pool;
 static struct callout	rt_timer_ch; /* callout for rt_timer_timer() */
 static struct workqueue	*rt_timer_wq;
 static struct work	rt_timer_wk;
+static time_t		rt_timer_next;	/* uptime it is set for, 0: not set */
 
 static void	rt_timer_init(void);
 static void	rt_timer_queue_remove_all(struct rttimer_queue *);
 static void	rt_timer_remove_all(struct rtentry *);
 static void	rt_timer_timer(void *);
+static void	rt_timer_arm_locked(void);
 
 /*
  * Locking notes:
@@ -1827,8 +1829,37 @@ rt_timer_init(void)
 	    rt_timer_work, NULL, PRI_USER, IPL_SOFTNET, RT_WQ_FLAGS);
 	if (error)
 		panic("%s: workqueue_create failed (%d)\n", __func__, error);
-	callout_reset(&rt_timer_ch, hz, rt_timer_timer, NULL);
+	/* Set for the first entry to expire (rt_timer_arm_locked). */
+	callout_setfunc(&rt_timer_ch, rt_timer_timer, NULL);
 	rt_init_done = 1;
+}
+
+/*
+ * Set the callout for the first entry to expire, or leave it unset if
+ * there is none: an entry expires once the uptime is past its stamp
+ * plus its queue's timeout.  Entries go in at the tail of their queue,
+ * stamped with the uptime, so the head of each queue is its first.
+ * Called with RT_WLOCK held.
+ */
+static void
+rt_timer_arm_locked(void)
+{
+	struct rttimer_queue *rtq;
+	struct rttimer *r;
+	time_t next = 0, exp, now = time_uptime;
+
+	KASSERT(RT_WLOCKED());
+	LIST_FOREACH(rtq, &rttimer_queue_head, rtq_link) {
+		if ((r = TAILQ_FIRST(&rtq->rtq_head)) == NULL)
+			continue;
+		exp = r->rtt_time + rtq->rtq_timeout + 1;
+		if (next == 0 || exp < next)
+			next = exp;
+	}
+	rt_timer_next = next;
+	if (next != 0)
+		callout_schedule(&rt_timer_ch,
+		    next <= now ? 1 : (int)MIN((next - now) * hz, INT_MAX / 2));
 }
 
 struct rttimer_queue *
@@ -1857,7 +1888,10 @@ void
 rt_timer_queue_change(struct rttimer_queue *rtq, long timeout)
 {
 
+	RT_WLOCK();
 	rtq->rtq_timeout = timeout;
+	rt_timer_arm_locked();
+	RT_UNLOCK();
 }
 
 static void
@@ -1963,6 +1997,9 @@ rt_timer_add(struct rtentry *rt,
 	LIST_INSERT_HEAD(&rt->rt_timer, r, rtt_link);
 	TAILQ_INSERT_TAIL(&queue->rtq_head, r, rtt_next);
 	r->rtt_queue->rtq_count++;
+	if (rt_timer_next == 0 ||
+	    r->rtt_time + queue->rtq_timeout + 1 < rt_timer_next)
+		rt_timer_arm_locked();
 
 	RT_UNLOCK();
 
@@ -1998,9 +2035,8 @@ rt_timer_work(struct work *wk, void *arg)
 				printf("rt_timer_timer: rtq_count reached 0\n");
 		}
 	}
+	rt_timer_arm_locked();
 	RT_UNLOCK();
-
-	callout_reset(&rt_timer_ch, hz, rt_timer_timer, NULL);
 }
 
 static void
