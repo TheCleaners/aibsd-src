@@ -301,6 +301,37 @@ usb/UsbPipeAbort.tla	The queue of a USB pipe against an abort of it
 			off and never called back, and every transfer
 			accepted ended -- also one queued behind another
 			and never started -- with the abort returning.
+usb/XhciDequeue.tla	xhci(4) telling the controller where to go on
+			after a transfer ring was stopped or a halted
+			one reset (Set TR Dequeue Pointer to the
+			driver's enqueue position; the ring made No Op
+			TRBs, keeping their cycle bits, before the
+			reset of a halted endpoint), with transfers of
+			several TRBs, against a controller that halts
+			on a transfer and one that starts a stopped
+			endpoint with no doorbell rung: it runs nothing
+			but what the driver has put for it and No Op
+			TRBs -- nothing of a transfer completed with an
+			error -- and every transfer put is run or
+			aborted.
+usb/XhciHalt.tla	xhci(4) bringing back an endpoint the controller
+			halted after an error (soft retry, or endpoint
+			reset and the device's sequence state reset by
+			a request) against the abort of the transfer,
+			commands that fail (one that gets no answer is
+			given once more) and the close of the pipe:
+			no TD runs with host and device apart on the
+			sequence state, a transfer is put only on a
+			ring that is empty for the driver and for the
+			controller, an endpoint whose resets bring no
+			transfer through is waited on and then given
+			up, one given up is taken up again when its
+			driver clears the halt (with the count begun
+			anew and the device's request sent first),
+			nothing of the recovery outlives the pipe or
+			begins on one being closed, and every transfer
+			completes or the endpoint is given up.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models

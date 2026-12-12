@@ -31,8 +31,10 @@
 
 #include <sys/types.h>
 
+#include <sys/callout.h>
 #include <sys/condvar.h>
 #include <sys/device.h>
+#include <sys/evcnt.h>
 #include <sys/mutex.h>
 #include <sys/pmf.h>
 #include <sys/pool.h>
@@ -53,6 +55,7 @@ struct xhci_xfer {
 	struct xhci_soft_trb *xx_trb;
 	u_int xx_ntrb;
 	u_int xx_isoc_done;
+	u_int xx_softretry;		/* soft retries done (xHCI 4.6.8.1) */
 };
 
 #define XHCI_BUS2SC(bus)	((bus)->ub_hcpriv)
@@ -151,8 +154,17 @@ struct xhci_softc {
 #define XHCI_QUIRK_INTEL	__BIT(0) /* Intel xhci chip */
 #define XHCI_DEFERRED_START	__BIT(1)
 #define XHCI_32BIT_ACCESS	__BIT(2)
+#define XHCI_NO_SOFT_RETRY	__BIT(3) /* Reset Endpoint's TSP not to be used */
 	uint32_t sc_hcc;		/* copy of HCCPARAMS1 */
 	uint32_t sc_hcc2;		/* copy of HCCPARAMS2 */
+
+	/* Recovery of endpoints halted by an error. */
+	kcondvar_t sc_recover_cv;	/* a recovery's device request done */
+	struct evcnt sc_ev_softretry;
+	struct evcnt sc_ev_epreset;
+	struct evcnt sc_ev_devclear;
+	struct evcnt sc_ev_epdead;
+	struct evcnt sc_ev_restop;
 
 	struct xhci_registers {
 		uint32_t	usbcmd;

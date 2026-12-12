@@ -110,6 +110,35 @@ fail:
 #endif /* !XHCI_DEBUG */
 #endif /* USB_DEBUG */
 
+/*
+ * Soft retry rests on the controller carrying out Reset Endpoint with
+ * the transfer state preserved (TSP).  One that does not resets its
+ * data toggle or sequence number while the device keeps its own, and
+ * the next packet of the TD is then taken for a duplicate and dropped
+ * with nobody the wiser: a block of a disk written short.  No
+ * capability bit tells such a controller, and no list of them was
+ * taken from anywhere, so it is off unless root says that this
+ * machine's controllers do it right (hw.xhci.soft_retry); without it
+ * a transaction error ends the transfer with its error, as any other.
+ */
+static bool xhci_soft_retry = false;
+
+SYSCTL_SETUP(sysctl_hw_xhci_retry_setup, "sysctl hw.xhci.soft_retry setup")
+{
+	const struct sysctlnode *rnode;
+
+	if (sysctl_createv(clog, 0, NULL, &rnode,
+	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "xhci",
+	    SYSCTL_DESCR("xhci global controls"),
+	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	(void)sysctl_createv(clog, 0, &rnode, NULL,
+	    CTLFLAG_PERMANENT|CTLFLAG_READWRITE, CTLTYPE_BOOL, "soft_retry",
+	    SYSCTL_DESCR("Retry a transaction error with the transfer kept "
+		"(needs controllers that preserve the transfer state)"),
+	    NULL, 0, &xhci_soft_retry, 0, CTL_CREATE, CTL_EOL);
+}
+
 #ifndef HEXDUMP
 #define HEXDUMP(a, b, c)
 #endif
@@ -126,9 +155,51 @@ fail:
 
 #define XHCI_ICI_INPUT_CONTROL 0
 
+/*
+ * The recovery of an endpoint that the controller halted (xHCI 4.8.3):
+ * what the task (xp_async_task) is to do next.  A higher one replaces
+ * a lower one.
+ */
+#define XP_RC_NONE	0
+#define XP_RC_SOFT	1	/* soft retry of the TD (4.6.8.1) */
+#define XP_RC_FINISH	2	/* device requests, then the ring released */
+#define XP_RC_HARD	3	/* endpoint reset, ring emptied */
+
+/* The device requests that follow a reset of the endpoint (4.6.8). */
+#define XP_RCSTEP_TT	__BIT(0)	/* ClearFeature(CLEAR_TT_BUFFER) */
+#define XP_RCSTEP_HALT	__BIT(1)	/* ClearFeature(ENDPOINT_HALT) */
+
+#define XHCI_SOFT_RETRY_MAX	3
+
+/*
+ * Recoveries of an endpoint in a row with no transfer getting through
+ * in between (stalls, which are a device's answer, not counted): from
+ * the second on, the ring is released only after a wait that doubles,
+ * XHCI_RECOVER_WAIT_MS to XHCI_RECOVER_WAIT_MAX_MS; after
+ * XHCI_RECOVER_MAX the endpoint is given up (xp_dead).  So a device
+ * that fails every transfer costs a bounded amount of work, about
+ * three seconds' worth, and then none.
+ */
+#define XHCI_RECOVER_MAX		8
+#define XHCI_RESTOP_MAX		3	/* xhci_pipe_restart */
+#define XHCI_RECOVER_WAIT_MS		50
+#define XHCI_RECOVER_WAIT_MAX_MS	1600
+
 struct xhci_pipe {
 	struct usbd_pipe xp_pipe;
 	struct usb_task xp_async_task;
+	struct usbd_xfer *xp_rcxfer;	/* the recovery's device request */
+	uint8_t xp_rcwant;		/* XP_RC_* */
+	uint8_t xp_rcsteps;		/* XP_RCSTEP_* still to send */
+	uint8_t xp_haltcode;		/* completion code of the halt, or 0 */
+	bool xp_rcbusy;			/* a device request is out */
+	bool xp_rcreqfail;		/* and one failed: no more this time */
+	bool xp_rcwaited;		/* the wait before the release is over */
+	bool xp_rcretried;		/* a command got no answer: tried again */
+	bool xp_closing;
+	uint8_t xp_rcfails;		/* recoveries in a row, see above */
+	bool xp_dead;			/* given up: nothing runs on it */
+	struct callout xp_rccallout;	/* the wait before the release */
 	int16_t xp_isoc_next; /* next micro frame */
 	uint8_t xp_maxb; /* max burst */
 	uint8_t xp_mult;
@@ -157,19 +228,24 @@ static usbd_status xhci_new_device(device_t, struct usbd_bus *, int, int, int,
 static int xhci_roothub_ctrl(struct usbd_bus *, usb_device_request_t *,
     void *, int);
 
-static void xhci_pipe_restart(struct usbd_pipe *);
+static usbd_status xhci_pipe_restart(struct usbd_pipe *, bool);
+static void xhci_pipe_dead(struct usbd_pipe *, const char *, ...)
+    __printflike(2, 3);
+static void xhci_pipe_recover_timer(void *);
 static void xhci_pipe_restart_async_task(void *);
-static void xhci_pipe_restart_async(struct usbd_pipe *);
+static void xhci_pipe_recover_async(struct usbd_pipe *, u_int, u_int);
+static void xhci_recover_request_done(struct usbd_xfer *, void *,
+    usbd_status);
 
 static usbd_status xhci_configure_endpoint(struct usbd_pipe *);
 //static usbd_status xhci_unconfigure_endpoint(struct usbd_pipe *);
-static void xhci_reset_endpoint(struct usbd_pipe *);
+static usbd_status xhci_reset_endpoint(struct usbd_pipe *, bool, u_int *);
 static usbd_status xhci_stop_endpoint_cmd(struct xhci_softc *,
     struct xhci_slot *, u_int, uint32_t);
 static usbd_status xhci_stop_endpoint(struct usbd_pipe *);
 
 static void xhci_host_dequeue(struct xhci_ring * const);
-static void xhci_set_dequeue(struct usbd_pipe *);
+static usbd_status xhci_set_dequeue(struct usbd_pipe *, u_int *);
 
 static usbd_status xhci_do_command(struct xhci_softc * const,
     struct xhci_soft_trb * const, int);
@@ -198,6 +274,7 @@ static void xhci_setup_maxburst(struct usbd_pipe *, uint32_t *);
 static uint32_t xhci_bival2ival(uint32_t, uint32_t, uint32_t);
 
 static void xhci_noop(struct usbd_pipe *);
+static void xhci_cleartoggle(struct usbd_pipe *);
 
 static usbd_status xhci_root_intr_transfer(struct usbd_xfer *);
 static usbd_status xhci_root_intr_start(struct usbd_xfer *);
@@ -276,7 +353,7 @@ static const struct usbd_pipe_methods xhci_device_bulk_methods = {
 	.upm_start = xhci_device_bulk_start,
 	.upm_abort = xhci_device_bulk_abort,
 	.upm_close = xhci_device_bulk_close,
-	.upm_cleartoggle = xhci_noop,
+	.upm_cleartoggle = xhci_cleartoggle,
 	.upm_done = xhci_device_bulk_done,
 };
 
@@ -285,7 +362,7 @@ static const struct usbd_pipe_methods xhci_device_intr_methods = {
 	.upm_start = xhci_device_intr_start,
 	.upm_abort = xhci_device_intr_abort,
 	.upm_close = xhci_device_intr_close,
-	.upm_cleartoggle = xhci_noop,
+	.upm_cleartoggle = xhci_cleartoggle,
 	.upm_done = xhci_device_intr_done,
 };
 
@@ -664,6 +741,12 @@ xhci_detach(struct xhci_softc *sc, int flags)
 	xhci_ring_free(sc, &sc->sc_cr);
 	cv_destroy(&sc->sc_command_cv);
 	cv_destroy(&sc->sc_cmdbusy_cv);
+	cv_destroy(&sc->sc_recover_cv);
+	evcnt_detach(&sc->sc_ev_softretry);
+	evcnt_detach(&sc->sc_ev_epreset);
+	evcnt_detach(&sc->sc_ev_devclear);
+	evcnt_detach(&sc->sc_ev_epdead);
+	evcnt_detach(&sc->sc_ev_restop);
 
 	xhci_rt_write_4(sc, XHCI_ERSTSZ(0), 0);
 	xhci_rt_write_8(sc, XHCI_ERSTBA(0), 0);
@@ -1674,6 +1757,17 @@ xhci_init(struct xhci_softc *sc)
 
 	cv_init(&sc->sc_command_cv, "xhcicmd");
 	cv_init(&sc->sc_cmdbusy_cv, "xhcicmdq");
+	cv_init(&sc->sc_recover_cv, "xhcirc");
+	evcnt_attach_dynamic(&sc->sc_ev_softretry, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "soft retries");
+	evcnt_attach_dynamic(&sc->sc_ev_epreset, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "endpoint resets");
+	evcnt_attach_dynamic(&sc->sc_ev_devclear, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "device requests after endpoint reset");
+	evcnt_attach_dynamic(&sc->sc_ev_epdead, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "endpoints given up");
+	evcnt_attach_dynamic(&sc->sc_ev_restop, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "endpoints stopped once more");
 	mutex_init(&sc->sc_rhlock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_SOFTUSB);
 	mutex_init(&sc->sc_intr_lock, MUTEX_DEFAULT, IPL_USB);
@@ -1945,30 +2039,50 @@ xhci_unconfigure_endpoint(struct usbd_pipe *pipe)
 }
 #endif
 
-/* 4.6.8, 6.4.3.7 */
-static void
-xhci_reset_endpoint(struct usbd_pipe *pipe)
+/*
+ * A command for an endpoint.  Its result, and in *ccp the completion
+ * code the controller gave (0: it gave none in time).  Sleeps with the
+ * lock released.
+ */
+static usbd_status
+xhci_ep_command(struct usbd_pipe *pipe, uint64_t trb0, uint32_t trb3,
+    u_int *ccp)
 {
 	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
 	struct xhci_slot * const xs = pipe->up_dev->ud_hcpriv;
 	const u_int dci = xhci_ep_get_dci(pipe->up_endpoint->ue_edesc);
 	struct xhci_soft_trb trb;
-
-	XHCIHIST_FUNC();
-	XHCIHIST_CALLARGS("slot %ju dci %ju", xs->xs_idx, dci, 0, 0);
+	usbd_status err;
 
 	KASSERT(mutex_owned(&sc->sc_lock));
 
-	trb.trb_0 = 0;
+	trb.trb_0 = trb0;
 	trb.trb_2 = 0;
 	trb.trb_3 = XHCI_TRB_3_SLOT_SET(xs->xs_idx) |
-	    XHCI_TRB_3_EP_SET(dci) |
-	    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_RESET_EP);
+	    XHCI_TRB_3_EP_SET(dci) | trb3;
 
-	if (xhci_do_command_locked(sc, &trb, USBD_DEFAULT_TIMEOUT)) {
-		device_printf(sc->sc_dev, "%s: endpoint 0x%x: timed out\n",
-		    __func__, pipe->up_endpoint->ue_edesc->bEndpointAddress);
+	err = xhci_do_command_locked(sc, &trb, USBD_DEFAULT_TIMEOUT);
+	if (ccp != NULL) {
+		*ccp = err == USBD_TIMEOUT || sc->sc_suspendresume_failed ?
+		    0 : XHCI_TRB_2_ERROR_GET(trb.trb_2);
 	}
+	return err;
+}
+
+/*
+ * 4.6.8, 6.4.3.7
+ * Reset a halted endpoint: it is Stopped then.  With tsp (Transfer
+ * State Preserve) the data toggle or sequence number stays and the
+ * next doorbell retries the transaction that failed; without, they are
+ * reset, and so must the device's be.
+ */
+static usbd_status
+xhci_reset_endpoint(struct usbd_pipe *pipe, bool tsp, u_int *ccp)
+{
+
+	return xhci_ep_command(pipe, 0,
+	    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_RESET_EP) |
+	    (tsp ? XHCI_TRB_3_PRSV_BIT : 0), ccp);
 }
 
 /*
@@ -2018,39 +2132,101 @@ xhci_stop_endpoint(struct usbd_pipe *pipe)
 /*
  * Set TR Dequeue Pointer.
  * xHCI 1.1  4.6.10  6.4.3.9
- * Purge all of the TRBs on ring and reinitialize ring.
- * Set TR dequeue Pointer to 0 and Cycle State to 1.
+ * Have the controller go on where the next transfer will be put: the
+ * dequeue pointer becomes our enqueue position, with our cycle state.
  * EPSTATE of endpoint must be ERROR or STOPPED, otherwise CONTEXT_STATE
  * error will be generated.
+ *
+ * Nothing on the ring is rewritten, before the command or after it.
+ * The TRB at the enqueue position is never the controller's: its
+ * cycle bit is the opposite of our cycle state until a transfer is
+ * put there (xhci_ring_put), in whatever lap the ring is.  So there
+ * is no moment at which the controller, were it to look, would find
+ * something to run that we did not put there for it -- as there is
+ * when the pointer is set to the start of the ring and the ring
+ * emptied after (old TRBs with the right cycle bit stand there
+ * meanwhile) or before (the controller still is where it was, on a
+ * ring it no longer knows).  No controller should look before its
+ * doorbell is rung (xHCI 1.2, 4.8.3, figure 4-5); an emulated one was seen to,
+ * when its device had data, and ran three old TRBs that way, after
+ * which it stood three places further than we thought, for good.
+ *
+ * If the command is not taken, the controller is where it was and so
+ * is the ring.  Nothing is put on the ring meanwhile: the caller
+ * holds it (an abort: its transfer is the pipe's first; the recovery:
+ * is_halted).  What was on the ring before that position is done
+ * with: an event for it finds no transfer.
+ */
+/*
+ * Make every transfer TRB of the ring a No Op TRB (xHCI 1.2, 6.4.1.4)
+ * that keeps its cycle bit: what was valid for the controller stays
+ * valid and what was not stays not, but nothing of it moves data or
+ * asks for an event any more.  Each is a TD of its own, without the
+ * chain bit, which a No Op TRB must not have (4.11.7); link TRBs,
+ * which this driver writes without one, stay as they are.
+ *
+ * Called with the endpoint stopped and the ring held, before its
+ * dequeue pointer is set: a controller that starts a stopped endpoint
+ * by itself (one should not: 4.8.3, figure 4-5 -- only a doorbell or a
+ * Configure Endpoint Command does) then runs nothing of the abandoned
+ * transfer, whose buffer may be in use again.  Only the control word
+ * is written, in one store per TRB.
  */
 static void
-xhci_set_dequeue(struct usbd_pipe *pipe)
+xhci_ring_noop(struct xhci_ring * const xr)
+{
+	const uint32_t keep = XHCI_TRB_3_CYCLE_BIT;
+	u_int i;
+
+	for (i = 0; i < xr->xr_ntrb; i++) {
+		const uint32_t c = le32toh(xr->xr_trb[i].trb_3);
+
+		if (XHCI_TRB_3_TYPE_GET(c) == XHCI_TRB_TYPE_LINK)
+			continue;
+		atomic_store_relaxed(&xr->xr_trb[i].trb_3,
+		    htole32((c & keep) |
+			XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_NOOP)));
+	}
+	usb_syncmem(&xr->xr_dma, 0, xr->xr_ntrb * XHCI_TRB_SIZE,
+	    BUS_DMASYNC_PREWRITE);
+}
+
+static usbd_status
+xhci_set_dequeue(struct usbd_pipe *pipe, u_int *ccp)
 {
 	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
 	struct xhci_slot * const xs = pipe->up_dev->ud_hcpriv;
 	const u_int dci = xhci_ep_get_dci(pipe->up_endpoint->ue_edesc);
 	struct xhci_ring * const xr = xs->xs_xr[dci];
-	struct xhci_soft_trb trb;
+	usbd_status err;
 
 	XHCIHIST_FUNC();
 	XHCIHIST_CALLARGS("slot %ju dci %ju", xs->xs_idx, dci, 0, 0);
 
 	KASSERT(mutex_owned(&sc->sc_lock));
 	KASSERT(xr != NULL);
+	/* Held: by the recovery (is_halted) or by an abort (running). */
+	KASSERTMSG(xr->is_halted || pipe->up_running || pipe->up_aborting,
+	    "ring of slot %u dci %u not held", xs->xs_idx, dci);
 
-	xhci_host_dequeue(xr);
+	/*
+	 * Again here, after a Stop Endpoint: what the controller would
+	 * find is the transfer being aborted, alive until the abort
+	 * ends -- harmless, but nothing of it need run any more.  Not
+	 * needed by the model (its Noop); the one that is, is before
+	 * the reset of a halted endpoint.
+	 */
+	xhci_ring_noop(xr);
 
-	/* set DCS */
-	trb.trb_0 = xhci_ring_trbp(xr, 0) | 1; /* XXX */
-	trb.trb_2 = 0;
-	trb.trb_3 = XHCI_TRB_3_SLOT_SET(xs->xs_idx) |
-	    XHCI_TRB_3_EP_SET(dci) |
-	    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_SET_TR_DEQUEUE);
+	/* The cycle state goes with the pointer (DCS). */
+	err = xhci_ep_command(pipe,
+	    xhci_ring_trbp(xr, xr->xr_ep) | (xr->xr_cs & 1),
+	    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_SET_TR_DEQUEUE), ccp);
+	if (err)
+		return err;
 
-	if (xhci_do_command_locked(sc, &trb, USBD_DEFAULT_TIMEOUT)) {
-		device_printf(sc->sc_dev, "%s: endpoint 0x%x: timed out\n",
-		    __func__, pipe->up_endpoint->ue_edesc->bEndpointAddress);
-	}
+	memset(xr->xr_cookies, 0, xr->xr_ntrb * sizeof(*xr->xr_cookies));
+	return USBD_NORMAL_COMPLETION;
 }
 
 /*
@@ -2102,6 +2278,18 @@ xhci_open(struct usbd_pipe *pipe)
 
 	usb_init_task(&xpipe->xp_async_task, xhci_pipe_restart_async_task,
 	    pipe, USB_TASKQ_MPSAFE);
+	xpipe->xp_rcxfer = NULL;
+	xpipe->xp_rcwant = XP_RC_NONE;
+	xpipe->xp_rcsteps = 0;
+	xpipe->xp_haltcode = 0;
+	xpipe->xp_rcbusy = false;
+	xpipe->xp_rcreqfail = false;
+	xpipe->xp_rcwaited = false;
+	xpipe->xp_closing = false;
+	xpipe->xp_rcfails = 0;
+	xpipe->xp_dead = false;
+	callout_init(&xpipe->xp_rccallout, CALLOUT_MPSAFE);
+	callout_setfunc(&xpipe->xp_rccallout, xhci_pipe_recover_timer, pipe);
 
 	switch (xfertype) {
 	case UE_CONTROL:
@@ -2119,6 +2307,7 @@ xhci_open(struct usbd_pipe *pipe)
 		pipe->up_methods = &xhci_device_intr_methods;
 		break;
 	default:
+		callout_destroy(&xpipe->xp_rccallout);
 		return USBD_IOERROR;
 		break;
 	}
@@ -2131,11 +2320,17 @@ xhci_open(struct usbd_pipe *pipe)
 	    XHCI_TRB_ALIGN);
 	if (err) {
 		DPRINTFN(1, "ring alloc failed %jd", err, 0, 0, 0);
+		callout_destroy(&xpipe->xp_rccallout);
 		return err;
 	}
 
-	if (ed->bEndpointAddress != USB_CONTROL_ENDPOINT)
-		return xhci_configure_endpoint(pipe);
+	if (ed->bEndpointAddress != USB_CONTROL_ENDPOINT) {
+		/* No close follows an open that failed. */
+		err = xhci_configure_endpoint(pipe);
+		if (err)
+			callout_destroy(&xpipe->xp_rccallout);
+		return err;
+	}
 
 	return USBD_NORMAL_COMPLETION;
 }
@@ -2155,12 +2350,34 @@ xhci_close_pipe(struct usbd_pipe *pipe)
 	usb_endpoint_descriptor_t * const ed = pipe->up_endpoint->ue_edesc;
 	const u_int dci = xhci_ep_get_dci(ed);
 	struct xhci_soft_trb trb;
+	struct usbd_xfer *rxfer;
 	uint32_t *cp;
 
 	XHCIHIST_FUNC();
 
+	/*
+	 * A recovery under way sends no further device request and
+	 * waits no longer, the request out is waited for (its completion
+	 * uses the pipe), and then the task is taken off or waited for.
+	 *
+	 * The request ends by its timeout at the latest, which the
+	 * USB_TASKQ_HC thread runs: a pipe must not be closed from a
+	 * task on that queue, or this waits the timeout out in the one
+	 * thread that could end it sooner.
+	 */
+	xp->xp_closing = true;
+	callout_halt(&xp->xp_rccallout, &sc->sc_lock);
+	while (xp->xp_rcbusy)
+		cv_wait(&sc->sc_recover_cv, &sc->sc_lock);
 	usb_rem_task_wait(pipe->up_dev, &xp->xp_async_task, USB_TASKQ_HC,
 	    &sc->sc_lock);
+	callout_destroy(&xp->xp_rccallout);
+	if ((rxfer = xp->xp_rcxfer) != NULL) {
+		xp->xp_rcxfer = NULL;
+		mutex_exit(&sc->sc_lock);
+		usbd_destroy_xfer(rxfer);
+		mutex_enter(&sc->sc_lock);
+	}
 
 	if (sc->sc_dying)
 		return;
@@ -2237,7 +2454,8 @@ xhci_abortx(struct usbd_xfer *xfer)
 		xfer->ux_status == USBD_TIMEOUT),
 	    "bad abort status: %d", xfer->ux_status);
 
-	xhci_pipe_restart(xfer->ux_pipe);
+	/* A failure has the pipe given up (xhci_pipe_dead). */
+	(void)xhci_pipe_restart(xfer->ux_pipe, false);
 
 	DPRINTFN(14, "end", 0, 0, 0, 0);
 }
@@ -2256,17 +2474,119 @@ xhci_host_dequeue(struct xhci_ring * const xr)
 }
 
 /*
- * Recover STALLed endpoint, or stop endpoint to abort a pipe.
- * xHCI 1.1 sect 4.10.2.1
- * Issue RESET_EP to recover halt condition and SET_TR_DEQUEUE to remove
- * all transfers on transfer ring.
+ * Is the device behind the transaction translator of a high speed hub?
+ * (As xhci_setup_tthub has it.)
+ */
+static bool
+xhci_behind_tt(struct usbd_device *dev)
+{
+	struct usbd_port * const myhsport = dev->ud_myhsport;
+
+	return myhsport != NULL &&
+	    myhsport->up_parent->ud_addr != dev->ud_bus->ub_rhaddr &&
+	    (dev->ud_speed == USB_SPEED_LOW ||
+	     dev->ud_speed == USB_SPEED_FULL);
+}
+
+/*
+ * The device requests that are to follow a Reset Endpoint Command
+ * without TSP on a pipe halted with the given completion code (0: not
+ * known), xHCI 4.6.8:
+ * - the endpoint's buffer in the hub's transaction translator is
+ *   cleared, for a control or bulk endpoint behind one, unless the
+ *   device answered (a stall);
+ * - the device's data toggle or sequence number is reset as the
+ *   host's was, by ClearFeature(ENDPOINT_HALT), for all but control
+ *   endpoints -- unless the transfer completes with USBD_STALLED (a
+ *   stall, a babble), where the driver does that when it has dealt
+ *   with the stall.
+ * An isochronous endpoint has neither and does not halt.
+ */
+static u_int
+xhci_recover_steps(struct usbd_pipe *pipe, u_int code)
+{
+	const uint8_t xfertype =
+	    UE_GET_XFERTYPE(pipe->up_endpoint->ue_edesc->bmAttributes);
+	u_int steps = 0;
+
+	if (xfertype == UE_ISOCHRONOUS || code == XHCI_TRB_ERROR_STALL)
+		return 0;
+	if ((xfertype == UE_CONTROL || xfertype == UE_BULK) &&
+	    xhci_behind_tt(pipe->up_dev))
+		steps |= XP_RCSTEP_TT;
+	if (xfertype != UE_CONTROL && code != XHCI_TRB_ERROR_BABBLE)
+		steps |= XP_RCSTEP_HALT;
+	return steps;
+}
+
+/*
+ * The endpoint is given up: a command to it failed, so where the
+ * controller stands on its ring is not known, or recovery after
+ * recovery brought no transfer through.  Nothing is put on its ring
+ * any more: a transfer handed to an idle pipe fails at once, those
+ * queued wait for their timeout or their abort (failing each at once
+ * would have a driver that hands a failed transfer straight back, as
+ * most do, turn in circles).  Until the pipe is closed, or the device
+ * reset for the default pipe.  Said once.
  */
 static void
-xhci_pipe_restart(struct usbd_pipe *pipe)
+xhci_pipe_dead(struct usbd_pipe *pipe, const char *fmt, ...)
 {
+	struct xhci_pipe * const xp =
+	    container_of(pipe, struct xhci_pipe, xp_pipe);
 	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
 	struct xhci_slot * const xs = pipe->up_dev->ud_hcpriv;
 	const u_int dci = xhci_ep_get_dci(pipe->up_endpoint->ue_edesc);
+	char why[80];
+	va_list ap;
+
+	KASSERT(xhci_polling_p(sc) || mutex_owned(&sc->sc_lock));
+
+	if (xp->xp_dead)
+		return;
+	xp->xp_dead = true;
+	xp->xp_rcretried = false;
+	xs->xs_xr[dci]->is_halted = true;
+	xp->xp_rcwant = XP_RC_NONE;
+	xp->xp_rcsteps = 0;
+	sc->sc_ev_epdead.ev_count++;
+	usbd_pipe_state_changed(pipe, USBD_EP_GIVENUP);
+
+	/* A controller going away fails everything, and says so itself. */
+	if (sc->sc_dying)
+		return;
+	va_start(ap, fmt);
+	vsnprintf(why, sizeof(why), fmt, ap);
+	va_end(ap);
+	device_printf(sc->sc_dev, "device %d endpoint 0x%x: %s: given up, "
+	    "until its driver clears the halt, opens it anew or resets "
+	    "the device\n",
+	    pipe->up_dev->ud_addr,
+	    pipe->up_endpoint->ue_edesc->bEndpointAddress, why);
+}
+
+/*
+ * Recover a halted endpoint, or stop the endpoint to abort a pipe.
+ * xHCI 1.1 sect 4.10.2.1
+ * Issue RESET_EP to recover halt condition and SET_TR_DEQUEUE to remove
+ * all transfers on transfer ring.
+ *
+ * Called by the recovery task (fromtask) and by an abort.  Sleeps with
+ * the lock released.  If the endpoint cannot be brought to a stop with
+ * its ring empty, it is given up (xhci_pipe_dead) and this fails.
+ */
+static usbd_status
+xhci_pipe_restart(struct usbd_pipe *pipe, bool fromtask)
+{
+	struct xhci_pipe * const xp =
+	    container_of(pipe, struct xhci_pipe, xp_pipe);
+	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
+	struct xhci_slot * const xs = pipe->up_dev->ud_hcpriv;
+	const u_int dci = xhci_ep_get_dci(pipe->up_endpoint->ue_edesc);
+	const char *what = "Stop Endpoint";
+	usbd_status err = USBD_NORMAL_COMPLETION;
+	u_int state, cc = 0;
+	int tries, again = 0;
 
 	XHCIHIST_FUNC();
 	XHCIHIST_CALLARGS("pipe %#jx slot %ju dci %ju",
@@ -2274,51 +2594,222 @@ xhci_pipe_restart(struct usbd_pipe *pipe)
 
 	KASSERT(xhci_polling_p(sc) || mutex_owned(&sc->sc_lock));
 
+	/* Nothing of a pipe given up is on its ring. */
+	if (xp->xp_dead)
+		return USBD_IOERROR;
+
 	/*
-	 * - If the endpoint is halted, indicating a stall, reset it.
+	 * The ring is emptied below: a soft retry that waits for the
+	 * task has no TD left to retry.  The task is to release the
+	 * ring and start what is queued instead.
+	 */
+	if (xp->xp_rcwant == XP_RC_SOFT)
+		xp->xp_rcwant = XP_RC_HARD;
+
+	/*
+	 * - If the endpoint is halted (a stall, an error), reset it.
+	 *   That resets the host's data toggle or sequence number; the
+	 *   task has the device's reset before transfers run again.
 	 * - If the endpoint is stopped, we're already good.
 	 * - Otherwise, someone wanted to abort the pipe, so stop the
-	 *   endpoint.
+	 *   endpoint -- and look again: it may have halted before the
+	 *   command got to it, which then failed.
 	 *
 	 * In any case, clear the ring.
 	 */
-	switch (xhci_get_epstate(sc, xs, dci)) {
-	case XHCI_EPSTATE_HALTED:
-		xhci_reset_endpoint(pipe);
-		break;
-	case XHCI_EPSTATE_STOPPED:
-		break;
-	default:
-		xhci_stop_endpoint(pipe);
-		break;
+restop:
+	for (tries = 0; tries < 2; tries++) {
+		state = xhci_get_epstate(sc, xs, dci);
+		if (state == XHCI_EPSTATE_STOPPED ||
+		    state == XHCI_EPSTATE_ERROR)
+			break;
+		if (state != XHCI_EPSTATE_HALTED) {
+			what = "Stop Endpoint";
+			err = xhci_ep_command(pipe, 0,
+			    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_STOP_EP), &cc);
+			continue;
+		}
+		what = "Reset Endpoint";
+		/*
+		 * The controller touches nothing of a halted ring: what
+		 * is left of the transfer that halted it, completed
+		 * with the error and its buffer perhaps in use again,
+		 * becomes harmless before the reset lets the endpoint
+		 * run (tests/models/usb/XhciDequeue.tla, NoopHalt).
+		 */
+		xhci_ring_noop(xs->xs_xr[dci]);
+		err = xhci_reset_endpoint(pipe, false, &cc);
+		if (err)
+			continue;
+		sc->sc_ev_epreset.ev_count++;
+		xp->xp_rcsteps |= xhci_recover_steps(pipe, xp->xp_haltcode);
+		if (!fromtask)
+			xhci_pipe_recover_async(pipe, XP_RC_HARD, 0);
 	}
 
-	switch (xhci_get_epstate(sc, xs, dci)) {
-	case XHCI_EPSTATE_STOPPED:
-		break;
-	case XHCI_EPSTATE_ERROR:
-		device_printf(sc->sc_dev, "endpoint 0x%x error\n",
-		    pipe->up_endpoint->ue_edesc->bEndpointAddress);
-		break;
-	default:
-		device_printf(sc->sc_dev, "endpoint 0x%x failed to stop\n",
-		    pipe->up_endpoint->ue_edesc->bEndpointAddress);
+	/*
+	 * Only an endpoint that stands still can be told where to go
+	 * on.
+	 */
+	state = xhci_get_epstate(sc, xs, dci);
+	if (state == XHCI_EPSTATE_STOPPED || state == XHCI_EPSTATE_ERROR) {
+		what = "Set TR Dequeue Pointer";
+		err = xhci_set_dequeue(pipe, &cc);
+		if (err == USBD_NORMAL_COMPLETION) {
+			DPRINTFN(4, "ends", 0, 0, 0, 0);
+			return USBD_NORMAL_COMPLETION;
+		}
 	}
 
-	xhci_set_dequeue(pipe);
+	/*
+	 * Running, after a Stop Endpoint that the controller took, with
+	 * the ring held, so that nobody rang the doorbell: the
+	 * controller started the endpoint by itself.  None should
+	 * (xHCI 1.2, 4.8.3: a stopped endpoint runs again when its
+	 * doorbell is rung); an emulated one does when its device has
+	 * data.  Nothing can have run meanwhile (xhci_set_dequeue), so
+	 * it is stopped again, and usually caught standing.
+	 */
+	if (again < XHCI_RESTOP_MAX && !xp->xp_dead && !sc->sc_dying &&
+	    (err == USBD_NORMAL_COMPLETION ||
+	     cc == XHCI_TRB_ERROR_CONTEXT_STATE) &&
+	    xhci_get_epstate(sc, xs, dci) == XHCI_EPSTATE_RUNNING) {
+		again++;
+		sc->sc_ev_restop.ev_count++;
+		goto restop;
+	}
 
-	DPRINTFN(4, "ends", 0, 0, 0, 0);
+	/*
+	 * A command that got no answer in its time (the command ring
+	 * was restarted by the abort of it) may get one the next time:
+	 * the task tries all of this once more, a little later -- if
+	 * an abort has not given the endpoint up while this slept.
+	 */
+	if (err == USBD_TIMEOUT && fromtask && !xp->xp_rcretried &&
+	    !xp->xp_dead && !sc->sc_dying) {
+		xp->xp_rcretried = true;
+		return USBD_TIMEOUT;
+	}
+
+	if (err == USBD_NORMAL_COMPLETION)
+		xhci_pipe_dead(pipe, "it does not stop (state %u)", state);
+	else if (cc == 0)
+		xhci_pipe_dead(pipe, "%s got no answer", what);
+	else
+		xhci_pipe_dead(pipe, "%s failed, completion code %u", what,
+		    cc);
+	return USBD_IOERROR;
 }
 
+/*
+ * Send one device request of a recovery, asynchronously: the task
+ * thread also runs the timeouts of control transfers and must not wait
+ * for one.  Called without the lock.  Returns the transfer, or NULL
+ * if it could not be made.
+ */
+static struct usbd_xfer *
+xhci_recover_request(struct usbd_pipe *pipe, u_int step)
+{
+	struct usbd_device * const dev = pipe->up_dev;
+	usb_endpoint_descriptor_t * const ed = pipe->up_endpoint->ue_edesc;
+	const uint8_t xfertype = UE_GET_XFERTYPE(ed->bmAttributes);
+	struct usbd_device *rdev;
+	struct usbd_xfer *xfer;
+	usb_device_request_t req;
+
+	if (step == XP_RCSTEP_TT) {
+		/* USB 2.0 11.24.2.3 */
+		struct usbd_port * const hsport = dev->ud_myhsport;
+		uint16_t v;
+
+		rdev = hsport->up_parent;
+		v = UE_GET_ADDR(ed->bEndpointAddress) |
+		    (dev->ud_addr << 4) | (xfertype << 11);
+		if (xfertype != UE_CONTROL &&
+		    UE_GET_DIR(ed->bEndpointAddress) == UE_DIR_IN)
+			v |= 0x8000;
+		req.bmRequestType = UT_WRITE_CLASS_OTHER;
+		req.bRequest = UR_CLEAR_TT_BUFFER;
+		USETW(req.wValue, v);
+		/* One translator for all ports, or one each. */
+		USETW(req.wIndex,
+		    rdev->ud_ddesc.bDeviceProtocol == UDPROTO_HSHUBMTT ?
+		    hsport->up_portno : 1);
+	} else {
+		rdev = dev;
+		req.bmRequestType = UT_WRITE_ENDPOINT;
+		req.bRequest = UR_CLEAR_FEATURE;
+		USETW(req.wValue, UF_ENDPOINT_HALT);
+		USETW(req.wIndex, ed->bEndpointAddress);
+	}
+	USETW(req.wLength, 0);
+
+	if (usbd_create_xfer(rdev->ud_pipe0, 0, 0, 0, &xfer) != 0)
+		return NULL;
+	usbd_setup_default_xfer(xfer, rdev, pipe, USBD_DEFAULT_TIMEOUT, &req,
+	    NULL, 0, 0, xhci_recover_request_done);
+	return xfer;
+}
+
+/*
+ * A recovery's device request is done, whatever its result: a device
+ * that does not answer it is not helped by waiting, nor by a further
+ * request.  The task goes on; it or the close frees the transfer.
+ */
+static void
+xhci_pipe_recover_timer(void *cookie)
+{
+	struct usbd_pipe * const pipe = cookie;
+	struct xhci_pipe * const xp =
+	    container_of(pipe, struct xhci_pipe, xp_pipe);
+
+	/* The wait before the ring's release is over. */
+	usb_add_task(pipe->up_dev, &xp->xp_async_task, USB_TASKQ_HC);
+}
+
+static void
+xhci_recover_request_done(struct usbd_xfer *xfer, void *priv,
+    usbd_status status)
+{
+	struct usbd_pipe * const pipe = priv;
+	struct xhci_pipe * const xp =
+	    container_of(pipe, struct xhci_pipe, xp_pipe);
+	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
+	const bool polling = xhci_polling_p(sc);
+
+	XHCIHIST_FUNC();
+	XHCIHIST_CALLARGS("pipe %#jx status %jd", (uintptr_t)pipe, status,
+	    0, 0);
+
+	if (!polling)
+		mutex_enter(&sc->sc_lock);
+	xp->xp_rcbusy = false;
+	if (status != USBD_NORMAL_COMPLETION)
+		xp->xp_rcreqfail = true;
+	cv_broadcast(&sc->sc_recover_cv);
+	usb_add_task(pipe->up_dev, &xp->xp_async_task, USB_TASKQ_HC);
+	if (!polling)
+		mutex_exit(&sc->sc_lock);
+}
+
+/*
+ * The recovery of a halted endpoint, in thread context: what
+ * xhci_pipe_recover_async asked for.  tests/models/usb/XhciHalt.tla
+ * has it against the abort and the close.
+ */
 static void
 xhci_pipe_restart_async_task(void *cookie)
 {
 	struct usbd_pipe * const pipe = cookie;
+	struct xhci_pipe * const xp =
+	    container_of(pipe, struct xhci_pipe, xp_pipe);
 	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
 	struct xhci_slot * const xs = pipe->up_dev->ud_hcpriv;
 	const u_int dci = xhci_ep_get_dci(pipe->up_endpoint->ue_edesc);
 	struct xhci_ring * const tr = xs->xs_xr[dci];
-	struct usbd_xfer *xfer;
+	struct usbd_xfer *xfer, *rxfer;
+	usbd_status err;
+	u_int step;
 
 	XHCIHIST_FUNC();
 	XHCIHIST_CALLARGS("sc=%#jx pipe=%#jx",
@@ -2326,12 +2817,141 @@ xhci_pipe_restart_async_task(void *cookie)
 
 	mutex_enter(&sc->sc_lock);
 
-	xhci_pipe_restart(pipe);
+	/* The device request of an earlier run, done by now. */
+	if (!xp->xp_rcbusy && (rxfer = xp->xp_rcxfer) != NULL) {
+		xp->xp_rcxfer = NULL;
+		mutex_exit(&sc->sc_lock);
+		usbd_destroy_xfer(rxfer);
+		mutex_enter(&sc->sc_lock);
+	}
+
+	if (xp->xp_closing || xp->xp_rcbusy || xp->xp_rcwant == XP_RC_NONE)
+		goto out;
 
 	/*
-	 * We halted our own queue because it stalled.  Mark it no
-	 * longer halted and start issuing queued transfers again.
+	 * Soft retry (4.6.8.1): the device does not know that the
+	 * controller gave up and waits for the transaction again.
+	 * Reset Endpoint with TSP keeps the toggle or sequence number
+	 * and the place in the TD; the doorbell has the controller try
+	 * again.  The command sleeps: an abort may have taken the
+	 * transfer meanwhile and emptied the ring, so look again.
 	 */
+	if (xp->xp_rcwant == XP_RC_SOFT) {
+		xfer = SIMPLEQ_FIRST(&pipe->up_queue);
+		if (xfer != NULL && xfer->ux_status == USBD_IN_PROGRESS &&
+		    !sc->sc_dying &&
+		    xhci_get_epstate(sc, xs, dci) == XHCI_EPSTATE_HALTED) {
+			err = xhci_reset_endpoint(pipe, true, NULL);
+			xfer = SIMPLEQ_FIRST(&pipe->up_queue);
+			if (err == USBD_NORMAL_COMPLETION &&
+			    xp->xp_rcwant == XP_RC_SOFT &&
+			    xfer != NULL &&
+			    xfer->ux_status == USBD_IN_PROGRESS &&
+			    xhci_get_epstate(sc, xs, dci) ==
+			    XHCI_EPSTATE_STOPPED) {
+				xp->xp_rcwant = XP_RC_NONE;
+				xp->xp_haltcode = 0;
+				tr->is_halted = false;
+				sc->sc_ev_softretry.ev_count++;
+				xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx),
+				    dci);
+				goto out;
+			}
+		}
+		if (xp->xp_rcwant == XP_RC_SOFT)
+			xp->xp_rcwant = XP_RC_HARD;
+	}
+
+	if (xp->xp_rcwant == XP_RC_HARD) {
+		xp->xp_rcwant = XP_RC_FINISH;
+		xp->xp_rcwaited = false;
+		/* A stall is the device's answer: it is there. */
+		if (xp->xp_haltcode != XHCI_TRB_ERROR_STALL &&
+		    xp->xp_rcfails < UINT8_MAX)
+			xp->xp_rcfails++;
+		err = xhci_pipe_restart(pipe, true);
+		if (err == USBD_TIMEOUT && !xp->xp_dead) {
+			/* Once more, as the same failure, by the callout. */
+			xp->xp_rcwant = XP_RC_HARD;
+			if (xp->xp_haltcode != XHCI_TRB_ERROR_STALL &&
+			    xp->xp_rcfails > 0)
+				xp->xp_rcfails--;
+			if (!xp->xp_closing)
+				callout_schedule(&xp->xp_rccallout,
+				    MAX(1, mstohz(XHCI_RECOVER_WAIT_MS)));
+			goto out;
+		}
+		if (err != USBD_NORMAL_COMPLETION)
+			goto dead;
+		xp->xp_rcretried = false;
+	}
+
+	/* Asked for a reset again meanwhile: the next run has it. */
+	if (xp->xp_rcwant != XP_RC_FINISH || xp->xp_closing)
+		goto out;
+
+	/*
+	 * The endpoint was reset: the device requests that go with it,
+	 * one at a time, each one's completion running this task again.
+	 */
+	while (xp->xp_rcsteps != 0 && !sc->sc_dying && !xp->xp_rcreqfail) {
+		step = xp->xp_rcsteps & -xp->xp_rcsteps;
+		xp->xp_rcsteps &= ~step;
+		xp->xp_rcbusy = true;
+		mutex_exit(&sc->sc_lock);
+
+		rxfer = xhci_recover_request(pipe, step);
+		if (rxfer != NULL) {
+			mutex_enter(&sc->sc_lock);
+			xp->xp_rcxfer = rxfer;
+			sc->sc_ev_devclear.ev_count++;
+			mutex_exit(&sc->sc_lock);
+			if (usbd_transfer(rxfer) == USBD_IN_PROGRESS)
+				return;
+			/* Not sent, and its completion not called. */
+			mutex_enter(&sc->sc_lock);
+			xp->xp_rcxfer = NULL;
+			mutex_exit(&sc->sc_lock);
+			usbd_destroy_xfer(rxfer);
+		}
+
+		mutex_enter(&sc->sc_lock);
+		xp->xp_rcbusy = false;
+		cv_broadcast(&sc->sc_recover_cv);
+		if (xp->xp_rcwant != XP_RC_FINISH || xp->xp_closing)
+			goto out;
+	}
+
+	xp->xp_rcsteps = 0;
+	xp->xp_rcreqfail = false;
+
+	/*
+	 * Recovery after recovery with nothing getting through: the
+	 * ring is released later each time, by the callout, and in the
+	 * end not at all.  The task thread, which every controller's
+	 * recoveries and every transfer's timeout share, is not held
+	 * meanwhile.
+	 */
+	if (xp->xp_rcfails > XHCI_RECOVER_MAX) {
+		xhci_pipe_dead(pipe, "%u recoveries in a row brought no "
+		    "transfer through", xp->xp_rcfails);
+		goto dead;
+	}
+	if (xp->xp_rcfails >= 2 && !xp->xp_rcwaited) {
+		xp->xp_rcwaited = true;
+		callout_schedule(&xp->xp_rccallout, MAX(1, mstohz(MIN(
+		    XHCI_RECOVER_WAIT_MS << (xp->xp_rcfails - 2),
+		    XHCI_RECOVER_WAIT_MAX_MS))));
+		goto out;
+	}
+
+	/*
+	 * We halted our own queue because the endpoint halted.  Mark it
+	 * no longer halted and start issuing queued transfers again.
+	 */
+	xp->xp_rcwant = XP_RC_NONE;
+	xp->xp_rcwaited = false;
+	xp->xp_haltcode = 0;
 	tr->is_halted = false;
 	xfer = SIMPLEQ_FIRST(&pipe->up_queue);
 	if (xfer) {
@@ -2356,11 +2976,32 @@ xhci_pipe_restart_async_task(void *cookie)
 		}
 	}
 
+out:
+	mutex_exit(&sc->sc_lock);
+	return;
+
+dead:
+	/*
+	 * Given up (xhci_pipe_dead): the transfer that waited for the
+	 * recovery completes with an error, so that its driver hears of
+	 * it once.
+	 */
+	xfer = SIMPLEQ_FIRST(&pipe->up_queue);
+	if (xfer != NULL && xfer->ux_status == USBD_IN_PROGRESS &&
+	    usbd_xfer_trycomplete(xfer)) {
+		xfer->ux_status = USBD_IOERROR;
+		usb_transfer_complete(xfer);
+	}
 	mutex_exit(&sc->sc_lock);
 }
 
+/*
+ * The endpoint of the pipe halted, with the given completion code (0:
+ * not known): hold its ring -- transfers started from here on wait --
+ * and have the task do what is wanted (XP_RC_SOFT, XP_RC_HARD).
+ */
 static void
-xhci_pipe_restart_async(struct usbd_pipe *pipe)
+xhci_pipe_recover_async(struct usbd_pipe *pipe, u_int want, u_int code)
 {
 	struct xhci_pipe * const xp =
 	    container_of(pipe, struct xhci_pipe, xp_pipe);
@@ -2370,11 +3011,23 @@ xhci_pipe_restart_async(struct usbd_pipe *pipe)
 	struct xhci_ring * const tr = xs->xs_xr[dci];
 
 	XHCIHIST_FUNC();
-	XHCIHIST_CALLARGS("pipe %#jx", (uintptr_t)pipe, 0, 0, 0);
+	XHCIHIST_CALLARGS("pipe %#jx want %ju code %ju", (uintptr_t)pipe,
+	    want, code, 0);
 
 	KASSERT(xhci_polling_p(sc) || mutex_owned(&sc->sc_lock));
 
+	/*
+	 * Nothing more is begun on a pipe given up, or on one being
+	 * closed: its task has been taken off for good, and the close
+	 * stops the endpoint itself.
+	 */
+	if (xp->xp_dead || xp->xp_closing)
+		return;
 	tr->is_halted = true;
+	if (want > xp->xp_rcwant)
+		xp->xp_rcwant = want;
+	if (code != 0)
+		xp->xp_haltcode = code;
 	usb_add_task(pipe->up_dev, &xp->xp_async_task, USB_TASKQ_HC);
 
 	DPRINTFN(4, "ends", 0, 0, 0, 0);
@@ -2470,6 +3123,7 @@ xhci_event_transfer(struct xhci_softc * const sc,
 	struct xhci_xfer *xx;
 	struct usbd_xfer *xfer;
 	usbd_status err;
+	bool halted = false;
 
 	XHCIHIST_FUNC(); XHCIHIST_CALLED();
 
@@ -2587,6 +3241,14 @@ xhci_event_transfer(struct xhci_softc * const sc,
 		} else if ((trb_0 & 0x3) == 0x3) {
 			return;
 		}
+		/*
+		 * Something got through: the soft retries of this
+		 * transfer (one that repeats keeps its structure) and
+		 * the pipe's recoveries in a row start from nothing.
+		 */
+		xx->xx_softretry = 0;
+		container_of(xfer->ux_pipe, struct xhci_pipe, xp_pipe)->
+		    xp_rcfails = 0;
 		err = USBD_NORMAL_COMPLETION;
 		break;
 	case XHCI_TRB_ERROR_STOPPED:
@@ -2597,13 +3259,58 @@ xhci_event_transfer(struct xhci_softc * const sc,
 	case XHCI_TRB_ERROR_STALL:
 	case XHCI_TRB_ERROR_BABBLE:
 		DPRINTFN(1, "ERR %ju slot %ju dci %ju", trbcode, slot, dci, 0);
-		xhci_pipe_restart_async(xfer->ux_pipe);
+		halted = true;
 		err = USBD_STALLED;
+		break;
+	case XHCI_TRB_ERROR_XACT:
+	case XHCI_TRB_ERROR_SPLIT_XACT:
+		DPRINTFN(1, "ERR %ju slot %ju dci %ju", trbcode, slot, dci, 0);
+		/* An isochronous endpoint does not halt (4.10.2). */
+		halted = xfertype != UE_ISOCHRONOUS;
+		err = USBD_IOERROR;
 		break;
 	default:
 		DPRINTFN(1, "ERR %ju slot %ju dci %ju", trbcode, slot, dci, 0);
+		/*
+		 * The other errors that halt the endpoint (4.8.3):
+		 * its context has it.
+		 */
+		halted = xhci_get_epstate(sc, xs, dci) == XHCI_EPSTATE_HALTED;
 		err = USBD_IOERROR;
 		break;
+	}
+
+	/*
+	 * A halted endpoint runs nothing until it is reset: without
+	 * that, every later transfer on the pipe would only time out.
+	 * Where soft retry is on (hw.xhci.soft_retry, see above), a USB
+	 * Transaction Error (no or a damaged answer) is first tried
+	 * again a few times with the transfer kept (4.6.8.1) -- not
+	 * through a transaction translator, where the specification
+	 * forbids it.  Else the endpoint is reset, and the transfer
+	 * completes with its error.
+	 */
+	if (halted) {
+		struct usbd_pipe * const pipe = xfer->ux_pipe;
+		struct xhci_pipe * const xp =
+		    container_of(pipe, struct xhci_pipe, xp_pipe);
+
+		if (trbcode == XHCI_TRB_ERROR_XACT &&
+		    (trb_3 & XHCI_TRB_3_ED_BIT) == 0 &&
+		    xfer->ux_status == USBD_IN_PROGRESS &&
+		    xx->xx_softretry < XHCI_SOFT_RETRY_MAX &&
+		    xp->xp_rcwant == XP_RC_NONE && !xr->is_halted &&
+		    !xp->xp_closing && !sc->sc_dying && !xhci_polling_p(sc) &&
+		    xhci_soft_retry &&
+		    !ISSET(sc->sc_quirks, XHCI_NO_SOFT_RETRY) &&
+		    !xhci_behind_tt(pipe->up_dev)) {
+			xx->xx_softretry++;
+			/* The TD stays on the ring. */
+			xr->xr_cookies[idx] = xx;
+			xhci_pipe_recover_async(pipe, XP_RC_SOFT, trbcode);
+			return;
+		}
+		xhci_pipe_recover_async(pipe, XP_RC_HARD, trbcode);
 	}
 
 	if (xfertype == UE_ISOCHRONOUS) {
@@ -3135,6 +3842,7 @@ xhci_reset_device(struct usbd_device *dev)
 	struct xhci_softc * const sc = XHCI_BUS2SC(dev->ud_bus);
 	struct usbd_bus * const bus = dev->ud_bus;
 	struct xhci_slot * const xs = dev->ud_hcpriv;
+	struct xhci_pipe *xp0;
 	struct xhci_soft_trb trb;
 	usbd_status err;
 	uint32_t *cp;
@@ -3196,6 +3904,17 @@ xhci_reset_device(struct usbd_device *dev)
 		dev->ud_addr = addr;
 		bus->ub_devices[usb_addr2dindex(addr)] = dev;
 	}
+	/*
+	 * The default endpoint was set up anew with its ring empty: if
+	 * it had been given up (xhci_pipe_dead), it is back.
+	 */
+	xp0 = container_of(dev->ud_pipe0, struct xhci_pipe, xp_pipe);
+	if (xp0->xp_dead) {
+		xp0->xp_dead = false;
+		xp0->xp_rcfails = 0;
+		xs->xs_xr[XHCI_DCI_EP_CONTROL]->is_halted = false;
+		usbd_pipe_state_changed(dev->ud_pipe0, USBD_EP_STOPPED);
+	}
 	mutex_exit(bus->ub_lock);
 
 	return USBD_NORMAL_COMPLETION;
@@ -3215,6 +3934,9 @@ xhci_epstate(struct usbd_pipe *pipe)
 	/* The root hub has no slot. */
 	if (xs == NULL || xs->xs_idx == 0)
 		return USBD_EP_UNKNOWN;
+	/* Whatever its context says: the driver runs nothing on it. */
+	if (container_of(pipe, struct xhci_pipe, xp_pipe)->xp_dead)
+		return USBD_EP_GIVENUP;
 
 	switch (xhci_get_epstate(sc, xs, xhci_ep_get_dci(ed))) {
 	case XHCI_EPSTATE_DISABLED:
@@ -4246,6 +4968,52 @@ xhci_noop(struct usbd_pipe *pipe)
 	XHCIHIST_FUNC(); XHCIHIST_CALLED();
 }
 
+/*
+ * The driver of a bulk or interrupt pipe clears its endpoint's halt
+ * (usbd_clear_endpoint_stall and its kin): the data toggle or sequence
+ * number is the controller's own here and needs nothing.  But it is
+ * the driver's own way to bring an endpoint back -- the reset recovery
+ * of a mass storage device, a keyboard's interrupt pipe after an error
+ * -- so an endpoint given up (xhci_pipe_dead) gets its chance again:
+ * the count of recoveries in a row starts anew, and the recovery task
+ * brings the endpoint to a stop with its ring empty before anything
+ * runs on it, or gives it up once more.  Given up for good it is only
+ * while its driver does not ask.
+ */
+static void
+xhci_cleartoggle(struct usbd_pipe *pipe)
+{
+	struct xhci_pipe * const xp =
+	    container_of(pipe, struct xhci_pipe, xp_pipe);
+	struct xhci_softc * const sc = XHCI_PIPE2SC(pipe);
+	const bool polling = xhci_polling_p(sc);
+
+	XHCIHIST_FUNC(); XHCIHIST_CALLED();
+
+	if (polling)
+		return;
+	mutex_enter(&sc->sc_lock);
+	if (xp->xp_dead && !xp->xp_closing && !sc->sc_dying) {
+		device_printf(sc->sc_dev, "device %d endpoint 0x%x: tried "
+		    "again at its driver's request\n", pipe->up_dev->ud_addr,
+		    pipe->up_endpoint->ue_edesc->bEndpointAddress);
+		xp->xp_dead = false;
+		xp->xp_rcfails = 0;
+		xp->xp_rcwaited = false;
+		xp->xp_haltcode = 0;
+		usbd_pipe_state_changed(pipe, USBD_EP_STOPPED);
+		/*
+		 * What became of the device's toggle or sequence number
+		 * when the endpoint was given up is not known (a Reset
+		 * Endpoint may have been the last thing done): the
+		 * device's is reset before the ring is released.
+		 */
+		xp->xp_rcsteps |= xhci_recover_steps(pipe, 0);
+		/* The ring stays held (is_halted) until the task is done. */
+		xhci_pipe_recover_async(pipe, XP_RC_HARD, 0);
+	}
+	mutex_exit(&sc->sc_lock);
+}
 
 /*
  * Process root hub request.
@@ -4630,6 +5398,10 @@ xhci_device_ctrl_transfer(struct usbd_xfer *xfer)
 {
 	XHCIHIST_FUNC(); XHCIHIST_CALLED();
 
+	/* Nothing runs on an endpoint given up: said at once. */
+	if (container_of(xfer->ux_pipe, struct xhci_pipe, xp_pipe)->xp_dead)
+		return USBD_IOERROR;
+
 	/* Pipe isn't running, start first */
 	return xhci_device_ctrl_start(SIMPLEQ_FIRST(&xfer->ux_pipe->up_queue));
 }
@@ -4663,6 +5435,9 @@ xhci_device_ctrl_start(struct usbd_xfer *xfer)
 	KASSERTMSG(((uintptr_t)xfer & 0x3) == 0x0, "xfer %p", xfer);
 
 	KASSERT((xfer->ux_rqflags & URQ_REQUEST) != 0);
+
+	if (xfer->ux_status == USBD_NOT_STARTED)
+		xx->xx_softretry = 0;
 
 	if (tr->is_halted)
 		goto out;
@@ -4916,6 +5691,10 @@ xhci_device_bulk_transfer(struct usbd_xfer *xfer)
 {
 	XHCIHIST_FUNC(); XHCIHIST_CALLED();
 
+	/* Nothing runs on an endpoint given up: said at once. */
+	if (container_of(xfer->ux_pipe, struct xhci_pipe, xp_pipe)->xp_dead)
+		return USBD_IOERROR;
+
 	/* Pipe isn't running, so start it first.  */
 	return xhci_device_bulk_start(SIMPLEQ_FIRST(&xfer->ux_pipe->up_queue));
 }
@@ -4946,6 +5725,9 @@ xhci_device_bulk_start(struct usbd_xfer *xfer)
 		return USBD_IOERROR;
 
 	KASSERT((xfer->ux_rqflags & URQ_REQUEST) == 0);
+
+	if (xfer->ux_status == USBD_NOT_STARTED)
+		xx->xx_softretry = 0;
 
 	if (tr->is_halted)
 		goto out;
@@ -5046,6 +5828,10 @@ xhci_device_intr_transfer(struct usbd_xfer *xfer)
 {
 	XHCIHIST_FUNC(); XHCIHIST_CALLED();
 
+	/* Nothing runs on an endpoint given up: said at once. */
+	if (container_of(xfer->ux_pipe, struct xhci_pipe, xp_pipe)->xp_dead)
+		return USBD_IOERROR;
+
 	/* Pipe isn't running, so start it first.  */
 	return xhci_device_intr_start(SIMPLEQ_FIRST(&xfer->ux_pipe->up_queue));
 }
@@ -5074,6 +5860,9 @@ xhci_device_intr_start(struct usbd_xfer *xfer)
 
 	if (sc->sc_dying)
 		return USBD_IOERROR;
+
+	if (xfer->ux_status == USBD_NOT_STARTED)
+		xx->xx_softretry = 0;
 
 	if (tr->is_halted)
 		goto out;

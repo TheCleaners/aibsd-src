@@ -194,7 +194,7 @@ usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_recent		2a2a028
 usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_lock_ifaces		b56898e2f93d5e174b70553ef25241f9f3230a1c8a52a9fb5119265d96d83fdb
 usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usb_disconnect_port		66b81c75efcdc5d2e30e05cd45d4d5b53222f40e9853942c7253e9f53908358d
 usb/UsbDeviceReset.tla	sys/dev/usb/uhub.c		uhub_explore		61cc4045b05813379b59e832a38f1333953a01fd17841685b91fa2973da6f0f0
-usb/UsbDeviceReset.tla	sys/dev/usb/xhci.c		xhci_reset_device		0fa86d9252ca67932166d0b58075b0b7f28d949e6e7336ac50e9bcf5173adb88
+usb/UsbDeviceReset.tla	sys/dev/usb/xhci.c		xhci_reset_device		15616c31751960e7946ff39019f4b5e74d479b41965eb01b0b8c1850540db856
 usb/UsbDeviceReset.tla	sys/dev/usb/usbdi.c		usbd_pipe0_lost		7cf81b42bdb171c263165e22f335c2326977fb61aaf59d6acdc5aec7aa1710e6
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_transfer		4ab4b49574b9f63064920dcbec57a61fab0c28569eb26b3d2c7a1255aee67b46
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_ar_pipe		0488022b03af25768b3679bd01b58afab4745a5d50023e8789793527a77de38a
@@ -203,3 +203,18 @@ usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usb_transfer_complete		1ef22c7610c4dcc
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_start_next		5e08bd0688b710aa38b8777e9582ed41f44eaf0beff1ff664667db4621f9c8ee
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_xfer_abort		a30fd18266efdafd1e1bb7b4a8404c3b7e018522f8796b96b7bcb61d032addd3
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_xfer_timeout_task		b66a2beeb397ef2f1898e1422be0f94fed558c7f3b9846f10c2222139ff19dbf
+usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_ring_noop		9edadc2335a3c4e150ec9f51cd708212ef2d2936cf8afc1e93315e7fcfa86055
+usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
+usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_pipe_restart		ca5eba8881c8d00079317f8468cd1bfb326df90ff503be2b9fabccdd97d109c9
+usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_ring_put		9d22cde15c38421234cc16b3e811aebc799bebb8d2b26bc027e2ed59f773faa4
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_event_transfer		d252afb5069042202dcc93e793289333d78700798ab2ed87aea565824a6a0dc5
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_abortx		6b1b31982e8868d85abc20c1eb515670e8c6ca49855b74d935fd5124f4e4b32b
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_restart		ca5eba8881c8d00079317f8468cd1bfb326df90ff503be2b9fabccdd97d109c9
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_restart_async_task		d86448cd286d66aae7b887c7e343465487ca96ea9a3d27ad4d975a805420c50c
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_async		c869f4022fece1faa1c1646daf2df43c3d44cd0e300a6362659747ccee69f89c
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_recover_request_done		62595b9ceba5c1414b04de35baa205dfb94ca61c6ad7f31806918d4776cb8395
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_close_pipe		879278f248036978f44c4341dfdb7c81f07a99cce99f65d6e31c7d672177f4fb
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_dead		cbefae1af4fbedf6c47bf69c9543be7ed85e8466deb1787e671235a707519e88
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_cleartoggle		4e58e466bb73a8882fb48899cff876493e3600ccc9104dea2395ec1867d4c2ed
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_timer		8268e3c8518786284525a1b2102444eaa6407f5d21801c728e6675db2443154c

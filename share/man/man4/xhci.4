@@ -38,6 +38,72 @@ The
 .Nm
 driver provides support for the USB Extensible Host Controller Interface,
 which is used by USB 1.x, 2.0, and 3.x controllers.
+.Pp
+A controller halts an endpoint when a transfer on it fails: with a
+stall, or with an error such as a transaction that got no or a damaged
+answer.
+The driver brings the endpoint back so that later transfers on the
+pipe run.
+The transfer completes with its error, the endpoint is reset
+and its ring emptied, and, since that resets the controller's data
+toggle or sequence number, the device's is reset by a
+.Dv ClearFeature(ENDPOINT_HALT)
+request before the pipe runs again; after a stall that request is the
+device driver's to send.
+A control or bulk endpoint behind a transaction translator has the
+translator's buffer cleared too.
+Isochronous endpoints do not halt.
+.Pp
+With the sysctl variable
+.Va hw.xhci.soft_retry
+set to 1, a transaction error is first tried again up to three times
+with the transfer kept
+.Pq a soft retry ,
+except for a device behind the transaction translator of a high-speed
+hub.
+It is off by default: the controller's interface has no bit that tells
+whether a controller does it right, some are known not to, and no list
+of them is at hand.
+.Pp
+An endpoint whose transfers fail one after the other is brought back
+more and more slowly: from the second failure in a row the driver
+waits before the pipe runs again, 50 milliseconds at first and twice
+as long each time, up to 1.6 seconds.
+After eight in a row without a transfer coming through between them,
+the endpoint is given up, which is logged once.
+So it is when the controller does not carry out one of the commands
+that bring an endpoint back, or the endpoint is not stopped after
+them: the pipe is not run on a ring the driver and the controller
+see differently.
+A command that got no answer at all is given once more, a little
+later, before that.
+On a pipe given up, the transfer that was under way completes with an
+error, a transfer handed to the idle pipe fails at once, and transfers
+queued behind another stay queued until they time out or are aborted.
+The pipe works again once its driver clears the endpoint's halt
+.Pq Fn usbd_clear_endpoint_stall ,
+as the drivers' own recoveries do \(em the count of failures in a row
+then begins anew \(em, or once it is closed and opened anew.
+The default pipe is the USB stack's: given up, it has the device taken
+off and enumerated anew, see
+.Xr usbdi 9 .
+Stalls do not count: they are the device's answer.
+.Pp
+Five event counters per controller, shown by
+.Xr vmstat 1
+.Fl ev ,
+tell of it:
+.Dq soft retries ,
+.Dq endpoint resets ,
+.Dq device requests after endpoint reset ,
+.Dq endpoints given up
+and
+.Dq endpoints stopped once more .
+.Dq endpoints stopped once more
+counts endpoints found running after the controller had stopped them
+and before the driver had rung their doorbell, which only a controller
+that starts endpoints by itself brings about: an emulated one may, real
+ones should not, and a count on real hardware is worth a report.
 .Sh SEE ALSO
 .Xr ehci 4 ,
 .Xr ohci 4 ,
