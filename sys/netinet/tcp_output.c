@@ -611,7 +611,7 @@ tcp_output(struct tcpcb *tp)
 		    (tcp_cwm_burstsize * txsegsize) +
 		    (tp->snd_nxt - tp->snd_una));
 	} else {
-		if (idle && (tcp_now - tp->t_rcvtime) >= tp->t_rxtcur) {
+		if (idle && (tcp_now() - tp->t_rcvtime) >= tp->t_rxtcur) {
 			/*
 			 * We have been idle for "a while" and no acks are
 			 * expected to clock out any data we send --
@@ -1481,7 +1481,7 @@ reset:			TCP_REASS_UNLOCK(tp);
 			 * not currently timing anything.
 			 */
 			if (tp->t_rtttime == 0) {
-				tp->t_rtttime = tcp_now;
+				tp->t_rtttime = tcp_now();
 				tp->t_rtseq = startseq;
 				TCP_STATINC(TCP_STAT_SEGSTIMED);
 			}

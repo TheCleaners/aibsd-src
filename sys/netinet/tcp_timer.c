@@ -149,15 +149,6 @@ u_int	tcp_keepcnt = 0;		/* max idle probes */
 
 int	tcp_maxpersistidle = 0;		/* max idle time in persist */
 
-static callout_t	tcp_slowtimo_ch;
-#ifdef NET_MPSAFE
-static struct workqueue	*tcp_slowtimo_wq;
-static struct work	tcp_slowtimo_wk;
-#endif
-
-static void tcp_slowtimo_work(struct work *, void *);
-static void tcp_slowtimo(void *);
-
 /*
  * Time to delay the ACK.  This is initialized in tcp_init(), unless
  * its patched.
@@ -202,21 +193,6 @@ tcp_timer_init(void)
 		tcp_delack_ticks = TCP_DELACK_TICKS;
 }
 
-void
-tcp_slowtimo_init(void)
-{
-#ifdef NET_MPSAFE
-	int error;
-
-	error = workqueue_create(&tcp_slowtimo_wq, "tcp_slowtimo",
-	    tcp_slowtimo_work, NULL, PRI_SOFTNET, IPL_SOFTNET, WQ_MPSAFE);
-	if (error != 0)
-		panic("%s: workqueue_create failed (%d)\n", __func__, error);
-#endif
-	callout_init(&tcp_slowtimo_ch, CALLOUT_MPSAFE);
-	callout_reset(&tcp_slowtimo_ch, 1, tcp_slowtimo, NULL);
-}
-
 /*
  * Callout to process delayed ACKs for a TCPCB.
  */
@@ -246,34 +222,6 @@ tcp_delack(void *arg)
 	(void) tcp_output(tp);
 	KERNEL_UNLOCK_ONE(NULL);
 	mutex_exit(softnet_lock);
-}
-
-/*
- * Tcp protocol timeout routine called every 500 ms.
- * Updates the timers in all active tcb's and
- * causes finite state machine actions if timers expire.
- */
-static void
-tcp_slowtimo_work(struct work *wk, void *arg)
-{
-
-	mutex_enter(softnet_lock);
-	tcp_iss_seq += TCP_ISSINCR + (TCP_ISS_RANDOM_MASK & cprng_fast32());
-	tcp_now++;					/* for timestamps */
-	mutex_exit(softnet_lock);
-
-	callout_schedule(&tcp_slowtimo_ch, hz / PR_SLOWHZ);
-}
-
-static void
-tcp_slowtimo(void *arg)
-{
-
-#ifdef NET_MPSAFE
-	workqueue_enqueue(tcp_slowtimo_wq, &tcp_slowtimo_wk, NULL);
-#else
-	tcp_slowtimo_work(NULL, NULL);
-#endif
 }
 
 /*
@@ -486,8 +434,8 @@ tcp_timer_persist(void *arg)
 	if (rto < tp->t_rttmin)
 		rto = tp->t_rttmin;
 	if (tp->t_rxtshift == TCP_MAXRXTSHIFT &&
-	    ((tcp_now - tp->t_rcvtime) >= tcp_maxpersistidle ||
-	    (tcp_now - tp->t_rcvtime) >= rto * tcp_totbackoff)) {
+	    ((tcp_now() - tp->t_rcvtime) >= tcp_maxpersistidle ||
+	    (tcp_now() - tp->t_rcvtime) >= rto * tcp_totbackoff)) {
 		TCP_STATINC(TCP_STAT_PERSISTDROPS);
 		tp = tcp_drop(tp, ETIMEDOUT);
 		goto out;
@@ -546,7 +494,7 @@ tcp_timer_keep(void *arg)
 	if (so->so_options & SO_KEEPALIVE &&
 	    tp->t_state <= TCPS_CLOSE_WAIT) {
 	    	if ((tp->t_maxidle > 0) &&
-		    ((tcp_now - tp->t_rcvtime) >=
+		    ((tcp_now() - tp->t_rcvtime) >=
 		     tp->t_keepidle + tp->t_maxidle))
 			goto dropit;
 		/*
@@ -627,7 +575,7 @@ tcp_timer_2msl(void *arg)
 	 */
 	if (tp->t_state != TCPS_TIME_WAIT &&
 	    ((tp->t_maxidle == 0) ||
-	    ((tcp_now - tp->t_rcvtime) <= tp->t_maxidle)))
+	    ((tcp_now() - tp->t_rcvtime) <= tp->t_maxidle)))
 	    TCP_TIMER_ARM(tp, TCPT_2MSL, tp->t_keepintvl);
 	else
 		tp = tcp_close(tp);

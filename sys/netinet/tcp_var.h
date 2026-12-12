@@ -506,7 +506,7 @@ do {									\
 /*
  * Compute the current timestamp for a connection.
  */
-#define	TCP_TIMESTAMP(tp)	(tcp_now - (tp)->ts_timebase)
+#define	TCP_TIMESTAMP(tp)	(tcp_now() - (tp)->ts_timebase)
 
 /*
  * Handy way of passing around TCP option info.
@@ -729,7 +729,21 @@ struct tcp_opt_info {
 extern	struct inpcbtable tcbtable;	/* head of queue of active tcpcb's */
 extern	const struct pr_usrreqs tcp_usrreqs;
 
-extern	u_int32_t tcp_now;	/* for RFC 1323 timestamps */
+/*
+ * The TCP clock, for RFC 1323 timestamps, idle times and round-trip
+ * samples: half-seconds (PR_SLOWHZ) of uptime, read from the time when
+ * it is needed rather than counted by a timer that woke every CPU.
+ */
+static __inline u_int32_t
+tcp_now(void)
+{
+	struct timespec ts;
+
+	getnanouptime(&ts);
+	return (u_int32_t)((uint64_t)ts.tv_sec * PR_SLOWHZ +
+	    ts.tv_nsec / (1000000000 / PR_SLOWHZ));
+}
+
 extern	int tcp_do_rfc1323;	/* enabled/disabled? */
 extern	int tcp_do_sack;	/* SACK enabled/disabled? */
 extern	int tcp_do_win_scale;	/* RFC1323 window scaling enabled/disabled? */

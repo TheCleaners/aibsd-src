@@ -155,7 +155,6 @@ __KERNEL_RCSID(0, "$NetBSD: tcp_subr.c,v 1.300 2026/05/20 21:12:36 kbowling Exp 
 
 
 struct	inpcbtable tcbtable;	/* head of queue of active tcpcb's */
-u_int32_t tcp_now;		/* slow ticks, for RFC 1323 timestamps */
 
 percpu_t *tcpstat_percpu;
 
@@ -406,7 +405,6 @@ do_tcpinit(void)
 
 	vtw_earlyinit();
 
-	tcp_slowtimo_init();
 
 	return 0;
 }
@@ -993,7 +991,7 @@ tcp_newtcpcb(int family, struct inpcb *inp)
 
 	/*
 	 * Initialize our timebase.  When we send timestamps, we take
-	 * the delta from tcp_now -- this means each connection always
+	 * the delta from tcp_now() -- this means each connection always
 	 * gets a timebase of 1, which makes it, among other things,
 	 * more difficult to determine how long a system has been up,
 	 * and thus how many TCP sequence increments have occurred.
@@ -1002,7 +1000,7 @@ tcp_newtcpcb(int family, struct inpcb *inp)
 	 * considers timestamp 0 in a SYN packet as a bug and disables
 	 * timestamps.
 	 */
-	tp->ts_timebase = tcp_now - 1;
+	tp->ts_timebase = tcp_now() - 1;
 
 	tcp_congctl_select(tp, tcp_congctl_global_name);
 
@@ -1970,6 +1968,27 @@ tcp_rmx_rtt(struct tcpcb *tp)
 }
 
 tcp_seq	 tcp_iss_seq = 0;	/* tcp initial seq # */
+static uint32_t tcp_iss_now;	/* tcp_now() when it was last advanced */
+
+/*
+ * The offset added to every ISS moves on by TCP_ISSINCR and some random
+ * bits for each half-second (RFC 793's clock).  It is brought up to
+ * date when an ISS is made rather than by a timer: the steps that have
+ * passed are added at once, which comes to the same modulo 2^32.
+ */
+static tcp_seq
+tcp_iss_offset(void)
+{
+	uint32_t now, last, n;
+
+	now = tcp_now();
+	last = atomic_load_relaxed(&tcp_iss_now);
+	n = now - last;
+	if (n != 0 && atomic_cas_32(&tcp_iss_now, last, now) == last)
+		atomic_add_32(&tcp_iss_seq, n * TCP_ISSINCR +
+		    (TCP_ISS_RANDOM_MASK & cprng_fast32()));
+	return atomic_load_relaxed(&tcp_iss_seq);
+}
 
 /*
  * Get a new sequence value given a tcp control block
@@ -2062,7 +2081,7 @@ tcp_new_iss1(void *laddr, void *faddr, u_int16_t lport, u_int16_t fport,
 	/*
 	 * Add the offset in to the computed value.
 	 */
-	tcp_iss += tcp_iss_seq;
+	tcp_iss += tcp_iss_offset();
 #ifdef TCPISS_DEBUG
 	printf("ISS %08x\n", tcp_iss);
 #endif
