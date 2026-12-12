@@ -185,6 +185,16 @@ kern/EntropyCold.tla	sys/kern/kern_entropy.c		entropy_bootrequest		2b13d59289046
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_lock_sources		ed4f5dd6cc6f68d41e89ce3a8f5f4825815f52e32c6df85720178c0a9dceb3f0
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_unlock_sources		c5638ad0f251bcb5b2a8889ed6f0d5a2d19b86bded2747d8de627abea6329ee3
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_lock_barrier		3bf99f66b2e4a5b3824a4cf52916097733d8ed2e5b83749176637043e0616243
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device		4eb9355c5a3236fcfa9f32321680809b83fc9c2215cdd92f1f04c6b7fc5bfe4a
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_run		4601550aa01df046652465563151c7cc947b42a70dec213b74494e9e70e93fb1
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_explore		20188fb9ce67fc5f4241724f41ec0ab6a5ffc2c2d214dfee1a4bde438200b1f7
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_block		f89bf97cfaa173da84b175f591969bf4ac32cd2977bd3d39a58397095f4d8a8b
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_unblock		df65e04dd5b59d7c4574c00f7a4bbfaeba95d2f1f805670414b05425f8bccc14
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_recent		2a2a0287f716b31e200e751ac2eed75a1f43306439bcc7b12549c12252302433
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_lock_ifaces		b56898e2f93d5e174b70553ef25241f9f3230a1c8a52a9fb5119265d96d83fdb
+usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usb_disconnect_port		66b81c75efcdc5d2e30e05cd45d4d5b53222f40e9853942c7253e9f53908358d
+usb/UsbDeviceReset.tla	sys/dev/usb/uhub.c		uhub_explore		61cc4045b05813379b59e832a38f1333953a01fd17841685b91fa2973da6f0f0
+usb/UsbDeviceReset.tla	sys/dev/usb/xhci.c		xhci_reset_device		0fa86d9252ca67932166d0b58075b0b7f28d949e6e7336ac50e9bcf5173adb88
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_transfer		4ab4b49574b9f63064920dcbec57a61fab0c28569eb26b3d2c7a1255aee67b46
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_ar_pipe		0488022b03af25768b3679bd01b58afab4745a5d50023e8789793527a77de38a
 usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_xfer_end_unstarted		8c806038aadad44b90e977355e39803f7a46e8d74d3f6654c3d40b8c87407b81

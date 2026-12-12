@@ -52,6 +52,8 @@
  *	ubm_getlock 		-	Called at attach time
  *	ubm_newdev		-	Will take lock
  *	ubm_rhctrl              -
+ *	ubm_resetdev		-	Will take lock; may sleep
+ *	ubm_newaddr		x	the pipe is idle
  *
  *	PIPE METHOD		LOCK	NOTES
  *	----------------------- -------	-------------------------
@@ -111,6 +113,19 @@ struct usbd_bus_methods {
 
 	int			(*ubm_rhctrl)(struct usbd_bus *,
 				    usb_device_request_t *, void *, int);
+
+	/*
+	 * usbd_reset_device, after the device was reset at its hub
+	 * port, with every pipe of it closed but the default one, and
+	 * that one suspended.  A controller that addresses devices
+	 * itself has ubm_resetdev: bring its state for the device
+	 * back to "addressed" and set ud_addr.  One that is given the
+	 * address and keeps it per pipe has ubm_newaddr: ud_addr of
+	 * the pipe's device has changed.  A controller with neither
+	 * cannot have its devices reset in place.
+	 */
+	usbd_status	      (*ubm_resetdev)(struct usbd_device *);
+	void		      (*ubm_newaddr)(struct usbd_pipe *);
 };
 
 struct usbd_pipe_methods {
@@ -134,7 +149,12 @@ struct usbd_port {
 	uint8_t			up_portno;
 	uint8_t			up_restartcnt;
 #define USBD_RESTART_MAX 5
-	uint8_t			up_reattach;
+	uint8_t			up_reattach;	/* USBD_REATTACH_* */
+#define	USBD_REATTACH_DRIVER	1	/* its driver asked (usb_needs_reattach) */
+#define	USBD_REATTACH_LOST	2	/* its default pipe was given up */
+	uint8_t			up_lostcnt;	/* USBD_REATTACH_LOST, close together */
+	time_t			up_losttime;	/* the last of them */
+#define	USBD_REATTACH_LOST_SECS	60
 	struct usbd_device     *up_dev;		/* Connected device */
 	struct usbd_device     *up_parent;	/* The ports hub */
 	struct usbd_tt	       *up_tt;	/* Transaction translator (if any) */
@@ -190,11 +210,22 @@ struct usbd_bus {
 	struct usbd_device     *ub_devices[USB_TOTAL_DEVICES];
 	kcondvar_t              ub_needsexplore_cv;
 	char			ub_needsexplore;/* a hub a signalled a change */
+	/*
+	 * Under ub_lock.  ub_exploring: the event thread is in a pass of
+	 * uhub_explore (usb_discover).  ub_detaching: the bus is being
+	 * detached (usb_detach): no pass begins, the one under way is
+	 * waited for, and nothing asks for one on its own account
+	 * (usbd_pipe0_lost).
+	 */
+	bool			ub_exploring;
+	bool			ub_detaching;
 	char			ub_usepolling;
 	device_t		ub_usbctl;
 	struct usb_device_stats	ub_stats;
 
 	void		       *ub_soft; /* soft interrupt cookie */
+
+	kcondvar_t		ub_resetcv;	/* usbd_reset_device */
 };
 
 struct usbd_device {
@@ -223,6 +254,7 @@ struct usbd_device {
 			       *ud_quirks;	/* device quirks, always set */
 	struct usbd_hub	       *ud_hub;		/* only if this is a hub */
 	u_int			ud_subdevlen;	/* array length of following */
+	bool			ud_enumerated;	/* drivers attach, or have */
 	device_t	       *ud_subdevs;	/* sub-devices */
 	int			ud_nifaces_claimed; /* number of ifaces in use */
 	void		       *ud_hcpriv;
@@ -248,6 +280,24 @@ struct usbd_device {
 	 * pullup to release branches.
 	 */
 	int16_t			ud_configidx;
+
+	/*
+	 * usbd_reset_device, under the bus lock: a driver's request
+	 * (REQ), taken up by the bus's event thread (RUN), which
+	 * leaves the result (DONE) for the driver to take (IDLE).
+	 * ud_resetblock: no reset is begun while this is not zero (the
+	 * device, or the driver that would ask, is being detached).
+	 * ud_resettime: when the last one succeeded (time_uptime).
+	 */
+	uint8_t			ud_reset;
+#define USBD_RESET_IDLE	0
+#define USBD_RESET_REQ	1
+#define USBD_RESET_RUN	2
+#define USBD_RESET_DONE	3
+	u_int			ud_resetblock;
+	usbd_status		ud_reseterr;
+	time_t			ud_resettime;
+#define USBD_RESET_CHANGE_SECS	2	/* its port changes may come this late */
 };
 
 struct usbd_interface {
@@ -280,6 +330,14 @@ struct usbd_pipe {
 	kcondvar_t		up_callingcv;
 
 	struct lwp	       *up_abortlwp;	/* lwp currently aborting */
+
+	/*
+	 * Whom the host controller tells when it gives the endpoint up
+	 * or takes it up again (usbd_pipe_set_state_callback); the
+	 * bus lock.
+	 */
+	void		      (*up_statecb)(struct usbd_pipe *, void *, int);
+	void		       *up_statearg;
 
 	/* Filled by HC driver. */
 	const struct usbd_pipe_methods
@@ -362,6 +420,10 @@ void		usb_delay_ms(struct usbd_bus *, u_int);
 void		usbd_delay_ms_locked(struct usbd_device *, u_int, kmutex_t *);
 void		usbd_delay_ms(struct usbd_device *, u_int);
 usbd_status	usbd_reset_port(struct usbd_device *, int, usb_port_status_t *);
+int		usbd_port_speed(struct usbd_device *, int);
+bool		usbd_reset_device_explore(struct usbd_device *);
+bool		usbd_reset_device_recent(struct usbd_device *);
+void		usbd_newaddr_none(struct usbd_pipe *);
 usbd_status	usbd_setup_pipe(struct usbd_device *,
 				struct usbd_interface *,
 				struct usbd_endpoint *, int,

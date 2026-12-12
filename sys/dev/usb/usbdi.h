@@ -135,6 +135,10 @@ usbd_status usbd_clear_endpoint_stall(struct usbd_pipe *);
 void usbd_clear_endpoint_stall_async(struct usbd_pipe *);
 
 void usbd_clear_endpoint_toggle(struct usbd_pipe *);
+
+usbd_status usbd_reset_device(struct usbd_device *);
+void usbd_reset_device_block(struct usbd_device *);
+void usbd_reset_device_unblock(struct usbd_device *);
 usbd_status usbd_endpoint_count(struct usbd_interface *, uint8_t *);
 
 usbd_status usbd_interface_count(struct usbd_device *, uint8_t *);

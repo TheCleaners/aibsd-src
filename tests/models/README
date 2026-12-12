@@ -279,6 +279,20 @@ vfs/NfsRootPath.tla	A diskless root's network path
 			lock the detach hook takes, and a look that
 			finds nothing schedules the next.
 
+usb/UsbDeviceReset.tla	A device reset with its driver attached
+			(usbd_reset_device), done by the bus's explore
+			thread, against the device's detach and other
+			users' transfers and pipes: the controller's
+			state of the default endpoint is reset only
+			with no transfer in flight and no other pipe
+			open, no other driver's request reaches the
+			device before it is set up again (a device
+			with a second driver is not reset), nobody
+			touches the device once it is freed, every
+			request returns, and a detach finishes.  Three
+			runs: detached by the explore thread, by
+			another (a bus going away), and with another
+			driver on the device.
 usb/UsbPipeAbort.tla	The queue of a USB pipe against an abort of it
 			(usbd_transfer, usb_transfer_complete,
 			usbd_ar_pipe): one callback at a time, nothing

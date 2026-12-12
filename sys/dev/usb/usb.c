@@ -301,6 +301,7 @@ usb_attach(device_t parent, device_t self, void *aux)
 
 	cv_init(&sc->sc_bus->ub_needsexplore_cv, "usbevt");
 	cv_init(&sc->sc_bus->ub_rhxfercv, "usbrhxfer");
+	cv_init(&sc->sc_bus->ub_resetcv, "usbreset");
 	sc->sc_pmf_registered = false;
 
 	aprint_naive("\n");
@@ -1192,13 +1193,17 @@ usb_discover(struct usb_softc *sc)
 	 * with ub_exploring, avoids interferring with polling.
 	 */
 	SDT_PROBE1(usb, kernel, bus, discover__start,  bus);
-	while (bus->ub_needsexplore && !sc->sc_dying) {
+	while (bus->ub_needsexplore && !sc->sc_dying && !bus->ub_detaching) {
 		bus->ub_needsexplore = 0;
+		bus->ub_exploring = true;
 		mutex_exit(sc->sc_bus->ub_lock);
 		SDT_PROBE1(usb, kernel, bus, explore__start,  bus);
 		bus->ub_roothub->ud_hub->uh_explore(bus->ub_roothub);
 		SDT_PROBE1(usb, kernel, bus, explore__done,  bus);
 		mutex_enter(bus->ub_lock);
+		bus->ub_exploring = false;
+		if (bus->ub_detaching)
+			cv_broadcast(&bus->ub_needsexplore_cv);
 	}
 	SDT_PROBE1(usb, kernel, bus, discover__done,  bus);
 }
@@ -1224,7 +1229,7 @@ usb_needs_reattach(struct usbd_device *dev)
 	SDT_PROBE1(usb, kernel, bus, needs__reattach,  dev->ud_bus);
 
 	mutex_enter(dev->ud_bus->ub_lock);
-	dev->ud_powersrc->up_reattach = 1;
+	dev->ud_powersrc->up_reattach = USBD_REATTACH_DRIVER;
 	dev->ud_bus->ub_needsexplore = 1;
 	cv_signal(&dev->ud_bus->ub_needsexplore_cv);
 	mutex_exit(dev->ud_bus->ub_lock);
@@ -1407,10 +1412,28 @@ usb_detach(device_t self, int flags)
 
 	USBHIST_FUNC(); USBHIST_CALLED(usbdebug);
 
+	/*
+	 * No exploring while the devices are taken off: the event thread
+	 * would walk the hubs being detached, attach under them, and
+	 * reset devices being freed.  The pass under way is waited for;
+	 * the thread itself stays, for the case the detach is refused.
+	 */
+	mutex_enter(sc->sc_bus->ub_lock);
+	sc->sc_bus->ub_detaching = true;
+	while (sc->sc_bus->ub_exploring)
+		cv_wait(&sc->sc_bus->ub_needsexplore_cv, sc->sc_bus->ub_lock);
+	mutex_exit(sc->sc_bus->ub_lock);
+
 	/* Make all devices disconnect. */
 	if (sc->sc_port.up_dev != NULL &&
-	    (rc = usb_disconnect_port(&sc->sc_port, self, flags)) != 0)
+	    (rc = usb_disconnect_port(&sc->sc_port, self, flags)) != 0) {
+		mutex_enter(sc->sc_bus->ub_lock);
+		sc->sc_bus->ub_detaching = false;
+		sc->sc_bus->ub_needsexplore = 1;
+		cv_signal(&sc->sc_bus->ub_needsexplore_cv);
+		mutex_exit(sc->sc_bus->ub_lock);
 		return rc;
+	}
 
 	if (sc->sc_pmf_registered)
 		pmf_device_deregister(self);
@@ -1436,6 +1459,7 @@ usb_detach(device_t self, int flags)
 
 	cv_destroy(&sc->sc_bus->ub_needsexplore_cv);
 	cv_destroy(&sc->sc_bus->ub_rhxfercv);
+	cv_destroy(&sc->sc_bus->ub_resetcv);
 
 	return 0;
 }

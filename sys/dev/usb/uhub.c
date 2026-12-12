@@ -476,6 +476,8 @@ uhub_attach(device_t parent, device_t self, void *aux)
 			up->up_power = USB_MIN_POWER;
 		up->up_restartcnt = 0;
 		up->up_reattach = 0;
+		up->up_lostcnt = 0;
+		up->up_losttime = 0;
 		if (UHUB_IS_HIGH_SPEED(sc)) {
 			up->up_tt = &tts[UHUB_IS_SINGLE_TT(sc) ? 0 : p - 1];
 			up->up_tt->utt_hub = hub;
@@ -536,7 +538,7 @@ uhub_explore(struct usbd_device *dev)
 	usbd_status err;
 	int speed;
 	int port;
-	int change, status, reconnect, rescan;
+	int change, change0, status, reconnect, rescan;
 
 	UHUBHIST_FUNC();
 	UHUBHIST_CALLARGS("uhub%jd dev=%#jx addr=%jd speed=%ju",
@@ -598,9 +600,15 @@ uhub_explore(struct usbd_device *dev)
 	for (port = 1; port <= hd->bNbrPorts; port++) {
 		up = &dev->ud_hub->uh_ports[port - 1];
 
-		/* reattach is needed after firmware upload */
+		/*
+		 * reattach is needed after firmware upload, or asked for
+		 * by the host controller's context (usbd_pipe0_lost):
+		 * read and cleared under the bus lock.
+		 */
+		mutex_enter(dev->ud_bus->ub_lock);
 		reconnect = up->up_reattach;
 		up->up_reattach = 0;
+		mutex_exit(dev->ud_bus->ub_lock);
 
 		status = change = 0;
 
@@ -618,9 +626,14 @@ uhub_explore(struct usbd_device *dev)
 			DPRINTF("uhub%jd port %jd: s/c=%jx/%jx",
 			    device_unit(sc->sc_dev), port, status, change);
 		}
+		change0 = change;
 		SDT_PROBE5(usb, hub, explore, portstat,
 		    dev, port, status, change, reconnect);
 		if (!change && !reconnect) {
+			/* A driver may have asked for its device's reset. */
+			if (up->up_dev != NULL &&
+			    usbd_reset_device_explore(up->up_dev))
+				goto reset_failed;
 			/* No status change, just do recursive explore. */
 			if (up->up_dev != NULL && up->up_dev->ud_hub != NULL)
 				up->up_dev->ud_hub->uh_explore(up->up_dev);
@@ -654,12 +667,22 @@ uhub_explore(struct usbd_device *dev)
 					    port);
 			}
 		}
+		/*
+		 * A device just reset in place (usbd_reset_device): the
+		 * reset changes that port reports late are that reset's,
+		 * not a new device's.  One that was exchanged meanwhile
+		 * shows as a connect change of its own.
+		 */
+		const bool justreset = up->up_dev != NULL &&
+		    usbd_reset_device_recent(up->up_dev);
+
 		if (change & UPS_C_PORT_RESET) {
 			/*
 			 * some xHCs set PortResetChange instead of CSC
 			 * when port is reset.
 			 */
-			if ((status & UPS_CURRENT_CONNECT_STATUS) != 0) {
+			if ((status & UPS_CURRENT_CONNECT_STATUS) != 0 &&
+			    !justreset) {
 				change |= UPS_C_CONNECT_STATUS;
 			}
 			usbd_clear_port_feature(dev, port, UHF_C_PORT_RESET);
@@ -669,7 +692,8 @@ uhub_explore(struct usbd_device *dev)
 			 * some xHCs set WarmResetChange instead of CSC
 			 * when port is reset.
 			 */
-			if ((status & UPS_CURRENT_CONNECT_STATUS) != 0) {
+			if ((status & UPS_CURRENT_CONNECT_STATUS) != 0 &&
+			    !justreset) {
 				change |= UPS_C_CONNECT_STATUS;
 			}
 			usbd_clear_port_feature(dev, port,
@@ -685,6 +709,26 @@ uhub_explore(struct usbd_device *dev)
 		/* XXX handle overcurrent and resume events! */
 
 		if (!reconnect && !(change & UPS_C_CONNECT_STATUS)) {
+			/* A driver may have asked for its device's reset. */
+			if (up->up_dev != NULL &&
+			    usbd_reset_device_explore(up->up_dev)) {
+ reset_failed:
+				/*
+				 * The device was reset and did not come
+				 * back as it was: detach it, and attach
+				 * whatever is on the port now.
+				 */
+				aprint_error_dev(sc->sc_dev,
+				    "port %d: device reset failed, "
+				    "attaching it anew\n", port);
+				err = usbd_get_port_status(dev, port,
+				    &up->up_status);
+				if (err)
+					memset(&up->up_status, 0,
+					    sizeof(up->up_status));
+				status = UGETW(up->up_status.wPortStatus);
+				goto disco;
+			}
 			/* No status change, just do recursive explore. */
 			if (up->up_dev != NULL && up->up_dev->ud_hub != NULL)
 				up->up_dev->ud_hub->uh_explore(up->up_dev);
@@ -711,11 +755,40 @@ uhub_explore(struct usbd_device *dev)
 			    device_unit(sc->sc_dev), up->up_dev->ud_addr, port,
 			    0);
 
+			/*
+			 * Why, for the log: a device that left by
+			 * itself, a port that the hub reset or found in
+			 * error, a driver that asked for this, or a
+			 * default pipe that the host controller gave up
+			 * (usbd_pipe_state_changed).
+			 */
+			aprint_normal_dev(sc->sc_dev, "port %d: device at "
+			    "address %d taken off: port status 0x%04x, "
+			    "change 0x%04x%s\n", port, up->up_dev->ud_addr,
+			    status, change0,
+			    reconnect == USBD_REATTACH_LOST ?
+			    ", its default pipe given up" : reconnect ?
+			    ", asked for by its driver" : "");
 			SDT_PROBE3(usb, hub, explore, disconnect,
 			    dev, port, up);
 			usb_disconnect_port(up, sc->sc_dev, DETACH_FORCE);
 			usbd_clear_port_feature(dev, port,
 						UHF_C_PORT_CONNECTION);
+			/*
+			 * A default pipe given up while the device was
+			 * taken off was that device's: not the next
+			 * one's on the port.  A device that left -- the
+			 * port saw it go: a connect change, no request
+			 * of its own or of the stack's -- takes the
+			 * count of its losses with it; one whose reset
+			 * in place failed does not.
+			 */
+			mutex_enter(dev->ud_bus->ub_lock);
+			if (up->up_reattach == USBD_REATTACH_LOST)
+				up->up_reattach = 0;
+			if (!reconnect && (change & UPS_C_CONNECT_STATUS))
+				up->up_lostcnt = 0;
+			mutex_exit(dev->ud_bus->ub_lock);
 		}
 		if (!(status & UPS_CURRENT_CONNECT_STATUS)) {
 			/* Nothing connected, just ignore it. */
@@ -783,37 +856,8 @@ uhub_explore(struct usbd_device *dev)
 			usbd_clear_port_feature(dev, port,
 			    UHF_C_BH_PORT_RESET);
 
-		/*
-		 * Figure out device speed from power bit of port status.
-		 *  USB 2.0 ch 11.24.2.7.1
-		 *  USB 3.1 ch 10.16.2.6.1
-		 */
-		int sts = status;
-		if ((sts & UPS_PORT_POWER) == 0)
-			sts &= ~UPS_PORT_POWER_SS;
-
-		if (sts & UPS_HIGH_SPEED)
-			speed = USB_SPEED_HIGH;
-		else if (sts & UPS_LOW_SPEED)
-			speed = USB_SPEED_LOW;
-		else {
-			/*
-			 * If there is no power bit set, it is certainly
-			 * a Super Speed device, so use the speed of its
-			 * parent hub.
-			 */
-			if (sts & UPS_PORT_POWER)
-				speed = USB_SPEED_FULL;
-			else
-				speed = dev->ud_speed;
-		}
-
-		/*
-		 * Reduce the speed, otherwise we won't setup the proper
-		 * transfer methods.
-		 */
-		if (speed > dev->ud_speed)
-			speed = dev->ud_speed;
+		/* Figure out device speed from power bit of port status. */
+		speed = usbd_port_speed(dev, status);
 
 		DPRINTF("uhub%jd speed %ju", device_unit(sc->sc_dev), speed, 0,
 		    0);

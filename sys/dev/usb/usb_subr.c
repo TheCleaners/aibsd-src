@@ -313,6 +313,450 @@ usbd_reset_port(struct usbd_device *dev, int port, usb_port_status_t *ps)
 	return err;
 }
 
+/*
+ * The speed of the device on a hub's port, from the port's status.
+ *  USB 2.0 ch 11.24.2.7.1
+ *  USB 3.1 ch 10.16.2.6.1
+ */
+int
+usbd_port_speed(struct usbd_device *hub, int status)
+{
+	int speed;
+
+	if ((status & UPS_PORT_POWER) == 0)
+		status &= ~UPS_PORT_POWER_SS;
+
+	if (status & UPS_HIGH_SPEED)
+		speed = USB_SPEED_HIGH;
+	else if (status & UPS_LOW_SPEED)
+		speed = USB_SPEED_LOW;
+	else {
+		/*
+		 * If there is no power bit set, it is certainly
+		 * a Super Speed device, so use the speed of its
+		 * parent hub.
+		 */
+		if (status & UPS_PORT_POWER)
+			speed = USB_SPEED_FULL;
+		else
+			speed = hub->ud_speed;
+	}
+
+	/*
+	 * Reduce the speed, otherwise we won't setup the proper
+	 * transfer methods.
+	 */
+	if (speed > hub->ud_speed)
+		speed = hub->ud_speed;
+
+	return speed;
+}
+
+/*
+ * Resetting a device with its drivers attached.
+ *
+ * usbd_reset_device() resets the device at its hub port and brings it
+ * back to the address and configuration it had: what unplugging and
+ * plugging it would do to the device, without the detach and attach.
+ * Whatever state the device held is gone -- registers, endpoint
+ * halts, data toggles and sequence numbers -- and the driver sets it
+ * up again as it did at attach.
+ *
+ * The caller is a driver attached to the device, in a thread that may
+ * sleep and that its detach routine waits for.  It has closed every
+ * pipe it opened and sends nothing to the device.  If any pipe is
+ * open (another driver's, on another interface) the reset is refused.
+ *
+ * The work is done by the bus's event thread (uhub_explore ->
+ * usbd_reset_device_explore), which is the one thread that enumerates
+ * and detaches devices: so a device being reset is not being detached,
+ * and no second device answers at address 0 meanwhile.  The caller
+ * sleeps until it is done.  usb_disconnect_port() ends a request that
+ * has not begun.
+ *
+ * Returns
+ * - 0: the device is as it was after its configuration was set at
+ *   attach, with the alternate settings of its interfaces selected
+ *   again; pipes may be opened.
+ * - USBD_INVAL: this device cannot be reset in place (a hub, or its
+ *   host controller has no means: see ubm_resetdev); USBD_IN_USE: a
+ *   pipe is open, or a reset is under way.  Nothing was done.
+ * - USBD_CANCELLED: the device is being detached.
+ * - anything else: the reset failed, or what answered afterwards has
+ *   other descriptors.  The device is being detached and enumerated
+ *   anew; the caller only has to stop.
+ *
+ * After FreeBSD's usbd_req_re_enumerate() (sys/dev/usb/usb_request.c)
+ * in what is done to the device.
+ */
+usbd_status
+usbd_reset_device(struct usbd_device *dev)
+{
+	struct usbd_bus * const bus = dev->ud_bus;
+	usbd_status err;
+
+	ASSERT_SLEEPABLE();
+
+	if (dev->ud_powersrc == NULL || dev->ud_powersrc->up_parent == NULL ||
+	    dev->ud_hub != NULL)
+		return USBD_INVAL;
+	if (bus->ub_methods->ubm_resetdev == NULL &&
+	    bus->ub_methods->ubm_newaddr == NULL)
+		return USBD_INVAL;
+	/* The event thread cannot wait for itself (attach, detach). */
+	if (usb_in_event_thread(bus->ub_usbctl))
+		return USBD_INVAL;
+
+	mutex_enter(bus->ub_lock);
+	if (dev->ud_resetblock != 0) {
+		err = USBD_CANCELLED;
+	} else if (dev->ud_reset != USBD_RESET_IDLE) {
+		err = USBD_IN_USE;
+	} else {
+		dev->ud_reset = USBD_RESET_REQ;
+		bus->ub_needsexplore = 1;
+		cv_signal(&bus->ub_needsexplore_cv);
+		while (dev->ud_reset != USBD_RESET_DONE)
+			cv_wait(&bus->ub_resetcv, bus->ub_lock);
+		err = dev->ud_reseterr;
+		dev->ud_reset = USBD_RESET_IDLE;
+	}
+	mutex_exit(bus->ub_lock);
+
+	return err;
+}
+
+/*
+ * No pipe may be opened on the device while it is reset: its
+ * interfaces are locked as they are for setting an alternate setting.
+ * False, and nothing locked, if any has a pipe open.
+ */
+static bool
+usbd_reset_lock_ifaces(struct usbd_device *dev)
+{
+	const int nifc = dev->ud_ifaces != NULL ?
+	    dev->ud_cdesc->bNumInterface : 0;
+	bool idle = true;
+	int i, ndrivers = 0;
+
+	/*
+	 * The reset is the business of the one driver the device has.
+	 * With several (a device of more than one function), the others
+	 * would have their requests on the default pipe cut off or sent
+	 * to a device that is between two addresses, and their settings
+	 * lost with nobody to put them back: refused.
+	 */
+	for (i = 0; i < dev->ud_subdevlen; i++) {
+		if (dev->ud_subdevs[i] != NULL)
+			ndrivers++;
+	}
+	if (ndrivers > 1)
+		return false;
+
+	mutex_enter(dev->ud_bus->ub_lock);
+	for (i = 0; i < nifc; i++) {
+		if (dev->ud_ifaces[i].ui_busy != 0)
+			idle = false;
+	}
+	if (idle) {
+		for (i = 0; i < nifc; i++)
+			dev->ud_ifaces[i].ui_busy = -1;
+	}
+	mutex_exit(dev->ud_bus->ub_lock);
+
+	return idle;
+}
+
+static void
+usbd_reset_unlock_ifaces(struct usbd_device *dev)
+{
+	const int nifc = dev->ud_ifaces != NULL ?
+	    dev->ud_cdesc->bNumInterface : 0;
+	int i;
+
+	mutex_enter(dev->ud_bus->ub_lock);
+	for (i = 0; i < nifc; i++) {
+		KASSERTMSG(dev->ud_ifaces[i].ui_busy == -1, "busy=%"PRId64,
+		    dev->ud_ifaces[i].ui_busy);
+		dev->ud_ifaces[i].ui_busy = 0;
+	}
+	mutex_exit(dev->ud_bus->ub_lock);
+}
+
+/*
+ * For a host controller that reads the device's address anew for
+ * every transfer: ubm_newaddr has nothing to do.
+ */
+void
+usbd_newaddr_none(struct usbd_pipe *pipe)
+{
+}
+
+/*
+ * The default pipe's device answers at another address from now on.
+ */
+static void
+usbd_reset_readdress(struct usbd_device *dev, int addr)
+{
+	struct usbd_bus * const bus = dev->ud_bus;
+
+	usbd_suspend_pipe(dev->ud_pipe0);
+	mutex_enter(bus->ub_lock);
+	dev->ud_addr = addr;
+	bus->ub_methods->ubm_newaddr(dev->ud_pipe0);
+	mutex_exit(bus->ub_lock);
+	usbd_resume_pipe(dev->ud_pipe0);
+}
+
+/*
+ * The reset itself, in the event thread.  *resetp: the port was reset
+ * (or may have been), so on failure the device is in no usable state.
+ */
+static usbd_status
+usbd_reset_device_run(struct usbd_device *dev, bool *resetp)
+{
+	USBHIST_FUNC();
+	USBHIST_CALLARGS(usbdebug, "dev=%#jx addr=%jd",
+	    (uintptr_t)dev, dev->ud_addr, 0, 0);
+	struct usbd_bus * const bus = dev->ud_bus;
+	struct usbd_port * const up = dev->ud_powersrc;
+	struct usbd_device * const hub = up->up_parent;
+	const int port = up->up_portno;
+	usb_device_descriptor_t dd;
+	usb_config_descriptor_t cd;
+	usb_device_request_t req;
+	usb_port_status_t ps;
+	usbd_status err;
+	int status, change, i, nifc;
+
+	*resetp = false;
+
+	if (!usbd_reset_lock_ifaces(dev))
+		return USBD_IN_USE;
+
+	/*
+	 * Transfers under way on the default pipe end here, and none
+	 * starts until it is resumed.
+	 */
+	usbd_suspend_pipe(dev->ud_pipe0);
+
+	*resetp = true;
+	memset(&ps, 0, sizeof(ps));
+	err = usbd_reset_port(hub, port, &ps);
+	status = UGETW(ps.wPortStatus);
+	change = UGETW(ps.wPortChange);
+	if (!err && ((status & UPS_CURRENT_CONNECT_STATUS) == 0 ||
+	    (status & UPS_PORT_ENABLED) == 0 ||
+	    (change & UPS_C_CONNECT_STATUS) != 0))
+		err = USBD_IOERROR;	/* it went away */
+	if (!err && usbd_port_speed(hub, status) != dev->ud_speed)
+		err = USBD_INVAL;	/* it came back at another speed */
+	if (err) {
+		usbd_resume_pipe(dev->ud_pipe0);
+		goto out;
+	}
+	/* port reset may cause Warm Reset Change, drop it. */
+	if (change & UPS_C_BH_PORT_RESET)
+		usbd_clear_port_feature(hub, port, UHF_C_BH_PORT_RESET);
+
+	/* The device is at address 0 now, unconfigured. */
+	if (bus->ub_methods->ubm_resetdev != NULL) {
+		/* The controller gives it an address itself. */
+		err = bus->ub_methods->ubm_resetdev(dev);
+		usbd_resume_pipe(dev->ud_pipe0);
+	} else {
+		const int addr = dev->ud_addr;
+
+		usbd_resume_pipe(dev->ud_pipe0);
+		usbd_reset_readdress(dev, USB_START_ADDR);
+		/*
+		 * As at enumeration, the first eight bytes of the
+		 * device descriptor first; they hold the packet size
+		 * of the default endpoint, which the pipe was opened
+		 * with.
+		 */
+		err = usbd_get_initial_ddesc(dev, &dd);
+		if (!err)
+			err = usbd_set_address(dev, addr);
+		/* Allow device time to set new address */
+		usbd_delay_ms(dev, USB_SET_ADDRESS_SETTLE);
+		usbd_reset_readdress(dev, addr);
+	}
+	if (err)
+		goto out;
+
+	/*
+	 * Is it the device it was?  Its descriptor as kept, but for the
+	 * default endpoint's packet size, which enumeration corrects for
+	 * devices that give a wrong one: the pipe is open with the size
+	 * that worked.
+	 */
+	err = usbd_get_device_desc(dev, &dd);
+	if (!err) {
+		dd.bMaxPacketSize = dev->ud_ddesc.bMaxPacketSize;
+		if (memcmp(&dd, &dev->ud_ddesc, USB_DEVICE_DESCRIPTOR_SIZE))
+			err = USBD_INVAL;
+	}
+	if (err)
+		goto out;
+
+	if (dev->ud_configidx != USB_UNCONFIG_INDEX) {
+		const int len = UGETW(dev->ud_cdesc->wTotalLength);
+		void *cdp;
+
+		err = usbd_get_config_desc(dev, dev->ud_configidx, &cd);
+		if (!err && UGETW(cd.wTotalLength) != len)
+			err = USBD_INVAL;
+		if (err)
+			goto out;
+		cdp = kmem_alloc(len, KM_SLEEP);
+		/* A few times for slow devices, as at enumeration. */
+		for (i = 0; i < 3; i++) {
+			err = usbd_get_desc(dev, UDESC_CONFIG,
+			    dev->ud_configidx, len, cdp);
+			if (!err)
+				break;
+			usbd_delay_ms(dev, 200);
+		}
+		if (!err && memcmp(cdp, dev->ud_cdesc, len) != 0)
+			err = USBD_INVAL;
+		kmem_free(cdp, len);
+		if (err)
+			goto out;
+
+		/*
+		 * The configuration again, and each interface's
+		 * alternate setting if it is not the default.  The
+		 * structures that describe them are as they were.
+		 */
+		err = usbd_set_config(dev, dev->ud_config);
+		if (err)
+			goto out;
+		nifc = dev->ud_cdesc->bNumInterface;
+		for (i = 0; i < nifc; i++) {
+			struct usbd_interface * const ifc = &dev->ud_ifaces[i];
+			const usb_interface_descriptor_t * const id =
+			    ifc->ui_idesc;
+			int j;
+
+			if (id == NULL)
+				continue;
+			/* Every endpoint starts from DATA0 again. */
+			for (j = 0; j < id->bNumEndpoints; j++)
+				ifc->ui_endpoints[j].ue_toggle = 0;
+			if (id->bAlternateSetting == 0)
+				continue;
+			req.bmRequestType = UT_WRITE_INTERFACE;
+			req.bRequest = UR_SET_INTERFACE;
+			USETW(req.wValue, id->bAlternateSetting);
+			USETW(req.wIndex, id->bInterfaceNumber);
+			USETW(req.wLength, 0);
+			err = usbd_do_request(dev, &req, 0);
+			if (err)
+				goto out;
+		}
+	}
+
+	/*
+	 * Done.  The changes the port still reports for this reset are
+	 * cleared, and those that come late are known for what they are
+	 * (uhub_explore, usbd_reset_device_recent): the device is not to
+	 * be taken for a new one.
+	 */
+	if (usbd_get_port_status(hub, port, &ps) == 0) {
+		change = UGETW(ps.wPortChange);
+		if (change & UPS_C_PORT_RESET)
+			usbd_clear_port_feature(hub, port, UHF_C_PORT_RESET);
+		if (change & UPS_C_BH_PORT_RESET)
+			usbd_clear_port_feature(hub, port,
+			    UHF_C_BH_PORT_RESET);
+		if (change & UPS_C_PORT_LINK_STATE)
+			usbd_clear_port_feature(hub, port,
+			    UHF_C_PORT_LINK_STATE);
+	}
+	dev->ud_resettime = time_uptime;
+
+out:	usbd_reset_unlock_ifaces(dev);
+	return err;
+}
+
+/* Was the device reset in place within the last seconds? */
+bool
+usbd_reset_device_recent(struct usbd_device *dev)
+{
+	const time_t t = dev->ud_resettime;
+
+	return t != 0 && time_uptime - t <= USBD_RESET_CHANGE_SECS;
+}
+
+/*
+ * From uhub_explore, for the device on each port: if a driver has
+ * asked for it to be reset (usbd_reset_device), do it and wake the
+ * driver.  True if the device was reset and is not as it was: the
+ * caller detaches it and enumerates what is on the port anew.
+ */
+bool
+usbd_reset_device_explore(struct usbd_device *dev)
+{
+	struct usbd_bus * const bus = dev->ud_bus;
+	usbd_status err;
+	bool reset;
+
+	mutex_enter(bus->ub_lock);
+	if (dev->ud_reset != USBD_RESET_REQ) {
+		mutex_exit(bus->ub_lock);
+		return false;
+	}
+	dev->ud_reset = USBD_RESET_RUN;
+	mutex_exit(bus->ub_lock);
+
+	err = usbd_reset_device_run(dev, &reset);
+
+	mutex_enter(bus->ub_lock);
+	dev->ud_reseterr = err;
+	dev->ud_reset = USBD_RESET_DONE;
+	cv_broadcast(&bus->ub_resetcv);
+	mutex_exit(bus->ub_lock);
+
+	return err && reset;
+}
+
+/*
+ * The device is going (usb_disconnect_port): no reset from now on.  A
+ * request not yet taken up ends here, so that its driver's thread is
+ * out of usbd_reset_device() when the driver is detached; a reset
+ * under way in the event thread -- when a whole bus is detached, from
+ * another thread -- is waited for.
+ */
+void
+usbd_reset_device_block(struct usbd_device *dev)
+{
+	struct usbd_bus * const bus = dev->ud_bus;
+
+	mutex_enter(bus->ub_lock);
+	dev->ud_resetblock++;
+	if (dev->ud_reset == USBD_RESET_REQ) {
+		dev->ud_reseterr = USBD_CANCELLED;
+		dev->ud_reset = USBD_RESET_DONE;
+		cv_broadcast(&bus->ub_resetcv);
+	}
+	while (dev->ud_reset == USBD_RESET_RUN)
+		cv_wait(&bus->ub_resetcv, bus->ub_lock);
+	mutex_exit(bus->ub_lock);
+}
+
+/* The other half: resets may be asked for again. */
+void
+usbd_reset_device_unblock(struct usbd_device *dev)
+{
+	struct usbd_bus * const bus = dev->ud_bus;
+
+	mutex_enter(bus->ub_lock);
+	KASSERT(dev->ud_resetblock > 0);
+	dev->ud_resetblock--;
+	mutex_exit(bus->ub_lock);
+}
+
 usb_interface_descriptor_t *
 usbd_find_idesc(usb_config_descriptor_t *cd, int ifaceidx, int altidx)
 {
@@ -469,9 +913,21 @@ usbd_iface_lock(struct usbd_interface *iface)
 	usbd_status err;
 
 	mutex_enter(iface->ui_dev->ud_bus->ub_lock);
-	KASSERTMSG(iface->ui_busy != -1, "interface is locked");
-	KASSERTMSG(iface->ui_busy >= 0, "%"PRId64, iface->ui_busy);
+	/* -1: locked already, by usbd_reset_device for one. */
+	KASSERTMSG(iface->ui_busy >= -1, "%"PRId64, iface->ui_busy);
 	if (iface->ui_busy) {
+#ifdef DIAGNOSTIC
+		/*
+		 * Only the driver that resets the device can meet its
+		 * own lock, and it is to send nothing meanwhile: said,
+		 * so that such a driver shows.
+		 */
+		if (iface->ui_busy == -1)
+			printf("%s: interface %d is locked (by a reset of "
+			    "the device?): a request for it is refused\n",
+			    device_xname(iface->ui_dev->ud_bus->ub_usbctl),
+			    iface->ui_index);
+#endif
 		err = USBD_IN_USE;
 	} else {
 		iface->ui_busy = -1;
@@ -963,6 +1419,8 @@ usbd_setup_pipe_flags(struct usbd_device *dev, struct usbd_interface *iface,
 	p->up_callingxfer = NULL;
 	cv_init(&p->up_callingcv, "usbpipecb");
 	p->up_abortlwp = NULL;
+	p->up_statecb = NULL;
+	p->up_statearg = NULL;
 
 	err = dev->ud_bus->ub_methods->ubm_open(p);
 	if (err) {
@@ -1278,6 +1736,17 @@ usbd_probe_and_attach(device_t parent, struct usbd_device *dev,
 	usbd_status err;
 
 	KASSERT(usb_in_event_thread(parent));
+
+	/*
+	 * From here on a default pipe given up has the device taken off
+	 * and enumerated anew (usbd_pipe0_lost), during the attach of its
+	 * drivers too; before, it fails the enumeration.  (Here rather than
+	 * in usbd_new_device: host controllers with their own new-device
+	 * method, xhci's, come through here too.)
+	 */
+	mutex_enter(dev->ud_bus->ub_lock);
+	dev->ud_enumerated = true;
+	mutex_exit(dev->ud_bus->ub_lock);
 
 	/* First try with device specific drivers. */
 	err = usbd_attachwholedevice(parent, dev, port, 0);
@@ -1670,10 +2139,21 @@ usbd_remove_device(struct usbd_device *dev, struct usbd_port *up)
 	USBHIST_CALLARGS(usbdebug, "dev %#jx up %#jx",
 	    (uintptr_t)dev, (uintptr_t)up, 0, 0);
 
+	/*
+	 * Out of the bus's table first, under its lock, as
+	 * usb_disconnect_port does: who finds the device there (under
+	 * the lock) must not find its default pipe freed.
+	 */
+	mutex_enter(dev->ud_bus->ub_lock);
+	if (dev->ud_bus->ub_devices[usb_addr2dindex(dev->ud_addr)] == dev)
+		dev->ud_bus->ub_devices[usb_addr2dindex(dev->ud_addr)] = NULL;
+	up->up_dev = NULL;
+	/* A loss of this device's default pipe was this device's. */
+	if (up->up_reattach == USBD_REATTACH_LOST)
+		up->up_reattach = 0;
+	mutex_exit(dev->ud_bus->ub_lock);
 	if (dev->ud_pipe0 != NULL)
 		usbd_kill_pipe(dev->ud_pipe0);
-	up->up_dev = NULL;
-	dev->ud_bus->ub_devices[usb_addr2dindex(dev->ud_addr)] = NULL;
 
 	if (dev->ud_vendor != NULL) {
 		kmem_free(dev->ud_vendor, USB_MAX_ENCODED_STRING_LEN);
@@ -1908,6 +2388,8 @@ usb_disconnect_port(struct usbd_port *up, device_t parent, int flags)
 		return 0;
 	}
 
+	usbd_reset_device_block(dev);
+
 	usbd_suspend_pipe(dev->ud_pipe0);
 	if (dev->ud_subdevlen > 0) {
 		DPRINTFN(3, "disconnect subdevs", 0, 0, 0, 0);
@@ -1919,8 +2401,15 @@ usb_disconnect_port(struct usbd_port *up, device_t parent, int flags)
 			KERNEL_LOCK(1, curlwp);
 			rc = config_detach(subdev, flags);
 			KERNEL_UNLOCK_ONE(curlwp);
-			if (rc != 0)
+			if (rc != 0) {
+				/*
+				 * It stays: its default pipe runs again,
+				 * and it may be reset again.
+				 */
+				usbd_resume_pipe(dev->ud_pipe0);
+				usbd_reset_device_unblock(dev);
 				return rc;
+			}
 			printf("%s: at %s", subdevname, hubname);
 			if (up->up_portno != 0)
 				printf(" port %d", up->up_portno);

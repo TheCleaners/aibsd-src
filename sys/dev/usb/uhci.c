@@ -333,6 +333,8 @@ const struct usbd_bus_methods uhci_bus_methods = {
 	.ubm_dying =	uhci_dying,
 	.ubm_getlock =	uhci_get_lock,
 	.ubm_rhctrl =	uhci_roothub_ctrl,
+	/* The device's address is read anew for every transfer. */
+	.ubm_newaddr =	usbd_newaddr_none,
 };
 
 const struct usbd_pipe_methods uhci_root_intr_methods = {

@@ -150,6 +150,7 @@ static void xhci_freex(struct usbd_bus *, struct usbd_xfer *);
 static void xhci_abortx(struct usbd_xfer *);
 static bool xhci_dying(struct usbd_bus *);
 static void xhci_get_lock(struct usbd_bus *, kmutex_t **);
+static usbd_status xhci_reset_device(struct usbd_device *);
 static usbd_status xhci_new_device(device_t, struct usbd_bus *, int, int, int,
     struct usbd_port *);
 static int xhci_roothub_ctrl(struct usbd_bus *, usb_device_request_t *,
@@ -238,6 +239,7 @@ static const struct usbd_bus_methods xhci_bus_methods = {
 	.ubm_getlock = xhci_get_lock,
 	.ubm_newdev = xhci_new_device,
 	.ubm_rhctrl = xhci_roothub_ctrl,
+	.ubm_resetdev = xhci_reset_device,
 };
 
 static const struct usbd_pipe_methods xhci_root_intr_methods = {
@@ -3110,6 +3112,93 @@ xhci_new_device(device_t parent, struct usbd_bus *bus, int depth,
 	return err;
 }
 
+/*
+ * usbd_reset_device: the device was reset at its hub port.  Tell the
+ * controller, and have it address the device again.
+ *
+ * xHCI 1.2 sect 4.6.11: the Reset Device Command takes the slot from
+ * Addressed or Configured to Default, with address 0 and every
+ * endpoint but the default control one disabled.  The caller has
+ * closed every other pipe, which dropped their endpoints and freed
+ * their rings; opening a pipe configures its endpoint anew.  Sect
+ * 4.6.5: the Address Device Command, from Default, sends SET_ADDRESS
+ * with an address the controller picks -- it need not be the old one
+ * -- and takes the slot and the default endpoint's context, with the
+ * dequeue pointer of its ring, from the input context.  The default
+ * pipe is suspended: nothing is on its ring.
+ */
+static usbd_status
+xhci_reset_device(struct usbd_device *dev)
+{
+	struct xhci_softc * const sc = XHCI_BUS2SC(dev->ud_bus);
+	struct usbd_bus * const bus = dev->ud_bus;
+	struct xhci_slot * const xs = dev->ud_hcpriv;
+	struct xhci_soft_trb trb;
+	usbd_status err;
+	uint32_t *cp;
+	uint8_t addr;
+	u_int dci;
+
+	XHCIHIST_FUNC();
+	XHCIHIST_CALLARGS("dev %#jx addr %jd", (uintptr_t)dev, dev->ud_addr,
+	    0, 0);
+
+	if (xs == NULL || xs->xs_idx == 0)
+		return USBD_INVAL;
+	for (dci = XHCI_DCI_EP_CONTROL + 1; dci <= XHCI_MAX_DCI; dci++) {
+		if (xs->xs_xr[dci] != NULL)
+			return USBD_IN_USE;
+	}
+
+	trb.trb_0 = 0;
+	trb.trb_2 = 0;
+	trb.trb_3 = XHCI_TRB_3_SLOT_SET(xs->xs_idx) |
+	    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_RESET_DEVICE);
+	err = xhci_do_command(sc, &trb, USBD_DEFAULT_TIMEOUT);
+	/*
+	 * Context State Error: the slot is in the Default state
+	 * already (after an Address Device Command that failed), which
+	 * is the state wanted.
+	 */
+	if (err && XHCI_TRB_2_ERROR_GET(trb.trb_2) !=
+	    XHCI_TRB_ERROR_CONTEXT_STATE) {
+		DPRINTFN(1, "reset device slot %ju: %jd", xs->xs_idx, err,
+		    0, 0);
+		return err;
+	}
+
+	err = xhci_set_address(dev, xs->xs_idx, false);
+	if (err) {
+		DPRINTFN(1, "set address slot %ju: %jd", xs->xs_idx, err,
+		    0, 0);
+		return err;
+	}
+
+	/* Allow device time to set new address */
+	usbd_delay_ms(dev, USB_SET_ADDRESS_SETTLE);
+
+	usb_syncmem(&xs->xs_dc_dma, 0, sc->sc_pgsz, BUS_DMASYNC_POSTREAD);
+	cp = xhci_slot_get_dcv(sc, xs, XHCI_DCI_SLOT);
+	addr = XHCI_SCTX_3_DEV_ADDR_GET(le32toh(cp[3]));
+	DPRINTFN(4, "device address %ju, was %ju", addr, dev->ud_addr, 0, 0);
+	if (addr < 1 || addr > 127)
+		return USBD_IOERROR;
+
+	mutex_enter(bus->ub_lock);
+	if (addr != dev->ud_addr) {
+		if (bus->ub_devices[usb_addr2dindex(addr)] != NULL) {
+			mutex_exit(bus->ub_lock);
+			return USBD_IOERROR;
+		}
+		bus->ub_devices[usb_addr2dindex(dev->ud_addr)] = NULL;
+		dev->ud_addr = addr;
+		bus->ub_devices[usb_addr2dindex(addr)] = dev;
+	}
+	mutex_exit(bus->ub_lock);
+
+	return USBD_NORMAL_COMPLETION;
+}
+
 static usbd_status
 xhci_ring_init(struct xhci_softc * const sc, struct xhci_ring **xrp,
     size_t ntrb, size_t align)
@@ -4123,6 +4212,7 @@ xhci_noop(struct usbd_pipe *pipe)
 {
 	XHCIHIST_FUNC(); XHCIHIST_CALLED();
 }
+
 
 /*
  * Process root hub request.
