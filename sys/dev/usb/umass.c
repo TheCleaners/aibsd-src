@@ -889,10 +889,11 @@ umass_detach(device_t self, int flags)
 	if (scbus != NULL) {
 		/*
 		 * Its pipes aborted, what the bus has in flight comes back,
-		 * and the bus can go.  If its child refuses all the same,
-		 * the bus stays with it: freeing it would leave the child
-		 * without a parent's bus and make a later detach of umass
-		 * look done while the child is still there.
+		 * and the bus can go.  A forced detach of its child does
+		 * not fail (autoconf panics if one does); should it ever,
+		 * the bus stays with the child: freeing it would leave the
+		 * child without its parent's bus and make a later detach
+		 * of umass look done while the child is still there.
 		 */
 		if (scbus->sc_child != NULL)
 			rv = config_detach(scbus->sc_child, flags);
