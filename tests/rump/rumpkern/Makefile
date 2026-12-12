@@ -11,6 +11,7 @@ TESTS_C+=	t_kvprintf
 TESTS_C+=	t_lwproc
 TESTS_C+=	t_modcmd
 TESTS_C+=	t_modlinkset
+TESTS_C+=	t_ndprobe
 TESTS_C+=	t_recmutex
 TESTS_C+=	t_signals
 TESTS_C+=	t_taskqueue
@@ -26,6 +27,9 @@ SUBDIR+=	h_client h_server
 
 LDADD.t_modlinkset+=	-lukfs -lrumpdev_disk -lrumpdev -lrumpfs_msdos 
 LDADD.t_modlinkset+=	-lrumpfs_cd9660 ${LIBRUMPBASE}
+LDADD.t_ndprobe+=	-lrumpnet_shmif -lrumpnet_netinet6
+LDADD.t_ndprobe+=	-lrumpnet_netinet -lrumpnet_net
+LDADD.t_ndprobe+=	-lrumpnet
 LDADD+=			${LIBRUMPBASE}
 
 PROGDPLIBS+=	kernspace	${.CURDIR}/../kernspace

@@ -147,6 +147,7 @@ static void arp_llinfo_output(struct ifnet *, const union l3addr *,
 static void arp_llinfo_missed(struct ifnet *, const union l3addr *,
     int16_t, struct mbuf *);
 static void arp_free(struct llentry *, int);
+static u_int arp_probe_routers(struct ifnet *);
 
 static struct nd_domain arp_nd_domain = {
 	.nd_family = AF_INET,
@@ -159,6 +160,7 @@ static struct nd_domain arp_nd_domain = {
 	.nd_maxqueuelen = 1,	/* max # of packets in unresolved ND entries */
 	.nd_gctimer = 24*60*60, /* stale neighbor GC timer duration */
 	.nd_nud_enabled = arp_nud_enabled,
+	.nd_probe_routers = arp_probe_routers,
 	.nd_reachable = arp_llinfo_reachable,
 	.nd_retrans = arp_llinfo_retrans,
 	.nd_holdsrc = arp_llinfo_holdsrc,
@@ -1315,6 +1317,36 @@ arp_nud_enabled(__unused struct ifnet *ifp)
 {
 
 	return arp_perform_nud != 0;
+}
+
+/*
+ * nd_probe_now(): the default router, if it is on this interface and
+ * its address is known, is probed also when nothing was sent through
+ * it of late.  (IPv6 marks its routers in their entries.)
+ */
+static u_int
+arp_probe_routers(struct ifnet *ifp)
+{
+	struct sockaddr_in dst;
+	struct rtentry *rt;
+	struct llentry *la;
+	u_int n = 0;
+
+	sockaddr_in_init(&dst, &zeroin_addr, 0);
+	rt = rtalloc1(sintosa(&dst), 0);
+	if (rt == NULL)
+		return 0;
+	if (rt->rt_ifp == ifp && (rt->rt_flags & RTF_GATEWAY) != 0 &&
+	    rt->rt_gateway != NULL && rt->rt_gateway->sa_family == AF_INET) {
+		la = arplookup(ifp, NULL, rt->rt_gateway, 1);
+		if (la != NULL) {
+			n = nd_probe(la);
+			LLE_WUNLOCK(la);
+		}
+	}
+	rt_unref(rt);
+
+	return n;
 }
 
 static unsigned int

@@ -479,6 +479,117 @@ nd_find_domain(int af)
 	return nd_domains[af];
 }
 
+/*
+ * Probe a neighbour now: an entry with a link-layer address goes to
+ * the end of its delay, from where the timer sends the unicast probes
+ * of neighbour unreachability detection, nd_umaxtries of them
+ * nd_retrans apart.  An answer makes it reachable; none has it given
+ * up and counted (if_nud_lost) nd_umaxtries * nd_retrans from now.
+ * Returns 1 if the neighbour is being probed (already, too), 0 if it
+ * is not one to probe: without an address yet, given up already, or
+ * permanent -- an entry made by hand has no timer and is not doubted.
+ */
+u_int
+nd_probe(struct llentry *ln)
+{
+	struct ifnet * const ifp = ln->lle_tbl->llt_ifp;
+	struct nd_domain * const nd = nd_find_domain(ln->lle_tbl->llt_af);
+
+	LLE_WLOCK_ASSERT(ln);
+
+	if ((ln->la_flags & (LLE_LINKED | LLE_VALID)) !=
+	    (LLE_LINKED | LLE_VALID) || ND_IS_LLINFO_PERMANENT(ln))
+		return 0;
+
+	switch (ln->ln_state) {
+	case ND_LLINFO_PROBE:
+		return 1;
+	case ND_LLINFO_REACHABLE:
+	case ND_LLINFO_STALE:
+	case ND_LLINFO_DELAY:
+		if (nd == NULL || !nd->nd_nud_enabled(ifp))
+			return 0;
+		ln->ln_asked = 0;
+		ln->ln_state = ND_LLINFO_DELAY;
+		nd_set_timer(ln, ND_TIMER_IMMEDIATE);
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+static int
+nd_probe_now_cb(struct lltable *llt, struct llentry *ln, void *arg)
+{
+	u_int * const np = arg;
+
+	LLE_WLOCK(ln);
+	/*
+	 * The neighbours in use: heard from within the reachable time,
+	 * or sent to since (the delay before the first probe runs), and
+	 * the routers.  One that has gone stale with nothing sent to it
+	 * may have left long ago: its silence would say nothing.
+	 */
+	if (ln->ln_state == ND_LLINFO_REACHABLE ||
+	    ln->ln_state == ND_LLINFO_DELAY ||
+	    ln->ln_state == ND_LLINFO_PROBE || ln->ln_router)
+		*np += nd_probe(ln);
+	LLE_WUNLOCK(ln);
+	return 0;
+}
+
+/*
+ * A driver that hears nothing asks whether the neighbours are still
+ * there: those in use on the interface are probed now, in every
+ * address family, in place of waiting for their reachable time to
+ * run out and for something to be sent to them.  Within the three
+ * probes (ARP and IPv6 by default: 3 s) each has answered -- a frame
+ * the driver receives -- or is counted in if_nud_lost.
+ *
+ * *np: how many are being probed; 0 tells the caller that no answer
+ * and no loss will come of it.  EBUSY, with nothing done, if the
+ * interface was probed within the last ND_PROBE_NOW_SECS seconds: a
+ * burst is up to three requests for each neighbour in use.
+ *
+ * The caller holds the interface -- a reference, or its own detach
+ * waits for the caller, as a driver's does for its tick: no reference
+ * is taken here.
+ *
+ * From a thread that may sleep and holds no lock of the driver's: the
+ * locks taken are the ones the stack takes above a driver (softnet
+ * and kernel lock unless NET_MPSAFE, the tables' list, the
+ * interface's address-family data, each entry), in the order of a
+ * dump of the tables.  Nothing is sent from here; the entries' timers
+ * send.
+ */
+int
+nd_probe_now(struct ifnet *ifp, unsigned int *np)
+{
+	const unsigned int now = MAX(time_uptime32, 1);
+	const u_int last = atomic_load_relaxed(&ifp->if_nud_probed);
+	u_int n = 0;
+	int af;
+
+	ASSERT_SLEEPABLE();
+
+	*np = 0;
+	if ((last != 0 && now - last < ND_PROBE_NOW_SECS) ||
+	    atomic_cas_uint(&ifp->if_nud_probed, last, now) != last)
+		return EBUSY;
+
+	SOFTNET_KERNEL_LOCK_UNLESS_NET_MPSAFE();
+	(void)lltable_foreach_lle_ifp(ifp, nd_probe_now_cb, &n);
+	for (af = 0; af < AF_MAX; af++) {
+		if (nd_domains[af] != NULL &&
+		    nd_domains[af]->nd_probe_routers != NULL)
+			n += nd_domains[af]->nd_probe_routers(ifp);
+	}
+	SOFTNET_KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+
+	*np = n;
+	return 0;
+}
+
 void
 nd_attach_domain(struct nd_domain *nd)
 {

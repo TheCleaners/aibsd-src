@@ -570,6 +570,32 @@ lltable_unlink(struct lltable *llt)
 }
 
 /*
+ * Every entry of every table of an interface, whatever the address
+ * family, with the table read-locked as for a dump: the callback may
+ * lock the entry and set its timer, no more.
+ */
+int
+lltable_foreach_lle_ifp(struct ifnet *ifp, llt_foreach_cb_t *f, void *farg)
+{
+	struct lltable *llt;
+	int error = 0;
+
+	LLTABLE_RLOCK();
+	SLIST_FOREACH(llt, &lltables, llt_link) {
+		if (llt->llt_ifp != ifp)
+			continue;
+		IF_AFDATA_RLOCK(ifp);
+		error = lltable_foreach_lle(llt, f, farg);
+		IF_AFDATA_RUNLOCK(ifp);
+		if (error != 0)
+			break;
+	}
+	LLTABLE_RUNLOCK();
+
+	return error;
+}
+
+/*
  * External methods used by lltable consumers
  */
 

@@ -88,12 +88,16 @@ struct nd_domain {
 	void (*nd_missed)(struct ifnet *, const union l3addr *,
 	    int16_t, struct mbuf *);
 	void (*nd_free)(struct llentry *, int);
+	/* optional: nd_probe() the routers in use on the interface */
+	u_int (*nd_probe_routers)(struct ifnet *);
 };
 
 int nd_resolve(struct llentry *, const struct rtentry *, struct mbuf *,
     uint8_t *, size_t);
 void nd_set_timer(struct llentry *, int);
 void nd_nud_hint(struct llentry *);
+u_int nd_probe(struct llentry *);
+/* nd_probe_now() is declared in <net/if.h>, for drivers. */
 
 void nd_attach_domain(struct nd_domain *);
 #endif /* !_KERNEL */

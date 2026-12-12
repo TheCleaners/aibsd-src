@@ -294,6 +294,7 @@ lltable_get_entry_count(struct lltable *llt)
 	return llt->llt_lle_count;
 }
 
+int lltable_foreach_lle_ifp(struct ifnet *, llt_foreach_cb_t *, void *);
 int lltable_foreach_lle(struct lltable *llt, llt_foreach_cb_t *f,
     void *farg);
 /*

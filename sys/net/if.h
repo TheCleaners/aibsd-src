@@ -449,6 +449,9 @@ typedef struct ifnet {
 	 */
 	volatile unsigned int
 			if_nud_lost;	/* :: */
+	/* When nd_probe_now() last probed them (time_uptime; 0: never). */
+	volatile unsigned int
+			if_nud_probed;	/* :: */
 #endif
 } ifnet_t;
 
@@ -1145,6 +1148,14 @@ void	if_detach(struct ifnet *);
 void	if_down(struct ifnet *);
 void	if_down_locked(struct ifnet *);
 void	if_link_state_change(struct ifnet *, int);
+/*
+ * The neighbours in use on the interface are probed now (sys/net/nd.c);
+ * those that do not answer are counted in if_nud_lost within some
+ * three seconds.  One burst per interface in ND_PROBE_NOW_SECS.  From
+ * a thread that may sleep, with the interface held by the caller.
+ */
+#define	ND_PROBE_NOW_SECS	5
+int	nd_probe_now(struct ifnet *, unsigned int *);
 void	if_domain_link_state_change(struct ifnet *, int);
 void	if_up(struct ifnet *);
 void	ifinit(void);

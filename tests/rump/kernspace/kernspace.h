@@ -63,4 +63,10 @@ void rumptest_threadpool_percpu_schedule(void);
 void rumptest_threadpool_job_cancel(void);
 void rumptest_threadpool_job_cancelthrash(void);
 
+int rumptest_nd_ifaddr(const char *, int, unsigned);
+int rumptest_nd_send(int, unsigned);
+int rumptest_nd_state(const char *, int, unsigned);
+int rumptest_nd_probe_now(const char *, unsigned *);
+unsigned rumptest_nd_lost(const char *);
+
 #endif /* _TESTS_RUMP_KERNSPACE_KERNSPACE_H_ */
