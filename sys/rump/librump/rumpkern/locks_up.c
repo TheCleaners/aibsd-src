@@ -38,6 +38,7 @@
 __KERNEL_RCSID(0, "$NetBSD: locks_up.c,v 1.14 2023/11/02 10:31:55 martin Exp $");
 
 #include <sys/param.h>
+#include <sys/callout.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/mutex.h>
@@ -403,6 +404,36 @@ cv_timedwait_sig(kcondvar_t *cv, kmutex_t *mtx, int ticks)
 {
 
 	return cv_timedwait(cv, mtx, ticks);
+}
+
+int
+cv_timedwait_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when,
+    uint64_t slack __unused)
+{
+	struct timespec ts;
+	uint64_t now, left;
+	int rv;
+
+	KASSERT(when != 0);
+	now = callout_nsecuptime();
+	if (when <= now)
+		return EWOULDBLOCK;
+	left = when - now;
+	ts.tv_sec = left / 1000000000;
+	ts.tv_nsec = left % 1000000000;
+
+	mutex_exit(mtx);
+	rv = rump_schedlock_cv_timedwait(RUMPCV(cv), &ts);
+	mutex_enter(mtx);
+	return rv ? EWOULDBLOCK : 0;
+}
+
+int
+cv_timedwait_sig_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when,
+    uint64_t slack)
+{
+
+	return cv_timedwait_ns(cv, mtx, when, slack);
 }
 
 void

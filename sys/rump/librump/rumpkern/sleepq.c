@@ -83,8 +83,8 @@ sleepq_enqueue(sleepq_t *sq, wchan_t wc, const char *wmsg, syncobj_t *sob,
 	LIST_INSERT_HEAD(sq, l, l_sleepchain);
 }
 
-int
-sleepq_block(int timo, bool catch, syncobj_t *syncobj __unused, int nlocks)
+static int
+sleepq_block1(int timo, uint64_t when, int nlocks)
 {
 	struct lwp *l = curlwp;
 	int error = 0;
@@ -92,7 +92,11 @@ sleepq_block(int timo, bool catch, syncobj_t *syncobj __unused, int nlocks)
 
 	while (l->l_wchan) {
 		l->l_mutex = mp; /* keep sleepq lock until woken up */
-		error = cv_timedwait(&l->l_sleepq->sq_cv, mp, timo);
+		if (when != 0)
+			error = cv_timedwait_ns(&l->l_sleepq->sq_cv, mp,
+			    when, 0);
+		else
+			error = cv_timedwait(&l->l_sleepq->sq_cv, mp, timo);
 		if (error == EWOULDBLOCK || error == EINTR) {
 			if (l->l_wchan) {
 				LIST_REMOVE(l, l_sleepchain);
@@ -107,6 +111,22 @@ sleepq_block(int timo, bool catch, syncobj_t *syncobj __unused, int nlocks)
 		KERNEL_LOCK(nlocks, curlwp);
 
 	return error;
+}
+
+int
+sleepq_block(int timo, bool catch, syncobj_t *syncobj __unused, int nlocks)
+{
+
+	return sleepq_block1(timo, 0, nlocks);
+}
+
+int
+sleepq_block_ns(uint64_t when, uint64_t slack __unused, bool catch,
+    syncobj_t *syncobj __unused, int nlocks)
+{
+
+	KASSERT(when != 0);
+	return sleepq_block1(0, when, nlocks);
 }
 
 void

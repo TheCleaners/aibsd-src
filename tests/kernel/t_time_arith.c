@@ -51,6 +51,7 @@ enum { HZ = 100 };
 
 int hz = HZ;
 int tick = 1000000/HZ;
+int timer_min_ns = 1000000000/HZ;	/* the cases round to a tick */
 
 static sig_atomic_t jmp_en;
 static int jmp_sig;

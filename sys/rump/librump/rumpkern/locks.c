@@ -29,6 +29,7 @@
 __KERNEL_RCSID(0, "$NetBSD: locks.c,v 1.88 2023/11/02 10:31:55 martin Exp $");
 
 #include <sys/param.h>
+#include <sys/callout.h>
 #include <sys/kmem.h>
 #include <sys/mutex.h>
 #include <sys/rwlock.h>
@@ -471,6 +472,24 @@ cv_timedwait(kcondvar_t *cv, kmutex_t *mtx, int ticks)
 	return rv;
 }
 __strong_alias(cv_timedwait_sig,cv_timedwait);
+
+int
+cv_timedwait_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when,
+    uint64_t slack __unused)
+{
+	struct timespec ts;
+	uint64_t now, left;
+
+	KASSERT(when != 0);
+	now = callout_nsecuptime();
+	if (when <= now)
+		return EWOULDBLOCK;
+	left = when - now;
+	ts.tv_sec = left / 1000000000;
+	ts.tv_nsec = left % 1000000000;
+	return docvwait(cv, mtx, &ts);
+}
+__strong_alias(cv_timedwait_sig_ns,cv_timedwait_ns);
 
 void
 cv_signal(kcondvar_t *cv)

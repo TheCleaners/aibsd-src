@@ -67,6 +67,7 @@ __RCSID("$NetBSD: t_sem.c,v 1.6 2021/12/14 16:25:11 wiz Exp $");
 #include <fcntl.h>
 #include <semaphore.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -463,6 +464,34 @@ ATF_TC_BODY(clockwait_posted, tc)
 	ATF_REQUIRE(sem_destroy(sem) == 0);
 }
 
+/*
+ * A wait that fails before it sleeps, for a time that has passed or is
+ * not a time, does not count as a waiter: the semaphore can still be
+ * destroyed.
+ */
+ATF_TC(timedwait_fails_early);
+ATF_TC_HEAD(timedwait_fails_early, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "sem_timedwait failing at once leaves no waiter behind");
+}
+ATF_TC_BODY(timedwait_fails_early, tc)
+{
+	struct timespec past = { 1, 0 }, bad = { 0, 1000000000 };
+	sem_t sem;
+
+	if (sysconf(_SC_SEMAPHORES) == -1)
+		atf_tc_skip("POSIX semaphores not supported");
+
+	ATF_REQUIRE(sem_init(&sem, 0, 0) == 0);
+	ATF_CHECK_ERRNO(ETIMEDOUT, sem_timedwait(&sem, &past) == -1);
+	ATF_CHECK_ERRNO(ETIMEDOUT,
+	    sem_clockwait(&sem, CLOCK_MONOTONIC, &past) == -1);
+	ATF_CHECK_ERRNO(EINVAL, sem_timedwait(&sem, &bad) == -1);
+	ATF_CHECK_EQ_MSG(sem_destroy(&sem), 0, "sem_destroy: %s",
+	    strerror(errno));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -473,6 +502,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, sem_open_address);
 	ATF_TP_ADD_TC(tp, clockwait);
 	ATF_TP_ADD_TC(tp, clockwait_posted);
+	ATF_TP_ADD_TC(tp, timedwait_fails_early);
 
 	return atf_no_error();
 }

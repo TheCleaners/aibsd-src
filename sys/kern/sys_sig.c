@@ -743,7 +743,8 @@ sigtimedwait1(struct lwp *l, const struct sys_____sigtimedwait50_args *uap,
 	} */
 	struct proc *p = l->l_proc;
 	int error, signum, timo;
-	struct timespec ts, tsstart, tsnow;
+	uint64_t when = 0, start = 0;
+	struct timespec ts, tsnow;
 	ksiginfo_t ksi;
 
 	/*
@@ -760,21 +761,18 @@ sigtimedwait1(struct lwp *l, const struct sys_____sigtimedwait50_args *uap,
 		if ((error = itimespecfix(&ts)) != 0)
 			return error;
 
-		timo = tstohz(&ts);
-		if (timo == 0) {
-			if (ts.tv_sec == 0 && ts.tv_nsec == 0)
-				timo = -1; /* do not block */
-			else
-				timo = 1; /* the shortest possible timeout */
+		if (ts.tv_sec == 0 && ts.tv_nsec == 0) {
+			timo = -1; /* do not block */
+		} else {
+			/*
+			 * Wait until a deadline in nanoseconds of uptime;
+			 * remember the start for the EINTR/ERESTART case.
+			 */
+			timo = 1;
+			start = callout_nsecuptime();
+			when = tsdeadline(&ts);
 		}
-
-		/*
-		 * Remember current uptime, it would be used in
-		 * EINTR/ERESTART case.
-		 */
-		getnanouptime(&tsstart);
 	} else {
-		memset(&tsstart, 0, sizeof(tsstart)); /* XXXgcc */
 		timo = 0; /* infinite timeout */
 	}
 
@@ -820,7 +818,10 @@ sigtimedwait1(struct lwp *l, const struct sys_____sigtimedwait50_args *uap,
 	 */
 	l->l_sigwaited = &ksi;
 	LIST_INSERT_HEAD(&p->p_sigwaiters, l, l_sigwaiter);
-	error = cv_timedwait_sig(&l->l_sigcv, p->p_lock, timo);
+	if (when != 0)
+		error = cv_timedwait_sig_ns(&l->l_sigcv, p->p_lock, when, 0);
+	else
+		error = cv_timedwait_sig(&l->l_sigcv, p->p_lock, 0);
 
 	/*
 	 * Delivery of any of the requested signals will remove us from
@@ -864,10 +865,11 @@ sigtimedwait1(struct lwp *l, const struct sys_____sigtimedwait50_args *uap,
 	 * so it maintains the deadline on restart.
 	 */
 	if (timo && (error == ERESTART || error == EINTR)) {
-		getnanouptime(&tsnow);
-
 		/* Compute how much time has passed since start. */
-		timespecsub(&tsnow, &tsstart, &tsnow);
+		const uint64_t slept = callout_nsecuptime() - start;
+
+		tsnow.tv_sec = slept / 1000000000;
+		tsnow.tv_nsec = slept % 1000000000;
 
 		/* Subtract passed time from timeout. */
 		timespecsub(&ts, &tsnow, &ts);

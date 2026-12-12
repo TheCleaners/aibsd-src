@@ -1306,11 +1306,28 @@ knote_proc_exit(struct proc *p)
 
 #define	FILT_TIMER_NOSCHED	((uintptr_t)-1)
 
+/*
+ * A timer runs by a callout scheduled by time: the first expiry and,
+ * for a periodic timer, each one after at ft_period intervals from the
+ * first, so that the period does not drift with the lateness of each
+ * expiry.  An expiry that comes later than the next one was due counts
+ * the expiries it stands for.  kn_sdata is FILT_TIMER_NOSCHED for a
+ * timer that does not repeat, or once it is being detached.
+ */
+struct filt_timer {
+	callout_t	ft_callout;
+	uint64_t	ft_next;	/* due, nanoseconds of uptime */
+	uint64_t	ft_period;	/* nanoseconds */
+};
+
+/* The longest timer: 2^33 seconds, in nanoseconds. */
+#define	FILT_TIMER_MAX		(((uint64_t)1 << 33) * 1000000000)
+
 static int
-filt_timercompute(struct kevent *kev, uintptr_t *tticksp)
+filt_timercompute(struct kevent *kev, uint64_t *firstp, uint64_t *periodp)
 {
 	struct timespec ts;
-	uintptr_t tticks;
+	uint64_t ns;
 
 	if (kev->fflags & ~(NOTE_TIMER_UNITMASK | NOTE_ABSTIME)) {
 		return SET_ERROR(EINVAL);
@@ -1318,7 +1335,7 @@ filt_timercompute(struct kevent *kev, uintptr_t *tticksp)
 
 	/*
 	 * Convert the event 'data' to a timespec, then convert the
-	 * timespec to callout ticks.
+	 * timespec to nanoseconds.
 	 */
 	switch (kev->fflags & NOTE_TIMER_UNITMASK) {
 	case NOTE_SECONDS:
@@ -1358,11 +1375,12 @@ filt_timercompute(struct kevent *kev, uintptr_t *tticksp)
 
 		/* Absolute timers do not repeat. */
 		kev->data = FILT_TIMER_NOSCHED;
+		*periodp = 0;
 
 		/* If we're past the deadline, then the event will fire. */
 		if (timespeccmp(&deadline, &ts, <=)) {
-			tticks = FILT_TIMER_NOSCHED;
-			goto out;
+			*firstp = 0;
+			return 0;
 		}
 
 		/* Calculate how much time is left. */
@@ -1372,27 +1390,26 @@ filt_timercompute(struct kevent *kev, uintptr_t *tticksp)
 		kev->flags |= EV_CLEAR;
 	}
 
-	tticks = tstohz(&ts);
-
-	/* if the supplied value is under our resolution, use 1 tick */
-	if (tticks == 0) {
-		if (kev->data == 0)
-			return SET_ERROR(EINVAL);
-		tticks = 1;
-	} else if (tticks > INT_MAX) {
+	if (ts.tv_sec < 0 || ts.tv_nsec < 0)
 		return SET_ERROR(EINVAL);
-	}
+	if ((uint64_t)ts.tv_sec >= FILT_TIMER_MAX / 1000000000)
+		return SET_ERROR(EINVAL);
+	ns = timespec2ns(&ts);
+	if (ns == 0)
+		return SET_ERROR(EINVAL);
+	if (ns < (uint64_t)timer_min_ns)
+		ns = timer_min_ns;
 
-	if ((kev->flags & EV_ONESHOT) != 0) {
+	*firstp = ns;
+	if ((kev->flags & EV_ONESHOT) != 0 ||
+	    (kev->fflags & NOTE_ABSTIME) != 0) {
 		/* Timer does not repeat. */
 		kev->data = FILT_TIMER_NOSCHED;
+		*periodp = 0;
 	} else {
-		KASSERT((uintptr_t)tticks != FILT_TIMER_NOSCHED);
-		kev->data = tticks;
+		kev->data = 0;
+		*periodp = ns;
 	}
-
- out:
-	*tticksp = tticks;
 
 	return 0;
 }
@@ -1402,41 +1419,51 @@ filt_timerexpire(void *knx)
 {
 	struct knote *kn = knx;
 	struct kqueue *kq = kn->kn_kq;
+	struct filt_timer *ft = kn->kn_hook;
+	uint64_t now, missed;
 
 	mutex_spin_enter(&kq->kq_lock);
 	kn->kn_data++;
-	knote_activate_locked(kn);
 	if (kn->kn_sdata != FILT_TIMER_NOSCHED) {
-		KASSERT(kn->kn_sdata > 0);
-		KASSERT(kn->kn_sdata <= INT_MAX);
-		callout_schedule((callout_t *)kn->kn_hook,
-		    (int)kn->kn_sdata);
+		KASSERT(ft->ft_period > 0);
+		ft->ft_next += ft->ft_period;
+		now = callout_nsecuptime();
+		if (__predict_false(ft->ft_next <= now)) {
+			/* Count the expiries that have passed meanwhile. */
+			missed = (now - ft->ft_next) / ft->ft_period + 1;
+			kn->kn_data += missed;
+			ft->ft_next += missed * ft->ft_period;
+		}
+		callout_schedule_ns(&ft->ft_callout, ft->ft_next, 0);
 	}
+	knote_activate_locked(kn);
 	mutex_spin_exit(&kq->kq_lock);
 }
 
 static inline void
-filt_timerstart(struct knote *kn, uintptr_t tticks)
+filt_timerstart(struct knote *kn, uint64_t first, uint64_t period)
 {
-	callout_t *calloutp = kn->kn_hook;
+	struct filt_timer *ft = kn->kn_hook;
 
 	KASSERT(mutex_owned(&kn->kn_kq->kq_lock));
-	KASSERT(!callout_pending(calloutp));
+	KASSERT(!callout_pending(&ft->ft_callout));
 
-	if (__predict_false(tticks == FILT_TIMER_NOSCHED)) {
+	ft->ft_period = period;
+	if (__predict_false(first == 0)) {
 		kn->kn_data = 1;
 	} else {
-		KASSERT(tticks <= INT_MAX);
-		callout_reset(calloutp, (int)tticks, filt_timerexpire, kn);
+		ft->ft_next = callout_nsecuptime() + first;
+		callout_reset_ns(&ft->ft_callout, ft->ft_next, 0,
+		    filt_timerexpire, kn);
 	}
 }
 
 static int
 filt_timerattach(struct knote *kn)
 {
-	callout_t *calloutp;
+	struct filt_timer *ft;
 	struct kqueue *kq;
-	uintptr_t tticks;
+	uint64_t first, period;
 	int error;
 
 	struct kevent kev = {
@@ -1445,17 +1472,17 @@ filt_timerattach(struct knote *kn)
 		.data = kn->kn_sdata,
 	};
 
-	error = filt_timercompute(&kev, &tticks);
+	error = filt_timercompute(&kev, &first, &period);
 	if (error) {
 		return error;
 	}
 
 	if (atomic_inc_uint_nv(&kq_ncallouts) >= kq_calloutmax ||
-	    (calloutp = kmem_alloc(sizeof(*calloutp), KM_NOSLEEP)) == NULL) {
+	    (ft = kmem_alloc(sizeof(*ft), KM_NOSLEEP)) == NULL) {
 		atomic_dec_uint(&kq_ncallouts);
 		return SET_ERROR(ENOMEM);
 	}
-	callout_init(calloutp, CALLOUT_MPSAFE);
+	callout_init(&ft->ft_callout, CALLOUT_MPSAFE);
 
 	kq = kn->kn_kq;
 	mutex_spin_enter(&kq->kq_lock);
@@ -1463,9 +1490,9 @@ filt_timerattach(struct knote *kn)
 	kn->kn_sdata = kev.data;
 	kn->kn_flags = kev.flags;
 	KASSERT(kn->kn_sfflags == kev.fflags);
-	kn->kn_hook = calloutp;
+	kn->kn_hook = ft;
 
-	filt_timerstart(kn, tticks);
+	filt_timerstart(kn, first, period);
 
 	mutex_spin_exit(&kq->kq_lock);
 
@@ -1475,7 +1502,7 @@ filt_timerattach(struct knote *kn)
 static void
 filt_timerdetach(struct knote *kn)
 {
-	callout_t *calloutp;
+	struct filt_timer *ft;
 	struct kqueue *kq = kn->kn_kq;
 
 	/* prevent rescheduling when we expire */
@@ -1483,16 +1510,16 @@ filt_timerdetach(struct knote *kn)
 	kn->kn_sdata = FILT_TIMER_NOSCHED;
 	mutex_spin_exit(&kq->kq_lock);
 
-	calloutp = (callout_t *)kn->kn_hook;
+	ft = kn->kn_hook;
 
 	/*
 	 * Attempt to stop the callout.  This will block if it's
 	 * already running.
 	 */
-	callout_halt(calloutp, NULL);
+	callout_halt(&ft->ft_callout, NULL);
 
-	callout_destroy(calloutp);
-	kmem_free(calloutp, sizeof(*calloutp));
+	callout_destroy(&ft->ft_callout);
+	kmem_free(ft, sizeof(*ft));
 	atomic_dec_uint(&kq_ncallouts);
 }
 
@@ -1500,8 +1527,8 @@ static int
 filt_timertouch(struct knote *kn, struct kevent *kev, long type)
 {
 	struct kqueue *kq = kn->kn_kq;
-	callout_t *calloutp;
-	uintptr_t tticks;
+	struct filt_timer *ft;
+	uint64_t first, period;
 	int error;
 
 	KASSERT(mutex_owned(&kq->kq_lock));
@@ -1524,20 +1551,20 @@ filt_timertouch(struct knote *kn, struct kevent *kev, long type)
 		 */
 		KASSERT(mutex_owned(&kq->kq_fdp->fd_lock));
 
-		calloutp = kn->kn_hook;
-		callout_halt(calloutp, &kq->kq_lock);
+		ft = kn->kn_hook;
+		callout_halt(&ft->ft_callout, &kq->kq_lock);
 		KASSERT(mutex_owned(&kq->kq_lock));
 		knote_deactivate_locked(kn);
 		kn->kn_data = 0;
 
-		error = filt_timercompute(kev, &tticks);
+		error = filt_timercompute(kev, &first, &period);
 		if (error) {
 			return error;
 		}
 		kn->kn_sdata = kev->data;
 		kn->kn_flags = kev->flags;
 		kn->kn_sfflags = kev->fflags;
-		filt_timerstart(kn, tticks);
+		filt_timerstart(kn, first, period);
 		break;
 
 	case EVENT_PROCESS:
@@ -2277,7 +2304,7 @@ kqueue_scan(file_t *fp, size_t maxevents, struct kevent *ulistp,
 {
 	struct kqueue	*kq;
 	struct kevent	*kevp;
-	struct timespec	ats, sleepts;
+	uint64_t	when;
 	struct knote	*kn, *marker;
 	struct knote_impl morker;
 	size_t		count, nkev, nevents;
@@ -2293,15 +2320,19 @@ kqueue_scan(file_t *fp, size_t maxevents, struct kevent *ulistp,
 		return 0;
 	}
 
+	when = 0;
 	if (tsp) {				/* timeout supplied */
-		ats = *tsp;
-		if (inittimeleft(&ats, &sleepts) == -1) {
+		if (tsp->tv_sec < 0 || tsp->tv_nsec < 0 ||
+		    tsp->tv_nsec >= 1000000000) {
 			*retval = maxevents;
 			return SET_ERROR(EINVAL);
 		}
-		timeout = tstohz(&ats);
-		if (timeout <= 0)
-			timeout = -1;           /* do poll */
+		if (timespecisset(tsp)) {
+			/* Wait until a deadline in nanoseconds of uptime. */
+			when = tsdeadline(tsp);
+			timeout = 1;
+		} else
+			timeout = -1;		/* do poll */
 	} else {
 		/* no timeout, wait forever */
 		timeout = 0;
@@ -2316,15 +2347,19 @@ kqueue_scan(file_t *fp, size_t maxevents, struct kevent *ulistp,
 	kevp = kevbuf;
 	if (KQ_COUNT(kq) == 0) {
 		if (timeout >= 0) {
-			error = cv_timedwait_sig(&kq->kq_cv,
-			    &kq->kq_lock, timeout);
+			if (when != 0)
+				error = cv_timedwait_sig_ns(&kq->kq_cv,
+				    &kq->kq_lock, when, 0);
+			else
+				error = cv_timedwait_sig(&kq->kq_cv,
+				    &kq->kq_lock, 0);
 			if (error == 0) {
 				if (KQ_COUNT(kq) == 0 &&
 				    (kq->kq_count & KQ_RESTART)) {
 					/* return to clear file reference */
 					error = SET_ERROR(ERESTART);
-				} else if (tsp == NULL || (timeout =
-				    gettimeleft(&ats, &sleepts)) > 0) {
+				} else if (tsp == NULL ||
+				    callout_nsecuptime() < when) {
 					goto retry;
 				}
 			} else {

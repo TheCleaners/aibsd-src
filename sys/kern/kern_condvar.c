@@ -39,6 +39,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_condvar.c,v 1.64 2026/01/03 23:58:32 riastradh 
 
 #include <sys/param.h>
 
+#include <sys/callout.h>
 #include <sys/condvar.h>
 #include <sys/cpu.h>
 #include <sys/kernel.h>
@@ -254,201 +255,130 @@ cv_timedwait_sig(kcondvar_t *cv, kmutex_t *mtx, int timo)
 }
 
 /*
- * Given a number of seconds, sec, and 2^64ths of a second, frac, we
- * want a number of ticks for a timeout:
+ * cv_timedwait_ns, cv_timedwait_sig_ns:
  *
- *	timo = hz*(sec + frac/2^64)
- *	     = hz*sec + hz*frac/2^64
- *	     = hz*sec + hz*(frachi*2^32 + fraclo)/2^64
- *	     = hz*sec + hz*frachi/2^32 + hz*fraclo/2^64,
- *
- * where frachi is the high 32 bits of frac and fraclo is the
- * low 32 bits.
- *
- * We assume hz < INT_MAX/2 < UINT32_MAX, so
- *
- *	hz*fraclo/2^64 < fraclo*2^32/2^64 <= 1,
- *
- * since fraclo < 2^32.
- *
- * We clamp the result at INT_MAX/2 for a timeout in ticks, since we
- * can't represent timeouts higher than INT_MAX in cv_timedwait, and
- * spurious wakeup is OK.  Moreover, we don't want to wrap around,
- * because we compute end - start in ticks in order to compute the
- * remaining timeout, and that difference cannot wrap around, so we use
- * a timeout less than INT_MAX.  Using INT_MAX/2 provides plenty of
- * margin for paranoia and will exceed most waits in practice by far.
+ *	As cv_timedwait and cv_timedwait_sig, but until a deadline: not
+ *	before when, nanoseconds of uptime (callout_nsecuptime()), and
+ *	by when + slack as far as the timer goes.  when must not be
+ *	zero.
  */
-static unsigned
-bintime2timo(const struct bintime *bt)
+int
+cv_timedwait_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when, uint64_t slack)
 {
+	lwp_t *l = curlwp;
+	int error, nlocks;
 
-	KASSERT(hz < INT_MAX/2);
-	CTASSERT(INT_MAX/2 < UINT32_MAX);
-	if (bt->sec > ((INT_MAX/2)/hz))
-		return INT_MAX/2;
-	if ((hz*(bt->frac >> 32) >> 32) > (INT_MAX/2 - hz*bt->sec))
-		return INT_MAX/2;
+	KASSERT(mutex_owned(mtx));
 
-	return hz*bt->sec + (hz*(bt->frac >> 32) >> 32);
+	nlocks = cv_enter(cv, mtx, l, false);
+	error = sleepq_block_ns(when, slack, false, &cv_syncobj, nlocks);
+	mutex_enter(mtx);
+	return error;
+}
+
+int
+cv_timedwait_sig_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when,
+    uint64_t slack)
+{
+	lwp_t *l = curlwp;
+	int error, nlocks;
+
+	KASSERT(mutex_owned(mtx));
+
+	nlocks = cv_enter(cv, mtx, l, true);
+	error = sleepq_block_ns(when, slack, true, &cv_syncobj, nlocks);
+	mutex_enter(mtx);
+	return error;
+}
+
+/* A bintime in nanoseconds, cut at 2^33 seconds. */
+static uint64_t
+cv_bintime2ns(const struct bintime *bt)
+{
+	const time_t max = (time_t)1 << 33;
+
+	if (bt->sec >= max)
+		return (uint64_t)max * 1000000000;
+	return (uint64_t)bt->sec * 1000000000 +
+	    (((bt->frac >> 32) * 1000000000) >> 32);
 }
 
 /*
- * timo is in units of ticks.  We want units of seconds and 2^64ths of
- * a second.  We know hz = 1 sec/tick, and 2^64 = 1 sec/(2^64th of a
- * second), from which we can conclude 2^64 / hz = 1 (2^64th of a
- * second)/tick.  So for the fractional part, we compute
+ * cv_timedwaitbt, cv_timedwaitbt_sig:
  *
- *	frac = rem * 2^64 / hz
- *	     = ((rem * 2^32) / hz) * 2^32
+ *	Wait on a condition variable until awoken, the timeout bt
+ *	expires, or, for cv_timedwaitbt_sig, interrupted by a signal.
+ *	Returns zero if awoken normally, EWOULDBLOCK if the timeout
+ *	expires, or EINTR/ERESTART if interrupted by a signal.
  *
- * Using truncating integer division instead of real division will
- * leave us with only about 32 bits of precision, which means about
- * 1/4-nanosecond resolution, which is good enough for our purposes.
+ *	On entry, bt is a timeout in bintime.  On exit it is the time
+ *	remaining after sleeping, or zero.  No infinite timeout; use
+ *	cv_wait instead.
+ *
+ *	epsilon is the requested maximum error in timeout (excluding
+ *	spurious wakeups): the slack of cv_timedwait_ns.  Actual wakeup
+ *	time will be somewhere in [t, t + max(e, r) + s) where r is the
+ *	resolution of the clock interrupt hardware (a tick where the
+ *	CPU has no one-shot timer) and s is scheduling delays for
+ *	scheduler overhead and competing threads.
  */
-static struct bintime
-timo2bintime(unsigned timo)
+static int
+cv_timedwaitbt1(kcondvar_t *cv, kmutex_t *mtx, struct bintime *bt,
+    const struct bintime *epsilon, bool catch_p)
 {
+	struct bintime slept;
+	uint64_t start, end, left;
+	int error;
 
-	return (struct bintime) {
-		.sec = timo / hz,
-		.frac = (((uint64_t)(timo % hz) << 32)/hz << 32),
-	};
+	KASSERTMSG(bt->sec >= 0, "negative timeout");
+	KASSERTMSG(epsilon != NULL, "specify maximum requested delay");
+
+	/* If there's nothing left to wait, time out.  */
+	if (bt->sec == 0 && bt->frac == 0)
+		return SET_ERROR(EWOULDBLOCK);
+
+	left = MAX(cv_bintime2ns(bt), 1);
+	start = callout_nsecuptime();
+	if (catch_p)
+		error = cv_timedwait_sig_ns(cv, mtx, start + left,
+		    cv_bintime2ns(epsilon));
+	else
+		error = cv_timedwait_ns(cv, mtx, start + left,
+		    cv_bintime2ns(epsilon));
+	end = callout_nsecuptime();
+
+	/*
+	 * Set it to the time left, or zero, whichever is larger.  We
+	 * do not fail with EWOULDBLOCK here because this may have been
+	 * an explicit wakeup, so the caller needs to check before they
+	 * give up or else cv_signal would be lost.
+	 */
+	slept = ns2bintime(end - start);
+	if (bintimecmp(bt, &slept, <=)) {
+		bt->sec = 0;
+		bt->frac = 0;
+	} else {
+		/* bt := bt - slept */
+		bintime_sub(bt, &slept);
+	}
+
+	return error;
 }
 
-/*
- * cv_timedwaitbt:
- *
- *	Wait on a condition variable until awoken or the specified
- *	timeout expires.  Returns zero if awoken normally or
- *	EWOULDBLOCK if the timeout expires.
- *
- *	On entry, bt is a timeout in bintime.  cv_timedwaitbt subtracts
- *	the time slept, so on exit, bt is the time remaining after
- *	sleeping, possibly negative if the complete time has elapsed.
- *	No infinite timeout; use cv_wait_sig instead.
- *
- *	epsilon is a requested maximum error in timeout (excluding
- *	spurious wakeups).  Currently not used, will be used in the
- *	future to choose between low- and high-resolution timers.
- *	Actual wakeup time will be somewhere in [t, t + max(e, r) + s)
- *	where r is the finest resolution of clock available and s is
- *	scheduling delays for scheduler overhead and competing threads.
- *	Time is measured by the interrupt source implementing the
- *	timeout, not by another timecounter.
- */
 int
 cv_timedwaitbt(kcondvar_t *cv, kmutex_t *mtx, struct bintime *bt,
-    const struct bintime *epsilon __diagused)
+    const struct bintime *epsilon)
 {
-	struct bintime slept;
-	unsigned start, end;
-	int timo;
-	int error;
 
-	KASSERTMSG(bt->sec >= 0, "negative timeout");
-	KASSERTMSG(epsilon != NULL, "specify maximum requested delay");
-
-	/* If there's nothing left to wait, time out.  */
-	if (bt->sec == 0 && bt->frac == 0)
-		return SET_ERROR(EWOULDBLOCK);
-
-	/* Convert to ticks, but clamp to be >=1.  */
-	timo = bintime2timo(bt);
-	KASSERTMSG(timo >= 0, "negative ticks: %d", timo);
-	if (timo == 0)
-		timo = 1;
-
-	/*
-	 * getticks() is technically int, but nothing special
-	 * happens instead of overflow, so we assume two's-complement
-	 * wraparound and just treat it as unsigned.
-	 */
-	start = getticks();
-	error = cv_timedwait(cv, mtx, timo);
-	end = getticks();
-
-	/*
-	 * Set it to the time left, or zero, whichever is larger.  We
-	 * do not fail with EWOULDBLOCK here because this may have been
-	 * an explicit wakeup, so the caller needs to check before they
-	 * give up or else cv_signal would be lost.
-	 */
-	slept = timo2bintime(end - start);
-	if (bintimecmp(bt, &slept, <=)) {
-		bt->sec = 0;
-		bt->frac = 0;
-	} else {
-		/* bt := bt - slept */
-		bintime_sub(bt, &slept);
-	}
-
-	return error;
+	return cv_timedwaitbt1(cv, mtx, bt, epsilon, false);
 }
 
-/*
- * cv_timedwaitbt_sig:
- *
- *	Wait on a condition variable until awoken, the specified
- *	timeout expires, or interrupted by a signal.  Returns zero if
- *	awoken normally, EWOULDBLOCK if the timeout expires, or
- *	EINTR/ERESTART if interrupted by a signal.
- *
- *	On entry, bt is a timeout in bintime.  cv_timedwaitbt_sig
- *	subtracts the time slept, so on exit, bt is the time remaining
- *	after sleeping.  No infinite timeout; use cv_wait instead.
- *
- *	epsilon is a requested maximum error in timeout (excluding
- *	spurious wakeups).  Currently not used, will be used in the
- *	future to choose between low- and high-resolution timers.
- */
 int
 cv_timedwaitbt_sig(kcondvar_t *cv, kmutex_t *mtx, struct bintime *bt,
-    const struct bintime *epsilon __diagused)
+    const struct bintime *epsilon)
 {
-	struct bintime slept;
-	unsigned start, end;
-	int timo;
-	int error;
 
-	KASSERTMSG(bt->sec >= 0, "negative timeout");
-	KASSERTMSG(epsilon != NULL, "specify maximum requested delay");
-
-	/* If there's nothing left to wait, time out.  */
-	if (bt->sec == 0 && bt->frac == 0)
-		return SET_ERROR(EWOULDBLOCK);
-
-	/* Convert to ticks, but clamp to be >=1.  */
-	timo = bintime2timo(bt);
-	KASSERTMSG(timo >= 0, "negative ticks: %d", timo);
-	if (timo == 0)
-		timo = 1;
-
-	/*
-	 * getticks() is technically int, but nothing special
-	 * happens instead of overflow, so we assume two's-complement
-	 * wraparound and just treat it as unsigned.
-	 */
-	start = getticks();
-	error = cv_timedwait_sig(cv, mtx, timo);
-	end = getticks();
-
-	/*
-	 * Set it to the time left, or zero, whichever is larger.  We
-	 * do not fail with EWOULDBLOCK here because this may have been
-	 * an explicit wakeup, so the caller needs to check before they
-	 * give up or else cv_signal would be lost.
-	 */
-	slept = timo2bintime(end - start);
-	if (bintimecmp(bt, &slept, <=)) {
-		bt->sec = 0;
-		bt->frac = 0;
-	} else {
-		/* bt := bt - slept */
-		bintime_sub(bt, &slept);
-	}
-
-	return error;
+	return cv_timedwaitbt1(cv, mtx, bt, epsilon, true);
 }
 
 /*

@@ -239,12 +239,15 @@ sel_do_scan(const char *opname, void *fds, const int nf, const size_t ni,
 	lwp_t		* const l = curlwp;
 	selcluster_t	*sc;
 	kmutex_t	*lock;
-	struct timespec	sleepts;
-	int		error, timo;
+	uint64_t	when = 0;
+	int		error;
 
-	timo = 0;
-	if (ts && inittimeleft(ts, &sleepts) == -1) {
-		return EINVAL;
+	/* A timeout is a deadline in nanoseconds of uptime. */
+	if (ts) {
+		if (ts->tv_sec < 0 || ts->tv_nsec < 0 ||
+		    ts->tv_nsec >= 1000000000)
+			return EINVAL;
+		when = tsdeadline(ts);
 	}
 
 	if (__predict_false(mask))
@@ -296,7 +299,7 @@ sel_do_scan(const char *opname, void *fds, const int nf, const size_t ni,
 		}
 		if (error || *retval)
 			break;
-		if (ts && (timo = gettimeleft(ts, &sleepts)) <= 0)
+		if (ts && callout_nsecuptime() >= when)
 			break;
 		/*
 		 * Acquire the lock and perform the (re)checks.  Note, if
@@ -327,7 +330,10 @@ state_check:
 		KASSERT(l->l_blcnt == 0);
 		(void)sleepq_enter(&sc->sc_sleepq, l, lock);
 		sleepq_enqueue(&sc->sc_sleepq, sc, opname, &select_sobj, true);
-		error = sleepq_block(timo, true, &select_sobj, 0);
+		if (ts)
+			error = sleepq_block_ns(when, 0, true, &select_sobj, 0);
+		else
+			error = sleepq_block(0, true, &select_sobj, 0);
 		if (error != 0) {
 			break;
 		}

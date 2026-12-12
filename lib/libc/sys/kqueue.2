@@ -583,6 +583,10 @@ are also specified.
 .Dv CLOCK_REALTIME
 is the reference clock for timers created with
 .Dv NOTE_ABSTIME .
+Periods shorter than the
+.Li kern.timer_min_ns
+.Xr sysctl 7
+are rounded up to it.
 .Pp
 The filter accepts the following flags in the
 .Va fflags

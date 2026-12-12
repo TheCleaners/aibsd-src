@@ -979,11 +979,10 @@ futex_wait(struct futex_wait *fw, const struct timespec *deadline,
 			 * Wait for that much time, allowing signals.
 			 * Ignore EWOULDBLOCK, however: we will detect
 			 * timeout ourselves on the next iteration of
-			 * the loop -- and the timeout may have been
-			 * truncated by tstohz, anyway.
+			 * the loop, on the futex's own clock.
 			 */
-			error = cv_timedwait_sig(&fw->fw_cv, &fw->fw_lock,
-			    MAX(1, tstohz(&ts)));
+			error = cv_timedwait_sig_ns(&fw->fw_cv, &fw->fw_lock,
+			    tsdeadline(&ts), 0);
 			if (error == EWOULDBLOCK)
 				error = 0;
 		} else {

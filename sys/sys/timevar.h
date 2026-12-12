@@ -188,6 +188,9 @@ void	getmicroboottime(struct timeval *);
 
 /* Other functions */
 int	ts2timo(clockid_t, int, struct timespec *, int *, struct timespec *);
+int	ts2deadline(clockid_t, int, const struct timespec *, uint64_t *,
+	    struct timespec *);
+uint64_t tsdeadline(const struct timespec *);
 void	adjtime1(const struct timeval *, struct timeval *, struct proc *);
 int	clock_getres1(clockid_t, struct timespec *);
 int	clock_gettime1(clockid_t, struct timespec *);

@@ -87,6 +87,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_time_arith.c,v 1.8 2026/03/17 08:12:53 yamt Exp
 
 extern int hz;
 extern int tick;
+extern int timer_min_ns;
 
 #define	KASSERT		assert
 #define	MIN(X, Y)	((X) < (Y) ? (X) : (Y))
@@ -188,8 +189,9 @@ tstohz(const struct timespec *ts)
 /*
  * Check that a proposed value to load into the .it_value or
  * .it_interval part of an interval timer is acceptable, and
- * fix it to have at least minimal value (i.e. if it is less
- * than the resolution of the clock, round it up.). We don't
+ * fix it to have at least minimal value: shorter values are
+ * rounded up to timer_min_ns, which bounds how often a periodic timer
+ * can run its callout (kern.timer_min_ns).  We don't
  * timeout the 0,0 value because this means to disable the
  * timer or the interval.
  */
@@ -201,8 +203,9 @@ itimerfix(struct timeval *tv)
 		return SET_ERROR(EINVAL);
 	if (tv->tv_sec < 0)
 		return SET_ERROR(ETIMEDOUT);
-	if (tv->tv_sec == 0 && tv->tv_usec != 0 && tv->tv_usec < tick)
-		tv->tv_usec = tick;
+	if (tv->tv_sec == 0 && tv->tv_usec != 0 &&
+	    tv->tv_usec < (timer_min_ns + 999) / 1000)
+		tv->tv_usec = (timer_min_ns + 999) / 1000;
 	return 0;
 }
 
@@ -214,8 +217,8 @@ itimespecfix(struct timespec *ts)
 		return SET_ERROR(EINVAL);
 	if (ts->tv_sec < 0)
 		return SET_ERROR(ETIMEDOUT);
-	if (ts->tv_sec == 0 && ts->tv_nsec != 0 && ts->tv_nsec < tick * 1000)
-		ts->tv_nsec = tick * 1000;
+	if (ts->tv_sec == 0 && ts->tv_nsec != 0 && ts->tv_nsec < timer_min_ns)
+		ts->tv_nsec = timer_min_ns;
 	return 0;
 }
 

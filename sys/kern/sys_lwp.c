@@ -515,18 +515,26 @@ lwp_unpark(const lwpid_t *tp, const u_int ntargets)
 int
 lwp_park(clockid_t clock_id, int flags, struct timespec *ts)
 {
-	int timo, error;
+	int timo = 0, error;
+	uint64_t when = 0;
 	struct timespec start;
 	lwp_t *l;
 	bool timeremain = !(flags & TIMER_ABSTIME) && ts;
 
+	/*
+	 * CLOCK_MONOTONIC and CLOCK_REALTIME wait until a deadline in
+	 * nanoseconds, other clocks for ticks.
+	 */
 	if (ts != NULL) {
-		if ((error = ts2timo(clock_id, flags, ts, &timo, 
-		    timeremain ? &start : NULL)) != 0)
+		error = ts2deadline(clock_id, flags, ts, &when,
+		    timeremain ? &start : NULL);
+		if (error == EOPNOTSUPP) {
+			error = ts2timo(clock_id, flags, ts, &timo,
+			    timeremain ? &start : NULL);
+			KASSERT(error != 0 || timo != 0);
+		}
+		if (error != 0)
 			return error;
-		KASSERT(timo != 0);
-	} else {
-		timo = 0;
 	}
 
 	/*
@@ -541,7 +549,10 @@ lwp_park(clockid_t clock_id, int flags, struct timespec *ts)
 		return EALREADY;
 	}
 	sleepq_enqueue(NULL, l, "parked", &lwp_park_syncobj, true);
-	error = sleepq_block(timo, true, &lwp_park_syncobj, 0);
+	if (when != 0)
+		error = sleepq_block_ns(when, 0, true, &lwp_park_syncobj, 0);
+	else
+		error = sleepq_block(timo, true, &lwp_park_syncobj, 0);
 	switch (error) {
 	case EWOULDBLOCK:
 		error = ETIMEDOUT;

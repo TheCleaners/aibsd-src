@@ -36515,7 +36515,9 @@
 ./usr/share/man/man9/cv_init.9			comp-sys-man		.man
 ./usr/share/man/man9/cv_signal.9		comp-sys-man		.man
 ./usr/share/man/man9/cv_timedwait.9		comp-sys-man		.man
+./usr/share/man/man9/cv_timedwait_ns.9		comp-sys-man		.man
 ./usr/share/man/man9/cv_timedwait_sig.9		comp-sys-man		.man
+./usr/share/man/man9/cv_timedwait_sig_ns.9	comp-sys-man		.man
 ./usr/share/man/man9/cv_wait.9			comp-sys-man		.man
 ./usr/share/man/man9/cv_wait_sig.9		comp-sys-man		.man
 ./usr/share/man/man9/cv_wakeup.9		comp-obsolete		obsolete

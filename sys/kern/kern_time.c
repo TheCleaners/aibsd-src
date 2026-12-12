@@ -73,6 +73,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_time.c,v 1.233 2026/09/20 13:46:48 riastradh Ex
 #include <sys/intr.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
+#include <sys/sysctl.h>
 #include <sys/kmem.h>
 #include <sys/lwp.h>
 #include <sys/mount.h>
@@ -369,20 +370,38 @@ clock_getres1(clockid_t clock_id, struct timespec *ts)
 }
 
 /*
- * A deadline left from now, in nanoseconds of uptime.  Sleeps longer
- * than 2^33 seconds are cut there; nanosleep1 sleeps again for what
- * is left.
+ * The shortest timer value or interval; shorter ones are rounded up
+ * (itimespecfix, itimerfix, EVFILT_TIMER).  Timers run at their time
+ * now rather than at ticks, so this, not the tick, bounds how often a
+ * periodic timer runs its callout.
  */
-static uint64_t
-nanosleep_deadline(const struct timespec *left)
-{
-	const time_t max = (time_t)1 << 33;
+int timer_min_ns = 10000;
 
-	if (left->tv_sec < 0)
-		return callout_nsecuptime();
-	if (left->tv_sec >= max)
-		return callout_nsecuptime() + (uint64_t)max * 1000000000;
-	return callout_nsecuptime() + timespec2ns(left);
+static int
+sysctl_kern_timer_min_ns(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int error, v = timer_min_ns;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error != 0 || newp == NULL)
+		return error;
+	if (v < 1 || v > 1000000000)
+		return EINVAL;
+	timer_min_ns = v;
+	return 0;
+}
+
+SYSCTL_SETUP(sysctl_kern_timer_setup, "sysctl kern.timer_min_ns setup")
+{
+
+	sysctl_createv(clog, 0, NULL, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+	    CTLTYPE_INT, "timer_min_ns",
+	    SYSCTL_DESCR("Shortest timer value or interval, in nanoseconds"),
+	    sysctl_kern_timer_min_ns, 0, NULL, 0,
+	    CTL_KERN, CTL_CREATE, CTL_EOL);
 }
 
 /* ARGSUSED */
@@ -445,15 +464,23 @@ int
 nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
     struct timespec *rmt)
 {
-	struct timespec rmtstart, rq;
-	int error, timo;
+	struct timespec rmtstart, rmtend, t0, *t;
+	uint64_t when = 0;
+	int error, err, timo = 0;
 
 	/*
-	 * ts2timo() rounds a relative request up to a whole tick in
-	 * place; the deadline path below wants the request as given.
+	 * The clocks that run with uptime, or are stepped against it,
+	 * sleep until a deadline in nanoseconds; the others, the CPU
+	 * time clocks, for ticks.
 	 */
-	rq = *rqt;
-	if ((error = ts2timo(clock_id, flags, rqt, &timo, &rmtstart)) != 0) {
+	error = ts2deadline(clock_id, flags, rqt, &when, &rmtstart);
+	if (error == EOPNOTSUPP) {
+		error = ts2timo(clock_id, flags, rqt, &timo, &rmtstart);
+		/* Avoid inadvertently sleeping forever. */
+		if (error == 0 && timo == 0)
+			timo = 1;
+	}
+	if (error != 0) {
 		if (error == ETIMEDOUT) {
 			error = 0;
 			if (rmt != NULL)
@@ -462,88 +489,14 @@ nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
 		return error;
 	}
 
-	/*
-	 * Avoid inadvertently sleeping forever
-	 */
-	if (timo == 0)
-		timo = 1;
-
-	/*
-	 * The clocks that run with uptime, or are stepped against it,
-	 * sleep until a deadline in nanoseconds rather than for ticks.
-	 * CLOCK_MONOTONIC is uptime: an absolute time is the deadline
-	 * itself.  Otherwise the deadline is the time left from now;
-	 * should CLOCK_REALTIME be stepped meanwhile, the loop below
-	 * finds time left and sleeps again.
-	 */
-	if (clock_id == CLOCK_MONOTONIC || clock_id == CLOCK_REALTIME) {
-		uint64_t when;
-
-		if (clock_id == CLOCK_MONOTONIC && (flags & TIMER_ABSTIME) &&
-		    rq.tv_sec < ((time_t)1 << 33))
-			when = timespec2ns(&rq);
-		else {
-			struct timespec left;
-
-			if (flags & TIMER_ABSTIME) {
-				if (clock_gettime1(clock_id, &left) != 0)
-					goto ticks;
-				timespecsub(&rq, &left, &left);
-			} else
-				left = rq;
-			when = nanosleep_deadline(&left);
-		}
-		if (when == 0)
-			when = 1;
-	again_ns:
-		error = kpause_ns("nanoslp", true, when, 0, NULL);
-		if (error == EWOULDBLOCK)
-			error = 0;
-		if (rmt != NULL || error == 0) {
-			struct timespec rmtend;
-			struct timespec t0;
-			struct timespec *t;
-			int err;
-
-			err = clock_gettime1(clock_id, &rmtend);
-			if (err != 0)
-				return err;
-
-			t = (rmt != NULL) ? rmt : &t0;
-			if (flags & TIMER_ABSTIME) {
-				timespecsub(&rq, &rmtend, t);
-			} else {
-				if (timespeccmp(&rmtend, &rmtstart, <))
-					timespecclear(t); /* clock wound back */
-				else
-					timespecsub(&rmtend, &rmtstart, t);
-				if (timespeccmp(&rq, t, <))
-					timespecclear(t);
-				else
-					timespecsub(&rq, t, t);
-			}
-			if (t->tv_sec < 0)
-				timespecclear(t);
-			if (error == 0 && timespecisset(t)) {
-				when = nanosleep_deadline(t);
-				goto again_ns;
-			}
-		}
-		if (error == ERESTART)
-			error = SET_ERROR(EINTR);
-		return error;
-	}
-ticks:
 again:
-	error = kpause("nanoslp", true, timo, NULL);
+	if (when != 0)
+		error = kpause_ns("nanoslp", true, when, 0, NULL);
+	else
+		error = kpause("nanoslp", true, timo, NULL);
 	if (error == EWOULDBLOCK)
 		error = 0;
 	if (rmt != NULL || error == 0) {
-		struct timespec rmtend;
-		struct timespec t0;
-		struct timespec *t;
-		int err;
-
 		err = clock_gettime1(clock_id, &rmtend);
 		if (err != 0)
 			return err;
@@ -563,7 +516,11 @@ again:
 		}
 		if (t->tv_sec < 0)
 			timespecclear(t);
-		if (error == 0) {
+		if (error == 0 && timespecisset(t)) {
+			if (when != 0) {
+				when = tsdeadline(t);
+				goto again;
+			}
 			timo = tstohz(t);
 			if (timo > 0)
 				goto again;
@@ -924,19 +881,31 @@ itimer_decr(struct itimer *it, int nsec)
 static void
 itimer_arm_real(struct itimer * const it)
 {
+	struct timespec now, left;
+	const struct timespec *value = &it->it_time.it_value;
+	uint64_t when;
 
 	KASSERT(!it->it_dying);
 	KASSERT(!CLOCK_VIRTUAL_P(it->it_clockid));
 	KASSERT(!callout_pending(&it->it_ch));
 
 	/*
-	 * Don't need to check tshzto() return value, here.
-	 * callout_schedule() does it for us.
+	 * The callout is due at the timer's value, in nanoseconds of
+	 * uptime: CLOCK_MONOTONIC is uptime, CLOCK_REALTIME the time
+	 * left from now.  A value in the past is due at once.
 	 */
-	callout_schedule(&it->it_ch,
-	    (it->it_clockid == CLOCK_MONOTONIC
-		? tshztoup(&it->it_time.it_value)
-		: tshzto(&it->it_time.it_value)));
+	if (it->it_clockid == CLOCK_MONOTONIC &&
+	    value->tv_sec < ((time_t)1 << 33)) {
+		when = timespec2ns(value);
+	} else {
+		if (it->it_clockid == CLOCK_MONOTONIC)
+			nanouptime(&now);
+		else
+			nanotime(&now);
+		timespecsub(value, &now, &left);
+		when = tsdeadline(&left);
+	}
+	callout_schedule_ns(&it->it_ch, when, 0);
 }
 
 /*
@@ -964,10 +933,14 @@ itimer_callout(void *arg)
 		return;
 	}
 
+	/*
+	 * The precise time: the callout runs at its deadline, and the
+	 * time of the last tick may still be before it.
+	 */
 	if (it->it_clockid == CLOCK_MONOTONIC) {
-		getnanouptime(&now);
+		nanouptime(&now);
 	} else {
-		getnanotime(&now);
+		nanotime(&now);
 	}
 
 	/*

@@ -938,6 +938,7 @@ do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, clockid_t clock_id,
     struct timespec *abstime)
 {
 	int fd, error, timeo;
+	uint64_t when;
 	ksem_t *ks;
 
 	error = ksem_get(id, &ks, &fd);
@@ -947,16 +948,31 @@ do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, clockid_t clock_id,
 	KASSERT(mutex_owned(&ks->ks_lock));
 	while (ks->ks_value == 0) {
 		ks->ks_waiters++;
+		timeo = 0;
+		when = 0;
 		if (!try_p && abstime != NULL) {
-			error = ts2timo(clock_id, TIMER_ABSTIME, abstime,
-			    &timeo, NULL);
-			if (error != 0)
+			/*
+			 * Until a deadline in nanoseconds where the clock
+			 * allows, else for ticks.
+			 */
+			error = ts2deadline(clock_id, TIMER_ABSTIME, abstime,
+			    &when, NULL);
+			if (error == EOPNOTSUPP)
+				error = ts2timo(clock_id, TIMER_ABSTIME,
+				    abstime, &timeo, NULL);
+			if (error != 0) {
+				ks->ks_waiters--;
 				goto out;
-		} else {
-			timeo = 0;
+			}
 		}
-		error = try_p ? SET_ERROR(EAGAIN) : cv_timedwait_sig(&ks->ks_cv,
-		    &ks->ks_lock, timeo);
+		if (try_p)
+			error = SET_ERROR(EAGAIN);
+		else if (when != 0)
+			error = cv_timedwait_sig_ns(&ks->ks_cv, &ks->ks_lock,
+			    when, 0);
+		else
+			error = cv_timedwait_sig(&ks->ks_cv, &ks->ks_lock,
+			    timeo);
 		ks->ks_waiters--;
 		if (error)
 			goto out;

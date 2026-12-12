@@ -651,25 +651,28 @@ mq_recv1(mqd_t mqdes, void *msg_ptr, size_t msg_len, u_int *msg_prio,
 
 	/* Check if queue is empty */
 	while (mqattr->mq_curmsgs == 0) {
-		int t;
+		uint64_t when = 0;
 
 		if (mqattr->mq_flags & O_NONBLOCK) {
 			error = EAGAIN;
 			goto error;
 		}
 		if (ts) {
-			error = ts2timo(CLOCK_REALTIME, TIMER_ABSTIME, ts, &t,
-			    NULL);
+			error = ts2deadline(CLOCK_REALTIME, TIMER_ABSTIME, ts,
+			    &when, NULL);
 			if (error)
 				goto error;
-		} else
-			t = 0;
+		}
 		/*
 		 * Block until someone sends the message.
 		 * While doing this, notification should not be sent.
 		 */
 		mqattr->mq_flags |= MQ_RECEIVE;
-		error = cv_timedwait_sig(&mq->mq_send_cv, &mq->mq_mtx, t);
+		if (when != 0)
+			error = cv_timedwait_sig_ns(&mq->mq_send_cv,
+			    &mq->mq_mtx, when, 0);
+		else
+			error = cv_wait_sig(&mq->mq_send_cv, &mq->mq_mtx);
 		mqattr->mq_flags &= ~MQ_RECEIVE;
 		if (error || (mqattr->mq_flags & MQ_UNLINKED)) {
 			error = (error == EWOULDBLOCK) ? ETIMEDOUT : EINTR;
@@ -834,21 +837,24 @@ mq_send1(mqd_t mqdes, const char *msg_ptr, size_t msg_len, u_int msg_prio,
 
 	/* Check if queue is full */
 	while (mqattr->mq_curmsgs >= mqattr->mq_maxmsg) {
-		int t;
+		uint64_t when = 0;
 
 		if (mqattr->mq_flags & O_NONBLOCK) {
 			error = EAGAIN;
 			goto error;
 		}
 		if (ts) {
-			error = ts2timo(CLOCK_REALTIME, TIMER_ABSTIME, ts, &t,
-			    NULL);
+			error = ts2deadline(CLOCK_REALTIME, TIMER_ABSTIME, ts,
+			    &when, NULL);
 			if (error)
 				goto error;
-		} else
-			t = 0;
+		}
 		/* Block until queue becomes available */
-		error = cv_timedwait_sig(&mq->mq_recv_cv, &mq->mq_mtx, t);
+		if (when != 0)
+			error = cv_timedwait_sig_ns(&mq->mq_recv_cv,
+			    &mq->mq_mtx, when, 0);
+		else
+			error = cv_wait_sig(&mq->mq_recv_cv, &mq->mq_mtx);
 		if (error || (mqattr->mq_flags & MQ_UNLINKED)) {
 			error = (error == EWOULDBLOCK) ? ETIMEDOUT : error;
 			goto error;

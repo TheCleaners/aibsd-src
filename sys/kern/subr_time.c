@@ -47,6 +47,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_time.c,v 1.43 2026/01/04 03:21:11 riastradh Exp
 #include <sys/time.h>
 #include <sys/timetc.h>
 #include <sys/timex.h>
+#include <sys/callout.h>
 
 /*
  * Compute number of hz until specified time.  Used to compute second
@@ -235,5 +236,72 @@ ts2timo(clockid_t clock_id, int flags, struct timespec *ts,
 	*timo = tstohz(ts);
 	KASSERT(*timo > 0);
 
+	return 0;
+}
+
+/*
+ * Timeouts as deadlines for callout_schedule_ns(9), kpause_ns(9) and
+ * cv_timedwait_ns(9): nanoseconds of uptime.  A timeout longer than
+ * 2^33 seconds (272 years) is cut there; who waits until the time has
+ * passed waits again.
+ */
+#define	TSDEADLINE_MAX	((time_t)1 << 33)
+
+/* The deadline that is left from now. */
+uint64_t
+tsdeadline(const struct timespec *left)
+{
+	const uint64_t now = callout_nsecuptime();
+
+	if (left->tv_sec < 0)
+		return now;
+	if (left->tv_sec >= TSDEADLINE_MAX)
+		return now + (uint64_t)TSDEADLINE_MAX * 1000000000;
+	return now + timespec2ns(left);
+}
+
+/*
+ * ts2deadline: as ts2timo, but the deadline rather than ticks, for the
+ * clocks that run with uptime or are stepped against it.  An absolute
+ * CLOCK_MONOTONIC time is the deadline itself; otherwise the deadline
+ * is the time left from now, and should CLOCK_REALTIME be stepped
+ * meanwhile, the caller finds time left, or none, when it wakes.
+ * EOPNOTSUPP for other clocks: those go by ts2timo.  ts is not
+ * changed.
+ */
+int
+ts2deadline(clockid_t clock_id, int flags, const struct timespec *ts,
+    uint64_t *whenp, struct timespec *start)
+{
+	struct timespec now, left;
+	int error;
+
+	if (clock_id != CLOCK_MONOTONIC && clock_id != CLOCK_REALTIME)
+		return EOPNOTSUPP;
+	if (ts->tv_nsec < 0 || ts->tv_nsec >= 1000000000L)
+		return SET_ERROR(EINVAL);
+
+	if ((flags & TIMER_ABSTIME) != 0 || start != NULL) {
+		error = clock_gettime1(clock_id, &now);
+		if (error != 0)
+			return error;
+		if (start != NULL)
+			*start = now;
+	}
+
+	if ((flags & TIMER_ABSTIME) != 0) {
+		if (!timespecsubok(ts, &now))
+			return SET_ERROR(EINVAL);
+		timespecsub(ts, &now, &left);
+	} else
+		left = *ts;
+	if (left.tv_sec < 0 || (left.tv_sec == 0 && left.tv_nsec == 0))
+		return SET_ERROR(ETIMEDOUT);
+
+	if (clock_id == CLOCK_MONOTONIC && (flags & TIMER_ABSTIME) != 0 &&
+	    ts->tv_sec < TSDEADLINE_MAX)
+		*whenp = timespec2ns(ts);
+	else
+		*whenp = tsdeadline(&left);
 	return 0;
 }
