@@ -128,8 +128,8 @@ __KERNEL_RCSID(0, "$NetBSD: if.c,v 1.541 2026/09/22 16:29:11 joe Exp $");
 #include <net/if_dl.h>
 #include <net/if_ether.h>
 #include <net/if_media.h>
-#include <net80211/ieee80211.h>
-#include <net80211/ieee80211_ioctl.h>
+#include <net80211/legacy/ieee80211.h>
+#include <net80211/legacy/ieee80211_ioctl.h>
 #include <net/if_types.h>
 #include <net/route.h>
 #include <sys/module.h>

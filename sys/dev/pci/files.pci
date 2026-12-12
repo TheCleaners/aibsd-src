@@ -810,7 +810,7 @@ attach	rtw at pci with rtw_pci
 file	dev/pci/if_rtw_pci.c		rtw_pci
 
 # Realtek RTL8188CE Mini-PCIe
-device	rtwn: ifnet, arp, wlan, firmload
+device	rtwn: ifnet, arp, wlan_legacy, firmload
 attach	rtwn at pci
 file	dev/pci/if_rtwn.c		rtwn
 
@@ -922,27 +922,27 @@ attach	re at pci with re_pci
 file	dev/pci/if_re_pci.c		re_pci
 
 # Intel PRO/Wireless 2100
-device	ipw: ifnet, arp, wlan, firmload
+device	ipw: ifnet, arp, wlan_legacy, firmload
 attach	ipw at pci
 file	dev/pci/if_ipw.c		ipw
 
 # Intel PRO/Wireless 2200BG/2915ABG
-device	iwi: ifnet, arp, wlan, firmload
+device	iwi: ifnet, arp, wlan_legacy, firmload
 attach	iwi at pci
 file	dev/pci/if_iwi.c		iwi
 
 # Intel PRO/Wireless 3945ABG
-device	wpi: ifnet, arp, wlan, firmload
+device	wpi: ifnet, arp, wlan_legacy, firmload
 attach	wpi at pci
 file	dev/pci/if_wpi.c		wpi
 
 # Intel PRO/Wireless 4965AGN Mini-PCI Adapter
-device	iwn: ifnet, arp, wlan, firmload
+device	iwn: ifnet, arp, wlan_legacy, firmload
 attach	iwn at pci
 file	dev/pci/if_iwn.c		iwn
 
 # Intel Centrino 7260
-device	iwm: ifnet, arp, wlan, firmload
+device	iwm: ifnet, arp, wlan_legacy, firmload
 attach	iwm at pci
 file	dev/pci/if_iwm.c		iwm
 

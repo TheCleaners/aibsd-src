@@ -62,9 +62,9 @@ __KERNEL_RCSID(0, "$NetBSD: if_urtwn.c,v 1.121 2026/01/10 09:50:06 mlelstv Exp $
 #include <netinet/ip.h>
 #include <netinet/if_inarp.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <dev/firmload.h>
 

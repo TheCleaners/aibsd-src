@@ -48,9 +48,9 @@
 #include <net/if_media.h>
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <external/isc/atheros_hal/dist/ah.h>
 

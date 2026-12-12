@@ -28,7 +28,7 @@
 #include <net/if.h>
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211.h>
+#include <net80211/legacy/ieee80211.h>
 
 /* SDIO registers */
 #define BWFM_SDIO_FUNC1_SBADDRLOW		0x1000A

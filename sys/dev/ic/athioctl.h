@@ -49,7 +49,7 @@
 
 #include <net/if.h>
 
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 struct ath_stats {
 	u_int32_t	ast_watchdog;	/* device reset by watchdog */

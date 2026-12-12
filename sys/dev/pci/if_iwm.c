@@ -140,9 +140,9 @@ __KERNEL_RCSID(0, "$NetBSD: if_iwm.c,v 1.94 2026/09/02 04:48:07 mlelstv Exp $");
 #include <netinet/in.h>
 #include <netinet/ip.h>
 
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_amrr.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_amrr.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #define DEVNAME(_s)	device_xname((_s)->sc_dev)
 #define IC2IFP(_ic_)	((_ic_)->ic_ifp)

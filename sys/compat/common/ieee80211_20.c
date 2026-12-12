@@ -63,8 +63,8 @@ __KERNEL_RCSID(0, "$NetBSD: ieee80211_20.c,v 1.7 2021/09/07 11:43:02 riastradh E
 #include <net/if_media.h>
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_ioctl.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_ioctl.h>
 
 #include <dev/ic/wi_ieee.h>
 

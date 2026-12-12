@@ -43,10 +43,10 @@ __KERNEL_RCSID(0, "$NetBSD: if_bwi_sdio.c,v 1.1 2025/01/19 00:29:29 jmcneill Exp
 
 #include <netinet/in.h>
 
-#include <net80211/ieee80211_node.h>
-#include <net80211/ieee80211_amrr.h>
-#include <net80211/ieee80211_radiotap.h>
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_node.h>
+#include <net80211/legacy/ieee80211_amrr.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <dev/ic/bwireg.h>
 #include <dev/ic/bwivar.h>

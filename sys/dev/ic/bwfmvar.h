@@ -30,9 +30,9 @@
 
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211.h>
-#include <net80211/ieee80211_proto.h>
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211.h>
+#include <net80211/legacy/ieee80211_proto.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 struct ieee80211_key;
 struct mbuf;

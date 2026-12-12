@@ -57,10 +57,10 @@ __KERNEL_RCSID(0, "$NetBSD: if_zyd.c,v 1.62 2026/08/29 01:59:51 maya Exp $");
 #include <netinet/in_var.h>
 #include <netinet/ip.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_amrr.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_amrr.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <dev/firmload.h>
 

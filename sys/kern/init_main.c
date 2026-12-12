@@ -197,7 +197,7 @@ extern void *_binary_splash_image_end;
 #include <sys/ktrace.h>
 #endif
 #include <sys/kauth.h>
-#include <net80211/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
 #include <sys/cprng.h>
 #include <sys/psref.h>
 #include <sys/radixtree.h>

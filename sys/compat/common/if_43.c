@@ -66,7 +66,7 @@ __KERNEL_RCSID(0, "$NetBSD: if_43.c,v 1.27 2023/03/30 17:48:10 riastradh Exp $")
 #include <netinet/ip.h>
 #include <net/if_gre.h>
 #include <net/if_tap.h>
-#include <net80211/ieee80211_ioctl.h>
+#include <net80211/legacy/ieee80211_ioctl.h>
 #include <netinet6/in6_var.h>
 #include <netinet6/nd6.h>
 #include <compat/net/if.h>

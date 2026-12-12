@@ -60,9 +60,9 @@ __KERNEL_RCSID(0, "$NetBSD: atw.c,v 1.172 2021/09/21 14:42:01 christos Exp $");
 #include <net/if_media.h>
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <net/bpf.h>
 

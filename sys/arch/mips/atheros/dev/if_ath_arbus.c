@@ -53,8 +53,8 @@ __KERNEL_RCSID(0, "$NetBSD: if_ath_arbus.c,v 1.23 2022/09/29 07:00:46 skrll Exp 
 
 #include <netinet/in.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <mips/atheros/include/arbusvar.h>
 #include <mips/atheros/include/platform.h>

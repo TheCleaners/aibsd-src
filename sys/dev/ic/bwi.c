@@ -78,10 +78,10 @@ __KERNEL_RCSID(0, "$NetBSD: bwi.c,v 1.45 2025/10/23 21:19:25 jmcneill Exp $");
 
 #include <net/bpf.h>
 
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_var.h>
 /* [TRC: XXX amrr] */
-#include <net80211/ieee80211_amrr.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_amrr.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <dev/ic/bwireg.h>
 #include <dev/ic/bwivar.h>

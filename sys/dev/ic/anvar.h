@@ -36,7 +36,7 @@
 #ifndef _DEV_IC_ANVAR_H
 #define _DEV_IC_ANVAR_H
 
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #define AN_TIMEOUT	65536
 #define	AN_MAGIC	0x414e

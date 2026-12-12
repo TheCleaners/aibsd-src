@@ -68,7 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: uipc_syscalls_43.c,v 1.53 2026/09/20 13:45:00 riastr
 #include <netinet/ip.h>
 #include <net/if_gre.h>
 #include <net/if_tap.h>
-#include <net80211/ieee80211_ioctl.h>
+#include <net80211/legacy/ieee80211_ioctl.h>
 #include <netinet6/in6_var.h>
 #include <netinet6/nd6.h>
 #include <compat/sys/socket.h>

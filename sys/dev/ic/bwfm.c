@@ -39,7 +39,7 @@
 
 #include <netinet/in.h>
 
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <dev/firmload.h>
 

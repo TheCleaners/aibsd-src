@@ -54,9 +54,9 @@ __KERNEL_RCSID(0, "$NetBSD: arn5416.c,v 1.4 2025/12/01 21:24:29 andvar Exp $");
 #include <netinet/in_var.h>
 #include <netinet/ip.h>
 
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_amrr.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_amrr.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <dev/ic/athnreg.h>
 #include <dev/ic/athnvar.h>

@@ -68,7 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: athrate-sample.c,v 1.21 2021/08/09 21:20:50 andvar E
 #include <net/if_arp.h>
 #include <net/if_ether.h>		/* XXX for ether_sprintf */
 
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <net/bpf.h>
 

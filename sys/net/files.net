@@ -18,7 +18,7 @@ define	netcons_core
 defflag opt_netcons.h			NETCONS: netcons_core, libsodium_sign
 defflag opt_netcons.h			NETCONS_NOAUTH: netcons_core
 file	net/netcons.c			netcons_core
-file	net/if_ethersubr.c		ether | netatalk | wlan	needs-flag
+file	net/if_ethersubr.c		ether | netatalk | wlan_legacy	needs-flag
 file	net/if_faith.c			faith & (inet | inet6)	needs-flag
 file	net/if_gif.c			gif			needs-flag
 file	net/if_gre.c			gre			needs-flag

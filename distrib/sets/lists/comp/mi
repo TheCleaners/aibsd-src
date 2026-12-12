@@ -4815,6 +4815,18 @@
 ./usr/include/net80211/ieee80211_rssadapt.h	comp-c-include
 ./usr/include/net80211/ieee80211_sysctl.h	comp-c-include
 ./usr/include/net80211/ieee80211_var.h		comp-c-include
+./usr/include/net80211/legacy/_ieee80211.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_crypto.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_ioctl.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_legacy_names.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_netbsd.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_node.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_proto.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_radiotap.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_rssadapt.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_sysctl.h	comp-c-include
+./usr/include/net80211/legacy/ieee80211_var.h	comp-c-include
 ./usr/include/netatalk/aarp.h			comp-c-include
 ./usr/include/netatalk/at.h			comp-c-include
 ./usr/include/netatalk/at_extern.h		comp-c-include
@@ -6365,6 +6377,8 @@
 ./usr/lib/librumpnet_wg_p.a			comp-c-proflib		rump,profile
 ./usr/lib/librumpnet_wireguard.a		comp-obsolete		obsolete
 ./usr/lib/librumpnet_wireguard_p.a		comp-obsolete		obsolete
+./usr/lib/librumpnet_wlan.a			comp-c-lib		rump
+./usr/lib/librumpnet_wlan_p.a			comp-c-proflib		rump,profile
 ./usr/lib/librumpres.a				comp-c-lib		compatfile,rump
 ./usr/lib/librumpres_p.a			comp-c-proflib		compatfile,rump,profile
 ./usr/lib/librumpuser.a				comp-c-lib		compatfile,rump

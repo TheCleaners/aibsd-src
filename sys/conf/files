@@ -370,6 +370,15 @@ defparam opt_memory_disk_image.h	makeoptions_MEMORY_DISK_IMAGE
 defflag opt_tftproot.h		TFTPROOT TFTPROOT_DEBUG
 
 defflag	opt_wlan.h		WLAN
+defflag	opt_wlan.h		IEEE80211_DEBUG IEEE80211_DEBUG_REFCNT
+				IEEE80211_SUPPORT_MESH IEEE80211_SUPPORT_SUPERG
+				IEEE80211_SUPPORT_TDMA IEEE80211_DFS_DEBUG
+defparam opt_tdma.h		TDMA_SLOTLEN_DEFAULT TDMA_SLOTCNT_DEFAULT
+				TDMA_BINTVAL_DEFAULT TDMA_TXRATE_11B_DEFAULT
+				TDMA_TXRATE_11G_DEFAULT TDMA_TXRATE_11A_DEFAULT
+				TDMA_TXRATE_TURBO_DEFAULT TDMA_TXRATE_HALF_DEFAULT
+				TDMA_TXRATE_QUARTER_DEFAULT TDMA_TXRATE_11NA_DEFAULT
+				TDMA_TXRATE_11NG_DEFAULT
 
 # Machine-independent device majors assignments
 include "conf/majors"
@@ -517,7 +526,8 @@ define	arcnet
 define	ether
 define	ieee1394
 define	sppp
-define	wlan: aes
+define	wlan_legacy: aes
+define	wlan: aes, ether, sbuf
 define	crypto
 
 # TPM
@@ -737,18 +747,18 @@ file    dev/isa/elink.c                 elink
 
 # Aironet PC4500/PC4800
 #
-device	an: arp, wlan, ifnet
+device	an: arp, wlan_legacy, ifnet
 file	dev/ic/an.c			an
 
 # AMD 79c930-based 802.11 cards
 #
-device	awi: arp, wlan, ifnet
+device	awi: arp, wlan_legacy, ifnet
 file	dev/ic/awi.c			awi
 file	dev/ic/am79c930.c		awi
 
 # Lucent & Intersil WaveLan IEEE (802.11)
 #
-device	wi: arp, wlan, ifnet
+device	wi: arp, wlan_legacy, ifnet
 file	dev/ic/wi.c			wi
 
 # Atheros HAL
@@ -757,31 +767,31 @@ include "external/isc/atheros_hal/conf/files.ath_hal"
 
 # Atheros 5210/5211/5212 multi-mode 802.11
 #
-device	ath: arp, wlan, ifnet
+device	ath: arp, wlan_legacy, ifnet
 file	dev/ic/ath.c			ath
 file	dev/ic/ath_netbsd.c		ath
 file	dev/ic/athrate-sample.c		ath
 
 # ADMtek ADM8211 802.11
 #
-device	atw: arp, wlan, ifnet, smc93cx6
+device	atw: arp, wlan_legacy, ifnet, smc93cx6
 file	dev/ic/atw.c			atw
 
 # Realtek RTL8180 802.11
 #
-device rtw: arp, wlan, ifnet, smc93cx6
+device rtw: arp, wlan_legacy, ifnet, smc93cx6
 file	dev/ic/rtw.c			rtw
 file	dev/ic/rtwphy.c			rtw
 file	dev/ic/rtwphyio.c		rtw
 
 # Ralink RT2500/RT2600/RT2860 802.11
-device	ral: arp, ether, ifnet, wlan, firmload
+device	ral: arp, ether, ifnet, wlan_legacy, firmload
 file	dev/ic/rt2560.c			ral
 file	dev/ic/rt2661.c			ral
 file	dev/ic/rt2860.c			ral
 
 # Marvell Libertas Open
-device  malo: arp, ether, ifnet, wlan, firmload
+device  malo: arp, ether, ifnet, wlan_legacy, firmload
 file    dev/ic/malo.c           malo
 
 # 3Com Etherlink-III Ethernet controller
@@ -1436,7 +1446,7 @@ file	dev/ic/iic_cpcbus.c		iic_cpcbus
 
 
 # Broadcom AirForce / Apple Airport Extreme
-device	bwi: arp, ifnet, firmload, wlan
+device	bwi: arp, ifnet, firmload, wlan_legacy
 file	dev/ic/bwi.c			bwi
 
 # DM9000 Ethernet controllers
@@ -1453,7 +1463,7 @@ attach	ld at nvme with ld_nvme
 file	dev/ic/ld_nvme.c		ld_nvme
 
 # Broadcom FullMAC 802.11 driver
-device	bwfm: arp, ifnet, wlan, firmload
+device	bwfm: arp, ifnet, wlan_legacy, firmload
 file	dev/ic/bwfm.c			bwfm
 
 # QEMU Firmware Configuration (fw_cfg) device

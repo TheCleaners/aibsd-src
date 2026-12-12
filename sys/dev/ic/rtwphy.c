@@ -45,9 +45,9 @@ __KERNEL_RCSID(0, "$NetBSD: rtwphy.c,v 1.17 2019/11/10 21:16:35 chs Exp $");
 #include <net/if_media.h>
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_radiotap.h>
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <dev/ic/rtwreg.h>
 #include <dev/ic/max2820reg.h>

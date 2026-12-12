@@ -67,7 +67,7 @@ __KERNEL_RCSID(0, "$NetBSD: athrate-amrr.c,v 1.13 2019/11/10 21:16:35 chs Exp $"
 #include <net/if_arp.h>
 #include <net/if_ether.h>		/* XXX for ether_sprintf */
 
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <net/bpf.h>
 

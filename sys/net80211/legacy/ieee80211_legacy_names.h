@@ -1,0 +1,196 @@
+/*	$NetBSD$	*/
+
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 The aiBSD contributors.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * The legacy 802.11 stack (net80211 as imported from FreeBSD in 2005)
+ * lives on next to the current one while drivers move over.  Its global
+ * symbols get a "legacy" infix here, in every kernel file that includes
+ * one of its headers, so that both stacks link into one kernel.
+ * Generated from the stack's objects (nm); keep it complete when adding
+ * a global function or variable to legacy/.
+ */
+
+#ifndef _NET80211_LEGACY_IEEE80211_LEGACY_NAMES_H_
+#define _NET80211_LEGACY_IEEE80211_LEGACY_NAMES_H_
+
+#ifdef _KERNEL
+#define	get_random_bytes	ieee80211_legacy_get_random_bytes
+#define	ieee80211_aclator_get	ieee80211_legacy_aclator_get
+#define	ieee80211_aclator_register	ieee80211_legacy_aclator_register
+#define	ieee80211_aclator_unregister	ieee80211_legacy_aclator_unregister
+#define	ieee80211_add_neighbor	ieee80211_legacy_add_neighbor
+#define	ieee80211_add_rates	ieee80211_legacy_add_rates
+#define	ieee80211_add_scan	ieee80211_legacy_add_scan
+#define	ieee80211_add_ssid	ieee80211_legacy_add_ssid
+#define	ieee80211_add_wme_info	ieee80211_legacy_add_wme_info
+#define	ieee80211_add_wpa	ieee80211_legacy_add_wpa
+#define	ieee80211_add_xrates	ieee80211_legacy_add_xrates
+#define	ieee80211_alloc_node	ieee80211_legacy_alloc_node
+#define	ieee80211_amrr_choose	ieee80211_legacy_amrr_choose
+#define	ieee80211_amrr_node_init	ieee80211_legacy_amrr_node_init
+#define	ieee80211_announce	ieee80211_legacy_announce
+#define	ieee80211_authenticator_get	ieee80211_legacy_authenticator_get
+#define	ieee80211_authenticator_register	ieee80211_legacy_authenticator_register
+#define	ieee80211_authenticator_unregister	ieee80211_legacy_authenticator_unregister
+#define	ieee80211_beacon_alloc	ieee80211_legacy_beacon_alloc
+#define	ieee80211_beacon_miss	ieee80211_legacy_beacon_miss
+#define	ieee80211_beacon_update	ieee80211_legacy_beacon_update
+#define	ieee80211_begin_scan	ieee80211_legacy_begin_scan
+#define	ieee80211_cancel_scan	ieee80211_legacy_cancel_scan
+#define	ieee80211_cfgget	ieee80211_legacy_cfgget
+#define	ieee80211_cfgset	ieee80211_legacy_cfgset
+#define	ieee80211_chan2ieee	ieee80211_legacy_chan2ieee
+#define	ieee80211_chan2mode	ieee80211_legacy_chan2mode
+#define	ieee80211_channel_anyc	ieee80211_legacy_channel_anyc
+#define	ieee80211_cipher_ccmp	ieee80211_legacy_cipher_ccmp
+#define	ieee80211_cipher_none	ieee80211_legacy_cipher_none
+#define	ieee80211_cipher_tkip	ieee80211_legacy_cipher_tkip
+#define	ieee80211_cipher_wep	ieee80211_legacy_cipher_wep
+#define	ieee80211_classify	ieee80211_legacy_classify
+#define	ieee80211_compute_duration	ieee80211_legacy_compute_duration
+#define	ieee80211_create_ibss	ieee80211_legacy_create_ibss
+#define	ieee80211_crypto_attach	ieee80211_legacy_crypto_attach
+#define	ieee80211_crypto_available	ieee80211_legacy_crypto_available
+#define	ieee80211_crypto_decap	ieee80211_legacy_crypto_decap
+#define	ieee80211_crypto_delglobalkeys	ieee80211_legacy_crypto_delglobalkeys
+#define	ieee80211_crypto_delkey	ieee80211_legacy_crypto_delkey
+#define	ieee80211_crypto_detach	ieee80211_legacy_crypto_detach
+#define	ieee80211_crypto_encap	ieee80211_legacy_crypto_encap
+#define	ieee80211_crypto_newkey	ieee80211_legacy_crypto_newkey
+#define	ieee80211_crypto_register	ieee80211_legacy_crypto_register
+#define	ieee80211_crypto_setkey	ieee80211_legacy_crypto_setkey
+#define	ieee80211_crypto_unregister	ieee80211_legacy_crypto_unregister
+#define	ieee80211_ctl_subtype_name	ieee80211_legacy_ctl_subtype_name
+#define	ieee80211_debug	ieee80211_legacy_debug
+#define	ieee80211_drain_ifq	ieee80211_legacy_drain_ifq
+#define	ieee80211_dump_node	ieee80211_legacy_dump_node
+#define	ieee80211_dump_nodes	ieee80211_legacy_dump_nodes
+#define	ieee80211_dump_pkt	ieee80211_legacy_dump_pkt
+#define	ieee80211_dup_bss	ieee80211_legacy_dup_bss
+#define	ieee80211_encap	ieee80211_legacy_encap
+#define	ieee80211_end_scan	ieee80211_legacy_end_scan
+#define	ieee80211_fakeup_adhoc_node	ieee80211_legacy_fakeup_adhoc_node
+#define	ieee80211_find_node	ieee80211_legacy_find_node
+#define	ieee80211_find_node_with_channel	ieee80211_legacy_find_node_with_channel
+#define	ieee80211_find_node_with_ssid	ieee80211_legacy_find_node_with_ssid
+#define	ieee80211_find_rxnode	ieee80211_legacy_find_rxnode
+#define	ieee80211_find_rxnode_withkey	ieee80211_legacy_find_rxnode_withkey
+#define	ieee80211_find_txnode	ieee80211_legacy_find_txnode
+#define	ieee80211_find_vap	ieee80211_legacy_find_vap
+#define	ieee80211_fix_rate	ieee80211_legacy_fix_rate
+#define	ieee80211_free_node	ieee80211_legacy_free_node
+#define	ieee80211_get_cts_to_self	ieee80211_legacy_get_cts_to_self
+#define	ieee80211_get_rate	ieee80211_legacy_get_rate
+#define	ieee80211_get_rts	ieee80211_legacy_get_rts
+#define	ieee80211_getmgtframe	ieee80211_legacy_getmgtframe
+#define	ieee80211_getrssi	ieee80211_legacy_getrssi
+#define	ieee80211_ibss_merge	ieee80211_legacy_ibss_merge
+#define	ieee80211_ieee2mhz	ieee80211_legacy_ieee2mhz
+#define	ieee80211_ifattach	ieee80211_legacy_ifattach
+#define	ieee80211_ifdetach	ieee80211_legacy_ifdetach
+#define	ieee80211_init	ieee80211_legacy_init
+#define	ieee80211_init_neighbor	ieee80211_legacy_init_neighbor
+#define	ieee80211_input	ieee80211_legacy_input
+#define	ieee80211_ioctl	ieee80211_legacy_ioctl
+#define	ieee80211_iserp_rateset	ieee80211_legacy_iserp_rateset
+#define	ieee80211_iterate_nodes	ieee80211_legacy_iterate_nodes
+#define	ieee80211_load_module	ieee80211_legacy_load_module
+#define	ieee80211_media2rate	ieee80211_legacy_media2rate
+#define	ieee80211_media_change	ieee80211_legacy_media_change
+#define	ieee80211_media_init	ieee80211_legacy_media_init
+#define	ieee80211_media_init_with_lock	ieee80211_legacy_media_init_with_lock
+#define	ieee80211_media_status	ieee80211_legacy_media_status
+#define	ieee80211_merge_print_intvl	ieee80211_legacy_merge_print_intvl
+#define	ieee80211_mgt_subtype_name	ieee80211_legacy_mgt_subtype_name
+#define	ieee80211_mhz2ieee	ieee80211_legacy_mhz2ieee
+#define	ieee80211_next_scan	ieee80211_legacy_next_scan
+#define	ieee80211_node_attach	ieee80211_legacy_node_attach
+#define	ieee80211_node_authorize	ieee80211_legacy_node_authorize
+#define	ieee80211_node_dectestref	ieee80211_legacy_node_dectestref
+#define	ieee80211_node_delucastkey	ieee80211_legacy_node_delucastkey
+#define	ieee80211_node_detach	ieee80211_legacy_node_detach
+#define	ieee80211_node_join	ieee80211_legacy_node_join
+#define	ieee80211_node_lateattach	ieee80211_legacy_node_lateattach
+#define	ieee80211_node_leave	ieee80211_legacy_node_leave
+#define	ieee80211_node_table_reset	ieee80211_legacy_node_table_reset
+#define	ieee80211_node_unauthorize	ieee80211_legacy_node_unauthorize
+#define	ieee80211_note	ieee80211_legacy_note
+#define	ieee80211_note_mac	ieee80211_legacy_note_mac
+#define	ieee80211_notify_michael_failure	ieee80211_legacy_notify_michael_failure
+#define	ieee80211_notify_node_join	ieee80211_legacy_notify_node_join
+#define	ieee80211_notify_node_leave	ieee80211_legacy_notify_node_leave
+#define	ieee80211_notify_replay_failure	ieee80211_legacy_notify_replay_failure
+#define	ieee80211_notify_scan_done	ieee80211_legacy_notify_scan_done
+#define	ieee80211_phymode_name	ieee80211_legacy_phymode_name
+#define	ieee80211_print_essid	ieee80211_legacy_print_essid
+#define	ieee80211_probe_curchan	ieee80211_legacy_probe_curchan
+#define	ieee80211_proto_attach	ieee80211_legacy_proto_attach
+#define	ieee80211_proto_detach	ieee80211_legacy_proto_detach
+#define	ieee80211_pwrsave	ieee80211_legacy_pwrsave
+#define	ieee80211_rate2media	ieee80211_legacy_rate2media
+#define	ieee80211_recv_mgmt	ieee80211_legacy_recv_mgmt
+#define	ieee80211_refine_node_for_beacon	ieee80211_legacy_refine_node_for_beacon
+#define	ieee80211_reset_bss	ieee80211_legacy_reset_bss
+#define	ieee80211_reset_erp	ieee80211_legacy_reset_erp
+#define	ieee80211_rssadapt_choose	ieee80211_legacy_rssadapt_choose
+#define	ieee80211_rssadapt_debug	ieee80211_legacy_rssadapt_debug
+#define	ieee80211_rssadapt_input	ieee80211_legacy_rssadapt_input
+#define	ieee80211_rssadapt_lower_rate	ieee80211_legacy_rssadapt_lower_rate
+#define	ieee80211_rssadapt_raise_rate	ieee80211_legacy_rssadapt_raise_rate
+#define	ieee80211_rssadapt_sysctl_setup	ieee80211_legacy_rssadapt_sysctl_setup
+#define	ieee80211_rssadapt_updatestats	ieee80211_legacy_rssadapt_updatestats
+#define	ieee80211_saveie	ieee80211_legacy_saveie
+#define	ieee80211_send_mgmt	ieee80211_legacy_send_mgmt
+#define	ieee80211_send_nulldata	ieee80211_legacy_send_nulldata
+#define	ieee80211_send_probereq	ieee80211_legacy_send_probereq
+#define	ieee80211_set11gbasicrates	ieee80211_legacy_set11gbasicrates
+#define	ieee80211_set_shortslottime	ieee80211_legacy_set_shortslottime
+#define	ieee80211_setmode	ieee80211_legacy_setmode
+#define	ieee80211_setup_rates	ieee80211_legacy_setup_rates
+#define	ieee80211_sta_join	ieee80211_legacy_sta_join
+#define	ieee80211_sta_leave	ieee80211_legacy_sta_leave
+#define	ieee80211_state_name	ieee80211_legacy_state_name
+#define	ieee80211_std_rateset_11a	ieee80211_legacy_std_rateset_11a
+#define	ieee80211_std_rateset_11b	ieee80211_legacy_std_rateset_11b
+#define	ieee80211_std_rateset_11g	ieee80211_legacy_std_rateset_11g
+#define	ieee80211_sysctl_attach	ieee80211_legacy_sysctl_attach
+#define	ieee80211_sysctl_detach	ieee80211_legacy_sysctl_detach
+#define	ieee80211_tmp_node	ieee80211_legacy_tmp_node
+#define	ieee80211_watchdog	ieee80211_legacy_watchdog
+#define	ieee80211_wme_acnames	ieee80211_legacy_wme_acnames
+#define	ieee80211_wme_initparams	ieee80211_legacy_wme_initparams
+#define	ieee80211_wme_updateparams	ieee80211_legacy_wme_updateparams
+#define	ieee80211_wme_updateparams_locked	ieee80211_legacy_wme_updateparams_locked
+#define	ieee80211com_head	ieee80211_legacy_com_head
+#define	if_printf	ieee80211_legacy_if_printf
+#define	m_append	ieee80211_legacy_m_append
+#endif /* _KERNEL */
+
+#endif /* _NET80211_LEGACY_IEEE80211_LEGACY_NAMES_H_ */

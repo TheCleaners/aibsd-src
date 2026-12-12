@@ -62,7 +62,7 @@ __KERNEL_RCSID(0, "$NetBSD: if43_20.c,v 1.5 2019/12/12 02:15:42 pgoyette Exp $")
 #include <netinet/ip.h>
 #include <net/if_gre.h>
 #include <net/if_tap.h>
-#include <net80211/ieee80211_ioctl.h>
+#include <net80211/legacy/ieee80211_ioctl.h>
 
 #include <compat/common/compat_mod.h>
 

@@ -452,6 +452,7 @@
 ./usr/include/net
 ./usr/include/net/agr
 ./usr/include/net80211
+./usr/include/net80211/legacy
 ./usr/include/netatalk
 ./usr/include/netbt
 ./usr/include/netcan

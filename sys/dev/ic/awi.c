@@ -102,8 +102,8 @@ __KERNEL_RCSID(0, "$NetBSD: awi.c,v 1.104 2025/07/09 21:25:35 andvar Exp $");
 #include <net/if_llc.h>
 #include <net/bpf.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #include <dev/ic/am79c930reg.h>
 #include <dev/ic/am79c930var.h>

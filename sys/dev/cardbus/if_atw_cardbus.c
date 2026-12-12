@@ -56,9 +56,9 @@ __KERNEL_RCSID(0, "$NetBSD: if_atw_cardbus.c,v 1.37 2022/09/25 17:33:19 thorpej 
 #include <net/if_media.h>
 #include <net/if_ether.h>
 
-#include <net80211/ieee80211_netbsd.h>
-#include <net80211/ieee80211_radiotap.h>
-#include <net80211/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_netbsd.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_var.h>
 
 #ifdef INET
 #include <netinet/in.h>

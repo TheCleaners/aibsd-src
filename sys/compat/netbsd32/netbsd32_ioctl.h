@@ -40,7 +40,7 @@
 #include <net/route.h>
 #include <netinet/in.h>
 #include <netinet/ip_mroute.h>
-#include <net80211/ieee80211_ioctl.h>
+#include <net80211/legacy/ieee80211_ioctl.h>
 
 #include <compat/netbsd32/netbsd32.h>
 

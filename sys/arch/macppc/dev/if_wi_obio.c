@@ -41,9 +41,9 @@ __KERNEL_RCSID(0, "$NetBSD: if_wi_obio.c,v 1.25 2021/03/05 07:15:53 rin Exp $");
 #include <net/if.h>
 #include <net/if_ether.h>
 #include <net/if_media.h>
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_radiotap.h>
-#include <net80211/ieee80211_rssadapt.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_rssadapt.h>
 #endif
 
 #include <machine/autoconf.h>

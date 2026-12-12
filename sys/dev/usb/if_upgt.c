@@ -47,8 +47,8 @@ __KERNEL_RCSID(0, "$NetBSD: if_upgt.c,v 1.34 2026/08/29 01:59:51 maya Exp $");
 #include <net/if_media.h>
 #include <net/if_types.h>
 
-#include <net80211/ieee80211_var.h>
-#include <net80211/ieee80211_radiotap.h>
+#include <net80211/legacy/ieee80211_var.h>
+#include <net80211/legacy/ieee80211_radiotap.h>
 
 #include <dev/firmload.h>
 
