@@ -726,6 +726,9 @@ struct tcp_opt_info {
 
 #ifdef _KERNEL
 
+#include <sys/protosw.h>		/* PR_SLOWHZ, for tcp_now() */
+#include <sys/timevar.h>		/* getnanouptime(), for tcp_now() */
+
 extern	struct inpcbtable tcbtable;	/* head of queue of active tcpcb's */
 extern	const struct pr_usrreqs tcp_usrreqs;
 

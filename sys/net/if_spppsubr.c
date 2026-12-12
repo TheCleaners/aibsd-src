@@ -6767,7 +6767,7 @@ sppp_update_last_activity(struct sppp *sp, struct mbuf *m,
 {
 	struct sppp_bpf *sb;
 	struct psref psref;
-	int s, bound;
+	int s, bound = 0;	/* set whenever sb is; GCC may not see it */
 
 	if (!atomic_load_relaxed(&sp->pp_active_filt_enabled))
 		return;
