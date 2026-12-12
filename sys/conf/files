@@ -277,6 +277,7 @@ defflag	opt_bpf.h	BPFJIT
 file	net/bpfjit.c	sljit & bpfjit
 
 include "net80211/files.net80211"
+include "dev/wtap/files.wtap"
 include "netatalk/files.netatalk"
 include "netbt/files.netbt"
 include "netcan/files.netcan"

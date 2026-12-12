@@ -1,0 +1,17 @@
+#	$NetBSD$
+#
+# wtap(4): software 802.11 radios on a simulated medium, for testing the
+# 802.11 stack.  FreeBSD's driver; like the stack's own files it is
+# compiled with the FreeBSD kernel interfaces of net80211/compat.
+
+defpseudo wtap: wlan, ifnet
+makeoptions	wtap	"CPPFLAGS.wtap"+="-I$S/net80211/compat"
+makeoptions	wtap	"CPPFLAGS.wtap"+="-include $S/net80211/compat/ieee80211_compat.h"
+makeoptions	wtap	"CWARNFLAGS.wtap"+="-Wno-shadow -Wno-pointer-arith -Wno-write-strings"
+makeoptions	wtap	"COPTS.wtap"+="-fwrapv"
+
+file	dev/wtap/if_wtap.c		wtap
+file	dev/wtap/if_medium.c		wtap
+file	dev/wtap/wtap_netbsd.c		wtap
+file	dev/wtap/plugins/visibility.c	wtap
+file	dev/wtap/wtap_hal/hal.c		wtap

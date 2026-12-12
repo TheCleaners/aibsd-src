@@ -6379,6 +6379,8 @@
 ./usr/lib/librumpnet_wireguard_p.a		comp-obsolete		obsolete
 ./usr/lib/librumpnet_wlan.a			comp-c-lib		rump
 ./usr/lib/librumpnet_wlan_p.a			comp-c-proflib		rump,profile
+./usr/lib/librumpnet_wtap.a			comp-c-lib		rump
+./usr/lib/librumpnet_wtap_p.a			comp-c-proflib		rump,profile
 ./usr/lib/librumpres.a				comp-c-lib		compatfile,rump
 ./usr/lib/librumpres_p.a			comp-c-proflib		compatfile,rump,profile
 ./usr/lib/librumpuser.a				comp-c-lib		compatfile,rump
