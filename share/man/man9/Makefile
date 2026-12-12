@@ -7,7 +7,8 @@ MAN=	accept_filter.9 accf_data.9 accf_http.9 acl.9 \
 	bcdtobin.9 bcmp.9 bcopy.9 bintime_add.9 bluetooth.9 boothowto.9 bpf.9 \
 	buffercache.9 bufferio.9 bufq.9 bus_dma.9 bus_space.9 byteorder.9 \
 	bzero.9 \
-	callback.9 callout.9 cardbus.9 clock.9 cnmagic.9 condvar.9 config.9 \
+	callback.9 callout.9 cardbus.9 clock.9 clockintr.9 cnmagic.9 condvar.9 \
+	config.9 \
 	cons.9 copy.9 coredump_write.9 \
 	cpu_configure.9 cpu_coredump.9 cpu_dumpconf.9 \
 	cpu_lwp_fork.9 \
@@ -290,6 +291,18 @@ MLINKS+=cardbus.9 cardbus_attach_card.9 \
 MLINKS+=clock.9 days_in_month.9 \
 	clock.9 is_leap_year.9 \
 	clock.9 days_per_year.9
+MLINKS+=clockintr.9 clockintr_bind.9 \
+	clockintr.9 clockintr_unbind.9 \
+	clockintr.9 clockintr_schedule.9 \
+	clockintr.9 clockintr_advance.9 \
+	clockintr.9 clockintr_cancel.9 \
+	clockintr.9 clockintr_stagger.9 \
+	clockintr.9 clockrequest_advance.9 \
+	clockintr.9 clockintr_nsecuptime.9 \
+	clockintr.9 clockintr_cpu_init.9 \
+	clockintr.9 clockintr_trigger.9 \
+	clockintr.9 clockintr_dispatch.9 \
+	clockintr.9 clockintr_active.9
 MLINKS+=cnmagic.9 cn_trap.9 \
 	cnmagic.9 cn_isconsole.9 \
 	cnmagic.9 cn_check_magic.9 \
