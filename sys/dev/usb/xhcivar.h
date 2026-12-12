@@ -165,6 +165,29 @@ struct xhci_softc {
 	struct evcnt sc_ev_devclear;
 	struct evcnt sc_ev_epdead;
 	struct evcnt sc_ev_restop;
+	struct evcnt sc_ev_rcwait;
+
+	/*
+	 * Fault injection for tests, in kernels with DIAGNOSTIC or DEBUG
+	 * (hw.xhciN.test_fault.*, xhci_test_fault): the next sc_test_count
+	 * transfers that end on endpoint sc_test_ep of the device at
+	 * address sc_test_addr are taken to have failed.
+	 */
+	struct sysctllog *sc_test_log;
+	struct evcnt sc_ev_testfault;
+	int sc_test_addr;
+	int sc_test_ep;
+	int sc_test_mode;
+	int sc_test_count;
+	time_t sc_test_until;		/* uptime at which it is over */
+	struct xhci_test_trace {
+		uint32_t tt_ms;
+		uint16_t tt_what;	/* command type, doorbell, event */
+		uint8_t tt_slot, tt_dci, tt_cc;
+		uint8_t tt_state;	/* of the endpoint, after it */
+		uint16_t tt_idx, tt_deq, tt_enq;
+	} sc_test_tr[128];		/* hw.xhciN.test_fault.dump */
+	u_int sc_test_trn;
 
 	struct xhci_registers {
 		uint32_t	usbcmd;

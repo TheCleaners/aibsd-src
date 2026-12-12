@@ -139,6 +139,42 @@ SYSCTL_SETUP(sysctl_hw_xhci_retry_setup, "sysctl hw.xhci.soft_retry setup")
 	    NULL, 0, &xhci_soft_retry, 0, CTL_CREATE, CTL_EOL);
 }
 
+/*
+ * Fault injection for tests, in kernels with DIAGNOSTIC or DEBUG.
+ *
+ * hw.xhciN.test_fault.addr and .endpoint name an endpoint (the
+ * device's address as usbdevs(8) shows it, and the endpoint's address
+ * as in its descriptor: 0x81, 0x02; 0 the default endpoint); .mode
+ * says what the transfers that end on it are taken to have ended
+ * with: 1 a USB Transaction Error, 2 a Data Buffer Error, 3 and 4
+ * the same two for transfers that stalled only; .count how many of
+ * them still, counted down as they come: at 0 it is over.
+ * Root sets them; mode and endpoint first, count last.  It is also
+ * over XHCI_TEST_SECS after the count was set, and when the device at
+ * that address goes away: what is left of a count never meets another
+ * device that gets the address later.
+ *
+ * Taken so is a transfer that the controller reports done, short, or
+ * stalled.  For one done, the endpoint is running, not halted, and
+ * the transfer's data has moved: what the driver then does is what it
+ * does for an endpoint found not halted -- no Reset Endpoint, the
+ * endpoint stopped and its ring emptied, the transfer handed to the
+ * controller again (a transaction error) or completed with an error
+ * and nothing else (the other: that error halts no endpoint by
+ * itself).  For one stalled -- a device told to halt its endpoint
+ * (SetFeature(ENDPOINT_HALT); usbnet(9) has a test for it) -- the
+ * endpoint is halted in earnest, and all of the recovery runs as it
+ * would after the error named.  On an endpoint with traffic, modes 1
+ * and 2 have spent their count on transfers done before the stall
+ * comes; modes 3 and 4 wait for it, and are the ones to have a soft
+ * retry or the host's ClearFeature(ENDPOINT_HALT) run on hardware.
+ */
+#if defined(DIAGNOSTIC) || defined(DEBUG)
+#define	XHCI_TEST
+#define	XHCI_TEST_SECS	300
+#endif
+
+
 #ifndef HEXDUMP
 #define HEXDUMP(a, b, c)
 #endif
@@ -210,6 +246,171 @@ struct xhci_pipe {
 #define XHCI_EVENT_RING_TRBS 256
 #define XHCI_EVENT_RING_SEGMENTS 1
 #define XHCI_TRB_3_ED_BIT XHCI_TRB_3_ISP_BIT
+
+#ifdef XHCI_TEST
+static uint8_t
+xhci_test_fault(struct xhci_softc * const sc, struct usbd_xfer * const xfer,
+    struct xhci_ring * const xr, int idx, uint64_t trb_0, uint32_t trb_3,
+    uint8_t trbcode)
+{
+	struct usbd_pipe * const pipe = xfer->ux_pipe;
+	const usb_endpoint_descriptor_t * const ed =
+	    pipe->up_endpoint->ue_edesc;
+
+	/* Its time is over: whatever is left of the count is dropped. */
+	if (time_uptime >= sc->sc_test_until) {
+		sc->sc_test_count = 0;
+		return trbcode;
+	}
+	if (pipe->up_dev->ud_addr != sc->sc_test_addr ||
+	    ed->bEndpointAddress != sc->sc_test_ep ||
+	    UE_GET_XFERTYPE(ed->bmAttributes) == UE_ISOCHRONOUS)
+		return trbcode;
+	if (trbcode != XHCI_TRB_ERROR_SUCCESS &&
+	    trbcode != XHCI_TRB_ERROR_SHORT_PKT &&
+	    trbcode != XHCI_TRB_ERROR_STALL)
+		return trbcode;
+	/* A control transfer's last event only: its status stage. */
+	if ((trb_3 & XHCI_TRB_3_ED_BIT) != 0 ? (trb_0 & 0x3) == 0x3 :
+	    XHCI_TRB_3_TYPE_GET(le32toh(xr->xr_trb[idx].trb_3)) ==
+	    XHCI_TRB_TYPE_DATA_STAGE)
+		return trbcode;
+
+	switch (sc->sc_test_mode) {
+	case 3:
+		if (trbcode != XHCI_TRB_ERROR_STALL)
+			return trbcode;
+		/* FALLTHROUGH */
+	case 1:
+		trbcode = XHCI_TRB_ERROR_XACT;
+		break;
+	case 4:
+		if (trbcode != XHCI_TRB_ERROR_STALL)
+			return trbcode;
+		/* FALLTHROUGH */
+	case 2:
+		trbcode = XHCI_TRB_ERROR_DATA_BUF;
+		break;
+	default:
+		return trbcode;
+	}
+	sc->sc_test_count--;
+	sc->sc_ev_testfault.ev_count++;
+	return trbcode;
+}
+
+/* The device at this address goes away: nothing is left armed for it. */
+static void
+xhci_test_gone(struct xhci_softc * const sc, int addr)
+{
+
+	if (sc->sc_test_count > 0 && sc->sc_test_addr == addr)
+		sc->sc_test_count = 0;
+}
+
+/* hw.xhciN.test_fault.count: a count set starts the time it has. */
+static int
+xhci_sysctl_test_count(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct xhci_softc * const sc = rnode->sysctl_data;
+	int error, v;
+
+	mutex_enter(&sc->sc_lock);
+	if (sc->sc_test_count > 0 && time_uptime >= sc->sc_test_until)
+		sc->sc_test_count = 0;
+	v = sc->sc_test_count;
+	mutex_exit(&sc->sc_lock);
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 0)
+		return EINVAL;
+	mutex_enter(&sc->sc_lock);
+	/*
+	 * Not armed for a device that is not there -- one that left, or
+	 * one on another controller: it would wait for whatever comes
+	 * to have that address.
+	 */
+	if (v > 0) {
+		struct usbd_bus * const buses[] =
+		    { &sc->sc_bus, &sc->sc_bus2 };
+		bool there = false;
+		u_int b, i;
+
+		for (b = 0; b < __arraycount(buses); b++) {
+			for (i = 0; i < USB_TOTAL_DEVICES; i++) {
+				const struct usbd_device * const dev =
+				    buses[b]->ub_devices[i];
+
+				if (dev != NULL &&
+				    dev->ud_addr == sc->sc_test_addr)
+					there = true;
+			}
+		}
+		if (!there) {
+			mutex_exit(&sc->sc_lock);
+			return ENXIO;
+		}
+	}
+	sc->sc_test_until = time_uptime + XHCI_TEST_SECS;
+	sc->sc_test_count = v;
+	mutex_exit(&sc->sc_lock);
+	return 0;
+}
+
+/*
+ * A short record of what was done to the endpoints, for
+ * hw.xhciN.test_fault.dump: the commands to them with their completion
+ * codes, the doorbells rung, the transfer events that came.
+ */
+#define	XHCI_TT_DOORBELL	0x100
+#define	XHCI_TT_EVENT		0x200
+#define	XHCI_TT_NOXFER		0x201	/* an event for a TRB of nobody's */
+
+static void xhci_test_trace(struct xhci_softc *, u_int, u_int, u_int, u_int,
+    u_int);
+#define	XHCI_TEST_TRACE(sc, what, slot, dci, cc, idx)			\
+	xhci_test_trace(sc, what, slot, dci, cc, idx)
+
+static int xhci_sysctl_test_dump(SYSCTLFN_PROTO);
+
+static void
+xhci_test_attach(struct xhci_softc * const sc)
+{
+	static const char * const names[] =
+	    { "addr", "endpoint", "mode" };
+	int * const vars[] = { &sc->sc_test_addr, &sc->sc_test_ep,
+	    &sc->sc_test_mode };
+	const struct sysctlnode *rnode;
+	u_int i;
+
+	evcnt_attach_dynamic(&sc->sc_ev_testfault, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "test: transfers failed on purpose");
+	if (sysctl_createv(&sc->sc_test_log, 0, NULL, &rnode, 0,
+	    CTLTYPE_NODE, device_xname(sc->sc_dev), NULL, NULL, 0, NULL, 0,
+	    CTL_HW, CTL_CREATE, CTL_EOL) != 0 ||
+	    sysctl_createv(&sc->sc_test_log, 0, &rnode, &rnode, 0,
+	    CTLTYPE_NODE, "test_fault",
+	    SYSCTL_DESCR("Test: take transfers on an endpoint for failed"),
+	    NULL, 0, NULL, 0, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	for (i = 0; i < __arraycount(names); i++) {
+		(void)sysctl_createv(&sc->sc_test_log, 0, &rnode, NULL,
+		    CTLFLAG_READWRITE, CTLTYPE_INT, names[i], NULL,
+		    NULL, 0, vars[i], 0, CTL_CREATE, CTL_EOL);
+	}
+	(void)sysctl_createv(&sc->sc_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "count", NULL,
+	    xhci_sysctl_test_count, 0, (void *)sc, 0, CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&sc->sc_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "dump", NULL,
+	    xhci_sysctl_test_dump, 0, (void *)sc, 0, CTL_CREATE, CTL_EOL);
+}
+#else
+#define	XHCI_TEST_TRACE(sc, what, slot, dci, cc, idx)	__nothing
+#endif /* XHCI_TEST */
 
 static usbd_status xhci_open(struct usbd_pipe *);
 static void xhci_close_pipe(struct usbd_pipe *);
@@ -747,6 +948,11 @@ xhci_detach(struct xhci_softc *sc, int flags)
 	evcnt_detach(&sc->sc_ev_devclear);
 	evcnt_detach(&sc->sc_ev_epdead);
 	evcnt_detach(&sc->sc_ev_restop);
+	evcnt_detach(&sc->sc_ev_rcwait);
+#ifdef XHCI_TEST
+	sysctl_teardown(&sc->sc_test_log);
+	evcnt_detach(&sc->sc_ev_testfault);
+#endif
 
 	xhci_rt_write_4(sc, XHCI_ERSTSZ(0), 0);
 	xhci_rt_write_8(sc, XHCI_ERSTBA(0), 0);
@@ -1205,6 +1411,7 @@ xhci_resume(device_t self, const pmf_qual_t *qual)
 			    XHCI_EPSTATE_RUNNING)
 				continue;
 
+			XHCI_TEST_TRACE(sc, XHCI_TT_DOORBELL, xs->xs_idx, dci, 0, 0);
 			/* Ring the doorbell.  */
 			xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx), dci);
 		}
@@ -1768,6 +1975,11 @@ xhci_init(struct xhci_softc *sc)
 	    device_xname(sc->sc_dev), "endpoints given up");
 	evcnt_attach_dynamic(&sc->sc_ev_restop, EVCNT_TYPE_MISC, NULL,
 	    device_xname(sc->sc_dev), "endpoints stopped once more");
+	evcnt_attach_dynamic(&sc->sc_ev_rcwait, EVCNT_TYPE_MISC, NULL,
+	    device_xname(sc->sc_dev), "endpoint recoveries delayed");
+#ifdef XHCI_TEST
+	xhci_test_attach(sc);
+#endif
 	mutex_init(&sc->sc_rhlock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_SOFTUSB);
 	mutex_init(&sc->sc_intr_lock, MUTEX_DEFAULT, IPL_USB);
@@ -2066,6 +2278,8 @@ xhci_ep_command(struct usbd_pipe *pipe, uint64_t trb0, uint32_t trb3,
 		*ccp = err == USBD_TIMEOUT || sc->sc_suspendresume_failed ?
 		    0 : XHCI_TRB_2_ERROR_GET(trb.trb_2);
 	}
+	XHCI_TEST_TRACE(sc, XHCI_TRB_3_TYPE_GET(trb3), xs->xs_idx, dci,
+	    err == USBD_TIMEOUT ? 0 : XHCI_TRB_2_ERROR_GET(trb.trb_2), 0);
 	return err;
 }
 
@@ -2396,6 +2610,9 @@ xhci_close_pipe(struct usbd_pipe *pipe)
 		return;
 
 	if (dci == XHCI_DCI_EP_CONTROL) {
+#ifdef XHCI_TEST
+		xhci_test_gone(sc, pipe->up_dev->ud_addr);
+#endif
 		DPRINTFN(4, "closing ep0", 0, 0, 0, 0);
 		/* This frees all rings */
 		xhci_disable_slot(sc, xs->xs_idx);
@@ -2853,6 +3070,8 @@ xhci_pipe_restart_async_task(void *cookie)
 				xp->xp_haltcode = 0;
 				tr->is_halted = false;
 				sc->sc_ev_softretry.ev_count++;
+				XHCI_TEST_TRACE(sc, XHCI_TT_DOORBELL,
+				    xs->xs_idx, dci, 0, 0);
 				xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx),
 				    dci);
 				goto out;
@@ -2939,6 +3158,7 @@ xhci_pipe_restart_async_task(void *cookie)
 	}
 	if (xp->xp_rcfails >= 2 && !xp->xp_rcwaited) {
 		xp->xp_rcwaited = true;
+		sc->sc_ev_rcwait.ev_count++;
 		callout_schedule(&xp->xp_rccallout, MAX(1, mstohz(MIN(
 		    XHCI_RECOVER_WAIT_MS << (xp->xp_rcfails - 2),
 		    XHCI_RECOVER_WAIT_MAX_MS))));
@@ -3156,6 +3376,9 @@ xhci_event_transfer(struct xhci_softc * const sc,
 		 * xx is NULL if pipe is opened but xfer is not started.
 		 * It happens when stopping idle pipe.
 		 */
+		if (xx == NULL)
+			XHCI_TEST_TRACE(sc, XHCI_TT_NOXFER, slot, dci,
+			    trbcode, idx);
 		if (xx == NULL || trbcode == XHCI_TRB_ERROR_LENGTH) {
 			DPRINTFN(1, "Ignore #%ju: cookie %#jx cc %ju dci %ju",
 			    idx, (uintptr_t)xx, trbcode, dci);
@@ -3193,6 +3416,13 @@ xhci_event_transfer(struct xhci_softc * const sc,
 
 	const uint8_t xfertype =
 	    UE_GET_XFERTYPE(xfer->ux_pipe->up_endpoint->ue_edesc->bmAttributes);
+
+#ifdef XHCI_TEST
+	if (__predict_false(sc->sc_test_count > 0))
+		trbcode = xhci_test_fault(sc, xfer, xr, idx, trb_0, trb_3,
+		    trbcode);
+	XHCI_TEST_TRACE(sc, XHCI_TT_EVENT, slot, dci, trbcode, idx);
+#endif
 
 	/* 4.11.5.2 Event Data TRB */
 	if ((trb_3 & XHCI_TRB_3_ED_BIT) != 0) {
@@ -3919,6 +4149,196 @@ xhci_reset_device(struct usbd_device *dev)
 
 	return USBD_NORMAL_COMPLETION;
 }
+
+#ifdef XHCI_TEST
+static void
+xhci_test_trace(struct xhci_softc * const sc, u_int what, u_int slot,
+    u_int dci, u_int cc, u_int idx)
+{
+	struct xhci_slot * const xs = &sc->sc_slots[slot];
+	struct xhci_ring * const xr = xs->xs_xr[dci];
+	struct xhci_test_trace *t;
+	struct timespec ts;
+	uint32_t *cp;
+	uint64_t deq;
+
+	/* Only the endpoint the knob names: the record is short. */
+	if (dci != (sc->sc_test_ep == 0 ? XHCI_DCI_EP_CONTROL :
+	    2 * UE_GET_ADDR(sc->sc_test_ep) +
+	    (UE_GET_DIR(sc->sc_test_ep) == UE_DIR_IN ? 1 : 0)))
+		return;
+	t = &sc->sc_test_tr[sc->sc_test_trn++ % __arraycount(sc->sc_test_tr)];
+
+	getnanouptime(&ts);
+	t->tt_ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+	t->tt_what = what;
+	t->tt_slot = slot;
+	t->tt_dci = dci;
+	t->tt_cc = cc;
+	t->tt_idx = idx;
+	t->tt_enq = xr != NULL ? xr->xr_ep : 0;
+
+	/* What the controller says of the endpoint just now. */
+	usb_syncmem(&xs->xs_dc_dma, 0, sc->sc_pgsz, BUS_DMASYNC_POSTREAD);
+	cp = xhci_slot_get_dcv(sc, xs, dci);
+	deq = le32toh(cp[2]) | (uint64_t)le32toh(cp[3]) << 32;
+	t->tt_state = XHCI_EPCTX_0_EPSTATE_GET(le32toh(cp[0]));
+	t->tt_deq = xr == NULL ? 0 :
+	    (uint16_t)(((deq & XHCI_EPCTX_2_TR_DQ_PTR_MASK) -
+	    xhci_ring_trbp(xr, 0)) / XHCI_TRB_SIZE);
+}
+/*
+ * hw.xhciN.test_fault.dump, write 1: how the endpoint that .addr and
+ * .endpoint name stands, to the console -- the controller's state and
+ * dequeue pointer for it (from its context, which the controller
+ * writes when the endpoint stops), the driver's ring, and what was
+ * last done to it.  For an endpoint that is silent with nothing
+ * visibly wrong.
+ */
+static int
+xhci_sysctl_test_dump(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct xhci_softc * const sc = rnode->sysctl_data;
+	struct usbd_bus * const buses[] = { &sc->sc_bus, &sc->sc_bus2 };
+	struct usbd_device *dev = NULL;
+	struct xhci_slot *xs;
+	struct xhci_ring *xr;
+	struct timespec ts;
+	uint32_t *cp, now;
+	uint64_t deq;
+	char what[80];
+	u_int b, i, dci, n, deqidx;
+	int error, v = 0;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v != 1)
+		return EINVAL;
+
+	mutex_enter(&sc->sc_lock);
+	for (b = 0; b < __arraycount(buses); b++) {
+		for (i = 0; i < USB_TOTAL_DEVICES; i++) {
+			if (buses[b]->ub_devices[i] != NULL &&
+			    buses[b]->ub_devices[i]->ud_addr ==
+			    sc->sc_test_addr)
+				dev = buses[b]->ub_devices[i];
+		}
+	}
+	dci = sc->sc_test_ep == 0 ? XHCI_DCI_EP_CONTROL :
+	    2 * UE_GET_ADDR(sc->sc_test_ep) +
+	    (UE_GET_DIR(sc->sc_test_ep) == UE_DIR_IN ? 1 : 0);
+	if (dev == NULL || (xs = dev->ud_hcpriv) == NULL || xs->xs_idx == 0 ||
+	    dci > XHCI_MAX_DCI || (xr = xs->xs_xr[dci]) == NULL) {
+		mutex_exit(&sc->sc_lock);
+		return ENXIO;
+	}
+	getnanouptime(&ts);
+	now = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+
+	usb_syncmem(&xs->xs_dc_dma, 0, sc->sc_pgsz, BUS_DMASYNC_POSTREAD);
+	cp = xhci_slot_get_dcv(sc, xs, dci);
+	deq = le32toh(cp[2]) | (uint64_t)le32toh(cp[3]) << 32;
+	deqidx = (u_int)(((deq & XHCI_EPCTX_2_TR_DQ_PTR_MASK) -
+	    xhci_ring_trbp(xr, 0)) / XHCI_TRB_SIZE);
+	/*
+	 * Indices only: the message buffer is readable by everyone, and
+	 * physical addresses are not for everyone.
+	 */
+	device_printf(sc->sc_dev, "test: slot %u dci %u: context state %u, "
+	    "dequeue at ring index %u, cycle %u\n",
+	    xs->xs_idx, dci, (u_int)XHCI_EPCTX_0_EPSTATE_GET(le32toh(cp[0])),
+	    deqidx, (u_int)XHCI_EPCTX_2_DCS_GET(deq));
+	device_printf(sc->sc_dev, "test: ring of %u TRBs: "
+	    "enqueue index %u, cycle %u, %s\n",
+	    xr->xr_ntrb, xr->xr_ep,
+	    xr->xr_cs, xr->is_halted ? "held" : "not held");
+	usb_syncmem(&xr->xr_dma, 0, xr->xr_ntrb * XHCI_TRB_SIZE,
+	    BUS_DMASYNC_POSTWRITE);
+	for (i = 0; i < 4; i++) {
+		/* around the enqueue index, and where the controller is */
+		n = i < 2 ? (xr->xr_ep + xr->xr_ntrb - 1 + i) % xr->xr_ntrb :
+		    (deqidx + i - 2) % xr->xr_ntrb;
+		/* Not the first word: a buffer's or the ring's address. */
+		device_printf(sc->sc_dev, "test: TRB %u: status 0x%08x "
+		    "control 0x%08x (type %u, cycle %u)\n", n,
+		    le32toh(xr->xr_trb[n].trb_2),
+		    le32toh(xr->xr_trb[n].trb_3),
+		    (u_int)XHCI_TRB_3_TYPE_GET(le32toh(xr->xr_trb[n].trb_3)),
+		    le32toh(xr->xr_trb[n].trb_3) & XHCI_TRB_3_CYCLE_BIT ?
+		    1 : 0);
+	}
+	/*
+	 * The default pipe's own state and what waits on it: every
+	 * recovery request of the device's pipes goes through it.
+	 */
+	if (dci == XHCI_DCI_EP_CONTROL && dev->ud_pipe0 != NULL) {
+		struct usbd_pipe * const pipe = dev->ud_pipe0;
+		struct xhci_pipe * const xp =
+		    container_of(pipe, struct xhci_pipe, xp_pipe);
+		struct usbd_xfer *xfer;
+
+		device_printf(sc->sc_dev, "test: default pipe: running %d, "
+		    "aborting %d, given up %d, closing %d, recovery wanted "
+		    "%u, steps 0x%x, its own request out %d\n",
+		    pipe->up_running, pipe->up_aborting, xp->xp_dead,
+		    xp->xp_closing, xp->xp_rcwant, xp->xp_rcsteps,
+		    xp->xp_rcbusy);
+		n = 0;
+		SIMPLEQ_FOREACH(xfer, &pipe->up_queue, ux_next) {
+			usb_device_request_t * const req = &xfer->ux_request;
+
+			if (n == 16) {
+				device_printf(sc->sc_dev, "test: queued: "
+				    "more\n");
+				break;
+			}
+
+			device_printf(sc->sc_dev, "test: queued %u: status "
+			    "%d, done %d, timeout %u ms (set %d, reset %d, "
+			    "callout pending %d), %s, request %02x %02x "
+			    "value %04x index %04x\n", n++,
+			    xfer->ux_status, xfer->ux_done, xfer->ux_timeout,
+			    xfer->ux_timeout_set, xfer->ux_timeout_reset,
+			    callout_pending(&xfer->ux_callout),
+			    xfer->ux_callback == xhci_recover_request_done ?
+			    "a recovery's request" :
+			    (xfer->ux_flags & USBD_SYNCHRONOUS) ?
+			    "synchronous" : "with a callback",
+			    req->bmRequestType, req->bRequest,
+			    UGETW(req->wValue), UGETW(req->wIndex));
+		}
+	}
+	for (i = 0; i < __arraycount(sc->sc_test_tr); i++) {
+		const struct xhci_test_trace * const t = &sc->sc_test_tr[
+		    (sc->sc_test_trn + i) % __arraycount(sc->sc_test_tr)];
+
+		if (t->tt_what == 0 || t->tt_slot != xs->xs_idx ||
+		    t->tt_dci != dci)
+			continue;
+		if (t->tt_what == XHCI_TT_DOORBELL)
+			snprintf(what, sizeof(what), "doorbell");
+		else if (t->tt_what == XHCI_TT_EVENT)
+			snprintf(what, sizeof(what), "transfer event, code "
+			    "%u, for TRB %u", t->tt_cc, t->tt_idx);
+		else if (t->tt_what == XHCI_TT_NOXFER)
+			snprintf(what, sizeof(what), "transfer event, code "
+			    "%u, for TRB %u, which is nobody's", t->tt_cc,
+			    t->tt_idx);
+		else
+			snprintf(what, sizeof(what), "command type %u, "
+			    "completion code %u", t->tt_what, t->tt_cc);
+		device_printf(sc->sc_dev, "test: %u ms ago: %s; then: "
+		    "context state %u, dequeue index %u, our enqueue index "
+		    "%u\n", now - t->tt_ms, what, t->tt_state, t->tt_deq,
+		    t->tt_enq);
+	}
+	mutex_exit(&sc->sc_lock);
+	return 0;
+}
+#endif /* XHCI_TEST */
 
 /*
  * usbd_get_pipe_info: the endpoint's state in the device context, as
@@ -5484,6 +5904,7 @@ xhci_device_ctrl_start(struct usbd_xfer *xfer)
 	if (!polling)
 		mutex_exit(&tr->xr_lock);
 
+	XHCI_TEST_TRACE(sc, XHCI_TT_DOORBELL, xs->xs_idx, dci, 0, 0);
 	xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx), dci);
 
 out:	if (xfer->ux_status == USBD_NOT_STARTED) {
@@ -5643,6 +6064,7 @@ xhci_device_isoc_enter(struct usbd_xfer *xfer)
 	if (!polling)
 		mutex_exit(&tr->xr_lock);
 
+	XHCI_TEST_TRACE(sc, XHCI_TT_DOORBELL, xs->xs_idx, dci, 0, 0);
 	xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx), dci);
 	xfer->ux_status = USBD_IN_PROGRESS;
 	usbd_xfer_schedule_timeout(xfer);
@@ -5771,6 +6193,7 @@ xhci_device_bulk_start(struct usbd_xfer *xfer)
 	if (!polling)
 		mutex_exit(&tr->xr_lock);
 
+	XHCI_TEST_TRACE(sc, XHCI_TT_DOORBELL, xs->xs_idx, dci, 0, 0);
 	xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx), dci);
 
 out:	if (xfer->ux_status == USBD_NOT_STARTED) {
@@ -5889,6 +6312,7 @@ xhci_device_intr_start(struct usbd_xfer *xfer)
 	if (!polling)
 		mutex_exit(&tr->xr_lock);
 
+	XHCI_TEST_TRACE(sc, XHCI_TT_DOORBELL, xs->xs_idx, dci, 0, 0);
 	xhci_db_write_4(sc, XHCI_DOORBELL(xs->xs_idx), dci);
 
 out:	if (xfer->ux_status == USBD_NOT_STARTED) {

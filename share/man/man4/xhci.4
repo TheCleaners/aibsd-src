@@ -89,13 +89,14 @@ off and enumerated anew, see
 .Xr usbdi 9 .
 Stalls do not count: they are the device's answer.
 .Pp
-Five event counters per controller, shown by
+Six event counters per controller, shown by
 .Xr vmstat 1
 .Fl ev ,
 tell of it:
 .Dq soft retries ,
 .Dq endpoint resets ,
 .Dq device requests after endpoint reset ,
+.Dq endpoint recoveries delayed ,
 .Dq endpoints given up
 and
 .Dq endpoints stopped once more .
@@ -104,6 +105,86 @@ counts endpoints found running after the controller had stopped them
 and before the driver had rung their doorbell, which only a controller
 that starts endpoints by itself brings about: an emulated one may, real
 ones should not, and a count on real hardware is worth a report.
+.Ss Testing
+A kernel built with
+.Dv DIAGNOSTIC
+or
+.Dv DEBUG
+has, for each controller, the sysctl variables
+.Va hw.xhci Ns Ar N Ns Va .test_fault.addr ,
+.Va .endpoint ,
+.Va .mode
+and
+.Va .count ,
+for root.
+The next
+.Va count
+transfers that end on the endpoint
+.Va endpoint
+(its address as in its descriptor, 0 for the default endpoint) of the
+device at address
+.Va addr
+are taken to have ended with a USB Transaction Error
+.Pq Va mode No 1
+or a Data Buffer Error
+.Pq Va mode No 2 ,
+or only those among them that the device stalled
+.Pq Va mode No 3
+and 4, for the same two errors: on an endpoint with traffic these are the
+modes that meet an endpoint halted in earnest ;
+.Va count
+runs down to 0 as they come, and a seventh counter,
+.Dq test: transfers failed on purpose ,
+up.
+What is left of
+.Va count
+is dropped when the device at that address goes away, and five minutes
+after it was written.
+.Pp
+Writing 1 to
+.Va .test_fault.dump
+prints, for the endpoint that
+.Va addr
+and
+.Va endpoint
+name, what the controller holds for it \(em the state and the dequeue
+pointer in its endpoint context, which the controller writes when the
+endpoint stops \(em, where the driver stands on its transfer ring, the
+ring's entries around both places, and the last commands to the
+endpoint with their completion codes, the doorbells rung for it and
+the transfer events that came from it, each with its age.
+It is for an endpoint that is silent with nothing visibly wrong.
+A
+.Va count
+is not taken
+.Pq Er ENXIO
+while this controller has no device at
+.Va addr .
+.Pp
+A transfer that in truth succeeded leaves its endpoint running, not
+halted, and its data has moved.
+The driver then does what it does for an endpoint it finds not halted.
+For a transaction error the transfer completes with the error, and the
+endpoint is stopped and its ring emptied, which counts as a recovery,
+is delayed and after eight in a row gives the endpoint up as above;
+with soft retry on, the first three keep the transfer and hand it to
+the controller once more.
+For the other error the transfer completes with the error and nothing
+else.
+No Reset Endpoint command is given and nothing is asked of the device.
+.Pp
+A transfer that stalled \(em a device told to halt its endpoint, for
+which
+.Xr usbnet 9
+has
+.Va test_halt
+\(em has its endpoint halted in earnest, and taken for the error named
+all of the recovery runs: soft retries where they are on, each
+stalling again, the endpoint's reset, and the request that clears the
+halt on the device.
+.Pp
+Not to be used on an endpoint whose driver cannot have a transfer
+repeated or failed, a disk's for one.
 .Sh SEE ALSO
 .Xr ehci 4 ,
 .Xr ohci 4 ,

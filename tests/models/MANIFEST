@@ -207,13 +207,13 @@ usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_ring_noop		9edadc2335a3c4e150ec9f51
 usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
 usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_pipe_restart		ca5eba8881c8d00079317f8468cd1bfb326df90ff503be2b9fabccdd97d109c9
 usb/XhciDequeue.tla	sys/dev/usb/xhci.c		xhci_ring_put		9d22cde15c38421234cc16b3e811aebc799bebb8d2b26bc027e2ed59f773faa4
-usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_event_transfer		d252afb5069042202dcc93e793289333d78700798ab2ed87aea565824a6a0dc5
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_event_transfer		f9cf22cfaaa5b7199d24ee6d6a53020f2f35cae919235a8d9d26ce6838ef425d
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_abortx		6b1b31982e8868d85abc20c1eb515670e8c6ca49855b74d935fd5124f4e4b32b
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_restart		ca5eba8881c8d00079317f8468cd1bfb326df90ff503be2b9fabccdd97d109c9
-usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_restart_async_task		d86448cd286d66aae7b887c7e343465487ca96ea9a3d27ad4d975a805420c50c
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_restart_async_task		c303ee1154e324b890d5e18085161cdd82bee9a5f09abc32231ab5d9f141fe54
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_async		c869f4022fece1faa1c1646daf2df43c3d44cd0e300a6362659747ccee69f89c
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_recover_request_done		62595b9ceba5c1414b04de35baa205dfb94ca61c6ad7f31806918d4776cb8395
-usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_close_pipe		879278f248036978f44c4341dfdb7c81f07a99cce99f65d6e31c7d672177f4fb
+usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_close_pipe		6f568bf5e57d5640e09eb5d28c25e9f0795281edf705ab57146d6d473c34cec3
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_dead		cbefae1af4fbedf6c47bf69c9543be7ed85e8466deb1787e671235a707519e88
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_cleartoggle		4e58e466bb73a8882fb48899cff876493e3600ccc9104dea2395ec1867d4c2ed
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
