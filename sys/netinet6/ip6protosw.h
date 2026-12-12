@@ -72,6 +72,8 @@
  * All other definitions should refer to sys/protosw.h
  */
 
+#include <sys/stdbool.h>		/* pr_fasttimo, pr_slowtimo */
+
 struct mbuf;
 struct sockaddr;
 struct socket;

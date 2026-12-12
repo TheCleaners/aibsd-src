@@ -60,6 +60,8 @@
  * described below.
  */
 
+#include <sys/stdbool.h>		/* pr_fasttimo, pr_slowtimo */
+
 struct mbuf;
 struct ifnet;
 struct sockaddr;
