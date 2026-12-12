@@ -38,6 +38,8 @@ makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/common/include/l
 # IS_ENABLED to test it (linux/kconfig.h), as Kbuild force-includes them.
 makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/common/include/linux/kconfig.h"
 makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/linux/kconfig_netbsd.h"
+# The kernel option DEBUG is not Linux's DEBUG; see <linux/debug_netbsd.h>.
+makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/linux/debug_netbsd.h"
 # Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
 makeoptions	drmkms	"DRMKMS_CPPFLAGS"+="-include $S/external/bsd/drm2/include/linux/device_netbsd.h"
 # Likewise struct file; see <linux/file_netbsd.h>.

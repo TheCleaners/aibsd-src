@@ -31,6 +31,8 @@ CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/compiler_types.h
 # IS_ENABLED to test it (linux/kconfig.h), as Kbuild force-includes them.
 CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/kconfig.h
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/kconfig_netbsd.h
+# The kernel option DEBUG is not Linux's DEBUG; see <linux/debug_netbsd.h>.
+CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/debug_netbsd.h
 # Linux's struct device is not NetBSD's; see <linux/device_netbsd.h>.
 CPPFLAGS+=	-include ${S}/external/bsd/drm2/include/linux/device_netbsd.h
 # Likewise struct file; see <linux/file_netbsd.h>.
