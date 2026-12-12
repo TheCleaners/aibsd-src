@@ -93,19 +93,18 @@
  *				See below (IFM_ETHER part) for the detail.
  *	5-7	Media type
  *	8-15	Type specific options
- *	16-18	Mode (for multi-mode devices)
- *	19	(Reserved for Future Use)
+ *	16-19	Mode (for multi-mode devices)
  *	20-27	Shared (global) options
  *	28-31	Instance
  *
  *   3                     2                   1
  *   1 0 9 8 7 6 5 4 3 2 1 0 9 8 7 6 5 4 3 2 1 0 9 8 7 6 5 4 3 2 1 0
- *  +-------+---------------+-+-----+---------------+-----+---------+
- *  |       |               |R|     |               |     |         |
- *  | IMASK |     GMASK     |F|MMASK+-----+ OMASK   |NMASK|  TMASK  |
- *  |       |               |U|     |XTMSK|         |     |         |
- *  +-------+---------------+-+-----+-----+---------+-----+---------+
- *   <----->                   <--->                 <--->
+ *  +-------+---------------+-------+---------------+-----+---------+
+ *  |       |               |       |               |     |         |
+ *  | IMASK |     GMASK     | MMASK +-----+ OMASK   |NMASK|  TMASK  |
+ *  |       |               |       |XTMSK|         |     |         |
+ *  +-------+---------------+-------+-----+---------+-----+---------+
+ *   <----->                 <----->                 <--->
  *  IFM_INST()               IFM_MODE()            IFM_TYPE()
  *
  *                              IFM_SUBTYPE(other than ETH)<------->
@@ -125,7 +124,7 @@
 #define	IFM_IMASK	0xf0000000	/* Instance */
 #define	IFM_ISHIFT	28		/* Instance shift */
 #define	IFM_OMASK	0x0000ff00	/* Type specific options */
-#define	IFM_MMASK	0x00070000	/* Mode */
+#define	IFM_MMASK	0x000f0000	/* Mode */
 #define	IFM_MSHIFT	16		/* Mode shift */
 #define	IFM_GMASK	0x0ff00000	/* Global options */
 
@@ -399,6 +398,8 @@
 #define	IFM_IEEE80211_FH	0x00040000	/* 2 GHz, GFSK mode */
 #define	IFM_IEEE80211_11NA	0x00050000	/* 5Ghz, HT mode */
 #define	IFM_IEEE80211_11NG	0x00060000	/* 2Ghz, HT mode */
+#define	IFM_IEEE80211_VHT5G	0x00070000	/* 5Ghz, VHT mode */
+#define	IFM_IEEE80211_VHT2G	0x00080000	/* 2Ghz, VHT mode */
 #define	IFM_IEEE80211_11AC	0x00070000	/* 2Ghz/5Ghz, VHT mode */
 
 
@@ -666,6 +667,7 @@ struct ifmedia_description {
 	{ IFM_IEEE80211 | IFM_IEEE80211_FH,	"fh" },			\
 	{ IFM_IEEE80211 | IFM_IEEE80211_11NA,	"11na" },		\
 	{ IFM_IEEE80211 | IFM_IEEE80211_11NG,	"11ng" },		\
+	{ IFM_IEEE80211 | IFM_IEEE80211_VHT2G,	"11ac2" },		\
 	{ IFM_IEEE80211 | IFM_IEEE80211_11AC,	"11ac" },		\
 	{ 0, NULL },							\
 }

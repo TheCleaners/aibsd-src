@@ -286,6 +286,26 @@ netbsd32_to_sioc_sg_req(struct netbsd32_sioc_sg_req *s32p,
 }
 
 static inline void
+netbsd32_to_if_cclonearg(struct netbsd32_if_cclonearg *s32p,
+    struct if_cclonearg *p, u_long cmd)
+{
+
+	memcpy(p->ifr_name, s32p->ifr_name, sizeof(p->ifr_name));
+	p->ifc_arg_size = s32p->ifc_arg_size;
+	p->ifc_args = NETBSD32PTR64(s32p->ifc_args);
+}
+
+static inline void
+netbsd32_from_if_cclonearg(struct if_cclonearg *p,
+    struct netbsd32_if_cclonearg *s32p, u_long cmd)
+{
+
+	memcpy(s32p->ifr_name, p->ifr_name, sizeof(s32p->ifr_name));
+	s32p->ifc_arg_size = p->ifc_arg_size;
+	NETBSD32PTR32(s32p->ifc_args, p->ifc_args);
+}
+
+static inline void
 netbsd32_to_kfilter_mapping(struct netbsd32_kfilter_mapping *s32p,
     struct kfilter_mapping *p, u_long cmd)
 {
@@ -1468,6 +1488,9 @@ netbsd32_ioctl(struct lwp *l,
 
 	case ATAIOCCOMMAND32:
 		IOCTL_STRUCT_CONV_TO(ATAIOCCOMMAND, atareq);
+
+	case SIOCIFCREATEARGS32:
+		IOCTL_STRUCT_CONV_TO(SIOCIFCREATEARGS, if_cclonearg);
 
 	case SIOCIFGCLONERS32:
 		{

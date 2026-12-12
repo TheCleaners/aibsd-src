@@ -412,6 +412,14 @@ struct netbsd32_ifdatareq {
 
 #define	SIOCIFGCLONERS32 _IOWR('i', 120, struct netbsd32_if_clonereq) /* get cloners */
 
+/* from <net/if.h> */
+struct netbsd32_if_cclonearg {
+	char		ifr_name[IFNAMSIZ];
+	netbsd32_size_t	ifc_arg_size;
+	netbsd32_voidp	ifc_args;
+};
+#define	SIOCIFCREATEARGS32 _IOWR('i', 144, struct netbsd32_if_cclonearg)
+
 #define	SIOCSIFMTU32	 _IOW('i', 127, struct netbsd32_ifreq)	/* set ifnet mtu */
 #define	OSIOCSIFMTU32	 _IOW('i', 127, struct netbsd32_oifreq)	/* set ifnet mtu */
 

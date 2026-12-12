@@ -111,6 +111,10 @@ if_stats_to_if_data_cb(void *v1, void *v2, struct cpu_info *ci)
  *	Collect the interface statistics and place them into the
  *	legacy if_data structure for reportig to user space.
  *	Optionally zeros the stats after collection.
+ *
+ *	An interface that shows counts kept elsewhere as its own (an
+ *	802.11 vap shows the errors of the device under it) adds them
+ *	in if_stats_extra.  They are not the interface's to zero.
  */
 void
 if_stats_to_if_data(ifnet_t * const ifp, struct if_data * const ifi,
@@ -124,4 +128,6 @@ if_stats_to_if_data(ifnet_t * const ifp, struct if_data * const ifi,
 	memset(ifi, 0, sizeof(*ifi));
 	percpu_foreach_xcall(ifp->if_stats, XC_HIGHPRI_IPL(IPL_SOFTNET),
 	    if_stats_to_if_data_cb, &ctx);
+	if (ifp->if_stats_extra != NULL)
+		(*ifp->if_stats_extra)(ifp, ifi);
 }

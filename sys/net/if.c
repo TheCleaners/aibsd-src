@@ -228,7 +228,8 @@ static void sysctl_watchdog_setup(struct ifnet *);
 static void if_attachdomain1(struct ifnet *);
 static int ifconf(u_long, void *);
 static int if_transmit(struct ifnet *, struct mbuf *);
-static int if_clone_create(const char *);
+static int if_clone_create(char *, bool, size_t, void*);
+static int if_clone_destroy1(struct if_clone *, struct ifnet *);
 static int if_clone_destroy(const char *);
 static void if_link_state_change_work(struct work *, void *);
 static void if_up_locked(struct ifnet *);
@@ -239,6 +240,7 @@ struct if_percpuq {
 	struct ifnet	*ipq_ifp;
 	void		*ipq_si;
 	struct percpu	*ipq_ifqs;	/* struct ifqueue */
+	int		ipq_flags;	/* IF_PERCPUQ_* */
 };
 
 static struct mbuf *if_percpuq_dequeue(struct if_percpuq *);
@@ -605,6 +607,10 @@ if_activate_sadl(struct ifnet *ifp, struct ifaddr *ifa0,
 	pserialize_read_exit(ss);
 
 	splx(s);
+
+	/* Tell who keeps a copy of the address, as for other addresses. */
+	pfil_run_addrhooks(if_pfil, SIOCALIFADDR, ifa0);
+
 	curlwp_bindx(bound);
 }
 
@@ -842,8 +848,10 @@ if_percpuq_softint(void *arg)
 	struct mbuf *m;
 
 	while ((m = if_percpuq_dequeue(ipq)) != NULL) {
-		if_statinc(ifp, if_ipackets);
-		bpf_mtap(ifp, m, BPF_D_IN);
+		if ((ipq->ipq_flags & IF_PERCPUQ_COUNTED) == 0) {
+			if_statinc(ifp, if_ipackets);
+			bpf_mtap(ifp, m, BPF_D_IN);
+		}
 
 		ifp->_if_input(ifp, m);
 	}
@@ -861,6 +869,19 @@ if_percpuq_init_ifq(void *p, void *arg __unused, struct cpu_info *ci __unused)
 struct if_percpuq *
 if_percpuq_create(struct ifnet *ifp)
 {
+
+	return if_percpuq_create_flags(ifp, 0);
+}
+
+/*
+ * IF_PERCPUQ_COUNTED: the frames queued are counted and tapped by bpf
+ * already, by whoever queues them -- an interface layered on another
+ * whose own code does both, as an 802.11 vap's stack does -- and the
+ * soft interrupt only hands them to the interface's input routine.
+ */
+struct if_percpuq *
+if_percpuq_create_flags(struct ifnet *ifp, int ipqflags)
+{
 	struct if_percpuq *ipq;
 	u_int flags = SOFTINT_NET;
 
@@ -868,6 +889,7 @@ if_percpuq_create(struct ifnet *ifp)
 
 	ipq = kmem_zalloc(sizeof(*ipq), KM_SLEEP);
 	ipq->ipq_ifp = ifp;
+	ipq->ipq_flags = ipqflags;
 	ipq->ipq_si = softint_establish(flags, if_percpuq_softint, ipq);
 	ipq->ipq_ifqs = percpu_alloc(sizeof(struct ifqueue));
 	percpu_foreach(ipq->ipq_ifqs, &if_percpuq_init_ifq, NULL);
@@ -1564,28 +1586,124 @@ if_delroute_matcher(struct rtentry *rt, void *v)
 }
 
 /*
- * Create a clone network interface.
+ * The unit of an interface name that is the cloner's name and a unit
+ * as if_initname() writes it, or -1.
  */
 static int
-if_clone_create(const char *name)
+if_clone_unit(const struct if_clone *ifc, const char *xname)
+{
+	const char *cp;
+	int unit;
+
+	if (strncmp(xname, ifc->ifc_name, ifc->ifc_namelen) != 0)
+		return -1;
+	cp = xname + ifc->ifc_namelen;
+	if (*cp == '\0' || (*cp == '0' && cp[1] != '\0'))
+		return -1;
+	for (unit = 0; *cp != '\0'; cp++) {
+		if (*cp < '0' || *cp > '9' || unit >= INT_MAX / 10)
+			return -1;
+		unit = unit * 10 + (*cp - '0');
+	}
+	return unit;
+}
+
+/*
+ * The lowest unit no interface of the cloner's name has.  With n such
+ * interfaces it is at most n, so that a map of n + 1 units has it;
+ * the interfaces are walked twice, however many there are.
+ */
+static int
+if_clone_lowest_unit(const struct if_clone *ifc)
+{
+	struct ifnet *ifp;
+	uint32_t *map;
+	size_t words;
+	int n, s, unit;
+
+	n = 0;
+	s = pserialize_read_enter();
+	IFNET_READER_FOREACH(ifp) {
+		if (if_clone_unit(ifc, ifp->if_xname) >= 0)
+			n++;
+	}
+	pserialize_read_exit(s);
+
+	words = howmany(n + 1, 32);
+	map = kmem_zalloc(words * sizeof(*map), KM_SLEEP);
+
+	s = pserialize_read_enter();
+	IFNET_READER_FOREACH(ifp) {
+		unit = if_clone_unit(ifc, ifp->if_xname);
+		if (unit >= 0 && unit <= n)
+			map[unit / 32] |= __BIT(unit % 32);
+	}
+	pserialize_read_exit(s);
+
+	for (unit = 0; unit < n; unit++) {
+		if ((map[unit / 32] & __BIT(unit % 32)) == 0)
+			break;
+	}
+	kmem_free(map, words * sizeof(*map));
+
+	return unit;
+}
+
+/*
+ * Create a clone network interface.  A name without a unit asks for
+ * the lowest unit that is free, if the caller can be told (pick): the
+ * name of the interface is written back.
+ */
+static int
+if_clone_create(char *name, bool pick, size_t arg_size, void *args)
 {
 	struct if_clone *ifc;
 	struct ifnet *ifp;
 	struct psref psref;
-	int unit;
+	int tries, unit;
 
 	KASSERT(mutex_owned(&if_clone_mtx));
 
 	ifc = if_clone_lookup(name, &unit);
 	if (ifc == NULL)
 		return EINVAL;
+	if (unit < 0 && !pick)
+		return EINVAL;
 
-	ifp = if_get(name, &psref);
-	if (ifp != NULL) {
+	for (tries = 0;; tries++) {
+		if (unit < 0) {
+			char xname[IFNAMSIZ];
+			const int u = if_clone_lowest_unit(ifc);
+
+			if (snprintf(xname, sizeof(xname), "%s%d",
+			    ifc->ifc_name, u) >= (int)sizeof(xname))
+				return ENOSPC;
+			strlcpy(name, xname, IFNAMSIZ);
+		}
+		ifp = if_get(name, &psref);
+		if (ifp == NULL)
+			break;
 		if_put(ifp, &psref);
-		return EEXIST;
+		/*
+		 * A unit that was picked is taken only by an interface
+		 * that came by another way than its cloner since.
+		 */
+		if (unit >= 0 || tries == 8)
+			return EEXIST;
 	}
+	if (unit < 0)
+		unit = if_clone_unit(ifc, name);
 
+	/*
+	 * args is a user address the cloner copies in; a cloner without
+	 * arguments does not get any.
+	 */
+	if (arg_size > IF_CLONE_ARGS_MAX)
+		return EINVAL;
+	if (ifc->ifc_create_with_args != NULL)
+		return (*ifc->ifc_create_with_args)(ifc, unit, arg_size, args);
+	if (arg_size != 0)
+		return EINVAL;
 	return (*ifc->ifc_create)(ifc, unit);
 }
 
@@ -1598,8 +1716,6 @@ if_clone_destroy(const char *name)
 	struct if_clone *ifc;
 	struct ifnet *ifp;
 	struct psref psref;
-	int error;
-	int (*if_ioctlfn)(struct ifnet *, u_long, void *);
 
 	KASSERT(mutex_owned(&if_clone_mtx));
 
@@ -1614,17 +1730,28 @@ if_clone_destroy(const char *name)
 	if (ifp == NULL)
 		return ENXIO;
 
-	/* We have to disable ioctls here */
-	IFNET_LOCK(ifp);
-	if_ioctlfn = ifp->if_ioctl;
-	ifp->if_ioctl = if_nullioctl;
-	IFNET_UNLOCK(ifp);
-
 	/*
 	 * We cannot call ifc_destroy with holding ifp.
 	 * Releasing ifp here is safe thanks to if_clone_mtx.
 	 */
 	if_put(ifp, &psref);
+
+	return if_clone_destroy1(ifc, ifp);
+}
+
+static int
+if_clone_destroy1(struct if_clone *ifc, struct ifnet *ifp)
+{
+	int error;
+	int (*if_ioctlfn)(struct ifnet *, u_long, void *);
+
+	KASSERT(mutex_owned(&if_clone_mtx));
+
+	/* We have to disable ioctls here */
+	IFNET_LOCK(ifp);
+	if_ioctlfn = ifp->if_ioctl;
+	ifp->if_ioctl = if_nullioctl;
+	IFNET_UNLOCK(ifp);
 
 	error = (*ifc->ifc_destroy)(ifp);
 
@@ -1636,6 +1763,48 @@ if_clone_destroy(const char *name)
 	}
 
 	return error;
+}
+
+/*
+ * For the owner of clones that takes them away itself, as an 802.11
+ * device does with its vaps when it detaches: between if_clone_enter()
+ * and if_clone_exit() no clone is created or destroyed by anyone else,
+ * so that a clone the owner still finds in its own records is there,
+ * and if_clone_destroy_ifp() destroys it as SIOCIFDESTROY would.
+ */
+void
+if_clone_enter(void)
+{
+
+	KERNEL_LOCK_UNLESS_NET_MPSAFE();
+	mutex_enter(&if_clone_mtx);
+}
+
+void
+if_clone_exit(void)
+{
+
+	mutex_exit(&if_clone_mtx);
+	KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+}
+
+int
+if_clone_destroy_ifp(struct ifnet *ifp)
+{
+	struct if_clone *ifc;
+
+	KASSERT(mutex_owned(&if_clone_mtx));
+
+	LIST_FOREACH(ifc, &if_cloners, ifc_list) {
+		if (if_clone_unit(ifc, ifp->if_xname) >= 0)
+			break;
+	}
+	if (ifc == NULL)
+		return EINVAL;
+	if (ifc->ifc_destroy == NULL)
+		return EOPNOTSUPP;
+
+	return if_clone_destroy1(ifc, ifp);
 }
 
 static bool
@@ -1671,8 +1840,10 @@ if_clone_lookup(const char *name, int *unitp)
 	    *cp && !if_is_unit(cp);)
 		*dp++ = *cp++;
 
-	if (cp == name || cp - name == IFNAMSIZ || !*cp)
-		return NULL;	/* No name or unit number */
+	if (cp == name || cp - name == IFNAMSIZ)
+		return NULL;	/* No name */
+	if (!*cp && unitp == NULL)
+		return NULL;	/* No unit number */
 	*dp++ = '\0';
 
 again:
@@ -1694,7 +1865,7 @@ again:
 		goto again;
 	}
 
-	unit = 0;
+	unit = *cp ? 0 : -1;	/* -1: the caller picks one */
 	while (cp - name < IFNAMSIZ && *cp) {
 		if (*cp < '0' || *cp > '9' || unit >= INT_MAX / 10) {
 			/* Bogus unit number. */
@@ -3453,6 +3624,7 @@ doifioctl(struct socket *so, u_long cmd, void *data, struct lwp *l)
 
 	switch (cmd) {
 	case SIOCIFCREATE:
+	case SIOCIFCREATEARGS:
 	case SIOCIFDESTROY: {
 		const int bound = curlwp_bind();
 		if (l != NULL) {
@@ -3470,9 +3642,26 @@ doifioctl(struct socket *so, u_long cmd, void *data, struct lwp *l)
 		}
 		KERNEL_LOCK_UNLESS_NET_MPSAFE();
 		mutex_enter(&if_clone_mtx);
-		r = (cmd == SIOCIFCREATE) ?
-			if_clone_create(ifr->ifr_name) :
-			if_clone_destroy(ifr->ifr_name);
+		switch (cmd) {
+		case SIOCIFCREATE:
+			r = if_clone_create(ifr->ifr_name, false, 0, NULL);
+			break;
+		case SIOCIFDESTROY:
+			r = if_clone_destroy(ifr->ifr_name);
+			break;
+		case SIOCIFCREATEARGS:
+			{
+				struct if_cclonearg *req =
+				    (struct if_cclonearg *)data;
+				req->ifr_name[IFNAMSIZ - 1] = '\0';
+				r = if_clone_create(req->ifr_name, true,
+				    req->ifc_arg_size, req->ifc_args);
+			}
+			break;
+		default:
+			r = ENXIO;
+			break;
+		}
 		mutex_exit(&if_clone_mtx);
 		KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
 		curlwp_bindx(bound);

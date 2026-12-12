@@ -157,10 +157,17 @@ struct if_clone {
 
 	int	(*ifc_create)(struct if_clone *, int);
 	int	(*ifc_destroy)(struct ifnet *);
+	/* Takes the arguments of SIOCIFCREATEARGS; then ifc_create is NULL. */
+	int	(*ifc_create_with_args)(struct if_clone *, int, size_t, void*);
 };
 
 #define	IF_CLONE_INITIALIZER(name, create, destroy)			\
-	{ { NULL, NULL }, name, sizeof(name) - 1, create, destroy }
+	{ { NULL, NULL }, name, sizeof(name) - 1, create, destroy, NULL }
+
+#define	IF_CLONE_ARGS_MAX	1024	/* bytes of SIOCIFCREATEARGS arguments */
+
+#define	IF_CLONE_WITH_ARGS_INITIALIZER(name, create, destroy)		\
+	{ { NULL, NULL }, name, sizeof(name) - 1, NULL, destroy, create }
 
 /*
  * Structure used to query names of interface cloners.
@@ -411,6 +418,8 @@ typedef struct ifnet {
 			    (struct ifnet *, struct ifaddr *, bool);
 	int		(*if_setflags)	/* :: */
 			    (struct ifnet *, const u_short);
+	void		(*if_stats_extra) /* :: counts kept outside if_stats */
+			    (struct ifnet *, struct if_data *);
 	kmutex_t	*if_ioctl_lock;	/* :: */
 	char		*if_description;	/* i: interface description */
 #ifdef _KERNEL /* XXX kvm(3) */
@@ -752,6 +761,8 @@ do {									\
 #ifndef IFQ_MAXLEN
 #define	IFQ_MAXLEN	256
 #endif
+extern int ifqmaxlen;
+
 #define	IFNET_SLOWHZ	1		/* granularity is 1 second */
 
 /*
@@ -989,6 +1000,17 @@ struct if_addrprefreq {
 	struct sockaddr_storage	ifap_addr;		/* in/out */
 };
 
+/*
+ * SIOCIFCREATEARGS: create a clone; ifc_args is a user address, of
+ * arguments the cloner takes, if any.  A name without a unit gets the
+ * lowest free unit, and the interface's name comes back in ifr_name.
+ */
+struct	if_cclonearg {
+	char	ifr_name[IFNAMSIZ];	/* if name, e.g. "en0" */
+	size_t	ifc_arg_size;		/* length of the arguments */
+	void	*ifc_args;		/* pointer to creation arguments */
+};
+
 #include <net/if_arp.h>
 
 #endif /* _NETBSD_SOURCE */
@@ -1142,6 +1164,9 @@ void	if_attach(struct ifnet *); /* Deprecated. Use if_initialize and if_register
 void	if_attachdomain(void);
 void	if_deactivate(struct ifnet *);
 bool	if_is_deactivated(const struct ifnet *);
+void	if_clone_enter(void);
+void	if_clone_exit(void);
+int	if_clone_destroy_ifp(struct ifnet *);
 void	if_export_if_data(struct ifnet *, struct if_data *, bool);
 void	if_purgeaddrs(struct ifnet *, int, void (*)(struct ifaddr *));
 void	if_detach(struct ifnet *);
@@ -1228,6 +1253,9 @@ void	if_input(struct ifnet *, struct mbuf *);
 
 struct if_percpuq *
 	if_percpuq_create(struct ifnet *);
+struct if_percpuq *
+	if_percpuq_create_flags(struct ifnet *, int);
+#define	IF_PERCPUQ_COUNTED	0x01	/* counted and tapped by the caller */
 void	if_percpuq_destroy(struct if_percpuq *);
 void
 	if_percpuq_enqueue(struct if_percpuq *, struct mbuf *);
