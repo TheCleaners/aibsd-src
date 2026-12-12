@@ -61,6 +61,7 @@ __KERNEL_RCSID(0, "$NetBSD: lapic.c,v 1.94 2026/02/07 01:52:33 riastradh Exp $")
 #include <machine/cpu_counter.h>
 #include <machine/cpufunc.h>
 #include <machine/cpuvar.h>
+#include <machine/cputypes.h>
 #include <machine/pmap.h>
 #include <machine/vmparam.h>
 #include <machine/mpacpi.h>
@@ -588,10 +589,19 @@ bool lapic_oneshot = true;
  * reaches the value written to MSR_TSC_DEADLINE.  The deadline is
  * absolute and in the timecounter's own units, so no timer calibration
  * error builds up, and an MSR write costs less than the xAPIC's MMIO.
- * lapic_tscdeadline = false keeps the count-down timer.
+ *
+ * Intel errata on several generations: the deadline timer can misbehave
+ * once IA32_TSC_ADJUST has been used, until a microcode update.  This
+ * kernel never writes it, but firmware may have (to line up the TSCs
+ * of several packages, say), so on Intel CPUs a non-zero value on any
+ * CPU keeps the count-down timer.
+ *
+ * lapic_tscdeadline: 0 = count-down timer, 1 = TSC-deadline mode where
+ * it is safe, 2 = TSC-deadline mode even after a TSC_ADJUST write.
  */
-bool lapic_tscdeadline = true;
+int lapic_tscdeadline = 1;
 static bool lapic_tscdeadline_on;
+static volatile bool lapic_tscadjust_seen;
 
 static void
 lapic_rearm(void *cookie, uint64_t nsecs)
@@ -738,6 +748,14 @@ lapic_clockintr_start_cpu(void *arg1, void *arg2)
 	splx(s);
 }
 
+static void
+lapic_tscadjust_check(void *arg1, void *arg2)
+{
+
+	if (rdmsr(MSR_TSC_ADJUST) != 0)
+		lapic_tscadjust_seen = true;
+}
+
 /*
  * Once all CPUs run and the TSC is known: switch every CPU's timer to
  * one-shot under clockintr(9), where the TSC can take over delay() and
@@ -766,8 +784,18 @@ lapic_clockintr_start(void)
 	delay_func = tsc_delay;
 	membar_producer();
 
-	lapic_tscdeadline_on = lapic_tscdeadline &&
+	lapic_tscdeadline_on = lapic_tscdeadline != 0 &&
 	    ISSET(cpu_feature[1], CPUID2_DEADLINE);
+	if (lapic_tscdeadline_on && lapic_tscdeadline < 2 &&
+	    cpu_vendor == CPUVENDOR_INTEL &&
+	    ISSET(cpu_feature[5], CPUID_SEF_TSC_ADJUST)) {
+		xc_wait(xc_broadcast(0, lapic_tscadjust_check, NULL, NULL));
+		if (lapic_tscadjust_seen) {
+			aprint_normal("lapic: TSC_ADJUST is in use: "
+			    "count-down timers (deadline mode errata)\n");
+			lapic_tscdeadline_on = false;
+		}
+	}
 	if (lapic_tscdeadline_on)
 		lapic_intrclock.ic_name = "lapic-tsc-deadline";
 	xc_wait(xc_broadcast(0, lapic_clockintr_start_cpu, NULL, NULL));

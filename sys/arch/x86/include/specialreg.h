@@ -1423,6 +1423,7 @@
 #define MSR_MC4_MISC		0x413
 				/* 0x480 - 0x490 VMX */
 #define MSR_TSC_DEADLINE	0x6e0	/* local APIC timer, TSC-deadline mode */
+#define MSR_TSC_ADJUST		0x03b	/* added to the TSC; per CPU */
 #define MSR_PM_ENABLE		0x770
 #define 	PM_ENABLE_HWP		__BIT(0)	/* stays set until reset */
 #define MSR_HWP_CAPABILITIES	0x771
