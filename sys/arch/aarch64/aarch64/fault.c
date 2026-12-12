@@ -202,6 +202,21 @@ data_abort_handler(struct trapframe *tf, uint32_t eclass)
 		goto handle_fault;
 	}
 
+	/*
+	 * A copy from or to user memory that must not sleep
+	 * (copyin_nofault): the fault is not served, the copy fails.
+	 * This is ahead of the reference/modified emulation, which
+	 * takes the lock of the pmap, an adaptive one.
+	 */
+	if (__predict_false(!user && map != kernel_map &&
+	    (l->l_pflag & LP_NOFAULT) != 0)) {
+		/* Marked only inside a copy, which has its handler set. */
+		KASSERT(l->l_md.md_onfault != NULL);
+		KASSERT(curcpu()->ci_intr_depth == 0);
+		error = EFAULT;
+		goto do_fault;
+	}
+
 	/* reference/modified emulation */
 #ifdef ARMV81_HAFDBS
 	if (aarch64_hafdbs_enabled == ID_AA64MMFR1_EL1_HAFDBS_NONE ||

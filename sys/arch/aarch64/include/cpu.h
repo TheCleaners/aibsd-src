@@ -209,6 +209,9 @@ aarch64_curlwp(void)
 static __inline struct cpu_info *lwp_getcpu(struct lwp *);
 
 #define	curcpu()		(lwp_getcpu(aarch64_curlwp()))
+
+/* For copyin_nofault(): a user copy does nothing but copy at any time. */
+#define	cpu_copy_nofault_ready()	true
 #define	setsoftast(ci)		(cpu_signotify((ci)->ci_onproc))
 #undef curlwp
 #define	curlwp			(aarch64_curlwp())
