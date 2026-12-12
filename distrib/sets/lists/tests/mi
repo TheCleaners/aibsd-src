@@ -2300,6 +2300,7 @@
 ./usr/tests/kernel/h_ps_strings1			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_ps_strings2			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_segv				tests-kernel-tests	compattestfile,atf
+./usr/tests/kernel/h_wakelat				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/kqueue				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/kqueue/Atffile			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/kqueue/Kyuafile			tests-kernel-tests	compattestfile,atf,kyua
@@ -2398,6 +2399,7 @@
 ./usr/tests/kernel/t_umount				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_umountstress			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_unmount				tests-kernel-tests	atf,rump
+./usr/tests/kernel/t_wakelat				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_writev				tests-obsolete		obsolete
 ./usr/tests/kernel/t_zombie				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/tty					tests-kernel-tests	compattestfile,atf

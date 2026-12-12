@@ -56,6 +56,7 @@ TESTS_SH+=	t_simplehook
 TESTS_SH+=	t_trapsignal
 TESTS_SH+=	t_umountstress
 TESTS_SH+=	t_umount
+TESTS_SH+=	t_wakelat
 
 BINDIR=		${TESTSDIR}
 PROGS+=		h_cloexec
@@ -69,6 +70,7 @@ PROGS+=		h_getstack
 PROGS+=		h_ps_strings1
 PROGS+=		h_ps_strings2
 PROGS+=		h_segv
+PROGS+=		h_wakelat
 
 SCRIPTSDIR=	${TESTSDIR}
 SCRIPTS=	h_interpreter.sh
@@ -109,6 +111,7 @@ LDADD.t_rnd+=  -lrumpdev_rnd -lrumpdev ${LIBRUMPBASE}
 .endif
 
 LDADD.t_timeleft+=	-lpthread
+LDADD.h_wakelat+=	-lpthread
 
 CPPFLAGS+=	-D_KERNTYPES
 CPPFLAGS.t_unmount.c+=	-D_KMEMUSER -D__EXPOSE_MOUNT
