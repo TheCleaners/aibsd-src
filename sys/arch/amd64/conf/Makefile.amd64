@@ -50,13 +50,13 @@ CFLAGS+=	${${ACTIVE_CC} == "gcc" :? -mindirect-branch-register :}
 .endif
 
 .if ${KASAN:U0} > 0
-.if ${HAVE_GCC:U0} > 0
+.if ${ACTIVE_CC} == "gcc"
 KASANFLAGS=	-fsanitize=kernel-address \
 		--param asan-globals=1 --param asan-stack=1 \
 		--param asan-instrument-allocas=1 \
 		-fsanitize-address-use-after-scope \
 		-fasan-shadow-offset=0xDFFF900000000000
-.elif ${HAVE_LLVM:Uno} == "yes"
+.elif ${ACTIVE_CC} == "clang"
 KASANFLAGS=	-fsanitize=kernel-address \
 		-mllvm -asan-globals=1 -mllvm -asan-stack=1 \
 		-mllvm -asan-instrument-dynamic-allocas=1 \
@@ -70,7 +70,7 @@ KASANFLAGS.${f}=	# empty
 CFLAGS+=	${KASANFLAGS.${.IMPSRC:T}:U${KASANFLAGS}}
 .endif
 
-.if ${KCSAN:U0} > 0 && ${HAVE_GCC:U0} > 0
+.if ${KCSAN:U0} > 0 && ${ACTIVE_CC} == "gcc"
 KCSANFLAGS=	-fsanitize=thread
 .for f in subr_csan.c subr_kcov.c clock.c lapic.c
 KCSANFLAGS.${f}=	# empty
