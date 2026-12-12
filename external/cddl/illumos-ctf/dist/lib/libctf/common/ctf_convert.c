@@ -33,9 +33,31 @@ static ctf_convert_f ctf_converters[] = {
 #define	NCONVERTS	(sizeof (ctf_converters) / sizeof (ctf_convert_f))
 
 /*
+ * Whether the name is one that C source can give to a function or an
+ * object.  A compiler names what it adds of its own otherwise: a
+ * sanitizer's constructor for the translation unit is asan.module_ctor.
+ */
+static boolean_t
+ctf_c_identifier(const char *name)
+{
+	const char *p;
+
+	if (name == NULL || *name == '\0')
+		return (B_TRUE);	/* can't tell: be strict */
+	for (p = name; *p != '\0'; p++) {
+		if (*p != '_' && (*p < 'a' || *p > 'z') &&
+		    (*p < 'A' || *p > 'Z') && (*p < '0' || *p > '9'))
+			return (B_FALSE);
+	}
+	return (B_TRUE);
+}
+
+/*
  * Whether the object defines a function or data object, which CTF
  * would describe.  A translation unit compiled to nothing (all of it
  * under #ifdef, say) has no DWARF even with -g, and nothing to lose.
+ * Neither has one in which the compiler alone defined something, under
+ * a name that is not a C identifier: nothing describes those.
  */
 static boolean_t
 ctf_defines_symbols(Elf *elf)
@@ -61,7 +83,9 @@ ctf_defines_symbols(Elf *elf)
 				return (B_TRUE);
 			type = GELF_ST_TYPE(sym.st_info);
 			if ((type == STT_FUNC || type == STT_OBJECT) &&
-			    sym.st_shndx != SHN_UNDEF)
+			    sym.st_shndx != SHN_UNDEF &&
+			    ctf_c_identifier(elf_strptr(elf, shdr.sh_link,
+			    sym.st_name)))
 				return (B_TRUE);
 		}
 	}
