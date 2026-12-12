@@ -640,12 +640,33 @@ ismt_detach(device_t self, int flags)
 		sc->sc_pihp = NULL;
 	}
 
-	bus_dmamap_unload(sc->desc_dma_tag, sc->desc_dma_map);
-	bus_dmamap_unload(sc->dma_buffer_dma_tag, sc->dma_buffer_dma_map);
+	pmf_device_deregister(self);
 
-	bus_dmamem_free(sc->desc_dma_tag, &sc->desc_dma_seg, sc->desc_rseg);
-	bus_dmamem_free(sc->dma_buffer_dma_tag, &sc->dma_buffer_dma_seg,
-	    sc->dma_buffer_rseg);
+	/*
+	 * Attach may have given up part way (the device stays attached
+	 * then): tear down only what it set up.
+	 */
+	if (sc->desc_dma_map != NULL) {
+		bus_dmamap_unload(sc->desc_dma_tag, sc->desc_dma_map);
+		bus_dmamap_destroy(sc->desc_dma_tag, sc->desc_dma_map);
+	}
+	if (sc->dma_buffer_dma_map != NULL) {
+		bus_dmamap_unload(sc->dma_buffer_dma_tag,
+		    sc->dma_buffer_dma_map);
+		bus_dmamap_destroy(sc->dma_buffer_dma_tag,
+		    sc->dma_buffer_dma_map);
+	}
+	if (sc->desc != NULL)
+		bus_dmamem_unmap(sc->desc_dma_tag, sc->desc, DESC_SIZE);
+	if (sc->dma_buffer != NULL)
+		bus_dmamem_unmap(sc->dma_buffer_dma_tag, sc->dma_buffer,
+		    DMA_BUFFER_SIZE);
+	if (sc->desc_rseg != 0)
+		bus_dmamem_free(sc->desc_dma_tag, &sc->desc_dma_seg,
+		    sc->desc_rseg);
+	if (sc->dma_buffer_rseg != 0)
+		bus_dmamem_free(sc->dma_buffer_dma_tag,
+		    &sc->dma_buffer_dma_seg, sc->dma_buffer_rseg);
 
 	if (sc->mmio_size)
 		bus_space_unmap(sc->mmio_tag, sc->mmio_handle, sc->mmio_size);
@@ -668,6 +689,14 @@ ismt_attach(device_t parent, device_t self, void *aux)
 	sc->sc_pc = pa->pa_pc;
 	sc->sc_pcitag = pa->pa_tag;
 
+	/*
+	 * The tag is set up before anything can make attach give up:
+	 * the device stays attached then, and detach tears the tag down.
+	 */
+	iic_tag_init(&sc->sc_i2c_tag);
+	sc->sc_i2c_tag.ic_cookie = sc;
+	sc->sc_i2c_tag.ic_exec = ismt_i2c_exec;
+
 	/* Enable busmastering */
 	reg = pci_conf_read(sc->sc_pc, sc->sc_pcitag, PCI_COMMAND_STATUS_REG);
 	reg |= PCI_COMMAND_MASTER_ENABLE;
@@ -689,28 +718,42 @@ ismt_attach(device_t parent, device_t self, void *aux)
 		sc->desc_dma_tag = pa->pa_dmat;
 		sc->dma_buffer_dma_tag = pa->pa_dmat;
 	}
-	bus_dmamem_alloc(sc->desc_dma_tag, DESC_SIZE, PAGE_SIZE, 0,
-	    &sc->desc_dma_seg, ISMT_DESC_ENTRIES, &sc->desc_rseg,
-	    BUS_DMA_WAITOK);
-	bus_dmamem_alloc(sc->dma_buffer_dma_tag, DMA_BUFFER_SIZE, PAGE_SIZE, 0,
-	    &sc->dma_buffer_dma_seg, 1, &sc->dma_buffer_rseg, BUS_DMA_WAITOK);
+	if (bus_dmamem_alloc(sc->desc_dma_tag, DESC_SIZE, PAGE_SIZE, 0,
+		&sc->desc_dma_seg, ISMT_DESC_ENTRIES, &sc->desc_rseg,
+		BUS_DMA_WAITOK) ||
+	    bus_dmamem_alloc(sc->dma_buffer_dma_tag, DMA_BUFFER_SIZE,
+		PAGE_SIZE, 0, &sc->dma_buffer_dma_seg, 1,
+		&sc->dma_buffer_rseg, BUS_DMA_WAITOK)) {
+		aprint_error_dev(self, "can't allocate DMA memory\n");
+		goto fail;
+	}
 
-	bus_dmamem_map(sc->desc_dma_tag, &sc->desc_dma_seg,
-	    sc->desc_rseg, DESC_SIZE, (void **)&sc->desc, BUS_DMA_COHERENT);
-	bus_dmamem_map(sc->dma_buffer_dma_tag, &sc->dma_buffer_dma_seg,
-	    sc->dma_buffer_rseg, DMA_BUFFER_SIZE, (void **)&sc->dma_buffer,
-	    BUS_DMA_COHERENT);
+	if (bus_dmamem_map(sc->desc_dma_tag, &sc->desc_dma_seg,
+		sc->desc_rseg, DESC_SIZE, (void **)&sc->desc,
+		BUS_DMA_COHERENT) ||
+	    bus_dmamem_map(sc->dma_buffer_dma_tag, &sc->dma_buffer_dma_seg,
+		sc->dma_buffer_rseg, DMA_BUFFER_SIZE, (void **)&sc->dma_buffer,
+		BUS_DMA_COHERENT)) {
+		aprint_error_dev(self, "can't map DMA memory\n");
+		goto fail;
+	}
 
-	bus_dmamap_create(sc->desc_dma_tag, DESC_SIZE, 1,
-	    DESC_SIZE, 0, 0, &sc->desc_dma_map);
-	bus_dmamap_create(sc->dma_buffer_dma_tag, DMA_BUFFER_SIZE, 1,
-	    DMA_BUFFER_SIZE, 0, 0, &sc->dma_buffer_dma_map);
+	if (bus_dmamap_create(sc->desc_dma_tag, DESC_SIZE, 1,
+		DESC_SIZE, 0, 0, &sc->desc_dma_map) ||
+	    bus_dmamap_create(sc->dma_buffer_dma_tag, DMA_BUFFER_SIZE, 1,
+		DMA_BUFFER_SIZE, 0, 0, &sc->dma_buffer_dma_map)) {
+		aprint_error_dev(self, "can't create DMA maps\n");
+		goto fail;
+	}
 
-	bus_dmamap_load(sc->desc_dma_tag,
-	    sc->desc_dma_map, sc->desc, DESC_SIZE, NULL, 0);
-	bus_dmamap_load(sc->dma_buffer_dma_tag,
-	    sc->dma_buffer_dma_map, sc->dma_buffer, DMA_BUFFER_SIZE,
-	    NULL, 0);
+	if (bus_dmamap_load(sc->desc_dma_tag,
+		sc->desc_dma_map, sc->desc, DESC_SIZE, NULL, 0) ||
+	    bus_dmamap_load(sc->dma_buffer_dma_tag,
+		sc->dma_buffer_dma_map, sc->dma_buffer, DMA_BUFFER_SIZE,
+		NULL, 0)) {
+		aprint_error_dev(self, "can't load DMA maps\n");
+		goto fail;
+	}
 
 	bus_space_write_4(sc->mmio_tag, sc->mmio_handle, ISMT_MSTR_MDBA,
 	    ISMT_LOW(sc->desc_dma_map->dm_segs[0].ds_addr));
@@ -758,8 +801,10 @@ ismt_attach(device_t parent, device_t self, void *aux)
 	return;
 
 fail:
-	ismt_detach(sc->pcidev, 0);
-
+	/*
+	 * The device stays attached: detach, when it comes, tears down
+	 * what was set up.
+	 */
 	return;
 }
 
@@ -793,11 +838,7 @@ ismt_rescan(device_t self, const char *ifattr, const int *locators)
 	if (sc->smbdev != NULL)
 		return 0;
 
-	/* Attach I2C bus */
-	iic_tag_init(&sc->sc_i2c_tag);
-	sc->sc_i2c_tag.ic_cookie = sc;
-	sc->sc_i2c_tag.ic_exec = ismt_i2c_exec;
-
+	/* Attach I2C bus; the tag was set up in attach. */
 	sc->smbdev = iicbus_attach(self, &sc->sc_i2c_tag);
 
 	return 0;
