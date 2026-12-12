@@ -1193,9 +1193,9 @@ pool_get(struct pool *pp, int flags)
 		error = pool_grow(pp, flags);
 		if (error != 0) {
 			/*
-			 * pool_grow aborts when another thread
-			 * is allocating a new page. Retry if it
-			 * waited for it.
+			 * pool_grow, for a caller that may sleep,
+			 * waits for another thread allocating a new
+			 * page and returns ERESTART: try again.
 			 */
 			if (error == ERESTART)
 				goto startover;
@@ -1401,10 +1401,21 @@ pool_grow(struct pool *pp, int flags)
 {
 	struct pool_item_header *ph;
 	char *storage;
+	bool beside = false;
 
 	/*
-	 * If there's a pool_grow in progress, wait for it to complete
-	 * and try again from the top.
+	 * Only one caller that may sleep calls the backing allocator at
+	 * a time: it drops the lock for the call and sets PR_GROWING;
+	 * others that may sleep wait for it and try again from the top.
+	 * A caller that may not sleep keeps the lock across the call, so
+	 * no two of those grow at once either.
+	 *
+	 * Finding one that may sleep in the middle of growing, a caller
+	 * that may not sleep grows the pool beside it rather than fail:
+	 * running out of items is no reason to fail while memory is to
+	 * be had.  That makes at most two calls to the backing allocator
+	 * at once, one of each kind.  PR_GROWING stays the flag of the
+	 * one that set it.  (tests/models/kern/PoolGrow.tla)
 	 */
 	if (pp->pr_flags & PR_GROWING) {
 		if (flags & PR_WAITOK) {
@@ -1412,13 +1423,13 @@ pool_grow(struct pool *pp, int flags)
 				cv_wait(&pp->pr_cv, &pp->pr_lock);
 			} while (pp->pr_flags & PR_GROWING);
 			return SET_ERROR(ERESTART);
-		} else {
-			return SET_ERROR(EWOULDBLOCK);
 		}
+		beside = true;
+	} else {
+		pp->pr_flags |= PR_GROWING;
+		if (flags & PR_WAITOK)
+			mutex_exit(&pp->pr_lock);
 	}
-	pp->pr_flags |= PR_GROWING;
-	if (flags & PR_WAITOK)
-		mutex_exit(&pp->pr_lock);
 
 	storage = pool_allocator_alloc(pp, flags);
 	if (__predict_false(storage == NULL))
@@ -1435,6 +1446,8 @@ pool_grow(struct pool *pp, int flags)
 	pool_prime_page(pp, storage, ph);
 	pp->pr_npagealloc++;
 	KASSERT(pp->pr_flags & PR_GROWING);
+	if (beside)
+		return 0;
 	pp->pr_flags &= ~PR_GROWING;
 	/*
 	 * If anyone was waiting for pool_grow, notify them that we
@@ -1446,7 +1459,8 @@ out:
 	if (flags & PR_WAITOK)
 		mutex_enter(&pp->pr_lock);
 	KASSERT(pp->pr_flags & PR_GROWING);
-	pp->pr_flags &= ~PR_GROWING;
+	if (!beside)
+		pp->pr_flags &= ~PR_GROWING;
 	return SET_ERROR(ENOMEM);
 }
 

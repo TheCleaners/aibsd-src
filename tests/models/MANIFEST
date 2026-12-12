@@ -250,3 +250,4 @@ usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_dead		cbefae1af4fbedf6c47bf69c954
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_cleartoggle		4e58e466bb73a8882fb48899cff876493e3600ccc9104dea2395ec1867d4c2ed
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_timer		8268e3c8518786284525a1b2102444eaa6407f5d21801c728e6675db2443154c
+kern/PoolGrow.tla	sys/kern/subr_pool.c		pool_grow		f9c6c275b182f07bf7e94748489212f698fd34c2db3476632df3a369e88e5372

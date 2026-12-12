@@ -6,7 +6,7 @@
 LIB=	kernspace
 SRCS=	thread.c threadpool.c busypage.c tsleep.c alloc.c lockme.c \
 	workqueue.c sendsig.c taskqueue.c recmutex.c mbuf_jumbo.c callout_lock.c \
-	bpf_write.c kvprintf.c ndprobe.c
+	bpf_write.c kvprintf.c ndprobe.c pool_grow.c
 
 RUMPTOP=${NETBSDSRCDIR}/sys/rump
 

@@ -164,6 +164,9 @@ is given,
 .Fn pool_get
 returns
 .Dv NULL .
+It does so only when its own request for a new page fails, or the
+pool is at its hard limit: another thread adding a page at the same
+time is no reason to fail.
 If
 .Dv PR_WAITOK
 is given and allocation is attempted with no resources available,

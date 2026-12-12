@@ -76,6 +76,13 @@ kern/Taskqueue.tla	A task queue with several threads, and clients
 			enqueued before a block and is drained under
 			it; freeing the queue runs what is on it.
 
+kern/PoolGrow.tla	Growing a pool (pool_grow): callers that may sleep
+			grow one at a time, the lock dropped; one that
+			may not sleep grows beside such a grower, the lock
+			held, rather than fail.  Checked: no such caller
+			fails but for its own failed page, at most two
+			calls to the backing allocator at once, the flag
+			cleared only by its owner, every caller returns.
 kern/Recmutex.tla	A recursive mutex (recmutex_enter,
 			recmutex_exit, recmutex_cv_wait,
 			recmutex_sleep): threads enter, enter again,
