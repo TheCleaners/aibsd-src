@@ -132,9 +132,9 @@ struct ip6protosw {
 	void	(*pr_init)		/* initialization hook */
 			(void);
 
-	void	(*pr_fasttimo)		/* fast timeout (200ms) */
+	bool	(*pr_fasttimo)		/* fast timeout (200ms): more? */
 			(void);
-	void	(*pr_slowtimo)		/* slow timeout (500ms) */
+	bool	(*pr_slowtimo)		/* slow timeout (500ms): more? */
 			(void);
 	void	(*pr_drain)		/* flush any excess space possible */
 			(void);

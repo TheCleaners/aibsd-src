@@ -1188,19 +1188,21 @@ tcp_freeq(struct tcpcb *tp)
 	return (rv);
 }
 
-void
+bool
 tcp_fasttimo(void)
 {
 	if (tcp_drainwanted) {
 		tcp_drain();
 		tcp_drainwanted = 0;
 	}
+	return false;
 }
 
 void
 tcp_drainstub(void)
 {
 	tcp_drainwanted = 1;
+	pffasttimo_want();
 }
 
 /*

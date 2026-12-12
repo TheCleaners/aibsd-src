@@ -109,8 +109,8 @@ void	igmp_init(void);
 void	igmp_input(struct mbuf *, int, int);
 int	igmp_joingroup(struct in_multi *);
 void	igmp_leavegroup(struct in_multi *);
-void	igmp_fasttimo(void);
-void	igmp_slowtimo(void);
+bool	igmp_fasttimo(void);
+bool	igmp_slowtimo(void);
 void	igmp_purgeif(struct ifnet *);
 #endif /* _KERNEL */
 

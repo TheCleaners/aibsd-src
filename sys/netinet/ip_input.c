@@ -820,15 +820,17 @@ out:
 /*
  * IP timer processing.
  */
-void
+bool
 ip_slowtimo(void)
 {
+	bool more;
 
 	SOFTNET_KERNEL_LOCK_UNLESS_NET_MPSAFE();
 
-	ip_reass_slowtimo();
+	more = ip_reass_slowtimo();
 
 	SOFTNET_KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+	return more;
 }
 
 /*
@@ -1303,19 +1305,21 @@ const int inetctlerrmap[PRC_NCMDS] = {
 	[PRC_PARAMPROB] = ENOPROTOOPT,
 };
 
-void
+bool
 ip_fasttimo(void)
 {
 	if (ip_drainwanted) {
 		ip_drain();
 		ip_drainwanted = 0;
 	}
+	return false;
 }
 
 void
 ip_drainstub(void)
 {
 	ip_drainwanted = 1;
+	pffasttimo_want();
 }
 
 /*

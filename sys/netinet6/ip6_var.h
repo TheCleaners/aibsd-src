@@ -337,8 +337,8 @@ int	route6_input(struct mbuf **, int *, int);
 void	frag6_init(void);
 int	frag6_input(struct mbuf **, int *, int);
 int	ip6_reass_packet(struct mbuf **, int);
-void	frag6_slowtimo(void);
-void	frag6_fasttimo(void);
+bool	frag6_slowtimo(void);
+bool	frag6_fasttimo(void);
 void	frag6_drain(void);
 void	frag6_drainstub(void);
 
@@ -346,7 +346,7 @@ int	ip6flow_init(int);
 void	ip6flow_poolinit(void);
 struct  ip6flow *ip6flow_reap(int);
 void    ip6flow_create(struct route *, struct mbuf *);
-void    ip6flow_slowtimo(void);
+bool    ip6flow_slowtimo(void);
 int	ip6flow_invalidate_all(int);
 
 void	rip6_init(void);

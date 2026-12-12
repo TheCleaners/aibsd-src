@@ -288,6 +288,7 @@ frag6_input(struct mbuf **mp, int *offp, int proto)
 			goto dropfrag;
 		}
 		frag6_insque(q6, &ip6q);
+		pfslowtimo_want();	/* frag6_slowtimo ages it */
 
 		/* ip6q_nxt will be filled afterwards, from 1st fragment */
 		q6->ip6q_down	= q6->ip6q_up = (struct ip6asfrag *)q6;
@@ -657,7 +658,7 @@ frag6_remque(struct ip6q *p6)
 	p6->ip6q_next->ip6q_prev = p6->ip6q_prev;
 }
 
-void
+bool
 frag6_fasttimo(void)
 {
 
@@ -669,6 +670,7 @@ frag6_fasttimo(void)
 	}
 
 	SOFTNET_KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+	return false;
 }
 
 /*
@@ -676,10 +678,11 @@ frag6_fasttimo(void)
  * if a timer expires on a reassembly
  * queue, discard it.
  */
-void
+bool
 frag6_slowtimo(void)
 {
 	struct ip6q *q6;
+	bool more;
 
 	SOFTNET_KERNEL_LOCK_UNLESS_NET_MPSAFE();
 
@@ -708,6 +711,8 @@ frag6_slowtimo(void)
 		/* XXX in6_ifstat_inc(ifp, ifs6_reass_fail) */
 		frag6_freef(ip6q.ip6q_prev);
 	}
+	/* Fragments still waiting are aged on the next run. */
+	more = ip6q.ip6q_next != &ip6q;
 	mutex_exit(&frag6_lock);
 
 	SOFTNET_KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
@@ -721,12 +726,14 @@ frag6_slowtimo(void)
 	rtcache_free(&ip6_forward_rt);
 	rtcache_free(&ipsrcchk_rt);
 #endif
+	return more;
 }
 
 void
 frag6_drainstub(void)
 {
 	frag6_drainwanted = 1;
+	pffasttimo_want();
 }
 
 /*

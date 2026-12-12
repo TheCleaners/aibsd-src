@@ -93,9 +93,9 @@ domain_init_timers(void)
 
 	callout_init(&pffasttimo_ch, CALLOUT_MPSAFE);
 	callout_init(&pfslowtimo_ch, CALLOUT_MPSAFE);
-
-	callout_reset(&pffasttimo_ch, 1, pffasttimo, NULL);
-	callout_reset(&pfslowtimo_ch, 1, pfslowtimo, NULL);
+	callout_setfunc(&pffasttimo_ch, pffasttimo, NULL);
+	callout_setfunc(&pfslowtimo_ch, pfslowtimo, NULL);
+	/* Started by the first protocol that has something to time. */
 }
 
 void
@@ -745,20 +745,60 @@ pfctlinput2(int cmd, const struct sockaddr *sa, void *ctlparam)
 	}
 }
 
+/*
+ * The protocol timers run only while some protocol has something to
+ * time.  A token says whether a run is on its way: whoever starts
+ * something to time takes an idle token and schedules the callout; the
+ * callout gives the token back before it asks the protocols, and takes
+ * it again if any of them still has something.  The starter's state
+ * and its look at the token, and the callout's token and its look at
+ * the state, are each ordered by membar_sync(): one of the two sees the
+ * other (the pattern of tests/models/dev/VconsDrawBarrier.c).
+ */
+static unsigned int pffasttimo_armed, pfslowtimo_armed;
+
+static void
+pftimo_want(unsigned int *armed, callout_t *ch, int period)
+{
+
+	membar_sync();
+	if (atomic_load_relaxed(armed) == 0 &&
+	    atomic_cas_uint(armed, 0, 1) == 0)
+		callout_schedule(ch, MAX(period, 1));
+}
+
+void
+pffasttimo_want(void)
+{
+
+	pftimo_want(&pffasttimo_armed, &pffasttimo_ch, hz / PR_FASTHZ);
+}
+
+void
+pfslowtimo_want(void)
+{
+
+	pftimo_want(&pfslowtimo_armed, &pfslowtimo_ch, hz / PR_SLOWHZ);
+}
+
 void
 pfslowtimo(void *arg)
 {
 	struct domain *dp;
 	const struct protosw *pr;
+	bool more = false;
 
 	pfslowtimo_now++;
+	atomic_store_relaxed(&pfslowtimo_armed, 0);
+	membar_sync();
 
 	DOMAIN_FOREACH(dp) {
 		for (pr = dp->dom_protosw; pr < dp->dom_protoswNPROTOSW; pr++)
-			if (pr->pr_slowtimo)
-				(*pr->pr_slowtimo)();
+			if (pr->pr_slowtimo && (*pr->pr_slowtimo)())
+				more = true;
 	}
-	callout_schedule(&pfslowtimo_ch, hz / PR_SLOWHZ);
+	if (more)
+		pfslowtimo_want();
 }
 
 void
@@ -766,13 +806,17 @@ pffasttimo(void *arg)
 {
 	struct domain *dp;
 	const struct protosw *pr;
+	bool more = false;
 
 	pffasttimo_now++;
+	atomic_store_relaxed(&pffasttimo_armed, 0);
+	membar_sync();
 
 	DOMAIN_FOREACH(dp) {
 		for (pr = dp->dom_protosw; pr < dp->dom_protoswNPROTOSW; pr++)
-			if (pr->pr_fasttimo)
-				(*pr->pr_fasttimo)();
+			if (pr->pr_fasttimo && (*pr->pr_fasttimo)())
+				more = true;
 	}
-	callout_schedule(&pffasttimo_ch, hz / PR_FASTHZ);
+	if (more)
+		pffasttimo_want();
 }

@@ -55,6 +55,7 @@ __KERNEL_RCSID(0, "$NetBSD: ip_reass.c,v 1.23 2022/05/31 08:43:16 andvar Exp $")
 #include <sys/mbuf.h>
 #include <sys/mutex.h>
 #include <sys/pool.h>
+#include <sys/protosw.h>
 #include <sys/queue.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
@@ -267,6 +268,7 @@ ip_reass(ipfr_qent_t *ipqe, ipfr_queue_t *fp, const u_int hash)
 		fp->ipq_src = ip->ip_src;
 		fp->ipq_dst = ip->ip_dst;
 		LIST_INSERT_HEAD(&ip_frags[hash], fp, ipq_q);
+		pfslowtimo_want();	/* ip_reass_slowtimo ages it */
 		p = NULL;
 		goto insert;
 	} else {
@@ -552,11 +554,12 @@ ip_reass_drain(void)
  *
  *	If a timer expires on a reassembly queue, discard it.
  */
-void
+bool
 ip_reass_slowtimo(void)
 {
 	static u_int dropscanidx = 0;
 	u_int i, median_ttl;
+	bool more;
 
 	mutex_enter(&ipfr_lock);
 
@@ -600,7 +603,10 @@ ip_reass_slowtimo(void)
 		}
 		dropscanidx = i;
 	}
+	/* Fragments still waiting are aged on the next run. */
+	more = ip_nfragpackets > 0;
 	mutex_exit(&ipfr_lock);
+	return more;
 }
 
 /*

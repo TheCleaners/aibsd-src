@@ -260,6 +260,7 @@ igmp_input(struct mbuf *m, int off, int proto)
 			}
 			rti->rti_type = IGMP_v1_ROUTER;
 			rti->rti_age = 0;
+			pfslowtimo_want();	/* igmp_slowtimo ages it */
 
 			/*
 			 * Start the timers in all of our membership records
@@ -277,6 +278,7 @@ igmp_input(struct mbuf *m, int off, int proto)
 					inm->inm_timer = IGMP_RANDOM_DELAY(
 					    IGMP_MAX_HOST_REPORT_DELAY * PR_FASTHZ);
 					igmp_timers_on = true;
+					pffasttimo_want();
 				}
 				inm = in_next_multi(&step);
 			}
@@ -321,6 +323,7 @@ igmp_input(struct mbuf *m, int off, int proto)
 						inm->inm_timer =
 						    IGMP_RANDOM_DELAY(timer);
 						igmp_timers_on = true;
+						pffasttimo_want();
 						break;
 					case IGMP_SLEEPING_MEMBER:
 						inm->inm_state =
@@ -503,6 +506,7 @@ igmp_joingroup(struct in_multi *inm)
 		inm->inm_timer = IGMP_RANDOM_DELAY(
 		    IGMP_MAX_HOST_REPORT_DELAY * PR_FASTHZ);
 		igmp_timers_on = true;
+		pffasttimo_want();
 	} else
 		inm->inm_timer = 0;
 
@@ -529,7 +533,7 @@ igmp_leavegroup(struct in_multi *inm)
 	}
 }
 
-void
+bool
 igmp_fasttimo(void)
 {
 	struct in_multi *inm;
@@ -540,7 +544,7 @@ igmp_fasttimo(void)
 	 * to minimize the overhead of fasttimo processing.
 	 */
 	if (!igmp_timers_on) {
-		return;
+		return false;
 	}
 
 	/* XXX: Needed for ip_output(). */
@@ -569,12 +573,14 @@ igmp_fasttimo(void)
 	}
 	in_multi_unlock();
 	SOFTNET_UNLOCK_UNLESS_NET_MPSAFE();
+	return igmp_timers_on;
 }
 
-void
+bool
 igmp_slowtimo(void)
 {
 	router_info_t *rti;
+	bool more = false;
 
 	in_multi_lock(RW_WRITER);
 	LIST_FOREACH(rti, &rti_head, rti_link) {
@@ -582,8 +588,11 @@ igmp_slowtimo(void)
 		    ++rti->rti_age >= IGMP_AGE_THRESHOLD) {
 			rti->rti_type = IGMP_v2_ROUTER;
 		}
+		if (rti->rti_type == IGMP_v1_ROUTER)
+			more = true;	/* still aging */
 	}
 	in_multi_unlock();
+	return more;
 }
 
 /*

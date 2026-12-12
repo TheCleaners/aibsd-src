@@ -42,7 +42,10 @@
  *
  * A protocol is called through the pr_init entry before any other.
  * Thereafter it is called every 200ms through the pr_fasttimo entry and
- * every 500ms through the pr_slowtimo for timer based actions.
+ * every 500ms through the pr_slowtimo for timer based actions, while it
+ * has such actions: each entry returns whether it still has something
+ * to time, and a protocol that starts something calls pffasttimo_want()
+ * or pfslowtimo_want().  Neither timer runs while nothing needs it.
  * The system will call the pr_drain entry if it is low on space and
  * this should throw away any non-critical data.
  *
@@ -89,9 +92,9 @@ struct protosw {
 	void	(*pr_init)		/* initialization hook */
 			(void);
 
-	void	(*pr_fasttimo)		/* fast timeout (200ms) */
+	bool	(*pr_fasttimo)		/* fast timeout (200ms): more? */
 			(void);
-	void	(*pr_slowtimo)		/* slow timeout (500ms) */
+	bool	(*pr_slowtimo)		/* slow timeout (500ms): more? */
 			(void);
 	void	(*pr_drain)		/* flush any excess space possible */
 			(void);
@@ -263,6 +266,9 @@ struct pr_usrreqs {
  */
 extern	u_int pfslowtimo_now;
 extern	u_int pffasttimo_now;
+
+void	pffasttimo_want(void);
+void	pfslowtimo_want(void);
 
 #define	PRT_SLOW_ARM(t, nticks)	(t) = (pfslowtimo_now + (nticks))
 #define	PRT_FAST_ARM(t, nticks)	(t) = (pffasttimo_now + (nticks))

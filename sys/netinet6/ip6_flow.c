@@ -538,15 +538,17 @@ ip6flow_slowtimo_work(struct work *wk, void *arg)
 	SOFTNET_KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
 }
 
-void
+bool
 ip6flow_slowtimo(void)
 {
 
 	/* Avoid enqueuing another work when one is already enqueued */
-	if (atomic_swap_uint(&ip6flow_work_enqueued, 1) == 1)
-		return;
+	if (atomic_swap_uint(&ip6flow_work_enqueued, 1) == 0)
+		workqueue_enqueue(ip6flow_slowtimo_wq, &ip6flow_slowtimo_wk,
+		    NULL);
 
-	workqueue_enqueue(ip6flow_slowtimo_wq, &ip6flow_slowtimo_wk, NULL);
+	/* Flows age while there are any; ip6flow_create starts it again. */
+	return atomic_load_relaxed(&ip6flow_inuse) > 0;
 }
 
 /*
@@ -621,6 +623,7 @@ ip6flow_create(struct route *ro, struct mbuf *m)
 	 */
 	hash = ip6flow_hash(ip6);
 	IP6FLOW_INSERT(hash, ip6f);
+	pfslowtimo_want();	/* ip6flow_slowtimo ages it */
 
  out:
 	mutex_exit(&ip6flow_lock);

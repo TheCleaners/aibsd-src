@@ -222,13 +222,13 @@ int	 ip_fragment(struct mbuf *, struct ifnet *, u_long);
 
 void	 ip_reass_init(void);
 int	 ip_reass_packet(struct mbuf **);
-void	 ip_reass_slowtimo(void);
+bool	 ip_reass_slowtimo(void);
 void	 ip_reass_drain(void);
 
 void	 ip_savecontrol(struct inpcb *, struct mbuf **, struct ip *,
 	   struct mbuf *);
-void	 ip_slowtimo(void);
-void	 ip_fasttimo(void);
+bool	 ip_slowtimo(void);
+bool	 ip_fasttimo(void);
 struct mbuf *
 	 ip_srcroute(struct mbuf *);
 int	 ip_sysctl(int *, u_int, void *, size_t *, void *, size_t);
@@ -251,7 +251,7 @@ int	ip_if_output(struct ifnet * const, struct mbuf * const,
 void	ipflow_init(void);
 void	ipflow_poolinit(void);
 void	ipflow_create(struct route *, struct mbuf *);
-void	ipflow_slowtimo(void);
+bool	ipflow_slowtimo(void);
 int	ipflow_invalidate_all(int);
 
 #endif  /* _KERNEL */

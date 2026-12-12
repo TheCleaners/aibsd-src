@@ -226,13 +226,14 @@ static int log_wrong_iface = 1;
 
 DOMAIN_DEFINE(arpdomain);	/* forward declare and add to link set */
 
-static void
+static bool
 arp_fasttimo(void)
 {
 	if (arp_drainwanted) {
 		arp_drain();
 		arp_drainwanted = 0;
 	}
+	return false;
 }
 
 static const struct protosw arpsw[] = {
@@ -286,6 +287,7 @@ static void
 arp_drainstub(void)
 {
 	arp_drainwanted = 1;
+	pffasttimo_want();
 }
 
 /*
