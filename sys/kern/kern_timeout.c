@@ -319,7 +319,7 @@ callout_lock(callout_impl_t *c)
 /*
  * Check if the callout is currently running on an LWP that isn't curlwp.
  */
-static inline bool
+static inline bool __diagused
 callout_running_somewhere_else(callout_impl_t *c, struct callout_cpu *cc)
 {
 	KASSERT(c->c_cpu == cc);
@@ -365,7 +365,7 @@ callout_lock_exit(u_int flags, void *lk)
 		mutex_exit(lk);
 }
 
-static inline bool
+static inline bool __diagused
 callout_lock_owned(callout_impl_t *c)
 {
 
