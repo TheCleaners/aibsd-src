@@ -74,6 +74,23 @@ while IFS= read -r line; do
 	fi
 	printf '%s\t%s\t\t%s\t\t%s\n' "$model" "$file" "$func" "$new" >>"$tmp"
 done <"$manifest"
+
+# A PlusCal model is checked through its translation: one committed
+# without it (only the BEGIN/END TRANSLATION lines) defines none of the
+# names its configurations check.
+for model in "$dir"/*/*.tla; do
+	grep -q -- '--algorithm' "$model" || continue
+	n=$(awk '/BEGIN TRANSLATION/ { on = 1; next }
+		/END TRANSLATION/ { on = 0 }
+		on && NF { n++ }
+		END { print n + 0 }' "$model")
+	if [ "$n" -eq 0 ]; then
+		echo "check-sync: ${model#"$dir"/}: no translation:" \
+		    "run pcal.trans on it" >&2
+		status=1
+	fi
+done
+
 if $update && [ $status -eq 0 ]; then
 	cat "$tmp" >"$manifest"
 fi
