@@ -87,6 +87,7 @@ __strong_alias(sched_schedclock,noclock);
 __strong_alias(cpu_initclocks,noclock);
 __strong_alias(addupc_intr,noclock);
 __strong_alias(sched_tick,noclock);
+__strong_alias(sched_kick_idle,noclock);
 __strong_alias(setstatclockrate,noclock);
 
 /*

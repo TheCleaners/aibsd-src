@@ -179,6 +179,24 @@ kern/TcScale.run.c	The time of a timecounter delta (tc_mul128,
 			64-bit product is kept for large deltas.  Run,
 			not model-checked: see run-models.
 
+kern/SmtSteal.tla	Where CPU-bound LWPs run on CPUs with SMT
+			(sched_idle, sched_kick_idle, sched_preempted,
+			sched_catchlwp, sched_tick): an idle CPU takes
+			an LWP that waits behind a running one, a
+			second SMT thread from other cores too; an LWP
+			that yields on a second thread moves to an idle
+			first thread; and a CPU with LWPs waiting wakes
+			an idle CPU whose clock is stopped.  From every
+			placement, eventually no CPU idles while an LWP
+			waits, no core runs two LWPs while another
+			core's first thread idles, and no LWP moves.
+			Fails when a second thread takes only from its
+			own core, when it may take from other cores
+			only while no first thread is idle, without
+			the wake, when it keeps its LWP at a yield,
+			and when a first thread hands its LWP to an
+			idle second thread with none waiting.
+
 kern/LwpContinue.tla	An LWP created suspended and the continue that
 			starts it (lwp_start, lwp_userret, lwp_continue):
 			the LWP suspends itself on its way to user

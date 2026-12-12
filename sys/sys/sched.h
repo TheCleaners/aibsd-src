@@ -276,6 +276,7 @@ void		yield(void);
 void		mi_switch(struct lwp *);
 void		updatertime(lwp_t *, const struct bintime *);
 void		sched_idle(void);
+void		sched_kick_idle(struct cpu_info *);
 void		suspendsched(void);
 
 int		do_sched_setparam(pid_t, lwpid_t, int, const struct sched_param *);

@@ -75,6 +75,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_runq.c,v 1.73 2026/03/15 04:19:11 yamt Exp $");
 #include <sys/syscallargs.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
+#include <sys/timevar.h>
 #include <sys/types.h>
 #include <sys/evcnt.h>
 #include <sys/atomic.h>
@@ -818,6 +819,7 @@ sched_idle(void)
 	struct cpu_info *ci, *inner, *outer, *first, *tci, *mci;
 	struct schedstate_percpu *spc, *tspc;
 	struct lwp *l;
+	u_int skim;
 
 	ci = curcpu();
 	spc = &ci->ci_schedstate;
@@ -848,14 +850,23 @@ sched_idle(void)
 			}
 			tci = tci->ci_sibling[CPUREL_CORE];
 		}
-		/*
-		 * If not the first SMT in the core, and in the default
-		 * processor set, the search ends here.
-		 */
-		if ((spc->spc_flags & SPCF_1STCLASS) == 0 &&
-		    spc->spc_psid == PS_NONE) {
-			return;
-		}
+	}
+
+	/*
+	 * A second SMT thread of a core goes on to other cores too, or a
+	 * hardware thread would idle while LWPs wait there (once runnable
+	 * LWPs outnumber cores, every first thread is busy and only
+	 * second threads are left idle).  It looks half as often as a
+	 * first thread, which should take such an LWP before it: one LWP
+	 * per core while there are idle cores.  An LWP it takes while a
+	 * first thread is idle moves there at its next preemption
+	 * (sched_preempted()).  Model: tests/models/kern/SmtSteal.tla.
+	 */
+	skim = mstohz(skim_interval);
+	if (ci->ci_nsibling[CPUREL_CORE] > 1 &&
+	    (spc->spc_flags & SPCF_1STCLASS) == 0 &&
+	    spc->spc_psid == PS_NONE) {
+		skim *= 2;
 	}
 
 	/*
@@ -869,7 +880,7 @@ sched_idle(void)
 	if (spc->spc_nextskim > getticks()) {
 		return;
 	}
-	spc->spc_nextskim = getticks() + mstohz(skim_interval);
+	spc->spc_nextskim = getticks() + skim;
 
 	/* In the outer loop scroll through all CPU packages, starting here. */
 	first = ci->ci_package1st;
@@ -896,6 +907,79 @@ sched_idle(void)
 		    inner != outer);
 	} while (outer = outer->ci_sibling[CPUREL_PACKAGE1ST],
 	    outer != first);
+}
+
+/*
+ * Called at each sched_tick() of a CPU.  An idle CPU whose clock is
+ * stopped (tickless idle) goes round its idle loop, and so takes work
+ * from others in sched_idle(), only when something wakes it.  If LWPs
+ * wait here behind the running one, and some CPU may be asleep that
+ * way, wake one idle CPU that may run one of them, a first SMT thread
+ * before a second, so that it takes it.  Only the LWPs sched_catchlwp()
+ * looks at count, and only CPUs their affinity allows: LWPs kept here
+ * must not wake another CPU at each tick for nothing.
+ */
+void
+sched_kick_idle(struct cpu_info *ci)
+{
+	struct schedstate_percpu *spc, *tspc;
+	struct cpu_info *inner, *outer, *first, *best;
+	TAILQ_HEAD(, lwp) *q_head;
+	struct lwp *l;
+	bool first_class;
+
+	spc = &ci->ci_schedstate;
+	if (atomic_load_relaxed(&tick_nstopped) == 0 ||
+	    atomic_load_relaxed(&spc->spc_mcount) < min_catch) {
+		return;
+	}
+
+	/* Nearest first: this package, then the others. */
+	best = NULL;
+	first_class = false;
+	spc_lock(ci);
+	q_head = sched_getrq(spc, spc->spc_maxpriority);
+	first = ci->ci_package1st;
+	outer = first;
+	do {
+		inner = outer;
+		do {
+			tspc = &inner->ci_schedstate;
+			if (inner == ci || tspc->spc_psid != spc->spc_psid ||
+			    !cpu_is_type(inner, SPCF_IDLE) ||
+			    (best != NULL && !cpu_is_1stclass(inner))) {
+				continue;
+			}
+			TAILQ_FOREACH(l, q_head, l_runq) {
+				if ((l->l_pflag & LP_BOUND) == 0 &&
+				    sched_migratable(l, inner)) {
+					break;
+				}
+			}
+			if (l == NULL) {
+				continue;
+			}
+			best = inner;
+			if (cpu_is_1stclass(inner)) {
+				first_class = true;
+				break;
+			}
+		} while (inner = inner->ci_sibling[CPUREL_PACKAGE],
+		    inner != outer);
+	} while (!first_class &&
+	    (outer = outer->ci_sibling[CPUREL_PACKAGE1ST], outer != first));
+	spc_unlock(ci);
+	if (best == NULL) {
+		return;
+	}
+
+	/* It may have found work since; then it must not be preempted. */
+	spc_lock(best);
+	if (!cpu_is_type(best, SPCF_IDLE)) {
+		spc_unlock(best);
+		return;
+	}
+	sched_resched_cpu(best, MAXPRI_KTHREAD, true);
 }
 
 /*
@@ -1009,6 +1093,12 @@ sched_takecpu(struct lwp *l)
 
 void
 sched_idle(void)
+{
+
+}
+
+void
+sched_kick_idle(struct cpu_info *ci)
 {
 
 }
