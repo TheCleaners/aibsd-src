@@ -303,11 +303,6 @@ kern/TickIdle.tla	sys/kern/kern_tc.c		tc_retire		66ba74c4e00386b04b727f572762a3d
 kern/TickIdle.tla	sys/kern/kern_clockintr.c		clockintr_windup_bound		86f4b87996f15b7fb5d7f6b245020cebf5da5855343bade830b707c4f4fb8ed3
 kern/TickIdle.tla	sys/kern/kern_ntptime.c		ntp_wants_each_second		d74303182330bf5c10d16bcc3012ae7e1e9d95591fe0cfe650a58ebed1f4ab35
 kern/TickIdle.tla	sys/sys/timevar.h		tick_coarse_catchup		03367fc2835f4f39019c0d0fb80fbbb150f9c75a020fd324adbf6d6b48b4eea5
-kern/SmtSteal.tla	sys/kern/kern_runq.c		sched_idle		d16a88c6ff3c50342108ad4a0e9c4021bf218c1b13a246f3f3cedbf0b27b5f2a
-kern/SmtSteal.tla	sys/kern/kern_runq.c		sched_kick_idle		a128818fcec532e7e648de402a677e7bc45a9f4fb1bbf18cf31cc54ebdd8a736
-kern/SmtSteal.tla	sys/kern/kern_runq.c		sched_preempted		136ed776cb1e017c22b72038502450614479ec33da30d8856d53a0ed445162c7
-kern/SmtSteal.tla	sys/kern/kern_runq.c		sched_catchlwp		e9439b740551dc76543aaf23b2c18cf42d7ecd4b3905dd4c831b24b277587637
-kern/SmtSteal.tla	sys/kern/sched_4bsd.c		sched_tick		86bbafe25dc6b86593888940e75f0bf5cc609efd8109e84948cb4adcd6616cbc
 kern/TcScale.run.c	sys/kern/kern_tc.c		tc_mul128		273edd01d6192eb79822dfd721c16ad443da9bed2193a5a665625ae2eccecaa9
 kern/TcScale.run.c	sys/kern/kern_tc.c		bintime_add_tc_delta		1686ba8f12b64527a1dc8e9d81a5685c9b08faaacb2c400ff38590b75fe48bd6
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_start		eb0266855b4007069097972e1f7d06de40fe9c6a3da21cbbfb9ff26ad50ff934

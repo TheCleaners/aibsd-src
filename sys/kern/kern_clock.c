@@ -523,10 +523,8 @@ hardclock(struct clockframe *frame)
 			ci->ci_schedstate.spc_schedticks = hardscheddiv;
 		}
 	}
-	if ((--ci->ci_schedstate.spc_ticks) <= 0) {
+	if ((--ci->ci_schedstate.spc_ticks) <= 0)
 		sched_tick(ci);
-		sched_kick_idle(ci);
-	}
 
 #ifndef _RUMPKERNEL
 	if (__predict_false(atomic_load_consume(&cpufreq_cpus) != NULL))
