@@ -173,6 +173,17 @@ struct usbnet_private {
 	uint64_t		unp_rst_start_ms;
 	volatile unsigned	unp_rst_trace;
 
+	/*
+	 * The link as last logged (usbnet_link_report, unp_miilock): up
+	 * or not, its media, and without one how the negotiation stood.
+	 */
+	bool			unp_lr_up;
+	int			unp_lr_active;
+	unsigned		unp_lr_neg;
+	unsigned		unp_lr_downticks;
+	struct evcnt		unp_ev_linkchg;
+	struct evcnt		unp_ev_linklow;
+
 #ifdef USBNET_TEST
 	/*
 	 * hw.usbnet.<if>.test_rxstall (unp_rxlock): the receive path
@@ -1207,6 +1218,218 @@ usbnet_rx_seen(struct usbnet * const un)
 		atomic_store_relaxed(&unp->unp_stall_backoff, 0);
 }
 
+/*
+ * The link, as the PHY's standard registers have it (unp_miilock):
+ * logged at every change and when the stall watchdog acts, because a
+ * link that keeps frames from arriving looks like a deaf device from
+ * above.  With the speed, what each end advertises and the 1000BASE-T
+ * status: a master/slave fault, the two receivers, and the idle errors
+ * counted since the register was last read (it clears, and stays at
+ * 255) -- a cable with a bad pair shows there, and in a link slower
+ * than both ends offer.
+ */
+struct usbnet_phyregs {
+	uint16_t	bmcr, bmsr, anar, anlpar, gtcr, gtsr;
+};
+
+static struct mii_softc *
+usbnet_phy(struct usbnet * const un)
+{
+	struct mii_data * const mii = usbnet_mii(un);
+
+	return mii != NULL ? LIST_FIRST(&mii->mii_phys) : NULL;
+}
+
+/*
+ * Read them, up to the first that cannot be read: a device whose
+ * control endpoint does not answer costs one request's timeout here,
+ * not twelve.  The link bit of bmsr latches a loss until it is read:
+ * reading it here takes that from the PHY driver's next look, which
+ * reads twice and so only misses a loss that came and went between
+ * this read and its own.
+ */
+static bool
+usbnet_phy_read(struct usbnet * const un, struct usbnet_phyregs *r)
+{
+	struct mii_softc * const sc = usbnet_phy(un);
+
+	usbnet_isowned_mii(un);
+
+	memset(r, 0, sizeof(*r));
+	if (sc == NULL || usbnet_isdying(un))
+		return false;
+	if (PHY_READ(sc, MII_BMSR, &r->bmsr) != 0 ||
+	    PHY_READ(sc, MII_BMCR, &r->bmcr) != 0 ||
+	    PHY_READ(sc, MII_ANAR, &r->anar) != 0 ||
+	    PHY_READ(sc, MII_ANLPAR, &r->anlpar) != 0)
+		return false;
+	if ((r->bmsr & BMSR_EXTSTAT) != 0) {
+		if (PHY_READ(sc, MII_100T2CR, &r->gtcr) != 0 ||
+		    PHY_READ(sc, MII_100T2SR, &r->gtsr) != 0)
+			return false;
+	}
+	return true;
+}
+
+/* 1: 10 Mb/s, 2: 100, 3: 1000, 4: more; 0: none. */
+static int
+usbnet_abil_rank(uint16_t an, uint16_t gig)
+{
+
+	if (gig != 0)
+		return 3;
+	if ((an & (ANLPAR_TX_FD | ANLPAR_TX | ANLPAR_T4)) != 0)
+		return 2;
+	if ((an & (ANLPAR_10_FD | ANLPAR_10)) != 0)
+		return 1;
+	return 0;
+}
+
+static const char *
+usbnet_abil_str(char *buf, size_t len, uint16_t an, bool g_fdx, bool g_hdx)
+{
+
+	snprintf(buf, len, "%s%s%s%s%s%s%s",
+	    g_fdx ? " 1000FDX" : "", g_hdx ? " 1000HDX" : "",
+	    (an & ANLPAR_TX_FD) ? " 100FDX" : "",
+	    (an & ANLPAR_TX) ? " 100HDX" : "",
+	    (an & ANLPAR_10_FD) ? " 10FDX" : "",
+	    (an & ANLPAR_10) ? " 10HDX" : "",
+	    (an & ANLPAR_PAUSE_MASK) ? " pause" : "");
+	return buf[0] != '\0' ? buf + 1 : "nothing";
+}
+
+static void
+usbnet_link_report(struct usbnet * const un, bool force)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	struct mii_data * const mii = usbnet_mii(un);
+	struct usbnet_phyregs r;
+	char ours[64], theirs[64], gst[96];
+	const char *speed;
+	int rank, common;
+	bool up, changed;
+	unsigned neg;
+
+	usbnet_isowned_mii(un);
+
+	if (mii == NULL || usbnet_phy(un) == NULL)
+		return;
+
+	up = (mii->mii_media_status & (IFM_AVALID | IFM_ACTIVE)) ==
+	    (IFM_AVALID | IFM_ACTIVE);
+	changed = up != unp->unp_lr_up ||
+	    (up && mii->mii_media_active != unp->unp_lr_active);
+
+	/*
+	 * Without a link, how the negotiation stands is worth a line
+	 * when it changes: done or not, and what the partner offers.
+	 */
+	if (!up && !changed && !force) {
+		struct mii_softc * const sc = usbnet_phy(un);
+		uint16_t bmsr, anlpar, gtsr = 0;
+
+		/*
+		 * Every tick for the first minute without a link, when
+		 * a negotiation is to be watched; every tenth after: a
+		 * cable left out is not worth three requests a second.
+		 */
+		if (unp->unp_lr_downticks < UINT_MAX)
+			unp->unp_lr_downticks++;
+		if (unp->unp_lr_downticks > 60 &&
+		    unp->unp_lr_downticks % 10 != 0)
+			return;
+
+		if (PHY_READ(sc, MII_BMSR, &bmsr) != 0 ||
+		    PHY_READ(sc, MII_ANLPAR, &anlpar) != 0)
+			return;
+		neg = (bmsr & BMSR_ACOMP) | ((unsigned)anlpar << 16);
+		if ((bmsr & BMSR_EXTSTAT) != 0) {
+			/* Reading it clears its counter: only its top. */
+			if (PHY_READ(sc, MII_100T2SR, &gtsr) != 0)
+				return;
+			neg |= (gtsr & (GTSR_LP_1000TFDX | GTSR_LP_1000THDX))
+			    >> 4;
+		}
+		if (neg == unp->unp_lr_neg)
+			return;
+		unp->unp_lr_neg = neg;
+		device_printf(un->un_dev, "no link: autonegotiation %s; "
+		    "partner offers %s; 1000BASE-T status %#x\n",
+		    (bmsr & BMSR_ACOMP) ? "done" : "under way",
+		    usbnet_abil_str(theirs, sizeof(theirs), anlpar,
+			(gtsr & GTSR_LP_1000TFDX) != 0,
+			(gtsr & GTSR_LP_1000THDX) != 0), gtsr);
+		return;
+	}
+	if (!changed && !force)
+		return;
+
+	if (changed) {
+		unp->unp_lr_up = up;
+		unp->unp_lr_active = mii->mii_media_active;
+		unp->unp_lr_neg = ~0U;
+		unp->unp_lr_downticks = 0;
+		unp->unp_ev_linkchg.ev_count++;
+	}
+
+	if (!usbnet_phy_read(un, &r)) {
+		device_printf(un->un_dev, "link %s (PHY not read)\n",
+		    up ? "up" : "down");
+		return;
+	}
+	if ((r.bmsr & BMSR_EXTSTAT) != 0) {
+		snprintf(gst, sizeof(gst), "; 1000BASE-T status %#x (%s%s, "
+		    "local receiver %s, remote receiver %s, %u idle errors)",
+		    r.gtsr,
+		    (r.gtsr & GTSR_MAN_MS_FLT) ?
+		    "MASTER/SLAVE CONFIGURATION FAULT, " : "",
+		    (r.gtsr & GTSR_MS_RES) ? "master" : "slave",
+		    (r.gtsr & GTSR_LRS) ? "ok" : "NOT OK",
+		    (r.gtsr & GTSR_RRS) ? "ok" : "NOT OK",
+		    r.gtsr & GTSR_IDLE_ERR);
+	} else
+		gst[0] = '\0';
+	usbnet_abil_str(ours, sizeof(ours), r.anar,
+	    (r.gtcr & GTCR_ADV_1000TFDX) != 0,
+	    (r.gtcr & GTCR_ADV_1000THDX) != 0);
+	usbnet_abil_str(theirs, sizeof(theirs), r.anlpar,
+	    (r.gtsr & GTSR_LP_1000TFDX) != 0,
+	    (r.gtsr & GTSR_LP_1000THDX) != 0);
+
+	if (!up) {
+		device_printf(un->un_dev, "link down; we offer %s; partner "
+		    "offers %s%s\n", ours[0] ? ours + 1 : "nothing",
+		    theirs[0] ? theirs + 1 : "nothing",
+		    IFM_SUBTYPE(mii->mii_media_active) == IFM_1000_T ||
+		    force ? gst : "");
+		return;
+	}
+
+	switch (IFM_SUBTYPE(mii->mii_media_active)) {
+	case IFM_10_T:		speed = "10baseT"; rank = 1; break;
+	case IFM_100_TX:	speed = "100baseTX"; rank = 2; break;
+	case IFM_1000_T:	speed = "1000baseT"; rank = 3; break;
+	default:		speed = "other media"; rank = 4; break;
+	}
+	common = MIN(
+	    usbnet_abil_rank(r.anar,
+		r.gtcr & (GTCR_ADV_1000TFDX | GTCR_ADV_1000THDX)),
+	    usbnet_abil_rank(r.anlpar,
+		r.gtsr & (GTSR_LP_1000TFDX | GTSR_LP_1000THDX)));
+	if ((r.bmcr & BMCR_AUTOEN) == 0)
+		common = 0;	/* a speed that was set, not agreed */
+	if (changed && rank < common)
+		unp->unp_ev_linklow.ev_count++;
+	device_printf(un->un_dev, "link up: %s %s-duplex%s; we offer %s; "
+	    "partner offers %s%s\n", speed,
+	    (mii->mii_media_active & IFM_FDX) ? "full" : "half",
+	    rank < common ? ", SLOWER THAN BOTH ENDS OFFER" : "",
+	    ours[0] ? ours + 1 : "nothing",
+	    theirs[0] ? theirs + 1 : "nothing",
+	    rank == 3 || rank < common ? gst : "");
+}
+
 /* How the receive and transmit pipes stand, for the log.  */
 static void
 usbnet_print_pipes(struct usbnet * const un)
@@ -1377,6 +1600,8 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 	struct usbnet_private * const unp = un->un_pri;
 	struct ifnet * const ifp = usbnet_ifp(un);
 	struct mii_data * const mii = usbnet_mii(un);
+	struct usbnet_phyregs before, after;
+	bool phy_before = false, phy_kept = false;
 	usbd_status err;
 	int error;
 
@@ -1388,6 +1613,19 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 
 	device_printf(un->un_dev, "%s: resetting the device\n", why);
 	unp->unp_ev_reset.ev_count++;
+
+	/*
+	 * The PHY before the reset: if the device's reset leaves it as
+	 * it is, link and all, it is not to be reset after it.
+	 */
+	if (mii) {
+		mutex_enter(&unp->unp_miilock);
+		/* Twice: the first read tells of a loss gone by. */
+		phy_before = usbnet_phy_read(un, &before) &&
+		    usbnet_phy_read(un, &before) &&
+		    (before.bmsr & BMSR_LINK) != 0 && unp->unp_link;
+		mutex_exit(&unp->unp_miilock);
+	}
 
 	unp->unp_rst_start_ms = usbnet_now_ms();
 	usbnet_stop(un, ifp, 1);
@@ -1448,6 +1686,22 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 	error = (*un->un_ops->uno_reset)(un);
 	if (error == 0) {
 		usbnet_reset_stage(un, 0, "chip set up");
+		/*
+		 * Has the PHY come through it untouched?  The link bit
+		 * read once: a loss since the read before shows.  Not
+		 * relied on after a reset that brought no frame back:
+		 * then everything is set up anew.
+		 */
+		if (phy_before) {
+			mutex_enter(&unp->unp_miilock);
+			phy_kept = usbnet_phy_read(un, &after) &&
+			    (after.bmsr & BMSR_LINK) != 0 &&
+			    after.bmcr == before.bmcr &&
+			    after.anar == before.anar &&
+			    after.gtcr == before.gtcr &&
+			    atomic_load_relaxed(&unp->unp_stall_backoff) <= 1;
+			mutex_exit(&unp->unp_miilock);
+		}
 		error = usbnet_if_init(ifp);
 	}
 	if (error) {
@@ -1464,11 +1718,18 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 	 * interface again, and no frame until the link is up.
 	 */
 	usbnet_reset_stage(un, 0, "interface started");
-	if (mii) {
+	if (mii && phy_kept) {
+		atomic_and_uint(&unp->unp_rst_trace,
+		    ~(unsigned)USBNET_RST_LINK);
+		usbnet_reset_stage(un, 0,
+		    "the PHY kept its link through the reset: left as it is");
+	} else if (mii) {
 		mutex_enter(&unp->unp_miilock);
 		(void)usbnet_media_upd(ifp);
 		mutex_exit(&unp->unp_miilock);
-		usbnet_reset_stage(un, 0, "media selected");
+		usbnet_reset_stage(un, 0, phy_before ?
+		    "the PHY did not keep its state: media selected" :
+		    "media selected");
 	}
 
 	device_printf(un->un_dev, "reset done\n");
@@ -1895,6 +2156,9 @@ usbnet_stall_check(struct usbnet * const un)
 	    "transfers were sent and %u neighbour%s stopped answering\n",
 	    (uintmax_t)silent, unanswered, lost, lost == 1 ? "" : "s");
 	usbnet_print_pipes(un);
+	mutex_enter(&unp->unp_miilock);
+	usbnet_link_report(un, true);
+	mutex_exit(&unp->unp_miilock);
 
 	switch (v) {
 	case USBNET_STALL_RESTART:
@@ -3252,6 +3516,7 @@ usbnet_tick_task(void *arg)
 	DPRINTFN(8, "mii %#jx ifp %#jx", (uintptr_t)mii, (uintptr_t)ifp, 0, 0);
 	if (mii) {
 		mii_tick(mii);
+		usbnet_link_report(un, false);
 		if (!unp->unp_link)
 			(*mii->mii_statchg)(ifp);
 	}
@@ -3444,6 +3709,10 @@ usbnet_attach(struct usbnet *un)
 	    device_xname(un->un_dev), "device resets by re-enumeration");
 	evcnt_attach_dynamic(&unp->unp_ev_probe, EVCNT_TYPE_MISC, NULL,
 	    device_xname(un->un_dev), "stalls: neighbours probed");
+	evcnt_attach_dynamic(&unp->unp_ev_linkchg, EVCNT_TYPE_MISC, NULL,
+	    device_xname(un->un_dev), "link changes");
+	evcnt_attach_dynamic(&unp->unp_ev_linklow, EVCNT_TYPE_MISC, NULL,
+	    device_xname(un->un_dev), "links slower than both ends offer");
 	callout_init(&unp->unp_stat_ch, CALLOUT_MPSAFE);
 	callout_setfunc(&unp->unp_stat_ch, usbnet_tick, un);
 
@@ -3705,6 +3974,8 @@ usbnet_detach(device_t self, int flags)
 		    un->un_dev);
 	}
 
+	evcnt_detach(&unp->unp_ev_linklow);
+	evcnt_detach(&unp->unp_ev_linkchg);
 	evcnt_detach(&unp->unp_ev_probe);
 	evcnt_detach(&unp->unp_ev_reenum);
 	evcnt_detach(&unp->unp_ev_reset);

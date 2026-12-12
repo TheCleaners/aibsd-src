@@ -771,6 +771,23 @@ with the watchdog on, and frames being sent, the watchdog is usually
 there first.
 The device is reset over a pipe that does not open only where the
 variable allows it.
+.Sh LINK REPORT
+For a device with MII, every change of the link is logged from the
+PHY's standard registers: the speed and duplex, what each end
+advertises, and for 1000BASE-T its status register \(em a master/slave
+configuration fault, the local and the remote receiver, and the idle
+errors counted since it was last read, which without a link is the
+last look at the negotiation.
+A link slower than both ends advertise is marked as such.
+Without a link, a line tells how the negotiation stands whenever that
+changes.
+The same is logged when the stall watchdog acts: a link that lets no
+frame through looks like a deaf device from above.
+Two event counters,
+.Dq link changes
+and
+.Dq links slower than both ends offer ,
+keep count.
 .Sh DEVICE RESET
 .Fn usbnet_reset
 asks for the device to be reset and set up again with the interface
@@ -798,7 +815,12 @@ callback, which sets the chip up as the driver's attach routine did;
 .It
 starts the interface as bringing it up does
 .Pq Dq uno_init ,
-and selects its media again.
+and selects its media again, which resets the PHY and negotiates the
+link anew \(em unless the PHY came through the device's reset with its
+link and its settings as they were, in which case it is left alone and
+no link change is seen.
+After a reset that brought no frame back, the next one sets the PHY up
+anew in any case.
 .El
 .Pp
 Nothing is done unless the interface is running, or while an earlier
