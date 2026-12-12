@@ -650,6 +650,18 @@ Transfers are aborted via this pipe with
 .Fn usbd_abort_pipe
 and
 .Fn usbd_abort_default_pipe .
+Every transfer queued on the pipe ends then, also one queued behind
+another that the host controller had not started yet: its callback runs
+with
+.Dv USBD_CANCELLED ,
+or its synchronous caller wakes with that status, before
+.Fn usbd_abort_pipe
+returns.
+A callback therefore runs for each transfer that
+.Fn usbd_transfer
+accepted
+.Pq returned Dv USBD_IN_PROGRESS ,
+and for none it refused.
 .Pp
 The
 .Fn usbd_clear_endpoint_stall

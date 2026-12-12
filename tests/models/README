@@ -279,6 +279,14 @@ vfs/NfsRootPath.tla	A diskless root's network path
 			lock the detach hook takes, and a look that
 			finds nothing schedules the next.
 
+usb/UsbPipeAbort.tla	The queue of a USB pipe against an abort of it
+			(usbd_transfer, usb_transfer_complete,
+			usbd_ar_pipe): one callback at a time, nothing
+			read of a transfer once its callback has begun,
+			a transfer the host controller refused taken
+			off and never called back, and every transfer
+			accepted ended -- also one queued behind another
+			and never started -- with the abort returning.
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models

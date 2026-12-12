@@ -185,3 +185,10 @@ kern/EntropyCold.tla	sys/kern/kern_entropy.c		entropy_bootrequest		2b13d59289046
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_lock_sources		ed4f5dd6cc6f68d41e89ce3a8f5f4825815f52e32c6df85720178c0a9dceb3f0
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_unlock_sources		c5638ad0f251bcb5b2a8889ed6f0d5a2d19b86bded2747d8de627abea6329ee3
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_lock_barrier		3bf99f66b2e4a5b3824a4cf52916097733d8ed2e5b83749176637043e0616243
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_transfer		4ab4b49574b9f63064920dcbec57a61fab0c28569eb26b3d2c7a1255aee67b46
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_ar_pipe		0488022b03af25768b3679bd01b58afab4745a5d50023e8789793527a77de38a
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_xfer_end_unstarted		8c806038aadad44b90e977355e39803f7a46e8d74d3f6654c3d40b8c87407b81
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usb_transfer_complete		1ef22c7610c4dcc631729613d28c45d4fa7c222d0f6a8559ce49be2127fdb32b
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_start_next		5e08bd0688b710aa38b8777e9582ed41f44eaf0beff1ff664667db4621f9c8ee
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_xfer_abort		a30fd18266efdafd1e1bb7b4a8404c3b7e018522f8796b96b7bcb61d032addd3
+usb/UsbPipeAbort.tla	sys/dev/usb/usbdi.c		usbd_xfer_timeout_task		b66a2beeb397ef2f1898e1422be0f94fed558c7f3b9846f10c2222139ff19dbf

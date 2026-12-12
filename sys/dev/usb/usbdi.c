@@ -448,29 +448,30 @@ usbd_transfer(struct usbd_xfer *xfer)
 	} while (0);
 	SDT_PROBE3(usb, device, pipe, transfer__done,  pipe, xfer, err);
 
-	if (pipe->up_dev->ud_bus->ub_usepolling == 0)
-		usbd_unlock_pipe(pipe);
-
 	if (err != USBD_IN_PROGRESS && err) {
 		/*
-		 * The transfer made it onto the pipe queue, but didn't get
-		 * accepted by the HCD for some reason.  It needs removing
-		 * from the pipe queue.
+		 * The transfer made it onto the pipe queue, but the host
+		 * controller refused it: it is taken off the queue again,
+		 * this transfer and no other, before the lock is dropped.
+		 * Once the lock is dropped, an abort of the pipe could end
+		 * it, or another transfer could be queued: what is at the
+		 * head of the queue then need not be this transfer.
 		 */
-		USBHIST_LOG(usbdebug, "xfer failed: %jd, reinserting",
+		USBHIST_LOG(usbdebug, "xfer failed: %jd, taken off the queue",
 		    err, 0, 0, 0);
-		if (pipe->up_dev->ud_bus->ub_usepolling == 0)
-			usbd_lock_pipe(pipe);
 		SDT_PROBE1(usb, device, xfer, preabort,  xfer);
 #ifdef DIAGNOSTIC
+		KASSERTMSG(xfer->ux_state == XFER_ONQU, "xfer %p state %x",
+		    xfer, xfer->ux_state);
 		xfer->ux_state = XFER_BUSY;
 #endif
-		SIMPLEQ_REMOVE_HEAD(&pipe->up_queue, ux_next);
+		SIMPLEQ_REMOVE(&pipe->up_queue, xfer, usbd_xfer, ux_next);
 		if (pipe->up_serialise)
 			usbd_start_next(pipe);
-		if (pipe->up_dev->ud_bus->ub_usepolling == 0)
-			usbd_unlock_pipe(pipe);
 	}
+
+	if (pipe->up_dev->ud_bus->ub_usepolling == 0)
+		usbd_unlock_pipe(pipe);
 
 	if (!(flags & USBD_SYNCHRONOUS)) {
 		USBHIST_LOG(usbdebug, "<- done xfer %#jx, not sync (err %jd)",
@@ -1025,7 +1026,50 @@ usbd_get_interface(struct usbd_interface *iface, uint8_t *aiface)
 
 /*** Internal routines ***/
 
+/*
+ * A transfer still queued behind another when its pipe is aborted was
+ * never handed to the host controller: no controller method is to end
+ * it, so it is ended here, cancelled -- its callback run, a synchronous
+ * caller woken.  Only taken off the queue, its caller would wait for
+ * it for ever: a thread asleep in usbd_transfer(), a driver whose
+ * callback is to say the request is done.
+ */
+static void
+usbd_xfer_end_unstarted(struct usbd_pipe *pipe, struct usbd_xfer *xfer)
+{
+	struct usbd_bus * const bus = pipe->up_dev->ud_bus;
+	const bool sync = (xfer->ux_flags & USBD_SYNCHRONOUS) != 0;
+
+	KASSERT(mutex_owned(bus->ub_lock));
+	KASSERT(pipe->up_callingxfer == NULL);
+
+	xfer->ux_status = USBD_CANCELLED;
+	xfer->ux_actlen = 0;
+	xfer->ux_done = 1;
+	SDT_PROBE2(usb, device, xfer, done,  xfer, USBD_CANCELLED);
+	if (xfer->ux_callback != NULL) {
+		pipe->up_callingxfer = xfer;
+		mutex_exit(bus->ub_lock);
+		if (!(pipe->up_flags & USBD_MPSAFE))
+			KERNEL_LOCK(1, curlwp);
+		xfer->ux_callback(xfer, xfer->ux_priv, xfer->ux_status);
+		if (!(pipe->up_flags & USBD_MPSAFE))
+			KERNEL_UNLOCK_ONE(curlwp);
+		mutex_enter(bus->ub_lock);
+		KASSERT(pipe->up_callingxfer == xfer);
+		pipe->up_callingxfer = NULL;
+		cv_broadcast(&pipe->up_callingcv);
+	}
+	/*
+	 * A synchronous transfer is its waiter's until the waiter is
+	 * woken; one that is not may be gone once its callback has run.
+	 */
+	if (sync)
+		cv_broadcast(&xfer->ux_cv);
+}
+
 /* Dequeue all pipe operations, called with bus lock held. */
+
 Static void
 usbd_ar_pipe(struct usbd_pipe *pipe)
 {
@@ -1061,11 +1105,40 @@ usbd_ar_pipe(struct usbd_pipe *pipe)
 		    "(methods = %#jx)", (uintptr_t)pipe, (uintptr_t)xfer,
 		    (uintptr_t)pipe->up_methods, 0);
 		if (xfer->ux_status == USBD_NOT_STARTED) {
+			/*
+			 * The transfer ahead of it may have just completed,
+			 * its callback still running with the lock dropped:
+			 * this one is ended with a callback of its own only
+			 * when that one has returned.  The queue is read
+			 * again then.
+			 */
+			if (pipe->up_callingxfer != NULL) {
+				cv_wait(&pipe->up_callingcv,
+				    pipe->up_dev->ud_bus->ub_lock);
+				continue;
+			}
 			SDT_PROBE1(usb, device, xfer, preabort,  xfer);
 #ifdef DIAGNOSTIC
 			xfer->ux_state = XFER_BUSY;
 #endif
 			SIMPLEQ_REMOVE_HEAD(&pipe->up_queue, ux_next);
+			usbd_xfer_end_unstarted(pipe, xfer);
+		} else if (xfer->ux_status != USBD_IN_PROGRESS &&
+		    pipe->up_callingxfer != xfer) {
+			/*
+			 * Another thread is ending it already -- its
+			 * timeout's task, or a synchronous caller woken by
+			 * a signal -- and has dropped the lock inside the
+			 * host controller's abort, waiting for the
+			 * hardware.  Aborting it again would return at once
+			 * and this loop would spin with the lock held,
+			 * which that thread needs to finish: it is waited
+			 * for until it has taken the transfer off the queue
+			 * (usb_transfer_complete), and the queue is read
+			 * again.
+			 */
+			cv_wait(&pipe->up_callingcv,
+			    pipe->up_dev->ud_bus->ub_lock);
 		} else {
 			/* Make the HC abort it (and invoke the callback). */
 			SDT_PROBE1(usb, device, xfer, abort,  xfer);
@@ -1158,6 +1231,9 @@ usb_transfer_complete(struct usbd_xfer *xfer)
 		xfer->ux_state = XFER_BUSY;
 #endif
 		SIMPLEQ_REMOVE_HEAD(&pipe->up_queue, ux_next);
+		/* An abort waiting for another thread to end it (usbd_ar_pipe). */
+		if (!polling)
+			cv_broadcast(&pipe->up_callingcv);
 	}
 	USBHIST_LOG(usbdebug, "xfer %#jx: repeat %jd new head = %#jx",
 	    (uintptr_t)xfer, repeat, (uintptr_t)SIMPLEQ_FIRST(&pipe->up_queue),
