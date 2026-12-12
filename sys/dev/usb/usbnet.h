@@ -280,6 +280,7 @@ void usbnet_set_link(struct usbnet *, bool);
 void usbnet_link_update(struct usbnet *, bool);
 void	usbnet_reset(struct usbnet *, const char *);
 int	usbnet_reset_stopped(struct usbnet *, const char *);
+bool	usbnet_reset_tracing(struct usbnet *);
 
 struct ifnet *usbnet_ifp(struct usbnet *);
 struct ethercom *usbnet_ec(struct usbnet *);

@@ -39,6 +39,7 @@ __KERNEL_RCSID(0, "$NetBSD: usbnet.c,v 1.122 2026/02/01 03:33:19 riastradh Exp $
 #include <sys/module.h>
 #include <sys/atomic.h>
 #include <sys/threadpool.h>
+#include <sys/timevar.h>
 #include <sys/cpu.h>
 
 #ifdef _KERNEL_OPT
@@ -54,6 +55,11 @@ __KERNEL_RCSID(0, "$NetBSD: usbnet.c,v 1.122 2026/02/01 03:33:19 riastradh Exp $
 #include <dev/usb/usbnet.h>
 #include <dev/usb/usbdivar.h>	/* usb_needs_reattach */
 #include <dev/usb/usbhist.h>
+
+/* Fault injection for tests (hw.usbnet.<if>.test_rxstall). */
+#if defined(DIAGNOSTIC) || defined(DEBUG)
+#define	USBNET_TEST
+#endif
 
 struct usbnet_cdata {
 	struct usbnet_chain	*uncd_tx_chain;
@@ -159,6 +165,38 @@ struct usbnet_private {
 	struct evcnt		unp_ev_reenum;
 	struct evcnt		unp_ev_probe;
 
+	/*
+	 * The stages of the last reset, logged with their times
+	 * (usbnet_reset_stage): when it began, and which of the stages
+	 * that follow it are still to come (USBNET_RST_*).
+	 */
+	uint64_t		unp_rst_start_ms;
+	volatile unsigned	unp_rst_trace;
+
+#ifdef USBNET_TEST
+	/*
+	 * hw.usbnet.<if>.test_rxstall (unp_rxlock): the receive path
+	 * played dead until the given time, and the receive pipe to be
+	 * started anew by the tick when that ends.
+	 */
+	struct sysctllog	*unp_test_log;
+	int			unp_test_rxstall;
+	int			unp_test_secs;
+	uint64_t		unp_test_until_ms;
+	uint64_t		unp_test_dropped;
+	bool			unp_test_kick;
+	/*
+	 * The ways back that a test arms before it does harm: a reset
+	 * asked for at a time to come, the watchdogs held off until
+	 * one (both unp_rxlock), the interface set down and up again
+	 * by the reset job (unp_miilock).
+	 */
+	uint64_t		unp_test_reset_ms;
+	uint64_t		unp_test_nowatch_ms;
+	int			unp_test_downup;
+	int			unp_test_nowatch_num;	/* its sysctl node */
+#endif
+
 	unsigned short		unp_if_flags;
 	unsigned		unp_number;
 
@@ -216,6 +254,58 @@ static int usbnetdebug = 0;
 /* hw.usbnet.stall_reset: recover a device that has gone deaf.  */
 static int usbnet_stall_reset = 1;
 
+#if defined(DIAGNOSTIC) || defined(DEBUG)
+/*
+ * hw.usbnet.test_stall_reset_off_secs: for so many seconds every
+ * interface behaves as with hw.usbnet.stall_reset=0, then the switch
+ * is back by itself.  For a test of the switched-off watchdog on a
+ * machine whose root is on the interface under test: a switch that
+ * only user space can turn back on may stay off for good there.
+ * Reads as the seconds left; 0 ends it.
+ */
+static volatile uint32_t usbnet_stall_reset_off_until;	/* uptime, s */
+
+static int
+usbnet_sysctl_stall_reset_off(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	const uint32_t now = time_uptime32;
+	const uint32_t until =
+	    atomic_load_relaxed(&usbnet_stall_reset_off_until);
+	int error, v;
+
+	v = until > now ? (int)(until - now) : 0;
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 0 || v > 300)
+		return EINVAL;
+	atomic_store_relaxed(&usbnet_stall_reset_off_until,
+	    v == 0 ? 0 : time_uptime32 + (uint32_t)v);
+	if (v == 0)
+		printf("usbnet: test: the stall watchdog's switch is back\n");
+	else
+		printf("usbnet: test: the stall watchdog's switch is off "
+		    "for %d s\n", v);
+	return 0;
+}
+#endif
+
+/* Is the switch on: hw.usbnet.stall_reset, and no test holds it off? */
+static bool
+usbnet_stall_reset_on(void)
+{
+
+	if (!usbnet_stall_reset)
+		return false;
+#if defined(DIAGNOSTIC) || defined(DEBUG)
+	if (time_uptime32 < atomic_load_relaxed(&usbnet_stall_reset_off_until))
+		return false;
+#endif
+	return true;
+}
+
 SYSCTL_SETUP(sysctl_hw_usbnet_setup, "sysctl hw.usbnet setup")
 {
 	int err;
@@ -240,6 +330,16 @@ SYSCTL_SETUP(sysctl_hw_usbnet_setup, "sysctl hw.usbnet setup")
 	    CTL_CREATE, CTL_EOL);
 	if (err)
 		goto fail;
+
+#if defined(DIAGNOSTIC) || defined(DEBUG)
+	err = sysctl_createv(clog, 0, &rnode, &cnode,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE, CTLTYPE_INT,
+	    "test_stall_reset_off_secs",
+	    SYSCTL_DESCR("Test: seconds for which stall_reset counts as 0"),
+	    usbnet_sysctl_stall_reset_off, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	if (err)
+		goto fail;
+#endif
 
 #if defined(USB_DEBUG) && defined(USBNET_DEBUG)
 	/* control debugging printfs */
@@ -387,6 +487,56 @@ usbnet_newbuf(size_t buflen)
 	return m;
 }
 
+static uint64_t usbnet_now_ms(void);
+
+/*
+ * The stages of a reset, each logged once with the time since the
+ * reset began: what took how long is what tells a slow device from a
+ * slow network.  The ones in usbnet_reset_locked as they are done;
+ * those that follow it -- the link, the first frame in, the first
+ * frame out -- when they come, wherever that is.
+ */
+#define	USBNET_RST_LINK	__BIT(0)
+#define	USBNET_RST_RX	__BIT(1)
+#define	USBNET_RST_TX	__BIT(2)
+
+static void
+usbnet_reset_stage(struct usbnet * const un, unsigned bit, const char *what)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	/*
+	 * Each of the later stages is noted under one lock (the link:
+	 * unp_miilock, receive: unp_rxlock, transmit: unp_txlock), so
+	 * only the word they share needs care.
+	 */
+	if (bit != 0) {
+		if ((atomic_load_relaxed(&unp->unp_rst_trace) & bit) == 0)
+			return;
+		atomic_and_uint(&unp->unp_rst_trace, ~bit);
+	}
+	device_printf(un->un_dev, "reset +%ju ms: %s\n",
+	    (uintmax_t)(usbnet_now_ms() - unp->unp_rst_start_ms), what);
+}
+
+#define	USBNET_RESET_STAGE(un, bit, what)	do {			\
+	if (__predict_false((atomic_load_relaxed(			\
+	    &(un)->un_pri->unp_rst_trace) & (bit)) != 0))		\
+		usbnet_reset_stage((un), (bit), (what));		\
+} while (0)
+
+/*
+ * Is the link after a reset still awaited?  For a driver that has
+ * something of its own to log when it comes.
+ */
+bool
+usbnet_reset_tracing(struct usbnet * const un)
+{
+
+	return (atomic_load_relaxed(&un->un_pri->unp_rst_trace) &
+	    USBNET_RST_LINK) != 0;
+}
+
 /*
  * usbnet_rxeof() is designed to be the done callback for rx completion.
  * it provides generic setup and finalisation, calls a different usbnet
@@ -407,6 +557,7 @@ usbnet_enqueue(struct usbnet * const un, uint8_t *buf, size_t buflen,
 	    unp->unp_number, buflen, csum_flags, mbuf_flags);
 
 	usbnet_isowned_rx(un);
+	USBNET_RESET_STAGE(un, USBNET_RST_RX, "first frame received");
 
 #ifdef USBNET_NETCONS
 	if (netcons_input(ifp, buf, buflen)) {
@@ -445,6 +596,7 @@ usbnet_input(struct usbnet * const un, uint8_t *buf, size_t buflen)
 	    unp->unp_number, (uintptr_t)buf, buflen, 0);
 
 	usbnet_isowned_rx(un);
+	USBNET_RESET_STAGE(un, USBNET_RST_RX, "first frame received");
 
 #ifdef USBNET_NETCONS
 	if (netcons_input(ifp, buf, buflen)) {
@@ -500,6 +652,7 @@ static int usbnet_media_upd(struct ifnet *);
 static int usbnet_rx_list_init(struct usbnet * const);
 static void usbnet_rx_list_fini(struct usbnet * const);
 static void usbnet_rx_start_locked(struct usbnet * const);
+static const char *usbnet_restart_rx(struct usbnet * const);
 
 static uint64_t
 usbnet_now_ms(void)
@@ -531,6 +684,500 @@ usbnet_stall_gap(unsigned avg_ms, uint64_t gap_ms)
 		gap_ms = (7 * (uint64_t)avg_ms + gap_ms) / 8;
 	return MAX(1, (unsigned)gap_ms);
 }
+
+#ifdef USBNET_TEST
+/*
+ * hw.usbnet.<if>.test_rxstall, in kernels with DIAGNOSTIC or DEBUG: a
+ * device gone deaf, played, to try the stall watchdog on a network
+ * that is never silent.  1: what is received is thrown away before
+ * the stack, the network console and the watchdog see it.  2: the
+ * receive transfers are not given back to the pipe either, as on a
+ * pipe that is stuck.  It ends by itself after
+ * hw.usbnet.<if>.test_rxstall_secs seconds, so that a machine whose
+ * root is on this interface is not lost to a test -- five minutes at
+ * most, which holds with the stall watchdog switched off as well --
+ * and when the device is reset.
+ */
+#define	USBNET_TEST_SECS	120
+#define	USBNET_TEST_SECS_MAX	300	/* with the watchdog off, too */
+
+/* Ends the test (unp_rxlock); true if the receive pipe is to be kicked. */
+static bool
+usbnet_test_end(struct usbnet * const un, const char *why)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	const int mode = unp->unp_test_rxstall;
+
+	KASSERT(mutex_owned(&unp->unp_rxlock));
+
+	if (mode == 0)
+		return false;
+	unp->unp_test_rxstall = 0;
+	device_printf(un->un_dev, "test: receive path released (%s), "
+	    "%ju transfers thrown away\n", why,
+	    (uintmax_t)unp->unp_test_dropped);
+	return mode == 2;
+}
+
+/*
+ * A receive transfer completed (unp_rxlock): 0 to go on as usual, 1 to
+ * throw it away, 2 to keep the transfer back too.
+ */
+static int
+usbnet_test_rx(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+
+	if (__predict_true(unp->unp_test_rxstall == 0))
+		return 0;
+	if (usbnet_now_ms() >= unp->unp_test_until_ms) {
+		/* The tick has not come to it yet. */
+		if (usbnet_test_end(un, "time over"))
+			unp->unp_test_kick = true;
+		return 0;
+	}
+	unp->unp_test_dropped++;
+	return unp->unp_test_rxstall;
+}
+
+/* From the tick: the test's time is over, the pipe started anew. */
+static void
+usbnet_test_tick(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	const uint64_t now = usbnet_now_ms();
+	bool kick, reset, back;
+
+	mutex_enter(&unp->unp_rxlock);
+	if (unp->unp_test_rxstall != 0 &&
+	    now >= unp->unp_test_until_ms &&
+	    usbnet_test_end(un, "time over"))
+		unp->unp_test_kick = true;
+	kick = unp->unp_test_kick;
+	unp->unp_test_kick = false;
+	reset = unp->unp_test_reset_ms != 0 && now >= unp->unp_test_reset_ms;
+	back = unp->unp_test_nowatch_ms != 0 &&
+	    now >= unp->unp_test_nowatch_ms;
+	if (back)
+		unp->unp_test_nowatch_ms = 0;
+	mutex_exit(&unp->unp_rxlock);
+
+	if (back)
+		device_printf(un->un_dev, "test: time over: the watchdogs "
+		    "are back\n");
+	if (kick)
+		(void)usbnet_restart_rx(un);
+	/* Until it is taken: every tick asks again. */
+	if (reset && usbnet_reset_ask(un, "test: asked for by timer", true)) {
+		mutex_enter(&unp->unp_rxlock);
+		unp->unp_test_reset_ms = 0;
+		mutex_exit(&unp->unp_rxlock);
+	}
+}
+
+/* The watchdogs are held off (hw.usbnet.<if>.test_nowatch_secs). */
+static bool
+usbnet_test_nowatch(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	bool held;
+
+	mutex_enter(&unp->unp_rxlock);
+	held = unp->unp_test_nowatch_ms != 0 &&
+	    usbnet_now_ms() < unp->unp_test_nowatch_ms;
+	mutex_exit(&unp->unp_rxlock);
+	return held;
+}
+
+/*
+ * hw.usbnet.<if>.test_reset_secs and test_nowatch_secs: what a test
+ * that leaves the device deaf arms BEFORE it does so, with a write
+ * that returns at once -- on a machine whose root is on this interface
+ * nothing that runs in user space afterwards can be counted on, not
+ * even a program started before: its pages come over the interface.
+ *
+ * test_reset_secs: so many seconds from now the device's reset is
+ * asked for as usbnet_reset() does, by the tick, whatever the stall
+ * watchdog's switch says.  0 takes it back.
+ *
+ * test_nowatch_secs: for so many seconds the stall watchdog and the
+ * dead pipe's retry leave this interface alone, as hw.usbnet.
+ * stall_reset=0 would have the former do -- but only for this
+ * interface, and it ends by itself.  0 ends it.
+ *
+ * Both read as the seconds left and take USBNET_TEST_SECS_MAX at
+ * most.
+ */
+static int
+usbnet_sysctl_test_timer(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct usbnet * const un = rnode->sysctl_data;
+	struct usbnet_private * const unp = un->un_pri;
+	const bool nowatch = node.sysctl_num == unp->unp_test_nowatch_num;
+	uint64_t * const whenp = nowatch ? &unp->unp_test_nowatch_ms :
+	    &unp->unp_test_reset_ms;
+	uint64_t now;
+	int error, v;
+	bool armed;
+
+	mutex_enter(&unp->unp_rxlock);
+	now = usbnet_now_ms();
+	v = *whenp > now ? (int)((*whenp - now + 999) / 1000) : 0;
+	mutex_exit(&unp->unp_rxlock);
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 0 || v > USBNET_TEST_SECS_MAX)
+		return EINVAL;
+
+	mutex_enter(&unp->unp_rxlock);
+	armed = *whenp != 0;
+	*whenp = v == 0 ? 0 : usbnet_now_ms() + (uint64_t)v * 1000;
+	mutex_exit(&unp->unp_rxlock);
+	if (v == 0) {
+		/* Taken back; said only if there was something to take. */
+		if (armed)
+			device_printf(un->un_dev, nowatch ?
+			    "test: the watchdogs are back, by sysctl\n" :
+			    "test: the timed reset is taken back\n");
+	} else if (nowatch)
+		device_printf(un->un_dev, "test: the watchdogs leave this "
+		    "interface alone for %d s\n", v);
+	else
+		device_printf(un->un_dev, "test: reset asked for in %d s\n",
+		    v);
+	return 0;
+}
+
+/*
+ * hw.usbnet.<if>.test_downup, write n: a second from now the
+ * interface is set down, as ifconfig(8) does it, and n seconds later
+ * up again -- all of it by the reset job, in the kernel, for the same
+ * reason as above: "ifconfig up" cannot be read from a root that is
+ * on the interface set down.  An "up" that fails is tried again every
+ * ten seconds, for as long as it takes: after every fifth failure the
+ * device is reset in place first (usbnet_reset_stopped).  Only a
+ * detach ends the loop; the reset job is busy meanwhile, and no other
+ * reset can be asked for.
+ */
+#define	USBNET_TEST_DOWNUP_MAX	30
+#define	USBNET_TEST_UP_TRIES	5
+
+static int
+usbnet_test_setflags(struct ifnet *ifp, bool up)
+{
+	struct ifreq ifr;
+	int error;
+
+	KASSERT(IFNET_LOCKED(ifp));
+
+	memset(&ifr, 0, sizeof(ifr));
+	strlcpy(ifr.ifr_name, ifp->if_xname, sizeof(ifr.ifr_name));
+	ifr.ifr_flags = up ? (ifp->if_flags | IFF_UP) :
+	    (ifp->if_flags & ~IFF_UP);
+	KERNEL_LOCK_UNLESS_IFP_MPSAFE(ifp);
+	error = (*ifp->if_ioctl)(ifp, SIOCSIFFLAGS, &ifr);
+	KERNEL_UNLOCK_UNLESS_IFP_MPSAFE(ifp);
+	return error;
+}
+
+/*
+ * What the ioctl's caller does once more after an "up", when the
+ * driver has started the interface: the protocols are told, and the
+ * addresses come out of their detached state.
+ */
+static void
+usbnet_test_isup(struct ifnet *ifp)
+{
+
+	/* Takes IFNET_LOCK itself; the reset job keeps the interface. */
+	if_up(ifp);
+}
+
+/* Waits, a second at a time: a detach waits for the job. */
+static void
+usbnet_test_pause(struct usbnet * const un, int secs)
+{
+
+	while (secs-- > 0 && !usbnet_isdying(un))
+		kpause("usbntdu", false, hz, NULL);
+}
+
+/* From the reset job; true if this was what it was scheduled for. */
+static bool
+usbnet_test_downup(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	struct ifnet * const ifp = usbnet_ifp(un);
+	int secs, error, tries;
+	bool running;
+
+	mutex_enter(&unp->unp_miilock);
+	secs = unp->unp_test_downup;
+	unp->unp_test_downup = 0;
+	mutex_exit(&unp->unp_miilock);
+	if (secs == 0)
+		return false;
+
+	/* The answer to the sysctl gets out first. */
+	usbnet_test_pause(un, 1);
+
+	IFNET_LOCK(ifp);
+	if (usbnet_isdying(un) || (ifp->if_flags & IFF_UP) == 0) {
+		IFNET_UNLOCK(ifp);
+		return true;
+	}
+	error = usbnet_test_setflags(ifp, false);
+	IFNET_UNLOCK(ifp);
+	device_printf(un->un_dev, "test: interface set down for %d s "
+	    "(error %d)\n", secs, error);
+
+	for (tries = 0;; tries++) {
+		usbnet_test_pause(un, tries == 0 ? secs : 10);
+		IFNET_LOCK(ifp);
+		if (usbnet_isdying(un)) {
+			IFNET_UNLOCK(ifp);
+			break;
+		}
+		if (tries > 0 && tries % USBNET_TEST_UP_TRIES == 0) {
+			error = usbnet_reset_stopped(un,
+			    "test: the interface does not come up");
+			device_printf(un->un_dev, "test: device reset with "
+			    "the interface down (error %d)\n", error);
+		}
+		error = usbnet_test_setflags(ifp, true);
+		running = (ifp->if_flags & IFF_RUNNING) != 0;
+		IFNET_UNLOCK(ifp);
+		if (running)
+			usbnet_test_isup(ifp);
+		device_printf(un->un_dev, "test: interface set up (error "
+		    "%d): %s\n", error, running ? "running" :
+		    "not running, once more in 10 s");
+		if (running)
+			break;
+	}
+	return true;
+}
+
+static int
+usbnet_sysctl_test_downup(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct usbnet * const un = rnode->sysctl_data;
+	struct usbnet_private * const unp = un->un_pri;
+	int error, v = 0;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 1 || v > USBNET_TEST_DOWNUP_MAX)
+		return EINVAL;
+
+	mutex_enter(&unp->unp_miilock);
+	if (unp->unp_reset_pool == NULL || usbnet_isdying(un))
+		error = ENXIO;
+	else if (unp->unp_reset_queued)
+		error = EBUSY;
+	else {
+		unp->unp_reset_queued = true;
+		unp->unp_test_downup = v;
+		threadpool_schedule_job(unp->unp_reset_pool,
+		    &unp->unp_reset_job);
+	}
+	mutex_exit(&unp->unp_miilock);
+	return error;
+}
+
+static int
+usbnet_sysctl_test_rxstall(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct usbnet * const un = rnode->sysctl_data;
+	struct usbnet_private * const unp = un->un_pri;
+	int error, v;
+
+	mutex_enter(&unp->unp_rxlock);
+	v = unp->unp_test_rxstall;
+	mutex_exit(&unp->unp_rxlock);
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 0 || v > 2)
+		return EINVAL;
+
+	mutex_enter(&unp->unp_rxlock);
+	if (v == 0) {
+		/* The tick starts the pipe anew, if it must. */
+		if (usbnet_test_end(un, "by sysctl"))
+			unp->unp_test_kick = true;
+	} else {
+		unp->unp_test_rxstall = v;
+		unp->unp_test_dropped = 0;
+		unp->unp_test_until_ms = usbnet_now_ms() +
+		    (uint64_t)unp->unp_test_secs * 1000;
+		device_printf(un->un_dev, "test: receive path played dead "
+		    "(%d) for %d s\n", v, unp->unp_test_secs);
+	}
+	mutex_exit(&unp->unp_rxlock);
+	return 0;
+}
+
+static int
+usbnet_sysctl_test_secs(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct usbnet * const un = rnode->sysctl_data;
+	struct usbnet_private * const unp = un->un_pri;
+	int error, v;
+
+	v = unp->unp_test_secs;
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 1 || v > USBNET_TEST_SECS_MAX)
+		return EINVAL;
+	mutex_enter(&unp->unp_rxlock);
+	unp->unp_test_secs = v;
+	mutex_exit(&unp->unp_rxlock);
+	return 0;
+}
+
+/*
+ * hw.usbnet.<if>.test_halt: the device is told to halt its receive (1)
+ * or its transmit (2) endpoint, as SetFeature(ENDPOINT_HALT) has every
+ * device do: the next transfer on it stalls in earnest, and the host
+ * controller's and this driver's recovery from a halted endpoint run
+ * on a device that is in order.  Reads as 0.
+ */
+static int
+usbnet_sysctl_test_halt(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct usbnet * const un = rnode->sysctl_data;
+	usb_device_request_t req;
+	usbd_status err;
+	int error, v = 0;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v < 1 || v > 2)
+		return EINVAL;
+
+	req.bmRequestType = UT_WRITE_ENDPOINT;
+	req.bRequest = UR_SET_FEATURE;
+	USETW(req.wValue, UF_ENDPOINT_HALT);
+	USETW(req.wIndex,
+	    un->un_ed[v == 1 ? USBNET_ENDPT_RX : USBNET_ENDPT_TX]);
+	USETW(req.wLength, 0);
+	err = usbd_do_request(un->un_udev, &req, NULL);
+	device_printf(un->un_dev, "test: %s endpoint 0x%02x told to halt: "
+	    "%s\n", v == 1 ? "receive" : "transmit",
+	    un->un_ed[v == 1 ? USBNET_ENDPT_RX : USBNET_ENDPT_TX],
+	    usbd_errstr(err));
+	return err ? EIO : 0;
+}
+
+/*
+ * hw.usbnet.<if>.test_unconfig, write 1: the device is told
+ * SET_CONFIGURATION(0), behind the back of the host's USB stack, and
+ * is then what a device is that restarted by itself: there, answering
+ * on its default endpoint, and deaf, its endpoints gone.  For the
+ * stall watchdog's way with such a device.  Reads as 0.
+ */
+static int
+usbnet_sysctl_test_unconfig(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct usbnet * const un = rnode->sysctl_data;
+	usb_device_request_t req;
+	usbd_status err;
+	int error, v = 0;
+
+	node.sysctl_data = &v;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (v != 1)
+		return EINVAL;
+
+	req.bmRequestType = UT_WRITE_DEVICE;
+	req.bRequest = UR_SET_CONFIG;
+	USETW(req.wValue, USB_UNCONFIG_NO);
+	USETW(req.wIndex, 0);
+	USETW(req.wLength, 0);
+	err = usbd_do_request(un->un_udev, &req, NULL);
+	device_printf(un->un_dev, "test: device told to drop its "
+	    "configuration: %s\n", usbd_errstr(err));
+	return err ? EIO : 0;
+}
+
+static void
+usbnet_test_attach(struct usbnet * const un)
+{
+	struct usbnet_private * const unp = un->un_pri;
+	const struct sysctlnode *rnode, *cnode;
+
+	unp->unp_test_secs = USBNET_TEST_SECS;
+	unp->unp_test_nowatch_num = -1;
+	if (sysctl_createv(&unp->unp_test_log, 0, NULL, &rnode, 0,
+	    CTLTYPE_NODE, "usbnet", NULL, NULL, 0, NULL, 0,
+	    CTL_HW, CTL_CREATE, CTL_EOL) != 0 ||
+	    sysctl_createv(&unp->unp_test_log, 0, &rnode, &rnode, 0,
+	    CTLTYPE_NODE, device_xname(un->un_dev), NULL, NULL, 0, NULL, 0,
+	    CTL_CREATE, CTL_EOL) != 0)
+		return;
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_rxstall",
+	    SYSCTL_DESCR("Test: play a dead receive path (1: frames "
+		"thrown away, 2: transfers kept back too)"),
+	    usbnet_sysctl_test_rxstall, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_rxstall_secs",
+	    SYSCTL_DESCR("Test: seconds after which test_rxstall ends"),
+	    usbnet_sysctl_test_secs, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_halt",
+	    SYSCTL_DESCR("Test: have the device halt its receive (1) or "
+		"transmit (2) endpoint"),
+	    usbnet_sysctl_test_halt, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_unconfig",
+	    SYSCTL_DESCR("Test: have the device drop its configuration"),
+	    usbnet_sysctl_test_unconfig, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_reset_secs",
+	    SYSCTL_DESCR("Test: seconds until the device's reset is asked "
+		"for (0: not)"),
+	    usbnet_sysctl_test_timer, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+	cnode = NULL;
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, &cnode,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_nowatch_secs",
+	    SYSCTL_DESCR("Test: seconds for which the watchdogs leave the "
+		"interface alone"),
+	    usbnet_sysctl_test_timer, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+	if (cnode != NULL)
+		unp->unp_test_nowatch_num = cnode->sysctl_num;
+	(void)sysctl_createv(&unp->unp_test_log, 0, &rnode, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "test_downup",
+	    SYSCTL_DESCR("Test: set the interface down, and up again after "
+		"so many seconds"),
+	    usbnet_sysctl_test_downup, 0, (void *)un, 0,
+	    CTL_CREATE, CTL_EOL);
+}
+#endif /* USBNET_TEST */
 
 /* A frame arrived (unp_rxlock): note when, and the gap before it.  */
 static void
@@ -742,7 +1389,17 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 	device_printf(un->un_dev, "%s: resetting the device\n", why);
 	unp->unp_ev_reset.ev_count++;
 
+	unp->unp_rst_start_ms = usbnet_now_ms();
 	usbnet_stop(un, ifp, 1);
+	atomic_store_relaxed(&unp->unp_rst_trace,
+	    USBNET_RST_LINK | USBNET_RST_RX | USBNET_RST_TX);
+	usbnet_reset_stage(un, 0, "interface stopped");
+#ifdef USBNET_TEST
+	mutex_enter(&unp->unp_rxlock);
+	(void)usbnet_test_end(un, "reset");
+	unp->unp_test_kick = false;
+	mutex_exit(&unp->unp_rxlock);
+#endif
 
 	if (un->un_ops->uno_reset == NULL) {
 		device_printf(un->un_dev,
@@ -786,10 +1443,13 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 
 	if (usbnet_isdying(un))
 		return;
+	usbnet_reset_stage(un, 0, "device reset");
 
 	error = (*un->un_ops->uno_reset)(un);
-	if (error == 0)
+	if (error == 0) {
+		usbnet_reset_stage(un, 0, "chip set up");
 		error = usbnet_if_init(ifp);
+	}
 	if (error) {
 		if (!usbnet_isdying(un)) {
 			device_printf(un->un_dev, "did not start after its "
@@ -803,10 +1463,12 @@ usbnet_reset_locked(struct usbnet * const un, const char *why, bool asked)
 	 * The PHY starts from its reset too: the media chosen for the
 	 * interface again, and no frame until the link is up.
 	 */
+	usbnet_reset_stage(un, 0, "interface started");
 	if (mii) {
 		mutex_enter(&unp->unp_miilock);
 		(void)usbnet_media_upd(ifp);
 		mutex_exit(&unp->unp_miilock);
+		usbnet_reset_stage(un, 0, "media selected");
 	}
 
 	device_printf(un->un_dev, "reset done\n");
@@ -822,6 +1484,10 @@ usbnet_reset_job(struct threadpool_job *job)
 	const char *why;
 	bool asked;
 
+#ifdef USBNET_TEST
+	if (usbnet_test_downup(un))
+		goto done;
+#endif
 	IFNET_LOCK(ifp);
 	mutex_enter(&unp->unp_miilock);
 	why = unp->unp_reset_why;
@@ -831,6 +1497,9 @@ usbnet_reset_job(struct threadpool_job *job)
 		usbnet_reset_locked(un, why, asked);
 	IFNET_UNLOCK(ifp);
 
+#ifdef USBNET_TEST
+done:
+#endif
 	/* Another may be asked for from here on. */
 	mutex_enter(&unp->unp_miilock);
 	unp->unp_reset_queued = false;
@@ -1033,6 +1702,10 @@ usbnet_rx_dead_check(struct usbnet * const un)
 	if (usbnet_isdying(un) || (ifp->if_flags & IFF_RUNNING) == 0)
 		return;
 	givenup = atomic_load_relaxed(&unp->unp_rx_givenup_ev) != 0;
+#ifdef USBNET_TEST
+	if (usbnet_test_nowatch(un))
+		return;
+#endif
 
 	mutex_enter(&unp->unp_rxlock);
 	refused = unp->unp_rx_refused;
@@ -1077,7 +1750,7 @@ usbnet_rx_dead_check(struct usbnet * const un)
 
 	if ((why = usbnet_restart_rx(un)) == NULL)
 		return;
-	if (usbnet_stall_reset && usbnet_reset_ask(un, why, true))
+	if (usbnet_stall_reset_on() && usbnet_reset_ask(un, why, true))
 		return;
 	device_printf(un->un_dev, "%s: tried again in %u s\n", why,
 	    USBNET_RX_DEAD_MS / 1000);
@@ -1170,9 +1843,13 @@ usbnet_stall_check(struct usbnet * const un)
 	const char *why;
 	int step, v;
 
-	if (!usbnet_stall_reset || usbnet_isdying(un) ||
+	if (!usbnet_stall_reset_on() || usbnet_isdying(un) ||
 	    (ifp->if_flags & IFF_RUNNING) == 0 || !unp->unp_link)
 		return;
+#ifdef USBNET_TEST
+	if (usbnet_test_nowatch(un))
+		return;
+#endif
 
 	backoff = atomic_load_relaxed(&unp->unp_stall_backoff);
 
@@ -1288,6 +1965,15 @@ usbnet_rxeof(struct usbd_xfer *xfer, void *priv, usbd_status status)
 		goto done;
 	}
 
+#ifdef USBNET_TEST
+	switch (usbnet_test_rx(un)) {
+	case 1:
+		goto done;
+	case 2:
+		goto out;
+	}
+#endif
+
 	uno_rx_loop(un, c, total_len);
 	usbnet_isowned_rx(un);
 	if (total_len > 0)
@@ -1369,6 +2055,7 @@ usbnet_txeof(struct usbd_xfer *xfer, void *priv, usbd_status status)
 		if_statinc(ifp, if_opackets);
 		atomic_store_relaxed(&unp->unp_tx_done,
 		    unp->unp_tx_done + 1);
+		USBNET_RESET_STAGE(un, USBNET_RST_TX, "first frame sent");
 		unp->unp_tx_timeouts = 0;
 		break;
 
@@ -2463,6 +3150,17 @@ usbnet_if_stop(struct ifnet *ifp, int disable)
 	if ((ifp->if_flags & IFF_RUNNING) == 0)
 		return;
 
+#ifdef USBNET_TEST
+	/*
+	 * A timed reset is for this run of the interface: the tick that
+	 * asks for it stops here, and one left armed would come due at
+	 * whatever later "up".  (A reset in place stops the interface
+	 * through usbnet_stop() alone and keeps it.)
+	 */
+	mutex_enter(&un->un_pri->unp_rxlock);
+	un->un_pri->unp_test_reset_ms = 0;
+	mutex_exit(&un->un_pri->unp_rxlock);
+#endif
 	usbnet_stop(un, ifp, disable);
 }
 
@@ -2507,7 +3205,7 @@ usbnet_watchdog(struct ifnet *ifp)
 	 * controller's doing, whatever the network: reset in place,
 	 * where the driver can.
 	 */
-	if (again && usbnet_stall_reset && un->un_ops->uno_reset != NULL &&
+	if (again && usbnet_stall_reset_on() && un->un_ops->uno_reset != NULL &&
 	    !unp->unp_reset_noplace) {
 		usbnet_print_pipes(un);
 		usbnet_reset_ask(un, "transmission timed out twice", false);
@@ -2541,6 +3239,9 @@ usbnet_tick_task(void *arg)
 	if (timeout)
 		usbnet_watchdog(ifp);
 
+#ifdef USBNET_TEST
+	usbnet_test_tick(un);
+#endif
 	usbnet_rx_dead_check(un);
 	usbnet_stall_check(un);
 
@@ -2607,6 +3308,8 @@ usbnet_set_link(struct usbnet *un, bool link)
 {
 	usbnet_isowned_mii(un);
 	un->un_pri->unp_link = link;
+	if (link)
+		USBNET_RESET_STAGE(un, USBNET_RST_LINK, "link up");
 }
 
 /*
@@ -2623,6 +3326,8 @@ usbnet_link_update(struct usbnet *un, bool link)
 
 	mutex_enter(&un->un_pri->unp_miilock);
 	un->un_pri->unp_link = link;
+	if (link)
+		USBNET_RESET_STAGE(un, USBNET_RST_LINK, "link up");
 	mutex_exit(&un->un_pri->unp_miilock);
 	if_link_state_change(ifp, link ? LINK_STATE_UP : LINK_STATE_DOWN);
 }
@@ -2765,6 +3470,9 @@ usbnet_attach(struct usbnet *un)
 	unp->unp_stopped = true;
 	unp->unp_rxstopped = true;
 	unp->unp_txstopped = true;
+#ifdef USBNET_TEST
+	usbnet_test_attach(un);
+#endif
 	unp->unp_attached = true;
 }
 
@@ -2883,6 +3591,11 @@ usbnet_detach(device_t self, int flags)
 
 	struct ifnet * const ifp = usbnet_ifp(un);
 	struct mii_data * const mii = usbnet_mii(un);
+
+#ifdef USBNET_TEST
+	/* Its handlers use what is torn down below; this waits for them. */
+	sysctl_teardown(&unp->unp_test_log);
+#endif
 
 	/*
 	 * Prevent new activity.  After we stop the interface, it

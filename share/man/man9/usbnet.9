@@ -41,6 +41,8 @@
 .Fn usbnet_reset "struct usbnet *un" "const char *why"
 .Ft int
 .Fn usbnet_reset_stopped "struct usbnet *un" "const char *why"
+.Ft bool
+.Fn usbnet_reset_tracing "struct usbnet *un"
 .Ft struct ifnet *
 .Fn usbnet_ifp "struct usbnet *un"
 .Ft struct ethercom *
@@ -832,9 +834,101 @@ that is, for a driver that was asked or that knows its device to be
 out of order; the stall watchdog's reset is done in place or not at
 all.
 .Pp
+Each stage is logged as it is done, with the time since the reset
+began
+.Pq Dq reset +N ms: ... :
+the interface stopped, the device reset, the chip set up, the
+interface started, the media selected, and then, when they come, the
+link, the first frame received and the first frame sent.
+A driver may add to the line of the link while
+.Fn usbnet_reset_tracing
+returns true.
+.Pp
 A driver that lets its users ask for a reset must stop those callers
 before it calls
 .Fn usbnet_detach .
+.Ss Testing
+A kernel built with
+.Dv DIAGNOSTIC
+or
+.Dv DEBUG
+has, for each interface,
+.Va hw.usbnet. Ns Ar interface Ns Va .test_rxstall :
+set to 1, everything the device delivers is thrown away before the
+network stack, the network console and the stall watchdog see it, as
+with a device gone deaf; set to 2, the receive transfers are not given
+back to the pipe either, as with a pipe that is stuck.
+It returns to 0 by itself after
+.Va hw.usbnet. Ns Ar interface Ns Va .test_rxstall_secs
+seconds (120 unless set, 300 at most), so that a machine whose root
+file system is reached through the interface is not lost to a test
+\(em also with the stall watchdog turned off, when nothing else ends
+it \(em and when the device is reset.
+It stays through the interface being brought down and up.
+.Pp
+.Va hw.usbnet. Ns Ar interface Ns Va .test_halt
+set to 1 tells the device to halt its receive endpoint, set to 2 its
+transmit endpoint
+.Pq Dv SetFeature(ENDPOINT_HALT) :
+the next transfer on it stalls in earnest, and the recovery from a
+halted endpoint, the host controller's and this driver's, runs on a
+device that is in order.
+With
+.Xr xhci 4 Ns 's
+.Va test_fault
+the stall can be made to pass for another error.
+.Pp
+.Va hw.usbnet. Ns Ar interface Ns Va .test_unconfig
+set to 1 has the device drop its configuration
+.Pq Dv SET_CONFIGURATION(0)
+behind the back of the host's USB stack: it is then what a device is
+that restarted by itself, answering on its default endpoint and deaf.
+.Pp
+A test that leaves a device deaf must not count on anything in user
+space to end it where the root file system is reached through the
+interface: a program started beforehand cannot be paged in either.
+What ends such a test is armed in the kernel first, with a write that
+returns at once.
+.Va hw.usbnet. Ns Ar interface Ns Va .test_reset_secs
+set to
+.Ar n
+has the device's reset asked for
+.Ar n
+seconds later (300 at most; 0 takes it back), as
+.Fn usbnet_reset
+does and whatever
+.Va hw.usbnet.stall_reset
+says.
+It is asked for by the interface's tick, and so only while the
+interface runs; setting the interface down takes it back, so that it
+does not come due at a later
+.Dq up .
+.Va hw.usbnet. Ns Ar interface Ns Va .test_nowatch_secs
+set to
+.Ar n
+has the stall watchdog and the dead pipe's retry leave this interface
+alone for
+.Ar n
+seconds (300 at most), and ends by itself: the way for a test to have
+the watchdog out of the way.
+.Va hw.usbnet.test_stall_reset_off_secs
+set to
+.Ar n
+(300 at most) has every interface behave as with
+.Va hw.usbnet.stall_reset
+set to 0 for
+.Ar n
+seconds; then the switch is back by itself.
+.Va hw.usbnet. Ns Ar interface Ns Va .test_downup
+set to
+.Ar n
+(30 at most) has the kernel set the interface down a second later, as
+.Xr ifconfig 8
+does, and up again
+.Ar n
+seconds after that, trying again every ten seconds for as long as the
+interface does not come to run, with the device reset in place before
+every fifth try; only a detach ends this.
 .Sh MII
 For devices that have MII support these callbacks in
 .Fa struct usbnet_ops
