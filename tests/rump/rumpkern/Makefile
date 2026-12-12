@@ -7,6 +7,7 @@ TESTSDIR=	${TESTSBASE}/rump/rumpkern
 TESTS_C=	t_callout_lock
 TESTS_C+=	t_copy
 TESTS_C+=	t_kern
+TESTS_C+=	t_kvprintf
 TESTS_C+=	t_lwproc
 TESTS_C+=	t_modcmd
 TESTS_C+=	t_modlinkset

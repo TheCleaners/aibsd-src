@@ -19064,6 +19064,7 @@
 ./usr/share/man/cat9/kthread_destroy.0		comp-obsolete		obsolete
 ./usr/share/man/cat9/kthread_exit.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/kthread_join.0		comp-sys-catman		.cat
+./usr/share/man/cat9/kvprintf.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/le16dec.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/le16enc.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/le16toh.0			comp-sys-catman		.cat
@@ -27857,6 +27858,7 @@
 ./usr/share/man/html9/kthread_destroy.html	comp-obsolete		obsolete
 ./usr/share/man/html9/kthread_exit.html		comp-sys-htmlman	html
 ./usr/share/man/html9/kthread_join.html		comp-sys-htmlman	html
+./usr/share/man/html9/kvprintf.html		comp-sys-htmlman	html
 ./usr/share/man/html9/le16dec.html		comp-sys-htmlman	html
 ./usr/share/man/html9/le16enc.html		comp-sys-htmlman	html
 ./usr/share/man/html9/le16toh.html		comp-sys-htmlman	html
@@ -36802,6 +36804,7 @@
 ./usr/share/man/man9/kthread_destroy.9		comp-obsolete		obsolete
 ./usr/share/man/man9/kthread_exit.9		comp-sys-man		.man
 ./usr/share/man/man9/kthread_join.9		comp-sys-man		.man
+./usr/share/man/man9/kvprintf.9		comp-sys-man		.man
 ./usr/share/man/man9/le16dec.9			comp-sys-man		.man
 ./usr/share/man/man9/le16enc.9			comp-sys-man		.man
 ./usr/share/man/man9/le16toh.9			comp-sys-man		.man

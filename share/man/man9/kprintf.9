@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd March 10, 2021
+.Dd December 11, 2026
 .Dt KPRINTF 9
 .Os
 .Sh NAME
@@ -39,6 +39,7 @@
 .Nm vasprintf ,
 .Nm vprintf ,
 .Nm vsnprintf ,
+.Nm kvprintf ,
 .Nm uprintf ,
 .Nm ttyprintf ,
 .Nm tprintf_open ,
@@ -79,6 +80,14 @@
 .Fn vprintf "const char *format" "va_list ap"
 .Ft int
 .Fn vsnprintf "char *buf" "size_t size" "const char *format" "va_list ap"
+.Ft int
+.Fo kvprintf
+.Fa "const char *format"
+.Fa "void (*func)(int, void *)"
+.Fa "void *arg"
+.Fa "int radix"
+.Fa "va_list ap"
+.Fc
 .Ft void
 .Fn uprintf "const char *format" "..."
 .Ft void
@@ -162,6 +171,28 @@ function allocates memory with
 .Xr kmem_alloc 9
 and it is the caller's responsibility to free the returned string with
 .Xr kmem_free 9 .
+.Pp
+The
+.Fn kvprintf
+function writes its output to a function: it calls
+.Fa func
+for each character in turn, with the character and
+.Fa arg ,
+so that output of any length can go where the caller keeps it without
+being formatted twice or into a buffer of a guessed size.
+.Fn kvprintf
+takes no lock and may be called wherever
+.Fa func
+may;
+.Fa func
+runs with whatever its caller holds and without the lock that the
+printing functions take, so it may print itself, unless the caller
+of
+.Fn kvprintf
+holds that lock.
+The
+.Fa radix
+is 10.
 .Pp
 The functions
 .Fn uprintf
@@ -293,6 +324,10 @@ if there was enough space in the buffer, not including the trailing
 .Dv NUL
 character used to terminate output strings like the user-space functions
 of the same name.
+The
+.Fn kvprintf
+function returns the number of characters it has given to
+.Fa func .
 .Pp
 The
 .Fn tprintf_open

@@ -1157,6 +1157,25 @@ vsnprintf(char *bf, size_t size, const char *fmt, va_list ap)
 	return retval;
 }
 
+/*
+ * kvprintf: print a message to a function, which gets each character
+ * in turn together with arg.  Nothing is locked: the function may be
+ * called from wherever kvprintf() may.  Returns the number of
+ * characters.  The radix is that of FreeBSD's function of this name,
+ * for a conversion that does not exist here; it is 10.
+ */
+int
+kvprintf(const char *fmt, void (*func)(int, void *), void *arg, int radix,
+    va_list ap)
+{
+	struct kprintf_func kf = { .kf_func = func, .kf_arg = arg };
+
+	KASSERT(func != NULL);
+	KASSERT(radix == 10);
+
+	return kprintf(fmt, TOFUNC, &kf, NULL, ap);
+}
+
 int
 vasprintf(char **bf, const char *fmt, va_list ap)
 {
@@ -1227,6 +1246,9 @@ vasprintf(char **bf, const char *fmt, va_list ap)
 	if (oflags == TOBUFONLY) {					\
 		if (sbuf && ((vp == NULL) || (sbuf < tailp))) 		\
 			*sbuf++ = (C);					\
+	} else if (oflags == TOFUNC) {					\
+		const struct kprintf_func *kf_ = vp;			\
+		(*kf_->kf_func)((unsigned char)(C), kf_->kf_arg);	\
 	} else {							\
 		putchar((C), oflags, vp);				\
 	}								\
@@ -1269,6 +1291,9 @@ kprintf(const char *fmt0, int oflags, void *vp, char *sbuf, va_list ap)
 	const char *xdigs;	/* digits for [xX] conversion */
 	char bf[KPRINTF_BUFSIZE]; /* space for %c, %[diouxX] */
 	char *tailp;		/* tail pointer for snprintf */
+
+	/* To a function is to nothing else: vp is the function's. */
+	KASSERT((oflags & TOFUNC) == 0 || oflags == TOFUNC);
 
 	if (oflags == TOBUFONLY && (vp != NULL))
 		tailp = *(char **)vp;

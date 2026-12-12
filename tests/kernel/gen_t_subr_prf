@@ -31,6 +31,15 @@ cat << _EOF > $2
 /* Arbitrary */
 #define TOCONS	1
 #define TOLOG	2
+#define TOFUNC	0x20
+
+#define KASSERT(e)		ATF_REQUIRE(e)
+
+/* As in <sys/kprintf.h>, which is the kernel's alone. */
+struct kprintf_func {
+	void	(*kf_func)(int, void *);
+	void	*kf_arg;
+};
 
 #define kprintf_internal(f, i1, i2, i3, ...) \
 	printf(f, __VA_ARGS__)
@@ -55,6 +64,8 @@ static SHA512_CTX kprnd_sha;
 
 #define device_xname(a) ""
 int kprintf(const char *, int, void *, char *, va_list) __printflike(1, 0);
+int kvprintf(const char *, void (*)(int, void *), void *, int, va_list)
+    __printflike(1, 0);
 void device_printf(device_t, const char *, ...) __printflike(2, 3);
 
 static void
@@ -157,6 +168,58 @@ ATF_TC_BODY(vasprintf_print, tc)
 	free(buf);
 }
 
+ATF_TC(kvprintf_print);
+ATF_TC_HEAD(kvprintf_print, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "checks that kvprintf gives its "
+	    "function every character, in order, and returns their number");
+}
+
+struct kv_out {
+	char	buf[64];
+	size_t	len;
+};
+
+static void
+kv_put(int c, void *arg)
+{
+	struct kv_out *o = arg;
+
+	ATF_REQUIRE(c >= 0 && c <= 255);
+	if (o->len < sizeof(o->buf) - 1)
+		o->buf[o->len] = (char)c;
+	o->len++;
+}
+
+static int __printflike(2, 3)
+kv_helper(struct kv_out *o, const char *fmt, ...)
+{
+	va_list ap;
+	int ret;
+
+	memset(o, 0, sizeof(*o));
+	va_start(ap, fmt);
+	ret = kvprintf(fmt, kv_put, o, 10, ap);
+	va_end(ap);
+	return ret;
+}
+
+ATF_TC_BODY(kvprintf_print, tc)
+{
+	struct kv_out o;
+	int i;
+
+	i = kv_helper(&o, "N=%d C=%c S=%s X=%#x", -7, 0xe9, "abc", 255);
+	ATF_CHECK_EQ(i, 21);
+	ATF_CHECK_EQ(o.len, 21);
+	ATF_CHECK_STREQ(o.buf, "N=-7 C=\\351 S=abc X=0xff");
+
+	/* More than the function keeps: it still sees and counts all. */
+	i = kv_helper(&o, "%0100d", 1);
+	ATF_CHECK_EQ(i, 100);
+	ATF_CHECK_EQ(o.len, 100);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, snprintf_print);
@@ -164,6 +227,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, snprintf_count);
 	ATF_TP_ADD_TC(tp, snprintf_count_overflow);
 	ATF_TP_ADD_TC(tp, vasprintf_print);
+	ATF_TP_ADD_TC(tp, kvprintf_print);
 
 	return atf_no_error();
 }

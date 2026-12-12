@@ -54,6 +54,7 @@
 #define	TOLOG		0x0004	/* to the kernel message buffer */
 #define	TOBUFONLY	0x0008	/* to the buffer (only) [for snprintf] */
 #define	TODDB		0x0010	/* to ddb console */
+#define	TOFUNC		0x0020	/* to a function (only) [for kvprintf] */
 #define	NOLOCK		0x1000	/* don't acquire a tty lock */
 #define	NOTSTAMP	0x2000	/* no time stamp on console */
 
@@ -66,5 +67,11 @@ void	kprintf_unlock(void);
  */
 int	kprintf(const char *, int, void *, char *, va_list);
 void	klogpri(int);
+
+/* What kprintf() gets in place of the tty when it prints TOFUNC. */
+struct kprintf_func {
+	void	(*kf_func)(int, void *);
+	void	*kf_arg;
+};
 
 #endif /* _SYS_KPRINTF_H_ */
