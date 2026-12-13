@@ -291,7 +291,13 @@ STRIP?=		strip
 # C++
 .cc.o .cpp.o .cxx.o .C.o:
 	${_MKTARGET_COMPILE}
-	${COMPILE.cc} ${COPTS.${.IMPSRC:T}} ${CPUFLAGS.${.IMPSRC:T}} ${CPPFLAGS.${.IMPSRC:T}} ${.IMPSRC}
+	${COMPILE.cc} ${COPTS.${.IMPSRC:T}} ${CPUFLAGS.${.IMPSRC:T}} ${CPPFLAGS.${.IMPSRC:T}} ${.IMPSRC} -o ${.TARGET}
+
+# A source in a subdirectory (SRCS+= utils/fs/operations.cpp) compiles to
+# an object in the same subdirectory of the object directory, so that
+# sources with the same name in different directories do not collide.
+# The rules above write to ${.TARGET}; bsd.prog.mk and bsd.lib.mk create
+# the subdirectories (_SRCSUBDIRS) when the makefile is read.
 
 # Objective C
 # (Defined here rather than in <sys.mk> because `.m' is not just

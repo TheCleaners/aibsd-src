@@ -486,6 +486,10 @@ _LIBS=
 .endif
 
 OBJS+=${SRCS:N*.h:N*.sh:R:S/$/.o/g}
+_SRCSUBDIRS=	${SRCS:N*.h:N*.sh:M*/*:N/*:N../*:H:O:u}
+.if !empty(_SRCSUBDIRS) && ${.OBJDIR} != ${.CURDIR}
+_SRCSUBDIRS_DONE!=	mkdir -p ${_SRCSUBDIRS}; echo
+.endif
 
 STOBJS+=${OBJS}
 # Objects only the static library has (a library it carries inside,

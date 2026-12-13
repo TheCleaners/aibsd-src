@@ -495,6 +495,10 @@ CLEANFILES+=		${_YPSRCS.${_P}}
 
 .if !empty(SRCS.${_P}:N*.h:N*.sh:N*.fth)
 OBJS.${_P}+=	${SRCS.${_P}:N*.h:N*.sh:N*.fth:R:S/$/.o/g}
+_SRCSUBDIRS=	${SRCS.${_P}:N*.h:N*.sh:N*.fth:M*/*:N/*:N../*:H:O:u}
+.if !empty(_SRCSUBDIRS) && ${.OBJDIR} != ${.CURDIR}
+_SRCSUBDIRS_DONE!=	mkdir -p ${_SRCSUBDIRS}; echo
+.endif
 LOBJS.${_P}+=	${LSRCS:.c=.ln} ${SRCS.${_P}:M*.c:.c=.ln}
 .endif
 
