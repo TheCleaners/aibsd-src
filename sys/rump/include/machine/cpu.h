@@ -81,6 +81,11 @@ void __syncicache(void *, size_t);
 #define curcpu() (curlwp->l_cpu)
 #define cpu_number() (cpu_index(curcpu()))
 
+/* For copyin_nofault(): a rump kernel's copies never load a pmap first. */
+#ifndef cpu_copy_nofault_ready
+#define cpu_copy_nofault_ready()	true
+#endif
+
 extern struct cpu_info *rumpcpu_info_list;
 #define CPU_INFO_ITERATOR		int __unused
 #define CPU_INFO_FOREACH(_cii_, _ci_)	_cii_ = 0, _ci_ = rumpcpu_info_list; \
