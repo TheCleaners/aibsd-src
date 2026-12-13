@@ -112,6 +112,16 @@ kern/PszDeferKick.tla	The wakeup and barrier of pserialize_defer:
 			without the kick, with the kick cleared after the
 			take, and with the barrier waiting one batch only.
 
+kern/PszDeferKick.genmc.c
+			The same push, kick and take in C under weak
+			memory (C11, IMM, ARMv8): a callback still queued
+			at the end has a kick pending, and a taken
+			callback is seen as it was written.  Fails without
+			either full barrier (store buffering) or the
+			release on the push; without the acquire after
+			the take on C11 and IMM, not on ARMv8, which keeps
+			the address dependency.
+
 kern/EntropyCold.tla	The global entropy pool while "cold" is cleared
 			with threads running, as in a rump kernel
 			(entropy_cold_enter, rnd_add_data_cold,
@@ -515,6 +525,14 @@ Running them
 The C models need CBMC and are skipped without it; run-models checks
 each with stores delayed in a store buffer, as it is and with its
 barrier left out, and wants the second to fail.
+
+The *.genmc.c models need GenMC (GENMC=/path/to/genmc; skipped
+without it).  run-models checks each under the C11 model and the
+hardware models IMM and ARMv8, and each "#ifndef NO_..." variant must
+fail under at least one of them.  In these models the fields a barrier
+orders are relaxed atomics even where the kernel has plain fields:
+the hardware models judge ordering between atomic accesses only, and
+a plain field there hides a missing barrier.
 
 The TLA+ models with more than one thread are written in PlusCal, in
 a comment at the top of the .tla file, with the TLA+ translation below

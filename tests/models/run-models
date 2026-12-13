@@ -15,6 +15,11 @@
 # skipped without it.  Each is checked with stores delayed in a store
 # buffer (--mm tso), and must hold as it is and fail with -DNO_BARRIER.
 #
+# The weak-memory C models (*.genmc.c) need GenMC (set GENMC to the
+# genmc binary; skipped without it).  Each must hold under the C11
+# model (rc11) and the hardware models IMM and ARMv8, and each variant
+# it declares with "#ifndef NO_..." must fail under at least one.
+#
 # Arithmetic that CBMC does not decide in reasonable time (divisions by
 # a value it must take as unknown) is checked by running it instead:
 # *.run.c tries every case of a small range and random ones beyond, is
@@ -38,6 +43,13 @@ cbmc_run()
 	    cbmc mi.gb 2>&1 | sed -n 's/^VERIFICATION //p')
 }
 
+genmc_run()
+{
+	# genmc_run file.c model [-Dmacro]: true if no error is found
+	"$GENMC" --"$2" -- ${3:+"$3"} "$1" >"$work/genmc.out" 2>&1 &&
+	    grep -q "^No errors were detected" "$work/genmc.out"
+}
+
 cc_run()
 {
 	# cc_run file.c [-Dmacro]: what it prints, if it succeeds
@@ -49,6 +61,31 @@ cc_run()
 status=0
 for cfg; do
 	case $cfg in
+	*.genmc.c)
+		name=$(basename "${cfg%.genmc.c}")
+		if [ -z "$GENMC" ] || [ ! -x "$GENMC" ]; then
+			echo "$name: skipped, no GENMC"
+			continue
+		fi
+		bad=
+		for mm in rc11 imm arm8; do
+			genmc_run "$cfg" $mm || bad="$bad $mm"
+		done
+		for v in $(sed -n 's/^#ifndef \(NO_[A-Z0-9_]*\).*/\1/p' "$cfg" |
+		    sort -u); do
+			caught=
+			for mm in rc11 imm arm8; do
+				genmc_run "$cfg" $mm "-D$v" || caught="$caught $mm"
+			done
+			[ -n "$caught" ] || bad="$bad $v-not-caught"
+		done
+		if [ -z "$bad" ]; then
+			echo "$name: ok under rc11, imm, arm8; every variant fails"
+		else
+			echo "$name: FAILED:$bad"
+			status=1
+		fi
+		continue;;
 	*.run.c)
 		name=$(basename "${cfg%.run.c}")
 		holds=$(cc_run "$cfg")
