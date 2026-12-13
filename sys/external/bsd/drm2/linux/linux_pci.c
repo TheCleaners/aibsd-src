@@ -846,7 +846,8 @@ pci_dev_put(struct pci_dev *pdev)
 		return;
 
 	KASSERT(ISSET(pdev->pd_kludges, NBPCI_KLUDGE_GET_MUMBLE));
-	kmem_free(pdev->bus, sizeof(*pdev->bus));
+	/* Undo all of linux_pci_dev_init, its Linux device's lock too.  */
+	linux_pci_dev_destroy(pdev);
 	kmem_free(pdev, sizeof(*pdev));
 }
 
@@ -1733,6 +1734,8 @@ linux_pci_dev_destroy(struct pci_dev *pdev)
 	put_device(&pdev->dev);
 
 	if (pdev->bus != NULL && pdev->bus->self != NULL) {
+		/* The fake parent has a Linux device of its own.  */
+		put_device(&pdev->bus->self->dev);
 		kmem_free(pdev->bus->self, sizeof(*pdev->bus->self));
 	}
 	if (pdev->bus != NULL) {
