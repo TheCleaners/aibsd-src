@@ -562,13 +562,14 @@ binuptime(struct bintime *bt)
 
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		*bt = th->th_offset;
 		bintime_add_tc_delta(bt, th->th_scale, th->th_large_delta,
 		    tc_delta(th));
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 
 	__insn_barrier();
 	l->l_tcgen = lgen;
@@ -636,11 +637,12 @@ getbinuptime(struct bintime *bt)
 		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		*bt = th->th_offset;
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 }
 
 void
@@ -654,11 +656,12 @@ getnanouptime(struct timespec *tsp)
 		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		bintime2timespec(&th->th_offset, tsp);
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 }
 
 void
@@ -672,11 +675,12 @@ getmicrouptime(struct timeval *tvp)
 		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		bintime2timeval(&th->th_offset, tvp);
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 }
 
 void
@@ -691,11 +695,12 @@ getbintime(struct bintime *bt)
 		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		*bt = th->th_offset;
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 	getbinboottime(&boottime);
 	bintime_add(bt, &boottime);
 }
@@ -711,11 +716,12 @@ dogetnanotime(struct timespec *tsp)
 		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		*tsp = th->th_nanotime;
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 }
 
 void
@@ -745,11 +751,12 @@ getmicrotime(struct timeval *tvp)
 		tick_catchup();
 	do {
 		th = atomic_load_consume(&timehands);
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		membar_consumer();
 		*tvp = th->th_microtime;
 		membar_consumer();
-	} while (gen == 0 || gen != th->th_generation);
+	} while (gen == 0 ||
+	    gen != atomic_load_relaxed(&th->th_generation));
 }
 
 void
@@ -1314,7 +1321,7 @@ pps_ref_event(struct pps_state *pps,
 	if (refmode & (PPS_REFEVNT_CURRENT|PPS_REFEVNT_CAPCUR)) {
 		/* pick up current time stamp */
 		th = timehands;
-		gen = th->th_generation;
+		gen = atomic_load_relaxed(&th->th_generation);
 		tcount = (uint64_t)tc_delta(th) + th->th_offset_count;
 		if (gen != th->th_generation)
 			gen = 0;

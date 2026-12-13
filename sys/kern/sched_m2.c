@@ -338,7 +338,8 @@ sched_tick(struct cpu_info *ci)
 	 * If there are higher priority threads or threads in the same queue,
 	 * mark that thread should yield, otherwise, continue running.
 	 */
-	if (lwp_eprio(l) <= spc->spc_maxpriority || l->l_target_cpu) {
+	if (lwp_eprio(l) <= atomic_load_relaxed(&spc->spc_maxpriority) ||
+	    l->l_target_cpu) {
 		atomic_or_uint(&spc->spc_flags, SPCF_SHOULDYIELD);
 		spc_lock(ci);
 		sched_resched_cpu(ci, MAXPRI_KTHREAD, true);

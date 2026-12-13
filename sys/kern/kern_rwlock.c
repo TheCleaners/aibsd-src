@@ -263,7 +263,7 @@ rw_oncpu(uintptr_t owner)
 	 * We must have kernel preemption disabled for that.
 	 */
 	l = (lwp_t *)(owner & RW_THREAD);
-	ci = l->l_cpu;
+	ci = atomic_load_relaxed(&l->l_cpu);
 
 	if (ci && ci->ci_curlwp == l) {
 		/* Target is running; do we need to block? */

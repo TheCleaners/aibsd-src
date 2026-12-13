@@ -349,7 +349,7 @@ sched_resched_cpu(struct cpu_info *ci, pri_t pri, bool unlock)
 	 * Figure out what kind of preemption we should do.
 	 */	
 	l = ci->ci_onproc;
-	if ((l->l_flag & LW_IDLE) != 0) {
+	if ((atomic_load_relaxed(&l->l_flag) & LW_IDLE) != 0) {
 		f = RESCHED_IDLE | RESCHED_UPREEMPT;
 	} else if (pri >= sched_kpreempt_pri && (l->l_pflag & LP_INTR) == 0) {
 		/* We can't currently preempt softints - should be able to. */
@@ -509,8 +509,8 @@ sched_bestcpu(struct lwp *l, struct cpu_info *pivot)
 	bestci = pivot;
 	bestspc = &bestci->ci_schedstate;
 	if (sched_migratable(l, bestci)) {
-		bestpri = MAX(bestspc->spc_curpriority,
-		    bestspc->spc_maxpriority);
+		bestpri = MAX(atomic_load_relaxed(&bestspc->spc_curpriority),
+		    atomic_load_relaxed(&bestspc->spc_maxpriority));
 	} else {
 		/* Invalidate the priority. */
 		bestpri = PRI_COUNT;
@@ -534,8 +534,9 @@ sched_bestcpu(struct lwp *l, struct cpu_info *pivot)
 				return curci;
 			}
 
-			curpri = MAX(curspc->spc_curpriority,
-			    curspc->spc_maxpriority);
+			curpri = MAX(
+			    atomic_load_relaxed(&curspc->spc_curpriority),
+			    atomic_load_relaxed(&curspc->spc_maxpriority));
 
 			if (curpri > bestpri) {
 				continue;
@@ -549,7 +550,8 @@ sched_bestcpu(struct lwp *l, struct cpu_info *pivot)
 				 * Pick the least busy CPU.  Make sure this is not
 				 * <=, otherwise it defeats the above preference.
 				 */
-				if (bestspc->spc_count < curspc->spc_count) {
+				if (atomic_load_relaxed(&bestspc->spc_count) <
+				    atomic_load_relaxed(&curspc->spc_count)) {
 					continue;
 				}
 			}
@@ -597,7 +599,8 @@ sched_takecpu(struct lwp *l)
 	if (l->l_stat == LSIDL) {
 		if (curlwp->l_vforkwaiting && l->l_class == SCHED_OTHER) {
 			if (sched_migratable(l, curlwp->l_cpu) && eprio >
-			    curlwp->l_cpu->ci_schedstate.spc_maxpriority) {
+			    atomic_load_relaxed(
+			    &curlwp->l_cpu->ci_schedstate.spc_maxpriority)) {
 				return curlwp->l_cpu;
 			}
 		} else {
@@ -626,7 +629,8 @@ sched_takecpu(struct lwp *l)
 	 * Otherwise the LWP is "sticky", i.e.  generally preferring to stay
 	 * on the same CPU.
 	 */
-	if (sched_migratable(l, ci) && (eprio > spc->spc_curpriority ||
+	if (sched_migratable(l, ci) &&
+	    (eprio > atomic_load_relaxed(&spc->spc_curpriority) ||
 	    (lwp_cache_hot(l) && l->l_class == SCHED_OTHER))) {
 		return ci;
 	}
@@ -841,7 +845,8 @@ sched_idle(void)
 	}
 
 	/* If this CPU is offline, or we have an LWP to run, we're done. */
-	if ((spc->spc_flags & SPCF_OFFLINE) != 0 || spc->spc_count != 0) {
+	if ((spc->spc_flags & SPCF_OFFLINE) != 0 ||
+	    atomic_load_relaxed(&spc->spc_count) != 0) {
 		return;
 	}
 
@@ -1123,7 +1128,7 @@ sched_curcpu_runnable_p(void)
 	kpreempt_disable();
 	ci = curcpu();
 	spc = &ci->ci_schedstate;
-	rv = (spc->spc_count != 0);
+	rv = (atomic_load_relaxed(&spc->spc_count) != 0);
 #ifndef __HAVE_FAST_SOFTINTS
 	rv |= (ci->ci_data.cpu_softints != 0);
 #endif

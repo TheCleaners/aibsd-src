@@ -33,6 +33,7 @@
 #ifndef _SYS_USERRET_H_
 #define	_SYS_USERRET_H_
 
+#include <sys/atomic.h>
 #include <sys/lockdebug.h>
 #include <sys/intr.h>
 #include <sys/psref.h>
@@ -53,7 +54,9 @@ mi_userret(struct lwp *l)
 	KPREEMPT_DISABLE(l);
 	KASSERTMSG(l->l_cpu->ci_biglock_count == 0, "kernel_lock leaked");
 	KASSERT(l->l_blcnt == 0);
-	exception = l->l_cpu->ci_want_resched | (l->l_flag & LW_USERRET);
+	/* Unlocked: lwp_userret looks again under the LWP's lock. */
+	exception = l->l_cpu->ci_want_resched |
+	    (atomic_load_relaxed(&l->l_flag) & LW_USERRET);
 	KPREEMPT_ENABLE(l);
 	if (__predict_false(exception)) {
 		lwp_userret(l);

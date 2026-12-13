@@ -244,8 +244,8 @@ extern struct vm_map *pager_map;
  * => map need not be locked.
  */
 #define SAVE_HINT(map, check, value) do { \
-	if ((map)->hint == (check)) \
-		(map)->hint = (value); \
+	if (atomic_load_relaxed(&(map)->hint) == (check)) \
+		atomic_store_relaxed(&(map)->hint, (value)); \
 } while (/*CONSTCOND*/ 0)
 
 /*
@@ -1711,7 +1711,7 @@ uvm_map_lookup_entry(struct vm_map *map, vaddr_t address,
 	 * hint didn't buy us anything anyway).
 	 */
 
-	cur = map->hint;
+	cur = atomic_load_relaxed(&map->hint);
 	UVMMAP_EVCNT_INCR(mlk_call);
 	if (cur != &map->header &&
 	    address >= cur->start && cur->end > address) {

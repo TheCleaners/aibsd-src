@@ -744,7 +744,8 @@ proc_find_lwp(proc_t *p, pid_t pid)
 	 * Any other observed state of is no particular interest.
 	 */
 	pserialize_read_exit(s);
-	return l->l_stat != LSIDL && l->l_lid == pid ? l : NULL;
+	return atomic_load_relaxed(&l->l_stat) != LSIDL && l->l_lid == pid ?
+	    l : NULL;
 }
 
 /*

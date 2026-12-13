@@ -474,6 +474,17 @@ cpu_count(enum cpu_count idx, int64_t delta)
 }
 
 /*
+ * Other CPUs' counters are read without a lock while their owners add to
+ * them.  The sum is a snapshot; where 64-bit loads are single accesses,
+ * say so.
+ */
+#ifdef __HAVE_ATOMIC64_LOADSTORE
+#define	CPU_COUNT_READ(p)	atomic_load_relaxed(p)
+#else
+#define	CPU_COUNT_READ(p)	(*(p))
+#endif
+
+/*
  * Fetch fresh sum total for all counts.  Expensive - don't call often.
  *
  * If poll is true, the caller is okay with less recent values (but
@@ -514,14 +525,14 @@ cpu_count_sync(bool poll)
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		ptr = ci->ci_counts;
 		for (i = 0; i < CPU_COUNT_MAX; i += 8) {
-			sum[i+0] += ptr[i+0];
-			sum[i+1] += ptr[i+1];
-			sum[i+2] += ptr[i+2];
-			sum[i+3] += ptr[i+3];
-			sum[i+4] += ptr[i+4];
-			sum[i+5] += ptr[i+5];
-			sum[i+6] += ptr[i+6];
-			sum[i+7] += ptr[i+7];
+			sum[i+0] += CPU_COUNT_READ(&ptr[i+0]);
+			sum[i+1] += CPU_COUNT_READ(&ptr[i+1]);
+			sum[i+2] += CPU_COUNT_READ(&ptr[i+2]);
+			sum[i+3] += CPU_COUNT_READ(&ptr[i+3]);
+			sum[i+4] += CPU_COUNT_READ(&ptr[i+4]);
+			sum[i+5] += CPU_COUNT_READ(&ptr[i+5]);
+			sum[i+6] += CPU_COUNT_READ(&ptr[i+6]);
+			sum[i+7] += CPU_COUNT_READ(&ptr[i+7]);
 		}
 		KASSERT(i == CPU_COUNT_MAX);
 	}
