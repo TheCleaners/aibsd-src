@@ -54,7 +54,10 @@ mi_userret(struct lwp *l)
 	KPREEMPT_DISABLE(l);
 	KASSERTMSG(l->l_cpu->ci_biglock_count == 0, "kernel_lock leaked");
 	KASSERT(l->l_blcnt == 0);
-	/* Unlocked: lwp_userret looks again under the LWP's lock. */
+	/*
+	 * Unlocked: a flag of interest added to l_flag later posts an
+	 * AST (by IPI from another CPU), which brings the LWP back here.
+	 */
 	exception = l->l_cpu->ci_want_resched |
 	    (atomic_load_relaxed(&l->l_flag) & LW_USERRET);
 	KPREEMPT_ENABLE(l);

@@ -249,6 +249,13 @@ extern struct vm_map *pager_map;
 } while (/*CONSTCOND*/ 0)
 
 /*
+ * SET_HINT: make the specified entry the hint, whatever it was.
+ * Lookups under the read lock store it too, so the store is relaxed.
+ */
+#define SET_HINT(map, value) \
+	atomic_store_relaxed(&(map)->hint, (value))
+
+/*
  * clear_hints: ensure that hints don't point to the entry.
  *
  * => map must be write-locked.
@@ -532,7 +539,7 @@ _uvm_map_sanity(struct vm_map *map)
 	bool first_free_found = false;
 	bool hint_found = false;
 	const struct vm_map_entry *e;
-	struct vm_map_entry *hint = map->hint;
+	struct vm_map_entry *hint = atomic_load_relaxed(&map->hint);
 
 	e = &map->header;
 	for (;;) {
@@ -1179,7 +1186,7 @@ retry:
 				prev_entry = prev_entry->prev;
 			else
 				UVM_MAP_CLIP_END(map, prev_entry, start);
-			SAVE_HINT(map, map->hint, prev_entry);
+			SET_HINT(map, prev_entry);
 		}
 	} else {
 		prev_entry = uvm_map_findspace(map, start, size, &start,
@@ -1336,7 +1343,7 @@ uvm_map_enter(struct vm_map *map, const struct uvm_map_args *args,
 			   "args %p prev_entry %p tmp_entry %p",
 			   args, prev_entry, tmp_entry);
 #endif
-		SAVE_HINT(map, map->hint, prev_entry);
+		SET_HINT(map, prev_entry);
 	}
 
 	/*
@@ -1730,7 +1737,7 @@ uvm_map_lookup_entry(struct vm_map *map, vaddr_t address,
 
 	UVMMAP_EVCNT_INCR(mlk_tree);
 	if (__predict_true(uvm_map_lookup_entry_bytree(map, address, entry))) {
-		SAVE_HINT(map, map->hint, *entry);
+		SET_HINT(map, *entry);
 		UVMHIST_LOG(maphist,"<- search got it (%#jx)",
 		    (uintptr_t)cur, 0, 0, 0);
 		KDASSERT((*entry)->start <= address);
@@ -1739,7 +1746,7 @@ uvm_map_lookup_entry(struct vm_map *map, vaddr_t address,
 		return (true);
 	}
 
-	SAVE_HINT(map, map->hint, *entry);
+	SET_HINT(map, *entry);
 	UVMHIST_LOG(maphist,"<- failed!",0,0,0,0);
 	KDASSERT((*entry) == &map->header || (*entry)->end <= address);
 	KDASSERT((*entry)->next == &map->header ||
@@ -2278,7 +2285,7 @@ nextgap:
 	}
 
  found:
-	SAVE_HINT(map, map->hint, entry);
+	SET_HINT(map, entry);
 	*result = hint;
 	UVMHIST_LOG(maphist,"<- got it!  (result=%#jx)", hint, 0,0,0);
 	INVARIANTS();
@@ -2673,7 +2680,7 @@ uvm_map_replace(struct vm_map *map, vaddr_t start, vaddr_t end,
 		last = newents->prev;
 
 		/* critical: flush stale hints out of map */
-		SAVE_HINT(map, map->hint, newents);
+		SET_HINT(map, newents);
 		if (map->first_free == oldent)
 			map->first_free = last;
 
@@ -2814,7 +2821,7 @@ uvm_map_extract(struct vm_map *srcmap, vaddr_t start, vsize_t len,
 			 */
 
 			UVM_MAP_CLIP_START(srcmap, entry, start);
-			SAVE_HINT(srcmap, srcmap->hint, entry->prev);
+			SET_HINT(srcmap, entry->prev);
 			fudge = 0;
 		}
 	} else {
@@ -2972,7 +2979,7 @@ uvm_map_extract(struct vm_map *srcmap, vaddr_t start, vsize_t len,
 
 		/* purge possible stale hints from srcmap */
 		if (flags & UVM_EXTRACT_REMOVE) {
-			SAVE_HINT(srcmap, srcmap->hint, orig_entry->prev);
+			SET_HINT(srcmap, orig_entry->prev);
 			if (srcmap->first_free != &srcmap->header &&
 			    srcmap->first_free->start >= start)
 				srcmap->first_free = orig_entry->prev;
