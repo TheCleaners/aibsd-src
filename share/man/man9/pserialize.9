@@ -24,7 +24,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd January 26, 2016
+.Dd December 12, 2026
 .Dt PSERIALIZE 9
 .Os
 .Sh NAME
@@ -42,6 +42,10 @@
 .Fn pserialize_read_exit "int s"
 .Ft void
 .Fn pserialize_perform "pserialize_t psz"
+.Ft void
+.Fn pserialize_defer "struct pserialize_cb *cb" "void (*fn)(struct pserialize_cb *)"
+.Ft void
+.Fn pserialize_defer_barrier "void"
 .\" -----
 .Sh DESCRIPTION
 Passive serialization is a reader / writer synchronisation mechanism
@@ -72,6 +76,41 @@ mechanism, e.g.
 .Xr mutex 9 ,
 to remove objects used by readers from a published list.
 Operation blocks and it may only be performed from thread context.
+.It Fn pserialize_defer
+Arrange for
+.Fa fn
+to be called with
+.Fa cb
+once every reader that might still see the object holding
+.Fa cb
+has left its read section.
+The caller embeds a
+.Vt struct pserialize_cb
+in the object and unlinks the object before the call, so that new
+readers cannot find it; the callback typically frees it.
+The call does not block and may be made from thread or software
+interrupt context, also within a read section, but not from a hardware
+interrupt.
+Callbacks run in thread context and may block.
+A writer that unlinks many objects pays for one grace period per batch
+of callbacks instead of one
+.Fn pserialize_perform
+per object; callbacks queued while a grace period is in progress wait
+for the next one.
+The order in which callbacks run is not specified.
+.It Fn pserialize_defer_barrier
+Wait until every callback queued with
+.Fn pserialize_defer
+before the call has run.
+Call it before unloading a module whose functions are queued, or before
+destroying a
+.Xr pool_cache 9
+whose objects the callbacks free.
+Thread context only, and not from a callback: callbacks run on one
+thread, which would wait for itself.
+Callbacks queued by callbacks may still be pending when it returns.
+It may not be called before the kernel has started its threads, nor in
+a rump kernel without threads, which has no grace periods at all.
 .El
 .\" -----
 .Sh EXAMPLES
@@ -165,16 +204,40 @@ readers:
 	if (f != NULL)
 		pool_put(&frotz_pool, f);
 .Ed
+.Pp
+Where removals are frequent, the remover queues the free instead of
+waiting for readers, with a
+.Vt struct pserialize_cb f_psc
+member in each record:
+.Bd -literal
+	static void
+	frotz_free_cb(struct pserialize_cb *cb)
+	{
+		struct frotz *f = container_of(cb, struct frotz, f_psc);
+
+		pool_put(&frotz_pool, f);
+	}
+
+	...
+		/* f unlinked under frobbotzim.lock as above */
+		mutex_exit(&frobbotzim.lock);
+		pserialize_defer(&f->f_psc, frotz_free_cb);
+.Ed
 .\" -----
 .Sh CODE REFERENCES
 The
 .Nm
 is implemented within the file
 .Pa sys/kern/subr_pserialize.c .
+The protocol of
+.Fn pserialize_defer
+is modelled in
+.Pa tests/models/kern/PszDefer.tla .
 .Sh SEE ALSO
 .Xr membar_ops 3 ,
 .Xr condvar 9 ,
 .Xr mutex 9 ,
+.Xr psref 9 ,
 .Xr rwlock 9
 .Rs
 .%A Hennessy, et al.

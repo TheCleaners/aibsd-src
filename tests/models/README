@@ -92,6 +92,26 @@ kern/Recmutex.tla	A recursive mutex (recmutex_enter,
 			depth is the number of times the owner entered;
 			a wait returns with the mutex entered once.
 
+kern/PszDefer.tla	Deferred frees after a grace period
+			(pserialize_defer and its reclaimer): writers
+			queue unlinked objects per CPU, the reclaimer
+			takes every queue and waits for one grace period
+			per batch.  No reader holds a freed object, and
+			every unlinked object is freed.  Fails when the
+			batch is freed without the grace period, when
+			objects queued during a grace period join it, and
+			when a quiescent point from before it counts.
+
+kern/PszDeferKick.tla	The wakeup and barrier of pserialize_defer:
+			the first push onto an empty queue kicks the
+			reclaimer, which clears the kick before taking
+			the queues CPU by CPU; the barrier waits for the
+			batch after the one in flight.  Every queued
+			callback runs, a returned barrier has seen its
+			callbacks run, and every barrier returns.  Fails
+			without the kick, with the kick cleared after the
+			take, and with the barrier waiting one batch only.
+
 kern/EntropyCold.tla	The global entropy pool while "cold" is cleared
 			with threads running, as in a rump kernel
 			(entropy_cold_enter, rnd_add_data_cold,

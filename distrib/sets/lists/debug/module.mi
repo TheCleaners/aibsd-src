@@ -457,6 +457,8 @@
 ./usr/libdata/debug/usr/tests/kernel/setjmp_tester/setjmp_tester.kmod.debug		tests-sys-debug	atf,debug
 ./usr/libdata/debug/usr/tests/modules/contig_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/contig_tester/contig_tester.kmod.debug	tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/psz_tester			tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/psz_tester/psz_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/affinity_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/affinity_tester/affinity_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/callout_tester			tests-sys-debug	atf,debug,rump
@@ -480,6 +482,7 @@
 ./usr/libdata/debug/usr/tests/modules/reclaim_tester/reclaim_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/t_builtin.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_contig.debug			tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/t_pszdefer.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_callout.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_bpf_write.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_copy_nofault.debug			tests-sys-debug	debug,atf,rump

@@ -34,6 +34,16 @@
 struct pserialize;
 typedef struct pserialize *pserialize_t;
 
+/*
+ * Deferred work after a grace period: embed one in the object that is
+ * unlinked; the function runs in thread context once no read section
+ * can still see the object.
+ */
+struct pserialize_cb {
+	struct pserialize_cb	*psc_next;
+	void			(*psc_fn)(struct pserialize_cb *);
+};
+
 void		pserialize_init(void);
 
 pserialize_t	pserialize_create(void);
@@ -42,6 +52,11 @@ void		pserialize_perform(pserialize_t);
 
 int		pserialize_read_enter(void);
 void		pserialize_read_exit(int);
+
+void		pserialize_defer(struct pserialize_cb *,
+		    void (*)(struct pserialize_cb *));
+void		pserialize_defer_barrier(void);
+void		pserialize_defer_start(void);
 
 bool		pserialize_in_read_section(void);
 bool		pserialize_not_in_read_section(void);

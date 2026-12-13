@@ -419,6 +419,7 @@ rump_init_callback(void (*cpuinit_callback) (void))
 		if (kthread_create(PRI_PGDAEMON, KTHREAD_MPSAFE, NULL,
 		    uvm_pageout, NULL, &uvm.pagedaemon_lwp, "pdaemon") != 0)
 			panic("%s: pagedaemon create failed", __func__);
+		pserialize_defer_start();
 	} else
 		uvm.pagedaemon_lwp = NULL; /* doesn't match curlwp */
 

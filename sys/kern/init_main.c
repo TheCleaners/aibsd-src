@@ -744,6 +744,9 @@ main(void)
 	    NULL, NULL, "pgdaemon"))
 		panic("fork pagedaemon");
 
+	/* Start the reclaimer for work deferred past a grace period. */
+	pserialize_defer_start();
+
 	/* Create the filesystem syncer kernel thread. */
 	if (kthread_create(PRI_IOFLUSH, KTHREAD_MPSAFE, NULL, sched_sync,
 	    NULL, NULL, "ioflush"))

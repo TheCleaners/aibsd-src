@@ -832,7 +832,9 @@ MLINKS+=pserialize.9 pserialize_create.9 \
 	pserialize.9 pserialize_destroy.9 \
 	pserialize.9 pserialize_read_enter.9 \
 	pserialize.9 pserialize_read_exit.9 \
-	pserialize.9 pserialize_perform.9
+	pserialize.9 pserialize_perform.9 \
+	pserialize.9 pserialize_defer.9 \
+	pserialize.9 pserialize_defer_barrier.9
 MLINKS+=pslist.9 PSLIST_DESTROY.9 \
 	pslist.9 PSLIST_ENTRY_DESTROY.9 \
 	pslist.9 PSLIST_ENTRY_INIT.9 \
