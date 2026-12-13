@@ -5064,6 +5064,7 @@
 ./usr/tests/usr.bin/ctfconvert/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/ctfconvert/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/ctfconvert/h_strx2.S			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/ctfconvert/h_unspec.S			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/ctfconvert/t_ctfconvert		tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cut					tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cut/Atffile				tests-usr.bin-tests	compattestfile,atf

@@ -2268,6 +2268,18 @@ ctf_dwarf_convert_type(ctf_cu_t *cup, Dwarf_Die die, ctf_id_t *idp,
 		ret = ctf_dwarf_create_reference(cup, die, idp, CTF_K_RESTRICT,
 		    isroot);
 		break;
+	case DW_TAG_unspecified_type:
+		/*
+		 * A type DWARF leaves unspecified, such as the return
+		 * type GCC gives the constructors it generates for the
+		 * thread sanitizer: CTF has nothing closer than void.
+		 */
+		ctf_dprintf("unspecified\n");
+		if ((*idp = ctf_dwarf_void(cup)) == CTF_ERR)
+			ret = ctf_errno(cup->cu_ctfp);
+		else
+			ret = 0;
+		break;
 	default:
 		ctf_dprintf("ignoring tag type %x\n", tag);
 		*idp = CTF_ERR;

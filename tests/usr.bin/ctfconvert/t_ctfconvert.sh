@@ -28,7 +28,28 @@ strx2_body()
 	    ctfdump -d -t h_strx2.o
 }
 
+# GCC gives the constructors it adds for -fsanitize=thread an
+# unspecified return type (DW_TAG_unspecified_type).  CTF has no such
+# kind; a converter that knows no better leaves the function without a
+# type and fails the whole file, and with it a kernel built with the
+# concurrency sanitizer.
+atf_test_case unspecified
+unspecified_head()
+{
+	atf_set "descr" "ctfconvert reads an unspecified type as void"
+	atf_set "require.progs" "cc ctfconvert ctfdump"
+}
+unspecified_body()
+{
+	atf_check cc -c -o h_unspec.o "$(atf_get_srcdir)/h_unspec.S"
+	atf_check ctfconvert -g -L VERSION h_unspec.o
+	atf_check -o match:'<1> void ' ctfdump -t h_unspec.o
+	atf_check -o match:'unspec_fn \(.*\) returns: 1 args: \(\)' \
+	    ctfdump -f h_unspec.o
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case strx2
+	atf_add_test_case unspecified
 }
