@@ -300,16 +300,16 @@ tsc_read_bp(struct cpu_info *ci, uint64_t *bptscp, uint64_t *aptscp)
 	atomic_or_uint(&ci->ci_flags, CPUF_SYNCTSC);
 
 	/* Wait for other side then read our TSC. */
-	while ((ci->ci_flags & CPUF_SYNCTSC) != 0) {
+	while ((atomic_load_relaxed(&ci->ci_flags) & CPUF_SYNCTSC) != 0) {
 		__insn_barrier();
 	}
 	bptsc = rdtsc();
 
 	/* Wait for the results to come in. */
-	while (tsc_sync_cpu == ci) {
+	while (atomic_load_relaxed(&tsc_sync_cpu) == ci) {
 		x86_pause();
 	}
-	if (tsc_sync_cpu != NULL) {
+	if (atomic_load_relaxed(&tsc_sync_cpu) != NULL) {
 		panic("tsc_sync_bp: 2");
 	}
 
@@ -347,7 +347,7 @@ tsc_post_ap(struct cpu_info *ci)
 	uint64_t tsc;
 
 	/* Wait for go-ahead from primary. */
-	while ((ci->ci_flags & CPUF_SYNCTSC) == 0) {
+	while ((atomic_load_relaxed(&ci->ci_flags) & CPUF_SYNCTSC) == 0) {
 		__insn_barrier();
 	}
 
@@ -356,7 +356,7 @@ tsc_post_ap(struct cpu_info *ci)
 
 	/* Suffer a cache miss, then read TSC. */
 	__insn_barrier();
-	tsc = tsc_dummy_cacheline;
+	tsc = atomic_load_relaxed(&tsc_dummy_cacheline);
 	__insn_barrier();
 	tsc += rdtsc();
 
