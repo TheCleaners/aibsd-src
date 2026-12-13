@@ -47,6 +47,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_pserialize.c,v 1.24 2023/10/04 20:28:06 ad Exp 
 #include <sys/mutex.h>
 #include <sys/percpu.h>
 #include <sys/pserialize.h>
+#include <sys/sdt.h>
 #include <sys/xcall.h>
 
 struct pserialize {
@@ -244,11 +245,12 @@ static struct evcnt psz_ev_batch = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
     NULL, "pserialize", "deferred batches");
 static struct evcnt psz_ev_cb = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
     NULL, "pserialize", "deferred callbacks");
-static struct evcnt psz_ev_maxbatch = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
-    NULL, "pserialize", "largest deferred batch");
 EVCNT_ATTACH_STATIC(psz_ev_batch);
 EVCNT_ATTACH_STATIC(psz_ev_cb);
-EVCNT_ATTACH_STATIC(psz_ev_maxbatch);
+
+/* Each batch's size, for its distribution: dtrace quantize(arg0). */
+SDT_PROBE_DEFINE1(sdt, kernel, pserialize, defer__batch,
+    "uint64_t"/*callbacks*/);
 
 static void
 psz_defer_init(void)
@@ -377,8 +379,7 @@ psz_defer_thread(void *cookie)
 			}
 			psz_ev_batch.ev_count++;
 			psz_ev_cb.ev_count += n;
-			if (n > psz_ev_maxbatch.ev_count)
-				psz_ev_maxbatch.ev_count = n;
+			SDT_PROBE1(sdt, kernel, pserialize, defer__batch, n);
 		}
 
 		mutex_enter(&psz_defer_lock);
