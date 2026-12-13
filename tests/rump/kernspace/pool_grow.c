@@ -109,7 +109,7 @@ pg_free(struct pool *pp, void *v)
 static struct pool_allocator pg_allocator = {
 	.pa_alloc = pg_alloc,
 	.pa_free = pg_free,
-	.pa_pagesz = PG_PAGESZ,
+	/* .pa_pagesz: PAGE_SIZE is a run-time value on some ports. */
 };
 
 static struct pool pg_pool;
@@ -139,6 +139,7 @@ pg_run(bool nowaitfail)
 	cv_init(&pg.cv, "pgtest");
 	pg.nowaitfail = nowaitfail;
 	pg_sleeperitem = NULL;
+	pg_allocator.pa_pagesz = PG_PAGESZ;
 	pool_init(&pg_pool, 64, 0, 0, PR_NOALIGN, "pgtest", &pg_allocator,
 	    IPL_NONE);
 
