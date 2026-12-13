@@ -1004,6 +1004,17 @@ suspendsched(void)
 	struct proc *p;
 
 	/*
+	 * A panic raised in interrupt context (by the heartbeat check
+	 * on a stuck CPU, by an NMI, or by a fault in an interrupt
+	 * handler) may not take proc_lock or p_lock, and the CPU it
+	 * interrupted may hold them or the LWP locks.  Leave the LWPs as
+	 * they are, as cpu_reboot() does from ddb, so that the dump and
+	 * the reboot still happen.
+	 */
+	if (cpu_intr_p())
+		return;
+
+	/*
 	 * We do this by process in order not to violate the locking rules.
 	 */
 	mutex_enter(&proc_lock);
