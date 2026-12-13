@@ -6,5 +6,6 @@
 TESTSDIR=	${TESTSBASE}/dev/fss
 
 TESTS_SH=	t_fss
+TEST_METADATA.t_fss+=	is_exclusive=true	# vnd0 and fss0, in both cases
 
 .include <bsd.test.mk>

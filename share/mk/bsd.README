@@ -1805,6 +1805,12 @@ TESTS_SH	Test programs in atf-sh(3), one per <name>.sh (or
 TESTS_SUBDIRS	Subdirectories with more tests: built, and listed in
 		the Atffile and Kyuafile.
 
+TESTS_PROG_SUBDIRS
+		Subdirectories that each build one test program,
+		named after the directory and installed into this
+		TESTSDIR: built, and listed as test programs (with
+		TEST_METADATA) in the Atffile and Kyuafile.
+
 ATFFILE		"auto" (default): generate the Atffile; "no": none.
 
 KYUAFILE	As ATFFILE, for the Kyuafile.  Default: ${ATFFILE} if

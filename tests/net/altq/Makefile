@@ -10,4 +10,7 @@ TESTSDIR=	${TESTSBASE}/net/altq
  TESTS_SH_SRC_t_${name}=	../net_common.sh t_${name}.sh
 .endfor
 
+# Measures rates and drops: timing-sensitive, runs alone.
+TEST_METADATA+=	is_exclusive=true
+
 .include <bsd.test.mk>

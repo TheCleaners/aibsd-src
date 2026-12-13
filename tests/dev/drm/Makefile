@@ -14,16 +14,16 @@ TESTSDIR=	${TESTSBASE}/dev/drm
 TEST_METADATA+=	is_exclusive=true
 
 
-TESTS_SUBDIRS=	t_linux_rbtree
-TESTS_SUBDIRS+=	t_linux_xarray
-TESTS_SUBDIRS+=	t_linux_dma_fence
-TESTS_SUBDIRS+=	t_linux_dma_resv
-TESTS_SUBDIRS+=	t_linux_task
-TESTS_SUBDIRS+=	t_linux_misc
-TESTS_SUBDIRS+=	t_linux_device
-TESTS_SUBDIRS+=	t_linux_file
-TESTS_SUBDIRS+=	t_vgem
-TESTS_SUBDIRS+=	t_vkms
+TESTS_PROG_SUBDIRS=	t_linux_rbtree
+TESTS_PROG_SUBDIRS+=	t_linux_xarray
+TESTS_PROG_SUBDIRS+=	t_linux_dma_fence
+TESTS_PROG_SUBDIRS+=	t_linux_dma_resv
+TESTS_PROG_SUBDIRS+=	t_linux_task
+TESTS_PROG_SUBDIRS+=	t_linux_misc
+TESTS_PROG_SUBDIRS+=	t_linux_device
+TESTS_PROG_SUBDIRS+=	t_linux_file
+TESTS_PROG_SUBDIRS+=	t_vgem
+TESTS_PROG_SUBDIRS+=	t_vkms
 
 TESTS_SH=	t_modules
 

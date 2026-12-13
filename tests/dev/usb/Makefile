@@ -7,6 +7,6 @@ SUBDIR= libhid .WAIT
 
 TESTSDIR=	${TESTSBASE}/dev/usb
 
-TESTS_SUBDIRS= t_hid
+TESTS_PROG_SUBDIRS= t_hid
 
 .include <bsd.test.mk>

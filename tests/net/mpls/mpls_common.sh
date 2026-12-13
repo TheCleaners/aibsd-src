@@ -48,8 +48,10 @@ dostart()
 docleanup()
 {
 
-	RUMP_SERVER=${RUMP_SERVER1} rump.halt
-	RUMP_SERVER=${RUMP_SERVER2} rump.halt
-	RUMP_SERVER=${RUMP_SERVER3} rump.halt
-	RUMP_SERVER=${RUMP_SERVER4} rump.halt
+	# A body that skipped started no servers; a cleanup must succeed
+	# either way.
+	RUMP_SERVER=${RUMP_SERVER1} rump.halt || :
+	RUMP_SERVER=${RUMP_SERVER2} rump.halt || :
+	RUMP_SERVER=${RUMP_SERVER3} rump.halt || :
+	RUMP_SERVER=${RUMP_SERVER4} rump.halt || :
 }

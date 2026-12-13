@@ -8,6 +8,7 @@ MAN.h_have_puffs=	# empty
 BINDIR.h_have_puffs=	${TESTSDIR}
 
 TESTS_SH=	t_psshfs
+TEST_METADATA.t_psshfs+=	is_exclusive=true	# sshd on fixed port 10000
 
 FILESDIR=	${TESTSDIR}
 FILES=		ssh_config.in

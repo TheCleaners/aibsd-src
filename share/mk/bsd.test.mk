@@ -8,6 +8,12 @@ _TESTS:=	# empty
 .if defined(TESTS_SUBDIRS)
 SUBDIR+=	${TESTS_SUBDIRS}
 .endif
+# Subdirectories that each build one test program, named after the
+# directory and installed into this TESTSDIR: built like SUBDIR, listed as
+# programs (not as directories) in the Atffile and the Kyuafile.
+.if defined(TESTS_PROG_SUBDIRS)
+SUBDIR+=	${TESTS_PROG_SUBDIRS}
+.endif
 .if defined(TESTS_SUBDIR_INSTALL_ONLY)
 SUBDIR+=	${TESTS_SUBDIR_INSTALL_ONLY}
 .endif
@@ -87,7 +93,7 @@ Atffile: Makefile
 	echo; \
 	echo 'prop: test-suite = "NetBSD"'; \
 	echo; \
-	for tp in ${TESTS_SUBDIRS:N.WAIT} ${_TESTS} ${ATFFILE_EXTRA_SUBDIRS}; \
+	for tp in ${TESTS_SUBDIRS:N.WAIT} ${_TESTS} ${_TESTS_PROG_SUBDIRS} ${ATFFILE_EXTRA_SUBDIRS}; \
 	do \
 	    echo "tp: $${tp}"; \
 	done; } >Atffile.tmp
@@ -99,7 +105,8 @@ Atffile: Makefile
 # TEST_METADATA for every program of the directory, TEST_METADATA.<prog>
 # for one.  is_exclusive=true makes kyua run a program alone, for tests
 # that change state of the whole system (loaded modules, global sysctls).
-.for _T in ${_TESTS}
+_TESTS_PROG_SUBDIRS=	${TESTS_PROG_SUBDIRS:N.WAIT}
+.for _T in ${_TESTS} ${_TESTS_PROG_SUBDIRS}
 _KYUA_MD.${_T}=	${TEST_METADATA} ${TEST_METADATA.${_T}}
 .endfor
 
@@ -119,9 +126,10 @@ Kyuafile: Makefile
 	    echo 'syntax(2)'; \
 	    echo; \
 	    echo 'test_suite("NetBSD")'; \
-	    if [ -n "${_TESTS}" ]; then \
+	    if [ -n "${_TESTS}${_TESTS_PROG_SUBDIRS}" ]; then \
 	        echo; \
 	        ${_TESTS:@_T@echo 'atf_test_program{name="${_T}"${_KYUA_MD.${_T}:@_M@, ${_M}@}}';@} \
+	        ${_TESTS_PROG_SUBDIRS:@_T@echo 'atf_test_program{name="${_T}"${_KYUA_MD.${_T}:@_M@, ${_M}@}}';@} \
 	    fi; \
 	    if [ -n "${TESTS_SUBDIRS:N.WAIT}" -o \
 	         -n "${ATFFILE_EXTRA_SUBDIRS}" ]; then \
