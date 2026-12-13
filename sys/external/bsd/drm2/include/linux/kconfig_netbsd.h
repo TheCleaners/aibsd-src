@@ -124,8 +124,8 @@
  * of SoC GPUs find their devices, clocks and interrupts in it
  * (<linux/of.h>, linux_of.c).
  */
-#if defined(__aarch64__) || defined(__arm__)
-#define	CONFIG_OF				1
+#if (defined(__aarch64__) || defined(__arm__)) && !defined(_RUMPKERNEL)
+#define	CONFIG_OF				1		/* rump: no fdtbus */
 #endif
 
 #endif	/* _LINUX_KCONFIG_NETBSD_H_ */
