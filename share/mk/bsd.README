@@ -1788,8 +1788,34 @@ to handle the rest of the targets.
 =-=-=-=-=   bsd.test.mk   =-=-=-=-=
 
 The include file <bsd.test.mk> is included to create test programs.
+It builds and installs ATF test programs, and writes the Atffile and,
+if ${MKKYUA} != "no", the Kyuafile that list them for atf-run(1) and
+kyua(1).
 
-TODO: variables
+TESTSDIR	Where the test programs are installed, normally
+		${TESTSBASE}/<directory>.
+
+TESTS_C		Test programs in C, one per <name>.c.
+
+TESTS_CXX	Test programs in C++, one per <name>.cpp.
+
+TESTS_SH	Test programs in atf-sh(3), one per <name>.sh (or
+		${TESTS_SH_SRC_<name>}).
+
+TESTS_SUBDIRS	Subdirectories with more tests: built, and listed in
+		the Atffile and Kyuafile.
+
+ATFFILE		"auto" (default): generate the Atffile; "no": none.
+
+KYUAFILE	As ATFFILE, for the Kyuafile.  Default: ${ATFFILE} if
+		${MKKYUA} != "no", else "no".
+
+TEST_METADATA	kyua(1) metadata of every test program of the
+		directory, as Lua key=value words written into the
+		Kyuafile.  TEST_METADATA.<program> adds to one program.
+		is_exclusive=true makes kyua run the program alone,
+		for tests that change state of the whole system
+		(kernel modules, global settings).
 
 
 =-=-=-=-=   bsd.x11.mk   =-=-=-=-=

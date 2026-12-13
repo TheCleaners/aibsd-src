@@ -21,6 +21,7 @@ TESTS_C+=	t_ksem
 TESTS_C+=	t_lock
 TESTS_C+=	t_lockf
 TESTS_C+=	t_lua
+TEST_METADATA.t_lua+=	is_exclusive=true	# loads the lua module
 TESTS_C+=	t_memfd_create
 TESTS_C+=	t_mqueue
 TESTS_C+=	t_nanosleep

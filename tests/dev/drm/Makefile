@@ -10,6 +10,10 @@ SUBDIR=		liblinux .WAIT
 
 TESTSDIR=	${TESTSBASE}/dev/drm
 
+# Each test loads, unloads or depends on kernel modules: one at a time.
+TEST_METADATA+=	is_exclusive=true
+
+
 TESTS_SUBDIRS=	t_linux_rbtree
 TESTS_SUBDIRS+=	t_linux_xarray
 TESTS_SUBDIRS+=	t_linux_dma_fence

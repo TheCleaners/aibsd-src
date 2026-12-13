@@ -3,6 +3,10 @@
 .include <bsd.own.mk>
 
 TESTSDIR=	${TESTSBASE}/modules
+
+# Each test loads, unloads or depends on kernel modules: one at a time.
+TEST_METADATA+=	is_exclusive=true
+
 CPPFLAGS+=	-D_KERNTYPES
 
 # Ideally this test could be in the parent Makefile, which could not descend

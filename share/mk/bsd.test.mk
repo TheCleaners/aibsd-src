@@ -95,6 +95,14 @@ Atffile: Makefile
 .  endif
 .endif
 
+# Kyua metadata of the test programs, as Lua "key=value" words:
+# TEST_METADATA for every program of the directory, TEST_METADATA.<prog>
+# for one.  is_exclusive=true makes kyua run a program alone, for tests
+# that change state of the whole system (loaded modules, global sysctls).
+.for _T in ${_TESTS}
+_KYUA_MD.${_T}=	${TEST_METADATA} ${TEST_METADATA.${_T}}
+.endfor
+
 .if ${KYUAFILE:tl} != "no"
 FILES+=			Kyuafile
 FILESDIR_Kyuafile=	${TESTSDIR}
@@ -113,9 +121,7 @@ Kyuafile: Makefile
 	    echo 'test_suite("NetBSD")'; \
 	    if [ -n "${_TESTS}" ]; then \
 	        echo; \
-	        for tp in ${_TESTS}; do \
-	            echo "atf_test_program{name=\"$${tp}\"}"; \
-	        done; \
+	        ${_TESTS:@_T@echo 'atf_test_program{name="${_T}"${_KYUA_MD.${_T}:@_M@, ${_M}@}}';@} \
 	    fi; \
 	    if [ -n "${TESTS_SUBDIRS:N.WAIT}" -o \
 	         -n "${ATFFILE_EXTRA_SUBDIRS}" ]; then \

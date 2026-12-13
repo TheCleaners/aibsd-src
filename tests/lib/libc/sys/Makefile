@@ -54,6 +54,11 @@ TESTS_C+=		t_msgctl
 TESTS_C+=		t_msgget
 TESTS_C+=		t_msgrcv
 TESTS_C+=		t_msgsnd
+# SysV message queues share one system-wide pool of headers and
+# segments: a case that fills a queue starves the others.
+.for t in t_msgctl t_msgget t_msgrcv t_msgsnd
+TEST_METADATA.${t}+=	is_exclusive=true
+.endfor
 TESTS_C+=		t_msync
 TESTS_C+=		t_nanosleep
 TESTS_C+=		t_pipe

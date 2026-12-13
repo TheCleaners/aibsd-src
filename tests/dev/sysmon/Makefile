@@ -5,6 +5,10 @@
 
 TESTSDIR=	${TESTSBASE}/dev/sysmon
 
+# t_swsensor loads and unloads the swsensor module.
+TEST_METADATA.t_swsensor+=	is_exclusive=true
+
+
 TESTS_C=	t_swwdog
 
 CPPFLAGS+=	-D_KERNTYPES
