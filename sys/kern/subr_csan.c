@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_csan.c,v 1.14 2022/07/30 14:13:27 riastradh Exp
 #include <sys/csan.h>
 #include <sys/cpu.h>
 #include <sys/pserialize.h>
+#include <sys/sysctl.h>
 
 #ifdef KCSAN_PANIC
 #define REPORT panic
@@ -53,6 +54,7 @@ typedef struct {
 	uint32_t size;
 	bool write:1;
 	bool atomic:1;
+	bool single:1;		/* one load or store instruction */
 	uintptr_t pc;
 } csan_cell_t;
 
@@ -117,18 +119,85 @@ kcsan_report(csan_cell_t *new, cpuid_t newcpu, csan_cell_t *old, cpuid_t oldcpu)
 	kcsan_md_unwind();
 }
 
+/*
+ * A plain write of at most a word, naturally aligned, does not race with
+ * a marked read (atomic_load_*): the reader has declared that it runs
+ * without the writer's lock, and the hardware does not tear such a store.
+ * This spares rewriting every locked writer of a field that one lock-free
+ * reader looks at.  Plain reads, and any two writes, are still checked:
+ * a read-modify-write is a plain read plus a plain write, so two CPUs
+ * updating one word without a common lock are still reported.  Only a
+ * single store qualifies (__tsan_writeN), not a range write of the same
+ * size from memcpy or memset, which may be done piecewise.  Linux's
+ * KCSAN makes the same assumption by default
+ * (CONFIG_KCSAN_ASSUME_PLAIN_WRITES_ATOMIC), there for any two accesses.
+ *
+ * The rule hides a real race behind any read marked by mistake, so it is
+ * an exception the checker keeps count of: kern.kcsan.plain_write_skips
+ * counts the conflicts it suppressed, and kern.kcsan.plain_writes_atomic=0
+ * turns it off for a strict run, which reports those pairs again.
+ */
+static bool kcsan_plain_writes_atomic __read_mostly = true;
+static uint64_t kcsan_plain_write_skips;
+
+static inline bool
+kcsan_plain_write_ok(const csan_cell_t *w, const csan_cell_t *other)
+{
+	return kcsan_plain_writes_atomic && w->single &&
+	    !other->write && other->atomic &&
+	    w->size <= sizeof(long) && powerof2(w->size) &&
+	    (w->addr & (w->size - 1)) == 0;
+}
+
 static inline bool
 kcsan_access_is_atomic(csan_cell_t *new, csan_cell_t *old)
 {
-	if (new->write && !new->atomic)
-		return false;
-	if (old->write && !old->atomic)
-		return false;
+	bool assumed = false;
+
+	if (new->write && !new->atomic) {
+		if (!kcsan_plain_write_ok(new, old))
+			return false;
+		assumed = true;
+	}
+	if (old->write && !old->atomic) {
+		if (!kcsan_plain_write_ok(old, new))
+			return false;
+		assumed = true;
+	}
+	if (assumed) {
+		/* The builtin: atomic_* here would re-enter the checker. */
+		__atomic_fetch_add(&kcsan_plain_write_skips, 1,
+		    __ATOMIC_RELAXED);
+	}
 	return true;
 }
 
+SYSCTL_SETUP(sysctl_kern_kcsan_setup, "sysctl kern.kcsan setup")
+{
+	const struct sysctlnode *node = NULL;
+
+	sysctl_createv(clog, 0, NULL, &node, CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "kcsan",
+	    SYSCTL_DESCR("Kernel concurrency sanitizer"),
+	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL);
+	if (node == NULL)
+		return;
+	sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE, CTLTYPE_BOOL,
+	    "plain_writes_atomic",
+	    SYSCTL_DESCR("Plain aligned word writes do not race with "
+		"marked reads (0: strict)"),
+	    NULL, 0, &kcsan_plain_writes_atomic, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "plain_write_skips",
+	    SYSCTL_DESCR("Conflicts not reported because of "
+		"plain_writes_atomic"),
+	    NULL, 0, &kcsan_plain_write_skips, 0, CTL_CREATE, CTL_EOL);
+}
+
 static inline void
-kcsan_access(uintptr_t addr, size_t size, bool write, bool atomic, uintptr_t pc)
+kcsan_access1(uintptr_t addr, size_t size, bool write, bool atomic,
+    bool single, uintptr_t pc)
 {
 	csan_cell_t old, new;
 	csan_cpu_t *cpu;
@@ -144,6 +213,7 @@ kcsan_access(uintptr_t addr, size_t size, bool write, bool atomic, uintptr_t pc)
 	new.size = size;
 	new.write = write;
 	new.atomic = atomic;
+	new.single = single;
 	new.pc = pc;
 
 	/*
@@ -191,6 +261,9 @@ out:
 	kcsan_md_enable_intrs(&intr);
 }
 
+#define	kcsan_access(addr, size, write, atomic, pc)			\
+	kcsan_access1(addr, size, write, atomic, false, pc)
+
 #define CSAN_READ(size)							\
 	void __tsan_read##size(uintptr_t);				\
 	void __tsan_read##size(uintptr_t addr)				\
@@ -208,7 +281,7 @@ CSAN_READ(16)
 	void __tsan_write##size(uintptr_t);				\
 	void __tsan_write##size(uintptr_t addr)				\
 	{								\
-		kcsan_access(addr, size, true, false, __RET_ADDR);	\
+		kcsan_access1(addr, size, true, false, true, __RET_ADDR); \
 	}
 
 CSAN_WRITE(1)
