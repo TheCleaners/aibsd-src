@@ -1267,8 +1267,13 @@ extern vector Xsyscall, Xsyscall32, Xsyscall_svs;
  *	  Volume 4: Model-Specific Registers, Order Number 335592,
  *	  April 2022, Sec. 2.1 `Architectural MSRs', Table 2-2,
  *	  pp. 2-60 through 2-61.
+ *
+ *	Not instrumented by the concurrency sanitizer: on a secondary
+ *	CPU this runs before %gs points to its cpu_info, and the
+ *	sanitizer's hook for each memory access looks up the CPU
+ *	through %gs (there is no IDT yet to report the fault).
  */
-void
+void __nocsan
 cpu_init_msrs(struct cpu_info *ci, bool full)
 {
 #ifdef __x86_64__

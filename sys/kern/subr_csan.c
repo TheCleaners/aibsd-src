@@ -133,7 +133,7 @@ kcsan_access(uintptr_t addr, size_t size, bool write, bool atomic, uintptr_t pc)
 	csan_cell_t old, new;
 	csan_cpu_t *cpu;
 	uint64_t intr;
-	size_t i;
+	size_t i, self;
 
 	if (__predict_false(!kcsan_enabled))
 		return;
@@ -146,7 +146,16 @@ kcsan_access(uintptr_t addr, size_t size, bool write, bool atomic, uintptr_t pc)
 	new.atomic = atomic;
 	new.pc = pc;
 
+	/*
+	 * A CPU's own cell is set only while that CPU waits in
+	 * kcsan_md_delay with interrupts off: an access from the same CPU
+	 * then comes from the wait itself (DELAY disables preemption, for
+	 * one), not from a concurrent thread.
+	 */
+	self = cpu_number();
 	for (i = 0; i < ncpu; i++) {
+		if (i == self)
+			continue;
 		__builtin_memcpy(&old, &kcsan_cpus[i].cell, sizeof(old));
 
 		if (old.addr + old.size <= new.addr)
@@ -158,7 +167,7 @@ kcsan_access(uintptr_t addr, size_t size, bool write, bool atomic, uintptr_t pc)
 		if (__predict_true(kcsan_access_is_atomic(&new, &old)))
 			continue;
 
-		kcsan_report(&new, cpu_number(), &old, i);
+		kcsan_report(&new, self, &old, i);
 		break;
 	}
 

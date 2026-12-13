@@ -133,6 +133,10 @@ CPPFLAGS.int_util.c+=	-DKERNEL_USE
 .if defined(HAVE_GCC) && ${HAVE_GCC} >= 7 && ${ACTIVE_CC} == "gcc"
 . if ${MACHINE_CPU} != "arm"
 COPTS.udivmoddi4.c+=	-fnon-call-exceptions
+# With exceptions on, the thread sanitizer's hook at every function exit
+# becomes a cleanup that needs an unwinder (_Unwind_Resume), which the
+# kernel does not have.  The file is arithmetic alone: nothing to watch.
+COPTS.udivmoddi4.c+=	-fno-sanitize=thread
 . endif
 .endif
 
