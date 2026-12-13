@@ -311,7 +311,8 @@ lk_run_release(struct lkrun *r)
 #endif
 	struct lkdefer *ld = (void *)r->lr_va;
 
-	CTASSERT(sizeof(*ld) <= PAGE_SIZE);
+	/* PAGE_SIZE is a run-time value in some rump kernels. */
+	KASSERT(sizeof(*ld) <= PAGE_SIZE);
 	ld->ld_run = r;
 	atomic_inc_uint(&lk_pending);
 	workqueue_enqueue(lk_wq, &ld->ld_work, NULL);
