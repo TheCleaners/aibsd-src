@@ -145,16 +145,18 @@ _assert_sbuf_state(const char *fun, struct sbuf *s, int state)
 
 #endif /* _KERNEL && INVARIANTS */
 
-#ifdef CTASSERT
-CTASSERT(powerof2(SBUF_MAXEXTENDSIZE));
-CTASSERT(powerof2(SBUF_MAXEXTENDINCR));
-#endif
+/*
+ * PAGE_SIZE is a run-time value in modules and rump kernels on some
+ * ports, so the check that roundup2() needs is made at run time.
+ */
 
 static int
 sbuf_extendsize(int size)
 {
 	int newsize;
 
+	KASSERT(powerof2(SBUF_MAXEXTENDSIZE), ("%s: max extend size", __func__));
+	KASSERT(powerof2(SBUF_MAXEXTENDINCR), ("%s: max extend increment", __func__));
 	if (size < (int)SBUF_MAXEXTENDSIZE) {
 		newsize = SBUF_MINEXTENDSIZE;
 		while (newsize < size)
