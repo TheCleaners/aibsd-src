@@ -3081,15 +3081,17 @@ nfs_strategy(void *v)
 	struct buf *bp = ap->a_bp;
 	int error = 0;
 
-	if ((bp->b_flags & (B_PHYS|B_ASYNC)) == (B_PHYS|B_ASYNC))
-		panic("nfs physio/async");
-
 	/*
 	 * If the op is asynchronous and an i/o daemon is waiting
 	 * queue the request, wake it up and wait for completion
-	 * otherwise just do it ourselves.
+	 * otherwise just do it ourselves.  Raw I/O (B_PHYS) is always
+	 * done here: it is not cached data for read-ahead or
+	 * write-behind, and vnd(4) sends it asynchronously for a raw
+	 * device backed by a file on NFS.  biodone() in nfs_doio()
+	 * completes an asynchronous buffer as the daemon would.
 	 */
-	if ((bp->b_flags & B_ASYNC) == 0 || nfs_asyncio(bp))
+	if ((bp->b_flags & (B_ASYNC | B_PHYS)) != B_ASYNC ||
+	    nfs_asyncio(bp))
 		error = nfs_doio(bp);
 	return (error);
 }

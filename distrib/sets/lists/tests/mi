@@ -1638,6 +1638,7 @@
 ./usr/tests/fs/nfs/nfsroot/Kyuafile			tests-fs-tests		atf,kyua
 ./usr/tests/fs/nfs/nfsroot/h_nfsroot_reattach		tests-fs-tests		atf
 ./usr/tests/fs/nfs/nfsroot/t_nfsroot_reattach		tests-fs-tests		atf
+./usr/tests/fs/nfs/nfsroot/t_vnd			tests-fs-tests		atf
 ./usr/tests/fs/nfs/nfsservice				tests-fs-tests		compattestfile,atf
 ./usr/tests/fs/nfs/nfsservice/exports			tests-fs-tests		atf,rump
 ./usr/tests/fs/nfs/nfsservice/rumpnfsd			tests-fs-tests		atf,rump
