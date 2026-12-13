@@ -3089,6 +3089,7 @@ nfs_strategy(void *v)
 	 * write-behind, and vnd(4) sends it asynchronously for a raw
 	 * device backed by a file on NFS.  biodone() in nfs_doio()
 	 * completes an asynchronous buffer as the daemon would.
+	 * PR kern/58760.
 	 */
 	if ((bp->b_flags & (B_ASYNC | B_PHYS)) != B_ASYNC ||
 	    nfs_asyncio(bp))

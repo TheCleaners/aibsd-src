@@ -7,7 +7,7 @@
 
 # vnd(4) on a file on NFS: vnd sends its I/O straight to the file
 # system's strategy routine, and raw access to the vnd device makes that
-# raw (B_PHYS) and asynchronous, which NFS must take.  Needs a writable
+# raw (B_PHYS) and asynchronous, which NFS must take.  PR kern/58760.  Needs a writable
 # directory on NFS: the test's own if it is there, else one under
 # /var/tmp on an NFS root; skipped otherwise.
 
