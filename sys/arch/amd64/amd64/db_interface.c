@@ -210,8 +210,6 @@ kdb_trap(int type, int code, db_regs_t *regs)
 
 	switch (type) {
 	case T_NMI:	/* NMI */
-		printf("NMI ... going to debugger\n");
-		/*FALLTHROUGH*/
 	case T_BPTFLT:	/* breakpoint */
 	case T_TRCTRAP:	/* single_step */
 	case -1:	/* keyboard interrupt */
@@ -229,8 +227,16 @@ kdb_trap(int type, int code, db_regs_t *regs)
 
 #ifdef MULTIPROCESSOR
 	if (!db_suspend_others()) {
+		/*
+		 * Another CPU owns ddb: it trapped at the same time
+		 * (an NMI delivered to every CPU at once) or first.
+		 * Wait like a CPU stopped by the ddb IPI and return
+		 * with this CPU's own frame: ddb_regs holds the
+		 * owner's registers, not ours.
+		 */
 		ddb_suspend(regs);
-	} else {
+		return (1);
+	}
 	curcpu()->ci_ddb_regs = &dbreg;
 	ddb_regp = &dbreg;
 #endif
@@ -244,6 +250,9 @@ kdb_trap(int type, int code, db_regs_t *regs)
 	ddb_regs.tf_gs &= 0xffff;
 	ddb_regs.tf_ss &= 0xffff;
 
+	if (type == T_NMI)
+		printf("NMI ... going to debugger\n");
+
 	s = splhigh();
 	db_active++;
 	cnpollc(true);
@@ -253,7 +262,6 @@ kdb_trap(int type, int code, db_regs_t *regs)
 	splx(s);
 #ifdef MULTIPROCESSOR
 	db_resume_others();
-	}
 	/* Restore dbreg because ddb_regp can be changed by db_mach_cpu */
 	ddb_regp = &dbreg;
 #endif
@@ -301,8 +309,18 @@ ddb_suspend(struct trapframe *frame)
 
 	atomic_or_32(&ci->ci_flags, CPUF_PAUSE);
 
-	while (ci->ci_flags & CPUF_PAUSE)
+	/*
+	 * Wait until the CPU that owns ddb resumes us.  A ddb IPI
+	 * can be taken late, after its session has ended (this CPU
+	 * had interrupts off, e.g. in an NMI handler), and a CPU
+	 * that lost the race into ddb can get here after the owner
+	 * has resumed the others: with no owner left nobody would
+	 * clear our flag, so stop waiting.
+	 */
+	while ((ci->ci_flags & CPUF_PAUSE) &&
+	    atomic_load_relaxed(&ddb_cpu) != NOCPU)
 		x86_pause();
+	atomic_and_32(&ci->ci_flags, ~CPUF_PAUSE);
 	ci->ci_ddb_regs = 0;
 	tlbflushg();
 }
