@@ -30,6 +30,22 @@ SOCK_LOCAL=unix://wg_local
 SOCK_PEER=unix://wg_peer
 
 
+# The ping that finds the session too old goes out on it, and its reply
+# comes back on it; the new handshake only starts after the send and
+# completes a round trip later.  Wait for it, up to five seconds.
+wait_for_new_handshake()
+{
+	local old="$1" cur= i=0
+
+	while [ $i -lt 50 ]; do
+		cur=$($HIJACKING wgconfig wg0 show peer peer0 \
+		    | awk -F ': ' '/latest-handshake/ {print $2;}')
+		[ "$cur" != "$old" ] && return
+		sleep 0.1
+		i=$((i + 1))
+	done
+}
+
 atf_test_case wg_rekey cleanup
 wg_rekey_head()
 {
@@ -103,6 +119,7 @@ wg_rekey_body()
 	$ping $ip_wg_peer
 
 	# A reinitiation should be performed
+	wait_for_new_handshake "$latest_handshake"
 	atf_check -s exit:0 -o not-match:"$latest_handshake" \
 	    $HIJACKING wgconfig wg0 show peer peer0
 
@@ -117,6 +134,7 @@ wg_rekey_body()
 	$ping $ip_wg_peer
 
 	# A reinitiation should be performed
+	wait_for_new_handshake "$latest_handshake"
 	atf_check -s exit:0 -o not-match:"$latest_handshake" \
 	    $HIJACKING wgconfig wg0 show peer peer0
 
