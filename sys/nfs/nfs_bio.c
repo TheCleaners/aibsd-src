@@ -1255,14 +1255,50 @@ nfs_getpages(void *v)
 	bool locked = (ap->a_flags & PGO_LOCKED) != 0;
 
 	/*
-	 * XXX NFS wants to modify the pages below and that can't be done
-	 * with a read lock.  We can't upgrade the lock here because it
-	 * would screw up UVM fault processing.  Have NFS take the I/O
-	 * path.
+	 * With the object only read-locked (uvm_fault_lower_lookup()), the
+	 * pages found must be returned as they are: the lock cannot be
+	 * upgraded here.  A write fault changes the pages and the commit
+	 * information below, so it takes the I/O path, which write-locks.
+	 * A read fault changes the pages only to set PG_RDONLY (see below),
+	 * so a page already marked needs no change and is mapped read-only:
+	 * pages faulted in before (program text, shared libraries) are
+	 * served here, and the others take the I/O path.  This rests on:
+	 * every write reaches the write branch below under the write lock,
+	 * which clears PG_RDONLY; and a page waiting for a COMMIT
+	 * (PG_NEEDCOMMIT) always carries PG_RDONLY, set together with the
+	 * write-protection at the unstable write.
 	 */
 	if (locked && rw_lock_op(uobj->vmobjlock) == RW_READER) {
+		if (write) {
+			*ap->a_count = 0;
+			ap->a_m[ap->a_centeridx] = NULL;
+			return EBUSY;
+		}
+		/*
+		 * genfs returns EBUSY with neighbours found when the
+		 * centre page is missing or busy; those are mapped too,
+		 * so they pass the same check.
+		 */
+		error = genfs_getpages(v);
+		if (error != 0 && error != EBUSY) {
+			return error;
+		}
+		for (i = 0; i < npages; i++) {
+			pg = ap->a_m[i];
+			if (pg != NULL && pg != PGO_DONTCARE &&
+			    (pg->flags & PG_RDONLY) == 0) {
+				break;
+			}
+		}
+		if (i == npages) {
+			return error;
+		}
+		for (i = 0; i < npages; i++) {
+			if (ap->a_m[i] != PGO_DONTCARE) {
+				ap->a_m[i] = NULL;
+			}
+		}
 		*ap->a_count = 0;
-		ap->a_m[ap->a_centeridx] = NULL;
 		return EBUSY;
 	}
 
