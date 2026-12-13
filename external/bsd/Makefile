@@ -27,7 +27,7 @@ SUBDIR+= iscsi
 .endif
 
 .if (${MKKYUA} != "no")
-SUBDIR+= lutok kyua-testers kyua-cli kyua-atf-compat
+SUBDIR+= lutok kyua
 .endif
 
 .if (${MKLDAP} != "no")

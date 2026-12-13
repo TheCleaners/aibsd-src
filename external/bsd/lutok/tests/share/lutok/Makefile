@@ -15,6 +15,7 @@ TESTS_SH_SRC_examples_test=	examples_test.patched
 examples_test.patched: examples_test.sh
 	${TOOL_SED} \
 	    -e 's,__ATF_SH__,/bin/sh,g' \
+	    -e 's,__CXX__,c++,g' \
 	    -e 's,__EXAMPLESDIR__,/usr/share/examples/lutok,g' \
 	    -e 's,__LIBDIR__,/usr/lib,g' \
 	    <${SRCDIR}/examples_test.sh >examples_test.patched

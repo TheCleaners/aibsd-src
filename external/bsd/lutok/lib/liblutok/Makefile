@@ -11,12 +11,9 @@ LIBDPLIBS+=     lua	${.CURDIR}/../../../../mit/lua/lib/liblua
 LIBDPLIBS+=     m	${.CURDIR}/../../../../../lib/libm
 
 SRCDIR=		${NETBSDSRCDIR}/external/bsd/lutok/dist
-.PATH:		${SRCDIR}
+.PATH:		${SRCDIR} ${SRCDIR}/lutok
 
-CPPFLAGS+=	-I${.CURDIR} -I${SRCDIR}
-CPPFLAGS+=	-I.
-
-CPPFLAGS+=	-DHAVE_CONFIG_H
+CPPFLAGS+=	-I${SRCDIR}
 
 WARNS?=		4
 
@@ -48,8 +45,10 @@ lutok.pc: Makefile lutok.pc.in
 	    -e 's,__INCLUDEDIR__,/usr/include,g' \
 	    -e 's,__LIBDIR__,/usr/lib,g' \
 	    -e 's,__LUA_CFLAGS__,-I/usr/include,g' \
-	    -e 's,__LUA_LIBS,-llua,g' \
-	    -e 's,__VERSION__,0.3,g' \
+	    -e 's,__LUA_LIBS__,-llua,g' \
+	    -e 's,__PC_CXXFLAGS__,,g' \
+	    -e 's,__PC_LDFLAGS__,,g' \
+	    -e 's,__VERSION__,0.7.1,g' \
 	    <${SRCDIR}/lutok.pc.in >lutok.pc
 CLEANFILES+=	lutok.pc
 .endif

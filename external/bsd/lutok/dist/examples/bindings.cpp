@@ -36,15 +36,13 @@
 #include <cassert>
 #include <cstdlib>
 #include <iostream>
+#include <lutok/exceptions.hpp>
+#include <lutok/operations.hpp>
+#include <lutok/state.ipp>
 #include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-
-#include <lutok/exceptions.hpp>
-#include <lutok/operations.hpp>
-#include <lutok/state.ipp>
-
 
 /// Calculates the factorial of a given number.
 ///
@@ -62,7 +60,6 @@ factorial(const int i)
         return i * factorial(i - 1);
 }
 
-
 /// A custom factorial function for Lua.
 ///
 /// \pre stack(-1) contains the number to calculate the factorial of.
@@ -78,15 +75,14 @@ factorial(const int i)
 static int
 lua_factorial(lutok::state& state)
 {
-    if (!state.is_number())
+    if (!state.is_number(-1))
         throw std::runtime_error("Argument to factorial must be an integer");
-    const int i = state.to_integer();
+    const int i = state.to_integer(-1);
     if (i < 0)
         throw std::runtime_error("Argument to factorial must be positive");
     state.push_integer(factorial(i));
     return 1;
 }
-
 
 /// Program's entry point.
 ///
@@ -112,7 +108,7 @@ main(int argc, char** argv)
     // to functions.  Instead of creating a module by using our create_module()
     // helper function, we could have used push_cxx_function on the state to
     // define the function ourselves.
-    std::map< std::string, lutok::cxx_function > module;
+    std::map<std::string, lutok::cxx_function> module;
     module["factorial"] = lua_factorial;
     lutok::create_module(state, "native", module);
 
@@ -124,7 +120,7 @@ main(int argc, char** argv)
     std::ostringstream script;
     script << "print(native.factorial(" << argv[1] << "))";
     try {
-        lutok::do_string(state, script.str());
+        lutok::do_string(state, script.str(), 0, 0, 0);
         return EXIT_SUCCESS;
     } catch (const lutok::error& e) {
         std::cerr << "ERROR: " << e.what() << '\n';

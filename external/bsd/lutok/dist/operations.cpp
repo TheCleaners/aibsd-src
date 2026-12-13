@@ -27,14 +27,12 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cassert>
-
 #include <lua.hpp>
 
-#include "exceptions.hpp"
-#include "operations.hpp"
-#include "stack_cleaner.hpp"
-#include "state.hpp"
-
+#include "lutok/exceptions.hpp"
+#include "lutok/operations.hpp"
+#include "lutok/stack_cleaner.hpp"
+#include "lutok/state.hpp"
 
 /// Creates a module: i.e. a table with a set of methods in it.
 ///
@@ -43,19 +41,17 @@
 /// \param members The list of member functions to add to the module.
 void
 lutok::create_module(state& s, const std::string& name,
-                     const std::map< std::string, cxx_function >& members)
+                     const std::map<std::string, cxx_function>& members)
 {
     stack_cleaner cleaner(s);
     s.new_table();
-    for (std::map< std::string, cxx_function >::const_iterator
-         iter = members.begin(); iter != members.end(); iter++) {
-        s.push_string((*iter).first);
-        s.push_cxx_function((*iter).second);
+    for (const auto& member : members) {
+        s.push_string(member.first);
+        s.push_cxx_function(member.second);
         s.set_table(-3);
     }
     s.set_global(name);
 }
-
 
 /// Loads and processes a Lua file.
 ///
@@ -64,33 +60,37 @@ lutok::create_module(state& s, const std::string& name,
 ///
 /// \param s The Lua state.
 /// \param file The file to load.
+/// \param nargs The number of arguments on the stack to pass to the file.
 /// \param nresults The number of results to expect; -1 for any.
+/// \param errfunc If not 0, index of a function in the stack to act as an
+///     error handler.
 ///
 /// \return The number of results left on the stack.
 ///
 /// \throw error If there is a problem processing the file.
 unsigned int
-lutok::do_file(state& s, const std::string& file, const int nresults)
+lutok::do_file(state& s, const std::string& file, const int nargs,
+               const int nresults, const int errfunc)
 {
     assert(nresults >= -1);
-    const int height = s.get_top();
+    const int height = s.get_top() - nargs;
 
-    stack_cleaner cleaner(s);
     try {
         s.load_file(file);
-        s.pcall(0, nresults == -1 ? LUA_MULTRET : nresults, 0);
+        if (nargs > 0)
+            s.insert(-nargs - 1);
+        s.pcall(nargs, nresults == -1 ? LUA_MULTRET : nresults,
+                errfunc == 0 ? 0 : errfunc - 1);
     } catch (const lutok::api_error& e) {
-        throw lutok::error("Failed to load Lua file '" + file + "': " +
-                           e.what());
+        throw lutok::error("Failed to load Lua file '" + file +
+                           "': " + e.what());
     }
-    cleaner.forget();
 
     const int actual_results = s.get_top() - height;
     assert(nresults == -1 || actual_results == nresults);
     assert(actual_results >= 0);
-    return static_cast< unsigned int >(actual_results);
+    return static_cast<unsigned int>(actual_results);
 }
-
 
 /// Processes a Lua script.
 ///
@@ -99,33 +99,37 @@ lutok::do_file(state& s, const std::string& file, const int nresults)
 ///
 /// \param s The Lua state.
 /// \param str The string to process.
+/// \param nargs The number of arguments on the stack to pass to the chunk.
 /// \param nresults The number of results to expect; -1 for any.
+/// \param errfunc If not 0, index of a function in the stack to act as an
+///     error handler.
 ///
 /// \return The number of results left on the stack.
 ///
 /// \throw error If there is a problem processing the string.
 unsigned int
-lutok::do_string(state& s, const std::string& str, const int nresults)
+lutok::do_string(state& s, const std::string& str, const int nargs,
+                 const int nresults, const int errfunc)
 {
     assert(nresults >= -1);
-    const int height = s.get_top();
+    const int height = s.get_top() - nargs;
 
-    stack_cleaner cleaner(s);
     try {
         s.load_string(str);
-        s.pcall(0, nresults == -1 ? LUA_MULTRET : nresults, 0);
+        if (nargs > 0)
+            s.insert(-nargs - 1);
+        s.pcall(nargs, nresults == -1 ? LUA_MULTRET : nresults,
+                errfunc == 0 ? 0 : errfunc - 1);
     } catch (const lutok::api_error& e) {
-        throw lutok::error("Failed to process Lua string '" + str + "': " +
-                           e.what());
+        throw lutok::error("Failed to process Lua string '" + str +
+                           "': " + e.what());
     }
-    cleaner.forget();
 
     const int actual_results = s.get_top() - height;
     assert(nresults == -1 || actual_results == nresults);
     assert(actual_results >= 0);
-    return static_cast< unsigned int >(actual_results);
+    return static_cast<unsigned int>(actual_results);
 }
-
 
 /// Convenience function to evaluate a Lua expression.
 ///
@@ -139,5 +143,5 @@ void
 lutok::eval(state& s, const std::string& expression, const int nresults)
 {
     assert(nresults > 0);
-    do_string(s, "return " + expression, nresults);
+    do_string(s, "return " + expression, 0, nresults, 0);
 }

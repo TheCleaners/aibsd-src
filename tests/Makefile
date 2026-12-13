@@ -31,10 +31,6 @@ TESTS_SUBDIRS+=		share
 ATFFILE_EXTRA_SUBDIRS+=	atf
 . endif
 
-. if ${MKKYUA} != "no"
-ATFFILE_EXTRA_SUBDIRS+=	kyua-atf-compat kyua-cli kyua-testers
-. endif
-
 .include <bsd.test.mk>
 
 .else

@@ -7,8 +7,7 @@ TESTSDIR=	${TESTSBASE}/lib/liblutok
 SRCDIR=		${NETBSDSRCDIR}/external/bsd/lutok/dist
 .PATH:		${SRCDIR}
 
-CPPFLAGS+=	-DHAVE_CONFIG_H
-CPPFLAGS+=	-I${NETBSDSRCDIR}/lib/liblutok
+CPPFLAGS+=	-I${SRCDIR}
 
 FILESDIR=	${TESTSDIR}
 
@@ -19,7 +18,8 @@ TESTS_CXX=
 		exceptions_test \
 		operations_test \
 		stack_cleaner_test \
-		state_test
+		state_test \
+		state_unwinding_test
 TESTS_CXX+=	${test}
 SRCS.${test}=	${test}.cpp
 .endfor

@@ -9,9 +9,7 @@ TESTS_SUBDIRS=	atf-c \
 		atf-sh \
 		test-programs
 
-.if !(${MKKYUA} != "no")
 TESTS_SUBDIRS+=	tools
-.endif
 
 .PATH:		${SRCDIR}
 

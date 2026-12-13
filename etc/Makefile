@@ -362,7 +362,7 @@ install-etc-files: .PHONY .MAKE check_DESTDIR MAKEDEV
 	${MAKEDIRTARGET} ${NETBSDSRCDIR}/external/bsd/atf/etc/atf configinstall
 .endif
 .if (${MKKYUA} != "no")
-	${MAKEDIRTARGET} ${NETBSDSRCDIR}/external/bsd/kyua-cli/etc/kyua configinstall
+	${MAKEDIRTARGET} ${NETBSDSRCDIR}/external/bsd/kyua/etc/kyua configinstall
 .endif
 
 

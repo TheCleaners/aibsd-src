@@ -2,7 +2,6 @@
 
 .include <bsd.own.mk>
 
-.if !(${MKKYUA} != "no")
 FILESDIR=	/usr/share/xml
 FILESMODE=	444
 # XXX Huge hack for the lack of catalog management.  However, this will do
@@ -12,7 +11,6 @@ FILES=			catalog.atf
 FILESNAME_catalog.atf=	catalog
 .else
 FILES=			catalog
-.endif
 .endif
 
 .include <bsd.prog.mk> # XXX Bring in missing targets (e.g. includes)

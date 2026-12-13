@@ -686,50 +686,6 @@ in sys/netinet6/in6.h.  No script is available for upgrades.
 http://www.kame.net/dev/cvsweb.cgi/kame/COVERAGE has functionality comparison
 among KAME/*BSD, *BSD-current and recent *BSD releases.
 
-Package:	kyua-atf-compat
-Version:	0.1
-Current Vers:	0.14.1
-Maintainer:	The FreeBSD Foundation
-Archive site:	https://github.com/freebsd/kyua/releases
-Home page:	https://github.com/freebsd/kyua
-Date:		2025-03-29
-Responsible:	-
-License:	BSD 3-clause
-Location:	external/bsd/kyua-atf-compat/dist
-Notes:
-The source files are in external/bsd/kyua-atf-compat/dist.
-Use external/bsd/kyua-atf-compat/prepare-import.sh to regenerate the dist/
-directory.
-
-Package:	kyua-cli
-Version:	0.7
-Current Vers:	0.14.1
-Maintainer:	The FreeBSD Foundation
-Archive site:	https://github.com/freebsd/kyua/releases
-Home page:	https://github.com/freebsd/kyua
-Date:		2025-03-29
-Responsible:	-
-License:	BSD 3-clause
-Location:	external/bsd/kyua-cli/dist
-Notes:
-The source files are in external/bsd/kyua-cli/dist.
-Use external/bsd/kyua-cli/prepare-import.sh to regenerate the dist/ directory.
-
-Package:	kyua-testers
-Version:	0.1
-Current Vers:	0.14.1
-Maintainer:	The FreeBSD Foundation
-Archive site:	https://github.com/freebsd/kyua/releases
-Home page:	https://github.com/freebsd/kyua
-Date:		2025-03-29
-Responsible:	-
-License:	BSD 3-clause
-Location:	external/bsd/kyua-testers/dist
-Notes:
-The source files are in external/bsd/kyua-testers/dist.
-Use external/bsd/kyua-testers/prepare-import.sh to regenerate the dist/
-directory.
-
 Package:	less
 Version:	less-643
 Current Vers:	less-710
@@ -881,9 +837,23 @@ working directory '.' to avoid potential security problems.
 All bugfixes listed on http://www.lua.org/bugs.html#5.4.9 as of 2026-11-28
 have been applied.
 
+Package:	kyua
+Version:	0.15.2
+Current Vers:	0.15.2
+Maintainer:	The FreeBSD Foundation
+Archive site:	https://github.com/freebsd/kyua/releases
+Home page:	https://github.com/freebsd/kyua
+Date:		2026-12-12
+Responsible:	-
+License:	BSD 3-clause
+Location:	external/bsd/kyua/dist
+Notes:
+The release tarball unpacked into dist/ as is; config.h and the build glue
+in external/bsd/kyua are local.  kyua's own tests are not built yet.
+
 Package:	Lutok
-Version:	0.3
-Current Vers:	0.6.2
+Version:	0.7.1
+Current Vers:	0.7.1
 Maintainer:	The FreeBSD Foundation
 Archive site:	https://github.com/freebsd/lutok/releases
 Home page:	https://github.com/freebsd/lutok

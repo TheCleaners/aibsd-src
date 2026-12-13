@@ -536,16 +536,12 @@
 ./usr/bin/arpaname				base-bind-bin		bind
 ./usr/bin/at					base-cron-bin
 ./usr/bin/atf-check				base-obsolete		obsolete
-./usr/bin/atf-config				base-atf-bin		atf,!kyua
-./usr/bin/atf-config				base-obsolete		kyua,obsolete
+./usr/bin/atf-config				base-atf-bin		atf
 ./usr/bin/atf-report				base-atf-bin		atf
-./usr/bin/atf-report				base-kyua-bin		kyua
 ./usr/bin/atf-run				base-atf-bin		atf
-./usr/bin/atf-run				base-kyua-bin		kyua
 ./usr/bin/atf-sh				base-atf-bin		atf
-./usr/bin/atf-version				base-atf-bin		atf,!kyua
-./usr/bin/atf-version				base-obsolete		kyua,obsolete
-./usr/bin/atf2kyua				base-kyua-bin		kyua
+./usr/bin/atf-version				base-atf-bin		atf
+./usr/bin/atf2kyua				base-obsolete		kyua,obsolete
 ./usr/bin/atq					base-cron-bin
 ./usr/bin/atrm					base-cron-bin
 ./usr/bin/atto					base-util-bin
@@ -1702,8 +1698,8 @@
 ./usr/libexec/kdc				base-obsolete		obsolete
 ./usr/libexec/kfd				base-obsolete		obsolete
 ./usr/libexec/kpasswdd				base-krb5-bin		kerberos
-./usr/libexec/kyua-atf-tester			base-kyua-bin		kyua
-./usr/libexec/kyua-plain-tester			base-kyua-bin		kyua
+./usr/libexec/kyua-atf-tester			base-obsolete		kyua,obsolete
+./usr/libexec/kyua-plain-tester			base-obsolete		kyua,obsolete
 ./usr/libexec/lfs_cleanerd			base-obsolete		obsolete
 ./usr/libexec/locate.bigram			base-sysutil-bin
 ./usr/libexec/locate.code			base-sysutil-bin
@@ -2267,8 +2263,7 @@
 ./usr/share/alternatives			base-sys-share
 ./usr/share/alternatives/llvm			base-sys-share
 ./usr/share/atf					base-atf-share
-./usr/share/atf/atf-run.hooks			base-atf-bin		share,atf,!kyua
-./usr/share/atf/atf-run.hooks			base-obsolete		share,kyua,obsolete
+./usr/share/atf/atf-run.hooks			base-atf-bin		share,atf
 ./usr/share/atf/atf.config.subr			base-obsolete		obsolete
 ./usr/share/atf/atf.footer.subr			base-obsolete		obsolete
 ./usr/share/atf/atf.header.subr			base-obsolete		obsolete
@@ -3800,18 +3795,28 @@
 ./usr/share/keymaps/amiga			base-sys-share
 ./usr/share/keymaps/atari			base-sys-share
 ./usr/share/keymaps/x68k			base-sys-share
-./usr/share/kyua-atf-compat			base-kyua-bin
-./usr/share/kyua-atf-compat/lib.subr		base-kyua-bin		kyua
-./usr/share/kyua-atf-compat/tests_lib.subr	base-kyua-bin		kyua
-./usr/share/kyua-cli				base-kyua-bin
-./usr/share/kyua-cli/misc			base-kyua-bin
-./usr/share/kyua-cli/misc/context.html		base-kyua-bin		share,kyua
-./usr/share/kyua-cli/misc/index.html		base-kyua-bin		share,kyua
-./usr/share/kyua-cli/misc/report.css		base-kyua-bin		share,kyua
-./usr/share/kyua-cli/misc/test_result.html	base-kyua-bin		share,kyua
-./usr/share/kyua-cli/store			base-kyua-bin
-./usr/share/kyua-cli/store/migrate_v1_v2.sql	base-kyua-bin		share,kyua
-./usr/share/kyua-cli/store/schema_v2.sql	base-kyua-bin		share,kyua
+./usr/share/kyua				base-kyua-bin
+./usr/share/kyua-atf-compat			base-obsolete		obsolete
+./usr/share/kyua-atf-compat/lib.subr		base-obsolete		kyua,obsolete
+./usr/share/kyua-atf-compat/tests_lib.subr	base-obsolete		kyua,obsolete
+./usr/share/kyua-cli				base-obsolete		obsolete
+./usr/share/kyua-cli/misc			base-obsolete		obsolete
+./usr/share/kyua-cli/misc/context.html		base-obsolete		share,kyua,obsolete
+./usr/share/kyua-cli/misc/index.html		base-obsolete		share,kyua,obsolete
+./usr/share/kyua-cli/misc/report.css		base-obsolete		share,kyua,obsolete
+./usr/share/kyua-cli/misc/test_result.html	base-obsolete		share,kyua,obsolete
+./usr/share/kyua-cli/store			base-obsolete		obsolete
+./usr/share/kyua-cli/store/migrate_v1_v2.sql	base-obsolete		share,kyua,obsolete
+./usr/share/kyua-cli/store/schema_v2.sql	base-obsolete		share,kyua,obsolete
+./usr/share/kyua/misc				base-kyua-bin
+./usr/share/kyua/misc/context.html		base-kyua-bin		share,kyua
+./usr/share/kyua/misc/index.html		base-kyua-bin		share,kyua
+./usr/share/kyua/misc/report.css		base-kyua-bin		share,kyua
+./usr/share/kyua/misc/test_result.html		base-kyua-bin		share,kyua
+./usr/share/kyua/store				base-kyua-bin
+./usr/share/kyua/store/migrate_v1_v2.sql	base-kyua-bin		share,kyua
+./usr/share/kyua/store/migrate_v2_v3.sql	base-kyua-bin		share,kyua
+./usr/share/kyua/store/schema_v3.sql		base-kyua-bin		share,kyua
 ./usr/share/ldscripts				base-obsolete		obsolete
 ./usr/share/legal				base-sys-share
 ./usr/share/legal/COPYRIGHT			base-sys-share		share

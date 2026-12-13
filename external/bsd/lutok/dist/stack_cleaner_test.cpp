@@ -26,10 +26,9 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "stack_cleaner.hpp"
-
 #include <atf-c++.hpp>
 
+#include "lutok/stack_cleaner.hpp"
 
 ATF_TEST_CASE_WITHOUT_HEAD(empty);
 ATF_TEST_CASE_BODY(empty)
@@ -41,7 +40,6 @@ ATF_TEST_CASE_BODY(empty)
     }
     ATF_REQUIRE_EQ(0, state.get_top());
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(some);
 ATF_TEST_CASE_BODY(some)
@@ -57,7 +55,6 @@ ATF_TEST_CASE_BODY(some)
     ATF_REQUIRE_EQ(0, state.get_top());
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(nested);
 ATF_TEST_CASE_BODY(nested)
 {
@@ -66,7 +63,7 @@ ATF_TEST_CASE_BODY(nested)
         lutok::stack_cleaner cleaner1(state);
         state.push_integer(10);
         ATF_REQUIRE_EQ(1, state.get_top());
-        ATF_REQUIRE_EQ(10, state.to_integer());
+        ATF_REQUIRE_EQ(10, state.to_integer(-1));
         {
             lutok::stack_cleaner cleaner2(state);
             state.push_integer(20);
@@ -75,11 +72,10 @@ ATF_TEST_CASE_BODY(nested)
             ATF_REQUIRE_EQ(10, state.to_integer(-2));
         }
         ATF_REQUIRE_EQ(1, state.get_top());
-        ATF_REQUIRE_EQ(10, state.to_integer());
+        ATF_REQUIRE_EQ(10, state.to_integer(-1));
     }
     ATF_REQUIRE_EQ(0, state.get_top());
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(forget);
 ATF_TEST_CASE_BODY(forget)
@@ -94,10 +90,9 @@ ATF_TEST_CASE_BODY(forget)
         ATF_REQUIRE_EQ(3, state.get_top());
     }
     ATF_REQUIRE_EQ(2, state.get_top());
-    ATF_REQUIRE_EQ(30, state.to_integer());
+    ATF_REQUIRE_EQ(30, state.to_integer(-1));
     state.pop(2);
 }
-
 
 ATF_INIT_TEST_CASES(tcs)
 {

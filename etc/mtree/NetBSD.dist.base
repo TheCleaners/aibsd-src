@@ -803,6 +803,7 @@
 ./usr/share/dict/papers
 ./usr/share/dict/special
 ./usr/share/doc
+./usr/share/doc/kyua
 ./usr/share/doc/papers
 ./usr/share/doc/papers/mckusick84-ffs
 ./usr/share/doc/papers/mckusick85-fsck
@@ -817,10 +818,6 @@
 ./usr/share/doc/reference/ref1/csh
 ./usr/share/doc/reference/ref1/ex
 ./usr/share/doc/reference/ref1/gprof
-./usr/share/doc/reference/ref1/kyua
-./usr/share/doc/reference/ref1/kyua/kyua-atf-compat
-./usr/share/doc/reference/ref1/kyua/kyua-cli
-./usr/share/doc/reference/ref1/kyua/kyua-testers
 ./usr/share/doc/reference/ref1/mail
 ./usr/share/doc/reference/ref1/make
 ./usr/share/doc/reference/ref1/roff
@@ -890,7 +887,7 @@
 ./usr/share/examples/hostapd
 ./usr/share/examples/ipf
 ./usr/share/examples/kerberos
-./usr/share/examples/kyua-cli
+./usr/share/examples/kyua
 ./usr/share/examples/libsaslc
 ./usr/share/examples/libsaslc/mech
 ./usr/share/examples/lua
@@ -991,10 +988,9 @@
 ./usr/share/keymaps/amiga
 ./usr/share/keymaps/atari
 ./usr/share/keymaps/x68k
-./usr/share/kyua-atf-compat
-./usr/share/kyua-cli
-./usr/share/kyua-cli/misc
-./usr/share/kyua-cli/store
+./usr/share/kyua
+./usr/share/kyua/misc
+./usr/share/kyua/store
 ./usr/share/legal
 ./usr/share/libc++
 ./usr/share/libc++/v1

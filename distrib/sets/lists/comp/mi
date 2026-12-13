@@ -10724,7 +10724,7 @@
 ./usr/lib/pkgconfig/atf-sh.pc			comp-atf-lib		atf,share
 ./usr/lib/pkgconfig/atf.pc			comp-obsolete		obsolete
 ./usr/lib/pkgconfig/expat.pc			comp-c-lib
-./usr/lib/pkgconfig/kyua-testers.pc		comp-kyua-lib		kyua,share
+./usr/lib/pkgconfig/kyua-testers.pc		comp-obsolete		kyua,share,obsolete
 ./usr/lib/pkgconfig/libarchive.pc		comp-c-lib		share
 ./usr/lib/pkgconfig/libcrypto.pc		comp-crypto-lib		share
 ./usr/lib/pkgconfig/libedit.pc			comp-c-lib

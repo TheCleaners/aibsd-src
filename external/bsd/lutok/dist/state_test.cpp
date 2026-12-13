@@ -26,20 +26,17 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "state.ipp"
-
+#include <atf-c++.hpp>
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <lua.hpp>
 #include <stdexcept>
 
-#include <atf-c++.hpp>
-#include <lua.hpp>
-
-#include "c_gate.hpp"
-#include "exceptions.hpp"
-#include "test_utils.hpp"
-
+#include "lutok/c_gate.hpp"
+#include "lutok/exceptions.hpp"
+#include "lutok/state.ipp"
+#include "lutok/test_utils.hpp"
 
 // A note about the lutok::state tests.
 //
@@ -55,9 +52,7 @@
 // are performed by means of direct calls to the Lua C API.  This is to ensure
 // that the wrapped methods are really talking to Lua.
 
-
 namespace {
-
 
 /// Checks if a symbol is available.
 ///
@@ -76,7 +71,6 @@ is_available(lutok::state& state, const char* symbol)
     return ok;
 }
 
-
 /// Checks that no modules are present or that only one has been loaded.
 ///
 /// \post The test case terminates if there is any module present when expected
@@ -87,15 +81,15 @@ is_available(lutok::state& state, const char* symbol)
 static void
 check_modules(lutok::state& state, const std::string& expected)
 {
-    std::cout << "Checking loaded modules" <<
-        (expected.empty() ? "" : (" (" + expected + " expected)")) << "\n";
+    std::cout << "Checking loaded modules"
+              << (expected.empty() ? "" : (" (" + expected + " expected)"))
+              << "\n";
     ATF_REQUIRE(!((expected == "base") ^ (is_available(state, "assert"))));
     ATF_REQUIRE(!((expected == "string") ^
                   (is_available(state, "string.byte"))));
     ATF_REQUIRE(!((expected == "table") ^
                   (is_available(state, "table.concat"))));
 }
-
 
 /// A C closure that returns its two integral upvalues.
 ///
@@ -109,13 +103,12 @@ static int
 c_get_upvalues(lua_State* raw_state)
 {
     lutok::state state = lutok::state_c_gate::connect(raw_state);
-    const int i1 = lua_tointeger(raw_state, state.upvalue_index(1));
-    const int i2 = lua_tointeger(raw_state, state.upvalue_index(2));
+    const int i1 = lua_tointeger(raw_state, lutok::state::upvalue_index(1));
+    const int i2 = lua_tointeger(raw_state, lutok::state::upvalue_index(2));
     lua_pushinteger(raw_state, i1);
     lua_pushinteger(raw_state, i2);
     return 2;
 }
-
 
 /// A custom C++ multiply function with one of its factors on its closure.
 ///
@@ -133,7 +126,6 @@ cxx_multiply_closure(lutok::state& state)
     lua_pushinteger(raw(state), f1 * f2);
     return 1;
 }
-
 
 /// A custom C++ integral division function for Lua.
 ///
@@ -164,7 +156,6 @@ cxx_divide(lutok::state& state)
     return 2;
 }
 
-
 /// A Lua function that raises a very long error message.
 ///
 /// \pre stack(-1) contains the length of the message to construct.
@@ -178,13 +169,11 @@ cxx_divide(lutok::state& state)
 static int
 raise_long_error(lutok::state& state)
 {
-    const int length = state.to_integer();
+    const int length = state.to_integer(-1);
     throw std::runtime_error(std::string(length, 'A').c_str());
 }
 
-
-}  // anonymous namespace
-
+} // anonymous namespace
 
 ATF_TEST_CASE_WITHOUT_HEAD(close);
 ATF_TEST_CASE_BODY(close)
@@ -194,7 +183,6 @@ ATF_TEST_CASE_BODY(close)
     // The destructor for state will run now.  If it does a second close, we may
     // crash, so let's see if we don't.
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(get_global__ok);
 ATF_TEST_CASE_BODY(get_global__ok)
@@ -206,7 +194,6 @@ ATF_TEST_CASE_BODY(get_global__ok)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(get_global__undefined);
 ATF_TEST_CASE_BODY(get_global__undefined)
 {
@@ -215,7 +202,6 @@ ATF_TEST_CASE_BODY(get_global__undefined)
     ATF_REQUIRE(lua_isnil(raw(state), -1));
     lua_pop(raw(state), 1);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(get_global_table);
 ATF_TEST_CASE_BODY(get_global_table)
@@ -230,13 +216,13 @@ ATF_TEST_CASE_BODY(get_global_table)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(get_metafield__ok);
 ATF_TEST_CASE_BODY(get_metafield__ok)
 {
     lutok::state state;
     luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(raw(state), "meta = { foo = 567 }; "
+    ATF_REQUIRE(luaL_dostring(raw(state),
+                              "meta = { foo = 567 }; "
                               "t = {}; setmetatable(t, meta)") == 0);
     lua_getglobal(raw(state), "t");
     ATF_REQUIRE(state.get_metafield(-1, "foo"));
@@ -245,44 +231,26 @@ ATF_TEST_CASE_BODY(get_metafield__ok)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(get_metafield__undefined);
 ATF_TEST_CASE_BODY(get_metafield__undefined)
 {
     lutok::state state;
     luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(raw(state), "meta = { foo = 567 }; "
+    ATF_REQUIRE(luaL_dostring(raw(state),
+                              "meta = { foo = 567 }; "
                               "t = {}; setmetatable(t, meta)") == 0);
     lua_getglobal(raw(state), "t");
     ATF_REQUIRE(!state.get_metafield(-1, "bar"));
     lua_pop(raw(state), 1);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(get_metatable__top);
-ATF_TEST_CASE_BODY(get_metatable__top)
+ATF_TEST_CASE_WITHOUT_HEAD(get_metatable__ok);
+ATF_TEST_CASE_BODY(get_metatable__ok)
 {
     lutok::state state;
     luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(raw(state), "meta = { foo = 567 }; "
-                              "t = {}; setmetatable(t, meta)") == 0);
-    lua_getglobal(raw(state), "t");
-    ATF_REQUIRE(state.get_metatable());
-    ATF_REQUIRE(lua_istable(raw(state), -1));
-    lua_pushstring(raw(state), "foo");
-    lua_gettable(raw(state), -2);
-    ATF_REQUIRE(lua_isnumber(raw(state), -1));
-    ATF_REQUIRE_EQ(567, lua_tointeger(raw(state), -1));
-    lua_pop(raw(state), 3);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(get_metatable__explicit);
-ATF_TEST_CASE_BODY(get_metatable__explicit)
-{
-    lutok::state state;
-    luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(raw(state), "meta = { foo = 567 }; "
+    ATF_REQUIRE(luaL_dostring(raw(state),
+                              "meta = { foo = 567 }; "
                               "t = {}; setmetatable(t, meta)") == 0);
     lua_getglobal(raw(state), "t");
     lua_pushinteger(raw(state), 5555);
@@ -295,7 +263,6 @@ ATF_TEST_CASE_BODY(get_metatable__explicit)
     lua_pop(raw(state), 4);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(get_metatable__undefined);
 ATF_TEST_CASE_BODY(get_metatable__undefined)
 {
@@ -306,7 +273,6 @@ ATF_TEST_CASE_BODY(get_metatable__undefined)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(get_table__ok);
 ATF_TEST_CASE_BODY(get_table__ok)
 {
@@ -314,12 +280,11 @@ ATF_TEST_CASE_BODY(get_table__ok)
     ATF_REQUIRE(luaL_dostring(raw(state), "t = { a = 1, bar = 234 }") == 0);
     lua_getglobal(raw(state), "t");
     lua_pushstring(raw(state), "bar");
-    state.get_table();
+    state.get_table(-2);
     ATF_REQUIRE(lua_isnumber(raw(state), -1));
     ATF_REQUIRE_EQ(234, lua_tointeger(raw(state), -1));
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(get_table__nil);
 ATF_TEST_CASE_BODY(get_table__nil)
@@ -327,25 +292,23 @@ ATF_TEST_CASE_BODY(get_table__nil)
     lutok::state state;
     lua_pushnil(raw(state));
     lua_pushinteger(raw(state), 1);
-    REQUIRE_API_ERROR("lua_gettable", state.get_table());
+    REQUIRE_API_ERROR("lua_gettable", state.get_table(-2));
     ATF_REQUIRE_EQ(2, lua_gettop(raw(state)));
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(get_table__unknown_index);
 ATF_TEST_CASE_BODY(get_table__unknown_index)
 {
     lutok::state state;
-    ATF_REQUIRE(luaL_dostring(raw(state),
-                              "the_table = { foo = 1, bar = 2 }") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state), "the_table = { foo = 1, bar = 2 }") ==
+                0);
     lua_getglobal(raw(state), "the_table");
     lua_pushstring(raw(state), "baz");
-    state.get_table();
+    state.get_table(-2);
     ATF_REQUIRE(lua_isnil(raw(state), -1));
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(get_top);
 ATF_TEST_CASE_BODY(get_top)
@@ -358,7 +321,6 @@ ATF_TEST_CASE_BODY(get_top)
     ATF_REQUIRE_EQ(2, state.get_top());
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(insert);
 ATF_TEST_CASE_BODY(insert)
@@ -376,29 +338,15 @@ ATF_TEST_CASE_BODY(insert)
     lua_pop(raw(state), 4);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_boolean__empty);
 ATF_TEST_CASE_BODY(is_boolean__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(!state.is_boolean());
+    ATF_REQUIRE(!state.is_boolean(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_boolean__top);
-ATF_TEST_CASE_BODY(is_boolean__top)
-{
-    lutok::state state;
-    lua_pushnil(raw(state));
-    ATF_REQUIRE(!state.is_boolean());
-    lua_pushboolean(raw(state), 1);
-    ATF_REQUIRE(state.is_boolean());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_boolean__explicit);
-ATF_TEST_CASE_BODY(is_boolean__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_boolean__ok);
+ATF_TEST_CASE_BODY(is_boolean__ok)
 {
     lutok::state state;
     lua_pushboolean(raw(state), 1);
@@ -409,31 +357,15 @@ ATF_TEST_CASE_BODY(is_boolean__explicit)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_function__empty);
 ATF_TEST_CASE_BODY(is_function__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(!state.is_function());
+    ATF_REQUIRE(!state.is_function(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_function__top);
-ATF_TEST_CASE_BODY(is_function__top)
-{
-    lutok::state state;
-    luaL_dostring(raw(state), "function my_func(a, b) return a + b; end");
-
-    lua_pushnil(raw(state));
-    ATF_REQUIRE(!state.is_function());
-    lua_getglobal(raw(state), "my_func");
-    ATF_REQUIRE(state.is_function());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_function__explicit);
-ATF_TEST_CASE_BODY(is_function__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_function__ok);
+ATF_TEST_CASE_BODY(is_function__ok)
 {
     lutok::state state;
     luaL_dostring(raw(state), "function my_func(a, b) return a + b; end");
@@ -446,29 +378,15 @@ ATF_TEST_CASE_BODY(is_function__explicit)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_nil__empty);
 ATF_TEST_CASE_BODY(is_nil__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(state.is_nil());
+    ATF_REQUIRE(state.is_nil(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_nil__top);
-ATF_TEST_CASE_BODY(is_nil__top)
-{
-    lutok::state state;
-    lua_pushnil(raw(state));
-    ATF_REQUIRE(state.is_nil());
-    lua_pushinteger(raw(state), 5);
-    ATF_REQUIRE(!state.is_nil());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_nil__explicit);
-ATF_TEST_CASE_BODY(is_nil__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_nil__ok);
+ATF_TEST_CASE_BODY(is_nil__ok)
 {
     lutok::state state;
     lua_pushnil(raw(state));
@@ -479,29 +397,15 @@ ATF_TEST_CASE_BODY(is_nil__explicit)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_number__empty);
 ATF_TEST_CASE_BODY(is_number__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(!state.is_number());
+    ATF_REQUIRE(!state.is_number(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_number__top);
-ATF_TEST_CASE_BODY(is_number__top)
-{
-    lutok::state state;
-    lua_pushnil(raw(state));
-    ATF_REQUIRE(!state.is_number());
-    lua_pushinteger(raw(state), 5);
-    ATF_REQUIRE(state.is_number());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_number__explicit);
-ATF_TEST_CASE_BODY(is_number__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_number__ok);
+ATF_TEST_CASE_BODY(is_number__ok)
 {
     lutok::state state;
     lua_pushnil(raw(state));
@@ -512,31 +416,15 @@ ATF_TEST_CASE_BODY(is_number__explicit)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_string__empty);
 ATF_TEST_CASE_BODY(is_string__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(!state.is_string());
+    ATF_REQUIRE(!state.is_string(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_string__top);
-ATF_TEST_CASE_BODY(is_string__top)
-{
-    lutok::state state;
-    lua_pushnil(raw(state));
-    ATF_REQUIRE(!state.is_string());
-    lua_pushinteger(raw(state), 3);
-    ATF_REQUIRE(state.is_string());
-    lua_pushstring(raw(state), "foo");
-    ATF_REQUIRE(state.is_string());
-    lua_pop(raw(state), 3);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_string__explicit);
-ATF_TEST_CASE_BODY(is_string__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_string__ok);
+ATF_TEST_CASE_BODY(is_string__ok)
 {
     lutok::state state;
     lua_pushinteger(raw(state), 3);
@@ -551,31 +439,15 @@ ATF_TEST_CASE_BODY(is_string__explicit)
     lua_pop(raw(state), 3);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_table__empty);
 ATF_TEST_CASE_BODY(is_table__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(!state.is_table());
+    ATF_REQUIRE(!state.is_table(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_table__top);
-ATF_TEST_CASE_BODY(is_table__top)
-{
-    lutok::state state;
-    luaL_dostring(raw(state), "t = {3, 4, 5}");
-
-    lua_pushstring(raw(state), "foo");
-    ATF_REQUIRE(!state.is_table());
-    lua_getglobal(raw(state), "t");
-    ATF_REQUIRE(state.is_table());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_table__explicit);
-ATF_TEST_CASE_BODY(is_table__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_table__ok);
+ATF_TEST_CASE_BODY(is_table__ok)
 {
     lutok::state state;
     luaL_dostring(raw(state), "t = {3, 4, 5}");
@@ -588,30 +460,15 @@ ATF_TEST_CASE_BODY(is_table__explicit)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(is_userdata__empty);
 ATF_TEST_CASE_BODY(is_userdata__empty)
 {
     lutok::state state;
-    ATF_REQUIRE(!state.is_userdata());
+    ATF_REQUIRE(!state.is_userdata(-1));
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_userdata__top);
-ATF_TEST_CASE_BODY(is_userdata__top)
-{
-    lutok::state state;
-
-    lua_pushstring(raw(state), "foo");
-    ATF_REQUIRE(!state.is_userdata());
-    lua_newuserdata(raw(state), 1234);
-    ATF_REQUIRE(state.is_userdata());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(is_userdata__explicit);
-ATF_TEST_CASE_BODY(is_userdata__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(is_userdata__ok);
+ATF_TEST_CASE_BODY(is_userdata__ok)
 {
     lutok::state state;
 
@@ -622,7 +479,6 @@ ATF_TEST_CASE_BODY(is_userdata__explicit)
     ATF_REQUIRE(!state.is_userdata(-2));
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(load_file__ok);
 ATF_TEST_CASE_BODY(load_file__ok)
@@ -639,7 +495,6 @@ ATF_TEST_CASE_BODY(load_file__ok)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(load_file__api_error);
 ATF_TEST_CASE_BODY(load_file__api_error)
 {
@@ -651,7 +506,6 @@ ATF_TEST_CASE_BODY(load_file__api_error)
     REQUIRE_API_ERROR("luaL_loadfile", state.load_file("test.lua"));
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(load_file__file_not_found_error);
 ATF_TEST_CASE_BODY(load_file__file_not_found_error)
 {
@@ -659,7 +513,6 @@ ATF_TEST_CASE_BODY(load_file__file_not_found_error)
     ATF_REQUIRE_THROW_RE(lutok::file_not_found_error, "missing.lua",
                          state.load_file("missing.lua"));
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(load_string__ok);
 ATF_TEST_CASE_BODY(load_string__ok)
@@ -671,14 +524,12 @@ ATF_TEST_CASE_BODY(load_string__ok)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(load_string__fail);
 ATF_TEST_CASE_BODY(load_string__fail)
 {
     lutok::state state;
     REQUIRE_API_ERROR("luaL_loadstring", state.load_string("-"));
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(new_table);
 ATF_TEST_CASE_BODY(new_table)
@@ -690,18 +541,16 @@ ATF_TEST_CASE_BODY(new_table)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(new_userdata);
 ATF_TEST_CASE_BODY(new_userdata)
 {
     lutok::state state;
-    int* pointer = state.new_userdata< int >();
+    int* pointer = state.new_userdata<int>();
     *pointer = 1234;
     ATF_REQUIRE_EQ(1, lua_gettop(raw(state)));
     ATF_REQUIRE(lua_isuserdata(raw(state), -1));
     lua_pop(raw(state), 1);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(next__empty);
 ATF_TEST_CASE_BODY(next__empty)
@@ -716,7 +565,6 @@ ATF_TEST_CASE_BODY(next__empty)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(next__many);
 ATF_TEST_CASE_BODY(next__many)
 {
@@ -726,7 +574,7 @@ ATF_TEST_CASE_BODY(next__many)
     lua_getglobal(raw(state), "t");
     lua_pushnil(raw(state));
 
-    ATF_REQUIRE(state.next());
+    ATF_REQUIRE(state.next(-2));
     ATF_REQUIRE_EQ(3, lua_gettop(raw(state)));
     ATF_REQUIRE(lua_isnumber(raw(state), -2));
     ATF_REQUIRE_EQ(1, lua_tointeger(raw(state), -2));
@@ -734,7 +582,7 @@ ATF_TEST_CASE_BODY(next__many)
     ATF_REQUIRE_EQ(100, lua_tointeger(raw(state), -1));
     lua_pop(raw(state), 1);
 
-    ATF_REQUIRE(state.next());
+    ATF_REQUIRE(state.next(-2));
     ATF_REQUIRE_EQ(3, lua_gettop(raw(state)));
     ATF_REQUIRE(lua_isnumber(raw(state), -2));
     ATF_REQUIRE_EQ(2, lua_tointeger(raw(state), -2));
@@ -742,10 +590,9 @@ ATF_TEST_CASE_BODY(next__many)
     ATF_REQUIRE_EQ(200, lua_tointeger(raw(state), -1));
     lua_pop(raw(state), 1);
 
-    ATF_REQUIRE(!state.next());
+    ATF_REQUIRE(!state.next(-2));
     lua_pop(raw(state), 1);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(open_base);
 ATF_TEST_CASE_BODY(open_base)
@@ -756,6 +603,19 @@ ATF_TEST_CASE_BODY(open_base)
     check_modules(state, "base");
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(open_all);
+ATF_TEST_CASE_BODY(open_all)
+{
+    lutok::state state;
+    check_modules(state, "");
+    state.open_all();
+    // Best-effort attempt at looking for a bunch of possible modules.
+    ATF_REQUIRE(is_available(state, "assert"));
+    ATF_REQUIRE(is_available(state, "debug.getinfo"));
+    ATF_REQUIRE(is_available(state, "package.path"));
+    ATF_REQUIRE(is_available(state, "string.byte"));
+    ATF_REQUIRE(is_available(state, "table.concat"));
+}
 
 ATF_TEST_CASE_WITHOUT_HEAD(open_string);
 ATF_TEST_CASE_BODY(open_string)
@@ -766,7 +626,6 @@ ATF_TEST_CASE_BODY(open_string)
     check_modules(state, "string");
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(open_table);
 ATF_TEST_CASE_BODY(open_table)
 {
@@ -775,7 +634,6 @@ ATF_TEST_CASE_BODY(open_table)
     state.open_table();
     check_modules(state, "table");
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(pcall__ok);
 ATF_TEST_CASE_BODY(pcall__ok)
@@ -793,7 +651,6 @@ ATF_TEST_CASE_BODY(pcall__ok)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(pcall__fail);
 ATF_TEST_CASE_BODY(pcall__fail)
 {
@@ -801,7 +658,6 @@ ATF_TEST_CASE_BODY(pcall__fail)
     lua_pushnil(raw(state));
     REQUIRE_API_ERROR("lua_pcall", state.pcall(0, 0, 0));
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(pop__one);
 ATF_TEST_CASE_BODY(pop__one)
@@ -816,7 +672,6 @@ ATF_TEST_CASE_BODY(pop__one)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(pop__many);
 ATF_TEST_CASE_BODY(pop__many)
 {
@@ -829,7 +684,6 @@ ATF_TEST_CASE_BODY(pop__many)
     ATF_REQUIRE_EQ(10, lua_tointeger(raw(state), -1));
     lua_pop(raw(state), 1);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(push_boolean);
 ATF_TEST_CASE_BODY(push_boolean)
@@ -845,7 +699,6 @@ ATF_TEST_CASE_BODY(push_boolean)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_closure);
 ATF_TEST_CASE_BODY(push_cxx_closure)
 {
@@ -854,12 +707,37 @@ ATF_TEST_CASE_BODY(push_cxx_closure)
     state.push_cxx_closure(cxx_multiply_closure, 1);
     lua_setglobal(raw(state), "cxx_multiply_closure");
 
-    ATF_REQUIRE(luaL_dostring(raw(state),
-                              "return cxx_multiply_closure(10)") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state), "return cxx_multiply_closure(10)") ==
+                0);
     ATF_REQUIRE_EQ(150, lua_tointeger(raw(state), -1));
     lua_pop(raw(state), 1);
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_closure__fail_exception);
+ATF_TEST_CASE_BODY(push_cxx_closure__fail_exception)
+{
+    lutok::state state;
+    state.push_integer(15);
+    state.push_cxx_closure(cxx_divide, 1);
+    lua_setglobal(raw(state), "cxx_divide");
+
+    ATF_REQUIRE(luaL_dostring(raw(state), "return cxx_divide(15, 0)") != 0);
+    ATF_REQUIRE_MATCH("Divisor is 0", lua_tostring(raw(state), -1));
+    lua_pop(raw(state), 1);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_closure__fail_anything);
+ATF_TEST_CASE_BODY(push_cxx_closure__fail_anything)
+{
+    lutok::state state;
+    state.push_integer(15);
+    state.push_cxx_closure(cxx_divide, 1);
+    lua_setglobal(raw(state), "cxx_divide");
+
+    ATF_REQUIRE(luaL_dostring(raw(state), "return cxx_divide(-3, -1)") != 0);
+    ATF_REQUIRE_MATCH("Unhandled exception", lua_tostring(raw(state), -1));
+    lua_pop(raw(state), 1);
+}
 
 ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_function__ok);
 ATF_TEST_CASE_BODY(push_cxx_function__ok)
@@ -874,7 +752,6 @@ ATF_TEST_CASE_BODY(push_cxx_function__ok)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_function__fail_exception);
 ATF_TEST_CASE_BODY(push_cxx_function__fail_exception)
 {
@@ -887,7 +764,6 @@ ATF_TEST_CASE_BODY(push_cxx_function__fail_exception)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_function__fail_anything);
 ATF_TEST_CASE_BODY(push_cxx_function__fail_anything)
 {
@@ -899,7 +775,6 @@ ATF_TEST_CASE_BODY(push_cxx_function__fail_anything)
     ATF_REQUIRE_MATCH("Unhandled exception", lua_tostring(raw(state), -1));
     lua_pop(raw(state), 1);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(push_cxx_function__fail_overflow);
 ATF_TEST_CASE_BODY(push_cxx_function__fail_overflow)
@@ -917,7 +792,6 @@ ATF_TEST_CASE_BODY(push_cxx_function__fail_overflow)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(push_integer);
 ATF_TEST_CASE_BODY(push_integer)
 {
@@ -932,7 +806,6 @@ ATF_TEST_CASE_BODY(push_integer)
     lua_pop(raw(state), 2);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(push_nil);
 ATF_TEST_CASE_BODY(push_nil)
 {
@@ -946,7 +819,6 @@ ATF_TEST_CASE_BODY(push_nil)
     ATF_REQUIRE(lua_isnil(raw(state), -2));
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(push_string);
 ATF_TEST_CASE_BODY(push_string)
@@ -967,25 +839,8 @@ ATF_TEST_CASE_BODY(push_string)
     lua_pop(raw(state), 2);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(push_value__top);
-ATF_TEST_CASE_BODY(push_value__top)
-{
-    lutok::state state;
-
-    lua_pushinteger(raw(state), 10);
-    lua_pushinteger(raw(state), 20);
-    state.push_value();
-    ATF_REQUIRE_EQ(3, lua_gettop(raw(state)));
-    ATF_REQUIRE_EQ(20, lua_tointeger(raw(state), -1));
-    ATF_REQUIRE_EQ(20, lua_tointeger(raw(state), -2));
-    ATF_REQUIRE_EQ(10, lua_tointeger(raw(state), -3));
-    lua_pop(raw(state), 3);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(push_value__explicit);
-ATF_TEST_CASE_BODY(push_value__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(push_value);
+ATF_TEST_CASE_BODY(push_value)
 {
     lutok::state state;
 
@@ -999,32 +854,15 @@ ATF_TEST_CASE_BODY(push_value__explicit)
     lua_pop(raw(state), 3);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(raw_get__top);
-ATF_TEST_CASE_BODY(raw_get__top)
+ATF_TEST_CASE_WITHOUT_HEAD(raw_get);
+ATF_TEST_CASE_BODY(raw_get)
 {
     lutok::state state;
 
     luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(
-        raw(state), "t = {foo=123} ; setmetatable(t, {__index=1})") == 0);
-    lua_getglobal(raw(state), "t");
-    lua_pushstring(raw(state), "foo");
-    state.raw_get();
-    ATF_REQUIRE(lua_isnumber(raw(state), -1));
-    ATF_REQUIRE_EQ(123, lua_tointeger(raw(state), -1));
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(raw_get__explicit);
-ATF_TEST_CASE_BODY(raw_get__explicit)
-{
-    lutok::state state;
-
-    luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(
-        raw(state), "t = {foo=123} ; setmetatable(t, {__index=1})") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state),
+                              "t = {foo=123} ; setmetatable(t, {__index=1})") ==
+                0);
     lua_getglobal(raw(state), "t");
     lua_pushinteger(raw(state), 9876);
     lua_pushstring(raw(state), "foo");
@@ -1035,34 +873,14 @@ ATF_TEST_CASE_BODY(raw_get__explicit)
     lua_pop(raw(state), 3);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(raw_set__top);
-ATF_TEST_CASE_BODY(raw_set__top)
+ATF_TEST_CASE_WITHOUT_HEAD(raw_set);
+ATF_TEST_CASE_BODY(raw_set)
 {
     lutok::state state;
 
     luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(
-        raw(state), "t = {} ; setmetatable(t, {__newindex=1})") == 0);
-    lua_getglobal(raw(state), "t");
-    lua_pushstring(raw(state), "foo");
-    lua_pushinteger(raw(state), 345);
-    state.raw_set();
-    ATF_REQUIRE(luaL_dostring(raw(state), "return t.foo") == 0);
-    ATF_REQUIRE(lua_isnumber(raw(state), -1));
-    ATF_REQUIRE_EQ(345, lua_tointeger(raw(state), -1));
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(raw_set__explicit);
-ATF_TEST_CASE_BODY(raw_set__explicit)
-{
-    lutok::state state;
-
-    luaL_openlibs(raw(state));
-    ATF_REQUIRE(luaL_dostring(
-        raw(state), "t = {} ; setmetatable(t, {__newindex=1})") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state),
+                              "t = {} ; setmetatable(t, {__newindex=1})") == 0);
     lua_getglobal(raw(state), "t");
     lua_pushinteger(raw(state), 876);
     lua_pushstring(raw(state), "foo");
@@ -1075,7 +893,6 @@ ATF_TEST_CASE_BODY(raw_set__explicit)
     lua_pop(raw(state), 3);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(registry_index);
 ATF_TEST_CASE_BODY(registry_index)
 {
@@ -1085,13 +902,12 @@ ATF_TEST_CASE_BODY(registry_index)
     lua_pushstring(raw(state), "custom value");
     lua_settable(raw(state), -3);
     lua_pop(raw(state), 1);
-    ATF_REQUIRE(luaL_dostring(raw(state),
-                              "return custom_variable == nil") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state), "return custom_variable == nil") ==
+                0);
     ATF_REQUIRE(lua_isboolean(raw(state), -1));
     ATF_REQUIRE(lua_toboolean(raw(state), -1));
     lua_pop(raw(state), 1);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(set_global);
 ATF_TEST_CASE_BODY(set_global)
@@ -1105,40 +921,15 @@ ATF_TEST_CASE_BODY(set_global)
     lua_pop(raw(state), 1);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(set_metatable__top);
-ATF_TEST_CASE_BODY(set_metatable__top)
+ATF_TEST_CASE_WITHOUT_HEAD(set_metatable);
+ATF_TEST_CASE_BODY(set_metatable)
 {
     lutok::state state;
-    ATF_REQUIRE(luaL_dostring(
-        raw(state),
-        "mt = {}\n"
-        "mt.__add = function(a, b) return a[1] + b end\n"
-        "numbers = {}\n"
-        "numbers[1] = 5\n") == 0);
-
-    lua_getglobal(raw(state), "numbers");
-    lua_getglobal(raw(state), "mt");
-    state.set_metatable();
-    lua_pop(raw(state), 1);
-
-    ATF_REQUIRE(luaL_dostring(raw(state), "return numbers + 2") == 0);
-    ATF_REQUIRE(lua_isnumber(raw(state), -1));
-    ATF_REQUIRE_EQ(7, lua_tointeger(raw(state), -1));
-    lua_pop(raw(state), 1);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(set_metatable__explicit);
-ATF_TEST_CASE_BODY(set_metatable__explicit)
-{
-    lutok::state state;
-    ATF_REQUIRE(luaL_dostring(
-        raw(state),
-        "mt = {}\n"
-        "mt.__add = function(a, b) return a[1] + b end\n"
-        "numbers = {}\n"
-        "numbers[1] = 5\n") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state),
+                              "mt = {}\n"
+                              "mt.__add = function(a, b) return a[1] + b end\n"
+                              "numbers = {}\n"
+                              "numbers[1] = 5\n") == 0);
 
     lua_getglobal(raw(state), "numbers");
     lua_pushinteger(raw(state), 1234);
@@ -1152,7 +943,6 @@ ATF_TEST_CASE_BODY(set_metatable__explicit)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(set_table__ok);
 ATF_TEST_CASE_BODY(set_table__ok)
 {
@@ -1162,7 +952,7 @@ ATF_TEST_CASE_BODY(set_table__ok)
 
     lua_pushstring(raw(state), "bar");
     lua_pushstring(raw(state), "baz");
-    state.set_table();
+    state.set_table(-3);
     ATF_REQUIRE_EQ(1, lua_gettop(raw(state)));
 
     lua_pushstring(raw(state), "a");
@@ -1180,7 +970,6 @@ ATF_TEST_CASE_BODY(set_table__ok)
     lua_pop(raw(state), 1);
 }
 
-
 ATF_TEST_CASE_WITHOUT_HEAD(set_table__nil);
 ATF_TEST_CASE_BODY(set_table__nil)
 {
@@ -1192,21 +981,8 @@ ATF_TEST_CASE_BODY(set_table__nil)
     lua_pop(raw(state), 3);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_boolean__top);
-ATF_TEST_CASE_BODY(to_boolean__top)
-{
-    lutok::state state;
-    lua_pushboolean(raw(state), 1);
-    ATF_REQUIRE(state.to_boolean());
-    lua_pushboolean(raw(state), 0);
-    ATF_REQUIRE(!state.to_boolean());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_boolean__explicit);
-ATF_TEST_CASE_BODY(to_boolean__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(to_boolean);
+ATF_TEST_CASE_BODY(to_boolean)
 {
     lutok::state state;
     lua_pushboolean(raw(state), 0);
@@ -1216,21 +992,8 @@ ATF_TEST_CASE_BODY(to_boolean__explicit)
     lua_pop(raw(state), 2);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_integer__top);
-ATF_TEST_CASE_BODY(to_integer__top)
-{
-    lutok::state state;
-    lua_pushstring(raw(state), "34");
-    ATF_REQUIRE_EQ(34, state.to_integer());
-    lua_pushinteger(raw(state), 12);
-    ATF_REQUIRE_EQ(12, state.to_integer());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_integer__explicit);
-ATF_TEST_CASE_BODY(to_integer__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(to_integer);
+ATF_TEST_CASE_BODY(to_integer)
 {
     lutok::state state;
     lua_pushinteger(raw(state), 12);
@@ -1239,21 +1002,8 @@ ATF_TEST_CASE_BODY(to_integer__explicit)
     lua_pop(raw(state), 2);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_string__top);
-ATF_TEST_CASE_BODY(to_string__top)
-{
-    lutok::state state;
-    lua_pushstring(raw(state), "foobar");
-    ATF_REQUIRE_EQ("foobar", state.to_string());
-    lua_pushinteger(raw(state), 12);
-    ATF_REQUIRE_EQ("12", state.to_string());
-    lua_pop(raw(state), 2);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_string__explicit);
-ATF_TEST_CASE_BODY(to_string__explicit)
+ATF_TEST_CASE_WITHOUT_HEAD(to_string);
+ATF_TEST_CASE_BODY(to_string)
 {
     lutok::state state;
     lua_pushstring(raw(state), "foobar");
@@ -1263,39 +1013,21 @@ ATF_TEST_CASE_BODY(to_string__explicit)
     lua_pop(raw(state), 2);
 }
 
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_userdata__top);
-ATF_TEST_CASE_BODY(to_userdata__top)
+ATF_TEST_CASE_WITHOUT_HEAD(to_userdata);
+ATF_TEST_CASE_BODY(to_userdata)
 {
     lutok::state state;
     {
-        int* pointer = static_cast< int* >(
-            lua_newuserdata(raw(state), sizeof(int)));
-        *pointer = 987;
-    }
-
-    int* pointer = state.to_userdata< int >();
-    ATF_REQUIRE_EQ(987, *pointer);
-    lua_pop(raw(state), 1);
-}
-
-
-ATF_TEST_CASE_WITHOUT_HEAD(to_userdata__explicit);
-ATF_TEST_CASE_BODY(to_userdata__explicit)
-{
-    lutok::state state;
-    {
-        int* pointer = static_cast< int* >(
-            lua_newuserdata(raw(state), sizeof(int)));
+        int* pointer = static_cast<int*>(lua_newuserdata(raw(state),
+                                                         sizeof(int)));
         *pointer = 987;
     }
 
     lua_pushinteger(raw(state), 3);
-    int* pointer = state.to_userdata< int >(-2);
+    int* pointer = state.to_userdata<int>(-2);
     ATF_REQUIRE_EQ(987, *pointer);
     lua_pop(raw(state), 2);
 }
-
 
 ATF_TEST_CASE_WITHOUT_HEAD(upvalue_index);
 ATF_TEST_CASE_BODY(upvalue_index)
@@ -1306,13 +1038,11 @@ ATF_TEST_CASE_BODY(upvalue_index)
     lua_pushcclosure(raw(state), c_get_upvalues, 2);
     lua_setglobal(raw(state), "c_get_upvalues");
 
-    ATF_REQUIRE(luaL_dostring(raw(state),
-                              "return c_get_upvalues()") == 0);
+    ATF_REQUIRE(luaL_dostring(raw(state), "return c_get_upvalues()") == 0);
     ATF_REQUIRE_EQ(25, lua_tointeger(raw(state), -2));
     ATF_REQUIRE_EQ(30, lua_tointeger(raw(state), -1));
     lua_pop(raw(state), 2);
 }
-
 
 ATF_INIT_TEST_CASES(tcs)
 {
@@ -1322,8 +1052,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, get_global_table);
     ATF_ADD_TEST_CASE(tcs, get_metafield__ok);
     ATF_ADD_TEST_CASE(tcs, get_metafield__undefined);
-    ATF_ADD_TEST_CASE(tcs, get_metatable__top);
-    ATF_ADD_TEST_CASE(tcs, get_metatable__explicit);
+    ATF_ADD_TEST_CASE(tcs, get_metatable__ok);
     ATF_ADD_TEST_CASE(tcs, get_metatable__undefined);
     ATF_ADD_TEST_CASE(tcs, get_table__ok);
     ATF_ADD_TEST_CASE(tcs, get_table__nil);
@@ -1331,26 +1060,19 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, get_top);
     ATF_ADD_TEST_CASE(tcs, insert);
     ATF_ADD_TEST_CASE(tcs, is_boolean__empty);
-    ATF_ADD_TEST_CASE(tcs, is_boolean__top);
-    ATF_ADD_TEST_CASE(tcs, is_boolean__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_boolean__ok);
     ATF_ADD_TEST_CASE(tcs, is_function__empty);
-    ATF_ADD_TEST_CASE(tcs, is_function__top);
-    ATF_ADD_TEST_CASE(tcs, is_function__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_function__ok);
     ATF_ADD_TEST_CASE(tcs, is_nil__empty);
-    ATF_ADD_TEST_CASE(tcs, is_nil__top);
-    ATF_ADD_TEST_CASE(tcs, is_nil__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_nil__ok);
     ATF_ADD_TEST_CASE(tcs, is_number__empty);
-    ATF_ADD_TEST_CASE(tcs, is_number__top);
-    ATF_ADD_TEST_CASE(tcs, is_number__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_number__ok);
     ATF_ADD_TEST_CASE(tcs, is_string__empty);
-    ATF_ADD_TEST_CASE(tcs, is_string__top);
-    ATF_ADD_TEST_CASE(tcs, is_string__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_string__ok);
     ATF_ADD_TEST_CASE(tcs, is_table__empty);
-    ATF_ADD_TEST_CASE(tcs, is_table__top);
-    ATF_ADD_TEST_CASE(tcs, is_table__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_table__ok);
     ATF_ADD_TEST_CASE(tcs, is_userdata__empty);
-    ATF_ADD_TEST_CASE(tcs, is_userdata__top);
-    ATF_ADD_TEST_CASE(tcs, is_userdata__explicit);
+    ATF_ADD_TEST_CASE(tcs, is_userdata__ok);
     ATF_ADD_TEST_CASE(tcs, load_file__ok);
     ATF_ADD_TEST_CASE(tcs, load_file__api_error);
     ATF_ADD_TEST_CASE(tcs, load_file__file_not_found_error);
@@ -1360,6 +1082,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, new_userdata);
     ATF_ADD_TEST_CASE(tcs, next__empty);
     ATF_ADD_TEST_CASE(tcs, next__many);
+    ATF_ADD_TEST_CASE(tcs, open_all);
     ATF_ADD_TEST_CASE(tcs, open_base);
     ATF_ADD_TEST_CASE(tcs, open_string);
     ATF_ADD_TEST_CASE(tcs, open_table);
@@ -1369,6 +1092,8 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, pop__many);
     ATF_ADD_TEST_CASE(tcs, push_boolean);
     ATF_ADD_TEST_CASE(tcs, push_cxx_closure);
+    ATF_ADD_TEST_CASE(tcs, push_cxx_closure__fail_exception);
+    ATF_ADD_TEST_CASE(tcs, push_cxx_closure__fail_anything);
     ATF_ADD_TEST_CASE(tcs, push_cxx_function__ok);
     ATF_ADD_TEST_CASE(tcs, push_cxx_function__fail_exception);
     ATF_ADD_TEST_CASE(tcs, push_cxx_function__fail_anything);
@@ -1376,25 +1101,17 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, push_integer);
     ATF_ADD_TEST_CASE(tcs, push_nil);
     ATF_ADD_TEST_CASE(tcs, push_string);
-    ATF_ADD_TEST_CASE(tcs, push_value__top);
-    ATF_ADD_TEST_CASE(tcs, push_value__explicit);
-    ATF_ADD_TEST_CASE(tcs, raw_get__top);
-    ATF_ADD_TEST_CASE(tcs, raw_get__explicit);
-    ATF_ADD_TEST_CASE(tcs, raw_set__top);
-    ATF_ADD_TEST_CASE(tcs, raw_set__explicit);
+    ATF_ADD_TEST_CASE(tcs, push_value);
+    ATF_ADD_TEST_CASE(tcs, raw_get);
+    ATF_ADD_TEST_CASE(tcs, raw_set);
     ATF_ADD_TEST_CASE(tcs, registry_index);
     ATF_ADD_TEST_CASE(tcs, set_global);
-    ATF_ADD_TEST_CASE(tcs, set_metatable__top);
-    ATF_ADD_TEST_CASE(tcs, set_metatable__explicit);
+    ATF_ADD_TEST_CASE(tcs, set_metatable);
     ATF_ADD_TEST_CASE(tcs, set_table__ok);
     ATF_ADD_TEST_CASE(tcs, set_table__nil);
-    ATF_ADD_TEST_CASE(tcs, to_boolean__top);
-    ATF_ADD_TEST_CASE(tcs, to_boolean__explicit);
-    ATF_ADD_TEST_CASE(tcs, to_integer__top);
-    ATF_ADD_TEST_CASE(tcs, to_integer__explicit);
-    ATF_ADD_TEST_CASE(tcs, to_string__top);
-    ATF_ADD_TEST_CASE(tcs, to_string__explicit);
-    ATF_ADD_TEST_CASE(tcs, to_userdata__top);
-    ATF_ADD_TEST_CASE(tcs, to_userdata__explicit);
+    ATF_ADD_TEST_CASE(tcs, to_boolean);
+    ATF_ADD_TEST_CASE(tcs, to_integer);
+    ATF_ADD_TEST_CASE(tcs, to_string);
+    ATF_ADD_TEST_CASE(tcs, to_userdata);
     ATF_ADD_TEST_CASE(tcs, upvalue_index);
 }
