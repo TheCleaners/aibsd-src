@@ -116,9 +116,10 @@ for cfg; do
 		fi
 		continue;;
 	esac
-	# Model_variant.cfg is a second run of Model.tla.
-	spec=${cfg%.cfg}
-	spec=${spec%%_*}.tla
+	# Model_variant.cfg is a second run of Model.tla.  Only the file
+	# name is cut at its first "_": the directories may contain one.
+	spec=$(basename "${cfg%.cfg}")
+	spec=$(dirname "$cfg")/${spec%%_*}.tla
 	[ -f "$spec" ] || spec=${cfg%.cfg}.tla
 	name=$(basename "${cfg%.cfg}")
 	cp "$spec" "$cfg" "$work"/ || exit 1
