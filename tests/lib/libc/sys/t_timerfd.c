@@ -45,6 +45,7 @@ __RCSID("$NetBSD: t_timerfd.c,v 1.12 2025/04/16 01:32:48 riastradh Exp $");
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -795,6 +796,42 @@ ATF_TC_BODY(timerfd_fcntl, tc)
 
 /*****************************************************************************/
 
+/*
+ * A relative timer is due its value after the call that set it, never
+ * before: the time it starts from is read from the clock at that call,
+ * not from the last clock tick.  Many short timers, so that a start
+ * time that lags shows on some of them.
+ */
+ATF_TC(timerfd_never_early);
+ATF_TC_HEAD(timerfd_never_early, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "relative timerfd timers never expire before their value");
+}
+ATF_TC_BODY(timerfd_never_early, tc)
+{
+	struct timespec before, after, delta;
+	struct itimerspec its;
+	uint64_t val;
+	int fd, i;
+
+	ATF_REQUIRE((fd = timerfd_create(CLOCK_MONOTONIC, 0)) >= 0);
+	for (i = 0; i < 200; i++) {
+		memset(&its, 0, sizeof(its));
+		its.it_value.tv_nsec = 1000000 + (i % 7) * 700000;
+		ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &before) == 0);
+		ATF_REQUIRE(timerfd_settime(fd, 0, &its, NULL) == 0);
+		ATF_REQUIRE(timerfd_read(fd, &val) == 0);
+		ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &after) == 0);
+		timespecsub(&after, &before, &delta);
+		ATF_REQUIRE_MSG(timespeccmp(&delta, &its.it_value, >=),
+		    "iteration %d: %ld ns timer expired after %jd.%09ld s",
+		    i, its.it_value.tv_nsec, (intmax_t)delta.tv_sec,
+		    delta.tv_nsec);
+	}
+	(void)close(fd);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -812,6 +849,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, timerfd_select_poll_kevent_block);
 	ATF_TP_ADD_TC(tp, timerfd_restart);
 	ATF_TP_ADD_TC(tp, timerfd_fcntl);
+	ATF_TP_ADD_TC(tp, timerfd_never_early);
 
 	return atf_no_error();
 }

@@ -30,6 +30,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <signal.h>
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -474,6 +475,82 @@ ATF_TC_BODY(timer_invalidtime, tc)
 	RL(timer_delete(t));
 }
 
+/*
+ * Run a relative timer many times with SIGALRM blocked and wait for it
+ * with sigwait: it must never be due before its value after the call
+ * that set it.  arm(ns) sets the timer; clk is the clock it runs on.
+ */
+static void
+check_never_early(void (*arm)(long), clockid_t clk)
+{
+	struct timespec before, after, delta, want;
+	sigset_t set;
+	int i, sig;
+
+	sigemptyset(&set);
+	sigaddset(&set, SIGALRM);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+	for (i = 0; i < 200; i++) {
+		want.tv_sec = 0;
+		want.tv_nsec = 1000000 + (i % 7) * 700000;
+		ATF_REQUIRE(clock_gettime(clk, &before) == 0);
+		(*arm)(want.tv_nsec);
+		ATF_REQUIRE(sigwait(&set, &sig) == 0);
+		ATF_REQUIRE(clock_gettime(clk, &after) == 0);
+		timespecsub(&after, &before, &delta);
+		ATF_REQUIRE_MSG(timespeccmp(&delta, &want, >=),
+		    "iteration %d: %ld ns timer expired after %jd.%09ld s",
+		    i, want.tv_nsec, (intmax_t)delta.tv_sec, delta.tv_nsec);
+	}
+}
+
+static timer_t early_timer;
+
+static void
+arm_posix_timer(long ns)
+{
+	struct itimerspec its;
+
+	memset(&its, 0, sizeof(its));
+	its.it_value.tv_nsec = ns;
+	ATF_REQUIRE(timer_settime(early_timer, 0, &its, NULL) == 0);
+}
+
+static void
+timer_never_early(clockid_t clk)
+{
+	struct sigevent ev;
+
+	memset(&ev, 0, sizeof(ev));
+	ev.sigev_notify = SIGEV_SIGNAL;
+	ev.sigev_signo = SIGALRM;
+	ATF_REQUIRE(timer_create(clk, &ev, &early_timer) == 0);
+	check_never_early(arm_posix_timer, clk);
+	ATF_REQUIRE(timer_delete(early_timer) == 0);
+}
+
+ATF_TC(timer_create_mono_never_early);
+ATF_TC_HEAD(timer_create_mono_never_early, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "relative CLOCK_MONOTONIC timers never expire before their value");
+}
+ATF_TC_BODY(timer_create_mono_never_early, tc)
+{
+	timer_never_early(CLOCK_MONOTONIC);
+}
+
+ATF_TC(timer_create_real_never_early);
+ATF_TC_HEAD(timer_create_real_never_early, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "relative CLOCK_REALTIME timers never expire before their value");
+}
+ATF_TC_BODY(timer_create_real_never_early, tc)
+{
+	timer_never_early(CLOCK_REALTIME);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -489,6 +566,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, timer_create_real_past_abs);
 	ATF_TP_ADD_TC(tp, timer_create_mono_past_abs);
 	ATF_TP_ADD_TC(tp, timer_invalidtime);
+	ATF_TP_ADD_TC(tp, timer_create_mono_never_early);
+	ATF_TP_ADD_TC(tp, timer_create_real_never_early);
 
 	return atf_no_error();
 }

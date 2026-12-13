@@ -1066,9 +1066,9 @@ itimer_gettime(const struct itimer *it, struct itimerspec *aits)
 		 */
 		if (timespecisset(&aits->it_value)) {
 			if (it->it_clockid == CLOCK_REALTIME) {
-				getnanotime(&now);
+				nanotime(&now);
 			} else { /* CLOCK_MONOTONIC */
-				getnanouptime(&now);
+				nanouptime(&now);
 			}
 			if (timespeccmp(&aits->it_value, &now, <))
 				timespecclear(&aits->it_value);
@@ -1497,9 +1497,9 @@ dotimer_settime(int timerid, struct itimerspec *value,
 		if (!CLOCK_VIRTUAL_P(it->it_clockid)) {
 			if ((flags & TIMER_ABSTIME) == 0) {
 				if (it->it_clockid == CLOCK_REALTIME) {
-					getnanotime(&now);
+					nanotime(&now);
 				} else { /* CLOCK_MONOTONIC */
-					getnanouptime(&now);
+					nanouptime(&now);
 				}
 				if (!timespecaddok(&it->it_time.it_value,
 					&now)) {
@@ -1787,7 +1787,7 @@ dosetitimer(struct proc *p, int which, struct itimerval *itvp)
 		/* XXX need to wrap in splclock for timecounters case? */
 		switch (which) {
 		case ITIMER_REAL:
-			getnanotime(&now);
+			nanotime(&now);
 			if (!timespecaddok(&it->it_time.it_value, &now)) {
 				error = SET_ERROR(EINVAL);
 				goto out;
@@ -1796,7 +1796,7 @@ dosetitimer(struct proc *p, int which, struct itimerval *itvp)
 			    &it->it_time.it_value);
 			break;
 		case ITIMER_MONOTONIC:
-			getnanouptime(&now);
+			nanouptime(&now);
 			if (!timespecaddok(&it->it_time.it_value, &now)) {
 				error = SET_ERROR(EINVAL);
 				goto out;

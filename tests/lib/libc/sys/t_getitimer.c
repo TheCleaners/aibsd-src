@@ -37,7 +37,9 @@ __RCSID("$NetBSD: t_getitimer.c,v 1.6 2026/02/07 01:47:23 riastradh Exp $");
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
+#include <stdint.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "h_macros.h"
@@ -241,6 +243,56 @@ ATF_TC_BODY(setitimer_invalidtime, tc)
 	RL(sigprocmask(SIG_SETMASK, &mask, NULL));
 }
 
+/*
+ * Run a relative timer many times with SIGALRM blocked and wait for it
+ * with sigwait: it must never be due before its value after the call
+ * that set it.  arm(ns) sets the timer; clk is the clock it runs on.
+ */
+static void
+check_never_early(void (*arm)(long), clockid_t clk)
+{
+	struct timespec before, after, delta, want;
+	sigset_t set;
+	int i, sig;
+
+	sigemptyset(&set);
+	sigaddset(&set, SIGALRM);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+	for (i = 0; i < 200; i++) {
+		want.tv_sec = 0;
+		want.tv_nsec = 1000000 + (i % 7) * 700000;
+		ATF_REQUIRE(clock_gettime(clk, &before) == 0);
+		(*arm)(want.tv_nsec);
+		ATF_REQUIRE(sigwait(&set, &sig) == 0);
+		ATF_REQUIRE(clock_gettime(clk, &after) == 0);
+		timespecsub(&after, &before, &delta);
+		ATF_REQUIRE_MSG(timespeccmp(&delta, &want, >=),
+		    "iteration %d: %ld ns timer expired after %jd.%09ld s",
+		    i, want.tv_nsec, (intmax_t)delta.tv_sec, delta.tv_nsec);
+	}
+}
+
+static void
+arm_itimer_real(long ns)
+{
+	struct itimerval itv;
+
+	memset(&itv, 0, sizeof(itv));
+	itv.it_value.tv_usec = ns / 1000;
+	ATF_REQUIRE(setitimer(ITIMER_REAL, &itv, NULL) == 0);
+}
+
+ATF_TC(setitimer_never_early);
+ATF_TC_HEAD(setitimer_never_early, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "ITIMER_REAL timers never expire before their value");
+}
+ATF_TC_BODY(setitimer_never_early, tc)
+{
+	check_never_early(arm_itimer_real, CLOCK_REALTIME);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -250,6 +302,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, setitimer_err);
 	ATF_TP_ADD_TC(tp, setitimer_old);
 	ATF_TP_ADD_TC(tp, setitimer_invalidtime);
+	ATF_TP_ADD_TC(tp, setitimer_never_early);
 
 	return atf_no_error();
 }

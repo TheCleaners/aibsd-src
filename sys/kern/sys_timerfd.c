@@ -636,9 +636,9 @@ do_timerfd_settime(struct lwp *l, int fd, int flags,
 	    (flags & TFD_TIMER_ABSTIME) == 0) {
 		struct timespec now;
 		if (it->it_clockid == CLOCK_REALTIME) {
-			getnanotime(&now);
+			nanotime(&now);
 		} else { /* CLOCK_MONOTONIC */
-			getnanouptime(&now);
+			nanouptime(&now);
 		}
 		timespecadd(&it->it_time.it_value, &now,
 		    &it->it_time.it_value);
