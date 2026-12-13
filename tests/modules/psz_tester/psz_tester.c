@@ -28,6 +28,13 @@
  *
  * Before the final barrier every deferred free must have run on its
  * own within two seconds: the reclaimer was woken by the pushes.
+ *
+ * Writers defer from each documented calling context in turn: thread
+ * context outside a read section, thread context inside one, and a
+ * softint.  The result counts each ("ctx=thread/section/softint") and
+ * a run that did not use all three fails.  A run drops the sysctl
+ * tree lock; one run at a time, and a second write while a run is
+ * going returns EBUSY.
  */
 
 #include <sys/cdefs.h>
@@ -36,6 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/atomic.h>
 #include <sys/cpu.h>
+#include <sys/intr.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/ksyms.h>
@@ -63,9 +71,13 @@ static volatile bool pszt_stop;
 static volatile bool pszt_early;
 static volatile uint64_t pszt_seen, pszt_bad, pszt_deferred, pszt_freed;
 static unsigned pszt_running;
+static bool pszt_busy;			/* a run is going; pszt_lock */
+static void *pszt_si;			/* replaces the object in softint */
+static struct pszt_obj *volatile pszt_si_obj;	/* the softint's next */
+static volatile uint64_t pszt_ctx[3];	/* thread, section, softint */
 static kmutex_t pszt_lock;
 static kcondvar_t pszt_cv;
-static char pszt_result[128] = "none";
+static char pszt_result[256] = "none";
 
 static struct pszt_obj *
 pszt_new(void)
@@ -132,20 +144,61 @@ pszt_reader(void *arg)
 	pszt_done();
 }
 
+/* Publish po and get rid of the object it replaces. */
+static void
+pszt_replace(struct pszt_obj *po, unsigned ctx)
+{
+	struct pszt_obj *old;
+
+	membar_release();	/* po initialised before published */
+	old = atomic_swap_ptr(&pszt_cur, po);
+	atomic_inc_64(&pszt_deferred);
+	if (pszt_early) {
+		pszt_bury(old);		/* the bug the test must see */
+		return;
+	}
+	pserialize_defer(&old->po_cb, pszt_free_cb);
+	atomic_inc_64(&pszt_ctx[ctx]);
+}
+
+static void
+pszt_softint(void *arg)
+{
+	struct pszt_obj *po;
+
+	po = atomic_swap_ptr(&pszt_si_obj, NULL);
+	if (po != NULL)
+		pszt_replace(po, 2);
+}
+
 static void
 pszt_writer(void *arg)
 {
-	struct pszt_obj *po, *old;
+	struct pszt_obj *po;
+	unsigned n;
+	int s;
 
-	while (!pszt_stop) {
+	for (n = 0; !pszt_stop; n++) {
 		po = pszt_new();
-		membar_release();	/* po initialised before published */
-		old = atomic_swap_ptr(&pszt_cur, po);
-		atomic_inc_64(&pszt_deferred);
-		if (pszt_early)
-			pszt_bury(old);		/* the bug the test must see */
-		else
-			pserialize_defer(&old->po_cb, pszt_free_cb);
+		switch (n % 3) {
+		case 0:
+			pszt_replace(po, 0);
+			break;
+		case 1:
+			s = pserialize_read_enter();
+			pszt_replace(po, 1);
+			pserialize_read_exit(s);
+			break;
+		case 2:
+			/* Hand it to the softint; if it is still busy, defer here. */
+			if (atomic_cas_ptr(&pszt_si_obj, NULL, po) == NULL) {
+				kpreempt_disable();
+				softint_schedule(pszt_si);
+				kpreempt_enable();
+			} else
+				pszt_replace(po, 0);
+			break;
+		}
 		preempt_point();
 	}
 	pszt_done();
@@ -159,7 +212,7 @@ pszt_run(int ms, int mode)
 	struct pszt_obj *po, *next;
 	volatile bool *skip = NULL;
 	unsigned long addr;
-	bool drained;
+	bool drained, allctx;
 	int error, i;
 	bool early = mode == 2;
 
@@ -177,8 +230,14 @@ pszt_run(int ms, int mode)
 	pszt_stop = false;
 	pszt_early = early;
 	pszt_seen = pszt_bad = pszt_deferred = pszt_freed = 0;
+	pszt_ctx[0] = pszt_ctx[1] = pszt_ctx[2] = 0;
 	pszt_cur = pszt_new();
 	pszt_running = 0;
+	pszt_si_obj = NULL;
+	pszt_si = softint_establish(SOFTINT_NET | SOFTINT_MPSAFE,
+	    pszt_softint, NULL);
+	if (pszt_si == NULL)
+		panic("psz_tester: softint");
 
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		mutex_enter(&pszt_lock);
@@ -205,6 +264,14 @@ pszt_run(int ms, int mode)
 	while (pszt_running > 0)
 		cv_wait(&pszt_cv, &pszt_lock);
 	mutex_exit(&pszt_lock);
+	/* Waits for a softint still running; an object it never took was
+	 * never published. */
+	softint_disestablish(pszt_si);
+	pszt_si = NULL;
+	if (pszt_si_obj != NULL) {
+		kmem_free(pszt_si_obj, sizeof(*pszt_si_obj));
+		pszt_si_obj = NULL;
+	}
 
 	/* The pushes alone must get every deferred free run. */
 	for (i = 0; i < 200 && pszt_freed != pszt_deferred; i++)
@@ -216,13 +283,16 @@ pszt_run(int ms, int mode)
 	if (skip != NULL)
 		*skip = false;
 
+	allctx = early ||
+	    (pszt_ctx[0] > 0 && pszt_ctx[1] > 0 && pszt_ctx[2] > 0);
 	snprintf(pszt_result, sizeof(pszt_result),
 	    "%s seen=%" PRIu64 " bad=%" PRIu64 " deferred=%" PRIu64
-	    " freed=%" PRIu64 " drained=%s",
-	    (pszt_bad == 0 && pszt_freed == pszt_deferred && drained) ?
-	    "ok" : "FAIL",
+	    " freed=%" PRIu64 " drained=%s ctx=%" PRIu64 "/%" PRIu64
+	    "/%" PRIu64,
+	    (pszt_bad == 0 && pszt_freed == pszt_deferred && drained &&
+	    allctx) ? "ok" : "FAIL",
 	    pszt_seen, pszt_bad, pszt_deferred, pszt_freed,
-	    drained ? "yes" : "no");
+	    drained ? "yes" : "no", pszt_ctx[0], pszt_ctx[1], pszt_ctx[2]);
 
 	/* No reader runs any more: really free. */
 	for (po = pszt_graveyard; po != NULL; po = next) {
@@ -247,7 +317,21 @@ pszt_sysctl(SYSCTLFN_ARGS)
 		return error;
 	if (ms <= 0 || ms > 60000)
 		return EINVAL;
-	return pszt_run(ms, node.sysctl_num);
+	mutex_enter(&pszt_lock);
+	if (pszt_busy) {
+		mutex_exit(&pszt_lock);
+		return EBUSY;
+	}
+	pszt_busy = true;
+	mutex_exit(&pszt_lock);
+	/* Seconds of work: not under the sysctl tree lock. */
+	sysctl_unlock();
+	error = pszt_run(ms, node.sysctl_num);
+	sysctl_relock();
+	mutex_enter(&pszt_lock);
+	pszt_busy = false;
+	mutex_exit(&pszt_lock);
+	return error;
 }
 
 static struct sysctllog *pszt_log;

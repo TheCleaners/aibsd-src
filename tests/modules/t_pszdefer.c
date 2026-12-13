@@ -21,11 +21,13 @@ __RCSID("$NetBSD$");
 #include <sys/module.h>
 #include <sys/param.h>
 #include <sys/sysctl.h>
+#include <sys/wait.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #define	MODULE_PATH	"/usr/tests/modules/psz_tester/psz_tester.kmod"
 
@@ -65,7 +67,7 @@ ATF_TC_HEAD(defer, tc)
 }
 ATF_TC_BODY(defer, tc)
 {
-	char result[128];
+	char result[256];
 
 	load();
 	run("kern.psz_test.run", 3000, result, sizeof(result));
@@ -84,7 +86,7 @@ ATF_TC_HEAD(early, tc)
 }
 ATF_TC_BODY(early, tc)
 {
-	char result[128];
+	char result[256];
 
 	load();
 	run("kern.psz_test.early", 3000, result, sizeof(result));
@@ -102,7 +104,7 @@ ATF_TC_HEAD(nogp, tc)
 }
 ATF_TC_BODY(nogp, tc)
 {
-	char result[128];
+	char result[256];
 
 	load();
 	run("kern.psz_test.nogp", 3000, result, sizeof(result));
@@ -112,11 +114,43 @@ ATF_TC_BODY(nogp, tc)
 	    "batches without a grace period went unseen: %s", result);
 }
 
+ATF_TC(busy);
+ATF_TC_HEAD(busy, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A second run while one is going is refused with EBUSY");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "timeout", "120");
+}
+ATF_TC_BODY(busy, tc)
+{
+	char result[256];
+	int ms = 2000, status;
+	pid_t pid;
+
+	load();
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		_exit(sysctlbyname("kern.psz_test.run", NULL, NULL, &ms,
+		    sizeof(ms)) == 0 ? 0 : 1);
+	}
+	usleep(500000);		/* the child's run is going */
+	ms = 100;
+	ATF_CHECK_ERRNO(EBUSY, sysctlbyname("kern.psz_test.run", NULL, NULL,
+	    &ms, sizeof(ms)) == -1);
+	ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
+	ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	run("kern.psz_test.run", 500, result, sizeof(result));
+	ATF_CHECK_MSG(strncmp(result, "ok ", 3) == 0, "%s", result);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, defer);
 	ATF_TP_ADD_TC(tp, early);
 	ATF_TP_ADD_TC(tp, nogp);
+	ATF_TP_ADD_TC(tp, busy);
 	return atf_no_error();
 }
