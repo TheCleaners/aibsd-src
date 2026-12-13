@@ -32,11 +32,14 @@
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/sysctl.h>
 #include <atf-c.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 ATF_TC(getpath_vnode);
@@ -123,10 +126,101 @@ next:		close(fd);
 	}
 }
 
+/*
+ * The unix socket garbage collector keeps its marks in each file's
+ * f_flag, and leaves FSCAN set on every file that existed while it ran.
+ * F_GETFL must not report them.
+ */
+ATF_TC(getfl_gc_marks);
+ATF_TC_HEAD(getfl_gc_marks, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "F_GETFL reports only status flags after a unix socket "
+	    "garbage collection");
+}
+
+static int
+inflight(void)
+{
+	int n;
+	size_t len = sizeof(n);
+
+	ATF_REQUIRE_MSG(sysctlbyname("net.local.inflight", &n, &len,
+		NULL, 0) == 0, "sysctl net.local.inflight: %s",
+	    strerror(errno));
+	return n;
+}
+
+static void
+send_fd(int s, int fd)
+{
+	char buf[CMSG_SPACE(sizeof(int))], c = 0;
+	struct iovec iov = { .iov_base = &c, .iov_len = 1 };
+	struct msghdr msg = {
+		.msg_iov = &iov, .msg_iovlen = 1,
+		.msg_control = buf, .msg_controllen = sizeof(buf),
+	};
+	struct cmsghdr *cmsg;
+
+	memset(buf, 0, sizeof(buf));
+	cmsg = CMSG_FIRSTHDR(&msg);
+	cmsg->cmsg_level = SOL_SOCKET;
+	cmsg->cmsg_type = SCM_RIGHTS;
+	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+	memcpy(CMSG_DATA(cmsg), &fd, sizeof(int));
+	ATF_REQUIRE_MSG(sendmsg(s, &msg, 0) == 1, "sendmsg: %s",
+	    strerror(errno));
+}
+
+ATF_TC_BODY(getfl_gc_marks, tc)
+{
+	struct timespec start, now;
+	int target[2], cycle[2], kick[2], before, fl;
+
+	ATF_REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, target) == 0);
+	fl = fcntl(target[0], F_GETFL);
+	ATF_REQUIRE_EQ_MSG(fl, O_RDWR, "F_GETFL %#x before", fl);
+
+	/*
+	 * An unreachable cycle: each end of a pair is queued, in flight,
+	 * on the other end, and then both descriptors are closed.  Only
+	 * the garbage collector can free it.  It runs when a unix socket
+	 * is torn down while rights are in flight, so the wait below
+	 * tears down a fresh pair each round.
+	 */
+	ATF_REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, cycle) == 0);
+	send_fd(cycle[0], cycle[0]);
+	send_fd(cycle[1], cycle[1]);
+	before = inflight();
+	ATF_REQUIRE(before >= 2);
+	ATF_REQUIRE(close(cycle[0]) == 0);
+	ATF_REQUIRE(close(cycle[1]) == 0);
+
+	/* Wait until the collector has freed the cycle, so it has run. */
+	ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &start) == 0);
+	while (inflight() > before - 2) {
+		ATF_REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, kick) == 0);
+		ATF_REQUIRE(close(kick[0]) == 0);
+		ATF_REQUIRE(close(kick[1]) == 0);
+		ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+		if (now.tv_sec - start.tv_sec > 10)
+			atf_tc_fail("garbage collector did not free the "
+			    "cycle within 10 s (inflight %d, was %d)",
+			    inflight(), before);
+		usleep(1000);
+	}
+
+	fl = fcntl(target[0], F_GETFL);
+	ATF_CHECK_EQ_MSG(fl, O_RDWR, "F_GETFL %#x after collection", fl);
+	fl = fcntl(target[1], F_GETFL);
+	ATF_CHECK_EQ_MSG(fl, O_RDWR, "F_GETFL %#x after collection", fl);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, getpath_vnode);
 	ATF_TP_ADD_TC(tp, getpath_memfd);
+	ATF_TP_ADD_TC(tp, getfl_gc_marks);
 
 	return atf_no_error();
 }
