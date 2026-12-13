@@ -12,6 +12,7 @@ LDADD+=		-lutil
 TESTS_C=	t_efun
 TESTS_C+=	t_parsedate
 TESTS_C+=	t_pidfile
+TEST_METADATA.t_pidfile+=	is_exclusive=true	# shared /var/run pid file
 TESTS_C+=	t_snprintb
 TESTS_C+=	t_sockaddr_snprintf
 TESTS_C+=	t_strpct

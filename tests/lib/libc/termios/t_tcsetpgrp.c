@@ -31,12 +31,16 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: t_tcsetpgrp.c,v 1.3 2012/03/18 07:14:08 jruoho Exp $");
 
+#include <sys/ioctl.h>
 #include <sys/wait.h>
 
 #include <atf-c.h>
 #include <errno.h>
+#include <signal.h>
 #include <stdlib.h>
+#include <termios.h>
 #include <unistd.h>
+#include <util.h>
 
 ATF_TC(tcsetpgrp_err);
 ATF_TC_HEAD(tcsetpgrp_err, tc)
@@ -47,35 +51,63 @@ ATF_TC_HEAD(tcsetpgrp_err, tc)
 
 ATF_TC_BODY(tcsetpgrp_err, tc)
 {
-	int rv, sta;
-	pid_t pid;
+	int master, slave, rv, sta, err;
+	pid_t pid, gc;
 
-	if (isatty(STDIN_FILENO) == 0)
-		return;
+	/*
+	 * A pty as the controlling terminal of a session of our own, so
+	 * the test does not depend on how it was started: a runner may
+	 * start it in a new session without a terminal, or with stdin
+	 * on a terminal that is not its controlling terminal.
+	 */
+	ATF_REQUIRE(openpty(&master, &slave, NULL, NULL, NULL) == 0);
 
 	pid = fork();
 	ATF_REQUIRE(pid >= 0);
 
 	if (pid == 0) {
+		if (setsid() == -1 || ioctl(slave, TIOCSCTTY, 0) == -1)
+			_exit(2);
+		gc = fork();
+		if (gc == -1)
+			_exit(2);
+		if (gc == 0) {
+			pause();
+			_exit(0);
+		}
 
 		/*
-		 * The child process ID doesn't match any active
-		 * process group ID, so the following call should
-		 * fail with EPERM (and not EINVAL).
+		 * The grandchild is in our process group, so its process
+		 * ID doesn't match any active process group ID, and the
+		 * following call should fail with EPERM (and not EINVAL).
 		 */
 		errno = 0;
-		rv = tcsetpgrp(STDIN_FILENO, getpid());
+		rv = tcsetpgrp(slave, gc);
+		err = errno;
+		(void)kill(gc, SIGKILL);
+		(void)waitpid(gc, NULL, 0);
 
-		if (rv == 0 || errno != EPERM)
-			_exit(EXIT_FAILURE);
-
-		_exit(EXIT_SUCCESS);
+		if (rv == 0)
+			_exit(3);
+		_exit(err == EPERM ? EXIT_SUCCESS : 10 + (err & 0x7f));
 	}
 
-	(void)wait(&sta);
+	ATF_REQUIRE(waitpid(pid, &sta, 0) == pid);
+	(void)close(slave);
+	(void)close(master);
 
-	if (WIFEXITED(sta) == 0 || WEXITSTATUS(sta) != EXIT_SUCCESS)
-		atf_tc_fail("wrong errno");
+	ATF_REQUIRE_MSG(WIFEXITED(sta), "child status %#x", sta);
+	switch (WEXITSTATUS(sta)) {
+	case EXIT_SUCCESS:
+		break;
+	case 2:
+		atf_tc_fail("could not set up a session with the pty");
+	case 3:
+		atf_tc_fail("tcsetpgrp succeeded");
+	default:
+		atf_tc_fail("wrong errno %d, expected EPERM",
+		    WEXITSTATUS(sta) - 10);
+	}
 }
 
 ATF_TP_ADD_TCS(tp)

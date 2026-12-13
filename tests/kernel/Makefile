@@ -44,6 +44,7 @@ TESTS_SH=	t_fexecve
 TESTS_SH+=	t_fpufork
 TESTS_SH+=	t_interp
 TESTS_SH+=	t_magic_symlinks
+TEST_METADATA.t_magic_symlinks+=	is_exclusive=true	# shared /tmp path + sysctl
 TESTS_SH+=	t_nointerpreter
 TESTS_SH+=	t_origin
 TESTS_SH+=	t_procpath
@@ -56,7 +57,9 @@ TESTS_SH+=	t_simplehook
 .endif
 TESTS_SH+=	t_trapsignal
 TESTS_SH+=	t_umountstress
+TEST_METADATA.t_umountstress+=	is_exclusive=true	# vnd0
 TESTS_SH+=	t_umount
+TEST_METADATA.t_umount+=	is_exclusive=true	# vnd0
 TESTS_SH+=	t_wakelat
 
 BINDIR=		${TESTSDIR}

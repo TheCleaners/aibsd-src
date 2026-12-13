@@ -42,7 +42,6 @@ ldp_regen_head() {
 
 	atf_set "descr" "IP/MPLS and LDP label regeneration test"
 	atf_set "require.progs" "rump_server"
-	atf_set "use.fs" "true"
 }
 
 newaddr_and_ping() {

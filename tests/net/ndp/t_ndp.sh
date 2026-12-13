@@ -294,6 +294,9 @@ ndp_neighborgcthresh_body()
 	for i in $(seq 0 9); do
 		atf_check -s exit:0 rump.ifconfig shmif0 inet6 ${IP6DST}$i
 	done
+	# Until DAD is done the addresses are tentative and pings to
+	# them go unanswered.
+	atf_check -s exit:0 rump.ifconfig -w 10
 
 	export RUMP_SERVER=$SOCKSRC
 

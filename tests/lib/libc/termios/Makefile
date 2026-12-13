@@ -5,6 +5,7 @@
 TESTSDIR=	${TESTSBASE}/lib/libc/termios
 
 TESTS_C+=	t_tcsetpgrp
+LDADD.t_tcsetpgrp+=	-lutil
 
 WARNS=		4
 MKMAN=		no
