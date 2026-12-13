@@ -134,7 +134,12 @@ ATF_TC_HEAD(popcount_basic, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "Test popcount results");
-	atf_tc_set_md_var(tc, "timeout", "0");
+	/*
+	 * An hour rather than "0" (no limit): kyua 0.15 takes a zero
+	 * timeout as zero seconds.  The exhaustive run (run_popcount=YES)
+	 * takes minutes.
+	 */
+	atf_tc_set_md_var(tc, "timeout", "3600");
 }
 
 ATF_TC_BODY(popcount_basic, tc)
@@ -158,7 +163,12 @@ ATF_TC_HEAD(popcountll_basic, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "Test popcountll results");
-	atf_tc_set_md_var(tc, "timeout", "0");
+	/*
+	 * An hour rather than "0" (no limit): kyua 0.15 takes a zero
+	 * timeout as zero seconds.  The exhaustive run (run_popcount=YES)
+	 * takes minutes.
+	 */
+	atf_tc_set_md_var(tc, "timeout", "3600");
 }
 
 ATF_TC_BODY(popcountll_basic, tc)

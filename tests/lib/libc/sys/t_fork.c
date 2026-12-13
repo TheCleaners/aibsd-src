@@ -192,6 +192,18 @@ raise_raw(int sig)
 	child = FORK();
 	ATF_REQUIRE(child != 1);
 	if (child == 0) {
+#ifndef VFORK
+		/*
+		 * A runner may start the test as a session leader (kyua
+		 * does), and then the test's process group is orphaned:
+		 * the kernel discards SIGTSTP, SIGTTIN and SIGTTOU sent to
+		 * it, as POSIX requires.  A process group of its own, whose
+		 * parent is in another group of the same session, is not
+		 * orphaned.
+		 */
+		rv = setpgid(0, 0);
+		ASSERT_EQ(rv, 0);
+#endif
 		rv = raise(sig);
 		ASSERT_EQ(rv, 0);
 		_exit(0);

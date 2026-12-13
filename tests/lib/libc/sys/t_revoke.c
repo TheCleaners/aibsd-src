@@ -32,6 +32,7 @@
 __RCSID("$NetBSD: t_revoke.c,v 1.2 2017/01/13 21:15:57 christos Exp $");
 
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 #include <atf-c.h>
@@ -134,6 +135,13 @@ ATF_TC_BODY(revoke_perm, tc)
 	pid_t pid;
 
 	pw = getpwnam("nobody");
+
+	/*
+	 * The test runs in a work directory that may be closed to other
+	 * users (atf-run makes it 0700).  Open it up, so that the lookup
+	 * succeeds and revoke(2) itself has to refuse the non-owner.
+	 */
+	ATF_REQUIRE(chmod(".", 0755) == 0);
 	fd = open(path, O_RDWR | O_CREAT, 0600);
 
 	ATF_REQUIRE(fd >= 0);
@@ -153,7 +161,7 @@ ATF_TC_BODY(revoke_perm, tc)
 		if (revoke(path) == 0)
 			_exit(EXIT_FAILURE);
 
-		if (errno != EACCES)
+		if (errno != EPERM)
 			_exit(EXIT_FAILURE);
 
 		if (close(fd) != 0)

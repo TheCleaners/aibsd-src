@@ -48,7 +48,11 @@ __RCSID("$NetBSD: t_msgctl.c,v 1.7 2017/10/07 17:15:44 kre Exp $");
 #include <time.h>
 #include <unistd.h>
 
-#define MSG_KEY		12345689
+/*
+ * A key of the test's own: test cases run in parallel, each in its own
+ * work directory, and the cleanup runs in the same directory.
+ */
+#define MSG_KEY		ftok(".", 'm')
 #define MSG_MTYPE_1	0x41
 
 struct msg {

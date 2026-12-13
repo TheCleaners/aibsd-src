@@ -518,9 +518,14 @@ test_sigopen_race(int parent_flags, int child_flags)
 		/*
 		 * Parent and child successfully handed off a matching
 		 * pair of fifo opens.  Wait for the the child and make
-		 * sure it didn't crash.
+		 * sure it didn't crash.  A SIGALRM from an expiry
+		 * already under way when the timer was stopped can
+		 * still arrive: retry on EINTR.
 		 */
-		RL(waitpid(child, &status, 0));
+		while (waitpid(child, &status, 0) == -1) {
+			if (errno != EINTR)
+				atf_tc_fail_errno("waitpid");
+		}
 		child = -1;
 		ATF_REQUIRE_MSG(!WIFSIGNALED(status),
 		    "child terminated on signal %d (%s)",

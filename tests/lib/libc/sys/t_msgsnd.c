@@ -48,7 +48,11 @@ __RCSID("$NetBSD: t_msgsnd.c,v 1.4 2017/10/08 08:31:05 kre Exp $");
 #include <time.h>
 #include <unistd.h>
 
-#define MSG_KEY		1234
+/*
+ * A key of the test's own: test cases run in parallel, each in its own
+ * work directory, and the cleanup runs in the same directory.
+ */
+#define MSG_KEY		ftok(".", 'm')
 #define MSG_MTYPE_1	0x41
 #define	MSG_MTYPE_2	0x42
 #define MSG_MTYPE_3	0x43
@@ -270,9 +274,12 @@ ATF_TC_BODY(msgsnd_perm, tc)
 	int id, sta;
 	pid_t pid;
 	uid_t uid;
+	key_t key;
 
 	pw = getpwnam("nobody");
-	id = msgget(MSG_KEY, IPC_CREAT | 0600);
+	key = MSG_KEY;		/* before setuid(2): "." may be closed to others */
+	ATF_REQUIRE(key != (key_t)-1);
+	id = msgget(key, IPC_CREAT | 0600);
 
 	ATF_REQUIRE(id != -1);
 	ATF_REQUIRE(pw != NULL);
@@ -292,7 +299,7 @@ ATF_TC_BODY(msgsnd_perm, tc)
 		if (setuid(uid) != 0)
 			_exit(EX_OSERR);
 
-		id = msgget(MSG_KEY, 0);
+		id = msgget(key, 0);
 
 		if (id == -1)
 			_exit(EX_OSERR);

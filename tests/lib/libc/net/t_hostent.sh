@@ -45,10 +45,11 @@ dir="$(atf_get_srcdir)"
 res="-r ${dir}/resolv.conf"
 
 # Hijack DNS traffic using a single rump server instance and a DNS
-# server listening on its loopback address.
+# server listening on its loopback address.  The server's socket lives
+# in the test's work directory, so that test cases can run in parallel.
 
 start_dns_server() {
-	export RUMP_SERVER=unix:///tmp/rumpserver
+	export RUMP_SERVER=unix://rumpserver
 	rump_server -lrumpdev -lrumpnet -lrumpnet_net -lrumpnet_netinet \
 	    -lrumpnet_netinet6 -lrumpnet_local $RUMP_SERVER
 	HIJACK_DNS="LD_PRELOAD=/usr/lib/librumphijack.so RUMPHIJACK='socket=inet:inet6'"
@@ -56,7 +57,7 @@ start_dns_server() {
 }
 
 stop_dns_server() {
-	export RUMP_SERVER=unix:///tmp/rumpserver
+	export RUMP_SERVER=unix://rumpserver
 	kill $(cat dns_server_$1.pid)
 	rump.halt
 }

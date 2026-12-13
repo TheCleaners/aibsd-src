@@ -124,8 +124,17 @@ ATF_TC_BODY(stat_dir, tc)
 			(void)memset(&sa, 0, sizeof(struct stat));
 			(void)memset(&sb, 0, sizeof(struct stat));
 
-			ATF_REQUIRE(stat(ftse->fts_parent->fts_path,&sa) == 0);
-			ATF_REQUIRE(chdir(ftse->fts_path) == 0);
+			/*
+			 * Tests running in parallel create and remove
+			 * directories (under /tmp): one fts(3) has read
+			 * may be gone by now.  Skip those.
+			 */
+			if (stat(ftse->fts_parent->fts_path, &sa) != 0 ||
+			    chdir(ftse->fts_path) != 0) {
+				ATF_REQUIRE_EQ_MSG(errno, ENOENT, "%s: %s",
+				    ftse->fts_path, strerror(errno));
+				continue;
+			}
 			ATF_REQUIRE(stat(".", &sb) == 0);
 
 			/*
