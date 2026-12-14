@@ -1991,16 +1991,14 @@ _pmap_enter(struct pmap *pm, vaddr_t va, paddr_t pa, vm_prot_t prot,
 				pmap_pv_lock(pp);
 		}
 		opte = atomic_swap_64(ptep, 0);
-		if (l3pte_uncached_ram(opte)) {
-			/*
-			 * Break, invalidate, clean, then make: no CPU
-			 * may store through the old uncached mapping
-			 * after its page is cleaned.
-			 */
-			AARCH64_TLBI_BY_ASID_VA(
-			    PMAP_PAI(pm, cpu_tlb_info(ci))->pai_asid, va);
-			_pmap_sync_uncached(opte);
-		}
+		/*
+		 * Break, invalidate, clean, then make: no CPU may store
+		 * through the old mapping after a page is cleaned -- an
+		 * old uncached mapping's page here, a new one's below.
+		 */
+		AARCH64_TLBI_BY_ASID_VA(
+		    PMAP_PAI(pm, cpu_tlb_info(ci))->pai_asid, va);
+		_pmap_sync_uncached(opte);
 	} else {
 		if (pp != NULL)
 			pmap_pv_lock(pp);
