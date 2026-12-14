@@ -80,9 +80,21 @@ fbt_invop(uintptr_t addr, struct trapframe *frame, uintptr_t r0)
 		if ((uintptr_t)fbt->fbtp_patchpoint == addr) {
 			cpu->cpu_dtrace_caller = addr;
 
-			dtrace_probe(fbt->fbtp_id, frame->tf_regs.r_reg[0],
-			    frame->tf_regs.r_reg[1], frame->tf_regs.r_reg[2],
-			    frame->tf_regs.r_reg[3], frame->tf_regs.r_reg[4]);
+			/*
+			 * Entry: the arguments.  Return: the offset of
+			 * the return in the function and the value
+			 * returned, in x0, as on every other port.
+			 */
+			if (fbt->fbtp_roffset == 0)
+				dtrace_probe(fbt->fbtp_id,
+				    frame->tf_regs.r_reg[0],
+				    frame->tf_regs.r_reg[1],
+				    frame->tf_regs.r_reg[2],
+				    frame->tf_regs.r_reg[3],
+				    frame->tf_regs.r_reg[4]);
+			else
+				dtrace_probe(fbt->fbtp_id, fbt->fbtp_roffset,
+				    frame->tf_regs.r_reg[0], 0, 0, 0);
 
 			cpu->cpu_dtrace_caller = 0;
 			KASSERT(fbt->fbtp_savedval != 0);
@@ -236,6 +248,12 @@ again:
 	retfbt = fbt;
 
 	fbt->fbtp_patchpoint = instr;
+#ifdef __FreeBSD__
+	fbt->fbtp_roffset = (uintptr_t)instr - (uintptr_t)symval->value;
+#endif
+#ifdef __NetBSD__
+	fbt->fbtp_roffset = (uintptr_t)instr - (uintptr_t)value;
+#endif
 #ifdef __FreeBSD__
 	fbt->fbtp_ctl = lf;
 	fbt->fbtp_loadcnt = lf->loadcnt;
