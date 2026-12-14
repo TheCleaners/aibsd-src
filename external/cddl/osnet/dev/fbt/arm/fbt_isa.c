@@ -419,7 +419,7 @@ fbt_provide_module_cb(const char *name, int symindx, void *value,
 		KASSERTMSG((fbt->fbtp_rval >> 28) != 0, "fbt %p name %s rval 0x%08x",
 			   fbt, name, fbt->fbtp_rval);
 
-		fbt->fbtp_roffset = (uintptr_t)(instr - (uint32_t *) value);
+		fbt->fbtp_roffset = (uintptr_t)instr - (uintptr_t)value;
 		fbt->fbtp_patchval = PATCHVAL_ENCODE_COND(ldinstr(instr));
 
 		fbt->fbtp_savedval = ldinstr(instr);

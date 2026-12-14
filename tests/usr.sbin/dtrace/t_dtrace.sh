@@ -190,6 +190,32 @@ fbt_args_cleanup()
 	busy_stop
 }
 
+atf_test_case fbt_return
+fbt_return_head()
+{
+	atf_set "descr" "An fbt return probe gets the offset of the return" \
+	    "in its function (arg0) and the value returned (arg1)"
+	atf_set "require.user" "root"
+	atf_set "require.progs" "dtrace"
+}
+fbt_return_body()
+{
+	dtrace_setup
+	# open(2) of a missing file: sys_open returns ENOENT.  The
+	# offset is in bytes, so a multiple of 4 on every port with
+	# fixed-size instructions; x86's are not, and its check is the
+	# value alone.
+	atf_check -s exit:0 -o save:out -e ignore dtrace -q -n '
+	    fbt::sys_open:return /pid == $target && arg1 != 0/ {
+		printf("off=%d mod4=%d rv=%d\n", arg0, arg0 % 4, arg1);
+	    }' -c "cat /nonexistent/file"
+	case $(uname -m) in
+	amd64|i386)	atf_check -o match:'^off=[1-9][0-9]* mod4=[0-3] rv=2$' \
+			    cat out;;
+	*)		atf_check -o match:'^off=[1-9][0-9]* mod4=0 rv=2$' cat out;;
+	esac
+}
+
 atf_test_case print_struct cleanup
 print_struct_head()
 {
@@ -224,5 +250,6 @@ atf_init_test_cases()
 	atf_add_test_case module_types
 	atf_add_test_case kernel_globals
 	atf_add_test_case fbt_args
+	atf_add_test_case fbt_return
 	atf_add_test_case print_struct
 }
