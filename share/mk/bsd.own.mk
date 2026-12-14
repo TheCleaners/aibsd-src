@@ -83,6 +83,13 @@ NEED_OWN_INSTALL_TARGET?=	yes
 TOOLCHAIN_MISSING?=	no
 
 #
+# The C standard base's own C code is compiled to, kernel and userland
+# (bsd.sys.mk, sys/conf/Makefile.kern.inc).  Imported code built from
+# generated Makefiles keeps the standard its upstream asks for.
+#
+CSTD?=		gnu11
+
+#
 # GCC Using platforms.
 #
 .if ${MKGCC:Uyes} != "no"						# {

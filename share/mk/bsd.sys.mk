@@ -62,10 +62,10 @@ FFLAGS+=	${REPROFLAGS}
 # XXX Ideally we would not rely on GNU extensions.  alloca(3) no longer
 # needs them: <stdlib.h> names the compiler's built-in in strict modes
 # too (PR toolchain/58969), but other GNU extensions are still used, so
-# -std=gnu11 stays the default.
+# a GNU dialect stays the default (CSTD, bsd.own.mk).
 .if !defined(COVERITY_TOP_CONFIG) && empty(CFLAGS:M*-std=*)
-CFLAGS+=	${${ACTIVE_CC} == "clang":? -std=gnu11 :}
-CFLAGS+=	${${ACTIVE_CC} == "gcc":? -std=gnu11 :}
+CFLAGS+=	${${ACTIVE_CC} == "clang":? -std=${CSTD} :}
+CFLAGS+=	${${ACTIVE_CC} == "gcc":? -std=${CSTD} :}
 CFLAGS+=	${${ACTIVE_CC} == "pcc":? -std=gnu11 :}
 .endif
 
