@@ -1,0 +1,22 @@
+compiler-rt: the runtimes clang links into programs (builtins, the
+sanitizers, profile, XRay, libFuzzer), built by
+external/bsd/compiler_rt (and the kernel and libc parts of builtins).
+
+dist/ is compiler-rt from LLVM llvmorg-23.1.7, imported pristine.  Local
+changes are separate commits on top of the import; `git log -- dist`
+lists them.  Files generated from the runtimes at import time (the
+export lists under external/bsd/compiler_rt/<arch>/kept) are regenerated
+when a change alters what a runtime exports.
+
+Local changes:
+
+- The sanitizers intercept __libc_thr_create, __libc_thr_join and
+  __libc_thr_detach (TSan, ASan, LSan; MSan create and join) with the
+  same wrappers as pthread_create, pthread_join and pthread_detach
+  (__libc_thr_create calls the pthread_create wrapper rather than
+  aliasing it, so that reports keep naming pthread_create).
+  NetBSD's <pthread.h> renames pthread_join and pthread_detach, and
+  pthread_create under _NETBSD_PTHREAD_CREATE_WEAK, to those libc entry
+  points, so programs call them instead; without the aliases TSan saw
+  no joins (every joined thread reported as leaked) and ASan/LSan lost
+  track of thread exits.

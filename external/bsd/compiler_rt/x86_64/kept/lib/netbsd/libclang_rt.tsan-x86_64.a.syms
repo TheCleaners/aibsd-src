@@ -108,6 +108,9 @@
   ___interceptor___libc_rwlock_trywrlock;
   ___interceptor___libc_rwlock_unlock;
   ___interceptor___libc_rwlock_wrlock;
+  ___interceptor___libc_thr_create;
+  ___interceptor___libc_thr_detach;
+  ___interceptor___libc_thr_join;
   ___interceptor___libc_thr_once;
   ___interceptor___libc_thr_setcancelstate;
   ___interceptor___libc_thr_sigsetmask;
@@ -640,6 +643,9 @@
   __interceptor___libc_rwlock_trywrlock;
   __interceptor___libc_rwlock_unlock;
   __interceptor___libc_rwlock_wrlock;
+  __interceptor___libc_thr_create;
+  __interceptor___libc_thr_detach;
+  __interceptor___libc_thr_join;
   __interceptor___libc_thr_once;
   __interceptor___libc_thr_setcancelstate;
   __interceptor___libc_thr_sigsetmask;
@@ -1101,6 +1107,9 @@
   __interceptor_trampoline___libc_rwlock_trywrlock;
   __interceptor_trampoline___libc_rwlock_unlock;
   __interceptor_trampoline___libc_rwlock_wrlock;
+  __interceptor_trampoline___libc_thr_create;
+  __interceptor_trampoline___libc_thr_detach;
+  __interceptor_trampoline___libc_thr_join;
   __interceptor_trampoline___libc_thr_once;
   __interceptor_trampoline___libc_thr_setcancelstate;
   __interceptor_trampoline___libc_thr_sigsetmask;
@@ -1577,6 +1586,9 @@
   __libc_rwlock_trywrlock;
   __libc_rwlock_unlock;
   __libc_rwlock_wrlock;
+  __libc_thr_create;
+  __libc_thr_detach;
+  __libc_thr_join;
   __libc_thr_once;
   __libc_thr_setcancelstate;
   __libc_thr_sigsetmask;

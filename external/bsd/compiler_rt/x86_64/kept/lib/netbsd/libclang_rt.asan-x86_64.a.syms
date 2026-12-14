@@ -86,6 +86,9 @@
   ___interceptor___getvfsstat90;
   ___interceptor___gmtime50;
   ___interceptor___gmtime_r50;
+  ___interceptor___libc_thr_create;
+  ___interceptor___libc_thr_detach;
+  ___interceptor___libc_thr_join;
   ___interceptor___libc_thr_setcancelstate;
   ___interceptor___localtime_r50;
   ___interceptor___locatime50;
@@ -543,6 +546,9 @@
   __interceptor___getvfsstat90;
   __interceptor___gmtime50;
   __interceptor___gmtime_r50;
+  __interceptor___libc_thr_create;
+  __interceptor___libc_thr_detach;
+  __interceptor___libc_thr_join;
   __interceptor___libc_thr_setcancelstate;
   __interceptor___localtime_r50;
   __interceptor___locatime50;
@@ -931,6 +937,9 @@
   __interceptor_trampoline___getvfsstat90;
   __interceptor_trampoline___gmtime50;
   __interceptor_trampoline___gmtime_r50;
+  __interceptor_trampoline___libc_thr_create;
+  __interceptor_trampoline___libc_thr_detach;
+  __interceptor_trampoline___libc_thr_join;
   __interceptor_trampoline___libc_thr_setcancelstate;
   __interceptor_trampoline___localtime_r50;
   __interceptor_trampoline___locatime50;
@@ -1334,6 +1343,9 @@
   __interceptor_wordexp;
   __interceptor_write;
   __interceptor_writev;
+  __libc_thr_create;
+  __libc_thr_detach;
+  __libc_thr_join;
   __libc_thr_setcancelstate;
   __localtime_r50;
   __locatime50;
