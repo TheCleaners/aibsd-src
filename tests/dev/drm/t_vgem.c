@@ -281,7 +281,9 @@ ATF_TC_HEAD(share_other_device, tc)
  * (drm_gem_dma_prime_import_sg_table).  EIO from vc4 is ours: its DMA
  * reaches the low 1 GB on BCM2711, and bus_dmamap_load_raw does not
  * bounce a page beyond that, where Linux would (core change 101).  Only
- * that is returned as true, for the caller to mark as expected.
+ * that is returned as true; share_vc4_reach marks it as expected.  Any
+ * other refusal fails the case at once (ATF_REQUIRE): an expected
+ * failure ends a case without looking at earlier ATF_CHECK failures.
  */
 static bool
 import_into(int vfd, int ofd, const char *oname, unsigned w, unsigned h)
@@ -299,7 +301,7 @@ import_into(int vfd, int ofd, const char *oname, unsigned w, unsigned h)
 	if (ioctl(ofd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &ih) == 0) {
 		memset(&gc, 0, sizeof(gc));
 		gc.handle = ih.handle;
-		ATF_CHECK(ioctl(ofd, DRM_IOCTL_GEM_CLOSE, &gc) == 0);
+		ATF_REQUIRE(ioctl(ofd, DRM_IOCTL_GEM_CLOSE, &gc) == 0);
 	} else if ((e = errno) == ENODEV) {
 		/* declined */
 	} else if (strcmp(oname, "vc4") == 0 && e == EINVAL &&
@@ -308,7 +310,7 @@ import_into(int vfd, int ofd, const char *oname, unsigned w, unsigned h)
 	} else if (strcmp(oname, "vc4") == 0 && e == EIO) {
 		nobounce = true;
 	} else {
-		ATF_CHECK_MSG(false, "import of %zu bytes into %s: %s",
+		ATF_REQUIRE_MSG(false, "import of %zu bytes into %s: %s",
 		    vb.size, oname, strerror(e));
 	}
 	ATF_REQUIRE(close(dfd) == 0);
@@ -368,7 +370,6 @@ import_from(int vfd, int ofd, const char *oname)
 ATF_TC_BODY(share_other_device, tc)
 {
 	char path[32], oname[64];
-	bool nobounce = false;
 	int i, n, vfd, ofd;
 
 	vfd = vgem_open(tc);
@@ -379,9 +380,12 @@ ATF_TC_BODY(share_other_device, tc)
 		drm_name(ofd, oname, sizeof(oname));
 		if (strcmp(oname, "vgem") != 0) {
 			n++;
-			/* One page is contiguous: vc4 may not say EINVAL.  */
-			nobounce |= import_into(vfd, ofd, oname, 32, 32);
-			nobounce |= import_into(vfd, ofd, oname, 64, 64);
+			/*
+			 * One page is contiguous: vc4 may not say EINVAL.
+			 * vc4's EIO is share_vc4_reach's to report.
+			 */
+			(void)import_into(vfd, ofd, oname, 32, 32);
+			(void)import_into(vfd, ofd, oname, 64, 64);
 			import_from(vfd, ofd, oname);
 		}
 		ATF_REQUIRE(close(ofd) == 0);
@@ -389,10 +393,44 @@ ATF_TC_BODY(share_other_device, tc)
 	ATF_REQUIRE(close(vfd) == 0);
 	if (n == 0)
 		atf_tc_skip("no other DRM device");
-	if (nobounce) {
+}
+
+ATF_TC(share_vc4_reach);
+ATF_TC_HEAD(share_vc4_reach, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "vc4 imports vgem buffers wherever their pages lie, as Linux "
+	    "does by bouncing them into the reach of its DMA");
+}
+ATF_TC_BODY(share_vc4_reach, tc)
+{
+	char path[32], oname[64];
+	int i, n, eio, vfd, ofd;
+
+	vfd = vgem_open(tc);
+	for (i = n = eio = 0; i < 16; i++) {
+		snprintf(path, sizeof(path), "/dev/dri/card%d", i);
+		if ((ofd = open(path, O_RDWR | O_CLOEXEC)) == -1)
+			continue;
+		drm_name(ofd, oname, sizeof(oname));
+		if (strcmp(oname, "vc4") == 0) {
+			/*
+			 * Several buffers of one page and of four, for a
+			 * page above the low 1 GB.
+			 */
+			for (n = 0; n < 16; n++)
+				eio += import_into(vfd, ofd, oname,
+				    n & 1 ? 64 : 32, n & 1 ? 64 : 32);
+		}
+		ATF_REQUIRE(close(ofd) == 0);
+	}
+	ATF_REQUIRE(close(vfd) == 0);
+	if (n == 0)
+		atf_tc_skip("no vc4 device");
+	if (eio > 0) {
 		atf_tc_expect_fail("core change 101: bus_dmamap_load_raw "
 		    "does not bounce a page beyond vc4's DMA reach");
-		atf_tc_fail("vc4 refused a buffer it could not reach (EIO)");
+		atf_tc_fail("vc4 refused %d of %d buffers (EIO)", eio, n);
 	}
 }
 
@@ -782,6 +820,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, buffer_export);
 	ATF_TP_ADD_TC(tp, fence_poll);
 	ATF_TP_ADD_TC(tp, share_other_device);
+	ATF_TP_ADD_TC(tp, share_vc4_reach);
 	ATF_TP_ADD_TC(tp, dmabuf_sync);
 	ATF_TP_ADD_TC(tp, dmabuf_export_sync_file);
 	ATF_TP_ADD_TC(tp, dmabuf_import_sync_file);
