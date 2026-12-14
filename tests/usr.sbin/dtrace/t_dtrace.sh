@@ -238,9 +238,39 @@ fbt_unsafe_body()
 		print; bad = 1
 	    }
 	    END { exit !bad }' probes
-	# The rule that keeps them out still admits big C frames.
-	atf_check -s exit:0 -o ignore -e empty \
-	    grep -E '[[:space:]]uvm_fault_internal[[:space:]]+entry$' probes
+	# The rule that keeps them out still admits big C frames:
+	# uvm_fault_internal's starts with "sub sp, sp, #imm" (checked,
+	# for a compiler may one day give it another prologue).
+	atf_check -s exit:0 -o save:insn -e empty dtrace -q -n '
+	    BEGIN {
+		printf("%x\n", *(uint32_t *)&`uvm_fault_internal);
+		exit(0);
+	    }'
+	case $(cat insn) in
+	d1[0-3]?????)
+		atf_check -s exit:0 -o ignore -e empty grep -E \
+		    '[[:space:]]uvm_fault_internal[[:space:]]+entry$' probes;;
+	*)	echo "uvm_fault_internal starts with $(cat insn), not" \
+		    "sub sp: the sub-sp rule is not exercised";;
+	esac
+}
+
+atf_test_case fbt_no_cold
+fbt_no_cold_head()
+{
+	atf_set "descr" "No kernel or module function has a .cold part," \
+	    "whose branch fbt would take for a return (core change 103)"
+	atf_set "require.user" "root"
+	atf_set "require.progs" "nm"
+}
+fbt_no_cold_body()
+{
+	case $(uname -p) in
+	aarch64*)	;;
+	*)		atf_skip "fbt's return search is checked on aarch64";;
+	esac
+	atf_check -s exit:0 -o save:syms -e ignore nm /dev/ksyms
+	atf_check -s exit:1 -o empty -e empty grep -F '.cold' syms
 }
 
 atf_test_case print_struct cleanup
@@ -279,5 +309,6 @@ atf_init_test_cases()
 	atf_add_test_case fbt_args
 	atf_add_test_case fbt_return
 	atf_add_test_case fbt_unsafe
+	atf_add_test_case fbt_no_cold
 	atf_add_test_case print_struct
 }
