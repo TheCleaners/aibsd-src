@@ -32,6 +32,8 @@
 #ifndef _SYS_COMMON_INT_LIMITS_H_
 #define _SYS_COMMON_INT_LIMITS_H_
 
+#include <sys/common_int_fast.h>
+
 #ifndef __SIG_ATOMIC_MAX__
 #error Your compiler does not provide limit macros.
 #endif

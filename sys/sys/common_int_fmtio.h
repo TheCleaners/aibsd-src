@@ -32,6 +32,8 @@
 #ifndef _SYS_COMMON_INT_FMTIO_H_
 #define _SYS_COMMON_INT_FMTIO_H_
 
+#include <sys/common_int_fast.h>
+
 #ifndef __INTPTR_FMTd__
 #error Your compiler does not provide format string macros.
 #endif

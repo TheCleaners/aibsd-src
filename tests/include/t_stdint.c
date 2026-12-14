@@ -31,7 +31,9 @@ __COPYRIGHT("@(#) Copyright (c) 2008, 2010\
  The NetBSD Foundation, inc. All rights reserved.");
 __RCSID("$NetBSD: t_stdint.c,v 1.1 2010/07/17 19:26:27 jmmv Exp $");
 
+#include <inttypes.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <atf-c.h>
 
@@ -47,9 +49,35 @@ ATF_TC_BODY(int16, tc)
 	ATF_CHECK(INT16_MIN < UINT16_MAX);
 }
 
+/*
+ * NetBSD's int_fast8_t and int_fast16_t are int (and unsigned int), as
+ * the system's libraries were built with them, whichever compiler
+ * builds the program.
+ */
+ATF_TC_WITHOUT_HEAD(fast_types_abi);
+ATF_TC_BODY(fast_types_abi, tc)
+{
+#if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__) || \
+    defined(__arm__) || defined(__riscv)
+	ATF_CHECK(_Generic((int_fast8_t)0, int: 1, default: 0));
+	ATF_CHECK(_Generic((int_fast16_t)0, int: 1, default: 0));
+	ATF_CHECK(_Generic((uint_fast8_t)0, unsigned int: 1, default: 0));
+	ATF_CHECK(_Generic((uint_fast16_t)0, unsigned int: 1, default: 0));
+	ATF_CHECK_EQ(INT_FAST8_MAX, INT32_MAX);
+	ATF_CHECK_EQ(INT_FAST16_MIN, INT32_MIN);
+	ATF_CHECK_EQ(UINT_FAST16_MAX, UINT32_MAX);
+	ATF_CHECK_STREQ(PRIdFAST8, "d");
+	ATF_CHECK_STREQ(PRIuFAST16, "u");
+	ATF_CHECK_STREQ(SCNxFAST8, "x");
+#else
+	atf_tc_skip("NetBSD's choice not recorded for this port");
+#endif
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
+	ATF_TP_ADD_TC(tp, fast_types_abi);
 	ATF_TP_ADD_TC(tp, int8);
 	ATF_TP_ADD_TC(tp, int16);
 

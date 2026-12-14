@@ -32,6 +32,8 @@
 #ifndef _SYS_COMMON_INT_MWGWTYPES_H_
 #define _SYS_COMMON_INT_MWGWTYPES_H_
 
+#include <sys/common_int_fast.h>
+
 #ifndef __UINT_FAST64_TYPE__
 #error Your compiler does not provide min/fast width type macros.
 #endif
