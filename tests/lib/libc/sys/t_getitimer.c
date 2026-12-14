@@ -31,6 +31,7 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: t_getitimer.c,v 1.6 2026/02/07 01:47:23 riastradh Exp $");
 
+#include <sys/sysctl.h>
 #include <sys/time.h>
 
 #include <atf-c.h>
@@ -293,6 +294,124 @@ ATF_TC_BODY(setitimer_never_early, tc)
 	check_never_early(arm_itimer_real, CLOCK_REALTIME);
 }
 
+/*
+ * CPU-time timers are charged a tick at a time; an interval shorter
+ * than a tick expires several times in one.  The timer keeps running
+ * with a sane value, and timer_getoverrun counts the further
+ * expirations.
+ */
+static volatile sig_atomic_t cpu_fired;
+
+static void
+cpu_handler(int sig)
+{
+	cpu_fired++;
+}
+
+static void
+burn_cpu(double seconds)
+{
+	struct timespec t0, t;
+	volatile unsigned long x = 0;
+
+	ATF_REQUIRE(clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t0) == 0);
+	do {
+		for (int i = 0; i < 100000; i++)
+			x += i;
+		ATF_REQUIRE(clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t) == 0);
+	} while ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9 <
+	    seconds);
+}
+
+static void
+check_short_cpu_interval(int which, int sig)
+{
+	struct itimerval itv, cur;
+
+	cpu_fired = 0;
+	ATF_REQUIRE(signal(sig, cpu_handler) != SIG_ERR);
+	memset(&itv, 0, sizeof(itv));
+	itv.it_value.tv_usec = 1;
+	itv.it_interval.tv_usec = 1;
+	ATF_REQUIRE(setitimer(which, &itv, NULL) == 0);
+	burn_cpu(0.3);
+	ATF_REQUIRE(getitimer(which, &cur) == 0);
+	memset(&itv, 0, sizeof(itv));
+	ATF_REQUIRE(setitimer(which, &itv, NULL) == 0);
+
+	ATF_CHECK_MSG(cpu_fired > 0, "no signal");
+	ATF_CHECK_MSG(cur.it_value.tv_sec >= 0 &&
+	    cur.it_value.tv_usec >= 0 && cur.it_value.tv_usec < 1000000,
+	    "value %jd.%06ld", (intmax_t)cur.it_value.tv_sec,
+	    (long)cur.it_value.tv_usec);
+}
+
+ATF_TC(setitimer_prof_short_interval);
+ATF_TC_HEAD(setitimer_prof_short_interval, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "ITIMER_PROF with an interval shorter than a clock tick");
+}
+ATF_TC_BODY(setitimer_prof_short_interval, tc)
+{
+	check_short_cpu_interval(ITIMER_PROF, SIGPROF);
+}
+
+ATF_TC(setitimer_virtual_short_interval);
+ATF_TC_HEAD(setitimer_virtual_short_interval, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "ITIMER_VIRTUAL with an interval shorter than a clock tick");
+}
+ATF_TC_BODY(setitimer_virtual_short_interval, tc)
+{
+	check_short_cpu_interval(ITIMER_VIRTUAL, SIGVTALRM);
+}
+
+ATF_TC(timer_virtual_short_interval_overruns);
+ATF_TC_HEAD(timer_virtual_short_interval_overruns, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A CLOCK_VIRTUAL timer whose interval is shorter than a clock "
+	    "tick counts the expirations within a tick as overruns");
+}
+ATF_TC_BODY(timer_virtual_short_interval_overruns, tc)
+{
+	struct sigevent ev;
+	struct itimerspec its;
+	struct clockinfo ci;
+	size_t len = sizeof(ci);
+	const int mib[] = { CTL_KERN, KERN_CLOCKRATE };
+	sigset_t set;
+	timer_t t;
+	int sig, over;
+
+	ATF_REQUIRE(sysctl(mib, __arraycount(mib), &ci, &len, NULL, 0) == 0);
+
+	sigemptyset(&set);
+	sigaddset(&set, SIGVTALRM);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+	memset(&ev, 0, sizeof(ev));
+	ev.sigev_notify = SIGEV_SIGNAL;
+	ev.sigev_signo = SIGVTALRM;
+	ATF_REQUIRE(timer_create(CLOCK_VIRTUAL, &ev, &t) == 0);
+	memset(&its, 0, sizeof(its));
+	its.it_value.tv_nsec = 1000;
+	its.it_interval.tv_nsec = 1000;
+	ATF_REQUIRE(timer_settime(t, 0, &its, NULL) == 0);
+	burn_cpu(10.0 / ci.hz);
+	ATF_REQUIRE(sigwait(&set, &sig) == 0);
+	over = timer_getoverrun(t);
+	ATF_REQUIRE(timer_delete(t) == 0);
+
+	/*
+	 * Ten ticks of CPU time at an interval of a few microseconds are
+	 * thousands of expirations: timer_getoverrun reports its maximum,
+	 * DELAYTIMER_MAX.  Counting one per tick would give about ten.
+	 */
+	ATF_CHECK_EQ_MSG(over, DELAYTIMER_MAX, "%d overruns", over);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -303,6 +422,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, setitimer_old);
 	ATF_TP_ADD_TC(tp, setitimer_invalidtime);
 	ATF_TP_ADD_TC(tp, setitimer_never_early);
+	ATF_TP_ADD_TC(tp, setitimer_prof_short_interval);
+	ATF_TP_ADD_TC(tp, setitimer_virtual_short_interval);
+	ATF_TP_ADD_TC(tp, timer_virtual_short_interval_overruns);
 
 	return atf_no_error();
 }

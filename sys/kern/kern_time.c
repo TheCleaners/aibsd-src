@@ -829,8 +829,10 @@ itimer_fini(struct itimer * const it)
  *	which must be less than a second, i.e. < 1000000000.  If the timer
  *	expires, then reload it.  In this case, carry over (nsec - old value)
  *	to reduce the value reloaded into the timer so that the timer does
- *	not drift.  This routine assumes that it is called in a context where
- *	the timers on which it is operating cannot change in value.
+ *	not drift; an interval shorter than nsec expired more than once,
+ *	and the further expirations count as overruns.  This routine
+ *	assumes that it is called in a context where the timers on which
+ *	it is operating cannot change in value.
  *
  *	Returns true if the timer has expired.
  */
@@ -860,6 +862,21 @@ itimer_decr(struct itimer *it, int nsec)
 	/* expired, exactly at end of interval */
  expire:
 	if (timespecisset(&itp->it_interval)) {
+		/*
+		 * An interval may be shorter than the tick that charges
+		 * it: the timer then expired more than once in it.  Count
+		 * the further expirations as overruns, as the callout of
+		 * a real timer does, and keep the remainder.
+		 */
+		const int64_t ival = (int64_t)itp->it_interval.tv_sec *
+		    1000000000 + itp->it_interval.tv_nsec;
+		if (nsec >= ival) {
+			const int64_t more = nsec / ival;
+
+			it->it_overruns += MIN(INT_MAX - it->it_overruns,
+			    more);
+			nsec %= ival;
+		}
 		itp->it_value = itp->it_interval;
 		itp->it_value.tv_nsec -= nsec;
 		if (itp->it_value.tv_nsec < 0) {
