@@ -120,6 +120,43 @@ fbt_patch_tracepoint(fbt_probe_t *fbt, fbt_patchval_t val)
 	cpu_icache_sync_range((vm_offset_t)fbt->fbtp_patchpoint, sizeof(val));
 }
 
+/*
+ * Whether a C frame is set up in the instructions from instr on:
+ * "stp x29, x30, [sp, #M]" (no writeback) followed at once by
+ * "add x29, sp, #M", the frame record stored and the frame pointer set
+ * to it (kernels are built with frame pointers).  The compiler may
+ * schedule other instructions between the sub and the store.  The
+ * exception vectors and cpu_switchto store x29 and x30 the same way but
+ * never point x29 at them.
+ */
+static bool
+fbt_frame_record_follows(const uint32_t *instr, const uint32_t *limit)
+{
+	const uint32_t *end = instr + 16;
+
+	for (; instr + 1 < limit && instr < end; instr++) {
+		const uint32_t in = le32toh(instr[0]);
+		const uint32_t next = le32toh(instr[1]);
+		uint32_t off;
+
+		if ((in & LDP_STP_MASK) != STP_64_OFF ||
+		    ((in >> LDP_STP_RT_SHIFT) & LDP_STP_R_MASK) !=
+		    AARCH64_REG_FP ||
+		    ((in >> LDP_STP_RT2_SHIFT) & LDP_STP_R_MASK) !=
+		    AARCH64_REG_LR ||
+		    ((in >> LDP_STP_RN_SHIFT) & LDP_STP_RN_MASK) !=
+		    AARCH64_REG_SP)
+			continue;
+		/* The stp's imm7 is in units of 8 bytes; M >= 0 here.  */
+		off = ((in >> OFFSET_SHIFT) & ((1u << OFFSET_SIZE) - 1)) * 8;
+		return (next & SUB_MASK) == ADD_INSTR &&
+		    ((next >> SUB_RD_SHIFT) & SUB_R_MASK) == AARCH64_REG_FP &&
+		    ((next >> SUB_RN_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP &&
+		    ((next >> SUB_IMM_SHIFT) & SUB_IMM_MASK) == off;
+	}
+	return false;
+}
+
 #if defined(__FreeBSD__)
 int
 fbt_provide_module_function(linker_file_t lf, int symindx,
@@ -171,12 +208,22 @@ fbt_provide_module_cb(const char *name, int symindx, void *value,
 	}
 
 	/*
+	 * The exception vectors and their entry and exit paths: a
+	 * breakpoint there recurses (el1h_sync_handler) or fires before
+	 * ELR_EL1 and SPSR_EL1 are saved.
+	 */
+	if (strncmp(name, "el0", 3) == 0 || strncmp(name, "el1", 3) == 0)
+		return 0;
+
+	/*
 	 * The entry probe goes on the first instruction that makes the
 	 * frame: "stp x29, x30, [sp, #-N]!", or "sub sp, sp, #N" in a
-	 * function whose frame is too big for the stp's offset (it then
-	 * stores x29 and x30 without writeback).  dtrace_invop_start
+	 * function whose frame is too big for the stp's offset, which
+	 * then stores x29 and x30 without writeback.  dtrace_invop_start
 	 * emulates either on sp, so a pre-indexed stp to another base
-	 * does not count.
+	 * does not count, and a sub counts only with a C frame set up
+	 * after it: assembly that allocates stack (the exception vectors,
+	 * cpu_switchto) is no prologue to probe.
 	 */
 	for (; instr < limit; instr++) {
 		const uint32_t in = le32toh(*instr);
@@ -187,7 +234,8 @@ fbt_provide_module_cb(const char *name, int symindx, void *value,
 				break;
 		} else if ((in & SUB_MASK) == SUB_INSTR &&
 		    ((in >> SUB_RD_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP &&
-		    ((in >> SUB_RN_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP)
+		    ((in >> SUB_RN_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP &&
+		    fbt_frame_record_follows(instr + 1, limit))
 			break;
 	}
 

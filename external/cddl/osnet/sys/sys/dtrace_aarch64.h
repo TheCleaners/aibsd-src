@@ -48,6 +48,17 @@
 #define	SUB_IMM_SHIFT		10
 #define	SUB_IMM_MASK		0xfff
 
+/* STP (64-bit, signed offset, no writeback): stp Xt, Xt2, [Xn|sp, #imm].  */
+#define	STP_64_OFF		0xa9000000
+#define	LDP_STP_RT_SHIFT	0
+#define	LDP_STP_RT2_SHIFT	10
+#define	LDP_STP_R_MASK		0x1f
+
+/* ADD (immediate), 64-bit, unshifted imm12: add Xd|sp, Xn|sp, #imm.  */
+#define	ADD_INSTR		0x91000000
+
+#define	AARCH64_REG_FP		29
+#define	AARCH64_REG_LR		30
 #define	AARCH64_REG_SP		31
 
 #endif	/* _SYS_DTRACE_AARCH64_H_ */

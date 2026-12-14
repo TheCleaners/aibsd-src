@@ -216,6 +216,33 @@ fbt_return_body()
 	esac
 }
 
+atf_test_case fbt_unsafe
+fbt_unsafe_head()
+{
+	atf_set "descr" "fbt puts no probes on the exception vectors or" \
+	    "the context switch, where a breakpoint recurses or fires" \
+	    "with the interrupted state unsaved"
+	atf_set "require.user" "root"
+	atf_set "require.progs" "dtrace"
+}
+fbt_unsafe_body()
+{
+	case $(uname -p) in
+	aarch64*)	;;
+	*)		atf_skip "the functions checked are aarch64's";;
+	esac
+	dtrace_setup
+	atf_check -s exit:0 -o save:probes -e empty dtrace -l -P fbt
+	atf_check -s exit:1 -o empty -e empty awk '
+	    $5 == "entry" && ($4 ~ /^el[01]/ || $4 == "cpu_switchto") {
+		print; bad = 1
+	    }
+	    END { exit !bad }' probes
+	# The rule that keeps them out still admits big C frames.
+	atf_check -s exit:0 -o ignore -e empty \
+	    grep -E '[[:space:]]uvm_fault_internal[[:space:]]+entry$' probes
+}
+
 atf_test_case print_struct cleanup
 print_struct_head()
 {
@@ -251,5 +278,6 @@ atf_init_test_cases()
 	atf_add_test_case kernel_globals
 	atf_add_test_case fbt_args
 	atf_add_test_case fbt_return
+	atf_add_test_case fbt_unsafe
 	atf_add_test_case print_struct
 }
