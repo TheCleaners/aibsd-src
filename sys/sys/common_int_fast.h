@@ -18,13 +18,20 @@
  *
  * Only for the ports where GCC's choice was confirmed; elsewhere the
  * compiler's macros stay as they are.
+ *
+ * Only for hosted code, which is all code that links against the
+ * system's libraries.  In freestanding code clang's own <stdint.h>
+ * does not defer to ours: it defines the fast types as its least
+ * types, and a file may include both headers, in either order, so ours
+ * must then agree with it.
  */
 
 #ifndef _SYS_COMMON_INT_FAST_H_
 #define _SYS_COMMON_INT_FAST_H_
 
-#if defined(__clang__) && (defined(__x86_64__) || defined(__i386__) || \
-    defined(__aarch64__) || defined(__arm__) || defined(__riscv))
+#if defined(__clang__) && __STDC_HOSTED__ - 0 && \
+    (defined(__x86_64__) || defined(__i386__) || defined(__aarch64__) || \
+    defined(__arm__) || defined(__riscv))
 
 #undef	__INT_FAST8_TYPE__
 #undef	__INT_FAST16_TYPE__

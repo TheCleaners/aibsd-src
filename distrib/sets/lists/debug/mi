@@ -1850,6 +1850,7 @@
 ./usr/libdata/debug/usr/tests/include/t_paths.debug			tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_stddef.debug			tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_stdint.debug			tests-include-tests	debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/include/t_stdint_freestanding.debug	tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_types.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/kernel/arch/amd64/t_ptrace_wait.debug	tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/kernel/arch/amd64/t_ptrace_wait3.debug	tests-obsolete		obsolete,compattestfile
