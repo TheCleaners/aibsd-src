@@ -31,6 +31,7 @@
 
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/sysctl.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/wait.h>
@@ -38,12 +39,14 @@
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <lwp.h>
 #include <paths.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <signal.h>
+#include <string.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -2136,7 +2139,40 @@ ATF_TC_BODY(pollclosedpeer_socketpair1_delayed_thread_read, tc)
 struct pollclosedself_thread_ctx {
 	pthread_barrier_t bar;
 	int fd;
+	lwpid_t poller;
 };
+
+/*
+ * Wait until LWP lid of this process sleeps in poll(2), at most about
+ * two seconds.  A short sleep is not enough: with timers that fire at
+ * their time rather than on the next tick, usleep(1) returns before
+ * the other thread has started to wait, and the close then comes
+ * first.
+ */
+static void
+wait_until_polling(lwpid_t lid)
+{
+	struct kinfo_lwp kl[64];
+	size_t len;
+	int i, n, tries;
+
+	for (tries = 0; tries < 2000; tries++) {
+		const int mib[] = { CTL_KERN, KERN_LWP, getpid(),
+		    sizeof(kl[0]), __arraycount(kl) };
+
+		len = sizeof(kl);
+		if (sysctl(mib, __arraycount(mib), kl, &len, NULL, 0) == -1)
+			break;
+		n = len / sizeof(kl[0]);
+		for (i = 0; i < n; i++) {
+			if (kl[i].l_lid == lid && kl[i].l_stat == LSSLEEP &&
+			    strcmp(kl[i].l_wmesg, "poll") == 0)
+				return;
+		}
+		RL(usleep(1000));
+	}
+	fprintf(stderr, "[thread] poller not seen sleeping in poll\n");
+}
 
 static void *
 pollclosedself_thread(void *cookie)
@@ -2145,7 +2181,7 @@ pollclosedself_thread(void *cookie)
 
 	fprintf(stderr, "[thread] wait for barrier\n");
 	(void)pthread_barrier_wait(&C->bar);
-	RL(usleep(1));
+	wait_until_polling(C->poller);
 	fprintf(stderr, "[thread] closing fd\n");
 	RL(close(C->fd));
 	fprintf(stderr, "[thread] closed fd\n");
@@ -2162,6 +2198,7 @@ check_pollclosedself_thread(int fd, int events)
 	char actbuf[128], expbuf[128];
 
 	C->fd = fd;
+	C->poller = _lwp_self();
 	RZ(pthread_barrier_init(&C->bar, NULL, 2));
 	RZ(pthread_create(&t, NULL, &pollclosedself_thread, C));
 
