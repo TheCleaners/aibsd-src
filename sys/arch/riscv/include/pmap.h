@@ -157,6 +157,7 @@ bool	pmap_md_ok_to_steal_p(const uvm_physseg_t, size_t);
 void	pmap_md_tlb_info_attach(struct pmap_tlb_info *, struct cpu_info *);
 
 void	pmap_pte_xmae(void);
+void	pmap_pte_svpbmt(bool);
 void	pmap_bootstrap(vaddr_t, vaddr_t);
 
 vsize_t	pmap_kenter_range(vaddr_t, paddr_t, vsize_t, vm_prot_t, u_int);
@@ -185,6 +186,10 @@ extern vaddr_t pmap_direct_end;
 #define	DEVMAP_FLAGS		PMAP_DEV
 
 #ifdef __PMAP_PRIVATE
+
+bool	pmap_md_pte_uncached_ram_p(pt_entry_t);
+void	pmap_md_sync_uncached_ram(paddr_t);
+#define	pmap_md_pte_uncached_ram_p	pmap_md_pte_uncached_ram_p
 
 static inline bool
 pmap_md_kernel_vaddr_p(vaddr_t va)

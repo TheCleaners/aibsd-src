@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: cpu.c,v 1.12 2026/09/29 18:46:38 skrll Exp $");
 
 #include <riscv/cpu.h>
 #include <riscv/cpuvar.h>
+#include <riscv/cpufunc.h>
 #include <riscv/machdep.h>
 #include <riscv/sbi.h>
 #include <riscv/sysreg.h>
@@ -169,6 +170,10 @@ cpu_identify(device_t self, struct cpu_info *ci)
 	aprint_verbose_dev(ci->ci_dev,
 	    "vendor 0x%" PRIxREGISTER " arch. %" PRIxREGISTER " imp. %" PRIx32 "\n",
 	    mvendorid, marchid, mimpid);
+	if (device_unit(self) == 0)
+		aprint_normal_dev(self, "memory types %s, cache ops %s"
+		    " (%u-byte blocks)\n", riscv_memtypes, riscv_cacheops,
+		    riscv_dcache_align);
 }
 
 

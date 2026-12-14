@@ -44,6 +44,7 @@ __RCSID("$NetBSD: pmap_machdep.c,v 1.30 2026/11/27 08:40:44 skrll Exp $");
 
 #include <uvm/uvm.h>
 
+#include <riscv/cpufunc.h>
 #include <riscv/machdep.h>
 #include <riscv/sbi.h>
 #include <riscv/sysreg.h>
@@ -97,12 +98,18 @@ pmap_copy_page(paddr_t src, paddr_t dst)
 pt_entry_t
 pte_enter_flags_to_pbmt(int flags)
 {
-	if (flags & PMAP_DEV) {
+	if (flags & PMAP_DEV)
 		return pmap_pte_io;
-	} else if (flags & PMAP_NOCACHE) {
+	/* The cache field is an enumeration: WRITE_BACK is 0x300.  */
+	switch (flags & PMAP_CACHE_MASK) {
+	case PMAP_NOCACHE:
+	case PMAP_NOCACHE_OVR:
+	case PMAP_WRITE_COMBINE:
+		/* NC is weakly ordered and idempotent: write-combining.  */
 		return pmap_pte_nc;
+	default:
+		return pmap_pte_pma;
 	}
-	return pmap_pte_pma;
 }
 #endif
 
@@ -284,6 +291,70 @@ pmap_md_grow(pmap_pdetab_t *ptb, vaddr_t va, vsize_t vshift,
 		if (*remaining == 0)
 			return;
 	}
+#endif
+}
+
+/*
+ * Svpbmt memory types.  Without cache-block operations the pmap cannot
+ * clean a page of RAM before mapping it non-cacheable, and the cached
+ * and uncached views of the page would disagree (pmap_md_sync_uncached_ram):
+ * non-cacheable and write-combining requests then keep the physical
+ * memory attributes (PMA: cacheable for RAM, I/O for device memory), and
+ * only device mappings take IO.
+ */
+void
+pmap_pte_svpbmt(bool nc)
+{
+#ifdef _LP64
+	pmap_pte_pbmt_mask = PTE_PBMT;
+	pmap_pte_pma       = PTE_PBMT_PMA;
+	pmap_pte_nc        = nc ? PTE_PBMT_NC : PTE_PBMT_PMA;
+	pmap_pte_io        = PTE_PBMT_IO;
+#endif
+}
+
+#ifdef _LP64
+static struct evcnt pmap_uncached_syncs =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "pmap", "uncached RAM cleaned");
+EVCNT_ATTACH_STATIC(pmap_uncached_syncs);
+static struct evcnt pmap_uncached_nosyncs =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "pmap",
+	"uncached RAM not cleaned (no cache ops)");
+EVCNT_ATTACH_STATIC(pmap_uncached_nosyncs);
+#endif
+
+/*
+ * Whether a valid entry maps RAM with a memory type other than the
+ * cacheable one (see pmap_md_sync_uncached_ram in uvm/pmap/pmap.c).
+ */
+bool
+pmap_md_pte_uncached_ram_p(pt_entry_t pte)
+{
+#ifdef _LP64
+	if (!pte_valid_p(pte) || (pte & pmap_pte_pbmt_mask) == pmap_pte_pma)
+		return false;
+	return uvm_physseg_valid_p(
+	    uvm_physseg_find(atop(pte_to_paddr(pte)), NULL));
+#else
+	return false;
+#endif
+}
+
+/*
+ * Clean and invalidate a page of RAM through the direct map.  Harts
+ * without cache-block operations (Zicbom or the T-Head ones) get no
+ * non-cacheable mappings of RAM (pmap_pte_svpbmt); what remains is a
+ * device (I/O) mapping of RAM, which is counted, as nothing can be done.
+ */
+void
+pmap_md_sync_uncached_ram(paddr_t pa)
+{
+#ifdef _LP64
+	if (riscv_cacheops_p) {
+		cpu_dcache_wbinv_range(PMAP_DIRECT_MAP(pa), PAGE_SIZE);
+		pmap_uncached_syncs.ev_count++;
+	} else
+		pmap_uncached_nosyncs.ev_count++;
 #endif
 }
 

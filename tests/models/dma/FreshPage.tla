@@ -17,12 +17,18 @@
  * reach RAM whenever the CPU writes the lines back.  The program's
  * mapping goes past the cache, straight to RAM (linux_vma_enter with
  * pgprot_writecombine).  The device reads RAM.  Two steps empty the
- * cache of the page: the aarch64 pmap cleans and invalidates a page of
- * RAM when it enters an uncached mapping of it (_pmap_enter,
- * _pmap_sync_uncached), and the sync when the buffer is mapped for the
- * device (dma_map_sg_attrs: bus_dmamap_sync, PREREAD | PREWRITE) does,
- * leaving out every segment that the map holds as coherent
- * (_bus_dmamap_sync_linear).  The arm32 and riscv pmaps do not clean.
+ * cache of the page: the pmap cleans and invalidates a page of RAM when
+ * it enters an uncached mapping of it (aarch64 _pmap_enter and
+ * _pmap_sync_uncached; arm32 with ARMv6/v7 MMUs pmap_enter,
+ * pmap_kenter_pa and pmap_sync_uncached_ram; riscv through the shared
+ * uvm/pmap pmap_enter and pmap_md_sync_uncached_ram), and the sync when
+ * the buffer is mapped for the device (dma_map_sg_attrs:
+ * bus_dmamap_sync, PREREAD | PREWRITE) does, leaving out every segment
+ * that the map holds as coherent (_bus_dmamap_sync_linear).  The arm32
+ * pmaps of older MMUs do not clean (nor map a managed page uncached on
+ * request).  On riscv harts without cache-block operations nothing can
+ * clean, so the pmap maps no RAM non-cacheable there (set_cpufuncs,
+ * pmap_pte_svpbmt, pte_enter_flags_to_pbmt).
  *
  * Checked:
  * - what the program has written to a page stays in RAM (Kept);
@@ -48,7 +54,8 @@
  * the direct map while the uncached mapping is in use.  They write
  * nothing back; the pmap cleans the page again when the uncached
  * mapping is removed, so that cached reads after it (the page daemon's)
- * do not find them.
+ * do not find them.  That removal step is checked on hardware by
+ * tests/modules/t_uncached, not here.
  *
  * Steps: Zero the page allocation's zero-fill; Enter the program's
  * uncached mapping being entered (by its first fault); Map
@@ -58,11 +65,12 @@
  *
  * Written in TLA+ itself: there is one thread, and the cache.
  *
- * FreshPage.cfg is the code as it is on aarch64; FreshPage_zeroed.cfg
- * a loader that takes the flag from the caller, with a caller that
- * zeroes its segments (the DRM layer's own guard, kept);
- * FreshPage_mapfirst.cfg a pmap that does not clean, with a driver
- * that maps for the device first (arm32, riscv).
+ * FreshPage.cfg is the code as it is on aarch64, ARMv6/v7 and riscv
+ * harts with cache-block operations;
+ * FreshPage_zeroed.cfg a loader that takes the flag from the caller,
+ * with a caller that zeroes its segments (the DRM layer's own guard,
+ * kept); FreshPage_mapfirst.cfg a pmap that does not clean, with a
+ * driver that maps for the device first.
  *)
 EXTENDS Naturals
 
@@ -76,7 +84,8 @@ CONSTANTS
     SyncAtMap,          \* dma_map_sg_attrs:
                         \* (attrs & DMA_ATTR_SKIP_CPU_SYNC) == 0
     CleanAtEnter,       \* the pmap cleans the page when it enters an
-                        \* uncached mapping of it (aarch64 _pmap_enter)
+                        \* uncached mapping of it (_pmap_enter and the
+                        \* others named above)
     WriteAfterMap       \* the program writes only once the buffer is
                         \* mapped for the device
 

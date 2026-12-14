@@ -63,6 +63,10 @@ extern void (*cpu_sdcache_wbinv_range)(vaddr_t, paddr_t, psize_t);
 extern void (*cpu_sdcache_inv_range)(vaddr_t, paddr_t, psize_t);
 extern void (*cpu_sdcache_wb_range)(vaddr_t, paddr_t, psize_t);
 
+extern const char *riscv_memtypes;
+extern bool riscv_cacheops_p;
+extern const char *riscv_cacheops;
+
 extern u_int   riscv_dcache_align;
 extern u_int   riscv_dcache_align_mask;
 
