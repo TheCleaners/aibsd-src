@@ -85,3 +85,13 @@ install-overlay-control: .PHONY install-files
 	    ${IMPORT_SRCDIR}/src/vulkan/overlay-layer/mesa-overlay-control.py \
 	    ${IMPORT_FILES_PREFIX}/bin/mesa-overlay-control.py
 .endif
+
+# Local changes, outside the pristine dist/ (see its README.aibsd):
+# gallivm's shaders find the libm functions they call
+# (compat/gallivm_libm.cpp).
+.if !empty(.CURDIR:T:Mlibgallium-*)
+.PATH.cpp:		${X11SRCDIR}/external/mit/mesa/compat
+SRCS+=			gallivm_libm.cpp
+CPPFLAGS.gallivm_libm.cpp+=	-isystem${DESTDIR}/usr/lib/llvm-23/include
+COPTS.gallivm_libm.cpp+=	-std=c++17 -fvisibility=hidden -O2
+.endif

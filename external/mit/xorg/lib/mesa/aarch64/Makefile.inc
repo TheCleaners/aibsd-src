@@ -59,3 +59,13 @@ includes: install-files
 install: install-files
 includes: .PHONY
 .endif
+
+# Local changes, outside the pristine dist/ (see its README.aibsd):
+# gallivm's shaders find the libm functions they call
+# (compat/gallivm_libm.cpp).
+.if !empty(.CURDIR:T:Mlibgallium-*)
+.PATH.cpp:		${X11SRCDIR}/external/mit/mesa/compat
+SRCS+=			gallivm_libm.cpp
+CPPFLAGS.gallivm_libm.cpp+=	-isystem${DESTDIR}/usr/lib/llvm-23/include
+COPTS.gallivm_libm.cpp+=	-std=c++17 -fvisibility=hidden -O2
+.endif
