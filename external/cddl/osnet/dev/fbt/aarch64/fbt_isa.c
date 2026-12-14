@@ -46,6 +46,7 @@
 #include <machine/cpufunc.h>
 
 #include <sys/dtrace.h>
+#include <sys/dtrace_aarch64.h>
 
 #include "fbt.h"
 
@@ -169,9 +170,24 @@ fbt_provide_module_cb(const char *name, int symindx, void *value,
 		return 0;
 	}
 
-	/* Look for stp (pre-indexed) operation */
+	/*
+	 * The entry probe goes on the first instruction that makes the
+	 * frame: "stp x29, x30, [sp, #-N]!", or "sub sp, sp, #N" in a
+	 * function whose frame is too big for the stp's offset (it then
+	 * stores x29 and x30 without writeback).  dtrace_invop_start
+	 * emulates either on sp, so a pre-indexed stp to another base
+	 * does not count.
+	 */
 	for (; instr < limit; instr++) {
-		if ((le32toh(*instr) & LDP_STP_MASK) == STP_64)
+		const uint32_t in = le32toh(*instr);
+
+		if ((in & LDP_STP_MASK) == STP_64) {
+			if (((in >> LDP_STP_RN_SHIFT) & LDP_STP_RN_MASK) ==
+			    AARCH64_REG_SP)
+				break;
+		} else if ((in & SUB_MASK) == SUB_INSTR &&
+		    ((in >> SUB_RD_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP &&
+		    ((in >> SUB_RN_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP)
 			break;
 	}
 
@@ -212,8 +228,8 @@ again:
 		if (le32toh(*instr) == RET_INSTR)
 			break;
 		else if ((le32toh(*instr) & B_MASK) == B_INSTR) {
+			/* In instructions: instr is a uint32_t pointer.  */
 			offs = (le32toh(*instr) & B_DATA_MASK);
-			offs *= 4;
 			target = (instr + offs);
 #ifdef __FreeBSD__
 			start = (uint32_t *)symval->value;

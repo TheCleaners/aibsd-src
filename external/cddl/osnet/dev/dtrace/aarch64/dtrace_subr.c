@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: dtrace_subr.c,v 1.6 2023/04/17 06:57:02 skrll Exp $"
 #include <sys/cpuvar.h>
 #include <sys/dtrace_impl.h>
 #include <sys/dtrace_bsd.h>
+#include <sys/dtrace_aarch64.h>
 #include <machine/cpu.h>
 #include <machine/frame.h>
 #include <machine/vmparam.h>
@@ -298,6 +299,15 @@ dtrace_invop_start(struct trapframe *frame)
 
 		/* Update the stack pointer and program counter to continue */
 		frame->tf_sp = (register_t)sp;
+		frame->tf_pc += INSN_SIZE;
+		return (0);
+	}
+
+	/* sub sp, sp, #imm: the first instruction of a big frame.  */
+	if ((invop & SUB_MASK) == SUB_INSTR &&
+	    ((invop >> SUB_RD_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP &&
+	    ((invop >> SUB_RN_SHIFT) & SUB_R_MASK) == AARCH64_REG_SP) {
+		frame->tf_sp -= (invop >> SUB_IMM_SHIFT) & SUB_IMM_MASK;
 		frame->tf_pc += INSN_SIZE;
 		return (0);
 	}
