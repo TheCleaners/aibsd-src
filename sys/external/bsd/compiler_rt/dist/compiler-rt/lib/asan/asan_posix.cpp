@@ -79,7 +79,12 @@ struct tsd_key {
   tsd_key() : key(nullptr) {}
   ~tsd_key() {
     CHECK(tsd_destructor);
-    if (key)
+    // exit() runs the main thread's thread_local destructors before the
+    // atexit handlers, LeakSanitizer's check among them, which must still
+    // find the main thread: its stack and TLS are roots.  Elsewhere the
+    // TSD is a pthread key, whose destructor exit() does not run; leave
+    // the main thread registered here too.
+    if (key && static_cast<AsanThreadContext *>(key)->tid != kMainTid)
       (*tsd_destructor)(key);
   }
   void *key;

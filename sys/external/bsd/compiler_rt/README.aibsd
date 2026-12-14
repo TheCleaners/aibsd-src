@@ -20,3 +20,11 @@ Local changes:
   points, so programs call them instead; without the aliases TSan saw
   no joins (every joined thread reported as leaked) and ASan/LSan lost
   track of thread exits.
+
+- ASan linked statically keeps its per-thread state in a C++
+  thread_local object on NetBSD.  exit() runs the main thread's
+  thread_local destructors before the atexit handlers, so the main
+  thread was gone from ASan's registry when LeakSanitizer's exit-time
+  check ran, and everything reachable only from the main thread's stack
+  or TLS was reported as leaked.  The destructor now leaves the main
+  thread registered, as a pthread key (used elsewhere) would.
