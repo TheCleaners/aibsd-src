@@ -343,6 +343,41 @@ exec_resolvename(struct lwp *l, struct exec_package *epp, struct vnode *vp,
 }
 
 
+static struct evcnt exec_realname_miss =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "exec", "real path unresolved");
+EVCNT_ATTACH_STATIC(exec_realname_miss);
+
+/*
+ * Make the path an executable is recorded by (p_path, hence
+ * AT_SUN_EXECNAME, KERN_PROC_PATHNAME and /proc/<pid>/file) the
+ * binary's own path, with symbolic links resolved: $ORIGIN, and
+ * programs that find their files next to their binary, then see
+ * where the binary is however it was reached, as on Linux and
+ * FreeBSD.  The command name stays the name the program was run by.
+ * Emulated processes keep the name as given, inside their emulation
+ * root.  If the name cache cannot give the path, the path as given
+ * stays; such misses are counted.
+ */
+static void
+exec_realname(struct lwp *l, struct exec_package *epp, struct vnode *vp)
+{
+	const char *p;
+	char *buf;
+
+	p = strrchr(epp->ep_resolvedname, '/');
+	KASSERT(p != NULL);
+	strlcpy(epp->ep_comm, p + 1, sizeof(epp->ep_comm));
+
+	if (l->l_proc->p_emul->e_path != NULL)
+		return;
+	buf = PNBUF_GET();
+	if (vnode_to_path(buf, MAXPATHLEN, vp, l, l->l_proc) == 0)
+		strlcpy(epp->ep_resolvedname, buf, MAXPATHLEN);
+	else
+		exec_realname_miss.ev_count++;
+	PNBUF_PUT(buf);
+}
+
 /*
  * check exec:
  * given an "executable" described in the exec package's namei info,
@@ -382,7 +417,7 @@ check_exec(struct lwp *l, struct exec_package *epp, struct pathbuf *pb,
 
 		// grab the absolute pathbuf here before namei() trashes it.
 		pathbuf_copystring(pb, epp->ep_resolvedname, PATH_MAX);
-		NDINIT(&nd, LOOKUP, FOLLOW | LOCKLEAF | TRYEMULROOT, pb);
+		NDINIT(&nd, LOOKUP, FOLLOW | TRYEMULROOT, pb);
 
 		/* first get the vnode */
 		if ((error = namei(&nd)) != 0)
@@ -393,6 +428,9 @@ check_exec(struct lwp *l, struct exec_package *epp, struct pathbuf *pb,
 		/* paranoia (take this out once namei stuff stabilizes) */
 		memset(nd.ni_pnbuf, '~', PATH_MAX);
 #endif
+		/* Unlocked: the walk up takes the directories' locks. */
+		exec_realname(l, epp, vp);
+		vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	} else {
 		struct file *fp;
 
@@ -822,6 +860,7 @@ execve_loadvm(struct lwp *l, bool has_path, const char *path, int fd,
 		epp->ep_kname = data->ed_pathstring + offs;
 		data->ed_resolvedname = PNBUF_GET();
 		epp->ep_resolvedname = data->ed_resolvedname;
+		epp->ep_comm[0] = '\0';
 		epp->ep_xfd = -1;
 	} else {
 		data->ed_pathbuf = pathbuf_assimilate(strcpy(PNBUF_GET(), "/"));
@@ -829,6 +868,7 @@ execve_loadvm(struct lwp *l, bool has_path, const char *path, int fd,
 		epp->ep_kname = "*fexecve*";
 		data->ed_resolvedname = NULL;
 		epp->ep_resolvedname = NULL;
+		epp->ep_comm[0] = '\0';
 		epp->ep_xfd = fd;
 	}
 
@@ -1043,7 +1083,7 @@ execve_free_data(struct execve_data *data)
 }
 
 static void
-pathexec(struct proc *p, const char *resolvedname)
+pathexec(struct proc *p, const char *resolvedname, const char *comm)
 {
 	/* set command name & other accounting info */
 	const char *cmdname;
@@ -1051,6 +1091,8 @@ pathexec(struct proc *p, const char *resolvedname)
 	if (resolvedname == NULL) {
 		cmdname = "*fexecve*";
 		resolvedname = "/";
+	} else if (comm[0] != '\0') {
+		cmdname = comm;
 	} else {
 		cmdname = strrchr(resolvedname, '/') + 1;
 	}
@@ -1356,7 +1398,7 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	if (error != 0)
 		goto exec_abort;
 
-	pathexec(p, epp->ep_resolvedname);
+	pathexec(p, epp->ep_resolvedname, epp->ep_comm);
 
 	char * const newstack = STACK_GROW(vm->vm_minsaddr, epp->ep_ssize);
 

@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 10, 2026
+.Dd December 13, 2026
 .Dt LD.ELF_SO 1
 .Os
 .Sh NAME
@@ -116,7 +116,8 @@ Currently unimplemented.
 List of instructions sets this processor can execute.
 Currently unimplemented.
 .It $ORIGIN
-The directory of the main object.
+The directory of the main object, symbolic links resolved:
+the directory the program file is in, however it was run.
 .It $OSNAME
 The value of the
 .Dv kern.ostype

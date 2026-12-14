@@ -138,6 +138,7 @@ struct ps_strings32 {
  * in creating the new process's vmspace.
  */
 
+#include <sys/param.h>		/* MAXCOMLEN */
 #include <sys/uio.h>
 #include <sys/rwlock.h>
 
@@ -221,6 +222,7 @@ struct exec_package {
 					/* free ep_emul_arg */
 	uint32_t ep_osversion;		/* OS version */
 	char	ep_machine_arch[12];	/* from MARCH note */
+	char	ep_comm[MAXCOMLEN + 1];	/* command name: the name as run */
 };
 #define	EXEC_INDIR	0x0001		/* script handling already done */
 #define	EXEC_HASFD	0x0002		/* holding a shell script */

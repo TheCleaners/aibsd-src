@@ -64,9 +64,86 @@ relative_proc_body()
 		${INTERP} dot ${HELPER}
 }
 
+# A program reached through symbolic links is recorded by its own
+# path: the path a process reports (KERN_PROC_PATHNAME) and the one
+# the dynamic linker gets for $ORIGIN (AT_SUN_EXECNAME).  The command
+# name stays the name it was run by.
+atf_test_case symlink_proc
+symlink_proc_head()
+{
+	atf_set "descr" "Test a program run through a symbolic link"
+}
+symlink_proc_body()
+{
+	real=$(realpath ${HELPER})
+	ln -s ${HELPER} link
+	atf_check -s exit:0 -o "inline:${real}\n" -e "inline:" ./link -1
+	atf_check -s exit:0 -o "inline:${real}\n" -e "inline:" \
+		$(pwd)/link -1
+}
+
+atf_test_case symlink_chain_proc
+symlink_chain_proc_head()
+{
+	atf_set "descr" "Test a program run through a chain of relative" \
+		"symbolic links"
+}
+symlink_chain_proc_body()
+{
+	real=$(realpath ${HELPER})
+	mkdir a b
+	ln -s ${HELPER} a/first
+	ln -s ../a/first b/second
+	atf_check -s exit:0 -o "inline:${real}\n" -e "inline:" b/second -1
+}
+
+atf_test_case symlink_dir_proc
+symlink_dir_proc_head()
+{
+	atf_set "descr" "Test a program run through a symbolic link to" \
+		"its directory"
+}
+symlink_dir_proc_body()
+{
+	real=$(realpath ${HELPER})
+	ln -s $(dirname ${HELPER}) dir
+	atf_check -s exit:0 -o "inline:${real}\n" -e "inline:" \
+		dir/$(basename ${HELPER}) -1
+}
+
+atf_test_case symlink_execname
+symlink_execname_head()
+{
+	atf_set "descr" "Test the dynamic linker's executable name for a" \
+		"program run through a symbolic link"
+}
+symlink_execname_body()
+{
+	real=$(realpath ${HELPER})
+	ln -s ${HELPER} link
+	atf_check -s exit:0 -o "inline:${real}\n" -e "inline:" ./link -x
+}
+
+atf_test_case symlink_comm
+symlink_comm_head()
+{
+	atf_set "descr" "Test that the command name is the name run by"
+}
+symlink_comm_body()
+{
+	ln -s ${HELPER} other-name
+	atf_check -s exit:0 -o "inline:other-name\n" -e "inline:" \
+		./other-name -c
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case absolute_proc
 	atf_add_test_case interpreter_proc
 	atf_add_test_case relative_proc
+	atf_add_test_case symlink_proc
+	atf_add_test_case symlink_chain_proc
+	atf_add_test_case symlink_dir_proc
+	atf_add_test_case symlink_execname
+	atf_add_test_case symlink_comm
 }

@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 8, 2026
+.Dd December 13, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -1123,7 +1123,7 @@ The fourth level name is as follows:
 .It Dv KERN_PROC_ENV	The environ strings
 .It Dv KERN_PROC_NARGV	The number of argv strings
 .It Dv KERN_PROC_NENV	The number of environ strings
-.It Dv KERN_PROC_PATHNAME	The full pathname of the executable
+.It Dv KERN_PROC_PATHNAME	The full pathname of the executable, symbolic links resolved
 .It Dv KERN_PROC_CWD	The current working directory
 .El
 .It Li kern.profiling ( Dv KERN_PROF )

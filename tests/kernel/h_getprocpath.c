@@ -29,7 +29,11 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 #include <err.h>
+#include <dlfcn.h>
+#include <elf.h>
 #include <sys/sysctl.h>
 
 static int
@@ -41,11 +45,46 @@ getprocpath(char *path, size_t len, pid_t pid)
      	return sysctl(name, __arraycount(name), path, &len, NULL, 0);
 }
 
+/* The path the kernel handed the dynamic linker (AT_SUN_EXECNAME). */
+static int
+execname(void)
+{
+	const AuxInfo *a;
+
+	for (a = _dlauxinfo(); a->a_type != AT_NULL; a++) {
+		if (a->a_type == AT_SUN_EXECNAME) {
+			printf("%s\n", (const char *)a->a_v);
+			return EXIT_SUCCESS;
+		}
+	}
+	errx(EXIT_FAILURE, "no AT_SUN_EXECNAME");
+}
+
+/* This process's command name (p_comm). */
+static int
+comm(void)
+{
+	struct kinfo_proc2 kp;
+	size_t len = sizeof(kp);
+	const int name[] = {
+	    CTL_KERN, KERN_PROC2, KERN_PROC_PID, getpid(), sizeof(kp), 1,
+	};
+
+	if (sysctl(name, __arraycount(name), &kp, &len, NULL, 0) == -1)
+		err(EXIT_FAILURE, "sysctl");
+	printf("%s\n", kp.p_comm);
+	return EXIT_SUCCESS;
+}
+
 int
 main(int argc, char *argv[])
 {
+	if (argc == 2 && strcmp(argv[1], "-x") == 0)
+		return execname();
+	if (argc == 2 && strcmp(argv[1], "-c") == 0)
+		return comm();
 	if (argc != 2) {
-		fprintf(stderr, "Usage: %s <pid>\n", getprogname());
+		fprintf(stderr, "Usage: %s <pid> | -x | -c\n", getprogname());
 		return EXIT_FAILURE;
 	}
 
