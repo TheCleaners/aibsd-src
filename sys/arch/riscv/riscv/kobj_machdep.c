@@ -268,6 +268,28 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data, bool isrela,
 		return -1;
 	}
 
+#ifdef _LP64
+	/*
+	 * An auipc pair reaches +-2 GiB.  Refuse an offset beyond that
+	 * rather than patch in a wrapped one.
+	 */
+	switch (rtype) {
+	case R_RISCV_CALL:
+	case R_RISCV_CALL_PLT:
+	case R_RISCV_PCREL_HI20: {
+		const long hi = rtype == R_RISCV_PCREL_HI20 ?
+		    addend : addend + 0x800;
+
+		if (hi != (int32_t)hi) {
+			printf("%s: relocation type %u at %p: offset %#lx "
+			    "out of range\n", __func__, rtype, where, addend);
+			return -1;
+		}
+		break;
+	    }
+	}
+#endif
+
 	/* Relocation memory update */
 	switch (rtype) {
 	case R_RISCV_64:	/* word64 S + A */

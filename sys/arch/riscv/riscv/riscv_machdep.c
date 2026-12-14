@@ -118,6 +118,21 @@ static struct consdev earlycons = {
 
 struct vm_map *phys_map;
 
+#if defined(MODULAR) && defined(_LP64)
+/*
+ * Module code calls the kernel with auipc+jalr pairs (R_RISCV_CALL),
+ * which reach +-2 GiB.  kernel_map spans 64 GiB, so modules get a window
+ * of their own at the start of it, in the root page-table entry that maps
+ * the kernel: every pmap copies that entry when it is created, so page
+ * tables made later for the window are seen everywhere.
+ */
+#define	MODULE_VA_SIZE	(512 * 1024 * 1024)
+CTASSERT(VM_KERNEL_VM_BASE + MODULE_VA_SIZE <=
+    VM_MIN_KERNEL_ADDRESS + NBXSEG);
+static vaddr_t module_start, module_end;
+static struct vm_map module_map_store;
+#endif
+
 struct trapframe cpu_ddb_regs;
 const pcu_ops_t * const pcu_ops_md_defs[PCU_UNIT_COUNT] = {
 #ifdef FPE
@@ -509,6 +524,12 @@ cpu_startup(void)
 	phys_map = uvm_km_suballoc(kernel_map, &minaddr, &maxaddr,
 	    VM_PHYS_SIZE, 0, FALSE, NULL);
 
+#if defined(MODULAR) && defined(_LP64)
+	uvm_map_setup(&module_map_store, module_start, module_end, 0);
+	module_map_store.pmap = pmap_kernel();
+	module_map = &module_map_store;
+#endif
+
 	format_bytes(pbuf, sizeof(pbuf), ptoa(uvm_availmem(false)));
 	printf("avail memory = %s\n", pbuf);
 
@@ -820,21 +841,18 @@ init_riscv(register_t hartid, paddr_t dtb)
 
 	kernelvmstart = kernend_mega;
 
-#if 0
-#ifdef MODULAR
-#define MODULE_RESERVED_MAX	(1024 * 1024 * 128)
-#define MODULE_RESERVED_SIZE	(1024 * 1024 * 32)	/* good enough? */
-	module_start = kernelvmstart;
-	module_end = kernend_mega + MODULE_RESERVED_SIZE;
-	if (module_end >= kernstart_mega + MODULE_RESERVED_MAX)
-		module_end = kernstart_mega + MODULE_RESERVED_MAX;
-	KASSERT(module_end > kernend_mega);
-	kernelvmstart = module_end;
-#endif /* MODULAR */
-#endif
 	KASSERT(kernelvmstart < VM_KERNEL_VM_BASE);
 
 	kernelvmstart = VM_KERNEL_VM_BASE;
+
+#if defined(MODULAR) && defined(_LP64)
+	module_start = kernelvmstart;
+	module_end = module_start + MODULE_VA_SIZE;
+	if ((module_end - 1) >> XSEGSHIFT != kernstart >> XSEGSHIFT)
+		panic("module window %#" PRIxVADDR " not in the kernel's "
+		    "root page-table entry", module_start);
+	kernelvmstart = module_end;
+#endif
 
 	/*
 	 * msgbuf is allocated from the top of the last biggest memory block.
