@@ -405,6 +405,7 @@ ATF_TC_HEAD(share_vc4_reach, tc)
 ATF_TC_BODY(share_vc4_reach, tc)
 {
 	char path[32], oname[64];
+	struct buf hold[16];
 	int i, n, eio, vfd, ofd;
 
 	vfd = vgem_open(tc);
@@ -416,11 +417,19 @@ ATF_TC_BODY(share_vc4_reach, tc)
 		if (strcmp(oname, "vc4") == 0) {
 			/*
 			 * Several buffers of one page and of four, for a
-			 * page above the low 1 GB.
+			 * page above the low 1 GB.  Each is followed by
+			 * one kept to the end, so that the next does not
+			 * get the freed pages back.  Where the pages lie
+			 * varies, so some runs pass.
 			 */
-			for (n = 0; n < 16; n++)
+			for (n = 0; n < 16; n++) {
 				eio += import_into(vfd, ofd, oname,
 				    n & 1 ? 64 : 32, n & 1 ? 64 : 32);
+				buf_create(vfd, &hold[n], 64, 64);
+			}
+			while (n-- > 0)
+				buf_destroy(vfd, &hold[n]);
+			n = 16;
 		}
 		ATF_REQUIRE(close(ofd) == 0);
 	}
