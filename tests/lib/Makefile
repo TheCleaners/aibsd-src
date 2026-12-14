@@ -38,6 +38,12 @@ TESTS_SUBDIRS+=	libbpfjit
 TESTS_SUBDIRS+= libusbhid
 .endif
 
+# Mesa 26's llvmpipe, which the X build makes with LLVM.
+.if ${MKX11} != "no" && ${HAVE_MESA_VER:U} == "26" && \
+    !defined(BSD_MK_COMPAT_FILE)
+TESTS_SUBDIRS+=	mesa
+.endif
+
 TESTSDIR=	${TESTSBASE}/lib
 
 .include <bsd.test.mk>

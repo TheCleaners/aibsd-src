@@ -121,6 +121,7 @@
 ./usr/libdata/debug/usr/tests/lib/libutil
 ./usr/libdata/debug/usr/tests/lib/lua
 ./usr/libdata/debug/usr/tests/lib/lua/libm
+./usr/libdata/debug/usr/tests/lib/mesa
 ./usr/libdata/debug/usr/tests/lib/semaphore
 ./usr/libdata/debug/usr/tests/lib/semaphore/pthread
 ./usr/libdata/debug/usr/tests/libexec
@@ -323,6 +324,7 @@
 ./usr/tests/lib/libutil
 ./usr/tests/lib/lua
 ./usr/tests/lib/lua/libm
+./usr/tests/lib/mesa
 ./usr/tests/lib/semaphore
 ./usr/tests/lib/semaphore/pthread
 ./usr/tests/libexec
