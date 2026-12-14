@@ -25,6 +25,7 @@ TESTS_C+=	t_bpf_write
 TESTS_C+=	t_copy_nofault
 TESTS_C+=	t_linkset
 TESTS_C+=	t_pszdefer
+TESTS_C+=	t_uncached
 CPPFLAGS.t_ufetchstore.c+=-I${.CURDIR}/ufetchstore
 .for i in t_modctl t_builtin t_kcov
 LDADD.${i}=	-lprop
@@ -55,6 +56,7 @@ SUBDIR+=	k_uvm
 SUBDIR+=	affinity_tester
 SUBDIR+=	reclaim_tester
 SUBDIR+=	contig_tester
+SUBDIR+=	uncached_tester
 SUBDIR+=	psz_tester
 SUBDIR+=	callout_tester
 SUBDIR+=	bpf_write_tester

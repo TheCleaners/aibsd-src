@@ -14,6 +14,8 @@
 ./usr/tests/modules/affinity_tester/affinity_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/contig_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/contig_tester/contig_tester.kmod	tests-sys-tests	atf,rump
+./usr/tests/modules/uncached_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/uncached_tester/uncached_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/psz_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/psz_tester/psz_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/callout_tester			tests-sys-tests		atf,rump
@@ -40,6 +42,7 @@
 ./usr/tests/modules/t_affinity			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_builtin			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_contig			tests-sys-tests		atf,rump
+./usr/tests/modules/t_uncached			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_pszdefer			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_callout			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_bpf_write			tests-sys-tests		atf,rump
