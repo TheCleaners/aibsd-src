@@ -39,9 +39,11 @@ __RCSID("$NetBSD: t_stack.c,v 1.6 2023/11/28 02:54:33 riastradh Exp $");
 #include <uvm/uvm_param.h>	/* VM_THREAD_GUARD_SIZE */
 
 #include <atf-c.h>
+#include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdint.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -481,11 +483,82 @@ ATF_TC_BODY(stack2, tc)
 	ATF_CHECK_EQ_MSG(size, size2, "size=%zu size2=%zu", size, size2);
 }
 
+static void *
+nullthread(void *cookie)
+{
+
+	return cookie;
+}
+
+/*
+ * Try to create a thread with attributes whose stack and guard sizes
+ * add up to more than the address space, and check that it fails.
+ */
+static void
+check_oversize(size_t stacksize, size_t guardsize)
+{
+	pthread_attr_t attr;
+	pthread_t t;
+	int error;
+
+	RZ(pthread_attr_init(&attr));
+	RZ(pthread_attr_setstacksize(&attr, stacksize));
+	RZ(pthread_attr_setguardsize(&attr, guardsize));
+	error = pthread_create(&t, &attr, &nullthread, NULL);
+	ATF_CHECK_EQ_MSG(error, EINVAL,
+	    "stack %#zx guard %#zx: pthread_create returned %d (%s)",
+	    stacksize, guardsize, error, strerror(error));
+	if (error == 0)
+		RZ(pthread_join(t, NULL));
+	RZ(pthread_attr_destroy(&attr));
+}
+
+static void
+check_oversizes(void)
+{
+	const size_t pagesize = (size_t)sysconf(_SC_PAGESIZE);
+	const size_t guard = getdefaultguardsize();
+
+	/* The sum wraps to exactly zero. */
+	check_oversize(-guard, guard);
+	/* The sum wraps past zero. */
+	check_oversize(SIZE_MAX & ~(pagesize - 1), 2 * pagesize);
+	/* The stack size wraps when rounded up to whole pages. */
+	check_oversize(SIZE_MAX, guard);
+	/* So does the guard size. */
+	check_oversize(getdefaultstacksize(), SIZE_MAX);
+}
+
+ATF_TC(stack_size_overflow);
+ATF_TC_HEAD(stack_size_overflow, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test that stack and guard sizes past the address space "
+	    "make pthread_create fail");
+}
+ATF_TC_BODY(stack_size_overflow, tc)
+{
+	pthread_t t;
+
+	/* A thread allocated afresh. */
+	check_oversizes();
+
+	/* A thread recycled from one that exited. */
+	RZ(pthread_create(&t, NULL, &nullthread, NULL));
+	RZ(pthread_join(t, NULL));
+	check_oversizes();
+
+	/* Threads can still be made. */
+	RZ(pthread_create(&t, NULL, &nullthread, NULL));
+	RZ(pthread_join(t, NULL));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, stack1);
 	ATF_TP_ADD_TC(tp, stack2);
+	ATF_TP_ADD_TC(tp, stack_size_overflow);
 
 	return atf_no_error();
 }
