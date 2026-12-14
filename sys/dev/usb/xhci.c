@@ -5502,7 +5502,8 @@ xhci_roothub_ctrl_locked(struct usbd_bus *bus, usb_device_request_t *req,
 		v &= ~XHCI_PS_CLEAR;
 		switch (value) {
 		case UHF_PORT_ENABLE:
-			xhci_op_write_4(sc, port, v & ~XHCI_PS_PED);
+			/* PED is write-1-to-clear: a 1 disables the port. */
+			xhci_op_write_4(sc, port, v | XHCI_PS_PED);
 			break;
 		case UHF_PORT_SUSPEND:
 			return -1;
@@ -5638,8 +5639,11 @@ xhci_roothub_ctrl_locked(struct usbd_bus *bus, usb_device_request_t *req,
 		v &= ~XHCI_PS_CLEAR;
 		switch (value) {
 		case UHF_PORT_ENABLE:
-			xhci_op_write_4(sc, port, v | XHCI_PS_PED);
-			break;
+			/*
+			 * Only the controller enables a port, at the end
+			 * of a reset; writing PED would disable it.
+			 */
+			return -1;
 		case UHF_PORT_SUSPEND:
 			/* XXX suspend */
 			break;
