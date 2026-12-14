@@ -35,6 +35,7 @@
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond1 = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t cond2 = PTHREAD_COND_INITIALIZER;
+static int ready, go;		/* under mutex */
 
 static void *
 thread_helper(void *arg)
@@ -42,12 +43,16 @@ thread_helper(void *arg)
 	void (*testfunc)(void) = arg;
 	testfunc();
 
+	/*
+	 * Keep the mutex from the broadcast to the wait, and wait for the
+	 * flag rather than the signal: main may signal before this thread
+	 * waits, and a wait may wake spuriously.
+	 */
 	pthread_mutex_lock(&mutex);
+	ready = 1;
 	pthread_cond_broadcast(&cond1);
-	pthread_mutex_unlock(&mutex);
-
-	pthread_mutex_lock(&mutex);
-	pthread_cond_wait(&cond2, &mutex);
+	while (!go)
+		pthread_cond_wait(&cond2, &mutex);
 	pthread_mutex_unlock(&mutex);
 
 	return NULL;
@@ -72,7 +77,8 @@ main(void)
 	if (pthread_create(&thread, NULL, thread_helper, testfunc))
 		err(1, "pthread_create");
 
-	pthread_cond_wait(&cond1, &mutex);
+	while (!ready)
+		pthread_cond_wait(&cond1, &mutex);
 	pthread_mutex_unlock(&mutex);
 
 	printf("before dlclose\n");
@@ -84,6 +90,7 @@ main(void)
 	dlclose(dso);
 
 	pthread_mutex_lock(&mutex);
+	go = 1;
 	pthread_cond_signal(&cond2);
 	pthread_mutex_unlock(&mutex);
 
