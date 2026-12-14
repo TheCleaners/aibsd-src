@@ -48,6 +48,8 @@ dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_pte_kremove		21fabcd7b72d0cb4151390c
 dma/FreshPage.tla	sys/arch/riscv/riscv/pmap_machdep.c		pte_enter_flags_to_pbmt		b9692694747253ef84c1baa79e2b6ea9abe39c82a12035e146338e273ca3e061
 dma/FreshPage.tla	sys/arch/riscv/riscv/pmap_machdep.c		pmap_pte_svpbmt		ae3ad4b01ae777f02b87ae0ef27e9c93189d5866328727157022f35cb3bb7018
 dma/FreshPage.tla	sys/arch/riscv/riscv/cpufunc.c		set_cpufuncs		e5fb0e8c1694a0231fc5e6bde2cd743cf793943116e60917195571526c1cb961
+dma/FreshPage.tla	sys/arch/aarch64/aarch64/pmap_machdep.c		pmap_md_pte_uncached_ram_p		a76fca99dad87030357f52dbf2ee5726185650bf81815460eb68f364d665816d
+dma/FreshPage.tla	sys/arch/aarch64/aarch64/pmap_machdep.c		pmap_md_sync_uncached_ram		568e6ba21d0f1a188b8e3f8cba927abde2c481b195c46d92302022bfccf1bf3a
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_vcreatev		1adc9f9a67e9c4f402e65ae6637be630c3c29f80de7f4fe62e1bc30a94c4bd12
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_createv_num		ced38a20a5bebe9084544dc02c34d9e31cc40b301c599e98a13d82cd987c0cc9
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_realloc		3384af18ad78dccfcdad37f3dd771ed43d7aa3a4639d6412a0153825d0e4d6e5
