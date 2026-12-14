@@ -13,6 +13,8 @@
 
 #define _UNWIND_GCC_EXTENSIONS
 
+#include <stdint.h>
+#include <string.h>
 #include <unwind.h>
 
 #include "UnwindCursor.hpp"
@@ -361,7 +363,49 @@ uintptr_t _Unwind_GetDataRelBase(struct _Unwind_Context *context) {
 
 uintptr_t _Unwind_GetTextRelBase(struct _Unwind_Context *context) { return 0; }
 
-void __register_frame(const void *fde) {
+/*
+ * __register_frame and __deregister_frame take either one FDE (macOS,
+ * LLVM's JIT) or a whole .eh_frame section ending in a zero length word
+ * (libgcc's convention, which other JITs use).  A section starts with a
+ * CIE, whose CIE id is 0, or is empty; an FDE's CIE pointer is never 0.
+ */
+static bool isCIE(const uint8_t *p, size_t *recordLength) {
+  uint32_t len32, id32;
+  uint64_t len64, id64;
+
+  memcpy(&len32, p, sizeof(len32));
+  if (len32 == 0xffffffff) {
+    memcpy(&len64, p + 4, sizeof(len64));
+    memcpy(&id64, p + 12, sizeof(id64));
+    *recordLength = 12 + len64;
+    return id64 == 0;
+  }
+  memcpy(&id32, p + 4, sizeof(id32));
+  *recordLength = 4 + len32;
+  return len32 != 0 && id32 == 0;
+}
+
+static void forEachFDE(const void *addr, void (*fn)(const void *)) {
+  const uint8_t *p = (const uint8_t *)addr;
+  size_t length;
+  uint32_t len32;
+
+  memcpy(&len32, p, sizeof(len32));
+  if (len32 != 0 && !isCIE(p, &length)) {
+    (*fn)(p); // One FDE.
+    return;
+  }
+  for (;;) {
+    memcpy(&len32, p, sizeof(len32));
+    if (len32 == 0)
+      return; // End of the section.
+    if (!isCIE(p, &length))
+      (*fn)(p);
+    p += length;
+  }
+}
+
+static void registerOneFDE(const void *fde) {
   MyCFIParser::pint_t pcStart, pcEnd;
 
   MyCFIParser::findPCRange(sThisAddressSpace, (uintptr_t)fde, pcStart, pcEnd);
@@ -371,11 +415,7 @@ void __register_frame(const void *fde) {
   sThisAddressSpace.addFDE(pcStart, pcEnd, (uintptr_t)fde);
 }
 
-void __register_frame_info(const void *ehframe, void *storage) {
-  sThisAddressSpace.setLazyReload();
-}
-
-void __deregister_frame(const void *fde) {
+static void deregisterOneFDE(const void *fde) {
   MyCFIParser::pint_t pcStart, pcEnd;
 
   MyCFIParser::findPCRange(sThisAddressSpace, (uintptr_t)fde, pcStart, pcEnd);
@@ -383,6 +423,18 @@ void __deregister_frame(const void *fde) {
     return; // Bad FDE.
 
   sThisAddressSpace.removeFDE(pcStart, pcEnd, (uintptr_t)fde);
+}
+
+void __register_frame(const void *addr) {
+  forEachFDE(addr, registerOneFDE);
+}
+
+void __register_frame_info(const void *ehframe, void *storage) {
+  sThisAddressSpace.setLazyReload();
+}
+
+void __deregister_frame(const void *addr) {
+  forEachFDE(addr, deregisterOneFDE);
 }
 
 void *__deregister_frame_info(const void *ehFrameStart) {

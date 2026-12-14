@@ -34,8 +34,11 @@ COPTS.${src}:=	${COPTS.${src}:N-fno-rtti:N-nostdinc++}
 .endfor
 
 # The dynamic unwind-table registration functions, exported as
-# upstream's shared libunwind exports them (see unwind_exports.h).
+# upstream's shared libunwind exports them, __register_frame taking a
+# whole .eh_frame section as well as one FDE (see unwind_exports.h).
 CPPFLAGS.libunwind.cpp+=	-include ${NETBSDSRCDIR}/lib/libc/unwind/unwind_exports.h
+.PATH.c:	${NETBSDSRCDIR}/lib/libc/unwind
+SRCS+=		unwind_register.c
 
 INCS+=		__libunwind_config.h libunwind.h unwind.h \
 		unwind_arm_ehabi.h unwind_itanium.h

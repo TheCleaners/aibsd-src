@@ -9,7 +9,8 @@
  * functions LLVM's JIT looks for (__unw_add_dynamic_fde and the
  * others), and an FDE or a whole .eh_frame section registered through
  * them is found for the addresses it covers, and no longer once
- * removed.
+ * removed.  __register_frame takes either convention: one FDE (LLVM's
+ * JIT, macOS) or a whole section (libgcc's, which other JITs use).
  */
 
 #include <sys/cdefs.h>
@@ -173,9 +174,39 @@ ATF_TC_BODY(unwind_dynamic_section, tc)
 #endif
 }
 
+ATF_TC(register_frame_section);
+ATF_TC_HEAD(register_frame_section, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "__register_frame takes a whole .eh_frame section, as libgcc's "
+	    "does, and __deregister_frame removes it");
+}
+ATF_TC_BODY(register_frame_section, tc)
+{
+#ifdef HAVE_LLVM_UNWIND
+	build();
+
+	ATF_REQUIRE(find(code + 10) == NULL);
+	__register_frame(eh_frame.b);
+	ATF_CHECK_EQ(find(code + 10), eh_frame.b + fde_off);
+	ATF_CHECK_EQ(find(code + sizeof(code) - 1), eh_frame.b + fde_off);
+	__deregister_frame(eh_frame.b);
+	ATF_CHECK(find(code + 10) == NULL);
+
+	/* An empty section: nothing registered, nothing found. */
+	memset(&eh_frame, 0, sizeof(eh_frame));
+	__register_frame(eh_frame.b);
+	ATF_CHECK(find(code + 10) == NULL);
+	__deregister_frame(eh_frame.b);
+#else
+	atf_tc_skip("libc's unwinder is not LLVM's libunwind");
+#endif
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, unwind_dynamic_fde);
 	ATF_TP_ADD_TC(tp, unwind_dynamic_section);
+	ATF_TP_ADD_TC(tp, register_frame_section);
 	return atf_no_error();
 }
