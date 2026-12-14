@@ -5,7 +5,7 @@
  * See vs_line.c for more details.
  */
 #define WIDE_COL(sp, ch)						\
-	(CHAR_WIDTH(sp, ch) > 0 ? CHAR_WIDTH(sp, ch) : 1)
+	(XCHAR_WIDTH(sp, ch) > 0 ? XCHAR_WIDTH(sp, ch) : 1)
 
 #define KEY_COL(sp, ch)							\
 	(INTISWIDE(ch) ? (size_t)WIDE_COL(sp, ch) : KEY_LEN(sp, ch))

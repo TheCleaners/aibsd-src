@@ -26,8 +26,8 @@
 #define INPUT2INT5(sp,cw,n,nlen,w,wlen)					    \
     sp->conv.input2int(sp, n, nlen, &(cw), &wlen, &w)
 #define INTISWIDE(c)	     (wctob(c) == EOF)	/* XXX wrong name */
-#define CHAR_WIDTH(sp, ch)   wcwidth(ch)
-#define ISMULTIWIDTH(sp, ch) (INTISWIDE(ch) && CHAR_WIDTH(sp, ch) > 1)
+#define XCHAR_WIDTH(sp, ch)   wcwidth(ch)
+#define ISMULTIWIDTH(sp, ch) (INTISWIDE(ch) && XCHAR_WIDTH(sp, ch) > 1)
 #else
 #define FILE2INT5(sp,buf,n,nlen,w,wlen) \
     (w = n, wlen = nlen, 0)
@@ -42,7 +42,7 @@
 #define INPUT2INT5(sp,buf,n,nlen,w,wlen) \
     (w = n, wlen = nlen, 0)
 #define INTISWIDE(c)	     0
-#define CHAR_WIDTH(sp, ch)   1
+#define XCHAR_WIDTH(sp, ch)   1
 #define ISMULTIWIDTH(sp, ch) 0
 #endif
 #define FILE2INT(sp,n,nlen,w,wlen)					    \

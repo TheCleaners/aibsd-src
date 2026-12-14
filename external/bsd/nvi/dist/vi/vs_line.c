@@ -503,7 +503,7 @@ display:
 				 *   - Replace non-printable char with ?-symbol.
 				 *   - Put space before non-spacing char.
 				 */
-				switch (CHAR_WIDTH(sp, ch)) {
+				switch (XCHAR_WIDTH(sp, ch)) {
 				case -1:
 					*cbp++ = L('?');
 					break;

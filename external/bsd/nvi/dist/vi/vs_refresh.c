@@ -562,7 +562,7 @@ adjust:	if (!O_ISSET(sp, O_LEFTRIGHT) &&
 			cnt--;
 			ch = (UCHAR_T)*++p;
 			if (INTISWIDE(ch)
-			    && (chlen = CHAR_WIDTH(sp, ch)) > 1
+			    && (chlen = XCHAR_WIDTH(sp, ch)) > 1
 			    && cwtotal + chlen >= SCREEN_COLS(sp))
 				cwtotal = SCREEN_COLS(sp);
 			if (cwtotal >= SCREEN_COLS(sp))
