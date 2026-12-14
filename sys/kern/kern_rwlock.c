@@ -73,7 +73,14 @@ __KERNEL_RCSID(0, "$NetBSD: kern_rwlock.c,v 1.77 2026/08/16 21:52:42 riastradh E
  * LOCKDEBUG
  */
 
-#define	RW_DEBUG_P(rw)		(((rw)->rw_owner & RW_NODEBUG) == 0)
+/*
+ * The owner word is read without the lock all through this file, while
+ * other CPUs change it with atomic operations: mark those reads.  Not at
+ * init and destroy, where no other CPU may touch the lock.
+ */
+#define	RW_WORD(rw)		atomic_load_relaxed(&(rw)->rw_owner)
+
+#define	RW_DEBUG_P(rw)		((RW_WORD(rw) & RW_NODEBUG) == 0)
 
 #define	RW_WANTLOCK(rw, op, owantedp) \
     LOCKDEBUG_WANTLOCK(RW_DEBUG_P(rw), (rw), \
@@ -233,9 +240,14 @@ rw_init(krwlock_t *rw)
 void
 rw_destroy(krwlock_t *rw)
 {
+	/*
+	 * Plain read: nobody else may touch a lock being destroyed, and
+	 * KCSAN should report it if someone does.
+	 */
+	uintptr_t owner __unused = rw->rw_owner;
 
-	RW_ASSERT(rw, (rw->rw_owner & ~RW_NODEBUG) == 0);
-	LOCKDEBUG_FREE((rw->rw_owner & RW_NODEBUG) == 0, rw);
+	RW_ASSERT(rw, (owner & ~RW_NODEBUG) == 0);
+	LOCKDEBUG_FREE((owner & RW_NODEBUG) == 0, rw);
 }
 
 /*
@@ -267,7 +279,7 @@ rw_oncpu(uintptr_t owner)
 
 	if (ci && ci->ci_curlwp == l) {
 		/* Target is running; do we need to block? */
-		return (ci->ci_biglock_wanted != l);
+		return (atomic_load_relaxed(&ci->ci_biglock_wanted) != l);
 	}
 #endif
 	/* Not running.  It may be safe to block now. */
@@ -330,7 +342,7 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 	LOCKSTAT_ENTER(lsflag);
 
 	KPREEMPT_DISABLE(curlwp);
-	for (owner = rw->rw_owner;;) {
+	for (owner = RW_WORD(rw);;) {
 		/*
 		 * Read the lock owner field.  If the need-to-wait
 		 * indicator is clear, then try to acquire the lock.
@@ -366,7 +378,7 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 				KPREEMPT_ENABLE(curlwp);
 				SPINLOCK_BACKOFF(count);
 				KPREEMPT_DISABLE(curlwp);
-				owner = rw->rw_owner;
+				owner = RW_WORD(rw);
 			} while (rw_oncpu(owner));
 			LOCKSTAT_STOP_TIMER(lsflag, spintime);
 			LOCKSTAT_COUNT(spincnt, 1);
@@ -386,7 +398,7 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 		 * Reload rw_owner because turnstile_lookup() may have
 		 * spun on the turnstile chain lock.
 		 */
-		owner = rw->rw_owner;
+		owner = RW_WORD(rw);
 		if ((owner & need_wait) == 0 || rw_oncpu(owner)) {
 			turnstile_exit(rw);
 			continue;
@@ -408,10 +420,10 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 		 * No need for a memory barrier because of context switch.
 		 * If not handed the lock, then spin again.
 		 */
-		if (op == RW_READER || (rw->rw_owner & RW_THREAD) == curthread)
+		if (op == RW_READER || (RW_WORD(rw) & RW_THREAD) == curthread)
 			break;
 
-		owner = rw->rw_owner;
+		owner = RW_WORD(rw);
 	}
 	KPREEMPT_ENABLE(curlwp);
 
@@ -452,7 +464,7 @@ rw_vector_exit(krwlock_t *rw)
 	 * them, which makes the read-release and write-release path
 	 * the same.
 	 */
-	owner = rw->rw_owner;
+	owner = RW_WORD(rw);
 	if (__predict_false((owner & RW_WRITE_LOCKED) != 0)) {
 		RW_UNLOCKED(rw, RW_WRITER);
 		RW_ASSERT(rw, RW_OWNER(rw) == curthread);
@@ -485,7 +497,7 @@ rw_vector_exit(krwlock_t *rw)
 	 * waiter bits.
 	 */
 	ts = turnstile_lookup(rw);
-	owner = rw->rw_owner;
+	owner = RW_WORD(rw);
 	RW_ASSERT(rw, ts != NULL);
 	RW_ASSERT(rw, (owner & RW_HAS_WAITERS) != 0);
 
@@ -567,7 +579,7 @@ rw_vector_tryenter(krwlock_t *rw, const krw_t op)
 		need_wait = RW_WRITE_LOCKED | RW_THREAD;
 	}
 
-	for (owner = rw->rw_owner;; owner = next) {
+	for (owner = RW_WORD(rw);; owner = next) {
 		if (__predict_false((owner & need_wait) != 0))
 			return 0;
 		next = rw_cas(rw, owner, owner + incr);
@@ -602,12 +614,12 @@ rw_downgrade(krwlock_t *rw)
 	l = curlwp;
 	curthread = (uintptr_t)l;
 	RW_ASSERT(rw, curthread != 0);
-	RW_ASSERT(rw, (rw->rw_owner & RW_WRITE_LOCKED) != 0);
+	RW_ASSERT(rw, (RW_WORD(rw) & RW_WRITE_LOCKED) != 0);
 	RW_ASSERT(rw, RW_OWNER(rw) == curthread);
 	RW_UNLOCKED(rw, RW_WRITER);
 
 	membar_release();
-	for (owner = rw->rw_owner;; owner = next) {
+	for (owner = RW_WORD(rw);; owner = next) {
 		/*
 		 * If there are no waiters we can do this the easy way.  Try
 		 * swapping us down to one read hold.  If it fails, the lock
@@ -621,7 +633,7 @@ rw_downgrade(krwlock_t *rw)
 				RW_WANTLOCK(rw, RW_READER, NULL);
 				RW_LOCKED(rw, RW_READER, NULL);
 				RW_ASSERT(rw,
-				    (rw->rw_owner & RW_WRITE_LOCKED) == 0);
+				    (RW_WORD(rw) & RW_WRITE_LOCKED) == 0);
 				RW_ASSERT(rw, RW_COUNT(rw) != 0);
 				return;
 			}
@@ -646,8 +658,8 @@ rw_downgrade(krwlock_t *rw)
 			 * return.
 			 */
 			RW_ASSERT(rw, wcnt != 0);
-			RW_ASSERT(rw, (rw->rw_owner & RW_WRITE_WANTED) != 0);
-			RW_ASSERT(rw, (rw->rw_owner & RW_HAS_WAITERS) != 0);
+			RW_ASSERT(rw, (RW_WORD(rw) & RW_WRITE_WANTED) != 0);
+			RW_ASSERT(rw, (RW_WORD(rw) & RW_HAS_WAITERS) != 0);
 
 			newown = owner & RW_NODEBUG;
 			newown |= RW_READ_INCR | RW_HAS_WAITERS |
@@ -680,7 +692,7 @@ rw_downgrade(krwlock_t *rw)
 
 	RW_WANTLOCK(rw, RW_READER, NULL);
 	RW_LOCKED(rw, RW_READER, NULL);
-	RW_ASSERT(rw, (rw->rw_owner & RW_WRITE_LOCKED) == 0);
+	RW_ASSERT(rw, (RW_WORD(rw) & RW_WRITE_LOCKED) == 0);
 	RW_ASSERT(rw, RW_COUNT(rw) != 0);
 }
 
@@ -718,7 +730,7 @@ rw_tryupgrade(krwlock_t *rw)
 	RW_UNLOCKED(rw, RW_READER);
 	RW_WANTLOCK(rw, RW_WRITER, NULL);
 	RW_LOCKED(rw, RW_WRITER, NULL);
-	RW_ASSERT(rw, rw->rw_owner & RW_WRITE_LOCKED);
+	RW_ASSERT(rw, RW_WORD(rw) & RW_WRITE_LOCKED);
 	RW_ASSERT(rw, RW_OWNER(rw) == curthread);
 
 	return 1;
@@ -738,7 +750,7 @@ rw_read_held(krwlock_t *rw)
 
 	if (rw == NULL)
 		return 0;
-	owner = rw->rw_owner;
+	owner = RW_WORD(rw);
 	return (owner & RW_WRITE_LOCKED) == 0 && (owner & RW_THREAD) != 0;
 }
 
@@ -755,7 +767,7 @@ rw_write_held(krwlock_t *rw)
 
 	if (rw == NULL)
 		return 0;
-	return (rw->rw_owner & (RW_WRITE_LOCKED | RW_THREAD)) ==
+	return (RW_WORD(rw) & (RW_WRITE_LOCKED | RW_THREAD)) ==
 	    (RW_WRITE_LOCKED | (uintptr_t)curlwp);
 }
 
@@ -772,7 +784,7 @@ rw_lock_held(krwlock_t *rw)
 
 	if (rw == NULL)
 		return 0;
-	return (rw->rw_owner & RW_THREAD) != 0;
+	return (RW_WORD(rw) & RW_THREAD) != 0;
 }
 
 /*
@@ -787,7 +799,7 @@ rw_lock_op(krwlock_t *rw)
 
 	RW_ASSERT(rw, rw_lock_held(rw));
 
-	return (rw->rw_owner & RW_WRITE_LOCKED) != 0 ? RW_WRITER : RW_READER;
+	return (RW_WORD(rw) & RW_WRITE_LOCKED) != 0 ? RW_WRITER : RW_READER;
 }
 
 /*
@@ -800,7 +812,7 @@ static lwp_t *
 rw_owner(wchan_t obj)
 {
 	krwlock_t *rw = (void *)(uintptr_t)obj; /* discard qualifiers */
-	uintptr_t owner = rw->rw_owner;
+	uintptr_t owner = RW_WORD(rw);
 
 	if ((owner & RW_WRITE_LOCKED) == 0)
 		return NULL;

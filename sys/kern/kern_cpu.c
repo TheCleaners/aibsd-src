@@ -463,7 +463,7 @@ bool
 cpu_is_type(struct cpu_info *ci, int wanted)
 {
 
-	return (ci->ci_schedstate.spc_flags & wanted) == wanted;
+	return (SPC_FLAGS(&ci->ci_schedstate) & wanted) == wanted;
 }
 
 bool
@@ -485,8 +485,8 @@ cpu_is_1stclass(struct cpu_info *ci)
 bool
 cpu_is_better(struct cpu_info *ci1, struct cpu_info *ci2)
 {
-	const int ci1_flags = ci1->ci_schedstate.spc_flags;
-	const int ci2_flags = ci2->ci_schedstate.spc_flags;
+	const int ci1_flags = SPC_FLAGS(&ci1->ci_schedstate);
+	const int ci2_flags = SPC_FLAGS(&ci2->ci_schedstate);
 
 	if ((ci1_flags & SPCF_1STCLASS) != 0 &&
 	    (ci2_flags & SPCF_1STCLASS) == 0)

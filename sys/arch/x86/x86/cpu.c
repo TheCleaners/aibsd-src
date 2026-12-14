@@ -1365,7 +1365,7 @@ cpu_stop(device_t dv)
 	if (ci->ci_data.cpu_idlelwp == NULL)
 		return true;
 
-	sc->sc_wasonline = !(ci->ci_schedstate.spc_flags & SPCF_OFFLINE);
+	sc->sc_wasonline = !(SPC_FLAGS(&ci->ci_schedstate) & SPCF_OFFLINE);
 
 	if (sc->sc_wasonline) {
 		mutex_enter(&cpu_lock);
@@ -1543,7 +1543,7 @@ x86_cpu_idle_mwait(void)
 	KASSERT(ci->ci_ilevel == IPL_NONE);
 
 	x86_monitor(&ci->ci_want_resched, 0, 0);
-	if (__predict_false(ci->ci_want_resched)) {
+	if (__predict_false(atomic_load_relaxed(&ci->ci_want_resched))) {
 		return;
 	}
 	x86_mwait(0, 0);
@@ -1557,7 +1557,7 @@ x86_cpu_idle_halt(void)
 	KASSERT(ci->ci_ilevel == IPL_NONE);
 
 	x86_disable_intr();
-	if (!__predict_false(ci->ci_want_resched)) {
+	if (!__predict_false(atomic_load_relaxed(&ci->ci_want_resched))) {
 		x86_stihlt();
 	} else {
 		x86_enable_intr();

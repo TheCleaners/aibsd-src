@@ -58,7 +58,7 @@ mi_userret(struct lwp *l)
 	 * Unlocked: a flag of interest added to l_flag later posts an
 	 * AST (by IPI from another CPU), which brings the LWP back here.
 	 */
-	exception = l->l_cpu->ci_want_resched |
+	exception = atomic_load_relaxed(&l->l_cpu->ci_want_resched) |
 	    (atomic_load_relaxed(&l->l_flag) & LW_USERRET);
 	KPREEMPT_ENABLE(l);
 	if (__predict_false(exception)) {

@@ -141,6 +141,7 @@ __KERNEL_RCSID(0, "$NetBSD: intr.c,v 1.171 2026/11/10 03:43:27 thorpej Exp $");
 #include "opt_pci.h"
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/systm.h>
 #include <sys/kernel.h>
 #include <sys/syslog.h>
@@ -563,7 +564,7 @@ intr_allocate_slot(struct pic *pic, int pin, int level,
 		 */
 		ci = NULL;
 		for (CPU_INFO_FOREACH(cii, lci)) {
-			if ((lci->ci_schedstate.spc_flags & SPCF_NOINTR) != 0) {
+			if ((SPC_FLAGS(&lci->ci_schedstate) & SPCF_NOINTR) != 0) {
 				continue;
 			}
 #if 0
@@ -583,7 +584,7 @@ intr_allocate_slot(struct pic *pic, int pin, int level,
 		 */
 		if (error != 0) {
 			for (CPU_INFO_FOREACH(cii, ci)) {
-				if ((ci->ci_schedstate.spc_flags &
+				if ((SPC_FLAGS(&ci->ci_schedstate) &
 				    SPCF_NOINTR) != 0) {
 					continue;
 				}
@@ -1684,7 +1685,7 @@ intr_redistribute(struct cpu_info *oci)
 	/* Find least loaded CPU and try to move there. */
 	nci = NULL;
 	for (CPU_INFO_FOREACH(cii, ici)) {
-		if ((ici->ci_schedstate.spc_flags & SPCF_NOINTR) != 0) {
+		if ((SPC_FLAGS(&ici->ci_schedstate) & SPCF_NOINTR) != 0) {
 			continue;
 		}
 		KASSERT(ici != oci);
@@ -1704,7 +1705,7 @@ intr_redistribute(struct cpu_info *oci)
 	/* If that did not work, allocate anywhere. */
 	if (nslot == MAX_INTR_SOURCES) {
 		for (CPU_INFO_FOREACH(cii, nci)) {
-			if ((nci->ci_schedstate.spc_flags & SPCF_NOINTR) != 0) {
+			if ((SPC_FLAGS(&nci->ci_schedstate) & SPCF_NOINTR) != 0) {
 				continue;
 			}
 			KASSERT(nci != oci);
@@ -1769,7 +1770,7 @@ cpu_intr_redistribute(void)
 
 	/* Direct interrupts away from shielded CPUs. */
 	for (CPU_INFO_FOREACH(cii, ci)) {
-		if ((ci->ci_schedstate.spc_flags & SPCF_NOINTR) == 0) {
+		if ((SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0) {
 			continue;
 		}
 		while (intr_redistribute(ci)) {
@@ -1957,7 +1958,7 @@ intr_set_affinity(struct intrsource *isp, const kcpuset_t *cpuset)
 		DPRINTF(("invalid cpu index: %u\n", cpu_idx));
 		return EINVAL;
 	}
-	if ((newci->ci_schedstate.spc_flags & SPCF_NOINTR) != 0) {
+	if ((SPC_FLAGS(&newci->ci_schedstate) & SPCF_NOINTR) != 0) {
 		DPRINTF(("the cpu is set nointr shield. index:%u\n", cpu_idx));
 		return EINVAL;
 	}
@@ -2220,7 +2221,7 @@ interrupt_get_available(kcpuset_t *cpuset)
 
 	mutex_enter(&cpu_lock);
 	for (CPU_INFO_FOREACH(cii, ci)) {
-		if ((ci->ci_schedstate.spc_flags & SPCF_NOINTR) == 0) {
+		if ((SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0) {
 			kcpuset_set(cpuset, cpu_index(ci));
 		}
 	}

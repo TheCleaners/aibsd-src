@@ -78,6 +78,14 @@ typedef struct kcpuset_impl {
 
 /* Sizes of a single bitset. */
 #define	KC_SHIFT		5
+/*
+ * The queries, and every operation on its source set, read the bits
+ * without a lock while other CPUs may set and clear their own bits
+ * atomically (kcpuset_atomic_set/clear): mark those reads, one load per
+ * word.  A destination set changed with a plain store belongs to its
+ * caller.
+ */
+#define	KC_LOAD(kcp, j)		atomic_load_relaxed(&(kcp)->bits[(j)])
 #define	KC_MASK			31
 
 /* An array of noted early kcpuset creations and data. */
@@ -222,7 +230,7 @@ void
 kcpuset_clone(kcpuset_t **retkcp, const kcpuset_t *kcp)
 {
 	kcpuset_create(retkcp, false);
-	memcpy(*retkcp, kcp, kc_bitsize);
+	kcpuset_copy(*retkcp, kcp);
 }
 
 void
@@ -349,7 +357,8 @@ kcpuset_copy(kcpuset_t *dkcp, const kcpuset_t *skcp)
 
 	KASSERT(!kc_initialised || KC_GETSTRUCT(dkcp)->kc_refcnt > 0);
 	KASSERT(!kc_initialised || KC_GETSTRUCT(dkcp)->kc_next == NULL);
-	memcpy(dkcp, skcp, kc_bitsize);
+	for (size_t j = 0; j < kc_nfields; j++)
+		dkcp->bits[j] = KC_LOAD(skcp, j);
 }
 
 void
@@ -384,7 +393,7 @@ kcpuset_isset(const kcpuset_t *kcp, cpuid_t i)
 	KASSERT(!kc_initialised || KC_GETCSTRUCT(kcp)->kc_next == NULL);
 	KASSERT(j < kc_nfields);
 
-	return ((__BIT(i & KC_MASK)) & kcp->bits[j]) != 0;
+	return ((__BIT(i & KC_MASK)) & KC_LOAD(kcp, j)) != 0;
 }
 
 bool
@@ -394,7 +403,7 @@ kcpuset_isotherset(const kcpuset_t *kcp, cpuid_t i)
 	const uint32_t mask = ~(__BIT(i & KC_MASK));
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		const uint32_t bits = kcp->bits[j];
+		const uint32_t bits = KC_LOAD(kcp, j);
 		if (bits && (j != j2 || (bits & mask) != 0)) {
 			return true;
 		}
@@ -407,7 +416,7 @@ kcpuset_iszero(const kcpuset_t *kcp)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		if (kcp->bits[j] != 0) {
+		if (KC_LOAD(kcp, j) != 0) {
 			return false;
 		}
 	}
@@ -418,7 +427,11 @@ bool
 kcpuset_match(const kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
-	return memcmp(kcp1, kcp2, kc_bitsize) == 0;
+	for (size_t j = 0; j < kc_nfields; j++) {
+		if (KC_LOAD(kcp1, j) != KC_LOAD(kcp2, j))
+			return false;
+	}
+	return true;
 }
 
 bool
@@ -426,7 +439,7 @@ kcpuset_intersecting_p(const kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		if (kcp1->bits[j] & kcp2->bits[j])
+		if (KC_LOAD(kcp1, j) & KC_LOAD(kcp2, j))
 			return true;
 	}
 	return false;
@@ -437,8 +450,9 @@ kcpuset_ffs(const kcpuset_t *kcp)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		if (kcp->bits[j])
-			return 32 * j + ffs(kcp->bits[j]);
+		const uint32_t bits = KC_LOAD(kcp, j);
+		if (bits)
+			return 32 * j + ffs(bits);
 	}
 	return 0;
 }
@@ -448,7 +462,7 @@ kcpuset_ffs_intersecting(const kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		uint32_t bits = kcp1->bits[j] & kcp2->bits[j];
+		uint32_t bits = KC_LOAD(kcp1, j) & KC_LOAD(kcp2, j);
 		if (bits)
 			return 32 * j + ffs(bits);
 	}
@@ -460,7 +474,7 @@ kcpuset_merge(kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		kcp1->bits[j] |= kcp2->bits[j];
+		kcp1->bits[j] |= KC_LOAD(kcp2, j);
 	}
 }
 
@@ -469,7 +483,7 @@ kcpuset_intersect(kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		kcp1->bits[j] &= kcp2->bits[j];
+		kcp1->bits[j] &= KC_LOAD(kcp2, j);
 	}
 }
 
@@ -478,7 +492,7 @@ kcpuset_remove(kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		kcp1->bits[j] &= ~kcp2->bits[j];
+		kcp1->bits[j] &= ~KC_LOAD(kcp2, j);
 	}
 }
 
@@ -488,7 +502,7 @@ kcpuset_countset(const kcpuset_t *kcp)
 	int count = 0;
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		count += popcount32(kcp->bits[j]);
+		count += popcount32(KC_LOAD(kcp, j));
 	}
 	return count;
 }
@@ -520,8 +534,9 @@ kcpuset_atomicly_intersect(kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		if (kcp2->bits[j])
-			atomic_and_32(&kcp1->bits[j], kcp2->bits[j]);
+		const uint32_t bits = KC_LOAD(kcp2, j);
+		if (bits)
+			atomic_and_32(&kcp1->bits[j], bits);
 	}
 }
 
@@ -530,8 +545,9 @@ kcpuset_atomicly_merge(kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		if (kcp2->bits[j])
-			atomic_or_32(&kcp1->bits[j], kcp2->bits[j]);
+		const uint32_t bits = KC_LOAD(kcp2, j);
+		if (bits)
+			atomic_or_32(&kcp1->bits[j], bits);
 	}
 }
 
@@ -540,7 +556,8 @@ kcpuset_atomicly_remove(kcpuset_t *kcp1, const kcpuset_t *kcp2)
 {
 
 	for (size_t j = 0; j < kc_nfields; j++) {
-		if (kcp2->bits[j])
-			atomic_and_32(&kcp1->bits[j], ~kcp2->bits[j]);
+		const uint32_t bits = KC_LOAD(kcp2, j);
+		if (bits)
+			atomic_and_32(&kcp1->bits[j], ~bits);
 	}
 }

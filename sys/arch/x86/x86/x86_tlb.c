@@ -93,7 +93,9 @@ typedef struct {
 #define	TP_GET_USERPMAP(tp)	((tp)->tp_store[TP_USERPMAP] & 1)
 #define	TP_GET_GLOBAL(tp)	((tp)->tp_store[TP_GLOBAL] & 1)
 #define	TP_GET_DONE(tp)		(atomic_load_relaxed(&(tp)->tp_store[TP_DONE]) & 1)
-#define	TP_GET_VA(tp, i)	((tp)->tp_store[(i)] & ~PAGE_MASK)
+/* Slot TP_DONE also holds a VA: the last remote CPU sets its low bit. */
+#define	TP_GET_VA(tp, i)	\
+	(atomic_load_relaxed(&(tp)->tp_store[(i)]) & ~PAGE_MASK)
 
 #define	TP_INC_COUNT(tp)	((tp)->tp_store[TP_COUNT]++)
 #define	TP_SET_ALLVA(tp)	((tp)->tp_store[TP_COUNT] |= TP_ALLVA)
@@ -511,7 +513,7 @@ pmap_tlb_intr(void)
 	struct cpu_info *ci;
 
 	/* Make a private copy of the packet. */
-	source = pmap_tlb_packet;
+	source = atomic_load_relaxed(&pmap_tlb_packet);
 	copy = *source;
 
 	/*

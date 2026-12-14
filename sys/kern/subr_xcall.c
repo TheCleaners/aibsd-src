@@ -454,7 +454,7 @@ xc_lowpri(xcfunc_t func, void *arg1, void *arg2, struct cpu_info *ci)
 	if (ci == NULL) {
 		xc_broadcast_ev.ev_count++;
 		for (CPU_INFO_FOREACH(cii, ci)) {
-			if ((ci->ci_schedstate.spc_flags & SPCF_RUNNING) == 0)
+			if ((SPC_FLAGS(&ci->ci_schedstate) & SPCF_RUNNING) == 0)
 				continue;
 			xc->xc_headp += 1;
 			ci->ci_data.cpu_xcall_pending = true;

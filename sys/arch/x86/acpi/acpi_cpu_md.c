@@ -30,6 +30,7 @@
 __KERNEL_RCSID(0, "$NetBSD: acpi_cpu_md.c,v 1.84 2020/10/25 16:39:00 nia Exp $");
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/bus.h>
 #include <sys/cpufreq.h>
 #include <sys/device.h>
@@ -424,7 +425,7 @@ acpicpu_md_cstate_enter(int method, int state)
 
 		x86_monitor(&ci->ci_want_resched, 0, 0);
 
-		if (__predict_false(ci->ci_want_resched != 0))
+		if (__predict_false(atomic_load_relaxed(&ci->ci_want_resched) != 0))
 			return;
 
 		x86_mwait((state - 1) << 4, 0);
@@ -434,7 +435,7 @@ acpicpu_md_cstate_enter(int method, int state)
 
 		x86_disable_intr();
 
-		if (__predict_false(ci->ci_want_resched != 0)) {
+		if (__predict_false(atomic_load_relaxed(&ci->ci_want_resched) != 0)) {
 			x86_enable_intr();
 			return;
 		}

@@ -859,7 +859,7 @@ uvmpdpol_idle(struct uvm_cpu *ucpu)
 			pg->pqflags &= ~PQ_INTENT_QUEUED;
 			(void)uvmpdpol_pagerealize_locked(pg);
 			mutex_exit(&pg->interlock);
-			if (curcpu()->ci_want_resched) {
+			if (atomic_load_relaxed(&curcpu()->ci_want_resched)) {
 				break;
 			}
 		}

@@ -181,12 +181,20 @@ do {									\
  * additional interlock.
  */
 
+/*
+ * The owner word is read without the lock all through this file, on
+ * every port, while other CPUs change it with atomic operations: mark
+ * those reads.  Not at init and destroy, where no other CPU may touch
+ * the mutex.
+ */
+#define	MTX_WORD(mtx)		atomic_load_relaxed(&(mtx)->mtx_owner)
+
 #ifdef __HAVE_SIMPLE_MUTEXES
 
 #define	MUTEX_OWNER(owner)						\
 	(owner & MUTEX_THREAD)
 #define	MUTEX_HAS_WAITERS(mtx)						\
-	(((int)(mtx)->mtx_owner & MUTEX_BIT_WAITERS) != 0)
+	(((int)MTX_WORD(mtx) & MUTEX_BIT_WAITERS) != 0)
 
 #define	MUTEX_INITIALIZE_ADAPTIVE(mtx, dodebug)				\
 do {									\
@@ -218,7 +226,7 @@ do {									\
 	(atomic_cas_ulong((volatile unsigned long *)(p), (o), (n)) == (o))
 #endif /* MUTEX_CAS */
 
-#define	MUTEX_DEBUG_P(mtx)	(((mtx)->mtx_owner & MUTEX_BIT_NODEBUG) == 0)
+#define	MUTEX_DEBUG_P(mtx)	((MTX_WORD(mtx) & MUTEX_BIT_NODEBUG) == 0)
 #if defined(LOCKDEBUG)
 #define	MUTEX_OWNED(owner)		(((owner) & ~MUTEX_BIT_NODEBUG) != 0)
 #define	MUTEX_INHERITDEBUG(n, o)	(n) |= (o) & MUTEX_BIT_NODEBUG
@@ -234,7 +242,7 @@ MUTEX_ACQUIRE(kmutex_t *mtx, uintptr_t curthread)
 	uintptr_t oldown = 0;
 	uintptr_t newown = curthread;
 
-	MUTEX_INHERITDEBUG(oldown, mtx->mtx_owner);
+	MUTEX_INHERITDEBUG(oldown, MTX_WORD(mtx));
 	MUTEX_INHERITDEBUG(newown, oldown);
 	rv = MUTEX_CAS(&mtx->mtx_owner, oldown, newown);
 	membar_acquire();
@@ -257,7 +265,7 @@ MUTEX_RELEASE(kmutex_t *mtx)
 	uintptr_t newown;
 
 	newown = 0;
-	MUTEX_INHERITDEBUG(newown, mtx->mtx_owner);
+	MUTEX_INHERITDEBUG(newown, MTX_WORD(mtx));
 	atomic_store_release(&mtx->mtx_owner, newown);
 }
 #endif	/* __HAVE_SIMPLE_MUTEXES */
@@ -317,7 +325,7 @@ static void
 mutex_dump(const volatile void *cookie, lockop_printer_t pr)
 {
 	const volatile kmutex_t *mtx = cookie;
-	uintptr_t owner = mtx->mtx_owner;
+	uintptr_t owner = MTX_WORD(mtx);
 
 	pr("owner field  : %#018lx wait/spin: %16d/%d\n",
 	    (long)MUTEX_OWNER(owner), MUTEX_HAS_WAITERS(mtx),
@@ -336,7 +344,7 @@ mutex_abort(const char *func, size_t line, volatile const kmutex_t *mtx,
     const char *msg)
 {
 
-	LOCKDEBUG_ABORT(func, line, mtx, (MUTEX_SPIN_P(mtx->mtx_owner) ?
+	LOCKDEBUG_ABORT(func, line, mtx, (MUTEX_SPIN_P(MTX_WORD(mtx)) ?
 	    &mutex_spin_lockops : &mutex_adaptive_lockops), msg);
 }
 
@@ -388,6 +396,12 @@ mutex_init(kmutex_t *mtx, kmutex_type_t type, int ipl)
 void
 mutex_destroy(kmutex_t *mtx)
 {
+	/*
+	 * One plain read: nobody else may touch a mutex being destroyed,
+	 * and KCSAN should report it if someone does.  The checks below
+	 * go through the port's own macros (hppa keeps waiters and debug
+	 * apart from the owner word).
+	 */
 	uintptr_t owner = mtx->mtx_owner;
 
 	if (MUTEX_ADAPTIVE_P(owner)) {
@@ -465,7 +479,7 @@ mutex_vector_enter(kmutex_t *mtx)
 	 * Handle spin mutexes.
 	 */
 	KPREEMPT_DISABLE(curlwp);
-	owner = mtx->mtx_owner;
+	owner = MTX_WORD(mtx);
 	if (MUTEX_SPIN_P(owner)) {
 #if defined(LOCKDEBUG) && defined(MULTIPROCESSOR)
 		u_int spins = 0;
@@ -545,7 +559,7 @@ mutex_vector_enter(kmutex_t *mtx)
 			 */
 			if (MUTEX_ACQUIRE(mtx, curthread))
 				break;
-			owner = mtx->mtx_owner;
+			owner = MTX_WORD(mtx);
 			continue;
 		}
 		if (__predict_false(MUTEX_OWNER(owner) == curthread)) {
@@ -564,7 +578,7 @@ mutex_vector_enter(kmutex_t *mtx)
 				KPREEMPT_ENABLE(curlwp);
 				SPINLOCK_BACKOFF(count);
 				KPREEMPT_DISABLE(curlwp);
-				owner = mtx->mtx_owner;
+				owner = MTX_WORD(mtx);
 			} while (mutex_oncpu(owner));
 			LOCKSTAT_STOP_TIMER(lsflag, spintime);
 			LOCKSTAT_COUNT(spincnt, 1);
@@ -582,7 +596,7 @@ mutex_vector_enter(kmutex_t *mtx)
 		 */
 		if (!MUTEX_SET_WAITERS(mtx, owner)) {
 			turnstile_exit(mtx);
-			owner = mtx->mtx_owner;
+			owner = MTX_WORD(mtx);
 			continue;
 		}
 
@@ -676,13 +690,13 @@ mutex_vector_enter(kmutex_t *mtx)
 		 */
 		if (mutex_oncpu(owner)) {
 			turnstile_exit(mtx);
-			owner = mtx->mtx_owner;
+			owner = MTX_WORD(mtx);
 			continue;
 		}
 		membar_consumer();
 		if (!MUTEX_HAS_WAITERS(mtx)) {
 			turnstile_exit(mtx);
-			owner = mtx->mtx_owner;
+			owner = MTX_WORD(mtx);
 			continue;
 		}
 #endif	/* MULTIPROCESSOR */
@@ -694,7 +708,7 @@ mutex_vector_enter(kmutex_t *mtx)
 		LOCKSTAT_STOP_TIMER(lsflag, slptime);
 		LOCKSTAT_COUNT(slpcnt, 1);
 
-		owner = mtx->mtx_owner;
+		owner = MTX_WORD(mtx);
 	}
 	KPREEMPT_ENABLE(curlwp);
 
@@ -704,7 +718,7 @@ mutex_vector_enter(kmutex_t *mtx)
 	    spincnt, spintime);
 	LOCKSTAT_EXIT(lsflag);
 
-	MUTEX_DASSERT(mtx, MUTEX_OWNER(mtx->mtx_owner) == curthread);
+	MUTEX_DASSERT(mtx, MUTEX_OWNER(MTX_WORD(mtx)) == curthread);
 	MUTEX_LOCKED(mtx, &owanted);
 }
 
@@ -719,7 +733,7 @@ mutex_vector_exit(kmutex_t *mtx)
 	turnstile_t *ts;
 	uintptr_t curthread;
 
-	if (MUTEX_SPIN_P(mtx->mtx_owner)) {
+	if (MUTEX_SPIN_P(MTX_WORD(mtx))) {
 #ifdef FULL
 		if (__predict_false(!MUTEX_SPINBIT_LOCKED_P(mtx))) {
 			MUTEX_ABORT(mtx, "exiting unheld spin mutex");
@@ -746,7 +760,7 @@ mutex_vector_exit(kmutex_t *mtx)
 
 	curthread = (uintptr_t)curlwp;
 	MUTEX_DASSERT(mtx, curthread != 0);
-	MUTEX_ASSERT(mtx, MUTEX_OWNER(mtx->mtx_owner) == curthread);
+	MUTEX_ASSERT(mtx, MUTEX_OWNER(MTX_WORD(mtx)) == curthread);
 	MUTEX_UNLOCKED(mtx);
 #if !defined(LOCKDEBUG)
 	__USE(curthread);
@@ -824,8 +838,8 @@ mutex_owned(const kmutex_t *mtx)
 
 	if (mtx == NULL)
 		return 0;
-	if (MUTEX_ADAPTIVE_P(mtx->mtx_owner))
-		return MUTEX_OWNER(mtx->mtx_owner) == (uintptr_t)curlwp;
+	if (MUTEX_ADAPTIVE_P(MTX_WORD(mtx)))
+		return MUTEX_OWNER(MTX_WORD(mtx)) == (uintptr_t)curlwp;
 #ifdef FULL
 	return MUTEX_SPINBIT_LOCKED_P(mtx);
 #else
@@ -844,8 +858,8 @@ mutex_owner(wchan_t wchan)
 {
 	volatile const kmutex_t *mtx = wchan;
 
-	MUTEX_ASSERT(mtx, MUTEX_ADAPTIVE_P(mtx->mtx_owner));
-	return (struct lwp *)MUTEX_OWNER(mtx->mtx_owner);
+	MUTEX_ASSERT(mtx, MUTEX_ADAPTIVE_P(MTX_WORD(mtx)));
+	return (struct lwp *)MUTEX_OWNER(MTX_WORD(mtx));
 }
 
 /*
@@ -878,7 +892,7 @@ mutex_tryenter(kmutex_t *mtx)
 	/*
 	 * Handle spin mutexes.
 	 */
-	if (MUTEX_SPIN_P(mtx->mtx_owner)) {
+	if (MUTEX_SPIN_P(MTX_WORD(mtx))) {
 		MUTEX_SPIN_SPLRAISE(mtx);
 #ifdef FULL
 		if (MUTEX_SPINBIT_LOCK_TRY(mtx)) {
@@ -899,7 +913,7 @@ mutex_tryenter(kmutex_t *mtx)
 			MUTEX_WANTLOCK(mtx, NULL);
 			MUTEX_LOCKED(mtx, NULL);
 			MUTEX_DASSERT(mtx,
-			    MUTEX_OWNER(mtx->mtx_owner) == curthread);
+			    MUTEX_OWNER(MTX_WORD(mtx)) == curthread);
 			return 1;
 		}
 	}

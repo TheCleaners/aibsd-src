@@ -180,6 +180,12 @@ struct schedstate_percpu {
 	TAILQ_HEAD(,lwp) *spc_queue;	/* m: queue for each priority */
 };
 
+/*
+ * Read spc_flags without spc_mutex: another CPU may clear SPCF_IDLE at
+ * any time.  Needs <sys/atomic.h>.
+ */
+#define	SPC_FLAGS(spc)		atomic_load_relaxed(&(spc)->spc_flags)
+
 /* spc_flags */
 #define	SPCF_SEENRR		0x0001	/* process has seen roundrobin() */
 #define	SPCF_SHOULDYIELD	0x0002	/* process should yield the CPU */

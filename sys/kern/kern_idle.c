@@ -81,7 +81,7 @@ idle_loop(void *dummy)
 
 		sched_idle();
 		if (!sched_curcpu_runnable_p()) {
-			if ((spc->spc_flags & SPCF_OFFLINE) == 0) {
+			if ((SPC_FLAGS(spc) & SPCF_OFFLINE) == 0) {
 				uvm_idle();
 			}
 			if (!sched_curcpu_runnable_p()) {
@@ -90,7 +90,7 @@ idle_loop(void *dummy)
 				cpu_idle();
 				clockintr_idle_exit();
 				if (!sched_curcpu_runnable_p() &&
-				    !ci->ci_want_resched) {
+				    !atomic_load_relaxed(&ci->ci_want_resched)) {
 					continue;
 				}
 			}

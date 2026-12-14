@@ -131,14 +131,14 @@ sched_tick(struct cpu_info *ci)
 		pri = MAXPRI_KERNEL_RT;
 		break;
 	default:
-		if (spc->spc_flags & SPCF_SHOULDYIELD) {
+		if (SPC_FLAGS(spc) & SPCF_SHOULDYIELD) {
 			/*
 			 * Process is stuck in kernel somewhere, probably
 			 * due to buggy or inefficient code.  Force a
 			 * kernel preemption.
 			 */
 			pri = MAXPRI_KERNEL_RT;
-		} else if (spc->spc_flags & SPCF_SEENRR) {
+		} else if (SPC_FLAGS(spc) & SPCF_SEENRR) {
 			/*
 			 * The process has already been through a roundrobin
 			 * without switching and may be hogging the CPU.

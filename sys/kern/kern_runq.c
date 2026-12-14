@@ -240,7 +240,7 @@ sched_enqueue(struct lwp *l)
 	 * could undo one of them.  Only this lock's holders set the
 	 * flag, so a CPU found busy needs no locked instruction.
 	 */
-	if (spc->spc_flags & SPCF_IDLE)
+	if (SPC_FLAGS(spc) & SPCF_IDLE)
 		atomic_and_uint(&spc->spc_flags, ~SPCF_IDLE);
 	spc->spc_count++;
 	if ((l->l_pflag & LP_BOUND) == 0) {
@@ -463,7 +463,7 @@ sched_migratable(const struct lwp *l, struct cpu_info *ci)
 	KASSERT(lwp_locked(__UNCONST(l), NULL));
 
 	/* Is CPU offline? */
-	if (__predict_false(spc->spc_flags & SPCF_OFFLINE))
+	if (__predict_false(SPC_FLAGS(spc) & SPCF_OFFLINE))
 		return false;
 
 	/* Is affinity set? */
@@ -845,7 +845,7 @@ sched_idle(void)
 	}
 
 	/* If this CPU is offline, or we have an LWP to run, we're done. */
-	if ((spc->spc_flags & SPCF_OFFLINE) != 0 ||
+	if ((SPC_FLAGS(spc) & SPCF_OFFLINE) != 0 ||
 	    atomic_load_relaxed(&spc->spc_count) != 0) {
 		return;
 	}
@@ -864,7 +864,7 @@ sched_idle(void)
 		 * If not the first SMT in the core, and in the default
 		 * processor set, the search ends here.
 		 */
-		if ((spc->spc_flags & SPCF_1STCLASS) == 0 &&
+		if ((SPC_FLAGS(spc) & SPCF_1STCLASS) == 0 &&
 		    spc->spc_psid == PS_NONE) {
 			return;
 		}

@@ -77,9 +77,10 @@ typedef struct krwlock krwlock_t;
 #define	RW_READ_COUNT_SHIFT	5
 #define	RW_READ_INCR		(1UL << RW_READ_COUNT_SHIFT)
 #define	RW_THREAD		((uintptr_t)-RW_READ_INCR)
-#define	RW_OWNER(rw)		((rw)->rw_owner & RW_THREAD)
-#define	RW_COUNT(rw)		((rw)->rw_owner & RW_THREAD)
-#define	RW_FLAGS(rw)		((rw)->rw_owner & ~RW_THREAD)
+/* Read without the lock, while other CPUs CAS the word: marked. */
+#define	RW_OWNER(rw)	(atomic_load_relaxed(&(rw)->rw_owner) & RW_THREAD)
+#define	RW_COUNT(rw)	(atomic_load_relaxed(&(rw)->rw_owner) & RW_THREAD)
+#define	RW_FLAGS(rw)	(atomic_load_relaxed(&(rw)->rw_owner) & ~RW_THREAD)
 
 void	rw_vector_enter(krwlock_t *, const krw_t);
 void	rw_vector_exit(krwlock_t *);

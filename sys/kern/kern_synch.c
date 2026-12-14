@@ -367,7 +367,7 @@ preempt_needed(void)
 	int needed;
 
 	KPREEMPT_DISABLE(l);
-	needed = l->l_cpu->ci_want_resched;
+	needed = atomic_load_relaxed(&l->l_cpu->ci_want_resched);
 	KPREEMPT_ENABLE(l);
 
 	return (needed != 0);
@@ -600,7 +600,7 @@ nextlwp(struct cpu_info *ci, struct schedstate_percpu *spc)
 		newl->l_pflag |= LP_RUNNING;
 		newl->l_boostpri = PRI_NONE;
 		spc->spc_curpriority = lwp_eprio(newl);
-		if (spc->spc_flags & (SPCF_SWITCHCLEAR | SPCF_IDLE)) {
+		if (SPC_FLAGS(spc) & (SPCF_SWITCHCLEAR | SPCF_IDLE)) {
 			atomic_and_uint(&spc->spc_flags,
 			    ~(SPCF_SWITCHCLEAR | SPCF_IDLE));
 		}
@@ -613,7 +613,7 @@ nextlwp(struct cpu_info *ci, struct schedstate_percpu *spc)
 		newl = ci->ci_data.cpu_idlelwp;
 		newl->l_pflag |= LP_RUNNING;
 		spc->spc_curpriority = PRI_IDLE;
-		if (spc->spc_flags & SPCF_SWITCHCLEAR)
+		if (SPC_FLAGS(spc) & SPCF_SWITCHCLEAR)
 			atomic_and_uint(&spc->spc_flags, ~SPCF_SWITCHCLEAR);
 		atomic_or_uint(&spc->spc_flags, SPCF_IDLE);
 	}
