@@ -1,4 +1,4 @@
-/* $NetBSD: procfs_machdep.c,v 1.6 2024/02/07 04:20:26 msaitoh Exp $ */
+/* $NetBSD: procfs_machdep.c,v 1.7 2026/12/13 07:29:11 skrll Exp $ */
 
 /*-
  * Copyright (c) 2020 Ryo Shimizu
@@ -27,7 +27,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: procfs_machdep.c,v 1.6 2024/02/07 04:20:26 msaitoh Exp $");
+__KERNEL_RCSID(0, "$NetBSD: procfs_machdep.c,v 1.7 2026/12/13 07:29:11 skrll Exp $");
 
 #include <sys/param.h>
 #include <sys/cpu.h>

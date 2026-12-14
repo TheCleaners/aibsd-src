@@ -1,4 +1,4 @@
-/* $NetBSD: armreg.h,v 1.93 2026/12/06 16:01:24 skrll Exp $ */
+/* $NetBSD: armreg.h,v 1.95 2026/12/13 07:29:11 skrll Exp $ */
 
 /*-
  * Copyright (c) 2014 The NetBSD Foundation, Inc.
@@ -278,7 +278,7 @@ AARCH64REG_READ_INLINE(id_aa64dfr1_el1)
 #define	ID_AA64DFR1_EL1_BRPS		__BITS(15,8)
 #define	ID_AA64DFR1_EL1_SYSPMUID	__BITS(7,0)
 
-AARCH64REG_READ_INLINE(id_aa64dfr2_el1)
+AARCH64REG_READ_INLINE2(id_aa64dfr2_el1, s3_0_c0_c5_2)
 
 AARCH64REG_READ_INLINE(id_aa64isar0_el1)
 
@@ -313,7 +313,8 @@ AARCH64REG_READ_INLINE(id_aa64isar0_el1)
 #define	 ID_AA64ISAR0_EL1_RDM_SQRDML	 1
 #define	ID_AA64ISAR0_EL1_ATOMIC		__BITS(23,20)
 #define	 ID_AA64ISAR0_EL1_ATOMIC_NONE	 0
-#define	 ID_AA64ISAR0_EL1_ATOMIC_SWP	 2
+#define	 ID_AA64ISAR0_EL1_ATOMIC_LSE	 2
+#define	 ID_AA64ISAR0_EL1_ATOMIC_LSE128	 3
 #define	ID_AA64ISAR0_EL1_CRC32		__BITS(19,16)
 #define	 ID_AA64ISAR0_EL1_CRC32_NONE	 0
 #define	 ID_AA64ISAR0_EL1_CRC32_CRC32X	 1
@@ -398,7 +399,7 @@ AARCH64REG_READ_INLINE(id_aa64isar2_el1)
 #define	 ID_AA64ISAR2_EL1_WFXT_NONE	 0
 #define	 ID_AA64ISAR2_EL1_WFXT_BOTH	 1
 
-AARCH64REG_READ_INLINE(id_aa64isar3_el1)
+AARCH64REG_READ_INLINE2(id_aa64isar3_el1, s3_0_c0_c6_3)
 #define	ID_AA64ISAR3_EL1_HINTE		__BITS(59,56)
 #define	ID_AA64ISAR3_EL1_LSCP		__BITS(47,44)
 #define	ID_AA64ISAR3_EL1_LSCSHINT	__BITS(43,40)
@@ -529,24 +530,18 @@ AARCH64REG_READ_INLINE3(id_aa64mmfr2_el1, id_aa64mmfr2_el1,
 #define	 ID_AA64MMFR2_EL1_CNP_SUPPORTED	 1
 
 
-AARCH64REG_READ_INLINE3(id_aa64mmfr3_el1, id_aa64mmfr3_el1,
-    ATTR_ARCH("armv8.2-a"))
+AARCH64REG_READ_INLINE2(id_aa64mmfr3_el1, s3_0_c0_c7_3)
 
-AARCH64REG_READ_INLINE3(id_aa64mmfr4_el1, id_aa64mmfr4_el1,
-    ATTR_ARCH("armv8.2-a"))
+AARCH64REG_READ_INLINE2(id_aa64mmfr4_el1, s3_0_c0_c7_4)
 
 
 AARCH64REG_READ_INLINE2(a72_cpuactlr_el1, s3_1_c15_c2_0)
 AARCH64REG_READ_INLINE(id_aa64pfr0_el1)
 AARCH64REG_READ_INLINE(id_aa64pfr1_el1)
-AARCH64REG_READ_INLINE(id_aa64pfr2_el1)
+AARCH64REG_READ_INLINE2(id_aa64pfr2_el1, s3_0_c0_c4_2)
 
-/*
- * By encoding: an assembler names this register only when SME is
- * enabled for it, and reading it needs no such feature.
- */
 AARCH64REG_READ_INLINE2(id_aa64smfr0_el1, s3_0_c0_c4_5)
-AARCH64REG_READ_INLINE(id_aa64fpfr0_el1)
+AARCH64REG_READ_INLINE2(id_aa64fpfr0_el1, s3_0_c0_c4_7)
 
 #define	ID_AA64PFR1_EL1_RASFRAC		__BITS(15,12)
 #define	 ID_AA64PFR1_EL1_RASFRAC_NORMAL	 0
@@ -563,7 +558,6 @@ AARCH64REG_READ_INLINE(id_aa64fpfr0_el1)
 #define	 ID_AA64PFR1_EL1_BT_NONE	 0
 #define	 ID_AA64PFR1_EL1_BT_SUPPORTED	 1
 
-/* By encoding, as for ID_AA64SMFR0_EL1; here the feature is SVE. */
 AARCH64REG_READ_INLINE2(id_aa64zfr0_el1, s3_0_c0_c4_4)
 AARCH64REG_READ_INLINE(id_pfr1_el1)
 AARCH64REG_READ_INLINE(isr_el1)

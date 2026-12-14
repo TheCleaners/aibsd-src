@@ -1,4 +1,4 @@
-/* $NetBSD: cpu.c,v 1.88 2026/12/07 15:30:05 skrll Exp $ */
+/* $NetBSD: cpu.c,v 1.90 2026/12/13 16:00:19 skrll Exp $ */
 
 /*
  * Copyright (c) 2017 Ryo Shimizu
@@ -27,7 +27,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(1, "$NetBSD: cpu.c,v 1.88 2026/12/07 15:30:05 skrll Exp $");
+__KERNEL_RCSID(1, "$NetBSD: cpu.c,v 1.90 2026/12/13 16:00:19 skrll Exp $");
 
 #include "locators.h"
 #include "opt_arm_debug.h"
@@ -587,6 +587,9 @@ cpu_setup_id(struct cpu_info *ci)
 	id->ac_aa64mmfr1 = reg_id_aa64mmfr1_el1_read();
 	id->ac_aa64mmfr2 = reg_id_aa64mmfr2_el1_read();
 
+	id->ac_aa64pfr0  = reg_id_aa64pfr0_el1_read();
+	id->ac_aa64pfr1  = reg_id_aa64pfr1_el1_read();
+
 	id->ac_mvfr0     = reg_mvfr0_el1_read();
 	id->ac_mvfr1     = reg_mvfr1_el1_read();
 	id->ac_mvfr2     = reg_mvfr2_el1_read();
@@ -776,6 +779,29 @@ cpu_setup_chacha(device_t dv, struct cpu_info *ci)
 	}
 }
 
+/*
+ * Initialise a processor.
+ *
+ */
+void __noasan
+cpu_init_processor(int cpuindex)
+{
+	struct cpu_info * ci = &cpu_info_store[cpuindex];
+	struct aarch64_sysctl_cpu_id *id = &ci->ci_id;
+	const bool primary = cpuindex == 0;
+
+	aarch64_setcpufuncs(ci);
+
+	aarch64_hafdbs_init(primary);
+	aarch64_pan_init(primary);
+
+	/* Sets ci->ci_{sctlr,midr,mpidr}, etc */
+	cpu_setup_id(ci);
+
+	arm_cpu_topology_set(ci, id->ac_mpidr);
+	aarch64_getcacheinfo(ci);
+}
+
 #ifdef MULTIPROCESSOR
 /*
  * Initialise a secondary processor.
@@ -786,16 +812,7 @@ cpu_setup_chacha(device_t dv, struct cpu_info *ci)
 void __noasan
 cpu_init_secondary_processor(int cpuindex)
 {
-	struct cpu_info * ci = &cpu_info_store[cpuindex];
-	struct aarch64_sysctl_cpu_id *id = &ci->ci_id;
-
-	aarch64_setcpufuncs(ci);
-
-	/* Sets ci->ci_{sctlr,midr,mpidr}, etc */
-	cpu_setup_id(ci);
-
-	arm_cpu_topology_set(ci, id->ac_mpidr);
-	aarch64_getcacheinfo(ci);
+	cpu_init_processor(cpuindex);
 
 	cpu_set_hatched(cpuindex);
 
@@ -885,7 +902,7 @@ aarch64_cpu_hwcap(const struct aarch64_sysctl_cpu_id *id, u_long *hwcapp,
 		hwcap |= HWCAP_SHA512;
 	if (F(isar0, ID_AA64ISAR0_EL1_CRC32) >= ID_AA64ISAR0_EL1_CRC32_CRC32X)
 		hwcap |= HWCAP_CRC32;
-	if (F(isar0, ID_AA64ISAR0_EL1_ATOMIC) >= ID_AA64ISAR0_EL1_ATOMIC_SWP)
+	if (F(isar0, ID_AA64ISAR0_EL1_ATOMIC) >= ID_AA64ISAR0_EL1_ATOMIC_LSE)
 		hwcap |= HWCAP_ATOMICS;
 	if (F(isar0, ID_AA64ISAR0_EL1_RDM) >= ID_AA64ISAR0_EL1_RDM_SQRDML)
 		hwcap |= HWCAP_ASIMDRDM;
