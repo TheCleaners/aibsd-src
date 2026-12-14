@@ -61,6 +61,10 @@ void cpu_need_resched(struct cpu_info *, struct lwp *, int);
  * This macro must always iterate just the boot-CPU when the system has
  * not attached any cpus via mi_cpu_attach() yet, and the "ncpu" variable
  * is zero.
+ *
+ * After a loop that ran to the end, the value of ci is up to the port:
+ * NULL on some, the last CPU or past the last on others.  To know
+ * whether a search found a CPU, keep the one found in another variable.
  */
 #ifndef CPU_INFO_ITERATOR
 #define	CPU_INFO_ITERATOR		int
