@@ -8,7 +8,7 @@ WARNS=		4
 
 TESTS_C=	t_pr
 
-LDADD+=	-lrumpfs_union -lrumpvfs_layerfs -lrumpfs_ffs		# fs drivers
+LDADD+=	-lrumpfs_union -lrumpvfs_layerfs -lrumpfs_ffs -lrumpfs_tmpfs	# fs drivers
 LDADD+=	-lrumpdev_disk -lrumpdev				# disk device
 LDADD+=	${LIBRUMPBASE}						# base
 

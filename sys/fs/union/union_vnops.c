@@ -1342,7 +1342,7 @@ union_rename(void *v)
 
 	/*
 	 * Account for VOP_RENAME to vrele all nodes.
-	 * Note: VOP_RENAME will unlock tdvp.
+	 * VOP_RENAME unlocks tdvp and any target passed to it.
 	 */
 
 	if (fdvp->v_op == union_vnodeop_p) {	/* always true */
@@ -1400,6 +1400,14 @@ union_rename(void *v)
 		tvp = un->un_uppervp;
 		if (tvp != NULLVP) {
 			vref(tvp);
+		} else {
+			/*
+			 * A target only in the lower layer: the upper
+			 * file system gets no target and so cannot unlock
+			 * the union vnode, whose lock this is.  Its
+			 * reference goes at the common exit.
+			 */
+			VOP_UNLOCK(ap->a_tvp);
 		}
 	}
 

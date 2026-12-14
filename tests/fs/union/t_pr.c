@@ -2,6 +2,7 @@
 
 #include <sys/types.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
 
 #include <atf-c.h>
 #include <err.h>
@@ -15,6 +16,7 @@
 #include <rump/rump.h>
 #include <rump/rump_syscalls.h>
 
+#include <fs/tmpfs/tmpfs_args.h>
 #include <miscfs/union/union.h>
 
 #include "h_macros.h"
@@ -268,6 +270,64 @@ ATF_TC_BODY(pr1677_lowerunsearchabledot, tc)
 	rump_pub_lwproc_releaselwp();
 }
 
+ATF_TC(rename_lower_target);
+ATF_TC_HEAD(rename_lower_target, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Rename onto a target that exists only in the lower layer, "
+	    "then use the target again");
+}
+
+ATF_TC_BODY(rename_lower_target, tc)
+{
+	struct tmpfs_args targs;
+	struct union_args unionargs;
+	struct stat sb;
+	int fd;
+
+	rump_init();
+
+	/* Layers on a file system with whiteouts, as rumpfs has none. */
+	memset(&targs, 0, sizeof(targs));
+	targs.ta_version = TMPFS_ARGS_VERSION;
+	targs.ta_root_mode = 0777;
+	RL(rump_sys_mkdir("/lower", 0777));
+	RL(rump_sys_mount(MOUNT_TMPFS, "/lower", 0, &targs, sizeof(targs)));
+	RL(rump_sys_mkdir("/upper", 0777));
+	RL(rump_sys_mount(MOUNT_TMPFS, "/upper", 0, &targs, sizeof(targs)));
+	RL(fd = rump_sys_open("/lower/target", O_WRONLY | O_CREAT, 0644));
+	RL(rump_sys_close(fd));
+
+	memset(&unionargs, 0, sizeof(unionargs));
+	unionargs.target = __UNCONST("/upper");
+	unionargs.mntflags = UNMNT_ABOVE;
+	RL(rump_sys_mount(MOUNT_UNION, "/lower", 0,
+		&unionargs, sizeof(unionargs)));
+
+	/*
+	 * A target lock left held by the rename also leaves a file
+	 * system transaction open, which a DIAGNOSTIC kernel asserts
+	 * on when the thread exits; without DIAGNOSTIC the next use of
+	 * the target waits for ever, and the alarm ends the test.
+	 */
+	alarm(10);
+
+	RL(fd = rump_sys_open("/lower/new", O_WRONLY | O_CREAT, 0644));
+	RL(rump_sys_close(fd));
+	RL(rump_sys_rename("/lower/new", "/lower/target"));
+	RL(rump_sys_stat("/lower/target", &sb));
+
+	/* Again, now that the target is in the upper layer. */
+	RL(fd = rump_sys_open("/lower/new", O_WRONLY | O_CREAT, 0644));
+	RL(rump_sys_close(fd));
+	RL(rump_sys_rename("/lower/new", "/lower/target"));
+	RL(rump_sys_stat("/lower/target", &sb));
+	RL(rump_sys_unlink("/lower/target"));
+
+	RL(rump_sys_unmount("/lower", 0));
+	alarm(0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, multilayer);
@@ -277,6 +337,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, devnull1);
 	ATF_TP_ADD_TC(tp, devnull2);
 	ATF_TP_ADD_TC(tp, pr1677_lowerunsearchabledot);
+	ATF_TP_ADD_TC(tp, rename_lower_target);
 
 	return atf_no_error();
 }
