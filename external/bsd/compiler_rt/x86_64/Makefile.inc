@@ -37,6 +37,37 @@ IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 SRCS+=			pax_noaslr.S
 .endif
 
+# Local changes to the runtimes, outside the pristine dist/ (see
+# ../README.aibsd): built with the flags of the upstream file they
+# extend.
+#
+# The __libc_thr_* names <pthread.h> gives pthread_create, pthread_join
+# and pthread_detach, intercepted as those are.
+_THR_GLUE.libclang_rt.asan-x86_64=		asan_interceptors.cpp detach
+_THR_GLUE.libclang_rt.asan-x86_64-shared=	asan_interceptors.cpp detach
+_THR_GLUE.libclang_rt.lsan-x86_64=		lsan_interceptors.cpp detach
+_THR_GLUE.libclang_rt.tsan-x86_64=		tsan_interceptors_posix.cpp detach
+_THR_GLUE.libclang_rt.tsan-x86_64-shared=	tsan_interceptors_posix.cpp detach
+_THR_GLUE.libclang_rt.msan-x86_64=		msan_interceptors.cpp
+.if defined(_THR_GLUE.${.CURDIR:T})
+_THR_GLUE_FROM=	${_THR_GLUE.${.CURDIR:T}:[1]}
+.PATH.cpp:		${IMPORT_TOP}/..
+SRCS+=			libc_thr_interceptors.cpp
+CPPFLAGS.libc_thr_interceptors.cpp+=	${CPPFLAGS.${_THR_GLUE_FROM}}
+COPTS.libc_thr_interceptors.cpp+=	${COPTS.${_THR_GLUE_FROM}}
+.  if ${_THR_GLUE.${.CURDIR:T}:Mdetach}
+CPPFLAGS.libc_thr_interceptors.cpp+=	-DSANITIZER_THR_DETACH
+.  endif
+.endif
+# Static ASan keeps the main thread registered through exit()
+# (../asan_static_tsd.cpp).
+.if ${.CURDIR:T} == "libclang_rt.asan-x86_64"
+SRCS+=			asan_static_tsd.cpp
+CPPFLAGS.asan_rtl.cpp+=	-DPlatformTSDDtor=NetBSDStaticTSDDtor
+CPPFLAGS.asan_static_tsd.cpp+=	${CPPFLAGS.asan_rtl.cpp:N-DPlatformTSDDtor=*}
+COPTS.asan_static_tsd.cpp+=	${COPTS.asan_rtl.cpp}
+.endif
+
 # The archives' export lists and the ignore lists: with the libraries.
 .if !empty(.CURDIR:T:M*-symbols) || !empty(.CURDIR:T:M*_ignorelist)
 install: install-files

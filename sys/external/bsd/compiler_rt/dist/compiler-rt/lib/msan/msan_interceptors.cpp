@@ -1234,20 +1234,6 @@ INTERCEPTOR(int, pthread_join, void *thread, void **retval) {
   return res;
 }
 
-#if SANITIZER_NETBSD
-// NetBSD's <pthread.h> renames these to libc's __libc_thr_* entry points
-// (overridden by libpthread), so programs call those names; intercept them
-// with the same wrappers.  __libc_thr_create forwards instead of being an
-// alias, so that reports keep naming pthread_create, which most programs
-// call.
-INTERCEPTOR(int, __libc_thr_create, void *th, void *attr,
-            void *(*callback)(void *), void *param) {
-  return WRAP(pthread_create)(th, attr, callback, param);
-}
-INTERCEPTOR(int, __libc_thr_join, void *thread, void **retval)
-ALIAS(WRAP(pthread_join));
-#endif
-
 #if SANITIZER_GLIBC
 INTERCEPTOR(int, pthread_tryjoin_np, void *thread, void **retval) {
   ENSURE_MSAN_INITED();
@@ -1957,8 +1943,6 @@ void InitializeInterceptors() {
 
 #if SANITIZER_NETBSD
   INTERCEPT_FUNCTION(__libc_thr_keycreate);
-  INTERCEPT_FUNCTION(__libc_thr_create);
-  INTERCEPT_FUNCTION(__libc_thr_join);
 #endif
 
   INTERCEPT_FUNCTION(pthread_join);

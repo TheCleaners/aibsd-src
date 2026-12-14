@@ -2990,19 +2990,6 @@ TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_wrlock, void *m)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_trywrlock, void *m)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_unlock, void *m)
 TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, once, void *o, void (*f)())
-// NetBSD's <pthread.h> renames these to libc's __libc_thr_* entry points
-// (overridden by libpthread), so programs call those names; intercept them
-// with the same wrappers.  __libc_thr_create forwards instead of being an
-// alias, so that reports keep naming pthread_create, which most programs
-// call.
-#if SANITIZER_NETBSD
-TSAN_INTERCEPTOR(int, __libc_thr_create, void *th, void *attr,
-                 void *(*callback)(void *), void *param) {
-  return WRAP(pthread_create)(th, attr, callback, param);
-}
-#endif
-TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, join, void *th, void **ret)
-TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, detach, void *th)
 TSAN_INTERCEPTOR_NETBSD_ALIAS_THR2(int, sigsetmask, sigmask, int a, void *b,
   void *c)
 
@@ -3278,9 +3265,6 @@ void InitializeInterceptors() {
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(rwlock_trywrlock);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(rwlock_unlock);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(once);
-  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(create);
-  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(join);
-  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(detach);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(sigsetmask);
 
   FdInit();
