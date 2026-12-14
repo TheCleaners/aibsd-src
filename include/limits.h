@@ -152,4 +152,32 @@
 
 #include <sys/syslimits.h>
 
+/*
+ * ISO/IEC 9899:2024 (C23) 5.2.5.3.2: the widths of the integer types,
+ * from the compiler's own description of them.
+ */
+#if (__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE) || \
+    defined(_NETBSD_SOURCE)
+#define	BOOL_WIDTH	1
+#define	BOOL_MAX	1
+#define	CHAR_WIDTH	CHAR_BIT
+#define	SCHAR_WIDTH	CHAR_BIT
+#define	UCHAR_WIDTH	CHAR_BIT
+#define	SHRT_WIDTH	__SHRT_WIDTH__
+#define	USHRT_WIDTH	__SHRT_WIDTH__
+#define	INT_WIDTH	__INT_WIDTH__
+#define	UINT_WIDTH	__INT_WIDTH__
+#define	LONG_WIDTH	__LONG_WIDTH__
+#define	ULONG_WIDTH	__LONG_WIDTH__
+#if defined(__LLONG_WIDTH__)
+#define	LLONG_WIDTH	__LLONG_WIDTH__
+#else
+#define	LLONG_WIDTH	__LONG_LONG_WIDTH__
+#endif
+#define	ULLONG_WIDTH	LLONG_WIDTH
+#if defined(__BITINT_MAXWIDTH__)
+#define	BITINT_MAXWIDTH	__BITINT_MAXWIDTH__
+#endif
+#endif /* C23 || _ISOC23_SOURCE || _NETBSD_SOURCE */
+
 #endif /* !_LIMITS_H_ */

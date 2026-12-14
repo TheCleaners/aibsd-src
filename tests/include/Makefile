@@ -8,6 +8,8 @@ TESTSDIR=	${TESTSBASE}/include
 TESTS_SUBDIRS=	machine sys
 
 TESTS_C=	t_bitstring
+TESTS_C+=	t_c23_widths
+TESTS_C+=	t_c23_widths_ns
 TESTS_C+=	t_errno
 TESTS_C+=	t_glob
 TESTS_C+=	t_inttypes
@@ -26,5 +28,8 @@ FILES+=		d_bitstring_67.out
 FILES+=		d_bitstring_8.out
 
 CWARNFLAGS.clang+=	-Wno-uninitialized
+
+# Strict C17 with only POSIX visible (see the test).
+COPTS.t_c23_widths_ns.c+=	-std=c17 -D_POSIX_C_SOURCE=200809L
 
 .include <bsd.test.mk>
