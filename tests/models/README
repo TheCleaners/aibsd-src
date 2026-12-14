@@ -48,10 +48,15 @@ dma/FreshPage.tla	The pages of a new buffer that a program fills
 			through an uncached mapping and a device
 			without cache-coherent DMA reads
 			(dma_map_sg_attrs, _bus_dmamap_load_raw,
-			_bus_dmamap_sync_linear, linux_vma_enter): the
-			zero-fill left in the CPU cache is written out
-			before the program's first store, so nothing
-			is written back over what the program wrote.
+			_bus_dmamap_sync_linear, linux_vma_enter, the
+			aarch64 _pmap_enter): the zero-fill left in
+			the CPU cache is written out before the
+			program's first store, so nothing is written
+			back over what the program wrote -- on aarch64
+			whenever the program writes, since the pmap
+			cleans the page when it enters the uncached
+			mapping; elsewhere only if the buffer is
+			mapped for the device first.
 
 kern/SysctlNode.tla	What a subsystem keeps of a sysctl node it
 			created (sysctl_createv_num, sysctl_realloc;

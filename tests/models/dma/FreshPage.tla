@@ -16,35 +16,53 @@
  * the cached direct map, so the zeros sit in the CPU's data cache and
  * reach RAM whenever the CPU writes the lines back.  The program's
  * mapping goes past the cache, straight to RAM (linux_vma_enter with
- * pgprot_writecombine; the pmap does not clean the cache when it
- * enters an uncached mapping of a page).  The device reads RAM.  The
- * one step that empties the cache of the page is the sync when the
- * buffer is mapped for the device (dma_map_sg_attrs: bus_dmamap_sync,
- * PREREAD | PREWRITE), and it leaves out every segment that the map
- * holds as coherent (_bus_dmamap_sync_linear).
+ * pgprot_writecombine).  The device reads RAM.  Two steps empty the
+ * cache of the page: the aarch64 pmap cleans and invalidates a page of
+ * RAM when it enters an uncached mapping of it (_pmap_enter,
+ * _pmap_sync_uncached), and the sync when the buffer is mapped for the
+ * device (dma_map_sg_attrs: bus_dmamap_sync, PREREAD | PREWRITE) does,
+ * leaving out every segment that the map holds as coherent
+ * (_bus_dmamap_sync_linear).  The arm32 and riscv pmaps do not clean.
  *
  * Checked:
  * - what the program has written to a page stays in RAM (Kept);
  * - once the buffer is mapped for the device, the cache holds nothing
  *   of it that is still to be written back (Flushed).
  *
- * Assumed, not checked: the program writes only after the buffer is
- * mapped for the device (Write waits for Map).  That is the order of a
- * driver that takes a buffer's table once, when it creates the buffer,
- * and keeps it for the buffer's lifetime.  A driver that maps for the
- * device only after the program has written is outside the model: the
- * sync would then write the zeros over the program's data, and the
- * cache has to be cleaned before the program's mapping is entered.
+ * Where the pmap cleans (CleanAtEnter), the program may write at any
+ * time once its mapping is entered: before the buffer is mapped for a
+ * device, or when it never is (vgem).  Where it does not, the program
+ * must write only after the buffer is mapped for the device
+ * (WriteAfterMap), the order of a driver that takes a buffer's table
+ * once, when it creates the buffer, and keeps it for the buffer's
+ * lifetime; otherwise the zeros are written back over its data.
  *
- * Steps: Zero the page allocation's zero-fill; Map bus_dmamap_load_raw
- * and the sync that follows it; Write a store through the program's
- * mapping; Evict the CPU writing a dirty line back, at any time.
+ * Assumed, not checked: while the page is mapped uncached, no
+ * cacheable alias of it is written (the direct map, another write-back
+ * mapping of the page); such a write makes a dirty line that no step
+ * here accounts for.  Enter is one step: the pmap cleans before it
+ * stores the entry, and on a remap the old entry's TLB entries are gone
+ * before the old page is cleaned.
+ *
+ * Not modelled: clean lines that the CPU loads speculatively through
+ * the direct map while the uncached mapping is in use.  They write
+ * nothing back; the pmap cleans the page again when the uncached
+ * mapping is removed, so that cached reads after it (the page daemon's)
+ * do not find them.
+ *
+ * Steps: Zero the page allocation's zero-fill; Enter the program's
+ * uncached mapping being entered (by its first fault); Map
+ * bus_dmamap_load_raw and the sync that follows it; Write a store
+ * through the program's mapping; Evict the CPU writing a dirty line
+ * back, at any time.
  *
  * Written in TLA+ itself: there is one thread, and the cache.
  *
- * FreshPage.cfg is the code as it is; FreshPage_zeroed.cfg a loader
- * that takes the flag from the caller, with a caller that zeroes its
- * segments (the DRM layer's own guard, kept).
+ * FreshPage.cfg is the code as it is on aarch64; FreshPage_zeroed.cfg
+ * a loader that takes the flag from the caller, with a caller that
+ * zeroes its segments (the DRM layer's own guard, kept);
+ * FreshPage_mapfirst.cfg a pmap that does not clean, with a driver
+ * that maps for the device first (arm32, riscv).
  *)
 EXTENDS Naturals
 
@@ -55,17 +73,22 @@ CONSTANTS
                         \* or is false, the tag's ranges deciding (FALSE)
     SegmentsZeroed,     \* dma_map_sg_attrs: segs from kmem_zalloc (TRUE)
                         \* or left as the memory was (FALSE)
-    SyncAtMap           \* dma_map_sg_attrs:
+    SyncAtMap,          \* dma_map_sg_attrs:
                         \* (attrs & DMA_ATTR_SKIP_CPU_SYNC) == 0
+    CleanAtEnter,       \* the pmap cleans the page when it enters an
+                        \* uncached mapping of it (aarch64 _pmap_enter)
+    WriteAfterMap       \* the program writes only once the buffer is
+                        \* mapped for the device
 
 VARIABLES
     pc,         \* "new", "zeroed", "mapped"
     ram,        \* per page, what RAM holds: "stale", "zero", "data"
     line,       \* per page, a dirty cached copy: "none", "old", "zero"
     coh,        \* per page, the map's segment has _BUS_DMAMAP_COHERENT
+    entered,    \* per page, the program's mapping is entered
     wrote       \* ghost: the program has written the page
 
-vars == <<pc, ram, line, coh, wrote>>
+vars == <<pc, ram, line, coh, entered, wrote>>
 
 (* What a dirty line puts into RAM when it is written back. *)
 Back(l) == IF l = "zero" THEN "zero" ELSE "stale"
@@ -83,13 +106,25 @@ Init ==
     /\ ram = [p \in Pages |-> "stale"]
     /\ line \in [Pages -> {"none", "old"}]  \* left by the last owner
     /\ coh = [p \in Pages |-> FALSE]
+    /\ entered = [p \in Pages |-> FALSE]
     /\ wrote = [p \in Pages |-> FALSE]
 
 Zero ==
     /\ pc = "new"
     /\ line' = [p \in Pages |-> "zero"]
     /\ pc' = "zeroed"
-    /\ UNCHANGED <<ram, coh, wrote>>
+    /\ UNCHANGED <<ram, coh, entered, wrote>>
+
+Enter(p) ==
+    /\ pc # "new"
+    /\ ~entered[p]
+    /\ entered' = [entered EXCEPT ![p] = TRUE]
+    /\ IF CleanAtEnter
+       THEN /\ ram' = [ram EXCEPT ![p] =
+                       IF line[p] # "none" THEN Back(line[p]) ELSE ram[p]]
+            /\ line' = [line EXCEPT ![p] = "none"]
+       ELSE UNCHANGED <<ram, line>>
+    /\ UNCHANGED <<pc, coh, wrote>>
 
 Map ==
     /\ pc = "zeroed"
@@ -103,21 +138,22 @@ Map ==
                             IF ~f[p] THEN "none" ELSE line[p]]
            ELSE UNCHANGED <<ram, line>>
     /\ pc' = "mapped"
-    /\ UNCHANGED wrote
+    /\ UNCHANGED <<entered, wrote>>
 
 Write(p) ==
-    /\ pc = "mapped"
+    /\ entered[p]
+    /\ WriteAfterMap => pc = "mapped"
     /\ ram' = [ram EXCEPT ![p] = "data"]
     /\ wrote' = [wrote EXCEPT ![p] = TRUE]
-    /\ UNCHANGED <<pc, line, coh>>
+    /\ UNCHANGED <<pc, line, coh, entered>>
 
 Evict(p) ==
     /\ line[p] # "none"
     /\ ram' = [ram EXCEPT ![p] = Back(line[p])]
     /\ line' = [line EXCEPT ![p] = "none"]
-    /\ UNCHANGED <<pc, coh, wrote>>
+    /\ UNCHANGED <<pc, coh, entered, wrote>>
 
-Next == Zero \/ Map \/ \E p \in Pages : Write(p) \/ Evict(p)
+Next == Zero \/ Map \/ \E p \in Pages : Enter(p) \/ Write(p) \/ Evict(p)
 
 Spec == Init /\ [][Next]_vars
 

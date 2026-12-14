@@ -28,6 +28,9 @@ dma/FreshPage.tla	sys/arch/arm/arm32/bus_dma.c		_bus_dmamap_load_raw		dd2cc868c4
 dma/FreshPage.tla	sys/arch/riscv/riscv/bus_dma.c		_bus_dmamap_load_raw		4238778b3eed6a2008b3300dd6dff97c166d425384f3c26a81c9535672804440
 dma/FreshPage.tla	sys/arch/arm/arm32/bus_dma.c		_bus_dmamap_sync_linear		c48e736e06c16a325de4313f7ccbe688b7fe65d1df63dd88e551cdea882b71be
 dma/FreshPage.tla	sys/external/bsd/drm2/linux/linux_mmap.c		linux_vma_enter		280fbe7b2caef3298cb254127a2692e7a977bba64338e8c0c59d751265abe9db
+dma/FreshPage.tla	sys/arch/aarch64/aarch64/pmap.c		_pmap_enter		e3c08c450fe619bf850292dd0c5de1c5799f5c976445853dbcc33918a932629b
+dma/FreshPage.tla	sys/arch/aarch64/aarch64/pmap.c		l3pte_uncached_ram		c80ea0e5eb89afa42bf1fdf9778cc561bea9824b828ae6861463dc84f452e84a
+dma/FreshPage.tla	sys/arch/aarch64/aarch64/pmap.c		_pmap_sync_uncached		531dcd6b186dd4f6c30dc48788b7701cceff73141509891451b1b19d28c36ce3
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_vcreatev		1adc9f9a67e9c4f402e65ae6637be630c3c29f80de7f4fe62e1bc30a94c4bd12
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_createv_num		ced38a20a5bebe9084544dc02c34d9e31cc40b301c599e98a13d82cd987c0cc9
 kern/SysctlNode.tla	sys/kern/kern_sysctl.c		sysctl_realloc		3384af18ad78dccfcdad37f3dd771ed43d7aa3a4639d6412a0153825d0e4d6e5
