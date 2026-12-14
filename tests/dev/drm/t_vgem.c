@@ -36,6 +36,7 @@
  * drm_devices_required is set.
  */
 
+#include <sys/param.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -44,6 +45,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -81,6 +83,20 @@ drm_open(const char *want)
 		close(fd);
 	}
 	return -1;
+}
+
+/* The name of the driver behind fd, in buf.  */
+static void
+drm_name(int fd, char *buf, size_t len)
+{
+	struct drm_version v;
+
+	memset(&v, 0, sizeof(v));
+	v.name = buf;
+	v.name_len = len - 1;
+	ATF_REQUIRE(ioctl(fd, DRM_IOCTL_VERSION, &v) == 0);
+	/* name_len comes back as the name's whole length.  */
+	buf[MIN(v.name_len, len - 1)] = '\0';
 }
 
 /*
@@ -253,23 +269,30 @@ ATF_TC(share_other_device);
 ATF_TC_HEAD(share_other_device, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "Buffers move between vgem and another DRM device by PRIME, "
-	    "with Linux's rules for what an importer may refuse");
+	    "Buffers move between vgem and every other DRM device by "
+	    "PRIME, with Linux's rules for what an importer may refuse");
 }
-ATF_TC_BODY(share_other_device, tc)
+/*
+ * A vgem buffer of w x h into the device behind ofd, whose driver is
+ * oname.  What Linux lets an importer refuse: ENODEV, as virtio-gpu with
+ * virgl and no blob resources does; and from an importer built on the
+ * DMA helpers (vc4), which takes only physically contiguous buffers,
+ * EINVAL for a buffer of more than one page
+ * (drm_gem_dma_prime_import_sg_table).  EIO from vc4 is ours: its DMA
+ * reaches the low 1 GB on BCM2711, and bus_dmamap_load_raw does not
+ * bounce a page beyond that, where Linux would (core change 101).  Only
+ * that is returned as true, for the caller to mark as expected.
+ */
+static bool
+import_into(int vfd, int ofd, const char *oname, unsigned w, unsigned h)
 {
 	struct drm_prime_handle ih;
-	struct drm_mode_map_dumb md;
 	struct drm_gem_close gc;
-	struct buf vb, ob;
-	int vfd, ofd, dfd;
+	struct buf vb;
+	bool nobounce = false;
+	int dfd, e;
 
-	vfd = vgem_open(tc);
-	if ((ofd = drm_open(NULL)) == -1)
-		atf_tc_skip("no other DRM device");
-
-	/* vgem's buffer into the other device, which may decline.  */
-	buf_create(vfd, &vb, 64, 64);
+	buf_create(vfd, &vb, w, h);
 	dfd = buf_export(vfd, vb.handle);
 	memset(&ih, 0, sizeof(ih));
 	ih.fd = dfd;
@@ -277,19 +300,52 @@ ATF_TC_BODY(share_other_device, tc)
 		memset(&gc, 0, sizeof(gc));
 		gc.handle = ih.handle;
 		ATF_CHECK(ioctl(ofd, DRM_IOCTL_GEM_CLOSE, &gc) == 0);
+	} else if ((e = errno) == ENODEV) {
+		/* declined */
+	} else if (strcmp(oname, "vc4") == 0 && e == EINVAL &&
+	    vb.size > (size_t)sysconf(_SC_PAGESIZE)) {
+		/* not contiguous */
+	} else if (strcmp(oname, "vc4") == 0 && e == EIO) {
+		nobounce = true;
 	} else {
-		/* e.g. virtio-gpu with virgl and no blob resources */
-		ATF_CHECK_EQ_MSG(errno, ENODEV, "import: %s", strerror(errno));
+		ATF_CHECK_MSG(false, "import of %zu bytes into %s: %s",
+		    vb.size, oname, strerror(e));
 	}
 	ATF_REQUIRE(close(dfd) == 0);
+	buf_destroy(vfd, &vb);
+	return nobounce;
+}
 
-	/* The other device's buffer into vgem.  */
+/* A buffer of the device behind ofd into vgem, if it has dumb buffers.  */
+static void
+import_from(int vfd, int ofd, const char *oname)
+{
+	struct drm_mode_create_dumb cd;
+	struct drm_prime_handle ih;
+	struct drm_mode_map_dumb md;
+	struct drm_gem_close gc;
+	struct buf ob;
+	int dfd;
+
+	memset(&cd, 0, sizeof(cd));
+	cd.width = cd.height = 64;
+	cd.bpp = 32;
+	if (ioctl(ofd, DRM_IOCTL_MODE_CREATE_DUMB, &cd) == -1) {
+		/* A render-only device (v3d) has no dumb buffers.  */
+		ATF_CHECK_MSG(errno == ENOSYS || errno == EOPNOTSUPP,
+		    "%s: create dumb: %s", oname, strerror(errno));
+		return;
+	}
+	memset(&gc, 0, sizeof(gc));
+	gc.handle = cd.handle;
+	ATF_REQUIRE(ioctl(ofd, DRM_IOCTL_GEM_CLOSE, &gc) == 0);
+
 	buf_create(ofd, &ob, 64, 64);
 	dfd = buf_export(ofd, ob.handle);
 	memset(&ih, 0, sizeof(ih));
 	ih.fd = dfd;
 	ATF_REQUIRE_MSG(ioctl(vfd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &ih) == 0,
-	    "vgem import: %s", strerror(errno));
+	    "vgem import from %s: %s", oname, strerror(errno));
 	/* Importing again gives the same handle.  */
 	{
 		struct drm_prime_handle ih2 = { .fd = dfd };
@@ -306,11 +362,38 @@ ATF_TC_BODY(share_other_device, tc)
 	gc.handle = ih.handle;
 	ATF_CHECK(ioctl(vfd, DRM_IOCTL_GEM_CLOSE, &gc) == 0);
 	ATF_REQUIRE(close(dfd) == 0);
-
 	buf_destroy(ofd, &ob);
-	buf_destroy(vfd, &vb);
-	ATF_REQUIRE(close(ofd) == 0);
+}
+
+ATF_TC_BODY(share_other_device, tc)
+{
+	char path[32], oname[64];
+	bool nobounce = false;
+	int i, n, vfd, ofd;
+
+	vfd = vgem_open(tc);
+	for (i = n = 0; i < 16; i++) {
+		snprintf(path, sizeof(path), "/dev/dri/card%d", i);
+		if ((ofd = open(path, O_RDWR | O_CLOEXEC)) == -1)
+			continue;
+		drm_name(ofd, oname, sizeof(oname));
+		if (strcmp(oname, "vgem") != 0) {
+			n++;
+			/* One page is contiguous: vc4 may not say EINVAL.  */
+			nobounce |= import_into(vfd, ofd, oname, 32, 32);
+			nobounce |= import_into(vfd, ofd, oname, 64, 64);
+			import_from(vfd, ofd, oname);
+		}
+		ATF_REQUIRE(close(ofd) == 0);
+	}
 	ATF_REQUIRE(close(vfd) == 0);
+	if (n == 0)
+		atf_tc_skip("no other DRM device");
+	if (nobounce) {
+		atf_tc_expect_fail("core change 101: bus_dmamap_load_raw "
+		    "does not bounce a page beyond vc4's DMA reach");
+		atf_tc_fail("vc4 refused a buffer it could not reach (EIO)");
+	}
 }
 
 static uint32_t
