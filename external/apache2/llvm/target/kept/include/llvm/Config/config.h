@@ -60,7 +60,7 @@
 #define HAVE_DEREGISTER_FRAME 1
 
 /* Define if __unw_add_dynamic_fde() is available on this platform. */
-/* #undef HAVE_UNW_ADD_DYNAMIC_FDE */
+#define HAVE_UNW_ADD_DYNAMIC_FDE 1
 
 /* Define if libffi is available on this platform. */
 /* #undef HAVE_FFI_CALL */

@@ -5,6 +5,7 @@
 TESTSDIR=	${TESTSBASE}/lib/libc/misc
 
 TESTS_C+=	t_ubsan
+TESTS_C+=	t_unwind_dynamic
 TESTS_CXX+=	t_ubsanxx
 
 .if ${MACHINE_ARCH} == "sparc64"
@@ -14,6 +15,10 @@ COPTS.t_vis.c+=	-mvis
 .elif ${ACTIVE_CC} == "clang"
 COPTS.t_vis.c+=	-no-integrated-as -Xassembler -Av9a
 .endif
+.endif
+
+.if ${HAVE_LLVM_UNWIND} == "yes"
+CPPFLAGS.t_unwind_dynamic.c+=	-DHAVE_LLVM_UNWIND
 .endif
 
 .PATH:		${NETBSDSRCDIR}/common/lib/libc/misc

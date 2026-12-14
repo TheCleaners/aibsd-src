@@ -5,7 +5,8 @@
 #
 # Left out: the unwinders of other targets (ARM EHABI, Windows SEH,
 # setjmp/longjmp unwinding, WebAssembly).  The interfaces upstream
-# exports (_Unwind_*, unw_*, __register_frame*) are libc's; the rest
+# exports (_Unwind_*, unw_*, __register_frame*) are libc's, and the
+# dynamic registration functions __unw_*_dynamic_*; the rest
 # is hidden.
 
 UNWIND_SRCDIR=	${NETBSDSRCDIR}/external/apache2/llvm/dist
@@ -31,6 +32,10 @@ COPTS.${src}+=	${UNWIND_${UNWIND_SET.${src}}_COPTS:N-W*:N-pedantic} \
 COPTS.${src}:=	${COPTS.${src}:N-fno-rtti:N-nostdinc++}
 .  endif
 .endfor
+
+# The dynamic unwind-table registration functions, exported as
+# upstream's shared libunwind exports them (see unwind_exports.h).
+CPPFLAGS.libunwind.cpp+=	-include ${NETBSDSRCDIR}/lib/libc/unwind/unwind_exports.h
 
 INCS+=		__libunwind_config.h libunwind.h unwind.h \
 		unwind_arm_ehabi.h unwind_itanium.h
