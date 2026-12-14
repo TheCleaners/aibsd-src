@@ -43,6 +43,8 @@ TESTS_C+=	t_zombie
 TESTS_SH=	t_fexecve
 TESTS_SH+=	t_fpufork
 TESTS_SH+=	t_interp
+TESTS_SH+=	t_kcsan
+TEST_METADATA.t_kcsan+=	is_exclusive=true	# kern.kcsan.plain_writes_atomic
 TESTS_SH+=	t_magic_symlinks
 TEST_METADATA.t_magic_symlinks+=	is_exclusive=true	# shared /tmp path + sysctl
 TESTS_SH+=	t_nointerpreter

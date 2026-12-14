@@ -93,19 +93,90 @@ kcsan_cpu_init(struct cpu_info *ci)
 
 /* -------------------------------------------------------------------------- */
 
+/*
+ * Each pair of PCs is reported in full once: a hot pair would otherwise
+ * print a stack trace on every hit, which on a many-CPU machine slows the
+ * system to a crawl and buries every other pair.  Later hits are counted
+ * per pair, and a one-line note goes out at 2, 4, 8, ... hits; writing 1
+ * to kern.kcsan.dump_pairs lists every pair with its count.  The key is
+ * the low 32 bits of both PCs, ordered, which names a PC exactly only if
+ * both lie in the top 2 GB, where amd64 keeps kernel and module text; a
+ * PC elsewhere, or a full table, is reported every time.
+ */
+#define	KCSAN_SEEN_SLOTS	1024
+#define	KCSAN_TEXT_MIN		((uintptr_t)0 - ((uintptr_t)1 << 31))
+#define	KCSAN_PC(low)		(((uintptr_t)-1 << 32) | (uint32_t)(low))
+static uint64_t kcsan_seen[KCSAN_SEEN_SLOTS];
+static uint64_t kcsan_seen_hits[KCSAN_SEEN_SLOTS];
+static bool kcsan_report_once __read_mostly = true;
+static uint64_t kcsan_reports;
+static uint64_t kcsan_report_repeats;
+static uint64_t kcsan_unstable_cells;
+
+/*
+ * Count a hit of the pair (pc1, pc2); return the count, or 0 if the pair
+ * cannot be kept in the table.  The builtins: atomic_* here would
+ * re-enter the checker.
+ */
+static uint64_t
+kcsan_pair_hit(uintptr_t pc1, uintptr_t pc2)
+{
+	uint32_t lo = (uint32_t)MIN(pc1, pc2), hi = (uint32_t)MAX(pc1, pc2);
+	uint64_t key = ((uint64_t)lo << 32) | hi, cur;
+	size_t i, n;
+
+	if (pc1 < KCSAN_TEXT_MIN || pc2 < KCSAN_TEXT_MIN)
+		return 0;
+	i = (size_t)((key * 0x9e3779b97f4a7c15ULL) >> 54) % KCSAN_SEEN_SLOTS;
+	for (n = 0; n < KCSAN_SEEN_SLOTS; n++, i = (i + 1) % KCSAN_SEEN_SLOTS) {
+		cur = __atomic_load_n(&kcsan_seen[i], __ATOMIC_RELAXED);
+		if (cur == 0 && __atomic_compare_exchange_n(&kcsan_seen[i],
+		    &cur, key, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+			cur = key;
+		if (cur == key)
+			return __atomic_add_fetch(&kcsan_seen_hits[i], 1,
+			    __ATOMIC_RELAXED);
+	}
+	return 0;
+}
+
+static const char *
+kcsan_symname(uintptr_t pc)
+{
+	const char *sym;
+
+	if (ksyms_getname(NULL, &sym, (vaddr_t)pc, KSYMS_PROC) != 0)
+		sym = "Unknown";
+	return sym;
+}
+
 static inline void
 kcsan_report(csan_cell_t *new, cpuid_t newcpu, csan_cell_t *old, cpuid_t oldcpu)
 {
 	const char *newsym, *oldsym;
 	int s;
 
+	uint64_t hits;
+
+	hits = kcsan_report_once ? kcsan_pair_hit(new->pc, old->pc) : 0;
+	if (hits > 1) {
+		__atomic_fetch_add(&kcsan_report_repeats, 1, __ATOMIC_RELAXED);
+		if (powerof2(hits)) {
+			s = pserialize_read_enter();
+			REPORT("CSan: Racy Access again: %p<%s> %p<%s>, "
+			    "%llu times\n",
+			    (void *)new->pc, kcsan_symname(new->pc),
+			    (void *)old->pc, kcsan_symname(old->pc),
+			    (unsigned long long)hits);
+			pserialize_read_exit(s);
+		}
+		return;
+	}
+	__atomic_fetch_add(&kcsan_reports, 1, __ATOMIC_RELAXED);
+
 	s = pserialize_read_enter();
-	if (ksyms_getname(NULL, &newsym, (vaddr_t)new->pc, KSYMS_PROC) != 0) {
-		newsym = "Unknown";
-	}
-	if (ksyms_getname(NULL, &oldsym, (vaddr_t)old->pc, KSYMS_PROC) != 0) {
-		oldsym = "Unknown";
-	}
+	newsym = kcsan_symname(new->pc);
+	oldsym = kcsan_symname(old->pc);
 	REPORT("CSan: Racy Access "
 	    "[Cpu%lu %s%s Addr=%p Size=%u PC=%p<%s>] "
 	    "[Cpu%lu %s%s Addr=%p Size=%u PC=%p<%s>]\n",
@@ -149,27 +220,312 @@ kcsan_plain_write_ok(const csan_cell_t *w, const csan_cell_t *other)
 	    (w->addr & (w->size - 1)) == 0;
 }
 
+/*
+ * Two accesses to one location, at least one a write, are a race unless
+ * both are marked atomic -- a plain read of a word that another CPU
+ * writes atomically is a race too, as the reader is not marked -- or the
+ * plain-write exception above applies.
+ */
 static inline bool
-kcsan_access_is_atomic(csan_cell_t *new, csan_cell_t *old)
+kcsan_rule_no_race(const csan_cell_t *new, const csan_cell_t *old,
+    bool *assumed)
 {
-	bool assumed = false;
 
+	if (!new->write && !new->atomic && old->write && old->atomic)
+		return false;
+	if (!old->write && !old->atomic && new->write && new->atomic)
+		return false;
 	if (new->write && !new->atomic) {
 		if (!kcsan_plain_write_ok(new, old))
 			return false;
-		assumed = true;
+		*assumed = true;
 	}
 	if (old->write && !old->atomic) {
 		if (!kcsan_plain_write_ok(old, new))
 			return false;
-		assumed = true;
+		*assumed = true;
 	}
-	if (assumed) {
+	return true;
+}
+
+/*
+ * Do two watched accesses race: do they overlap, is one a write, and
+ * does the rule above not let them pass?  With count, a pass that rests
+ * on the plain-write exception is counted.
+ */
+static inline bool
+kcsan_cells_race(const csan_cell_t *new, const csan_cell_t *old, bool count)
+{
+	bool assumed = false;
+
+	if (old->addr + old->size <= new->addr)
+		return false;
+	if (new->addr + new->size <= old->addr)
+		return false;
+	if (__predict_true(!old->write && !new->write))
+		return false;
+	if (!kcsan_rule_no_race(new, old, &assumed))
+		return true;
+	if (assumed && count) {
 		/* The builtin: atomic_* here would re-enter the checker. */
 		__atomic_fetch_add(&kcsan_plain_write_skips, 1,
 		    __ATOMIC_RELAXED);
 	}
-	return true;
+	return false;
+}
+
+/*
+ * Read another CPU's cell.  That CPU sets and clears it while this one
+ * reads, and an interrupt here can stretch the read across several of
+ * its watches, so one copy could join the address of one access to the
+ * flags of another.  Copy word by word until two copies agree; a real
+ * watch holds still for the whole delay.  No memcpy or memcmp: those
+ * may be instrumented and would re-enter the checker.
+ */
+#define	KCSAN_CELL_WORDS	(sizeof(csan_cell_t) / sizeof(uint64_t))
+CTASSERT(sizeof(csan_cell_t) == KCSAN_CELL_WORDS * sizeof(uint64_t));
+
+static inline bool
+kcsan_cell_read(const csan_cell_t *src, csan_cell_t *dst)
+{
+	const volatile uint64_t *w = (const volatile uint64_t *)src;
+	uint64_t a[KCSAN_CELL_WORDS], b[KCSAN_CELL_WORDS];
+	size_t k, try;
+	bool same;
+
+	for (k = 0; k < KCSAN_CELL_WORDS; k++)
+		a[k] = w[k];
+	for (try = 0; try < 4; try++) {
+		same = true;
+		for (k = 0; k < KCSAN_CELL_WORDS; k++) {
+			b[k] = w[k];
+			same &= (b[k] == a[k]);
+		}
+		if (same) {
+			for (k = 0; k < KCSAN_CELL_WORDS; k++)
+				((uint64_t *)dst)[k] = a[k];
+			return true;
+		}
+		for (k = 0; k < KCSAN_CELL_WORDS; k++)
+			a[k] = b[k];
+	}
+	__atomic_fetch_add(&kcsan_unstable_cells, 1, __ATOMIC_RELAXED);
+	return false;
+}
+
+/*
+ * kern.kcsan.selftest: the repeatable failing variants of the checker.
+ * First the race decision on fixed pairs of accesses, each pair in both
+ * orders, with the verdict it must give in the current mode.  Then the
+ * detector itself: a test watch -- an atomic write to a private
+ * variable, as if another CPU were in the middle of it -- is scanned by
+ * every access while the test runs, and accesses through the real
+ * instrumentation entry points must hit it or not.  Hits on the test
+ * watch are counted, not printed; the print path is not covered.
+ */
+static csan_cell_t kcsan_selftest_cell;
+static bool kcsan_selftest_armed;
+static uint64_t kcsan_selftest_hits;
+static uint32_t kcsan_selftest_busy;
+static uint64_t kcsan_selftest_var[2] __aligned(16);
+
+static void
+kcsan_selftest_scan(const csan_cell_t *new)
+{
+	csan_cell_t old;
+
+	if (kcsan_cell_read(&kcsan_selftest_cell, &old) && old.size != 0 &&
+	    kcsan_cells_race(new, &old, false))
+		__atomic_fetch_add(&kcsan_selftest_hits, 1, __ATOMIC_RELAXED);
+}
+
+void __tsan_read8(uintptr_t);
+void __tsan_write8(uintptr_t);
+
+static int
+kcsan_selftest_rule(void)
+{
+	static const struct {
+		const char *name;
+		bool w1, a1, s1;	/* write, atomic, single store */
+		bool w2, a2, s2;
+		uint32_t size1, size2;
+		uintptr_t addr1, addr2;
+		bool race;		/* verdict, plain_writes_atomic=1 */
+		bool race_strict;	/* verdict, plain_writes_atomic=0 */
+	} t[] = {
+#define	R(n, w1, a1, s1, w2, a2, s2, z1, z2, ad1, ad2, r, rs)		\
+	{ n, w1, a1, s1, w2, a2, s2, z1, z2, ad1, ad2, r, rs }
+	R("plain read / atomic write",	0,0,0, 1,1,0, 8,8, 0x1000,0x1000, 1,1),
+	R("marked read / atomic write",	0,1,0, 1,1,0, 8,8, 0x1000,0x1000, 0,0),
+	R("plain read / plain store",	0,0,0, 1,0,1, 8,8, 0x1000,0x1000, 1,1),
+	R("plain read / plain read",	0,0,0, 0,0,0, 8,8, 0x1000,0x1000, 0,0),
+	R("plain store / marked read",	1,0,1, 0,1,0, 8,8, 0x1000,0x1000, 0,1),
+	R("plain store / plain store",	1,0,1, 1,0,1, 8,8, 0x1000,0x1000, 1,1),
+	R("plain store / atomic write",	1,0,1, 1,1,0, 8,8, 0x1000,0x1000, 1,1),
+	R("atomic write / atomic write", 1,1,0, 1,1,0, 8,8, 0x1000,0x1000, 0,0),
+	R("plain range / marked read",	1,0,0, 0,1,0, 8,8, 0x1000,0x1000, 1,1),
+	R("misaligned store / marked read", 1,0,1, 0,1,0, 8,8, 0x1004,0x1004, 1,1),
+	R("oversized store / marked read", 1,0,1, 0,1,0, 16,16, 0x1000,0x1000, 1,1),
+	R("odd-sized store / marked read", 1,0,1, 0,1,0, 3,3, 0x1000,0x1000, 1,1),
+	R("plain store / marked read, partial", 1,0,1, 0,1,0, 4,8, 0x1004,0x1000, 0,1),
+	R("disjoint plain read / atomic write", 0,0,0, 1,1,0, 8,8, 0x1000,0x1008, 0,0),
+#undef R
+	};
+	csan_cell_t c[2];
+	size_t i, o;
+	int error = 0;
+	bool race, expect;
+
+	for (i = 0; i < __arraycount(t); i++) {
+		c[0].addr = t[i].addr1;
+		c[0].size = t[i].size1;
+		c[0].write = t[i].w1;
+		c[0].atomic = t[i].a1;
+		c[0].single = t[i].s1;
+		c[0].pc = 0;
+		c[1].addr = t[i].addr2;
+		c[1].size = t[i].size2;
+		c[1].write = t[i].w2;
+		c[1].atomic = t[i].a2;
+		c[1].single = t[i].s2;
+		c[1].pc = 0;
+		expect = kcsan_plain_writes_atomic ?
+		    t[i].race : t[i].race_strict;
+		for (o = 0; o < 2; o++) {
+			race = kcsan_cells_race(&c[o], &c[1 - o], false);
+			if (race == expect)
+				continue;
+			printf("kcsan selftest: %s%s: %s, expected %s\n",
+			    t[i].name, o ? " (reversed)" : "",
+			    race ? "race" : "no race",
+			    expect ? "race" : "no race");
+			error = EIO;
+		}
+	}
+	return error;
+}
+
+static int
+kcsan_selftest_detector(void)
+{
+	static const struct {
+		const char *name;
+		int op;			/* 0 plain read, 1 marked read, */
+		size_t off;		/* 2 plain store, 3 plain read */
+		uint64_t hits;
+	} t[] = {
+		{ "plain read",		0, 0, 1 },
+		{ "marked read",	1, 0, 0 },
+		{ "plain store",	2, 0, 1 },
+		{ "plain read, next word", 0, 1, 0 },
+	};
+	volatile uint64_t *v;
+	uint64_t h0, h1, val;
+	size_t i;
+	int error = 0;
+
+	if (!kcsan_enabled) {
+		printf("kcsan selftest: checker not enabled\n");
+		return EIO;
+	}
+	kcsan_selftest_cell.addr = (uintptr_t)&kcsan_selftest_var[0];
+	kcsan_selftest_cell.size = sizeof(kcsan_selftest_var[0]);
+	kcsan_selftest_cell.write = true;
+	kcsan_selftest_cell.atomic = true;
+	kcsan_selftest_cell.single = false;
+	kcsan_selftest_cell.pc = (uintptr_t)kcsan_selftest_detector;
+	__atomic_store_n(&kcsan_selftest_armed, true, __ATOMIC_SEQ_CST);
+
+	for (i = 0; i < __arraycount(t); i++) {
+		v = &kcsan_selftest_var[t[i].off];
+		h0 = __atomic_load_n(&kcsan_selftest_hits, __ATOMIC_SEQ_CST);
+		switch (t[i].op) {
+		case 0:
+			__tsan_read8((uintptr_t)v);
+			break;
+		case 1:
+			kcsan_atomic_load(v, &val, sizeof(val));
+			break;
+		case 2:
+			__tsan_write8((uintptr_t)v);
+			break;
+		}
+		h1 = __atomic_load_n(&kcsan_selftest_hits, __ATOMIC_SEQ_CST);
+		if (h1 - h0 != t[i].hits) {
+			printf("kcsan selftest: detector, %s: %llu hits, "
+			    "expected %llu\n", t[i].name,
+			    (unsigned long long)(h1 - h0),
+			    (unsigned long long)t[i].hits);
+			error = EIO;
+		}
+	}
+
+	__atomic_store_n(&kcsan_selftest_armed, false, __ATOMIC_SEQ_CST);
+	kcsan_selftest_cell.size = 0;
+	return error;
+}
+
+static int
+kcsan_selftest(void)
+{
+	uint32_t idle = 0;
+	int error, error2;
+
+	if (!__atomic_compare_exchange_n(&kcsan_selftest_busy, &idle, 1,
+	    false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+		return EBUSY;
+	error = kcsan_selftest_rule();
+	error2 = kcsan_selftest_detector();
+	if (error == 0)
+		error = error2;
+	/* The report key's assumption: kernel text in the top 2 GB. */
+	if ((uintptr_t)kcsan_selftest < KCSAN_TEXT_MIN) {
+		printf("kcsan selftest: kernel text below the top 2 GB\n");
+		error = EIO;
+	}
+	__atomic_store_n(&kcsan_selftest_busy, 0, __ATOMIC_RELEASE);
+	return error;
+}
+
+static int
+sysctl_kcsan_selftest(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int val = 0, error;
+
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL || val == 0)
+		return error;
+	return kcsan_selftest();
+}
+
+static int
+sysctl_kcsan_dump_pairs(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	uint64_t key, hits;
+	int val = 0, error, s;
+	size_t i;
+
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL || val == 0)
+		return error;
+	s = pserialize_read_enter();
+	for (i = 0; i < KCSAN_SEEN_SLOTS; i++) {
+		key = __atomic_load_n(&kcsan_seen[i], __ATOMIC_RELAXED);
+		if (key == 0)
+			continue;
+		hits = __atomic_load_n(&kcsan_seen_hits[i], __ATOMIC_RELAXED);
+		printf("CSan pair: %s %s %llu\n",
+		    kcsan_symname(KCSAN_PC(key >> 32)),
+		    kcsan_symname(KCSAN_PC(key)),
+		    (unsigned long long)hits);
+	}
+	pserialize_read_exit(s);
+	return 0;
 }
 
 SYSCTL_SETUP(sysctl_kern_kcsan_setup, "sysctl kern.kcsan setup")
@@ -193,6 +549,37 @@ SYSCTL_SETUP(sysctl_kern_kcsan_setup, "sysctl kern.kcsan setup")
 	    SYSCTL_DESCR("Conflicts not reported because of "
 		"plain_writes_atomic"),
 	    NULL, 0, &kcsan_plain_write_skips, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE, CTLTYPE_BOOL,
+	    "report_once",
+	    SYSCTL_DESCR("Report each pair of PCs in full once "
+		"(0: every time, and pairs are not recorded)"),
+	    NULL, 0, &kcsan_report_once, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "reports",
+	    SYSCTL_DESCR("Races reported"),
+	    NULL, 0, &kcsan_reports, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "report_repeats",
+	    SYSCTL_DESCR("Races not printed in full because their pair "
+		"of PCs was reported before"),
+	    NULL, 0, &kcsan_report_repeats, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_QUAD, "unstable_cells",
+	    SYSCTL_DESCR("Watched accesses skipped because they kept "
+		"changing while being read"),
+	    NULL, 0, &kcsan_unstable_cells, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE, CTLTYPE_INT,
+	    "selftest",
+	    SYSCTL_DESCR("Write 1: check the race rule on fixed pairs"),
+	    sysctl_kcsan_selftest, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_PERMANENT | CTLFLAG_READWRITE, CTLTYPE_INT,
+	    "dump_pairs",
+	    SYSCTL_DESCR("Write 1: print every reported pair of PCs with "
+		"its hit count"),
+	    sysctl_kcsan_dump_pairs, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 }
 
 static inline void
@@ -226,20 +613,20 @@ kcsan_access1(uintptr_t addr, size_t size, bool write, bool atomic,
 	for (i = 0; i < ncpu; i++) {
 		if (i == self)
 			continue;
-		__builtin_memcpy(&old, &kcsan_cpus[i].cell, sizeof(old));
+		if (!kcsan_cell_read(&kcsan_cpus[i].cell, &old))
+			continue;
+		if (old.size == 0)	/* empty, or caught half set */
+			continue;
 
-		if (old.addr + old.size <= new.addr)
-			continue;
-		if (new.addr + new.size <= old.addr)
-			continue;
-		if (__predict_true(!old.write && !new.write))
-			continue;
-		if (__predict_true(kcsan_access_is_atomic(&new, &old)))
+		if (__predict_true(!kcsan_cells_race(&new, &old, true)))
 			continue;
 
 		kcsan_report(&new, self, &old, i);
 		break;
 	}
+	if (__predict_false(__atomic_load_n(&kcsan_selftest_armed,
+	    __ATOMIC_RELAXED)))
+		kcsan_selftest_scan(&new);
 
 	if (__predict_false(!kcsan_md_is_avail()))
 		return;
