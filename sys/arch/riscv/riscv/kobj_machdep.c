@@ -472,15 +472,11 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data, bool isrela,
 			// Convert the auipc/jalr to a jal/nop
 			wwhere[0] = addend | (wwhere[1] & 0xf80) | 0x6f;
 			wwhere[1] = 0x00000013;	// nop (addi x0, x0, 0)
-			printf("%s: %s where (%p) [0] -> %x, [1] -> %x\n", __func__,
-			    "R_RISCV_CALL", wwhere, wwhere[0], wwhere[1]);
 			break;
 		}
 		wwhere[0] = ((addend + 0x800) & 0xfffff000)
 		    | (wwhere[0] & 0xfff);
 		wwhere[1] = (addend << 20) | (wwhere[1] & 0x000fffff);
-		printf("%s: %s where (%p) [0] -> %x, [1] -> %x\n", __func__,
-		    "R_RISCV_CALL", wwhere, wwhere[0], wwhere[1]);
 
 		break;
 	    }

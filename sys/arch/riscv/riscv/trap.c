@@ -41,7 +41,6 @@ __RCSID("$NetBSD: trap.c,v 1.32 2026/05/21 11:37:16 skrll Exp $");
 #include <sys/atomic.h>
 #include <sys/cpu.h>
 #include <sys/kauth.h>
-#include <sys/module.h>
 #include <sys/signal.h>
 #include <sys/signalvar.h>
 #include <sys/siginfo.h>
@@ -429,18 +428,8 @@ trap_pagefault(struct trapframe *tf, register_t epc, register_t status,
 		return false;
 	}
 
-	struct vm_map *map = (addr >= 0 ?
+	struct vm_map * const map = (addr >= 0 ?
 	    &p->p_vmspace->vm_map : kernel_map);
-
-	/*
-	 * The module window lies in VA that kernel_map leaves to the
-	 * kernel image: resolved there, a stale access to an unloaded
-	 * module would get a fresh zero page rather than an error.
-	 */
-	if (addr < 0 && module_map != NULL && module_map != kernel_map &&
-	    (vaddr_t)addr >= vm_map_min(module_map) &&
-	    (vaddr_t)addr < vm_map_max(module_map))
-		map = module_map;
 
 	// See if this fault is for reference/modified/execpage tracking
 	if (trap_pagefault_fixup(tf, map->pmap, cause, addr))
@@ -522,7 +511,7 @@ trap_pagefault(struct trapframe *tf, register_t epc, register_t status,
 	cpu_enable_onfault(fb);
 
 	if (error == 0) {
-		if (addr >= 0) {
+		if (map != kernel_map) {
 			uvm_grow(p, addr);
 		}
 		return true;
