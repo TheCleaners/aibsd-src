@@ -44,6 +44,7 @@ __weak_alias(logl, _logl)
 __weak_alias(log10l, _log10l)
 __weak_alias(log2l, _log2l)
 __weak_alias(log1pl, _log1pl)
+__weak_alias(logp1l, _log1pl)
 
 #if LDBL_MANT_DIG == 64
 #include "../ld80/s_logl.c"

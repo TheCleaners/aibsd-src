@@ -502,6 +502,49 @@ ${f}f_fma.c:
 . endif
 .endfor
 COPTS.log1pf.c+= -DCM_ALIAS2=logp1f
+
+# The C23 double functions (binary64/<name>/, with their headers).
+# Some need a 128-bit integer type; where the compiler has none
+# (src/libm_int128.h) their files compile to nothing and
+# src/c23_fallback.c provides them instead.
+CORE_MATH_D=	acospi asinpi atanpi atan2pi exp10 exp10m1 exp2m1 \
+		log10p1 log2p1 rsqrt
+CORE_MATH_D_INT128= asinpi atan2pi log10p1 log2p1 rsqrt
+SRCS+=		c23_fallback.c
+.if ${MACHINE_ARCH} == "x86_64"
+# They use fused multiply-add throughout: built for the x86-64 baseline
+# (calling the software fma) and for x86-64-v3, like CORE_MATH_FMA; the
+# v3 builds are 3 to 100 times faster.
+CORE_MATH_D_FMA= ${CORE_MATH_D}
+.endif
+.for f in ${CORE_MATH_D}
+SRCS+=		cm64_${f}.c
+CLEANFILES+=	cm64_${f}.c
+cm64_${f}.c:
+	${_MKTARGET_CREATE}
+. if !empty(CORE_MATH_D_INT128:M${f})
+	( echo '#if LIBM_HAVE_INT128'; \
+	  echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"'; \
+	  echo '#endif' ) > ${.TARGET}
+. else
+	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
+. endif
+. if empty(CORE_MATH_D_FMA:M${f})
+COPTS.cm64_${f}.c+= ${CORE_MATH_COPTS} -Dcr_${f}=${f} -DCM_NAME=${f}
+. else
+SRCS+=		cm64_${f}_fma.c
+CLEANFILES+=	cm64_${f}_fma.c
+COPTS.cm64_${f}.c+= ${CORE_MATH_COPTS} -Dcr_${f}=__cm_${f}_base \
+		-fvisibility=hidden -Wno-missing-prototypes
+COPTS.cm64_${f}_fma.c+= ${CORE_MATH_COPTS} -Dcr_${f}=__cm_${f}_fma \
+		-fvisibility=hidden -Wno-missing-prototypes -march=x86-64-v3
+cm64_${f}_fma.c:
+	${_MKTARGET_CREATE}
+	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
+. endif
+.endfor
+COPTS.cm64_atan2pi.c+= -include ${.CURDIR}/src/core_math_noexit.h
+COPTS.cm64_atan2pi_fma.c+= -include ${.CURDIR}/src/core_math_noexit.h
 .endif
 
 .if (${LIBC_MACHINE_ARCH} == "vax") # XXX until POLYD is written.

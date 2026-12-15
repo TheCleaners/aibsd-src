@@ -21,5 +21,22 @@ Use in libm (lib/libm/Makefile):
 		and with CORE_MATH_SUPPORT_ERRNO, so errno is set on domain
 		and range errors as the replaced versions did.
 
+  binary64/	the C23 double additions (acospi, asinpi, atanpi,
+		atan2pi, exp10, exp10m1, exp2m1, log10p1, log2p1, rsqrt),
+		one directory each, with the headers they include.  libm
+		compiles each through a generated one-line file, so that
+		the headers are found next to it.  asinpi, atan2pi,
+		log10p1, log2p1 and rsqrt need a 128-bit integer type;
+		where the compiler has none, lib/libm/src/c23_fallback.c
+		stands in for them.  atan2pi's tint.h prints and exits on
+		an input it believes cannot occur; libm builds it with
+		lib/libm/src/core_math_noexit.h, which makes that fall
+		through to rounding.  On x86_64 all of them are built for
+		the baseline and for x86-64-v3 and dispatched at load
+		time: they use fused multiply-add throughout.
+
+The binary64 files came in by a second import of the same upstream
+commit, tagged core-math-<commit>-b64 (vendor_tag in import.conf).
+
 To bring in another file, add it to [paths] in import.conf and import
 again.

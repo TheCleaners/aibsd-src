@@ -40,6 +40,7 @@ RCSID("$NetBSD: s_log1p.S,v 1.14 2024/07/16 14:52:49 riastradh Exp $")
  */
 
 WEAK_ALIAS(log1p, _log1p)
+WEAK_ALIAS(logp1, _log1p)
 
 .text
 	.align	4

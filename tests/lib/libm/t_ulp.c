@@ -301,11 +301,30 @@ FAMILY(pow, D2(pow, 1, 0), D2(hypot, 1, 0), D1(cbrt, 1, 0),
     F2(powf, 0, 1), F2(hypotf, 0, 1), F1(cbrtf, 0, 1))
 FAMILY(erf, D1(erf, 1, 0), D1(erfc, 1, 0), F1(erff, 0, 1),
     F1(erfcf, 0, 1))
-/* C23 additions, float only so far (CORE-MATH) */
+/* C23 additions, float and double so far (CORE-MATH) */
 FAMILY(c23_f, F1(acospif, 0, 1), F1(asinpif, 0, 1), F1(atanpif, 0, 1),
     F2(atan2pif, 0, 1), F1(exp10f, 0, 1), F1(exp10m1f, 0, 1),
     F1(exp2m1f, 0, 1), F1(log10p1f, 0, 1), F1(log2p1f, 0, 1),
     F1(rsqrtf, 0, 1))
+/*
+ * Where the compiler that built libm has no 128-bit integer type
+ * (lib/libm/src/libm_int128.h; the same test here), asinpi, atan2pi,
+ * log10p1, log2p1 and rsqrt come from lib/libm/src/c23_fallback.c,
+ * which claims 2 ulps in round-to-nearest only.
+ */
+#if (defined(__clang__) && __clang_major__ >= 14) || \
+    (defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 128) || \
+    defined(__SIZEOF_INT128__)
+#define	C23_FB_BOUND	0, 1
+#else
+#define	C23_FB_BOUND	2, 0
+#endif
+#define	D1X(...)	D1(__VA_ARGS__)		/* expands C23_FB_BOUND first */
+#define	D2X(...)	D2(__VA_ARGS__)
+FAMILY(c23_d, D1(acospi, 0, 1), D1X(asinpi, C23_FB_BOUND),
+    D1(atanpi, 0, 1), D2X(atan2pi, C23_FB_BOUND), D1(exp10, 0, 1),
+    D1(exp10m1, 0, 1), D1(exp2m1, 0, 1), D1X(log10p1, C23_FB_BOUND),
+    D1X(log2p1, C23_FB_BOUND), D1X(rsqrt, C23_FB_BOUND))
 
 #ifdef ULP_HAVE_sinl		/* tables exist for this long double format */
 FAMILY(sqrt_l, L1(sqrtl, 0, 1))
@@ -336,6 +355,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pow);
 	ATF_TP_ADD_TC(tp, erf);
 	ATF_TP_ADD_TC(tp, c23_f);
+	ATF_TP_ADD_TC(tp, c23_d);
 #ifdef ULP_HAVE_sinl
 	ATF_TP_ADD_TC(tp, sqrt_l);
 	ATF_TP_ADD_TC(tp, trig_l);

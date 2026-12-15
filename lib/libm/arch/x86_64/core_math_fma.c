@@ -47,6 +47,12 @@
  * sincosf 4.8 -> 3.9, atan2pif 6.1 -> 4.9.  The rest gain less than
  * that, and acoshf, asinhf and log1pf lose 35-60%.
  *
+ * The C23 double functions use fused multiply-add throughout and are
+ * all here: acospi 269 -> 4.4, asinpi 45 -> 15, atanpi 78 -> 7.2,
+ * atan2pi 540 -> 8.8, exp10 33 -> 3.2, exp10m1 380 -> 4.6,
+ * exp2m1 256 -> 3.5, log10p1 369 -> 6.8, log2p1 370 -> 6.3,
+ * rsqrt 61 -> 2.8.
+ *
  * The resolvers run while the library is relocated (or, in a static
  * program, from the startup code): they use no relocated data and call
  * nothing but CPUID and XGETBV.  They are referenced from the
@@ -134,6 +140,8 @@ cm_check_rtld(void)
 typedef float cm_f1_t(float);
 typedef float cm_f2_t(float, float);
 typedef void cm_sc_t(float, float *, float *);
+typedef double cm_d1_t(double);
+typedef double cm_d2_t(double, double);
 
 #define	CM_DISPATCH(name, type)						\
 type __cm_##name##_base, __cm_##name##_fma;				\
@@ -157,6 +165,18 @@ CM_DISPATCH(powf, cm_f2_t);
 CM_DISPATCH(sincosf, cm_sc_t);
 CM_DISPATCH(tanpif, cm_f1_t);
 CM_DISPATCH(tgammaf, cm_f1_t);
+
+/* The C23 double functions (Makefile, CORE_MATH_D_FMA): all of them. */
+CM_DISPATCH(acospi, cm_d1_t);
+CM_DISPATCH(asinpi, cm_d1_t);
+CM_DISPATCH(atanpi, cm_d1_t);
+CM_DISPATCH(atan2pi, cm_d2_t);
+CM_DISPATCH(exp10, cm_d1_t);
+CM_DISPATCH(exp10m1, cm_d1_t);
+CM_DISPATCH(exp2m1, cm_d1_t);
+CM_DISPATCH(log10p1, cm_d1_t);
+CM_DISPATCH(log2p1, cm_d1_t);
+CM_DISPATCH(rsqrt, cm_d1_t);
 
 /* The _<name> symbols libm has always exported. */
 __weak_alias(_atan2f, atan2f)

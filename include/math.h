@@ -532,17 +532,29 @@ double		tanpi(double);
 float		tanpif(float);
 long double	tanpil(long double);
 
-/* 7.12.4, 7.12.6, 7.12.7: new forms (double and long double to come) */
+/* 7.12.4, 7.12.6, 7.12.7: new forms (long double to come) */
+double		acospi(double);
 float		acospif(float);
+double		asinpi(double);
 float		asinpif(float);
+double		atanpi(double);
 float		atanpif(float);
+double		atan2pi(double, double);
 float		atan2pif(float, float);
+double		exp10(double);
 float		exp10f(float);
+double		exp10m1(double);
 float		exp10m1f(float);
+double		exp2m1(double);
 float		exp2m1f(float);
+double		log10p1(double);
 float		log10p1f(float);
+double		log2p1(double);
 float		log2p1f(float);
+double		logp1(double);
 float		logp1f(float);
+long double	logp1l(long double);
+double		rsqrt(double);
 float		rsqrtf(float);
 #endif /* C23 */
 

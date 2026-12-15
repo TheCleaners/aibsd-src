@@ -47,6 +47,8 @@
 #include <sys/cdefs.h>
 #include <math.h>
 
+#include "libm_int128.h"
+
 /* Expand the macro arguments before __weak_alias stringifies them. */
 #define	__CM_WEAK_ALIAS(alias, sym)	__weak_alias(alias, sym)
 

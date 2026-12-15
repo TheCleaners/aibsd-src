@@ -87,6 +87,7 @@ __RCSID("$NetBSD: s_log1p.c,v 1.13 2024/07/16 14:52:50 riastradh Exp $");
 
 #ifndef __HAVE_LONG_DOUBLE
 __weak_alias(log1pl, _log1pl)
+__weak_alias(logp1l, _log1pl)
 __strong_alias(_log1pl, _log1p)
 #endif
 
@@ -105,6 +106,7 @@ Lp7 = 1.479819860511658591e-01;  /* 3FC2F112 DF3E5244 */
 static const double zero = 0.0;
 
 __weak_alias(log1p, _log1p)
+__weak_alias(logp1, _log1p)	/* C23 7.12.6.14 */
 double
 log1p(double x)
 {

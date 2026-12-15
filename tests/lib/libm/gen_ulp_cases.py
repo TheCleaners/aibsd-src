@@ -305,9 +305,10 @@ FUNCS = [
     ("pow", bi("pow"), 2, [(0, "max"), (-4, 4)], "pow"),
 ]
 
-# C23 additions libm has only in float so far (binary32 tables only);
-# move each into FUNCS when its double and long double forms arrive.
-FUNCS_F = [
+# C23 additions libm has in float and double so far (binary32 and
+# binary64 tables); move each into FUNCS when its long double form
+# arrives.
+FUNCS_FD = [
     ("acospi", uni("acospi"), 1, [(-1, 1)], "acospi"),
     ("asinpi", uni("asinpi"), 1, [(-1, 1)], "asinpi"),
     ("atanpi", uni("atanpi"), 1, ["pm"], "atanpi"),
@@ -319,6 +320,12 @@ FUNCS_F = [
     ("log2p1", uni("log2p1"), 1, [(-1, "max")], "log2p1"),
     ("rsqrt", rsqrt_(), 1, [(0, "max")], "rsqrt"),
 ]
+# binary64 domains where the binary32 ones are too narrow
+DOMS64 = {
+    "exp10": [(-330, 310)],
+    "exp10m1": [(-330, 310)],
+    "exp2m1": [(-1080, 1025)],
+}
 
 SPECIALS = ["0", "-0", "inf", "-inf", "nan", "1", "-1", "0.5", "-0.5",
             "2", "-2", "MINSUB", "-MINSUB", "MINNORM", "-MINNORM",
@@ -477,7 +484,9 @@ def emit(out, cm):
         if fmt in GUARD:
             w("#if %s\n\n" % GUARD[fmt])
         for name, fn, nargs, doms, cdir in \
-                FUNCS + (FUNCS_F if fmt is BINARY32 else []):
+                FUNCS + (FUNCS_FD if fmt in (BINARY32, BINARY64) else []):
+            if fmt is BINARY64:
+                doms = DOMS64.get(name, doms)
             if fmt in GUARD:
                 rng = random.Random("%d/%s%d/%s" % (SEED, fmt.tag, fmt.prec,
                                                     name))

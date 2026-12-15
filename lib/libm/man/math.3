@@ -115,6 +115,28 @@ and
 .Fn acospif
 are correctly rounded: the result is the representable value nearest
 the exact one, in every rounding mode, so the error bound is 0.
+So are the
+.Vt double
+forms of the C23 additions
+.Fn acospi ,
+.Fn asinpi ,
+.Fn atanpi ,
+.Fn atan2pi ,
+.Fn exp10 ,
+.Fn exp10m1 ,
+.Fn exp2m1 ,
+.Fn log10p1 ,
+.Fn log2p1
+and
+.Fn rsqrt ,
+except on ports whose compiler lacks a 128-bit integer type, where
+.Fn asinpi ,
+.Fn atan2pi ,
+.Fn log10p1 ,
+.Fn log2p1
+and
+.Fn rsqrt
+are within 2 ulps in round-to-nearest.
 They come from the CORE-MATH project.
 .Ss List of Defined Values
 .Bl -column "M_2_SQRTPIXX" "1.12837916709551257390XX" "2/sqrt(pi)XXX"

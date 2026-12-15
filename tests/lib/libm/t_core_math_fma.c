@@ -75,6 +75,31 @@ static const struct {
 	F2(atan2f), F2(atan2pif), F2(powf),
 };
 
+/* The C23 double functions, all dispatched. */
+typedef double d1_t(double);
+typedef double d2_t(double, double);
+
+d1_t __cm_acospi_base, __cm_acospi_fma, __cm_asinpi_base, __cm_asinpi_fma;
+d1_t __cm_atanpi_base, __cm_atanpi_fma, __cm_exp10_base, __cm_exp10_fma;
+d1_t __cm_exp10m1_base, __cm_exp10m1_fma, __cm_exp2m1_base;
+d1_t __cm_exp2m1_fma, __cm_log10p1_base, __cm_log10p1_fma;
+d1_t __cm_log2p1_base, __cm_log2p1_fma, __cm_rsqrt_base, __cm_rsqrt_fma;
+d2_t __cm_atan2pi_base, __cm_atan2pi_fma;
+
+#define	D1(n)	{ #n, n, __cm_##n##_base, __cm_##n##_fma, NULL, NULL, NULL }
+#define	D2(n)	{ #n, NULL, NULL, NULL, n, __cm_##n##_base, __cm_##n##_fma }
+
+static const struct {
+	const char *name;
+	d1_t *pub1, *base1, *fma1;
+	d2_t *pub2, *base2, *fma2;
+} dfns[] = {
+	D1(acospi), D1(asinpi), D1(atanpi), D2(atan2pi), D1(exp10),
+	D1(exp10m1), D1(exp2m1), D1(log10p1), D1(log2p1), D1(rsqrt),
+};
+
+#define	ND	30000		/* the baseline builds are slow */
+
 static const int modes[] = { FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD,
     FE_DOWNWARD };
 
@@ -208,8 +233,78 @@ ATF_TC_BODY(variants, tc)
 		atf_tc_fail("%d differences; see output", bad);
 }
 
+static bool
+dsame(double a, double b)
+{
+
+	return (isnan(a) && isnan(b)) || memcmp(&a, &b, sizeof(a)) == 0;
+}
+
+/* random bits: every exponent equally likely */
+static double
+drnd(void)
+{
+	uint64_t u = (uint64_t)lrand48() << 42 ^ (uint64_t)lrand48() << 21 ^
+	    (uint64_t)lrand48();
+	double x;
+
+	u ^= (uint64_t)lrand48() << 63;
+	memcpy(&x, &u, sizeof(x));
+	return x;
+}
+
+ATF_TC(variants_d);
+ATF_TC_HEAD(variants_d, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "the baseline and FMA builds of the CORE-MATH C23 double "
+	    "functions and the public names agree bit for bit");
+}
+ATF_TC_BODY(variants_d, tc)
+{
+	bool v3 = have_v3();
+	size_t i, m;
+	long n;
+	int bad = 0;
+
+	printf("x86-64-v3: %s\n", v3 ? "yes, both builds compared" :
+	    "no, baseline build only");
+	srand48(77);
+	for (i = 0; i < __arraycount(dfns); i++) {
+		for (m = 0; m < __arraycount(modes); m++) {
+			for (n = 0; n < ND && bad < 20; n++) {
+				double x = drnd(), y = drnd(), p, b, f;
+
+				/* half of them in [2^-32, 2^32) */
+				if ((n & 1) && isfinite(x) && x != 0)
+					x = ldexp(x, -ilogb(x) + (int)(n % 64) - 32);
+				fesetround(modes[m]);
+				if (dfns[i].pub1 != NULL) {
+					p = dfns[i].pub1(x);
+					b = dfns[i].base1(x);
+					f = v3 ? dfns[i].fma1(x) : b;
+				} else {
+					p = dfns[i].pub2(x, y);
+					b = dfns[i].base2(x, y);
+					f = v3 ? dfns[i].fma2(x, y) : b;
+				}
+				fesetround(FE_TONEAREST);
+				if (!dsame(p, b) || !dsame(b, f)) {
+					printf("%s(%a, %a) mode %zu: public %a "
+					    "base %a fma %a\n", dfns[i].name,
+					    x, y, m, p, b, f);
+					bad++;
+				}
+			}
+		}
+	}
+	if (bad)
+		atf_tc_fail("%d differences; see output", bad);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, variants);
+	ATF_TP_ADD_TC(tp, variants_d);
 	return atf_no_error();
 }
