@@ -1749,6 +1749,7 @@
 ./usr/tests/include/t_limits				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_netdb				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_paths				tests-include-tests	compattestfile,atf
+./usr/tests/include/t_stdckdint			tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_stddef				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_stdint				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_stdint_freestanding		tests-include-tests	compattestfile,atf
@@ -5001,6 +5002,7 @@
 ./usr/tests/usr.bin/cc/t_msan_stack			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_msan_unpoison			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_pthread_abuse			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/cc/t_stdckdint		tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_tsan_data_race			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_tsan_heap_use_after_free	tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_tsan_lock_order_inversion	tests-usr.bin-tests	compattestfile,atf

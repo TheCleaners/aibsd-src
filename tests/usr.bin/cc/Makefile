@@ -28,6 +28,7 @@ TESTS_SH+=	t_hello
 TESTS_SH+=	t_libgomp
 TESTS_SH+=	t_libm_cabs
 TESTS_SH+=	t_pthread_abuse
+TESTS_SH+=	t_stdckdint
 
 TESTS_SH+=	t_fuzzer_oom
 TESTS_SH+=	t_fuzzer_simple
