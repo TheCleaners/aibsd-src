@@ -147,8 +147,18 @@ void	*memrchr(const void *, int, size_t);
 void	*mempcpy(void * __restrict, const void * __restrict, size_t);
 void	*explicit_memset(void *, int, size_t);
 int	consttime_memequal(const void *, const void *, size_t);
+
 __END_DECLS
 #endif /* _NETBSD_SOURCE */
+
+#ifdef __C23_CONST_GENERIC
+/* C23 7.26.5: the result is const-qualified when the input is. */
+#define	memchr(s, c, n)	__const_generic(s, const void *, memchr(s, c, n))
+#define	strchr(s, c)	__const_generic(s, const char *, strchr(s, c))
+#define	strpbrk(s, a)	__const_generic(s, const char *, strpbrk(s, a))
+#define	strrchr(s, c)	__const_generic(s, const char *, strrchr(s, c))
+#define	strstr(s, f)	__const_generic(s, const char *, strstr(s, f))
+#endif
 
 #if _FORTIFY_SOURCE > 0
 #include <ssp/string.h>

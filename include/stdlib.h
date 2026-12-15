@@ -478,6 +478,12 @@ void	 qsort_r(void *, size_t, size_t,
 char	*secure_getenv(const char *);
 #endif /* _POSIX_C_SOURCE >= 202405L || _NETBSD_SOURCE */
 
+#ifdef __C23_CONST_GENERIC
+/* C23 7.24.5.1: the result is const-qualified when the array is. */
+#define	bsearch(k, b, n, sz, f)						\
+	__const_generic(b, const void *, bsearch(k, b, n, sz, f))
+#endif
+
 __END_DECLS
 
 #endif /* !_STDLIB_H_ */

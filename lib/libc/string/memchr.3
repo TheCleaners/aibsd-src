@@ -32,7 +32,7 @@
 .\"     from: @(#)memchr.3	8.1 (Berkeley) 6/4/93
 .\"	$NetBSD: memchr.3,v 1.11 2009/04/10 23:24:35 wiz Exp $
 .\"
-.Dd April 10, 2009
+.Dd December 15, 2026
 .Dt MEMCHR 3
 .Os
 .Sh NAME
@@ -92,3 +92,13 @@ The
 function
 conforms to
 .St -ansiC .
+.Pp
+In
+.St -isoC-2023 ,
+.Fn memchr
+is a generic function: when compiling for
+.St -isoC-2023
+or with
+.Dv _ISOC23_SOURCE
+defined, the result is a pointer to a const-qualified type when the searched object
+is const-qualified, and a plain pointer otherwise.

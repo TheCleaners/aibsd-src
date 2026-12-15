@@ -33,7 +33,7 @@
 .\"
 .\"     from: @(#)bsearch.3	8.3 (Berkeley) 4/19/94
 .\"
-.Dd April 19, 1994
+.Dd December 15, 2026
 .Dt BSEARCH 3
 .Os
 .Sh NAME
@@ -88,3 +88,13 @@ The
 .Fn bsearch
 function conforms to
 .St -ansiC .
+.Pp
+In
+.St -isoC-2023 ,
+.Fn bsearch
+is a generic function: when compiling for
+.St -isoC-2023
+or with
+.Dv _ISOC23_SOURCE
+defined, the result is a pointer to a const-qualified type when the array
+is const-qualified, and a plain pointer otherwise.

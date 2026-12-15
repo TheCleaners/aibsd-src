@@ -27,11 +27,13 @@ TESTS_C+=	t_strpbrk
 TESTS_C+=	t_strrchr
 TESTS_C+=	t_strspn
 TESTS_C+=	t_swab
+TESTS_C+=	t_const_generic
 
 WARNS=		4
 
 # Explicitly tries to test this case
 COPTS.t_memchr.c+=	${CC_WNO_STRINGOP_OVERREAD}
 COPTS.t_strlen.c+=	${CC_WNO_STRINGOP_OVERREAD}
+COPTS.t_const_generic.c+=	-std=gnu23
 
 .include <bsd.test.mk>

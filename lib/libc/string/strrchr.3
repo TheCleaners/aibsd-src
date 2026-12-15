@@ -32,7 +32,7 @@
 .\"     from: @(#)strrchr.3	8.1 (Berkeley) 6/4/93
 .\"	$NetBSD: strrchr.3,v 1.10 2006/10/16 08:48:45 wiz Exp $
 .\"
-.Dd August 11, 2002
+.Dd December 15, 2026
 .Dt STRRCHR 3
 .Os
 .Sh NAME
@@ -98,3 +98,13 @@ The
 function
 conforms to
 .St -ansiC .
+.Pp
+In
+.St -isoC-2023 ,
+.Fn strrchr
+is a generic function: when compiling for
+.St -isoC-2023
+or with
+.Dv _ISOC23_SOURCE
+defined, the result is a pointer to a const-qualified type when the searched object
+is const-qualified, and a plain pointer otherwise.

@@ -523,6 +523,25 @@
 #endif
 
 /*
+ * C23 type-generic search functions (strchr, memchr, bsearch, wcschr,
+ * ...): given a pointer to const they return a pointer to const.
+ * 0 ? p : (void *)1 has type const void * exactly when p points to a
+ * const object; the controlling expression is not evaluated, so p is
+ * evaluated once, in the call.  Used for C23 code only (in older modes
+ * the plain prototype's result is what existing code expects), not in
+ * C++ (overloads there) and not where libc defines the functions.
+ */
+#if ((__STDC_VERSION__ - 0) >= 202311L || defined(_ISOC23_SOURCE)) && \
+    !defined(__cplusplus) && !defined(_LIBC) && !defined(_KERNEL) && \
+    !defined(_STANDALONE)
+#define	__C23_CONST_GENERIC
+#define	__const_generic(p, ctype, call)					\
+	_Generic(0 ? (p) : (void *)1,					\
+	    const void *: (ctype)(call),				\
+	    default: (call))
+#endif
+
+/*
  * A barrier to stop the optimizer from moving code or assume live
  * register values. This is gcc specific, the version is more or less
  * arbitrary, might work with older compilers.

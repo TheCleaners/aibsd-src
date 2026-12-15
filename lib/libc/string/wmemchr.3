@@ -33,7 +33,7 @@
 .\"
 .\"     from: @(#)strcpy.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd July 30, 2023
+.Dd December 15, 2026
 .Dt WMEMCHR 3
 .Os
 .Sh NAME
@@ -217,3 +217,18 @@ The
 function is a
 .Nx
 extension.
+.Pp
+In
+.St -isoC-2023 ,
+.Fn wcschr ,
+.Fn wcspbrk ,
+.Fn wcsrchr ,
+.Fn wcsstr ,
+and
+.Fn wmemchr
+are generic functions: when compiling for
+.St -isoC-2023
+or with
+.Dv _ISOC23_SOURCE
+defined, the result is a pointer to a const-qualified type when the searched object
+is const-qualified, and a plain pointer otherwise.

@@ -33,7 +33,7 @@
 .\"     from: @(#)strstr.3	8.1 (Berkeley) 6/4/93
 .\"	$NetBSD: strstr.3,v 1.12 2014/09/24 18:43:21 wiz Exp $
 .\"
-.Dd September 24, 2014
+.Dd December 15, 2026
 .Dt STRSTR 3
 .Os
 .Sh NAME
@@ -127,6 +127,16 @@ The
 function
 conforms to
 .St -isoC .
+.Pp
+In
+.St -isoC-2023 ,
+.Fn strstr
+is a generic function: when compiling for
+.St -isoC-2023
+or with
+.Dv _ISOC23_SOURCE
+defined, the result is a pointer to a const-qualified type when the searched object
+is const-qualified, and a plain pointer otherwise.
 .Sh HISTORY
 The
 .Fn strnstr

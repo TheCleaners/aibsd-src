@@ -321,7 +321,17 @@ int vswscanf_l(const wchar_t * __restrict, locale_t, const wchar_t * __restrict,
 	    __ISOC23_RENAME(__isoc23_vswscanf_l);
 int vwscanf_l(locale_t, const wchar_t * __restrict, __va_list)
 	    __ISOC23_RENAME(__isoc23_vwscanf_l);
+
 __END_DECLS
 #endif /* _NETBSD_SOURCE */
+
+#ifdef __C23_CONST_GENERIC
+/* C23 7.31.4.5: the result is const-qualified when the input is. */
+#define	wcschr(s, c)	__const_generic(s, const wchar_t *, wcschr(s, c))
+#define	wcspbrk(s, a)	__const_generic(s, const wchar_t *, wcspbrk(s, a))
+#define	wcsrchr(s, c)	__const_generic(s, const wchar_t *, wcsrchr(s, c))
+#define	wcsstr(s, f)	__const_generic(s, const wchar_t *, wcsstr(s, f))
+#define	wmemchr(s, c, n) __const_generic(s, const wchar_t *, wmemchr(s, c, n))
+#endif
 
 #endif /* !_WCHAR_H_ */
