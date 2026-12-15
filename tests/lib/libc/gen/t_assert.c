@@ -138,11 +138,72 @@ ATF_TC_BODY(assert_true, tc)
 		atf_tc_fail("assert(3) did not fire");
 }
 
+struct pt {
+	int x, y;
+};
+
+/*
+ * C23 7.2.1: assert(...) takes a compound literal whose commas are not
+ * inside parentheses as one expression, and prints its whole text.
+ */
+ATF_TC_WITHOUT_HEAD(variadic);
+ATF_TC_BODY(variadic, tc)
+{
+	static const char want[] = "(struct pt){ 1, 2 }.y == 3";
+	char out[512];
+	ssize_t n;
+	size_t len = 0;
+	int fd[2], sta;
+	pid_t pid;
+
+	assert((struct pt){ 1, 2 }.y == 2);
+
+	ATF_REQUIRE(pipe(fd) == 0);
+	pid = fork();
+	ATF_REQUIRE(pid >= 0);
+	if (pid == 0) {
+		disable_corefile();
+		(void)dup2(fd[1], STDERR_FILENO);
+		(void)close(fd[0]);
+		assert((struct pt){ 1, 2 }.y == 3);
+		_exit(EXIT_SUCCESS);
+	}
+	(void)close(fd[1]);
+	while (len < sizeof(out) - 1 &&
+	    (n = read(fd[0], out + len, sizeof(out) - 1 - len)) > 0)
+		len += (size_t)n;
+	out[len] = '\0';
+	(void)close(fd[0]);
+	ATF_REQUIRE(waitpid(pid, &sta, 0) == pid);
+	ATF_CHECK_MSG(WIFSIGNALED(sta) && WTERMSIG(sta) == SIGABRT,
+	    "assert did not abort");
+	ATF_CHECK_MSG(strstr(out, want) != NULL,
+	    "message \"%s\" lacks \"%s\"", out, want);
+}
+
+/* With NDEBUG the variadic form must not evaluate its argument. */
+#define	NDEBUG
+#include <assert.h>
+
+ATF_TC_WITHOUT_HEAD(variadic_ndebug);
+ATF_TC_BODY(variadic_ndebug, tc)
+{
+	int evaluated = 0;
+
+	assert((struct pt){ 1, ++evaluated }.y == 99);
+	ATF_CHECK_EQ(evaluated, 0);
+}
+
+#undef	NDEBUG
+#include <assert.h>
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, assert_false);
 	ATF_TP_ADD_TC(tp, assert_true);
+	ATF_TP_ADD_TC(tp, variadic);
+	ATF_TP_ADD_TC(tp, variadic_ndebug);
 
 	return atf_no_error();
 }
