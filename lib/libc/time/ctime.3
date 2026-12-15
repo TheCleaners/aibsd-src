@@ -3,7 +3,7 @@
 .\" This file is in the public domain, so clarified as of
 .\" 2009-05-17 by Arthur David Olson.
 .\"
-.Dd March 8, 2026
+.Dd December 15, 2026
 .Dt CTIME 3
 .Os
 .Sh NAME
@@ -577,6 +577,21 @@ functions conform to
 .St -ansiC .
 Rest of the functions conform to
 .St -p1003.1-2008 .
+.Pp
+.St -isoC-2023
+deprecates
+.Fn asctime
+and
+.Fn ctime :
+their result lives in a static buffer, and the standard leaves their
+behavior undefined for years outside 1000 to 9999.
+Compiled for
+.St -isoC-2023 ,
+or with
+.Dv _ISOC23_SOURCE
+defined, they are declared deprecated, and the compiler warns on use;
+.Fn strftime
+covers both.
 .Sh HISTORY
 A
 .Fn ctime

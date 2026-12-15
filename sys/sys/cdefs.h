@@ -523,13 +523,14 @@
 #endif
 
 /*
- * C23 type-generic search functions (strchr, memchr, bsearch, wcschr,
- * ...): given a pointer to const they return a pointer to const.
- * 0 ? p : (void *)1 has type const void * exactly when p points to a
- * const object; the controlling expression is not evaluated, so p is
- * evaluated once, in the call.  Used for C23 code only (in older modes
- * the plain prototype's result is what existing code expects), not in
- * C++ (overloads there) and not where libc defines the functions.
+ * C23 type-generic search functions and deprecations, for C23 code only
+ * (older modes keep what existing code expects), not for C++ (overloads
+ * there) and not where libc defines the functions.
+ *
+ * __const_generic: strchr, memchr, bsearch, wcschr, ... given a pointer
+ * to const return a pointer to const.  0 ? p : (void *)1 has type
+ * const void * exactly when p points to a const object; the controlling
+ * expression is not evaluated, so p is evaluated once, in the call.
  */
 #if ((__STDC_VERSION__ - 0) >= 202311L || defined(_ISOC23_SOURCE)) && \
     !defined(__cplusplus) && !defined(_LIBC) && !defined(_KERNEL) && \
@@ -539,6 +540,10 @@
 	_Generic(0 ? (p) : (void *)1,					\
 	    const void *: (ctype)(call),				\
 	    default: (call))
+/* Functions C23 declares [[deprecated]] (asctime, ctime). */
+#define	__c23_deprecated	__attribute__((__deprecated__))
+#else
+#define	__c23_deprecated
 #endif
 
 /*

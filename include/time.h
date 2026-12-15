@@ -98,10 +98,10 @@ struct tm {
 #define	_TZNAME_MAXIMUM	254
 
 __BEGIN_DECLS
-char *asctime(const struct tm *);
+__c23_deprecated char *asctime(const struct tm *);
 clock_t clock(void);
 #ifndef __LIBC12_SOURCE__
-char *ctime(const time_t *) __RENAME(__ctime50);
+__c23_deprecated char *ctime(const time_t *) __RENAME(__ctime50);
 double difftime(time_t, time_t) __RENAME(__difftime50);
 struct tm *gmtime(const time_t *) __RENAME(__gmtime50);
 struct tm *localtime(const time_t *) __RENAME(__locatime50);
