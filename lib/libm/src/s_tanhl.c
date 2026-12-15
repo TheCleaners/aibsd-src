@@ -172,7 +172,8 @@ tanhl(long double x)
 		z = one - one/(lo+0.5+hi);
     /* |x| >= 40, return +-1 */
 	} else {
-	    z = one - tiny;		/* raise inexact flag */
+	    /* in long double: 1 - tiny in double is 1 - 2^-53 when rounding down */
+	    z = one - (long double)tiny;	/* raise inexact flag */
 	}
 	s = 1;
 	if (jx<0) s = -1;
