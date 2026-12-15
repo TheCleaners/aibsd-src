@@ -75,6 +75,7 @@ DPADD.t_arc4random+=	${LIBPTHREAD}
 LDADD.t_nice+=		-lpthread
 DPADD.t_nice+=		${LIBPTHREAD}
 LDADD.t_syslog+=	-lpthread
+LDADD.t_timespec_get+=	-lpthread
 DPADD.t_syslog+=	${LIBPTHREAD}
 
 .include <bsd.test.mk>

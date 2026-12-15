@@ -265,6 +265,8 @@ char *strptime_l(const char * __restrict, const char * __restrict,
 #if (__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE) || \
     defined(_NETBSD_SOURCE)
 #define TIME_MONOTONIC	2
+#define TIME_ACTIVE	3	/* CPU time of the process */
+#define TIME_THREAD_ACTIVE 4	/* CPU time of the calling thread */
 #endif
 
 int timespec_get(struct timespec *ts, int base);

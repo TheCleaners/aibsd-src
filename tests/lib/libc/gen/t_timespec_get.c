@@ -30,7 +30,9 @@
 #include <atf-c.h>
 
 #include <limits.h>
+#include <pthread.h>
 #include <time.h>
+#include <unistd.h>
 
 ATF_TC(timespec_getres);
 ATF_TC_HEAD(timespec_getres, tc)
@@ -112,11 +114,108 @@ ATF_TC_BODY(timespec_get_monotonic, tc)
 	ATF_REQUIRE(ts2.tv_sec >= ts.tv_sec);
 }
 
+static double
+ts2d(const struct timespec *ts)
+{
+	return (double)ts->tv_sec + (double)ts->tv_nsec / 1e9;
+}
+
+static void
+spin(double seconds, int base)
+{
+	struct timespec a, b;
+
+	ATF_REQUIRE_EQ(timespec_get(&a, base), base);
+	do
+		ATF_REQUIRE_EQ(timespec_get(&b, base), base);
+	while (ts2d(&b) - ts2d(&a) < seconds);
+}
+
+/* C23 7.29.2.6: TIME_ACTIVE counts the process's processor time. */
+ATF_TC_WITHOUT_HEAD(timespec_get_active);
+ATF_TC_BODY(timespec_get_active, tc)
+{
+	struct timespec a, b, r;
+
+	ATF_CHECK(TIME_ACTIVE != TIME_UTC && TIME_ACTIVE != TIME_MONOTONIC);
+	ATF_REQUIRE_EQ(timespec_getres(&r, TIME_ACTIVE), TIME_ACTIVE);
+	ATF_CHECK(r.tv_sec > 0 || r.tv_nsec > 0);
+
+	/* busy: grows */
+	ATF_REQUIRE_EQ(timespec_get(&a, TIME_ACTIVE), TIME_ACTIVE);
+	spin(0.3, TIME_MONOTONIC);
+	ATF_REQUIRE_EQ(timespec_get(&b, TIME_ACTIVE), TIME_ACTIVE);
+	ATF_CHECK_MSG(ts2d(&b) - ts2d(&a) > 0.15, "busy 0.3 s: %.3f s",
+	    ts2d(&b) - ts2d(&a));
+
+	/* asleep: barely grows */
+	ATF_REQUIRE_EQ(timespec_get(&a, TIME_ACTIVE), TIME_ACTIVE);
+	usleep(500000);
+	ATF_REQUIRE_EQ(timespec_get(&b, TIME_ACTIVE), TIME_ACTIVE);
+	ATF_CHECK_MSG(ts2d(&b) - ts2d(&a) < 0.1, "asleep 0.5 s: %.3f s",
+	    ts2d(&b) - ts2d(&a));
+}
+
+static volatile int stop;
+
+static void *
+burner(void *arg __unused)
+{
+	while (!stop)
+		continue;
+	return NULL;
+}
+
+/*
+ * TIME_THREAD_ACTIVE counts the calling thread only: another thread
+ * burning processor time shows in TIME_ACTIVE, not here.
+ */
+ATF_TC_WITHOUT_HEAD(timespec_get_thread_active);
+ATF_TC_BODY(timespec_get_thread_active, tc)
+{
+	struct timespec pa, pb, ta, tb, r;
+	pthread_t t;
+
+	ATF_CHECK(TIME_THREAD_ACTIVE != TIME_UTC &&
+	    TIME_THREAD_ACTIVE != TIME_MONOTONIC &&
+	    TIME_THREAD_ACTIVE != TIME_ACTIVE);
+	ATF_REQUIRE_EQ(timespec_getres(&r, TIME_THREAD_ACTIVE),
+	    TIME_THREAD_ACTIVE);
+
+	ATF_REQUIRE_EQ(timespec_get(&pa, TIME_ACTIVE), TIME_ACTIVE);
+	ATF_REQUIRE_EQ(timespec_get(&ta, TIME_THREAD_ACTIVE),
+	    TIME_THREAD_ACTIVE);
+	ATF_REQUIRE(pthread_create(&t, NULL, burner, NULL) == 0);
+	usleep(500000);
+	stop = 1;
+	ATF_REQUIRE(pthread_join(t, NULL) == 0);
+	ATF_REQUIRE_EQ(timespec_get(&tb, TIME_THREAD_ACTIVE),
+	    TIME_THREAD_ACTIVE);
+	ATF_REQUIRE_EQ(timespec_get(&pb, TIME_ACTIVE), TIME_ACTIVE);
+
+	ATF_CHECK_MSG(ts2d(&pb) - ts2d(&pa) > 0.2, "process: %.3f s",
+	    ts2d(&pb) - ts2d(&pa));
+	ATF_CHECK_MSG(ts2d(&tb) - ts2d(&ta) < 0.1, "this thread: %.3f s",
+	    ts2d(&tb) - ts2d(&ta));
+
+	/* and it does count this thread's own work */
+	ATF_REQUIRE_EQ(timespec_get(&ta, TIME_THREAD_ACTIVE),
+	    TIME_THREAD_ACTIVE);
+	spin(0.3, TIME_MONOTONIC);
+	ATF_REQUIRE_EQ(timespec_get(&tb, TIME_THREAD_ACTIVE),
+	    TIME_THREAD_ACTIVE);
+	ATF_CHECK_MSG(ts2d(&tb) - ts2d(&ta) > 0.15, "busy thread: %.3f s",
+	    ts2d(&tb) - ts2d(&ta));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, timespec_getres);
 	ATF_TP_ADD_TC(tp, timespec_get);
 	ATF_TP_ADD_TC(tp, timespec_get_monotonic);
+
+	ATF_TP_ADD_TC(tp, timespec_get_active);
+	ATF_TP_ADD_TC(tp, timespec_get_thread_active);
 
 	return atf_no_error();
 }

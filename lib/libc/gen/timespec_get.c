@@ -54,6 +54,14 @@ timespec_get(struct timespec *ts, int base)
 		if (clock_gettime(CLOCK_MONOTONIC, ts) == -1)
 			return 0;
 		break;
+	case TIME_ACTIVE:
+		if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, ts) == -1)
+			return 0;
+		break;
+	case TIME_THREAD_ACTIVE:
+		if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, ts) == -1)
+			return 0;
+		break;
 	default:
 		return 0;
 	}
