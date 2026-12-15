@@ -4141,6 +4141,7 @@
 ./usr/tests/lib/libm/t_precision			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_remquo				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_round				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_round_exact		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_roundeven		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_scalbn				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_sin				tests-lib-tests		compattestfile,atf

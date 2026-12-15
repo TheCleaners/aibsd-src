@@ -30,7 +30,6 @@ __RCSID("$NetBSD: s_truncf.c,v 1.4 2008/04/25 22:21:53 christos Exp $");
 #include "math.h"
 #include "math_private.h"
 
-static const float huge = 1.0e30F;
 
 float
 truncf(float x)
@@ -40,14 +39,12 @@ truncf(float x)
 	GET_FLOAT_WORD(i0,x);
 	jj0 = ((i0>>23)&0xff)-0x7f;
 	if(jj0<23) {
-	    if(jj0<0) { 	/* raise inexact if x != 0 */
-		if(huge+x>0.0F)		/* |x|<1, so return 0*sign(x) */
-		    i0 &= 0x80000000;
+	    if(jj0<0) { 	/* |x| < 1 */
+		i0 &= 0x80000000;
 	    } else {
 		i = (0x007fffff)>>jj0;
 		if((i0&i)==0) return x; /* x is integral */
-		if(huge+x>0.0F)		/* raise inexact flag */
-		    i0 &= (~i);
+		i0 &= (~i);
 	    }
 	} else {
 	    if(jj0==0x80) return x+x;	/* inf or NaN */

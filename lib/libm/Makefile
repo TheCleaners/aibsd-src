@@ -161,15 +161,16 @@ COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 ARCH_SRCS = e_acos.S e_asin.S e_atan2.S e_exp.S e_expf.S e_fmod.S e_log.S \
 	    e_logf.S e_log10.S e_log10f.S e_log2.S e_log2f.S e_remainder.S \
 	    e_remainderf.S e_scalb.S e_scalbf.S e_sqrt.S e_sqrtf.S s_atan.S \
-	    s_atanf.S s_ceil.S s_ceilf.S s_copysign.S s_copysignf.S \
-	    s_finite.S s_finitef.S s_floor.S s_floorf.S \
+	    s_atanf.S s_copysign.S s_copysignf.S \
+	    s_finite.S s_finitef.S \
 	    s_log1p.S s_log1pf.S s_logb.S s_logbf.S s_logbl.S \
 	    s_rint.S s_rintf.S s_rintl.S \
 	    s_scalbn.S s_scalbnf.S \
 	    s_significand.S s_significandf.S \
 	    lrint.S
 # do not pick up the i387 asm version for the following functions;
-# it is incorrect
+# it is incorrect.  (ceil and floor use the C versions too: frndint
+# raises inexact, which C23 F.3 forbids for them.)
 .for f in cos cosf modf ilogb ilogbl ilogbf sin sinf tan tanf
 s_${f}.o s_${f}.pico s_${f}.po s_${f}.go s_${f}.d: s_${f}.c
 .endfor
@@ -184,7 +185,7 @@ SUBDIR=arch/i387
 .include "${.CURDIR}/arch/m68060/Makefile.list"
 COPTS+= -m68060
 .PATH:	${.CURDIR}/arch/m68k
-ARCH_SRCS += s_ceil.S s_copysign.S s_finite.S s_floor.S s_rint.S
+ARCH_SRCS += s_copysign.S s_finite.S s_rint.S
 .elif defined(M68040)
 .PATH: ${.CURDIR}/arch/m68k
 COPTS+= -m68040
@@ -194,7 +195,7 @@ ARCH_SRCS = s_copysign.S s_finite.S
 .PATH:	${.CURDIR}/arch/mc68881 ${.CURDIR}/arch/m68k
 ARCH_SRCS = e_acos.S e_asin.S e_atanh.S e_cosh.S e_exp.S e_fmod.S e_log.S \
 	    e_log10.S e_remainder.S e_scalb.S e_sinh.S e_sqrt.S s_atan.S \
-	    s_ceil.S s_copysign.S s_cos.S s_expm1.S s_finite.S s_floor.S \
+	    s_copysign.S s_cos.S s_expm1.S s_finite.S \
 	    s_log1p.S s_logb.S s_rint.S s_scalbn.S s_sin.S s_tan.S s_tanh.S
 COMMON_SRCS += fenv.c
 .endif
@@ -398,6 +399,10 @@ COMMON_SRCS+= b_exp.c b_log.c \
 .PATH:	${.CURDIR}/compat
 COMMON_SRCS+= compat_cabs.c compat_cabsf.c
 # XXX our compatibility cabs() is different!
+# round and roundf must not raise inexact (C23 F.3, F.10.6.6); GCC
+# would inline their floor calls with cvttsd2si, which does.
+COPTS.s_round.c+=	-fno-builtin-floor
+COPTS.s_roundf.c+=	-fno-builtin-floorf
 COPTS.compat_cabs.c=	${${ACTIVE_CC} == "gcc":? -fno-builtin-cabs :}
 COPTS.compat_cabsf.c=	${${ACTIVE_CC} == "gcc":? -fno-builtin-cabsf :}
 

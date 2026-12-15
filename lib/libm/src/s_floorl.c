@@ -58,7 +58,6 @@ __weak_alias(floorl, _floorl)
 } while (0)
 #endif
 
-static const long double huge = 1.0e300;
 
 long double
 floorl(long double x)
@@ -67,9 +66,8 @@ floorl(long double x)
 	int e = ux.extu_exp - LDBL_MAX_EXP + 1;
 
 	if (e < MANH_SIZE - 1) {
-		if (e < 0) {			/* raise inexact if x != 0 */
-			if (huge + x > 0.0)
-				if (ux.extu_exp > 0 ||
+		if (e < 0) {			/* |x| < 1 */
+			if (ux.extu_exp > 0 ||
 				    (ux.extu_frach | ux.extu_fracl) != 0)
 					ux.extu_ld = ux.extu_sign ? -1.0 : 0.0;
 		} else {
@@ -84,10 +82,8 @@ floorl(long double x)
 #endif
 				INC_MANH(ux, 1llu << (MANH_SIZE - e - 1));
 			}
-			if (huge + x > 0.0) {	/* raise inexact flag */
-				ux.extu_frach &= ~m;
-				ux.extu_fracl = 0;
-			}
+			ux.extu_frach &= ~m;
+			ux.extu_fracl = 0;
 		}
 	} else if (e < LDBL_MANT_DIG - 1) {
 		uint64_t m = (uint64_t)-1 >> (64 - LDBL_MANT_DIG + e + 1);
@@ -103,8 +99,7 @@ floorl(long double x)
 					INC_MANH(ux, 1);
 			}
 		}
-		if (huge + x > 0.0)		/* raise inexact flag */
-			ux.extu_fracl &= ~m;
+		ux.extu_fracl &= ~m;
 	}
 	return (ux.extu_ld);
 }
