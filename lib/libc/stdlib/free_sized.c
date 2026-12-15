@@ -13,6 +13,11 @@
  * malloc and free but not these two owns every block, so then they
  * hand the pointer to its free().  The check runs once: the dynamic
  * linker's choice of "free" for the whole program against libc's own.
+ *
+ * The references to jemalloc are weak, so that in a static link they
+ * do not pull in jemalloc, whose malloc and free would collide with a
+ * program's own.  If they resolve there, jemalloc was linked for some
+ * other reference and its free is the program's free.
  */
 
 #include <sys/cdefs.h>
@@ -24,8 +29,9 @@
 #include <stdlib.h>
 
 #ifdef _FREE_SIZED_JEMALLOC
-void	__je_free_sized(void *, size_t);
-void	__je_free_aligned_sized(void *, size_t, size_t);
+void	__je_free_sized(void *, size_t) __attribute__((__weak__));
+void	__je_free_aligned_sized(void *, size_t, size_t)
+	    __attribute__((__weak__));
 
 void	*__dlsym(void * __restrict, const char * __restrict);
 
@@ -60,7 +66,7 @@ free_sized(void *ptr, size_t size)
 {
 
 #ifdef _FREE_SIZED_JEMALLOC
-	if (__predict_true(free_is_libc())) {
+	if (__je_free_sized != NULL && __predict_true(free_is_libc())) {
 		__je_free_sized(ptr, size);
 		return;
 	}
@@ -74,7 +80,8 @@ free_aligned_sized(void *ptr, size_t alignment, size_t size)
 {
 
 #ifdef _FREE_SIZED_JEMALLOC
-	if (__predict_true(free_is_libc())) {
+	if (__je_free_aligned_sized != NULL &&
+	    __predict_true(free_is_libc())) {
 		__je_free_aligned_sized(ptr, alignment, size);
 		return;
 	}

@@ -7,7 +7,9 @@
 /*
  * C23 free_sized and free_aligned_sized with libc's own allocator:
  * every way of getting the size (malloc, calloc's product, realloc,
- * aligned_alloc), NULL, and no leak over many rounds.
+ * aligned_alloc), NULL, and no leak over many rounds.  Also built
+ * statically (t_free_sized_static): there fork() reaches the
+ * allocator's fork hooks only if linking malloc brought them along.
  */
 
 #include <atf-c.h>
@@ -15,6 +17,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* libc's allocator hooks that fork() calls; weak, as fork() has them */
+void	_malloc_prefork(void) __attribute__((__weak__));
+void	_malloc_postfork(void) __attribute__((__weak__));
+void	_malloc_postfork_child(void) __attribute__((__weak__));
 
 static const size_t sizes[] = {
 	1, 7, 8, 16, 100, 1000, 4095, 4096, 4097, 14336, 65536, 100000,
@@ -96,6 +105,27 @@ ATF_TC_BODY(no_leak, tc)
 	    "max RSS grew by %ld KB", after.ru_maxrss - before.ru_maxrss);
 }
 
+ATF_TC_WITHOUT_HEAD(fork_hooks);
+ATF_TC_BODY(fork_hooks, tc)
+{
+	pid_t pid;
+	int status;
+
+	ATF_CHECK(_malloc_prefork != NULL);
+	ATF_CHECK(_malloc_postfork != NULL);
+	ATF_CHECK(_malloc_postfork_child != NULL);
+
+	free_sized(malloc(100), 100);
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		free_sized(malloc(200), 200);
+		_exit(0);
+	}
+	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
+	ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, sized_malloc);
@@ -103,6 +133,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, aligned_sized);
 	ATF_TP_ADD_TC(tp, null);
 	ATF_TP_ADD_TC(tp, no_leak);
+	ATF_TP_ADD_TC(tp, fork_hooks);
 
 	return atf_no_error();
 }

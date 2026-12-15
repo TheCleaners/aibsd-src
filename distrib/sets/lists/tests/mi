@@ -3388,6 +3388,8 @@
 ./usr/tests/lib/libc/stdlib/t_exit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_free_sized	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_free_sized_replaced	tests-lib-tests	compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_free_sized_replaced_static	tests-lib-tests	compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_free_sized_static	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_getenv			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_getenv_thread		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_getopt			tests-lib-tests		compattestfile,atf

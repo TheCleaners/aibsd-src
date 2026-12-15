@@ -8,16 +8,19 @@
  * A program that replaces malloc and free but not free_sized: libc's
  * free_sized must hand the block to the program's free.  Giving it to
  * libc's allocator instead would free memory that allocator never
- * owned.
+ * owned.  Also built statically (t_free_sized_replaced_static): such a
+ * program must link and fork without libc's allocator coming along.
  */
 
 #include <sys/mman.h>
+#include <sys/wait.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define	ARENA_SIZE	(64u << 20)
 #define	MAGIC		0x5afec0deu
@@ -157,9 +160,29 @@ ATF_TC_BODY(reaches_program_free, tc)
 	ATF_CHECK_EQ(frees, before + 1);	/* free(NULL) is a call too */
 }
 
+ATF_TC_WITHOUT_HEAD(fork);
+ATF_TC_BODY(fork, tc)
+{
+	unsigned long before;
+	pid_t pid;
+	int status;
+
+	/* fork() must not need libc's allocator; the child uses ours */
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		before = frees;
+		free_sized(malloc(100), 100);
+		_exit(frees == before + 1 && bad_frees == 0 ? 0 : 1);
+	}
+	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
+	ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, reaches_program_free);
+	ATF_TP_ADD_TC(tp, fork);
 
 	return atf_no_error();
 }

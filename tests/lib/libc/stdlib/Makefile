@@ -14,6 +14,8 @@ TESTS_C+=	t_getenv_thread
 TESTS_C+=	t_exit
 TESTS_C+=	t_free_sized
 TESTS_C+=	t_free_sized_replaced
+TESTS_C+=	t_free_sized_static
+TESTS_C+=	t_free_sized_replaced_static
 TESTS_C+=	t_hsearch
 TESTS_C+=	t_mktemp
 TESTS_C+=	t_memalignment
@@ -54,5 +56,12 @@ LDADD.t_getenv_thread=	-lpthread
 LDADD.t_mktemp+=	-Wl,--no-fatal-warnings
 
 COPTS.h_getopt_long.c+=	${CC_WNO_CALLOC_TRANSPOSED_ARGS}
+
+# the same tests linked statically: a static program with its own
+# allocator must link, and its free must still get the blocks
+SRCS.t_free_sized_static=		t_free_sized.c
+LDSTATIC.t_free_sized_static=		-static
+SRCS.t_free_sized_replaced_static=	t_free_sized_replaced.c
+LDSTATIC.t_free_sized_replaced_static=	-static
 
 .include <bsd.test.mk>
