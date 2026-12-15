@@ -100,6 +100,22 @@ Declarations for these functions may be obtained from the include file
 .It y1 Ta Xr j0 3 Ta Bessel function Ta ???
 .It yn Ta Xr j0 3 Ta Bessel function Ta ???
 .El
+.Pp
+The error bounds above are for the
+.Vt double
+functions.
+The
+.Vt float
+forms of the exponential, logarithmic, power, trigonometric,
+hyperbolic, error and gamma functions
+and the C23 additions such as
+.Fn exp10f ,
+.Fn log2p1f
+and
+.Fn acospif
+are correctly rounded: the result is the representable value nearest
+the exact one, in every rounding mode, so the error bound is 0.
+They come from the CORE-MATH project.
 .Ss List of Defined Values
 .Bl -column "M_2_SQRTPIXX" "1.12837916709551257390XX" "2/sqrt(pi)XXX"
 .It Sy Name Ta Sy Value Ta Sy Description

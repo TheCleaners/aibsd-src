@@ -100,11 +100,15 @@ _truncl
 acoshf
 acoshl
 acosl
+acospif
 asinhf
 asinhl
 asinl
+asinpif
+atan2pif
 atanhl
 atanl
+atanpif
 cabs
 cabsf
 coshl
@@ -114,7 +118,10 @@ cospil
 dremf
 erfcl
 erfl
+exp10f
+exp10m1f
 exp2l
+exp2m1f
 expl
 expm1l
 fabsf
@@ -136,6 +143,9 @@ llrintl
 llround
 llroundf
 llroundl
+log10p1f
+log2p1f
+logp1f
 lrintl
 lroundl
 matherr
@@ -159,6 +169,7 @@ remquol
 roundeven
 roundevenf
 roundevenl
+rsqrtf
 scalbf
 scalbln
 scalblnf

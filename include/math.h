@@ -520,6 +520,19 @@ long double fminl(long double, long double);
 double		roundeven(double);
 float		roundevenf(float);
 long double	roundevenl(long double);
+
+/* 7.12.4, 7.12.6, 7.12.7: new forms (double and long double to come) */
+float		acospif(float);
+float		asinpif(float);
+float		atanpif(float);
+float		atan2pif(float, float);
+float		exp10f(float);
+float		exp10m1f(float);
+float		exp2m1f(float);
+float		log10p1f(float);
+float		log2p1f(float);
+float		logp1f(float);
+float		rsqrtf(float);
 #endif /* C23 */
 
 #if defined(_NETBSD_SOURCE)

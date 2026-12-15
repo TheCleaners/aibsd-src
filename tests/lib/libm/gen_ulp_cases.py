@@ -251,6 +251,20 @@ def bi(name):
     return lambda rop, a, rnd: f(rop.p, a[0].p, a[1].p, rnd)
 
 
+def rsqrt_():
+    # C23 F.10.4.9: rsqrt(+-0) is +-inf; MPFR's rec_sqrt gives +inf for
+    # -0 (its own convention), so zeros are handled here.
+    f = _fn("rec_sqrt", 1)
+
+    def ev(rop, a, rnd):
+        if mpfr.mpfr_zero_p(a[0].p):
+            neg = mpfr.mpfr_signbit(a[0].p) != 0
+            mpfr.mpfr_set_d(rop.p, -math.inf if neg else math.inf, RNDN)
+            return 0
+        return f(rop.p, a[0].p, rnd)
+    return ev
+
+
 def atan2_(name):
     f = _fn(name, 2)         # MPFR order: atan2(y, x)
     return lambda rop, a, rnd: f(rop.p, a[0].p, a[1].p, rnd)
@@ -289,6 +303,21 @@ FUNCS = [
     ("atan2", atan2_("atan2"), 2, ["pm", "pm"], "atan2"),
     ("hypot", bi("hypot"), 2, ["pm", "pm"], "hypot"),
     ("pow", bi("pow"), 2, [(0, "max"), (-4, 4)], "pow"),
+]
+
+# C23 additions libm has only in float so far (binary32 tables only);
+# move each into FUNCS when its double and long double forms arrive.
+FUNCS_F = [
+    ("acospi", uni("acospi"), 1, [(-1, 1)], "acospi"),
+    ("asinpi", uni("asinpi"), 1, [(-1, 1)], "asinpi"),
+    ("atanpi", uni("atanpi"), 1, ["pm"], "atanpi"),
+    ("atan2pi", atan2_("atan2pi"), 2, ["pm", "pm"], "atan2pi"),
+    ("exp10", uni("exp10"), 1, [(-50, 40)], "exp10"),
+    ("exp10m1", uni("exp10m1"), 1, [(-50, 40)], "exp10m1"),
+    ("exp2m1", uni("exp2m1"), 1, [(-160, 130)], "exp2m1"),
+    ("log10p1", uni("log10p1"), 1, [(-1, "max")], "log10p1"),
+    ("log2p1", uni("log2p1"), 1, [(-1, "max")], "log2p1"),
+    ("rsqrt", rsqrt_(), 1, [(0, "max")], "rsqrt"),
 ]
 
 SPECIALS = ["0", "-0", "inf", "-inf", "nan", "1", "-1", "0.5", "-0.5",
@@ -447,7 +476,8 @@ def emit(out, cm):
     for fmt in FORMATS:
         if fmt in GUARD:
             w("#if %s\n\n" % GUARD[fmt])
-        for name, fn, nargs, doms, cdir in FUNCS:
+        for name, fn, nargs, doms, cdir in \
+                FUNCS + (FUNCS_F if fmt is BINARY32 else []):
             if fmt in GUARD:
                 rng = random.Random("%d/%s%d/%s" % (SEED, fmt.tag, fmt.prec,
                                                     name))

@@ -433,6 +433,46 @@ SRCS+= ${ARCH_ADDS}
     SRCS:=${SRCS:S/^${i:S/.S/.c/}/$i/}
 .endfor
 
+.if (${LIBC_MACHINE_ARCH} != "vax")
+# CORE-MATH (external/mit/core-math): correctly rounded float functions,
+# in every rounding mode.  They replace the msun float versions of the
+# classic functions (and any arch assembly for them) and provide the C23
+# additions.  dist/ stays unmodified: each file defines cr_<name>, renamed
+# here; src/core_math_glue.h adds <math.h> and the exported aliases.
+CORE_MATH_DIST=	${NETBSDSRCDIR}/external/mit/core-math/dist
+.PATH:	${CORE_MATH_DIST}/binary32
+
+CORE_MATH_F=	acos acosh asin asinh atan atan2 atanh cbrt cos cosh erf \
+		erfc exp exp2 expm1 hypot lgamma log log10 log1p log2 pow \
+		sin sincos sinh tan tanh tgamma sinpi cospi tanpi \
+		acospi asinpi atanpi atan2pi exp10 exp10m1 exp2m1 log10p1 \
+		log2p1 rsqrt
+# The msun files whose public functions these replace.
+CORE_MATH_REPLACES= \
+		w_acosf w_acoshf w_asinf w_atan2f w_atanhf w_coshf w_expf \
+		w_hypotf w_lgammaf w_logf w_log10f w_log2f w_powf w_sinhf \
+		s_asinhf s_atanf s_cbrtf s_cosf s_erff s_exp2f s_expm1f \
+		s_log1pf s_sinf s_sincosf s_tanf s_tanhf s_tgammaf \
+		s_sinpif s_cospif s_tanpif
+# Functions that have always had an exported _<name> alias.
+CORE_MATH_ALIASED= acos asin atan atan2 cos cosh exp hypot log log10 \
+		log1p log2 sin sincos sinh tan sinpi cospi tanpi
+
+.for f in ${CORE_MATH_REPLACES}
+SRCS:=	${SRCS:N${f}.c:N${f}.S}
+.endfor
+.for f in ${CORE_MATH_F}
+SRCS+=	${f}f.c
+COPTS.${f}f.c+=	-Dcr_${f}f=${f}f -DCM_NAME=${f}f \
+		-DCORE_MATH_SUPPORT_ERRNO \
+		-include ${.CURDIR}/src/core_math_glue.h
+.endfor
+.for f in ${CORE_MATH_ALIASED}
+COPTS.${f}f.c+=	-DCM_ALIAS=_${f}f
+.endfor
+COPTS.log1pf.c+= -DCM_ALIAS2=logp1f
+.endif
+
 .if (${LIBC_MACHINE_ARCH} == "vax") # XXX until POLYD is written.
 .PATH:	${.CURDIR}/arch/vax
 SRCS:=${SRCS} n_sqrt.S n_argred.S n_infnan.S n_atan2.S n_cabs.S n_cbrt.S \
