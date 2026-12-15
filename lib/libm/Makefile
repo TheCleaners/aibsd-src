@@ -461,14 +461,40 @@ CORE_MATH_ALIASED= acos asin atan atan2 cos cosh exp hypot log log10 \
 .for f in ${CORE_MATH_REPLACES}
 SRCS:=	${SRCS:N${f}.c:N${f}.S}
 .endfor
+.if ${MACHINE_ARCH} == "x86_64"
+# Built twice, for the baseline and for x86-64-v3 (fused multiply-add),
+# chosen when the library is loaded: arch/x86_64/core_math_fma.c, which
+# also defines their _<name> aliases.  The ones at least 15% faster
+# with FMA, measured (lib/libm/arch/x86_64/core_math_fma.c lists the
+# figures); others gain nothing or lose.
+CORE_MATH_FMA=	asinpi atan2 atan2pi cosh erfc exp10 lgamma log2p1 pow \
+		sincos tanpi tgamma
+SRCS+=		core_math_fma.c
+.endif
+CORE_MATH_COPTS= -DCORE_MATH_SUPPORT_ERRNO \
+		-include ${.CURDIR}/src/core_math_glue.h
+
 .for f in ${CORE_MATH_F}
 SRCS+=	${f}f.c
-COPTS.${f}f.c+=	-Dcr_${f}f=${f}f -DCM_NAME=${f}f \
-		-DCORE_MATH_SUPPORT_ERRNO \
-		-include ${.CURDIR}/src/core_math_glue.h
-.endfor
-.for f in ${CORE_MATH_ALIASED}
+COPTS.${f}f.c+=	${CORE_MATH_COPTS}
+. if empty(CORE_MATH_FMA:M${f})
+COPTS.${f}f.c+=	-Dcr_${f}f=${f}f -DCM_NAME=${f}f
+.  if !empty(CORE_MATH_ALIASED:M${f})
 COPTS.${f}f.c+=	-DCM_ALIAS=_${f}f
+.  endif
+. else
+# Hidden variants, without prototypes of their own (the dispatcher
+# declares them).
+SRCS+=	${f}f_fma.c
+COPTS.${f}f.c+=	-Dcr_${f}f=__cm_${f}f_base -fvisibility=hidden \
+		-Wno-missing-prototypes
+COPTS.${f}f_fma.c+= ${CORE_MATH_COPTS} -Dcr_${f}f=__cm_${f}f_fma \
+		-fvisibility=hidden -Wno-missing-prototypes -march=x86-64-v3
+CLEANFILES+=	${f}f_fma.c
+${f}f_fma.c:
+	${_MKTARGET_CREATE}
+	echo '#include "${CORE_MATH_DIST}/binary32/${f}f.c"' > ${.TARGET}
+. endif
 .endfor
 COPTS.log1pf.c+= -DCM_ALIAS2=logp1f
 .endif

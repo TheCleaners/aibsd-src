@@ -9,6 +9,7 @@
 ./usr/tests/kernel/arch/x86/t_ptrace_waitid	tests-obsolete	obsolete
 ./usr/tests/kernel/arch/x86/t_ptrace_waitpid	tests-obsolete	obsolete
 ./usr/tests/lib/libi386/t_user_ldt		tests-lib-tests	compattestfile,atf,compat
+./usr/tests/lib/libm/t_core_math_fma		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libnvmm/h_io_assist		tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libnvmm/h_mem_assist		tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libnvmm/t_io_assist		tests-lib-tests	compattestfile,atf

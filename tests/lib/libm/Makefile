@@ -51,6 +51,12 @@ TESTS_C+=	t_tan
 TESTS_C+=	t_tanh
 TESTS_C+=	t_pow_threads
 TESTS_C+=	t_roundeven
+.if ${MACHINE_ARCH} == "x86_64"
+# The FMA and baseline builds of CORE-MATH functions; calls the hidden
+# builds, so it links libm statically.
+TESTS_C+=	t_core_math_fma
+LDSTATIC.t_core_math_fma= -static
+.endif
 TESTS_C+=	t_ulp
 TESTS_CXX+=	t_cabsl
 
