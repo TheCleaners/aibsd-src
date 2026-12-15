@@ -521,6 +521,17 @@ double		roundeven(double);
 float		roundevenf(float);
 long double	roundevenl(long double);
 
+/* 7.12.4.12, 7.12.4.13, 7.12.4.14 */
+double		cospi(double);
+float		cospif(float);
+long double	cospil(long double);
+double		sinpi(double);
+float		sinpif(float);
+long double	sinpil(long double);
+double		tanpi(double);
+float		tanpif(float);
+long double	tanpil(long double);
+
 /* 7.12.4, 7.12.6, 7.12.7: new forms (double and long double to come) */
 float		acospif(float);
 float		asinpif(float);
@@ -554,18 +565,6 @@ double	drem(double, double);
 void		sincos(double, double *, double *);
 void		sincosf(float, float *, float *);
 void		sincosl(long double, long double *, long double *);
-
-double		cospi(double);
-float		cospif(float);
-long double	cospil(long double);
-
-double		sinpi(double);
-float		sinpif(float);
-long double	sinpil(long double);
-
-double		tanpi(double);
-float		tanpif(float);
-long double	tanpil(long double);
 
 #endif /* _NETBSD_SOURCE */
 
