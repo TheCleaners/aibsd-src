@@ -146,6 +146,41 @@ struct fn {
 	const char *known_directed;
 };
 
+/*
+ * i386 processors without SSE2 run libm's 486 builds of the correctly
+ * rounded functions (lib/libm/arch/i387/libm_dispatch.c), which can be
+ * one ulp off; t_x87_tiers checks those builds on processors that have
+ * SSE2.  sqrt and sqrtf stay exact there.
+ */
+static int
+x87_slack(const struct fn *f)
+{
+#ifdef __i386__
+	static int x87_only = -1;
+
+	if (x87_only < 0) {
+		unsigned a, b, r[4];
+
+		/* CPUID exists when EFLAGS.ID can be toggled */
+		__asm volatile("pushfl; pushfl; popl %0; movl %0, %1; "
+		    "xorl $0x200000, %0; pushl %0; popfl; pushfl; popl %0; "
+		    "popfl" : "=&r"(a), "=&r"(b));
+		x87_only = 1;
+		if ((a ^ b) & 0x200000) {
+			__asm volatile("cpuid" : "=a"(r[0]), "=b"(r[1]),
+			    "=c"(r[2]), "=d"(r[3]) : "a"(1), "c"(0));
+			x87_only = (r[3] & (1U << 26)) == 0;
+		}
+	}
+	if (x87_only && f->bound == 0 && f->l1 == NULL && f->l2 == NULL &&
+	    strncmp(f->name, "sqrt", 4) != 0)
+		return 1;
+#else
+	(void)f;
+#endif
+	return 0;
+}
+
 static void
 report(const struct fn *f, const uint64_t worst[4], size_t n)
 {
@@ -156,8 +191,8 @@ report(const struct fn *f, const uint64_t worst[4], size_t n)
 		else
 			printf(" %s %" PRIu64, modename[m], worst[m]);
 	}
-	printf("  (claim %d %s)\n", f->bound, f->allmodes ? "all modes" :
-	    "RN");
+	printf("  (claim %d %s%s)\n", f->bound, f->allmodes ? "all modes" :
+	    "RN", x87_slack(f) ? ", +1 on this x87-only processor" : "");
 }
 
 static void
@@ -223,7 +258,8 @@ check(const struct fn *f)
 			if (d > worst[m])
 				worst[m] = d;
 			uint64_t lim = (m == 0 || f->allmodes) ?
-			    (uint64_t)f->bound : DIRECTED_GUARD;
+			    (uint64_t)(f->bound + x87_slack(f)) :
+			    DIRECTED_GUARD;
 			if (d > lim && m != 0 && f->known_directed) {
 				if (known++ < 3) {
 					atf_tc_expect_fail("%s", f->known_directed);

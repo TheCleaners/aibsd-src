@@ -4128,6 +4128,7 @@
 ./usr/tests/lib/libm/t_fe_round				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_fenv				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_floor				tests-obsolete		obsolete
+./usr/tests/lib/libm/t_fma			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_fmod				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_hypot				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_ilogb				tests-lib-tests		compattestfile,atf

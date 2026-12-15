@@ -177,6 +177,19 @@ s_${f}.o s_${f}.pico s_${f}.po s_${f}.go s_${f}.d: s_${f}.c
 
 .if (${MACHINE_ARCH} == "i386")
 SUBDIR=arch/i387
+# Double functions that must round correctly, built for the 486 (x87),
+# for SSE2 and with hardware fused multiply-add, and picked when the
+# library is loaded: arch/i387/libm_dispatch.c says why.  Here fma; the
+# CORE-MATH ones below.
+COMMON_SRCS+=	libm_dispatch.c s_fma_hw.c s_fma_sse2.c
+COPTS.s_fma.c+=	-Dfma=__fma_base -fvisibility=hidden
+COPTS.s_fma_sse2.c+= -Dfma=__fma_sse2 -fvisibility=hidden -msse2 \
+		-mfpmath=sse
+COPTS.s_fma_hw.c+= -fvisibility=hidden -mfma -mfpmath=sse
+CLEANFILES+=	s_fma_sse2.c
+s_fma_sse2.c:
+	${_MKTARGET_CREATE}
+	echo '#include "${.CURDIR}/src/s_fma.c"' > ${.TARGET}
 .endif
 
 .elif (${LIBC_MACHINE_ARCH} == "m68k")
@@ -466,7 +479,7 @@ CORE_MATH_ALIASED= acos asin atan atan2 cos cosh exp hypot log log10 \
 .for f in ${CORE_MATH_REPLACES}
 SRCS:=	${SRCS:N${f}.c:N${f}.S}
 .endfor
-.if ${MACHINE_ARCH} == "x86_64"
+.if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 # Built twice, for the baseline and for x86-64-v3 (fused multiply-add),
 # chosen when the library is loaded: arch/x86_64/core_math_fma.c, which
 # also defines their _<name> aliases.  The ones at least 15% faster
@@ -474,7 +487,16 @@ SRCS:=	${SRCS:N${f}.c:N${f}.S}
 # figures); others gain nothing or lose.
 CORE_MATH_FMA=	asinpi atan2 atan2pi cosh erfc exp10 lgamma log2p1 pow \
 		sincos tanpi tgamma
+.endif
+.if ${MACHINE_ARCH} == "x86_64"
 SRCS+=		core_math_fma.c
+CORE_MATH_V3=	-march=x86-64-v3
+.elif ${MACHINE_ARCH} == "i386"
+# All of them are also built for SSE2, and the 486 build is called with
+# the x87 precision set to 53 bits (arch/i387/libm_dispatch.c, which
+# defines the aliases): in x87 arithmetic exp2f is wrong half the time.
+CORE_MATH_F_SSE2= ${CORE_MATH_F}
+CORE_MATH_V3=	-march=x86-64-v3 -mfpmath=sse
 .endif
 CORE_MATH_COPTS= -DCORE_MATH_SUPPORT_ERRNO \
 		-include ${.CURDIR}/src/core_math_glue.h
@@ -482,26 +504,39 @@ CORE_MATH_COPTS= -DCORE_MATH_SUPPORT_ERRNO \
 .for f in ${CORE_MATH_F}
 SRCS+=	${f}f.c
 COPTS.${f}f.c+=	${CORE_MATH_COPTS}
-. if empty(CORE_MATH_FMA:M${f})
+. if empty(CORE_MATH_FMA:M${f}) && empty(CORE_MATH_F_SSE2:M${f})
 COPTS.${f}f.c+=	-Dcr_${f}f=${f}f -DCM_NAME=${f}f
 .  if !empty(CORE_MATH_ALIASED:M${f})
 COPTS.${f}f.c+=	-DCM_ALIAS=_${f}f
 .  endif
+.  if ${f} == "log1p"
+COPTS.${f}f.c+=	-DCM_ALIAS2=logp1f
+.  endif
 . else
 # Hidden variants, without prototypes of their own (the dispatcher
 # declares them).
-SRCS+=	${f}f_fma.c
 COPTS.${f}f.c+=	-Dcr_${f}f=__cm_${f}f_base -fvisibility=hidden \
 		-Wno-missing-prototypes
+.  if !empty(CORE_MATH_FMA:M${f})
+SRCS+=	${f}f_fma.c
 COPTS.${f}f_fma.c+= ${CORE_MATH_COPTS} -Dcr_${f}f=__cm_${f}f_fma \
-		-fvisibility=hidden -Wno-missing-prototypes -march=x86-64-v3
+		-fvisibility=hidden -Wno-missing-prototypes ${CORE_MATH_V3}
 CLEANFILES+=	${f}f_fma.c
 ${f}f_fma.c:
 	${_MKTARGET_CREATE}
 	echo '#include "${CORE_MATH_DIST}/binary32/${f}f.c"' > ${.TARGET}
+.  endif
+.  if !empty(CORE_MATH_F_SSE2:M${f})
+SRCS+=	${f}f_sse2.c
+COPTS.${f}f_sse2.c+= ${CORE_MATH_COPTS} -Dcr_${f}f=__cm_${f}f_sse2 \
+		-fvisibility=hidden -Wno-missing-prototypes -msse2 -mfpmath=sse
+CLEANFILES+=	${f}f_sse2.c
+${f}f_sse2.c:
+	${_MKTARGET_CREATE}
+	echo '#include "${CORE_MATH_DIST}/binary32/${f}f.c"' > ${.TARGET}
+.  endif
 . endif
 .endfor
-COPTS.log1pf.c+= -DCM_ALIAS2=logp1f
 
 # The C23 double functions (binary64/<name>/, with their headers).
 # Some need a 128-bit integer type; where the compiler has none
@@ -516,6 +551,11 @@ SRCS+=		c23_fallback.c
 # (calling the software fma) and for x86-64-v3, like CORE_MATH_FMA; the
 # v3 builds are 3 to 100 times faster.
 CORE_MATH_D_FMA= ${CORE_MATH_D}
+.elif ${MACHINE_ARCH} == "i386"
+# Wrong by up to 4 ulps in x87 arithmetic: built for x86-64-v3, SSE2
+# and the 486 (arch/i387/libm_dispatch.c).
+CORE_MATH_D_FMA= ${CORE_MATH_D}
+CORE_MATH_D_SSE2= ${CORE_MATH_D}
 .endif
 .for f in ${CORE_MATH_D}
 SRCS+=		cm64_${f}.c
@@ -537,14 +577,24 @@ CLEANFILES+=	cm64_${f}_fma.c
 COPTS.cm64_${f}.c+= ${CORE_MATH_COPTS} -Dcr_${f}=__cm_${f}_base \
 		-fvisibility=hidden -Wno-missing-prototypes
 COPTS.cm64_${f}_fma.c+= ${CORE_MATH_COPTS} -Dcr_${f}=__cm_${f}_fma \
-		-fvisibility=hidden -Wno-missing-prototypes -march=x86-64-v3
+		-fvisibility=hidden -Wno-missing-prototypes ${CORE_MATH_V3}
 cm64_${f}_fma.c:
+	${_MKTARGET_CREATE}
+	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
+. endif
+. if !empty(CORE_MATH_D_SSE2:M${f})
+SRCS+=		cm64_${f}_sse2.c
+CLEANFILES+=	cm64_${f}_sse2.c
+COPTS.cm64_${f}_sse2.c+= ${CORE_MATH_COPTS} -Dcr_${f}=__cm_${f}_sse2 \
+		-fvisibility=hidden -Wno-missing-prototypes -msse2 -mfpmath=sse
+cm64_${f}_sse2.c:
 	${_MKTARGET_CREATE}
 	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
 . endif
 .endfor
 COPTS.cm64_atan2pi.c+= -include ${.CURDIR}/src/core_math_noexit.h
 COPTS.cm64_atan2pi_fma.c+= -include ${.CURDIR}/src/core_math_noexit.h
+COPTS.cm64_atan2pi_sse2.c+= -include ${.CURDIR}/src/core_math_noexit.h
 .endif
 
 .if (${LIBC_MACHINE_ARCH} == "vax") # XXX until POLYD is written.

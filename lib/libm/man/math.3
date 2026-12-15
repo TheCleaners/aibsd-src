@@ -138,6 +138,17 @@ and
 .Fn rsqrt
 are within 2 ulps in round-to-nearest.
 They come from the CORE-MATH project.
+.Pp
+On i386 the x87 unit computes in extended precision, which rounds
+twice.
+There these functions and
+.Fn fma
+have builds for processors with fused multiply-add and with SSE2, which
+round correctly, and one for older processors (the Pentium III and
+earlier) that runs the x87 at 53-bit precision and may be one ulp off.
+.Fn sqrt
+runs the x87 at 53-bit precision on every processor and is correctly
+rounded.
 .Ss List of Defined Values
 .Bl -column "M_2_SQRTPIXX" "1.12837916709551257390XX" "2/sqrt(pi)XXX"
 .It Sy Name Ta Sy Value Ta Sy Description

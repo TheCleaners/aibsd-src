@@ -53,11 +53,17 @@ TESTS_C+=	t_pow_threads
 TESTS_C+=	t_roundeven
 TESTS_C+=	t_round_exact
 TESTS_C+=	t_c23_fallback
+TESTS_C+=	t_fma
 .if ${MACHINE_ARCH} == "x86_64"
 # The FMA and baseline builds of CORE-MATH functions; calls the hidden
 # builds, so it links libm statically.
 TESTS_C+=	t_core_math_fma
 LDSTATIC.t_core_math_fma= -static
+.endif
+.if ${MACHINE_ARCH} == "i386"
+# The FMA, SSE2 and x87 builds of fma and CORE-MATH's double functions.
+TESTS_C+=	t_x87_tiers
+LDSTATIC.t_x87_tiers= -static
 .endif
 TESTS_C+=	t_ulp
 TESTS_CXX+=	t_cabsl
