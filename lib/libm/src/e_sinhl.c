@@ -23,6 +23,8 @@
 __weak_alias(sinhl, _sinhl)
 
 #include <float.h>
+#include <machine/ieee.h>
+#include "math.h"		/* __HAVE_LONG_DOUBLE */
 
 #ifdef __HAVE_LONG_DOUBLE
 

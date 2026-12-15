@@ -20,11 +20,12 @@
 
 #include "namespace.h"
 #include <float.h>
+#include <machine/ieee.h>
+#include "math.h"		/* __HAVE_LONG_DOUBLE */
 
 __weak_alias(coshl, _coshl)
 
 #ifdef __HAVE_LONG_DOUBLE
-#error SHOULD STOP HERE!!!
 
 #include "math.h"
 #include "math_private.h"
