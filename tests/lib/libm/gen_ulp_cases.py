@@ -137,7 +137,12 @@ class Fmt:
 
 BINARY32 = Fmt("f", "float", 24, -126, 127, "")
 BINARY64 = Fmt("d", "double", 53, -1022, 1023, "")
-FORMATS = (BINARY32, BINARY64)
+BINARY80 = Fmt("l", "long double", 64, -16382, 16383, "L")
+BINARY128 = Fmt("l", "long double", 113, -16382, 16383, "L")
+FORMATS = (BINARY32, BINARY64, BINARY80, BINARY128)
+# long double tables are guarded by the format they were computed for
+GUARD = {BINARY80: "LDBL_MANT_DIG == 64", BINARY128: "LDBL_MANT_DIG == 113"}
+SUFFIX = {BINARY32: "f", BINARY64: "", BINARY80: "l", BINARY128: "l"}
 
 
 def to_c(fmt, var):
@@ -326,10 +331,12 @@ def rand_in(fmt, rng, dom):
         return "%s0x%xp%d" % ("-" if sgn < 0 else "", m, sc)
     lo, hi = dom
     if hi == "max":
-        hi = 2.0 ** maxe
+        hi = fractions.Fraction(2) ** (maxe + 1)
+        top_e = maxe
+    else:
+        top_e = int(math.floor(math.log2(max(abs(lo), abs(hi)))))
     # log-uniform magnitude below max(|lo|, |hi|), sign by interval
-    top = max(abs(lo), abs(hi))
-    e = rng.randint(mine, max(mine, int(math.floor(math.log2(top)))))
+    e = rng.randint(mine, max(mine, top_e))
     m = rng.getrandbits(fmt.prec - 1) | (1 << (fmt.prec - 1))
     m, sc = mkval(fmt, m, e)
     v = fractions.Fraction(m) * fractions.Fraction(2) ** sc
@@ -438,10 +445,16 @@ def emit(out, cm):
       % ("" if cm else " (not used for this run)"))
     w("\n")
     for fmt in FORMATS:
+        if fmt in GUARD:
+            w("#if %s\n\n" % GUARD[fmt])
         for name, fn, nargs, doms, cdir in FUNCS:
-            rng = random.Random("%d/%s/%s" % (SEED, fmt.tag, name))
+            if fmt in GUARD:
+                rng = random.Random("%d/%s%d/%s" % (SEED, fmt.tag, fmt.prec,
+                                                    name))
+            else:
+                rng = random.Random("%d/%s/%s" % (SEED, fmt.tag, name))
             cases = cases_for(fmt, name, fn, nargs, doms, cdir, cm, rng)
-            cname = name + ("f" if fmt is BINARY32 else "")
+            cname = name + SUFFIX[fmt]
             w("#define ULP_HAVE_%s\n" % cname)
             w("static const struct ulp_case%d_%s ulpc_%s[] = {\n"
               % (nargs, fmt.tag, cname))
@@ -450,6 +463,8 @@ def emit(out, cm):
                 outs = ", ".join(r if r is not None else "NAN" for r in res)
                 w("\t{ { %s }, { %s } },\n" % (ins, outs))
             w("};\n\n")
+        if fmt in GUARD:
+            w("#endif /* %s */\n\n" % GUARD[fmt])
 
 
 def main():

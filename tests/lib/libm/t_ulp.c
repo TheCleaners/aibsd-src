@@ -36,6 +36,8 @@ struct ulp_case1_d { double in[1]; double out[4]; };
 struct ulp_case2_d { double in[2]; double out[4]; };
 struct ulp_case1_f { float in[1]; float out[4]; };
 struct ulp_case2_f { float in[2]; float out[4]; };
+struct ulp_case1_l { long double in[1]; long double out[4]; };
+struct ulp_case2_l { long double in[2]; long double out[4]; };
 
 #include "ulp_cases.h"
 
@@ -92,6 +94,38 @@ dist_f(float got, float exp)
 	return d < 0 ? (uint64_t)-d : (uint64_t)d;
 }
 
+/*
+ * Long double: count the steps with nextafterl (no portable integer
+ * wide enough for binary128, nor any on i386 for binary80); beyond
+ * LSTEPS steps report the distance in ulps of the expected value.
+ */
+#define	LSTEPS	64
+
+static uint64_t
+dist_l(long double got, long double exp)
+{
+	if (isnan(exp) || isnan(got))
+		return isnan(exp) && isnan(got) ? 0 : UINT64_MAX;
+	if (got == 0 && exp == 0)
+		return signbit(got) == signbit(exp) ? 0 : 1;
+	if (got == exp)
+		return 0;
+	long double v = exp;
+	for (uint64_t n = 1; n <= LSTEPS; n++) {
+		v = nextafterl(v, got);
+		if (v == got)
+			return n;
+	}
+	if (isinf(got) || isinf(exp))
+		return UINT64_MAX - 1;
+	int e = exp == 0 ? LDBL_MIN_EXP - 1 : ilogbl(exp);
+	if (e < LDBL_MIN_EXP - 1)
+		e = LDBL_MIN_EXP - 1;
+	long double u = ldexpl(1, e - (LDBL_MANT_DIG - 1));
+	long double d = fabsl(got - exp) / u;
+	return d >= 0x1p63L ? UINT64_MAX - 1 : (uint64_t)d;
+}
+
 struct fn {
 	const char *name;
 	int bound;			/* claimed error, in values */
@@ -100,8 +134,16 @@ struct fn {
 	double (*d2)(double, double);
 	float (*f1)(float);
 	float (*f2)(float, float);
+	long double (*l1)(long double);
+	long double (*l2)(long double, long double);
 	const void *cases;
 	size_t ncases;
+	/*
+	 * Known defect in the directed modes, with the reason: failures
+	 * there are reported as expected failures, and the marker itself
+	 * fails the test once they stop happening.
+	 */
+	const char *known_directed;
 };
 
 static void
@@ -122,12 +164,12 @@ static void
 check(const struct fn *f)
 {
 	uint64_t worst[4] = { 0, 0, 0, 0 };
-	unsigned failures = 0;
+	unsigned failures = 0, known = 0;
 
 	for (size_t i = 0; i < f->ncases; i++) {
 		for (int m = 0; m < 4; m++) {
 			uint64_t d;
-			char in[80], got[40], exp[40];
+			char in[128], got[64], exp[64];
 
 			ATF_REQUIRE(fesetround(modes[m]) == 0);
 			if (f->d1 || f->d2) {
@@ -145,6 +187,22 @@ check(const struct fn *f)
 					    c[0], c[1]);
 				snprintf(got, sizeof(got), "%a", r);
 				snprintf(exp, sizeof(exp), "%a", e);
+			} else if (f->l1 || f->l2) {
+				const long double *c =
+				    (const long double *)f->cases +
+				    i * (f->l1 ? 5 : 6);
+				volatile long double r = f->l1 ? f->l1(c[0]) :
+				    f->l2(c[0], c[1]);
+				const long double e = c[f->l1 ? 1 + m : 2 + m];
+				fesetround(FE_TONEAREST);
+				d = dist_l(r, e);
+				if (f->l1)
+					snprintf(in, sizeof(in), "%La", c[0]);
+				else
+					snprintf(in, sizeof(in), "%La, %La",
+					    c[0], c[1]);
+				snprintf(got, sizeof(got), "%La", r);
+				snprintf(exp, sizeof(exp), "%La", e);
 			} else {
 				const float *c = (const float *)f->cases +
 				    i * (f->f1 ? 5 : 6);
@@ -166,7 +224,15 @@ check(const struct fn *f)
 				worst[m] = d;
 			uint64_t lim = (m == 0 || f->allmodes) ?
 			    (uint64_t)f->bound : DIRECTED_GUARD;
-			if (d > lim && failures++ < 10)
+			if (d > lim && m != 0 && f->known_directed) {
+				if (known++ < 3) {
+					atf_tc_expect_fail("%s", f->known_directed);
+					atf_tc_fail_nonfatal("%s(%s) %s = %s, "
+					    "correctly rounded %s",
+					    f->name, in, modename[m], got, exp);
+					atf_tc_expect_pass();
+				}
+			} else if (d > lim && failures++ < 10)
 				atf_tc_fail_nonfatal("%s(%s) %s = %s, "
 				    "correctly rounded %s (%" PRId64
 				    " values off, -1 = NaN mismatch; "
@@ -177,19 +243,33 @@ check(const struct fn *f)
 		}
 	}
 	report(f, worst, f->ncases);
+	if (f->known_directed) {
+		printf("%-8s known defect (directed modes): %s; %u results "
+		    "beyond the guard\n", f->name, f->known_directed, known);
+		if (known == 0)
+			atf_tc_fail_nonfatal("%s: the known directed-mode "
+			    "defect no longer occurs; remove its marker",
+			    f->name);
+	}
 }
 
 #define	CASES(a)	a, sizeof(a) / sizeof(a[0])
 
 /* bound: 0 = correctly rounded in every mode, 1 = faithful in RN */
 #define	D1(fn, b, all)							\
-	{ #fn, b, all, fn, NULL, NULL, NULL, CASES(ulpc_##fn) }
+	{ #fn, b, all, fn, NULL, NULL, NULL, NULL, NULL, CASES(ulpc_##fn), NULL }
 #define	D2(fn, b, all)							\
-	{ #fn, b, all, NULL, fn, NULL, NULL, CASES(ulpc_##fn) }
+	{ #fn, b, all, NULL, fn, NULL, NULL, NULL, NULL, CASES(ulpc_##fn), NULL }
 #define	F1(fn, b, all)							\
-	{ #fn, b, all, NULL, NULL, fn, NULL, CASES(ulpc_##fn) }
+	{ #fn, b, all, NULL, NULL, fn, NULL, NULL, NULL, CASES(ulpc_##fn), NULL }
 #define	F2(fn, b, all)							\
-	{ #fn, b, all, NULL, NULL, NULL, fn, CASES(ulpc_##fn) }
+	{ #fn, b, all, NULL, NULL, NULL, fn, NULL, NULL, CASES(ulpc_##fn), NULL }
+#define	L1(fn, b, all)							\
+	{ #fn, b, all, NULL, NULL, NULL, NULL, fn, NULL, CASES(ulpc_##fn), NULL }
+#define	L2(fn, b, all)							\
+	{ #fn, b, all, NULL, NULL, NULL, NULL, NULL, fn, CASES(ulpc_##fn), NULL }
+#define	L2_KNOWN(fn, b, why)						\
+	{ #fn, b, 0, NULL, NULL, NULL, NULL, NULL, fn, CASES(ulpc_##fn), why }
 
 #define	FAMILY(name, ...)						\
 ATF_TC_WITHOUT_HEAD(name);						\
@@ -222,6 +302,23 @@ FAMILY(pow, D2(pow, 1, 0), D2(hypot, 1, 0), D1(cbrt, 1, 0),
 FAMILY(erf, D1(erf, 1, 0), D1(erfc, 1, 0), F1(erff, 1, 0),
     F1(erfcf, 1, 0))
 
+#ifdef ULP_HAVE_sinl		/* tables exist for this long double format */
+FAMILY(sqrt_l, L1(sqrtl, 0, 1))
+FAMILY(trig_l, L1(sinl, 1, 0), L1(cosl, 1, 0), L1(tanl, 1, 0))
+FAMILY(trigpi_l, L1(sinpil, 1, 0), L1(cospil, 1, 0), L1(tanpil, 1, 0))
+FAMILY(invtrig_l, L1(asinl, 1, 0), L1(acosl, 1, 0), L1(atanl, 1, 0),
+    L2(atan2l, 1, 0))
+FAMILY(hyper_l, L1(sinhl, 1, 0), L1(coshl, 1, 0), L1(tanhl, 1, 0),
+    L1(asinhl, 1, 0), L1(acoshl, 1, 0), L1(atanhl, 1, 0))
+FAMILY(exp_l, L1(expl, 1, 0), L1(exp2l, 1, 0), L1(expm1l, 1, 0))
+FAMILY(log_l, L1(logl, 1, 0), L1(log2l, 1, 0), L1(log10l, 1, 0),
+    L1(log1pl, 1, 0))
+FAMILY(pow_l, L2_KNOWN(powl, 1, "powl loses up to ~10 bits near 1 in "
+    "the directed modes (Cephes algorithm assumes round-to-nearest); "
+    "goes with the CORE-MATH binary80 pow"), L2(hypotl, 1, 0), L1(cbrtl, 1, 0))
+FAMILY(erf_l, L1(erfl, 1, 0), L1(erfcl, 1, 0))
+#endif
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, sqrt);
@@ -233,6 +330,17 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, log);
 	ATF_TP_ADD_TC(tp, pow);
 	ATF_TP_ADD_TC(tp, erf);
+#ifdef ULP_HAVE_sinl
+	ATF_TP_ADD_TC(tp, sqrt_l);
+	ATF_TP_ADD_TC(tp, trig_l);
+	ATF_TP_ADD_TC(tp, trigpi_l);
+	ATF_TP_ADD_TC(tp, invtrig_l);
+	ATF_TP_ADD_TC(tp, hyper_l);
+	ATF_TP_ADD_TC(tp, exp_l);
+	ATF_TP_ADD_TC(tp, log_l);
+	ATF_TP_ADD_TC(tp, pow_l);
+	ATF_TP_ADD_TC(tp, erf_l);
+#endif
 
 	return atf_no_error();
 }
