@@ -137,7 +137,7 @@ do { \
 	wint_t tc; \
  \
 	while ((tc = __fgetwc_unlock(fp)) != WEOF && iswspace_l(tc, loc)) \
-		continue; \
+		nread++; \
 	if (tc != WEOF) \
 		ungetwc(tc, fp); \
 } while (0)
@@ -188,7 +188,7 @@ __vfwscanf_unlocked_l(FILE * __restrict fp, locale_t loc,
 		if (iswspace_l(c, loc)) {
 			while ((c = __fgetwc_unlock(fp)) != WEOF &&
 			    iswspace_l(c, loc))
-				;
+				nread++;
 			if (c != WEOF)
 				ungetwc(c, fp);
 			continue;

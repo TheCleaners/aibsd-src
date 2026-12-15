@@ -30,6 +30,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 
 #define NUM     -0x1234
 #define STRNUM  ___STRING(NUM)
@@ -71,11 +72,43 @@ ATF_TC_BODY(sscanf_whitespace, tc)
 }
 
 
+ATF_TC(swscanf_count_space);
+ATF_TC_HEAD(swscanf_count_space, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "white space skipped by the format counts toward %%n (wide)");
+}
+
+ATF_TC_BODY(swscanf_count_space, tc)
+{
+	unsigned u, v;
+	int n, nn;
+
+	/* the narrow and wide scanners must agree */
+	n = nn = -1;
+	ATF_REQUIRE_EQ(sscanf("12  34", "%u %u%n", &u, &v, &n), 2);
+	ATF_REQUIRE_EQ(swscanf(L"12  34", L"%u %u%n", &u, &v, &nn), 2);
+	ATF_CHECK_EQ(n, 6);
+	ATF_CHECK_EQ(nn, 6);
+	n = nn = -1;
+	ATF_REQUIRE_EQ(sscanf("12 \t", "%u %n", &u, &n), 1);
+	ATF_REQUIRE_EQ(swscanf(L"12 \t", L"%u %n", &u, &nn), 1);
+	ATF_CHECK_EQ(n, 4);
+	ATF_CHECK_EQ(nn, 4);
+	/* and before a literal %% */
+	n = nn = -1;
+	ATF_REQUIRE_EQ(sscanf("7  %", "%u%%%n", &u, &n), 1);
+	ATF_REQUIRE_EQ(swscanf(L"7  %", L"%u%%%n", &u, &nn), 1);
+	ATF_CHECK_EQ(n, 4);
+	ATF_CHECK_EQ(nn, 4);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, sscanf_neghex);
 	ATF_TP_ADD_TC(tp, sscanf_whitespace);
+	ATF_TP_ADD_TC(tp, swscanf_count_space);
 
 	return atf_no_error();
 }
