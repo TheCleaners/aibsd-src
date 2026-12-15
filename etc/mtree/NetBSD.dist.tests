@@ -80,6 +80,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/rpc
 ./usr/libdata/debug/usr/tests/lib/libc/setjmp
 ./usr/libdata/debug/usr/tests/lib/libc/ssp
+./usr/libdata/debug/usr/tests/lib/libc/stdbit
 ./usr/libdata/debug/usr/tests/lib/libc/stdio
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib
 ./usr/libdata/debug/usr/tests/lib/libc/string
@@ -280,6 +281,7 @@
 ./usr/tests/lib/libc/rpc
 ./usr/tests/lib/libc/setjmp
 ./usr/tests/lib/libc/ssp
+./usr/tests/lib/libc/stdbit
 ./usr/tests/lib/libc/stdio
 ./usr/tests/lib/libc/stdlib
 ./usr/tests/lib/libc/string
