@@ -239,17 +239,11 @@ ATF_TC_BODY(asinf_inrange, tc)
 		float x = values[i].x;
 		float y = values[i].y;
 
-		if (fabs(x) == 0.5)
-			atf_tc_expect_fail("PR lib/58246:"
-			    " asinf gives ~2ulp error"
-			    " when it should give <1ulp");
 		if (!(fabsf((asinf(x) - y)/y) <= eps)) {
 			atf_tc_fail_nonfatal("asinf(%.8g) = %.8g != %.8g,"
 			    " error=~%.1fulp",
 			    x, asinf(x), y, fabsf(((asinf(x) - y)/y)/eps));
 		}
-		if (fabs(x) == 0.5)
-			atf_tc_expect_pass();
 	}
 }
 
