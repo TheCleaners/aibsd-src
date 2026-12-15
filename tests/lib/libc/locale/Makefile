@@ -31,6 +31,7 @@ TESTS_C+=	t_wcspbrk
 TESTS_C+=	t_wcsrtombs
 TESTS_C+=	t_wcsspn
 TESTS_C+=	t_wcstod
+TESTS_C+=	t_wcstol
 TESTS_C+=	t_wctomb
 TESTS_C+=	t_wctype
 

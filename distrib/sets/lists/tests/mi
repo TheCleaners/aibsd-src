@@ -3204,6 +3204,7 @@
 ./usr/tests/lib/libc/locale/t_wcsrtombs			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wcsspn			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wcstod			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/locale/t_wcstol		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wctomb			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_wctype			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/membar				tests-lib-tests		compattestfile,atf

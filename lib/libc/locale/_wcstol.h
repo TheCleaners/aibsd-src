@@ -96,7 +96,10 @@ INT_FUNCNAME(_int_, _FUNCNAME, _l)(const wchar_t *nptr, wchar_t **endptr,
 			wc = *s++;
 	}
 	if ((base == 0 || base == 16) &&
-	    wc == L'0' && (*s == L'x' || *s == L'X')) {
+	    wc == L'0' && (*s == L'x' || *s == L'X') &&
+	    ((s[1] >= L'0' && s[1] <= L'9') ||
+	     (s[1] >= L'a' && s[1] <= L'f') ||
+	     (s[1] >= L'A' && s[1] <= L'F'))) {
 		wc = s[1];
 		s += 2;
 		base = 16;
