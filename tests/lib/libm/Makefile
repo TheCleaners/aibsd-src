@@ -20,6 +20,7 @@ TESTS_C+=	t_asin
 TESTS_C+=	t_atan
 TESTS_C+=	t_bit
 TESTS_C+=	t_casinh
+TESTS_C+=	t_cmplx
 TESTS_C+=	t_cbrt
 TESTS_C+=	t_ceil
 TESTS_C+=	t_cos
