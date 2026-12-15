@@ -232,13 +232,14 @@ static long double R[] = {
 static const long double MAXLOGL = 1.1356523406294143949492E4L;
 static const long double MINLOGL = -1.13994985314888605586758E4L;
 static const long double LOGE2L = 6.9314718055994530941723E-1L;
-static volatile long double z;
-static long double w, W, Wa, Wb, ya, yb, u;
+/* Per thread: powl() and its helpers share these working values. */
+static _Thread_local volatile long double z;
+static _Thread_local long double w, W, Wa, Wb, ya, yb, u;
 static const long double huge = 0x1p10000L;
 #if 0 /* XXX Prevent gcc from erroneously constant folding this. */
 static const long double twom10000 = 0x1p-10000L;
 #else
-static volatile long double twom10000 = 0x1p-10000L;
+static _Thread_local volatile long double twom10000 = 0x1p-10000L;
 #endif
 
 static long double reducl( long double );
@@ -268,6 +269,10 @@ if( y == 1.0L )
 if( !isfinite(y) && x == -1.0L )
 	return( 1.0L );
 
+/* |y| >= 2^64 is an even integer, so (-1)**y is 1. */
+if( x == -1.0L && fabsl(y) >= 0x1p64L )
+	return( 1.0L );
+
 if( y >= LDBL_MAX )
 	{
 	if( x > 1.0L )
@@ -290,7 +295,9 @@ if( y <= -LDBL_MAX )
 	if( x > -1.0L && x < 0.0L )
 		return( INFINITY );
 	}
-if( x >= LDBL_MAX )
+/* Only infinities: LDBL_MAX**y is finite for |y| < 1, and subnormal
+ * for y = -1. */
+if( isinf(x) && x > 0.0L )
 	{
 	if( y > 0.0L )
 		return( INFINITY );
@@ -314,7 +321,7 @@ if( iyflg )
 		yoddint = 1;
 	}
 
-if( x <= -LDBL_MAX )
+if( isinf(x) && x < 0.0L )
 	{
 	if( y > 0.0L )
 		{
