@@ -16868,6 +16868,9 @@
 ./usr/share/man/cat3/rmd160.0			comp-c-catman		.cat
 ./usr/share/man/cat3/rmtops.0			comp-c-catman		.cat
 ./usr/share/man/cat3/round.0			comp-c-catman		.cat
+./usr/share/man/cat3/roundeven.0		comp-c-catman		.cat
+./usr/share/man/cat3/roundevenf.0		comp-c-catman		.cat
+./usr/share/man/cat3/roundevenl.0		comp-c-catman		.cat
 ./usr/share/man/cat3/roundf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/roundl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/rpc.0			comp-c-catman		.cat
@@ -25850,6 +25853,9 @@
 ./usr/share/man/html3/rmd160.html		comp-c-htmlman		html
 ./usr/share/man/html3/rmtops.html		comp-c-htmlman		html
 ./usr/share/man/html3/round.html		comp-c-htmlman		html
+./usr/share/man/html3/roundeven.html		comp-c-htmlman		html
+./usr/share/man/html3/roundevenf.html		comp-c-htmlman		html
+./usr/share/man/html3/roundevenl.html		comp-c-htmlman		html
 ./usr/share/man/html3/roundf.html		comp-c-htmlman		html
 ./usr/share/man/html3/roundl.html		comp-c-htmlman		html
 ./usr/share/man/html3/rpc.html			comp-c-htmlman		html
@@ -34855,6 +34861,9 @@
 ./usr/share/man/man3/rmd160.3			comp-c-man		.man
 ./usr/share/man/man3/rmtops.3			comp-c-man		.man
 ./usr/share/man/man3/round.3			comp-c-man		.man
+./usr/share/man/man3/roundeven.3		comp-c-man		.man
+./usr/share/man/man3/roundevenf.3		comp-c-man		.man
+./usr/share/man/man3/roundevenl.3		comp-c-man		.man
 ./usr/share/man/man3/roundf.3			comp-c-man		.man
 ./usr/share/man/man3/roundl.3			comp-c-man		.man
 ./usr/share/man/man3/rpc.3			comp-c-man		.man

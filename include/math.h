@@ -513,6 +513,15 @@ long double fminl(long double, long double);
 #endif
 #endif /* !_ANSI_SOURCE && ... */
 
+/* C23 additions */
+#if (__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE) || \
+    defined(_NETBSD_SOURCE)
+/* 7.12.9.8 roundeven */
+double		roundeven(double);
+float		roundevenf(float);
+long double	roundevenl(long double);
+#endif /* C23 */
+
 #if defined(_NETBSD_SOURCE)
 
 #ifndef __cplusplus

@@ -1,0 +1,85 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt ROUNDEVEN 3
+.Os
+.Sh NAME
+.Nm roundeven ,
+.Nm roundevenf ,
+.Nm roundevenl
+.Nd round to nearest integer, halfway cases to even
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn roundeven "double x"
+.Ft float
+.Fn roundevenf "float x"
+.Ft long double
+.Fn roundevenl "long double x"
+.Sh DESCRIPTION
+The
+.Fn roundeven ,
+.Fn roundevenf ,
+and
+.Fn roundevenl
+functions return
+.Fa x
+rounded to the nearest integer value in floating-point format.
+Halfway cases go to the even neighbour:
+.Fn roundeven 0.5
+is 0,
+.Fn roundeven 1.5
+and
+.Fn roundeven 2.5
+are 2.
+The current rounding direction does not matter.
+.Pp
+The result is exact, so no floating-point exception is raised, except
+.Dv FE_INVALID
+for a signaling NaN.
+The sign of a zero result is the sign of
+.Fa x .
+.Sh RETURN VALUES
+These functions return the rounded value;
+\*(Pm0 and \*(Pm\*(If are returned unchanged, and a NaN argument
+returns a NaN.
+.Sh SEE ALSO
+.Xr ceil 3 ,
+.Xr floor 3 ,
+.Xr math 3 ,
+.Xr nearbyint 3 ,
+.Xr rint 3 ,
+.Xr round 3 ,
+.Xr trunc 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 ;
+they are the IEEE Std 754-2008 operation roundToIntegralTiesToEven.

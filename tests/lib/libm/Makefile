@@ -50,6 +50,7 @@ TESTS_C+=	t_sqrt
 TESTS_C+=	t_tan
 TESTS_C+=	t_tanh
 TESTS_C+=	t_pow_threads
+TESTS_C+=	t_roundeven
 TESTS_C+=	t_ulp
 TESTS_CXX+=	t_cabsl
 
