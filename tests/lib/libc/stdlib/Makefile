@@ -27,6 +27,9 @@ TESTS_C+=	t_strfrom
 TESTS_C+=	t_strtod
 TESTS_C+=	t_strtol
 TESTS_C+=	t_strtol_c23
+TESTS_C+=	t_call_once
+TESTS_C+=	t_call_once_static
+TESTS_C+=	t_call_once_mt
 TESTS_C+=	t_strtoi
 TESTS_C+=	t_system
 
@@ -59,6 +62,11 @@ LDADD.t_mktemp+=	-Wl,--no-fatal-warnings
 COPTS.h_getopt_long.c+=	${CC_WNO_CALLOC_TRANSPOSED_ARGS}
 
 COPTS.t_strtol_c23.c+=	-std=gnu23
+COPTS.t_call_once.c+=	-std=gnu23
+SRCS.t_call_once_static=	t_call_once.c
+LDSTATIC.t_call_once_static=	-static
+LDADD.t_call_once_mt+=	-lpthread
+DPADD.t_call_once_mt+=	${LIBPTHREAD}
 
 # the same tests linked statically: a static program with its own
 # allocator must link, and its free must still get the blocks

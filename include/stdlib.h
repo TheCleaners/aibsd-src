@@ -273,6 +273,25 @@ int	strfroml(char * __restrict, size_t, const char * __restrict,
 #endif
 
 /*
+ * C23 7.24 also has once_flag, ONCE_FLAG_INIT and call_once (moved
+ * from <threads.h>; same type there).  Only for C23 (or _ISOC23_SOURCE),
+ * not by default: older programs often carry their own call_once as a
+ * threads fallback.  Not for C++, where std::once_flag would clash.
+ */
+#if ((__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE)) && \
+    !defined(__cplusplus)
+#include <_pthread_once.h>
+#ifndef _ONCE_FLAG_DECLARED
+#define _ONCE_FLAG_DECLARED
+typedef struct __pthread_once_st once_flag;
+#endif
+#ifndef ONCE_FLAG_INIT
+#define ONCE_FLAG_INIT	_PTHREAD_ONCE_INIT
+#endif
+void	call_once(once_flag *, void (*)(void));
+#endif
+
+/*
  * The Open Group Base Specifications, Issue 6; IEEE Std 1003.1-2001 (POSIX)
  */
 #if (_POSIX_C_SOURCE - 0) >= 200112L || (_XOPEN_SOURCE - 0) >= 600 || \

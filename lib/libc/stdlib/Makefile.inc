@@ -40,6 +40,9 @@ SRCS+=	malloc.c aligned_alloc.c
 # C23 free_sized/free_aligned_sized: jemalloc's sized frees when free()
 # is libc's own, plain free() otherwise (see free_sized.c)
 SRCS+=	free_sized.c
+
+# C23: call_once is in <stdlib.h>, so libc has it (see call_once.c)
+SRCS+=	call_once.c
 SRCS+=	memalignment.c
 SRCS+=	strfrom.c
 .if ${RUMPRUN} != "yes" && ${USE_JEMALLOC} != "no" && ${HAVE_JEMALLOC} > 100

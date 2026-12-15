@@ -3383,6 +3383,9 @@
 ./usr/tests/lib/libc/stdlib/t_alloca			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_atexit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_atoi			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_call_once		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_call_once_mt	tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_call_once_static	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_div			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_environment		tests-obsolete		obsolete
 ./usr/tests/lib/libc/stdlib/t_environment_pth		tests-obsolete		obsolete

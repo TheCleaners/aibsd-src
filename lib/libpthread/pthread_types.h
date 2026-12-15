@@ -32,6 +32,8 @@
 #ifndef _LIB_PTHREAD_TYPES_H
 #define _LIB_PTHREAD_TYPES_H
 
+#include <_pthread_once.h>
+
 /*
  * We use the "pthread_spin_t" name internally; "pthread_spinlock_t" is the
  * POSIX spinlock object.
@@ -41,13 +43,6 @@
  * of those types, we do not include volatile in the C++ definitions.
  */
 typedef __cpu_simple_lock_t pthread_spin_t;
-#ifdef __cplusplus
-typedef __cpu_simple_lock_nv_t __pthread_spin_t;
-#define __pthread_volatile
-#else
-typedef pthread_spin_t __pthread_spin_t;
-#define __pthread_volatile volatile
-#endif
 
 /*
  * Copied from PTQ_HEAD in pthread_queue.h
@@ -99,69 +94,6 @@ struct	__pthread_attr_st {
  * This structure's layout is designed to compatible with the previous
  * version used in SA pthreads.
  */
-#ifdef __CPU_SIMPLE_LOCK_PAD
-/*
- * If __SIMPLE_UNLOCKED != 0 and we have to pad, we have to worry about
- * endianness.  Currently that isn't an issue but put in a check in case
- * something changes in the future.
- */
-#if __SIMPLELOCK_UNLOCKED != 0
-#error __CPU_SIMPLE_LOCK_PAD incompatible with __SIMPLELOCK_UNLOCKED == 0
-#endif
-#endif
-struct	__pthread_mutex_st {
-	unsigned int	ptm_magic;
-	__pthread_spin_t ptm_errorcheck;
-#ifdef __CPU_SIMPLE_LOCK_PAD
-	uint8_t		ptm_pad1[3];
-#if (__STDC_VERSION__ - 0) >= 199901L
-#define _PTHREAD_MUTEX_PAD(a)	.a = { 0, 0, 0 },
-#else
-#define _PTHREAD_MUTEX_PAD(a)	{ 0, 0, 0 },
-#endif
-#else
-#define _PTHREAD_MUTEX_PAD(a)
-#endif
-	union {
-		unsigned char ptm_ceiling;
-		__pthread_spin_t ptm_unused;
-	};
-#ifdef __CPU_SIMPLE_LOCK_PAD
-	uint8_t		ptm_pad2[3];
-#endif
-	__pthread_volatile pthread_t ptm_owner;
-	void * __pthread_volatile ptm_waiters;
-	unsigned int	ptm_recursed;
-	union {
-		void	*ptm_spare2;	/* backwards compat; must be first */
-		unsigned int ptm_futex;	/* shared and robust mutexes */
-	};
-};
-
-#define	_PT_MUTEX_MAGIC	0x33330003
-#define	_PT_MUTEX_DEAD	0xDEAD0003
-
-#if (__STDC_VERSION__ - 0) >= 199901L
-#define _PTHREAD_MUTEX_INI(a, b) .a = b
-#define _PTHREAD_MUTEX_UNI(a) .a = 0
-#define _PTHREAD_UNION_INI(a, b) .a = b
-#else
-#define _PTHREAD_MUTEX_INI(a, b) b
-#define _PTHREAD_MUTEX_UNI(a) { 0 }
-#define _PTHREAD_UNION_INI(a, b) { b }
-#endif
-
-#define _PTHREAD_MUTEX_INITIALIZER {					\
-	_PTHREAD_MUTEX_INI(ptm_magic, _PT_MUTEX_MAGIC), 		\
-	_PTHREAD_MUTEX_INI(ptm_errorcheck, __SIMPLELOCK_UNLOCKED),	\
-	_PTHREAD_MUTEX_PAD(ptm_pad1)					\
-	_PTHREAD_MUTEX_UNI(ptm_ceiling),				\
-	_PTHREAD_MUTEX_PAD(ptm_pad2)					\
-	_PTHREAD_MUTEX_INI(ptm_owner, NULL),				\
-	_PTHREAD_MUTEX_INI(ptm_waiters, NULL),				\
-	_PTHREAD_MUTEX_INI(ptm_recursed, 0),				\
-	_PTHREAD_UNION_INI(ptm_spare2, NULL),				\
-}
 
 struct	__pthread_mutexattr_st {
 	unsigned int	ptma_magic;
@@ -209,12 +141,6 @@ struct	__pthread_condattr_st {
 #define	_PT_CONDATTR_MAGIC	0x66660006
 #define	_PT_CONDATTR_DEAD	0xDEAD0006
 
-struct	__pthread_once_st {
-	pthread_mutex_t	pto_mutex;
-	int	pto_done;
-};
-
-#define _PTHREAD_ONCE_INIT	{ PTHREAD_MUTEX_INITIALIZER, 0 }
 
 struct	__pthread_spinlock_st {
 	unsigned int	pts_magic;
