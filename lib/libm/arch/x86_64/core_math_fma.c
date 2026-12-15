@@ -105,13 +105,30 @@ cm_have_v3(void)
 #if defined(__PIC__) && !defined(__PIE__)	/* the shared library */
 /*
  * Programs may take these functions' addresses.  An ld.elf_so that
- * lacks __rtld_ifunc_symref would then hand them the resolvers, and the
- * results would be garbage: refer to it, so that such a dynamic linker
- * refuses libm instead (static programs bind their own IRELATIVE
- * relocations and need nothing).
+ * lacks __rtld_ifunc_symref hands them the resolvers instead, and the
+ * results would be garbage: stop the program before it runs, as the
+ * dynamic linker stops one that needs a symbol it cannot find.  The
+ * reference is weak, since the static linker checks a library's
+ * undefined symbols against the libraries in the link, and ld.elf_so
+ * never is one.  Static programs bind their own IRELATIVE relocations
+ * and need none of this.
  */
-extern const int __rtld_ifunc_symref;
-static const int *const cm_needs_rtld __used = &__rtld_ifunc_symref;
+#include <unistd.h>
+
+extern const int __rtld_ifunc_symref __attribute__((__weak__));
+
+static void __attribute__((__constructor__, __used__))
+cm_check_rtld(void)
+{
+	static const char msg[] = "libm.so: the dynamic linker "
+	    "/libexec/ld.elf_so is too old for this libm (no "
+	    "__rtld_ifunc_symref); install the matching ld.elf_so\n";
+
+	if (&__rtld_ifunc_symref == NULL) {
+		(void)write(STDERR_FILENO, msg, sizeof(msg) - 1);
+		_exit(127);
+	}
+}
 #endif
 
 typedef float cm_f1_t(float);
