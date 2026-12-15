@@ -42,7 +42,7 @@ def cmd_import(args):
         project, repo, src, args.tag, branch=args.branch,
         tag_name=args.tag_name, message=args.message)
     tag_name = args.tag_name or project.tag_name(args.tag)
-    project.record(args.tag, upstream)
+    project.record(args.tag, upstream, tag_name)
     print('Imported %s (%s) as %s on %s, tagged %s.'
           % (args.tag, upstream[:12], commit[:12],
              args.branch or project.branch, tag_name))

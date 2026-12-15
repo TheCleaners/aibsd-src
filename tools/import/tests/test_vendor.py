@@ -190,6 +190,24 @@ class TestVerify(Fixture):
     def verify(self, **kw):
         return dist.verify(self.project(), Repo(self.tree), **kw)
 
+    def test_vendor_tag(self):
+        # A second import of the same upstream tag under its own tag
+        # name, with one more file: verify compares against that tag.
+        with open(self.proj + '/import.conf', 'a') as f:
+            f.write('"include/two.h" = "include/two.h"\n')
+        self.do_import('v1', tag_name='up-v1-more')
+        self.merge('up-v1-more')
+        p = self.project()
+        p.record('v1', p.commit, 'up-v1-more')
+        q = self.project()
+        self.assertEqual(q.tag_name(), 'up-v1-more')
+        self.assertEqual(q.tag_name('v2'), 'up-v2')
+        self.assertEqual(self.verify(), [])
+        # recording the default name drops vendor_tag again
+        q.record('v1', q.commit, 'up-v1')
+        self.assertIsNone(self.project().vendor_tag)
+        self.assertNotEqual(self.verify(), [])
+
     def test_clean(self):
         self.assertEqual(self.verify(), [])
         self.assertEqual(self.verify(src=Repo(self.up)), [])

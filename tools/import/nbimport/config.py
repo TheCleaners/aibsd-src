@@ -396,6 +396,10 @@ class Project:
         self.upstream = conf.get('upstream', '')
         self.tag = conf.get('tag')
         self.commit = conf.get('commit')
+        # The vendor tag, when an import named its own (vendor import -t,
+        # e.g. for a second import of the same upstream commit with more
+        # files); otherwise <name>-<tag>.
+        self.vendor_tag = conf.get('vendor_tag')
         self.dist = conf['dist']
         self.paths = list(conf['paths'].items())
         for up, local in self.paths:
@@ -430,13 +434,22 @@ class Project:
         return 'vendor/' + self.name
 
     def tag_name(self, tag=None):
+        if tag is None and self.vendor_tag:
+            return self.vendor_tag
         return '%s-%s' % (self.name, tag or self.tag)
 
-    def record(self, tag, commit):
-        """Set tag and commit in import.conf, keeping the rest as it is."""
+    def record(self, tag, commit, tag_name=None):
+        """Set tag and commit in import.conf, keeping the rest as it is;
+        and vendor_tag when TAG_NAME is not the default <name>-<tag>."""
         with open(self.conf_path) as f:
             text = f.read()
-        for key, value in (('tag', tag), ('commit', commit)):
+        if tag_name == '%s-%s' % (self.name, tag):
+            tag_name = None
+        text = re.sub(r'^vendor_tag\s*=.*\n', '', text, flags=re.M)
+        keys = [('tag', tag), ('commit', commit)]
+        if tag_name:
+            keys.append(('vendor_tag', tag_name))
+        for key, value in keys:
             line = '%s = "%s"' % (key, value)
             pat = re.compile(r'^%s\s*=.*$' % key, re.M)
             if pat.search(text):
@@ -446,4 +459,4 @@ class Project:
                               count=1, flags=re.M)
         with open(self.conf_path, 'w') as f:
             f.write(text)
-        self.tag, self.commit = tag, commit
+        self.tag, self.commit, self.vendor_tag = tag, commit, tag_name

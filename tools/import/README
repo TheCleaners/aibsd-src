@@ -48,6 +48,11 @@ upstream list.  It then records the new tag and commit in import.conf.
 Merge the tag, update the glue for the new version, and commit
 import.conf with the merge.
 
+-t names the tag when the default <name>-<tag> is taken, as when a
+second import of the same upstream commit brings in more files;
+import.conf then records it as vendor_tag, and verify compares
+against it.
+
 The vendor branch must exist.  For a project's first import, create it
 at the trunk commit the import should follow:
 `git branch vendor/<name> <commit>'.
