@@ -770,8 +770,21 @@ rnintf(float x)
 static inline long double
 rnintl(long double x)
 {
-	return (x + ___CONCAT(0x1.8p,LDBL_MANT_DIG) / 2 -
-	    ___CONCAT(0x1.8p,LDBL_MANT_DIG) / 2);
+	long double r;
+
+	r = x + ___CONCAT(0x1.8p,LDBL_MANT_DIG) / 2 -
+	    ___CONCAT(0x1.8p,LDBL_MANT_DIG) / 2;
+	/*
+	 * The addition rounds in the current mode: in a directed mode r
+	 * can be one away from the nearest integer, and callers reducing
+	 * arguments (e_rem_pio2l.h) then hand their kernels a remainder
+	 * twice the range they are built for.  x - r is exact here.
+	 */
+	if (x - r > 0.5L)
+		r += 1;
+	else if (x - r < -0.5L)
+		r -= 1;
+	return (r);
 }
 #endif /* LDBL_MANT_DIG */
 
