@@ -261,6 +261,7 @@ __dead void quick_exit(int);
     defined(_NETBSD_SOURCE)
 void	free_sized(void *, size_t);
 void	free_aligned_sized(void *, size_t, size_t);
+size_t	memalignment(const void *);
 #endif
 
 /*

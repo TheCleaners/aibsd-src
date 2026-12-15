@@ -40,6 +40,7 @@ SRCS+=	malloc.c aligned_alloc.c
 # C23 free_sized/free_aligned_sized: jemalloc's sized frees when free()
 # is libc's own, plain free() otherwise (see free_sized.c)
 SRCS+=	free_sized.c
+SRCS+=	memalignment.c
 .if ${RUMPRUN} != "yes" && ${USE_JEMALLOC} != "no" && ${HAVE_JEMALLOC} > 100
 CPPFLAGS.free_sized.c+=	-D_FREE_SIZED_JEMALLOC
 .endif
@@ -60,7 +61,7 @@ MAN+=	a64l.3 abort.3 abs.3 alloca.3 atexit.3 atof.3 atoi.3 atol.3 atoll.3 \
 	insque.3 \
 	jemalloc.3 \
 	lsearch.3 \
-	malloc.3 memory.3 mi_vector_hash.3 \
+	malloc.3 memalignment.3 memory.3 mi_vector_hash.3 \
 	posix_memalign.3 posix_openpt.3 ptsname.3 \
 	qabs.3 qdiv.3 quick_exit.3 qsort.3 \
 	radixsort.3 rand48.3 rand.3 random.3 reallocarr.3 reallocarray.3 \

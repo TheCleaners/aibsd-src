@@ -16,6 +16,7 @@ TESTS_C+=	t_free_sized
 TESTS_C+=	t_free_sized_replaced
 TESTS_C+=	t_hsearch
 TESTS_C+=	t_mktemp
+TESTS_C+=	t_memalignment
 TESTS_C+=	t_mi_vector_hash
 TESTS_C+=	t_posix_memalign
 TESTS_C+=	t_random
@@ -40,6 +41,7 @@ PROGS+=		h_sort
 # A strict language mode, where alloca is not the built-in by name.
 COPTS.t_alloca.c+=	-std=c11
 
+CFLAGS.t_memalignment.c+=	-fno-builtin
 CFLAGS.t_posix_memalign.c+=	-fno-builtin-posix_memalign
 CFLAGS.t_posix_memalign.c+=	-fno-builtin-aligned_alloc
 
