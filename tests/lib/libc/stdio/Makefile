@@ -15,12 +15,16 @@ TESTS_C+=	t_open_memstream
 TESTS_C+=	t_fputc
 TESTS_C+=	t_popen
 TESTS_C+=	t_printf
+TESTS_C+=	t_printf_c23
 TESTS_C+=	t_scanf
+TESTS_C+=	t_scanf_c23
 TESTS_C+=	t_unlocked
 
 TESTS_SH+=	t_intr
 
 COPTS.t_printf.c += -Wno-format-nonliteral
+COPTS.t_printf_c23.c += -std=gnu23
+COPTS.t_scanf_c23.c += -std=gnu23
 
 PROGS+=		h_intr h_makenumbers h_testnumbers
 

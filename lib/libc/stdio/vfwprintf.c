@@ -332,6 +332,13 @@ __ultoa(u_long val, CHAR_T *endp, int base, int octzero, const char *xdigs,
 		} while (val);
 		break;
 
+	case 2:
+		do {
+			*--cp = to_char(val & 1);
+			val >>= 1;
+		} while (val);
+		break;
+
 	default:			/* oops */
 		abort();
 	}
@@ -404,6 +411,13 @@ __ujtoa(uintmax_t val, CHAR_T *endp, int base, int octzero,
 		do {
 			*--cp = xdigs[(size_t)val & 15];
 			val >>= 4;
+		} while (val);
+		break;
+
+	case 2:
+		do {
+			*--cp = to_char(val & 1);
+			val >>= 1;
 		} while (val);
 		break;
 
@@ -618,6 +632,71 @@ static int exponent(CHAR_T *, int, int);
 #define	CHARINT		0x2000		/* print char using int format */
 
 /*
+ * C23 wN and wfN length modifiers: N bits, exact or least width (the
+ * same types here) or fast width.  Returns the length flag of the type
+ * with that size, or -1 for an N with no such type.
+ */
+static int
+__wflags(int bits, int fast)
+{
+	size_t size;
+
+	switch (bits) {
+	case 8:
+		size = fast ? sizeof(int_fast8_t) : sizeof(int8_t);
+		break;
+	case 16:
+		size = fast ? sizeof(int_fast16_t) : sizeof(int16_t);
+		break;
+	case 32:
+		size = fast ? sizeof(int_fast32_t) : sizeof(int32_t);
+		break;
+	case 64:
+		size = fast ? sizeof(int_fast64_t) : sizeof(int64_t);
+		break;
+	default:
+		return -1;
+	}
+	if (size == sizeof(int))
+		return 0;
+	if (size == sizeof(long))
+		return LONGINT;
+	if (size == sizeof(long long))
+		return LLONGINT;
+	if (size == sizeof(short))
+		return SHORTINT;
+	if (size == sizeof(char))
+		return CHARINT;
+	return -1;
+}
+
+/*
+ * Parse the N of wN or wfN; *fmtp points after the 'w'.  N is a
+ * decimal number without leading zeros.  Returns the length flag as
+ * __wflags does and leaves *fmtp after N, or -1.
+ */
+static int
+__wparse(const CHAR_T **fmtp)
+{
+	const CHAR_T *fmt = *fmtp;
+	int bits = 0, fast = 0;
+
+	if (*fmt == 'f') {
+		fast = 1;
+		fmt++;
+	}
+	if (!is_digit(*fmt) || *fmt == '0')
+		return -1;
+	do {
+		if (bits < 1000)
+			bits = bits * 10 + to_digit(*fmt);
+		fmt++;
+	} while (is_digit(*fmt));
+	*fmtp = fmt;
+	return __wflags(bits, fast);
+}
+
+/*
  * Non-MT-safe version
  */
 int
@@ -644,7 +723,7 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 	 *    A       B     ---C---      D       E   F
 	 *
 	 * A:	'sign' holds this value if present; '\0' otherwise
-	 * B:	ox[1] holds the 'x' or 'X'; '\0' if not hexadecimal
+	 * B:	ox[1] holds the 'x', 'X', 'b' or 'B'; '\0' if no prefix
 	 * C:	cp points to the string MMMNNN.  Leading and trailing
 	 *	zeros are not in the string and must be added.
 	 * D:	expchar holds this character; '\0' if no exponent, e.g. %f
@@ -1021,6 +1100,19 @@ reswitch:	switch (ch) {
 		case 'z':
 			flags |= SIZET;
 			goto rflag;
+		case 'w': {
+			const CHAR_T *wfmt = fmt;
+			int wf = __wparse(&wfmt);
+
+			if (wf < 0) {
+				errno = EINVAL;
+				ret = END_OF_FILE;
+				goto error;
+			}
+			flags |= wf;
+			fmt = __UNCONST(wfmt);
+			goto rflag;
+		}
 		case 'C':
 			flags |= LONGINT;
 			/*FALLTHROUGH*/
@@ -1352,6 +1444,14 @@ fp_common:
 				ulval = UARG();
 			base = 10;
 			goto nosign;
+		case 'B':
+		case 'b':
+			if (flags & INTMAX_SIZE)
+				ujval = UJARG();
+			else
+				ulval = UARG();
+			base = 2;
+			goto prefix;
 		case 'X':
 			xdigs = xdigs_upper;
 			goto hex;
@@ -1363,7 +1463,8 @@ hex:
 			else
 				ulval = UARG();
 			base = 16;
-			/* leading 0x/X only if non-zero */
+prefix:
+			/* leading 0x/X/0b/0B only if non-zero */
 			if (flags & ALT &&
 			    (flags & INTMAX_SIZE ? ujval != 0 : ulval != 0))
 				ox[1] = ch;
@@ -1454,7 +1555,7 @@ number:			if ((dprec = prec) >= 0)
 		if (sign)
 			PRINT(&sign, 1);
 
-		if (ox[1]) {	/* ox[1] is either x, X, or \0 */
+		if (ox[1]) {	/* ox[1] is x, X, b, B, or \0 */
 			ox[0] = '0';
 			PRINT(ox, 2);
 		}
@@ -1727,6 +1828,16 @@ reswitch:	switch (ch) {
 		case 'z':
 			flags |= SIZET;
 			goto rflag;
+		case 'w': {
+			const CHAR_T *wfmt = fmt;
+			int wf = __wparse(&wfmt);
+
+			if (wf < 0)
+				goto done;	/* the output pass fails */
+			flags |= wf;
+			fmt = __UNCONST(wfmt);
+			goto rflag;
+		}
 		case 'C':
 			flags |= LONGINT;
 			/*FALLTHROUGH*/
@@ -1798,6 +1909,8 @@ reswitch:	switch (ch) {
 			flags |= LONGINT;
 			/*FALLTHROUGH*/
 		case 'u':
+		case 'B':
+		case 'b':
 		case 'X':
 		case 'x':
 			ADDUARG();

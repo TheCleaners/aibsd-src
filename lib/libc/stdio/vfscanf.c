@@ -48,7 +48,9 @@ __RCSID("$NetBSD: vfscanf.c,v 1.48 2026/10/29 05:47:49 kre Exp $");
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdarg.h>
 #include <string.h>
 #include <wchar.h>
@@ -86,7 +88,7 @@ __weak_alias(vfscanf_l,__svfscanf_l)
 #define	PTRDIFFT	0x1000	/* t: ptrdiff_t */
 #define	SIZET		0x2000	/* z: size_t */
 #define	SHORTSHORT	0x4000	/* hh: char */
-#define	UNSIGNED	0x8000	/* %[oupxX] conversions */
+#define	UNSIGNED	0x8000	/* %[boupxX] conversions */
 
 /*
  * The following are used in integral conversions only:
@@ -104,8 +106,60 @@ __weak_alias(vfscanf_l,__svfscanf_l)
 #define	CT_CHAR		0	/* %c conversion */
 #define	CT_CCL		1	/* %[...] conversion */
 #define	CT_STRING	2	/* %s conversion */
-#define	CT_INT		3	/* %[dioupxX] conversion */
+#define	CT_INT		3	/* %[biodupxX] conversion */
 #define	CT_FLOAT	4	/* %[efgEFG] conversion */
+
+/*
+ * C23 wN and wfN length modifiers: the length flag of the N-bit exact
+ * or least width type (the same types here), or of the fast one; -1
+ * for an N with no such type.
+ */
+static int
+__scan_wflags(int bits, int fast)
+{
+	size_t size;
+
+	switch (bits) {
+	case 8:
+		size = fast ? sizeof(int_fast8_t) : sizeof(int8_t);
+		break;
+	case 16:
+		size = fast ? sizeof(int_fast16_t) : sizeof(int16_t);
+		break;
+	case 32:
+		size = fast ? sizeof(int_fast32_t) : sizeof(int32_t);
+		break;
+	case 64:
+		size = fast ? sizeof(int_fast64_t) : sizeof(int64_t);
+		break;
+	default:
+		return -1;
+	}
+	if (size == sizeof(int))
+		return 0;
+	if (size == sizeof(long))
+		return LONG;
+	if (size == sizeof(long long))
+		return LONGLONG;
+	if (size == sizeof(short))
+		return SHORT;
+	if (size == sizeof(char))
+		return SHORTSHORT;
+	return -1;
+}
+
+/*
+ * %b takes an optional 0b or 0B the base-2 conversion functions do not:
+ * remove it from the scanned [sign] 0b digits, which end at end.
+ */
+static void
+__strip_0b(char *buf, char *end, int flags)
+{
+	char *q = buf + !!(flags & HAVESIGN);
+
+	if (end - q > 2 && q[0] == '0' && (q[1] == 'b' || q[1] == 'B'))
+		memmove(q, q + 2, (size_t)(end - q - 1) * sizeof(*q));
+}
 
 static const u_char *__sccl(char *, const u_char *, locale_t);
 #ifndef NO_FLOATING_POINT
@@ -242,6 +296,28 @@ literal:
 		case 'z':
 			flags |= SIZET;
 			goto again;
+		case 'w': {
+			int bits = 0, fast = 0, wf = -1;
+
+			if (*fmt == 'f') {
+				fast = 1;
+				fmt++;
+			}
+			if (*fmt >= '1' && *fmt <= '9') {
+				do {
+					if (bits < 1000)
+						bits = bits * 10 + (*fmt - '0');
+					fmt++;
+				} while (*fmt >= '0' && *fmt <= '9');
+				wf = __scan_wflags(bits, fast);
+			}
+			if (wf < 0) {
+				errno = EINVAL;
+				goto match_failure;
+			}
+			flags |= wf;
+			goto again;
+		}
 		case 'L':
 			flags |= LONGDBL;
 			goto again;
@@ -281,6 +357,13 @@ literal:
 			c = CT_INT;
 			flags |= UNSIGNED;
 			base = 10;
+			break;
+
+		case 'b':
+			flags |= PFXOK;	/* enable 0b prefixing */
+			c = CT_INT;
+			flags |= UNSIGNED;
+			base = 2;
 			break;
 
 		case 'X':
@@ -697,10 +780,18 @@ literal:
 					    flags &= ~(SIGNOK|PFXOK|NDIGITS);
 					goto ok;
 
-				/* 1 through 7 always legal */
-				case '1': case '2': case '3':
+				/* 1 always legal */
+				case '1':
+					base = basefix[base];
+					flags &= ~(SIGNOK | PFXOK | NDIGITS);
+					goto ok;
+
+				/* 2 through 7 ok iff not binary */
+				case '2': case '3':
 				case '4': case '5': case '6': case '7':
 					base = basefix[base];
+					if (base == 2)
+						break;	/* not legal here */
 					flags &= ~(SIGNOK | PFXOK | NDIGITS);
 					goto ok;
 
@@ -712,10 +803,27 @@ literal:
 					flags &= ~(SIGNOK | PFXOK | NDIGITS);
 					goto ok;
 
+				/*
+				 * b ok as the binary prefix iff flag still
+				 * set & 2nd char (or 3rd char if we have a
+				 * sign); else a hex digit.
+				 */
+				case 'b': case 'B':
+					if (base == 2 && flags & PFXOK && p ==
+					    buf + 1 + !!(flags & HAVESIGN)) {
+						flags &= ~PFXOK;
+						goto ok;
+					}
+					/* no need to fix base here */
+					if (base <= 10)
+						break;	/* not legal here */
+					flags &= ~(SIGNOK | PFXOK | NDIGITS);
+					goto ok;
+
 				/* letters ok iff hex */
-				case 'A': case 'B': case 'C':
+				case 'A': case 'C':
 				case 'D': case 'E': case 'F':
-				case 'a': case 'b': case 'c':
+				case 'a': case 'c':
 				case 'd': case 'e': case 'f':
 					/* no need to fix base here */
 					if (base <= 10)
@@ -737,7 +845,7 @@ literal:
 				 * 3rd char if we have a sign).
 				 */
 				case 'x': case 'X':
-					if (flags & PFXOK && p ==
+					if (base != 2 && flags & PFXOK && p ==
 					    buf + 1 + !!(flags & HAVESIGN)) {
 						base = 16;	/* if %i */
 						flags &= ~PFXOK;
@@ -773,7 +881,8 @@ literal:
 				goto match_failure;
 			}
 			c = ((u_char *)p)[-1];
-			if (c == 'x' || c == 'X') {
+			if (c == 'x' || c == 'X' ||
+			    (base == 2 && (c == 'b' || c == 'B'))) {
 				--p;
 				(void)ungetc(c, fp);
 			}
@@ -781,6 +890,8 @@ literal:
 				uintmax_t res;
 
 				*p = 0;
+				if (base == 2)
+					__strip_0b(buf, p, flags);
 				if ((flags & UNSIGNED) == 0)
 				    res = strtoimax_l(buf, (char **)NULL, base,
 				        loc);
