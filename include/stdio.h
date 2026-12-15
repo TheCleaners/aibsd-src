@@ -184,6 +184,12 @@ __END_DECLS
 #define	EOF	(-1)
 
 /*
+ * C23: the most characters printf writes for a NaN ([-]NAN(n-char-
+ * sequence)) without width or flags.  Ours writes no payload: "-nan".
+ */
+#define	_PRINTF_NAN_LEN_MAX	4
+
+/*
  * FOPEN_MAX is a minimum maximum, and is the number of streams that
  * stdio can provide without attempting to allocate further resources
  * (which could fail).  Do not use this for anything.

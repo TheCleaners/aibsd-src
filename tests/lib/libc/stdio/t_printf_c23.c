@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -171,6 +172,64 @@ ATF_TC_BODY(wide, tc)
 	ATF_CHECK_EQ(errno, EINVAL);
 }
 
+/*
+ * _PRINTF_NAN_LEN_MAX (7.23.1) bounds what printf writes for any NaN,
+ * whatever its sign or payload; with our printf it must be the exact
+ * maximum, so a value too small or too large both fail.
+ */
+ATF_TC_WITHOUT_HEAD(nan_len_max);
+ATF_TC_BODY(nan_len_max, tc)
+{
+	const double d[] = {
+		NAN, -NAN, __builtin_nan(""), __builtin_nan("1"),
+		__builtin_nan("0xfffffffffffff"), -__builtin_nan("12345"),
+		__builtin_nans(""), -__builtin_nans("7"),
+	};
+	const long double ld[] = {
+		__builtin_nanl(""), -__builtin_nanl("0x7fffffff"),
+		-__builtin_nansl("3"),
+	};
+	char out[64];
+	wchar_t wout[64];
+	int n, max = 0;
+
+#define	NANLEN(call, what)						\
+	do {								\
+		n = (call);						\
+		ATF_CHECK_MSG(n >= 0 && n <= _PRINTF_NAN_LEN_MAX,	\
+		    "%s: %d characters", what, n);			\
+		if (n > max)						\
+			max = n;					\
+	} while (0)
+#define	NANFMT(c)							\
+	do {								\
+		for (size_t i = 0; i < __arraycount(d); i++) {		\
+			NANLEN(snprintf(out, sizeof(out), "%" c, d[i]),	\
+			    "%" c);					\
+			NANLEN(swprintf(wout, __arraycount(wout),	\
+			    L"%" c, d[i]), "wide %" c);			\
+		}							\
+		for (size_t i = 0; i < __arraycount(ld); i++)		\
+			NANLEN(snprintf(out, sizeof(out), "%L" c, ld[i]),\
+			    "%L" c);					\
+	} while (0)
+
+	NANFMT("f");
+	NANFMT("F");
+	NANFMT("e");
+	NANFMT("E");
+	NANFMT("g");
+	NANFMT("G");
+	NANFMT("a");
+	NANFMT("A");
+#undef	NANFMT
+#undef	NANLEN
+
+	ATF_CHECK_EQ_MSG(max, _PRINTF_NAN_LEN_MAX,
+	    "longest NaN output %d, _PRINTF_NAN_LEN_MAX %d", max,
+	    _PRINTF_NAN_LEN_MAX);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, binary);
@@ -179,6 +238,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, bad_width);
 	ATF_TP_ADD_TC(tp, macros);
 	ATF_TP_ADD_TC(tp, wide);
+	ATF_TP_ADD_TC(tp, nan_len_max);
 
 	return atf_no_error();
 }

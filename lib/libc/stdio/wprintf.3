@@ -427,7 +427,14 @@ Similarly, NaN is represented as
 .Li nan
 when using the lowercase conversion, and
 .Li NAN
-when using the uppercase conversion.
+when using the uppercase conversion, preceded by a minus sign when
+the sign bit of the NaN is set
+.Pq see Xr signbit 3 ,
+and by a plus sign or space for the
+.Cm +
+and
+.Sq \  
+flags otherwise.
 .It Cm fF
 The
 .Vt double

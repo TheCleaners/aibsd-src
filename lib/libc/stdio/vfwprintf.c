@@ -1272,11 +1272,14 @@ fp_common:
 			if (signflag)
 				sign = '-';
 			if (expt == INT_MAX) {	/* inf or nan */
-				if (*result == 'N') {
+				/*
+				 * A NaN keeps its sign: C's [-]nan style,
+				 * counted in _PRINTF_NAN_LEN_MAX.
+				 */
+				if (*result == 'N')
 					result = (ch >= 'a') ? STRCONST("nan") :
 					    STRCONST("NAN");
-					sign = '\0';
-				} else
+				else
 					result = (ch >= 'a') ? STRCONST("inf") :
 					    STRCONST("INF");
 				size = 3;

@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <wchar.h>
 
 ATF_TC(snprintf_c99);
 ATF_TC_HEAD(snprintf_c99, tc)
@@ -290,6 +291,48 @@ ATF_TC_BODY(pr57250_fix, tc)
 #endif
 
 
+/*
+ * A NaN prints in C's [-]nan style: the minus sign follows its sign
+ * bit, and the + and space flags apply as for numbers.
+ */
+ATF_TC_WITHOUT_HEAD(nan_sign);
+ATF_TC_BODY(nan_sign, tc)
+{
+	const double pn = __builtin_nan(""), nn = -__builtin_nan("");
+	const long double npl = -__builtin_nanl("");
+	char b[32];
+	wchar_t wb[32];
+
+#define	NANIS(want, ...)						\
+	do {								\
+		snprintf(b, sizeof(b), __VA_ARGS__);			\
+		ATF_CHECK_MSG(strcmp(b, want) == 0,			\
+		    "%s: got \"%s\", want \"%s\"", #__VA_ARGS__, b, want);\
+	} while (0)
+
+	ATF_REQUIRE(signbit(nn) && !signbit(pn));
+	NANIS("nan", "%f", pn);
+	NANIS("-nan", "%f", nn);
+	NANIS("-NAN", "%F", nn);
+	NANIS("-nan", "%e", nn);
+	NANIS("-NAN", "%G", nn);
+	NANIS("-nan", "%a", nn);
+	NANIS("-NAN", "%A", nn);
+	NANIS("-nan", "%Lf", npl);
+	NANIS("-nan", "%La", npl);
+	NANIS("+nan", "%+f", pn);
+	NANIS(" nan", "% f", pn);
+	NANIS("-nan", "%+f", nn);
+	NANIS(" -nan", "%5f", nn);
+	NANIS("-nan ", "%-5f", nn);
+	NANIS(" -nan", "%05f", nn);
+#undef	NANIS
+
+	swprintf(wb, __arraycount(wb), L"%f|%+F", nn, pn);
+	ATF_CHECK_MSG(wcscmp(wb, L"-nan|+NAN") == 0, "wide: got \"%ls\"",
+	    wb);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -305,6 +348,8 @@ ATF_TP_ADD_TCS(tp)
 #ifndef WIDE_DOUBLE
 	ATF_TP_ADD_TC(tp, pr57250_fix);
 #endif
+
+	ATF_TP_ADD_TC(tp, nan_sign);
 
 	return atf_no_error();
 }
