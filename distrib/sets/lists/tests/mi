@@ -3406,6 +3406,7 @@
 ./usr/tests/lib/libc/stdlib/t_strtod			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtoi			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtol			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_strtol_c23	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtox			tests-obsolete		obsolete
 ./usr/tests/lib/libc/stdlib/t_system			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string				tests-lib-tests		compattestfile,atf

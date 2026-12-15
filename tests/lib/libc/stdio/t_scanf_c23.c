@@ -7,11 +7,18 @@
 /*
  * C23 scanf additions (7.23.6.2, 7.31.2.2): the b conversion with its
  * optional 0b or 0B, and the wN and wfN length modifiers, narrow and
- * wide, and the <inttypes.h> SCNb macros.  Hex and %i stay as they
- * were.
+ * wide, the <inttypes.h> SCNb macros, and %i taking 0b (int_prefix:
+ * every entry point, and the classic sscanf that still stops at the b).
  */
 
+/* GCC before 15 reports 202000L for -std=gnu23: ask for C23 explicitly */
+#define	_ISOC23_SOURCE
+
 #include <atf-c.h>
+#include <locale.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdint.h>
@@ -217,6 +224,122 @@ ATF_TC_BODY(wide, tc)
 	ATF_CHECK_EQ(n, 3);
 }
 
+/* the classic entry point, which existing programs and binaries use */
+int	classic_sscanf(const char *, const char *, ...) __RENAME(sscanf);
+
+static int
+v_narrow(const char *str, const char *fmt, ...)
+{
+	va_list ap;
+	int r;
+
+	va_start(ap, fmt);
+	r = vsscanf(str, fmt, ap);
+	va_end(ap);
+	return r;
+}
+
+static int
+v_wide(const wchar_t *str, const wchar_t *fmt, ...)
+{
+	va_list ap;
+	int r;
+
+	va_start(ap, fmt);
+	r = vswscanf(str, fmt, ap);
+	va_end(ap);
+	return r;
+}
+
+/* a stream holding s, with the wanted orientation */
+static FILE *
+stream(const char *s)
+{
+	FILE *fp = tmpfile();
+
+	ATF_REQUIRE(fp != NULL);
+	ATF_REQUIRE(fputs(s, fp) >= 0);
+	rewind(fp);
+	return fp;
+}
+
+ATF_TC_WITHOUT_HEAD(int_prefix);
+ATF_TC_BODY(int_prefix, tc)
+{
+	locale_t loc = newlocale(LC_ALL_MASK, "C", NULL);
+	int i = 0, j = 0, n = -1;
+	FILE *fp;
+
+	ATF_REQUIRE(loc != NULL);
+
+	/* C23 %i: 0b selects binary */
+	ATF_CHECK_EQ(sscanf("0b101", "%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 5);
+	ATF_CHECK_EQ(n, 5);
+	ATF_CHECK_EQ(sscanf("-0B11", "%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, -3);
+	ATF_CHECK_EQ(n, 5);
+	/* no binary digit after 0b: the b is pushed back, "0" read */
+	ATF_CHECK_EQ(sscanf("0b2", "%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 0);
+	ATF_CHECK_EQ(n, 1);
+	/* binary digits only: 2 ends the number */
+	ATF_CHECK_EQ(sscanf("0b1012", "%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 5);
+	ATF_CHECK_EQ(n, 5);
+	/* prefix only right after a single leading 0 */
+	ATF_CHECK_EQ(sscanf("00b1", "%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 0);
+	ATF_CHECK_EQ(n, 2);
+	/* %d and %o do not take it */
+	ATF_CHECK_EQ(sscanf("0b1", "%d%n", &i, &n), 1);
+	ATF_CHECK_EQ(n, 1);
+	ATF_CHECK_EQ(sscanf("0b1", "%o%n", &i, &n), 1);
+	ATF_CHECK_EQ(n, 1);
+
+	/* every narrow entry point */
+	ATF_CHECK_EQ(sscanf_l("0b11", loc, "%i", &i), 1);
+	ATF_CHECK_EQ(i, 3);
+	ATF_CHECK_EQ(v_narrow("0b111", "%i", &i), 1);
+	ATF_CHECK_EQ(i, 7);
+	fp = stream("0b1 0b10");
+	ATF_CHECK_EQ(fscanf(fp, "%i", &i), 1);
+	ATF_CHECK_EQ(fscanf_l(fp, loc, "%i", &j), 1);
+	ATF_CHECK_EQ(i, 1);
+	ATF_CHECK_EQ(j, 2);
+	fclose(fp);
+	fp = stream("0b100");
+	ATF_REQUIRE(dup2(fileno(fp), STDIN_FILENO) == STDIN_FILENO);
+	ATF_CHECK_EQ(scanf("%i", &i), 1);
+	ATF_CHECK_EQ(i, 4);
+	fclose(fp);
+
+	/* every wide entry point */
+	ATF_CHECK_EQ(swscanf(L"0b101", L"%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 5);
+	ATF_CHECK_EQ(n, 5);
+	ATF_CHECK_EQ(swscanf(L"0b2", L"%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 0);
+	ATF_CHECK_EQ(n, 1);
+	ATF_CHECK_EQ(swscanf_l(L"0b11", loc, L"%i", &i), 1);
+	ATF_CHECK_EQ(i, 3);
+	ATF_CHECK_EQ(v_wide(L"0b111", L"%i", &i), 1);
+	ATF_CHECK_EQ(i, 7);
+	fp = stream("0b1 0b10");
+	ATF_CHECK_EQ(fwscanf(fp, L"%i", &i), 1);
+	ATF_CHECK_EQ(fwscanf_l(fp, loc, L"%i", &j), 1);
+	ATF_CHECK_EQ(i, 1);
+	ATF_CHECK_EQ(j, 2);
+	fclose(fp);
+
+	/* the classic symbol keeps stopping at the b */
+	ATF_CHECK_EQ(classic_sscanf("0b101", "%i%n", &i, &n), 1);
+	ATF_CHECK_EQ(i, 0);
+	ATF_CHECK_EQ(n, 1);
+
+	freelocale(loc);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, binary);
@@ -225,6 +348,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, bad_width);
 	ATF_TP_ADD_TC(tp, macros);
 	ATF_TP_ADD_TC(tp, wide);
+	ATF_TP_ADD_TC(tp, int_prefix);
 
 	return atf_no_error();
 }

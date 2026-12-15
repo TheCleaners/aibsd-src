@@ -509,6 +509,20 @@
 #endif
 
 /*
+ * __ISOC23_RENAME: in C23 mode, bind a declaration to the entry point
+ * with the C23 behaviour where C23 changed what an existing function
+ * does (base 0 and 2 integer conversions taking 0b, ISO C 7.24.1.7 and
+ * 7.23.6.2).  Programs built in earlier modes, and existing binaries,
+ * keep the classic symbol and behaviour.
+ */
+#if ((__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE)) && \
+    !defined(_STANDALONE) && !defined(_KERNEL)
+#define	__ISOC23_RENAME(x)	__RENAME(x)
+#else
+#define	__ISOC23_RENAME(x)
+#endif
+
+/*
  * A barrier to stop the optimizer from moving code or assume live
  * register values. This is gcc specific, the version is more or less
  * arbitrary, might work with older compilers.

@@ -212,6 +212,27 @@ do { \
 int
 __svfscanf_unlocked_l(FILE *fp, locale_t loc, const char *fmt0, va_list ap)
 {
+	return __svfscanf_unlocked_x(fp, loc, fmt0, ap, 0);
+}
+
+/*
+ * __svfscanf_x - MT-safe, with the C23 %i (0b prefix) when c23 is set
+ */
+int
+__svfscanf_x(FILE *fp, locale_t loc, char const *fmt0, va_list ap, int c23)
+{
+	int ret;
+
+	FLOCKFILE(fp);
+	ret = __svfscanf_unlocked_x(fp, loc, fmt0, ap, c23);
+	FUNLOCKFILE(fp);
+	return ret;
+}
+
+int
+__svfscanf_unlocked_x(FILE *fp, locale_t loc, const char *fmt0, va_list ap,
+    int c23)
+{
 	const u_char *fmt = (const u_char *)fmt0;
 	int c;			/* character from format, or conversion */
 	size_t width;		/* field width, or 0 */
@@ -809,6 +830,17 @@ literal:
 				 * sign); else a hex digit.
 				 */
 				case 'b': case 'B':
+					/*
+					 * C23 %i: 0b after the leading 0
+					 * makes it binary (the C23 entry
+					 * points only).
+					 */
+					if (c23 && base == 8 && flags & PFXOK &&
+					    p == buf + 1 + !!(flags & HAVESIGN)) {
+						base = 2;
+						flags &= ~PFXOK;
+						goto ok;
+					}
 					if (base == 2 && flags & PFXOK && p ==
 					    buf + 1 + !!(flags & HAVESIGN)) {
 						flags &= ~PFXOK;

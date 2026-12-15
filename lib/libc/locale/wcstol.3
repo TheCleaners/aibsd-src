@@ -26,7 +26,7 @@
 .\"
 .\" $FreeBSD: src/lib/libc/locale/wcstol.3,v 1.4 2002/11/29 17:35:09 ru Exp $
 .\"
-.Dd September 7, 2002
+.Dd December 15, 2026
 .Dt WCSTOL 3
 .Os
 .Sh NAME
@@ -94,3 +94,25 @@ and
 .Fn wcstoumax
 functions conform to
 .St -isoC-99 .
+.Pp
+A program compiled for
+.St -isoC-2023
+(with
+.Fl std=c23
+or later, or with
+.Dv _ISOC23_SOURCE
+defined) gets versions of
+.Fn wcstol ,
+.Fn wcstoul ,
+.Fn wcstoll ,
+.Fn wcstoull ,
+.Fn wcstoimax ,
+and
+.Fn wcstoumax
+that take the
+.Ql 0b
+prefix, as that standard requires.
+Other programs, and existing binaries, keep the old behaviour:
+.Ql 0b1
+converts as 0 and leaves the end pointer at the
+.Ql b .
