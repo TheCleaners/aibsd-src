@@ -42,6 +42,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * The exceptions C defines; the x87's denormal-operand flag (in i386's
+ * FE_ALL_EXCEPT), raised by loading a subnormal, is none of them.
+ */
+#define	STD_EXCEPT	(FE_DIVBYZERO | FE_INEXACT | FE_INVALID | \
+			 FE_OVERFLOW | FE_UNDERFLOW)
+
 static const int modes[] = { FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD,
     FE_DOWNWARD };
 static const char *const modename[] = { "nearest", "towardzero", "upward",
@@ -101,15 +108,15 @@ ATF_TC_BODY(values, tc)
 				long double rl;
 
 				ATF_REQUIRE(fesetround(modes[m]) == 0);
-				feclearexcept(FE_ALL_EXCEPT);
+				feclearexcept(STD_EXCEPT);
 				rd = roundeven(x);
 				rf = roundevenf(xf);
 				rl = roundevenl(xl);
-				if (fetestexcept(FE_ALL_EXCEPT) != 0) {
+				if (fetestexcept(STD_EXCEPT) != 0) {
 					fesetround(FE_TONEAREST);
 					printf("%s: %a raised 0x%x\n",
 					    modename[m], (double)x,
-					    fetestexcept(FE_ALL_EXCEPT));
+					    fetestexcept(STD_EXCEPT));
 					bad++;
 				}
 				fesetround(FE_TONEAREST);
@@ -146,7 +153,7 @@ ATF_TC_BODY(values, tc)
 		}
 		/* infinities and NaN */
 		fesetround(modes[m]);
-		feclearexcept(FE_ALL_EXCEPT);
+		feclearexcept(STD_EXCEPT);
 		if (roundeven(INFINITY) != INFINITY ||
 		    roundeven(-INFINITY) != -INFINITY ||
 		    roundevenf(INFINITY) != INFINITY ||
@@ -154,9 +161,9 @@ ATF_TC_BODY(values, tc)
 		    !isnan(roundeven(NAN)) || !isnan(roundevenf(NAN)) ||
 		    !isnan(roundevenl(NAN)))
 			bad++;
-		if (fetestexcept(FE_ALL_EXCEPT) != 0) {
+		if (fetestexcept(STD_EXCEPT) != 0) {
 			printf("%s: inf/quiet NaN raised 0x%x\n",
-			    modename[m], fetestexcept(FE_ALL_EXCEPT));
+			    modename[m], fetestexcept(STD_EXCEPT));
 			bad++;
 		}
 		fesetround(FE_TONEAREST);
