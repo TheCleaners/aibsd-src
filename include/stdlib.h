@@ -255,13 +255,17 @@ __dead void quick_exit(int);
 #endif
 
 /*
- * ISO/IEC 9899:2024 (C23) 7.24.3.4, 7.24.3.5
+ * ISO/IEC 9899:2024 (C23) 7.24.1.3, 7.24.2.1, 7.24.3.4, 7.24.3.5
  */
 #if (__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE) || \
     defined(_NETBSD_SOURCE)
 void	free_sized(void *, size_t);
 void	free_aligned_sized(void *, size_t, size_t);
 size_t	memalignment(const void *);
+int	strfromd(char * __restrict, size_t, const char * __restrict, double);
+int	strfromf(char * __restrict, size_t, const char * __restrict, float);
+int	strfroml(char * __restrict, size_t, const char * __restrict,
+	    long double);
 #endif
 
 /*

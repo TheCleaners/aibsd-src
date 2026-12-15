@@ -41,6 +41,7 @@ SRCS+=	malloc.c aligned_alloc.c
 # is libc's own, plain free() otherwise (see free_sized.c)
 SRCS+=	free_sized.c
 SRCS+=	memalignment.c
+SRCS+=	strfrom.c
 .if ${RUMPRUN} != "yes" && ${USE_JEMALLOC} != "no" && ${HAVE_JEMALLOC} > 100
 CPPFLAGS.free_sized.c+=	-D_FREE_SIZED_JEMALLOC
 .endif
@@ -65,7 +66,7 @@ MAN+=	a64l.3 abort.3 abs.3 alloca.3 atexit.3 atof.3 atoi.3 atol.3 atoll.3 \
 	posix_memalign.3 posix_openpt.3 ptsname.3 \
 	qabs.3 qdiv.3 quick_exit.3 qsort.3 \
 	radixsort.3 rand48.3 rand.3 random.3 reallocarr.3 reallocarray.3 \
-	strfmon.3 strsuftoll.3 strtod.3 strtoi.3 strtol.3 strtou.3 strtoul.3 \
+	strfmon.3 strfromd.3 strsuftoll.3 strtod.3 strtoi.3 strtol.3 strtou.3 strtoul.3 \
 	strtonum.3 system.3 \
 	tsearch.3 \
 	unlockpt.3
@@ -95,6 +96,7 @@ MLINKS+=jemalloc.3 malloc.conf.5
 MLINKS+=lsearch.3 lfind.3
 MLINKS+=malloc.3 calloc.3 malloc.3 realloc.3 malloc.3 free.3
 MLINKS+=malloc.3 free_sized.3 malloc.3 free_aligned_sized.3
+MLINKS+=strfromd.3 strfromf.3 strfromd.3 strfroml.3
 MLINKS+=posix_memalign.3 aligned_alloc.3
 MLINKS+=ptsname.3 ptsname_r.3
 MLINKS+=qsort.3 heapsort.3 qsort.3 mergesort.3
