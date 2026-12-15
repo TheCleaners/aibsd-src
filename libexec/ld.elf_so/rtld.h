@@ -213,6 +213,7 @@ typedef struct Struct_Obj_Entry {
 					 * called */
 			fini_called:1,	/* True if .fini function has been
 					 * called */
+			relro_deferred:1,/* RELRO waits for its ifunc pass */
 			z_now:1,	/* True if object's symbols should be
 					   bound immediately */
 			z_nodelete:1,	/* True if object should never be
@@ -324,6 +325,14 @@ typedef struct Struct_Obj_Entry {
 #define IFUNC_NONPLT
 	/* On SPARC, the PLT variant is called JMP_IREL and counted above. */
 	size_t		ifunc_remaining_nonplt;
+	/*
+	 * Non-PLT references to indirect functions defined by any object
+	 * (a function's address taken): bound after all objects are
+	 * relocated, by _rtld_call_ifunc_symrefs.
+	 */
+	size_t		ifunc_remaining_symref;
+	/* PLT slots of indirect functions when bound now: likewise. */
+	size_t		ifunc_remaining_pltsym;
 #endif
 	size_t		cxa_refcount;	/* For TLS destructors. */
 #ifdef __ARM_EABI__
@@ -487,6 +496,25 @@ Elf_Addr _rtld_resolve_ifunc(const Obj_Entry *, const Elf_Sym *);
 Elf_Addr _rtld_resolve_ifunc2(const Obj_Entry *, Elf_Addr);
 
 void _rtld_call_ifunc(Obj_Entry *, sigset_t *, u_int);
+
+/*
+ * The relocation types that store a symbol's address in data and so
+ * must store the function an indirect function's resolver selects,
+ * not the resolver.
+ */
+#if defined(__x86_64__)
+#define	RTLD_IFUNC_SYMREF(t)	((t) == R_TYPE(64) || (t) == R_TYPE(GLOB_DAT))
+#elif defined(__aarch64__)
+#define	RTLD_IFUNC_SYMREF(t)	((t) == R_TYPE(ABS64) || (t) == R_TYPE(GLOB_DAT))
+#elif defined(__i386__)
+#define	RTLD_IFUNC_SYMREF(t)	((t) == R_TYPE(32) || (t) == R_TYPE(GLOB_DAT))
+#elif defined(__arm__)
+#define	RTLD_IFUNC_SYMREF(t)	((t) == R_TYPE(ABS32) || (t) == R_TYPE(GLOB_DAT))
+#endif
+#ifdef RTLD_IFUNC_SYMREF
+void _rtld_call_ifunc_symrefs(Obj_Entry *, sigset_t *, u_int);
+__dso_public extern const int __rtld_ifunc_symref;
+#endif
 
 /* search.c */
 Obj_Entry *_rtld_load_library(const char *, const Obj_Entry *, int,

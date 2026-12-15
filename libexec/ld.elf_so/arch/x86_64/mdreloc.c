@@ -182,6 +182,19 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 			break;
 		}
 
+		if (RTLD_IFUNC_SYMREF(ELF_R_TYPE(rela->r_info)) &&
+		    ELF_ST_TYPE(def->st_info) == STT_GNU_IFUNC) {
+			/*
+			 * The address of an indirect function: the
+			 * function its resolver selects, which may live in
+			 * an object not yet relocated.  Bound once all
+			 * objects are, in _rtld_call_ifunc_symrefs.
+			 */
+			if (obj->ifunc_remaining_symref == 0)
+				obj->ifunc_remaining_symref = obj->relalim - rela;
+			continue;
+		}
+
 		switch (ELF_R_TYPE(rela->r_info)) {
 		case R_TYPE(NONE):
 			break;
@@ -340,8 +353,16 @@ _rtld_relocate_plt_object(const Obj_Entry *obj, const Elf_Rela *rela, Elf_Addr *
 		return 0;
 
 	if (ELF_ST_TYPE(def->st_info) == STT_GNU_IFUNC) {
-		if (tp == NULL)
+		if (tp == NULL) {
+			/*
+			 * Bound now: once all objects are relocated, in
+			 * _rtld_call_ifunc_symrefs, before RELRO.
+			 */
+			if (obj->ifunc_remaining_pltsym == 0)
+				((Obj_Entry *)__UNCONST(obj))->
+				    ifunc_remaining_pltsym = obj->pltrelalim - rela;
 			return 0;
+		}
 		new_value = _rtld_resolve_ifunc(defobj, def);
 	} else {
 		new_value = (Elf_Addr)(defobj->relocbase + def->st_value +

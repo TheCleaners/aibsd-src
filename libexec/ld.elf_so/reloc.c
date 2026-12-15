@@ -187,6 +187,12 @@ _rtld_do_copy_relocations(const Obj_Entry *dstobj)
 	 * at which point we will make the ifunc resolution read-only
 	 * too.
 	 */
+#ifdef RTLD_IFUNC_SYMREF
+	if (!dstobj->z_now && (dstobj->ifunc_remaining_symref != 0 ||
+	    dstobj->ifunc_remaining_pltsym != 0))
+		((Obj_Entry *)__UNCONST(dstobj))->relro_deferred = 1;
+	else
+#endif
 	if (!dstobj->z_now && _rtld_relro(dstobj, true) == -1)
 		return -1;
 #endif
@@ -352,6 +358,16 @@ _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 		if (obj->pltgot != NULL)
 			_rtld_setup_pltgot(obj);
 #ifdef GNU_RELRO
+#ifdef RTLD_IFUNC_SYMREF
+		/*
+		 * Addresses of indirect functions still to be stored, in
+		 * the GOT: RELRO after _rtld_call_ifunc_symrefs.
+		 */
+		if (obj->ifunc_remaining_symref != 0 ||
+		    obj->ifunc_remaining_pltsym != 0)
+			obj->relro_deferred = 1;
+		else
+#endif
 		if (_rtld_relro(obj, false) == -1) {
 			obj->relocstate = OBJRELOC_FAILED;
 			return -1;
@@ -383,6 +399,112 @@ _rtld_resolve_ifunc2(const Obj_Entry *obj, Elf_Addr addr)
 
 	return target;
 }
+
+#ifdef RTLD_IFUNC_SYMREF
+/*
+ * Exported as a marker: a library whose indirect functions must not be
+ * reached through their resolvers refers to it, so that an older
+ * ld.elf_so, which binds non-PLT references to the resolver, refuses
+ * to load it instead of letting it compute garbage.
+ */
+__dso_public const int __rtld_ifunc_symref = 1;
+
+/*
+ * Store the addresses of indirect functions that non-PLT relocations
+ * (RTLD_IFUNC_SYMREF) refer to: what the resolver selects, so that a
+ * pointer to such a function calls the function, not its resolver.
+ * Likewise the PLT slots of indirect functions in objects bound now,
+ * which would otherwise bind lazily into a GOT already read-only.
+ * The relocation passes left these slots alone and noted the first;
+ * this runs once every object is relocated, so a resolver may use
+ * what other objects define, and before their RELRO is protected.  Resolvers run without the lock, as
+ * for IRELATIVE; a dlopen from one ends the pass (objgen), which then
+ * resumes from where it stopped.
+ */
+void
+_rtld_call_ifunc_symrefs(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
+{
+	const Elf_Sym *def;
+	const Obj_Entry *defobj;
+	Elf_Addr *where, target;
+	unsigned long type;
+#if defined(__i386__) || defined(__arm__)
+	const Elf_Rel *rel;
+
+	while (obj->ifunc_remaining_pltsym > 0 &&
+	    _rtld_objgen == cur_objgen) {
+		rel = obj->pltrellim - obj->ifunc_remaining_pltsym--;
+		where = (Elf_Addr *)(obj->relocbase + rel->r_offset);
+		if (ELF_R_TYPE(rel->r_info) != R_TYPE(JUMP_SLOT))
+			continue;
+		def = _rtld_find_plt_symdef(ELF_R_SYM(rel->r_info), obj,
+		    &defobj, false);
+#else
+	const Elf_Rela *rela;
+
+	while (obj->ifunc_remaining_pltsym > 0 &&
+	    _rtld_objgen == cur_objgen) {
+		rela = obj->pltrelalim - obj->ifunc_remaining_pltsym--;
+		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		if (ELF_R_TYPE(rela->r_info) != R_TYPE(JUMP_SLOT))
+			continue;
+		def = _rtld_find_plt_symdef(ELF_R_SYM(rela->r_info), obj,
+		    &defobj, false);
+#endif
+		if (def == NULL || ELF_ST_TYPE(def->st_info) != STT_GNU_IFUNC)
+			continue;
+		_rtld_exclusive_exit(mask);
+		target = _rtld_resolve_ifunc2(defobj,
+		    (Elf_Addr)defobj->relocbase + def->st_value);
+		_rtld_exclusive_enter(mask);
+		if (*where != target)
+			*where = target;
+	}
+
+#if defined(__i386__) || defined(__arm__)
+	while (obj->ifunc_remaining_symref > 0 &&
+	    _rtld_objgen == cur_objgen) {
+		rel = obj->rellim - obj->ifunc_remaining_symref--;
+		type = ELF_R_TYPE(rel->r_info);
+		where = (Elf_Addr *)(obj->relocbase + rel->r_offset);
+		if (!RTLD_IFUNC_SYMREF(type))
+			continue;
+		def = _rtld_find_symdef(ELF_R_SYM(rel->r_info), obj,
+		    &defobj, false);
+#else
+	while (obj->ifunc_remaining_symref > 0 &&
+	    _rtld_objgen == cur_objgen) {
+		rela = obj->relalim - obj->ifunc_remaining_symref--;
+		type = ELF_R_TYPE(rela->r_info);
+		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		if (!RTLD_IFUNC_SYMREF(type))
+			continue;
+		def = _rtld_find_symdef(ELF_R_SYM(rela->r_info), obj,
+		    &defobj, false);
+#endif
+		/* Found in the first pass, so found again. */
+		if (def == NULL || ELF_ST_TYPE(def->st_info) != STT_GNU_IFUNC)
+			continue;
+		_rtld_exclusive_exit(mask);
+		target = _rtld_resolve_ifunc2(defobj,
+		    (Elf_Addr)defobj->relocbase + def->st_value);
+		_rtld_exclusive_enter(mask);
+#if defined(__i386__) || defined(__arm__)
+		target += *where;	/* the implicit addend, left in place */
+#elif defined(__x86_64__)
+		if (type == R_TYPE(64))	/* GLOB_DAT: S */
+			target += rela->r_addend;
+#else
+		target += rela->r_addend;
+#endif
+		rdbg(("ifunc symref %s in %s --> %p in %s",
+		    defobj->strtab + def->st_name, obj->path,
+		    (void *)target, defobj->path));
+		if (*where != target)
+			*where = target;
+	}
+}
+#endif
 
 #if \
     !defined(RTLD_COMMON_CALL_IFUNC_RELA) && \
@@ -447,6 +569,9 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		if (*where != target)
 			*where = target;
 	}
+#ifdef RTLD_IFUNC_SYMREF
+	_rtld_call_ifunc_symrefs(obj, mask, cur_objgen);
+#endif
 }
 #endif
 
@@ -481,5 +606,8 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 				*where = target;
 		}
 	}
+#ifdef RTLD_IFUNC_SYMREF
+	_rtld_call_ifunc_symrefs(obj, mask, cur_objgen);
+#endif
 }
 #endif

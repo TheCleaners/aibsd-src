@@ -24,5 +24,6 @@
     __gnu_Unwind_Find_exidx;
     __dl_cxa_refcount;
     __locked_fork;
+    __rtld_ifunc_symref;
   local: *;
 };

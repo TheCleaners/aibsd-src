@@ -614,6 +614,8 @@ _rtld_call_ifunc_functions(sigset_t *mask, Obj_Entry *obj, u_int cur_objgen)
 	if (obj->ifunc_remaining
 #if defined(IFUNC_NONPLT)
 	    || obj->ifunc_remaining_nonplt
+	    || obj->ifunc_remaining_symref
+	    || obj->ifunc_remaining_pltsym
 #endif
 	) {
 		_rtld_call_ifunc(obj, mask, cur_objgen);
@@ -622,6 +624,13 @@ _rtld_call_ifunc_functions(sigset_t *mask, Obj_Entry *obj, u_int cur_objgen)
 			return true;
 		}
 	}
+#ifdef GNU_RELRO
+	if (obj->relro_deferred) {
+		obj->relro_deferred = 0;
+		if (_rtld_relro(obj, obj == _rtld_objmain) == -1)
+			_rtld_die();
+	}
+#endif
 	_rtld_initfini_exit(obj);
 	return false;
 }

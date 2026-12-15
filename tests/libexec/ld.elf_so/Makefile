@@ -114,6 +114,9 @@ PROGS+=			h_ifunc
 SRCS.h_ifunc=		h_ifunc.c
 IFUNCDIR!=		cd ${.CURDIR}/helper_ifunc_dso && ${PRINTOBJDIR}
 LDADD.h_ifunc=		-Wl,-rpath,${TESTSDIR} -L${IFUNCDIR} -lh_helper_ifunc_dso
+PROGS+=			h_ifunc_now
+SRCS.h_ifunc_now=	h_ifunc.c
+LDADD.h_ifunc_now=	${LDADD.h_ifunc} -Wl,-z,now
 
 PROGS+=			h_locking
 SRCS.h_locking=		h_locking.c

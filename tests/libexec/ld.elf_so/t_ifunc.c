@@ -91,12 +91,18 @@ ATF_TC_BODY(rtld_ifunc, tc)
 		error = dlerror();
 		ATF_CHECK(error == NULL);
 
-		char *command;
-		easprintf(&command, "%s/h_ifunc %lld",
-		    atf_tc_get_config_var(tc, "srcdir"), expected_result[i]);
-		if (system(command) != EXIT_SUCCESS)
-			atf_tc_fail("Test failed; see output for details");
-		free(command);
+		/* Called directly and through pointers; lazy and now. */
+		static const char *const progs[] = { "h_ifunc", "h_ifunc_now" };
+		for (size_t p = 0; p < __arraycount(progs); p++) {
+			char *command;
+			easprintf(&command, "%s/%s %lld",
+			    atf_tc_get_config_var(tc, "srcdir"), progs[p],
+			    expected_result[i]);
+			if (system(command) != EXIT_SUCCESS)
+				atf_tc_fail("%s failed for %lld", progs[p],
+				    expected_result[i]);
+			free(command);
+		}
 	}
 }
 

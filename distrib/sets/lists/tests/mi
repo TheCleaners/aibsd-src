@@ -4409,6 +4409,7 @@
 ./usr/tests/libexec/ld.elf_so/h_helper_symver_dso1	tests-libexec-tests	compattestfile,atf
 ./usr/tests/libexec/ld.elf_so/h_helper_symver_dso2	tests-libexec-tests	compattestfile,atf
 ./usr/tests/libexec/ld.elf_so/h_ifunc			tests-libexec-tests	compattestfile,atf,pic
+./usr/tests/libexec/ld.elf_so/h_ifunc_now	tests-libexec-tests	compattestfile,atf,pic
 ./usr/tests/libexec/ld.elf_so/h_locking			tests-libexec-tests	compattestfile,atf,pic
 ./usr/tests/libexec/ld.elf_so/h_r_rel_nopack		tests-libexec-tests	compattestfile,atf,pic
 ./usr/tests/libexec/ld.elf_so/h_r_rel_pack		tests-libexec-tests	compattestfile,atf,pic

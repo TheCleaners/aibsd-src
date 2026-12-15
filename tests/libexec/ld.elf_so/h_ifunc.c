@@ -33,9 +33,19 @@
 
 extern long long ifunc(void);
 
+/*
+ * The address of the indirect function, taken in the program: in data
+ * the dynamic linker makes read-only after relocation (an absolute
+ * relocation), and loaded from the GOT (GLOB_DAT) in main.  Both must
+ * be the function the resolver selected, not the resolver.
+ */
+static long long (*const volatile ifunc_ptr)(void) = ifunc;
+
 int
 main(int argc, char **argv)
 {
+	long long (*volatile got_ptr)(void) = ifunc;
+	long long want;
 
 	if (argc != 2)
 		return 1;
@@ -45,6 +55,8 @@ main(int argc, char **argv)
 #if defined(__hppa__)
 	return 1;
 #else
-	return ifunc() != atoll(argv[1]);
+	want = atoll(argv[1]);
+	return ifunc() != want || (*ifunc_ptr)() != want ||
+	    (*got_ptr)() != want;
 #endif
 }
