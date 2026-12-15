@@ -4147,6 +4147,7 @@
 ./usr/tests/lib/libm/t_sqrt				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_tan				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_tanh				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_ulp			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libnvmm					tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libnvmm/Atffile				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libnvmm/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
