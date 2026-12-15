@@ -37,6 +37,13 @@ SRCS+=	malloc.c aligned_alloc.c
 .   endif
 .endif
 
+# C23 free_sized/free_aligned_sized: jemalloc's sized frees when free()
+# is libc's own, plain free() otherwise (see free_sized.c)
+SRCS+=	free_sized.c
+.if ${RUMPRUN} != "yes" && ${USE_JEMALLOC} != "no" && ${HAVE_JEMALLOC} > 100
+CPPFLAGS.free_sized.c+=	-D_FREE_SIZED_JEMALLOC
+.endif
+
 CPPFLAGS.strtol.c+=	-I${LIBCDIR}/../../common/lib/libc/stdlib
 CPPFLAGS.strtoq.c+=	-I${LIBCDIR}/../../common/lib/libc/stdlib
 CPPFLAGS.strtouq.c+=	-I${LIBCDIR}/../../common/lib/libc/stdlib
@@ -86,6 +93,7 @@ MLINKS+=insque.3 remque.3
 MLINKS+=jemalloc.3 malloc.conf.5
 MLINKS+=lsearch.3 lfind.3
 MLINKS+=malloc.3 calloc.3 malloc.3 realloc.3 malloc.3 free.3
+MLINKS+=malloc.3 free_sized.3 malloc.3 free_aligned_sized.3
 MLINKS+=posix_memalign.3 aligned_alloc.3
 MLINKS+=ptsname.3 ptsname_r.3
 MLINKS+=qsort.3 heapsort.3 qsort.3 mergesort.3

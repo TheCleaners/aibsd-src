@@ -255,6 +255,15 @@ __dead void quick_exit(int);
 #endif
 
 /*
+ * ISO/IEC 9899:2024 (C23) 7.24.3.4, 7.24.3.5
+ */
+#if (__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE) || \
+    defined(_NETBSD_SOURCE)
+void	free_sized(void *, size_t);
+void	free_aligned_sized(void *, size_t, size_t);
+#endif
+
+/*
  * The Open Group Base Specifications, Issue 6; IEEE Std 1003.1-2001 (POSIX)
  */
 #if (_POSIX_C_SOURCE - 0) >= 200112L || (_XOPEN_SOURCE - 0) >= 600 || \
