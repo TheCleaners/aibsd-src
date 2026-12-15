@@ -451,7 +451,11 @@ MAN+=	acos.3 acosh.3 asin.3 asinh.3 atan.3 atan2.3 atanh.3 \
 	math.3 modf.3 nextafter.3 pow.3 \
 	remainder.3 rint.3 round.3 \
 	scalbn.3 sincos.3 sin.3 sinh.3 sqrt.3 \
-	tan.3 tanh.3 trunc.3 fmax.3 fdim.3
+	tan.3 tanh.3 trunc.3 fmax.3 fdim.3 \
+	cospi.3 sinpi.3 tanpi.3
+MLINKS+=cospi.3 cospif.3 cospi.3 cospil.3 \
+	sinpi.3 sinpif.3 sinpi.3 sinpil.3 \
+	tanpi.3 tanpif.3 tanpi.3 tanpil.3
 
 # fenv.h interface
 MAN+=	feclearexcept.3 feenableexcept.3 fegetenv.3 fegetround.3 fenv.3

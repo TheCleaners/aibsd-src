@@ -13595,6 +13595,9 @@
 ./usr/share/man/cat3/coshf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/coshl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/cosl.0			comp-c-catman		.cat
+./usr/share/man/cat3/cospi.0			comp-c-catman		.cat
+./usr/share/man/cat3/cospif.0			comp-c-catman		.cat
+./usr/share/man/cat3/cospil.0			comp-c-catman		.cat
 ./usr/share/man/cat3/cpow.0			comp-c-catman		complex,.cat
 ./usr/share/man/cat3/cpowf.0			comp-c-catman		complex,.cat
 ./usr/share/man/cat3/cpowl.0			comp-c-catman		complex,.cat
@@ -17184,6 +17187,9 @@
 ./usr/share/man/cat3/sinhf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/sinhl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/sinl.0			comp-c-catman		.cat
+./usr/share/man/cat3/sinpi.0			comp-c-catman		.cat
+./usr/share/man/cat3/sinpif.0			comp-c-catman		.cat
+./usr/share/man/cat3/sinpil.0			comp-c-catman		.cat
 ./usr/share/man/cat3/skey.0			comp-c-catman		skey,.cat
 ./usr/share/man/cat3/skey_authenticate.0	comp-c-catman		skey,.cat
 ./usr/share/man/cat3/skey_get_algorithm.0	comp-c-catman		skey,.cat
@@ -17740,6 +17746,9 @@
 ./usr/share/man/cat3/tanhf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/tanhl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/tanl.0			comp-c-catman		.cat
+./usr/share/man/cat3/tanpi.0			comp-c-catman		.cat
+./usr/share/man/cat3/tanpif.0			comp-c-catman		.cat
+./usr/share/man/cat3/tanpil.0			comp-c-catman		.cat
 ./usr/share/man/cat3/tcdrain.0			comp-c-catman		.cat
 ./usr/share/man/cat3/tcflow.0			comp-c-catman		.cat
 ./usr/share/man/cat3/tcflush.0			comp-c-catman		.cat
@@ -22580,6 +22589,9 @@
 ./usr/share/man/html3/coshf.html		comp-c-htmlman		html
 ./usr/share/man/html3/coshl.html		comp-c-htmlman		html
 ./usr/share/man/html3/cosl.html			comp-c-htmlman		html
+./usr/share/man/html3/cospi.html		comp-c-htmlman		html
+./usr/share/man/html3/cospif.html		comp-c-htmlman		html
+./usr/share/man/html3/cospil.html		comp-c-htmlman		html
 ./usr/share/man/html3/cpow.html			comp-c-htmlman		complex,html
 ./usr/share/man/html3/cpowf.html		comp-c-htmlman		complex,html
 ./usr/share/man/html3/cpowl.html		comp-c-htmlman		complex,html
@@ -26139,6 +26151,9 @@
 ./usr/share/man/html3/sinhf.html		comp-c-htmlman		html
 ./usr/share/man/html3/sinhl.html		comp-c-htmlman		html
 ./usr/share/man/html3/sinl.html			comp-c-htmlman		html
+./usr/share/man/html3/sinpi.html		comp-c-htmlman		html
+./usr/share/man/html3/sinpif.html		comp-c-htmlman		html
+./usr/share/man/html3/sinpil.html		comp-c-htmlman		html
 ./usr/share/man/html3/skey.html			comp-c-htmlman		skey,html
 ./usr/share/man/html3/skey_authenticate.html	comp-c-htmlman		skey,html
 ./usr/share/man/html3/skey_get_algorithm.html	comp-c-htmlman		skey,html
@@ -26681,6 +26696,9 @@
 ./usr/share/man/html3/tanhf.html		comp-c-htmlman		html
 ./usr/share/man/html3/tanhl.html		comp-c-htmlman		html
 ./usr/share/man/html3/tanl.html			comp-c-htmlman		html
+./usr/share/man/html3/tanpi.html		comp-c-htmlman		html
+./usr/share/man/html3/tanpif.html		comp-c-htmlman		html
+./usr/share/man/html3/tanpil.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcdrain.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcflow.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcflush.html		comp-c-htmlman		html
@@ -31529,6 +31547,9 @@
 ./usr/share/man/man3/coshf.3			comp-c-man		.man
 ./usr/share/man/man3/coshl.3			comp-c-man		.man
 ./usr/share/man/man3/cosl.3			comp-c-man		.man
+./usr/share/man/man3/cospi.3			comp-c-man		.man
+./usr/share/man/man3/cospif.3			comp-c-man		.man
+./usr/share/man/man3/cospil.3			comp-c-man		.man
 ./usr/share/man/man3/cpow.3			comp-c-man		complex,.man
 ./usr/share/man/man3/cpowf.3			comp-c-man		complex,.man
 ./usr/share/man/man3/cpowl.3			comp-c-man		complex,.man
@@ -35149,6 +35170,9 @@
 ./usr/share/man/man3/sinhf.3			comp-c-man		.man
 ./usr/share/man/man3/sinhl.3			comp-c-man		.man
 ./usr/share/man/man3/sinl.3			comp-c-man		.man
+./usr/share/man/man3/sinpi.3			comp-c-man		.man
+./usr/share/man/man3/sinpif.3			comp-c-man		.man
+./usr/share/man/man3/sinpil.3			comp-c-man		.man
 ./usr/share/man/man3/skey.3			comp-c-man		skey,.man
 ./usr/share/man/man3/skey_authenticate.3	comp-c-man		skey,.man
 ./usr/share/man/man3/skey_get_algorithm.3	comp-c-man		skey,.man
@@ -35705,6 +35729,9 @@
 ./usr/share/man/man3/tanhf.3			comp-c-man		.man
 ./usr/share/man/man3/tanhl.3			comp-c-man		.man
 ./usr/share/man/man3/tanl.3			comp-c-man		.man
+./usr/share/man/man3/tanpi.3			comp-c-man		.man
+./usr/share/man/man3/tanpif.3			comp-c-man		.man
+./usr/share/man/man3/tanpil.3			comp-c-man		.man
 ./usr/share/man/man3/tcdrain.3			comp-c-man		.man
 ./usr/share/man/man3/tcflow.3			comp-c-man		.man
 ./usr/share/man/man3/tcflush.3			comp-c-man		.man
