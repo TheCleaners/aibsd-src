@@ -1,0 +1,25 @@
+CORE-MATH
+=========
+
+Correctly rounded implementations of the C mathematical functions, from
+the CORE-MATH project (https://core-math.gitlabpages.inria.fr/), under
+the MIT license (dist/LICENSE).  "Correctly rounded" means the result is
+the representable value nearest the exact one, in all four rounding
+modes, for every input.
+
+dist/ is upstream's source, unmodified (tools/import/README); it holds
+only the files libm builds.  Upstream has no release tags, so
+import.conf names the commit.
+
+Use in libm (lib/libm/Makefile):
+
+  binary32/	the float functions.  They replace the msun float
+		versions of the classic functions and provide the C23
+		additions (acospif, asinpif, atanpif, atan2pif, exp10f,
+		exp10m1f, exp2m1f, log10p1f, log2p1f, rsqrtf).  Each file
+		defines cr_<name>; libm compiles it with -Dcr_<name>=<name>
+		and with CORE_MATH_SUPPORT_ERRNO, so errno is set on domain
+		and range errors as the replaced versions did.
+
+To bring in another file, add it to [paths] in import.conf and import
+again.
