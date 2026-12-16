@@ -38,7 +38,17 @@
 #include <linux/build_bug.h>	/* XXX */
 
 #define	BUG()			panic("%s:%d: BUG!", __FILE__, __LINE__)
-#define	BUG_ON(CONDITION)	KASSERT(!(CONDITION))
+/*
+ * As in Linux, the condition is always evaluated and checked, also in
+ * kernels without DIAGNOSTIC: Linux code puts calls with side effects
+ * in it (BUG_ON(f(x)) runs f).  KASSERT would drop the expression.
+ */
+#define	BUG_ON(CONDITION)						\
+do {									\
+	if (__predict_false(CONDITION))					\
+		panic("%s:%d: BUG_ON(%s)", __FILE__, __LINE__,		\
+		    #CONDITION);						\
+} while (0)
 
 /* XXX Rate limit?  */
 #define WARN(CONDITION, FMT, ...)					\
