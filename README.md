@@ -62,8 +62,10 @@ Contributions are welcome however they were made, AI-assisted or
 AI-written included, with no attribution asked.  See
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Bugs found in aiBSD belong to aiBSD, not to NetBSD's bug database,
-unless you have reproduced them on NetBSD itself.  NetBSD does not accept
+Report bugs found in aiBSD as
+[issues](https://github.com/TheCleaners/aibsd-src/issues) here, not to
+NetBSD's bug database, unless you have reproduced them on NetBSD
+itself.  NetBSD does not accept
 AI-generated patches or bug reports; please respect that when you
 report anything to them.
 
