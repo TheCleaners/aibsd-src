@@ -24,13 +24,16 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd August 22, 2016
+.Dd December 15, 2026
 .Dt ILOGB 3
 .Os
 .Sh NAME
 .Nm ilogb ,
 .Nm ilogbf ,
-.Nm ilogbl
+.Nm ilogbl ,
+.Nm llogb ,
+.Nm llogbf ,
+.Nm llogbl
 .Nd an unbiased exponent
 .Sh LIBRARY
 .Lb libm
@@ -42,6 +45,12 @@
 .Fn ilogbf "float x"
 .Ft int
 .Fn ilogbl "long double x"
+.Ft long
+.Fn llogb "double x"
+.Ft long
+.Fn llogbf "float x"
+.Ft long
+.Fn llogbl "long double x"
 .Sh DESCRIPTION
 The
 .Fn ilogb ,
@@ -63,6 +72,21 @@ is the radix of the machine's floating-point arithmetic defined by the
 .Dv FLT_RADIX
 constant in
 .In float.h .
+.Pp
+The
+.Fn llogb
+functions differ only in returning a
+.Vt long ,
+with
+.Dv FP_LLOGB0 ,
+.Dv LONG_MAX
+and
+.Dv FP_LLOGBNAN
+in place of
+.Dv FP_ILOGB0 ,
+.Dv INT_MAX
+and
+.Dv FP_ILOGBNAN .
 .Sh RETURN VALUES
 As described above, upon successful completion,
 the functions return the exponent.
@@ -100,5 +124,11 @@ a domain error occurs but an unspecified value is returned.
 .Xr logb 3 ,
 .Xr math 3
 .Sh STANDARDS
-The described functions conform to
-.St -isoC-99 .
+The
+.Fn ilogb
+functions conform to
+.St -isoC-99 ,
+the
+.Fn llogb
+functions to
+.St -isoC-2023 .

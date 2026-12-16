@@ -1,0 +1,97 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt TOTALORDER 3
+.Os
+.Sh NAME
+.Nm totalorder ,
+.Nm totalorderf ,
+.Nm totalorderl ,
+.Nm totalordermag ,
+.Nm totalordermagf ,
+.Nm totalordermagl
+.Nd IEEE 754 total order of floating-point encodings
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.Fd #define __STDC_WANT_IEC_60559_EXT__
+.In math.h
+.Ft int
+.Fn totalorder "const double *x" "const double *y"
+.Ft int
+.Fn totalorderf "const float *x" "const float *y"
+.Ft int
+.Fn totalorderl "const long double *x" "const long double *y"
+.Ft int
+.Fn totalordermag "const double *x" "const double *y"
+.Ft int
+.Fn totalordermagf "const float *x" "const float *y"
+.Ft int
+.Fn totalordermagl "const long double *x" "const long double *y"
+.Sh DESCRIPTION
+.Fn totalorder
+returns nonzero if
+.Pf * Fa x
+comes before or is equal to
+.Pf * Fa y
+in the total order of IEEE 754:
+.Bd -literal -offset indent
+\-qNaN < \-sNaN < \-Inf < negative numbers < \-0
+    < +0 < positive numbers < +Inf < +sNaN < +qNaN
+.Ed
+.Pp
+NaNs of the same sign and kind order by payload, larger payloads
+farther from zero.
+.Fn totalordermag
+compares the absolute values in the same way.
+.Pp
+The functions read the encodings, so they raise no floating-point
+exception, not even for a signaling NaN, and the arguments are
+pointers so that no conversion can quiet one.
+.Pp
+On the 80-bit extended format of x86 a pseudo-denormal orders as the
+number it stands for, and an encoding that represents no value
+(unnormal, pseudo-infinity, pseudo-NaN) orders just below the
+canonical encoding with the same exponent and fraction.
+.Sh SEE ALSO
+.Xr fmaximum 3 ,
+.Xr getpayload 3 ,
+.Xr math 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 ,
+Annex F; they are the IEEE 754 operations totalOrder and
+totalOrderMag.
+They are declared when
+.Dv __STDC_WANT_IEC_60559_EXT__
+is defined before
+.In math.h
+is included, or in the default
+.Dv _NETBSD_SOURCE
+environment.

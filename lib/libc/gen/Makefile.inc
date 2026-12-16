@@ -118,6 +118,9 @@ MLINKS+=extattr_copy_file.3 extattr_copy_fd.3 \
 	extattr_copy_file.3 cpxattr.3 \
 	extattr_copy_file.3 fcpxattr.3 \
 	extattr_copy_file.3 lcpxattr.3
+MLINKS+=fpclassify.3 issignaling.3 fpclassify.3 issubnormal.3 \
+	fpclassify.3 iszero.3
+MLINKS+=isgreater.3 iseqsig.3
 MLINKS+=fpgetmask.3 fpgetround.3 fpgetmask.3 fpgetsticky.3 \
 	fpgetmask.3 fpsetmask.3 fpgetmask.3 fpsetround.3 \
 	fpgetmask.3 fpsetsticky.3 fpgetmask.3 fpgetprec.3 \

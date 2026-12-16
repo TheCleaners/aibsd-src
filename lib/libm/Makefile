@@ -386,6 +386,8 @@ COMMON_SRCS+= b_exp.c b_log.c \
 	s_rint.c s_rintf.c \
 	s_round.c s_roundf.c s_roundl.c s_roundeven.c s_roundevenl.c \
 	s_fmaximum.c \
+	s_canonicalize.c s_fromfp.c s_iseqsig.c s_llogb.c s_nextup.c \
+	s_payload.c s_totalorder.c \
 	s_scalbn.c \
 	s_scalbnf.c s_scalbnl.c s_signgam.c s_significand.c s_significandf.c \
 	s_sincos.c s_sincosf.c s_sincosl.c s_sin.c \
@@ -417,6 +419,8 @@ COMMON_SRCS+= compat_cabs.c compat_cabsf.c
 # would inline their floor calls with cvttsd2si, which does.
 COPTS.s_round.c+=	-fno-builtin-floor
 COPTS.s_roundf.c+=	-fno-builtin-floorf
+# fromfp relies on the library's exact roundings, not inline ones.
+COPTS.s_fromfp.c+=	-fno-builtin
 COPTS.compat_cabs.c=	${${ACTIVE_CC} == "gcc":? -fno-builtin-cabs :}
 COPTS.compat_cabsf.c=	${${ACTIVE_CC} == "gcc":? -fno-builtin-cabsf :}
 
@@ -618,7 +622,8 @@ MAN+=	acos.3 acosh.3 asin.3 asinh.3 atan.3 atan2.3 atanh.3 \
 	remainder.3 rint.3 round.3 \
 	scalbn.3 sincos.3 sin.3 sinh.3 sqrt.3 \
 	tan.3 tanh.3 trunc.3 fmax.3 fdim.3 \
-	cospi.3 fmaximum.3 roundeven.3 sinpi.3 tanpi.3
+	canonicalize.3 cospi.3 fmaximum.3 fromfp.3 getpayload.3 nextup.3 \
+	roundeven.3 sinpi.3 tanpi.3 totalorder.3
 MLINKS+=fmaximum.3 fmaximumf.3 \
 	fmaximum.3 fmaximuml.3 \
 	fmaximum.3 fminimum.3 \
@@ -642,6 +647,38 @@ MLINKS+=fmaximum.3 fmaximumf.3 \
 	fmaximum.3 fminimum_mag_num.3 \
 	fmaximum.3 fminimum_mag_numf.3 \
 	fmaximum.3 fminimum_mag_numl.3
+MLINKS+=canonicalize.3 canonicalizef.3 \
+	canonicalize.3 canonicalizel.3 \
+	canonicalize.3 iscanonical.3 \
+	fromfp.3 fromfpf.3 \
+	fromfp.3 fromfpl.3 \
+	fromfp.3 ufromfp.3 \
+	fromfp.3 ufromfpf.3 \
+	fromfp.3 ufromfpl.3 \
+	fromfp.3 fromfpx.3 \
+	fromfp.3 fromfpxf.3 \
+	fromfp.3 fromfpxl.3 \
+	fromfp.3 ufromfpx.3 \
+	fromfp.3 ufromfpxf.3 \
+	fromfp.3 ufromfpxl.3 \
+	getpayload.3 getpayloadf.3 \
+	getpayload.3 getpayloadl.3 \
+	getpayload.3 setpayload.3 \
+	getpayload.3 setpayloadf.3 \
+	getpayload.3 setpayloadl.3 \
+	getpayload.3 setpayloadsig.3 \
+	getpayload.3 setpayloadsigf.3 \
+	getpayload.3 setpayloadsigl.3 \
+	nextup.3 nextupf.3 \
+	nextup.3 nextupl.3 \
+	nextup.3 nextdown.3 \
+	nextup.3 nextdownf.3 \
+	nextup.3 nextdownl.3 \
+	totalorder.3 totalorderf.3 \
+	totalorder.3 totalorderl.3 \
+	totalorder.3 totalordermag.3 \
+	totalorder.3 totalordermagf.3 \
+	totalorder.3 totalordermagl.3
 MLINKS+=cospi.3 cospif.3 cospi.3 cospil.3 \
 	roundeven.3 roundevenf.3 roundeven.3 roundevenl.3 \
 	sinpi.3 sinpif.3 sinpi.3 sinpil.3 \
@@ -709,7 +746,8 @@ MLINKS+=hypot.3 hypotf.3 \
 MLINKS+=ieee_test.3 logb.3 ieee_test.3 logbf.3 ieee_test.3 logbl.3
 MLINKS+=ieee_test.3 scalb.3 ieee_test.3 scalbf.3
 MLINKS+=ieee_test.3 significand.3 ieee_test.3 significandf.3
-MLINKS+=ilogb.3 ilogbf.3 ilogb.3 ilogbl.3
+MLINKS+=ilogb.3 ilogbf.3 ilogb.3 ilogbl.3 \
+	ilogb.3 llogb.3 ilogb.3 llogbf.3 ilogb.3 llogbl.3
 MLINKS+=isinff.3 isnanf.3
 MLINKS+=j0.3 j0f.3 j0.3 j1.3 j0.3 j1f.3 j0.3 jn.3 j0.3 jnf.3 \
 	j0.3 y0.3 j0.3 y0f.3 j0.3 y1.3 j0.3 y1f.3 j0.3 yn.3 j0.3 ynf.3

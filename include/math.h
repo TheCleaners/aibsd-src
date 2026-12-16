@@ -547,6 +547,115 @@ double		fminimum_mag_num(double, double);
 float		fminimum_mag_numf(float, float);
 long double	fminimum_mag_numl(long double, long double);
 
+/* 7.12#13: rounding directions for fromfp and friends */
+#define	FP_INT_UPWARD			0
+#define	FP_INT_DOWNWARD			1
+#define	FP_INT_TOWARDZERO		2
+#define	FP_INT_TONEARESTFROMZERO	3
+#define	FP_INT_TONEAREST		4
+
+/* 7.12#19 llogb exceptional input result value macros */
+#define	FP_LLOGB0	LONG_MIN
+#define	FP_LLOGBNAN	LONG_MAX
+
+/* 7.12.3.3 int iscanonical(real-floating x) */
+#ifdef __HAVE_LONG_DOUBLE
+#define	iscanonical(__x)						\
+	((sizeof (__x) == sizeof (long double))				\
+	?	__iscanonicall(__x)					\
+	:	((void)(__x), 1))
+#else
+#define	iscanonical(__x)	((void)(__x), 1)
+#endif
+
+/* 7.12.3.8 int issignaling(real-floating x) */
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_issignaling)
+#define	issignaling(__x)	__builtin_issignaling(__x)
+#endif
+#endif
+#ifndef issignaling
+#define	issignaling(__x)	__fpmacro_unary_floating(issignaling, __x)
+#endif
+
+/* 7.12.3.9 int issubnormal(real-floating x) */
+#define	issubnormal(__x)	(fpclassify(__x) == FP_SUBNORMAL)
+
+/* 7.12.3.10 int iszero(real-floating x) */
+#define	iszero(__x)		(fpclassify(__x) == FP_ZERO)
+
+/* 7.12.17.7 int iseqsig(real-floating x, real-floating y) */
+#ifdef __HAVE_LONG_DOUBLE
+#define	iseqsig(__x, __y)						\
+	((sizeof ((__x) + (__y)) == sizeof (float))			\
+	?	__iseqsigf((__x), (__y))				\
+	: (sizeof ((__x) + (__y)) == sizeof (double))			\
+	?	__iseqsigd((__x), (__y))				\
+	:	__iseqsigl((__x), (__y)))
+#else
+#define	iseqsig(__x, __y)						\
+	((sizeof ((__x) + (__y)) == sizeof (float))			\
+	?	__iseqsigf((__x), (__y))				\
+	:	__iseqsigd((__x), (__y)))
+#endif
+
+int		__iscanonicall(long double);
+int		__issignalingf(float);
+int		__issignalingd(double);
+int		__issignalingl(long double);
+int		__iseqsigf(float, float);
+int		__iseqsigd(double, double);
+int		__iseqsigl(long double, long double);
+
+/* 7.12.6.10 */
+long		llogb(double);
+long		llogbf(float);
+long		llogbl(long double);
+
+/* 7.12.9.10, 7.12.9.11 */
+double		fromfp(double, int, unsigned int);
+float		fromfpf(float, int, unsigned int);
+long double	fromfpl(long double, int, unsigned int);
+double		ufromfp(double, int, unsigned int);
+float		ufromfpf(float, int, unsigned int);
+long double	ufromfpl(long double, int, unsigned int);
+double		fromfpx(double, int, unsigned int);
+float		fromfpxf(float, int, unsigned int);
+long double	fromfpxl(long double, int, unsigned int);
+double		ufromfpx(double, int, unsigned int);
+float		ufromfpxf(float, int, unsigned int);
+long double	ufromfpxl(long double, int, unsigned int);
+
+/* 7.12.11.5 - 7.12.11.7 */
+double		nextup(double);
+float		nextupf(float);
+long double	nextupl(long double);
+double		nextdown(double);
+float		nextdownf(float);
+long double	nextdownl(long double);
+int		canonicalize(double *, const double *);
+int		canonicalizef(float *, const float *);
+int		canonicalizel(long double *, const long double *);
+
+/* F.10.12, F.10.13 (IEC 60559 extensions) */
+#if defined(__STDC_WANT_IEC_60559_EXT__) || defined(_NETBSD_SOURCE)
+int		totalorder(const double *, const double *);
+int		totalorderf(const float *, const float *);
+int		totalorderl(const long double *, const long double *);
+int		totalordermag(const double *, const double *);
+int		totalordermagf(const float *, const float *);
+int		totalordermagl(const long double *, const long double *);
+double		getpayload(const double *);
+float		getpayloadf(const float *);
+long double	getpayloadl(const long double *);
+int		setpayload(double *, double);
+int		setpayloadf(float *, float);
+int		setpayloadl(long double *, long double);
+int		setpayloadsig(double *, double);
+int		setpayloadsigf(float *, float);
+int		setpayloadsigl(long double *, long double);
+#endif
+
 /* 7.12.4.12, 7.12.4.13, 7.12.4.14 */
 double		cospi(double);
 float		cospif(float);

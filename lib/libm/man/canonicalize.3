@@ -1,0 +1,90 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt CANONICALIZE 3
+.Os
+.Sh NAME
+.Nm canonicalize ,
+.Nm canonicalizef ,
+.Nm canonicalizel ,
+.Nm iscanonical
+.Nd canonical floating-point encodings
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft int
+.Fn canonicalize "double *cx" "const double *x"
+.Ft int
+.Fn canonicalizef "float *cx" "const float *x"
+.Ft int
+.Fn canonicalizel "long double *cx" "const long double *x"
+.Ft int
+.Fn iscanonical "real-floating x"
+.Sh DESCRIPTION
+.Fn canonicalize
+stores in
+.Pf * Fa cx
+the canonical encoding of the value in
+.Pf * Fa x ;
+the two may point to the same object.
+A signaling NaN becomes the quiet NaN with the same sign and payload
+and raises
+.Dq invalid ;
+nothing else raises an exception.
+.Pp
+The macro
+.Fn iscanonical
+returns nonzero if its argument is encoded canonically.
+.Pp
+Every encoding of
+.Vt float ,
+.Vt double
+and binary128 is canonical.
+The 80-bit
+.Vt long double
+of x86 stores its integer bit explicitly, which allows encodings that
+are not canonical: a pseudo-denormal (exponent field 0, integer bit 1)
+stands for a number and is stored as that number's canonical encoding;
+an unnormal (nonzero exponent, integer bit 0), pseudo-infinity or
+pseudo-NaN represents no value, and
+.Fn canonicalizel
+leaves
+.Pf * Fa cx
+unchanged for it.
+.Sh RETURN VALUES
+.Fn canonicalize
+returns 0 when it stored a result and nonzero otherwise.
+.Sh SEE ALSO
+.Xr fpclassify 3 ,
+.Xr getpayload 3 ,
+.Xr math 3
+.Sh STANDARDS
+These functions and the macro conform to
+.St -isoC-2023 .

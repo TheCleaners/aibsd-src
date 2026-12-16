@@ -1,0 +1,144 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt FROMFP 3
+.Os
+.Sh NAME
+.Nm fromfp ,
+.Nm fromfpf ,
+.Nm fromfpl ,
+.Nm ufromfp ,
+.Nm ufromfpf ,
+.Nm ufromfpl ,
+.Nm fromfpx ,
+.Nm fromfpxf ,
+.Nm fromfpxl ,
+.Nm ufromfpx ,
+.Nm ufromfpxf ,
+.Nm ufromfpxl
+.Nd round to an integer of a given width
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn fromfp "double x" "int rnd" "unsigned int width"
+.Ft double
+.Fn ufromfp "double x" "int rnd" "unsigned int width"
+.Ft double
+.Fn fromfpx "double x" "int rnd" "unsigned int width"
+.Ft double
+.Fn ufromfpx "double x" "int rnd" "unsigned int width"
+.Pp
+Each also has a
+.Vt float
+form with the suffix
+.Sq f
+and a
+.Vt long double
+form with the suffix
+.Sq l .
+.Sh DESCRIPTION
+These functions round
+.Fa x
+to an integer value in the direction
+.Fa rnd ,
+one of
+.Bl -tag -width "FP_INT_TONEARESTFROMZERO" -offset indent
+.It Dv FP_INT_UPWARD
+as
+.Xr ceil 3
+.It Dv FP_INT_DOWNWARD
+as
+.Xr floor 3
+.It Dv FP_INT_TOWARDZERO
+as
+.Xr trunc 3
+.It Dv FP_INT_TONEARESTFROMZERO
+as
+.Xr round 3
+.It Dv FP_INT_TONEAREST
+as
+.Xr roundeven 3
+.El
+.Pp
+and return it if it fits a
+.Fa width Ns -bit
+integer: the range is
+.Bq \-2^(width\-1), 2^(width\-1)\-1
+for
+.Fn fromfp
+and
+.Fn fromfpx ,
+and
+.Bq 0, 2^width\-1
+for the unsigned
+.Fn ufromfp
+and
+.Fn ufromfpx .
+Otherwise, and for a
+.Fa width
+of 0, an infinity or a NaN, a domain error occurs: they raise
+.Dq invalid
+and return a NaN.
+Any other
+.Fa rnd
+rounds to nearest, ties to even.
+.Pp
+.Fn fromfp
+and
+.Fn ufromfp
+never raise
+.Dq inexact ;
+.Fn fromfpx
+and
+.Fn ufromfpx
+raise it when the result in range differs from
+.Fa x .
+.Sh EXAMPLES
+Round up to an
+.Vt int
+without raising
+.Dq inexact :
+.Bd -literal -offset indent
+int i = (int)fromfp(x, FP_INT_UPWARD, INT_WIDTH);
+.Ed
+.Sh SEE ALSO
+.Xr ceil 3 ,
+.Xr floor 3 ,
+.Xr lrint 3 ,
+.Xr math 3 ,
+.Xr round 3 ,
+.Xr roundeven 3 ,
+.Xr trunc 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 ;
+they are the IEEE 754 operations convertToInteger and
+convertToIntegerExact for an integer format of the given width.

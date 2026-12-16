@@ -4132,6 +4132,7 @@
 ./usr/tests/lib/libm/t_fmaximum			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_fmod				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_hypot				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_ieee_ops			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_ilogb				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_infinity				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_ldexp				tests-lib-tests		compattestfile,atf

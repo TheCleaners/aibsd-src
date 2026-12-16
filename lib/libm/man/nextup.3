@@ -1,0 +1,89 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt NEXTUP 3
+.Os
+.Sh NAME
+.Nm nextup ,
+.Nm nextupf ,
+.Nm nextupl ,
+.Nm nextdown ,
+.Nm nextdownf ,
+.Nm nextdownl
+.Nd next representable value up or down
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn nextup "double x"
+.Ft float
+.Fn nextupf "float x"
+.Ft long double
+.Fn nextupl "long double x"
+.Ft double
+.Fn nextdown "double x"
+.Ft float
+.Fn nextdownf "float x"
+.Ft long double
+.Fn nextdownl "long double x"
+.Sh DESCRIPTION
+.Fn nextup
+returns the least value of its type greater than
+.Fa x ,
+and
+.Fn nextdown
+the greatest value less than
+.Fa x .
+The step from either zero leads to the subnormal of least magnitude;
+.Fn nextup
+of the negative subnormal of least magnitude is \-0, and
+.Fn nextdown
+of the positive one +0.
+.Fn nextup
+of +\*(If is +\*(If and of \-\*(If the most negative finite
+value;
+.Fn nextdown
+mirrors this.
+.Pp
+Unlike
+.Xr nextafter 3 ,
+these functions raise no floating-point exception, not even
+underflow or overflow, except
+.Dq invalid
+for a signaling NaN, and do not depend on the rounding direction.
+.Sh RETURN VALUES
+The neighbouring value, or a quiet NaN for a NaN argument.
+.Sh SEE ALSO
+.Xr math 3 ,
+.Xr nextafter 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 ;
+they are the IEEE 754 operations nextUp and nextDown.

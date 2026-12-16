@@ -1,0 +1,128 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt GETPAYLOAD 3
+.Os
+.Sh NAME
+.Nm getpayload ,
+.Nm getpayloadf ,
+.Nm getpayloadl ,
+.Nm setpayload ,
+.Nm setpayloadf ,
+.Nm setpayloadl ,
+.Nm setpayloadsig ,
+.Nm setpayloadsigf ,
+.Nm setpayloadsigl
+.Nd NaN payloads
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.Fd #define __STDC_WANT_IEC_60559_EXT__
+.In math.h
+.Ft double
+.Fn getpayload "const double *x"
+.Ft float
+.Fn getpayloadf "const float *x"
+.Ft long double
+.Fn getpayloadl "const long double *x"
+.Ft int
+.Fn setpayload "double *res" "double pl"
+.Ft int
+.Fn setpayloadf "float *res" "float pl"
+.Ft int
+.Fn setpayloadl "long double *res" "long double pl"
+.Ft int
+.Fn setpayloadsig "double *res" "double pl"
+.Ft int
+.Fn setpayloadsigf "float *res" "float pl"
+.Ft int
+.Fn setpayloadsigl "long double *res" "long double pl"
+.Sh DESCRIPTION
+The payload of a NaN is the part of its fraction below the bit that
+tells quiet from signaling NaNs: 22 bits for
+.Vt float ,
+51 for
+.Vt double ,
+62 for the 80-bit
+.Vt long double
+of x86 and 111 for a binary128
+.Vt long double .
+.Pp
+.Fn getpayload
+returns the payload of the NaN
+.Pf * Fa x ,
+quiet or signaling, as a nonnegative integer value; for any other
+value it returns \-1.
+.Pp
+.Fn setpayload
+stores in
+.Pf * Fa res
+the quiet NaN with sign bit clear and payload
+.Fa pl ;
+.Fn setpayloadsig
+stores the signaling NaN.
+.Fa pl
+must be an integer value that fits in the payload; payload 0 is
+refused by
+.Fn setpayloadsig ,
+whose result would be an infinity.
+Otherwise
+.Pf * Fa res
+is set to +0.
+.Pp
+None of these functions raises a floating-point exception.
+.Sh RETURN VALUES
+.Fn setpayload
+and
+.Fn setpayloadsig
+return 0 if they stored the NaN and nonzero if they stored +0.
+.Sh EXAMPLES
+.Bd -literal -offset indent
+double x;
+
+setpayload(&x, 42);		/* quiet NaN, payload 42 */
+assert(getpayload(&x) == 42);
+.Ed
+.Sh SEE ALSO
+.Xr canonicalize 3 ,
+.Xr math 3 ,
+.Xr nan 3 ,
+.Xr totalorder 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 ,
+Annex F; they are the IEEE 754 operations getPayload, setPayload and
+setPayloadSignaling.
+They are declared when
+.Dv __STDC_WANT_IEC_60559_EXT__
+is defined before
+.In math.h
+is included, or in the default
+.Dv _NETBSD_SOURCE
+environment.
