@@ -521,6 +521,32 @@ double		roundeven(double);
 float		roundevenf(float);
 long double	roundevenl(long double);
 
+/* 7.12.12.4-7.12.12.11 */
+double		fmaximum(double, double);
+float		fmaximumf(float, float);
+long double	fmaximuml(long double, long double);
+double		fminimum(double, double);
+float		fminimumf(float, float);
+long double	fminimuml(long double, long double);
+double		fmaximum_mag(double, double);
+float		fmaximum_magf(float, float);
+long double	fmaximum_magl(long double, long double);
+double		fminimum_mag(double, double);
+float		fminimum_magf(float, float);
+long double	fminimum_magl(long double, long double);
+double		fmaximum_num(double, double);
+float		fmaximum_numf(float, float);
+long double	fmaximum_numl(long double, long double);
+double		fminimum_num(double, double);
+float		fminimum_numf(float, float);
+long double	fminimum_numl(long double, long double);
+double		fmaximum_mag_num(double, double);
+float		fmaximum_mag_numf(float, float);
+long double	fmaximum_mag_numl(long double, long double);
+double		fminimum_mag_num(double, double);
+float		fminimum_mag_numf(float, float);
+long double	fminimum_mag_numl(long double, long double);
+
 /* 7.12.4.12, 7.12.4.13, 7.12.4.14 */
 double		cospi(double);
 float		cospif(float);

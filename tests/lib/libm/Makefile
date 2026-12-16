@@ -54,6 +54,7 @@ TESTS_C+=	t_roundeven
 TESTS_C+=	t_round_exact
 TESTS_C+=	t_c23_fallback
 TESTS_C+=	t_fma
+TESTS_C+=	t_fmaximum
 .if ${MACHINE_ARCH} == "x86_64"
 # The FMA and baseline builds of CORE-MATH functions; calls the hidden
 # builds, so it links libm statically.

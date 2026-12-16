@@ -385,6 +385,7 @@ COMMON_SRCS+= b_exp.c b_log.c \
 	s_remquo.c s_remquof.c s_remquol.c \
 	s_rint.c s_rintf.c \
 	s_round.c s_roundf.c s_roundl.c s_roundeven.c s_roundevenl.c \
+	s_fmaximum.c \
 	s_scalbn.c \
 	s_scalbnf.c s_scalbnl.c s_signgam.c s_significand.c s_significandf.c \
 	s_sincos.c s_sincosf.c s_sincosl.c s_sin.c \
@@ -617,7 +618,30 @@ MAN+=	acos.3 acosh.3 asin.3 asinh.3 atan.3 atan2.3 atanh.3 \
 	remainder.3 rint.3 round.3 \
 	scalbn.3 sincos.3 sin.3 sinh.3 sqrt.3 \
 	tan.3 tanh.3 trunc.3 fmax.3 fdim.3 \
-	cospi.3 roundeven.3 sinpi.3 tanpi.3
+	cospi.3 fmaximum.3 roundeven.3 sinpi.3 tanpi.3
+MLINKS+=fmaximum.3 fmaximumf.3 \
+	fmaximum.3 fmaximuml.3 \
+	fmaximum.3 fminimum.3 \
+	fmaximum.3 fminimumf.3 \
+	fmaximum.3 fminimuml.3 \
+	fmaximum.3 fmaximum_mag.3 \
+	fmaximum.3 fmaximum_magf.3 \
+	fmaximum.3 fmaximum_magl.3 \
+	fmaximum.3 fminimum_mag.3 \
+	fmaximum.3 fminimum_magf.3 \
+	fmaximum.3 fminimum_magl.3 \
+	fmaximum.3 fmaximum_num.3 \
+	fmaximum.3 fmaximum_numf.3 \
+	fmaximum.3 fmaximum_numl.3 \
+	fmaximum.3 fminimum_num.3 \
+	fmaximum.3 fminimum_numf.3 \
+	fmaximum.3 fminimum_numl.3 \
+	fmaximum.3 fmaximum_mag_num.3 \
+	fmaximum.3 fmaximum_mag_numf.3 \
+	fmaximum.3 fmaximum_mag_numl.3 \
+	fmaximum.3 fminimum_mag_num.3 \
+	fmaximum.3 fminimum_mag_numf.3 \
+	fmaximum.3 fminimum_mag_numl.3
 MLINKS+=cospi.3 cospif.3 cospi.3 cospil.3 \
 	roundeven.3 roundevenf.3 roundeven.3 roundevenl.3 \
 	sinpi.3 sinpif.3 sinpi.3 sinpil.3 \

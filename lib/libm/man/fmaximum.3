@@ -1,0 +1,124 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt FMAXIMUM 3
+.Os
+.Sh NAME
+.Nm fmaximum ,
+.Nm fminimum ,
+.Nm fmaximum_mag ,
+.Nm fminimum_mag ,
+.Nm fmaximum_num ,
+.Nm fminimum_num ,
+.Nm fmaximum_mag_num ,
+.Nm fminimum_mag_num
+.Nd maximum and minimum, IEEE 754-2019 style
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn fmaximum "double x" "double y"
+.Ft double
+.Fn fminimum "double x" "double y"
+.Ft double
+.Fn fmaximum_mag "double x" "double y"
+.Ft double
+.Fn fminimum_mag "double x" "double y"
+.Ft double
+.Fn fmaximum_num "double x" "double y"
+.Ft double
+.Fn fminimum_num "double x" "double y"
+.Ft double
+.Fn fmaximum_mag_num "double x" "double y"
+.Ft double
+.Fn fminimum_mag_num "double x" "double y"
+.Pp
+Each also has a
+.Vt float
+form with the suffix
+.Sq f
+and a
+.Vt long double
+form with the suffix
+.Sq l ,
+such as
+.Fn fmaximumf
+and
+.Fn fminimum_mag_numl .
+.Sh DESCRIPTION
+.Fn fmaximum
+and
+.Fn fminimum
+return the larger and the smaller of
+.Fa x
+and
+.Fa y ;
++0 counts as greater than \-0.
+.Pp
+.Fn fmaximum_mag
+returns the argument of larger magnitude,
+.Fn fminimum_mag
+the one of smaller magnitude; when the magnitudes are equal they
+return what
+.Fn fmaximum
+and
+.Fn fminimum
+would.
+.Pp
+These four return a NaN if either argument is a NaN.
+The
+.Fn _num
+forms differ only there: if just one argument is a NaN they return the
+other, and if both are they return a quiet NaN.
+.Pp
+Every form raises the
+.Dq invalid
+floating-point exception if an argument is a signaling NaN, even when
+it returns the other argument, and no exception otherwise.
+.Sh RETURN VALUES
+The selected argument, or a quiet NaN as described above.
+.Sh SEE ALSO
+.Xr fmax 3 ,
+.Xr fmin 3 ,
+.Xr math 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023
+(7.12.12.4 to 7.12.12.11 and F.10.9.4, F.10.9.5), and are the
+maximum, minimum, maximumMagnitude, minimumMagnitude, maximumNumber,
+minimumNumber, maximumMagnitudeNumber and minimumMagnitudeNumber
+operations of IEEE 754-2019.
+.Pp
+.Fn fmax
+and
+.Fn fmin
+are older: they return the number when one argument is a NaN, like the
+.Fn _num
+forms, but need not order zeros by sign.
