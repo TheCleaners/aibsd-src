@@ -78,6 +78,14 @@ dec(long double x)
 	return (ux.extu_ld);
 }
 
+/* Low bits that are zero in any exact square root. */
+#if EXT_FRACLBITS >= 64
+#define	LOWZERO(v)	((((union ieee_ext_u){ .extu_ld = (v) }).extu_fracl & \
+			    0xffffffffffffULL) == 0)
+#else
+#define	LOWZERO(v)	(((union ieee_ext_u){ .extu_ld = (v) }).extu_fracl == 0)
+#endif
+
 /*
  * This is slow, but simple and portable. You should use hardware sqrt
  * if possible.
@@ -106,6 +114,13 @@ __ieee754_sqrtl(long double x)
 		return ((x - x) / (x - x));
 
 	feholdexcept(&env);
+	/*
+	 * The estimate below must be computed rounding to nearest: in
+	 * another mode it can be off by more than the final step
+	 * corrects (an exact square came out one ulp high upward).
+	 */
+	r = fegetround();
+	fesetround(FE_TONEAREST);
 
 	if (ux.extu_exp == 0) {
 		/* Adjust subnormal numbers. */
@@ -142,7 +157,6 @@ __ieee754_sqrtl(long double x)
 	ux.extu_exp += (k >> 1) - 1;
 
 	feclearexcept(FE_INEXACT);
-	r = fegetround();
 	fesetround(FE_TOWARDZERO);	/* Set to round-toward-zero. */
 	xn = x / ux.extu_ld;		/* Chopped quotient (inexact?). */
 
@@ -162,8 +176,23 @@ __ieee754_sqrtl(long double x)
 		xn = inc(xn);		/* xn  = xn + ulp. */
 	}
 	ux.extu_ld = ux.extu_ld + xn;		/* Chopped sum. */
-	feupdateenv(&env);	/* Restore env and raise inexact */
 	ux.extu_exp--;
+
+	/*
+	 * The quotient test above catches an exact root only when the
+	 * estimate was exact.  Otherwise an exact root comes out with a
+	 * spurious "inexact", and rounding upward one ulp high.  An
+	 * exact root has at most half the bits, so only a result with a
+	 * zero low part needs the check.
+	 */
+	xn = r == FE_UPWARD ? dec(ux.extu_ld) : ux.extu_ld;
+	if (LOWZERO(xn) && fmal(-xn, xn, x) == 0) {
+		fesetenv(&env);
+		return (xn);
+	}
+	/* A square root neither underflows nor overflows. */
+	feclearexcept(FE_UNDERFLOW | FE_OVERFLOW);
+	feupdateenv(&env);	/* Restore env and raise inexact */
 	return (ux.extu_ld);
 }
 

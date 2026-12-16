@@ -160,7 +160,8 @@ COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 
 ARCH_SRCS = e_acos.S e_asin.S e_atan2.S e_exp.S e_expf.S e_fmod.S e_log.S \
 	    e_logf.S e_log10.S e_log10f.S e_log2.S e_log2f.S e_remainder.S \
-	    e_remainderf.S e_scalb.S e_scalbf.S e_sqrt.S e_sqrtf.S s_atan.S \
+	    e_remainderf.S e_scalb.S e_scalbf.S e_sqrt.S e_sqrtf.S e_sqrtl.S \
+	    s_atan.S \
 	    s_atanf.S s_copysign.S s_copysignf.S \
 	    s_finite.S s_finitef.S \
 	    s_log1p.S s_log1pf.S s_logb.S s_logbf.S s_logbl.S \
