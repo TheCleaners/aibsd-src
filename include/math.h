@@ -637,6 +637,26 @@ int		canonicalize(double *, const double *);
 int		canonicalizef(float *, const float *);
 int		canonicalizel(long double *, const long double *);
 
+/* 7.12.14 narrowing operations */
+float		fadd(double, double);
+float		faddl(long double, long double);
+double		daddl(long double, long double);
+float		fsub(double, double);
+float		fsubl(long double, long double);
+double		dsubl(long double, long double);
+float		fmul(double, double);
+float		fmull(long double, long double);
+double		dmull(long double, long double);
+float		fdiv(double, double);
+float		fdivl(long double, long double);
+double		ddivl(long double, long double);
+float		ffma(double, double, double);
+float		ffmal(long double, long double, long double);
+double		dfmal(long double, long double, long double);
+float		fsqrt(double);
+float		fsqrtl(long double);
+double		dsqrtl(long double);
+
 /* F.10.12, F.10.13 (IEC 60559 extensions) */
 #if defined(__STDC_WANT_IEC_60559_EXT__) || defined(_NETBSD_SOURCE)
 int		totalorder(const double *, const double *);

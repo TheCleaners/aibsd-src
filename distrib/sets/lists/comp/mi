@@ -13694,6 +13694,7 @@
 ./usr/share/man/cat3/d2i_RSAPrivateKey.0	comp-c-catman		.cat
 ./usr/share/man/cat3/d2i_SSL_SESSION.0		comp-c-catman		.cat
 ./usr/share/man/cat3/d2i_X509.0			comp-c-catman		.cat
+./usr/share/man/cat3/daddl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/daemon.0			comp-c-catman		.cat
 ./usr/share/man/cat3/data_ahead.0		comp-c-catman		.cat
 ./usr/share/man/cat3/data_behind.0		comp-c-catman		.cat
@@ -13712,6 +13713,7 @@
 ./usr/share/man/cat3/dbopen.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dcgettext.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dcngettext.0		comp-c-catman		.cat
+./usr/share/man/cat3/ddivl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/def_prog_mode.0		comp-c-catman		.cat
 ./usr/share/man/cat3/def_shell_mode.0		comp-c-catman		.cat
 ./usr/share/man/cat3/define_key.0		comp-c-catman		.cat
@@ -13762,6 +13764,7 @@
 ./usr/share/man/cat3/des_xcbc_encrypt.0		comp-c-catman		.cat
 ./usr/share/man/cat3/devname.0			comp-c-catman		.cat
 ./usr/share/man/cat3/devname_r.0		comp-c-catman		.cat
+./usr/share/man/cat3/dfmal.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dgettext.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dh.0			comp-obsolete		obsolete
 ./usr/share/man/cat3/difftime.0			comp-c-catman		.cat
@@ -13784,6 +13787,7 @@
 ./usr/share/man/cat3/dlsym.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dlvsym.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dm.0			comp-c-catman		.cat
+./usr/share/man/cat3/dmull.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dn_comp.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dn_expand.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dngettext.0		comp-c-catman		.cat
@@ -13791,6 +13795,8 @@
 ./usr/share/man/cat3/dprintf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/drand48.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dsa.0			comp-obsolete		obsolete
+./usr/share/man/cat3/dsqrtl.0			comp-c-catman		.cat
+./usr/share/man/cat3/dsubl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dup_field.0		comp-c-catman		.cat
 ./usr/share/man/cat3/duplocale.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dupwin.0			comp-c-catman		.cat
@@ -14269,6 +14275,8 @@
 ./usr/share/man/cat3/fabs.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fabsf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fabsl.0			comp-c-catman		.cat
+./usr/share/man/cat3/fadd.0			comp-c-catman		.cat
+./usr/share/man/cat3/faddl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fast_divide32.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fast_divide32_prepare.0	comp-c-catman		.cat
 ./usr/share/man/cat3/fast_remainder32.0		comp-c-catman		.cat
@@ -14277,6 +14285,8 @@
 ./usr/share/man/cat3/fdim.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fdimf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fdiml.0			comp-c-catman		.cat
+./usr/share/man/cat3/fdiv.0			comp-c-catman		.cat
+./usr/share/man/cat3/fdivl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fdopen.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fdopendir.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feclearexcept.0		comp-c-catman		.cat
@@ -14302,6 +14312,8 @@
 ./usr/share/man/cat3/feupdateenv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fflush.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fflush_unlocked.0		comp-c-catman		.cat
+./usr/share/man/cat3/ffma.0			comp-c-catman		.cat
+./usr/share/man/cat3/ffmal.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ffs.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ffs32.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ffs64.0			comp-c-catman		.cat
@@ -14411,6 +14423,8 @@
 ./usr/share/man/cat3/fmodl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fmtcheck.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fmtmsg.0			comp-c-catman		.cat
+./usr/share/man/cat3/fmul.0			comp-c-catman		.cat
+./usr/share/man/cat3/fmull.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fnmatch.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fopen.0			comp-c-catman		.cat
 ./usr/share/man/cat3/forkpty.0			comp-c-catman		.cat
@@ -14496,6 +14510,10 @@
 ./usr/share/man/cat3/fseek.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fseeko.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fsetpos.0			comp-c-catman		.cat
+./usr/share/man/cat3/fsqrt.0			comp-c-catman		.cat
+./usr/share/man/cat3/fsqrtl.0			comp-c-catman		.cat
+./usr/share/man/cat3/fsub.0			comp-c-catman		.cat
+./usr/share/man/cat3/fsubl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ftell.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ftello.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ftime.0			comp-c-catman		.cat
@@ -22770,6 +22788,7 @@
 ./usr/share/man/html3/d2i_X509_NAME.html	comp-obsolete		obsolete
 ./usr/share/man/html3/d2i_X509_REQ.html		comp-obsolete		obsolete
 ./usr/share/man/html3/d2i_X509_SIG.html		comp-obsolete		obsolete
+./usr/share/man/html3/daddl.html		comp-c-htmlman		html
 ./usr/share/man/html3/daemon.html		comp-c-htmlman		html
 ./usr/share/man/html3/data_ahead.html		comp-c-htmlman		html
 ./usr/share/man/html3/data_behind.html		comp-c-htmlman		html
@@ -22788,6 +22807,7 @@
 ./usr/share/man/html3/dbopen.html		comp-c-htmlman		html
 ./usr/share/man/html3/dcgettext.html		comp-c-htmlman		html
 ./usr/share/man/html3/dcngettext.html		comp-c-htmlman		html
+./usr/share/man/html3/ddivl.html		comp-c-htmlman		html
 ./usr/share/man/html3/def_prog_mode.html	comp-c-htmlman		html
 ./usr/share/man/html3/def_shell_mode.html	comp-c-htmlman		html
 ./usr/share/man/html3/define_key.html		comp-c-htmlman		html
@@ -22838,6 +22858,7 @@
 ./usr/share/man/html3/des_xcbc_encrypt.html	comp-c-htmlman		html
 ./usr/share/man/html3/devname.html		comp-c-htmlman		html
 ./usr/share/man/html3/devname_r.html		comp-c-htmlman		html
+./usr/share/man/html3/dfmal.html		comp-c-htmlman		html
 ./usr/share/man/html3/dgettext.html		comp-c-htmlman		html
 ./usr/share/man/html3/difftime.html		comp-c-htmlman		html
 ./usr/share/man/html3/dir.html			comp-c-htmlman		html
@@ -22859,12 +22880,15 @@
 ./usr/share/man/html3/dlsym.html		comp-c-htmlman		html
 ./usr/share/man/html3/dlvsym.html		comp-c-htmlman		html
 ./usr/share/man/html3/dm.html			comp-c-htmlman		html
+./usr/share/man/html3/dmull.html		comp-c-htmlman		html
 ./usr/share/man/html3/dn_comp.html		comp-c-htmlman		html
 ./usr/share/man/html3/dn_expand.html		comp-c-htmlman		html
 ./usr/share/man/html3/dngettext.html		comp-c-htmlman		html
 ./usr/share/man/html3/doupdate.html		comp-c-htmlman		html
 ./usr/share/man/html3/dprintf.html		comp-c-htmlman		html
 ./usr/share/man/html3/drand48.html		comp-c-htmlman		html
+./usr/share/man/html3/dsqrtl.html		comp-c-htmlman		html
+./usr/share/man/html3/dsubl.html		comp-c-htmlman		html
 ./usr/share/man/html3/dup_field.html		comp-c-htmlman		html
 ./usr/share/man/html3/duplocale.html		comp-c-htmlman		html
 ./usr/share/man/html3/dupwin.html		comp-c-htmlman		html
@@ -23343,6 +23367,8 @@
 ./usr/share/man/html3/fabs.html			comp-c-htmlman		html
 ./usr/share/man/html3/fabsf.html		comp-c-htmlman		html
 ./usr/share/man/html3/fabsl.html		comp-c-htmlman		html
+./usr/share/man/html3/fadd.html			comp-c-htmlman		html
+./usr/share/man/html3/faddl.html		comp-c-htmlman		html
 ./usr/share/man/html3/fast_divide32.html		comp-c-htmlman		html
 ./usr/share/man/html3/fast_divide32_prepare.html	comp-c-htmlman		html
 ./usr/share/man/html3/fast_remainder32.html		comp-c-htmlman		html
@@ -23351,6 +23377,8 @@
 ./usr/share/man/html3/fdim.html			comp-c-htmlman		html
 ./usr/share/man/html3/fdimf.html		comp-c-htmlman		html
 ./usr/share/man/html3/fdiml.html		comp-c-htmlman		html
+./usr/share/man/html3/fdiv.html			comp-c-htmlman		html
+./usr/share/man/html3/fdivl.html		comp-c-htmlman		html
 ./usr/share/man/html3/fdopen.html		comp-c-htmlman		html
 ./usr/share/man/html3/fdopendir.html		comp-c-htmlman		html
 ./usr/share/man/html3/feclearexcept.html	comp-c-htmlman		html
@@ -23376,6 +23404,8 @@
 ./usr/share/man/html3/feupdateenv.html		comp-c-htmlman	html
 ./usr/share/man/html3/fflush.html		comp-c-htmlman		html
 ./usr/share/man/html3/fflush_unlocked.html	comp-c-htmlman		html
+./usr/share/man/html3/ffma.html			comp-c-htmlman		html
+./usr/share/man/html3/ffmal.html		comp-c-htmlman		html
 ./usr/share/man/html3/ffs.html			comp-c-htmlman		html
 ./usr/share/man/html3/ffs32.html		comp-c-htmlman		html
 ./usr/share/man/html3/ffs64.html		comp-c-htmlman		html
@@ -23484,6 +23514,8 @@
 ./usr/share/man/html3/fmodl.html		comp-c-htmlman		html
 ./usr/share/man/html3/fmtcheck.html		comp-c-htmlman		html
 ./usr/share/man/html3/fmtmsg.html		comp-c-htmlman		html
+./usr/share/man/html3/fmul.html			comp-c-htmlman		html
+./usr/share/man/html3/fmull.html		comp-c-htmlman		html
 ./usr/share/man/html3/fnmatch.html		comp-c-htmlman		html
 ./usr/share/man/html3/fopen.html		comp-c-htmlman		html
 ./usr/share/man/html3/forkpty.html		comp-c-htmlman		html
@@ -23569,6 +23601,10 @@
 ./usr/share/man/html3/fseek.html		comp-c-htmlman		html
 ./usr/share/man/html3/fseeko.html		comp-c-htmlman		html
 ./usr/share/man/html3/fsetpos.html		comp-c-htmlman		html
+./usr/share/man/html3/fsqrt.html		comp-c-htmlman		html
+./usr/share/man/html3/fsqrtl.html		comp-c-htmlman		html
+./usr/share/man/html3/fsub.html			comp-c-htmlman		html
+./usr/share/man/html3/fsubl.html		comp-c-htmlman		html
 ./usr/share/man/html3/ftell.html		comp-c-htmlman		html
 ./usr/share/man/html3/ftello.html		comp-c-htmlman		html
 ./usr/share/man/html3/ftime.html		comp-c-htmlman		html
@@ -31799,6 +31835,7 @@
 ./usr/share/man/man3/d2i_X509_NAME.3		comp-obsolete		obsolete
 ./usr/share/man/man3/d2i_X509_REQ.3		comp-obsolete		obsolete
 ./usr/share/man/man3/d2i_X509_SIG.3		comp-obsolete		obsolete
+./usr/share/man/man3/daddl.3			comp-c-man		.man
 ./usr/share/man/man3/daemon.3			comp-c-man		.man
 ./usr/share/man/man3/data_ahead.3		comp-c-man		.man
 ./usr/share/man/man3/data_behind.3		comp-c-man		.man
@@ -31817,6 +31854,7 @@
 ./usr/share/man/man3/dbopen.3			comp-c-man		.man
 ./usr/share/man/man3/dcgettext.3		comp-c-man		.man
 ./usr/share/man/man3/dcngettext.3		comp-c-man		.man
+./usr/share/man/man3/ddivl.3			comp-c-man		.man
 ./usr/share/man/man3/def_prog_mode.3		comp-c-man		.man
 ./usr/share/man/man3/def_shell_mode.3		comp-c-man		.man
 ./usr/share/man/man3/define_key.3		comp-c-man		.man
@@ -31867,6 +31905,7 @@
 ./usr/share/man/man3/des_xcbc_encrypt.3		comp-c-man		.man
 ./usr/share/man/man3/devname.3			comp-c-man		.man
 ./usr/share/man/man3/devname_r.3		comp-c-man		.man
+./usr/share/man/man3/dfmal.3			comp-c-man		.man
 ./usr/share/man/man3/dgettext.3			comp-c-man		.man
 ./usr/share/man/man3/dh.3			comp-obsolete		obsolete
 ./usr/share/man/man3/difftime.3			comp-c-man		.man
@@ -31889,6 +31928,7 @@
 ./usr/share/man/man3/dlsym.3			comp-c-man		.man
 ./usr/share/man/man3/dlvsym.3			comp-c-man		.man
 ./usr/share/man/man3/dm.3			comp-c-man		.man
+./usr/share/man/man3/dmull.3			comp-c-man		.man
 ./usr/share/man/man3/dn_comp.3			comp-c-man		.man
 ./usr/share/man/man3/dn_expand.3		comp-c-man		.man
 ./usr/share/man/man3/dngettext.3		comp-c-man		.man
@@ -31896,6 +31936,8 @@
 ./usr/share/man/man3/dprintf.3			comp-c-man		.man
 ./usr/share/man/man3/drand48.3			comp-c-man		.man
 ./usr/share/man/man3/dsa.3			comp-obsolete		obsolete
+./usr/share/man/man3/dsqrtl.3			comp-c-man		.man
+./usr/share/man/man3/dsubl.3			comp-c-man		.man
 ./usr/share/man/man3/dup_field.3		comp-c-man		.man
 ./usr/share/man/man3/duplocale.3		comp-c-man		.man
 ./usr/share/man/man3/dupwin.3			comp-c-man		.man
@@ -32374,6 +32416,8 @@
 ./usr/share/man/man3/fabs.3			comp-c-man		.man
 ./usr/share/man/man3/fabsf.3			comp-c-man		.man
 ./usr/share/man/man3/fabsl.3			comp-c-man		.man
+./usr/share/man/man3/fadd.3			comp-c-man		.man
+./usr/share/man/man3/faddl.3			comp-c-man		.man
 ./usr/share/man/man3/fast_divide32.3		comp-c-man		.man
 ./usr/share/man/man3/fast_divide32_prepare.3	comp-c-man		.man
 ./usr/share/man/man3/fast_remainder32.3		comp-c-man		.man
@@ -32382,6 +32426,8 @@
 ./usr/share/man/man3/fdim.3			comp-c-man		.man
 ./usr/share/man/man3/fdimf.3			comp-c-man		.man
 ./usr/share/man/man3/fdiml.3			comp-c-man		.man
+./usr/share/man/man3/fdiv.3			comp-c-man		.man
+./usr/share/man/man3/fdivl.3			comp-c-man		.man
 ./usr/share/man/man3/fdopen.3			comp-c-man		.man
 ./usr/share/man/man3/fdopendir.3		comp-c-man		.man
 ./usr/share/man/man3/feclearexcept.3		comp-c-man		.man
@@ -32407,6 +32453,8 @@
 ./usr/share/man/man3/feupdateenv.3		comp-c-man		.man
 ./usr/share/man/man3/fflush.3			comp-c-man		.man
 ./usr/share/man/man3/fflush_unlocked.3		comp-c-man		.man
+./usr/share/man/man3/ffma.3			comp-c-man		.man
+./usr/share/man/man3/ffmal.3			comp-c-man		.man
 ./usr/share/man/man3/ffs.3			comp-c-man		.man
 ./usr/share/man/man3/ffs32.3			comp-c-man		.man
 ./usr/share/man/man3/ffs64.3			comp-c-man		.man
@@ -32516,6 +32564,8 @@
 ./usr/share/man/man3/fmodl.3			comp-c-man		.man
 ./usr/share/man/man3/fmtcheck.3			comp-c-man		.man
 ./usr/share/man/man3/fmtmsg.3			comp-c-man		.man
+./usr/share/man/man3/fmul.3			comp-c-man		.man
+./usr/share/man/man3/fmull.3			comp-c-man		.man
 ./usr/share/man/man3/fnmatch.3			comp-c-man		.man
 ./usr/share/man/man3/fopen.3			comp-c-man		.man
 ./usr/share/man/man3/forkpty.3			comp-c-man		.man
@@ -32601,6 +32651,10 @@
 ./usr/share/man/man3/fseek.3			comp-c-man		.man
 ./usr/share/man/man3/fseeko.3			comp-c-man		.man
 ./usr/share/man/man3/fsetpos.3			comp-c-man		.man
+./usr/share/man/man3/fsqrt.3			comp-c-man		.man
+./usr/share/man/man3/fsqrtl.3			comp-c-man		.man
+./usr/share/man/man3/fsub.3			comp-c-man		.man
+./usr/share/man/man3/fsubl.3			comp-c-man		.man
 ./usr/share/man/man3/ftell.3			comp-c-man		.man
 ./usr/share/man/man3/ftello.3			comp-c-man		.man
 ./usr/share/man/man3/ftime.3			comp-c-man		.man

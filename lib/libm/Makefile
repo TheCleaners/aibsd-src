@@ -388,7 +388,7 @@ COMMON_SRCS+= b_exp.c b_log.c \
 	s_round.c s_roundf.c s_roundl.c s_roundeven.c s_roundevenl.c \
 	s_fmaximum.c \
 	s_canonicalize.c s_fromfp.c s_iseqsig.c s_llogb.c s_nextup.c \
-	s_payload.c s_totalorder.c \
+	s_narrow.c s_payload.c s_totalorder.c \
 	s_scalbn.c \
 	s_scalbnf.c s_scalbnl.c s_signgam.c s_significand.c s_significandf.c \
 	s_sincos.c s_sincosf.c s_sincosl.c s_sin.c \
@@ -422,6 +422,8 @@ COPTS.s_round.c+=	-fno-builtin-floor
 COPTS.s_roundf.c+=	-fno-builtin-floorf
 # fromfp relies on the library's exact roundings, not inline ones.
 COPTS.s_fromfp.c+=	-fno-builtin
+# The narrowing operations switch the rounding mode around one operation.
+COPTS.s_narrow.c+=	-frounding-math
 COPTS.compat_cabs.c=	${${ACTIVE_CC} == "gcc":? -fno-builtin-cabs :}
 COPTS.compat_cabsf.c=	${${ACTIVE_CC} == "gcc":? -fno-builtin-cabsf :}
 
@@ -623,7 +625,7 @@ MAN+=	acos.3 acosh.3 asin.3 asinh.3 atan.3 atan2.3 atanh.3 \
 	remainder.3 rint.3 round.3 \
 	scalbn.3 sincos.3 sin.3 sinh.3 sqrt.3 \
 	tan.3 tanh.3 trunc.3 fmax.3 fdim.3 \
-	canonicalize.3 cospi.3 fmaximum.3 fromfp.3 getpayload.3 nextup.3 \
+	canonicalize.3 cospi.3 fadd.3 fmaximum.3 fromfp.3 getpayload.3 nextup.3 \
 	roundeven.3 sinpi.3 tanpi.3 totalorder.3
 MLINKS+=fmaximum.3 fmaximumf.3 \
 	fmaximum.3 fmaximuml.3 \
@@ -680,6 +682,23 @@ MLINKS+=canonicalize.3 canonicalizef.3 \
 	totalorder.3 totalordermag.3 \
 	totalorder.3 totalordermagf.3 \
 	totalorder.3 totalordermagl.3
+MLINKS+=fadd.3 faddl.3 \
+	fadd.3 daddl.3 \
+	fadd.3 fsub.3 \
+	fadd.3 fsubl.3 \
+	fadd.3 dsubl.3 \
+	fadd.3 fmul.3 \
+	fadd.3 fmull.3 \
+	fadd.3 dmull.3 \
+	fadd.3 fdiv.3 \
+	fadd.3 fdivl.3 \
+	fadd.3 ddivl.3 \
+	fadd.3 ffma.3 \
+	fadd.3 ffmal.3 \
+	fadd.3 dfmal.3 \
+	fadd.3 fsqrt.3 \
+	fadd.3 fsqrtl.3 \
+	fadd.3 dsqrtl.3
 MLINKS+=cospi.3 cospif.3 cospi.3 cospil.3 \
 	roundeven.3 roundevenf.3 roundeven.3 roundevenl.3 \
 	sinpi.3 sinpif.3 sinpi.3 sinpil.3 \

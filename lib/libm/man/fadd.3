@@ -1,0 +1,158 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 15, 2026
+.Dt FADD 3
+.Os
+.Sh NAME
+.Nm fadd ,
+.Nm faddl ,
+.Nm daddl ,
+.Nm fsub ,
+.Nm fsubl ,
+.Nm dsubl ,
+.Nm fmul ,
+.Nm fmull ,
+.Nm dmull ,
+.Nm fdiv ,
+.Nm fdivl ,
+.Nm ddivl ,
+.Nm ffma ,
+.Nm ffmal ,
+.Nm dfmal ,
+.Nm fsqrt ,
+.Nm fsqrtl ,
+.Nm dsqrtl
+.Nd arithmetic rounded once to a narrower type
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft float
+.Fn fadd "double x" "double y"
+.Ft float
+.Fn faddl "long double x" "long double y"
+.Ft double
+.Fn daddl "long double x" "long double y"
+.Ft float
+.Fn fsub "double x" "double y"
+.Ft float
+.Fn fsubl "long double x" "long double y"
+.Ft double
+.Fn dsubl "long double x" "long double y"
+.Ft float
+.Fn fmul "double x" "double y"
+.Ft float
+.Fn fmull "long double x" "long double y"
+.Ft double
+.Fn dmull "long double x" "long double y"
+.Ft float
+.Fn fdiv "double x" "double y"
+.Ft float
+.Fn fdivl "long double x" "long double y"
+.Ft double
+.Fn ddivl "long double x" "long double y"
+.Ft float
+.Fn ffma "double x" "double y" "double z"
+.Ft float
+.Fn ffmal "long double x" "long double y" "long double z"
+.Ft double
+.Fn dfmal "long double x" "long double y" "long double z"
+.Ft float
+.Fn fsqrt "double x"
+.Ft float
+.Fn fsqrtl "long double x"
+.Ft double
+.Fn dsqrtl "long double x"
+.Sh DESCRIPTION
+These functions compute
+.Fa x
++
+.Fa y ,
+.Fa x
+\-
+.Fa y ,
+.Fa x
+\(mu
+.Fa y ,
+.Fa x
+/
+.Fa y ,
+.Fa x
+\(mu
+.Fa y
++
+.Fa z
+and the square root of
+.Fa x ,
+and round the exact result once to the return type, in the current
+rounding direction.
+Writing
+.Li (float)(x + y)
+instead rounds twice, first to
+.Vt double ,
+and can give a different result when the first rounding lands on a
+point halfway between two
+.Vt float
+values.
+.Pp
+The exceptions are those of the single rounding: overflow, underflow
+and inexact as for the narrow result, invalid and divide-by-zero as
+for the operation.
+.Pp
+Where
+.Vt long double
+is
+.Vt double ,
+.Fn faddl
+and the other
+.Vt float
+forms with
+.Vt long double
+arguments equal
+.Fn fadd
+and the others, and
+.Fn daddl
+and the other
+.Vt double
+forms are the plain operations.
+.Sh IMPLEMENTATION NOTES
+The operation runs in the wider type rounding toward zero, and an
+inexact result gets its last bit set (rounding to odd); the wider type
+has at least two more bits, so converting that value rounds as the
+exact one would.
+.Sh SEE ALSO
+.Xr fenv 3 ,
+.Xr fma 3 ,
+.Xr math 3 ,
+.Xr sqrt 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 ;
+they are the IEEE 754 formatOf operations addition, subtraction,
+multiplication, division, fusedMultiplyAdd and squareRoot.

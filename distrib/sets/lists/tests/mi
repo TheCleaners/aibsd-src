@@ -4139,6 +4139,7 @@
 ./usr/tests/lib/libm/t_libm				tests-obsolete		obsolete
 ./usr/tests/lib/libm/t_log				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_modf				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_narrow			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_next				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_pow				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_pow_threads		tests-lib-tests		compattestfile,atf
