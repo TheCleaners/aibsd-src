@@ -32,7 +32,7 @@
 .\"     from: @(#)strftime.3	5.12 (Berkeley) 6/29/91
 .\"	$NetBSD: strftime.3,v 1.41 2025/04/08 21:28:48 riastradh Exp $
 .\"
-.Dd April 6, 2025
+.Dd December 18, 2026
 .Dt STRFTIME 3
 .Os
 .Sh NAME
@@ -203,9 +203,23 @@ The sequences
 are supposed to provide alternate
 representations.
 .Pp
-Additionally %OB implemented
-to represent alternative months names
-(used standalone, without day mentioned).
+.Cm \&%OB
+and
+.Cm \&%Ob
+are replaced by the locale's stand-alone full and abbreviated month
+names
+.Po
+.Dv ALTMON_*
+and
+.Dv ABALTMON_*
+in
+.Xr nl_langinfo 3
+.Pc ,
+the forms used without a day of the month, as in a calendar heading;
+.Cm \&%B
+and
+.Cm \&%b
+give the forms used in a date.
 .It Cm \&%e
 is replaced by the day of month as a decimal number [1,31];
 single digits are preceded by a blank.

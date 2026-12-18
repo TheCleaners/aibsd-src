@@ -266,9 +266,7 @@ label:
 			case 'B':
 				pt = _add((t->tm_mon < 0 ||
 					t->tm_mon >= MONSPERYEAR) ?
-					"?" :
-					/* no alt_month in _TimeLocale */
-					(Oalternative ? tptr->mon/*alt_month*/:
+					"?" : (Oalternative ? tptr->alt_mon :
 					tptr->mon)[t->tm_mon],
 					pt, ptlim);
 				continue;
@@ -276,7 +274,8 @@ label:
 			case 'h':
 				pt = _add((t->tm_mon < 0 ||
 					t->tm_mon >= MONSPERYEAR) ?
-					"?" : tptr->abmon[t->tm_mon],
+					"?" : (Oalternative ? tptr->abalt_mon :
+					tptr->abmon)[t->tm_mon],
 					pt, ptlim);
 				continue;
 			case 'C':

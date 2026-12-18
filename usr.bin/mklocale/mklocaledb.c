@@ -112,6 +112,7 @@ typedef struct {
 typedef struct {
 	const char *magic, * vers_sym;
 	uint32_t version;
+	size_t optional;	/* the last ones: all present or none */
 	const token_t tokens[];
 } category_t;
 
@@ -119,6 +120,7 @@ static const category_t lc_monetary = {
     _CITRUS_LC_MONETARY_MAGIC_1,
     _CITRUS_LC_MONETARY_SYM_VERSION,
     _CITRUS_LC_MONETARY_VERSION,
+    0,
     {
 	{ _CITRUS_LC_MONETARY_SYM_INT_CURR_SYMBOL,    &save_as_string   },
 	{ _CITRUS_LC_MONETARY_SYM_CURRENCY_SYMBOL,    &save_as_string   },
@@ -149,6 +151,7 @@ static const category_t lc_numeric = {
     _CITRUS_LC_NUMERIC_MAGIC_1,
     _CITRUS_LC_NUMERIC_SYM_VERSION,
     _CITRUS_LC_NUMERIC_VERSION,
+    0,
     {
 	{ _CITRUS_LC_NUMERIC_SYM_DECIMAL_POINT, &save_as_string   },
 	{ _CITRUS_LC_NUMERIC_SYM_THOUSANDS_SEP, &save_as_string   },
@@ -161,6 +164,7 @@ static const category_t lc_time = {
     _CITRUS_LC_TIME_MAGIC_1,
     _CITRUS_LC_TIME_SYM_VERSION,
     _CITRUS_LC_TIME_VERSION,
+    24,
     {
 	{ _CITRUS_LC_TIME_SYM_ABDAY_1,     &save_as_string },
 	{ _CITRUS_LC_TIME_SYM_ABDAY_2,     &save_as_string },
@@ -206,6 +210,30 @@ static const category_t lc_time = {
 	{ _CITRUS_LC_TIME_SYM_D_FMT,       &save_as_string },
 	{ _CITRUS_LC_TIME_SYM_T_FMT,       &save_as_string },
 	{ _CITRUS_LC_TIME_SYM_T_FMT_AMPM,  &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_1,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_2,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_3,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_4,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_5,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_6,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_7,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_8,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_9,     &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_10,    &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_11,    &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ALTMON_12,    &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_1,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_2,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_3,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_4,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_5,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_6,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_7,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_8,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_9,   &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_10,  &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_11,  &save_as_string },
+	{ _CITRUS_LC_TIME_SYM_ABALTMON_12,  &save_as_string },
 	{ NULL },
     },
 };
@@ -214,6 +242,7 @@ static const category_t lc_messages = {
     _CITRUS_LC_MESSAGES_MAGIC_1,
     _CITRUS_LC_MESSAGES_SYM_VERSION,
     _CITRUS_LC_MESSAGES_VERSION,
+    0,
     {
 	{ _CITRUS_LC_MESSAGES_SYM_YESEXPR, &save_as_string },
 	{ _CITRUS_LC_MESSAGES_SYM_NOEXPR,  &save_as_string },
@@ -223,6 +252,44 @@ static const category_t lc_messages = {
     },
 };
 
+/*
+ * The optional tokens at the end are stored when the file has a line for
+ * each of them.  Fewer lines, all empty, are the file's trailing blank
+ * lines: an older file without the optional section.
+ */
+static void
+save_optional(struct _db_factory *df, FILE *reader, const token_t *token)
+{
+	static const char delim[3] = { '\0', '\0', '#' };
+	char *lines[32];
+	size_t i, n, count;
+	int blank;
+
+	for (count = 0; token[count].key != NULL; count++)
+		continue;
+	if (count > __arraycount(lines))
+		errx(EXIT_FAILURE, "too many optional tokens");
+	blank = 1;
+	for (n = 0; n < count; n++) {
+		lines[n] = fparseln(reader, NULL, NULL, delim,
+		    FPARSELN_UNESCALL);
+		if (lines[n] == NULL)
+			break;
+		if (*lines[n] != '\0')
+			blank = 0;
+	}
+	if (n == count) {
+		for (i = 0; i < count; i++)
+			if ((*token[i].save)(df, token[i].key,
+			    (const char *)lines[i]))
+				errx(EXIT_FAILURE, "can't store db");
+	} else if (!blank)
+		errx(EXIT_FAILURE, "%s: %zu of %zu lines", token[0].key,
+		    n, count);
+	for (i = 0; i < n; i++)
+		free(lines[i]);
+}
+
 void
 mklocaledb(const char *type, FILE *reader, FILE *writer)
 {
@@ -231,7 +298,7 @@ mklocaledb(const char *type, FILE *reader, FILE *writer)
 	struct _db_factory *df;
 	const token_t *token;
 	char *line;
-	size_t size;
+	size_t size, ntokens;
 	void *serialized;
 	struct _region r;
 
@@ -255,8 +322,11 @@ mklocaledb(const char *type, FILE *reader, FILE *writer)
 		errx(EXIT_FAILURE, "can't create db factory");
 	if (_db_factory_add32_by_s(df, category->vers_sym, category->version))
 		errx(EXIT_FAILURE, "can't store db");
+	ntokens = 0;
+	while (category->tokens[ntokens].key != NULL)
+		ntokens++;
 	token = &category->tokens[0];
-	while (token->key != NULL) {
+	while (token < &category->tokens[ntokens - category->optional]) {
 		line = fparseln(reader, NULL,
 		    NULL, delim, FPARSELN_UNESCALL);
 		if (line == NULL)
@@ -266,6 +336,8 @@ mklocaledb(const char *type, FILE *reader, FILE *writer)
 		free(line);
 		++token;
 	}
+	if (token->key != NULL)
+		save_optional(df, reader, token);
 	size = _db_factory_calc_size(df);
 	_DIAGASSERT(size > 0);
 	serialized = malloc(size);

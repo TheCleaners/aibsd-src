@@ -4,6 +4,7 @@
 
 TESTSDIR=	${TESTSBASE}/lib/libc/locale
 
+TESTS_C+=	t_altmon
 TESTS_C+=	t_btowc
 TESTS_C+=	t_c16rtomb
 TESTS_C+=	t_c32rtomb

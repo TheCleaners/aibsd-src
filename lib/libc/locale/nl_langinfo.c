@@ -180,13 +180,23 @@ nl_langinfo_l(nl_item item, locale_t loc)
 	int category;
 	size_t offset;
 
-	if (item < 0 || item >= (long)__arraycount(langinfo_category))
-		return __UNCONST(""); /* Outside the defined range */
+	if (item >= ALTMON_1 && item <= ALTMON_12) {
+		category = LC_TIME;
+		offset = offsetof(_TimeLocale, alt_mon[0]) +
+		    (size_t)(item - ALTMON_1) * sizeof(const char *);
+	} else if (item >= ABALTMON_1 && item <= ABALTMON_12) {
+		category = LC_TIME;
+		offset = offsetof(_TimeLocale, abalt_mon[0]) +
+		    (size_t)(item - ABALTMON_1) * sizeof(const char *);
+	} else {
+		if (item < 0 || item >= (long)__arraycount(langinfo_category))
+			return __UNCONST(""); /* Outside the defined range */
 
-	category = langinfo_category[item];
-	if (category == 0)
-		return __UNCONST(""); /* Not in use */
-	offset = langinfo_offset[item];
+		category = langinfo_category[item];
+		if (category == 0)
+			return __UNCONST(""); /* Not in use */
+		offset = langinfo_offset[item];
+	}
 
 	memcpy(&s, (char *)loc->part_impl[category] + offset, sizeof(s));
 	if (s == NULL)

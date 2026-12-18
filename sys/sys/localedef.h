@@ -80,6 +80,8 @@ typedef struct {
 	const char *d_fmt;
 	const char *t_fmt;
 	const char *t_fmt_ampm;
+	const char *alt_mon[12];	/* stand-alone month names */
+	const char *abalt_mon[12];
 } _TimeLocale;
 
 #endif /* !_SYS_LOCALEDEF_H_ */

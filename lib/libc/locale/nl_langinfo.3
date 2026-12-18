@@ -3,7 +3,7 @@
 .\" Written by J.T. Conklin <jtc@NetBSD.org>.
 .\" Public domain.
 .\"
-.Dd April 14, 2011
+.Dd December 18, 2026
 .Dt NL_LANGINFO 3
 .Os
 .Sh NAME
@@ -75,6 +75,30 @@ category each item is defined.
 .It ABMON_10	LC_TIME	Abbreviated name of the tenth month
 .It ABMON_11	LC_TIME	Abbreviated name of the eleventh month
 .It ABMON_12	LC_TIME	Abbreviated name of the twelfth month
+.It ALTMON_1	LC_TIME	Stand-alone name of the first month
+.It ALTMON_2	LC_TIME	Stand-alone name of the second month
+.It ALTMON_3	LC_TIME	Stand-alone name of the third month
+.It ALTMON_4	LC_TIME	Stand-alone name of the fourth month
+.It ALTMON_5	LC_TIME	Stand-alone name of the fifth month
+.It ALTMON_6	LC_TIME	Stand-alone name of the sixth month
+.It ALTMON_7	LC_TIME	Stand-alone name of the seventh month
+.It ALTMON_8	LC_TIME	Stand-alone name of the eighth month
+.It ALTMON_9	LC_TIME	Stand-alone name of the ninth month
+.It ALTMON_10	LC_TIME	Stand-alone name of the tenth month
+.It ALTMON_11	LC_TIME	Stand-alone name of the eleventh month
+.It ALTMON_12	LC_TIME	Stand-alone name of the twelfth month
+.It ABALTMON_1	LC_TIME	Abbreviated stand-alone name of the first month
+.It ABALTMON_2	LC_TIME	Abbreviated stand-alone name of the second month
+.It ABALTMON_3	LC_TIME	Abbreviated stand-alone name of the third month
+.It ABALTMON_4	LC_TIME	Abbreviated stand-alone name of the fourth month
+.It ABALTMON_5	LC_TIME	Abbreviated stand-alone name of the fifth month
+.It ABALTMON_6	LC_TIME	Abbreviated stand-alone name of the sixth month
+.It ABALTMON_7	LC_TIME	Abbreviated stand-alone name of the seventh month
+.It ABALTMON_8	LC_TIME	Abbreviated stand-alone name of the eighth month
+.It ABALTMON_9	LC_TIME	Abbreviated stand-alone name of the ninth month
+.It ABALTMON_10	LC_TIME	Abbreviated stand-alone name of the tenth month
+.It ABALTMON_11	LC_TIME	Abbreviated stand-alone name of the eleventh month
+.It ABALTMON_12	LC_TIME	Abbreviated stand-alone name of the twelfth month
 .It ERA	LC_TIME	Era description segments
 .It ERA_D_FMT	LC_TIME	Era date format string
 .It ERA_D_T_FMT	LC_TIME	Era date and time format string
@@ -86,6 +110,24 @@ category each item is defined.
 .It NOEXPR	LC_MESSAGES	Negative response expression
 .\".It CRNCYSTR	LC_MONETARY	Local currency symbol
 .El
+.Pp
+In languages that inflect month names,
+.Dv MON_1
+to
+.Dv MON_12
+and
+.Dv ABMON_1
+to
+.Dv ABMON_12
+are the forms used in a date, next to a day of the month
+.Pq the genitive in Russian or Polish ,
+and
+.Dv ALTMON_1
+to
+.Dv ABALTMON_12
+the forms used alone, as in a calendar heading.
+Where a language makes no such difference, and in the POSIX locale,
+the stand-alone names equal the others.
 .Sh RETURN VALUES
 .Fn nl_langinfo
 returns a pointer to an empty string if
@@ -142,6 +184,12 @@ The
 .Fn nl_langinfo
 function conforms to
 .St -p1003.1-2001 .
+The
+.Dv ALTMON_*
+and
+.Dv ABALTMON_*
+items are from
+.St -p1003.1-2024 .
 .Sh HISTORY
 The
 .Fn nl_langinfo

@@ -105,6 +105,10 @@
     !defined(M_SQRT1_3l) || !defined(O_TTY_INIT)
 #error "<math.h> constants or O_TTY_INIT hidden"
 #endif
+#if !defined(ALTMON_1) || !defined(ALTMON_12) || !defined(ABALTMON_1) || \
+    !defined(ABALTMON_12)
+#error "<langinfo.h> lacks the stand-alone month names"
+#endif
 #if defined(_XOPEN_SOURCE) && (!defined(NLDLY) || !defined(CR3) || \
     !defined(TAB3) || !defined(BSDLY) || !defined(VT1) || !defined(FFDLY) || \
     !defined(OFILL) || !defined(OFDEL))

@@ -84,4 +84,32 @@
 #define _CITRUS_LC_TIME_SYM_T_FMT			"t_fmt"
 #define _CITRUS_LC_TIME_SYM_T_FMT_AMPM			"t_fmt_ampm"
 
+/*
+ * Optional: a locale file without them gets the MON and ABMON values.
+ */
+#define _CITRUS_LC_TIME_SYM_ALTMON_1			"altmon_1"
+#define _CITRUS_LC_TIME_SYM_ALTMON_2			"altmon_2"
+#define _CITRUS_LC_TIME_SYM_ALTMON_3			"altmon_3"
+#define _CITRUS_LC_TIME_SYM_ALTMON_4			"altmon_4"
+#define _CITRUS_LC_TIME_SYM_ALTMON_5			"altmon_5"
+#define _CITRUS_LC_TIME_SYM_ALTMON_6			"altmon_6"
+#define _CITRUS_LC_TIME_SYM_ALTMON_7			"altmon_7"
+#define _CITRUS_LC_TIME_SYM_ALTMON_8			"altmon_8"
+#define _CITRUS_LC_TIME_SYM_ALTMON_9			"altmon_9"
+#define _CITRUS_LC_TIME_SYM_ALTMON_10			"altmon_10"
+#define _CITRUS_LC_TIME_SYM_ALTMON_11			"altmon_11"
+#define _CITRUS_LC_TIME_SYM_ALTMON_12			"altmon_12"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_1		"abaltmon_1"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_2		"abaltmon_2"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_3		"abaltmon_3"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_4		"abaltmon_4"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_5		"abaltmon_5"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_6		"abaltmon_6"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_7		"abaltmon_7"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_8		"abaltmon_8"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_9		"abaltmon_9"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_10		"abaltmon_10"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_11		"abaltmon_11"
+#define _CITRUS_LC_TIME_SYM_ABALTMON_12		"abaltmon_12"
+
 #endif /*_CITRUS_LC_TIME_H_*/

@@ -92,6 +92,10 @@ _citrus_LC_TIME_uninit(_TimeLocale *data)
 	free(__UNCONST(data->d_fmt));
 	free(__UNCONST(data->t_fmt));
 	free(__UNCONST(data->t_fmt_ampm));
+	for (i = 0; i < 12; ++i) {
+		free(__UNCONST(data->alt_mon[i]));
+		free(__UNCONST(data->abalt_mon[i]));
+	}
 }
 
 #include "citrus_lc_time.h"
@@ -150,11 +154,76 @@ static const struct _citrus_LC_TIME_key keys[] = {
   { NULL, 0 }
 };
 
+/*
+ * The stand-alone month names are optional: a locale file without them
+ * gets the MON and ABMON values, as the POSIX locale has.
+ */
+struct _citrus_LC_TIME_optkey {
+	const char *name;
+	size_t offset, fallback;
+};
+
+static const struct _citrus_LC_TIME_optkey optkeys[] = {
+  { _CITRUS_LC_TIME_SYM_ALTMON_1, OFFSET(alt_mon[0]), OFFSET(mon[0]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_2, OFFSET(alt_mon[1]), OFFSET(mon[1]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_3, OFFSET(alt_mon[2]), OFFSET(mon[2]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_4, OFFSET(alt_mon[3]), OFFSET(mon[3]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_5, OFFSET(alt_mon[4]), OFFSET(mon[4]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_6, OFFSET(alt_mon[5]), OFFSET(mon[5]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_7, OFFSET(alt_mon[6]), OFFSET(mon[6]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_8, OFFSET(alt_mon[7]), OFFSET(mon[7]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_9, OFFSET(alt_mon[8]), OFFSET(mon[8]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_10, OFFSET(alt_mon[9]), OFFSET(mon[9]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_11, OFFSET(alt_mon[10]), OFFSET(mon[10]) },
+  { _CITRUS_LC_TIME_SYM_ALTMON_12, OFFSET(alt_mon[11]), OFFSET(mon[11]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_1, OFFSET(abalt_mon[0]),
+    OFFSET(abmon[0]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_2, OFFSET(abalt_mon[1]),
+    OFFSET(abmon[1]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_3, OFFSET(abalt_mon[2]),
+    OFFSET(abmon[2]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_4, OFFSET(abalt_mon[3]),
+    OFFSET(abmon[3]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_5, OFFSET(abalt_mon[4]),
+    OFFSET(abmon[4]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_6, OFFSET(abalt_mon[5]),
+    OFFSET(abmon[5]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_7, OFFSET(abalt_mon[6]),
+    OFFSET(abmon[6]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_8, OFFSET(abalt_mon[7]),
+    OFFSET(abmon[7]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_9, OFFSET(abalt_mon[8]),
+    OFFSET(abmon[8]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_10, OFFSET(abalt_mon[9]),
+    OFFSET(abmon[9]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_11, OFFSET(abalt_mon[10]),
+    OFFSET(abmon[10]) },
+  { _CITRUS_LC_TIME_SYM_ABALTMON_12, OFFSET(abalt_mon[11]),
+    OFFSET(abmon[11]) },
+  { NULL, 0, 0 }
+};
+
+static __inline int
+_citrus_LC_TIME_set_optional(_TimeLocale *data,
+    const struct _citrus_LC_TIME_optkey *key, const char *s, size_t n)
+{
+	char **p;
+
+	if (s == NULL) {
+		memcpy(&s, ((char *)(void *)data) + key->fallback, sizeof(s));
+		n = strlen(s);
+	}
+	p = (char **)(void *)(((char *)(void *)data) + key->offset);
+	*p = strndup(s, n);
+	return *p == NULL ? -1 : 0;
+}
+
 static __inline int
 _citrus_LC_TIME_init_normal(_TimeLocale * __restrict data,
     struct _citrus_db * __restrict db)
 {
         const struct _citrus_LC_TIME_key *key;
+	const struct _citrus_LC_TIME_optkey *optkey;
 	char **p;
 	const char *s;
 
@@ -171,6 +240,13 @@ _citrus_LC_TIME_init_normal(_TimeLocale * __restrict data,
 		if (*p == NULL)
 			goto fatal;
 	}
+	for (optkey = &optkeys[0]; optkey->name != NULL; ++optkey) {
+		if (_db_lookupstr_by_s(db, optkey->name, &s, NULL))
+			s = NULL;
+		if (_citrus_LC_TIME_set_optional(data, optkey, s,
+		    s == NULL ? 0 : strlen(s)))
+			goto fatal;
+	}
 	return 0;
 
 fatal:
@@ -183,6 +259,7 @@ _citrus_LC_TIME_init_fallback(_TimeLocale * __restrict data,
     struct _memstream * __restrict ms)
 {
         const struct _citrus_LC_TIME_key *key;
+	const struct _citrus_LC_TIME_optkey *optkey;
 	char **p;
 	const char *s;
 	size_t n;
@@ -196,6 +273,26 @@ _citrus_LC_TIME_init_fallback(_TimeLocale * __restrict data,
 		*p = strndup(s, n - 1);
 		if (*p == NULL)
 			goto fatal;
+	}
+	/* All the optional lines, or none (a trailing blank line). */
+	{
+		const char *ls[__arraycount(optkeys) - 1];
+		size_t ln[__arraycount(optkeys) - 1], i, have;
+
+		for (have = 0; have < __arraycount(ls); have++) {
+			ls[have] = _memstream_getln(ms, &ln[have]);
+			if (ls[have] == NULL)
+				break;
+		}
+		for (i = 0, optkey = &optkeys[0]; optkey->name != NULL;
+		    ++i, ++optkey) {
+			if (have < __arraycount(ls))
+				s = NULL, n = 0;
+			else
+				s = ls[i], n = ln[i] - 1;
+			if (_citrus_LC_TIME_set_optional(data, optkey, s, n))
+				goto fatal;
+		}
 	}
 	return 0;
 

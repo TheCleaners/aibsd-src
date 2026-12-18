@@ -106,7 +106,15 @@ static const _TimeLocale _DefaultTimeLocale =
 	"%a %b %e %H:%M:%S %Y",
 	"%m/%d/%y",
 	"%H:%M:%S",
-	"%I:%M:%S %p"
+	"%I:%M:%S %p",
+	{	/* stand-alone month names: as MON in the POSIX locale */
+		"January", "February", "March", "April", "May", "June", "July",
+		"August", "September", "October", "November", "December"
+	},
+	{
+		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+	},
 };
 
 static const char _lc_C_locale_name[] = _C_LOCALE;

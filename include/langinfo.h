@@ -85,6 +85,38 @@
 
 #define ALT_DIGITS	((nl_item)56)	/* Alternative symbols for digits */
 
+/*
+ * Stand-alone ("alternative appropriate") month names, POSIX.1-2024.
+ * Names added locally are numbered from 3001, clear of NetBSD's.
+ */
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
+    defined(_NETBSD_SOURCE)
+#define ALTMON_1	((nl_item)3001)
+#define ALTMON_2	((nl_item)3002)
+#define ALTMON_3	((nl_item)3003)
+#define ALTMON_4	((nl_item)3004)
+#define ALTMON_5	((nl_item)3005)
+#define ALTMON_6	((nl_item)3006)
+#define ALTMON_7	((nl_item)3007)
+#define ALTMON_8	((nl_item)3008)
+#define ALTMON_9	((nl_item)3009)
+#define ALTMON_10	((nl_item)3010)
+#define ALTMON_11	((nl_item)3011)
+#define ALTMON_12	((nl_item)3012)
+#define ABALTMON_1	((nl_item)3013)
+#define ABALTMON_2	((nl_item)3014)
+#define ABALTMON_3	((nl_item)3015)
+#define ABALTMON_4	((nl_item)3016)
+#define ABALTMON_5	((nl_item)3017)
+#define ABALTMON_6	((nl_item)3018)
+#define ABALTMON_7	((nl_item)3019)
+#define ABALTMON_8	((nl_item)3020)
+#define ABALTMON_9	((nl_item)3021)
+#define ABALTMON_10	((nl_item)3022)
+#define ABALTMON_11	((nl_item)3023)
+#define ABALTMON_12	((nl_item)3024)
+#endif
+
 __BEGIN_DECLS
 char *nl_langinfo(nl_item);
 __END_DECLS

@@ -51,6 +51,8 @@ __weak_alias(strptime_l, _strptime_l)
 #endif
 
 static const u_char *conv_num(const unsigned char *, int *, uint, uint);
+static const u_char *find_month(const u_char *, int *,
+    const _TimeLocale *);
 static const u_char *find_string(const u_char *, int *, const char * const *,
 	const char * const *, int);
 
@@ -266,10 +268,12 @@ literal:
 		case 'B':	/* The month, using the locale's form. */
 		case 'b':
 		case 'h':
-			bp = find_string(bp, &tm->tm_mon,
-			    _TIME_LOCALE(loc)->mon, _TIME_LOCALE(loc)->abmon,
-			    12);
-			LEGAL_ALT(0);
+			/*
+			 * Full or abbreviated, in the format or the
+			 * stand-alone form; %OB, %Ob and %Oh are the same.
+			 */
+			bp = find_month(bp, &tm->tm_mon, _TIME_LOCALE(loc));
+			LEGAL_ALT(ALT_O);
 			state |= S_MON;
 			continue;
 
@@ -755,6 +759,33 @@ conv_num(const unsigned char *buf, int *dest, uint llim, uint ulim)
 
 	*dest = result;
 	return buf;
+}
+
+/*
+ * The longest month name that starts bp, of the full and abbreviated
+ * names in the format and the stand-alone form: one can be a prefix of
+ * another ("sty" of "styczeń").
+ */
+static const u_char *
+find_month(const u_char *bp, int *tgt, const _TimeLocale *tl)
+{
+	const char * const *lists[4] = {
+		tl->mon, tl->abmon, tl->alt_mon, tl->abalt_mon,
+	};
+	size_t best = 0, len;
+	int i, j;
+
+	for (j = 0; j < 4; j++) {
+		for (i = 0; i < 12; i++) {
+			len = strlen(lists[j][i]);
+			if (len > best &&
+			    strncasecmp(lists[j][i], (const char *)bp, len) == 0) {
+				best = len;
+				*tgt = i;
+			}
+		}
+	}
+	return best == 0 ? NULL : bp + best;
 }
 
 static const u_char *
