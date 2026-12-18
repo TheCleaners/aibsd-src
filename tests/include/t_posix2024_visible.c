@@ -71,6 +71,7 @@
 #include <sys/wait.h>
 #include <netinet/tcp.h>
 #include <termios.h>
+#include <threads.h>
 #include <time.h>
 #include <unistd.h>
 #include <wchar.h>
@@ -108,6 +109,9 @@
 #if !defined(ALTMON_1) || !defined(ALTMON_12) || !defined(ABALTMON_1) || \
     !defined(ABALTMON_12)
 #error "<langinfo.h> lacks the stand-alone month names"
+#endif
+#if TSS_DTOR_ITERATIONS != PTHREAD_DESTRUCTOR_ITERATIONS
+#error "TSS_DTOR_ITERATIONS differs from PTHREAD_DESTRUCTOR_ITERATIONS"
 #endif
 #if defined(_XOPEN_SOURCE) && (!defined(NLDLY) || !defined(CR3) || \
     !defined(TAB3) || !defined(BSDLY) || !defined(VT1) || !defined(FFDLY) || \

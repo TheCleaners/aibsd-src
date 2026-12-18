@@ -105,16 +105,24 @@ typedef	_BSD_SSIZE_T_	ssize_t;
 #define	SOCK_STREAM	1		/* stream socket */
 #define	SOCK_DGRAM	2		/* datagram socket */
 #define	SOCK_RAW	3		/* raw-protocol interface */
+#if defined(_NETBSD_SOURCE)
 #define	SOCK_RDM	4		/* reliably-delivered message */
+#endif
 #define	SOCK_SEQPACKET	5		/* sequenced packet stream */
+#if defined(_NETBSD_SOURCE)
 #define	SOCK_CONN_DGRAM	6		/* connection-orientated datagram */
 #define	SOCK_DCCP	SOCK_CONN_DGRAM
+#endif
 
 #define	SOCK_CLOEXEC	0x10000000	/* set close on exec on socket */
 #define	SOCK_NONBLOCK	0x20000000	/* set non blocking i/o socket */
+#if defined(_NETBSD_SOURCE)
 #define	SOCK_NOSIGPIPE	0x40000000	/* don't send sigpipe */
+#endif
 #define	SOCK_CLOFORK	0x80000000	/* set close on fork on socket */
+#if defined(_NETBSD_SOURCE)
 #define	SOCK_FLAGS_MASK	0xf0000000	/* flags mask */
+#endif
 
 /*
  * Option flags per-socket.
@@ -125,9 +133,12 @@ typedef	_BSD_SSIZE_T_	ssize_t;
 #define	SO_KEEPALIVE	0x0008		/* keep connections alive */
 #define	SO_DONTROUTE	0x0010		/* just use interface addresses */
 #define	SO_BROADCAST	0x0020		/* permit sending of broadcast msgs */
+#if defined(_NETBSD_SOURCE)
 #define	SO_USELOOPBACK	0x0040		/* bypass hardware when possible */
+#endif
 #define	SO_LINGER	0x0080		/* linger on close if data present */
 #define	SO_OOBINLINE	0x0100		/* leave received OOB data in line */
+#if defined(_NETBSD_SOURCE)
 #define	SO_REUSEPORT	0x0200		/* allow local address & port reuse */
 /* 	SO_OTIMESTAMP	0x0400		*/
 #define	SO_NOSIGPIPE	0x0800		/* no SIGPIPE from EPIPE */
@@ -139,6 +150,7 @@ typedef	_BSD_SSIZE_T_	ssize_t;
 #define SO_DEFOPTS	(SO_DEBUG|SO_REUSEADDR|SO_KEEPALIVE|SO_DONTROUTE| \
     SO_BROADCAST|SO_USELOOPBACK|SO_LINGER|SO_OOBINLINE|SO_REUSEPORT| \
     SO_NOSIGPIPE|SO_TIMESTAMP|SO_RERROR)
+#endif
 
 #define __SO_OPTION_BITS \
 	"\20" \
@@ -169,12 +181,14 @@ typedef	_BSD_SSIZE_T_	ssize_t;
 /* SO_ORCVTIMEO		0x1006 */
 #define	SO_ERROR	0x1007		/* get error status and clear */
 #define	SO_TYPE		0x1008		/* get socket type */
+#if defined(_NETBSD_SOURCE)
 #define	SO_OVERFLOWED	0x1009		/* datagrams: return packets dropped */
 
 #define	SO_NOHEADER	0x100a		/* user supplies no header to kernel;
 					 * kernel removes header and supplies
 					 * payload
 					 */
+#endif
 #define SO_SNDTIMEO	0x100b		/* send timeout */
 #define SO_RCVTIMEO	0x100c		/* receive timeout */
 /*
@@ -185,10 +199,12 @@ struct	linger {
 	int	l_linger;		/* linger time in seconds */
 };
 
+#if defined(_NETBSD_SOURCE)
 struct	accept_filter_arg {
 	char	af_name[16];
 	char	af_arg[256-16];
 };
+#endif
 
 /*
  * Level number for (get/set)sockopt() to apply to socket itself.
@@ -199,9 +215,14 @@ struct	accept_filter_arg {
  * Address families.
  */
 #define	AF_UNSPEC	0		/* unspecified */
+#define	__AF_LOCAL	1		/* local to host */
+#if defined(_NETBSD_SOURCE)
 #define	AF_LOCAL	1		/* local to host */
-#define	AF_UNIX		AF_LOCAL	/* backward compatibility */
+#endif
+/* not a plain number: usr.bin/getaddrinfo's tables.awk takes those */
+#define	AF_UNIX		__AF_LOCAL
 #define	AF_INET		2		/* internetwork: UDP, TCP, etc. */
+#if defined(_NETBSD_SOURCE)
 #define	AF_IMPLINK	3		/* arpanet imp addresses */
 #define	AF_PUP		4		/* pup protocols: e.g. BSP */
 #define	AF_CHAOS	5		/* mit CHAOS protocols */
@@ -219,16 +240,16 @@ struct	accept_filter_arg {
 #define	AF_APPLETALK	16		/* Apple Talk */
 #define	AF_OROUTE	17		/* Internal Routing Protocol */
 #define	AF_LINK		18		/* Link layer interface */
-#if defined(_NETBSD_SOURCE)
 #define	pseudo_AF_XTP	19		/* eXpress Transfer Protocol (no AF) */
-#endif
 #define	AF_COIP		20		/* connection-oriented IP, aka ST II */
 #define	AF_CNT		21		/* Computer Network Technology */
 #if defined(_NETBSD_SOURCE)
 #define pseudo_AF_RTIP	22		/* Help Identify RTIP packets */
 #endif
 #define	AF_IPX		23		/* Novell Internet Protocol */
+#endif
 #define	AF_INET6	24		/* IP version 6 */
+#if defined(_NETBSD_SOURCE)
 #if defined(_NETBSD_SOURCE)
 #define pseudo_AF_PIP	25		/* Help Identify PIP packets */
 #endif
@@ -248,6 +269,7 @@ struct	accept_filter_arg {
 #define	AF_CAN		35
 #define	AF_ETHER	36
 #define	AF_MAX		37
+#endif
 
 /*
  * Structure used by kernel to store most
@@ -288,27 +310,14 @@ struct sockaddr_big {
 
 #endif /* _KERNEL */
 
-/*
- * RFC 2553: protocol-independent placeholder for socket addresses
- */
-#define _SS_MAXSIZE	128
-#define _SS_ALIGNSIZE	(sizeof(__int64_t))
-#define _SS_PAD1SIZE	(_SS_ALIGNSIZE - 2)
-#define _SS_PAD2SIZE	(_SS_MAXSIZE - 2 - _SS_PAD1SIZE - _SS_ALIGNSIZE)
-
-struct sockaddr_storage {
-	__uint8_t	ss_len;		/* address length */
-	sa_family_t	ss_family;	/* address family */
-	char		__ss_pad1[_SS_PAD1SIZE];
-	__int64_t     __ss_align;/* force desired structure storage alignment */
-	char		__ss_pad2[_SS_PAD2SIZE];
-};
+#include <sys/_sockaddr_storage.h>
 
 #if defined(_NETBSD_SOURCE)
 #define	sstosa(__ss)	((struct sockaddr *)(__ss))
 #define	sstocsa(__ss)	((const struct sockaddr *)(__ss))
 #endif /* _NETBSD_SOURCE */
 
+#if defined(_NETBSD_SOURCE)
 /*
  * Protocol families, same as address families for now.
  */
@@ -358,6 +367,7 @@ struct sockaddr_storage {
 #define	PF_ETHER	AF_ETHER
 
 #define	PF_MAX		AF_MAX
+#endif /* _NETBSD_SOURCE */
 
 #if defined(_NETBSD_SOURCE)
 
@@ -495,9 +505,11 @@ struct msghdr {
 #define	MSG_TRUNC	0x0010		/* data discarded before delivery */
 #define	MSG_CTRUNC	0x0020		/* control data lost before delivery */
 #define	MSG_WAITALL	0x0040		/* wait for full request or error */
+#if defined(_NETBSD_SOURCE)
 #define	MSG_DONTWAIT	0x0080		/* this message should be nonblocking */
 #define	MSG_BCAST	0x0100		/* this message was rcvd using link-level brdcst */
 #define	MSG_MCAST	0x0200		/* this message was rcvd using link-level mcast */
+#endif
 #define	MSG_NOSIGNAL	0x0400		/* do not generate SIGPIPE on EOF */
 #if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
 #define	MSG_CMSG_CLOEXEC 0x0800		/* close on exec receiving fd */
@@ -514,12 +526,14 @@ struct mmsghdr {
 };
 #endif
 
+#if defined(_NETBSD_SOURCE)
 /* Extra flags used internally only */
 #define	MSG_USERFLAGS	0x0ffffff
 #define MSG_NAMEMBUF	0x1000000	/* msg_name is an mbuf */
 #define MSG_CONTROLMBUF	0x2000000	/* msg_control is an mbuf */
 #define MSG_IOVUSRSPACE	0x4000000	/* msg_iov is in user space */
 #define MSG_LENUSRSPACE	0x8000000	/* address length is in user space */
+#endif
 
 /*
  * Header for ancillary data objects in msg_control buffer.
@@ -557,7 +571,9 @@ struct cmsghdr {
 
 /* given pointer to struct cmsghdr, return pointer to data */
 #define	CMSG_DATA(cmsg) (__CASTV(unsigned char *, cmsg) + __CMSG_ASIZE)
+#if defined(_NETBSD_SOURCE)
 #define	CCMSG_DATA(cmsg) (__CASTCV(const unsigned char *, cmsg) + __CMSG_ASIZE)
+#endif
 
 /* given pointer to struct cmsghdr, return pointer to next cmsghdr */
 #define	CMSG_NXTHDR(mhdr, cmsg)	\
@@ -629,10 +645,14 @@ int	connect(int, const struct sockaddr *, socklen_t);
 int	getpeername(int, struct sockaddr * __restrict, socklen_t * __restrict);
 int	getsockname(int, struct sockaddr * __restrict, socklen_t * __restrict);
 int	getsockopt(int, int, int, void *__restrict, socklen_t * __restrict);
+#if defined(_NETBSD_SOURCE)
 int	getsockopt2(int, int, int, void *__restrict, socklen_t * __restrict);
+#endif
 int	listen(int, int);
+#if defined(_NETBSD_SOURCE)
 int	paccept(int, struct sockaddr * __restrict, socklen_t * __restrict,
 	const sigset_t * __restrict, int);
+#endif
 ssize_t	recv(int, void *, size_t, int);
 ssize_t	recvfrom(int, void *__restrict, size_t, int,
 	    struct sockaddr * __restrict, socklen_t * __restrict);

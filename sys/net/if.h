@@ -63,11 +63,11 @@
 #ifndef _NET_IF_H_
 #define _NET_IF_H_
 
-#if !defined(_KERNEL) && !defined(_STANDALONE)
+#include <sys/featuretest.h>
+
+#if !defined(_KERNEL) && !defined(_STANDALONE) && defined(_NETBSD_SOURCE)
 #include <stdbool.h>
 #endif
-
-#include <sys/featuretest.h>
 
 /*
  * Length of interface external name, including terminating '\0'.
@@ -78,7 +78,9 @@
 /*
  * Length of interface description, including terminating '\0'.
  */
+#if defined(_NETBSD_SOURCE)
 #define	IFDESCRSIZE	64
+#endif
 
 #if defined(_NETBSD_SOURCE)
 

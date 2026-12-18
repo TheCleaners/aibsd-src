@@ -65,7 +65,11 @@
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
 #include <sys/types.h>
+#if defined(_NETBSD_SOURCE)
 #include <sys/endian.h>
+#else
+#include <sys/_byteorder.h>	/* htonl and friends only */
+#endif
 
 #include <netinet/in.h>
 

@@ -32,7 +32,9 @@
 
 #include <sys/types.h>
 #include <sys/signal.h>
+#if defined(_NETBSD_SOURCE)
 #include <sys/tree.h>
+#endif
 
 /* Returned by aio_cancel() */
 #define AIO_CANCELED		0x1

@@ -34,7 +34,10 @@
 #ifndef _SYS_FSTYPES_H_
 #define	_SYS_FSTYPES_H_
 
-typedef struct { int32_t __fsid_val[2]; } fsid_t; /* file system id type */
+#ifndef _FSID_T_DECLARED	/* also in <sys/statvfs.h> */
+#define	_FSID_T_DECLARED
+typedef struct { __int32_t __fsid_val[2]; } fsid_t; /* file system id type */
+#endif
 
 #if defined(_KERNEL)
 /*

@@ -32,7 +32,7 @@
 #define	_ALPHA_FENV_H_
 
 #include <sys/featuretest.h>
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 typedef	__uint64_t	fenv_t;
 typedef	__uint16_t	fexcept_t;

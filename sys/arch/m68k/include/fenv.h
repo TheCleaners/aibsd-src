@@ -33,7 +33,7 @@
 #define _M68K_FENV_H_
 
 #include <sys/featuretest.h>
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 #include <m68k/float.h>
 #include <m68k/fpreg.h>

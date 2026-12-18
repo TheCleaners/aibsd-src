@@ -30,7 +30,7 @@
 #define	_IA64_FENV_H_
 
 #include <sys/featuretest.h>
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 #ifndef	__fenv_static
 #define	__fenv_static	static

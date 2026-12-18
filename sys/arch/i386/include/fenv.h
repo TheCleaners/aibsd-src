@@ -29,7 +29,7 @@
 #define	_X86_FENV_H_
 
 #ifndef _KERNEL
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 #endif
 
 /* Default x87 control word. */

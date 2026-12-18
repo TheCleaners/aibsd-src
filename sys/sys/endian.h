@@ -36,6 +36,11 @@
 
 #include <sys/featuretest.h>
 
+/* Strict <endian.h>: the page has no htonl() family, no in_addr_t. */
+#if !defined(_NETBSD_SOURCE) && !defined(_KERNEL) && !defined(_STANDALONE)
+#define	__BYTEORDER_NO_NET
+#endif
+
 /*
  * Definitions for byte order, according to byte significance from low
  * address to high.
@@ -54,24 +59,13 @@
 
 #include <sys/ansi.h>
 #include <sys/cdefs.h>
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(_STANDALONE)
 #include <sys/stdint.h>
-
-#ifndef in_addr_t
-typedef __in_addr_t	in_addr_t;
-#define	in_addr_t	__in_addr_t
+#else
+#include <sys/_stdint.h>	/* the types; limits stay in <stdint.h> */
 #endif
 
-#ifndef in_port_t
-typedef __in_port_t	in_port_t;
-#define	in_port_t	__in_port_t
-#endif
-
-__BEGIN_DECLS
-uint32_t htonl(uint32_t) __constfunc;
-uint16_t htons(uint16_t) __constfunc;
-uint32_t ntohl(uint32_t) __constfunc;
-uint16_t ntohs(uint16_t) __constfunc;
-__END_DECLS
+#include <sys/_byteorder.h>	/* in_addr_t, in_port_t, htonl, ... */
 
 #endif /* !_LOCORE */
 #endif /* _XOPEN_SOURCE || _POSIX_C_SOURCE >= 200112L || _NETBSD_SOURCE */
@@ -107,34 +101,21 @@ __END_DECLS
 
 #ifndef _LOCORE
 
-#include <machine/bswap.h>
+#include <sys/_byteorder.h>	/* __ESWAP*, ntohl, ... */
 
-/*
- * Macros for network/external number representation conversion.
- */
+#if defined(_NETBSD_SOURCE)
 #if BYTE_ORDER == BIG_ENDIAN && !defined(__lint__)
-#define	ntohl(x)	__CAST(uint32_t, (x))
-#define	ntohs(x)	__CAST(uint16_t, (x))
-#define	htonl(x)	__CAST(uint32_t, (x))
-#define	htons(x)	__CAST(uint16_t, (x))
-
 #define	NTOHL(x)	__CAST(void, (x))
 #define	NTOHS(x)	__CAST(void, (x))
 #define	HTONL(x)	__CAST(void, (x))
 #define	HTONS(x)	__CAST(void, (x))
-
-#else	/* LITTLE_ENDIAN || defined(__lint__) */
-
-#define	ntohl(x)	bswap32(__CAST(uint32_t, (x)))
-#define	ntohs(x)	bswap16(__CAST(uint16_t, (x)))
-#define	htonl(x)	bswap32(__CAST(uint32_t, (x)))
-#define	htons(x)	bswap16(__CAST(uint16_t, (x)))
-
+#else
 #define	NTOHL(x)	(x) = ntohl(__CAST(uint32_t, (x)))
 #define	NTOHS(x)	(x) = ntohs(__CAST(uint16_t, (x)))
 #define	HTONL(x)	(x) = htonl(__CAST(uint32_t, (x)))
 #define	HTONS(x)	(x) = htons(__CAST(uint16_t, (x)))
-#endif	/* LITTLE_ENDIAN || defined(__lint__) */
+#endif
+#endif /* _NETBSD_SOURCE */
 
 /*
  * Macros to convert to a specific endianness.
@@ -145,32 +126,36 @@ __END_DECLS
 #define htobe16(x)	__CAST(uint16_t, (x))
 #define htobe32(x)	__CAST(uint32_t, (x))
 #define htobe64(x)	__CAST(uint64_t, (x))
-#define htole16(x)	bswap16(__CAST(uint16_t, (x)))
-#define htole32(x)	bswap32(__CAST(uint32_t, (x)))
-#define htole64(x)	bswap64(__CAST(uint64_t, (x)))
+#define htole16(x)	__ESWAP16(__CAST(uint16_t, (x)))
+#define htole32(x)	__ESWAP32(__CAST(uint32_t, (x)))
+#define htole64(x)	__ESWAP64(__CAST(uint64_t, (x)))
 
+#if defined(_NETBSD_SOURCE)
 #define HTOBE16(x)	__CAST(void, (x))
 #define HTOBE32(x)	__CAST(void, (x))
 #define HTOBE64(x)	__CAST(void, (x))
-#define HTOLE16(x)	(x) = bswap16(__CAST(uint16_t, (x)))
-#define HTOLE32(x)	(x) = bswap32(__CAST(uint32_t, (x)))
-#define HTOLE64(x)	(x) = bswap64(__CAST(uint64_t, (x)))
+#define HTOLE16(x)	(x) = __ESWAP16(__CAST(uint16_t, (x)))
+#define HTOLE32(x)	(x) = __ESWAP32(__CAST(uint32_t, (x)))
+#define HTOLE64(x)	(x) = __ESWAP64(__CAST(uint64_t, (x)))
+#endif
 
 #else	/* LITTLE_ENDIAN */
 
-#define htobe16(x)	bswap16(__CAST(uint16_t, (x)))
-#define htobe32(x)	bswap32(__CAST(uint32_t, (x)))
-#define htobe64(x)	bswap64(__CAST(uint64_t, (x)))
+#define htobe16(x)	__ESWAP16(__CAST(uint16_t, (x)))
+#define htobe32(x)	__ESWAP32(__CAST(uint32_t, (x)))
+#define htobe64(x)	__ESWAP64(__CAST(uint64_t, (x)))
 #define htole16(x)	__CAST(uint16_t, (x))
 #define htole32(x)	__CAST(uint32_t, (x))
 #define htole64(x)	__CAST(uint64_t, (x))
 
-#define HTOBE16(x)	(x) = bswap16(__CAST(uint16_t, (x)))
-#define HTOBE32(x)	(x) = bswap32(__CAST(uint32_t, (x)))
-#define HTOBE64(x)	(x) = bswap64(__CAST(uint64_t, (x)))
+#if defined(_NETBSD_SOURCE)
+#define HTOBE16(x)	(x) = __ESWAP16(__CAST(uint16_t, (x)))
+#define HTOBE32(x)	(x) = __ESWAP32(__CAST(uint32_t, (x)))
+#define HTOBE64(x)	(x) = __ESWAP64(__CAST(uint64_t, (x)))
 #define HTOLE16(x)	__CAST(void, (x))
 #define HTOLE32(x)	__CAST(void, (x))
 #define HTOLE64(x)	__CAST(void, (x))
+#endif
 
 #endif	/* LITTLE_ENDIAN */
 
@@ -181,12 +166,14 @@ __END_DECLS
 #define le32toh(x)	htole32(x)
 #define le64toh(x)	htole64(x)
 
+#if defined(_NETBSD_SOURCE)
 #define BE16TOH(x)	HTOBE16(x)
 #define BE32TOH(x)	HTOBE32(x)
 #define BE64TOH(x)	HTOBE64(x)
 #define LE16TOH(x)	HTOLE16(x)
 #define LE32TOH(x)	HTOLE32(x)
 #define LE64TOH(x)	HTOLE64(x)
+#endif
 
 /*
  * Routines to encode/decode big- and little-endian multi-octet values
@@ -344,4 +331,6 @@ le64dec(const void *_buf)
 
 #endif /* !_LOCORE */
 #endif /* POSIX >= 202405 || _XOPEN_SOURCE || _NETBSD_SOURCE */
+#undef	__BYTEORDER_NO_NET
+
 #endif /* !_SYS_ENDIAN_H_ */

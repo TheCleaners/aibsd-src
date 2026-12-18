@@ -62,6 +62,7 @@ void	seldestroy(struct selinfo *);
 #else /* _KERNEL */
 
 #include <sys/sigtypes.h>
+#include <sys/_timeval.h>	/* the page requires struct timeval here */
 #include <time.h>
 
 __BEGIN_DECLS

@@ -40,7 +40,11 @@
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
 #include <sys/types.h>
+#if defined(_NETBSD_SOURCE)
 #include <sys/stat.h>
+#else
+struct stat;	/* gl_stat, gl_lstat; the rest of <sys/stat.h> stays out */
+#endif
 
 #ifndef __gl_size_t
 #define __gl_size_t	size_t

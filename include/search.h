@@ -52,12 +52,14 @@ typedef struct node {
 #endif
 
 __BEGIN_DECLS
+#if defined(_NETBSD_SOURCE)	/* POSIX: <stdlib.h> only */
 #ifndef __BSEARCH_DECLARED
 #define __BSEARCH_DECLARED
 /* also in stdlib.h */
 void	*bsearch(const void *, const void *, size_t, size_t,
 		      int (*)(const void *, const void *));
 #endif /* __BSEARCH_DECLARED */
+#endif
 
 int	 hcreate(size_t);
 void	 hdestroy(void);

@@ -17,6 +17,7 @@ TESTS_C+=	t_inttypes
 TESTS_C+=	t_limits
 TESTS_C+=	t_netdb
 TESTS_C+=	t_paths
+TESTS_C+=	t_posix2024_hidden
 TESTS_C+=	t_posix2024_visible
 TESTS_C+=	t_stdckdint
 TESTS_C+=	t_stddef
@@ -38,6 +39,7 @@ CWARNFLAGS.clang+=	-Wno-uninitialized
 COPTS.t_c23_widths_ns.c+=	-std=c17 -D_POSIX_C_SOURCE=200809L
 COPTS.t_c23_keywords.c+=	-std=c2x
 # Strict C17 with only POSIX.1-2024 (or its XSI option) visible.
+COPTS.t_posix2024_hidden.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 COPTS.t_posix2024_visible.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 COPTS.t_xopen800_visible.c+=	-std=c17 -D_XOPEN_SOURCE=800
 COPTS.t_stdint_freestanding.c+=	-ffreestanding

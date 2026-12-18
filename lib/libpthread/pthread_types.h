@@ -42,7 +42,7 @@
  * This does not work for volatile types.  Since C++ does not touch the guts
  * of those types, we do not include volatile in the C++ definitions.
  */
-typedef __cpu_simple_lock_t pthread_spin_t;
+typedef volatile __cpu_simple_lock_nv_t pthread_spin_t;	/* = __cpu_simple_lock_t, without <sys/types.h> */
 
 /*
  * Copied from PTQ_HEAD in pthread_queue.h

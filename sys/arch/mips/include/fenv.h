@@ -32,7 +32,7 @@
 #define	_MIPS_FENV_H_
 
 #include <sys/featuretest.h>
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 /* Exception flags */
 #define	FE_INEXACT	0x0004

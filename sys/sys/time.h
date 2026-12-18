@@ -37,14 +37,7 @@
 #include <sys/featuretest.h>
 #include <sys/types.h>
 
-/*
- * Structure returned by gettimeofday(2) system call,
- * and used in other calls.
- */
-struct timeval {
-	time_t    	tv_sec;		/* seconds */
-	suseconds_t	tv_usec;	/* and microseconds */
-};
+#include <sys/_timeval.h>
 
 #include <sys/timespec.h>
 
@@ -281,8 +274,12 @@ bool timespecsubok(const struct timespec *, const struct timespec *) __pure;
 /*
  * Names of the interval timers, and structure
  * defining a timer setting.
- * NB: Must match the CLOCK_ constants below.
+ * NB: Must match the CLOCK_ constants in <sys/_timer.h>.
  */
+/* getitimer() and setitimer() left POSIX in Issue 8 (POSIX.1-2024). */
+#if ((_POSIX_C_SOURCE - 0) >= 200112L && (_POSIX_C_SOURCE - 0) < 202405L) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800) || \
+    defined(_NETBSD_SOURCE)
 #define	ITIMER_REAL		0
 #define	ITIMER_VIRTUAL		1
 #define	ITIMER_PROF		2
@@ -292,27 +289,11 @@ struct	itimerval {
 	struct	timeval it_interval;	/* timer interval */
 	struct	timeval it_value;	/* current value */
 };
-
-/*
- * Structure defined by POSIX.1b to be like a itimerval, but with
- * timespecs. Used in the timer_*() system calls.
- */
-struct	itimerspec {
-	struct	timespec it_interval;
-	struct	timespec it_value;
-};
-
-#define	CLOCK_REALTIME	0
-#define	CLOCK_VIRTUAL	1
-#define	CLOCK_PROF	2
-#define	CLOCK_MONOTONIC	3
-#define CLOCK_THREAD_CPUTIME_ID		0x20000000
-#define CLOCK_PROCESS_CPUTIME_ID	0x40000000
+#endif
 
 #if defined(_NETBSD_SOURCE)
-#define	TIMER_RELTIME	0x0	/* relative timer */
+#include <sys/_timer.h>
 #endif
-#define	TIMER_ABSTIME	0x1	/* absolute timer */
 
 #ifdef _KERNEL
 #include <sys/timearith.h>
@@ -326,17 +307,23 @@ struct	itimerspec {
 #endif
 
 #include <sys/cdefs.h>
+#if defined(_NETBSD_SOURCE)
 #include <time.h>
+#endif
 
 __BEGIN_DECLS
 #ifndef __LIBC12_SOURCE__
-#if (_POSIX_C_SOURCE - 0) >= 200112L || \
-    defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if ((_POSIX_C_SOURCE - 0) >= 200112L && (_POSIX_C_SOURCE - 0) < 202405L) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800) || \
+    defined(_NETBSD_SOURCE)
 int	getitimer(int, struct itimerval *) __RENAME(__getitimer50);
 int	gettimeofday(struct timeval * __restrict, void *__restrict)
     __RENAME(__gettimeofday50);
 int	setitimer(int, const struct itimerval * __restrict,
 	    struct itimerval * __restrict) __RENAME(__setitimer50);
+#endif /* removed in POSIX.1-2024 */
+#if (_POSIX_C_SOURCE - 0) >= 200112L || \
+    defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 int	utimes(const char *, const struct timeval [2]) __RENAME(__utimes50);
 #endif /* _POSIX_C_SOURCE >= 200112L || _XOPEN_SOURCE || _NETBSD_SOURCE */
 

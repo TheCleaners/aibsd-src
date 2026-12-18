@@ -30,7 +30,7 @@
 #ifndef	_HPPA_FENV_H_
 #define	_HPPA_FENV_H_
 
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 typedef unsigned fenv_t;
 typedef unsigned fexcept_t;

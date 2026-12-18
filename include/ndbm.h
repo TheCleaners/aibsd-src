@@ -39,10 +39,34 @@
 
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
+
+/* The host tools (tools/compat) build the db(3) mapping too. */
+#if defined(_NETBSD_SOURCE) || HAVE_NBTOOL_CONFIG_H
+#define	__NDBM_FULL
+#endif
+
+#if defined(__NDBM_FULL)
 #include <stdint.h>
 #include <db.h>
+#else
+/*
+ * Strict POSIX: DBM stays opaque and only the page's names are visible
+ * (not db.h's DB, DBT, BTREEINFO ...); the type is the same.
+ */
+#include <sys/ansi.h>
+#include <machine/ansi.h>
 
-#if defined(_NETBSD_SOURCE)
+#ifdef	_BSD_SIZE_T_
+typedef	_BSD_SIZE_T_	size_t;
+#undef	_BSD_SIZE_T_
+#endif
+#ifndef	mode_t
+typedef	__mode_t	mode_t;
+#define	mode_t		__mode_t
+#endif
+#endif
+
+#if defined(__NDBM_FULL)
 /* Map dbm interface onto db(3). */
 #define DBM_RDONLY	O_RDONLY
 #endif
@@ -51,7 +75,7 @@
 #define DBM_INSERT      0
 #define DBM_REPLACE     1
 
-#if defined(_NETBSD_SOURCE)
+#if defined(__NDBM_FULL)
 /*
  * The db(3) support for ndbm(3) always appends this suffix to the
  * file name to avoid overwriting the user's original database.
@@ -64,8 +88,12 @@ typedef struct {
 	size_t	 dsize;		/* XPG4.2 */
 } datum;
 
+#if defined(__NDBM_FULL)
 typedef DB DBM;
-#if defined(_NETBSD_SOURCE)
+#else
+typedef struct __db DBM;
+#endif
+#if defined(__NDBM_FULL)
 #define	dbm_pagfno(a)	DBM_PAGFNO_NOT_AVAILABLE
 #endif
 
@@ -74,7 +102,7 @@ void	 dbm_close(DBM *);
 DBM	*dbm_open(const char *, int, mode_t);
 int	 dbm_error(DBM *);
 int	 dbm_clearerr(DBM *);
-#if defined(_NETBSD_SOURCE)
+#if defined(__NDBM_FULL)
 int	 dbm_dirfno(DBM *);
 #endif
 #ifndef __LIBC12_SOURCE__

@@ -33,8 +33,13 @@
 
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
+#if defined(_NETBSD_SOURCE)
 #include <sys/socket.h>
 #include <sys/time.h>
+#else
+#include <sys/_sockaddr_storage.h>
+#include <sys/_timeval.h>
+#endif
 
 #define	_PATH_UTMPX		"/var/run/utmpx"
 #define	_PATH_WTMPX		"/var/log/wtmpx"

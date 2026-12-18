@@ -95,7 +95,11 @@ typedef	uint16_t	u_int16_t;
 typedef	uint32_t	u_int32_t;
 typedef	uint64_t	u_int64_t;
 
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(_STANDALONE)
 #include <sys/stdint.h>
+#else
+#include <sys/_stdint.h>	/* the types; limits stay in <stdint.h> */
+#endif
 
 #if defined(_NETBSD_SOURCE)
 typedef	unsigned char	u_char;

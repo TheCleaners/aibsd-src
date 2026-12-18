@@ -32,7 +32,7 @@
 #define	_POWERPC_FENV_H_
 
 #include <sys/featuretest.h>
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 /* Exception flags */
 #define	FE_INEXACT	0x02000000
@@ -245,7 +245,6 @@ __fenv_static __inline int
 feholdexcept(fenv_t *__envp)
 {
 	union __fpscr __r;
-	uint32_t msr;
 
 	__mffs(&__r.__d);
 	*__envp = __r.__bits.__reg;

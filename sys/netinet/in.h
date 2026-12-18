@@ -114,8 +114,10 @@ typedef __sa_family_t	sa_family_t;
 /* last return value of *_input(), meaning "all job for this pkt is done".  */
 #define	IPPROTO_DONE		257
 
+#if defined(_NETBSD_SOURCE)
 /* sysctl placeholder for (FAST_)IPSEC */
 #define CTL_IPPROTO_IPSEC	258
+#endif
 
 
 /*
@@ -308,7 +310,9 @@ struct in_pktinfo {
 	unsigned int ipi_ifindex;	/* interface index */
 };
 
+#if defined(_NETBSD_SOURCE)
 #define ipi_spec_dst ipi_addr	/* Solaris/Linux compatibility */
+#endif
 
 /*
  * Defaults and limits for options

@@ -18,7 +18,7 @@
 typedef __cpu_simple_lock_nv_t __pthread_spin_t;
 #define __pthread_volatile
 #else
-typedef __cpu_simple_lock_t __pthread_spin_t;
+typedef volatile __cpu_simple_lock_nv_t __pthread_spin_t;	/* = __cpu_simple_lock_t, without <sys/types.h> */
 #define __pthread_volatile volatile
 #endif
 

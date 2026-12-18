@@ -40,7 +40,11 @@ typedef	struct _sem_st *sem_t;
 #define	SEM_FAILED	((sem_t *)0)
 
 #include <sys/semaphore.h> /* some kernel-only bits */
+#if defined(_NETBSD_SOURCE)
 #include <sys/time.h>
+#else
+#include <time.h>		/* the page lets <semaphore.h> show <time.h> */
+#endif
 
 __BEGIN_DECLS
 int	 sem_close(sem_t *);

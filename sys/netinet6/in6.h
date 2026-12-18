@@ -71,7 +71,11 @@
 #endif
 
 #include <sys/socket.h>
-#include <sys/endian.h>		/* ntohl */
+#if defined(_NETBSD_SOURCE)
+#include <sys/endian.h>
+#else
+#include <sys/_byteorder.h>	/* ntohl, without the rest of <endian.h> */
+#endif
 
 /*
  * Identification of the network protocol stack
@@ -211,6 +215,7 @@ extern const struct in6_addr in6mask128;
 #define IN6ADDR_LOOPBACK_INIT \
 	{{{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, \
 	    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 }}}
+#if defined(_NETBSD_SOURCE)
 #define IN6ADDR_NODELOCAL_ALLNODES_INIT \
 	{{{ 0xff, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, \
 	    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 }}}
@@ -220,6 +225,7 @@ extern const struct in6_addr in6mask128;
 #define IN6ADDR_LINKLOCAL_ALLROUTERS_INIT \
 	{{{ 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, \
 	    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02 }}}
+#endif
 
 extern const struct in6_addr in6addr_any;
 extern const struct in6_addr in6addr_loopback;
@@ -470,6 +476,7 @@ struct in6_pktinfo {
 	unsigned int	ipi6_ifindex;	/* send/recv interface index */
 };
 
+#if defined(_NETBSD_SOURCE)
 /*
  * Control structure for IPV6_RECVPATHMTU socket option.
  */
@@ -477,6 +484,7 @@ struct ip6_mtuinfo {
 	struct sockaddr_in6 ip6m_addr;	/* or sockaddr_storage? */
 	uint32_t ip6m_mtu;
 };
+#endif
 
 /*
  * Argument for IPV6_PORTRANGE:

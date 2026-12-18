@@ -5433,7 +5433,12 @@
 ./usr/include/stringlist.h			comp-c-include
 ./usr/include/strings.h				comp-c-include
 ./usr/include/struct.h				comp-c-include
+./usr/include/sys/_byteorder.h			comp-c-include
 ./usr/include/sys/_oflags.h			comp-c-include
+./usr/include/sys/_sockaddr_storage.h		comp-c-include
+./usr/include/sys/_stdint.h			comp-c-include
+./usr/include/sys/_timer.h			comp-c-include
+./usr/include/sys/_timeval.h			comp-c-include
 ./usr/include/sys/_wait.h			comp-c-include
 ./usr/include/sys/acct.h			comp-c-include
 ./usr/include/sys/acl.h				comp-c-include

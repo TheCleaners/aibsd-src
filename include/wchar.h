@@ -130,7 +130,9 @@ wchar_t	*wcswcs(const wchar_t *, const wchar_t *);
 wchar_t	*wmemchr(const wchar_t *, wchar_t, size_t);
 int	wmemcmp(const wchar_t *, const wchar_t *, size_t);
 wchar_t	*wmemcpy(wchar_t * __restrict, const wchar_t * __restrict, size_t);
+#if defined(_NETBSD_SOURCE)
 wchar_t	*wmempcpy(wchar_t * __restrict, const wchar_t * __restrict, size_t);
+#endif
 wchar_t	*wmemmove(wchar_t *, const wchar_t *, size_t);
 wchar_t	*wmemset(wchar_t *, wchar_t, size_t);
 
@@ -191,7 +193,9 @@ wint_t putwchar(wchar_t);
 
 int fwide(FILE *, int);
 
+#if defined(_NETBSD_SOURCE)
 wchar_t	*fgetwln(FILE * __restrict, size_t * __restrict);
+#endif
 int fwprintf(FILE * __restrict, const wchar_t * __restrict, ...);
 int fwscanf(FILE * __restrict, const wchar_t * __restrict, ...)
 	    __ISOC23_RENAME(__isoc23_fwscanf);
@@ -276,8 +280,10 @@ long long int wcstoll_l(const wchar_t * __restrict, wchar_t ** __restrict, int,
 unsigned long long int wcstoull_l(const wchar_t * __restrict,
 				  wchar_t ** __restrict, int, locale_t)
 	    __ISOC23_RENAME(__isoc23_wcstoull_l);
+#if defined(_NETBSD_SOURCE)	/* not POSIX */
 int	wcwidth_l(wchar_t, locale_t);
 int	wcswidth_l(const wchar_t *, size_t, locale_t);
+#endif
 __END_DECLS
 #endif /* _POSIX_C_SOURCE || _NETBSD_SOURCE */
 

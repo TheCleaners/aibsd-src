@@ -66,12 +66,16 @@
 
 #define RADIXCHAR	((nl_item)44)	/* Radix character */
 #define THOUSEP		((nl_item)45)	/* Separator for thousands */
+#if defined(_NETBSD_SOURCE)	/* YESSTR, NOSTR: removed in Issue 6 */
 #define YESSTR		((nl_item)46)	/* Affirmative response for yes/no
 					   queries */
+#endif
 #define YESEXPR		((nl_item)47)	/* Affirmative response for yes/no
 					   queries */
+#if defined(_NETBSD_SOURCE)
 #define NOSTR		((nl_item)48)	/* Negative response for yes/no
 					   queries */
+#endif
 #define NOEXPR		((nl_item)49)	/* Negative response for yes/no
 					   queries */
 #define CRNCYSTR	((nl_item)50)	/* Currency symbol */

@@ -53,7 +53,11 @@
  * scheduled to be corrected in Technical Corrigendum 2, according to
  * http://austingroupbugs.net/view.php?id=531
  */
+#if defined(_NETBSD_SOURCE)
 #include <sys/time.h>
+#else
+#include <sys/timespec.h>
+#endif
 #endif
 
 struct stat {

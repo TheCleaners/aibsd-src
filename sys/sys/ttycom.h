@@ -39,7 +39,6 @@
 #ifndef	_POSIX_SYS_TTYCOM_H_
 #define	_POSIX_SYS_TTYCOM_H_
 
-#include <sys/syslimits.h>
 #include <sys/ioccom.h>
 
 /*
@@ -69,6 +68,8 @@ struct winsize {
 
 #ifndef	_NETBSD_SYS_TTYCOM_H_
 #define	_NETBSD_SYS_TTYCOM_H_
+
+#include <sys/syslimits.h>	/* PATH_MAX for struct ptmget */
 
 /*
  * The following are not exposed when imported via <termios.h>

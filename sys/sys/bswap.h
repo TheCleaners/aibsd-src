@@ -6,7 +6,12 @@
 #define _SYS_BSWAP_H_
 
 #ifndef _LOCORE
+#include <sys/featuretest.h>
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(_STANDALONE)
 #include <sys/stdint.h>
+#else
+#include <sys/_stdint.h>	/* the types; limits stay in <stdint.h> */
+#endif
 
 #include <machine/bswap.h>
 

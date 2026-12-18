@@ -49,7 +49,10 @@ typedef __sa_family_t	sa_family_t;
  * 104 bytes. While this limit is no longer necessary, it is kept for
  * binary compatibility reasons.
  */
-#define	SUNPATHLEN	104
+#define	__SUNPATHLEN	104
+#if defined(_NETBSD_SOURCE)
+#define	SUNPATHLEN	__SUNPATHLEN
+#endif
 
 /*
  * Definitions for UNIX IPC domain.
@@ -57,7 +60,7 @@ typedef __sa_family_t	sa_family_t;
 struct	sockaddr_un {
 	uint8_t		sun_len;		/* total sockaddr length */
 	sa_family_t	sun_family;		/* AF_LOCAL */
-	char		sun_path[SUNPATHLEN];	/* path name (gag) */
+	char		sun_path[__SUNPATHLEN];	/* path name (gag) */
 };
 
 /*

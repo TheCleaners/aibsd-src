@@ -34,10 +34,21 @@
 
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(_STANDALONE)
 #include <sys/stdint.h>
+#else
+#include <sys/_stdint.h>	/* the types; limits stay in <stdint.h> */
+#endif
 #include <machine/ansi.h>
 #include <sys/ansi.h>
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(_STANDALONE)
 #include <sys/fstypes.h>
+#else	/* fsid_t only; the MNT_ flags stay in <sys/fstypes.h> */
+#ifndef _FSID_T_DECLARED	/* also in <sys/fstypes.h> */
+#define	_FSID_T_DECLARED
+typedef struct { __int32_t __fsid_val[2]; } fsid_t; /* file system id type */
+#endif
+#endif
 
 #define	_VFS_NAMELEN	32
 #define	_VFS_MNAMELEN	1024
@@ -106,6 +117,7 @@ struct statvfs {
 #define	VFS_MNAMELEN	_VFS_MNAMELEN
 #endif
 
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(_STANDALONE)
 #define	ST_RDONLY	MNT_RDONLY
 #define	ST_SYNCHRONOUS	MNT_SYNCHRONOUS
 #define	ST_NOEXEC	MNT_NOEXEC
@@ -139,6 +151,11 @@ struct statvfs {
 
 #define	ST_WAIT		MNT_WAIT
 #define	ST_NOWAIT	MNT_NOWAIT
+#else
+/* = MNT_RDONLY and MNT_NOSUID; tests/include checks they stay equal */
+#define	ST_RDONLY	0x00000001
+#define	ST_NOSUID	0x00000008
+#endif
 
 #if defined(_KERNEL) || defined(_STANDALONE)
 struct mount;
@@ -157,15 +174,17 @@ int	dostatvfs(struct mount *, struct statvfs *, struct lwp *, int, int);
 #else
 __BEGIN_DECLS
 #ifndef __LIBC12_SOURCE__
+#if defined(_NETBSD_SOURCE)
 int	getmntinfo(struct statvfs **, int)
     __RENAME(__getmntinfo90);
+int	getvfsstat(struct statvfs *, size_t, int)
+    __RENAME(__getvfsstat90);
+#endif
 
 int	statvfs(const char *__restrict, struct statvfs *__restrict)
     __RENAME(__statvfs90);
 int	fstatvfs(int, struct statvfs *)
     __RENAME(__fstatvfs90);
-int	getvfsstat(struct statvfs *, size_t, int)
-    __RENAME(__getvfsstat90);
 
 #if defined(_NETBSD_SOURCE)
 int	fhstatvfs(const void *, size_t, struct statvfs *) 

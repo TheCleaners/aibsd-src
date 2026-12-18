@@ -37,7 +37,9 @@
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
 #include <sys/ansi.h>
-#include <sys/stdarg.h>
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL)
+#include <sys/stdarg.h>	/* va_list in the syslog_ss() declarations */
+#endif
 
 #define	_PATH_LOG	"/var/run/log"
 
@@ -173,6 +175,7 @@ CODE facilitynames[] = {
 
 #ifndef _KERNEL
 
+#if defined(_NETBSD_SOURCE)
 /* Used by reentrant functions */
 
 struct syslog_data {
@@ -198,6 +201,7 @@ struct syslog_data {
     .log_fac = LOG_USER, \
     .log_mask = 0xff, \
 }
+#endif /* _NETBSD_SOURCE */
 
 __BEGIN_DECLS
 void	closelog(void);

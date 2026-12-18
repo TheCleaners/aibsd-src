@@ -33,7 +33,7 @@
 #define _SH3_FENV_H_
 
 #include <sys/featuretest.h>
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 #include <sh3/float.h>
 #include <sh3/fpreg.h>

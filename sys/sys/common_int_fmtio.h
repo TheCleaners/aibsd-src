@@ -32,6 +32,8 @@
 #ifndef _SYS_COMMON_INT_FMTIO_H_
 #define _SYS_COMMON_INT_FMTIO_H_
 
+#include <sys/featuretest.h>
+
 #include <sys/common_int_fast.h>
 
 #ifndef __INTPTR_FMTd__
@@ -214,6 +216,7 @@
 #define	SCNxMAX		__UINTMAX_FMTx__
 #define	SCNxPTR		__UINTPTR_FMTx__
 
+#if defined(_NETBSD_SOURCE)	/* not in C or POSIX */
 #define	SCNX8		__UINT8_FMTX__
 #define	SCNX16		__UINT16_FMTX__
 #define	SCNX32		__UINT32_FMTX__
@@ -228,5 +231,6 @@
 #define	SCNXFAST64	__UINT_FAST64_FMTX__
 #define	SCNXMAX		__UINTMAX_FMTX__
 #define	SCNXPTR		__UINTPTR_FMTX__
+#endif
 
 #endif /* _SYS_COMMON_INT_FMTIO_H_ */

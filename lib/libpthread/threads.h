@@ -33,10 +33,15 @@
 #define _THREADS_H_
 
 #include <sys/cdefs.h>
+#include <sys/featuretest.h>
+#include <time.h>		/* the page lets <threads.h> show <time.h> */
+#if defined(_NETBSD_SOURCE)
 #include <limits.h>
 #include <pthread.h>
 #include <stdint.h>
-#include <time.h>
+#else
+#include <pthread_types.h>	/* the types only, not <pthread.h> */
+#endif
 
 /* ISO/IEC 9899:201x 7.26.1/3 */
 #ifndef __thread_local_is_defined
@@ -48,11 +53,12 @@
 #endif /* __thread_local_is_defined */
 
 #ifndef ONCE_FLAG_INIT
-#define ONCE_FLAG_INIT	PTHREAD_ONCE_INIT
+#define ONCE_FLAG_INIT	_PTHREAD_ONCE_INIT	/* = PTHREAD_ONCE_INIT */
 #endif /* ONCE_FLAG_INIT */
 
 #ifndef TSS_DTOR_ITERATIONS
-#define TSS_DTOR_ITERATIONS	PTHREAD_DESTRUCTOR_ITERATIONS
+/* = PTHREAD_DESTRUCTOR_ITERATIONS in <limits.h>; tests/include checks */
+#define TSS_DTOR_ITERATIONS	4
 #endif /* TSS_DTOR_ITERATIONS */
 
 /* ISO/IEC 9899:201x 7.26.1/4 */

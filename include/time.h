@@ -70,6 +70,15 @@ typedef	_BSD_TIMER_T_	timer_t;
 #undef	_BSD_TIMER_T_
 #endif
 
+#if (_POSIX_C_SOURCE - 0) >= 199309L || (_XOPEN_SOURCE - 0) >= 500 || \
+    defined(_NETBSD_SOURCE)
+#include <sys/ansi.h>
+#ifndef pid_t		/* also in <sys/types.h>, same idiom */
+typedef	__pid_t		pid_t;
+#define	pid_t		__pid_t
+#endif
+#endif
+
 #define CLOCKS_PER_SEC	100
 
 struct tm {
@@ -112,8 +121,7 @@ size_t strftime(char * __restrict, size_t, const char * __restrict,
     const struct tm * __restrict)
     __attribute__((__format__(__strftime__, 3, 0)));
 
-#if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
-    defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE)	/* POSIX dropped CLK_TCK in Issue 6 */
 #ifndef __LIBC12_SOURCE__
 /*
  * CLK_TCK uses libc's internal __sysconf() to retrieve the machine's
@@ -153,7 +161,11 @@ extern int getdate_err;
 
 #if (_POSIX_C_SOURCE - 0) >= 199309L || (_XOPEN_SOURCE - 0) >= 500 || \
     defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE)
 #include <sys/time.h>
+#else
+#include <sys/_timer.h>	/* not timeval, fd_set, ... */
+#endif
 struct sigevent;
 struct itimerspec;
 int clock_nanosleep(clockid_t, int, const struct timespec *, struct timespec *);
@@ -182,8 +194,13 @@ int timer_delete(timer_t);
 int timer_getoverrun(timer_t);
 #endif /* _POSIX_C_SOURCE >= 199309 || _XOPEN_SOURCE >= 500 || ... */
 
+/*
+ * POSIX.1-2024 removed asctime_r and ctime_r.  <sys/featuretest.h>
+ * defines _REENTRANT for any _POSIX_C_SOURCE, so it cannot select them.
+ */
 #if ((_POSIX_C_SOURCE - 0) >= 199506L && (_POSIX_C_SOURCE - 0) < 202405L) || \
-    (_XOPEN_SOURCE - 0) >= 500 || defined(_REENTRANT) || defined(_NETBSD_SOURCE)
+    ((_XOPEN_SOURCE - 0) >= 500 && (_XOPEN_SOURCE - 0) < 800) || \
+    defined(_NETBSD_SOURCE)
 char *asctime_r(const struct tm * __restrict, char * __restrict);
 #ifndef __LIBC12_SOURCE__
 char *ctime_r(const time_t *, char *) __RENAME(__ctime_r50);

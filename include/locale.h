@@ -103,7 +103,9 @@ typedef struct _locale		*locale_t;
 #define	LC_MESSAGES_MASK	((int)(1 << LC_MESSAGES))
 locale_t	duplocale(locale_t);
 void		freelocale(locale_t);
+#if defined(_NETBSD_SOURCE)	/* not POSIX */
 struct lconv	*localeconv_l(locale_t);
+#endif
 locale_t	newlocale(int, const char *, locale_t);
 locale_t	uselocale(locale_t);
 #if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)

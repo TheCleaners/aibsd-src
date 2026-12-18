@@ -149,7 +149,7 @@ typedef struct {
 
 imaxdiv_t	imaxdiv(intmax_t, intmax_t);
 
-#if (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE)	/* strtoimax_l() etc. are not POSIX */
 #  ifndef __LOCALE_T_DECLARED
 typedef struct _locale		*locale_t;
 #  define __LOCALE_T_DECLARED

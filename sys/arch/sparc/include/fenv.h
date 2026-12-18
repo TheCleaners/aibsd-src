@@ -31,7 +31,7 @@
 #ifndef	_SPARC_FENV_H_
 #define	_SPARC_FENV_H_
 
-#include <sys/stdint.h>
+#include <sys/_stdint.h>
 
 #ifdef __arch64__
 typedef	uint64_t	fenv_t;
