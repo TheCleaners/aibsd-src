@@ -29,7 +29,6 @@
  */
 
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 
 #include <atf-c.h>
 #include <dirent.h>
@@ -159,14 +158,9 @@ ATF_TC_WITHOUT_HEAD(offsets);
 ATF_TC_BODY(offsets, tc)
 {
 	char a[4096], b[4096];
-	struct statvfs sv;
 	ssize_t n1, n2;
 	off_t mid, end;
 	int fd = mkdir_with_files();
-
-	ATF_REQUIRE(fstatvfs(fd, &sv) == 0);
-	if (strcmp(sv.f_fstypename, "nfs") == 0)
-		atf_tc_skip("NFS directory offsets are raw server cookies");
 
 	/* read a little, remember the offset, read on, come back */
 	n1 = posix_getdents(fd, a, 600, 0);
@@ -188,8 +182,9 @@ ATF_TC_BODY(offsets, tc)
 	ATF_CHECK(posix_getdents(fd, b, sizeof(b), 0) == 0);
 
 	/*
-	 * An offset lseek() never returned is unspecified; where it is
-	 * an error, the error is ENOENT whatever the buffer size.
+	 * An offset lseek() never returned is unspecified: a file system
+	 * may take it (NFS servers hashing names do) or refuse it, and
+	 * then the error is ENOENT whatever the buffer size.
 	 */
 	ATF_REQUIRE(lseek(fd, (off_t)1 << 40, SEEK_SET) == (off_t)1 << 40);
 	errno = 0;
@@ -198,8 +193,12 @@ ATF_TC_BODY(offsets, tc)
 	ATF_REQUIRE(lseek(fd, (off_t)1 << 40, SEEK_SET) == (off_t)1 << 40);
 	errno = 0;
 	n2 = posix_getdents(fd, b, 8, 0);
-	ATF_CHECK_MSG(n2 >= 0 || errno == ENOENT, "small: errno %d", errno);
-	ATF_CHECK_MSG((n1 == -1) == (n2 == -1), "%zd vs %zd", n1, n2);
+	if (n1 > 0)
+		ATF_CHECK_MSG(n2 == -1 && errno == EINVAL,
+		    "small, offset taken: %zd errno %d", n2, errno);
+	else if (n1 == -1)
+		ATF_CHECK_MSG(n2 == -1 && errno == ENOENT,
+		    "small, offset refused: %zd errno %d", n2, errno);
 	(void)close(fd);
 }
 
