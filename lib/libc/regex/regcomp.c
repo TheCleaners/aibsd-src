@@ -74,6 +74,11 @@ __weak_alias(regcomp,_regcomp)
 #ifdef REGEX_LIBC_COLLATE
 #include "collate.h"
 #endif
+#if defined(_LIBC) && defined(NLS)
+#include <locale.h>
+#include "setlocale_local.h"
+#include "collate_local.h"
+#endif
 
 #include "utils.h"
 #include "regex2.h"
@@ -144,7 +149,6 @@ static void p_re(struct parse *p, int end1, int end2);
 static bool p_simp_re(struct parse *p, struct branchc *bc);
 static int p_count(struct parse *p);
 static void p_bracket(struct parse *p);
-static int p_range_cmp(wchar_t c1, wchar_t c2);
 static void p_b_term(struct parse *p, cset *cs);
 #ifdef REGEX_GNU_EXTENSIONS
 static int p_b_pseudoclass(struct parse *p, char c);
@@ -1143,30 +1147,21 @@ p_bracket(struct parse *p)
 		EMIT(OANYOF, (size_t)(cs - p->g->sets));
 }
 
-static int
-p_range_cmp(wchar_t c1, wchar_t c2)
+
+#if defined(_LIBC) && defined(NLS)
+struct eclass_arg {
+	struct parse *p;
+	cset *cs;
+};
+
+static void
+eclass_add(wchar_t wc, void *v)
 {
-#ifdef REGEX_LIBC_COLLATE
-	return __wcollate_range_cmp(c1, c2);
-#elif defined(NLS)
-	/* Copied from libc/collate __wcollate_range_cmp */
-	wchar_t s1[2], s2[2];
+	struct eclass_arg *a = v;
 
-	s1[0] = c1;
-	s1[1] = L'\0';
-	s2[0] = c2;
-	s2[1] = L'\0';
-	return wcscoll(s1, s2);
-#else
-	char s1[2], s2[2];
-
-	s1[0] = (char)c1;
-	s1[1] = '\0';
-	s2[0] = (char)c2;
-	s2[1] = '\0';
-	return strcoll(s1, s2);
-#endif
+	CHadd(a->p, a->cs, (wint_t)wc);
 }
+#endif
 
 /*
  - p_b_term - parse one term of a bracketed character list
@@ -1177,11 +1172,6 @@ p_b_term(struct parse *p, cset *cs)
 {
 	char c;
 	wint_t start, finish;
-	wint_t i;
-#ifdef REGEX_LIBC_COLLATE
-	struct xlocale_collate *table =
-		(struct xlocale_collate*)__get_locale()->components[XLC_COLLATE];
-#endif
 
 	_DIAGASSERT(p != NULL);
 	_DIAGASSERT(cs != NULL);
@@ -1229,24 +1219,16 @@ p_b_term(struct parse *p, cset *cs)
 				finish = p_b_symbol(p);
 		} else
 			finish = start;
+		/*
+		 * Ranges take characters by value in every locale: POSIX
+		 * leaves them unspecified outside the POSIX locale, and by
+		 * collation order [a-z] would take capitals in most.
+		 */
 		if (start == finish)
 			CHadd(p, cs, start);
 		else {
-#ifdef REGEX_LIBC_COLLATE
-			if (table->__collate_load_error || MB_CUR_MAX > 1) {
-#else
-			if (MB_CUR_MAX > 1) {
-#endif
-				(void)REQUIRE(start <= finish, REG_ERANGE);
-				CHaddrange(p, cs, start, finish);
-			} else {
-				(void)REQUIRE(p_range_cmp(start, finish) <= 0, REG_ERANGE);
-				for (i = 0; i <= UCHAR_MAX; i++) {
-					if (p_range_cmp(start, i) <= 0 &&
-					    p_range_cmp(i, finish) <= 0 )
-						CHadd(p, cs, i);
-				}
-			}
+			(void)REQUIRE(start <= finish, REG_ERANGE);
+			CHaddrange(p, cs, start, finish);
 		}
 		break;
 	}
@@ -1344,6 +1326,20 @@ p_b_eclass(struct parse *p, cset *cs)
 
 	c = p_b_coll_elem(p, '=');
 	CHadd(p, cs, c);
+#if defined(_LIBC) && defined(NLS)
+	{
+		/* every character of the same primary weight */
+		locale_t loc = _current_locale();
+		struct eclass_arg arg = { p, cs };
+		wchar_t wc = (wchar_t)c;
+		int ec;
+
+		if (p->error == 0 &&
+		    (ec = __collate_equiv_value(loc, &wc, 1)) > 0 &&
+		    _COLLATE_LOCALE(loc) != NULL)
+			__collate_equiv_foreach(ec, eclass_add, &arg, loc);
+	}
+#endif
 }
 
 /*
@@ -1797,7 +1793,7 @@ CHaddrange(struct parse *p, cset *cs, wint_t min, wint_t max)
 
 	for (; min < NC && min <= max; min++)
 		CHadd(p, cs, min);
-	if (min >= max)
+	if (min > max)
 		return;
 	newranges = reallocarray(cs->ranges, cs->nranges + 1,
 	    sizeof(*cs->ranges));

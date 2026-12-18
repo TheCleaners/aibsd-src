@@ -1,0 +1,247 @@
+/*	$NetBSD$	*/
+
+/*-
+ * Copyright (c) 2026 The aiBSD contributors
+ * All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+/*
+ * Bracket expressions in fnmatch(3), regcomp(3) and scanf(3) across
+ * locales: multibyte characters, character classes, equivalence
+ * classes, collating symbols, and ranges that take characters by value.
+ */
+
+#include <fnmatch.h>
+#include <locale.h>
+#include <regex.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <atf-c.h>
+
+#define	MATCH(p, s, f)	ATF_CHECK_MSG(fnmatch(p, s, f) == 0, \
+			    "fnmatch(\"%s\", \"%s\") did not match", p, s)
+#define	NOMATCH(p, s, f) ATF_CHECK_MSG(fnmatch(p, s, f) == FNM_NOMATCH, \
+			    "fnmatch(\"%s\", \"%s\") matched", p, s)
+
+static int
+re_match(const char *re, const char *s)
+{
+	regex_t r;
+	int rv, e;
+
+	e = regcomp(&r, re, REG_EXTENDED | REG_NOSUB);
+	ATF_REQUIRE_MSG(e == 0, "regcomp(\"%s\") = %d", re, e);
+	rv = regexec(&r, s, 0, NULL, 0);
+	regfree(&r);
+	return rv == 0;
+}
+
+#define	REMATCH(re, s)	ATF_CHECK_MSG(re_match(re, s), \
+			    "/%s/ did not match \"%s\"", re, s)
+#define	RENOMATCH(re, s) ATF_CHECK_MSG(!re_match(re, s), \
+			    "/%s/ matched \"%s\"", re, s)
+
+ATF_TC(fnmatch_classes);
+ATF_TC_HEAD(fnmatch_classes, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "fnmatch(3) takes character classes in bracket expressions");
+}
+ATF_TC_BODY(fnmatch_classes, tc)
+{
+
+	ATF_REQUIRE(setlocale(LC_ALL, "C") != NULL);
+	MATCH("[[:alpha:]]", "a", 0);
+	NOMATCH("[[:alpha:]]", "1", 0);
+	MATCH("[[:digit:][:upper:]]x", "Qx", 0);
+	MATCH("[![:space:]]", "z", 0);
+	NOMATCH("[![:space:]]", " ", 0);
+	MATCH("file.[[:digit:]][[:digit:]]", "file.42", 0);
+	/* ']' first is a member, as in regular expressions */
+	MATCH("[]a]", "]", 0);
+
+	ATF_REQUIRE(setlocale(LC_ALL, "de_DE.UTF-8") != NULL);
+	MATCH("[[:alpha:]]", "\xc3\xa4", 0);
+	MATCH("[[:upper:]]", "\xc3\x84", 0);
+	NOMATCH("[[:upper:]]", "\xc3\xa4", 0);
+}
+
+ATF_TC(fnmatch_multibyte);
+ATF_TC_HEAD(fnmatch_multibyte, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "fnmatch(3) matches characters, not bytes, in a UTF-8 locale");
+}
+ATF_TC_BODY(fnmatch_multibyte, tc)
+{
+
+	ATF_REQUIRE(setlocale(LC_ALL, "en_US.UTF-8") != NULL);
+	MATCH("?", "\xc3\xa9", 0);
+	NOMATCH("??", "\xc3\xa9", 0);
+	MATCH("caf?", "caf\xc3\xa9", 0);
+	MATCH("[\xc3\xa9\xc3\xa8]t\xc3\xa9", "\xc3\xa9t\xc3\xa9", 0);
+	MATCH("*\xe2\x82\xac", "100\xe2\x82\xac", 0);
+	MATCH("\xc3\xa9", "\xc3\x89", FNM_CASEFOLD);
+	NOMATCH("\xc3\xa9", "\xc3\x89", 0);
+	/* in the C locale a byte is a character */
+	ATF_REQUIRE(setlocale(LC_ALL, "C") != NULL);
+	MATCH("??", "\xc3\xa9", 0);
+	NOMATCH("?", "\xc3\xa9", 0);
+}
+
+ATF_TC(fnmatch_equivalence);
+ATF_TC_HEAD(fnmatch_equivalence, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "[=x=] and [.x.] in fnmatch(3) follow the locale's collation");
+}
+ATF_TC_BODY(fnmatch_equivalence, tc)
+{
+
+	ATF_REQUIRE(setlocale(LC_ALL, "C") != NULL);
+	MATCH("[[=a=]]", "a", 0);
+	NOMATCH("[[=a=]]", "b", 0);
+	MATCH("[[.a.]]", "a", 0);
+
+	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.UTF-8") != NULL);
+	MATCH("[[=e=]]t[[=e=]]", "\xc3\xa9t\xc3\xa9", 0);
+	MATCH("[[=e=]]", "\xc3\xaa", 0);
+	MATCH("[[=e=]]", "e", 0);
+	NOMATCH("[[=e=]]", "f", 0);
+	NOMATCH("[![=e=]]", "\xc3\xa8", 0);
+	MATCH("[[.\xc3\xa9.]]", "\xc3\xa9", 0);
+
+	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.ISO8859-1") != NULL);
+	MATCH("[[=e=]]", "\xe9", 0);
+	NOMATCH("[[=e=]]", "f", 0);
+}
+
+ATF_TC(ranges_by_value);
+ATF_TC_HEAD(ranges_by_value, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Ranges take characters by value in every locale, so [a-z] "
+	    "takes no capitals where collation puts A between a and b");
+}
+ATF_TC_BODY(ranges_by_value, tc)
+{
+	static const char *locs[] = { "C", "en_US.UTF-8", "en_US.ISO8859-1",
+	    "de_DE.ISO8859-15" };
+	char a[8];
+	size_t i;
+
+	for (i = 0; i < __arraycount(locs); i++) {
+		ATF_REQUIRE(setlocale(LC_ALL, locs[i]) != NULL);
+		MATCH("[a-z]", "q", 0);
+		NOMATCH("[a-z]", "B", 0);
+		NOMATCH("[a-z]", "Z", 0);
+		REMATCH("^[a-z]+$", "abc");
+		RENOMATCH("^[a-z]+$", "aBc");
+		ATF_CHECK_EQ(sscanf("abCd", "%7[a-z]", a), 1);
+		ATF_CHECK_STREQ(a, "ab");
+	}
+	/* the order the locale collates in is not the order ranges use */
+	ATF_REQUIRE(setlocale(LC_ALL, "en_US.ISO8859-1") != NULL);
+	ATF_CHECK(strcoll("B", "b") > 0 && strcoll("B", "c") < 0);
+}
+
+ATF_TC(regex_equivalence);
+ATF_TC_HEAD(regex_equivalence, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "[=x=] in regcomp(3) takes every character of x's primary "
+	    "weight");
+}
+ATF_TC_BODY(regex_equivalence, tc)
+{
+
+	ATF_REQUIRE(setlocale(LC_ALL, "C") != NULL);
+	REMATCH("^[[=a=]]$", "a");
+	RENOMATCH("^[[=a=]]$", "b");
+
+	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.UTF-8") != NULL);
+	REMATCH("^[[=e=]]$", "\xc3\xa9");
+	REMATCH("^[[=e=]]$", "\xc3\xab");
+	REMATCH("^[[=e=]]$", "e");
+	RENOMATCH("^[[=e=]]$", "f");
+	REMATCH("^r[[=e=]]sum[[=e=]]$", "r\xc3\xa9sum\xc3\xa9");
+
+	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.ISO8859-1") != NULL);
+	REMATCH("^[[=e=]]$", "\xe9");
+	RENOMATCH("^[[=e=]]$", "f");
+}
+
+ATF_TC(regex_range_edge);
+ATF_TC_HEAD(regex_range_edge, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A range ending one past the single-byte table keeps its last "
+	    "character");
+}
+ATF_TC_BODY(regex_range_edge, tc)
+{
+
+	ATF_REQUIRE(setlocale(LC_ALL, "en_US.UTF-8") != NULL);
+	/* the table holds 128 characters here: '~' to U+0080 */
+	REMATCH("^[~-\xc2\x80]$", "~");
+	REMATCH("^[~-\xc2\x80]$", "\x7f");
+	REMATCH("^[~-\xc2\x80]$", "\xc2\x80");
+	RENOMATCH("^[~-\xc2\x80]$", "\xc2\x81");
+	/* and with one character past it */
+	REMATCH("^[~-\xc2\x81]$", "\xc2\x81");
+}
+
+ATF_TC(fnmatch_backtracking);
+ATF_TC_HEAD(fnmatch_backtracking, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Many stars against a long failing string finish quickly");
+	atf_tc_set_md_var(tc, "timeout", "20");
+}
+ATF_TC_BODY(fnmatch_backtracking, tc)
+{
+	char s[4097];
+
+	memset(s, 'a', sizeof(s) - 1);
+	s[sizeof(s) - 1] = '\0';
+	NOMATCH("*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b", s, 0);
+	MATCH("*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*", s, 0);
+}
+
+ATF_TP_ADD_TCS(tp)
+{
+
+	ATF_TP_ADD_TC(tp, fnmatch_classes);
+	ATF_TP_ADD_TC(tp, fnmatch_multibyte);
+	ATF_TP_ADD_TC(tp, fnmatch_equivalence);
+	ATF_TP_ADD_TC(tp, ranges_by_value);
+	ATF_TP_ADD_TC(tp, regex_equivalence);
+	ATF_TP_ADD_TC(tp, regex_range_edge);
+	ATF_TP_ADD_TC(tp, fnmatch_backtracking);
+
+	return atf_no_error();
+}

@@ -170,19 +170,6 @@ static size_t parsefloat(FILE *, char *, char *, locale_t);
 
 int __scanfdebug = 0;
 
-#define __collate_load_error /*CONSTCOND*/0
-static int
-__collate_range_cmp(int c1, int c2, locale_t loc)
-{
-	/* local strings: scanf may run in several threads at once */
-	char s1[2], s2[2];
-
-	s1[0] = (char)c1;
-	s1[1] = '\0';
-	s2[0] = (char)c2;
-	s2[1] = '\0';
-	return strcoll_l(s1, s2, loc);
-}
 
 
 /*
@@ -1090,7 +1077,7 @@ match_failure:
 static const u_char *
 __sccl(char *tab, const u_char *fmt, locale_t loc)
 {
-	int c, n, v, i;
+	int c, n, v;
 
 	_DIAGASSERT(tab != NULL);
 	_DIAGASSERT(fmt != NULL);
@@ -1145,23 +1132,19 @@ doswitch:
 			 * we just stored in the table (c).
 			 */
 			n = *fmt;
-			if (n == ']' || (__collate_load_error ? n < c :
-			    __collate_range_cmp(n, c, loc) < 0)) {
+			if (n == ']' || n < c) {
 				c = '-';
 				break;	/* resume the for(;;) */
 			}
 			fmt++;
 			/* fill in the range */
-			if (__collate_load_error) {
-				do
-					tab[++c] = v;
-				while (c < n);
-			} else {
-				for (i = 0; i < 256; i ++)
-					if (__collate_range_cmp(c, i, loc) < 0 &&
-					    __collate_range_cmp(i, n, loc) <= 0)
-						tab[i] = v;
-			}
+			/*
+			 * by byte value in every locale, as ranges in
+			 * fnmatch(3) and regcomp(3)
+			 */
+			do
+				tab[++c] = v;
+			while (c < n);
 #if 1	/* XXX another disgusting compatibility hack */
 			c = n;
 			/*

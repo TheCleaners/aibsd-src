@@ -3191,6 +3191,7 @@
 ./usr/tests/lib/libc/locale/Atffile			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
 ./usr/tests/lib/libc/locale/t_altmon			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/locale/t_bracket			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_btowc			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_c16rtomb			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_c32rtomb			tests-lib-tests		compattestfile,atf
