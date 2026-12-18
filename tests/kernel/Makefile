@@ -20,6 +20,7 @@ TESTS_C+=	t_kauth_pr_47598
 TESTS_C+=	t_ksem
 TESTS_C+=	t_lock
 TESTS_C+=	t_lockf
+TESTS_C+=	t_ofdlock
 TESTS_C+=	t_lua
 TEST_METADATA.t_lua+=	is_exclusive=true	# loads the lua module
 TESTS_C+=	t_memfd_create
@@ -117,6 +118,7 @@ LDADD.t_rnd+=  -lrumpdev_rnd -lrumpdev ${LIBRUMPBASE}
 .endif
 
 LDADD.t_timeleft+=	-lpthread
+LDADD.t_ofdlock+=	-lpthread
 LDADD.h_wakelat+=	-lpthread
 
 CPPFLAGS+=	-D_KERNTYPES

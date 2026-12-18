@@ -230,6 +230,20 @@ lf_free(struct lockf *lock)
  * NOTE: this returns only the FIRST overlapping lock.  There
  *	 may be more than one.
  */
+/*
+ * Locks belong to the same owner if they have the same holder and the
+ * same kind of owner: flock(2) locks and OFD locks are both held by a
+ * file description, but are separate owners, as a process's flock(2)
+ * and fcntl(2) locks are.
+ */
+static inline bool
+lf_sameowner(const struct lockf *a, const struct lockf *b)
+{
+
+	return a->lf_id == b->lf_id &&
+	    ((a->lf_flags ^ b->lf_flags) & F_FLOCK) == 0;
+}
+
 static int
 lf_findoverlap(struct lockf *lf, struct lockf *lock, int type,
     struct lockf ***prev, struct lockf **overlap)
@@ -246,8 +260,8 @@ lf_findoverlap(struct lockf *lf, struct lockf *lock, int type,
 	start = lock->lf_start;
 	end = lock->lf_end;
 	while (lf != NULL) {
-		if (((type == SELF) && lf->lf_id != lock->lf_id) ||
-		    ((type == OTHERS) && lf->lf_id == lock->lf_id)) {
+		if (((type == SELF) && !lf_sameowner(lf, lock)) ||
+		    ((type == OTHERS) && lf_sameowner(lf, lock))) {
 			*prev = &lf->lf_next;
 			*overlap = lf = lf->lf_next;
 			continue;

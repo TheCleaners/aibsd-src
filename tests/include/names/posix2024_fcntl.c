@@ -56,144 +56,153 @@ typedef __typeof__(F_GETLK) *n_12;
 #ifndef F_GETOWN
 typedef __typeof__(F_GETOWN) *n_13;
 #endif
+#ifndef F_OFD_GETLK
+typedef __typeof__(F_OFD_GETLK) *n_14;
+#endif
+#ifndef F_OFD_SETLK
+typedef __typeof__(F_OFD_SETLK) *n_15;
+#endif
+#ifndef F_OFD_SETLKW
+typedef __typeof__(F_OFD_SETLKW) *n_16;
+#endif
 #ifndef F_RDLCK
-typedef __typeof__(F_RDLCK) *n_14;
+typedef __typeof__(F_RDLCK) *n_17;
 #endif
 #ifndef F_SETFD
-typedef __typeof__(F_SETFD) *n_15;
+typedef __typeof__(F_SETFD) *n_18;
 #endif
 #ifndef F_SETFL
-typedef __typeof__(F_SETFL) *n_16;
+typedef __typeof__(F_SETFL) *n_19;
 #endif
 #ifndef F_SETLK
-typedef __typeof__(F_SETLK) *n_17;
+typedef __typeof__(F_SETLK) *n_20;
 #endif
 #ifndef F_SETLKW
-typedef __typeof__(F_SETLKW) *n_18;
+typedef __typeof__(F_SETLKW) *n_21;
 #endif
 #ifndef F_SETOWN
-typedef __typeof__(F_SETOWN) *n_19;
+typedef __typeof__(F_SETOWN) *n_22;
 #endif
 #ifndef F_UNLCK
-typedef __typeof__(F_UNLCK) *n_20;
+typedef __typeof__(F_UNLCK) *n_23;
 #endif
 #ifndef F_WRLCK
-typedef __typeof__(F_WRLCK) *n_21;
+typedef __typeof__(F_WRLCK) *n_24;
 #endif
 #ifndef O_ACCMODE
-typedef __typeof__(O_ACCMODE) *n_22;
+typedef __typeof__(O_ACCMODE) *n_25;
 #endif
 #ifndef O_APPEND
-typedef __typeof__(O_APPEND) *n_23;
+typedef __typeof__(O_APPEND) *n_26;
 #endif
 #ifndef O_CLOEXEC
-typedef __typeof__(O_CLOEXEC) *n_24;
+typedef __typeof__(O_CLOEXEC) *n_27;
 #endif
 #ifndef O_CLOFORK
-typedef __typeof__(O_CLOFORK) *n_25;
+typedef __typeof__(O_CLOFORK) *n_28;
 #endif
 #ifndef O_CREAT
-typedef __typeof__(O_CREAT) *n_26;
+typedef __typeof__(O_CREAT) *n_29;
 #endif
 #ifndef O_DIRECTORY
-typedef __typeof__(O_DIRECTORY) *n_27;
+typedef __typeof__(O_DIRECTORY) *n_30;
 #endif
 #ifndef O_DSYNC
-typedef __typeof__(O_DSYNC) *n_28;
+typedef __typeof__(O_DSYNC) *n_31;
 #endif
 #ifndef O_EXCL
-typedef __typeof__(O_EXCL) *n_29;
+typedef __typeof__(O_EXCL) *n_32;
 #endif
 #ifndef O_EXEC
-typedef __typeof__(O_EXEC) *n_30;
+typedef __typeof__(O_EXEC) *n_33;
 #endif
 #ifndef O_NOCTTY
-typedef __typeof__(O_NOCTTY) *n_31;
+typedef __typeof__(O_NOCTTY) *n_34;
 #endif
 #ifndef O_NOFOLLOW
-typedef __typeof__(O_NOFOLLOW) *n_32;
+typedef __typeof__(O_NOFOLLOW) *n_35;
 #endif
 #ifndef O_NONBLOCK
-typedef __typeof__(O_NONBLOCK) *n_33;
+typedef __typeof__(O_NONBLOCK) *n_36;
 #endif
 #ifndef O_RDONLY
-typedef __typeof__(O_RDONLY) *n_34;
+typedef __typeof__(O_RDONLY) *n_37;
 #endif
 #ifndef O_RDWR
-typedef __typeof__(O_RDWR) *n_35;
+typedef __typeof__(O_RDWR) *n_38;
 #endif
 #ifndef O_RSYNC
-typedef __typeof__(O_RSYNC) *n_36;
+typedef __typeof__(O_RSYNC) *n_39;
 #endif
 #ifndef O_SEARCH
-typedef __typeof__(O_SEARCH) *n_37;
+typedef __typeof__(O_SEARCH) *n_40;
 #endif
 #ifndef O_SYNC
-typedef __typeof__(O_SYNC) *n_38;
+typedef __typeof__(O_SYNC) *n_41;
 #endif
 #ifndef O_TRUNC
-typedef __typeof__(O_TRUNC) *n_39;
+typedef __typeof__(O_TRUNC) *n_42;
 #endif
 #ifndef O_TTY_INIT
-typedef __typeof__(O_TTY_INIT) *n_40;
+typedef __typeof__(O_TTY_INIT) *n_43;
 #endif
 #ifndef O_WRONLY
-typedef __typeof__(O_WRONLY) *n_41;
+typedef __typeof__(O_WRONLY) *n_44;
 #endif
 #ifndef POSIX_FADV_DONTNEED
-typedef __typeof__(POSIX_FADV_DONTNEED) *n_42;
+typedef __typeof__(POSIX_FADV_DONTNEED) *n_45;
 #endif
 #ifndef POSIX_FADV_NOREUSE
-typedef __typeof__(POSIX_FADV_NOREUSE) *n_43;
+typedef __typeof__(POSIX_FADV_NOREUSE) *n_46;
 #endif
 #ifndef POSIX_FADV_NORMAL
-typedef __typeof__(POSIX_FADV_NORMAL) *n_44;
+typedef __typeof__(POSIX_FADV_NORMAL) *n_47;
 #endif
 #ifndef POSIX_FADV_RANDOM
-typedef __typeof__(POSIX_FADV_RANDOM) *n_45;
+typedef __typeof__(POSIX_FADV_RANDOM) *n_48;
 #endif
 #ifndef POSIX_FADV_SEQUENTIAL
-typedef __typeof__(POSIX_FADV_SEQUENTIAL) *n_46;
+typedef __typeof__(POSIX_FADV_SEQUENTIAL) *n_49;
 #endif
 #ifndef POSIX_FADV_WILLNEED
-typedef __typeof__(POSIX_FADV_WILLNEED) *n_47;
+typedef __typeof__(POSIX_FADV_WILLNEED) *n_50;
 #endif
 #ifndef SEEK_CUR
-typedef __typeof__(SEEK_CUR) *n_48;
+typedef __typeof__(SEEK_CUR) *n_51;
 #endif
 #ifndef SEEK_END
-typedef __typeof__(SEEK_END) *n_49;
+typedef __typeof__(SEEK_END) *n_52;
 #endif
 #ifndef SEEK_SET
-typedef __typeof__(SEEK_SET) *n_50;
+typedef __typeof__(SEEK_SET) *n_53;
 #endif
 #ifndef creat
-typedef __typeof__(creat) *n_51;
+typedef __typeof__(creat) *n_54;
 #endif
 #ifndef fcntl
-typedef __typeof__(fcntl) *n_52;
+typedef __typeof__(fcntl) *n_55;
 #endif
 #ifndef open
-typedef __typeof__(open) *n_53;
+typedef __typeof__(open) *n_56;
 #endif
 #ifndef openat
-typedef __typeof__(openat) *n_54;
+typedef __typeof__(openat) *n_57;
 #endif
 #ifndef posix_fadvise
-typedef __typeof__(posix_fadvise) *n_55;
+typedef __typeof__(posix_fadvise) *n_58;
 #endif
 #ifndef posix_fallocate
-typedef __typeof__(posix_fallocate) *n_56;
+typedef __typeof__(posix_fallocate) *n_59;
 #endif
-typedef __typeof__(((struct flock *)0)->l_len) *n_57;
-typedef __typeof__(((struct flock *)0)->l_pid) *n_58;
-typedef __typeof__(((struct flock *)0)->l_start) *n_59;
-typedef __typeof__(((struct flock *)0)->l_type) *n_60;
-typedef __typeof__(((struct flock *)0)->l_whence) *n_61;
-typedef char n_62[sizeof(struct flock)];
-typedef mode_t *n_63;
-typedef off_t *n_64;
-typedef pid_t *n_65;
+typedef __typeof__(((struct flock *)0)->l_len) *n_60;
+typedef __typeof__(((struct flock *)0)->l_pid) *n_61;
+typedef __typeof__(((struct flock *)0)->l_start) *n_62;
+typedef __typeof__(((struct flock *)0)->l_type) *n_63;
+typedef __typeof__(((struct flock *)0)->l_whence) *n_64;
+typedef char n_65[sizeof(struct flock)];
+typedef mode_t *n_66;
+typedef off_t *n_67;
+typedef pid_t *n_68;
 #ifndef creat
 typedef int (*p_0)(const char *, mode_t);
 static p_0 q_0 __attribute__((__unused__)) = &creat;

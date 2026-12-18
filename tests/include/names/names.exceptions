@@ -581,13 +581,10 @@ posix2024	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional
 posix2024	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
 posix2024	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not provided
 posix2024	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
-posix2024	fcntl.h	F_GETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-posix2024	fcntl.h	F_OFD_GETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-posix2024	fcntl.h	F_OFD_SETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-posix2024	fcntl.h	F_OFD_SETLKW	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-posix2024	fcntl.h	F_OWNER_PGRP	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-posix2024	fcntl.h	F_OWNER_PID	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-posix2024	fcntl.h	F_SETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_GETOWN_EX	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OWNER_PGRP	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OWNER_PID	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_SETOWN_EX	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
 posix2024	fcntl.h	member:structure:f_owner_ex.pid	open	F_SETOWN_EX and open file description locks are not implemented yet
 posix2024	fcntl.h	member:structure:f_owner_ex.type	open	F_SETOWN_EX and open file description locks are not implemented yet
 posix2024	fcntl.h	structure:f_owner_ex	open	F_SETOWN_EX and open file description locks are not implemented yet
@@ -745,13 +742,10 @@ xopen800	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional;
 xopen800	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
 xopen800	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not provided
 xopen800	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
-xopen800	fcntl.h	F_GETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-xopen800	fcntl.h	F_OFD_GETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-xopen800	fcntl.h	F_OFD_SETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-xopen800	fcntl.h	F_OFD_SETLKW	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-xopen800	fcntl.h	F_OWNER_PGRP	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-xopen800	fcntl.h	F_OWNER_PID	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
-xopen800	fcntl.h	F_SETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_GETOWN_EX	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OWNER_PGRP	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OWNER_PID	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_SETOWN_EX	open	missing: F_GETOWN_EX and F_SETOWN_EX are not implemented yet
 xopen800	fcntl.h	member:structure:f_owner_ex.pid	open	F_SETOWN_EX and open file description locks are not implemented yet
 xopen800	fcntl.h	member:structure:f_owner_ex.type	open	F_SETOWN_EX and open file description locks are not implemented yet
 xopen800	fcntl.h	structure:f_owner_ex	open	F_SETOWN_EX and open file description locks are not implemented yet

@@ -2350,6 +2350,7 @@
 ./usr/tests/kernel/t_mqueue				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_nanosleep				tests-kernel-tests	atf
 ./usr/tests/kernel/t_nointerpreter			tests-kernel-tests	atf
+./usr/tests/kernel/t_ofdlock				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_open_pr_57260			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_origin				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_pipe				tests-obsolete		obsolete
