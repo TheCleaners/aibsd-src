@@ -83,6 +83,7 @@ TESTS_C+=		t_select
 TESTS_C+=		t_sendmmsg
 TESTS_C+=		t_sendrecv
 TESTS_C+=		t_setrlimit
+TESTS_C+=		t_seek_hole
 TESTS_C+=		t_setresuid
 TESTS_C+=		t_setuid
 TESTS_C+=		t_sigaction

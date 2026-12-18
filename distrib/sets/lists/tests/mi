@@ -3526,6 +3526,7 @@
 ./usr/tests/lib/libc/sys/t_ptrace_waitpid		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_recvmmsg			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_revoke			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_seek_hole			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_select			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_sendmmsg			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_sendrecv			tests-lib-tests		compattestfile,atf
