@@ -265,10 +265,64 @@ ATF_TC_BODY(o_search_notdir, tc)
 	int fd;
 
 	ATF_REQUIRE(mkdir(DIR, 0755) == 0);
-	ATF_REQUIRE((dfd = open(FILE, O_CREAT|O_SEARCH, 0644)) != -1);
+	ATF_REQUIRE((dfd = open(FILE, O_CREAT|O_RDWR, 0644)) != -1);
 	ATF_REQUIRE((fd = openat(dfd, BASEFILE, O_RDWR, 0)) == -1);
 	ATF_REQUIRE(errno == ENOTDIR);
 	ATF_REQUIRE(close(dfd) == 0);
+
+	/* O_SEARCH itself refuses a non-directory */
+	ATF_REQUIRE(open(FILE, O_SEARCH, 0) == -1);
+	ATF_REQUIRE(errno == ENOTDIR);
+}
+
+ATF_TC(o_search_creat);
+ATF_TC_HEAD(o_search_creat, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "See that O_CREAT|O_SEARCH opens directories and creates nothing");
+}
+ATF_TC_BODY(o_search_creat, tc)
+{
+	struct stat sb;
+	int dfd;
+
+	ATF_REQUIRE(mkdir(DIR, 0755) == 0);
+	ATF_REQUIRE((dfd = open(DIR, O_CREAT|O_SEARCH, 0644)) != -1);
+	ATF_REQUIRE(close(dfd) == 0);
+
+	ATF_REQUIRE(open(FILE, O_CREAT|O_SEARCH, 0644) == -1);
+	ATF_REQUIRE(errno == ENOTDIR);
+	ATF_REQUIRE(stat(FILE, &sb) == -1);
+	ATF_REQUIRE(errno == ENOENT);
+}
+
+ATF_TC(o_search_accmode);
+ATF_TC_HEAD(o_search_accmode, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "See that O_SEARCH is an access mode of its own");
+}
+ATF_TC_BODY(o_search_accmode, tc)
+{
+	char c;
+	int dfd, cwd, fl;
+
+	ATF_REQUIRE(mkdir(DIR, 0755) == 0);
+	ATF_REQUIRE((dfd = open(DIR, O_SEARCH, 0)) != -1);
+	ATF_REQUIRE((fl = fcntl(dfd, F_GETFL)) != -1);
+	ATF_REQUIRE((fl & O_ACCMODE) == O_SEARCH);
+	ATF_REQUIRE(read(dfd, &c, 1) == -1);
+	ATF_REQUIRE(errno == EBADF);
+
+	/* fchdir works with it, and back again */
+	ATF_REQUIRE((cwd = open(".", O_SEARCH, 0)) != -1);
+	ATF_REQUIRE(fchdir(dfd) == 0);
+	ATF_REQUIRE(fchdir(cwd) == 0);
+	ATF_REQUIRE(close(cwd) == 0);
+	ATF_REQUIRE(close(dfd) == 0);
+
+	ATF_REQUIRE(open(".", O_SEARCH|O_RDWR, 0) == -1);
+	ATF_REQUIRE(errno == EINVAL);
 }
 
 #ifdef USE_O_SEARCH
@@ -355,6 +409,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, o_search_unpriv_flag2);
 #endif
 	ATF_TP_ADD_TC(tp, o_search_notdir);
+	ATF_TP_ADD_TC(tp, o_search_creat);
+	ATF_TP_ADD_TC(tp, o_search_accmode);
 #ifdef USE_O_SEARCH
 	ATF_TP_ADD_TC(tp, o_search_nord);
 	ATF_TP_ADD_TC(tp, o_search_getdents);

@@ -3044,6 +3044,7 @@
 ./usr/tests/lib/libc/c063/t_mkdirat			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/t_mkfifoat			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/t_mknodat			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/c063/t_o_exec			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/t_o_search			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/t_openat			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/t_readlinkat			tests-lib-tests		compattestfile,atf

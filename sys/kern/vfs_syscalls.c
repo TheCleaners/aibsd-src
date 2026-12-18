@@ -1752,6 +1752,29 @@ chdir_lookup(const char *path, int where, struct vnode **vpp, struct lwp *l)
  * (so we can easily reuse this function from other parts of the kernel,
  * like posix_spawn post-processing).
  */
+/*
+ * Check the access mode of open(2) flags and convert them to file flags.
+ * Exactly one of O_RDONLY, O_WRONLY, O_RDWR, O_EXEC and O_SEARCH; the
+ * last two set neither FREAD nor FWRITE.
+ */
+static int
+open_fflags(int open_flags, int *flagsp)
+{
+
+	switch (open_flags & O_ACCMODE) {
+	case O_RDONLY:
+	case O_WRONLY:
+	case O_RDWR:
+	case O_EXEC:
+	case O_SEARCH:
+		break;
+	default:
+		return SET_ERROR(EINVAL);
+	}
+	*flagsp = FFLAGS(open_flags);
+	return 0;
+}
+
 int
 do_open(lwp_t *l, struct vnode *dvp, struct pathbuf *pb, int open_flags,
     int open_mode, int *fd)
@@ -1765,20 +1788,8 @@ do_open(lwp_t *l, struct vnode *dvp, struct pathbuf *pb, int open_flags,
 	int flags, cmode;
 	int indx, error;
 
-	if (open_flags & O_SEARCH) {
-		open_flags &= ~(int)O_SEARCH;
-	}
-
-	/*
-	 * Only one of the O_EXEC, O_RDONLY, O_WRONLY and O_RDWR flags
-	 * may be specified.
-	 */
-	if ((open_flags & O_EXEC) && (open_flags & O_ACCMODE))
-		return SET_ERROR(EINVAL);
-
-	flags = FFLAGS(open_flags);
-	if ((flags & (FREAD | FWRITE)) == 0)
-		return SET_ERROR(EINVAL);
+	if ((error = open_fflags(open_flags, &flags)) != 0)
+		return error;
 
 	if ((error = fd_allocfile(&fp, &indx)) != 0) {
 		return error;
@@ -2176,13 +2187,8 @@ dofhopen(struct lwp *l, const void *ufhp, size_t fhsize, int oflags,
 		    0, NULL, NULL, NULL)))
 		return (error);
 
-	if (oflags & O_SEARCH) {
-		oflags &= ~(int)O_SEARCH;
-	}
-
-	flags = FFLAGS(oflags);
-	if ((flags & (FREAD | FWRITE)) == 0)
-		return SET_ERROR(EINVAL);
+	if ((error = open_fflags(oflags, &flags)) != 0)
+		return error;
 	if ((flags & O_CREAT))
 		return SET_ERROR(EINVAL);
 	if ((error = fd_allocfile(&nfp, &indx)) != 0)

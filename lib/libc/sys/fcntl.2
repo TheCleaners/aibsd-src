@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)fcntl.2	8.2 (Berkeley) 1/12/94
 .\"
-.Dd December 5, 2026
+.Dd December 18, 2026
 .Dt FCNTL 2
 .Os
 .Sh NAME
@@ -131,6 +131,12 @@ and
 Get descriptor status flags, as described below
 .Fa ( arg
 is ignored).
+They include the access mode the file was opened with
+(see
+.Xr open 2 ) ,
+which the mask
+.Dv O_ACCMODE
+extracts.
 .It Dv F_SETFL
 Set descriptor status flags to
 .Fa arg ,

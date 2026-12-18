@@ -12,7 +12,7 @@
 /*	NetBSD: fcntl.h,v 1.59 2026/06/15 20:16:29 kre Exp 	*/
 #define	RUMP_O_RDONLY	0x00000000	/* open for reading only */
 #define	RUMP_O_WRONLY	0x00000001	/* open for writing only */
-#define	RUMP_O_ACCMODE	0x00000003	/* mask for above modes */
+#define	RUMP_O_ACCMODE	0x04800003
 #define	RUMP_O_NONBLOCK	0x00000004	/* no delay */
 #define	RUMP_O_SHLOCK	0x00000010	/* open with shared file lock */
 #define	RUMP_O_EXLOCK	0x00000020	/* open with exclusive file lock */
@@ -23,7 +23,7 @@
 #define	RUMP_O_EXCL		0x00000800	/* error if already exists */
 #define	RUMP_O_DIRECT	0x00080000	/* direct I/O hint */
 #define	RUMP_O_DIRECTORY	0x00200000	/* fail if not a directory */
-#define	RUMP_O_SEARCH	0x00800000	/* skip search permission checks */
+#define	RUMP_O_SEARCH	0x00800000	/* open directory for search only */
 #define	RUMP_O_NOSIGPIPE	0x01000000	/* don't deliver sigpipe */
 #define	RUMP_O_REGULAR	0x02000000	/* fail if not a regular file */
 #define	RUMP_O_EXEC		0x04000000	/* open for executing only */

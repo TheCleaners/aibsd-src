@@ -263,6 +263,13 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 	 */
 	if ((fmode & O_CREAT) != 0 && nd.ni_dvp != NULL) {
 		if (nd.ni_vp == NULL) {
+			/* O_SEARCH opens directories only: create nothing. */
+			if ((fmode & FSEARCH) != 0) {
+				VOP_ABORTOP(nd.ni_dvp, &nd.ni_cnd);
+				vput(nd.ni_dvp);
+				error = SET_ERROR(ENOTDIR);
+				goto out;
+			}
 			vattr_null(&va);
 			va.va_type = VREG;
 			va.va_mode = cmode;
@@ -405,10 +412,16 @@ vn_openchk(struct vnode *vp, kauth_cred_t cred, int fflags)
 	if ((fflags & O_REGULAR) != 0 && vp->v_type != VREG)
 		return SET_ERROR(EFTYPE);
 
+	/* O_SEARCH is for directories only, O_EXEC for anything else. */
+	if ((fflags & FSEARCH) != 0 && vp->v_type != VDIR)
+		return SET_ERROR(ENOTDIR);
+	if ((fflags & FEXEC) != 0 && vp->v_type == VDIR)
+		return SET_ERROR(EISDIR);
+
 	if ((fflags & FREAD) != 0) {
 		permbits = VREAD;
 	}
-	if ((fflags & FEXEC) != 0) {
+	if ((fflags & (FEXEC | FSEARCH)) != 0) {
 		permbits |= VEXEC;
 	}
 	if ((fflags & (FWRITE | O_TRUNC)) != 0) {

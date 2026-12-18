@@ -66,7 +66,11 @@
 #define	O_RDONLY	0x00000000	/* open for reading only */
 #define	O_WRONLY	0x00000001	/* open for writing only */
 #define	O_RDWR		__O_RDWR	/* open for reading and writing */
-#define	O_ACCMODE	0x00000003	/* mask for above modes */
+/*
+ * Mask for the five access modes: the three above, O_EXEC and
+ * O_SEARCH, which are bits of their own (below).
+ */
+#define	O_ACCMODE	0x04800003
 
 /*
  * Kernel encoding of open mode; separate read and write bits that are
@@ -118,7 +122,7 @@
 #define	O_CLOEXEC	__O_CLOEXEC	/* set close on exec */
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0 >= 700) || \
     defined(_NETBSD_SOURCE)
-#define	O_SEARCH	0x00800000	/* skip search permission checks */
+#define	O_SEARCH	0x00800000	/* open directory for search only */
 #endif
 #if defined(_NETBSD_SOURCE)
 #define	O_NOSIGPIPE	0x01000000	/* don't deliver sigpipe */
@@ -134,18 +138,25 @@
 #endif
 
 #ifdef _KERNEL
-/* convert from open() flags to/from fflags; convert O_RD/WR to FREAD/FWRITE */
-#define	FFLAGS(oflags)	((oflags) + 1)
-#define	OFLAGS(fflags)	((fflags) - 1)
+/*
+ * Convert from open() flags to/from fflags: O_RDONLY, O_WRONLY and O_RDWR
+ * become FREAD, FWRITE or both by adding 1; O_EXEC and O_SEARCH are their
+ * own bits and leave FREAD and FWRITE clear.
+ */
+#define	FFLAGS(oflags)	(((oflags) & (O_EXEC | O_SEARCH)) != 0 ? \
+			 (oflags) : (oflags) + 1)
+#define	OFLAGS(fflags)	(((fflags) & (FEXEC | FSEARCH)) != 0 ? \
+			 (fflags) : (fflags) - 1)
 
 /* all bits settable during open(2) */
 #define	O_MASK		(O_ACCMODE|O_NONBLOCK|O_APPEND|O_SHLOCK|O_EXLOCK|\
 			 O_ASYNC|O_SYNC|O_CREAT|O_TRUNC|O_EXCL|O_DSYNC|\
 			 O_RSYNC|O_NOCTTY|O_ALT_IO|O_NOFOLLOW|O_DIRECT|\
 			 O_DIRECTORY|O_CLOEXEC|O_CLOFORK|O_NOSIGPIPE|\
-			 O_REGULAR|O_EXEC)
+			 O_REGULAR|O_EXEC|O_SEARCH)
 
 #define	FEXEC		O_EXEC
+#define	FSEARCH		O_SEARCH
 #define	FMARK		0x00001000	/* mark during gc() */
 #define	FDEFER		0x00002000	/* defer for next gc pass */
 #define	FHASLOCK	0x00004000	/* descriptor holds advisory lock */
@@ -156,7 +167,7 @@
 #define	FCNTLFLAGS	(FAPPEND|FASYNC|FFSYNC|FNONBLOCK|FDSYNC|FRSYNC|FALTIO|\
 			 FDIRECT|FNOSIGPIPE)
 /* bits to save after open(2) */
-#define	FMASK		(FREAD|FWRITE|FCNTLFLAGS|FEXEC)
+#define	FMASK		(FREAD|FWRITE|FCNTLFLAGS|FEXEC|FSEARCH)
 #endif /* _KERNEL */
 
 /*

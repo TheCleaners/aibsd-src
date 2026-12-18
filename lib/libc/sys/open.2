@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)open.2	8.2 (Berkeley) 11/16/93
 .\"
-.Dd December 5, 2026
+.Dd December 18, 2026
 .Dt OPEN 2
 .Os
 .Sh NAME
@@ -103,18 +103,40 @@ The
 are specified by
 .Em or Ns 'ing
 the values listed below.
-Applications must specify exactly one of these four values
-(file access methods):
+Applications must specify exactly one of these five values
+(file access modes):
 .Bl -tag -offset indent -width O_DIRECTORY
 .It Dv O_RDONLY
 Open for reading only.
 .It Dv O_WRONLY
 Open for writing only.
-.It Dv O_EXEC
-Open for execute only.
 .It Dv O_RDWR
 Open for reading and writing.
+.It Dv O_EXEC
+Open a file other than a directory for execute only, as for
+.Xr fexecve 2 .
+Only execute permission is needed, and the descriptor can be
+neither read nor written.
+.It Dv O_SEARCH
+Open a directory for search only.
+Only search permission is needed, and the descriptor can be
+neither read nor written; it serves as the starting directory of the
+.Fn *at
+functions and for
+.Xr fchdir 2 .
 .El
+.Pp
+.Dv O_RDONLY
+is 0;
+.Dv O_EXEC
+and
+.Dv O_SEARCH
+are bits of their own, and the mask
+.Dv O_ACCMODE
+extracts the access mode from the flags
+.Xr fcntl 2
+.Dv F_GETFL
+returns.
 .Pp
 Any combination of the following may be used as well:
 .Bl -tag -offset indent -width O_DIRECTORY
@@ -230,24 +252,6 @@ it must be set explicitly with the
 .Dv F_SETFL
 command to
 .Xr fcntl 2 .
-.\"    (This block awaits a decision about the semantics of O_SEARCH)
-.It Dv O_SEARCH
-If opening a directory, search permission checks will not be performed on
-subsequent usage of the file descriptor for looking up relative paths by
-.Xr faccessat 2 ,
-.Xr fchmodat 2 ,
-.Xr fchownat 2 ,
-.Xr fstatat 2 ,
-.Xr linkat 2 ,
-.Xr mkdirat 2 ,
-.Xr mkfifoat 2 ,
-.Xr mknodat 2 ,
-.Xr openat 2 ,
-.Xr readlinkat 2 ,
-.Xr symlinkat 2 ,
-.Xr unlinkat 2 ,
-and
-.Xr utimensat 2 .
 .El
 .Pp
 Opening a file with
@@ -343,8 +347,8 @@ The named file is opened unless:
 .Bl -tag -width Er
 .It Bq Er EACCES
 Search permission is denied for a component of the path prefix,
-the required permissions (for reading and/or writing)
-are denied for the given flags, or
+the permissions the access mode needs (read, write, execute or search)
+are denied, or
 .Dv O_CREAT
 is specified,
 the file does not exist,
@@ -378,13 +382,21 @@ is specified and the last path component is not a regular file.
 The
 .Fn open
 operation was interrupted by a signal.
+.It Bq Er EINVAL
+The flags hold more than one access mode, such as
+.Dv O_EXEC
+with
+.Dv O_WRONLY
+or
+.Dv O_RDWR .
 .It Bq Er EIO
 An I/O error occurred while making the directory entry or
 allocating the inode for
 .Dv O_CREAT .
 .It Bq Er EISDIR
 The named file is a directory, and the arguments specify
-it is to be opened for writing.
+it is to be opened for writing or with
+.Dv O_EXEC .
 .It Bq Er ELOOP
 Too many symbolic links were encountered in translating the pathname.
 .It Bq Er ELOOP
@@ -419,7 +431,14 @@ file is being created.
 .It Bq Er ENOTDIR
 A component of the path prefix is not a directory; or
 .Dv O_DIRECTORY
+or
+.Dv O_SEARCH
 is specified and the last path component is not a directory.
+With
+.Dv O_CREAT
+and
+.Dv O_SEARCH ,
+a file that does not exist is not created and this error is returned.
 .It Bq Er ENXIO
 The named file is a character special or block
 special file, and the device associated with this special file
@@ -459,14 +478,6 @@ does not specify an absolute path and
 is neither
 .Dv AT_FDCWD
 nor a valid file descriptor open for reading or searching.
-.It Bq Er EINVAL
-An attempt was made to open a descriptor with an illegal combination
-of
-.Dv O_RDONLY ,
-.Dv O_WRONLY ,
-.Dv O_RDWR ,
-and
-.Dv O_EXEC .
 .It Bq Er ENOTDIR
 .Fa path
 is not an absolute path and
@@ -514,9 +525,14 @@ and
 are extensions defined in
 .St -p1003.1b-93 .
 .Pp
+.Dv O_EXEC
+and
 .Dv O_SEARCH
-is defined in
-.St -p1003.1-2008 .
+are defined in
+.St -p1003.1-2008
+and behave as
+.St -p1003.1-2024
+requires.
 .Pp
 .Dv O_CLOFORK
 conforms to
