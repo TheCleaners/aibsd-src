@@ -38,6 +38,9 @@
  * ISO/IEC N3797 (C++1y) 18.10 Other runtime support 7.
  */
 
+/* C23: alignas and alignof are keywords and the header is empty. */
+#if defined(__cplusplus) || (__STDC_VERSION__ - 0) < 202311L
+
 #ifndef __alignas_is_defined
 #if ((__cplusplus - 0) < 201103L)
 #define alignas	_Alignas
@@ -51,5 +54,7 @@
 #endif
 #define __alignof_is_defined 1
 #endif /* __alignof_is_defined */
+
+#endif /* C++ or before C23 */
 
 #endif

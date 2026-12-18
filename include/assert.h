@@ -114,7 +114,9 @@ void __diagassert13(const char *, int, const char *, const char *);
 __END_DECLS
 #endif /* __ASSERT_DECLARED */
 
-#if defined(_ISOC11_SOURCE) || (__STDC_VERSION__ - 0) >= 201101L
+/* C23 and C++11: static_assert is a keyword. */
+#if (defined(_ISOC11_SOURCE) || (__STDC_VERSION__ - 0) >= 201101L) && \
+    (__STDC_VERSION__ - 0) < 202311L && (__cplusplus - 0) < 201103L
 #ifndef static_assert
 #define static_assert _Static_assert
 #endif /* static_assert */

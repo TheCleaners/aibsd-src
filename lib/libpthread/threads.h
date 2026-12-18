@@ -40,7 +40,8 @@
 
 /* ISO/IEC 9899:201x 7.26.1/3 */
 #ifndef __thread_local_is_defined
-#if ((__cplusplus - 0) < 201103L)
+/* C23 and C++11: thread_local is a keyword. */
+#if ((__cplusplus - 0) < 201103L) && (__STDC_VERSION__ - 0) < 202311L
 #define thread_local _Thread_local
 #endif
 #define __thread_local_is_defined

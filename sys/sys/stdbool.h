@@ -33,13 +33,14 @@
 #define	_SYS_STDBOOL_H_
 
 #ifndef __bool_true_false_are_defined
-#ifndef __cplusplus
+/* C23: bool, true and false are keywords (true and false of type bool). */
+#if !defined(__cplusplus) && (__STDC_VERSION__ - 0) < 202311L
 #define	bool	_Bool
 
 #define	true	1
 #define	false	0
 
-#endif /* __cplusplus */
+#endif /* !__cplusplus && < C23 */
 
 #define	__bool_true_false_are_defined	1
 #endif
