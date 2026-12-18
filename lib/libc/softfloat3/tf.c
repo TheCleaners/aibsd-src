@@ -33,7 +33,7 @@
  * conventions: __addtf3 and the rest), on Berkeley SoftFloat 3
  * (external/bsd/softfloat3).  Each follows the caller's rounding mode
  * and raises the IEEE exceptions in the floating-point unit, as
- * hardware arithmetic would: the mode comes from __fe_getround(), the
+ * hardware arithmetic would: the mode comes from the FPU (see enter()), the
  * flags SoftFloat collects are raised by real floating-point operations
  * afterwards, so that enabled traps fire too.  Tininess is detected as
  * the architecture does (SoftFloat's specialization: before rounding
@@ -128,10 +128,21 @@ T(float128_t f)
 	return x;
 }
 
+/*
+ * The caller's rounding mode.  On x86_64 it is MXCSR's, the SSE unit's
+ * that __float128 values and the other scalar arithmetic use (compiler-
+ * rt's __fe_getround reads the x87 control word, which agrees only as
+ * long as the two are set together).
+ */
 static inline void
 enter(void)
 {
+#ifdef __x86_64__
+	static const uint_fast8_t rc[4] = { softfloat_round_near_even,
+	    softfloat_round_min, softfloat_round_max, softfloat_round_minMag };
 
+	softfloat_roundingMode = rc[(__builtin_ia32_stmxcsr() >> 13) & 3];
+#else
 	switch (__fe_getround()) {
 	case CRT_FE_DOWNWARD:
 		softfloat_roundingMode = softfloat_round_min;
@@ -146,6 +157,7 @@ enter(void)
 		softfloat_roundingMode = softfloat_round_near_even;
 		break;
 	}
+#endif
 	softfloat_exceptionFlags = 0;
 }
 

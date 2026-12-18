@@ -141,6 +141,21 @@ ATF_TC_BODY(arith_modes, tc)
 		CHECKQ("1+2^-112", m, r, ONE, 1, 0);
 	}
 	fesetround(FE_TONEAREST);
+#ifdef __x86_64__
+	{
+		/* SSE's mode alone (MXCSR) governs __float128 too. */
+		unsigned csr = __builtin_ia32_stmxcsr();
+
+		feclearexcept(EXC);
+		__builtin_ia32_ldmxcsr((csr & ~0x6000U) | 0x4000U);
+		r = one / three;
+		/* back to the old mode, keeping the flags just raised */
+		__builtin_ia32_ldmxcsr((__builtin_ia32_stmxcsr() & ~0x6000U) |
+		    (csr & 0x6000U));
+		CHECKQ("1/3 MXCSR upward", 3, r, 0x3ffd555555555555ULL,
+		    third_lo[3], FE_INEXACT);
+	}
+#endif
 #endif
 }
 
