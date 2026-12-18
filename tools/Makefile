@@ -117,7 +117,7 @@ SUBDIR += .WAIT texinfo \
 		asn1_compile cksum compile_et db \
 		file lint1 slc \
 		makefs sortinfo \
-		.WAIT menuc mkcsmapper mkesdb mklocale mknod msgc \
+		.WAIT localedef menuc mkcsmapper mkesdb mklocale mknod msgc \
 		.WAIT disklabel gpt \
 		.WAIT paxctl \
 		.WAIT fdisk \

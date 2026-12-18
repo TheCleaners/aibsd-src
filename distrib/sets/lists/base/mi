@@ -698,6 +698,7 @@
 ./usr/bin/lessecho				base-util-bin
 ./usr/bin/lesskey				base-util-bin
 ./usr/bin/locale				base-locale-bin
+./usr/bin/localedef				base-locale-bin
 ./usr/bin/locate				base-util-bin
 ./usr/bin/lock					base-util-bin
 ./usr/bin/logger				base-util-bin

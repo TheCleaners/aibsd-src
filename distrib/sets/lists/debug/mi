@@ -664,6 +664,7 @@
 ./usr/libdata/debug/usr/bin/llvm-symbolizer.debug	comp-obsolete	obsolete
 ./usr/libdata/debug/usr/bin/llvm-tblgen.debug	comp-obsolete		obsolete
 ./usr/libdata/debug/usr/bin/locale.debug	comp-locale-debug	debug
+./usr/libdata/debug/usr/bin/localedef.debug	comp-locale-debug	debug
 ./usr/libdata/debug/usr/bin/locate.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/lock.debug		comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/logger.debug	comp-util-debug		debug

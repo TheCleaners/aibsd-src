@@ -1,17 +1,21 @@
 FreeBSD localedef and collation data
 ====================================
 
-dist/ is a pristine import (see import.conf and tools/import/README):
+dist/ is a pristine import (see import.conf and tools/import/README),
+laid out as in FreeBSD's tree so that relative includes resolve:
 
-  dist/localedef        localedef(1), BSD-2-Clause, derived from the
+  usr.bin/localedef     localedef(1), BSD-2-Clause, derived from the
                         illumos command; it compiles locale definition
                         sources into the binary files libc loads.
-  dist/colldef_unicode  LC_COLLATE sources for UTF-8 locales, generated
+  share/colldef_unicode LC_COLLATE sources for UTF-8 locales, generated
                         by FreeBSD from the Unicode CLDR (Unicode
                         license; the CLDR version is in the Makefile).
-  dist/colldef          LC_COLLATE sources for single- and multi-byte
+  share/colldef         LC_COLLATE sources for single- and multi-byte
                         legacy encodings, generated the same way.
-  dist/charmaps         POSIX charmaps the sources are compiled against.
+  tools/tools/locale/etc/final-maps
+                        POSIX charmaps the sources are compiled against.
+  lib/libc, include     the few FreeBSD libc headers localedef includes,
+                        which describe the files it writes.
 
 The build uses localedef only for LC_COLLATE.  libc's collation code
 (lib/libc/locale/collate.c and the strcoll family) is adapted from
@@ -21,5 +25,5 @@ Wide characters: localedef converts each charmap entry to the wide
 character the locale's LC_CTYPE produces, and the collation tables are
 keyed by those values.  libc's LC_CTYPE is citrus, whose wide
 characters differ from FreeBSD's for some multibyte encodings, so the
-build replaces dist/localedef/wide.c with a version that produces the
+build replaces dist/usr.bin/localedef/wide.c with a version that produces the
 citrus values (see the comment at its top).
