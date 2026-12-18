@@ -34,8 +34,13 @@
  * classes, collating symbols, and ranges that take characters by value.
  */
 
+#include <sys/stat.h>
+
+#include <fcntl.h>
 #include <fnmatch.h>
+#include <glob.h>
 #include <locale.h>
+#include <unistd.h>
 #include <regex.h>
 #include <stdio.h>
 #include <string.h>
@@ -215,6 +220,66 @@ ATF_TC_BODY(regex_range_edge, tc)
 	REMATCH("^[~-\xc2\x81]$", "\xc2\x81");
 }
 
+static void
+touch(const char *name)
+{
+	int fd;
+
+	ATF_REQUIRE_MSG((fd = open(name, O_CREAT | O_WRONLY, 0644)) != -1,
+	    "%s", name);
+	close(fd);
+}
+
+/* The names glob(3) finds for pattern, space-separated, in order. */
+static const char *
+globbed(const char *pattern)
+{
+	static char out[256];
+	glob_t g;
+	size_t i;
+
+	out[0] = '\0';
+	if (glob(pattern, 0, NULL, &g) != 0)
+		return out;
+	for (i = 0; i < g.gl_pathc; i++) {
+		if (i > 0)
+			strlcat(out, " ", sizeof(out));
+		strlcat(out, g.gl_pathv[i], sizeof(out));
+	}
+	globfree(&g);
+	return out;
+}
+
+ATF_TC(glob_brackets);
+ATF_TC_HEAD(glob_brackets, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "glob(3) brackets match as fnmatch(3) does");
+}
+ATF_TC_BODY(glob_brackets, tc)
+{
+
+	ATF_REQUIRE(setlocale(LC_ALL, "en_US.UTF-8") != NULL);
+	touch("a1");
+	touch("B2");
+	touch("3c");
+	touch("\xc3\xa9t\xc3\xa9");
+	touch("1]");
+	touch("[q");
+
+	ATF_CHECK_STREQ(globbed("[[:alpha:]]*"), "a1 B2 \xc3\xa9t\xc3\xa9");
+	ATF_CHECK_STREQ(globbed("[[:digit:]]*"), "1] 3c");
+	ATF_CHECK_STREQ(globbed("[![:alnum:]]*"), "[q");
+	ATF_CHECK_STREQ(globbed("?t?"), "\xc3\xa9t\xc3\xa9");
+	ATF_CHECK_STREQ(globbed("[[=e=]]t[[=e=]]"), "\xc3\xa9t\xc3\xa9");
+	ATF_CHECK_STREQ(globbed("[a-z]*"), "a1");
+	ATF_CHECK_STREQ(globbed("1[]]"), "1]");
+	ATF_CHECK_STREQ(globbed("\\[q"), "[q");
+	ATF_CHECK_STREQ(globbed("[[]q"), "[q");
+	/* an unclosed '[' is an ordinary character */
+	ATF_CHECK_STREQ(globbed("[q"), "[q");
+}
+
 ATF_TC(fnmatch_backtracking);
 ATF_TC_HEAD(fnmatch_backtracking, tc)
 {
@@ -241,6 +306,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ranges_by_value);
 	ATF_TP_ADD_TC(tp, regex_equivalence);
 	ATF_TP_ADD_TC(tp, regex_range_edge);
+	ATF_TP_ADD_TC(tp, glob_brackets);
 	ATF_TP_ADD_TC(tp, fnmatch_backtracking);
 
 	return atf_no_error();

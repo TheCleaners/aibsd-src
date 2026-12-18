@@ -75,6 +75,7 @@ __RCSID("$NetBSD: glob.c,v 1.40 2026/09/23 06:56:14 tsutsui Exp $");
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fnmatch.h>
 #include <glob.h>
 #include <pwd.h>
 #include <stdio.h>
@@ -176,6 +177,7 @@ static int	 globexp1(const Char *, glob_t *, struct glob_limit *);
 static int	 globexp2(const Char *, const Char *, glob_t *, int *,
     struct glob_limit *);
 static int	 match(const Char *, const Char *, const Char *);
+static const Char *bracket_end(const Char *);
 #ifdef DEBUG
 static void	 qprintf(const char *, Char *);
 #endif
@@ -477,7 +479,7 @@ nouser:
 static int
 glob0(const Char *pattern, glob_t *pglob, struct glob_limit *limit)
 {
-	const Char *qpatnext;
+	const Char *qpatnext, *brend;
 	int c, error;
 	__gl_size_t oldpathc;
 	Char *bufnext, patbuf[MAXPATHLEN+1];
@@ -495,29 +497,21 @@ glob0(const Char *pattern, glob_t *pglob, struct glob_limit *limit)
 	while ((c = *qpatnext++) != EOS) {
 		switch (c) {
 		case LBRACKET:
-			c = *qpatnext;
-			if (c == NOT)
-				++qpatnext;
-			if (*qpatnext == EOS ||
-			    g_strchr(qpatnext+1, RBRACKET) == NULL) {
+			/*
+			 * Keep the bracket expression as written; match()
+			 * hands it to fnmatch(3).  A ']' first (after a
+			 * '!') is a member, and [:class:], [=x=] and [.x.]
+			 * may hold ']'.  Without a closing ']' the '[' is
+			 * an ordinary character.
+			 */
+			if ((brend = bracket_end(qpatnext)) == NULL) {
 				*bufnext++ = LBRACKET;
-				if (c == NOT)
-					--qpatnext;
 				break;
 			}
 			*bufnext++ = M_SET;
-			if (c == NOT)
-				*bufnext++ = M_NOT;
-			c = *qpatnext++;
-			do {
-				*bufnext++ = CHAR(c);
-				if (*qpatnext == RANGE &&
-				    (c = qpatnext[1]) != RBRACKET) {
-					*bufnext++ = M_RNG;
-					*bufnext++ = CHAR(c);
-					qpatnext += 2;
-				}
-			} while ((c = *qpatnext++) != RBRACKET);
+			while (qpatnext < brend)
+				*bufnext++ = *qpatnext++;
+			qpatnext++;
 			pglob->gl_flags |= GLOB_MAGCHAR;
 			*bufnext++ = M_END;
 			break;
@@ -940,73 +934,82 @@ nospace:
 
 
 /*
- * pattern matching function for filenames.
+ * The ']' that closes the bracket expression starting at p (just after
+ * its '['), or NULL.  Characters quoted with '\\' carry M_PROTECT, so
+ * they never close it.
+ */
+static const Char *
+bracket_end(const Char *p)
+{
+	Char d;
+
+	if (*p == NOT || *p == '^')
+		p++;
+	if (*p == RBRACKET)
+		p++;
+	for (; *p != EOS; p++) {
+		if (*p == RBRACKET)
+			return p;
+		if (*p == LBRACKET &&
+		    ((d = p[1]) == ':' || d == '=' || d == '.')) {
+			const Char *q;
+
+			for (q = p + 2; *q != EOS; q++)
+				if (*q == d && q[1] == RBRACKET)
+					break;
+			if (*q != EOS)
+				p = q + 1;
+		}
+	}
+	return NULL;
+}
+
+/*
+ * Whether name matches the pattern segment pat..patend: the segment is
+ * spelled out as an fnmatch(3) pattern, quoting the characters that
+ * are not special here, so that brackets, multibyte characters and the
+ * locale's classes match as they do in fnmatch.
  */
 static int
 match(const Char *name, const Char *pat, const Char *patend)
 {
-	int ok, negate_range;
-	Char c, k;
-	const Char *patNext, *nameNext, *nameStart, *nameEnd;
+	char p[2 * MAXPATHLEN + 2], n[MAXPATHLEN + 1];
+	char *pp = p, *np = n;
+	int inset = 0;
+	Char c;
 
 	_DIAGASSERT(name != NULL);
 	_DIAGASSERT(pat != NULL);
 	_DIAGASSERT(patend != NULL);
-	patNext = pat;
-	nameStart = nameNext = name;
-	nameEnd = NULL;
 
-	while (pat < patend || *name) {
+	for (; pat < patend && pp < p + sizeof(p) - 2; pat++) {
 		c = *pat;
-		if (*name == EOS)
-			nameEnd = name;
 		switch (c & M_MASK) {
 		case M_ALL:
-			while ((pat[1] & M_MASK) == M_ALL) pat++;
-			patNext = pat;
-			nameNext = name + 1;
-			pat++;
+			*pp++ = STAR;
 			continue;
 		case M_ONE:
-			if (*name == EOS)
-				break;
-			pat++;
-			name++;
+			*pp++ = QUESTION;
 			continue;
 		case M_SET:
-			ok = 0;
-			if ((k = *name) == EOS)
-				break;
-			pat++;
-			name++;
-			if ((negate_range = ((*pat & M_MASK) == M_NOT)) != EOS)
-				++pat;
-			while (((c = *pat++) & M_MASK) != M_END)
-				if ((*pat & M_MASK) == M_RNG) {
-					if (c <= k && k <= pat[1])
-						ok = 1;
-					pat += 2;
-				} else if (c == k)
-					ok = 1;
-			if (ok == negate_range)
-				break;
+			*pp++ = LBRACKET;
+			inset = 1;
 			continue;
-		default:
-			if (*name != c)
-				break;
-			pat++;
-			name++;
+		case M_END:
+			*pp++ = RBRACKET;
+			inset = 0;
 			continue;
 		}
-		if (nameNext != nameStart
-		    && (nameEnd == NULL || nameNext <= nameEnd)) {
-			pat = patNext;
-			name = nameNext;
-			continue;
-		}
-		return 0;
+		if ((c & M_PROTECT) || c == QUOTE ||
+		    (!inset && (c == STAR || c == QUESTION || c == LBRACKET)))
+			*pp++ = QUOTE;
+		*pp++ = (char)(c & M_ASCII);
 	}
-	return 1;
+	*pp = EOS;
+	while (*name != EOS && np < n + sizeof(n) - 1)
+		*np++ = (char)(*name++ & M_ASCII);
+	*np = EOS;
+	return fnmatch(p, n, 0) == 0;
 }
 
 /* Free allocated data belonging to a glob_t structure. */

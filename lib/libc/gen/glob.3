@@ -79,6 +79,15 @@ The
 argument
 matches all accessible pathnames against the pattern and creates
 a list of the pathnames that match.
+Each component of the pattern matches as in
+.Xr fnmatch 3 ,
+in the current locale:
+bracket expressions take character classes, equivalence classes and
+collating symbols, and
+.Ql \&?
+matches one character however many bytes it takes.
+The list is sorted in the collation order of the locale's
+.Dv LC_COLLATE .
 In order to have access to a pathname,
 .Fn glob
 requires search permission on every component of a path except the last
