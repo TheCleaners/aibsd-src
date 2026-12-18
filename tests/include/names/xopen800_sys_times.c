@@ -23,5 +23,9 @@ typedef __typeof__(((struct tms *)0)->tms_stime) *n_3;
 typedef __typeof__(((struct tms *)0)->tms_utime) *n_4;
 typedef char n_5[sizeof(struct tms)];
 typedef clock_t *n_6;
+#ifndef times
+typedef clock_t (*p_0)(struct tms *);
+static p_0 q_0 __attribute__((__unused__)) = &times;
+#endif
 
 int names_xopen800_sys_times;

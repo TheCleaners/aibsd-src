@@ -35,5 +35,9 @@ typedef __typeof__(FNM_PERIOD) *n_5;
 #ifndef fnmatch
 typedef __typeof__(fnmatch) *n_6;
 #endif
+#ifndef fnmatch
+typedef int (*p_0)(const char *, const char *, int);
+static p_0 q_0 __attribute__((__unused__)) = &fnmatch;
+#endif
 
 int names_xopen800_fnmatch;

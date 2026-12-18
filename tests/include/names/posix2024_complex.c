@@ -227,5 +227,281 @@ typedef __typeof__(ctanhl) *n_69;
 #ifndef ctanl
 typedef __typeof__(ctanl) *n_70;
 #endif
+#ifndef CMPLX
+typedef double complex (*p_0)(double x, double y);
+static p_0 q_0 __attribute__((__unused__)) = &CMPLX;
+#endif
+#ifndef CMPLXF
+typedef float complex (*p_1)(float x, float y);
+static p_1 q_1 __attribute__((__unused__)) = &CMPLXF;
+#endif
+#ifndef CMPLXL
+typedef long double complex (*p_2)(long double x, long double y);
+static p_2 q_2 __attribute__((__unused__)) = &CMPLXL;
+#endif
+#ifndef cabs
+typedef double (*p_3)(double complex);
+static p_3 q_3 __attribute__((__unused__)) = &cabs;
+#endif
+#ifndef cabsf
+typedef float (*p_4)(float complex);
+static p_4 q_4 __attribute__((__unused__)) = &cabsf;
+#endif
+#ifndef cabsl
+typedef long double (*p_5)(long double complex);
+static p_5 q_5 __attribute__((__unused__)) = &cabsl;
+#endif
+#ifndef cacos
+typedef double complex (*p_6)(double complex);
+static p_6 q_6 __attribute__((__unused__)) = &cacos;
+#endif
+#ifndef cacosf
+typedef float complex (*p_7)(float complex);
+static p_7 q_7 __attribute__((__unused__)) = &cacosf;
+#endif
+#ifndef cacosh
+typedef double complex (*p_8)(double complex);
+static p_8 q_8 __attribute__((__unused__)) = &cacosh;
+#endif
+#ifndef cacoshf
+typedef float complex (*p_9)(float complex);
+static p_9 q_9 __attribute__((__unused__)) = &cacoshf;
+#endif
+#ifndef cacoshl
+typedef long double complex (*p_10)(long double complex);
+static p_10 q_10 __attribute__((__unused__)) = &cacoshl;
+#endif
+#ifndef cacosl
+typedef long double complex (*p_11)(long double complex);
+static p_11 q_11 __attribute__((__unused__)) = &cacosl;
+#endif
+#ifndef carg
+typedef double (*p_12)(double complex);
+static p_12 q_12 __attribute__((__unused__)) = &carg;
+#endif
+#ifndef cargf
+typedef float (*p_13)(float complex);
+static p_13 q_13 __attribute__((__unused__)) = &cargf;
+#endif
+#ifndef cargl
+typedef long double (*p_14)(long double complex);
+static p_14 q_14 __attribute__((__unused__)) = &cargl;
+#endif
+#ifndef casin
+typedef double complex (*p_15)(double complex);
+static p_15 q_15 __attribute__((__unused__)) = &casin;
+#endif
+#ifndef casinf
+typedef float complex (*p_16)(float complex);
+static p_16 q_16 __attribute__((__unused__)) = &casinf;
+#endif
+#ifndef casinh
+typedef double complex (*p_17)(double complex);
+static p_17 q_17 __attribute__((__unused__)) = &casinh;
+#endif
+#ifndef casinhf
+typedef float complex (*p_18)(float complex);
+static p_18 q_18 __attribute__((__unused__)) = &casinhf;
+#endif
+#ifndef casinhl
+typedef long double complex (*p_19)(long double complex);
+static p_19 q_19 __attribute__((__unused__)) = &casinhl;
+#endif
+#ifndef casinl
+typedef long double complex (*p_20)(long double complex);
+static p_20 q_20 __attribute__((__unused__)) = &casinl;
+#endif
+#ifndef catan
+typedef double complex (*p_21)(double complex);
+static p_21 q_21 __attribute__((__unused__)) = &catan;
+#endif
+#ifndef catanf
+typedef float complex (*p_22)(float complex);
+static p_22 q_22 __attribute__((__unused__)) = &catanf;
+#endif
+#ifndef catanh
+typedef double complex (*p_23)(double complex);
+static p_23 q_23 __attribute__((__unused__)) = &catanh;
+#endif
+#ifndef catanhf
+typedef float complex (*p_24)(float complex);
+static p_24 q_24 __attribute__((__unused__)) = &catanhf;
+#endif
+#ifndef catanhl
+typedef long double complex (*p_25)(long double complex);
+static p_25 q_25 __attribute__((__unused__)) = &catanhl;
+#endif
+#ifndef catanl
+typedef long double complex (*p_26)(long double complex);
+static p_26 q_26 __attribute__((__unused__)) = &catanl;
+#endif
+#ifndef ccos
+typedef double complex (*p_27)(double complex);
+static p_27 q_27 __attribute__((__unused__)) = &ccos;
+#endif
+#ifndef ccosf
+typedef float complex (*p_28)(float complex);
+static p_28 q_28 __attribute__((__unused__)) = &ccosf;
+#endif
+#ifndef ccosh
+typedef double complex (*p_29)(double complex);
+static p_29 q_29 __attribute__((__unused__)) = &ccosh;
+#endif
+#ifndef ccoshf
+typedef float complex (*p_30)(float complex);
+static p_30 q_30 __attribute__((__unused__)) = &ccoshf;
+#endif
+#ifndef ccoshl
+typedef long double complex (*p_31)(long double complex);
+static p_31 q_31 __attribute__((__unused__)) = &ccoshl;
+#endif
+#ifndef ccosl
+typedef long double complex (*p_32)(long double complex);
+static p_32 q_32 __attribute__((__unused__)) = &ccosl;
+#endif
+#ifndef cexp
+typedef double complex (*p_33)(double complex);
+static p_33 q_33 __attribute__((__unused__)) = &cexp;
+#endif
+#ifndef cexpf
+typedef float complex (*p_34)(float complex);
+static p_34 q_34 __attribute__((__unused__)) = &cexpf;
+#endif
+#ifndef cexpl
+typedef long double complex (*p_35)(long double complex);
+static p_35 q_35 __attribute__((__unused__)) = &cexpl;
+#endif
+#ifndef cimag
+typedef double (*p_36)(double complex);
+static p_36 q_36 __attribute__((__unused__)) = &cimag;
+#endif
+#ifndef cimagf
+typedef float (*p_37)(float complex);
+static p_37 q_37 __attribute__((__unused__)) = &cimagf;
+#endif
+#ifndef cimagl
+typedef long double (*p_38)(long double complex);
+static p_38 q_38 __attribute__((__unused__)) = &cimagl;
+#endif
+#ifndef clog
+typedef double complex (*p_39)(double complex);
+static p_39 q_39 __attribute__((__unused__)) = &clog;
+#endif
+#ifndef clogf
+typedef float complex (*p_40)(float complex);
+static p_40 q_40 __attribute__((__unused__)) = &clogf;
+#endif
+#ifndef clogl
+typedef long double complex (*p_41)(long double complex);
+static p_41 q_41 __attribute__((__unused__)) = &clogl;
+#endif
+#ifndef conj
+typedef double complex (*p_42)(double complex);
+static p_42 q_42 __attribute__((__unused__)) = &conj;
+#endif
+#ifndef conjf
+typedef float complex (*p_43)(float complex);
+static p_43 q_43 __attribute__((__unused__)) = &conjf;
+#endif
+#ifndef conjl
+typedef long double complex (*p_44)(long double complex);
+static p_44 q_44 __attribute__((__unused__)) = &conjl;
+#endif
+#ifndef cpow
+typedef double complex (*p_45)(double complex, double complex);
+static p_45 q_45 __attribute__((__unused__)) = &cpow;
+#endif
+#ifndef cpowf
+typedef float complex (*p_46)(float complex, float complex);
+static p_46 q_46 __attribute__((__unused__)) = &cpowf;
+#endif
+#ifndef cpowl
+typedef long double complex (*p_47)(long double complex, long double complex);
+static p_47 q_47 __attribute__((__unused__)) = &cpowl;
+#endif
+#ifndef cproj
+typedef double complex (*p_48)(double complex);
+static p_48 q_48 __attribute__((__unused__)) = &cproj;
+#endif
+#ifndef cprojf
+typedef float complex (*p_49)(float complex);
+static p_49 q_49 __attribute__((__unused__)) = &cprojf;
+#endif
+#ifndef cprojl
+typedef long double complex (*p_50)(long double complex);
+static p_50 q_50 __attribute__((__unused__)) = &cprojl;
+#endif
+#ifndef creal
+typedef double (*p_51)(double complex);
+static p_51 q_51 __attribute__((__unused__)) = &creal;
+#endif
+#ifndef crealf
+typedef float (*p_52)(float complex);
+static p_52 q_52 __attribute__((__unused__)) = &crealf;
+#endif
+#ifndef creall
+typedef long double (*p_53)(long double complex);
+static p_53 q_53 __attribute__((__unused__)) = &creall;
+#endif
+#ifndef csin
+typedef double complex (*p_54)(double complex);
+static p_54 q_54 __attribute__((__unused__)) = &csin;
+#endif
+#ifndef csinf
+typedef float complex (*p_55)(float complex);
+static p_55 q_55 __attribute__((__unused__)) = &csinf;
+#endif
+#ifndef csinh
+typedef double complex (*p_56)(double complex);
+static p_56 q_56 __attribute__((__unused__)) = &csinh;
+#endif
+#ifndef csinhf
+typedef float complex (*p_57)(float complex);
+static p_57 q_57 __attribute__((__unused__)) = &csinhf;
+#endif
+#ifndef csinhl
+typedef long double complex (*p_58)(long double complex);
+static p_58 q_58 __attribute__((__unused__)) = &csinhl;
+#endif
+#ifndef csinl
+typedef long double complex (*p_59)(long double complex);
+static p_59 q_59 __attribute__((__unused__)) = &csinl;
+#endif
+#ifndef csqrt
+typedef double complex (*p_60)(double complex);
+static p_60 q_60 __attribute__((__unused__)) = &csqrt;
+#endif
+#ifndef csqrtf
+typedef float complex (*p_61)(float complex);
+static p_61 q_61 __attribute__((__unused__)) = &csqrtf;
+#endif
+#ifndef csqrtl
+typedef long double complex (*p_62)(long double complex);
+static p_62 q_62 __attribute__((__unused__)) = &csqrtl;
+#endif
+#ifndef ctan
+typedef double complex (*p_63)(double complex);
+static p_63 q_63 __attribute__((__unused__)) = &ctan;
+#endif
+#ifndef ctanf
+typedef float complex (*p_64)(float complex);
+static p_64 q_64 __attribute__((__unused__)) = &ctanf;
+#endif
+#ifndef ctanh
+typedef double complex (*p_65)(double complex);
+static p_65 q_65 __attribute__((__unused__)) = &ctanh;
+#endif
+#ifndef ctanhf
+typedef float complex (*p_66)(float complex);
+static p_66 q_66 __attribute__((__unused__)) = &ctanhf;
+#endif
+#ifndef ctanhl
+typedef long double complex (*p_67)(long double complex);
+static p_67 q_67 __attribute__((__unused__)) = &ctanhl;
+#endif
+#ifndef ctanl
+typedef long double complex (*p_68)(long double complex);
+static p_68 q_68 __attribute__((__unused__)) = &ctanl;
+#endif
 
 int names_posix2024_complex;

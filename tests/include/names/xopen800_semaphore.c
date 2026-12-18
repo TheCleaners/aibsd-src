@@ -52,6 +52,50 @@ typedef __typeof__(sem_wait) *n_11;
 #endif
 typedef char n_12[sizeof(struct timespec)];
 typedef sem_t *n_13;
+#ifndef sem_clockwait
+typedef int (*p_0)(sem_t *restrict, clockid_t, const struct timespec *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &sem_clockwait;
+#endif
+#ifndef sem_close
+typedef int (*p_1)(sem_t *);
+static p_1 q_1 __attribute__((__unused__)) = &sem_close;
+#endif
+#ifndef sem_destroy
+typedef int (*p_2)(sem_t *);
+static p_2 q_2 __attribute__((__unused__)) = &sem_destroy;
+#endif
+#ifndef sem_getvalue
+typedef int (*p_3)(sem_t *restrict, int *restrict);
+static p_3 q_3 __attribute__((__unused__)) = &sem_getvalue;
+#endif
+#ifndef sem_init
+typedef int (*p_4)(sem_t *, int, unsigned);
+static p_4 q_4 __attribute__((__unused__)) = &sem_init;
+#endif
+#ifndef sem_open
+typedef sem_t *(*p_5)(const char *, int, ...);
+static p_5 q_5 __attribute__((__unused__)) = &sem_open;
+#endif
+#ifndef sem_post
+typedef int (*p_6)(sem_t *);
+static p_6 q_6 __attribute__((__unused__)) = &sem_post;
+#endif
+#ifndef sem_timedwait
+typedef int (*p_7)(sem_t *restrict, const struct timespec *restrict);
+static p_7 q_7 __attribute__((__unused__)) = &sem_timedwait;
+#endif
+#ifndef sem_trywait
+typedef int (*p_8)(sem_t *);
+static p_8 q_8 __attribute__((__unused__)) = &sem_trywait;
+#endif
+#ifndef sem_unlink
+typedef int (*p_9)(const char *);
+static p_9 q_9 __attribute__((__unused__)) = &sem_unlink;
+#endif
+#ifndef sem_wait
+typedef int (*p_10)(sem_t *);
+static p_10 q_10 __attribute__((__unused__)) = &sem_wait;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

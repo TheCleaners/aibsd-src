@@ -275,6 +275,310 @@ typedef __typeof__(wprintf) *n_85;
 #ifndef wscanf
 typedef __typeof__(wscanf) *n_86;
 #endif
+#ifndef btowc
+typedef wint_t (*p_0)(int);
+static p_0 q_0 __attribute__((__unused__)) = &btowc;
+#endif
+#ifndef fgetwc
+typedef wint_t (*p_1)(FILE *);
+static p_1 q_1 __attribute__((__unused__)) = &fgetwc;
+#endif
+#ifndef fgetws
+typedef wchar_t *(*p_2)(wchar_t *restrict, int, FILE *restrict);
+static p_2 q_2 __attribute__((__unused__)) = &fgetws;
+#endif
+#ifndef fputwc
+typedef wint_t (*p_3)(wchar_t, FILE *);
+static p_3 q_3 __attribute__((__unused__)) = &fputwc;
+#endif
+#ifndef fputws
+typedef int (*p_4)(const wchar_t *restrict, FILE *restrict);
+static p_4 q_4 __attribute__((__unused__)) = &fputws;
+#endif
+#ifndef fwide
+typedef int (*p_5)(FILE *, int);
+static p_5 q_5 __attribute__((__unused__)) = &fwide;
+#endif
+#ifndef fwprintf
+typedef int (*p_6)(FILE *restrict, const wchar_t *restrict, ...);
+static p_6 q_6 __attribute__((__unused__)) = &fwprintf;
+#endif
+#ifndef fwscanf
+typedef int (*p_7)(FILE *restrict, const wchar_t *restrict, ...);
+static p_7 q_7 __attribute__((__unused__)) = &fwscanf;
+#endif
+#ifndef getwc
+typedef wint_t (*p_8)(FILE *);
+static p_8 q_8 __attribute__((__unused__)) = &getwc;
+#endif
+#ifndef getwchar
+typedef wint_t (*p_9)(void);
+static p_9 q_9 __attribute__((__unused__)) = &getwchar;
+#endif
+#ifndef mbrlen
+typedef size_t (*p_10)(const char *restrict, size_t, mbstate_t *restrict);
+static p_10 q_10 __attribute__((__unused__)) = &mbrlen;
+#endif
+#ifndef mbrtowc
+typedef size_t (*p_11)(wchar_t *restrict, const char *restrict, size_t, mbstate_t *restrict);
+static p_11 q_11 __attribute__((__unused__)) = &mbrtowc;
+#endif
+#ifndef mbsinit
+typedef int (*p_12)(const mbstate_t *);
+static p_12 q_12 __attribute__((__unused__)) = &mbsinit;
+#endif
+#ifndef mbsnrtowcs
+typedef size_t (*p_13)(wchar_t *restrict, const char **restrict, size_t, size_t, mbstate_t *restrict);
+static p_13 q_13 __attribute__((__unused__)) = &mbsnrtowcs;
+#endif
+#ifndef mbsrtowcs
+typedef size_t (*p_14)(wchar_t *restrict, const char **restrict, size_t, mbstate_t *restrict);
+static p_14 q_14 __attribute__((__unused__)) = &mbsrtowcs;
+#endif
+#ifndef open_wmemstream
+typedef FILE *(*p_15)(wchar_t **, size_t *);
+static p_15 q_15 __attribute__((__unused__)) = &open_wmemstream;
+#endif
+#ifndef putwc
+typedef wint_t (*p_16)(wchar_t, FILE *);
+static p_16 q_16 __attribute__((__unused__)) = &putwc;
+#endif
+#ifndef putwchar
+typedef wint_t (*p_17)(wchar_t);
+static p_17 q_17 __attribute__((__unused__)) = &putwchar;
+#endif
+#ifndef swprintf
+typedef int (*p_18)(wchar_t *restrict, size_t, const wchar_t *restrict, ...);
+static p_18 q_18 __attribute__((__unused__)) = &swprintf;
+#endif
+#ifndef swscanf
+typedef int (*p_19)(const wchar_t *restrict, const wchar_t *restrict, ...);
+static p_19 q_19 __attribute__((__unused__)) = &swscanf;
+#endif
+#ifndef ungetwc
+typedef wint_t (*p_20)(wint_t, FILE *);
+static p_20 q_20 __attribute__((__unused__)) = &ungetwc;
+#endif
+#ifndef vfwprintf
+typedef int (*p_21)(FILE *restrict, const wchar_t *restrict, va_list);
+static p_21 q_21 __attribute__((__unused__)) = &vfwprintf;
+#endif
+#ifndef vfwscanf
+typedef int (*p_22)(FILE *restrict, const wchar_t *restrict, va_list);
+static p_22 q_22 __attribute__((__unused__)) = &vfwscanf;
+#endif
+#ifndef vswprintf
+typedef int (*p_23)(wchar_t *restrict, size_t, const wchar_t *restrict, va_list);
+static p_23 q_23 __attribute__((__unused__)) = &vswprintf;
+#endif
+#ifndef vswscanf
+typedef int (*p_24)(const wchar_t *restrict, const wchar_t *restrict, va_list);
+static p_24 q_24 __attribute__((__unused__)) = &vswscanf;
+#endif
+#ifndef vwprintf
+typedef int (*p_25)(const wchar_t *restrict, va_list);
+static p_25 q_25 __attribute__((__unused__)) = &vwprintf;
+#endif
+#ifndef vwscanf
+typedef int (*p_26)(const wchar_t *restrict, va_list);
+static p_26 q_26 __attribute__((__unused__)) = &vwscanf;
+#endif
+#ifndef wcpcpy
+typedef wchar_t *(*p_27)(wchar_t *restrict, const wchar_t *restrict);
+static p_27 q_27 __attribute__((__unused__)) = &wcpcpy;
+#endif
+#ifndef wcpncpy
+typedef wchar_t *(*p_28)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_28 q_28 __attribute__((__unused__)) = &wcpncpy;
+#endif
+#ifndef wcrtomb
+typedef size_t (*p_29)(char *restrict, wchar_t, mbstate_t *restrict);
+static p_29 q_29 __attribute__((__unused__)) = &wcrtomb;
+#endif
+#ifndef wcscasecmp
+typedef int (*p_30)(const wchar_t *, const wchar_t *);
+static p_30 q_30 __attribute__((__unused__)) = &wcscasecmp;
+#endif
+#ifndef wcscasecmp_l
+typedef int (*p_31)(const wchar_t *, const wchar_t *, locale_t);
+static p_31 q_31 __attribute__((__unused__)) = &wcscasecmp_l;
+#endif
+#ifndef wcscat
+typedef wchar_t *(*p_32)(wchar_t *restrict, const wchar_t *restrict);
+static p_32 q_32 __attribute__((__unused__)) = &wcscat;
+#endif
+#ifndef wcschr
+typedef wchar_t *(*p_33)(const wchar_t *, wchar_t);
+static p_33 q_33 __attribute__((__unused__)) = &wcschr;
+#endif
+#ifndef wcscmp
+typedef int (*p_34)(const wchar_t *, const wchar_t *);
+static p_34 q_34 __attribute__((__unused__)) = &wcscmp;
+#endif
+#ifndef wcscoll
+typedef int (*p_35)(const wchar_t *, const wchar_t *);
+static p_35 q_35 __attribute__((__unused__)) = &wcscoll;
+#endif
+#ifndef wcscoll_l
+typedef int (*p_36)(const wchar_t *, const wchar_t *, locale_t);
+static p_36 q_36 __attribute__((__unused__)) = &wcscoll_l;
+#endif
+#ifndef wcscpy
+typedef wchar_t *(*p_37)(wchar_t *restrict, const wchar_t *restrict);
+static p_37 q_37 __attribute__((__unused__)) = &wcscpy;
+#endif
+#ifndef wcscspn
+typedef size_t (*p_38)(const wchar_t *, const wchar_t *);
+static p_38 q_38 __attribute__((__unused__)) = &wcscspn;
+#endif
+#ifndef wcsdup
+typedef wchar_t *(*p_39)(const wchar_t *);
+static p_39 q_39 __attribute__((__unused__)) = &wcsdup;
+#endif
+#ifndef wcsftime
+typedef size_t (*p_40)(wchar_t *restrict, size_t, const wchar_t *restrict, const struct tm *restrict);
+static p_40 q_40 __attribute__((__unused__)) = &wcsftime;
+#endif
+#ifndef wcslcat
+typedef size_t (*p_41)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_41 q_41 __attribute__((__unused__)) = &wcslcat;
+#endif
+#ifndef wcslcpy
+typedef size_t (*p_42)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_42 q_42 __attribute__((__unused__)) = &wcslcpy;
+#endif
+#ifndef wcslen
+typedef size_t (*p_43)(const wchar_t *);
+static p_43 q_43 __attribute__((__unused__)) = &wcslen;
+#endif
+#ifndef wcsncasecmp
+typedef int (*p_44)(const wchar_t *, const wchar_t *, size_t);
+static p_44 q_44 __attribute__((__unused__)) = &wcsncasecmp;
+#endif
+#ifndef wcsncasecmp_l
+typedef int (*p_45)(const wchar_t *, const wchar_t *, size_t, locale_t);
+static p_45 q_45 __attribute__((__unused__)) = &wcsncasecmp_l;
+#endif
+#ifndef wcsncat
+typedef wchar_t *(*p_46)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_46 q_46 __attribute__((__unused__)) = &wcsncat;
+#endif
+#ifndef wcsncmp
+typedef int (*p_47)(const wchar_t *, const wchar_t *, size_t);
+static p_47 q_47 __attribute__((__unused__)) = &wcsncmp;
+#endif
+#ifndef wcsncpy
+typedef wchar_t *(*p_48)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_48 q_48 __attribute__((__unused__)) = &wcsncpy;
+#endif
+#ifndef wcsnlen
+typedef size_t (*p_49)(const wchar_t *, size_t);
+static p_49 q_49 __attribute__((__unused__)) = &wcsnlen;
+#endif
+#ifndef wcsnrtombs
+typedef size_t (*p_50)(char *restrict, const wchar_t **restrict, size_t, size_t, mbstate_t *restrict);
+static p_50 q_50 __attribute__((__unused__)) = &wcsnrtombs;
+#endif
+#ifndef wcspbrk
+typedef wchar_t *(*p_51)(const wchar_t *, const wchar_t *);
+static p_51 q_51 __attribute__((__unused__)) = &wcspbrk;
+#endif
+#ifndef wcsrchr
+typedef wchar_t *(*p_52)(const wchar_t *, wchar_t);
+static p_52 q_52 __attribute__((__unused__)) = &wcsrchr;
+#endif
+#ifndef wcsrtombs
+typedef size_t (*p_53)(char *restrict, const wchar_t **restrict, size_t, mbstate_t *restrict);
+static p_53 q_53 __attribute__((__unused__)) = &wcsrtombs;
+#endif
+#ifndef wcsspn
+typedef size_t (*p_54)(const wchar_t *, const wchar_t *);
+static p_54 q_54 __attribute__((__unused__)) = &wcsspn;
+#endif
+#ifndef wcsstr
+typedef wchar_t *(*p_55)(const wchar_t *restrict, const wchar_t *restrict);
+static p_55 q_55 __attribute__((__unused__)) = &wcsstr;
+#endif
+#ifndef wcstod
+typedef double (*p_56)(const wchar_t *restrict, wchar_t **restrict);
+static p_56 q_56 __attribute__((__unused__)) = &wcstod;
+#endif
+#ifndef wcstof
+typedef float (*p_57)(const wchar_t *restrict, wchar_t **restrict);
+static p_57 q_57 __attribute__((__unused__)) = &wcstof;
+#endif
+#ifndef wcstok
+typedef wchar_t *(*p_58)(wchar_t *restrict, const wchar_t *restrict, wchar_t **restrict);
+static p_58 q_58 __attribute__((__unused__)) = &wcstok;
+#endif
+#ifndef wcstol
+typedef long (*p_59)(const wchar_t *restrict, wchar_t **restrict, int);
+static p_59 q_59 __attribute__((__unused__)) = &wcstol;
+#endif
+#ifndef wcstold
+typedef long double (*p_60)(const wchar_t *restrict, wchar_t **restrict);
+static p_60 q_60 __attribute__((__unused__)) = &wcstold;
+#endif
+#ifndef wcstoll
+typedef long long (*p_61)(const wchar_t *restrict, wchar_t **restrict, int);
+static p_61 q_61 __attribute__((__unused__)) = &wcstoll;
+#endif
+#ifndef wcstoul
+typedef unsigned long (*p_62)(const wchar_t *restrict, wchar_t **restrict, int);
+static p_62 q_62 __attribute__((__unused__)) = &wcstoul;
+#endif
+#ifndef wcstoull
+typedef unsigned long long (*p_63)(const wchar_t *restrict, wchar_t **restrict, int);
+static p_63 q_63 __attribute__((__unused__)) = &wcstoull;
+#endif
+#ifndef wcswidth
+typedef int (*p_64)(const wchar_t *, size_t);
+static p_64 q_64 __attribute__((__unused__)) = &wcswidth;
+#endif
+#ifndef wcsxfrm
+typedef size_t (*p_65)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_65 q_65 __attribute__((__unused__)) = &wcsxfrm;
+#endif
+#ifndef wcsxfrm_l
+typedef size_t (*p_66)(wchar_t *restrict, const wchar_t *restrict, size_t, locale_t);
+static p_66 q_66 __attribute__((__unused__)) = &wcsxfrm_l;
+#endif
+#ifndef wctob
+typedef int (*p_67)(wint_t);
+static p_67 q_67 __attribute__((__unused__)) = &wctob;
+#endif
+#ifndef wcwidth
+typedef int (*p_68)(wchar_t);
+static p_68 q_68 __attribute__((__unused__)) = &wcwidth;
+#endif
+#ifndef wmemchr
+typedef wchar_t *(*p_69)(const wchar_t *, wchar_t, size_t);
+static p_69 q_69 __attribute__((__unused__)) = &wmemchr;
+#endif
+#ifndef wmemcmp
+typedef int (*p_70)(const wchar_t *, const wchar_t *, size_t);
+static p_70 q_70 __attribute__((__unused__)) = &wmemcmp;
+#endif
+#ifndef wmemcpy
+typedef wchar_t *(*p_71)(wchar_t *restrict, const wchar_t *restrict, size_t);
+static p_71 q_71 __attribute__((__unused__)) = &wmemcpy;
+#endif
+#ifndef wmemmove
+typedef wchar_t *(*p_72)(wchar_t *, const wchar_t *, size_t);
+static p_72 q_72 __attribute__((__unused__)) = &wmemmove;
+#endif
+#ifndef wmemset
+typedef wchar_t *(*p_73)(wchar_t *, wchar_t, size_t);
+static p_73 q_73 __attribute__((__unused__)) = &wmemset;
+#endif
+#ifndef wprintf
+typedef int (*p_74)(const wchar_t *restrict, ...);
+static p_74 q_74 __attribute__((__unused__)) = &wprintf;
+#endif
+#ifndef wscanf
+typedef int (*p_75)(const wchar_t *restrict, ...);
+static p_75 q_75 __attribute__((__unused__)) = &wscanf;
+#endif
 static int btowc_l __attribute__((__unused__));
 static int cuserid __attribute__((__unused__));
 static int fflush_unlocked __attribute__((__unused__));

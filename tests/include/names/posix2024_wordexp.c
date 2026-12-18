@@ -59,5 +59,13 @@ typedef __typeof__(((wordexp_t *)0)->we_wordv) *n_15;
 typedef size_t *n_16;
 typedef wordexp_t *n_17;
 typedef char n_18[sizeof(wordexp_t)];
+#ifndef wordexp
+typedef int (*p_0)(const char *restrict, wordexp_t *restrict, int);
+static p_0 q_0 __attribute__((__unused__)) = &wordexp;
+#endif
+#ifndef wordfree
+typedef void (*p_1)(wordexp_t *);
+static p_1 q_1 __attribute__((__unused__)) = &wordfree;
+#endif
 
 int names_posix2024_wordexp;

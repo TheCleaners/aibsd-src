@@ -194,6 +194,30 @@ typedef char n_62[sizeof(struct flock)];
 typedef mode_t *n_63;
 typedef off_t *n_64;
 typedef pid_t *n_65;
+#ifndef creat
+typedef int (*p_0)(const char *, mode_t);
+static p_0 q_0 __attribute__((__unused__)) = &creat;
+#endif
+#ifndef fcntl
+typedef int (*p_1)(int, int, ...);
+static p_1 q_1 __attribute__((__unused__)) = &fcntl;
+#endif
+#ifndef open
+typedef int (*p_2)(const char *, int, ...);
+static p_2 q_2 __attribute__((__unused__)) = &open;
+#endif
+#ifndef openat
+typedef int (*p_3)(int, const char *, int, ...);
+static p_3 q_3 __attribute__((__unused__)) = &openat;
+#endif
+#ifndef posix_fadvise
+typedef int (*p_4)(int, off_t, off_t, int);
+static p_4 q_4 __attribute__((__unused__)) = &posix_fadvise;
+#endif
+#ifndef posix_fallocate
+typedef int (*p_5)(int, off_t, off_t);
+static p_5 q_5 __attribute__((__unused__)) = &posix_fallocate;
+#endif
 static int u_char __attribute__((__unused__));
 static int u_int __attribute__((__unused__));
 static int u_long __attribute__((__unused__));

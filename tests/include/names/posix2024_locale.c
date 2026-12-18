@@ -109,6 +109,34 @@ typedef __typeof__(((struct lconv *)0)->positive_sign) *n_45;
 typedef __typeof__(((struct lconv *)0)->thousands_sep) *n_46;
 typedef char n_47[sizeof(struct lconv)];
 typedef locale_t *n_48;
+#ifndef duplocale
+typedef locale_t (*p_0)(locale_t);
+static p_0 q_0 __attribute__((__unused__)) = &duplocale;
+#endif
+#ifndef freelocale
+typedef void (*p_1)(locale_t);
+static p_1 q_1 __attribute__((__unused__)) = &freelocale;
+#endif
+#ifndef getlocalename_l
+typedef const char *(*p_2)(int, locale_t);
+static p_2 q_2 __attribute__((__unused__)) = &getlocalename_l;
+#endif
+#ifndef localeconv
+typedef struct lconv *(*p_3)(void);
+static p_3 q_3 __attribute__((__unused__)) = &localeconv;
+#endif
+#ifndef newlocale
+typedef locale_t (*p_4)(int, const char *, locale_t);
+static p_4 q_4 __attribute__((__unused__)) = &newlocale;
+#endif
+#ifndef setlocale
+typedef char *(*p_5)(int, const char *);
+static p_5 q_5 __attribute__((__unused__)) = &setlocale;
+#endif
+#ifndef uselocale
+typedef locale_t (*p_6)(locale_t);
+static p_6 q_6 __attribute__((__unused__)) = &uselocale;
+#endif
 static int localeconv_l __attribute__((__unused__));
 
 int names_posix2024_locale;

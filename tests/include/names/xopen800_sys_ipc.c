@@ -48,6 +48,10 @@ typedef gid_t *n_14;
 typedef key_t *n_15;
 typedef mode_t *n_16;
 typedef uid_t *n_17;
+#ifndef ftok
+typedef key_t (*p_0)(const char *, int);
+static p_0 q_0 __attribute__((__unused__)) = &ftok;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

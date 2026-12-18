@@ -846,6 +846,314 @@ typedef pid_t *n_278;
 typedef size_t *n_279;
 typedef ssize_t *n_280;
 typedef uid_t *n_281;
+#ifndef _Fork
+typedef pid_t (*p_0)(void);
+static p_0 q_0 __attribute__((__unused__)) = &_Fork;
+#endif
+#ifndef _exit
+typedef void (*p_1)(int);
+static p_1 q_1 __attribute__((__unused__)) = &_exit;
+#endif
+#ifndef access
+typedef int (*p_2)(const char *, int);
+static p_2 q_2 __attribute__((__unused__)) = &access;
+#endif
+#ifndef alarm
+typedef unsigned (*p_3)(unsigned);
+static p_3 q_3 __attribute__((__unused__)) = &alarm;
+#endif
+#ifndef chdir
+typedef int (*p_4)(const char *);
+static p_4 q_4 __attribute__((__unused__)) = &chdir;
+#endif
+#ifndef chown
+typedef int (*p_5)(const char *, uid_t, gid_t);
+static p_5 q_5 __attribute__((__unused__)) = &chown;
+#endif
+#ifndef close
+typedef int (*p_6)(int);
+static p_6 q_6 __attribute__((__unused__)) = &close;
+#endif
+#ifndef confstr
+typedef size_t (*p_7)(int, char *, size_t);
+static p_7 q_7 __attribute__((__unused__)) = &confstr;
+#endif
+#ifndef dup
+typedef int (*p_9)(int);
+static p_9 q_9 __attribute__((__unused__)) = &dup;
+#endif
+#ifndef dup2
+typedef int (*p_10)(int, int);
+static p_10 q_10 __attribute__((__unused__)) = &dup2;
+#endif
+#ifndef dup3
+typedef int (*p_11)(int, int, int);
+static p_11 q_11 __attribute__((__unused__)) = &dup3;
+#endif
+#ifndef execl
+typedef int (*p_13)(const char *, const char *, ...);
+static p_13 q_13 __attribute__((__unused__)) = &execl;
+#endif
+#ifndef execle
+typedef int (*p_14)(const char *, const char *, ...);
+static p_14 q_14 __attribute__((__unused__)) = &execle;
+#endif
+#ifndef execlp
+typedef int (*p_15)(const char *, const char *, ...);
+static p_15 q_15 __attribute__((__unused__)) = &execlp;
+#endif
+#ifndef execv
+typedef int (*p_16)(const char *, char *const []);
+static p_16 q_16 __attribute__((__unused__)) = &execv;
+#endif
+#ifndef execve
+typedef int (*p_17)(const char *, char *const [], char *const []);
+static p_17 q_17 __attribute__((__unused__)) = &execve;
+#endif
+#ifndef execvp
+typedef int (*p_18)(const char *, char *const []);
+static p_18 q_18 __attribute__((__unused__)) = &execvp;
+#endif
+#ifndef faccessat
+typedef int (*p_19)(int, const char *, int, int);
+static p_19 q_19 __attribute__((__unused__)) = &faccessat;
+#endif
+#ifndef fchdir
+typedef int (*p_20)(int);
+static p_20 q_20 __attribute__((__unused__)) = &fchdir;
+#endif
+#ifndef fchown
+typedef int (*p_21)(int, uid_t, gid_t);
+static p_21 q_21 __attribute__((__unused__)) = &fchown;
+#endif
+#ifndef fchownat
+typedef int (*p_22)(int, const char *, uid_t, gid_t, int);
+static p_22 q_22 __attribute__((__unused__)) = &fchownat;
+#endif
+#ifndef fdatasync
+typedef int (*p_23)(int);
+static p_23 q_23 __attribute__((__unused__)) = &fdatasync;
+#endif
+#ifndef fexecve
+typedef int (*p_24)(int, char *const [], char *const []);
+static p_24 q_24 __attribute__((__unused__)) = &fexecve;
+#endif
+#ifndef fork
+typedef pid_t (*p_25)(void);
+static p_25 q_25 __attribute__((__unused__)) = &fork;
+#endif
+#ifndef fpathconf
+typedef long (*p_26)(int, int);
+static p_26 q_26 __attribute__((__unused__)) = &fpathconf;
+#endif
+#ifndef fsync
+typedef int (*p_27)(int);
+static p_27 q_27 __attribute__((__unused__)) = &fsync;
+#endif
+#ifndef ftruncate
+typedef int (*p_28)(int, off_t);
+static p_28 q_28 __attribute__((__unused__)) = &ftruncate;
+#endif
+#ifndef getcwd
+typedef char *(*p_29)(char *, size_t);
+static p_29 q_29 __attribute__((__unused__)) = &getcwd;
+#endif
+#ifndef getegid
+typedef gid_t (*p_30)(void);
+static p_30 q_30 __attribute__((__unused__)) = &getegid;
+#endif
+#ifndef getentropy
+typedef int (*p_31)(void *, size_t);
+static p_31 q_31 __attribute__((__unused__)) = &getentropy;
+#endif
+#ifndef geteuid
+typedef uid_t (*p_32)(void);
+static p_32 q_32 __attribute__((__unused__)) = &geteuid;
+#endif
+#ifndef getgid
+typedef gid_t (*p_33)(void);
+static p_33 q_33 __attribute__((__unused__)) = &getgid;
+#endif
+#ifndef getgroups
+typedef int (*p_34)(int, gid_t []);
+static p_34 q_34 __attribute__((__unused__)) = &getgroups;
+#endif
+#ifndef gethostname
+typedef int (*p_36)(char *, size_t);
+static p_36 q_36 __attribute__((__unused__)) = &gethostname;
+#endif
+#ifndef getlogin
+typedef char *(*p_37)(void);
+static p_37 q_37 __attribute__((__unused__)) = &getlogin;
+#endif
+#ifndef getlogin_r
+typedef int (*p_38)(char *, size_t);
+static p_38 q_38 __attribute__((__unused__)) = &getlogin_r;
+#endif
+#ifndef getopt
+typedef int (*p_39)(int, char * const [], const char *);
+static p_39 q_39 __attribute__((__unused__)) = &getopt;
+#endif
+#ifndef getpgid
+typedef pid_t (*p_40)(pid_t);
+static p_40 q_40 __attribute__((__unused__)) = &getpgid;
+#endif
+#ifndef getpgrp
+typedef pid_t (*p_41)(void);
+static p_41 q_41 __attribute__((__unused__)) = &getpgrp;
+#endif
+#ifndef getpid
+typedef pid_t (*p_42)(void);
+static p_42 q_42 __attribute__((__unused__)) = &getpid;
+#endif
+#ifndef getppid
+typedef pid_t (*p_43)(void);
+static p_43 q_43 __attribute__((__unused__)) = &getppid;
+#endif
+#ifndef getsid
+typedef pid_t (*p_46)(pid_t);
+static p_46 q_46 __attribute__((__unused__)) = &getsid;
+#endif
+#ifndef getuid
+typedef uid_t (*p_47)(void);
+static p_47 q_47 __attribute__((__unused__)) = &getuid;
+#endif
+#ifndef isatty
+typedef int (*p_48)(int);
+static p_48 q_48 __attribute__((__unused__)) = &isatty;
+#endif
+#ifndef lchown
+typedef int (*p_49)(const char *, uid_t, gid_t);
+static p_49 q_49 __attribute__((__unused__)) = &lchown;
+#endif
+#ifndef link
+typedef int (*p_50)(const char *, const char *);
+static p_50 q_50 __attribute__((__unused__)) = &link;
+#endif
+#ifndef linkat
+typedef int (*p_51)(int, const char *, int, const char *, int);
+static p_51 q_51 __attribute__((__unused__)) = &linkat;
+#endif
+#ifndef lseek
+typedef off_t (*p_53)(int, off_t, int);
+static p_53 q_53 __attribute__((__unused__)) = &lseek;
+#endif
+#ifndef pathconf
+typedef long (*p_55)(const char *, int);
+static p_55 q_55 __attribute__((__unused__)) = &pathconf;
+#endif
+#ifndef pause
+typedef int (*p_56)(void);
+static p_56 q_56 __attribute__((__unused__)) = &pause;
+#endif
+#ifndef pipe
+typedef int (*p_57)(int [2]);
+static p_57 q_57 __attribute__((__unused__)) = &pipe;
+#endif
+#ifndef pipe2
+typedef int (*p_58)(int [2], int);
+static p_58 q_58 __attribute__((__unused__)) = &pipe2;
+#endif
+#ifndef posix_close
+typedef int (*p_59)(int, int);
+static p_59 q_59 __attribute__((__unused__)) = &posix_close;
+#endif
+#ifndef pread
+typedef ssize_t (*p_60)(int, void *, size_t, off_t);
+static p_60 q_60 __attribute__((__unused__)) = &pread;
+#endif
+#ifndef pwrite
+typedef ssize_t (*p_61)(int, const void *, size_t, off_t);
+static p_61 q_61 __attribute__((__unused__)) = &pwrite;
+#endif
+#ifndef read
+typedef ssize_t (*p_62)(int, void *, size_t);
+static p_62 q_62 __attribute__((__unused__)) = &read;
+#endif
+#ifndef readlink
+typedef ssize_t (*p_63)(const char *restrict, char *restrict, size_t);
+static p_63 q_63 __attribute__((__unused__)) = &readlink;
+#endif
+#ifndef readlinkat
+typedef ssize_t (*p_64)(int, const char *restrict, char *restrict, size_t);
+static p_64 q_64 __attribute__((__unused__)) = &readlinkat;
+#endif
+#ifndef rmdir
+typedef int (*p_65)(const char *);
+static p_65 q_65 __attribute__((__unused__)) = &rmdir;
+#endif
+#ifndef setegid
+typedef int (*p_66)(gid_t);
+static p_66 q_66 __attribute__((__unused__)) = &setegid;
+#endif
+#ifndef seteuid
+typedef int (*p_67)(uid_t);
+static p_67 q_67 __attribute__((__unused__)) = &seteuid;
+#endif
+#ifndef setgid
+typedef int (*p_68)(gid_t);
+static p_68 q_68 __attribute__((__unused__)) = &setgid;
+#endif
+#ifndef setpgid
+typedef int (*p_69)(pid_t, pid_t);
+static p_69 q_69 __attribute__((__unused__)) = &setpgid;
+#endif
+#ifndef setsid
+typedef pid_t (*p_74)(void);
+static p_74 q_74 __attribute__((__unused__)) = &setsid;
+#endif
+#ifndef setuid
+typedef int (*p_75)(uid_t);
+static p_75 q_75 __attribute__((__unused__)) = &setuid;
+#endif
+#ifndef sleep
+typedef unsigned (*p_76)(unsigned);
+static p_76 q_76 __attribute__((__unused__)) = &sleep;
+#endif
+#ifndef symlink
+typedef int (*p_78)(const char *, const char *);
+static p_78 q_78 __attribute__((__unused__)) = &symlink;
+#endif
+#ifndef symlinkat
+typedef int (*p_79)(const char *, int, const char *);
+static p_79 q_79 __attribute__((__unused__)) = &symlinkat;
+#endif
+#ifndef sysconf
+typedef long (*p_81)(int);
+static p_81 q_81 __attribute__((__unused__)) = &sysconf;
+#endif
+#ifndef tcgetpgrp
+typedef pid_t (*p_82)(int);
+static p_82 q_82 __attribute__((__unused__)) = &tcgetpgrp;
+#endif
+#ifndef tcsetpgrp
+typedef int (*p_83)(int, pid_t);
+static p_83 q_83 __attribute__((__unused__)) = &tcsetpgrp;
+#endif
+#ifndef truncate
+typedef int (*p_84)(const char *, off_t);
+static p_84 q_84 __attribute__((__unused__)) = &truncate;
+#endif
+#ifndef ttyname
+typedef char *(*p_85)(int);
+static p_85 q_85 __attribute__((__unused__)) = &ttyname;
+#endif
+#ifndef ttyname_r
+typedef int (*p_86)(int, char *, size_t);
+static p_86 q_86 __attribute__((__unused__)) = &ttyname_r;
+#endif
+#ifndef unlink
+typedef int (*p_87)(const char *);
+static p_87 q_87 __attribute__((__unused__)) = &unlink;
+#endif
+#ifndef unlinkat
+typedef int (*p_88)(int, const char *, int);
+static p_88 q_88 __attribute__((__unused__)) = &unlinkat;
+#endif
+#ifndef write
+typedef ssize_t (*p_89)(int, const void *, size_t);
+static p_89 q_89 __attribute__((__unused__)) = &write;
+#endif
 static int acct __attribute__((__unused__));
 static int brk __attribute__((__unused__));
 static int chroot __attribute__((__unused__));

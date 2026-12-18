@@ -106,6 +106,106 @@ typedef thrd_start_t *n_32;
 typedef thrd_t *n_33;
 typedef tss_dtor_t *n_34;
 typedef tss_t *n_35;
+#ifndef call_once
+typedef void (*p_0)(once_flag *, void (*)(void));
+static p_0 q_0 __attribute__((__unused__)) = &call_once;
+#endif
+#ifndef cnd_broadcast
+typedef int (*p_1)(cnd_t *);
+static p_1 q_1 __attribute__((__unused__)) = &cnd_broadcast;
+#endif
+#ifndef cnd_destroy
+typedef void (*p_2)(cnd_t *);
+static p_2 q_2 __attribute__((__unused__)) = &cnd_destroy;
+#endif
+#ifndef cnd_init
+typedef int (*p_3)(cnd_t *);
+static p_3 q_3 __attribute__((__unused__)) = &cnd_init;
+#endif
+#ifndef cnd_signal
+typedef int (*p_4)(cnd_t *);
+static p_4 q_4 __attribute__((__unused__)) = &cnd_signal;
+#endif
+#ifndef cnd_timedwait
+typedef int (*p_5)(cnd_t * restrict, mtx_t * restrict, const struct timespec * restrict);
+static p_5 q_5 __attribute__((__unused__)) = &cnd_timedwait;
+#endif
+#ifndef cnd_wait
+typedef int (*p_6)(cnd_t *, mtx_t *);
+static p_6 q_6 __attribute__((__unused__)) = &cnd_wait;
+#endif
+#ifndef mtx_destroy
+typedef void (*p_7)(mtx_t *);
+static p_7 q_7 __attribute__((__unused__)) = &mtx_destroy;
+#endif
+#ifndef mtx_init
+typedef int (*p_8)(mtx_t *, int);
+static p_8 q_8 __attribute__((__unused__)) = &mtx_init;
+#endif
+#ifndef mtx_lock
+typedef int (*p_9)(mtx_t *);
+static p_9 q_9 __attribute__((__unused__)) = &mtx_lock;
+#endif
+#ifndef mtx_timedlock
+typedef int (*p_10)(mtx_t * restrict, const struct timespec * restrict);
+static p_10 q_10 __attribute__((__unused__)) = &mtx_timedlock;
+#endif
+#ifndef mtx_trylock
+typedef int (*p_11)(mtx_t *);
+static p_11 q_11 __attribute__((__unused__)) = &mtx_trylock;
+#endif
+#ifndef mtx_unlock
+typedef int (*p_12)(mtx_t *);
+static p_12 q_12 __attribute__((__unused__)) = &mtx_unlock;
+#endif
+#ifndef thrd_create
+typedef int (*p_13)(thrd_t *, thrd_start_t, void *);
+static p_13 q_13 __attribute__((__unused__)) = &thrd_create;
+#endif
+#ifndef thrd_current
+typedef thrd_t (*p_14)(void);
+static p_14 q_14 __attribute__((__unused__)) = &thrd_current;
+#endif
+#ifndef thrd_detach
+typedef int (*p_15)(thrd_t);
+static p_15 q_15 __attribute__((__unused__)) = &thrd_detach;
+#endif
+#ifndef thrd_equal
+typedef int (*p_16)(thrd_t, thrd_t);
+static p_16 q_16 __attribute__((__unused__)) = &thrd_equal;
+#endif
+#ifndef thrd_exit
+typedef void (*p_17)(int);
+static p_17 q_17 __attribute__((__unused__)) = &thrd_exit;
+#endif
+#ifndef thrd_join
+typedef int (*p_18)(thrd_t, int *);
+static p_18 q_18 __attribute__((__unused__)) = &thrd_join;
+#endif
+#ifndef thrd_sleep
+typedef int (*p_19)(const struct timespec *, struct timespec *);
+static p_19 q_19 __attribute__((__unused__)) = &thrd_sleep;
+#endif
+#ifndef thrd_yield
+typedef void (*p_20)(void);
+static p_20 q_20 __attribute__((__unused__)) = &thrd_yield;
+#endif
+#ifndef tss_create
+typedef int (*p_21)(tss_t *, tss_dtor_t);
+static p_21 q_21 __attribute__((__unused__)) = &tss_create;
+#endif
+#ifndef tss_delete
+typedef void (*p_22)(tss_t);
+static p_22 q_22 __attribute__((__unused__)) = &tss_delete;
+#endif
+#ifndef tss_get
+typedef void *(*p_23)(tss_t);
+static p_23 q_23 __attribute__((__unused__)) = &tss_get;
+#endif
+#ifndef tss_set
+typedef int (*p_24)(tss_t, void *);
+static p_24 q_24 __attribute__((__unused__)) = &tss_set;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

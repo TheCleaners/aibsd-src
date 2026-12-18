@@ -369,6 +369,58 @@ typedef __typeof__(((struct winsize *)0)->ws_row) *n_121;
 typedef char n_122[sizeof(struct termios)];
 typedef char n_123[sizeof(struct winsize)];
 typedef pid_t *n_124;
+#ifndef cfgetispeed
+typedef speed_t (*p_0)(const struct termios *);
+static p_0 q_0 __attribute__((__unused__)) = &cfgetispeed;
+#endif
+#ifndef cfgetospeed
+typedef speed_t (*p_1)(const struct termios *);
+static p_1 q_1 __attribute__((__unused__)) = &cfgetospeed;
+#endif
+#ifndef cfsetispeed
+typedef int (*p_2)(struct termios *, speed_t);
+static p_2 q_2 __attribute__((__unused__)) = &cfsetispeed;
+#endif
+#ifndef cfsetospeed
+typedef int (*p_3)(struct termios *, speed_t);
+static p_3 q_3 __attribute__((__unused__)) = &cfsetospeed;
+#endif
+#ifndef tcdrain
+typedef int (*p_4)(int);
+static p_4 q_4 __attribute__((__unused__)) = &tcdrain;
+#endif
+#ifndef tcflow
+typedef int (*p_5)(int, int);
+static p_5 q_5 __attribute__((__unused__)) = &tcflow;
+#endif
+#ifndef tcflush
+typedef int (*p_6)(int, int);
+static p_6 q_6 __attribute__((__unused__)) = &tcflush;
+#endif
+#ifndef tcgetattr
+typedef int (*p_7)(int, struct termios *);
+static p_7 q_7 __attribute__((__unused__)) = &tcgetattr;
+#endif
+#ifndef tcgetsid
+typedef pid_t (*p_8)(int);
+static p_8 q_8 __attribute__((__unused__)) = &tcgetsid;
+#endif
+#ifndef tcgetwinsize
+typedef int (*p_9)(int, struct winsize *);
+static p_9 q_9 __attribute__((__unused__)) = &tcgetwinsize;
+#endif
+#ifndef tcsendbreak
+typedef int (*p_10)(int, int);
+static p_10 q_10 __attribute__((__unused__)) = &tcsendbreak;
+#endif
+#ifndef tcsetattr
+typedef int (*p_11)(int, int, const struct termios *);
+static p_11 q_11 __attribute__((__unused__)) = &tcsetattr;
+#endif
+#ifndef tcsetwinsize
+typedef int (*p_12)(int, const struct winsize *);
+static p_12 q_12 __attribute__((__unused__)) = &tcsetwinsize;
+#endif
 static int cfmakeraw __attribute__((__unused__));
 static int cfsetspeed __attribute__((__unused__));
 #ifdef ALTWERASE

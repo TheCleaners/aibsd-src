@@ -40,6 +40,14 @@ typedef __typeof__(((struct statvfs *)0)->f_namemax) *n_14;
 typedef char n_15[sizeof(struct statvfs)];
 typedef fsblkcnt_t *n_16;
 typedef fsfilcnt_t *n_17;
+#ifndef fstatvfs
+typedef int (*p_0)(int, struct statvfs *);
+static p_0 q_0 __attribute__((__unused__)) = &fstatvfs;
+#endif
+#ifndef statvfs
+typedef int (*p_1)(const char *restrict, struct statvfs *restrict);
+static p_1 q_1 __attribute__((__unused__)) = &statvfs;
+#endif
 #ifdef IMNT_CAN_RWTORO
 #error "IMNT_CAN_RWTORO is visible"
 #endif

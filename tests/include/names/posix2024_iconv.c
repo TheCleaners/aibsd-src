@@ -29,5 +29,17 @@ typedef __typeof__(iconv_close) *n_3;
 #ifndef iconv_open
 typedef __typeof__(iconv_open) *n_4;
 #endif
+#ifndef iconv
+typedef size_t (*p_0)(iconv_t, char **restrict, size_t *restrict, char **restrict, size_t *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &iconv;
+#endif
+#ifndef iconv_close
+typedef int (*p_1)(iconv_t);
+static p_1 q_1 __attribute__((__unused__)) = &iconv_close;
+#endif
+#ifndef iconv_open
+typedef iconv_t (*p_2)(const char *, const char *);
+static p_2 q_2 __attribute__((__unused__)) = &iconv_open;
+#endif
 
 int names_posix2024_iconv;

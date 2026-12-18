@@ -52,6 +52,38 @@ typedef char n_12[sizeof(struct sched_param)];
 typedef char n_13[sizeof(struct timespec)];
 typedef pid_t *n_14;
 typedef time_t *n_15;
+#ifndef sched_get_priority_max
+typedef int (*p_0)(int);
+static p_0 q_0 __attribute__((__unused__)) = &sched_get_priority_max;
+#endif
+#ifndef sched_get_priority_min
+typedef int (*p_1)(int);
+static p_1 q_1 __attribute__((__unused__)) = &sched_get_priority_min;
+#endif
+#ifndef sched_getparam
+typedef int (*p_2)(pid_t, struct sched_param *);
+static p_2 q_2 __attribute__((__unused__)) = &sched_getparam;
+#endif
+#ifndef sched_getscheduler
+typedef int (*p_3)(pid_t);
+static p_3 q_3 __attribute__((__unused__)) = &sched_getscheduler;
+#endif
+#ifndef sched_rr_get_interval
+typedef int (*p_4)(pid_t, struct timespec *);
+static p_4 q_4 __attribute__((__unused__)) = &sched_rr_get_interval;
+#endif
+#ifndef sched_setparam
+typedef int (*p_5)(pid_t, const struct sched_param *);
+static p_5 q_5 __attribute__((__unused__)) = &sched_setparam;
+#endif
+#ifndef sched_setscheduler
+typedef int (*p_6)(pid_t, int, const struct sched_param *);
+static p_6 q_6 __attribute__((__unused__)) = &sched_setscheduler;
+#endif
+#ifndef sched_yield
+typedef int (*p_7)(void);
+static p_7 q_7 __attribute__((__unused__)) = &sched_yield;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

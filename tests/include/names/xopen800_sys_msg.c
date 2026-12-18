@@ -48,6 +48,22 @@ typedef pid_t *n_16;
 typedef size_t *n_17;
 typedef ssize_t *n_18;
 typedef time_t *n_19;
+#ifndef msgctl
+typedef int (*p_0)(int, int, struct msqid_ds *);
+static p_0 q_0 __attribute__((__unused__)) = &msgctl;
+#endif
+#ifndef msgget
+typedef int (*p_1)(key_t, int);
+static p_1 q_1 __attribute__((__unused__)) = &msgget;
+#endif
+#ifndef msgrcv
+typedef ssize_t (*p_2)(int, void *, size_t, long, int);
+static p_2 q_2 __attribute__((__unused__)) = &msgrcv;
+#endif
+#ifndef msgsnd
+typedef int (*p_3)(int, const void *, size_t, int);
+static p_3 q_3 __attribute__((__unused__)) = &msgsnd;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

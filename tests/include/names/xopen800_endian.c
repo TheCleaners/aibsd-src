@@ -62,6 +62,54 @@ typedef __typeof__(le64toh) *n_14;
 typedef uint16_t *n_15;
 typedef uint32_t *n_16;
 typedef uint64_t *n_17;
+#ifndef be16toh
+typedef uint16_t (*p_0)(uint16_t);
+static p_0 q_0 __attribute__((__unused__)) = &be16toh;
+#endif
+#ifndef be32toh
+typedef uint32_t (*p_1)(uint32_t);
+static p_1 q_1 __attribute__((__unused__)) = &be32toh;
+#endif
+#ifndef be64toh
+typedef uint64_t (*p_2)(uint64_t);
+static p_2 q_2 __attribute__((__unused__)) = &be64toh;
+#endif
+#ifndef htobe16
+typedef uint16_t (*p_3)(uint16_t);
+static p_3 q_3 __attribute__((__unused__)) = &htobe16;
+#endif
+#ifndef htobe32
+typedef uint32_t (*p_4)(uint32_t);
+static p_4 q_4 __attribute__((__unused__)) = &htobe32;
+#endif
+#ifndef htobe64
+typedef uint64_t (*p_5)(uint64_t);
+static p_5 q_5 __attribute__((__unused__)) = &htobe64;
+#endif
+#ifndef htole16
+typedef uint16_t (*p_6)(uint16_t);
+static p_6 q_6 __attribute__((__unused__)) = &htole16;
+#endif
+#ifndef htole32
+typedef uint32_t (*p_7)(uint32_t);
+static p_7 q_7 __attribute__((__unused__)) = &htole32;
+#endif
+#ifndef htole64
+typedef uint64_t (*p_8)(uint64_t);
+static p_8 q_8 __attribute__((__unused__)) = &htole64;
+#endif
+#ifndef le16toh
+typedef uint16_t (*p_9)(uint16_t);
+static p_9 q_9 __attribute__((__unused__)) = &le16toh;
+#endif
+#ifndef le32toh
+typedef uint32_t (*p_10)(uint32_t);
+static p_10 q_10 __attribute__((__unused__)) = &le32toh;
+#endif
+#ifndef le64toh
+typedef uint64_t (*p_11)(uint64_t);
+static p_11 q_11 __attribute__((__unused__)) = &le64toh;
+#endif
 #ifdef BE16TOH
 #error "BE16TOH is visible"
 #endif

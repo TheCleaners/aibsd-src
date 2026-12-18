@@ -23,6 +23,10 @@ typedef __typeof__(((struct utsname *)0)->release) *n_3;
 typedef __typeof__(((struct utsname *)0)->sysname) *n_4;
 typedef __typeof__(((struct utsname *)0)->version) *n_5;
 typedef char n_6[sizeof(struct utsname)];
+#ifndef uname
+typedef int (*p_0)(struct utsname *);
+static p_0 q_0 __attribute__((__unused__)) = &uname;
+#endif
 #ifdef SYS_NMLN
 #error "SYS_NMLN is visible"
 #endif

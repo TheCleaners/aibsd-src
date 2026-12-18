@@ -93,6 +93,22 @@ typedef regoff_t *n_29;
 typedef size_t *n_30;
 typedef ssize_t *n_31;
 typedef char n_32[sizeof(regmatch_t)];
+#ifndef regcomp
+typedef int (*p_0)(regex_t *restrict, const char *restrict, int);
+static p_0 q_0 __attribute__((__unused__)) = &regcomp;
+#endif
+#ifndef regerror
+typedef size_t (*p_1)(int, const regex_t *restrict, char *restrict, size_t);
+static p_1 q_1 __attribute__((__unused__)) = &regerror;
+#endif
+#ifndef regexec
+typedef int (*p_2)(const regex_t *restrict, const char *restrict, size_t, regmatch_t [restrict], int);
+static p_2 q_2 __attribute__((__unused__)) = &regexec;
+#endif
+#ifndef regfree
+typedef void (*p_3)(regex_t *);
+static p_3 q_3 __attribute__((__unused__)) = &regfree;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int regnsub __attribute__((__unused__));

@@ -38,6 +38,22 @@ typedef __typeof__(mbrtoc16) *n_6;
 #ifndef mbrtoc32
 typedef __typeof__(mbrtoc32) *n_7;
 #endif
+#ifndef c16rtomb
+typedef size_t (*p_0)(char *restrict, char16_t, mbstate_t *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &c16rtomb;
+#endif
+#ifndef c32rtomb
+typedef size_t (*p_1)(char *restrict, char32_t, mbstate_t *restrict);
+static p_1 q_1 __attribute__((__unused__)) = &c32rtomb;
+#endif
+#ifndef mbrtoc16
+typedef size_t (*p_2)(char16_t *restrict, const char *restrict, size_t, mbstate_t *restrict);
+static p_2 q_2 __attribute__((__unused__)) = &mbrtoc16;
+#endif
+#ifndef mbrtoc32
+typedef size_t (*p_3)(char32_t *restrict, const char *restrict, size_t, mbstate_t *restrict);
+static p_3 q_3 __attribute__((__unused__)) = &mbrtoc32;
+#endif
 static int c16rtomb_l __attribute__((__unused__));
 static int c8rtomb_l __attribute__((__unused__));
 static int mbrtoc16_l __attribute__((__unused__));

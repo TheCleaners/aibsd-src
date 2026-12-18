@@ -85,6 +85,26 @@ typedef char n_25[sizeof(struct rlimit)];
 typedef char n_26[sizeof(struct rusage)];
 typedef char n_27[sizeof(struct timeval)];
 typedef id_t *n_28;
+#ifndef getpriority
+typedef int (*p_0)(int, id_t);
+static p_0 q_0 __attribute__((__unused__)) = &getpriority;
+#endif
+#ifndef getrlimit
+typedef int (*p_1)(int, struct rlimit *);
+static p_1 q_1 __attribute__((__unused__)) = &getrlimit;
+#endif
+#ifndef getrusage
+typedef int (*p_2)(int, struct rusage *);
+static p_2 q_2 __attribute__((__unused__)) = &getrusage;
+#endif
+#ifndef setpriority
+typedef int (*p_3)(int, id_t, int);
+static p_3 q_3 __attribute__((__unused__)) = &setpriority;
+#endif
+#ifndef setrlimit
+typedef int (*p_4)(int, const struct rlimit *);
+static p_4 q_4 __attribute__((__unused__)) = &setrlimit;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

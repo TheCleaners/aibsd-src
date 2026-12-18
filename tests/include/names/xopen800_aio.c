@@ -75,6 +75,38 @@ typedef off_t *n_25;
 typedef pthread_attr_t *n_26;
 typedef size_t *n_27;
 typedef ssize_t *n_28;
+#ifndef aio_cancel
+typedef int (*p_0)(int, struct aiocb *);
+static p_0 q_0 __attribute__((__unused__)) = &aio_cancel;
+#endif
+#ifndef aio_error
+typedef int (*p_1)(const struct aiocb *);
+static p_1 q_1 __attribute__((__unused__)) = &aio_error;
+#endif
+#ifndef aio_fsync
+typedef int (*p_2)(int, struct aiocb *);
+static p_2 q_2 __attribute__((__unused__)) = &aio_fsync;
+#endif
+#ifndef aio_read
+typedef int (*p_3)(struct aiocb *);
+static p_3 q_3 __attribute__((__unused__)) = &aio_read;
+#endif
+#ifndef aio_return
+typedef ssize_t (*p_4)(struct aiocb *);
+static p_4 q_4 __attribute__((__unused__)) = &aio_return;
+#endif
+#ifndef aio_suspend
+typedef int (*p_5)(const struct aiocb *const [], int, const struct timespec *);
+static p_5 q_5 __attribute__((__unused__)) = &aio_suspend;
+#endif
+#ifndef aio_write
+typedef int (*p_6)(struct aiocb *);
+static p_6 q_6 __attribute__((__unused__)) = &aio_write;
+#endif
+#ifndef lio_listio
+typedef int (*p_7)(int, struct aiocb *restrict const [restrict], int, struct sigevent *restrict);
+static p_7 q_7 __attribute__((__unused__)) = &lio_listio;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

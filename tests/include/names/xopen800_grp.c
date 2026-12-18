@@ -41,6 +41,34 @@ typedef __typeof__(((struct group *)0)->gr_name) *n_9;
 typedef char n_10[sizeof(struct group)];
 typedef gid_t *n_11;
 typedef size_t *n_12;
+#ifndef endgrent
+typedef void (*p_0)(void);
+static p_0 q_0 __attribute__((__unused__)) = &endgrent;
+#endif
+#ifndef getgrent
+typedef struct group *(*p_1)(void);
+static p_1 q_1 __attribute__((__unused__)) = &getgrent;
+#endif
+#ifndef getgrgid
+typedef struct group *(*p_2)(gid_t);
+static p_2 q_2 __attribute__((__unused__)) = &getgrgid;
+#endif
+#ifndef getgrgid_r
+typedef int (*p_3)(gid_t, struct group *, char *, size_t, struct group **);
+static p_3 q_3 __attribute__((__unused__)) = &getgrgid_r;
+#endif
+#ifndef getgrnam
+typedef struct group *(*p_4)(const char *);
+static p_4 q_4 __attribute__((__unused__)) = &getgrnam;
+#endif
+#ifndef getgrnam_r
+typedef int (*p_5)(const char *, struct group *, char *, size_t , struct group **);
+static p_5 q_5 __attribute__((__unused__)) = &getgrnam_r;
+#endif
+#ifndef setgrent
+typedef void (*p_6)(void);
+static p_6 q_6 __attribute__((__unused__)) = &setgrent;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int getgrent_r __attribute__((__unused__));
 static int gid_from_group __attribute__((__unused__));

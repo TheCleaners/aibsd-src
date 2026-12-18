@@ -92,5 +92,9 @@ typedef __typeof__(MM_WARNING) *n_24;
 #ifndef fmtmsg
 typedef __typeof__(fmtmsg) *n_25;
 #endif
+#ifndef fmtmsg
+typedef int (*p_0)(long, const char *, int, const char *, const char *, const char *);
+static p_0 q_0 __attribute__((__unused__)) = &fmtmsg;
+#endif
 
 int names_xopen800_fmtmsg;

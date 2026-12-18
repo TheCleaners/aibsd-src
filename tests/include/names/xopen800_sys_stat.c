@@ -195,6 +195,70 @@ typedef nlink_t *n_73;
 typedef off_t *n_74;
 typedef time_t *n_75;
 typedef uid_t *n_76;
+#ifndef chmod
+typedef int (*p_0)(const char *, mode_t);
+static p_0 q_0 __attribute__((__unused__)) = &chmod;
+#endif
+#ifndef fchmod
+typedef int (*p_1)(int, mode_t);
+static p_1 q_1 __attribute__((__unused__)) = &fchmod;
+#endif
+#ifndef fchmodat
+typedef int (*p_2)(int, const char *, mode_t, int);
+static p_2 q_2 __attribute__((__unused__)) = &fchmodat;
+#endif
+#ifndef fstat
+typedef int (*p_3)(int, struct stat *);
+static p_3 q_3 __attribute__((__unused__)) = &fstat;
+#endif
+#ifndef fstatat
+typedef int (*p_4)(int, const char *restrict, struct stat *restrict, int);
+static p_4 q_4 __attribute__((__unused__)) = &fstatat;
+#endif
+#ifndef futimens
+typedef int (*p_5)(int, const struct timespec [2]);
+static p_5 q_5 __attribute__((__unused__)) = &futimens;
+#endif
+#ifndef lstat
+typedef int (*p_6)(const char *restrict, struct stat *restrict);
+static p_6 q_6 __attribute__((__unused__)) = &lstat;
+#endif
+#ifndef mkdir
+typedef int (*p_7)(const char *, mode_t);
+static p_7 q_7 __attribute__((__unused__)) = &mkdir;
+#endif
+#ifndef mkdirat
+typedef int (*p_8)(int, const char *, mode_t);
+static p_8 q_8 __attribute__((__unused__)) = &mkdirat;
+#endif
+#ifndef mkfifo
+typedef int (*p_9)(const char *, mode_t);
+static p_9 q_9 __attribute__((__unused__)) = &mkfifo;
+#endif
+#ifndef mkfifoat
+typedef int (*p_10)(int, const char *, mode_t);
+static p_10 q_10 __attribute__((__unused__)) = &mkfifoat;
+#endif
+#ifndef mknod
+typedef int (*p_11)(const char *, mode_t, dev_t);
+static p_11 q_11 __attribute__((__unused__)) = &mknod;
+#endif
+#ifndef mknodat
+typedef int (*p_12)(int, const char *, mode_t, dev_t);
+static p_12 q_12 __attribute__((__unused__)) = &mknodat;
+#endif
+#ifndef stat
+typedef int (*p_13)(const char *restrict, struct stat *restrict);
+static p_13 q_13 __attribute__((__unused__)) = &stat;
+#endif
+#ifndef umask
+typedef mode_t (*p_14)(mode_t);
+static p_14 q_14 __attribute__((__unused__)) = &umask;
+#endif
+#ifndef utimensat
+typedef int (*p_15)(int, const char *, const struct timespec [2], int);
+static p_15 q_15 __attribute__((__unused__)) = &utimensat;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

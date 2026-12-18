@@ -246,6 +246,82 @@ typedef sa_family_t *n_90;
 typedef size_t *n_91;
 typedef socklen_t *n_92;
 typedef ssize_t *n_93;
+#ifndef accept
+typedef int (*p_0)(int, struct sockaddr *restrict, socklen_t *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &accept;
+#endif
+#ifndef accept4
+typedef int (*p_1)(int, struct sockaddr *restrict, socklen_t *restrict, int);
+static p_1 q_1 __attribute__((__unused__)) = &accept4;
+#endif
+#ifndef bind
+typedef int (*p_2)(int, const struct sockaddr *, socklen_t);
+static p_2 q_2 __attribute__((__unused__)) = &bind;
+#endif
+#ifndef connect
+typedef int (*p_3)(int, const struct sockaddr *, socklen_t);
+static p_3 q_3 __attribute__((__unused__)) = &connect;
+#endif
+#ifndef getpeername
+typedef int (*p_4)(int, struct sockaddr *restrict, socklen_t *restrict);
+static p_4 q_4 __attribute__((__unused__)) = &getpeername;
+#endif
+#ifndef getsockname
+typedef int (*p_5)(int, struct sockaddr *restrict, socklen_t *restrict);
+static p_5 q_5 __attribute__((__unused__)) = &getsockname;
+#endif
+#ifndef getsockopt
+typedef int (*p_6)(int, int, int, void *restrict, socklen_t *restrict);
+static p_6 q_6 __attribute__((__unused__)) = &getsockopt;
+#endif
+#ifndef listen
+typedef int (*p_7)(int, int);
+static p_7 q_7 __attribute__((__unused__)) = &listen;
+#endif
+#ifndef recv
+typedef ssize_t (*p_8)(int, void *, size_t, int);
+static p_8 q_8 __attribute__((__unused__)) = &recv;
+#endif
+#ifndef recvfrom
+typedef ssize_t (*p_9)(int, void *restrict, size_t, int, struct sockaddr *restrict, socklen_t *restrict);
+static p_9 q_9 __attribute__((__unused__)) = &recvfrom;
+#endif
+#ifndef recvmsg
+typedef ssize_t (*p_10)(int, struct msghdr *, int);
+static p_10 q_10 __attribute__((__unused__)) = &recvmsg;
+#endif
+#ifndef send
+typedef ssize_t (*p_11)(int, const void *, size_t, int);
+static p_11 q_11 __attribute__((__unused__)) = &send;
+#endif
+#ifndef sendmsg
+typedef ssize_t (*p_12)(int, const struct msghdr *, int);
+static p_12 q_12 __attribute__((__unused__)) = &sendmsg;
+#endif
+#ifndef sendto
+typedef ssize_t (*p_13)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
+static p_13 q_13 __attribute__((__unused__)) = &sendto;
+#endif
+#ifndef setsockopt
+typedef int (*p_14)(int, int, int, const void *, socklen_t);
+static p_14 q_14 __attribute__((__unused__)) = &setsockopt;
+#endif
+#ifndef shutdown
+typedef int (*p_15)(int, int);
+static p_15 q_15 __attribute__((__unused__)) = &shutdown;
+#endif
+#ifndef sockatmark
+typedef int (*p_16)(int);
+static p_16 q_16 __attribute__((__unused__)) = &sockatmark;
+#endif
+#ifndef socket
+typedef int (*p_17)(int, int, int);
+static p_17 q_17 __attribute__((__unused__)) = &socket;
+#endif
+#ifndef socketpair
+typedef int (*p_18)(int, int, int, int [2]);
+static p_18 q_18 __attribute__((__unused__)) = &socketpair;
+#endif
 static int UIO_READ __attribute__((__unused__));
 static int UIO_SYSSPACE __attribute__((__unused__));
 static int UIO_USERSPACE __attribute__((__unused__));

@@ -32,6 +32,22 @@ typedef __typeof__(if_nametoindex) *n_4;
 typedef __typeof__(((struct if_nameindex *)0)->if_index) *n_5;
 typedef __typeof__(((struct if_nameindex *)0)->if_name) *n_6;
 typedef char n_7[sizeof(struct if_nameindex)];
+#ifndef if_freenameindex
+typedef void (*p_0)(struct if_nameindex *);
+static p_0 q_0 __attribute__((__unused__)) = &if_freenameindex;
+#endif
+#ifndef if_indextoname
+typedef char *(*p_1)(unsigned, char *);
+static p_1 q_1 __attribute__((__unused__)) = &if_indextoname;
+#endif
+#ifndef if_nameindex
+typedef struct if_nameindex *(*p_2)(void);
+static p_2 q_2 __attribute__((__unused__)) = &if_nameindex;
+#endif
+#ifndef if_nametoindex
+typedef unsigned (*p_3)(const char *);
+static p_3 q_3 __attribute__((__unused__)) = &if_nametoindex;
+#endif
 static int MUTEX_ADAPTIVE __attribute__((__unused__));
 static int MUTEX_DEFAULT __attribute__((__unused__));
 static int MUTEX_DRIVER __attribute__((__unused__));

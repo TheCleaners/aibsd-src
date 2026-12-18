@@ -20,5 +20,13 @@ typedef __typeof__(basename) *n_0;
 #ifndef dirname
 typedef __typeof__(dirname) *n_1;
 #endif
+#ifndef basename
+typedef char *(*p_0)(char *);
+static p_0 q_0 __attribute__((__unused__)) = &basename;
+#endif
+#ifndef dirname
+typedef char *(*p_1)(char *);
+static p_1 q_1 __attribute__((__unused__)) = &dirname;
+#endif
 
 int names_xopen800_libgen;

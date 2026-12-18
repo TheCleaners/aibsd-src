@@ -130,6 +130,154 @@ typedef __typeof__(strxfrm_l) *n_37;
 #endif
 typedef locale_t *n_38;
 typedef size_t *n_39;
+#ifndef memccpy
+typedef void *(*p_0)(void *restrict, const void *restrict, int, size_t);
+static p_0 q_0 __attribute__((__unused__)) = &memccpy;
+#endif
+#ifndef memchr
+typedef void *(*p_1)(const void *, int, size_t);
+static p_1 q_1 __attribute__((__unused__)) = &memchr;
+#endif
+#ifndef memcmp
+typedef int (*p_2)(const void *, const void *, size_t);
+static p_2 q_2 __attribute__((__unused__)) = &memcmp;
+#endif
+#ifndef memcpy
+typedef void *(*p_3)(void *restrict, const void *restrict, size_t);
+static p_3 q_3 __attribute__((__unused__)) = &memcpy;
+#endif
+#ifndef memmem
+typedef void *(*p_4)(const void *, size_t, const void *, size_t);
+static p_4 q_4 __attribute__((__unused__)) = &memmem;
+#endif
+#ifndef memmove
+typedef void *(*p_5)(void *, const void *, size_t);
+static p_5 q_5 __attribute__((__unused__)) = &memmove;
+#endif
+#ifndef memset
+typedef void *(*p_6)(void *, int, size_t);
+static p_6 q_6 __attribute__((__unused__)) = &memset;
+#endif
+#ifndef stpcpy
+typedef char *(*p_7)(char *restrict, const char *restrict);
+static p_7 q_7 __attribute__((__unused__)) = &stpcpy;
+#endif
+#ifndef stpncpy
+typedef char *(*p_8)(char *restrict, const char *restrict, size_t);
+static p_8 q_8 __attribute__((__unused__)) = &stpncpy;
+#endif
+#ifndef strcat
+typedef char *(*p_9)(char *restrict, const char *restrict);
+static p_9 q_9 __attribute__((__unused__)) = &strcat;
+#endif
+#ifndef strchr
+typedef char *(*p_10)(const char *, int);
+static p_10 q_10 __attribute__((__unused__)) = &strchr;
+#endif
+#ifndef strcmp
+typedef int (*p_11)(const char *, const char *);
+static p_11 q_11 __attribute__((__unused__)) = &strcmp;
+#endif
+#ifndef strcoll
+typedef int (*p_12)(const char *, const char *);
+static p_12 q_12 __attribute__((__unused__)) = &strcoll;
+#endif
+#ifndef strcoll_l
+typedef int (*p_13)(const char *, const char *, locale_t);
+static p_13 q_13 __attribute__((__unused__)) = &strcoll_l;
+#endif
+#ifndef strcpy
+typedef char *(*p_14)(char *restrict, const char *restrict);
+static p_14 q_14 __attribute__((__unused__)) = &strcpy;
+#endif
+#ifndef strcspn
+typedef size_t (*p_15)(const char *, const char *);
+static p_15 q_15 __attribute__((__unused__)) = &strcspn;
+#endif
+#ifndef strdup
+typedef char *(*p_16)(const char *);
+static p_16 q_16 __attribute__((__unused__)) = &strdup;
+#endif
+#ifndef strerror
+typedef char *(*p_17)(int);
+static p_17 q_17 __attribute__((__unused__)) = &strerror;
+#endif
+#ifndef strerror_l
+typedef char *(*p_18)(int, locale_t);
+static p_18 q_18 __attribute__((__unused__)) = &strerror_l;
+#endif
+#ifndef strerror_r
+typedef int (*p_19)(int, char *, size_t);
+static p_19 q_19 __attribute__((__unused__)) = &strerror_r;
+#endif
+#ifndef strlcat
+typedef size_t (*p_20)(char *restrict, const char *restrict, size_t);
+static p_20 q_20 __attribute__((__unused__)) = &strlcat;
+#endif
+#ifndef strlcpy
+typedef size_t (*p_21)(char *restrict, const char *restrict, size_t);
+static p_21 q_21 __attribute__((__unused__)) = &strlcpy;
+#endif
+#ifndef strlen
+typedef size_t (*p_22)(const char *);
+static p_22 q_22 __attribute__((__unused__)) = &strlen;
+#endif
+#ifndef strncat
+typedef char *(*p_23)(char *restrict, const char *restrict, size_t);
+static p_23 q_23 __attribute__((__unused__)) = &strncat;
+#endif
+#ifndef strncmp
+typedef int (*p_24)(const char *, const char *, size_t);
+static p_24 q_24 __attribute__((__unused__)) = &strncmp;
+#endif
+#ifndef strncpy
+typedef char *(*p_25)(char *restrict, const char *restrict, size_t);
+static p_25 q_25 __attribute__((__unused__)) = &strncpy;
+#endif
+#ifndef strndup
+typedef char *(*p_26)(const char *, size_t);
+static p_26 q_26 __attribute__((__unused__)) = &strndup;
+#endif
+#ifndef strnlen
+typedef size_t (*p_27)(const char *, size_t);
+static p_27 q_27 __attribute__((__unused__)) = &strnlen;
+#endif
+#ifndef strpbrk
+typedef char *(*p_28)(const char *, const char *);
+static p_28 q_28 __attribute__((__unused__)) = &strpbrk;
+#endif
+#ifndef strrchr
+typedef char *(*p_29)(const char *, int);
+static p_29 q_29 __attribute__((__unused__)) = &strrchr;
+#endif
+#ifndef strsignal
+typedef char *(*p_30)(int);
+static p_30 q_30 __attribute__((__unused__)) = &strsignal;
+#endif
+#ifndef strspn
+typedef size_t (*p_31)(const char *, const char *);
+static p_31 q_31 __attribute__((__unused__)) = &strspn;
+#endif
+#ifndef strstr
+typedef char *(*p_32)(const char *, const char *);
+static p_32 q_32 __attribute__((__unused__)) = &strstr;
+#endif
+#ifndef strtok
+typedef char *(*p_33)(char *restrict, const char *restrict);
+static p_33 q_33 __attribute__((__unused__)) = &strtok;
+#endif
+#ifndef strtok_r
+typedef char *(*p_34)(char *restrict, const char *restrict, char **restrict);
+static p_34 q_34 __attribute__((__unused__)) = &strtok_r;
+#endif
+#ifndef strxfrm
+typedef size_t (*p_35)(char *restrict, const char *restrict, size_t);
+static p_35 q_35 __attribute__((__unused__)) = &strxfrm;
+#endif
+#ifndef strxfrm_l
+typedef size_t (*p_36)(char *restrict, const char *restrict, size_t, locale_t);
+static p_36 q_36 __attribute__((__unused__)) = &strxfrm_l;
+#endif
 static int bcmp __attribute__((__unused__));
 static int bcopy __attribute__((__unused__));
 static int bzero __attribute__((__unused__));

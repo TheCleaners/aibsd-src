@@ -51,6 +51,22 @@ typedef intptr_t *n_17;
 typedef pid_t *n_18;
 typedef size_t *n_19;
 typedef time_t *n_20;
+#ifndef shmat
+typedef void *(*p_0)(int, const void *, int);
+static p_0 q_0 __attribute__((__unused__)) = &shmat;
+#endif
+#ifndef shmctl
+typedef int (*p_1)(int, int, struct shmid_ds *);
+static p_1 q_1 __attribute__((__unused__)) = &shmctl;
+#endif
+#ifndef shmdt
+typedef int (*p_2)(const void *);
+static p_2 q_2 __attribute__((__unused__)) = &shmdt;
+#endif
+#ifndef shmget
+typedef int (*p_3)(key_t, size_t, int);
+static p_3 q_3 __attribute__((__unused__)) = &shmget;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

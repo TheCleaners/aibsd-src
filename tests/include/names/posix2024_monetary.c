@@ -23,5 +23,13 @@ typedef __typeof__(strfmon_l) *n_1;
 typedef locale_t *n_2;
 typedef size_t *n_3;
 typedef ssize_t *n_4;
+#ifndef strfmon
+typedef ssize_t (*p_0)(char *restrict, size_t, const char *restrict, ...);
+static p_0 q_0 __attribute__((__unused__)) = &strfmon;
+#endif
+#ifndef strfmon_l
+typedef ssize_t (*p_1)(char *restrict, size_t, locale_t, const char *restrict, ...);
+static p_1 q_1 __attribute__((__unused__)) = &strfmon_l;
+#endif
 
 int names_posix2024_monetary;

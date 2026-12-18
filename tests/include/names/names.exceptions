@@ -7,7 +7,8 @@
 # gen_names.py.  Fields are separated by one tab:
 #	mode	header	name	status	reason
 # name: as in names.list; tags and members as kind:name (structure:tm,
-# member:structure:tm.tm_sec); a name the mode must hide as hide:name.
+# member:structure:tm.tm_sec); a name the mode must hide as hide:name;
+# a declaration as proto:name.
 # status:
 #	allowed		the standard lets this system omit or hide it
 #	out		an option or annex this system does not provide
@@ -578,6 +579,7 @@ c23	wchar.h	wscanf_s	out	missing: Annex K (bounds-checking interfaces) is not pr
 posix2024	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
 posix2024	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
 posix2024	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
+posix2024	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not provided
 posix2024	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
 posix2024	fcntl.h	F_GETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
 posix2024	fcntl.h	F_OFD_GETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
@@ -640,6 +642,9 @@ posix2024	sys/mman.h	member:structure:posix_typed_mem_info.posix_tmi_length	out	
 posix2024	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	proto:posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	proto:posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	proto:posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
 posix2024	sys/stat.h	S_IFMT	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	sys/stat.h	S_ISVTX	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
@@ -739,6 +744,7 @@ posix2024	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_
 xopen800	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
+xopen800	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not provided
 xopen800	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
 xopen800	fcntl.h	F_GETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
 xopen800	fcntl.h	F_OFD_GETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
@@ -798,6 +804,9 @@ xopen800	sys/mman.h	member:structure:posix_typed_mem_info.posix_tmi_length	out	m
 xopen800	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	proto:posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	proto:posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	proto:posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
 xopen800	termios.h	CBAUD	allowed	missing: reserved for extensions, not required
 xopen800	termios.h	DEFECHO	allowed	missing: reserved for extensions, not required

@@ -97,6 +97,46 @@ typedef size_t *n_33;
 typedef ssize_t *n_34;
 typedef char n_35[sizeof(struct dirent)];
 typedef char n_36[sizeof(struct posix_dent)];
+#ifndef alphasort
+typedef int (*p_0)(const struct dirent **, const struct dirent **);
+static p_0 q_0 __attribute__((__unused__)) = &alphasort;
+#endif
+#ifndef closedir
+typedef int (*p_1)(DIR *);
+static p_1 q_1 __attribute__((__unused__)) = &closedir;
+#endif
+#ifndef dirfd
+typedef int (*p_2)(DIR *);
+static p_2 q_2 __attribute__((__unused__)) = &dirfd;
+#endif
+#ifndef fdopendir
+typedef DIR *(*p_3)(int);
+static p_3 q_3 __attribute__((__unused__)) = &fdopendir;
+#endif
+#ifndef opendir
+typedef DIR *(*p_4)(const char *);
+static p_4 q_4 __attribute__((__unused__)) = &opendir;
+#endif
+#ifndef posix_getdents
+typedef ssize_t (*p_5)(int, void *, size_t, int);
+static p_5 q_5 __attribute__((__unused__)) = &posix_getdents;
+#endif
+#ifndef readdir
+typedef struct dirent *(*p_6)(DIR *);
+static p_6 q_6 __attribute__((__unused__)) = &readdir;
+#endif
+#ifndef readdir_r
+typedef int (*p_7)(DIR *restrict, struct dirent *restrict, struct dirent **restrict);
+static p_7 q_7 __attribute__((__unused__)) = &readdir_r;
+#endif
+#ifndef rewinddir
+typedef void (*p_8)(DIR *);
+static p_8 q_8 __attribute__((__unused__)) = &rewinddir;
+#endif
+#ifndef scandir
+typedef int (*p_9)(const char *, struct dirent ***, int (*)(const struct dirent *), int (*)(const struct dirent **, const struct dirent **));
+static p_9 q_9 __attribute__((__unused__)) = &scandir;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

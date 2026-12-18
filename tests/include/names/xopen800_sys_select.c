@@ -43,6 +43,30 @@ typedef fd_set *n_11;
 typedef sigset_t *n_12;
 typedef suseconds_t *n_13;
 typedef time_t *n_14;
+#ifndef FD_CLR
+typedef void (*p_0)(int, fd_set *);
+static p_0 q_0 __attribute__((__unused__)) = &FD_CLR;
+#endif
+#ifndef FD_ISSET
+typedef int (*p_1)(int, const fd_set *);
+static p_1 q_1 __attribute__((__unused__)) = &FD_ISSET;
+#endif
+#ifndef FD_SET
+typedef void (*p_2)(int, fd_set *);
+static p_2 q_2 __attribute__((__unused__)) = &FD_SET;
+#endif
+#ifndef FD_ZERO
+typedef void (*p_3)(fd_set *);
+static p_3 q_3 __attribute__((__unused__)) = &FD_ZERO;
+#endif
+#ifndef pselect
+typedef int (*p_4)(int, fd_set *restrict, fd_set *restrict, fd_set *restrict, const struct timespec *restrict, const sigset_t *restrict);
+static p_4 q_4 __attribute__((__unused__)) = &pselect;
+#endif
+#ifndef select
+typedef int (*p_5)(int, fd_set *restrict, fd_set *restrict, fd_set *restrict, struct timeval *restrict);
+static p_5 q_5 __attribute__((__unused__)) = &select;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

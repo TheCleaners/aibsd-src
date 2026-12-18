@@ -138,6 +138,106 @@ typedef pid_t *n_54;
 typedef size_t *n_55;
 typedef time_t *n_56;
 typedef timer_t *n_57;
+#ifndef asctime
+typedef char *(*p_0)(const struct tm *);
+static p_0 q_0 __attribute__((__unused__)) = &asctime;
+#endif
+#ifndef clock
+typedef clock_t (*p_1)(void);
+static p_1 q_1 __attribute__((__unused__)) = &clock;
+#endif
+#ifndef clock_getcpuclockid
+typedef int (*p_2)(pid_t, clockid_t *);
+static p_2 q_2 __attribute__((__unused__)) = &clock_getcpuclockid;
+#endif
+#ifndef clock_getres
+typedef int (*p_3)(clockid_t, struct timespec *);
+static p_3 q_3 __attribute__((__unused__)) = &clock_getres;
+#endif
+#ifndef clock_gettime
+typedef int (*p_4)(clockid_t, struct timespec *);
+static p_4 q_4 __attribute__((__unused__)) = &clock_gettime;
+#endif
+#ifndef clock_nanosleep
+typedef int (*p_5)(clockid_t, int, const struct timespec *, struct timespec *);
+static p_5 q_5 __attribute__((__unused__)) = &clock_nanosleep;
+#endif
+#ifndef clock_settime
+typedef int (*p_6)(clockid_t, const struct timespec *);
+static p_6 q_6 __attribute__((__unused__)) = &clock_settime;
+#endif
+#ifndef ctime
+typedef char *(*p_7)(const time_t *);
+static p_7 q_7 __attribute__((__unused__)) = &ctime;
+#endif
+#ifndef difftime
+typedef double (*p_8)(time_t, time_t);
+static p_8 q_8 __attribute__((__unused__)) = &difftime;
+#endif
+#ifndef gmtime
+typedef struct tm *(*p_10)(const time_t *);
+static p_10 q_10 __attribute__((__unused__)) = &gmtime;
+#endif
+#ifndef gmtime_r
+typedef struct tm *(*p_11)(const time_t *restrict, struct tm *restrict);
+static p_11 q_11 __attribute__((__unused__)) = &gmtime_r;
+#endif
+#ifndef localtime
+typedef struct tm *(*p_12)(const time_t *);
+static p_12 q_12 __attribute__((__unused__)) = &localtime;
+#endif
+#ifndef localtime_r
+typedef struct tm *(*p_13)(const time_t *restrict, struct tm *restrict);
+static p_13 q_13 __attribute__((__unused__)) = &localtime_r;
+#endif
+#ifndef mktime
+typedef time_t (*p_14)(struct tm *);
+static p_14 q_14 __attribute__((__unused__)) = &mktime;
+#endif
+#ifndef nanosleep
+typedef int (*p_15)(const struct timespec *, struct timespec *);
+static p_15 q_15 __attribute__((__unused__)) = &nanosleep;
+#endif
+#ifndef strftime
+typedef size_t (*p_16)(char *restrict, size_t, const char *restrict, const struct tm *restrict);
+static p_16 q_16 __attribute__((__unused__)) = &strftime;
+#endif
+#ifndef strftime_l
+typedef size_t (*p_17)(char *restrict, size_t, const char *restrict, const struct tm *restrict, locale_t);
+static p_17 q_17 __attribute__((__unused__)) = &strftime_l;
+#endif
+#ifndef time
+typedef time_t (*p_19)(time_t *);
+static p_19 q_19 __attribute__((__unused__)) = &time;
+#endif
+#ifndef timer_create
+typedef int (*p_20)(clockid_t, struct sigevent *restrict, timer_t *restrict);
+static p_20 q_20 __attribute__((__unused__)) = &timer_create;
+#endif
+#ifndef timer_delete
+typedef int (*p_21)(timer_t);
+static p_21 q_21 __attribute__((__unused__)) = &timer_delete;
+#endif
+#ifndef timer_getoverrun
+typedef int (*p_22)(timer_t);
+static p_22 q_22 __attribute__((__unused__)) = &timer_getoverrun;
+#endif
+#ifndef timer_gettime
+typedef int (*p_23)(timer_t, struct itimerspec *);
+static p_23 q_23 __attribute__((__unused__)) = &timer_gettime;
+#endif
+#ifndef timer_settime
+typedef int (*p_24)(timer_t, int, const struct itimerspec *restrict, struct itimerspec *restrict);
+static p_24 q_24 __attribute__((__unused__)) = &timer_settime;
+#endif
+#ifndef timespec_get
+typedef int (*p_25)(struct timespec *, int);
+static p_25 q_25 __attribute__((__unused__)) = &timespec_get;
+#endif
+#ifndef tzset
+typedef void (*p_26)(void);
+static p_26 q_26 __attribute__((__unused__)) = &tzset;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

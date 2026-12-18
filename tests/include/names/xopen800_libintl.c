@@ -60,5 +60,65 @@ typedef __typeof__(ngettext_l) *n_13;
 typedef __typeof__(textdomain) *n_14;
 #endif
 typedef locale_t *n_15;
+#ifndef bind_textdomain_codeset
+typedef char *(*p_0)(const char *, const char *);
+static p_0 q_0 __attribute__((__unused__)) = &bind_textdomain_codeset;
+#endif
+#ifndef bindtextdomain
+typedef char *(*p_1)(const char *, const char *);
+static p_1 q_1 __attribute__((__unused__)) = &bindtextdomain;
+#endif
+#ifndef dcgettext
+typedef char *(*p_2)(const char *, const char *, int);
+static p_2 q_2 __attribute__((__unused__)) = &dcgettext;
+#endif
+#ifndef dcgettext_l
+typedef char *(*p_3)(const char *, const char *, int, locale_t);
+static p_3 q_3 __attribute__((__unused__)) = &dcgettext_l;
+#endif
+#ifndef dcngettext
+typedef char *(*p_4)(const char *, const char *, const char *, unsigned long int, int);
+static p_4 q_4 __attribute__((__unused__)) = &dcngettext;
+#endif
+#ifndef dcngettext_l
+typedef char *(*p_5)(const char *, const char *, const char *, unsigned long int, int, locale_t);
+static p_5 q_5 __attribute__((__unused__)) = &dcngettext_l;
+#endif
+#ifndef dgettext
+typedef char *(*p_6)(const char *, const char *);
+static p_6 q_6 __attribute__((__unused__)) = &dgettext;
+#endif
+#ifndef dgettext_l
+typedef char *(*p_7)(const char *, const char *, locale_t);
+static p_7 q_7 __attribute__((__unused__)) = &dgettext_l;
+#endif
+#ifndef dngettext
+typedef char *(*p_8)(const char *, const char *, const char *, unsigned long int);
+static p_8 q_8 __attribute__((__unused__)) = &dngettext;
+#endif
+#ifndef dngettext_l
+typedef char *(*p_9)(const char *, const char *, const char *, unsigned long int, locale_t);
+static p_9 q_9 __attribute__((__unused__)) = &dngettext_l;
+#endif
+#ifndef gettext
+typedef char *(*p_10)(const char *);
+static p_10 q_10 __attribute__((__unused__)) = &gettext;
+#endif
+#ifndef gettext_l
+typedef char *(*p_11)(const char *, locale_t);
+static p_11 q_11 __attribute__((__unused__)) = &gettext_l;
+#endif
+#ifndef ngettext
+typedef char *(*p_12)(const char *, const char *, unsigned long int);
+static p_12 q_12 __attribute__((__unused__)) = &ngettext;
+#endif
+#ifndef ngettext_l
+typedef char *(*p_13)(const char *, const char *, unsigned long int, locale_t);
+static p_13 q_13 __attribute__((__unused__)) = &ngettext_l;
+#endif
+#ifndef textdomain
+typedef char *(*p_14)(const char *);
+static p_14 q_14 __attribute__((__unused__)) = &textdomain;
+#endif
 
 int names_xopen800_libintl;

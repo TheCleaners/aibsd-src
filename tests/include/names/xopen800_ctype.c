@@ -99,5 +99,117 @@ typedef __typeof__(toupper) *n_26;
 typedef __typeof__(toupper_l) *n_27;
 #endif
 typedef locale_t *n_28;
+#ifndef isalnum
+typedef int (*p_0)(int);
+static p_0 q_0 __attribute__((__unused__)) = &isalnum;
+#endif
+#ifndef isalnum_l
+typedef int (*p_1)(int, locale_t);
+static p_1 q_1 __attribute__((__unused__)) = &isalnum_l;
+#endif
+#ifndef isalpha
+typedef int (*p_2)(int);
+static p_2 q_2 __attribute__((__unused__)) = &isalpha;
+#endif
+#ifndef isalpha_l
+typedef int (*p_3)(int, locale_t);
+static p_3 q_3 __attribute__((__unused__)) = &isalpha_l;
+#endif
+#ifndef isblank
+typedef int (*p_4)(int);
+static p_4 q_4 __attribute__((__unused__)) = &isblank;
+#endif
+#ifndef isblank_l
+typedef int (*p_5)(int, locale_t);
+static p_5 q_5 __attribute__((__unused__)) = &isblank_l;
+#endif
+#ifndef iscntrl
+typedef int (*p_6)(int);
+static p_6 q_6 __attribute__((__unused__)) = &iscntrl;
+#endif
+#ifndef iscntrl_l
+typedef int (*p_7)(int, locale_t);
+static p_7 q_7 __attribute__((__unused__)) = &iscntrl_l;
+#endif
+#ifndef isdigit
+typedef int (*p_8)(int);
+static p_8 q_8 __attribute__((__unused__)) = &isdigit;
+#endif
+#ifndef isdigit_l
+typedef int (*p_9)(int, locale_t);
+static p_9 q_9 __attribute__((__unused__)) = &isdigit_l;
+#endif
+#ifndef isgraph
+typedef int (*p_10)(int);
+static p_10 q_10 __attribute__((__unused__)) = &isgraph;
+#endif
+#ifndef isgraph_l
+typedef int (*p_11)(int, locale_t);
+static p_11 q_11 __attribute__((__unused__)) = &isgraph_l;
+#endif
+#ifndef islower
+typedef int (*p_12)(int);
+static p_12 q_12 __attribute__((__unused__)) = &islower;
+#endif
+#ifndef islower_l
+typedef int (*p_13)(int, locale_t);
+static p_13 q_13 __attribute__((__unused__)) = &islower_l;
+#endif
+#ifndef isprint
+typedef int (*p_14)(int);
+static p_14 q_14 __attribute__((__unused__)) = &isprint;
+#endif
+#ifndef isprint_l
+typedef int (*p_15)(int, locale_t);
+static p_15 q_15 __attribute__((__unused__)) = &isprint_l;
+#endif
+#ifndef ispunct
+typedef int (*p_16)(int);
+static p_16 q_16 __attribute__((__unused__)) = &ispunct;
+#endif
+#ifndef ispunct_l
+typedef int (*p_17)(int, locale_t);
+static p_17 q_17 __attribute__((__unused__)) = &ispunct_l;
+#endif
+#ifndef isspace
+typedef int (*p_18)(int);
+static p_18 q_18 __attribute__((__unused__)) = &isspace;
+#endif
+#ifndef isspace_l
+typedef int (*p_19)(int, locale_t);
+static p_19 q_19 __attribute__((__unused__)) = &isspace_l;
+#endif
+#ifndef isupper
+typedef int (*p_20)(int);
+static p_20 q_20 __attribute__((__unused__)) = &isupper;
+#endif
+#ifndef isupper_l
+typedef int (*p_21)(int, locale_t);
+static p_21 q_21 __attribute__((__unused__)) = &isupper_l;
+#endif
+#ifndef isxdigit
+typedef int (*p_22)(int);
+static p_22 q_22 __attribute__((__unused__)) = &isxdigit;
+#endif
+#ifndef isxdigit_l
+typedef int (*p_23)(int, locale_t);
+static p_23 q_23 __attribute__((__unused__)) = &isxdigit_l;
+#endif
+#ifndef tolower
+typedef int (*p_24)(int);
+static p_24 q_24 __attribute__((__unused__)) = &tolower;
+#endif
+#ifndef tolower_l
+typedef int (*p_25)(int, locale_t);
+static p_25 q_25 __attribute__((__unused__)) = &tolower_l;
+#endif
+#ifndef toupper
+typedef int (*p_26)(int);
+static p_26 q_26 __attribute__((__unused__)) = &toupper;
+#endif
+#ifndef toupper_l
+typedef int (*p_27)(int, locale_t);
+static p_27 q_27 __attribute__((__unused__)) = &toupper_l;
+#endif
 
 int names_xopen800_ctype;

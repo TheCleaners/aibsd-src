@@ -122,6 +122,22 @@ typedef __typeof__(setlogmask) *n_34;
 #ifndef syslog
 typedef __typeof__(syslog) *n_35;
 #endif
+#ifndef closelog
+typedef void (*p_0)(void);
+static p_0 q_0 __attribute__((__unused__)) = &closelog;
+#endif
+#ifndef openlog
+typedef void (*p_1)(const char *, int, int);
+static p_1 q_1 __attribute__((__unused__)) = &openlog;
+#endif
+#ifndef setlogmask
+typedef int (*p_2)(int);
+static p_2 q_2 __attribute__((__unused__)) = &setlogmask;
+#endif
+#ifndef syslog
+typedef void (*p_3)(int, const char *, ...);
+static p_3 q_3 __attribute__((__unused__)) = &syslog;
+#endif
 static int va_list __attribute__((__unused__));
 #ifdef SYSLOG_DATA_INIT
 #error "SYSLOG_DATA_INIT is visible"

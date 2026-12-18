@@ -52,6 +52,42 @@ typedef __typeof__(((datum *)0)->dsize) *n_12;
 typedef mode_t *n_13;
 typedef size_t *n_14;
 typedef char n_15[sizeof(datum)];
+#ifndef dbm_clearerr
+typedef int (*p_0)(DBM *);
+static p_0 q_0 __attribute__((__unused__)) = &dbm_clearerr;
+#endif
+#ifndef dbm_close
+typedef void (*p_1)(DBM *);
+static p_1 q_1 __attribute__((__unused__)) = &dbm_close;
+#endif
+#ifndef dbm_delete
+typedef int (*p_2)(DBM *, datum);
+static p_2 q_2 __attribute__((__unused__)) = &dbm_delete;
+#endif
+#ifndef dbm_error
+typedef int (*p_3)(DBM *);
+static p_3 q_3 __attribute__((__unused__)) = &dbm_error;
+#endif
+#ifndef dbm_fetch
+typedef datum (*p_4)(DBM *, datum);
+static p_4 q_4 __attribute__((__unused__)) = &dbm_fetch;
+#endif
+#ifndef dbm_firstkey
+typedef datum (*p_5)(DBM *);
+static p_5 q_5 __attribute__((__unused__)) = &dbm_firstkey;
+#endif
+#ifndef dbm_nextkey
+typedef datum (*p_6)(DBM *);
+static p_6 q_6 __attribute__((__unused__)) = &dbm_nextkey;
+#endif
+#ifndef dbm_open
+typedef DBM *(*p_7)(const char *, int, mode_t);
+static p_7 q_7 __attribute__((__unused__)) = &dbm_open;
+#endif
+#ifndef dbm_store
+typedef int (*p_8)(DBM *, datum, datum, int);
+static p_8 q_8 __attribute__((__unused__)) = &dbm_store;
+#endif
 static int BTREEINFO __attribute__((__unused__));
 static int DB __attribute__((__unused__));
 static int DBT __attribute__((__unused__));

@@ -47,6 +47,26 @@ typedef __typeof__(((Dl_info_t *)0)->dli_saddr) *n_11;
 typedef __typeof__(((Dl_info_t *)0)->dli_sname) *n_12;
 typedef Dl_info_t *n_13;
 typedef char n_14[sizeof(Dl_info_t)];
+#ifndef dladdr
+typedef int (*p_0)(const void *restrict, Dl_info_t *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &dladdr;
+#endif
+#ifndef dlclose
+typedef int (*p_1)(void *);
+static p_1 q_1 __attribute__((__unused__)) = &dlclose;
+#endif
+#ifndef dlerror
+typedef char *(*p_2)(void);
+static p_2 q_2 __attribute__((__unused__)) = &dlerror;
+#endif
+#ifndef dlopen
+typedef void *(*p_3)(const char *, int);
+static p_3 q_3 __attribute__((__unused__)) = &dlopen;
+#endif
+#ifndef dlsym
+typedef void *(*p_4)(void *restrict, const char *restrict);
+static p_4 q_4 __attribute__((__unused__)) = &dlsym;
+#endif
 static int Dl_info __attribute__((__unused__));
 static int dlctl __attribute__((__unused__));
 static int dlinfo __attribute__((__unused__));

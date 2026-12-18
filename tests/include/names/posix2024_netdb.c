@@ -183,6 +183,94 @@ typedef char n_73[sizeof(struct protoent)];
 typedef char n_74[sizeof(struct servent)];
 typedef socklen_t *n_75;
 typedef uint32_t *n_76;
+#ifndef endhostent
+typedef void (*p_0)(void);
+static p_0 q_0 __attribute__((__unused__)) = &endhostent;
+#endif
+#ifndef endnetent
+typedef void (*p_1)(void);
+static p_1 q_1 __attribute__((__unused__)) = &endnetent;
+#endif
+#ifndef endprotoent
+typedef void (*p_2)(void);
+static p_2 q_2 __attribute__((__unused__)) = &endprotoent;
+#endif
+#ifndef endservent
+typedef void (*p_3)(void);
+static p_3 q_3 __attribute__((__unused__)) = &endservent;
+#endif
+#ifndef freeaddrinfo
+typedef void (*p_4)(struct addrinfo *);
+static p_4 q_4 __attribute__((__unused__)) = &freeaddrinfo;
+#endif
+#ifndef gai_strerror
+typedef const char *(*p_5)(int);
+static p_5 q_5 __attribute__((__unused__)) = &gai_strerror;
+#endif
+#ifndef getaddrinfo
+typedef int (*p_6)(const char *restrict, const char *restrict, const struct addrinfo *restrict, struct addrinfo **restrict);
+static p_6 q_6 __attribute__((__unused__)) = &getaddrinfo;
+#endif
+#ifndef gethostent
+typedef struct hostent *(*p_7)(void);
+static p_7 q_7 __attribute__((__unused__)) = &gethostent;
+#endif
+#ifndef getnameinfo
+typedef int (*p_8)(const struct sockaddr *restrict, socklen_t, char *restrict, socklen_t, char *restrict, socklen_t, int);
+static p_8 q_8 __attribute__((__unused__)) = &getnameinfo;
+#endif
+#ifndef getnetbyaddr
+typedef struct netent *(*p_9)(uint32_t, int);
+static p_9 q_9 __attribute__((__unused__)) = &getnetbyaddr;
+#endif
+#ifndef getnetbyname
+typedef struct netent *(*p_10)(const char *);
+static p_10 q_10 __attribute__((__unused__)) = &getnetbyname;
+#endif
+#ifndef getnetent
+typedef struct netent *(*p_11)(void);
+static p_11 q_11 __attribute__((__unused__)) = &getnetent;
+#endif
+#ifndef getprotobyname
+typedef struct protoent *(*p_12)(const char *);
+static p_12 q_12 __attribute__((__unused__)) = &getprotobyname;
+#endif
+#ifndef getprotobynumber
+typedef struct protoent *(*p_13)(int);
+static p_13 q_13 __attribute__((__unused__)) = &getprotobynumber;
+#endif
+#ifndef getprotoent
+typedef struct protoent *(*p_14)(void);
+static p_14 q_14 __attribute__((__unused__)) = &getprotoent;
+#endif
+#ifndef getservbyname
+typedef struct servent *(*p_15)(const char *, const char *);
+static p_15 q_15 __attribute__((__unused__)) = &getservbyname;
+#endif
+#ifndef getservbyport
+typedef struct servent *(*p_16)(int, const char *);
+static p_16 q_16 __attribute__((__unused__)) = &getservbyport;
+#endif
+#ifndef getservent
+typedef struct servent *(*p_17)(void);
+static p_17 q_17 __attribute__((__unused__)) = &getservent;
+#endif
+#ifndef sethostent
+typedef void (*p_18)(int);
+static p_18 q_18 __attribute__((__unused__)) = &sethostent;
+#endif
+#ifndef setnetent
+typedef void (*p_19)(int);
+static p_19 q_19 __attribute__((__unused__)) = &setnetent;
+#endif
+#ifndef setprotoent
+typedef void (*p_20)(int);
+static p_20 q_20 __attribute__((__unused__)) = &setprotoent;
+#endif
+#ifndef setservent
+typedef void (*p_21)(int);
+static p_21 q_21 __attribute__((__unused__)) = &setservent;
+#endif
 static int allocaddrinfo __attribute__((__unused__));
 static int gethostbyaddr __attribute__((__unused__));
 static int gethostbyname __attribute__((__unused__));

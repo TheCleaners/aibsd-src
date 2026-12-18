@@ -722,6 +722,690 @@ typedef __typeof__(truncf) *n_234;
 #ifndef truncl
 typedef __typeof__(truncl) *n_235;
 #endif
+#ifndef acos
+typedef double (*p_0)(double);
+static p_0 q_0 __attribute__((__unused__)) = &acos;
+#endif
+#ifndef acosf
+typedef float (*p_1)(float);
+static p_1 q_1 __attribute__((__unused__)) = &acosf;
+#endif
+#ifndef acosh
+typedef double (*p_2)(double);
+static p_2 q_2 __attribute__((__unused__)) = &acosh;
+#endif
+#ifndef acoshf
+typedef float (*p_3)(float);
+static p_3 q_3 __attribute__((__unused__)) = &acoshf;
+#endif
+#ifndef acoshl
+typedef long double (*p_4)(long double);
+static p_4 q_4 __attribute__((__unused__)) = &acoshl;
+#endif
+#ifndef acosl
+typedef long double (*p_5)(long double);
+static p_5 q_5 __attribute__((__unused__)) = &acosl;
+#endif
+#ifndef asin
+typedef double (*p_6)(double);
+static p_6 q_6 __attribute__((__unused__)) = &asin;
+#endif
+#ifndef asinf
+typedef float (*p_7)(float);
+static p_7 q_7 __attribute__((__unused__)) = &asinf;
+#endif
+#ifndef asinh
+typedef double (*p_8)(double);
+static p_8 q_8 __attribute__((__unused__)) = &asinh;
+#endif
+#ifndef asinhf
+typedef float (*p_9)(float);
+static p_9 q_9 __attribute__((__unused__)) = &asinhf;
+#endif
+#ifndef asinhl
+typedef long double (*p_10)(long double);
+static p_10 q_10 __attribute__((__unused__)) = &asinhl;
+#endif
+#ifndef asinl
+typedef long double (*p_11)(long double);
+static p_11 q_11 __attribute__((__unused__)) = &asinl;
+#endif
+#ifndef atan
+typedef double (*p_12)(double);
+static p_12 q_12 __attribute__((__unused__)) = &atan;
+#endif
+#ifndef atan2
+typedef double (*p_13)(double, double);
+static p_13 q_13 __attribute__((__unused__)) = &atan2;
+#endif
+#ifndef atan2f
+typedef float (*p_14)(float, float);
+static p_14 q_14 __attribute__((__unused__)) = &atan2f;
+#endif
+#ifndef atan2l
+typedef long double (*p_15)(long double, long double);
+static p_15 q_15 __attribute__((__unused__)) = &atan2l;
+#endif
+#ifndef atanf
+typedef float (*p_16)(float);
+static p_16 q_16 __attribute__((__unused__)) = &atanf;
+#endif
+#ifndef atanh
+typedef double (*p_17)(double);
+static p_17 q_17 __attribute__((__unused__)) = &atanh;
+#endif
+#ifndef atanhf
+typedef float (*p_18)(float);
+static p_18 q_18 __attribute__((__unused__)) = &atanhf;
+#endif
+#ifndef atanhl
+typedef long double (*p_19)(long double);
+static p_19 q_19 __attribute__((__unused__)) = &atanhl;
+#endif
+#ifndef atanl
+typedef long double (*p_20)(long double);
+static p_20 q_20 __attribute__((__unused__)) = &atanl;
+#endif
+#ifndef cbrt
+typedef double (*p_21)(double);
+static p_21 q_21 __attribute__((__unused__)) = &cbrt;
+#endif
+#ifndef cbrtf
+typedef float (*p_22)(float);
+static p_22 q_22 __attribute__((__unused__)) = &cbrtf;
+#endif
+#ifndef cbrtl
+typedef long double (*p_23)(long double);
+static p_23 q_23 __attribute__((__unused__)) = &cbrtl;
+#endif
+#ifndef ceil
+typedef double (*p_24)(double);
+static p_24 q_24 __attribute__((__unused__)) = &ceil;
+#endif
+#ifndef ceilf
+typedef float (*p_25)(float);
+static p_25 q_25 __attribute__((__unused__)) = &ceilf;
+#endif
+#ifndef ceill
+typedef long double (*p_26)(long double);
+static p_26 q_26 __attribute__((__unused__)) = &ceill;
+#endif
+#ifndef copysign
+typedef double (*p_27)(double, double);
+static p_27 q_27 __attribute__((__unused__)) = &copysign;
+#endif
+#ifndef copysignf
+typedef float (*p_28)(float, float);
+static p_28 q_28 __attribute__((__unused__)) = &copysignf;
+#endif
+#ifndef copysignl
+typedef long double (*p_29)(long double, long double);
+static p_29 q_29 __attribute__((__unused__)) = &copysignl;
+#endif
+#ifndef cos
+typedef double (*p_30)(double);
+static p_30 q_30 __attribute__((__unused__)) = &cos;
+#endif
+#ifndef cosf
+typedef float (*p_31)(float);
+static p_31 q_31 __attribute__((__unused__)) = &cosf;
+#endif
+#ifndef cosh
+typedef double (*p_32)(double);
+static p_32 q_32 __attribute__((__unused__)) = &cosh;
+#endif
+#ifndef coshf
+typedef float (*p_33)(float);
+static p_33 q_33 __attribute__((__unused__)) = &coshf;
+#endif
+#ifndef coshl
+typedef long double (*p_34)(long double);
+static p_34 q_34 __attribute__((__unused__)) = &coshl;
+#endif
+#ifndef cosl
+typedef long double (*p_35)(long double);
+static p_35 q_35 __attribute__((__unused__)) = &cosl;
+#endif
+#ifndef erf
+typedef double (*p_36)(double);
+static p_36 q_36 __attribute__((__unused__)) = &erf;
+#endif
+#ifndef erfc
+typedef double (*p_37)(double);
+static p_37 q_37 __attribute__((__unused__)) = &erfc;
+#endif
+#ifndef erfcf
+typedef float (*p_38)(float);
+static p_38 q_38 __attribute__((__unused__)) = &erfcf;
+#endif
+#ifndef erfcl
+typedef long double (*p_39)(long double);
+static p_39 q_39 __attribute__((__unused__)) = &erfcl;
+#endif
+#ifndef erff
+typedef float (*p_40)(float);
+static p_40 q_40 __attribute__((__unused__)) = &erff;
+#endif
+#ifndef erfl
+typedef long double (*p_41)(long double);
+static p_41 q_41 __attribute__((__unused__)) = &erfl;
+#endif
+#ifndef exp
+typedef double (*p_42)(double);
+static p_42 q_42 __attribute__((__unused__)) = &exp;
+#endif
+#ifndef exp2
+typedef double (*p_43)(double);
+static p_43 q_43 __attribute__((__unused__)) = &exp2;
+#endif
+#ifndef exp2f
+typedef float (*p_44)(float);
+static p_44 q_44 __attribute__((__unused__)) = &exp2f;
+#endif
+#ifndef exp2l
+typedef long double (*p_45)(long double);
+static p_45 q_45 __attribute__((__unused__)) = &exp2l;
+#endif
+#ifndef expf
+typedef float (*p_46)(float);
+static p_46 q_46 __attribute__((__unused__)) = &expf;
+#endif
+#ifndef expl
+typedef long double (*p_47)(long double);
+static p_47 q_47 __attribute__((__unused__)) = &expl;
+#endif
+#ifndef expm1
+typedef double (*p_48)(double);
+static p_48 q_48 __attribute__((__unused__)) = &expm1;
+#endif
+#ifndef expm1f
+typedef float (*p_49)(float);
+static p_49 q_49 __attribute__((__unused__)) = &expm1f;
+#endif
+#ifndef expm1l
+typedef long double (*p_50)(long double);
+static p_50 q_50 __attribute__((__unused__)) = &expm1l;
+#endif
+#ifndef fabs
+typedef double (*p_51)(double);
+static p_51 q_51 __attribute__((__unused__)) = &fabs;
+#endif
+#ifndef fabsf
+typedef float (*p_52)(float);
+static p_52 q_52 __attribute__((__unused__)) = &fabsf;
+#endif
+#ifndef fabsl
+typedef long double (*p_53)(long double);
+static p_53 q_53 __attribute__((__unused__)) = &fabsl;
+#endif
+#ifndef fdim
+typedef double (*p_54)(double, double);
+static p_54 q_54 __attribute__((__unused__)) = &fdim;
+#endif
+#ifndef fdimf
+typedef float (*p_55)(float, float);
+static p_55 q_55 __attribute__((__unused__)) = &fdimf;
+#endif
+#ifndef fdiml
+typedef long double (*p_56)(long double, long double);
+static p_56 q_56 __attribute__((__unused__)) = &fdiml;
+#endif
+#ifndef floor
+typedef double (*p_57)(double);
+static p_57 q_57 __attribute__((__unused__)) = &floor;
+#endif
+#ifndef floorf
+typedef float (*p_58)(float);
+static p_58 q_58 __attribute__((__unused__)) = &floorf;
+#endif
+#ifndef floorl
+typedef long double (*p_59)(long double);
+static p_59 q_59 __attribute__((__unused__)) = &floorl;
+#endif
+#ifndef fma
+typedef double (*p_60)(double, double, double);
+static p_60 q_60 __attribute__((__unused__)) = &fma;
+#endif
+#ifndef fmaf
+typedef float (*p_61)(float, float, float);
+static p_61 q_61 __attribute__((__unused__)) = &fmaf;
+#endif
+#ifndef fmal
+typedef long double (*p_62)(long double, long double, long double);
+static p_62 q_62 __attribute__((__unused__)) = &fmal;
+#endif
+#ifndef fmax
+typedef double (*p_63)(double, double);
+static p_63 q_63 __attribute__((__unused__)) = &fmax;
+#endif
+#ifndef fmaxf
+typedef float (*p_64)(float, float);
+static p_64 q_64 __attribute__((__unused__)) = &fmaxf;
+#endif
+#ifndef fmaxl
+typedef long double (*p_65)(long double, long double);
+static p_65 q_65 __attribute__((__unused__)) = &fmaxl;
+#endif
+#ifndef fmin
+typedef double (*p_66)(double, double);
+static p_66 q_66 __attribute__((__unused__)) = &fmin;
+#endif
+#ifndef fminf
+typedef float (*p_67)(float, float);
+static p_67 q_67 __attribute__((__unused__)) = &fminf;
+#endif
+#ifndef fminl
+typedef long double (*p_68)(long double, long double);
+static p_68 q_68 __attribute__((__unused__)) = &fminl;
+#endif
+#ifndef fmod
+typedef double (*p_69)(double, double);
+static p_69 q_69 __attribute__((__unused__)) = &fmod;
+#endif
+#ifndef fmodf
+typedef float (*p_70)(float, float);
+static p_70 q_70 __attribute__((__unused__)) = &fmodf;
+#endif
+#ifndef fmodl
+typedef long double (*p_71)(long double, long double);
+static p_71 q_71 __attribute__((__unused__)) = &fmodl;
+#endif
+#ifndef frexp
+typedef double (*p_72)(double, int *);
+static p_72 q_72 __attribute__((__unused__)) = &frexp;
+#endif
+#ifndef frexpf
+typedef float (*p_73)(float, int *);
+static p_73 q_73 __attribute__((__unused__)) = &frexpf;
+#endif
+#ifndef frexpl
+typedef long double (*p_74)(long double, int *);
+static p_74 q_74 __attribute__((__unused__)) = &frexpl;
+#endif
+#ifndef hypot
+typedef double (*p_75)(double, double);
+static p_75 q_75 __attribute__((__unused__)) = &hypot;
+#endif
+#ifndef hypotf
+typedef float (*p_76)(float, float);
+static p_76 q_76 __attribute__((__unused__)) = &hypotf;
+#endif
+#ifndef hypotl
+typedef long double (*p_77)(long double, long double);
+static p_77 q_77 __attribute__((__unused__)) = &hypotl;
+#endif
+#ifndef ilogb
+typedef int (*p_78)(double);
+static p_78 q_78 __attribute__((__unused__)) = &ilogb;
+#endif
+#ifndef ilogbf
+typedef int (*p_79)(float);
+static p_79 q_79 __attribute__((__unused__)) = &ilogbf;
+#endif
+#ifndef ilogbl
+typedef int (*p_80)(long double);
+static p_80 q_80 __attribute__((__unused__)) = &ilogbl;
+#endif
+#ifndef ldexp
+typedef double (*p_84)(double, int);
+static p_84 q_84 __attribute__((__unused__)) = &ldexp;
+#endif
+#ifndef ldexpf
+typedef float (*p_85)(float, int);
+static p_85 q_85 __attribute__((__unused__)) = &ldexpf;
+#endif
+#ifndef ldexpl
+typedef long double (*p_86)(long double, int);
+static p_86 q_86 __attribute__((__unused__)) = &ldexpl;
+#endif
+#ifndef lgamma
+typedef double (*p_87)(double);
+static p_87 q_87 __attribute__((__unused__)) = &lgamma;
+#endif
+#ifndef lgammaf
+typedef float (*p_88)(float);
+static p_88 q_88 __attribute__((__unused__)) = &lgammaf;
+#endif
+#ifndef lgammal
+typedef long double (*p_89)(long double);
+static p_89 q_89 __attribute__((__unused__)) = &lgammal;
+#endif
+#ifndef llrint
+typedef long long (*p_90)(double);
+static p_90 q_90 __attribute__((__unused__)) = &llrint;
+#endif
+#ifndef llrintf
+typedef long long (*p_91)(float);
+static p_91 q_91 __attribute__((__unused__)) = &llrintf;
+#endif
+#ifndef llrintl
+typedef long long (*p_92)(long double);
+static p_92 q_92 __attribute__((__unused__)) = &llrintl;
+#endif
+#ifndef llround
+typedef long long (*p_93)(double);
+static p_93 q_93 __attribute__((__unused__)) = &llround;
+#endif
+#ifndef llroundf
+typedef long long (*p_94)(float);
+static p_94 q_94 __attribute__((__unused__)) = &llroundf;
+#endif
+#ifndef llroundl
+typedef long long (*p_95)(long double);
+static p_95 q_95 __attribute__((__unused__)) = &llroundl;
+#endif
+#ifndef log
+typedef double (*p_96)(double);
+static p_96 q_96 __attribute__((__unused__)) = &log;
+#endif
+#ifndef log10
+typedef double (*p_97)(double);
+static p_97 q_97 __attribute__((__unused__)) = &log10;
+#endif
+#ifndef log10f
+typedef float (*p_98)(float);
+static p_98 q_98 __attribute__((__unused__)) = &log10f;
+#endif
+#ifndef log10l
+typedef long double (*p_99)(long double);
+static p_99 q_99 __attribute__((__unused__)) = &log10l;
+#endif
+#ifndef log1p
+typedef double (*p_100)(double);
+static p_100 q_100 __attribute__((__unused__)) = &log1p;
+#endif
+#ifndef log1pf
+typedef float (*p_101)(float);
+static p_101 q_101 __attribute__((__unused__)) = &log1pf;
+#endif
+#ifndef log1pl
+typedef long double (*p_102)(long double);
+static p_102 q_102 __attribute__((__unused__)) = &log1pl;
+#endif
+#ifndef log2
+typedef double (*p_103)(double);
+static p_103 q_103 __attribute__((__unused__)) = &log2;
+#endif
+#ifndef log2f
+typedef float (*p_104)(float);
+static p_104 q_104 __attribute__((__unused__)) = &log2f;
+#endif
+#ifndef log2l
+typedef long double (*p_105)(long double);
+static p_105 q_105 __attribute__((__unused__)) = &log2l;
+#endif
+#ifndef logb
+typedef double (*p_106)(double);
+static p_106 q_106 __attribute__((__unused__)) = &logb;
+#endif
+#ifndef logbf
+typedef float (*p_107)(float);
+static p_107 q_107 __attribute__((__unused__)) = &logbf;
+#endif
+#ifndef logbl
+typedef long double (*p_108)(long double);
+static p_108 q_108 __attribute__((__unused__)) = &logbl;
+#endif
+#ifndef logf
+typedef float (*p_109)(float);
+static p_109 q_109 __attribute__((__unused__)) = &logf;
+#endif
+#ifndef logl
+typedef long double (*p_110)(long double);
+static p_110 q_110 __attribute__((__unused__)) = &logl;
+#endif
+#ifndef lrint
+typedef long (*p_111)(double);
+static p_111 q_111 __attribute__((__unused__)) = &lrint;
+#endif
+#ifndef lrintf
+typedef long (*p_112)(float);
+static p_112 q_112 __attribute__((__unused__)) = &lrintf;
+#endif
+#ifndef lrintl
+typedef long (*p_113)(long double);
+static p_113 q_113 __attribute__((__unused__)) = &lrintl;
+#endif
+#ifndef lround
+typedef long (*p_114)(double);
+static p_114 q_114 __attribute__((__unused__)) = &lround;
+#endif
+#ifndef lroundf
+typedef long (*p_115)(float);
+static p_115 q_115 __attribute__((__unused__)) = &lroundf;
+#endif
+#ifndef lroundl
+typedef long (*p_116)(long double);
+static p_116 q_116 __attribute__((__unused__)) = &lroundl;
+#endif
+#ifndef modf
+typedef double (*p_117)(double, double *);
+static p_117 q_117 __attribute__((__unused__)) = &modf;
+#endif
+#ifndef modff
+typedef float (*p_118)(float, float *);
+static p_118 q_118 __attribute__((__unused__)) = &modff;
+#endif
+#ifndef modfl
+typedef long double (*p_119)(long double, long double *);
+static p_119 q_119 __attribute__((__unused__)) = &modfl;
+#endif
+#ifndef nan
+typedef double (*p_120)(const char *);
+static p_120 q_120 __attribute__((__unused__)) = &nan;
+#endif
+#ifndef nanf
+typedef float (*p_121)(const char *);
+static p_121 q_121 __attribute__((__unused__)) = &nanf;
+#endif
+#ifndef nanl
+typedef long double (*p_122)(const char *);
+static p_122 q_122 __attribute__((__unused__)) = &nanl;
+#endif
+#ifndef nearbyint
+typedef double (*p_123)(double);
+static p_123 q_123 __attribute__((__unused__)) = &nearbyint;
+#endif
+#ifndef nearbyintf
+typedef float (*p_124)(float);
+static p_124 q_124 __attribute__((__unused__)) = &nearbyintf;
+#endif
+#ifndef nearbyintl
+typedef long double (*p_125)(long double);
+static p_125 q_125 __attribute__((__unused__)) = &nearbyintl;
+#endif
+#ifndef nextafter
+typedef double (*p_126)(double, double);
+static p_126 q_126 __attribute__((__unused__)) = &nextafter;
+#endif
+#ifndef nextafterf
+typedef float (*p_127)(float, float);
+static p_127 q_127 __attribute__((__unused__)) = &nextafterf;
+#endif
+#ifndef nextafterl
+typedef long double (*p_128)(long double, long double);
+static p_128 q_128 __attribute__((__unused__)) = &nextafterl;
+#endif
+#ifndef nexttoward
+typedef double (*p_129)(double, long double);
+static p_129 q_129 __attribute__((__unused__)) = &nexttoward;
+#endif
+#ifndef nexttowardf
+typedef float (*p_130)(float, long double);
+static p_130 q_130 __attribute__((__unused__)) = &nexttowardf;
+#endif
+#ifndef nexttowardl
+typedef long double (*p_131)(long double, long double);
+static p_131 q_131 __attribute__((__unused__)) = &nexttowardl;
+#endif
+#ifndef pow
+typedef double (*p_132)(double, double);
+static p_132 q_132 __attribute__((__unused__)) = &pow;
+#endif
+#ifndef powf
+typedef float (*p_133)(float, float);
+static p_133 q_133 __attribute__((__unused__)) = &powf;
+#endif
+#ifndef powl
+typedef long double (*p_134)(long double, long double);
+static p_134 q_134 __attribute__((__unused__)) = &powl;
+#endif
+#ifndef remainder
+typedef double (*p_135)(double, double);
+static p_135 q_135 __attribute__((__unused__)) = &remainder;
+#endif
+#ifndef remainderf
+typedef float (*p_136)(float, float);
+static p_136 q_136 __attribute__((__unused__)) = &remainderf;
+#endif
+#ifndef remainderl
+typedef long double (*p_137)(long double, long double);
+static p_137 q_137 __attribute__((__unused__)) = &remainderl;
+#endif
+#ifndef remquo
+typedef double (*p_138)(double, double, int *);
+static p_138 q_138 __attribute__((__unused__)) = &remquo;
+#endif
+#ifndef remquof
+typedef float (*p_139)(float, float, int *);
+static p_139 q_139 __attribute__((__unused__)) = &remquof;
+#endif
+#ifndef remquol
+typedef long double (*p_140)(long double, long double, int *);
+static p_140 q_140 __attribute__((__unused__)) = &remquol;
+#endif
+#ifndef rint
+typedef double (*p_141)(double);
+static p_141 q_141 __attribute__((__unused__)) = &rint;
+#endif
+#ifndef rintf
+typedef float (*p_142)(float);
+static p_142 q_142 __attribute__((__unused__)) = &rintf;
+#endif
+#ifndef rintl
+typedef long double (*p_143)(long double);
+static p_143 q_143 __attribute__((__unused__)) = &rintl;
+#endif
+#ifndef round
+typedef double (*p_144)(double);
+static p_144 q_144 __attribute__((__unused__)) = &round;
+#endif
+#ifndef roundf
+typedef float (*p_145)(float);
+static p_145 q_145 __attribute__((__unused__)) = &roundf;
+#endif
+#ifndef roundl
+typedef long double (*p_146)(long double);
+static p_146 q_146 __attribute__((__unused__)) = &roundl;
+#endif
+#ifndef scalbln
+typedef double (*p_147)(double, long);
+static p_147 q_147 __attribute__((__unused__)) = &scalbln;
+#endif
+#ifndef scalblnf
+typedef float (*p_148)(float, long);
+static p_148 q_148 __attribute__((__unused__)) = &scalblnf;
+#endif
+#ifndef scalblnl
+typedef long double (*p_149)(long double, long);
+static p_149 q_149 __attribute__((__unused__)) = &scalblnl;
+#endif
+#ifndef scalbn
+typedef double (*p_150)(double, int);
+static p_150 q_150 __attribute__((__unused__)) = &scalbn;
+#endif
+#ifndef scalbnf
+typedef float (*p_151)(float, int);
+static p_151 q_151 __attribute__((__unused__)) = &scalbnf;
+#endif
+#ifndef scalbnl
+typedef long double (*p_152)(long double, int);
+static p_152 q_152 __attribute__((__unused__)) = &scalbnl;
+#endif
+#ifndef sin
+typedef double (*p_153)(double);
+static p_153 q_153 __attribute__((__unused__)) = &sin;
+#endif
+#ifndef sinf
+typedef float (*p_154)(float);
+static p_154 q_154 __attribute__((__unused__)) = &sinf;
+#endif
+#ifndef sinh
+typedef double (*p_155)(double);
+static p_155 q_155 __attribute__((__unused__)) = &sinh;
+#endif
+#ifndef sinhf
+typedef float (*p_156)(float);
+static p_156 q_156 __attribute__((__unused__)) = &sinhf;
+#endif
+#ifndef sinhl
+typedef long double (*p_157)(long double);
+static p_157 q_157 __attribute__((__unused__)) = &sinhl;
+#endif
+#ifndef sinl
+typedef long double (*p_158)(long double);
+static p_158 q_158 __attribute__((__unused__)) = &sinl;
+#endif
+#ifndef sqrt
+typedef double (*p_159)(double);
+static p_159 q_159 __attribute__((__unused__)) = &sqrt;
+#endif
+#ifndef sqrtf
+typedef float (*p_160)(float);
+static p_160 q_160 __attribute__((__unused__)) = &sqrtf;
+#endif
+#ifndef sqrtl
+typedef long double (*p_161)(long double);
+static p_161 q_161 __attribute__((__unused__)) = &sqrtl;
+#endif
+#ifndef tan
+typedef double (*p_162)(double);
+static p_162 q_162 __attribute__((__unused__)) = &tan;
+#endif
+#ifndef tanf
+typedef float (*p_163)(float);
+static p_163 q_163 __attribute__((__unused__)) = &tanf;
+#endif
+#ifndef tanh
+typedef double (*p_164)(double);
+static p_164 q_164 __attribute__((__unused__)) = &tanh;
+#endif
+#ifndef tanhf
+typedef float (*p_165)(float);
+static p_165 q_165 __attribute__((__unused__)) = &tanhf;
+#endif
+#ifndef tanhl
+typedef long double (*p_166)(long double);
+static p_166 q_166 __attribute__((__unused__)) = &tanhl;
+#endif
+#ifndef tanl
+typedef long double (*p_167)(long double);
+static p_167 q_167 __attribute__((__unused__)) = &tanl;
+#endif
+#ifndef tgamma
+typedef double (*p_168)(double);
+static p_168 q_168 __attribute__((__unused__)) = &tgamma;
+#endif
+#ifndef tgammaf
+typedef float (*p_169)(float);
+static p_169 q_169 __attribute__((__unused__)) = &tgammaf;
+#endif
+#ifndef tgammal
+typedef long double (*p_170)(long double);
+static p_170 q_170 __attribute__((__unused__)) = &tgammal;
+#endif
+#ifndef trunc
+typedef double (*p_171)(double);
+static p_171 q_171 __attribute__((__unused__)) = &trunc;
+#endif
+#ifndef truncf
+typedef float (*p_172)(float);
+static p_172 q_172 __attribute__((__unused__)) = &truncf;
+#endif
+#ifndef truncl
+typedef long double (*p_173)(long double);
+static p_173 q_173 __attribute__((__unused__)) = &truncl;
+#endif
 static int drem __attribute__((__unused__));
 static int dremf __attribute__((__unused__));
 static int fdlibm_ieee __attribute__((__unused__));

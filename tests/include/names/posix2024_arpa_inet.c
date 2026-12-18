@@ -50,6 +50,38 @@ typedef in_port_t *n_12;
 typedef socklen_t *n_13;
 typedef uint16_t *n_14;
 typedef uint32_t *n_15;
+#ifndef htonl
+typedef uint32_t (*p_0)(uint32_t);
+static p_0 q_0 __attribute__((__unused__)) = &htonl;
+#endif
+#ifndef htons
+typedef uint16_t (*p_1)(uint16_t);
+static p_1 q_1 __attribute__((__unused__)) = &htons;
+#endif
+#ifndef inet_addr
+typedef in_addr_t (*p_2)(const char *);
+static p_2 q_2 __attribute__((__unused__)) = &inet_addr;
+#endif
+#ifndef inet_ntoa
+typedef char *(*p_3)(struct in_addr);
+static p_3 q_3 __attribute__((__unused__)) = &inet_ntoa;
+#endif
+#ifndef inet_ntop
+typedef const char *(*p_4)(int, const void *restrict, char *restrict, socklen_t);
+static p_4 q_4 __attribute__((__unused__)) = &inet_ntop;
+#endif
+#ifndef inet_pton
+typedef int (*p_5)(int, const char *restrict, void *restrict);
+static p_5 q_5 __attribute__((__unused__)) = &inet_pton;
+#endif
+#ifndef ntohl
+typedef uint32_t (*p_6)(uint32_t);
+static p_6 q_6 __attribute__((__unused__)) = &ntohl;
+#endif
+#ifndef ntohs
+typedef uint16_t (*p_7)(uint16_t);
+static p_7 q_7 __attribute__((__unused__)) = &ntohs;
+#endif
 static int UIO_READ __attribute__((__unused__));
 static int UIO_SYSSPACE __attribute__((__unused__));
 static int UIO_USERSPACE __attribute__((__unused__));

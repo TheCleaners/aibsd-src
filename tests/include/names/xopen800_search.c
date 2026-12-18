@@ -52,6 +52,50 @@ typedef __typeof__(((ENTRY *)0)->key) *n_12;
 typedef char n_13[sizeof(struct entry)];
 typedef size_t *n_14;
 typedef char n_15[sizeof(ENTRY)];
+#ifndef hcreate
+typedef int (*p_0)(size_t);
+static p_0 q_0 __attribute__((__unused__)) = &hcreate;
+#endif
+#ifndef hdestroy
+typedef void (*p_1)(void);
+static p_1 q_1 __attribute__((__unused__)) = &hdestroy;
+#endif
+#ifndef hsearch
+typedef ENTRY *(*p_2)(ENTRY, ACTION);
+static p_2 q_2 __attribute__((__unused__)) = &hsearch;
+#endif
+#ifndef insque
+typedef void (*p_3)(void *, void *);
+static p_3 q_3 __attribute__((__unused__)) = &insque;
+#endif
+#ifndef lfind
+typedef void *(*p_4)(const void *, const void *, size_t *, size_t, int (*)(const void *, const void *));
+static p_4 q_4 __attribute__((__unused__)) = &lfind;
+#endif
+#ifndef lsearch
+typedef void *(*p_5)(const void *, void *, size_t *, size_t, int (*)(const void *, const void *));
+static p_5 q_5 __attribute__((__unused__)) = &lsearch;
+#endif
+#ifndef remque
+typedef void (*p_6)(void *);
+static p_6 q_6 __attribute__((__unused__)) = &remque;
+#endif
+#ifndef tdelete
+typedef void *(*p_7)(const void *restrict, posix_tnode **restrict, int(*)(const void *, const void *));
+static p_7 q_7 __attribute__((__unused__)) = &tdelete;
+#endif
+#ifndef tfind
+typedef posix_tnode *(*p_8)(const void *, posix_tnode *const *, int(*)(const void *, const void *));
+static p_8 q_8 __attribute__((__unused__)) = &tfind;
+#endif
+#ifndef tsearch
+typedef posix_tnode *(*p_9)(const void *, posix_tnode **, int(*)(const void *, const void *));
+static p_9 q_9 __attribute__((__unused__)) = &tsearch;
+#endif
+#ifndef twalk
+typedef void (*p_10)(const posix_tnode *, void (*)(const posix_tnode *, VISIT, int));
+static p_10 q_10 __attribute__((__unused__)) = &twalk;
+#endif
 static int bsearch __attribute__((__unused__));
 static int hcreate_r __attribute__((__unused__));
 static int hdestroy1 __attribute__((__unused__));

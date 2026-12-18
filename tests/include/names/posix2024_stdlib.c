@@ -237,6 +237,206 @@ typedef __typeof__(MB_CUR_MAX) *n_72;
 typedef __typeof__(RAND_MAX) *n_73;
 #endif
 typedef size_t *n_74;
+#ifndef _Exit
+typedef void (*p_0)(int);
+static p_0 q_0 __attribute__((__unused__)) = &_Exit;
+#endif
+#ifndef abort
+typedef void (*p_2)(void);
+static p_2 q_2 __attribute__((__unused__)) = &abort;
+#endif
+#ifndef abs
+typedef int (*p_3)(int);
+static p_3 q_3 __attribute__((__unused__)) = &abs;
+#endif
+#ifndef aligned_alloc
+typedef void *(*p_4)(size_t, size_t);
+static p_4 q_4 __attribute__((__unused__)) = &aligned_alloc;
+#endif
+#ifndef at_quick_exit
+typedef int (*p_5)(void (*)(void));
+static p_5 q_5 __attribute__((__unused__)) = &at_quick_exit;
+#endif
+#ifndef atexit
+typedef int (*p_6)(void (*)(void));
+static p_6 q_6 __attribute__((__unused__)) = &atexit;
+#endif
+#ifndef atof
+typedef double (*p_7)(const char *);
+static p_7 q_7 __attribute__((__unused__)) = &atof;
+#endif
+#ifndef atoi
+typedef int (*p_8)(const char *);
+static p_8 q_8 __attribute__((__unused__)) = &atoi;
+#endif
+#ifndef atol
+typedef long (*p_9)(const char *);
+static p_9 q_9 __attribute__((__unused__)) = &atol;
+#endif
+#ifndef atoll
+typedef long long (*p_10)(const char *);
+static p_10 q_10 __attribute__((__unused__)) = &atoll;
+#endif
+#ifndef bsearch
+typedef void *(*p_11)(const void *, const void *, size_t, size_t, int (*)(const void *, const void *));
+static p_11 q_11 __attribute__((__unused__)) = &bsearch;
+#endif
+#ifndef calloc
+typedef void *(*p_12)(size_t, size_t);
+static p_12 q_12 __attribute__((__unused__)) = &calloc;
+#endif
+#ifndef div
+typedef div_t (*p_13)(int, int);
+static p_13 q_13 __attribute__((__unused__)) = &div;
+#endif
+#ifndef exit
+typedef void (*p_16)(int);
+static p_16 q_16 __attribute__((__unused__)) = &exit;
+#endif
+#ifndef free
+typedef void (*p_17)(void *);
+static p_17 q_17 __attribute__((__unused__)) = &free;
+#endif
+#ifndef getenv
+typedef char *(*p_18)(const char *);
+static p_18 q_18 __attribute__((__unused__)) = &getenv;
+#endif
+#ifndef getsubopt
+typedef int (*p_19)(char **restrict, char *const *restrict, char **restrict);
+static p_19 q_19 __attribute__((__unused__)) = &getsubopt;
+#endif
+#ifndef labs
+typedef long (*p_24)(long);
+static p_24 q_24 __attribute__((__unused__)) = &labs;
+#endif
+#ifndef ldiv
+typedef ldiv_t (*p_26)(long, long);
+static p_26 q_26 __attribute__((__unused__)) = &ldiv;
+#endif
+#ifndef llabs
+typedef long long (*p_27)(long long);
+static p_27 q_27 __attribute__((__unused__)) = &llabs;
+#endif
+#ifndef lldiv
+typedef lldiv_t (*p_28)(long long, long long);
+static p_28 q_28 __attribute__((__unused__)) = &lldiv;
+#endif
+#ifndef malloc
+typedef void *(*p_30)(size_t);
+static p_30 q_30 __attribute__((__unused__)) = &malloc;
+#endif
+#ifndef mblen
+typedef int (*p_31)(const char *, size_t);
+static p_31 q_31 __attribute__((__unused__)) = &mblen;
+#endif
+#ifndef mbstowcs
+typedef size_t (*p_32)(wchar_t *restrict, const char *restrict, size_t);
+static p_32 q_32 __attribute__((__unused__)) = &mbstowcs;
+#endif
+#ifndef mbtowc
+typedef int (*p_33)(wchar_t *restrict, const char *restrict, size_t);
+static p_33 q_33 __attribute__((__unused__)) = &mbtowc;
+#endif
+#ifndef mkdtemp
+typedef char *(*p_34)(char *);
+static p_34 q_34 __attribute__((__unused__)) = &mkdtemp;
+#endif
+#ifndef mkostemp
+typedef int (*p_35)(char *, int);
+static p_35 q_35 __attribute__((__unused__)) = &mkostemp;
+#endif
+#ifndef mkstemp
+typedef int (*p_36)(char *);
+static p_36 q_36 __attribute__((__unused__)) = &mkstemp;
+#endif
+#ifndef posix_memalign
+typedef int (*p_39)(void **, size_t, size_t);
+static p_39 q_39 __attribute__((__unused__)) = &posix_memalign;
+#endif
+#ifndef qsort
+typedef void (*p_44)(void *, size_t, size_t, int (*)(const void *, const void *));
+static p_44 q_44 __attribute__((__unused__)) = &qsort;
+#endif
+#ifndef qsort_r
+typedef void (*p_45)(void *, size_t, size_t, int (*)(const void *, const void *, void *), void *);
+static p_45 q_45 __attribute__((__unused__)) = &qsort_r;
+#endif
+#ifndef quick_exit
+typedef void (*p_46)(int);
+static p_46 q_46 __attribute__((__unused__)) = &quick_exit;
+#endif
+#ifndef rand
+typedef int (*p_47)(void);
+static p_47 q_47 __attribute__((__unused__)) = &rand;
+#endif
+#ifndef realloc
+typedef void *(*p_49)(void *, size_t);
+static p_49 q_49 __attribute__((__unused__)) = &realloc;
+#endif
+#ifndef reallocarray
+typedef void *(*p_50)(void *, size_t, size_t);
+static p_50 q_50 __attribute__((__unused__)) = &reallocarray;
+#endif
+#ifndef realpath
+typedef char *(*p_51)(const char *restrict, char *restrict);
+static p_51 q_51 __attribute__((__unused__)) = &realpath;
+#endif
+#ifndef secure_getenv
+typedef char *(*p_52)(const char *);
+static p_52 q_52 __attribute__((__unused__)) = &secure_getenv;
+#endif
+#ifndef setenv
+typedef int (*p_54)(const char *, const char *, int);
+static p_54 q_54 __attribute__((__unused__)) = &setenv;
+#endif
+#ifndef srand
+typedef void (*p_57)(unsigned);
+static p_57 q_57 __attribute__((__unused__)) = &srand;
+#endif
+#ifndef strtod
+typedef double (*p_60)(const char *restrict, char **restrict);
+static p_60 q_60 __attribute__((__unused__)) = &strtod;
+#endif
+#ifndef strtof
+typedef float (*p_61)(const char *restrict, char **restrict);
+static p_61 q_61 __attribute__((__unused__)) = &strtof;
+#endif
+#ifndef strtol
+typedef long (*p_62)(const char *restrict, char **restrict, int);
+static p_62 q_62 __attribute__((__unused__)) = &strtol;
+#endif
+#ifndef strtold
+typedef long double (*p_63)(const char *restrict, char **restrict);
+static p_63 q_63 __attribute__((__unused__)) = &strtold;
+#endif
+#ifndef strtoll
+typedef long long (*p_64)(const char *restrict, char **restrict, int);
+static p_64 q_64 __attribute__((__unused__)) = &strtoll;
+#endif
+#ifndef strtoul
+typedef unsigned long (*p_65)(const char *restrict, char **restrict, int);
+static p_65 q_65 __attribute__((__unused__)) = &strtoul;
+#endif
+#ifndef strtoull
+typedef unsigned long long (*p_66)(const char *restrict, char **restrict, int);
+static p_66 q_66 __attribute__((__unused__)) = &strtoull;
+#endif
+#ifndef system
+typedef int (*p_67)(const char *);
+static p_67 q_67 __attribute__((__unused__)) = &system;
+#endif
+#ifndef unsetenv
+typedef int (*p_69)(const char *);
+static p_69 q_69 __attribute__((__unused__)) = &unsetenv;
+#endif
+#ifndef wcstombs
+typedef size_t (*p_70)(char *restrict, const wchar_t *restrict, size_t);
+static p_70 q_70 __attribute__((__unused__)) = &wcstombs;
+#endif
+#ifndef wctomb
+typedef int (*p_71)(char *, wchar_t);
+static p_71 q_71 __attribute__((__unused__)) = &wctomb;
+#endif
 static int arc4random __attribute__((__unused__));
 static int arc4random_addrandom __attribute__((__unused__));
 static int arc4random_buf __attribute__((__unused__));

@@ -81,6 +81,50 @@ typedef __typeof__(fetestexcept) *n_20;
 typedef __typeof__(feupdateenv) *n_21;
 #endif
 typedef fenv_t *n_22;
+#ifndef feclearexcept
+typedef int (*p_0)(int);
+static p_0 q_0 __attribute__((__unused__)) = &feclearexcept;
+#endif
+#ifndef fegetenv
+typedef int (*p_1)(fenv_t *);
+static p_1 q_1 __attribute__((__unused__)) = &fegetenv;
+#endif
+#ifndef fegetexceptflag
+typedef int (*p_2)(fexcept_t *, int);
+static p_2 q_2 __attribute__((__unused__)) = &fegetexceptflag;
+#endif
+#ifndef fegetround
+typedef int (*p_3)(void);
+static p_3 q_3 __attribute__((__unused__)) = &fegetround;
+#endif
+#ifndef feholdexcept
+typedef int (*p_4)(fenv_t *);
+static p_4 q_4 __attribute__((__unused__)) = &feholdexcept;
+#endif
+#ifndef feraiseexcept
+typedef int (*p_5)(int);
+static p_5 q_5 __attribute__((__unused__)) = &feraiseexcept;
+#endif
+#ifndef fesetenv
+typedef int (*p_6)(const fenv_t *);
+static p_6 q_6 __attribute__((__unused__)) = &fesetenv;
+#endif
+#ifndef fesetexceptflag
+typedef int (*p_7)(const fexcept_t *, int);
+static p_7 q_7 __attribute__((__unused__)) = &fesetexceptflag;
+#endif
+#ifndef fesetround
+typedef int (*p_8)(int);
+static p_8 q_8 __attribute__((__unused__)) = &fesetround;
+#endif
+#ifndef fetestexcept
+typedef int (*p_9)(int);
+static p_9 q_9 __attribute__((__unused__)) = &fetestexcept;
+#endif
+#ifndef feupdateenv
+typedef int (*p_10)(const fenv_t *);
+static p_10 q_10 __attribute__((__unused__)) = &feupdateenv;
+#endif
 static int fedisableexcept __attribute__((__unused__));
 static int feenableexcept __attribute__((__unused__));
 

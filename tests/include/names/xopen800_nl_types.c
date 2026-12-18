@@ -35,5 +35,17 @@ typedef __typeof__(catgets) *n_5;
 #ifndef catopen
 typedef __typeof__(catopen) *n_6;
 #endif
+#ifndef catclose
+typedef int (*p_0)(nl_catd);
+static p_0 q_0 __attribute__((__unused__)) = &catclose;
+#endif
+#ifndef catgets
+typedef char *(*p_1)(nl_catd, int, int, const char *);
+static p_1 q_1 __attribute__((__unused__)) = &catgets;
+#endif
+#ifndef catopen
+typedef nl_catd (*p_2)(const char *, int);
+static p_2 q_2 __attribute__((__unused__)) = &catopen;
+#endif
 
 int names_xopen800_nl_types;

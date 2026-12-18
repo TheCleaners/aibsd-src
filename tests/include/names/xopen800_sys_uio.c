@@ -25,6 +25,14 @@ typedef __typeof__(((struct iovec *)0)->iov_len) *n_3;
 typedef char n_4[sizeof(struct iovec)];
 typedef size_t *n_5;
 typedef ssize_t *n_6;
+#ifndef readv
+typedef ssize_t (*p_0)(int, const struct iovec *, int);
+static p_0 q_0 __attribute__((__unused__)) = &readv;
+#endif
+#ifndef writev
+typedef ssize_t (*p_1)(int, const struct iovec *, int);
+static p_1 q_1 __attribute__((__unused__)) = &writev;
+#endif
 static int UIO_READ __attribute__((__unused__));
 static int UIO_SYSSPACE __attribute__((__unused__));
 static int UIO_USERSPACE __attribute__((__unused__));

@@ -28,5 +28,21 @@ typedef __typeof__(sigsetjmp) *n_3;
 #endif
 typedef jmp_buf *n_4;
 typedef sigjmp_buf *n_5;
+#ifndef longjmp
+typedef void (*p_0)(jmp_buf, int);
+static p_0 q_0 __attribute__((__unused__)) = &longjmp;
+#endif
+#ifndef setjmp
+typedef int (*p_1)(jmp_buf);
+static p_1 q_1 __attribute__((__unused__)) = &setjmp;
+#endif
+#ifndef siglongjmp
+typedef void (*p_2)(sigjmp_buf, int);
+static p_2 q_2 __attribute__((__unused__)) = &siglongjmp;
+#endif
+#ifndef sigsetjmp
+typedef int (*p_3)(sigjmp_buf, int);
+static p_3 q_3 __attribute__((__unused__)) = &sigsetjmp;
+#endif
 
 int names_xopen800_setjmp;

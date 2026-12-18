@@ -59,6 +59,18 @@ typedef char n_19[sizeof(struct semid_ds)];
 typedef pid_t *n_20;
 typedef size_t *n_21;
 typedef time_t *n_22;
+#ifndef semctl
+typedef int (*p_0)(int, int, int, ...);
+static p_0 q_0 __attribute__((__unused__)) = &semctl;
+#endif
+#ifndef semget
+typedef int (*p_1)(key_t, int, int);
+static p_1 q_1 __attribute__((__unused__)) = &semget;
+#endif
+#ifndef semop
+typedef int (*p_2)(int, struct sembuf *, size_t);
+static p_2 q_2 __attribute__((__unused__)) = &semop;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

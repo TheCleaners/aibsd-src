@@ -59,6 +59,14 @@ typedef __typeof__(((struct pollfd *)0)->revents) *n_15;
 typedef char n_16[sizeof(struct pollfd)];
 typedef char n_17[sizeof(struct timespec)];
 typedef sigset_t *n_18;
+#ifndef poll
+typedef int (*p_0)(struct pollfd [], nfds_t, int);
+static p_0 q_0 __attribute__((__unused__)) = &poll;
+#endif
+#ifndef ppoll
+typedef int (*p_1)(struct pollfd [], nfds_t, const struct timespec *restrict, const sigset_t *restrict);
+static p_1 q_1 __attribute__((__unused__)) = &ppoll;
+#endif
 #ifdef INFTIM
 #error "INFTIM is visible"
 #endif

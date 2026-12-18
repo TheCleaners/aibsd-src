@@ -38,6 +38,9 @@ or not yet are listed in names.exceptions with the reason; the
 generator leaves them out and fails on an exception that no longer
 matches a name.
 
+names.protos holds the function declarations; each becomes a check
+that the header declares the function with a compatible type.
+
 names.hidden holds the names a header declares only as an extension.
 The strict modes must hide them: each becomes a check that breaks the
 build when the name shows (a macro is defined, an identifier is
@@ -87,6 +90,27 @@ def hide(kind, name, i):
     # A tag used with the other keyword conflicts with the header's.
     other = "union" if kind == "struct" else "struct"
     return f"typedef {other} {name} *h_{i};\n"
+
+
+def load_protos():
+    out = {}
+    for line in open(os.path.join(HERE, "names.protos")):
+        line = line.rstrip("\n")
+        if line and not line.startswith("#"):
+            hdr, name, opt, decl = line.split("\t")
+            out.setdefault(hdr, []).append((name, opt.split(), decl))
+    return out
+
+
+def proto(name, decl, i):
+    """C text that compiles only if the declaration has this type."""
+    decl = re.sub(r"\b_Noreturn\s+", "", decl)
+    ptr = re.sub(r"\b" + re.escape(name) + r"\s*\(", f"(*p_{i})(", decl, count=1)
+    # An initializer, not __builtin_types_compatible_p: GCC folds the
+    # const and noreturn attributes into the function type.
+    return (f"#ifndef {name}\ntypedef {ptr};\n"
+            f"static p_{i} q_{i} __attribute__((__unused__)) = &{name};\n"
+            "#endif\n")
 
 
 def load_names():
@@ -162,6 +186,7 @@ def main():
         probe = sys.argv[2].split()
     exc = load_exceptions()
     hidden = load_hidden()
+    protos = load_protos()
     used = set()
     items = {m: {} for m in MODES}   # mode -> headers -> {(kind, name)}
     for std, hdr, kind, name, opt in load_names():
@@ -200,6 +225,14 @@ def main():
                 incs.append(inc)
                 if mode == "c23":
                     continue
+                for j, (n, opt, decl) in enumerate(protos.get(hdrs, ())):
+                    if mode == "posix2024" and "XSI" in opt:
+                        continue
+                    key = (mode, hdrs, "proto:" + n)
+                    if key in exc:
+                        used.add(key)
+                        continue
+                    body.append(proto(n, decl, j))
                 for j, (kind, n) in enumerate(sorted(hidden.get(hdrs, ()))):
                     key = (mode, hdrs, "hide:" + n)
                     if key in exc:

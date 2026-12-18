@@ -279,6 +279,270 @@ typedef __typeof__(FOPEN_MAX) *n_86;
 typedef __typeof__(TMP_MAX) *n_87;
 #endif
 typedef FILE *n_88;
+#ifndef clearerr
+typedef void (*p_0)(FILE *);
+static p_0 q_0 __attribute__((__unused__)) = &clearerr;
+#endif
+#ifndef ctermid
+typedef char *(*p_1)(char *);
+static p_1 q_1 __attribute__((__unused__)) = &ctermid;
+#endif
+#ifndef dprintf
+typedef int (*p_2)(int, const char *restrict, ...);
+static p_2 q_2 __attribute__((__unused__)) = &dprintf;
+#endif
+#ifndef fclose
+typedef int (*p_3)(FILE *);
+static p_3 q_3 __attribute__((__unused__)) = &fclose;
+#endif
+#ifndef fdopen
+typedef FILE *(*p_4)(int, const char *);
+static p_4 q_4 __attribute__((__unused__)) = &fdopen;
+#endif
+#ifndef feof
+typedef int (*p_5)(FILE *);
+static p_5 q_5 __attribute__((__unused__)) = &feof;
+#endif
+#ifndef ferror
+typedef int (*p_6)(FILE *);
+static p_6 q_6 __attribute__((__unused__)) = &ferror;
+#endif
+#ifndef fflush
+typedef int (*p_7)(FILE *);
+static p_7 q_7 __attribute__((__unused__)) = &fflush;
+#endif
+#ifndef fgetc
+typedef int (*p_8)(FILE *);
+static p_8 q_8 __attribute__((__unused__)) = &fgetc;
+#endif
+#ifndef fgetpos
+typedef int (*p_9)(FILE *restrict, fpos_t *restrict);
+static p_9 q_9 __attribute__((__unused__)) = &fgetpos;
+#endif
+#ifndef fgets
+typedef char *(*p_10)(char *restrict, int, FILE *restrict);
+static p_10 q_10 __attribute__((__unused__)) = &fgets;
+#endif
+#ifndef fileno
+typedef int (*p_11)(FILE *);
+static p_11 q_11 __attribute__((__unused__)) = &fileno;
+#endif
+#ifndef flockfile
+typedef void (*p_12)(FILE *);
+static p_12 q_12 __attribute__((__unused__)) = &flockfile;
+#endif
+#ifndef fmemopen
+typedef FILE *(*p_13)(void *restrict, size_t, const char *restrict);
+static p_13 q_13 __attribute__((__unused__)) = &fmemopen;
+#endif
+#ifndef fopen
+typedef FILE *(*p_14)(const char *restrict, const char *restrict);
+static p_14 q_14 __attribute__((__unused__)) = &fopen;
+#endif
+#ifndef fprintf
+typedef int (*p_15)(FILE *restrict, const char *restrict, ...);
+static p_15 q_15 __attribute__((__unused__)) = &fprintf;
+#endif
+#ifndef fputc
+typedef int (*p_16)(int, FILE *);
+static p_16 q_16 __attribute__((__unused__)) = &fputc;
+#endif
+#ifndef fputs
+typedef int (*p_17)(const char *restrict, FILE *restrict);
+static p_17 q_17 __attribute__((__unused__)) = &fputs;
+#endif
+#ifndef fread
+typedef size_t (*p_18)(void *restrict, size_t, size_t, FILE *restrict);
+static p_18 q_18 __attribute__((__unused__)) = &fread;
+#endif
+#ifndef freopen
+typedef FILE *(*p_19)(const char *restrict, const char *restrict, FILE *restrict);
+static p_19 q_19 __attribute__((__unused__)) = &freopen;
+#endif
+#ifndef fscanf
+typedef int (*p_20)(FILE *restrict, const char *restrict, ...);
+static p_20 q_20 __attribute__((__unused__)) = &fscanf;
+#endif
+#ifndef fseek
+typedef int (*p_21)(FILE *, long, int);
+static p_21 q_21 __attribute__((__unused__)) = &fseek;
+#endif
+#ifndef fseeko
+typedef int (*p_22)(FILE *, off_t, int);
+static p_22 q_22 __attribute__((__unused__)) = &fseeko;
+#endif
+#ifndef fsetpos
+typedef int (*p_23)(FILE *, const fpos_t *);
+static p_23 q_23 __attribute__((__unused__)) = &fsetpos;
+#endif
+#ifndef ftell
+typedef long (*p_24)(FILE *);
+static p_24 q_24 __attribute__((__unused__)) = &ftell;
+#endif
+#ifndef ftello
+typedef off_t (*p_25)(FILE *);
+static p_25 q_25 __attribute__((__unused__)) = &ftello;
+#endif
+#ifndef ftrylockfile
+typedef int (*p_26)(FILE *);
+static p_26 q_26 __attribute__((__unused__)) = &ftrylockfile;
+#endif
+#ifndef funlockfile
+typedef void (*p_27)(FILE *);
+static p_27 q_27 __attribute__((__unused__)) = &funlockfile;
+#endif
+#ifndef fwrite
+typedef size_t (*p_28)(const void *restrict, size_t, size_t, FILE *restrict);
+static p_28 q_28 __attribute__((__unused__)) = &fwrite;
+#endif
+#ifndef getc
+typedef int (*p_29)(FILE *);
+static p_29 q_29 __attribute__((__unused__)) = &getc;
+#endif
+#ifndef getc_unlocked
+typedef int (*p_30)(FILE *);
+static p_30 q_30 __attribute__((__unused__)) = &getc_unlocked;
+#endif
+#ifndef getchar
+typedef int (*p_31)(void);
+static p_31 q_31 __attribute__((__unused__)) = &getchar;
+#endif
+#ifndef getchar_unlocked
+typedef int (*p_32)(void);
+static p_32 q_32 __attribute__((__unused__)) = &getchar_unlocked;
+#endif
+#ifndef getdelim
+typedef ssize_t (*p_33)(char **restrict, size_t *restrict, int, FILE *restrict);
+static p_33 q_33 __attribute__((__unused__)) = &getdelim;
+#endif
+#ifndef getline
+typedef ssize_t (*p_34)(char **restrict, size_t *restrict, FILE *restrict);
+static p_34 q_34 __attribute__((__unused__)) = &getline;
+#endif
+#ifndef open_memstream
+typedef FILE *(*p_35)(char **, size_t *);
+static p_35 q_35 __attribute__((__unused__)) = &open_memstream;
+#endif
+#ifndef pclose
+typedef int (*p_36)(FILE *);
+static p_36 q_36 __attribute__((__unused__)) = &pclose;
+#endif
+#ifndef perror
+typedef void (*p_37)(const char *);
+static p_37 q_37 __attribute__((__unused__)) = &perror;
+#endif
+#ifndef popen
+typedef FILE *(*p_38)(const char *, const char *);
+static p_38 q_38 __attribute__((__unused__)) = &popen;
+#endif
+#ifndef printf
+typedef int (*p_39)(const char *restrict, ...);
+static p_39 q_39 __attribute__((__unused__)) = &printf;
+#endif
+#ifndef putc
+typedef int (*p_40)(int, FILE *);
+static p_40 q_40 __attribute__((__unused__)) = &putc;
+#endif
+#ifndef putc_unlocked
+typedef int (*p_41)(int, FILE *);
+static p_41 q_41 __attribute__((__unused__)) = &putc_unlocked;
+#endif
+#ifndef putchar
+typedef int (*p_42)(int);
+static p_42 q_42 __attribute__((__unused__)) = &putchar;
+#endif
+#ifndef putchar_unlocked
+typedef int (*p_43)(int);
+static p_43 q_43 __attribute__((__unused__)) = &putchar_unlocked;
+#endif
+#ifndef puts
+typedef int (*p_44)(const char *);
+static p_44 q_44 __attribute__((__unused__)) = &puts;
+#endif
+#ifndef remove
+typedef int (*p_45)(const char *);
+static p_45 q_45 __attribute__((__unused__)) = &remove;
+#endif
+#ifndef rename
+typedef int (*p_46)(const char *, const char *);
+static p_46 q_46 __attribute__((__unused__)) = &rename;
+#endif
+#ifndef renameat
+typedef int (*p_47)(int, const char *, int, const char *);
+static p_47 q_47 __attribute__((__unused__)) = &renameat;
+#endif
+#ifndef rewind
+typedef void (*p_48)(FILE *);
+static p_48 q_48 __attribute__((__unused__)) = &rewind;
+#endif
+#ifndef scanf
+typedef int (*p_49)(const char *restrict, ...);
+static p_49 q_49 __attribute__((__unused__)) = &scanf;
+#endif
+#ifndef setbuf
+typedef void (*p_50)(FILE *restrict, char *restrict);
+static p_50 q_50 __attribute__((__unused__)) = &setbuf;
+#endif
+#ifndef setvbuf
+typedef int (*p_51)(FILE *restrict, char *restrict, int, size_t);
+static p_51 q_51 __attribute__((__unused__)) = &setvbuf;
+#endif
+#ifndef snprintf
+typedef int (*p_52)(char *restrict, size_t, const char *restrict, ...);
+static p_52 q_52 __attribute__((__unused__)) = &snprintf;
+#endif
+#ifndef sprintf
+typedef int (*p_53)(char *restrict, const char *restrict, ...);
+static p_53 q_53 __attribute__((__unused__)) = &sprintf;
+#endif
+#ifndef sscanf
+typedef int (*p_54)(const char *restrict, const char *restrict, ...);
+static p_54 q_54 __attribute__((__unused__)) = &sscanf;
+#endif
+#ifndef tmpfile
+typedef FILE *(*p_55)(void);
+static p_55 q_55 __attribute__((__unused__)) = &tmpfile;
+#endif
+#ifndef tmpnam
+typedef char *(*p_56)(char *);
+static p_56 q_56 __attribute__((__unused__)) = &tmpnam;
+#endif
+#ifndef ungetc
+typedef int (*p_57)(int, FILE *);
+static p_57 q_57 __attribute__((__unused__)) = &ungetc;
+#endif
+#ifndef vdprintf
+typedef int (*p_58)(int, const char *restrict, va_list);
+static p_58 q_58 __attribute__((__unused__)) = &vdprintf;
+#endif
+#ifndef vfprintf
+typedef int (*p_59)(FILE *restrict, const char *restrict, va_list);
+static p_59 q_59 __attribute__((__unused__)) = &vfprintf;
+#endif
+#ifndef vfscanf
+typedef int (*p_60)(FILE *restrict, const char *restrict, va_list);
+static p_60 q_60 __attribute__((__unused__)) = &vfscanf;
+#endif
+#ifndef vprintf
+typedef int (*p_61)(const char *restrict, va_list);
+static p_61 q_61 __attribute__((__unused__)) = &vprintf;
+#endif
+#ifndef vscanf
+typedef int (*p_62)(const char *restrict, va_list);
+static p_62 q_62 __attribute__((__unused__)) = &vscanf;
+#endif
+#ifndef vsnprintf
+typedef int (*p_63)(char *restrict, size_t, const char *restrict, va_list);
+static p_63 q_63 __attribute__((__unused__)) = &vsnprintf;
+#endif
+#ifndef vsprintf
+typedef int (*p_64)(char *restrict, const char *restrict, va_list);
+static p_64 q_64 __attribute__((__unused__)) = &vsprintf;
+#endif
+#ifndef vsscanf
+typedef int (*p_65)(const char *restrict, const char *restrict, va_list);
+static p_65 q_65 __attribute__((__unused__)) = &vsscanf;
+#endif
 static int cuserid __attribute__((__unused__));
 static int fflush_unlocked __attribute__((__unused__));
 static int fgetln __attribute__((__unused__));

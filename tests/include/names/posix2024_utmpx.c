@@ -65,6 +65,30 @@ typedef __typeof__(((struct utmpx *)0)->ut_user) *n_19;
 typedef char n_20[sizeof(struct timeval)];
 typedef char n_21[sizeof(struct utmpx)];
 typedef pid_t *n_22;
+#ifndef endutxent
+typedef void (*p_0)(void);
+static p_0 q_0 __attribute__((__unused__)) = &endutxent;
+#endif
+#ifndef getutxent
+typedef struct utmpx *(*p_1)(void);
+static p_1 q_1 __attribute__((__unused__)) = &getutxent;
+#endif
+#ifndef getutxid
+typedef struct utmpx *(*p_2)(const struct utmpx *);
+static p_2 q_2 __attribute__((__unused__)) = &getutxid;
+#endif
+#ifndef getutxline
+typedef struct utmpx *(*p_3)(const struct utmpx *);
+static p_3 q_3 __attribute__((__unused__)) = &getutxline;
+#endif
+#ifndef pututxline
+typedef struct utmpx *(*p_4)(const struct utmpx *);
+static p_4 q_4 __attribute__((__unused__)) = &pututxline;
+#endif
+#ifndef setutxent
+typedef void (*p_5)(void);
+static p_5 q_5 __attribute__((__unused__)) = &setutxent;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

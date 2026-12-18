@@ -35,6 +35,22 @@ typedef char n_9[sizeof(struct passwd)];
 typedef gid_t *n_10;
 typedef size_t *n_11;
 typedef uid_t *n_12;
+#ifndef getpwnam
+typedef struct passwd *(*p_2)(const char *);
+static p_2 q_2 __attribute__((__unused__)) = &getpwnam;
+#endif
+#ifndef getpwnam_r
+typedef int (*p_3)(const char *, struct passwd *, char *, size_t, struct passwd **);
+static p_3 q_3 __attribute__((__unused__)) = &getpwnam_r;
+#endif
+#ifndef getpwuid
+typedef struct passwd *(*p_4)(uid_t);
+static p_4 q_4 __attribute__((__unused__)) = &getpwuid;
+#endif
+#ifndef getpwuid_r
+typedef int (*p_5)(uid_t, struct passwd *, char *, size_t, struct passwd **);
+static p_5 q_5 __attribute__((__unused__)) = &getpwuid_r;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int setpassent __attribute__((__unused__));

@@ -379,6 +379,98 @@ typedef char n_143[sizeof(siginfo_t)];
 typedef char n_144[sizeof(stack_t)];
 typedef char n_145[sizeof(ucontext_t)];
 typedef char n_146[sizeof(union sigval)];
+#ifndef kill
+typedef int (*p_0)(pid_t, int);
+static p_0 q_0 __attribute__((__unused__)) = &kill;
+#endif
+#ifndef killpg
+typedef int (*p_1)(pid_t, int);
+static p_1 q_1 __attribute__((__unused__)) = &killpg;
+#endif
+#ifndef psiginfo
+typedef void (*p_2)(const siginfo_t *, const char *);
+static p_2 q_2 __attribute__((__unused__)) = &psiginfo;
+#endif
+#ifndef psignal
+typedef void (*p_3)(int, const char *);
+static p_3 q_3 __attribute__((__unused__)) = &psignal;
+#endif
+#ifndef pthread_kill
+typedef int (*p_4)(pthread_t, int);
+static p_4 q_4 __attribute__((__unused__)) = &pthread_kill;
+#endif
+#ifndef pthread_sigmask
+typedef int (*p_5)(int, const sigset_t *restrict, sigset_t *restrict);
+static p_5 q_5 __attribute__((__unused__)) = &pthread_sigmask;
+#endif
+#ifndef raise
+typedef int (*p_6)(int);
+static p_6 q_6 __attribute__((__unused__)) = &raise;
+#endif
+#ifndef sig2str
+typedef int (*p_7)(int, char *);
+static p_7 q_7 __attribute__((__unused__)) = &sig2str;
+#endif
+#ifndef sigaction
+typedef int (*p_8)(int, const struct sigaction *restrict, struct sigaction *restrict);
+static p_8 q_8 __attribute__((__unused__)) = &sigaction;
+#endif
+#ifndef sigaddset
+typedef int (*p_9)(sigset_t *, int);
+static p_9 q_9 __attribute__((__unused__)) = &sigaddset;
+#endif
+#ifndef sigaltstack
+typedef int (*p_10)(const stack_t *restrict, stack_t *restrict);
+static p_10 q_10 __attribute__((__unused__)) = &sigaltstack;
+#endif
+#ifndef sigdelset
+typedef int (*p_11)(sigset_t *, int);
+static p_11 q_11 __attribute__((__unused__)) = &sigdelset;
+#endif
+#ifndef sigemptyset
+typedef int (*p_12)(sigset_t *);
+static p_12 q_12 __attribute__((__unused__)) = &sigemptyset;
+#endif
+#ifndef sigfillset
+typedef int (*p_13)(sigset_t *);
+static p_13 q_13 __attribute__((__unused__)) = &sigfillset;
+#endif
+#ifndef sigismember
+typedef int (*p_14)(const sigset_t *, int);
+static p_14 q_14 __attribute__((__unused__)) = &sigismember;
+#endif
+#ifndef sigpending
+typedef int (*p_15)(sigset_t *);
+static p_15 q_15 __attribute__((__unused__)) = &sigpending;
+#endif
+#ifndef sigprocmask
+typedef int (*p_16)(int, const sigset_t *restrict, sigset_t *restrict);
+static p_16 q_16 __attribute__((__unused__)) = &sigprocmask;
+#endif
+#ifndef sigqueue
+typedef int (*p_17)(pid_t, int, union sigval);
+static p_17 q_17 __attribute__((__unused__)) = &sigqueue;
+#endif
+#ifndef sigsuspend
+typedef int (*p_18)(const sigset_t *);
+static p_18 q_18 __attribute__((__unused__)) = &sigsuspend;
+#endif
+#ifndef sigtimedwait
+typedef int (*p_19)(const sigset_t *restrict, siginfo_t *restrict, const struct timespec *restrict);
+static p_19 q_19 __attribute__((__unused__)) = &sigtimedwait;
+#endif
+#ifndef sigwait
+typedef int (*p_20)(const sigset_t *restrict, int *restrict);
+static p_20 q_20 __attribute__((__unused__)) = &sigwait;
+#endif
+#ifndef sigwaitinfo
+typedef int (*p_21)(const sigset_t *restrict, siginfo_t *restrict);
+static p_21 q_21 __attribute__((__unused__)) = &sigwaitinfo;
+#endif
+#ifndef str2sig
+typedef int (*p_22)(const char *restrict, int *restrict);
+static p_22 q_22 __attribute__((__unused__)) = &str2sig;
+#endif
 static int bsd_signal __attribute__((__unused__));
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));

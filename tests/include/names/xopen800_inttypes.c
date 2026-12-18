@@ -501,6 +501,30 @@ typedef __typeof__(wcstoimax) *n_160;
 typedef __typeof__(wcstoumax) *n_161;
 #endif
 typedef int_fast32_t *n_162;
+#ifndef imaxabs
+typedef intmax_t (*p_0)(intmax_t);
+static p_0 q_0 __attribute__((__unused__)) = &imaxabs;
+#endif
+#ifndef imaxdiv
+typedef imaxdiv_t (*p_1)(intmax_t, intmax_t);
+static p_1 q_1 __attribute__((__unused__)) = &imaxdiv;
+#endif
+#ifndef strtoimax
+typedef intmax_t (*p_2)(const char *restrict, char **restrict, int);
+static p_2 q_2 __attribute__((__unused__)) = &strtoimax;
+#endif
+#ifndef strtoumax
+typedef uintmax_t (*p_3)(const char *restrict, char **restrict, int);
+static p_3 q_3 __attribute__((__unused__)) = &strtoumax;
+#endif
+#ifndef wcstoimax
+typedef intmax_t (*p_4)(const wchar_t *restrict, wchar_t **restrict, int);
+static p_4 q_4 __attribute__((__unused__)) = &wcstoimax;
+#endif
+#ifndef wcstoumax
+typedef uintmax_t (*p_5)(const wchar_t *restrict, wchar_t **restrict, int);
+static p_5 q_5 __attribute__((__unused__)) = &wcstoumax;
+#endif
 static int strtoi __attribute__((__unused__));
 static int strtoi_l __attribute__((__unused__));
 static int strtoimax_l __attribute__((__unused__));

@@ -57,6 +57,10 @@ typedef __typeof__(((struct FTW *)0)->base) *n_13;
 typedef __typeof__(((struct FTW *)0)->level) *n_14;
 typedef char n_15[sizeof(struct FTW)];
 typedef char n_16[sizeof(struct stat)];
+#ifndef nftw
+typedef int (*p_0)(const char *, int (*)(const char *, const struct stat *, int, struct FTW *), int, int);
+static p_0 q_0 __attribute__((__unused__)) = &nftw;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

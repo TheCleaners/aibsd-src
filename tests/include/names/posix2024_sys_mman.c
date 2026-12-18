@@ -104,6 +104,46 @@ typedef __typeof__(shm_unlink) *n_28;
 typedef mode_t *n_29;
 typedef off_t *n_30;
 typedef size_t *n_31;
+#ifndef mlock
+typedef int (*p_0)(const void *, size_t);
+static p_0 q_0 __attribute__((__unused__)) = &mlock;
+#endif
+#ifndef mlockall
+typedef int (*p_1)(int);
+static p_1 q_1 __attribute__((__unused__)) = &mlockall;
+#endif
+#ifndef mmap
+typedef void *(*p_2)(void *, size_t, int, int, int, off_t);
+static p_2 q_2 __attribute__((__unused__)) = &mmap;
+#endif
+#ifndef mprotect
+typedef int (*p_3)(void *, size_t, int);
+static p_3 q_3 __attribute__((__unused__)) = &mprotect;
+#endif
+#ifndef munlock
+typedef int (*p_5)(const void *, size_t);
+static p_5 q_5 __attribute__((__unused__)) = &munlock;
+#endif
+#ifndef munlockall
+typedef int (*p_6)(void);
+static p_6 q_6 __attribute__((__unused__)) = &munlockall;
+#endif
+#ifndef munmap
+typedef int (*p_7)(void *, size_t);
+static p_7 q_7 __attribute__((__unused__)) = &munmap;
+#endif
+#ifndef posix_madvise
+typedef int (*p_8)(void *, size_t, int);
+static p_8 q_8 __attribute__((__unused__)) = &posix_madvise;
+#endif
+#ifndef shm_open
+typedef int (*p_12)(const char *, int, mode_t);
+static p_12 q_12 __attribute__((__unused__)) = &shm_open;
+#endif
+#ifndef shm_unlink
+typedef int (*p_13)(const char *);
+static p_13 q_13 __attribute__((__unused__)) = &shm_unlink;
+#endif
 static int madvise __attribute__((__unused__));
 static int memfd_create __attribute__((__unused__));
 static int mincore __attribute__((__unused__));

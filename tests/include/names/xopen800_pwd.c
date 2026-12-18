@@ -44,6 +44,34 @@ typedef char n_12[sizeof(struct passwd)];
 typedef gid_t *n_13;
 typedef size_t *n_14;
 typedef uid_t *n_15;
+#ifndef endpwent
+typedef void (*p_0)(void);
+static p_0 q_0 __attribute__((__unused__)) = &endpwent;
+#endif
+#ifndef getpwent
+typedef struct passwd *(*p_1)(void);
+static p_1 q_1 __attribute__((__unused__)) = &getpwent;
+#endif
+#ifndef getpwnam
+typedef struct passwd *(*p_2)(const char *);
+static p_2 q_2 __attribute__((__unused__)) = &getpwnam;
+#endif
+#ifndef getpwnam_r
+typedef int (*p_3)(const char *, struct passwd *, char *, size_t, struct passwd **);
+static p_3 q_3 __attribute__((__unused__)) = &getpwnam_r;
+#endif
+#ifndef getpwuid
+typedef struct passwd *(*p_4)(uid_t);
+static p_4 q_4 __attribute__((__unused__)) = &getpwuid;
+#endif
+#ifndef getpwuid_r
+typedef int (*p_5)(uid_t, struct passwd *, char *, size_t, struct passwd **);
+static p_5 q_5 __attribute__((__unused__)) = &getpwuid_r;
+#endif
+#ifndef setpwent
+typedef void (*p_6)(void);
+static p_6 q_6 __attribute__((__unused__)) = &setpwent;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int setpassent __attribute__((__unused__));

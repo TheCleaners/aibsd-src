@@ -259,6 +259,14 @@ typedef __typeof__(nl_langinfo_l) *n_80;
 #endif
 typedef locale_t *n_81;
 typedef nl_item *n_82;
+#ifndef nl_langinfo
+typedef char *(*p_0)(nl_item);
+static p_0 q_0 __attribute__((__unused__)) = &nl_langinfo;
+#endif
+#ifndef nl_langinfo_l
+typedef char *(*p_1)(nl_item, locale_t);
+static p_1 q_1 __attribute__((__unused__)) = &nl_langinfo_l;
+#endif
 static int catopen_l __attribute__((__unused__));
 #ifdef NOSTR
 #error "NOSTR is visible"

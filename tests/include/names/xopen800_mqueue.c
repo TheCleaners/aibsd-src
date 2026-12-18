@@ -52,6 +52,46 @@ typedef char n_14[sizeof(struct mq_attr)];
 typedef mqd_t *n_15;
 typedef size_t *n_16;
 typedef ssize_t *n_17;
+#ifndef mq_close
+typedef int (*p_0)(mqd_t);
+static p_0 q_0 __attribute__((__unused__)) = &mq_close;
+#endif
+#ifndef mq_getattr
+typedef int (*p_1)(mqd_t, struct mq_attr *);
+static p_1 q_1 __attribute__((__unused__)) = &mq_getattr;
+#endif
+#ifndef mq_notify
+typedef int (*p_2)(mqd_t, const struct sigevent *);
+static p_2 q_2 __attribute__((__unused__)) = &mq_notify;
+#endif
+#ifndef mq_open
+typedef mqd_t (*p_3)(const char *, int, ...);
+static p_3 q_3 __attribute__((__unused__)) = &mq_open;
+#endif
+#ifndef mq_receive
+typedef ssize_t (*p_4)(mqd_t, char *, size_t, unsigned *);
+static p_4 q_4 __attribute__((__unused__)) = &mq_receive;
+#endif
+#ifndef mq_send
+typedef int (*p_5)(mqd_t, const char *, size_t, unsigned);
+static p_5 q_5 __attribute__((__unused__)) = &mq_send;
+#endif
+#ifndef mq_setattr
+typedef int (*p_6)(mqd_t, const struct mq_attr *restrict, struct mq_attr *restrict);
+static p_6 q_6 __attribute__((__unused__)) = &mq_setattr;
+#endif
+#ifndef mq_timedreceive
+typedef ssize_t (*p_7)(mqd_t, char *restrict, size_t, unsigned *restrict, const struct timespec *restrict);
+static p_7 q_7 __attribute__((__unused__)) = &mq_timedreceive;
+#endif
+#ifndef mq_timedsend
+typedef int (*p_8)(mqd_t, const char *, size_t, unsigned, const struct timespec *);
+static p_8 q_8 __attribute__((__unused__)) = &mq_timedsend;
+#endif
+#ifndef mq_unlink
+typedef int (*p_9)(const char *);
+static p_9 q_9 __attribute__((__unused__)) = &mq_unlink;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

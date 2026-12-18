@@ -27,6 +27,14 @@ typedef char n_3[sizeof(struct timeval)];
 typedef fd_set *n_4;
 typedef suseconds_t *n_5;
 typedef time_t *n_6;
+#ifndef select
+typedef int (*p_0)(int, fd_set *restrict, fd_set *restrict, fd_set *restrict, struct timeval *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &select;
+#endif
+#ifndef utimes
+typedef int (*p_1)(const char *, const struct timeval [2]);
+static p_1 q_1 __attribute__((__unused__)) = &utimes;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

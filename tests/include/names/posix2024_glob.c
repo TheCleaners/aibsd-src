@@ -56,6 +56,14 @@ typedef __typeof__(((glob_t *)0)->gl_pathv) *n_14;
 typedef glob_t *n_15;
 typedef size_t *n_16;
 typedef char n_17[sizeof(glob_t)];
+#ifndef glob
+typedef int (*p_0)(const char *restrict, int, int(*)(const char *, int), glob_t *restrict);
+static p_0 q_0 __attribute__((__unused__)) = &glob;
+#endif
+#ifndef globfree
+typedef void (*p_1)(glob_t *);
+static p_1 q_1 __attribute__((__unused__)) = &globfree;
+#endif
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

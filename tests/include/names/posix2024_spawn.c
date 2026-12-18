@@ -110,6 +110,98 @@ typedef pid_t *n_32;
 typedef posix_spawn_file_actions_t *n_33;
 typedef posix_spawnattr_t *n_34;
 typedef sigset_t *n_35;
+#ifndef posix_spawn
+typedef int (*p_0)(pid_t *restrict, const char *restrict, const posix_spawn_file_actions_t *restrict, const posix_spawnattr_t *restrict, char *const [restrict], char *const [restrict]);
+static p_0 q_0 __attribute__((__unused__)) = &posix_spawn;
+#endif
+#ifndef posix_spawn_file_actions_addchdir
+typedef int (*p_1)(posix_spawn_file_actions_t *restrict, const char *restrict);
+static p_1 q_1 __attribute__((__unused__)) = &posix_spawn_file_actions_addchdir;
+#endif
+#ifndef posix_spawn_file_actions_addclose
+typedef int (*p_2)(posix_spawn_file_actions_t *, int);
+static p_2 q_2 __attribute__((__unused__)) = &posix_spawn_file_actions_addclose;
+#endif
+#ifndef posix_spawn_file_actions_adddup2
+typedef int (*p_3)(posix_spawn_file_actions_t *, int, int);
+static p_3 q_3 __attribute__((__unused__)) = &posix_spawn_file_actions_adddup2;
+#endif
+#ifndef posix_spawn_file_actions_addfchdir
+typedef int (*p_4)(posix_spawn_file_actions_t *, int);
+static p_4 q_4 __attribute__((__unused__)) = &posix_spawn_file_actions_addfchdir;
+#endif
+#ifndef posix_spawn_file_actions_addopen
+typedef int (*p_5)(posix_spawn_file_actions_t *restrict, int, const char *restrict, int, mode_t);
+static p_5 q_5 __attribute__((__unused__)) = &posix_spawn_file_actions_addopen;
+#endif
+#ifndef posix_spawn_file_actions_destroy
+typedef int (*p_6)(posix_spawn_file_actions_t *);
+static p_6 q_6 __attribute__((__unused__)) = &posix_spawn_file_actions_destroy;
+#endif
+#ifndef posix_spawn_file_actions_init
+typedef int (*p_7)(posix_spawn_file_actions_t *);
+static p_7 q_7 __attribute__((__unused__)) = &posix_spawn_file_actions_init;
+#endif
+#ifndef posix_spawnattr_destroy
+typedef int (*p_8)(posix_spawnattr_t *);
+static p_8 q_8 __attribute__((__unused__)) = &posix_spawnattr_destroy;
+#endif
+#ifndef posix_spawnattr_getflags
+typedef int (*p_9)(const posix_spawnattr_t *restrict, short *restrict);
+static p_9 q_9 __attribute__((__unused__)) = &posix_spawnattr_getflags;
+#endif
+#ifndef posix_spawnattr_getpgroup
+typedef int (*p_10)(const posix_spawnattr_t *restrict, pid_t *restrict);
+static p_10 q_10 __attribute__((__unused__)) = &posix_spawnattr_getpgroup;
+#endif
+#ifndef posix_spawnattr_getschedparam
+typedef int (*p_11)(const posix_spawnattr_t *restrict, struct sched_param *restrict);
+static p_11 q_11 __attribute__((__unused__)) = &posix_spawnattr_getschedparam;
+#endif
+#ifndef posix_spawnattr_getschedpolicy
+typedef int (*p_12)(const posix_spawnattr_t *restrict, int *restrict);
+static p_12 q_12 __attribute__((__unused__)) = &posix_spawnattr_getschedpolicy;
+#endif
+#ifndef posix_spawnattr_getsigdefault
+typedef int (*p_13)(const posix_spawnattr_t *restrict, sigset_t *restrict);
+static p_13 q_13 __attribute__((__unused__)) = &posix_spawnattr_getsigdefault;
+#endif
+#ifndef posix_spawnattr_getsigmask
+typedef int (*p_14)(const posix_spawnattr_t *restrict, sigset_t *restrict);
+static p_14 q_14 __attribute__((__unused__)) = &posix_spawnattr_getsigmask;
+#endif
+#ifndef posix_spawnattr_init
+typedef int (*p_15)(posix_spawnattr_t *);
+static p_15 q_15 __attribute__((__unused__)) = &posix_spawnattr_init;
+#endif
+#ifndef posix_spawnattr_setflags
+typedef int (*p_16)(posix_spawnattr_t *, short);
+static p_16 q_16 __attribute__((__unused__)) = &posix_spawnattr_setflags;
+#endif
+#ifndef posix_spawnattr_setpgroup
+typedef int (*p_17)(posix_spawnattr_t *, pid_t);
+static p_17 q_17 __attribute__((__unused__)) = &posix_spawnattr_setpgroup;
+#endif
+#ifndef posix_spawnattr_setschedparam
+typedef int (*p_18)(posix_spawnattr_t *restrict, const struct sched_param *restrict);
+static p_18 q_18 __attribute__((__unused__)) = &posix_spawnattr_setschedparam;
+#endif
+#ifndef posix_spawnattr_setschedpolicy
+typedef int (*p_19)(posix_spawnattr_t *, int);
+static p_19 q_19 __attribute__((__unused__)) = &posix_spawnattr_setschedpolicy;
+#endif
+#ifndef posix_spawnattr_setsigdefault
+typedef int (*p_20)(posix_spawnattr_t *restrict, const sigset_t *restrict);
+static p_20 q_20 __attribute__((__unused__)) = &posix_spawnattr_setsigdefault;
+#endif
+#ifndef posix_spawnattr_setsigmask
+typedef int (*p_21)(posix_spawnattr_t *restrict, const sigset_t *restrict);
+static p_21 q_21 __attribute__((__unused__)) = &posix_spawnattr_setsigmask;
+#endif
+#ifndef posix_spawnp
+typedef int (*p_22)(pid_t *restrict, const char *restrict, const posix_spawn_file_actions_t *restrict, const posix_spawnattr_t *restrict, char *const [restrict], char *const [restrict]);
+static p_22 q_22 __attribute__((__unused__)) = &posix_spawnp;
+#endif
 static int FAE_CHDIR __attribute__((__unused__));
 static int FAE_CLOSE __attribute__((__unused__));
 static int FAE_DUP2 __attribute__((__unused__));

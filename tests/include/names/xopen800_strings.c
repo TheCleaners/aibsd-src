@@ -37,6 +37,34 @@ typedef __typeof__(strncasecmp_l) *n_6;
 #endif
 typedef locale_t *n_7;
 typedef size_t *n_8;
+#ifndef ffs
+typedef int (*p_0)(int);
+static p_0 q_0 __attribute__((__unused__)) = &ffs;
+#endif
+#ifndef ffsl
+typedef int (*p_1)(long);
+static p_1 q_1 __attribute__((__unused__)) = &ffsl;
+#endif
+#ifndef ffsll
+typedef int (*p_2)(long long);
+static p_2 q_2 __attribute__((__unused__)) = &ffsll;
+#endif
+#ifndef strcasecmp
+typedef int (*p_3)(const char *, const char *);
+static p_3 q_3 __attribute__((__unused__)) = &strcasecmp;
+#endif
+#ifndef strcasecmp_l
+typedef int (*p_4)(const char *, const char *, locale_t);
+static p_4 q_4 __attribute__((__unused__)) = &strcasecmp_l;
+#endif
+#ifndef strncasecmp
+typedef int (*p_5)(const char *, const char *, size_t);
+static p_5 q_5 __attribute__((__unused__)) = &strncasecmp;
+#endif
+#ifndef strncasecmp_l
+typedef int (*p_6)(const char *, const char *, size_t, locale_t);
+static p_6 q_6 __attribute__((__unused__)) = &strncasecmp_l;
+#endif
 static int bcmp __attribute__((__unused__));
 static int bcopy __attribute__((__unused__));
 static int bzero __attribute__((__unused__));

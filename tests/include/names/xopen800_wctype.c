@@ -135,5 +135,149 @@ typedef __typeof__(wctype) *n_38;
 typedef __typeof__(wctype_l) *n_39;
 #endif
 typedef locale_t *n_40;
+#ifndef iswalnum
+typedef int (*p_0)(wint_t);
+static p_0 q_0 __attribute__((__unused__)) = &iswalnum;
+#endif
+#ifndef iswalnum_l
+typedef int (*p_1)(wint_t, locale_t);
+static p_1 q_1 __attribute__((__unused__)) = &iswalnum_l;
+#endif
+#ifndef iswalpha
+typedef int (*p_2)(wint_t);
+static p_2 q_2 __attribute__((__unused__)) = &iswalpha;
+#endif
+#ifndef iswalpha_l
+typedef int (*p_3)(wint_t, locale_t);
+static p_3 q_3 __attribute__((__unused__)) = &iswalpha_l;
+#endif
+#ifndef iswblank
+typedef int (*p_4)(wint_t);
+static p_4 q_4 __attribute__((__unused__)) = &iswblank;
+#endif
+#ifndef iswblank_l
+typedef int (*p_5)(wint_t, locale_t);
+static p_5 q_5 __attribute__((__unused__)) = &iswblank_l;
+#endif
+#ifndef iswcntrl
+typedef int (*p_6)(wint_t);
+static p_6 q_6 __attribute__((__unused__)) = &iswcntrl;
+#endif
+#ifndef iswcntrl_l
+typedef int (*p_7)(wint_t, locale_t);
+static p_7 q_7 __attribute__((__unused__)) = &iswcntrl_l;
+#endif
+#ifndef iswctype
+typedef int (*p_8)(wint_t, wctype_t);
+static p_8 q_8 __attribute__((__unused__)) = &iswctype;
+#endif
+#ifndef iswctype_l
+typedef int (*p_9)(wint_t, wctype_t, locale_t);
+static p_9 q_9 __attribute__((__unused__)) = &iswctype_l;
+#endif
+#ifndef iswdigit
+typedef int (*p_10)(wint_t);
+static p_10 q_10 __attribute__((__unused__)) = &iswdigit;
+#endif
+#ifndef iswdigit_l
+typedef int (*p_11)(wint_t, locale_t);
+static p_11 q_11 __attribute__((__unused__)) = &iswdigit_l;
+#endif
+#ifndef iswgraph
+typedef int (*p_12)(wint_t);
+static p_12 q_12 __attribute__((__unused__)) = &iswgraph;
+#endif
+#ifndef iswgraph_l
+typedef int (*p_13)(wint_t, locale_t);
+static p_13 q_13 __attribute__((__unused__)) = &iswgraph_l;
+#endif
+#ifndef iswlower
+typedef int (*p_14)(wint_t);
+static p_14 q_14 __attribute__((__unused__)) = &iswlower;
+#endif
+#ifndef iswlower_l
+typedef int (*p_15)(wint_t, locale_t);
+static p_15 q_15 __attribute__((__unused__)) = &iswlower_l;
+#endif
+#ifndef iswprint
+typedef int (*p_16)(wint_t);
+static p_16 q_16 __attribute__((__unused__)) = &iswprint;
+#endif
+#ifndef iswprint_l
+typedef int (*p_17)(wint_t, locale_t);
+static p_17 q_17 __attribute__((__unused__)) = &iswprint_l;
+#endif
+#ifndef iswpunct
+typedef int (*p_18)(wint_t);
+static p_18 q_18 __attribute__((__unused__)) = &iswpunct;
+#endif
+#ifndef iswpunct_l
+typedef int (*p_19)(wint_t, locale_t);
+static p_19 q_19 __attribute__((__unused__)) = &iswpunct_l;
+#endif
+#ifndef iswspace
+typedef int (*p_20)(wint_t);
+static p_20 q_20 __attribute__((__unused__)) = &iswspace;
+#endif
+#ifndef iswspace_l
+typedef int (*p_21)(wint_t, locale_t);
+static p_21 q_21 __attribute__((__unused__)) = &iswspace_l;
+#endif
+#ifndef iswupper
+typedef int (*p_22)(wint_t);
+static p_22 q_22 __attribute__((__unused__)) = &iswupper;
+#endif
+#ifndef iswupper_l
+typedef int (*p_23)(wint_t, locale_t);
+static p_23 q_23 __attribute__((__unused__)) = &iswupper_l;
+#endif
+#ifndef iswxdigit
+typedef int (*p_24)(wint_t);
+static p_24 q_24 __attribute__((__unused__)) = &iswxdigit;
+#endif
+#ifndef iswxdigit_l
+typedef int (*p_25)(wint_t, locale_t);
+static p_25 q_25 __attribute__((__unused__)) = &iswxdigit_l;
+#endif
+#ifndef towctrans
+typedef wint_t (*p_26)(wint_t, wctrans_t);
+static p_26 q_26 __attribute__((__unused__)) = &towctrans;
+#endif
+#ifndef towctrans_l
+typedef wint_t (*p_27)(wint_t, wctrans_t, locale_t);
+static p_27 q_27 __attribute__((__unused__)) = &towctrans_l;
+#endif
+#ifndef towlower
+typedef wint_t (*p_28)(wint_t);
+static p_28 q_28 __attribute__((__unused__)) = &towlower;
+#endif
+#ifndef towlower_l
+typedef wint_t (*p_29)(wint_t, locale_t);
+static p_29 q_29 __attribute__((__unused__)) = &towlower_l;
+#endif
+#ifndef towupper
+typedef wint_t (*p_30)(wint_t);
+static p_30 q_30 __attribute__((__unused__)) = &towupper;
+#endif
+#ifndef towupper_l
+typedef wint_t (*p_31)(wint_t, locale_t);
+static p_31 q_31 __attribute__((__unused__)) = &towupper_l;
+#endif
+#ifndef wctrans
+typedef wctrans_t (*p_32)(const char *);
+static p_32 q_32 __attribute__((__unused__)) = &wctrans;
+#endif
+#ifndef wctrans_l
+typedef wctrans_t (*p_33)(const char *, locale_t);
+static p_33 q_33 __attribute__((__unused__)) = &wctrans_l;
+#endif
+#ifndef wctype
+typedef wctype_t (*p_34)(const char *);
+static p_34 q_34 __attribute__((__unused__)) = &wctype;
+#endif
+#ifndef wctype_l
+typedef wctype_t (*p_35)(const char *, locale_t);
+static p_35 q_35 __attribute__((__unused__)) = &wctype_l;
+#endif
 
 int names_xopen800_wctype;

@@ -79,6 +79,18 @@ typedef idtype_t *n_21;
 typedef pid_t *n_22;
 typedef siginfo_t *n_23;
 typedef char n_24[sizeof(union sigval)];
+#ifndef wait
+typedef pid_t (*p_0)(int *);
+static p_0 q_0 __attribute__((__unused__)) = &wait;
+#endif
+#ifndef waitid
+typedef int (*p_1)(idtype_t, id_t, siginfo_t *, int);
+static p_1 q_1 __attribute__((__unused__)) = &waitid;
+#endif
+#ifndef waitpid
+typedef pid_t (*p_2)(pid_t, int *, int);
+static p_2 q_2 __attribute__((__unused__)) = &waitpid;
+#endif
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));
