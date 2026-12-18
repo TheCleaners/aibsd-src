@@ -3963,6 +3963,42 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
+	/* sys_getresuid */
+	case 769: {
+		const struct sys_getresuid_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, ruid); /* uid_t * */
+		uarg[1] = (intptr_t) SCARG(p, euid); /* uid_t * */
+		uarg[2] = (intptr_t) SCARG(p, suid); /* uid_t * */
+		*n_args = 3;
+		break;
+	}
+	/* sys_getresgid */
+	case 770: {
+		const struct sys_getresgid_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, rgid); /* gid_t * */
+		uarg[1] = (intptr_t) SCARG(p, egid); /* gid_t * */
+		uarg[2] = (intptr_t) SCARG(p, sgid); /* gid_t * */
+		*n_args = 3;
+		break;
+	}
+	/* sys_setresuid */
+	case 771: {
+		const struct sys_setresuid_args *p = params;
+		uarg[0] = SCARG(p, ruid); /* uid_t */
+		uarg[1] = SCARG(p, euid); /* uid_t */
+		uarg[2] = SCARG(p, suid); /* uid_t */
+		*n_args = 3;
+		break;
+	}
+	/* sys_setresgid */
+	case 772: {
+		const struct sys_setresgid_args *p = params;
+		iarg[0] = SCARG(p, rgid); /* gid_t */
+		iarg[1] = SCARG(p, egid); /* gid_t */
+		iarg[2] = SCARG(p, sgid); /* gid_t */
+		*n_args = 3;
+		break;
+	}
 	default:
 		*n_args = 0;
 		break;
@@ -10708,6 +10744,70 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* sys_getresuid */
+	case 769:
+		switch(ndx) {
+		case 0:
+			p = "uid_t *";
+			break;
+		case 1:
+			p = "uid_t *";
+			break;
+		case 2:
+			p = "uid_t *";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* sys_getresgid */
+	case 770:
+		switch(ndx) {
+		case 0:
+			p = "gid_t *";
+			break;
+		case 1:
+			p = "gid_t *";
+			break;
+		case 2:
+			p = "gid_t *";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* sys_setresuid */
+	case 771:
+		switch(ndx) {
+		case 0:
+			p = "uid_t";
+			break;
+		case 1:
+			p = "uid_t";
+			break;
+		case 2:
+			p = "uid_t";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* sys_setresgid */
+	case 772:
+		switch(ndx) {
+		case 0:
+			p = "gid_t";
+			break;
+		case 1:
+			p = "gid_t";
+			break;
+		case 2:
+			p = "gid_t";
+			break;
+		default:
+			break;
+		};
+		break;
 	default:
 		break;
 	};
@@ -12947,6 +13047,26 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* sys__ksem_clockwait */
 	case 768:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* sys_getresuid */
+	case 769:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* sys_getresgid */
+	case 770:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* sys_setresuid */
+	case 771:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* sys_setresgid */
+	case 772:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;

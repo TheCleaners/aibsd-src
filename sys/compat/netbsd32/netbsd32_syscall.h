@@ -1362,6 +1362,18 @@
 /* syscall: "netbsd32__ksem_clockwait" ret: "int" args: "intptr_t" "netbsd32_clockid_t" "const netbsd32_timespecp_t" */
 #define	NETBSD32_SYS_netbsd32__ksem_clockwait	768
 
-#define	NETBSD32_SYS_MAXSYSCALL	769
+/* syscall: "netbsd32_getresuid" ret: "int" args: "netbsd32_uid_tp" "netbsd32_uid_tp" "netbsd32_uid_tp" */
+#define	NETBSD32_SYS_netbsd32_getresuid	769
+
+/* syscall: "netbsd32_getresgid" ret: "int" args: "netbsd32_gid_tp" "netbsd32_gid_tp" "netbsd32_gid_tp" */
+#define	NETBSD32_SYS_netbsd32_getresgid	770
+
+/* syscall: "netbsd32_setresuid" ret: "int" args: "uid_t" "uid_t" "uid_t" */
+#define	NETBSD32_SYS_netbsd32_setresuid	771
+
+/* syscall: "netbsd32_setresgid" ret: "int" args: "gid_t" "gid_t" "gid_t" */
+#define	NETBSD32_SYS_netbsd32_setresgid	772
+
+#define	NETBSD32_SYS_MAXSYSCALL	773
 #define	NETBSD32_SYS_NSYSENT	1024
 #endif /* _NETBSD32_SYS_SYSCALL_H_ */

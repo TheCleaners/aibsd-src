@@ -2912,17 +2912,21 @@ struct sysent netbsd32_sysent[] = {
 		.sy_call = (sy_call_t *)netbsd32__ksem_clockwait
 	},		/* 768 = netbsd32__ksem_clockwait */
 	{
-		.sy_call = sys_nosys,
-	},		/* 769 = filler */
+		ns(struct netbsd32_getresuid_args),
+		.sy_call = (sy_call_t *)netbsd32_getresuid
+	},		/* 769 = netbsd32_getresuid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 770 = filler */
+		ns(struct netbsd32_getresgid_args),
+		.sy_call = (sy_call_t *)netbsd32_getresgid
+	},		/* 770 = netbsd32_getresgid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 771 = filler */
+		ns(struct netbsd32_setresuid_args),
+		.sy_call = (sy_call_t *)netbsd32_setresuid
+	},		/* 771 = netbsd32_setresuid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 772 = filler */
+		ns(struct netbsd32_setresgid_args),
+		.sy_call = (sy_call_t *)netbsd32_setresgid
+	},		/* 772 = netbsd32_setresgid */
 	{
 		.sy_call = sys_nosys,
 	},		/* 773 = filler */

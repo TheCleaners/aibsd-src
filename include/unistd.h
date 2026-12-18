@@ -347,6 +347,18 @@ int	 pipe2(int *, int);
 #endif
 
 /*
+ * X/Open System Interfaces Extension, Issue 8
+ */
+#if (_XOPEN_SOURCE - 0 >= 800) || defined(_NETBSD_SOURCE)
+int	 getresgid(gid_t * __restrict, gid_t * __restrict,
+	    gid_t * __restrict);
+int	 getresuid(uid_t * __restrict, uid_t * __restrict,
+	    uid_t * __restrict);
+int	 setresgid(gid_t, gid_t, gid_t);
+int	 setresuid(uid_t, uid_t, uid_t);
+#endif
+
+/*
  * Implementation-defined extensions
  */
 #if defined(_NETBSD_SOURCE)

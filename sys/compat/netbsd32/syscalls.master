@@ -1242,3 +1242,11 @@
 768	STD		{ int|netbsd32||_ksem_clockwait(intptr_t id, \
 				netbsd32_clockid_t clock_id, \
 				const netbsd32_timespecp_t abstime); }
+769	STD		{ int|netbsd32||getresuid(netbsd32_uid_tp ruid, \
+			    netbsd32_uid_tp euid, netbsd32_uid_tp suid); }
+770	STD		{ int|netbsd32||getresgid(netbsd32_gid_tp rgid, \
+			    netbsd32_gid_tp egid, netbsd32_gid_tp sgid); }
+771	STD		{ int|netbsd32||setresuid(uid_t ruid, uid_t euid, \
+			    uid_t suid); }
+772	STD		{ int|netbsd32||setresgid(gid_t rgid, gid_t egid, \
+			    gid_t sgid); }

@@ -420,6 +420,14 @@
 #define RUMP_SYS_RENAME_GETRANDOM rump___sysimpl_getrandom
 #endif
 
+#ifndef RUMP_SYS_RENAME_GETRESGID
+#define RUMP_SYS_RENAME_GETRESGID rump___sysimpl_getresgid
+#endif
+
+#ifndef RUMP_SYS_RENAME_GETRESUID
+#define RUMP_SYS_RENAME_GETRESUID rump___sysimpl_getresuid
+#endif
+
 #ifndef RUMP_SYS_RENAME_GETRLIMIT
 #define RUMP_SYS_RENAME_GETRLIMIT rump___sysimpl_getrlimit
 #endif
@@ -734,6 +742,14 @@
 
 #ifndef RUMP_SYS_RENAME_SETREGID
 #define RUMP_SYS_RENAME_SETREGID rump___sysimpl_setregid
+#endif
+
+#ifndef RUMP_SYS_RENAME_SETRESGID
+#define RUMP_SYS_RENAME_SETRESGID rump___sysimpl_setresgid
+#endif
+
+#ifndef RUMP_SYS_RENAME_SETRESUID
+#define RUMP_SYS_RENAME_SETRESUID rump___sysimpl_setresuid
 #endif
 
 #ifndef RUMP_SYS_RENAME_SETREUID
@@ -1083,6 +1099,10 @@ int rump_sys_fstatvfs1(int, struct statvfs *, int) __RENAME(RUMP_SYS_RENAME_FSTA
 int rump_sys_fhstatvfs1(const void *, size_t, struct statvfs *, int) __RENAME(RUMP_SYS_RENAME_FHSTATVFS1);
 long rump_sys_lpathconf(const char *, int) __RENAME(RUMP_SYS_RENAME_LPATHCONF);
 int rump_sys__ksem_clockwait(intptr_t, clockid_t, const struct timespec *) __RENAME(RUMP_SYS_RENAME__KSEM_CLOCKWAIT);
+int rump_sys_getresuid(uid_t *, uid_t *, uid_t *) __RENAME(RUMP_SYS_RENAME_GETRESUID);
+int rump_sys_getresgid(gid_t *, gid_t *, gid_t *) __RENAME(RUMP_SYS_RENAME_GETRESGID);
+int rump_sys_setresuid(uid_t, uid_t, uid_t) __RENAME(RUMP_SYS_RENAME_SETRESUID);
+int rump_sys_setresgid(gid_t, gid_t, gid_t) __RENAME(RUMP_SYS_RENAME_SETRESGID);
 int rump_sys_pipe(int *);
 
 #endif /* _RUMP_RUMP_SYSCALLS_H_ */

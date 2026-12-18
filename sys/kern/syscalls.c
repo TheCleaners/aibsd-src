@@ -819,10 +819,10 @@ const char *const syscallnames[] = {
 	/* 766 */	"#766 (unimplemented left to NetBSD)",
 	/* 767 */	"#767 (unimplemented left to NetBSD)",
 	/* 768 */	"_ksem_clockwait",
-	/* 769 */	"# filler",
-	/* 770 */	"# filler",
-	/* 771 */	"# filler",
-	/* 772 */	"# filler",
+	/* 769 */	"getresuid",
+	/* 770 */	"getresgid",
+	/* 771 */	"setresuid",
+	/* 772 */	"setresgid",
 	/* 773 */	"# filler",
 	/* 774 */	"# filler",
 	/* 775 */	"# filler",
@@ -1868,10 +1868,10 @@ const char *const altsyscallnames[] = {
 	/* 766 */	NULL, /* unimplemented left to NetBSD */
 	/* 767 */	NULL, /* unimplemented left to NetBSD */
 	/* 768 */	NULL, /* _ksem_clockwait */
-	/* 769 */	NULL, /* filler */
-	/* 770 */	NULL, /* filler */
-	/* 771 */	NULL, /* filler */
-	/* 772 */	NULL, /* filler */
+	/* 769 */	NULL, /* getresuid */
+	/* 770 */	NULL, /* getresgid */
+	/* 771 */	NULL, /* setresuid */
+	/* 772 */	NULL, /* setresgid */
 	/* 773 */	NULL, /* filler */
 	/* 774 */	NULL, /* filler */
 	/* 775 */	NULL, /* filler */

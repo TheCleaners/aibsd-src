@@ -1080,6 +1080,79 @@ netbsd32_setregid(struct lwp *l, const struct netbsd32_setregid_args *uap, regis
 }
 
 int
+netbsd32_setresuid(struct lwp *l, const struct netbsd32_setresuid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(uid_t) ruid;
+		syscallarg(uid_t) euid;
+		syscallarg(uid_t) suid;
+	} */
+	struct sys_setresuid_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(ruid);
+	NETBSD32TO64_UAP(euid);
+	NETBSD32TO64_UAP(suid);
+	return sys_setresuid(l, &ua, retval);
+}
+
+int
+netbsd32_setresgid(struct lwp *l, const struct netbsd32_setresgid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(gid_t) rgid;
+		syscallarg(gid_t) egid;
+		syscallarg(gid_t) sgid;
+	} */
+	struct sys_setresgid_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(rgid);
+	NETBSD32TO64_UAP(egid);
+	NETBSD32TO64_UAP(sgid);
+	return sys_setresgid(l, &ua, retval);
+}
+
+int
+netbsd32_getresuid(struct lwp *l, const struct netbsd32_getresuid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(netbsd32_uid_tp) ruid;
+		syscallarg(netbsd32_uid_tp) euid;
+		syscallarg(netbsd32_uid_tp) suid;
+	} */
+	struct sys_getresuid_args ua;
+
+	/* Since sizeof (uid_t) == sizeof (netbsd32_uid_t) ... */
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TOP_UAP(ruid, uid_t);
+	NETBSD32TOP_UAP(euid, uid_t);
+	NETBSD32TOP_UAP(suid, uid_t);
+	return sys_getresuid(l, &ua, retval);
+}
+
+int
+netbsd32_getresgid(struct lwp *l, const struct netbsd32_getresgid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(netbsd32_gid_tp) rgid;
+		syscallarg(netbsd32_gid_tp) egid;
+		syscallarg(netbsd32_gid_tp) sgid;
+	} */
+	struct sys_getresgid_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TOP_UAP(rgid, gid_t);
+	NETBSD32TOP_UAP(egid, gid_t);
+	NETBSD32TOP_UAP(sgid, gid_t);
+	return sys_getresgid(l, &ua, retval);
+}
+
+int
 netbsd32_getsockopt(struct lwp *l, const struct netbsd32_getsockopt_args *uap, register_t *retval)
 {
 	/* {

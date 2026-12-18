@@ -1077,3 +1077,11 @@
 768	STD MODULAR ksem RUMP { int|sys||_ksem_clockwait(intptr_t id, \
 			    clockid_t clock_id, \
 			    const struct timespec *abstime); }
+769	STD	RUMP	{ int|sys||getresuid(uid_t *ruid, uid_t *euid, \
+			    uid_t *suid); }
+770	STD	RUMP	{ int|sys||getresgid(gid_t *rgid, gid_t *egid, \
+			    gid_t *sgid); }
+771	STD	RUMP	{ int|sys||setresuid(uid_t ruid, uid_t euid, \
+			    uid_t suid); }
+772	STD	RUMP	{ int|sys||setresgid(gid_t rgid, gid_t egid, \
+			    gid_t sgid); }

@@ -1428,6 +1428,18 @@
 /* syscall: "_ksem_clockwait" ret: "int" args: "intptr_t" "clockid_t" "const struct timespec *" */
 #define	SYS__ksem_clockwait	768
 
-#define	SYS_MAXSYSCALL	769
+/* syscall: "getresuid" ret: "int" args: "uid_t *" "uid_t *" "uid_t *" */
+#define	SYS_getresuid	769
+
+/* syscall: "getresgid" ret: "int" args: "gid_t *" "gid_t *" "gid_t *" */
+#define	SYS_getresgid	770
+
+/* syscall: "setresuid" ret: "int" args: "uid_t" "uid_t" "uid_t" */
+#define	SYS_setresuid	771
+
+/* syscall: "setresgid" ret: "int" args: "gid_t" "gid_t" "gid_t" */
+#define	SYS_setresgid	772
+
+#define	SYS_MAXSYSCALL	773
 #define	SYS_NSYSENT	1024
 #endif /* _SYS_SYSCALL_H_ */

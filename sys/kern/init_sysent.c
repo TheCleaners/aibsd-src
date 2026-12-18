@@ -3274,17 +3274,23 @@ struct sysent sysent[] = {
 		.sy_call = (sy_call_t *)sys_nomodule
 	},		/* 768 = _ksem_clockwait */
 	{
-		.sy_call = sys_nosys,
-	},		/* 769 = filler */
+		ns(struct sys_getresuid_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)sys_getresuid
+	},		/* 769 = getresuid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 770 = filler */
+		ns(struct sys_getresgid_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)sys_getresgid
+	},		/* 770 = getresgid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 771 = filler */
+		ns(struct sys_setresuid_args),
+		.sy_call = (sy_call_t *)sys_setresuid
+	},		/* 771 = setresuid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 772 = filler */
+		ns(struct sys_setresgid_args),
+		.sy_call = (sy_call_t *)sys_setresgid
+	},		/* 772 = setresgid */
 	{
 		.sy_call = sys_nosys,
 	},		/* 773 = filler */

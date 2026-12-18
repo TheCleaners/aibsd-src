@@ -120,7 +120,8 @@ ASM=\
 		__fstatvfs190.S fstatat.S  __futimes50.S futimens.S \
 	__getcwd.S __getdents30.S __getfh30.S __getvfsstat90.S getgroups.S\
 		__getitimer50.S __getlogin.S getpeername.S getpgid.S getpgrp.S \
-		getpriority.S getrandom.S getrlimit.S __getrusage50.S getsid.S \
+		getpriority.S getrandom.S getresgid.S getresuid.S getrlimit.S \
+		__getrusage50.S getsid.S \
 		getsockname.S getsockopt.S getsockopt2.S __gettimeofday50.S \
 	ioctl.S \
 	kqueue.S kqueue1.S ktrace.S \
@@ -152,7 +153,8 @@ ASM=\
 		setegid.S seteuid.S \
 		setgid.S setgroups.S __setitimer50.S __setlogin.S setpgid.S \
 		setpriority.S \
-		setregid.S setreuid.S setrlimit.S setsid.S setsockopt.S \
+		setregid.S setresgid.S setresuid.S setreuid.S setrlimit.S \
+		setsid.S setsockopt.S \
 		setuid.S __shmctl50.S shmdt.S shmget.S shutdown.S \
 		sigqueueinfo.S \
 		__sigaltstack14.S __sigpending14.S __sigaction_sigtramp.S \
@@ -290,7 +292,7 @@ MAN+=	accept.2 access.2 acct.2 adjtime.2 bind.2 brk.2 chdir.2 \
 	reboot.2 recv.2 rename.2 revoke.2 rmdir.2 \
 	select.2 semctl.2 \
 	semget.2 semop.2 send.2 setgroups.2 setpgid.2 setregid.2 \
-	setreuid.2 setsid.2 setuid.2 shmat.2 shmctl.2 shmget.2 \
+	setresuid.2 setreuid.2 setsid.2 setuid.2 shmat.2 shmctl.2 shmget.2 \
 	shutdown.2 sigaction.2 sigaltstack.2 sigpending.2 \
 	sigprocmask.2 sigqueue.2 sigstack.2 sigsuspend.2 sigtimedwait.2 \
 	socket.2 \
@@ -360,6 +362,8 @@ MLINKS+=_ksem.2 _ksem_post.2
 MLINKS+=_ksem.2 _ksem_wait.2
 MLINKS+=_ksem.2 _ksem_timedwait.2
 MLINKS+=_ksem.2 _ksem_clockwait.2
+MLINKS+=setresuid.2 setresgid.2 setresuid.2 getresuid.2 \
+	setresuid.2 getresgid.2
 MLINKS+=_ksem.2 _ksem_trywait.2
 MLINKS+=_ksem.2 _ksem_unlink.2
 MLINKS+=ktrace.2 fktrace.2

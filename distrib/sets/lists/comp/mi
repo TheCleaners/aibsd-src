@@ -11379,6 +11379,8 @@
 ./usr/share/man/cat2/getppid.0			comp-c-catman		.cat
 ./usr/share/man/cat2/getpriority.0		comp-c-catman		.cat
 ./usr/share/man/cat2/getrandom.0		comp-c-catman		.cat
+./usr/share/man/cat2/getresgid.0			comp-c-catman		.cat
+./usr/share/man/cat2/getresuid.0			comp-c-catman		.cat
 ./usr/share/man/cat2/getrlimit.0		comp-c-catman		.cat
 ./usr/share/man/cat2/getrusage.0		comp-c-catman		.cat
 ./usr/share/man/cat2/getsid.0			comp-c-catman		.cat
@@ -11515,6 +11517,8 @@
 ./usr/share/man/cat2/setpgrp.0			comp-c-catman		.cat
 ./usr/share/man/cat2/setpriority.0		comp-c-catman		.cat
 ./usr/share/man/cat2/setregid.0			comp-c-catman		.cat
+./usr/share/man/cat2/setresgid.0			comp-c-catman		.cat
+./usr/share/man/cat2/setresuid.0			comp-c-catman		.cat
 ./usr/share/man/cat2/setreuid.0			comp-c-catman		.cat
 ./usr/share/man/cat2/setrlimit.0		comp-c-catman		.cat
 ./usr/share/man/cat2/setsid.0			comp-c-catman		.cat
@@ -20582,6 +20586,8 @@
 ./usr/share/man/html2/getppid.html		comp-c-htmlman		html
 ./usr/share/man/html2/getpriority.html		comp-c-htmlman		html
 ./usr/share/man/html2/getrandom.html		comp-c-htmlman		html
+./usr/share/man/html2/getresgid.html		comp-c-htmlman		html
+./usr/share/man/html2/getresuid.html		comp-c-htmlman		html
 ./usr/share/man/html2/getrlimit.html		comp-c-htmlman		html
 ./usr/share/man/html2/getrusage.html		comp-c-htmlman		html
 ./usr/share/man/html2/getsid.html		comp-c-htmlman		html
@@ -20711,6 +20717,8 @@
 ./usr/share/man/html2/setpgrp.html		comp-c-htmlman		html
 ./usr/share/man/html2/setpriority.html		comp-c-htmlman		html
 ./usr/share/man/html2/setregid.html		comp-c-htmlman		html
+./usr/share/man/html2/setresgid.html		comp-c-htmlman		html
+./usr/share/man/html2/setresuid.html		comp-c-htmlman		html
 ./usr/share/man/html2/setreuid.html		comp-c-htmlman		html
 ./usr/share/man/html2/setrlimit.html		comp-c-htmlman		html
 ./usr/share/man/html2/setsid.html		comp-c-htmlman		html
@@ -29630,6 +29638,8 @@
 ./usr/share/man/man2/getppid.2			comp-c-man		.man
 ./usr/share/man/man2/getpriority.2		comp-c-man		.man
 ./usr/share/man/man2/getrandom.2		comp-c-man		.man
+./usr/share/man/man2/getresgid.2			comp-c-man		.man
+./usr/share/man/man2/getresuid.2			comp-c-man		.man
 ./usr/share/man/man2/getrlimit.2		comp-c-man		.man
 ./usr/share/man/man2/getrusage.2		comp-c-man		.man
 ./usr/share/man/man2/getsid.2			comp-c-man		.man
@@ -29766,6 +29776,8 @@
 ./usr/share/man/man2/setpgrp.2			comp-c-man		.man
 ./usr/share/man/man2/setpriority.2		comp-c-man		.man
 ./usr/share/man/man2/setregid.2			comp-c-man		.man
+./usr/share/man/man2/setresgid.2			comp-c-man		.man
+./usr/share/man/man2/setresuid.2			comp-c-man		.man
 ./usr/share/man/man2/setreuid.2			comp-c-man		.man
 ./usr/share/man/man2/setrlimit.2		comp-c-man		.man
 ./usr/share/man/man2/setsid.2			comp-c-man		.man

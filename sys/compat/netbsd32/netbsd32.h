@@ -186,6 +186,7 @@ typedef netbsd32_pointer_t netbsd32_longp;
 typedef netbsd32_pointer_t netbsd32_caddrp;
 typedef netbsd32_pointer_t netbsd32_caddr;
 typedef netbsd32_pointer_t netbsd32_gid_tp;
+typedef netbsd32_pointer_t netbsd32_uid_tp;
 typedef netbsd32_pointer_t netbsd32_fsid_tp_t;
 typedef netbsd32_pointer_t netbsd32_lwpidp;
 typedef netbsd32_pointer_t netbsd32_ucontextp;

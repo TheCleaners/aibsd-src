@@ -223,3 +223,7 @@
 501  sys___kevent100        __kevent100        rump___sysimpl_kevent100
 505  sys___dup3100          __dup3100          rump___sysimpl_dup3100
 768  sys_nomodule           _ksem_clockwait    rump___sysimpl__ksem_clockwait
+769  sys_getresuid          getresuid          rump___sysimpl_getresuid
+770  sys_getresgid          getresgid          rump___sysimpl_getresgid
+771  sys_setresuid          setresuid          rump___sysimpl_setresuid
+772  sys_setresgid          setresgid          rump___sysimpl_setresgid

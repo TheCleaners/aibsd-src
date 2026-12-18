@@ -2849,6 +2849,34 @@ struct netbsd32__ksem_clockwait_args {
 };
 check_syscall_args(netbsd32__ksem_clockwait)
 
+struct netbsd32_getresuid_args {
+	syscallarg(netbsd32_uid_tp) ruid;
+	syscallarg(netbsd32_uid_tp) euid;
+	syscallarg(netbsd32_uid_tp) suid;
+};
+check_syscall_args(netbsd32_getresuid)
+
+struct netbsd32_getresgid_args {
+	syscallarg(netbsd32_gid_tp) rgid;
+	syscallarg(netbsd32_gid_tp) egid;
+	syscallarg(netbsd32_gid_tp) sgid;
+};
+check_syscall_args(netbsd32_getresgid)
+
+struct netbsd32_setresuid_args {
+	syscallarg(uid_t) ruid;
+	syscallarg(uid_t) euid;
+	syscallarg(uid_t) suid;
+};
+check_syscall_args(netbsd32_setresuid)
+
+struct netbsd32_setresgid_args {
+	syscallarg(gid_t) rgid;
+	syscallarg(gid_t) egid;
+	syscallarg(gid_t) sgid;
+};
+check_syscall_args(netbsd32_setresgid)
+
 /*
  * System call prototypes.
  */
@@ -3734,5 +3762,13 @@ int	netbsd32___dup3100(struct lwp *, const struct netbsd32___dup3100_args *, reg
 int	netbsd32_semtimedop(struct lwp *, const struct netbsd32_semtimedop_args *, register_t *);
 
 int	netbsd32__ksem_clockwait(struct lwp *, const struct netbsd32__ksem_clockwait_args *, register_t *);
+
+int	netbsd32_getresuid(struct lwp *, const struct netbsd32_getresuid_args *, register_t *);
+
+int	netbsd32_getresgid(struct lwp *, const struct netbsd32_getresgid_args *, register_t *);
+
+int	netbsd32_setresuid(struct lwp *, const struct netbsd32_setresuid_args *, register_t *);
+
+int	netbsd32_setresgid(struct lwp *, const struct netbsd32_setresgid_args *, register_t *);
 
 #endif /* _NETBSD32_SYS_SYSCALLARGS_H_ */

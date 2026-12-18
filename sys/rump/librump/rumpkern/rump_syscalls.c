@@ -6713,6 +6713,126 @@ __weak_alias(__ksem_clockwait,rump___sysimpl__ksem_clockwait);
 __strong_alias(_sys__ksem_clockwait,rump___sysimpl__ksem_clockwait);
 #endif /* RUMP_KERNEL_IS_LIBC */
 
+int rump___sysimpl_getresuid(uid_t *, uid_t *, uid_t *);
+int
+rump___sysimpl_getresuid(uid_t * ruid, uid_t * euid, uid_t * suid)
+{
+	register_t retval[2];
+	int error = 0;
+	int rv = -1;
+	struct sys_getresuid_args callarg;
+
+	memset(&callarg, 0, sizeof(callarg));
+	SPARG(&callarg, ruid) = ruid;
+	SPARG(&callarg, euid) = euid;
+	SPARG(&callarg, suid) = suid;
+
+	error = rsys_syscall(SYS_getresuid, &callarg, sizeof(callarg), retval);
+	rsys_seterrno(error);
+	if (error == 0) {
+		if (sizeof(int) > sizeof(register_t))
+			rv = *(int *)retval;
+		else
+			rv = *retval;
+	}
+	return rv;
+}
+#ifdef RUMP_KERNEL_IS_LIBC
+__weak_alias(getresuid,rump___sysimpl_getresuid);
+__weak_alias(_getresuid,rump___sysimpl_getresuid);
+__strong_alias(_sys_getresuid,rump___sysimpl_getresuid);
+#endif /* RUMP_KERNEL_IS_LIBC */
+
+int rump___sysimpl_getresgid(gid_t *, gid_t *, gid_t *);
+int
+rump___sysimpl_getresgid(gid_t * rgid, gid_t * egid, gid_t * sgid)
+{
+	register_t retval[2];
+	int error = 0;
+	int rv = -1;
+	struct sys_getresgid_args callarg;
+
+	memset(&callarg, 0, sizeof(callarg));
+	SPARG(&callarg, rgid) = rgid;
+	SPARG(&callarg, egid) = egid;
+	SPARG(&callarg, sgid) = sgid;
+
+	error = rsys_syscall(SYS_getresgid, &callarg, sizeof(callarg), retval);
+	rsys_seterrno(error);
+	if (error == 0) {
+		if (sizeof(int) > sizeof(register_t))
+			rv = *(int *)retval;
+		else
+			rv = *retval;
+	}
+	return rv;
+}
+#ifdef RUMP_KERNEL_IS_LIBC
+__weak_alias(getresgid,rump___sysimpl_getresgid);
+__weak_alias(_getresgid,rump___sysimpl_getresgid);
+__strong_alias(_sys_getresgid,rump___sysimpl_getresgid);
+#endif /* RUMP_KERNEL_IS_LIBC */
+
+int rump___sysimpl_setresuid(uid_t, uid_t, uid_t);
+int
+rump___sysimpl_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+{
+	register_t retval[2];
+	int error = 0;
+	int rv = -1;
+	struct sys_setresuid_args callarg;
+
+	memset(&callarg, 0, sizeof(callarg));
+	SPARG(&callarg, ruid) = ruid;
+	SPARG(&callarg, euid) = euid;
+	SPARG(&callarg, suid) = suid;
+
+	error = rsys_syscall(SYS_setresuid, &callarg, sizeof(callarg), retval);
+	rsys_seterrno(error);
+	if (error == 0) {
+		if (sizeof(int) > sizeof(register_t))
+			rv = *(int *)retval;
+		else
+			rv = *retval;
+	}
+	return rv;
+}
+#ifdef RUMP_KERNEL_IS_LIBC
+__weak_alias(setresuid,rump___sysimpl_setresuid);
+__weak_alias(_setresuid,rump___sysimpl_setresuid);
+__strong_alias(_sys_setresuid,rump___sysimpl_setresuid);
+#endif /* RUMP_KERNEL_IS_LIBC */
+
+int rump___sysimpl_setresgid(gid_t, gid_t, gid_t);
+int
+rump___sysimpl_setresgid(gid_t rgid, gid_t egid, gid_t sgid)
+{
+	register_t retval[2];
+	int error = 0;
+	int rv = -1;
+	struct sys_setresgid_args callarg;
+
+	memset(&callarg, 0, sizeof(callarg));
+	SPARG(&callarg, rgid) = rgid;
+	SPARG(&callarg, egid) = egid;
+	SPARG(&callarg, sgid) = sgid;
+
+	error = rsys_syscall(SYS_setresgid, &callarg, sizeof(callarg), retval);
+	rsys_seterrno(error);
+	if (error == 0) {
+		if (sizeof(int) > sizeof(register_t))
+			rv = *(int *)retval;
+		else
+			rv = *retval;
+	}
+	return rv;
+}
+#ifdef RUMP_KERNEL_IS_LIBC
+__weak_alias(setresgid,rump___sysimpl_setresgid);
+__weak_alias(_setresgid,rump___sysimpl_setresgid);
+__strong_alias(_sys_setresgid,rump___sysimpl_setresgid);
+#endif /* RUMP_KERNEL_IS_LIBC */
+
 int rump_sys_pipe(int *);
 int
 rump_sys_pipe(int *fd)
@@ -9744,21 +9864,21 @@ struct sysent rump_sysent[] = {
 		.sy_call = (sy_call_t *)(void *)rumpns_sys_nomodule,
 	},		/* 768 = _ksem_clockwait */
 	{
-		.sy_flags = SYCALL_NOSYS,
+		ns(struct sys_getresuid_args),
 		.sy_call = (sy_call_t *)(void *)rumpns_enosys,
-	},		/* 769 = filler */
+	},		/* 769 = getresuid */
 	{
-		.sy_flags = SYCALL_NOSYS,
+		ns(struct sys_getresgid_args),
 		.sy_call = (sy_call_t *)(void *)rumpns_enosys,
-	},		/* 770 = filler */
+	},		/* 770 = getresgid */
 	{
-		.sy_flags = SYCALL_NOSYS,
+		ns(struct sys_setresuid_args),
 		.sy_call = (sy_call_t *)(void *)rumpns_enosys,
-	},		/* 771 = filler */
+	},		/* 771 = setresuid */
 	{
-		.sy_flags = SYCALL_NOSYS,
+		ns(struct sys_setresgid_args),
 		.sy_call = (sy_call_t *)(void *)rumpns_enosys,
-	},		/* 772 = filler */
+	},		/* 772 = setresgid */
 	{
 		.sy_flags = SYCALL_NOSYS,
 		.sy_call = (sy_call_t *)(void *)rumpns_enosys,

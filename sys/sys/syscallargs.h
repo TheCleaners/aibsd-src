@@ -3426,6 +3426,34 @@ struct sys__ksem_clockwait_args {
 };
 check_syscall_args(sys__ksem_clockwait)
 
+struct sys_getresuid_args {
+	syscallarg(uid_t *) ruid;
+	syscallarg(uid_t *) euid;
+	syscallarg(uid_t *) suid;
+};
+check_syscall_args(sys_getresuid)
+
+struct sys_getresgid_args {
+	syscallarg(gid_t *) rgid;
+	syscallarg(gid_t *) egid;
+	syscallarg(gid_t *) sgid;
+};
+check_syscall_args(sys_getresgid)
+
+struct sys_setresuid_args {
+	syscallarg(uid_t) ruid;
+	syscallarg(uid_t) euid;
+	syscallarg(uid_t) suid;
+};
+check_syscall_args(sys_setresuid)
+
+struct sys_setresgid_args {
+	syscallarg(gid_t) rgid;
+	syscallarg(gid_t) egid;
+	syscallarg(gid_t) sgid;
+};
+check_syscall_args(sys_setresgid)
+
 /*
  * System call prototypes.
  */
@@ -4365,6 +4393,14 @@ int	sys___dup3100(struct lwp *, const struct sys___dup3100_args *, register_t *)
 int	sys_semtimedop(struct lwp *, const struct sys_semtimedop_args *, register_t *);
 
 int	sys__ksem_clockwait(struct lwp *, const struct sys__ksem_clockwait_args *, register_t *);
+
+int	sys_getresuid(struct lwp *, const struct sys_getresuid_args *, register_t *);
+
+int	sys_getresgid(struct lwp *, const struct sys_getresgid_args *, register_t *);
+
+int	sys_setresuid(struct lwp *, const struct sys_setresuid_args *, register_t *);
+
+int	sys_setresgid(struct lwp *, const struct sys_setresgid_args *, register_t *);
 
 #endif /* !RUMP_CLIENT */
 #endif /* _SYS_SYSCALLARGS_H_ */

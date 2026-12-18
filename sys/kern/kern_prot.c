@@ -542,6 +542,87 @@ sys_setregid(struct lwp *l, const struct sys_setregid_args *uap, register_t *ret
 			ID_S_EQ_R | ID_S_EQ_E | ID_S_EQ_S);
 }
 
+/*
+ * POSIX 2024 setresuid/setresgid: each id may be set to any of the
+ * current real, effective and saved ids without privilege; -1 leaves
+ * it unchanged; either all change or none.
+ */
+int
+sys_setresuid(struct lwp *l, const struct sys_setresuid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(uid_t) ruid;
+		syscallarg(uid_t) euid;
+		syscallarg(uid_t) suid;
+	} */
+
+	return do_setresuid(l, SCARG(uap, ruid), SCARG(uap, euid),
+	    SCARG(uap, suid),
+	    ID_R_EQ_R | ID_R_EQ_E | ID_R_EQ_S |
+	    ID_E_EQ_R | ID_E_EQ_E | ID_E_EQ_S |
+	    ID_S_EQ_R | ID_S_EQ_E | ID_S_EQ_S);
+}
+
+int
+sys_setresgid(struct lwp *l, const struct sys_setresgid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(gid_t) rgid;
+		syscallarg(gid_t) egid;
+		syscallarg(gid_t) sgid;
+	} */
+
+	return do_setresgid(l, SCARG(uap, rgid), SCARG(uap, egid),
+	    SCARG(uap, sgid),
+	    ID_R_EQ_R | ID_R_EQ_E | ID_R_EQ_S |
+	    ID_E_EQ_R | ID_E_EQ_E | ID_E_EQ_S |
+	    ID_S_EQ_R | ID_S_EQ_E | ID_S_EQ_S);
+}
+
+int
+sys_getresuid(struct lwp *l, const struct sys_getresuid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(uid_t *) ruid;
+		syscallarg(uid_t *) euid;
+		syscallarg(uid_t *) suid;
+	} */
+	kauth_cred_t cred = l->l_cred;
+	uid_t r = kauth_cred_getuid(cred);
+	uid_t e = kauth_cred_geteuid(cred);
+	uid_t s = kauth_cred_getsvuid(cred);
+	int error;
+
+	if ((error = copyout(&r, SCARG(uap, ruid), sizeof(r))) != 0 ||
+	    (error = copyout(&e, SCARG(uap, euid), sizeof(e))) != 0)
+		return error;
+	return copyout(&s, SCARG(uap, suid), sizeof(s));
+}
+
+int
+sys_getresgid(struct lwp *l, const struct sys_getresgid_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(gid_t *) rgid;
+		syscallarg(gid_t *) egid;
+		syscallarg(gid_t *) sgid;
+	} */
+	kauth_cred_t cred = l->l_cred;
+	gid_t r = kauth_cred_getgid(cred);
+	gid_t e = kauth_cred_getegid(cred);
+	gid_t s = kauth_cred_getsvgid(cred);
+	int error;
+
+	if ((error = copyout(&r, SCARG(uap, rgid), sizeof(r))) != 0 ||
+	    (error = copyout(&e, SCARG(uap, egid), sizeof(e))) != 0)
+		return error;
+	return copyout(&s, SCARG(uap, sgid), sizeof(s));
+}
+
 int
 sys_issetugid(struct lwp *l, const void *v, register_t *retval)
 {
