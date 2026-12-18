@@ -32,6 +32,7 @@
 __RCSID("$NetBSD: t_pow.c,v 1.6 2024/06/09 16:53:25 riastradh Exp $");
 
 #include <atf-c.h>
+#include <fenv.h>
 #include <float.h>
 #include <math.h>
 
@@ -599,7 +600,7 @@ ATF_TC_BODY(pow_odd_sign_range, tc)
 	CHECK_NEG(powf(-2.0f, -151.0f), 0);
 	CHECK_NEG(pow(-2.0, -1075.0), 0);
 	CHECK_NEG(powl(m2, 16385.0L), 1);	/* 16385 < 32768 */
-	CHECK_NEG(powl(m2, -16449.0L), 0);
+	CHECK_NEG(powl(m2, -16501.0L), 0);	/* below binary80 and binary128 */
 	CHECK_NEG(powl(m2, 40001.0L), 1);
 	CHECK_NEG(powl(m2, -40001.0L), 0);
 	CHECK_NEG(powl(mh, 40001.0L), 0);
@@ -612,10 +613,69 @@ ATF_TC_BODY(pow_odd_sign_range, tc)
 #endif
 }
 
+/*
+ * The long double C23 functions evaluate in round-to-nearest; at the
+ * range ends their results still follow the caller's mode: an overflow
+ * rounded toward zero is the largest finite number, an underflow
+ * rounded away from zero the smallest subnormal.  Exact infinities
+ * (a pole) stay infinite, and the flags reach the caller; powl's own
+ * pole raises divide-by-zero (Annex F).
+ */
+ATF_TC(c23l_directed_range_ends);
+ATF_TC_HEAD(c23l_directed_range_ends, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "long double C23 functions: overflow and underflow per rounding mode");
+}
+
+#define	CHECK_MODE(mode, expr, want, flag) do {				\
+	long double _r;							\
+	int _f;								\
+	feclearexcept(FE_ALL_EXCEPT);					\
+	fesetround(mode);						\
+	_r = (expr);							\
+	_f = fetestexcept(flag);					\
+	fesetround(FE_TONEAREST);					\
+	ATF_CHECK_MSG(_r == (want) && signbit(_r) == signbit(want),	\
+	    "%s in %s = %La, want %La", #expr, #mode, _r,		\
+	    (long double)(want));					\
+	ATF_CHECK_MSG(_f == (flag), "%s in %s: %s not raised", #expr,	\
+	    #mode, #flag);						\
+} while (0)
+
+ATF_TC_BODY(c23l_directed_range_ends, tc)
+{
+	volatile long double two = 2, big = 100000, tiny = -100000;
+	const long double inf = INFINITY, z = 0;
+
+	CHECK_MODE(FE_TOWARDZERO, pownl(two, 100000), LDBL_MAX, FE_OVERFLOW);
+	CHECK_MODE(FE_DOWNWARD, pownl(two, 100000), LDBL_MAX, FE_OVERFLOW);
+	CHECK_MODE(FE_UPWARD, pownl(two, 100000), inf, FE_OVERFLOW);
+	CHECK_MODE(FE_TOWARDZERO, pownl(-two, 100001), -LDBL_MAX,
+	    FE_OVERFLOW);
+	CHECK_MODE(FE_DOWNWARD, pownl(-two, 100001), -inf, FE_OVERFLOW);
+	CHECK_MODE(FE_UPWARD, pownl(two, -100000), LDBL_TRUE_MIN,
+	    FE_UNDERFLOW);
+	CHECK_MODE(FE_TOWARDZERO, pownl(two, -100000), z, FE_UNDERFLOW);
+	CHECK_MODE(FE_DOWNWARD, pownl(-two, -100001), -LDBL_TRUE_MIN,
+	    FE_UNDERFLOW);
+	CHECK_MODE(FE_DOWNWARD, exp10l(big), LDBL_MAX, FE_OVERFLOW);
+	CHECK_MODE(FE_UPWARD, exp10l(tiny), LDBL_TRUE_MIN, FE_UNDERFLOW);
+	CHECK_MODE(FE_TOWARDZERO, compoundnl(two, 100000), LDBL_MAX,
+	    FE_OVERFLOW);
+	/* A pole is an exact infinity in every mode. */
+	CHECK_MODE(FE_TOWARDZERO, pownl(z, -1), inf, FE_DIVBYZERO);
+	CHECK_MODE(FE_DOWNWARD, rootnl(z, -3), inf, FE_DIVBYZERO);
+	CHECK_MODE(FE_TONEAREST, powl(z, -3), inf, FE_DIVBYZERO);
+	CHECK_MODE(FE_TONEAREST, powl(-z, -3), -inf, FE_DIVBYZERO);
+	CHECK_MODE(FE_TONEAREST, powl(-z, -2), inf, FE_DIVBYZERO);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, pow_nan_x);
+	ATF_TP_ADD_TC(tp, c23l_directed_range_ends);
 	ATF_TP_ADD_TC(tp, pow_odd_sign_range);
 	ATF_TP_ADD_TC(tp, pow_nan_y);
 	ATF_TP_ADD_TC(tp, pow_inf_neg_x);

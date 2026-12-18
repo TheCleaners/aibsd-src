@@ -47,6 +47,8 @@
 #include <float.h>
 #include <math.h>
 
+#include "round_nearest.h"
+
 #ifdef __HAVE_LONG_DOUBLE
 
 #if LDBL_MANT_DIG == 64
@@ -87,8 +89,8 @@ mulc(long double y, long double hi, long double lo)
 	return fmal(y, hi, y * lo);
 }
 
-long double
-acospil(long double x)
+static __noinline long double
+acospil_rn(long double x)
 {
 
 	if (x == 0)
@@ -98,8 +100,8 @@ acospil(long double x)
 	return mulc(acosl(x), PI_INV_HI, PI_INV_LO);
 }
 
-long double
-asinpil(long double x)
+static __noinline long double
+asinpil_rn(long double x)
 {
 
 	if (x == 1 || x == -1)
@@ -107,8 +109,8 @@ asinpil(long double x)
 	return mulc(asinl(x), PI_INV_HI, PI_INV_LO);
 }
 
-long double
-atanpil(long double x)
+static __noinline long double
+atanpil_rn(long double x)
 {
 
 	if (isinf(x))
@@ -118,8 +120,8 @@ atanpil(long double x)
 	return mulc(atanl(x), PI_INV_HI, PI_INV_LO);
 }
 
-long double
-atan2pil(long double y, long double x)
+static __noinline long double
+atan2pil_rn(long double y, long double x)
 {
 	long double ay = fabsl(y), ax = fabsl(x);
 
@@ -156,8 +158,8 @@ pow10_exact(int n)
 	return r;
 }
 
-long double
-exp10l(long double x)
+static __noinline long double
+exp10l_rn(long double x)
 {
 	long double hi, lo, e;
 
@@ -176,8 +178,8 @@ exp10l(long double x)
 	return fmal(e, lo, e);
 }
 
-long double
-exp2m1l(long double x)
+static __noinline long double
+exp2m1l_rn(long double x)
 {
 	long double hi, lo, e;
 
@@ -196,8 +198,8 @@ exp2m1l(long double x)
 	return e + fmal(e, lo, lo);
 }
 
-long double
-exp10m1l(long double x)
+static __noinline long double
+exp10m1l_rn(long double x)
 {
 	long double hi, lo, e;
 
@@ -211,8 +213,8 @@ exp10m1l(long double x)
 	return e + fmal(e, lo, lo);
 }
 
-long double
-log2p1l(long double x)
+static __noinline long double
+log2p1l_rn(long double x)
 {
 	long double u = 1 + x;
 	int e;
@@ -224,8 +226,8 @@ log2p1l(long double x)
 	return mulc(log1pl(x), LOG2E_HI, LOG2E_LO);
 }
 
-long double
-log10p1l(long double x)
+static __noinline long double
+log10p1l_rn(long double x)
 {
 	long double u = 1 + x, l;
 	int n;
@@ -241,8 +243,8 @@ log10p1l(long double x)
 	return mulc(log1pl(x), LOG10E_HI, LOG10E_LO);
 }
 
-long double
-rsqrtl(long double x)
+static __noinline long double
+rsqrtl_rn(long double x)
 {
 	long double s, r;
 
@@ -255,6 +257,19 @@ rsqrtl(long double x)
 	/* One Newton step on r s = 1, s being correctly rounded. */
 	return fmal(r, fmal(-r, s, 1), r);
 }
+
+
+/* Public entry points: see round_nearest.h. */
+RN_WRAP(long double, acospil, (long double x), (x))
+RN_WRAP(long double, asinpil, (long double x), (x))
+RN_WRAP(long double, atanpil, (long double x), (x))
+RN_WRAP(long double, atan2pil, (long double y, long double x), (y, x))
+RN_WRAP(long double, exp10l, (long double x), (x))
+RN_WRAP(long double, exp2m1l, (long double x), (x))
+RN_WRAP(long double, exp10m1l, (long double x), (x))
+RN_WRAP(long double, log2p1l, (long double x), (x))
+RN_WRAP(long double, log10p1l, (long double x), (x))
+RN_WRAP(long double, rsqrtl, (long double x), (x))
 
 #else /* !__HAVE_LONG_DOUBLE */
 

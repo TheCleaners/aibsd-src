@@ -417,9 +417,18 @@ FAMILY(hyper_l, L1(sinhl, 1, 0), L1(coshl, 1, 0), L1(tanhl, 1, 0),
 FAMILY(exp_l, L1(expl, 1, 0), L1(exp2l, 1, 0), L1(expm1l, 1, 0))
 FAMILY(log_l, L1(logl, 1, 0), L1(log2l, 1, 0), L1(log10l, 1, 0),
     L1(log1pl, 1, 0))
-FAMILY(pow_l, L2_KNOWN(powl, 1, "powl loses up to ~10 bits near 1 in "
-    "the directed modes (Cephes algorithm assumes round-to-nearest); "
-    "goes with the CORE-MATH binary80 pow"), L2(hypotl, 1, 0), L1(cbrtl, 1, 0))
+/*
+ * The binary80 powl (Cephes) loses bits near 1 in the directed modes;
+ * the binary128 one (fdlibm) does not.  powrl is powl.
+ */
+#if LDBL_MANT_DIG == 64
+#define	POWL_ENTRY(f, b)	L2_KNOWN(f, b, #f " is the binary80 powl: " \
+	"~10 bits lost near 1 in the directed modes (Cephes algorithm "	\
+	"assumes round-to-nearest), until the CORE-MATH binary80 pow")
+#else
+#define	POWL_ENTRY(f, b)	L2(f, b, 0)
+#endif
+FAMILY(pow_l, POWL_ENTRY(powl, 1), L2(hypotl, 1, 0), L1(cbrtl, 1, 0))
 FAMILY(erf_l, L1(erfl, 1, 0), L1(erfcl, 1, 0))
 /* lib/libm/src/s_c23l.c claims 2 ulps in round-to-nearest. */
 FAMILY(c23_l, L1(acospil, 2, 0), L1(asinpil, 2, 0), L1(atanpil, 2, 0),
@@ -427,8 +436,7 @@ FAMILY(c23_l, L1(acospil, 2, 0), L1(asinpil, 2, 0), L1(atanpil, 2, 0),
     L1(exp2m1l, 2, 0), L1(log10p1l, 2, 0), L1(log2p1l, 2, 0),
     L1(rsqrtl, 2, 0))
 FAMILY(c23_pow_l, LN(pownl, 2, 0), LN(rootnl, 2, 0), LN(compoundnl, 2, 0),
-    L2_KNOWN(powrl, 2, "powrl is powl: ~10 bits lost near 1 in the "
-    "directed modes, until the CORE-MATH binary80 pow"))
+    POWL_ENTRY(powrl, 2))
 #endif
 
 ATF_TP_ADD_TCS(tp)

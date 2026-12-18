@@ -61,6 +61,8 @@
 #include <float.h>
 #include <math.h>
 
+#include "round_nearest.h"
+
 #if defined(__i386__) && !defined(__SSE2_MATH__)
 #include "x87_pc53.h"
 #define	EXACT(call)	X87_PC53(call)
@@ -378,8 +380,8 @@ dw_norm(long double *h, long double *l, long long *e)
  * error of each squaring doubles with each later one: 2^-2p |n| in all,
  * far below an ulp for every |n| that leaves the result in range.
  */
-long double
-pownl(long double x, long long n)
+static __noinline long double
+pownl_rn(long double x, long long n)
 {
 	unsigned long long u;
 	long double ax, wh, wl, yh, yl, q, r;
@@ -452,8 +454,8 @@ powrl(long double x, long double y)
 	return powl(x, y);
 }
 
-long double
-rootnl(long double x, long long n)
+static __noinline long double
+rootnl_rn(long double x, long long n)
 {
 	unsigned long long an;
 	long double ax, a, r, e;
@@ -503,8 +505,8 @@ rootnl(long double x, long long n)
 	return signbit(x) ? -r : r;
 }
 
-long double
-compoundnl(long double x, long long n)
+static __noinline long double
+compoundnl_rn(long double x, long long n)
 {
 	long double hi, lo, p;
 
@@ -530,6 +532,12 @@ compoundnl(long double x, long long n)
 		return p;
 	return fmal(p, expm1l((long double)n * (lo / hi)), p);
 }
+
+
+/* Public entry points: see round_nearest.h. */
+RN_WRAP(long double, pownl, (long double x, long long n), (x, n))
+RN_WRAP(long double, rootnl, (long double x, long long n), (x, n))
+RN_WRAP(long double, compoundnl, (long double x, long long n), (x, n))
 
 #else /* !__HAVE_LONG_DOUBLE */
 

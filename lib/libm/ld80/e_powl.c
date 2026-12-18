@@ -345,9 +345,10 @@ if( x <= 0.0L )
 		{
 		if( y < 0.0 )
 			{
-			if( signbit(x) && yoddint )
-				return( -INFINITY );
-			return( INFINITY );
+			/* A pole: infinity, raising divide-by-zero. */
+			if( yoddint )
+				return( 1.0L / x );
+			return( 1.0L / fabsl(x) );
 			}
 		if( y > 0.0 )
 			{
@@ -579,7 +580,7 @@ if( x == 0.0L )
 	if( nn == 0 )
 		return( 1.0L );
 	else if( nn < 0 )
-		return( LDBL_MAX );
+		return( (nn & 1) ? 1.0L / x : 1.0L / fabsl(x) );
 	else
 		return( 0.0L );
 	}
