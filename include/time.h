@@ -211,7 +211,9 @@ char *ctime_r(const time_t *, char *) __RENAME(__ctime_r50);
 #endif
 
 #if (_POSIX_C_SOURCE - 0) >= 199506L || \
-    (_XOPEN_SOURCE - 0) >= 500 || defined(_REENTRANT) || defined(_NETBSD_SOURCE)
+    (_XOPEN_SOURCE - 0) >= 500 || defined(_REENTRANT) || \
+    defined(_NETBSD_SOURCE) || (__STDC_VERSION__ - 0) >= 202311L || \
+    defined(_ISOC23_SOURCE)
 #ifndef __LIBC12_SOURCE__
 struct tm *gmtime_r(const time_t * __restrict, struct tm * __restrict)
     __RENAME(__gmtime_r50);
