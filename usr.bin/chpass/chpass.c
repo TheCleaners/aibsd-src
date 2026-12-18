@@ -223,6 +223,7 @@ main(int argc, char **argv)
 	/* Edit the user passwd information if requested. */
 	if (op == EDITENTRY) {
 		struct stat sb;
+		char tempdir[sizeof(tempname)], *tdir;
 
 		dfd = mkstemp(tempname);
 		if (dfd < 0 || fcntl(dfd, F_SETFD, 1) < 0)
@@ -231,11 +232,14 @@ main(int argc, char **argv)
 			cleanup();
 			errx(1, "couldn't register cleanup");
 		}
-		if (stat(dirname(tempname), &sb) == -1)
-			err(1, "couldn't stat `%s'", dirname(tempname));
+		/* dirname works in place: keep tempname intact */
+		(void)strlcpy(tempdir, tempname, sizeof(tempdir));
+		tdir = dirname(tempdir);
+		if (stat(tdir, &sb) == -1)
+			err(1, "couldn't stat `%s'", tdir);
 		if (!(sb.st_mode & S_ISTXT))
 			errx(1, "temporary directory `%s' is not sticky",
-			    dirname(tempname));
+			    tdir);
 
 		display(tempname, dfd, pw);
 		edit(tempname, pw);

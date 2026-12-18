@@ -396,10 +396,14 @@ char *
 checked_in(char *file)
 {
 	char		*filebase, *filedir, tmpbuf[MAXPATHLEN];
+	char		filecopy[MAXPATHLEN];
 	struct stat	filestat;
 
-	filebase = basename(file);
-	filedir = dirname(file);
+	/* basename and dirname work in place: leave the caller's path */
+	if (strlcpy(filecopy, file, sizeof(filecopy)) >= sizeof(filecopy))
+		return NULL;
+	filebase = basename(filecopy);
+	filedir = dirname(filecopy);
 
 #define try(f, a1, a2, a3) \
 (snprintf(tmpbuf, sizeof tmpbuf, f, a1, a2, a3), stat(tmpbuf, &filestat) == 0)

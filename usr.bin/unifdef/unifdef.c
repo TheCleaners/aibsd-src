@@ -352,8 +352,12 @@ main(int argc, char *argv[])
 		if (overwriting) {
 			int ofd;
 
+			/* dirname works in place: use a copy */
+			char odir[MAXPATHLEN];
+
+			strlcpy(odir, ofilename, sizeof(odir));
 			snprintf(tmpname, sizeof(tmpname), "%s/unifdef.XXXXXX",
-				 dirname(ofilename));
+				 dirname(odir));
 			if ((ofd = mkstemp(tmpname)) != -1)
 				output = fdopen(ofd, "w+");
 			if (output == NULL)

@@ -250,7 +250,6 @@
 #define authnone_create		_authnone_create
 #define authunix_create		_authunix_create
 #define authunix_create_default _authunix_create_default
-#define basename		_basename
 #define bindresvport		_bindresvport
 #define bindresvport_sa		_bindresvport_sa
 #define bm_comp			_bm_comp
@@ -323,7 +322,6 @@
 #define devname			_devname
 #define difftime		_difftime
 #define dirfd			_dirfd
-#define dirname			_dirname
 #define dn_expand		_dn_expand
 #define dprintf_l		_dprintf_l
 #define drand48			_drand48

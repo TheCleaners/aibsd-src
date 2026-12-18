@@ -282,7 +282,9 @@ filename_from_package(const char *package)
 			*dot = '\0';
 	}
 
-	strlcpy(buf, dirname(idbfile), sizeof(buf));
+	/* dirname works in place: give it a copy */
+	strlcpy(buf, idbfile, sizeof(buf));
+	strlcpy(buf, dirname(buf), sizeof(buf));
 	strlcat(buf, "/", sizeof(buf));
 	strlcat(buf, file, sizeof(buf));
 

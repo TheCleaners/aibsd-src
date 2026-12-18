@@ -35,8 +35,9 @@
 #include <sys/cdefs.h>
 
 __BEGIN_DECLS
-char	*basename(char *);
-char	*dirname(char *);
+/* POSIX.1-2024 forms: in place, thread-safe */
+char	*basename(char *) __RENAME(__posix_basename);
+char	*dirname(char *) __RENAME(__posix_dirname);
 __END_DECLS
 
 #endif /* !_LIBGEN_H_ */

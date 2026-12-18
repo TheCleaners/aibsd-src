@@ -111,7 +111,8 @@ donewfs(const atf_tc_t *tc, void **argp,
 
 	switch ((childpid = fork())) {
 	case 0:
-		if (chdir(dirname(nfsdpath)) == -1)
+		/* dirname works in place; nfsdargv[0] is nfsdpath */
+		if (chdir(dirname(strdup(nfsdpath))) == -1)
 			err(1, "chdir");
 		close(pipes[0]);
 		if (dup2(pipes[1], 3) == -1)

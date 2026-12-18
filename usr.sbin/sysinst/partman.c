@@ -1215,8 +1215,12 @@ pm_vnd_commit(void)
 		strcpy(r_o, vnds[i].readonly?"-r":"");
 		/* If this is a new image */
 		if (!vnds[i].is_exist) {
+			/* dirname works in place: resultpath is used below */
+			char resultdir[STRSIZE];
+
+			strlcpy(resultdir, resultpath, sizeof(resultdir));
 			run_program(RUN_DISPLAY | RUN_PROGRESS, "mkdir -p %s ",
-			    dirname(resultpath));
+			    dirname(resultdir));
 			if (error == 0)
 				error = run_program(RUN_DISPLAY | RUN_PROGRESS,
 				    "dd if=/dev/zero of=%s bs=1m "

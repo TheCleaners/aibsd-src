@@ -34,69 +34,43 @@
 __RCSID("$NetBSD: basename.c,v 1.12 2023/01/18 08:07:22 simonb Exp $");
 #endif /* !LIBC_SCCS && !lint */
 
-#include "namespace.h"
-#include <sys/param.h>
 #include <libgen.h>
 #include <string.h>
-#include <limits.h>
-#include <string.h>
-
-#ifdef __weak_alias
-__weak_alias(basename,_basename)
-#endif
-
-static size_t
-xbasename_r(const char *path, char *buf, size_t buflen)
-{
-	const char *startp, *endp;
-	size_t len;
-
-	/*
-	 * If `path' is a null pointer or points to an empty string,
-	 * return a pointer to the string ".".
-	 */
-	if (path == NULL || *path == '\0') {
-		startp = ".";
-		len = 1;
-		goto out;
-	}
-
-	/* Strip trailing slashes, if any. */
-	endp = path + strlen(path) - 1;
-	while (endp != path && *endp == '/')
-		endp--;
-
-	/* Only slashes -> "/" */
-	if (endp == path && *endp == '/') {
-		startp = "/";
-		len = 1;
-		goto out;
-	}
-
-	/* Now find the beginning of this (final) component. */
-	for (startp = endp; startp > path && *(startp - 1) != '/'; startp--)
-		continue;
-
-	/* ...and copy the result into the result buffer. */
-	len = (endp - startp) + 1 /* last char */;
-out:
-	if (buf != NULL && buflen != 0) {
-		buflen = MIN(len, buflen - 1);
-		memcpy(buf, startp, buflen);
-		buf[buflen] = '\0';
-	}
-	return len;
-}
 
 #if !HAVE_BASENAME
 
+/*
+ * POSIX.1-2024: thread-safe and always successful, so no static buffer
+ * and no length limit.  The result points into path; the string is
+ * written to only to cut off trailing slashes, so a path without them
+ * (a string literal, say) is never modified.  "/" and "." are constant
+ * strings.  Built as __posix_basename (see <libgen.h>); binaries from
+ * before keep the static-buffer basename in compat/gen.
+ */
 char *
 basename(char *path)
 {
-	static char result[PATH_MAX];
+	char *endp, *startp;
 
-	(void)xbasename_r(path, result, sizeof(result));
-	return result;
+	if (path == NULL || *path == '\0')
+		return __UNCONST(".");
+
+	/* Skip trailing slashes. */
+	endp = path + strlen(path) - 1;
+	while (endp > path && *endp == '/')
+		endp--;
+
+	/* Only slashes. */
+	if (endp == path && *endp == '/')
+		return __UNCONST("/");
+
+	if (endp[1] != '\0')
+		endp[1] = '\0';
+
+	/* The start of the final component. */
+	for (startp = endp; startp > path && startp[-1] != '/'; startp--)
+		continue;
+	return startp;
 }
 
 #endif

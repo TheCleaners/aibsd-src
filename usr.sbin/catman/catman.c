@@ -480,8 +480,11 @@ scanmandir(const char *catdir, const char *mandir)
 		}
 
 		if (*linkname != '\0') {
-			strlcpy(tmp, catpage, sizeof(tmp));
-			snprintf(tmp, sizeof(tmp), "%s/%s", dirname(tmp),
+			/* dirname works in place: no overlapping snprintf */
+			char cdir[MAXPATHLEN];
+
+			strlcpy(cdir, catpage, sizeof(cdir));
+			snprintf(tmp, sizeof(tmp), "%s/%s", dirname(cdir),
 					linkname);
 			if ((error = lstat(tmp, &lnkstat)) &&
 			    errno != ENOENT) {

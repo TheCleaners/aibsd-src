@@ -80,7 +80,8 @@ static void
 dirperms(const atf_tc_t *tc, const char *mp)
 {
 	char name[] = "dir.test/file.test";
-	char *dir = dirname(name);
+	char dirbuf[] = "dir.test/file.test";	/* dirname works in place */
+	char *dir = dirname(dirbuf);
 	int fd;
 
 	if (FSTYPE_SYSVBFS(tc))

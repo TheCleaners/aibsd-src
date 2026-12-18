@@ -34,68 +34,46 @@
 __RCSID("$NetBSD: dirname.c,v 1.14 2018/09/27 00:45:34 kre Exp $");
 #endif /* !LIBC_SCCS && !lint */
 
-#include "namespace.h"
-#include <sys/param.h>
 #include <libgen.h>
-#include <limits.h>
 #include <string.h>
 
-#ifdef __weak_alias
-__weak_alias(dirname,_dirname)
-#endif
-
-static size_t
-xdirname_r(const char *path, char *buf, size_t buflen)
-{
-	const char *endp;
-	size_t len;
-
-	/*
-	 * If `path' is a null pointer or points to an empty string,
-	 * return a pointer to the string ".".
-	 */
-	if (path == NULL || *path == '\0') {
-		path = ".";
-		len = 1;
-		goto out;
-	}
-
-	/* Strip trailing slashes, if any. */
-	endp = path + strlen(path) - 1;
-	while (endp != path && *endp == '/')
-		endp--;
-
-	/* Find the start of the dir */
-	while (endp > path && *endp != '/')
-		endp--;
-
-	if (endp == path) {
-		path = *endp == '/' ? "/" : ".";
-		len = 1;
-		goto out;
-	}
-
-	do
-		endp--;
-	while (endp > path && *endp == '/');
-
-	len = endp - path + 1;
-out:
-	if (buf != NULL && buflen != 0) {
-		buflen = MIN(len, buflen - 1);
-		if (buf != path)
-			memcpy(buf, path, buflen);
-		buf[buflen] = '\0';
-	}
-	return len;
-}
-
 #if !HAVE_DIRNAME
+
+/*
+ * POSIX.1-2024: thread-safe and always successful, so no static buffer
+ * and no length limit.  The directory part is cut off in path itself
+ * and path is returned; "." (no slash) and "/" (the root) are constant
+ * strings, and path is then not modified.  Built as __posix_dirname
+ * (see <libgen.h>); binaries from before keep the static-buffer
+ * dirname in compat/gen.
+ */
 char *
 dirname(char *path)
 {
-	static char result[PATH_MAX];
-	(void)xdirname_r(path, result, sizeof(result));
-	return result;
+	char *endp;
+
+	if (path == NULL || *path == '\0')
+		return __UNCONST(".");
+
+	/* Skip trailing slashes. */
+	endp = path + strlen(path) - 1;
+	while (endp > path && *endp == '/')
+		endp--;
+
+	/* Back to the slash before the final component. */
+	while (endp > path && *endp != '/')
+		endp--;
+	if (*endp != '/')
+		return __UNCONST(".");
+
+	/* Skip that run of slashes; nothing before it means the root. */
+	while (endp > path && endp[-1] == '/')
+		endp--;
+	if (endp == path)
+		return __UNCONST("/");
+
+	*endp = '\0';
+	return path;
 }
+
 #endif

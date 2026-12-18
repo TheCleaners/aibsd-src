@@ -76,6 +76,8 @@ LDADD.t_fpsetround+=	-lm
 DPADD.t_fpsetround+=	${LIBM}
 
 LDADD.t_arc4random+=	-lpthread
+LDADD.t_basedirname+=	-lpthread
+DPADD.t_basedirname+=	${LIBPTHREAD}
 DPADD.t_arc4random+=	${LIBPTHREAD}
 LDADD.t_nice+=		-lpthread
 DPADD.t_nice+=		${LIBPTHREAD}

@@ -414,7 +414,10 @@ main(int argc, char *argv[])
 	while ((len = getline(&line, &linesize, file)) != -1) {
 		/* Replace the new line character at the end of string with '\0' */
 		line[len - 1] = '\0';
-		char *pdir = estrdup(dirname(line));
+		/* dirname works in place: give it a copy */
+		char *lcopy = estrdup(line);
+		char *pdir = estrdup(dirname(lcopy));
+		free(lcopy);
 		/* Traverse the man page directories and parse the pages */
 		traversedir(pdir, line, db, mp);
 		free(pdir);
