@@ -54,6 +54,35 @@ argument to see if it matches the pattern specified by the
 .Fa pattern
 argument.
 .Pp
+Patterns and strings are sequences of characters of the current locale's
+.Dv LC_CTYPE ,
+so
+.Ql \&?
+matches one character however many bytes it takes.
+A bracket expression
+.Ql [...]
+matches one character as in
+.Xr regex 3 ,
+except that
+.Ql \&!
+as its first character negates it:
+it may contain character classes such as
+.Ql [:alpha:] ,
+equivalence classes such as
+.Ql [=e=] ,
+which match the characters the locale's
+.Dv LC_COLLATE
+gives the same primary weight,
+and collating symbols such as
+.Ql [.ch.] .
+A range such as
+.Ql a-z
+takes the characters whose values lie between its ends, in every locale,
+not those the locale collates between them.
+A byte sequence in
+.Fa string
+that is not a character matches only itself.
+.Pp
 The
 .Fa flags
 argument modifies the interpretation of
@@ -124,7 +153,7 @@ otherwise, it returns the value
 The
 .Fn fnmatch
 function conforms to
-.St -p1003.2-92 .
+.St -p1003.1-2024 .
 The
 .Dv FNM_CASEFOLD
 flag is a

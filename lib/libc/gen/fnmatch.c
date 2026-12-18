@@ -1,11 +1,18 @@
 /*	$NetBSD: fnmatch.c,v 1.26 2014/10/12 22:32:33 christos Exp $	*/
 
-/*
+/*-
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
  * Copyright (c) 1989, 1993, 1994
  *	The Regents of the University of California.  All rights reserved.
  *
  * This code is derived from software contributed to Berkeley by
  * Guido van Rossum.
+ *
+ * Copyright (c) 2011 The FreeBSD Foundation
+ *
+ * Portions of this software were developed by David Chisnall
+ * under sponsorship from the FreeBSD Foundation.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -32,26 +39,30 @@
  * SUCH DAMAGE.
  */
 
-#include <sys/cdefs.h>
-#if defined(LIBC_SCCS) && !defined(lint)
-#if 0
-static char sccsid[] = "@(#)fnmatch.c	8.2 (Berkeley) 4/16/94";
-#else
-__RCSID("$NetBSD: fnmatch.c,v 1.26 2014/10/12 22:32:33 christos Exp $");
-#endif
-#endif /* LIBC_SCCS and not lint */
-
 /*
- * Function fnmatch() as specified in POSIX 1003.2-1992, section B.6.
- * Compares a filename or pathname to a pattern.
+ * Adapted from FreeBSD's fnmatch.c: multibyte characters, character
+ * classes, equivalence classes and collating symbols in bracket
+ * expressions, and a backtracking match of `*' that needs no
+ * recursion.  Ranges compare characters by their values (POSIX leaves
+ * ranges unspecified outside the POSIX locale), so [a-z] means the
+ * same in every locale.
  */
+
+#include <sys/cdefs.h>
+__RCSID("$NetBSD: fnmatch.c,v 1.26 2014/10/12 22:32:33 christos Exp $");
 
 #include "namespace.h"
 
 #include <assert.h>
-#include <ctype.h>
 #include <fnmatch.h>
+#include <limits.h>
+#include <locale.h>
 #include <string.h>
+#include <wchar.h>
+#include <wctype.h>
+
+#include "setlocale_local.h"
+#include "collate_local.h"
 
 #ifdef __weak_alias
 __weak_alias(fnmatch,_fnmatch)
@@ -59,24 +70,193 @@ __weak_alias(fnmatch,_fnmatch)
 
 #define	EOS	'\0'
 
-static inline int
-foldcase(int ch, int flags)
+#define RANGE_MATCH     1
+#define RANGE_NOMATCH   0
+#define RANGE_ERROR     (-1)
+
+static int rangematch(const char *, wchar_t, const char *, int,
+    const char **, const char **, mbstate_t *, mbstate_t *, locale_t);
+static int fnmatch1(const char *, const char *, const char *, int, mbstate_t,
+		mbstate_t, locale_t);
+
+int
+fnmatch(const char *pattern, const char *string, int flags)
 {
-
-	if ((flags & FNM_CASEFOLD) != 0 && isupper(ch))
-		return tolower(ch);
-	return ch;
-}
-
-#define	FOLDCASE(ch, flags)	foldcase((unsigned char)(ch), (flags))
-
-static const char *
-rangematch(const char *pattern, int test, int flags)
-{
-	int negate, ok, need;
-	char c, c2;
+	static const mbstate_t initial;
 
 	_DIAGASSERT(pattern != NULL);
+	_DIAGASSERT(string != NULL);
+
+	return (fnmatch1(pattern, string, string, flags, initial, initial,
+	    _current_locale()));
+}
+static int
+fnmatch1(const char *pattern, const char *string, const char *stringstart,
+    int flags, mbstate_t patmbs, mbstate_t strmbs, locale_t loc)
+{
+	const char *bt_pattern, *bt_string;
+	mbstate_t bt_patmbs, bt_strmbs;
+	const char *newp, *news;
+	char c;
+	wchar_t pc, sc;
+	size_t pclen, sclen;
+
+	bt_pattern = bt_string = NULL;
+	for (;;) {
+		pclen = mbrtowc(&pc, pattern, MB_LEN_MAX, &patmbs);
+		if (pclen == (size_t)-1 || pclen == (size_t)-2)
+			return (FNM_NOMATCH);
+		pattern += pclen;
+		sclen = mbrtowc(&sc, string, MB_LEN_MAX, &strmbs);
+		if (sclen == (size_t)-1 || sclen == (size_t)-2) {
+			sc = (unsigned char)*string;
+			sclen = 1;
+			memset(&strmbs, 0, sizeof(strmbs));
+		}
+		switch (pc) {
+		case EOS:
+			if ((flags & FNM_LEADING_DIR) && sc == '/')
+				return (0);
+			if (sc == EOS)
+				return (0);
+			goto backtrack;
+		case '?':
+			if (sc == EOS)
+				return (FNM_NOMATCH);
+			if (sc == '/' && (flags & FNM_PATHNAME))
+				goto backtrack;
+			if (sc == '.' && (flags & FNM_PERIOD) &&
+			    (string == stringstart ||
+			    ((flags & FNM_PATHNAME) && *(string - 1) == '/')))
+				goto backtrack;
+			string += sclen;
+			break;
+		case '*':
+			c = *pattern;
+			/* Collapse multiple stars. */
+			while (c == '*')
+				c = *++pattern;
+
+			if (sc == '.' && (flags & FNM_PERIOD) &&
+			    (string == stringstart ||
+			    ((flags & FNM_PATHNAME) && *(string - 1) == '/')))
+				goto backtrack;
+
+			/* Optimize for pattern with * at end or before /. */
+			if (c == EOS)
+				if (flags & FNM_PATHNAME)
+					return ((flags & FNM_LEADING_DIR) ||
+					    strchr(string, '/') == NULL ?
+					    0 : FNM_NOMATCH);
+				else
+					return (0);
+			else if (c == '/' && flags & FNM_PATHNAME) {
+				if ((string = strchr(string, '/')) == NULL)
+					return (FNM_NOMATCH);
+				break;
+			}
+
+			/*
+			 * First try the shortest match for the '*' that
+			 * could work. We can forget any earlier '*' since
+			 * there is no way having it match more characters
+			 * can help us, given that we are already here.
+			 */
+			bt_pattern = pattern;
+			bt_patmbs = patmbs;
+			bt_string = string;
+			bt_strmbs = strmbs;
+			break;
+		case '[':
+			if (sc == EOS)
+				return (FNM_NOMATCH);
+			if (sc == '/' && (flags & FNM_PATHNAME))
+				goto backtrack;
+			if (sc == '.' && (flags & FNM_PERIOD) &&
+			    (string == stringstart ||
+			    ((flags & FNM_PATHNAME) && *(string - 1) == '/')))
+				goto backtrack;
+
+			switch (rangematch(pattern, sc, string + sclen, flags,
+			    &newp, &news, &patmbs, &strmbs, loc)) {
+			case RANGE_ERROR:
+				goto norm;
+			case RANGE_MATCH:
+				pattern = newp;
+				string = news;
+				break;
+			case RANGE_NOMATCH:
+				goto backtrack;
+			}
+			break;
+		case '\\':
+			if (!(flags & FNM_NOESCAPE)) {
+				pclen = mbrtowc(&pc, pattern, MB_LEN_MAX,
+				    &patmbs);
+				if (pclen == 0 || pclen == (size_t)-1 ||
+				    pclen == (size_t)-2)
+					return (FNM_NOMATCH);
+				pattern += pclen;
+			}
+			/* FALLTHROUGH */
+		default:
+		norm:
+			string += sclen;
+			if (pc == sc)
+				;
+			else if ((flags & FNM_CASEFOLD) &&
+				 (towlower(pc) == towlower(sc)))
+				;
+			else {
+		backtrack:
+				/*
+				 * If we have a mismatch (other than hitting
+				 * the end of the string), go back to the last
+				 * '*' seen and have it match one additional
+				 * character.
+				 */
+				if (bt_pattern == NULL)
+					return (FNM_NOMATCH);
+				sclen = mbrtowc(&sc, bt_string, MB_LEN_MAX,
+				    &bt_strmbs);
+				if (sclen == (size_t)-1 ||
+				    sclen == (size_t)-2) {
+					sc = (unsigned char)*bt_string;
+					sclen = 1;
+					memset(&bt_strmbs, 0,
+					    sizeof(bt_strmbs));
+				}
+				if (sc == EOS)
+					return (FNM_NOMATCH);
+				if (sc == '/' && flags & FNM_PATHNAME)
+					return (FNM_NOMATCH);
+				bt_string += sclen;
+				pattern = bt_pattern;
+				patmbs = bt_patmbs;
+				string = bt_string;
+				strmbs = bt_strmbs;
+			}
+			break;
+		}
+	}
+	/* NOTREACHED */
+}
+
+static int
+rangematch(const char *pattern, wchar_t test, const char *string, int flags,
+    const char **newp, const char **news, mbstate_t *patmbs,
+    mbstate_t *strmbs,
+    locale_t loc)
+{
+	int negate, ok;
+	wchar_t c, c2;
+	size_t pclen;
+	const char *origpat;
+	wchar_t buf[COLLATE_STR_LEN];	/* STR_LEN defined in collate.h */
+	const char *cp, *savestring;
+	int special;
+	mbstate_t save;
+	size_t sclen, len;
 
 	/*
 	 * A bracket expression starting with an unquoted circumflex
@@ -85,138 +265,233 @@ rangematch(const char *pattern, int test, int flags)
 	 * consistency with the regular expression syntax.
 	 * J.T. Conklin (conklin@ngai.kaleida.com)
 	 */
-	if ((negate = (*pattern == '!' || *pattern == '^')) != 0)
+	if ((negate = (*pattern == '!' || *pattern == '^')))
 		++pattern;
-	
-	need = 1;
-	for (ok = 0; (c = FOLDCASE(*pattern++, flags)) != ']' || need;) {
-		need = 0;
-		if (c == '/')
-			return (void *)-1;
-		if (c == '\\' && !(flags & FNM_NOESCAPE))
-			c = FOLDCASE(*pattern++, flags);
-		if (c == EOS)
-			return NULL;
-		if (*pattern == '-' 
-		    && (c2 = FOLDCASE(*(pattern + 1), flags)) != EOS &&
-		        c2 != ']') {
-			pattern += 2;
-			if (c2 == '\\' && !(flags & FNM_NOESCAPE))
-				c2 = FOLDCASE(*pattern++, flags);
-			if (c2 == EOS)
-				return NULL;
-			if (c <= test && test <= c2)
-				ok = 1;
-		} else if (c == test)
-			ok = 1;
-	}
-	return ok == negate ? NULL : pattern;
-}
 
+	if (flags & FNM_CASEFOLD)
+		test = towlower(test);
 
-static int
-fnmatchx(const char *pattern, const char *string, int flags, size_t recursion)
-{
-	const char *stringstart, *r;
-	char c, test;
-
-	_DIAGASSERT(pattern != NULL);
-	_DIAGASSERT(string != NULL);
-
-	if (recursion-- == 0)
-		return FNM_NORES;
-
-	for (stringstart = string;;) {
-		switch (c = FOLDCASE(*pattern++, flags)) {
-		case EOS:
-			if ((flags & FNM_LEADING_DIR) && *string == '/')
-				return 0;
-			return *string == EOS ? 0 : FNM_NOMATCH;
-		case '?':
-			if (*string == EOS)
-				return FNM_NOMATCH;
-			if (*string == '/' && (flags & FNM_PATHNAME))
-				return FNM_NOMATCH;
-			if (*string == '.' && (flags & FNM_PERIOD) &&
-			    (string == stringstart ||
-			    ((flags & FNM_PATHNAME) && *(string - 1) == '/')))
-				return FNM_NOMATCH;
-			++string;
+	/*
+	 * A right bracket shall lose its special meaning and represent
+	 * itself in a bracket expression if it occurs first in the list.
+	 * -- POSIX.2 2.8.3.2
+	 */
+	ok = 0;
+	origpat = pattern;
+	for (;;) {
+		c = 0;
+		if (*pattern == ']' && pattern > origpat) {
 			break;
-		case '*':
-			c = FOLDCASE(*pattern, flags);
-			/* Collapse multiple stars. */
-			while (c == '*')
-				c = FOLDCASE(*++pattern, flags);
+		} else if (*pattern == '\0') {
+			return (RANGE_ERROR);
+		} else if (*pattern == '/' && (flags & FNM_PATHNAME)) {
+			return (RANGE_NOMATCH);
+		} else if (*pattern == '\\' && !(flags & FNM_NOESCAPE)) {
+			pattern++;
+		} else if (*pattern == '[' &&
+		    ((special = *(pattern + 1)) == '.' ||
+		    special == '=' || special == ':')) {
+			cp = (pattern += 2);
+			while ((cp = strchr(cp, special))) {
+				if (*(cp + 1) == ']')
+					break;
+				cp++;
+			}
+			if (!cp)
+				return (RANGE_ERROR);
+			if (special == '.') {
+treat_like_collating_symbol:
+				len = __collate_collating_symbol(buf,
+				    COLLATE_STR_LEN, pattern,
+				    cp - pattern, patmbs, loc);
+				if (len == (size_t)-1 || len == 0)
+					return (RANGE_ERROR);
+				pattern = cp + 2;
+				if (len > 1) {
+					wchar_t *wp, sc;
 
-			if (*string == '.' && (flags & FNM_PERIOD) &&
-			    (string == stringstart ||
-			    ((flags & FNM_PATHNAME) && *(string - 1) == '/')))
-				return FNM_NOMATCH;
+					/*
+					 * No multi-character collation
+					 * symbols as start of range.
+					 */
+					if (*(cp + 2) == '-' &&
+					    *(cp + 3) != EOS &&
+					    *(cp + 3) != ']')
+						return (RANGE_ERROR);
+					wp = buf;
+					if (test != *wp++)
+						continue;
+					if (len == 1) {
+						ok = 1;
+						break;
+					}
+					memcpy(&save, strmbs, sizeof(save));
+					savestring = string;
+					while (--len > 0) {
+						sclen = mbrtowc(&sc, string,
+						    MB_LEN_MAX, strmbs);
+						if (sclen == (size_t)-1 ||
+						    sclen == (size_t)-2) {
+							sc = (unsigned char)*string;
+							sclen = 1;
+							memset(strmbs, 0,
+							    sizeof(*strmbs));
+						}
+						if (sc != *wp++) {
+							memcpy(strmbs, &save,
+							    sizeof(save));
+							string = savestring;
+							break;
+						}
+						string += sclen;
+					}
+					if (len == 0) {
+						ok = 1;
+						break;
+					}
+					continue; /* no match */
+				}
+				c = *buf;
+			} else if (special == '=') {
+				int ec;
+				memcpy(&save, patmbs, sizeof(save));
+				ec = __collate_equiv_class(pattern,
+				    cp - pattern, patmbs, loc);
+				if (ec < 0)
+					return (RANGE_ERROR);
+				if (ec == 0) {
+					memcpy(patmbs, &save, sizeof(save));
+					goto treat_like_collating_symbol;
+				}
+				pattern = cp + 2;
+				/* no equivalence classes as start of range */
+				if (*(cp + 2) == '-' && *(cp + 3) != EOS &&
+				    *(cp + 3) != ']')
+					return (RANGE_ERROR);
+				len = __collate_equiv_match(ec, NULL, 0, test,
+				    string, strlen(string), strmbs, &sclen, loc);
+				if (len == (size_t)-1)
+					return (RANGE_ERROR);
+				if (len > 0) {
+					ok = 1;
+					string += sclen;
+					break;
+				}
+				continue;
+			} else { /* special == ':' */
+				wctype_t charclass;
+				char name[CHARCLASS_NAME_MAX + 1];
+				/* no character classes as start of range */
+				if (*(cp + 2) == '-' && *(cp + 3) != EOS &&
+				    *(cp + 3) != ']')
+					return (RANGE_ERROR);
+				/* assume character class names are ascii */
+				if (cp - pattern > CHARCLASS_NAME_MAX)
+					return (RANGE_ERROR);
+				strlcpy(name, pattern, cp - pattern + 1);
+				pattern = cp + 2;
+				if ((charclass = wctype(name)) == 0)
+					return (RANGE_ERROR);
+				if (iswctype(test, charclass)) {
+					ok = 1;
+					break;
+				}
+				continue;
+			}
+		}
+		if (!c) {
+			pclen = mbrtowc(&c, pattern, MB_LEN_MAX, patmbs);
+			if (pclen == (size_t)-1 || pclen == (size_t)-2)
+				return (RANGE_NOMATCH);
+			pattern += pclen;
+		}
+		if (flags & FNM_CASEFOLD)
+			c = towlower(c);
 
-			/* Optimize for pattern with * at end or before /. */
-			if (c == EOS) {
-				if (flags & FNM_PATHNAME)
-					return (flags & FNM_LEADING_DIR) ||
-					    strchr(string, '/') == NULL ?
-					    0 : FNM_NOMATCH;
-				else
-					return 0;
-			} else if (c == '/' && flags & FNM_PATHNAME) {
-				if ((string = strchr(string, '/')) == NULL)
-					return FNM_NOMATCH;
+		if (*pattern == '-' && *(pattern + 1) != EOS &&
+		    *(pattern + 1) != ']') {
+			if (*++pattern == '\\' && !(flags & FNM_NOESCAPE))
+				if (*pattern != EOS)
+					pattern++;
+			pclen = mbrtowc(&c2, pattern, MB_LEN_MAX, patmbs);
+			if (pclen == (size_t)-1 || pclen == (size_t)-2)
+				return (RANGE_NOMATCH);
+			pattern += pclen;
+			if (c2 == EOS)
+				return (RANGE_ERROR);
+
+			if (c2 == '[' && ((special = *pattern) == '.' ||
+			    special == '=' || special == ':')) {
+
+				/*
+				 * No equivalence classes or character
+				 * classes as end of range.
+				 */
+				if (special == '=' || special == ':')
+					return (RANGE_ERROR);
+				cp = ++pattern;
+				while ((cp = strchr(cp, special))) {
+					if (*(cp + 1) == ']')
+						break;
+					cp++;
+				}
+				if (!cp)
+					return (RANGE_ERROR);
+				len = __collate_collating_symbol(buf,
+				    COLLATE_STR_LEN, pattern,
+				    cp - pattern, patmbs, loc);
+
+				/*
+				 * No multi-character collation symbols
+				 *  as end of range.
+				 */
+				if (len != 1)
+					return (RANGE_ERROR);
+				pattern = cp + 2;
+				c2 = *buf;
+			}
+
+			if (flags & FNM_CASEFOLD)
+				c2 = towlower(c2);
+
+			if (c <= test && test <= c2) {
+				ok = 1;
 				break;
 			}
-
-			/* General case, use recursion. */
-			while ((test = FOLDCASE(*string, flags)) != EOS) {
-				int e;
-				switch ((e = fnmatchx(pattern, string,
-				    flags & ~FNM_PERIOD, recursion))) {
-				case FNM_NOMATCH:
-					break;
-				default:
-					return e;
-				}
-				if (test == '/' && flags & FNM_PATHNAME)
-					break;
-				++string;
-			}
-			return FNM_NOMATCH;
-		case '[':
-			if (*string == EOS)
-				return FNM_NOMATCH;
-			if (*string == '/' && flags & FNM_PATHNAME)
-				return FNM_NOMATCH;
-			if ((r = rangematch(pattern,
-			    FOLDCASE(*string, flags), flags)) == NULL)
-				return FNM_NOMATCH;
-			if (r == (void *)-1) {
-				if (*string != '[')
-					return FNM_NOMATCH;
-			} else
-				pattern = r;
-			++string;
-			break;
-		case '\\':
-			if (!(flags & FNM_NOESCAPE)) {
-				if ((c = FOLDCASE(*pattern++, flags)) == EOS) {
-					c = '\0';
-					--pattern;
-				}
-			}
-			/* FALLTHROUGH */
-		default:
-			if (c != FOLDCASE(*string++, flags))
-				return FNM_NOMATCH;
+		} else if (c == test) {
+			ok = 1;
 			break;
 		}
 	}
-	/* NOTREACHED */
-}
 
-int
-fnmatch(const char *pattern, const char *string, int flags)
-{
-	return fnmatchx(pattern, string, flags, 64);
+	/* go to end of bracket expression */
+	special = 0;
+	while (*pattern != ']') {
+		if (*pattern == 0)
+			return (RANGE_ERROR);
+		if (*pattern == special) {
+			if (*++pattern == ']') {
+				special = 0;
+				pattern++;
+			}
+			continue;
+		}
+		if (!special && *pattern == '[') {
+			special = *++pattern;
+			if (special != '.' && special != '=' && special != ':')
+				special = 0;
+			else
+				pattern++;
+			continue;
+		}
+		pclen = mbrtowc(&c, pattern, MB_LEN_MAX, patmbs);
+		if (pclen == (size_t)-1 || pclen == (size_t)-2)
+			return (RANGE_NOMATCH);
+		pattern += pclen;
+	}
+
+	*newp = ++pattern;
+	*news = string;
+
+	return (ok == negate ? RANGE_NOMATCH : RANGE_MATCH);
 }

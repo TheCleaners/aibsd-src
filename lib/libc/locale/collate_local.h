@@ -151,14 +151,15 @@ const wchar_t *_collate_towcs(const char *, wchar_t *, size_t, wchar_t **,
 
 /* Strings this long convert on the stack. */
 #define	_COLLATE_WBUF	256
+/* Bracket expressions: [.x.] and [=x=] in fnmatch(3) and regcomp(3). */
 size_t	__collate_collating_symbol(wchar_t *, size_t, const char *, size_t,
 	    mbstate_t *, locale_t);
 int	__collate_equiv_class(const char *, size_t, mbstate_t *, locale_t);
 int	__collate_equiv_value(locale_t, const wchar_t *, size_t);
 size_t	__collate_equiv_match(int, wchar_t *, size_t, wchar_t, const char *,
 	    size_t, mbstate_t *, size_t *, locale_t);
-int	__collate_range_cmp(int, int, locale_t);
-int	__wcollate_range_cmp(wchar_t, wchar_t, locale_t);
+void	__collate_equiv_foreach(int, void (*)(wchar_t, void *), void *,
+	    locale_t);
 __END_DECLS
 
 #endif /* !_COLLATE_LOCAL_H_ */

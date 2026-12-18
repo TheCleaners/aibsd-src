@@ -778,3 +778,239 @@ _collate_towcs(const char *s, wchar_t *buf, size_t buflen, wchar_t **alloc,
 		return NULL;
 	return w;
 }
+
+/*
+ * Equivalence classes and collating symbols for bracket expressions.
+ * A class is the primary weight of a collating element; elements the
+ * locale ignores at the primary level form class IGNORE_EQUIV_CLASS,
+ * and 0 means the element is not in the locale's tables.  In a locale
+ * without collation data every character is its own class.
+ */
+
+/* The primary weight of the single character wc, or -1. */
+static int32_t
+char_primary(const _CollateLocale *table, wchar_t wc)
+{
+	const collate_large_t *match;
+
+	if (wc >= 0 && wc <= UCHAR_MAX)
+		return table->char_pri_table[wc].pri[0];
+	if (table->info->large_count > 0 &&
+	    (match = largesearch(table, wc)) != NULL)
+		return match->pri.pri[0];
+	return -1;
+}
+
+static int
+weight_class(int32_t e)
+{
+
+	if (e == 0)
+		return IGNORE_EQUIV_CLASS;
+	return e > 0 ? (int)e : 0;
+}
+
+/* The equivalence class of the collating element str[0..len). */
+int
+__collate_equiv_value(locale_t loc, const wchar_t *str, size_t len)
+{
+	const _CollateLocale *table = _COLLATE_LOCALE(loc);
+	const collate_chain_t *match;
+	wchar_t name[COLLATE_STR_LEN];
+	int clen;
+
+	if (len < 1 || len >= COLLATE_STR_LEN)
+		return -1;
+	if (table == NULL)
+		return (len == 1 && *str >= 0 && *str <= UCHAR_MAX) ?
+		    (int)*str : -1;
+	if (len == 1)
+		return weight_class(char_primary(table, *str));
+	if (table->info->chain_count > 0) {
+		wcsncpy(name, str, len);
+		name[len] = L'\0';
+		match = chainsearch(table, name, &clen);
+		if (match != NULL && (size_t)clen == len)
+			return weight_class(match->pri[0] < 0 ?
+			    -match->pri[0] : match->pri[0]);
+	}
+	return 0;
+}
+
+/* src[0..slen) as wide characters in wname; their count, or -1. */
+static ssize_t
+symbol_towcs(wchar_t *wname, const char *src, size_t slen, mbstate_t *ps,
+    locale_t loc)
+{
+	size_t len, l;
+	wchar_t w;
+
+	for (len = 0; slen > 0; len++) {
+		l = mbrtowc_l(&w, src, slen, ps, loc);
+		if (l == (size_t)-1 || l == (size_t)-2)
+			return -1;
+		if (l == 0)
+			break;
+		if (len >= COLLATE_STR_LEN - 1)
+			return -1;
+		wname[len] = w;
+		src += l;
+		slen -= l;
+	}
+	wname[len] = L'\0';
+	return (ssize_t)len;
+}
+
+/*
+ * The collating symbol named by src[0..slen) (the inside of [.x.]):
+ * its characters in dst, and their count; 0 if the locale has no such
+ * collating element, (size_t)-1 on an invalid name or a short dst.
+ */
+size_t
+__collate_collating_symbol(wchar_t *dst, size_t dlen, const char *src,
+    size_t slen, mbstate_t *ps, locale_t loc)
+{
+	const _CollateLocale *table = _COLLATE_LOCALE(loc);
+	const collate_chain_t *match;
+	wchar_t wname[COLLATE_STR_LEN];
+	ssize_t len;
+	int clen;
+
+	if ((len = symbol_towcs(wname, src, slen, ps, loc)) <= 0 ||
+	    (size_t)len > dlen)
+		return (size_t)-1;
+	if (len == 1) {
+		/* every character of the codeset is a collating element */
+		*dst = *wname;
+		return 1;
+	}
+	if (table == NULL || table->info->chain_count == 0)
+		return 0;
+	match = chainsearch(table, wname, &clen);
+	if (match == NULL || clen != len)
+		return 0;
+	wcsncpy(dst, wname, (size_t)len);
+	return (size_t)len;
+}
+
+/*
+ * The equivalence class named by src[0..slen) (the inside of [=x=]):
+ * 0 if the name is a collating element without collation data, so it
+ * stands for itself; -1 if it is not a collating element.
+ */
+int
+__collate_equiv_class(const char *src, size_t slen, mbstate_t *ps,
+    locale_t loc)
+{
+	const _CollateLocale *table = _COLLATE_LOCALE(loc);
+	wchar_t wname[COLLATE_STR_LEN];
+	ssize_t len;
+
+	if ((len = symbol_towcs(wname, src, slen, ps, loc)) <= 0)
+		return -1;
+	if (table == NULL)
+		return len == 1 ? 0 : -1;
+	return __collate_equiv_value(loc, wname, (size_t)len);
+}
+
+/*
+ * Whether the collating element at the start of the string, start
+ * followed by src[0..slen), is in class equiv_class: the number of
+ * wide characters it takes (0 if it is not in the class), with the
+ * bytes of src it takes in *rlen and its characters in dst.
+ * (size_t)-1 if dst is too short or the locale has no collation data.
+ */
+size_t
+__collate_equiv_match(int equiv_class, wchar_t *dst, size_t dlen,
+    wchar_t start, const char *src, size_t slen, mbstate_t *ps,
+    size_t *rlen, locale_t loc)
+{
+	const _CollateLocale *table = _COLLATE_LOCALE(loc);
+	const collate_chain_t *ch;
+	wchar_t buf[COLLATE_STR_LEN], w;
+	size_t len, l, used, bytes[COLLATE_STR_LEN];
+	mbstate_t save, local;
+	int clen, want;
+
+	if (table == NULL)
+		return (size_t)-1;
+	want = equiv_class == IGNORE_EQUIV_CLASS ? 0 : equiv_class;
+	if (ps == NULL) {
+		memset(&local, 0, sizeof(local));
+		ps = &local;
+	}
+	save = *ps;
+	len = 0;
+	bytes[0] = 0;
+	if (start != L'\0')
+		buf[len++] = start;
+	/* read up to the longest contraction, minding the bytes taken */
+	used = 0;
+	while (slen > used && len < (size_t)table->info->chain_max_len &&
+	    len < COLLATE_STR_LEN - 1) {
+		l = mbrtowc_l(&w, src + used, slen - used, ps, loc);
+		if (l == (size_t)-1 || l == (size_t)-2 || l == 0)
+			break;
+		used += l;
+		bytes[len] = used;
+		buf[len++] = w;
+	}
+	buf[len] = L'\0';
+	*ps = save;
+	if (len == 0)
+		return 0;
+
+	clen = 0;
+	if (len > 1 && table->info->chain_count > 0 &&
+	    (ch = chainsearch(table, buf, &clen)) != NULL &&
+	    (ch->pri[0] < 0 ? -ch->pri[0] : ch->pri[0]) == want)
+		;
+	else if (char_primary(table, buf[0]) == want)
+		clen = 1;
+	else
+		return 0;
+
+	if (dst != NULL) {
+		if (dlen < (size_t)clen)
+			return (size_t)-1;
+		wmemcpy(dst, buf, (size_t)clen);
+	}
+	/* bytes of src the element takes (start came from elsewhere) */
+	l = (size_t)clen - (start != L'\0' ? 1 : 0);
+	used = l == 0 ? 0 : bytes[start != L'\0' ? l : l - 1];
+	/* leave *ps as after those bytes */
+	while (l-- > 0) {
+		size_t n = mbrtowc_l(&w, src, slen, ps, loc);
+
+		src += n;
+		slen -= n;
+	}
+	if (rlen != NULL)
+		*rlen = used;
+	return (size_t)clen;
+}
+
+/* Call fn for every single character in equivalence class ec. */
+void
+__collate_equiv_foreach(int ec, void (*fn)(wchar_t, void *), void *arg,
+    locale_t loc)
+{
+	const _CollateLocale *table = _COLLATE_LOCALE(loc);
+	const collate_large_t *p;
+	int32_t want;
+	int i;
+
+	if (table == NULL) {
+		if (ec >= 0 && ec <= UCHAR_MAX)
+			fn((wchar_t)ec, arg);
+		return;
+	}
+	want = ec == IGNORE_EQUIV_CLASS ? 0 : ec;
+	for (i = 0; i <= UCHAR_MAX; i++)
+		if (table->char_pri_table[i].pri[0] == want)
+			fn((wchar_t)i, arg);
+	for (i = 0, p = table->large_pri_table;
+	    i < table->info->large_count; i++, p++)
+		if (p->pri.pri[0] == want)
+			fn(p->val, arg);
+}
