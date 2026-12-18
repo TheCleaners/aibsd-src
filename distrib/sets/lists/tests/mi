@@ -3114,6 +3114,7 @@
 ./usr/tests/lib/libc/gen/t_realpath			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_setdomainname		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_sethostname			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/gen/t_sig2str			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_siginfo			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_sleep			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_sysconf			tests-lib-tests		compattestfile,atf

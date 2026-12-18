@@ -40,6 +40,7 @@ TESTS_C+=	t_randomid
 TESTS_C+=	t_realpath
 TESTS_C+=	t_setdomainname
 TESTS_C+=	t_sethostname
+TESTS_C+=	t_sig2str
 TESTS_C+=	t_siginfo
 TESTS_C+=	t_sleep
 TESTS_C+=	t_sysconf
