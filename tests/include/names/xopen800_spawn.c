@@ -104,11 +104,12 @@ typedef __typeof__(posix_spawnattr_setsigmask) *n_28;
 #ifndef posix_spawnp
 typedef __typeof__(posix_spawnp) *n_29;
 #endif
-typedef mode_t *n_30;
-typedef pid_t *n_31;
-typedef posix_spawn_file_actions_t *n_32;
-typedef posix_spawnattr_t *n_33;
-typedef sigset_t *n_34;
+typedef char n_30[sizeof(struct sched_param)];
+typedef mode_t *n_31;
+typedef pid_t *n_32;
+typedef posix_spawn_file_actions_t *n_33;
+typedef posix_spawnattr_t *n_34;
+typedef sigset_t *n_35;
 static int FAE_CHDIR __attribute__((__unused__));
 static int FAE_CLOSE __attribute__((__unused__));
 static int FAE_DUP2 __attribute__((__unused__));

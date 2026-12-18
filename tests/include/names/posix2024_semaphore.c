@@ -14,41 +14,44 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef SEM_FAILED
+typedef __typeof__(SEM_FAILED) *n_0;
+#endif
 #ifndef sem_clockwait
-typedef __typeof__(sem_clockwait) *n_0;
+typedef __typeof__(sem_clockwait) *n_1;
 #endif
 #ifndef sem_close
-typedef __typeof__(sem_close) *n_1;
+typedef __typeof__(sem_close) *n_2;
 #endif
 #ifndef sem_destroy
-typedef __typeof__(sem_destroy) *n_2;
+typedef __typeof__(sem_destroy) *n_3;
 #endif
 #ifndef sem_getvalue
-typedef __typeof__(sem_getvalue) *n_3;
+typedef __typeof__(sem_getvalue) *n_4;
 #endif
 #ifndef sem_init
-typedef __typeof__(sem_init) *n_4;
+typedef __typeof__(sem_init) *n_5;
 #endif
 #ifndef sem_open
-typedef __typeof__(sem_open) *n_5;
+typedef __typeof__(sem_open) *n_6;
 #endif
 #ifndef sem_post
-typedef __typeof__(sem_post) *n_6;
+typedef __typeof__(sem_post) *n_7;
 #endif
 #ifndef sem_timedwait
-typedef __typeof__(sem_timedwait) *n_7;
+typedef __typeof__(sem_timedwait) *n_8;
 #endif
 #ifndef sem_trywait
-typedef __typeof__(sem_trywait) *n_8;
+typedef __typeof__(sem_trywait) *n_9;
 #endif
 #ifndef sem_unlink
-typedef __typeof__(sem_unlink) *n_9;
+typedef __typeof__(sem_unlink) *n_10;
 #endif
 #ifndef sem_wait
-typedef __typeof__(sem_wait) *n_10;
+typedef __typeof__(sem_wait) *n_11;
 #endif
-typedef char n_11[sizeof(struct timespec)];
-typedef sem_t *n_12;
+typedef char n_12[sizeof(struct timespec)];
+typedef sem_t *n_13;
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

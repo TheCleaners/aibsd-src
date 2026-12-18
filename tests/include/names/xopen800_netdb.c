@@ -65,121 +65,124 @@ typedef __typeof__(EAI_SOCKTYPE) *n_15;
 #ifndef EAI_SYSTEM
 typedef __typeof__(EAI_SYSTEM) *n_16;
 #endif
+#ifndef IPPORT_RESERVED
+typedef __typeof__(IPPORT_RESERVED) *n_17;
+#endif
 #ifndef NI_DGRAM
-typedef __typeof__(NI_DGRAM) *n_17;
+typedef __typeof__(NI_DGRAM) *n_18;
 #endif
 #ifndef NI_NAMEREQD
-typedef __typeof__(NI_NAMEREQD) *n_18;
+typedef __typeof__(NI_NAMEREQD) *n_19;
 #endif
 #ifndef NI_NOFQDN
-typedef __typeof__(NI_NOFQDN) *n_19;
+typedef __typeof__(NI_NOFQDN) *n_20;
 #endif
 #ifndef NI_NUMERICHOST
-typedef __typeof__(NI_NUMERICHOST) *n_20;
+typedef __typeof__(NI_NUMERICHOST) *n_21;
 #endif
 #ifndef NI_NUMERICSCOPE
-typedef __typeof__(NI_NUMERICSCOPE) *n_21;
+typedef __typeof__(NI_NUMERICSCOPE) *n_22;
 #endif
 #ifndef NI_NUMERICSERV
-typedef __typeof__(NI_NUMERICSERV) *n_22;
+typedef __typeof__(NI_NUMERICSERV) *n_23;
 #endif
 #ifndef endhostent
-typedef __typeof__(endhostent) *n_23;
+typedef __typeof__(endhostent) *n_24;
 #endif
 #ifndef endnetent
-typedef __typeof__(endnetent) *n_24;
+typedef __typeof__(endnetent) *n_25;
 #endif
 #ifndef endprotoent
-typedef __typeof__(endprotoent) *n_25;
+typedef __typeof__(endprotoent) *n_26;
 #endif
 #ifndef endservent
-typedef __typeof__(endservent) *n_26;
+typedef __typeof__(endservent) *n_27;
 #endif
 #ifndef freeaddrinfo
-typedef __typeof__(freeaddrinfo) *n_27;
+typedef __typeof__(freeaddrinfo) *n_28;
 #endif
 #ifndef gai_strerror
-typedef __typeof__(gai_strerror) *n_28;
+typedef __typeof__(gai_strerror) *n_29;
 #endif
 #ifndef getaddrinfo
-typedef __typeof__(getaddrinfo) *n_29;
+typedef __typeof__(getaddrinfo) *n_30;
 #endif
 #ifndef gethostent
-typedef __typeof__(gethostent) *n_30;
+typedef __typeof__(gethostent) *n_31;
 #endif
 #ifndef getnameinfo
-typedef __typeof__(getnameinfo) *n_31;
+typedef __typeof__(getnameinfo) *n_32;
 #endif
 #ifndef getnetbyaddr
-typedef __typeof__(getnetbyaddr) *n_32;
+typedef __typeof__(getnetbyaddr) *n_33;
 #endif
 #ifndef getnetbyname
-typedef __typeof__(getnetbyname) *n_33;
+typedef __typeof__(getnetbyname) *n_34;
 #endif
 #ifndef getnetent
-typedef __typeof__(getnetent) *n_34;
+typedef __typeof__(getnetent) *n_35;
 #endif
 #ifndef getprotobyname
-typedef __typeof__(getprotobyname) *n_35;
+typedef __typeof__(getprotobyname) *n_36;
 #endif
 #ifndef getprotobynumber
-typedef __typeof__(getprotobynumber) *n_36;
+typedef __typeof__(getprotobynumber) *n_37;
 #endif
 #ifndef getprotoent
-typedef __typeof__(getprotoent) *n_37;
+typedef __typeof__(getprotoent) *n_38;
 #endif
 #ifndef getservbyname
-typedef __typeof__(getservbyname) *n_38;
+typedef __typeof__(getservbyname) *n_39;
 #endif
 #ifndef getservbyport
-typedef __typeof__(getservbyport) *n_39;
+typedef __typeof__(getservbyport) *n_40;
 #endif
 #ifndef getservent
-typedef __typeof__(getservent) *n_40;
+typedef __typeof__(getservent) *n_41;
 #endif
 #ifndef sethostent
-typedef __typeof__(sethostent) *n_41;
+typedef __typeof__(sethostent) *n_42;
 #endif
 #ifndef setnetent
-typedef __typeof__(setnetent) *n_42;
+typedef __typeof__(setnetent) *n_43;
 #endif
 #ifndef setprotoent
-typedef __typeof__(setprotoent) *n_43;
+typedef __typeof__(setprotoent) *n_44;
 #endif
 #ifndef setservent
-typedef __typeof__(setservent) *n_44;
+typedef __typeof__(setservent) *n_45;
 #endif
-typedef __typeof__(((struct addrinfo *)0)->ai_addr) *n_45;
-typedef __typeof__(((struct addrinfo *)0)->ai_addrlen) *n_46;
-typedef __typeof__(((struct addrinfo *)0)->ai_canonname) *n_47;
-typedef __typeof__(((struct addrinfo *)0)->ai_family) *n_48;
-typedef __typeof__(((struct addrinfo *)0)->ai_flags) *n_49;
-typedef __typeof__(((struct addrinfo *)0)->ai_next) *n_50;
-typedef __typeof__(((struct addrinfo *)0)->ai_protocol) *n_51;
-typedef __typeof__(((struct addrinfo *)0)->ai_socktype) *n_52;
-typedef __typeof__(((struct hostent *)0)->h_addr_list) *n_53;
-typedef __typeof__(((struct hostent *)0)->h_addrtype) *n_54;
-typedef __typeof__(((struct hostent *)0)->h_aliases) *n_55;
-typedef __typeof__(((struct hostent *)0)->h_length) *n_56;
-typedef __typeof__(((struct hostent *)0)->h_name) *n_57;
-typedef __typeof__(((struct netent *)0)->n_addrtype) *n_58;
-typedef __typeof__(((struct netent *)0)->n_aliases) *n_59;
-typedef __typeof__(((struct netent *)0)->n_name) *n_60;
-typedef __typeof__(((struct netent *)0)->n_net) *n_61;
-typedef __typeof__(((struct protoent *)0)->p_aliases) *n_62;
-typedef __typeof__(((struct protoent *)0)->p_name) *n_63;
-typedef __typeof__(((struct protoent *)0)->p_proto) *n_64;
-typedef __typeof__(((struct servent *)0)->s_aliases) *n_65;
-typedef __typeof__(((struct servent *)0)->s_name) *n_66;
-typedef __typeof__(((struct servent *)0)->s_port) *n_67;
-typedef __typeof__(((struct servent *)0)->s_proto) *n_68;
-typedef char n_69[sizeof(struct addrinfo)];
-typedef char n_70[sizeof(struct hostent)];
-typedef char n_71[sizeof(struct netent)];
-typedef char n_72[sizeof(struct protoent)];
-typedef char n_73[sizeof(struct servent)];
-typedef socklen_t *n_74;
-typedef uint32_t *n_75;
+typedef __typeof__(((struct addrinfo *)0)->ai_addr) *n_46;
+typedef __typeof__(((struct addrinfo *)0)->ai_addrlen) *n_47;
+typedef __typeof__(((struct addrinfo *)0)->ai_canonname) *n_48;
+typedef __typeof__(((struct addrinfo *)0)->ai_family) *n_49;
+typedef __typeof__(((struct addrinfo *)0)->ai_flags) *n_50;
+typedef __typeof__(((struct addrinfo *)0)->ai_next) *n_51;
+typedef __typeof__(((struct addrinfo *)0)->ai_protocol) *n_52;
+typedef __typeof__(((struct addrinfo *)0)->ai_socktype) *n_53;
+typedef __typeof__(((struct hostent *)0)->h_addr_list) *n_54;
+typedef __typeof__(((struct hostent *)0)->h_addrtype) *n_55;
+typedef __typeof__(((struct hostent *)0)->h_aliases) *n_56;
+typedef __typeof__(((struct hostent *)0)->h_length) *n_57;
+typedef __typeof__(((struct hostent *)0)->h_name) *n_58;
+typedef __typeof__(((struct netent *)0)->n_addrtype) *n_59;
+typedef __typeof__(((struct netent *)0)->n_aliases) *n_60;
+typedef __typeof__(((struct netent *)0)->n_name) *n_61;
+typedef __typeof__(((struct netent *)0)->n_net) *n_62;
+typedef __typeof__(((struct protoent *)0)->p_aliases) *n_63;
+typedef __typeof__(((struct protoent *)0)->p_name) *n_64;
+typedef __typeof__(((struct protoent *)0)->p_proto) *n_65;
+typedef __typeof__(((struct servent *)0)->s_aliases) *n_66;
+typedef __typeof__(((struct servent *)0)->s_name) *n_67;
+typedef __typeof__(((struct servent *)0)->s_port) *n_68;
+typedef __typeof__(((struct servent *)0)->s_proto) *n_69;
+typedef char n_70[sizeof(struct addrinfo)];
+typedef char n_71[sizeof(struct hostent)];
+typedef char n_72[sizeof(struct netent)];
+typedef char n_73[sizeof(struct protoent)];
+typedef char n_74[sizeof(struct servent)];
+typedef socklen_t *n_75;
+typedef uint32_t *n_76;
 static int allocaddrinfo __attribute__((__unused__));
 static int gethostbyaddr __attribute__((__unused__));
 static int gethostbyname __attribute__((__unused__));

@@ -14,273 +14,277 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef B0
+typedef __typeof__(B0) *n_0;
+#endif
 #ifndef B110
-typedef __typeof__(B110) *n_0;
+typedef __typeof__(B110) *n_1;
 #endif
 #ifndef B1200
-typedef __typeof__(B1200) *n_1;
+typedef __typeof__(B1200) *n_2;
 #endif
 #ifndef B134
-typedef __typeof__(B134) *n_2;
+typedef __typeof__(B134) *n_3;
 #endif
 #ifndef B150
-typedef __typeof__(B150) *n_3;
+typedef __typeof__(B150) *n_4;
 #endif
 #ifndef B1800
-typedef __typeof__(B1800) *n_4;
+typedef __typeof__(B1800) *n_5;
 #endif
 #ifndef B19200
-typedef __typeof__(B19200) *n_5;
+typedef __typeof__(B19200) *n_6;
 #endif
 #ifndef B200
-typedef __typeof__(B200) *n_6;
+typedef __typeof__(B200) *n_7;
 #endif
 #ifndef B2400
-typedef __typeof__(B2400) *n_7;
+typedef __typeof__(B2400) *n_8;
 #endif
 #ifndef B300
-typedef __typeof__(B300) *n_8;
+typedef __typeof__(B300) *n_9;
 #endif
 #ifndef B38400
-typedef __typeof__(B38400) *n_9;
+typedef __typeof__(B38400) *n_10;
 #endif
 #ifndef B4800
-typedef __typeof__(B4800) *n_10;
+typedef __typeof__(B4800) *n_11;
 #endif
 #ifndef B50
-typedef __typeof__(B50) *n_11;
+typedef __typeof__(B50) *n_12;
 #endif
 #ifndef B600
-typedef __typeof__(B600) *n_12;
+typedef __typeof__(B600) *n_13;
 #endif
 #ifndef B75
-typedef __typeof__(B75) *n_13;
+typedef __typeof__(B75) *n_14;
 #endif
 #ifndef B9600
-typedef __typeof__(B9600) *n_14;
+typedef __typeof__(B9600) *n_15;
 #endif
 #ifndef BRKINT
-typedef __typeof__(BRKINT) *n_15;
+typedef __typeof__(BRKINT) *n_16;
 #endif
 #ifndef CLOCAL
-typedef __typeof__(CLOCAL) *n_16;
+typedef __typeof__(CLOCAL) *n_17;
 #endif
 #ifndef CREAD
-typedef __typeof__(CREAD) *n_17;
+typedef __typeof__(CREAD) *n_18;
 #endif
 #ifndef CS5
-typedef __typeof__(CS5) *n_18;
+typedef __typeof__(CS5) *n_19;
 #endif
 #ifndef CS6
-typedef __typeof__(CS6) *n_19;
+typedef __typeof__(CS6) *n_20;
 #endif
 #ifndef CS7
-typedef __typeof__(CS7) *n_20;
+typedef __typeof__(CS7) *n_21;
 #endif
 #ifndef CS8
-typedef __typeof__(CS8) *n_21;
+typedef __typeof__(CS8) *n_22;
 #endif
 #ifndef CSIZE
-typedef __typeof__(CSIZE) *n_22;
+typedef __typeof__(CSIZE) *n_23;
 #endif
 #ifndef CSTOPB
-typedef __typeof__(CSTOPB) *n_23;
+typedef __typeof__(CSTOPB) *n_24;
 #endif
 #ifndef ECHO
-typedef __typeof__(ECHO) *n_24;
+typedef __typeof__(ECHO) *n_25;
 #endif
 #ifndef ECHOE
-typedef __typeof__(ECHOE) *n_25;
+typedef __typeof__(ECHOE) *n_26;
 #endif
 #ifndef ECHOK
-typedef __typeof__(ECHOK) *n_26;
+typedef __typeof__(ECHOK) *n_27;
 #endif
 #ifndef ECHONL
-typedef __typeof__(ECHONL) *n_27;
+typedef __typeof__(ECHONL) *n_28;
 #endif
 #ifndef HUPCL
-typedef __typeof__(HUPCL) *n_28;
+typedef __typeof__(HUPCL) *n_29;
 #endif
 #ifndef ICANON
-typedef __typeof__(ICANON) *n_29;
+typedef __typeof__(ICANON) *n_30;
 #endif
 #ifndef ICRNL
-typedef __typeof__(ICRNL) *n_30;
+typedef __typeof__(ICRNL) *n_31;
 #endif
 #ifndef IEXTEN
-typedef __typeof__(IEXTEN) *n_31;
+typedef __typeof__(IEXTEN) *n_32;
 #endif
 #ifndef IGNBRK
-typedef __typeof__(IGNBRK) *n_32;
+typedef __typeof__(IGNBRK) *n_33;
 #endif
 #ifndef IGNCR
-typedef __typeof__(IGNCR) *n_33;
+typedef __typeof__(IGNCR) *n_34;
 #endif
 #ifndef IGNPAR
-typedef __typeof__(IGNPAR) *n_34;
+typedef __typeof__(IGNPAR) *n_35;
 #endif
 #ifndef INLCR
-typedef __typeof__(INLCR) *n_35;
+typedef __typeof__(INLCR) *n_36;
 #endif
 #ifndef INPCK
-typedef __typeof__(INPCK) *n_36;
+typedef __typeof__(INPCK) *n_37;
 #endif
 #ifndef ISIG
-typedef __typeof__(ISIG) *n_37;
+typedef __typeof__(ISIG) *n_38;
 #endif
 #ifndef ISTRIP
-typedef __typeof__(ISTRIP) *n_38;
+typedef __typeof__(ISTRIP) *n_39;
 #endif
 #ifndef IXANY
-typedef __typeof__(IXANY) *n_39;
+typedef __typeof__(IXANY) *n_40;
 #endif
 #ifndef IXOFF
-typedef __typeof__(IXOFF) *n_40;
+typedef __typeof__(IXOFF) *n_41;
 #endif
 #ifndef IXON
-typedef __typeof__(IXON) *n_41;
+typedef __typeof__(IXON) *n_42;
 #endif
 #ifndef NCCS
-typedef __typeof__(NCCS) *n_42;
+typedef __typeof__(NCCS) *n_43;
 #endif
 #ifndef NOFLSH
-typedef __typeof__(NOFLSH) *n_43;
+typedef __typeof__(NOFLSH) *n_44;
 #endif
 #ifndef OPOST
-typedef __typeof__(OPOST) *n_44;
+typedef __typeof__(OPOST) *n_45;
 #endif
 #ifndef PARENB
-typedef __typeof__(PARENB) *n_45;
+typedef __typeof__(PARENB) *n_46;
 #endif
 #ifndef PARMRK
-typedef __typeof__(PARMRK) *n_46;
+typedef __typeof__(PARMRK) *n_47;
 #endif
 #ifndef PARODD
-typedef __typeof__(PARODD) *n_47;
+typedef __typeof__(PARODD) *n_48;
 #endif
 #ifndef TCIFLUSH
-typedef __typeof__(TCIFLUSH) *n_48;
+typedef __typeof__(TCIFLUSH) *n_49;
 #endif
 #ifndef TCIOFF
-typedef __typeof__(TCIOFF) *n_49;
+typedef __typeof__(TCIOFF) *n_50;
 #endif
 #ifndef TCIOFLUSH
-typedef __typeof__(TCIOFLUSH) *n_50;
+typedef __typeof__(TCIOFLUSH) *n_51;
 #endif
 #ifndef TCION
-typedef __typeof__(TCION) *n_51;
+typedef __typeof__(TCION) *n_52;
 #endif
 #ifndef TCOFLUSH
-typedef __typeof__(TCOFLUSH) *n_52;
+typedef __typeof__(TCOFLUSH) *n_53;
 #endif
 #ifndef TCOOFF
-typedef __typeof__(TCOOFF) *n_53;
+typedef __typeof__(TCOOFF) *n_54;
 #endif
 #ifndef TCOON
-typedef __typeof__(TCOON) *n_54;
+typedef __typeof__(TCOON) *n_55;
 #endif
 #ifndef TCSADRAIN
-typedef __typeof__(TCSADRAIN) *n_55;
+typedef __typeof__(TCSADRAIN) *n_56;
 #endif
 #ifndef TCSAFLUSH
-typedef __typeof__(TCSAFLUSH) *n_56;
+typedef __typeof__(TCSAFLUSH) *n_57;
 #endif
 #ifndef TCSANOW
-typedef __typeof__(TCSANOW) *n_57;
+typedef __typeof__(TCSANOW) *n_58;
 #endif
 #ifndef TOSTOP
-typedef __typeof__(TOSTOP) *n_58;
+typedef __typeof__(TOSTOP) *n_59;
 #endif
 #ifndef VEOF
-typedef __typeof__(VEOF) *n_59;
+typedef __typeof__(VEOF) *n_60;
 #endif
 #ifndef VEOL
-typedef __typeof__(VEOL) *n_60;
+typedef __typeof__(VEOL) *n_61;
 #endif
 #ifndef VERASE
-typedef __typeof__(VERASE) *n_61;
+typedef __typeof__(VERASE) *n_62;
 #endif
 #ifndef VINTR
-typedef __typeof__(VINTR) *n_62;
+typedef __typeof__(VINTR) *n_63;
 #endif
 #ifndef VKILL
-typedef __typeof__(VKILL) *n_63;
+typedef __typeof__(VKILL) *n_64;
 #endif
 #ifndef VMIN
-typedef __typeof__(VMIN) *n_64;
+typedef __typeof__(VMIN) *n_65;
 #endif
 #ifndef VQUIT
-typedef __typeof__(VQUIT) *n_65;
+typedef __typeof__(VQUIT) *n_66;
 #endif
 #ifndef VSTART
-typedef __typeof__(VSTART) *n_66;
+typedef __typeof__(VSTART) *n_67;
 #endif
 #ifndef VSTOP
-typedef __typeof__(VSTOP) *n_67;
+typedef __typeof__(VSTOP) *n_68;
 #endif
 #ifndef VSUSP
-typedef __typeof__(VSUSP) *n_68;
+typedef __typeof__(VSUSP) *n_69;
 #endif
 #ifndef VTIME
-typedef __typeof__(VTIME) *n_69;
+typedef __typeof__(VTIME) *n_70;
 #endif
 #ifndef cc_t
-typedef __typeof__(cc_t) *n_70;
+typedef __typeof__(cc_t) *n_71;
 #endif
 #ifndef speed_t
-typedef __typeof__(speed_t) *n_71;
+typedef __typeof__(speed_t) *n_72;
 #endif
 #ifndef tcflag_t
-typedef __typeof__(tcflag_t) *n_72;
+typedef __typeof__(tcflag_t) *n_73;
 #endif
 #ifndef cfgetispeed
-typedef __typeof__(cfgetispeed) *n_73;
+typedef __typeof__(cfgetispeed) *n_74;
 #endif
 #ifndef cfgetospeed
-typedef __typeof__(cfgetospeed) *n_74;
+typedef __typeof__(cfgetospeed) *n_75;
 #endif
 #ifndef cfsetispeed
-typedef __typeof__(cfsetispeed) *n_75;
+typedef __typeof__(cfsetispeed) *n_76;
 #endif
 #ifndef cfsetospeed
-typedef __typeof__(cfsetospeed) *n_76;
+typedef __typeof__(cfsetospeed) *n_77;
 #endif
 #ifndef tcdrain
-typedef __typeof__(tcdrain) *n_77;
+typedef __typeof__(tcdrain) *n_78;
 #endif
 #ifndef tcflow
-typedef __typeof__(tcflow) *n_78;
+typedef __typeof__(tcflow) *n_79;
 #endif
 #ifndef tcflush
-typedef __typeof__(tcflush) *n_79;
+typedef __typeof__(tcflush) *n_80;
 #endif
 #ifndef tcgetattr
-typedef __typeof__(tcgetattr) *n_80;
+typedef __typeof__(tcgetattr) *n_81;
 #endif
 #ifndef tcgetsid
-typedef __typeof__(tcgetsid) *n_81;
+typedef __typeof__(tcgetsid) *n_82;
 #endif
 #ifndef tcgetwinsize
-typedef __typeof__(tcgetwinsize) *n_82;
+typedef __typeof__(tcgetwinsize) *n_83;
 #endif
 #ifndef tcsendbreak
-typedef __typeof__(tcsendbreak) *n_83;
+typedef __typeof__(tcsendbreak) *n_84;
 #endif
 #ifndef tcsetattr
-typedef __typeof__(tcsetattr) *n_84;
+typedef __typeof__(tcsetattr) *n_85;
 #endif
 #ifndef tcsetwinsize
-typedef __typeof__(tcsetwinsize) *n_85;
+typedef __typeof__(tcsetwinsize) *n_86;
 #endif
-typedef __typeof__(((struct termios *)0)->c_cc) *n_86;
-typedef __typeof__(((struct termios *)0)->c_cflag) *n_87;
-typedef __typeof__(((struct termios *)0)->c_iflag) *n_88;
-typedef __typeof__(((struct termios *)0)->c_lflag) *n_89;
-typedef __typeof__(((struct termios *)0)->c_oflag) *n_90;
-typedef __typeof__(((struct winsize *)0)->ws_col) *n_91;
-typedef __typeof__(((struct winsize *)0)->ws_row) *n_92;
-typedef char n_93[sizeof(struct termios)];
-typedef char n_94[sizeof(struct winsize)];
+typedef __typeof__(((struct termios *)0)->c_cc) *n_87;
+typedef __typeof__(((struct termios *)0)->c_cflag) *n_88;
+typedef __typeof__(((struct termios *)0)->c_iflag) *n_89;
+typedef __typeof__(((struct termios *)0)->c_lflag) *n_90;
+typedef __typeof__(((struct termios *)0)->c_oflag) *n_91;
+typedef __typeof__(((struct winsize *)0)->ws_col) *n_92;
+typedef __typeof__(((struct winsize *)0)->ws_row) *n_93;
+typedef char n_94[sizeof(struct termios)];
+typedef char n_95[sizeof(struct winsize)];
+typedef pid_t *n_96;
 static int cfmakeraw __attribute__((__unused__));
 static int cfsetspeed __attribute__((__unused__));
 #ifdef ALTWERASE

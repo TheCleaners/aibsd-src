@@ -20,220 +20,223 @@ typedef __typeof__(EXIT_FAILURE) *n_0;
 #ifndef EXIT_SUCCESS
 typedef __typeof__(EXIT_SUCCESS) *n_1;
 #endif
+#ifndef NULL
+typedef __typeof__(NULL) *n_2;
+#endif
 #ifndef O_APPEND
-typedef __typeof__(O_APPEND) *n_2;
+typedef __typeof__(O_APPEND) *n_3;
 #endif
 #ifndef O_CLOEXEC
-typedef __typeof__(O_CLOEXEC) *n_3;
+typedef __typeof__(O_CLOEXEC) *n_4;
 #endif
 #ifndef O_CLOFORK
-typedef __typeof__(O_CLOFORK) *n_4;
+typedef __typeof__(O_CLOFORK) *n_5;
 #endif
 #ifndef O_DSYNC
-typedef __typeof__(O_DSYNC) *n_5;
+typedef __typeof__(O_DSYNC) *n_6;
 #endif
 #ifndef O_RSYNC
-typedef __typeof__(O_RSYNC) *n_6;
+typedef __typeof__(O_RSYNC) *n_7;
 #endif
 #ifndef O_SYNC
-typedef __typeof__(O_SYNC) *n_7;
+typedef __typeof__(O_SYNC) *n_8;
 #endif
 #ifndef WCOREDUMP
-typedef __typeof__(WCOREDUMP) *n_8;
+typedef __typeof__(WCOREDUMP) *n_9;
 #endif
 #ifndef WEXITSTATUS
-typedef __typeof__(WEXITSTATUS) *n_9;
+typedef __typeof__(WEXITSTATUS) *n_10;
 #endif
 #ifndef WIFEXITED
-typedef __typeof__(WIFEXITED) *n_10;
+typedef __typeof__(WIFEXITED) *n_11;
 #endif
 #ifndef WIFSIGNALED
-typedef __typeof__(WIFSIGNALED) *n_11;
+typedef __typeof__(WIFSIGNALED) *n_12;
 #endif
 #ifndef WIFSTOPPED
-typedef __typeof__(WIFSTOPPED) *n_12;
+typedef __typeof__(WIFSTOPPED) *n_13;
 #endif
 #ifndef WNOHANG
-typedef __typeof__(WNOHANG) *n_13;
+typedef __typeof__(WNOHANG) *n_14;
 #endif
 #ifndef WSTOPSIG
-typedef __typeof__(WSTOPSIG) *n_14;
+typedef __typeof__(WSTOPSIG) *n_15;
 #endif
 #ifndef WTERMSIG
-typedef __typeof__(WTERMSIG) *n_15;
+typedef __typeof__(WTERMSIG) *n_16;
 #endif
 #ifndef WUNTRACED
-typedef __typeof__(WUNTRACED) *n_16;
+typedef __typeof__(WUNTRACED) *n_17;
 #endif
 #ifndef div_t
-typedef __typeof__(div_t) *n_17;
+typedef __typeof__(div_t) *n_18;
 #endif
 #ifndef ldiv_t
-typedef __typeof__(ldiv_t) *n_18;
+typedef __typeof__(ldiv_t) *n_19;
 #endif
 #ifndef lldiv_t
-typedef __typeof__(lldiv_t) *n_19;
+typedef __typeof__(lldiv_t) *n_20;
 #endif
 #ifndef wchar_t
-typedef __typeof__(wchar_t) *n_20;
+typedef __typeof__(wchar_t) *n_21;
 #endif
 #ifndef _Exit
-typedef __typeof__(_Exit) *n_21;
+typedef __typeof__(_Exit) *n_22;
 #endif
 #ifndef abort
-typedef __typeof__(abort) *n_22;
+typedef __typeof__(abort) *n_23;
 #endif
 #ifndef abs
-typedef __typeof__(abs) *n_23;
+typedef __typeof__(abs) *n_24;
 #endif
 #ifndef aligned_alloc
-typedef __typeof__(aligned_alloc) *n_24;
+typedef __typeof__(aligned_alloc) *n_25;
 #endif
 #ifndef at_quick_exit
-typedef __typeof__(at_quick_exit) *n_25;
+typedef __typeof__(at_quick_exit) *n_26;
 #endif
 #ifndef atexit
-typedef __typeof__(atexit) *n_26;
+typedef __typeof__(atexit) *n_27;
 #endif
 #ifndef atof
-typedef __typeof__(atof) *n_27;
+typedef __typeof__(atof) *n_28;
 #endif
 #ifndef atoi
-typedef __typeof__(atoi) *n_28;
+typedef __typeof__(atoi) *n_29;
 #endif
 #ifndef atol
-typedef __typeof__(atol) *n_29;
+typedef __typeof__(atol) *n_30;
 #endif
 #ifndef atoll
-typedef __typeof__(atoll) *n_30;
+typedef __typeof__(atoll) *n_31;
 #endif
 #ifndef bsearch
-typedef __typeof__(bsearch) *n_31;
+typedef __typeof__(bsearch) *n_32;
 #endif
 #ifndef calloc
-typedef __typeof__(calloc) *n_32;
+typedef __typeof__(calloc) *n_33;
 #endif
 #ifndef div
-typedef __typeof__(div) *n_33;
+typedef __typeof__(div) *n_34;
 #endif
 #ifndef exit
-typedef __typeof__(exit) *n_34;
+typedef __typeof__(exit) *n_35;
 #endif
 #ifndef free
-typedef __typeof__(free) *n_35;
+typedef __typeof__(free) *n_36;
 #endif
 #ifndef getenv
-typedef __typeof__(getenv) *n_36;
+typedef __typeof__(getenv) *n_37;
 #endif
 #ifndef getsubopt
-typedef __typeof__(getsubopt) *n_37;
+typedef __typeof__(getsubopt) *n_38;
 #endif
 #ifndef labs
-typedef __typeof__(labs) *n_38;
+typedef __typeof__(labs) *n_39;
 #endif
 #ifndef ldiv
-typedef __typeof__(ldiv) *n_39;
+typedef __typeof__(ldiv) *n_40;
 #endif
 #ifndef llabs
-typedef __typeof__(llabs) *n_40;
+typedef __typeof__(llabs) *n_41;
 #endif
 #ifndef lldiv
-typedef __typeof__(lldiv) *n_41;
+typedef __typeof__(lldiv) *n_42;
 #endif
 #ifndef malloc
-typedef __typeof__(malloc) *n_42;
+typedef __typeof__(malloc) *n_43;
 #endif
 #ifndef mblen
-typedef __typeof__(mblen) *n_43;
+typedef __typeof__(mblen) *n_44;
 #endif
 #ifndef mbstowcs
-typedef __typeof__(mbstowcs) *n_44;
+typedef __typeof__(mbstowcs) *n_45;
 #endif
 #ifndef mbtowc
-typedef __typeof__(mbtowc) *n_45;
+typedef __typeof__(mbtowc) *n_46;
 #endif
 #ifndef mkdtemp
-typedef __typeof__(mkdtemp) *n_46;
+typedef __typeof__(mkdtemp) *n_47;
 #endif
 #ifndef mkostemp
-typedef __typeof__(mkostemp) *n_47;
+typedef __typeof__(mkostemp) *n_48;
 #endif
 #ifndef mkstemp
-typedef __typeof__(mkstemp) *n_48;
+typedef __typeof__(mkstemp) *n_49;
 #endif
 #ifndef posix_memalign
-typedef __typeof__(posix_memalign) *n_49;
+typedef __typeof__(posix_memalign) *n_50;
 #endif
 #ifndef qsort
-typedef __typeof__(qsort) *n_50;
+typedef __typeof__(qsort) *n_51;
 #endif
 #ifndef qsort_r
-typedef __typeof__(qsort_r) *n_51;
+typedef __typeof__(qsort_r) *n_52;
 #endif
 #ifndef quick_exit
-typedef __typeof__(quick_exit) *n_52;
+typedef __typeof__(quick_exit) *n_53;
 #endif
 #ifndef rand
-typedef __typeof__(rand) *n_53;
+typedef __typeof__(rand) *n_54;
 #endif
 #ifndef realloc
-typedef __typeof__(realloc) *n_54;
+typedef __typeof__(realloc) *n_55;
 #endif
 #ifndef reallocarray
-typedef __typeof__(reallocarray) *n_55;
+typedef __typeof__(reallocarray) *n_56;
 #endif
 #ifndef realpath
-typedef __typeof__(realpath) *n_56;
+typedef __typeof__(realpath) *n_57;
 #endif
 #ifndef secure_getenv
-typedef __typeof__(secure_getenv) *n_57;
+typedef __typeof__(secure_getenv) *n_58;
 #endif
 #ifndef setenv
-typedef __typeof__(setenv) *n_58;
+typedef __typeof__(setenv) *n_59;
 #endif
 #ifndef srand
-typedef __typeof__(srand) *n_59;
+typedef __typeof__(srand) *n_60;
 #endif
 #ifndef strtod
-typedef __typeof__(strtod) *n_60;
+typedef __typeof__(strtod) *n_61;
 #endif
 #ifndef strtof
-typedef __typeof__(strtof) *n_61;
+typedef __typeof__(strtof) *n_62;
 #endif
 #ifndef strtol
-typedef __typeof__(strtol) *n_62;
+typedef __typeof__(strtol) *n_63;
 #endif
 #ifndef strtold
-typedef __typeof__(strtold) *n_63;
+typedef __typeof__(strtold) *n_64;
 #endif
 #ifndef strtoll
-typedef __typeof__(strtoll) *n_64;
+typedef __typeof__(strtoll) *n_65;
 #endif
 #ifndef strtoul
-typedef __typeof__(strtoul) *n_65;
+typedef __typeof__(strtoul) *n_66;
 #endif
 #ifndef strtoull
-typedef __typeof__(strtoull) *n_66;
+typedef __typeof__(strtoull) *n_67;
 #endif
 #ifndef system
-typedef __typeof__(system) *n_67;
+typedef __typeof__(system) *n_68;
 #endif
 #ifndef unsetenv
-typedef __typeof__(unsetenv) *n_68;
+typedef __typeof__(unsetenv) *n_69;
 #endif
 #ifndef wcstombs
-typedef __typeof__(wcstombs) *n_69;
+typedef __typeof__(wcstombs) *n_70;
 #endif
 #ifndef wctomb
-typedef __typeof__(wctomb) *n_70;
+typedef __typeof__(wctomb) *n_71;
 #endif
 #ifndef MB_CUR_MAX
-typedef __typeof__(MB_CUR_MAX) *n_71;
+typedef __typeof__(MB_CUR_MAX) *n_72;
 #endif
 #ifndef RAND_MAX
-typedef __typeof__(RAND_MAX) *n_72;
+typedef __typeof__(RAND_MAX) *n_73;
 #endif
-typedef size_t *n_73;
+typedef size_t *n_74;
 static int arc4random __attribute__((__unused__));
 static int arc4random_addrandom __attribute__((__unused__));
 static int arc4random_buf __attribute__((__unused__));

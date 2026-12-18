@@ -59,65 +59,68 @@ typedef __typeof__(FLT_DIG) *n_13;
 #ifndef FLT_EPSILON
 typedef __typeof__(FLT_EPSILON) *n_14;
 #endif
+#ifndef FLT_EVAL_METHOD
+typedef __typeof__(FLT_EVAL_METHOD) *n_15;
+#endif
 #ifndef FLT_MANT_DIG
-typedef __typeof__(FLT_MANT_DIG) *n_15;
+typedef __typeof__(FLT_MANT_DIG) *n_16;
 #endif
 #ifndef FLT_MAX
-typedef __typeof__(FLT_MAX) *n_16;
+typedef __typeof__(FLT_MAX) *n_17;
 #endif
 #ifndef FLT_MAX_10_EXP
-typedef __typeof__(FLT_MAX_10_EXP) *n_17;
+typedef __typeof__(FLT_MAX_10_EXP) *n_18;
 #endif
 #ifndef FLT_MAX_EXP
-typedef __typeof__(FLT_MAX_EXP) *n_18;
+typedef __typeof__(FLT_MAX_EXP) *n_19;
 #endif
 #ifndef FLT_MIN
-typedef __typeof__(FLT_MIN) *n_19;
+typedef __typeof__(FLT_MIN) *n_20;
 #endif
 #ifndef FLT_MIN_10_EXP
-typedef __typeof__(FLT_MIN_10_EXP) *n_20;
+typedef __typeof__(FLT_MIN_10_EXP) *n_21;
 #endif
 #ifndef FLT_MIN_EXP
-typedef __typeof__(FLT_MIN_EXP) *n_21;
+typedef __typeof__(FLT_MIN_EXP) *n_22;
 #endif
 #ifndef FLT_RADIX
-typedef __typeof__(FLT_RADIX) *n_22;
+typedef __typeof__(FLT_RADIX) *n_23;
 #endif
 #ifndef FLT_TRUE_MIN
-typedef __typeof__(FLT_TRUE_MIN) *n_23;
+typedef __typeof__(FLT_TRUE_MIN) *n_24;
 #endif
 #ifndef LDBL_DECIMAL_DIG
-typedef __typeof__(LDBL_DECIMAL_DIG) *n_24;
+typedef __typeof__(LDBL_DECIMAL_DIG) *n_25;
 #endif
 #ifndef LDBL_DIG
-typedef __typeof__(LDBL_DIG) *n_25;
+typedef __typeof__(LDBL_DIG) *n_26;
 #endif
 #ifndef LDBL_EPSILON
-typedef __typeof__(LDBL_EPSILON) *n_26;
+typedef __typeof__(LDBL_EPSILON) *n_27;
 #endif
 #ifndef LDBL_MANT_DIG
-typedef __typeof__(LDBL_MANT_DIG) *n_27;
+typedef __typeof__(LDBL_MANT_DIG) *n_28;
 #endif
 #ifndef LDBL_MAX
-typedef __typeof__(LDBL_MAX) *n_28;
+typedef __typeof__(LDBL_MAX) *n_29;
 #endif
 #ifndef LDBL_MAX_10_EXP
-typedef __typeof__(LDBL_MAX_10_EXP) *n_29;
+typedef __typeof__(LDBL_MAX_10_EXP) *n_30;
 #endif
 #ifndef LDBL_MAX_EXP
-typedef __typeof__(LDBL_MAX_EXP) *n_30;
+typedef __typeof__(LDBL_MAX_EXP) *n_31;
 #endif
 #ifndef LDBL_MIN
-typedef __typeof__(LDBL_MIN) *n_31;
+typedef __typeof__(LDBL_MIN) *n_32;
 #endif
 #ifndef LDBL_MIN_10_EXP
-typedef __typeof__(LDBL_MIN_10_EXP) *n_32;
+typedef __typeof__(LDBL_MIN_10_EXP) *n_33;
 #endif
 #ifndef LDBL_MIN_EXP
-typedef __typeof__(LDBL_MIN_EXP) *n_33;
+typedef __typeof__(LDBL_MIN_EXP) *n_34;
 #endif
 #ifndef LDBL_TRUE_MIN
-typedef __typeof__(LDBL_TRUE_MIN) *n_34;
+typedef __typeof__(LDBL_TRUE_MIN) *n_35;
 #endif
 
 int names_posix2024_float;

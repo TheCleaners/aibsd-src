@@ -407,6 +407,16 @@ typedef __typeof__(pthread_spin_unlock) *n_129;
 #ifndef pthread_testcancel
 typedef __typeof__(pthread_testcancel) *n_130;
 #endif
+typedef pthread_attr_t *n_131;
+typedef pthread_barrier_t *n_132;
+typedef pthread_barrierattr_t *n_133;
+typedef pthread_condattr_t *n_134;
+typedef pthread_key_t *n_135;
+typedef pthread_mutexattr_t *n_136;
+typedef pthread_once_t *n_137;
+typedef pthread_rwlockattr_t *n_138;
+typedef pthread_spinlock_t *n_139;
+typedef pthread_t *n_140;
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

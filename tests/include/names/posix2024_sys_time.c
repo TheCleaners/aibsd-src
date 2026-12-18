@@ -14,11 +14,19 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
-#ifndef utimes
-typedef __typeof__(utimes) *n_0;
+#ifndef FD_SETSIZE
+typedef __typeof__(FD_SETSIZE) *n_0;
 #endif
-typedef suseconds_t *n_1;
-typedef time_t *n_2;
+#ifndef select
+typedef __typeof__(select) *n_1;
+#endif
+#ifndef utimes
+typedef __typeof__(utimes) *n_2;
+#endif
+typedef char n_3[sizeof(struct timeval)];
+typedef fd_set *n_4;
+typedef suseconds_t *n_5;
+typedef time_t *n_6;
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

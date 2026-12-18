@@ -29,865 +29,877 @@ typedef __typeof__(F_TLOCK) *n_3;
 #ifndef F_ULOCK
 typedef __typeof__(F_ULOCK) *n_4;
 #endif
+#ifndef NULL
+typedef __typeof__(NULL) *n_5;
+#endif
 #ifndef POSIX_CLOSE_RESTART
-typedef __typeof__(POSIX_CLOSE_RESTART) *n_5;
+typedef __typeof__(POSIX_CLOSE_RESTART) *n_6;
 #endif
 #ifndef R_OK
-typedef __typeof__(R_OK) *n_6;
+typedef __typeof__(R_OK) *n_7;
+#endif
+#ifndef SEEK_CUR
+typedef __typeof__(SEEK_CUR) *n_8;
 #endif
 #ifndef SEEK_DATA
-typedef __typeof__(SEEK_DATA) *n_7;
+typedef __typeof__(SEEK_DATA) *n_9;
+#endif
+#ifndef SEEK_END
+typedef __typeof__(SEEK_END) *n_10;
 #endif
 #ifndef SEEK_HOLE
-typedef __typeof__(SEEK_HOLE) *n_8;
+typedef __typeof__(SEEK_HOLE) *n_11;
+#endif
+#ifndef SEEK_SET
+typedef __typeof__(SEEK_SET) *n_12;
 #endif
 #ifndef STDERR_FILENO
-typedef __typeof__(STDERR_FILENO) *n_9;
+typedef __typeof__(STDERR_FILENO) *n_13;
 #endif
 #ifndef STDIN_FILENO
-typedef __typeof__(STDIN_FILENO) *n_10;
+typedef __typeof__(STDIN_FILENO) *n_14;
 #endif
 #ifndef STDOUT_FILENO
-typedef __typeof__(STDOUT_FILENO) *n_11;
+typedef __typeof__(STDOUT_FILENO) *n_15;
 #endif
 #ifndef W_OK
-typedef __typeof__(W_OK) *n_12;
+typedef __typeof__(W_OK) *n_16;
 #endif
 #ifndef X_OK
-typedef __typeof__(X_OK) *n_13;
+typedef __typeof__(X_OK) *n_17;
 #endif
 #ifndef _CS_PATH
-typedef __typeof__(_CS_PATH) *n_14;
+typedef __typeof__(_CS_PATH) *n_18;
 #endif
 #ifndef _CS_POSIX_V7_ILP32_OFF32_CFLAGS
-typedef __typeof__(_CS_POSIX_V7_ILP32_OFF32_CFLAGS) *n_15;
+typedef __typeof__(_CS_POSIX_V7_ILP32_OFF32_CFLAGS) *n_19;
 #endif
 #ifndef _CS_POSIX_V7_ILP32_OFF32_LDFLAGS
-typedef __typeof__(_CS_POSIX_V7_ILP32_OFF32_LDFLAGS) *n_16;
+typedef __typeof__(_CS_POSIX_V7_ILP32_OFF32_LDFLAGS) *n_20;
 #endif
 #ifndef _CS_POSIX_V7_ILP32_OFF32_LIBS
-typedef __typeof__(_CS_POSIX_V7_ILP32_OFF32_LIBS) *n_17;
+typedef __typeof__(_CS_POSIX_V7_ILP32_OFF32_LIBS) *n_21;
 #endif
 #ifndef _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS
-typedef __typeof__(_CS_POSIX_V7_ILP32_OFFBIG_CFLAGS) *n_18;
+typedef __typeof__(_CS_POSIX_V7_ILP32_OFFBIG_CFLAGS) *n_22;
 #endif
 #ifndef _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS
-typedef __typeof__(_CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS) *n_19;
+typedef __typeof__(_CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS) *n_23;
 #endif
 #ifndef _CS_POSIX_V7_ILP32_OFFBIG_LIBS
-typedef __typeof__(_CS_POSIX_V7_ILP32_OFFBIG_LIBS) *n_20;
+typedef __typeof__(_CS_POSIX_V7_ILP32_OFFBIG_LIBS) *n_24;
 #endif
 #ifndef _CS_POSIX_V7_LP64_OFF64_CFLAGS
-typedef __typeof__(_CS_POSIX_V7_LP64_OFF64_CFLAGS) *n_21;
+typedef __typeof__(_CS_POSIX_V7_LP64_OFF64_CFLAGS) *n_25;
 #endif
 #ifndef _CS_POSIX_V7_LP64_OFF64_LDFLAGS
-typedef __typeof__(_CS_POSIX_V7_LP64_OFF64_LDFLAGS) *n_22;
+typedef __typeof__(_CS_POSIX_V7_LP64_OFF64_LDFLAGS) *n_26;
 #endif
 #ifndef _CS_POSIX_V7_LP64_OFF64_LIBS
-typedef __typeof__(_CS_POSIX_V7_LP64_OFF64_LIBS) *n_23;
+typedef __typeof__(_CS_POSIX_V7_LP64_OFF64_LIBS) *n_27;
 #endif
 #ifndef _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS
-typedef __typeof__(_CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS) *n_24;
+typedef __typeof__(_CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS) *n_28;
 #endif
 #ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS
-typedef __typeof__(_CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS) *n_25;
+typedef __typeof__(_CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS) *n_29;
 #endif
 #ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LIBS
-typedef __typeof__(_CS_POSIX_V7_LPBIG_OFFBIG_LIBS) *n_26;
+typedef __typeof__(_CS_POSIX_V7_LPBIG_OFFBIG_LIBS) *n_30;
 #endif
 #ifndef _CS_POSIX_V7_THREADS_CFLAGS
-typedef __typeof__(_CS_POSIX_V7_THREADS_CFLAGS) *n_27;
+typedef __typeof__(_CS_POSIX_V7_THREADS_CFLAGS) *n_31;
 #endif
 #ifndef _CS_POSIX_V7_THREADS_LDFLAGS
-typedef __typeof__(_CS_POSIX_V7_THREADS_LDFLAGS) *n_28;
+typedef __typeof__(_CS_POSIX_V7_THREADS_LDFLAGS) *n_32;
 #endif
 #ifndef _CS_POSIX_V7_WIDTH_RESTRICTED_ENVS
-typedef __typeof__(_CS_POSIX_V7_WIDTH_RESTRICTED_ENVS) *n_29;
+typedef __typeof__(_CS_POSIX_V7_WIDTH_RESTRICTED_ENVS) *n_33;
 #endif
 #ifndef _CS_POSIX_V8_ILP32_OFF32_CFLAGS
-typedef __typeof__(_CS_POSIX_V8_ILP32_OFF32_CFLAGS) *n_30;
+typedef __typeof__(_CS_POSIX_V8_ILP32_OFF32_CFLAGS) *n_34;
 #endif
 #ifndef _CS_POSIX_V8_ILP32_OFF32_LDFLAGS
-typedef __typeof__(_CS_POSIX_V8_ILP32_OFF32_LDFLAGS) *n_31;
+typedef __typeof__(_CS_POSIX_V8_ILP32_OFF32_LDFLAGS) *n_35;
 #endif
 #ifndef _CS_POSIX_V8_ILP32_OFF32_LIBS
-typedef __typeof__(_CS_POSIX_V8_ILP32_OFF32_LIBS) *n_32;
+typedef __typeof__(_CS_POSIX_V8_ILP32_OFF32_LIBS) *n_36;
 #endif
 #ifndef _CS_POSIX_V8_ILP32_OFFBIG_CFLAGS
-typedef __typeof__(_CS_POSIX_V8_ILP32_OFFBIG_CFLAGS) *n_33;
+typedef __typeof__(_CS_POSIX_V8_ILP32_OFFBIG_CFLAGS) *n_37;
 #endif
 #ifndef _CS_POSIX_V8_ILP32_OFFBIG_LDFLAGS
-typedef __typeof__(_CS_POSIX_V8_ILP32_OFFBIG_LDFLAGS) *n_34;
+typedef __typeof__(_CS_POSIX_V8_ILP32_OFFBIG_LDFLAGS) *n_38;
 #endif
 #ifndef _CS_POSIX_V8_ILP32_OFFBIG_LIBS
-typedef __typeof__(_CS_POSIX_V8_ILP32_OFFBIG_LIBS) *n_35;
+typedef __typeof__(_CS_POSIX_V8_ILP32_OFFBIG_LIBS) *n_39;
 #endif
 #ifndef _CS_POSIX_V8_LP64_OFF64_CFLAGS
-typedef __typeof__(_CS_POSIX_V8_LP64_OFF64_CFLAGS) *n_36;
+typedef __typeof__(_CS_POSIX_V8_LP64_OFF64_CFLAGS) *n_40;
 #endif
 #ifndef _CS_POSIX_V8_LP64_OFF64_LDFLAGS
-typedef __typeof__(_CS_POSIX_V8_LP64_OFF64_LDFLAGS) *n_37;
+typedef __typeof__(_CS_POSIX_V8_LP64_OFF64_LDFLAGS) *n_41;
 #endif
 #ifndef _CS_POSIX_V8_LP64_OFF64_LIBS
-typedef __typeof__(_CS_POSIX_V8_LP64_OFF64_LIBS) *n_38;
+typedef __typeof__(_CS_POSIX_V8_LP64_OFF64_LIBS) *n_42;
 #endif
 #ifndef _CS_POSIX_V8_LPBIG_OFFBIG_CFLAGS
-typedef __typeof__(_CS_POSIX_V8_LPBIG_OFFBIG_CFLAGS) *n_39;
+typedef __typeof__(_CS_POSIX_V8_LPBIG_OFFBIG_CFLAGS) *n_43;
 #endif
 #ifndef _CS_POSIX_V8_LPBIG_OFFBIG_LDFLAGS
-typedef __typeof__(_CS_POSIX_V8_LPBIG_OFFBIG_LDFLAGS) *n_40;
+typedef __typeof__(_CS_POSIX_V8_LPBIG_OFFBIG_LDFLAGS) *n_44;
 #endif
 #ifndef _CS_POSIX_V8_LPBIG_OFFBIG_LIBS
-typedef __typeof__(_CS_POSIX_V8_LPBIG_OFFBIG_LIBS) *n_41;
+typedef __typeof__(_CS_POSIX_V8_LPBIG_OFFBIG_LIBS) *n_45;
 #endif
 #ifndef _CS_POSIX_V8_THREADS_CFLAGS
-typedef __typeof__(_CS_POSIX_V8_THREADS_CFLAGS) *n_42;
+typedef __typeof__(_CS_POSIX_V8_THREADS_CFLAGS) *n_46;
 #endif
 #ifndef _CS_POSIX_V8_THREADS_LDFLAGS
-typedef __typeof__(_CS_POSIX_V8_THREADS_LDFLAGS) *n_43;
+typedef __typeof__(_CS_POSIX_V8_THREADS_LDFLAGS) *n_47;
 #endif
 #ifndef _CS_POSIX_V8_WIDTH_RESTRICTED_ENVS
-typedef __typeof__(_CS_POSIX_V8_WIDTH_RESTRICTED_ENVS) *n_44;
+typedef __typeof__(_CS_POSIX_V8_WIDTH_RESTRICTED_ENVS) *n_48;
 #endif
 #ifndef _CS_V7_ENV
-typedef __typeof__(_CS_V7_ENV) *n_45;
+typedef __typeof__(_CS_V7_ENV) *n_49;
 #endif
 #ifndef _CS_V8_ENV
-typedef __typeof__(_CS_V8_ENV) *n_46;
+typedef __typeof__(_CS_V8_ENV) *n_50;
 #endif
 #ifndef _PC_2_SYMLINKS
-typedef __typeof__(_PC_2_SYMLINKS) *n_47;
+typedef __typeof__(_PC_2_SYMLINKS) *n_51;
 #endif
 #ifndef _PC_CHOWN_RESTRICTED
-typedef __typeof__(_PC_CHOWN_RESTRICTED) *n_48;
+typedef __typeof__(_PC_CHOWN_RESTRICTED) *n_52;
 #endif
 #ifndef _PC_FILESIZEBITS
-typedef __typeof__(_PC_FILESIZEBITS) *n_49;
+typedef __typeof__(_PC_FILESIZEBITS) *n_53;
 #endif
 #ifndef _PC_LINK_MAX
-typedef __typeof__(_PC_LINK_MAX) *n_50;
+typedef __typeof__(_PC_LINK_MAX) *n_54;
 #endif
 #ifndef _PC_MAX_CANON
-typedef __typeof__(_PC_MAX_CANON) *n_51;
+typedef __typeof__(_PC_MAX_CANON) *n_55;
 #endif
 #ifndef _PC_MAX_INPUT
-typedef __typeof__(_PC_MAX_INPUT) *n_52;
+typedef __typeof__(_PC_MAX_INPUT) *n_56;
 #endif
 #ifndef _PC_NAME_MAX
-typedef __typeof__(_PC_NAME_MAX) *n_53;
+typedef __typeof__(_PC_NAME_MAX) *n_57;
 #endif
 #ifndef _PC_NO_TRUNC
-typedef __typeof__(_PC_NO_TRUNC) *n_54;
+typedef __typeof__(_PC_NO_TRUNC) *n_58;
 #endif
 #ifndef _PC_PATH_MAX
-typedef __typeof__(_PC_PATH_MAX) *n_55;
+typedef __typeof__(_PC_PATH_MAX) *n_59;
 #endif
 #ifndef _PC_PIPE_BUF
-typedef __typeof__(_PC_PIPE_BUF) *n_56;
+typedef __typeof__(_PC_PIPE_BUF) *n_60;
 #endif
 #ifndef _PC_SYMLINK_MAX
-typedef __typeof__(_PC_SYMLINK_MAX) *n_57;
+typedef __typeof__(_PC_SYMLINK_MAX) *n_61;
 #endif
 #ifndef _PC_SYNC_IO
-typedef __typeof__(_PC_SYNC_IO) *n_58;
+typedef __typeof__(_PC_SYNC_IO) *n_62;
 #endif
 #ifndef _PC_TEXTDOMAIN_MAX
-typedef __typeof__(_PC_TEXTDOMAIN_MAX) *n_59;
+typedef __typeof__(_PC_TEXTDOMAIN_MAX) *n_63;
 #endif
 #ifndef _PC_VDISABLE
-typedef __typeof__(_PC_VDISABLE) *n_60;
+typedef __typeof__(_PC_VDISABLE) *n_64;
 #endif
 #ifndef _POSIX2_C_BIND
-typedef __typeof__(_POSIX2_C_BIND) *n_61;
+typedef __typeof__(_POSIX2_C_BIND) *n_65;
 #endif
 #ifndef _POSIX2_VERSION
-typedef __typeof__(_POSIX2_VERSION) *n_62;
+typedef __typeof__(_POSIX2_VERSION) *n_66;
 #endif
 #ifndef _POSIX_ASYNCHRONOUS_IO
-typedef __typeof__(_POSIX_ASYNCHRONOUS_IO) *n_63;
+typedef __typeof__(_POSIX_ASYNCHRONOUS_IO) *n_67;
 #endif
 #ifndef _POSIX_BARRIERS
-typedef __typeof__(_POSIX_BARRIERS) *n_64;
+typedef __typeof__(_POSIX_BARRIERS) *n_68;
 #endif
 #ifndef _POSIX_CHOWN_RESTRICTED
-typedef __typeof__(_POSIX_CHOWN_RESTRICTED) *n_65;
+typedef __typeof__(_POSIX_CHOWN_RESTRICTED) *n_69;
 #endif
 #ifndef _POSIX_CLOCK_SELECTION
-typedef __typeof__(_POSIX_CLOCK_SELECTION) *n_66;
+typedef __typeof__(_POSIX_CLOCK_SELECTION) *n_70;
 #endif
 #ifndef _POSIX_CPUTIME
-typedef __typeof__(_POSIX_CPUTIME) *n_67;
+typedef __typeof__(_POSIX_CPUTIME) *n_71;
 #endif
 #ifndef _POSIX_FSYNC
-typedef __typeof__(_POSIX_FSYNC) *n_68;
+typedef __typeof__(_POSIX_FSYNC) *n_72;
 #endif
 #ifndef _POSIX_IPV6
-typedef __typeof__(_POSIX_IPV6) *n_69;
+typedef __typeof__(_POSIX_IPV6) *n_73;
 #endif
 #ifndef _POSIX_JOB_CONTROL
-typedef __typeof__(_POSIX_JOB_CONTROL) *n_70;
+typedef __typeof__(_POSIX_JOB_CONTROL) *n_74;
 #endif
 #ifndef _POSIX_MAPPED_FILES
-typedef __typeof__(_POSIX_MAPPED_FILES) *n_71;
+typedef __typeof__(_POSIX_MAPPED_FILES) *n_75;
 #endif
 #ifndef _POSIX_MEMLOCK
-typedef __typeof__(_POSIX_MEMLOCK) *n_72;
+typedef __typeof__(_POSIX_MEMLOCK) *n_76;
 #endif
 #ifndef _POSIX_MEMLOCK_RANGE
-typedef __typeof__(_POSIX_MEMLOCK_RANGE) *n_73;
+typedef __typeof__(_POSIX_MEMLOCK_RANGE) *n_77;
 #endif
 #ifndef _POSIX_MEMORY_PROTECTION
-typedef __typeof__(_POSIX_MEMORY_PROTECTION) *n_74;
+typedef __typeof__(_POSIX_MEMORY_PROTECTION) *n_78;
 #endif
 #ifndef _POSIX_MESSAGE_PASSING
-typedef __typeof__(_POSIX_MESSAGE_PASSING) *n_75;
+typedef __typeof__(_POSIX_MESSAGE_PASSING) *n_79;
 #endif
 #ifndef _POSIX_MONOTONIC_CLOCK
-typedef __typeof__(_POSIX_MONOTONIC_CLOCK) *n_76;
+typedef __typeof__(_POSIX_MONOTONIC_CLOCK) *n_80;
 #endif
 #ifndef _POSIX_NO_TRUNC
-typedef __typeof__(_POSIX_NO_TRUNC) *n_77;
+typedef __typeof__(_POSIX_NO_TRUNC) *n_81;
 #endif
 #ifndef _POSIX_PRIORITIZED_IO
-typedef __typeof__(_POSIX_PRIORITIZED_IO) *n_78;
+typedef __typeof__(_POSIX_PRIORITIZED_IO) *n_82;
 #endif
 #ifndef _POSIX_PRIORITY_SCHEDULING
-typedef __typeof__(_POSIX_PRIORITY_SCHEDULING) *n_79;
+typedef __typeof__(_POSIX_PRIORITY_SCHEDULING) *n_83;
 #endif
 #ifndef _POSIX_RAW_SOCKETS
-typedef __typeof__(_POSIX_RAW_SOCKETS) *n_80;
+typedef __typeof__(_POSIX_RAW_SOCKETS) *n_84;
 #endif
 #ifndef _POSIX_READER_WRITER_LOCKS
-typedef __typeof__(_POSIX_READER_WRITER_LOCKS) *n_81;
+typedef __typeof__(_POSIX_READER_WRITER_LOCKS) *n_85;
 #endif
 #ifndef _POSIX_REGEXP
-typedef __typeof__(_POSIX_REGEXP) *n_82;
+typedef __typeof__(_POSIX_REGEXP) *n_86;
 #endif
 #ifndef _POSIX_SAVED_IDS
-typedef __typeof__(_POSIX_SAVED_IDS) *n_83;
+typedef __typeof__(_POSIX_SAVED_IDS) *n_87;
 #endif
 #ifndef _POSIX_SEMAPHORES
-typedef __typeof__(_POSIX_SEMAPHORES) *n_84;
+typedef __typeof__(_POSIX_SEMAPHORES) *n_88;
 #endif
 #ifndef _POSIX_SHARED_MEMORY_OBJECTS
-typedef __typeof__(_POSIX_SHARED_MEMORY_OBJECTS) *n_85;
+typedef __typeof__(_POSIX_SHARED_MEMORY_OBJECTS) *n_89;
 #endif
 #ifndef _POSIX_SHELL
-typedef __typeof__(_POSIX_SHELL) *n_86;
+typedef __typeof__(_POSIX_SHELL) *n_90;
 #endif
 #ifndef _POSIX_SPAWN
-typedef __typeof__(_POSIX_SPAWN) *n_87;
+typedef __typeof__(_POSIX_SPAWN) *n_91;
 #endif
 #ifndef _POSIX_SPIN_LOCKS
-typedef __typeof__(_POSIX_SPIN_LOCKS) *n_88;
+typedef __typeof__(_POSIX_SPIN_LOCKS) *n_92;
 #endif
 #ifndef _POSIX_SYNCHRONIZED_IO
-typedef __typeof__(_POSIX_SYNCHRONIZED_IO) *n_89;
+typedef __typeof__(_POSIX_SYNCHRONIZED_IO) *n_93;
 #endif
 #ifndef _POSIX_THREADS
-typedef __typeof__(_POSIX_THREADS) *n_90;
+typedef __typeof__(_POSIX_THREADS) *n_94;
 #endif
 #ifndef _POSIX_THREAD_ATTR_STACKADDR
-typedef __typeof__(_POSIX_THREAD_ATTR_STACKADDR) *n_91;
+typedef __typeof__(_POSIX_THREAD_ATTR_STACKADDR) *n_95;
 #endif
 #ifndef _POSIX_THREAD_ATTR_STACKSIZE
-typedef __typeof__(_POSIX_THREAD_ATTR_STACKSIZE) *n_92;
+typedef __typeof__(_POSIX_THREAD_ATTR_STACKSIZE) *n_96;
 #endif
 #ifndef _POSIX_THREAD_CPUTIME
-typedef __typeof__(_POSIX_THREAD_CPUTIME) *n_93;
+typedef __typeof__(_POSIX_THREAD_CPUTIME) *n_97;
 #endif
 #ifndef _POSIX_THREAD_PRIO_PROTECT
-typedef __typeof__(_POSIX_THREAD_PRIO_PROTECT) *n_94;
+typedef __typeof__(_POSIX_THREAD_PRIO_PROTECT) *n_98;
 #endif
 #ifndef _POSIX_THREAD_PROCESS_SHARED
-typedef __typeof__(_POSIX_THREAD_PROCESS_SHARED) *n_95;
+typedef __typeof__(_POSIX_THREAD_PROCESS_SHARED) *n_99;
 #endif
 #ifndef _POSIX_THREAD_ROBUST_PRIO_INHERIT
-typedef __typeof__(_POSIX_THREAD_ROBUST_PRIO_INHERIT) *n_96;
+typedef __typeof__(_POSIX_THREAD_ROBUST_PRIO_INHERIT) *n_100;
 #endif
 #ifndef _POSIX_THREAD_ROBUST_PRIO_PROTECT
-typedef __typeof__(_POSIX_THREAD_ROBUST_PRIO_PROTECT) *n_97;
+typedef __typeof__(_POSIX_THREAD_ROBUST_PRIO_PROTECT) *n_101;
 #endif
 #ifndef _POSIX_THREAD_SAFE_FUNCTIONS
-typedef __typeof__(_POSIX_THREAD_SAFE_FUNCTIONS) *n_98;
+typedef __typeof__(_POSIX_THREAD_SAFE_FUNCTIONS) *n_102;
 #endif
 #ifndef _POSIX_TIMEOUTS
-typedef __typeof__(_POSIX_TIMEOUTS) *n_99;
+typedef __typeof__(_POSIX_TIMEOUTS) *n_103;
 #endif
 #ifndef _POSIX_TIMERS
-typedef __typeof__(_POSIX_TIMERS) *n_100;
+typedef __typeof__(_POSIX_TIMERS) *n_104;
 #endif
 #ifndef _POSIX_VDISABLE
-typedef __typeof__(_POSIX_VDISABLE) *n_101;
+typedef __typeof__(_POSIX_VDISABLE) *n_105;
 #endif
 #ifndef _POSIX_VERSION
-typedef __typeof__(_POSIX_VERSION) *n_102;
+typedef __typeof__(_POSIX_VERSION) *n_106;
 #endif
 #ifndef _SC_2_CHAR_TERM
-typedef __typeof__(_SC_2_CHAR_TERM) *n_103;
+typedef __typeof__(_SC_2_CHAR_TERM) *n_107;
 #endif
 #ifndef _SC_2_C_BIND
-typedef __typeof__(_SC_2_C_BIND) *n_104;
+typedef __typeof__(_SC_2_C_BIND) *n_108;
 #endif
 #ifndef _SC_2_C_DEV
-typedef __typeof__(_SC_2_C_DEV) *n_105;
+typedef __typeof__(_SC_2_C_DEV) *n_109;
 #endif
 #ifndef _SC_2_FORT_RUN
-typedef __typeof__(_SC_2_FORT_RUN) *n_106;
+typedef __typeof__(_SC_2_FORT_RUN) *n_110;
 #endif
 #ifndef _SC_2_LOCALEDEF
-typedef __typeof__(_SC_2_LOCALEDEF) *n_107;
+typedef __typeof__(_SC_2_LOCALEDEF) *n_111;
 #endif
 #ifndef _SC_2_SW_DEV
-typedef __typeof__(_SC_2_SW_DEV) *n_108;
+typedef __typeof__(_SC_2_SW_DEV) *n_112;
 #endif
 #ifndef _SC_2_UPE
-typedef __typeof__(_SC_2_UPE) *n_109;
+typedef __typeof__(_SC_2_UPE) *n_113;
 #endif
 #ifndef _SC_2_VERSION
-typedef __typeof__(_SC_2_VERSION) *n_110;
+typedef __typeof__(_SC_2_VERSION) *n_114;
 #endif
 #ifndef _SC_AIO_LISTIO_MAX
-typedef __typeof__(_SC_AIO_LISTIO_MAX) *n_111;
+typedef __typeof__(_SC_AIO_LISTIO_MAX) *n_115;
 #endif
 #ifndef _SC_AIO_MAX
-typedef __typeof__(_SC_AIO_MAX) *n_112;
+typedef __typeof__(_SC_AIO_MAX) *n_116;
 #endif
 #ifndef _SC_ARG_MAX
-typedef __typeof__(_SC_ARG_MAX) *n_113;
+typedef __typeof__(_SC_ARG_MAX) *n_117;
 #endif
 #ifndef _SC_ASYNCHRONOUS_IO
-typedef __typeof__(_SC_ASYNCHRONOUS_IO) *n_114;
+typedef __typeof__(_SC_ASYNCHRONOUS_IO) *n_118;
 #endif
 #ifndef _SC_ATEXIT_MAX
-typedef __typeof__(_SC_ATEXIT_MAX) *n_115;
+typedef __typeof__(_SC_ATEXIT_MAX) *n_119;
 #endif
 #ifndef _SC_BARRIERS
-typedef __typeof__(_SC_BARRIERS) *n_116;
+typedef __typeof__(_SC_BARRIERS) *n_120;
 #endif
 #ifndef _SC_BC_BASE_MAX
-typedef __typeof__(_SC_BC_BASE_MAX) *n_117;
+typedef __typeof__(_SC_BC_BASE_MAX) *n_121;
 #endif
 #ifndef _SC_BC_DIM_MAX
-typedef __typeof__(_SC_BC_DIM_MAX) *n_118;
+typedef __typeof__(_SC_BC_DIM_MAX) *n_122;
 #endif
 #ifndef _SC_BC_SCALE_MAX
-typedef __typeof__(_SC_BC_SCALE_MAX) *n_119;
+typedef __typeof__(_SC_BC_SCALE_MAX) *n_123;
 #endif
 #ifndef _SC_BC_STRING_MAX
-typedef __typeof__(_SC_BC_STRING_MAX) *n_120;
+typedef __typeof__(_SC_BC_STRING_MAX) *n_124;
 #endif
 #ifndef _SC_CHILD_MAX
-typedef __typeof__(_SC_CHILD_MAX) *n_121;
+typedef __typeof__(_SC_CHILD_MAX) *n_125;
 #endif
 #ifndef _SC_CLK_TCK
-typedef __typeof__(_SC_CLK_TCK) *n_122;
+typedef __typeof__(_SC_CLK_TCK) *n_126;
 #endif
 #ifndef _SC_CLOCK_SELECTION
-typedef __typeof__(_SC_CLOCK_SELECTION) *n_123;
+typedef __typeof__(_SC_CLOCK_SELECTION) *n_127;
 #endif
 #ifndef _SC_COLL_WEIGHTS_MAX
-typedef __typeof__(_SC_COLL_WEIGHTS_MAX) *n_124;
+typedef __typeof__(_SC_COLL_WEIGHTS_MAX) *n_128;
 #endif
 #ifndef _SC_CPUTIME
-typedef __typeof__(_SC_CPUTIME) *n_125;
+typedef __typeof__(_SC_CPUTIME) *n_129;
 #endif
 #ifndef _SC_DELAYTIMER_MAX
-typedef __typeof__(_SC_DELAYTIMER_MAX) *n_126;
+typedef __typeof__(_SC_DELAYTIMER_MAX) *n_130;
 #endif
 #ifndef _SC_EXPR_NEST_MAX
-typedef __typeof__(_SC_EXPR_NEST_MAX) *n_127;
+typedef __typeof__(_SC_EXPR_NEST_MAX) *n_131;
 #endif
 #ifndef _SC_FSYNC
-typedef __typeof__(_SC_FSYNC) *n_128;
+typedef __typeof__(_SC_FSYNC) *n_132;
 #endif
 #ifndef _SC_GETGR_R_SIZE_MAX
-typedef __typeof__(_SC_GETGR_R_SIZE_MAX) *n_129;
+typedef __typeof__(_SC_GETGR_R_SIZE_MAX) *n_133;
 #endif
 #ifndef _SC_GETPW_R_SIZE_MAX
-typedef __typeof__(_SC_GETPW_R_SIZE_MAX) *n_130;
+typedef __typeof__(_SC_GETPW_R_SIZE_MAX) *n_134;
 #endif
 #ifndef _SC_HOST_NAME_MAX
-typedef __typeof__(_SC_HOST_NAME_MAX) *n_131;
+typedef __typeof__(_SC_HOST_NAME_MAX) *n_135;
 #endif
 #ifndef _SC_IOV_MAX
-typedef __typeof__(_SC_IOV_MAX) *n_132;
+typedef __typeof__(_SC_IOV_MAX) *n_136;
 #endif
 #ifndef _SC_JOB_CONTROL
-typedef __typeof__(_SC_JOB_CONTROL) *n_133;
+typedef __typeof__(_SC_JOB_CONTROL) *n_137;
 #endif
 #ifndef _SC_LINE_MAX
-typedef __typeof__(_SC_LINE_MAX) *n_134;
+typedef __typeof__(_SC_LINE_MAX) *n_138;
 #endif
 #ifndef _SC_LOGIN_NAME_MAX
-typedef __typeof__(_SC_LOGIN_NAME_MAX) *n_135;
+typedef __typeof__(_SC_LOGIN_NAME_MAX) *n_139;
 #endif
 #ifndef _SC_MAPPED_FILES
-typedef __typeof__(_SC_MAPPED_FILES) *n_136;
+typedef __typeof__(_SC_MAPPED_FILES) *n_140;
 #endif
 #ifndef _SC_MEMLOCK
-typedef __typeof__(_SC_MEMLOCK) *n_137;
+typedef __typeof__(_SC_MEMLOCK) *n_141;
 #endif
 #ifndef _SC_MEMLOCK_RANGE
-typedef __typeof__(_SC_MEMLOCK_RANGE) *n_138;
+typedef __typeof__(_SC_MEMLOCK_RANGE) *n_142;
 #endif
 #ifndef _SC_MEMORY_PROTECTION
-typedef __typeof__(_SC_MEMORY_PROTECTION) *n_139;
+typedef __typeof__(_SC_MEMORY_PROTECTION) *n_143;
 #endif
 #ifndef _SC_MESSAGE_PASSING
-typedef __typeof__(_SC_MESSAGE_PASSING) *n_140;
+typedef __typeof__(_SC_MESSAGE_PASSING) *n_144;
 #endif
 #ifndef _SC_MONOTONIC_CLOCK
-typedef __typeof__(_SC_MONOTONIC_CLOCK) *n_141;
+typedef __typeof__(_SC_MONOTONIC_CLOCK) *n_145;
 #endif
 #ifndef _SC_MQ_OPEN_MAX
-typedef __typeof__(_SC_MQ_OPEN_MAX) *n_142;
+typedef __typeof__(_SC_MQ_OPEN_MAX) *n_146;
 #endif
 #ifndef _SC_MQ_PRIO_MAX
-typedef __typeof__(_SC_MQ_PRIO_MAX) *n_143;
+typedef __typeof__(_SC_MQ_PRIO_MAX) *n_147;
 #endif
 #ifndef _SC_NGROUPS_MAX
-typedef __typeof__(_SC_NGROUPS_MAX) *n_144;
+typedef __typeof__(_SC_NGROUPS_MAX) *n_148;
 #endif
 #ifndef _SC_NPROCESSORS_CONF
-typedef __typeof__(_SC_NPROCESSORS_CONF) *n_145;
+typedef __typeof__(_SC_NPROCESSORS_CONF) *n_149;
 #endif
 #ifndef _SC_NPROCESSORS_ONLN
-typedef __typeof__(_SC_NPROCESSORS_ONLN) *n_146;
+typedef __typeof__(_SC_NPROCESSORS_ONLN) *n_150;
 #endif
 #ifndef _SC_NSIG
-typedef __typeof__(_SC_NSIG) *n_147;
+typedef __typeof__(_SC_NSIG) *n_151;
 #endif
 #ifndef _SC_OPEN_MAX
-typedef __typeof__(_SC_OPEN_MAX) *n_148;
+typedef __typeof__(_SC_OPEN_MAX) *n_152;
 #endif
 #ifndef _SC_PAGESIZE
-typedef __typeof__(_SC_PAGESIZE) *n_149;
+typedef __typeof__(_SC_PAGESIZE) *n_153;
 #endif
 #ifndef _SC_PAGE_SIZE
-typedef __typeof__(_SC_PAGE_SIZE) *n_150;
+typedef __typeof__(_SC_PAGE_SIZE) *n_154;
 #endif
 #ifndef _SC_PRIORITY_SCHEDULING
-typedef __typeof__(_SC_PRIORITY_SCHEDULING) *n_151;
+typedef __typeof__(_SC_PRIORITY_SCHEDULING) *n_155;
 #endif
 #ifndef _SC_READER_WRITER_LOCKS
-typedef __typeof__(_SC_READER_WRITER_LOCKS) *n_152;
+typedef __typeof__(_SC_READER_WRITER_LOCKS) *n_156;
 #endif
 #ifndef _SC_REALTIME_SIGNALS
-typedef __typeof__(_SC_REALTIME_SIGNALS) *n_153;
+typedef __typeof__(_SC_REALTIME_SIGNALS) *n_157;
 #endif
 #ifndef _SC_REGEXP
-typedef __typeof__(_SC_REGEXP) *n_154;
+typedef __typeof__(_SC_REGEXP) *n_158;
 #endif
 #ifndef _SC_RE_DUP_MAX
-typedef __typeof__(_SC_RE_DUP_MAX) *n_155;
+typedef __typeof__(_SC_RE_DUP_MAX) *n_159;
 #endif
 #ifndef _SC_RTSIG_MAX
-typedef __typeof__(_SC_RTSIG_MAX) *n_156;
+typedef __typeof__(_SC_RTSIG_MAX) *n_160;
 #endif
 #ifndef _SC_SAVED_IDS
-typedef __typeof__(_SC_SAVED_IDS) *n_157;
+typedef __typeof__(_SC_SAVED_IDS) *n_161;
 #endif
 #ifndef _SC_SEMAPHORES
-typedef __typeof__(_SC_SEMAPHORES) *n_158;
+typedef __typeof__(_SC_SEMAPHORES) *n_162;
 #endif
 #ifndef _SC_SEM_NSEMS_MAX
-typedef __typeof__(_SC_SEM_NSEMS_MAX) *n_159;
+typedef __typeof__(_SC_SEM_NSEMS_MAX) *n_163;
 #endif
 #ifndef _SC_SHARED_MEMORY_OBJECTS
-typedef __typeof__(_SC_SHARED_MEMORY_OBJECTS) *n_160;
+typedef __typeof__(_SC_SHARED_MEMORY_OBJECTS) *n_164;
 #endif
 #ifndef _SC_SHELL
-typedef __typeof__(_SC_SHELL) *n_161;
+typedef __typeof__(_SC_SHELL) *n_165;
 #endif
 #ifndef _SC_SIGQUEUE_MAX
-typedef __typeof__(_SC_SIGQUEUE_MAX) *n_162;
+typedef __typeof__(_SC_SIGQUEUE_MAX) *n_166;
 #endif
 #ifndef _SC_SPAWN
-typedef __typeof__(_SC_SPAWN) *n_163;
+typedef __typeof__(_SC_SPAWN) *n_167;
 #endif
 #ifndef _SC_SPIN_LOCKS
-typedef __typeof__(_SC_SPIN_LOCKS) *n_164;
+typedef __typeof__(_SC_SPIN_LOCKS) *n_168;
 #endif
 #ifndef _SC_STREAM_MAX
-typedef __typeof__(_SC_STREAM_MAX) *n_165;
+typedef __typeof__(_SC_STREAM_MAX) *n_169;
 #endif
 #ifndef _SC_SYMLOOP_MAX
-typedef __typeof__(_SC_SYMLOOP_MAX) *n_166;
+typedef __typeof__(_SC_SYMLOOP_MAX) *n_170;
 #endif
 #ifndef _SC_SYNCHRONIZED_IO
-typedef __typeof__(_SC_SYNCHRONIZED_IO) *n_167;
+typedef __typeof__(_SC_SYNCHRONIZED_IO) *n_171;
 #endif
 #ifndef _SC_THREADS
-typedef __typeof__(_SC_THREADS) *n_168;
+typedef __typeof__(_SC_THREADS) *n_172;
 #endif
 #ifndef _SC_THREAD_ATTR_STACKADDR
-typedef __typeof__(_SC_THREAD_ATTR_STACKADDR) *n_169;
+typedef __typeof__(_SC_THREAD_ATTR_STACKADDR) *n_173;
 #endif
 #ifndef _SC_THREAD_ATTR_STACKSIZE
-typedef __typeof__(_SC_THREAD_ATTR_STACKSIZE) *n_170;
+typedef __typeof__(_SC_THREAD_ATTR_STACKSIZE) *n_174;
 #endif
 #ifndef _SC_THREAD_CPUTIME
-typedef __typeof__(_SC_THREAD_CPUTIME) *n_171;
+typedef __typeof__(_SC_THREAD_CPUTIME) *n_175;
 #endif
 #ifndef _SC_THREAD_DESTRUCTOR_ITERATIONS
-typedef __typeof__(_SC_THREAD_DESTRUCTOR_ITERATIONS) *n_172;
+typedef __typeof__(_SC_THREAD_DESTRUCTOR_ITERATIONS) *n_176;
 #endif
 #ifndef _SC_THREAD_KEYS_MAX
-typedef __typeof__(_SC_THREAD_KEYS_MAX) *n_173;
+typedef __typeof__(_SC_THREAD_KEYS_MAX) *n_177;
 #endif
 #ifndef _SC_THREAD_PRIORITY_SCHEDULING
-typedef __typeof__(_SC_THREAD_PRIORITY_SCHEDULING) *n_174;
+typedef __typeof__(_SC_THREAD_PRIORITY_SCHEDULING) *n_178;
 #endif
 #ifndef _SC_THREAD_PRIO_INHERIT
-typedef __typeof__(_SC_THREAD_PRIO_INHERIT) *n_175;
+typedef __typeof__(_SC_THREAD_PRIO_INHERIT) *n_179;
 #endif
 #ifndef _SC_THREAD_PRIO_PROTECT
-typedef __typeof__(_SC_THREAD_PRIO_PROTECT) *n_176;
+typedef __typeof__(_SC_THREAD_PRIO_PROTECT) *n_180;
 #endif
 #ifndef _SC_THREAD_PROCESS_SHARED
-typedef __typeof__(_SC_THREAD_PROCESS_SHARED) *n_177;
+typedef __typeof__(_SC_THREAD_PROCESS_SHARED) *n_181;
 #endif
 #ifndef _SC_THREAD_ROBUST_PRIO_INHERIT
-typedef __typeof__(_SC_THREAD_ROBUST_PRIO_INHERIT) *n_178;
+typedef __typeof__(_SC_THREAD_ROBUST_PRIO_INHERIT) *n_182;
 #endif
 #ifndef _SC_THREAD_ROBUST_PRIO_PROTECT
-typedef __typeof__(_SC_THREAD_ROBUST_PRIO_PROTECT) *n_179;
+typedef __typeof__(_SC_THREAD_ROBUST_PRIO_PROTECT) *n_183;
 #endif
 #ifndef _SC_THREAD_SAFE_FUNCTIONS
-typedef __typeof__(_SC_THREAD_SAFE_FUNCTIONS) *n_180;
+typedef __typeof__(_SC_THREAD_SAFE_FUNCTIONS) *n_184;
 #endif
 #ifndef _SC_THREAD_STACK_MIN
-typedef __typeof__(_SC_THREAD_STACK_MIN) *n_181;
+typedef __typeof__(_SC_THREAD_STACK_MIN) *n_185;
 #endif
 #ifndef _SC_THREAD_THREADS_MAX
-typedef __typeof__(_SC_THREAD_THREADS_MAX) *n_182;
+typedef __typeof__(_SC_THREAD_THREADS_MAX) *n_186;
 #endif
 #ifndef _SC_TIMEOUTS
-typedef __typeof__(_SC_TIMEOUTS) *n_183;
+typedef __typeof__(_SC_TIMEOUTS) *n_187;
 #endif
 #ifndef _SC_TIMERS
-typedef __typeof__(_SC_TIMERS) *n_184;
+typedef __typeof__(_SC_TIMERS) *n_188;
 #endif
 #ifndef _SC_TIMER_MAX
-typedef __typeof__(_SC_TIMER_MAX) *n_185;
+typedef __typeof__(_SC_TIMER_MAX) *n_189;
 #endif
 #ifndef _SC_TTY_NAME_MAX
-typedef __typeof__(_SC_TTY_NAME_MAX) *n_186;
+typedef __typeof__(_SC_TTY_NAME_MAX) *n_190;
 #endif
 #ifndef _SC_TZNAME_MAX
-typedef __typeof__(_SC_TZNAME_MAX) *n_187;
+typedef __typeof__(_SC_TZNAME_MAX) *n_191;
 #endif
 #ifndef _SC_V7_ILP32_OFF32
-typedef __typeof__(_SC_V7_ILP32_OFF32) *n_188;
+typedef __typeof__(_SC_V7_ILP32_OFF32) *n_192;
 #endif
 #ifndef _SC_V7_ILP32_OFFBIG
-typedef __typeof__(_SC_V7_ILP32_OFFBIG) *n_189;
+typedef __typeof__(_SC_V7_ILP32_OFFBIG) *n_193;
 #endif
 #ifndef _SC_V7_LP64_OFF64
-typedef __typeof__(_SC_V7_LP64_OFF64) *n_190;
+typedef __typeof__(_SC_V7_LP64_OFF64) *n_194;
 #endif
 #ifndef _SC_V7_LPBIG_OFFBIG
-typedef __typeof__(_SC_V7_LPBIG_OFFBIG) *n_191;
+typedef __typeof__(_SC_V7_LPBIG_OFFBIG) *n_195;
 #endif
 #ifndef _SC_V8_ILP32_OFF32
-typedef __typeof__(_SC_V8_ILP32_OFF32) *n_192;
+typedef __typeof__(_SC_V8_ILP32_OFF32) *n_196;
 #endif
 #ifndef _SC_V8_ILP32_OFFBIG
-typedef __typeof__(_SC_V8_ILP32_OFFBIG) *n_193;
+typedef __typeof__(_SC_V8_ILP32_OFFBIG) *n_197;
 #endif
 #ifndef _SC_V8_LP64_OFF64
-typedef __typeof__(_SC_V8_LP64_OFF64) *n_194;
+typedef __typeof__(_SC_V8_LP64_OFF64) *n_198;
 #endif
 #ifndef _SC_V8_LPBIG_OFFBIG
-typedef __typeof__(_SC_V8_LPBIG_OFFBIG) *n_195;
+typedef __typeof__(_SC_V8_LPBIG_OFFBIG) *n_199;
 #endif
 #ifndef _SC_VERSION
-typedef __typeof__(_SC_VERSION) *n_196;
+typedef __typeof__(_SC_VERSION) *n_200;
 #endif
 #ifndef _SC_XOPEN_SHM
-typedef __typeof__(_SC_XOPEN_SHM) *n_197;
+typedef __typeof__(_SC_XOPEN_SHM) *n_201;
 #endif
 #ifndef _XOPEN_SHM
-typedef __typeof__(_XOPEN_SHM) *n_198;
+typedef __typeof__(_XOPEN_SHM) *n_202;
 #endif
 #ifndef _Fork
-typedef __typeof__(_Fork) *n_199;
+typedef __typeof__(_Fork) *n_203;
 #endif
 #ifndef _exit
-typedef __typeof__(_exit) *n_200;
+typedef __typeof__(_exit) *n_204;
 #endif
 #ifndef access
-typedef __typeof__(access) *n_201;
+typedef __typeof__(access) *n_205;
 #endif
 #ifndef alarm
-typedef __typeof__(alarm) *n_202;
+typedef __typeof__(alarm) *n_206;
 #endif
 #ifndef chdir
-typedef __typeof__(chdir) *n_203;
+typedef __typeof__(chdir) *n_207;
 #endif
 #ifndef chown
-typedef __typeof__(chown) *n_204;
+typedef __typeof__(chown) *n_208;
 #endif
 #ifndef close
-typedef __typeof__(close) *n_205;
+typedef __typeof__(close) *n_209;
 #endif
 #ifndef confstr
-typedef __typeof__(confstr) *n_206;
+typedef __typeof__(confstr) *n_210;
 #endif
 #ifndef crypt
-typedef __typeof__(crypt) *n_207;
+typedef __typeof__(crypt) *n_211;
 #endif
 #ifndef dup
-typedef __typeof__(dup) *n_208;
+typedef __typeof__(dup) *n_212;
 #endif
 #ifndef dup2
-typedef __typeof__(dup2) *n_209;
+typedef __typeof__(dup2) *n_213;
 #endif
 #ifndef dup3
-typedef __typeof__(dup3) *n_210;
+typedef __typeof__(dup3) *n_214;
 #endif
 #ifndef encrypt
-typedef __typeof__(encrypt) *n_211;
+typedef __typeof__(encrypt) *n_215;
 #endif
 #ifndef execl
-typedef __typeof__(execl) *n_212;
+typedef __typeof__(execl) *n_216;
 #endif
 #ifndef execle
-typedef __typeof__(execle) *n_213;
+typedef __typeof__(execle) *n_217;
 #endif
 #ifndef execlp
-typedef __typeof__(execlp) *n_214;
+typedef __typeof__(execlp) *n_218;
 #endif
 #ifndef execv
-typedef __typeof__(execv) *n_215;
+typedef __typeof__(execv) *n_219;
 #endif
 #ifndef execve
-typedef __typeof__(execve) *n_216;
+typedef __typeof__(execve) *n_220;
 #endif
 #ifndef execvp
-typedef __typeof__(execvp) *n_217;
+typedef __typeof__(execvp) *n_221;
 #endif
 #ifndef faccessat
-typedef __typeof__(faccessat) *n_218;
+typedef __typeof__(faccessat) *n_222;
 #endif
 #ifndef fchdir
-typedef __typeof__(fchdir) *n_219;
+typedef __typeof__(fchdir) *n_223;
 #endif
 #ifndef fchown
-typedef __typeof__(fchown) *n_220;
+typedef __typeof__(fchown) *n_224;
 #endif
 #ifndef fchownat
-typedef __typeof__(fchownat) *n_221;
+typedef __typeof__(fchownat) *n_225;
 #endif
 #ifndef fdatasync
-typedef __typeof__(fdatasync) *n_222;
+typedef __typeof__(fdatasync) *n_226;
 #endif
 #ifndef fexecve
-typedef __typeof__(fexecve) *n_223;
+typedef __typeof__(fexecve) *n_227;
 #endif
 #ifndef fork
-typedef __typeof__(fork) *n_224;
+typedef __typeof__(fork) *n_228;
 #endif
 #ifndef fpathconf
-typedef __typeof__(fpathconf) *n_225;
+typedef __typeof__(fpathconf) *n_229;
 #endif
 #ifndef fsync
-typedef __typeof__(fsync) *n_226;
+typedef __typeof__(fsync) *n_230;
 #endif
 #ifndef ftruncate
-typedef __typeof__(ftruncate) *n_227;
+typedef __typeof__(ftruncate) *n_231;
 #endif
 #ifndef getcwd
-typedef __typeof__(getcwd) *n_228;
+typedef __typeof__(getcwd) *n_232;
 #endif
 #ifndef getegid
-typedef __typeof__(getegid) *n_229;
+typedef __typeof__(getegid) *n_233;
 #endif
 #ifndef getentropy
-typedef __typeof__(getentropy) *n_230;
+typedef __typeof__(getentropy) *n_234;
 #endif
 #ifndef geteuid
-typedef __typeof__(geteuid) *n_231;
+typedef __typeof__(geteuid) *n_235;
 #endif
 #ifndef getgid
-typedef __typeof__(getgid) *n_232;
+typedef __typeof__(getgid) *n_236;
 #endif
 #ifndef getgroups
-typedef __typeof__(getgroups) *n_233;
+typedef __typeof__(getgroups) *n_237;
 #endif
 #ifndef gethostid
-typedef __typeof__(gethostid) *n_234;
+typedef __typeof__(gethostid) *n_238;
 #endif
 #ifndef gethostname
-typedef __typeof__(gethostname) *n_235;
+typedef __typeof__(gethostname) *n_239;
 #endif
 #ifndef getlogin
-typedef __typeof__(getlogin) *n_236;
+typedef __typeof__(getlogin) *n_240;
 #endif
 #ifndef getlogin_r
-typedef __typeof__(getlogin_r) *n_237;
+typedef __typeof__(getlogin_r) *n_241;
 #endif
 #ifndef getopt
-typedef __typeof__(getopt) *n_238;
+typedef __typeof__(getopt) *n_242;
 #endif
 #ifndef getpgid
-typedef __typeof__(getpgid) *n_239;
+typedef __typeof__(getpgid) *n_243;
 #endif
 #ifndef getpgrp
-typedef __typeof__(getpgrp) *n_240;
+typedef __typeof__(getpgrp) *n_244;
 #endif
 #ifndef getpid
-typedef __typeof__(getpid) *n_241;
+typedef __typeof__(getpid) *n_245;
 #endif
 #ifndef getppid
-typedef __typeof__(getppid) *n_242;
+typedef __typeof__(getppid) *n_246;
 #endif
 #ifndef getresgid
-typedef __typeof__(getresgid) *n_243;
+typedef __typeof__(getresgid) *n_247;
 #endif
 #ifndef getresuid
-typedef __typeof__(getresuid) *n_244;
+typedef __typeof__(getresuid) *n_248;
 #endif
 #ifndef getsid
-typedef __typeof__(getsid) *n_245;
+typedef __typeof__(getsid) *n_249;
 #endif
 #ifndef getuid
-typedef __typeof__(getuid) *n_246;
+typedef __typeof__(getuid) *n_250;
 #endif
 #ifndef isatty
-typedef __typeof__(isatty) *n_247;
+typedef __typeof__(isatty) *n_251;
 #endif
 #ifndef lchown
-typedef __typeof__(lchown) *n_248;
+typedef __typeof__(lchown) *n_252;
 #endif
 #ifndef link
-typedef __typeof__(link) *n_249;
+typedef __typeof__(link) *n_253;
 #endif
 #ifndef linkat
-typedef __typeof__(linkat) *n_250;
+typedef __typeof__(linkat) *n_254;
 #endif
 #ifndef lockf
-typedef __typeof__(lockf) *n_251;
+typedef __typeof__(lockf) *n_255;
 #endif
 #ifndef lseek
-typedef __typeof__(lseek) *n_252;
+typedef __typeof__(lseek) *n_256;
 #endif
 #ifndef nice
-typedef __typeof__(nice) *n_253;
+typedef __typeof__(nice) *n_257;
 #endif
 #ifndef pathconf
-typedef __typeof__(pathconf) *n_254;
+typedef __typeof__(pathconf) *n_258;
 #endif
 #ifndef pause
-typedef __typeof__(pause) *n_255;
+typedef __typeof__(pause) *n_259;
 #endif
 #ifndef pipe
-typedef __typeof__(pipe) *n_256;
+typedef __typeof__(pipe) *n_260;
 #endif
 #ifndef pipe2
-typedef __typeof__(pipe2) *n_257;
+typedef __typeof__(pipe2) *n_261;
 #endif
 #ifndef posix_close
-typedef __typeof__(posix_close) *n_258;
+typedef __typeof__(posix_close) *n_262;
 #endif
 #ifndef pread
-typedef __typeof__(pread) *n_259;
+typedef __typeof__(pread) *n_263;
 #endif
 #ifndef pwrite
-typedef __typeof__(pwrite) *n_260;
+typedef __typeof__(pwrite) *n_264;
 #endif
 #ifndef read
-typedef __typeof__(read) *n_261;
+typedef __typeof__(read) *n_265;
 #endif
 #ifndef readlink
-typedef __typeof__(readlink) *n_262;
+typedef __typeof__(readlink) *n_266;
 #endif
 #ifndef readlinkat
-typedef __typeof__(readlinkat) *n_263;
+typedef __typeof__(readlinkat) *n_267;
 #endif
 #ifndef rmdir
-typedef __typeof__(rmdir) *n_264;
+typedef __typeof__(rmdir) *n_268;
 #endif
 #ifndef setegid
-typedef __typeof__(setegid) *n_265;
+typedef __typeof__(setegid) *n_269;
 #endif
 #ifndef seteuid
-typedef __typeof__(seteuid) *n_266;
+typedef __typeof__(seteuid) *n_270;
 #endif
 #ifndef setgid
-typedef __typeof__(setgid) *n_267;
+typedef __typeof__(setgid) *n_271;
 #endif
 #ifndef setpgid
-typedef __typeof__(setpgid) *n_268;
+typedef __typeof__(setpgid) *n_272;
 #endif
 #ifndef setregid
-typedef __typeof__(setregid) *n_269;
+typedef __typeof__(setregid) *n_273;
 #endif
 #ifndef setresgid
-typedef __typeof__(setresgid) *n_270;
+typedef __typeof__(setresgid) *n_274;
 #endif
 #ifndef setresuid
-typedef __typeof__(setresuid) *n_271;
+typedef __typeof__(setresuid) *n_275;
 #endif
 #ifndef setreuid
-typedef __typeof__(setreuid) *n_272;
+typedef __typeof__(setreuid) *n_276;
 #endif
 #ifndef setsid
-typedef __typeof__(setsid) *n_273;
+typedef __typeof__(setsid) *n_277;
 #endif
 #ifndef setuid
-typedef __typeof__(setuid) *n_274;
+typedef __typeof__(setuid) *n_278;
 #endif
 #ifndef sleep
-typedef __typeof__(sleep) *n_275;
+typedef __typeof__(sleep) *n_279;
 #endif
 #ifndef swab
-typedef __typeof__(swab) *n_276;
+typedef __typeof__(swab) *n_280;
 #endif
 #ifndef symlink
-typedef __typeof__(symlink) *n_277;
+typedef __typeof__(symlink) *n_281;
 #endif
 #ifndef symlinkat
-typedef __typeof__(symlinkat) *n_278;
+typedef __typeof__(symlinkat) *n_282;
 #endif
 #ifndef sync
-typedef __typeof__(sync) *n_279;
+typedef __typeof__(sync) *n_283;
 #endif
 #ifndef sysconf
-typedef __typeof__(sysconf) *n_280;
+typedef __typeof__(sysconf) *n_284;
 #endif
 #ifndef tcgetpgrp
-typedef __typeof__(tcgetpgrp) *n_281;
+typedef __typeof__(tcgetpgrp) *n_285;
 #endif
 #ifndef tcsetpgrp
-typedef __typeof__(tcsetpgrp) *n_282;
+typedef __typeof__(tcsetpgrp) *n_286;
 #endif
 #ifndef truncate
-typedef __typeof__(truncate) *n_283;
+typedef __typeof__(truncate) *n_287;
 #endif
 #ifndef ttyname
-typedef __typeof__(ttyname) *n_284;
+typedef __typeof__(ttyname) *n_288;
 #endif
 #ifndef ttyname_r
-typedef __typeof__(ttyname_r) *n_285;
+typedef __typeof__(ttyname_r) *n_289;
 #endif
 #ifndef unlink
-typedef __typeof__(unlink) *n_286;
+typedef __typeof__(unlink) *n_290;
 #endif
 #ifndef unlinkat
-typedef __typeof__(unlinkat) *n_287;
+typedef __typeof__(unlinkat) *n_291;
 #endif
 #ifndef write
-typedef __typeof__(write) *n_288;
+typedef __typeof__(write) *n_292;
 #endif
-typedef gid_t *n_289;
-typedef intptr_t *n_290;
-typedef off_t *n_291;
-typedef pid_t *n_292;
-typedef size_t *n_293;
-typedef ssize_t *n_294;
-typedef uid_t *n_295;
+typedef gid_t *n_293;
+typedef intptr_t *n_294;
+typedef off_t *n_295;
+typedef pid_t *n_296;
+typedef size_t *n_297;
+typedef ssize_t *n_298;
+typedef uid_t *n_299;
 static int acct __attribute__((__unused__));
 static int brk __attribute__((__unused__));
 static int chroot __attribute__((__unused__));

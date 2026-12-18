@@ -107,24 +107,38 @@ typedef __typeof__(in_addr_t) *n_29;
 #ifndef in_port_t
 typedef __typeof__(in_port_t) *n_30;
 #endif
-typedef __typeof__(((struct ipv6_mreq *)0)->ipv6mr_interface) *n_31;
-typedef __typeof__(((struct ipv6_mreq *)0)->ipv6mr_multiaddr) *n_32;
-typedef __typeof__(((struct sockaddr_in *)0)->sin_addr) *n_33;
-typedef __typeof__(((struct sockaddr_in *)0)->sin_family) *n_34;
-typedef __typeof__(((struct sockaddr_in *)0)->sin_port) *n_35;
-typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_addr) *n_36;
-typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_family) *n_37;
-typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_flowinfo) *n_38;
-typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_port) *n_39;
-typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_scope_id) *n_40;
-typedef char n_41[sizeof(struct in6_addr)];
-typedef char n_42[sizeof(struct in_addr)];
-typedef char n_43[sizeof(struct ipv6_mreq)];
-typedef char n_44[sizeof(struct sockaddr_in)];
-typedef char n_45[sizeof(struct sockaddr_in6)];
-typedef sa_family_t *n_46;
-typedef uint32_t *n_47;
-typedef uint8_t *n_48;
+#ifndef htonl
+typedef __typeof__(htonl) *n_31;
+#endif
+#ifndef htons
+typedef __typeof__(htons) *n_32;
+#endif
+#ifndef ntohl
+typedef __typeof__(ntohl) *n_33;
+#endif
+#ifndef ntohs
+typedef __typeof__(ntohs) *n_34;
+#endif
+typedef __typeof__(((struct in6_addr *)0)->s6_addr) *n_35;
+typedef __typeof__(((struct in_addr *)0)->s_addr) *n_36;
+typedef __typeof__(((struct ipv6_mreq *)0)->ipv6mr_interface) *n_37;
+typedef __typeof__(((struct ipv6_mreq *)0)->ipv6mr_multiaddr) *n_38;
+typedef __typeof__(((struct sockaddr_in *)0)->sin_addr) *n_39;
+typedef __typeof__(((struct sockaddr_in *)0)->sin_family) *n_40;
+typedef __typeof__(((struct sockaddr_in *)0)->sin_port) *n_41;
+typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_addr) *n_42;
+typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_family) *n_43;
+typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_flowinfo) *n_44;
+typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_port) *n_45;
+typedef __typeof__(((struct sockaddr_in6 *)0)->sin6_scope_id) *n_46;
+typedef char n_47[sizeof(struct in6_addr)];
+typedef char n_48[sizeof(struct in_addr)];
+typedef char n_49[sizeof(struct ipv6_mreq)];
+typedef char n_50[sizeof(struct sockaddr_in)];
+typedef char n_51[sizeof(struct sockaddr_in6)];
+typedef sa_family_t *n_52;
+typedef uint32_t *n_53;
+typedef uint8_t *n_54;
 static int UIO_READ __attribute__((__unused__));
 static int UIO_SYSSPACE __attribute__((__unused__));
 static int UIO_USERSPACE __attribute__((__unused__));

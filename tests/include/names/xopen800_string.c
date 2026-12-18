@@ -14,119 +14,122 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef NULL
+typedef __typeof__(NULL) *n_0;
+#endif
 #ifndef memccpy
-typedef __typeof__(memccpy) *n_0;
+typedef __typeof__(memccpy) *n_1;
 #endif
 #ifndef memchr
-typedef __typeof__(memchr) *n_1;
+typedef __typeof__(memchr) *n_2;
 #endif
 #ifndef memcmp
-typedef __typeof__(memcmp) *n_2;
+typedef __typeof__(memcmp) *n_3;
 #endif
 #ifndef memcpy
-typedef __typeof__(memcpy) *n_3;
+typedef __typeof__(memcpy) *n_4;
 #endif
 #ifndef memmem
-typedef __typeof__(memmem) *n_4;
+typedef __typeof__(memmem) *n_5;
 #endif
 #ifndef memmove
-typedef __typeof__(memmove) *n_5;
+typedef __typeof__(memmove) *n_6;
 #endif
 #ifndef memset
-typedef __typeof__(memset) *n_6;
+typedef __typeof__(memset) *n_7;
 #endif
 #ifndef stpcpy
-typedef __typeof__(stpcpy) *n_7;
+typedef __typeof__(stpcpy) *n_8;
 #endif
 #ifndef stpncpy
-typedef __typeof__(stpncpy) *n_8;
+typedef __typeof__(stpncpy) *n_9;
 #endif
 #ifndef strcat
-typedef __typeof__(strcat) *n_9;
+typedef __typeof__(strcat) *n_10;
 #endif
 #ifndef strchr
-typedef __typeof__(strchr) *n_10;
+typedef __typeof__(strchr) *n_11;
 #endif
 #ifndef strcmp
-typedef __typeof__(strcmp) *n_11;
+typedef __typeof__(strcmp) *n_12;
 #endif
 #ifndef strcoll
-typedef __typeof__(strcoll) *n_12;
+typedef __typeof__(strcoll) *n_13;
 #endif
 #ifndef strcoll_l
-typedef __typeof__(strcoll_l) *n_13;
+typedef __typeof__(strcoll_l) *n_14;
 #endif
 #ifndef strcpy
-typedef __typeof__(strcpy) *n_14;
+typedef __typeof__(strcpy) *n_15;
 #endif
 #ifndef strcspn
-typedef __typeof__(strcspn) *n_15;
+typedef __typeof__(strcspn) *n_16;
 #endif
 #ifndef strdup
-typedef __typeof__(strdup) *n_16;
+typedef __typeof__(strdup) *n_17;
 #endif
 #ifndef strerror
-typedef __typeof__(strerror) *n_17;
+typedef __typeof__(strerror) *n_18;
 #endif
 #ifndef strerror_l
-typedef __typeof__(strerror_l) *n_18;
+typedef __typeof__(strerror_l) *n_19;
 #endif
 #ifndef strerror_r
-typedef __typeof__(strerror_r) *n_19;
+typedef __typeof__(strerror_r) *n_20;
 #endif
 #ifndef strlcat
-typedef __typeof__(strlcat) *n_20;
+typedef __typeof__(strlcat) *n_21;
 #endif
 #ifndef strlcpy
-typedef __typeof__(strlcpy) *n_21;
+typedef __typeof__(strlcpy) *n_22;
 #endif
 #ifndef strlen
-typedef __typeof__(strlen) *n_22;
+typedef __typeof__(strlen) *n_23;
 #endif
 #ifndef strncat
-typedef __typeof__(strncat) *n_23;
+typedef __typeof__(strncat) *n_24;
 #endif
 #ifndef strncmp
-typedef __typeof__(strncmp) *n_24;
+typedef __typeof__(strncmp) *n_25;
 #endif
 #ifndef strncpy
-typedef __typeof__(strncpy) *n_25;
+typedef __typeof__(strncpy) *n_26;
 #endif
 #ifndef strndup
-typedef __typeof__(strndup) *n_26;
+typedef __typeof__(strndup) *n_27;
 #endif
 #ifndef strnlen
-typedef __typeof__(strnlen) *n_27;
+typedef __typeof__(strnlen) *n_28;
 #endif
 #ifndef strpbrk
-typedef __typeof__(strpbrk) *n_28;
+typedef __typeof__(strpbrk) *n_29;
 #endif
 #ifndef strrchr
-typedef __typeof__(strrchr) *n_29;
+typedef __typeof__(strrchr) *n_30;
 #endif
 #ifndef strsignal
-typedef __typeof__(strsignal) *n_30;
+typedef __typeof__(strsignal) *n_31;
 #endif
 #ifndef strspn
-typedef __typeof__(strspn) *n_31;
+typedef __typeof__(strspn) *n_32;
 #endif
 #ifndef strstr
-typedef __typeof__(strstr) *n_32;
+typedef __typeof__(strstr) *n_33;
 #endif
 #ifndef strtok
-typedef __typeof__(strtok) *n_33;
+typedef __typeof__(strtok) *n_34;
 #endif
 #ifndef strtok_r
-typedef __typeof__(strtok_r) *n_34;
+typedef __typeof__(strtok_r) *n_35;
 #endif
 #ifndef strxfrm
-typedef __typeof__(strxfrm) *n_35;
+typedef __typeof__(strxfrm) *n_36;
 #endif
 #ifndef strxfrm_l
-typedef __typeof__(strxfrm_l) *n_36;
+typedef __typeof__(strxfrm_l) *n_37;
 #endif
-typedef locale_t *n_37;
-typedef size_t *n_38;
+typedef locale_t *n_38;
+typedef size_t *n_39;
 static int bcmp __attribute__((__unused__));
 static int bcopy __attribute__((__unused__));
 static int bzero __attribute__((__unused__));

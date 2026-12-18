@@ -17,71 +17,98 @@
 #ifndef LC_ALL
 typedef __typeof__(LC_ALL) *n_0;
 #endif
+#ifndef LC_ALL_MASK
+typedef __typeof__(LC_ALL_MASK) *n_1;
+#endif
 #ifndef LC_COLLATE
-typedef __typeof__(LC_COLLATE) *n_1;
+typedef __typeof__(LC_COLLATE) *n_2;
+#endif
+#ifndef LC_COLLATE_MASK
+typedef __typeof__(LC_COLLATE_MASK) *n_3;
 #endif
 #ifndef LC_CTYPE
-typedef __typeof__(LC_CTYPE) *n_2;
+typedef __typeof__(LC_CTYPE) *n_4;
+#endif
+#ifndef LC_CTYPE_MASK
+typedef __typeof__(LC_CTYPE_MASK) *n_5;
+#endif
+#ifndef LC_GLOBAL_LOCALE
+typedef __typeof__(LC_GLOBAL_LOCALE) *n_6;
 #endif
 #ifndef LC_MESSAGES
-typedef __typeof__(LC_MESSAGES) *n_3;
+typedef __typeof__(LC_MESSAGES) *n_7;
+#endif
+#ifndef LC_MESSAGES_MASK
+typedef __typeof__(LC_MESSAGES_MASK) *n_8;
 #endif
 #ifndef LC_MONETARY
-typedef __typeof__(LC_MONETARY) *n_4;
+typedef __typeof__(LC_MONETARY) *n_9;
+#endif
+#ifndef LC_MONETARY_MASK
+typedef __typeof__(LC_MONETARY_MASK) *n_10;
 #endif
 #ifndef LC_NUMERIC
-typedef __typeof__(LC_NUMERIC) *n_5;
+typedef __typeof__(LC_NUMERIC) *n_11;
+#endif
+#ifndef LC_NUMERIC_MASK
+typedef __typeof__(LC_NUMERIC_MASK) *n_12;
 #endif
 #ifndef LC_TIME
-typedef __typeof__(LC_TIME) *n_6;
+typedef __typeof__(LC_TIME) *n_13;
+#endif
+#ifndef LC_TIME_MASK
+typedef __typeof__(LC_TIME_MASK) *n_14;
+#endif
+#ifndef NULL
+typedef __typeof__(NULL) *n_15;
 #endif
 #ifndef duplocale
-typedef __typeof__(duplocale) *n_7;
+typedef __typeof__(duplocale) *n_16;
 #endif
 #ifndef freelocale
-typedef __typeof__(freelocale) *n_8;
+typedef __typeof__(freelocale) *n_17;
 #endif
 #ifndef getlocalename_l
-typedef __typeof__(getlocalename_l) *n_9;
+typedef __typeof__(getlocalename_l) *n_18;
 #endif
 #ifndef localeconv
-typedef __typeof__(localeconv) *n_10;
+typedef __typeof__(localeconv) *n_19;
 #endif
 #ifndef newlocale
-typedef __typeof__(newlocale) *n_11;
+typedef __typeof__(newlocale) *n_20;
 #endif
 #ifndef setlocale
-typedef __typeof__(setlocale) *n_12;
+typedef __typeof__(setlocale) *n_21;
 #endif
 #ifndef uselocale
-typedef __typeof__(uselocale) *n_13;
+typedef __typeof__(uselocale) *n_22;
 #endif
-typedef __typeof__(((struct lconv *)0)->currency_symbol) *n_14;
-typedef __typeof__(((struct lconv *)0)->decimal_point) *n_15;
-typedef __typeof__(((struct lconv *)0)->frac_digits) *n_16;
-typedef __typeof__(((struct lconv *)0)->grouping) *n_17;
-typedef __typeof__(((struct lconv *)0)->int_curr_symbol) *n_18;
-typedef __typeof__(((struct lconv *)0)->int_frac_digits) *n_19;
-typedef __typeof__(((struct lconv *)0)->int_n_cs_precedes) *n_20;
-typedef __typeof__(((struct lconv *)0)->int_n_sep_by_space) *n_21;
-typedef __typeof__(((struct lconv *)0)->int_n_sign_posn) *n_22;
-typedef __typeof__(((struct lconv *)0)->int_p_cs_precedes) *n_23;
-typedef __typeof__(((struct lconv *)0)->int_p_sep_by_space) *n_24;
-typedef __typeof__(((struct lconv *)0)->int_p_sign_posn) *n_25;
-typedef __typeof__(((struct lconv *)0)->mon_decimal_point) *n_26;
-typedef __typeof__(((struct lconv *)0)->mon_grouping) *n_27;
-typedef __typeof__(((struct lconv *)0)->mon_thousands_sep) *n_28;
-typedef __typeof__(((struct lconv *)0)->n_cs_precedes) *n_29;
-typedef __typeof__(((struct lconv *)0)->n_sep_by_space) *n_30;
-typedef __typeof__(((struct lconv *)0)->n_sign_posn) *n_31;
-typedef __typeof__(((struct lconv *)0)->negative_sign) *n_32;
-typedef __typeof__(((struct lconv *)0)->p_cs_precedes) *n_33;
-typedef __typeof__(((struct lconv *)0)->p_sep_by_space) *n_34;
-typedef __typeof__(((struct lconv *)0)->p_sign_posn) *n_35;
-typedef __typeof__(((struct lconv *)0)->positive_sign) *n_36;
-typedef __typeof__(((struct lconv *)0)->thousands_sep) *n_37;
-typedef char n_38[sizeof(struct lconv)];
-typedef locale_t *n_39;
+typedef __typeof__(((struct lconv *)0)->currency_symbol) *n_23;
+typedef __typeof__(((struct lconv *)0)->decimal_point) *n_24;
+typedef __typeof__(((struct lconv *)0)->frac_digits) *n_25;
+typedef __typeof__(((struct lconv *)0)->grouping) *n_26;
+typedef __typeof__(((struct lconv *)0)->int_curr_symbol) *n_27;
+typedef __typeof__(((struct lconv *)0)->int_frac_digits) *n_28;
+typedef __typeof__(((struct lconv *)0)->int_n_cs_precedes) *n_29;
+typedef __typeof__(((struct lconv *)0)->int_n_sep_by_space) *n_30;
+typedef __typeof__(((struct lconv *)0)->int_n_sign_posn) *n_31;
+typedef __typeof__(((struct lconv *)0)->int_p_cs_precedes) *n_32;
+typedef __typeof__(((struct lconv *)0)->int_p_sep_by_space) *n_33;
+typedef __typeof__(((struct lconv *)0)->int_p_sign_posn) *n_34;
+typedef __typeof__(((struct lconv *)0)->mon_decimal_point) *n_35;
+typedef __typeof__(((struct lconv *)0)->mon_grouping) *n_36;
+typedef __typeof__(((struct lconv *)0)->mon_thousands_sep) *n_37;
+typedef __typeof__(((struct lconv *)0)->n_cs_precedes) *n_38;
+typedef __typeof__(((struct lconv *)0)->n_sep_by_space) *n_39;
+typedef __typeof__(((struct lconv *)0)->n_sign_posn) *n_40;
+typedef __typeof__(((struct lconv *)0)->negative_sign) *n_41;
+typedef __typeof__(((struct lconv *)0)->p_cs_precedes) *n_42;
+typedef __typeof__(((struct lconv *)0)->p_sep_by_space) *n_43;
+typedef __typeof__(((struct lconv *)0)->p_sign_posn) *n_44;
+typedef __typeof__(((struct lconv *)0)->positive_sign) *n_45;
+typedef __typeof__(((struct lconv *)0)->thousands_sep) *n_46;
+typedef char n_47[sizeof(struct lconv)];
+typedef locale_t *n_48;
 static int localeconv_l __attribute__((__unused__));
 
 int names_posix2024_locale;

@@ -100,11 +100,12 @@ typedef __typeof__(tss_set) *n_27;
 #endif
 typedef cnd_t *n_28;
 typedef mtx_t *n_29;
-typedef pthread_t *n_30;
-typedef thrd_start_t *n_31;
-typedef thrd_t *n_32;
-typedef tss_dtor_t *n_33;
-typedef tss_t *n_34;
+typedef once_flag *n_30;
+typedef pthread_t *n_31;
+typedef thrd_start_t *n_32;
+typedef thrd_t *n_33;
+typedef tss_dtor_t *n_34;
+typedef tss_t *n_35;
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

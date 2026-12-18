@@ -14,50 +14,186 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef INT16_MAX
+typedef __typeof__(INT16_MAX) *n_0;
+#endif
+#ifndef INT16_MIN
+typedef __typeof__(INT16_MIN) *n_1;
+#endif
+#ifndef INT32_MAX
+typedef __typeof__(INT32_MAX) *n_2;
+#endif
+#ifndef INT32_MIN
+typedef __typeof__(INT32_MIN) *n_3;
+#endif
+#ifndef INT64_MAX
+typedef __typeof__(INT64_MAX) *n_4;
+#endif
+#ifndef INT64_MIN
+typedef __typeof__(INT64_MIN) *n_5;
+#endif
+#ifndef INT8_MAX
+typedef __typeof__(INT8_MAX) *n_6;
+#endif
+#ifndef INT8_MIN
+typedef __typeof__(INT8_MIN) *n_7;
+#endif
+#ifndef INT_FAST16_MAX
+typedef __typeof__(INT_FAST16_MAX) *n_8;
+#endif
+#ifndef INT_FAST16_MIN
+typedef __typeof__(INT_FAST16_MIN) *n_9;
+#endif
+#ifndef INT_FAST32_MAX
+typedef __typeof__(INT_FAST32_MAX) *n_10;
+#endif
+#ifndef INT_FAST32_MIN
+typedef __typeof__(INT_FAST32_MIN) *n_11;
+#endif
+#ifndef INT_FAST64_MAX
+typedef __typeof__(INT_FAST64_MAX) *n_12;
+#endif
+#ifndef INT_FAST64_MIN
+typedef __typeof__(INT_FAST64_MIN) *n_13;
+#endif
+#ifndef INT_FAST8_MAX
+typedef __typeof__(INT_FAST8_MAX) *n_14;
+#endif
+#ifndef INT_FAST8_MIN
+typedef __typeof__(INT_FAST8_MIN) *n_15;
+#endif
+#ifndef INT_LEAST16_MAX
+typedef __typeof__(INT_LEAST16_MAX) *n_16;
+#endif
+#ifndef INT_LEAST16_MIN
+typedef __typeof__(INT_LEAST16_MIN) *n_17;
+#endif
+#ifndef INT_LEAST32_MAX
+typedef __typeof__(INT_LEAST32_MAX) *n_18;
+#endif
+#ifndef INT_LEAST32_MIN
+typedef __typeof__(INT_LEAST32_MIN) *n_19;
+#endif
+#ifndef INT_LEAST64_MAX
+typedef __typeof__(INT_LEAST64_MAX) *n_20;
+#endif
+#ifndef INT_LEAST64_MIN
+typedef __typeof__(INT_LEAST64_MIN) *n_21;
+#endif
+#ifndef INT_LEAST8_MAX
+typedef __typeof__(INT_LEAST8_MAX) *n_22;
+#endif
+#ifndef INT_LEAST8_MIN
+typedef __typeof__(INT_LEAST8_MIN) *n_23;
+#endif
+#ifndef UINT16_MAX
+typedef __typeof__(UINT16_MAX) *n_24;
+#endif
+#ifndef UINT32_MAX
+typedef __typeof__(UINT32_MAX) *n_25;
+#endif
+#ifndef UINT64_MAX
+typedef __typeof__(UINT64_MAX) *n_26;
+#endif
+#ifndef UINT8_MAX
+typedef __typeof__(UINT8_MAX) *n_27;
+#endif
+#ifndef UINT_FAST16_MAX
+typedef __typeof__(UINT_FAST16_MAX) *n_28;
+#endif
+#ifndef UINT_FAST32_MAX
+typedef __typeof__(UINT_FAST32_MAX) *n_29;
+#endif
+#ifndef UINT_FAST64_MAX
+typedef __typeof__(UINT_FAST64_MAX) *n_30;
+#endif
+#ifndef UINT_FAST8_MAX
+typedef __typeof__(UINT_FAST8_MAX) *n_31;
+#endif
+#ifndef UINT_LEAST16_MAX
+typedef __typeof__(UINT_LEAST16_MAX) *n_32;
+#endif
+#ifndef UINT_LEAST32_MAX
+typedef __typeof__(UINT_LEAST32_MAX) *n_33;
+#endif
+#ifndef UINT_LEAST64_MAX
+typedef __typeof__(UINT_LEAST64_MAX) *n_34;
+#endif
+#ifndef UINT_LEAST8_MAX
+typedef __typeof__(UINT_LEAST8_MAX) *n_35;
+#endif
 #ifndef INTMAX_MAX
-typedef __typeof__(INTMAX_MAX) *n_0;
+typedef __typeof__(INTMAX_MAX) *n_36;
 #endif
 #ifndef INTMAX_MIN
-typedef __typeof__(INTMAX_MIN) *n_1;
+typedef __typeof__(INTMAX_MIN) *n_37;
 #endif
 #ifndef INTPTR_MAX
-typedef __typeof__(INTPTR_MAX) *n_2;
+typedef __typeof__(INTPTR_MAX) *n_38;
 #endif
 #ifndef INTPTR_MIN
-typedef __typeof__(INTPTR_MIN) *n_3;
+typedef __typeof__(INTPTR_MIN) *n_39;
 #endif
 #ifndef PTRDIFF_MAX
-typedef __typeof__(PTRDIFF_MAX) *n_4;
+typedef __typeof__(PTRDIFF_MAX) *n_40;
 #endif
 #ifndef PTRDIFF_MIN
-typedef __typeof__(PTRDIFF_MIN) *n_5;
+typedef __typeof__(PTRDIFF_MIN) *n_41;
 #endif
 #ifndef SIG_ATOMIC_MAX
-typedef __typeof__(SIG_ATOMIC_MAX) *n_6;
+typedef __typeof__(SIG_ATOMIC_MAX) *n_42;
 #endif
 #ifndef SIG_ATOMIC_MIN
-typedef __typeof__(SIG_ATOMIC_MIN) *n_7;
+typedef __typeof__(SIG_ATOMIC_MIN) *n_43;
 #endif
 #ifndef SIZE_MAX
-typedef __typeof__(SIZE_MAX) *n_8;
+typedef __typeof__(SIZE_MAX) *n_44;
 #endif
 #ifndef UINTMAX_MAX
-typedef __typeof__(UINTMAX_MAX) *n_9;
+typedef __typeof__(UINTMAX_MAX) *n_45;
 #endif
 #ifndef UINTPTR_MAX
-typedef __typeof__(UINTPTR_MAX) *n_10;
+typedef __typeof__(UINTPTR_MAX) *n_46;
 #endif
 #ifndef WCHAR_MAX
-typedef __typeof__(WCHAR_MAX) *n_11;
+typedef __typeof__(WCHAR_MAX) *n_47;
 #endif
 #ifndef WCHAR_MIN
-typedef __typeof__(WCHAR_MIN) *n_12;
+typedef __typeof__(WCHAR_MIN) *n_48;
 #endif
 #ifndef WINT_MAX
-typedef __typeof__(WINT_MAX) *n_13;
+typedef __typeof__(WINT_MAX) *n_49;
 #endif
 #ifndef WINT_MIN
-typedef __typeof__(WINT_MIN) *n_14;
+typedef __typeof__(WINT_MIN) *n_50;
 #endif
+typedef int16_t *n_51;
+typedef int32_t *n_52;
+typedef int64_t *n_53;
+typedef int8_t *n_54;
+typedef int_fast16_t *n_55;
+typedef int_fast32_t *n_56;
+typedef int_fast64_t *n_57;
+typedef int_fast8_t *n_58;
+typedef int_least16_t *n_59;
+typedef int_least32_t *n_60;
+typedef int_least64_t *n_61;
+typedef int_least8_t *n_62;
+typedef intmax_t *n_63;
+typedef intptr_t *n_64;
+typedef uint16_t *n_65;
+typedef uint32_t *n_66;
+typedef uint64_t *n_67;
+typedef uint8_t *n_68;
+typedef uint_fast16_t *n_69;
+typedef uint_fast32_t *n_70;
+typedef uint_fast64_t *n_71;
+typedef uint_fast8_t *n_72;
+typedef uint_least16_t *n_73;
+typedef uint_least32_t *n_74;
+typedef uint_least64_t *n_75;
+typedef uint_least8_t *n_76;
+typedef uintmax_t *n_77;
+typedef uintptr_t *n_78;
 
 int names_xopen800_stdint;

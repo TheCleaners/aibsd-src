@@ -14,61 +14,71 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef P_ALL
+typedef __typeof__(P_ALL) *n_0;
+#endif
+#ifndef P_PGID
+typedef __typeof__(P_PGID) *n_1;
+#endif
+#ifndef P_PID
+typedef __typeof__(P_PID) *n_2;
+#endif
 #ifndef WCONTINUED
-typedef __typeof__(WCONTINUED) *n_0;
+typedef __typeof__(WCONTINUED) *n_3;
 #endif
 #ifndef WCOREDUMP
-typedef __typeof__(WCOREDUMP) *n_1;
+typedef __typeof__(WCOREDUMP) *n_4;
 #endif
 #ifndef WEXITED
-typedef __typeof__(WEXITED) *n_2;
+typedef __typeof__(WEXITED) *n_5;
 #endif
 #ifndef WEXITSTATUS
-typedef __typeof__(WEXITSTATUS) *n_3;
+typedef __typeof__(WEXITSTATUS) *n_6;
 #endif
 #ifndef WIFCONTINUED
-typedef __typeof__(WIFCONTINUED) *n_4;
+typedef __typeof__(WIFCONTINUED) *n_7;
 #endif
 #ifndef WIFEXITED
-typedef __typeof__(WIFEXITED) *n_5;
+typedef __typeof__(WIFEXITED) *n_8;
 #endif
 #ifndef WIFSIGNALED
-typedef __typeof__(WIFSIGNALED) *n_6;
+typedef __typeof__(WIFSIGNALED) *n_9;
 #endif
 #ifndef WIFSTOPPED
-typedef __typeof__(WIFSTOPPED) *n_7;
+typedef __typeof__(WIFSTOPPED) *n_10;
 #endif
 #ifndef WNOHANG
-typedef __typeof__(WNOHANG) *n_8;
+typedef __typeof__(WNOHANG) *n_11;
 #endif
 #ifndef WNOWAIT
-typedef __typeof__(WNOWAIT) *n_9;
+typedef __typeof__(WNOWAIT) *n_12;
 #endif
 #ifndef WSTOPPED
-typedef __typeof__(WSTOPPED) *n_10;
+typedef __typeof__(WSTOPPED) *n_13;
 #endif
 #ifndef WSTOPSIG
-typedef __typeof__(WSTOPSIG) *n_11;
+typedef __typeof__(WSTOPSIG) *n_14;
 #endif
 #ifndef WTERMSIG
-typedef __typeof__(WTERMSIG) *n_12;
+typedef __typeof__(WTERMSIG) *n_15;
 #endif
 #ifndef WUNTRACED
-typedef __typeof__(WUNTRACED) *n_13;
+typedef __typeof__(WUNTRACED) *n_16;
 #endif
 #ifndef wait
-typedef __typeof__(wait) *n_14;
+typedef __typeof__(wait) *n_17;
 #endif
 #ifndef waitid
-typedef __typeof__(waitid) *n_15;
+typedef __typeof__(waitid) *n_18;
 #endif
 #ifndef waitpid
-typedef __typeof__(waitpid) *n_16;
+typedef __typeof__(waitpid) *n_19;
 #endif
-typedef id_t *n_17;
-typedef idtype_t *n_18;
-typedef pid_t *n_19;
-typedef siginfo_t *n_20;
+typedef id_t *n_20;
+typedef idtype_t *n_21;
+typedef pid_t *n_22;
+typedef siginfo_t *n_23;
+typedef char n_24[sizeof(union sigval)];
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

@@ -49,8 +49,9 @@ typedef __typeof__(twalk) *n_10;
 #endif
 typedef __typeof__(((ENTRY *)0)->data) *n_11;
 typedef __typeof__(((ENTRY *)0)->key) *n_12;
-typedef size_t *n_13;
-typedef char n_14[sizeof(ENTRY)];
+typedef char n_13[sizeof(struct entry)];
+typedef size_t *n_14;
+typedef char n_15[sizeof(ENTRY)];
 static int bsearch __attribute__((__unused__));
 static int hcreate_r __attribute__((__unused__));
 static int hdestroy1 __attribute__((__unused__));

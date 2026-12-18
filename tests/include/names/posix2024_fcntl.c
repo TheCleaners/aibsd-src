@@ -158,33 +158,42 @@ typedef __typeof__(POSIX_FADV_SEQUENTIAL) *n_46;
 #ifndef POSIX_FADV_WILLNEED
 typedef __typeof__(POSIX_FADV_WILLNEED) *n_47;
 #endif
+#ifndef SEEK_CUR
+typedef __typeof__(SEEK_CUR) *n_48;
+#endif
+#ifndef SEEK_END
+typedef __typeof__(SEEK_END) *n_49;
+#endif
+#ifndef SEEK_SET
+typedef __typeof__(SEEK_SET) *n_50;
+#endif
 #ifndef creat
-typedef __typeof__(creat) *n_48;
+typedef __typeof__(creat) *n_51;
 #endif
 #ifndef fcntl
-typedef __typeof__(fcntl) *n_49;
+typedef __typeof__(fcntl) *n_52;
 #endif
 #ifndef open
-typedef __typeof__(open) *n_50;
+typedef __typeof__(open) *n_53;
 #endif
 #ifndef openat
-typedef __typeof__(openat) *n_51;
+typedef __typeof__(openat) *n_54;
 #endif
 #ifndef posix_fadvise
-typedef __typeof__(posix_fadvise) *n_52;
+typedef __typeof__(posix_fadvise) *n_55;
 #endif
 #ifndef posix_fallocate
-typedef __typeof__(posix_fallocate) *n_53;
+typedef __typeof__(posix_fallocate) *n_56;
 #endif
-typedef __typeof__(((struct flock *)0)->l_len) *n_54;
-typedef __typeof__(((struct flock *)0)->l_pid) *n_55;
-typedef __typeof__(((struct flock *)0)->l_start) *n_56;
-typedef __typeof__(((struct flock *)0)->l_type) *n_57;
-typedef __typeof__(((struct flock *)0)->l_whence) *n_58;
-typedef char n_59[sizeof(struct flock)];
-typedef mode_t *n_60;
-typedef off_t *n_61;
-typedef pid_t *n_62;
+typedef __typeof__(((struct flock *)0)->l_len) *n_57;
+typedef __typeof__(((struct flock *)0)->l_pid) *n_58;
+typedef __typeof__(((struct flock *)0)->l_start) *n_59;
+typedef __typeof__(((struct flock *)0)->l_type) *n_60;
+typedef __typeof__(((struct flock *)0)->l_whence) *n_61;
+typedef char n_62[sizeof(struct flock)];
+typedef mode_t *n_63;
+typedef off_t *n_64;
+typedef pid_t *n_65;
 static int u_char __attribute__((__unused__));
 static int u_int __attribute__((__unused__));
 static int u_long __attribute__((__unused__));

@@ -14,43 +14,73 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef FE_ALL_EXCEPT
+typedef __typeof__(FE_ALL_EXCEPT) *n_0;
+#endif
+#ifndef FE_DIVBYZERO
+typedef __typeof__(FE_DIVBYZERO) *n_1;
+#endif
+#ifndef FE_DOWNWARD
+typedef __typeof__(FE_DOWNWARD) *n_2;
+#endif
+#ifndef FE_INEXACT
+typedef __typeof__(FE_INEXACT) *n_3;
+#endif
+#ifndef FE_INVALID
+typedef __typeof__(FE_INVALID) *n_4;
+#endif
+#ifndef FE_OVERFLOW
+typedef __typeof__(FE_OVERFLOW) *n_5;
+#endif
+#ifndef FE_TONEAREST
+typedef __typeof__(FE_TONEAREST) *n_6;
+#endif
+#ifndef FE_TOWARDZERO
+typedef __typeof__(FE_TOWARDZERO) *n_7;
+#endif
+#ifndef FE_UNDERFLOW
+typedef __typeof__(FE_UNDERFLOW) *n_8;
+#endif
+#ifndef FE_UPWARD
+typedef __typeof__(FE_UPWARD) *n_9;
+#endif
 #ifndef fexcept_t
-typedef __typeof__(fexcept_t) *n_0;
+typedef __typeof__(fexcept_t) *n_10;
 #endif
 #ifndef feclearexcept
-typedef __typeof__(feclearexcept) *n_1;
+typedef __typeof__(feclearexcept) *n_11;
 #endif
 #ifndef fegetenv
-typedef __typeof__(fegetenv) *n_2;
+typedef __typeof__(fegetenv) *n_12;
 #endif
 #ifndef fegetexceptflag
-typedef __typeof__(fegetexceptflag) *n_3;
+typedef __typeof__(fegetexceptflag) *n_13;
 #endif
 #ifndef fegetround
-typedef __typeof__(fegetround) *n_4;
+typedef __typeof__(fegetround) *n_14;
 #endif
 #ifndef feholdexcept
-typedef __typeof__(feholdexcept) *n_5;
+typedef __typeof__(feholdexcept) *n_15;
 #endif
 #ifndef feraiseexcept
-typedef __typeof__(feraiseexcept) *n_6;
+typedef __typeof__(feraiseexcept) *n_16;
 #endif
 #ifndef fesetenv
-typedef __typeof__(fesetenv) *n_7;
+typedef __typeof__(fesetenv) *n_17;
 #endif
 #ifndef fesetexceptflag
-typedef __typeof__(fesetexceptflag) *n_8;
+typedef __typeof__(fesetexceptflag) *n_18;
 #endif
 #ifndef fesetround
-typedef __typeof__(fesetround) *n_9;
+typedef __typeof__(fesetround) *n_19;
 #endif
 #ifndef fetestexcept
-typedef __typeof__(fetestexcept) *n_10;
+typedef __typeof__(fetestexcept) *n_20;
 #endif
 #ifndef feupdateenv
-typedef __typeof__(feupdateenv) *n_11;
+typedef __typeof__(feupdateenv) *n_21;
 #endif
-typedef fenv_t *n_12;
+typedef fenv_t *n_22;
 static int fedisableexcept __attribute__((__unused__));
 static int feenableexcept __attribute__((__unused__));
 

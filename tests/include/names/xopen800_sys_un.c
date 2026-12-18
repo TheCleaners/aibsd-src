@@ -15,8 +15,9 @@
 #pragma GCC diagnostic ignored "-Wshadow"
 
 typedef __typeof__(((struct sockaddr_un *)0)->sun_family) *n_0;
-typedef char n_1[sizeof(struct sockaddr_un)];
-typedef sa_family_t *n_2;
+typedef __typeof__(((struct sockaddr_un *)0)->sun_path) *n_1;
+typedef char n_2[sizeof(struct sockaddr_un)];
+typedef sa_family_t *n_3;
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

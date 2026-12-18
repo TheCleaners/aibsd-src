@@ -47,10 +47,11 @@ typedef __typeof__(sched_setscheduler) *n_9;
 #ifndef sched_yield
 typedef __typeof__(sched_yield) *n_10;
 #endif
-typedef char n_11[sizeof(struct sched_param)];
-typedef char n_12[sizeof(struct timespec)];
-typedef pid_t *n_13;
-typedef time_t *n_14;
+typedef __typeof__(((struct sched_param *)0)->sched_priority) *n_11;
+typedef char n_12[sizeof(struct sched_param)];
+typedef char n_13[sizeof(struct timespec)];
+typedef pid_t *n_14;
+typedef time_t *n_15;
 static int P_ALL __attribute__((__unused__));
 static int P_CID __attribute__((__unused__));
 static int P_CPUID __attribute__((__unused__));

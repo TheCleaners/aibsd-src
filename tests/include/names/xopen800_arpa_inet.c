@@ -14,36 +14,42 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef INET6_ADDRSTRLEN
+typedef __typeof__(INET6_ADDRSTRLEN) *n_0;
+#endif
+#ifndef INET_ADDRSTRLEN
+typedef __typeof__(INET_ADDRSTRLEN) *n_1;
+#endif
 #ifndef htonl
-typedef __typeof__(htonl) *n_0;
+typedef __typeof__(htonl) *n_2;
 #endif
 #ifndef htons
-typedef __typeof__(htons) *n_1;
+typedef __typeof__(htons) *n_3;
 #endif
 #ifndef inet_addr
-typedef __typeof__(inet_addr) *n_2;
+typedef __typeof__(inet_addr) *n_4;
 #endif
 #ifndef inet_ntoa
-typedef __typeof__(inet_ntoa) *n_3;
+typedef __typeof__(inet_ntoa) *n_5;
 #endif
 #ifndef inet_ntop
-typedef __typeof__(inet_ntop) *n_4;
+typedef __typeof__(inet_ntop) *n_6;
 #endif
 #ifndef inet_pton
-typedef __typeof__(inet_pton) *n_5;
+typedef __typeof__(inet_pton) *n_7;
 #endif
 #ifndef ntohl
-typedef __typeof__(ntohl) *n_6;
+typedef __typeof__(ntohl) *n_8;
 #endif
 #ifndef ntohs
-typedef __typeof__(ntohs) *n_7;
+typedef __typeof__(ntohs) *n_9;
 #endif
-typedef char n_8[sizeof(struct in_addr)];
-typedef in_addr_t *n_9;
-typedef in_port_t *n_10;
-typedef socklen_t *n_11;
-typedef uint16_t *n_12;
-typedef uint32_t *n_13;
+typedef char n_10[sizeof(struct in_addr)];
+typedef in_addr_t *n_11;
+typedef in_port_t *n_12;
+typedef socklen_t *n_13;
+typedef uint16_t *n_14;
+typedef uint32_t *n_15;
 static int UIO_READ __attribute__((__unused__));
 static int UIO_SYSSPACE __attribute__((__unused__));
 static int UIO_USERSPACE __attribute__((__unused__));

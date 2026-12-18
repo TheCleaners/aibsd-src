@@ -83,15 +83,16 @@ typedef __typeof__(regexec) *n_21;
 #ifndef regfree
 typedef __typeof__(regfree) *n_22;
 #endif
-typedef __typeof__(((regmatch_t *)0)->rm_eo) *n_23;
-typedef __typeof__(((regmatch_t *)0)->rm_so) *n_24;
-typedef ptrdiff_t *n_25;
-typedef regex_t *n_26;
-typedef regmatch_t *n_27;
-typedef regoff_t *n_28;
-typedef size_t *n_29;
-typedef ssize_t *n_30;
-typedef char n_31[sizeof(regmatch_t)];
+typedef __typeof__(((regex_t *)0)->re_nsub) *n_23;
+typedef __typeof__(((regmatch_t *)0)->rm_eo) *n_24;
+typedef __typeof__(((regmatch_t *)0)->rm_so) *n_25;
+typedef ptrdiff_t *n_26;
+typedef regex_t *n_27;
+typedef regmatch_t *n_28;
+typedef regoff_t *n_29;
+typedef size_t *n_30;
+typedef ssize_t *n_31;
+typedef char n_32[sizeof(regmatch_t)];
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int regnsub __attribute__((__unused__));

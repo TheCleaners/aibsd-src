@@ -636,6 +636,7 @@ posix2024	sys/mman.h	O_WRONLY	out	hidden: TYM option (typed memory objects) not 
 posix2024	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE_CONTIG	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	POSIX_TYPED_MEM_MAP_ALLOCATABLE	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	member:structure:posix_typed_mem_info.posix_tmi_length	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
@@ -734,6 +735,7 @@ posix2024	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
 posix2024	unistd.h	_XOPEN_UUCP	open	missing: option macro not defined yet
 posix2024	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
 posix2024	unistd.h	encrypt	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag
 xopen800	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
@@ -792,6 +794,7 @@ xopen800	sys/mman.h	O_WRONLY	out	hidden: TYM option (typed memory objects) not p
 xopen800	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE_CONTIG	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	POSIX_TYPED_MEM_MAP_ALLOCATABLE	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	member:structure:posix_typed_mem_info.posix_tmi_length	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
@@ -875,5 +878,4 @@ xopen800	unistd.h	_XOPEN_REALTIME_THREADS	open	missing: option macro not defined
 xopen800	unistd.h	_XOPEN_UNIX	open	missing: option macro not defined yet
 xopen800	unistd.h	_XOPEN_UUCP	open	missing: option macro not defined yet
 xopen800	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
-posix2024	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag
 xopen800	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag

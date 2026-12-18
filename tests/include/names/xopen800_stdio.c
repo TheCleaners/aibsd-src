@@ -26,256 +26,259 @@ typedef __typeof__(L_ctermid) *n_2;
 #ifndef L_tmpnam
 typedef __typeof__(L_tmpnam) *n_3;
 #endif
+#ifndef NULL
+typedef __typeof__(NULL) *n_4;
+#endif
 #ifndef SEEK_CUR
-typedef __typeof__(SEEK_CUR) *n_4;
+typedef __typeof__(SEEK_CUR) *n_5;
 #endif
 #ifndef SEEK_END
-typedef __typeof__(SEEK_END) *n_5;
+typedef __typeof__(SEEK_END) *n_6;
 #endif
 #ifndef SEEK_SET
-typedef __typeof__(SEEK_SET) *n_6;
+typedef __typeof__(SEEK_SET) *n_7;
 #endif
 #ifndef _IOFBF
-typedef __typeof__(_IOFBF) *n_7;
+typedef __typeof__(_IOFBF) *n_8;
 #endif
 #ifndef _IOLBF
-typedef __typeof__(_IOLBF) *n_8;
+typedef __typeof__(_IOLBF) *n_9;
 #endif
 #ifndef _IONBF
-typedef __typeof__(_IONBF) *n_9;
+typedef __typeof__(_IONBF) *n_10;
 #endif
 #ifndef fpos_t
-typedef __typeof__(fpos_t) *n_10;
+typedef __typeof__(fpos_t) *n_11;
 #endif
 #ifndef off_t
-typedef __typeof__(off_t) *n_11;
+typedef __typeof__(off_t) *n_12;
 #endif
 #ifndef size_t
-typedef __typeof__(size_t) *n_12;
+typedef __typeof__(size_t) *n_13;
 #endif
 #ifndef ssize_t
-typedef __typeof__(ssize_t) *n_13;
+typedef __typeof__(ssize_t) *n_14;
 #endif
 #ifndef stderr
-typedef __typeof__(stderr) *n_14;
+typedef __typeof__(stderr) *n_15;
 #endif
 #ifndef stdin
-typedef __typeof__(stdin) *n_15;
+typedef __typeof__(stdin) *n_16;
 #endif
 #ifndef stdout
-typedef __typeof__(stdout) *n_16;
+typedef __typeof__(stdout) *n_17;
 #endif
 #ifndef va_list
-typedef __typeof__(va_list) *n_17;
+typedef __typeof__(va_list) *n_18;
 #endif
 #ifndef clearerr
-typedef __typeof__(clearerr) *n_18;
+typedef __typeof__(clearerr) *n_19;
 #endif
 #ifndef ctermid
-typedef __typeof__(ctermid) *n_19;
+typedef __typeof__(ctermid) *n_20;
 #endif
 #ifndef dprintf
-typedef __typeof__(dprintf) *n_20;
+typedef __typeof__(dprintf) *n_21;
 #endif
 #ifndef fclose
-typedef __typeof__(fclose) *n_21;
+typedef __typeof__(fclose) *n_22;
 #endif
 #ifndef fdopen
-typedef __typeof__(fdopen) *n_22;
+typedef __typeof__(fdopen) *n_23;
 #endif
 #ifndef feof
-typedef __typeof__(feof) *n_23;
+typedef __typeof__(feof) *n_24;
 #endif
 #ifndef ferror
-typedef __typeof__(ferror) *n_24;
+typedef __typeof__(ferror) *n_25;
 #endif
 #ifndef fflush
-typedef __typeof__(fflush) *n_25;
+typedef __typeof__(fflush) *n_26;
 #endif
 #ifndef fgetc
-typedef __typeof__(fgetc) *n_26;
+typedef __typeof__(fgetc) *n_27;
 #endif
 #ifndef fgetpos
-typedef __typeof__(fgetpos) *n_27;
+typedef __typeof__(fgetpos) *n_28;
 #endif
 #ifndef fgets
-typedef __typeof__(fgets) *n_28;
+typedef __typeof__(fgets) *n_29;
 #endif
 #ifndef fileno
-typedef __typeof__(fileno) *n_29;
+typedef __typeof__(fileno) *n_30;
 #endif
 #ifndef flockfile
-typedef __typeof__(flockfile) *n_30;
+typedef __typeof__(flockfile) *n_31;
 #endif
 #ifndef fmemopen
-typedef __typeof__(fmemopen) *n_31;
+typedef __typeof__(fmemopen) *n_32;
 #endif
 #ifndef fopen
-typedef __typeof__(fopen) *n_32;
+typedef __typeof__(fopen) *n_33;
 #endif
 #ifndef fprintf
-typedef __typeof__(fprintf) *n_33;
+typedef __typeof__(fprintf) *n_34;
 #endif
 #ifndef fputc
-typedef __typeof__(fputc) *n_34;
+typedef __typeof__(fputc) *n_35;
 #endif
 #ifndef fputs
-typedef __typeof__(fputs) *n_35;
+typedef __typeof__(fputs) *n_36;
 #endif
 #ifndef fread
-typedef __typeof__(fread) *n_36;
+typedef __typeof__(fread) *n_37;
 #endif
 #ifndef freopen
-typedef __typeof__(freopen) *n_37;
+typedef __typeof__(freopen) *n_38;
 #endif
 #ifndef fscanf
-typedef __typeof__(fscanf) *n_38;
+typedef __typeof__(fscanf) *n_39;
 #endif
 #ifndef fseek
-typedef __typeof__(fseek) *n_39;
+typedef __typeof__(fseek) *n_40;
 #endif
 #ifndef fseeko
-typedef __typeof__(fseeko) *n_40;
+typedef __typeof__(fseeko) *n_41;
 #endif
 #ifndef fsetpos
-typedef __typeof__(fsetpos) *n_41;
+typedef __typeof__(fsetpos) *n_42;
 #endif
 #ifndef ftell
-typedef __typeof__(ftell) *n_42;
+typedef __typeof__(ftell) *n_43;
 #endif
 #ifndef ftello
-typedef __typeof__(ftello) *n_43;
+typedef __typeof__(ftello) *n_44;
 #endif
 #ifndef ftrylockfile
-typedef __typeof__(ftrylockfile) *n_44;
+typedef __typeof__(ftrylockfile) *n_45;
 #endif
 #ifndef funlockfile
-typedef __typeof__(funlockfile) *n_45;
+typedef __typeof__(funlockfile) *n_46;
 #endif
 #ifndef fwrite
-typedef __typeof__(fwrite) *n_46;
+typedef __typeof__(fwrite) *n_47;
 #endif
 #ifndef getc
-typedef __typeof__(getc) *n_47;
+typedef __typeof__(getc) *n_48;
 #endif
 #ifndef getc_unlocked
-typedef __typeof__(getc_unlocked) *n_48;
+typedef __typeof__(getc_unlocked) *n_49;
 #endif
 #ifndef getchar
-typedef __typeof__(getchar) *n_49;
+typedef __typeof__(getchar) *n_50;
 #endif
 #ifndef getchar_unlocked
-typedef __typeof__(getchar_unlocked) *n_50;
+typedef __typeof__(getchar_unlocked) *n_51;
 #endif
 #ifndef getdelim
-typedef __typeof__(getdelim) *n_51;
+typedef __typeof__(getdelim) *n_52;
 #endif
 #ifndef getline
-typedef __typeof__(getline) *n_52;
+typedef __typeof__(getline) *n_53;
 #endif
 #ifndef open_memstream
-typedef __typeof__(open_memstream) *n_53;
+typedef __typeof__(open_memstream) *n_54;
 #endif
 #ifndef pclose
-typedef __typeof__(pclose) *n_54;
+typedef __typeof__(pclose) *n_55;
 #endif
 #ifndef perror
-typedef __typeof__(perror) *n_55;
+typedef __typeof__(perror) *n_56;
 #endif
 #ifndef popen
-typedef __typeof__(popen) *n_56;
+typedef __typeof__(popen) *n_57;
 #endif
 #ifndef printf
-typedef __typeof__(printf) *n_57;
+typedef __typeof__(printf) *n_58;
 #endif
 #ifndef putc
-typedef __typeof__(putc) *n_58;
+typedef __typeof__(putc) *n_59;
 #endif
 #ifndef putc_unlocked
-typedef __typeof__(putc_unlocked) *n_59;
+typedef __typeof__(putc_unlocked) *n_60;
 #endif
 #ifndef putchar
-typedef __typeof__(putchar) *n_60;
+typedef __typeof__(putchar) *n_61;
 #endif
 #ifndef putchar_unlocked
-typedef __typeof__(putchar_unlocked) *n_61;
+typedef __typeof__(putchar_unlocked) *n_62;
 #endif
 #ifndef puts
-typedef __typeof__(puts) *n_62;
+typedef __typeof__(puts) *n_63;
 #endif
 #ifndef remove
-typedef __typeof__(remove) *n_63;
+typedef __typeof__(remove) *n_64;
 #endif
 #ifndef rename
-typedef __typeof__(rename) *n_64;
+typedef __typeof__(rename) *n_65;
 #endif
 #ifndef renameat
-typedef __typeof__(renameat) *n_65;
+typedef __typeof__(renameat) *n_66;
 #endif
 #ifndef rewind
-typedef __typeof__(rewind) *n_66;
+typedef __typeof__(rewind) *n_67;
 #endif
 #ifndef scanf
-typedef __typeof__(scanf) *n_67;
+typedef __typeof__(scanf) *n_68;
 #endif
 #ifndef setbuf
-typedef __typeof__(setbuf) *n_68;
+typedef __typeof__(setbuf) *n_69;
 #endif
 #ifndef setvbuf
-typedef __typeof__(setvbuf) *n_69;
+typedef __typeof__(setvbuf) *n_70;
 #endif
 #ifndef snprintf
-typedef __typeof__(snprintf) *n_70;
+typedef __typeof__(snprintf) *n_71;
 #endif
 #ifndef sprintf
-typedef __typeof__(sprintf) *n_71;
+typedef __typeof__(sprintf) *n_72;
 #endif
 #ifndef sscanf
-typedef __typeof__(sscanf) *n_72;
+typedef __typeof__(sscanf) *n_73;
 #endif
 #ifndef tmpfile
-typedef __typeof__(tmpfile) *n_73;
+typedef __typeof__(tmpfile) *n_74;
 #endif
 #ifndef tmpnam
-typedef __typeof__(tmpnam) *n_74;
+typedef __typeof__(tmpnam) *n_75;
 #endif
 #ifndef ungetc
-typedef __typeof__(ungetc) *n_75;
+typedef __typeof__(ungetc) *n_76;
 #endif
 #ifndef vdprintf
-typedef __typeof__(vdprintf) *n_76;
+typedef __typeof__(vdprintf) *n_77;
 #endif
 #ifndef vfprintf
-typedef __typeof__(vfprintf) *n_77;
+typedef __typeof__(vfprintf) *n_78;
 #endif
 #ifndef vfscanf
-typedef __typeof__(vfscanf) *n_78;
+typedef __typeof__(vfscanf) *n_79;
 #endif
 #ifndef vprintf
-typedef __typeof__(vprintf) *n_79;
+typedef __typeof__(vprintf) *n_80;
 #endif
 #ifndef vscanf
-typedef __typeof__(vscanf) *n_80;
+typedef __typeof__(vscanf) *n_81;
 #endif
 #ifndef vsnprintf
-typedef __typeof__(vsnprintf) *n_81;
+typedef __typeof__(vsnprintf) *n_82;
 #endif
 #ifndef vsprintf
-typedef __typeof__(vsprintf) *n_82;
+typedef __typeof__(vsprintf) *n_83;
 #endif
 #ifndef vsscanf
-typedef __typeof__(vsscanf) *n_83;
+typedef __typeof__(vsscanf) *n_84;
 #endif
 #ifndef FILENAME_MAX
-typedef __typeof__(FILENAME_MAX) *n_84;
+typedef __typeof__(FILENAME_MAX) *n_85;
 #endif
 #ifndef FOPEN_MAX
-typedef __typeof__(FOPEN_MAX) *n_85;
+typedef __typeof__(FOPEN_MAX) *n_86;
 #endif
 #ifndef TMP_MAX
-typedef __typeof__(TMP_MAX) *n_86;
+typedef __typeof__(TMP_MAX) *n_87;
 #endif
-typedef FILE *n_87;
+typedef FILE *n_88;
 static int cuserid __attribute__((__unused__));
 static int fflush_unlocked __attribute__((__unused__));
 static int fgetln __attribute__((__unused__));

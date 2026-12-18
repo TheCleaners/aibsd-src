@@ -26,5 +26,7 @@ typedef __typeof__(siglongjmp) *n_2;
 #ifndef sigsetjmp
 typedef __typeof__(sigsetjmp) *n_3;
 #endif
+typedef jmp_buf *n_4;
+typedef sigjmp_buf *n_5;
 
 int names_posix2024_setjmp;
