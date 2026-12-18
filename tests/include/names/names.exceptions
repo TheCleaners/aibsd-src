@@ -683,7 +683,6 @@ posix2024	unistd.h	F_TLOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_S
 posix2024	unistd.h	F_ULOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	unistd.h	_PC_ALLOC_SIZE_MIN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 posix2024	unistd.h	_PC_ASYNC_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_FALLOC	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 posix2024	unistd.h	_PC_PRIO_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 posix2024	unistd.h	_PC_REC_INCR_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 posix2024	unistd.h	_PC_REC_MAX_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
@@ -700,7 +699,7 @@ posix2024	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX_ADVISORY_INFO	open	hidden: option macro not defined yet
 posix2024	unistd.h	_POSIX_ASYNC_IO	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX_DEVICE_CONTROL	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_FALLOC	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
 posix2024	unistd.h	_POSIX_PRIO_IO	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX_REALTIME_SIGNALS	open	hidden: option macro not defined yet
 posix2024	unistd.h	_POSIX_SPORADIC_SERVER	open	hidden: option macro not defined yet
@@ -827,7 +826,6 @@ xopen800	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
 xopen800	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
 xopen800	unistd.h	_PC_ALLOC_SIZE_MIN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 xopen800	unistd.h	_PC_ASYNC_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_FALLOC	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 xopen800	unistd.h	_PC_PRIO_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 xopen800	unistd.h	_PC_REC_INCR_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 xopen800	unistd.h	_PC_REC_MAX_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
@@ -844,7 +842,7 @@ xopen800	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX_ADVISORY_INFO	open	hidden: option macro not defined yet
 xopen800	unistd.h	_POSIX_ASYNC_IO	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX_DEVICE_CONTROL	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_FALLOC	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
 xopen800	unistd.h	_POSIX_PRIO_IO	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX_REALTIME_SIGNALS	open	hidden: option macro not defined yet
 xopen800	unistd.h	_POSIX_SPORADIC_SERVER	open	hidden: option macro not defined yet

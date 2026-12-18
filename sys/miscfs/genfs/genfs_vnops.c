@@ -1463,6 +1463,17 @@ genfs_pathconf(void *v)
 		    op != genfs_erofs_symlink && op != vn_default_error;
 		return 0;
 	}
+	case _PC_FALLOC: {
+		/*
+		 * Whether posix_fallocate(2) can reserve space here: the
+		 * file system implements VOP_FALLOCATE.
+		 */
+		int (*op)(void *) = ap->a_vp->v_op[VOFFSET(vop_fallocate)];
+
+		*ap->a_retval = op != genfs_eopnotsupp && op != genfs_badop &&
+		    op != vn_default_error;
+		return 0;
+	}
 	case _PC_SYMLINK_MAX:
 		/* readlink(2) and namei bound a link by MAXPATHLEN. */
 		*ap->a_retval = MAXPATHLEN;

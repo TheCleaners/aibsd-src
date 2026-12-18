@@ -256,6 +256,7 @@ static const struct conf_variable conf_table[] =
   { "SYMLINK_MAX",		PATHCONF,	_PC_SYMLINK_MAX		},
   { "TEXTDOMAIN_MAX",		PATHCONF,	_PC_TEXTDOMAIN_MAX	},
   { "_POSIX2_SYMLINKS",		PATHCONF,	_PC_2_SYMLINKS		},
+  { "_POSIX_FALLOC",		PATHCONF,	_PC_FALLOC		},
 
   /* Extensions found in Solaris and Linux. */
   { "SC_PHYS_PAGES",		SYSCONF,	_SC_PHYS_PAGES		},

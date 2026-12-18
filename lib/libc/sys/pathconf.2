@@ -122,6 +122,10 @@ file
 so this is
 .Dv {_PC_NAME_MAX}
 minus 3.
+.It Li _PC_FALLOC
+Returns 1 if
+.Xr posix_fallocate 2
+can reserve space for the file, otherwise 0.
 .El
 .Sh RETURN VALUES
 If the call to

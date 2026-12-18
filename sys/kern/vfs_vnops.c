@@ -1325,7 +1325,8 @@ vn_advlock(struct file *fp, void *id, int op, struct flock *fl, int flags)
 /*
  * pathconf for a locked vnode.  Names that follow from others are
  * answered here for every file system: a text domain is found as
- * "<domain>.mo" in a directory, so its name is bounded by NAME_MAX - 3.
+ * "<domain>.mo" in a directory, so its name is bounded by NAME_MAX - 3,
+ * and a file system that does not answer _PC_FALLOC cannot fallocate.
  */
 int
 vn_pathconf(struct vnode *vp, int name, register_t *retval)
@@ -1340,7 +1341,13 @@ vn_pathconf(struct vnode *vp, int name, register_t *retval)
 			error = EINVAL;
 		return error;
 	}
-	return VOP_PATHCONF(vp, name, retval);
+	error = VOP_PATHCONF(vp, name, retval);
+	if (error == EINVAL && name == _PC_FALLOC) {
+		/* A file system that does not know the name lacks it. */
+		*retval = 0;
+		error = 0;
+	}
+	return error;
 }
 
 static int

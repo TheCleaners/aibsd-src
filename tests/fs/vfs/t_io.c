@@ -30,9 +30,11 @@
 #include <sys/statvfs.h>
 
 #include <atf-c.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <libgen.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <rump/rump_syscalls.h>
@@ -238,6 +240,55 @@ read_fault(const atf_tc_t *tc, const char *mp)
 	FSTEST_EXIT();
 }
 
+/*
+ * posix_fallocate(2): a file system either reserves the space and says
+ * so through _PC_FALLOC, or refuses with ENOTSUP and leaves the file
+ * alone.  FAT and tmpfs can always reserve.
+ */
+static void
+fallocate(const atf_tc_t *tc, const char *mp)
+{
+	char buf[4096], zero[4096];
+	struct stat sb;
+	long can;
+	int fd, rv;
+
+	FSTEST_ENTER();
+	memset(buf, 'x', sizeof(buf));
+	memset(zero, 0, sizeof(zero));
+	RL(fd = rump_sys_open("file", O_RDWR | O_CREAT, 0666));
+	ATF_REQUIRE_EQ(rump_sys_write(fd, buf, 100), 100);
+
+	RL(can = rump_sys_fpathconf(fd, _PC_FALLOC));
+	if (FSTYPE_MSDOS(tc) || FSTYPE_TMPFS(tc))
+		ATF_REQUIRE_EQ_MSG(can, 1, "_PC_FALLOC is %ld", can);
+
+	rv = rump_sys_posix_fallocate(fd, 8192, 8192);
+	RL(rump_sys_fstat(fd, &sb));
+	if (can == 0) {
+		ATF_REQUIRE_EQ_MSG(rv, ENOTSUP, "returned %d", rv);
+		ATF_REQUIRE_EQ(sb.st_size, 100);
+	} else {
+		ATF_REQUIRE_EQ_MSG(rv, 0, "returned %d", rv);
+		ATF_REQUIRE_EQ(sb.st_size, 16384);
+		ATF_REQUIRE_EQ(rump_sys_pread(fd, buf, sizeof(buf), 8192),
+		    (ssize_t)sizeof(buf));
+		ATF_REQUIRE(memcmp(buf, zero, sizeof(buf)) == 0);
+		ATF_REQUIRE_EQ(rump_sys_pread(fd, buf, 100, 0), 100);
+		ATF_REQUIRE(buf[0] == 'x' && buf[99] == 'x');
+
+		/* A range inside the file leaves the size alone. */
+		ATF_REQUIRE_EQ(rump_sys_posix_fallocate(fd, 0, 50), 0);
+		RL(rump_sys_fstat(fd, &sb));
+		ATF_REQUIRE_EQ(sb.st_size, 16384);
+	}
+
+	ATF_REQUIRE_EQ(rump_sys_posix_fallocate(fd, 0, 0), EINVAL);
+	ATF_REQUIRE_EQ(rump_sys_posix_fallocate(fd, -1, 10), EINVAL);
+	RL(rump_sys_close(fd));
+	FSTEST_EXIT();
+}
+
 ATF_TC_FSAPPLY(holywrite, "create a sparse file and fill hole");
 ATF_TC_FSAPPLY(extendfile, "check that extending a file works");
 ATF_TC_FSAPPLY(extendfile_append, "check that extending a file works "
@@ -249,6 +300,7 @@ ATF_TC_FSAPPLY(shrinkfile, "shrink file");
 ATF_TC_FSAPPLY(read_after_unlink, "contents can be read off disk after unlink");
 ATF_TC_FSAPPLY(wrrd_after_unlink, "file can be written and read after unlink");
 ATF_TC_FSAPPLY(read_fault, "read at bad address must return EFAULT");
+ATF_TC_FSAPPLY(fallocate, "posix_fallocate reserves or refuses");
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -263,6 +315,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_FSAPPLY(read_after_unlink);
 	ATF_TP_FSAPPLY(wrrd_after_unlink);
 	ATF_TP_FSAPPLY(read_fault);
+	ATF_TP_FSAPPLY(fallocate);
 
 	return atf_no_error();
 }

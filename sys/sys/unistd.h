@@ -236,6 +236,7 @@
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
     defined(_NETBSD_SOURCE)
 #define	_PC_TEXTDOMAIN_MAX	3001
+#define	_PC_FALLOC		3002
 #endif
 
 /* configurable system variables; use as argument to sysconf(3) */
