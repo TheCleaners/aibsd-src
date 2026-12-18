@@ -4,6 +4,6 @@
 
 TESTSDIR=	${TESTSBASE}/lib/libc/inet
 
-TESTS_C+=	t_inet_addr t_inet_network
+TESTS_C+=	t_inet_addr t_inet_network t_inet_pton
 
 .include <bsd.test.mk>

@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)inet.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd July 25, 2012
+.Dd December 18, 2026
 .Dt INET 3
 .Os
 .Sh NAME
@@ -344,12 +344,15 @@ The
 and
 .Fn inet_pton
 functions conform to
-.St -p1003.1-2001 .
+.St -p1003.1-2024 .
 Note that
 .Fn inet_pton
 does not accept 1-, 2-, or 3-part dotted addresses; all four parts
-must be specified.
-Additionally all four parts of a dotted address must be decimal.
+must be specified, each as one to three decimal digits.
+Leading zeros are allowed and do not mean octal:
+.Dq 010.001.000.001
+is 10.1.0.1.
+Nothing may follow the last part.
 This is a narrower input set than that accepted by
 .Fn inet_aton .
 .Sh HISTORY

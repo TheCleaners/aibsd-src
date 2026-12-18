@@ -109,6 +109,31 @@ inet_pton4(const char *src, u_char *dst, int pton)
 	_DIAGASSERT(src != NULL);
 	_DIAGASSERT(dst != NULL);
 
+	if (pton) {
+		/*
+		 * inet_pton() takes "ddd.ddd.ddd.ddd" only: four parts of
+		 * one to three decimal digits, leading zeros allowed and
+		 * read as decimal, nothing after the last part.
+		 */
+		u_char addr[NS_INADDRSZ];
+		int i, ndigit;
+
+		for (i = 0; i < NS_INADDRSZ; i++) {
+			if (i > 0 && *src++ != '.')
+				return (0);
+			val = 0;
+			for (ndigit = 0; isdigit((unsigned char)*src); ndigit++)
+				val = val * 10 + (u_int)(*src++ - '0');
+			if (ndigit == 0 || ndigit > 3 || val > 255)
+				return (0);
+			addr[i] = (u_char)val;
+		}
+		if (*src != '\0')
+			return (0);
+		memcpy(dst, addr, NS_INADDRSZ);
+		return (1);
+	}
+
 	c = *src;
 	for (;;) {
 		/*
@@ -126,9 +151,6 @@ inet_pton4(const char *src, u_char *dst, int pton)
 			else if (isdigit(c) && c != '9')
 				base = 8;
 		}
-		/* inet_pton() takes decimal only */
-		if (pton && base != 10)
-			return (0);
 		for (;;) {
 			if (isdigit(c)) {
 				digit = c - '0';
@@ -170,9 +192,6 @@ inet_pton4(const char *src, u_char *dst, int pton)
 	 * the number of parts specified.
 	 */
 	n = pp - parts + 1;
-	/* inet_pton() takes dotted-quad only.  it does not take shorthand. */
-	if (pton && n != 4)
-		return (0);
 	switch (n) {
 
 	case 0:
