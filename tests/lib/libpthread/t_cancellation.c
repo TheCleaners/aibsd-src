@@ -73,8 +73,10 @@ c11thrd_err(int error)
 #define	RT(x) do							      \
 {									      \
 	int RT_rv = (x);						      \
-	ATF_REQUIRE_MSG(RT_rv == 0, "%s: %d (%s)",			      \
-	    #x, RT_rv, c11thrd_err(RT_rv));				      \
+									      \
+	if (RT_rv != 0)							      \
+		CANCELPOINT_FAIL("%s: %d (%s)",				      \
+		    #x, RT_rv, c11thrd_err(RT_rv));			      \
 } while (0)
 
 pthread_barrier_t bar;
@@ -476,17 +478,11 @@ cancelpoint_poll(void)
 static void
 cancelpoint_posix_close(void)
 {
-#if 0
 	int fd;
 
 	RL(fd = open("file", O_RDWR|O_CREAT, 0666));
 	cancelpointready();
 	RL(posix_close(fd, POSIX_CLOSE_RESTART));
-#else
-	atf_tc_expect_fail("PR kern/58929: POSIX.1-2024 compliance:"
-	    " posix_close, POSIX_CLOSE_RESTART");
-	atf_tc_fail("no posix_close");
-#endif
 }
 
 static void
@@ -533,7 +529,6 @@ cancelpoint_pselect(void)
 static void
 cancelpoint_pthread_cond_clockwait(void)
 {
-#if 0
 	pthread_cond_t cond;
 	pthread_mutex_t mutex;
 	struct timespec t = {.tv_sec = 1, .tv_nsec = 0};
@@ -544,11 +539,6 @@ cancelpoint_pthread_cond_clockwait(void)
 	RZ(pthread_mutex_lock(&mutex));
 	RZ(pthread_cond_clockwait(&cond, &mutex, CLOCK_MONOTONIC, &t));
 	RZ(pthread_mutex_unlock(&mutex));
-#else
-	atf_tc_expect_fail("PR lib/59142: POSIX.1-2024:"
-	    " pthread_cond_clockwait and company");
-	atf_tc_fail("no posix_cond_clockwait");
-#endif
 }
 
 static void
@@ -838,10 +828,28 @@ cancelpoint_thrd_sleep(void)
 	RT(thrd_sleep(&t, NULL));
 }
 
+/*
+ * A child that outlives the test thread, so wait(2) and company block
+ * instead of failing at once.
+ */
+static pid_t
+sleepingchild(void)
+{
+	pid_t child;
+
+	RL(child = fork());
+	if (child == 0) {
+		sleep(5);
+		_exit(0);
+	}
+	return child;
+}
+
 static void
 cancelpoint_wait(void)
 {
 
+	(void)sleepingchild();
 	cancelpointready();
 	RL(wait(NULL));
 }
@@ -852,16 +860,7 @@ cancelpoint_waitid(void)
 	siginfo_t si;
 	pid_t child;
 
-	/*
-	 * Wait for a child that is still running, so waitid blocks: a
-	 * call that fails at once would be cancelled by the write(2)
-	 * in the failure report instead, whatever waitid does.
-	 */
-	RL(child = fork());
-	if (child == 0) {
-		sleep(5);
-		_exit(0);
-	}
+	child = sleepingchild();
 	cancelpointready();
 	RL(waitid(P_PID, child, &si, WEXITED));
 }
@@ -869,9 +868,11 @@ cancelpoint_waitid(void)
 static void
 cancelpoint_waitpid(void)
 {
+	pid_t child;
 
+	child = sleepingchild();
 	cancelpointready();
-	RL(waitpid(-1, NULL, 0));
+	RL(waitpid(child, NULL, 0));
 }
 
 static void

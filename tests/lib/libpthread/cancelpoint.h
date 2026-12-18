@@ -29,11 +29,46 @@
 #ifndef	TESTS_LIB_LIBPTHREAD_CANCELPOINT_H
 #define	TESTS_LIB_LIBPTHREAD_CANCELPOINT_H
 
+#include <atf-c.h>
+#include <errno.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "h_macros.h"
+
+/*
+ * Report failures with cancellation disabled.  The failure report
+ * writes to the results file, and write(2) is itself a cancellation
+ * point: a call under test that fails at once without acting on the
+ * pending cancellation would otherwise be cancelled in its own
+ * failure report, and the test would pass whatever the call does.
+ */
+#define	CANCELPOINT_FAIL(...) do					      \
+{									      \
+	(void)pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL);	      \
+	atf_tc_fail(__VA_ARGS__);					      \
+} while (0)
+
+#undef	RL
+#define	RL(x) do							      \
+{									      \
+	if ((x) == -1) {						      \
+		int RL_errno = errno;					      \
+									      \
+		CANCELPOINT_FAIL("%s: %s", #x, strerror(RL_errno));	      \
+	}								      \
+} while (0)
+
+#undef	RZ
+#define	RZ(x) do							      \
+{									      \
+	int RZ_rv = (x);						      \
+									      \
+	if (RZ_rv != 0)							      \
+		CANCELPOINT_FAIL("%s: %s", #x, strerror(RZ_rv));	      \
+} while (0)
 
 extern pthread_barrier_t bar;
 extern bool cleanup_done;
