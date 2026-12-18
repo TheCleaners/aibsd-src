@@ -216,11 +216,66 @@ ATF_TC_BODY(getfl_gc_marks, tc)
 	ATF_CHECK_EQ_MSG(fl, O_RDWR, "F_GETFL %#x after collection", fl);
 }
 
+ATF_TC(owner_ex);
+ATF_TC_HEAD(owner_ex, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "F_GETOWN_EX/F_SETOWN_EX set and report the SIGURG owner");
+}
+
+ATF_TC_BODY(owner_ex, tc)
+{
+	struct f_owner_ex o;
+	int s;
+
+	s = socket(AF_INET, SOCK_STREAM, 0);
+	ATF_REQUIRE_MSG(s != -1, "socket: %s", strerror(errno));
+
+	o.type = F_OWNER_PID;
+	o.pid = getpid();
+	ATF_REQUIRE_MSG(fcntl(s, F_SETOWN_EX, &o) == 0, "F_SETOWN_EX: %s",
+	    strerror(errno));
+	memset(&o, 0x55, sizeof(o));
+	ATF_REQUIRE_MSG(fcntl(s, F_GETOWN_EX, &o) == 0, "F_GETOWN_EX: %s",
+	    strerror(errno));
+	ATF_CHECK_EQ(o.type, F_OWNER_PID);
+	ATF_CHECK_EQ(o.pid, getpid());
+	ATF_CHECK_EQ(fcntl(s, F_GETOWN), getpid());
+
+	o.type = F_OWNER_PGRP;
+	o.pid = getpgrp();
+	ATF_REQUIRE_MSG(fcntl(s, F_SETOWN_EX, &o) == 0, "F_SETOWN_EX: %s",
+	    strerror(errno));
+	memset(&o, 0x55, sizeof(o));
+	ATF_REQUIRE(fcntl(s, F_GETOWN_EX, &o) == 0);
+	ATF_CHECK_EQ(o.type, F_OWNER_PGRP);
+	ATF_CHECK_EQ(o.pid, getpgrp());
+	ATF_CHECK_EQ(fcntl(s, F_GETOWN), -getpgrp());
+
+	/* pid 0: no owner */
+	o.type = F_OWNER_PID;
+	o.pid = 0;
+	ATF_REQUIRE(fcntl(s, F_SETOWN_EX, &o) == 0);
+	ATF_REQUIRE(fcntl(s, F_GETOWN_EX, &o) == 0);
+	ATF_CHECK_EQ(o.pid, 0);
+
+	o.type = 42;
+	o.pid = getpid();
+	ATF_CHECK_ERRNO(EINVAL, fcntl(s, F_SETOWN_EX, &o) == -1);
+	o.type = F_OWNER_PID;
+	o.pid = -1;
+	ATF_CHECK_ERRNO(EINVAL, fcntl(s, F_SETOWN_EX, &o) == -1);
+	o.type = F_OWNER_PGRP;
+	ATF_CHECK_ERRNO(EINVAL, fcntl(s, F_SETOWN_EX, &o) == -1);
+	(void)close(s);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, getpath_vnode);
 	ATF_TP_ADD_TC(tp, getpath_memfd);
 	ATF_TP_ADD_TC(tp, getfl_gc_marks);
+	ATF_TP_ADD_TC(tp, owner_ex);
 
 	return atf_no_error();
 }

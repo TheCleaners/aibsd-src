@@ -242,7 +242,7 @@ ATF_TC(bad_args);
 ATF_TC_HEAD(bad_args, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "OFD locks check the access mode and the lock type");
+	    "OFD locks check the access mode, the lock type and l_pid");
 }
 ATF_TC_BODY(bad_args, tc)
 {
@@ -257,6 +257,19 @@ ATF_TC_BODY(bad_args, tc)
 	    ofd_lock(wfd, F_OFD_SETLK, F_RDLCK, 0, 0) == -1);
 	ATF_CHECK_ERRNO(EINVAL, ofd_lock(rfd, F_OFD_SETLK, 42, 0, 0) == -1);
 	ATF_CHECK_ERRNO(EINVAL, ofd_lock(rfd, F_OFD_GETLK, 42, 0, 0) == -1);
+	/* l_pid is zero on input for OFD locks */
+	{
+		struct flock fl;
+
+		memset(&fl, 0, sizeof(fl));
+		fl.l_type = F_RDLCK;
+		fl.l_whence = SEEK_SET;
+		fl.l_pid = getpid();
+		ATF_CHECK_ERRNO(EINVAL, fcntl(rfd, F_OFD_SETLK, &fl) == -1);
+		ATF_CHECK_ERRNO(EINVAL, fcntl(rfd, F_OFD_GETLK, &fl) == -1);
+		/* ignored for process-owned locks */
+		RL(fcntl(rfd, F_SETLK, &fl));
+	}
 }
 
 ATF_TP_ADD_TCS(tp)

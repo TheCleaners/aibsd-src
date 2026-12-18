@@ -166,6 +166,40 @@ is interpreted as a process ID.
 The argument
 .Fa arg
 is interpreted as an int.
+.It Dv F_GETOWN_EX
+Like
+.Dv F_GETOWN ,
+storing the owner in the
+.Vt "struct f_owner_ex"
+pointed to by
+.Fa arg :
+.Bd -literal
+struct f_owner_ex {
+	int	type;	/* F_OWNER_PID or F_OWNER_PGRP */
+	pid_t	pid;	/* process or process group ID */
+};
+.Ed
+.Pp
+.Fa type
+is
+.Dv F_OWNER_PID
+for a process and
+.Dv F_OWNER_PGRP
+for a process group;
+.Fa pid
+is zero if no signals are sent.
+.It Dv F_SETOWN_EX
+Like
+.Dv F_SETOWN ,
+taking the owner from the
+.Vt "struct f_owner_ex"
+pointed to by
+.Fa arg ,
+with the process group ID given as a positive
+.Fa pid .
+A
+.Fa pid
+of zero removes the owner.
 .It Dv F_CLOSEM
 Close all file descriptors greater than or equal to
 .Fa fd ,
@@ -692,13 +726,35 @@ The argument
 is
 .Dv F_GETLK ,
 .Dv F_SETLK ,
+.Dv F_SETLKW ,
+.Dv F_OFD_GETLK ,
+.Dv F_OFD_SETLK ,
 or
-.Dv F_SETLKW
+.Dv F_OFD_SETLKW
 and the data to which
 .Fa arg
 points is not valid, or
 .Fa fildes
 refers to a file that does not support locking.
+For the
+.Dv F_OFD_*
+commands,
+.Fa l_pid
+must be zero.
+.Pp
+The argument
+.Fa cmd
+is
+.Dv F_SETOWN_EX
+and
+.Fa type
+is not
+.Dv F_OWNER_PID
+or
+.Dv F_OWNER_PGRP ,
+or
+.Fa pid
+is negative.
 .Pp
 The argument
 .Fa cmd
@@ -820,5 +876,9 @@ The
 .Dv F_OFD_SETLK ,
 and
 .Dv F_OFD_SETLKW
-operations follow
+operations, and
+.Dv F_GETOWN_EX
+and
+.Dv F_SETOWN_EX ,
+follow
 .St -p1003.1-2024 .
