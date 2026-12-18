@@ -16290,6 +16290,7 @@
 ./usr/share/man/cat3/posix1e.0			comp-c-catman		.cat
 ./usr/share/man/cat3/posix2time.0		comp-c-catman		.cat
 ./usr/share/man/cat3/posix2time_z.0		comp-c-catman		.cat
+./usr/share/man/cat3/posix_getdents.0			comp-c-catman		.cat
 ./usr/share/man/cat3/posix_memalign.0		comp-c-catman		.cat
 ./usr/share/man/cat3/posix_openpt.0		comp-c-catman		.cat
 ./usr/share/man/cat3/posix_spawn.0		comp-c-catman		.cat
@@ -25423,6 +25424,7 @@
 ./usr/share/man/html3/posix1e.html		comp-c-htmlman		html
 ./usr/share/man/html3/posix2time.html		comp-c-htmlman		html
 ./usr/share/man/html3/posix2time_z.html		comp-c-htmlman		html
+./usr/share/man/html3/posix_getdents.html		comp-c-htmlman		html
 ./usr/share/man/html3/posix_memalign.html	comp-c-htmlman		html
 ./usr/share/man/html3/posix_openpt.html		comp-c-htmlman		html
 ./usr/share/man/html3/posix_spawn.html		comp-c-htmlman		html
@@ -34567,6 +34569,7 @@
 ./usr/share/man/man3/posix1e.3			comp-c-man		.man
 ./usr/share/man/man3/posix2time.3		comp-c-man		.man
 ./usr/share/man/man3/posix2time_z.3		comp-c-man		.man
+./usr/share/man/man3/posix_getdents.3			comp-c-man		.man
 ./usr/share/man/man3/posix_memalign.3		comp-c-man		.man
 ./usr/share/man/man3/posix_openpt.3		comp-c-man		.man
 ./usr/share/man/man3/posix_spawn.3		comp-c-man		.man

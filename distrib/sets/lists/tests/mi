@@ -3108,6 +3108,7 @@
 ./usr/tests/lib/libc/gen/t_ldexp			tests-obsolete		obsolete
 ./usr/tests/lib/libc/gen/t_nice				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_pause			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/gen/t_posix_getdents		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_raise			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_randomid			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_rbstress			tests-obsolete		obsolete

@@ -35,6 +35,7 @@ TESTS_C+=	t_humanize_number
 TESTS_C+=	t_isnan
 TESTS_C+=	t_nice
 TESTS_C+=	t_pause
+TESTS_C+=	t_posix_getdents
 TESTS_C+=	t_raise
 TESTS_C+=	t_randomid
 TESTS_C+=	t_realpath
