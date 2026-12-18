@@ -59,6 +59,7 @@ TESTS_C+=	t_round_exact
 TESTS_C+=	t_c23_fallback
 TESTS_C+=	t_fma
 TESTS_C+=	t_fmaximum
+TESTS_C+=	t_fmaxmin
 TESTS_C+=	t_ieee_ops
 TESTS_C+=	t_fenv_c23
 TESTS_C+=	t_tgmath

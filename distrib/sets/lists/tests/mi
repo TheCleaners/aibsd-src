@@ -4146,6 +4146,7 @@
 ./usr/tests/lib/libm/t_floor				tests-obsolete		obsolete
 ./usr/tests/lib/libm/t_fma			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_fmaximum			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_fmaxmin			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_fmod				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_hypot				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_ieee_ops			tests-lib-tests		compattestfile,atf
