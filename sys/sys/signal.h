@@ -94,6 +94,11 @@
 #define	SIG_ERR		((void (*)(int)) -1)
 #define	SIG_HOLD	((void (*)(int))  3)
 
+#if !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE) && \
+    !defined(_NETBSD_SOURCE)
+#include <machine/signal.h>	/* sig_atomic_t, all ISO C wants from it */
+#endif
+
 #if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
     defined(_NETBSD_SOURCE)
 

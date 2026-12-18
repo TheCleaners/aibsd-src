@@ -252,6 +252,7 @@ int	 grantpt(int);
 int	 unlockpt(int);
 char	*ptsname(int);
 #endif
+#endif /* _POSIX_C_SOURCE || _XOPEN_SOURCE || _NETBSD_SOURCE */
 
 /*
  * ISO C99
@@ -316,6 +317,8 @@ typedef struct __pthread_once_st once_flag;
 void	call_once(once_flag *, void (*)(void));
 #endif
 
+#if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 /*
  * The Open Group Base Specifications, Issue 6; IEEE Std 1003.1-2001 (POSIX)
  */

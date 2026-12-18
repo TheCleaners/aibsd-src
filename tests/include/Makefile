@@ -7,7 +7,8 @@ NOMAN=		# defined
 TESTSDIR=	${TESTSBASE}/include
 TESTS_SUBDIRS=	machine sys
 
-TESTS_C=	t_bitstring
+TESTS_C=	t_ansi_source
+TESTS_C+=	t_bitstring
 TESTS_C+=	t_c23_keywords
 TESTS_C+=	t_c23_widths
 TESTS_C+=	t_c23_widths_ns
@@ -38,6 +39,8 @@ CWARNFLAGS.clang+=	-Wno-uninitialized
 # Strict C17 with only POSIX visible (see the test).
 COPTS.t_c23_widths_ns.c+=	-std=c17 -D_POSIX_C_SOURCE=200809L
 COPTS.t_c23_keywords.c+=	-std=c2x
+# Strict ISO C: only ISO C names, all of them for the version.
+COPTS.t_ansi_source.c+=		-std=c17 -D_ANSI_SOURCE
 # Strict C17 with only POSIX.1-2024 (or its XSI option) visible.
 COPTS.t_posix2024_hidden.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 COPTS.t_posix2024_visible.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L

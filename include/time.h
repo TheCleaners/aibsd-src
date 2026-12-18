@@ -133,9 +133,12 @@ long __sysconf(int);
 #endif
 #endif
 
+#if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 extern __aconst char *tzname[2];
 #ifndef __LIBC12_SOURCE__
 void tzset(void) __RENAME(__tzset50);
+#endif
 #endif
 
 /*
