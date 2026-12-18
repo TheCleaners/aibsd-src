@@ -1,0 +1,8 @@
+Berkeley SoftFloat 3: IEEE 754 binary16, binary32, binary64, x87
+80-bit, binary128 and bfloat16 arithmetic in software, by John R.
+Hauser (BSD-3-Clause, dist/COPYING.txt).
+
+dist/ is the upstream source at the commit named in import.conf,
+imported as pristine source (tools/import/README).  Nothing builds dist/
+as a library of its own: libc compiles the binary128 operations it needs
+from it, with its own platform header and renames (lib/libc/softfloat3).
