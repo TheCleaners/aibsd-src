@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)pathconf.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd July 26, 2010
+.Dd December 18, 2026
 .Dt PATHCONF 2
 .Os
 .Sh NAME
@@ -113,6 +113,15 @@ When referring to a directory the system supports the creation of symbolic
 links within that directory; for nondirectory files, the meaning of
 .Dv {_PC_2_SYMLINKS}
 is undefined.
+.It Li _PC_TEXTDOMAIN_MAX
+The maximum length of a text domain name
+.Pq see Xr textdomain 3
+whose message catalogue is kept in this directory: a catalogue is the
+file
+.Dq Ar domain Ns .mo ,
+so this is
+.Dv {_PC_NAME_MAX}
+minus 3.
 .El
 .Sh RETURN VALUES
 If the call to

@@ -1320,6 +1320,27 @@ vn_advlock(struct file *fp, void *id, int op, struct flock *fl, int flags)
 	return VOP_ADVLOCK(vp, id, op, fl, flags);
 }
 
+/*
+ * pathconf for a locked vnode.  Names that follow from others are
+ * answered here for every file system: a text domain is found as
+ * "<domain>.mo" in a directory, so its name is bounded by NAME_MAX - 3.
+ */
+int
+vn_pathconf(struct vnode *vp, int name, register_t *retval)
+{
+	int error;
+
+	if (name == _PC_TEXTDOMAIN_MAX) {
+		error = VOP_PATHCONF(vp, _PC_NAME_MAX, retval);
+		if (error == 0 && *retval > 3)
+			*retval -= 3;
+		else if (error == 0)
+			error = EINVAL;
+		return error;
+	}
+	return VOP_PATHCONF(vp, name, retval);
+}
+
 static int
 vn_fpathconf(struct file *fp, int name, register_t *retval)
 {
@@ -1327,7 +1348,7 @@ vn_fpathconf(struct file *fp, int name, register_t *retval)
 	int error;
 
 	vn_lock(vp, LK_SHARED | LK_RETRY);
-	error = VOP_PATHCONF(vp, name, retval);
+	error = vn_pathconf(vp, name, retval);
 	VOP_UNLOCK(vp);
 
 	return error;

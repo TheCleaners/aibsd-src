@@ -3177,11 +3177,18 @@ nfs_pathconf(void *v)
 	case _PC_SYNC_IO:
 		*ap->a_retval = 1;
 		break;
+	case _PC_NO_TRUNC:
+		/*
+		 * Name lookup refuses a component longer than NAME_MAX
+		 * with ENAMETOOLONG before the server sees it, so names
+		 * are never truncated, whatever the server would do.
+		 */
+		*ap->a_retval = 1;
+		break;
 	/* Names that cannot be resolved locally; do an RPC, if possible. */
 	case _PC_LINK_MAX:
 	case _PC_NAME_MAX:
 	case _PC_CHOWN_RESTRICTED:
-	case _PC_NO_TRUNC:
 		if (!v3) {
 			error = EINVAL;
 			break;
@@ -3207,10 +3214,6 @@ nfs_pathconf(void *v)
 			case _PC_CHOWN_RESTRICTED:
 				*ap->a_retval =
 				    (pcp->pc_chownrestricted == nfs_true);
-				break;
-			case _PC_NO_TRUNC:
-				*ap->a_retval =
-				    (pcp->pc_notrunc == nfs_true);
 				break;
 			}
 		}

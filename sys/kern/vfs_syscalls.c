@@ -3381,7 +3381,7 @@ kern_pathconf(register_t *retval, const char *path, int name, int flag)
 		pathbuf_destroy(pb);
 		return error;
 	}
-	error = VOP_PATHCONF(nd.ni_vp, name, retval);
+	error = vn_pathconf(nd.ni_vp, name, retval);
 	vput(nd.ni_vp);
 	pathbuf_destroy(pb);
 	return error;

@@ -3393,12 +3393,12 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 	int attrflag, error;
 
 	if ((NFS_ISV34(vp) && (ap->a_name == _PC_LINK_MAX ||
-	    ap->a_name == _PC_NAME_MAX || ap->a_name == _PC_CHOWN_RESTRICTED ||
-	    ap->a_name == _PC_NO_TRUNC)) ||
+	    ap->a_name == _PC_NAME_MAX || ap->a_name == _PC_CHOWN_RESTRICTED)) ||
 	    (NFS_ISV4(vp) && ap->a_name == _PC_ACL_NFS4)) {
 		/*
-		 * Since only the above 4 a_names are returned by the NFSv3
-		 * Pathconf RPC, there is no point in doing it for others.
+		 * Of the names the NFSv3 Pathconf RPC returns, only these
+		 * need it (no_trunc is answered locally below), so there is
+		 * no point in doing it for others.
 		 * For NFSv4, the Pathconf RPC (actually a Getattr Op.) can
 		 * be used for _PC_NFS4_ACL as well.
 		 */
@@ -3439,7 +3439,12 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 		*ap->a_retval = pc.pc_chownrestricted;
 		break;
 	case _PC_NO_TRUNC:
-		*ap->a_retval = pc.pc_notrunc;
+		/*
+		 * Name lookup refuses a component longer than NAME_MAX
+		 * with ENAMETOOLONG before the server sees it, so names
+		 * are never truncated, whatever the server would do.
+		 */
+		*ap->a_retval = 1;
 		break;
 	case _PC_ACL_EXTENDED:
 		*ap->a_retval = 0;

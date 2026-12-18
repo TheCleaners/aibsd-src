@@ -36,6 +36,7 @@
 #include <fcntl.h>
 #include <libgen.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <limits.h>
 #include <unistd.h>
@@ -760,6 +761,44 @@ pathconf_symlinks(const atf_tc_t *tc, const char *mp)
 }
 
 static void
+pathconf_names(const atf_tc_t *tc, const char *mp)
+{
+	char path[MAXPATHLEN];
+	long name_max, no_trunc, val;
+	size_t len;
+
+	name_max = rump_sys_pathconf(mp, _PC_NAME_MAX);
+	if (name_max == -1)
+		atf_tc_fail_errno("pathconf _PC_NAME_MAX");
+
+	/* a text domain is "<domain>.mo" in the directory */
+	val = rump_sys_pathconf(mp, _PC_TEXTDOMAIN_MAX);
+	if (val == -1)
+		atf_tc_fail_errno("pathconf _PC_TEXTDOMAIN_MAX");
+	ATF_CHECK_EQ_MSG(val, name_max - 3, "_PC_TEXTDOMAIN_MAX %ld, "
+	    "_PC_NAME_MAX %ld", val, name_max);
+
+	/*
+	 * No truncation: a name one byte over NAME_MAX is refused.  The
+	 * NFS client answers locally, since name lookup refuses such a
+	 * name before the server sees it.
+	 */
+	no_trunc = rump_sys_pathconf(mp, _PC_NO_TRUNC);
+	if (no_trunc == -1)
+		atf_tc_fail_errno("pathconf _PC_NO_TRUNC");
+	if (FSTYPE_NFS(tc) || FSTYPE_NFSRO(tc))
+		ATF_CHECK_EQ_MSG(no_trunc, 1, "_PC_NO_TRUNC %ld", no_trunc);
+	if (no_trunc > 0) {
+		len = (size_t)snprintf(path, sizeof(path), "%s/", mp);
+		ATF_REQUIRE(len + name_max + 2 <= sizeof(path));
+		memset(path + len, 'n', name_max + 1);
+		path[len + name_max + 1] = '\0';
+		ATF_CHECK_ERRNO(ENAMETOOLONG,
+		    rump_sys_open(path, O_RDWR | O_CREAT, 0644) == -1);
+	}
+}
+
+static void
 attrs(const atf_tc_t *tc, const char *mp)
 {
 	struct stat sb, sb2;
@@ -1170,6 +1209,7 @@ ATF_TC_FSAPPLY(symlink_zerolen, "symlink with target of length 0");
 ATF_TC_FSAPPLY(symlink_long, "symlink with target of length > 0");
 ATF_TC_FSAPPLY(symlink_root, "symlink to root directory");
 ATF_TC_FSAPPLY(pathconf_symlinks, "pathconf _PC_2_SYMLINKS and _PC_SYMLINK_MAX");
+ATF_TC_FSAPPLY(pathconf_names, "pathconf _PC_TEXTDOMAIN_MAX and _PC_NO_TRUNC");
 ATF_TC_FSAPPLY(attrs, "check setting attributes works");
 ATF_TC_FSAPPLY(fcntl_lock, "check fcntl F_SETLK");
 ATF_TC_FSAPPLY(fcntl_getlock_pids,"fcntl F_GETLK w/ many procs, PR kern/44494");
@@ -1205,6 +1245,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_FSAPPLY(symlink_long);
 	ATF_TP_FSAPPLY(symlink_root);
 	ATF_TP_FSAPPLY(pathconf_symlinks);
+	ATF_TP_FSAPPLY(pathconf_names);
 	ATF_TP_FSAPPLY(attrs);
 	ATF_TP_FSAPPLY(fcntl_lock);
 	ATF_TP_FSAPPLY(fcntl_getlock_pids);
