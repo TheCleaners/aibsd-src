@@ -17,6 +17,7 @@ TESTS_C+=	t_errno
 TESTS_C+=	t_glob
 TESTS_C+=	t_inttypes
 TESTS_C+=	t_limits
+TESTS_C+=	t_names
 TESTS_C+=	t_netdb
 TESTS_C+=	t_paths
 TESTS_C+=	t_posix2024_hidden
@@ -48,5 +49,11 @@ COPTS.t_posix2024_hidden.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 COPTS.t_posix2024_visible.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 COPTS.t_xopen800_visible.c+=	-std=c17 -D_XOPEN_SOURCE=800
 COPTS.t_stdint_freestanding.c+=	-ffreestanding
+
+# Generated name checks for every header, per strict mode (names/).
+.include "${.CURDIR}/names/names.mk"
+.PATH:		${.CURDIR}/names
+SRCS.t_names=	t_names.c ${NAMES_POSIX2024} ${NAMES_XOPEN800} ${NAMES_C23}
+COPTS.t_names.c+=		-std=c23
 
 .include <bsd.test.mk>

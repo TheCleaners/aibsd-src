@@ -1750,6 +1750,7 @@
 ./usr/tests/include/t_glob				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_inttypes				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_limits				tests-include-tests	compattestfile,atf
+./usr/tests/include/t_names				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_netdb				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_paths				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_posix2024_hidden		tests-include-tests	compattestfile,atf

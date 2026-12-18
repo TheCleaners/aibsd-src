@@ -1,0 +1,879 @@
+#	$NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Names the header tests leave out, with the reason; read by
+# gen_names.py.  Fields are separated by one tab:
+#	mode	header	name	status	reason
+# name: as in names.list; tags and members as kind:name (structure:tm,
+# member:structure:tm.tm_sec); a name the mode must hide as hide:name.
+# status:
+#	allowed		the standard lets this system omit or hide it
+#	out		an option or annex this system does not provide
+#	open		a gap still to close; remove the line with the fix
+# The reason starts with the state the checks last found: missing (no
+# declaration anywhere) or hidden (declared, but not in this mode).
+# A line that no longer matches a name makes the generator fail.
+# gen_names.py --probe reports open and out lines whose names compile
+# now, so they can go.
+#
+c23	assert.h	__STDC_VERSION_ASSERT_H__	open	missing: header version macro not defined yet
+c23	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
+c23	complex.h	__STDC_VERSION_COMPLEX_H__	open	missing: header version macro not defined yet
+c23	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
+c23	errno.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	errno.h	errno_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	fenv.h	FE_DEC_DOWNWARD	out	missing: decimal floating point is not provided
+c23	fenv.h	FE_DEC_TONEAREST	out	missing: decimal floating point is not provided
+c23	fenv.h	FE_DEC_TONEARESTFROMZERO	out	missing: decimal floating point is not provided
+c23	fenv.h	FE_DEC_TOWARDZERO	out	missing: decimal floating point is not provided
+c23	fenv.h	FE_DEC_UPWARD	out	missing: decimal floating point is not provided
+c23	fenv.h	FE_SNANS_ALWAYS_SIGNAL	open	missing: defined only where the hardware has the mode
+c23	fenv.h	FE_TONEARESTFROMZERO	open	missing: defined only where the hardware has the mode
+c23	fenv.h	__STDC_VERSION_FENV_H__	open	missing: header version macro not defined yet
+c23	fenv.h	fe_dec_getround	out	missing: decimal floating point is not provided
+c23	fenv.h	fe_dec_setround	out	missing: decimal floating point is not provided
+c23	float.h	CR_DECIMAL_DIG	out	missing: decimal floating point is not provided
+c23	float.h	DBL_IS_IEC_60559	open	missing: not defined yet
+c23	float.h	DECN_EPSILON	out	missing: decimal floating point is not provided
+c23	float.h	DECN_MANT_DIG	out	missing: decimal floating point is not provided
+c23	float.h	DECN_MAX	out	missing: decimal floating point is not provided
+c23	float.h	DECN_MAX_EXP	out	missing: decimal floating point is not provided
+c23	float.h	DECN_MIN	out	missing: decimal floating point is not provided
+c23	float.h	DECN_MIN_EXP	out	missing: decimal floating point is not provided
+c23	float.h	DECN_SNAN	out	missing: decimal floating point is not provided
+c23	float.h	DECN_TRUE_MIN	out	missing: decimal floating point is not provided
+c23	float.h	DEC_EVAL_METHOD	out	missing: decimal floating point is not provided
+c23	float.h	DEC_INFINITY	out	missing: decimal floating point is not provided
+c23	float.h	DEC_NAN	out	missing: decimal floating point is not provided
+c23	float.h	FLT_IS_IEC_60559	open	missing: not defined yet
+c23	float.h	LDBL_IS_IEC_60559	open	missing: not defined yet
+c23	float.h	__STDC_VERSION_FLOAT_H__	open	missing: header version macro not defined yet
+c23	inttypes.h	__STDC_VERSION_INTTYPES_H__	open	missing: header version macro not defined yet
+c23	limits.h	__STDC_VERSION_LIMITS_H__	open	missing: header version macro not defined yet
+c23	math.h	DEC_INFINITY	out	missing: decimal floating point is not provided
+c23	math.h	DEC_NAN	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32ADDD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32ADDD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32DIVD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32DIVD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32FMAD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32FMAD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32MULD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32MULD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32SQRTD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32SQRTD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32SUBD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D32SUBD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D64ADDD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D64DIVD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D64FMAD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D64MULD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D64SQRTD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_D64SUBD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_DADDL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_DDIVL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_DFMAL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_DMULL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_DSQRTL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_DSUBL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FADD	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FADDL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FDIV	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FDIVL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FFMA	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FFMAL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FMA	open	hidden: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FMAD128	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_FMAD32	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_FMAD64	out	missing: decimal floating point is not provided
+c23	math.h	FP_FAST_FMAF	open	hidden: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FMAL	open	hidden: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FMUL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FMULL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FSQRT	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FSQRTL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FSUB	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FSUBL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	HUGE_VAL_D128	out	missing: decimal floating point is not provided
+c23	math.h	HUGE_VAL_D32	out	missing: decimal floating point is not provided
+c23	math.h	HUGE_VAL_D64	out	missing: decimal floating point is not provided
+c23	math.h	_Decimal32_t	out	missing: decimal floating point is not provided
+c23	math.h	_Decimal64_t	out	missing: decimal floating point is not provided
+c23	math.h	__STDC_IEC_559__	open	hidden: predefined by the implementation; not provided yet
+c23	math.h	__STDC_IEC_60559_BFP__	open	missing: predefined by the implementation; not provided yet
+c23	math.h	__STDC_IEC_60559_DFP__	out	missing: decimal floating point is not provided
+c23	math.h	__STDC_VERSION_MATH_H__	open	missing: header version macro not defined yet
+c23	math.h	acosd128	out	missing: decimal floating point is not provided
+c23	math.h	acosd32	out	missing: decimal floating point is not provided
+c23	math.h	acosd64	out	missing: decimal floating point is not provided
+c23	math.h	acoshd128	out	missing: decimal floating point is not provided
+c23	math.h	acoshd32	out	missing: decimal floating point is not provided
+c23	math.h	acoshd64	out	missing: decimal floating point is not provided
+c23	math.h	acospid128	out	missing: decimal floating point is not provided
+c23	math.h	acospid32	out	missing: decimal floating point is not provided
+c23	math.h	acospid64	out	missing: decimal floating point is not provided
+c23	math.h	asind128	out	missing: decimal floating point is not provided
+c23	math.h	asind32	out	missing: decimal floating point is not provided
+c23	math.h	asind64	out	missing: decimal floating point is not provided
+c23	math.h	asinhd128	out	missing: decimal floating point is not provided
+c23	math.h	asinhd32	out	missing: decimal floating point is not provided
+c23	math.h	asinhd64	out	missing: decimal floating point is not provided
+c23	math.h	asinpid128	out	missing: decimal floating point is not provided
+c23	math.h	asinpid32	out	missing: decimal floating point is not provided
+c23	math.h	asinpid64	out	missing: decimal floating point is not provided
+c23	math.h	atan2d128	out	missing: decimal floating point is not provided
+c23	math.h	atan2d32	out	missing: decimal floating point is not provided
+c23	math.h	atan2d64	out	missing: decimal floating point is not provided
+c23	math.h	atan2pid128	out	missing: decimal floating point is not provided
+c23	math.h	atan2pid32	out	missing: decimal floating point is not provided
+c23	math.h	atan2pid64	out	missing: decimal floating point is not provided
+c23	math.h	atand128	out	missing: decimal floating point is not provided
+c23	math.h	atand32	out	missing: decimal floating point is not provided
+c23	math.h	atand64	out	missing: decimal floating point is not provided
+c23	math.h	atanhd128	out	missing: decimal floating point is not provided
+c23	math.h	atanhd32	out	missing: decimal floating point is not provided
+c23	math.h	atanhd64	out	missing: decimal floating point is not provided
+c23	math.h	atanpid128	out	missing: decimal floating point is not provided
+c23	math.h	atanpid32	out	missing: decimal floating point is not provided
+c23	math.h	atanpid64	out	missing: decimal floating point is not provided
+c23	math.h	canonicalized128	out	missing: decimal floating point is not provided
+c23	math.h	canonicalized32	out	missing: decimal floating point is not provided
+c23	math.h	canonicalized64	out	missing: decimal floating point is not provided
+c23	math.h	cbrtd128	out	missing: decimal floating point is not provided
+c23	math.h	cbrtd32	out	missing: decimal floating point is not provided
+c23	math.h	cbrtd64	out	missing: decimal floating point is not provided
+c23	math.h	ceild128	out	missing: decimal floating point is not provided
+c23	math.h	ceild32	out	missing: decimal floating point is not provided
+c23	math.h	ceild64	out	missing: decimal floating point is not provided
+c23	math.h	compoundnd128	out	missing: decimal floating point is not provided
+c23	math.h	compoundnd32	out	missing: decimal floating point is not provided
+c23	math.h	compoundnd64	out	missing: decimal floating point is not provided
+c23	math.h	copysignd128	out	missing: decimal floating point is not provided
+c23	math.h	copysignd32	out	missing: decimal floating point is not provided
+c23	math.h	copysignd64	out	missing: decimal floating point is not provided
+c23	math.h	cosd128	out	missing: decimal floating point is not provided
+c23	math.h	cosd32	out	missing: decimal floating point is not provided
+c23	math.h	cosd64	out	missing: decimal floating point is not provided
+c23	math.h	coshd128	out	missing: decimal floating point is not provided
+c23	math.h	coshd32	out	missing: decimal floating point is not provided
+c23	math.h	coshd64	out	missing: decimal floating point is not provided
+c23	math.h	cospid128	out	missing: decimal floating point is not provided
+c23	math.h	cospid32	out	missing: decimal floating point is not provided
+c23	math.h	cospid64	out	missing: decimal floating point is not provided
+c23	math.h	d32addd128	out	missing: decimal floating point is not provided
+c23	math.h	d32addd64	out	missing: decimal floating point is not provided
+c23	math.h	d32divd128	out	missing: decimal floating point is not provided
+c23	math.h	d32divd64	out	missing: decimal floating point is not provided
+c23	math.h	d32fmad128	out	missing: decimal floating point is not provided
+c23	math.h	d32fmad64	out	missing: decimal floating point is not provided
+c23	math.h	d32muld128	out	missing: decimal floating point is not provided
+c23	math.h	d32muld64	out	missing: decimal floating point is not provided
+c23	math.h	d32sqrtd128	out	missing: decimal floating point is not provided
+c23	math.h	d32sqrtd64	out	missing: decimal floating point is not provided
+c23	math.h	d32subd128	out	missing: decimal floating point is not provided
+c23	math.h	d32subd64	out	missing: decimal floating point is not provided
+c23	math.h	d64addd128	out	missing: decimal floating point is not provided
+c23	math.h	d64divd128	out	missing: decimal floating point is not provided
+c23	math.h	d64fmad128	out	missing: decimal floating point is not provided
+c23	math.h	d64muld128	out	missing: decimal floating point is not provided
+c23	math.h	d64sqrtd128	out	missing: decimal floating point is not provided
+c23	math.h	d64subd128	out	missing: decimal floating point is not provided
+c23	math.h	dMencbindN	out	missing: decimal floating point is not provided
+c23	math.h	dMencdecdN	out	missing: decimal floating point is not provided
+c23	math.h	decodebind128	out	missing: decimal floating point is not provided
+c23	math.h	decodebind32	out	missing: decimal floating point is not provided
+c23	math.h	decodebind64	out	missing: decimal floating point is not provided
+c23	math.h	decodedecd128	out	missing: decimal floating point is not provided
+c23	math.h	decodedecd32	out	missing: decimal floating point is not provided
+c23	math.h	decodedecd64	out	missing: decimal floating point is not provided
+c23	math.h	decodefN	out	missing: Annex H interchange and extended types are not provided
+c23	math.h	encodebind128	out	missing: decimal floating point is not provided
+c23	math.h	encodebind32	out	missing: decimal floating point is not provided
+c23	math.h	encodebind64	out	missing: decimal floating point is not provided
+c23	math.h	encodedecd128	out	missing: decimal floating point is not provided
+c23	math.h	encodedecd32	out	missing: decimal floating point is not provided
+c23	math.h	encodedecd64	out	missing: decimal floating point is not provided
+c23	math.h	encodefN	out	missing: Annex H interchange and extended types are not provided
+c23	math.h	erfcd128	out	missing: decimal floating point is not provided
+c23	math.h	erfcd32	out	missing: decimal floating point is not provided
+c23	math.h	erfcd64	out	missing: decimal floating point is not provided
+c23	math.h	erfd128	out	missing: decimal floating point is not provided
+c23	math.h	erfd32	out	missing: decimal floating point is not provided
+c23	math.h	erfd64	out	missing: decimal floating point is not provided
+c23	math.h	exp10d128	out	missing: decimal floating point is not provided
+c23	math.h	exp10d32	out	missing: decimal floating point is not provided
+c23	math.h	exp10d64	out	missing: decimal floating point is not provided
+c23	math.h	exp10m1d128	out	missing: decimal floating point is not provided
+c23	math.h	exp10m1d32	out	missing: decimal floating point is not provided
+c23	math.h	exp10m1d64	out	missing: decimal floating point is not provided
+c23	math.h	exp2d128	out	missing: decimal floating point is not provided
+c23	math.h	exp2d32	out	missing: decimal floating point is not provided
+c23	math.h	exp2d64	out	missing: decimal floating point is not provided
+c23	math.h	exp2m1d128	out	missing: decimal floating point is not provided
+c23	math.h	exp2m1d32	out	missing: decimal floating point is not provided
+c23	math.h	exp2m1d64	out	missing: decimal floating point is not provided
+c23	math.h	expd128	out	missing: decimal floating point is not provided
+c23	math.h	expd32	out	missing: decimal floating point is not provided
+c23	math.h	expd64	out	missing: decimal floating point is not provided
+c23	math.h	expm1d128	out	missing: decimal floating point is not provided
+c23	math.h	expm1d32	out	missing: decimal floating point is not provided
+c23	math.h	expm1d64	out	missing: decimal floating point is not provided
+c23	math.h	fMencfN	out	missing: Annex H interchange and extended types are not provided
+c23	math.h	fabsd128	out	missing: decimal floating point is not provided
+c23	math.h	fabsd32	out	missing: decimal floating point is not provided
+c23	math.h	fabsd64	out	missing: decimal floating point is not provided
+c23	math.h	fdimd128	out	missing: decimal floating point is not provided
+c23	math.h	fdimd32	out	missing: decimal floating point is not provided
+c23	math.h	fdimd64	out	missing: decimal floating point is not provided
+c23	math.h	floord128	out	missing: decimal floating point is not provided
+c23	math.h	floord32	out	missing: decimal floating point is not provided
+c23	math.h	floord64	out	missing: decimal floating point is not provided
+c23	math.h	fmad128	out	missing: decimal floating point is not provided
+c23	math.h	fmad32	out	missing: decimal floating point is not provided
+c23	math.h	fmad64	out	missing: decimal floating point is not provided
+c23	math.h	fmaxd128	out	missing: decimal floating point is not provided
+c23	math.h	fmaxd32	out	missing: decimal floating point is not provided
+c23	math.h	fmaxd64	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_mag_numd128	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_mag_numd32	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_mag_numd64	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_magd128	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_magd32	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_magd64	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_numd128	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_numd32	out	missing: decimal floating point is not provided
+c23	math.h	fmaximum_numd64	out	missing: decimal floating point is not provided
+c23	math.h	fmaximumd128	out	missing: decimal floating point is not provided
+c23	math.h	fmaximumd32	out	missing: decimal floating point is not provided
+c23	math.h	fmaximumd64	out	missing: decimal floating point is not provided
+c23	math.h	fmind128	out	missing: decimal floating point is not provided
+c23	math.h	fmind32	out	missing: decimal floating point is not provided
+c23	math.h	fmind64	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_mag_numd128	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_mag_numd32	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_mag_numd64	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_magd128	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_magd32	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_magd64	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_numd128	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_numd32	out	missing: decimal floating point is not provided
+c23	math.h	fminimum_numd64	out	missing: decimal floating point is not provided
+c23	math.h	fminimumd128	out	missing: decimal floating point is not provided
+c23	math.h	fminimumd32	out	missing: decimal floating point is not provided
+c23	math.h	fminimumd64	out	missing: decimal floating point is not provided
+c23	math.h	fmodd128	out	missing: decimal floating point is not provided
+c23	math.h	fmodd32	out	missing: decimal floating point is not provided
+c23	math.h	fmodd64	out	missing: decimal floating point is not provided
+c23	math.h	frexpd128	out	missing: decimal floating point is not provided
+c23	math.h	frexpd32	out	missing: decimal floating point is not provided
+c23	math.h	frexpd64	out	missing: decimal floating point is not provided
+c23	math.h	fromfpd128	out	missing: decimal floating point is not provided
+c23	math.h	fromfpd32	out	missing: decimal floating point is not provided
+c23	math.h	fromfpd64	out	missing: decimal floating point is not provided
+c23	math.h	fromfpxd128	out	missing: decimal floating point is not provided
+c23	math.h	fromfpxd32	out	missing: decimal floating point is not provided
+c23	math.h	fromfpxd64	out	missing: decimal floating point is not provided
+c23	math.h	getpayloadd128	out	missing: decimal floating point is not provided
+c23	math.h	getpayloadd32	out	missing: decimal floating point is not provided
+c23	math.h	getpayloadd64	out	missing: decimal floating point is not provided
+c23	math.h	hypotd128	out	missing: decimal floating point is not provided
+c23	math.h	hypotd32	out	missing: decimal floating point is not provided
+c23	math.h	hypotd64	out	missing: decimal floating point is not provided
+c23	math.h	ilogbd128	out	missing: decimal floating point is not provided
+c23	math.h	ilogbd32	out	missing: decimal floating point is not provided
+c23	math.h	ilogbd64	out	missing: decimal floating point is not provided
+c23	math.h	ldexpd128	out	missing: decimal floating point is not provided
+c23	math.h	ldexpd32	out	missing: decimal floating point is not provided
+c23	math.h	ldexpd64	out	missing: decimal floating point is not provided
+c23	math.h	lgammad128	out	missing: decimal floating point is not provided
+c23	math.h	lgammad32	out	missing: decimal floating point is not provided
+c23	math.h	lgammad64	out	missing: decimal floating point is not provided
+c23	math.h	llogbd128	out	missing: decimal floating point is not provided
+c23	math.h	llogbd32	out	missing: decimal floating point is not provided
+c23	math.h	llogbd64	out	missing: decimal floating point is not provided
+c23	math.h	llquantexpd128	out	missing: decimal floating point is not provided
+c23	math.h	llquantexpd32	out	missing: decimal floating point is not provided
+c23	math.h	llquantexpd64	out	missing: decimal floating point is not provided
+c23	math.h	llrintd128	out	missing: decimal floating point is not provided
+c23	math.h	llrintd32	out	missing: decimal floating point is not provided
+c23	math.h	llrintd64	out	missing: decimal floating point is not provided
+c23	math.h	llroundd128	out	missing: decimal floating point is not provided
+c23	math.h	llroundd32	out	missing: decimal floating point is not provided
+c23	math.h	llroundd64	out	missing: decimal floating point is not provided
+c23	math.h	log10d128	out	missing: decimal floating point is not provided
+c23	math.h	log10d32	out	missing: decimal floating point is not provided
+c23	math.h	log10d64	out	missing: decimal floating point is not provided
+c23	math.h	log10p1d128	out	missing: decimal floating point is not provided
+c23	math.h	log10p1d32	out	missing: decimal floating point is not provided
+c23	math.h	log10p1d64	out	missing: decimal floating point is not provided
+c23	math.h	log1pd128	out	missing: decimal floating point is not provided
+c23	math.h	log1pd32	out	missing: decimal floating point is not provided
+c23	math.h	log1pd64	out	missing: decimal floating point is not provided
+c23	math.h	log2d128	out	missing: decimal floating point is not provided
+c23	math.h	log2d32	out	missing: decimal floating point is not provided
+c23	math.h	log2d64	out	missing: decimal floating point is not provided
+c23	math.h	log2p1d128	out	missing: decimal floating point is not provided
+c23	math.h	log2p1d32	out	missing: decimal floating point is not provided
+c23	math.h	log2p1d64	out	missing: decimal floating point is not provided
+c23	math.h	logbd128	out	missing: decimal floating point is not provided
+c23	math.h	logbd32	out	missing: decimal floating point is not provided
+c23	math.h	logbd64	out	missing: decimal floating point is not provided
+c23	math.h	logd128	out	missing: decimal floating point is not provided
+c23	math.h	logd32	out	missing: decimal floating point is not provided
+c23	math.h	logd64	out	missing: decimal floating point is not provided
+c23	math.h	logp1d128	out	missing: decimal floating point is not provided
+c23	math.h	logp1d32	out	missing: decimal floating point is not provided
+c23	math.h	logp1d64	out	missing: decimal floating point is not provided
+c23	math.h	lrintd128	out	missing: decimal floating point is not provided
+c23	math.h	lrintd32	out	missing: decimal floating point is not provided
+c23	math.h	lrintd64	out	missing: decimal floating point is not provided
+c23	math.h	lroundd128	out	missing: decimal floating point is not provided
+c23	math.h	lroundd32	out	missing: decimal floating point is not provided
+c23	math.h	lroundd64	out	missing: decimal floating point is not provided
+c23	math.h	modfd128	out	missing: decimal floating point is not provided
+c23	math.h	modfd32	out	missing: decimal floating point is not provided
+c23	math.h	modfd64	out	missing: decimal floating point is not provided
+c23	math.h	nand128	out	missing: decimal floating point is not provided
+c23	math.h	nand32	out	missing: decimal floating point is not provided
+c23	math.h	nand64	out	missing: decimal floating point is not provided
+c23	math.h	nearbyintd128	out	missing: decimal floating point is not provided
+c23	math.h	nearbyintd32	out	missing: decimal floating point is not provided
+c23	math.h	nearbyintd64	out	missing: decimal floating point is not provided
+c23	math.h	nextafterd128	out	missing: decimal floating point is not provided
+c23	math.h	nextafterd32	out	missing: decimal floating point is not provided
+c23	math.h	nextafterd64	out	missing: decimal floating point is not provided
+c23	math.h	nextdownd128	out	missing: decimal floating point is not provided
+c23	math.h	nextdownd32	out	missing: decimal floating point is not provided
+c23	math.h	nextdownd64	out	missing: decimal floating point is not provided
+c23	math.h	nexttowardd128	out	missing: decimal floating point is not provided
+c23	math.h	nexttowardd32	out	missing: decimal floating point is not provided
+c23	math.h	nexttowardd64	out	missing: decimal floating point is not provided
+c23	math.h	nextupd128	out	missing: decimal floating point is not provided
+c23	math.h	nextupd32	out	missing: decimal floating point is not provided
+c23	math.h	nextupd64	out	missing: decimal floating point is not provided
+c23	math.h	powd128	out	missing: decimal floating point is not provided
+c23	math.h	powd32	out	missing: decimal floating point is not provided
+c23	math.h	powd64	out	missing: decimal floating point is not provided
+c23	math.h	pownd128	out	missing: decimal floating point is not provided
+c23	math.h	pownd32	out	missing: decimal floating point is not provided
+c23	math.h	pownd64	out	missing: decimal floating point is not provided
+c23	math.h	powrd128	out	missing: decimal floating point is not provided
+c23	math.h	powrd32	out	missing: decimal floating point is not provided
+c23	math.h	powrd64	out	missing: decimal floating point is not provided
+c23	math.h	quantized128	out	missing: decimal floating point is not provided
+c23	math.h	quantized32	out	missing: decimal floating point is not provided
+c23	math.h	quantized64	out	missing: decimal floating point is not provided
+c23	math.h	quantumd128	out	missing: decimal floating point is not provided
+c23	math.h	quantumd32	out	missing: decimal floating point is not provided
+c23	math.h	quantumd64	out	missing: decimal floating point is not provided
+c23	math.h	remainderd128	out	missing: decimal floating point is not provided
+c23	math.h	remainderd32	out	missing: decimal floating point is not provided
+c23	math.h	remainderd64	out	missing: decimal floating point is not provided
+c23	math.h	rintd128	out	missing: decimal floating point is not provided
+c23	math.h	rintd32	out	missing: decimal floating point is not provided
+c23	math.h	rintd64	out	missing: decimal floating point is not provided
+c23	math.h	rootnd128	out	missing: decimal floating point is not provided
+c23	math.h	rootnd32	out	missing: decimal floating point is not provided
+c23	math.h	rootnd64	out	missing: decimal floating point is not provided
+c23	math.h	roundd128	out	missing: decimal floating point is not provided
+c23	math.h	roundd32	out	missing: decimal floating point is not provided
+c23	math.h	roundd64	out	missing: decimal floating point is not provided
+c23	math.h	roundevend128	out	missing: decimal floating point is not provided
+c23	math.h	roundevend32	out	missing: decimal floating point is not provided
+c23	math.h	roundevend64	out	missing: decimal floating point is not provided
+c23	math.h	rsqrtd128	out	missing: decimal floating point is not provided
+c23	math.h	rsqrtd32	out	missing: decimal floating point is not provided
+c23	math.h	rsqrtd64	out	missing: decimal floating point is not provided
+c23	math.h	samequantumd128	out	missing: decimal floating point is not provided
+c23	math.h	samequantumd32	out	missing: decimal floating point is not provided
+c23	math.h	samequantumd64	out	missing: decimal floating point is not provided
+c23	math.h	scalblnd128	out	missing: decimal floating point is not provided
+c23	math.h	scalblnd32	out	missing: decimal floating point is not provided
+c23	math.h	scalblnd64	out	missing: decimal floating point is not provided
+c23	math.h	scalbnd128	out	missing: decimal floating point is not provided
+c23	math.h	scalbnd32	out	missing: decimal floating point is not provided
+c23	math.h	scalbnd64	out	missing: decimal floating point is not provided
+c23	math.h	setpayloadd128	out	missing: decimal floating point is not provided
+c23	math.h	setpayloadd32	out	missing: decimal floating point is not provided
+c23	math.h	setpayloadd64	out	missing: decimal floating point is not provided
+c23	math.h	setpayloadsigd128	out	missing: decimal floating point is not provided
+c23	math.h	setpayloadsigd32	out	missing: decimal floating point is not provided
+c23	math.h	setpayloadsigd64	out	missing: decimal floating point is not provided
+c23	math.h	sind128	out	missing: decimal floating point is not provided
+c23	math.h	sind32	out	missing: decimal floating point is not provided
+c23	math.h	sind64	out	missing: decimal floating point is not provided
+c23	math.h	sinhd128	out	missing: decimal floating point is not provided
+c23	math.h	sinhd32	out	missing: decimal floating point is not provided
+c23	math.h	sinhd64	out	missing: decimal floating point is not provided
+c23	math.h	sinpid128	out	missing: decimal floating point is not provided
+c23	math.h	sinpid32	out	missing: decimal floating point is not provided
+c23	math.h	sinpid64	out	missing: decimal floating point is not provided
+c23	math.h	sqrtd128	out	missing: decimal floating point is not provided
+c23	math.h	sqrtd32	out	missing: decimal floating point is not provided
+c23	math.h	sqrtd64	out	missing: decimal floating point is not provided
+c23	math.h	tand128	out	missing: decimal floating point is not provided
+c23	math.h	tand32	out	missing: decimal floating point is not provided
+c23	math.h	tand64	out	missing: decimal floating point is not provided
+c23	math.h	tanhd128	out	missing: decimal floating point is not provided
+c23	math.h	tanhd32	out	missing: decimal floating point is not provided
+c23	math.h	tanhd64	out	missing: decimal floating point is not provided
+c23	math.h	tanpid128	out	missing: decimal floating point is not provided
+c23	math.h	tanpid32	out	missing: decimal floating point is not provided
+c23	math.h	tanpid64	out	missing: decimal floating point is not provided
+c23	math.h	tgammad128	out	missing: decimal floating point is not provided
+c23	math.h	tgammad32	out	missing: decimal floating point is not provided
+c23	math.h	tgammad64	out	missing: decimal floating point is not provided
+c23	math.h	totalorderd128	out	missing: decimal floating point is not provided
+c23	math.h	totalorderd32	out	missing: decimal floating point is not provided
+c23	math.h	totalorderd64	out	missing: decimal floating point is not provided
+c23	math.h	totalordermagd128	out	missing: decimal floating point is not provided
+c23	math.h	totalordermagd32	out	missing: decimal floating point is not provided
+c23	math.h	totalordermagd64	out	missing: decimal floating point is not provided
+c23	math.h	truncd128	out	missing: decimal floating point is not provided
+c23	math.h	truncd32	out	missing: decimal floating point is not provided
+c23	math.h	truncd64	out	missing: decimal floating point is not provided
+c23	math.h	ufromfpd128	out	missing: decimal floating point is not provided
+c23	math.h	ufromfpd32	out	missing: decimal floating point is not provided
+c23	math.h	ufromfpd64	out	missing: decimal floating point is not provided
+c23	math.h	ufromfpxd128	out	missing: decimal floating point is not provided
+c23	math.h	ufromfpxd32	out	missing: decimal floating point is not provided
+c23	math.h	ufromfpxd64	out	missing: decimal floating point is not provided
+c23	setjmp.h	__STDC_VERSION_SETJMP_H__	open	missing: header version macro not defined yet
+c23	stdarg.h	__STDC_VERSION_STDARG_H__	open	missing: header version macro not defined yet
+c23	stdarg.h stdio.h	vfprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h	vfscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h	vprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h	vscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h	vsnprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h	vsprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h	vsscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h wchar.h	vfwprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h stdio.h wchar.h	vfwscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h wchar.h	vsnwprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h wchar.h	vswprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h wchar.h	vswscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h wchar.h	vwprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdarg.h wchar.h	vwscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdatomic.h	__STDC_VERSION_STDATOMIC_H__	open	hidden: header version macro not defined yet
+c23	stddef.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stddef.h	__STDC_VERSION_STDDEF_H__	open	hidden: header version macro not defined yet
+c23	stddef.h	rsize_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdint.h	RSIZE_MAX	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdint.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdint.h	__STDC_VERSION_STDINT_H__	open	missing: header version macro not defined yet
+c23	stdio.h	L_tmpnam_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	TMP_MAX_S	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	__STDC_VERSION_STDIO_H__	open	missing: header version macro not defined yet
+c23	stdio.h	errno_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	fopen_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	fprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	freopen_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	fscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	gets_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	printf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	rsize_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	scanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	snprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	sprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	sscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	tmpfile_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h	tmpnam_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdio.h wchar.h	fwscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	__STDC_VERSION_STDLIB_H__	open	missing: header version macro not defined yet
+c23	stdlib.h	abort_handler_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	bsearch_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	constraint_handler_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	errno_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	getenv_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	ignore_handler_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	mbstowcs_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	qsort_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	rsize_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	set_constraint_handler_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	strfromd128	out	missing: decimal floating point is not provided
+c23	stdlib.h	strfromd32	out	missing: decimal floating point is not provided
+c23	stdlib.h	strfromd64	out	missing: decimal floating point is not provided
+c23	stdlib.h	strfromencbindN	out	missing: Annex H interchange and extended types are not provided
+c23	stdlib.h	strfromencdecdN	out	missing: Annex H interchange and extended types are not provided
+c23	stdlib.h	strfromencfN	out	missing: Annex H interchange and extended types are not provided
+c23	stdlib.h	strtod128	out	missing: decimal floating point is not provided
+c23	stdlib.h	strtod32	out	missing: decimal floating point is not provided
+c23	stdlib.h	strtod64	out	missing: decimal floating point is not provided
+c23	stdlib.h	strtoencbindN	out	missing: Annex H interchange and extended types are not provided
+c23	stdlib.h	strtoencdecdN	out	missing: Annex H interchange and extended types are not provided
+c23	stdlib.h	strtoencfN	out	missing: Annex H interchange and extended types are not provided
+c23	stdlib.h	wcstombs_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	stdlib.h	wctomb_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	__STDC_VERSION_STRING_H__	open	missing: header version macro not defined yet
+c23	string.h	errno_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	memcpy_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	memmove_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	memset_s	out	hidden: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	rsize_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strcat_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strcpy_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strerror_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strerrorlen_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strncat_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strncpy_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strnlen_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	string.h	strtok_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	tgmath.h	__STDC_VERSION_TGMATH_H__	open	missing: header version macro not defined yet
+c23	tgmath.h	d32add	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d32div	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d32fma	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d32mul	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d32sqrt	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d32sub	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d64add	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d64div	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d64fma	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d64mul	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d64sqrt	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d64sub	open	missing: type-generic form not implemented yet
+c23	tgmath.h	llquantexp	open	missing: type-generic form not implemented yet
+c23	tgmath.h	quantize	open	missing: type-generic form not implemented yet
+c23	tgmath.h	quantum	open	hidden: type-generic form not implemented yet
+c23	tgmath.h	samequantum	open	missing: type-generic form not implemented yet
+c23	time.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	time.h	__STDC_VERSION_TIME_H__	open	missing: header version macro not defined yet
+c23	time.h	asctime_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	time.h	ctime_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	time.h	errno_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	time.h	gmtime_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	time.h	localtime_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	time.h	rsize_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	__STDC_VERSION_WCHAR_H__	open	missing: header version macro not defined yet
+c23	wchar.h	errno_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	fwprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	mbsrtowcs_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	rsize_t	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	snwprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	swprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	swscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcrtomb_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcscat_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcscpy_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcsncat_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcsncpy_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcsnlen_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcsrtombs_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wcstod128	out	missing: decimal floating point is not provided
+c23	wchar.h	wcstod32	out	missing: decimal floating point is not provided
+c23	wchar.h	wcstod64	out	missing: decimal floating point is not provided
+c23	wchar.h	wcstoencbindN	out	missing: Annex H interchange and extended types are not provided
+c23	wchar.h	wcstoencdecdN	out	missing: Annex H interchange and extended types are not provided
+c23	wchar.h	wcstoencfN	out	missing: Annex H interchange and extended types are not provided
+c23	wchar.h	wcstok_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wmemcpy_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wmemmove_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+c23	wchar.h	wscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
+posix2024	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
+posix2024	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
+posix2024	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
+posix2024	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
+posix2024	fcntl.h	F_GETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OFD_GETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OFD_SETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OFD_SETLKW	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OWNER_PGRP	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_OWNER_PID	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	F_SETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+posix2024	fcntl.h	member:structure:f_owner_ex.pid	open	F_SETOWN_EX and open file description locks are not implemented yet
+posix2024	fcntl.h	member:structure:f_owner_ex.type	open	F_SETOWN_EX and open file description locks are not implemented yet
+posix2024	fcntl.h	structure:f_owner_ex	open	F_SETOWN_EX and open file description locks are not implemented yet
+posix2024	limits.h	AIO_LISTIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	AIO_PRIO_DELTA_MAX	open	missing: may be omitted when sysconf() reports it; _SC_AIO_PRIO_DELTA_MAX is missing too
+posix2024	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
+posix2024	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	IOV_MAX	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	limits.h	MQ_OPEN_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	NZERO	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	PAGE_SIZE	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	POSIX_ALLOC_SIZE_MIN	open	missing: may be omitted when pathconf() reports it; _PC_ALLOC_SIZE_MIN is missing too
+posix2024	limits.h	POSIX_REC_INCR_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_INCR_XFER_SIZE is missing too
+posix2024	limits.h	POSIX_REC_MAX_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MAX_XFER_SIZE is missing too
+posix2024	limits.h	POSIX_REC_MIN_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MIN_XFER_SIZE is missing too
+posix2024	limits.h	POSIX_REC_XFER_ALIGN	open	missing: may be omitted when pathconf() reports it; _PC_REC_XFER_ALIGN is missing too
+posix2024	limits.h	RTSIG_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	SEM_NSEMS_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	SIGQUEUE_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	SS_REPL_MAX	open	missing: may be omitted when sysconf() reports it; _SC_SS_REPL_MAX is missing too
+posix2024	limits.h	STREAM_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	SYMLINK_MAX	open	missing: not defined yet
+posix2024	limits.h	SYMLOOP_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	TEXTDOMAIN_MAX	open	missing: may be omitted when pathconf() reports it; _PC_TEXTDOMAIN_MAX is missing too
+posix2024	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	_POSIX_SS_REPL_MAX	open	missing: not defined yet
+posix2024	regex.h	REG_MINIMAL	open	missing: the regex engine has no minimal repetition yet
+posix2024	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
+posix2024	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
+posix2024	sched.h	member:structure:sched_param.sched_ss_low_priority	out	SS option (sporadic server) not provided
+posix2024	sched.h	member:structure:sched_param.sched_ss_max_repl	out	SS option (sporadic server) not provided
+posix2024	sched.h	member:structure:sched_param.sched_ss_repl_period	out	SS option (sporadic server) not provided
+posix2024	stdlib.h	setkey	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	sys/mman.h	O_CLOEXEC	out	hidden: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	O_CLOFORK	out	hidden: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	O_CREAT	out	hidden: SHM option (shared memory objects) not provided
+posix2024	sys/mman.h	O_EXCL	out	hidden: SHM option (shared memory objects) not provided
+posix2024	sys/mman.h	O_RDONLY	out	hidden: SHM option (shared memory objects) not provided
+posix2024	sys/mman.h	O_RDWR	out	hidden: SHM option (shared memory objects) not provided
+posix2024	sys/mman.h	O_TRUNC	out	hidden: SHM option (shared memory objects) not provided
+posix2024	sys/mman.h	O_WRONLY	out	hidden: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE_CONTIG	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	POSIX_TYPED_MEM_MAP_ALLOCATABLE	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
+posix2024	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
+posix2024	sys/stat.h	S_IFMT	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	sys/stat.h	S_ISVTX	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	termios.h	BSDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	CBAUD	allowed	missing: reserved for extensions, not required
+posix2024	termios.h	CRDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	DEFECHO	allowed	missing: reserved for extensions, not required
+posix2024	termios.h	ECHOCTL	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	ECHOKE	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	ECHOPRT	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	EXTA	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	EXTB	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	FFDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	FLUSHO	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	LOBLK	allowed	missing: reserved for extensions, not required
+posix2024	termios.h	NLDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	OCRNL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	termios.h	OFDEL	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	OFILL	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	ONLCR	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	termios.h	ONLRET	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	termios.h	ONOCR	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	termios.h	PENDIN	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	SWTCH	allowed	missing: reserved for extensions, not required
+posix2024	termios.h	TABDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	VDISCARD	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	VDSUSP	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	VLNEXT	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	VREPRINT	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
+posix2024	termios.h	VTDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
+posix2024	unistd.h	F_LOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	unistd.h	F_TEST	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	unistd.h	F_TLOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	unistd.h	F_ULOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	unistd.h	_PC_ALLOC_SIZE_MIN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_ASYNC_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_FALLOC	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_PRIO_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_REC_INCR_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_REC_MAX_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_REC_MIN_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_REC_XFER_ALIGN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_PC_TIMESTAMP_RESOLUTION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_POSIX2_CHAR_TERM	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_C_DEV	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_FORT_RUN	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_LOCALEDEF	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_SW_DEV	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_SYMLINKS	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_ADVISORY_INFO	open	hidden: option macro not defined yet
+posix2024	unistd.h	_POSIX_ASYNC_IO	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_DEVICE_CONTROL	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_FALLOC	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_PRIO_IO	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_REALTIME_SIGNALS	open	hidden: option macro not defined yet
+posix2024	unistd.h	_POSIX_SPORADIC_SERVER	open	hidden: option macro not defined yet
+posix2024	unistd.h	_POSIX_SYNC_IO	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_THREAD_PRIORITY_SCHEDULING	open	hidden: option macro not defined yet
+posix2024	unistd.h	_POSIX_THREAD_PRIO_INHERIT	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_THREAD_SPORADIC_SERVER	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_TYPED_MEMORY_OBJECTS	open	hidden: option macro not defined yet
+posix2024	unistd.h	_POSIX_V7_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V7_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V7_LP64_OFF64	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V7_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V8_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V8_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V8_LP64_OFF64	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
+posix2024	unistd.h	_SC_ADVISORY_INFO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_AIO_PRIO_DELTA_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_DEVICE_CONTROL	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_IPV6	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_PRIORITIZED_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_RAW_SOCKETS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_SEM_VALUE_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_SS_REPL_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_THREAD_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_TYPED_MEMORY_OBJECTS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_CRYPT	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_ENH_I18N	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_REALTIME	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_REALTIME_THREADS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_UNIX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_UUCP	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_SC_XOPEN_VERSION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+posix2024	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
+posix2024	unistd.h	_XOPEN_UUCP	open	missing: option macro not defined yet
+posix2024	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
+posix2024	unistd.h	encrypt	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+xopen800	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
+xopen800	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
+xopen800	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
+xopen800	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
+xopen800	fcntl.h	F_GETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OFD_GETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OFD_SETLK	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OFD_SETLKW	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OWNER_PGRP	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_OWNER_PID	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	F_SETOWN_EX	open	missing: open file description locks and F_SETOWN_EX are not implemented yet
+xopen800	fcntl.h	member:structure:f_owner_ex.pid	open	F_SETOWN_EX and open file description locks are not implemented yet
+xopen800	fcntl.h	member:structure:f_owner_ex.type	open	F_SETOWN_EX and open file description locks are not implemented yet
+xopen800	fcntl.h	structure:f_owner_ex	open	F_SETOWN_EX and open file description locks are not implemented yet
+xopen800	limits.h	AIO_LISTIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	AIO_PRIO_DELTA_MAX	open	missing: may be omitted when sysconf() reports it; _SC_AIO_PRIO_DELTA_MAX is missing too
+xopen800	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
+xopen800	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	MQ_OPEN_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	PAGE_SIZE	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	POSIX_ALLOC_SIZE_MIN	open	missing: may be omitted when pathconf() reports it; _PC_ALLOC_SIZE_MIN is missing too
+xopen800	limits.h	POSIX_REC_INCR_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_INCR_XFER_SIZE is missing too
+xopen800	limits.h	POSIX_REC_MAX_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MAX_XFER_SIZE is missing too
+xopen800	limits.h	POSIX_REC_MIN_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MIN_XFER_SIZE is missing too
+xopen800	limits.h	POSIX_REC_XFER_ALIGN	open	missing: may be omitted when pathconf() reports it; _PC_REC_XFER_ALIGN is missing too
+xopen800	limits.h	RTSIG_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	SEM_NSEMS_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	SIGQUEUE_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	SS_REPL_MAX	open	missing: may be omitted when sysconf() reports it; _SC_SS_REPL_MAX is missing too
+xopen800	limits.h	STREAM_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	SYMLINK_MAX	open	missing: not defined yet
+xopen800	limits.h	SYMLOOP_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	TEXTDOMAIN_MAX	open	missing: may be omitted when pathconf() reports it; _PC_TEXTDOMAIN_MAX is missing too
+xopen800	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	_POSIX_SS_REPL_MAX	open	missing: not defined yet
+xopen800	regex.h	REG_MINIMAL	open	missing: the regex engine has no minimal repetition yet
+xopen800	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
+xopen800	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
+xopen800	sched.h	member:structure:sched_param.sched_ss_low_priority	out	SS option (sporadic server) not provided
+xopen800	sched.h	member:structure:sched_param.sched_ss_max_repl	out	SS option (sporadic server) not provided
+xopen800	sched.h	member:structure:sched_param.sched_ss_repl_period	out	SS option (sporadic server) not provided
+xopen800	sys/mman.h	O_CLOEXEC	out	hidden: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	O_CLOFORK	out	hidden: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	O_CREAT	out	hidden: SHM option (shared memory objects) not provided
+xopen800	sys/mman.h	O_EXCL	out	hidden: SHM option (shared memory objects) not provided
+xopen800	sys/mman.h	O_RDONLY	out	hidden: SHM option (shared memory objects) not provided
+xopen800	sys/mman.h	O_RDWR	out	hidden: SHM option (shared memory objects) not provided
+xopen800	sys/mman.h	O_TRUNC	out	hidden: SHM option (shared memory objects) not provided
+xopen800	sys/mman.h	O_WRONLY	out	hidden: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE_CONTIG	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	POSIX_TYPED_MEM_MAP_ALLOCATABLE	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
+xopen800	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
+xopen800	termios.h	CBAUD	allowed	missing: reserved for extensions, not required
+xopen800	termios.h	DEFECHO	allowed	missing: reserved for extensions, not required
+xopen800	termios.h	ECHOCTL	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	ECHOKE	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	ECHOPRT	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	EXTA	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	EXTB	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	FLUSHO	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	LOBLK	allowed	missing: reserved for extensions, not required
+xopen800	termios.h	PENDIN	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	SWTCH	allowed	missing: reserved for extensions, not required
+xopen800	termios.h	VDISCARD	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	VDSUSP	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	VLNEXT	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	VREPRINT	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
+xopen800	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
+xopen800	unistd.h	_PC_ALLOC_SIZE_MIN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_ASYNC_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_FALLOC	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_PRIO_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_REC_INCR_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_REC_MAX_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_REC_MIN_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_REC_XFER_ALIGN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_PC_TIMESTAMP_RESOLUTION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_POSIX2_CHAR_TERM	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_C_DEV	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_FORT_RUN	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_LOCALEDEF	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_SW_DEV	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_SYMLINKS	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_ADVISORY_INFO	open	hidden: option macro not defined yet
+xopen800	unistd.h	_POSIX_ASYNC_IO	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_DEVICE_CONTROL	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_FALLOC	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_PRIO_IO	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_REALTIME_SIGNALS	open	hidden: option macro not defined yet
+xopen800	unistd.h	_POSIX_SPORADIC_SERVER	open	hidden: option macro not defined yet
+xopen800	unistd.h	_POSIX_SYNC_IO	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_THREAD_PRIORITY_SCHEDULING	open	hidden: option macro not defined yet
+xopen800	unistd.h	_POSIX_THREAD_PRIO_INHERIT	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_THREAD_SPORADIC_SERVER	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_TYPED_MEMORY_OBJECTS	open	hidden: option macro not defined yet
+xopen800	unistd.h	_POSIX_V7_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V7_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V7_LP64_OFF64	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V7_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V8_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V8_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V8_LP64_OFF64	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
+xopen800	unistd.h	_SC_ADVISORY_INFO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_AIO_PRIO_DELTA_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_DEVICE_CONTROL	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_IPV6	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_PRIORITIZED_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_RAW_SOCKETS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_SEM_VALUE_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_SS_REPL_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_THREAD_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_TYPED_MEMORY_OBJECTS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_CRYPT	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_ENH_I18N	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_REALTIME	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_REALTIME_THREADS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_UNIX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_UUCP	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_SC_XOPEN_VERSION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
+xopen800	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
+xopen800	unistd.h	_XOPEN_ENH_I18N	open	missing: option macro not defined yet
+xopen800	unistd.h	_XOPEN_REALTIME	open	missing: option macro not defined yet
+xopen800	unistd.h	_XOPEN_REALTIME_THREADS	open	missing: option macro not defined yet
+xopen800	unistd.h	_XOPEN_UNIX	open	missing: option macro not defined yet
+xopen800	unistd.h	_XOPEN_UUCP	open	missing: option macro not defined yet
+xopen800	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
+posix2024	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag
+xopen800	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag
