@@ -280,6 +280,7 @@ ATF_TC_HEAD(dup_max, tc)
 
 ATF_TC_BODY(dup_max, tc)
 {
+	char tmpl[] = "dup.XXXXXX";
 	struct rlimit res;
 	int *buf, fd, sta;
 	size_t i, n;
@@ -309,18 +310,20 @@ ATF_TC_BODY(dup_max, tc)
 		if (buf == NULL)
 			_exit(EX_OSERR);
 
-		buf[0] = mkstemp(path);
+		buf[0] = mkstemp(tmpl);
 
 		if (buf[0] < 0)
 			_exit(EX_OSERR);
 
 		for (i = 1; i < n; i++) {
 
-			buf[i] = open(path, O_RDONLY);
+			buf[i] = open(tmpl, O_RDONLY);
 
 			if (buf[i] < 0)
 				_exit(EX_OSERR);
 		}
+
+		(void)unlink(tmpl);
 
 		errno = 0;
 		fd = dup(buf[0]);

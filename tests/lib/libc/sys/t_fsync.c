@@ -97,7 +97,7 @@ ATF_TC_BODY(fsync_sync, tc)
 
 	for (i = 0; i < 10; i++) {
 
-		(void)snprintf(buf, sizeof(buf), "t_fsync-%d", i);
+		(void)snprintf(buf, sizeof(buf), "t_fsync-%d.XXXXXX", i);
 
 		fd = mkstemp(buf);
 
