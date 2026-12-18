@@ -193,6 +193,16 @@ extern void (*uvm_shmfork)(struct vmspace *, struct vmspace *);
 
 #else /* !_KERNEL */
 
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
+    defined(_NETBSD_SOURCE)
+#include <sys/common_int_types.h>
+#ifndef	_BSD_INTPTR_T_
+typedef	__intptr_t	intptr_t;
+#define	_BSD_INTPTR_T_
+#endif
+#define	SHM_FAILED	((void *)(intptr_t)-1)	/* shmat failure */
+#endif
+
 __BEGIN_DECLS
 void	*shmat(int, const void *, int);
 int	shmctl(int, int, struct shmid_ds *) __RENAME(__shmctl50);

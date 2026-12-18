@@ -42,6 +42,8 @@ typedef enum {
 	leaf
 } VISIT;
 
+typedef void posix_tnode;	/* tree node (POSIX.1-2024) */
+
 #ifdef _SEARCH_PRIVATE
 typedef struct node {
 	char         *key;
@@ -76,13 +78,14 @@ void	*lsearch(const void *, void *, size_t *, size_t,
 void	 insque(void *, void *);
 void	 remque(void *);
 
-void	*tdelete(const void * __restrict, void ** __restrict,
+void	*tdelete(const void * __restrict, posix_tnode ** __restrict,
 		      int (*)(const void *, const void *));
-void	*tfind(const void *, void * const *,
+posix_tnode *tfind(const void *, posix_tnode * const *,
 		      int (*)(const void *, const void *));
-void	*tsearch(const void *, void **, 
+posix_tnode *tsearch(const void *, posix_tnode **,
 		      int (*)(const void *, const void *));
-void	 twalk(const void *, void (*)(const void *, VISIT, int));
+void	 twalk(const posix_tnode *,
+		      void (*)(const posix_tnode *, VISIT, int));
 __END_DECLS
 
 #endif /* !_SEARCH_H_ */

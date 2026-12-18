@@ -31,7 +31,7 @@
 .\"
 .\"     @(#)fnmatch.3	8.3 (Berkeley) 4/28/95
 .\"
-.Dd November 30, 2010
+.Dd December 18, 2026
 .Dt FNMATCH 3
 .Os
 .Sh NAME
@@ -102,6 +102,9 @@ rest after successful
 matching.
 .It Dv FNM_CASEFOLD
 The pattern is matched in a case-insensitive fashion.
+.It Dv FNM_IGNORECASE
+The same as
+.Dv FNM_CASEFOLD .
 .El
 .Sh RETURN VALUES
 The

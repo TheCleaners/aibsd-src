@@ -311,6 +311,11 @@ __END_DECLS
 #define PTHREAD_ONCE_INIT		_PTHREAD_ONCE_INIT
 #define PTHREAD_RWLOCK_INITIALIZER	_PTHREAD_RWLOCK_INITIALIZER
 #define PTHREAD_SPINLOCK_INITIALIZER	_PTHREAD_SPINLOCK_INITIALIZER
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
+    defined(_NETBSD_SOURCE)
+/* pthread_t is a pointer; no thread has a null one. */
+#define	PTHREAD_NULL			((pthread_t)0)
+#endif
 
 /*
  * Use macros to rename many pthread functions to the corresponding

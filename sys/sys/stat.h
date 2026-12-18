@@ -173,6 +173,16 @@ struct stat {
 #define	S_ISBLK(m)	(((m) & _S_IFMT) == _S_IFBLK)	/* block special */
 #define	S_ISREG(m)	(((m) & _S_IFMT) == _S_IFREG)	/* regular file */
 #define	S_ISFIFO(m)	(((m) & _S_IFMT) == _S_IFIFO)	/* fifo */
+/*
+ * Message queues, semaphores, shared memory and typed memory objects
+ * are not distinct file types here.
+ */
+#define	S_TYPEISMQ(buf)		0
+#define	S_TYPEISSEM(buf)	0
+#define	S_TYPEISSHM(buf)	0
+#if (_POSIX_C_SOURCE - 0) >= 200112L || defined(_NETBSD_SOURCE)
+#define	S_TYPEISTMO(buf)	0
+#endif
 #if ((_POSIX_C_SOURCE - 0) >= 200112L) || defined(_XOPEN_SOURCE) || \
     defined(_NETBSD_SOURCE)
 #define	S_ISLNK(m)	(((m) & _S_IFMT) == _S_IFLNK)	/* symbolic link */

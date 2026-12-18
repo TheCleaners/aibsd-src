@@ -53,13 +53,17 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <fnmatch.h>
+#include <ftw.h>
 #include <langinfo.h>
 #include <limits.h>
 #include <locale.h>
+#include <pthread.h>
+#include <search.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/shm.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -86,6 +90,14 @@
 #if !defined(FNM_CASEFOLD) || !defined(IXANY) || !defined(TCP_NODELAY) || \
     !defined(_SC_NPROCESSORS_CONF) || !defined(_SC_NPROCESSORS_ONLN)
 #error "a POSIX.1-2024 constant is hidden"
+#endif
+#if !defined(FNM_IGNORECASE) || !defined(FTW_XDEV) || !defined(NSIG_MAX) || \
+    !defined(_SC_NSIG) || !defined(_PC_TEXTDOMAIN_MAX) || \
+    !defined(SHM_FAILED) || !defined(PTHREAD_NULL) || \
+    !defined(S_TYPEISMQ) || !defined(S_TYPEISSEM) || !defined(S_TYPEISSHM) || \
+    !defined(S_TYPEISTMO)
+#error "a POSIX.1-2024 name from <fnmatch.h>, <ftw.h>, <limits.h>, \
+<unistd.h>, <sys/shm.h>, <pthread.h> or <sys/stat.h> is missing"
 #endif
 
 /* Declarations only need to be visible; taking the address checks that. */
@@ -265,6 +277,67 @@ ATF_TC_BODY(cmsg_cloexec, tc)
 	ATF_CHECK(fcntl(fd, F_GETFD) & FD_CLOEXEC);
 }
 
+static int
+cmp_int(const void *a, const void *b)
+{
+	return *(const int *)a - *(const int *)b;
+}
+
+static int nftw_seen;
+
+static int
+nftw_count(const char *path, const struct stat *st, int flag, struct FTW *f)
+{
+	nftw_seen++;
+	return 0;
+}
+
+ATF_TC_WITHOUT_HEAD(names_2024);
+ATF_TC_BODY(names_2024, tc)
+{
+	static int keys[] = { 3, 1, 2 };
+	posix_tnode *root = NULL, *node;
+	intptr_t failed = (intptr_t)SHM_FAILED;
+	pthread_t none = PTHREAD_NULL;
+	struct stat st;
+	long name_max, nsig;
+	size_t i;
+
+	ATF_CHECK_EQ(FNM_IGNORECASE, FNM_CASEFOLD);
+	ATF_CHECK_EQ(fnmatch("A*C", "abc", FNM_IGNORECASE), 0);
+
+	/* the signal count: NSIG, bounded by NSIG_MAX */
+	nsig = sysconf(_SC_NSIG);
+	ATF_CHECK_EQ(nsig, SIGRTMAX + 1);
+	ATF_CHECK(nsig <= NSIG_MAX);
+
+	/* a text domain is "<domain>.mo" in the directory */
+	name_max = pathconf("/", _PC_NAME_MAX);
+	ATF_REQUIRE(name_max > 3);
+	ATF_CHECK_EQ(pathconf("/", _PC_TEXTDOMAIN_MAX), name_max - 3);
+	ATF_CHECK(pathconf("/", _PC_TEXTDOMAIN_MAX) >= _POSIX_NAME_MAX - 3);
+
+	for (i = 0; i < __arraycount(keys); i++)
+		ATF_REQUIRE(tsearch(&keys[i], &root, cmp_int) != NULL);
+	node = tfind(&keys[1], &root, cmp_int);
+	ATF_REQUIRE(node != NULL);
+	ATF_CHECK_EQ(**(int **)node, 1);
+
+	ATF_CHECK_EQ(failed, -1);
+	ATF_CHECK(shmat(-1, NULL, 0) == SHM_FAILED);
+
+	ATF_CHECK(!pthread_equal(none, pthread_self()));
+
+	ATF_REQUIRE(stat("/", &st) == 0);
+	ATF_CHECK(!S_TYPEISMQ(&st) && !S_TYPEISSEM(&st) &&
+	    !S_TYPEISSHM(&st) && !S_TYPEISTMO(&st));
+
+	/* FTW_XDEV is accepted; within one device it changes nothing */
+	nftw_seen = 0;
+	ATF_REQUIRE(nftw("/dev/null", nftw_count, 4, FTW_XDEV) == 0);
+	ATF_CHECK_EQ(nftw_seen, 1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, limits);
@@ -275,5 +348,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, renameat_stdio);
 	ATF_TP_ADD_TC(tp, asprintf_base);
 	ATF_TP_ADD_TC(tp, cmsg_cloexec);
+	ATF_TP_ADD_TC(tp, names_2024);
 	return atf_no_error();
 }

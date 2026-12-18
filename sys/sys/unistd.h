@@ -365,6 +365,7 @@
 #define	_SC_V8_ILP32_OFFBIG		3006
 #define	_SC_V8_LP64_OFF64		3007
 #define	_SC_V8_LPBIG_OFFBIG		3008
+#define	_SC_NSIG			3009
 #endif
 
 /* Extensions found in Solaris and Linux. */

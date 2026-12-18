@@ -352,6 +352,11 @@ The number of timers available for
 .Xr timer_create 2 .
 This is also known as
 .Dv _POSIX_TIMER_MAX .
+.It Dv _SC_NSIG
+The highest supported signal number plus one,
+.Dv NSIG ;
+never more than
+.Dv NSIG_MAX .
 .El
 .Sh RETURN VALUES
 If the call to

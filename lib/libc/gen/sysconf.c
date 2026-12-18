@@ -54,6 +54,7 @@ __RCSID("$NetBSD: sysconf.c,v 1.45 2024/12/22 23:17:26 riastradh Exp $");
 #include <unistd.h>
 #include <paths.h>
 #include <pwd.h>
+#include <signal.h>
 
 #ifdef __weak_alias
 __weak_alias(sysconf,__sysconf)
@@ -453,6 +454,9 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 		return _POSIX_SIGQUEUE_MAX;
 	case _SC_REALTIME_SIGNALS:
 		return 200112L;
+
+	case _SC_NSIG:
+		return NSIG;
 
 /* programming environments: see <sys/unistd.h> */
 	case _SC_V6_ILP32_OFF32:

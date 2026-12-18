@@ -139,6 +139,7 @@
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
     defined(_NETBSD_SOURCE)
 #define	GETENTROPY_MAX		256
+#define	NSIG_MAX		64	/* sysconf(_SC_NSIG) */
 #endif
 
 #endif /* _POSIX_C_SOURCE || _XOPEN_SOURCE || _NETBSD_SOURCE */
