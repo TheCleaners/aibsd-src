@@ -6040,7 +6040,7 @@ zfs_netbsd_pathconf(void *v)
 			*ap->a_retval = _POSIX_VDISABLE;
 			return (0);
 		default:
-			return (EINVAL);
+			return (genfs_pathconf(ap));
 		}
 		/* NOTREACHED */
 	}

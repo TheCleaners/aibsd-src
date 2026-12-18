@@ -37,6 +37,7 @@
 #include <libgen.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <unistd.h>
 
 #include <rump/rump_syscalls.h>
@@ -736,6 +737,29 @@ symlink_root(const atf_tc_t *tc, const char *mp)
 }
 
 static void
+pathconf_symlinks(const atf_tc_t *tc, const char *mp)
+{
+	const bool has_symlinks = !(FSTYPE_SYSVBFS(tc) || FSTYPE_MSDOS(tc));
+	long val;
+
+	/* POSIX: both names answer on every file system. */
+	errno = 0;
+	val = rump_sys_pathconf(mp, _PC_2_SYMLINKS);
+	if (val == -1)
+		atf_tc_fail_errno("pathconf _PC_2_SYMLINKS");
+	ATF_CHECK_EQ_MSG(val, has_symlinks ? 1 : 0,
+	    "_PC_2_SYMLINKS %ld", val);
+
+	errno = 0;
+	val = rump_sys_pathconf(mp, _PC_SYMLINK_MAX);
+	if (val == -1 && errno != 0)
+		atf_tc_fail_errno("pathconf _PC_SYMLINK_MAX");
+	if (val != -1)
+		ATF_CHECK_MSG(val >= _POSIX_SYMLINK_MAX,
+		    "_PC_SYMLINK_MAX %ld", val);
+}
+
+static void
 attrs(const atf_tc_t *tc, const char *mp)
 {
 	struct stat sb, sb2;
@@ -1145,6 +1169,7 @@ ATF_TC_FSAPPLY(rename_nametoolong, "rename to file with name too long");
 ATF_TC_FSAPPLY(symlink_zerolen, "symlink with target of length 0");
 ATF_TC_FSAPPLY(symlink_long, "symlink with target of length > 0");
 ATF_TC_FSAPPLY(symlink_root, "symlink to root directory");
+ATF_TC_FSAPPLY(pathconf_symlinks, "pathconf _PC_2_SYMLINKS and _PC_SYMLINK_MAX");
 ATF_TC_FSAPPLY(attrs, "check setting attributes works");
 ATF_TC_FSAPPLY(fcntl_lock, "check fcntl F_SETLK");
 ATF_TC_FSAPPLY(fcntl_getlock_pids,"fcntl F_GETLK w/ many procs, PR kern/44494");
@@ -1179,6 +1204,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_FSAPPLY(symlink_zerolen);
 	ATF_TP_FSAPPLY(symlink_long);
 	ATF_TP_FSAPPLY(symlink_root);
+	ATF_TP_FSAPPLY(pathconf_symlinks);
 	ATF_TP_FSAPPLY(attrs);
 	ATF_TP_FSAPPLY(fcntl_lock);
 	ATF_TP_FSAPPLY(fcntl_getlock_pids);

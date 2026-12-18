@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: puffs_vnops.c,v 1.227 2026/05/03 16:02:36 thorpej Ex
 #include <sys/vnode.h>
 #include <sys/proc.h>
 #include <sys/kernel.h> /* For hz, getticks() */
+#include <sys/unistd.h>
 
 #include <uvm/uvm.h>
 
@@ -2644,6 +2645,23 @@ puffs_vnop_pathconf(void *v)
 	if (!error)
 		*ap->a_retval = pathconf_msg->pvnr_retval;
 	PUFFS_MSG_RELEASE(pathconf);
+
+	/*
+	 * Names the server does not know but the kernel can answer:
+	 * symbolic links exist when the server implements symlink.
+	 */
+	if (error == EINVAL) {
+		switch (ap->a_name) {
+		case _PC_2_SYMLINKS:
+			*ap->a_retval = EXISTSOP(pmp, SYMLINK) ? 1 : 0;
+			error = 0;
+			break;
+		case _PC_SYMLINK_MAX:
+			*ap->a_retval = MAXPATHLEN;
+			error = 0;
+			break;
+		}
+	}
 
 	return error;
 }

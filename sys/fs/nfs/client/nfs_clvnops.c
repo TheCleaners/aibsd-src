@@ -3495,6 +3495,9 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 	case _PC_SYMLINK_MAX:
 		*ap->a_retval = NFS_MAXPATHLEN;
 		break;
+	case _PC_2_SYMLINKS:
+		*ap->a_retval = 1;
+		break;
 
 	default:
 		error = EINVAL;
