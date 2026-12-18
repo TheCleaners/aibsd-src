@@ -115,6 +115,9 @@
 #define LONG_BIT	32
 #define WORD_BIT	32
 
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)	/* LEGACY, gone in Issue 7 */
+
 #ifndef DBL_DIG
 #ifdef __DBL_DIG__
 #define DBL_DIG         __DBL_DIG__
@@ -160,6 +163,7 @@
 #define FLT_MIN		__FLT_MIN__
 #else
 #define FLT_MIN		1.17549435E-38F
+#endif
 #endif
 #endif
 

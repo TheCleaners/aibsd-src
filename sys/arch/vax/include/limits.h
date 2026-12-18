@@ -80,6 +80,8 @@
 #define LONG_BIT	32
 #define WORD_BIT	32
 
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)	/* LEGACY, gone in Issue 7 */
 #define DBL_DIG         16
 #define DBL_MAX         1.701411834604692294E+38
 #define DBL_MIN         2.938735877055718770E-39
@@ -87,6 +89,7 @@
 #define FLT_DIG         6
 #define FLT_MAX         1.70141173E+38F
 #define FLT_MIN         2.93873588E-39F
+#endif
 #endif
 
 #endif /* _MACHINE_LIMITS_H_ */

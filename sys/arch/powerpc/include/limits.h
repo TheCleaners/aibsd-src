@@ -109,6 +109,8 @@
 #endif
 #define WORD_BIT	32
 
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)	/* LEGACY, gone in Issue 7 */
 #define DBL_DIG		__DBL_DIG__
 #define DBL_MAX		__DBL_MAX__
 #define DBL_MIN		__DBL_MIN__
@@ -116,6 +118,7 @@
 #define FLT_DIG		__FLT_DIG__
 #define FLT_MAX		__FLT_MAX__
 #define FLT_MIN		__FLT_MIN__
+#endif
 #endif
 
 #endif /* _POWERPC_LIMITS_H_ */

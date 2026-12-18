@@ -78,6 +78,8 @@
 #define LONG_BIT	(__SIZEOF_LONG__ * 8)
 #define WORD_BIT	(__SIZEOF_INT__ * 8)
 
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)	/* LEGACY, gone in Issue 7 */
 #define DBL_DIG		__DBL_DIG__
 #define DBL_MAX		__DBL_MAX__
 #define DBL_MIN		__DBL_MIN__
@@ -90,6 +92,7 @@
 #define LDBL_DIG	__LDBL_DIG__
 #define LDBL_MAX	__LDBL_MAX__
 #define LDBL_MIN	__LDBL_MIN__
+#endif
 #endif
 
 #endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
