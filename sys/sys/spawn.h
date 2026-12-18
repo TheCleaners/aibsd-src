@@ -47,6 +47,11 @@ struct posix_spawnattr {
 	sigset_t		sa_sigmask;
 };
 
+/*
+ * The file-action entries are internal to libc and the kernel; the
+ * public structure only points at them.
+ */
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL)
 enum fae_action { FAE_OPEN, FAE_DUP2, FAE_CLOSE, FAE_CHDIR, FAE_FCHDIR };
 typedef struct posix_spawn_file_actions_entry {
 	enum fae_action fae_action;
@@ -71,11 +76,12 @@ typedef struct posix_spawn_file_actions_entry {
 		} chdir;
 	} fae_data;
 } posix_spawn_file_actions_entry_t;
+#endif
 
 struct posix_spawn_file_actions {
 	unsigned int size;	/* size of fae array */
 	unsigned int len;	/* how many slots are used */
-	posix_spawn_file_actions_entry_t *fae;
+	struct posix_spawn_file_actions_entry *fae;
 };
 
 typedef struct posix_spawnattr		posix_spawnattr_t;

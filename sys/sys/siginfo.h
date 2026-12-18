@@ -145,7 +145,16 @@ do {									\
 #define	KSI_TRAPCODE(ksi)	(KSI_TRAP_P(ksi) ? (ksi)->ksi_trap : 0)
 #endif /* _KERNEL */
 
+/*
+ * POSIX names only siginfo_t, so strict C compiles get the tag under a
+ * reserved name.  C++ keeps "siginfo": the tag is part of its mangled
+ * names.
+ */
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || defined(__cplusplus)
 typedef union siginfo {
+#else
+typedef union __siginfo {
+#endif
 	char	si_pad[128];	/* Total size; for future expansion */
 	struct _ksiginfo _info;
 } siginfo_t;

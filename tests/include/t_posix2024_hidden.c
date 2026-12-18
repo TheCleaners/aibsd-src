@@ -44,14 +44,20 @@
 #error "<endian.h> leaks the network byte order names"
 #endif
 
+#include <aio.h>
 #include <arpa/inet.h>
+#include <ctype.h>
+#include <glob.h>
 #include <math.h>
+#include <mqueue.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <search.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/sem.h>
 #include <sys/socket.h>
 #include <sys/statvfs.h>
 #include <sys/time.h>
@@ -77,7 +83,8 @@
 	X(wait3) X(wait4) X(wait6) X(getmntinfo) X(getvfsstat)		\
 	X(paccept) X(finite) X(gamma) X(scalb) X(lgamma_r)		\
 	X(bswap16) X(bswap32) X(pthread_atfork) X(cuserid)		\
-	X(wmempcpy) X(fgetwln) X(wcwidth_l)
+	X(wmempcpy) X(fgetwln) X(wcwidth_l) X(semtimedop)		\
+	X(isascii) X(toascii)
 
 #define	DEFINE_OBJECT(name)	static int name;
 HIDDEN_FUNCS(DEFINE_OBJECT)
@@ -89,7 +96,7 @@ HIDDEN_FUNCS(DEFINE_OBJECT)
     defined(SUNPATHLEN) || defined(WAIT_ANY) || defined(W_EXITCODE) || \
     defined(CLOCK_VIRTUAL) || \
     defined(IN6ADDR_LINKLOCAL_ALLNODES_INIT) || defined(ipi_spec_dst) || \
-    defined(CTL_IPPROTO_IPSEC)
+    defined(CTL_IPPROTO_IPSEC) || defined(fae_path) || defined(fae_mode)
 #error "a header leaks a name strict POSIX.1-2024 does not allow"
 #endif
 
@@ -99,6 +106,9 @@ struct sigstack { int x; };
 struct itimerval { int x; };
 struct ip6_mtuinfo { int x; };
 union wait { int x; };
+struct stat { int x; };
+union siginfo { int x; };
+enum fae_action { FAE_OPEN };
 
 ATF_TC_WITHOUT_HEAD(hidden);
 ATF_TC_BODY(hidden, tc)

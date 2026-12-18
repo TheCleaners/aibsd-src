@@ -52,7 +52,7 @@
 #include <sys/_wait.h>
 
 #define WIFCONTINUED(x)	_WIFCONTINUED(x)
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE) || defined(_KERNEL)
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL)
 #define	WCOREFLAG	_WCOREFLAG
 
 #define	W_EXITCODE(ret, sig)	((unsigned int)(ret) << 8 | (sig))

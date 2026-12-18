@@ -61,6 +61,7 @@
 #include <pthread.h>
 #include <search.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -88,6 +89,9 @@
 #endif
 #if !defined(MSG_CMSG_CLOEXEC) || !defined(MSG_CMSG_CLOFORK)
 #error "<sys/socket.h> lacks MSG_CMSG_CLOEXEC/MSG_CMSG_CLOFORK"
+#endif
+#if !defined(SO_DOMAIN) || !defined(SO_PROTOCOL) || !defined(POSIX_SPAWN_SETSID)
+#error "SO_DOMAIN, SO_PROTOCOL or POSIX_SPAWN_SETSID is missing"
 #endif
 #if !defined(FNM_CASEFOLD) || !defined(IXANY) || !defined(TCP_NODELAY) || \
     !defined(_SC_NPROCESSORS_CONF) || !defined(_SC_NPROCESSORS_ONLN)

@@ -42,8 +42,9 @@
 #include <sys/types.h>
 #if defined(_NETBSD_SOURCE)
 #include <sys/stat.h>
-#else
-struct stat;	/* gl_stat, gl_lstat; the rest of <sys/stat.h> stays out */
+#elif !defined(__gl_stat_t)
+/* gl_stat, gl_lstat take a struct stat *; strict modes see no stat tag */
+#define __gl_stat_t	void
 #endif
 
 #ifndef __gl_size_t

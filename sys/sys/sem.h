@@ -223,8 +223,10 @@ int	semctl(int, int, int, ...) __RENAME(__semctl50);
 #endif
 int	semget(key_t, int, int);
 int	semop(int, struct sembuf *, size_t);
+#if defined(_NETBSD_SOURCE)
 struct timespec;
 int	semtimedop(int, struct sembuf *, size_t, struct timespec *);
+#endif
 #if defined(_NETBSD_SOURCE)
 int	semconfig(int);
 #endif
