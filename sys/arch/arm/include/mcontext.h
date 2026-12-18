@@ -32,7 +32,7 @@
 #ifndef _ARM_MCONTEXT_H_
 #define _ARM_MCONTEXT_H_
 
-#include <sys/stdint.h>
+#include <machine/int_types.h>
 
 /*
  * General register state
@@ -144,7 +144,7 @@ typedef struct {
 typedef struct {
 #if 1 /* __ARM_EABI__ is default on aarch64 */
 	unsigned int	__vfp_fpscr;
-	uint64_t	__vfp_fstmx[32];
+	__uint64_t	__vfp_fstmx[32];
 	unsigned int	__vfp_fpsid;
 #else
 	unsigned int	__vfp_fpscr;
@@ -180,7 +180,7 @@ typedef struct {
 typedef struct {
 #ifdef __ARM_EABI__
 	unsigned int	__vfp_fpscr;
-	uint64_t	__vfp_fstmx[32];
+	__uint64_t	__vfp_fstmx[32];
 	unsigned int	__vfp_fpsid;
 #else
 	unsigned int	__vfp_fpscr;
