@@ -44,6 +44,21 @@
 				/* saved set-user-ID and set-group-ID */
 
 #define	_POSIX_VERSION			200112L
+
+/*
+ * Programming environments.  off_t is 64 bits everywhere; LP64 ports
+ * offer LP64_OFF64 (which also meets LPBIG_OFFBIG), 32-bit ports
+ * ILP32_OFFBIG.  An environment not defined here is not offered.
+ */
+#if defined(_LP64) || defined(__LP64__)
+#define	_POSIX_V7_LP64_OFF64		1
+#define	_POSIX_V7_LPBIG_OFFBIG		1
+#define	_POSIX_V8_LP64_OFF64		1
+#define	_POSIX_V8_LPBIG_OFFBIG		1
+#else
+#define	_POSIX_V7_ILP32_OFFBIG		1
+#define	_POSIX_V8_ILP32_OFFBIG		1
+#endif
 #define	_POSIX2_VERSION			200112L
 
 /*
@@ -297,11 +312,12 @@
 #define	_SC_SHELL			  72
 #define	_SC_SYMLOOP_MAX			  73
 
-/* Actually, they are not supported or implemented yet */
 #define	_SC_V6_ILP32_OFF32		  74
 #define	_SC_V6_ILP32_OFFBIG		  75
 #define	_SC_V6_LP64_OFF64		  76
 #define	_SC_V6_LPBIG_OFFBIG		  77
+
+/* Actually, they are not supported or implemented yet */
 #define	_SC_2_PBS			  80
 #define	_SC_2_PBS_ACCOUNTING		  81
 #define	_SC_2_PBS_CHECKPOINT		  82
@@ -325,6 +341,26 @@
 #define	_SC_THREAD_ROBUST_PRIO_INHERIT	  97
 #define	_SC_THREAD_ROBUST_PRIO_PROTECT	  98
 
+/*
+ * Programming environments (POSIX.1-2008/2024).  Local numbers start at
+ * 3001 so that NetBSD's own additions, which grow from below, never meet
+ * them.
+ */
+#if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0) >= 700 || \
+    defined(_NETBSD_SOURCE)
+#define	_SC_V7_ILP32_OFF32		3001
+#define	_SC_V7_ILP32_OFFBIG		3002
+#define	_SC_V7_LP64_OFF64		3003
+#define	_SC_V7_LPBIG_OFFBIG		3004
+#endif
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
+    defined(_NETBSD_SOURCE)
+#define	_SC_V8_ILP32_OFF32		3005
+#define	_SC_V8_ILP32_OFFBIG		3006
+#define	_SC_V8_LP64_OFF64		3007
+#define	_SC_V8_LPBIG_OFFBIG		3008
+#endif
+
 /* Extensions found in Solaris and Linux. */
 #define	_SC_PHYS_PAGES			 121
 #define	_SC_AVPHYS_PAGES		 122
@@ -342,5 +378,43 @@
 
 /* configurable system strings */
 #define	_CS_PATH			   1
+#if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0) >= 700 || \
+    defined(_NETBSD_SOURCE)
+#define	_CS_POSIX_V7_ILP32_OFF32_CFLAGS	3001
+#define	_CS_POSIX_V7_ILP32_OFF32_LDFLAGS	3002
+#define	_CS_POSIX_V7_ILP32_OFF32_LIBS	3003
+#define	_CS_POSIX_V7_ILP32_OFFBIG_CFLAGS	3004
+#define	_CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS	3005
+#define	_CS_POSIX_V7_ILP32_OFFBIG_LIBS	3006
+#define	_CS_POSIX_V7_LP64_OFF64_CFLAGS	3007
+#define	_CS_POSIX_V7_LP64_OFF64_LDFLAGS	3008
+#define	_CS_POSIX_V7_LP64_OFF64_LIBS	3009
+#define	_CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS	3010
+#define	_CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS	3011
+#define	_CS_POSIX_V7_LPBIG_OFFBIG_LIBS	3012
+#define	_CS_POSIX_V7_THREADS_CFLAGS	3013
+#define	_CS_POSIX_V7_THREADS_LDFLAGS	3014
+#define	_CS_POSIX_V7_WIDTH_RESTRICTED_ENVS	3015
+#define	_CS_V7_ENV			3016
+#endif
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
+    defined(_NETBSD_SOURCE)
+#define	_CS_POSIX_V8_ILP32_OFF32_CFLAGS	3017
+#define	_CS_POSIX_V8_ILP32_OFF32_LDFLAGS	3018
+#define	_CS_POSIX_V8_ILP32_OFF32_LIBS	3019
+#define	_CS_POSIX_V8_ILP32_OFFBIG_CFLAGS	3020
+#define	_CS_POSIX_V8_ILP32_OFFBIG_LDFLAGS	3021
+#define	_CS_POSIX_V8_ILP32_OFFBIG_LIBS	3022
+#define	_CS_POSIX_V8_LP64_OFF64_CFLAGS	3023
+#define	_CS_POSIX_V8_LP64_OFF64_LDFLAGS	3024
+#define	_CS_POSIX_V8_LP64_OFF64_LIBS	3025
+#define	_CS_POSIX_V8_LPBIG_OFFBIG_CFLAGS	3026
+#define	_CS_POSIX_V8_LPBIG_OFFBIG_LDFLAGS	3027
+#define	_CS_POSIX_V8_LPBIG_OFFBIG_LIBS	3028
+#define	_CS_POSIX_V8_THREADS_CFLAGS	3029
+#define	_CS_POSIX_V8_THREADS_LDFLAGS	3030
+#define	_CS_POSIX_V8_WIDTH_RESTRICTED_ENVS	3031
+#define	_CS_V8_ENV			3032
+#endif
 
 #endif /* !_SYS_UNISTD_H_ */

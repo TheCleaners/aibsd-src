@@ -320,6 +320,19 @@ passed to
 .Xr getpwnam_r 3
 and
 .Xr getpwuid_r 3 .
+.It Dv _SC_V8_ILP32_OFF32 , _SC_V8_ILP32_OFFBIG , _SC_V8_LP64_OFF64 , _SC_V8_LPBIG_OFFBIG
+1 if the programming environment is offered, otherwise \-1:
+64-bit ports offer
+.Li LP64_OFF64
+and
+.Li LPBIG_OFFBIG ,
+32-bit ports
+.Li ILP32_OFFBIG .
+The
+.Dv _SC_V7_
+and
+.Dv _SC_V6_
+names give the same answers.
 .It Dv _SC_NPROCESSORS_CONF
 The number of processors configured.
 .It Dv _SC_NPROCESSORS_ONLN

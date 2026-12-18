@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)confstr.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd April 22, 2010
+.Dd December 18, 2026
 .Dt CONFSTR 3
 .Os
 .Sh NAME
@@ -82,7 +82,44 @@ The available values are as follows:
 Return a value for the
 .Ev PATH
 environment variable that finds all the standard utilities.
+.It Li _CS_POSIX_V8_ Ns Ar env Ns Li _CFLAGS , _LDFLAGS , _LIBS
+The compiler flags, linker flags and libraries that select the
+programming environment
+.Ar env ,
+one of
+.Li ILP32_OFF32 ,
+.Li ILP32_OFFBIG ,
+.Li LP64_OFF64
+and
+.Li LPBIG_OFFBIG .
+The default environment needs none, so the value is empty for the
+environments offered
+.Po
+.Li LP64_OFF64
+and
+.Li LPBIG_OFFBIG
+on 64-bit ports,
+.Li ILP32_OFFBIG
+on 32-bit ports
+.Pc ;
+the others have no value.
+.It Li _CS_POSIX_V8_THREADS_CFLAGS , _CS_POSIX_V8_THREADS_LDFLAGS
+The flags a threaded program needs: none to compile,
+.Fl lpthread
+to link.
+.It Li _CS_POSIX_V8_WIDTH_RESTRICTED_ENVS
+The offered environments whose types are no wider than
+.Vt long ,
+one per line.
+.It Li _CS_V8_ENV
+Environment variable settings needed for a conforming environment: none.
 .El
+.Pp
+The
+.Li _CS_POSIX_V7_
+names and
+.Li _CS_V7_ENV
+give the same answers for the POSIX.1-2008 names.
 .Sh RETURN VALUES
 If the call to
 .Nm confstr
@@ -123,7 +160,7 @@ argument is invalid.
 The
 .Nm confstr
 function conforms to
-.St -p1003.2-92 .
+.St -p1003.1-2024 .
 .Sh HISTORY
 The
 .Nm confstr

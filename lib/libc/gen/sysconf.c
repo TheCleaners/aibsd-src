@@ -453,6 +453,40 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 		return _POSIX_SIGQUEUE_MAX;
 	case _SC_REALTIME_SIGNALS:
 		return 200112L;
+
+/* programming environments: see <sys/unistd.h> */
+	case _SC_V6_ILP32_OFF32:
+	case _SC_V7_ILP32_OFF32:
+	case _SC_V8_ILP32_OFF32:
+#ifdef _POSIX_V8_ILP32_OFF32
+		return _POSIX_V8_ILP32_OFF32;
+#else
+		return -1;	/* not offered; errno stays */
+#endif
+	case _SC_V6_ILP32_OFFBIG:
+	case _SC_V7_ILP32_OFFBIG:
+	case _SC_V8_ILP32_OFFBIG:
+#ifdef _POSIX_V8_ILP32_OFFBIG
+		return _POSIX_V8_ILP32_OFFBIG;
+#else
+		return -1;	/* not offered; errno stays */
+#endif
+	case _SC_V6_LP64_OFF64:
+	case _SC_V7_LP64_OFF64:
+	case _SC_V8_LP64_OFF64:
+#ifdef _POSIX_V8_LP64_OFF64
+		return _POSIX_V8_LP64_OFF64;
+#else
+		return -1;	/* not offered; errno stays */
+#endif
+	case _SC_V6_LPBIG_OFFBIG:
+	case _SC_V7_LPBIG_OFFBIG:
+	case _SC_V8_LPBIG_OFFBIG:
+#ifdef _POSIX_V8_LPBIG_OFFBIG
+		return _POSIX_V8_LPBIG_OFFBIG;
+#else
+		return -1;	/* not offered; errno stays */
+#endif
 	default:
 		errno = EINVAL;
 		return -1;
