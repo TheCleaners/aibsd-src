@@ -240,7 +240,7 @@ int	 nice(int);
  */
 #if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 __aconst char *crypt(const char *, const char *);
-int	 encrypt(char *, int);
+void	 encrypt(char *, int);
 char	*getpass(const char *);
 #endif
 #if defined(_XOPEN_SOURCE) || (_POSIX_C_SOURCE - 0) >= 200809L || \

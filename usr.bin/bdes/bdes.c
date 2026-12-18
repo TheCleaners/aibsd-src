@@ -107,14 +107,12 @@ __RCSID("$NetBSD: bdes.c,v 1.11 2023/06/27 19:30:27 andvar Exp $");
 #define	DES_KEY(buf)	{						\
 				char bits1[64];	/* bits of key */	\
 				expand(buf, bits1);			\
-				if (setkey(bits1))			\
-					bdes_err(0, "setkey");		\
+				setkey(bits1);				\
 			}
 #define	DES_XFORM(buf)	{						\
 				char bits1[64];	/* bits of message */	\
 				expand(buf, bits1);			\
-				if (encrypt(bits1, inverse))		\
-					bdes_err(0, "encrypt");		\
+				encrypt(bits1, inverse);		\
 				compress(bits1, buf);			\
 			}
 #endif

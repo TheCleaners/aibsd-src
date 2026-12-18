@@ -64,6 +64,7 @@
 __RCSID("$NetBSD: t_crypt.c,v 1.7 2026/09/23 10:45:41 martin Exp $");
 
 #include <atf-c.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <pwd.h>
 #include <stdint.h>
@@ -206,6 +207,48 @@ ATF_TC_BODY(encrypt_des, tc)
 	    (uintmax_t)pack(block));
 }
 
+/* POSIX.1-2024 signatures */
+static void (*const setkey_type)(const char *) = setkey;
+static void (*const encrypt_type)(char *, int) = encrypt;
+
+ATF_TC(libcrypt_int_returns);
+
+ATF_TC_HEAD(libcrypt_int_returns, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "libcrypt.so.1 keeps setkey and encrypt returning int 0 for "
+	    "binaries built before they became void");
+}
+
+ATF_TC_BODY(libcrypt_int_returns, tc)
+{
+	int (*old_setkey)(const char *);
+	int (*old_encrypt)(char *, int);
+	char key[64], block[64];
+	void *h;
+
+	h = dlopen("libcrypt.so.1", RTLD_LAZY | RTLD_LOCAL);
+	ATF_REQUIRE_MSG(h != NULL, "%s", dlerror());
+	old_setkey = (int (*)(const char *))dlsym(h, "setkey");
+	old_encrypt = (int (*)(char *, int))dlsym(h, "encrypt");
+	ATF_REQUIRE(old_setkey != NULL);
+	ATF_REQUIRE(old_encrypt != NULL);
+	ATF_CHECK((void *)old_setkey != (void *)setkey_type);
+	ATF_CHECK((void *)old_encrypt != (void *)encrypt_type);
+
+	unpack(key, 0x133457799BBCDFF1ULL);
+	unpack(block, 0x0123456789ABCDEFULL);
+	ATF_CHECK_EQ(old_setkey(key), 0);
+	ATF_CHECK_EQ(old_encrypt(block, 0), 0);
+	ATF_CHECK_EQ_MSG(pack(block), 0x85E813540F0AB405ULL, "%#jx",
+	    (uintmax_t)pack(block));
+	ATF_CHECK_EQ(old_encrypt(block, 1), 0);
+	ATF_CHECK_EQ_MSG(pack(block), 0x0123456789ABCDEFULL, "%#jx",
+	    (uintmax_t)pack(block));
+	(void)dlclose(h);
+}
+
 ATF_TC(gensalt_roundtrip);
 
 ATF_TC_HEAD(gensalt_roundtrip, tc)
@@ -252,6 +295,7 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, crypt_salts);
 	ATF_TP_ADD_TC(tp, encrypt_des);
+	ATF_TP_ADD_TC(tp, libcrypt_int_returns);
 	ATF_TP_ADD_TC(tp, gensalt_roundtrip);
 	return atf_no_error();
 }

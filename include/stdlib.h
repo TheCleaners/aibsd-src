@@ -236,7 +236,7 @@ char	*mktemp(char *)
 #endif
 	;
 
-int	 setkey(const char *);
+void	 setkey(const char *);
 
 int	 ttyslot(void);
 

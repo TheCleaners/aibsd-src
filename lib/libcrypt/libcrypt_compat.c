@@ -29,11 +29,36 @@
  */
 
 /*
- * crypt(3) and its relatives live in libc.  libcrypt stays, empty, so
- * that programs linked with -lcrypt, and binaries that name
- * libcrypt.so.1, keep working: their references resolve to libc.
+ * crypt(3) and its relatives live in libc.  libcrypt stays so that
+ * programs linked with -lcrypt, and binaries that name libcrypt.so.1,
+ * keep working: their references resolve to libc.
+ *
+ * The exceptions are setkey and encrypt, which returned int before
+ * POSIX made them void.  Binaries built then may test the result, so
+ * they find these versions here first (libcrypt precedes libc in
+ * their search order) and get the 0 they expect: neither can fail.
  */
 
 #include <sys/cdefs.h>
 
-__dso_hidden int __libcrypt_empty;
+void	_setkey(const char *);
+void	_encrypt(char *, int);
+
+int	setkey(const char *);
+int	encrypt(char *, int);
+
+int
+setkey(const char *key)
+{
+
+	_setkey(key);
+	return 0;
+}
+
+int
+encrypt(char *block, int flag)
+{
+
+	_encrypt(block, flag);
+	return 0;
+}

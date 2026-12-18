@@ -4,8 +4,10 @@
 
 USE_SHLIBDIR=	yes
 
-# The functions are in libc (lib/libc/crypt); this library is empty.
+# The functions are in libc (lib/libc/crypt); this library keeps only
+# the int-returning setkey and encrypt for binaries built before POSIX
+# made them void.
 LIB=	crypt
-SRCS=	libcrypt_empty.c
+SRCS=	libcrypt_compat.c
 
 .include <bsd.lib.mk>

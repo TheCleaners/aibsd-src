@@ -51,7 +51,7 @@
 .Ft "char *"
 .Fn crypt "const char *key" "const char *setting"
 .
-.Ft int
+.Ft void
 .Fn encrypt "char *block" "int flag"
 .
 .Ft int
@@ -62,7 +62,7 @@
 .
 .In stdlib.h
 .
-.Ft int
+.Ft void
 .Fn setkey "const char *key"
 .
 .Sh DESCRIPTION
@@ -443,22 +443,20 @@ can't fail, when both setting new passwords and authenticating against
 existing password hashes.
 .Pp
 The functions
-.Fn setkey ,
-.Fn encrypt ,
-.Fn des_setkey ,
+.Fn des_setkey
 and
 .Fn des_cipher
 return 0 on success and 1 on failure.
-Historically, the functions
+The functions
 .Fn setkey
 and
 .Fn encrypt
-did not return any value.
-They have been provided return values primarily to distinguish
-implementations where hardware support is provided but not
-available or where the
-.Tn DES
-encryption is not available due to the usual political silliness.
+return no value, as
+.St -p1003.1-2024
+specifies; they cannot fail.
+They used to return 0, and binaries built against that interface still
+get it from
+.Lb libcrypt .
 .
 .Sh SEE ALSO
 .
@@ -514,7 +512,7 @@ first appeared in
 .At v7 .
 The functions moved from
 .Lb libcrypt ,
-which remains as an empty library, into
+which remains only for older binaries, into
 .Lb libc
 since
 .St -p1003.1-2024

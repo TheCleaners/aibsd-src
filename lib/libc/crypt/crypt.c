@@ -1021,9 +1021,10 @@ init_perm(C_block perm[64/CHUNKBITS][1<<CHUNKBITS], const unsigned char p[64],
 }
 
 /*
- * "setkey" routine (for backwards compatibility)
+ * "setkey" routine (for backwards compatibility).  POSIX makes it
+ * void; it cannot fail.
  */
-int
+void
 setkey(const char *key)
 {
 	int i, j, k;
@@ -1037,13 +1038,14 @@ setkey(const char *key)
 		}
 		keyblock.b[i] = k;
 	}
-	return (des_setkey((char *)keyblock.b));
+	(void)des_setkey((char *)keyblock.b);
 }
 
 /*
- * "encrypt" routine (for backwards compatibility)
+ * "encrypt" routine (for backwards compatibility).  POSIX makes it
+ * void; it cannot fail.
  */
-int
+void
 encrypt(char *block, int flag)
 {
 	int i, j, k;
@@ -1057,8 +1059,7 @@ encrypt(char *block, int flag)
 		}
 		cblock.b[i] = k;
 	}
-	if (des_cipher((char *)&cblock, (char *)&cblock, 0L, (flag ? -1: 1)))
-		return (1);
+	(void)des_cipher((char *)&cblock, (char *)&cblock, 0L, (flag ? -1: 1));
 	for (i = 7; i >= 0; i--) {
 		k = cblock.b[i];
 		for (j = 7; j >= 0; j--) {
@@ -1066,7 +1067,6 @@ encrypt(char *block, int flag)
 			k >>= 1;
 		}
 	}
-	return (0);
 }
 
 #ifdef DEBUG
