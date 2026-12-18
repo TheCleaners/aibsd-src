@@ -57,6 +57,7 @@
 #include <langinfo.h>
 #include <limits.h>
 #include <locale.h>
+#include <math.h>
 #include <pthread.h>
 #include <search.h>
 #include <signal.h>
@@ -98,6 +99,16 @@
     !defined(S_TYPEISTMO)
 #error "a POSIX.1-2024 name from <fnmatch.h>, <ftw.h>, <limits.h>, \
 <unistd.h>, <sys/shm.h>, <pthread.h> or <sys/stat.h> is missing"
+#endif
+#if !defined(M_PI) || !defined(M_EGAMMA) || !defined(M_PHI) || \
+    !defined(M_SQRT3) || !defined(M_1_SQRTPI) || !defined(M_PIl) || \
+    !defined(M_SQRT1_3l) || !defined(O_TTY_INIT)
+#error "<math.h> constants or O_TTY_INIT hidden"
+#endif
+#if defined(_XOPEN_SOURCE) && (!defined(NLDLY) || !defined(CR3) || \
+    !defined(TAB3) || !defined(BSDLY) || !defined(VT1) || !defined(FFDLY) || \
+    !defined(OFILL) || !defined(OFDEL))
+#error "<termios.h> lacks the XSI output delays"
 #endif
 
 /* Declarations only need to be visible; taking the address checks that. */

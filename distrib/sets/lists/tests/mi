@@ -4142,6 +4142,7 @@
 ./usr/tests/lib/libm/t_cabsl				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_casinh				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_cbrt				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_constants			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_ceil				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_cmplx			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_cos				tests-lib-tests		compattestfile,atf
