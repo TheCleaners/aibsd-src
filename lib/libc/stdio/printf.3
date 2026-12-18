@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)printf.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 15, 2026
+.Dd December 18, 2026
 .Dt PRINTF 3
 .Os
 .Sh NAME
@@ -864,12 +864,13 @@ length modifier with an unsupported width.
 .It Bq Er ENOMEM
 Insufficient storage space is available.
 .It Bq Er EOVERFLOW
-The
-.Fa size
-argument exceeds
-.Dv INT_MAX ,
-or the return value would be too large to be represented by an
+The return value would be too large to be represented by an
 .Vt int .
+A
+.Fa size
+argument larger than
+.Dv INT_MAX
+is not an error: it only bounds the bytes stored.
 .El
 .Sh SEE ALSO
 .Xr printf 1 ,

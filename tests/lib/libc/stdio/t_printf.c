@@ -32,6 +32,7 @@
 #include <atf-c.h>
 #include <errno.h>
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -123,6 +124,37 @@ ATF_TC_BODY(snprintf_posarg_error, tc)
 	snprintf(fmt, sizeof(fmt), "%%%zu$d", SIZE_MAX / sizeof(size_t));
 
 	ATF_CHECK(snprintf(s, sizeof(s), fmt, -23) == -1);
+}
+
+ATF_TC(snprintf_huge_n);
+ATF_TC_HEAD(snprintf_huge_n, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "n larger than INT_MAX only bounds "
+	    "the bytes stored (POSIX.1-2024)");
+}
+
+ATF_TC_BODY(snprintf_huge_n, tc)
+{
+	static const size_t ns[] = {
+		(size_t)INT_MAX + 1, (size_t)INT_MAX + 10, SIZE_MAX,
+	};
+	char s[16];
+	size_t i;
+
+	for (i = 0; i < __arraycount(ns); i++) {
+		memset(s, 'z', sizeof(s));
+		errno = 0;
+		ATF_CHECK_EQ_MSG(snprintf(s, ns[i], "%d-%s", 42, "ok"), 5,
+		    "n = %zu: errno %d", ns[i], errno);
+		ATF_CHECK_STREQ(s, "42-ok");
+		ATF_CHECK_EQ(s[6], 'z');
+
+		memset(s, 'z', sizeof(s));
+		ATF_CHECK_EQ_MSG(snprintf_ss(s, ns[i], "%d-%s", 42, "ok"), 5,
+		    "snprintf_ss, n = %zu", ns[i]);
+		ATF_CHECK_STREQ(s, "42-ok");
+	}
 }
 
 ATF_TC(snprintf_float);
@@ -341,6 +373,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, snprintf_posarg);
 	ATF_TP_ADD_TC(tp, snprintf_posarg_width);
 	ATF_TP_ADD_TC(tp, snprintf_posarg_error);
+	ATF_TP_ADD_TC(tp, snprintf_huge_n);
 	ATF_TP_ADD_TC(tp, snprintf_float);
 	ATF_TP_ADD_TC(tp, sprintf_zeropad);
 	ATF_TP_ADD_TC(tp, snprintf_double_a);
