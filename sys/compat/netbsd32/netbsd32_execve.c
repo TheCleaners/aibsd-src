@@ -223,6 +223,12 @@ netbsd32_posix_spawn(struct lwp *l,
 		error = copyin(SCARG_P32(uap, attrp), sa, sizeof(*sa));
 		if (error)
 			goto error_exit;
+		/* both is unspecified (POSIX.1-2024 posix_spawn); refuse it */
+		if ((sa->sa_flags & POSIX_SPAWN_SETSID) &&
+		    (sa->sa_flags & POSIX_SPAWN_SETPGROUP)) {
+			error = EINVAL;
+			goto error_exit;
+		}
 	}
 
 	/*

@@ -2329,6 +2329,13 @@ handle_posix_spawn_attrs(struct posix_spawnattr *attrs, struct proc *parent)
 			goto out;
 	}
 
+	/* New session, as setsid(2) in the child */
+	if (attrs->sa_flags & POSIX_SPAWN_SETSID) {
+		error = proc_enterpgrp(p, p->p_pid, p->p_pid, true);
+		if (error)
+			goto out;
+	}
+
 	/* Set scheduler policy */
 	if (attrs->sa_flags & POSIX_SPAWN_SETSCHEDULER)
 		error = do_sched_setparam(p->p_pid, 0, attrs->sa_schedpolicy,
@@ -2994,6 +3001,12 @@ sys_posix_spawn(struct lwp *l1, const struct sys_posix_spawn_args *uap,
 		error = copyin(SCARG(uap, attrp), sa, sizeof(*sa));
 		if (error)
 			goto error_exit;
+		/* both is unspecified (POSIX.1-2024 posix_spawn); refuse it */
+		if ((sa->sa_flags & POSIX_SPAWN_SETSID) &&
+		    (sa->sa_flags & POSIX_SPAWN_SETPGROUP)) {
+			error = EINVAL;
+			goto error_exit;
+		}
 	}
 
 	/*
