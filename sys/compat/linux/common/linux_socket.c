@@ -1011,6 +1011,11 @@ linux_to_bsd_so_sockopt(int lopt)
 	case LINUX_SO_TIMESTAMP:
 		return SO_TIMESTAMP;
 	case LINUX_SO_ACCEPTCONN:
+		return SO_ACCEPTCONN;
+	case LINUX_SO_PROTOCOL:
+		return SO_PROTOCOL;
+	case LINUX_SO_DOMAIN:
+		return SO_DOMAIN;
 	case LINUX_SO_PEERSEC:
 	case LINUX_SO_SNDBUFFORCE:
 	case LINUX_SO_RCVBUFFORCE:
@@ -1018,8 +1023,6 @@ linux_to_bsd_so_sockopt(int lopt)
 	case LINUX_SO_TIMESTAMPNS:
 	case LINUX_SO_MARK:
 	case LINUX_SO_TIMESTAMPING:
-	case LINUX_SO_PROTOCOL:
-	case LINUX_SO_DOMAIN:
 	case LINUX_SO_RXQ_OVFL:
 	case LINUX_SO_WIFI_STATUS:
 	case LINUX_SO_PEEK_OFF:
@@ -1212,7 +1215,7 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 		syscallarg(int *) optlen;
 	} */
 	struct sys_getsockopt_args bga;
-	int name;
+	int name, error;
 
 	memset(&bga, 0, sizeof(bga));
 	SCARG(&bga, s) = SCARG(uap, s);
@@ -1251,7 +1254,19 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 	}
 	SCARG(&bga, name) = name;
 
-	return sys_getsockopt(l, &bga, retval);
+	error = sys_getsockopt(l, &bga, retval);
+	if (error == 0 && SCARG(&bga, level) == SOL_SOCKET &&
+	    name == SO_DOMAIN && SCARG(uap, optval) != NULL) {
+		/* the family is a number in each system's own AF_ space */
+		int dom;
+
+		error = copyin(SCARG(uap, optval), &dom, sizeof(dom));
+		if (error == 0) {
+			dom = bsd_to_linux_domain(dom);
+			error = copyout(&dom, SCARG(uap, optval), sizeof(dom));
+		}
+	}
+	return error;
 }
 
 int
