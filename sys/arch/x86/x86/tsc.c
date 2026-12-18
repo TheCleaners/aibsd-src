@@ -354,9 +354,12 @@ tsc_post_ap(struct cpu_info *ci)
 	/* Instruct primary to read its counter. */
 	atomic_and_uint(&ci->ci_flags, ~CPUF_SYNCTSC);
 
-	/* Suffer a cache miss, then read TSC. */
+	/*
+	 * Suffer a cache miss, then read TSC.  Only the miss matters:
+	 * a 32-bit load is atomic on i386 too.
+	 */
 	__insn_barrier();
-	tsc = atomic_load_relaxed(&tsc_dummy_cacheline);
+	tsc = atomic_load_relaxed((volatile uint32_t *)&tsc_dummy_cacheline);
 	__insn_barrier();
 	tsc += rdtsc();
 
