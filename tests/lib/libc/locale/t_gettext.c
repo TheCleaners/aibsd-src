@@ -392,6 +392,29 @@ ATF_TC_BODY(domains, tc)
 	ATF_CHECK(bind_textdomain_codeset("abc", NULL) == NULL);
 }
 
+ATF_TC(expr_macros);
+ATF_TC_HEAD(expr_macros, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "the *pgettext_expr macros pass every argument through");
+}
+ATF_TC_BODY(expr_macros, tc)
+{
+	const char *one = "one", *many = "many";
+
+	ATF_REQUIRE(setlocale(LC_ALL, "C") != NULL);
+	ATF_CHECK_STREQ(pgettext_expr("ctx", one), "one");
+	ATF_CHECK_STREQ(dpgettext_expr("d", "ctx", one), "one");
+	ATF_CHECK_STREQ(dcpgettext_expr("d", "ctx", one, LC_MESSAGES), "one");
+	ATF_CHECK_STREQ(npgettext_expr("ctx", one, many, 1), "one");
+	ATF_CHECK_STREQ(npgettext_expr("ctx", one, many, 2), "many");
+	/* this one used to name a parameter it did not declare */
+	ATF_CHECK_STREQ(dnpgettext_expr("d", "ctx", one, many, 1), "one");
+	ATF_CHECK_STREQ(dnpgettext_expr("d", "ctx", one, many, 2), "many");
+	ATF_CHECK_STREQ(dcnpgettext_expr("d", "ctx", one, many, 2,
+	    LC_MESSAGES), "many");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -402,6 +425,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, codeset);
 	ATF_TP_ADD_TC(tp, threads);
 	ATF_TP_ADD_TC(tp, domains);
+	ATF_TP_ADD_TC(tp, expr_macros);
 
 	return atf_no_error();
 }

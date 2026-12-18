@@ -36,7 +36,7 @@ typedef struct _locale		*locale_t;
 #  define __LOCALE_T_DECLARED
 #endif
 
-#ifndef _LIBGETTEXT_H
+#if !defined(_LIBGETTEXT_H) && (defined(_NETBSD_SOURCE) || defined(_GNU_SOURCE))
 /*
  * Avoid defining these if the GNU gettext compatibility header includes
  * us, since it re-defines those unconditionally and creates inline functions
@@ -49,7 +49,7 @@ typedef struct _locale		*locale_t;
     dcpgettext((domainname), (msgctxt), (msgid), (category))
 #define npgettext_expr(msgctxt, msgid1, msgid2, n) \
     npgettext((msgctxt), (msgid1), (msgid2), (n))
-#define dnpgettext_expr(domainname, msgctxt, msgid1, n) \
+#define dnpgettext_expr(domainname, msgctxt, msgid1, msgid2, n) \
     dnpgettext((domainname), (msgctxt), (msgid1), (msgid2), (n))
 #define dcnpgettext_expr(domainname, msgctxt, msgid1, msgid2, n, category) \
     dcnpgettext((domainname), (msgctxt), (msgid1), (msgid2), (n), (category))
