@@ -1399,6 +1399,38 @@ msdosfs_pathconf(void *v)
  * This function is worthless for vnodes that represent directories. Maybe we
  * could just do a sync if they try an fsync on a directory file.
  */
+/*
+ * FAT files have no holes: every cluster up to the file size is
+ * allocated, so only a range past the end needs work, and extending
+ * the file allocates and clears its clusters.
+ */
+int
+msdosfs_fallocate(void *v)
+{
+	struct vop_fallocate_args /* {
+		struct vnode *a_vp;
+		off_t a_pos;
+		off_t a_len;
+		kauth_cred_t a_cred;
+	} */ *ap = v;
+	struct vnode *vp = ap->a_vp;
+	struct denode *dep = VTODE(vp);
+	off_t end = ap->a_pos + ap->a_len;
+	int error;
+
+	if (vp->v_type != VREG)
+		return ENODEV;
+	if (end > MSDOSFS_FILESIZE_MAX)
+		return EFBIG;
+	if (end <= dep->de_FileSize)
+		return 0;
+
+	error = msdosfs_deextend(dep, end, ap->a_cred);
+	if (error == 0)
+		VN_KNOTE(vp, NOTE_WRITE | NOTE_EXTEND);
+	return error;
+}
+
 int
 msdosfs_fsync(void *v)
 {
@@ -1484,7 +1516,7 @@ const struct vnodeopv_entry_desc msdosfs_vnodeop_entries[] = {
 	{ &vop_setattr_desc, msdosfs_setattr },		/* setattr */
 	{ &vop_read_desc, msdosfs_read },		/* read */
 	{ &vop_write_desc, msdosfs_write },		/* write */
-	{ &vop_fallocate_desc, genfs_eopnotsupp },	/* fallocate */
+	{ &vop_fallocate_desc, msdosfs_fallocate },	/* fallocate */
 	{ &vop_fdiscard_desc, genfs_eopnotsupp },	/* fdiscard */
 	{ &vop_fcntl_desc, genfs_fcntl },		/* fcntl */
 	{ &vop_ioctl_desc, genfs_enoioctl },		/* ioctl */
