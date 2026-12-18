@@ -32,4 +32,4 @@
 
 #include <paths.h>
 
-#define	_PATH_TMPFILE	_PATH_TMP "EdP.aXXXXX"
+#define	_PATH_TMPFILE	_PATH_TMP "EdP.aXXXXXX"

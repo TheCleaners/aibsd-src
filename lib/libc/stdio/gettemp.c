@@ -109,6 +109,12 @@ GETTEMP(char *path, int *doopen, int domkdir, int slen, int oflags)
 		return 0;
 	}
 
+	/* The template must end (before the suffix) in "XXXXXX". */
+	if (suffp - path < 6 || memcmp(suffp - 6, "XXXXXX", 6) != 0) {
+		errno = EINVAL;
+		return 0;
+	}
+
 	/* Fill space with random characters */
 	while (trv >= path && *trv == 'X') {
 		r = arc4random_uniform((unsigned int)(sizeof(padchar) - 1));

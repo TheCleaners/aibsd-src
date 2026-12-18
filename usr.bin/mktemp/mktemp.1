@@ -31,7 +31,7 @@
 .\"
 .\" $FreeBSD: src/usr.bin/mktemp/mktemp.1,v 1.5 1999/08/28 01:04:13 peter Exp $
 .\"
-.Dd July 25, 2021
+.Dd December 18, 2026
 .Dt MKTEMP 1
 .Os
 .Sh NAME
@@ -55,10 +55,10 @@ It creates temporary files or directories using unique names,
 and prints the names.
 .Pp
 The name of each temporary file or directory is derived from a
-template that includes several trailing
+template that ends in at least six
 .Ql X
 characters, such as
-.Pa /tmp/prefix.XXXX .
+.Pa /tmp/prefix.XXXXXX .
 The trailing
 .Ql X
 characters in the template are replaced with a unique letter and number
@@ -70,7 +70,7 @@ The number of unique file names
 .Nm
 can return depends on the number of trailing
 .Ql X Ns s
-in the template; six
+in the template; fewer than six are rejected; six
 .Ql X Ns s
 will result in
 .Nm

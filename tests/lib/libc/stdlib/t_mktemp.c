@@ -34,10 +34,12 @@ __RCSID("$NetBSD: t_mktemp.c,v 1.4 2021/01/11 20:31:34 christos Exp $");
 #include <sys/stat.h>
 
 #include <atf-c.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 static int
@@ -143,7 +145,7 @@ ATF_TC_HEAD(mkstemps_basic, tc)
 
 ATF_TC_BODY(mkstemps_basic, tc)
 {
-	char template[] = "/tmp/mktemp.XXXyyy";
+	char template[] = "/tmp/mktemp.XXXXXXyyy";
 	char *suffix = strchr(template, 'y');
 	struct stat sa;
 	int fd;
@@ -205,6 +207,7 @@ ATF_TC_BODY(mkostemp_basic, tc)
 	for (i = 0; i < __arraycount(flags); i++) {
 
 		(void)memset(&sa, 0, sizeof(struct stat));
+		(void)strcpy(template, "/tmp/mktemp.XXXXXX");
 
 		fd = mkostemp(template, flags[i]);
 
@@ -232,7 +235,7 @@ ATF_TC_BODY(mkostemps_basic, tc)
 		O_SYNC,   O_CLOEXEC
 	};
 
-	char template[] = "/tmp/mktemp.XXXyyy";
+	char template[] = "/tmp/mktemp.XXXXXXyyy";
 	char *suffix = strchr(template, 'y');
 	struct stat sa;
 	size_t i;
@@ -241,6 +244,7 @@ ATF_TC_BODY(mkostemps_basic, tc)
 	for (i = 0; i < __arraycount(flags); i++) {
 
 		(void)memset(&sa, 0, sizeof(struct stat));
+		(void)strcpy(template, "/tmp/mktemp.XXXXXXyyy");
 
 		fd = mkostemps(template, 3, flags[i]);
 
@@ -255,6 +259,56 @@ ATF_TC_BODY(mkostemps_basic, tc)
 	}
 }
 
+ATF_TC(template_einval);
+ATF_TC_HEAD(template_einval, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "The family fails with EINVAL, "
+	    "creating nothing, unless the template ends in XXXXXX");
+}
+
+ATF_TC_BODY(template_einval, tc)
+{
+	static const char *const bad[] = {
+		"noXs", "fiveXXXXX", "XXXXXXtail", "X", "",
+	};
+	char t[64];
+	size_t i;
+
+	for (i = 0; i < __arraycount(bad); i++) {
+		(void)strcpy(t, bad[i]);
+		errno = 0;
+		ATF_CHECK_MSG(mkstemp(t) == -1 && errno == EINVAL,
+		    "mkstemp(\"%s\")", bad[i]);
+		ATF_CHECK_STREQ(t, bad[i]);
+		ATF_CHECK_MSG(access(bad[i], F_OK) == -1 || bad[i][0] == '\0',
+		    "mkstemp(\"%s\") created the file", bad[i]);
+
+		(void)strcpy(t, bad[i]);
+		errno = 0;
+		ATF_CHECK_MSG(mkostemp(t, O_CLOEXEC) == -1 && errno == EINVAL,
+		    "mkostemp(\"%s\")", bad[i]);
+
+		(void)strcpy(t, bad[i]);
+		errno = 0;
+		ATF_CHECK_MSG(mkdtemp(t) == NULL && errno == EINVAL,
+		    "mkdtemp(\"%s\")", bad[i]);
+		ATF_CHECK(access(bad[i], F_OK) == -1 || bad[i][0] == '\0');
+
+		(void)strcpy(t, bad[i]);
+		errno = 0;
+		ATF_CHECK_MSG(mktemp(t) == NULL && errno == EINVAL,
+		    "mktemp(\"%s\")", bad[i]);
+	}
+
+	/* the six X's must sit right before the suffix */
+	(void)strcpy(t, "fiveXXXXX.sfx");
+	errno = 0;
+	ATF_CHECK(mkstemps(t, 4) == -1 && errno == EINVAL);
+	(void)strcpy(t, "sixXXXXXX.sfx");
+	ATF_CHECK(mkstemps(t, 4) != -1);
+	ATF_CHECK(strncmp(t, "six", 3) == 0 && strcmp(t + 9, ".sfx") == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -265,6 +319,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mkdtemp_basic);
 	ATF_TP_ADD_TC(tp, mkostemp_basic);
 	ATF_TP_ADD_TC(tp, mkostemps_basic);
+	ATF_TP_ADD_TC(tp, template_einval);
 
 	return atf_no_error();
 }

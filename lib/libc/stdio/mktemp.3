@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)mktemp.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd November 2, 2024
+.Dd December 18, 2026
 .Dt MKTEMP 3
 .Os
 .Sh NAME
@@ -65,9 +65,9 @@ takes the given file name template and overwrites a portion of it
 to create a file name.
 This file name is unique and suitable for use
 by the application.
-The template may be any file name with some number of
+The template may be any file name ending in at least six
 .Sq Li X
-characters appended to it, for example
+characters, for example
 .Pa /tmp/temp.XXXXXX .
 The trailing
 .Sq Li X
@@ -77,11 +77,9 @@ combination.
 can return depends on the number of
 .Sq Li X
 characters provided.
-Although the
-.Nx
-implementation of the functions will accept any number of trailing
+A template with fewer than six trailing
 .Sq Li X
-characters, for portability reasons one should use only six.
+characters is rejected.
 Using six
 .Sq Li X
 characters will result in
@@ -256,6 +254,14 @@ may set
 .Va errno
 to one of the following values:
 .Bl -tag -width Er
+.It Bq Er EINVAL
+The template does not end in
+.Dq XXXXXX
+(for
+.Fn mkstemps
+and
+.Fn mkostemps ,
+before the suffix).
 .It Bq Er ENOTDIR
 The pathname portion of the template is not an existing directory.
 .El

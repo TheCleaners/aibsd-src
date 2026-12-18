@@ -134,7 +134,7 @@ setup()
 	atf_require_prog /bin/mkdir
 	atf_require_prog /bin/chmod
 
-	DIR=${PWD}/$(mktemp -d Dir.XXXXX) ||
+	DIR=${PWD}/$(mktemp -d Dir.XXXXXX) ||
 		atf_fail "Did not make test directory"
 	cd "${DIR}" || atf_fail "Unable to cd $DIR"
 
