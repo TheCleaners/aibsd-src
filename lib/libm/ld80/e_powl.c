@@ -461,12 +461,14 @@ H = Fb + Gb;
 Ha = reducl(H);
 w = ldexpl( Ga+Ha, LNXT );
 
-/* Test the power of 2 for overflow */
+/* Test the power of 2 for overflow (a negative x to an odd power
+ * keeps its sign) */
 if( w > MEXP )
-	return (huge * huge);		/* overflow */
+	return (nflg && yoddint ? -huge : huge) * huge;	/* overflow */
 
 if( w < MNEXP )
-	return (twom10000 * twom10000);	/* underflow */
+	return (nflg && yoddint ? -twom10000 : twom10000) *
+	    twom10000;			/* underflow */
 
 e = w;
 Hb = H - Ha;
@@ -622,11 +624,11 @@ else
 	s = LOGE2L * e;
 	}
 
-if( s > MAXLOGL )
-	return (huge * huge);		/* overflow */
+if( s > MAXLOGL )		/* overflow, signed for (x<0)**odd */
+	return (asign && (n & 1) ? -huge : huge) * huge;
 
-if( s < MINLOGL )
-	return (twom10000 * twom10000);	/* underflow */
+if( s < MINLOGL )		/* underflow */
+	return (asign && (n & 1) ? -twom10000 : twom10000) * twom10000;
 /* Handle tiny denormal answer, but with less accuracy
  * since roundoff error in 1.0/x will be amplified.
  * The precise demarcation should be the gradual underflow threshold.

@@ -32,6 +32,7 @@
 __RCSID("$NetBSD: t_pow.c,v 1.6 2024/06/09 16:53:25 riastradh Exp $");
 
 #include <atf-c.h>
+#include <float.h>
 #include <math.h>
 
 /*
@@ -570,10 +571,52 @@ ATF_TC_BODY(powf_zero_y, tc)
 	}
 }
 
+/*
+ * A negative base to an odd power keeps its sign when the result
+ * overflows or underflows: powl's out-of-range exits once returned
+ * +inf and +0 there, for odd y below 32768 and above, and the pow and
+ * powf wrappers +0 for every underflow.
+ */
+ATF_TC(pow_odd_sign_range);
+ATF_TC_HEAD(pow_odd_sign_range, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "(-x)^odd keeps its sign on overflow and underflow");
+}
+
+#define	CHECK_NEG(expr, wantinf) do {					\
+	long double _r = (expr);					\
+	ATF_CHECK_MSG(signbit(_r) && (wantinf ? isinf(_r) : _r == 0),	\
+	    "%s = %Lg, want %s", #expr, _r, wantinf ? "-inf" : "-0");	\
+} while (0)
+
+ATF_TC_BODY(pow_odd_sign_range, tc)
+{
+	volatile long double m2 = -2, mh = -0.5L;
+
+	CHECK_NEG(powf(-2.0f, 129.0f), 1);
+	CHECK_NEG(pow(-2.0, 1025.0), 1);
+	CHECK_NEG(powf(-2.0f, -151.0f), 0);
+	CHECK_NEG(pow(-2.0, -1075.0), 0);
+	CHECK_NEG(powl(m2, 16385.0L), 1);	/* 16385 < 32768 */
+	CHECK_NEG(powl(m2, -16449.0L), 0);
+	CHECK_NEG(powl(m2, 40001.0L), 1);
+	CHECK_NEG(powl(m2, -40001.0L), 0);
+	CHECK_NEG(powl(mh, 40001.0L), 0);
+	CHECK_NEG(powl(m2, 2147483649.0L), 1);	/* 2^31 + 1 */
+	CHECK_NEG(powl(mh, -2147483649.0L), 1);
+#if LDBL_MANT_DIG >= 64
+	CHECK_NEG(powl(m2, 0x1p53L + 1), 1);
+	CHECK_NEG(powl(m2, -0x1p53L - 1), 0);
+	CHECK_NEG(powl(m2, 0x1p63L + 1), 1);
+#endif
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, pow_nan_x);
+	ATF_TP_ADD_TC(tp, pow_odd_sign_range);
 	ATF_TP_ADD_TC(tp, pow_nan_y);
 	ATF_TP_ADD_TC(tp, pow_inf_neg_x);
 	ATF_TP_ADD_TC(tp, pow_inf_neg_y);
