@@ -3419,6 +3419,7 @@
 ./usr/tests/lib/libc/stdlib/t_mktemp			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_posix_memalign		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_random			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_realloc			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_secure_getenv			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_sort			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strfrom		tests-lib-tests		compattestfile,atf
