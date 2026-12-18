@@ -20,7 +20,7 @@
 .\" Agency (DARPA) and Air Force Research Laboratory, Air Force
 .\" Materiel Command, USAF, under agreement number F39502-99-1-0512.
 .\"
-.Dd April 30, 2010
+.Dd December 18, 2026
 .Dt FTW 3
 .Os
 .Sh NAME
@@ -123,7 +123,14 @@ argument with the following possible values:
 .It Dv FTW_PHYS
 Physical walk, don't follow symbolic links.
 .It Dv FTW_MOUNT
-The walk will not cross a mount point.
+The walk will not cross a mount point: only files on the same device as
+.Fa path
+are reported, so a directory on another device is neither reported
+nor entered.
+.It Dv FTW_XDEV
+A directory on another device than
+.Fa path
+is reported, but the walk does not enter it.
 .It FTW_DEPTH
 Process directories in post-order.
 Contents of a directory are visited before the directory itself.

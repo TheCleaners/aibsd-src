@@ -45,6 +45,7 @@ nftw(const char *path, int (*fn)(const char *, const struct stat *, int,
 	FTSENT *cur;
 	FTS *ftsp;
 	int ftsflags, fnflag, error, postorder, sverrno;
+	dev_t rootdev = 0;
 
 	/* XXX - nfds is currently unused */
 	if (nfds < 1 || nfds > OPEN_MAX) {
@@ -55,8 +56,6 @@ nftw(const char *path, int (*fn)(const char *, const struct stat *, int,
 	ftsflags = FTS_COMFOLLOW;
 	if (!(ftwflags & FTW_CHDIR))
 		ftsflags |= FTS_NOCHDIR;
-	if (ftwflags & FTW_MOUNT)
-		ftsflags |= FTS_XDEV;
 	if (ftwflags & FTW_PHYS)
 		ftsflags |= FTS_PHYSICAL;
 	postorder = (ftwflags & FTW_DEPTH) != 0;
@@ -67,6 +66,20 @@ nftw(const char *path, int (*fn)(const char *, const struct stat *, int,
 	while ((cur = fts_read(ftsp)) != NULL) {
 		switch (cur->fts_info) {
 		case FTS_D:
+			/*
+			 * A directory on another device is not entered with
+			 * FTW_MOUNT or FTW_XDEV; FTW_XDEV still reports it,
+			 * FTW_MOUNT reports only files on the starting
+			 * device.
+			 */
+			if (cur->fts_level == FTS_ROOTLEVEL)
+				rootdev = cur->fts_statp->st_dev;
+			else if ((ftwflags & (FTW_MOUNT | FTW_XDEV)) &&
+			    cur->fts_statp->st_dev != rootdev) {
+				(void)fts_set(ftsp, cur, FTS_SKIP);
+				if (ftwflags & FTW_MOUNT)
+					continue;
+			}
 			if (postorder)
 				continue;
 			fnflag = FTW_D;
@@ -76,6 +89,10 @@ nftw(const char *path, int (*fn)(const char *, const struct stat *, int,
 			break;
 		case FTS_DP:
 			if (!postorder)
+				continue;
+			if ((ftwflags & FTW_MOUNT) &&
+			    cur->fts_level != FTS_ROOTLEVEL &&
+			    cur->fts_statp->st_dev != rootdev)
 				continue;
 			fnflag = FTW_DP;
 			break;

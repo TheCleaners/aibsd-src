@@ -47,6 +47,10 @@
 #define	FTW_MOUNT	0x02	/* The walk does not cross a mount point.  */
 #define	FTW_DEPTH	0x04	/* Subdirs visited before the dir itself. */
 #define	FTW_CHDIR	0x08	/* Change to a directory before reading it. */
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
+    defined(_NETBSD_SOURCE)
+#define	FTW_XDEV	0x10	/* Report, but do not enter, other devices. */
+#endif
 
 struct FTW {
 	int base;

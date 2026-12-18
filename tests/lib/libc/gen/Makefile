@@ -36,6 +36,7 @@ TESTS_C+=	t_glob
 TESTS_C+=	t_humanize_number
 TESTS_C+=	t_isnan
 TESTS_C+=	t_nice
+TESTS_C+=	t_nftw
 TESTS_C+=	t_pause
 TESTS_C+=	t_posix_getdents
 TESTS_C+=	t_raise
