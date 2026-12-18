@@ -323,6 +323,54 @@ release_shared(struct _citrus_iconv_shared * __restrict ci)
 }
 
 /*
+ * Split the indicator suffixes off a tocode name: //IGNORE skips input
+ * that is not a valid character and drops characters the target
+ * codeset lacks; //NON_IDENTICAL_DISCARD only drops the latter;
+ * //TRANSLIT asks for a resembling replacement, which is the replacement
+ * character here (no transliteration table).  Several may be combined,
+ * as other systems allow ("ASCII//TRANSLIT//IGNORE").
+ */
+static int
+parse_suffixes(const char *name, char *base, size_t len, uint32_t *flags)
+{
+	static const struct {
+		const char	*name;
+		uint32_t	 flags;
+	} sfx[] = {
+		{ "IGNORE", _CITRUS_ICONV_F_IGNORE_ILSEQ |
+		    _CITRUS_ICONV_F_HIDE_INVALID },
+		{ "NON_IDENTICAL_DISCARD", _CITRUS_ICONV_F_HIDE_INVALID },
+		{ "TRANSLIT", 0 },
+	};
+	const char *p, *q;
+	size_t i, n;
+
+	*flags = 0;
+	if ((p = strstr(name, "//")) == NULL)
+		p = name + strlen(name);
+	if ((size_t)(p - name) >= len)
+		return EINVAL;
+	memcpy(base, name, (size_t)(p - name));
+	base[p - name] = '\0';
+	while (*p != '\0') {
+		p += 2;			/* past "//" */
+		if ((q = strstr(p, "//")) == NULL)
+			q = p + strlen(p);
+		n = (size_t)(q - p);
+		for (i = 0; i < __arraycount(sfx); i++)
+			if (strlen(sfx[i].name) == n &&
+			    strncasecmp(p, sfx[i].name, n) == 0)
+				break;
+		if (n != 0 && i == __arraycount(sfx))
+			return EINVAL;
+		if (n != 0)
+			*flags |= sfx[i].flags;
+		p = q;
+	}
+	return 0;
+}
+
+/*
  * _citrus_iconv_open:
  *	open a converter for the specified in/out codes.
  */
@@ -336,8 +384,16 @@ _citrus_iconv_open(struct _citrus_iconv * __restrict * __restrict rcv,
 	struct _citrus_iconv *cv;
 	char realsrc[PATH_MAX], realdst[PATH_MAX];
 	char buf[PATH_MAX], path[PATH_MAX];
+	char dstname[PATH_MAX];
+	uint32_t flags;
 
 	init_cache();
+
+	/* indicator suffixes on tocode (POSIX iconv_open) */
+	ret = parse_suffixes(dst, dstname, sizeof(dstname), &flags);
+	if (ret)
+		return ret;
+	dst = dstname;
 
 	/* resolve codeset name aliases */
 	snprintf(path, sizeof(path), "%s/%s", basedir, _CITRUS_ICONV_ALIAS);
@@ -367,6 +423,7 @@ _citrus_iconv_open(struct _citrus_iconv * __restrict * __restrict rcv,
 		return ret;
 	}
 	cv->cv_shared = ci;
+	cv->cv_flags = flags;
 	ret = (*ci->ci_ops->io_init_context)(cv);
 	if (ret) {
 		release_shared(ci);

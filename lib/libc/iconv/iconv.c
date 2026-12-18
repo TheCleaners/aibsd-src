@@ -96,7 +96,8 @@ iconv(iconv_t handle, char **in, size_t *szin, char **out, size_t *szout)
 
 	err = _citrus_iconv_convert(
 		(struct _citrus_iconv *)(void *)handle,
-		(const char **)(void *)in, szin, out, szout, 0, &ret);
+		(const char **)(void *)in, szin, out, szout,
+		((struct _citrus_iconv *)(void *)handle)->cv_flags, &ret);
 	if (err) {
 		errno = err;
 		ret = (size_t)-1;
@@ -119,7 +120,9 @@ __iconv(iconv_t handle, char **in, size_t *szin, char **out,
 
 	err = _citrus_iconv_convert(
 		(struct _citrus_iconv *)(void *)handle,
-		(const char **)(void *)in, szin, out, szout, flags, &ret);
+		(const char **)(void *)in, szin, out, szout,
+		flags | ((struct _citrus_iconv *)(void *)handle)->cv_flags,
+		&ret);
 	if (invalids)
 		*invalids = ret;
 	if (err) {

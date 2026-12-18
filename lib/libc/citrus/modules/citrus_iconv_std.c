@@ -549,6 +549,14 @@ _citrus_iconv_std_iconv_convert(struct _citrus_iconv * __restrict cv,
 		szrin = szrout = 0;
 		ret = mbtocsx(&sc->sc_src_encoding, &csid, &idx,
 			      &tmpin, *inbytes, &szrin);
+		if (ret == EILSEQ && (flags & _CITRUS_ICONV_F_IGNORE_ILSEQ)) {
+			/* drop a byte; not an error, not counted */
+			restore_encoding_state(&sc->sc_src_encoding);
+			restore_encoding_state(&sc->sc_dst_encoding);
+			tmpin = *in + 1;
+			szrout = 0;
+			goto next;
+		}
 		if (ret)
 			goto err;
 
@@ -583,6 +591,11 @@ _citrus_iconv_std_iconv_convert(struct _citrus_iconv * __restrict cv,
 					if (ret)
 						goto err;
 				}
+				goto next;
+			} else if (ret == EILSEQ &&
+			    (flags & _CITRUS_ICONV_F_IGNORE_ILSEQ)) {
+				/* invalid source character: drop it */
+				szrout = 0;
 				goto next;
 			} else {
 				goto err;

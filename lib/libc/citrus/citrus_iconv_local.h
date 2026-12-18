@@ -102,6 +102,7 @@ struct _citrus_iconv_shared {
 struct _citrus_iconv {
 	struct _citrus_iconv_shared	*cv_shared;
 	void				*cv_closure;
+	uint32_t			cv_flags;	/* from tocode suffixes */
 };
 
 #endif

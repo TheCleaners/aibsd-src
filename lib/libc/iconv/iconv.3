@@ -24,7 +24,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd October 24, 2019
+.Dd December 18, 2026
 .Dt ICONV 3
 .Os
 .\" ----------------------------------------------------------------------
@@ -54,6 +54,19 @@ function opens a converter from the codeset
 to the codeset
 .Fa dstname
 and returns its descriptor.
+.Fa dstname
+may end in one or more indicator suffixes, in any case:
+.Bl -tag -width "//NON_IDENTICAL_DISCARD"
+.It Li //IGNORE
+Skip input bytes that do not form a valid character of the source
+codeset, and drop characters the destination codeset lacks.
+.It Li //NON_IDENTICAL_DISCARD
+Drop characters the destination codeset lacks.
+.It Li //TRANSLIT
+Replace characters the destination codeset lacks by a resembling one.
+No transliteration table is provided, so this is the default
+replacement described below.
+.El
 .Pp
 The
 .Fn iconv_close
@@ -94,7 +107,10 @@ Number of remainder bytes in the destination buffer.
 If the string pointed to by
 .Fa *src
 contains a byte sequence which is not a valid character in the source
-codeset, the conversion stops just after the last successful conversion.
+codeset, the conversion stops just after the last successful conversion,
+unless the converter was opened with
+.Li //IGNORE ,
+in which case the bytes are skipped silently.
 If the output buffer is too small to store the converted
 character, the conversion also stops in the same way.
 In these cases, the values pointed to by
@@ -113,6 +129,10 @@ the character is replaced by an
 .Dq invalid character
 which depends on the destination codeset, e.g.,
 .Sq \&? ,
+or dropped if the converter was opened with
+.Li //IGNORE
+or
+.Li //NON_IDENTICAL_DISCARD ,
 and the conversion is continued.
 .Fn iconv
 returns the number of such
@@ -190,7 +210,10 @@ function may cause an error in the following cases:
 There is no converter specified by
 .Fa srcname
 and
-.Fa dstname .
+.Fa dstname ,
+or
+.Fa dstname
+ends in an unknown indicator suffix.
 .It Bq Er ENOMEM
 Memory is exhausted.
 .El
@@ -238,6 +261,8 @@ and
 .Fn iconv
 conform to
 .St -p1003.1-2001 .
+The indicator suffixes conform to
+.St -p1003.1-2024 .
 .Pp
 Historically, the definition of
 .Ft iconv

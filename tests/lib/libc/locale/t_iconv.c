@@ -362,11 +362,134 @@ ATF_TC_BODY(iconv_pr59019_hz8, tc)
 	RL(iconv_close(C));
 }
 
+/* Convert in one call; the output, its length, the result, errno. */
+struct conv {
+	char	out[64];
+	size_t	nout;
+	size_t	ret;
+	int	error;
+	size_t	inleft;
+};
+
+static void
+conv(const char *to, const char *from, const char *in, size_t nin,
+    struct conv *r)
+{
+	iconv_t cd;
+	char *ip = __UNCONST(in), *op = r->out;
+	size_t ol = sizeof(r->out);
+
+	cd = iconv_open(to, from);
+	ATF_REQUIRE_MSG(cd != (iconv_t)-1, "iconv_open(%s, %s): %s",
+	    to, from, strerror(errno));
+	errno = 0;
+	r->inleft = nin;
+	r->ret = iconv(cd, &ip, &r->inleft, &op, &ol);
+	r->error = errno;
+	r->nout = sizeof(r->out) - ol;
+	iconv_close(cd);
+}
+
+ATF_TC(iconv_suffix_open);
+ATF_TC_HEAD(iconv_suffix_open, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "iconv_open takes the //IGNORE, //TRANSLIT and "
+	    "//NON_IDENTICAL_DISCARD suffixes on tocode");
+}
+ATF_TC_BODY(iconv_suffix_open, tc)
+{
+	static const char *const ok[] = {
+		"ISO-8859-1//IGNORE", "ISO-8859-1//TRANSLIT",
+		"ISO-8859-1//NON_IDENTICAL_DISCARD",
+		"ISO-8859-1//TRANSLIT//IGNORE", "ISO-8859-1//ignore",
+		"ISO-8859-1//",
+	};
+	iconv_t cd;
+	size_t i;
+
+	for (i = 0; i < __arraycount(ok); i++) {
+		cd = iconv_open(ok[i], "UTF-8");
+		ATF_CHECK_MSG(cd != (iconv_t)-1, "iconv_open(%s): %s",
+		    ok[i], strerror(errno));
+		if (cd != (iconv_t)-1)
+			iconv_close(cd);
+	}
+	errno = 0;
+	ATF_CHECK(iconv_open("ISO-8859-1//BOGUS", "UTF-8") == (iconv_t)-1);
+	ATF_CHECK_EQ(errno, EINVAL);
+}
+
+ATF_TC(iconv_suffix_ignore);
+ATF_TC_HEAD(iconv_suffix_ignore, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "//IGNORE skips invalid input; without it conversion stops "
+	    "with EILSEQ");
+}
+ATF_TC_BODY(iconv_suffix_ignore, tc)
+{
+	static const char in[] = "a\xff\xfe" "b";
+	struct conv r;
+
+	conv("ISO-8859-1", "UTF-8", in, 4, &r);
+	ATF_CHECK_EQ(r.ret, (size_t)-1);
+	ATF_CHECK_EQ(r.error, EILSEQ);
+	ATF_CHECK_EQ(r.nout, 1);
+	ATF_CHECK_EQ(r.inleft, 3);
+
+	conv("ISO-8859-1//IGNORE", "UTF-8", in, 4, &r);
+	ATF_CHECK_EQ_MSG(r.ret, 0, "ret %zu errno %d", r.ret, r.error);
+	ATF_CHECK_EQ(r.inleft, 0);
+	ATF_CHECK_EQ(r.nout, 2);
+	ATF_CHECK(memcmp(r.out, "ab", 2) == 0);
+}
+
+ATF_TC(iconv_suffix_nonidentical);
+ATF_TC_HEAD(iconv_suffix_nonidentical, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "a character the target lacks is replaced, or dropped with "
+	    "//IGNORE and //NON_IDENTICAL_DISCARD, and always counted");
+}
+ATF_TC_BODY(iconv_suffix_nonidentical, tc)
+{
+	/* a, EURO SIGN (not in ISO-8859-1), b */
+	static const char in[] = "a\xe2\x82\xac" "b";
+	static const char *const drop[] = {
+		"ISO-8859-1//IGNORE", "ISO-8859-1//NON_IDENTICAL_DISCARD",
+	};
+	static const char *const keep[] = {
+		"ISO-8859-1", "ISO-8859-1//TRANSLIT",
+	};
+	struct conv r;
+	size_t i;
+
+	for (i = 0; i < __arraycount(keep); i++) {
+		conv(keep[i], "UTF-8", in, 5, &r);
+		ATF_CHECK_EQ_MSG(r.ret, 1, "%s: ret %zu", keep[i], r.ret);
+		ATF_CHECK_EQ_MSG(r.nout, 3, "%s: %zu bytes", keep[i], r.nout);
+		ATF_CHECK(r.out[0] == 'a' && r.out[2] == 'b');
+	}
+	for (i = 0; i < __arraycount(drop); i++) {
+		conv(drop[i], "UTF-8", in, 5, &r);
+		ATF_CHECK_EQ_MSG(r.ret, 1, "%s: ret %zu", drop[i], r.ret);
+		ATF_CHECK_EQ_MSG(r.nout, 2, "%s: %zu bytes", drop[i], r.nout);
+		ATF_CHECK(memcmp(r.out, "ab", 2) == 0);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, iconv_pr59019_hz8);
 	ATF_TP_ADD_TC(tp, iconv_samples);
+	ATF_TP_ADD_TC(tp, iconv_suffix_open);
+	ATF_TP_ADD_TC(tp, iconv_suffix_ignore);
+	ATF_TP_ADD_TC(tp, iconv_suffix_nonidentical);
 
 	return atf_no_error();
 }

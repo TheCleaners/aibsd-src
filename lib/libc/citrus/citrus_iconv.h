@@ -43,7 +43,8 @@ __END_DECLS
 
 #include "citrus_iconv_local.h"
 
-#define _CITRUS_ICONV_F_HIDE_INVALID	0x0001
+#define _CITRUS_ICONV_F_HIDE_INVALID	0x0001	/* drop non-identical chars */
+#define _CITRUS_ICONV_F_IGNORE_ILSEQ	0x0002	/* skip invalid input */
 
 /*
  * _citrus_iconv_convert:
