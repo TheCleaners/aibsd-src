@@ -146,7 +146,16 @@ C23 adds these, also without complex functions:
 .It Xr exp10 3 Ta Xr nextup 3 Ta Xr fminimum_mag_num 3
 .It Xr llogb 3 Ta Xr nextdown 3 Ta Xr fromfp 3
 .It Xr fromfpx 3 Ta Xr ufromfp 3 Ta Xr ufromfpx 3
+.It Xr compoundn 3 Ta Xr pown 3 Ta Xr powr 3
+.It Xr rootn 3 Ta Ta
 .El
+.Pp
+Of
+.Fn compoundn ,
+.Fn pown
+and
+.Fn rootn
+only the first argument is generic.
 .Pp
 The macros for the functions that round their result to a narrower type
 .Pq Xr fadd 3
@@ -190,14 +199,7 @@ and
 The header
 .In tgmath.h
 conforms to
-.St -isoC-2023 ,
-except that
-.Fn compoundn ,
-.Fn pown ,
-.Fn powr
-and
-.Fn rootn
-are missing, as are the functions.
+.St -isoC-2023 .
 It has no macros for decimal floating types, which are not supported.
 .Sh AUTHORS
 .An Matt Thomas Aq Mt matt@3am-software.com

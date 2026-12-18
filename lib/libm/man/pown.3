@@ -1,0 +1,262 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 17, 2026
+.Dt POWN 3
+.Os
+.Sh NAME
+.Nm pown ,
+.Nm pownf ,
+.Nm pownl ,
+.Nm powr ,
+.Nm powrf ,
+.Nm powrl ,
+.Nm rootn ,
+.Nm rootnf ,
+.Nm rootnl ,
+.Nm compoundn ,
+.Nm compoundnf ,
+.Nm compoundnl
+.Nd integer powers, powers of positive bases, integer roots and compound interest
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn pown "double x" "long long int n"
+.Ft float
+.Fn pownf "float x" "long long int n"
+.Ft long double
+.Fn pownl "long double x" "long long int n"
+.Ft double
+.Fn powr "double x" "double y"
+.Ft float
+.Fn powrf "float x" "float y"
+.Ft long double
+.Fn powrl "long double x" "long double y"
+.Ft double
+.Fn rootn "double x" "long long int n"
+.Ft float
+.Fn rootnf "float x" "long long int n"
+.Ft long double
+.Fn rootnl "long double x" "long long int n"
+.Ft double
+.Fn compoundn "double x" "long long int n"
+.Ft float
+.Fn compoundnf "float x" "long long int n"
+.Ft long double
+.Fn compoundnl "long double x" "long long int n"
+.Sh DESCRIPTION
+.Fn pown
+computes
+.Va x
+to the integer power
+.Va n .
+.Pp
+.Fn powr
+computes
+.Va x
+to the power
+.Va y
+as
+.Li exp(y * log(x)) :
+its domain is
+.Va x
+\*(Ge 0, and it has none of the integer special cases of
+.Xr pow 3 .
+The base is the first argument, as in Annex F of the standard and in
+ISO/IEC 60559; the synopsis in 7.12.7.7 of the C23 text names the
+parameters the other way round.
+.Pp
+.Fn rootn
+computes the
+.Va n Ns th
+root of
+.Va x ;
+for odd
+.Va n
+a negative
+.Va x
+has a negative root.
+.Pp
+.Fn compoundn
+computes
+.Li (1 + x)^n ,
+the compound interest factor, for
+.Va x
+\*(Ge \-1.
+.Pp
+Where the plain formula would lose bits (an
+.Va x
+near 1 with a large
+.Va n ,
+.Li 1 + x
+not exact, the
+.Vt long double
+.Fn pown
+throughout), intermediate results are carried to about twice the
+working precision.
+The
+.Vt float
+forms are within 1 ulp, the
+.Vt double
+and
+.Vt long double
+forms within 2 ulps, in round-to-nearest;
+.Fn powr
+is within the error of
+.Xr pow 3
+for its precision.
+.Sh SPECIAL VALUES
+As in Annex F of the standard.
+A NaN argument gives a NaN except where a rule below says otherwise.
+.Bl -tag -width 20n
+.It Fn pown x 0
+is 1 for every
+.Va x ,
+a quiet NaN included.
+.It Fn pown \(+-0 n
+is \(+-\(if for odd
+.Va n
+< 0, +\(if for even
+.Va n
+< 0, both with
+.Dv FE_DIVBYZERO ;
+\(+-0 for odd
+.Va n
+> 0, +0 for even
+.Va n
+> 0.
+.It Fn pown \(+-\(if n
+is as
+.Fn pown \(+-0 \-n ,
+without exception.
+.It Fn powr x \(+-0
+is 1 for finite
+.Va x
+> 0.
+.It Fn powr \(+-0 y
+is +\(if with
+.Dv FE_DIVBYZERO
+for finite
+.Va y
+< 0, +\(if for
+.Va y
+= \-\(if, +0 for
+.Va y
+> 0.
+.It Fn powr +1 y
+is 1 for finite
+.Va y .
+.It Fn powr x y
+is a NaN with
+.Dv FE_INVALID
+for
+.Va x
+< 0, for
+.Fn powr +1 \(+-\(if ,
+.Fn powr \(+-0 \(+-0
+and
+.Fn powr +\(if \(+-0 .
+.It Fn rootn x 0
+is a NaN with
+.Dv FE_INVALID ,
+for every
+.Va x .
+.It Fn rootn \(+-0 n
+is \(+-\(if for odd
+.Va n
+< 0, +\(if for even
+.Va n
+< 0, both with
+.Dv FE_DIVBYZERO ;
+\(+-0 for odd
+.Va n
+> 0, +0 for even
+.Va n
+> 0.
+.It Fn rootn \(+-\(if n
+is
+.Va x
+for
+.Va n
+> 0 (odd
+.Va n
+only, for \-\(if), +0 for
+.Fn rootn +\(if n
+with
+.Va n
+< 0, \-0 for
+.Fn rootn \-\(if n
+with odd
+.Va n
+< 0.
+.It Fn rootn x n
+is a NaN with
+.Dv FE_INVALID
+for
+.Va x
+< 0 and even
+.Va n .
+.It Fn compoundn x 0
+is 1 for
+.Va x
+\*(Ge \-1 or a NaN.
+.It Fn compoundn \-1 n
+is +\(if with
+.Dv FE_DIVBYZERO
+for
+.Va n
+< 0, +0 for
+.Va n
+> 0.
+.It Fn compoundn +\(if n
+is +\(if for
+.Va n
+> 0, +0 for
+.Va n
+< 0.
+.It Fn compoundn x n
+is a NaN with
+.Dv FE_INVALID
+for
+.Va x
+< \-1.
+.El
+.Pp
+Results too large or too small for the type overflow or underflow, with
+the sign of the exact result.
+.Sh SEE ALSO
+.Xr cbrt 3 ,
+.Xr math 3 ,
+.Xr pow 3 ,
+.Xr rsqrt 3 ,
+.Xr sqrt 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 .

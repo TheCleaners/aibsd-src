@@ -168,8 +168,12 @@
 #define	nextup(x)	__TG_R1(nextup, x)
 #define	nextdown(x)	__TG_R1(nextdown, x)
 #define	llogb(x)	__TG_R1(llogb, x)
+#define	compoundn(x, n)	__TG_R(__tg_t(x), compoundn)((x), (n))
+#define	pown(x, n)	__TG_R(__tg_t(x), pown)((x), (n))
+#define	rootn(x, n)	__TG_R(__tg_t(x), rootn)((x), (n))
 
 #define	atan2pi(x, y)	__TG_R2(atan2pi, x, y)
+#define	powr(x, y)	__TG_R2(powr, x, y)
 #define	fmaximum(x, y)	__TG_R2(fmaximum, x, y)
 #define	fminimum(x, y)	__TG_R2(fminimum, x, y)
 #define	fmaximum_mag(x, y)	__TG_R2(fmaximum_mag, x, y)

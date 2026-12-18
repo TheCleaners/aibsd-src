@@ -251,6 +251,20 @@ def bi(name):
     return lambda rop, a, rnd: f(rop.p, a[0].p, a[1].p, rnd)
 
 
+def powr_():
+    # C23 F.10 p14: a NaN argument gives a NaN unless a rule says
+    # otherwise, and F.10.4.7's powr(+1, y) = 1 is for finite y only;
+    # MPFR's powr keeps pow's powr(1, NaN) = 1.
+    f = _fn("powr", 2)
+
+    def ev(rop, a, rnd):
+        if mpfr.mpfr_nan_p(a[0].p) or mpfr.mpfr_nan_p(a[1].p):
+            mpfr.mpfr_set_nan(rop.p)
+            return 0
+        return f(rop.p, a[0].p, a[1].p, rnd)
+    return ev
+
+
 def rsqrt_():
     # C23 F.10.4.9: rsqrt(+-0) is +-inf; MPFR's rec_sqrt gives +inf for
     # -0 (its own convention), so zeros are handled here.
@@ -318,7 +332,108 @@ FUNCS_C23 = [
     ("log10p1", uni("log10p1"), 1, [(-1, "max")], "log10p1"),
     ("log2p1", uni("log2p1"), 1, [(-1, "max")], "log2p1"),
     ("rsqrt", rsqrt_(), 1, [(0, "max")], "rsqrt"),
+    # C23's powr(x, y) = e^(y log x), base first as in Annex F and IEEE
+    # 754 (7.12.7.7's synopsis has the parameter names swapped)
+    ("powr", powr_(), 2, [(0, "max"), (-4, 4)], None),
 ]
+
+
+def _si(name):
+    f = _fn_si(name)
+    return lambda rop, a, rnd: f(rop.p, a[0].p, a[1], rnd)
+
+
+# C23 functions of (x, long long n): (C name, MPFR evaluator, x domain,
+# near-one kind).  "pow" puts x near 1 and "add" x near 0, with n
+# chosen so that x^n or (1+x)^n stays finite: the only inputs where a
+# huge n gives a result that is neither 0, 1 nor infinite.
+FUNCS_N = [
+    ("pown", _si("pow_si"), "pm", "pow"),
+    ("rootn", _si("rootn_si"), "pm", None),
+    ("compoundn", _si("compound_si"), (-1, "max"), "add"),
+]
+N_SPECIALS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 17, -17,
+              2**53 + 1, -(2**53 + 1), 2**62, 2**63 - 1, -2**63]
+
+
+def rand_n(rng):
+    """Half small exponents, half log-uniform up to 2^63, either sign."""
+    if rng.random() < 0.5:
+        n = rng.randint(1, 64)
+    else:
+        n = rng.getrandbits(rng.randint(7, 63)) | 1
+    return -n if rng.random() < 0.5 else n
+
+
+def near_one(fmt, rng, kind):
+    """(x text, n) with x within 2^-k of 1 (pow) or of 0 (add) and
+    n near m 2^k, so that the result is e^(+-m) roughly."""
+    k = rng.randint(fmt.prec // 2, fmt.prec + 8)
+    u = rng.getrandbits(fmt.prec - 1) | (1 << (fmt.prec - 1))
+    sgn = rng.choice((-1, 1))
+    d = fractions.Fraction(sgn * u, 1 << (fmt.prec - 1)) / (1 << k)
+    x = (1 + d) if kind == "pow" else d
+    m = fractions.Fraction(rng.randint(1, 1 << 20), 1 << 14)  # up to 64
+    n = int(m * (1 << k)) * rng.choice((-1, 1))
+    n = max(-2**63, min(2**63 - 1, n))
+    if n == 0:
+        n = 1
+    # exact hex literal of x (at most prec + k + 1 bits: rounded below)
+    num, den = x.numerator, x.denominator
+    return "%s0x%xp-%d" % ("-" if num < 0 else "", abs(num),
+                           den.bit_length() - 1), n
+
+
+def n_literal(n):
+    return "(-0x7fffffffffffffffLL - 1)" if n == -2**63 else "%dLL" % n
+
+
+def cases_for_n(fmt, name, fn, xdom, kind, rng):
+    seen = set()
+    cases = []
+
+    def add(xt, n):
+        args = make_args(fmt, [xt])
+        if args is None:
+            return
+        key = (to_c(fmt, args[0]) or "NAN", n_literal(n))
+        if key in seen:
+            return
+        seen.add(key)
+        res = [compute(fmt, fn, args + [n], r) for r in MODES]
+        cases.append((key, [to_c(fmt, r) for r in res]))
+
+    for sx in SPECIALS:
+        for n in N_SPECIALS:
+            add(special_text(fmt, sx), n)
+    if kind:
+        for _ in range(NHARD):
+            xt, n = near_one(fmt, rng, kind)
+            v = Var(fmt.prec)
+            with Ctx(fmt):
+                mpfr.mpfr_set_str(v.p, xt.encode(), 0, RNDN)
+            xt = to_c(fmt, v).replace("L", "")
+            if kind == "pow" and rng.random() < 0.5:
+                xt = "-" + xt	# parity of n decides the sign
+            add(xt, n)
+    cand = []
+    for _ in range(SEARCH // 4):
+        xt, n = rand_in(fmt, rng, xdom), rand_n(rng)
+        if xt is None:
+            continue
+        args = make_args(fmt, [xt])
+        with Ctx(fmt):
+            h = hardness(fmt, fn, args + [n])
+        if h is not None:
+            cand.append((h, xt, n))
+    cand.sort(key=lambda c: c[0])
+    for _, xt, n in cand[:NHARD]:
+        add(xt, n)
+    for _ in range(NRANDOM):
+        xt = rand_in(fmt, rng, xdom)
+        if xt is not None:
+            add(xt, rand_n(rng))
+    return cases
 # binary64 domains where the binary32 ones are too narrow
 DOMS64 = {
     "exp10": [(-330, 310)],
@@ -522,6 +637,18 @@ def emit(out, cm):
                 ins = ", ".join(k if k != "NAN" else "NAN" for k in key)
                 outs = ", ".join(r if r is not None else "NAN" for r in res)
                 w("\t{ { %s }, { %s } },\n" % (ins, outs))
+            w("};\n\n")
+        for name, fn, xdom, kind in FUNCS_N:
+            rng = random.Random("%d/%s%d/%s" % (SEED, fmt.tag, fmt.prec,
+                                                name))
+            cases = cases_for_n(fmt, name, fn, xdom, kind, rng)
+            cname = name + SUFFIX[fmt]
+            w("#define ULP_HAVE_%s\n" % cname)
+            w("static const struct ulp_casen_%s ulpc_%s[] = {\n"
+              % (fmt.tag, cname))
+            for key, res in cases:
+                outs = ", ".join(r if r is not None else "NAN" for r in res)
+                w("\t{ %s, %s, { %s } },\n" % (key[0], key[1], outs))
             w("};\n\n")
         if fmt in GUARD:
             w("#endif /* %s */\n\n" % GUARD[fmt])

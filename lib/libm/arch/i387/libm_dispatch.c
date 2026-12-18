@@ -63,36 +63,11 @@
 #include <sys/cdefs.h>
 
 #include "x86_dispatch.h"
+#include "x87_pc53.h"
 
 typedef double d1_t(double);
 typedef double d2_t(double, double);
 typedef double d3_t(double, double, double);
-
-/* x87 control word: precision control (bits 8-9) 10 = 53 bits. */
-#define	X87_PC_MASK	0x0300
-#define	X87_PC_53	0x0200
-
-#define	X87_PC53_ENTER(cw) do {						\
-	unsigned short __n;						\
-	__asm volatile("fnstcw %0" : "=m"(cw));				\
-	__n = (unsigned short)(((cw) & ~X87_PC_MASK) | X87_PC_53);	\
-	__asm volatile("fldcw %0" : : "m"(__n) : "memory");			\
-} while (0)
-/*
- * The result is stored to memory (and so denormalized if it is tiny)
- * while the precision is still 53 bits; it is exact after that.
- */
-#define	X87_PC53_LEAVE(cw, r) do {					\
-	volatile double __v = (r);					\
-	(r) = __v;							\
-	__asm volatile("fldcw %0" : : "m"(cw) : "memory");		\
-} while (0)
-
-#define	X87_PC53_LEAVE_F(cw, r) do {					\
-	volatile float __v = (r);					\
-	(r) = __v;							\
-	__asm volatile("fldcw %0" : : "m"(cw) : "memory");		\
-} while (0)
 
 #define	DISPATCH1(name)							\
 __dso_hidden d1_t __cm_##name##_fma, __cm_##name##_sse2,		\

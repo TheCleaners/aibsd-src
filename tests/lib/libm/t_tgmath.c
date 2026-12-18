@@ -204,8 +204,18 @@ ATF_TC_BODY(c23, tc)
 	T(fminimum_mag_num(ld, n), "long double");
 	T(fromfp(f, FP_INT_TONEAREST, 32), "float");
 	T(ufromfpx(ld, FP_INT_TONEAREST, 32), "long double");
+	T(pown(f, 3), "float");
+	T(pown(n, 3LL), "double");
+	T(rootn(ld, n), "long double");
+	T(compoundn(f, d), "float");		/* n is no generic argument */
+	T(powr(f, ld), "long double");
+	T(powr(f, f), "float");
 	ATF_CHECK_EQ(fromfp(2.5F, FP_INT_UPWARD, 8), 3);
 	ATF_CHECK_EQ(exp10(2), 100);
+	ATF_CHECK_EQ(pown(-2.0F, 3), -8);
+	ATF_CHECK_EQ(rootn(-27.0L, 3), -3);
+	ATF_CHECK_EQ(compoundn(1, 10), 1024);
+	ATF_CHECK_EQ(powr(4.0F, 0.5F), 2);
 	ATF_CHECK_EQ(nextup(1.0F), 1 + FLT_EPSILON);
 	ATF_CHECK_EQ(nextup(1.0L), 1 + LDBL_EPSILON);
 }

@@ -721,6 +721,18 @@ long double	logp1l(long double);
 double		rsqrt(double);
 float		rsqrtf(float);
 long double	rsqrtl(long double);
+double		compoundn(double, long long int);
+float		compoundnf(float, long long int);
+long double	compoundnl(long double, long long int);
+double		pown(double, long long int);
+float		pownf(float, long long int);
+long double	pownl(long double, long long int);
+double		powr(double, double);
+float		powrf(float, float);
+long double	powrl(long double, long double);
+double		rootn(double, long long int);
+float		rootnf(float, long long int);
+long double	rootnl(long double, long long int);
 #endif /* C23 */
 
 #if defined(_NETBSD_SOURCE)

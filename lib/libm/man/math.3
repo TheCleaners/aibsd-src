@@ -142,6 +142,21 @@ Their
 .Vt long double
 forms are within 2 ulps in round-to-nearest.
 .Pp
+The C23 power functions
+.Fn pown ,
+.Fn powr ,
+.Fn rootn
+and
+.Fn compoundn
+are not among them: their
+.Vt float
+forms are within 1 ulp, their
+.Vt double
+and
+.Vt long double
+forms within 2 ulps, in round-to-nearest
+.Pq Xr pown 3 .
+.Pp
 On i386 the x87 unit computes in extended precision, which rounds
 twice.
 There these functions and

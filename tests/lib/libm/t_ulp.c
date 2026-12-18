@@ -38,6 +38,10 @@ struct ulp_case1_f { float in[1]; float out[4]; };
 struct ulp_case2_f { float in[2]; float out[4]; };
 struct ulp_case1_l { long double in[1]; long double out[4]; };
 struct ulp_case2_l { long double in[2]; long double out[4]; };
+/* C23's functions of (x, long long n) */
+struct ulp_casen_d { double in; long long n; double out[4]; };
+struct ulp_casen_f { float in; long long n; float out[4]; };
+struct ulp_casen_l { long double in; long long n; long double out[4]; };
 
 #include "ulp_cases.h"
 
@@ -144,6 +148,9 @@ struct fn {
 	 * fails the test once they stop happening.
 	 */
 	const char *known_directed;
+	double (*dn)(double, long long);
+	float (*fn)(float, long long);
+	long double (*ln)(long double, long long);
 };
 
 /*
@@ -207,7 +214,36 @@ check(const struct fn *f)
 			char in[128], got[64], exp[64];
 
 			ATF_REQUIRE(fesetround(modes[m]) == 0);
-			if (f->d1 || f->d2) {
+			if (f->dn) {
+				const struct ulp_casen_d *c =
+				    (const struct ulp_casen_d *)f->cases + i;
+				volatile double r = f->dn(c->in, c->n);
+				fesetround(FE_TONEAREST);
+				d = dist_d(r, c->out[m]);
+				snprintf(in, sizeof(in), "%a, %lld", c->in, c->n);
+				snprintf(got, sizeof(got), "%a", r);
+				snprintf(exp, sizeof(exp), "%a", c->out[m]);
+			} else if (f->fn) {
+				const struct ulp_casen_f *c =
+				    (const struct ulp_casen_f *)f->cases + i;
+				volatile float r = f->fn(c->in, c->n);
+				fesetround(FE_TONEAREST);
+				d = dist_f(r, c->out[m]);
+				snprintf(in, sizeof(in), "%a, %lld",
+				    (double)c->in, c->n);
+				snprintf(got, sizeof(got), "%a", (double)r);
+				snprintf(exp, sizeof(exp), "%a",
+				    (double)c->out[m]);
+			} else if (f->ln) {
+				const struct ulp_casen_l *c =
+				    (const struct ulp_casen_l *)f->cases + i;
+				volatile long double r = f->ln(c->in, c->n);
+				fesetround(FE_TONEAREST);
+				d = dist_l(r, c->out[m]);
+				snprintf(in, sizeof(in), "%La, %lld", c->in, c->n);
+				snprintf(got, sizeof(got), "%La", r);
+				snprintf(exp, sizeof(exp), "%La", c->out[m]);
+			} else if (f->d1 || f->d2) {
 				const double *c = (const double *)f->cases +
 				    i * (f->d1 ? 5 : 6);
 				volatile double r = f->d1 ? f->d1(c[0]) :
@@ -289,23 +325,25 @@ check(const struct fn *f)
 	}
 }
 
-#define	CASES(a)	a, sizeof(a) / sizeof(a[0])
+#define	CASES(a)	.cases = a, .ncases = sizeof(a) / sizeof(a[0])
+#define	ULP_FN(f, member, b, all)					\
+	{ .name = #f, .bound = b, .allmodes = all, .member = f,		\
+	    CASES(ulpc_##f) }
 
 /* bound: 0 = correctly rounded in every mode, 1 = faithful in RN */
-#define	D1(fn, b, all)							\
-	{ #fn, b, all, fn, NULL, NULL, NULL, NULL, NULL, CASES(ulpc_##fn), NULL }
-#define	D2(fn, b, all)							\
-	{ #fn, b, all, NULL, fn, NULL, NULL, NULL, NULL, CASES(ulpc_##fn), NULL }
-#define	F1(fn, b, all)							\
-	{ #fn, b, all, NULL, NULL, fn, NULL, NULL, NULL, CASES(ulpc_##fn), NULL }
-#define	F2(fn, b, all)							\
-	{ #fn, b, all, NULL, NULL, NULL, fn, NULL, NULL, CASES(ulpc_##fn), NULL }
-#define	L1(fn, b, all)							\
-	{ #fn, b, all, NULL, NULL, NULL, NULL, fn, NULL, CASES(ulpc_##fn), NULL }
-#define	L2(fn, b, all)							\
-	{ #fn, b, all, NULL, NULL, NULL, NULL, NULL, fn, CASES(ulpc_##fn), NULL }
-#define	L2_KNOWN(fn, b, why)						\
-	{ #fn, b, 0, NULL, NULL, NULL, NULL, NULL, fn, CASES(ulpc_##fn), why }
+#define	D1(f, b, all)	ULP_FN(f, d1, b, all)
+#define	D2(f, b, all)	ULP_FN(f, d2, b, all)
+#define	F1(f, b, all)	ULP_FN(f, f1, b, all)
+#define	F2(f, b, all)	ULP_FN(f, f2, b, all)
+#define	L1(f, b, all)	ULP_FN(f, l1, b, all)
+#define	L2(f, b, all)	ULP_FN(f, l2, b, all)
+#define	L2_KNOWN(f, b, why)						\
+	{ .name = #f, .bound = b, .l2 = f, CASES(ulpc_##f),		\
+	    .known_directed = why }
+/* C23's functions of (x, long long n) */
+#define	DN(f, b, all)	ULP_FN(f, dn, b, all)
+#define	FN(f, b, all)	ULP_FN(f, fn, b, all)
+#define	LN(f, b, all)	ULP_FN(f, ln, b, all)
 
 #define	FAMILY(name, ...)						\
 ATF_TC_WITHOUT_HEAD(name);						\
@@ -362,6 +400,12 @@ FAMILY(c23_d, D1(acospi, 0, 1), D1X(asinpi, C23_FB_BOUND),
     D1(exp10m1, 0, 1), D1(exp2m1, 0, 1), D1X(log10p1, C23_FB_BOUND),
     D1X(log2p1, C23_FB_BOUND), D1X(rsqrt, C23_FB_BOUND))
 
+/* lib/libm/src/s_c23pow.c: 1 ulp for float, 2 for double, RN */
+FAMILY(c23_pow_f, FN(pownf, 1, 0), FN(rootnf, 1, 0), FN(compoundnf, 1, 0),
+    F2(powrf, 1, 0))
+FAMILY(c23_pow_d, DN(pown, 2, 0), DN(rootn, 2, 0), DN(compoundn, 2, 0),
+    D2(powr, 2, 0))
+
 #ifdef ULP_HAVE_sinl		/* tables exist for this long double format */
 FAMILY(sqrt_l, L1(sqrtl, 0, 1))
 FAMILY(trig_l, L1(sinl, 1, 0), L1(cosl, 1, 0), L1(tanl, 1, 0))
@@ -382,6 +426,9 @@ FAMILY(c23_l, L1(acospil, 2, 0), L1(asinpil, 2, 0), L1(atanpil, 2, 0),
     L2(atan2pil, 2, 0), L1(exp10l, 2, 0), L1(exp10m1l, 2, 0),
     L1(exp2m1l, 2, 0), L1(log10p1l, 2, 0), L1(log2p1l, 2, 0),
     L1(rsqrtl, 2, 0))
+FAMILY(c23_pow_l, LN(pownl, 2, 0), LN(rootnl, 2, 0), LN(compoundnl, 2, 0),
+    L2_KNOWN(powrl, 2, "powrl is powl: ~10 bits lost near 1 in the "
+    "directed modes, until the CORE-MATH binary80 pow"))
 #endif
 
 ATF_TP_ADD_TCS(tp)
@@ -397,6 +444,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, erf);
 	ATF_TP_ADD_TC(tp, c23_f);
 	ATF_TP_ADD_TC(tp, c23_d);
+	ATF_TP_ADD_TC(tp, c23_pow_f);
+	ATF_TP_ADD_TC(tp, c23_pow_d);
 #ifdef ULP_HAVE_sinl
 	ATF_TP_ADD_TC(tp, sqrt_l);
 	ATF_TP_ADD_TC(tp, trig_l);
@@ -408,6 +457,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pow_l);
 	ATF_TP_ADD_TC(tp, erf_l);
 	ATF_TP_ADD_TC(tp, c23_l);
+	ATF_TP_ADD_TC(tp, c23_pow_l);
 #endif
 
 	return atf_no_error();
