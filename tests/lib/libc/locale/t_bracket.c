@@ -41,6 +41,7 @@
 #include <glob.h>
 #include <locale.h>
 #include <unistd.h>
+#include <wchar.h>
 #include <regex.h>
 #include <stdio.h>
 #include <string.h>
@@ -168,6 +169,19 @@ ATF_TC_BODY(ranges_by_value, tc)
 		RENOMATCH("^[a-z]+$", "aBc");
 		ATF_CHECK_EQ(sscanf("abCd", "%7[a-z]", a), 1);
 		ATF_CHECK_STREQ(a, "ab");
+	}
+	/* the wide scanset has the same ranges, and '^' is not a member */
+	{
+		wchar_t w[8];
+
+		ATF_CHECK_EQ(swscanf(L"abCd", L"%7l[a-z]", w), 1);
+		ATF_CHECK(wcscmp(w, L"ab") == 0);
+		ATF_CHECK_EQ(swscanf(L"abde", L"%7l[a-c-e]", w), 1);
+		ATF_CHECK(wcscmp(w, L"abde") == 0);
+		ATF_CHECK_EQ(swscanf(L"a-b", L"%7l[-a]", w), 1);
+		ATF_CHECK(wcscmp(w, L"a-") == 0);
+		ATF_CHECK_EQ(swscanf(L"x^yz", L"%7l[^z]", w), 1);
+		ATF_CHECK(wcscmp(w, L"x^y") == 0);
 	}
 	/* the order the locale collates in is not the order ranges use */
 	ATF_REQUIRE(setlocale(LC_ALL, "en_US.ISO8859-1") != NULL);
