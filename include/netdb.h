@@ -215,6 +215,11 @@ struct addrinfo {
 };
 #endif
 
+/* Ports below this are reserved; <netinet/in.h> has the same value. */
+#ifndef IPPORT_RESERVED
+#define	IPPORT_RESERVED		1024
+#endif
+
 /*%
  * Error return codes from gethostbyname() and gethostbyaddr()
  * (left in extern int h_errno).

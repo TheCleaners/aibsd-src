@@ -148,7 +148,9 @@ typedef __sa_family_t	sa_family_t;
  * The range is IPPORT_RESERVEDMIN to IPPORT_RESERVEDMAX.
  */
 
+#ifndef IPPORT_RESERVED
 #define	IPPORT_RESERVED		1024
+#endif
 #define	IPPORT_ANONMIN		49152
 #define	IPPORT_ANONMAX		65535
 #define	IPPORT_RESERVEDMIN	600
