@@ -30,7 +30,7 @@ SRCS+=	alarm.c alphasort.c arc4random.c assert.c asysctl.c \
 	sethostname.c setjmperr.c setmode.c setproctitle.c setprogname.c \
 	shquote.c shquotev.c sighold.c sigignore.c siginterrupt.c \
 	siglist.c signal.c signalname.c signalnext.c signalnumber.c \
-	posix_getdents.c sig2str.c signame.c sigrelse.c sigset.c sigsetops.c sleep.c \
+	posix_close.c posix_getdents.c sig2str.c signame.c sigrelse.c sigset.c sigsetops.c sleep.c \
 	stringlist.c sysconf.c sysctl.c sysctlbyname.c sysctlgetmibinfo.c \
 	sysctlnametomib.c syslog.c syslog_ss.c telldir.c time.c timespec_get.c \
 	timespec_getres.c \

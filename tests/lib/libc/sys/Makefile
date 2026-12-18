@@ -65,6 +65,7 @@ TESTS_C+=		t_pipe
 TESTS_C+=		t_pipe2
 TESTS_C+=		t_poll
 TESTS_C+=		t_pollts
+TESTS_C+=		t_posix_close
 TESTS_C+=		t_posix_fallocate
 TESTS_C+=		t_ppoll
 TESTS_C+=		t_ptrace

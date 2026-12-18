@@ -3503,6 +3503,7 @@
 ./usr/tests/lib/libc/sys/t_pipe2			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_poll				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_pollts			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_posix_close			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_posix_fadvise		tests-lib-tests		atf,rump
 ./usr/tests/lib/libc/sys/t_posix_fallocate		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_ppoll			tests-lib-tests		compattestfile,atf
