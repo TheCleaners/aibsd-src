@@ -2074,9 +2074,11 @@ zfs_lookup(vnode_t *dvp, char *nm, vnode_t **vpp, int flags,
 	}
 
 	/*
-	 * Check accessibility of directory.
+	 * Check accessibility of directory, unless namei looks up from
+	 * a directory opened with O_SEARCH, which POSIX exempts.
 	 */
-	if (error = zfs_zaccess(zdp, ACE_EXECUTE, 0, B_FALSE, cr)) {
+	if ((cnp == NULL || (cnp->cn_flags & NOEXECCHECK) == 0) &&
+	    (error = zfs_zaccess(zdp, ACE_EXECUTE, 0, B_FALSE, cr))) {
 		ZFS_EXIT(zfsvfs);
 		return (error);
 	}

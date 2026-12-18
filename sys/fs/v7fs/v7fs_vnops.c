@@ -117,7 +117,7 @@ v7fs_lookup(void *v)
 	*a->a_vpp = 0;
 
 	/* Check directory permission for search */
-	if ((error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred))) {
+	if ((error = vn_dir_check_exec(dvp, cnp))) {
 		DPRINTF("***perm.\n");
 		return error;
 	}

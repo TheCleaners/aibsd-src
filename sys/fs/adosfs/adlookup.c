@@ -98,7 +98,7 @@ adosfs_lookup(void *v)
 	/*
 	 * Check accessibility of directory.
 	 */
-	if ((error = VOP_ACCESS(vdp, VEXEC, ucp)) != 0)
+	if ((error = vn_dir_check_exec(vdp, cnp)) != 0)
 		return (error);
 
 	if ((flags & ISLASTCN) && (vdp->v_mount->mnt_flag & MNT_RDONLY) &&

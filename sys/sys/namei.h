@@ -160,9 +160,11 @@ struct nameidata {
 #define	EMULROOTSET	0x00000080	/* emulation root already
 					   in ni_erootdir */
 #define	LOCKSHARED	0x00000100	/* want shared locks if possible */
+#define	ATSEARCH	0x00000200	/* ni_atdir is from an O_SEARCH
+					   descriptor: no search check on it */
 #define	NOCHROOT	0x01000000	/* no chroot on abs path lookups */
 #define	NONEXCLHACK	0x02000000	/* open wwith O_CREAT but not O_EXCL */
-#define	MODMASK		0x030001fc	/* mask of operational modifiers */
+#define	MODMASK		0x030003fc	/* mask of operational modifiers */
 /*
  * Namei parameter descriptors.
  */
@@ -175,8 +177,10 @@ struct nameidata {
 #define	ISWHITEOUT	0x0020000	/* found whiteout */
 #define	DOWHITEOUT	0x0040000	/* do whiteouts */
 #define	REQUIREDIR	0x0080000	/* must be a directory */
+#define	NOEXECCHECK	0x0100000	/* VOP_LOOKUP skips the search
+					   check of the directory */
 #define	CREATEDIR	0x0200000	/* trailing slashes are ok */
-#define	PARAMASK	0x02ff800	/* mask of parameter descriptors */
+#define	PARAMASK	0x03ff800	/* mask of parameter descriptors */
 
 /*
  * Initialization of a nameidata structure.
@@ -293,6 +297,8 @@ int namei_simple_kernel(const char *, namei_simple_flags_t, struct vnode **);
 int namei_simple_user(const char *, namei_simple_flags_t, struct vnode **);
 int nameiat_simple(struct vnode *, struct pathbuf *, namei_simple_flags_t,
     struct vnode **);
+int nameiat_simple_flags(struct vnode *, struct pathbuf *,
+    namei_simple_flags_t, int, struct vnode **);
 int nameiat_simple_kernel(struct vnode *, const char *, namei_simple_flags_t,
     struct vnode **);
 int nameiat_simple_user(struct vnode *, const char *, namei_simple_flags_t, 
@@ -378,9 +384,10 @@ struct	nchstats _NAMEI_CACHE_STATS(uint64_t);
 #define NAMEI_NOFOLLOW	0x00000000
 #define NAMEI_EMULROOTSET	0x00000080
 #define NAMEI_LOCKSHARED	0x00000100
+#define NAMEI_ATSEARCH	0x00000200
 #define NAMEI_NOCHROOT	0x01000000
 #define NAMEI_NONEXCLHACK	0x02000000
-#define NAMEI_MODMASK	0x030001fc
+#define NAMEI_MODMASK	0x030003fc
 #define NAMEI_NOCROSSMOUNT	0x0000800
 #define NAMEI_RDONLY	0x0001000
 #define NAMEI_ISDOTDOT	0x0002000
@@ -390,7 +397,8 @@ struct	nchstats _NAMEI_CACHE_STATS(uint64_t);
 #define NAMEI_ISWHITEOUT	0x0020000
 #define NAMEI_DOWHITEOUT	0x0040000
 #define NAMEI_REQUIREDIR	0x0080000
+#define NAMEI_NOEXECCHECK	0x0100000
 #define NAMEI_CREATEDIR	0x0200000
-#define NAMEI_PARAMASK	0x02ff800
+#define NAMEI_PARAMASK	0x03ff800
 
 #endif /* !_SYS_NAMEI_H_ */

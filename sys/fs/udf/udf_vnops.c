@@ -682,7 +682,7 @@ udf_lookup(void *v)
 	mounted_ro  = dvp->v_mount->mnt_flag & MNT_RDONLY;
 
 	/* check exec/dirread permissions first */
-	error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
+	error = vn_dir_check_exec(dvp, cnp);
 	if (error)
 		return error;
 

@@ -1080,7 +1080,7 @@ procfs_lookup(void *v)
 
 	*vpp = NULL;
 
-	if ((error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred)) != 0)
+	if ((error = vn_dir_check_exec(dvp, cnp)) != 0)
 		return (error);
 
 	if (cnp->cn_nameiop == DELETE || cnp->cn_nameiop == RENAME)

@@ -180,7 +180,8 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 	int error;
 	const char *pathstring;
 
-	KASSERT((nmode & (TRYEMULROOT | NOCHROOT)) == nmode);
+	KASSERT((nmode & (TRYEMULROOT | NOCHROOT | ATSEARCH)) == nmode);
+	KASSERT((nmode & ATSEARCH) == 0 || at_dvp != NULL);
 
 	KASSERT(ret_vp != NULL);
 	KASSERT((ret_domove == NULL) == (ret_fd == NULL));
@@ -192,7 +193,7 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 	if (at_dvp != NULL)
 		NDAT(&nd, at_dvp);
 
-	nd.ni_cnd.cn_flags &= TRYEMULROOT | NOCHROOT;
+	nd.ni_cnd.cn_flags &= TRYEMULROOT | NOCHROOT | ATSEARCH;
 
 	if (fmode & O_CREAT) {
 		nd.ni_cnd.cn_nameiop = CREATE;
@@ -395,6 +396,20 @@ vn_writechk(struct vnode *vp)
 	if (vp->v_iflag & VI_TEXT)
 		return SET_ERROR(ETXTBSY);
 	return 0;
+}
+
+/*
+ * The search permission check VOP_LOOKUP() makes on directory dvp.
+ * namei() sets NOEXECCHECK when the lookup starts from a directory
+ * opened with O_SEARCH, which POSIX exempts from the check.
+ */
+int
+vn_dir_check_exec(struct vnode *dvp, const struct componentname *cnp)
+{
+
+	if ((cnp->cn_flags & NOEXECCHECK) != 0)
+		return 0;
+	return VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
 }
 
 int

@@ -88,7 +88,7 @@ sysvbfs_lookup(void *arg)
 
 	KASSERT((cnp->cn_flags & ISDOTDOT) == 0);
 
-	if ((error = VOP_ACCESS(a->a_dvp, VEXEC, cnp->cn_cred)) != 0) {
+	if ((error = vn_dir_check_exec(a->a_dvp, cnp)) != 0) {
 		return error;	/* directory permission. */
 	}
 

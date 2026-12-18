@@ -119,7 +119,6 @@ cd9660_lookup(void *v)
 	const char *name;
 	struct vnode **vpp = ap->a_vpp;
 	struct componentname *cnp = ap->a_cnp;
-	kauth_cred_t cred = cnp->cn_cred;
 	int flags;
 	int nameiop = cnp->cn_nameiop;
 
@@ -134,7 +133,7 @@ cd9660_lookup(void *v)
 	/*
 	 * Check accessibility of directory.
 	 */
-	if ((error = VOP_ACCESS(vdp, VEXEC, cred)) != 0)
+	if ((error = vn_dir_check_exec(vdp, cnp)) != 0)
 		return (error);
 
 	if ((flags & ISLASTCN) && (vdp->v_mount->mnt_flag & MNT_RDONLY) &&

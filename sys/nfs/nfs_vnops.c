@@ -763,7 +763,7 @@ nfs_lookup(void *v)
 	 * RFC1813(nfsv3) 3.2 says clients should handle "." by themselves.
 	 */
 	if (cnp->cn_namelen == 1 && cnp->cn_nameptr[0] == '.') {
-		error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
+		error = vn_dir_check_exec(dvp, cnp);
 		if (error)
 			return error;
 		if (cnp->cn_nameiop == RENAME && (flags & ISLASTCN))
@@ -790,7 +790,7 @@ nfs_lookup(void *v)
 	if (cachefound) {
 		struct vattr vattr;
 
-		error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
+		error = vn_dir_check_exec(dvp, cnp);
 		if (error != 0) {
 			if (*vpp != NULLVP)
 				vrele(*vpp);

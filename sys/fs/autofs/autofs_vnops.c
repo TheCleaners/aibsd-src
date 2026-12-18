@@ -215,7 +215,7 @@ autofs_lookup(void *v)
 	*vpp = NULLVP;
 
 	/* Check accessibility of directory. */
-	KASSERT(!VOP_ACCESS(dvp, VEXEC, cnp->cn_cred));
+	KASSERT(!vn_dir_check_exec(dvp, cnp));
 
 	/*
 	 * Avoid doing a linear scan of the directory if the requested

@@ -663,14 +663,13 @@ ntfs_lookup(void *v)
 	struct ntnode *dip = VTONT(dvp);
 	struct ntfsmount *ntmp = dip->i_mp;
 	struct componentname *cnp = ap->a_cnp;
-	kauth_cred_t cred = cnp->cn_cred;
 	int error;
 
 	dprintf(("ntfs_lookup: \"%.*s\" (%lld bytes) in %llu\n",
 	    (int)cnp->cn_namelen, cnp->cn_nameptr, (long long)cnp->cn_namelen,
 	    (unsigned long long)dip->i_number));
 
-	error = VOP_ACCESS(dvp, VEXEC, cred);
+	error = vn_dir_check_exec(dvp, cnp);
 	if(error)
 		return (error);
 

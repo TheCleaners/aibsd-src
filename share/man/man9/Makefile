@@ -1239,7 +1239,7 @@ MLINKS+=vnsubr.9 vn_bwrite.9 \
 	vnsubr.9 vn_markexec.9 \
 	vnsubr.9 vn_marktext.9 \
 	vnsubr.9 vn_rdwr.9 \
-	vnsubr.9 vn_stat.9 \
+	vnsubr.9 vn_stat.9 vnsubr.9 vn_dir_check_exec.9 \
 	vnsubr.9 vn_open.9 \
 	vnsubr.9 vn_writechk.9
 MLINKS+=wapbl.9 wapbl_start.9 \

@@ -312,7 +312,6 @@ hfs_vop_lookup(void *v)
 	} */ *ap = v;
 	struct componentname *cnp;
 	struct hfsnode *dp;	/* hfsnode for directory being searched */
-	kauth_cred_t cred;
 	struct vnode **vpp;		/* resultant vnode */
 	struct vnode *tdp;		/* returned by VFS_VGET */
 	struct vnode *vdp;		/* vnode for directory being searched */
@@ -329,7 +328,6 @@ hfs_vop_lookup(void *v)
 	DPRINTF(("VOP = hfs_vop_lookup()\n"));
 
 	cnp = ap->a_cnp;
-	cred = cnp->cn_cred;
 	vdp = ap->a_dvp;
 	dp = VTOH(vdp);
 	error = 0;
@@ -345,7 +343,7 @@ hfs_vop_lookup(void *v)
 	/*
 	 * Check accessibility of directory.
 	 */
-	if ((error = VOP_ACCESS(vdp, VEXEC, cred)) != 0)
+	if ((error = vn_dir_check_exec(vdp, cnp)) != 0)
 		return error;
 
 	if ((flags & ISLASTCN) && (vdp->v_mount->mnt_flag & MNT_RDONLY) &&

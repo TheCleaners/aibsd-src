@@ -48,14 +48,8 @@ __RCSID("$NetBSD: t_o_search.c,v 1.10 2020/02/08 19:58:36 kamil Exp $");
 #include <unistd.h>
 #include <pwd.h>
 
-/*
- * dholland 20130112: disable tests that require O_SEARCH semantics
- * until a decision is reached about the semantics of O_SEARCH and a
- * non-broken implementation is available.
- */
-#if defined(__FreeBSD__) || (O_MASK & O_SEARCH) != 0
+/* O_SEARCH has its POSIX semantics. */
 #define USE_O_SEARCH
-#endif
 
 #ifdef __FreeBSD__
 #define	statvfs		statfs
@@ -65,6 +59,23 @@ __RCSID("$NetBSD: t_o_search.c,v 1.10 2020/02/08 19:58:36 kamil Exp $");
 #define DIR "dir"
 #define FILE "dir/o_search"
 #define BASEFILE "o_search"
+
+#ifdef USE_O_SEARCH
+/*
+ * An NFS server checks search permission on its own, so the O_SEARCH
+ * exemption cannot reach it.
+ */
+static void
+expect_fail_on_nfs(int dfd)
+{
+	struct statvfs vst;
+
+	ATF_REQUIRE(fstatvfs(dfd, &vst) == 0);
+	if (strcmp(vst.f_fstypename, "nfs") == 0)
+		atf_tc_expect_fail("NFS protocol cannot observe O_SEARCH "
+		    "semantics");
+}
+#endif
 
 
 ATF_TC(o_search_perm1);
@@ -145,6 +156,7 @@ ATF_TC_BODY(o_search_unpriv_flag1, tc)
 	ATF_REQUIRE(close(fd) == 0);
 
 	ATF_REQUIRE((dfd = open(DIR, O_RDONLY|O_SEARCH, 0)) != -1);
+	expect_fail_on_nfs(dfd);
 
 	ATF_REQUIRE((fd = openat(dfd, BASEFILE, O_RDWR, 0)) != -1);
 	ATF_REQUIRE(close(fd) == 0);
@@ -237,6 +249,7 @@ ATF_TC_BODY(o_search_unpriv_flag2, tc)
 	ATF_REQUIRE(close(fd) == 0);
 
 	ATF_REQUIRE((dfd = open(DIR, O_RDONLY|O_SEARCH, 0)) != -1);
+	expect_fail_on_nfs(dfd);
 
 	ATF_REQUIRE(faccessat(dfd, BASEFILE, W_OK, 0) == 0);
 
@@ -372,7 +385,6 @@ ATF_TC_HEAD(o_search_revokex, tc)
 }
 ATF_TC_BODY(o_search_revokex, tc)
 {
-	struct statvfs vst;
 	struct stat sb;
 	int dfd, fd;
 
@@ -385,12 +397,73 @@ ATF_TC_BODY(o_search_revokex, tc)
 	/* Drop permissions. The kernel must still not check the exec bit. */
 	ATF_REQUIRE(chmod(DIR, 0000) == 0);
 
-	fstatvfs(dfd, &vst);
-	if (strcmp(vst.f_fstypename, "nfs") == 0)
-		atf_tc_expect_fail("NFS protocol cannot observe O_SEARCH semantics");
+	expect_fail_on_nfs(dfd);
 
 	ATF_REQUIRE(fstatat(dfd, BASEFILE, &sb, 0) == 0);
 
+	ATF_REQUIRE(close(dfd) == 0);
+}
+
+ATF_TC(o_search_only_first);
+ATF_TC_HEAD(o_search_only_first, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "See that O_SEARCH exempts its own directory only");
+	atf_tc_set_md_var(tc, "require.user", "unprivileged");
+}
+ATF_TC_BODY(o_search_only_first, tc)
+{
+	struct stat sb;
+	int dfd, fd;
+
+	/* dir/sub/o_search, with search denied on dir/sub */
+	ATF_REQUIRE(mkdir(DIR, 0755) == 0);
+	ATF_REQUIRE(mkdir(DIR "/sub", 0755) == 0);
+	ATF_REQUIRE((fd = open(DIR "/sub/" BASEFILE, O_CREAT|O_RDWR, 0644))
+	    != -1);
+	ATF_REQUIRE(close(fd) == 0);
+	ATF_REQUIRE((fd = open(DIR "/file", O_CREAT|O_RDWR, 0644)) != -1);
+	ATF_REQUIRE(close(fd) == 0);
+	ATF_REQUIRE(symlink("file", DIR "/link") == 0);
+
+	ATF_REQUIRE((dfd = open(DIR, O_SEARCH, 0)) != -1);
+	expect_fail_on_nfs(dfd);
+	ATF_REQUIRE(chmod(DIR, 0000) == 0);
+	ATF_REQUIRE(chmod(DIR "/sub", 0600) == -1);	/* needs search on dir */
+	ATF_REQUIRE(fchmodat(dfd, "sub", 0600, 0) == 0);
+
+	/* the second component is checked as usual */
+	ATF_REQUIRE(fstatat(dfd, "sub", &sb, 0) == 0);
+	ATF_REQUIRE(fstatat(dfd, "sub/" BASEFILE, &sb, 0) == -1);
+	ATF_REQUIRE(errno == EACCES);
+
+	/*
+	 * A symlink's target is a new lookup in dir: not exempt, though
+	 * "file" itself is.
+	 */
+	ATF_REQUIRE(fstatat(dfd, "file", &sb, 0) == 0);
+	ATF_REQUIRE(fstatat(dfd, "link", &sb, AT_SYMLINK_NOFOLLOW) == 0);
+	ATF_REQUIRE(fstatat(dfd, "link", &sb, 0) == -1);
+	ATF_REQUIRE(errno == EACCES);
+
+	/* the namecache does not bypass the check either */
+	ATF_REQUIRE(fchmodat(dfd, "sub", 0755, 0) == 0);
+	ATF_REQUIRE(fstatat(dfd, "sub/" BASEFILE, &sb, 0) == 0);
+	ATF_REQUIRE(fchmodat(dfd, "sub", 0600, 0) == 0);
+	ATF_REQUIRE(fstatat(dfd, "sub/" BASEFILE, &sb, 0) == -1);
+	ATF_REQUIRE(errno == EACCES);
+
+	/* a descriptor opened without O_SEARCH gets no exemption */
+	ATF_REQUIRE(fchmodat(dfd, "sub", 0755, 0) == 0);
+	ATF_REQUIRE(chmod(DIR, 0755) == 0);
+	ATF_REQUIRE((fd = open(DIR, O_RDONLY, 0)) != -1);
+	ATF_REQUIRE(chmod(DIR, 0444) == 0);
+	ATF_REQUIRE(fstatat(fd, "sub", &sb, 0) == -1);
+	ATF_REQUIRE(errno == EACCES);
+	ATF_REQUIRE(fstatat(dfd, "sub", &sb, 0) == 0);
+
+	ATF_REQUIRE(chmod(DIR, 0755) == 0);
+	ATF_REQUIRE(close(fd) == 0);
 	ATF_REQUIRE(close(dfd) == 0);
 }
 #endif /* USE_O_SEARCH */
@@ -415,6 +488,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, o_search_nord);
 	ATF_TP_ADD_TC(tp, o_search_getdents);
 	ATF_TP_ADD_TC(tp, o_search_revokex);
+	ATF_TP_ADD_TC(tp, o_search_only_first);
 #endif
 
 	return atf_no_error();

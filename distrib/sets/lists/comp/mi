@@ -20267,6 +20267,7 @@
 ./usr/share/man/cat9/vn_cow_disestablish.0	comp-obsolete		obsolete
 ./usr/share/man/cat9/vn_cow_establish.0		comp-obsolete		obsolete
 ./usr/share/man/cat9/vn_default_error.0		comp-sys-catman		.cat
+./usr/share/man/cat9/vn_dir_check_exec.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/vn_fcntl.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/vn_finished_write.0	comp-obsolete		obsolete
 ./usr/share/man/cat9/vn_ioctl.0			comp-sys-catman		.cat
@@ -29301,6 +29302,7 @@
 ./usr/share/man/html9/vn_close.html		comp-sys-htmlman	html
 ./usr/share/man/html9/vn_closefile.html		comp-sys-htmlman	html
 ./usr/share/man/html9/vn_default_error.html	comp-sys-htmlman	html
+./usr/share/man/html9/vn_dir_check_exec.html	comp-sys-htmlman	html
 ./usr/share/man/html9/vn_fcntl.html		comp-sys-htmlman	html
 ./usr/share/man/html9/vn_ioctl.html		comp-sys-htmlman	html
 ./usr/share/man/html9/vn_isunder.html		comp-sys-htmlman	html
@@ -38577,6 +38579,7 @@
 ./usr/share/man/man9/vn_cow_disestablish.9	comp-obsolete		obsolete
 ./usr/share/man/man9/vn_cow_establish.9		comp-obsolete		obsolete
 ./usr/share/man/man9/vn_default_error.9		comp-sys-man		.man
+./usr/share/man/man9/vn_dir_check_exec.9		comp-sys-man		.man
 ./usr/share/man/man9/vn_fcntl.9			comp-sys-man		.man
 ./usr/share/man/man9/vn_finished_write.9	comp-obsolete		obsolete
 ./usr/share/man/man9/vn_ioctl.9			comp-sys-man		.man

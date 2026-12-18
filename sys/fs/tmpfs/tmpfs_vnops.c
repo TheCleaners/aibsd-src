@@ -147,7 +147,7 @@ tmpfs_lookup(void *v)
 	*vpp = NULL;
 
 	/* Check accessibility of directory. */
-	error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
+	error = vn_dir_check_exec(dvp, cnp);
 	if (error) {
 		goto out;
 	}

@@ -247,6 +247,8 @@ fd_nameiat(struct lwp *l, int fdat, struct nameidata *ndp)
 			goto out;
 
 		NDAT(ndp, dfp->f_vnode);
+		if ((dfp->f_flag & FSEARCH) != 0)
+			ndp->ni_cnd.cn_flags |= ATSEARCH;
 	}
 
 	error = namei(ndp);
@@ -264,7 +266,7 @@ fd_nameiat_simple_user(struct lwp *l, int fdat, const char *path,
 {
 	file_t *dfp;
 	struct vnode *dvp;
-	int error;
+	int error, nflags = 0;
 	struct pathbuf *pb;
 	const char *p;
 
@@ -279,11 +281,13 @@ fd_nameiat_simple_user(struct lwp *l, int fdat, const char *path,
 			goto out;
 
 		dvp = dfp->f_vnode;
+		if ((dfp->f_flag & FSEARCH) != 0)
+			nflags = ATSEARCH;
 	} else {
 		dvp = NULL;
 	}
 
-	error = nameiat_simple(dvp, pb, sflags, vp_ret);
+	error = nameiat_simple_flags(dvp, pb, sflags, nflags, vp_ret);
 
 	if (fdat != AT_FDCWD && p[0] != '/')
 		fd_putfile(fdat);
@@ -1775,9 +1779,13 @@ open_fflags(int open_flags, int *flagsp)
 	return 0;
 }
 
+/*
+ * Open pb, relative to dvp if not NULL.  nmode: ATSEARCH when dvp
+ * comes from an O_SEARCH descriptor, else 0.
+ */
 int
-do_open(lwp_t *l, struct vnode *dvp, struct pathbuf *pb, int open_flags,
-    int open_mode, int *fd)
+do_open(lwp_t *l, struct vnode *dvp, int nmode, struct pathbuf *pb,
+    int open_flags, int open_mode, int *fd)
 {
 	struct proc *p = l->l_proc;
 	struct cwdinfo *cwdi = p->p_cwdi;
@@ -1798,7 +1806,8 @@ do_open(lwp_t *l, struct vnode *dvp, struct pathbuf *pb, int open_flags,
 	/* We're going to read cwdi->cwdi_cmask unlocked here. */
 	cmode = ((open_mode &~ cwdi->cwdi_cmask) & ALLPERMS) &~ S_ISTXT;
 
-	error = vn_open(dvp, pb, TRYEMULROOT, flags, cmode,
+	KASSERT((nmode & ~ATSEARCH) == 0);
+	error = vn_open(dvp, pb, TRYEMULROOT | nmode, flags, cmode,
 	    &vp, &dupfd_move, &dupfd);
 	if (error != 0) {
 		fd_abort(p, fp, indx);
@@ -1837,7 +1846,7 @@ fd_open(const char *path, int open_flags, int open_mode, int *fd)
 	if (pb == NULL)
 		return SET_ERROR(ENOMEM);
 
-	error = do_open(curlwp, NULL, pb, open_flags, open_mode, fd);
+	error = do_open(curlwp, NULL, 0, pb, open_flags, open_mode, fd);
 	pathbuf_destroy(pb);
 
 	return error;
@@ -1851,7 +1860,7 @@ do_sys_openat(lwp_t *l, int fdat, const char *path, int flags,
 	struct vnode *dvp = NULL;
 	struct pathbuf *pb;
 	const char *pathstring = NULL;
-	int error;
+	int error, nmode = 0;
 
 	if (path == NULL) {
 		MODULE_HOOK_CALL(vfs_openat_10_hook, (&pb), enosys(), error);
@@ -1879,9 +1888,11 @@ no_compat:
 			goto out;
 
 		dvp = dfp->f_vnode;
+		if ((dfp->f_flag & FSEARCH) != 0)
+			nmode = ATSEARCH;
 	}
 
-	error = do_open(l, dvp, pb, flags, mode, fd);
+	error = do_open(l, dvp, nmode, pb, flags, mode, fd);
 
 	if (dfp != NULL)
 		fd_putfile(fdat);

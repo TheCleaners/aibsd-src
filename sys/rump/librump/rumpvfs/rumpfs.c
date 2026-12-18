@@ -685,7 +685,7 @@ rump_vop_lookup(void *v)
 
 	*vpp = NULL;
 
-	rv = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
+	rv = vn_dir_check_exec(dvp, cnp);
 	if (rv)
 		return rv;
 

@@ -1146,6 +1146,8 @@ lookup_once(struct namei_state *state,
 			vref(searchdir);
 			vrele(tmpvn);
 			*newsearchdir_ret = searchdir;
+			/* not the O_SEARCH directory any more */
+			cnp->cn_flags &= ~NOEXECCHECK;
 		}
 	}
 
@@ -1196,6 +1198,8 @@ unionlookup:
 			vput(tmpvn);
 			searchdir_locked = false;
 			*newsearchdir_ret = searchdir;
+			/* not the O_SEARCH directory any more */
+			cnp->cn_flags &= ~NOEXECCHECK;
 			goto unionlookup;
 		}
 
@@ -1315,6 +1319,15 @@ lookup_fastforward(struct namei_state *state, struct vnode **searchdir_ret,
 				error = SET_ERROR(EOPNOTSUPP);
 				break;
 			}
+		}
+
+		/*
+		 * The cache checks search permission itself: leave a
+		 * component exempt from it (O_SEARCH) to lookup_once().
+		 */
+		if ((cnp->cn_flags & NOEXECCHECK) != 0) {
+			error = SET_ERROR(EOPNOTSUPP);
+			break;
 		}
 
 		/*
@@ -1513,6 +1526,17 @@ namei_oneroot(struct namei_state *state,
 	KASSERT(searchdir->v_type == VDIR);
 
 	/*
+	 * A relative lookup from a directory opened with O_SEARCH does
+	 * not check search permission on that directory (POSIX).  Only
+	 * the first component is looked up there: VOP_LOOKUP() sees
+	 * NOEXECCHECK for it, and the loop below clears it right after.
+	 */
+	cnp->cn_flags &= ~NOEXECCHECK;
+	if ((cnp->cn_flags & ATSEARCH) != 0 && ndp->ni_pnbuf[0] != '/' &&
+	    searchdir == ndp->ni_atdir)
+		cnp->cn_flags |= NOEXECCHECK;
+
+	/*
 	 * Setup: break out flag bits into variables.
 	 */
 	state->docache = (cnp->cn_flags & NOCACHE) ^ NOCACHE;
@@ -1560,6 +1584,7 @@ namei_oneroot(struct namei_state *state,
 			error = lookup_once(state, searchdir, &searchdir,
 			    &foundobj, &searchdir_locked);
 		}
+		cnp->cn_flags &= ~NOEXECCHECK;
 
 		/*
 		 * If the vnode we found is mounted on, then cross the mount
@@ -2290,10 +2315,23 @@ int
 nameiat_simple(struct vnode *dvp, struct pathbuf *pb,
     namei_simple_flags_t sflags, struct vnode **vp_ret)
 {
+
+	return nameiat_simple_flags(dvp, pb, sflags, 0, vp_ret);
+}
+
+/*
+ * nameiat_simple() with extra namei flags: ATSEARCH when dvp comes from
+ * an O_SEARCH descriptor.
+ */
+int
+nameiat_simple_flags(struct vnode *dvp, struct pathbuf *pb,
+    namei_simple_flags_t sflags, int nflags, struct vnode **vp_ret)
+{
 	struct nameidata nd;
 	int error;
 
-	NDINIT(&nd, LOOKUP, namei_simple_convert_flags(sflags), pb);
+	KASSERT((nflags & ~ATSEARCH) == 0);
+	NDINIT(&nd, LOOKUP, namei_simple_convert_flags(sflags) | nflags, pb);
 
 	if (dvp != NULL)
 		NDAT(&nd, dvp);

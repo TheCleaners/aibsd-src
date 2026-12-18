@@ -68,7 +68,7 @@ efs_lookup(void *v)
 	int err, nameiop = cnp->cn_nameiop;
 
 	/* ensure that the directory can be accessed first */
-        err = VOP_ACCESS(ap->a_dvp, VEXEC, cnp->cn_cred);
+        err = vn_dir_check_exec(ap->a_dvp, cnp);
 	if (err)
 		return (err);
 

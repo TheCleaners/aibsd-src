@@ -81,18 +81,17 @@ is relative.
 In that case, it is looked up from a directory whose file
 descriptor was passed as
 .Fa fd .
-.\" Search permission is required on this directory.
-.\"    (These alternatives await a decision about the semantics of O_SEARCH)
 Search permission is required on this directory
-except if
+unless
 .Fa fd
-was opened with the
-.Dv O_SEARCH
-flag.
-.\"    - or -
-.\" This file descriptor must have been opened with the
-.\" .Dv O_SEARCH
-.\" flag.
+was opened with
+.Dv O_SEARCH ,
+in which case it is not checked: permission to search the directory
+was checked when it was opened.
+Directories further down the path, and the targets of symbolic links,
+are checked as usual.
+On NFS the server checks search permission itself, and the exemption
+does not apply.
 .Fa fd
 can be set to
 .Dv AT_FDCWD
@@ -122,7 +121,7 @@ Open a directory for search only.
 Only search permission is needed, and the descriptor can be
 neither read nor written; it serves as the starting directory of the
 .Fn *at
-functions and for
+functions, which do not check search permission on it again, and for
 .Xr fchdir 2 .
 .El
 .Pp

@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd May 5, 2019
+.Dd December 18, 2026
 .Dt NAMEI 9
 .Os
 .Sh NAME
@@ -432,6 +432,19 @@ process is partway through being set up.
 Bypass normal
 .Xr chroot 8
 handling for absolute paths.
+.It Dv ATSEARCH
+The starting directory set with
+.Fn NDAT
+comes from a descriptor opened with
+.Dv O_SEARCH :
+a relative lookup does not check search permission on it.
+.Nm
+passes this on to the file system as
+.Dv NOEXECCHECK
+for the lookup of the first component only, which
+.Xr VOP_LOOKUP 9
+implementations honour through
+.Xr vn_dir_check_exec 9 .
 .It Dv NOCROSSMOUNT
 Do not cross mount points.
 .It Dv RDONLY

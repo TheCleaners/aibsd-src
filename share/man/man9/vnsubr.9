@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd June 28, 2021
+.Dd December 18, 2026
 .Dt VNSUBR 9
 .Os
 .Sh NAME
@@ -44,6 +44,7 @@
 .Nm vn_bdev_open ,
 .Nm vn_bdev_openpath ,
 .Nm vn_stat ,
+.Nm vn_dir_check_exec ,
 .Nm vn_writechk
 .Nd high-level convenience functions for vnode operations
 .Sh SYNOPSIS
@@ -84,6 +85,8 @@
 .Fn vn_readdir "file_t *fp" "char *buf" "int segflg" "u_int count" "int *done" "struct lwp *l" "off_t **cookies" "int *ncookies"
 .Ft int
 .Fn vn_stat "struct vnode *vp" "struct stat *sb"
+.Ft int
+.Fn vn_dir_check_exec "struct vnode *dvp" "const struct componentname *cnp"
 .Ft int
 .Fn vn_writechk "struct vnode *vp"
 .Sh DESCRIPTION
@@ -318,6 +321,28 @@ basically calls the vnode operation
 and transfers the contents of a vattr structure into a struct stat.
 If the operation is successful zero is returned, otherwise an
 appropriate error code is returned.
+.It Fn vn_dir_check_exec "dvp" "cnp"
+The search permission check a file system's
+.Xr VOP_LOOKUP 9
+makes on the directory
+.Fa dvp
+it searches, with the credentials in
+.Fa cnp .
+Returns zero without checking when
+.Xr namei 9
+set
+.Dv NOEXECCHECK
+in
+.Fa cnp :
+the lookup is the first one from a directory opened with
+.Dv O_SEARCH ,
+which
+.St -p1003.1-2024
+exempts from the check.
+Otherwise it returns the result of
+.Xr VOP_ACCESS 9
+for
+.Dv VEXEC .
 .It Fn vn_writechk "vp"
 Common code to check for write permission on the vnode
 .Fa vp .

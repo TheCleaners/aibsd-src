@@ -70,7 +70,7 @@ chfs_lookup(void *v)
 	*vpp = NULL;
 
 	/* Check accessibility of requested node as a first step. */
-	error = VOP_ACCESS(dvp, VEXEC, cnp->cn_cred);
+	error = vn_dir_check_exec(dvp, cnp);
 	if (error != 0) {
 		goto out;
 	}
