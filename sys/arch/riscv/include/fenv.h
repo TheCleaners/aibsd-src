@@ -8,6 +8,8 @@
 #ifndef _RISCV_FENV_H_
 #define _RISCV_FENV_H_
 
+#include <sys/cdefs.h>	/* __BIT, __BEGIN_DECLS */
+
 typedef int fenv_t;		/* FPSCR */
 typedef int fexcept_t;
 
