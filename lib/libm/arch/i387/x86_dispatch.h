@@ -113,7 +113,7 @@ cm_have_fma(void)
 
 #ifdef __i386__
 /* SSE2, and FXSR, which the kernel needs to save the XMM state. */
-static bool
+static bool __unused
 cm_have_sse2(void)
 {
 	unsigned r[4];
