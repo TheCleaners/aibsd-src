@@ -31,6 +31,11 @@
 
 #include <sys/cdefs.h>
 
+#ifndef __LOCALE_T_DECLARED
+typedef struct _locale		*locale_t;
+#  define __LOCALE_T_DECLARED
+#endif
+
 #ifndef _LIBGETTEXT_H
 /*
  * Avoid defining these if the GNU gettext compatibility header includes
@@ -73,6 +78,17 @@ const char *dnpgettext(const char *, const char *, const char *,
 const char *dcnpgettext(const char *, const char *, const char *,
 			const char *, unsigned long int, int) __format_arg(3)
 			__format_arg(4);
+
+char *gettext_l(const char *, locale_t) __format_arg(1);
+char *dgettext_l(const char *, const char *, locale_t) __format_arg(2);
+char *dcgettext_l(const char *, const char *, int, locale_t) __format_arg(2);
+char *ngettext_l(const char *, const char *, unsigned long int, locale_t)
+		 __format_arg(1) __format_arg(2);
+char *dngettext_l(const char *, const char *, const char *, unsigned long int,
+		  locale_t) __format_arg(2) __format_arg(3);
+char *dcngettext_l(const char *, const char *, const char *,
+		   unsigned long int, int, locale_t)
+		   __format_arg(2) __format_arg(3);
 
 char *textdomain(const char *);
 char *bindtextdomain(const char *, const char *);

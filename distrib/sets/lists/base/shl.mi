@@ -369,7 +369,7 @@
 ./usr/lib/libhx509.so.7.0			base-krb5-shlib		compatfile,kerberos
 ./usr/lib/libintl.so				base-sys-shlib		compatfile
 ./usr/lib/libintl.so.1				base-sys-shlib		compatfile
-./usr/lib/libintl.so.1.1			base-sys-shlib		compatfile
+./usr/lib/libintl.so.1.2			base-sys-shlib		compatfile
 ./usr/lib/libipsec.so				base-net-shlib		ipsec,compatfile
 ./usr/lib/libipsec.so.3				base-net-shlib		ipsec,compatfile
 ./usr/lib/libipsec.so.3.0			base-net-shlib		ipsec,compatfile

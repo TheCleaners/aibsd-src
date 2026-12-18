@@ -10,6 +10,7 @@ TESTS_C+=	t_c32rtomb
 TESTS_C+=	t_c8rtomb
 TESTS_C+=	t_digittoint
 TESTS_C+=	t_ducet
+TESTS_C+=	t_gettext
 TESTS_C+=	t_getlocalename_l
 TESTS_C+=	t_iconv
 TESTS_C+=	t_io
@@ -36,6 +37,7 @@ TESTS_C+=	t_wcstol
 TESTS_C+=	t_wctomb
 TESTS_C+=	t_wctype
 
+LDADD.t_gettext+=	-lpthread
 LDADD.t_getlocalename_l+=	-lpthread
 DPADD.t_getlocalename_l+=	${LIBPTHREAD}
 COPTS.t_btowc.c += -Wno-unused-variable

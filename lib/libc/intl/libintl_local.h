@@ -36,6 +36,8 @@
 
 #define GETTEXT_MMAP_MAX	(1024 * 1024)	/*XXX*/
 
+#include "reentrant.h"
+
 #define DEFAULT_DOMAINNAME	"messages"
 
 /* *.mo file format */
@@ -135,14 +137,17 @@ struct domainbinding {
 	char domainname[PATH_MAX];
 	char path[PATH_MAX];
 	char *codeset;
-	struct mohandle mohandle;
 };
 
-extern struct domainbinding *__bindings;
-extern char __current_domainname[PATH_MAX];
+extern __dso_hidden struct domainbinding *__bindings;
+extern __dso_hidden char __current_domainname[PATH_MAX];
+/* guards __bindings, __current_domainname and the catalog caches */
+extern __dso_hidden rwlock_t __intl_lock;
 
 __BEGIN_DECLS
-const char *__gettext_iconv(const char *, struct domainbinding *);
-uint32_t __intl_string_hash(const char *);
-const char *__intl_sysdep_get_string_by_tag(const char *, size_t *);
+__dso_hidden const char *__gettext_iconv(const char *, const char *,
+    const char *);
+__dso_hidden uint32_t __intl_string_hash(const char *);
+__dso_hidden const char *__intl_sysdep_get_string_by_tag(const char *,
+    size_t *);
 __END_DECLS

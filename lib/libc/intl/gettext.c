@@ -31,6 +31,8 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: gettext.c,v 1.34 2025/03/13 06:49:49 rillig Exp $");
 
+#include "namespace.h"
+
 #include <sys/param.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
@@ -43,13 +45,37 @@ __RCSID("$NetBSD: gettext.c,v 1.34 2025/03/13 06:49:49 rillig Exp $");
 #include <unistd.h>
 #include <string.h>
 #if 0
-#include <util.h>
 #endif
+#include <langinfo.h>
 #include <libintl.h>
 #include <locale.h>
+#include "reentrant.h"
 #include "libintl_local.h"
 #include "plural_parser.h"
 #include "pathnames.h"
+#include "setlocale_local.h"
+
+__weak_alias(gettext, _gettext)
+__weak_alias(dgettext, _dgettext)
+__weak_alias(dcgettext, _dcgettext)
+__weak_alias(ngettext, _ngettext)
+__weak_alias(dngettext, _dngettext)
+__weak_alias(dcngettext, _dcngettext)
+__weak_alias(gettext_l, _gettext_l)
+__weak_alias(dgettext_l, _dgettext_l)
+__weak_alias(dcgettext_l, _dcgettext_l)
+__weak_alias(ngettext_l, _ngettext_l)
+__weak_alias(dngettext_l, _dngettext_l)
+__weak_alias(dcngettext_l, _dcngettext_l)
+__weak_alias(pgettext, _pgettext)
+__weak_alias(dpgettext, _dpgettext)
+__weak_alias(dcpgettext, _dcpgettext)
+__weak_alias(npgettext, _npgettext)
+__weak_alias(dnpgettext, _dnpgettext)
+__weak_alias(dcnpgettext, _dcnpgettext)
+
+static char *dcngettext_impl(const char *, const char *, const char *,
+	unsigned long int, int, struct _locale *);
 
 /* GNU gettext added a hack to add some context to messages. If a message is
  * used in multiple locations, it needs some amount of context to make the
@@ -62,19 +88,19 @@ static const char *pgettext_impl(const char *, const char *, const char *,
 				const char *, unsigned long int, int);
 static char *concatenate_ctxt_id(const char *, const char *);
 static const char *lookup_category(int);
-static const char *split_locale(const char *);
-static const char *lookup_mofile(char *, size_t, const char *, const char *,
-				 const char *, const char *,
-				 struct domainbinding *);
+static const char *split_locale(const char *, char *, size_t);
+struct mocatalog;
+static struct mocatalog *find_catalog(const char *, const char *,
+	const char *, const char *);
 static uint32_t flip(uint32_t, uint32_t);
 static int validate(void *, struct mohandle *);
-static int mapit(const char *, struct domainbinding *);
-static int unmapit(struct domainbinding *);
-static const char *lookup_hash(const char *, struct domainbinding *, size_t *);
-static const char *lookup_bsearch(const char *, struct domainbinding *,
+static int mapit(const char *, struct mohandle *);
+static int unmapit(struct mohandle *);
+static const char *lookup_hash(const char *, struct mohandle *, size_t *);
+static const char *lookup_bsearch(const char *, struct mohandle *,
 				  size_t *);
-static const char *lookup(const char *, struct domainbinding *, size_t *);
-static const char *get_lang_env(const char *);
+static const char *lookup(const char *, struct mohandle *, size_t *);
+static const char *get_lang(struct _locale *, int, char *, size_t);
 
 /*
  * shortcut functions.  the main implementation resides in dcngettext().
@@ -83,28 +109,32 @@ char *
 gettext(const char *msgid)
 {
 
-	return dcngettext(NULL, msgid, NULL, 1UL, LC_MESSAGES);
+	return dcngettext_impl(NULL, msgid, NULL, 1UL, LC_MESSAGES,
+	    _current_locale());
 }
 
 char *
 dgettext(const char *domainname, const char *msgid)
 {
 
-	return dcngettext(domainname, msgid, NULL, 1UL, LC_MESSAGES);
+	return dcngettext_impl(domainname, msgid, NULL, 1UL, LC_MESSAGES,
+	    _current_locale());
 }
 
 char *
 dcgettext(const char *domainname, const char *msgid, int category)
 {
 
-	return dcngettext(domainname, msgid, NULL, 1UL, category);
+	return dcngettext_impl(domainname, msgid, NULL, 1UL, category,
+	    _current_locale());
 }
 
 char *
 ngettext(const char *msgid1, const char *msgid2, unsigned long int n)
 {
 
-	return dcngettext(NULL, msgid1, msgid2, n, LC_MESSAGES);
+	return dcngettext_impl(NULL, msgid1, msgid2, n, LC_MESSAGES,
+	    _current_locale());
 }
 
 char *
@@ -112,7 +142,55 @@ dngettext(const char *domainname, const char *msgid1, const char *msgid2,
 	  unsigned long int n)
 {
 
-	return dcngettext(domainname, msgid1, msgid2, n, LC_MESSAGES);
+	return dcngettext_impl(domainname, msgid1, msgid2, n, LC_MESSAGES,
+	    _current_locale());
+}
+
+/* POSIX *_l forms: the given locale object instead of the current locale. */
+char *
+gettext_l(const char *msgid, locale_t loc)
+{
+
+	return dcngettext_impl(NULL, msgid, NULL, 1UL, LC_MESSAGES, loc);
+}
+
+char *
+dgettext_l(const char *domainname, const char *msgid, locale_t loc)
+{
+
+	return dcngettext_impl(domainname, msgid, NULL, 1UL, LC_MESSAGES, loc);
+}
+
+char *
+dcgettext_l(const char *domainname, const char *msgid, int category,
+	locale_t loc)
+{
+
+	return dcngettext_impl(domainname, msgid, NULL, 1UL, category, loc);
+}
+
+char *
+ngettext_l(const char *msgid1, const char *msgid2, unsigned long int n,
+	locale_t loc)
+{
+
+	return dcngettext_impl(NULL, msgid1, msgid2, n, LC_MESSAGES, loc);
+}
+
+char *
+dngettext_l(const char *domainname, const char *msgid1, const char *msgid2,
+	unsigned long int n, locale_t loc)
+{
+
+	return dcngettext_impl(domainname, msgid1, msgid2, n, LC_MESSAGES, loc);
+}
+
+char *
+dcngettext_l(const char *domainname, const char *msgid1, const char *msgid2,
+	unsigned long int n, int category, locale_t loc)
+{
+
+	return dcngettext_impl(domainname, msgid1, msgid2, n, category, loc);
 }
 
 const char *
@@ -172,8 +250,8 @@ pgettext_impl(const char *domainname, const char *msgctxt, const char *msgid1,
 	if ((msgctxt_id = concatenate_ctxt_id(msgctxt, msgid1)) == NULL)
 		return msgid1;
 
-	translation = dcngettext(domainname, msgctxt_id,
-		msgid2, n, category);
+	translation = dcngettext_impl(domainname, msgctxt_id,
+		msgid2, n, category, _current_locale());
 
 	if (translation == msgctxt_id) {
 		free(msgctxt_id);
@@ -240,13 +318,12 @@ lookup_category(int category)
  * XXX boundary check on "result" is lacking
  */
 static const char *
-split_locale(const char *lname)
+split_locale(const char *lname, char *result, size_t rsize)
 {
 	char buf[MAXBUFLEN], tmp[2 * MAXBUFLEN];
 	char *l, *t, *c, *m;
-	static char result[4 * MAXBUFLEN];
 
-	memset(result, 0, sizeof(result));
+	memset(result, 0, rsize);
 
 	if (strlen(lname) + 1 > sizeof(buf)) {
 fail:
@@ -274,52 +351,110 @@ fail:
 			if (c) {
 				snprintf(tmp, sizeof(tmp), "%s_%s.%s@%s",
 				    l, t, c, m);
-				strlcat(result, tmp, sizeof(result));
-				strlcat(result, ":", sizeof(result));
+				strlcat(result, tmp, rsize);
+				strlcat(result, ":", rsize);
 			}
 			snprintf(tmp, sizeof(tmp), "%s_%s@%s", l, t, m);
-			strlcat(result, tmp, sizeof(result));
-			strlcat(result, ":", sizeof(result));
+			strlcat(result, tmp, rsize);
+			strlcat(result, ":", rsize);
 		}
 		snprintf(tmp, sizeof(tmp), "%s@%s", l, m);
-		strlcat(result, tmp, sizeof(result));
-		strlcat(result, ":", sizeof(result));
+		strlcat(result, tmp, rsize);
+		strlcat(result, ":", rsize);
 	}
 	if (t) {
 		if (c) {
 			snprintf(tmp, sizeof(tmp), "%s_%s.%s", l, t, c);
-			strlcat(result, tmp, sizeof(result));
-			strlcat(result, ":", sizeof(result));
+			strlcat(result, tmp, rsize);
+			strlcat(result, ":", rsize);
 		}
 		snprintf(tmp, sizeof(tmp), "%s_%s", l, t);
-		strlcat(result, tmp, sizeof(result));
-		strlcat(result, ":", sizeof(result));
+		strlcat(result, tmp, rsize);
+		strlcat(result, ":", rsize);
 	}
-	strlcat(result, l, sizeof(result));
+	strlcat(result, l, rsize);
 
 	return result;
 }
 
-static const char *
-lookup_mofile(char *buf, size_t len, const char *dir, const char *lpath,
-	      const char *category, const char *domainname,
-	      struct domainbinding *db)
+/*
+ * Loaded catalogs.  A catalog is mapped once and never changed or
+ * unmapped afterwards, so lookups in it need no lock and the strings
+ * handed out stay valid for the life of the process.
+ */
+struct mocatalog {
+	struct mocatalog *next;
+	struct mohandle mohandle;
+	char path[];
+};
+
+/*
+ * Which catalog (or none) a (directory, locale names, category,
+ * domain) tuple leads to, so that a lookup costs no file system calls
+ * after the first one.  The list is bounded; dropping an entry only
+ * costs a new search.
+ */
+struct moresolution {
+	struct moresolution *next;
+	struct mocatalog *catalog;	/* NULL: no catalog found */
+	size_t keylen;
+	char key[];
+};
+
+#define	MORESOLUTION_MAX	64
+
+static struct mocatalog *catalogs;
+static struct moresolution *resolutions;
+static unsigned int nresolutions;
+
+/* Called with __intl_lock held exclusively. */
+static struct mocatalog *
+load_catalog(const char *path)
+{
+	struct mocatalog *cat;
+	size_t len;
+
+	for (cat = catalogs; cat; cat = cat->next)
+		if (strcmp(cat->path, path) == 0)
+			return cat;
+
+	len = strlen(path) + 1;
+	cat = calloc(1, sizeof(*cat) + len);
+	if (cat == NULL)
+		return NULL;
+	memcpy(cat->path, path, len);
+	if (mapit(path, &cat->mohandle) != 0) {
+		free(cat);
+		return NULL;
+	}
+	cat->next = catalogs;
+	catalogs = cat;
+	return cat;
+}
+
+/*
+ * Search dir/name/category/domain.mo for each name in the
+ * colon-separated list lpath.  Called with __intl_lock held
+ * exclusively.
+ */
+static struct mocatalog *
+find_catalog(const char *dir, const char *lpath, const char *category,
+	const char *domainname)
 {
 	struct stat st;
+	struct mocatalog *cat;
+	char path[PATH_MAX];
 	char *p, *q;
 	char lpath_tmp[BUFSIZ];
+	int rv;
 
-	/*
-	 * LANGUAGE is a colon separated list of locale names.
-	 */
+	if (strlcpy(lpath_tmp, lpath, sizeof(lpath_tmp)) >= sizeof(lpath_tmp))
+		return NULL;
+	if (strchr(category, '/') || strchr(domainname, '/'))
+		return NULL;
 
-	strlcpy(lpath_tmp, lpath, sizeof(lpath_tmp));
 	q = lpath_tmp;
-	/* CONSTCOND */
-	while (1) {
-		p = strsep(&q, ":");
-		if (!p)
-			break;
+	while ((p = strsep(&q, ":")) != NULL) {
 		if (!*p)
 			continue;
 
@@ -328,27 +463,82 @@ lookup_mofile(char *buf, size_t len, const char *dir, const char *lpath,
 			return NULL;
 
 		/* validate pathname */
-		if (strchr(p, '/') || strchr(category, '/'))
+		if (strchr(p, '/'))
 			continue;
-#if 1	/*?*/
-		if (strchr(domainname, '/'))
-			continue;
-#endif
 
-		int rv = snprintf(buf, len, "%s/%s/%s/%s.mo", dir, p,
+		rv = snprintf(path, sizeof(path), "%s/%s/%s/%s.mo", dir, p,
 		    category, domainname);
-		if (rv > (int)len)
-			return NULL;
-		if (stat(buf, &st) < 0)
+		if (rv < 0 || (size_t)rv >= sizeof(path))
+			continue;
+		if (stat(path, &st) < 0)
 			continue;
 		if ((st.st_mode & S_IFMT) != S_IFREG)
 			continue;
 
-		if (mapit(buf, db) == 0)
-			return buf;
+		if ((cat = load_catalog(path)) != NULL)
+			return cat;
 	}
 
 	return NULL;
+}
+
+/*
+ * The key is the four strings, each with its terminating NUL.
+ * Returns the key length, or 0 if it does not fit.
+ */
+static size_t
+resolution_key(char *key, size_t size, const char *dir, const char *lpath,
+	const char *category, const char *domainname)
+{
+	const char *part[4] = { dir, lpath, category, domainname };
+	size_t len = 0, l;
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		l = strlen(part[i]) + 1;
+		if (l > size - len)
+			return 0;
+		memcpy(key + len, part[i], l);
+		len += l;
+	}
+	return len;
+}
+
+/* Called with __intl_lock held. */
+static struct moresolution *
+resolution_find(const char *key, size_t keylen)
+{
+	struct moresolution *r;
+
+	for (r = resolutions; r; r = r->next)
+		if (r->keylen == keylen && memcmp(r->key, key, keylen) == 0)
+			return r;
+	return NULL;
+}
+
+/* Called with __intl_lock held exclusively. */
+static void
+resolution_enter(const char *key, size_t keylen, struct mocatalog *cat)
+{
+	struct moresolution *r, **rp;
+
+	r = malloc(sizeof(*r) + keylen);
+	if (r == NULL)
+		return;
+	r->catalog = cat;
+	r->keylen = keylen;
+	memcpy(r->key, key, keylen);
+	r->next = resolutions;
+	resolutions = r;
+	if (++nresolutions <= MORESOLUTION_MAX)
+		return;
+
+	/* drop the oldest */
+	for (rp = &resolutions; (*rp)->next != NULL; rp = &(*rp)->next)
+		continue;
+	free(*rp);
+	*rp = NULL;
+	nresolutions--;
 }
 
 static uint32_t
@@ -563,13 +753,20 @@ setup_sysdep_stuffs(struct mo *mo, struct mohandle *mohandle, char *base)
 			       mohandle->mo.mo_hsize,
 			       mohandle->mo.mo_sysdep_otable[i]->expanded,
 			       (i+1) | MO_HASH_SYSDEP_MASK);
+		/*
+		 * Expand the translations now too: a loaded catalog is
+		 * shared by all threads without a lock and must not
+		 * change after loading.
+		 */
+		if (expand_sysdep(mohandle, mohandle->mo.mo_sysdep_ttable[i]))
+			return -1;
 	}
 
 	return 0;
 }
 
 int
-mapit(const char *path, struct domainbinding *db)
+mapit(const char *path, struct mohandle *mohandle)
 {
 	int fd;
 	struct stat st;
@@ -582,13 +779,12 @@ mapit(const char *path, struct domainbinding *db)
 	size_t l, headerlen;
 	unsigned int i;
 	const char *value;
-	struct mohandle *mohandle = &db->mohandle;
 
 	if (mohandle->addr && mohandle->addr != MAP_FAILED &&
 	    mohandle->mo.mo_magic)
 		return 0;	/*already opened*/
 
-	unmapit(db);
+	unmapit(mohandle);
 
 #if 0
 	if (secure_path(path) != 0)
@@ -647,12 +843,12 @@ mapit(const char *path, struct domainbinding *db)
 	ttable = (struct moentry *)(base + flip(mo->mo_ttable, magic));
 	if (!validate(otable, mohandle) ||
 	    !validate(&otable[mohandle->mo.mo_nstring], mohandle)) {
-		unmapit(db);
+		unmapit(mohandle);
 		goto fail;
 	}
 	if (!validate(ttable, mohandle) ||
 	    !validate(&ttable[mohandle->mo.mo_nstring], mohandle)) {
-		unmapit(db);
+		unmapit(mohandle);
 		goto fail;
 	}
 
@@ -660,12 +856,12 @@ mapit(const char *path, struct domainbinding *db)
 	l = sizeof(struct moentry_h) * mohandle->mo.mo_nstring;
 	mohandle->mo.mo_otable = (struct moentry_h *)malloc(l);
 	if (!mohandle->mo.mo_otable) {
-		unmapit(db);
+		unmapit(mohandle);
 		goto fail;
 	}
 	mohandle->mo.mo_ttable = (struct moentry_h *)malloc(l);
 	if (!mohandle->mo.mo_ttable) {
-		unmapit(db);
+		unmapit(mohandle);
 		goto fail;
 	}
 	p = mohandle->mo.mo_otable;
@@ -675,7 +871,7 @@ mapit(const char *path, struct domainbinding *db)
 
 		if (!validate(p[i].off, mohandle) ||
 		    !validate(p[i].off + p[i].len + 1, mohandle)) {
-			unmapit(db);
+			unmapit(mohandle);
 			goto fail;
 		}
 	}
@@ -686,7 +882,7 @@ mapit(const char *path, struct domainbinding *db)
 
 		if (!validate(p[i].off, mohandle) ||
 		    !validate(p[i].off + p[i].len + 1, mohandle)) {
-			unmapit(db);
+			unmapit(mohandle);
 			goto fail;
 		}
 	}
@@ -695,7 +891,7 @@ mapit(const char *path, struct domainbinding *db)
 		l = sizeof(uint32_t) * mohandle->mo.mo_hsize;
 		mohandle->mo.mo_htable = (uint32_t *)malloc(l);
 		if (!mohandle->mo.mo_htable) {
-			unmapit(db);
+			unmapit(mohandle);
 			goto fail;
 		}
 		/* LINTED: ignore the alignment problem. */
@@ -705,13 +901,13 @@ mapit(const char *path, struct domainbinding *db)
 			if (mohandle->mo.mo_htable[i] >=
 			    mohandle->mo.mo_nstring+1) {
 				/* illegal string number. */
-				unmapit(db);
+				unmapit(mohandle);
 				goto fail;
 			}
 		}
 	}
 	/* grab MIME-header and charset field */
-	mohandle->mo.mo_header = lookup("", db, &headerlen);
+	mohandle->mo.mo_header = lookup("", mohandle, &headerlen);
 	if (mohandle->mo.mo_header)
 		value = strstr(mohandle->mo.mo_header, "charset=");
 	else
@@ -741,7 +937,7 @@ mapit(const char *path, struct domainbinding *db)
 	/* system dependent string support */
 	if ((mohandle->mo.mo_flags & MO_F_SYSDEP) != 0) {
 		if (setup_sysdep_stuffs(mo, mohandle, base)) {
-			unmapit(db);
+			unmapit(mohandle);
 			goto fail;
 		}
 	}
@@ -769,9 +965,8 @@ free_sysdep_table(struct mosysdepstr_h **table, uint32_t nstring)
 }
 
 static int
-unmapit(struct domainbinding *db)
+unmapit(struct mohandle *mohandle)
 {
-	struct mohandle *mohandle = &db->mohandle;
 
 	/* unmap if there's already mapped region */
 	if (mohandle->addr && mohandle->addr != MAP_FAILED)
@@ -793,9 +988,8 @@ unmapit(struct domainbinding *db)
 
 /* ARGSUSED */
 static const char *
-lookup_hash(const char *msgid, struct domainbinding *db, size_t *rlen)
+lookup_hash(const char *msgid, struct mohandle *mohandle, size_t *rlen)
 {
-	struct mohandle *mohandle = &db->mohandle;
 	uint32_t idx, hashval, step, strno;
 	size_t len;
 	struct mosysdepstr_h *sysdep_otable, *sysdep_ttable;
@@ -831,10 +1025,7 @@ lookup_hash(const char *msgid, struct domainbinding *db, size_t *rlen)
 			sysdep_ttable = mohandle->mo.mo_sysdep_ttable[strno];
 			if (len <= sysdep_otable->expanded_len &&
 			    !strcmp(msgid, sysdep_otable->expanded)) {
-				/* hit */
-				if (expand_sysdep(mohandle, sysdep_ttable))
-					/* memory exhausted */
-					return NULL;
+				/* hit; expanded when the catalog was loaded */
 				if (rlen)
 					*rlen = sysdep_ttable->expanded_len;
 				return sysdep_ttable->expanded;
@@ -846,11 +1037,10 @@ lookup_hash(const char *msgid, struct domainbinding *db, size_t *rlen)
 }
 
 static const char *
-lookup_bsearch(const char *msgid, struct domainbinding *db, size_t *rlen)
+lookup_bsearch(const char *msgid, struct mohandle *mohandle, size_t *rlen)
 {
 	int top, bottom, middle, omiddle;
 	int n;
-	struct mohandle *mohandle = &db->mohandle;
 
 	top = 0;
 	bottom = mohandle->mo.mo_nstring;
@@ -883,47 +1073,44 @@ lookup_bsearch(const char *msgid, struct domainbinding *db, size_t *rlen)
 }
 
 static const char *
-lookup(const char *msgid, struct domainbinding *db, size_t *rlen)
+lookup(const char *msgid, struct mohandle *mohandle, size_t *rlen)
 {
 	const char *v;
 
-	v = lookup_hash(msgid, db, rlen);
+	v = lookup_hash(msgid, mohandle, rlen);
 	if (v)
 		return v;
 
-	return lookup_bsearch(msgid, db, rlen);
+	return lookup_bsearch(msgid, mohandle, rlen);
 }
 
+/*
+ * The locale names to search, colon-separated: those in LANGUAGE (a GNU
+ * extension POSIX adopted), then the locale object's name for the
+ * category and its shorter forms.  None at all in the C or POSIX
+ * locale, where messages stay untranslated whatever LANGUAGE says.
+ */
 static const char *
-get_lang_env(const char *category_name)
+get_lang(struct _locale *loc, int category, char *list, size_t size)
 {
-	const char *lang;
+	char split[4 * MAXBUFLEN];
+	const char *name, *language;
 
-	/*
-	 * 1. see LANGUAGE variable first.
-	 *
-	 * LANGUAGE is a GNU extension.
-	 * It's a colon separated list of locale names.
-	 */
-	lang = getenv("LANGUAGE");
-	if (lang)
-		return lang;
+	name = loc->part_name[category];
+	if (name == NULL || strcmp(name, _C_LOCALE) == 0 ||
+	    strcmp(name, _POSIX_LOCALE) == 0)
+		return NULL;
 
-	/*
-	 * 2. if LANGUAGE isn't set, see LC_ALL, LC_xxx, LANG.
-	 *
-	 * It's essentially setlocale(LC_xxx, NULL).
-	 */
-	lang = getenv("LC_ALL");
-	if (!lang)
-		lang = getenv(category_name);
-	if (!lang)
-		lang = getenv("LANG");
-
-	if (!lang)
-		return 0; /* error */
-
-	return split_locale(lang);
+	split_locale(name, split, sizeof(split));
+	language = getenv("LANGUAGE");
+	list[0] = '\0';
+	if (language != NULL && *language != '\0') {
+		(void)strlcpy(list, language, size);
+		(void)strlcat(list, ":", size);
+	}
+	if (strlcat(list, split, size) >= size)
+		return NULL;
+	return list;
 }
 
 static const char *
@@ -949,101 +1136,92 @@ char *
 dcngettext(const char *domainname, const char *msgid1, const char *msgid2,
 	   unsigned long int n, int category)
 {
-	const char *msgid;
-	char path[PATH_MAX+1];
-	const char *lpath;
-	static char olpath[PATH_MAX];
-	const char *cname = NULL;
-	const char *v;
-	static char *ocname = NULL;
-	static char *odomainname = NULL;
+
+	return dcngettext_impl(domainname, msgid1, msgid2, n, category,
+	    _current_locale());
+}
+
+static char *
+dcngettext_impl(const char *domainname, const char *msgid1,
+	const char *msgid2, unsigned long int n, int category,
+	struct _locale *loc)
+{
+	char lpath[4 * MAXBUFLEN + BUFSIZ];
+	char key[PATH_MAX * 3 + sizeof(lpath)];
+	const char *cname, *dir, *tocode, *msgid, *v;
 	struct domainbinding *db;
+	struct moresolution *res;
+	struct mocatalog *cat;
+	struct mohandle *mh;
 	unsigned long plural_index = 0;
-	size_t len;
+	size_t keylen, len;
+	int exclusive = 0;
 
-	if (!domainname)
-		domainname = __current_domainname;
+	if (msgid1 == NULL)
+		return _NGETTEXT_DEFAULT(msgid1, msgid2, n);
 	cname = lookup_category(category);
-	if (!domainname || !cname)
-		goto fail;
+	if (cname == NULL)
+		return _NGETTEXT_DEFAULT(msgid1, msgid2, n);
+	if (get_lang(loc, category, lpath, sizeof(lpath)) == NULL)
+		return _NGETTEXT_DEFAULT(msgid1, msgid2, n);
 
-	lpath = get_lang_env(cname);
-	if (!lpath)
-		goto fail;
-
+	rwlock_rdlock(&__intl_lock);
+again:
+	if (domainname == NULL)
+		domainname = __current_domainname;
 	for (db = __bindings; db; db = db->next)
 		if (strcmp(db->domainname, domainname) == 0)
 			break;
-	if (!db) {
-		if (!bindtextdomain(domainname, _PATH_TEXTDOMAIN))
-			goto fail;
-		db = __bindings;
-	}
-
-	/* resolve relative path */
-	/* XXX not necessary? */
-	if (db->path[0] != '/') {
-		char buf[PATH_MAX];
-
-		if (getcwd(buf, sizeof(buf)) == 0)
-			goto fail;
-		if (strlcat(buf, "/", sizeof(buf)) >= sizeof(buf))
-			goto fail;
-		if (strlcat(buf, db->path, sizeof(buf)) >= sizeof(buf))
-			goto fail;
-		strlcpy(db->path, buf, sizeof(db->path));
-	}
-
-	/* don't bother looking it up if the values are the same */
-	if (odomainname && strcmp(domainname, odomainname) == 0 &&
-	    ocname && strcmp(cname, ocname) == 0 && strcmp(lpath, olpath) == 0 &&
-	    db->mohandle.mo.mo_magic)
-		goto found;
-
-	/* try to find appropriate file, from $LANGUAGE */
-	if (lookup_mofile(path, sizeof(path), db->path, lpath, cname,
-	    domainname, db) == NULL)
+	dir = db ? db->path : _PATH_TEXTDOMAIN;
+	keylen = resolution_key(key, sizeof(key), dir, lpath, cname,
+	    domainname);
+	if (keylen == 0)
 		goto fail;
 
-	free(odomainname);
-	free(ocname);
-
-	odomainname = strdup(domainname);
-	ocname = strdup(cname);
-	if (!odomainname || !ocname) {
-		free(odomainname);
-		free(ocname);
-
-		odomainname = ocname = NULL;
+	if ((res = resolution_find(key, keylen)) != NULL) {
+		cat = res->catalog;
+	} else if (!exclusive) {
+		/*
+		 * First use: search and load under the exclusive lock.
+		 * The bindings may change while no lock is held, so
+		 * everything is looked up again.
+		 */
+		rwlock_unlock(&__intl_lock);
+		rwlock_wrlock(&__intl_lock);
+		exclusive = 1;
+		goto again;
+	} else {
+		cat = find_catalog(dir, lpath, cname, domainname);
+		resolution_enter(key, keylen, cat);
 	}
-	else
-		strlcpy(olpath, lpath, sizeof(olpath));
+	if (cat == NULL)
+		goto fail;
+	mh = &cat->mohandle;
 
-found:
-	if (db->mohandle.mo.mo_plural) {
-		plural_index =
-		    _gettext_calculate_plural(db->mohandle.mo.mo_plural, n);
-		if (plural_index >= db->mohandle.mo.mo_nplurals)
+	if (mh->mo.mo_plural) {
+		plural_index = _gettext_calculate_plural(mh->mo.mo_plural, n);
+		if (plural_index >= mh->mo.mo_nplurals)
 			plural_index = 0;
 		msgid = msgid1;
 	} else
 		msgid = _NGETTEXT_DEFAULT(msgid1, msgid2, n);
 
-	if (msgid == NULL)
-		return NULL;
-
-	v = lookup(msgid, db, &len);
+	v = lookup(msgid, mh, &len);
 	if (v) {
-		if (db->mohandle.mo.mo_plural)
+		if (mh->mo.mo_plural)
 			v = get_indexed_string(v, len, plural_index);
 		/*
-		 * convert the translated message's encoding.
+		 * convert the translated message's encoding: to the codeset
+		 * bound to the domain, else that of the locale's LC_CTYPE.
 		 *
 		 * special case:
 		 *	a result of gettext("") shouldn't need any conversion.
 		 */
-		if (msgid[0])
-			v = __gettext_iconv(v, db);
+		if (msgid[0]) {
+			tocode = (db && db->codeset) ? db->codeset :
+			    nl_langinfo_l(CODESET, loc);
+			v = __gettext_iconv(v, mh->mo.mo_charset, tocode);
+		}
 
 		/*
 		 * Given the amount of printf-format security issues, it may
@@ -1054,9 +1232,11 @@ found:
 
 		msgid = v;
 	}
+	rwlock_unlock(&__intl_lock);
 
 	return (char *)__UNCONST(msgid);
 
 fail:
+	rwlock_unlock(&__intl_lock);
 	return _NGETTEXT_DEFAULT(msgid1, msgid2, n);
 }

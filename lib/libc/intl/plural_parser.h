@@ -33,11 +33,11 @@
 struct gettext_plural;
 
 __BEGIN_DECLS
-int _gettext_parse_plural(struct gettext_plural **, unsigned long *,
-			  const char *, size_t);
-unsigned long _gettext_calculate_plural(const struct gettext_plural *,
-					unsigned long);
-void _gettext_free_plural(struct gettext_plural *);
+__dso_hidden int _gettext_parse_plural(struct gettext_plural **,
+    unsigned long *, const char *, size_t);
+__dso_hidden unsigned long _gettext_calculate_plural(
+    const struct gettext_plural *, unsigned long);
+__dso_hidden void _gettext_free_plural(struct gettext_plural *);
 __END_DECLS
 
 #endif

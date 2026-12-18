@@ -50,6 +50,29 @@
 #define fork		_fork
 #define fseeko		_fseeko
 #define ftello		_ftello
+/* gettext family (intl/) */
+#define bind_textdomain_codeset	_bind_textdomain_codeset
+#define bindtextdomain	_bindtextdomain
+#define dcgettext	_dcgettext
+#define dcgettext_l	_dcgettext_l
+#define dcngettext	_dcngettext
+#define dcngettext_l	_dcngettext_l
+#define dcnpgettext	_dcnpgettext
+#define dcpgettext	_dcpgettext
+#define dgettext	_dgettext
+#define dgettext_l	_dgettext_l
+#define dngettext	_dngettext
+#define dngettext_l	_dngettext_l
+#define dnpgettext	_dnpgettext
+#define dpgettext	_dpgettext
+#define gettext		_gettext
+#define gettext_l	_gettext_l
+#define ngettext	_ngettext
+#define ngettext_l	_ngettext_l
+#define npgettext	_npgettext
+#define pgettext	_pgettext
+#define textdomain	_textdomain
+
 #define getcontext	_getcontext
 #define getenv_r	_getenv_r
 #define imaxabs		_imaxabs

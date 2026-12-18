@@ -75,6 +75,7 @@ CPPFLAGS+=	-D__BUILD_LEGACY
 .include "${.PARSEDIR}/hash/Makefile.inc"
 .include "${.PARSEDIR}/iconv/Makefile.inc"
 .include "${.PARSEDIR}/inet/Makefile.inc"
+.include "${.PARSEDIR}/intl/Makefile.inc"
 .include "${.PARSEDIR}/isc/Makefile.inc"
 .include "${.PARSEDIR}/locale/Makefile.inc"
 .include "${.PARSEDIR}/md/Makefile.inc"

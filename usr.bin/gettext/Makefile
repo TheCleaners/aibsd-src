@@ -4,7 +4,7 @@
 
 PROG=	gettext
 
-LDADD+=	-lintl -lutil
-DPADD+=	${LIBINTL} ${LIBUTIL}
+LDADD+=	-lutil
+DPADD+=	${LIBUTIL}
 
 .include <bsd.prog.mk>

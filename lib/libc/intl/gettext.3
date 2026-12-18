@@ -24,7 +24,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd November 10, 2004
+.Dd December 17, 2026
 .Dt GETTEXT 3
 .Os
 .Sh NAME
@@ -36,10 +36,16 @@
 .Nm bindtextdomain ,
 .Nm bind_textdomain_codeset ,
 .Nm dcgettext ,
-.Nm dcngettext
+.Nm dcngettext ,
+.Nm gettext_l ,
+.Nm dgettext_l ,
+.Nm dcgettext_l ,
+.Nm ngettext_l ,
+.Nm dngettext_l ,
+.Nm dcngettext_l
 .Nd message handling functions
 .Sh LIBRARY
-.Lb libintl
+.Lb libc
 .Sh SYNOPSIS
 .In libintl.h
 .Ft char *
@@ -62,6 +68,18 @@
 .Fn dcgettext "const char *domainname" "const char *msgid" "int category"
 .Ft char *
 .Fn dcngettext "const char *domainname" "const char *msgid1" "const char *msgid2" "unsigned long int n" "int category"
+.Ft char *
+.Fn gettext_l "const char *msgid" "locale_t locale"
+.Ft char *
+.Fn dgettext_l "const char *domainname" "const char *msgid" "locale_t locale"
+.Ft char *
+.Fn dcgettext_l "const char *domainname" "const char *msgid" "int category" "locale_t locale"
+.Ft char *
+.Fn ngettext_l "const char *msgid1" "const char *msgid2" "unsigned long int n" "locale_t locale"
+.Ft char *
+.Fn dngettext_l "const char *domainname" "const char *msgid1" "const char *msgid2" "unsigned long int n" "locale_t locale"
+.Ft char *
+.Fn dcngettext_l "const char *domainname" "const char *msgid1" "const char *msgid2" "unsigned long int n" "int category" "locale_t locale"
 .Sh DESCRIPTION
 The
 .Fn gettext ,
@@ -117,44 +135,56 @@ otherwise
 .Fa msgid2
 is returned.
 .Pp
-The
-.Dv LANGUAGE
-environment variable is examined first to determine the message
-catalogs to be used.
-The value of the
-.Dv LANGUAGE
-environment variable is a list
-of locale names separated by colon (:) character.
-If the
-.Dv LANGUAGE
-environment
-variable is defined, each locale name is tried in the specified order and if a
-message catalog containing the requested message is found, the message is
-returned.
-If the
-.Dv LANGUAGE
-environment variable is defined but failed to locate
-a message catalog, the
-.Fa msgid
-string will be returned.
+The functions with an
+.Ql _l
+suffix are equivalent to those without it, except that they use
+.Fa locale
+instead of the current locale of the thread
+.Pq see Xr uselocale 3 .
+Passing
+.Dv LC_GLOBAL_LOCALE
+or an invalid locale object is undefined behaviour.
 .Pp
-If the
-.Dv LANGUAGE
-environment variable is not defined,
-.Dv LC_ALL ,
-.Dv LC_xxx ,
+The locale name searched for is the name of the locale category
+.Po
+.Dv LC_MESSAGES ,
+or
+.Fa category
+for
+.Fn dcgettext
 and
-.Dv LANG
-environment variables are examined to locate the message catalog,
-following the convention used by the
+.Fn dcngettext
+.Pc
+in the current locale, as set by
 .Xr setlocale 3
-function.
+or
+.Xr uselocale 3 ,
+followed by the same name without its codeset and without its
+territory.
+A program that never calls
+.Xr setlocale 3
+runs in the
+.Dq C
+locale and gets every
+.Fa msgid
+back untranslated, as it does in the
+.Dq C
+and
+.Dq POSIX
+locales.
+.Pp
+Otherwise, if the
+.Ev LANGUAGE
+environment variable is set to a non-empty string, its value is a list of
+locale names separated by colon
+.Pq Ql \&:
+characters, searched in order before the locale name.
 .Pp
 The pathname used to locate the message catalog is
 .Pa dirname/locale/category/domainname.mo ,
 where dirname is the directory specified by
 .Fn bindtextdomain ,
-locale is a locale name determined by the definition of environment variables,
+locale is one of the locale names above,
 .Fa category
 is
 .Dv LC_MESSAGES
@@ -392,16 +422,32 @@ the name of the selected
 .\".Sh "RETURN VALUES"
 .\".Sh EXAMPLES
 .Sh SEE ALSO
+.Xr newlocale 3 ,
 .Xr setlocale 3 ,
+.Xr uselocale 3 ,
 .Xr nls 7
-.\".Sh STANDARDS
+.Sh STANDARDS
+The functions
+.Fn bindtextdomain ,
+.Fn bind_textdomain_codeset ,
+.Fn dcgettext ,
+.Fn dcngettext ,
+.Fn dgettext ,
+.Fn dngettext ,
+.Fn gettext ,
+.Fn ngettext ,
+.Fn textdomain
+and their
+.Ql _l
+forms conform to
+.St -p1003.1-2024 .
 .Sh HISTORY
 The functions are implemented by Citrus project,
 based on the documentations for GNU gettext.
-.Sh BUGS
-.\" The text was ripped off from Annex C of
-.\" .Dq LI18NUX 2000 Globalization Specification Version 1.0 .
-.\" .Pp
-.Fn bind_textdomain_codeset
-does not work at this moment
-.Pq it always fails .
+They moved from
+.Lb libintl ,
+which remains as an empty library, into
+.Lb libc
+when
+.St -p1003.1-2024
+added them to the base standard.

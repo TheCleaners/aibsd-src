@@ -19,8 +19,8 @@ CPPFLAGS+=-DZIC_BLOAT_DEFAULT='"slim"'
 .PATH: ${NETBSDSRCDIR}/lib/libc/time
 
 .if !defined(HOSTPROG)
-LDADD+=-lintl -lutil
-DPADD+=${LIBINTL} ${LIBUTIL}
+LDADD+=-lutil
+DPADD+=${LIBUTIL}
 .endif
 
 foo:

@@ -29,6 +29,8 @@
  */
 
 
+#include "namespace.h"
+
 #include <sys/types.h>
 #include <sys/param.h>
 
@@ -40,34 +42,51 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "reentrant.h"
 #include "libintl_local.h"
 
+/*
+ * Converted messages, keyed by the address of the original (catalogs
+ * stay mapped, so the address names one message) and the target
+ * codeset, which follows the LC_CTYPE of the locale in use and so can
+ * differ between threads.  Entries and their buffers live for the
+ * lifetime of the process: callers keep the returned pointers.
+ */
 struct cache {
 	const char *c_origmsg;
+	const char *c_tocode;
 	const char *c_resultmsg;
 };
 
-static const struct cache *cache_find(const char *, struct domainbinding *);
-static int cache_enter(const char *, const char *);
-static int cache_cmp(const void *, const void *);
-
+static mutex_t cache_lock = MUTEX_INITIALIZER;
 static void *cacheroot;
 
-/* ARGSUSED1 */
+static int
+cache_cmp(const void *va, const void *vb)
+{
+	const struct cache *a = va;
+	const struct cache *b = vb;
+
+	if (a->c_origmsg != b->c_origmsg)
+		return a->c_origmsg > b->c_origmsg ? 1 : -1;
+	return strcmp(a->c_tocode, b->c_tocode);
+}
+
 static const struct cache *
-cache_find(const char *msg, struct domainbinding *db)
+cache_find(const char *msg, const char *tocode)
 {
 	struct cache key;
 	struct cache **c;
 
 	key.c_origmsg = msg;
+	key.c_tocode = tocode;
 	c = tfind(&key, &cacheroot, cache_cmp);
 
 	return c ? *c : NULL;
 }
 
 static int
-cache_enter(const char *origmsg, const char *resultmsg)
+cache_enter(const char *origmsg, const char *tocode, const char *resultmsg)
 {
 	struct cache *c;
 
@@ -76,9 +95,11 @@ cache_enter(const char *origmsg, const char *resultmsg)
 		return -1;
 
 	c->c_origmsg = origmsg;
+	c->c_tocode = strdup(tocode);
 	c->c_resultmsg = resultmsg;
 
-	if (tsearch(c, &cacheroot, cache_cmp) == NULL) {
+	if (c->c_tocode == NULL || tsearch(c, &cacheroot, cache_cmp) == NULL) {
+		free(__UNCONST(c->c_tocode));
 		free(c);
 		return -1;
 	}
@@ -86,31 +107,14 @@ cache_enter(const char *origmsg, const char *resultmsg)
 	return 0;
 }
 
-static int
-cache_cmp(const void *va, const void *vb)
-{
-	const struct cache *a = va;
-	const struct cache *b = vb;
-	int result;
-
-	if (a->c_origmsg > b->c_origmsg) {
-		result = 1;
-	} else if (a->c_origmsg < b->c_origmsg) {
-		result = -1;
-	} else {
-		result = 0;
-	}
-
-	return result;
-}
-
 #define	GETTEXT_ICONV_MALLOC_CHUNK	(16 * 1024)
 
+/*
+ * Convert origmsg from the catalog's codeset fromcode to tocode.
+ */
 const char *
-__gettext_iconv(const char *origmsg, struct domainbinding *db)
+__gettext_iconv(const char *origmsg, const char *fromcode, const char *tocode)
 {
-	const char *tocode;
-	const char *fromcode = db->mohandle.mo.mo_charset;
 	const struct cache *cache;
 	const char *result;
 	iconv_t cd;
@@ -136,21 +140,8 @@ __gettext_iconv(const char *origmsg, struct domainbinding *db)
 	/*
 	 * don't convert message if *.mo doesn't specify codeset.
 	 */
-	if (fromcode == NULL)
+	if (fromcode == NULL || tocode == NULL)
 		return origmsg;
-
-	tocode = db->codeset;
-	if (tocode == NULL) {
-		/*
-		 * codeset isn't specified explicitly by
-		 * bind_textdomain_codeset().
-		 * use current locale(LC_CTYPE)'s codeset.
-		 *
-		 * XXX maybe wrong; it can mismatch with
-		 * environment variable setting.
-		 */
-		tocode = nl_langinfo(CODESET);
-	}
 
 	/*
 	 * shortcut if possible.
@@ -159,14 +150,12 @@ __gettext_iconv(const char *origmsg, struct domainbinding *db)
 	if (!strcasecmp(tocode, fromcode))
 		return origmsg;
 
-	/* XXX LOCK */
-
-	/* XXX should detect change of tocode and purge caches? */
+	mutex_lock(&cache_lock);
 
 	/*
 	 * see if we have already converted this message.
 	 */
-	cache = cache_find(origmsg, db);
+	cache = cache_find(origmsg, tocode);
 	if (cache) {
 		result = cache->c_resultmsg;
 		goto out;
@@ -203,7 +192,7 @@ again:
 		}
 
 		result = origmsg;
-	} else if (cache_enter(origmsg, buffer)) {
+	} else if (cache_enter(origmsg, tocode, buffer)) {
 		/*
 		 * failed to enter cache.  give up.
 		 */
@@ -217,7 +206,7 @@ again:
 	}
 
 out:
-	/* XXX UNLOCK */
+	mutex_unlock(&cache_lock);
 	errno = savederrno;
 
 	return result;

@@ -29,12 +29,15 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: textdomain.c,v 1.14 2015/05/29 12:26:28 christos Exp $");
 
+#include "namespace.h"
+
 #include <sys/param.h>
 
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <libintl.h>
+#include "reentrant.h"
 #include "libintl_local.h"
 #include "pathnames.h"
 
@@ -47,6 +50,16 @@ char __current_domainname[PATH_MAX] = DEFAULT_DOMAINNAME;
 
 static struct domainbinding *domainbinding_lookup(const char *, int);
 
+__weak_alias(textdomain, _textdomain)
+__weak_alias(bindtextdomain, _bindtextdomain)
+__weak_alias(bind_textdomain_codeset, _bind_textdomain_codeset)
+
+/*
+ * The bindings and the current domain are read by every lookup;
+ * writers take the lock exclusively.  See gettext.c.
+ */
+__dso_hidden rwlock_t __intl_lock = RWLOCK_INITIALIZER;
+
 /*
  * set the default domainname for dcngettext() and friends.
  */
@@ -58,6 +71,10 @@ textdomain(const char *domainname)
 	if (!domainname)
 		return __current_domainname;
 
+	if (strlen(domainname) + 1 > sizeof(__current_domainname))
+		return NULL;
+
+	rwlock_wrlock(&__intl_lock);
 	/* empty string sets the value back to the default */
 	if (!*domainname) {
 		strlcpy(__current_domainname, DEFAULT_DOMAINNAME,
@@ -66,6 +83,7 @@ textdomain(const char *domainname)
 		strlcpy(__current_domainname, domainname,
 		    sizeof(__current_domainname));
 	}
+	rwlock_unlock(&__intl_lock);
 	return __current_domainname;
 }
 
@@ -73,6 +91,8 @@ char *
 bindtextdomain(const char *domainname, const char *dirname)
 {
 	struct domainbinding *p;
+	char *path;
+	size_t len;
 
 	/* NULL pointer or empty string returns NULL with no operation */
 	if (!domainname || !*domainname)
@@ -81,45 +101,59 @@ bindtextdomain(const char *domainname, const char *dirname)
 	if (dirname && (strlen(dirname) + 1 > sizeof(p->path)))
 		return NULL;
 
-#if 0
-	/* disallow relative path */
-	if (dirname[0] != '/')
-		return NULL;
-#endif
-
 	if (strlen(domainname) + 1 > sizeof(p->domainname))
 		return NULL;
 
+	rwlock_wrlock(&__intl_lock);
 	p = domainbinding_lookup(domainname, (dirname != NULL));
-
 	if (!dirname) {
-		if (p)
-			return (p->path);
-		else
-			return (char *)__UNCONST(_PATH_TEXTDOMAIN);
+		path = p ? p->path : __UNCONST(_PATH_TEXTDOMAIN);
+	} else if (p == NULL) {
+		path = NULL;
+	} else {
+		/* trailing slashes are discarded (but "/" stays "/") */
+		len = strlen(dirname);
+		while (len > 1 && dirname[len - 1] == '/')
+			len--;
+		memcpy(p->path, dirname, len);
+		p->path[len] = '\0';
+		path = p->path;
 	}
+	rwlock_unlock(&__intl_lock);
 
-	strlcpy(p->path, dirname, sizeof(p->path));
-	p->mohandle.mo.mo_magic = 0; /* invalidate current mapping */
-
-	return (p->path);
+	return path;
 }
 
 char *
 bind_textdomain_codeset(const char *domainname, const char *codeset)
 {
 	struct domainbinding *p;
+	char *old, *result;
 
-	p = domainbinding_lookup(domainname, (codeset != NULL));
-	if (p == NULL)
+	if (!domainname || !*domainname)
+		return NULL;
+	if (strlen(domainname) + 1 > sizeof(p->domainname))
 		return NULL;
 
-	if (codeset) {
-		free(p->codeset);
+	rwlock_wrlock(&__intl_lock);
+	p = domainbinding_lookup(domainname, (codeset != NULL));
+	if (p == NULL) {
+		result = NULL;
+	} else if (codeset) {
+		/*
+		 * The old name is not freed: a caller may still hold it,
+		 * and a lookup in another thread may be converting to it.
+		 */
+		old = p->codeset;
 		p->codeset = strdup(codeset);
-	}
+		if (p->codeset == NULL)
+			p->codeset = old;
+		result = p->codeset;
+	} else
+		result = p->codeset;
+	rwlock_unlock(&__intl_lock);
 
-	return p->codeset;
+	return result;
 }
 
 /*

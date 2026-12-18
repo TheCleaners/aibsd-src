@@ -129,7 +129,7 @@
 ./usr/libdata/debug/usr/lib/libheimbase.so.2.0.debug		comp-krb5-debug	debug,compatfile,kerberos
 ./usr/libdata/debug/usr/lib/libheimntlm.so.6.0.debug		comp-krb5-debug	debug,compatfile,kerberos
 ./usr/libdata/debug/usr/lib/libhx509.so.7.0.debug		comp-krb5-debug	debug,compatfile,kerberos
-./usr/libdata/debug/usr/lib/libintl.so.1.1.debug		comp-sys-debug	debug,compatfile
+./usr/libdata/debug/usr/lib/libintl.so.1.2.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libipsec.so.3.0.debug		comp-net-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libisc.so.23.0.debug		comp-bind-debug	debug,compatfile,bind
 ./usr/libdata/debug/usr/lib/libisccc.so.23.0.debug		comp-bind-debug	debug,compatfile,bind

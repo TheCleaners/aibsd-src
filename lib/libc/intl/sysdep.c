@@ -50,7 +50,7 @@ struct sysdep_pair
 #define T_(tag)		{ #tag, tag, sizeof (tag)-1 }
 #define numof(a)	(sizeof (a) / sizeof ((a)[0]))
 
-const struct sysdep_pair sysdep_pair_table[] = {
+static const struct sysdep_pair sysdep_pair_table[] = {
 	/* this table must be sorted in the dictionary order. */
 	T_(PRIX16),
 	T_(PRIX32),

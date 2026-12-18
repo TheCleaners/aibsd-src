@@ -13729,7 +13729,9 @@
 ./usr/share/man/cat3/dbm_store.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dbopen.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dcgettext.0		comp-c-catman		.cat
+./usr/share/man/cat3/dcgettext_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dcngettext.0		comp-c-catman		.cat
+./usr/share/man/cat3/dcngettext_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/ddivl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/def_prog_mode.0		comp-c-catman		.cat
 ./usr/share/man/cat3/def_shell_mode.0		comp-c-catman		.cat
@@ -13783,6 +13785,7 @@
 ./usr/share/man/cat3/devname_r.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dfmal.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dgettext.0			comp-c-catman		.cat
+./usr/share/man/cat3/dgettext_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dh.0			comp-obsolete		obsolete
 ./usr/share/man/cat3/difftime.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dir.0			comp-c-catman		.cat
@@ -13808,6 +13811,7 @@
 ./usr/share/man/cat3/dn_comp.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dn_expand.0		comp-c-catman		.cat
 ./usr/share/man/cat3/dngettext.0		comp-c-catman		.cat
+./usr/share/man/cat3/dngettext_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/doupdate.0			comp-c-catman		.cat
 ./usr/share/man/cat3/dprintf.0			comp-c-catman		.cat
 ./usr/share/man/cat3/drand48.0			comp-c-catman		.cat
@@ -14742,6 +14746,7 @@
 ./usr/share/man/cat3/getsubopt.0		comp-c-catman		.cat
 ./usr/share/man/cat3/getsyx.0			comp-c-catman		.cat
 ./usr/share/man/cat3/gettext.0			comp-c-catman		.cat
+./usr/share/man/cat3/gettext_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/gettmode.0			comp-c-catman		.cat
 ./usr/share/man/cat3/getttyent.0		comp-c-catman		.cat
 ./usr/share/man/cat3/getttynam.0		comp-c-catman		.cat
@@ -16080,6 +16085,7 @@
 ./usr/share/man/cat3/nextupl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/nftw.0			comp-c-catman		.cat
 ./usr/share/man/cat3/ngettext.0			comp-c-catman		.cat
+./usr/share/man/cat3/ngettext_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/nice.0			comp-c-catman		.cat
 ./usr/share/man/cat3/nl.0			comp-c-catman		.cat
 ./usr/share/man/cat3/nl_langinfo.0		comp-c-catman		.cat
@@ -22882,7 +22888,9 @@
 ./usr/share/man/html3/dbm_store.html		comp-c-htmlman		html
 ./usr/share/man/html3/dbopen.html		comp-c-htmlman		html
 ./usr/share/man/html3/dcgettext.html		comp-c-htmlman		html
+./usr/share/man/html3/dcgettext_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/dcngettext.html		comp-c-htmlman		html
+./usr/share/man/html3/dcngettext_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/ddivl.html		comp-c-htmlman		html
 ./usr/share/man/html3/def_prog_mode.html	comp-c-htmlman		html
 ./usr/share/man/html3/def_shell_mode.html	comp-c-htmlman		html
@@ -22936,6 +22944,7 @@
 ./usr/share/man/html3/devname_r.html		comp-c-htmlman		html
 ./usr/share/man/html3/dfmal.html		comp-c-htmlman		html
 ./usr/share/man/html3/dgettext.html		comp-c-htmlman		html
+./usr/share/man/html3/dgettext_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/difftime.html		comp-c-htmlman		html
 ./usr/share/man/html3/dir.html			comp-c-htmlman		html
 ./usr/share/man/html3/directory.html		comp-c-htmlman		html
@@ -22960,6 +22969,7 @@
 ./usr/share/man/html3/dn_comp.html		comp-c-htmlman		html
 ./usr/share/man/html3/dn_expand.html		comp-c-htmlman		html
 ./usr/share/man/html3/dngettext.html		comp-c-htmlman		html
+./usr/share/man/html3/dngettext_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/doupdate.html		comp-c-htmlman		html
 ./usr/share/man/html3/dprintf.html		comp-c-htmlman		html
 ./usr/share/man/html3/drand48.html		comp-c-htmlman		html
@@ -23890,6 +23900,7 @@
 ./usr/share/man/html3/getsubopt.html		comp-c-htmlman		html
 ./usr/share/man/html3/getsyx.html		comp-c-htmlman		html
 ./usr/share/man/html3/gettext.html		comp-c-htmlman		html
+./usr/share/man/html3/gettext_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/gettmode.html		comp-c-htmlman		html
 ./usr/share/man/html3/getttyent.html		comp-c-htmlman		html
 ./usr/share/man/html3/getttynam.html		comp-c-htmlman		html
@@ -25196,6 +25207,7 @@
 ./usr/share/man/html3/nextupl.html		comp-c-htmlman		html
 ./usr/share/man/html3/nftw.html			comp-c-htmlman		html
 ./usr/share/man/html3/ngettext.html		comp-c-htmlman		html
+./usr/share/man/html3/ngettext_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/nice.html			comp-c-htmlman		html
 ./usr/share/man/html3/nl.html			comp-c-htmlman		html
 ./usr/share/man/html3/nl_langinfo.html		comp-c-htmlman		html
@@ -31988,7 +32000,9 @@
 ./usr/share/man/man3/dbm_store.3		comp-c-man		.man
 ./usr/share/man/man3/dbopen.3			comp-c-man		.man
 ./usr/share/man/man3/dcgettext.3		comp-c-man		.man
+./usr/share/man/man3/dcgettext_l.3		comp-c-man		.man
 ./usr/share/man/man3/dcngettext.3		comp-c-man		.man
+./usr/share/man/man3/dcngettext_l.3		comp-c-man		.man
 ./usr/share/man/man3/ddivl.3			comp-c-man		.man
 ./usr/share/man/man3/def_prog_mode.3		comp-c-man		.man
 ./usr/share/man/man3/def_shell_mode.3		comp-c-man		.man
@@ -32042,6 +32056,7 @@
 ./usr/share/man/man3/devname_r.3		comp-c-man		.man
 ./usr/share/man/man3/dfmal.3			comp-c-man		.man
 ./usr/share/man/man3/dgettext.3			comp-c-man		.man
+./usr/share/man/man3/dgettext_l.3		comp-c-man		.man
 ./usr/share/man/man3/dh.3			comp-obsolete		obsolete
 ./usr/share/man/man3/difftime.3			comp-c-man		.man
 ./usr/share/man/man3/dir.3			comp-c-man		.man
@@ -32067,6 +32082,7 @@
 ./usr/share/man/man3/dn_comp.3			comp-c-man		.man
 ./usr/share/man/man3/dn_expand.3		comp-c-man		.man
 ./usr/share/man/man3/dngettext.3		comp-c-man		.man
+./usr/share/man/man3/dngettext_l.3		comp-c-man		.man
 ./usr/share/man/man3/doupdate.3			comp-c-man		.man
 ./usr/share/man/man3/dprintf.3			comp-c-man		.man
 ./usr/share/man/man3/drand48.3			comp-c-man		.man
@@ -33001,6 +33017,7 @@
 ./usr/share/man/man3/getsubopt.3		comp-c-man		.man
 ./usr/share/man/man3/getsyx.3			comp-c-man		.man
 ./usr/share/man/man3/gettext.3			comp-c-man		.man
+./usr/share/man/man3/gettext_l.3		comp-c-man		.man
 ./usr/share/man/man3/gettmode.3			comp-c-man		.man
 ./usr/share/man/man3/getttyent.3		comp-c-man		.man
 ./usr/share/man/man3/getttynam.3		comp-c-man		.man
@@ -34340,6 +34357,7 @@
 ./usr/share/man/man3/nextupl.3			comp-c-man		.man
 ./usr/share/man/man3/nftw.3			comp-c-man		.man
 ./usr/share/man/man3/ngettext.3			comp-c-man		.man
+./usr/share/man/man3/ngettext_l.3		comp-c-man		.man
 ./usr/share/man/man3/nice.3			comp-c-man		.man
 ./usr/share/man/man3/nl.3			comp-c-man		.man
 ./usr/share/man/man3/nl_langinfo.3		comp-c-man		.man
