@@ -106,6 +106,9 @@ void		freelocale(locale_t);
 struct lconv	*localeconv_l(locale_t);
 locale_t	newlocale(int, const char *, locale_t);
 locale_t	uselocale(locale_t);
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+const char	*getlocalename_l(int, locale_t);
+#endif
 
 extern		       struct _locale	_lc_global_locale;
 #define LC_GLOBAL_LOCALE	(&_lc_global_locale)

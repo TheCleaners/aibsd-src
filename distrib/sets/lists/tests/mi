@@ -3185,6 +3185,7 @@
 ./usr/tests/lib/libc/locale/t_ctype2			tests-obsolete		obsolete
 ./usr/tests/lib/libc/locale/t_digittoint		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_ducet			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/locale/t_getlocalename_l		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_iconv			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_io			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/locale/t_mbrtoc16			tests-lib-tests		compattestfile,atf

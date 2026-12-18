@@ -87,6 +87,7 @@ const char *_citrus_LC_MESSAGES_setlocale(
     const char * __restrict, struct _locale * __restrict);
 
 int _setlocale_cache(locale_t, struct _locale_cache_t *);
+__dso_hidden void _locale_composite(const struct _locale *, char *, size_t);
 __END_DECLS
 
 #ifdef _LIBC

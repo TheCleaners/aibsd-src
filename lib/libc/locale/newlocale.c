@@ -107,5 +107,7 @@ newlocale(int mask, const char *name, locale_t src)
 		free(dst);
 		return NULL;
 	}
+	/* The LC_ALL name, for getlocalename_l(). */
+	_locale_composite(dst, dst->query, sizeof(dst->query));
 	return (locale_t)dst;
 }
