@@ -1360,8 +1360,8 @@
 #define	NETBSD32_SYS_netbsd32_semtimedop	506
 
 /* syscall: "netbsd32__ksem_clockwait" ret: "int" args: "intptr_t" "netbsd32_clockid_t" "const netbsd32_timespecp_t" */
-#define	NETBSD32_SYS_netbsd32__ksem_clockwait	507
+#define	NETBSD32_SYS_netbsd32__ksem_clockwait	768
 
-#define	NETBSD32_SYS_MAXSYSCALL	508
-#define	NETBSD32_SYS_NSYSENT	512
+#define	NETBSD32_SYS_MAXSYSCALL	769
+#define	NETBSD32_SYS_NSYSENT	1024
 #endif /* _NETBSD32_SYS_SYSCALL_H_ */

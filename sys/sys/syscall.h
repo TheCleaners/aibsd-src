@@ -1426,8 +1426,8 @@
 #define	SYS_semtimedop	506
 
 /* syscall: "_ksem_clockwait" ret: "int" args: "intptr_t" "clockid_t" "const struct timespec *" */
-#define	SYS__ksem_clockwait	507
+#define	SYS__ksem_clockwait	768
 
-#define	SYS_MAXSYSCALL	508
-#define	SYS_NSYSENT	512
+#define	SYS_MAXSYSCALL	769
+#define	SYS_NSYSENT	1024
 #endif /* _SYS_SYSCALL_H_ */

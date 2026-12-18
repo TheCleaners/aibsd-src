@@ -545,11 +545,523 @@ const char *const netbsd32_syscallnames[] = {
 	/* 504 */	"netbsd32_epoll_pwait2",
 	/* 505 */	"netbsd32___dup3100",
 	/* 506 */	"netbsd32_semtimedop",
-	/* 507 */	"netbsd32__ksem_clockwait",
-	/* 508 */	"# filler",
-	/* 509 */	"# filler",
-	/* 510 */	"# filler",
-	/* 511 */	"# filler",
+	/* 507 */	"#507 (unimplemented left to NetBSD)",
+	/* 508 */	"#508 (unimplemented left to NetBSD)",
+	/* 509 */	"#509 (unimplemented left to NetBSD)",
+	/* 510 */	"#510 (unimplemented left to NetBSD)",
+	/* 511 */	"#511 (unimplemented left to NetBSD)",
+	/* 512 */	"#512 (unimplemented left to NetBSD)",
+	/* 513 */	"#513 (unimplemented left to NetBSD)",
+	/* 514 */	"#514 (unimplemented left to NetBSD)",
+	/* 515 */	"#515 (unimplemented left to NetBSD)",
+	/* 516 */	"#516 (unimplemented left to NetBSD)",
+	/* 517 */	"#517 (unimplemented left to NetBSD)",
+	/* 518 */	"#518 (unimplemented left to NetBSD)",
+	/* 519 */	"#519 (unimplemented left to NetBSD)",
+	/* 520 */	"#520 (unimplemented left to NetBSD)",
+	/* 521 */	"#521 (unimplemented left to NetBSD)",
+	/* 522 */	"#522 (unimplemented left to NetBSD)",
+	/* 523 */	"#523 (unimplemented left to NetBSD)",
+	/* 524 */	"#524 (unimplemented left to NetBSD)",
+	/* 525 */	"#525 (unimplemented left to NetBSD)",
+	/* 526 */	"#526 (unimplemented left to NetBSD)",
+	/* 527 */	"#527 (unimplemented left to NetBSD)",
+	/* 528 */	"#528 (unimplemented left to NetBSD)",
+	/* 529 */	"#529 (unimplemented left to NetBSD)",
+	/* 530 */	"#530 (unimplemented left to NetBSD)",
+	/* 531 */	"#531 (unimplemented left to NetBSD)",
+	/* 532 */	"#532 (unimplemented left to NetBSD)",
+	/* 533 */	"#533 (unimplemented left to NetBSD)",
+	/* 534 */	"#534 (unimplemented left to NetBSD)",
+	/* 535 */	"#535 (unimplemented left to NetBSD)",
+	/* 536 */	"#536 (unimplemented left to NetBSD)",
+	/* 537 */	"#537 (unimplemented left to NetBSD)",
+	/* 538 */	"#538 (unimplemented left to NetBSD)",
+	/* 539 */	"#539 (unimplemented left to NetBSD)",
+	/* 540 */	"#540 (unimplemented left to NetBSD)",
+	/* 541 */	"#541 (unimplemented left to NetBSD)",
+	/* 542 */	"#542 (unimplemented left to NetBSD)",
+	/* 543 */	"#543 (unimplemented left to NetBSD)",
+	/* 544 */	"#544 (unimplemented left to NetBSD)",
+	/* 545 */	"#545 (unimplemented left to NetBSD)",
+	/* 546 */	"#546 (unimplemented left to NetBSD)",
+	/* 547 */	"#547 (unimplemented left to NetBSD)",
+	/* 548 */	"#548 (unimplemented left to NetBSD)",
+	/* 549 */	"#549 (unimplemented left to NetBSD)",
+	/* 550 */	"#550 (unimplemented left to NetBSD)",
+	/* 551 */	"#551 (unimplemented left to NetBSD)",
+	/* 552 */	"#552 (unimplemented left to NetBSD)",
+	/* 553 */	"#553 (unimplemented left to NetBSD)",
+	/* 554 */	"#554 (unimplemented left to NetBSD)",
+	/* 555 */	"#555 (unimplemented left to NetBSD)",
+	/* 556 */	"#556 (unimplemented left to NetBSD)",
+	/* 557 */	"#557 (unimplemented left to NetBSD)",
+	/* 558 */	"#558 (unimplemented left to NetBSD)",
+	/* 559 */	"#559 (unimplemented left to NetBSD)",
+	/* 560 */	"#560 (unimplemented left to NetBSD)",
+	/* 561 */	"#561 (unimplemented left to NetBSD)",
+	/* 562 */	"#562 (unimplemented left to NetBSD)",
+	/* 563 */	"#563 (unimplemented left to NetBSD)",
+	/* 564 */	"#564 (unimplemented left to NetBSD)",
+	/* 565 */	"#565 (unimplemented left to NetBSD)",
+	/* 566 */	"#566 (unimplemented left to NetBSD)",
+	/* 567 */	"#567 (unimplemented left to NetBSD)",
+	/* 568 */	"#568 (unimplemented left to NetBSD)",
+	/* 569 */	"#569 (unimplemented left to NetBSD)",
+	/* 570 */	"#570 (unimplemented left to NetBSD)",
+	/* 571 */	"#571 (unimplemented left to NetBSD)",
+	/* 572 */	"#572 (unimplemented left to NetBSD)",
+	/* 573 */	"#573 (unimplemented left to NetBSD)",
+	/* 574 */	"#574 (unimplemented left to NetBSD)",
+	/* 575 */	"#575 (unimplemented left to NetBSD)",
+	/* 576 */	"#576 (unimplemented left to NetBSD)",
+	/* 577 */	"#577 (unimplemented left to NetBSD)",
+	/* 578 */	"#578 (unimplemented left to NetBSD)",
+	/* 579 */	"#579 (unimplemented left to NetBSD)",
+	/* 580 */	"#580 (unimplemented left to NetBSD)",
+	/* 581 */	"#581 (unimplemented left to NetBSD)",
+	/* 582 */	"#582 (unimplemented left to NetBSD)",
+	/* 583 */	"#583 (unimplemented left to NetBSD)",
+	/* 584 */	"#584 (unimplemented left to NetBSD)",
+	/* 585 */	"#585 (unimplemented left to NetBSD)",
+	/* 586 */	"#586 (unimplemented left to NetBSD)",
+	/* 587 */	"#587 (unimplemented left to NetBSD)",
+	/* 588 */	"#588 (unimplemented left to NetBSD)",
+	/* 589 */	"#589 (unimplemented left to NetBSD)",
+	/* 590 */	"#590 (unimplemented left to NetBSD)",
+	/* 591 */	"#591 (unimplemented left to NetBSD)",
+	/* 592 */	"#592 (unimplemented left to NetBSD)",
+	/* 593 */	"#593 (unimplemented left to NetBSD)",
+	/* 594 */	"#594 (unimplemented left to NetBSD)",
+	/* 595 */	"#595 (unimplemented left to NetBSD)",
+	/* 596 */	"#596 (unimplemented left to NetBSD)",
+	/* 597 */	"#597 (unimplemented left to NetBSD)",
+	/* 598 */	"#598 (unimplemented left to NetBSD)",
+	/* 599 */	"#599 (unimplemented left to NetBSD)",
+	/* 600 */	"#600 (unimplemented left to NetBSD)",
+	/* 601 */	"#601 (unimplemented left to NetBSD)",
+	/* 602 */	"#602 (unimplemented left to NetBSD)",
+	/* 603 */	"#603 (unimplemented left to NetBSD)",
+	/* 604 */	"#604 (unimplemented left to NetBSD)",
+	/* 605 */	"#605 (unimplemented left to NetBSD)",
+	/* 606 */	"#606 (unimplemented left to NetBSD)",
+	/* 607 */	"#607 (unimplemented left to NetBSD)",
+	/* 608 */	"#608 (unimplemented left to NetBSD)",
+	/* 609 */	"#609 (unimplemented left to NetBSD)",
+	/* 610 */	"#610 (unimplemented left to NetBSD)",
+	/* 611 */	"#611 (unimplemented left to NetBSD)",
+	/* 612 */	"#612 (unimplemented left to NetBSD)",
+	/* 613 */	"#613 (unimplemented left to NetBSD)",
+	/* 614 */	"#614 (unimplemented left to NetBSD)",
+	/* 615 */	"#615 (unimplemented left to NetBSD)",
+	/* 616 */	"#616 (unimplemented left to NetBSD)",
+	/* 617 */	"#617 (unimplemented left to NetBSD)",
+	/* 618 */	"#618 (unimplemented left to NetBSD)",
+	/* 619 */	"#619 (unimplemented left to NetBSD)",
+	/* 620 */	"#620 (unimplemented left to NetBSD)",
+	/* 621 */	"#621 (unimplemented left to NetBSD)",
+	/* 622 */	"#622 (unimplemented left to NetBSD)",
+	/* 623 */	"#623 (unimplemented left to NetBSD)",
+	/* 624 */	"#624 (unimplemented left to NetBSD)",
+	/* 625 */	"#625 (unimplemented left to NetBSD)",
+	/* 626 */	"#626 (unimplemented left to NetBSD)",
+	/* 627 */	"#627 (unimplemented left to NetBSD)",
+	/* 628 */	"#628 (unimplemented left to NetBSD)",
+	/* 629 */	"#629 (unimplemented left to NetBSD)",
+	/* 630 */	"#630 (unimplemented left to NetBSD)",
+	/* 631 */	"#631 (unimplemented left to NetBSD)",
+	/* 632 */	"#632 (unimplemented left to NetBSD)",
+	/* 633 */	"#633 (unimplemented left to NetBSD)",
+	/* 634 */	"#634 (unimplemented left to NetBSD)",
+	/* 635 */	"#635 (unimplemented left to NetBSD)",
+	/* 636 */	"#636 (unimplemented left to NetBSD)",
+	/* 637 */	"#637 (unimplemented left to NetBSD)",
+	/* 638 */	"#638 (unimplemented left to NetBSD)",
+	/* 639 */	"#639 (unimplemented left to NetBSD)",
+	/* 640 */	"#640 (unimplemented left to NetBSD)",
+	/* 641 */	"#641 (unimplemented left to NetBSD)",
+	/* 642 */	"#642 (unimplemented left to NetBSD)",
+	/* 643 */	"#643 (unimplemented left to NetBSD)",
+	/* 644 */	"#644 (unimplemented left to NetBSD)",
+	/* 645 */	"#645 (unimplemented left to NetBSD)",
+	/* 646 */	"#646 (unimplemented left to NetBSD)",
+	/* 647 */	"#647 (unimplemented left to NetBSD)",
+	/* 648 */	"#648 (unimplemented left to NetBSD)",
+	/* 649 */	"#649 (unimplemented left to NetBSD)",
+	/* 650 */	"#650 (unimplemented left to NetBSD)",
+	/* 651 */	"#651 (unimplemented left to NetBSD)",
+	/* 652 */	"#652 (unimplemented left to NetBSD)",
+	/* 653 */	"#653 (unimplemented left to NetBSD)",
+	/* 654 */	"#654 (unimplemented left to NetBSD)",
+	/* 655 */	"#655 (unimplemented left to NetBSD)",
+	/* 656 */	"#656 (unimplemented left to NetBSD)",
+	/* 657 */	"#657 (unimplemented left to NetBSD)",
+	/* 658 */	"#658 (unimplemented left to NetBSD)",
+	/* 659 */	"#659 (unimplemented left to NetBSD)",
+	/* 660 */	"#660 (unimplemented left to NetBSD)",
+	/* 661 */	"#661 (unimplemented left to NetBSD)",
+	/* 662 */	"#662 (unimplemented left to NetBSD)",
+	/* 663 */	"#663 (unimplemented left to NetBSD)",
+	/* 664 */	"#664 (unimplemented left to NetBSD)",
+	/* 665 */	"#665 (unimplemented left to NetBSD)",
+	/* 666 */	"#666 (unimplemented left to NetBSD)",
+	/* 667 */	"#667 (unimplemented left to NetBSD)",
+	/* 668 */	"#668 (unimplemented left to NetBSD)",
+	/* 669 */	"#669 (unimplemented left to NetBSD)",
+	/* 670 */	"#670 (unimplemented left to NetBSD)",
+	/* 671 */	"#671 (unimplemented left to NetBSD)",
+	/* 672 */	"#672 (unimplemented left to NetBSD)",
+	/* 673 */	"#673 (unimplemented left to NetBSD)",
+	/* 674 */	"#674 (unimplemented left to NetBSD)",
+	/* 675 */	"#675 (unimplemented left to NetBSD)",
+	/* 676 */	"#676 (unimplemented left to NetBSD)",
+	/* 677 */	"#677 (unimplemented left to NetBSD)",
+	/* 678 */	"#678 (unimplemented left to NetBSD)",
+	/* 679 */	"#679 (unimplemented left to NetBSD)",
+	/* 680 */	"#680 (unimplemented left to NetBSD)",
+	/* 681 */	"#681 (unimplemented left to NetBSD)",
+	/* 682 */	"#682 (unimplemented left to NetBSD)",
+	/* 683 */	"#683 (unimplemented left to NetBSD)",
+	/* 684 */	"#684 (unimplemented left to NetBSD)",
+	/* 685 */	"#685 (unimplemented left to NetBSD)",
+	/* 686 */	"#686 (unimplemented left to NetBSD)",
+	/* 687 */	"#687 (unimplemented left to NetBSD)",
+	/* 688 */	"#688 (unimplemented left to NetBSD)",
+	/* 689 */	"#689 (unimplemented left to NetBSD)",
+	/* 690 */	"#690 (unimplemented left to NetBSD)",
+	/* 691 */	"#691 (unimplemented left to NetBSD)",
+	/* 692 */	"#692 (unimplemented left to NetBSD)",
+	/* 693 */	"#693 (unimplemented left to NetBSD)",
+	/* 694 */	"#694 (unimplemented left to NetBSD)",
+	/* 695 */	"#695 (unimplemented left to NetBSD)",
+	/* 696 */	"#696 (unimplemented left to NetBSD)",
+	/* 697 */	"#697 (unimplemented left to NetBSD)",
+	/* 698 */	"#698 (unimplemented left to NetBSD)",
+	/* 699 */	"#699 (unimplemented left to NetBSD)",
+	/* 700 */	"#700 (unimplemented left to NetBSD)",
+	/* 701 */	"#701 (unimplemented left to NetBSD)",
+	/* 702 */	"#702 (unimplemented left to NetBSD)",
+	/* 703 */	"#703 (unimplemented left to NetBSD)",
+	/* 704 */	"#704 (unimplemented left to NetBSD)",
+	/* 705 */	"#705 (unimplemented left to NetBSD)",
+	/* 706 */	"#706 (unimplemented left to NetBSD)",
+	/* 707 */	"#707 (unimplemented left to NetBSD)",
+	/* 708 */	"#708 (unimplemented left to NetBSD)",
+	/* 709 */	"#709 (unimplemented left to NetBSD)",
+	/* 710 */	"#710 (unimplemented left to NetBSD)",
+	/* 711 */	"#711 (unimplemented left to NetBSD)",
+	/* 712 */	"#712 (unimplemented left to NetBSD)",
+	/* 713 */	"#713 (unimplemented left to NetBSD)",
+	/* 714 */	"#714 (unimplemented left to NetBSD)",
+	/* 715 */	"#715 (unimplemented left to NetBSD)",
+	/* 716 */	"#716 (unimplemented left to NetBSD)",
+	/* 717 */	"#717 (unimplemented left to NetBSD)",
+	/* 718 */	"#718 (unimplemented left to NetBSD)",
+	/* 719 */	"#719 (unimplemented left to NetBSD)",
+	/* 720 */	"#720 (unimplemented left to NetBSD)",
+	/* 721 */	"#721 (unimplemented left to NetBSD)",
+	/* 722 */	"#722 (unimplemented left to NetBSD)",
+	/* 723 */	"#723 (unimplemented left to NetBSD)",
+	/* 724 */	"#724 (unimplemented left to NetBSD)",
+	/* 725 */	"#725 (unimplemented left to NetBSD)",
+	/* 726 */	"#726 (unimplemented left to NetBSD)",
+	/* 727 */	"#727 (unimplemented left to NetBSD)",
+	/* 728 */	"#728 (unimplemented left to NetBSD)",
+	/* 729 */	"#729 (unimplemented left to NetBSD)",
+	/* 730 */	"#730 (unimplemented left to NetBSD)",
+	/* 731 */	"#731 (unimplemented left to NetBSD)",
+	/* 732 */	"#732 (unimplemented left to NetBSD)",
+	/* 733 */	"#733 (unimplemented left to NetBSD)",
+	/* 734 */	"#734 (unimplemented left to NetBSD)",
+	/* 735 */	"#735 (unimplemented left to NetBSD)",
+	/* 736 */	"#736 (unimplemented left to NetBSD)",
+	/* 737 */	"#737 (unimplemented left to NetBSD)",
+	/* 738 */	"#738 (unimplemented left to NetBSD)",
+	/* 739 */	"#739 (unimplemented left to NetBSD)",
+	/* 740 */	"#740 (unimplemented left to NetBSD)",
+	/* 741 */	"#741 (unimplemented left to NetBSD)",
+	/* 742 */	"#742 (unimplemented left to NetBSD)",
+	/* 743 */	"#743 (unimplemented left to NetBSD)",
+	/* 744 */	"#744 (unimplemented left to NetBSD)",
+	/* 745 */	"#745 (unimplemented left to NetBSD)",
+	/* 746 */	"#746 (unimplemented left to NetBSD)",
+	/* 747 */	"#747 (unimplemented left to NetBSD)",
+	/* 748 */	"#748 (unimplemented left to NetBSD)",
+	/* 749 */	"#749 (unimplemented left to NetBSD)",
+	/* 750 */	"#750 (unimplemented left to NetBSD)",
+	/* 751 */	"#751 (unimplemented left to NetBSD)",
+	/* 752 */	"#752 (unimplemented left to NetBSD)",
+	/* 753 */	"#753 (unimplemented left to NetBSD)",
+	/* 754 */	"#754 (unimplemented left to NetBSD)",
+	/* 755 */	"#755 (unimplemented left to NetBSD)",
+	/* 756 */	"#756 (unimplemented left to NetBSD)",
+	/* 757 */	"#757 (unimplemented left to NetBSD)",
+	/* 758 */	"#758 (unimplemented left to NetBSD)",
+	/* 759 */	"#759 (unimplemented left to NetBSD)",
+	/* 760 */	"#760 (unimplemented left to NetBSD)",
+	/* 761 */	"#761 (unimplemented left to NetBSD)",
+	/* 762 */	"#762 (unimplemented left to NetBSD)",
+	/* 763 */	"#763 (unimplemented left to NetBSD)",
+	/* 764 */	"#764 (unimplemented left to NetBSD)",
+	/* 765 */	"#765 (unimplemented left to NetBSD)",
+	/* 766 */	"#766 (unimplemented left to NetBSD)",
+	/* 767 */	"#767 (unimplemented left to NetBSD)",
+	/* 768 */	"netbsd32__ksem_clockwait",
+	/* 769 */	"# filler",
+	/* 770 */	"# filler",
+	/* 771 */	"# filler",
+	/* 772 */	"# filler",
+	/* 773 */	"# filler",
+	/* 774 */	"# filler",
+	/* 775 */	"# filler",
+	/* 776 */	"# filler",
+	/* 777 */	"# filler",
+	/* 778 */	"# filler",
+	/* 779 */	"# filler",
+	/* 780 */	"# filler",
+	/* 781 */	"# filler",
+	/* 782 */	"# filler",
+	/* 783 */	"# filler",
+	/* 784 */	"# filler",
+	/* 785 */	"# filler",
+	/* 786 */	"# filler",
+	/* 787 */	"# filler",
+	/* 788 */	"# filler",
+	/* 789 */	"# filler",
+	/* 790 */	"# filler",
+	/* 791 */	"# filler",
+	/* 792 */	"# filler",
+	/* 793 */	"# filler",
+	/* 794 */	"# filler",
+	/* 795 */	"# filler",
+	/* 796 */	"# filler",
+	/* 797 */	"# filler",
+	/* 798 */	"# filler",
+	/* 799 */	"# filler",
+	/* 800 */	"# filler",
+	/* 801 */	"# filler",
+	/* 802 */	"# filler",
+	/* 803 */	"# filler",
+	/* 804 */	"# filler",
+	/* 805 */	"# filler",
+	/* 806 */	"# filler",
+	/* 807 */	"# filler",
+	/* 808 */	"# filler",
+	/* 809 */	"# filler",
+	/* 810 */	"# filler",
+	/* 811 */	"# filler",
+	/* 812 */	"# filler",
+	/* 813 */	"# filler",
+	/* 814 */	"# filler",
+	/* 815 */	"# filler",
+	/* 816 */	"# filler",
+	/* 817 */	"# filler",
+	/* 818 */	"# filler",
+	/* 819 */	"# filler",
+	/* 820 */	"# filler",
+	/* 821 */	"# filler",
+	/* 822 */	"# filler",
+	/* 823 */	"# filler",
+	/* 824 */	"# filler",
+	/* 825 */	"# filler",
+	/* 826 */	"# filler",
+	/* 827 */	"# filler",
+	/* 828 */	"# filler",
+	/* 829 */	"# filler",
+	/* 830 */	"# filler",
+	/* 831 */	"# filler",
+	/* 832 */	"# filler",
+	/* 833 */	"# filler",
+	/* 834 */	"# filler",
+	/* 835 */	"# filler",
+	/* 836 */	"# filler",
+	/* 837 */	"# filler",
+	/* 838 */	"# filler",
+	/* 839 */	"# filler",
+	/* 840 */	"# filler",
+	/* 841 */	"# filler",
+	/* 842 */	"# filler",
+	/* 843 */	"# filler",
+	/* 844 */	"# filler",
+	/* 845 */	"# filler",
+	/* 846 */	"# filler",
+	/* 847 */	"# filler",
+	/* 848 */	"# filler",
+	/* 849 */	"# filler",
+	/* 850 */	"# filler",
+	/* 851 */	"# filler",
+	/* 852 */	"# filler",
+	/* 853 */	"# filler",
+	/* 854 */	"# filler",
+	/* 855 */	"# filler",
+	/* 856 */	"# filler",
+	/* 857 */	"# filler",
+	/* 858 */	"# filler",
+	/* 859 */	"# filler",
+	/* 860 */	"# filler",
+	/* 861 */	"# filler",
+	/* 862 */	"# filler",
+	/* 863 */	"# filler",
+	/* 864 */	"# filler",
+	/* 865 */	"# filler",
+	/* 866 */	"# filler",
+	/* 867 */	"# filler",
+	/* 868 */	"# filler",
+	/* 869 */	"# filler",
+	/* 870 */	"# filler",
+	/* 871 */	"# filler",
+	/* 872 */	"# filler",
+	/* 873 */	"# filler",
+	/* 874 */	"# filler",
+	/* 875 */	"# filler",
+	/* 876 */	"# filler",
+	/* 877 */	"# filler",
+	/* 878 */	"# filler",
+	/* 879 */	"# filler",
+	/* 880 */	"# filler",
+	/* 881 */	"# filler",
+	/* 882 */	"# filler",
+	/* 883 */	"# filler",
+	/* 884 */	"# filler",
+	/* 885 */	"# filler",
+	/* 886 */	"# filler",
+	/* 887 */	"# filler",
+	/* 888 */	"# filler",
+	/* 889 */	"# filler",
+	/* 890 */	"# filler",
+	/* 891 */	"# filler",
+	/* 892 */	"# filler",
+	/* 893 */	"# filler",
+	/* 894 */	"# filler",
+	/* 895 */	"# filler",
+	/* 896 */	"# filler",
+	/* 897 */	"# filler",
+	/* 898 */	"# filler",
+	/* 899 */	"# filler",
+	/* 900 */	"# filler",
+	/* 901 */	"# filler",
+	/* 902 */	"# filler",
+	/* 903 */	"# filler",
+	/* 904 */	"# filler",
+	/* 905 */	"# filler",
+	/* 906 */	"# filler",
+	/* 907 */	"# filler",
+	/* 908 */	"# filler",
+	/* 909 */	"# filler",
+	/* 910 */	"# filler",
+	/* 911 */	"# filler",
+	/* 912 */	"# filler",
+	/* 913 */	"# filler",
+	/* 914 */	"# filler",
+	/* 915 */	"# filler",
+	/* 916 */	"# filler",
+	/* 917 */	"# filler",
+	/* 918 */	"# filler",
+	/* 919 */	"# filler",
+	/* 920 */	"# filler",
+	/* 921 */	"# filler",
+	/* 922 */	"# filler",
+	/* 923 */	"# filler",
+	/* 924 */	"# filler",
+	/* 925 */	"# filler",
+	/* 926 */	"# filler",
+	/* 927 */	"# filler",
+	/* 928 */	"# filler",
+	/* 929 */	"# filler",
+	/* 930 */	"# filler",
+	/* 931 */	"# filler",
+	/* 932 */	"# filler",
+	/* 933 */	"# filler",
+	/* 934 */	"# filler",
+	/* 935 */	"# filler",
+	/* 936 */	"# filler",
+	/* 937 */	"# filler",
+	/* 938 */	"# filler",
+	/* 939 */	"# filler",
+	/* 940 */	"# filler",
+	/* 941 */	"# filler",
+	/* 942 */	"# filler",
+	/* 943 */	"# filler",
+	/* 944 */	"# filler",
+	/* 945 */	"# filler",
+	/* 946 */	"# filler",
+	/* 947 */	"# filler",
+	/* 948 */	"# filler",
+	/* 949 */	"# filler",
+	/* 950 */	"# filler",
+	/* 951 */	"# filler",
+	/* 952 */	"# filler",
+	/* 953 */	"# filler",
+	/* 954 */	"# filler",
+	/* 955 */	"# filler",
+	/* 956 */	"# filler",
+	/* 957 */	"# filler",
+	/* 958 */	"# filler",
+	/* 959 */	"# filler",
+	/* 960 */	"# filler",
+	/* 961 */	"# filler",
+	/* 962 */	"# filler",
+	/* 963 */	"# filler",
+	/* 964 */	"# filler",
+	/* 965 */	"# filler",
+	/* 966 */	"# filler",
+	/* 967 */	"# filler",
+	/* 968 */	"# filler",
+	/* 969 */	"# filler",
+	/* 970 */	"# filler",
+	/* 971 */	"# filler",
+	/* 972 */	"# filler",
+	/* 973 */	"# filler",
+	/* 974 */	"# filler",
+	/* 975 */	"# filler",
+	/* 976 */	"# filler",
+	/* 977 */	"# filler",
+	/* 978 */	"# filler",
+	/* 979 */	"# filler",
+	/* 980 */	"# filler",
+	/* 981 */	"# filler",
+	/* 982 */	"# filler",
+	/* 983 */	"# filler",
+	/* 984 */	"# filler",
+	/* 985 */	"# filler",
+	/* 986 */	"# filler",
+	/* 987 */	"# filler",
+	/* 988 */	"# filler",
+	/* 989 */	"# filler",
+	/* 990 */	"# filler",
+	/* 991 */	"# filler",
+	/* 992 */	"# filler",
+	/* 993 */	"# filler",
+	/* 994 */	"# filler",
+	/* 995 */	"# filler",
+	/* 996 */	"# filler",
+	/* 997 */	"# filler",
+	/* 998 */	"# filler",
+	/* 999 */	"# filler",
+	/* 1000 */	"# filler",
+	/* 1001 */	"# filler",
+	/* 1002 */	"# filler",
+	/* 1003 */	"# filler",
+	/* 1004 */	"# filler",
+	/* 1005 */	"# filler",
+	/* 1006 */	"# filler",
+	/* 1007 */	"# filler",
+	/* 1008 */	"# filler",
+	/* 1009 */	"# filler",
+	/* 1010 */	"# filler",
+	/* 1011 */	"# filler",
+	/* 1012 */	"# filler",
+	/* 1013 */	"# filler",
+	/* 1014 */	"# filler",
+	/* 1015 */	"# filler",
+	/* 1016 */	"# filler",
+	/* 1017 */	"# filler",
+	/* 1018 */	"# filler",
+	/* 1019 */	"# filler",
+	/* 1020 */	"# filler",
+	/* 1021 */	"# filler",
+	/* 1022 */	"# filler",
+	/* 1023 */	"# filler",
 };
 
 
@@ -1070,9 +1582,521 @@ const char *const altnetbsd32_syscallnames[] = {
 	/* 504 */	"epoll_pwait2",
 	/* 505 */	"dup3",
 	/* 506 */	"semtimedop",
-	/* 507 */	"_ksem_clockwait",
-	/* 508 */	NULL, /* filler */
-	/* 509 */	NULL, /* filler */
-	/* 510 */	NULL, /* filler */
-	/* 511 */	NULL, /* filler */
+	/* 507 */	NULL, /* unimplemented left to NetBSD */
+	/* 508 */	NULL, /* unimplemented left to NetBSD */
+	/* 509 */	NULL, /* unimplemented left to NetBSD */
+	/* 510 */	NULL, /* unimplemented left to NetBSD */
+	/* 511 */	NULL, /* unimplemented left to NetBSD */
+	/* 512 */	NULL, /* unimplemented left to NetBSD */
+	/* 513 */	NULL, /* unimplemented left to NetBSD */
+	/* 514 */	NULL, /* unimplemented left to NetBSD */
+	/* 515 */	NULL, /* unimplemented left to NetBSD */
+	/* 516 */	NULL, /* unimplemented left to NetBSD */
+	/* 517 */	NULL, /* unimplemented left to NetBSD */
+	/* 518 */	NULL, /* unimplemented left to NetBSD */
+	/* 519 */	NULL, /* unimplemented left to NetBSD */
+	/* 520 */	NULL, /* unimplemented left to NetBSD */
+	/* 521 */	NULL, /* unimplemented left to NetBSD */
+	/* 522 */	NULL, /* unimplemented left to NetBSD */
+	/* 523 */	NULL, /* unimplemented left to NetBSD */
+	/* 524 */	NULL, /* unimplemented left to NetBSD */
+	/* 525 */	NULL, /* unimplemented left to NetBSD */
+	/* 526 */	NULL, /* unimplemented left to NetBSD */
+	/* 527 */	NULL, /* unimplemented left to NetBSD */
+	/* 528 */	NULL, /* unimplemented left to NetBSD */
+	/* 529 */	NULL, /* unimplemented left to NetBSD */
+	/* 530 */	NULL, /* unimplemented left to NetBSD */
+	/* 531 */	NULL, /* unimplemented left to NetBSD */
+	/* 532 */	NULL, /* unimplemented left to NetBSD */
+	/* 533 */	NULL, /* unimplemented left to NetBSD */
+	/* 534 */	NULL, /* unimplemented left to NetBSD */
+	/* 535 */	NULL, /* unimplemented left to NetBSD */
+	/* 536 */	NULL, /* unimplemented left to NetBSD */
+	/* 537 */	NULL, /* unimplemented left to NetBSD */
+	/* 538 */	NULL, /* unimplemented left to NetBSD */
+	/* 539 */	NULL, /* unimplemented left to NetBSD */
+	/* 540 */	NULL, /* unimplemented left to NetBSD */
+	/* 541 */	NULL, /* unimplemented left to NetBSD */
+	/* 542 */	NULL, /* unimplemented left to NetBSD */
+	/* 543 */	NULL, /* unimplemented left to NetBSD */
+	/* 544 */	NULL, /* unimplemented left to NetBSD */
+	/* 545 */	NULL, /* unimplemented left to NetBSD */
+	/* 546 */	NULL, /* unimplemented left to NetBSD */
+	/* 547 */	NULL, /* unimplemented left to NetBSD */
+	/* 548 */	NULL, /* unimplemented left to NetBSD */
+	/* 549 */	NULL, /* unimplemented left to NetBSD */
+	/* 550 */	NULL, /* unimplemented left to NetBSD */
+	/* 551 */	NULL, /* unimplemented left to NetBSD */
+	/* 552 */	NULL, /* unimplemented left to NetBSD */
+	/* 553 */	NULL, /* unimplemented left to NetBSD */
+	/* 554 */	NULL, /* unimplemented left to NetBSD */
+	/* 555 */	NULL, /* unimplemented left to NetBSD */
+	/* 556 */	NULL, /* unimplemented left to NetBSD */
+	/* 557 */	NULL, /* unimplemented left to NetBSD */
+	/* 558 */	NULL, /* unimplemented left to NetBSD */
+	/* 559 */	NULL, /* unimplemented left to NetBSD */
+	/* 560 */	NULL, /* unimplemented left to NetBSD */
+	/* 561 */	NULL, /* unimplemented left to NetBSD */
+	/* 562 */	NULL, /* unimplemented left to NetBSD */
+	/* 563 */	NULL, /* unimplemented left to NetBSD */
+	/* 564 */	NULL, /* unimplemented left to NetBSD */
+	/* 565 */	NULL, /* unimplemented left to NetBSD */
+	/* 566 */	NULL, /* unimplemented left to NetBSD */
+	/* 567 */	NULL, /* unimplemented left to NetBSD */
+	/* 568 */	NULL, /* unimplemented left to NetBSD */
+	/* 569 */	NULL, /* unimplemented left to NetBSD */
+	/* 570 */	NULL, /* unimplemented left to NetBSD */
+	/* 571 */	NULL, /* unimplemented left to NetBSD */
+	/* 572 */	NULL, /* unimplemented left to NetBSD */
+	/* 573 */	NULL, /* unimplemented left to NetBSD */
+	/* 574 */	NULL, /* unimplemented left to NetBSD */
+	/* 575 */	NULL, /* unimplemented left to NetBSD */
+	/* 576 */	NULL, /* unimplemented left to NetBSD */
+	/* 577 */	NULL, /* unimplemented left to NetBSD */
+	/* 578 */	NULL, /* unimplemented left to NetBSD */
+	/* 579 */	NULL, /* unimplemented left to NetBSD */
+	/* 580 */	NULL, /* unimplemented left to NetBSD */
+	/* 581 */	NULL, /* unimplemented left to NetBSD */
+	/* 582 */	NULL, /* unimplemented left to NetBSD */
+	/* 583 */	NULL, /* unimplemented left to NetBSD */
+	/* 584 */	NULL, /* unimplemented left to NetBSD */
+	/* 585 */	NULL, /* unimplemented left to NetBSD */
+	/* 586 */	NULL, /* unimplemented left to NetBSD */
+	/* 587 */	NULL, /* unimplemented left to NetBSD */
+	/* 588 */	NULL, /* unimplemented left to NetBSD */
+	/* 589 */	NULL, /* unimplemented left to NetBSD */
+	/* 590 */	NULL, /* unimplemented left to NetBSD */
+	/* 591 */	NULL, /* unimplemented left to NetBSD */
+	/* 592 */	NULL, /* unimplemented left to NetBSD */
+	/* 593 */	NULL, /* unimplemented left to NetBSD */
+	/* 594 */	NULL, /* unimplemented left to NetBSD */
+	/* 595 */	NULL, /* unimplemented left to NetBSD */
+	/* 596 */	NULL, /* unimplemented left to NetBSD */
+	/* 597 */	NULL, /* unimplemented left to NetBSD */
+	/* 598 */	NULL, /* unimplemented left to NetBSD */
+	/* 599 */	NULL, /* unimplemented left to NetBSD */
+	/* 600 */	NULL, /* unimplemented left to NetBSD */
+	/* 601 */	NULL, /* unimplemented left to NetBSD */
+	/* 602 */	NULL, /* unimplemented left to NetBSD */
+	/* 603 */	NULL, /* unimplemented left to NetBSD */
+	/* 604 */	NULL, /* unimplemented left to NetBSD */
+	/* 605 */	NULL, /* unimplemented left to NetBSD */
+	/* 606 */	NULL, /* unimplemented left to NetBSD */
+	/* 607 */	NULL, /* unimplemented left to NetBSD */
+	/* 608 */	NULL, /* unimplemented left to NetBSD */
+	/* 609 */	NULL, /* unimplemented left to NetBSD */
+	/* 610 */	NULL, /* unimplemented left to NetBSD */
+	/* 611 */	NULL, /* unimplemented left to NetBSD */
+	/* 612 */	NULL, /* unimplemented left to NetBSD */
+	/* 613 */	NULL, /* unimplemented left to NetBSD */
+	/* 614 */	NULL, /* unimplemented left to NetBSD */
+	/* 615 */	NULL, /* unimplemented left to NetBSD */
+	/* 616 */	NULL, /* unimplemented left to NetBSD */
+	/* 617 */	NULL, /* unimplemented left to NetBSD */
+	/* 618 */	NULL, /* unimplemented left to NetBSD */
+	/* 619 */	NULL, /* unimplemented left to NetBSD */
+	/* 620 */	NULL, /* unimplemented left to NetBSD */
+	/* 621 */	NULL, /* unimplemented left to NetBSD */
+	/* 622 */	NULL, /* unimplemented left to NetBSD */
+	/* 623 */	NULL, /* unimplemented left to NetBSD */
+	/* 624 */	NULL, /* unimplemented left to NetBSD */
+	/* 625 */	NULL, /* unimplemented left to NetBSD */
+	/* 626 */	NULL, /* unimplemented left to NetBSD */
+	/* 627 */	NULL, /* unimplemented left to NetBSD */
+	/* 628 */	NULL, /* unimplemented left to NetBSD */
+	/* 629 */	NULL, /* unimplemented left to NetBSD */
+	/* 630 */	NULL, /* unimplemented left to NetBSD */
+	/* 631 */	NULL, /* unimplemented left to NetBSD */
+	/* 632 */	NULL, /* unimplemented left to NetBSD */
+	/* 633 */	NULL, /* unimplemented left to NetBSD */
+	/* 634 */	NULL, /* unimplemented left to NetBSD */
+	/* 635 */	NULL, /* unimplemented left to NetBSD */
+	/* 636 */	NULL, /* unimplemented left to NetBSD */
+	/* 637 */	NULL, /* unimplemented left to NetBSD */
+	/* 638 */	NULL, /* unimplemented left to NetBSD */
+	/* 639 */	NULL, /* unimplemented left to NetBSD */
+	/* 640 */	NULL, /* unimplemented left to NetBSD */
+	/* 641 */	NULL, /* unimplemented left to NetBSD */
+	/* 642 */	NULL, /* unimplemented left to NetBSD */
+	/* 643 */	NULL, /* unimplemented left to NetBSD */
+	/* 644 */	NULL, /* unimplemented left to NetBSD */
+	/* 645 */	NULL, /* unimplemented left to NetBSD */
+	/* 646 */	NULL, /* unimplemented left to NetBSD */
+	/* 647 */	NULL, /* unimplemented left to NetBSD */
+	/* 648 */	NULL, /* unimplemented left to NetBSD */
+	/* 649 */	NULL, /* unimplemented left to NetBSD */
+	/* 650 */	NULL, /* unimplemented left to NetBSD */
+	/* 651 */	NULL, /* unimplemented left to NetBSD */
+	/* 652 */	NULL, /* unimplemented left to NetBSD */
+	/* 653 */	NULL, /* unimplemented left to NetBSD */
+	/* 654 */	NULL, /* unimplemented left to NetBSD */
+	/* 655 */	NULL, /* unimplemented left to NetBSD */
+	/* 656 */	NULL, /* unimplemented left to NetBSD */
+	/* 657 */	NULL, /* unimplemented left to NetBSD */
+	/* 658 */	NULL, /* unimplemented left to NetBSD */
+	/* 659 */	NULL, /* unimplemented left to NetBSD */
+	/* 660 */	NULL, /* unimplemented left to NetBSD */
+	/* 661 */	NULL, /* unimplemented left to NetBSD */
+	/* 662 */	NULL, /* unimplemented left to NetBSD */
+	/* 663 */	NULL, /* unimplemented left to NetBSD */
+	/* 664 */	NULL, /* unimplemented left to NetBSD */
+	/* 665 */	NULL, /* unimplemented left to NetBSD */
+	/* 666 */	NULL, /* unimplemented left to NetBSD */
+	/* 667 */	NULL, /* unimplemented left to NetBSD */
+	/* 668 */	NULL, /* unimplemented left to NetBSD */
+	/* 669 */	NULL, /* unimplemented left to NetBSD */
+	/* 670 */	NULL, /* unimplemented left to NetBSD */
+	/* 671 */	NULL, /* unimplemented left to NetBSD */
+	/* 672 */	NULL, /* unimplemented left to NetBSD */
+	/* 673 */	NULL, /* unimplemented left to NetBSD */
+	/* 674 */	NULL, /* unimplemented left to NetBSD */
+	/* 675 */	NULL, /* unimplemented left to NetBSD */
+	/* 676 */	NULL, /* unimplemented left to NetBSD */
+	/* 677 */	NULL, /* unimplemented left to NetBSD */
+	/* 678 */	NULL, /* unimplemented left to NetBSD */
+	/* 679 */	NULL, /* unimplemented left to NetBSD */
+	/* 680 */	NULL, /* unimplemented left to NetBSD */
+	/* 681 */	NULL, /* unimplemented left to NetBSD */
+	/* 682 */	NULL, /* unimplemented left to NetBSD */
+	/* 683 */	NULL, /* unimplemented left to NetBSD */
+	/* 684 */	NULL, /* unimplemented left to NetBSD */
+	/* 685 */	NULL, /* unimplemented left to NetBSD */
+	/* 686 */	NULL, /* unimplemented left to NetBSD */
+	/* 687 */	NULL, /* unimplemented left to NetBSD */
+	/* 688 */	NULL, /* unimplemented left to NetBSD */
+	/* 689 */	NULL, /* unimplemented left to NetBSD */
+	/* 690 */	NULL, /* unimplemented left to NetBSD */
+	/* 691 */	NULL, /* unimplemented left to NetBSD */
+	/* 692 */	NULL, /* unimplemented left to NetBSD */
+	/* 693 */	NULL, /* unimplemented left to NetBSD */
+	/* 694 */	NULL, /* unimplemented left to NetBSD */
+	/* 695 */	NULL, /* unimplemented left to NetBSD */
+	/* 696 */	NULL, /* unimplemented left to NetBSD */
+	/* 697 */	NULL, /* unimplemented left to NetBSD */
+	/* 698 */	NULL, /* unimplemented left to NetBSD */
+	/* 699 */	NULL, /* unimplemented left to NetBSD */
+	/* 700 */	NULL, /* unimplemented left to NetBSD */
+	/* 701 */	NULL, /* unimplemented left to NetBSD */
+	/* 702 */	NULL, /* unimplemented left to NetBSD */
+	/* 703 */	NULL, /* unimplemented left to NetBSD */
+	/* 704 */	NULL, /* unimplemented left to NetBSD */
+	/* 705 */	NULL, /* unimplemented left to NetBSD */
+	/* 706 */	NULL, /* unimplemented left to NetBSD */
+	/* 707 */	NULL, /* unimplemented left to NetBSD */
+	/* 708 */	NULL, /* unimplemented left to NetBSD */
+	/* 709 */	NULL, /* unimplemented left to NetBSD */
+	/* 710 */	NULL, /* unimplemented left to NetBSD */
+	/* 711 */	NULL, /* unimplemented left to NetBSD */
+	/* 712 */	NULL, /* unimplemented left to NetBSD */
+	/* 713 */	NULL, /* unimplemented left to NetBSD */
+	/* 714 */	NULL, /* unimplemented left to NetBSD */
+	/* 715 */	NULL, /* unimplemented left to NetBSD */
+	/* 716 */	NULL, /* unimplemented left to NetBSD */
+	/* 717 */	NULL, /* unimplemented left to NetBSD */
+	/* 718 */	NULL, /* unimplemented left to NetBSD */
+	/* 719 */	NULL, /* unimplemented left to NetBSD */
+	/* 720 */	NULL, /* unimplemented left to NetBSD */
+	/* 721 */	NULL, /* unimplemented left to NetBSD */
+	/* 722 */	NULL, /* unimplemented left to NetBSD */
+	/* 723 */	NULL, /* unimplemented left to NetBSD */
+	/* 724 */	NULL, /* unimplemented left to NetBSD */
+	/* 725 */	NULL, /* unimplemented left to NetBSD */
+	/* 726 */	NULL, /* unimplemented left to NetBSD */
+	/* 727 */	NULL, /* unimplemented left to NetBSD */
+	/* 728 */	NULL, /* unimplemented left to NetBSD */
+	/* 729 */	NULL, /* unimplemented left to NetBSD */
+	/* 730 */	NULL, /* unimplemented left to NetBSD */
+	/* 731 */	NULL, /* unimplemented left to NetBSD */
+	/* 732 */	NULL, /* unimplemented left to NetBSD */
+	/* 733 */	NULL, /* unimplemented left to NetBSD */
+	/* 734 */	NULL, /* unimplemented left to NetBSD */
+	/* 735 */	NULL, /* unimplemented left to NetBSD */
+	/* 736 */	NULL, /* unimplemented left to NetBSD */
+	/* 737 */	NULL, /* unimplemented left to NetBSD */
+	/* 738 */	NULL, /* unimplemented left to NetBSD */
+	/* 739 */	NULL, /* unimplemented left to NetBSD */
+	/* 740 */	NULL, /* unimplemented left to NetBSD */
+	/* 741 */	NULL, /* unimplemented left to NetBSD */
+	/* 742 */	NULL, /* unimplemented left to NetBSD */
+	/* 743 */	NULL, /* unimplemented left to NetBSD */
+	/* 744 */	NULL, /* unimplemented left to NetBSD */
+	/* 745 */	NULL, /* unimplemented left to NetBSD */
+	/* 746 */	NULL, /* unimplemented left to NetBSD */
+	/* 747 */	NULL, /* unimplemented left to NetBSD */
+	/* 748 */	NULL, /* unimplemented left to NetBSD */
+	/* 749 */	NULL, /* unimplemented left to NetBSD */
+	/* 750 */	NULL, /* unimplemented left to NetBSD */
+	/* 751 */	NULL, /* unimplemented left to NetBSD */
+	/* 752 */	NULL, /* unimplemented left to NetBSD */
+	/* 753 */	NULL, /* unimplemented left to NetBSD */
+	/* 754 */	NULL, /* unimplemented left to NetBSD */
+	/* 755 */	NULL, /* unimplemented left to NetBSD */
+	/* 756 */	NULL, /* unimplemented left to NetBSD */
+	/* 757 */	NULL, /* unimplemented left to NetBSD */
+	/* 758 */	NULL, /* unimplemented left to NetBSD */
+	/* 759 */	NULL, /* unimplemented left to NetBSD */
+	/* 760 */	NULL, /* unimplemented left to NetBSD */
+	/* 761 */	NULL, /* unimplemented left to NetBSD */
+	/* 762 */	NULL, /* unimplemented left to NetBSD */
+	/* 763 */	NULL, /* unimplemented left to NetBSD */
+	/* 764 */	NULL, /* unimplemented left to NetBSD */
+	/* 765 */	NULL, /* unimplemented left to NetBSD */
+	/* 766 */	NULL, /* unimplemented left to NetBSD */
+	/* 767 */	NULL, /* unimplemented left to NetBSD */
+	/* 768 */	"_ksem_clockwait",
+	/* 769 */	NULL, /* filler */
+	/* 770 */	NULL, /* filler */
+	/* 771 */	NULL, /* filler */
+	/* 772 */	NULL, /* filler */
+	/* 773 */	NULL, /* filler */
+	/* 774 */	NULL, /* filler */
+	/* 775 */	NULL, /* filler */
+	/* 776 */	NULL, /* filler */
+	/* 777 */	NULL, /* filler */
+	/* 778 */	NULL, /* filler */
+	/* 779 */	NULL, /* filler */
+	/* 780 */	NULL, /* filler */
+	/* 781 */	NULL, /* filler */
+	/* 782 */	NULL, /* filler */
+	/* 783 */	NULL, /* filler */
+	/* 784 */	NULL, /* filler */
+	/* 785 */	NULL, /* filler */
+	/* 786 */	NULL, /* filler */
+	/* 787 */	NULL, /* filler */
+	/* 788 */	NULL, /* filler */
+	/* 789 */	NULL, /* filler */
+	/* 790 */	NULL, /* filler */
+	/* 791 */	NULL, /* filler */
+	/* 792 */	NULL, /* filler */
+	/* 793 */	NULL, /* filler */
+	/* 794 */	NULL, /* filler */
+	/* 795 */	NULL, /* filler */
+	/* 796 */	NULL, /* filler */
+	/* 797 */	NULL, /* filler */
+	/* 798 */	NULL, /* filler */
+	/* 799 */	NULL, /* filler */
+	/* 800 */	NULL, /* filler */
+	/* 801 */	NULL, /* filler */
+	/* 802 */	NULL, /* filler */
+	/* 803 */	NULL, /* filler */
+	/* 804 */	NULL, /* filler */
+	/* 805 */	NULL, /* filler */
+	/* 806 */	NULL, /* filler */
+	/* 807 */	NULL, /* filler */
+	/* 808 */	NULL, /* filler */
+	/* 809 */	NULL, /* filler */
+	/* 810 */	NULL, /* filler */
+	/* 811 */	NULL, /* filler */
+	/* 812 */	NULL, /* filler */
+	/* 813 */	NULL, /* filler */
+	/* 814 */	NULL, /* filler */
+	/* 815 */	NULL, /* filler */
+	/* 816 */	NULL, /* filler */
+	/* 817 */	NULL, /* filler */
+	/* 818 */	NULL, /* filler */
+	/* 819 */	NULL, /* filler */
+	/* 820 */	NULL, /* filler */
+	/* 821 */	NULL, /* filler */
+	/* 822 */	NULL, /* filler */
+	/* 823 */	NULL, /* filler */
+	/* 824 */	NULL, /* filler */
+	/* 825 */	NULL, /* filler */
+	/* 826 */	NULL, /* filler */
+	/* 827 */	NULL, /* filler */
+	/* 828 */	NULL, /* filler */
+	/* 829 */	NULL, /* filler */
+	/* 830 */	NULL, /* filler */
+	/* 831 */	NULL, /* filler */
+	/* 832 */	NULL, /* filler */
+	/* 833 */	NULL, /* filler */
+	/* 834 */	NULL, /* filler */
+	/* 835 */	NULL, /* filler */
+	/* 836 */	NULL, /* filler */
+	/* 837 */	NULL, /* filler */
+	/* 838 */	NULL, /* filler */
+	/* 839 */	NULL, /* filler */
+	/* 840 */	NULL, /* filler */
+	/* 841 */	NULL, /* filler */
+	/* 842 */	NULL, /* filler */
+	/* 843 */	NULL, /* filler */
+	/* 844 */	NULL, /* filler */
+	/* 845 */	NULL, /* filler */
+	/* 846 */	NULL, /* filler */
+	/* 847 */	NULL, /* filler */
+	/* 848 */	NULL, /* filler */
+	/* 849 */	NULL, /* filler */
+	/* 850 */	NULL, /* filler */
+	/* 851 */	NULL, /* filler */
+	/* 852 */	NULL, /* filler */
+	/* 853 */	NULL, /* filler */
+	/* 854 */	NULL, /* filler */
+	/* 855 */	NULL, /* filler */
+	/* 856 */	NULL, /* filler */
+	/* 857 */	NULL, /* filler */
+	/* 858 */	NULL, /* filler */
+	/* 859 */	NULL, /* filler */
+	/* 860 */	NULL, /* filler */
+	/* 861 */	NULL, /* filler */
+	/* 862 */	NULL, /* filler */
+	/* 863 */	NULL, /* filler */
+	/* 864 */	NULL, /* filler */
+	/* 865 */	NULL, /* filler */
+	/* 866 */	NULL, /* filler */
+	/* 867 */	NULL, /* filler */
+	/* 868 */	NULL, /* filler */
+	/* 869 */	NULL, /* filler */
+	/* 870 */	NULL, /* filler */
+	/* 871 */	NULL, /* filler */
+	/* 872 */	NULL, /* filler */
+	/* 873 */	NULL, /* filler */
+	/* 874 */	NULL, /* filler */
+	/* 875 */	NULL, /* filler */
+	/* 876 */	NULL, /* filler */
+	/* 877 */	NULL, /* filler */
+	/* 878 */	NULL, /* filler */
+	/* 879 */	NULL, /* filler */
+	/* 880 */	NULL, /* filler */
+	/* 881 */	NULL, /* filler */
+	/* 882 */	NULL, /* filler */
+	/* 883 */	NULL, /* filler */
+	/* 884 */	NULL, /* filler */
+	/* 885 */	NULL, /* filler */
+	/* 886 */	NULL, /* filler */
+	/* 887 */	NULL, /* filler */
+	/* 888 */	NULL, /* filler */
+	/* 889 */	NULL, /* filler */
+	/* 890 */	NULL, /* filler */
+	/* 891 */	NULL, /* filler */
+	/* 892 */	NULL, /* filler */
+	/* 893 */	NULL, /* filler */
+	/* 894 */	NULL, /* filler */
+	/* 895 */	NULL, /* filler */
+	/* 896 */	NULL, /* filler */
+	/* 897 */	NULL, /* filler */
+	/* 898 */	NULL, /* filler */
+	/* 899 */	NULL, /* filler */
+	/* 900 */	NULL, /* filler */
+	/* 901 */	NULL, /* filler */
+	/* 902 */	NULL, /* filler */
+	/* 903 */	NULL, /* filler */
+	/* 904 */	NULL, /* filler */
+	/* 905 */	NULL, /* filler */
+	/* 906 */	NULL, /* filler */
+	/* 907 */	NULL, /* filler */
+	/* 908 */	NULL, /* filler */
+	/* 909 */	NULL, /* filler */
+	/* 910 */	NULL, /* filler */
+	/* 911 */	NULL, /* filler */
+	/* 912 */	NULL, /* filler */
+	/* 913 */	NULL, /* filler */
+	/* 914 */	NULL, /* filler */
+	/* 915 */	NULL, /* filler */
+	/* 916 */	NULL, /* filler */
+	/* 917 */	NULL, /* filler */
+	/* 918 */	NULL, /* filler */
+	/* 919 */	NULL, /* filler */
+	/* 920 */	NULL, /* filler */
+	/* 921 */	NULL, /* filler */
+	/* 922 */	NULL, /* filler */
+	/* 923 */	NULL, /* filler */
+	/* 924 */	NULL, /* filler */
+	/* 925 */	NULL, /* filler */
+	/* 926 */	NULL, /* filler */
+	/* 927 */	NULL, /* filler */
+	/* 928 */	NULL, /* filler */
+	/* 929 */	NULL, /* filler */
+	/* 930 */	NULL, /* filler */
+	/* 931 */	NULL, /* filler */
+	/* 932 */	NULL, /* filler */
+	/* 933 */	NULL, /* filler */
+	/* 934 */	NULL, /* filler */
+	/* 935 */	NULL, /* filler */
+	/* 936 */	NULL, /* filler */
+	/* 937 */	NULL, /* filler */
+	/* 938 */	NULL, /* filler */
+	/* 939 */	NULL, /* filler */
+	/* 940 */	NULL, /* filler */
+	/* 941 */	NULL, /* filler */
+	/* 942 */	NULL, /* filler */
+	/* 943 */	NULL, /* filler */
+	/* 944 */	NULL, /* filler */
+	/* 945 */	NULL, /* filler */
+	/* 946 */	NULL, /* filler */
+	/* 947 */	NULL, /* filler */
+	/* 948 */	NULL, /* filler */
+	/* 949 */	NULL, /* filler */
+	/* 950 */	NULL, /* filler */
+	/* 951 */	NULL, /* filler */
+	/* 952 */	NULL, /* filler */
+	/* 953 */	NULL, /* filler */
+	/* 954 */	NULL, /* filler */
+	/* 955 */	NULL, /* filler */
+	/* 956 */	NULL, /* filler */
+	/* 957 */	NULL, /* filler */
+	/* 958 */	NULL, /* filler */
+	/* 959 */	NULL, /* filler */
+	/* 960 */	NULL, /* filler */
+	/* 961 */	NULL, /* filler */
+	/* 962 */	NULL, /* filler */
+	/* 963 */	NULL, /* filler */
+	/* 964 */	NULL, /* filler */
+	/* 965 */	NULL, /* filler */
+	/* 966 */	NULL, /* filler */
+	/* 967 */	NULL, /* filler */
+	/* 968 */	NULL, /* filler */
+	/* 969 */	NULL, /* filler */
+	/* 970 */	NULL, /* filler */
+	/* 971 */	NULL, /* filler */
+	/* 972 */	NULL, /* filler */
+	/* 973 */	NULL, /* filler */
+	/* 974 */	NULL, /* filler */
+	/* 975 */	NULL, /* filler */
+	/* 976 */	NULL, /* filler */
+	/* 977 */	NULL, /* filler */
+	/* 978 */	NULL, /* filler */
+	/* 979 */	NULL, /* filler */
+	/* 980 */	NULL, /* filler */
+	/* 981 */	NULL, /* filler */
+	/* 982 */	NULL, /* filler */
+	/* 983 */	NULL, /* filler */
+	/* 984 */	NULL, /* filler */
+	/* 985 */	NULL, /* filler */
+	/* 986 */	NULL, /* filler */
+	/* 987 */	NULL, /* filler */
+	/* 988 */	NULL, /* filler */
+	/* 989 */	NULL, /* filler */
+	/* 990 */	NULL, /* filler */
+	/* 991 */	NULL, /* filler */
+	/* 992 */	NULL, /* filler */
+	/* 993 */	NULL, /* filler */
+	/* 994 */	NULL, /* filler */
+	/* 995 */	NULL, /* filler */
+	/* 996 */	NULL, /* filler */
+	/* 997 */	NULL, /* filler */
+	/* 998 */	NULL, /* filler */
+	/* 999 */	NULL, /* filler */
+	/* 1000 */	NULL, /* filler */
+	/* 1001 */	NULL, /* filler */
+	/* 1002 */	NULL, /* filler */
+	/* 1003 */	NULL, /* filler */
+	/* 1004 */	NULL, /* filler */
+	/* 1005 */	NULL, /* filler */
+	/* 1006 */	NULL, /* filler */
+	/* 1007 */	NULL, /* filler */
+	/* 1008 */	NULL, /* filler */
+	/* 1009 */	NULL, /* filler */
+	/* 1010 */	NULL, /* filler */
+	/* 1011 */	NULL, /* filler */
+	/* 1012 */	NULL, /* filler */
+	/* 1013 */	NULL, /* filler */
+	/* 1014 */	NULL, /* filler */
+	/* 1015 */	NULL, /* filler */
+	/* 1016 */	NULL, /* filler */
+	/* 1017 */	NULL, /* filler */
+	/* 1018 */	NULL, /* filler */
+	/* 1019 */	NULL, /* filler */
+	/* 1020 */	NULL, /* filler */
+	/* 1021 */	NULL, /* filler */
+	/* 1022 */	NULL, /* filler */
+	/* 1023 */	NULL, /* filler */
 };

@@ -3955,7 +3955,7 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		break;
 	}
 	/* sys__ksem_clockwait */
-	case 507: {
+	case 768: {
 		const struct sys__ksem_clockwait_args *p = params;
 		iarg[0] = SCARG(p, id); /* intptr_t */
 		iarg[1] = SCARG(p, clock_id); /* clockid_t */
@@ -10693,7 +10693,7 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		};
 		break;
 	/* sys__ksem_clockwait */
-	case 507:
+	case 768:
 		switch(ndx) {
 		case 0:
 			p = "intptr_t";
@@ -12946,7 +12946,7 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "int";
 		break;
 	/* sys__ksem_clockwait */
-	case 507:
+	case 768:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;

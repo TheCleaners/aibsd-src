@@ -1235,6 +1235,10 @@
 506	STD MODULAR compat_netbsd32_sysvipc { int|netbsd32||semtimedop(int semid, \
 			    netbsd32_sembufp_t sops, netbsd32_size_t nsops, \
 			    netbsd32_timespecp_t timeout); }
-507	STD		{ int|netbsd32||_ksem_clockwait(intptr_t id, \
+507-767	UNIMPL		left to NetBSD
+;
+; Numbers from 768 on are this system's own, as in kern/syscalls.master.
+;
+768	STD		{ int|netbsd32||_ksem_clockwait(intptr_t id, \
 				netbsd32_clockid_t clock_id, \
 				const netbsd32_timespecp_t abstime); }

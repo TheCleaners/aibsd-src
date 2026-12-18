@@ -6,7 +6,8 @@
 ; (See syscalls.conf to see what it is processed into.)
 ;
 ; Fields: number type [type-dependent ...]
-;	number	system call number, must be in order
+;	number	system call number, must be in order; a range
+;		"first-last UNIMPL" stands for that many UNIMPL lines
 ;	type	one of STD, OBSOL, UNIMPL, IGNORED, NODEF, NOARGS, or one of
 ;		the compatibility options defined in syscalls.conf.
 ;
@@ -1068,6 +1069,11 @@
 506	STD MODULAR sysv_ipc { int|sys||semtimedop(int semid, \
 			    struct sembuf *sops, size_t nsops, \
 			    struct timespec *timeout); }
-507	STD MODULAR ksem RUMP { int|sys||_ksem_clockwait(intptr_t id, \
+507-767	UNIMPL		left to NetBSD
+;
+; Numbers from 768 on are this system's own: NetBSD's numbering grows
+; from below, so merges never meet a number taken on both sides.
+;
+768	STD MODULAR ksem RUMP { int|sys||_ksem_clockwait(intptr_t id, \
 			    clockid_t clock_id, \
 			    const struct timespec *abstime); }

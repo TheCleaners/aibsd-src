@@ -481,6 +481,19 @@ $1 ~ /^#/ && intable {
 	print > rumpsysent
 	next
 }
+# A range of unused numbers: "first-last UNIMPL [comment]".
+$1 ~ /^[0-9]+-[0-9]+$/ {
+	split($1, rng, "-")
+	if (rng[1] + 0 != syscall || rng[2] + 0 < rng[1] + 0 || \
+	    $2 != "UNIMPL") {
+		printf "%s: line %d: bad range %s at %d (only UNIMPL)\n", \
+		    infile, NR, $1, syscall
+		exit 1
+	}
+	while (syscall <= rng[2] + 0)
+		putfiller("UNIMPL")
+	next
+}
 syscall != $1 {
 	printf "%s: line %d: syscall number out of sync at %d\n", \
 	   infile, NR, syscall
@@ -1104,19 +1117,19 @@ $2 == "STD" || $2 == "NODEF" || $2 == "NOARGS" || $2 == "INDIR" \
 	syscall++
 	next
 }
-$2 == "OBSOL" || $2 == "UNIMPL" || $2 == "EXCL" || $2 == "IGNORED" {
-	if ($2 == "OBSOL")
+function putfiller(type,	i, comment, sys_stub) {
+	if (type == "OBSOL")
 		comment="obsolete"
-	else if ($2 == "EXCL")
+	else if (type == "EXCL")
 		comment="excluded"
-	else if ($2 == "IGNORED")
+	else if (type == "IGNORED")
 		comment="ignored"
 	else
 		comment="unimplemented"
 	for (i = 3; i <= NF; i++)
 		comment=comment " " $i
 
-	if ($2 == "IGNORED")
+	if (type == "IGNORED")
 		sys_stub = "(sy_call_t *)(void *)nullop";
 	else
 		sys_stub = sys_nosys;
@@ -1127,9 +1140,12 @@ $2 == "OBSOL" || $2 == "UNIMPL" || $2 == "EXCL" || $2 == "IGNORED" {
 	    > sysnamesbottom
 	printf("\t/* %3d */\tNULL, /* %s */\n", syscall, comment) \
 	    > sysnamesfriendly
-	if ($2 != "UNIMPL")
+	if (type != "UNIMPL")
 		printf("\t\t\t\t/* %d is %s */\n", syscall, comment) > sysnumhdr
 	syscall++
+}
+$2 == "OBSOL" || $2 == "UNIMPL" || $2 == "EXCL" || $2 == "IGNORED" {
+	putfiller($2)
 	next
 }
 $2 == "EXTERN" {
