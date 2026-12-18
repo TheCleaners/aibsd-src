@@ -58,7 +58,7 @@ main(int argc __unused, char *argv[])
 	struct move mmstore, *mm;
 
 	/* revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	signal(SIGINT, getout);
 	if (tcgetattr(0, &old) == -1)	/* get old tty mode */

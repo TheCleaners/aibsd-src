@@ -165,7 +165,7 @@ printjob(void)
 	} else
 		(void)close(STDERR_FILENO);
 
-	setgid(getegid());
+	setresgid(getegid(), getegid(), getegid());
 	pid = getpid();				/* for use with lprm */
 	setpgrp(0, pid);
 	signal(SIGHUP, abortpr);
@@ -1222,8 +1222,8 @@ dofork(int action)
 				break;
 			}
 			initgroups(pw->pw_name, pw->pw_gid);
-			setgid(pw->pw_gid);
-			setuid(DU);
+			setresgid(pw->pw_gid, pw->pw_gid, pw->pw_gid);
+			setresuid(DU, DU, DU);
 			signal(SIGCHLD, SIG_DFL);
 		}
 		return (child_pid);

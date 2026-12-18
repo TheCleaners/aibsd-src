@@ -332,7 +332,7 @@ main(int argc, char **argv)
 	enum input_source input[2];
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	setprogname(argv[0]);
 

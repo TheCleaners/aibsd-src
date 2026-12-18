@@ -304,7 +304,7 @@ main(int argc, char *argv[])
 		    tgtuser, tgtuid, tgtgroup ? tgtgroup : "(unspecified)",
 		    tgtgid);
 	if (curgid != tgtgid) {
-		if (setgid(tgtgid)) {
+		if (setresgid(tgtgid, tgtgid, tgtgid)) {
 			syslog(LOG_ERR, "setgid to %d: %m", (int)tgtgid);
 			exit(1);
 		}
@@ -315,7 +315,7 @@ main(int argc, char *argv[])
 	}
 
 	if (curuid != tgtuid) {
-		if (setuid(tgtuid)) {
+		if (setresuid(tgtuid, tgtuid, tgtuid)) {
 			syslog(LOG_ERR, "setuid to %d: %m", (int)tgtuid);
 			exit(1);
 		}

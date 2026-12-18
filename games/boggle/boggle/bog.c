@@ -135,7 +135,7 @@ main(int argc, char *argv[])
 	char *bspec, *p;
 
 	/* revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	seed = 0;
 	batch = debug = reuse = selfuse = sflag = 0;

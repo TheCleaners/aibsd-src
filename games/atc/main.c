@@ -92,7 +92,7 @@ main(int argc, char *argv[])
 
 	/* Open the score file then revoke setgid privileges */
 	open_score_file();
-	(void)setgid(getgid());
+	(void)setresgid(getgid(), getgid(), getgid());
 
 	start_time = time(NULL);
 	seed = start_time;

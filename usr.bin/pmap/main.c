@@ -250,7 +250,7 @@ main(int argc, char *argv[])
 	kd = kvm_openfiles(kernel, kmem, NULL, O_RDONLY, errbuf);
 
 	/* we're completely done with privileges now */
-	rc = setgid(getgid());
+	rc = setresgid(getgid(), getgid(), getgid());
 	if (rc == -1)
 		err(1, "failed to reset privileges");
 

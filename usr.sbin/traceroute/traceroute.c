@@ -884,8 +884,8 @@ main(int argc, char **argv)
 	}
 
 	/* Revert to non-privileged user after opening sockets */
-	setgid(getgid());
-	setuid(getuid());
+	setresgid(getgid(), getgid(), getgid());
+	setresuid(getuid(), getuid(), getuid());
 
 	/* 
 	 * If not root, make sure source address matches a local interface.
@@ -918,7 +918,7 @@ main(int argc, char **argv)
 		}
 	}
 
-	setuid(getuid());
+	setresuid(getuid(), getuid(), getuid());
 	Fprintf(stderr, "%s to %s (%s)",
 	    prog, hostname, inet_ntoa(to->sin_addr));
 	if (source)

@@ -630,14 +630,14 @@ changeuser(void)
 		err(EXIT_FAILURE, "%s: changing user: cannot reassert uid 0",
 		    pw->pw_name);
 	}
-	if (setgid(gid) == -1) {
+	if (setresgid(gid, gid, gid) == -1) {
 		err(EXIT_FAILURE, "%s: cannot assume gid %d",
 		    pw->pw_name, (int)gid);
 	}
 	if (initgroups(pw->pw_name, gid) == -1) {
 		err(EXIT_FAILURE, "%s: cannot initgroups", pw->pw_name);
 	}
-	if (setuid(uid) == -1) {
+	if (setresuid(uid, uid, uid) == -1) {
 		err(EXIT_FAILURE, "%s: cannot assume uid %d",
 		    pw->pw_name, (int)uid);
 	}

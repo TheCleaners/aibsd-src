@@ -1620,11 +1620,13 @@ do_pass(int pass_checked, int pass_rval, const char *passwd)
 	    (curclass.type != CLASS_REAL && 
 	    ntohs(ctrl_addr.su_port) > IPPORT_RESERVED + 1)) {
 		dropprivs++;
-		if (setgid((gid_t)pw->pw_gid) < 0) {
+		if (setresgid((gid_t)pw->pw_gid, (gid_t)pw->pw_gid,
+		    (gid_t)pw->pw_gid) < 0) {
 			syslog(LOG_NOTICE, "user %s: can't setgid: %m", pw->pw_name);
 			fatal("Can't drop privileges.");
 		}
-		if (setuid((uid_t)pw->pw_uid) < 0) {
+		if (setresuid((uid_t)pw->pw_uid, (uid_t)pw->pw_uid,
+		    (uid_t)pw->pw_uid) < 0) {
 			syslog(LOG_NOTICE, "user %s: can't setuid: %m", pw->pw_name);
 			fatal("Can't drop privileges.");
 		}

@@ -277,11 +277,11 @@ drop_privileges(void)
 		warn("setgroups");
 		return -1;
 	}
-	if (setgid(gid)) {
+	if (setresgid(gid, gid, gid)) {
 		warn("setgid");
 		return -1;
 	}
-	if (setuid(uid)) {
+	if (setresuid(uid, uid, uid)) {
 		warn("setuid");
 		return -1;
 	}

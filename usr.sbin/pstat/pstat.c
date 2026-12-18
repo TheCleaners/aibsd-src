@@ -245,7 +245,7 @@ main(int argc, char *argv[])
 	 * duration of the kvm_openfiles() call.
 	 */
 	if (nlistf != NULL || memf != NULL)
-		(void)setgid(getgid());
+		(void)setresgid(getgid(), getgid(), getgid());
 	else
 		(void)setegid(egid);
 
@@ -256,7 +256,7 @@ main(int argc, char *argv[])
 
 	/* get rid of it now anyway */
 	if (nlistf == NULL && memf == NULL)
-		(void)setgid(getgid());
+		(void)setresgid(getgid(), getgid(), getgid());
 	if ((ret = kvm_nlist(kd, nl)) != 0) {
 		if (ret == -1)
 			errx(1, "kvm_nlist: %s", kvm_geterr(kd));

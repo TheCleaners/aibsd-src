@@ -82,9 +82,9 @@ main(int argc, char *argv[])
 	if (geteuid() == 0) {
 		struct passwd *pep = getpwnam("nobody");
 		if (pep)
-			setuid(pep->pw_uid);
+			setresuid(pep->pw_uid, pep->pw_uid, pep->pw_uid);
 		else
-			setuid(getuid());
+			setresuid(getuid(), getuid(), getuid());
 	}
 
 	/*

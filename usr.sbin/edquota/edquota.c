@@ -748,8 +748,8 @@ top:
 	case 0:
 		if (sigprocmask(SIG_SETMASK, &os, NULL) == -1)
 			err(1, "sigprocmask");
-		setgid(getgid());
-		setuid(getuid());
+		setresgid(getgid(), getgid(), getgid());
+		setresuid(getuid(), getuid(), getuid());
 		if ((ed = getenv("EDITOR")) == (char *)0)
 			ed = _PATH_VI;
 		if ((size_t)snprintf(p, sizeof(p), "%s %s", ed, ltmpfile) >=

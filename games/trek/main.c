@@ -165,7 +165,7 @@ main(int argc, char **argv)
 	int ch;
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	/* Default to fast mode */
 	Etc.fast = 1;

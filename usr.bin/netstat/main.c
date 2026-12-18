@@ -345,7 +345,7 @@ prepare_kvmd(const char *nf, const char *mf, char *errbuf)
 
 	(void)setegid(egid);
 	k = kvm_openfiles(nf, mf, NULL, O_RDONLY, errbuf);
-	(void)setgid(getgid());
+	(void)setresgid(getgid(), getgid(), getgid());
 	return k;
 }
 
@@ -402,7 +402,7 @@ prepare(const char *nf, const char *mf, struct protox *tp)
 				errx(1, "no namelist");
 		}
 	} else
-		(void)setgid(getgid());
+		(void)setresgid(getgid(), getgid(), getgid());
 }
 
 int

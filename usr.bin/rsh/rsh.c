@@ -204,7 +204,7 @@ main(int argc, char **argv)
 #else
 		if (asrsh)
 			*argv = __UNCONST("rlogin");
-		setuid(uid);
+		setresuid(uid, uid, uid);
 		execv(_PATH_RLOGIN, argv);
 		err(1, "can't exec %s", _PATH_RLOGIN);
 #endif
@@ -261,7 +261,7 @@ main(int argc, char **argv)
 	setsockopt(remerr, proto->p_proto, TCP_NODELAY, &one, sizeof(one));
 
 
-	(void)setuid(uid);
+	(void)setresuid(uid, uid, uid);
 
 	(void)sigemptyset(&nset);
 	for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++)

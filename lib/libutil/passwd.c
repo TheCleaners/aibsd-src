@@ -262,8 +262,8 @@ pw_edit(int notsetuid, const char *filename)
 		return;
 	case 0:
 		if (notsetuid) {
-			setgid(getgid());
-			setuid(getuid());
+			setresgid(getgid(), getgid(), getgid());
+			setresuid(getuid(), getuid(), getuid());
 		}
 		execvp(_PATH_BSHELL, (char *const *)__UNCONST(argp));
 		_exit(1);

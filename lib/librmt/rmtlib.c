@@ -344,8 +344,8 @@ _rmt_open(const char *path, int oflag, int mode)
 		close(1);
 		dup(Ctp[i][1]);
 		close(Ctp[i][0]); close(Ctp[i][1]);
-		(void) setuid(getuid());
-		(void) setgid(getgid());
+		(void) setresuid(getuid(), getuid(), getuid());
+		(void) setresgid(getgid(), getgid(), getgid());
 
 		if ((rshpath = getenv("RCMD_CMD")) == NULL)
 			rshpath = _PATH_RSH;

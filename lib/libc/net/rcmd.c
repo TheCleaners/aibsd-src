@@ -443,7 +443,7 @@ rshrcmd(int af, char **ahost, u_int32_t rport, const char *locuser,
 			_exit(0);
 
 		/* Orphan.  Become local user for rshprog. */
-		if (setuid(pw->pw_uid)) {
+		if (setresuid(pw->pw_uid, pw->pw_uid, pw->pw_uid)) {
 			warn("%s: setuid(%lu)", __func__, (u_long)pw->pw_uid);
 			_exit(1);
 		}

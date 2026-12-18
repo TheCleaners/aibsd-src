@@ -176,8 +176,8 @@ optschanged(void)
 	setjobctl(mflag);
 
 	if (privileged && !pflag) {
-		setuid(getuid());
-		setgid(getgid());
+		setresuid(getuid(), getuid(), getuid());
+		setresgid(getgid(), getgid(), getgid());
 		privileged = 0;
 		setvarsafe("PSc", (getuid() == 0 ? "#" : "$"), 0);
 	}

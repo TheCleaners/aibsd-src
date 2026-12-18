@@ -2692,7 +2692,7 @@ bozo_setup(bozohttpd_t *httpd, bozoprefs_t *prefs, const char *vhost,
 				strerror(errno));
 		if (initgroups(pw->pw_name, pw->pw_gid) == -1)
 			bozoerr(httpd, 1, "initgroups: %s", strerror(errno));
-		if (setgid(pw->pw_gid) == -1)
+		if (setresgid(pw->pw_gid, pw->pw_gid, pw->pw_gid) == -1)
 			bozoerr(httpd, 1, "setgid(%u): %s", pw->pw_gid,
 				strerror(errno));
 		uid = pw->pw_uid;
@@ -2711,7 +2711,7 @@ bozo_setup(bozohttpd_t *httpd, bozoprefs_t *prefs, const char *vhost,
 				strerror(errno));
 	}
 
-	if (uidset && setuid(uid) == -1)
+	if (uidset && setresuid(uid, uid, uid) == -1)
 		bozoerr(httpd, 1, "setuid(%d): %s", uid, strerror(errno));
 
 	/*

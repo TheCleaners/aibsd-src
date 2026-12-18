@@ -264,8 +264,8 @@ notify(const struct utmpentry *ep, off_t offset)
 	/* Set uid/gid/groups to user's in case mail drop is on nfs */
 	if ((p = getpwnam(ep->name)) == NULL ||
 	    initgroups(p->pw_name, p->pw_gid) == -1 ||
-	    setgid(p->pw_gid) == -1 ||
-	    setuid(p->pw_uid) == -1)
+	    setresgid(p->pw_gid, p->pw_gid, p->pw_gid) == -1 ||
+	    setresuid(p->pw_uid, p->pw_uid, p->pw_uid) == -1)
 		_exit(1);
 
 	if (logging)

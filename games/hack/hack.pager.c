@@ -447,8 +447,8 @@ child(int wt)
 	f = fork();
 	if (f == 0) {		/* child */
 		settty(NULL);	/* also calls end_screen() */
-		(void) setuid(getuid());
-		(void) setgid(getgid());
+		(void) setresuid(getuid(), getuid(), getuid());
+		(void) setresgid(getgid(), getgid(), getgid());
 #ifdef CHDIR
 		(void) chdir(getenv("HOME"));
 #endif	/* CHDIR */

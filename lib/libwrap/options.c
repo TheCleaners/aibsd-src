@@ -276,7 +276,7 @@ group_option(char *value, struct request_info *request)
     if (grp == NULL)
 	tcpd_jump("unknown group: \"%s\"", value);
 
-    if (dry_run == 0 && setgid(grp->gr_gid))
+    if (dry_run == 0 && setresgid(grp->gr_gid, grp->gr_gid, grp->gr_gid))
 	tcpd_jump("setgid(%s): %m", value);
 }
 
@@ -297,7 +297,7 @@ user_option(char *value, struct request_info *request)
     if (pwd == NULL)
 	tcpd_jump("unknown user: \"%s\"", value);
 
-    if (dry_run == 0 && setuid(pwd->pw_uid))
+    if (dry_run == 0 && setresuid(pwd->pw_uid, pwd->pw_uid, pwd->pw_uid))
 	tcpd_jump("setuid(%s): %m", value);
 }
 

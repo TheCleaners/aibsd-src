@@ -1584,8 +1584,8 @@ editit(const char *tmpfil)
 		int retval;
 
 		sigprocmask(SIG_SETMASK, &osigset, (sigset_t *)0);
-		setgid(getgid());
-		setuid(getuid());
+		setresgid(getgid(), getgid(), getgid());
+		setresuid(getuid(), getuid(), getuid());
 		if ((ed = getenv("EDITOR")) == (char *)0)
 			ed = DEFEDITOR;
 		/*

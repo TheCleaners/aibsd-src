@@ -81,7 +81,7 @@ main(int argc, char *argv[])
 	const char *indexfile;
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	indexfile = _PATH_QUIZIDX;
 	while ((ch = getopt(argc, argv, "i:t")) != -1)

@@ -602,12 +602,12 @@ getgroup:
 		die(0, 0, NULL);
 	}
 	DPRINTF(D_MISC, "Attempt to set GID/EGID to `%d'\n", gid);
-	if (setgid(gid) || setegid(gid)) {
+	if (setresgid(gid, gid, gid) || setegid(gid)) {
 		logerror("Failed to set gid to `%d'", gid);
 		die(0, 0, NULL);
 	}
 	DPRINTF(D_MISC, "Attempt to set UID/EUID to `%d'\n", uid);
-	if (setuid(uid) || seteuid(uid)) {
+	if (setresuid(uid, uid, uid) || seteuid(uid)) {
 		logerror("Failed to set uid to `%d'", uid);
 		die(0, 0, NULL);
 	}

@@ -126,7 +126,8 @@ become_user(struct passwd *pentry, uid_t uid)
 	if (initgroups(pentry->pw_name, pentry->pw_gid) == -1)
 		perr("Cannot init group list for `%s'", pentry->pw_name);
 
-	if (setegid(pentry->pw_gid) == -1 || setgid(pentry->pw_gid) == -1)
+	if (setegid(pentry->pw_gid) == -1 || setresgid(pentry->pw_gid,
+	    pentry->pw_gid, pentry->pw_gid) == -1)
 		perr("Cannot change primary group to %lu",
 		    (unsigned long)pentry->pw_gid);
 
@@ -136,7 +137,7 @@ become_user(struct passwd *pentry, uid_t uid)
 	if (setlogin(pentry->pw_name) == -1)
 		perr("Cannot set login name to `%s'", pentry->pw_name);
 
-	if (setuid(uid) == -1 || seteuid(uid) == -1)
+	if (setresuid(uid, uid, uid) == -1 || seteuid(uid) == -1)
 		perr("Cannot set user id to %lu", (unsigned long)uid);
 
 	if (chdir(pentry->pw_dir) == -1)

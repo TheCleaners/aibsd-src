@@ -290,7 +290,7 @@ main(int argc, char *argv[])
 		}
 	}
 
-	(void)setuid(uid);
+	(void)setresuid(uid, uid, uid);
 	doit(&omask);
 	/*NOTREACHED*/
 	return (0);

@@ -60,7 +60,7 @@ main(int argc, char **argv)
 
 	/* Open the score file then revoke setgid privileges */
 	open_score_file();
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	if (argc < 2)
 		initialize(NULL);

@@ -1646,7 +1646,7 @@ initall(void)
 	dbfd = open(_PATH_SCORE, O_RDWR);
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	if (dbfd < 0)
 		return;

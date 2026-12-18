@@ -78,7 +78,7 @@ lose_credentials(struct portal_cred *pcr)
 			return (errno);
 		}
 		/* ... then gid ... */
-		if (setgid(pcr->pcr_gid) < 0) {
+		if (setresgid(pcr->pcr_gid, pcr->pcr_gid, pcr->pcr_gid) < 0) {
 			syslog(LOG_WARNING,
 				"lose_credentials: setgid(%d) failed (%m)",
 				pcr->pcr_gid);

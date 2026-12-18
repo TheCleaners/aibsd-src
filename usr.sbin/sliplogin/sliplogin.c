@@ -356,7 +356,7 @@ main(int argc, char *argv[])
 	 * current route(8) is setuid root, and checks the real uid
 	 * to see whether changes are allowed (or just "route get").
 	 */
-	(void)setuid(0);
+	(void)setresuid(0, 0, 0);
 	if ((s = system(logincmd)) != 0) {
 		syslog(LOG_ERR, "%s login failed: exit status %d from %s",
 		       loginname, s, loginfile);

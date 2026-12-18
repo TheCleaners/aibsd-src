@@ -132,7 +132,7 @@ main(int argc, char **argv)
 	char cardline[80];
 
 	/* revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	/*
 	 * The original bcd prompts with a "%" when reading from stdin,

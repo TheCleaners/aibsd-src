@@ -277,7 +277,7 @@ main(int argc, char **argv)
 	 * duration of the kvm_openfiles() call.
 	 */
 	if (nlistf != NULL || memf != NULL)
-		(void)setgid(getgid());
+		(void)setresgid(getgid(), getgid(), getgid());
 	else
 		(void)setegid(egid);
 
@@ -286,7 +286,7 @@ main(int argc, char **argv)
 
 	/* get rid of it now anyway */
 	if (nlistf == NULL && memf == NULL)
-		(void)setgid(getgid());
+		(void)setresgid(getgid(), getgid(), getgid());
 
 	if ((p = kvm_getproc2(kd, what, arg, sizeof *p, &cnt)) == NULL) {
 		errx(1, "%s", kvm_geterr(kd));

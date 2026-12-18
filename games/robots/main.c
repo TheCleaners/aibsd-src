@@ -77,7 +77,7 @@ main(int argc, char **argv)
 		exit(1);
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	show_only = false;
 	Num_games = 1;

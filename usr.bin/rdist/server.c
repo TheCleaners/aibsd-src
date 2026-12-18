@@ -1386,8 +1386,8 @@ dospecial(char *cmd)
 		(void) dup(fd[1]);
 		(void) close(fd[0]);
 		(void) close(fd[1]);
-		setgid(groupid);
-		setuid(userid);
+		setresgid(groupid, groupid, groupid);
+		setresuid(userid, userid, userid);
 		execl(_PATH_BSHELL, "sh", "-c", cmd, NULL);
 		_exit(127);
 	}

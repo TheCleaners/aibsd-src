@@ -250,9 +250,9 @@ main(int argc, char *argv[])
 		socks = socketsetup(address, portno, IPv4or6);
 
 	/* Switch to another uid/gid? */
-	if (gid && setgid(gid) == -1)
+	if (gid && setresgid(gid, gid, gid) == -1)
 		die("Failed to set GID to `%d': %s", gid, strerror(errno));
-	if (uid && setuid(uid) == -1)
+	if (uid && setresuid(uid, uid, uid) == -1)
 		die("Failed to set UID to `%d': %s", uid, strerror(errno));
 
 	/*

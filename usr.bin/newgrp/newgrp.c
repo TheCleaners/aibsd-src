@@ -105,7 +105,7 @@ main(int argc, char *argv[])
 #if 0
 		pwd->pw_gid = newgrp(*argv, pwd);
 		addgrp(pwd->pw_gid);
-		if (setgid(pwd->pw_gid) < 0)
+		if (setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid) < 0)
 			err(1, "setgid");
 #endif
 #ifdef LOGIN_CAP
@@ -119,7 +119,7 @@ main(int argc, char *argv[])
 #else
 		if (initgroups(pwd->pw_name, pwd->pw_gid) == -1)
 			err(EXIT_FAILURE, "initgroups");
-		if (setgid(pwd->pw_gid) == -1)
+		if (setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid) == -1)
 			err(EXIT_FAILURE, "setgid");
 #endif
 	}
@@ -130,7 +130,7 @@ main(int argc, char *argv[])
 	if (!lflag)
 		login_close(lc);
 #else
-	if (setuid(pwd->pw_uid) == -1)
+	if (setresuid(pwd->pw_uid, pwd->pw_uid, pwd->pw_uid) == -1)
 		err(EXIT_FAILURE, "setuid");
 #endif
 

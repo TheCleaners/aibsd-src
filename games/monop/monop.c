@@ -226,7 +226,7 @@ int
 main(int ac, char *av[])
 {
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	srandom((unsigned long)time(NULL));
 	num_luck = sizeof lucky_mes / sizeof (char *);

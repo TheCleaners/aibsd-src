@@ -65,7 +65,7 @@ main(int argc, char *argv[])
 	uid_t uid;
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	if (argc > 2) {
 		fprintf(stderr, "Usage: %s -a | %s [user]\n",

@@ -220,8 +220,8 @@ main(int argc, char **argv)
 	 * by requiring the -p flag
 	 */
 	if (!pflag && (uid != geteuid() || gid != getegid())) {
-		setuid(uid);
-		setgid(gid);
+		setresuid(uid, uid, uid);
+		setresgid(gid, gid, gid);
 		/* PS1 might need to be changed accordingly. */
 		choose_ps1();
 	}

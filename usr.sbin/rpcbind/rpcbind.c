@@ -252,7 +252,7 @@ rpcbind_main(void *arg)
 			syslog(LOG_ERR, "cannot get uid of daemon: %m");
 			exit(EXIT_FAILURE);
 		}
-		if (setuid(p->pw_uid) == -1) {
+		if (setresuid(p->pw_uid, p->pw_uid, p->pw_uid) == -1) {
 			syslog(LOG_ERR, "setuid to daemon failed: %m");
 			exit(EXIT_FAILURE);
 		}

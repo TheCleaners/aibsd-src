@@ -342,7 +342,7 @@ main(int argc, char **argv)
 		err(EXIT_FAILURE, "setting user context");
 # endif
 #else
-	if (setgid(pwd->pw_gid) == -1)
+	if (setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid) == -1)
 		err(EXIT_FAILURE, "setgid");
 	/* if we aren't changing users, keep the current group members */
 	if (ruid != pwd->pw_uid && initgroups(user, pwd->pw_gid) != 0)
@@ -350,7 +350,7 @@ main(int argc, char **argv)
 # ifdef ALLOW_GROUP_CHANGE
 	addgroup(/*EMPTY*/, gname, pwd, ruid, GROUP_PASSWORD);
 # endif
-	if (setuid(pwd->pw_uid) == -1)
+	if (setresuid(pwd->pw_uid, pwd->pw_uid, pwd->pw_uid) == -1)
 		err(EXIT_FAILURE, "setuid");
 #endif
 

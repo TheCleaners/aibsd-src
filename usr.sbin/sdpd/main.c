@@ -194,7 +194,7 @@ drop_root(char const *user, char const *group)
 		}
 	}
 
-	if (setgid(gid) < 0) {
+	if (setresgid(gid, gid, gid) < 0) {
 		log_err("Could not setgid(%s). %s (%d)", group,
 		    strerror(errno), errno);
 
@@ -208,7 +208,7 @@ drop_root(char const *user, char const *group)
 		return false;
 	}
 
-	if (setuid(uid) < 0) {
+	if (setresuid(uid, uid, uid) < 0) {
 		log_err("Could not setuid(%s). %s (%d)", user,
 		    strerror(errno), errno);
 

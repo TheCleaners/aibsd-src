@@ -175,7 +175,8 @@ main(int argc, char *argv[])
 #endif
 
 	time(&t);
-	setuid(uid = getuid());
+	uid = getuid();
+	setresuid(uid, uid, uid);
 	ruptible = (signal(SIGINT, SIG_IGN) == SIG_DFL);
 	if (ruptible)
 		signal(SIGINT, SIG_DFL);

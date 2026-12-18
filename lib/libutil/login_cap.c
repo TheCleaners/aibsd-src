@@ -604,7 +604,7 @@ setusercontext(login_cap_t *lc, struct passwd *pwd, uid_t uid, u_int flags)
 	}
 
 	if (flags & LOGIN_SETGID) {
-		if (setgid(pwd->pw_gid) == -1) {
+		if (setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid) == -1) {
 			syslog(LOG_ERR, "setgid(%d): %m", pwd->pw_gid);
 			login_close(flc);
 			return (-1);
@@ -702,7 +702,7 @@ setusercontext(login_cap_t *lc, struct passwd *pwd, uid_t uid, u_int flags)
 		}
 
 	if (flags & LOGIN_SETUSER)
-		if (setuid(uid) == -1) {
+		if (setresuid(uid, uid, uid) == -1) {
 			syslog(LOG_ERR, "setuid(%d): %m", uid);
 			login_close(flc);
 			return (-1);

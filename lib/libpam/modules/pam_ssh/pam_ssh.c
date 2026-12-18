@@ -305,7 +305,7 @@ pam_ssh_start_agent(pam_handle_t *pamh, struct passwd *pwd)
 		int fd;
 #endif
 		/* child: drop privs, close fds and start agent */
-		if (setgid(pwd->pw_gid) == -1) {
+		if (setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid) == -1) {
 			openpam_log(PAM_LOG_DEBUG, "%s: Cannot setgid %d (%s)",
 			    __func__, (int)pwd->pw_gid, strerror(errno));
 			goto done;
@@ -316,7 +316,7 @@ pam_ssh_start_agent(pam_handle_t *pamh, struct passwd *pwd)
 			    __func__, pwd->pw_name, strerror(errno));
 			goto done;
 		}
-		if (setuid(pwd->pw_uid) == -1) {
+		if (setresuid(pwd->pw_uid, pwd->pw_uid, pwd->pw_uid) == -1) {
 			openpam_log(PAM_LOG_DEBUG, "%s: Cannot setuid %d (%s)",
 			    __func__, (int)pwd->pw_uid, strerror(errno));
 			goto done;

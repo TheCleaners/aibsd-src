@@ -322,9 +322,9 @@ change_flag(f, what, newval)
 	/* Turning off -p? */
 	if (f == FPRIVILEGED && oldval && !newval) {
 		seteuid(ksheuid = getuid());
-		setuid(ksheuid);
+		setresuid(ksheuid, ksheuid, ksheuid);
 		setegid(getgid());
-		setgid(getgid());
+		setresgid(getgid(), getgid(), getgid());
 	} else if (f == FPOSIX && newval) {
 #ifdef BRACE_EXPAND
 		Flag(FBRACEEXPAND) = 0

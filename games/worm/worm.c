@@ -110,7 +110,7 @@ main(int argc, char **argv)
 {
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	setbuf(stdout, outbuf);
 	srand(getpid());

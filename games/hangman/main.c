@@ -55,7 +55,7 @@ main(int argc, char *argv[])
 	int ch;
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	while ((ch = getopt(argc, argv, "d:m:")) != -1) {
 		switch (ch) {

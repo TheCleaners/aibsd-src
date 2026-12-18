@@ -441,8 +441,8 @@ su_popen(char *user, char *cmd, int maxtime)
 		}
 		dup2(1, 2);	/* let's get stderr as well */
 
-		(void) setgid(cached_gid);
-		(void) setuid(cached_uid);
+		(void) setresgid(cached_gid, cached_gid, cached_gid);
+		(void) setresuid(cached_uid, cached_uid, cached_uid);
 
 		(void) execl("/bin/sh", "sh", "-c", cmd, (char *) NULL);
 		_exit(255);

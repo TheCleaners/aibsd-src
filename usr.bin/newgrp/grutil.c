@@ -332,7 +332,7 @@ addgroup(
 	if (setusercontext(lc, pwd, pwd->pw_uid, LOGIN_SETGID) == -1)
 		err(EXIT_FAILURE, "setting user context");
 #else
-	if (setgid(pwd->pw_gid) == -1)
+	if (setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid) == -1)
 		err(EXIT_FAILURE, "setgid");
 #endif
 }

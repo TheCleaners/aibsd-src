@@ -67,7 +67,7 @@ main(int argc, char **argv)
 	struct text *kk;
 
 	/* revoke setgid privileges from dm */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	init();		/* Initialize everything */
 	signal(SIGINT, trapdel);

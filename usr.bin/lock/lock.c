@@ -157,7 +157,7 @@ main(int argc, char **argv)
 #if defined(USE_PAM) || defined(SKEY)
 	if (! usemine) {	/* -p with PAM or S/key needs privs */
 #endif
-	if (setuid(uid) == -1)	/* discard privs */
+	if (setresuid(uid, uid, uid) == -1)	/* discard privs */
 		err(1, "setuid failed");
 #if defined(USE_PAM) || defined(SKEY)
 	}

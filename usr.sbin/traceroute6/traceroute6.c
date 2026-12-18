@@ -375,7 +375,7 @@ main(int argc, char *argv[])
 
 	/* revoke privs */
 	seteuid(getuid());
-	setuid(getuid());
+	setresuid(getuid(), getuid(), getuid());
 
 	size = sizeof(i);
 	(void) sysctl(mib, sizeof(mib)/sizeof(mib[0]), &i, &size, NULL, 0);

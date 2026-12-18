@@ -81,7 +81,7 @@ mytstp(void)
     else {
 	char *shell = getenv("SHELL");
 
-	setuid(getuid());
+	setresuid(getuid(), getuid(), getuid());
 	if (!*shell)
 	    shell = "/bin/sh";
 	execl(shell,shell,0);

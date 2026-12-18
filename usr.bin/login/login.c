@@ -569,7 +569,7 @@ main(int argc, char *argv[])
 		exit(EXIT_FAILURE);
 	}
 #else
-	(void)setgid(pwd->pw_gid);
+	(void)setresgid(pwd->pw_gid, pwd->pw_gid, pwd->pw_gid);
 
 	initgroups(username, pwd->pw_gid);
 	
@@ -578,9 +578,9 @@ main(int argc, char *argv[])
 
 	/* Discard permissions last so can't get killed and drop core. */
 	if (rootlogin)
-		(void)setuid(0);
+		(void)setresuid(0, 0, 0);
 	else
-		(void)setuid(pwd->pw_uid);
+		(void)setresuid(pwd->pw_uid, pwd->pw_uid, pwd->pw_uid);
 #endif
 
 	if (*pwd->pw_shell == '\0')

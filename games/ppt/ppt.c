@@ -69,7 +69,7 @@ main(int argc, char **argv)
 	int c, start, neednl, dflag;
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	dflag = 0;
 	while ((c = getopt(argc, argv, "dh")) != -1)

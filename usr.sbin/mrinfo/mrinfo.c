@@ -330,7 +330,7 @@ main(int argc, char *argv[])
 		exit(1);
 	}
 	init_igmp();
-	if (setuid(getuid()) == -1)
+	if (setresuid(getuid(), getuid(), getuid()) == -1)
 		logit(LOG_ERR, errno, "setuid");
 
 	setlinebuf(stderr);

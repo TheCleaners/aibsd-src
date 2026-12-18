@@ -607,7 +607,8 @@ run_service(int ctrl, struct servtab *sep, int didfork)
 		if (pwd->pw_uid != 0) {
 			if (sep->se_group != NULL)
 				pwd->pw_gid = grp->gr_gid;
-			if (setgid(pwd->pw_gid) < 0) {
+			if (setresgid(pwd->pw_gid, pwd->pw_gid,
+			    pwd->pw_gid) < 0) {
 				syslog(LOG_ERR,
 				 "%s/%s: can't set gid %d: %m", sep->se_service,
 				    sep->se_proto, pwd->pw_gid);
@@ -615,14 +616,16 @@ run_service(int ctrl, struct servtab *sep, int didfork)
 			}
 			(void) initgroups(pwd->pw_name,
 			    pwd->pw_gid);
-			if (setuid(pwd->pw_uid) < 0) {
+			if (setresuid(pwd->pw_uid, pwd->pw_uid,
+			    pwd->pw_uid) < 0) {
 				syslog(LOG_ERR,
 				 "%s/%s: can't set uid %d: %m", sep->se_service,
 				    sep->se_proto, pwd->pw_uid);
 				goto reject;
 			}
 		} else if (sep->se_group != NULL) {
-			(void) setgid((gid_t)grp->gr_gid);
+			(void) setresgid((gid_t)grp->gr_gid, (gid_t)grp->gr_gid,
+			    (gid_t)grp->gr_gid);
 		}
 		DPRINTF("%d execl %s",
 		    getpid(), sep->se_server);

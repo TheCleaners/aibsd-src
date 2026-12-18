@@ -111,7 +111,7 @@ main(int argc, char **argv)
 		(void)fprintf(stderr, "usage: write user [tty]\n");
 		exit(1);
 	}
-	if (setgid(getgid()) == -1)
+	if (setresgid(getgid(), getgid(), getgid()) == -1)
 		err(1, "setgid");
 	do_write(ttyfd, mytty, myuid);
 	done(0);

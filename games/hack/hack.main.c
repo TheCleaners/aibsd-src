@@ -545,8 +545,9 @@ chdirx(const char *dir, boolean wr)
 	    && strcmp(dir, HACKDIR)	/* and not the default? */
 #endif
 		) {
-		(void) setuid(getuid());	/* Ron Wessels */
-		(void) setgid(getgid());
+		(void) setresuid(getuid(), getuid(),
+		    getuid());	/* Ron Wessels */
+		(void) setresgid(getgid(), getgid(), getgid());
 	}
 #endif
 

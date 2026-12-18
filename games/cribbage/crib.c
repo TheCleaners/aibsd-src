@@ -84,7 +84,7 @@ main(int argc, char *argv[])
 		exit(1);
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	/* Set close-on-exec flag on log file */
 	if (f != NULL) {

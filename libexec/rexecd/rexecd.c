@@ -324,10 +324,13 @@ doit(struct sockaddr *fromp)
 	    setlogin(pwd->pw_name) < 0 ||
 	    initgroups(pwd->pw_name, pwd->pw_gid) < 0 ||
 #ifdef USE_PAM
-	    setgid((gid_t)pwd->pw_gid) < 0) {
+	    setresgid((gid_t)pwd->pw_gid, (gid_t)pwd->pw_gid,
+	        (gid_t)pwd->pw_gid) < 0) {
 #else
-	    setgid((gid_t)pwd->pw_gid) < 0 ||
-	    setuid((uid_t)pwd->pw_uid) < 0) {
+	    setresgid((gid_t)pwd->pw_gid, (gid_t)pwd->pw_gid,
+	        (gid_t)pwd->pw_gid) < 0 ||
+	    setresuid((uid_t)pwd->pw_uid, (uid_t)pwd->pw_uid,
+	        (uid_t)pwd->pw_uid) < 0) {
 #endif
 		rexecd_errx(EXIT_FAILURE, "Try again.");
 		if (dolog)
@@ -346,7 +349,8 @@ doit(struct sockaddr *fromp)
 	(void)pam_setenv(pamh, "PATH", _PATH_DEFPATH, 1);
 	environ = pam_getenvlist(pamh);
 	(void)pam_end(pamh, pam_err);
-	if (setuid((uid_t)pwd->pw_uid) < 0) {
+	if (setresuid((uid_t)pwd->pw_uid, (uid_t)pwd->pw_uid,
+	    (uid_t)pwd->pw_uid) < 0) {
                 if (dolog)
                         syslog(LOG_ERR, "could not set uid for %s: %m",
                             user);

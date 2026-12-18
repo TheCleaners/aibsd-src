@@ -96,7 +96,7 @@ main(int argc __unused, char **argv)
 	struct move mmstore, *mm;
 
 	/* revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	/* initialization */
 	bflag = 2;		/* default no board */

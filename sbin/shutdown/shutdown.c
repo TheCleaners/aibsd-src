@@ -542,7 +542,7 @@ dorcshutdown(const char *arg)
 
 	(void)printf("\r\nAbout to run shutdown hooks...\r\n");
 #ifndef DEBUG
-	(void)setuid(0);
+	(void)setresuid(0, 0, 0);
 	(void)system(arg);
 #endif
 	(void)sleep(5);		/* Give operator a chance to abort this. */

@@ -154,7 +154,7 @@ main(int argc, char **argv)
 		warn("fopen %s", SNAKE_PATH_LOGFILE);
 		sleep(2);
 	}
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	(void) time(&tv);
 

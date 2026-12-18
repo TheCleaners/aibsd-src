@@ -697,8 +697,10 @@ doit(struct sockaddr *fromp, struct sockaddr *localp)
 	}
 	login_close(lc);
 #else
-	(void)setgid((gid_t)pwd->pw_gid);
-	(void)setuid((uid_t)pwd->pw_uid);
+	(void)setresgid((gid_t)pwd->pw_gid, (gid_t)pwd->pw_gid,
+	    (gid_t)pwd->pw_gid);
+	(void)setresuid((uid_t)pwd->pw_uid, (uid_t)pwd->pw_uid,
+	    (uid_t)pwd->pw_uid);
 #endif
 	endpwent();
 	if (log_success || pwd->pw_uid == 0) {

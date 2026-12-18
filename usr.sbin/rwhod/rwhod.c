@@ -627,12 +627,12 @@ drop_privs(char *newuser)
 		return 0;
 	}
 
-	if (setgid(pw->pw_gid) == -1) {
+	if (setresgid(pw->pw_gid, pw->pw_gid, pw->pw_gid) == -1) {
 		syslog(LOG_ERR, "setgid: %m");
 		return 0;
 	}
 
-	if (setuid(pw->pw_uid) == -1) {
+	if (setresuid(pw->pw_uid, pw->pw_uid, pw->pw_uid) == -1) {
 		syslog(LOG_ERR, "setuid: %m");
 		return 0;
 	}

@@ -77,7 +77,7 @@ main(void)
 	struct	passwd	*p;
 
 	/* Revoke setgid privileges */
-	setgid(getgid());
+	setresgid(getgid(), getgid(), getgid());
 
 	fd = fopen(recfile, "r");
 	if (fd == NULL)

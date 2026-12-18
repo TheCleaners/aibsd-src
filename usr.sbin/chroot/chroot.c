@@ -178,9 +178,9 @@ main(int argc, char *argv[])
 
 	if (gids && setgroups(gids, gidlist) == -1)
 		err(1, "setgroups");
-	if (group && setgid(gid) == -1)
+	if (group && setresgid(gid, gid, gid) == -1)
 		err(1, "setgid");
-	if (user && setuid(uid) == -1)
+	if (user && setresuid(uid, uid, uid) == -1)
 		err(1, "setuid");
 
 	if (argv[1]) {
