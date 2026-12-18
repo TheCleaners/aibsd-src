@@ -687,30 +687,40 @@ double		tanpi(double);
 float		tanpif(float);
 long double	tanpil(long double);
 
-/* 7.12.4, 7.12.6, 7.12.7: new forms (long double to come) */
+/* 7.12.4, 7.12.6, 7.12.7: new forms */
 double		acospi(double);
 float		acospif(float);
+long double	acospil(long double);
 double		asinpi(double);
 float		asinpif(float);
+long double	asinpil(long double);
 double		atanpi(double);
 float		atanpif(float);
+long double	atanpil(long double);
 double		atan2pi(double, double);
 float		atan2pif(float, float);
+long double	atan2pil(long double, long double);
 double		exp10(double);
 float		exp10f(float);
+long double	exp10l(long double);
 double		exp10m1(double);
 float		exp10m1f(float);
+long double	exp10m1l(long double);
 double		exp2m1(double);
 float		exp2m1f(float);
+long double	exp2m1l(long double);
 double		log10p1(double);
 float		log10p1f(float);
+long double	log10p1l(long double);
 double		log2p1(double);
 float		log2p1f(float);
+long double	log2p1l(long double);
 double		logp1(double);
 float		logp1f(float);
 long double	logp1l(long double);
 double		rsqrt(double);
 float		rsqrtf(float);
+long double	rsqrtl(long double);
 #endif /* C23 */
 
 #if defined(_NETBSD_SOURCE)

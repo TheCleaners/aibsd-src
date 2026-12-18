@@ -377,6 +377,11 @@ FAMILY(pow_l, L2_KNOWN(powl, 1, "powl loses up to ~10 bits near 1 in "
     "the directed modes (Cephes algorithm assumes round-to-nearest); "
     "goes with the CORE-MATH binary80 pow"), L2(hypotl, 1, 0), L1(cbrtl, 1, 0))
 FAMILY(erf_l, L1(erfl, 1, 0), L1(erfcl, 1, 0))
+/* lib/libm/src/s_c23l.c claims 2 ulps in round-to-nearest. */
+FAMILY(c23_l, L1(acospil, 2, 0), L1(asinpil, 2, 0), L1(atanpil, 2, 0),
+    L2(atan2pil, 2, 0), L1(exp10l, 2, 0), L1(exp10m1l, 2, 0),
+    L1(exp2m1l, 2, 0), L1(log10p1l, 2, 0), L1(log2p1l, 2, 0),
+    L1(rsqrtl, 2, 0))
 #endif
 
 ATF_TP_ADD_TCS(tp)
@@ -402,6 +407,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, log_l);
 	ATF_TP_ADD_TC(tp, pow_l);
 	ATF_TP_ADD_TC(tp, erf_l);
+	ATF_TP_ADD_TC(tp, c23_l);
 #endif
 
 	return atf_no_error();

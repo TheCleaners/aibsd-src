@@ -305,10 +305,9 @@ FUNCS = [
     ("pow", bi("pow"), 2, [(0, "max"), (-4, 4)], "pow"),
 ]
 
-# C23 additions libm has in float and double so far (binary32 and
-# binary64 tables); move each into FUNCS when its long double form
-# arrives.
-FUNCS_FD = [
+# C23 additions (CORE-MATH in float and double; long double in
+# lib/libm/src/s_c23l.c).
+FUNCS_C23 = [
     ("acospi", uni("acospi"), 1, [(-1, 1)], "acospi"),
     ("asinpi", uni("asinpi"), 1, [(-1, 1)], "asinpi"),
     ("atanpi", uni("atanpi"), 1, ["pm"], "atanpi"),
@@ -325,6 +324,21 @@ DOMS64 = {
     "exp10": [(-330, 310)],
     "exp10m1": [(-330, 310)],
     "exp2m1": [(-1080, 1025)],
+}
+# long double domains (80-bit and binary128 share the exponent range);
+# the third element is the lowest exponent sampled, so that the
+# log-uniform inputs are not nearly all too small to matter
+DOMSL = {
+    "acospi": [(-1, 1, -40)],
+    "asinpi": [(-1, 1, -40)],
+    "atanpi": [("pm", -40)],
+    "atan2pi": [("pm", -40), ("pm", -40)],
+    "exp10": [(-4960, 4933, -40)],
+    "exp10m1": [(-4960, 4933, -40)],
+    "exp2m1": [(-16500, 16385, -40)],
+    "log10p1": [(-1, "max", -40)],
+    "log2p1": [(-1, "max", -40)],
+    "rsqrt": [(0, "max")],
 }
 
 SPECIALS = ["0", "-0", "inf", "-inf", "nan", "1", "-1", "0.5", "-0.5",
@@ -359,13 +373,18 @@ def rand_in(fmt, rng, dom):
     """A random value of fmt in the domain, log-uniform in magnitude."""
     maxe = fmt.emax
     mine = fmt.emin - fmt.prec + 1
+    if isinstance(dom, tuple) and dom[0] == "pm":	# ("pm", lowest exp)
+        mine = max(mine, dom[1])
+        dom = "pm"
     if dom == "pm":
         lo_e, hi_e, sgn = mine, maxe, rng.choice((-1, 1))
         e = rng.randint(lo_e, hi_e)
         m = rng.getrandbits(fmt.prec - 1) | (1 << (fmt.prec - 1))
         m, sc = mkval(fmt, m, e)
         return "%s0x%xp%d" % ("-" if sgn < 0 else "", m, sc)
-    lo, hi = dom
+    lo, hi = dom[0], dom[1]
+    if len(dom) > 2:	# lowest exponent: skip the trivially tiny
+        mine = max(mine, dom[2])
     if hi == "max":
         hi = fractions.Fraction(2) ** (maxe + 1)
         top_e = maxe
@@ -484,9 +503,11 @@ def emit(out, cm):
         if fmt in GUARD:
             w("#if %s\n\n" % GUARD[fmt])
         for name, fn, nargs, doms, cdir in \
-                FUNCS + (FUNCS_FD if fmt in (BINARY32, BINARY64) else []):
+                FUNCS + FUNCS_C23:
             if fmt is BINARY64:
                 doms = DOMS64.get(name, doms)
+            elif fmt in (BINARY80, BINARY128):
+                doms = DOMSL.get(name, doms)
             if fmt in GUARD:
                 rng = random.Random("%d/%s%d/%s" % (SEED, fmt.tag, fmt.prec,
                                                     name))

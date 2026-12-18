@@ -1,0 +1,132 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 17, 2026
+.Dt ACOSPI 3
+.Os
+.Sh NAME
+.Nm acospi ,
+.Nm acospif ,
+.Nm acospil ,
+.Nm asinpi ,
+.Nm asinpif ,
+.Nm asinpil ,
+.Nm atanpi ,
+.Nm atanpif ,
+.Nm atanpil ,
+.Nm atan2pi ,
+.Nm atan2pif ,
+.Nm atan2pil
+.Nd inverse trigonometric functions in half-turns
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn acospi "double x"
+.Ft float
+.Fn acospif "float x"
+.Ft long double
+.Fn acospil "long double x"
+.Ft double
+.Fn asinpi "double x"
+.Ft float
+.Fn asinpif "float x"
+.Ft long double
+.Fn asinpil "long double x"
+.Ft double
+.Fn atanpi "double x"
+.Ft float
+.Fn atanpif "float x"
+.Ft long double
+.Fn atanpil "long double x"
+.Ft double
+.Fn atan2pi "double y" "double x"
+.Ft float
+.Fn atan2pif "float y" "float x"
+.Ft long double
+.Fn atan2pil "long double y" "long double x"
+.Sh DESCRIPTION
+These functions are
+.Fn acos ,
+.Fn asin ,
+.Fn atan
+and
+.Fn atan2
+divided by \(*p: they give angles in half-turns, so that
+.Fn acospi \-1
+is 1 and
+.Fn atan2pi y x
+lies in [\-1, 1].
+.Pp
+The
+.Vt float
+and
+.Vt double
+forms are correctly rounded in every rounding mode (on ports whose
+compiler lacks a 128-bit integer type, some
+.Vt double
+forms are within 2 ulps in round-to-nearest; see
+.Xr math 3 ) .
+The
+.Vt long double
+forms are within 2 ulps in round-to-nearest.
+.Sh SPECIAL VALUES
+.Bl -tag -width 12n
+.It Fn acospi 1
+is +0;
+.Fn acospi 0
+is 0.5 and
+.Fn acospi \-1
+is 1, exactly.
+.It Fn asinpi \(+-1
+is \(+-0.5;
+.Fn asinpi \(+-0
+is \(+-0.
+.It Fn atanpi \(+-\(if
+is \(+-0.5;
+.Fn atanpi \(+-1
+is \(+-0.25.
+.It Fn atan2pi y x
+is exact on the axes and diagonals: \(+-0, \(+-0.25, \(+-0.5, \(+-0.75
+and \(+-1 as for
+.Xr atan2 3 .
+.It Fn acospi x , Fn asinpi x
+for |x| > 1 return a NaN and raise
+.Dv FE_INVALID .
+.El
+.Sh SEE ALSO
+.Xr acos 3 ,
+.Xr asin 3 ,
+.Xr atan 3 ,
+.Xr atan2 3 ,
+.Xr cospi 3 ,
+.Xr math 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 .

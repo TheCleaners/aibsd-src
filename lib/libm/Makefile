@@ -367,7 +367,7 @@ COMMON_SRCS+= b_exp.c b_log.c \
 	s_cbrt.c s_cbrtf.c s_cbrtl.c \
 	s_ceil.c s_ceilf.c s_ceill.c s_copysign.c s_copysignf.c s_copysignl.c \
 	s_cos.c s_cosf.c s_cosl.c \
-	s_cospi.c s_cospif.c s_cospil.c \
+	s_cospi.c s_cospif.c s_cospil.c s_c23l.c \
 	s_erf.c s_erff.c s_erfl.c \
 	s_exp2.c s_exp2f.c s_expl.c s_exp2l.c s_expm1.c s_expm1f.c \
 	s_fabsf.c s_fabsl.c \
@@ -703,6 +703,38 @@ MLINKS+=cospi.3 cospif.3 cospi.3 cospil.3 \
 	roundeven.3 roundevenf.3 roundeven.3 roundevenl.3 \
 	sinpi.3 sinpif.3 sinpi.3 sinpil.3 \
 	tanpi.3 tanpif.3 tanpi.3 tanpil.3
+
+# C23 additions
+MAN+=	acospi.3 exp10.3 log2p1.3 rsqrt.3
+MLINKS+=acospi.3 acospif.3 \
+	acospi.3 acospil.3 \
+	acospi.3 asinpi.3 \
+	acospi.3 asinpif.3 \
+	acospi.3 asinpil.3 \
+	acospi.3 atanpi.3 \
+	acospi.3 atanpif.3 \
+	acospi.3 atanpil.3 \
+	acospi.3 atan2pi.3 \
+	acospi.3 atan2pif.3 \
+	acospi.3 atan2pil.3
+MLINKS+=exp10.3 exp10f.3 \
+	exp10.3 exp10l.3 \
+	exp10.3 exp10m1.3 \
+	exp10.3 exp10m1f.3 \
+	exp10.3 exp10m1l.3 \
+	exp10.3 exp2m1.3 \
+	exp10.3 exp2m1f.3 \
+	exp10.3 exp2m1l.3
+MLINKS+=log2p1.3 log2p1f.3 \
+	log2p1.3 log2p1l.3 \
+	log2p1.3 log10p1.3 \
+	log2p1.3 log10p1f.3 \
+	log2p1.3 log10p1l.3 \
+	log2p1.3 logp1.3 \
+	log2p1.3 logp1f.3 \
+	log2p1.3 logp1l.3
+MLINKS+=rsqrt.3 rsqrtf.3 \
+	rsqrt.3 rsqrtl.3
 
 # fenv.h interface
 MAN+=	feclearexcept.3 feenableexcept.3 fegetenv.3 fegetmode.3 fegetround.3 fenv.3

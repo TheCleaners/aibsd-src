@@ -1,0 +1,116 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" All rights reserved.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.Dd December 17, 2026
+.Dt LOG2P1 3
+.Os
+.Sh NAME
+.Nm log2p1 ,
+.Nm log2p1f ,
+.Nm log2p1l ,
+.Nm log10p1 ,
+.Nm log10p1f ,
+.Nm log10p1l ,
+.Nm logp1 ,
+.Nm logp1f ,
+.Nm logp1l
+.Nd logarithms of 1 + x
+.Sh LIBRARY
+.Lb libm
+.Sh SYNOPSIS
+.In math.h
+.Ft double
+.Fn log2p1 "double x"
+.Ft float
+.Fn log2p1f "float x"
+.Ft long double
+.Fn log2p1l "long double x"
+.Ft double
+.Fn log10p1 "double x"
+.Ft float
+.Fn log10p1f "float x"
+.Ft long double
+.Fn log10p1l "long double x"
+.Ft double
+.Fn logp1 "double x"
+.Ft float
+.Fn logp1f "float x"
+.Ft long double
+.Fn logp1l "long double x"
+.Sh DESCRIPTION
+These functions compute the base 2, base 10 and natural logarithms of
+.Li 1 + x ,
+accurate also for
+.Fa x
+near 0.
+.Fn logp1
+is
+.Xr log1p 3
+under its C23 name.
+.Pp
+The
+.Vt float
+and
+.Vt double
+forms are correctly rounded in every rounding mode (on ports whose
+compiler lacks a 128-bit integer type, some
+.Vt double
+forms are within 2 ulps in round-to-nearest; see
+.Xr math 3 ) .
+The
+.Vt long double
+forms are within 2 ulps in round-to-nearest.
+.Sh SPECIAL VALUES
+.Bl -tag -width 12n
+.It Fn log2p1 \(+-0
+is \(+-0, and likewise for the others.
+.It Fn log2p1 x
+is exact where
+.Li x + 1
+is a power of 2;
+.Fn log10p1 x
+is exact where
+.Li x + 1
+is a power of 10.
+.It x = \-1
+the result is \-\(if, with
+.Dv FE_DIVBYZERO .
+.It x < \-1
+the result is a NaN, with
+.Dv FE_INVALID .
+.El
+.Sh SEE ALSO
+.Xr exp10 3 ,
+.Xr log 3 ,
+.Xr log10 3 ,
+.Xr log1p 3 ,
+.Xr log2 3 ,
+.Xr math 3
+.Sh STANDARDS
+These functions conform to
+.St -isoC-2023 .
