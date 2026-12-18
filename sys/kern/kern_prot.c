@@ -448,9 +448,19 @@ sys_setuid(struct lwp *l, const struct sys_setuid_args *uap, register_t *retval)
 		syscallarg(uid_t) uid;
 	} */
 	uid_t uid = SCARG(uap, uid);
+	int error;
 
-	return do_setresuid(l, uid, uid, uid,
-			    ID_R_EQ_R | ID_E_EQ_R | ID_S_EQ_R);
+	/*
+	 * POSIX: a privileged caller sets the real, effective and saved
+	 * IDs; any other caller may only set the effective ID to the real
+	 * or the saved one, leaving those two alone.  Dropping a set-ID
+	 * program's extra rights for good takes setresuid() then.
+	 * The first call asks for privilege (no ID_*_EQ_* exemptions).
+	 */
+	error = do_setresuid(l, uid, uid, uid, 0);
+	if (error == EPERM)
+		error = do_setresuid(l, -1, uid, -1, ID_E_EQ_R | ID_E_EQ_S);
+	return error;
 }
 
 /* ARGSUSED */
@@ -499,9 +509,19 @@ sys_setgid(struct lwp *l, const struct sys_setgid_args *uap, register_t *retval)
 		syscallarg(gid_t) gid;
 	} */
 	gid_t gid = SCARG(uap, gid);
+	int error;
 
-	return do_setresgid(l, gid, gid, gid,
-			    ID_R_EQ_R | ID_E_EQ_R | ID_S_EQ_R);
+	/*
+	 * POSIX: a privileged caller sets the real, effective and saved
+	 * IDs; any other caller may only set the effective ID to the real
+	 * or the saved one, leaving those two alone.  Dropping a set-ID
+	 * program's extra rights for good takes setresgid() then.
+	 * The first call asks for privilege (no ID_*_EQ_* exemptions).
+	 */
+	error = do_setresgid(l, gid, gid, gid, 0);
+	if (error == EPERM)
+		error = do_setresgid(l, -1, gid, -1, ID_E_EQ_R | ID_E_EQ_S);
+	return error;
 }
 
 /* ARGSUSED */

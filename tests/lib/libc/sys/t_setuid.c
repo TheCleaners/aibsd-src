@@ -111,12 +111,126 @@ ATF_TC_BODY(setuid_root, tc)
 	}
 }
 
+/*
+ * A set-ID program: real 1001, effective and saved 1002, set up with
+ * setresuid/setresgid in a child of root.
+ */
+#define	CHECK(n, cond)	do { if (!(cond)) _exit(n); } while (0)
+
+static void
+run_child(void (*fn)(void))
+{
+	pid_t pid;
+	int sta;
+
+	pid = fork();
+	ATF_REQUIRE(pid >= 0);
+	if (pid == 0) {
+		fn();
+		_exit(0);
+	}
+	ATF_REQUIRE(waitpid(pid, &sta, 0) == pid);
+	ATF_REQUIRE_MSG(WIFEXITED(sta) && WEXITSTATUS(sta) == 0,
+	    "child failed at check %d", WIFEXITED(sta) ? WEXITSTATUS(sta) : -1);
+}
+
+static void
+saved_uid_child(void)
+{
+	uid_t r, e, s;
+
+	CHECK(1, setresuid(1001, 1002, 1002) == 0);
+	CHECK(2, seteuid(1001) == 0);
+	/* the saved ID becomes the effective one, alone */
+	CHECK(3, setuid(1002) == 0);
+	CHECK(4, getresuid(&r, &e, &s) == 0 &&
+	    r == 1001 && e == 1002 && s == 1002);
+	/* unprivileged: the real ID becomes effective, the saved ID stays */
+	CHECK(5, setuid(1001) == 0);
+	CHECK(6, getresuid(&r, &e, &s) == 0 &&
+	    r == 1001 && e == 1001 && s == 1002);
+	CHECK(7, setuid(1002) == 0);
+	/* anything else stays refused */
+	errno = 0;
+	CHECK(8, setuid(4242) == -1 && errno == EPERM);
+	/* setresuid drops all three for good */
+	CHECK(9, setresuid(1001, 1001, 1001) == 0);
+	errno = 0;
+	CHECK(10, setuid(1002) == -1 && errno == EPERM);
+	CHECK(11, seteuid(1002) == -1 && errno == EPERM);
+}
+
+static void
+saved_gid_child(void)
+{
+	gid_t r, e, s;
+
+	CHECK(1, setresgid(2001, 2002, 2002) == 0);
+	CHECK(2, setresuid(1001, 1001, 1001) == 0);
+	CHECK(3, setegid(2001) == 0);
+	CHECK(4, setgid(2002) == 0);
+	CHECK(5, getresgid(&r, &e, &s) == 0 &&
+	    r == 2001 && e == 2002 && s == 2002);
+	CHECK(6, setgid(2001) == 0);
+	CHECK(7, getresgid(&r, &e, &s) == 0 &&
+	    r == 2001 && e == 2001 && s == 2002);
+	CHECK(8, setgid(2002) == 0);
+	CHECK(9, setresgid(2001, 2001, 2001) == 0);
+	errno = 0;
+	CHECK(10, setgid(2002) == -1 && errno == EPERM);
+	CHECK(11, setegid(2002) == -1 && errno == EPERM);
+}
+
+ATF_TC(setuid_saved);
+ATF_TC_HEAD(setuid_saved, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "setuid(2) to the saved set-user-ID "
+	    "and, unprivileged, to the real ID change only the effective ID");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(setuid_saved, tc)
+{
+	run_child(saved_uid_child);
+}
+
+ATF_TC(setgid_saved);
+ATF_TC_HEAD(setgid_saved, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "setgid(2) to the saved set-group-ID "
+	    "and, unprivileged, to the real ID change only the effective ID");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(setgid_saved, tc)
+{
+	run_child(saved_gid_child);
+}
+
+ATF_TC(saved_ids_option);
+ATF_TC_HEAD(saved_ids_option, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "_POSIX_SAVED_IDS is defined and sysconf agrees");
+}
+
+ATF_TC_BODY(saved_ids_option, tc)
+{
+#if !defined(_POSIX_SAVED_IDS) || _POSIX_SAVED_IDS <= 0
+	atf_tc_fail("_POSIX_SAVED_IDS not defined > 0");
+#endif
+	ATF_REQUIRE(sysconf(_SC_SAVED_IDS) > 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, setuid_perm);
 	ATF_TP_ADD_TC(tp, setuid_real);
 	ATF_TP_ADD_TC(tp, setuid_root);
+	ATF_TP_ADD_TC(tp, setuid_saved);
+	ATF_TP_ADD_TC(tp, setgid_saved);
+	ATF_TP_ADD_TC(tp, saved_ids_option);
 
 	return atf_no_error();
 }
