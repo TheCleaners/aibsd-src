@@ -115,7 +115,7 @@
 #define	WALLOPTS	(WNOHANG|WALTSIG|WALLSIG|WNOWAIT|WNOZOMBIE|WSELECTOPTS)
 #endif /* _KERNEL */
 
-#if defined(_NETBSD_SOURCE) || defined(_XOPEN_SOURCE)
+#if defined(_NETBSD_SOURCE)	/* BSD: WAIT_ANY, union wait, W_EXITCODE() */
 /* POSIX extensions and 4.2/4.3 compatibility: */
 
 /*
@@ -176,21 +176,30 @@ union wait {
 #define w_stopval	w_S.w_Stopval
 #define w_stopsig	w_S.w_Stopsig
 
-#endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
+#endif /* _NETBSD_SOURCE */
 
 #ifndef _KERNEL
 #include <sys/cdefs.h>
 
 __BEGIN_DECLS
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)
 struct rusage;	/* forward declaration */
+#endif
+#if defined(_NETBSD_SOURCE)
 struct wrusage;
+#endif
 
 pid_t	wait(int *);
 pid_t	waitpid(pid_t, int *, int);
 int	waitid(idtype_t, id_t, siginfo_t *, int);
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 #ifndef __LIBC12_SOURCE__
+/* wait3() left POSIX in Issue 7; wait4() and wait6() are BSD. */
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)
 pid_t	wait3(int *, int, struct rusage *) __RENAME(__wait350);
+#endif
+#if defined(_NETBSD_SOURCE)
 pid_t	wait4(pid_t, int *, int, struct rusage *) __RENAME(__wait450);
 pid_t	wait6(idtype_t, id_t, int *, int, struct wrusage *, siginfo_t *);
 #endif

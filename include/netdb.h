@@ -224,11 +224,14 @@ struct addrinfo {
 #define	NETDB_INTERNAL	-1	/*%< see errno */
 #define	NETDB_SUCCESS	0	/*%< no problem */
 #endif
-#define	NO_ADDRESS	NO_DATA		/* no address, look for MX record */
+/* h_errno and gethostby*() left POSIX in Issue 7. */
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)
 #define	HOST_NOT_FOUND	1 /*%< Authoritative Answer Host not found */
 #define	TRY_AGAIN	2 /*%< Non-Authoritive Host not found, or SERVERFAIL */
 #define	NO_RECOVERY	3 /*%< Non recoverable errors, FORMERR, REFUSED, NOTIMP */
 #define	NO_DATA		4 /*%< Valid name, no data record of requested type */
+#endif
 #if defined(_NETBSD_SOURCE)
 #define	NO_ADDRESS	NO_DATA		/*%< no address, look for MX record */
 #endif
@@ -238,21 +241,29 @@ struct addrinfo {
  */
 #if (_POSIX_C_SOURCE - 0) >= 200112L || (_XOPEN_SOURCE - 0) >= 520 || \
     defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE)
 #define	EAI_ADDRFAMILY	 1	/*%< address family for hostname not supported */
+#endif
 #define	EAI_AGAIN	 2	/*%< temporary failure in name resolution */
 #define	EAI_BADFLAGS	 3	/*%< invalid value for ai_flags */
 #define	EAI_FAIL	 4	/*%< non-recoverable failure in name resolution */
 #define	EAI_FAMILY	 5	/*%< ai_family not supported */
 #define	EAI_MEMORY	 6	/*%< memory allocation failure */
+#if defined(_NETBSD_SOURCE)
 #define	EAI_NODATA	 7	/*%< no address associated with hostname */
+#endif
 #define	EAI_NONAME	 8	/*%< hostname nor servname provided, or not known */
 #define	EAI_SERVICE	 9	/*%< servname not supported for ai_socktype */
 #define	EAI_SOCKTYPE	10	/*%< ai_socktype not supported */
 #define	EAI_SYSTEM	11	/*%< system error returned in errno */
+#if defined(_NETBSD_SOURCE)
 #define	EAI_BADHINTS	12	/* invalid value for hints */
 #define	EAI_PROTOCOL	13	/* resolved protocol is unknown */
+#endif
 #define	EAI_OVERFLOW	14	/* argument buffer overflow */
+#if defined(_NETBSD_SOURCE)
 #define	EAI_MAX		15
+#endif
 #endif /* _POSIX_C_SOURCE >= 200112 || _XOPEN_SOURCE >= 520 || _NETBSD_SOURCE */
 
 /*%
@@ -273,10 +284,6 @@ struct addrinfo {
 #define	AI_MASK	\
     (AI_PASSIVE | AI_CANONNAME | AI_NUMERICHOST | AI_NUMERICSERV | \
     AI_ADDRCONFIG | AI_ALL | AI_V4MAPPED | AI_SRV)
-#else
-#define	AI_MASK	\
-    (AI_PASSIVE | AI_CANONNAME | AI_NUMERICHOST | AI_NUMERICSERV | \
-    AI_ADDRCONFIG | AI_ALL | AI_V4MAPPED)
 #endif
 #endif
 
@@ -298,7 +305,9 @@ struct addrinfo {
 #define	NI_NAMEREQD	0x00000004
 #define	NI_NUMERICSERV	0x00000008
 #define	NI_DGRAM	0x00000010
+#if defined(_NETBSD_SOURCE)
 #define	NI_WITHSCOPEID	0x00000020	/* Obsolete. */
+#endif
 #define	NI_NUMERICSCOPE	0x00000040
 
 /*%
@@ -320,8 +329,11 @@ void		endservent(void);
 void		freehostent(struct hostent *);
 #endif
 #endif
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)
 struct hostent	*gethostbyaddr(const void *, socklen_t, int);
 struct hostent	*gethostbyname(const char *);
+#endif
 #if defined(_NETBSD_SOURCE)
 struct hostent	*gethostbyname2(const char *, int);
 #endif
@@ -354,7 +366,9 @@ int		getaddrinfo(const char * __restrict, const char * __restrict,
 int		getnameinfo(const struct sockaddr * __restrict, socklen_t,
 				 char * __restrict, socklen_t,
 				 char * __restrict, socklen_t, int);
+#if defined(_NETBSD_SOURCE)
 struct addrinfo *allocaddrinfo(socklen_t);
+#endif
 void		freeaddrinfo(struct addrinfo *);
 const char	*gai_strerror(int);
 #endif

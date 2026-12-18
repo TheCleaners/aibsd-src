@@ -167,17 +167,24 @@ sigfillset(sigset_t *set)
     (_XOPEN_SOURCE - 0) >= 500 || (_POSIX_C_SOURCE - 0) >= 200809L || \
     defined(_NETBSD_SOURCE)
 int	killpg(pid_t, int);
-int	siginterrupt(int, int);
-int	sigstack(const struct sigstack *, struct sigstack *);
 #ifndef __LIBC12_SOURCE__
 int	sigaltstack(const stack_t * __restrict, stack_t * __restrict)
     __RENAME(__sigaltstack14);
 #endif
+#if defined(_NETBSD_SOURCE)
+int	sigstack(const struct sigstack *, struct sigstack *);
+#endif
+/* Removed in POSIX.1-2024. */
+#if (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800) || \
+    ((_POSIX_C_SOURCE - 0) >= 200809L && (_POSIX_C_SOURCE - 0) < 202405L) || \
+    defined(_NETBSD_SOURCE)
+int	siginterrupt(int, int);
 int	sighold(int);
 int	sigignore(int);
 int	sigpause(int);
 int	sigrelse(int);
 void	(*sigset (int, void (*)(int)))(int);
+#endif
 #endif /* _XOPEN_SOURCE_EXTENDED || _XOPEN_SOURCE >= 500
 	* || _POSIX_C_SOURCE >= 200809L || _NETBSD_SOURCE
 	*/

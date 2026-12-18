@@ -230,17 +230,23 @@ void	 srandom(unsigned int) __RENAME(__srandom60);
 int	 mkostemps(char *, int, int);
 #endif
 
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)	/* removed in Issue 7 */
 char	*mktemp(char *)
 #ifdef __MKTEMP_OK__
 	__RENAME(_mktemp)
 #endif
 	;
+#endif
 
 void	 setkey(const char *);
 
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)	/* removed in Issue 6 */
 int	 ttyslot(void);
 
 void	*valloc(size_t);		/* obsoleted by malloc() */
+#endif
 
 int	 grantpt(int);
 int	 unlockpt(int);

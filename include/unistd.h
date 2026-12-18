@@ -95,11 +95,14 @@ int	chown(const char *, uid_t, gid_t);
 #endif /* defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) */
 int	 close(int);
 size_t	 confstr(int, char *, size_t);
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)
 #ifndef __CUSERID_DECLARED
 #define __CUSERID_DECLARED
 /* also declared in stdio.h */
 char	*cuserid(char *);	/* obsolete */
 #endif /* __CUSERID_DECLARED */
+#endif
 int	 dup(int);
 int	 dup2(int, int);
 int	 execl(const char *, const char *, ...) __null_sentinel;
@@ -220,9 +223,11 @@ int	 fsync(int);
 #if (_POSIX_C_SOURCE - 0) >= 199506L || (_XOPEN_SOURCE - 0) >= 500 || \
     defined(_REENTRANT) || defined(_NETBSD_SOURCE)
 int	 ttyname_r(int, char *, size_t);
+#if defined(_NETBSD_SOURCE)	/* POSIX: <pthread.h> only */
 #ifndef __PTHREAD_ATFORK_DECLARED
 #define __PTHREAD_ATFORK_DECLARED
 int	 pthread_atfork(void (*)(void), void (*)(void), void (*)(void));
+#endif
 #endif
 #endif
 
@@ -230,8 +235,11 @@ int	 pthread_atfork(void (*)(void), void (*)(void), void (*)(void));
  * X/Open Portability Guide, all issues
  */
 #if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
-int	 chroot(const char *);
 int	 nice(int);
+#endif
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)	/* removed in Issue 6 */
+int	 chroot(const char *);
 #endif
 
 
@@ -241,6 +249,9 @@ int	 nice(int);
 #if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 __aconst char *crypt(const char *, const char *);
 void	 encrypt(char *, int);
+#endif
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)
 char	*getpass(const char *);
 #endif
 #if defined(_XOPEN_SOURCE) || (_POSIX_C_SOURCE - 0) >= 200809L || \
@@ -264,27 +275,35 @@ typedef __intptr_t      intptr_t;
 #define F_TLOCK		2
 #define F_TEST		3
 
-int	 brk(void *);
-int	 getdtablesize(void);
 long	 gethostid(void);
-__pure int
-	 getpagesize(void);		/* legacy */
 int	 lockf(int, int, off_t);
-void	*sbrk(intptr_t);
-/* XXX prototype wrong! */
-int	 setpgrp(pid_t, pid_t);			/* obsoleted by setpgid() */
 int	 setregid(gid_t, gid_t);
 int	 setreuid(uid_t, uid_t);
 void	 swab(const void * __restrict, void * __restrict, ssize_t);
 void	 sync(void);
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)	/* removed in Issue 6 */
+int	 brk(void *);
+int	 getdtablesize(void);
+__pure int
+	 getpagesize(void);		/* legacy */
+void	*sbrk(intptr_t);
+#endif
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 700)	/* removed in Issue 7 */
 useconds_t ualarm(useconds_t, useconds_t);
 int	 usleep(useconds_t);
 #ifndef __LIBC12_SOURCE__
 pid_t	 vfork(void) __RENAME(__vfork14) __returns_twice;
 #endif
-
 #ifndef __AUDIT__
 char	*getwd(char *);				/* obsoleted by getcwd() */
+#endif
+#endif
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800)	/* removed in Issue 8 */
+/* XXX prototype wrong! */
+int	 setpgrp(pid_t, pid_t);			/* obsoleted by setpgid() */
 #endif
 #endif /* _XOPEN_SOURCE_EXTENDED || _XOPEN_SOURCE >= 500 || _NETBSD_SOURCE */
 

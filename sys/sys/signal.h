@@ -268,9 +268,7 @@ typedef	void (*sig_t)(int);	/* type of signal function */
 	* || _POSIX_C_SOURCE >= 200809L || _NETBSD_SOURCE
 	*/
 
-#if (defined(_XOPEN_SOURCE) && defined(_XOPEN_SOURCE_EXTENDED)) || \
-    (_XOPEN_SOURCE - 0) >= 500 || (_POSIX_C_SOURCE - 0) >= 200809L || \
-    defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE)	/* sigstack() left POSIX in Issue 6 */
 /*
  * Structure used in sigstack call.
  */

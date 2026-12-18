@@ -260,13 +260,16 @@ typedef union siginfo {
 #define	CLD_STOPPED	5	/* Child has stopped			*/
 #define	CLD_CONTINUED	6	/* Stopped child has continued		*/
 
-/* SIGIO */
+/* SIGIO; left POSIX with STREAMS in Issue 8 */
+#if defined(_NETBSD_SOURCE) || defined(_KERNEL) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800)
 #define	POLL_IN		1	/* Data input available			*/
 #define	POLL_OUT	2	/* Output buffers available		*/
 #define	POLL_MSG	3	/* Input message available		*/
 #define	POLL_ERR	4	/* I/O Error				*/
 #define	POLL_PRI	5	/* High priority input available	*/
 #define	POLL_HUP	6	/* Device disconnected			*/
+#endif
 
 
 /** si_code */

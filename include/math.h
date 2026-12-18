@@ -38,7 +38,9 @@ union __long_double_u {
 
 #include <machine/math.h>		/* may use __float_u, __double_u,
 					   or __long_double_u */
-#include <limits.h>			/* for INT_{MIN,MAX} */
+#if defined(_NETBSD_SOURCE)
+#include <limits.h>
+#endif
 
 #if (!defined(_ANSI_SOURCE) && !defined(_POSIX_C_SOURCE) && \
     !defined(_XOPEN_SOURCE)) || ((_POSIX_C_SOURCE - 0) >= 200809L || \
@@ -147,8 +149,8 @@ extern const union __float_u __nanf;
 #endif
 
 /* 7.12#8 ilogb exceptional input result value macros */
-#define	FP_ILOGB0	INT_MIN
-#define	FP_ILOGBNAN	INT_MAX
+#define	FP_ILOGB0	(-__INT_MAX__ - 1)	/* INT_MIN, without <limits.h> */
+#define	FP_ILOGBNAN	__INT_MAX__
 
 /* 7.12#9 error handling (__math_errhandling from machine/math.h) */
 #define	MATH_ERRNO		1
@@ -214,9 +216,12 @@ extern const union __float_u __nanf;
  * XOPEN/SVID
  */
 #if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
-#define	MAXFLOAT	((float)3.40282346638528860e+38)
 extern int signgam;
 #endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800)	/* removed in Issue 8 */
+#define	MAXFLOAT	((float)3.40282346638528860e+38)
+#endif
 
 #if defined(_NETBSD_SOURCE)
 enum fdversion {fdlibm_ieee = -1, fdlibm_svid, fdlibm_xopen, fdlibm_posix};
@@ -305,9 +310,12 @@ double	erfc(double);
 double	hypot(double, double);
 #endif
 
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
-int	finite(double);
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)
+int	finite(double);		/* never POSIX; gamma() removed in Issue 6 */
 double	gamma(double);
+#endif
+#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 double	j0(double);
 double	j1(double);
 double	jn(int, double);
@@ -315,9 +323,10 @@ double	y0(double);
 double	y1(double);
 double	yn(int, double);
 
-#if (_XOPEN_SOURCE - 0) >= 500 || defined(_NETBSD_SOURCE)
-double	scalb(double, double);
-#endif /* (_XOPEN_SOURCE - 0) >= 500 || defined(_NETBSD_SOURCE)*/
+#if ((_XOPEN_SOURCE - 0) >= 500 && (_XOPEN_SOURCE - 0) < 700) || \
+    defined(_NETBSD_SOURCE)
+double	scalb(double, double);	/* removed in Issue 7 */
+#endif
 #endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
 
 /*
@@ -590,8 +599,8 @@ long double	fminimum_mag_numl(long double, long double);
 #define	FP_INT_TONEAREST		4
 
 /* 7.12#19 llogb exceptional input result value macros */
-#define	FP_LLOGB0	LONG_MIN
-#define	FP_LLOGBNAN	LONG_MAX
+#define	FP_LLOGB0	(-__LONG_MAX__ - 1L)	/* LONG_MIN */
+#define	FP_LLOGBNAN	__LONG_MAX__
 
 /* 7.12.3.3 int iscanonical(real-floating x) */
 #ifdef __HAVE_LONG_DOUBLE
@@ -792,7 +801,7 @@ void		sincosl(long double, long double *, long double *);
 
 #endif /* _NETBSD_SOURCE */
 
-#if defined(_NETBSD_SOURCE) || defined(_REENTRANT)
+#if defined(_NETBSD_SOURCE)	/* not POSIX; _REENTRANT comes with any POSIX build */
 /*
  * Reentrant version of gamma & lgamma; passes signgam back by reference
  * as the second argument; user must allocate space for signgam.
@@ -830,7 +839,7 @@ float	significandf(float);
 float	dremf(float, float);
 #endif /* _NETBSD_SOURCE */
 
-#if defined(_NETBSD_SOURCE) || defined(_REENTRANT)
+#if defined(_NETBSD_SOURCE)	/* not POSIX; _REENTRANT comes with any POSIX build */
 /*
  * Float versions of reentrant version of gamma & lgamma; passes
  * signgam back by reference as the second argument; user must

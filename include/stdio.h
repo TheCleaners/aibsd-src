@@ -199,7 +199,8 @@ __END_DECLS
 #define	FILENAME_MAX	1024	/* must be <= PATH_MAX <sys/syslimits.h> */
 
 /* System V/ANSI C; this is the wrong way to do this, do *not* use these. */
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800)	/* removed with tempnam() in Issue 8 */
 #define	P_tmpdir	"/tmp/"
 #endif
 #define	L_tmpnam	1024	/* XXX must be == PATH_MAX */
@@ -274,7 +275,10 @@ int	 vprintf(const char * __restrict, __va_list)
 		__printflike(1, 0);
 
 #ifndef __AUDIT__
-char	*gets(char *);
+#if (!defined(__cplusplus) && (__STDC_VERSION__ - 0) < 201112L) || \
+    defined(_NETBSD_SOURCE)
+char	*gets(char *);		/* removed in C11 and POSIX.1-2024 */
+#endif
 int	 sprintf(char * __restrict, const char * __restrict, ...)
 		__printflike(2, 3);
 char	*tmpnam(char *);
@@ -300,15 +304,21 @@ int	 fsetpos(FILE *, const fpos_t *) __RENAME(__fsetpos50);
 #if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
     defined(_NETBSD_SOURCE)
 #define	L_ctermid	1024	/* size for ctermid(); PATH_MAX */
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)
 #define L_cuserid	9	/* size for cuserid(); UT_NAMESIZE + 1 */
+#endif
 
 __BEGIN_DECLS
 char	*ctermid(char *);
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)
 #ifndef __CUSERID_DECLARED
 #define __CUSERID_DECLARED
 /* also declared in unistd.h */
 char	*cuserid(char *);
 #endif /* __CUSERID_DECLARED */
+#endif /* cuserid() left POSIX in Issue 6 */
 FILE	*fdopen(int, const char *);
 int	 fileno(FILE *);
 __END_DECLS
@@ -364,13 +374,17 @@ __END_DECLS
 /*
  * Functions defined in XPG4.2.
  */
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800)
 __BEGIN_DECLS
-int	 getw(FILE *);
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 600)
+int	 getw(FILE *);		/* removed in Issue 6 */
 int	 putw(int, FILE *);
+#endif
 
 #ifndef __AUDIT__
-char	*tempnam(const char *, const char *);
+char	*tempnam(const char *, const char *);	/* removed in Issue 8 */
 #endif
 __END_DECLS
 #endif
