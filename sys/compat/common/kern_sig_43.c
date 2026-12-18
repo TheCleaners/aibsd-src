@@ -126,9 +126,8 @@ compat_43_sigstack_to_sigaltstack(const struct sigstack *ss, stack_t *sa)
 	memset(sa, 0, sizeof(*sa));
 	sa->ss_sp = ss->ss_sp;
 	sa->ss_size = SIGSTKSZ;	/* Use the recommended size */
+	/* Whether the caller runs on the stack is the kernel's to know. */
 	sa->ss_flags = 0;
-	if (ss->ss_onstack)
-		sa->ss_flags |= SS_ONSTACK;
 }
 
 void

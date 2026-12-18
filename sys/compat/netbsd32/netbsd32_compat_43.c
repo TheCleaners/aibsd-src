@@ -718,7 +718,8 @@ compat_43_netbsd32_osigstack(struct lwp *l, const struct compat_43_netbsd32_osig
 			return error;
 		nsa.ss_sp = NETBSD32PTR64(ss32.ss_sp);
 		nsa.ss_size = SIGSTKSZ; /* Use the recommended size */
-		nsa.ss_flags = ss32.ss_onstack ? SS_ONSTACK : 0;
+		/* Whether the caller runs on it is the kernel's to know. */
+		nsa.ss_flags = 0;
 		error = sigaltstack1(l, &nsa, &osa);
 	} else
 		error = sigaltstack1(l, NULL, &osa);

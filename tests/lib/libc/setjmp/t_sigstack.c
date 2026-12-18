@@ -30,6 +30,7 @@
 __RCSID("$NetBSD: t_sigstack.c,v 1.26 2026/03/23 20:58:47 skrll Exp $");
 
 #include <dlfcn.h>
+#include <errno.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stddef.h>
@@ -109,9 +110,10 @@ on_sigusr1(int signo, siginfo_t *si, void *ctx)
 
 	/*
 	 * Ensure that the signal handler was called in the alternate
-	 * signal stack.
+	 * signal stack.  Leaving the handler by longjmp leaves the
+	 * stack too, so every entry uses the same one.
 	 */
-	ssp = &ss[nentries];
+	ssp = &ss[0];
 	ATF_REQUIRE_MSG((fp >= ssp->ss_sp &&
 		fp < (void *)((char *)ssp->ss_sp + ssp->ss_size)),
 	    "sigaltstack failed to take effect on entry %u --"
@@ -151,13 +153,16 @@ on_sigusr1(int signo, siginfo_t *si, void *ctx)
 		RL(raise(SIGUSR1));
 
 	/*
-	 * Set up the next sigaltstack.  We can't reuse the current one
-	 * for the next signal handler re-entry until the system clears
-	 * the SS_ONSTACK process state -- which normal return from
-	 * signal handler does, but which longjmp does not.  So to keep
-	 * it simple (ha), we just use another sigaltstack.
+	 * The stack the handler runs on cannot be changed from here
+	 * (EPERM), and need not be.
 	 */
-	RL(sigaltstack(&ss[nentries], NULL));
+	{
+		stack_t cur;
+
+		ATF_REQUIRE_ERRNO(EPERM, sigaltstack(&ss[1], NULL) == -1);
+		RL(sigaltstack(NULL, &cur));
+		ATF_REQUIRE((cur.ss_flags & SS_ONSTACK) != 0);
+	}
 
 	/*
 	 * Jump back to the original context.

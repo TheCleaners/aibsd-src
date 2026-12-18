@@ -479,6 +479,13 @@ struct sigframe {
 	ucontext_t sf_uc;
 };
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)l->l_md.md_tf->tf_out[6];
+}
+
 void
 sendsig_siginfo(const ksiginfo_t *ksi, const sigset_t *mask)
 {

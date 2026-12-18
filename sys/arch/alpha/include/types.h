@@ -68,6 +68,7 @@ typedef __register_t	register_t;
 #define	__SIMPLELOCK_LOCKED	1
 #define	__SIMPLELOCK_UNLOCKED	0
 
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_NEW_STYLE_BUS_H
 #define	__HAVE_ATOMIC_OPERATIONS
 #define	__HAVE_MEMBAR_DATADEP_CONSUMER

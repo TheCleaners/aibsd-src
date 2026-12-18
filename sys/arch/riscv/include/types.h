@@ -89,6 +89,7 @@ typedef __int32_t	__register_t;
 #define	__HAVE_COMMON___TLS_GET_ADDR
 #define	__HAVE_COMPAT_NETBSD32
 #define	__HAVE_CPU_COUNTER
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_CPU_LWP_SETPRIVATE
 #if 0

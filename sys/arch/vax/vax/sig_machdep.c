@@ -191,6 +191,13 @@ setupstack_siginfo3(const struct ksiginfo *ksi, const sigset_t *mask, int vers,
 	return sp;
 };
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)l->l_md.md_utf->tf_sp;
+}
+
 void
 sendsig_sighelper(const ksiginfo_t *ksi, const sigset_t *mask)
 {

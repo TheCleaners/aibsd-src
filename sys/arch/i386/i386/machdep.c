@@ -664,6 +664,13 @@ buildcontext(struct lwp *l, int sel, void *catcher, void *fp)
 	fpu_sigreset(l);
 }
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)l->l_md.md_regs->tf_esp;
+}
+
 void
 sendsig_siginfo(const ksiginfo_t *ksi, const sigset_t *mask)
 {

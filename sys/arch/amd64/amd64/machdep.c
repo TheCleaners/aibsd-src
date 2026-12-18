@@ -652,6 +652,13 @@ sendsig_sigcontext(const ksiginfo_t *ksi, const sigset_t *mask)
  *	PR kern/60539: XSAVE changes break ucontext userspace API
  *	https://gnats.NetBSD.org/60539
  */
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)l->l_md.md_regs->tf_rsp;
+}
+
 void
 sendsig_siginfo(const ksiginfo_t *ksi, const sigset_t *mask)
 {

@@ -48,6 +48,13 @@ __KERNEL_RCSID(0, "$NetBSD: sig_machdep.c,v 1.26 2025/04/25 00:26:59 riastradh E
 #include <mips/regnum.h>
 #include <mips/locore.h>
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)l->l_md.md_utf->tf_regs[_R_SP];
+}
+
 void *
 getframe(struct lwp *l, int sig, int *onstack, size_t size, size_t align)
 {

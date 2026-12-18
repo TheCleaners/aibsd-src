@@ -734,6 +734,7 @@ getucontext(struct lwp *l, ucontext_t *ucp)
 	 * in the System V Interface Definition appears to allow returning
 	 * the main context stack.
 	 */
+	sigstk_sync(l);
 	if ((l->l_sigstk.ss_flags & SS_ONSTACK) == 0) {
 		ucp->uc_stack.ss_sp = (void *)l->l_proc->p_stackbase;
 		ucp->uc_stack.ss_size = ctob(l->l_proc->p_vmspace->vm_ssize);
@@ -1507,12 +1508,40 @@ discard:
 	return error;
 }
 
+/*
+ * sigstk_sync:
+ *
+ *	SS_ONSTACK in l_sigstk tells whether the thread runs on its
+ *	signal stack.  sendsig() sets it and a return from the handler
+ *	clears it, but a handler left by longjmp(3) leaves the stack
+ *	with the flag still set.  Where the port can tell the user
+ *	stack pointer, derive the flag from it before it is used.
+ */
+void
+sigstk_sync(struct lwp *l)
+{
+#ifdef __HAVE_CPU_LWP_USER_SP
+	stack_t *ss = &l->l_sigstk;
+
+	KASSERT(mutex_owned(l->l_proc->p_lock));
+
+	if (l != curlwp || (l->l_flag & LW_SYSTEM) != 0 ||
+	    (ss->ss_flags & SS_DISABLE) != 0)
+		return;
+	if (cpu_lwp_user_sp(l) - (vaddr_t)ss->ss_sp < ss->ss_size)
+		ss->ss_flags |= SS_ONSTACK;
+	else
+		ss->ss_flags &= ~SS_ONSTACK;
+#endif
+}
+
 void
 kpsendsig(struct lwp *l, const ksiginfo_t *ksi, const sigset_t *mask)
 {
 	struct proc *p = l->l_proc;
 
 	KASSERT(mutex_owned(p->p_lock));
+	sigstk_sync(l);
 	(*p->p_emul->e_sendsig)(ksi, mask);
 }
 

@@ -82,6 +82,7 @@ typedef	unsigned char		__cpu_simple_lock_nv_t;
 
 #define	__HAVE_NEW_STYLE_BUS_H
 #define	__HAVE_CPU_COUNTER
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_CPU_ELF_HWCAP
 #define	__HAVE_CPU_BOOTCONF

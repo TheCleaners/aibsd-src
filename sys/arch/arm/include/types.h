@@ -83,6 +83,7 @@ typedef	int		__register_t;
 #define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_MINIMAL_EMUL
 #define	__HAVE_NEW_STYLE_BUS_H
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_OLD_DISKLABEL
 #define	__HAVE_SYSCALL_INTERN
 #define	__HAVE_TLS_VARIANT_I

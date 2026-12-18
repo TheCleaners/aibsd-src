@@ -694,9 +694,8 @@ linux_to_native_sigaltstack(stack_t *bss, const struct linux_sigaltstack *lss)
 {
 	bss->ss_sp = lss->ss_sp;
 	bss->ss_size = lss->ss_size;
-	if (lss->ss_flags & LINUX_SS_ONSTACK)
-	    bss->ss_flags = SS_ONSTACK;
-	else if (lss->ss_flags & LINUX_SS_DISABLE)
+	/* Linux takes SS_ONSTACK as 0 for old programs. */
+	if (lss->ss_flags & LINUX_SS_DISABLE)
 	    bss->ss_flags = SS_DISABLE;
 	else
 	    bss->ss_flags = 0;
@@ -728,6 +727,10 @@ linux_sys_sigaltstack(struct lwp *l, const struct linux_sys_sigaltstack_args *ua
 	struct proc *p = l->l_proc;
 	int error = 0;
 
+	mutex_enter(p->p_lock);
+	sigstk_sync(l);
+	mutex_exit(p->p_lock);
+
 	if (SCARG(uap, oss)) {
 		native_to_linux_sigaltstack(&ss, &l->l_sigstk);
 		if ((error = copyout(&ss, SCARG(uap, oss), sizeof(ss))) != 0)
@@ -741,12 +744,11 @@ linux_sys_sigaltstack(struct lwp *l, const struct linux_sys_sigaltstack_args *ua
 
 		mutex_enter(p->p_lock);
 
-		if (nss.ss_flags & ~SS_ALLBITS)
-			error = EINVAL;
-		else if (nss.ss_flags & SS_DISABLE) {
-			if (l->l_sigstk.ss_flags & SS_ONSTACK)
-				error = EINVAL;
-		} else if (nss.ss_size < LINUX_MINSIGSTKSZ)
+		sigstk_sync(l);
+		if (l->l_sigstk.ss_flags & SS_ONSTACK)
+			error = EPERM;
+		else if ((nss.ss_flags & SS_DISABLE) == 0 &&
+		    nss.ss_size < LINUX_MINSIGSTKSZ)
 			error = ENOMEM;
 
 		if (error == 0)

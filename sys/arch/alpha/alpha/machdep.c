@@ -1468,6 +1468,14 @@ regdump(struct trapframe *framep)
 
 
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	KASSERT(l == curlwp);
+	return (vaddr_t)alpha_pal_rdusp();
+}
+
 void *
 getframe(const struct lwp *l, int sig, int *onstack, size_t size, size_t align)
 {

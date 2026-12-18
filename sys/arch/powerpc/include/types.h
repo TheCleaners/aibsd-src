@@ -78,6 +78,7 @@ typedef __uint32_t tlb_asid_t;		/* for booke */
 #define	__SIMPLELOCK_LOCKED	1
 #define	__SIMPLELOCK_UNLOCKED	0
 
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_CPU_COUNTER
 #define	__HAVE_NEW_STYLE_BUS_H
 #define	__HAVE_SYSCALL_INTERN

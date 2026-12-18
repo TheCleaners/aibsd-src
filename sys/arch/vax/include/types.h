@@ -72,6 +72,7 @@ typedef int	__register_t;
 /* The VAX does not have strict alignment requirements. */
 #define	__NO_STRICT_ALIGNMENT
 
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_DEVICE_REGISTER
 #define	__HAVE_SYSCALL_INTERN
 #define	__HAVE_FAST_SOFTINTS

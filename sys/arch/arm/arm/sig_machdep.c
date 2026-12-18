@@ -84,6 +84,13 @@ getframe(struct lwp *l, int sig, int *onstack)
  * resets the signal mask, the stack, and the
  * frame pointer, it returns to the user specified pc.
  */
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)lwp_trapframe(l)->tf_usr_sp;
+}
+
 void
 sendsig_siginfo(const ksiginfo_t *ksi, const sigset_t *mask)
 {

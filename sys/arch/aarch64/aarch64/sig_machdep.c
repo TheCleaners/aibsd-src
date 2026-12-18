@@ -42,6 +42,16 @@ __KERNEL_RCSID(1, "$NetBSD: sig_machdep.c,v 1.9 2024/04/14 12:51:16 skrll Exp $"
 
 #include <aarch64/frame.h>
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+	const struct trapframe * const tf = lwp_trapframe(l);
+
+	if ((l->l_proc->p_flag & PK_32) != 0)
+		return (vaddr_t)(uint32_t)tf->tf_reg[13];
+	return (vaddr_t)tf->tf_sp;
+}
+
 void
 sendsig_siginfo(const ksiginfo_t *ksi, const sigset_t *mask)
 {

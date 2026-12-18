@@ -710,16 +710,22 @@ sigaltstack1(struct lwp *l, const stack_t *nss, stack_t *oss)
 
 	mutex_enter(p->p_lock);
 
+	sigstk_sync(l);
 	if (oss)
 		*oss = l->l_sigstk;
 
 	if (nss) {
-		if (nss->ss_flags & ~SS_ALLBITS)
+		/*
+		 * SS_ONSTACK is state the kernel keeps, never a request:
+		 * a caller setting it is refused, and so is any change
+		 * to the stack the thread is running on.
+		 */
+		if (nss->ss_flags & ~SS_DISABLE)
 			error = EINVAL;
-		else if (nss->ss_flags & SS_DISABLE) {
-			if (l->l_sigstk.ss_flags & SS_ONSTACK)
-				error = EINVAL;
-		} else if (nss->ss_size < MINSIGSTKSZ)
+		else if (l->l_sigstk.ss_flags & SS_ONSTACK)
+			error = EPERM;
+		else if ((nss->ss_flags & SS_DISABLE) == 0 &&
+		    nss->ss_size < MINSIGSTKSZ)
 			error = ENOMEM;
 
 		if (!error)

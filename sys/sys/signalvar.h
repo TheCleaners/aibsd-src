@@ -166,6 +166,10 @@ void	sigsuspendsetup(struct lwp *, const sigset_t *);
 void	sigsuspendteardown(struct lwp *);
 int	sigsuspend1(struct lwp *, const sigset_t *);
 int	sigaltstack1(struct lwp *, const stack_t *, stack_t *);
+void	sigstk_sync(struct lwp *);
+#ifdef __HAVE_CPU_LWP_USER_SP
+vaddr_t	cpu_lwp_user_sp(struct lwp *);
+#endif
 int	sigismasked(struct lwp *, int);
 
 int	sigget(sigpend_t *, ksiginfo_t *, int, const sigset_t *);

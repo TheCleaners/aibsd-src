@@ -412,6 +412,17 @@ SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 	               CTL_MACHDEP, CPU_VIS, CTL_EOL);
 }
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	const uint64_t sp = l->l_md.md_tf->tf_out[6];
+
+	if ((l->l_proc->p_flag & PK_32) != 0)
+		return (vaddr_t)(uint32_t)sp;
+	return (vaddr_t)(sp + BIAS);
+}
+
 void *
 getframe(struct lwp *l, int sig, int *onstack)
 {

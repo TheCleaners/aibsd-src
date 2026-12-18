@@ -121,6 +121,7 @@ typedef unsigned long int	__register_t;
 
 #endif /* _LOCORE */
 
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_NEW_STYLE_BUS_H
 #define	__HAVE_SYSCALL_INTERN
 #define	__GENERIC_SOFT_INTERRUPTS_ALL_LEVELS

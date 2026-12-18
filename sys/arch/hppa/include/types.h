@@ -85,6 +85,7 @@ typedef int			__register_t;
 
 #define	__MACHINE_STACK_GROWS_UP	/* stack grows to higher addresses */
 #ifndef _KERNEL				/* 64-bit CAS requires FPU */
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_ATOMIC64_OPS
 #endif
 #define	__HAVE_BUS_SPACE_8

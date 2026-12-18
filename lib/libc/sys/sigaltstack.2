@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)sigaltstack.2	8.2 (Berkeley) 5/1/95
 .\"
-.Dd October 31, 2021
+.Dd December 18, 2026
 .Dt SIGALTSTACK 2
 .Os
 .Sh NAME
@@ -78,12 +78,13 @@ is set in
 and
 .Fa ss_size
 are ignored and the signal stack will be disabled.
-Trying to disable an active stack will cause
-.Nm
-to return \-1 with
-.Va errno
-set to
-.Er EINVAL .
+Otherwise
+.Fa ss_flags
+must be 0.
+.Dv SS_ONSTACK
+reports state the system keeps and cannot be set.
+While the thread is executing on its signal stack, the stack can be
+neither changed nor disabled.
 A disabled stack will cause all signals to be
 taken on the regular user stack.
 If the stack is later re-enabled then all signals that were specified
@@ -146,10 +147,21 @@ or
 points to memory that is not a valid part of the process
 address space.
 .It Bq Er EINVAL
-An attempt was made to disable an active stack.
+.Fa ss
+is not a null pointer and its
+.Fa ss_flags
+has
+.Dv SS_ONSTACK
+or a flag other than
+.Dv SS_DISABLE
+set.
 .It Bq Er ENOMEM
-Size of alternative stack area is less than
+.Dv SS_DISABLE
+is not set and the size of the alternative stack area is less than
 .Dv MINSIGSTKSZ .
+.It Bq Er EPERM
+.Fa ss
+is not a null pointer and the thread is executing on its signal stack.
 .El
 .Sh SEE ALSO
 .Xr sigaction 2 ,
@@ -159,7 +171,7 @@ Size of alternative stack area is less than
 The
 .Fn sigaltstack
 function conforms to
-.St -xpg4.2 .
+.St -p1003.1-2024 .
 .Sh HISTORY
 The predecessor to
 .Nm sigaltstack ,

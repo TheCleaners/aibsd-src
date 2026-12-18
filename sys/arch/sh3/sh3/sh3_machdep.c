@@ -324,6 +324,13 @@ dumpsys(void)
 {
 }
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)l->l_md.md_regs->tf_r15;
+}
+
 /*
  * Get the base address of the signal frame either on the lwp's stack
  * or on the signal stack and set *onstack accordingly.  Caller then

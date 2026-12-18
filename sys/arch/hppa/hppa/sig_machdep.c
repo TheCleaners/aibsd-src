@@ -94,6 +94,13 @@ int sigpid = 0;
 #define SDB_FPSTATE	0x04
 #endif
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)((struct trapframe *)l->l_md.md_regs)->tf_sp;
+}
+
 static void *getframe(struct lwp *, int, int *);
 static void *
 getframe(struct lwp *l, int sig, int *onstack)

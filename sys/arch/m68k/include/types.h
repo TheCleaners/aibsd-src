@@ -71,6 +71,7 @@ typedef int		__register_t;
 /* The m68k does not have strict alignment requirements. */
 #define	__NO_STRICT_ALIGNMENT
 
+#define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_SYSCALL_INTERN
 #define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_COMMON___TLS_GET_ADDR

@@ -116,6 +116,13 @@ fpsr2siginfocode(u_int fpsr)
 	return 0;
 }
 
+vaddr_t
+cpu_lwp_user_sp(struct lwp *l)
+{
+
+	return (vaddr_t)((struct frame *)l->l_md.md_regs)->f_regs[SP];
+}
+
 void *
 getframe(struct lwp *l, int sig, int *onstack, size_t size)
 {
