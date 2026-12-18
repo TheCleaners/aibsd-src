@@ -27,6 +27,7 @@ TESTS_C+=	t_fpclassify
 TESTS_C+=	t_fpsetmask
 TESTS_C+=	t_fpsetround
 TESTS_C+=	t_ftok
+TESTS_C+=	t_Fork
 TESTS_C+=	t_getcwd
 TESTS_C+=	t_getentropy
 TESTS_C+=	t_getgrent
@@ -66,6 +67,7 @@ COPTS.t_fpsetround.c+=${${ACTIVE_CC} == "gcc":? -frounding-math :}
 CPPFLAGS.t_fpclassify.c+=-D__TEST_FENV
 
 LDADD.t_siginfo+=	-lm
+LDADD.t_Fork+=		-lpthread
 DPADD.t_siginfo+=	${LIBM}
 LDADD.t_fpclassify+=	-lm
 DPADD.t_fpclassify+=	${LIBM}

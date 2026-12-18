@@ -63,6 +63,36 @@ __weak_alias(pthread_atfork, _pthread_atfork)
 __weak_alias(fork, _fork)
 #endif /* __weak_alias */
 
+/*
+ * Set by libpthread: makes the child's only thread the thread library's
+ * current thread again (LWP id, lwpctl page, robust list), which the
+ * kernel does not carry over.  Run first in every child, by fork() and
+ * _Fork() alike; it must be async-signal-safe.
+ */
+static void (*fork_child_reset)(void);
+
+void
+__libc_fork_child_reset(void (*fn)(void))
+{
+
+	fork_child_reset = fn;
+}
+
+/*
+ * POSIX _Fork: fork without the pthread_atfork() handlers and the
+ * library's own locking, so it can be called from a signal handler.
+ */
+pid_t
+_Fork(void)
+{
+	pid_t ret;
+
+	ret = __locked_fork(&errno);
+	if (ret == 0 && fork_child_reset != NULL)
+		(*fork_child_reset)();
+	return ret;
+}
+
 pid_t
 __locked_fork(int *my_errno)
 {
@@ -277,6 +307,8 @@ fork(void)
 		mutex_unlock(&atfork_lock);
 	} else {
 		/* We are the child */
+		if (fork_child_reset != NULL)
+			(*fork_child_reset)();
 		if (_malloc_postfork_child != NULL)
 			_malloc_postfork_child();
 		SIMPLEQ_FOREACH(iter, &childq, next)
