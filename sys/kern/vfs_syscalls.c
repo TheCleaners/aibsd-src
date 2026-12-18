@@ -4221,7 +4221,8 @@ sys_truncate(struct lwp *l, const struct sys_truncate_args *uap,
 	if (vp->v_type == VDIR)
 		error = SET_ERROR(EISDIR);
 	else if ((error = vn_writechk(vp)) == 0 &&
-	    (error = VOP_ACCESS(vp, VWRITE, l->l_cred)) == 0) {
+	    (error = VOP_ACCESS(vp, VWRITE, l->l_cred)) == 0 &&
+	    (error = vn_fsizechk(vp, SCARG(uap, length))) == 0) {
 		vattr_null(&vattr);
 		vattr.va_size = SCARG(uap, length);
 		error = VOP_SETATTR(vp, &vattr, l->l_cred);
@@ -5012,7 +5013,7 @@ sys_posix_fallocate(struct lwp *l, const struct sys_posix_fallocate_args *uap,
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	if (vp->v_type == VDIR) {
 		error = SET_ERROR(EISDIR);
-	} else {
+	} else if ((error = vn_fsizechk(vp, pos + len)) == 0) {
 		error = VOP_FALLOCATE(vp, pos, len);
 	}
 	VOP_UNLOCK(vp);

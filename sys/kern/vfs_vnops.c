@@ -528,10 +528,29 @@ vn_close(struct vnode *vp, int flags, kauth_cred_t cred)
 	return error;
 }
 
+/*
+ * vn_fsizechk: a regular file may not grow past the caller's
+ * RLIMIT_FSIZE: refuse a size beyond it with EFBIG and SIGXFSZ.  Writes,
+ * truncate, ftruncate and posix_fallocate all check here.
+ */
+int
+vn_fsizechk(struct vnode *vp, off_t size)
+{
+	struct proc *p = curproc;
+
+	if (vp->v_type != VREG ||
+	    size <= (off_t)p->p_rlimit[RLIMIT_FSIZE].rlim_cur)
+		return 0;
+
+	mutex_enter(&proc_lock);
+	psignal(p, SIGXFSZ);
+	mutex_exit(&proc_lock);
+	return SET_ERROR(EFBIG);
+}
+
 static int
 enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag)
 {
-	struct lwp *l = curlwp;
 	off_t testoff;
 
 	if (uio->uio_rw != UIO_WRITE || vp->v_type != VREG)
@@ -543,15 +562,7 @@ enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag)
 	else
 		testoff = uio->uio_offset;
 
-	if (testoff + uio->uio_resid >
-	    l->l_proc->p_rlimit[RLIMIT_FSIZE].rlim_cur) {
-		mutex_enter(&proc_lock);
-		psignal(l->l_proc, SIGXFSZ);
-		mutex_exit(&proc_lock);
-		return SET_ERROR(EFBIG);
-	}
-
-	return 0;
+	return vn_fsizechk(vp, testoff + uio->uio_resid);
 }
 
 /*
@@ -1380,7 +1391,8 @@ vn_truncate(file_t *fp, off_t length)
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	if (vp->v_type == VDIR)
 		error = SET_ERROR(EISDIR);
-	else if ((error = vn_writechk(vp)) == 0) {
+	else if ((error = vn_writechk(vp)) == 0 &&
+	    (error = vn_fsizechk(vp, length)) == 0) {
 		vattr_null(&vattr);
 		vattr.va_size = length;
 		error = VOP_SETATTR(vp, &vattr, fp->f_cred);

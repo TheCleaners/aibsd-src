@@ -31,12 +31,14 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: t_truncate.c,v 1.3 2017/01/13 20:03:51 christos Exp $");
 
+#include <sys/resource.h>
 #include <sys/stat.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -167,6 +169,59 @@ ATF_TC_BODY(truncate_err, tc)
 	ATF_REQUIRE_ERRNO(EACCES, truncate(buf, 999) == -1);
 }
 
+static volatile sig_atomic_t nxfsz;
+
+static void
+on_xfsz(int signo __unused)
+{
+
+	nxfsz++;
+}
+
+ATF_TC_WITH_CLEANUP(truncate_fsize);
+ATF_TC_HEAD(truncate_fsize, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that truncate, ftruncate "
+	    "and posix_fallocate respect RLIMIT_FSIZE (EFBIG, SIGXFSZ)");
+}
+
+ATF_TC_BODY(truncate_fsize, tc)
+{
+	struct rlimit rl;
+	struct stat st;
+	int fd;
+
+	ATF_REQUIRE(signal(SIGXFSZ, on_xfsz) != SIG_ERR);
+	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT, 0600)) >= 0);
+	ATF_REQUIRE(getrlimit(RLIMIT_FSIZE, &rl) == 0);
+	rl.rlim_cur = 4096;
+	ATF_REQUIRE(setrlimit(RLIMIT_FSIZE, &rl) == 0);
+
+	/* Up to the limit is fine. */
+	ATF_REQUIRE(ftruncate(fd, 4096) == 0);
+	ATF_REQUIRE(truncate(path, 4096) == 0);
+	ATF_REQUIRE_EQ(nxfsz, 0);
+
+	errno = 0;
+	ATF_REQUIRE_ERRNO(EFBIG, ftruncate(fd, 4097) == -1);
+	ATF_REQUIRE_EQ(nxfsz, 1);
+	ATF_REQUIRE_ERRNO(EFBIG, truncate(path, 1 << 20) == -1);
+	ATF_REQUIRE_EQ(nxfsz, 2);
+	ATF_REQUIRE_EQ(posix_fallocate(fd, 0, 8192), EFBIG);
+	ATF_REQUIRE_EQ(nxfsz, 3);
+
+	/* Nothing grew; shrinking still works. */
+	ATF_REQUIRE(fstat(fd, &st) == 0);
+	ATF_REQUIRE_EQ(st.st_size, 4096);
+	ATF_REQUIRE(ftruncate(fd, 100) == 0);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC_CLEANUP(truncate_fsize, tc)
+{
+	(void)unlink(path);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -174,6 +229,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ftruncate_err);
 	ATF_TP_ADD_TC(tp, truncate_basic);
 	ATF_TP_ADD_TC(tp, truncate_err);
+	ATF_TP_ADD_TC(tp, truncate_fsize);
 
 	return atf_no_error();
 }

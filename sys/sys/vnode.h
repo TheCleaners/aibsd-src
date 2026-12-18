@@ -642,6 +642,7 @@ int	vn_stat(struct vnode *, struct stat *);
 int	vn_kqfilter(struct file *, struct knote *);
 int	vn_writechk(struct vnode *);
 int	vn_openchk(struct vnode *, kauth_cred_t, int);
+int	vn_fsizechk(struct vnode *, off_t);
 int	vn_dir_check_exec(struct vnode *, const struct componentname *);
 int	vn_extattr_get(struct vnode *, int, int, const char *, size_t *,
 	    void *, struct lwp *);
