@@ -179,13 +179,14 @@ __ieee754_ynf(int n, float x)
 	ix = 0x7fffffff&hx;
     /* if Y(n,NaN) is NaN */
 	if(ix>0x7f800000) return x+x;
-	if(ix==0) return -one/zero;
-	if(hx<0) return zero/zero;
 	sign = 1;
 	if(n<0){
 		n = -n;
 		sign = 1 - ((n&1)<<1);
 	}
+	/* Y(-n,x) = (-1)^n Y(n,x): the pole is +inf for negative odd n */
+	if(ix==0) return (sign>0) ? -one/zero : one/zero;
+	if(hx<0) return zero/zero;
 	if(n==0) return(__ieee754_y0f(x));
 	if(n==1) return(sign*__ieee754_y1f(x));
 	if(ix==0x7f800000) return zero;

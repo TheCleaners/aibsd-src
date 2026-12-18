@@ -284,6 +284,9 @@ __kernel_standard(double x, double y, int type)
 		  exc.retval = -HUGE;
 		else
 		  exc.retval = -HUGE_VAL;
+		/* Y(-n,x) = (-1)^n Y(n,x): +inf for negative odd n */
+		if (x < 0 && ((int)x & 1))
+		  exc.retval = -exc.retval;
 		if (_LIB_VERSION == _POSIX_)
 		  errno = EDOM;
 		else if (!matherr(&exc)) {
@@ -302,6 +305,9 @@ __kernel_standard(double x, double y, int type)
 		  exc.retval = -HUGE;
 		else
 		  exc.retval = -HUGE_VAL;
+		/* Y(-n,x) = (-1)^n Y(n,x): +inf for negative odd n */
+		if (x < 0 && ((int)x & 1))
+		  exc.retval = -exc.retval;
 		if (_LIB_VERSION == _POSIX_)
 		  errno = EDOM;
 		else if (!matherr(&exc)) {

@@ -226,13 +226,14 @@ __ieee754_yn(int n, double x)
 	ix = 0x7fffffff&hx;
     /* if Y(n,NaN) is NaN */
 	if((ix|((u_int32_t)(lx|-lx))>>31)>0x7ff00000) return x+x;
-	if((ix|lx)==0) return -one/zero;
-	if(hx<0) return zero/zero;
 	sign = 1;
 	if(n<0){
 		n = -n;
 		sign = 1 - ((n&1)<<1);
 	}
+	/* Y(-n,x) = (-1)^n Y(n,x): the pole is +inf for negative odd n */
+	if((ix|lx)==0) return (sign>0) ? -one/zero : one/zero;
+	if(hx<0) return zero/zero;
 	if(n==0) return(__ieee754_y0(x));
 	if(n==1) return(sign*__ieee754_y1(x));
 	if(ix==0x7ff00000) return zero;

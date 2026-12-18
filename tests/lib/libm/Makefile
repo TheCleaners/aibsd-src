@@ -20,6 +20,7 @@ CPPFLAGS.t_fmod.c+=	-I${.CURDIR}/../libc/gen
 TESTS_C+=	t_acos
 TESTS_C+=	t_asin
 TESTS_C+=	t_atan
+TESTS_C+=	t_bessel
 TESTS_C+=	t_binary128
 TESTS_C+=	t_bit
 TESTS_C+=	t_casinh

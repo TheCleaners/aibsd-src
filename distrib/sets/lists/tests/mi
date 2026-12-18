@@ -4126,6 +4126,7 @@
 ./usr/tests/lib/libm/t_acos				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_asin				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_atan				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_bessel				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_binary128			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_bit				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_c23_fallback		tests-lib-tests		compattestfile,atf
