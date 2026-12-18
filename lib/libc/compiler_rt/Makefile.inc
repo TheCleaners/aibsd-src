@@ -135,7 +135,7 @@ GENERIC_SRCS+= \
 .endif
 
 
-.if ${LIBC_MACHINE_CPU} == "aarch64"
+.if ${LIBC_MACHINE_CPU} == "aarch64" && ${LIBC_SOFTFLOAT3:Uno} == "no"
 GENERIC_SRCS+= \
 	comparetf2.c
 LINTFLAGS.comparetf2.c += -X 132
@@ -245,13 +245,16 @@ GENERIC_SRCS+= \
 .if ${LIBC_MACHINE_CPU} == "aarch64"
 GENERIC_SRCS+= \
 	clear_cache.c \
+	fixdfti.c
+LINTFLAGS.fixdfti.c += -X 132,309
+. if ${LIBC_SOFTFLOAT3:Uno} == "no"
+GENERIC_SRCS+= \
 	addtf3.c \
 	divtf3.c \
 	multf3.c \
 	subtf3.c \
 	trunctfsf2.c \
 	trunctfdf2.c \
-	fixdfti.c \
 	fixtfsi.c \
 	fixtfdi.c \
 	extendsftf2.c \
@@ -264,7 +267,6 @@ LINTFLAGS.addtf3.c += -X 132
 LINTFLAGS.divtf3.c += -X 132
 LINTFLAGS.extenddftf2.c += -X 117,132
 LINTFLAGS.extendsftf2.c += -X 117,132
-LINTFLAGS.fixdfti.c += -X 132,309
 LINTFLAGS.fixtfdi.c += -X 132
 LINTFLAGS.fixtfsi.c += -X 132
 LINTFLAGS.floatditf.c += -X 132
@@ -275,6 +277,7 @@ LINTFLAGS.multf3.c += -X 132
 LINTFLAGS.subtf3.c += -X 132
 LINTFLAGS.trunctfdf2.c += -X 117,132
 LINTFLAGS.trunctfsf2.c += -X 117,132
+. endif
 .endif
 
 .if ${LIBC_MACHINE_ARCH} == "powerpc" || ${LIBC_MACHINE_ARCH} == "powerpc64"
@@ -340,6 +343,15 @@ LIBC_BUILTINS_NOT=	apple_versioning.c os_version_check.c eprintf.c \
 	mulsc3.c mulxc3.c multc3.c div[dsxt]c3.c
 .if ${HAVE_LIBGCC_EH} != "no"
 LIBC_BUILTINS_NOT+=	gcc_personality_v0.c
+.endif
+.if ${LIBC_SOFTFLOAT3:Uno} != "no"
+# The binary128 operations come from SoftFloat (softfloat3/).
+LIBC_BUILTINS_NOT+=	addtf3.c subtf3.c multf3.c divtf3.c comparetf2.c \
+	extendsftf2.c extenddftf2.c extendxftf2.c extendhftf2.c \
+	trunctfsf2.c trunctfdf2.c trunctfxf2.c trunctfhf2.c trunctfbf2.c \
+	fixtfsi.c fixtfdi.c fixtfti.c fixunstfsi.c fixunstfdi.c fixunstfti.c \
+	floatsitf.c floatditf.c floattitf.c floatunsitf.c floatunditf.c \
+	floatuntitf.c
 .endif
 .if ${LIBC_MACHINE_ARCH} == "x86_64"
 LIBC_BUILTINS_NOT+=	ashldi3.c ashrdi3.c lshrdi3.c cmpdi2.c ucmpdi2.c \

@@ -65,6 +65,8 @@ CPPFLAGS+=	-D__BUILD_LEGACY
 .include "${.PARSEDIR}/db/Makefile.inc"
 .include "${.PARSEDIR}/citrus/Makefile.inc"
 .include "${.PARSEDIR}/compat-43/Makefile.inc"
+# Before compiler_rt, which leaves out what it replaces.
+.include "${.PARSEDIR}/softfloat3/Makefile.inc"
 .include "${.PARSEDIR}/compiler_rt/Makefile.inc"
 .include "${.PARSEDIR}/dlfcn/Makefile.inc"
 .include "${.PARSEDIR}/gdtoa/Makefile.inc"

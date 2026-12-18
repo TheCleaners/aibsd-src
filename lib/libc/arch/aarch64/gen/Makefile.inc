@@ -13,7 +13,8 @@ SRCS+=	isinff_ieee754.c isinfd_ieee754.c isinfl_ieee754.c
 SRCS+=	isnanf_ieee754.c isnand_ieee754.c isnanl_ieee754.c
 SRCS+=	signbitf_ieee754.c signbitd_ieee754.c signbitl_ieee754.c
 SRCS+=	fixunsgen_ieee754.c fixunsgen64_ieee754.c
-SRCS+=	fixunstfsi_ieee754.c fixunstfdi_ieee754.c
+# __fixunstfsi and __fixunstfdi come with the other binary128 operations
+# from softfloat3/.
 SRCS+=	fabs_ieee754.S
 #SRCS+=	fabsf_ieee754.S fabsl_ieee754.c
 
@@ -30,8 +31,6 @@ SRCS+=	_lwp.c
 LINTFLAGS.fpclassifyl_ieee754.c+=	-X 132
 LINTFLAGS.isfinitel_ieee754.c+=		-X 132
 LINTFLAGS.isinfl_ieee754.c+=		-X 132
-LINTFLAGS.fixunstfdi_ieee754.c+=	-X 132
-LINTFLAGS.fixunstfsi_ieee754.c+=	-X 132
 LINTFLAGS.fpsetround.c+=		-X 132
 LINTFLAGS.isnanl_ieee754.c+=		-X 132
 LINTFLAGS.signbitl_ieee754.c+=		-X 132
