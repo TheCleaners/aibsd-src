@@ -388,7 +388,7 @@ COMMON_SRCS+= b_exp.c b_log.c \
 	s_round.c s_roundf.c s_roundl.c s_roundeven.c s_roundevenl.c \
 	s_fmaximum.c \
 	s_canonicalize.c s_fromfp.c s_iseqsig.c s_llogb.c s_nextup.c \
-	s_narrow.c s_payload.c s_totalorder.c \
+	s_narrow.c s_payload.c s_totalorder.c fenv_c23.c \
 	s_scalbn.c \
 	s_scalbnf.c s_scalbnl.c s_signgam.c s_significand.c s_significandf.c \
 	s_sincos.c s_sincosf.c s_sincosl.c s_sin.c \
@@ -705,7 +705,9 @@ MLINKS+=cospi.3 cospif.3 cospi.3 cospil.3 \
 	tanpi.3 tanpif.3 tanpi.3 tanpil.3
 
 # fenv.h interface
-MAN+=	feclearexcept.3 feenableexcept.3 fegetenv.3 fegetround.3 fenv.3
+MAN+=	feclearexcept.3 feenableexcept.3 fegetenv.3 fegetmode.3 fegetround.3 fenv.3
+MLINKS+=fegetmode.3 fesetmode.3
+MLINKS+=feclearexcept.3 fesetexcept.3 feclearexcept.3 fetestexceptflag.3
 MLINKS+=feclearexcept.3 fegetexceptflag.3	\
 	feclearexcept.3 feraiseexcept.3		\
 	feclearexcept.3 fesetexceptflag.3	\

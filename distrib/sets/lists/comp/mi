@@ -14295,6 +14295,7 @@
 ./usr/share/man/cat3/fegetenv.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fegetexcept.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fegetexceptflag.0		comp-c-catman		.cat
+./usr/share/man/cat3/fegetmode.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fegetround.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feholdexcept.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fenv.0			comp-c-catman		.cat
@@ -14305,10 +14306,13 @@
 ./usr/share/man/cat3/ferror_unlocked.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feseteexcpetflag.0		comp-obsolete		obsolete
 ./usr/share/man/cat3/fesetenv.0			comp-c-catman		.cat
+./usr/share/man/cat3/fesetexcept.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fesetexceptflag.0		comp-c-catman		.cat
+./usr/share/man/cat3/fesetmode.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fesetround.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fetch.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fetestexcept.0		comp-c-catman		.cat
+./usr/share/man/cat3/fetestexceptflag.0		comp-c-catman		.cat
 ./usr/share/man/cat3/feupdateenv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/fflush.0			comp-c-catman		.cat
 ./usr/share/man/cat3/fflush_unlocked.0		comp-c-catman		.cat
@@ -23387,6 +23391,7 @@
 ./usr/share/man/html3/fegetenv.html		comp-c-htmlman		html
 ./usr/share/man/html3/fegetexcept.html		comp-c-htmlman		html
 ./usr/share/man/html3/fegetexceptflag.html	comp-c-htmlman		html
+./usr/share/man/html3/fegetmode.html		comp-c-htmlman		html
 ./usr/share/man/html3/fegetround.html		comp-c-htmlman		html
 ./usr/share/man/html3/feholdexcept.html		comp-c-htmlman		html
 ./usr/share/man/html3/fenv.html			comp-c-htmlman		html
@@ -23397,10 +23402,13 @@
 ./usr/share/man/html3/ferror_unlocked.html	comp-c-htmlman		html
 ./usr/share/man/html3/feseteexcpetflag.html	comp-obsolete		obsolete
 ./usr/share/man/html3/fesetenv.html		comp-c-htmlman		html
+./usr/share/man/html3/fesetexcept.html		comp-c-htmlman		html
 ./usr/share/man/html3/fesetexceptflag.html	comp-c-htmlman		html
+./usr/share/man/html3/fesetmode.html		comp-c-htmlman		html
 ./usr/share/man/html3/fesetround.html		comp-c-htmlman		html
 ./usr/share/man/html3/fetch.html		comp-c-htmlman		html
 ./usr/share/man/html3/fetestexcept.html		comp-c-htmlman		html
+./usr/share/man/html3/fetestexceptflag.html	comp-c-htmlman		html
 ./usr/share/man/html3/feupdateenv.html		comp-c-htmlman	html
 ./usr/share/man/html3/fflush.html		comp-c-htmlman		html
 ./usr/share/man/html3/fflush_unlocked.html	comp-c-htmlman		html
@@ -32436,6 +32444,7 @@
 ./usr/share/man/man3/fegetenv.3			comp-c-man		.man
 ./usr/share/man/man3/fegetexcept.3		comp-c-man		.man
 ./usr/share/man/man3/fegetexceptflag.3		comp-c-man		.man
+./usr/share/man/man3/fegetmode.3		comp-c-man		.man
 ./usr/share/man/man3/fegetround.3		comp-c-man		.man
 ./usr/share/man/man3/feholdexcept.3		comp-c-man		.man
 ./usr/share/man/man3/fenv.3			comp-c-man		.man
@@ -32446,10 +32455,13 @@
 ./usr/share/man/man3/ferror_unlocked.3		comp-c-man		.man
 ./usr/share/man/man3/feseteexcpetflag.3		comp-obsolete		obsolete
 ./usr/share/man/man3/fesetenv.3			comp-c-man		.man
+./usr/share/man/man3/fesetexcept.3		comp-c-man		.man
 ./usr/share/man/man3/fesetexceptflag.3		comp-c-man		.man
+./usr/share/man/man3/fesetmode.3		comp-c-man		.man
 ./usr/share/man/man3/fesetround.3		comp-c-man		.man
 ./usr/share/man/man3/fetch.3			comp-c-man		.man
 ./usr/share/man/man3/fetestexcept.3		comp-c-man		.man
+./usr/share/man/man3/fetestexceptflag.3		comp-c-man		.man
 ./usr/share/man/man3/feupdateenv.3		comp-c-man		.man
 ./usr/share/man/man3/fflush.3			comp-c-man		.man
 ./usr/share/man/man3/fflush_unlocked.3		comp-c-man		.man

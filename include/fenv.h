@@ -91,6 +91,23 @@ int	feholdexcept(fenv_t *);
 int	fesetenv(const fenv_t *);
 int	feupdateenv(const fenv_t *);
 
+#if (__STDC_VERSION__ - 0 >= 202311L) || defined(_ISOC23_SOURCE) || \
+    defined(_NETBSD_SOURCE)
+
+/*
+ * C23 7.6: the dynamic control modes.  femode_t is the environment
+ * type, whose status flags fesetmode() leaves alone.
+ */
+typedef fenv_t	femode_t;
+#define	FE_DFL_MODE	((const femode_t *)FE_DFL_ENV)
+
+int	fesetexcept(int);
+int	fetestexceptflag(const fexcept_t *, int);
+int	fegetmode(femode_t *);
+int	fesetmode(const femode_t *);
+
+#endif /* C23 */
+
 #if defined(_NETBSD_SOURCE) || defined(_GNU_SOURCE)
 
 int	feenableexcept(int);

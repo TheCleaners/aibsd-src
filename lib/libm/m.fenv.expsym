@@ -18,11 +18,15 @@ feenableexcept
 fegetenv
 fegetexcept
 fegetexceptflag
+fegetmode
 fegetround
 feholdexcept
 feraiseexcept
 fesetenv
+fesetexcept
 fesetexceptflag
+fesetmode
 fesetround
 fetestexcept
+fetestexceptflag
 feupdateenv

@@ -31,7 +31,9 @@
 .Nm fegetexceptflag ,
 .Nm feraiseexcept ,
 .Nm fesetexceptflag ,
-.Nm fetestexcept
+.Nm fesetexcept ,
+.Nm fetestexcept ,
+.Nm fetestexceptflag
 .Nd floating-point exception flag manipulation
 .Sh LIBRARY
 .Lb libm
@@ -47,7 +49,11 @@
 .Ft int
 .Fn fesetexceptflag "const fexcept_t *flagp" "int excepts"
 .Ft int
+.Fn fesetexcept "int excepts"
+.Ft int
 .Fn fetestexcept "int excepts"
+.Ft int
+.Fn fetestexceptflag "const fexcept_t *flagp" "int excepts"
 .Sh DESCRIPTION
 The
 .Fn feclearexcept
@@ -83,6 +89,23 @@ must be a (not necessarily proper) subset of the flags recorded by
 a prior call to
 .Fn fegetexceptflag .
 .Pp
+The
+.Fn fesetexcept
+function sets the flags specified by
+.Fa excepts
+without raising the exceptions: no trap is taken and no
+.Dv SIGFPE
+is delivered.
+The
+.Fn fetestexceptflag
+function is
+.Fn fetestexcept
+for flags saved in the object pointed to by
+.Fa flagp
+by
+.Fn fegetexceptflag
+instead of the current ones.
+.Pp
 For all of these functions, the possible types of exceptions
 include those described in
 .Xr fenv 3 .
@@ -109,15 +132,19 @@ The
 .Fn feclearexcept ,
 .Fn fegetexceptflag ,
 .Fn feraiseexcept ,
-and
 .Fn fesetexceptflag
+and
+.Fn fesetexcept
 functions return 0 upon success, and non-zero otherwise.
 The
 .Fn fetestexcept
-function returns the bitwise OR of the values of the current exception
+and
+.Fn fetestexceptflag
+functions return the bitwise OR of the values of the current exception
 flags that were requested.
 .Sh SEE ALSO
 .Xr sigaction 2 ,
+.Xr fegetmode 3 ,
 .Xr feholdexcept 3 ,
 .Xr fenv 3 ,
 .Xr feupdateenv 3 ,
@@ -132,6 +159,11 @@ and
 .Fn fetestexcept
 routines conform to
 .St -isoC-99 .
+.Fn fesetexcept
+and
+.Fn fetestexceptflag
+conform to
+.St -isoC-2023 .
 .Sh HISTORY
 These functions first appeared in
 .Fx 5.3
