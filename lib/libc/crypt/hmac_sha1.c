@@ -17,4 +17,4 @@
 #define HASH_Update SHA1Update
 #define HASH_Final SHA1Final
 
-#include "hmac.c"
+#include "hmac_impl.c"
