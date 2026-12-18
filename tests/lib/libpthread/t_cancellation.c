@@ -849,9 +849,21 @@ cancelpoint_wait(void)
 static void
 cancelpoint_waitid(void)
 {
+	siginfo_t si;
+	pid_t child;
 
+	/*
+	 * Wait for a child that is still running, so waitid blocks: a
+	 * call that fails at once would be cancelled by the write(2)
+	 * in the failure report instead, whatever waitid does.
+	 */
+	RL(child = fork());
+	if (child == 0) {
+		sleep(5);
+		_exit(0);
+	}
 	cancelpointready();
-	RL(waitid(P_ALL, 0, NULL, 0));
+	RL(waitid(P_PID, child, &si, WEXITED));
 }
 
 static void
