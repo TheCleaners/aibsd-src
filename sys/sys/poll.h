@@ -89,7 +89,7 @@ __END_DECLS
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0 >= 800) || \
     defined(_NETBSD_SOURCE)
 #include <sys/sigtypes.h>	/* for sigset_t */
-struct timespec;
+#include <sys/timespec.h>	/* <poll.h> defines struct timespec */
 
 __BEGIN_DECLS
 #ifndef __LIBC12_SOURCE__
