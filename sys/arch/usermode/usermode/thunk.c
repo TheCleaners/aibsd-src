@@ -79,7 +79,7 @@ __RCSID("$NetBSD: thunk.c,v 1.93 2024/03/17 21:48:01 andvar Exp $");
 #include "../include/thunk.h"
 
 #ifdef __NetBSD__
-#define SYS_syscallemu	511
+#define SYS_syscallemu	1023	/* = modules/syscallemu/syscallemu.h */
 #endif
 
 #ifndef __arraycount

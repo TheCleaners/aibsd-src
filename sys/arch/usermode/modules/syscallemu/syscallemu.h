@@ -60,7 +60,12 @@ void	syscallemu_setsce(struct proc *, struct syscallemu_data *);
 void *	md_syscallemu(struct proc *);
 
 /* syscall: "syscallemu" ret: "int" args: "uintptr_t" "uintptr_t" */
-#define	SYS_syscallemu		511
+/*
+ * Above every assigned number: the last slot of the table, far from
+ * where the private range (from 768) grows.  usermode/thunk.c has a
+ * copy.
+ */
+#define	SYS_syscallemu		1023
 
 struct sys_syscallemu_args {
 	syscallarg(uintptr_t)	user_start;
