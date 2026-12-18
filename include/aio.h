@@ -49,7 +49,7 @@ int	aio_suspend(const struct aiocb * const [], int,
     const struct timespec *) __RENAME(__aio_suspend50);
 #endif
 int	aio_write(struct aiocb *);
-int	lio_listio(int, struct aiocb * const * __restrict,
+int	lio_listio(int, struct aiocb * __restrict const * __restrict,
 		    int, struct sigevent * __restrict);
 __END_DECLS
 
