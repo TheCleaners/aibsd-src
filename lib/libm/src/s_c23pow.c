@@ -80,8 +80,11 @@ invalid(void)
 }
 
 /*
- * s + *t = a + b exactly (Fast2Sum on the larger magnitude first, which
- * stays exact in every rounding mode in radix 2), barring overflow.
+ * Fast2Sum on the larger magnitude first: in round-to-nearest,
+ * s + *t = a + b exactly, barring overflow.  In a directed mode s - a is
+ * still exact, but the error of s may need more bits than a double has,
+ * so *t is only close to it; callers need the sum to a few ulps, not
+ * exactly.
  */
 static double
 two_sum(double a, double b, double *t)
