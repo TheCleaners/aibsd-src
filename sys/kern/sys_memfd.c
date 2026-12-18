@@ -62,6 +62,7 @@ static int memfd_mmap(file_t *, off_t *, size_t, int, int *, int *,
 static int memfd_seek(file_t *, off_t, int, off_t *, int);
 static int memfd_truncate_locked(file_t *, off_t);
 static int memfd_truncate(file_t *, off_t);
+static int memfd_fallocate(file_t *, off_t, off_t);
 
 static const struct fileops memfd_fileops = {
 	.fo_name = "memfd",
@@ -79,6 +80,7 @@ static const struct fileops memfd_fileops = {
 	.fo_fpathconf = (void *)eopnotsupp,
 	.fo_posix_fadvise = (void *)eopnotsupp,
 	.fo_truncate = memfd_truncate,
+	.fo_fallocate = memfd_fallocate,
 };
 
 /*
@@ -469,6 +471,24 @@ memfd_truncate(file_t *fp, off_t length)
 
 	mutex_enter(&fp->f_lock);
 	error = memfd_truncate_locked(fp, length);
+	mutex_exit(&fp->f_lock);
+	return error;
+}
+
+/*
+ * A memfd's pages come from anonymous memory, which has no per-object
+ * space to run out of, so allocating is extending: only a range past
+ * the end needs work, and F_SEAL_GROW refuses it.
+ */
+static int
+memfd_fallocate(file_t *fp, off_t pos, off_t len)
+{
+	struct memfd *mfd = fp->f_memfd;
+	int error = 0;
+
+	mutex_enter(&fp->f_lock);
+	if (pos + len > mfd->mfd_size)
+		error = memfd_truncate_locked(fp, pos + len);
 	mutex_exit(&fp->f_lock);
 	return error;
 }

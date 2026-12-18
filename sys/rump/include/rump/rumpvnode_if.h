@@ -69,7 +69,7 @@ int RUMP_VOP_GETATTR(struct vnode *, struct vattr *, struct kauth_cred *);
 int RUMP_VOP_SETATTR(struct vnode *, struct vattr *, struct kauth_cred *);
 int RUMP_VOP_READ(struct vnode *, struct uio *, int, struct kauth_cred *);
 int RUMP_VOP_WRITE(struct vnode *, struct uio *, int, struct kauth_cred *);
-int RUMP_VOP_FALLOCATE(struct vnode *, off_t, off_t);
+int RUMP_VOP_FALLOCATE(struct vnode *, off_t, off_t, struct kauth_cred *);
 int RUMP_VOP_FDISCARD(struct vnode *, off_t, off_t);
 int RUMP_VOP_IOCTL(struct vnode *, u_long, void *, int, struct kauth_cred *);
 int RUMP_VOP_FCNTL(struct vnode *, u_int, void *, int, struct kauth_cred *);

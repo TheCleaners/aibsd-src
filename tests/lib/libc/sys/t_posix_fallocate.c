@@ -32,10 +32,17 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: t_posix_fallocate.c,v 1.1 2015/01/31 23:06:57 christos Exp $");
 
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <string.h>
 #include <unistd.h>
+
+#include "h_macros.h"
 
 ATF_TC_WITHOUT_HEAD(ebadf);
 ATF_TC_BODY(ebadf, tc)
@@ -56,8 +63,122 @@ ATF_TC_BODY(ebadf, tc)
 		    1111, saved);
 }
 
+ATF_TC_WITHOUT_HEAD(einval);
+ATF_TC_BODY(einval, tc)
+{
+	int fd;
+
+	RL(fd = open("file", O_RDWR | O_CREAT, 0644));
+	ATF_CHECK_EQ(posix_fallocate(fd, -1, 4096), EINVAL);
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, -1), EINVAL);
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 0), EINVAL);
+	RL(close(fd));
+}
+
+ATF_TC_WITHOUT_HEAD(efbig);
+ATF_TC_BODY(efbig, tc)
+{
+	int fd;
+
+	/* offset + len past the largest off_t */
+	RL(fd = open("file", O_RDWR | O_CREAT, 0644));
+	ATF_CHECK_EQ(posix_fallocate(fd, __type_max(off_t) - 10, 100), EFBIG);
+	RL(close(fd));
+}
+
+ATF_TC_WITHOUT_HEAD(ebadf_rdonly);
+ATF_TC_BODY(ebadf_rdonly, tc)
+{
+	int fd;
+
+	RL(fd = open("file", O_RDWR | O_CREAT, 0644));
+	RL(close(fd));
+	RL(fd = open("file", O_RDONLY));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 4096), EBADF);
+	RL(close(fd));
+}
+
+ATF_TC_WITHOUT_HEAD(espipe);
+ATF_TC_BODY(espipe, tc)
+{
+	int p[2], fd;
+
+	RL(pipe(p));
+	ATF_CHECK_EQ(posix_fallocate(p[1], 0, 4096), ESPIPE);
+	RL(close(p[0]));
+	RL(close(p[1]));
+
+	RL(mkfifo("fifo", 0644));
+	RL(fd = open("fifo", O_RDWR));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 4096), ESPIPE);
+	RL(close(fd));
+}
+
+ATF_TC_WITHOUT_HEAD(enodev);
+ATF_TC_BODY(enodev, tc)
+{
+	int fd;
+
+	RL(fd = socket(AF_UNIX, SOCK_STREAM, 0));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 4096), ENODEV);
+	RL(close(fd));
+
+	RL(fd = open("/dev/null", O_WRONLY));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 4096), ENODEV);
+	RL(close(fd));
+}
+
+ATF_TC_WITHOUT_HEAD(regular);
+ATF_TC_BODY(regular, tc)
+{
+	struct stat st;
+	long can;
+	int fd, rv;
+
+	/* The file system under the work directory decides. */
+	RL(fd = open("file", O_RDWR | O_CREAT, 0644));
+	RL(can = fpathconf(fd, _PC_FALLOC));
+	rv = posix_fallocate(fd, 4096, 8192);
+	RL(fstat(fd, &st));
+	if (can) {
+		ATF_CHECK_EQ_MSG(rv, 0, "%s", strerror(rv));
+		ATF_CHECK_EQ(st.st_size, 12288);
+	} else {
+		ATF_CHECK_EQ_MSG(rv, ENOTSUP, "%s", strerror(rv));
+		ATF_CHECK_EQ(st.st_size, 0);
+	}
+	RL(close(fd));
+}
+
+ATF_TC_WITHOUT_HEAD(memfd);
+ATF_TC_BODY(memfd, tc)
+{
+	struct stat st;
+	int fd;
+
+	RL(fd = memfd_create("fallocate", MFD_ALLOW_SEALING));
+	ATF_CHECK_EQ(fpathconf(fd, _PC_FALLOC), 1);
+	ATF_REQUIRE_EQ(posix_fallocate(fd, 0, 8192), 0);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, 8192);
+
+	RL(fcntl(fd, F_ADD_SEALS, F_SEAL_GROW));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 4096), 0);
+	ATF_CHECK_EQ(posix_fallocate(fd, 4096, 8192), EPERM);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, 8192);
+	RL(close(fd));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, ebadf);
+	ATF_TP_ADD_TC(tp, einval);
+	ATF_TP_ADD_TC(tp, efbig);
+	ATF_TP_ADD_TC(tp, ebadf_rdonly);
+	ATF_TP_ADD_TC(tp, espipe);
+	ATF_TP_ADD_TC(tp, enodev);
+	ATF_TP_ADD_TC(tp, regular);
+	ATF_TP_ADD_TC(tp, memfd);
 	return atf_no_error();
 }

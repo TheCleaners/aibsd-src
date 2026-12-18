@@ -40,7 +40,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: rumpvnode_if.c,v 1.41 2023/06/15 09:15:13 hannken Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/mount.h>
@@ -239,12 +239,13 @@ RUMP_VOP_WRITE(struct vnode *vp,
 int
 RUMP_VOP_FALLOCATE(struct vnode *vp,
     off_t pos,
-    off_t len)
+    off_t len,
+    struct kauth_cred *cred)
 {
 	int error;
 
 	rump_schedule();
-	error = VOP_FALLOCATE(vp, pos, len);
+	error = VOP_FALLOCATE(vp, pos, len, cred);
 	rump_unschedule();
 
 	return error;

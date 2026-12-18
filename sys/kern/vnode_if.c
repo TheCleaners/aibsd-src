@@ -40,7 +40,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: vnode_if.c,v 1.119 2023/06/15 09:15:13 hannken Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #ifdef _KERNEL_OPT
 #include "opt_vnode_lockdebug.h"
@@ -837,13 +837,14 @@ const struct vnodeop_desc vop_fallocate_desc = {
 	0,
 	vop_fallocate_vp_offsets,
 	VDESC_NO_OFFSET,
-	VDESC_NO_OFFSET,
+	VOPARG_OFFSETOF(struct vop_fallocate_args, a_cred),
 	VDESC_NO_OFFSET,
 };
 int
 VOP_FALLOCATE(struct vnode *vp,
     off_t pos,
-    off_t len)
+    off_t len,
+    kauth_cred_t cred)
 {
 	int error;
 	bool mpsafe;
@@ -853,6 +854,7 @@ VOP_FALLOCATE(struct vnode *vp,
 	a.a_vp = vp;
 	a.a_pos = pos;
 	a.a_len = len;
+	a.a_cred = cred;
 	assert_vop_locked(vp, "vop_fallocate: vp");
 	error = vop_pre(vp, &mp, &mpsafe, FST_NO);
 	if (error)

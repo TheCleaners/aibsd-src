@@ -104,6 +104,7 @@ struct fileops {
 	int	(*fo_posix_fadvise)
 				(struct file *, off_t, off_t, int);
 	int	(*fo_truncate)	(struct file *, off_t);
+	int	(*fo_fallocate)	(struct file *, off_t, off_t);
 };
 
 union file_data {

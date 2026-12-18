@@ -205,6 +205,7 @@ vop_fallocate {
 	IN LOCKED=YES struct vnode *vp;
 	IN off_t pos;
 	IN off_t len;
+	IN kauth_cred_t cred;
 };
 
 #

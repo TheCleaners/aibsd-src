@@ -124,6 +124,7 @@ static int vn_advlock(struct file *, void *, int, struct flock *, int);
 static int vn_fpathconf(struct file *, int, register_t *);
 static int vn_posix_fadvise(struct file *, off_t, off_t, int);
 static int vn_truncate(file_t *, off_t);
+static int vn_fallocate(file_t *, off_t, off_t);
 
 const struct fileops vnops = {
 	.fo_name = "vn",
@@ -142,6 +143,7 @@ const struct fileops vnops = {
 	.fo_fpathconf = vn_fpathconf,
 	.fo_posix_fadvise = vn_posix_fadvise,
 	.fo_truncate = vn_truncate,
+	.fo_fallocate = vn_fallocate,
 };
 
 /*
@@ -1461,6 +1463,31 @@ vn_truncate(file_t *fp, off_t length)
 	return error;
 }
 
+/*
+ * posix_fallocate(2) on a vnode.  The caller has checked the range,
+ * write access and that the file is not a FIFO.  A file system that
+ * cannot guarantee the space (no fallocate, copy-on-write, log
+ * structured) answers EOPNOTSUPP, reported as ENOTSUP.
+ */
+static int
+vn_fallocate(file_t *fp, off_t pos, off_t len)
+{
+	struct vnode *vp = fp->f_vnode;
+	int error;
+
+	if (vp->v_type != VREG)
+		return SET_ERROR(ENODEV);
+
+	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
+	if ((error = vn_writechk(vp)) == 0 &&
+	    (error = vn_fsizechk(vp, pos + len)) == 0)
+		error = VOP_FALLOCATE(vp, pos, len, fp->f_cred);
+	VOP_UNLOCK(vp);
+
+	if (error == EOPNOTSUPP)
+		error = SET_ERROR(ENOTSUP);
+	return error;
+}
 
 /*
  * Check that the vnode is still valid, and if so

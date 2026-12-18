@@ -4973,8 +4973,8 @@ sys_revoke(struct lwp *l, const struct sys_revoke_args *uap,
 }
 
 /*
- * Allocate backing store for a file, filling a hole without having to
- * explicitly write anything out.
+ * Allocate backing store for a file, so that later writes to the range
+ * cannot fail for lack of space, and extend the file to cover it.
  */
 /* ARGSUSED */
 int
@@ -4989,38 +4989,35 @@ sys_posix_fallocate(struct lwp *l, const struct sys_posix_fallocate_args *uap,
 	int fd;
 	off_t pos, len;
 	struct file *fp;
-	struct vnode *vp;
 	int error;
 
 	fd = SCARG(uap, fd);
 	pos = SCARG(uap, pos);
 	len = SCARG(uap, len);
 
-	if (pos < 0 || len < 0 || len > OFF_T_MAX - pos) {
+	if (pos < 0 || len <= 0) {
 		*retval = SET_ERROR(EINVAL);
 		return 0;
 	}
-
-	error = fd_getvnode(fd, &fp);
-	if (error) {
-		*retval = error;
+	if (len > OFF_T_MAX - pos) {
+		*retval = SET_ERROR(EFBIG);
 		return 0;
 	}
-	if ((fp->f_flag & FWRITE) == 0) {
+
+	if ((fp = fd_getfile(fd)) == NULL) {
+		*retval = SET_ERROR(EBADF);
+		return 0;
+	}
+	if (fp->f_type == DTYPE_PIPE ||
+	    (fp->f_type == DTYPE_VNODE && fp->f_vnode->v_type == VFIFO))
+		error = SET_ERROR(ESPIPE);
+	else if (fp->f_ops->fo_fallocate == NULL)
+		error = SET_ERROR(ENODEV);
+	else if ((fp->f_flag & FWRITE) == 0)
 		error = SET_ERROR(EBADF);
-		goto fail;
-	}
-	vp = fp->f_vnode;
+	else
+		error = (*fp->f_ops->fo_fallocate)(fp, pos, len);
 
-	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
-	if (vp->v_type == VDIR) {
-		error = SET_ERROR(EISDIR);
-	} else if ((error = vn_fsizechk(vp, pos + len)) == 0) {
-		error = VOP_FALLOCATE(vp, pos, len);
-	}
-	VOP_UNLOCK(vp);
-
-fail:
 	fd_putfile(fd);
 	*retval = error;
 	return 0;

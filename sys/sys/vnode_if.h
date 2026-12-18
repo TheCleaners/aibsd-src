@@ -191,9 +191,10 @@ struct vop_fallocate_args {
 	struct vnode *a_vp;
 	off_t a_pos;
 	off_t a_len;
+	kauth_cred_t a_cred;
 };
 extern const struct vnodeop_desc vop_fallocate_desc;
-int VOP_FALLOCATE(struct vnode *, off_t, off_t);
+int VOP_FALLOCATE(struct vnode *, off_t, off_t, kauth_cred_t);
 
 #define VOP_FDISCARD_DESCOFFSET 15
 struct vop_fdiscard_args {
