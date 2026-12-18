@@ -96,5 +96,35 @@
 # 12-hour Clock - %r (t_fmt_ampm)
 #
 %p %I:%M:%S
+#
+# Long month names, stand-alone (altmon)
+#
+1월
+2월
+3월
+4월
+5월
+6월
+7월
+8월
+9월
+10월
+11월
+12월
+#
+# Short month names, stand-alone (abaltmon)
+#
+1월
+2월
+3월
+4월
+5월
+6월
+7월
+8월
+9월
+10월
+11월
+12월
 # EOF
 

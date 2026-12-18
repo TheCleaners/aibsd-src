@@ -96,5 +96,35 @@ Saturday
 # 12-hour Clock - %r (t_fmt_ampm)
 #
 %H:%M:%S
+#
+# Long month names, stand-alone (altmon)
+#
+มกราคม
+กุมภาพันธ์
+มินาคม
+เมษายน
+พฤษภาคม
+มิถุนายน
+กรกฎาคม
+สิงหาคม
+กันยายน
+ตุลาคม
+พฤศจิกายน
+ธุนวาคม
+#
+# Short month names, stand-alone (abaltmon)
+#
+♑
+♒
+♓
+♈
+♉
+♊
+♋
+♌
+♍
+♎
+♏
+♐
 # EOF
 

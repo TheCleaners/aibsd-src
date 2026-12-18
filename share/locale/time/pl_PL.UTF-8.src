@@ -96,5 +96,35 @@ PM
 # 12-hour Clock - %r (t_fmt_ampm)
 #
 %I:%M:%S %p
+#
+# Long month names, stand-alone (altmon)
+#
+styczeń
+luty
+marzec
+kwiecień
+maj
+czerwiec
+lipiec
+sierpień
+wrzesień
+październik
+listopad
+grudzień
+#
+# Short month names, stand-alone (abaltmon)
+#
+sty
+lut
+mar
+kwi
+maj
+cze
+lip
+sie
+wrz
+paź
+lis
+gru
 # EOF
 

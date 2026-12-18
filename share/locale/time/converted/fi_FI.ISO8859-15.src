@@ -96,5 +96,35 @@ ip.
 # 12-hour Clock - %r (t_fmt_ampm)
 #
 %I.%M.%S %p
+#
+# Long month names, stand-alone (altmon)
+#
+tammikuu
+helmikuu
+maaliskuu
+huhtikuu
+toukokuu
+kesäkuu
+heinäkuu
+elokuu
+syyskuu
+lokakuu
+marraskuu
+joulukuu
+#
+# Short month names, stand-alone (abaltmon)
+#
+tammikuuta
+helmikuuta
+maaliskuuta
+huhtikuuta
+toukokuuta
+kesäkuuta
+heinäkuuta
+elokuuta
+syyskuuta
+lokakuuta
+marraskuuta
+joulukuuta
 # EOF
 

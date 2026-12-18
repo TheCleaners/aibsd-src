@@ -76,4 +76,34 @@ PM
 # 12-hour Clock - %r (t_ampm_fmt)
 #
 %I:%M:%S %p
+#
+# Long month names, stand-alone (altmon)
+#
+ינואר
+פברואר
+מרץ
+אפריל
+מאי
+יוני
+יולי
+אוגוסט
+ספטמבר
+אוקטובר
+נובמבר
+דצמבר
+#
+# Short month names, stand-alone (abaltmon)
+#
+ינו
+פבר
+מרץ
+אפר
+מאי
+יונ
+יול
+אוג
+ספט
+אוק
+נוב
+דצמ
 # EOF

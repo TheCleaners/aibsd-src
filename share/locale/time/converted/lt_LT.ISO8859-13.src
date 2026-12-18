@@ -63,18 +63,18 @@ gruod.
 #
 # Long month names (mon)
 #
-sausis
-vasaris
-kovas
-balandis
-geguþë
-birþelis
-liepa
-rugpjûtis
-rugsëjis
-spalis
-lapkritis
-gruodis
+sausio
+vasario
+kovo
+balandþio
+geguþës
+birþelio
+liepos
+rugpjûèio
+rugsëjo
+spalio
+lapkrièio
+gruodþio
 #
 # Ante Meridiem/Post Meridiem - %p (am_pm)
 #
@@ -96,5 +96,35 @@ popiet
 # 12-hour Clock - %r (t_fmt_ampm)
 #
 %I:%M:%S %p
+#
+# Long month names, stand-alone (altmon)
+#
+sausis
+vasaris
+kovas
+balandis
+geguþë
+birþelis
+liepa
+rugpjûtis
+rugsëjis
+spalis
+lapkritis
+gruodis
+#
+# Short month names, stand-alone (abaltmon)
+#
+saus.
+vas.
+kov.
+bal.
+geg.
+birþ.
+liep.
+rugp.
+rugs.
+spal.
+lapkr.
+gruod.
 # EOF
 

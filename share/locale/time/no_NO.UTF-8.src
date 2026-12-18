@@ -28,18 +28,18 @@ lørdag
 #
 # Short month names (abmon)
 #
-jan
-feb
-mar
-apr
+jan.
+feb.
+mars
+apr.
 mai
-jun
-jul
-aug
-sep
-okt
-nov
-des
+juni
+juli
+aug.
+sep.
+okt.
+nov.
+des.
 #
 # Long month names (mon)
 #
@@ -76,4 +76,34 @@ pm
 # 12-hour Clock - %r (t_ampm_fmt)
 #
 %I:%M:%S %p
+#
+# Long month names, stand-alone (altmon)
+#
+januar
+februar
+mars
+april
+mai
+juni
+juli
+august
+september
+oktober
+november
+desember
+#
+# Short month names, stand-alone (abaltmon)
+#
+jan
+feb
+mar
+apr
+mai
+jun
+jul
+aug
+sep
+okt
+nov
+des
 # EOF

@@ -96,5 +96,35 @@
 # 12-hour Clock - %r (t_fmt_ampm)
 #
 %p%I:%M:%S
+#
+# Long month names, stand-alone (altmon)
+#
+1ŒŽ
+2ŒŽ
+3ŒŽ
+4ŒŽ
+5ŒŽ
+6ŒŽ
+7ŒŽ
+8ŒŽ
+9ŒŽ
+10ŒŽ
+11ŒŽ
+12ŒŽ
+#
+# Short month names, stand-alone (abaltmon)
+#
+1ŒŽ
+2ŒŽ
+3ŒŽ
+4ŒŽ
+5ŒŽ
+6ŒŽ
+7ŒŽ
+8ŒŽ
+9ŒŽ
+10ŒŽ
+11ŒŽ
+12ŒŽ
 # EOF
 
