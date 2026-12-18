@@ -98,7 +98,8 @@
 #define	ICRNL		0x00000100U	/* map CR to NL (ala CRMOD) */
 #define	IXON		0x00000200U	/* enable output flow control */
 #define	IXOFF		0x00000400U	/* enable input flow control */
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 #define	IXANY		0x00000800U	/* any char will restart after stop */
 #endif
 #if defined(_NETBSD_SOURCE)
@@ -260,12 +261,13 @@ struct termios {
 #define TCIOFF		3
 #define TCION		4
 
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 #ifndef	pid_t
 typedef	__pid_t		pid_t;
 #define	pid_t		__pid_t
 #endif
-#endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
+#endif
 #include <sys/cdefs.h>
 
 __BEGIN_DECLS
@@ -279,9 +281,10 @@ int	tcdrain(int);
 int	tcflow(int, int);
 int	tcflush(int, int);
 int	tcsendbreak(int, int);
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 pid_t	tcgetsid(int);
-#endif /* defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE) */
+#endif
 
 
 #if defined(_NETBSD_SOURCE)

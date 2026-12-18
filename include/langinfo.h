@@ -89,7 +89,7 @@ __BEGIN_DECLS
 char *nl_langinfo(nl_item);
 __END_DECLS
 
-#if defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE)
 #  ifndef __LOCALE_T_DECLARED
 typedef struct _locale		*locale_t;
 #  define __LOCALE_T_DECLARED

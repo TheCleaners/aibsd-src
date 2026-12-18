@@ -49,25 +49,11 @@
  * Macros to test the exit status returned by wait
  * and extract the relevant values.
  */
-#if !( defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE) ) || defined(_KERNEL)
-#define	_W_INT(i)	(i)
-#else
-#define	_W_INT(w)	(*(int *)(void *)&(w))	/* convert union wait to int */
-#endif
+#include <sys/_wait.h>
 
-#define	_WSTATUS(x)	(_W_INT(x) & 0177)
-#define	_WSTOPPED	0177		/* _WSTATUS if process is stopped */
-#define _WCONTINUED	0xffffU
-#define WIFSTOPPED(x)	(_WSTATUS(x) == _WSTOPPED && !WIFCONTINUED(x))
-#define WIFCONTINUED(x)	(_W_INT(x) == _WCONTINUED)
-#define WSTOPSIG(x)	((int)(((unsigned int)_W_INT(x)) >> 8) & 0xff)
-#define WIFSIGNALED(x)	(!WIFSTOPPED(x) && !WIFCONTINUED(x) && !WIFEXITED(x))
-#define WTERMSIG(x)	(_WSTATUS(x))
-#define WIFEXITED(x)	(_WSTATUS(x) == 0)
-#define WEXITSTATUS(x)	((int)(((unsigned int)_W_INT(x)) >> 8) & 0xff)
+#define WIFCONTINUED(x)	_WIFCONTINUED(x)
 #if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE) || defined(_KERNEL)
-#define	WCOREFLAG	0200
-#define WCOREDUMP(x)	(_W_INT(x) & WCOREFLAG)
+#define	WCOREFLAG	_WCOREFLAG
 
 #define	W_EXITCODE(ret, sig)	((unsigned int)(ret) << 8 | (sig))
 #define	W_STOPCODE(sig)		((sig) << 8 | _WSTOPPED)
@@ -100,9 +86,7 @@
  *	Returns information about the children without reaping them
  *	(changing their status to have been already waited for).
  */
-#define	WNOHANG		0x00000001	/* don't hang in wait */
-#define	WSTOPPED	0x00000002	/* include stopped/untraced children */
-#define	WUNTRACED	WSTOPPED	/* the original name for WSTOPPED */
+#define	WSTOPPED	__WSTOPPED	/* include stopped/untraced children */
 #define	WCONTINUED	0x00000010	/* include continued processes */
 #define	WEXITED		0x00000020	/* Wait for exited processes. */
 #define	WNOWAIT		0x00010000	/* Don't mark child 'P_WAITED' */

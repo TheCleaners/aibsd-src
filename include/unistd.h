@@ -265,22 +265,10 @@ typedef __intptr_t      intptr_t;
 #define F_TEST		3
 
 int	 brk(void *);
-int	 fchdir(int);
-#if defined(_XOPEN_SOURCE)
-int	 fchown(int, uid_t, gid_t) __RENAME(__posix_fchown);
-#else
-int	 fchown(int, uid_t, gid_t);
-#endif
 int	 getdtablesize(void);
 long	 gethostid(void);
 __pure int
 	 getpagesize(void);		/* legacy */
-pid_t	 getpgid(pid_t);
-#if defined(_XOPEN_SOURCE)
-int	 lchown(const char *, uid_t, gid_t) __RENAME(__posix_lchown);
-#else
-int	 lchown(const char *, uid_t, gid_t);
-#endif
 int	 lockf(int, int, off_t);
 void	*sbrk(intptr_t);
 /* XXX prototype wrong! */
@@ -288,7 +276,6 @@ int	 setpgrp(pid_t, pid_t);			/* obsoleted by setpgid() */
 int	 setregid(gid_t, gid_t);
 int	 setreuid(uid_t, uid_t);
 void	 swab(const void * __restrict, void * __restrict, ssize_t);
-int	 symlink(const char *, const char *);
 void	 sync(void);
 useconds_t ualarm(useconds_t, useconds_t);
 int	 usleep(useconds_t);
@@ -312,12 +299,33 @@ ssize_t	 pwrite(int, const void *, size_t, off_t);
 #endif /* (_POSIX_C_SOURCE - 0) >= 200112L || ... */
 
 /*
+ * XSI before IEEE Std 1003.1-2008, Base since
+ */
+#if (_POSIX_C_SOURCE - 0) >= 200809L || \
+    (defined(_XOPEN_SOURCE) && defined(_XOPEN_SOURCE_EXTENDED)) || \
+    (_XOPEN_SOURCE - 0) >= 500 || defined(_NETBSD_SOURCE)
+int	 fchdir(int);
+#if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE)
+int	 fchown(int, uid_t, gid_t) __RENAME(__posix_fchown);
+int	 lchown(const char *, uid_t, gid_t) __RENAME(__posix_lchown);
+#else
+int	 fchown(int, uid_t, gid_t);
+int	 lchown(const char *, uid_t, gid_t);
+#endif
+pid_t	 getpgid(pid_t);
+int	 symlink(const char *, const char *);
+#endif
+
+/*
  * X/Open Extended API set 2 (a.k.a. C063)
  */
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0 >= 700) || \
     defined(_NETBSD_SOURCE)
 int	linkat(int, const char *, int, const char *, int);
+#if defined(_NETBSD_SOURCE) && !defined(__RENAMEAT_DECLARED)
+#define	__RENAMEAT_DECLARED	/* also in <stdio.h> */
 int	renameat(int, const char *, int, const char *);
+#endif
 int	faccessat(int, const char *, int, int);
 int	fchownat(int, const char *, uid_t, gid_t, int);
 ssize_t	readlinkat(int, const char *, char *, size_t);

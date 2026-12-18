@@ -93,7 +93,8 @@ __END_DECLS
 #endif
 
 
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 /*
  *  Traditional names for byteorder.  These are defined as the numeric
  *  sequences so that third party code can "#define XXX_ENDIAN" and not
@@ -342,5 +343,5 @@ le64dec(const void *_buf)
 #endif	/* _NETBSD_SOURCE */
 
 #endif /* !_LOCORE */
-#endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
+#endif /* POSIX >= 202405 || _XOPEN_SOURCE || _NETBSD_SOURCE */
 #endif /* !_SYS_ENDIAN_H_ */

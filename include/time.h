@@ -143,7 +143,7 @@ char *strptime(const char * __restrict, const char * __restrict,
 #endif
 
 #if (defined(_XOPEN_SOURCE) && defined(_XOPEN_SOURCE_EXTENDED)) || \
-    defined(_NETBSD_SOURCE)
+    (_XOPEN_SOURCE - 0) >= 500 || defined(_NETBSD_SOURCE)
 struct tm *getdate(const char *);
 extern int getdate_err;
 #endif

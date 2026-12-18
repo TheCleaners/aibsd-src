@@ -41,6 +41,7 @@
 #define	_POSIX_AIO_LISTIO_MAX	2
 #define	_POSIX_AIO_MAX		1
 #define	_POSIX_ARG_MAX		4096
+#define	_POSIX_CLOCKRES_MIN	20000000
 #define	_POSIX_CHILD_MAX	25
 #define	_POSIX_HOST_NAME_MAX	255
 #define	_POSIX_LINK_MAX		8
@@ -55,6 +56,7 @@
 #define	_POSIX_PATH_MAX		256
 #define	_POSIX_PIPE_BUF		512
 #define	_POSIX_RE_DUP_MAX	255
+#define	_POSIX_RTSIG_MAX	8
 #define	_POSIX_SSIZE_MAX	32767
 #define	_POSIX_STREAM_MAX	8
 #define	_POSIX_SYMLINK_MAX	255
@@ -82,6 +84,7 @@
 
 #define	_POSIX_TIMER_MAX	32
 #define	_POSIX_SEM_NSEMS_MAX	256
+#define	_POSIX_SEM_VALUE_MAX	32767
 #define	_POSIX_SIGQUEUE_MAX	32
 #define	_POSIX_REALTIME_SIGNALS	200112L
 #define	_POSIX_DELAYTIMER_MAX	32
@@ -105,8 +108,10 @@
 #if (_POSIX_C_SOURCE - 0) >= 200112L || defined(_XOPEN_SOURCE) || \
     defined(_NETBSD_SOURCE)
 #define	_XOPEN_IOV_MAX		16
-#define	_XOPEN_NAME_MAX		256
+#define	_XOPEN_NAME_MAX		255
 #define	_XOPEN_PATH_MAX		1024
+
+#define	SEM_VALUE_MAX		(~0U)	/* as in <sys/semaphore.h> */
 
 #define PASS_MAX		128		/* Legacy */
 
@@ -141,6 +146,13 @@
 #define MB_LEN_MAX		32	/* Allow ISO/IEC 2022 */
 
 #include <machine/limits.h>
+
+/* LONG_BIT and WORD_BIT were XSI before Issue 8 */
+#if ((_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800) && \
+    !defined(LONG_BIT)
+#define	LONG_BIT		(__SIZEOF_LONG__ * 8)
+#define	WORD_BIT		(__SIZEOF_INT__ * 8)
+#endif
 
 #ifdef __CHAR_UNSIGNED__
 # define CHAR_MIN     0

@@ -340,10 +340,11 @@
 #define	_SC_PHYS_PAGES			 121
 #define	_SC_AVPHYS_PAGES		 122
 
-#ifdef _NETBSD_SOURCE
-/* Commonly provided sysconf() extensions */
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
 #define	_SC_NPROCESSORS_CONF		1001
 #define	_SC_NPROCESSORS_ONLN		1002
+#endif
+#ifdef _NETBSD_SOURCE
 /* Native variables */
 #define	_SC_SCHED_RT_TS			2001
 #define	_SC_SCHED_PRI_MIN		2002

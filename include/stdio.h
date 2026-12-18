@@ -421,16 +421,11 @@ __END_DECLS
 #define	FPARSELN_UNESCALL	0x0f
 
 __BEGIN_DECLS
-int	 asprintf(char ** __restrict, const char * __restrict, ...)
-		__printflike(2, 3);
 char	*fgetln(FILE * __restrict, size_t * __restrict);
 char	*fparseln(FILE *, size_t *, size_t *, const char[3], int);
 int	 fpurge(FILE *);
 void	 setbuffer(FILE *, char *, int);
 int	 setlinebuf(FILE *);
-int	 vasprintf(char ** __restrict, const char * __restrict,
-    __va_list)
-		__printflike(2, 0);
 const char *fmtcheck(const char *, const char *)
 		__format_arg(2);
 __END_DECLS
@@ -525,6 +520,17 @@ int	 vdprintf(int, const char * __restrict, __va_list)
 		__printflike(2, 0);
 int	 dprintf(int, const char * __restrict, ...)
 		__printflike(2, 3);
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+int	 asprintf(char ** __restrict, const char * __restrict, ...)
+		__printflike(2, 3);
+int	 vasprintf(char ** __restrict, const char * __restrict,
+    __va_list)
+		__printflike(2, 0);
+#endif
+#ifndef __RENAMEAT_DECLARED
+#define	__RENAMEAT_DECLARED
+int	 renameat(int, const char *, int, const char *);
+#endif
 __END_DECLS
 #endif /* (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE) */
 

@@ -17,10 +17,12 @@ TESTS_C+=	t_inttypes
 TESTS_C+=	t_limits
 TESTS_C+=	t_netdb
 TESTS_C+=	t_paths
+TESTS_C+=	t_posix2024_visible
 TESTS_C+=	t_stdckdint
 TESTS_C+=	t_stddef
 TESTS_C+=	t_stdint
 TESTS_C+=	t_stdint_freestanding
+TESTS_C+=	t_xopen800_visible
 
 FILESDIR=	${TESTSDIR}
 FILES=		d_bitstring_27.out
@@ -35,6 +37,9 @@ CWARNFLAGS.clang+=	-Wno-uninitialized
 # Strict C17 with only POSIX visible (see the test).
 COPTS.t_c23_widths_ns.c+=	-std=c17 -D_POSIX_C_SOURCE=200809L
 COPTS.t_c23_keywords.c+=	-std=c2x
+# Strict C17 with only POSIX.1-2024 (or its XSI option) visible.
+COPTS.t_posix2024_visible.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
+COPTS.t_xopen800_visible.c+=	-std=c17 -D_XOPEN_SOURCE=800
 COPTS.t_stdint_freestanding.c+=	-ffreestanding
 
 .include <bsd.test.mk>

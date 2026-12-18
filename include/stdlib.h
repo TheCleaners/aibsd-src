@@ -83,6 +83,27 @@ typedef struct {
 
 #include <sys/null.h>
 
+#if (_POSIX_C_SOURCE - 0) >= 200809L || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
+#include <sys/_wait.h>		/* WEXITSTATUS, WNOHANG, ... */
+#endif
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+#include <sys/_oflags.h>
+/* flags for mkostemp(), as in <fcntl.h> */
+#ifndef O_RDWR
+#define	O_RDWR		__O_RDWR
+#define	O_APPEND	__O_APPEND
+#define	O_SYNC		__O_SYNC
+#define	O_DSYNC		__O_DSYNC
+#define	O_RSYNC		__O_RSYNC
+#define	O_CLOEXEC	__O_CLOEXEC
+#define	O_CLOFORK	__O_CLOFORK
+#endif
+#if !defined(O_NOCTTY) && (defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE))
+#define	O_NOCTTY	__O_NOCTTY
+#endif
+#endif
+
 #define	EXIT_FAILURE	1
 #define	EXIT_SUCCESS	0
 
@@ -216,8 +237,6 @@ char	*mktemp(char *)
 	;
 
 int	 setkey(const char *);
-
-char	*realpath(const char * __restrict, char * __restrict);
 
 int	 ttyslot(void);
 
@@ -388,7 +407,6 @@ int	 mergesort(void *, size_t, size_t,
 	    int (*)(const void *, const void *));
 int	 mergesort_r(void *, size_t, size_t,
 	    int (*)(const void *, const void *, void *), void *);
-int	 ptsname_r(int, char *, size_t);
 int	 radixsort(const unsigned char **, int, const unsigned char *,
 	    unsigned);
 int	 sradixsort(const unsigned char **, int, const unsigned char *,
@@ -466,6 +484,11 @@ size_t	 wcstombs_l(char * __restrict, const wchar_t * __restrict, size_t,
 #  endif /* _NETBSD_SOURCE */
 #endif /* _POSIX_C_SOURCE >= 200809 || _NETBSD_SOURCE */
 
+#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 500 || \
+    defined(_NETBSD_SOURCE)
+char	*realpath(const char * __restrict, char * __restrict);
+#endif
+
 #if (_POSIX_C_SOURCE - 0) >= 202405L || \
     defined(_NETBSD_SOURCE) || defined(_OPENBSD_SOURCE)
 void	*reallocarray(void *, size_t, size_t);
@@ -477,6 +500,10 @@ void	 qsort_r(void *, size_t, size_t,
 	    int (*)(const void *, const void *, void *), void *);
 char	*secure_getenv(const char *);
 #endif /* _POSIX_C_SOURCE >= 202405L || _NETBSD_SOURCE */
+
+#if (_XOPEN_SOURCE - 0) >= 800 || defined(_NETBSD_SOURCE)
+int	 ptsname_r(int, char *, size_t);
+#endif
 
 #ifdef __C23_CONST_GENERIC
 /* C23 7.24.5.1: the result is const-qualified when the array is. */

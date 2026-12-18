@@ -41,13 +41,16 @@ typedef	_BSD_SSIZE_T_	ssize_t;
 #undef	_BSD_SSIZE_T_
 #endif
 
-#if defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0 >= 202405L) || defined(_NETBSD_SOURCE)
 typedef struct _dl_info {
 	const char	*dli_fname;	/* File defining the symbol */
 	void		*dli_fbase;	/* Base address */
 	const char	*dli_sname;	/* Symbol name */
-	const void	*dli_saddr;	/* Symbol address */
-} Dl_info;
+	void		*dli_saddr;	/* Symbol address */
+} Dl_info_t;
+#endif
+#if defined(_NETBSD_SOURCE)
+typedef Dl_info_t	Dl_info;
 #endif /* defined(_NETBSD_SOURCE) */
 
 /*
@@ -60,7 +63,7 @@ void	*dlopen(const char *, int);
 int	dlclose(void *);
 void	*dlsym(void * __restrict, const char * __restrict);
 #if (_POSIX_C_SOURCE - 0 >= 202405L) || defined(_NETBSD_SOURCE)
-int	dladdr(const void * __restrict, Dl_info * __restrict);
+int	dladdr(const void * __restrict, Dl_info_t * __restrict);
 #endif
 #if defined(_NETBSD_SOURCE)
 int	dlctl(void *, int, void *);

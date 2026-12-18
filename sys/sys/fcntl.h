@@ -45,6 +45,8 @@
  * related kernel definitions.
  */
 
+#include <sys/_oflags.h>
+
 #ifndef _KERNEL
 #include <sys/featuretest.h>
 #include <sys/types.h>
@@ -63,7 +65,7 @@
 /* open-only flags */
 #define	O_RDONLY	0x00000000	/* open for reading only */
 #define	O_WRONLY	0x00000001	/* open for writing only */
-#define	O_RDWR		0x00000002	/* open for reading and writing */
+#define	O_RDWR		__O_RDWR	/* open for reading and writing */
 #define	O_ACCMODE	0x00000003	/* mask for above modes */
 
 /*
@@ -79,7 +81,7 @@
 #define	FWRITE		0x00000002
 #endif
 #define	O_NONBLOCK	0x00000004	/* no delay */
-#define	O_APPEND	0x00000008	/* set append mode */
+#define	O_APPEND	__O_APPEND	/* set append mode */
 #if defined(_NETBSD_SOURCE)
 #define	O_SHLOCK	0x00000010	/* open with shared file lock */
 #define	O_EXLOCK	0x00000020	/* open with exclusive file lock */
@@ -88,7 +90,7 @@
 #if (_POSIX_C_SOURCE - 0) >= 199309L || \
     (defined(_XOPEN_SOURCE) && defined(_XOPEN_SOURCE_EXTENDED)) || \
     (_XOPEN_SOURCE - 0) >= 500 || defined(_NETBSD_SOURCE)
-#define	O_SYNC		0x00000080	/* synchronous writes */
+#define	O_SYNC		__O_SYNC	/* synchronous writes */
 #endif
 #if (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE)
 #define	O_NOFOLLOW	0x00000100	/* don't follow symlinks on the last */
@@ -99,12 +101,12 @@
 #define	O_EXCL		0x00000800	/* error if already exists */
 
 /* defined by POSIX 1003.1; BSD default, but required to be bitwise distinct */
-#define	O_NOCTTY	0x00008000	/* don't assign controlling terminal */
+#define	O_NOCTTY	__O_NOCTTY	/* don't assign controlling terminal */
 
 #if (_POSIX_C_SOURCE - 0) >= 199309L || (_XOPEN_SOURCE - 0) >= 500 || \
     defined(_NETBSD_SOURCE)
-#define	O_DSYNC		0x00010000	/* write: I/O data completion */
-#define	O_RSYNC		0x00020000	/* read: I/O completion as for write */
+#define	O_DSYNC		__O_DSYNC	/* write: I/O data completion */
+#define	O_RSYNC		__O_RSYNC	/* read: I/O completion as for write */
 #endif
 
 #if defined(_NETBSD_SOURCE)
@@ -113,7 +115,7 @@
 #endif
 
 #define	O_DIRECTORY	0x00200000	/* fail if not a directory */
-#define	O_CLOEXEC	0x00400000	/* set close on exec */
+#define	O_CLOEXEC	__O_CLOEXEC	/* set close on exec */
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0 >= 700) || \
     defined(_NETBSD_SOURCE)
 #define	O_SEARCH	0x00800000	/* skip search permission checks */
@@ -128,7 +130,7 @@
 #endif
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0 >= 800) || \
 	defined(_NETBSD_SOURCE)
-#define	O_CLOFORK	0x08000000	/* set close on fork */
+#define	O_CLOFORK	__O_CLOFORK	/* set close on fork */
 #endif
 
 #ifdef _KERNEL

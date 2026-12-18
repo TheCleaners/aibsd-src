@@ -139,6 +139,7 @@ __CTASSERT(sizeof(struct tcphdr) == 20);
 #define	TCP_MD5SIG	0x10	/* use MD5 digests (RFC2385) */
 #define	TCP_CONGCTL	0x20	/* selected congestion control */
 
+#if defined(_NETBSD_SOURCE)
 #define	TCPI_OPT_TIMESTAMPS	0x01
 #define	TCPI_OPT_SACK		0x02
 #define	TCPI_OPT_WSCALE		0x04
@@ -212,5 +213,7 @@ struct tcp_info {
 	/* Padding to grow without breaking ABI. */
 	uint32_t	__tcpi_pad[26];		/* Padding. */
 };
+
+#endif /* _NETBSD_SOURCE */
 
 #endif /* !_NETINET_TCP_H_ */
