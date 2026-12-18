@@ -11,6 +11,7 @@ TESTS_C+=	t_atomic_dec
 TESTS_C+=	t_atomic_inc
 TESTS_C+=	t_atomic_or
 TESTS_C+=	t_atomic_swap
+TESTS_C+=	t_stdatomic_functions
 
 TESTS_C+=	t___sync_add
 TESTS_C+=	t___sync_sub

@@ -8,6 +8,7 @@
 SRCS+=	_errno.c daemon.c
 .endif
 
+SRCS+=	stdatomic.c
 SRCS+=	alarm.c alphasort.c arc4random.c assert.c asysctl.c \
 	basename.c clock.c closedir.c closefrom.c dirfd.c elf_aux_info.c \
 	confstr.c ctermid.c ctype_.c \

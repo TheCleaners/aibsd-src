@@ -3032,6 +3032,7 @@
 ./usr/tests/lib/libc/atomic/t_atomic_inc		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/atomic/t_atomic_or			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/atomic/t_atomic_swap		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/atomic/t_stdatomic_functions	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/Atffile			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/c063/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
