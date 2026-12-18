@@ -79,7 +79,8 @@ int	tolower_l(int, locale_t);
 int	toupper_l(int, locale_t);
 #endif
 
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if defined(_NETBSD_SOURCE) || \
+    (defined(_XOPEN_SOURCE) && (_XOPEN_SOURCE - 0) < 800)
 int	isascii(int);
 int	toascii(int);
 int	_tolower(int);
