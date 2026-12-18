@@ -107,12 +107,8 @@ sinpil(long double x)
 					s = __kernel_sinpil(1 - ax);
 			}
 
-			if (j0 > 40)
-				x -= 0x1p40;
-			if (j0 > 30)
-				x -= 0x1p30;
-			j0 = (uint32_t)x;
-			if (j0 & 1) s = -s;
+			/* x < 2^63: the conversion is exact */
+			if ((uint64_t)x & 1) s = -s;
 		}
 		RETURNI((hx & 0x8000) ? -s : s);
 	}

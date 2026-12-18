@@ -129,10 +129,8 @@ cospi(double x)
 				c = -__kernel_cospi(1 - ax);
 		}
 
-		if (jj0 > 30)
-			x -= 0x1p30;
-		jj0 = (uint32_t)x;
-		return (jj0 & 1 ? -c : c);
+		/* x < 2^52: the conversion is exact */
+		return ((uint64_t)x & 1 ? -c : c);
 	}
 
 	/* x = +-inf or nan. */

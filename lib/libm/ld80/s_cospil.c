@@ -98,13 +98,8 @@ cospil(long double x)
 				c = -__kernel_cospil(1 - ax);
 		}
 
-		if (j0 > 40)
-			x -= 0x1p40;
-		if (j0 > 30)
-			x -= 0x1p30;
-		j0 = (uint32_t)x;
-
-		RETURNI(j0 & 1 ? -c : c);
+		/* x < 2^63: the conversion is exact */
+		RETURNI((uint64_t)x & 1 ? -c : c);
 	}
 
 	if (ix >= 0x7fff)

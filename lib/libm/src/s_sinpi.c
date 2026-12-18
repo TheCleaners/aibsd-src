@@ -143,10 +143,8 @@ sinpi(double x)
 					s = __kernel_sinpi(1 - ax);
 			}
 
-			if (j0 > 30)
-				x -= 0x1p30;
-			j0 = (uint32_t)x;
-			if (j0 & 1) s = -s;
+			/* x < 2^52: the conversion is exact */
+			if ((uint64_t)x & 1) s = -s;
 		}
 
 		return ((hx & 0x80000000) ? -s : s);

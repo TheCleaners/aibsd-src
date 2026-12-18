@@ -69,7 +69,8 @@ static volatile const double vzero = 0;
 long double
 tanpil(long double x)
 {
-	long double ai, ar, ax, hi, lo, t;
+	long double ai, ar, ax, hi, lo, t, y;
+	int k;
 	double odd;
 
 	ax = fabsl(x);
@@ -79,12 +80,18 @@ tanpil(long double x)
 			if (ax < 0x1p-60) {
 				if (x == 0)
 					return (x);
-				hi = (double)x;
-				hi *= 0x1p113L;
-				lo = x * 0x1p113L - hi;
-				t = (pi_lo + pi_hi) * lo + pi_lo * lo +
+				/*
+				 * x = y 2^k with 1 <= |y| < 2 (x may be
+				 * far below DBL_MIN), y = hi + lo with hi
+				 * of 53 bits, so pi_hi * hi is exact.
+				 */
+				k = ilogbl(x);
+				y = scalbnl(x, -k);
+				hi = (double)y;
+				lo = y - hi;
+				t = (pi_lo + pi_hi) * lo + pi_lo * hi +
 				    pi_hi * hi;
-				return (t * 0x1p-113L);
+				return (scalbnl(t, k));
 			}
 			t = __kernel_tanpil(ax);
 		} else if (ax == 0.5)
