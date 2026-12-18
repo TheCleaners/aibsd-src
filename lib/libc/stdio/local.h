@@ -57,6 +57,8 @@ extern int	__sclose(void *);
 extern void	__sinit(void);
 extern void	_cleanup(void);
 extern void	(*__cleanup)(void);
+extern void	(*__abort_cleanup)(void);
+extern void	_abort_cleanup(void);
 extern void	__smakebuf(FILE *);
 extern int	__swhatbuf(FILE *, size_t *, int *);
 extern int	_fwalk(int (*)(FILE *));

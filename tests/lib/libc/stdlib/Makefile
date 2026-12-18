@@ -5,6 +5,7 @@
 TESTSDIR=	${TESTSBASE}/lib/libc/stdlib
 
 TESTS_C+=	t_a64l
+TESTS_C+=	t_abort
 TESTS_C+=	t_abs
 TESTS_C+=	t_alloca
 TESTS_C+=	t_atoi
@@ -57,6 +58,7 @@ LDADD.t_strtod=			-lm
 DPADD.t_strtod+=		${LIBM}
 
 LDADD.t_getenv_thread=	-lpthread
+LDADD.t_abort+=	-lpthread
 LDADD.t_mktemp+=	-Wl,--no-fatal-warnings
 
 COPTS.h_getopt_long.c+=	${CC_WNO_CALLOC_TRANSPOSED_ARGS}

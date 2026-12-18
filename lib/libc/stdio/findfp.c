@@ -212,6 +212,46 @@ _cleanup(void)
 }
 
 /*
+ * abort() flushes through *__abort_cleanup.  Unlike exit() it must never
+ * block: it may run in a signal handler that interrupted a stdio call,
+ * on any thread.  A stream whose lock is held, by any thread including
+ * the aborting one (whose half-done operation must not be written out),
+ * is skipped; the rest are flushed under their lock.  A process that
+ * never started threads takes no locks and cannot tell an interrupted
+ * call; the process dies right after, so at worst output is garbled.
+ */
+void
+_abort_cleanup(void)
+{
+	FILE *fp;
+	int n;
+	struct glue *g;
+
+#ifdef _REENTRANT
+	/* a write is a cancellation point; never leave a stream locked */
+	if (__isthreaded)
+		thr_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL);
+#endif
+	for (g = &__sglue; g != NULL;
+	    g = __atomic_load_n(&g->next, __ATOMIC_ACQUIRE))
+		for (fp = g->iobs, n = g->niobs; --n >= 0; fp++) {
+			if ((fp->_flags & __SWR) == 0)
+				continue;
+#ifdef _REENTRANT
+			if (__isthreaded) {
+				if (mutex_trylock(&_LOCK(fp)) != 0)
+					continue;
+				if (_LOCKOWNER(fp) == NULL)
+					(void)__sflush(fp);
+				mutex_unlock(&_LOCK(fp));
+				continue;
+			}
+#endif
+			(void)__sflush(fp);
+		}
+}
+
+/*
  * __sinit() is called whenever stdio's internal variables must be set up.
  */
 void
@@ -224,5 +264,6 @@ __sinit(void)
 
 	/* make sure we clean up on exit */
 	__cleanup = _cleanup;		/* conservative */
+	__abort_cleanup = _abort_cleanup;
 	__sdidinit = 1;
 }

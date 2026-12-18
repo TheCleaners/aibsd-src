@@ -33,7 +33,7 @@
 .\"
 .\"     from: @(#)abort.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd August 11, 2002
+.Dd December 18, 2026
 .Dt ABORT 3
 .Os
 .Sh NAME
@@ -56,7 +56,13 @@ is being caught and the signal handler does not return.
 Calling the
 .Fn abort
 function results in temporary files being removed.
-Any open streams are flushed and closed.
+Buffered output of open streams is written out first, except for
+streams that are in use: locked by another thread, or in the middle of
+an operation that a signal handler calling
+.Fn abort
+interrupted.
+The function never waits for a stream.
+Streams are not closed.
 .Sh RETURN VALUES
 The
 .Fn abort
