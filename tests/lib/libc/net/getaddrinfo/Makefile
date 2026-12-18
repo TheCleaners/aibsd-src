@@ -7,6 +7,7 @@ NOMAN=
 TESTSDIR=	${TESTSBASE}/lib/libc/net/getaddrinfo
 
 TESTS_SH+=	t_getaddrinfo
+TESTS_C+=	t_v4mapped
 
 BINDIR=		${TESTSDIR}
 

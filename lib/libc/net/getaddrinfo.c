@@ -450,8 +450,127 @@ str2number(const char *p)
 		return -1;
 }
 
+/*
+ * AI_V4MAPPED with AF_INET6 (POSIX): look up IPv6 first; if that finds
+ * nothing, or AI_ALL is set too, look up IPv4 and add each result as an
+ * IPv4-mapped IPv6 address (::ffff:a.b.c.d).  Done on the results, so
+ * every source (numeric, hosts file, DNS, NIS) behaves the same.  With
+ * any other family both flags are ignored.
+ */
+static int getaddrinfo_one(const char *, const char *,
+    const struct addrinfo *, struct addrinfo **);
+
+/*
+ * Replace an AF_INET result list by AF_INET6 entries holding the mapped
+ * addresses.  Entries keep their address after the struct in the same
+ * allocation (see get_ai), so each one is rebuilt.
+ */
+static int
+map_v4(struct addrinfo **list)
+{
+	struct addrinfo *ai, *n, **tail, *out = NULL;
+	struct sockaddr_in6 *sin6;
+	const struct sockaddr_in *sin;
+
+	tail = &out;
+	for (ai = *list; ai != NULL; ai = ai->ai_next) {
+		if ((n = malloc(sizeof(*n) + sizeof(*sin6))) == NULL) {
+			if (out != NULL)
+				freeaddrinfo(out);
+			return EAI_MEMORY;
+		}
+		*n = *ai;
+		n->ai_next = NULL;
+		sin6 = (struct sockaddr_in6 *)(void *)(n + 1);
+		memset(sin6, 0, sizeof(*sin6));
+		sin = (const struct sockaddr_in *)(const void *)ai->ai_addr;
+		sin6->sin6_len = sizeof(*sin6);
+		sin6->sin6_family = AF_INET6;
+		sin6->sin6_port = sin->sin_port;
+		sin6->sin6_addr.s6_addr[10] = 0xff;
+		sin6->sin6_addr.s6_addr[11] = 0xff;
+		memcpy(&sin6->sin6_addr.s6_addr[12], &sin->sin_addr, 4);
+		n->ai_addr = (struct sockaddr *)(void *)sin6;
+		n->ai_addrlen = sizeof(*sin6);
+		n->ai_family = AF_INET6;
+		ai->ai_canonname = NULL;	/* moved to n */
+		*tail = n;
+		tail = &n->ai_next;
+	}
+	freeaddrinfo(*list);
+	*list = out;
+	return 0;
+}
+
+/* Errors that mean "no address of this family", not a failure. */
+static int
+gai_none(int error)
+{
+
+	return error == EAI_NONAME || error == EAI_NODATA ||
+	    error == EAI_ADDRFAMILY;
+}
+
 int
 getaddrinfo(const char *hostname, const char *servname,
+    const struct addrinfo *hints, struct addrinfo **res)
+{
+	struct addrinfo h, *r6 = NULL, *r4 = NULL, **tail;
+	int e6, e4;
+
+	if (hints == NULL || (hints->ai_flags & AI_V4MAPPED) == 0 ||
+	    hints->ai_family != AF_INET6) {
+		if (hints == NULL ||
+		    (hints->ai_flags & (AI_ALL | AI_V4MAPPED)) == 0)
+			return getaddrinfo_one(hostname, servname, hints, res);
+		h = *hints;
+		h.ai_flags &= ~(AI_ALL | AI_V4MAPPED);
+		return getaddrinfo_one(hostname, servname, &h, res);
+	}
+
+	h = *hints;
+	h.ai_flags &= ~(AI_ALL | AI_V4MAPPED);
+	e6 = getaddrinfo_one(hostname, servname, &h, &r6);
+	if (e6 != 0 && !gai_none(e6)) {
+		*res = NULL;
+		return e6;
+	}
+	if (e6 == 0 && (hints->ai_flags & AI_ALL) == 0) {
+		*res = r6;
+		return 0;
+	}
+
+	h.ai_family = AF_INET;
+	e4 = getaddrinfo_one(hostname, servname, &h, &r4);
+	if (e4 == 0 && (e4 = map_v4(&r4)) != 0) {
+		freeaddrinfo(r4);
+		r4 = NULL;
+	}
+	if (e4 != 0) {
+		if (r6 != NULL) {	/* AI_ALL: the IPv6 part stands */
+			*res = r6;
+			return 0;
+		}
+		*res = NULL;
+		return gai_none(e4) ? e6 : e4;
+	}
+	if (r6 == NULL) {
+		*res = r4;
+		return 0;
+	}
+	for (tail = &r6->ai_next; *tail != NULL; tail = &(*tail)->ai_next)
+		continue;
+	*tail = r4;
+	if (r6->ai_canonname == NULL && r4->ai_canonname != NULL) {
+		r6->ai_canonname = r4->ai_canonname;
+		r4->ai_canonname = NULL;
+	}
+	*res = r6;
+	return 0;
+}
+
+static int
+getaddrinfo_one(const char *hostname, const char *servname,
     const struct addrinfo *hints, struct addrinfo **res)
 {
 	struct addrinfo sentinel;
