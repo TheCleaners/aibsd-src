@@ -63,6 +63,7 @@ __RCSID("$NetBSD: vfwscanf.c,v 1.14 2026/10/29 05:47:56 kre Exp $");
 
 #include "reentrant.h"
 #include "local.h"
+#include "scanf_alloc.h"
 
 #include <locale.h>
 #include "setlocale_local.h"
@@ -94,6 +95,7 @@ __RCSID("$NetBSD: vfwscanf.c,v 1.14 2026/10/29 05:47:56 kre Exp $");
 #define	PFXOK		0x100	/* 0x prefix is (still) legal */
 #define	NZDIGITS	0x200	/* no zero digits detected */
 #define	HAVESIGN	0x10000	/* sign detected */
+#define	ALLOC		0x20000	/* m: allocate the buffer (c, s, [) */
 
 /*
  * Conversion types.
@@ -194,6 +196,47 @@ __vfwscanf_x(FILE * __restrict fp, locale_t loc,
 	return ret;
 }
 
+/*
+ * %m conversions: take the destination pointer and start the buffer,
+ * or take the caller's array; make room before storing a character
+ * (and later the terminator), keeping start at the buffer; hand the
+ * buffer over up to end.
+ */
+#define	ALLOC_ARG(ptr) do { \
+	if (flags & ALLOC) { \
+		mdst = va_arg(ap, char **); \
+		if (scanf_alloc_start(&ma, SCANF_ALLOC_INIT)) \
+			goto alloc_failure; \
+		(ptr) = ma.base; \
+	} else \
+		(ptr) = va_arg(ap, char *); \
+} while (0)
+#define	ALLOC_ROOM(ptr, need) do { \
+	if ((flags & ALLOC) && scanf_alloc_room(&ma, &(ptr), (need))) \
+		goto alloc_failure; \
+} while (0)
+#define	ALLOC_ARGW(wptr) do { \
+	if (flags & ALLOC) { \
+		mwdst = va_arg(ap, wchar_t **); \
+		if (scanf_alloc_start(&ma, SCANF_ALLOC_INIT)) \
+			goto alloc_failure; \
+		(wptr) = (wchar_t *)(void *)ma.base; \
+	} else \
+		(wptr) = va_arg(ap, wchar_t *); \
+} while (0)
+#define	ALLOC_ROOMW(wptr, start) do { \
+	if (flags & ALLOC) { \
+		char *c_ = (char *)(wptr); \
+		if (scanf_alloc_room(&ma, &c_, 2 * sizeof(wchar_t))) \
+			goto alloc_failure; \
+		(wptr) = (wchar_t *)(void *)c_; \
+		(start) = (wchar_t *)(void *)ma.base; \
+	} \
+} while (0)
+#define	ALLOC_TAKEW(end) \
+	((wchar_t *)(void *)scanf_alloc_take(&ma, \
+	    (size_t)((char *)(end) - ma.base)))
+
 #define SCANF_SKIP_SPACE() \
 do { \
 	wint_t tc; \
@@ -238,6 +281,9 @@ __vfwscanf_unlocked_x(FILE * __restrict fp, locale_t loc,
 	static const mbstate_t initial;
 	mbstate_t mbs;
 	char mbbuf[MB_LEN_MAX];	/* temporary mb. character buffer */
+	struct scanf_alloc ma;	/* buffer of a %m conversion */
+	char **mdst = NULL;	/* where it goes, narrow */
+	wchar_t **mwdst = NULL;	/* where it goes, wide */
 	/* `basefix' is used to avoid `if' tests in the integer scanner */
 	static short basefix[17] =
 		{ 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
@@ -250,6 +296,8 @@ __vfwscanf_unlocked_x(FILE * __restrict fp, locale_t loc,
 	cclcompl = 0;
 	mbp = NULL;
 	p = NULL; /* XXXgcc */
+	ma.base = NULL;
+	ma.cap = 0;
 	for (;;) {
 		c = *fmt++;
 		if (c == 0)
@@ -286,6 +334,9 @@ literal:
 
 		case '*':
 			flags |= SUPPRESS;
+			goto again;
+		case 'm':
+			flags |= ALLOC;
 			goto again;
 		case 'j':
 			flags |= INTMAXT;
@@ -459,8 +510,10 @@ literal:
 		 * Disgusting backwards compatibility hack.	XXX
 		 */
 		case '\0':	/* compat */
-			return EOF;
+			goto input_failure;
 		}
+		if (flags & SUPPRESS)
+			flags &= ~ALLOC;
 
 		/*
 		 * Consume leading white space, except for formats
@@ -486,10 +539,12 @@ literal:
 				width = 1;
 			if (flags & LONG) {
 				if (!(flags & SUPPRESS))
-					p = va_arg(ap, wchar_t *);
+					ALLOC_ARGW(p);
+				p0 = p;
 				n = 0;
 				while (width-- != 0 &&
 				    (wi = __fgetwc_unlock(fp)) != WEOF) {
+					ALLOC_ROOMW(p, p0);
 					if (!(flags & SUPPRESS))
 						*p++ = (wchar_t)wi;
 					n++;
@@ -497,15 +552,18 @@ literal:
 				if (n == 0)
 					goto input_failure;
 				nread += n;
+				if (flags & ALLOC)
+					*mwdst = ALLOC_TAKEW(p);
 				if (!(flags & SUPPRESS))
 					nassigned++;
 			} else {
 				if (!(flags & SUPPRESS))
-					mbp = va_arg(ap, char *);
+					ALLOC_ARG(mbp);
 				n = 0;
 				mbs = initial;
 				while (width != 0 &&
 				    (wi = __fgetwc_unlock(fp)) != WEOF) {
+					ALLOC_ROOM(mbp, MB_CUR_MAX_L(loc) + 1);
 					if (width >= MB_CUR_MAX_L(loc) &&
 					    !(flags & SUPPRESS)) {
 						nconv = wcrtomb_l(mbp, wi,
@@ -533,6 +591,9 @@ literal:
 				if (n == 0)
 					goto input_failure;
 				nread += n;
+				if (flags & ALLOC)
+					*mdst = scanf_alloc_take(&ma,
+					    (size_t)(mbp - ma.base));
 				if (!(flags & SUPPRESS))
 					nassigned++;
 			}
@@ -554,10 +615,13 @@ literal:
 				if (n == 0)
 					goto match_failure;
 			} else if (flags & LONG) {
-				p0 = p = va_arg(ap, wchar_t *);
+				ALLOC_ARGW(p);
+				p0 = p;
 				while ((wi = __fgetwc_unlock(fp)) != WEOF &&
-				    width-- != 0 && INCCL(wi))
+				    width-- != 0 && INCCL(wi)) {
+					ALLOC_ROOMW(p, p0);
 					*p++ = (wchar_t)wi;
+				}
 				if (wi != WEOF)
 					ungetwc(wi, fp);
 				_DIAGASSERT(__type_fit(int, p - p0));
@@ -565,14 +629,17 @@ literal:
 				if (n == 0)
 					goto match_failure;
 				*p = 0;
+				if (flags & ALLOC)
+					*mwdst = ALLOC_TAKEW(p + 1);
 				nassigned++;
 			} else {
 				if (!(flags & SUPPRESS))
-					mbp = va_arg(ap, char *);
+					ALLOC_ARG(mbp);
 				n = 0;
 				mbs = initial;
 				while ((wi = __fgetwc_unlock(fp)) != WEOF &&
 				    width != 0 && INCCL(wi)) {
+					ALLOC_ROOM(mbp, MB_CUR_MAX_L(loc) + 1);
 					if (width >= MB_CUR_MAX_L(loc) &&
 					   !(flags & SUPPRESS)) {
 						nconv = wcrtomb_l(mbp, wi,
@@ -599,6 +666,9 @@ literal:
 					ungetwc(wi, fp);
 				if (!(flags & SUPPRESS)) {
 					*mbp = 0;
+					if (flags & ALLOC)
+						*mdst = scanf_alloc_take(&ma,
+						    (size_t)(mbp - ma.base) + 1);
 					nassigned++;
 				}
 			}
@@ -618,24 +688,29 @@ literal:
 				if (wi != WEOF)
 					ungetwc(wi, fp);
 			} else if (flags & LONG) {
-				p0 = p = va_arg(ap, wchar_t *);
+				ALLOC_ARGW(p);
+				p0 = p;
 				while ((wi = __fgetwc_unlock(fp)) != WEOF &&
 				    width-- != 0 &&
 				    !iswspace_l(wi, loc)) {
+					ALLOC_ROOMW(p, p0);
 					*p++ = (wchar_t)wi;
 					nread++;
 				}
 				if (wi != WEOF)
 					ungetwc(wi, fp);
 				*p = '\0';
+				if (flags & ALLOC)
+					*mwdst = ALLOC_TAKEW(p + 1);
 				nassigned++;
 			} else {
 				if (!(flags & SUPPRESS))
-					mbp = va_arg(ap, char *);
+					ALLOC_ARG(mbp);
 				mbs = initial;
 				while ((wi = __fgetwc_unlock(fp)) != WEOF &&
 				    width != 0 &&
 				    !iswspace_l(wi, loc)) {
+					ALLOC_ROOM(mbp, MB_CUR_MAX_L(loc) + 1);
 					if (width >= MB_CUR_MAX_L(loc) &&
 					    !(flags & SUPPRESS)) {
 						nconv = wcrtomb_l(mbp, wi,
@@ -662,6 +737,9 @@ literal:
 					ungetwc(wi, fp);
 				if (!(flags & SUPPRESS)) {
 					*mbp = 0;
+					if (flags & ALLOC)
+						*mdst = scanf_alloc_take(&ma,
+						    (size_t)(mbp - ma.base) + 1);
 					nassigned++;
 				}
 			}
@@ -890,8 +968,12 @@ literal:
 		}
 	}
 input_failure:
+	scanf_alloc_drop(&ma);
 	return nconversions != 0 ? nassigned : EOF;
+alloc_failure:
+	/* errno is ENOMEM: a conversion error */
 match_failure:
+	scanf_alloc_drop(&ma);
 	return nassigned;
 }
 

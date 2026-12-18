@@ -38,7 +38,7 @@
 .\" FreeBSD: src/lib/libc/stdio/scanf.3,v 1.24 2003/06/28 09:03:25 das Exp
 .\" $FreeBSD: src/lib/libc/stdio/wscanf.3,v 1.6 2003/07/05 07:47:55 tjr Exp $
 .\"
-.Dd December 15, 2026
+.Dd December 18, 2026
 .Dt WSCANF 3
 .Os
 .Sh NAME
@@ -147,6 +147,30 @@ characters, as follows:
 Suppresses assignment.
 The conversion that follows occurs as usual, but no pointer is used;
 the result of the conversion is simply discarded.
+.It Cm m
+With the
+.Cm c ,
+.Cm s
+and
+.Cm \&[
+conversions: allocate the buffer for the result.
+The next pointer must be a pointer to a pointer to
+.Em char
+(to
+.Em wchar_t
+with the
+.Cm l
+modifier), which receives a buffer obtained as with
+.Xr malloc 3 ;
+the caller frees it.
+If the buffer cannot be allocated,
+.Va errno
+is set to
+.Er ENOMEM
+and the conversion fails.
+When the function returns
+.Dv EOF ,
+no buffer has been handed over.
 .It Cm hh
 Indicates that the conversion will be one of
 .Cm dioux
@@ -483,6 +507,13 @@ end-of-file occurs.
 If an error or end-of-file occurs after conversion
 has begun,
 the number of conversions which were successfully completed is returned.
+.Sh ERRORS
+.Bl -tag -width Er
+.It Bq Er ENOMEM
+A buffer for a conversion with the
+.Cm m
+assignment-allocation character could not be allocated.
+.El
 .Sh SEE ALSO
 .Xr fgetwc 3 ,
 .Xr scanf 3 ,
@@ -503,6 +534,11 @@ and
 functions
 conform to
 .St -isoC-99 .
+.Pp
+The
+.Cm m
+assignment-allocation character conforms to
+.St -p1003.1-2008 .
 .Pp
 A program compiled for
 .St -isoC-2023

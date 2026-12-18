@@ -31,6 +31,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 
@@ -170,6 +171,119 @@ ATF_TC_BODY(sscanf_range_threads, tc)
 	ATF_CHECK_MSG(!range_bad, "a range scan gave a wrong set");
 }
 
+ATF_TC(scanf_alloc);
+ATF_TC_HEAD(scanf_alloc, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "%%ms, %%m[ and %%mc allocate the buffer (POSIX)");
+}
+ATF_TC_BODY(scanf_alloc, tc)
+{
+	char *a = NULL, *b = NULL;
+	char sentinel[] = "unchanged";
+
+	ATF_REQUIRE_EQ(sscanf("hello world", "%ms %ms", &a, &b), 2);
+	ATF_CHECK_STREQ(a, "hello");
+	ATF_CHECK_STREQ(b, "world");
+	free(a);
+	free(b);
+
+	ATF_REQUIRE_EQ(sscanf("abc123", "%m[a-z]%ms", &a, &b), 2);
+	ATF_CHECK_STREQ(a, "abc");
+	ATF_CHECK_STREQ(b, "123");
+	free(a);
+	free(b);
+
+	/* %mc: exactly the field, no terminator promised */
+	ATF_REQUIRE_EQ(sscanf("xyzw", "%3mc", &a), 1);
+	ATF_CHECK(memcmp(a, "xyz", 3) == 0);
+	free(a);
+	ATF_REQUIRE_EQ(sscanf("q", "%mc", &a), 1);
+	ATF_CHECK_EQ(a[0], 'q');
+	free(a);
+
+	/* width limits the field */
+	ATF_REQUIRE_EQ(sscanf("abcdefgh", "%4ms", &a), 1);
+	ATF_CHECK_STREQ(a, "abcd");
+	free(a);
+
+	/* suppressed: no argument taken */
+	ATF_REQUIRE_EQ(sscanf("skip keep", "%*ms %ms", &a), 1);
+	ATF_CHECK_STREQ(a, "keep");
+	free(a);
+
+	/* no match: nothing assigned */
+	a = sentinel;
+	ATF_CHECK_EQ(sscanf("123", "%m[a-z]", &a), 0);
+	ATF_CHECK(a == sentinel);
+	ATF_CHECK_EQ(sscanf("", "%ms", &a), EOF);
+	ATF_CHECK(a == sentinel);
+}
+
+ATF_TC(scanf_alloc_long);
+ATF_TC_HEAD(scanf_alloc_long, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "%%ms grows its buffer for long input across stream refills");
+}
+ATF_TC_BODY(scanf_alloc_long, tc)
+{
+	enum { LEN = 100000 };
+	char *in, *a = NULL, *b = NULL;
+	FILE *f;
+
+	ATF_REQUIRE((in = malloc(LEN + 8)) != NULL);
+	memset(in, 'x', LEN);
+	memcpy(in + LEN, " yy", 4);
+	ATF_REQUIRE((f = fmemopen(in, LEN + 3, "r")) != NULL);
+	ATF_REQUIRE_EQ(fscanf(f, "%ms %m[y]", &a, &b), 2);
+	ATF_CHECK_EQ(strlen(a), LEN);
+	ATF_CHECK(strspn(a, "x") == LEN);
+	ATF_CHECK_STREQ(b, "yy");
+	free(a);
+	free(b);
+	fclose(f);
+	free(in);
+}
+
+ATF_TC(wscanf_alloc);
+ATF_TC_HEAD(wscanf_alloc, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "%%mls and the wide functions' %%m forms allocate the buffer");
+}
+ATF_TC_BODY(wscanf_alloc, tc)
+{
+	char *a = NULL;
+	wchar_t *w = NULL, *v = NULL;
+
+	ATF_REQUIRE_EQ(sscanf("wide chars", "%mls %ml[a-z]", &w, &v), 2);
+	ATF_CHECK(wcscmp(w, L"wide") == 0);
+	ATF_CHECK(wcscmp(v, L"chars") == 0);
+	free(w);
+	free(v);
+
+	ATF_REQUIRE_EQ(swscanf(L"narrow wide abc", L"%ms %mls %m[abc]",
+	    &a, &w, &v), 3);
+	ATF_CHECK_STREQ(a, "narrow");
+	ATF_CHECK(wcscmp(w, L"wide") == 0);
+	ATF_CHECK_STREQ((char *)v, "abc");
+	free(a);
+	free(w);
+	free(v);
+
+	ATF_REQUIRE_EQ(swscanf(L"abc def", L"%m[abc] %ml[def]", &a, &w),
+	    2);
+	ATF_CHECK_STREQ(a, "abc");
+	ATF_CHECK(wcscmp(w, L"def") == 0);
+	free(a);
+	free(w);
+
+	ATF_REQUIRE_EQ(swscanf(L"pq", L"%2mlc", &w), 1);
+	ATF_CHECK(w[0] == L'p' && w[1] == L'q');
+	free(w);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -178,5 +292,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, swscanf_count_space);
 
 	ATF_TP_ADD_TC(tp, sscanf_range_threads);
+	ATF_TP_ADD_TC(tp, scanf_alloc);
+	ATF_TP_ADD_TC(tp, scanf_alloc_long);
+	ATF_TP_ADD_TC(tp, wscanf_alloc);
 	return atf_no_error();
 }
