@@ -14,6 +14,7 @@ TESTS_C+=	t_alarm
 TESTS_C+=	t_arc4random
 TESTS_C+=	t_assert
 TESTS_C+=	t_basedirname
+TESTS_C+=	t_clock
 TESTS_C+=	t_closefrom
 TESTS_C+=	t_cpuset
 TESTS_C+=	t_ctype
