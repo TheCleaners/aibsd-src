@@ -50,6 +50,15 @@
 #define fork		_fork
 #define fseeko		_fseeko
 #define ftello		_ftello
+/* crypt/ */
+#define bcrypt_gensalt	_bcrypt_gensalt
+#define crypt		_crypt
+#define des_cipher	_des_cipher
+#define des_setkey	_des_setkey
+#define encrypt		_encrypt
+#define pw_gensalt	_pw_gensalt
+#define setkey		_setkey
+
 /* gettext family (intl/) */
 #define bind_textdomain_codeset	_bind_textdomain_codeset
 #define bindtextdomain	_bindtextdomain

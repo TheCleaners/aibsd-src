@@ -45,6 +45,8 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: bcrypt.c,v 1.23 2025/12/31 13:02:20 nia Exp $");
 
+#include "namespace.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
@@ -55,6 +57,8 @@ __RCSID("$NetBSD: bcrypt.c,v 1.23 2025/12/31 13:02:20 nia Exp $");
 
 #include "crypt.h"
 #include "blowfish.c"
+
+__weak_alias(bcrypt_gensalt, _bcrypt_gensalt)
 
 /* This implementation is adaptable to current computing power.
  * You can have up to 2^31 rounds which should be enough for some

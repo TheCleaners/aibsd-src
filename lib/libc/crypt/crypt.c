@@ -41,6 +41,8 @@ __RCSID("$NetBSD: crypt.c,v 1.41 2024/07/23 22:37:11 riastradh Exp $");
 #endif
 #endif /* not lint */
 
+#include "namespace.h"
+
 #include <limits.h>
 #include <pwd.h>
 #include <stdlib.h>
@@ -51,6 +53,12 @@ __RCSID("$NetBSD: crypt.c,v 1.41 2024/07/23 22:37:11 riastradh Exp $");
 #endif
 
 #include "crypt.h"
+
+__weak_alias(crypt, _crypt)
+__weak_alias(des_cipher, _des_cipher)
+__weak_alias(des_setkey, _des_setkey)
+__weak_alias(encrypt, _encrypt)
+__weak_alias(setkey, _setkey)
 
 /*
  * UNIX password, and DES, encryption.

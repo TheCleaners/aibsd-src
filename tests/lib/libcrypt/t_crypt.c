@@ -64,6 +64,9 @@
 __RCSID("$NetBSD: t_crypt.c,v 1.7 2026/09/23 10:45:41 martin Exp $");
 
 #include <atf-c.h>
+#include <errno.h>
+#include <pwd.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -155,9 +158,100 @@ ATF_TC_BODY(crypt_salts, tc)
 	}
 }
 
+/* 64 bits, most significant first, one per byte as setkey/encrypt want */
+static void
+unpack(char *bits, uint64_t v)
+{
+
+	for (int i = 0; i < 64; i++)
+		bits[i] = (char)((v >> (63 - i)) & 1);
+}
+
+static uint64_t
+pack(const char *bits)
+{
+	uint64_t v = 0;
+
+	for (int i = 0; i < 64; i++)
+		v = (v << 1) | (uint64_t)(bits[i] & 1);
+	return v;
+}
+
+ATF_TC(encrypt_des);
+
+ATF_TC_HEAD(encrypt_des, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "setkey(3)/encrypt(3) DES known answer, both directions");
+}
+
+ATF_TC_BODY(encrypt_des, tc)
+{
+	char key[64], block[64];
+
+	/* the classic worked example of DES */
+	unpack(key, 0x133457799BBCDFF1ULL);
+	unpack(block, 0x0123456789ABCDEFULL);
+	errno = 0;
+	setkey(key);
+	ATF_REQUIRE_EQ(errno, 0);
+	encrypt(block, 0);
+	ATF_REQUIRE_EQ(errno, 0);
+	ATF_CHECK_EQ_MSG(pack(block), 0x85E813540F0AB405ULL, "%#jx",
+	    (uintmax_t)pack(block));
+	encrypt(block, 1);
+	ATF_REQUIRE_EQ(errno, 0);
+	ATF_CHECK_EQ_MSG(pack(block), 0x0123456789ABCDEFULL, "%#jx",
+	    (uintmax_t)pack(block));
+}
+
+ATF_TC(gensalt_roundtrip);
+
+ATF_TC_HEAD(gensalt_roundtrip, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "pw_gensalt(3) salts give hashes crypt(3) verifies");
+	atf_tc_set_md_var(tc, "timeout", "300");
+}
+
+ATF_TC_BODY(gensalt_roundtrip, tc)
+{
+	static const char *const types[][2] = {
+		{ "old", NULL }, { "new", "7" }, { "md5", NULL },
+		{ "sha1", "1000" }, { "blowfish", "4" },
+#ifdef HAVE_ARGON2
+		{ "argon2id", "m=256,t=2,p=1" },
+#endif
+	};
+	char salt[_PASSWORD_LEN + 1], hash[_PASSWORD_LEN + 1];
+	const char *h;
+
+	for (size_t i = 0; i < __arraycount(types); i++) {
+		if (pw_gensalt(salt, sizeof(salt), types[i][0],
+		    types[i][1]) == -1) {
+			ATF_CHECK_MSG(0, "pw_gensalt %s: %s", types[i][0],
+			    strerror(errno));
+			continue;
+		}
+		h = crypt("secret", salt);
+		ATF_REQUIRE_MSG(h != NULL, "%s", types[i][0]);
+		strlcpy(hash, h, sizeof(hash));
+		h = crypt("secret", hash);
+		ATF_CHECK_MSG(h != NULL && strcmp(h, hash) == 0, "%s: %s",
+		    types[i][0], hash);
+		h = crypt("Secret", hash);
+		ATF_CHECK_MSG(h == NULL || strcmp(h, hash) != 0, "%s",
+		    types[i][0]);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, crypt_salts);
+	ATF_TP_ADD_TC(tp, encrypt_des);
+	ATF_TP_ADD_TC(tp, gensalt_roundtrip);
 	return atf_no_error();
 }

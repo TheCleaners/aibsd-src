@@ -25,7 +25,7 @@
 ./lib/libc.so.12.228				base-sys-shlib		dynamicroot
 ./lib/libcrypt.so				base-sys-shlib		dynamicroot
 ./lib/libcrypt.so.1				base-sys-shlib		dynamicroot
-./lib/libcrypt.so.1.0				base-sys-shlib		dynamicroot
+./lib/libcrypt.so.1.1				base-sys-shlib		dynamicroot
 ./lib/libcrypto.so				base-crypto-shlib	dynamicroot
 ./lib/libcrypto.so.16				base-crypto-shlib       dynamicroot
 ./lib/libcrypto.so.16.0				base-crypto-shlib       dynamicroot
@@ -268,7 +268,7 @@
 ./usr/lib/libcom_err.so.8.0			base-krb5-shlib		compatfile,kerberos
 ./usr/lib/libcrypt.so				base-sys-shlib		compatfile
 ./usr/lib/libcrypt.so.1				base-sys-shlib		compatfile
-./usr/lib/libcrypt.so.1.0			base-sys-shlib		compatfile
+./usr/lib/libcrypt.so.1.1			base-sys-shlib		compatfile
 ./usr/lib/libcrypto.so				base-crypto-shlib	compatfile
 ./usr/lib/libcrypto.so.16			base-crypto-shlib	compatfile
 ./usr/lib/libcrypto.so.16.0			base-crypto-shlib	compatfile

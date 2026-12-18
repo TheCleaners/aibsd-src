@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)crypt.3	8.2 (Berkeley) 12/11/93
 .\"
-.Dd November 25, 2026
+.Dd December 18, 2026
 .Dt CRYPT 3
 .Os
 .
@@ -42,7 +42,7 @@
 .Nd password hashing
 .
 .Sh LIBRARY
-.Lb libcrypt
+.Lb libc
 .
 .Sh SYNOPSIS
 .
@@ -512,6 +512,18 @@ The current style
 .Fn crypt
 first appeared in
 .At v7 .
+The functions moved from
+.Lb libcrypt ,
+which remains as an empty library, into
+.Lb libc
+since
+.St -p1003.1-2024
+requires
+.Fn crypt ,
+.Fn encrypt
+and
+.Fn setkey
+there.
 .
 .Sh BUGS
 .

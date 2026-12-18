@@ -6,8 +6,7 @@ NOMAN=		# defined
 
 TESTSDIR=	${TESTSBASE}/lib/libcrypt
 
-LDADD+=		-lcrypt
-DPADD+=		${LIBCRYPT}
+# crypt(3) is in libc; the test links nothing else for it
 WARNS?=		4
 
 TESTS_C=	t_crypt

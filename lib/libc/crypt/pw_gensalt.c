@@ -34,6 +34,8 @@
 __RCSID("$NetBSD: pw_gensalt.c,v 1.15 2025/12/31 13:02:20 nia Exp $");
 #endif /* not lint */
 
+#include "namespace.h"
+
 #include <sys/syslimits.h>
 #include <sys/types.h>
 
@@ -49,6 +51,8 @@ __RCSID("$NetBSD: pw_gensalt.c,v 1.15 2025/12/31 13:02:20 nia Exp $");
 #include <errno.h>
 
 #include "crypt.h"
+
+__weak_alias(pw_gensalt, _pw_gensalt)
 
 #ifdef HAVE_ARGON2
 #include <argon2.h>
