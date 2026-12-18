@@ -27,7 +27,9 @@
  */
 
 #include <atf-c.h>
+#include <pthread.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -103,6 +105,71 @@ ATF_TC_BODY(swscanf_count_space, tc)
 	ATF_CHECK_EQ(nn, 4);
 }
 
+/*
+ * %[a-z] ranges compare their ends in the collation order; the helper
+ * must not keep its strings in static storage, or threads scanning
+ * at the same time corrupt each other's sets.
+ */
+static const struct {
+	const char *in, *want;
+} range_cases[] = {
+	{ "abcdef", "abc" },	/* %[a-c] */
+	{ "123456", "123" },	/* %[1-3] */
+	{ "zyxw", "zyx" },	/* %[x-z] */
+	{ "CBAD", "CBA" },	/* %[A-C] */
+};
+
+static int
+range_scan(size_t k, char *buf)
+{
+	const char *in = range_cases[k].in;
+
+	switch (k) {
+	case 0: return sscanf(in, "%15[a-c]", buf);
+	case 1: return sscanf(in, "%15[1-3]", buf);
+	case 2: return sscanf(in, "%15[x-z]", buf);
+	default: return sscanf(in, "%15[A-C]", buf);
+	}
+}
+
+static volatile int range_bad;
+
+static void *
+range_worker(void *arg)
+{
+	const size_t k = (size_t)(uintptr_t)arg;
+	char buf[16];
+	int i;
+
+	for (i = 0; i < 20000 && !range_bad; i++) {
+		buf[0] = '\0';
+		if (range_scan(k, buf) != 1 ||
+		    strcmp(buf, range_cases[k].want) != 0)
+			range_bad = 1;
+	}
+	return NULL;
+}
+
+ATF_TC(sscanf_range_threads);
+ATF_TC_HEAD(sscanf_range_threads, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "%%[a-z] ranges are thread-safe");
+	atf_tc_set_md_var(tc, "timeout", "120");
+}
+
+ATF_TC_BODY(sscanf_range_threads, tc)
+{
+	pthread_t t[__arraycount(range_cases)];
+	size_t k;
+
+	for (k = 0; k < __arraycount(t); k++)
+		ATF_REQUIRE(pthread_create(&t[k], NULL, range_worker,
+		    (void *)(uintptr_t)k) == 0);
+	for (k = 0; k < __arraycount(t); k++)
+		ATF_REQUIRE(pthread_join(t[k], NULL) == 0);
+	ATF_CHECK_MSG(!range_bad, "a range scan gave a wrong set");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -110,5 +177,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, sscanf_whitespace);
 	ATF_TP_ADD_TC(tp, swscanf_count_space);
 
+	ATF_TP_ADD_TC(tp, sscanf_range_threads);
 	return atf_no_error();
 }

@@ -172,10 +172,13 @@ int __scanfdebug = 0;
 static int
 __collate_range_cmp(int c1, int c2, locale_t loc)
 {
-	static char s1[2], s2[2];
+	/* local strings: scanf may run in several threads at once */
+	char s1[2], s2[2];
 
-	s1[0] = c1;
-	s2[0] = c2;
+	s1[0] = (char)c1;
+	s1[1] = '\0';
+	s2[0] = (char)c2;
+	s2[1] = '\0';
 	return strcoll_l(s1, s2, loc);
 }
 
