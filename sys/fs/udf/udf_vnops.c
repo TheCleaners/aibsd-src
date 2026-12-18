@@ -542,7 +542,7 @@ udf_readdir(void *v)
 	struct dirent *dirent;
 	uint64_t file_size, diroffset, transoffset;
 	uint32_t lb_size;
-	int error;
+	int error, done = 0;
 
 	DPRINTF(READDIR, ("udf_readdir called\n"));
 
@@ -573,7 +573,17 @@ udf_readdir(void *v)
 		dirent->d_type = DT_DIR;
 		dirent->d_namlen = strlen(dirent->d_name);
 		dirent->d_reclen = _DIRENT_SIZE(dirent);
-		uiomove(dirent, _DIRENT_SIZE(dirent), uio);
+		if (uio->uio_resid < _DIRENT_SIZE(dirent)) {
+			/* an empty transfer would read as end of directory */
+			free(dirent, M_UDFTEMP);
+			return EINVAL;
+		}
+		error = uiomove(dirent, _DIRENT_SIZE(dirent), uio);
+		if (error) {
+			free(dirent, M_UDFTEMP);
+			return error;
+		}
+		done++;
 
 		/* mark with magic value that we have done the dummy */
 		uio->uio_offset = UDF_DIRCOOKIE_DOT;
@@ -604,8 +614,12 @@ udf_readdir(void *v)
 			 * If there isn't enough space in the uio to return a
 			 * whole dirent, break off read
 			 */
-			if (uio->uio_resid < _DIRENT_SIZE(dirent))
+			if (uio->uio_resid < _DIRENT_SIZE(dirent)) {
+				/* nothing fits: not end of directory */
+				if (done == 0)
+					error = EINVAL;
 				break;
+			}
 
 			/* remember the last entry we transferred */
 			transoffset = diroffset;
@@ -621,7 +635,10 @@ udf_readdir(void *v)
 			/* copy dirent to the caller */
 			DPRINTF(READDIR, ("\tread dirent `%s', type %d\n",
 			    dirent->d_name, dirent->d_type));
-			uiomove(dirent, _DIRENT_SIZE(dirent), uio);
+			error = uiomove(dirent, _DIRENT_SIZE(dirent), uio);
+			if (error)
+				break;
+			done++;
 		}
 
 		/* pass on last transferred offset */

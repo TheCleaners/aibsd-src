@@ -163,7 +163,8 @@ ext2fs_readdir(void *v)
 	struct uio auio;
 	struct iovec aiov;
 	void *dirbuf;
-	off_t off = uio->uio_offset;
+	off_t off = uio->uio_offset, endoff;
+	size_t done = 0;
 	off_t *cookies = NULL;
 	int nc = 0, ncookies = 0;
 	int e2d_reclen;
@@ -171,11 +172,20 @@ ext2fs_readdir(void *v)
 	if (vp->v_type != VDIR)
 		return ENOTDIR;
 
-	e2fs_count = uio->uio_resid;
-	/* Make sure we don't return partial entries. */
-	e2fs_count -= (uio->uio_offset + e2fs_count) & (fs->e2fs_bsize -1);
-	if (e2fs_count <= 0)
+	if (uio->uio_resid < _DIRENT_MINSIZE((struct dirent *)0))
 		return EINVAL;
+
+	/*
+	 * Read up to the last block boundary the caller's buffer
+	 * covers, and at least to the end of the block holding the
+	 * offset, so a buffer smaller than a block still gets the
+	 * entries that fit in it.  Entries never cross a block.
+	 */
+	endoff = rounddown2(off + uio->uio_resid, (off_t)fs->e2fs_bsize);
+	if (endoff <= off)
+		endoff = rounddown2(off, (off_t)fs->e2fs_bsize) +
+		    fs->e2fs_bsize;
+	e2fs_count = endoff - off;
 
 	auio = *uio;
 	auio.uio_iov = &aiov;
@@ -204,9 +214,16 @@ ext2fs_readdir(void *v)
 				break;
 			}
 			ext2fs_dirconv2ffs(fs, dp, dstd);
-			if(dstd->d_reclen > uio->uio_resid) {
+			if (dstd->d_reclen > uio->uio_resid) {
+				/*
+				 * Nothing fits: an error, as an empty
+				 * transfer reads as end of directory.
+				 */
+				if (done == 0)
+					error = EINVAL;
 				break;
 			}
+			done++;
 			error = uiomove(dstd, dstd->d_reclen, uio);
 			if (error != 0) {
 				break;
