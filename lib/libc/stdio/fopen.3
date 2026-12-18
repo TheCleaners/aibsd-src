@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)fopen.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 5, 2026
+.Dd December 18, 2026
 .Dt FOPEN 3
 .Os
 .Sh NAME
@@ -215,6 +215,46 @@ standard text stream
 .Em stdin ,
 or
 .Em stdout ) .
+.Pp
+If
+.Fa path
+is
+.Dv NULL ,
+.Fn freopen
+changes the mode of the file already associated with
+.Fa stream ,
+as if it were opened again by name; the file descriptor is kept.
+Its access mode must allow the new
+.Fa mode ,
+otherwise
+.Fn freopen
+fails with
+.Er EBADF .
+A
+.Fa mode
+starting with
+.Sq w
+truncates a regular file, one starting with
+.Sq a
+turns on appending (every other
+.Fa mode
+turns it off), and
+.Sq e
+sets or, when absent, clears close-on-exec.
+.Sq x
+fails with
+.Er EEXIST ,
+since the file exists.
+The stream is positioned at the start of the file, or at its end for
+.Sq a .
+Buffered output is flushed first, and the orientation is reset.
+A stream that is not associated with a file descriptor, such as one from
+.Xr fmemopen 3 ,
+gives
+.Er EBADF .
+As with any
+.Fn freopen ,
+the stream is closed if the call fails.
 .Pp
 Input and output against the opened stream will be fully buffered, unless
 it refers to an interactive terminal device, or a different kind of buffering

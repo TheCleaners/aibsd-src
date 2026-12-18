@@ -60,13 +60,110 @@ __RCSID("$NetBSD: freopen.c,v 1.22 2018/01/17 01:24:30 kamil Exp $");
  * ANSI is written such that the original file gets closed if at
  * all possible, no matter what.
  */
+/*
+ * Drop the buffers, pushed-back data and orientation of a stream that
+ * is being reopened.
+ */
+static void
+freopen_reset(FILE *fp)
+{
+	if (fp->_flags & __SMBF)
+		free((char *)fp->_bf._base);
+	fp->_w = 0;
+	fp->_r = 0;
+	fp->_p = NULL;
+	fp->_bf._base = NULL;
+	fp->_bf._size = 0;
+	fp->_lbfsize = 0;
+	if (HASUB(fp))
+		FREEUB(fp);
+	WCIO_FREE(fp);
+	_UB(fp)._size = 0;
+	FREELB(fp);
+}
+
+/*
+ * freopen(NULL, mode, fp): change the mode of the stream's own file,
+ * as if it were opened again by name (C 7.23.5.4, POSIX.1-2024).  The
+ * descriptor stays; its access mode must allow the new mode.  "w"
+ * truncates a regular file, "a" turns on append and every other mode
+ * turns it off; "e" sets close-on-exec and "x" fails, since the file
+ * exists.  On failure the stream is closed, as for any freopen.
+ */
+static FILE *
+freopen_mode(FILE *fp, int flags, int oflags)
+{
+	struct stat st;
+	int f, fl, fdfl, acc, sverrno;
+
+	if (fp->_flags == 0 || (f = __sfileno(fp)) == -1) {
+		sverrno = EBADF;	/* closed, or not on a descriptor */
+		goto fail;
+	}
+	if ((fl = fcntl(f, F_GETFL)) == -1 || fstat(f, &st) == -1) {
+		sverrno = errno;
+		goto fail;
+	}
+	acc = fl & O_ACCMODE;
+	if (((oflags & O_ACCMODE) != O_WRONLY && acc == O_WRONLY) ||
+	    ((oflags & O_ACCMODE) != O_RDONLY && acc == O_RDONLY)) {
+		sverrno = EBADF;
+		goto fail;
+	}
+	if (oflags & O_EXCL) {
+		sverrno = EEXIST;
+		goto fail;
+	}
+	if ((oflags & O_REGULAR) && !S_ISREG(st.st_mode)) {
+		sverrno = EFTYPE;
+		goto fail;
+	}
+
+	if (fp->_flags & __SWR)
+		(void)__sflush(fp);
+
+	if (((fl ^ oflags) & O_APPEND) &&
+	    fcntl(f, F_SETFL, (fl & ~O_APPEND) | (oflags & O_APPEND)) == -1) {
+		sverrno = errno;
+		goto fail;
+	}
+	if ((fdfl = fcntl(f, F_GETFD)) == -1 ||
+	    fcntl(f, F_SETFD, (fdfl & ~FD_CLOEXEC) |
+	    ((oflags & O_CLOEXEC) ? FD_CLOEXEC : 0)) == -1) {
+		sverrno = errno;
+		goto fail;
+	}
+	if ((oflags & O_TRUNC) && S_ISREG(st.st_mode) &&
+	    ftruncate(f, (off_t)0) == -1) {
+		sverrno = errno;
+		goto fail;
+	}
+
+	freopen_reset(fp);
+	fp->_flags = flags;
+	fp->_cookie = fp;
+	fp->_read = __sread;
+	fp->_write = __swrite;
+	fp->_seek = __sseek;
+	fp->_close = __sclose;
+
+	/* Like a fresh open: at the start, or at the end for append. */
+	(void)__sseek((void *)fp, (off_t)0,
+	    (oflags & O_APPEND) ? SEEK_END : SEEK_SET);
+	return fp;
+
+fail:
+	(void)fclose(fp);
+	errno = sverrno;
+	return NULL;
+}
+
 FILE *
 freopen(const char *file, const char *mode, FILE *fp)
 {
 	int f;
 	int flags, isopen, oflags, sverrno, wantfd;
 
-	_DIAGASSERT(file != NULL);
 	_DIAGASSERT(mode != NULL);
 	_DIAGASSERT(fp != NULL);
 
@@ -77,6 +174,9 @@ freopen(const char *file, const char *mode, FILE *fp)
 
 	if (!__sdidinit)
 		__sinit();
+
+	if (file == NULL)
+		return freopen_mode(fp, flags, oflags);
 
 	/*
 	 * There are actually programs that depend on being able to "freopen"
@@ -121,19 +221,7 @@ freopen(const char *file, const char *mode, FILE *fp)
 	 */
 	if (isopen && f != wantfd)
 		(void) (*fp->_close)(fp->_cookie);
-	if (fp->_flags & __SMBF)
-		free((char *)fp->_bf._base);
-	fp->_w = 0;
-	fp->_r = 0;
-	fp->_p = NULL;
-	fp->_bf._base = NULL;
-	fp->_bf._size = 0;
-	fp->_lbfsize = 0;
-	if (HASUB(fp))
-		FREEUB(fp);
-	WCIO_FREE(fp);
-	_UB(fp)._size = 0;
-	FREELB(fp);
+	freopen_reset(fp);
 
 	if (f < 0) {			/* did not get it after all */
 		fp->_flags = 0;		/* set it free */

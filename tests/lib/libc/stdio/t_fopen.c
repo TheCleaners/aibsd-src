@@ -34,6 +34,7 @@ __RCSID("$NetBSD: t_fopen.c,v 1.8 2020/02/21 22:14:59 kamil Exp $");
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/module.h>
+#include <sys/stat.h>
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -588,6 +589,71 @@ ATF_TC_CLEANUP(freopen_std, tc)
 	(void)unlink(path);
 }
 
+ATF_TC(freopen_null);
+ATF_TC_HEAD(freopen_null, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "freopen(NULL, mode, f) changes the "
+	    "mode of the stream's own file (C 7.23.5.4)");
+}
+
+ATF_TC_BODY(freopen_null, tc)
+{
+	char buf[16];
+	FILE *f, *g;
+	struct stat st;
+	int fd;
+
+	/* w+ -> r: back to the start, orientation none, data kept */
+	f = tmpfile();
+	ATF_REQUIRE(f != NULL);
+	fd = fileno(f);
+	ATF_REQUIRE(fputwc(L'a', f) == L'a');
+	ATF_REQUIRE(fwide(f, 0) > 0);
+	ATF_REQUIRE_MSG(freopen(NULL, "r", f) == f, "errno %d", errno);
+	ATF_CHECK_EQ(fileno(f), fd);
+	ATF_CHECK_EQ(fwide(f, 0), 0);
+	ATF_CHECK(fgets(buf, sizeof(buf), f) != NULL);
+	ATF_CHECK_STREQ(buf, "a");
+
+	/* "a+": writes go to the end */
+	ATF_REQUIRE(freopen(NULL, "a+", f) == f);
+	ATF_CHECK(fputs("b", f) >= 0);
+	rewind(f);
+	ATF_CHECK(fgets(buf, sizeof(buf), f) != NULL);
+	ATF_CHECK_STREQ(buf, "ab");
+
+	/* "we" truncates and sets close-on-exec, "w" clears it again */
+	ATF_REQUIRE(freopen(NULL, "we", f) == f);
+	ATF_REQUIRE(fstat(fileno(f), &st) == 0);
+	ATF_CHECK_EQ(st.st_size, 0);
+	ATF_CHECK(fcntl(fileno(f), F_GETFD) & FD_CLOEXEC);
+	ATF_REQUIRE(freopen(NULL, "w", f) == f);
+	ATF_CHECK((fcntl(fileno(f), F_GETFD) & FD_CLOEXEC) == 0);
+
+	/* "x": the file exists; the stream is closed on failure */
+	errno = 0;
+	ATF_CHECK(freopen(NULL, "wx", f) == NULL);
+	ATF_CHECK_EQ(errno, EEXIST);
+
+	/* the descriptor's access mode must allow the new mode */
+	f = fopen(path, "w");
+	ATF_REQUIRE(f != NULL);
+	ATF_REQUIRE(fclose(f) == 0);
+	f = fopen(path, "r");
+	ATF_REQUIRE(f != NULL);
+	errno = 0;
+	ATF_CHECK(freopen(NULL, "r+", f) == NULL);
+	ATF_CHECK_EQ(errno, EBADF);
+	(void)unlink(path);
+
+	/* a stream without a descriptor */
+	g = fmemopen(buf, sizeof(buf), "w+");
+	ATF_REQUIRE(g != NULL);
+	errno = 0;
+	ATF_CHECK(freopen(NULL, "r", g) == NULL);
+	ATF_CHECK_EQ(errno, EBADF);
+}
+
 ATF_TC(write_readonly_error);
 ATF_TC_HEAD(write_readonly_error, tc)
 {
@@ -651,6 +717,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fopen_symlink);
 	ATF_TP_ADD_TC(tp, fopen_seek);
 	ATF_TP_ADD_TC(tp, freopen_std);
+	ATF_TP_ADD_TC(tp, freopen_null);
 	ATF_TP_ADD_TC(tp, write_readonly_error);
 
 	return atf_no_error();
