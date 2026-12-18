@@ -5434,6 +5434,7 @@
 ./usr/include/strings.h				comp-c-include
 ./usr/include/struct.h				comp-c-include
 ./usr/include/sys/_byteorder.h			comp-c-include
+./usr/include/sys/_null.h			comp-c-include
 ./usr/include/sys/_oflags.h			comp-c-include
 ./usr/include/sys/_sockaddr_storage.h		comp-c-include
 ./usr/include/sys/_stdint.h			comp-c-include

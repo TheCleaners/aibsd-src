@@ -4,7 +4,7 @@
 
 INCSDIR= /usr/include/sys
 
-INCS=	_byteorder.h _oflags.h _sockaddr_storage.h _stdint.h _timer.h _timeval.h _wait.h \
+INCS=	_byteorder.h _null.h _oflags.h _sockaddr_storage.h _stdint.h _timer.h _timeval.h _wait.h \
 	acct.h acl.h agpio.h aio.h ansi.h aout_mids.h ataio.h atomic.h \
 	audioio.h auxv.h \
 	bitops.h bootblock.h bswap.h buf.h \

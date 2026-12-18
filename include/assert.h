@@ -43,7 +43,9 @@
 
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
-#include <sys/null.h>
+#if defined(_NETBSD_SOURCE)
+#include <sys/null.h>	/* not ours to define; kept for old users */
+#endif
 
 #undef assert
 

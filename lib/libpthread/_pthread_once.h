@@ -12,7 +12,7 @@
 
 #include <sys/cdefs.h>
 #include <machine/types.h>
-#include <sys/null.h>
+#include <sys/_null.h>
 
 #ifdef __cplusplus
 typedef __cpu_simple_lock_nv_t __pthread_spin_t;
@@ -83,10 +83,10 @@ struct	__pthread_mutex_st {
 	_PTHREAD_MUTEX_PAD(ptm_pad1)					\
 	_PTHREAD_MUTEX_UNI(ptm_ceiling),				\
 	_PTHREAD_MUTEX_PAD(ptm_pad2)					\
-	_PTHREAD_MUTEX_INI(ptm_owner, NULL),				\
-	_PTHREAD_MUTEX_INI(ptm_waiters, NULL),				\
+	_PTHREAD_MUTEX_INI(ptm_owner, __NULL),				\
+	_PTHREAD_MUTEX_INI(ptm_waiters, __NULL),				\
 	_PTHREAD_MUTEX_INI(ptm_recursed, 0),				\
-	_PTHREAD_UNION_INI(ptm_spare2, NULL),				\
+	_PTHREAD_UNION_INI(ptm_spare2, __NULL),				\
 }
 
 struct	__pthread_once_st {

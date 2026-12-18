@@ -127,10 +127,10 @@ struct	__pthread_cond_st {
 #define _PTHREAD_COND_INITIALIZER {					\
 	_PTHREAD_MUTEX_INI(ptc_magic, _PT_COND_MAGIC),			\
 	_PTHREAD_MUTEX_INI(ptc_lock, __SIMPLELOCK_UNLOCKED),		\
-	_PTHREAD_UNION_INI(ptc_waiters, NULL),				\
-	_PTHREAD_UNION_INI(ptc_spare, NULL),				\
-	_PTHREAD_MUTEX_INI(ptc_mutex, NULL),				\
-	_PTHREAD_MUTEX_INI(ptc_private, NULL),				\
+	_PTHREAD_UNION_INI(ptc_waiters, __NULL),				\
+	_PTHREAD_UNION_INI(ptc_spare, __NULL),				\
+	_PTHREAD_MUTEX_INI(ptc_mutex, __NULL),				\
+	_PTHREAD_MUTEX_INI(ptc_private, __NULL),				\
 }
 
 struct	__pthread_condattr_st {
@@ -175,11 +175,11 @@ struct	__pthread_rwlock_st {
 
 #define _PTHREAD_RWLOCK_INITIALIZER { _PT_RWLOCK_MAGIC,			\
 				     __SIMPLELOCK_UNLOCKED,		\
-				     {NULL, NULL},			\
-				     {NULL, NULL},			\
+				     {__NULL, __NULL},			\
+				     {__NULL, __NULL},			\
 				     0,					\
-				     NULL,				\
-				     NULL,				\
+				     __NULL,				\
+				     __NULL,				\
 				   }
 
 struct	__pthread_rwlockattr_st {
