@@ -32,7 +32,7 @@
 .\"
 .\"     @(#)stty.1	8.5 (Berkeley) 6/1/94
 .\"
-.Dd May 14, 2022
+.Dd December 18, 2026
 .Dt STTY 1
 .Os
 .Sh NAME
@@ -269,7 +269,33 @@ Expand (do not expand) tabs to spaces on output.
 Do not (do) output CRs at column zero.
 .It Cm onlret Pq Fl onlret
 On the terminal NL performs (does not perform) the CR function.
+.It Cm ofill Pq Fl ofill
+Use fill characters (use timing) for delays.
+.It Cm ofdel Pq Fl ofdel
+Fill characters are DELs (NULs).
+.It Cm cr0 cr1 cr2 cr3
+Select the style of delay for CRs.
+.It Cm nl0 nl1
+Select the style of delay for NL.
+.It Cm tab0 tab1 tab2 tab3
+Select the style of delay for horizontal tabs;
+.Cm tab3
+is
+.Cm oxtabs .
+.It Cm bs0 bs1
+Select the style of delay for backspaces.
+.It Cm ff0 ff1
+Select the style of delay for form feeds.
+.It Cm vt0 vt1
+Select the style of delay for vertical tabs.
 .El
+.Pp
+The delay selections and
+.Cm ofill
+and
+.Cm ofdel
+are recorded in the terminal's settings, but no delay is performed and
+no fill character is sent.
 .Ss Local Modes
 Local mode flags (lflags) affect various and sundry characteristics of terminal
 processing.

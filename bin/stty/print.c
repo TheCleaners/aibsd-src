@@ -134,6 +134,22 @@ print(struct termios *tp, struct winsize *wp, int queue, const char *ldisc,
 	put("-oxtabs", OXTABS, 1);
 	put("-onocr", ONOCR, 0);
 	put("-onlret", ONLRET, 0);
+	put("-ofill", OFILL, 0);
+	put("-ofdel", OFDEL, 0);
+	/* delay selections; TAB0 and TAB3 show as -oxtabs and oxtabs */
+	if (fmt >= STTY_BSD || (tmp & NLDLY) != NL0)
+		bput((tmp & NLDLY) == NL1 ? "nl1" : "nl0");
+	if (fmt >= STTY_BSD || (tmp & CRDLY) != CR0)
+		bput((tmp & CRDLY) == CR3 ? "cr3" : (tmp & CRDLY) == CR2 ?
+		    "cr2" : (tmp & CRDLY) == CR1 ? "cr1" : "cr0");
+	if ((tmp & TABDLY) == TAB1 || (tmp & TABDLY) == TAB2)
+		bput((tmp & TABDLY) == TAB1 ? "tab1" : "tab2");
+	if (fmt >= STTY_BSD || (tmp & BSDLY) != BS0)
+		bput((tmp & BSDLY) == BS1 ? "bs1" : "bs0");
+	if (fmt >= STTY_BSD || (tmp & VTDLY) != VT0)
+		bput((tmp & VTDLY) == VT1 ? "vt1" : "vt0");
+	if (fmt >= STTY_BSD || (tmp & FFDLY) != FF0)
+		bput((tmp & FFDLY) == FF1 ? "ff1" : "ff0");
 
 	/* control flags (hardware state) */
 	tmp = tp->c_cflag;

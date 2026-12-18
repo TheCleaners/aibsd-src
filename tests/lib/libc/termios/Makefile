@@ -4,6 +4,7 @@
 
 TESTSDIR=	${TESTSBASE}/lib/libc/termios
 
+TESTS_C+=	t_tcsetattr
 TESTS_C+=	t_tcsetpgrp
 LDADD.t_tcsetpgrp+=	-lutil
 

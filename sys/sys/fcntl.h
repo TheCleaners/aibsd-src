@@ -131,6 +131,11 @@
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0 >= 700) || \
     defined(_NETBSD_SOURCE)
 #define	O_EXEC		0x04000000	/* open for executing only */
+/*
+ * The first open of a terminal always sets its termios and winsize to
+ * the defaults, so the flag is 0: POSIX's form for "always".
+ */
+#define	O_TTY_INIT	0
 #endif
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0 >= 800) || \
 	defined(_NETBSD_SOURCE)

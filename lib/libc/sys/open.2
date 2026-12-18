@@ -218,6 +218,11 @@ This flag has no effect on
 .Nx ,
 since the system defaults to the abovementioned behaviour.
 The flag is present only for standards conformance.
+.It Dv O_TTY_INIT
+If the file is a terminal device that no process has open, set its
+.Xr termios 4
+parameters and window size to the defaults.
+The flag is 0: the first open of a terminal always does this.
 .It Dv O_DIRECT
 If set on a regular file, data I/O operations will not buffer the data
 being transferred in the kernel's cache, but rather transfer the data

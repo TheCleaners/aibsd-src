@@ -3578,6 +3578,7 @@
 ./usr/tests/lib/libc/termios				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/termios/Atffile			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/termios/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
+./usr/tests/lib/libc/termios/t_tcsetattr		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/termios/t_tcsetpgrp		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/time				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/time/Atffile			tests-lib-tests		compattestfile,atf

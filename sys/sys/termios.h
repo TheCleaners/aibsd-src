@@ -122,6 +122,40 @@
 #define ONOCR		0x00000020U	/* discard CR's when on column 0 */
 #define ONLRET		0x00000040U	/* move to column 0 on CR */
 #endif  /* defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE) */
+#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+/*
+ * Delay selections (XSI).  They are kept by tcsetattr and returned by
+ * tcgetattr, but no delay is performed and no fill character sent:
+ * no terminal attached today needs them.  The one selection with an
+ * effect is TAB3, which is OXTABS: expand tabs to spaces.  The names
+ * <sys/ioctl_compat.h> shares with the old sgtty flags have the same
+ * values, spelled the same, so that both headers can be included.
+ */
+#define	NLDLY		0x00000100	/* newline delay */
+#define	NL0		0x00000000
+#define	NL1		0x00000100
+#define	TABDLY		0x00000c04	/* horizontal tab delay */
+#define	TAB0		0x00000000
+#define	TAB1		0x00000400
+#define	TAB2		0x00000800
+#define	TAB3		0x00000004	/* expand tabs to spaces (OXTABS) */
+#define	CRDLY		0x00003000	/* carriage return delay */
+#define	CR0		0x00000000
+#define	CR1		0x00001000
+#define	CR2		0x00002000
+#define	CR3		0x00003000
+#define	FFDLY		0x00004000	/* form feed delay */
+#define	FF0		0x00000000
+#define	FF1		0x00004000
+#define	BSDLY		0x00008000	/* backspace delay */
+#define	BS0		0x00000000
+#define	BS1		0x00008000
+#define	VTDLY		0x00010000	/* vertical tab delay */
+#define	VT0		0x00000000
+#define	VT1		0x00010000
+#define	OFILL		0x00040000	/* use fill characters for delay */
+#define	OFDEL		0x00080000	/* fill is DEL, else NUL */
+#endif
 
 /*
  * Control flags - hardware control of terminal

@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)termios.4	8.4 (Berkeley) 4/19/94
 .\"
-.Dd October 7, 2006
+.Dd December 18, 2026
 .Dt TERMIOS 4
 .Os
 .Sh NAME
@@ -1099,6 +1099,22 @@ on output */
 /* do not transmit CRs on column 0 */
 .It Dv ONLRET
 /* on the terminal NL performs the CR function */
+.It Dv OFILL
+/* use fill characters for delay */
+.It Dv OFDEL
+/* fill is DEL, else NUL */
+.It Dv NLDLY
+/* newline delay: NL0, NL1 */
+.It Dv CRDLY
+/* carriage return delay: CR0, CR1, CR2, CR3 */
+.It Dv TABDLY
+/* horizontal tab delay: TAB0, TAB1, TAB2, TAB3 */
+.It Dv BSDLY
+/* backspace delay: BS0, BS1 */
+.It Dv VTDLY
+/* vertical tab delay: VT0, VT1 */
+.It Dv FFDLY
+/* form feed delay: FF0, FF1 */
 .El
 .Pp
 If
@@ -1134,6 +1150,28 @@ If
 .Dv ONLRET
 is set, the NL character is assumed to do the carriage-return function;
 the column pointer will be set to 0.
+.Pp
+The delay selections
+.Dv NLDLY ,
+.Dv CRDLY ,
+.Dv TABDLY ,
+.Dv BSDLY ,
+.Dv VTDLY
+and
+.Dv FFDLY ,
+and the flags
+.Dv OFILL
+and
+.Dv OFDEL ,
+are kept by
+.Fn tcsetattr
+and returned by
+.Fn tcgetattr ,
+but no delay is performed and no fill character is sent.
+The one selection with an effect is
+.Dv TAB3 ,
+which is
+.Dv OXTABS .
 .Ss Control Modes
 Values of the
 .Fa c_cflag

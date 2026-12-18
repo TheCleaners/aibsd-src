@@ -159,6 +159,8 @@ const struct modes omodes[] = {
 	{ "oxtabs",	OXTABS },
 	{ "onocr",	ONOCR },
 	{ "onlret",	ONLRET },
+	{ "ofill",	OFILL },
+	{ "ofdel",	OFDEL },
 	{ .name = NULL },
 };
 
@@ -167,6 +169,22 @@ const struct specialmodes ospecialmodes[] = {
 	{ "-litout",	OPOST, 0 },
 	{ "tabs",	0, OXTABS },		/* "preserve" tabs */
 	{ "-tabs",	OXTABS, 0 },
+	{ "nl0",	NL0, NLDLY },		/* delay selections (XSI) */
+	{ "nl1",	NL1, NLDLY },
+	{ "cr0",	CR0, CRDLY },
+	{ "cr1",	CR1, CRDLY },
+	{ "cr2",	CR2, CRDLY },
+	{ "cr3",	CR3, CRDLY },
+	{ "tab0",	TAB0, TABDLY },
+	{ "tab1",	TAB1, TABDLY },
+	{ "tab2",	TAB2, TABDLY },
+	{ "tab3",	TAB3, TABDLY },
+	{ "bs0",	BS0, BSDLY },
+	{ "bs1",	BS1, BSDLY },
+	{ "vt0",	VT0, VTDLY },
+	{ "vt1",	VT1, VTDLY },
+	{ "ff0",	FF0, FFDLY },
+	{ "ff1",	FF1, FFDLY },
 	{ .name = NULL },
 };
 
