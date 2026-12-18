@@ -4,7 +4,7 @@
  *	AUTOMATICALLY GENERATED.  DO NOT EDIT.
  */
 
-/*	NetBSD: errno.h,v 1.40 2013/01/02 18:51:53 dsl Exp 	*/
+/*	NetBSD: errno.h,v 1.42 2020/03/08 22:09:43 mgorny Exp 	*/
 
 static __inline const char *
 rump_strerror(int error)
@@ -205,6 +205,10 @@ rump_strerror(int error)
 		return "Link has been severed";
 	case 96: /* (EPROTO) */
 		return "Protocol error";
+	case 97: /* (EOWNERDEAD) */
+		return "Previous owner died";
+	case 98: /* (ENOTRECOVERABLE) */
+		return "State not recoverable";
 	default:
 		return "Invalid error!";
 	}

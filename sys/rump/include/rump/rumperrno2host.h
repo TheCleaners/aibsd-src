@@ -4,7 +4,7 @@
  *	AUTOMATICALLY GENERATED.  DO NOT EDIT.
  */
 
-/*	NetBSD: errno.h,v 1.40 2013/01/02 18:51:53 dsl Exp 	*/
+/*	NetBSD: errno.h,v 1.42 2020/03/08 22:09:43 mgorny Exp 	*/
 
 #ifndef ERANGE
 #error include ISO C style errno.h first
@@ -400,6 +400,14 @@ rump_errno2host(int rumperrno)
 #ifdef EPROTO
 	case 96:
 		return EPROTO;
+#endif
+#ifdef EOWNERDEAD
+	case 97:
+		return EOWNERDEAD;
+#endif
+#ifdef ENOTRECOVERABLE
+	case 98:
+		return ENOTRECOVERABLE;
 #endif
 	default:
 #ifdef EINVAL

@@ -53,6 +53,9 @@ enum rump_'"$2"' {
 fromvers ../../../sys/fcntl.h
 sed -n '/#define	O_[A-Z]*	*0x/s/O_/RUMP_O_/gp' \
     < ../../../sys/fcntl.h
+# the flags <sys/fcntl.h> takes from <sys/_oflags.h> as __O_*
+sed -n '/#define	__O_[A-Z]*	*0x/s/__O_/RUMP_O_/gp' \
+    < ../../../sys/_oflags.h
 sed -n '/#define	F_[A-Z_]*	*0x/s/F_/RUMP_F_/gp' \
     < ../../../sys/fcntl.h
 sed -n '/#define	F_[A-Z_]*	*(/s/F_/RUMP_F_/gp' \
@@ -85,8 +88,15 @@ sed -n '/#define[ 	]*SOCK_[A-Z]/s/SOCK_/RUMP_SOCK_/gp' <../../../sys/socket.h \
     | sed 's,/\*.*$,,'
 sed -n '/#define[ 	]*[AP]F_[A-Z]/s/[AP]F_/RUMP_&/gp' <../../../sys/socket.h \
     | sed 's,/\*.*$,,'
-sed -n '/#define[ 	]*SO_[A-Z]/s/SO_/RUMP_&/gp' <../../../sys/socket.h \
-    | sed 's,/\*.*$,,'
+sed -n '/#define[ 	]*SO_[A-Z]/{
+:t
+/\\$/{
+N
+bt
+}
+s/SO_/RUMP_&/g
+p
+}' <../../../sys/socket.h | sed 's,/\*.*$,,'
 sed -n '/#define[ 	]*SOL_[A-Z]/s/SOL_/RUMP_&/gp' <../../../sys/socket.h \
     | sed 's,/\*.*$,,'
 sed -n '/#define[ 	]*MSG_[A-Z]/s/MSG_/RUMP_&/gp' <../../../sys/socket.h \
