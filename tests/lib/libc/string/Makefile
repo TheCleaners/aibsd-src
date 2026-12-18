@@ -13,6 +13,7 @@ TESTS_C+=	t_memcpy
 TESTS_C+=	t_memmem
 TESTS_C+=	t_memset
 TESTS_C+=	t_popcount
+TESTS_C+=	t_strcasecmp_l
 TESTS_C+=	t_strcat
 TESTS_C+=	t_strchr
 TESTS_C+=	t_strchrnul
@@ -27,6 +28,7 @@ TESTS_C+=	t_strpbrk
 TESTS_C+=	t_strrchr
 TESTS_C+=	t_strspn
 TESTS_C+=	t_swab
+TESTS_C+=	t_wcpcpy
 TESTS_C+=	t_const_generic
 
 WARNS=		4

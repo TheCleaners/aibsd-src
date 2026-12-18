@@ -17695,6 +17695,7 @@
 ./usr/share/man/cat3/stpncpy.0			comp-c-catman		.cat
 ./usr/share/man/cat3/stravis.0			comp-c-catman		.cat
 ./usr/share/man/cat3/strcasecmp.0		comp-c-catman		.cat
+./usr/share/man/cat3/strcasecmp_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/strcasestr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/strcat.0			comp-c-catman		.cat
 ./usr/share/man/cat3/strchr.0			comp-c-catman		.cat
@@ -17726,6 +17727,7 @@
 ./usr/share/man/cat3/strlen.0			comp-c-catman		.cat
 ./usr/share/man/cat3/strmode.0			comp-c-catman		.cat
 ./usr/share/man/cat3/strncasecmp.0		comp-c-catman		.cat
+./usr/share/man/cat3/strncasecmp_l.0		comp-c-catman		.cat
 ./usr/share/man/cat3/strncat.0			comp-c-catman		.cat
 ./usr/share/man/cat3/strncmp.0			comp-c-catman		.cat
 ./usr/share/man/cat3/strncpy.0			comp-c-catman		.cat
@@ -18133,6 +18135,8 @@
 ./usr/share/man/cat3/wclrtobot.0		comp-c-catman		.cat
 ./usr/share/man/cat3/wclrtoeol.0		comp-c-catman		.cat
 ./usr/share/man/cat3/wcolor_set.0		comp-c-catman		.cat
+./usr/share/man/cat3/wcpcpy.0			comp-c-catman		.cat
+./usr/share/man/cat3/wcpncpy.0			comp-c-catman		.cat
 ./usr/share/man/cat3/wcrtomb.0			comp-c-catman		.cat
 ./usr/share/man/cat3/wcscasecmp.0		comp-c-catman		.cat
 ./usr/share/man/cat3/wcscat.0			comp-c-catman		.cat
@@ -26797,6 +26801,7 @@
 ./usr/share/man/html3/stpncpy.html		comp-c-htmlman		html
 ./usr/share/man/html3/stravis.html		comp-c-htmlman		html
 ./usr/share/man/html3/strcasecmp.html		comp-c-htmlman		html
+./usr/share/man/html3/strcasecmp_l.html		comp-c-htmlman		html
 ./usr/share/man/html3/strcasestr.html		comp-c-htmlman		html
 ./usr/share/man/html3/strcat.html		comp-c-htmlman		html
 ./usr/share/man/html3/strchr.html		comp-c-htmlman		html
@@ -26828,6 +26833,7 @@
 ./usr/share/man/html3/strlen.html		comp-c-htmlman		html
 ./usr/share/man/html3/strmode.html		comp-c-htmlman		html
 ./usr/share/man/html3/strncasecmp.html		comp-c-htmlman		html
+./usr/share/man/html3/strncasecmp_l.html	comp-c-htmlman		html
 ./usr/share/man/html3/strncat.html		comp-c-htmlman		html
 ./usr/share/man/html3/strncmp.html		comp-c-htmlman		html
 ./usr/share/man/html3/strncpy.html		comp-c-htmlman		html
@@ -27218,6 +27224,8 @@
 ./usr/share/man/html3/wclrtobot.html		comp-c-htmlman		html
 ./usr/share/man/html3/wclrtoeol.html		comp-c-htmlman		html
 ./usr/share/man/html3/wcolor_set.html		comp-c-htmlman		html
+./usr/share/man/html3/wcpcpy.html		comp-c-htmlman		html
+./usr/share/man/html3/wcpncpy.html		comp-c-htmlman		html
 ./usr/share/man/html3/wcrtomb.html		comp-c-htmlman		html
 ./usr/share/man/html3/wcscasecmp.html		comp-c-htmlman		html
 ./usr/share/man/html3/wcscat.html		comp-c-htmlman		html
@@ -35954,6 +35962,7 @@
 ./usr/share/man/man3/stpncpy.3			comp-c-man		.man
 ./usr/share/man/man3/stravis.3			comp-c-man		.man
 ./usr/share/man/man3/strcasecmp.3		comp-c-man		.man
+./usr/share/man/man3/strcasecmp_l.3		comp-c-man		.man
 ./usr/share/man/man3/strcasestr.3		comp-c-man		.man
 ./usr/share/man/man3/strcat.3			comp-c-man		.man
 ./usr/share/man/man3/strchr.3			comp-c-man		.man
@@ -35985,6 +35994,7 @@
 ./usr/share/man/man3/strlen.3			comp-c-man		.man
 ./usr/share/man/man3/strmode.3			comp-c-man		.man
 ./usr/share/man/man3/strncasecmp.3		comp-c-man		.man
+./usr/share/man/man3/strncasecmp_l.3		comp-c-man		.man
 ./usr/share/man/man3/strncat.3			comp-c-man		.man
 ./usr/share/man/man3/strncmp.3			comp-c-man		.man
 ./usr/share/man/man3/strncpy.3			comp-c-man		.man
@@ -36392,6 +36402,8 @@
 ./usr/share/man/man3/wclrtobot.3		comp-c-man		.man
 ./usr/share/man/man3/wclrtoeol.3		comp-c-man		.man
 ./usr/share/man/man3/wcolor_set.3		comp-c-man		.man
+./usr/share/man/man3/wcpcpy.3			comp-c-man		.man
+./usr/share/man/man3/wcpncpy.3			comp-c-man		.man
 ./usr/share/man/man3/wcrtomb.3			comp-c-man		.man
 ./usr/share/man/man3/wcscasecmp.3		comp-c-man		.man
 ./usr/share/man/man3/wcscat.3			comp-c-man		.man

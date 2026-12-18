@@ -3424,6 +3424,7 @@
 ./usr/tests/lib/libc/string/t_memmem			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_memset			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_popcount			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/string/t_strcasecmp_l		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strcat			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strchr			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strchrnul			tests-lib-tests		compattestfile,atf
@@ -3439,6 +3440,7 @@
 ./usr/tests/lib/libc/string/t_strrchr			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strspn			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_swab			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/string/t_wcpcpy			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/Atffile			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
