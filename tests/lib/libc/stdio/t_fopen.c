@@ -43,6 +43,7 @@ __RCSID("$NetBSD: t_fopen.c,v 1.8 2020/02/21 22:14:59 kamil Exp $");
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <wchar.h>
 
 static const char *path = "fopen";
 
@@ -587,6 +588,53 @@ ATF_TC_CLEANUP(freopen_std, tc)
 	(void)unlink(path);
 }
 
+ATF_TC(write_readonly_error);
+ATF_TC_HEAD(write_readonly_error, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A failed write to a read-only "
+	    "stream sets the error indicator (C 7.23.7.3)");
+}
+
+ATF_TC_BODY(write_readonly_error, tc)
+{
+	FILE *f;
+	int i;
+
+	f = fopen(path, "w");
+	ATF_REQUIRE(f != NULL);
+	ATF_REQUIRE(fclose(f) == 0);
+
+	for (i = 0; i < 5; i++) {
+		f = fopen(path, "r");
+		ATF_REQUIRE(f != NULL);
+		ATF_REQUIRE(!ferror(f));
+		errno = 0;
+		switch (i) {
+		case 0:
+			ATF_CHECK(fputc('x', f) == EOF);
+			break;
+		case 1:
+			ATF_CHECK(fputs("xy", f) == EOF);
+			break;
+		case 2:
+			ATF_CHECK(fwrite("xy", 1, 2, f) == 0);
+			break;
+		case 3:
+			ATF_CHECK(fprintf(f, "%d", 1) < 0);
+			break;
+		case 4:
+			ATF_CHECK(fputwc(L'x', f) == WEOF);
+			break;
+		}
+		ATF_CHECK_MSG(ferror(f), "case %d: no error indicator", i);
+		ATF_CHECK_EQ_MSG(errno, EBADF, "case %d: errno %d", i, errno);
+		clearerr(f);
+		ATF_CHECK(!ferror(f));
+		ATF_REQUIRE(fclose(f) == 0);
+	}
+	(void)unlink(path);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -603,6 +651,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fopen_symlink);
 	ATF_TP_ADD_TC(tp, fopen_seek);
 	ATF_TP_ADD_TC(tp, freopen_std);
+	ATF_TP_ADD_TC(tp, write_readonly_error);
 
 	return atf_no_error();
 }
