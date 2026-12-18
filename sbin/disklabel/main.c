@@ -1584,8 +1584,13 @@ editit(const char *tmpfil)
 		int retval;
 
 		sigprocmask(SIG_SETMASK, &osigset, (sigset_t *)0);
+#if HAVE_NBTOOL_CONFIG_H	/* the build host may lack setresuid(2) */
+		setgid(getgid());
+		setuid(getuid());
+#else
 		setresgid(getgid(), getgid(), getgid());
 		setresuid(getuid(), getuid(), getuid());
+#endif
 		if ((ed = getenv("EDITOR")) == (char *)0)
 			ed = DEFEDITOR;
 		/*
