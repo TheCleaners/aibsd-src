@@ -14,8 +14,11 @@ GDBARCHDIR=	${.CURDIR}/arch/${GDB_MACHINE_ARCH}
 .include "${GDBARCHDIR}/defs.mk"
 
 SRCS=		${G_OBJECTS:.o=.c}
-GCPPFLAGS=	${G_INTERNAL_CFLAGS} -Dctf_qsort_r=qsort_r
-CPPFLAGS+=	-I${.CURDIR} \
+GCPPFLAGS=	${G_INTERNAL_CFLAGS}
+# libctf's own config.h first: libbfd's lacks HAVE_O_CLOEXEC,
+# HAVE_PREAD, HAVE_QSORT_R and HAVE_BFD_ELF.
+CPPFLAGS+=	-I${GDBARCHDIR} \
+		-I${.CURDIR} \
 		-I. \
 		-I${DIST} \
 		-I${DIST}/libctf \
@@ -23,7 +26,6 @@ CPPFLAGS+=	-I${.CURDIR} \
 		-I${.CURDIR}/../libgnulib/arch/${GDB_MACHINE_ARCH} \
 		-I${.CURDIR}/../libgnulib/arch/${GDB_MACHINE_ARCH}/import \
 		-I${.CURDIR}/../libbfd/arch/${GDB_MACHINE_ARCH} \
-		-I${GDBARCHDIR} \
 		-I${DIST}/bfd \
 		-I${DIST}/include \
 		-Dsighandler_t=sig_t \
