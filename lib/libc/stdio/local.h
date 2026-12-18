@@ -129,6 +129,7 @@ extern int	 __vswscanf_x(const wchar_t * __restrict, locale_t,
 
 extern void __flockfile_internal(FILE *, int);
 extern void __funlockfile_internal(FILE *, int);
+extern int __ftrylockfile_internal(FILE *);
 
 extern char *__gets(char *);
 

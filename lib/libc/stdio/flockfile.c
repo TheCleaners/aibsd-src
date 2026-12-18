@@ -151,6 +151,41 @@ __funlockfile_internal(FILE *fp, int internal)
 	mutex_unlock(&_LOCK(fp));
 }
 
+/*
+ * Like FLOCKFILE, but fail instead of waiting when another thread
+ * holds the stream.  Release with FUNLOCKFILE.
+ */
+int
+__ftrylockfile_internal(FILE *fp)
+{
+	int retval;
+
+	if (__isthreaded == 0)
+		return 0;
+
+	retval = 0;
+	mutex_lock(&_LOCK(fp));
+
+	if (_LOCKOWNER(fp) == thr_self()) {
+		_LOCKCOUNT(fp)++;
+		_LOCKINTERNAL(fp)++;
+	} else if (_LOCKOWNER(fp) == NULL) {
+		_LOCKOWNER(fp) = thr_self();
+		_LOCKCOUNT(fp) = 1;
+		_LOCKINTERNAL(fp) = 1;
+	} else
+		retval = -1;
+
+	if (retval == 0 && _LOCKINTERNAL(fp) == 1)
+		/* stash cancellation state and disable */
+		thr_setcancelstate(PTHREAD_CANCEL_DISABLE,
+		    &_LOCKCANCELSTATE(fp));
+
+	mutex_unlock(&_LOCK(fp));
+
+	return retval;
+}
+
 #else /* _REENTRANT */
 
 void
@@ -164,6 +199,15 @@ flockfile(FILE *fp)
 
 int
 ftrylockfile(FILE *fp)
+{
+	/* LINTED deliberate lack of effect */
+	(void)fp;
+
+	return 0;
+}
+
+int
+__ftrylockfile_internal(FILE *fp)
 {
 	/* LINTED deliberate lack of effect */
 	(void)fp;

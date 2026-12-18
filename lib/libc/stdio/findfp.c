@@ -169,8 +169,14 @@ __sfp(void)
 		for (fp = g->iobs, n = g->niobs; --n >= 0; fp++)
 			if (fp->_flags == 0)
 				goto found;
-		if (g->next == NULL && (g->next = moreglue(NDYNAMIC)) == NULL)
-			break;
+		if (g->next == NULL) {
+			struct glue *ng;
+
+			if ((ng = moreglue(NDYNAMIC)) == NULL)
+				break;
+			/* _fwalk reads the list without __sfp_lock */
+			__atomic_store_n(&g->next, ng, __ATOMIC_RELEASE);
+		}
 	}
 	rwlock_unlock(&__sfp_lock);
 	return NULL;

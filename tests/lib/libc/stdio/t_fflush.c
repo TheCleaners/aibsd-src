@@ -33,7 +33,11 @@ __RCSID("$NetBSD: t_fflush.c,v 1.2 2025/12/18 17:09:58 christos Exp $");
 
 #include <atf-c.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
+#include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *path = "fflush";
@@ -167,6 +171,154 @@ ATF_TC_CLEANUP(fpurge_err, tc)
 {
 	(void)unlink(path);
 }
+/* A thread that holds a stream until told to let go. */
+static pthread_mutex_t hold_mtx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t hold_cv = PTHREAD_COND_INITIALIZER;
+static int hold_state;		/* 0 start, 1 held, 2 release */
+
+static void *
+hold_stream(void *arg)
+{
+	FILE *f = arg;
+
+	flockfile(f);
+	pthread_mutex_lock(&hold_mtx);
+	hold_state = 1;
+	pthread_cond_broadcast(&hold_cv);
+	while (hold_state != 2)
+		pthread_cond_wait(&hold_cv, &hold_mtx);
+	pthread_mutex_unlock(&hold_mtx);
+	funlockfile(f);
+	return NULL;
+}
+
+static void
+hold_start(pthread_t *t, FILE *f)
+{
+
+	hold_state = 0;
+	ATF_REQUIRE(pthread_create(t, NULL, hold_stream, f) == 0);
+	pthread_mutex_lock(&hold_mtx);
+	while (hold_state != 1)
+		pthread_cond_wait(&hold_cv, &hold_mtx);
+	pthread_mutex_unlock(&hold_mtx);
+}
+
+static void
+hold_end(pthread_t t)
+{
+
+	pthread_mutex_lock(&hold_mtx);
+	hold_state = 2;
+	pthread_cond_broadcast(&hold_cv);
+	pthread_mutex_unlock(&hold_mtx);
+	ATF_REQUIRE(pthread_join(t, NULL) == 0);
+}
+
+/* Output stream on a pipe whose read end does not block. */
+static FILE *
+pipe_stream(int *rfd, int mode)
+{
+	int fds[2];
+	FILE *f;
+
+	ATF_REQUIRE(pipe(fds) == 0);
+	ATF_REQUIRE(fcntl(fds[0], F_SETFL, O_NONBLOCK) == 0);
+	ATF_REQUIRE((f = fdopen(fds[1], "w")) != NULL);
+	ATF_REQUIRE(setvbuf(f, NULL, mode, BUFSIZ) == 0);
+	*rfd = fds[0];
+	return f;
+}
+
+/* What has reached the pipe so far. */
+static void
+pipe_contents(int rfd, char *buf, size_t len)
+{
+	ssize_t n;
+
+	n = read(rfd, buf, len - 1);
+	buf[n < 0 ? 0 : n] = '\0';
+}
+
+static void *
+flush_all(void *arg)
+{
+
+	(void)fflush(NULL);
+	return arg;
+}
+
+ATF_TC(fflush_null_locks);
+ATF_TC_HEAD(fflush_null_locks, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "fflush(NULL) waits for a stream another thread holds");
+}
+ATF_TC_BODY(fflush_null_locks, tc)
+{
+	char got[64];
+	struct timespec ts = { 0, 200 * 1000 * 1000 };
+	pthread_t holder, flusher;
+	FILE *f;
+	int rfd;
+
+	f = pipe_stream(&rfd, _IOFBF);
+	ATF_REQUIRE(fputs("x", f) >= 0);
+	hold_start(&holder, f);
+	ATF_REQUIRE(pthread_create(&flusher, NULL, flush_all, NULL) == 0);
+	nanosleep(&ts, NULL);
+	pipe_contents(rfd, got, sizeof got);
+	ATF_CHECK_STREQ_MSG(got, "",
+	    "fflush(NULL) wrote a stream another thread holds");
+	hold_end(holder);
+	ATF_REQUIRE(pthread_join(flusher, NULL) == 0);
+	pipe_contents(rfd, got, sizeof got);
+	ATF_CHECK_STREQ(got, "x");
+	fclose(f);
+	close(rfd);
+}
+
+ATF_TC(read_flushes_line_buffered);
+ATF_TC_HEAD(read_flushes_line_buffered, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "reading an unbuffered stream flushes line-buffered output, "
+	    "skipping a stream another thread holds");
+}
+ATF_TC_BODY(read_flushes_line_buffered, tc)
+{
+	char got[64];
+	pthread_t holder;
+	FILE *f, *in;
+	int fds[2], rfd;
+
+	f = pipe_stream(&rfd, _IOLBF);
+	ATF_REQUIRE(pipe(fds) == 0);
+	ATF_REQUIRE(write(fds[1], "ab", 2) == 2);
+	ATF_REQUIRE((in = fdopen(fds[0], "r")) != NULL);
+	ATF_REQUIRE(setvbuf(in, NULL, _IONBF, 0) == 0);
+
+	/* free stream: flushed before the read */
+	ATF_REQUIRE(fputs("y", f) >= 0);
+	ATF_REQUIRE_EQ(fgetc(in), 'a');
+	pipe_contents(rfd, got, sizeof got);
+	ATF_CHECK_STREQ(got, "y");
+
+	/* held stream: left to its holder */
+	ATF_REQUIRE(fputs("z", f) >= 0);
+	hold_start(&holder, f);
+	ATF_REQUIRE_EQ(fgetc(in), 'b');
+	pipe_contents(rfd, got, sizeof got);
+	ATF_CHECK_STREQ_MSG(got, "",
+	    "a read flushed a stream another thread holds");
+	hold_end(holder);
+
+	fclose(f);
+	fclose(in);
+	close(fds[1]);
+	close(rfd);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -174,6 +326,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fflush_seek);
 	ATF_TP_ADD_TC(tp, fflush_ro);
 	ATF_TP_ADD_TC(tp, fpurge_err);
+	ATF_TP_ADD_TC(tp, fflush_null_locks);
+	ATF_TP_ADD_TC(tp, read_flushes_line_buffered);
 
 	return atf_no_error();
 }
