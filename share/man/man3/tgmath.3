@@ -26,7 +26,7 @@
 .\"
 .\" $FreeBSD: src/share/man/man3/tgmath.3,v 1.3 2007/12/15 02:40:10 das Exp $
 .\"
-.Dd December 14, 2010
+.Dd December 17, 2026
 .Dt TGMATH 3
 .Os
 .Sh NAME
@@ -108,20 +108,74 @@ Otherwise, the real equivalent is called.
 .It Fn fabs Ta Xr fabs 3 Ta Xr cabs 3
 .El
 .Pp
-No complex functions exist for the following macros, so passing a
-complex value to a generic argument invokes undefined behaviour:
+No complex functions exist for the following macros; a complex
+argument (undefined behaviour in the standard) does not compile:
 .Bl -column -offset indent ".Fn nexttoward" ".Fn nexttoward" ".Fn nexttoward"
 .It Xr atan2 3 Ta Fn fma Ta Fn llround Ta Xr remainder 3
 .It Xr cbrt 3 Ta Xr fmax 3 Ta Xr log10 3 Ta Fn remquo
 .It Xr ceil 3 Ta Xr fmin 3 Ta Xr log1p 3 Ta Xr rint 3
 .It Xr copysign 3 Ta Xr fmod 3 Ta Xr log2 3 Ta Xr round 3
 .It Xr erf 3 Ta Xr frexp 3 Ta Xr logb 3 Ta Xr scalbn 3
-.It Xr erfc 3 Ta Xr hypot 3 Ta Xr lrint 3 Ta Fn tgamma
-.It Xr exp2 3 Ta Xr ilogb 3 Ta Fn lround Ta Xr trunc 3
-.It Xr expm1 3 Ta Xr ldexp 3 Ta Xr nextafter 3
-.It Xr fdim 3 Ta Xr lgamma 3 Ta
+.It Xr erfc 3 Ta Xr hypot 3 Ta Xr lrint 3 Ta Xr scalbln 3
+.It Xr exp2 3 Ta Xr ilogb 3 Ta Fn lround Ta Fn tgamma
+.It Xr expm1 3 Ta Xr ldexp 3 Ta Xr nextafter 3 Ta Xr trunc 3
+.It Xr fdim 3 Ta Xr lgamma 3 Ta Xr nexttoward 3 Ta
 .It Xr floor 3 Ta Xr llrint 3 Ta
 .El
+.Pp
+Of
+.Fn frexp ,
+.Fn ldexp ,
+.Fn nexttoward ,
+.Fn scalbn
+and
+.Fn scalbln
+only the first argument is generic, and of
+.Fn remquo
+the first two.
+.Pp
+C23 adds these, also without complex functions:
+.Bl -column -offset indent ".Fn fmaximum_mag_num" ".Fn fmaximum_mag_num" ".Fn fmaximum_mag_num"
+.It Xr acospi 3 Ta Xr exp10m1 3 Ta Xr fmaximum 3
+.It Xr asinpi 3 Ta Xr exp2m1 3 Ta Xr fminimum 3
+.It Xr atanpi 3 Ta Xr log10p1 3 Ta Xr fmaximum_mag 3
+.It Xr atan2pi 3 Ta Xr log2p1 3 Ta Xr fminimum_mag 3
+.It Xr cospi 3 Ta Xr logp1 3 Ta Xr fmaximum_num 3
+.It Xr sinpi 3 Ta Xr rsqrt 3 Ta Xr fminimum_num 3
+.It Xr tanpi 3 Ta Xr roundeven 3 Ta Xr fmaximum_mag_num 3
+.It Xr exp10 3 Ta Xr nextup 3 Ta Xr fminimum_mag_num 3
+.It Xr llogb 3 Ta Xr nextdown 3 Ta Xr fromfp 3
+.It Xr fromfpx 3 Ta Xr ufromfp 3 Ta Xr ufromfpx 3
+.El
+.Pp
+The macros for the functions that round their result to a narrower type
+.Pq Xr fadd 3
+follow other rules.
+.Fn fadd ,
+.Fn fsub ,
+.Fn fmul ,
+.Fn fdiv ,
+.Fn ffma
+and
+.Fn fsqrt
+call the function with an
+.Sy l
+suffix if any argument is
+.Vt "long double" ,
+else the unsuffixed one, which takes
+.Vt double
+arguments; both return
+.Vt float .
+.Fn dadd ,
+.Fn dsub ,
+.Fn dmul ,
+.Fn ddiv ,
+.Fn dfma
+and
+.Fn dsqrt
+always call the function with an
+.Sy l
+suffix.
 .Pp
 The following macros always expand to a complex function:
 .Bl -column -offset indent ".Fn cimag" ".Fn cimag" ".Fn cimag" ".Fn cimag" ".Fn cimag"
@@ -136,19 +190,14 @@ and
 The header
 .In tgmath.h
 conforms to
-.St -isoC-99 .
+.St -isoC-2023 ,
+except that
+.Fn compoundn ,
+.Fn pown ,
+.Fn powr
+and
+.Fn rootn
+are missing, as are the functions.
+It has no macros for decimal floating types, which are not supported.
 .Sh AUTHORS
 .An Matt Thomas Aq Mt matt@3am-software.com
-.Sh BUGS
-The header
-.In tgmath.h
-cannot be implemented with strictly conforming C code and needs
-special compiler support.
-The current implementation only works for
-.Tn GCC .
-.Pp
-Many of the functions mentioned here are not prototyped in
-.In math.h
-or
-.In complex.h
-as they are not yet implemented.

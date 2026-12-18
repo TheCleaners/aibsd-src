@@ -4419,8 +4419,7 @@
 ./usr/include/gcc-12/sanitizer/tsan_interface_atomic.h	comp-obsolete	obsolete,gcc=14
 ./usr/include/gcc-12/stdatomic.h			comp-gcc-include	gcc=12
 ./usr/include/gcc-12/stdatomic.h			comp-obsolete	obsolete,gcc=14
-./usr/include/gcc-12/tgmath.h				comp-gcc-include	gcc=12
-./usr/include/gcc-12/tgmath.h				comp-obsolete	obsolete,gcc=14
+./usr/include/gcc-12/tgmath.h				comp-obsolete	obsolete
 ./usr/include/gcc-14/acc_prof.h				comp-gcc-include	gcc=14
 ./usr/include/gcc-14/finclude/ieee_arithmetic.mod	comp-gcc-include	gcc=14,!machine=vax
 ./usr/include/gcc-14/finclude/ieee_exceptions.mod	comp-gcc-include	gcc=14,!machine=vax
@@ -4435,7 +4434,7 @@
 ./usr/include/gcc-14/sanitizer/tsan_interface.h		comp-gcc-include	gcc=14
 ./usr/include/gcc-14/sanitizer/tsan_interface_atomic.h	comp-gcc-include	gcc=14
 ./usr/include/gcc-14/stdatomic.h			comp-gcc-include	gcc=14
-./usr/include/gcc-14/tgmath.h				comp-gcc-include	gcc=14
+./usr/include/gcc-14/tgmath.h				comp-obsolete	obsolete
 ./usr/include/gcc-4.5/mf-runtime.h		comp-obsolete		obsolete
 ./usr/include/gcc-4.5/omp.h			comp-obsolete		obsolete
 ./usr/include/gcc-4.8/mf-runtime.h		comp-obsolete		obsolete
@@ -5709,6 +5708,7 @@
 ./usr/include/term.h				comp-c-include
 ./usr/include/termcap.h				comp-c-include
 ./usr/include/termios.h				comp-c-include
+./usr/include/tgmath.h				comp-c-include
 ./usr/include/threadlib.h			comp-obsolete		obsolete
 ./usr/include/threads.h				comp-c-include
 ./usr/include/time.h				comp-c-include

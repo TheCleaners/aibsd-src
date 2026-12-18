@@ -49,5 +49,10 @@ realinstall: .PHONY .MAKE
 	    IMPORT_FILES_PREFIX=${TOOLDIR} \
 	    IMPORT_INSTALL_FILE="${HOST_INSTALL_FILE} -m ${NONBINMODE}" \
 	    install-files
+	# The resource directory comes before the sysroot's /usr/include,
+	# and clang's tgmath.h covers C99 only: libm's takes its place.
+	${HOST_INSTALL_FILE} -m ${NONBINMODE} ${NETBSDSRCDIR}/include/tgmath.h \
+	    $$(${HOST_BINDIR}/${MACHINE_GNU_PLATFORM}-clang \
+	    -print-resource-dir)/include/tgmath.h
 
 .include <bsd.obj.mk>

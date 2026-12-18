@@ -8,7 +8,9 @@ SUBDIR=	sanitizer
 .include "${.CURDIR}/arch/${GCC_MACHINE_ARCH}.mk"
 .endif
 
-INCS= ${G_EXTRA_HEADERS:T}
+# Not tgmath.h: /usr/include has libm's, which knows libm's functions
+# (GCC's covers C99 only), and GCC's own include directory would hide it.
+INCS= ${G_EXTRA_HEADERS:T:Ntgmath.h}
 
 .include "../rs6000-inc.mk"
 

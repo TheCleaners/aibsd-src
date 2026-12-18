@@ -50,10 +50,21 @@ LIBISPRIVATE=	yes
 # install-* directories hold the rest: headers, CMake packages, scripts.
 IMPORT_INSTALL_PREFIX=	/usr/lib/llvm-23
 IMPORT_FILES_PREFIX=	${DESTDIR}${IMPORT_INSTALL_PREFIX}
-IMPORT_INSTALL_FILE=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
+IMPORT_INSTALL_FILE?=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${NONBINMODE}
 IMPORT_INSTALL_PROGRAM=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${BINMODE}
+# clang's resource directory comes before /usr/include, and its
+# tgmath.h covers C99 only: libm's (include/tgmath.h) takes its place.
+# The generated install loop names each file; installing the header a
+# second time would log it twice in METALOG, so the install command
+# swaps the source for that one file.
+.if ${.CURDIR:T} == "install-core-resource-headers"
+IMPORT_INSTALL_FILE=	_inst() { case $$2 in (*/tgmath.h) set -- \
+			    ${NETBSDSRCDIR}/include/tgmath.h "$$2";; esac; \
+			    ${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
+			    -m ${NONBINMODE} "$$@"; }; _inst
+.endif
 .if !empty(.CURDIR:T:Minstall-*)
 install: install-files
 # A whole build walks every directory with `includes' first; these

@@ -2537,6 +2537,7 @@
 ./usr/libdata/debug/usr/tests/lib/libm/t_sqrtl_round.debug	tests-lib-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libm/t_tan.debug			tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libm/t_tanh.debug			tests-lib-debug		debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/lib/libm/t_tgmath.debug	tests-lib-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libm/t_ulp.debug	tests-lib-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libobjc/t_threads.debug		tests-lib-debug		debug,atf,gcc,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libossaudio/t_ossaudio.debug          tests-lib-debug		debug,atf,compattestfile

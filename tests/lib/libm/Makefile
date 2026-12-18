@@ -57,6 +57,7 @@ TESTS_C+=	t_fma
 TESTS_C+=	t_fmaximum
 TESTS_C+=	t_ieee_ops
 TESTS_C+=	t_fenv_c23
+TESTS_C+=	t_tgmath
 TESTS_C+=	t_narrow
 TESTS_C+=	t_sqrtl_round
 .if ${MACHINE_ARCH} == "x86_64"
