@@ -487,16 +487,22 @@ sys_setreuid(struct lwp *l, const struct sys_setreuid_args *uap, register_t *ret
 	ruid = SCARG(uap, ruid);
 	euid = SCARG(uap, euid);
 
+	/*
+	 * POSIX: the saved ID becomes the new effective ID when the real
+	 * ID is given (not -1), or when the effective ID is set to a
+	 * value other than the real ID.
+	 */
+	if (ruid != -1 || (euid != -1 && euid != kauth_cred_getuid(cred)))
+		svuid = euid == -1 ? kauth_cred_geteuid(cred) : euid;
+	else
+		svuid = -1;
 	if (ruid == -1)
 		ruid = kauth_cred_getuid(cred);
 	if (euid == -1)
 		euid = kauth_cred_geteuid(cred);
 
-	/* Saved uid is set to the new euid if the ruid changed */
-	svuid = (ruid == kauth_cred_getuid(cred)) ? -1 : euid;
-
 	return do_setresuid(l, ruid, euid, svuid,
-			    ID_R_EQ_R | ID_R_EQ_E |
+			    ID_R_EQ_R | ID_R_EQ_E | ID_R_EQ_S |
 			    ID_E_EQ_R | ID_E_EQ_E | ID_E_EQ_S |
 			    ID_S_EQ_R | ID_S_EQ_E | ID_S_EQ_S);
 }
@@ -548,16 +554,22 @@ sys_setregid(struct lwp *l, const struct sys_setregid_args *uap, register_t *ret
 	rgid = SCARG(uap, rgid);
 	egid = SCARG(uap, egid);
 
+	/*
+	 * POSIX: the saved ID becomes the new effective ID when the real
+	 * ID is given (not -1), or when the effective ID is set to a
+	 * value other than the real ID.
+	 */
+	if (rgid != -1 || (egid != -1 && egid != kauth_cred_getgid(cred)))
+		svgid = egid == -1 ? kauth_cred_getegid(cred) : egid;
+	else
+		svgid = -1;
 	if (rgid == -1)
 		rgid = kauth_cred_getgid(cred);
 	if (egid == -1)
 		egid = kauth_cred_getegid(cred);
 
-	/* Saved gid is set to the new egid if the rgid changed */
-	svgid = rgid == kauth_cred_getgid(cred) ? -1 : egid;
-
 	return do_setresgid(l, rgid, egid, svgid,
-			ID_R_EQ_R | ID_R_EQ_E |
+			ID_R_EQ_R | ID_R_EQ_E | ID_R_EQ_S |
 			ID_E_EQ_R | ID_E_EQ_E | ID_E_EQ_S |
 			ID_S_EQ_R | ID_S_EQ_E | ID_S_EQ_S);
 }

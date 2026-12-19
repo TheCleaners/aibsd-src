@@ -37,6 +37,7 @@
 
 #include <atf-c.h>
 #include <errno.h>
+#include <stdio.h>
 #include <unistd.h>
 
 static void
@@ -131,6 +132,64 @@ saved_child(void)
 	    errno == EPERM);
 }
 
+/*
+ * setreuid and setregid (XSI): the saved ID becomes the new effective
+ * ID when the real ID is given, even with its present value, or when
+ * the effective ID is set to a value other than the real ID; an
+ * unprivileged process may set the real ID to the saved one.  Each
+ * case starts unprivileged with real 1001, effective 1002, saved 1003
+ * (2001, 2002, 2003 for the group IDs).
+ */
+static const struct re_case {
+	unsigned r, e;			/* arguments, -1 = unchanged */
+	unsigned wr, we, ws;		/* the IDs afterwards */
+} re_cases[] = {
+	{ 1001, -1, 1001, 1002, 1002 },	/* real given, same value */
+	{ -1, 1003, 1001, 1003, 1003 },	/* effective other than real */
+	{ -1, 1001, 1001, 1001, 1003 },	/* effective = real: saved kept */
+	{ -1, 1002, 1001, 1002, 1002 },	/* effective given, its own value */
+	{ 1003, -1, 1003, 1002, 1002 },	/* real := saved */
+	{ -1, -1, 1001, 1002, 1003 },	/* nothing given */
+};
+static size_t re_idx;
+
+static void
+setreuid_child(void)
+{
+	const struct re_case *c = &re_cases[re_idx];
+	uid_t r, e, s;
+
+	CHECK(1, setresuid(1001, 1002, 1003) == 0);
+	CHECK(2, setreuid(c->r == (unsigned)-1 ? (uid_t)-1 : c->r,
+	    c->e == (unsigned)-1 ? (uid_t)-1 : c->e) == 0);
+	CHECK(3, getresuid(&r, &e, &s) == 0);
+	CHECK(4, r == c->wr);
+	CHECK(5, e == c->we);
+	CHECK(6, s == c->ws);
+}
+
+static unsigned
+g(unsigned u)
+{
+
+	return u == (unsigned)-1 ? u : u + 1000;
+}
+
+static void
+setregid_child(void)
+{
+	const struct re_case *c = &re_cases[re_idx];
+	gid_t r, e, s;
+
+	CHECK(1, setresgid(2001, 2002, 2003) == 0);
+	CHECK(2, setresuid(1001, 1001, 1001) == 0);
+	CHECK(3, setregid(g(c->r), g(c->e)) == 0);
+	CHECK(4, getresgid(&r, &e, &s) == 0);
+	CHECK(5, r == g(c->wr));
+	CHECK(6, e == g(c->we));
+	CHECK(7, s == g(c->ws));
+}
+
 ATF_TC(setresuid_basic);
 ATF_TC_HEAD(setresuid_basic, tc)
 {
@@ -186,12 +245,46 @@ ATF_TC_BODY(getresuid_unpriv, tc)
 	ATF_REQUIRE_ERRNO(EFAULT, getresuid(NULL, &e, &s) == -1);
 }
 
+ATF_TC(setreuid_saved);
+ATF_TC_HEAD(setreuid_saved, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "setreuid sets the saved ID as POSIX says");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(setreuid_saved, tc)
+{
+
+	for (re_idx = 0; re_idx < __arraycount(re_cases); re_idx++) {
+		printf("case %zu\n", re_idx);
+		in_child(setreuid_child);
+	}
+}
+
+ATF_TC(setregid_saved);
+ATF_TC_HEAD(setregid_saved, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "setregid sets the saved ID as POSIX says");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(setregid_saved, tc)
+{
+
+	for (re_idx = 0; re_idx < __arraycount(re_cases); re_idx++) {
+		printf("case %zu\n", re_idx);
+		in_child(setregid_child);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, setresuid_basic);
 	ATF_TP_ADD_TC(tp, setresgid_basic);
 	ATF_TP_ADD_TC(tp, setresuid_saved);
 	ATF_TP_ADD_TC(tp, getresuid_unpriv);
+	ATF_TP_ADD_TC(tp, setreuid_saved);
+	ATF_TP_ADD_TC(tp, setregid_saved);
 
 	return atf_no_error();
 }
