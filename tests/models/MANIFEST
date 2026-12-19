@@ -341,3 +341,13 @@ kern/TcScale.run.c	sys/kern/kern_tc.c		bintime_add_tc_delta		1686ba8f12b64527a1d
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_start		eb0266855b4007069097972e1f7d06de40fe9c6a3da21cbbfb9ff26ad50ff934
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_userret		bd74c578d38e326b55e105922f3614143073f5cca2344cf77081c47e61e7fee9
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_continue		2215f77c9cb2916828d87e107a32b33a7ddcba54010ffb98cc337a96bb1e2732
+kern/SetIds.seq.c	sys/kern/kern_prot.c		do_setresuid		0f84b68df7d1770fb383e9d673a1bab050c687e5690c98b0ea2665ca6757cf83
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setuid		254a59072f440fc110619a992bc0c18c369695303131111e9ab11b84ca75ef6a
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_seteuid		446ead990d94d7c68dae3b8b34ee57d872710b42addd33e216bb5cefe940f0f9
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setreuid		e73031096479d1a8d1483dc658692370b612925efc6723c993a8a8e7ec7f365f
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setresuid		b7b0f3cac8792755f50f8e04c95d76174a66ad0ffe0f7a7b14fdc95f8c39bce0
+kern/SetIds.seq.c	sys/kern/kern_prot.c		do_setresgid		f2d2e781be126db523f72e0a4e067e47f0170a8ce679661af9e2064533bc1b7e
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setgid		f765b883879809877f9e116acb1b72899f6436c797327e25d5a3cc705973d1c4
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setegid		c3911dd4d427d4ae24e25a5ef58e1b08c345155859c43e482cef5ae6785dc1fe
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setregid		42b8c0225828c6a0f254647a157aa6052e3b95ae4e3c68e270b1d5920264f084
+kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setresgid		2aae7e23b89855464c3211a4348e0c12607668c0be9a882c22008ad5a5c8f029

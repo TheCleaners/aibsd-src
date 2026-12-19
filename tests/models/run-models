@@ -14,6 +14,8 @@
 # The C models (*.c) need CBMC (goto-cc, goto-instrument, cbmc) and are
 # skipped without it.  Each is checked with stores delayed in a store
 # buffer (--mm tso), and must hold as it is and fail with -DNO_BARRIER.
+# A model of code that runs in one thread (*.seq.c) is checked by CBMC
+# as it is, with no memory-model instrumentation, under the same rule.
 #
 # The weak-memory C models (*.genmc.c) need GenMC (set GENMC to the
 # genmc binary; skipped without it).  Each must hold under the C11
@@ -37,10 +39,17 @@ cbmc_run()
 {
 	# cbmc_run file.c [-Dmacro]: the checker's verdict
 	cp "$1" "$work"/ || return 1
-	(cd "$work" && rm -f m.gb mi.gb &&
-	    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
-	    goto-instrument --mm tso m.gb mi.gb >/dev/null 2>&1 &&
-	    cbmc mi.gb 2>&1 | sed -n 's/^VERIFICATION //p')
+	case $1 in
+	*.seq.c)
+		(cd "$work" && rm -f m.gb &&
+		    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
+		    cbmc m.gb 2>&1 | sed -n 's/^VERIFICATION //p');;
+	*)
+		(cd "$work" && rm -f m.gb mi.gb &&
+		    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
+		    goto-instrument --mm tso m.gb mi.gb >/dev/null 2>&1 &&
+		    cbmc mi.gb 2>&1 | sed -n 's/^VERIFICATION //p');;
+	esac
 }
 
 genmc_run()
@@ -100,6 +109,7 @@ for cfg; do
 		continue;;
 	*.c)
 		name=$(basename "${cfg%.c}")
+		name=${name%.seq}
 		if ! command -v cbmc >/dev/null 2>&1 ||
 		    ! command -v goto-instrument >/dev/null 2>&1; then
 			echo "$name: skipped, no cbmc"
