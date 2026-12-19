@@ -56,12 +56,16 @@ IMPORT_INSTALL_PROGRAM=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			-m ${BINMODE}
 # clang's resource directory comes before /usr/include, and its
 # tgmath.h covers C99 only: libm's (include/tgmath.h) takes its place.
-# The generated install loop names each file; installing the header a
+# The header-macro files of float.h and stdarg.h are replaced by ones
+# that add the C23 macros clang lacks (../resource-headers).
+# The generated install loop names each file; installing a header a
 # second time would log it twice in METALOG, so the install command
-# swaps the source for that one file.
+# swaps the source for those files.
 .if ${.CURDIR:T} == "install-core-resource-headers"
 IMPORT_INSTALL_FILE=	_inst() { case $$2 in (*/tgmath.h) set -- \
-			    ${NETBSDSRCDIR}/include/tgmath.h "$$2";; esac; \
+			    ${NETBSDSRCDIR}/include/tgmath.h "$$2";; \
+			    (*/__float_header_macro.h|*/__stdarg_header_macro.h) \
+			    set -- ${NETBSDSRCDIR}/external/apache2/llvm/resource-headers/$${2\#\#*/} "$$2";; esac; \
 			    ${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 			    -m ${NONBINMODE} "$$@"; }; _inst
 .endif

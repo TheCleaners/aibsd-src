@@ -54,5 +54,13 @@ realinstall: .PHONY .MAKE
 	${HOST_INSTALL_FILE} -m ${NONBINMODE} ${NETBSDSRCDIR}/include/tgmath.h \
 	    $$(${HOST_BINDIR}/${MACHINE_GNU_PLATFORM}-clang \
 	    -print-resource-dir)/include/tgmath.h
+	# float.h and stdarg.h: header-macro files with the C23 macros
+	# clang lacks (external/apache2/llvm/resource-headers).
+.for h in __float_header_macro.h __stdarg_header_macro.h
+	${HOST_INSTALL_FILE} -m ${NONBINMODE} \
+	    ${NETBSDSRCDIR}/external/apache2/llvm/resource-headers/${h} \
+	    $$(${HOST_BINDIR}/${MACHINE_GNU_PLATFORM}-clang \
+	    -print-resource-dir)/include/${h}
+.endfor
 
 .include <bsd.obj.mk>

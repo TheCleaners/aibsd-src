@@ -1843,6 +1843,7 @@
 ./usr/libdata/debug/usr/tests/include/t_bitstring.debug			tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_bswap.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_c23_ansi.debug		tests-include-tests	debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/include/t_c23_float.debug		tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_c23_keywords.debug		tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_c23_widths.debug		tests-include-tests	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/include/t_c23_widths_ns.debug		tests-include-tests	debug,atf,compattestfile

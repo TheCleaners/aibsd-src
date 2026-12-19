@@ -16,57 +16,60 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 #if (__STDC_VERSION__ - 0) >= 202311L
+#ifndef __STDC_VERSION_STDARG_H__
+typedef __typeof__(__STDC_VERSION_STDARG_H__) *n_0;
+#endif
 #ifndef va_arg
-typedef __typeof__(va_arg) *n_0;
+typedef __typeof__(va_arg) *n_1;
 #endif
 #ifndef va_copy
-typedef __typeof__(va_copy) *n_1;
+typedef __typeof__(va_copy) *n_2;
 #endif
 #ifndef va_end
-typedef __typeof__(va_end) *n_2;
+typedef __typeof__(va_end) *n_3;
 #endif
 #ifndef va_start
-typedef __typeof__(va_start) *n_3;
+typedef __typeof__(va_start) *n_4;
 #endif
-typedef va_list *n_4;
+typedef va_list *n_5;
 #ifndef vfprintf
-typedef __typeof__(vfprintf) *n_5;
+typedef __typeof__(vfprintf) *n_6;
 #endif
 #ifndef vfscanf
-typedef __typeof__(vfscanf) *n_6;
+typedef __typeof__(vfscanf) *n_7;
 #endif
 #ifndef vprintf
-typedef __typeof__(vprintf) *n_7;
+typedef __typeof__(vprintf) *n_8;
 #endif
 #ifndef vscanf
-typedef __typeof__(vscanf) *n_8;
+typedef __typeof__(vscanf) *n_9;
 #endif
 #ifndef vsnprintf
-typedef __typeof__(vsnprintf) *n_9;
+typedef __typeof__(vsnprintf) *n_10;
 #endif
 #ifndef vsprintf
-typedef __typeof__(vsprintf) *n_10;
+typedef __typeof__(vsprintf) *n_11;
 #endif
 #ifndef vsscanf
-typedef __typeof__(vsscanf) *n_11;
+typedef __typeof__(vsscanf) *n_12;
 #endif
 #ifndef vfwprintf
-typedef __typeof__(vfwprintf) *n_12;
+typedef __typeof__(vfwprintf) *n_13;
 #endif
 #ifndef vfwscanf
-typedef __typeof__(vfwscanf) *n_13;
+typedef __typeof__(vfwscanf) *n_14;
 #endif
 #ifndef vswprintf
-typedef __typeof__(vswprintf) *n_14;
+typedef __typeof__(vswprintf) *n_15;
 #endif
 #ifndef vswscanf
-typedef __typeof__(vswscanf) *n_15;
+typedef __typeof__(vswscanf) *n_16;
 #endif
 #ifndef vwprintf
-typedef __typeof__(vwprintf) *n_16;
+typedef __typeof__(vwprintf) *n_17;
 #endif
 #ifndef vwscanf
-typedef __typeof__(vwscanf) *n_17;
+typedef __typeof__(vwscanf) *n_18;
 #endif
 #endif
 

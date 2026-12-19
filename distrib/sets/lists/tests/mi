@@ -1743,6 +1743,7 @@
 ./usr/tests/include/t_bitstring				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_bswap				tests-obsolete		obsolete
 ./usr/tests/include/t_c23_ansi			tests-include-tests	compattestfile,atf
+./usr/tests/include/t_c23_float			tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_c23_keywords			tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_c23_widths			tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_c23_widths_ns			tests-include-tests	compattestfile,atf

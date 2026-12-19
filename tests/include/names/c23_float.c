@@ -26,137 +26,149 @@ typedef __typeof__(DBL_EPSILON) *n_2;
 #ifndef DBL_HAS_SUBNORM
 typedef __typeof__(DBL_HAS_SUBNORM) *n_3;
 #endif
+#ifndef DBL_IS_IEC_60559
+typedef __typeof__(DBL_IS_IEC_60559) *n_4;
+#endif
 #ifndef DBL_MANT_DIG
-typedef __typeof__(DBL_MANT_DIG) *n_4;
+typedef __typeof__(DBL_MANT_DIG) *n_5;
 #endif
 #ifndef DBL_MAX
-typedef __typeof__(DBL_MAX) *n_5;
+typedef __typeof__(DBL_MAX) *n_6;
 #endif
 #ifndef DBL_MAX_10_EXP
-typedef __typeof__(DBL_MAX_10_EXP) *n_6;
+typedef __typeof__(DBL_MAX_10_EXP) *n_7;
 #endif
 #ifndef DBL_MAX_EXP
-typedef __typeof__(DBL_MAX_EXP) *n_7;
+typedef __typeof__(DBL_MAX_EXP) *n_8;
 #endif
 #ifndef DBL_MIN
-typedef __typeof__(DBL_MIN) *n_8;
+typedef __typeof__(DBL_MIN) *n_9;
 #endif
 #ifndef DBL_MIN_10_EXP
-typedef __typeof__(DBL_MIN_10_EXP) *n_9;
+typedef __typeof__(DBL_MIN_10_EXP) *n_10;
 #endif
 #ifndef DBL_MIN_EXP
-typedef __typeof__(DBL_MIN_EXP) *n_10;
+typedef __typeof__(DBL_MIN_EXP) *n_11;
 #endif
 #ifndef DBL_NORM_MAX
-typedef __typeof__(DBL_NORM_MAX) *n_11;
+typedef __typeof__(DBL_NORM_MAX) *n_12;
 #endif
 #ifndef DBL_SNAN
-typedef __typeof__(DBL_SNAN) *n_12;
+typedef __typeof__(DBL_SNAN) *n_13;
 #endif
 #ifndef DBL_TRUE_MIN
-typedef __typeof__(DBL_TRUE_MIN) *n_13;
+typedef __typeof__(DBL_TRUE_MIN) *n_14;
 #endif
 #ifndef DECIMAL_DIG
-typedef __typeof__(DECIMAL_DIG) *n_14;
+typedef __typeof__(DECIMAL_DIG) *n_15;
 #endif
 #ifndef FLT_DECIMAL_DIG
-typedef __typeof__(FLT_DECIMAL_DIG) *n_15;
+typedef __typeof__(FLT_DECIMAL_DIG) *n_16;
 #endif
 #ifndef FLT_DIG
-typedef __typeof__(FLT_DIG) *n_16;
+typedef __typeof__(FLT_DIG) *n_17;
 #endif
 #ifndef FLT_EPSILON
-typedef __typeof__(FLT_EPSILON) *n_17;
+typedef __typeof__(FLT_EPSILON) *n_18;
 #endif
 #ifndef FLT_EVAL_METHOD
-typedef __typeof__(FLT_EVAL_METHOD) *n_18;
+typedef __typeof__(FLT_EVAL_METHOD) *n_19;
 #endif
 #ifndef FLT_HAS_SUBNORM
-typedef __typeof__(FLT_HAS_SUBNORM) *n_19;
+typedef __typeof__(FLT_HAS_SUBNORM) *n_20;
+#endif
+#ifndef FLT_IS_IEC_60559
+typedef __typeof__(FLT_IS_IEC_60559) *n_21;
 #endif
 #ifndef FLT_MANT_DIG
-typedef __typeof__(FLT_MANT_DIG) *n_20;
+typedef __typeof__(FLT_MANT_DIG) *n_22;
 #endif
 #ifndef FLT_MAX
-typedef __typeof__(FLT_MAX) *n_21;
+typedef __typeof__(FLT_MAX) *n_23;
 #endif
 #ifndef FLT_MAX_10_EXP
-typedef __typeof__(FLT_MAX_10_EXP) *n_22;
+typedef __typeof__(FLT_MAX_10_EXP) *n_24;
 #endif
 #ifndef FLT_MAX_EXP
-typedef __typeof__(FLT_MAX_EXP) *n_23;
+typedef __typeof__(FLT_MAX_EXP) *n_25;
 #endif
 #ifndef FLT_MIN
-typedef __typeof__(FLT_MIN) *n_24;
+typedef __typeof__(FLT_MIN) *n_26;
 #endif
 #ifndef FLT_MIN_10_EXP
-typedef __typeof__(FLT_MIN_10_EXP) *n_25;
+typedef __typeof__(FLT_MIN_10_EXP) *n_27;
 #endif
 #ifndef FLT_MIN_EXP
-typedef __typeof__(FLT_MIN_EXP) *n_26;
+typedef __typeof__(FLT_MIN_EXP) *n_28;
 #endif
 #ifndef FLT_NORM_MAX
-typedef __typeof__(FLT_NORM_MAX) *n_27;
+typedef __typeof__(FLT_NORM_MAX) *n_29;
 #endif
 #ifndef FLT_RADIX
-typedef __typeof__(FLT_RADIX) *n_28;
+typedef __typeof__(FLT_RADIX) *n_30;
 #endif
 #ifndef FLT_ROUNDS
-typedef __typeof__(FLT_ROUNDS) *n_29;
+typedef __typeof__(FLT_ROUNDS) *n_31;
 #endif
 #ifndef FLT_SNAN
-typedef __typeof__(FLT_SNAN) *n_30;
+typedef __typeof__(FLT_SNAN) *n_32;
 #endif
 #ifndef FLT_TRUE_MIN
-typedef __typeof__(FLT_TRUE_MIN) *n_31;
+typedef __typeof__(FLT_TRUE_MIN) *n_33;
 #endif
 #ifndef INFINITY
-typedef __typeof__(INFINITY) *n_32;
+typedef __typeof__(INFINITY) *n_34;
 #endif
 #ifndef LDBL_DECIMAL_DIG
-typedef __typeof__(LDBL_DECIMAL_DIG) *n_33;
+typedef __typeof__(LDBL_DECIMAL_DIG) *n_35;
 #endif
 #ifndef LDBL_DIG
-typedef __typeof__(LDBL_DIG) *n_34;
+typedef __typeof__(LDBL_DIG) *n_36;
 #endif
 #ifndef LDBL_EPSILON
-typedef __typeof__(LDBL_EPSILON) *n_35;
+typedef __typeof__(LDBL_EPSILON) *n_37;
 #endif
 #ifndef LDBL_HAS_SUBNORM
-typedef __typeof__(LDBL_HAS_SUBNORM) *n_36;
+typedef __typeof__(LDBL_HAS_SUBNORM) *n_38;
+#endif
+#ifndef LDBL_IS_IEC_60559
+typedef __typeof__(LDBL_IS_IEC_60559) *n_39;
 #endif
 #ifndef LDBL_MANT_DIG
-typedef __typeof__(LDBL_MANT_DIG) *n_37;
+typedef __typeof__(LDBL_MANT_DIG) *n_40;
 #endif
 #ifndef LDBL_MAX
-typedef __typeof__(LDBL_MAX) *n_38;
+typedef __typeof__(LDBL_MAX) *n_41;
 #endif
 #ifndef LDBL_MAX_10_EXP
-typedef __typeof__(LDBL_MAX_10_EXP) *n_39;
+typedef __typeof__(LDBL_MAX_10_EXP) *n_42;
 #endif
 #ifndef LDBL_MAX_EXP
-typedef __typeof__(LDBL_MAX_EXP) *n_40;
+typedef __typeof__(LDBL_MAX_EXP) *n_43;
 #endif
 #ifndef LDBL_MIN
-typedef __typeof__(LDBL_MIN) *n_41;
+typedef __typeof__(LDBL_MIN) *n_44;
 #endif
 #ifndef LDBL_MIN_10_EXP
-typedef __typeof__(LDBL_MIN_10_EXP) *n_42;
+typedef __typeof__(LDBL_MIN_10_EXP) *n_45;
 #endif
 #ifndef LDBL_MIN_EXP
-typedef __typeof__(LDBL_MIN_EXP) *n_43;
+typedef __typeof__(LDBL_MIN_EXP) *n_46;
 #endif
 #ifndef LDBL_NORM_MAX
-typedef __typeof__(LDBL_NORM_MAX) *n_44;
+typedef __typeof__(LDBL_NORM_MAX) *n_47;
 #endif
 #ifndef LDBL_SNAN
-typedef __typeof__(LDBL_SNAN) *n_45;
+typedef __typeof__(LDBL_SNAN) *n_48;
 #endif
 #ifndef LDBL_TRUE_MIN
-typedef __typeof__(LDBL_TRUE_MIN) *n_46;
+typedef __typeof__(LDBL_TRUE_MIN) *n_49;
 #endif
 #ifndef NAN
-typedef __typeof__(NAN) *n_47;
+typedef __typeof__(NAN) *n_50;
+#endif
+#ifndef __STDC_VERSION_FLOAT_H__
+typedef __typeof__(__STDC_VERSION_FLOAT_H__) *n_51;
 #endif
 #endif
 

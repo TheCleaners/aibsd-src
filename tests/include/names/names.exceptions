@@ -36,7 +36,6 @@ c23	fenv.h	__STDC_VERSION_FENV_H__	open	missing: header version macro not define
 c23	fenv.h	fe_dec_getround	out	missing: decimal floating point is not provided
 c23	fenv.h	fe_dec_setround	out	missing: decimal floating point is not provided
 c23	float.h	CR_DECIMAL_DIG	out	missing: decimal floating point is not provided
-c23	float.h	DBL_IS_IEC_60559	open	missing: not defined yet
 c23	float.h	DECN_EPSILON	out	missing: decimal floating point is not provided
 c23	float.h	DECN_MANT_DIG	out	missing: decimal floating point is not provided
 c23	float.h	DECN_MAX	out	missing: decimal floating point is not provided
@@ -48,9 +47,6 @@ c23	float.h	DECN_TRUE_MIN	out	missing: decimal floating point is not provided
 c23	float.h	DEC_EVAL_METHOD	out	missing: decimal floating point is not provided
 c23	float.h	DEC_INFINITY	out	missing: decimal floating point is not provided
 c23	float.h	DEC_NAN	out	missing: decimal floating point is not provided
-c23	float.h	FLT_IS_IEC_60559	open	missing: not defined yet
-c23	float.h	LDBL_IS_IEC_60559	open	missing: not defined yet
-c23	float.h	__STDC_VERSION_FLOAT_H__	open	missing: header version macro not defined yet
 c23	inttypes.h	__STDC_VERSION_INTTYPES_H__	open	missing: header version macro not defined yet
 c23	limits.h	__STDC_VERSION_LIMITS_H__	open	missing: header version macro not defined yet
 c23	math.h	DEC_INFINITY	out	missing: decimal floating point is not provided
@@ -442,7 +438,6 @@ c23	math.h	ufromfpxd128	out	missing: decimal floating point is not provided
 c23	math.h	ufromfpxd32	out	missing: decimal floating point is not provided
 c23	math.h	ufromfpxd64	out	missing: decimal floating point is not provided
 c23	setjmp.h	__STDC_VERSION_SETJMP_H__	open	missing: header version macro not defined yet
-c23	stdarg.h	__STDC_VERSION_STDARG_H__	open	missing: header version macro not defined yet
 c23	stdarg.h stdio.h	vfprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
 c23	stdarg.h stdio.h	vfscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
 c23	stdarg.h stdio.h	vprintf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
