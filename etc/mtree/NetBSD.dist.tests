@@ -117,7 +117,6 @@
 ./usr/libdata/debug/usr/tests/lib/libskey
 ./usr/libdata/debug/usr/tests/lib/libsljit
 ./usr/libdata/debug/usr/tests/lib/libstdc++
-./usr/libdata/debug/usr/tests/lib/libtre
 ./usr/libdata/debug/usr/tests/lib/libusbhid
 ./usr/libdata/debug/usr/tests/lib/libutil
 ./usr/libdata/debug/usr/tests/lib/lua
@@ -320,8 +319,6 @@
 ./usr/tests/lib/libskey
 ./usr/tests/lib/libsljit
 ./usr/tests/lib/libstdc++
-./usr/tests/lib/libtre
-./usr/tests/lib/libtre/data
 ./usr/tests/lib/libusbhid
 ./usr/tests/lib/libutil
 ./usr/tests/lib/lua

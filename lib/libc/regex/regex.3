@@ -34,7 +34,7 @@
 .\"	@(#)regex.3	8.4 (Berkeley) 3/20/94
 .\" $FreeBSD: head/lib/libc/regex/regex.3 363817 2020-08-04 02:06:49Z kevans $
 .\"
-.Dd September 21, 2024
+.Dd December 18, 2026
 .Dt REGEX 3
 .Os
 .
@@ -276,11 +276,23 @@ Matches the end of the subject string (the string to be matched).
 Matches the beginning of the subject string.
 .El
 .Pp
+These escapes are recognized whether or not the flag is given;
+it is accepted so that programs written for other implementations
+keep working.
 This is an extension,
 compatible with but not specified by
 .St -p1003.2 ,
 and should be used with
 caution in software intended to be portable to other systems.
+.It Dv REG_MINIMAL
+In an extended RE, make every repetition match as little as it can
+.Pq leftmost-shortest ,
+and let the repetition modifier
+.Ql \&?
+ask for the longest match instead.
+Ignored for basic REs.
+This is an extension; the modifier itself is specified by
+.St -p1003.1-2024 .
 .El
 .Pp
 When successful,
@@ -701,7 +713,7 @@ The
 argument contains the source string to apply the transformation to.
 .Sh IMPLEMENTATION CHOICES
 There are a number of decisions that
-.St -p1003.2
+.St -p1003.1-2024
 leaves up to the implementor,
 either by explicitly saying
 .Dq undefined
@@ -715,21 +727,13 @@ for a discussion of the definition of case-independent matching.
 .Pp
 There is no particular limit on the length of REs,
 except insofar as memory is limited.
-Memory usage is approximately linear in RE size, and largely insensitive
-to RE complexity, except for bounded repetitions.
-See
-.Sx BUGS
-for one short RE using them
-that will run almost any system out of memory.
+Matching takes time linear in the length of the string for REs
+without back-references; REs with back-references are matched by
+backtracking.
 .Pp
-A backslashed character other than one specifically given a magic meaning
-by
-.St -p1003.2
-.Po
-such magic meanings occur only in obsolete
-.Pq Dq basic
-REs
-.Pc
+A backslashed character other than one given a meaning by the standard
+or listed under
+.Dv REG_GNU
 is taken as an ordinary character.
 .Pp
 Any unmatched
@@ -738,47 +742,31 @@ is a
 .Dv REG_EBRACK
 error.
 .Pp
-Equivalence classes cannot begin or end bracket-expression ranges.
-The endpoint of one range cannot begin another.
-.Pp
 .Dv RE_DUP_MAX ,
 the limit on repetition counts in bounded repetitions, is 255.
 .Pp
-A repetition operator
+In an extended RE,
+.Ql \&?
+after a repetition is the repetition modifier.
+Other sequences of repetition operators apply one after the other
 .Po
-.Ql \&? ,
-.Ql \&* ,
-.Ql \&+ ,
-or bounds
-.Pc
-cannot follow another
-repetition operator.
-A repetition operator cannot begin an expression or subexpression
-or follow
+.Ql a**
+is
+.Ql a*
+.Pc .
+A repetition operator that begins an expression or subexpression,
+or follows
 .Ql \&^
 or
-.Ql \&| .
-.Pp
-.Ql \&|
-cannot appear first or last in a (sub)expression or after another
 .Ql \&| ,
-i.e., an operand of
-.Ql \&|
-cannot be an empty subexpression.
-An empty parenthesized subexpression,
-.Ql "()" ,
-is legal and matches an
-empty (sub)string.
-An empty string is not a legal RE.
+is an ordinary character.
+.Pp
+Empty alternatives and an empty RE match the empty string.
 .Pp
 A
 .Ql \&{
 followed by a digit is considered the beginning of bounds for a
 bounded repetition, which must then follow the syntax for bounds.
-A
-.Ql \&{
-.Em not
-followed by a digit is considered an ordinary character.
 .Pp
 .Ql \&^
 and
@@ -786,6 +774,11 @@ and
 beginning and ending subexpressions in obsolete
 .Pq Dq basic
 REs are anchors, not ordinary characters.
+.Pp
+Strings longer than
+.Dv INT_MAX
+bytes are refused with
+.Dv REG_ESPACE .
 .Sh RETURN VALUES
 Non-zero error codes from
 .Fn regcomp
@@ -862,6 +855,11 @@ Altered for inclusion in the
 .Bx 4.4
 distribution.
 .Pp
+The matching engine is now TRE, written by
+.An Ville Laurikari ,
+which brought the repetition modifier and
+.Dv REG_MINIMAL .
+.Pp
 The
 .Fn regnsub
 and
@@ -869,70 +867,22 @@ and
 functions appeared in
 .Nx 8 .
 .Sh BUGS
-This is an alpha release with known defects.
-Please report problems.
+Sub-match positions are not always the ones
+.St -p1003.1-2024
+asks for when a parenthesized subexpression sits inside a repetition
+that matched more than once with different alternatives
+.Pq Ql ((..)|(.))*
+or inside a bounded repetition of an optional atom
+.Pq Ql X(.?){1,8}Y .
 .Pp
-The back-reference code is subtle and doubts linger about its correctness
-in complex cases.
+A back-reference to a subexpression of a repetition can match where it
+should not, and a subexpression of a repetition that never ran can be
+reported as matched.
 .Pp
-The
-.Fn regexec
-function
-performance is poor.
-This will improve with later releases.
-The
-.Fa nmatch
-argument
-exceeding 0 is expensive;
-.Fa nmatch
-exceeding 1 is worse.
-The
-.Fn regexec
-function
-is largely insensitive to RE complexity
-.Em except
-that back
-references are massively expensive.
-RE length does matter; in particular, there is a strong speed bonus
-for keeping RE length under about 30 characters,
-with most special characters counting roughly double.
-.Pp
-The
-.Fn regcomp
-function
-implements bounded repetitions by macro expansion,
-which is costly in time and space if counts are large
-or bounded repetitions are nested.
-An RE like, say,
-.Ql "((((a{1,100}){1,100}){1,100}){1,100}){1,100}"
-will (eventually) run almost any existing machine out of swap space.
-.Pp
-There are suspected problems with response to obscure error conditions.
-Notably,
-certain kinds of internal overflow,
-produced only by truly enormous REs or by multiply nested bounded repetitions,
-are probably not handled well.
-.Pp
-Due to a mistake in
-.St -p1003.2 ,
-things like
-.Ql "a)b"
-are legal REs because
-.Ql \&)
-is
-a special character only in the presence of a previous unmatched
-.Ql \&( .
-This cannot be fixed until the spec is fixed.
-.Pp
-The standard's definition of back references is vague.
-For example, does
-.Ql "a\e(\e(b\e)*\e2\e)*d"
-match
-.Ql "abbbd" ?
-Until the standard is clarified,
-behavior in such cases should not be relied on.
-.Pp
-The implementation of word-boundary matching is a bit of a kludge,
-and bugs may lurk in combinations of word-boundary matching and anchoring.
-.Pp
-Word-boundary matching does not work properly in multibyte locales.
+With
+.Dv REG_STARTEND
+and
+.Dv REG_NOTBOL ,
+the character before
+.Fa rm_so
+is not consulted for word boundaries.

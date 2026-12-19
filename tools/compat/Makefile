@@ -15,7 +15,7 @@ SRCS=		atoll.c basename.c cdbr.c cdbw.c dirname.c \
 		pw_scan.c \
 		raise_default_signal.c rbtree.c reallocarr.c reallocarray.c \
 		rmd160.c rmd160hl.c \
-		regcomp.c regerror.c regexec.c regfree.c \
+		regerror.c regtre.c ${TRESRCS} \
 		setenv.c setgroupent.c \
 		setpassent.c setprogname.c sha1.c sha1hl.c sha2.c \
 		sha256hl.c sha384hl.c sha512hl.c \
@@ -28,6 +28,16 @@ SRCS=		atoll.c basename.c cdbr.c cdbw.c dirname.c \
 		unvis.c vis.c err.c errx.c errc.c verr.c verrx.c verrc.c \
 		vwarn.c vwarnx.c vwarnc.c warn.c warnx.c warnc.c \
 		fts.c glob.c efun.c
+
+# regex(3) as in libc: TRE under regtre.c (lib/libc/regex/Makefile.inc).
+TREDIST=	${.CURDIR}/../../external/bsd/tre/dist
+TRESRCS=	regcomp.c regexec.c tre-ast.c tre-compile.c \
+		tre-match-backtrack.c tre-match-parallel.c tre-mem.c \
+		tre-parse.c tre-stack.c
+.for s in ${TRESRCS}
+CPPFLAGS.${s}+=	-DHAVE_CONFIG_H -I${.CURDIR}/../../lib/libc/regex/tre \
+		-I${TREDIST}/include -I${TREDIST}/lib
+.endfor
 
 BUILD_OSTYPE!=  uname -s
 
@@ -52,6 +62,8 @@ HOST_CPPFLAGS+=	-I. -I./include -I${.CURDIR} -I${.CURDIR}/sys \
 		${.CURDIR}/../../lib/libc/hash/sha2 \
 		${.CURDIR}/../../lib/libc/md \
 		${.CURDIR}/../../lib/libc/regex \
+		${.CURDIR}/../../external/bsd/tre/lib \
+		${.CURDIR}/../../external/bsd/tre/dist/lib \
 		${.CURDIR}/../../lib/libc/stdio \
 		${.CURDIR}/../../lib/libc/stdlib \
 		${.CURDIR}/../../lib/libc/string \

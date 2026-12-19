@@ -55,8 +55,8 @@ __RCSID("$NetBSD: regerror.c,v 1.26 2022/11/05 11:33:55 riastradh Exp $");
 #include <limits.h>
 #include <stdlib.h>
 #include <regex.h>
+#include <assert.h>
 
-#include "utils.h"
 
 #ifdef __weak_alias
 __weak_alias(regerror,_regerror)

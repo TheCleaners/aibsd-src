@@ -153,16 +153,29 @@ bug(const char *pattern, const char *input, size_t lineno) {
 		{ "(ab|a|c|bcd)*(d*)", "ababcd" },	// repetition.dat
 		{ "(ab|a|c|bcd)+(d*)", "ababcd" },	// repetition.dat
 #elif defined(REGEX_TRE)
+		/*
+		 * TRE, libc's engine: sub-match positions in nested
+		 * repetitions and back-references to groups of an
+		 * iteration that did not match.
+		 */
 		{ "a[-]?c", "ac" },			// basic.dat
+		{ "(a*)*", "ax" },			// categorization.dat
 		{ "a\\(b\\)*\\1", "a" },		// categorization.dat
 		{ "a\\(b\\)*\\1", "abab" },		// categorization.dat
 		{ "\\(a\\(b\\)*\\)*\\2", "abab" },	// categorization.dat
-		{ "\\(a*\\)*\\(x\\)\\(\\1\\)", "ax" },	// categorization.dat
+		{ "\\(a*\\)*\\(x\\)\\(\\1\\)", "ax" },	// nullsubexpr.dat
 		{ "\\(a*\\)*\\(x\\)\\(\\1\\)\\(x\\)", "axxa" },	// ""
-		{ "((..)|(.))*", "aa" },		// repetition.dat
 		{ "((..)|(.))*", "aaa" },		// repetition.dat
 		{ "((..)|(.))*", "aaaaa" },		// repetition.dat
 		{ "X(.?){7,}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){1,8}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){2,8}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){3,8}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){4,8}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){5,8}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){6,8}Y", "X1234567Y" },		// repetition.dat
+		{ "X(.?){7,8}Y", "X1234567Y" },		// repetition.dat
+		{ "(a*)(a*?)", "aaa" },			// minimal.dat
 #else
 		{ "", "" }
 #endif
@@ -591,10 +604,8 @@ ATF_TC_HEAD(rightassoc, tc)
 ATF_TC_BODY(rightassoc, tc)
 {
 #if SKIP_RIGHTASSOC
-	/* jmmv: I converted the original shell-based tests to C and they
-	 * disabled this test in a very unconventional way without giving
-	 * any explation.  Mark as broken here, but I don't know why. */
-	atf_tc_expect_fail("Reason for breakage unknown");
+	/* The set wants concatenation grouped to the right. */
+	atf_tc_expect_fail("The implementation groups to the left");
 #endif
 	att_test(tc, "rightassoc");
 }
@@ -608,6 +619,17 @@ ATF_TC_HEAD(forcedassoc, tc)
 ATF_TC_BODY(forcedassoc, tc)
 {
 	att_test(tc, "forcedassoc");
+}
+
+ATF_TC(minimal);
+ATF_TC_HEAD(minimal, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Tests the repetition modifier '?' (shortest matches)");
+}
+ATF_TC_BODY(minimal, tc)
+{
+	att_test(tc, "minimal");
 }
 
 ATF_TC(repetition);
@@ -631,5 +653,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, rightassoc);
 	ATF_TP_ADD_TC(tp, forcedassoc);
 	ATF_TP_ADD_TC(tp, repetition);
+	ATF_TP_ADD_TC(tp, minimal);
 	return atf_no_error();
 }

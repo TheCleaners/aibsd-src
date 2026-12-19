@@ -1,0 +1,29 @@
+/* config.h for TRE inside libc; see tre-config.h. */
+#include "tre-names.h"
+#define HAVE_ISASCII 1
+#define HAVE_ISBLANK 1
+#define HAVE_ISWBLANK 1
+#define HAVE_ISWCTYPE 1
+#define HAVE_ISWLOWER 1
+#define HAVE_ISWUPPER 1
+#define HAVE_MBRTOWC 1
+#define HAVE_MBSTATE_T 1
+#define HAVE_TOWLOWER 1
+#define HAVE_TOWUPPER 1
+#define HAVE_WCHAR_H 1
+#define HAVE_WCHAR_T 1
+#define HAVE_WCSCHR 1
+#define HAVE_WCSCPY 1
+#define HAVE_WCSLEN 1
+#define HAVE_WCSNCPY 1
+#define HAVE_WCSRTOMBS 1
+#define HAVE_WCTYPE 1
+#define HAVE_WCTYPE_H 1
+#define HAVE_WINT_T 1
+#define HAVE_SYS_TYPES_H 1
+#define NDEBUG 1
+#define STDC_HEADERS 1
+#define TRE_MULTIBYTE 1
+#define TRE_WCHAR 1
+#define TRE_REGEX_T_FIELD value
+#define TRE_VERSION "0.9.0"

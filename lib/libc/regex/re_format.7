@@ -38,7 +38,7 @@
 .\"	@(#)re_format.7	8.3 (Berkeley) 3/20/94
 .\" $FreeBSD: head/lib/libc/regex/re_format.7 314373 2017-02-28 05:14:42Z glebius $
 .\"
-.Dd February 22, 2021
+.Dd December 18, 2026
 .Dt RE_FORMAT 7
 .Os
 .Sh NAME
@@ -138,6 +138,31 @@ a sequence of
 through
 .Em j
 (inclusive) matches of the atom.
+.Pp
+A
+.Ql \&?
+after any of these
+.Po
+.Ql *? ,
+.Ql +? ,
+.Ql ?? ,
+.Ql {i,j}?
+.Pc
+is the repetition modifier: the repetition then matches as few times as
+it can
+.Pq leftmost-shortest
+instead of as many.
+For example,
+.Ql <.*?>
+matches
+.Ql <a>
+in
+.Ql <a><b> .
+The
+.Dv REG_MINIMAL
+flag of
+.Xr regcomp 3
+reverses the default, and the modifier then asks for the longest match.
 .Pp
 An atom is a regular expression enclosed in
 .Ql ()
@@ -269,6 +294,23 @@ are all synonymous.
 An equivalence class may not\*(DG be an endpoint
 of a range.
 .Pp
+Besides single characters, the names of the portable character set
+can stand between
+.Ql [.\&
+and
+.Ql .]
+or
+.Ql [=
+and
+.Ql =] ,
+for example
+.Ql [[.hyphen.]]
+or
+.Ql [[.left-square-bracket.]] .
+Collating symbols can be range endpoints:
+.Ql [[.space.]-[.slash.]] .
+In this implementation every character is its own equivalence class.
+.Pp
 Within a bracket expression, the name of a
 .Em character class
 enclosed in
@@ -334,6 +376,9 @@ Subexpressions also match the longest possible substrings, subject to
 the constraint that the whole match be as long as possible,
 with subexpressions starting earlier in the RE taking priority over
 ones starting later.
+A repetition with the modifier
+.Ql \&?
+matches the shortest instead, in the same order of priority.
 Note that higher-level subexpressions thus take priority over
 their lower-level component subexpressions.
 .Pp
@@ -482,7 +527,8 @@ They are also somewhat vaguely defined
 (does
 .Ql a\e(\e(b\e)*\e2\e)*d
 match
-.Ql abbbd ? ) .
+.Ql abbbd ? ) ,
+and this implementation does not always answer such cases right.
 Avoid using them.
 .Pp
 .St -p1003.2

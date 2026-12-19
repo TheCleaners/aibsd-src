@@ -4,7 +4,7 @@
 
 TESTS_SUBDIRS=	csu libarchive libc libcrypt libcurses \
 		libexecinfo libi386 libm libnvmm libobjc libposix libppath \
-		libprop libpthread librefuse librt libstdc++ libtre \
+		libprop libpthread librefuse librt libstdc++ \
 		libutil libossaudio lua semaphore
 
 TESTS_SUBDIR_INSTALL_ONLY=	libevent

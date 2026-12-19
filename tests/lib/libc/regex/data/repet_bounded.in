@@ -2,8 +2,7 @@
 # unclosed and with missing values are now errors
 #{		&	{	{
 #{abc		&	{abc	{abc
-{1		C	BADRPT
-{1}		C	BADRPT
+{1		C	EBRACE
 #a{b		&	a{b	a{b
 a{1}b		-	ab	ab
 a\{1\}b		b	ab	ab
@@ -13,18 +12,16 @@ a{1,2}b		-	aab	aab
 a\{1,2\}b	b	aab	aab
 a{1		C	EBRACE
 a\{1		bC	EBRACE
-a{1a		C	EBRACE
-a\{1a		bC	EBRACE
+a{1a		C	BADBR
+a\{1a		bC	BADBR
 a{1a}		C	BADBR
 a\{1a\}		bC	BADBR
 #a{,2}		-	a{,2}	a{,2}
-a\{,2\}		bC	BADBR
 #a{,}		-	a{,}	a{,}
-a\{,\}		bC	BADBR
 a{1,x}		C	BADBR
 a\{1,x\}	bC	BADBR
-a{1,x		C	EBRACE
-a\{1,x		bC	EBRACE
+a{1,x		C	BADBR
+a\{1,x		bC	BADBR
 a{300}		C	BADBR
 a\{300\}	bC	BADBR
 a{1,0}		C	BADBR

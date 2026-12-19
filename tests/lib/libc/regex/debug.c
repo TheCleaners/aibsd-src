@@ -34,7 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef __linux__
+#if !defined(__linux__) && !defined(REGEX_TRE)
 /* Don't sort these! */
 #include "utils.h"
 #include "regex2.h"

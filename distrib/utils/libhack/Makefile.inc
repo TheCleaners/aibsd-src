@@ -25,7 +25,7 @@ HACKOBJS+=	getcap.o getgrent.o getnet.o getnetgr.o getpwent.o jemalloc.o \
 		localeconv.o multibyte.o perror.o runetable.o setlocale.o \
 		nl_langinfo.o strcasecmp.o sysctl.o \
 		strerror.o strsignal.o syslog.o utmp.o fmtcheck.o \
-		aligned_alloc.o regcomp.o regexec.o wrap.o
+		aligned_alloc.o wrap.o
 
 .if (${USE_YP} != "no")
 HACKOBJS+=	yplib.o
@@ -79,12 +79,9 @@ libhack.o: ${HACKOBJS}
 	${HACKSRC} \
 	${HACKSRC}/../../../lib/libc/gen \
 	${HACKSRC}/../../../lib/libc/locale \
-	${HACKSRC}/../../../lib/libc/regex \
 	${HACKSRC}/../../../lib/libc/stdlib
 .else
 # XXX .PATH won't work here, because of crunchgen used by various builds
-regcomp.o:	${HACKSRC}/../../../lib/libc/regex/regcomp.c
-regexec.o:	${HACKSRC}/../../../lib/libc/regex/regexec.c
 getcap.o:	${HACKSRC}/../../../lib/libc/gen/getcap.c
 getgrent.o:	${HACKSRC}/getgrent.c
 gethost.o:	${HACKSRC}/gethost.c

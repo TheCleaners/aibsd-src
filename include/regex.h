@@ -103,6 +103,7 @@ typedef struct {
 #define	REG_PEND	0040
 #define	REG_DUMP	0200
 #define	REG_GNU		0400
+#define	REG_MINIMAL	02000	/* shortest matches by default (EREs) */
 
 /* regerror() flags */
 #define	REG_NOMATCH	 1
