@@ -248,12 +248,8 @@ cancelpoint_compat50_sigtimedwait(void)
 
 TEST_CANCELPOINT(cancelpoint_compat100_kevent, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat12_msync, __nothing)
-TEST_CANCELPOINT(cancelpoint_compat13_sigsuspend,
-    atf_tc_expect_signal(-1, "PR lib/59240: POSIX.1-2024:"
-	" cancellation point audit"))
-TEST_CANCELPOINT(cancelpoint_compat50___sigtimedwait,
-    atf_tc_expect_signal(-1, "PR lib/59240: POSIX.1-2024:"
-	" cancellation point audit"))
+TEST_CANCELPOINT(cancelpoint_compat13_sigsuspend, __nothing)
+TEST_CANCELPOINT(cancelpoint_compat50___sigtimedwait, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_aio_suspend, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_kevent, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_mq_timedreceive, __nothing)
@@ -262,9 +258,7 @@ TEST_CANCELPOINT(cancelpoint_compat50_nanosleep, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_pollts, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_pselect, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_select, __nothing)
-TEST_CANCELPOINT(cancelpoint_compat50_sigtimedwait,
-    atf_tc_expect_signal(-1, "PR lib/59240: POSIX.1-2024:"
-	" cancellation point audit"))
+TEST_CANCELPOINT(cancelpoint_compat50_sigtimedwait, __nothing)
 
 ATF_TP_ADD_TCS(tp)
 {
