@@ -1,19 +1,18 @@
 /*
-  regex.h - TRE legacy API
+ * regex.h - TRE legacy API
+ *
+ * This software is released under a BSD-style license.
+ * See the file LICENSE for details and copyright.
+ *
+ * This header is for source level compatibility with old code using
+ * the <tre/regex.h> header which defined the TRE API functions without
+ * a prefix.  New code should include <tre/tre.h> instead.
+ */
 
-  This software is released under a BSD-style license.
-  See the file LICENSE for details and copyright.
+#ifndef TRE_REGEX_H
+#define TRE_REGEX_H
 
-  This header is for source level compatibility with old code using
-  the <tre/regex.h> header which defined the TRE API functions without
-  a prefix.  New code should include <tre/tre.h> instead.
-
-*/
-
-#ifndef TRE_REXEX_H
-#define TRE_REGEX_H 1
-
-#include "tre.h"
+#include <tre/tre.h>
 
 #ifndef TRE_USE_SYSTEM_REGEX_H
 #define regcomp	   tre_regcomp

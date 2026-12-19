@@ -1,13 +1,16 @@
 /*
-  tre-internal.h - TRE internal definitions
-
-  This software is released under a BSD-style license.
-  See the file LICENSE for details and copyright.
-
-*/
+ * tre-internal.h - TRE internal definitions
+ *
+ * This software is released under a BSD-style license.
+ * See the file LICENSE for details and copyright.
+ */
 
 #ifndef TRE_INTERNAL_H
-#define TRE_INTERNAL_H 1
+#define TRE_INTERNAL_H
+
+#ifdef HAVE_SYS_TYPES_H
+#include <sys/types.h>
+#endif /* HAVE_SYS_TYPES_H */
 
 #ifdef HAVE_WCHAR_H
 #include <wchar.h>
@@ -15,10 +18,20 @@
 
 #ifdef HAVE_WCTYPE_H
 #include <wctype.h>
-#endif /* !HAVE_WCTYPE_H */
+#endif /* HAVE_WCTYPE_H */
 
+#include <limits.h>
 #include <ctype.h>
-#include "tre.h"
+#include <stdint.h>
+
+#include "tre/tre.h"
+
+#define TRE_MAX_NAME	63
+#define TRE_MAX_RE	(1<<16)
+#define TRE_MAX_STRING	INT_MAX
+#define TRE_MAX_STACK	(1<<20)
+#define TRE_MAX_POS	(1<<20)
+#define TRE_MAX_TRANS	(1<<24)
 
 #ifdef TRE_DEBUG
 #include <stdio.h>
@@ -48,7 +61,11 @@
 
 /* Wide characters. */
 typedef wint_t tre_cint_t;
+#if WCHAR_MAX <= INT_MAX
 #define TRE_CHAR_MAX WCHAR_MAX
+#else /* WCHAR_MAX > INT_MAX */
+#define TRE_CHAR_MAX INT_MAX
+#endif
 
 #ifdef TRE_MULTIBYTE
 #define TRE_MB_CUR_MAX MB_CUR_MAX
@@ -106,9 +123,16 @@ typedef short tre_cint_t;
 
 #endif /* !TRE_WCHAR */
 
+/* Do not use the system iswctype() / wctype() on Windows, where they get
+   the "blank" character class wrong.  With MSVC, iswctype() does not put
+   a tab in it, so [[:blank:]] matches a space only.  mingw-w64's wctype()
+   does not know the class at all, so [[:blank:]] fails with REG_ECTYPE.
+   TRE's own class table in tre-parse.c handles both. */
+#if !defined(WIN32)
 #if defined(TRE_WCHAR) && defined(HAVE_ISWCTYPE) && defined(HAVE_WCTYPE)
 #define TRE_USE_SYSTEM_WCTYPE 1
 #endif
+#endif /* !WIN32 */
 
 #ifdef TRE_USE_SYSTEM_WCTYPE
 /* Use system provided iswctype() and wctype(). */
@@ -124,11 +148,18 @@ tre_ctype_t tre_ctype(const char *name);
 
 typedef enum { STR_WIDE, STR_BYTE, STR_MBS, STR_USER } tre_str_type_t;
 
+/* The alignment unit for memory TRE carves up with ALIGN(): as wide
+   as the widest type stored there. */
+typedef union {
+  void *ptr;
+  long l;
+} tre_align_t;
+
 /* Returns number of bytes to add to (char *)ptr to make it
    properly aligned for the type. */
 #define ALIGN(ptr, type) \
-  ((((long)ptr) % sizeof(type)) \
-   ? (sizeof(type) - (((long)ptr) % sizeof(type))) \
+  ((((uintptr_t)ptr) % sizeof(type)) \
+   ? (sizeof(type) - (((uintptr_t)ptr) % sizeof(type))) \
    : 0)
 
 #undef MAX
@@ -230,19 +261,19 @@ typedef struct tnfa tre_tnfa_t;
 
 struct tnfa {
   tre_tnfa_transition_t *transitions;
-  size_t num_transitions;
+  unsigned int num_transitions;
   tre_tnfa_transition_t *initial;
   tre_tnfa_transition_t *final;
   tre_submatch_data_t *submatch_data;
   char *firstpos_chars;
   int first_char;
-  size_t num_submatches;
+  unsigned int num_submatches;
   tre_tag_direction_t *tag_directions;
   int *minimal_tags;
-  size_t num_tags;
-  size_t num_minimals;
+  int num_tags;
+  int num_minimals;
   int end_tag;
-  size_t num_states;
+  int num_states;
   int cflags;
   int have_backrefs;
   int have_approx;
@@ -260,26 +291,20 @@ tre_fill_pmatch(size_t nmatch, regmatch_t pmatch[], int cflags,
 		const tre_tnfa_t *tnfa, int *tags, int match_eo);
 
 reg_errcode_t
-tre_tnfa_run_parallel(const tre_tnfa_t *tnfa, const void *string, int len,
+tre_tnfa_run_parallel(const tre_tnfa_t *tnfa, const void *string, ssize_t len,
 		      tre_str_type_t type, int *match_tags, int eflags,
 		      int *match_end_ofs);
 
 reg_errcode_t
-tre_tnfa_run_parallel(const tre_tnfa_t *tnfa, const void *string, int len,
-		      tre_str_type_t type, int *match_tags, int eflags,
-		      int *match_end_ofs);
-
-reg_errcode_t
-tre_tnfa_run_backtrack(const tre_tnfa_t *tnfa, const void *string,
-		       int len, tre_str_type_t type, int *match_tags,
-		       int eflags, int *match_end_ofs);
+tre_tnfa_run_backtrack(const tre_tnfa_t *tnfa, const void *string, ssize_t len,
+		       tre_str_type_t type, int *match_tags, int eflags,
+		       int *match_end_ofs);
 
 #ifdef TRE_APPROX
 reg_errcode_t
-tre_tnfa_run_approx(const tre_tnfa_t *tnfa, const void *string, int len,
-		    tre_str_type_t type, int *match_tags,
-		    regamatch_t *match, regaparams_t params,
-		    int eflags, int *match_end_ofs);
+tre_tnfa_run_approx(const tre_tnfa_t *tnfa, const void *string, ssize_t len,
+		    tre_str_type_t type, int *match_tags, regamatch_t *match,
+		    regaparams_t params, int eflags, int *match_end_ofs);
 #endif /* TRE_APPROX */
 
 #endif /* TRE_INTERNAL_H */

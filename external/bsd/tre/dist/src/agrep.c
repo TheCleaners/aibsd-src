@@ -23,7 +23,7 @@
 #ifdef HAVE_GETOPT_H
 #include <getopt.h>
 #endif /* HAVE_GETOPT_H */
-#include "regex.h"
+#include <tre/regex.h>
 
 #ifdef HAVE_GETTEXT
 #include <libintl.h>
@@ -42,7 +42,7 @@
 
 /* Short options. */
 static char const short_options[] =
-"cd:e:hiklnqrsvwyBD:E:HI:MS:V0123456789-:";
+"cd:e:hiklm:nqsvwyBD:E:HI:MS:V0123456789-:";
 
 static int show_help;
 char *program_name;
@@ -62,7 +62,7 @@ static struct option const long_options[] =
   {"colour", no_argument, NULL, COLOR_OPTION},
   {"count", no_argument, NULL, 'c'},
   {"delete-cost", required_argument, NULL, 'D'},
-  {"delimiter", no_argument, NULL, 'd'},
+  {"delimiter", required_argument, NULL, 'd'},
   {"delimiter-after", no_argument, NULL, 'M'},
   {"files-with-matches", no_argument, NULL, 'l'},
   {"help", no_argument, &show_help, 1},
@@ -70,13 +70,13 @@ static struct option const long_options[] =
   {"insert-cost", required_argument, NULL, 'I'},
   {"invert-match", no_argument, NULL, 'v'},
   {"line-number", no_argument, NULL, 'n'},
+  {"max-count", required_argument, NULL, 'm'},
   {"literal", no_argument, NULL, 'k'},
   {"max-errors", required_argument, NULL, 'E'},
   {"no-filename", no_argument, NULL, 'h'},
   {"nothing", no_argument, NULL, 'y'},
   {"quiet", no_argument, NULL, 'q'},
   {"record-number", no_argument, NULL, 'n'},
-  {"recursive", no_argument, NULL, 'r'},
   {"regexp", required_argument, NULL, 'e'},
   {"show-cost", no_argument, NULL, 's'},
   {"show-position", no_argument, NULL, SHOW_POSITION_OPTION},
@@ -89,7 +89,7 @@ static struct option const long_options[] =
 };
 #endif /* HAVE_GETOPT_LONG */
 
-__dead static void
+static void
 tre_agrep_usage(int status)
 {
   if (status != 0)
@@ -127,7 +127,6 @@ Miscellaneous:\n\
   -d, --delimiter=PATTERN   set the record delimiter regular expression\n\
   -v, --invert-match	    select non-matching records\n\
   -V, --version		    print version information and exit\n\
-  -r, --recursive           also search in any subdirectories\n\
   -y, --nothing		    does nothing (for compatibility with the non-free\n\
 			    agrep program)\n\
       --help		    display this help and exit\n\
@@ -139,6 +138,7 @@ Output control:\n\
   -H, --with-filename	    print the filename for each match\n\
   -l, --files-with-matches  only print FILE names containing matches\n\
   -M, --delimiter-after     print record delimiter after record if -d is used\n\
+  -m, --max-count=NUM       stop after NUM selected lines\n\
   -n, --record-number	    print record number with output\n\
       --line-number         same as -n\n\
   -q, --quiet, --silent	    suppress all normal output\n\
@@ -179,17 +179,16 @@ static int next_delim_len; /* Length of delimiter after record. */
 static int delim_after = 1;/* If true, print the delimiter after the record. */
 static int at_eof;
 static int have_matches;   /* If true, matches have been found. */
-static int is_binary;      /* -1 unknown, 0 ascii, 1 binary */
 
 static int invert_match;   /* Show only non-matching records. */
 static int print_filename; /* Output filename. */
 static int print_recnum;   /* Output record number. */
 static int print_cost;	   /* Output match cost. */
 static int count_matches;  /* Count matching records. */
+static int max_count;	   /* Max matching lines per input. */
 static int list_files;	   /* List matching files. */
 static int color_option;   /* Highlight matches. */
 static int print_position;  /* Show start and end offsets for matches. */
-static int recursive;       /* Search in subdirectories too */
 
 static int best_match;	     /* Output only best matches. */
 static int best_cost;	     /* Best match cost found so far. */
@@ -200,12 +199,6 @@ static regaparams_t match_params;
 /* The color string used with the --color option.  If set, the
    environment variable GREP_COLOR overrides this default value. */
 static const char *highlight = "01;31";
-
-static int
-isbinaryfile(void)
-{
-	return buf != NULL && memchr(buf, '\0', data_len) != NULL;
-}
 
 /* Sets `record' to the next complete record from file `fd', and `record_len'
    to the length of the record.	 Returns 1 when there are no more records,
@@ -269,9 +262,6 @@ tre_agrep_get_next_record(int fd, const char *filename)
 	    }
 	  data_len += r;
 	  next_record = buf;
-
-	  if (is_binary < 0)
-	    is_binary = isbinaryfile();
 	}
 
       /* Find the next record delimiter. */
@@ -320,47 +310,6 @@ tre_agrep_get_next_record(int fd, const char *filename)
     }
 }
 
-#include <dirent.h>
-
-static int tre_agrep_handle_file(const char */*filename*/);
-
-static int
-tre_agrep_handle_dirent(const char *ent)
-{
-	struct dirent	 storage;
-	struct dirent	*dp;
-	struct stat	 st;
-	char		 path[8192];
-	DIR		*dirp;
-	int		 ret;
-	int		 ok;
-
-	if (ent == NULL || strcmp(ent, "-") == 0) {
-		return tre_agrep_handle_file(ent);
-	}
-	if (lstat(ent, &st) < 0) {
-		return tre_agrep_handle_file(ent);
-	}
-	if ((st.st_mode & S_IFMT) == S_IFDIR && recursive) {
-		if ((dirp = opendir(ent)) == NULL) {
-			fprintf(stderr, "can't open directory '%s'\n", ent);
-			return 0;
-		}
-		for (ret = 0 ; readdir_r(dirp, &storage, &dp) == 0 && dp != NULL ; ) {
-			if (strcmp(dp->d_name, ".") == 0 ||
-			    strcmp(dp->d_name, "..") == 0) {
-				continue;
-			}
-			snprintf(path, sizeof(path), "%s/%s", ent, dp->d_name);
-			if ((ok = tre_agrep_handle_dirent(path)) != 0) {
-				ret = ok;
-			}
-		}
-		closedir(dirp);
-		return ret;
-	}
-	return tre_agrep_handle_file(ent);
-}
 
 static int
 tre_agrep_handle_file(const char *filename)
@@ -368,8 +317,6 @@ tre_agrep_handle_file(const char *filename)
   int fd;
   int count = 0;
   int recnum = 0;
-
-  is_binary = -1;
 
   /* Allocate the initial buffer. */
   if (buf == NULL)
@@ -461,13 +408,6 @@ tre_agrep_handle_file(const char *filename)
 	      printf("%s\n", filename);
 	      break;
 	    }
-	  else if (!count_matches && is_binary > 0)
-	    {
-	      if (print_filename)
-		printf("%s:", filename);
-	      printf("Binary file matches\n");
-	      break;
-	    }
 	  else if (!count_matches)
 	    {
 	      if (print_filename)
@@ -510,6 +450,8 @@ tre_agrep_handle_file(const char *filename)
 		  printf("%.*s", record_len, record);
 		}
 	    }
+	  if (max_count > 0 && count >= max_count)
+	      break;
 	}
     }
 
@@ -559,6 +501,7 @@ main(int argc, char **argv)
   be_silent = 0;
   tre_regaparams_default(&match_params);
   match_params.max_cost = 0;
+  max_count = -1;
 
   /* Parse command line options. */
   while (1)
@@ -585,7 +528,12 @@ main(int argc, char **argv)
 	  break;
 	case 'e':
 	  /* Regexp to use. */
-	  regexp = optarg;
+	  regexp = strdup(optarg);
+	  if (regexp == NULL)
+	    {
+	      fprintf(stderr, "%s: %s\n", program_name, _("Out of memory"));
+	      exit(2);
+	    }
 	  break;
 	case 'h':
 	  /* Don't prefix filename on output if there are multiple files. */
@@ -603,17 +551,16 @@ main(int argc, char **argv)
 	  /* Only print files that contain matches. */
 	  list_files = 1;
 	  break;
+        case 'm':
+          /* Stop after max_count matches. */
+          max_count = atoi(optarg);
+          break;
 	case 'n':
 	  /* Print record number of matching record. */
 	  print_recnum = 1;
 	  break;
 	case 'q':
 	  be_silent = 1;
-	  break;
-	case 'r':
-	  /* also search in sub-directories */
-	  recursive = 1;
-	  print_filename = 1;
 	  break;
 	case 's':
 	  /* Print match cost of matching record. */
@@ -718,6 +665,10 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
   if (show_help)
     tre_agrep_usage(0);
 
+  /* Fail immediately if max_count is 0. */
+  if (max_count == 0)
+    exit(1);
+
   if (color_option)
     {
       char *user_highlight = getenv("GREP_COLOR");
@@ -730,7 +681,12 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
     {
       if (optind >= argc)
 	tre_agrep_usage(2);
-      regexp = argv[optind++];
+      regexp = strdup(argv[optind++]);
+      if (regexp == NULL)
+	{
+	  fprintf(stderr, "%s: %s\n", program_name, _("Out of memory"));
+	  exit(2);
+	}
     }
 
   /* If -k is specified, make the regexp literal.  This uses
@@ -758,10 +714,10 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
 
       len = strlen(regexp);
       new_re = malloc(len + 5 + n * 7);
-      if (!new_re)
+      if (new_re == NULL)
 	{
 	  fprintf(stderr, "%s: %s\n", program_name, _("Out of memory"));
-	  return 2;
+	  exit(2);
 	}
 
       next_pos = regexp;
@@ -787,6 +743,7 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
 	    }
 	}
       strcpy(new_re_end, "\\E");
+      free(regexp);
       regexp = new_re;
     }
 
@@ -794,17 +751,18 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
      assertions to the regexp before compiling. */
   if (word_regexp)
     {
-      char *tmp = regexp;
-      int len = strlen(tmp);
-      regexp = malloc(len + 7);
-      if (regexp == NULL)
+      int len = strlen(regexp);
+      char *new_re = malloc(len + 7);
+      if (new_re == NULL)
 	{
 	  fprintf(stderr, "%s: %s\n", program_name, _("Out of memory"));
-	  return 2;
+	  exit(2);
 	}
-      strcpy(regexp, "\\<(");
-      strcpy(regexp + 3, tmp);
-      strcpy(regexp + len + 3, ")\\>");
+      strcpy(new_re, "\\<(");
+      strcpy(new_re + 3, regexp);
+      strcpy(new_re + len + 3, ")\\>");
+      free(regexp);
+      regexp = new_re;
     }
 
   /* Compile the pattern. */
@@ -813,27 +771,28 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
     {
       char errbuf[256];
       tre_regerror(errcode, &preg, errbuf, sizeof(errbuf));
-      fprintf(stderr, "%s: %s: %s\n",
-	      program_name, _("Error in search pattern"), errbuf);
-      return 2;
+      fprintf(stderr, "%s: %s: %s\n", program_name,
+	      _("Error in search pattern"), errbuf);
+      exit(2);
     }
+  free(regexp);
 
   /* Compile the record delimiter pattern. */
   errcode = tre_regcomp(&delim, delim_regexp, REG_EXTENDED | REG_NEWLINE);
   if (errcode)
     {
       char errbuf[256];
-      tre_regerror(errcode, &preg, errbuf, sizeof(errbuf));
-      fprintf(stderr, "%s: %s: %s\n",
-	      program_name, _("Error in record delimiter pattern"), errbuf);
-      return 2;
+      tre_regerror(errcode, &delim, errbuf, sizeof(errbuf));
+      fprintf(stderr, "%s: %s: %s\n", program_name,
+	      _("Error in record delimiter pattern"), errbuf);
+      exit(2);
     }
 
   if (tre_regexec(&delim, "", 0, NULL, 0) == REG_OK)
     {
       fprintf(stderr, "%s: %s\n", program_name,
 	      _("Record delimiter pattern must not match an empty string"));
-      return 2;
+      exit(2);
     }
 
   /* The rest of the arguments are file(s) to match. */
@@ -865,11 +824,11 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
       /* Scan all files once without outputting anything, searching
 	 for the best matches. */
       while (optind < argc)
-	tre_agrep_handle_dirent(argv[optind++]);
+	tre_agrep_handle_file(argv[optind++]);
 
       /* If there were no matches, bail out now. */
       if (best_cost == INT_MAX)
-	return 1;
+	exit(1);
 
       /* Otherwise, rescan the files with max_cost set to the cost
 	 of the best match found previously, this time outputting
@@ -878,14 +837,14 @@ Copyright (c) 2001-2009 Ville Laurikari <vl@iki.fi>.\n"));
       best_match = 2;
       optind = first_ind;
       while (optind < argc)
-	tre_agrep_handle_dirent(argv[optind++]);
+	tre_agrep_handle_file(argv[optind++]);
     }
   else
     {
       /* Normal mode. */
       while (optind < argc)
-	tre_agrep_handle_dirent(argv[optind++]);
+	tre_agrep_handle_file(argv[optind++]);
     }
 
-  return have_matches == 0;
+  exit(have_matches == 0);
 }
