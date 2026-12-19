@@ -76,6 +76,10 @@ __RCSID("$NetBSD: glob.c,v 1.40 2026/09/23 06:56:14 tsutsui Exp $");
 #include <dirent.h>
 #include <errno.h>
 #include <fnmatch.h>
+/* The implementation needs the real type whatever the visibility. */
+#ifndef __gl_stat_t
+#define	__gl_stat_t	struct stat
+#endif
 #include <glob.h>
 #include <pwd.h>
 #include <stdio.h>
