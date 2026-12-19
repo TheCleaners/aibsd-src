@@ -69,30 +69,30 @@ c23	math.h	FP_FAST_D64FMAD128	out	missing: decimal floating point is not provide
 c23	math.h	FP_FAST_D64MULD128	out	missing: decimal floating point is not provided
 c23	math.h	FP_FAST_D64SQRTD128	out	missing: decimal floating point is not provided
 c23	math.h	FP_FAST_D64SUBD128	out	missing: decimal floating point is not provided
-c23	math.h	FP_FAST_DADDL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_DDIVL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_DFMAL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_DMULL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_DSQRTL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_DSUBL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FADD	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FADDL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FDIV	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FDIVL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FFMA	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FFMAL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FMA	open	hidden: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_DADDL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_DDIVL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_DFMAL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_DMULL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_DSQRTL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_DSUBL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FADD	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FADDL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FDIV	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FDIVL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FFMA	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FFMAL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FMA	allowed	hidden: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
 c23	math.h	FP_FAST_FMAD128	out	missing: decimal floating point is not provided
 c23	math.h	FP_FAST_FMAD32	out	missing: decimal floating point is not provided
 c23	math.h	FP_FAST_FMAD64	out	missing: decimal floating point is not provided
-c23	math.h	FP_FAST_FMAF	open	hidden: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FMAL	open	hidden: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FMUL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FMULL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FSQRT	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FSQRTL	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FSUB	open	missing: defined only where the operation is fast; no port claims it
-c23	math.h	FP_FAST_FSUBL	open	missing: defined only where the operation is fast; no port claims it
+c23	math.h	FP_FAST_FMAF	allowed	hidden: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FMAL	allowed	hidden: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FMUL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FMULL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FSQRT	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FSQRTL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FSUB	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
+c23	math.h	FP_FAST_FSUBL	allowed	missing: defined only where the operation is fast (FP_FAST_FMA/FMAF on aarch64 from the compiler); not on amd64
 c23	math.h	HUGE_VAL_D128	out	missing: decimal floating point is not provided
 c23	math.h	HUGE_VAL_D32	out	missing: decimal floating point is not provided
 c23	math.h	HUGE_VAL_D64	out	missing: decimal floating point is not provided
