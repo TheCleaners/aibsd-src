@@ -1,10 +1,12 @@
 /*
-  tre-match-utils.h - TRE matcher helper definitions
+ * tre-match-utils.h - TRE matcher helper definitions
+ *
+ * This software is released under a BSD-style license.
+ * See the file LICENSE for details and copyright.
+ */
 
-  This software is released under a BSD-style license.
-  See the file LICENSE for details and copyright.
-
-*/
+#ifndef TRE_MATCH_UTILS_H
+#define TRE_MATCH_UTILS_H
 
 #define str_source ((const tre_str_source*)string)
 
@@ -17,29 +19,31 @@
 #define GET_NEXT_WCHAR()						      \
   do {									      \
     prev_c = next_c;							      \
-    switch (type) {							      \
-      case STR_BYTE:						      	      \
+    if (type == STR_BYTE)						      \
+      {									      \
 	pos++;								      \
 	if (len >= 0 && pos >= len)					      \
 	  next_c = '\0';						      \
 	else								      \
 	  next_c = (unsigned char)(*str_byte++);			      \
-	break;							              \
-      case STR_WIDE:						      	      \
+      }									      \
+    else if (type == STR_WIDE)						      \
+      {									      \
 	pos++;								      \
 	if (len >= 0 && pos >= len)					      \
 	  next_c = L'\0';						      \
 	else								      \
 	  next_c = *str_wide++;						      \
-        break;								      \
-      case STR_MBS:						      	      \
+      }									      \
+    else if (type == STR_MBS)						      \
+      {									      \
         pos += pos_add_next;					      	      \
 	if (str_byte == NULL)						      \
 	  next_c = L'\0';						      \
 	else								      \
 	  {								      \
 	    size_t w;							      \
-	    long max;							      \
+	    size_t max;							      \
 	    if (len >= 0)						      \
 	      max = len - pos;						      \
 	    else							      \
@@ -52,10 +56,8 @@
 	    else							      \
 	      {								      \
 		w = tre_mbrtowc(&next_c, str_byte, (size_t)max, &mbstate);    \
-		if (w == (size_t)-1 || w == (size_t)-2) {		      \
-		  ret = REG_NOMATCH;					      \
-		  goto error_exit;					      \
-		}							      \
+		if (w == (size_t)-1 || w == (size_t)-2)			      \
+		  return REG_NOMATCH;					      \
 		if (w == 0 && len >= 0)					      \
 		  {							      \
 		    pos_add_next = 1;					      \
@@ -64,13 +66,14 @@
 		  }							      \
 		else							      \
 		  {							      \
-		    pos_add_next = (unsigned int)w;			      \
+		    pos_add_next = w;					      \
 		    str_byte += w;					      \
 		  }							      \
 	      }								      \
-	  } 								      \
-        break;								      \
-      case STR_USER:						      	      \
+	  }								      \
+      }									      \
+    else if (type == STR_USER)						      \
+      {									      \
         pos += pos_add_next;					      	      \
 	str_user_end = str_source->get_next_char(&next_c, &pos_add_next,      \
                                                  str_source->context);	      \
@@ -84,22 +87,24 @@
 #define GET_NEXT_WCHAR()						      \
   do {									      \
     prev_c = next_c;							      \
-    switch (type) {							      \
-      case STR_BYTE:							      \
+    if (type == STR_BYTE)						      \
+      {									      \
 	pos++;								      \
 	if (len >= 0 && pos >= len)					      \
 	  next_c = '\0';						      \
 	else								      \
 	  next_c = (unsigned char)(*str_byte++);			      \
-        break;								      \
-      case STR_WIDE:							      \
+      }									      \
+    else if (type == STR_WIDE)						      \
+      {									      \
 	pos++;								      \
 	if (len >= 0 && pos >= len)					      \
 	  next_c = L'\0';						      \
 	else								      \
 	  next_c = *str_wide++;						      \
-        break;								      \
-      case STR_USER:							      \
+      }									      \
+    else if (type == STR_USER)						      \
+      {									      \
         pos += pos_add_next;					      	      \
 	str_user_end = str_source->get_next_char(&next_c, &pos_add_next,      \
                                                  str_source->context);	      \
@@ -115,15 +120,16 @@
 #define GET_NEXT_WCHAR()						      \
   do {									      \
     prev_c = next_c;							      \
-    switch (type) {							      \
-      case STR_BYTE:							      \
+    if (type == STR_BYTE)						      \
+      {									      \
 	pos++;								      \
 	if (len >= 0 && pos >= len)					      \
 	  next_c = '\0';						      \
 	else								      \
 	  next_c = (unsigned char)(*str_byte++);			      \
-        break;								      \
-      case STR_USER:						      	      \
+      }									      \
+    else if (type == STR_USER)						      \
+      {									      \
 	pos += pos_add_next;						      \
 	str_user_end = str_source->get_next_char(&next_c, &pos_add_next,      \
 						 str_source->context);	      \
@@ -171,10 +177,10 @@
 
 /* Returns 1 if `t1' wins `t2', 0 otherwise. */
 inline static int
-tre_tag_order(size_t num_tags, tre_tag_direction_t *tag_directions,
+tre_tag_order(int num_tags, tre_tag_direction_t *tag_directions,
 	      int *t1, int *t2)
 {
-  size_t i;
+  int i;
   for (i = 0; i < num_tags; i++)
     {
       if (tag_directions[i] == TRE_TAG_MINIMIZE)
@@ -209,3 +215,7 @@ tre_neg_char_classes_match(tre_ctype_t *classes, tre_cint_t wc, int icase)
       classes++;
   return 0; /* No match. */
 }
+
+#endif /* TRE_MATCH_UTILS_H */
+
+/* EOF */

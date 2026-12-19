@@ -305,7 +305,7 @@
 ./usr/libdata/debug/usr/lib/libstdc++.so.9.2.debug		comp-sys-debug	debug,compatfile,gcc=14,cxx,libstdcxx
 ./usr/libdata/debug/usr/lib/libterminfo.so.2.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libtpm_unseal.so.2.0.debug		comp-tpm-debug	debug,compatfile,tpm
-./usr/libdata/debug/usr/lib/libtre.so.0.8.debug			comp-sys-debug	debug,compatfile
+./usr/libdata/debug/usr/lib/libtre.so.1.0.debug			comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libtspi.so.4.0.debug		comp-tpm-debug	debug,compatfile,tpm
 ./usr/libdata/debug/usr/lib/libubsan.so.4.0.debug		comp-sys-debug	debug,compatfile,cxx,gcccmds,gcc=10
 ./usr/libdata/debug/usr/lib/libubsan.so.5.0.debug		comp-sys-debug	debug,compatfile,cxx,gcccmds,gcc=12

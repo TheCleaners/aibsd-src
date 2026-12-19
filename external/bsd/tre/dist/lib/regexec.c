@@ -10,7 +10,22 @@
 #include <config.h>
 #endif /* HAVE_CONFIG_H */
 
-#include "tre-alloca.h"
+#ifdef TRE_USE_ALLOCA
+/* AIX requires this to be the first thing in the file.	 */
+#ifndef __GNUC__
+# if HAVE_ALLOCA_H
+#  include <alloca.h>
+# else
+#  ifdef _AIX
+ #pragma alloca
+#  else
+#   ifndef alloca /* predefined by HP cc +Olibcalls */
+char *alloca ();
+#   endif
+#  endif
+# endif
+#endif
+#endif /* TRE_USE_ALLOCA */
 
 #include <assert.h>
 #include <stdlib.h>
@@ -30,8 +45,8 @@
 #include <limits.h>
 
 #include "tre-internal.h"
-#include "tre.h"
 #include "xmalloc.h"
+
 
 /* Fills the POSIX.2 regmatch_t array according to the TNFA tag and match
    endpoint values. */
@@ -43,11 +58,8 @@ tre_fill_pmatch(size_t nmatch, regmatch_t pmatch[], int cflags,
   unsigned int i, j;
   int *parents;
 
-  if (cflags & REG_NOSUB)
-    return;
-
   i = 0;
-  if (match_eo >= 0)
+  if (match_eo >= 0 && !(cflags & REG_NOSUB))
     {
       /* Construct submatch offsets from the tags. */
       DPRINT(("end tag = t%d = %d\n", tnfa->end_tag, match_eo));
@@ -124,13 +136,12 @@ tre_have_approx(const regex_t *preg)
 }
 
 static int
-tre_match(const tre_tnfa_t *tnfa, const void *string, size_t len,
+tre_match(const tre_tnfa_t *tnfa, const void *string, ssize_t len,
 	  tre_str_type_t type, size_t nmatch, regmatch_t pmatch[],
 	  int eflags)
 {
   reg_errcode_t status;
   int *tags = NULL, eo;
-  if (tnfa->cflags & REG_NOSUB) nmatch = 0;
   if (tnfa->num_tags > 0 && nmatch > 0)
     {
 #ifdef TRE_USE_ALLOCA
@@ -150,11 +161,17 @@ tre_match(const tre_tnfa_t *tnfa, const void *string, size_t len,
 	{
 	  const tre_str_source *source = string;
 	  if (source->rewind == NULL || source->compare == NULL)
-	    /* The backtracking matcher requires rewind and compare
-	       capabilities from the input stream. */
-	    return REG_BADPAT;
+	    {
+	      /* The backtracking matcher requires rewind and compare
+		 capabilities from the input stream. */
+#ifndef TRE_USE_ALLOCA
+	      if (tags)
+		xfree(tags);
+#endif /* !TRE_USE_ALLOCA */
+	      return REG_BADPAT;
+	    }
 	}
-      status = tre_tnfa_run_backtrack(tnfa, string, (int)len, type,
+      status = tre_tnfa_run_backtrack(tnfa, string, len, type,
 				      tags, eflags, &eo);
     }
 #ifdef TRE_APPROX
@@ -166,14 +183,14 @@ tre_match(const tre_tnfa_t *tnfa, const void *string, size_t len,
       tre_regaparams_default(&params);
       params.max_err = 0;
       params.max_cost = 0;
-      status = tre_tnfa_run_approx(tnfa, string, (int)len, type, tags,
+      status = tre_tnfa_run_approx(tnfa, string, len, type, tags,
 				   &match, params, eflags, &eo);
     }
 #endif /* TRE_APPROX */
   else
     {
       /* Exact matching, no back references, use the parallel matcher. */
-      status = tre_tnfa_run_parallel(tnfa, string, (int)len, type,
+      status = tre_tnfa_run_parallel(tnfa, string, len, type,
 				     tags, eflags, &eo);
     }
 
@@ -192,53 +209,32 @@ tre_regnexec(const regex_t *preg, const char *str, size_t len,
 	 size_t nmatch, regmatch_t pmatch[], int eflags)
 {
   tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
-  /* CONSTCOND */
   tre_str_type_t type = (TRE_MB_CUR_MAX == 1) ? STR_BYTE : STR_MBS;
 
   return tre_match(tnfa, str, len, type, nmatch, pmatch, eflags);
 }
 
+#ifdef TRE_USE_GNUC_REGEXEC_FPL
+int
+tre_regexec(const regex_t *preg, const char *str,
+	size_t nmatch, regmatch_t pmatch[_Restrict_arr_ _REGEX_NELTS (nmatch)],
+	int eflags)
+#else
 int
 tre_regexec(const regex_t *preg, const char *str,
 	size_t nmatch, regmatch_t pmatch[], int eflags)
+#endif
 {
-	size_t shift, len, i;
-	int ret;
-	tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
-	regmatch_t *p;
-
-	if (eflags & REG_STARTEND) {
-		if (pmatch == NULL || pmatch->rm_so < 0 || pmatch->rm_eo < 0
-		    || pmatch->rm_so > pmatch->rm_eo)
-			return REG_INVARG;
-		str += shift = pmatch->rm_so;
-		len = pmatch->rm_eo - pmatch->rm_so;
-		eflags &= ~REG_STARTEND;
-	} else {
-		shift = 0;
-		len = (size_t)-1;
-	}
-
-	ret = tre_regnexec(preg, str, len, nmatch, pmatch, eflags);
-
-	if (!ret && !(tnfa->cflags & REG_NOSUB) && len != (size_t)-1) {
-		for (i = nmatch, p = pmatch; i > 0; p++, i--) {
-			if (p->rm_so >= 0) p->rm_so += shift;
-			if (p->rm_eo >= 0) p->rm_eo += shift;
-		}
-	}
-
-	return ret;
+  return tre_regnexec(preg, str, -1, nmatch, pmatch, eflags);
 }
 
-#ifdef REG_USEBYTES
 int
 tre_regexecb(const regex_t *preg, const char *str,
         size_t nmatch, regmatch_t pmatch[], int eflags)
 {
   tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
 
-  return tre_match(tnfa, str, (unsigned)-1, STR_BYTE, nmatch, pmatch, eflags);
+  return tre_match(tnfa, str, -1, STR_BYTE, nmatch, pmatch, eflags);
 }
 
 int
@@ -249,7 +245,6 @@ tre_regnexecb(const regex_t *preg, const char *str, size_t len,
 
   return tre_match(tnfa, str, len, STR_BYTE, nmatch, pmatch, eflags);
 }
-#endif /* REG_USEBYTES */
 
 
 #ifdef TRE_WCHAR
@@ -266,33 +261,7 @@ int
 tre_regwexec(const regex_t *preg, const wchar_t *str,
 	 size_t nmatch, regmatch_t pmatch[], int eflags)
 {
-	size_t shift, len, i;
-	int ret;
-	tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
-	regmatch_t *p;
-
-	if (eflags & REG_STARTEND) {
-		if (pmatch == NULL || pmatch->rm_so < 0 || pmatch->rm_eo < 0
-		    || pmatch->rm_so > pmatch->rm_eo)
-			return REG_INVARG;
-		str += shift = pmatch->rm_so;
-		len = pmatch->rm_eo - pmatch->rm_so;
-		eflags &= ~REG_STARTEND;
-	} else {
-		shift = 0;
-		len = (size_t)-1;
-	}
-
-	ret = tre_regwnexec(preg, str, len, nmatch, pmatch, eflags);
-
-	if (!ret && !(tnfa->cflags & REG_NOSUB) && len != (size_t)-1) {
-		for (i = nmatch, p = pmatch; i > 0; p++, i--) {
-			if (p->rm_so >= 0) p->rm_so += shift;
-			if (p->rm_eo >= 0) p->rm_eo += shift;
-		}
-	}
-
-	return ret;
+  return tre_regwnexec(preg, str, -1, nmatch, pmatch, eflags);
 }
 
 #endif /* TRE_WCHAR */
@@ -302,7 +271,7 @@ tre_reguexec(const regex_t *preg, const tre_str_source *str,
 	 size_t nmatch, regmatch_t pmatch[], int eflags)
 {
   tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
-  return tre_match(tnfa, str, (unsigned)-1, STR_USER, nmatch, pmatch, eflags);
+  return tre_match(tnfa, str, -1, STR_USER, nmatch, pmatch, eflags);
 }
 
 
@@ -313,32 +282,26 @@ tre_reguexec(const regex_t *preg, const tre_str_source *str,
 */
 
 static int
-tre_match_approx(const tre_tnfa_t *tnfa, const void *string, size_t len,
+tre_match_approx(const tre_tnfa_t *tnfa, const void *string, ssize_t len,
 		 tre_str_type_t type, regamatch_t *match, regaparams_t params,
 		 int eflags)
 {
   reg_errcode_t status;
   int *tags = NULL, eo;
-  size_t nmatch;
-
-  if (tnfa->cflags & REG_NOSUB)
-    nmatch = 0;
-  else
-    nmatch = match->nmatch;
 
   /* If the regexp does not use approximate matching features, the
      maximum cost is zero, and the approximate matcher isn't forced,
      use the exact matcher instead. */
   if (params.max_cost == 0 && !tnfa->have_approx
       && !(eflags & REG_APPROX_MATCHER))
-    return tre_match(tnfa, string, len, type, nmatch, match->pmatch,
+    return tre_match(tnfa, string, len, type, match->nmatch, match->pmatch,
 		     eflags);
 
   /* Back references are not supported by the approximate matcher. */
   if (tnfa->have_backrefs)
     return REG_BADPAT;
 
-  if (tnfa->num_tags > 0 && nmatch > 0)
+  if (tnfa->num_tags > 0 && match->nmatch > 0)
     {
 #if TRE_USE_ALLOCA
       tags = alloca(sizeof(*tags) * tnfa->num_tags);
@@ -348,10 +311,10 @@ tre_match_approx(const tre_tnfa_t *tnfa, const void *string, size_t len,
       if (tags == NULL)
 	return REG_ESPACE;
     }
-  status = tre_tnfa_run_approx(tnfa, string, (int)len, type, tags,
+  status = tre_tnfa_run_approx(tnfa, string, len, type, tags,
 			       match, params, eflags, &eo);
   if (status == REG_OK)
-    tre_fill_pmatch(nmatch, match->pmatch, tnfa->cflags, tnfa, tags, eo);
+    tre_fill_pmatch(match->nmatch, match->pmatch, tnfa->cflags, tnfa, tags, eo);
 #ifndef TRE_USE_ALLOCA
   if (tags)
     xfree(tags);
@@ -373,20 +336,17 @@ int
 tre_regaexec(const regex_t *preg, const char *str,
 	 regamatch_t *match, regaparams_t params, int eflags)
 {
-  return tre_reganexec(preg, str, (unsigned)-1, match, params, eflags);
+  return tre_reganexec(preg, str, -1, match, params, eflags);
 }
 
-#ifdef REG_USEBYTES
 int
 tre_regaexecb(const regex_t *preg, const char *str,
           regamatch_t *match, regaparams_t params, int eflags)
 {
   tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
 
-  return tre_match_approx(tnfa, str, (unsigned)-1, STR_BYTE,
-                          match, params, eflags);
+  return tre_match_approx(tnfa, str, -1, STR_BYTE, match, params, eflags);
 }
-#endif /* REG_USEBYTES */
 
 #ifdef TRE_WCHAR
 
@@ -403,7 +363,7 @@ int
 tre_regawexec(const regex_t *preg, const wchar_t *str,
 	  regamatch_t *match, regaparams_t params, int eflags)
 {
-  return tre_regawnexec(preg, str, (unsigned)-1, match, params, eflags);
+  return tre_regawnexec(preg, str, -1, match, params, eflags);
 }
 
 #endif /* TRE_WCHAR */

@@ -1,0 +1,43 @@
+TRE, the regular expression engine behind libc's regcomp(3) and
+regexec(3) (lib/libc/regex/regtre.c) and the library behind libtre and
+agrep(1).
+
+dist/ is pristine upstream TRE (import.conf names the commit); the
+build tooling (autotools, win32, Python bindings) is not imported.
+
+License: BSD-2-Clause (dist/LICENSE).
+
+Local files, outside dist/:
+
+	lib/tre-match-parallel.c
+		upstream's file with the size of the matcher's work
+		area computed with overflow checks (CVE-2016-8859: a
+		large RE overflowed the computation and the matcher
+		wrote past its allocation)
+	lib/tre-parse.c
+		upstream's file with these parser fixes:
+		collating symbols and equivalence classes ([.x.],
+		[=x=], the portable character set names), also as
+		range endpoints; [[:<:]] and [[:>:]] word bounds;
+		the repetition modifiers and '**' only in EREs; '*'
+		an ordinary character at the start of a BRE, after
+		\( and after an initial ^; a back-reference must name
+		a subexpression closed before it; an unterminated
+		[: is REG_EBRACK; \v
+	bin/agrep.c
+		NetBSD's agrep, which checks for binary files and
+		searches directories; upstream's src/agrep.c is not
+		built
+	include/config.h, include/tre-config.h
+		the configuration autotools would write
+	lib/tre.expsym
+		libtre's exported symbols: TRE's own API only, so the
+		library never takes regcomp(3) over from libc
+
+libc builds the same sources with its own configuration
+(lib/libc/regex/tre): TRE's names renamed to __libc_tre_* and hidden,
+no approximate matching.  A new import must re-check that list of
+names (tre/tre-names.h) against the objects' symbols.
+
+Each local change is offered upstream; once upstream has it, the local
+copy goes away.

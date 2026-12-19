@@ -2,7 +2,8 @@
 
 TREDIST=	${.CURDIR}/../dist
 
-.PATH: ${TREDIST}/src
+# agrep.c here is the NetBSD version (binary-file check, recursive
+# search); upstream's src/agrep.c is not used.
 
 CPPFLAGS+=	-I${TREDIST}/lib
 CPPFLAGS+=	-DHAVE_CONFIG_H=1

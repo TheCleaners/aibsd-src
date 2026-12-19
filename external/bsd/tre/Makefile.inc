@@ -4,10 +4,12 @@
 # regex sources
 TREDIST= ${NETBSDSRCDIR}/external/bsd/tre/dist
 
-CPPFLAGS+=	-I${TREDIST}/lib -I${.CURDIR}/../include
+CPPFLAGS+=	-I${TREDIST}/lib -I${TREDIST}/include -I${.CURDIR}/../include
 CPPFLAGS+=	-DHAVE_CONFIG_H=1
-CPPFLAGS+=	-DTRE_SYSTEM_REGEX_H_PATH=\"${NETBSDSRCDIR}/include/regex.h\"
-CPPFLAGS+=	-DTRE_USE_SYSTEM_REGEX_H=1
-CPPFLAGS+=	-DTRE_REGEX_T_FIELD=re_g
+# libtre is TRE's own API (tre_regcomp and friends, TRE's regex_t):
+# built against the system <regex.h> it would export regcomp(3) and
+# friends and take them over from libc in every program linked with it.
 
 WARNS=	5
+# casts in upstream's regcomp.c
+CWARNFLAGS+=	-Wno-cast-qual

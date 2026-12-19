@@ -1,6 +1,8 @@
 ## Process this file with automake to produce Makefile.in
 AUTOMAKE_OPTIONS = subdir-objects
 
+AM_CPPFLAGS = -I$(top_srcdir)/lib -I$(top_srcdir)/include
+
 SUBDIRS = agrep
 
 check_PROGRAMS = retest randtest test-str-source
@@ -60,11 +62,16 @@ endif TRE_MULTIBYTE
   randtest_LDADD = libxtre.la $(LDADD)
 endif !TRE_DEBUG
 
-AM_CPPFLAGS = -I$(top_srcdir)/lib
-
 EXTRA_DIST = build-tests.sh
 
 TESTS = test-str-source retest
 if TRE_MULTIBYTE
 TESTS += wretest
 endif TRE_MULTIBYTE
+
+# This test produces insane amounts of debugging output
+if !TRE_DEBUG
+check_PROGRAMS += test-limits
+TESTS += test-limits
+test_limits_LDADD = libxtre.la $(LDADD)
+endif
