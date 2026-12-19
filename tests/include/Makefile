@@ -11,6 +11,7 @@ TESTS_C=	t_ansi_source
 TESTS_C+=	t_bitstring
 TESTS_C+=	t_c23_ansi
 TESTS_C+=	t_c23_float
+TESTS_C+=	t_utmpx_layout
 TESTS_C+=	t_c23_keywords
 TESTS_C+=	t_c23_widths
 TESTS_C+=	t_c23_widths_ns
@@ -46,6 +47,8 @@ COPTS.t_c23_keywords.c+=	-std=c2x
 COPTS.t_ansi_source.c+=		-std=c17 -D_ANSI_SOURCE
 COPTS.t_c23_ansi.c+=		-std=c23 -D_ANSI_SOURCE
 COPTS.t_c23_float.c+=		-std=c23
+SRCS.t_utmpx_layout=	t_utmpx_layout.c h_utmpx_strict.c
+COPTS.h_utmpx_strict.c+=	-std=c17 -D_XOPEN_SOURCE=800
 # Strict C17 with only POSIX.1-2024 (or its XSI option) visible.
 COPTS.t_posix2024_hidden.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 COPTS.t_posix2024_visible.c+=	-std=c17 -D_POSIX_C_SOURCE=202405L

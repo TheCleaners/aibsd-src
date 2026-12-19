@@ -37,7 +37,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #else
-#include <sys/_sockaddr_storage.h>
+#include <machine/int_types.h>
 #include <sys/_timeval.h>
 #endif
 
@@ -117,7 +117,19 @@ struct utmpx {
 		uint16_t e_termination;	/* process termination signal */
 		uint16_t e_exit;	/* process exit status */
 	} ut_exit;
+#if defined(_NETBSD_SOURCE)
 	struct sockaddr_storage ut_ss;	/* address where entry was made from */
+#else
+	/*
+	 * ut_ss is an extension, and a strict <utmpx.h> may not declare
+	 * the sockaddr_storage tag: the same storage, size and alignment
+	 * as struct sockaddr_storage, under a reserved name.
+	 */
+	union {
+		__int64_t __ut_ss_align;
+		char __ut_ss_data[128];
+	} __ut_ss;
+#endif
 	struct timeval ut_tv;		/* time entry was created */
 	uint8_t ut_pad[_UTX_PADSIZE];	/* reserved for future use */
 };

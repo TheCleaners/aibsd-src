@@ -1187,6 +1187,7 @@ typedef union linger *h_418;
 typedef union mmsghdr *h_419;
 typedef union msghdr *h_420;
 typedef union sockaddr *h_421;
+typedef union sockaddr_storage *h_422;
 typedef union sockcred *h_423;
 typedef union utmp *h_424;
 

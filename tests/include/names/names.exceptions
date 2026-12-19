@@ -687,7 +687,6 @@ posix2024	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilati
 posix2024	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
 posix2024	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
 posix2024	unistd.h	encrypt	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag
 xopen800	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
@@ -783,4 +782,3 @@ xopen800	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilatio
 xopen800	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
 xopen800	unistd.h	_XOPEN_UNIX	open	missing: option macro not defined yet
 xopen800	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
-xopen800	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag

@@ -1761,6 +1761,7 @@
 ./usr/tests/include/t_stdint				tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_stdint_freestanding		tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_types				tests-obsolete		obsolete
+./usr/tests/include/t_utmpx_layout			tests-include-tests	compattestfile,atf
 ./usr/tests/include/t_xopen800_visible		tests-include-tests	compattestfile,atf
 ./usr/tests/ipf						tests-ipf-tests		compattestfile,atf
 ./usr/tests/ipf/Atffile					tests-ipf-tests		compattestfile,atf,ipfilter
