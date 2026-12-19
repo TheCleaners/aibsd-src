@@ -681,7 +681,6 @@ posix2024	unistd.h	_POSIX_ASYNC_IO	allowed	missing: left undefined because the a
 posix2024	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
 posix2024	unistd.h	_POSIX_PRIO_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX_SYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
-posix2024	unistd.h	_POSIX_THREAD_PRIORITY_SCHEDULING	open	hidden: option macro not defined yet
 posix2024	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX_V7_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V7_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
@@ -779,7 +778,6 @@ xopen800	unistd.h	_POSIX_ASYNC_IO	allowed	missing: left undefined because the an
 xopen800	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
 xopen800	unistd.h	_POSIX_PRIO_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX_SYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
-xopen800	unistd.h	_POSIX_THREAD_PRIORITY_SCHEDULING	open	hidden: option macro not defined yet
 xopen800	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX_V7_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
 xopen800	unistd.h	_POSIX_V7_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports

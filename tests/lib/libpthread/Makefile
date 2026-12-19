@@ -39,6 +39,7 @@ TESTS_C+=	t_once
 TESTS_C+=	t_preempt
 TESTS_SH+=	t_resolv
 TESTS_C+=	t_rwlock
+TESTS_C+=	t_schedparam
 TESTS_C+=	t_sem
 TESTS_C+=	t_sigmask
 TESTS_C+=	t_sigsuspend

@@ -465,6 +465,7 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_TIMEOUTS:
 		return _POSIX_TIMEOUTS;
 	case _SC_THREAD_PRIORITY_SCHEDULING:
+		return _POSIX_THREAD_PRIORITY_SCHEDULING;
 	case _SC_THREAD_PRIO_INHERIT:
 	case _SC_THREAD_ROBUST_PRIO_INHERIT:
 		return -1;

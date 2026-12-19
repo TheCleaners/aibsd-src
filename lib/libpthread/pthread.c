@@ -96,6 +96,7 @@ static const rb_tree_ops_t pthread__alltree_ops = {
 };
 
 static void	pthread__create_tramp(void *);
+static void	*pthread__create_failed(void *);
 static void	pthread__initthread(pthread_t);
 static void	pthread__scrubthread(pthread_t, char *, int);
 static void	pthread__initmain(pthread_t *);
@@ -581,9 +582,25 @@ pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	}
 
 	if ((nattr.pta_flags & PT_FLAG_EXPLICIT_SCHED) != 0) {
+		/*
+		 * The new LWP waits suspended until it has the attribute's
+		 * policy and priority (SCHED_OTHER without a private part).
+		 * If they cannot be set, pthread_create fails: the thread is
+		 * detached and let run straight to its exit.
+		 */
+		struct sched_param sp = { .sched_priority = 0 };
+		int policy = SCHED_OTHER;
+
 		if (p != NULL) {
-			(void)pthread_setschedparam(newthread, p->ptap_policy,
-			    &p->ptap_sp);
+			policy = p->ptap_policy;
+			sp = p->ptap_sp;
+		}
+		ret = pthread_setschedparam(newthread, policy, &sp);
+		if (ret != 0) {
+			newthread->pt_func = pthread__create_failed;
+			(void)pthread_detach(newthread);
+			(void)_lwp_continue(newthread->pt_lid);
+			return ret;
 		}
 		if ((newthread->pt_flags & PT_FLAG_SUSPENDED) == 0) {
 			(void)_lwp_continue(newthread->pt_lid);
@@ -595,6 +612,14 @@ pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	return 0;
 }
 
+
+/* start routine of a thread whose pthread_create failed after the LWP */
+static void *
+pthread__create_failed(void *arg)
+{
+
+	return NULL;
+}
 
 __dead static void
 pthread__create_tramp(void *cookie)
@@ -1465,6 +1490,9 @@ pthread__checkpri(int pri)
 		max = sysconf(_SC_SCHED_PRI_MAX);
 		havepri = 1;
 	}
+	/* PRI_NONE ("none") is accepted; the kernel checks the pair */
+	if (pri == PRI_NONE)
+		return 0;
 	return (pri < min || pri > max) ? EINVAL : 0;
 }
 

@@ -4279,6 +4279,7 @@
 ./usr/tests/lib/libpthread/t_resolv			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_rwlock			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_rwlock_shared			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libpthread/t_schedparam		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_sem			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_siglongjmp			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/t_sigmask			tests-lib-tests		compattestfile,atf
