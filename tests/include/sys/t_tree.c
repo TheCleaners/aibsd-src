@@ -102,16 +102,13 @@ ATF_TC_HEAD(tree_rbstress, tc)
 
 ATF_TC_BODY(tree_rbstress, tc)
 {
-	int i, fail, f;
+	int i, f;
 
 	srandom(4711);
-	fail = 0;
 	for (i = 0; i < 10; i++) {
 		f = test();
-		if (f) {
+		if (f)
 			atf_tc_fail_nonfatal("loop %d: %d errors\n", i, f);
-			fail += f;
-		}
 	}
 }
 
