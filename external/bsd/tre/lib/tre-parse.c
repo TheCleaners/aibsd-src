@@ -982,7 +982,19 @@ tre_parse_bound(tre_parse_ctx_t *ctx, tre_ast_node_t **result)
   /* Create the AST node(s). */
   if (min == 0 && max == 0)
     {
-      *result = tre_ast_new_literal(ctx->mem, EMPTY, -1);
+      /* The atom never matches, but its subexpressions must still be
+	 there to be reported as unmatched (-1): keep it on a branch
+	 that cannot be taken, behind a literal with an empty range. */
+      tre_ast_node_t *empty, *never, *dead;
+
+      empty = tre_ast_new_literal(ctx->mem, EMPTY, -1);
+      never = tre_ast_new_literal(ctx->mem, 1, 0);
+      if (empty == NULL || never == NULL)
+	return REG_ESPACE;
+      dead = tre_ast_new_catenation(ctx->mem, never, *result);
+      if (dead == NULL)
+	return REG_ESPACE;
+      *result = tre_ast_new_union(ctx->mem, empty, dead);
       if (*result == NULL)
 	return REG_ESPACE;
     }

@@ -208,6 +208,23 @@ ATF_TC_BODY(nosub_startend, tc)
 	regfree(&r);
 }
 
+ATF_TC(zero_repetition);
+ATF_TC_HEAD(zero_repetition, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A group repeated zero times is reported as unmatched");
+}
+ATF_TC_BODY(zero_repetition, tc)
+{
+	regoff_t xso, xeo;
+
+	CHECK("a(b|c){0,0}d", REG_EXTENDED, "ad", 1, -1, -1);
+	CHECK("a(b){0}c", REG_EXTENDED, "ac", 1, -1, -1);
+	CHECK("(a){0}b|(c)", REG_EXTENDED, "c", 2, 0, 1);
+	ATF_CHECK_EQ(match("a(b){0}c", REG_EXTENDED, "abc", 0, &xso, &xeo),
+	    REG_NOMATCH);
+}
+
 ATF_TC(literal_prefilter);
 ATF_TC_HEAD(literal_prefilter, tc)
 {
@@ -261,10 +278,10 @@ ATF_TC_HEAD(known_gaps, tc)
 }
 ATF_TC_BODY(known_gaps, tc)
 {
-	atf_tc_expect_fail("TRE: groups of a repetition that never ran, "
+	atf_tc_expect_fail("TRE: a shortest repetition ending the RE, "
 	    "back-references inside repeated groups");
-	/* A group under {0,0} never matches. */
-	CHECK("a(b|c){0,0}d", REG_EXTENDED, "ad", 1, -1, -1);
+	/* A shortest repetition last must not cut the earlier one short. */
+	CHECK("(a*)(a*?)", REG_EXTENDED, "aaa", 0, 0, 3);
 	CHECK("a\\(\\([bc]\\)\\2\\)*d", 0, "abbccd", 0, 0, 6);
 	CHECK("a\\(\\(b\\)*\\2\\)*d", 0, "abbbd", 0, 0, 5);
 }
@@ -278,6 +295,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, bre_star);
 	ATF_TP_ADD_TC(tp, backrefs);
 	ATF_TP_ADD_TC(tp, nosub_startend);
+	ATF_TP_ADD_TC(tp, zero_repetition);
 	ATF_TP_ADD_TC(tp, literal_prefilter);
 	ATF_TP_ADD_TC(tp, known_gaps);
 	return atf_no_error();

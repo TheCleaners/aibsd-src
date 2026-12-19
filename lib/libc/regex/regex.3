@@ -876,8 +876,15 @@ or inside a bounded repetition of an optional atom
 .Pq Ql X(.?){1,8}Y .
 .Pp
 A back-reference to a subexpression of a repetition can match where it
-should not, and a subexpression of a repetition that never ran can be
-reported as matched.
+should not.
+.Pp
+A repetition with the modifier
+.Ql \&?
+at the end of an RE can cut the whole match short when an earlier
+repetition should have taken more:
+.Ql (a*)(a*?)
+matches the empty string at the start of
+.Ql aaa .
 .Pp
 With
 .Dv REG_STARTEND

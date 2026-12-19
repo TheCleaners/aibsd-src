@@ -23,7 +23,8 @@ Local files, outside dist/:
 		an ordinary character at the start of a BRE, after
 		\( and after an initial ^; a back-reference must name
 		a subexpression closed before it; an unterminated
-		[: is REG_EBRACK; \v
+		[: is REG_EBRACK; \v; a subexpression under {0,0}
+		reported unmatched
 	bin/agrep.c
 		NetBSD's agrep, which checks for binary files and
 		searches directories; upstream's src/agrep.c is not
