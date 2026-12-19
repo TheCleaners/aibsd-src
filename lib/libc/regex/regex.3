@@ -954,16 +954,22 @@ The matching engine is now TRE, written by
 .An Ville Laurikari ,
 which brought the repetition modifier and
 .Dv REG_MINIMAL .
-With it, constructs the standard leaves undefined that were accepted
-before, such as
-.Ql a**
-and a leading repetition operator in an extended RE, became errors,
-and
+Compared with the earlier engine:
 .Ql \e+ ,
 .Ql \e?
 and
 .Ql \e|
-in basic REs, ordinary characters before, became operators.
+in basic REs, ordinary characters before, are operators;
+empty alternatives, the empty RE, the repetition modifier
+.Pq Ql a*? ,
+a bound without a lower limit
+.Pq Ql a{,2}
+and the GNU escapes such as
+.Ql \ew
+are accepted where they were errors;
+and a repetition of an anchor
+.Pq Ql a$+
+is an error where it was accepted.
 .Pp
 The
 .Fn regnsub
