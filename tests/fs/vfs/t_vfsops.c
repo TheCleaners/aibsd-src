@@ -58,6 +58,10 @@ tstatvfs(const atf_tc_t *tc, const char *path)
 		atf_tc_fail_errno("statvfs");
 
 	ATF_REQUIRE(svb.f_namemax > 0 && svb.f_namemax <= MAXNAMLEN);
+	/* the sizes come from the file system, also through puffs */
+	ATF_CHECK_MSG(svb.f_bsize > 0, "f_bsize %lu", svb.f_bsize);
+	ATF_CHECK_MSG(svb.f_frsize > 0, "f_frsize %lu", svb.f_frsize);
+	ATF_CHECK_MSG(svb.f_iosize > 0, "f_iosize %lu", svb.f_iosize);
 	if (!(FSTYPE_PUFFS(tc) || FSTYPE_P2K_FFS(tc)))
 		ATF_REQUIRE_STREQ(svb.f_fstypename, fstype);
 	ATF_REQUIRE_STREQ(svb.f_mntonname, path);
