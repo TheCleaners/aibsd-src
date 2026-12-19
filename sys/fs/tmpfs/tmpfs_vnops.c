@@ -1200,6 +1200,10 @@ tmpfs_pathconf(void *v)
 	case _PC_FILESIZEBITS:
 		*retval = sizeof(off_t) * CHAR_BIT;
 		return 0;
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* timestamps are kept in nanoseconds */
+		*retval = 1;
+		return 0;
 	default:
 		return genfs_pathconf(ap);
 	}

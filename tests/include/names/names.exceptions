@@ -583,7 +583,6 @@ posix2024	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not 
 posix2024	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
 posix2024	limits.h	AIO_LISTIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
-posix2024	limits.h	AIO_PRIO_DELTA_MAX	open	missing: may be omitted when sysconf() reports it; _SC_AIO_PRIO_DELTA_MAX is missing too
 posix2024	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
@@ -593,23 +592,23 @@ posix2024	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() rep
 posix2024	limits.h	NZERO	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	PAGE_SIZE	allowed	hidden: may be omitted when sysconf() reports the value
-posix2024	limits.h	POSIX_ALLOC_SIZE_MIN	open	missing: may be omitted when pathconf() reports it; _PC_ALLOC_SIZE_MIN is missing too
-posix2024	limits.h	POSIX_REC_INCR_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_INCR_XFER_SIZE is missing too
-posix2024	limits.h	POSIX_REC_MAX_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MAX_XFER_SIZE is missing too
-posix2024	limits.h	POSIX_REC_MIN_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MIN_XFER_SIZE is missing too
-posix2024	limits.h	POSIX_REC_XFER_ALIGN	open	missing: may be omitted when pathconf() reports it; _PC_REC_XFER_ALIGN is missing too
+posix2024	limits.h	POSIX_ALLOC_SIZE_MIN	allowed	missing: may be omitted when pathconf() reports the value
+posix2024	limits.h	POSIX_REC_INCR_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
+posix2024	limits.h	POSIX_REC_MAX_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
+posix2024	limits.h	POSIX_REC_MIN_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
+posix2024	limits.h	POSIX_REC_XFER_ALIGN	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	RTSIG_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	SEM_NSEMS_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	SIGQUEUE_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	SS_REPL_MAX	open	missing: may be omitted when sysconf() reports it; _SC_SS_REPL_MAX is missing too
+posix2024	limits.h	SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
 posix2024	limits.h	STREAM_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	SYMLINK_MAX	open	missing: not defined yet
+posix2024	limits.h	SYMLINK_MAX	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	SYMLOOP_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	TEXTDOMAIN_MAX	open	missing: may be omitted when pathconf() reports it; _PC_TEXTDOMAIN_MAX is missing too
+posix2024	limits.h	TEXTDOMAIN_MAX	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	_POSIX_SS_REPL_MAX	open	missing: not defined yet
+posix2024	limits.h	_POSIX_SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
 posix2024	regex.h	REG_MINIMAL	open	missing: the regex engine has no minimal repetition yet
 posix2024	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
 posix2024	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
@@ -671,34 +670,19 @@ posix2024	unistd.h	F_LOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SO
 posix2024	unistd.h	F_TEST	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	unistd.h	F_TLOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	unistd.h	F_ULOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	unistd.h	_PC_ALLOC_SIZE_MIN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_ASYNC_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_PRIO_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_REC_INCR_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_REC_MAX_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_REC_MIN_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_REC_XFER_ALIGN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_PC_TIMESTAMP_RESOLUTION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 posix2024	unistd.h	_POSIX2_CHAR_TERM	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX2_C_DEV	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX2_FORT_RUN	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX2_LOCALEDEF	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX2_SW_DEV	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX2_SYMLINKS	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX2_SYMLINKS	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_ADVISORY_INFO	open	hidden: option macro not defined yet
-posix2024	unistd.h	_POSIX_ASYNC_IO	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_DEVICE_CONTROL	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_ASYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
-posix2024	unistd.h	_POSIX_PRIO_IO	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_REALTIME_SIGNALS	open	hidden: option macro not defined yet
-posix2024	unistd.h	_POSIX_SPORADIC_SERVER	open	hidden: option macro not defined yet
-posix2024	unistd.h	_POSIX_SYNC_IO	open	missing: option macro not defined yet
+posix2024	unistd.h	_POSIX_PRIO_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
+posix2024	unistd.h	_POSIX_SYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX_THREAD_PRIORITY_SCHEDULING	open	hidden: option macro not defined yet
-posix2024	unistd.h	_POSIX_THREAD_PRIO_INHERIT	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_THREAD_SPORADIC_SERVER	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX_TYPED_MEMORY_OBJECTS	open	hidden: option macro not defined yet
+posix2024	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX_V7_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V7_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V7_LP64_OFF64	allowed	defined only for the compilation environments a port supports
@@ -707,26 +691,7 @@ posix2024	unistd.h	_POSIX_V8_ILP32_OFF32	allowed	defined only for the compilatio
 posix2024	unistd.h	_POSIX_V8_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V8_LP64_OFF64	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
-posix2024	unistd.h	_SC_ADVISORY_INFO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_AIO_PRIO_DELTA_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_DEVICE_CONTROL	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_IPV6	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_PRIORITIZED_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_RAW_SOCKETS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_SEM_VALUE_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_SS_REPL_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_THREAD_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_TYPED_MEMORY_OBJECTS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_CRYPT	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_ENH_I18N	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_REALTIME	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_REALTIME_THREADS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_UNIX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_UUCP	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-posix2024	unistd.h	_SC_XOPEN_VERSION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 posix2024	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
-posix2024	unistd.h	_XOPEN_UUCP	open	missing: option macro not defined yet
 posix2024	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
 posix2024	unistd.h	encrypt	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag
@@ -737,7 +702,6 @@ xopen800	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not p
 xopen800	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
 xopen800	limits.h	AIO_LISTIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
-xopen800	limits.h	AIO_PRIO_DELTA_MAX	open	missing: may be omitted when sysconf() reports it; _SC_AIO_PRIO_DELTA_MAX is missing too
 xopen800	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
 xopen800	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
@@ -745,23 +709,23 @@ xopen800	limits.h	MQ_OPEN_MAX	allowed	hidden: may be omitted when sysconf() repo
 xopen800	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	PAGE_SIZE	allowed	hidden: may be omitted when sysconf() reports the value
-xopen800	limits.h	POSIX_ALLOC_SIZE_MIN	open	missing: may be omitted when pathconf() reports it; _PC_ALLOC_SIZE_MIN is missing too
-xopen800	limits.h	POSIX_REC_INCR_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_INCR_XFER_SIZE is missing too
-xopen800	limits.h	POSIX_REC_MAX_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MAX_XFER_SIZE is missing too
-xopen800	limits.h	POSIX_REC_MIN_XFER_SIZE	open	missing: may be omitted when pathconf() reports it; _PC_REC_MIN_XFER_SIZE is missing too
-xopen800	limits.h	POSIX_REC_XFER_ALIGN	open	missing: may be omitted when pathconf() reports it; _PC_REC_XFER_ALIGN is missing too
+xopen800	limits.h	POSIX_ALLOC_SIZE_MIN	allowed	missing: may be omitted when pathconf() reports the value
+xopen800	limits.h	POSIX_REC_INCR_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
+xopen800	limits.h	POSIX_REC_MAX_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
+xopen800	limits.h	POSIX_REC_MIN_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
+xopen800	limits.h	POSIX_REC_XFER_ALIGN	allowed	missing: may be omitted when pathconf() reports the value
 xopen800	limits.h	RTSIG_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	SEM_NSEMS_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	SIGQUEUE_MAX	allowed	missing: may be omitted when sysconf() reports the value
-xopen800	limits.h	SS_REPL_MAX	open	missing: may be omitted when sysconf() reports it; _SC_SS_REPL_MAX is missing too
+xopen800	limits.h	SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
 xopen800	limits.h	STREAM_MAX	allowed	missing: may be omitted when sysconf() reports the value
-xopen800	limits.h	SYMLINK_MAX	open	missing: not defined yet
+xopen800	limits.h	SYMLINK_MAX	allowed	missing: may be omitted when pathconf() reports the value
 xopen800	limits.h	SYMLOOP_MAX	allowed	missing: may be omitted when sysconf() reports the value
-xopen800	limits.h	TEXTDOMAIN_MAX	open	missing: may be omitted when pathconf() reports it; _PC_TEXTDOMAIN_MAX is missing too
+xopen800	limits.h	TEXTDOMAIN_MAX	allowed	missing: may be omitted when pathconf() reports the value
 xopen800	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
-xopen800	limits.h	_POSIX_SS_REPL_MAX	open	missing: not defined yet
+xopen800	limits.h	_POSIX_SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
 xopen800	regex.h	REG_MINIMAL	open	missing: the regex engine has no minimal repetition yet
 xopen800	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
 xopen800	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
@@ -804,34 +768,19 @@ xopen800	termios.h	VLNEXT	allowed	hidden: reserved for extensions, not required
 xopen800	termios.h	VREPRINT	allowed	hidden: reserved for extensions, not required
 xopen800	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
 xopen800	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
-xopen800	unistd.h	_PC_ALLOC_SIZE_MIN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_ASYNC_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_PRIO_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_REC_INCR_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_REC_MAX_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_REC_MIN_XFER_SIZE	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_REC_XFER_ALIGN	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_PC_TIMESTAMP_RESOLUTION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 xopen800	unistd.h	_POSIX2_CHAR_TERM	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX2_C_DEV	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX2_FORT_RUN	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX2_LOCALEDEF	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX2_SW_DEV	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX2_SYMLINKS	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX2_SYMLINKS	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_ADVISORY_INFO	open	hidden: option macro not defined yet
-xopen800	unistd.h	_POSIX_ASYNC_IO	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_DEVICE_CONTROL	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_ASYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
-xopen800	unistd.h	_POSIX_PRIO_IO	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_REALTIME_SIGNALS	open	hidden: option macro not defined yet
-xopen800	unistd.h	_POSIX_SPORADIC_SERVER	open	hidden: option macro not defined yet
-xopen800	unistd.h	_POSIX_SYNC_IO	open	missing: option macro not defined yet
+xopen800	unistd.h	_POSIX_PRIO_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
+xopen800	unistd.h	_POSIX_SYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX_THREAD_PRIORITY_SCHEDULING	open	hidden: option macro not defined yet
-xopen800	unistd.h	_POSIX_THREAD_PRIO_INHERIT	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_THREAD_SPORADIC_SERVER	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX_TYPED_MEMORY_OBJECTS	open	hidden: option macro not defined yet
+xopen800	unistd.h	_POSIX_TIMESTAMP_RESOLUTION	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX_V7_ILP32_OFF32	allowed	defined only for the compilation environments a port supports
 xopen800	unistd.h	_POSIX_V7_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
 xopen800	unistd.h	_POSIX_V7_LP64_OFF64	allowed	defined only for the compilation environments a port supports
@@ -840,29 +789,7 @@ xopen800	unistd.h	_POSIX_V8_ILP32_OFF32	allowed	defined only for the compilation
 xopen800	unistd.h	_POSIX_V8_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
 xopen800	unistd.h	_POSIX_V8_LP64_OFF64	allowed	defined only for the compilation environments a port supports
 xopen800	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
-xopen800	unistd.h	_SC_ADVISORY_INFO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_AIO_PRIO_DELTA_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_DEVICE_CONTROL	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_IPV6	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_PRIORITIZED_IO	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_RAW_SOCKETS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_SEM_VALUE_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_SS_REPL_MAX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_THREAD_SPORADIC_SERVER	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_TYPED_MEMORY_OBJECTS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_CRYPT	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_ENH_I18N	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_REALTIME	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_REALTIME_THREADS	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_UNIX	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_UUCP	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
-xopen800	unistd.h	_SC_XOPEN_VERSION	open	missing: not implemented yet: the name, the libc code and the getconf(1) entry
 xopen800	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
-xopen800	unistd.h	_XOPEN_ENH_I18N	open	missing: option macro not defined yet
-xopen800	unistd.h	_XOPEN_REALTIME	open	missing: option macro not defined yet
-xopen800	unistd.h	_XOPEN_REALTIME_THREADS	open	missing: option macro not defined yet
 xopen800	unistd.h	_XOPEN_UNIX	open	missing: option macro not defined yet
-xopen800	unistd.h	_XOPEN_UUCP	open	missing: option macro not defined yet
 xopen800	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
 xopen800	utmpx.h	hide:sockaddr_storage	open	struct utmpx has a struct sockaddr_storage member: needs a reserved tag

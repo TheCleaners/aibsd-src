@@ -81,6 +81,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_vnops.c,v 1.246 2025/07/09 07:39:39 bad Exp $");
 #include <sys/ioctl.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/namei.h>
@@ -1322,11 +1323,64 @@ vn_advlock(struct file *fp, void *id, int op, struct flock *fl, int flags)
 	return VOP_ADVLOCK(vp, id, op, fl, flags);
 }
 
+static int
+vn_pathconf_xfer(struct mount *mp, int name, register_t *retval)
+{
+	struct statvfs *fresh = NULL;
+	const struct statvfs *sv = &mp->mnt_stat;
+	unsigned long frsize, iosize;
+	int error = 0;
+
+	if (name == _PC_REC_MAX_XFER_SIZE) {
+		/* no upper bound */
+		*retval = -1;
+		return 0;
+	}
+	/*
+	 * The sizes come from the cached statistics; a file system that
+	 * fills them only when asked (puffs) is asked once here.
+	 */
+	if ((sv->f_frsize == 0 && sv->f_bsize == 0) ||
+	    (sv->f_iosize == 0 && sv->f_bsize == 0)) {
+		fresh = kmem_zalloc(sizeof(*fresh), KM_SLEEP);
+		error = VFS_STATVFS(mp, fresh);
+		if (error)
+			goto out;
+		sv = fresh;
+	}
+	frsize = sv->f_frsize ? sv->f_frsize : sv->f_bsize;
+	iosize = sv->f_iosize ? sv->f_iosize : sv->f_bsize;
+	if (frsize == 0 || iosize == 0) {
+		error = EINVAL;
+		goto out;
+	}
+	switch (name) {
+	case _PC_ALLOC_SIZE_MIN:
+		/* the unit of allocation */
+		*retval = frsize;
+		break;
+	case _PC_REC_MIN_XFER_SIZE:
+	case _PC_REC_INCR_XFER_SIZE:
+		/* the file system's preferred I/O size and its multiples */
+		*retval = iosize;
+		break;
+	case _PC_REC_XFER_ALIGN:
+		*retval = MAX(frsize, PAGE_SIZE);
+		break;
+	}
+out:
+	if (fresh != NULL)
+		kmem_free(fresh, sizeof(*fresh));
+	return error;
+}
+
 /*
  * pathconf for a locked vnode.  Names that follow from others are
  * answered here for every file system: a text domain is found as
  * "<domain>.mo" in a directory, so its name is bounded by NAME_MAX - 3,
- * and a file system that does not answer _PC_FALLOC cannot fallocate.
+ * a file system that does not answer _PC_FALLOC cannot fallocate, and
+ * the asynchronous and prioritized I/O options and the transfer hints
+ * are the same for every file system.
  */
 int
 vn_pathconf(struct vnode *vp, int name, register_t *retval)
@@ -1340,6 +1394,26 @@ vn_pathconf(struct vnode *vp, int name, register_t *retval)
 		else if (error == 0)
 			error = EINVAL;
 		return error;
+	}
+	switch (name) {
+	case _PC_ASYNC_IO:
+		/* aio(2) works on every file through its file ops. */
+		*retval = 1;
+		return 0;
+	case _PC_PRIO_IO:
+		/* Prioritized I/O is not provided. */
+		*retval = -1;
+		return 0;
+	case _PC_ALLOC_SIZE_MIN:
+	case _PC_REC_INCR_XFER_SIZE:
+	case _PC_REC_MAX_XFER_SIZE:
+	case _PC_REC_MIN_XFER_SIZE:
+	case _PC_REC_XFER_ALIGN:
+		/* Transfer hints from the file system's block sizes. */
+		if ((vp->v_type != VREG && vp->v_type != VDIR) ||
+		    vp->v_mount == NULL)
+			return EINVAL;
+		return vn_pathconf_xfer(vp->v_mount, name, retval);
 	}
 	error = VOP_PATHCONF(vp, name, retval);
 	if (error == EINVAL && name == _PC_FALLOC) {

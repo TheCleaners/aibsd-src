@@ -126,6 +126,28 @@ minus 3.
 Returns 1 if
 .Xr posix_fallocate 2
 can reserve space for the file, otherwise 0.
+.It Li _PC_ASYNC_IO
+1: asynchronous I/O
+.Pq Xr aio 7
+works on every file.
+.It Li _PC_PRIO_IO
+\-1: prioritized I/O is not provided.
+.It Li _PC_TIMESTAMP_RESOLUTION
+The resolution of the file's timestamps in nanoseconds: 1 on
+file systems that keep nanoseconds, coarser where the format stores
+less, for example 1000000000 on
+.Xr mount_cd9660 8 .
+File systems that do not state their resolution fail with
+.Er EINVAL .
+.It Li _PC_ALLOC_SIZE_MIN
+The unit in which the file system allocates space.
+.It Li _PC_REC_MIN_XFER_SIZE , _PC_REC_INCR_XFER_SIZE
+The file system's preferred transfer size; transfers are best made in
+multiples of it.
+.It Li _PC_REC_MAX_XFER_SIZE
+\-1: no recommended maximum.
+.It Li _PC_REC_XFER_ALIGN
+The recommended alignment of transfer buffers and offsets.
 .El
 .Sh RETURN VALUES
 If the call to

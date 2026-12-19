@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysconf.3	8.3 (Berkeley) 4/19/94
 .\"
-.Dd December 4, 2026
+.Dd December 18, 2026
 .Dt SYSCONF 3
 .Os
 .Sh NAME
@@ -357,6 +357,38 @@ The highest supported signal number plus one,
 .Dv NSIG ;
 never more than
 .Dv NSIG_MAX .
+.It Dv _SC_ADVISORY_INFO
+The version of the advisory information interfaces
+.Po Xr posix_fadvise 2 ,
+.Xr posix_madvise 2
+.Pc .
+.It Dv _SC_AIO_PRIO_DELTA_MAX
+How far
+.Fa aio_reqprio
+may lower the priority of an asynchronous request: 0.
+.It Dv _SC_IPV6
+The IPv6 version if the kernel has IPv6, otherwise \-1.
+.It Dv _SC_RAW_SOCKETS
+The version of raw sockets.
+.It Dv _SC_SEM_VALUE_MAX
+The largest value of a semaphore.
+.It Dv _SC_SHARED_MEMORY_OBJECTS
+The version of
+.Xr shm_open 3
+if
+.Pa /var/shm
+is a
+.Xr mount_tmpfs 8
+open to everyone with the sticky bit set, as
+.Xr shm_open 3
+requires; otherwise \-1.
+.It Dv _SC_XOPEN_ENH_I18N
+1: the enhanced internationalization group
+(wide characters, code set conversion, message catalogues) is provided.
+.It Dv _SC_DEVICE_CONTROL , _SC_PRIORITIZED_IO , _SC_SPORADIC_SERVER , _SC_SS_REPL_MAX , _SC_THREAD_SPORADIC_SERVER , _SC_TYPED_MEMORY_OBJECTS , _SC_XOPEN_REALTIME , _SC_XOPEN_REALTIME_THREADS , _SC_XOPEN_UUCP
+\-1: the option is not provided.
+.It Dv _SC_XOPEN_CRYPT , _SC_XOPEN_UNIX , _SC_XOPEN_VERSION
+\-1: the X/Open System Interfaces option is not claimed.
 .El
 .Sh RETURN VALUES
 If the call to

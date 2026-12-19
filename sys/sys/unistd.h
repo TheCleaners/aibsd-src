@@ -83,7 +83,7 @@
  * returns -1, the functions may be stubbed out.
  */
 					/* Advisory information */
-#undef	_POSIX_ADVISORY_INFO
+#define	_POSIX_ADVISORY_INFO		200112L
 					/* asynchronous I/O is available */
 #define	_POSIX_ASYNCHRONOUS_IO		200112L
 					/* barriers */
@@ -96,6 +96,8 @@
 #define	_POSIX_CPUTIME			200112L
 					/* CPU type */
 #undef	_POSIX_CPUTYPE
+					/* device control (posix_devctl) */
+#define	_POSIX_DEVICE_CONTROL		-1
 					/* file synchronization is available */
 #define	_POSIX_FSYNC			1
 					/* support IPv6 */
@@ -125,7 +127,7 @@
 					/* read/write locks */
 #define	_POSIX_READER_WRITER_LOCKS	200112L
 					/* realtime signals */
-#undef	_POSIX_REALTIME_SIGNALS
+#define	_POSIX_REALTIME_SIGNALS		200112L
 					/* regular expressions */
 #define	_POSIX_REGEXP			1
 					/* semaphores */
@@ -137,7 +139,7 @@
 					/* spin locks */
 #define	_POSIX_SPIN_LOCKS		200112L
 					/* sporadic server */
-#undef	_POSIX_SPORADIC_SERVER
+#define	_POSIX_SPORADIC_SERVER		-1
 					/* synchronized I/O is available */
 #define	_POSIX_SYNCHRONIZED_IO		1
 					/* threads */
@@ -148,6 +150,8 @@
 #define	_POSIX_THREAD_ATTR_STACKADDR	200112L
 					/* thread cputime clock */
 #define	_POSIX_THREAD_CPUTIME		200112L
+					/* PTHREAD_PRIO_INHERIT */
+#define	_POSIX_THREAD_PRIO_INHERIT	-1
 					/* PTHREAD_PRIO_PROTECT */
 #define	_POSIX_THREAD_PRIO_PROTECT	200112L
 					/* PTHREAD_PROCESS_SHARED */
@@ -156,6 +160,8 @@
 #define	_POSIX_THREAD_ROBUST_PRIO_INHERIT -1
 					/* robust PTHREAD_PRIO_PROTECT */
 #define	_POSIX_THREAD_ROBUST_PRIO_PROTECT 200809L
+					/* thread sporadic server */
+#define	_POSIX_THREAD_SPORADIC_SERVER	-1
 					/* _r functions */
 #define	_POSIX_THREAD_SAFE_FUNCTIONS	200112L
 					/* timeouts */
@@ -163,7 +169,7 @@
 					/* timers */
 #define	_POSIX_TIMERS			200112L
 					/* typed memory objects */
-#undef	_POSIX_TYPED_MEMORY_OBJECTS
+#define	_POSIX_TYPED_MEMORY_OBJECTS	-1
 					/* may disable terminal spec chars */
 #define	_POSIX_VDISABLE			__CAST(unsigned char, '\377')
 
@@ -172,6 +178,13 @@
 
 					/* XPG4.2 shared memory */
 #define	_XOPEN_SHM			0
+					/* wide characters, iconv, catalogs */
+#define	_XOPEN_ENH_I18N			1
+					/* X/Open realtime groups */
+#define	_XOPEN_REALTIME			-1
+#define	_XOPEN_REALTIME_THREADS		-1
+					/* UUCP utilities */
+#define	_XOPEN_UUCP			-1
 
 /* access function */
 #define	F_OK		0	/* test for existence of file */
@@ -238,6 +251,14 @@
 #define	_PC_TEXTDOMAIN_MAX	3001
 #define	_PC_FALLOC		3002
 #endif
+#define	_PC_ASYNC_IO		3003
+#define	_PC_PRIO_IO		3004
+#define	_PC_TIMESTAMP_RESOLUTION 3005
+#define	_PC_ALLOC_SIZE_MIN	3006
+#define	_PC_REC_INCR_XFER_SIZE	3007
+#define	_PC_REC_MAX_XFER_SIZE	3008
+#define	_PC_REC_MIN_XFER_SIZE	3009
+#define	_PC_REC_XFER_ALIGN	3010
 
 /* configurable system variables; use as argument to sysconf(3) */
 /*
@@ -368,6 +389,26 @@
 #define	_SC_V8_LPBIG_OFFBIG		3008
 #define	_SC_NSIG			3009
 #endif
+
+/* POSIX.1-2001/2024 names NetBSD did not number; local numbers again. */
+#define	_SC_ADVISORY_INFO		3010
+#define	_SC_AIO_PRIO_DELTA_MAX		3011
+#define	_SC_DEVICE_CONTROL		3012
+#define	_SC_IPV6			3013
+#define	_SC_PRIORITIZED_IO		3014
+#define	_SC_RAW_SOCKETS			3015
+#define	_SC_SEM_VALUE_MAX		3016
+#define	_SC_SPORADIC_SERVER		3017
+#define	_SC_SS_REPL_MAX			3018
+#define	_SC_THREAD_SPORADIC_SERVER	3019
+#define	_SC_TYPED_MEMORY_OBJECTS	3020
+#define	_SC_XOPEN_CRYPT			3021
+#define	_SC_XOPEN_ENH_I18N		3022
+#define	_SC_XOPEN_REALTIME		3023
+#define	_SC_XOPEN_REALTIME_THREADS	3024
+#define	_SC_XOPEN_UNIX			3025
+#define	_SC_XOPEN_UUCP			3026
+#define	_SC_XOPEN_VERSION		3027
 
 /* Extensions found in Solaris and Linux. */
 #define	_SC_PHYS_PAGES			 121

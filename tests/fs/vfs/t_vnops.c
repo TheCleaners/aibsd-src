@@ -854,6 +854,47 @@ pathconf_names(const atf_tc_t *tc, const char *mp)
 		ATF_CHECK_ERRNO(ENAMETOOLONG,
 		    rump_sys_open(path, O_RDWR | O_CREAT, 0644) == -1);
 	}
+
+	/* the same on every file system */
+	errno = 0;
+	ATF_CHECK_EQ(rump_sys_pathconf(mp, _PC_ASYNC_IO), 1);
+	ATF_CHECK_EQ(rump_sys_pathconf(mp, _PC_PRIO_IO), -1);
+	ATF_CHECK_EQ(rump_sys_pathconf(mp, _PC_REC_MAX_XFER_SIZE), -1);
+	ATF_CHECK_EQ(errno, 0);
+
+	/* transfer hints from the block sizes */
+	errno = 0;
+	val = rump_sys_pathconf(mp, _PC_ALLOC_SIZE_MIN);
+	ATF_CHECK_MSG(val > 0, "_PC_ALLOC_SIZE_MIN %ld errno %d", val, errno);
+	val = rump_sys_pathconf(mp, _PC_REC_MIN_XFER_SIZE);
+	ATF_CHECK_MSG(val > 0, "_PC_REC_MIN_XFER_SIZE %ld", val);
+	ATF_CHECK_EQ(rump_sys_pathconf(mp, _PC_REC_INCR_XFER_SIZE), val);
+	val = rump_sys_pathconf(mp, _PC_REC_XFER_ALIGN);
+	ATF_CHECK_MSG(val > 0 && (val & (val - 1)) == 0,
+	    "_PC_REC_XFER_ALIGN %ld", val);
+
+	/*
+	 * Timestamp resolution: nanoseconds where the format keeps them;
+	 * ext2fs by inode size, udf microseconds; msdosfs (a date-only
+	 * access time) and others that do not state it say EINVAL.
+	 */
+	errno = 0;
+	val = rump_sys_pathconf(mp, _PC_TIMESTAMP_RESOLUTION);
+	if (FSTYPE_FFS(tc) || FSTYPE_FFSLOG(tc) || FSTYPE_LFS(tc) ||
+	    FSTYPE_TMPFS(tc) || FSTYPE_RUMPFS(tc) || FSTYPE_ZFS(tc) ||
+	    FSTYPE_NFS(tc) || FSTYPE_NFSRO(tc))
+		ATF_CHECK_EQ_MSG(val, 1, "_PC_TIMESTAMP_RESOLUTION %ld", val);
+	else if (FSTYPE_EXT2FS(tc))
+		ATF_CHECK_MSG(val == 1 || val == 1000000000,
+		    "_PC_TIMESTAMP_RESOLUTION %ld", val);
+	else if (FSTYPE_UDF(tc))
+		ATF_CHECK_EQ_MSG(val, 1000, "_PC_TIMESTAMP_RESOLUTION %ld",
+		    val);
+	else if (FSTYPE_MSDOS(tc))
+		ATF_CHECK_ERRNO(EINVAL, val == -1);
+	else
+		ATF_CHECK_MSG(val > 0 || (val == -1 && errno == EINVAL),
+		    "_PC_TIMESTAMP_RESOLUTION %ld errno %d", val, errno);
 }
 
 static void
@@ -1268,7 +1309,7 @@ ATF_TC_FSAPPLY(symlink_zerolen, "symlink with target of length 0");
 ATF_TC_FSAPPLY(symlink_long, "symlink with target of length > 0");
 ATF_TC_FSAPPLY(symlink_root, "symlink to root directory");
 ATF_TC_FSAPPLY(pathconf_symlinks, "pathconf _PC_2_SYMLINKS and _PC_SYMLINK_MAX");
-ATF_TC_FSAPPLY(pathconf_names, "pathconf _PC_TEXTDOMAIN_MAX and _PC_NO_TRUNC");
+ATF_TC_FSAPPLY(pathconf_names, "pathconf answers for derived, generic and per-fs names");
 ATF_TC_FSAPPLY(attrs, "check setting attributes works");
 ATF_TC_FSAPPLY(fcntl_lock, "check fcntl F_SETLK");
 ATF_TC_FSAPPLY(fcntl_getlock_pids,"fcntl F_GETLK w/ many procs, PR kern/44494");

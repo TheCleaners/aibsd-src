@@ -6039,6 +6039,10 @@ zfs_netbsd_pathconf(void *v)
 		case _PC_VDISABLE:
 			*ap->a_retval = _POSIX_VDISABLE;
 			return (0);
+		case _PC_TIMESTAMP_RESOLUTION:
+			/* znodes keep nanoseconds */
+			*ap->a_retval = 1;
+			return (0);
 		default:
 			return (genfs_pathconf(ap));
 		}

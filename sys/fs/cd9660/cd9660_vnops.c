@@ -765,6 +765,10 @@ cd9660_pathconf(void *v)
 	case _PC_FILESIZEBITS:
 		*ap->a_retval = 32;
 		return (0);
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* directory records hold whole seconds */
+		*ap->a_retval = 1000000000;
+		return 0;
 	default:
 		return genfs_pathconf(ap);
 	}

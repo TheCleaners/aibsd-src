@@ -2085,6 +2085,10 @@ ufs_pathconf(void *v)
 	case _PC_2_SYMLINKS:
 		*ap->a_retval = 1;
 		return 0;
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* UFS1 and UFS2 inodes keep nanoseconds */
+		*ap->a_retval = 1;
+		return 0;
 	default:
 		return SET_ERROR(EINVAL);
 	}

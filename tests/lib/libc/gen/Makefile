@@ -84,6 +84,7 @@ LDADD.t_nice+=		-lpthread
 DPADD.t_nice+=		${LIBPTHREAD}
 LDADD.t_syslog+=	-lpthread
 LDADD.t_timespec_get+=	-lpthread
+LDADD.t_sysconf+=	-lrt
 DPADD.t_syslog+=	${LIBPTHREAD}
 
 .include <bsd.test.mk>

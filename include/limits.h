@@ -86,7 +86,6 @@
 #define	_POSIX_SEM_NSEMS_MAX	256
 #define	_POSIX_SEM_VALUE_MAX	32767
 #define	_POSIX_SIGQUEUE_MAX	32
-#define	_POSIX_REALTIME_SIGNALS	200112L
 #define	_POSIX_DELAYTIMER_MAX	32
 #define	_POSIX_TTY_NAME_MAX	9
 #define	_POSIX_TZNAME_MAX	6
@@ -112,6 +111,7 @@
 #define	_XOPEN_PATH_MAX		1024
 
 #define	SEM_VALUE_MAX		(~0U)	/* as in <sys/semaphore.h> */
+#define	AIO_PRIO_DELTA_MAX	0	/* aio_reqprio cannot lower priority */
 
 #define PASS_MAX		128		/* Legacy */
 

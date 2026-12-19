@@ -34,9 +34,14 @@
 #include <sys/cdefs.h>
 
 #include <sys/types.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
 
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -62,6 +67,21 @@ static const struct {
 	OPT(_POSIX_THREAD_ROBUST_PRIO_PROTECT, _SC_THREAD_ROBUST_PRIO_PROTECT),
 	OPT(_POSIX_TIMEOUTS, _SC_TIMEOUTS),
 	OPT(_POSIX_TIMERS, _SC_TIMERS),
+	OPT(_POSIX_ADVISORY_INFO, _SC_ADVISORY_INFO),
+	OPT(_POSIX_DEVICE_CONTROL, _SC_DEVICE_CONTROL),
+	OPT(_POSIX_IPV6, _SC_IPV6),
+	OPT(_POSIX_PRIORITIZED_IO, _SC_PRIORITIZED_IO),
+	OPT(_POSIX_RAW_SOCKETS, _SC_RAW_SOCKETS),
+	OPT(_POSIX_REALTIME_SIGNALS, _SC_REALTIME_SIGNALS),
+	OPT(_POSIX_SHARED_MEMORY_OBJECTS, _SC_SHARED_MEMORY_OBJECTS),
+	OPT(_POSIX_SPORADIC_SERVER, _SC_SPORADIC_SERVER),
+	OPT(_POSIX_THREAD_PRIO_INHERIT, _SC_THREAD_PRIO_INHERIT),
+	OPT(_POSIX_THREAD_SPORADIC_SERVER, _SC_THREAD_SPORADIC_SERVER),
+	OPT(_POSIX_TYPED_MEMORY_OBJECTS, _SC_TYPED_MEMORY_OBJECTS),
+	OPT(_XOPEN_ENH_I18N, _SC_XOPEN_ENH_I18N),
+	OPT(_XOPEN_REALTIME, _SC_XOPEN_REALTIME),
+	OPT(_XOPEN_REALTIME_THREADS, _SC_XOPEN_REALTIME_THREADS),
+	OPT(_XOPEN_UUCP, _SC_XOPEN_UUCP),
 };
 
 ATF_TC(posix_options);
@@ -121,6 +141,68 @@ static const struct {
 #endif
 #undef ENV
 };
+
+/*
+ * Options defined as 0 are decided at run time, and sysconf must then
+ * answer conclusively: -1 or a version, never 0, and the answer must
+ * match what the interface really does.
+ */
+ATF_TC(runtime_options);
+ATF_TC_HEAD(runtime_options, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "sysconf answers run-time options conclusively and truthfully");
+}
+ATF_TC_BODY(runtime_options, tc)
+{
+	char name[64];
+	long v;
+	int fd, s;
+
+	errno = 0;
+	v = sysconf(_SC_SHARED_MEMORY_OBJECTS);
+	ATF_CHECK_EQ(errno, 0);
+	ATF_CHECK_MSG(v == -1 || v >= 200112L, "_SC_SHARED_MEMORY_OBJECTS %ld",
+	    v);
+	(void)snprintf(name, sizeof(name), "/t_sysconf.%d", (int)getpid());
+	fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+	if (fd != -1) {
+		(void)close(fd);
+		(void)shm_unlink(name);
+	}
+	ATF_CHECK_MSG((fd != -1) == (v > 0),
+	    "_SC_SHARED_MEMORY_OBJECTS %ld but shm_open %s", v,
+	    fd != -1 ? "works" : strerror(errno));
+
+	errno = 0;
+	v = sysconf(_SC_IPV6);
+	ATF_CHECK_EQ(errno, 0);
+	ATF_CHECK_MSG(v == -1 || v >= 200112L, "_SC_IPV6 %ld", v);
+	s = socket(AF_INET6, SOCK_DGRAM, 0);
+	if (s != -1)
+		(void)close(s);
+	ATF_CHECK_MSG((s != -1) == (v > 0), "_SC_IPV6 %ld but socket %s", v,
+	    s != -1 ? "works" : strerror(errno));
+}
+
+ATF_TC(limits);
+ATF_TC_HEAD(limits, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "sysconf limits agree with <limits.h> and the POSIX minimums");
+}
+ATF_TC_BODY(limits, tc)
+{
+	long v;
+
+	errno = 0;
+	ATF_CHECK_EQ(sysconf(_SC_AIO_PRIO_DELTA_MAX), AIO_PRIO_DELTA_MAX);
+	v = sysconf(_SC_SEM_VALUE_MAX);
+	ATF_CHECK_MSG(v >= _POSIX_SEM_VALUE_MAX, "_SC_SEM_VALUE_MAX %ld", v);
+	/* sporadic server not provided: no replenishment limit */
+	ATF_CHECK_EQ(sysconf(_SC_SS_REPL_MAX), -1);
+	ATF_CHECK_EQ(errno, 0);
+}
 
 ATF_TC(environments);
 ATF_TC_HEAD(environments, tc)
@@ -202,6 +284,8 @@ ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, posix_options);
+	ATF_TP_ADD_TC(tp, runtime_options);
+	ATF_TP_ADD_TC(tp, limits);
 	ATF_TP_ADD_TC(tp, environments);
 	ATF_TP_ADD_TC(tp, confstr_size);
 

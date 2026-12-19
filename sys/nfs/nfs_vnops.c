@@ -3252,6 +3252,10 @@ nfs_pathconf(void *v)
 			*ap->a_retval = 32;	/* NFS V2 limitation */
 		}
 		break;
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* NFSv3 times carry nanoseconds, NFSv2 microseconds */
+		*ap->a_retval = v3 ? 1 : 1000;
+		break;
 	default:
 		error = genfs_pathconf(ap);
 		break;

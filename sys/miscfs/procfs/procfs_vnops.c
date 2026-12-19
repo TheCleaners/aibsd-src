@@ -541,6 +541,10 @@ procfs_pathconf(void *v)
 	case _PC_SYNC_IO:
 		*ap->a_retval = 1;
 		return (0);
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* timestamps come from the system clock */
+		*ap->a_retval = 1;
+		return 0;
 	default:
 		return genfs_pathconf(ap);
 	}

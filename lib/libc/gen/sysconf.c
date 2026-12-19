@@ -46,9 +46,14 @@ __RCSID("$NetBSD: sysconf.c,v 1.45 2024/12/22 23:17:26 riastradh Exp $");
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <uvm/uvm_extern.h>
 
 #include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <string.h>
 #include <limits.h>
 #include <time.h>
 #include <unistd.h>
@@ -59,6 +64,31 @@ __RCSID("$NetBSD: sysconf.c,v 1.45 2024/12/22 23:17:26 riastradh Exp $");
 #ifdef __weak_alias
 __weak_alias(sysconf,__sysconf)
 #endif
+
+/*
+ * Whether shm_open(3) can work: librt keeps shared memory objects in
+ * /var/shm, which must be a tmpfs open to everyone with the sticky bit.
+ * The same test as librt's, so that the answer is conclusive.
+ */
+static bool
+shm_objects_available(void)
+{
+	const mode_t mode = S_ISVTX | S_IRWXU | S_IRWXG | S_IRWXO;
+	struct statvfs sv;
+	struct stat st;
+	bool ok = false;
+	int fd;
+
+	fd = open("/var/shm", O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+	if (fd == -1)
+		return false;
+	if (fstatvfs1(fd, &sv, ST_NOWAIT) == 0 &&
+	    strncmp(sv.f_fstypename, "tmpfs", sizeof(sv.f_fstypename)) == 0 &&
+	    fstat(fd, &st) == 0 && (st.st_mode & mode) == mode)
+		ok = true;
+	(void)close(fd);
+	return ok;
+}
 
 /*
  * sysconf --
@@ -352,7 +382,7 @@ sysconf(int name)
 	case _SC_REGEXP:
 		return _POSIX_REGEXP;
 	case _SC_SHARED_MEMORY_OBJECTS:
-		return _POSIX_SHARED_MEMORY_OBJECTS;
+		return shm_objects_available() ? 200112L : -1;
 	case _SC_SHELL:
 		return _POSIX_SHELL;
 	case _SC_SPAWN:
@@ -457,6 +487,40 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 
 	case _SC_NSIG:
 		return NSIG;
+
+	case _SC_ADVISORY_INFO:
+		return _POSIX_ADVISORY_INFO;
+	case _SC_AIO_PRIO_DELTA_MAX:
+		return AIO_PRIO_DELTA_MAX;
+	case _SC_IPV6: {
+		/* the kernel has IPv6 if it has its sysctl tree */
+		size_t miblen = __arraycount(mib);
+
+		return sysctlnametomib("net.inet6.ip6.forwarding", mib,
+		    &miblen) == 0 ? 200112L : -1;
+	}
+	case _SC_RAW_SOCKETS:
+		return _POSIX_RAW_SOCKETS;
+	case _SC_SEM_VALUE_MAX:
+		return SEM_VALUE_MAX > LONG_MAX ? LONG_MAX : (long)SEM_VALUE_MAX;
+	case _SC_XOPEN_ENH_I18N:
+		return _XOPEN_ENH_I18N;
+	case _SC_DEVICE_CONTROL:
+	case _SC_PRIORITIZED_IO:
+	case _SC_SPORADIC_SERVER:
+	case _SC_SS_REPL_MAX:
+	case _SC_THREAD_SPORADIC_SERVER:
+	case _SC_TYPED_MEMORY_OBJECTS:
+	case _SC_XOPEN_REALTIME:
+	case _SC_XOPEN_REALTIME_THREADS:
+	case _SC_XOPEN_UUCP:
+		/* not provided */
+		return -1;
+	case _SC_XOPEN_CRYPT:
+	case _SC_XOPEN_UNIX:
+	case _SC_XOPEN_VERSION:
+		/* the XSI claim is not made (yet) */
+		return -1;
 
 /* programming environments: see <sys/unistd.h> */
 	case _SC_V6_ILP32_OFF32:

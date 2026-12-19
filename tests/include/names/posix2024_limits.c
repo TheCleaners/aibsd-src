@@ -14,305 +14,308 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
+#ifndef AIO_PRIO_DELTA_MAX
+typedef __typeof__(AIO_PRIO_DELTA_MAX) *n_0;
+#endif
 #ifndef ARG_MAX
-typedef __typeof__(ARG_MAX) *n_0;
+typedef __typeof__(ARG_MAX) *n_1;
 #endif
 #ifndef BC_BASE_MAX
-typedef __typeof__(BC_BASE_MAX) *n_1;
+typedef __typeof__(BC_BASE_MAX) *n_2;
 #endif
 #ifndef BC_DIM_MAX
-typedef __typeof__(BC_DIM_MAX) *n_2;
+typedef __typeof__(BC_DIM_MAX) *n_3;
 #endif
 #ifndef BC_SCALE_MAX
-typedef __typeof__(BC_SCALE_MAX) *n_3;
+typedef __typeof__(BC_SCALE_MAX) *n_4;
 #endif
 #ifndef BC_STRING_MAX
-typedef __typeof__(BC_STRING_MAX) *n_4;
+typedef __typeof__(BC_STRING_MAX) *n_5;
 #endif
 #ifndef CHARCLASS_NAME_MAX
-typedef __typeof__(CHARCLASS_NAME_MAX) *n_5;
+typedef __typeof__(CHARCLASS_NAME_MAX) *n_6;
 #endif
 #ifndef CHAR_BIT
-typedef __typeof__(CHAR_BIT) *n_6;
+typedef __typeof__(CHAR_BIT) *n_7;
 #endif
 #ifndef CHAR_MAX
-typedef __typeof__(CHAR_MAX) *n_7;
+typedef __typeof__(CHAR_MAX) *n_8;
 #endif
 #ifndef CHAR_MIN
-typedef __typeof__(CHAR_MIN) *n_8;
+typedef __typeof__(CHAR_MIN) *n_9;
 #endif
 #ifndef CHILD_MAX
-typedef __typeof__(CHILD_MAX) *n_9;
+typedef __typeof__(CHILD_MAX) *n_10;
 #endif
 #ifndef COLL_WEIGHTS_MAX
-typedef __typeof__(COLL_WEIGHTS_MAX) *n_10;
+typedef __typeof__(COLL_WEIGHTS_MAX) *n_11;
 #endif
 #ifndef DELAYTIMER_MAX
-typedef __typeof__(DELAYTIMER_MAX) *n_11;
+typedef __typeof__(DELAYTIMER_MAX) *n_12;
 #endif
 #ifndef EXPR_NEST_MAX
-typedef __typeof__(EXPR_NEST_MAX) *n_12;
+typedef __typeof__(EXPR_NEST_MAX) *n_13;
 #endif
 #ifndef GETENTROPY_MAX
-typedef __typeof__(GETENTROPY_MAX) *n_13;
+typedef __typeof__(GETENTROPY_MAX) *n_14;
 #endif
 #ifndef INT_MAX
-typedef __typeof__(INT_MAX) *n_14;
+typedef __typeof__(INT_MAX) *n_15;
 #endif
 #ifndef INT_MIN
-typedef __typeof__(INT_MIN) *n_15;
+typedef __typeof__(INT_MIN) *n_16;
 #endif
 #ifndef LINE_MAX
-typedef __typeof__(LINE_MAX) *n_16;
+typedef __typeof__(LINE_MAX) *n_17;
 #endif
 #ifndef LINK_MAX
-typedef __typeof__(LINK_MAX) *n_17;
+typedef __typeof__(LINK_MAX) *n_18;
 #endif
 #ifndef LLONG_MAX
-typedef __typeof__(LLONG_MAX) *n_18;
+typedef __typeof__(LLONG_MAX) *n_19;
 #endif
 #ifndef LLONG_MIN
-typedef __typeof__(LLONG_MIN) *n_19;
+typedef __typeof__(LLONG_MIN) *n_20;
 #endif
 #ifndef LOGIN_NAME_MAX
-typedef __typeof__(LOGIN_NAME_MAX) *n_20;
+typedef __typeof__(LOGIN_NAME_MAX) *n_21;
 #endif
 #ifndef LONG_BIT
-typedef __typeof__(LONG_BIT) *n_21;
+typedef __typeof__(LONG_BIT) *n_22;
 #endif
 #ifndef LONG_MAX
-typedef __typeof__(LONG_MAX) *n_22;
+typedef __typeof__(LONG_MAX) *n_23;
 #endif
 #ifndef LONG_MIN
-typedef __typeof__(LONG_MIN) *n_23;
+typedef __typeof__(LONG_MIN) *n_24;
 #endif
 #ifndef MAX_CANON
-typedef __typeof__(MAX_CANON) *n_24;
+typedef __typeof__(MAX_CANON) *n_25;
 #endif
 #ifndef MAX_INPUT
-typedef __typeof__(MAX_INPUT) *n_25;
+typedef __typeof__(MAX_INPUT) *n_26;
 #endif
 #ifndef MB_LEN_MAX
-typedef __typeof__(MB_LEN_MAX) *n_26;
+typedef __typeof__(MB_LEN_MAX) *n_27;
 #endif
 #ifndef NAME_MAX
-typedef __typeof__(NAME_MAX) *n_27;
+typedef __typeof__(NAME_MAX) *n_28;
 #endif
 #ifndef NGROUPS_MAX
-typedef __typeof__(NGROUPS_MAX) *n_28;
+typedef __typeof__(NGROUPS_MAX) *n_29;
 #endif
 #ifndef NL_ARGMAX
-typedef __typeof__(NL_ARGMAX) *n_29;
+typedef __typeof__(NL_ARGMAX) *n_30;
 #endif
 #ifndef NL_LANGMAX
-typedef __typeof__(NL_LANGMAX) *n_30;
+typedef __typeof__(NL_LANGMAX) *n_31;
 #endif
 #ifndef NL_MSGMAX
-typedef __typeof__(NL_MSGMAX) *n_31;
+typedef __typeof__(NL_MSGMAX) *n_32;
 #endif
 #ifndef NL_SETMAX
-typedef __typeof__(NL_SETMAX) *n_32;
+typedef __typeof__(NL_SETMAX) *n_33;
 #endif
 #ifndef NL_TEXTMAX
-typedef __typeof__(NL_TEXTMAX) *n_33;
+typedef __typeof__(NL_TEXTMAX) *n_34;
 #endif
 #ifndef NSIG_MAX
-typedef __typeof__(NSIG_MAX) *n_34;
+typedef __typeof__(NSIG_MAX) *n_35;
 #endif
 #ifndef OPEN_MAX
-typedef __typeof__(OPEN_MAX) *n_35;
+typedef __typeof__(OPEN_MAX) *n_36;
 #endif
 #ifndef PATH_MAX
-typedef __typeof__(PATH_MAX) *n_36;
+typedef __typeof__(PATH_MAX) *n_37;
 #endif
 #ifndef PIPE_BUF
-typedef __typeof__(PIPE_BUF) *n_37;
+typedef __typeof__(PIPE_BUF) *n_38;
 #endif
 #ifndef PTHREAD_DESTRUCTOR_ITERATIONS
-typedef __typeof__(PTHREAD_DESTRUCTOR_ITERATIONS) *n_38;
+typedef __typeof__(PTHREAD_DESTRUCTOR_ITERATIONS) *n_39;
 #endif
 #ifndef PTHREAD_KEYS_MAX
-typedef __typeof__(PTHREAD_KEYS_MAX) *n_39;
+typedef __typeof__(PTHREAD_KEYS_MAX) *n_40;
 #endif
 #ifndef PTHREAD_STACK_MIN
-typedef __typeof__(PTHREAD_STACK_MIN) *n_40;
+typedef __typeof__(PTHREAD_STACK_MIN) *n_41;
 #endif
 #ifndef PTHREAD_THREADS_MAX
-typedef __typeof__(PTHREAD_THREADS_MAX) *n_41;
+typedef __typeof__(PTHREAD_THREADS_MAX) *n_42;
 #endif
 #ifndef RE_DUP_MAX
-typedef __typeof__(RE_DUP_MAX) *n_42;
+typedef __typeof__(RE_DUP_MAX) *n_43;
 #endif
 #ifndef SCHAR_MAX
-typedef __typeof__(SCHAR_MAX) *n_43;
+typedef __typeof__(SCHAR_MAX) *n_44;
 #endif
 #ifndef SCHAR_MIN
-typedef __typeof__(SCHAR_MIN) *n_44;
+typedef __typeof__(SCHAR_MIN) *n_45;
 #endif
 #ifndef SEM_VALUE_MAX
-typedef __typeof__(SEM_VALUE_MAX) *n_45;
+typedef __typeof__(SEM_VALUE_MAX) *n_46;
 #endif
 #ifndef SHRT_MAX
-typedef __typeof__(SHRT_MAX) *n_46;
+typedef __typeof__(SHRT_MAX) *n_47;
 #endif
 #ifndef SHRT_MIN
-typedef __typeof__(SHRT_MIN) *n_47;
+typedef __typeof__(SHRT_MIN) *n_48;
 #endif
 #ifndef SSIZE_MAX
-typedef __typeof__(SSIZE_MAX) *n_48;
+typedef __typeof__(SSIZE_MAX) *n_49;
 #endif
 #ifndef UCHAR_MAX
-typedef __typeof__(UCHAR_MAX) *n_49;
+typedef __typeof__(UCHAR_MAX) *n_50;
 #endif
 #ifndef UINT_MAX
-typedef __typeof__(UINT_MAX) *n_50;
+typedef __typeof__(UINT_MAX) *n_51;
 #endif
 #ifndef ULLONG_MAX
-typedef __typeof__(ULLONG_MAX) *n_51;
+typedef __typeof__(ULLONG_MAX) *n_52;
 #endif
 #ifndef ULONG_MAX
-typedef __typeof__(ULONG_MAX) *n_52;
+typedef __typeof__(ULONG_MAX) *n_53;
 #endif
 #ifndef USHRT_MAX
-typedef __typeof__(USHRT_MAX) *n_53;
+typedef __typeof__(USHRT_MAX) *n_54;
 #endif
 #ifndef WORD_BIT
-typedef __typeof__(WORD_BIT) *n_54;
+typedef __typeof__(WORD_BIT) *n_55;
 #endif
 #ifndef _POSIX2_BC_BASE_MAX
-typedef __typeof__(_POSIX2_BC_BASE_MAX) *n_55;
+typedef __typeof__(_POSIX2_BC_BASE_MAX) *n_56;
 #endif
 #ifndef _POSIX2_BC_DIM_MAX
-typedef __typeof__(_POSIX2_BC_DIM_MAX) *n_56;
+typedef __typeof__(_POSIX2_BC_DIM_MAX) *n_57;
 #endif
 #ifndef _POSIX2_BC_SCALE_MAX
-typedef __typeof__(_POSIX2_BC_SCALE_MAX) *n_57;
+typedef __typeof__(_POSIX2_BC_SCALE_MAX) *n_58;
 #endif
 #ifndef _POSIX2_BC_STRING_MAX
-typedef __typeof__(_POSIX2_BC_STRING_MAX) *n_58;
+typedef __typeof__(_POSIX2_BC_STRING_MAX) *n_59;
 #endif
 #ifndef _POSIX2_CHARCLASS_NAME_MAX
-typedef __typeof__(_POSIX2_CHARCLASS_NAME_MAX) *n_59;
+typedef __typeof__(_POSIX2_CHARCLASS_NAME_MAX) *n_60;
 #endif
 #ifndef _POSIX2_COLL_WEIGHTS_MAX
-typedef __typeof__(_POSIX2_COLL_WEIGHTS_MAX) *n_60;
+typedef __typeof__(_POSIX2_COLL_WEIGHTS_MAX) *n_61;
 #endif
 #ifndef _POSIX2_EXPR_NEST_MAX
-typedef __typeof__(_POSIX2_EXPR_NEST_MAX) *n_61;
+typedef __typeof__(_POSIX2_EXPR_NEST_MAX) *n_62;
 #endif
 #ifndef _POSIX2_LINE_MAX
-typedef __typeof__(_POSIX2_LINE_MAX) *n_62;
+typedef __typeof__(_POSIX2_LINE_MAX) *n_63;
 #endif
 #ifndef _POSIX2_RE_DUP_MAX
-typedef __typeof__(_POSIX2_RE_DUP_MAX) *n_63;
+typedef __typeof__(_POSIX2_RE_DUP_MAX) *n_64;
 #endif
 #ifndef _POSIX_AIO_LISTIO_MAX
-typedef __typeof__(_POSIX_AIO_LISTIO_MAX) *n_64;
+typedef __typeof__(_POSIX_AIO_LISTIO_MAX) *n_65;
 #endif
 #ifndef _POSIX_AIO_MAX
-typedef __typeof__(_POSIX_AIO_MAX) *n_65;
+typedef __typeof__(_POSIX_AIO_MAX) *n_66;
 #endif
 #ifndef _POSIX_ARG_MAX
-typedef __typeof__(_POSIX_ARG_MAX) *n_66;
+typedef __typeof__(_POSIX_ARG_MAX) *n_67;
 #endif
 #ifndef _POSIX_CHILD_MAX
-typedef __typeof__(_POSIX_CHILD_MAX) *n_67;
+typedef __typeof__(_POSIX_CHILD_MAX) *n_68;
 #endif
 #ifndef _POSIX_CLOCKRES_MIN
-typedef __typeof__(_POSIX_CLOCKRES_MIN) *n_68;
+typedef __typeof__(_POSIX_CLOCKRES_MIN) *n_69;
 #endif
 #ifndef _POSIX_DELAYTIMER_MAX
-typedef __typeof__(_POSIX_DELAYTIMER_MAX) *n_69;
+typedef __typeof__(_POSIX_DELAYTIMER_MAX) *n_70;
 #endif
 #ifndef _POSIX_HOST_NAME_MAX
-typedef __typeof__(_POSIX_HOST_NAME_MAX) *n_70;
+typedef __typeof__(_POSIX_HOST_NAME_MAX) *n_71;
 #endif
 #ifndef _POSIX_LINK_MAX
-typedef __typeof__(_POSIX_LINK_MAX) *n_71;
+typedef __typeof__(_POSIX_LINK_MAX) *n_72;
 #endif
 #ifndef _POSIX_LOGIN_NAME_MAX
-typedef __typeof__(_POSIX_LOGIN_NAME_MAX) *n_72;
+typedef __typeof__(_POSIX_LOGIN_NAME_MAX) *n_73;
 #endif
 #ifndef _POSIX_MAX_CANON
-typedef __typeof__(_POSIX_MAX_CANON) *n_73;
+typedef __typeof__(_POSIX_MAX_CANON) *n_74;
 #endif
 #ifndef _POSIX_MAX_INPUT
-typedef __typeof__(_POSIX_MAX_INPUT) *n_74;
+typedef __typeof__(_POSIX_MAX_INPUT) *n_75;
 #endif
 #ifndef _POSIX_MQ_OPEN_MAX
-typedef __typeof__(_POSIX_MQ_OPEN_MAX) *n_75;
+typedef __typeof__(_POSIX_MQ_OPEN_MAX) *n_76;
 #endif
 #ifndef _POSIX_MQ_PRIO_MAX
-typedef __typeof__(_POSIX_MQ_PRIO_MAX) *n_76;
+typedef __typeof__(_POSIX_MQ_PRIO_MAX) *n_77;
 #endif
 #ifndef _POSIX_NAME_MAX
-typedef __typeof__(_POSIX_NAME_MAX) *n_77;
+typedef __typeof__(_POSIX_NAME_MAX) *n_78;
 #endif
 #ifndef _POSIX_NGROUPS_MAX
-typedef __typeof__(_POSIX_NGROUPS_MAX) *n_78;
+typedef __typeof__(_POSIX_NGROUPS_MAX) *n_79;
 #endif
 #ifndef _POSIX_OPEN_MAX
-typedef __typeof__(_POSIX_OPEN_MAX) *n_79;
+typedef __typeof__(_POSIX_OPEN_MAX) *n_80;
 #endif
 #ifndef _POSIX_PATH_MAX
-typedef __typeof__(_POSIX_PATH_MAX) *n_80;
+typedef __typeof__(_POSIX_PATH_MAX) *n_81;
 #endif
 #ifndef _POSIX_PIPE_BUF
-typedef __typeof__(_POSIX_PIPE_BUF) *n_81;
+typedef __typeof__(_POSIX_PIPE_BUF) *n_82;
 #endif
 #ifndef _POSIX_RE_DUP_MAX
-typedef __typeof__(_POSIX_RE_DUP_MAX) *n_82;
+typedef __typeof__(_POSIX_RE_DUP_MAX) *n_83;
 #endif
 #ifndef _POSIX_RTSIG_MAX
-typedef __typeof__(_POSIX_RTSIG_MAX) *n_83;
+typedef __typeof__(_POSIX_RTSIG_MAX) *n_84;
 #endif
 #ifndef _POSIX_SEM_NSEMS_MAX
-typedef __typeof__(_POSIX_SEM_NSEMS_MAX) *n_84;
+typedef __typeof__(_POSIX_SEM_NSEMS_MAX) *n_85;
 #endif
 #ifndef _POSIX_SEM_VALUE_MAX
-typedef __typeof__(_POSIX_SEM_VALUE_MAX) *n_85;
+typedef __typeof__(_POSIX_SEM_VALUE_MAX) *n_86;
 #endif
 #ifndef _POSIX_SIGQUEUE_MAX
-typedef __typeof__(_POSIX_SIGQUEUE_MAX) *n_86;
+typedef __typeof__(_POSIX_SIGQUEUE_MAX) *n_87;
 #endif
 #ifndef _POSIX_SSIZE_MAX
-typedef __typeof__(_POSIX_SSIZE_MAX) *n_87;
+typedef __typeof__(_POSIX_SSIZE_MAX) *n_88;
 #endif
 #ifndef _POSIX_STREAM_MAX
-typedef __typeof__(_POSIX_STREAM_MAX) *n_88;
+typedef __typeof__(_POSIX_STREAM_MAX) *n_89;
 #endif
 #ifndef _POSIX_SYMLINK_MAX
-typedef __typeof__(_POSIX_SYMLINK_MAX) *n_89;
+typedef __typeof__(_POSIX_SYMLINK_MAX) *n_90;
 #endif
 #ifndef _POSIX_SYMLOOP_MAX
-typedef __typeof__(_POSIX_SYMLOOP_MAX) *n_90;
+typedef __typeof__(_POSIX_SYMLOOP_MAX) *n_91;
 #endif
 #ifndef _POSIX_THREAD_DESTRUCTOR_ITERATIONS
-typedef __typeof__(_POSIX_THREAD_DESTRUCTOR_ITERATIONS) *n_91;
+typedef __typeof__(_POSIX_THREAD_DESTRUCTOR_ITERATIONS) *n_92;
 #endif
 #ifndef _POSIX_THREAD_KEYS_MAX
-typedef __typeof__(_POSIX_THREAD_KEYS_MAX) *n_92;
+typedef __typeof__(_POSIX_THREAD_KEYS_MAX) *n_93;
 #endif
 #ifndef _POSIX_THREAD_THREADS_MAX
-typedef __typeof__(_POSIX_THREAD_THREADS_MAX) *n_93;
+typedef __typeof__(_POSIX_THREAD_THREADS_MAX) *n_94;
 #endif
 #ifndef _POSIX_TIMER_MAX
-typedef __typeof__(_POSIX_TIMER_MAX) *n_94;
+typedef __typeof__(_POSIX_TIMER_MAX) *n_95;
 #endif
 #ifndef _POSIX_TTY_NAME_MAX
-typedef __typeof__(_POSIX_TTY_NAME_MAX) *n_95;
+typedef __typeof__(_POSIX_TTY_NAME_MAX) *n_96;
 #endif
 #ifndef _POSIX_TZNAME_MAX
-typedef __typeof__(_POSIX_TZNAME_MAX) *n_96;
+typedef __typeof__(_POSIX_TZNAME_MAX) *n_97;
 #endif
 #ifndef _XOPEN_IOV_MAX
-typedef __typeof__(_XOPEN_IOV_MAX) *n_97;
+typedef __typeof__(_XOPEN_IOV_MAX) *n_98;
 #endif
 #ifndef _XOPEN_NAME_MAX
-typedef __typeof__(_XOPEN_NAME_MAX) *n_98;
+typedef __typeof__(_XOPEN_NAME_MAX) *n_99;
 #endif
 #ifndef _XOPEN_PATH_MAX
-typedef __typeof__(_XOPEN_PATH_MAX) *n_99;
+typedef __typeof__(_XOPEN_PATH_MAX) *n_100;
 #endif
 #ifdef DBL_DIG
 #error "DBL_DIG is visible"

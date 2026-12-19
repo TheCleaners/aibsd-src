@@ -887,6 +887,27 @@ ext2fs_readlink(void *v)
 /*
  * Advisory record locking support
  */
+/*
+ * pathconf: as UFS, but an inode keeps nanoseconds only when it is
+ * large enough for the extra time fields.
+ */
+int
+ext2fs_pathconf(void *v)
+{
+	struct vop_pathconf_args /* {
+		struct vnode	*a_vp;
+		int		a_name;
+		register_t	*a_retval;
+	} */ *ap = v;
+	struct inode *ip = VTOI(ap->a_vp);
+
+	if (ap->a_name != _PC_TIMESTAMP_RESOLUTION)
+		return ufs_pathconf(v);
+	*ap->a_retval = EXT2_DINODE_FITS(ip->i_din.e2fs_din, e2di_mtime_extra,
+	    EXT2_DINODE_SIZE(ip->i_e2fs)) ? 1 : 1000000000;
+	return 0;
+}
+
 int
 ext2fs_advlock(void *v)
 {
@@ -1108,7 +1129,7 @@ const struct vnodeopv_entry_desc ext2fs_vnodeop_entries[] = {
 	{ &vop_strategy_desc, ufs_strategy },		/* strategy */
 	{ &vop_print_desc, ufs_print },			/* print */
 	{ &vop_islocked_desc, genfs_islocked },		/* islocked */
-	{ &vop_pathconf_desc, ufs_pathconf },		/* pathconf */
+	{ &vop_pathconf_desc, ext2fs_pathconf },	/* pathconf */
 	{ &vop_advlock_desc, ext2fs_advlock },		/* advlock */
 	{ &vop_bwrite_desc, vn_bwrite },		/* bwrite */
 	{ &vop_getpages_desc, genfs_getpages },		/* getpages */

@@ -1650,6 +1650,10 @@ rump_vop_pathconf(void *v)
 	case _PC_2_SYMLINKS:
 		*retval = 1;
 		return 0;
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* timestamps are kept in nanoseconds */
+		*retval = 1;
+		return 0;
 	default:
 		return EINVAL;
 	}

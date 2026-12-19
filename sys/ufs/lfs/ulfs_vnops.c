@@ -1152,6 +1152,10 @@ ulfs_pathconf(void *v)
 	case _PC_2_SYMLINKS:
 		*ap->a_retval = 1;
 		return (0);
+	case _PC_TIMESTAMP_RESOLUTION:
+		/* inodes keep nanoseconds */
+		*ap->a_retval = 1;
+		return 0;
 	default:
 		return (EINVAL);
 	}
