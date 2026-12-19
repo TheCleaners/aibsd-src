@@ -6,3 +6,5 @@ a\(*\)b		b	a*b	a*b
 a\(**\)b	b	ab	ab
 *a		b	*a	*a
 **a		b	a	a
+***a		bC	BADRPT
+a\(***\)b	bC	BADRPT

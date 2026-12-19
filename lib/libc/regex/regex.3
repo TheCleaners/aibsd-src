@@ -712,14 +712,13 @@ The
 .Fa str
 argument contains the source string to apply the transformation to.
 .Sh IMPLEMENTATION CHOICES
-There are a number of decisions that
 .St -p1003.1-2024
-leaves up to the implementor,
-either by explicitly saying
-.Dq undefined
-or by virtue of them being
-forbidden by the RE grammar.
-This implementation treats them as follows.
+leaves some behaviour implementation-defined and some undefined,
+either explicitly or by not giving a construct a place in the RE
+grammar.
+Where it is undefined, this implementation gives a meaning only where
+implementations agree on a useful one, and otherwise rejects the RE
+rather than guess.
 .Pp
 See
 .Xr re_format 7
@@ -730,50 +729,146 @@ except insofar as memory is limited.
 Matching takes time linear in the length of the string for REs
 without back-references; REs with back-references are matched by
 backtracking.
+.Ss Implementation-defined behaviour
+In a basic RE,
+.Ql \e+ ,
+.Ql \e?
+and
+.Ql \e|
+are the extended RE operators
+.Ql + ,
+.Ql \&?
+and
+.Ql \&| .
+Other systems may take them as ordinary characters;
+.Ql \e{1,\e}
+and
+.Ql \e{0,1\e}
+are the portable spellings of
+.Ql \e+
+and
+.Ql \e? .
 .Pp
-A backslashed character other than one given a meaning by the standard
-or listed under
+.Ql \&^
+and
+.Ql \&$
+beginning and ending subexpressions in basic REs are anchors,
+not ordinary characters.
+.Pp
+.Dv RE_DUP_MAX ,
+the limit on repetition counts in bounded repetitions, is 255.
+.Pp
+A range expression whose end point collates before its start point,
+such as
+.Ql [z-a] ,
+is a
+.Dv REG_ERANGE
+error.
+.Ss Undefined constructs that are errors
+A repetition operator
+.Po
+.Ql * ,
+.Ql + ,
+.Ql \&? ,
+a bound, or in a basic RE
+.Ql \e+
+and
+.Ql \e?
+.Pc
+with nothing to repeat is a
+.Dv REG_BADRPT
+error: in an extended RE at the start of the RE or of a subexpression,
+or after
+.Ql \&| ;
+in a basic RE a bound or
+.Ql \e+
+or
+.Ql \e?
+in those places.
+A
+.Ql *
+that starts a basic RE or subexpression
+.Pq after a possible Ql ^
+is an ordinary character, as the standard has it.
+.Pp
+A repetition operator after another one is a
+.Dv REG_BADRPT
+error
+.Po
+.Ql a** ,
+.Ql a{1}{2} ,
+.Ql a*{2} ,
+.Ql a*??
+.Pc ,
+except for the repetition modifier
+.Ql \&?
+after a repetition in an extended RE.
+.Pp
+A repetition of an anchor or word boundary
+.Po
+.Ql ^* ,
+.Ql \eb+
+.Pc
+is a
+.Dv REG_BADRPT
+error.
+A parenthesized subexpression may be repeated whatever it contains.
+.Pp
+A
+.Ql \&{
+in an extended RE that does not start a valid bound is an error:
+.Dv REG_EBRACE
+if the
+.Ql \&}
+is missing,
+.Dv REG_BADBR
+if the contents are not a bound.
+.Pp
+A backslash before a letter that has no meaning listed here or under
 .Dv REG_GNU
-is taken as an ordinary character.
+is a
+.Dv REG_EESCAPE
+error, so that such letters stay free for new escapes.
+.Pp
+A range that starts where another ends, such as
+.Ql [a-m-o] ,
+is a
+.Dv REG_ERANGE
+error.
 .Pp
 Any unmatched
 .Ql \&[
 is a
 .Dv REG_EBRACK
 error.
-.Pp
-.Dv RE_DUP_MAX ,
-the limit on repetition counts in bounded repetitions, is 255.
-.Pp
-In an extended RE,
-.Ql \&?
-after a repetition is the repetition modifier.
-Other sequences of repetition operators apply one after the other
+.Ss Undefined constructs that are extensions
+An empty alternative
 .Po
-.Ql a**
+.Ql a||b ,
+.Ql (a|)b ,
+.Ql \&|a
+.Pc
+and an empty RE match the empty string, as does
+.Ql () .
+.Pp
+A bound may leave out its minimum:
+.Ql a{,3}
 is
-.Ql a*
+.Ql a{0,3} .
+.Pp
+A backslash before any other character that is not a letter makes it
+an ordinary character
+.Po
+.Ql \e/ ,
+.Ql \e-
 .Pc .
-A repetition operator that begins an expression or subexpression,
-or follows
-.Ql \&^
-or
-.Ql \&| ,
-is an ordinary character.
 .Pp
-Empty alternatives and an empty RE match the empty string.
-.Pp
-A
-.Ql \&{
-followed by a digit is considered the beginning of bounds for a
-bounded repetition, which must then follow the syntax for bounds.
-.Pp
-.Ql \&^
+The escapes listed under
+.Dv REG_GNU ,
+.Ql [[:<:]]
 and
-.Ql \&$
-beginning and ending subexpressions in obsolete
-.Pq Dq basic
-REs are anchors, not ordinary characters.
+.Ql [[:>:]]
+are always recognized.
 .Pp
 Strings longer than
 .Dv INT_MAX
@@ -859,6 +954,16 @@ The matching engine is now TRE, written by
 .An Ville Laurikari ,
 which brought the repetition modifier and
 .Dv REG_MINIMAL .
+With it, constructs the standard leaves undefined that were accepted
+before, such as
+.Ql a**
+and a leading repetition operator in an extended RE, became errors,
+and
+.Ql \e+ ,
+.Ql \e?
+and
+.Ql \e|
+in basic REs, ordinary characters before, became operators.
 .Pp
 The
 .Fn regnsub

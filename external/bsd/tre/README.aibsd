@@ -19,12 +19,18 @@ Local files, outside dist/:
 		collating symbols and equivalence classes ([.x.],
 		[=x=], the portable character set names), also as
 		range endpoints; [[:<:]] and [[:>:]] word bounds;
-		the repetition modifiers and '**' only in EREs; '*'
+		the repetition modifiers only in EREs; '*'
 		an ordinary character at the start of a BRE, after
 		\( and after an initial ^; a back-reference must name
 		a subexpression closed before it; an unterminated
 		[: is REG_EBRACK; \v; a subexpression under {0,0}
-		reported unmatched
+		reported unmatched.  And a policy for what POSIX leaves
+		undefined (documented in regex(3)): a repetition with
+		nothing to repeat, after another repetition (other
+		than the modifier '?') or of an anchor is
+		REG_BADRPT; a backslash before a letter without a
+		meaning is REG_EESCAPE; BRE \+, \? and \| are
+		operators, an implementation-defined choice
 	bin/agrep.c
 		NetBSD's agrep, which checks for binary files and
 		searches directories; upstream's src/agrep.c is not

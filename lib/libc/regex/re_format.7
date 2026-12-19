@@ -70,11 +70,13 @@ may not be fully portable to other
 .St -p1003.2
 implementations.
 .Ss Extended regular expressions
-A (modern) RE is one\*(DG or more non-empty\*(DG
+A (modern) RE is one or more
 .Em branches ,
 separated by
 .Ql \&| .
 It matches anything that matches one of the branches.
+A branch may be empty\*(DG and then matches the null string;
+so does an empty RE\*(DG.
 .Pp
 A branch is one\*(DG or more
 .Em pieces ,
@@ -186,16 +188,39 @@ followed by one of the characters
 (matching that character taken as an ordinary character),
 a
 .Ql \e
-followed by any other character\*(DG
+followed by any other character that is not a letter\*(DG
 (matching that character taken as an ordinary character,
 as if the
 .Ql \e
 had not been present\*(DG),
 or a single character with no other significance (matching that character).
 A
+.Ql \e
+followed by a letter without a meaning listed in
+.Xr regex 3
+is an error\*(DG.
+A
 .Ql \&{
-followed by a character other than a digit is an ordinary
-character, not the beginning of a bound\*(DG.
+that does not begin a valid bound is an error\*(DG;
+a bound may leave out its minimum\*(DG
+.Po
+.Ql {,3}
+is
+.Ql {0,3}
+.Pc .
+A
+.Ql \&* ,
+.Ql \&+ ,
+.Ql \&?
+or bound with nothing to repeat
+(at the start of an RE or subexpression, or after
+.Ql \&| ,
+.Ql \&^
+or
+.Ql \&$ ) ,
+or after another one other than the modifier
+.Ql \&? ,
+is an error\*(DG.
 It is illegal to end an RE with
 .Ql \e .
 .Pp
@@ -432,20 +457,28 @@ POSIX-compliant.
 Obsolete
 .Pq Dq basic
 regular expressions differ in several respects.
-.Ql \&|
-is an ordinary character and there is no equivalent
-for its functionality.
+.Ql \&| ,
 .Ql \&+
 and
 .Ql ?\&
-are ordinary characters, and their functionality
-can be expressed using bounds
+are ordinary characters;
+.Ql \e| ,
+.Ql \e+
+and
+.Ql \e?
+are the alternation and repetition operators of modern REs\*(DG
 .Po
-.Ql {1,}
-or
-.Ql {0,1}
-respectively
+the standard leaves them to the implementation;
+in some other systems they are ordinary characters, and
+.Ql \e{1,\e}
+and
+.Ql \e{0,1\e}
+are the portable spellings of
+.Ql \e+
+and
+.Ql \e?
 .Pc .
+There is no repetition modifier.
 Also note that
 .Ql x+
 in modern REs is equivalent to

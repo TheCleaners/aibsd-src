@@ -964,19 +964,14 @@ tre_parse_bound(tre_parse_ctx_t *ctx, tre_ast_node_t **result)
     }
 
 
-  /* Parse trailing '?' marking minimal repetition. */
-  if (r < ctx->re_end)
+  /* Parse trailing '?' marking minimal repetition (EREs only; in a BRE
+     '?' is an ordinary character).  The caller rejects any repetition
+     operator after it. */
+  if ((ctx->cflags & REG_EXTENDED) && r < ctx->re_end
+      && *r == CHAR_QUESTIONMARK)
     {
-      if (*r == CHAR_QUESTIONMARK)
-	{
-	  minimal = !(ctx->cflags & REG_UNGREEDY);
-	  r++;
-	}
-      else if (*r == CHAR_STAR || *r == CHAR_PLUS)
-	{
-	  /* These are reserved for future extensions. */
-	  return REG_BADRPT;
-	}
+      minimal = !(ctx->cflags & REG_UNGREEDY);
+      r++;
     }
 
   /* Create the AST node(s). */
@@ -1090,6 +1085,33 @@ typedef enum {
 } tre_parse_re_stack_symbol_t;
 
 
+/* Is ctx->re at a repetition operator?  In BREs "\\+" and "\\?" are
+   repetitions too (an implementation-defined choice of XBD 9.3.6). */
+static int
+tre_at_dupl(const tre_parse_ctx_t *ctx)
+{
+  const tre_char_t *r = ctx->re;
+
+  if (r >= ctx->re_end)
+    return 0;
+  if (ctx->cflags & REG_EXTENDED)
+    return *r == CHAR_STAR || *r == CHAR_PLUS || *r == CHAR_QUESTIONMARK
+      || *r == CHAR_LBRACE;
+  if (*r == CHAR_STAR)
+    return 1;
+  return *r == CHAR_BACKSLASH && r + 1 < ctx->re_end
+    && (r[1] == CHAR_LBRACE || r[1] == CHAR_PLUS
+	|| r[1] == CHAR_QUESTIONMARK);
+}
+
+/* Is the node an assertion (^, $, word boundaries)? */
+static int
+tre_is_assertion(const tre_ast_node_t *node)
+{
+  return node != NULL && node->type == LITERAL
+    && ((const tre_literal_t *)node->obj)->code_min == ASSERTION;
+}
+
 reg_errcode_t
 tre_parse(tre_parse_ctx_t *ctx)
 {
@@ -1129,9 +1151,9 @@ tre_parse(tre_parse_ctx_t *ctx)
 	case PARSE_RE:
 	  /* Parse a full regexp.  A regexp is one or more branches,
 	     separated by the union operator `|'. */
+	  /* BREs have "\\|" (implementation-defined, XBD 9.3.6). */
 #ifdef REG_LITERAL
-	  if (!(ctx->cflags & REG_LITERAL)
-	      && ctx->cflags & REG_EXTENDED)
+	  if (!(ctx->cflags & REG_LITERAL))
 #endif /* REG_LITERAL */
 	    STACK_PUSHX(stack, int, PARSE_UNION);
 	  STACK_PUSHX(stack, int, PARSE_BRANCH);
@@ -1167,6 +1189,10 @@ tre_parse(tre_parse_ctx_t *ctx)
 #endif /* REG_LITERAL */
 		if (ctx->cflags & REG_EXTENDED && c == CHAR_PIPE)
 		  break;
+		if (!(ctx->cflags & REG_EXTENDED) && c == CHAR_BACKSLASH
+		    && ctx->re + 1 < ctx->re_end
+		    && *(ctx->re + 1) == CHAR_PIPE)
+		  break;
 		if ((ctx->cflags & REG_EXTENDED
 		     && c == CHAR_RPAREN && depth > 0)
 		    || (!(ctx->cflags & REG_EXTENDED)
@@ -1179,8 +1205,6 @@ tre_parse(tre_parse_ctx_t *ctx)
 		    DPRINT(("tre_parse:	  group end: '%.*" STRF "'\n",
 			    REST(ctx->re)));
 		    depth--;
-		    if (!(ctx->cflags & REG_EXTENDED))
-		      ctx->re += 2;
 		    break;
 		  }
 #ifdef REG_LITERAL
@@ -1228,7 +1252,25 @@ tre_parse(tre_parse_ctx_t *ctx)
 #endif /* REG_LITERAL */
 	  switch (*ctx->re)
 	    {
+	    case CHAR_BACKSLASH:
+	      /* In a BRE, "\\)" ends the group and "\\|" separates
+		 alternatives. */
+	      if ((ctx->cflags & REG_EXTENDED) || ctx->re + 1 >= ctx->re_end)
+		break;
+	      if (*(ctx->re + 1) == CHAR_RPAREN)
+		{
+		  ctx->re += 2;
+		  break;
+		}
+	      if (*(ctx->re + 1) != CHAR_PIPE)
+		break;
+	      ctx->re++;
+	      goto parse_union;
+
 	    case CHAR_PIPE:
+	      if (!(ctx->cflags & REG_EXTENDED))
+		break;
+	    parse_union:
 	      DPRINT(("tre_parse:	union: '%.*" STRF "'\n",
 		      REST(ctx->re)));
 	      STACK_PUSHX(stack, int, PARSE_UNION);
@@ -1239,7 +1281,8 @@ tre_parse(tre_parse_ctx_t *ctx)
 	      break;
 
 	    case CHAR_RPAREN:
-	      ctx->re++;
+	      if (ctx->cflags & REG_EXTENDED)
+		ctx->re++;
 	      break;
 
 	    default:
@@ -1283,6 +1326,11 @@ tre_parse(tre_parse_ctx_t *ctx)
 			  && ctx->re[-3] == CHAR_BACKSLASH
 			  && ctx->re[-2] == CHAR_LPAREN)))
 		break;
+	    parse_star:
+	      /* Repeating an anchor or a word boundary is undefined
+		 (XBD 9.4.6): reject it. */
+	      if (tre_is_assertion(result) && result->submatch_id < 0)
+		return REG_BADRPT;
 	      {
 		tre_ast_node_t *tmp_node;
 		int minimal = (ctx->cflags & REG_UNGREEDY) ? 1 : 0;
@@ -1296,24 +1344,25 @@ tre_parse(tre_parse_ctx_t *ctx)
 		  rep_min = 1;
 		if (*ctx->re == CHAR_QUESTIONMARK)
 		  rep_max = 1;
+		if (*ctx->re == CHAR_BACKSLASH)
+		  {
+		    /* BRE "\\+" or "\\?". */
+		    ctx->re++;
+		    if (*ctx->re == CHAR_PLUS)
+		      rep_min = 1;
+		    else
+		      rep_max = 1;
+		  }
 #ifdef TRE_DEBUG
 		tmp_re = ctx->re;
 #endif
 
-		/* In a BRE, '?' and '+' after '*' are ordinary characters. */
-		if (ctx->re + 1 < ctx->re_end && (ctx->cflags & REG_EXTENDED))
+		/* A trailing '?' asks for the shortest match (EREs only). */
+		if (ctx->re + 1 < ctx->re_end && (ctx->cflags & REG_EXTENDED)
+		    && *(ctx->re + 1) == CHAR_QUESTIONMARK)
 		  {
-		    if (*(ctx->re + 1) == CHAR_QUESTIONMARK)
-		      {
-			minimal = !(ctx->cflags & REG_UNGREEDY);
-			ctx->re++;
-		      }
-		    else if (*(ctx->re + 1) == CHAR_STAR
-			     || *(ctx->re + 1) == CHAR_PLUS)
-		      {
-			/* These are reserved for future extensions. */
-			return REG_BADRPT;
-		      }
+		    minimal = !(ctx->cflags & REG_UNGREEDY);
+		    ctx->re++;
 		  }
 
 		DPRINT(("tre_parse: %s star: '%.*" STRF "'\n",
@@ -1324,12 +1373,16 @@ tre_parse(tre_parse_ctx_t *ctx)
 		if (tmp_node == NULL)
 		  return REG_ESPACE;
 		result = tmp_node;
-		STACK_PUSHX(stack, int, PARSE_POSTFIX);
+		/* Adjacent repetition operators are undefined (XBD 9.3.6,
+		   9.4.6): reject them rather than guess. */
+		if (tre_at_dupl(ctx))
+		  return REG_BADRPT;
 	      }
 	      break;
 
 	    case CHAR_BACKSLASH:
-	      /* "\{" is special without REG_EXTENDED */
+	      /* "\{" is special without REG_EXTENDED; so are "\+" and "\?",
+		 an implementation-defined choice (XBD 9.3.6). */
 	      if (!(ctx->cflags & REG_EXTENDED)
 		  && ctx->re + 1 < ctx->re_end
 		  && *(ctx->re + 1) == CHAR_LBRACE)
@@ -1337,8 +1390,12 @@ tre_parse(tre_parse_ctx_t *ctx)
 		  ctx->re++;
 		  goto parse_brace;
 		}
-	      else
-		break;
+	      if (!(ctx->cflags & REG_EXTENDED)
+		  && ctx->re + 1 < ctx->re_end
+		  && (*(ctx->re + 1) == CHAR_PLUS
+		      || *(ctx->re + 1) == CHAR_QUESTIONMARK))
+		goto parse_star;
+	      break;
 
 	    case CHAR_LBRACE:
 	      /* "{" is literal without REG_EXTENDED */
@@ -1348,12 +1405,15 @@ tre_parse(tre_parse_ctx_t *ctx)
 	    parse_brace:
 	      DPRINT(("tre_parse:	bound: '%.*" STRF "'\n",
 		      REST(ctx->re)));
+	      if (tre_is_assertion(result) && result->submatch_id < 0)
+		return REG_BADRPT;
 	      ctx->re++;
 
 	      status = tre_parse_bound(ctx, &result);
 	      if (status != REG_OK)
 		return status;
-	      STACK_PUSHX(stack, int, PARSE_POSTFIX);
+	      if (tre_at_dupl(ctx))
+		return REG_BADRPT;
 	      break;
 	    }
 	  break;
@@ -1566,6 +1626,18 @@ tre_parse(tre_parse_ctx_t *ctx)
 		  if (*ctx->re == CHAR_RPAREN)
 		      goto atom_rparen;
 		  ctx->re--;
+		  /* A repetition with nothing to repeat is undefined
+		     (XBD 9.3.6): reject it.  An empty alternative before
+		     "\|" matches the empty string, as in EREs. */
+		  if (tre_at_dupl(ctx))
+		    return REG_BADRPT;
+		  if (*(ctx->re + 1) == CHAR_PIPE)
+		    {
+		      result = tre_ast_new_literal(ctx->mem, EMPTY, -1);
+		      if (result == NULL)
+			return REG_ESPACE;
+		      break;
+		    }
 		}
 
 	      /* If a macro is used, parse the expanded macro recursively. */
@@ -1700,6 +1772,15 @@ tre_parse(tre_parse_ctx_t *ctx)
 		      ctx->max_backref = MAX(val, ctx->max_backref);
 		      ctx->re++;
 		    }
+		  else if ((*ctx->re >= L'a' && *ctx->re <= L'z')
+			   || (*ctx->re >= L'A' && *ctx->re <= L'Z'))
+		    {
+		      /* An escaped ordinary character is undefined
+			 (XBD 9.3.2, 9.4.2).  Letters without a meaning
+			 here are kept for future escapes: reject them, so
+			 that an RE never changes its meaning silently. */
+		      return REG_EESCAPE;
+		    }
 		  else
 		    {
 		      /* Escaped character. */
@@ -1801,11 +1882,21 @@ tre_parse(tre_parse_ctx_t *ctx)
 		}
 
 
-	      /* We are expecting an atom.  If the subexpression (or the whole
-		 regexp) ends here, we interpret it as an empty expression
-		 (which matches an empty string).  In a BRE, a '*' where an
-		 atom is expected (at the start, after "\(" or "^") is an
-		 ordinary character (XBD 9.3.3).  */
+	      /* We are expecting an atom.  An ERE repetition operator here
+		 has nothing to repeat, which is undefined (XBD 9.4.6):
+		 reject it.  In a BRE, a '*' where an atom is expected (at
+		 the start, after "\(" or "^") is an ordinary character
+		 (XBD 9.3.3).  */
+	      if (ctx->re < ctx->re_end && (ctx->cflags & REG_EXTENDED)
+#ifdef REG_LITERAL
+		  && !(ctx->cflags & REG_LITERAL)
+#endif /* REG_LITERAL */
+		  && tre_at_dupl(ctx))
+		return REG_BADRPT;
+
+	      /* If the subexpression (or the whole regexp) ends here, or
+		 an alternative is empty, we interpret it as an empty
+		 expression (which matches an empty string).  */
 	      if (ctx->re >= ctx->re_end || (
 		  (!(ctx->cflags & REG_EXTENDED) && *ctx->re == CHAR_STAR) ? 0 :
 #ifdef REG_LITERAL

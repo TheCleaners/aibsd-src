@@ -2,7 +2,8 @@
 # unclosed and with missing values are now errors
 #{		&	{	{
 #{abc		&	{abc	{abc
-{1		C	EBRACE
+{1		C	BADRPT
+{1}		C	BADRPT
 #a{b		&	a{b	a{b
 a{1}b		-	ab	ab
 a\{1\}b		b	ab	ab

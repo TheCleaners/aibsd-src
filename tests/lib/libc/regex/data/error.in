@@ -1,10 +1,36 @@
 # certain syntax errors and non-errors
-# Constructs whose meaning POSIX leaves undefined (empty alternatives,
-# a repetition with nothing to repeat, adjacent duplications) are
-# accepted, as in GNU regex, and not listed here.
+# Where POSIX leaves a construct undefined, an empty alternative or an
+# empty RE matches the empty string; a repetition with nothing to repeat
+# and adjacent repetitions are errors.
+|		-	abc	@abc
 |		b	|	|
+*		C	BADRPT
 *		b	*	*
++		C	BADRPT
+?		C	BADRPT
+\+		bC	BADRPT
+\?		bC	BADRPT
+""		-	abc	@abc
 ()		-	abc	@abc
 \(\)		b	abc	@abc
+a||b		-	b	b
+|ab		-	ab	ab
+ab|		-	ab	ab
+(|a)b		-	ab	ab
+(a|)b		-	b	b
+\|ab		b	ab	ab
+(*a)		C	BADRPT
+(+a)		C	BADRPT
 (?a)		C	BADPAT
+({1}a)		C	BADRPT
+\(\{1\}a\)	bC	BADRPT
+(a|*b)		C	BADRPT
+(a|+b)		C	BADRPT
+(a|?b)		C	BADRPT
+(a|{1}b)	C	BADRPT
+^*		C	BADRPT
 ^*		b	*	*
+^+		C	BADRPT
+^?		C	BADRPT
+^{1}		C	BADRPT
+^\{1\}		bC	BADRPT

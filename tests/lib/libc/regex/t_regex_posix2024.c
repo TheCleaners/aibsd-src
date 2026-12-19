@@ -32,8 +32,9 @@
  * regcomp(3) and regexec(3) as POSIX.1-2024 has them: the repetition
  * modifier '?' and REG_MINIMAL (XBD 9.4.6), bracket expressions with
  * collating symbols and equivalence classes (XBD 9.3.5), '*' as an
- * ordinary BRE character (XBD 9.3.3), back-reference checks, and the
- * flags REG_NOSUB and REG_STARTEND.
+ * ordinary BRE character (XBD 9.3.3), back-reference checks, the
+ * flags REG_NOSUB and REG_STARTEND, the implementation-defined BRE
+ * operators and the handling of constructs POSIX leaves undefined.
  */
 
 #include <atf-c.h>
@@ -225,6 +226,67 @@ ATF_TC_BODY(zero_repetition, tc)
 	    REG_NOMATCH);
 }
 
+ATF_TC(bre_operators);
+ATF_TC_HEAD(bre_operators, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "BRE \\+, \\? and \\| are the ERE operators");
+}
+ATF_TC_BODY(bre_operators, tc)
+{
+	/* Implementation-defined (XBD 9.3.6); regex(3) documents them. */
+	CHECK("ab\\+c", 0, "xabbbc", 0, 1, 6);
+	CHECK("ab\\?c", 0, "xac", 0, 1, 3);
+	CHECK("ab\\?c", 0, "xabc", 0, 1, 4);
+	CHECK("ab\\|xy", 0, "-xy", 0, 1, 3);
+	CHECK("\\(a\\|b\\)c", 0, "bc", 1, 0, 1);
+	/* "\\)" closes the group before the next "\\|" is seen. */
+	CHECK("\\(a\\)\\|b", 0, "b", 0, 0, 1);
+	CHECK("\\(a\\)\\|b", 0, "b", 1, -1, -1);
+	/* The plain characters stay ordinary. */
+	CHECK("a+?|b", 0, "a+?|b", 0, 0, 5);
+}
+
+ATF_TC(undefined_constructs);
+ATF_TC_HEAD(undefined_constructs, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Repetitions with nothing to repeat and adjacent repetitions "
+	    "are errors; empty alternatives match the empty string");
+}
+ATF_TC_BODY(undefined_constructs, tc)
+{
+	/* Nothing to repeat (XBD 9.3.6, 9.4.6). */
+	CHECK_ERR("*a", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a|+b", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("(?a)", REG_EXTENDED, REG_BADPAT);
+	CHECK_ERR("({1}a)", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("^*", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a$+", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("\\b*", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("\\{1\\}a", 0, REG_BADRPT);
+	CHECK_ERR("\\+a", 0, REG_BADRPT);
+	/* Adjacent repetitions, also after the '?' modifier. */
+	CHECK_ERR("a**", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a{1}{2}", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a*{2}", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a*??", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a{2}?+", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("a**", 0, REG_BADRPT);
+	CHECK_ERR("a\\{1\\}*", 0, REG_BADRPT);
+	CHECK_ERR("a*\\?", 0, REG_BADRPT);
+	/* Defined: a group may be repeated whatever it holds. */
+	CHECK("(^)*b", REG_EXTENDED, "b", 0, 0, 1);
+	CHECK("()*b", REG_EXTENDED, "b", 0, 0, 1);
+	/* A BRE '*' that starts the RE or a group is ordinary (XBD 9.3.3). */
+	CHECK("**a", 0, "**a", 0, 0, 3);
+	/* Empty alternatives and the empty RE match the empty string. */
+	CHECK("a||b", REG_EXTENDED, "b", 0, 0, 1);
+	CHECK("(a|)b", REG_EXTENDED, "b", 0, 0, 1);
+	CHECK("", REG_EXTENDED, "abc", 0, 0, 0);
+	CHECK("\\|b", 0, "b", 0, 0, 1);
+}
+
 ATF_TC(literal_prefilter);
 ATF_TC_HEAD(literal_prefilter, tc)
 {
@@ -245,6 +307,8 @@ ATF_TC_BODY(literal_prefilter, tc)
 	CHECK("q(ab|cd)e", REG_EXTENDED, "qcde", 0, 0, 4);
 	CHECK("abc|xyz", REG_EXTENDED, "-xyz", 0, 1, 4);
 	CHECK("\\(ab\\)*c", 0, "c", 0, 0, 1);
+	CHECK("xa\\?yz", 0, "xyz", 0, 0, 3);
+	CHECK("abc\\|xyz", 0, "-xyz", 0, 1, 4);
 	CHECK("[ab]cd", REG_EXTENDED, "bcd", 0, 0, 3);
 	CHECK("[]x]yz", REG_EXTENDED, "]yz", 0, 0, 3);
 	CHECK("a\\.b", REG_EXTENDED, "a.b", 0, 0, 3);
@@ -296,6 +360,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, backrefs);
 	ATF_TP_ADD_TC(tp, nosub_startend);
 	ATF_TP_ADD_TC(tp, zero_repetition);
+	ATF_TP_ADD_TC(tp, bre_operators);
+	ATF_TP_ADD_TC(tp, undefined_constructs);
 	ATF_TP_ADD_TC(tp, literal_prefilter);
 	ATF_TP_ADD_TC(tp, known_gaps);
 	return atf_no_error();
