@@ -56,43 +56,46 @@ typedef __typeof__(REG_EXTENDED) *n_12;
 #ifndef REG_ICASE
 typedef __typeof__(REG_ICASE) *n_13;
 #endif
+#ifndef REG_MINIMAL
+typedef __typeof__(REG_MINIMAL) *n_14;
+#endif
 #ifndef REG_NEWLINE
-typedef __typeof__(REG_NEWLINE) *n_14;
+typedef __typeof__(REG_NEWLINE) *n_15;
 #endif
 #ifndef REG_NOMATCH
-typedef __typeof__(REG_NOMATCH) *n_15;
+typedef __typeof__(REG_NOMATCH) *n_16;
 #endif
 #ifndef REG_NOSUB
-typedef __typeof__(REG_NOSUB) *n_16;
+typedef __typeof__(REG_NOSUB) *n_17;
 #endif
 #ifndef REG_NOTBOL
-typedef __typeof__(REG_NOTBOL) *n_17;
+typedef __typeof__(REG_NOTBOL) *n_18;
 #endif
 #ifndef REG_NOTEOL
-typedef __typeof__(REG_NOTEOL) *n_18;
+typedef __typeof__(REG_NOTEOL) *n_19;
 #endif
 #ifndef regcomp
-typedef __typeof__(regcomp) *n_19;
+typedef __typeof__(regcomp) *n_20;
 #endif
 #ifndef regerror
-typedef __typeof__(regerror) *n_20;
+typedef __typeof__(regerror) *n_21;
 #endif
 #ifndef regexec
-typedef __typeof__(regexec) *n_21;
+typedef __typeof__(regexec) *n_22;
 #endif
 #ifndef regfree
-typedef __typeof__(regfree) *n_22;
+typedef __typeof__(regfree) *n_23;
 #endif
-typedef __typeof__(((regex_t *)0)->re_nsub) *n_23;
-typedef __typeof__(((regmatch_t *)0)->rm_eo) *n_24;
-typedef __typeof__(((regmatch_t *)0)->rm_so) *n_25;
-typedef ptrdiff_t *n_26;
-typedef regex_t *n_27;
-typedef regmatch_t *n_28;
-typedef regoff_t *n_29;
-typedef size_t *n_30;
-typedef ssize_t *n_31;
-typedef char n_32[sizeof(regmatch_t)];
+typedef __typeof__(((regex_t *)0)->re_nsub) *n_24;
+typedef __typeof__(((regmatch_t *)0)->rm_eo) *n_25;
+typedef __typeof__(((regmatch_t *)0)->rm_so) *n_26;
+typedef ptrdiff_t *n_27;
+typedef regex_t *n_28;
+typedef regmatch_t *n_29;
+typedef regoff_t *n_30;
+typedef size_t *n_31;
+typedef ssize_t *n_32;
+typedef char n_33[sizeof(regmatch_t)];
 #ifndef regcomp
 typedef int (*p_0)(regex_t *restrict, const char *restrict, int);
 static p_0 q_0 __attribute__((__unused__)) = &regcomp;

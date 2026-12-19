@@ -525,22 +525,22 @@ c23	string.h	strncpy_s	out	missing: Annex K (bounds-checking interfaces) is not 
 c23	string.h	strnlen_s	out	missing: Annex K (bounds-checking interfaces) is not provided
 c23	string.h	strtok_s	out	missing: Annex K (bounds-checking interfaces) is not provided
 c23	tgmath.h	__STDC_VERSION_TGMATH_H__	open	missing: header version macro not defined yet
-c23	tgmath.h	d32add	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d32div	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d32fma	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d32mul	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d32sqrt	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d32sub	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d64add	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d64div	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d64fma	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d64mul	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d64sqrt	open	missing: type-generic form not implemented yet
-c23	tgmath.h	d64sub	open	missing: type-generic form not implemented yet
-c23	tgmath.h	llquantexp	open	missing: type-generic form not implemented yet
-c23	tgmath.h	quantize	open	missing: type-generic form not implemented yet
-c23	tgmath.h	quantum	open	hidden: type-generic form not implemented yet
-c23	tgmath.h	samequantum	open	missing: type-generic form not implemented yet
+c23	tgmath.h	d32add	out	missing: decimal floating point is not provided
+c23	tgmath.h	d32div	out	missing: decimal floating point is not provided
+c23	tgmath.h	d32fma	out	missing: decimal floating point is not provided
+c23	tgmath.h	d32mul	out	missing: decimal floating point is not provided
+c23	tgmath.h	d32sqrt	out	missing: decimal floating point is not provided
+c23	tgmath.h	d32sub	out	missing: decimal floating point is not provided
+c23	tgmath.h	d64add	out	missing: decimal floating point is not provided
+c23	tgmath.h	d64div	out	missing: decimal floating point is not provided
+c23	tgmath.h	d64fma	out	missing: decimal floating point is not provided
+c23	tgmath.h	d64mul	out	missing: decimal floating point is not provided
+c23	tgmath.h	d64sqrt	out	missing: decimal floating point is not provided
+c23	tgmath.h	d64sub	out	missing: decimal floating point is not provided
+c23	tgmath.h	llquantexp	out	missing: decimal floating point is not provided
+c23	tgmath.h	quantize	out	missing: decimal floating point is not provided
+c23	tgmath.h	quantum	out	hidden: decimal floating point is not provided
+c23	tgmath.h	samequantum	out	missing: decimal floating point is not provided
 c23	time.h	__STDC_LIB_EXT1__	out	missing: Annex K (bounds-checking interfaces) is not provided
 c23	time.h	__STDC_VERSION_TIME_H__	open	missing: header version macro not defined yet
 c23	time.h	asctime_s	out	missing: Annex K (bounds-checking interfaces) is not provided
@@ -609,7 +609,6 @@ posix2024	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() repo
 posix2024	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	_POSIX_SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
-posix2024	regex.h	REG_MINIMAL	open	missing: the regex engine has no minimal repetition yet
 posix2024	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
 posix2024	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
 posix2024	sched.h	member:structure:sched_param.sched_ss_low_priority	out	SS option (sporadic server) not provided
@@ -637,34 +636,34 @@ posix2024	sys/mman.h	proto:posix_typed_mem_open	out	missing: TYM option (typed m
 posix2024	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
 posix2024	sys/stat.h	S_IFMT	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	sys/stat.h	S_ISVTX	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	BSDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	BSDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	CBAUD	allowed	missing: reserved for extensions, not required
-posix2024	termios.h	CRDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	CRDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	DEFECHO	allowed	missing: reserved for extensions, not required
 posix2024	termios.h	ECHOCTL	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	ECHOKE	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	ECHOPRT	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	EXTA	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	EXTB	allowed	hidden: reserved for extensions, not required
-posix2024	termios.h	FFDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	FFDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	FLUSHO	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	LOBLK	allowed	missing: reserved for extensions, not required
-posix2024	termios.h	NLDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	NLDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	OCRNL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	OFDEL	open	hidden: output delay flags not supported by the terminal drivers yet
-posix2024	termios.h	OFILL	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	OFDEL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
+posix2024	termios.h	OFILL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	ONLCR	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	ONLRET	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	ONOCR	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	PENDIN	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	SWTCH	allowed	missing: reserved for extensions, not required
-posix2024	termios.h	TABDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	TABDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	VDISCARD	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VDSUSP	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VLNEXT	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VREPRINT	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
-posix2024	termios.h	VTDLY	open	hidden: output delay flags not supported by the terminal drivers yet
+posix2024	termios.h	VTDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
 posix2024	unistd.h	F_LOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	unistd.h	F_TEST	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
@@ -725,7 +724,6 @@ xopen800	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() repor
 xopen800	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	_POSIX_SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
-xopen800	regex.h	REG_MINIMAL	open	missing: the regex engine has no minimal repetition yet
 xopen800	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
 xopen800	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
 xopen800	sched.h	member:structure:sched_param.sched_ss_low_priority	out	SS option (sporadic server) not provided
