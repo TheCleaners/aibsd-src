@@ -236,15 +236,22 @@
 #endif
 #if defined(_NETBSD_SOURCE)
 #define	F_DUPFD_CLOBOTH	19		/* close on exec/fork duplicated fd */
-#define	F_DUPFD_QUERY	20		/* same open file as fd arg? */
+#endif
+
+/*
+ * Commands added locally are numbered from 3001, clear of NetBSD's,
+ * which grow from below.
+ */
+#if defined(_NETBSD_SOURCE)
+#define	F_DUPFD_QUERY	3001		/* same open file as fd arg? */
 #endif
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0 >= 800) || \
 	defined(_NETBSD_SOURCE)
-#define	F_OFD_GETLK	21		/* F_GETLK, open file description owner */
-#define	F_OFD_SETLK	22		/* F_SETLK, open file description owner */
-#define	F_OFD_SETLKW	23		/* F_SETLKW, open file description owner */
-#define	F_GETOWN_EX	24		/* get SIGIO/SIGURG owner, f_owner_ex */
-#define	F_SETOWN_EX	25		/* set SIGIO/SIGURG owner, f_owner_ex */
+#define	F_OFD_GETLK	3002		/* F_GETLK, open file description owner */
+#define	F_OFD_SETLK	3003		/* F_SETLK, open file description owner */
+#define	F_OFD_SETLKW	3004		/* F_SETLKW, open file description owner */
+#define	F_GETOWN_EX	3005		/* get SIGIO/SIGURG owner, f_owner_ex */
+#define	F_SETOWN_EX	3006		/* set SIGIO/SIGURG owner, f_owner_ex */
 
 /* f_owner_ex types (F_GETOWN_EX, F_SETOWN_EX) */
 #define	F_OWNER_PID	1		/* pid is a process ID */
