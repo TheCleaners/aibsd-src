@@ -16,6 +16,10 @@
 # buffer (--mm tso), and must hold as it is and fail with -DNO_BARRIER.
 # A model of code that runs in one thread (*.seq.c) is checked by CBMC
 # as it is, with no memory-model instrumentation, under the same rule.
+# A C model that names its variants, with comment lines
+#  * Variant NO_X breaks: property
+# must instead hold as it is and, built with -DNO_X, fail the assertion
+# (__CPROVER_assert) whose text is that property, for every such line.
 #
 # The weak-memory C models (*.genmc.c) need GenMC (set GENMC to the
 # genmc binary; skipped without it).  Each must hold under the C11
@@ -35,21 +39,27 @@ dir=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
-cbmc_run()
+cbmc_out()
 {
-	# cbmc_run file.c [-Dmacro]: the checker's verdict
+	# cbmc_out file.c [-Dmacro]: the checker's whole report
 	cp "$1" "$work"/ || return 1
 	case $1 in
 	*.seq.c)
 		(cd "$work" && rm -f m.gb &&
 		    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
-		    cbmc m.gb 2>&1 | sed -n 's/^VERIFICATION //p');;
+		    cbmc m.gb 2>&1);;
 	*)
 		(cd "$work" && rm -f m.gb mi.gb &&
 		    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
 		    goto-instrument --mm tso m.gb mi.gb >/dev/null 2>&1 &&
-		    cbmc mi.gb 2>&1 | sed -n 's/^VERIFICATION //p');;
+		    cbmc mi.gb 2>&1);;
 	esac
+}
+
+cbmc_run()
+{
+	# cbmc_run file.c [-Dmacro]: the checker's verdict
+	cbmc_out "$@" | sed -n 's/^VERIFICATION //p'
 }
 
 genmc_run()
@@ -116,6 +126,28 @@ for cfg; do
 			continue
 		fi
 		holds=$(cbmc_run "$cfg")
+		variants=$(sed -n \
+		    's/^ \* Variant \(NO_[A-Z0-9_]*\) breaks: \([a-z_]*\)$/\1 \2/p' \
+		    "$cfg")
+		if [ -n "$variants" ]; then
+			bad=
+			while read -r v prop; do
+				cbmc_out "$cfg" "-D$v" |
+				    grep -q "\] line [0-9]* $prop: FAILURE\$" ||
+				    bad="$bad $v($prop)"
+			done <<-EOF
+			$variants
+			EOF
+			if [ "$holds" = SUCCESSFUL ] && [ -z "$bad" ]; then
+				echo "$name: ok, and each variant fails" \
+				    "its property"
+			else
+				echo "$name: FAILED (as it is: ${holds:-no verdict};" \
+				    "variants that hold:${bad:- none})"
+				status=1
+			fi
+			continue
+		fi
 		broken=$(cbmc_run "$cfg" -DNO_BARRIER)
 		if [ "$holds" = SUCCESSFUL ] && [ "$broken" = FAILED ]; then
 			echo "$name: ok, and fails without the barrier"

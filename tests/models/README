@@ -244,15 +244,17 @@ kern/CpuFreqPick.c	The arithmetic of the same (cpufreq_pick,
 			range and every interval from a tenth of a
 			millisecond on moves it.
 
-kern/SetIds.seq.c	The calls that set a process's user IDs
-			(do_setresuid, sys_setuid, sys_seteuid,
-			sys_setreuid, sys_setresuid; the group ID
-			calls are the same text), against POSIX.1-2024
-			for any IDs held and any arguments: the error
-			and the three IDs afterwards are the ones
-			POSIX gives, a failed call changes nothing, a
-			change marks the process, and an unprivileged
-			process never ends with an ID it did not hold.
+kern/SetIds.seq.c	The calls that set a process's user and group
+			IDs (do_setresuid, sys_setuid, sys_seteuid,
+			sys_setreuid, sys_setresuid and their group ID
+			counterparts), against POSIX.1-2024 for any IDs
+			held and any arguments: the error and the
+			three IDs afterwards are the ones POSIX gives,
+			a failed call changes nothing, a change marks
+			the process, and an unprivileged process
+			never ends with an ID it did not hold.
+			Privilege is the
+			effective user ID's for both kinds.
 
 kern/CpuFreqGone.tla	A clock domain that goes away while a tick, the
 			soft interrupt, the domain's thread or a request
@@ -543,6 +545,10 @@ barrier left out, and wants the second to fail.
 The *.seq.c models are of code that runs in one thread: CBMC checks
 them as they are, without a memory model, and their -DNO_BARRIER
 variant (the defect the model guards against) must fail as well.
+A C model may instead name a variant for each property it asserts,
+in comment lines "Variant NO_X breaks: property"; then every such
+variant must fail the __CPROVER_assert whose text is that property,
+so no assertion is one that cannot fail.
 
 The *.genmc.c models need GenMC (GENMC=/path/to/genmc; skipped
 without it).  run-models checks each under the C11 model and the
