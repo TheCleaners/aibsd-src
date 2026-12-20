@@ -69,8 +69,10 @@ __weak_alias(sysconf,__sysconf)
  * Whether shm_open(3) can work: librt keeps shared memory objects in
  * /var/shm, which must be a tmpfs open to everyone with the sticky bit.
  * The same test as librt's, so that the answer is conclusive.
+ * Not inlined: struct statvfs is kilobytes, and sysconf() must stay
+ * cheap in stack for threads with the minimum stack size.
  */
-static bool
+static __noinline bool
 shm_objects_available(void)
 {
 	const mode_t mode = S_ISVTX | S_IRWXU | S_IRWXG | S_IRWXO;
@@ -452,7 +454,7 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_THREAD_KEYS_MAX:
 		return _POSIX_THREAD_KEYS_MAX;
 	case _SC_THREAD_STACK_MIN:
-		return _getpagesize();
+		return MAX(PTHREAD_STACK_MIN, _getpagesize());
 	case _SC_THREAD_THREADS_MAX:
 		if (sysctlgetmibinfo("kern.maxproc", &mib[0], &mib_len,
 		    NULL, NULL, NULL, SYSCTL_VERSION))	/* XXX */

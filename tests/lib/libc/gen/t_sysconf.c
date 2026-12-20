@@ -40,6 +40,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -364,6 +365,39 @@ ATF_TC_BODY(confstr_size, tc)
 	ATF_CHECK(confstr(-1, buf, sizeof(buf)) == 0 && errno == EINVAL);
 }
 
+ATF_TC(small_stack);
+ATF_TC_HEAD(small_stack, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "sysconf() answers every name on a "
+	    "thread whose stack is _SC_THREAD_STACK_MIN bytes");
+}
+
+static void *
+query_all(void *arg)
+{
+
+	(void)arg;
+	/* NetBSD's names, then the local range that starts at 3001. */
+	for (int name = 0; name < 512; name++)
+		(void)sysconf(name);
+	for (int name = 3001; name < 3200; name++)
+		(void)sysconf(name);
+	return NULL;
+}
+
+ATF_TC_BODY(small_stack, tc)
+{
+	pthread_attr_t attr;
+	pthread_t t;
+	long min = sysconf(_SC_THREAD_STACK_MIN);
+
+	ATF_REQUIRE(min > 0);
+	ATF_REQUIRE_EQ(pthread_attr_init(&attr), 0);
+	ATF_REQUIRE_EQ(pthread_attr_setstacksize(&attr, (size_t)min), 0);
+	ATF_REQUIRE_EQ(pthread_create(&t, &attr, query_all, NULL), 0);
+	ATF_REQUIRE_EQ(pthread_join(t, NULL), 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -372,6 +406,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, limits);
 	ATF_TP_ADD_TC(tp, environments);
 	ATF_TP_ADD_TC(tp, confstr_size);
+	ATF_TP_ADD_TC(tp, small_stack);
 
 	return atf_no_error();
 }

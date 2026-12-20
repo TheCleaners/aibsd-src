@@ -79,7 +79,11 @@
  */
 #define	PTHREAD_DESTRUCTOR_ITERATIONS 	_POSIX_THREAD_DESTRUCTOR_ITERATIONS
 #define	PTHREAD_KEYS_MAX		256
-#define	PTHREAD_STACK_MIN		4096 /* XXX MIN_PAGE_SIZE */
+/*
+ * Room for a thread that calls into libc (its first malloc sets up the
+ * allocator's thread state) and takes a signal (MINSIGSTKSZ).
+ */
+#define	PTHREAD_STACK_MIN		16384
 #define	PTHREAD_THREADS_MAX		_POSIX_THREAD_THREADS_MAX
 
 #define	_POSIX_TIMER_MAX	32
