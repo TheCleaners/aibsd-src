@@ -53,14 +53,30 @@ struct big {
 };
 
 /*
- * Eight bytes aligned to four, as a uint64_t is in i386's ABI; the
- * compilers see the member's alignment, 1, and call the helpers on
- * every port.
+ * Eight bytes aligned to four, as a uint64_t is in i386's ABI.  The
+ * address of the packed member is a plain uint64_t pointer: clang
+ * keeps the member's alignment and calls the helpers, GCC assumes 8
+ * and may inline an instruction that faults on a strict-alignment CPU.
+ * So the tests on it call the helpers by their symbols, as both
+ * compilers do for an object they cannot prove aligned.
  */
 struct __packed odd {
 	uint32_t pad;
 	uint64_t v;
 };
+
+void	lib_load(size_t, void *, void *, int) __asm("__atomic_load");
+void	lib_store(size_t, void *, void *, int) __asm("__atomic_store");
+void	lib_exchange(size_t, void *, void *, void *, int)
+	    __asm("__atomic_exchange");
+bool	lib_cmpxchg(size_t, void *, void *, void *, int, int)
+	    __asm("__atomic_compare_exchange");
+
+#define	ODD_LOAD(out, mo)	lib_load(8, &odd.v, (out), (mo))
+#define	ODD_STORE(in, mo)	lib_store(8, &odd.v, (in), (mo))
+#define	ODD_EXCHANGE(in, out, mo) lib_exchange(8, &odd.v, (in), (out), (mo))
+#define	ODD_CMPXCHG(exp, des, mos, mof)					\
+	lib_cmpxchg(8, &odd.v, (exp), (des), (mos), (mof))
 
 static struct big big;
 static struct odd odd __aligned(8);
@@ -114,16 +130,16 @@ ATF_TC_BODY(misaligned, tc)
 {
 	uint64_t a = A, b = B, r, e;
 
-	__atomic_store(&odd.v, &a, __ATOMIC_SEQ_CST);
-	__atomic_load(&odd.v, &r, __ATOMIC_SEQ_CST);
+	ODD_STORE(&a, __ATOMIC_SEQ_CST);
+	ODD_LOAD(&r, __ATOMIC_SEQ_CST);
 	ATF_CHECK_EQ(r, A);
-	__atomic_exchange(&odd.v, &b, &r, __ATOMIC_SEQ_CST);
+	ODD_EXCHANGE(&b, &r, __ATOMIC_SEQ_CST);
 	ATF_CHECK_EQ(r, A);
 	e = A;
-	ATF_CHECK(!__atomic_compare_exchange(&odd.v, &e, &a, false,
+	ATF_CHECK(!ODD_CMPXCHG(&e, &a,
 	    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
 	ATF_CHECK_EQ(e, B);
-	ATF_CHECK(__atomic_compare_exchange(&odd.v, &e, &a, false,
+	ATF_CHECK(ODD_CMPXCHG(&e, &a,
 	    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
 	ATF_CHECK_EQ(odd.v, A);
 }
@@ -161,12 +177,12 @@ add_odd(void *arg)
 	size_t k;
 
 	for (k = 0; k < NITER; k++) {
-		__atomic_load(&odd.v, &o, __ATOMIC_RELAXED);
+		ODD_LOAD(&o, __ATOMIC_RELAXED);
 		do {
 			if ((uint32_t)o != (uint32_t)(o >> 32))
 				torn = true;
 			n = o + UINT64_C(0x100000001);
-		} while (!__atomic_compare_exchange(&odd.v, &o, &n, false,
+		} while (!ODD_CMPXCHG(&o, &n,
 		    __ATOMIC_SEQ_CST, __ATOMIC_RELAXED));
 	}
 	return arg;
@@ -213,9 +229,9 @@ ATF_TC_BODY(race_misaligned, tc)
 {
 	uint64_t z = 0, r;
 
-	__atomic_store(&odd.v, &z, __ATOMIC_SEQ_CST);
+	ODD_STORE(&z, __ATOMIC_SEQ_CST);
 	race(add_odd);
-	__atomic_load(&odd.v, &r, __ATOMIC_SEQ_CST);
+	ODD_LOAD(&r, __ATOMIC_SEQ_CST);
 	ATF_CHECK_EQ(r, (uint64_t)NTHREADS * NITER * UINT64_C(0x100000001));
 	ATF_CHECK(!torn);
 }
@@ -250,13 +266,13 @@ ATF_TC_BODY(race_mixed, tc)
 	uint64_t z = 0, r;
 	size_t i;
 
-	__atomic_store(&odd.v, &z, __ATOMIC_SEQ_CST);
+	ODD_STORE(&z, __ATOMIC_SEQ_CST);
 	for (i = 0; i < NTHREADS; i++)
 		ATF_REQUIRE(pthread_create(&t[i], NULL,
 		    i % 2 ? add_odd_sized : add_odd, NULL) == 0);
 	for (i = 0; i < NTHREADS; i++)
 		ATF_REQUIRE(pthread_join(t[i], NULL) == 0);
-	__atomic_load(&odd.v, &r, __ATOMIC_SEQ_CST);
+	ODD_LOAD(&r, __ATOMIC_SEQ_CST);
 	ATF_CHECK_EQ(r, (uint64_t)NTHREADS * NITER * UINT64_C(0x100000001));
 	ATF_CHECK(!torn);
 }
