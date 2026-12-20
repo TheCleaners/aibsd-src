@@ -105,6 +105,12 @@ static void	pthread__reap(pthread_t);
 void	pthread__init(void);
 
 int pthread__started;
+
+/*
+ * Threads that have not yet begun to exit, the initial one included.
+ * The thread that takes it to zero ends the process as exit(0) would.
+ */
+static _Atomic unsigned int pthread__active = 1;
 int __uselibcstub = 1;
 pthread_mutex_t pthread__deadqueue_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_queue_t pthread__deadqueue;
@@ -198,6 +204,8 @@ pthread__fork_child_reset(void)
 	 * LWP, and the mutexes on it are still the parent's.
 	 */
 	self->pt_robust_registered = false;
+
+	atomic_store_relaxed(&pthread__active, 1);
 }
 
 static void
@@ -571,11 +579,14 @@ pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	if ((newthread->pt_flags & PT_FLAG_DETACHED) != 0)
 		flag |= LWP_DETACHED;
 
+	atomic_fetch_add_explicit(&pthread__active, 1, memory_order_relaxed);
 	ret = pthread__makelwp(pthread__create_tramp, newthread, private_area,
 	    newthread->pt_stack.ss_sp, newthread->pt_stack.ss_size,
 	    flag, &newthread->pt_lid);
 	if (ret != 0) {
 		ret = errno;
+		atomic_fetch_sub_explicit(&pthread__active, 1,
+		    memory_order_relaxed);
 		pthread_mutex_lock(&newthread->pt_lock);
 		/* Will unlock and free name. */
 		pthread__reap(newthread);
@@ -720,6 +731,15 @@ pthread_exit(void *retval)
 
 	/* Perform cleanup of thread-specific data */
 	pthread__destroy_tsd(self);
+
+	/*
+	 * After the last thread terminates, the process exits with
+	 * status 0 as if by exit(0): atexit handlers run, streams are
+	 * flushed.
+	 */
+	if (atomic_fetch_sub_explicit(&pthread__active, 1,
+	    memory_order_acq_rel) == 1)
+		exit(0);
 
 	if (_malloc_thread_cleanup)
 		_malloc_thread_cleanup();
