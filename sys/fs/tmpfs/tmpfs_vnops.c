@@ -51,7 +51,9 @@ __KERNEL_RCSID(0, "$NetBSD: tmpfs_vnops.c,v 1.150 2022/06/01 08:42:38 hannken Ex
 #include <sys/kauth.h>
 #include <sys/atomic.h>
 
+#include <uvm/uvm.h>
 #include <uvm/uvm_object.h>
+#include <uvm/uvm_page_array.h>
 
 #include <miscfs/fifofs/fifo.h>
 #include <miscfs/genfs/genfs.h>
@@ -1312,6 +1314,42 @@ tmpfs_getpages(void *v)
 	return error;
 }
 
+/*
+ * A write fault marks the modification and change times (tmpfs_getpages).
+ * When the pages are cleaned (msync, fsync), take write access away from
+ * the modified ones, so that the next store through a mapping faults and
+ * marks the times again, as a write to a file system with backing store
+ * does after its pages are written back.  The pages stay DIRTY: the
+ * anonymous object has no other copy of them.
+ */
+static void
+tmpfs_putpages_protect(struct uvm_object *uobj, voff_t lo, voff_t hi,
+    int flags)
+{
+	struct uvm_page_array a;
+	struct vm_page *pg;
+	voff_t off;
+
+	KASSERT(rw_write_held(uobj->vmobjlock));
+
+	if (flags & PGO_ALLPAGES)
+		lo = hi = 0;
+	off = trunc_page(lo);
+	uvm_page_array_init(&a, uobj, 0);
+	while ((pg = uvm_page_array_fill_and_peek(&a, off, 0)) != NULL) {
+		if (hi != 0 && pg->offset >= hi)
+			break;
+		uvm_page_array_advance(&a);
+		off = pg->offset + PAGE_SIZE;
+		if ((pg->flags & PG_BUSY) != 0 || !pmap_is_modified(pg))
+			continue;
+		uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+		pmap_clear_modify(pg);
+		pmap_page_protect(pg, VM_PROT_READ | VM_PROT_EXECUTE);
+	}
+	uvm_page_array_fini(&a);
+}
+
 int
 tmpfs_putpages(void *v)
 {
@@ -1340,9 +1378,9 @@ tmpfs_putpages(void *v)
 	uobj = node->tn_spec.tn_reg.tn_aobj;
 
 	KASSERT(vp->v_uobj.vmobjlock == uobj->vmobjlock);
+	if (flags & PGO_CLEANIT)
+		tmpfs_putpages_protect(uobj, offlo, offhi, flags);
 	error = (*uobj->pgops->pgo_put)(uobj, offlo, offhi, flags);
-
-	/* XXX mtime */
 
 	/* Process deferred updates. */
 	tmpfs_update(vp, 0);
