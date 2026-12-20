@@ -44,6 +44,7 @@
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -369,14 +370,34 @@ ATF_TC(small_stack);
 ATF_TC_HEAD(small_stack, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "sysconf() answers every name on a "
-	    "thread whose stack is _SC_THREAD_STACK_MIN bytes");
+	    "thread whose stack is _SC_THREAD_STACK_MIN bytes, after malloc, "
+	    "printf and a signal there");
+}
+
+static volatile sig_atomic_t small_stack_caught;
+
+static void
+small_stack_handler(int signo)
+{
+
+	small_stack_caught = signo;
 }
 
 static void *
 query_all(void *arg)
 {
+	char buf[64];
+	void *p;
 
 	(void)arg;
+	/* The first malloc sets up the allocator's thread state. */
+	p = malloc(100);
+	if (p == NULL)
+		return NULL;
+	free(p);
+	(void)snprintf(buf, sizeof(buf), "%g %Lg", 1.5, 2.5L);
+	/* A signal delivered on the thread's own stack. */
+	(void)raise(SIGUSR1);
 	/* NetBSD's names, then the local range that starts at 3001. */
 	for (int name = 0; name < 512; name++)
 		(void)sysconf(name);
@@ -392,10 +413,12 @@ ATF_TC_BODY(small_stack, tc)
 	long min = sysconf(_SC_THREAD_STACK_MIN);
 
 	ATF_REQUIRE(min > 0);
+	ATF_REQUIRE(signal(SIGUSR1, small_stack_handler) != SIG_ERR);
 	ATF_REQUIRE_EQ(pthread_attr_init(&attr), 0);
 	ATF_REQUIRE_EQ(pthread_attr_setstacksize(&attr, (size_t)min), 0);
 	ATF_REQUIRE_EQ(pthread_create(&t, &attr, query_all, NULL), 0);
 	ATF_REQUIRE_EQ(pthread_join(t, NULL), 0);
+	ATF_CHECK_EQ(small_stack_caught, SIGUSR1);
 }
 
 ATF_TP_ADD_TCS(tp)
