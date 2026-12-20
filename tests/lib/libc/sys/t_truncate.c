@@ -33,11 +33,14 @@ __RCSID("$NetBSD: t_truncate.c,v 1.3 2017/01/13 20:03:51 christos Exp $");
 
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -222,6 +225,174 @@ ATF_TC_CLEANUP(truncate_fsize, tc)
 	(void)unlink(path);
 }
 
+/*
+ * The limit is on growth: a file already larger than RLIMIT_FSIZE may
+ * be shortened, or have space reserved within its size, as long as the
+ * new size does not pass its old one.
+ */
+ATF_TC_WITH_CLEANUP(truncate_fsize_shrink);
+ATF_TC_HEAD(truncate_fsize_shrink, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that a file larger than "
+	    "RLIMIT_FSIZE can still be shortened without EFBIG or SIGXFSZ");
+}
+
+ATF_TC_BODY(truncate_fsize_shrink, tc)
+{
+	struct rlimit rl;
+	struct stat st;
+	int fd, error;
+
+	ATF_REQUIRE(signal(SIGXFSZ, on_xfsz) != SIG_ERR);
+	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT, 0600)) >= 0);
+	ATF_REQUIRE(ftruncate(fd, 16384) == 0);
+	ATF_REQUIRE(getrlimit(RLIMIT_FSIZE, &rl) == 0);
+	rl.rlim_cur = 4096;
+	ATF_REQUIRE(setrlimit(RLIMIT_FSIZE, &rl) == 0);
+
+	ATF_CHECK(ftruncate(fd, 12288) == 0);
+	ATF_CHECK(truncate(path, 8192) == 0);
+	error = posix_fallocate(fd, 0, 8192);
+	ATF_CHECK_MSG(error == 0 || error == ENOTSUP,
+	    "posix_fallocate within the size: %s", strerror(error));
+	ATF_CHECK_EQ(nxfsz, 0);
+
+	/* Growing again, even below the old size, is refused. */
+	errno = 0;
+	ATF_CHECK_ERRNO(EFBIG, ftruncate(fd, 12288) == -1);
+	ATF_CHECK_EQ(nxfsz, 1);
+	ATF_REQUIRE(fstat(fd, &st) == 0);
+	ATF_CHECK_EQ(st.st_size, 8192);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC_CLEANUP(truncate_fsize_shrink, tc)
+{
+	(void)unlink(path);
+}
+
+/*
+ * A write that passes the limit writes what fits and returns the short
+ * count; only a write with no room at all fails (POSIX write()).
+ */
+ATF_TC_WITH_CLEANUP(write_fsize_short);
+ATF_TC_HEAD(write_fsize_short, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that a write across "
+	    "RLIMIT_FSIZE is short, and only a write at the limit fails");
+}
+
+ATF_TC_BODY(write_fsize_short, tc)
+{
+	struct rlimit rl;
+	struct stat st;
+	struct iovec iov[3];
+	char buf[512];
+	int fd;
+
+	memset(buf, 'x', sizeof(buf));
+	ATF_REQUIRE(signal(SIGXFSZ, on_xfsz) != SIG_ERR);
+	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600)) >= 0);
+	ATF_REQUIRE(getrlimit(RLIMIT_FSIZE, &rl) == 0);
+	rl.rlim_cur = 1000;
+	ATF_REQUIRE(setrlimit(RLIMIT_FSIZE, &rl) == 0);
+
+	ATF_CHECK_EQ(write(fd, buf, 512), 512);
+	ATF_CHECK_EQ(write(fd, buf, 512), 1000 - 512);
+	ATF_CHECK_EQ(nxfsz, 0);
+	errno = 0;
+	ATF_CHECK_ERRNO(EFBIG, write(fd, buf, 1) == -1);
+	ATF_CHECK_EQ(nxfsz, 1);
+	ATF_CHECK_EQ(write(fd, buf, 0), 0);
+	ATF_CHECK_EQ(pwrite(fd, buf, 512, 900), 100);
+	ATF_REQUIRE(fstat(fd, &st) == 0);
+	ATF_CHECK_EQ(st.st_size, 1000);
+
+	/* several buffers across the limit, and appending */
+	ATF_REQUIRE(ftruncate(fd, 0) == 0);
+	iov[0].iov_base = buf;
+	iov[0].iov_len = 300;
+	iov[1].iov_base = buf;
+	iov[1].iov_len = 300;
+	iov[2].iov_base = buf;
+	iov[2].iov_len = 300;
+	ATF_CHECK_EQ(pwritev(fd, iov, 3, 200), 800);
+	ATF_REQUIRE(fstat(fd, &st) == 0);
+	ATF_CHECK_EQ(st.st_size, 1000);
+	ATF_REQUIRE(ftruncate(fd, 900) == 0);
+	ATF_REQUIRE(close(fd) == 0);
+	ATF_REQUIRE((fd = open(path, O_WRONLY | O_APPEND)) >= 0);
+	ATF_CHECK_EQ(write(fd, buf, 512), 100);
+	ATF_CHECK_EQ(nxfsz, 1);
+	errno = 0;
+	ATF_CHECK_ERRNO(EFBIG, write(fd, buf, 1) == -1);
+	ATF_CHECK_EQ(nxfsz, 2);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+ATF_TC_CLEANUP(write_fsize_short, tc)
+{
+	(void)unlink(path);
+}
+
+/*
+ * SIGXFSZ is generated for the thread that made the call.  The other
+ * thread here accepts the signal and the caller blocks it: sent to the
+ * process, the signal is taken by the other thread; sent to the
+ * caller, it stays pending there until the caller takes it.
+ */
+static int xfsz_fd;
+
+static void *
+xfsz_grow(void *arg __unused)
+{
+	sigset_t set;
+	struct timespec ts = { 0, 0 };
+	int sig;
+
+	sigemptyset(&set);
+	sigaddset(&set, SIGXFSZ);
+	ATF_REQUIRE(pthread_sigmask(SIG_BLOCK, &set, NULL) == 0);
+	errno = 0;
+	ATF_CHECK_ERRNO(EFBIG, ftruncate(xfsz_fd, 8192) == -1);
+	/* time for another thread to take a signal sent to the process */
+	(void)usleep(200000);
+	sig = sigtimedwait(&set, NULL, &ts);
+	return (void *)(intptr_t)sig;
+}
+
+ATF_TC_WITH_CLEANUP(truncate_fsize_thread);
+ATF_TC_HEAD(truncate_fsize_thread, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that SIGXFSZ goes to the "
+	    "thread that passed RLIMIT_FSIZE");
+}
+
+ATF_TC_BODY(truncate_fsize_thread, tc)
+{
+	struct rlimit rl;
+	pthread_t t;
+	void *sig;
+
+	ATF_REQUIRE(signal(SIGXFSZ, on_xfsz) != SIG_ERR);
+	ATF_REQUIRE((xfsz_fd = open(path, O_RDWR | O_CREAT, 0600)) >= 0);
+	ATF_REQUIRE(getrlimit(RLIMIT_FSIZE, &rl) == 0);
+	rl.rlim_cur = 4096;
+	ATF_REQUIRE(setrlimit(RLIMIT_FSIZE, &rl) == 0);
+
+	ATF_REQUIRE(pthread_create(&t, NULL, xfsz_grow, NULL) == 0);
+	ATF_REQUIRE(pthread_join(t, &sig) == 0);
+	ATF_CHECK_EQ_MSG(nxfsz, 0, "SIGXFSZ was taken by another thread");
+	ATF_CHECK_EQ_MSG((intptr_t)sig, SIGXFSZ,
+	    "SIGXFSZ was not pending for the calling thread");
+	ATF_REQUIRE(close(xfsz_fd) == 0);
+}
+
+ATF_TC_CLEANUP(truncate_fsize_thread, tc)
+{
+	(void)unlink(path);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -230,6 +401,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, truncate_basic);
 	ATF_TP_ADD_TC(tp, truncate_err);
 	ATF_TP_ADD_TC(tp, truncate_fsize);
+	ATF_TP_ADD_TC(tp, truncate_fsize_shrink);
+	ATF_TP_ADD_TC(tp, truncate_fsize_thread);
+	ATF_TP_ADD_TC(tp, write_fsize_short);
 
 	return atf_no_error();
 }

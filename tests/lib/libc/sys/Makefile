@@ -119,6 +119,7 @@ LDADD.t_eventfd+=	-lpthread
 LDADD.t_getpid+=	-lpthread
 LDADD.t_mmap+=		-lpthread
 LDADD.t_poll+=		-lpthread
+LDADD.t_truncate+=	-lpthread
 LDADD.t_ptrace_kill+=	-lpthread
 LDADD.t_sigio+=		-lpthread
 LDADD.t_timerfd+=	-lpthread

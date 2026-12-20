@@ -87,6 +87,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_vnops.c,v 1.246 2025/07/09 07:39:39 bad Exp $");
 #include <sys/namei.h>
 #include <sys/poll.h>
 #include <sys/proc.h>
+#include <sys/signalvar.h>
 #include <sys/sdt.h>
 #include <sys/stat.h>
 #include <sys/syslog.h>
@@ -532,31 +533,72 @@ vn_close(struct vnode *vp, int flags, kauth_cred_t cred)
 }
 
 /*
- * vn_fsizechk: a regular file may not grow past the caller's
- * RLIMIT_FSIZE: refuse a size beyond it with EFBIG and SIGXFSZ.  Writes,
- * truncate, ftruncate and posix_fallocate all check here.
+ * vn_fsizechk: a write to a regular file may not reach past the
+ * caller's RLIMIT_FSIZE: refuse it with EFBIG, and send SIGXFSZ to the
+ * calling thread, as POSIX has it.  Writes check here with the end of
+ * the write, truncate, ftruncate and posix_fallocate through
+ * vn_fsizechk_grow().
  */
-int
-vn_fsizechk(struct vnode *vp, off_t size)
+static int
+vn_fsizefail(void)
 {
-	struct proc *p = curproc;
+	struct lwp *l = curlwp;
+	struct proc *p = l->l_proc;
+	ksiginfo_t ksi;
 
-	if (vp->v_type != VREG ||
-	    size <= (off_t)p->p_rlimit[RLIMIT_FSIZE].rlim_cur)
-		return 0;
-
+	KSI_INIT_EMPTY(&ksi);
+	ksi.ksi_signo = SIGXFSZ;
+	ksi.ksi_lid = l->l_lid;
 	mutex_enter(&proc_lock);
-	psignal(p, SIGXFSZ);
+	kpsignal(p, &ksi, NULL);
 	mutex_exit(&proc_lock);
 	return SET_ERROR(EFBIG);
 }
 
-static int
-enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag)
+int
+vn_fsizechk(struct vnode *vp, off_t size)
 {
-	off_t testoff;
 
-	if (uio->uio_rw != UIO_WRITE || vp->v_type != VREG)
+	if (vp->v_type != VREG ||
+	    size <= (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur)
+		return 0;
+	return vn_fsizefail();
+}
+
+/*
+ * vn_fsizechk_grow: the same for a call that sets the size of a file
+ * (truncate, ftruncate, posix_fallocate): only growth past the limit
+ * is refused, so a file already larger than the limit may still be
+ * shortened or have space reserved within its size.  The vnode is
+ * locked.
+ */
+int
+vn_fsizechk_grow(struct vnode *vp, off_t size)
+{
+
+	KASSERT(VOP_ISLOCKED(vp) == LK_EXCLUSIVE);
+	if (size <= vp->v_size)
+		return 0;
+	return vn_fsizechk(vp, size);
+}
+
+/*
+ * enforce_rlimit_fsize: a write to a regular file that would pass the
+ * caller's RLIMIT_FSIZE writes only what fits below it: *excessp is set
+ * to the bytes taken off the end of the request, for the caller to give
+ * back to uio_resid after the write, so the count returned is short.
+ * Only when not even one byte fits does it fail, with EFBIG and SIGXFSZ
+ * (POSIX write()).
+ */
+static int
+enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag,
+    size_t *excessp)
+{
+	off_t testoff, limit;
+
+	*excessp = 0;
+	if (uio->uio_rw != UIO_WRITE || vp->v_type != VREG ||
+	    uio->uio_resid == 0)
 		return 0;
 
 	KASSERT(VOP_ISLOCKED(vp) == LK_EXCLUSIVE);
@@ -565,7 +607,14 @@ enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag)
 	else
 		testoff = uio->uio_offset;
 
-	return vn_fsizechk(vp, testoff + uio->uio_resid);
+	limit = (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur;
+	if (testoff >= limit)
+		return vn_fsizefail();
+	if (uio->uio_resid > (size_t)(limit - testoff)) {
+		*excessp = uio->uio_resid - (size_t)(limit - testoff);
+		uio->uio_resid -= *excessp;
+	}
+	return 0;
 }
 
 /*
@@ -578,6 +627,7 @@ vn_rdwr(enum uio_rw rw, struct vnode *vp, void *base, int len, off_t offset,
 {
 	struct uio auio;
 	struct iovec aiov;
+	size_t excess;
 	int error;
 
 	if ((ioflg & IO_NODELOCKED) == 0) {
@@ -600,14 +650,20 @@ vn_rdwr(enum uio_rw rw, struct vnode *vp, void *base, int len, off_t offset,
 		auio.uio_vmspace = l->l_proc->p_vmspace;
 	}
 
-	if ((error = enforce_rlimit_fsize(vp, &auio, ioflg)) != 0)
+	if ((error = enforce_rlimit_fsize(vp, &auio, ioflg, &excess)) != 0)
 		goto out;
+	/* a caller that takes no residual count gets all or nothing */
+	if (excess != 0 && aresid == NULL) {
+		error = vn_fsizefail();
+		goto out;
+	}
 
 	if (rw == UIO_READ) {
 		error = VOP_READ(vp, &auio, ioflg, cred);
 	} else {
 		error = VOP_WRITE(vp, &auio, ioflg, cred);
 	}
+	auio.uio_resid += excess;
 
 	if (aresid)
 		*aresid = auio.uio_resid;
@@ -737,7 +793,7 @@ vn_write(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 {
 	struct vnode *vp = fp->f_vnode;
 	int error, ioflag, fflag;
-	size_t count;
+	size_t count, excess;
 
 	ioflag = IO_ADV_ENCODE(fp->f_advice) | IO_UNIT;
 	fflag = fp->f_flag;
@@ -758,10 +814,11 @@ vn_write(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 	uio->uio_offset = *offset;
 	count = uio->uio_resid;
 
-	if ((error = enforce_rlimit_fsize(vp, uio, ioflag)) != 0)
+	if ((error = enforce_rlimit_fsize(vp, uio, ioflag, &excess)) != 0)
 		goto out;
 
 	error = VOP_WRITE(vp, uio, ioflag, cred);
+	uio->uio_resid += excess;
 
 	if (flags & FOF_UPDATE_OFFSET) {
 		if (ioflag & IO_APPEND) {
@@ -1534,7 +1591,7 @@ vn_truncate(file_t *fp, off_t length)
 	if (vp->v_type == VDIR)
 		error = SET_ERROR(EISDIR);
 	else if ((error = vn_writechk(vp)) == 0 &&
-	    (error = vn_fsizechk(vp, length)) == 0) {
+	    (error = vn_fsizechk_grow(vp, length)) == 0) {
 		vattr_null(&vattr);
 		vattr.va_size = length;
 		error = VOP_SETATTR(vp, &vattr, fp->f_cred);
@@ -1561,7 +1618,7 @@ vn_fallocate(file_t *fp, off_t pos, off_t len)
 
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	if ((error = vn_writechk(vp)) == 0 &&
-	    (error = vn_fsizechk(vp, pos + len)) == 0)
+	    (error = vn_fsizechk_grow(vp, pos + len)) == 0)
 		error = VOP_FALLOCATE(vp, pos, len, fp->f_cred);
 	VOP_UNLOCK(vp);
 

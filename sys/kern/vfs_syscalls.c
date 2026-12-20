@@ -4224,7 +4224,7 @@ sys_truncate(struct lwp *l, const struct sys_truncate_args *uap,
 		error = SET_ERROR(EISDIR);
 	else if ((error = vn_writechk(vp)) == 0 &&
 	    (error = VOP_ACCESS(vp, VWRITE, l->l_cred)) == 0 &&
-	    (error = vn_fsizechk(vp, SCARG(uap, length))) == 0) {
+	    (error = vn_fsizechk_grow(vp, SCARG(uap, length))) == 0) {
 		vattr_null(&vattr);
 		vattr.va_size = SCARG(uap, length);
 		error = VOP_SETATTR(vp, &vattr, l->l_cred);
