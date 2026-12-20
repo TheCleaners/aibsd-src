@@ -10274,7 +10274,7 @@
 ./usr/lib/llvm-23/lib/clang/23/include/tmmintrin.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/tsxldtrkintrin.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/uintrintrin.h	comp-cxx-include	llvm
-./usr/lib/llvm-23/lib/clang/23/include/unwind.h	comp-cxx-include	llvm
+./usr/lib/llvm-23/lib/clang/23/include/unwind.h	comp-obsolete		obsolete
 ./usr/lib/llvm-23/lib/clang/23/include/usermsrintrin.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/vadefs.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/vaesintrin.h	comp-cxx-include	llvm

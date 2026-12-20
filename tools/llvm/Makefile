@@ -34,6 +34,11 @@ LLVM_PROGS+=	llvm-${t}:${_TOOL_PREFIX}llvm-${t}
 LLVM_LINKS=	${MACHINE_GNU_PLATFORM}-clang:${MACHINE_GNU_PLATFORM}-clang++ \
 		${MACHINE_GNU_PLATFORM}-clang:${MACHINE_GNU_PLATFORM}-clang-cpp
 
+# <unwind.h> belongs to the unwinder (the sysroot's, libunwind's):
+# clang's would hide it, so it is not installed.
+_RESOURCE_INSTALL=	_inst() { case $$2 in (*/unwind.h) return 0;; esac; \
+			    ${HOST_INSTALL_FILE} -m ${NONBINMODE} "$$@"; }; _inst
+
 realinstall: .PHONY .MAKE
 	mkdir -p ${HOST_BINDIR}
 .for p in ${LLVM_PROGS}
@@ -47,7 +52,7 @@ realinstall: .PHONY .MAKE
 .endfor
 	cd ${LLVMHOST}/clang-resource-headers && ${MAKE} \
 	    IMPORT_FILES_PREFIX=${TOOLDIR} \
-	    IMPORT_INSTALL_FILE="${HOST_INSTALL_FILE} -m ${NONBINMODE}" \
+	    IMPORT_INSTALL_FILE=${_RESOURCE_INSTALL:q} \
 	    install-files
 	# The resource directory comes before the sysroot's /usr/include,
 	# and clang's tgmath.h covers C99 only: libm's takes its place.

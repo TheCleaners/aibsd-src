@@ -58,11 +58,15 @@ IMPORT_INSTALL_PROGRAM=	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} \
 # tgmath.h covers C99 only: libm's (include/tgmath.h) takes its place.
 # The header-macro files of float.h and stdarg.h are replaced by ones
 # that add the C23 macros clang lacks (../resource-headers).
+# <unwind.h> belongs to the unwinder (libunwind's, in /usr/include):
+# clang's would hide it, and lacks its interfaces (__register_frame,
+# _Unwind_Find_FDE), so it is not installed.
 # The generated install loop names each file; installing a header a
 # second time would log it twice in METALOG, so the install command
 # swaps the source for those files.
 .if ${.CURDIR:T} == "install-core-resource-headers"
-IMPORT_INSTALL_FILE=	_inst() { case $$2 in (*/tgmath.h) set -- \
+IMPORT_INSTALL_FILE=	_inst() { case $$2 in (*/unwind.h) return 0;; \
+			    (*/tgmath.h) set -- \
 			    ${NETBSDSRCDIR}/include/tgmath.h "$$2";; \
 			    (*/__float_header_macro.h|*/__stdarg_header_macro.h) \
 			    set -- ${NETBSDSRCDIR}/external/apache2/llvm/resource-headers/$${2\#\#*/} "$$2";; esac; \
