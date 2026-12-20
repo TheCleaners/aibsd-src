@@ -38,6 +38,7 @@ __RCSID("$NetBSD: h_exit.c,v 1.1 2010/07/16 15:42:53 jmmv Exp $");
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <threads.h>
 #include <unistd.h>
 
 /*
@@ -46,6 +47,8 @@ __RCSID("$NetBSD: h_exit.c,v 1.1 2010/07/16 15:42:53 jmmv Exp $");
  * buffered output is flushed.
  *	thread	the main thread exits first, then the second thread
  *	fork	a thread forks; the child's only thread exits
+ *	_Fork	the same with _Fork()
+ *	thrd	as thread, with C11 thrd_create() and thrd_exit()
  */
 static void
 handler(void)
@@ -64,15 +67,24 @@ second(void *arg)
 	pthread_exit(NULL);
 }
 
+static int
+second_thrd(void *arg)
+{
+
+	(void)arg;
+	usleep(100000);
+	printf("second ");
+	thrd_exit(0);
+}
+
 static void *
 forker(void *arg)
 {
 	pid_t pid;
 	int status;
 
-	(void)arg;
 	fflush(stdout);
-	if ((pid = fork()) == -1)
+	if ((pid = (arg != NULL ? _Fork() : fork())) == -1)
 		err(EXIT_FAILURE, "fork");
 	if (pid == 0) {
 		atexit(handler);
@@ -92,11 +104,20 @@ main(int argc, char **argv)
 	if (argc > 1) {
 		int error;
 
+		if (strcmp(argv[1], "thrd") == 0) {
+			thrd_t tt;
+
+			atexit(handler);
+			if (thrd_create(&tt, second_thrd, NULL) != thrd_success)
+				errx(EXIT_FAILURE, "thrd_create");
+			thrd_exit(0);
+		}
 		if (strcmp(argv[1], "thread") == 0) {
 			atexit(handler);
 			error = pthread_create(&t, NULL, second, NULL);
 		} else
-			error = pthread_create(&t, NULL, forker, NULL);
+			error = pthread_create(&t, NULL, forker,
+			    strcmp(argv[1], "_Fork") == 0 ? argv[1] : NULL);
 		if (error)
 			errc(EXIT_FAILURE, error, "pthread_create");
 		pthread_exit(NULL);

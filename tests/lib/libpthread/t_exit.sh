@@ -45,6 +45,8 @@ last_thread_body()
 {
 	atf_check -o inline:"second atexit\n" "$(atf_get_srcdir)/h_exit" thread
 	atf_check -o inline:"child atexit\n" "$(atf_get_srcdir)/h_exit" fork
+	atf_check -o inline:"child atexit\n" "$(atf_get_srcdir)/h_exit" _Fork
+	atf_check -o inline:"second atexit\n" "$(atf_get_srcdir)/h_exit" thrd
 }
 
 atf_init_test_cases()

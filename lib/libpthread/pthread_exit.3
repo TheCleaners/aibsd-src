@@ -55,7 +55,7 @@
 .\"
 .\" $FreeBSD: src/lib/libpthread/man/pthread_exit.3,v 1.16 2002/09/16 19:29:28 mini Exp $
 .\"
-.Dd July 9, 2010
+.Dd December 20, 2026
 .Dt PTHREAD_EXIT 3
 .Os
 .Sh NAME
@@ -113,6 +113,14 @@ been terminated.
 The behavior is as if the implementation called
 .Fn exit
 with a zero argument at thread termination time.
+The last thread is the last one created with
+.Xr pthread_create 3
+or
+.Xr thrd_create 3
+(or the initial thread);
+light-weight processes created directly with
+.Xr _lwp_create 2
+are not counted and end with the process.
 .Sh RETURN VALUES
 The
 .Fn pthread_exit
