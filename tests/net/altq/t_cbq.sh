@@ -112,9 +112,25 @@ shutdown_altqd()
 	fi
 }
 
-# A ping must go through its class; an ARP refresh sent meanwhile goes
-# through the same classes, so those count at least the pings, not
-# exactly.  Drop counts stay exact.
+# Make the ARP entries the pings just learned permanent, so that no
+# refresh request goes out through the queues while the tests count
+# packets; the counts below are those of the pings alone.
+pin_arp_entries()
+{
+	local entries
+
+	entries=$(rump.arp -na |
+	    sed -n 's/^? (\([0-9.]*\)) at \([0-9a-f:]*\) .*/\1 \2/p')
+	[ -n "$entries" ] || atf_fail "no ARP entries to make permanent"
+	set -- $entries
+	while [ $# -ge 2 ]; do
+		atf_check -s exit:0 -o ignore rump.arp -d $1
+		atf_check -s exit:0 -o ignore rump.arp -s $1 $2
+		shift 2
+	done
+	$DEBUG && rump.arp -na
+}
+
 check_counter()
 {
 	local file=$1
@@ -150,6 +166,7 @@ test_altq_cbq_basic_ipv4()
 	$ping $opts $IP_REMOTE11
 	$ping $opts $IP_REMOTE12
 
+	pin_arp_entries
 	start_altqd_basic
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -158,8 +175,8 @@ test_altq_cbq_basic_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 	check_counter ./out drop   'pkts: 0'
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -171,8 +188,8 @@ test_altq_cbq_basic_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 
 	rm -f ./out
 
@@ -264,6 +281,7 @@ test_altq_cbq_multi_ifaces_ipv4()
 	$ping $opts $IP_REMOTE21
 	$ping $opts $IP_REMOTE22
 
+	pin_arp_entries
 	start_altqd_multi_ifaces
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -272,8 +290,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 -i shmif0 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 	check_counter ./out drop   'pkts: 0'
 
 	$ping $opts $IP_REMOTE21
@@ -281,8 +299,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 -i shmif1 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 	check_counter ./out drop   'pkts: 0'
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -294,8 +312,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 
 	atf_check -s not-exit:0 -o ignore -e match:"No buffer space available" \
 	    rump.ping $opts $IP_REMOTE22
@@ -305,8 +323,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 
 	rm -f ./out
 
@@ -379,6 +397,7 @@ test_altq_cbq_options_ipv4()
 	$ping $opts $IP_REMOTE12
 	$ping $opts $IP_REMOTE13
 
+	pin_arp_entries
 	start_altqd_options
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -387,8 +406,8 @@ test_altq_cbq_options_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 	check_counter ./out drop   'pkts: 0'
 
 	atf_check -s not-exit:0 -o ignore -e match:"No buffer space available" \
@@ -399,8 +418,8 @@ test_altq_cbq_options_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [1-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 1'
 
 	# The packet goes to the default class
 	$ping $opts $IP_REMOTE13
@@ -409,8 +428,8 @@ test_altq_cbq_options_ipv4()
 	$DEBUG && cat ./out
 
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: [1-9]'
-	check_counter ./out root   'pkts: [2-9]'
+	check_counter ./out normal 'pkts: 1'
+	check_counter ./out root   'pkts: 2'
 
 	rm -f ./out
 
