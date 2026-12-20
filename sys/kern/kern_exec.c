@@ -2396,9 +2396,10 @@ out:
  * A child lwp of a posix_spawn operation starts here and ends up in
  * cpu_spawn_return, dealing with all filedescriptor and scheduler
  * manipulations in between.
- * The parent waits until the child has applied the spawn attributes and
- * file actions.  If the child can then acquire its own exec_lock, it
- * releases the parent and loads the new image in parallel with it.  If
+ * The parent waits until the child has applied the spawn attributes.
+ * If the child can then acquire its own exec_lock, it releases the
+ * parent and runs the file actions and loads the new image in parallel
+ * with it.  If
  * not, or with POSIX_SPAWN_RETURNERROR, the child rides on the parent's
  * exec lock until it is ready to return to userland, and only then
  * releases the parent; only POSIX_SPAWN_RETURNERROR passes an error back
@@ -2427,21 +2428,18 @@ spawn_return(void *arg)
 	if (error)
 		goto report_error;
 
-	/* handle posix_spawn_file_actions */
-	error = handle_posix_spawn_file_actions(spawn_data->sed_actions);
-	if (error)
-		goto report_error;
-
 	/*
-	 * Release the parent now, before the exec, if we can get our
-	 * own exec_lock.  The attributes and file actions are applied
-	 * by now, so when posix_spawn returns the child leads its new
-	 * session or process group, has its scheduling policy and
-	 * priority and its reset IDs, and takes the default action for
-	 * the signals in its sigdefault set; and the parent, which
-	 * handle_posix_spawn_attrs may use (sed_parent), is no longer
-	 * needed.  Loading the new image, the slow part, runs in
-	 * parallel with the parent.
+	 * Release the parent now, if we can get our own exec_lock.  The
+	 * attributes are applied by now, so when posix_spawn returns the
+	 * child leads its new session or process group, has its
+	 * scheduling policy and priority and its reset IDs, and takes
+	 * the default action for the signals in its sigdefault set; and
+	 * the parent, which handle_posix_spawn_attrs may use
+	 * (sed_parent), is no longer needed.  The file actions and the
+	 * exec run in parallel with the parent: a file action may wait
+	 * for the caller (an open of a FIFO the caller opens for the
+	 * other end after posix_spawn returns), and their effects are
+	 * only visible to the new image anyway.
 	 */
 	if (!wait_for_exec && rw_tryenter(&exec_lock, RW_READER)) {
 		parent_is_waiting = false;
@@ -2452,6 +2450,11 @@ spawn_return(void *arg)
 		cv_signal(&spawn_data->sed_cv_child_ready);
 		mutex_exit(&spawn_data->sed_mtx_child);
 	}
+
+	/* handle posix_spawn_file_actions */
+	error = handle_posix_spawn_file_actions(spawn_data->sed_actions);
+	if (error)
+		goto report_error;
 
 	/* now do the real exec */
 	error = execve_runproc(l, &spawn_data->sed_exec, parent_is_waiting,

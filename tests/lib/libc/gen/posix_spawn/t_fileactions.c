@@ -39,6 +39,8 @@ __RCSID("$NetBSD: t_fileactions.c,v 1.11 2025/07/12 16:25:29 gutteridge Exp $");
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -440,6 +442,80 @@ ATF_TC_BODY(t_spawn_empty_fileactions, tc)
 	    "insize=%zu outsize=%zu", insize, outsize);
 }
 
+/*
+ * The file actions run after posix_spawn returns: an open of a FIFO in
+ * the child waits for its writer, and here the writer waits to be told
+ * that posix_spawn has returned.  If posix_spawn waited for the open,
+ * the writer would open the FIFO after a few seconds anyway, so that
+ * the test ends, and report that it was not told in time.
+ */
+static void
+fifo_writer(int go, const char *msg)
+{
+	struct pollfd pfd = { .fd = go, .events = POLLIN };
+	int fd, late;
+
+	late = poll(&pfd, 1, 5000) != 1;
+	if ((fd = open("fifo", O_WRONLY)) == -1 ||
+	    write(fd, msg, strlen(msg)) != (ssize_t)strlen(msg))
+		_exit(2);
+	_exit(late);
+}
+
+ATF_TC(t_spawn_open_fifo_writer_after);
+ATF_TC_HEAD(t_spawn_open_fifo_writer_after, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "posix_spawn returns before a "
+	    "file action that waits for the caller completes");
+}
+
+ATF_TC_BODY(t_spawn_open_fifo_writer_after, tc)
+{
+	static const char msg[] = "through the fifo\n";
+	posix_spawn_file_actions_t fa;
+	char * const args[] = { __UNCONST("cat"), NULL };
+	char buf[sizeof(msg)];
+	int go[2], out[2], status;
+	pid_t pid, writer;
+	ssize_t n;
+
+	RL(mkfifo("fifo", 0600));
+	RL(pipe(go));
+	RL(writer = fork());
+	if (writer == 0) {
+		close(go[1]);
+		fifo_writer(go[0], msg);
+	}
+	RL(close(go[0]));
+
+	RL(pipe(out));
+	RZ(posix_spawn_file_actions_init(&fa));
+	RZ(posix_spawn_file_actions_addopen(&fa, STDIN_FILENO, "fifo",
+	    O_RDONLY, 0));
+	RZ(posix_spawn_file_actions_adddup2(&fa, out[1], STDOUT_FILENO));
+	RZ(posix_spawn_file_actions_addclose(&fa, out[0]));
+	RZ(posix_spawn_file_actions_addclose(&fa, go[1]));
+	/* Late, the writer is gone: its exit status tells. */
+	REQUIRE_LIBC(signal(SIGPIPE, SIG_IGN), SIG_ERR);
+	RZ(posix_spawn(&pid, "/bin/cat", &fa, NULL, args, NULL));
+	(void)write(go[1], "", 1);
+	RL(close(go[1]));
+	RL(close(out[1]));
+
+	RL(n = read(out[0], buf, sizeof(buf) - 1));
+	ATF_REQUIRE(n >= 0);
+	buf[n] = '\0';
+	ATF_CHECK_STREQ(buf, msg);
+	RL(waitpid(pid, &status, 0));
+	ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	RL(waitpid(writer, &status, 0));
+	ATF_REQUIRE(WIFEXITED(status));
+	ATF_CHECK_MSG(WEXITSTATUS(status) != 2, "writer failed");
+	ATF_CHECK_MSG(WEXITSTATUS(status) != 1,
+	    "posix_spawn returned only after the file action's open");
+	posix_spawn_file_actions_destroy(&fa);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -449,6 +525,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, t_spawn_reopen);
 	ATF_TP_ADD_TC(tp, t_spawn_openmode);
 	ATF_TP_ADD_TC(tp, t_spawn_empty_fileactions);
+	ATF_TP_ADD_TC(tp, t_spawn_open_fifo_writer_after);
 	ATF_TP_ADD_TC(tp, t_spawn_close_already_closed);
 	ATF_TP_ADD_TC(tp, t_spawn_close_already_closed_wait);
 
