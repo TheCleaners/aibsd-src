@@ -197,7 +197,8 @@ test_divrem_overflow_signed_div(void)
 UBSAN_TC_BODY(divrem_overflow_signed_div, tc)
 {
 
-	test_case(test_divrem_overflow_signed_div, " signed integer overflow: ");
+	test_case(test_divrem_overflow_signed_div,
+	    " division of -2147483648 by -1 cannot be represented");
 }
 
 UBSAN_TC(divrem_overflow_signed_mod);
@@ -219,7 +220,8 @@ test_divrem_overflow_signed_mod(void)
 UBSAN_TC_BODY(divrem_overflow_signed_mod, tc)
 {
 
-	test_case(test_divrem_overflow_signed_mod, " signed integer overflow: ");
+	test_case(test_divrem_overflow_signed_mod,
+	    " division of -2147483648 by -1 cannot be represented");
 }
 
 #if defined(__cplusplus) && defined(__clang__) && defined(__x86_64__)
@@ -794,7 +796,7 @@ test_integer_divide_by_zero(void)
 UBSAN_TC_BODY(integer_divide_by_zero, tc)
 {
 
-	test_case(test_integer_divide_by_zero, " signed integer overflow: ");
+	test_case(test_integer_divide_by_zero, " division by zero");
 }
 
 #ifdef __clang__
@@ -817,7 +819,7 @@ test_float_divide_by_zero(void)
 UBSAN_TC_BODY(float_divide_by_zero, tc)
 {
 
-	test_case(test_float_divide_by_zero, " unsigned integer overflow: ");
+	test_case(test_float_divide_by_zero, " division by zero");
 }
 #endif
 

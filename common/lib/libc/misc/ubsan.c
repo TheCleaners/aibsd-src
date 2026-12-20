@@ -93,7 +93,6 @@ static const bool alwaysFatal = false;
 #define MUL_STRING	"*"
 #define PLUS_STRING	"+"
 #define MINUS_STRING	"-"
-#define DIVREM_STRING	"divrem"
 
 #define CFI_VCALL		0
 #define CFI_NVCALL		1
@@ -336,6 +335,7 @@ void __ubsan_handle_implicit_conversion_abort(struct CImplicitConversionData *pD
 void __ubsan_get_current_report_data(const char **ppOutIssueKind, const char **ppOutMessage, const char **ppOutFilename, uint32_t *pOutLine, uint32_t *pOutCol, char **ppOutMemoryAddr);
 
 static void HandleOverflow(bool isFatal, struct COverflowData *pData, unsigned long ulLHS, unsigned long ulRHS, const char *szOperation);
+static void HandleDivremOverflow(bool isFatal, struct COverflowData *pData, unsigned long ulLHS, unsigned long ulRHS);
 static void HandleNegateOverflow(bool isFatal, struct COverflowData *pData, unsigned long ulOldValue);
 static void HandleBuiltinUnreachable(bool isFatal, struct CUnreachableData *pData);
 static void HandleTypeMismatch(bool isFatal, struct CSourceLocation *mLocation, struct CTypeDescriptor *mType, unsigned long mLogAlignment, uint8_t mTypeCheckKind, unsigned long ulPointer);
@@ -372,6 +372,35 @@ HandleOverflow(bool isFatal, struct COverflowData *pData, unsigned long ulLHS, u
 
 	Report(isFatal, "UBSan: Undefined Behavior in %s, %s integer overflow: %s %s %s cannot be represented in type %s\n",
 	       szLocation, ISSET(pData->mType->mTypeInfo, NUMBER_SIGNED_BIT) ? "signed" : "unsigned", szLHS, szOperation, szRHS, pData->mType->mTypeName);
+}
+
+/*
+ * Division and remainder fail in two ways: by zero (integer or, with
+ * -fsanitize=float-divide-by-zero, floating), or the smallest signed
+ * integer divided by -1.
+ */
+static void
+HandleDivremOverflow(bool isFatal, struct COverflowData *pData, unsigned long ulLHS, unsigned long ulRHS)
+{
+	char szLocation[LOCATION_MAXLEN];
+	char szLHS[NUMBER_MAXLEN];
+
+	ASSERT(pData);
+
+	if (isAlreadyReported(&pData->mLocation))
+		return;
+
+	DeserializeLocation(szLocation, LOCATION_MAXLEN, &pData->mLocation);
+
+	if (pData->mType->mTypeKind == KIND_INTEGER &&
+	    ISSET(pData->mType->mTypeInfo, NUMBER_SIGNED_BIT) &&
+	    llliGetNumber(szLocation, pData->mType, ulRHS) == -1) {
+		DeserializeNumber(szLocation, szLHS, NUMBER_MAXLEN, pData->mType, ulLHS);
+		Report(isFatal, "UBSan: Undefined Behavior in %s, division of %s by -1 cannot be represented in type %s\n",
+		       szLocation, szLHS, pData->mType->mTypeName);
+	} else
+		Report(isFatal, "UBSan: Undefined Behavior in %s, division by zero\n",
+		       szLocation);
 }
 
 static void
@@ -832,7 +861,7 @@ __ubsan_handle_divrem_overflow(struct COverflowData *pData, unsigned long ulLHS,
 
 	ASSERT(pData);
 
-	HandleOverflow(false, pData, ulLHS, ulRHS, DIVREM_STRING);
+	HandleDivremOverflow(false, pData, ulLHS, ulRHS);
 }
 
 void
@@ -841,7 +870,7 @@ __ubsan_handle_divrem_overflow_abort(struct COverflowData *pData, unsigned long 
 
 	ASSERT(pData);
 
-	HandleOverflow(true, pData, ulLHS, ulRHS, DIVREM_STRING);
+	HandleDivremOverflow(true, pData, ulLHS, ulRHS);
 }
 
 void

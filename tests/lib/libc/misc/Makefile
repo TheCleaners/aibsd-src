@@ -34,6 +34,8 @@ SRCS.t_ubsanxx+=	ubsan.c
 UBSAN_FLAGS=		-fsanitize=undefined
 UBSAN_FLAGS+=		${${ACTIVE_CC} == "clang" :? -fsanitize=integer :}
 UBSAN_FLAGS+=		${${ACTIVE_CC} == "clang" :? -fsanitize=nullability :}
+# Not part of -fsanitize=undefined in clang (IEEE defines the result).
+UBSAN_FLAGS+=		${${ACTIVE_CC} == "clang" :? -fsanitize=float-divide-by-zero :}
 CWARNFLAGS+=		-Wno-return-type -Wno-strict-aliasing
 CWARNFLAGS.clang+=	-Wno-incompatible-pointer-types-discards-qualifiers
 CWARNFLAGS.clang+=	-Wno-nullability-completeness 
