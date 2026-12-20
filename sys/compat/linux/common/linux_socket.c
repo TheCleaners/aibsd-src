@@ -1257,13 +1257,23 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 	error = sys_getsockopt(l, &bga, retval);
 	if (error == 0 && SCARG(&bga, level) == SOL_SOCKET &&
 	    name == SO_DOMAIN && SCARG(uap, optval) != NULL) {
-		/* the family is a number in each system's own AF_ space */
+		/*
+		 * The family is a number in each system's own AF_ space.
+		 * Write the translated one over no more bytes than
+		 * getsockopt wrote, which the caller's length bounds.
+		 */
+		struct socket *so;
+		socklen_t len;
 		int dom;
 
-		error = copyin(SCARG(uap, optval), &dom, sizeof(dom));
-		if (error == 0) {
-			dom = bsd_to_linux_domain(dom);
-			error = copyout(&dom, SCARG(uap, optval), sizeof(dom));
+		error = copyin(SCARG(uap, optlen), &len, sizeof(len));
+		if (error == 0 && len > 0 &&
+		    (error = fd_getsock(SCARG(uap, s), &so)) == 0) {
+			dom = bsd_to_linux_domain(
+			    so->so_proto->pr_domain->dom_family);
+			fd_putfile(SCARG(uap, s));
+			error = copyout(&dom, SCARG(uap, optval),
+			    MIN(len, sizeof(dom)));
 		}
 	}
 	return error;
