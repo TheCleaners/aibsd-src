@@ -2185,13 +2185,11 @@ out:
 	uvm_pagermapout(kva, npages);
 
 	/*
-	 * now dispose of the buf and we're done.
+	 * now dispose of the buf and we're done.  biodone2 has already
+	 * counted a write as finished (vwakeup), under the lock of the
+	 * vnode the buffer belongs to by then, which iobuf_redirect may
+	 * have changed: no second vwakeup here.
 	 */
-	if (write) {
-		mutex_enter(swapdev_vp->v_interlock);
-		vwakeup(bp);
-		mutex_exit(swapdev_vp->v_interlock);
-	}
 	putiobuf(bp);
 	UVMHIST_LOG(pdhist, "<- done (sync)  error=%jd", error, 0, 0, 0);
 

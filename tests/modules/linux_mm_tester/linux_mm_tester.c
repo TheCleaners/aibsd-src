@@ -58,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm.h>
 #include <uvm/uvm_aobj.h>
 #include <uvm/uvm_loan.h>
+#include <uvm/uvm_swap.h>
 
 #include <machine/pmap.h>
 #include <machine/pmap_private.h>
@@ -716,6 +717,74 @@ out:	if (loan != NULL)
 		fput(f);
 }
 
+/*
+ * 15. A synchronous swap write (PGO_SYNCIO) completes once: the
+ * vnode's count of writes in progress goes back to where it was, and
+ * the slots read back what was written.
+ */
+static bool
+pages_hold(struct vm_page **pgs, int n, const unsigned char *bytes)
+{
+	const unsigned char *va;
+	int i, j;
+	bool ok = true;
+
+	va = (const unsigned char *)uvm_pagermapin(pgs, n,
+	    UVMPAGER_MAPIN_WAITOK);
+	for (i = 0; i < n; i++)
+		for (j = 0; j < PAGE_SIZE; j++)
+			if (va[i * PAGE_SIZE + j] != bytes[i])
+				ok = false;
+	uvm_pagermapout((vaddr_t)va, n);
+	return ok;
+}
+
+static void
+test_swap_sync(void)
+{
+	static const unsigned char bytes[2] = { 0x5a, 0xa5 };
+	struct vm_page *pgs[2] = { NULL, NULL };
+	unsigned char *va;
+	int i, n = 2, slot = 0;
+
+	if (uvmexp.swpages == 0) {
+		strlcpy(result, "skip: no swap configured", sizeof(result));
+		return;
+	}
+	slot = uvm_swap_alloc(&n, false);
+	if (slot == 0) {
+		strlcpy(result, "skip: no two free swap slots",
+		    sizeof(result));
+		return;
+	}
+	for (i = 0; i < 2; i++) {
+		pgs[i] = uvm_pagealloc(NULL, 0, NULL, UVM_PGA_ZERO);
+		CHECK(pgs[i] != NULL);
+	}
+	va = (unsigned char *)uvm_pagermapin(pgs, 2,
+	    UVMPAGER_MAPIN_WAITOK | UVMPAGER_MAPIN_READ);
+	memset(va, bytes[0], PAGE_SIZE);
+	memset(va + PAGE_SIZE, bytes[1], PAGE_SIZE);
+	uvm_pagermapout((vaddr_t)va, 2);
+
+	/* A second completion panics on the count, or on its lock. */
+	CHECK(uvm_swap_put(slot, pgs, 2, PGO_SYNCIO) == 0);
+
+	/* Back, one page at a time, over zeroed pages. */
+	for (i = 0; i < 2; i++) {
+		uvm_pagezero(pgs[i]);
+		atomic_inc_uint(&uvmexp.swpgonly);	/* swap_get's -1 */
+		CHECK(uvm_swap_get(pgs[i], slot + i, PGO_SYNCIO) == 0);
+	}
+	CHECK(pages_hold(pgs, 2, bytes));
+	strlcpy(result, "ok", sizeof(result));
+out:	for (i = 0; i < 2; i++)
+		if (pgs[i] != NULL)
+			uvm_pagefree(pgs[i]);
+	if (slot != 0)
+		uvm_swap_free(slot, 2);
+}
+
 /* How many of the file's pages [from, to) have a swap copy.  */
 static int
 shmem_swapped(struct file *f, int from, int to)
@@ -977,6 +1046,7 @@ run_test(int n)
 	case 12: test_shmem_dma32();	break;
 	case 13: test_vmalloc();	break;
 	case 14: test_shmem_loaned();	break;
+	case 15: test_swap_sync();	break;
 	default: return EINVAL;
 	}
 	return 0;
