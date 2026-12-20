@@ -142,7 +142,7 @@ sigorder(int *ordered, const int *tosend, size_t len)
 			continue;
 		if (j == 0)
 			j = i + 1;
-		while (ordered[i] == ordered[j] && j < len)
+		while (j < len && ordered[i] == ordered[j])
 			j++;
 		if (j == len)
 			break;
