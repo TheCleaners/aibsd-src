@@ -18,3 +18,9 @@ a\(\([bc]\)\2\)*d	b	abbcbd
 \(a\)\1bc*[ce]d	b	aabcccd	aabcccd
 ^\(a\)\1b\(c\)*cd$	b	aabcccd	aabcccd
 \(a\(b*\)\)*\2		b	""
+# a back-reference to a subexpression that did not take part in the
+# match does not match, not even the empty string (XBD 9.3.6)
+\(a\)*\1x	b	x
+\(a\)*b\1	b	b
+\(a\)*\1	b	aa	aa
+\(a\(b*\)\)*\2	b	ab	a

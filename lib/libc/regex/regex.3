@@ -1012,11 +1012,11 @@ that matched more than once with different alternatives
 or inside a bounded repetition of an optional atom
 .Pq Ql X(.?){1,8}Y .
 .Pp
-A back-reference to a subexpression of a repetition can match where it
-should not, also when the subexpression did not take part in the match:
-.Ql \e(a\e)*\e1
-matches the empty string at the start of
-.Ql a .
+A back-reference to a subexpression inside a repetition does not always
+see the last string that subexpression matched:
+.Ql a\e(\e(b\e)*\e2\e)*d
+does not match
+.Ql abbbd .
 .Pp
 A repetition with the modifier
 .Ql \&?

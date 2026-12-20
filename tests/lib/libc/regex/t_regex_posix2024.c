@@ -388,10 +388,19 @@ GAP(gap_subpattern_longest_3, "left-to-right longest subpatterns (XBD 9.1)",
 GAP(gap_subpattern_longest_4, "left-to-right longest subpatterns (XBD 9.1)",
     CHECK("(a?)((ab)?)(b?)", REG_EXTENDED, "ab", 1, 0, 1))
 /* XBD 9.3.6: a back-reference to an unmatched subexpression fails. */
-GAP(gap_backref_unset_1, "a back-reference to an unset group (XBD 9.3.6)",
-    NOMATCH("\\(a\\)*\\1", 0, "a"))
-GAP(gap_backref_unset_2, "a back-reference to an unset group (XBD 9.3.6)",
-    NOMATCH("\\(a\\(b\\)*\\)*\\2", 0, "abab"))
+ATF_TC(spec_backref_unset);
+ATF_TC_HEAD(spec_backref_unset, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A back-reference to an unset group does not match (XBD 9.3.6)");
+}
+ATF_TC_BODY(spec_backref_unset, tc)
+{
+	regoff_t xso, xeo;
+
+	NOMATCH("\\(a\\)*\\1", 0, "a");
+	NOMATCH("\\(a\\(b\\)*\\)*\\2", 0, "abab");
+}
 
 ATF_TC(spec_backref);
 ATF_TC_HEAD(spec_backref, tc)
@@ -427,8 +436,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, gap_subpattern_longest_2);
 	ATF_TP_ADD_TC(tp, gap_subpattern_longest_3);
 	ATF_TP_ADD_TC(tp, gap_subpattern_longest_4);
-	ATF_TP_ADD_TC(tp, gap_backref_unset_1);
-	ATF_TP_ADD_TC(tp, gap_backref_unset_2);
+	ATF_TP_ADD_TC(tp, spec_backref_unset);
 	ATF_TP_ADD_TC(tp, spec_backref);
 	return atf_no_error();
 }
