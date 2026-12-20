@@ -39,14 +39,23 @@ __RCSID("$NetBSD: rand.c,v 1.13 2026/04/19 19:46:32 rillig Exp $");
 #endif /* LIBC_SCCS and not lint */
 
 #include <sys/types.h>
+#include <stdint.h>
 #include <stdlib.h>
 
-static u_long next = 1;
+/*
+ * XSI asks rand() for a period of at least 2^32.  A linear congruential
+ * generator modulo 2^64 has period 2^64, but its low bits have short
+ * periods of their own (bit k repeats after 2^(k+1) steps), so the
+ * result is taken from the top 31 bits.  Multiplier from Knuth's MMIX.
+ */
+static uint64_t next = 1;
 
 int
 rand(void)
 {
-	return (int)((next = next * 1103515245 + 12345) % ((u_long)RAND_MAX + 1));
+
+	next = next * 6364136223846793005ULL + 1;
+	return (int)(next >> 33);
 }
 
 void
