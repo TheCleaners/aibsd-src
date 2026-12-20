@@ -671,11 +671,64 @@ ATF_TC_BODY(c23l_directed_range_ends, tc)
 	CHECK_MODE(FE_TONEAREST, powl(-z, -2), inf, FE_DIVBYZERO);
 }
 
+/*
+ * A quiet NaN goes through the round-to-nearest wrappers in every mode
+ * without raising invalid (C23 F.3).
+ */
+ATF_TC(c23_qnan_quiet_modes);
+ATF_TC_HEAD(c23_qnan_quiet_modes, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "pown, rootn, compoundn: a quiet NaN raises no flag in any mode");
+}
+
+ATF_TC_BODY(c23_qnan_quiet_modes, tc)
+{
+	static const int modes[] = {
+		FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO,
+	};
+	volatile double d = NAN;
+	volatile float f = NAN;
+#ifdef __HAVE_LONG_DOUBLE
+	volatile long double l = NAN;
+#endif
+	size_t i;
+
+#define	QUIET(expr) do {						\
+	feclearexcept(FE_ALL_EXCEPT);					\
+	ATF_CHECK_MSG(isnan(expr), "%s: not NaN", #expr);		\
+	ATF_CHECK_MSG(!fetestexcept(FE_INVALID),			\
+	    "%s in mode %d raised invalid", #expr, modes[i]);		\
+} while (0)
+
+	for (i = 0; i < __arraycount(modes); i++) {
+		ATF_REQUIRE_EQ(fesetround(modes[i]), 0);
+		QUIET(pown(d, -1));
+		QUIET(pown(d, 3LL << 60));
+		QUIET(pownf(f, 5));
+		QUIET(rootn(d, 5));
+		QUIET(compoundn(d, 7));
+		QUIET(compoundnf(f, 7));
+#ifdef __HAVE_LONG_DOUBLE
+		QUIET(pownl(l, -1));
+		QUIET(rootnl(l, 5));
+		QUIET(compoundnl(l, 7));
+		QUIET(exp10l(l));
+		QUIET(exp10m1l(l));
+		QUIET(exp2m1l(l));
+		QUIET(rsqrtl(l));
+#endif
+	}
+	fesetround(FE_TONEAREST);
+#undef	QUIET
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, pow_nan_x);
 	ATF_TP_ADD_TC(tp, c23l_directed_range_ends);
+	ATF_TP_ADD_TC(tp, c23_qnan_quiet_modes);
 	ATF_TP_ADD_TC(tp, pow_odd_sign_range);
 	ATF_TP_ADD_TC(tp, pow_nan_y);
 	ATF_TP_ADD_TC(tp, pow_inf_neg_x);

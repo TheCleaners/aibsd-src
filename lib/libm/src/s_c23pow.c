@@ -147,8 +147,34 @@ one_plus(double x, double *hi, double *lo)
 		*hi = two_sum(1.0, x, lo);
 }
 
-double
-pown(double x, long long n)
+/*
+ * (hi + lo)^n given p = hi^n out of range (0 or infinite): the
+ * correction by (1 + lo/hi)^n may bring it back in, so take the power
+ * in halves that stay in range and apply the correction before the
+ * last product overflows or underflows.  |n lo/hi| is small: hi^n is at
+ * the edge of the range only for |n| < 2^43 here, and |lo/hi| < 2^-53.
+ */
+static double
+pow_edge(double hi, double lo, long long n)
+{
+	long long h = n / 2;
+	double q = pow(hi, (double)h), t;
+
+	/* far out of range the half power saturates too: so does p */
+	if (q == 0 || isinf(q))
+		return q * q;
+	/* the odd factor first, so the last product rounds only once */
+	t = n == 2 * h ? q : (n > 0 ? q * hi : q / hi);
+	return fma(t, expm1((double)n * (lo / hi)), t) * q;
+}
+
+/*
+ * pown and compoundn are evaluated in round-to-nearest, where their
+ * saturation tests and corrections hold, and the end of the range is
+ * then moved to the caller's mode (round_nearest.h).
+ */
+static __noinline double
+pown_rn(double x, long long n)
 {
 	double ax, r;
 
@@ -251,8 +277,8 @@ rootn(double x, long long n)
 	return signbit(x) ? -r : r;
 }
 
-double
-compoundn(double x, long long n)
+static __noinline double
+compoundn_rn(double x, long long n)
 {
 	double hi, lo, p;
 
@@ -270,11 +296,16 @@ compoundn(double x, long long n)
 		return pow1p(x, n);
 	EXACT(one_plus(x, &hi, &lo));
 	p = pow(hi, (double)n);
-	if (p == 0 || isinf(p) || lo == 0)
+	if (lo == 0)
 		return p;
+	if (p == 0 || isinf(p))
+		return fabs((double)n) < 0x1p43 ? pow_edge(hi, lo, n) : p;
 	/* a finite p has |n| < 2^42, so |n lo/hi| < 2^-11 */
 	return fma(p, expm1((double)n * (lo / hi)), p);
 }
+
+RN_WRAP_DBL(double, pown, (double x, long long n), (x, n))
+RN_WRAP_DBL(double, compoundn, (double x, long long n), (x, n))
 
 /*
  * float: powf is correctly rounded, so pownf and powrf use it where
@@ -293,7 +324,8 @@ float
 powrf(float x, float y)
 {
 
-	if (x > 0 && x != 1 && !isinf(x) && !isnan(y) && y != 0)
+	/* isgreater: a quiet NaN x raises nothing */
+	if (isgreater(x, 0) && x != 1 && !isinf(x) && !isnan(y) && y != 0)
 		return powf(x, y);
 	return (float)powr(x, y);
 }
@@ -531,8 +563,21 @@ compoundnl_rn(long double x, long long n)
 	} else
 		hi = two_suml(1.0L, x, &lo);
 	p = pownl(hi, n);
-	if (p == 0 || isinf(p) || lo == 0)
+	if (lo == 0)
 		return p;
+	if (p == 0 || isinf(p)) {
+		/* as pow_edge: the power in halves, corrected before the end */
+		long long h = n / 2;
+		long double q, t;
+
+		if (!(fabsl((long double)n) < 0x1p47L))
+			return p;
+		q = pownl(hi, h);
+		if (q == 0 || isinf(q))
+			return q * q;
+		t = n == 2 * h ? q : (n > 0 ? q * hi : q / hi);
+		return fmal(t, expm1l((long double)n * (lo / hi)), t) * q;
+	}
 	return fmal(p, expm1l((long double)n * (lo / hi)), p);
 }
 

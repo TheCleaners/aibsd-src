@@ -50,6 +50,10 @@ llogb##SUF(T x)								\
 {									\
 	int e;								\
 									\
+	if (isinf(x)) {							\
+		(void)ilogb##SUF(x);	/* invalid, as ilogb */		\
+		return LONG_MAX;					\
+	}								\
 	e = ilogb##SUF(x);						\
 	if (e == FP_ILOGB0)						\
 		return FP_LLOGB0;					\

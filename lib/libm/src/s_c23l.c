@@ -163,17 +163,37 @@ exp10l_rn(long double x)
 {
 	long double hi, lo, e;
 
+	/* NaN first: an ordered compare would raise invalid for it */
+	if (isnan(x))
+		return x + x;
 	if (x == truncl(x) && x >= 0 && x <= POW10_EXACT)
 		return pow10_exact((int)x);
 	/*
 	 * Beyond +-5000, 10^x overflows or underflows to zero in every
-	 * long double format; expl does that with the right rounding.
+	 * long double format, and so does e^(4x) (4 < ln 10): expl
+	 * reports that with the right rounding.
 	 */
-	if (!(fabsl(x) <= 5000))
-		return isnan(x) ? x + x : expl(x);
+	if (fabsl(x) > 5000)
+		return expl(x * 4);
 	/* x ln 10 = hi + lo, then e^hi (1 + lo) */
 	hi = x * LN10_HI;
 	lo = fmal(x, LN10_HI, -hi) + x * LN10_LO;
+	/*
+	 * Near the top of the range e^hi itself may overflow while
+	 * e^(hi+lo) does not, or the reverse: take e^(hi - k ln 2) for
+	 * the integer k nearest hi / ln 2 and scale by 2^k once at the
+	 * end, so the edge rounds once.
+	 */
+	if (fabsl(hi) > 11000) {
+		long double k = rintl(hi * LOG2E_HI);
+
+		e = expl(fmal(-k, LN2_HI, hi) - k * LN2_LO);
+		e = ldexpl(fmal(e, lo, e), (int)k);
+		/* never exact: tiny is underflow even if ldexpl was exact */
+		if (e != 0 && fabsl(e) < LDBL_MIN)
+			feraiseexcept(FE_UNDERFLOW | FE_INEXACT);
+		return e;
+	}
 	e = expl(hi);
 	return fmal(e, lo, e);
 }
@@ -187,8 +207,10 @@ exp2m1l_rn(long double x)
 	 * Outside 2^x in [1/4, 4], 2^x - 1 loses no accuracy against
 	 * 2^x: the subtraction is exact or the result no smaller.
 	 */
-	if (!(fabsl(x) < 2))		/* NaN, infinities, |x| >= 2 */
-		return isnan(x) ? x + x : exp2l(x) - 1;
+	if (isnan(x))
+		return x + x;
+	if (fabsl(x) >= 2)		/* infinities, |x| >= 2 */
+		return exp2l(x) - 1;
 	if (x == 0)
 		return x;
 	hi = x * LN2_HI;
@@ -203,8 +225,10 @@ exp10m1l_rn(long double x)
 {
 	long double hi, lo, e;
 
-	if (!(fabsl(x) < 0.6L))		/* 10^x outside [1/4, 4] */
-		return isnan(x) ? x + x : exp10l(x) - 1;
+	if (isnan(x))
+		return x + x;
+	if (fabsl(x) >= 0.6L)		/* 10^x outside [1/4, 4] */
+		return exp10l(x) - 1;
 	if (x == 0)
 		return x;
 	hi = x * LN10_HI;
@@ -248,10 +272,12 @@ rsqrtl_rn(long double x)
 {
 	long double s, r;
 
+	if (isnan(x))
+		return x + x;
 	if (x == 0)
 		return 1 / x;		/* +-inf, divide by zero */
-	if (!(x > 0) || isinf(x))
-		return 1 / sqrtl(x);	/* NaN and invalid, or +0 */
+	if (x < 0 || isinf(x))
+		return 1 / sqrtl(x);	/* invalid, or +0 */
 	s = sqrtl(x);
 	r = 1 / s;
 	/* One Newton step on r s = 1, s being correctly rounded. */

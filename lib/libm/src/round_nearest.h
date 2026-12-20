@@ -57,25 +57,32 @@
  * zeros raise neither flag and stay.
  */
 static __inline long double
-__rn_to_mode(long double r, int m, int flags)
+__rn_to_mode(long double r, int m, int flags, long double max,
+    long double tmin)
 {
 
 	if ((flags & FE_OVERFLOW) && __builtin_isinf(r)) {
 		if (r > 0 && (m == FE_DOWNWARD || m == FE_TOWARDZERO))
-			return LDBL_MAX;
+			return max;
 		if (r < 0 && (m == FE_UPWARD || m == FE_TOWARDZERO))
-			return -LDBL_MAX;
+			return -max;
 	}
 	if ((flags & FE_UNDERFLOW) && r == 0) {
 		if (!__builtin_signbit(r) && m == FE_UPWARD)
-			return LDBL_TRUE_MIN;
+			return tmin;
 		if (__builtin_signbit(r) && m == FE_DOWNWARD)
-			return -LDBL_TRUE_MIN;
+			return -tmin;
 	}
 	return r;
 }
 
+/* RN_WRAP for long double, RN_WRAP_DBL for double results */
 #define	RN_WRAP(type, name, params, args)				\
+	RN_WRAP_LIMITS(type, name, params, args, LDBL_MAX, LDBL_MIN, LDBL_TRUE_MIN)
+#define	RN_WRAP_DBL(type, name, params, args)				\
+	RN_WRAP_LIMITS(type, name, params, args, DBL_MAX, DBL_MIN, DBL_TRUE_MIN)
+
+#define	RN_WRAP_LIMITS(type, name, params, args, max, nmin, tmin)	\
 type									\
 name params								\
 {									\
@@ -93,10 +100,17 @@ name params								\
 	fesetround(__m);						\
 	__flags = fetestexcept(FE_OVERFLOW | FE_UNDERFLOW);		\
 	fesetexceptflag(&__saved, FE_OVERFLOW | FE_UNDERFLOW);		\
+	/* only what the result shows: no overflow for a finite one */	\
+	if (!__builtin_isinf(__r))					\
+		__flags &= ~FE_OVERFLOW;				\
+	if (__builtin_isgreaterequal(__builtin_fabsl(__r), (nmin)))	\
+		__flags &= ~FE_UNDERFLOW;				\
 	feraiseexcept(__flags);						\
-	return __rn_to_mode(__r, __m, __flags);				\
+	return __rn_to_mode(__r, __m, __flags, max, tmin);		\
 }
 #else
+#define	RN_WRAP_DBL(type, name, params, args)				\
+	RN_WRAP(type, name, params, args)
 #define	RN_WRAP(type, name, params, args)				\
 type									\
 name params								\
