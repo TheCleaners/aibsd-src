@@ -39,6 +39,9 @@
  * - with the owner's lock free, a page that has been written is known
  *   to be dirty, or its state is unknown and the pmap has the
  *   modified bit (NoLostDirty);
+ * - a page whose state was unknown is not made clean by the move: for
+ *   a swap-backed page, unknown means its contents are also in swap,
+ *   and UVM has no resident anon page that is clean (NotMadeClean);
  * - once the owner has the new page, no CPU has the old one in its
  *   TLB, unless it is in the handler and about to drop it
  *   (TlbCoherent).
@@ -113,7 +116,7 @@ R2: if Shoot = "sync" then              \* pmap_tlb_shootnow
         await \A c \in CPUs : ~pend[c];
     end if;
 R3: st := IF status["old"] # "unknown" THEN status["old"]
-          ELSE IF attrmod["old"] THEN "dirty" ELSE "clean";
+          ELSE IF attrmod["old"] THEN "dirty" ELSE "unknown";
 R3c: content["new"] := content["old"];  \* pmap_copy_page
 R4: status["new"] := st;
     owner := "new";
@@ -252,7 +255,7 @@ R2 == /\ pc["reloc"] = "R2"
 
 R3 == /\ pc["reloc"] = "R3"
       /\ st' = (IF status["old"] # "unknown" THEN status["old"]
-                ELSE IF attrmod["old"] THEN "dirty" ELSE "clean")
+                ELSE IF attrmod["old"] THEN "dirty" ELSE "unknown")
       /\ pc' = [pc EXCEPT !["reloc"] = "R3c"]
       /\ UNCHANGED << lock, owner, present, mapped, ptemod, tlb, pend, inintr, 
                       content, attrmod, status, done, i >>
@@ -376,6 +379,9 @@ NoLostDirty == lock = "free" /\ content[owner] # {} =>
     \/ /\ status[owner] = "unknown"
        /\ \/ attrmod[owner]
           \/ present /\ mapped = owner /\ ptemod
+
+NotMadeClean == owner = "new" /\ status["new"] = "clean" =>
+    status["old"] = "clean"
 
 TlbCoherent == owner = "new" =>
     \A c \in CPUs : tlb[c].pg \in {"none", "new"} \/ inintr[c]

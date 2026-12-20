@@ -1009,6 +1009,80 @@ profile(void)
 		    blocks[j][C_FIXED]);
 }
 
+/*
+ * Each dirty state a page of an anonymous object may have, through a
+ * relocation: dirty stays dirty, clean stays clean, and unknown (an
+ * object page read back from swap, unmodified since) stays unknown.
+ * Made clean, a swap-backed page that is resident would be in a state
+ * UVM has no use for: the fault code asserts an anon page never is,
+ * and the page daemon frees such a page on sight.
+ */
+static void
+relocate_status(void)
+{
+	static const unsigned int st[] = { UVM_PAGE_STATUS_DIRTY,
+	    UVM_PAGE_STATUS_UNKNOWN, UVM_PAGE_STATUS_CLEAN };
+	static const char *const stname[] = { "unknown", "clean", "dirty" };
+	const int n = __arraycount(st);
+	struct uvm_object *uobj;
+	struct vm_page *pg;
+	unsigned int got;
+	int i, r, error;
+	size_t len = 0;
+
+	if (!uvm_page_relocate_safe) {
+		snprintf(result, sizeof(result), "skip: pages are not "
+		    "relocated here");
+		return;
+	}
+	uobj = uao_create(ptoa((voff_t)n), 0);
+	/* In, then on the paging queues, where relocation looks. */
+	error = uvm_obj_wirepages(uobj, 0, ptoa((voff_t)n), NULL);
+	if (error) {
+		snprintf(result, sizeof(result), "wirepages: %d", error);
+		uao_detach(uobj);
+		return;
+	}
+	uvm_obj_unwirepages(uobj, 0, ptoa((voff_t)n));
+	result[0] = '\0';
+	for (i = 0; i < n; i++) {
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+		pg = uvm_pagelookup(uobj, ptoa((voff_t)i));
+		KASSERT(pg != NULL);
+		pmap_clear_modify(pg);
+		uvm_pagemarkdirty(pg, st[i]);
+		rw_exit(uobj->vmobjlock);
+		/* Someone may hold the page for a moment: try again. */
+		for (int t = 0; t < 100; t++) {
+			r = uvm_page_relocate(pg, NULL);
+			if (r != UVM_RELOC_LOCKED && r != UVM_RELOC_BUSY &&
+			    r != UVM_RELOC_NOMEM)
+				break;
+			kpause("relocst", false, 1, NULL);
+		}
+		if (r != UVM_RELOC_OK) {
+			len += snprintf(result + len, sizeof(result) - len,
+			    "%s: not moved (%d) ", stname[st[i]], r);
+			continue;
+		}
+		uvm_pagefree(pg);
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+		pg = uvm_pagelookup(uobj, ptoa((voff_t)i));
+		got = pg == NULL ? ~0U : uvm_pagegetdirty(pg);
+		rw_exit(uobj->vmobjlock);
+		if (got != st[i]) {
+			len += snprintf(result + len, sizeof(result) - len,
+			    "%s became %s ", stname[st[i]],
+			    got < __arraycount(stname) ? stname[got] : "gone");
+		}
+		if (len >= sizeof(result))
+			break;
+	}
+	uao_detach(uobj);
+	if (result[0] == '\0')
+		strlcpy(result, "ok", sizeof(result));
+}
+
 static int
 sysctl_op(SYSCTLFN_ARGS)
 {
@@ -1077,6 +1151,9 @@ sysctl_op(SYSCTLFN_ARGS)
 			error = EINVAL;
 		else
 			served(n, 2, true);
+		break;
+	case 18:	/* relocate_status */
+		relocate_status();
 		break;
 	case 11:	/* starve */
 		starve();
@@ -1153,6 +1230,8 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		    "as movable pages, with no gaps", 12 },
 		{ "census", "What stands in the way of each run of this "
 		    "many pages", 8 },
+		{ "relocate_status", "Each dirty state of an anonymous "
+		    "object's page through a relocation", 18 },
 		{ "profile", "What each page costs to free, and the "
 		    "costliest page of each block of several sizes", 14 },
 	};

@@ -14,7 +14,7 @@ uvm/ContigSpare.tla	sys/uvm/uvm_pglist.c		uvm_contig_turn_enter		d4bce703fd31d36
 uvm/ContigSpare.tla	sys/uvm/uvm_pglist.c		uvm_contig_turn_exit		6d9197f893bd4f5fdbf0b785ebb5d23eaca8b83c2a62a8b53e845ad5eee160cb
 uvm/ContigSpare.tla	sys/uvm/uvm_pglist.c		uvm_contig_spare_trim		46c35d71f5baa80c286c99c23e4b06eb4ba137002a1a6a4470b2f699378f8715
 uvm/ContigSpare.tla	sys/uvm/uvm_pglist.c		uvm_contig_scan_ps		867c2069356f2929c5ea9582c49c6397e16df4305c1d0362bea04f9cc3068655
-uvm/ContigSpare.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		0a19f4fbce09694b23db81454f7ca4beb8d7cc990c7ce1706be00cb8a2ea5fa9
+uvm/ContigSpare.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		fd5b3472c1fcfb6c8d788a6396f178437192347ff34d9f5d2f13070174df4953
 uvm/ClockProLock.tla	sys/uvm/uvm_pdpolicy_clockpro.c		clockpro_movereferencebit		a4c7762b6a757cd2eece3aaefa45ef005b442a204dba3d1c2918ac3fee8d4cca
 uvm/ClockProLock.tla	sys/uvm/uvm_pdpolicy_clockpro.c		uvmpdpol_pagerealize		bba7286c80364d10821371b08c1e9f14825da5e6a9ae37d51c3b42e21f49b364
 uvm/ClockProLock.tla	sys/uvm/uvm_pdpolicy_clockpro.c		uvmpdpol_selectvictim		86b612dd74ada225e7b60d5d1368257cc91b1f1a5ea655182d322e748424d7e5
@@ -91,7 +91,7 @@ linux/DelayedWork.tla	sys/external/bsd/common/linux/linux_work.c		wait_for_curre
 vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_write_commit		093c8d33e66dd38d138b790da11fd3974a260d6b488aea21dfdb119b2a42efee
 vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_cache_sync		a59e7510c7c34dffd67b74d82c979e1aaf6fa116d45b607335ab51023b712a2e
 vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_flush		2ac67b2c3d45ec0248b0b1d29ea1c9f4b75e7b75fb39b7b3b8668f7c7c5e8a25
-uvm/RelocTlb.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		0a19f4fbce09694b23db81454f7ca4beb8d7cc990c7ce1706be00cb8a2ea5fa9
+uvm/RelocTlb.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		fd5b3472c1fcfb6c8d788a6396f178437192347ff34d9f5d2f13070174df4953
 uvm/RelocTlb.tla	sys/arch/x86/x86/pmap.c		pmap_pp_remove		7fbd8b609cfac6cd2ec6827a90e0a5cc7f2007564735e1ce368c6f3db4f75ea1
 uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091
 x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091

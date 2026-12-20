@@ -722,6 +722,26 @@ ATF_TC_CLEANUP(unmovable, tc)
 	release();
 }
 
+ATF_TC(relocate_status);
+ATF_TC_HEAD(relocate_status, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A relocated page keeps its dirty "
+	    "state: an unknown one, as of a page read back from swap, is "
+	    "not made clean");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(relocate_status, tc)
+{
+	char result[128];
+
+	load();
+	op("relocate_status", 1, result, sizeof(result));
+	printf("%s\n", result);
+	if (strncmp(result, "skip: ", 6) == 0)
+		atf_tc_skip("%s", result + 6);
+	ATF_CHECK_MSG(strcmp(result, "ok") == 0, "%s", result);
+}
+
 ATF_TC_WITH_CLEANUP(relocate_anon);
 ATF_TC_HEAD(relocate_anon, tc)
 {
@@ -885,6 +905,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, relocate_wait);
 	ATF_TP_ADD_TC(tp, unmovable);
 	ATF_TP_ADD_TC(tp, relocate_anon);
+	ATF_TP_ADD_TC(tp, relocate_status);
 	ATF_TP_ADD_TC(tp, relocate_file);
 	return atf_no_error();
 }

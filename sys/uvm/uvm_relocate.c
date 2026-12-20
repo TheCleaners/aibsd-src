@@ -202,16 +202,19 @@ uvm_page_relocate(struct vm_page *pg, struct uvm_page_spare *spare)
 	 * Unmap the page everywhere.  Faults on it now wait for the
 	 * owner's lock and will find the new page.  With no mapping
 	 * left, the pmap's modified bit says all there is to know about
-	 * a page of unknown status.
+	 * a page of unknown status: a modification moves to the new
+	 * page as DIRTY, and otherwise the new page stays unknown, with
+	 * a clear modified bit of its own.  Unknown never becomes CLEAN
+	 * here.  For a swap-backed page, unknown means its contents are
+	 * also in swap, and a resident one that is CLEAN is not a state
+	 * UVM has: the fault code asserts an anon page never is.
 	 */
 	pmap_page_protect(pg, VM_PROT_NONE);
 	status = uvm_pagegetdirty(pg);
 	nstatus = status;
-	if (status == UVM_PAGE_STATUS_UNKNOWN) {
-		nstatus = pmap_is_modified(pg) ?
-		    UVM_PAGE_STATUS_DIRTY : UVM_PAGE_STATUS_CLEAN;
-	}
-	if (nstatus == UVM_PAGE_STATUS_CLEAN)
+	if (status == UVM_PAGE_STATUS_UNKNOWN && pmap_is_modified(pg))
+		nstatus = UVM_PAGE_STATUS_DIRTY;
+	if (nstatus != UVM_PAGE_STATUS_DIRTY)
 		pmap_clear_modify(npg);
 	pmap_copy_page(VM_PAGE_TO_PHYS(pg), VM_PAGE_TO_PHYS(npg));
 
