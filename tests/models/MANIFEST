@@ -351,3 +351,4 @@ kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setgid		f765b883879809877f9e116acb1b
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setegid		c3911dd4d427d4ae24e25a5ef58e1b08c345155859c43e482cef5ae6785dc1fe
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setregid		42b8c0225828c6a0f254647a157aa6052e3b95ae4e3c68e270b1d5920264f084
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setresgid		2aae7e23b89855464c3211a4348e0c12607668c0be9a882c22008ad5a5c8f029
+dev/VirtioDequeue.sc.c	sys/dev/pci/virtio.c		virtio_dequeue		82ce5c90a888a2eca20a9575151f35f908e55da58132f2e356b9a937684c3c3c

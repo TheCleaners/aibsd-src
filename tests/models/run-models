@@ -14,8 +14,11 @@
 # The C models (*.c) need CBMC (goto-cc, goto-instrument, cbmc) and are
 # skipped without it.  Each is checked with stores delayed in a store
 # buffer (--mm tso), and must hold as it is and fail with -DNO_BARRIER.
-# A model of code that runs in one thread (*.seq.c) is checked by CBMC
-# as it is, with no memory-model instrumentation, under the same rule.
+# A model of code that runs in one thread (*.seq.c), and one of threads
+# whose question is the order in which they take turns under a lock and
+# not when their stores reach each other (*.sc.c, sequential
+# consistency), is checked by CBMC as it is, with no memory-model
+# instrumentation, under the same rule.
 # A C model that names its variants, with comment lines
 #  * Variant NO_X breaks: property
 # must instead hold as it is and, built with -DNO_X, fail the assertion
@@ -99,7 +102,7 @@ cbmc_out()
 	# cbmc_out file.c [-Dmacro]: the checker's whole report
 	cp "$1" "$work"/ || return 1
 	case $1 in
-	*.seq.c)
+	*.seq.c|*.sc.c)
 		(cd "$work" && rm -f m.gb &&
 		    goto-cc ${2:+"$2"} "$(basename "$1")" -o m.gb &&
 		    cbmc m.gb 2>&1);;
@@ -174,6 +177,7 @@ for cfg; do
 	*.c)
 		name=$(basename "${cfg%.c}")
 		name=${name%.seq}
+		name=${name%.sc}
 		if ! command -v cbmc >/dev/null 2>&1 ||
 		    ! command -v goto-instrument >/dev/null 2>&1; then
 			echo "$name: skipped, no cbmc"
