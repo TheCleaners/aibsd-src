@@ -21,6 +21,8 @@ CPPFLAGS.${s}+=	-DHAVE_CONFIG_H -I${REGEXDIR}/tre -I${TREDIST}/include \
 		-I${TREDIST}/lib
 COPTS.${s}+=	-fvisibility=hidden -Wno-cast-qual -Wno-missing-prototypes
 .endfor
+# [=x=] reads the locale's collation
+CPPFLAGS.tre-parse.c+=	-I${LIBCDIR}/locale
 
 MAN+=	regex.3 re_format.7
 

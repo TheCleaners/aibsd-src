@@ -18,7 +18,9 @@ Local files, outside dist/:
 		upstream's file with these parser fixes:
 		collating symbols and equivalence classes ([.x.],
 		[=x=], the portable character set names), also as
-		range endpoints; [[:<:]] and [[:>:]] word bounds;
+		range endpoints; [=x=] takes every character of x's
+		primary weight from the locale's collation (libc
+		only); [[:<:]] and [[:>:]] word bounds;
 		the repetition modifiers only in EREs; '*'
 		an ordinary character at the start of a BRE, after
 		\( and after an initial ^; a back-reference must name
