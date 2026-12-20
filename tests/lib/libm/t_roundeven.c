@@ -189,19 +189,21 @@ ATF_TC_BODY(sweep, tc)
 		/* random sign, exponent -4..60, random significand */
 		double x = ldexp(1.0 + drand48(), (int)(lrand48() % 65) - 4);
 		double d, ref;
-		float f, reff;
+		float f, reff, xf;
 		long double l, refl;
 
 		if (lrand48() & 1)
 			x = -x;
 		if ((n & 7) == 0)	/* exact halfway values */
 			x = nearbyint(ldexp(x, 1)) / 2;
+		/* the float argument once, before the mode changes */
+		xf = (float)x;
 		ref = nearbyint(x);
-		reff = nearbyintf((float)x);
+		reff = nearbyintf(xf);
 		refl = nearbyintl((long double)x * 0.75L);
 		fesetround(modes[n % 4]);
 		d = roundeven(x);
-		f = roundevenf((float)x);
+		f = roundevenf(xf);
 		l = roundevenl((long double)x * 0.75L);
 		fesetround(FE_TONEAREST);
 		if (!same_d(d, ref) || !same_d((double)f, (double)reff) ||
