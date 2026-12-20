@@ -40,6 +40,7 @@ __RCSID("$NetBSD: t_stack.c,v 1.7 2026/12/17 21:02:33 andvar Exp $");
 
 #include <atf-c.h>
 #include <errno.h>
+#include <limits.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -553,12 +554,39 @@ ATF_TC_BODY(stack_size_overflow, tc)
 	RZ(pthread_join(t, NULL));
 }
 
+ATF_TC(stack_min);
+ATF_TC_HEAD(stack_min, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "pthread_attr_setstack and pthread_attr_setstacksize refuse "
+	    "a size below PTHREAD_STACK_MIN and accept that size");
+}
+ATF_TC_BODY(stack_min, tc)
+{
+	static char stack[PTHREAD_STACK_MIN] __aligned(64);
+	pthread_attr_t attr;
+	long min = sysconf(_SC_THREAD_STACK_MIN);
+
+	ATF_CHECK_EQ(min, PTHREAD_STACK_MIN);
+	RZ(pthread_attr_init(&attr));
+	ATF_CHECK_EQ(pthread_attr_setstack(&attr, stack,
+	    PTHREAD_STACK_MIN - 1), EINVAL);
+	ATF_CHECK_EQ(pthread_attr_setstacksize(&attr,
+	    PTHREAD_STACK_MIN - 1), EINVAL);
+	ATF_CHECK_EQ(pthread_attr_setstack(&attr, stack,
+	    PTHREAD_STACK_MIN), 0);
+	ATF_CHECK_EQ(pthread_attr_setstacksize(&attr,
+	    PTHREAD_STACK_MIN), 0);
+	RZ(pthread_attr_destroy(&attr));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, stack1);
 	ATF_TP_ADD_TC(tp, stack2);
 	ATF_TP_ADD_TC(tp, stack_size_overflow);
+	ATF_TP_ADD_TC(tp, stack_min);
 
 	return atf_no_error();
 }
