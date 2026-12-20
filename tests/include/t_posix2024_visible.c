@@ -44,10 +44,16 @@
 #error "<stdlib.h> lacks the <sys/wait.h> status macros"
 #endif
 #if !defined(O_APPEND) || !defined(O_CLOEXEC) || !defined(O_CLOFORK) || \
-    !defined(O_RDWR) || !defined(O_SYNC)
+    !defined(O_SYNC) || !defined(O_DSYNC) || !defined(O_RSYNC)
 #error "<stdlib.h> lacks the <fcntl.h> flags for mkostemp()"
 #endif
+/* O_RDWR and O_NOCTTY come with <stdlib.h> in X/Open mode only. */
+#if defined(_XOPEN_SOURCE) != defined(O_RDWR) || \
+    defined(_XOPEN_SOURCE) != defined(O_NOCTTY)
+#error "<stdlib.h> O_RDWR or O_NOCTTY in the wrong mode"
+#endif
 
+#include <dirent.h>
 #include <dlfcn.h>
 #include <endian.h>
 #include <errno.h>
@@ -97,7 +103,7 @@
     !defined(_SC_NPROCESSORS_CONF) || !defined(_SC_NPROCESSORS_ONLN)
 #error "a POSIX.1-2024 constant is hidden"
 #endif
-#if !defined(FNM_IGNORECASE) || !defined(FTW_XDEV) || !defined(NSIG_MAX) || \
+#if !defined(FNM_IGNORECASE) || !defined(NSIG_MAX) || \
     !defined(_SC_NSIG) || !defined(_PC_TEXTDOMAIN_MAX) || \
     !defined(SHM_FAILED) || !defined(PTHREAD_NULL) || \
     !defined(S_TYPEISMQ) || !defined(S_TYPEISSEM) || !defined(S_TYPEISSHM) || \
@@ -105,10 +111,28 @@
 #error "a POSIX.1-2024 name from <fnmatch.h>, <ftw.h>, <limits.h>, \
 <unistd.h>, <sys/shm.h>, <pthread.h> or <sys/stat.h> is missing"
 #endif
+#ifndef O_TTY_INIT
+#error "O_TTY_INIT hidden"
+#endif
+/*
+ * XSI names: the <math.h> constants (new and old, double and long
+ * double) and FTW_XDEV only in X/Open mode; DT_TMO belongs to typed
+ * memory objects, which this system does not provide.
+ */
+#ifdef _XOPEN_SOURCE
 #if !defined(M_PI) || !defined(M_EGAMMA) || !defined(M_PHI) || \
     !defined(M_SQRT3) || !defined(M_1_SQRTPI) || !defined(M_PIl) || \
-    !defined(M_SQRT1_3l) || !defined(O_TTY_INIT)
-#error "<math.h> constants or O_TTY_INIT hidden"
+    !defined(M_SQRT1_3l) || !defined(FTW_XDEV)
+#error "<math.h> constants or FTW_XDEV hidden in X/Open mode"
+#endif
+#else
+#if defined(M_PI) || defined(M_E) || defined(M_EGAMMA) || defined(M_PIl) || \
+    defined(FTW_XDEV)
+#error "XSI <math.h> constants or FTW_XDEV visible in POSIX mode"
+#endif
+#endif
+#ifdef DT_TMO
+#error "DT_TMO visible"
 #endif
 #if !defined(ALTMON_1) || !defined(ALTMON_12) || !defined(ABALTMON_1) || \
     !defined(ABALTMON_12)
@@ -306,6 +330,7 @@ cmp_int(const void *a, const void *b)
 	return *(const int *)a - *(const int *)b;
 }
 
+#ifdef _XOPEN_SOURCE
 static int nftw_seen;
 
 static int
@@ -314,6 +339,7 @@ nftw_count(const char *path, const struct stat *st, int flag, struct FTW *f)
 	nftw_seen++;
 	return 0;
 }
+#endif
 
 ATF_TC_WITHOUT_HEAD(names_2024);
 ATF_TC_BODY(names_2024, tc)
@@ -355,10 +381,12 @@ ATF_TC_BODY(names_2024, tc)
 	ATF_CHECK(!S_TYPEISMQ(&st) && !S_TYPEISSEM(&st) &&
 	    !S_TYPEISSHM(&st) && !S_TYPEISTMO(&st));
 
+#ifdef _XOPEN_SOURCE
 	/* FTW_XDEV is accepted; within one device it changes nothing */
 	nftw_seen = 0;
 	ATF_REQUIRE(nftw("/dev/null", nftw_count, 4, FTW_XDEV) == 0);
 	ATF_CHECK_EQ(nftw_seen, 1);
+#endif
 }
 
 ATF_TP_ADD_TCS(tp)

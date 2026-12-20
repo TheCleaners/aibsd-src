@@ -79,7 +79,9 @@ struct dirent {
 #define	DT_MQ		16
 #define	DT_SEM		18
 #define	DT_SHM		20
+#if defined(_NETBSD_SOURCE)	/* typed memory objects: not provided */
 #define	DT_TMO		22
+#endif
 #endif
 
 #if defined(_NETBSD_SOURCE)

@@ -164,15 +164,15 @@ extern const union __float_u __nanf;
 #endif /* C99 || _XOPEN_SOURCE >= 600 */
 
 /*
- * Mathematical constants: XSI before, base POSIX since POSIX.1-2024.
+ * Mathematical constants (XSI; POSIX.1-2024 adds names and the long
+ * double forms, but keeps them XSI).
  * Where FLT_EVAL_METHOD is 2 (x87), a bare decimal constant would be
  * evaluated in long double, so each double constant is cast to drop
  * the excess precision.  The digits suffice for binary128 and round
  * correctly, directly or by way of binary80, in every long double
  * format.
  */
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE) || \
-    (_POSIX_C_SOURCE - 0) >= 202405L
+#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
 #define	M_E		((double)2.718281828459045235360287471352662497757)
 #define	M_EGAMMA	((double)0.5772156649015328606065120900824024310422)
 #define	M_LOG2E		((double)1.442695040888963407359924681001892137427)

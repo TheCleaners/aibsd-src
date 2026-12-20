@@ -89,9 +89,11 @@ typedef struct {
 #endif
 #if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
 #include <sys/_oflags.h>
-/* flags for mkostemp(), as in <fcntl.h> */
-#ifndef O_RDWR
+/* flags for mkostemp(), as in <fcntl.h> (O_RDWR and O_NOCTTY: XSI) */
+#if !defined(O_RDWR) && (defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE))
 #define	O_RDWR		__O_RDWR
+#endif
+#ifndef O_APPEND
 #define	O_APPEND	__O_APPEND
 #define	O_SYNC		__O_SYNC
 #define	O_DSYNC		__O_DSYNC
