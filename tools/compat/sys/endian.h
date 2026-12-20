@@ -7,15 +7,18 @@
 
 /*
  * Host tools that include <sys/endian.h>: use the host's header where
- * it has one; nbtool_config.h supplies the byte-order functions a host
- * lacks.
+ * it has one, else its <endian.h>; nbtool_config.h supplies the
+ * byte-order functions a host lacks.
+ *
+ * Ask the compiler what the host has, not configure: configure finds
+ * this very file when it looks for <sys/endian.h>.  tools/compat/sys is
+ * on the include path too, so a host header's <endian.h> also lands
+ * here; include_next then continues past this directory to the host's.
  */
-#if defined(HAVE_SYS_ENDIAN_H) && HAVE_SYS_ENDIAN_H
+#if defined(__has_include_next)
+#if __has_include_next(<sys/endian.h>)
 #include_next <sys/endian.h>
-#elif defined(HAVE_ENDIAN_H) && HAVE_ENDIAN_H
-/*
- * include_next: tools/compat/sys is on the include path too, where
- * <endian.h> would name this file again.
- */
+#elif __has_include_next(<endian.h>)
 #include_next <endian.h>
+#endif
 #endif
