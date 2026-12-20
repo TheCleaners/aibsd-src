@@ -1,4 +1,4 @@
-#	$NetBSD: 3RDPARTY,v 1.2288 2026/12/13 19:22:59 wiz Exp $
+#	$NetBSD: 3RDPARTY,v 1.2291 2026/12/18 20:04:13 christos Exp $
 #
 # This file contains a list of the software that has been integrated into
 # NetBSD where we are not the primary maintainer.
@@ -82,11 +82,11 @@ Update date of release in external/bsd/am-utils/man/Makefile (two places).
 
 Package:	Automated Testing Framework (ATF)
 Version:	0.20
-Current Vers:	0.27.0
+Current Vers:	0.27.1
 Maintainer:	The FreeBSD Foundation
 Archive site:	https://github.com/freebsd/atf/releases
 Home page:	https://github.com/freebsd/atf
-Date:		2026-12-13
+Date:		2026-12-18
 Responsible:	-
 License:	The NetBSD Foundation's license (BSD 2-clause)
 Location:	external/bsd/atf/dist
@@ -569,12 +569,12 @@ Only double-precision addressed at this time.
 
 
 Package:	heimdal
-Version:	7.8.0
+Version:	7.9.0
 Current Vers:	7.8.0
 Maintainer:	Heimdal <heimdal@h5l.org>
 Archive Site:	https://github.com/heimdal/heimdal/releases/
 Home Page:	http://www.h5l.org/
-Date:		2023-06-19
+Date:		2026-12-18
 Mailing List:	heimdal-discuss@sics.se
 Responsible:	joda, lha
 License:	BSD
@@ -1134,12 +1134,12 @@ markus is very cooperative about it):
 - LIBWRAP support is maintained (now in sshd-session.c)
 
 Package:	OpenSSL
-Version:	1.0.2o/1.1.1t/3.0.17/3.5.7
+Version:	1.0.2o/1.1.1t/3.0.17/3.5.10
 Current Vers:	1.0.2zm (zs)/1.1.1zd (zj)/3.0.22/3.5.10/4.0.4/4.1.1
 Maintainer:	The OpenSSL Project
 Archive Site:	https://github.com/openssl/openssl/releases
 Home Page:	http://www.openssl.org/
-Date:		2026-11-24
+Date:		2026-12-17
 Mailing List:	openssl-announce@openssl.org
 Responsible:	christos, mjf, tls, riastradh, spz
 License:	Apache2

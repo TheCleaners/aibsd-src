@@ -17,3 +17,4 @@ a\(\([bc]\)\2\)*d	b	abbcbd
 \(a\)\1bc*d	b	aabcccd	aabcccd
 \(a\)\1bc*[ce]d	b	aabcccd	aabcccd
 ^\(a\)\1b\(c\)*cd$	b	aabcccd	aabcccd
+\(a\(b*\)\)*\2		b	""
