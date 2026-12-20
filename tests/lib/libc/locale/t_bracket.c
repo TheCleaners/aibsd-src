@@ -141,6 +141,12 @@ ATF_TC_BODY(fnmatch_equivalence, tc)
 	NOMATCH("[![=e=]]", "\xc3\xa8", 0);
 	MATCH("[[.\xc3\xa9.]]", "\xc3\xa9", 0);
 
+	/* TAB's class holds no primary-ignorable character */
+	ATF_REQUIRE(setlocale(LC_ALL, "en_US.UTF-8") != NULL);
+	MATCH("[[=\t=]]", "\t", 0);
+	NOMATCH("[[=\t=]]", "\xc3\x97", 0);
+	NOMATCH("[[=\t=]]", "\xc2\xa3", 0);
+
 	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.ISO8859-1") != NULL);
 	MATCH("[[=e=]]", "\xe9", 0);
 	NOMATCH("[[=e=]]", "f", 0);
@@ -208,6 +214,21 @@ ATF_TC_BODY(regex_equivalence, tc)
 	REMATCH("^[[=e=]]$", "e");
 	RENOMATCH("^[[=e=]]$", "f");
 	REMATCH("^r[[=e=]]sum[[=e=]]$", "r\xc3\xa9sum\xc3\xa9");
+
+	REMATCH("^[^[=e=]]$", "f");
+	RENOMATCH("^[^[=e=]]$", "\xc3\xa9");
+
+	/*
+	 * TAB has the smallest real primary weight; the characters the
+	 * locale ignores at the primary level (controls, the Latin-1
+	 * signs, multiplication and division) are a class apart.
+	 */
+	ATF_REQUIRE(setlocale(LC_ALL, "en_US.UTF-8") != NULL);
+	REMATCH("^[[=\t=]]$", "\t");
+	RENOMATCH("^[[=\t=]]$", "\xc3\x97");
+	RENOMATCH("^[[=\t=]]$", "\xc2\xa3");
+	RENOMATCH("^[[=\t=]]$", "\x01");
+	REMATCH("^[^[=\t=]]$", "\xc3\x97");
 
 	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.ISO8859-1") != NULL);
 	REMATCH("^[[=e=]]$", "\xe9");

@@ -781,10 +781,13 @@ _collate_towcs(const char *s, wchar_t *buf, size_t buflen, wchar_t **alloc,
 
 /*
  * Equivalence classes and collating symbols for bracket expressions.
- * A class is the primary weight of a collating element; elements the
- * locale ignores at the primary level form class IGNORE_EQUIV_CLASS,
- * and 0 means the element is not in the locale's tables.  In a locale
- * without collation data every character is its own class.
+ * A class is one more than the primary weight of a collating element,
+ * so that elements the locale ignores at the primary level (weight 0)
+ * form a class of their own, distinct from every real weight, and 0
+ * means the element is not in the locale's tables.  Weights are the
+ * ordinal numbers localedef gives the table's entries, far below
+ * INT_MAX.  In a locale without collation data every character is its
+ * own class.
  */
 
 /* The primary weight of the single character wc, or -1. */
@@ -805,9 +808,17 @@ static int
 weight_class(int32_t e)
 {
 
-	if (e == 0)
-		return IGNORE_EQUIV_CLASS;
-	return e > 0 ? (int)e : 0;
+	if (e < 0 || e >= INT_MAX)
+		return 0;
+	return (int)e + 1;
+}
+
+/* The primary weight of the elements in class ec (ec > 0). */
+static int32_t
+class_weight(int ec)
+{
+
+	return (int32_t)ec - 1;
 }
 
 /* The equivalence class of the collating element str[0..len). */
@@ -934,7 +945,9 @@ __collate_equiv_match(int equiv_class, wchar_t *dst, size_t dlen,
 
 	if (table == NULL)
 		return (size_t)-1;
-	want = equiv_class == IGNORE_EQUIV_CLASS ? 0 : equiv_class;
+	if (equiv_class <= 0)
+		return 0;
+	want = class_weight(equiv_class);
 	if (ps == NULL) {
 		memset(&local, 0, sizeof(local));
 		ps = &local;
@@ -1005,7 +1018,9 @@ __collate_equiv_foreach(int ec, void (*fn)(wchar_t, void *), void *arg,
 			fn((wchar_t)ec, arg);
 		return;
 	}
-	want = ec == IGNORE_EQUIV_CLASS ? 0 : ec;
+	if (ec <= 0)
+		return;
+	want = class_weight(ec);
 	for (i = 0; i <= UCHAR_MAX; i++)
 		if (table->char_pri_table[i].pri[0] == want)
 			fn((wchar_t)i, arg);

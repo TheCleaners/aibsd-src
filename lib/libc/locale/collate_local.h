@@ -66,8 +66,6 @@
 
 #define	DIRECTIVE_DIRECTION_MASK (DIRECTIVE_FORWARD | DIRECTIVE_BACKWARD)
 
-#define	IGNORE_EQUIV_CLASS 1
-
 /*
  * The collate file format is as follows:
  *
