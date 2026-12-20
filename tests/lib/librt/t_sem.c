@@ -61,12 +61,15 @@ __COPYRIGHT("@(#) Copyright (c) 2008, 2010, 2019\
 __RCSID("$NetBSD: t_sem.c,v 1.6 2021/12/14 16:25:11 wiz Exp $");
 
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <semaphore.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -492,6 +495,90 @@ ATF_TC_BODY(timedwait_fails_early, tc)
 	    strerror(errno));
 }
 
+/*
+ * SEM_VALUE_MAX is a value sem_getvalue() can report: the largest value
+ * is accepted and reported as it is, one more is refused, and a post at
+ * the largest value fails with EOVERFLOW and changes nothing.
+ */
+ATF_TC(value_max);
+ATF_TC_HEAD(value_max, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "SEM_VALUE_MAX fits sem_getvalue's int and bounds sem_post");
+}
+ATF_TC_BODY(value_max, tc)
+{
+	sem_t sem;
+	int val;
+
+	if (sysconf(_SC_SEMAPHORES) == -1)
+		atf_tc_skip("POSIX semaphores not supported");
+
+	ATF_CHECK(SEM_VALUE_MAX <= INT_MAX);
+	ATF_CHECK(SEM_VALUE_MAX >= _POSIX_SEM_VALUE_MAX);
+	ATF_CHECK_EQ(sysconf(_SC_SEM_VALUE_MAX), SEM_VALUE_MAX);
+	ATF_CHECK_ERRNO(EINVAL,
+	    sem_init(&sem, 0, (unsigned)SEM_VALUE_MAX + 1) == -1);
+
+	ATF_REQUIRE(sem_init(&sem, 0, SEM_VALUE_MAX - 1) == 0);
+	ATF_REQUIRE(sem_post(&sem) == 0);
+	ATF_REQUIRE(sem_getvalue(&sem, &val) == 0);
+	ATF_CHECK_EQ(val, SEM_VALUE_MAX);
+	ATF_CHECK_ERRNO(EOVERFLOW, sem_post(&sem) == -1);
+	ATF_REQUIRE(sem_getvalue(&sem, &val) == 0);
+	ATF_CHECK_EQ(val, SEM_VALUE_MAX);
+	ATF_REQUIRE(sem_wait(&sem) == 0);
+	ATF_REQUIRE(sem_getvalue(&sem, &val) == 0);
+	ATF_CHECK_EQ(val, SEM_VALUE_MAX - 1);
+	ATF_REQUIRE(sem_destroy(&sem) == 0);
+}
+
+ATF_TC(nsems_max);
+ATF_TC_HEAD(nsems_max, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that a user's semaphores "
+	    "stop at sysconf(_SC_SEM_NSEMS_MAX) with ENOSPC, and that a "
+	    "destroyed one gives its slot back");
+}
+
+ATF_TC_BODY(nsems_max, tc)
+{
+	long max = sysconf(_SC_SEM_NSEMS_MAX);
+	sem_t *s;
+	struct rlimit rl;
+	long n, i;
+
+	ATF_REQUIRE_MSG(max >= _POSIX_SEM_NSEMS_MAX, "%ld", max);
+	/*
+	 * Each semaphore is held by a descriptor here: give the process
+	 * room for all of them, so the limit met is the semaphores' own.
+	 */
+	ATF_REQUIRE(getrlimit(RLIMIT_NOFILE, &rl) == 0);
+	if (rl.rlim_max != RLIM_INFINITY && rl.rlim_max < (rlim_t)max + 64)
+		atf_tc_skip("descriptor limit %llu below %ld semaphores",
+		    (unsigned long long)rl.rlim_max, max);
+	rl.rlim_cur = (rlim_t)max + 64;
+	ATF_REQUIRE(setrlimit(RLIMIT_NOFILE, &rl) == 0);
+	ATF_REQUIRE((s = calloc((size_t)max + 1, sizeof(*s))) != NULL);
+	for (n = 0; n <= max; n++) {
+		if (sem_init(&s[n], 0, 0) == -1)
+			break;
+	}
+	/* other processes of this user may hold some of the slots */
+	ATF_CHECK_MSG(n > 0 && n <= max, "%ld semaphores of at most %ld",
+	    n, max);
+	ATF_CHECK_MSG(n <= max && errno == ENOSPC, "after %ld: %s", n,
+	    strerror(errno));
+	if (n > 0) {
+		ATF_CHECK_EQ(sem_destroy(&s[n - 1]), 0);
+		ATF_CHECK_EQ_MSG(sem_init(&s[n - 1], 0, 0), 0,
+		    "slot not given back: %s", strerror(errno));
+	}
+	for (i = 0; i < n; i++)
+		ATF_CHECK_EQ(sem_destroy(&s[i]), 0);
+	free(s);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -503,6 +590,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, clockwait);
 	ATF_TP_ADD_TC(tp, clockwait_posted);
 	ATF_TP_ADD_TC(tp, timedwait_fails_early);
+	ATF_TP_ADD_TC(tp, value_max);
+	ATF_TP_ADD_TC(tp, nsems_max);
 
 	return atf_no_error();
 }

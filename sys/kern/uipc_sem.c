@@ -98,7 +98,6 @@ MODULE(MODULE_CLASS_MISC, ksem, NULL);
 static kmutex_t		ksem_lock	__cacheline_aligned;
 static LIST_HEAD(,ksem)	ksem_head	__cacheline_aligned;
 static u_int		nsems_total	__cacheline_aligned;
-static u_int		nsems		__cacheline_aligned;
 
 static krwlock_t	ksem_pshared_lock __cacheline_aligned;
 static LIST_HEAD(, ksem) *ksem_pshared_hashtab __cacheline_aligned;
@@ -147,6 +146,7 @@ static const struct syscall_package ksem_syscalls[] = {
 
 struct sysctllog *ksem_clog;
 int ksem_max = KSEM_MAX;
+int ksem_max_user = KSEM_MAX_USER;
 
 static int
 name_copyin(const char *uname, char **name)
@@ -191,6 +191,31 @@ ksem_listener_cb(kauth_cred_t cred, kauth_action_t action, void *cookie,
 	return KAUTH_RESULT_DEFER;
 }
 
+
+/*
+ * Both limits stay at or above what POSIX promises a process, and the
+ * per-user one at or below the system's.
+ */
+static int
+sysctl_ksem_max(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int val, error;
+
+	val = *(int *)rnode->sysctl_data;
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (val < KSEM_MAX_MIN)
+		return SET_ERROR(EINVAL);
+	if (rnode->sysctl_data == &ksem_max ? val < ksem_max_user :
+	    val > ksem_max)
+		return SET_ERROR(EINVAL);
+	*(int *)rnode->sysctl_data = val;
+	return 0;
+}
+
 static int
 ksem_sysinit(void)
 {
@@ -200,7 +225,6 @@ ksem_sysinit(void)
 	mutex_init(&ksem_lock, MUTEX_DEFAULT, IPL_NONE);
 	LIST_INIT(&ksem_head);
 	nsems_total = 0;
-	nsems = 0;
 
 	rw_init(&ksem_pshared_lock);
 	ksem_pshared_hashtab = hashinit(KSEM_PSHARED_HASHSIZE, HASH_LIST,
@@ -224,13 +248,19 @@ ksem_sysinit(void)
 			CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
 			CTLTYPE_INT, "semmax",
 			SYSCTL_DESCR("Maximal number of semaphores"),
-			NULL, 0, &ksem_max, 0,
+			sysctl_ksem_max, 0, &ksem_max, 0,
+			CTL_CREATE, CTL_EOL);
+	sysctl_createv(&ksem_clog, 0, &rnode, NULL,
+			CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+			CTLTYPE_INT, "semmax_user",
+			SYSCTL_DESCR("Maximal number of semaphores per user"),
+			sysctl_ksem_max, 0, &ksem_max_user, 0,
 			CTL_CREATE, CTL_EOL);
 	sysctl_createv(&ksem_clog, 0, &rnode, NULL,
 			CTLFLAG_PERMANENT | CTLFLAG_READONLY,
 			CTLTYPE_INT, "semcnt",
 			SYSCTL_DESCR("Current number of semaphores"),
-			NULL, 0, &nsems, 0,
+			NULL, 0, &nsems_total, 0,
 			CTL_CREATE, CTL_EOL);
 
 	error = syscall_establish(NULL, ksem_syscalls);
@@ -444,12 +474,8 @@ ksem_create(lwp_t *l, const char *name, ksem_t **ksret, mode_t mode, u_int val)
 	ksem_t *ks;
 	kauth_cred_t uc;
 	char *kname;
-	size_t len;
-
-	/* Pre-check for the limit. */
-	if (nsems >= ksem_max) {
-		return SET_ERROR(ENFILE);
-	}
+	size_t len = 0;
+	uid_t uid;
 
 	if (val > SEM_VALUE_MAX) {
 		return SET_ERROR(EINVAL);
@@ -464,6 +490,26 @@ ksem_create(lwp_t *l, const char *name, ksem_t **ksret, mode_t mode, u_int val)
 		if (*name != '/' || len < 2 || strchr(name + 1, '/') != NULL) {
 			return SET_ERROR(EINVAL);
 		}
+	}
+
+	/*
+	 * Every semaphore, named or not, counts against the system's limit
+	 * and its creator's.  A named one over the system's limit is
+	 * ENFILE for sem_open; everything else, and sem_init always, is
+	 * ENOSPC.
+	 */
+	uid = kauth_cred_geteuid(l->l_cred);
+	if (atomic_inc_uint_nv(&nsems_total) > (u_int)ksem_max) {
+		atomic_dec_uint(&nsems_total);
+		return SET_ERROR(name != NULL ? ENFILE : ENOSPC);
+	}
+	if (chgsemcnt(uid, 1) > ksem_max_user) {
+		chgsemcnt(uid, -1);
+		atomic_dec_uint(&nsems_total);
+		return SET_ERROR(ENOSPC);
+	}
+
+	if (name != NULL) {
 		kname = kmem_alloc(++len, KM_SLEEP);
 		strlcpy(kname, name, len);
 	} else {
@@ -481,10 +527,8 @@ ksem_create(lwp_t *l, const char *name, ksem_t **ksret, mode_t mode, u_int val)
 	ks->ks_ref = 1;
 
 	uc = l->l_cred;
-	ks->ks_uid = kauth_cred_geteuid(uc);
+	ks->ks_uid = uid;
 	ks->ks_gid = kauth_cred_getegid(uc);
-	chgsemcnt(ks->ks_uid, 1);
-	atomic_inc_uint(&nsems_total);
 
 	*ksret = ks;
 	return 0;
@@ -646,7 +690,7 @@ do_ksem_open(struct lwp *l, const char *semname, int oflag, mode_t mode,
 	ksem_t *ksnew = NULL, *ks;
 	file_t *fp;
 	intptr_t id;
-	int fd, error;
+	int fd, error, limiterr = 0;
 
 	error = name_copyin(semname, &name);
 	if (error) {
@@ -682,12 +726,19 @@ do_ksem_open(struct lwp *l, const char *semname, int oflag, mode_t mode,
 	}
 
 	if (oflag & O_CREAT) {
-		/* Create a new semaphore. */
+		/*
+		 * Create a new semaphore.  Over a limit, an existing one of
+		 * that name may still be opened: the error is kept for the
+		 * case that there is none.
+		 */
 		error = ksem_create(l, name, &ksnew, mode, value);
-		if (error) {
+		if (error == ENOSPC || error == ENFILE) {
+			limiterr = error;
+			error = 0;
+		} else if (error) {
 			goto err;
-		}
-		KASSERT(ksnew != NULL);
+		} else
+			KASSERT(ksnew != NULL);
 	}
 
 	/* Lookup for a semaphore with such name. */
@@ -724,11 +775,11 @@ do_ksem_open(struct lwp *l, const char *semname, int oflag, mode_t mode,
 			error = SET_ERROR(ENOENT);
 			goto err;
 		}
-
-		/* Check for the limit locked. */
-		if (nsems >= ksem_max) {
+		/* Fail if not found and over a limit. */
+		if (limiterr != 0) {
 			mutex_exit(&ksem_lock);
-			error = SET_ERROR(ENFILE);
+			KASSERT(ksnew == NULL);
+			error = limiterr;
 			goto err;
 		}
 
@@ -738,7 +789,6 @@ do_ksem_open(struct lwp *l, const char *semname, int oflag, mode_t mode,
 		 */
 		ks = ksnew;
 		LIST_INSERT_HEAD(&ksem_head, ks, ks_entry);
-		nsems++;
 		mutex_exit(&ksem_lock);
 
 		ksnew = NULL;
@@ -889,7 +939,6 @@ sys__ksem_unlink(struct lwp *l, const struct sys__ksem_unlink_args *uap,
 
 	/* Remove from the global list. */
 	LIST_REMOVE(ks, ks_entry);
-	nsems--;
 	mutex_exit(&ksem_lock);
 
 	refcnt = ks->ks_ref;

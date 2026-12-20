@@ -48,7 +48,14 @@ struct timespec;
 struct lwp;
 struct proc;
 
-#define	KSEM_MAX	128
+/*
+ * Default limits on semaphores, named and unnamed: for the system, and
+ * for each user (which is what one process can count on, so never below
+ * _POSIX_SEM_NSEMS_MAX).
+ */
+#define	KSEM_MAX	8192
+#define	KSEM_MAX_USER	1024
+#define	KSEM_MAX_MIN	256		/* _POSIX_SEM_NSEMS_MAX */
 
 typedef struct ksem {
 	LIST_ENTRY(ksem)	ks_entry;	/* global list entry */
