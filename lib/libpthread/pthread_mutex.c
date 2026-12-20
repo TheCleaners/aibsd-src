@@ -59,6 +59,8 @@ __RCSID("$NetBSD: pthread_mutex.c,v 1.84 2026/05/06 09:03:08 yamt Exp $");
 
 #include <errno.h>
 #include <limits.h>
+#include <sched.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
@@ -68,18 +70,6 @@ __RCSID("$NetBSD: pthread_mutex.c,v 1.84 2026/05/06 09:03:08 yamt Exp $");
 #include "pthread_int.h"
 #include "reentrant.h"
 #include "futex_private.h"
-
-#define	MUTEX_ROBUST_BIT		((uintptr_t)0x01)
-#define	MUTEX_RECURSIVE_BIT		((uintptr_t)0x02)
-#define	MUTEX_FUTEX_BIT			((uintptr_t)0x04)
-#define	MUTEX_PROTECT_BIT		((uintptr_t)0x08)
-#define	MUTEX_THREAD			((uintptr_t)~0x0f)
-
-#define	MUTEX_ROBUST(x)			((uintptr_t)(x) & MUTEX_ROBUST_BIT)
-#define	MUTEX_RECURSIVE(x)		((uintptr_t)(x) & MUTEX_RECURSIVE_BIT)
-#define	MUTEX_FUTEX(x)			((uintptr_t)(x) & MUTEX_FUTEX_BIT)
-#define	MUTEX_PROTECT(x)		((uintptr_t)(x) & MUTEX_PROTECT_BIT)
-#define	MUTEX_OWNER(x)			((uintptr_t)(x) & MUTEX_THREAD)
 
 /*
  * Process-shared and robust mutexes use a second representation inside
@@ -491,17 +481,37 @@ pthread_mutex_trylock(pthread_mutex_t *ptm)
 		return pthread__mutex_futex_lock(ptm, (uintptr_t)val,
 		    CLOCK_REALTIME, NULL, true);
 
-	if (MUTEX_RECURSIVE(val)) {
-		if (MUTEX_OWNER(val) == 0) {
-			new = (void *)((uintptr_t)self | (uintptr_t)val);
-			next = atomic_cas_ptr(&ptm->ptm_owner, val, new);
-			if (__predict_true(next == val)) {
-#ifndef PTHREAD__ATOMIC_IS_MEMBAR
-				membar_enter();
-#endif
-				return 0;
+	/*
+	 * Free, with the type and protocol bits in the owner word: take
+	 * it as the lock path does, at the ceiling for a priority-protect
+	 * mutex (dropped again if another thread gets there first).
+	 */
+	while (MUTEX_OWNER(val) == 0) {
+		if (MUTEX_PROTECT(val)) {
+			int serrno = errno, error;
+
+			if (_sched_protect(ptm->ptm_ceiling) == -1) {
+				error = errno;
+				errno = serrno;
+				return error;
 			}
 		}
+		new = (void *)((uintptr_t)self | (uintptr_t)val);
+		next = atomic_cas_ptr(&ptm->ptm_owner, val, new);
+		if (__predict_true(next == val)) {
+#ifndef PTHREAD__ATOMIC_IS_MEMBAR
+			membar_enter();
+#endif
+			return 0;
+		}
+		if (MUTEX_PROTECT(val))
+			(void)_sched_protect(-1);
+		if (MUTEX_FUTEX(next))
+			return EBUSY;
+		val = next;
+	}
+
+	if (MUTEX_RECURSIVE(val)) {
 		if (MUTEX_OWNER(val) == (uintptr_t)self) {
 			if (ptm->ptm_recursed == INT_MAX)
 				return EAGAIN;
@@ -543,7 +553,8 @@ pthread_mutex_unlock(pthread_mutex_t *ptm)
 				error = EPERM;
 				newval = val;
 			} else {
-				newval = NULL;
+				newval = (pthread_t)((uintptr_t)val &
+				    ~MUTEX_THREAD);
 			}
 		} else if (MUTEX_RECURSIVE(val)) {
 			if (!weown) {
@@ -553,14 +564,20 @@ pthread_mutex_unlock(pthread_mutex_t *ptm)
 				ptm->ptm_recursed--;
 				newval = val;
 			} else {
-				newval = (pthread_t)MUTEX_RECURSIVE_BIT;
+				newval = (pthread_t)((uintptr_t)val &
+				    ~MUTEX_THREAD);
 			}
 		} else {
 			pthread__error(EPERM,
 			    "Unlocking unlocked mutex", (val != NULL));
 			pthread__error(EPERM,
 			    "Unlocking mutex owned by another thread", weown);
-			newval = NULL;
+			/*
+			 * Released, the mutex keeps its type and protocol
+			 * bits: dropping MUTEX_PROTECT_BIT here would turn a
+			 * PTHREAD_PRIO_PROTECT mutex into a plain one.
+			 */
+			newval = (pthread_t)((uintptr_t)val & ~MUTEX_THREAD);
 		}
 
 		/*
@@ -726,6 +743,20 @@ pthread_mutexattr_getprioceiling(const pthread_mutexattr_t *attr, int *ceil)
 	return 0;
 }
 
+/*
+ * A priority ceiling is a SCHED_FIFO priority (POSIX: the range of
+ * SCHED_FIFO), and must fit the byte the mutex keeps it in.
+ */
+static bool
+pthread__ceiling_ok(int ceil)
+{
+	int lo = sched_get_priority_min(SCHED_FIFO);
+	int hi = sched_get_priority_max(SCHED_FIFO);
+
+	return lo != -1 && hi != -1 && ceil >= lo && ceil <= hi &&
+	    ceil <= 0xff;
+}
+
 int
 pthread_mutexattr_setprioceiling(pthread_mutexattr_t *attr, int ceil)
 {
@@ -733,7 +764,7 @@ pthread_mutexattr_setprioceiling(pthread_mutexattr_t *attr, int ceil)
 	pthread__error(EINVAL, "Invalid mutex attribute",
 		attr->ptma_magic == _PT_MUTEXATTR_MAGIC);
 
-	if (ceil & ~0xff)
+	if (!pthread__ceiling_ok(ceil))
 		return EINVAL;
 
 	MUTEX_SET_CEILING(attr->ptma_private, ceil);
@@ -1061,6 +1092,8 @@ pthread_mutex_getprioceiling(const pthread_mutex_t *ptm, int *ceil)
 	pthread__error(EINVAL, "Invalid mutex",
 	    ptm->ptm_magic == _PT_MUTEX_MAGIC);
 
+	if (!MUTEX_PROTECT(ptm->ptm_owner))
+		return EINVAL;
 	*ceil = ptm->ptm_ceiling;
 	return 0;
 }
@@ -1073,11 +1106,12 @@ pthread_mutex_setprioceiling(pthread_mutex_t *ptm, int ceil, int *old_ceil)
 	pthread__error(EINVAL, "Invalid mutex",
 	    ptm->ptm_magic == _PT_MUTEX_MAGIC);
 
+	if (!MUTEX_PROTECT(ptm->ptm_owner) || !pthread__ceiling_ok(ceil))
+		return EINVAL;
 	error = pthread_mutex_lock(ptm);
 	if (error == 0) {
 		*old_ceil = ptm->ptm_ceiling;
-		/*check range*/
-		ptm->ptm_ceiling = ceil;
+		ptm->ptm_ceiling = (unsigned char)ceil;
 		pthread_mutex_unlock(ptm);
 	}
 	return error;

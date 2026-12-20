@@ -52,6 +52,22 @@
 
 #include <machine/lwp_private.h>
 
+/*
+ * The mutex owner word: the owning thread, or NULL, in the high bits and
+ * the type and protocol bits below it.
+ */
+#define	MUTEX_ROBUST_BIT		((uintptr_t)0x01)
+#define	MUTEX_RECURSIVE_BIT		((uintptr_t)0x02)
+#define	MUTEX_FUTEX_BIT			((uintptr_t)0x04)
+#define	MUTEX_PROTECT_BIT		((uintptr_t)0x08)
+#define	MUTEX_THREAD			((uintptr_t)~0x0f)
+
+#define	MUTEX_ROBUST(x)			((uintptr_t)(x) & MUTEX_ROBUST_BIT)
+#define	MUTEX_RECURSIVE(x)		((uintptr_t)(x) & MUTEX_RECURSIVE_BIT)
+#define	MUTEX_FUTEX(x)			((uintptr_t)(x) & MUTEX_FUTEX_BIT)
+#define	MUTEX_PROTECT(x)		((uintptr_t)(x) & MUTEX_PROTECT_BIT)
+#define	MUTEX_OWNER(x)			((uintptr_t)(x) & MUTEX_THREAD)
+
 #ifdef __GNUC__
 #define	PTHREAD_HIDE	__attribute__ ((visibility("hidden")))
 #else

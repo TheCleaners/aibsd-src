@@ -227,8 +227,10 @@ pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	if (PTC_SHARED(cond))
 		return pthread__cond_shared_wait(cond, mutex, clkid, abstime);
 
+	/* a futex mutex keeps its owner elsewhere: only its bits show */
 	pthread__error(EPERM, "Mutex not locked in condition wait",
-	    mutex->ptm_owner != NULL);
+	    MUTEX_FUTEX(mutex->ptm_owner) ||
+	    MUTEX_OWNER(mutex->ptm_owner) != 0);
 
 	self = pthread__self();
 	pthread__assert(self->pt_lid != 0);
