@@ -668,8 +668,12 @@ tre_parse_bracket(tre_parse_ctx_t *ctx, tre_ast_node_t **result)
 	{
 	  if (min < curr_max)
 	    {
-	      /* Overlap. */
-	      curr_max = MAX(max + 1, curr_max);
+	      /*
+	       * Overlap: the uncovered gap starts after this item
+	       * too.  curr_min must move with curr_max; it is where
+	       * the next gap, and the final one, begins.
+	       */
+	      curr_min = curr_max = MAX(max + 1, curr_max);
 	      DPRINT(("overlap, curr_max = %ld\n", curr_max));
 	      l = NULL;
 	    }

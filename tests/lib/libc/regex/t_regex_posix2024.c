@@ -416,6 +416,28 @@ ATF_TC_BODY(spec_backref, tc)
 	NOMATCH("^\\(ab*\\)*\\1$", 0, "ababbab");
 }
 
+ATF_TC(negated_overlap);
+ATF_TC_HEAD(negated_overlap, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A negated bracket expression whose items overlap matches "
+	    "none of them, whatever their order");
+}
+ATF_TC_BODY(negated_overlap, tc)
+{
+	regoff_t xso, xeo;
+
+	NOMATCH("[^aa-z]", REG_EXTENDED, "k");
+	NOMATCH("[^a-za]", REG_EXTENDED, "k");
+	NOMATCH("[^aa-z]", 0, "z");
+	NOMATCH("[^a-cb-z]", REG_EXTENDED, "k");
+	NOMATCH("[^b-za-c]", REG_EXTENDED, "k");
+	NOMATCH("[^a-zc-e]", REG_EXTENDED, "y");
+	NOMATCH("[^c-ea-z]", REG_EXTENDED, "y");
+	CHECK("[^aa-z]", REG_EXTENDED, "k{", 0, 1, 2);
+	CHECK("[^a-cb-e]", REG_EXTENDED, "abcdef", 0, 5, 6);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, modifier);
@@ -438,5 +460,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, gap_subpattern_longest_4);
 	ATF_TP_ADD_TC(tp, spec_backref_unset);
 	ATF_TP_ADD_TC(tp, spec_backref);
+	ATF_TP_ADD_TC(tp, negated_overlap);
 	return atf_no_error();
 }
