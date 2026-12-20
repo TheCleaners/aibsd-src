@@ -252,6 +252,7 @@ rtsx_attach(struct rtsx_softc *sc, bus_space_tag_t iot,
 destroy_dmamap_cmd:
 	bus_dmamap_destroy(sc->sc_dmat, sc->sc_dmap_cmd);
 error:
+	WRITE4(sc, RTSX_BIER, 0);	/* rtsx_init turned interrupts on */
 	cv_destroy(&sc->sc_intr_cv);
 	mutex_destroy(&sc->sc_intr_mtx);
 	mutex_destroy(&sc->sc_host_mtx);
@@ -989,7 +990,7 @@ rtsx_read_phy(struct rtsx_softc *sc, uint8_t addr, uint16_t *val)
 		if (!(rwctl & RTSX_PHY_BUSY))
 			break;
 	}
-	if (timeout == 0)
+	if (timeout < 0)		/* while (timeout--) ends at -1 */
 		return ETIMEDOUT;
 
 	RTSX_READ(sc, RTSX_PHY_DATA0, &data0);
@@ -1016,7 +1017,7 @@ rtsx_write_phy(struct rtsx_softc *sc, uint8_t addr, uint16_t val)
 		if (!(rwctl & RTSX_PHY_BUSY))
 			break;
 	}
-	if (timeout == 0)
+	if (timeout < 0)		/* while (timeout--) ends at -1 */
 		return ETIMEDOUT;
 
 	return 0;
@@ -1680,8 +1681,13 @@ rtsx_card_insert(struct rtsx_softc *sc)
 	sc->sc_flags |= RTSX_F_CARD_PRESENT;
 	(void)rtsx_led_enable(sc);
 
-	/* Schedule card discovery task. */
-	sdmmc_needs_discover(sc->sc_sdmmc);
+	/*
+	 * Schedule card discovery task.  The card-detect interrupt is on
+	 * from rtsx_init, before sdmmc(4) attaches: rtsx_attach looks
+	 * for a card again once it has.
+	 */
+	if (sc->sc_sdmmc != NULL)
+		sdmmc_needs_discover(sc->sc_sdmmc);
 }
 
 static void
@@ -1693,8 +1699,13 @@ rtsx_card_eject(struct rtsx_softc *sc)
 	sc->sc_flags &= ~RTSX_F_CARD_PRESENT;
 	(void)rtsx_led_disable(sc);
 
-	/* Schedule card discovery task. */
-	sdmmc_needs_discover(sc->sc_sdmmc);
+	/*
+	 * Schedule card discovery task.  The card-detect interrupt is on
+	 * from rtsx_init, before sdmmc(4) attaches: rtsx_attach looks
+	 * for a card again once it has.
+	 */
+	if (sc->sc_sdmmc != NULL)
+		sdmmc_needs_discover(sc->sc_sdmmc);
 }
 
 /*
