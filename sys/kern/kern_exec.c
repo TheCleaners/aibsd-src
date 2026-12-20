@@ -2341,7 +2341,7 @@ handle_posix_spawn_attrs(struct posix_spawnattr *attrs, struct proc *parent)
 		error = do_sched_setparam(p->p_pid, 0, attrs->sa_schedpolicy,
 		    &attrs->sa_schedparam);
 	else if (attrs->sa_flags & POSIX_SPAWN_SETSCHEDPARAM) {
-		error = do_sched_setparam(parent->p_pid, 0,
+		error = do_sched_setparam(p->p_pid, 0,
 		    SCHED_NONE, &attrs->sa_schedparam);
 	}
 	if (error)
@@ -2352,7 +2352,7 @@ handle_posix_spawn_attrs(struct posix_spawnattr *attrs, struct proc *parent)
 		error = do_setresgid(l, -1, kauth_cred_getgid(l->l_cred), -1,
 		     ID_E_EQ_R | ID_E_EQ_S);
 		if (error)
-			return error;
+			goto out;
 		error = do_setresuid(l, -1, kauth_cred_getuid(l->l_cred), -1,
 		    ID_E_EQ_R | ID_E_EQ_S);
 		if (error)
@@ -2419,15 +2419,22 @@ spawn_return(void *arg)
 	 * We either need to have no sed_attrs, or sed_attrs does not
 	 * have POSIX_SPAWN_RETURNERROR or one of the flags, that require
 	 * safe access to the parent proc (passed in sed_parent).
-	 * The parent also waits for POSIX_SPAWN_SETSID, so that the
-	 * child leads its new session when posix_spawn returns.
+	 * The parent also waits for the attributes another process can
+	 * observe: when posix_spawn returns, the child leads its new
+	 * session, has its scheduling policy and priority and its reset
+	 * user and group IDs, and takes the default action for the
+	 * signals in its sigdefault set (a signal sent while it still
+	 * ignored one would be lost).  The signal mask needs no wait:
+	 * pending signals are delivered only after it is set.
 	 * We then try to get the exec_lock, and only if that works, we can
 	 * release the parent here already.
 	 */
 	struct posix_spawnattr *attrs = spawn_data->sed_attrs;
 	if ((!attrs || (attrs->sa_flags
 		& (POSIX_SPAWN_RETURNERROR|POSIX_SPAWN_SETPGROUP|
-		   POSIX_SPAWN_SETSID)) == 0)
+		   POSIX_SPAWN_SETSID|POSIX_SPAWN_SETSCHEDULER|
+		   POSIX_SPAWN_SETSCHEDPARAM|POSIX_SPAWN_SETSIGDEF|
+		   POSIX_SPAWN_RESETIDS)) == 0)
 	    && rw_tryenter(&exec_lock, RW_READER)) {
 		parent_is_waiting = false;
 		mutex_enter(&spawn_data->sed_mtx_child);
