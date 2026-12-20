@@ -48,19 +48,43 @@ SOFTFLOAT3_SRCS+=	extF80_to_f128.c f128_to_extF80.c f128_to_f16.c \
 
 .PATH: ${SOFTFLOAT3_GLUEDIR} ${SOFTFLOAT3_SRCDIR} \
 	${SOFTFLOAT3_SRCDIR}/${SOFTFLOAT3_SPECIALIZE}
-SRCS+=	tf.c ${SOFTFLOAT3_SRCS}
+
+# One object per helper, as libgcc and compiler-rt have them: a static
+# link takes libgcc's helpers first and libc's for the rest, and an
+# object holding several would bring in a second copy of one libgcc
+# already gave.  Each tf_<name>.c compiles tf.c for that name alone.
+SOFTFLOAT3_TF=	__addtf3 __subtf3 __multf3 __divtf3 __eqtf2 __netf2 \
+	__lttf2 __letf2 __cmptf2 __gttf2 __getf2 __unordtf2 \
+	__extendsftf2 __extenddftf2 __trunctfsf2 __trunctfdf2 \
+	__floatsitf __floatditf __floatunsitf __floatunditf __fixtfsi \
+	__fixtfdi __fixunstfsi __fixunstfdi __fixtfti __fixunstfti \
+	__floattitf __floatuntitf
+.if ${LIBC_MACHINE_ARCH} == "x86_64"
+SOFTFLOAT3_TF+=	__extendxftf2 __trunctfxf2 __extendhftf2 __trunctfhf2 \
+	__trunctfbf2
+.endif
+SOFTFLOAT3_TFSRCS=	${SOFTFLOAT3_TF:S/^/tf_/:S/$/.c/}
+SRCS+=	${SOFTFLOAT3_TFSRCS} ${SOFTFLOAT3_SRCS}
+DPSRCS+=	${SOFTFLOAT3_TFSRCS}
+CLEANFILES+=	${SOFTFLOAT3_TFSRCS}
+
+${SOFTFLOAT3_TFSRCS}: ${SOFTFLOAT3_GLUEDIR}/Makefile.inc
+	${_MKTARGET_CREATE}
+	printf '#define TF_${.PREFIX:S/^tf_//}\n#include "tf.c"\n' >${.TARGET}
 
 # -iquote: SoftFloat's headers ahead of the older SoftFloat headers some
 # ports' libc puts on the -I path (aarch64's softfloat.h).
 
-.for src in tf.c ${SOFTFLOAT3_SRCS}
+.for src in ${SOFTFLOAT3_TFSRCS} ${SOFTFLOAT3_SRCS}
 CPPFLAGS.${src}+=	-include ${SOFTFLOAT3_GLUEDIR}/sf_names.h \
 	-iquote ${SOFTFLOAT3_GLUEDIR} \
 	-iquote ${SOFTFLOAT3_SRCDIR}/${SOFTFLOAT3_SPECIALIZE} \
 	-iquote ${SOFTFLOAT3_SRCDIR}/include \
 	-DSOFTFLOAT_FAST_INT64 -DINLINE_LEVEL=5 -DSOFTFLOAT_ROUND_ODD
 .endfor
-CPPFLAGS.tf.c+=	-iquote ${COMPILER_RT_SRCDIR}/lib/builtins
+.for src in ${SOFTFLOAT3_TFSRCS}
+CPPFLAGS.${src}+=	-iquote ${COMPILER_RT_SRCDIR}/lib/builtins
+.endfor
 # SoftFloat itself is internal to libc; its style is its own.
 .for src in ${SOFTFLOAT3_SRCS}
 COPTS.${src}+=	-fvisibility=hidden -Wno-missing-prototypes \

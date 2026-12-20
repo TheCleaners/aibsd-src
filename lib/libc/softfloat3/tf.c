@@ -44,6 +44,10 @@
  * bfloat16).  compiler-rt's versions round to nearest only in
  * multiplication, division and narrowing and raise no exceptions but
  * inexact.
+ *
+ * Each helper is compiled on its own (TF_<name>, from the generated
+ * tf_<name>.c), one object per helper, so that a static link mixes
+ * libgcc's and libc's helpers without a duplicate definition.
  */
 
 #include <sys/cdefs.h>
@@ -206,10 +210,18 @@ name(tf_t a, tf_t b)							\
 	return T(r);							\
 }
 
+#ifdef TF___addtf3
 OP2(__addtf3, f128_add)
+#endif
+#ifdef TF___subtf3
 OP2(__subtf3, f128_sub)
+#endif
+#ifdef TF___multf3
 OP2(__multf3, f128_mul)
+#endif
+#ifdef TF___divtf3
 OP2(__divtf3, f128_div)
+#endif
 
 /*
  * Comparisons, libgcc's convention: __eqtf2 and __netf2 are 0 when
@@ -220,7 +232,7 @@ OP2(__divtf3, f128_div)
  * __unordtf2 are quiet (invalid for a signalling NaN only), the order
  * relations signalling (invalid for any NaN).
  */
-static int
+static __unused int
 cmp(tf_t a, tf_t b, int unordered)
 {
 	float128_t x = F(a), y = F(b);
@@ -239,7 +251,7 @@ cmp(tf_t a, tf_t b, int unordered)
 	return r;
 }
 
-static int
+static __unused int
 eq(tf_t a, tf_t b)
 {
 	int r;
@@ -250,14 +262,29 @@ eq(tf_t a, tf_t b)
 	return r;
 }
 
+#ifdef TF___eqtf2
 int	__eqtf2(tf_t a, tf_t b) { return eq(a, b); }
+#endif
+#ifdef TF___netf2
 int	__netf2(tf_t a, tf_t b) { return eq(a, b); }
+#endif
+#ifdef TF___lttf2
 int	__lttf2(tf_t a, tf_t b) { return cmp(a, b, 1); }
+#endif
+#ifdef TF___letf2
 int	__letf2(tf_t a, tf_t b) { return cmp(a, b, 1); }
+#endif
+#ifdef TF___cmptf2
 int	__cmptf2(tf_t a, tf_t b) { return cmp(a, b, 1); }
+#endif
+#ifdef TF___gttf2
 int	__gttf2(tf_t a, tf_t b) { return cmp(a, b, -1); }
+#endif
+#ifdef TF___getf2
 int	__getf2(tf_t a, tf_t b) { return cmp(a, b, -1); }
+#endif
 
+#ifdef TF___unordtf2
 int
 __unordtf2(tf_t a, tf_t b)
 {
@@ -269,6 +296,7 @@ __unordtf2(tf_t a, tf_t b)
 	leave();
 	return r;
 }
+#endif
 
 #define	CONV(rtype, name, atype, fn, in, out)				\
 rtype									\
@@ -319,14 +347,30 @@ T64(float64_t f)
 	return x;
 }
 
+#ifdef TF___extendsftf2
 CONV(tf_t, __extendsftf2, float, f32_to_f128, F32, T)
+#endif
+#ifdef TF___extenddftf2
 CONV(tf_t, __extenddftf2, double, f64_to_f128, F64, T)
+#endif
+#ifdef TF___trunctfsf2
 CONV(float, __trunctfsf2, tf_t, f128_to_f32, F, T32)
+#endif
+#ifdef TF___trunctfdf2
 CONV(double, __trunctfdf2, tf_t, f128_to_f64, F, T64)
+#endif
+#ifdef TF___floatsitf
 CONV(tf_t, __floatsitf, int, i32_to_f128, ID, T)
+#endif
+#ifdef TF___floatditf
 CONV(tf_t, __floatditf, long long, i64_to_f128, ID, T)
+#endif
+#ifdef TF___floatunsitf
 CONV(tf_t, __floatunsitf, unsigned, ui32_to_f128, ID, T)
+#endif
+#ifdef TF___floatunditf
 CONV(tf_t, __floatunditf, unsigned long long, ui64_to_f128, ID, T)
+#endif
 
 /*
  * Conversion to an integer truncates; out of range or NaN it raises
@@ -346,10 +390,18 @@ name(tf_t a)								\
 	return r;							\
 }
 
+#ifdef TF___fixtfsi
 FIX(int, __fixtfsi, f128_to_i32_r_minMag)
+#endif
+#ifdef TF___fixtfdi
 FIX(long long, __fixtfdi, f128_to_i64_r_minMag)
+#endif
+#ifdef TF___fixunstfsi
 FIX(unsigned, __fixunstfsi, f128_to_ui32_r_minMag)
+#endif
+#ifdef TF___fixunstfdi
 FIX(unsigned long long, __fixunstfdi, f128_to_ui64_r_minMag)
+#endif
 
 #ifdef HAVE_X87_HALF_BF16
 static inline extFloat80_t
@@ -398,10 +450,18 @@ TB16(bfloat16_t f)
 	return x;
 }
 
+#ifdef TF___extendxftf2
 CONV(tf_t, __extendxftf2, long double, extF80_to_f128, FX, T)
+#endif
+#ifdef TF___trunctfxf2
 CONV(long double, __trunctfxf2, tf_t, f128_to_extF80, F, TX)
+#endif
+#ifdef TF___extendhftf2
 CONV(tf_t, __extendhftf2, _Float16, f16_to_f128, F16, T)
+#endif
+#ifdef TF___trunctfhf2
 CONV(_Float16, __trunctfhf2, tf_t, f128_to_f16, F, T16)
+#endif
 
 /*
  * binary128 to bfloat16 in two steps without double rounding: to
@@ -416,6 +476,7 @@ CONV(_Float16, __trunctfhf2, tf_t, f128_to_f16, F, T16)
  * (compiler-rt's returns the bits in
  * an integer register; the compilers expect a __bf16 one.)
  */
+#ifdef TF___trunctfbf2
 __bf16
 __trunctfbf2(tf_t a)
 {
@@ -433,6 +494,7 @@ __trunctfbf2(tf_t a)
 	leave();
 	return TB16(r);
 }
+#endif
 
 #endif /* HAVE_X87_HALF_BF16 */
 
@@ -440,7 +502,7 @@ __trunctfbf2(tf_t a)
  * The 128-bit integer conversions, which SoftFloat lacks.  Out of
  * range and NaN follow the 64-bit conversions' results, widened.
  */
-static ti_t
+static __unused ti_t
 widen_i(int_fast64_t v)
 {
 
@@ -451,7 +513,7 @@ widen_i(int_fast64_t v)
 	return v;
 }
 
-static tu_t
+static __unused tu_t
 widen_u(uint_fast64_t v)
 {
 
@@ -463,7 +525,7 @@ widen_u(uint_fast64_t v)
 }
 
 /* |x| truncated, for an exponent 0 <= e < 128 (unbiased). */
-static tu_t
+static __unused tu_t
 trunc_mag(tu_t bits, int e)
 {
 	tu_t sig = (bits & (((tu_t)1 << 112) - 1)) | ((tu_t)1 << 112);
@@ -475,6 +537,7 @@ trunc_mag(tu_t bits, int e)
 	return sig >> (112 - e);
 }
 
+#ifdef TF___fixtfti
 ti_t
 __fixtfti(tf_t a)
 {
@@ -508,7 +571,9 @@ __fixtfti(tf_t a)
 	leave();
 	return r;
 }
+#endif
 
+#ifdef TF___fixunstfti
 tu_t
 __fixunstfti(tf_t a)
 {
@@ -537,13 +602,14 @@ __fixunstfti(tf_t a)
 	leave();
 	return r;
 }
+#endif
 
 /*
  * From a 128-bit integer: hi 2^64 + lo with both parts exact in
  * binary128 and hi 2^64 an exact product, so the one addition is the
  * only rounding.
  */
-static float128_t
+static __unused float128_t
 two64(void)
 {
 	tu_t bits = (tu_t)(0x3fff + 64) << 112;
@@ -553,6 +619,7 @@ two64(void)
 	return F(x);
 }
 
+#ifdef TF___floattitf
 tf_t
 __floattitf(ti_t a)
 {
@@ -564,7 +631,9 @@ __floattitf(ti_t a)
 	leave();
 	return T(r);
 }
+#endif
 
+#ifdef TF___floatuntitf
 tf_t
 __floatuntitf(tu_t a)
 {
@@ -576,3 +645,4 @@ __floatuntitf(tu_t a)
 	leave();
 	return T(r);
 }
+#endif
