@@ -58,7 +58,11 @@ struct FTW {
 };
 
 __BEGIN_DECLS
+/* ftw() was removed in POSIX.1-2024 (Issue 8) */
+#if (_POSIX_C_SOURCE - 0) < 202405L && (_XOPEN_SOURCE - 0) < 800 || \
+    defined(_NETBSD_SOURCE)
 int	ftw(const char *, int (*)(const char *, const struct stat *, int), int);
+#endif
 int	nftw(const char *, int (*)(const char *, const struct stat *, int,
 	    struct FTW *), int, int);
 __END_DECLS

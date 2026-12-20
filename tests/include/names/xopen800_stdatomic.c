@@ -203,18 +203,21 @@ typedef __typeof__(atomic_store_explicit) *n_61;
 #ifndef atomic_thread_fence
 typedef __typeof__(atomic_thread_fence) *n_62;
 #endif
-typedef atomic_bool *n_63;
-typedef atomic_char *n_64;
-typedef atomic_flag *n_65;
-typedef atomic_int *n_66;
-typedef atomic_llong *n_67;
-typedef atomic_long *n_68;
-typedef atomic_schar *n_69;
-typedef atomic_short *n_70;
-typedef atomic_uchar *n_71;
-typedef atomic_uint *n_72;
-typedef atomic_ullong *n_73;
-typedef atomic_ulong *n_74;
-typedef atomic_ushort *n_75;
+#ifndef kill_dependency
+typedef __typeof__(kill_dependency) *n_63;
+#endif
+typedef atomic_bool *n_64;
+typedef atomic_char *n_65;
+typedef atomic_flag *n_66;
+typedef atomic_int *n_67;
+typedef atomic_llong *n_68;
+typedef atomic_long *n_69;
+typedef atomic_schar *n_70;
+typedef atomic_short *n_71;
+typedef atomic_uchar *n_72;
+typedef atomic_uint *n_73;
+typedef atomic_ullong *n_74;
+typedef atomic_ulong *n_75;
+typedef atomic_ushort *n_76;
 
 int names_xopen800_stdatomic;

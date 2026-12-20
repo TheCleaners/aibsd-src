@@ -17,12 +17,15 @@
 #ifndef va_arg
 typedef __typeof__(va_arg) *n_0;
 #endif
+#ifndef va_copy
+typedef __typeof__(va_copy) *n_1;
+#endif
 #ifndef va_end
-typedef __typeof__(va_end) *n_1;
+typedef __typeof__(va_end) *n_2;
 #endif
 #ifndef va_start
-typedef __typeof__(va_start) *n_2;
+typedef __typeof__(va_start) *n_3;
 #endif
-typedef va_list *n_3;
+typedef va_list *n_4;
 
 int names_xopen800_stdarg;

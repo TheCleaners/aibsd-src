@@ -7,6 +7,7 @@
 
 NAMES_POSIX2024=	posix2024_aio.c \
 	posix2024_arpa_inet.c \
+	posix2024_assert.c \
 	posix2024_complex.c \
 	posix2024_cpio.c \
 	posix2024_ctype.c \
@@ -93,6 +94,7 @@ COPTS.${f}+=	-std=c17 -D_POSIX_C_SOURCE=202405L
 
 NAMES_XOPEN800=	xopen800_aio.c \
 	xopen800_arpa_inet.c \
+	xopen800_assert.c \
 	xopen800_complex.c \
 	xopen800_cpio.c \
 	xopen800_ctype.c \

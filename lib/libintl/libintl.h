@@ -30,6 +30,7 @@
 #define _LIBINTL_H_
 
 #include <sys/cdefs.h>
+#include <sys/featuretest.h>
 
 #ifndef __LOCALE_T_DECLARED
 typedef struct _locale		*locale_t;
@@ -65,6 +66,8 @@ char *dngettext(const char *, const char *, const char *, unsigned long int)
 		__format_arg(2) __format_arg(3);
 char *dcngettext(const char *, const char *, const char *, unsigned long int,
 		 int) __format_arg(2) __format_arg(3);
+/* the context forms are extensions, not POSIX */
+#if defined(_NETBSD_SOURCE) || defined(_GNU_SOURCE)
 const char *pgettext(const char *, const char *) __format_arg(2);
 const char *dpgettext(const char *, const char *, const char *)
 		      __format_arg(3);
@@ -78,6 +81,7 @@ const char *dnpgettext(const char *, const char *, const char *,
 const char *dcnpgettext(const char *, const char *, const char *,
 			const char *, unsigned long int, int) __format_arg(3)
 			__format_arg(4);
+#endif
 
 char *gettext_l(const char *, locale_t) __format_arg(1);
 char *dgettext_l(const char *, const char *, locale_t) __format_arg(2);

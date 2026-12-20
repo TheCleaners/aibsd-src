@@ -1860,6 +1860,7 @@ posix	arpa/inet.h	type	in_port_t
 posix	arpa/inet.h	type	socklen_t	
 posix	arpa/inet.h	type	uint16_t	
 posix	arpa/inet.h	type	uint32_t	
+posix	assert.h	func	assert	
 posix	complex.h	const	_Complex_I	
 posix	complex.h	const	_Imaginary_I	
 posix	complex.h	const	complex	
@@ -3389,6 +3390,7 @@ posix	pthread.h	func	pthread_testcancel
 posix	pthread.h	type	pthread_attr_t	
 posix	pthread.h	type	pthread_barrier_t	
 posix	pthread.h	type	pthread_barrierattr_t	
+posix	pthread.h	func	pthread_cleanup_push	
 posix	pthread.h	type	pthread_condattr_t	
 posix	pthread.h	type	pthread_key_t	
 posix	pthread.h	type	pthread_mutexattr_t	
@@ -3691,6 +3693,7 @@ posix	stdalign.h	const	__alignof_is_defined
 posix	stdalign.h	const	alignas	
 posix	stdalign.h	const	alignof	
 posix	stdarg.h	func	va_arg	
+posix	stdarg.h	func	va_copy	
 posix	stdarg.h	func	va_end	
 posix	stdarg.h	func	va_start	
 posix	stdarg.h	type	va_list	
@@ -3770,6 +3773,7 @@ posix	stdatomic.h	type	atomic_uint
 posix	stdatomic.h	type	atomic_ullong	
 posix	stdatomic.h	type	atomic_ulong	
 posix	stdatomic.h	type	atomic_ushort	
+posix	stdatomic.h	func	kill_dependency	
 posix	stdbool.h	const	__bool_true_false_are_defined	
 posix	stdbool.h	const	bool	
 posix	stdbool.h	const	false	
@@ -3948,6 +3952,8 @@ posix	stdio.h	limit	FILENAME_MAX
 posix	stdio.h	limit	FOPEN_MAX	
 posix	stdio.h	limit	TMP_MAX	
 posix	stdio.h	type	FILE	
+posix	stdio.h	func	asprintf	
+posix	stdio.h	func	vasprintf	
 posix	stdlib.h	const	EXIT_FAILURE	
 posix	stdlib.h	const	EXIT_SUCCESS	
 posix	stdlib.h	const	NULL	

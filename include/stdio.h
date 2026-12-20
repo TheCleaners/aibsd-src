@@ -592,7 +592,8 @@ ssize_t	 getline(char ** __restrict, size_t * __restrict, FILE * __restrict);
 __END_DECLS
 #endif
 
-#if (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE)
+/* the *_l forms are extensions: POSIX has no locale_t stdio functions */
+#if defined(_NETBSD_SOURCE)
 #  ifndef __LOCALE_T_DECLARED
 typedef struct _locale		*locale_t;
 #  define __LOCALE_T_DECLARED

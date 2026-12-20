@@ -90,6 +90,11 @@
 #define	PRIbMAX		"j" "b"
 #define	PRIbPTR		"t" "b"
 
+/*
+ * PRIB is reserved only from C23 on (C17 7.31.5 reserves PRI followed by
+ * a lowercase letter or X): keep it out of a stricter view.
+ */
+#if (__STDC_VERSION__ - 0) > 201710L || defined(_NETBSD_SOURCE)
 #define	PRIB8		__PRI_8 "B"
 #define	PRIB16		__PRI_16 "B"
 #define	PRIB32		__PRI_32 "B"
@@ -104,6 +109,7 @@
 #define	PRIBFAST64	__PRI_FAST64 "B"
 #define	PRIBMAX		"j" "B"
 #define	PRIBPTR		"t" "B"
+#endif
 
 #define	SCNb8		__PRI_8 "b"
 #define	SCNb16		__PRI_16 "b"

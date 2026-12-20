@@ -184,8 +184,11 @@ size_t	 wcstombs(char * __restrict, const wchar_t * __restrict, size_t);
 /*
  * IEEE Std 1003.1c-95, also adopted by X/Open CAE Spec Issue 5 Version 2
  */
-#if (_POSIX_C_SOURCE - 0) >= 199506L || (_XOPEN_SOURCE - 0) >= 500 || \
-    defined(_REENTRANT) || defined(_NETBSD_SOURCE)
+/* rand_r() was removed in POSIX.1-2024 (Issue 8) */
+#if ((_POSIX_C_SOURCE - 0) >= 199506L || (_XOPEN_SOURCE - 0) >= 500 || \
+    defined(_REENTRANT)) && \
+    (_POSIX_C_SOURCE - 0) < 202405L && (_XOPEN_SOURCE - 0) < 800 || \
+    defined(_NETBSD_SOURCE)
 int	 rand_r(unsigned int *);
 #endif
 
