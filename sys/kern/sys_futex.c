@@ -2126,10 +2126,19 @@ futex_release_all_lwp(struct lwp * const l)
 	 */
 
 	while (next != l->l_robust_head && limit-- > 0) {
+		const uintptr_t entry = next;
+		const bool entry_is_pi = is_pi;
+
+		/*
+		 * Read the link first: once released, the entry belongs
+		 * to whoever takes the futex next, and that thread links
+		 * it into its own list.
+		 */
+		error = futex_fetch_robust_entry(entry, &next, &is_pi);
 		/* pending handled below. */
-		if (next != pending)
-			release_futex(next + offset, l->l_lid, is_pi, false);
-		error = futex_fetch_robust_entry(next, &next, &is_pi);
+		if (entry != pending)
+			release_futex(entry + offset, l->l_lid, entry_is_pi,
+			    false);
 		if (error)
 			break;
 		preempt_point();

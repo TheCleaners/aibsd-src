@@ -532,6 +532,107 @@ ATF_TC_BODY(futex_robust_pending_notrecoverable, tc)
 	    "not every waiter was woken");
 }
 
+/*
+ * The walk of a dead thread's robust list reads each link before it
+ * releases the entry: from then on the entry belongs to the next owner,
+ * which links it into its own list.  A thread spinning on the first
+ * entry rewrites its link the moment the kernel marks it, as such an
+ * owner would; the second entry must still be released.
+ */
+#define	WALK_ROUNDS	200
+
+static struct {
+	struct futex_robust_list_head	rhead;
+	struct futex_lock_pos		lk[2];
+	struct futex_robust_list_head	other;	/* the new owner's list */
+	volatile int			go, done;
+	lwpid_t				dier;
+} wk;
+
+static void
+walk_spinner(void *arg)
+{
+
+	while (!wk.done) {
+		if (!wk.go)
+			continue;
+		if ((__atomic_load_n(&wk.lk[0].fword, __ATOMIC_ACQUIRE) &
+		    FUTEX_OWNER_DIED) != 0) {
+			__atomic_store_n(&wk.lk[0].list.next, &wk.other.list,
+			    __ATOMIC_RELEASE);
+			wk.go = 0;
+		}
+	}
+	_lwp_exit();
+}
+
+static void
+walk_dier(void *arg)
+{
+
+	wk.rhead.list.next = &wk.rhead.list;
+	wk.rhead.futex_offset = offsetof(struct futex_lock_pos, fword) -
+	    offsetof(struct futex_lock_pos, list);
+	wk.rhead.pending_list = NULL;
+	if (__futex_set_robust_list(&wk.rhead, sizeof(wk.rhead)) != 0)
+		_lwp_exit();
+	wk.dier = _lwp_self();
+	/*
+	 * head -> lk[0] -> lk[1] -> head, both held.  lk[0] says it has
+	 * waiters: the kernel's wake for it widens the window between its
+	 * release and the read of its link.
+	 */
+	wk.lk[0].fword = _lwp_self() | FUTEX_WAITERS;
+	wk.lk[1].fword = _lwp_self();
+	wk.lk[1].list.next = &wk.rhead.list;
+	wk.lk[0].list.next = &wk.lk[1].list;
+	wk.rhead.list.next = &wk.lk[0].list;
+	wk.go = 1;
+	_lwp_exit();
+}
+
+ATF_TC(futex_robust_walk_rewrite);
+ATF_TC_HEAD(futex_robust_walk_rewrite, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "the robust list walk is not misled by a new owner relinking "
+	    "an entry it has just released");
+}
+
+ATF_TC_BODY(futex_robust_walk_rewrite, tc)
+{
+	ucontext_t sctx, dctx;
+	void *sstack, *dstack;
+	lwpid_t sl, dl;
+	int r, missed = 0;
+	int ncpu = (int)sysconf(_SC_NPROCESSORS_ONLN);
+
+	if (ncpu < 2)
+		atf_tc_skip("needs two CPUs");
+	memset(&wk, 0, sizeof(wk));
+	/* The new owner's list: its own head, empty. */
+	wk.other.list.next = &wk.other.list;
+	sstack = lwp_stack();
+	dstack = lwp_stack();
+	_lwp_makecontext(&sctx, walk_spinner, NULL, NULL, sstack, STACK_SIZE);
+	ATF_REQUIRE(_lwp_create(&sctx, 0, &sl) == 0);
+	for (r = 0; r < WALK_ROUNDS; r++) {
+		_lwp_makecontext(&dctx, walk_dier, NULL, NULL, dstack,
+		    STACK_SIZE);
+		ATF_REQUIRE(_lwp_create(&dctx, 0, &dl) == 0);
+		ATF_REQUIRE(_lwp_wait(dl, NULL) == 0);
+		wk.go = 0;
+		if ((wk.lk[1].fword & FUTEX_OWNER_DIED) == 0)
+			missed++;
+	}
+	wk.done = 1;
+	ATF_REQUIRE(_lwp_wait(sl, NULL) == 0);
+	munmap(sstack, STACK_SIZE);
+	munmap(dstack, STACK_SIZE);
+	ATF_CHECK_EQ_MSG(missed, 0, "the second entry was left held in "
+	    "%d of %d rounds", missed, WALK_ROUNDS);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, futex_robust_positive);
@@ -541,6 +642,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, futex_robust_bad_pending);
 	ATF_TP_ADD_TC(tp, futex_robust_pending_dead_owner);
 	ATF_TP_ADD_TC(tp, futex_robust_pending_notrecoverable);
+	ATF_TP_ADD_TC(tp, futex_robust_walk_rewrite);
 
 	return atf_no_error();
 }
