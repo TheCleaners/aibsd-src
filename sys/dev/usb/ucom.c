@@ -49,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD: ucom.c,v 1.155 2026/11/10 03:43:27 thorpej Exp $");
 #include <sys/ioctl.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
+#include <sys/kprintf.h>
 #include <sys/poll.h>
 #include <sys/proc.h>
 #include <sys/queue.h>
@@ -439,7 +440,16 @@ ucom_cnput_bytes(struct ucom_softc *sc)
 	else
 		memcpy(ub_out, out, cnt);
 
-	KASSERT(ucom_xfer_done(cn->cn_xfer_out));
+	/*
+	 * Not in progress.  A transfer the stack refused while the pipe
+	 * was closing stays NOT_STARTED, and may be submitted again.
+	 */
+#ifdef DIAGNOSTIC
+	usbd_status xerr;
+
+	usbd_get_xfer_status(cn->cn_xfer_out, NULL, NULL, NULL, &xerr);
+	KASSERT(xerr != USBD_IN_PROGRESS);
+#endif
 
 	/*
 	 * cn->cn_cons_out is increased after output succeeds,
@@ -585,7 +595,9 @@ ucom_cninit(struct ucom_softc *sc)
 
 	cn->cn_linear_buf_out = kmem_alloc(sc->sc_obufsize, KM_SLEEP);
 
+	kprintf_lock();
 	cn_tab = &ucom_cnops;
+	kprintf_unlock();
 	cn_init_magic(&cn->cn_magic_state);
 	cn_set_magic("\047\001"); /* default magic is BREAK */
 	cn_set_magic_action(&cn->cn_magic_state, voidop);
@@ -2285,9 +2297,13 @@ ucom_cnhalt(dev_t dev)
 
 	/*
 	 * Make sure we do not get any new output, and wait for
-	 * pending ones to complete
+	 * pending ones to complete.  kprintf holds kprintf_lock from
+	 * its look at cn_tab to the end of the output: with the lock,
+	 * no CPU is between the two when cn_tab changes.
 	 */
+	kprintf_lock();
 	cn_tab = NULL;
+	kprintf_unlock();
 	while (atomic_load_relaxed(&cn->cn_sending) == 1)
 		kpause("ucomhalt", true, mstohz(1), NULL);
 
@@ -2304,10 +2320,11 @@ static void
 ucom_cncheckmagic(struct ucom_softc *sc, struct ucom_buffer *ub)
 {
 	struct ucom_cnstate *cn = sc->sc_cn;
-	struct cnm_state *s = &cn->cn_magic_state;
+	struct cnm_state *s;
 
 	if (cn == NULL || db_active)
 		return;
+	s = &cn->cn_magic_state;
 
 	for (size_t i = ub->ub_index; i < ub->ub_len; i++) {
 		if (cn_check_magic_impl(ub->ub_data[i], s)) {
