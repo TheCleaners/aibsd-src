@@ -120,6 +120,12 @@ C23FB(atan2pi)(double y, double x)
 }
 
 /*
+ * +0, read at run time: the pole is -1 / +0 in every rounding mode,
+ * where x - x is -0 when rounding downward.
+ */
+static volatile double c23fb_zero = 0.0;
+
+/*
  * log1p(x) times hi + lo, for log2p1 and log10p1: the domain and pole
  * errors, and the exact integer results (when x + 1 is exactly 2^k,
  * resp. 10^k, the result is k) are the callers'.
@@ -136,7 +142,7 @@ c23fb_logp1(double x, double hi, double lo)
 	}
 	if (x == -1) {
 		errno = ERANGE;
-		return -1 / (x - x);	/* -inf, divide-by-zero */
+		return -1 / c23fb_zero;	/* -inf, divide-by-zero */
 	}
 	return c23fb_mul(log1p(x), hi, lo);
 }
