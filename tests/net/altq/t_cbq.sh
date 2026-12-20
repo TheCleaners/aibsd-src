@@ -155,6 +155,8 @@ test_altq_cbq_basic_ipv4()
 	rump_server_add_iface $SOCK_REMOTE shmif0 $BUS
 
 	export RUMP_SERVER=$SOCK_LOCAL
+	# No address announcements of its own later in the test
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.ip.dad_count=0
 	$ifconfig shmif0 inet $IP_LOCAL1/24
 	export RUMP_SERVER=$SOCK_REMOTE
 	$ifconfig shmif0 inet $IP_REMOTE11/24
@@ -166,6 +168,9 @@ test_altq_cbq_basic_ipv4()
 	$ping $opts $IP_REMOTE11
 	$ping $opts $IP_REMOTE12
 
+	pin_arp_entries
+	# nor ARP refreshes from the remote side to answer
+	export RUMP_SERVER=$SOCK_REMOTE
 	pin_arp_entries
 	start_altqd_basic
 
@@ -265,6 +270,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 	rump_server_add_iface $SOCK_REMOTE shmif0 $BUS
 
 	export RUMP_SERVER=$SOCK_LOCAL
+	# No address announcements of its own later in the test
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.ip.dad_count=0
 	$ifconfig shmif0 inet $IP_LOCAL1/24
 	$ifconfig shmif1 inet $IP_LOCAL2/24
 	export RUMP_SERVER=$SOCK_REMOTE
@@ -281,6 +288,9 @@ test_altq_cbq_multi_ifaces_ipv4()
 	$ping $opts $IP_REMOTE21
 	$ping $opts $IP_REMOTE22
 
+	pin_arp_entries
+	# nor ARP refreshes from the remote side to answer
+	export RUMP_SERVER=$SOCK_REMOTE
 	pin_arp_entries
 	start_altqd_multi_ifaces
 
@@ -384,6 +394,8 @@ test_altq_cbq_options_ipv4()
 	rump_server_add_iface $SOCK_REMOTE shmif0 $BUS
 
 	export RUMP_SERVER=$SOCK_LOCAL
+	# No address announcements of its own later in the test
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.ip.dad_count=0
 	$ifconfig shmif0 inet $IP_LOCAL1/24
 	export RUMP_SERVER=$SOCK_REMOTE
 	$ifconfig shmif0 inet $IP_REMOTE11/24
@@ -397,6 +409,9 @@ test_altq_cbq_options_ipv4()
 	$ping $opts $IP_REMOTE12
 	$ping $opts $IP_REMOTE13
 
+	pin_arp_entries
+	# nor ARP refreshes from the remote side to answer
+	export RUMP_SERVER=$SOCK_REMOTE
 	pin_arp_entries
 	start_altqd_options
 
