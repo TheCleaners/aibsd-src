@@ -2419,12 +2419,15 @@ spawn_return(void *arg)
 	 * We either need to have no sed_attrs, or sed_attrs does not
 	 * have POSIX_SPAWN_RETURNERROR or one of the flags, that require
 	 * safe access to the parent proc (passed in sed_parent).
+	 * The parent also waits for POSIX_SPAWN_SETSID, so that the
+	 * child leads its new session when posix_spawn returns.
 	 * We then try to get the exec_lock, and only if that works, we can
 	 * release the parent here already.
 	 */
 	struct posix_spawnattr *attrs = spawn_data->sed_attrs;
 	if ((!attrs || (attrs->sa_flags
-		& (POSIX_SPAWN_RETURNERROR|POSIX_SPAWN_SETPGROUP)) == 0)
+		& (POSIX_SPAWN_RETURNERROR|POSIX_SPAWN_SETPGROUP|
+		   POSIX_SPAWN_SETSID)) == 0)
 	    && rw_tryenter(&exec_lock, RW_READER)) {
 		parent_is_waiting = false;
 		mutex_enter(&spawn_data->sed_mtx_child);

@@ -209,33 +209,76 @@ ATF_TC_HEAD(t_spawn_setsid, tc)
 	    "POSIX_SPAWN_SETSID makes the child lead a new session and "
 	    "process group (POSIX.1-2024)");
 }
-ATF_TC_BODY(t_spawn_setsid, tc)
+/*
+ * Spawn cat with POSIX_SPAWN_SETSID n times; the child must lead its
+ * own session and process group as soon as posix_spawn returns.
+ * Returns the number of the first spawn that did not, or -1.
+ */
+static int
+spawn_setsid_loop(int n, pid_t *badsid, pid_t *badpid)
 {
 	posix_spawnattr_t attr;
 	posix_spawn_file_actions_t fa;
 	char *args[] = { __UNCONST("cat"), NULL };
-	int pfd[2], status;
-	pid_t pid;
+	int pfd[2], status, i, bad = -1;
+	pid_t pid, sid, pgid;
 
-	/* cat holds still on the pipe until we close it */
-	RL(pipe(pfd));
-	RZ(posix_spawn_file_actions_init(&fa));
-	RZ(posix_spawn_file_actions_adddup2(&fa, pfd[0], STDIN_FILENO));
-	RZ(posix_spawn_file_actions_addclose(&fa, pfd[1]));
+	if (posix_spawnattr_init(&attr) != 0 ||
+	    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID) != 0)
+		return 0;
+	for (i = 0; i < n && bad < 0; i++) {
+		/* cat holds still on the pipe until we close it */
+		if (pipe(pfd) == -1)
+			return i;
+		posix_spawn_file_actions_init(&fa);
+		posix_spawn_file_actions_adddup2(&fa, pfd[0], STDIN_FILENO);
+		posix_spawn_file_actions_addclose(&fa, pfd[1]);
+		if (posix_spawn(&pid, "/bin/cat", &fa, &attr, args,
+		    NULL) != 0)
+			return i;
+		sid = getsid(pid);
+		pgid = getpgid(pid);
+		if (sid != pid || pgid != pid || sid == getsid(0)) {
+			*badsid = sid;
+			*badpid = pid;
+			bad = i;
+		}
+		close(pfd[0]);
+		close(pfd[1]);
+		posix_spawn_file_actions_destroy(&fa);
+		if (waitpid(pid, &status, 0) != pid ||
+		    !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+			bad = bad < 0 ? i : bad;
+	}
+	posix_spawnattr_destroy(&attr);
+	return bad;
+}
+
+ATF_TC_BODY(t_spawn_setsid, tc)
+{
+	posix_spawnattr_t attr;
+	char *args[] = { __UNCONST("cat"), NULL };
+	pid_t pid, sid = 0, w[8];
+	int i, status, bad;
+
+	/*
+	 * Spawners in parallel, so that a child still on its way to
+	 * setsid when posix_spawn returns is seen.
+	 */
+	for (i = 0; i < (int)__arraycount(w); i++) {
+		RL(w[i] = fork());
+		if (w[i] == 0)
+			_exit(spawn_setsid_loop(200, &sid, &pid) < 0 ? 0 : 1);
+	}
+	bad = spawn_setsid_loop(200, &sid, &pid);
+	ATF_CHECK_MSG(bad < 0, "spawn %d: sid %d, pid %d", bad, sid, pid);
+	for (i = 0; i < (int)__arraycount(w); i++) {
+		RL(waitpid(w[i], &status, 0));
+		ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		    "spawner %d saw a child outside its own session", i);
+	}
+
 	RZ(posix_spawnattr_init(&attr));
-	RZ(posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID));
-	RZ(posix_spawn(&pid, "/bin/cat", &fa, &attr, args, NULL));
-	RL(close(pfd[0]));
-
-	ATF_CHECK_EQ_MSG(getsid(pid), pid, "sid %d, pid %d", getsid(pid), pid);
-	ATF_CHECK_EQ_MSG(getpgid(pid), pid, "pgid %d, pid %d",
-	    getpgid(pid), pid);
-	ATF_CHECK(getsid(pid) != getsid(0));
-
-	RL(close(pfd[1]));
-	RL(waitpid(pid, &status, 0));
-	ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-
 	/* with POSIX_SPAWN_SETPGROUP the result is unspecified: refused */
 	RZ(posix_spawnattr_setflags(&attr,
 	    POSIX_SPAWN_SETSID | POSIX_SPAWN_SETPGROUP));
@@ -243,7 +286,6 @@ ATF_TC_BODY(t_spawn_setsid, tc)
 	    EINVAL);
 
 	RZ(posix_spawnattr_destroy(&attr));
-	RZ(posix_spawn_file_actions_destroy(&fa));
 }
 
 ATF_TP_ADD_TCS(tp)
