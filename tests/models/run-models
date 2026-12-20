@@ -32,12 +32,67 @@
 # compiled with the host's cc, and must print "ok" as it is and fail
 # with -DNO_BARRIER.
 #
+# The models are independent: with more than one, each runs as its own
+# job, MODELS_JOBS at a time (default: the number of CPUs, at most 32),
+# and their reports follow in the order given.  The time each model took
+# is kept in MODELS_TIMES (default ~/.cache/run-models.times); the
+# longest start first, and a TLA+ model that took 30 seconds or more gets
+# 8 TLC workers, one of 100 seconds or more 32,
+# the others 2.  Each TLC has a Java heap of its own
+# size (TLC_JAVA_OPTS) instead of a quarter of the RAM, and its own
+# temporary directory (TLC unpacks the standard modules there).
+#
 # usage: run-models [model.cfg | model.c ...]
 
 dir=$(cd "$(dirname "$0")" && pwd)
 : "${TLA2TOOLS:?set TLA2TOOLS to tla2tools.jar}"
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
+
+[ $# -gt 0 ] || set -- "$dir"/*/*.cfg "$dir"/*/*.c
+if [ $# -gt 1 ] && [ -z "$RUN_MODELS_ONE" ]; then
+	jobs=${MODELS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+	[ "$jobs" -le 32 ] || jobs=32
+	times=${MODELS_TIMES:-$HOME/.cache/run-models.times}
+	[ -f "$times" ] || { mkdir -p "$(dirname "$times")"; : > "$times"; }
+	# "number seconds path", longest first; a model not timed yet
+	# counts as long.
+	i=0
+	for m; do
+		i=$((i + 1))
+		t=$(awk -v m="$m" '$2 == m { t = $1 } END { print t + 0 }' "$times")
+		[ -n "$(awk -v m="$m" '$2 == m' "$times")" ] || t=100000
+		printf '%s %s %s\n' "$i" "$t" "$m"
+	done | sort -k2,2nr > "$work/list"
+	i=$#
+	self=$0
+	export RUN_MODELS_ONE=1 self work
+	export TLC_JAVA_OPTS=${TLC_JAVA_OPTS:--Xmx4g -XX:MaxDirectMemorySize=2g}
+	tr '\n' '\0' < "$work/list" | xargs -0 -n 1 -P "$jobs" sh -c '
+		set -- $1
+		w=2
+		[ "$2" -lt 30 ] || w=8
+		[ "$2" -lt 100 ] || w=32
+		s0=$(date +%s)
+		TLC_WORKERS=${TLC_WORKERS:-$w} "$self" "$3" > "$work/$1.out" 2>&1
+		echo $? > "$work/$1.rc"
+		echo "$(($(date +%s) - s0)) $3" > "$work/$1.time"' sh
+	# Keep the latest time of every model run now, and the others.
+	cat "$work"/*.time > "$work/times.now" 2>/dev/null
+	{ cat "$work/times.now"
+	  awk 'NR == FNR { seen[$2] = 1; next } !($2 in seen)' \
+	      "$work/times.now" "$times"; } > "$work/times.new" &&
+	    cp "$work/times.new" "$times"
+	status=0
+	n=1
+	while [ "$n" -le "$i" ]; do
+		cat "$work/$n.out"
+		[ "$(cat "$work/$n.rc" 2>/dev/null)" = 0 ] ||
+		    { echo "model $n of $i: no verdict or failed"; status=1; }
+		n=$((n + 1))
+	done
+	exit $status
+fi
 
 cbmc_out()
 {
@@ -76,7 +131,6 @@ cc_run()
 	    "$work/run" 2>&1 | head -1 | sed -n 's/^\(ok\).*/\1/p'
 }
 
-[ $# -gt 0 ] || set -- "$dir"/*/*.cfg "$dir"/*/*.c
 status=0
 for cfg; do
 	case $cfg in
@@ -165,8 +219,8 @@ for cfg; do
 	[ -f "$spec" ] || spec=${cfg%.cfg}.tla
 	name=$(basename "${cfg%.cfg}")
 	cp "$spec" "$cfg" "$work"/ || exit 1
-	if (cd "$work" && java -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
-	    -workers auto -metadir "$work/states.$name" \
+	if (cd "$work" && java -XX:+UseParallelGC ${TLC_JAVA_OPTS:-} -Djava.io.tmpdir="$work" -cp "$TLA2TOOLS" tlc2.TLC \
+	    -workers "${TLC_WORKERS:-auto}" -metadir "$work/states.$name" \
 	    -config "$(basename "$cfg")" "$(basename "$spec")") \
 	    >"$work/$name.out" 2>&1 &&
 	    grep -q "No error has been found" "$work/$name.out"; then
