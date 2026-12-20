@@ -5,4 +5,4 @@
 # - remove compatibility cabs
 # - not provide isinff / isnanf (only provide __isinff version)
 major=0
-minor=14
+minor=15
