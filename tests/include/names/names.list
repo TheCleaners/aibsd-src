@@ -1825,7 +1825,7 @@ posix	aio.h	const	LIO_WAIT
 posix	aio.h	const	LIO_WRITE	
 posix	aio.h	func	aio_cancel	
 posix	aio.h	func	aio_error	
-posix	aio.h	func	aio_fsync	FSC
+posix	aio.h	func	aio_fsync	FSC|SIO
 posix	aio.h	func	aio_read	
 posix	aio.h	func	aio_return	
 posix	aio.h	func	aio_suspend	
@@ -1844,7 +1844,7 @@ posix	aio.h	type	off_t
 posix	aio.h	type	pthread_attr_t	
 posix	aio.h	type	size_t	
 posix	aio.h	type	ssize_t	
-posix	arpa/inet.h	const	INET6_ADDRSTRLEN	
+posix	arpa/inet.h	const	INET6_ADDRSTRLEN	IP6
 posix	arpa/inet.h	const	INET_ADDRSTRLEN	
 posix	arpa/inet.h	func	htonl	
 posix	arpa/inet.h	func	htons	
@@ -1954,37 +1954,37 @@ posix	cpio.h	const	C_IWUSR
 posix	cpio.h	const	C_IXGRP	
 posix	cpio.h	const	C_IXOTH	
 posix	cpio.h	const	C_IXUSR	
-posix	ctype.h	func	isalnum	CX
+posix	ctype.h	func	isalnum	
 posix	ctype.h	func	isalnum_l	CX
-posix	ctype.h	func	isalpha	CX
+posix	ctype.h	func	isalpha	
 posix	ctype.h	func	isalpha_l	CX
-posix	ctype.h	func	isblank	CX
+posix	ctype.h	func	isblank	
 posix	ctype.h	func	isblank_l	CX
-posix	ctype.h	func	iscntrl	CX
+posix	ctype.h	func	iscntrl	
 posix	ctype.h	func	iscntrl_l	CX
-posix	ctype.h	func	isdigit	CX
+posix	ctype.h	func	isdigit	
 posix	ctype.h	func	isdigit_l	CX
-posix	ctype.h	func	isgraph	CX
+posix	ctype.h	func	isgraph	
 posix	ctype.h	func	isgraph_l	CX
-posix	ctype.h	func	islower	CX
+posix	ctype.h	func	islower	
 posix	ctype.h	func	islower_l	CX
-posix	ctype.h	func	isprint	CX
+posix	ctype.h	func	isprint	
 posix	ctype.h	func	isprint_l	CX
-posix	ctype.h	func	ispunct	CX
+posix	ctype.h	func	ispunct	
 posix	ctype.h	func	ispunct_l	CX
-posix	ctype.h	func	isspace	CX
+posix	ctype.h	func	isspace	
 posix	ctype.h	func	isspace_l	CX
-posix	ctype.h	func	isupper	CX
+posix	ctype.h	func	isupper	
 posix	ctype.h	func	isupper_l	CX
-posix	ctype.h	func	isxdigit	CX
+posix	ctype.h	func	isxdigit	
 posix	ctype.h	func	isxdigit_l	CX
-posix	ctype.h	func	tolower	CX
+posix	ctype.h	func	tolower	
 posix	ctype.h	func	tolower_l	CX
-posix	ctype.h	func	toupper	CX
+posix	ctype.h	func	toupper	
 posix	ctype.h	func	toupper_l	CX
 posix	ctype.h	type	locale_t	CX
-posix	devctl.h	func	posix_devctl	
-posix	devctl.h	type	size_t	
+posix	devctl.h	func	posix_devctl	DC
+posix	devctl.h	type	size_t	DC
 posix	dirent.h	const	DIR	
 posix	dirent.h	const	DT_BLK	
 posix	dirent.h	const	DT_CHR	
@@ -1996,7 +1996,7 @@ posix	dirent.h	const	DT_REG
 posix	dirent.h	const	DT_SEM	
 posix	dirent.h	const	DT_SHM	
 posix	dirent.h	const	DT_SOCK	
-posix	dirent.h	const	DT_TMO	
+posix	dirent.h	const	DT_TMO	TYM
 posix	dirent.h	const	DT_UNKNOWN	
 posix	dirent.h	func	alphasort	
 posix	dirent.h	func	closedir	
@@ -2074,14 +2074,14 @@ posix	errno.h	const	ECONNREFUSED
 posix	errno.h	const	ECONNRESET	
 posix	errno.h	const	EDEADLK	
 posix	errno.h	const	EDESTADDRREQ	
-posix	errno.h	const	EDOM	
+posix	errno.h	const	EDOM	CX
 posix	errno.h	const	EDQUOT	
 posix	errno.h	const	EEXIST	
 posix	errno.h	const	EFAULT	
 posix	errno.h	const	EFBIG	
 posix	errno.h	const	EHOSTUNREACH	
 posix	errno.h	const	EIDRM	
-posix	errno.h	const	EILSEQ	
+posix	errno.h	const	EILSEQ	CX
 posix	errno.h	const	EINPROGRESS	
 posix	errno.h	const	EINTR	
 posix	errno.h	const	EINVAL	
@@ -2125,7 +2125,7 @@ posix	errno.h	const	EPIPE
 posix	errno.h	const	EPROTO	
 posix	errno.h	const	EPROTONOSUPPORT	
 posix	errno.h	const	EPROTOTYPE	
-posix	errno.h	const	ERANGE	
+posix	errno.h	const	ERANGE	CX
 posix	errno.h	const	EROFS	
 posix	errno.h	const	ESOCKTNOSUPPORT	
 posix	errno.h	const	ESPIPE	
@@ -2170,7 +2170,7 @@ posix	fcntl.h	const	O_CLOEXEC
 posix	fcntl.h	const	O_CLOFORK	
 posix	fcntl.h	const	O_CREAT	
 posix	fcntl.h	const	O_DIRECTORY	
-posix	fcntl.h	const	O_DSYNC	
+posix	fcntl.h	const	O_DSYNC	SIO
 posix	fcntl.h	const	O_EXCL	
 posix	fcntl.h	const	O_EXEC	
 posix	fcntl.h	const	O_NOCTTY	
@@ -2178,18 +2178,18 @@ posix	fcntl.h	const	O_NOFOLLOW
 posix	fcntl.h	const	O_NONBLOCK	
 posix	fcntl.h	const	O_RDONLY	
 posix	fcntl.h	const	O_RDWR	
-posix	fcntl.h	const	O_RSYNC	
+posix	fcntl.h	const	O_RSYNC	SIO
 posix	fcntl.h	const	O_SEARCH	
 posix	fcntl.h	const	O_SYNC	
 posix	fcntl.h	const	O_TRUNC	
 posix	fcntl.h	const	O_TTY_INIT	
 posix	fcntl.h	const	O_WRONLY	
-posix	fcntl.h	const	POSIX_FADV_DONTNEED	
-posix	fcntl.h	const	POSIX_FADV_NOREUSE	
-posix	fcntl.h	const	POSIX_FADV_NORMAL	
-posix	fcntl.h	const	POSIX_FADV_RANDOM	
-posix	fcntl.h	const	POSIX_FADV_SEQUENTIAL	
-posix	fcntl.h	const	POSIX_FADV_WILLNEED	
+posix	fcntl.h	const	POSIX_FADV_DONTNEED	ADV
+posix	fcntl.h	const	POSIX_FADV_NOREUSE	ADV
+posix	fcntl.h	const	POSIX_FADV_NORMAL	ADV
+posix	fcntl.h	const	POSIX_FADV_RANDOM	ADV
+posix	fcntl.h	const	POSIX_FADV_SEQUENTIAL	ADV
+posix	fcntl.h	const	POSIX_FADV_WILLNEED	ADV
 posix	fcntl.h	const	SEEK_CUR	
 posix	fcntl.h	const	SEEK_END	
 posix	fcntl.h	const	SEEK_SET	
@@ -2238,7 +2238,7 @@ posix	float.h	const	DBL_DECIMAL_DIG
 posix	float.h	const	DBL_DIG	
 posix	float.h	const	DBL_EPSILON	
 posix	float.h	const	DBL_MANT_DIG	
-posix	float.h	const	DBL_MAX	
+posix	float.h	const	DBL_MAX	CX
 posix	float.h	const	DBL_MAX_10_EXP	
 posix	float.h	const	DBL_MAX_EXP	
 posix	float.h	const	DBL_MIN	
@@ -2251,7 +2251,7 @@ posix	float.h	const	FLT_DIG
 posix	float.h	const	FLT_EPSILON	
 posix	float.h	const	FLT_EVAL_METHOD	
 posix	float.h	const	FLT_MANT_DIG	
-posix	float.h	const	FLT_MAX	
+posix	float.h	const	FLT_MAX	CX
 posix	float.h	const	FLT_MAX_10_EXP	
 posix	float.h	const	FLT_MAX_EXP	
 posix	float.h	const	FLT_MIN	
@@ -2263,39 +2263,39 @@ posix	float.h	const	LDBL_DECIMAL_DIG
 posix	float.h	const	LDBL_DIG	
 posix	float.h	const	LDBL_EPSILON	
 posix	float.h	const	LDBL_MANT_DIG	
-posix	float.h	const	LDBL_MAX	
+posix	float.h	const	LDBL_MAX	CX
 posix	float.h	const	LDBL_MAX_10_EXP	
 posix	float.h	const	LDBL_MAX_EXP	
 posix	float.h	const	LDBL_MIN	
 posix	float.h	const	LDBL_MIN_10_EXP	
 posix	float.h	const	LDBL_MIN_EXP	
 posix	float.h	const	LDBL_TRUE_MIN	
-posix	fmtmsg.h	const	MM_APPL	
-posix	fmtmsg.h	const	MM_CONSOLE	
-posix	fmtmsg.h	const	MM_ERROR	
-posix	fmtmsg.h	const	MM_FIRM	
-posix	fmtmsg.h	const	MM_HALT	
-posix	fmtmsg.h	const	MM_HARD	
-posix	fmtmsg.h	const	MM_INFO	
-posix	fmtmsg.h	const	MM_NOCON	
-posix	fmtmsg.h	const	MM_NOMSG	
-posix	fmtmsg.h	const	MM_NOSEV	
-posix	fmtmsg.h	const	MM_NOTOK	
-posix	fmtmsg.h	const	MM_NRECOV	
-posix	fmtmsg.h	const	MM_NULLACT	
-posix	fmtmsg.h	const	MM_NULLLBL	
-posix	fmtmsg.h	const	MM_NULLMC	
-posix	fmtmsg.h	const	MM_NULLSEV	
-posix	fmtmsg.h	const	MM_NULLTAG	
-posix	fmtmsg.h	const	MM_NULLTXT	
-posix	fmtmsg.h	const	MM_OK	
-posix	fmtmsg.h	const	MM_OPSYS	
-posix	fmtmsg.h	const	MM_PRINT	
-posix	fmtmsg.h	const	MM_RECOVER	
-posix	fmtmsg.h	const	MM_SOFT	
-posix	fmtmsg.h	const	MM_UTIL	
-posix	fmtmsg.h	const	MM_WARNING	
-posix	fmtmsg.h	func	fmtmsg	
+posix	fmtmsg.h	const	MM_APPL	XSI
+posix	fmtmsg.h	const	MM_CONSOLE	XSI
+posix	fmtmsg.h	const	MM_ERROR	XSI
+posix	fmtmsg.h	const	MM_FIRM	XSI
+posix	fmtmsg.h	const	MM_HALT	XSI
+posix	fmtmsg.h	const	MM_HARD	XSI
+posix	fmtmsg.h	const	MM_INFO	XSI
+posix	fmtmsg.h	const	MM_NOCON	XSI
+posix	fmtmsg.h	const	MM_NOMSG	XSI
+posix	fmtmsg.h	const	MM_NOSEV	XSI
+posix	fmtmsg.h	const	MM_NOTOK	XSI
+posix	fmtmsg.h	const	MM_NRECOV	XSI
+posix	fmtmsg.h	const	MM_NULLACT	XSI
+posix	fmtmsg.h	const	MM_NULLLBL	XSI
+posix	fmtmsg.h	const	MM_NULLMC	XSI
+posix	fmtmsg.h	const	MM_NULLSEV	XSI
+posix	fmtmsg.h	const	MM_NULLTAG	XSI
+posix	fmtmsg.h	const	MM_NULLTXT	XSI
+posix	fmtmsg.h	const	MM_OK	XSI
+posix	fmtmsg.h	const	MM_OPSYS	XSI
+posix	fmtmsg.h	const	MM_PRINT	XSI
+posix	fmtmsg.h	const	MM_RECOVER	XSI
+posix	fmtmsg.h	const	MM_SOFT	XSI
+posix	fmtmsg.h	const	MM_UTIL	XSI
+posix	fmtmsg.h	const	MM_WARNING	XSI
+posix	fmtmsg.h	func	fmtmsg	XSI
 posix	fnmatch.h	const	FNM_CASEFOLD	
 posix	fnmatch.h	const	FNM_IGNORECASE	
 posix	fnmatch.h	const	FNM_NOESCAPE	
@@ -2303,23 +2303,23 @@ posix	fnmatch.h	const	FNM_NOMATCH
 posix	fnmatch.h	const	FNM_PATHNAME	
 posix	fnmatch.h	const	FNM_PERIOD	
 posix	fnmatch.h	func	fnmatch	
-posix	ftw.h	const	FTW_CHDIR	
-posix	ftw.h	const	FTW_D	
-posix	ftw.h	const	FTW_DEPTH	
-posix	ftw.h	const	FTW_DNR	
-posix	ftw.h	const	FTW_DP	
-posix	ftw.h	const	FTW_F	
-posix	ftw.h	const	FTW_MOUNT	
-posix	ftw.h	const	FTW_NS	
-posix	ftw.h	const	FTW_PHYS	
-posix	ftw.h	const	FTW_SL	
-posix	ftw.h	const	FTW_SLN	
-posix	ftw.h	const	FTW_XDEV	
-posix	ftw.h	func	nftw	
-posix	ftw.h	member:structure	FTW.base	
-posix	ftw.h	member:structure	FTW.level	
-posix	ftw.h	structure	FTW	
-posix	ftw.h	structure	stat	
+posix	ftw.h	const	FTW_CHDIR	XSI
+posix	ftw.h	const	FTW_D	XSI
+posix	ftw.h	const	FTW_DEPTH	XSI
+posix	ftw.h	const	FTW_DNR	XSI
+posix	ftw.h	const	FTW_DP	XSI
+posix	ftw.h	const	FTW_F	XSI
+posix	ftw.h	const	FTW_MOUNT	XSI
+posix	ftw.h	const	FTW_NS	XSI
+posix	ftw.h	const	FTW_PHYS	XSI
+posix	ftw.h	const	FTW_SL	XSI
+posix	ftw.h	const	FTW_SLN	XSI
+posix	ftw.h	const	FTW_XDEV	XSI
+posix	ftw.h	func	nftw	XSI
+posix	ftw.h	member:structure	FTW.base	XSI
+posix	ftw.h	member:structure	FTW.level	XSI
+posix	ftw.h	structure	FTW	XSI
+posix	ftw.h	structure	stat	XSI
 posix	glob.h	const	GLOB_ABORTED	
 posix	glob.h	const	GLOB_APPEND	
 posix	glob.h	const	GLOB_DOOFFS	
@@ -2511,7 +2511,7 @@ posix	inttypes.h	const	SCNxLEAST8
 posix	inttypes.h	const	SCNxMAX	
 posix	inttypes.h	const	SCNxPTR	
 posix	inttypes.h	const	imaxdiv_t	
-posix	inttypes.h	const	wchar_t	
+posix	inttypes.h	const	wchar_t	CX
 posix	inttypes.h	func	imaxabs	
 posix	inttypes.h	func	imaxdiv	
 posix	inttypes.h	func	strtoimax	
@@ -2519,7 +2519,7 @@ posix	inttypes.h	func	strtoumax
 posix	inttypes.h	func	wcstoimax	
 posix	inttypes.h	func	wcstoumax	
 posix	inttypes.h	type	int_fast32_t	
-posix	iso646.h	const	and	
+posix	iso646.h	const	and	CX
 posix	iso646.h	const	and_eq	
 posix	iso646.h	const	bitand	
 posix	iso646.h	const	bitor	
@@ -2612,8 +2612,8 @@ posix	langinfo.h	func	nl_langinfo
 posix	langinfo.h	func	nl_langinfo_l	
 posix	langinfo.h	type	locale_t	
 posix	langinfo.h	type	nl_item	
-posix	libgen.h	func	basename	
-posix	libgen.h	func	dirname	
+posix	libgen.h	func	basename	XSI
+posix	libgen.h	func	dirname	XSI
 posix	libintl.h	func	bind_textdomain_codeset	
 posix	libintl.h	func	bindtextdomain	
 posix	libintl.h	func	dcgettext	
@@ -2652,7 +2652,7 @@ posix	limits.h	limit	GETENTROPY_MAX
 posix	limits.h	limit	HOST_NAME_MAX	
 posix	limits.h	limit	INT_MAX	
 posix	limits.h	limit	INT_MIN	
-posix	limits.h	limit	IOV_MAX	
+posix	limits.h	limit	IOV_MAX	XSI
 posix	limits.h	limit	LINE_MAX	
 posix	limits.h	limit	LINK_MAX	
 posix	limits.h	limit	LLONG_MAX	
@@ -2664,27 +2664,27 @@ posix	limits.h	limit	LONG_MIN
 posix	limits.h	limit	MAX_CANON	
 posix	limits.h	limit	MAX_INPUT	
 posix	limits.h	limit	MB_LEN_MAX	
-posix	limits.h	limit	MQ_OPEN_MAX	
-posix	limits.h	limit	MQ_PRIO_MAX	
+posix	limits.h	limit	MQ_OPEN_MAX	MSG
+posix	limits.h	limit	MQ_PRIO_MAX	MSG
 posix	limits.h	limit	NAME_MAX	
 posix	limits.h	limit	NGROUPS_MAX	
 posix	limits.h	limit	NL_ARGMAX	
-posix	limits.h	limit	NL_LANGMAX	
+posix	limits.h	limit	NL_LANGMAX	XSI
 posix	limits.h	limit	NL_MSGMAX	
 posix	limits.h	limit	NL_SETMAX	
 posix	limits.h	limit	NL_TEXTMAX	
 posix	limits.h	limit	NSIG_MAX	
-posix	limits.h	limit	NZERO	
+posix	limits.h	limit	NZERO	XSI
 posix	limits.h	limit	OPEN_MAX	
 posix	limits.h	limit	PAGESIZE	
-posix	limits.h	limit	PAGE_SIZE	
+posix	limits.h	limit	PAGE_SIZE	XSI
 posix	limits.h	limit	PATH_MAX	
 posix	limits.h	limit	PIPE_BUF	
-posix	limits.h	limit	POSIX_ALLOC_SIZE_MIN	
-posix	limits.h	limit	POSIX_REC_INCR_XFER_SIZE	
-posix	limits.h	limit	POSIX_REC_MAX_XFER_SIZE	
-posix	limits.h	limit	POSIX_REC_MIN_XFER_SIZE	
-posix	limits.h	limit	POSIX_REC_XFER_ALIGN	
+posix	limits.h	limit	POSIX_ALLOC_SIZE_MIN	ADV
+posix	limits.h	limit	POSIX_REC_INCR_XFER_SIZE	ADV
+posix	limits.h	limit	POSIX_REC_MAX_XFER_SIZE	ADV
+posix	limits.h	limit	POSIX_REC_MIN_XFER_SIZE	ADV
+posix	limits.h	limit	POSIX_REC_XFER_ALIGN	ADV
 posix	limits.h	limit	PTHREAD_DESTRUCTOR_ITERATIONS	
 posix	limits.h	limit	PTHREAD_KEYS_MAX	
 posix	limits.h	limit	PTHREAD_STACK_MIN	
@@ -2698,8 +2698,8 @@ posix	limits.h	limit	SEM_VALUE_MAX
 posix	limits.h	limit	SHRT_MAX	
 posix	limits.h	limit	SHRT_MIN	
 posix	limits.h	limit	SIGQUEUE_MAX	
-posix	limits.h	limit	SSIZE_MAX	
-posix	limits.h	limit	SS_REPL_MAX	
+posix	limits.h	limit	SSIZE_MAX	CX
+posix	limits.h	limit	SS_REPL_MAX	SS|TSP
 posix	limits.h	limit	STREAM_MAX	
 posix	limits.h	limit	SYMLINK_MAX	
 posix	limits.h	limit	SYMLOOP_MAX	
@@ -2733,8 +2733,8 @@ posix	limits.h	limit	_POSIX_LINK_MAX
 posix	limits.h	limit	_POSIX_LOGIN_NAME_MAX	
 posix	limits.h	limit	_POSIX_MAX_CANON	
 posix	limits.h	limit	_POSIX_MAX_INPUT	
-posix	limits.h	limit	_POSIX_MQ_OPEN_MAX	
-posix	limits.h	limit	_POSIX_MQ_PRIO_MAX	
+posix	limits.h	limit	_POSIX_MQ_OPEN_MAX	MSG
+posix	limits.h	limit	_POSIX_MQ_PRIO_MAX	MSG
 posix	limits.h	limit	_POSIX_NAME_MAX	
 posix	limits.h	limit	_POSIX_NGROUPS_MAX	
 posix	limits.h	limit	_POSIX_OPEN_MAX	
@@ -2746,7 +2746,7 @@ posix	limits.h	limit	_POSIX_SEM_NSEMS_MAX
 posix	limits.h	limit	_POSIX_SEM_VALUE_MAX	
 posix	limits.h	limit	_POSIX_SIGQUEUE_MAX	
 posix	limits.h	limit	_POSIX_SSIZE_MAX	
-posix	limits.h	limit	_POSIX_SS_REPL_MAX	
+posix	limits.h	limit	_POSIX_SS_REPL_MAX	SS|TSP
 posix	limits.h	limit	_POSIX_STREAM_MAX	
 posix	limits.h	limit	_POSIX_SYMLINK_MAX	
 posix	limits.h	limit	_POSIX_SYMLOOP_MAX	
@@ -2756,31 +2756,31 @@ posix	limits.h	limit	_POSIX_THREAD_THREADS_MAX
 posix	limits.h	limit	_POSIX_TIMER_MAX	
 posix	limits.h	limit	_POSIX_TTY_NAME_MAX	
 posix	limits.h	limit	_POSIX_TZNAME_MAX	
-posix	limits.h	limit	_XOPEN_IOV_MAX	
-posix	limits.h	limit	_XOPEN_NAME_MAX	
-posix	limits.h	limit	_XOPEN_PATH_MAX	
+posix	limits.h	limit	_XOPEN_IOV_MAX	XSI
+posix	limits.h	limit	_XOPEN_NAME_MAX	XSI
+posix	limits.h	limit	_XOPEN_PATH_MAX	XSI
 posix	locale.h	const	LC_ALL	
-posix	locale.h	const	LC_ALL_MASK	
+posix	locale.h	const	LC_ALL_MASK	CX
 posix	locale.h	const	LC_COLLATE	
-posix	locale.h	const	LC_COLLATE_MASK	
+posix	locale.h	const	LC_COLLATE_MASK	CX
 posix	locale.h	const	LC_CTYPE	
-posix	locale.h	const	LC_CTYPE_MASK	
-posix	locale.h	const	LC_GLOBAL_LOCALE	
+posix	locale.h	const	LC_CTYPE_MASK	CX
+posix	locale.h	const	LC_GLOBAL_LOCALE	CX
 posix	locale.h	const	LC_MESSAGES	CX
-posix	locale.h	const	LC_MESSAGES_MASK	
+posix	locale.h	const	LC_MESSAGES_MASK	CX
 posix	locale.h	const	LC_MONETARY	
-posix	locale.h	const	LC_MONETARY_MASK	
+posix	locale.h	const	LC_MONETARY_MASK	CX
 posix	locale.h	const	LC_NUMERIC	
-posix	locale.h	const	LC_NUMERIC_MASK	
+posix	locale.h	const	LC_NUMERIC_MASK	CX
 posix	locale.h	const	LC_TIME	
-posix	locale.h	const	LC_TIME_MASK	
+posix	locale.h	const	LC_TIME_MASK	CX
 posix	locale.h	const	NULL	
 posix	locale.h	func	duplocale	CX
 posix	locale.h	func	freelocale	CX
 posix	locale.h	func	getlocalename_l	CX
-posix	locale.h	func	localeconv	CX
+posix	locale.h	func	localeconv	
 posix	locale.h	func	newlocale	CX
-posix	locale.h	func	setlocale	CX
+posix	locale.h	func	setlocale	
 posix	locale.h	func	uselocale	CX
 posix	locale.h	member:structure	lconv.currency_symbol	
 posix	locale.h	member:structure	lconv.decimal_point	
@@ -2821,42 +2821,42 @@ posix	math.h	const	HUGE_VALL
 posix	math.h	const	INFINITY	
 posix	math.h	const	MATH_ERREXCEPT	
 posix	math.h	const	MATH_ERRNO	
-posix	math.h	const	M_1_PI	
-posix	math.h	const	M_1_PIl	
-posix	math.h	const	M_1_SQRTPI	
-posix	math.h	const	M_1_SQRTPIl	
-posix	math.h	const	M_2_PI	
-posix	math.h	const	M_2_PIl	
-posix	math.h	const	M_2_SQRTPI	
-posix	math.h	const	M_2_SQRTPIl	
-posix	math.h	const	M_E	
-posix	math.h	const	M_EGAMMA	
-posix	math.h	const	M_EGAMMAl	
-posix	math.h	const	M_El	
-posix	math.h	const	M_LN10	
-posix	math.h	const	M_LN10l	
-posix	math.h	const	M_LN2	
-posix	math.h	const	M_LN2l	
-posix	math.h	const	M_LOG10E	
-posix	math.h	const	M_LOG10El	
-posix	math.h	const	M_LOG2E	
-posix	math.h	const	M_LOG2El	
-posix	math.h	const	M_PHI	
-posix	math.h	const	M_PHIl	
-posix	math.h	const	M_PI	
-posix	math.h	const	M_PI_2	
-posix	math.h	const	M_PI_2l	
-posix	math.h	const	M_PI_4	
-posix	math.h	const	M_PI_4l	
-posix	math.h	const	M_PIl	
-posix	math.h	const	M_SQRT1_2	
-posix	math.h	const	M_SQRT1_2l	
-posix	math.h	const	M_SQRT1_3	
-posix	math.h	const	M_SQRT1_3l	
-posix	math.h	const	M_SQRT2	
-posix	math.h	const	M_SQRT2l	
-posix	math.h	const	M_SQRT3	
-posix	math.h	const	M_SQRT3l	
+posix	math.h	const	M_1_PI	XSI
+posix	math.h	const	M_1_PIl	XSI
+posix	math.h	const	M_1_SQRTPI	XSI
+posix	math.h	const	M_1_SQRTPIl	XSI
+posix	math.h	const	M_2_PI	XSI
+posix	math.h	const	M_2_PIl	XSI
+posix	math.h	const	M_2_SQRTPI	XSI
+posix	math.h	const	M_2_SQRTPIl	XSI
+posix	math.h	const	M_E	XSI
+posix	math.h	const	M_EGAMMA	XSI
+posix	math.h	const	M_EGAMMAl	XSI
+posix	math.h	const	M_El	XSI
+posix	math.h	const	M_LN10	XSI
+posix	math.h	const	M_LN10l	XSI
+posix	math.h	const	M_LN2	XSI
+posix	math.h	const	M_LN2l	XSI
+posix	math.h	const	M_LOG10E	XSI
+posix	math.h	const	M_LOG10El	XSI
+posix	math.h	const	M_LOG2E	XSI
+posix	math.h	const	M_LOG2El	XSI
+posix	math.h	const	M_PHI	XSI
+posix	math.h	const	M_PHIl	XSI
+posix	math.h	const	M_PI	XSI
+posix	math.h	const	M_PI_2	XSI
+posix	math.h	const	M_PI_2l	XSI
+posix	math.h	const	M_PI_4	XSI
+posix	math.h	const	M_PI_4l	XSI
+posix	math.h	const	M_PIl	XSI
+posix	math.h	const	M_SQRT1_2	XSI
+posix	math.h	const	M_SQRT1_2l	XSI
+posix	math.h	const	M_SQRT1_3	XSI
+posix	math.h	const	M_SQRT1_3l	XSI
+posix	math.h	const	M_SQRT2	XSI
+posix	math.h	const	M_SQRT2l	XSI
+posix	math.h	const	M_SQRT3	XSI
+posix	math.h	const	M_SQRT3l	XSI
 posix	math.h	const	NAN	
 posix	math.h	const	double_t	
 posix	math.h	const	float_t	
@@ -3055,40 +3055,40 @@ posix	monetary.h	func	strfmon_l
 posix	monetary.h	type	locale_t	
 posix	monetary.h	type	size_t	
 posix	monetary.h	type	ssize_t	
-posix	mqueue.h	func	mq_close	
-posix	mqueue.h	func	mq_getattr	
-posix	mqueue.h	func	mq_notify	
-posix	mqueue.h	func	mq_open	
-posix	mqueue.h	func	mq_receive	
-posix	mqueue.h	func	mq_send	
-posix	mqueue.h	func	mq_setattr	
-posix	mqueue.h	func	mq_timedreceive	
-posix	mqueue.h	func	mq_timedsend	
-posix	mqueue.h	func	mq_unlink	
-posix	mqueue.h	member:structure	mq_attr.mq_curmsgs	
-posix	mqueue.h	member:structure	mq_attr.mq_flags	
-posix	mqueue.h	member:structure	mq_attr.mq_maxmsg	
-posix	mqueue.h	member:structure	mq_attr.mq_msgsize	
-posix	mqueue.h	structure	mq_attr	
-posix	mqueue.h	type	mqd_t	
-posix	mqueue.h	type	size_t	
-posix	mqueue.h	type	ssize_t	
-posix	ndbm.h	const	DBM_INSERT	
-posix	ndbm.h	const	DBM_REPLACE	
-posix	ndbm.h	func	dbm_clearerr	
-posix	ndbm.h	func	dbm_close	
-posix	ndbm.h	func	dbm_delete	
-posix	ndbm.h	func	dbm_error	
-posix	ndbm.h	func	dbm_fetch	
-posix	ndbm.h	func	dbm_firstkey	
-posix	ndbm.h	func	dbm_nextkey	
-posix	ndbm.h	func	dbm_open	
-posix	ndbm.h	func	dbm_store	
-posix	ndbm.h	member:typedef	datum.dptr	
-posix	ndbm.h	member:typedef	datum.dsize	
-posix	ndbm.h	type	mode_t	
-posix	ndbm.h	type	size_t	
-posix	ndbm.h	typedef	datum	
+posix	mqueue.h	func	mq_close	MSG
+posix	mqueue.h	func	mq_getattr	MSG
+posix	mqueue.h	func	mq_notify	MSG
+posix	mqueue.h	func	mq_open	MSG
+posix	mqueue.h	func	mq_receive	MSG
+posix	mqueue.h	func	mq_send	MSG
+posix	mqueue.h	func	mq_setattr	MSG
+posix	mqueue.h	func	mq_timedreceive	MSG
+posix	mqueue.h	func	mq_timedsend	MSG
+posix	mqueue.h	func	mq_unlink	MSG
+posix	mqueue.h	member:structure	mq_attr.mq_curmsgs	MSG
+posix	mqueue.h	member:structure	mq_attr.mq_flags	MSG
+posix	mqueue.h	member:structure	mq_attr.mq_maxmsg	MSG
+posix	mqueue.h	member:structure	mq_attr.mq_msgsize	MSG
+posix	mqueue.h	structure	mq_attr	MSG
+posix	mqueue.h	type	mqd_t	MSG
+posix	mqueue.h	type	size_t	MSG
+posix	mqueue.h	type	ssize_t	MSG
+posix	ndbm.h	const	DBM_INSERT	XSI
+posix	ndbm.h	const	DBM_REPLACE	XSI
+posix	ndbm.h	func	dbm_clearerr	XSI
+posix	ndbm.h	func	dbm_close	XSI
+posix	ndbm.h	func	dbm_delete	XSI
+posix	ndbm.h	func	dbm_error	XSI
+posix	ndbm.h	func	dbm_fetch	XSI
+posix	ndbm.h	func	dbm_firstkey	XSI
+posix	ndbm.h	func	dbm_nextkey	XSI
+posix	ndbm.h	func	dbm_open	XSI
+posix	ndbm.h	func	dbm_store	XSI
+posix	ndbm.h	member:typedef	datum.dptr	XSI
+posix	ndbm.h	member:typedef	datum.dsize	XSI
+posix	ndbm.h	type	mode_t	XSI
+posix	ndbm.h	type	size_t	XSI
+posix	ndbm.h	typedef	datum	XSI
 posix	net/if.h	const	IF_NAMESIZE	
 posix	net/if.h	func	if_freenameindex	
 posix	net/if.h	func	if_indextoname	
@@ -3174,58 +3174,58 @@ posix	netdb.h	structure	protoent
 posix	netdb.h	structure	servent	
 posix	netdb.h	type	socklen_t	
 posix	netdb.h	type	uint32_t	
-posix	netinet/in.h	const	IN6_IS_ADDR_LINKLOCAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_LOOPBACK	
-posix	netinet/in.h	const	IN6_IS_ADDR_MC_GLOBAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_MC_LINKLOCAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_MC_NODELOCAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_MC_ORGLOCAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_MC_SITELOCAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_MULTICAST	
-posix	netinet/in.h	const	IN6_IS_ADDR_SITELOCAL	
-posix	netinet/in.h	const	IN6_IS_ADDR_UNSPECIFIED	
-posix	netinet/in.h	const	IN6_IS_ADDR_V4COMPAT	
-posix	netinet/in.h	const	IN6_IS_ADDR_V4MAPPED	
+posix	netinet/in.h	const	IN6_IS_ADDR_LINKLOCAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_LOOPBACK	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_MC_GLOBAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_MC_LINKLOCAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_MC_NODELOCAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_MC_ORGLOCAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_MC_SITELOCAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_MULTICAST	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_SITELOCAL	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_UNSPECIFIED	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_V4COMPAT	IP6
+posix	netinet/in.h	const	IN6_IS_ADDR_V4MAPPED	IP6
 posix	netinet/in.h	const	INADDR_ANY	
 posix	netinet/in.h	const	INADDR_BROADCAST	
-posix	netinet/in.h	const	INET6_ADDRSTRLEN	
+posix	netinet/in.h	const	INET6_ADDRSTRLEN	IP6
 posix	netinet/in.h	const	INET_ADDRSTRLEN	
 posix	netinet/in.h	const	IPPROTO_ICMP	
 posix	netinet/in.h	const	IPPROTO_IP	
-posix	netinet/in.h	const	IPPROTO_IPV6	
-posix	netinet/in.h	const	IPPROTO_RAW	
+posix	netinet/in.h	const	IPPROTO_IPV6	IP6
+posix	netinet/in.h	const	IPPROTO_RAW	RS
 posix	netinet/in.h	const	IPPROTO_TCP	
 posix	netinet/in.h	const	IPPROTO_UDP	
-posix	netinet/in.h	const	IPV6_JOIN_GROUP	
-posix	netinet/in.h	const	IPV6_LEAVE_GROUP	
-posix	netinet/in.h	const	IPV6_MULTICAST_HOPS	
-posix	netinet/in.h	const	IPV6_MULTICAST_IF	
-posix	netinet/in.h	const	IPV6_MULTICAST_LOOP	
-posix	netinet/in.h	const	IPV6_UNICAST_HOPS	
-posix	netinet/in.h	const	IPV6_V6ONLY	
+posix	netinet/in.h	const	IPV6_JOIN_GROUP	IP6
+posix	netinet/in.h	const	IPV6_LEAVE_GROUP	IP6
+posix	netinet/in.h	const	IPV6_MULTICAST_HOPS	IP6
+posix	netinet/in.h	const	IPV6_MULTICAST_IF	IP6
+posix	netinet/in.h	const	IPV6_MULTICAST_LOOP	IP6
+posix	netinet/in.h	const	IPV6_UNICAST_HOPS	IP6
+posix	netinet/in.h	const	IPV6_V6ONLY	IP6
 posix	netinet/in.h	const	in_addr_t	
 posix	netinet/in.h	const	in_port_t	
 posix	netinet/in.h	func	htonl	
 posix	netinet/in.h	func	htons	
 posix	netinet/in.h	func	ntohl	
 posix	netinet/in.h	func	ntohs	
-posix	netinet/in.h	member:structure	in6_addr.s6_addr	
+posix	netinet/in.h	member:structure	in6_addr.s6_addr	IP6
 posix	netinet/in.h	member:structure	in_addr.s_addr	
-posix	netinet/in.h	member:structure	ipv6_mreq.ipv6mr_interface	
-posix	netinet/in.h	member:structure	ipv6_mreq.ipv6mr_multiaddr	
+posix	netinet/in.h	member:structure	ipv6_mreq.ipv6mr_interface	IP6
+posix	netinet/in.h	member:structure	ipv6_mreq.ipv6mr_multiaddr	IP6
 posix	netinet/in.h	member:structure	sockaddr_in.sin_addr	
 posix	netinet/in.h	member:structure	sockaddr_in.sin_family	
 posix	netinet/in.h	member:structure	sockaddr_in.sin_port	
-posix	netinet/in.h	member:structure	sockaddr_in6.sin6_addr	
-posix	netinet/in.h	member:structure	sockaddr_in6.sin6_family	
-posix	netinet/in.h	member:structure	sockaddr_in6.sin6_flowinfo	
-posix	netinet/in.h	member:structure	sockaddr_in6.sin6_port	
-posix	netinet/in.h	member:structure	sockaddr_in6.sin6_scope_id	
-posix	netinet/in.h	structure	in6_addr	
+posix	netinet/in.h	member:structure	sockaddr_in6.sin6_addr	IP6
+posix	netinet/in.h	member:structure	sockaddr_in6.sin6_family	IP6
+posix	netinet/in.h	member:structure	sockaddr_in6.sin6_flowinfo	IP6
+posix	netinet/in.h	member:structure	sockaddr_in6.sin6_port	IP6
+posix	netinet/in.h	member:structure	sockaddr_in6.sin6_scope_id	IP6
+posix	netinet/in.h	structure	in6_addr	IP6
 posix	netinet/in.h	structure	in_addr	
-posix	netinet/in.h	structure	ipv6_mreq	
+posix	netinet/in.h	structure	ipv6_mreq	IP6
 posix	netinet/in.h	structure	sockaddr_in	
-posix	netinet/in.h	structure	sockaddr_in6	
+posix	netinet/in.h	structure	sockaddr_in6	IP6
 posix	netinet/in.h	type	sa_family_t	
 posix	netinet/in.h	type	uint32_t	
 posix	netinet/in.h	type	uint8_t	
@@ -3275,9 +3275,9 @@ posix	pthread.h	const	PTHREAD_MUTEX_RECURSIVE
 posix	pthread.h	const	PTHREAD_MUTEX_ROBUST	
 posix	pthread.h	const	PTHREAD_MUTEX_STALLED	
 posix	pthread.h	const	PTHREAD_ONCE_INIT	
-posix	pthread.h	const	PTHREAD_PRIO_INHERIT	RPI
+posix	pthread.h	const	PTHREAD_PRIO_INHERIT	RPI|TPI
 posix	pthread.h	const	PTHREAD_PRIO_NONE	MC1
-posix	pthread.h	const	PTHREAD_PRIO_PROTECT	RPP
+posix	pthread.h	const	PTHREAD_PRIO_PROTECT	RPP|TPP
 posix	pthread.h	const	PTHREAD_PROCESS_PRIVATE	
 posix	pthread.h	const	PTHREAD_PROCESS_SHARED	
 posix	pthread.h	const	PTHREAD_RWLOCK_INITIALIZER	
@@ -3294,7 +3294,7 @@ posix	pthread.h	func	pthread_attr_getinheritsched	TPS
 posix	pthread.h	func	pthread_attr_getschedparam	
 posix	pthread.h	func	pthread_attr_getschedpolicy	TPS
 posix	pthread.h	func	pthread_attr_getscope	TPS
-posix	pthread.h	func	pthread_attr_getstack	
+posix	pthread.h	func	pthread_attr_getstack	TSA|TSS
 posix	pthread.h	func	pthread_attr_getstacksize	TSS
 posix	pthread.h	func	pthread_attr_init	
 posix	pthread.h	func	pthread_attr_setdetachstate	
@@ -3303,7 +3303,7 @@ posix	pthread.h	func	pthread_attr_setinheritsched	TPS
 posix	pthread.h	func	pthread_attr_setschedparam	
 posix	pthread.h	func	pthread_attr_setschedpolicy	TPS
 posix	pthread.h	func	pthread_attr_setscope	TPS
-posix	pthread.h	func	pthread_attr_setstack	
+posix	pthread.h	func	pthread_attr_setstack	TSA|TSS
 posix	pthread.h	func	pthread_attr_setstacksize	TSS
 posix	pthread.h	func	pthread_barrier_destroy	
 posix	pthread.h	func	pthread_barrier_init	
@@ -3340,21 +3340,21 @@ posix	pthread.h	func	pthread_key_delete
 posix	pthread.h	func	pthread_mutex_clocklock	
 posix	pthread.h	func	pthread_mutex_consistent	
 posix	pthread.h	func	pthread_mutex_destroy	
-posix	pthread.h	func	pthread_mutex_getprioceiling	RPP
+posix	pthread.h	func	pthread_mutex_getprioceiling	RPP|TPP
 posix	pthread.h	func	pthread_mutex_init	
 posix	pthread.h	func	pthread_mutex_lock	
-posix	pthread.h	func	pthread_mutex_setprioceiling	RPP
+posix	pthread.h	func	pthread_mutex_setprioceiling	RPP|TPP
 posix	pthread.h	func	pthread_mutex_timedlock	
 posix	pthread.h	func	pthread_mutex_trylock	
 posix	pthread.h	func	pthread_mutex_unlock	
 posix	pthread.h	func	pthread_mutexattr_destroy	
-posix	pthread.h	func	pthread_mutexattr_getprioceiling	RPP
+posix	pthread.h	func	pthread_mutexattr_getprioceiling	RPP|TPP
 posix	pthread.h	func	pthread_mutexattr_getprotocol	MC1
 posix	pthread.h	func	pthread_mutexattr_getpshared	TSH
 posix	pthread.h	func	pthread_mutexattr_getrobust	
 posix	pthread.h	func	pthread_mutexattr_gettype	
 posix	pthread.h	func	pthread_mutexattr_init	
-posix	pthread.h	func	pthread_mutexattr_setprioceiling	RPP
+posix	pthread.h	func	pthread_mutexattr_setprioceiling	RPP|TPP
 posix	pthread.h	func	pthread_mutexattr_setprotocol	MC1
 posix	pthread.h	func	pthread_mutexattr_setpshared	TSH
 posix	pthread.h	func	pthread_mutexattr_setrobust	
@@ -3448,43 +3448,43 @@ posix	regex.h	type	regoff_t
 posix	regex.h	type	size_t	
 posix	regex.h	type	ssize_t	
 posix	regex.h	typedef	regmatch_t	
-posix	sched.h	const	SCHED_FIFO	
-posix	sched.h	const	SCHED_OTHER	
-posix	sched.h	const	SCHED_RR	
-posix	sched.h	const	SCHED_SPORADIC	
-posix	sched.h	func	sched_get_priority_max	PS
-posix	sched.h	func	sched_get_priority_min	PS
+posix	sched.h	const	SCHED_FIFO	PS|TPS
+posix	sched.h	const	SCHED_OTHER	PS|TPS
+posix	sched.h	const	SCHED_RR	PS|TPS
+posix	sched.h	const	SCHED_SPORADIC	SS|TSP
+posix	sched.h	func	sched_get_priority_max	PS|TPS
+posix	sched.h	func	sched_get_priority_min	PS|TPS
 posix	sched.h	func	sched_getparam	PS
 posix	sched.h	func	sched_getscheduler	PS
-posix	sched.h	func	sched_rr_get_interval	PS
+posix	sched.h	func	sched_rr_get_interval	PS|TPS
 posix	sched.h	func	sched_setparam	PS
 posix	sched.h	func	sched_setscheduler	PS
 posix	sched.h	func	sched_yield	
 posix	sched.h	member:structure	sched_param.sched_priority	
-posix	sched.h	member:structure	sched_param.sched_ss_init_budget	
-posix	sched.h	member:structure	sched_param.sched_ss_low_priority	
-posix	sched.h	member:structure	sched_param.sched_ss_max_repl	
-posix	sched.h	member:structure	sched_param.sched_ss_repl_period	
+posix	sched.h	member:structure	sched_param.sched_ss_init_budget	SS|TSP
+posix	sched.h	member:structure	sched_param.sched_ss_low_priority	SS|TSP
+posix	sched.h	member:structure	sched_param.sched_ss_max_repl	SS|TSP
+posix	sched.h	member:structure	sched_param.sched_ss_repl_period	SS|TSP
 posix	sched.h	structure	sched_param	
 posix	sched.h	structure	timespec	
-posix	sched.h	type	pid_t	
-posix	sched.h	type	time_t	
-posix	search.h	func	hcreate	
-posix	search.h	func	hdestroy	
-posix	search.h	func	hsearch	
-posix	search.h	func	insque	
-posix	search.h	func	lfind	
-posix	search.h	func	lsearch	
-posix	search.h	func	remque	
-posix	search.h	func	tdelete	
-posix	search.h	func	tfind	
-posix	search.h	func	tsearch	
-posix	search.h	func	twalk	
-posix	search.h	member:typedef	ENTRY.data	
-posix	search.h	member:typedef	ENTRY.key	
-posix	search.h	structure	entry	
-posix	search.h	type	size_t	
-posix	search.h	typedef	ENTRY	
+posix	sched.h	type	pid_t	PS
+posix	sched.h	type	time_t	SS|TSP
+posix	search.h	func	hcreate	XSI
+posix	search.h	func	hdestroy	XSI
+posix	search.h	func	hsearch	XSI
+posix	search.h	func	insque	XSI
+posix	search.h	func	lfind	XSI
+posix	search.h	func	lsearch	XSI
+posix	search.h	func	remque	XSI
+posix	search.h	func	tdelete	XSI
+posix	search.h	func	tfind	XSI
+posix	search.h	func	tsearch	XSI
+posix	search.h	func	twalk	XSI
+posix	search.h	member:typedef	ENTRY.data	XSI
+posix	search.h	member:typedef	ENTRY.key	XSI
+posix	search.h	structure	entry	XSI
+posix	search.h	type	size_t	XSI
+posix	search.h	typedef	ENTRY	XSI
 posix	semaphore.h	const	SEM_FAILED	
 posix	semaphore.h	func	sem_clockwait	
 posix	semaphore.h	func	sem_close	
@@ -3504,51 +3504,51 @@ posix	setjmp.h	func	setjmp
 posix	setjmp.h	func	siglongjmp	CX
 posix	setjmp.h	func	sigsetjmp	CX
 posix	setjmp.h	type	jmp_buf	
-posix	setjmp.h	type	sigjmp_buf	
-posix	signal.h	const	BUS_ADRALN	
-posix	signal.h	const	BUS_ADRERR	
-posix	signal.h	const	BUS_OBJERR	
-posix	signal.h	const	CLD_CONTINUED	
-posix	signal.h	const	CLD_DUMPED	
-posix	signal.h	const	CLD_EXITED	
-posix	signal.h	const	CLD_KILLED	
-posix	signal.h	const	CLD_STOPPED	
-posix	signal.h	const	CLD_TRAPPED	
-posix	signal.h	const	FPE_FLTDIV	
-posix	signal.h	const	FPE_FLTINV	
-posix	signal.h	const	FPE_FLTOVF	
-posix	signal.h	const	FPE_FLTRES	
-posix	signal.h	const	FPE_FLTSUB	
-posix	signal.h	const	FPE_FLTUND	
-posix	signal.h	const	FPE_INTDIV	
-posix	signal.h	const	FPE_INTOVF	
-posix	signal.h	const	ILL_BADSTK	
-posix	signal.h	const	ILL_COPROC	
-posix	signal.h	const	ILL_ILLADR	
-posix	signal.h	const	ILL_ILLOPC	
-posix	signal.h	const	ILL_ILLOPN	
-posix	signal.h	const	ILL_ILLTRP	
-posix	signal.h	const	ILL_PRVOPC	
-posix	signal.h	const	ILL_PRVREG	
-posix	signal.h	const	MINSIGSTKSZ	
-posix	signal.h	const	SA_NOCLDSTOP	
-posix	signal.h	const	SA_NOCLDWAIT	
-posix	signal.h	const	SA_NODEFER	
-posix	signal.h	const	SA_ONSTACK	
-posix	signal.h	const	SA_RESETHAND	
-posix	signal.h	const	SA_RESTART	
-posix	signal.h	const	SA_SIGINFO	
-posix	signal.h	const	SEGV_ACCERR	
-posix	signal.h	const	SEGV_MAPERR	
-posix	signal.h	const	SIG2STR_MAX	
+posix	setjmp.h	type	sigjmp_buf	CX
+posix	signal.h	const	BUS_ADRALN	CX
+posix	signal.h	const	BUS_ADRERR	CX
+posix	signal.h	const	BUS_OBJERR	CX
+posix	signal.h	const	CLD_CONTINUED	CX
+posix	signal.h	const	CLD_DUMPED	CX
+posix	signal.h	const	CLD_EXITED	CX
+posix	signal.h	const	CLD_KILLED	CX
+posix	signal.h	const	CLD_STOPPED	CX
+posix	signal.h	const	CLD_TRAPPED	CX
+posix	signal.h	const	FPE_FLTDIV	CX
+posix	signal.h	const	FPE_FLTINV	CX
+posix	signal.h	const	FPE_FLTOVF	CX
+posix	signal.h	const	FPE_FLTRES	CX
+posix	signal.h	const	FPE_FLTSUB	CX
+posix	signal.h	const	FPE_FLTUND	CX
+posix	signal.h	const	FPE_INTDIV	CX
+posix	signal.h	const	FPE_INTOVF	CX
+posix	signal.h	const	ILL_BADSTK	CX
+posix	signal.h	const	ILL_COPROC	CX
+posix	signal.h	const	ILL_ILLADR	CX
+posix	signal.h	const	ILL_ILLOPC	CX
+posix	signal.h	const	ILL_ILLOPN	CX
+posix	signal.h	const	ILL_ILLTRP	CX
+posix	signal.h	const	ILL_PRVOPC	CX
+posix	signal.h	const	ILL_PRVREG	CX
+posix	signal.h	const	MINSIGSTKSZ	XSI
+posix	signal.h	const	SA_NOCLDSTOP	CX
+posix	signal.h	const	SA_NOCLDWAIT	XSI
+posix	signal.h	const	SA_NODEFER	CX
+posix	signal.h	const	SA_ONSTACK	XSI
+posix	signal.h	const	SA_RESETHAND	CX
+posix	signal.h	const	SA_RESTART	CX
+posix	signal.h	const	SA_SIGINFO	CX
+posix	signal.h	const	SEGV_ACCERR	CX
+posix	signal.h	const	SEGV_MAPERR	CX
+posix	signal.h	const	SIG2STR_MAX	CX
 posix	signal.h	const	SIGABRT	
 posix	signal.h	const	SIGALRM	
 posix	signal.h	const	SIGBUS	
 posix	signal.h	const	SIGCHLD	
 posix	signal.h	const	SIGCONT	
-posix	signal.h	const	SIGEV_NONE	
-posix	signal.h	const	SIGEV_SIGNAL	
-posix	signal.h	const	SIGEV_THREAD	
+posix	signal.h	const	SIGEV_NONE	CX
+posix	signal.h	const	SIGEV_SIGNAL	CX
+posix	signal.h	const	SIGEV_THREAD	CX
 posix	signal.h	const	SIGFPE	
 posix	signal.h	const	SIGHUP	
 posix	signal.h	const	SIGILL	
@@ -3557,40 +3557,40 @@ posix	signal.h	const	SIGKILL
 posix	signal.h	const	SIGPIPE	
 posix	signal.h	const	SIGQUIT	
 posix	signal.h	const	SIGSEGV	
-posix	signal.h	const	SIGSTKSZ	
+posix	signal.h	const	SIGSTKSZ	XSI
 posix	signal.h	const	SIGSTOP	
-posix	signal.h	const	SIGSYS	
+posix	signal.h	const	SIGSYS	XSI
 posix	signal.h	const	SIGTERM	
-posix	signal.h	const	SIGTRAP	
+posix	signal.h	const	SIGTRAP	XSI
 posix	signal.h	const	SIGTSTP	
 posix	signal.h	const	SIGTTIN	
 posix	signal.h	const	SIGTTOU	
 posix	signal.h	const	SIGURG	
 posix	signal.h	const	SIGUSR1	
 posix	signal.h	const	SIGUSR2	
-posix	signal.h	const	SIGVTALRM	
+posix	signal.h	const	SIGVTALRM	XSI
 posix	signal.h	const	SIGWINCH	
-posix	signal.h	const	SIGXCPU	
-posix	signal.h	const	SIGXFSZ	
-posix	signal.h	const	SIG_BLOCK	
+posix	signal.h	const	SIGXCPU	XSI
+posix	signal.h	const	SIGXFSZ	XSI
+posix	signal.h	const	SIG_BLOCK	CX
 posix	signal.h	const	SIG_DFL	
 posix	signal.h	const	SIG_ERR	
 posix	signal.h	const	SIG_IGN	
-posix	signal.h	const	SIG_SETMASK	
-posix	signal.h	const	SIG_UNBLOCK	
-posix	signal.h	const	SI_ASYNCIO	
-posix	signal.h	const	SI_MESGQ	
-posix	signal.h	const	SI_QUEUE	
-posix	signal.h	const	SI_TIMER	
-posix	signal.h	const	SI_USER	
-posix	signal.h	const	SS_DISABLE	
-posix	signal.h	const	SS_ONSTACK	
-posix	signal.h	const	TRAP_BRKPT	
-posix	signal.h	const	TRAP_TRACE	
-posix	signal.h	const	pid_t	
+posix	signal.h	const	SIG_SETMASK	CX
+posix	signal.h	const	SIG_UNBLOCK	CX
+posix	signal.h	const	SI_ASYNCIO	CX
+posix	signal.h	const	SI_MESGQ	CX
+posix	signal.h	const	SI_QUEUE	CX
+posix	signal.h	const	SI_TIMER	CX
+posix	signal.h	const	SI_USER	CX
+posix	signal.h	const	SS_DISABLE	XSI
+posix	signal.h	const	SS_ONSTACK	XSI
+posix	signal.h	const	TRAP_BRKPT	XSI
+posix	signal.h	const	TRAP_TRACE	XSI
+posix	signal.h	const	pid_t	CX
 posix	signal.h	const	sig_atomic_t	
-posix	signal.h	const	sigset_t	
-posix	signal.h	func	kill	CX
+posix	signal.h	const	sigset_t	CX
+posix	signal.h	func	kill	
 posix	signal.h	func	killpg	XSI
 posix	signal.h	func	psiginfo	CX
 posix	signal.h	func	psignal	CX
@@ -3614,15 +3614,15 @@ posix	signal.h	func	sigtimedwait	CX
 posix	signal.h	func	sigwait	CX
 posix	signal.h	func	sigwaitinfo	CX
 posix	signal.h	func	str2sig	CX
-posix	signal.h	member:structure	sigaction.sa_flags	
-posix	signal.h	member:structure	sigaction.sa_handler	
-posix	signal.h	member:structure	sigaction.sa_mask	
-posix	signal.h	member:structure	sigaction.sa_sigaction	
-posix	signal.h	member:structure	sigevent.sigev_notify	
-posix	signal.h	member:structure	sigevent.sigev_notify_attributes	
-posix	signal.h	member:structure	sigevent.sigev_notify_function	
-posix	signal.h	member:structure	sigevent.sigev_signo	
-posix	signal.h	member:structure	sigevent.sigev_value	
+posix	signal.h	member:structure	sigaction.sa_flags	CX
+posix	signal.h	member:structure	sigaction.sa_handler	CX
+posix	signal.h	member:structure	sigaction.sa_mask	CX
+posix	signal.h	member:structure	sigaction.sa_sigaction	CX
+posix	signal.h	member:structure	sigevent.sigev_notify	CX
+posix	signal.h	member:structure	sigevent.sigev_notify_attributes	CX
+posix	signal.h	member:structure	sigevent.sigev_notify_function	CX
+posix	signal.h	member:structure	sigevent.sigev_signo	CX
+posix	signal.h	member:structure	sigevent.sigev_value	CX
 posix	signal.h	member:typedef	siginfo_t.si_addr	CX
 posix	signal.h	member:typedef	siginfo_t.si_code	CX
 posix	signal.h	member:typedef	siginfo_t.si_errno	XSI
@@ -3631,63 +3631,63 @@ posix	signal.h	member:typedef	siginfo_t.si_signo	CX
 posix	signal.h	member:typedef	siginfo_t.si_status	CX
 posix	signal.h	member:typedef	siginfo_t.si_uid	CX
 posix	signal.h	member:typedef	siginfo_t.si_value	CX
-posix	signal.h	member:typedef	stack_t.ss_flags	
-posix	signal.h	member:typedef	stack_t.ss_size	
-posix	signal.h	member:typedef	stack_t.ss_sp	
-posix	signal.h	member:typedef	ucontext_t.uc_link	
-posix	signal.h	member:typedef	ucontext_t.uc_mcontext	
-posix	signal.h	member:typedef	ucontext_t.uc_sigmask	
-posix	signal.h	member:typedef	ucontext_t.uc_stack	
-posix	signal.h	member:union	sigval.sival_int	
-posix	signal.h	member:union	sigval.sival_ptr	
-posix	signal.h	structure	sigaction	
-posix	signal.h	structure	sigevent	
-posix	signal.h	structure	timespec	
-posix	signal.h	type	mcontext_t	
-posix	signal.h	type	pthread_attr_t	
-posix	signal.h	type	pthread_t	
-posix	signal.h	type	size_t	
-posix	signal.h	type	uid_t	
-posix	signal.h	typedef	siginfo_t	
-posix	signal.h	typedef	stack_t	
-posix	signal.h	typedef	ucontext_t	
-posix	signal.h	union	sigval	
-posix	spawn.h	const	POSIX_SPAWN_RESETIDS	
-posix	spawn.h	const	POSIX_SPAWN_SETPGROUP	
-posix	spawn.h	const	POSIX_SPAWN_SETSCHEDPARAM	PS
-posix	spawn.h	const	POSIX_SPAWN_SETSCHEDULER	PS
-posix	spawn.h	const	POSIX_SPAWN_SETSID	
-posix	spawn.h	const	POSIX_SPAWN_SETSIGDEF	
-posix	spawn.h	const	POSIX_SPAWN_SETSIGMASK	
-posix	spawn.h	func	posix_spawn	
-posix	spawn.h	func	posix_spawn_file_actions_addchdir	
-posix	spawn.h	func	posix_spawn_file_actions_addclose	
-posix	spawn.h	func	posix_spawn_file_actions_adddup2	
-posix	spawn.h	func	posix_spawn_file_actions_addfchdir	
-posix	spawn.h	func	posix_spawn_file_actions_addopen	
-posix	spawn.h	func	posix_spawn_file_actions_destroy	
-posix	spawn.h	func	posix_spawn_file_actions_init	
-posix	spawn.h	func	posix_spawnattr_destroy	
-posix	spawn.h	func	posix_spawnattr_getflags	
-posix	spawn.h	func	posix_spawnattr_getpgroup	
-posix	spawn.h	func	posix_spawnattr_getschedparam	PS
-posix	spawn.h	func	posix_spawnattr_getschedpolicy	PS
-posix	spawn.h	func	posix_spawnattr_getsigdefault	
-posix	spawn.h	func	posix_spawnattr_getsigmask	
-posix	spawn.h	func	posix_spawnattr_init	
-posix	spawn.h	func	posix_spawnattr_setflags	
-posix	spawn.h	func	posix_spawnattr_setpgroup	
-posix	spawn.h	func	posix_spawnattr_setschedparam	PS
-posix	spawn.h	func	posix_spawnattr_setschedpolicy	PS
-posix	spawn.h	func	posix_spawnattr_setsigdefault	
-posix	spawn.h	func	posix_spawnattr_setsigmask	
-posix	spawn.h	func	posix_spawnp	
-posix	spawn.h	structure	sched_param	
-posix	spawn.h	type	mode_t	
-posix	spawn.h	type	pid_t	
-posix	spawn.h	type	posix_spawn_file_actions_t	
-posix	spawn.h	type	posix_spawnattr_t	
-posix	spawn.h	type	sigset_t	
+posix	signal.h	member:typedef	stack_t.ss_flags	CX
+posix	signal.h	member:typedef	stack_t.ss_size	CX
+posix	signal.h	member:typedef	stack_t.ss_sp	CX
+posix	signal.h	member:typedef	ucontext_t.uc_link	CX
+posix	signal.h	member:typedef	ucontext_t.uc_mcontext	CX
+posix	signal.h	member:typedef	ucontext_t.uc_sigmask	CX
+posix	signal.h	member:typedef	ucontext_t.uc_stack	CX
+posix	signal.h	member:union	sigval.sival_int	CX
+posix	signal.h	member:union	sigval.sival_ptr	CX
+posix	signal.h	structure	sigaction	CX
+posix	signal.h	structure	sigevent	CX
+posix	signal.h	structure	timespec	CX
+posix	signal.h	type	mcontext_t	CX
+posix	signal.h	type	pthread_attr_t	CX
+posix	signal.h	type	pthread_t	CX
+posix	signal.h	type	size_t	CX
+posix	signal.h	type	uid_t	CX
+posix	signal.h	typedef	siginfo_t	CX
+posix	signal.h	typedef	stack_t	CX
+posix	signal.h	typedef	ucontext_t	CX
+posix	signal.h	union	sigval	CX
+posix	spawn.h	const	POSIX_SPAWN_RESETIDS	SPN
+posix	spawn.h	const	POSIX_SPAWN_SETPGROUP	SPN
+posix	spawn.h	const	POSIX_SPAWN_SETSCHEDPARAM	PS SPN
+posix	spawn.h	const	POSIX_SPAWN_SETSCHEDULER	PS SPN
+posix	spawn.h	const	POSIX_SPAWN_SETSID	SPN
+posix	spawn.h	const	POSIX_SPAWN_SETSIGDEF	SPN
+posix	spawn.h	const	POSIX_SPAWN_SETSIGMASK	SPN
+posix	spawn.h	func	posix_spawn	SPN
+posix	spawn.h	func	posix_spawn_file_actions_addchdir	SPN
+posix	spawn.h	func	posix_spawn_file_actions_addclose	SPN
+posix	spawn.h	func	posix_spawn_file_actions_adddup2	SPN
+posix	spawn.h	func	posix_spawn_file_actions_addfchdir	SPN
+posix	spawn.h	func	posix_spawn_file_actions_addopen	SPN
+posix	spawn.h	func	posix_spawn_file_actions_destroy	SPN
+posix	spawn.h	func	posix_spawn_file_actions_init	SPN
+posix	spawn.h	func	posix_spawnattr_destroy	SPN
+posix	spawn.h	func	posix_spawnattr_getflags	SPN
+posix	spawn.h	func	posix_spawnattr_getpgroup	SPN
+posix	spawn.h	func	posix_spawnattr_getschedparam	PS SPN
+posix	spawn.h	func	posix_spawnattr_getschedpolicy	PS SPN
+posix	spawn.h	func	posix_spawnattr_getsigdefault	SPN
+posix	spawn.h	func	posix_spawnattr_getsigmask	SPN
+posix	spawn.h	func	posix_spawnattr_init	SPN
+posix	spawn.h	func	posix_spawnattr_setflags	SPN
+posix	spawn.h	func	posix_spawnattr_setpgroup	SPN
+posix	spawn.h	func	posix_spawnattr_setschedparam	PS SPN
+posix	spawn.h	func	posix_spawnattr_setschedpolicy	PS SPN
+posix	spawn.h	func	posix_spawnattr_setsigdefault	SPN
+posix	spawn.h	func	posix_spawnattr_setsigmask	SPN
+posix	spawn.h	func	posix_spawnp	SPN
+posix	spawn.h	structure	sched_param	SPN
+posix	spawn.h	type	mode_t	SPN
+posix	spawn.h	type	pid_t	SPN
+posix	spawn.h	type	posix_spawn_file_actions_t	SPN
+posix	spawn.h	type	posix_spawnattr_t	SPN
+posix	spawn.h	type	sigset_t	SPN
 posix	stdalign.h	const	__alignas_is_defined	
 posix	stdalign.h	const	__alignof_is_defined	
 posix	stdalign.h	const	alignas	
@@ -3793,21 +3793,21 @@ posix	stdint.h	const	INT64_MIN
 posix	stdint.h	const	INT8_MAX	
 posix	stdint.h	const	INT8_MIN	
 posix	stdint.h	const	INT_FAST16_MAX	
-posix	stdint.h	const	INT_FAST16_MIN	
+posix	stdint.h	const	INT_FAST16_MIN	CX
 posix	stdint.h	const	INT_FAST32_MAX	
-posix	stdint.h	const	INT_FAST32_MIN	
+posix	stdint.h	const	INT_FAST32_MIN	CX
 posix	stdint.h	const	INT_FAST64_MAX	
-posix	stdint.h	const	INT_FAST64_MIN	
+posix	stdint.h	const	INT_FAST64_MIN	CX
 posix	stdint.h	const	INT_FAST8_MAX	
-posix	stdint.h	const	INT_FAST8_MIN	
+posix	stdint.h	const	INT_FAST8_MIN	CX
 posix	stdint.h	const	INT_LEAST16_MAX	
-posix	stdint.h	const	INT_LEAST16_MIN	
+posix	stdint.h	const	INT_LEAST16_MIN	CX
 posix	stdint.h	const	INT_LEAST32_MAX	
-posix	stdint.h	const	INT_LEAST32_MIN	
+posix	stdint.h	const	INT_LEAST32_MIN	CX
 posix	stdint.h	const	INT_LEAST64_MAX	
-posix	stdint.h	const	INT_LEAST64_MIN	
+posix	stdint.h	const	INT_LEAST64_MIN	CX
 posix	stdint.h	const	INT_LEAST8_MAX	
-posix	stdint.h	const	INT_LEAST8_MIN	
+posix	stdint.h	const	INT_LEAST8_MIN	CX
 posix	stdint.h	const	UINT16_MAX	
 posix	stdint.h	const	UINT32_MAX	
 posix	stdint.h	const	UINT64_MAX	
@@ -3821,11 +3821,11 @@ posix	stdint.h	const	UINT_LEAST32_MAX
 posix	stdint.h	const	UINT_LEAST64_MAX	
 posix	stdint.h	const	UINT_LEAST8_MAX	
 posix	stdint.h	limit	INTMAX_MAX	
-posix	stdint.h	limit	INTMAX_MIN	
+posix	stdint.h	limit	INTMAX_MIN	CX
 posix	stdint.h	limit	INTPTR_MAX	
-posix	stdint.h	limit	INTPTR_MIN	
+posix	stdint.h	limit	INTPTR_MIN	CX
 posix	stdint.h	limit	PTRDIFF_MAX	
-posix	stdint.h	limit	PTRDIFF_MIN	
+posix	stdint.h	limit	PTRDIFF_MIN	CX
 posix	stdint.h	limit	SIG_ATOMIC_MAX	
 posix	stdint.h	limit	SIG_ATOMIC_MIN	
 posix	stdint.h	limit	SIZE_MAX	
@@ -3835,8 +3835,8 @@ posix	stdint.h	limit	WCHAR_MAX
 posix	stdint.h	limit	WCHAR_MIN	
 posix	stdint.h	limit	WINT_MAX	
 posix	stdint.h	limit	WINT_MIN	
-posix	stdint.h	type	int16_t	
-posix	stdint.h	type	int32_t	
+posix	stdint.h	type	int16_t	CX
+posix	stdint.h	type	int32_t	CX
 posix	stdint.h	type	int64_t	
 posix	stdint.h	type	int8_t	
 posix	stdint.h	type	int_fast16_t	
@@ -3849,10 +3849,10 @@ posix	stdint.h	type	int_least64_t
 posix	stdint.h	type	int_least8_t	
 posix	stdint.h	type	intmax_t	
 posix	stdint.h	type	intptr_t	
-posix	stdint.h	type	uint16_t	
-posix	stdint.h	type	uint32_t	
+posix	stdint.h	type	uint16_t	CX
+posix	stdint.h	type	uint32_t	CX
 posix	stdint.h	type	uint64_t	
-posix	stdint.h	type	uint8_t	
+posix	stdint.h	type	uint8_t	CX
 posix	stdint.h	type	uint_fast16_t	
 posix	stdint.h	type	uint_fast32_t	
 posix	stdint.h	type	uint_fast64_t	
@@ -3865,8 +3865,8 @@ posix	stdint.h	type	uintmax_t
 posix	stdint.h	type	uintptr_t	
 posix	stdio.h	const	BUFSIZ	
 posix	stdio.h	const	EOF	
-posix	stdio.h	const	L_ctermid	
-posix	stdio.h	const	L_tmpnam	
+posix	stdio.h	const	L_ctermid	CX
+posix	stdio.h	const	L_tmpnam	OB
 posix	stdio.h	const	NULL	
 posix	stdio.h	const	SEEK_CUR	
 posix	stdio.h	const	SEEK_END	
@@ -3877,11 +3877,11 @@ posix	stdio.h	const	_IONBF
 posix	stdio.h	const	fpos_t	
 posix	stdio.h	const	off_t	
 posix	stdio.h	const	size_t	
-posix	stdio.h	const	ssize_t	
+posix	stdio.h	const	ssize_t	CX
 posix	stdio.h	const	stderr	
 posix	stdio.h	const	stdin	
 posix	stdio.h	const	stdout	
-posix	stdio.h	const	va_list	
+posix	stdio.h	const	va_list	CX
 posix	stdio.h	func	clearerr	
 posix	stdio.h	func	ctermid	CX
 posix	stdio.h	func	dprintf	CX
@@ -3950,30 +3950,30 @@ posix	stdio.h	func	vsprintf
 posix	stdio.h	func	vsscanf	
 posix	stdio.h	limit	FILENAME_MAX	
 posix	stdio.h	limit	FOPEN_MAX	
-posix	stdio.h	limit	TMP_MAX	
+posix	stdio.h	limit	TMP_MAX	OB
 posix	stdio.h	type	FILE	
 posix	stdio.h	func	asprintf	
 posix	stdio.h	func	vasprintf	
 posix	stdlib.h	const	EXIT_FAILURE	
 posix	stdlib.h	const	EXIT_SUCCESS	
 posix	stdlib.h	const	NULL	
-posix	stdlib.h	const	O_APPEND	
-posix	stdlib.h	const	O_CLOEXEC	
-posix	stdlib.h	const	O_CLOFORK	
+posix	stdlib.h	const	O_APPEND	CX
+posix	stdlib.h	const	O_CLOEXEC	CX
+posix	stdlib.h	const	O_CLOFORK	CX
 posix	stdlib.h	const	O_DSYNC	SIO
 posix	stdlib.h	const	O_NOCTTY	XSI
 posix	stdlib.h	const	O_RDWR	XSI
 posix	stdlib.h	const	O_RSYNC	SIO
 posix	stdlib.h	const	O_SYNC	CX
-posix	stdlib.h	const	WCOREDUMP	
-posix	stdlib.h	const	WEXITSTATUS	
-posix	stdlib.h	const	WIFEXITED	
-posix	stdlib.h	const	WIFSIGNALED	
-posix	stdlib.h	const	WIFSTOPPED	
-posix	stdlib.h	const	WNOHANG	
-posix	stdlib.h	const	WSTOPSIG	
-posix	stdlib.h	const	WTERMSIG	
-posix	stdlib.h	const	WUNTRACED	
+posix	stdlib.h	const	WCOREDUMP	CX
+posix	stdlib.h	const	WEXITSTATUS	CX
+posix	stdlib.h	const	WIFEXITED	CX
+posix	stdlib.h	const	WIFSIGNALED	CX
+posix	stdlib.h	const	WIFSTOPPED	CX
+posix	stdlib.h	const	WNOHANG	CX
+posix	stdlib.h	const	WSTOPSIG	CX
+posix	stdlib.h	const	WTERMSIG	CX
+posix	stdlib.h	const	WUNTRACED	CX
 posix	stdlib.h	const	div_t	
 posix	stdlib.h	const	ldiv_t	
 posix	stdlib.h	const	lldiv_t	
@@ -4033,7 +4033,7 @@ posix	stdlib.h	func	realpath	CX
 posix	stdlib.h	func	secure_getenv	CX
 posix	stdlib.h	func	seed48	XSI
 posix	stdlib.h	func	setenv	CX
-posix	stdlib.h	func	setkey	
+posix	stdlib.h	func	setkey	OB|XSI
 posix	stdlib.h	func	setstate	XSI
 posix	stdlib.h	func	srand	
 posix	stdlib.h	func	srand48	XSI
@@ -4091,7 +4091,7 @@ posix	string.h	func	strtok
 posix	string.h	func	strtok_r	CX
 posix	string.h	func	strxfrm	
 posix	string.h	func	strxfrm_l	CX
-posix	string.h	type	locale_t	
+posix	string.h	type	locale_t	CX
 posix	string.h	type	size_t	
 posix	strings.h	func	ffs	XSI
 posix	strings.h	func	ffsl	XSI
@@ -4102,50 +4102,50 @@ posix	strings.h	func	strncasecmp
 posix	strings.h	func	strncasecmp_l	
 posix	strings.h	type	locale_t	
 posix	strings.h	type	size_t	
-posix	sys/ipc.h	const	IPC_CREAT	
-posix	sys/ipc.h	const	IPC_EXCL	
-posix	sys/ipc.h	const	IPC_NOWAIT	
-posix	sys/ipc.h	const	IPC_PRIVATE	
-posix	sys/ipc.h	const	IPC_RMID	
-posix	sys/ipc.h	const	IPC_SET	
-posix	sys/ipc.h	const	IPC_STAT	
-posix	sys/ipc.h	func	ftok	
-posix	sys/ipc.h	member:structure	ipc_perm.cgid	
-posix	sys/ipc.h	member:structure	ipc_perm.cuid	
-posix	sys/ipc.h	member:structure	ipc_perm.gid	
-posix	sys/ipc.h	member:structure	ipc_perm.mode	
-posix	sys/ipc.h	member:structure	ipc_perm.uid	
-posix	sys/ipc.h	structure	ipc_perm	
-posix	sys/ipc.h	type	gid_t	
-posix	sys/ipc.h	type	key_t	
-posix	sys/ipc.h	type	mode_t	
-posix	sys/ipc.h	type	uid_t	
+posix	sys/ipc.h	const	IPC_CREAT	XSI
+posix	sys/ipc.h	const	IPC_EXCL	XSI
+posix	sys/ipc.h	const	IPC_NOWAIT	XSI
+posix	sys/ipc.h	const	IPC_PRIVATE	XSI
+posix	sys/ipc.h	const	IPC_RMID	XSI
+posix	sys/ipc.h	const	IPC_SET	XSI
+posix	sys/ipc.h	const	IPC_STAT	XSI
+posix	sys/ipc.h	func	ftok	XSI
+posix	sys/ipc.h	member:structure	ipc_perm.cgid	XSI
+posix	sys/ipc.h	member:structure	ipc_perm.cuid	XSI
+posix	sys/ipc.h	member:structure	ipc_perm.gid	XSI
+posix	sys/ipc.h	member:structure	ipc_perm.mode	XSI
+posix	sys/ipc.h	member:structure	ipc_perm.uid	XSI
+posix	sys/ipc.h	structure	ipc_perm	XSI
+posix	sys/ipc.h	type	gid_t	XSI
+posix	sys/ipc.h	type	key_t	XSI
+posix	sys/ipc.h	type	mode_t	XSI
+posix	sys/ipc.h	type	uid_t	XSI
 posix	sys/mman.h	const	MAP_ANON	
 posix	sys/mman.h	const	MAP_ANONYMOUS	
 posix	sys/mman.h	const	MAP_FIXED	
 posix	sys/mman.h	const	MAP_PRIVATE	
 posix	sys/mman.h	const	MAP_SHARED	
-posix	sys/mman.h	const	MCL_CURRENT	
-posix	sys/mman.h	const	MCL_FUTURE	
-posix	sys/mman.h	const	MS_ASYNC	
-posix	sys/mman.h	const	MS_INVALIDATE	
-posix	sys/mman.h	const	MS_SYNC	
+posix	sys/mman.h	const	MCL_CURRENT	ML
+posix	sys/mman.h	const	MCL_FUTURE	ML
+posix	sys/mman.h	const	MS_ASYNC	XSI|SIO
+posix	sys/mman.h	const	MS_INVALIDATE	XSI|SIO
+posix	sys/mman.h	const	MS_SYNC	XSI|SIO
 posix	sys/mman.h	const	O_CLOEXEC	TYM
 posix	sys/mman.h	const	O_CLOFORK	TYM
 posix	sys/mman.h	const	O_CREAT	SHM
 posix	sys/mman.h	const	O_EXCL	SHM
-posix	sys/mman.h	const	O_RDONLY	SHM
-posix	sys/mman.h	const	O_RDWR	SHM
+posix	sys/mman.h	const	O_RDONLY	SHM|TYM
+posix	sys/mman.h	const	O_RDWR	SHM|TYM
 posix	sys/mman.h	const	O_TRUNC	SHM
 posix	sys/mman.h	const	O_WRONLY	TYM
-posix	sys/mman.h	const	POSIX_MADV_DONTNEED	
-posix	sys/mman.h	const	POSIX_MADV_NORMAL	
-posix	sys/mman.h	const	POSIX_MADV_RANDOM	
-posix	sys/mman.h	const	POSIX_MADV_SEQUENTIAL	
-posix	sys/mman.h	const	POSIX_MADV_WILLNEED	
-posix	sys/mman.h	const	POSIX_TYPED_MEM_ALLOCATE	
-posix	sys/mman.h	const	POSIX_TYPED_MEM_ALLOCATE_CONTIG	
-posix	sys/mman.h	const	POSIX_TYPED_MEM_MAP_ALLOCATABLE	
+posix	sys/mman.h	const	POSIX_MADV_DONTNEED	ADV
+posix	sys/mman.h	const	POSIX_MADV_NORMAL	ADV
+posix	sys/mman.h	const	POSIX_MADV_RANDOM	ADV
+posix	sys/mman.h	const	POSIX_MADV_SEQUENTIAL	ADV
+posix	sys/mman.h	const	POSIX_MADV_WILLNEED	ADV
+posix	sys/mman.h	const	POSIX_TYPED_MEM_ALLOCATE	TYM
+posix	sys/mman.h	const	POSIX_TYPED_MEM_ALLOCATE_CONTIG	TYM
+posix	sys/mman.h	const	POSIX_TYPED_MEM_MAP_ALLOCATABLE	TYM
 posix	sys/mman.h	const	PROT_EXEC	
 posix	sys/mman.h	const	PROT_NONE	
 posix	sys/mman.h	const	PROT_READ	
@@ -4154,7 +4154,7 @@ posix	sys/mman.h	func	mlock	MLR
 posix	sys/mman.h	func	mlockall	ML
 posix	sys/mman.h	func	mmap	
 posix	sys/mman.h	func	mprotect	
-posix	sys/mman.h	func	msync	XSI
+posix	sys/mman.h	func	msync	XSI|SIO
 posix	sys/mman.h	func	munlock	MLR
 posix	sys/mman.h	func	munlockall	ML
 posix	sys/mman.h	func	munmap	
@@ -4164,37 +4164,37 @@ posix	sys/mman.h	func	posix_typed_mem_get_info	TYM
 posix	sys/mman.h	func	posix_typed_mem_open	TYM
 posix	sys/mman.h	func	shm_open	SHM
 posix	sys/mman.h	func	shm_unlink	SHM
-posix	sys/mman.h	member:structure	posix_typed_mem_info.posix_tmi_length	
-posix	sys/mman.h	structure	posix_typed_mem_info	
+posix	sys/mman.h	member:structure	posix_typed_mem_info.posix_tmi_length	TYM
+posix	sys/mman.h	structure	posix_typed_mem_info	TYM
 posix	sys/mman.h	type	mode_t	
 posix	sys/mman.h	type	off_t	
 posix	sys/mman.h	type	size_t	
-posix	sys/msg.h	const	MSG_NOERROR	
-posix	sys/msg.h	const	msglen_t	
-posix	sys/msg.h	const	msgqnum_t	
-posix	sys/msg.h	func	msgctl	
-posix	sys/msg.h	func	msgget	
-posix	sys/msg.h	func	msgrcv	
-posix	sys/msg.h	func	msgsnd	
-posix	sys/msg.h	member:structure	msqid_ds.msg_ctime	
-posix	sys/msg.h	member:structure	msqid_ds.msg_lrpid	
-posix	sys/msg.h	member:structure	msqid_ds.msg_lspid	
-posix	sys/msg.h	member:structure	msqid_ds.msg_perm	
-posix	sys/msg.h	member:structure	msqid_ds.msg_qbytes	
-posix	sys/msg.h	member:structure	msqid_ds.msg_qnum	
-posix	sys/msg.h	member:structure	msqid_ds.msg_rtime	
-posix	sys/msg.h	member:structure	msqid_ds.msg_stime	
-posix	sys/msg.h	structure	msqid_ds	
-posix	sys/msg.h	type	pid_t	
-posix	sys/msg.h	type	size_t	
-posix	sys/msg.h	type	ssize_t	
-posix	sys/msg.h	type	time_t	
-posix	sys/resource.h	const	PRIO_PGRP	
-posix	sys/resource.h	const	PRIO_PROCESS	
-posix	sys/resource.h	const	PRIO_USER	
+posix	sys/msg.h	const	MSG_NOERROR	XSI
+posix	sys/msg.h	const	msglen_t	XSI
+posix	sys/msg.h	const	msgqnum_t	XSI
+posix	sys/msg.h	func	msgctl	XSI
+posix	sys/msg.h	func	msgget	XSI
+posix	sys/msg.h	func	msgrcv	XSI
+posix	sys/msg.h	func	msgsnd	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_ctime	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_lrpid	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_lspid	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_perm	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_qbytes	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_qnum	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_rtime	XSI
+posix	sys/msg.h	member:structure	msqid_ds.msg_stime	XSI
+posix	sys/msg.h	structure	msqid_ds	XSI
+posix	sys/msg.h	type	pid_t	XSI
+posix	sys/msg.h	type	size_t	XSI
+posix	sys/msg.h	type	ssize_t	XSI
+posix	sys/msg.h	type	time_t	XSI
+posix	sys/resource.h	const	PRIO_PGRP	XSI
+posix	sys/resource.h	const	PRIO_PROCESS	XSI
+posix	sys/resource.h	const	PRIO_USER	XSI
 posix	sys/resource.h	const	RLIMIT_AS	
 posix	sys/resource.h	const	RLIMIT_CORE	
-posix	sys/resource.h	const	RLIMIT_CPU	
+posix	sys/resource.h	const	RLIMIT_CPU	XSI
 posix	sys/resource.h	const	RLIMIT_DATA	
 posix	sys/resource.h	const	RLIMIT_FSIZE	
 posix	sys/resource.h	const	RLIMIT_NOFILE	
@@ -4202,8 +4202,8 @@ posix	sys/resource.h	const	RLIMIT_STACK
 posix	sys/resource.h	const	RLIM_INFINITY	
 posix	sys/resource.h	const	RLIM_SAVED_CUR	
 posix	sys/resource.h	const	RLIM_SAVED_MAX	
-posix	sys/resource.h	const	RUSAGE_CHILDREN	
-posix	sys/resource.h	const	RUSAGE_SELF	
+posix	sys/resource.h	const	RUSAGE_CHILDREN	XSI
+posix	sys/resource.h	const	RUSAGE_SELF	XSI
 posix	sys/resource.h	const	rlim_t	
 posix	sys/resource.h	func	getpriority	XSI
 posix	sys/resource.h	func	getrlimit	
@@ -4212,12 +4212,12 @@ posix	sys/resource.h	func	setpriority	XSI
 posix	sys/resource.h	func	setrlimit	
 posix	sys/resource.h	member:structure	rlimit.rlim_cur	
 posix	sys/resource.h	member:structure	rlimit.rlim_max	
-posix	sys/resource.h	member:structure	rusage.ru_stime	
-posix	sys/resource.h	member:structure	rusage.ru_utime	
+posix	sys/resource.h	member:structure	rusage.ru_stime	XSI
+posix	sys/resource.h	member:structure	rusage.ru_utime	XSI
 posix	sys/resource.h	structure	rlimit	
-posix	sys/resource.h	structure	rusage	
-posix	sys/resource.h	structure	timeval	
-posix	sys/resource.h	type	id_t	
+posix	sys/resource.h	structure	rusage	XSI
+posix	sys/resource.h	structure	timeval	XSI
+posix	sys/resource.h	type	id_t	XSI
 posix	sys/select.h	const	FD_SETSIZE	
 posix	sys/select.h	func	FD_CLR	
 posix	sys/select.h	func	FD_ISSET	
@@ -4233,52 +4233,52 @@ posix	sys/select.h	type	fd_set
 posix	sys/select.h	type	sigset_t	
 posix	sys/select.h	type	suseconds_t	
 posix	sys/select.h	type	time_t	
-posix	sys/sem.h	const	GETALL	
-posix	sys/sem.h	const	GETNCNT	
-posix	sys/sem.h	const	GETPID	
-posix	sys/sem.h	const	GETVAL	
-posix	sys/sem.h	const	GETZCNT	
-posix	sys/sem.h	const	SEM_UNDO	
-posix	sys/sem.h	const	SETALL	
-posix	sys/sem.h	const	SETVAL	
-posix	sys/sem.h	func	semctl	
-posix	sys/sem.h	func	semget	
-posix	sys/sem.h	func	semop	
-posix	sys/sem.h	member:structure	sembuf.sem_flg	
-posix	sys/sem.h	member:structure	sembuf.sem_num	
-posix	sys/sem.h	member:structure	sembuf.sem_op	
-posix	sys/sem.h	member:structure	semid_ds.sem_ctime	
-posix	sys/sem.h	member:structure	semid_ds.sem_nsems	
-posix	sys/sem.h	member:structure	semid_ds.sem_otime	
-posix	sys/sem.h	member:structure	semid_ds.sem_perm	
-posix	sys/sem.h	structure	sembuf	
-posix	sys/sem.h	structure	semid_ds	
-posix	sys/sem.h	type	pid_t	
-posix	sys/sem.h	type	size_t	
-posix	sys/sem.h	type	time_t	
-posix	sys/shm.h	const	SHMLBA	
-posix	sys/shm.h	const	SHM_RDONLY	
-posix	sys/shm.h	const	SHM_RND	
-posix	sys/shm.h	const	shmatt_t	
-posix	sys/shm.h	func	shmat	
-posix	sys/shm.h	func	shmctl	
-posix	sys/shm.h	func	shmdt	
-posix	sys/shm.h	func	shmget	
-posix	sys/shm.h	member:structure	shmid_ds.shm_atime	
-posix	sys/shm.h	member:structure	shmid_ds.shm_cpid	
-posix	sys/shm.h	member:structure	shmid_ds.shm_ctime	
-posix	sys/shm.h	member:structure	shmid_ds.shm_dtime	
-posix	sys/shm.h	member:structure	shmid_ds.shm_lpid	
-posix	sys/shm.h	member:structure	shmid_ds.shm_nattch	
-posix	sys/shm.h	member:structure	shmid_ds.shm_perm	
-posix	sys/shm.h	member:structure	shmid_ds.shm_segsz	
-posix	sys/shm.h	structure	shmid_ds	
-posix	sys/shm.h	type	intptr_t	
-posix	sys/shm.h	type	pid_t	
-posix	sys/shm.h	type	size_t	
-posix	sys/shm.h	type	time_t	
+posix	sys/sem.h	const	GETALL	XSI
+posix	sys/sem.h	const	GETNCNT	XSI
+posix	sys/sem.h	const	GETPID	XSI
+posix	sys/sem.h	const	GETVAL	XSI
+posix	sys/sem.h	const	GETZCNT	XSI
+posix	sys/sem.h	const	SEM_UNDO	XSI
+posix	sys/sem.h	const	SETALL	XSI
+posix	sys/sem.h	const	SETVAL	XSI
+posix	sys/sem.h	func	semctl	XSI
+posix	sys/sem.h	func	semget	XSI
+posix	sys/sem.h	func	semop	XSI
+posix	sys/sem.h	member:structure	sembuf.sem_flg	XSI
+posix	sys/sem.h	member:structure	sembuf.sem_num	XSI
+posix	sys/sem.h	member:structure	sembuf.sem_op	XSI
+posix	sys/sem.h	member:structure	semid_ds.sem_ctime	XSI
+posix	sys/sem.h	member:structure	semid_ds.sem_nsems	XSI
+posix	sys/sem.h	member:structure	semid_ds.sem_otime	XSI
+posix	sys/sem.h	member:structure	semid_ds.sem_perm	XSI
+posix	sys/sem.h	structure	sembuf	XSI
+posix	sys/sem.h	structure	semid_ds	XSI
+posix	sys/sem.h	type	pid_t	XSI
+posix	sys/sem.h	type	size_t	XSI
+posix	sys/sem.h	type	time_t	XSI
+posix	sys/shm.h	const	SHMLBA	XSI
+posix	sys/shm.h	const	SHM_RDONLY	XSI
+posix	sys/shm.h	const	SHM_RND	XSI
+posix	sys/shm.h	const	shmatt_t	XSI
+posix	sys/shm.h	func	shmat	XSI
+posix	sys/shm.h	func	shmctl	XSI
+posix	sys/shm.h	func	shmdt	XSI
+posix	sys/shm.h	func	shmget	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_atime	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_cpid	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_ctime	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_dtime	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_lpid	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_nattch	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_perm	XSI
+posix	sys/shm.h	member:structure	shmid_ds.shm_segsz	XSI
+posix	sys/shm.h	structure	shmid_ds	XSI
+posix	sys/shm.h	type	intptr_t	XSI
+posix	sys/shm.h	type	pid_t	XSI
+posix	sys/shm.h	type	size_t	XSI
+posix	sys/shm.h	type	time_t	XSI
 posix	sys/socket.h	const	AF_INET	
-posix	sys/socket.h	const	AF_INET6	
+posix	sys/socket.h	const	AF_INET6	IP6
 posix	sys/socket.h	const	AF_UNIX	
 posix	sys/socket.h	const	AF_UNSPEC	
 posix	sys/socket.h	const	CMSG_DATA	
@@ -4304,7 +4304,7 @@ posix	sys/socket.h	const	SOCK_CLOEXEC
 posix	sys/socket.h	const	SOCK_CLOFORK	
 posix	sys/socket.h	const	SOCK_DGRAM	
 posix	sys/socket.h	const	SOCK_NONBLOCK	
-posix	sys/socket.h	const	SOCK_RAW	
+posix	sys/socket.h	const	SOCK_RAW	RS
 posix	sys/socket.h	const	SOCK_SEQPACKET	
 posix	sys/socket.h	const	SOCK_STREAM	
 posix	sys/socket.h	const	SOL_SOCKET	
@@ -4376,7 +4376,7 @@ posix	sys/stat.h	const	S_IFCHR	XSI
 posix	sys/stat.h	const	S_IFDIR	XSI
 posix	sys/stat.h	const	S_IFIFO	XSI
 posix	sys/stat.h	const	S_IFLNK	XSI
-posix	sys/stat.h	const	S_IFMT	
+posix	sys/stat.h	const	S_IFMT	XSI
 posix	sys/stat.h	const	S_IFREG	XSI
 posix	sys/stat.h	const	S_IFSOCK	XSI
 posix	sys/stat.h	const	S_IRGRP	
@@ -4394,7 +4394,7 @@ posix	sys/stat.h	const	S_ISLNK
 posix	sys/stat.h	const	S_ISREG	
 posix	sys/stat.h	const	S_ISSOCK	
 posix	sys/stat.h	const	S_ISUID	
-posix	sys/stat.h	const	S_ISVTX	
+posix	sys/stat.h	const	S_ISVTX	XSI
 posix	sys/stat.h	const	S_IWGRP	
 posix	sys/stat.h	const	S_IWOTH	
 posix	sys/stat.h	const	S_IWUSR	
@@ -4438,8 +4438,8 @@ posix	sys/stat.h	member:structure	stat.st_size
 posix	sys/stat.h	member:structure	stat.st_uid	
 posix	sys/stat.h	structure	stat	
 posix	sys/stat.h	structure	timespec	
-posix	sys/stat.h	type	blkcnt_t	
-posix	sys/stat.h	type	blksize_t	
+posix	sys/stat.h	type	blkcnt_t	XSI
+posix	sys/stat.h	type	blksize_t	XSI
 posix	sys/stat.h	type	dev_t	
 posix	sys/stat.h	type	gid_t	
 posix	sys/stat.h	type	ino_t	
@@ -4466,13 +4466,13 @@ posix	sys/statvfs.h	member:structure	statvfs.f_namemax
 posix	sys/statvfs.h	structure	statvfs	
 posix	sys/statvfs.h	type	fsblkcnt_t	
 posix	sys/statvfs.h	type	fsfilcnt_t	
-posix	sys/time.h	const	FD_SETSIZE	
-posix	sys/time.h	func	select	
-posix	sys/time.h	func	utimes	
-posix	sys/time.h	structure	timeval	
-posix	sys/time.h	type	fd_set	
-posix	sys/time.h	type	suseconds_t	
-posix	sys/time.h	type	time_t	
+posix	sys/time.h	const	FD_SETSIZE	XSI
+posix	sys/time.h	func	select	XSI
+posix	sys/time.h	func	utimes	XSI
+posix	sys/time.h	structure	timeval	XSI
+posix	sys/time.h	type	fd_set	XSI
+posix	sys/time.h	type	suseconds_t	XSI
+posix	sys/time.h	type	time_t	XSI
 posix	sys/times.h	func	times	
 posix	sys/times.h	member:structure	tms.tms_cstime	
 posix	sys/times.h	member:structure	tms.tms_cutime	
@@ -4487,7 +4487,7 @@ posix	sys/types.h	const	clockid_t
 posix	sys/types.h	const	dev_t	
 posix	sys/types.h	const	gid_t	
 posix	sys/types.h	const	id_t	
-posix	sys/types.h	const	key_t	
+posix	sys/types.h	const	key_t	XSI
 posix	sys/types.h	const	mode_t	
 posix	sys/types.h	const	nlink_t	
 posix	sys/types.h	const	off_t	
@@ -4515,13 +4515,13 @@ posix	sys/types.h	type	fsblkcnt_t
 posix	sys/types.h	type	fsfilcnt_t	
 posix	sys/types.h	type	ino_t	
 posix	sys/types.h	type	reclen_t	
-posix	sys/uio.h	func	readv	
-posix	sys/uio.h	func	writev	
-posix	sys/uio.h	member:structure	iovec.iov_base	
-posix	sys/uio.h	member:structure	iovec.iov_len	
-posix	sys/uio.h	structure	iovec	
-posix	sys/uio.h	type	size_t	
-posix	sys/uio.h	type	ssize_t	
+posix	sys/uio.h	func	readv	XSI
+posix	sys/uio.h	func	writev	XSI
+posix	sys/uio.h	member:structure	iovec.iov_base	XSI
+posix	sys/uio.h	member:structure	iovec.iov_len	XSI
+posix	sys/uio.h	structure	iovec	XSI
+posix	sys/uio.h	type	size_t	XSI
+posix	sys/uio.h	type	ssize_t	XSI
 posix	sys/un.h	member:structure	sockaddr_un.sun_family	
 posix	sys/un.h	member:structure	sockaddr_un.sun_path	
 posix	sys/un.h	structure	sockaddr_un	
@@ -4536,11 +4536,11 @@ posix	sys/utsname.h	structure	utsname
 posix	sys/wait.h	const	P_ALL	
 posix	sys/wait.h	const	P_PGID	
 posix	sys/wait.h	const	P_PID	
-posix	sys/wait.h	const	WCONTINUED	
+posix	sys/wait.h	const	WCONTINUED	XSI
 posix	sys/wait.h	const	WCOREDUMP	
 posix	sys/wait.h	const	WEXITED	
 posix	sys/wait.h	const	WEXITSTATUS	
-posix	sys/wait.h	const	WIFCONTINUED	
+posix	sys/wait.h	const	WIFCONTINUED	XSI
 posix	sys/wait.h	const	WIFEXITED	
 posix	sys/wait.h	const	WIFSIGNALED	
 posix	sys/wait.h	const	WIFSTOPPED	
@@ -4558,42 +4558,42 @@ posix	sys/wait.h	type	idtype_t
 posix	sys/wait.h	type	pid_t	
 posix	sys/wait.h	type	siginfo_t	
 posix	sys/wait.h	union	sigval	
-posix	syslog.h	const	LOG_ALERT	
-posix	syslog.h	const	LOG_AUTH	
-posix	syslog.h	const	LOG_CONS	
-posix	syslog.h	const	LOG_CRIT	
-posix	syslog.h	const	LOG_CRON	
-posix	syslog.h	const	LOG_DAEMON	
-posix	syslog.h	const	LOG_DEBUG	
-posix	syslog.h	const	LOG_EMERG	
-posix	syslog.h	const	LOG_ERR	
-posix	syslog.h	const	LOG_INFO	
-posix	syslog.h	const	LOG_KERN	
-posix	syslog.h	const	LOG_LOCAL0	
-posix	syslog.h	const	LOG_LOCAL1	
-posix	syslog.h	const	LOG_LOCAL2	
-posix	syslog.h	const	LOG_LOCAL3	
-posix	syslog.h	const	LOG_LOCAL4	
-posix	syslog.h	const	LOG_LOCAL5	
-posix	syslog.h	const	LOG_LOCAL6	
-posix	syslog.h	const	LOG_LOCAL7	
-posix	syslog.h	const	LOG_LPR	
-posix	syslog.h	const	LOG_MAIL	
-posix	syslog.h	const	LOG_MASK	
-posix	syslog.h	const	LOG_NDELAY	
-posix	syslog.h	const	LOG_NEWS	
-posix	syslog.h	const	LOG_NOTICE	
-posix	syslog.h	const	LOG_NOWAIT	
-posix	syslog.h	const	LOG_ODELAY	
-posix	syslog.h	const	LOG_PID	
-posix	syslog.h	const	LOG_UPTO	
-posix	syslog.h	const	LOG_USER	
-posix	syslog.h	const	LOG_UUCP	
-posix	syslog.h	const	LOG_WARNING	
-posix	syslog.h	func	closelog	
-posix	syslog.h	func	openlog	
-posix	syslog.h	func	setlogmask	
-posix	syslog.h	func	syslog	
+posix	syslog.h	const	LOG_ALERT	XSI
+posix	syslog.h	const	LOG_AUTH	XSI
+posix	syslog.h	const	LOG_CONS	XSI
+posix	syslog.h	const	LOG_CRIT	XSI
+posix	syslog.h	const	LOG_CRON	XSI
+posix	syslog.h	const	LOG_DAEMON	XSI
+posix	syslog.h	const	LOG_DEBUG	XSI
+posix	syslog.h	const	LOG_EMERG	XSI
+posix	syslog.h	const	LOG_ERR	XSI
+posix	syslog.h	const	LOG_INFO	XSI
+posix	syslog.h	const	LOG_KERN	XSI
+posix	syslog.h	const	LOG_LOCAL0	XSI
+posix	syslog.h	const	LOG_LOCAL1	XSI
+posix	syslog.h	const	LOG_LOCAL2	XSI
+posix	syslog.h	const	LOG_LOCAL3	XSI
+posix	syslog.h	const	LOG_LOCAL4	XSI
+posix	syslog.h	const	LOG_LOCAL5	XSI
+posix	syslog.h	const	LOG_LOCAL6	XSI
+posix	syslog.h	const	LOG_LOCAL7	XSI
+posix	syslog.h	const	LOG_LPR	XSI
+posix	syslog.h	const	LOG_MAIL	XSI
+posix	syslog.h	const	LOG_MASK	XSI
+posix	syslog.h	const	LOG_NDELAY	XSI
+posix	syslog.h	const	LOG_NEWS	XSI
+posix	syslog.h	const	LOG_NOTICE	XSI
+posix	syslog.h	const	LOG_NOWAIT	XSI
+posix	syslog.h	const	LOG_ODELAY	XSI
+posix	syslog.h	const	LOG_PID	XSI
+posix	syslog.h	const	LOG_UPTO	XSI
+posix	syslog.h	const	LOG_USER	XSI
+posix	syslog.h	const	LOG_UUCP	XSI
+posix	syslog.h	const	LOG_WARNING	XSI
+posix	syslog.h	func	closelog	XSI
+posix	syslog.h	func	openlog	XSI
+posix	syslog.h	func	setlogmask	XSI
+posix	syslog.h	func	syslog	XSI
 posix	tar.h	const	AREGTYPE	
 posix	tar.h	const	BLKTYPE	
 posix	tar.h	const	CHRTYPE	
@@ -4638,14 +4638,14 @@ posix	termios.h	const	B9600
 posix	termios.h	const	BRKINT	
 posix	termios.h	const	BS0	XSI
 posix	termios.h	const	BS1	XSI
-posix	termios.h	const	BSDLY	
+posix	termios.h	const	BSDLY	XSI
 posix	termios.h	const	CBAUD	
 posix	termios.h	const	CLOCAL	
 posix	termios.h	const	CR0	XSI
 posix	termios.h	const	CR1	XSI
 posix	termios.h	const	CR2	XSI
 posix	termios.h	const	CR3	XSI
-posix	termios.h	const	CRDLY	
+posix	termios.h	const	CRDLY	XSI
 posix	termios.h	const	CREAD	
 posix	termios.h	const	CS5	
 posix	termios.h	const	CS6	
@@ -4665,7 +4665,7 @@ posix	termios.h	const	EXTA
 posix	termios.h	const	EXTB	
 posix	termios.h	const	FF0	XSI
 posix	termios.h	const	FF1	XSI
-posix	termios.h	const	FFDLY	
+posix	termios.h	const	FFDLY	XSI
 posix	termios.h	const	FLUSHO	
 posix	termios.h	const	HUPCL	
 posix	termios.h	const	ICANON	
@@ -4685,14 +4685,14 @@ posix	termios.h	const	LOBLK
 posix	termios.h	const	NCCS	
 posix	termios.h	const	NL0	XSI
 posix	termios.h	const	NL1	XSI
-posix	termios.h	const	NLDLY	
+posix	termios.h	const	NLDLY	XSI
 posix	termios.h	const	NOFLSH	
-posix	termios.h	const	OCRNL	
-posix	termios.h	const	OFDEL	
-posix	termios.h	const	OFILL	
-posix	termios.h	const	ONLCR	
-posix	termios.h	const	ONLRET	
-posix	termios.h	const	ONOCR	
+posix	termios.h	const	OCRNL	XSI
+posix	termios.h	const	OFDEL	XSI
+posix	termios.h	const	OFILL	XSI
+posix	termios.h	const	ONLCR	XSI
+posix	termios.h	const	ONLRET	XSI
+posix	termios.h	const	ONOCR	XSI
 posix	termios.h	const	OPOST	
 posix	termios.h	const	PARENB	
 posix	termios.h	const	PARMRK	
@@ -4703,7 +4703,7 @@ posix	termios.h	const	TAB0	XSI
 posix	termios.h	const	TAB1	XSI
 posix	termios.h	const	TAB2	XSI
 posix	termios.h	const	TAB3	XSI
-posix	termios.h	const	TABDLY	
+posix	termios.h	const	TABDLY	XSI
 posix	termios.h	const	TCIFLUSH	
 posix	termios.h	const	TCIOFF	
 posix	termios.h	const	TCIOFLUSH	
@@ -4732,7 +4732,7 @@ posix	termios.h	const	VSTOP
 posix	termios.h	const	VSUSP	
 posix	termios.h	const	VT0	XSI
 posix	termios.h	const	VT1	XSI
-posix	termios.h	const	VTDLY	
+posix	termios.h	const	VTDLY	XSI
 posix	termios.h	const	VTIME	
 posix	termios.h	const	VWERASE	
 posix	termios.h	const	cc_t	
@@ -4792,18 +4792,18 @@ posix	threads.h	func	tss_set
 posix	threads.h	type	cnd_t	
 posix	threads.h	type	mtx_t	
 posix	threads.h	type	once_flag	
-posix	threads.h	type	pthread_t	
+posix	threads.h	type	pthread_t	CX
 posix	threads.h	type	thrd_start_t	
 posix	threads.h	type	thrd_t	
 posix	threads.h	type	tss_dtor_t	
 posix	threads.h	type	tss_t	
 posix	time.h	const	CLOCKS_PER_SEC	
-posix	time.h	const	CLOCK_MONOTONIC	
-posix	time.h	const	CLOCK_PROCESS_CPUTIME_ID	
-posix	time.h	const	CLOCK_REALTIME	
-posix	time.h	const	CLOCK_THREAD_CPUTIME_ID	
+posix	time.h	const	CLOCK_MONOTONIC	CX
+posix	time.h	const	CLOCK_PROCESS_CPUTIME_ID	CPT
+posix	time.h	const	CLOCK_REALTIME	CX
+posix	time.h	const	CLOCK_THREAD_CPUTIME_ID	TCT
 posix	time.h	const	NULL	
-posix	time.h	const	TIMER_ABSTIME	
+posix	time.h	const	TIMER_ABSTIME	CX
 posix	time.h	const	TIME_UTC	
 posix	time.h	func	asctime	OB
 posix	time.h	func	clock	
@@ -4815,11 +4815,11 @@ posix	time.h	func	clock_settime	CX
 posix	time.h	func	ctime	OB
 posix	time.h	func	difftime	
 posix	time.h	func	getdate	XSI
-posix	time.h	func	gmtime	
+posix	time.h	func	gmtime	CX
 posix	time.h	func	gmtime_r	CX
 posix	time.h	func	localtime	
 posix	time.h	func	localtime_r	CX
-posix	time.h	func	mktime	
+posix	time.h	func	mktime	CX
 posix	time.h	func	nanosleep	CX
 posix	time.h	func	strftime	
 posix	time.h	func	strftime_l	CX
@@ -4832,8 +4832,8 @@ posix	time.h	func	timer_gettime	CX
 posix	time.h	func	timer_settime	CX
 posix	time.h	func	timespec_get	
 posix	time.h	func	tzset	CX
-posix	time.h	member:structure	itimerspec.it_interval	
-posix	time.h	member:structure	itimerspec.it_value	
+posix	time.h	member:structure	itimerspec.it_interval	CX
+posix	time.h	member:structure	itimerspec.it_value	CX
 posix	time.h	member:structure	timespec.tv_nsec	
 posix	time.h	member:structure	timespec.tv_sec	
 posix	time.h	member:structure	tm.tm_gmtoff	
@@ -4847,16 +4847,16 @@ posix	time.h	member:structure	tm.tm_wday
 posix	time.h	member:structure	tm.tm_yday	
 posix	time.h	member:structure	tm.tm_year	
 posix	time.h	member:structure	tm.tm_zone	
-posix	time.h	structure	itimerspec	
+posix	time.h	structure	itimerspec	CX
 posix	time.h	structure	timespec	
 posix	time.h	structure	tm	
 posix	time.h	type	clock_t	
-posix	time.h	type	clockid_t	
-posix	time.h	type	locale_t	
-posix	time.h	type	pid_t	
+posix	time.h	type	clockid_t	CX
+posix	time.h	type	locale_t	CX
+posix	time.h	type	pid_t	CPT
 posix	time.h	type	size_t	
 posix	time.h	type	time_t	
-posix	time.h	type	timer_t	
+posix	time.h	type	timer_t	CX
 posix	uchar.h	const	char16_t	
 posix	uchar.h	const	char32_t	
 posix	uchar.h	const	mbstate_t	
@@ -4865,11 +4865,11 @@ posix	uchar.h	func	c16rtomb
 posix	uchar.h	func	c32rtomb	
 posix	uchar.h	func	mbrtoc16	
 posix	uchar.h	func	mbrtoc32	
-posix	unistd.h	const	F_LOCK	
+posix	unistd.h	const	F_LOCK	XSI
 posix	unistd.h	const	F_OK	
-posix	unistd.h	const	F_TEST	
-posix	unistd.h	const	F_TLOCK	
-posix	unistd.h	const	F_ULOCK	
+posix	unistd.h	const	F_TEST	XSI
+posix	unistd.h	const	F_TLOCK	XSI
+posix	unistd.h	const	F_ULOCK	XSI
 posix	unistd.h	const	NULL	
 posix	unistd.h	const	POSIX_CLOSE_RESTART	
 posix	unistd.h	const	R_OK	
@@ -4941,68 +4941,68 @@ posix	unistd.h	const	_PC_TIMESTAMP_RESOLUTION
 posix	unistd.h	const	_PC_VDISABLE	
 posix	unistd.h	const	_POSIX2_CHAR_TERM	
 posix	unistd.h	const	_POSIX2_C_BIND	
-posix	unistd.h	const	_POSIX2_C_DEV	
-posix	unistd.h	const	_POSIX2_FORT_RUN	
+posix	unistd.h	const	_POSIX2_C_DEV	CD
+posix	unistd.h	const	_POSIX2_FORT_RUN	FR
 posix	unistd.h	const	_POSIX2_LOCALEDEF	
-posix	unistd.h	const	_POSIX2_SW_DEV	
+posix	unistd.h	const	_POSIX2_SW_DEV	SD
 posix	unistd.h	const	_POSIX2_SYMLINKS	
-posix	unistd.h	const	_POSIX2_UPE	
+posix	unistd.h	const	_POSIX2_UPE	UP
 posix	unistd.h	const	_POSIX2_VERSION	
-posix	unistd.h	const	_POSIX_ADVISORY_INFO	
+posix	unistd.h	const	_POSIX_ADVISORY_INFO	ADV
 posix	unistd.h	const	_POSIX_ASYNCHRONOUS_IO	
 posix	unistd.h	const	_POSIX_ASYNC_IO	
 posix	unistd.h	const	_POSIX_BARRIERS	
 posix	unistd.h	const	_POSIX_CHOWN_RESTRICTED	
 posix	unistd.h	const	_POSIX_CLOCK_SELECTION	
-posix	unistd.h	const	_POSIX_CPUTIME	
-posix	unistd.h	const	_POSIX_DEVICE_CONTROL	
+posix	unistd.h	const	_POSIX_CPUTIME	CPT
+posix	unistd.h	const	_POSIX_DEVICE_CONTROL	DC
 posix	unistd.h	const	_POSIX_FALLOC	
-posix	unistd.h	const	_POSIX_FSYNC	
-posix	unistd.h	const	_POSIX_IPV6	
+posix	unistd.h	const	_POSIX_FSYNC	FSC
+posix	unistd.h	const	_POSIX_IPV6	IP6
 posix	unistd.h	const	_POSIX_JOB_CONTROL	
 posix	unistd.h	const	_POSIX_MAPPED_FILES	
-posix	unistd.h	const	_POSIX_MEMLOCK	
-posix	unistd.h	const	_POSIX_MEMLOCK_RANGE	
+posix	unistd.h	const	_POSIX_MEMLOCK	ML
+posix	unistd.h	const	_POSIX_MEMLOCK_RANGE	MLR
 posix	unistd.h	const	_POSIX_MEMORY_PROTECTION	
-posix	unistd.h	const	_POSIX_MESSAGE_PASSING	
+posix	unistd.h	const	_POSIX_MESSAGE_PASSING	MSG
 posix	unistd.h	const	_POSIX_MONOTONIC_CLOCK	
 posix	unistd.h	const	_POSIX_NO_TRUNC	
-posix	unistd.h	const	_POSIX_PRIORITIZED_IO	
-posix	unistd.h	const	_POSIX_PRIORITY_SCHEDULING	
+posix	unistd.h	const	_POSIX_PRIORITIZED_IO	PIO
+posix	unistd.h	const	_POSIX_PRIORITY_SCHEDULING	PS
 posix	unistd.h	const	_POSIX_PRIO_IO	
-posix	unistd.h	const	_POSIX_RAW_SOCKETS	
+posix	unistd.h	const	_POSIX_RAW_SOCKETS	RS
 posix	unistd.h	const	_POSIX_READER_WRITER_LOCKS	
 posix	unistd.h	const	_POSIX_REALTIME_SIGNALS	
 posix	unistd.h	const	_POSIX_REGEXP	
 posix	unistd.h	const	_POSIX_SAVED_IDS	
 posix	unistd.h	const	_POSIX_SEMAPHORES	
-posix	unistd.h	const	_POSIX_SHARED_MEMORY_OBJECTS	
+posix	unistd.h	const	_POSIX_SHARED_MEMORY_OBJECTS	SHM
 posix	unistd.h	const	_POSIX_SHELL	
-posix	unistd.h	const	_POSIX_SPAWN	
+posix	unistd.h	const	_POSIX_SPAWN	SPN
 posix	unistd.h	const	_POSIX_SPIN_LOCKS	
-posix	unistd.h	const	_POSIX_SPORADIC_SERVER	
-posix	unistd.h	const	_POSIX_SYNCHRONIZED_IO	
+posix	unistd.h	const	_POSIX_SPORADIC_SERVER	SS
+posix	unistd.h	const	_POSIX_SYNCHRONIZED_IO	SIO
 posix	unistd.h	const	_POSIX_SYNC_IO	
 posix	unistd.h	const	_POSIX_THREADS	
-posix	unistd.h	const	_POSIX_THREAD_ATTR_STACKADDR	
-posix	unistd.h	const	_POSIX_THREAD_ATTR_STACKSIZE	
-posix	unistd.h	const	_POSIX_THREAD_CPUTIME	
-posix	unistd.h	const	_POSIX_THREAD_PRIORITY_SCHEDULING	
-posix	unistd.h	const	_POSIX_THREAD_PRIO_INHERIT	
-posix	unistd.h	const	_POSIX_THREAD_PRIO_PROTECT	
-posix	unistd.h	const	_POSIX_THREAD_PROCESS_SHARED	
-posix	unistd.h	const	_POSIX_THREAD_ROBUST_PRIO_INHERIT	
-posix	unistd.h	const	_POSIX_THREAD_ROBUST_PRIO_PROTECT	
+posix	unistd.h	const	_POSIX_THREAD_ATTR_STACKADDR	TSA
+posix	unistd.h	const	_POSIX_THREAD_ATTR_STACKSIZE	TSS
+posix	unistd.h	const	_POSIX_THREAD_CPUTIME	TCT
+posix	unistd.h	const	_POSIX_THREAD_PRIORITY_SCHEDULING	TPS
+posix	unistd.h	const	_POSIX_THREAD_PRIO_INHERIT	TPI
+posix	unistd.h	const	_POSIX_THREAD_PRIO_PROTECT	TPP
+posix	unistd.h	const	_POSIX_THREAD_PROCESS_SHARED	TSH
+posix	unistd.h	const	_POSIX_THREAD_ROBUST_PRIO_INHERIT	RPI
+posix	unistd.h	const	_POSIX_THREAD_ROBUST_PRIO_PROTECT	RPP
 posix	unistd.h	const	_POSIX_THREAD_SAFE_FUNCTIONS	
-posix	unistd.h	const	_POSIX_THREAD_SPORADIC_SERVER	
+posix	unistd.h	const	_POSIX_THREAD_SPORADIC_SERVER	TSP
 posix	unistd.h	const	_POSIX_TIMEOUTS	
 posix	unistd.h	const	_POSIX_TIMERS	
 posix	unistd.h	const	_POSIX_TIMESTAMP_RESOLUTION	
-posix	unistd.h	const	_POSIX_TYPED_MEMORY_OBJECTS	
-posix	unistd.h	const	_POSIX_V7_ILP32_OFF32	
-posix	unistd.h	const	_POSIX_V7_ILP32_OFFBIG	
-posix	unistd.h	const	_POSIX_V7_LP64_OFF64	
-posix	unistd.h	const	_POSIX_V7_LPBIG_OFFBIG	
+posix	unistd.h	const	_POSIX_TYPED_MEMORY_OBJECTS	TYM
+posix	unistd.h	const	_POSIX_V7_ILP32_OFF32	OB
+posix	unistd.h	const	_POSIX_V7_ILP32_OFFBIG	OB
+posix	unistd.h	const	_POSIX_V7_LP64_OFF64	OB
+posix	unistd.h	const	_POSIX_V7_LPBIG_OFFBIG	OB
 posix	unistd.h	const	_POSIX_V8_ILP32_OFF32	
 posix	unistd.h	const	_POSIX_V8_ILP32_OFFBIG	
 posix	unistd.h	const	_POSIX_V8_LP64_OFF64	
@@ -5122,14 +5122,14 @@ posix	unistd.h	const	_SC_XOPEN_SHM
 posix	unistd.h	const	_SC_XOPEN_UNIX	
 posix	unistd.h	const	_SC_XOPEN_UUCP	
 posix	unistd.h	const	_SC_XOPEN_VERSION	
-posix	unistd.h	const	_XOPEN_CRYPT	
+posix	unistd.h	const	_XOPEN_CRYPT	XSI
 posix	unistd.h	const	_XOPEN_ENH_I18N	XSI
 posix	unistd.h	const	_XOPEN_REALTIME	XSI
 posix	unistd.h	const	_XOPEN_REALTIME_THREADS	XSI
 posix	unistd.h	const	_XOPEN_SHM	XSI
 posix	unistd.h	const	_XOPEN_UNIX	XSI
-posix	unistd.h	const	_XOPEN_UUCP	
-posix	unistd.h	const	_XOPEN_VERSION	
+posix	unistd.h	const	_XOPEN_UUCP	UU
+posix	unistd.h	const	_XOPEN_VERSION	XSI
 posix	unistd.h	func	_Fork	
 posix	unistd.h	func	_exit	
 posix	unistd.h	func	access	
@@ -5142,7 +5142,7 @@ posix	unistd.h	func	crypt	XSI
 posix	unistd.h	func	dup	
 posix	unistd.h	func	dup2	
 posix	unistd.h	func	dup3	
-posix	unistd.h	func	encrypt	
+posix	unistd.h	func	encrypt	OB|XSI
 posix	unistd.h	func	execl	
 posix	unistd.h	func	execle	
 posix	unistd.h	func	execlp	
@@ -5227,38 +5227,38 @@ posix	unistd.h	type	pid_t
 posix	unistd.h	type	size_t	
 posix	unistd.h	type	ssize_t	
 posix	unistd.h	type	uid_t	
-posix	utmpx.h	const	BOOT_TIME	
-posix	utmpx.h	const	DEAD_PROCESS	
-posix	utmpx.h	const	EMPTY	
-posix	utmpx.h	const	INIT_PROCESS	
-posix	utmpx.h	const	LOGIN_PROCESS	
-posix	utmpx.h	const	NEW_TIME	
-posix	utmpx.h	const	OLD_TIME	
-posix	utmpx.h	const	USER_PROCESS	
-posix	utmpx.h	func	endutxent	
-posix	utmpx.h	func	getutxent	
-posix	utmpx.h	func	getutxid	
-posix	utmpx.h	func	getutxline	
-posix	utmpx.h	func	pututxline	
-posix	utmpx.h	func	setutxent	
-posix	utmpx.h	member:structure	utmpx.ut_id	
-posix	utmpx.h	member:structure	utmpx.ut_line	
-posix	utmpx.h	member:structure	utmpx.ut_pid	
-posix	utmpx.h	member:structure	utmpx.ut_tv	
-posix	utmpx.h	member:structure	utmpx.ut_type	
-posix	utmpx.h	member:structure	utmpx.ut_user	
-posix	utmpx.h	structure	timeval	
-posix	utmpx.h	structure	utmpx	
-posix	utmpx.h	type	pid_t	
-posix	wchar.h	const	FILE	
+posix	utmpx.h	const	BOOT_TIME	XSI
+posix	utmpx.h	const	DEAD_PROCESS	XSI
+posix	utmpx.h	const	EMPTY	XSI
+posix	utmpx.h	const	INIT_PROCESS	XSI
+posix	utmpx.h	const	LOGIN_PROCESS	XSI
+posix	utmpx.h	const	NEW_TIME	XSI
+posix	utmpx.h	const	OLD_TIME	XSI
+posix	utmpx.h	const	USER_PROCESS	XSI
+posix	utmpx.h	func	endutxent	XSI
+posix	utmpx.h	func	getutxent	XSI
+posix	utmpx.h	func	getutxid	XSI
+posix	utmpx.h	func	getutxline	XSI
+posix	utmpx.h	func	pututxline	XSI
+posix	utmpx.h	func	setutxent	XSI
+posix	utmpx.h	member:structure	utmpx.ut_id	XSI
+posix	utmpx.h	member:structure	utmpx.ut_line	XSI
+posix	utmpx.h	member:structure	utmpx.ut_pid	XSI
+posix	utmpx.h	member:structure	utmpx.ut_tv	XSI
+posix	utmpx.h	member:structure	utmpx.ut_type	XSI
+posix	utmpx.h	member:structure	utmpx.ut_user	XSI
+posix	utmpx.h	structure	timeval	XSI
+posix	utmpx.h	structure	utmpx	XSI
+posix	utmpx.h	type	pid_t	XSI
+posix	wchar.h	const	FILE	CX
 posix	wchar.h	const	NULL	
 posix	wchar.h	const	WCHAR_MAX	
 posix	wchar.h	const	WCHAR_MIN	
 posix	wchar.h	const	WEOF	
-posix	wchar.h	const	locale_t	
+posix	wchar.h	const	locale_t	CX
 posix	wchar.h	const	mbstate_t	
 posix	wchar.h	const	size_t	
-posix	wchar.h	const	va_list	
+posix	wchar.h	const	va_list	CX
 posix	wchar.h	const	wchar_t	
 posix	wchar.h	const	wint_t	
 posix	wchar.h	func	btowc	
@@ -5377,7 +5377,7 @@ posix	wctype.h	func	wctrans
 posix	wctype.h	func	wctrans_l	CX
 posix	wctype.h	func	wctype	
 posix	wctype.h	func	wctype_l	CX
-posix	wctype.h	type	locale_t	
+posix	wctype.h	type	locale_t	CX
 posix	wordexp.h	const	WRDE_APPEND	
 posix	wordexp.h	const	WRDE_BADCHAR	
 posix	wordexp.h	const	WRDE_BADVAL	

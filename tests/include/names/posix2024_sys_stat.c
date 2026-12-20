@@ -86,79 +86,74 @@ typedef __typeof__(S_TYPEISSEM) *n_22;
 #ifndef S_TYPEISSHM
 typedef __typeof__(S_TYPEISSHM) *n_23;
 #endif
-#ifndef S_TYPEISTMO
-typedef __typeof__(S_TYPEISTMO) *n_24;
-#endif
 #ifndef UTIME_NOW
-typedef __typeof__(UTIME_NOW) *n_25;
+typedef __typeof__(UTIME_NOW) *n_24;
 #endif
 #ifndef UTIME_OMIT
-typedef __typeof__(UTIME_OMIT) *n_26;
+typedef __typeof__(UTIME_OMIT) *n_25;
 #endif
 #ifndef chmod
-typedef __typeof__(chmod) *n_27;
+typedef __typeof__(chmod) *n_26;
 #endif
 #ifndef fchmod
-typedef __typeof__(fchmod) *n_28;
+typedef __typeof__(fchmod) *n_27;
 #endif
 #ifndef fchmodat
-typedef __typeof__(fchmodat) *n_29;
+typedef __typeof__(fchmodat) *n_28;
 #endif
 #ifndef fstat
-typedef __typeof__(fstat) *n_30;
+typedef __typeof__(fstat) *n_29;
 #endif
 #ifndef fstatat
-typedef __typeof__(fstatat) *n_31;
+typedef __typeof__(fstatat) *n_30;
 #endif
 #ifndef futimens
-typedef __typeof__(futimens) *n_32;
+typedef __typeof__(futimens) *n_31;
 #endif
 #ifndef lstat
-typedef __typeof__(lstat) *n_33;
+typedef __typeof__(lstat) *n_32;
 #endif
 #ifndef mkdir
-typedef __typeof__(mkdir) *n_34;
+typedef __typeof__(mkdir) *n_33;
 #endif
 #ifndef mkdirat
-typedef __typeof__(mkdirat) *n_35;
+typedef __typeof__(mkdirat) *n_34;
 #endif
 #ifndef mkfifo
-typedef __typeof__(mkfifo) *n_36;
+typedef __typeof__(mkfifo) *n_35;
 #endif
 #ifndef mkfifoat
-typedef __typeof__(mkfifoat) *n_37;
+typedef __typeof__(mkfifoat) *n_36;
 #endif
 #ifndef stat
-typedef __typeof__(stat) *n_38;
+typedef __typeof__(stat) *n_37;
 #endif
 #ifndef umask
-typedef __typeof__(umask) *n_39;
+typedef __typeof__(umask) *n_38;
 #endif
 #ifndef utimensat
-typedef __typeof__(utimensat) *n_40;
+typedef __typeof__(utimensat) *n_39;
 #endif
-typedef __typeof__(((struct stat *)0)->st_atim) *n_41;
-typedef __typeof__(((struct stat *)0)->st_ctim) *n_42;
-typedef __typeof__(((struct stat *)0)->st_dev) *n_43;
-typedef __typeof__(((struct stat *)0)->st_gid) *n_44;
-typedef __typeof__(((struct stat *)0)->st_ino) *n_45;
-typedef __typeof__(((struct stat *)0)->st_mode) *n_46;
-typedef __typeof__(((struct stat *)0)->st_mtim) *n_47;
-typedef __typeof__(((struct stat *)0)->st_nlink) *n_48;
-typedef __typeof__(((struct stat *)0)->st_size) *n_49;
-typedef __typeof__(((struct stat *)0)->st_uid) *n_50;
-typedef char n_51[sizeof(struct stat)];
-typedef char n_52[sizeof(struct timespec)];
-typedef blkcnt_t *n_53;
-typedef blksize_t *n_54;
-typedef dev_t *n_55;
-typedef gid_t *n_56;
-typedef ino_t *n_57;
-typedef mode_t *n_58;
-typedef nlink_t *n_59;
-typedef off_t *n_60;
-typedef time_t *n_61;
-typedef uid_t *n_62;
+typedef __typeof__(((struct stat *)0)->st_atim) *n_40;
+typedef __typeof__(((struct stat *)0)->st_ctim) *n_41;
+typedef __typeof__(((struct stat *)0)->st_dev) *n_42;
+typedef __typeof__(((struct stat *)0)->st_gid) *n_43;
+typedef __typeof__(((struct stat *)0)->st_ino) *n_44;
+typedef __typeof__(((struct stat *)0)->st_mode) *n_45;
+typedef __typeof__(((struct stat *)0)->st_mtim) *n_46;
+typedef __typeof__(((struct stat *)0)->st_nlink) *n_47;
+typedef __typeof__(((struct stat *)0)->st_size) *n_48;
+typedef __typeof__(((struct stat *)0)->st_uid) *n_49;
+typedef char n_50[sizeof(struct stat)];
+typedef char n_51[sizeof(struct timespec)];
+typedef dev_t *n_52;
+typedef gid_t *n_53;
+typedef ino_t *n_54;
+typedef mode_t *n_55;
+typedef nlink_t *n_56;
+typedef off_t *n_57;
+typedef time_t *n_58;
+typedef uid_t *n_59;
 #ifndef chmod
 typedef int (*p_0)(const char *, mode_t);
 static p_0 q_0 __attribute__((__unused__)) = &chmod;

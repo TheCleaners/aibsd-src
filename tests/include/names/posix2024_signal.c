@@ -89,289 +89,250 @@ typedef __typeof__(ILL_PRVOPC) *n_23;
 #ifndef ILL_PRVREG
 typedef __typeof__(ILL_PRVREG) *n_24;
 #endif
-#ifndef MINSIGSTKSZ
-typedef __typeof__(MINSIGSTKSZ) *n_25;
-#endif
 #ifndef SA_NOCLDSTOP
-typedef __typeof__(SA_NOCLDSTOP) *n_26;
-#endif
-#ifndef SA_NOCLDWAIT
-typedef __typeof__(SA_NOCLDWAIT) *n_27;
+typedef __typeof__(SA_NOCLDSTOP) *n_25;
 #endif
 #ifndef SA_NODEFER
-typedef __typeof__(SA_NODEFER) *n_28;
-#endif
-#ifndef SA_ONSTACK
-typedef __typeof__(SA_ONSTACK) *n_29;
+typedef __typeof__(SA_NODEFER) *n_26;
 #endif
 #ifndef SA_RESETHAND
-typedef __typeof__(SA_RESETHAND) *n_30;
+typedef __typeof__(SA_RESETHAND) *n_27;
 #endif
 #ifndef SA_RESTART
-typedef __typeof__(SA_RESTART) *n_31;
+typedef __typeof__(SA_RESTART) *n_28;
 #endif
 #ifndef SA_SIGINFO
-typedef __typeof__(SA_SIGINFO) *n_32;
+typedef __typeof__(SA_SIGINFO) *n_29;
 #endif
 #ifndef SEGV_ACCERR
-typedef __typeof__(SEGV_ACCERR) *n_33;
+typedef __typeof__(SEGV_ACCERR) *n_30;
 #endif
 #ifndef SEGV_MAPERR
-typedef __typeof__(SEGV_MAPERR) *n_34;
+typedef __typeof__(SEGV_MAPERR) *n_31;
 #endif
 #ifndef SIG2STR_MAX
-typedef __typeof__(SIG2STR_MAX) *n_35;
+typedef __typeof__(SIG2STR_MAX) *n_32;
 #endif
 #ifndef SIGABRT
-typedef __typeof__(SIGABRT) *n_36;
+typedef __typeof__(SIGABRT) *n_33;
 #endif
 #ifndef SIGALRM
-typedef __typeof__(SIGALRM) *n_37;
+typedef __typeof__(SIGALRM) *n_34;
 #endif
 #ifndef SIGBUS
-typedef __typeof__(SIGBUS) *n_38;
+typedef __typeof__(SIGBUS) *n_35;
 #endif
 #ifndef SIGCHLD
-typedef __typeof__(SIGCHLD) *n_39;
+typedef __typeof__(SIGCHLD) *n_36;
 #endif
 #ifndef SIGCONT
-typedef __typeof__(SIGCONT) *n_40;
+typedef __typeof__(SIGCONT) *n_37;
 #endif
 #ifndef SIGEV_NONE
-typedef __typeof__(SIGEV_NONE) *n_41;
+typedef __typeof__(SIGEV_NONE) *n_38;
 #endif
 #ifndef SIGEV_SIGNAL
-typedef __typeof__(SIGEV_SIGNAL) *n_42;
+typedef __typeof__(SIGEV_SIGNAL) *n_39;
 #endif
 #ifndef SIGEV_THREAD
-typedef __typeof__(SIGEV_THREAD) *n_43;
+typedef __typeof__(SIGEV_THREAD) *n_40;
 #endif
 #ifndef SIGFPE
-typedef __typeof__(SIGFPE) *n_44;
+typedef __typeof__(SIGFPE) *n_41;
 #endif
 #ifndef SIGHUP
-typedef __typeof__(SIGHUP) *n_45;
+typedef __typeof__(SIGHUP) *n_42;
 #endif
 #ifndef SIGILL
-typedef __typeof__(SIGILL) *n_46;
+typedef __typeof__(SIGILL) *n_43;
 #endif
 #ifndef SIGINT
-typedef __typeof__(SIGINT) *n_47;
+typedef __typeof__(SIGINT) *n_44;
 #endif
 #ifndef SIGKILL
-typedef __typeof__(SIGKILL) *n_48;
+typedef __typeof__(SIGKILL) *n_45;
 #endif
 #ifndef SIGPIPE
-typedef __typeof__(SIGPIPE) *n_49;
+typedef __typeof__(SIGPIPE) *n_46;
 #endif
 #ifndef SIGQUIT
-typedef __typeof__(SIGQUIT) *n_50;
+typedef __typeof__(SIGQUIT) *n_47;
 #endif
 #ifndef SIGSEGV
-typedef __typeof__(SIGSEGV) *n_51;
-#endif
-#ifndef SIGSTKSZ
-typedef __typeof__(SIGSTKSZ) *n_52;
+typedef __typeof__(SIGSEGV) *n_48;
 #endif
 #ifndef SIGSTOP
-typedef __typeof__(SIGSTOP) *n_53;
-#endif
-#ifndef SIGSYS
-typedef __typeof__(SIGSYS) *n_54;
+typedef __typeof__(SIGSTOP) *n_49;
 #endif
 #ifndef SIGTERM
-typedef __typeof__(SIGTERM) *n_55;
-#endif
-#ifndef SIGTRAP
-typedef __typeof__(SIGTRAP) *n_56;
+typedef __typeof__(SIGTERM) *n_50;
 #endif
 #ifndef SIGTSTP
-typedef __typeof__(SIGTSTP) *n_57;
+typedef __typeof__(SIGTSTP) *n_51;
 #endif
 #ifndef SIGTTIN
-typedef __typeof__(SIGTTIN) *n_58;
+typedef __typeof__(SIGTTIN) *n_52;
 #endif
 #ifndef SIGTTOU
-typedef __typeof__(SIGTTOU) *n_59;
+typedef __typeof__(SIGTTOU) *n_53;
 #endif
 #ifndef SIGURG
-typedef __typeof__(SIGURG) *n_60;
+typedef __typeof__(SIGURG) *n_54;
 #endif
 #ifndef SIGUSR1
-typedef __typeof__(SIGUSR1) *n_61;
+typedef __typeof__(SIGUSR1) *n_55;
 #endif
 #ifndef SIGUSR2
-typedef __typeof__(SIGUSR2) *n_62;
-#endif
-#ifndef SIGVTALRM
-typedef __typeof__(SIGVTALRM) *n_63;
+typedef __typeof__(SIGUSR2) *n_56;
 #endif
 #ifndef SIGWINCH
-typedef __typeof__(SIGWINCH) *n_64;
-#endif
-#ifndef SIGXCPU
-typedef __typeof__(SIGXCPU) *n_65;
-#endif
-#ifndef SIGXFSZ
-typedef __typeof__(SIGXFSZ) *n_66;
+typedef __typeof__(SIGWINCH) *n_57;
 #endif
 #ifndef SIG_BLOCK
-typedef __typeof__(SIG_BLOCK) *n_67;
+typedef __typeof__(SIG_BLOCK) *n_58;
 #endif
 #ifndef SIG_DFL
-typedef __typeof__(SIG_DFL) *n_68;
+typedef __typeof__(SIG_DFL) *n_59;
 #endif
 #ifndef SIG_ERR
-typedef __typeof__(SIG_ERR) *n_69;
+typedef __typeof__(SIG_ERR) *n_60;
 #endif
 #ifndef SIG_IGN
-typedef __typeof__(SIG_IGN) *n_70;
+typedef __typeof__(SIG_IGN) *n_61;
 #endif
 #ifndef SIG_SETMASK
-typedef __typeof__(SIG_SETMASK) *n_71;
+typedef __typeof__(SIG_SETMASK) *n_62;
 #endif
 #ifndef SIG_UNBLOCK
-typedef __typeof__(SIG_UNBLOCK) *n_72;
+typedef __typeof__(SIG_UNBLOCK) *n_63;
 #endif
 #ifndef SI_ASYNCIO
-typedef __typeof__(SI_ASYNCIO) *n_73;
+typedef __typeof__(SI_ASYNCIO) *n_64;
 #endif
 #ifndef SI_MESGQ
-typedef __typeof__(SI_MESGQ) *n_74;
+typedef __typeof__(SI_MESGQ) *n_65;
 #endif
 #ifndef SI_QUEUE
-typedef __typeof__(SI_QUEUE) *n_75;
+typedef __typeof__(SI_QUEUE) *n_66;
 #endif
 #ifndef SI_TIMER
-typedef __typeof__(SI_TIMER) *n_76;
+typedef __typeof__(SI_TIMER) *n_67;
 #endif
 #ifndef SI_USER
-typedef __typeof__(SI_USER) *n_77;
-#endif
-#ifndef SS_DISABLE
-typedef __typeof__(SS_DISABLE) *n_78;
-#endif
-#ifndef SS_ONSTACK
-typedef __typeof__(SS_ONSTACK) *n_79;
-#endif
-#ifndef TRAP_BRKPT
-typedef __typeof__(TRAP_BRKPT) *n_80;
-#endif
-#ifndef TRAP_TRACE
-typedef __typeof__(TRAP_TRACE) *n_81;
+typedef __typeof__(SI_USER) *n_68;
 #endif
 #ifndef pid_t
-typedef __typeof__(pid_t) *n_82;
+typedef __typeof__(pid_t) *n_69;
 #endif
 #ifndef sig_atomic_t
-typedef __typeof__(sig_atomic_t) *n_83;
+typedef __typeof__(sig_atomic_t) *n_70;
 #endif
 #ifndef sigset_t
-typedef __typeof__(sigset_t) *n_84;
+typedef __typeof__(sigset_t) *n_71;
 #endif
 #ifndef kill
-typedef __typeof__(kill) *n_85;
+typedef __typeof__(kill) *n_72;
 #endif
 #ifndef psiginfo
-typedef __typeof__(psiginfo) *n_86;
+typedef __typeof__(psiginfo) *n_73;
 #endif
 #ifndef psignal
-typedef __typeof__(psignal) *n_87;
+typedef __typeof__(psignal) *n_74;
 #endif
 #ifndef pthread_kill
-typedef __typeof__(pthread_kill) *n_88;
+typedef __typeof__(pthread_kill) *n_75;
 #endif
 #ifndef pthread_sigmask
-typedef __typeof__(pthread_sigmask) *n_89;
+typedef __typeof__(pthread_sigmask) *n_76;
 #endif
 #ifndef raise
-typedef __typeof__(raise) *n_90;
+typedef __typeof__(raise) *n_77;
 #endif
 #ifndef sig2str
-typedef __typeof__(sig2str) *n_91;
+typedef __typeof__(sig2str) *n_78;
 #endif
 #ifndef sigaction
-typedef __typeof__(sigaction) *n_92;
+typedef __typeof__(sigaction) *n_79;
 #endif
 #ifndef sigaddset
-typedef __typeof__(sigaddset) *n_93;
+typedef __typeof__(sigaddset) *n_80;
 #endif
 #ifndef sigdelset
-typedef __typeof__(sigdelset) *n_94;
+typedef __typeof__(sigdelset) *n_81;
 #endif
 #ifndef sigemptyset
-typedef __typeof__(sigemptyset) *n_95;
+typedef __typeof__(sigemptyset) *n_82;
 #endif
 #ifndef sigfillset
-typedef __typeof__(sigfillset) *n_96;
+typedef __typeof__(sigfillset) *n_83;
 #endif
 #ifndef sigismember
-typedef __typeof__(sigismember) *n_97;
+typedef __typeof__(sigismember) *n_84;
 #endif
 #ifndef signal
-typedef __typeof__(signal) *n_98;
+typedef __typeof__(signal) *n_85;
 #endif
 #ifndef sigpending
-typedef __typeof__(sigpending) *n_99;
+typedef __typeof__(sigpending) *n_86;
 #endif
 #ifndef sigprocmask
-typedef __typeof__(sigprocmask) *n_100;
+typedef __typeof__(sigprocmask) *n_87;
 #endif
 #ifndef sigqueue
-typedef __typeof__(sigqueue) *n_101;
+typedef __typeof__(sigqueue) *n_88;
 #endif
 #ifndef sigsuspend
-typedef __typeof__(sigsuspend) *n_102;
+typedef __typeof__(sigsuspend) *n_89;
 #endif
 #ifndef sigtimedwait
-typedef __typeof__(sigtimedwait) *n_103;
+typedef __typeof__(sigtimedwait) *n_90;
 #endif
 #ifndef sigwait
-typedef __typeof__(sigwait) *n_104;
+typedef __typeof__(sigwait) *n_91;
 #endif
 #ifndef sigwaitinfo
-typedef __typeof__(sigwaitinfo) *n_105;
+typedef __typeof__(sigwaitinfo) *n_92;
 #endif
 #ifndef str2sig
-typedef __typeof__(str2sig) *n_106;
+typedef __typeof__(str2sig) *n_93;
 #endif
-typedef __typeof__(((struct sigaction *)0)->sa_flags) *n_107;
-typedef __typeof__(((struct sigaction *)0)->sa_handler) *n_108;
-typedef __typeof__(((struct sigaction *)0)->sa_mask) *n_109;
-typedef __typeof__(((struct sigaction *)0)->sa_sigaction) *n_110;
-typedef __typeof__(((struct sigevent *)0)->sigev_notify) *n_111;
-typedef __typeof__(((struct sigevent *)0)->sigev_notify_attributes) *n_112;
-typedef __typeof__(((struct sigevent *)0)->sigev_notify_function) *n_113;
-typedef __typeof__(((struct sigevent *)0)->sigev_signo) *n_114;
-typedef __typeof__(((struct sigevent *)0)->sigev_value) *n_115;
-typedef __typeof__(((siginfo_t *)0)->si_addr) *n_116;
-typedef __typeof__(((siginfo_t *)0)->si_code) *n_117;
-typedef __typeof__(((siginfo_t *)0)->si_pid) *n_118;
-typedef __typeof__(((siginfo_t *)0)->si_signo) *n_119;
-typedef __typeof__(((siginfo_t *)0)->si_status) *n_120;
-typedef __typeof__(((siginfo_t *)0)->si_uid) *n_121;
-typedef __typeof__(((siginfo_t *)0)->si_value) *n_122;
-typedef __typeof__(((stack_t *)0)->ss_flags) *n_123;
-typedef __typeof__(((stack_t *)0)->ss_size) *n_124;
-typedef __typeof__(((stack_t *)0)->ss_sp) *n_125;
-typedef __typeof__(((ucontext_t *)0)->uc_link) *n_126;
-typedef __typeof__(((ucontext_t *)0)->uc_mcontext) *n_127;
-typedef __typeof__(((ucontext_t *)0)->uc_sigmask) *n_128;
-typedef __typeof__(((ucontext_t *)0)->uc_stack) *n_129;
-typedef __typeof__(((union sigval *)0)->sival_int) *n_130;
-typedef __typeof__(((union sigval *)0)->sival_ptr) *n_131;
-typedef char n_132[sizeof(struct sigaction)];
-typedef char n_133[sizeof(struct sigevent)];
-typedef char n_134[sizeof(struct timespec)];
-typedef mcontext_t *n_135;
-typedef pthread_attr_t *n_136;
-typedef pthread_t *n_137;
-typedef size_t *n_138;
-typedef uid_t *n_139;
-typedef char n_140[sizeof(siginfo_t)];
-typedef char n_141[sizeof(stack_t)];
-typedef char n_142[sizeof(ucontext_t)];
-typedef char n_143[sizeof(union sigval)];
+typedef __typeof__(((struct sigaction *)0)->sa_flags) *n_94;
+typedef __typeof__(((struct sigaction *)0)->sa_handler) *n_95;
+typedef __typeof__(((struct sigaction *)0)->sa_mask) *n_96;
+typedef __typeof__(((struct sigaction *)0)->sa_sigaction) *n_97;
+typedef __typeof__(((struct sigevent *)0)->sigev_notify) *n_98;
+typedef __typeof__(((struct sigevent *)0)->sigev_notify_attributes) *n_99;
+typedef __typeof__(((struct sigevent *)0)->sigev_notify_function) *n_100;
+typedef __typeof__(((struct sigevent *)0)->sigev_signo) *n_101;
+typedef __typeof__(((struct sigevent *)0)->sigev_value) *n_102;
+typedef __typeof__(((siginfo_t *)0)->si_addr) *n_103;
+typedef __typeof__(((siginfo_t *)0)->si_code) *n_104;
+typedef __typeof__(((siginfo_t *)0)->si_pid) *n_105;
+typedef __typeof__(((siginfo_t *)0)->si_signo) *n_106;
+typedef __typeof__(((siginfo_t *)0)->si_status) *n_107;
+typedef __typeof__(((siginfo_t *)0)->si_uid) *n_108;
+typedef __typeof__(((siginfo_t *)0)->si_value) *n_109;
+typedef __typeof__(((stack_t *)0)->ss_flags) *n_110;
+typedef __typeof__(((stack_t *)0)->ss_size) *n_111;
+typedef __typeof__(((stack_t *)0)->ss_sp) *n_112;
+typedef __typeof__(((ucontext_t *)0)->uc_link) *n_113;
+typedef __typeof__(((ucontext_t *)0)->uc_mcontext) *n_114;
+typedef __typeof__(((ucontext_t *)0)->uc_sigmask) *n_115;
+typedef __typeof__(((ucontext_t *)0)->uc_stack) *n_116;
+typedef __typeof__(((union sigval *)0)->sival_int) *n_117;
+typedef __typeof__(((union sigval *)0)->sival_ptr) *n_118;
+typedef char n_119[sizeof(struct sigaction)];
+typedef char n_120[sizeof(struct sigevent)];
+typedef char n_121[sizeof(struct timespec)];
+typedef mcontext_t *n_122;
+typedef pthread_attr_t *n_123;
+typedef pthread_t *n_124;
+typedef size_t *n_125;
+typedef uid_t *n_126;
+typedef char n_127[sizeof(siginfo_t)];
+typedef char n_128[sizeof(stack_t)];
+typedef char n_129[sizeof(ucontext_t)];
+typedef char n_130[sizeof(union sigval)];
 #ifndef kill
 typedef int (*p_0)(pid_t, int);
 static p_0 q_0 __attribute__((__unused__)) = &kill;

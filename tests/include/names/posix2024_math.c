@@ -53,674 +53,566 @@ typedef __typeof__(MATH_ERREXCEPT) *n_11;
 #ifndef MATH_ERRNO
 typedef __typeof__(MATH_ERRNO) *n_12;
 #endif
-#ifndef M_1_PI
-typedef __typeof__(M_1_PI) *n_13;
-#endif
-#ifndef M_1_PIl
-typedef __typeof__(M_1_PIl) *n_14;
-#endif
-#ifndef M_1_SQRTPI
-typedef __typeof__(M_1_SQRTPI) *n_15;
-#endif
-#ifndef M_1_SQRTPIl
-typedef __typeof__(M_1_SQRTPIl) *n_16;
-#endif
-#ifndef M_2_PI
-typedef __typeof__(M_2_PI) *n_17;
-#endif
-#ifndef M_2_PIl
-typedef __typeof__(M_2_PIl) *n_18;
-#endif
-#ifndef M_2_SQRTPI
-typedef __typeof__(M_2_SQRTPI) *n_19;
-#endif
-#ifndef M_2_SQRTPIl
-typedef __typeof__(M_2_SQRTPIl) *n_20;
-#endif
-#ifndef M_E
-typedef __typeof__(M_E) *n_21;
-#endif
-#ifndef M_EGAMMA
-typedef __typeof__(M_EGAMMA) *n_22;
-#endif
-#ifndef M_EGAMMAl
-typedef __typeof__(M_EGAMMAl) *n_23;
-#endif
-#ifndef M_El
-typedef __typeof__(M_El) *n_24;
-#endif
-#ifndef M_LN10
-typedef __typeof__(M_LN10) *n_25;
-#endif
-#ifndef M_LN10l
-typedef __typeof__(M_LN10l) *n_26;
-#endif
-#ifndef M_LN2
-typedef __typeof__(M_LN2) *n_27;
-#endif
-#ifndef M_LN2l
-typedef __typeof__(M_LN2l) *n_28;
-#endif
-#ifndef M_LOG10E
-typedef __typeof__(M_LOG10E) *n_29;
-#endif
-#ifndef M_LOG10El
-typedef __typeof__(M_LOG10El) *n_30;
-#endif
-#ifndef M_LOG2E
-typedef __typeof__(M_LOG2E) *n_31;
-#endif
-#ifndef M_LOG2El
-typedef __typeof__(M_LOG2El) *n_32;
-#endif
-#ifndef M_PHI
-typedef __typeof__(M_PHI) *n_33;
-#endif
-#ifndef M_PHIl
-typedef __typeof__(M_PHIl) *n_34;
-#endif
-#ifndef M_PI
-typedef __typeof__(M_PI) *n_35;
-#endif
-#ifndef M_PI_2
-typedef __typeof__(M_PI_2) *n_36;
-#endif
-#ifndef M_PI_2l
-typedef __typeof__(M_PI_2l) *n_37;
-#endif
-#ifndef M_PI_4
-typedef __typeof__(M_PI_4) *n_38;
-#endif
-#ifndef M_PI_4l
-typedef __typeof__(M_PI_4l) *n_39;
-#endif
-#ifndef M_PIl
-typedef __typeof__(M_PIl) *n_40;
-#endif
-#ifndef M_SQRT1_2
-typedef __typeof__(M_SQRT1_2) *n_41;
-#endif
-#ifndef M_SQRT1_2l
-typedef __typeof__(M_SQRT1_2l) *n_42;
-#endif
-#ifndef M_SQRT1_3
-typedef __typeof__(M_SQRT1_3) *n_43;
-#endif
-#ifndef M_SQRT1_3l
-typedef __typeof__(M_SQRT1_3l) *n_44;
-#endif
-#ifndef M_SQRT2
-typedef __typeof__(M_SQRT2) *n_45;
-#endif
-#ifndef M_SQRT2l
-typedef __typeof__(M_SQRT2l) *n_46;
-#endif
-#ifndef M_SQRT3
-typedef __typeof__(M_SQRT3) *n_47;
-#endif
-#ifndef M_SQRT3l
-typedef __typeof__(M_SQRT3l) *n_48;
-#endif
 #ifndef NAN
-typedef __typeof__(NAN) *n_49;
+typedef __typeof__(NAN) *n_13;
 #endif
 #ifndef double_t
-typedef __typeof__(double_t) *n_50;
+typedef __typeof__(double_t) *n_14;
 #endif
 #ifndef float_t
-typedef __typeof__(float_t) *n_51;
+typedef __typeof__(float_t) *n_15;
 #endif
 #ifndef math_errhandling
-typedef __typeof__(math_errhandling) *n_52;
+typedef __typeof__(math_errhandling) *n_16;
 #endif
 #ifndef acos
-typedef __typeof__(acos) *n_53;
+typedef __typeof__(acos) *n_17;
 #endif
 #ifndef acosf
-typedef __typeof__(acosf) *n_54;
+typedef __typeof__(acosf) *n_18;
 #endif
 #ifndef acosh
-typedef __typeof__(acosh) *n_55;
+typedef __typeof__(acosh) *n_19;
 #endif
 #ifndef acoshf
-typedef __typeof__(acoshf) *n_56;
+typedef __typeof__(acoshf) *n_20;
 #endif
 #ifndef acoshl
-typedef __typeof__(acoshl) *n_57;
+typedef __typeof__(acoshl) *n_21;
 #endif
 #ifndef acosl
-typedef __typeof__(acosl) *n_58;
+typedef __typeof__(acosl) *n_22;
 #endif
 #ifndef asin
-typedef __typeof__(asin) *n_59;
+typedef __typeof__(asin) *n_23;
 #endif
 #ifndef asinf
-typedef __typeof__(asinf) *n_60;
+typedef __typeof__(asinf) *n_24;
 #endif
 #ifndef asinh
-typedef __typeof__(asinh) *n_61;
+typedef __typeof__(asinh) *n_25;
 #endif
 #ifndef asinhf
-typedef __typeof__(asinhf) *n_62;
+typedef __typeof__(asinhf) *n_26;
 #endif
 #ifndef asinhl
-typedef __typeof__(asinhl) *n_63;
+typedef __typeof__(asinhl) *n_27;
 #endif
 #ifndef asinl
-typedef __typeof__(asinl) *n_64;
+typedef __typeof__(asinl) *n_28;
 #endif
 #ifndef atan
-typedef __typeof__(atan) *n_65;
+typedef __typeof__(atan) *n_29;
 #endif
 #ifndef atan2
-typedef __typeof__(atan2) *n_66;
+typedef __typeof__(atan2) *n_30;
 #endif
 #ifndef atan2f
-typedef __typeof__(atan2f) *n_67;
+typedef __typeof__(atan2f) *n_31;
 #endif
 #ifndef atan2l
-typedef __typeof__(atan2l) *n_68;
+typedef __typeof__(atan2l) *n_32;
 #endif
 #ifndef atanf
-typedef __typeof__(atanf) *n_69;
+typedef __typeof__(atanf) *n_33;
 #endif
 #ifndef atanh
-typedef __typeof__(atanh) *n_70;
+typedef __typeof__(atanh) *n_34;
 #endif
 #ifndef atanhf
-typedef __typeof__(atanhf) *n_71;
+typedef __typeof__(atanhf) *n_35;
 #endif
 #ifndef atanhl
-typedef __typeof__(atanhl) *n_72;
+typedef __typeof__(atanhl) *n_36;
 #endif
 #ifndef atanl
-typedef __typeof__(atanl) *n_73;
+typedef __typeof__(atanl) *n_37;
 #endif
 #ifndef cbrt
-typedef __typeof__(cbrt) *n_74;
+typedef __typeof__(cbrt) *n_38;
 #endif
 #ifndef cbrtf
-typedef __typeof__(cbrtf) *n_75;
+typedef __typeof__(cbrtf) *n_39;
 #endif
 #ifndef cbrtl
-typedef __typeof__(cbrtl) *n_76;
+typedef __typeof__(cbrtl) *n_40;
 #endif
 #ifndef ceil
-typedef __typeof__(ceil) *n_77;
+typedef __typeof__(ceil) *n_41;
 #endif
 #ifndef ceilf
-typedef __typeof__(ceilf) *n_78;
+typedef __typeof__(ceilf) *n_42;
 #endif
 #ifndef ceill
-typedef __typeof__(ceill) *n_79;
+typedef __typeof__(ceill) *n_43;
 #endif
 #ifndef copysign
-typedef __typeof__(copysign) *n_80;
+typedef __typeof__(copysign) *n_44;
 #endif
 #ifndef copysignf
-typedef __typeof__(copysignf) *n_81;
+typedef __typeof__(copysignf) *n_45;
 #endif
 #ifndef copysignl
-typedef __typeof__(copysignl) *n_82;
+typedef __typeof__(copysignl) *n_46;
 #endif
 #ifndef cos
-typedef __typeof__(cos) *n_83;
+typedef __typeof__(cos) *n_47;
 #endif
 #ifndef cosf
-typedef __typeof__(cosf) *n_84;
+typedef __typeof__(cosf) *n_48;
 #endif
 #ifndef cosh
-typedef __typeof__(cosh) *n_85;
+typedef __typeof__(cosh) *n_49;
 #endif
 #ifndef coshf
-typedef __typeof__(coshf) *n_86;
+typedef __typeof__(coshf) *n_50;
 #endif
 #ifndef coshl
-typedef __typeof__(coshl) *n_87;
+typedef __typeof__(coshl) *n_51;
 #endif
 #ifndef cosl
-typedef __typeof__(cosl) *n_88;
+typedef __typeof__(cosl) *n_52;
 #endif
 #ifndef erf
-typedef __typeof__(erf) *n_89;
+typedef __typeof__(erf) *n_53;
 #endif
 #ifndef erfc
-typedef __typeof__(erfc) *n_90;
+typedef __typeof__(erfc) *n_54;
 #endif
 #ifndef erfcf
-typedef __typeof__(erfcf) *n_91;
+typedef __typeof__(erfcf) *n_55;
 #endif
 #ifndef erfcl
-typedef __typeof__(erfcl) *n_92;
+typedef __typeof__(erfcl) *n_56;
 #endif
 #ifndef erff
-typedef __typeof__(erff) *n_93;
+typedef __typeof__(erff) *n_57;
 #endif
 #ifndef erfl
-typedef __typeof__(erfl) *n_94;
+typedef __typeof__(erfl) *n_58;
 #endif
 #ifndef exp
-typedef __typeof__(exp) *n_95;
+typedef __typeof__(exp) *n_59;
 #endif
 #ifndef exp2
-typedef __typeof__(exp2) *n_96;
+typedef __typeof__(exp2) *n_60;
 #endif
 #ifndef exp2f
-typedef __typeof__(exp2f) *n_97;
+typedef __typeof__(exp2f) *n_61;
 #endif
 #ifndef exp2l
-typedef __typeof__(exp2l) *n_98;
+typedef __typeof__(exp2l) *n_62;
 #endif
 #ifndef expf
-typedef __typeof__(expf) *n_99;
+typedef __typeof__(expf) *n_63;
 #endif
 #ifndef expl
-typedef __typeof__(expl) *n_100;
+typedef __typeof__(expl) *n_64;
 #endif
 #ifndef expm1
-typedef __typeof__(expm1) *n_101;
+typedef __typeof__(expm1) *n_65;
 #endif
 #ifndef expm1f
-typedef __typeof__(expm1f) *n_102;
+typedef __typeof__(expm1f) *n_66;
 #endif
 #ifndef expm1l
-typedef __typeof__(expm1l) *n_103;
+typedef __typeof__(expm1l) *n_67;
 #endif
 #ifndef fabs
-typedef __typeof__(fabs) *n_104;
+typedef __typeof__(fabs) *n_68;
 #endif
 #ifndef fabsf
-typedef __typeof__(fabsf) *n_105;
+typedef __typeof__(fabsf) *n_69;
 #endif
 #ifndef fabsl
-typedef __typeof__(fabsl) *n_106;
+typedef __typeof__(fabsl) *n_70;
 #endif
 #ifndef fdim
-typedef __typeof__(fdim) *n_107;
+typedef __typeof__(fdim) *n_71;
 #endif
 #ifndef fdimf
-typedef __typeof__(fdimf) *n_108;
+typedef __typeof__(fdimf) *n_72;
 #endif
 #ifndef fdiml
-typedef __typeof__(fdiml) *n_109;
+typedef __typeof__(fdiml) *n_73;
 #endif
 #ifndef floor
-typedef __typeof__(floor) *n_110;
+typedef __typeof__(floor) *n_74;
 #endif
 #ifndef floorf
-typedef __typeof__(floorf) *n_111;
+typedef __typeof__(floorf) *n_75;
 #endif
 #ifndef floorl
-typedef __typeof__(floorl) *n_112;
+typedef __typeof__(floorl) *n_76;
 #endif
 #ifndef fma
-typedef __typeof__(fma) *n_113;
+typedef __typeof__(fma) *n_77;
 #endif
 #ifndef fmaf
-typedef __typeof__(fmaf) *n_114;
+typedef __typeof__(fmaf) *n_78;
 #endif
 #ifndef fmal
-typedef __typeof__(fmal) *n_115;
+typedef __typeof__(fmal) *n_79;
 #endif
 #ifndef fmax
-typedef __typeof__(fmax) *n_116;
+typedef __typeof__(fmax) *n_80;
 #endif
 #ifndef fmaxf
-typedef __typeof__(fmaxf) *n_117;
+typedef __typeof__(fmaxf) *n_81;
 #endif
 #ifndef fmaxl
-typedef __typeof__(fmaxl) *n_118;
+typedef __typeof__(fmaxl) *n_82;
 #endif
 #ifndef fmin
-typedef __typeof__(fmin) *n_119;
+typedef __typeof__(fmin) *n_83;
 #endif
 #ifndef fminf
-typedef __typeof__(fminf) *n_120;
+typedef __typeof__(fminf) *n_84;
 #endif
 #ifndef fminl
-typedef __typeof__(fminl) *n_121;
+typedef __typeof__(fminl) *n_85;
 #endif
 #ifndef fmod
-typedef __typeof__(fmod) *n_122;
+typedef __typeof__(fmod) *n_86;
 #endif
 #ifndef fmodf
-typedef __typeof__(fmodf) *n_123;
+typedef __typeof__(fmodf) *n_87;
 #endif
 #ifndef fmodl
-typedef __typeof__(fmodl) *n_124;
+typedef __typeof__(fmodl) *n_88;
 #endif
 #ifndef fpclassify
-typedef __typeof__(fpclassify) *n_125;
+typedef __typeof__(fpclassify) *n_89;
 #endif
 #ifndef frexp
-typedef __typeof__(frexp) *n_126;
+typedef __typeof__(frexp) *n_90;
 #endif
 #ifndef frexpf
-typedef __typeof__(frexpf) *n_127;
+typedef __typeof__(frexpf) *n_91;
 #endif
 #ifndef frexpl
-typedef __typeof__(frexpl) *n_128;
+typedef __typeof__(frexpl) *n_92;
 #endif
 #ifndef hypot
-typedef __typeof__(hypot) *n_129;
+typedef __typeof__(hypot) *n_93;
 #endif
 #ifndef hypotf
-typedef __typeof__(hypotf) *n_130;
+typedef __typeof__(hypotf) *n_94;
 #endif
 #ifndef hypotl
-typedef __typeof__(hypotl) *n_131;
+typedef __typeof__(hypotl) *n_95;
 #endif
 #ifndef ilogb
-typedef __typeof__(ilogb) *n_132;
+typedef __typeof__(ilogb) *n_96;
 #endif
 #ifndef ilogbf
-typedef __typeof__(ilogbf) *n_133;
+typedef __typeof__(ilogbf) *n_97;
 #endif
 #ifndef ilogbl
-typedef __typeof__(ilogbl) *n_134;
+typedef __typeof__(ilogbl) *n_98;
 #endif
 #ifndef isfinite
-typedef __typeof__(isfinite) *n_135;
+typedef __typeof__(isfinite) *n_99;
 #endif
 #ifndef isgreater
-typedef __typeof__(isgreater) *n_136;
+typedef __typeof__(isgreater) *n_100;
 #endif
 #ifndef isgreaterequal
-typedef __typeof__(isgreaterequal) *n_137;
+typedef __typeof__(isgreaterequal) *n_101;
 #endif
 #ifndef isinf
-typedef __typeof__(isinf) *n_138;
+typedef __typeof__(isinf) *n_102;
 #endif
 #ifndef isless
-typedef __typeof__(isless) *n_139;
+typedef __typeof__(isless) *n_103;
 #endif
 #ifndef islessequal
-typedef __typeof__(islessequal) *n_140;
+typedef __typeof__(islessequal) *n_104;
 #endif
 #ifndef islessgreater
-typedef __typeof__(islessgreater) *n_141;
+typedef __typeof__(islessgreater) *n_105;
 #endif
 #ifndef isnan
-typedef __typeof__(isnan) *n_142;
+typedef __typeof__(isnan) *n_106;
 #endif
 #ifndef isnormal
-typedef __typeof__(isnormal) *n_143;
+typedef __typeof__(isnormal) *n_107;
 #endif
 #ifndef isunordered
-typedef __typeof__(isunordered) *n_144;
+typedef __typeof__(isunordered) *n_108;
 #endif
 #ifndef ldexp
-typedef __typeof__(ldexp) *n_145;
+typedef __typeof__(ldexp) *n_109;
 #endif
 #ifndef ldexpf
-typedef __typeof__(ldexpf) *n_146;
+typedef __typeof__(ldexpf) *n_110;
 #endif
 #ifndef ldexpl
-typedef __typeof__(ldexpl) *n_147;
+typedef __typeof__(ldexpl) *n_111;
 #endif
 #ifndef lgamma
-typedef __typeof__(lgamma) *n_148;
+typedef __typeof__(lgamma) *n_112;
 #endif
 #ifndef lgammaf
-typedef __typeof__(lgammaf) *n_149;
+typedef __typeof__(lgammaf) *n_113;
 #endif
 #ifndef lgammal
-typedef __typeof__(lgammal) *n_150;
+typedef __typeof__(lgammal) *n_114;
 #endif
 #ifndef llrint
-typedef __typeof__(llrint) *n_151;
+typedef __typeof__(llrint) *n_115;
 #endif
 #ifndef llrintf
-typedef __typeof__(llrintf) *n_152;
+typedef __typeof__(llrintf) *n_116;
 #endif
 #ifndef llrintl
-typedef __typeof__(llrintl) *n_153;
+typedef __typeof__(llrintl) *n_117;
 #endif
 #ifndef llround
-typedef __typeof__(llround) *n_154;
+typedef __typeof__(llround) *n_118;
 #endif
 #ifndef llroundf
-typedef __typeof__(llroundf) *n_155;
+typedef __typeof__(llroundf) *n_119;
 #endif
 #ifndef llroundl
-typedef __typeof__(llroundl) *n_156;
+typedef __typeof__(llroundl) *n_120;
 #endif
 #ifndef log
-typedef __typeof__(log) *n_157;
+typedef __typeof__(log) *n_121;
 #endif
 #ifndef log10
-typedef __typeof__(log10) *n_158;
+typedef __typeof__(log10) *n_122;
 #endif
 #ifndef log10f
-typedef __typeof__(log10f) *n_159;
+typedef __typeof__(log10f) *n_123;
 #endif
 #ifndef log10l
-typedef __typeof__(log10l) *n_160;
+typedef __typeof__(log10l) *n_124;
 #endif
 #ifndef log1p
-typedef __typeof__(log1p) *n_161;
+typedef __typeof__(log1p) *n_125;
 #endif
 #ifndef log1pf
-typedef __typeof__(log1pf) *n_162;
+typedef __typeof__(log1pf) *n_126;
 #endif
 #ifndef log1pl
-typedef __typeof__(log1pl) *n_163;
+typedef __typeof__(log1pl) *n_127;
 #endif
 #ifndef log2
-typedef __typeof__(log2) *n_164;
+typedef __typeof__(log2) *n_128;
 #endif
 #ifndef log2f
-typedef __typeof__(log2f) *n_165;
+typedef __typeof__(log2f) *n_129;
 #endif
 #ifndef log2l
-typedef __typeof__(log2l) *n_166;
+typedef __typeof__(log2l) *n_130;
 #endif
 #ifndef logb
-typedef __typeof__(logb) *n_167;
+typedef __typeof__(logb) *n_131;
 #endif
 #ifndef logbf
-typedef __typeof__(logbf) *n_168;
+typedef __typeof__(logbf) *n_132;
 #endif
 #ifndef logbl
-typedef __typeof__(logbl) *n_169;
+typedef __typeof__(logbl) *n_133;
 #endif
 #ifndef logf
-typedef __typeof__(logf) *n_170;
+typedef __typeof__(logf) *n_134;
 #endif
 #ifndef logl
-typedef __typeof__(logl) *n_171;
+typedef __typeof__(logl) *n_135;
 #endif
 #ifndef lrint
-typedef __typeof__(lrint) *n_172;
+typedef __typeof__(lrint) *n_136;
 #endif
 #ifndef lrintf
-typedef __typeof__(lrintf) *n_173;
+typedef __typeof__(lrintf) *n_137;
 #endif
 #ifndef lrintl
-typedef __typeof__(lrintl) *n_174;
+typedef __typeof__(lrintl) *n_138;
 #endif
 #ifndef lround
-typedef __typeof__(lround) *n_175;
+typedef __typeof__(lround) *n_139;
 #endif
 #ifndef lroundf
-typedef __typeof__(lroundf) *n_176;
+typedef __typeof__(lroundf) *n_140;
 #endif
 #ifndef lroundl
-typedef __typeof__(lroundl) *n_177;
+typedef __typeof__(lroundl) *n_141;
 #endif
 #ifndef modf
-typedef __typeof__(modf) *n_178;
+typedef __typeof__(modf) *n_142;
 #endif
 #ifndef modff
-typedef __typeof__(modff) *n_179;
+typedef __typeof__(modff) *n_143;
 #endif
 #ifndef modfl
-typedef __typeof__(modfl) *n_180;
+typedef __typeof__(modfl) *n_144;
 #endif
 #ifndef nan
-typedef __typeof__(nan) *n_181;
+typedef __typeof__(nan) *n_145;
 #endif
 #ifndef nanf
-typedef __typeof__(nanf) *n_182;
+typedef __typeof__(nanf) *n_146;
 #endif
 #ifndef nanl
-typedef __typeof__(nanl) *n_183;
+typedef __typeof__(nanl) *n_147;
 #endif
 #ifndef nearbyint
-typedef __typeof__(nearbyint) *n_184;
+typedef __typeof__(nearbyint) *n_148;
 #endif
 #ifndef nearbyintf
-typedef __typeof__(nearbyintf) *n_185;
+typedef __typeof__(nearbyintf) *n_149;
 #endif
 #ifndef nearbyintl
-typedef __typeof__(nearbyintl) *n_186;
+typedef __typeof__(nearbyintl) *n_150;
 #endif
 #ifndef nextafter
-typedef __typeof__(nextafter) *n_187;
+typedef __typeof__(nextafter) *n_151;
 #endif
 #ifndef nextafterf
-typedef __typeof__(nextafterf) *n_188;
+typedef __typeof__(nextafterf) *n_152;
 #endif
 #ifndef nextafterl
-typedef __typeof__(nextafterl) *n_189;
+typedef __typeof__(nextafterl) *n_153;
 #endif
 #ifndef nexttoward
-typedef __typeof__(nexttoward) *n_190;
+typedef __typeof__(nexttoward) *n_154;
 #endif
 #ifndef nexttowardf
-typedef __typeof__(nexttowardf) *n_191;
+typedef __typeof__(nexttowardf) *n_155;
 #endif
 #ifndef nexttowardl
-typedef __typeof__(nexttowardl) *n_192;
+typedef __typeof__(nexttowardl) *n_156;
 #endif
 #ifndef pow
-typedef __typeof__(pow) *n_193;
+typedef __typeof__(pow) *n_157;
 #endif
 #ifndef powf
-typedef __typeof__(powf) *n_194;
+typedef __typeof__(powf) *n_158;
 #endif
 #ifndef powl
-typedef __typeof__(powl) *n_195;
+typedef __typeof__(powl) *n_159;
 #endif
 #ifndef remainder
-typedef __typeof__(remainder) *n_196;
+typedef __typeof__(remainder) *n_160;
 #endif
 #ifndef remainderf
-typedef __typeof__(remainderf) *n_197;
+typedef __typeof__(remainderf) *n_161;
 #endif
 #ifndef remainderl
-typedef __typeof__(remainderl) *n_198;
+typedef __typeof__(remainderl) *n_162;
 #endif
 #ifndef remquo
-typedef __typeof__(remquo) *n_199;
+typedef __typeof__(remquo) *n_163;
 #endif
 #ifndef remquof
-typedef __typeof__(remquof) *n_200;
+typedef __typeof__(remquof) *n_164;
 #endif
 #ifndef remquol
-typedef __typeof__(remquol) *n_201;
+typedef __typeof__(remquol) *n_165;
 #endif
 #ifndef rint
-typedef __typeof__(rint) *n_202;
+typedef __typeof__(rint) *n_166;
 #endif
 #ifndef rintf
-typedef __typeof__(rintf) *n_203;
+typedef __typeof__(rintf) *n_167;
 #endif
 #ifndef rintl
-typedef __typeof__(rintl) *n_204;
+typedef __typeof__(rintl) *n_168;
 #endif
 #ifndef round
-typedef __typeof__(round) *n_205;
+typedef __typeof__(round) *n_169;
 #endif
 #ifndef roundf
-typedef __typeof__(roundf) *n_206;
+typedef __typeof__(roundf) *n_170;
 #endif
 #ifndef roundl
-typedef __typeof__(roundl) *n_207;
+typedef __typeof__(roundl) *n_171;
 #endif
 #ifndef scalbln
-typedef __typeof__(scalbln) *n_208;
+typedef __typeof__(scalbln) *n_172;
 #endif
 #ifndef scalblnf
-typedef __typeof__(scalblnf) *n_209;
+typedef __typeof__(scalblnf) *n_173;
 #endif
 #ifndef scalblnl
-typedef __typeof__(scalblnl) *n_210;
+typedef __typeof__(scalblnl) *n_174;
 #endif
 #ifndef scalbn
-typedef __typeof__(scalbn) *n_211;
+typedef __typeof__(scalbn) *n_175;
 #endif
 #ifndef scalbnf
-typedef __typeof__(scalbnf) *n_212;
+typedef __typeof__(scalbnf) *n_176;
 #endif
 #ifndef scalbnl
-typedef __typeof__(scalbnl) *n_213;
+typedef __typeof__(scalbnl) *n_177;
 #endif
 #ifndef signbit
-typedef __typeof__(signbit) *n_214;
+typedef __typeof__(signbit) *n_178;
 #endif
 #ifndef sin
-typedef __typeof__(sin) *n_215;
+typedef __typeof__(sin) *n_179;
 #endif
 #ifndef sinf
-typedef __typeof__(sinf) *n_216;
+typedef __typeof__(sinf) *n_180;
 #endif
 #ifndef sinh
-typedef __typeof__(sinh) *n_217;
+typedef __typeof__(sinh) *n_181;
 #endif
 #ifndef sinhf
-typedef __typeof__(sinhf) *n_218;
+typedef __typeof__(sinhf) *n_182;
 #endif
 #ifndef sinhl
-typedef __typeof__(sinhl) *n_219;
+typedef __typeof__(sinhl) *n_183;
 #endif
 #ifndef sinl
-typedef __typeof__(sinl) *n_220;
+typedef __typeof__(sinl) *n_184;
 #endif
 #ifndef sqrt
-typedef __typeof__(sqrt) *n_221;
+typedef __typeof__(sqrt) *n_185;
 #endif
 #ifndef sqrtf
-typedef __typeof__(sqrtf) *n_222;
+typedef __typeof__(sqrtf) *n_186;
 #endif
 #ifndef sqrtl
-typedef __typeof__(sqrtl) *n_223;
+typedef __typeof__(sqrtl) *n_187;
 #endif
 #ifndef tan
-typedef __typeof__(tan) *n_224;
+typedef __typeof__(tan) *n_188;
 #endif
 #ifndef tanf
-typedef __typeof__(tanf) *n_225;
+typedef __typeof__(tanf) *n_189;
 #endif
 #ifndef tanh
-typedef __typeof__(tanh) *n_226;
+typedef __typeof__(tanh) *n_190;
 #endif
 #ifndef tanhf
-typedef __typeof__(tanhf) *n_227;
+typedef __typeof__(tanhf) *n_191;
 #endif
 #ifndef tanhl
-typedef __typeof__(tanhl) *n_228;
+typedef __typeof__(tanhl) *n_192;
 #endif
 #ifndef tanl
-typedef __typeof__(tanl) *n_229;
+typedef __typeof__(tanl) *n_193;
 #endif
 #ifndef tgamma
-typedef __typeof__(tgamma) *n_230;
+typedef __typeof__(tgamma) *n_194;
 #endif
 #ifndef tgammaf
-typedef __typeof__(tgammaf) *n_231;
+typedef __typeof__(tgammaf) *n_195;
 #endif
 #ifndef tgammal
-typedef __typeof__(tgammal) *n_232;
+typedef __typeof__(tgammal) *n_196;
 #endif
 #ifndef trunc
-typedef __typeof__(trunc) *n_233;
+typedef __typeof__(trunc) *n_197;
 #endif
 #ifndef truncf
-typedef __typeof__(truncf) *n_234;
+typedef __typeof__(truncf) *n_198;
 #endif
 #ifndef truncl
-typedef __typeof__(truncl) *n_235;
+typedef __typeof__(truncl) *n_199;
 #endif
 #ifndef acos
 typedef double (*p_0)(double);

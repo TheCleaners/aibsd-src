@@ -51,7 +51,6 @@ typedef __typeof__(((struct sched_param *)0)->sched_priority) *n_11;
 typedef char n_12[sizeof(struct sched_param)];
 typedef char n_13[sizeof(struct timespec)];
 typedef pid_t *n_14;
-typedef time_t *n_15;
 #ifndef sched_get_priority_max
 typedef int (*p_0)(int);
 static p_0 q_0 __attribute__((__unused__)) = &sched_get_priority_max;

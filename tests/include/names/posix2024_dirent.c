@@ -47,56 +47,53 @@ typedef __typeof__(DT_SHM) *n_9;
 #ifndef DT_SOCK
 typedef __typeof__(DT_SOCK) *n_10;
 #endif
-#ifndef DT_TMO
-typedef __typeof__(DT_TMO) *n_11;
-#endif
 #ifndef DT_UNKNOWN
-typedef __typeof__(DT_UNKNOWN) *n_12;
+typedef __typeof__(DT_UNKNOWN) *n_11;
 #endif
 #ifndef alphasort
-typedef __typeof__(alphasort) *n_13;
+typedef __typeof__(alphasort) *n_12;
 #endif
 #ifndef closedir
-typedef __typeof__(closedir) *n_14;
+typedef __typeof__(closedir) *n_13;
 #endif
 #ifndef dirfd
-typedef __typeof__(dirfd) *n_15;
+typedef __typeof__(dirfd) *n_14;
 #endif
 #ifndef fdopendir
-typedef __typeof__(fdopendir) *n_16;
+typedef __typeof__(fdopendir) *n_15;
 #endif
 #ifndef opendir
-typedef __typeof__(opendir) *n_17;
+typedef __typeof__(opendir) *n_16;
 #endif
 #ifndef posix_getdents
-typedef __typeof__(posix_getdents) *n_18;
+typedef __typeof__(posix_getdents) *n_17;
 #endif
 #ifndef readdir
-typedef __typeof__(readdir) *n_19;
+typedef __typeof__(readdir) *n_18;
 #endif
 #ifndef readdir_r
-typedef __typeof__(readdir_r) *n_20;
+typedef __typeof__(readdir_r) *n_19;
 #endif
 #ifndef rewinddir
-typedef __typeof__(rewinddir) *n_21;
+typedef __typeof__(rewinddir) *n_20;
 #endif
 #ifndef scandir
-typedef __typeof__(scandir) *n_22;
+typedef __typeof__(scandir) *n_21;
 #endif
-typedef __typeof__(((struct dirent *)0)->d_ino) *n_23;
-typedef __typeof__(((struct dirent *)0)->d_name) *n_24;
-typedef __typeof__(((struct posix_dent *)0)->d_ino) *n_25;
-typedef __typeof__(((struct posix_dent *)0)->d_name) *n_26;
-typedef __typeof__(((struct posix_dent *)0)->d_reclen) *n_27;
-typedef __typeof__(((struct posix_dent *)0)->d_type) *n_28;
-typedef char n_29[sizeof(struct dirent)];
-typedef char n_30[sizeof(struct posix_dent)];
-typedef ino_t *n_31;
-typedef reclen_t *n_32;
-typedef size_t *n_33;
-typedef ssize_t *n_34;
-typedef char n_35[sizeof(struct dirent)];
-typedef char n_36[sizeof(struct posix_dent)];
+typedef __typeof__(((struct dirent *)0)->d_ino) *n_22;
+typedef __typeof__(((struct dirent *)0)->d_name) *n_23;
+typedef __typeof__(((struct posix_dent *)0)->d_ino) *n_24;
+typedef __typeof__(((struct posix_dent *)0)->d_name) *n_25;
+typedef __typeof__(((struct posix_dent *)0)->d_reclen) *n_26;
+typedef __typeof__(((struct posix_dent *)0)->d_type) *n_27;
+typedef char n_28[sizeof(struct dirent)];
+typedef char n_29[sizeof(struct posix_dent)];
+typedef ino_t *n_30;
+typedef reclen_t *n_31;
+typedef size_t *n_32;
+typedef ssize_t *n_33;
+typedef char n_34[sizeof(struct dirent)];
+typedef char n_35[sizeof(struct posix_dent)];
 #ifndef alphasort
 typedef int (*p_0)(const struct dirent **, const struct dirent **);
 static p_0 q_0 __attribute__((__unused__)) = &alphasort;

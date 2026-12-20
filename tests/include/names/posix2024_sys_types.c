@@ -35,82 +35,79 @@ typedef __typeof__(gid_t) *n_5;
 #ifndef id_t
 typedef __typeof__(id_t) *n_6;
 #endif
-#ifndef key_t
-typedef __typeof__(key_t) *n_7;
-#endif
 #ifndef mode_t
-typedef __typeof__(mode_t) *n_8;
+typedef __typeof__(mode_t) *n_7;
 #endif
 #ifndef nlink_t
-typedef __typeof__(nlink_t) *n_9;
+typedef __typeof__(nlink_t) *n_8;
 #endif
 #ifndef off_t
-typedef __typeof__(off_t) *n_10;
+typedef __typeof__(off_t) *n_9;
 #endif
 #ifndef pid_t
-typedef __typeof__(pid_t) *n_11;
+typedef __typeof__(pid_t) *n_10;
 #endif
 #ifndef pthread_attr_t
-typedef __typeof__(pthread_attr_t) *n_12;
+typedef __typeof__(pthread_attr_t) *n_11;
 #endif
 #ifndef pthread_barrier_t
-typedef __typeof__(pthread_barrier_t) *n_13;
+typedef __typeof__(pthread_barrier_t) *n_12;
 #endif
 #ifndef pthread_barrierattr_t
-typedef __typeof__(pthread_barrierattr_t) *n_14;
+typedef __typeof__(pthread_barrierattr_t) *n_13;
 #endif
 #ifndef pthread_cond_t
-typedef __typeof__(pthread_cond_t) *n_15;
+typedef __typeof__(pthread_cond_t) *n_14;
 #endif
 #ifndef pthread_condattr_t
-typedef __typeof__(pthread_condattr_t) *n_16;
+typedef __typeof__(pthread_condattr_t) *n_15;
 #endif
 #ifndef pthread_key_t
-typedef __typeof__(pthread_key_t) *n_17;
+typedef __typeof__(pthread_key_t) *n_16;
 #endif
 #ifndef pthread_mutex_t
-typedef __typeof__(pthread_mutex_t) *n_18;
+typedef __typeof__(pthread_mutex_t) *n_17;
 #endif
 #ifndef pthread_mutexattr_t
-typedef __typeof__(pthread_mutexattr_t) *n_19;
+typedef __typeof__(pthread_mutexattr_t) *n_18;
 #endif
 #ifndef pthread_once_t
-typedef __typeof__(pthread_once_t) *n_20;
+typedef __typeof__(pthread_once_t) *n_19;
 #endif
 #ifndef pthread_rwlock_t
-typedef __typeof__(pthread_rwlock_t) *n_21;
+typedef __typeof__(pthread_rwlock_t) *n_20;
 #endif
 #ifndef pthread_rwlockattr_t
-typedef __typeof__(pthread_rwlockattr_t) *n_22;
+typedef __typeof__(pthread_rwlockattr_t) *n_21;
 #endif
 #ifndef pthread_spinlock_t
-typedef __typeof__(pthread_spinlock_t) *n_23;
+typedef __typeof__(pthread_spinlock_t) *n_22;
 #endif
 #ifndef pthread_t
-typedef __typeof__(pthread_t) *n_24;
+typedef __typeof__(pthread_t) *n_23;
 #endif
 #ifndef size_t
-typedef __typeof__(size_t) *n_25;
+typedef __typeof__(size_t) *n_24;
 #endif
 #ifndef ssize_t
-typedef __typeof__(ssize_t) *n_26;
+typedef __typeof__(ssize_t) *n_25;
 #endif
 #ifndef suseconds_t
-typedef __typeof__(suseconds_t) *n_27;
+typedef __typeof__(suseconds_t) *n_26;
 #endif
 #ifndef time_t
-typedef __typeof__(time_t) *n_28;
+typedef __typeof__(time_t) *n_27;
 #endif
 #ifndef timer_t
-typedef __typeof__(timer_t) *n_29;
+typedef __typeof__(timer_t) *n_28;
 #endif
 #ifndef uid_t
-typedef __typeof__(uid_t) *n_30;
+typedef __typeof__(uid_t) *n_29;
 #endif
-typedef fsblkcnt_t *n_31;
-typedef fsfilcnt_t *n_32;
-typedef ino_t *n_33;
-typedef reclen_t *n_34;
+typedef fsblkcnt_t *n_30;
+typedef fsfilcnt_t *n_31;
+typedef ino_t *n_32;
+typedef reclen_t *n_33;
 static int ftruncate __attribute__((__unused__));
 static int lseek __attribute__((__unused__));
 static int truncate __attribute__((__unused__));

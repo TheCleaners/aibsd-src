@@ -69,6 +69,66 @@ MODES = {
 }
 TAGGED = ("structure", "union", "typedef")
 
+# POSIX margin codes and the <unistd.h> macro that claims each option.
+# A name's option field lists groups separated by spaces; a group of
+# alternatives (A|B) is met when any of them is claimed.  CX, OB and OH
+# are base requirements.  XSI is what the X/Open mode adds.  A macro of
+# 0 claims the option too: its names must be there, support is decided
+# at run time.
+BASE_CODES = {"CX", "OB", "OH"}
+OPTION_MACROS = {
+    "ADV": "_POSIX_ADVISORY_INFO", "CPT": "_POSIX_CPUTIME",
+    "DC": "_POSIX_DEVICE_CONTROL", "FSC": "_POSIX_FSYNC",
+    "IP6": "_POSIX_IPV6", "MC1": "_POSIX_MAPPED_FILES",
+    "ML": "_POSIX_MEMLOCK", "MLR": "_POSIX_MEMLOCK_RANGE",
+    "MSG": "_POSIX_MESSAGE_PASSING", "PIO": "_POSIX_PRIORITIZED_IO",
+    "PS": "_POSIX_PRIORITY_SCHEDULING", "RS": "_POSIX_RAW_SOCKETS",
+    "RPI": "_POSIX_THREAD_ROBUST_PRIO_INHERIT",
+    "RPP": "_POSIX_THREAD_ROBUST_PRIO_PROTECT",
+    "SHM": "_POSIX_SHARED_MEMORY_OBJECTS", "SIO": "_POSIX_SYNCHRONIZED_IO",
+    "SPN": "_POSIX_SPAWN", "SS": "_POSIX_SPORADIC_SERVER",
+    "TCT": "_POSIX_THREAD_CPUTIME", "TPI": "_POSIX_THREAD_PRIO_INHERIT",
+    "TPP": "_POSIX_THREAD_PRIO_PROTECT",
+    "TPS": "_POSIX_THREAD_PRIORITY_SCHEDULING",
+    "TSA": "_POSIX_THREAD_ATTR_STACKADDR",
+    "TSS": "_POSIX_THREAD_ATTR_STACKSIZE",
+    "TSH": "_POSIX_THREAD_PROCESS_SHARED",
+    "TSP": "_POSIX_THREAD_SPORADIC_SERVER",
+    "TYM": "_POSIX_TYPED_MEMORY_OBJECTS",
+    "CD": "_POSIX2_C_DEV", "FR": "_POSIX2_FORT_RUN",
+    "SD": "_POSIX2_SW_DEV", "UP": "_POSIX2_UPE", "UU": "_XOPEN_UUCP",
+}
+
+
+def load_claimed():
+    """Option codes whose <unistd.h> macro is 0 or greater."""
+    vals = {}
+    root = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+    for f in ("sys/sys/unistd.h", "include/unistd.h"):
+        with open(os.path.join(root, f)) as fh:
+            for m in re.finditer(r"^#define\s+(_POSIX2?_\w+|_XOPEN_\w+)"
+                                 r"\s+\(?(-?\d+)L?\)?", fh.read(), re.M):
+                vals[m.group(1)] = int(m.group(2))
+    claimed = set(BASE_CODES)
+    for code, macro in OPTION_MACROS.items():
+        if vals.get(macro, -1) >= 0:
+            claimed.add(code)
+    return claimed
+
+
+def required(opt, mode, claimed):
+    """Whether a name with option groups opt must be visible in mode."""
+    have = claimed | {"XSI"} if mode == "xopen800" else claimed
+    for group in opt:
+        alts = group.split("|")
+        unknown = [a for a in alts if a not in OPTION_MACROS and
+                   a not in BASE_CODES and a != "XSI"]
+        if unknown:
+            sys.exit("unknown option code %s" % " ".join(unknown))
+        if not any(a in have for a in alts):
+            return False
+    return True
+
 
 def load_hidden():
     out = {}
@@ -187,11 +247,13 @@ def main():
     exc = load_exceptions()
     hidden = load_hidden()
     protos = load_protos()
+    claimed = load_claimed()
     used = set()
     items = {m: {} for m in MODES}   # mode -> headers -> {(kind, name)}
     for std, hdr, kind, name, opt in load_names():
         for mode, (_, mstd) in MODES.items():
-            if std != mstd or (mode == "posix2024" and "XSI" in opt):
+            if std != mstd or (std == "posix" and
+                               not required(opt, mode, claimed)):
                 continue
             items[mode].setdefault(hdr, set()).add((kind, name))
 
@@ -226,7 +288,7 @@ def main():
                 if mode == "c23":
                     continue
                 for j, (n, opt, decl) in enumerate(protos.get(hdrs, ())):
-                    if mode == "posix2024" and "XSI" in opt:
+                    if not required(opt, mode, claimed):
                         continue
                     key = (mode, hdrs, "proto:" + n)
                     if key in exc:

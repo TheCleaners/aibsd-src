@@ -83,27 +83,30 @@ typedef __typeof__(mmap) *n_21;
 #ifndef mprotect
 typedef __typeof__(mprotect) *n_22;
 #endif
+#ifndef msync
+typedef __typeof__(msync) *n_23;
+#endif
 #ifndef munlock
-typedef __typeof__(munlock) *n_23;
+typedef __typeof__(munlock) *n_24;
 #endif
 #ifndef munlockall
-typedef __typeof__(munlockall) *n_24;
+typedef __typeof__(munlockall) *n_25;
 #endif
 #ifndef munmap
-typedef __typeof__(munmap) *n_25;
+typedef __typeof__(munmap) *n_26;
 #endif
 #ifndef posix_madvise
-typedef __typeof__(posix_madvise) *n_26;
+typedef __typeof__(posix_madvise) *n_27;
 #endif
 #ifndef shm_open
-typedef __typeof__(shm_open) *n_27;
+typedef __typeof__(shm_open) *n_28;
 #endif
 #ifndef shm_unlink
-typedef __typeof__(shm_unlink) *n_28;
+typedef __typeof__(shm_unlink) *n_29;
 #endif
-typedef mode_t *n_29;
-typedef off_t *n_30;
-typedef size_t *n_31;
+typedef mode_t *n_30;
+typedef off_t *n_31;
+typedef size_t *n_32;
 #ifndef mlock
 typedef int (*p_0)(const void *, size_t);
 static p_0 q_0 __attribute__((__unused__)) = &mlock;

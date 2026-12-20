@@ -14,68 +14,45 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #pragma GCC diagnostic ignored "-Wshadow"
 
-#ifndef PRIO_PGRP
-typedef __typeof__(PRIO_PGRP) *n_0;
-#endif
-#ifndef PRIO_PROCESS
-typedef __typeof__(PRIO_PROCESS) *n_1;
-#endif
-#ifndef PRIO_USER
-typedef __typeof__(PRIO_USER) *n_2;
-#endif
 #ifndef RLIMIT_AS
-typedef __typeof__(RLIMIT_AS) *n_3;
+typedef __typeof__(RLIMIT_AS) *n_0;
 #endif
 #ifndef RLIMIT_CORE
-typedef __typeof__(RLIMIT_CORE) *n_4;
-#endif
-#ifndef RLIMIT_CPU
-typedef __typeof__(RLIMIT_CPU) *n_5;
+typedef __typeof__(RLIMIT_CORE) *n_1;
 #endif
 #ifndef RLIMIT_DATA
-typedef __typeof__(RLIMIT_DATA) *n_6;
+typedef __typeof__(RLIMIT_DATA) *n_2;
 #endif
 #ifndef RLIMIT_FSIZE
-typedef __typeof__(RLIMIT_FSIZE) *n_7;
+typedef __typeof__(RLIMIT_FSIZE) *n_3;
 #endif
 #ifndef RLIMIT_NOFILE
-typedef __typeof__(RLIMIT_NOFILE) *n_8;
+typedef __typeof__(RLIMIT_NOFILE) *n_4;
 #endif
 #ifndef RLIMIT_STACK
-typedef __typeof__(RLIMIT_STACK) *n_9;
+typedef __typeof__(RLIMIT_STACK) *n_5;
 #endif
 #ifndef RLIM_INFINITY
-typedef __typeof__(RLIM_INFINITY) *n_10;
+typedef __typeof__(RLIM_INFINITY) *n_6;
 #endif
 #ifndef RLIM_SAVED_CUR
-typedef __typeof__(RLIM_SAVED_CUR) *n_11;
+typedef __typeof__(RLIM_SAVED_CUR) *n_7;
 #endif
 #ifndef RLIM_SAVED_MAX
-typedef __typeof__(RLIM_SAVED_MAX) *n_12;
-#endif
-#ifndef RUSAGE_CHILDREN
-typedef __typeof__(RUSAGE_CHILDREN) *n_13;
-#endif
-#ifndef RUSAGE_SELF
-typedef __typeof__(RUSAGE_SELF) *n_14;
+typedef __typeof__(RLIM_SAVED_MAX) *n_8;
 #endif
 #ifndef rlim_t
-typedef __typeof__(rlim_t) *n_15;
+typedef __typeof__(rlim_t) *n_9;
 #endif
 #ifndef getrlimit
-typedef __typeof__(getrlimit) *n_16;
+typedef __typeof__(getrlimit) *n_10;
 #endif
 #ifndef setrlimit
-typedef __typeof__(setrlimit) *n_17;
+typedef __typeof__(setrlimit) *n_11;
 #endif
-typedef __typeof__(((struct rlimit *)0)->rlim_cur) *n_18;
-typedef __typeof__(((struct rlimit *)0)->rlim_max) *n_19;
-typedef __typeof__(((struct rusage *)0)->ru_stime) *n_20;
-typedef __typeof__(((struct rusage *)0)->ru_utime) *n_21;
-typedef char n_22[sizeof(struct rlimit)];
-typedef char n_23[sizeof(struct rusage)];
-typedef char n_24[sizeof(struct timeval)];
-typedef id_t *n_25;
+typedef __typeof__(((struct rlimit *)0)->rlim_cur) *n_12;
+typedef __typeof__(((struct rlimit *)0)->rlim_max) *n_13;
+typedef char n_14[sizeof(struct rlimit)];
 #ifndef getrlimit
 typedef int (*p_1)(int, struct rlimit *);
 static p_1 q_1 __attribute__((__unused__)) = &getrlimit;

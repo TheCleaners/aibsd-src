@@ -18,23 +18,19 @@ NAMES_POSIX2024=	posix2024_aio.c \
 	posix2024_fcntl.c \
 	posix2024_fenv.c \
 	posix2024_float.c \
-	posix2024_fmtmsg.c \
 	posix2024_fnmatch.c \
-	posix2024_ftw.c \
 	posix2024_glob.c \
 	posix2024_grp.c \
 	posix2024_iconv.c \
 	posix2024_inttypes.c \
 	posix2024_iso646.c \
 	posix2024_langinfo.c \
-	posix2024_libgen.c \
 	posix2024_libintl.c \
 	posix2024_limits.c \
 	posix2024_locale.c \
 	posix2024_math.c \
 	posix2024_monetary.c \
 	posix2024_mqueue.c \
-	posix2024_ndbm.c \
 	posix2024_net_if.c \
 	posix2024_netdb.c \
 	posix2024_netinet_in.c \
@@ -45,7 +41,6 @@ NAMES_POSIX2024=	posix2024_aio.c \
 	posix2024_pwd.c \
 	posix2024_regex.c \
 	posix2024_sched.c \
-	posix2024_search.c \
 	posix2024_semaphore.c \
 	posix2024_setjmp.c \
 	posix2024_signal.c \
@@ -60,31 +55,23 @@ NAMES_POSIX2024=	posix2024_aio.c \
 	posix2024_stdlib.c \
 	posix2024_string.c \
 	posix2024_strings.c \
-	posix2024_sys_ipc.c \
 	posix2024_sys_mman.c \
-	posix2024_sys_msg.c \
 	posix2024_sys_resource.c \
 	posix2024_sys_select.c \
-	posix2024_sys_sem.c \
-	posix2024_sys_shm.c \
 	posix2024_sys_socket.c \
 	posix2024_sys_stat.c \
 	posix2024_sys_statvfs.c \
-	posix2024_sys_time.c \
 	posix2024_sys_times.c \
 	posix2024_sys_types.c \
-	posix2024_sys_uio.c \
 	posix2024_sys_un.c \
 	posix2024_sys_utsname.c \
 	posix2024_sys_wait.c \
-	posix2024_syslog.c \
 	posix2024_tar.c \
 	posix2024_termios.c \
 	posix2024_threads.c \
 	posix2024_time.c \
 	posix2024_uchar.c \
 	posix2024_unistd.c \
-	posix2024_utmpx.c \
 	posix2024_wchar.c \
 	posix2024_wctype.c \
 	posix2024_wordexp.c

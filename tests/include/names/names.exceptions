@@ -573,20 +573,14 @@ c23	wchar.h	wprintf_s	out	missing: Annex K (bounds-checking interfaces) is not p
 c23	wchar.h	wscanf_s	out	missing: Annex K (bounds-checking interfaces) is not provided
 posix2024	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
 posix2024	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
-posix2024	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
-posix2024	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not provided
-posix2024	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
 posix2024	limits.h	AIO_LISTIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	IOV_MAX	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	limits.h	MQ_OPEN_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
-posix2024	limits.h	NZERO	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
-posix2024	limits.h	PAGE_SIZE	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	POSIX_ALLOC_SIZE_MIN	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	POSIX_REC_INCR_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	POSIX_REC_MAX_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
@@ -595,7 +589,6 @@ posix2024	limits.h	POSIX_REC_XFER_ALIGN	allowed	missing: may be omitted when pat
 posix2024	limits.h	RTSIG_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	SEM_NSEMS_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	SIGQUEUE_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
 posix2024	limits.h	STREAM_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	SYMLINK_MAX	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	SYMLOOP_MAX	allowed	missing: may be omitted when sysconf() reports the value
@@ -603,74 +596,32 @@ posix2024	limits.h	TEXTDOMAIN_MAX	allowed	missing: may be omitted when pathconf(
 posix2024	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 posix2024	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
-posix2024	limits.h	_POSIX_SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
-posix2024	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
-posix2024	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
-posix2024	sched.h	member:structure:sched_param.sched_ss_low_priority	out	SS option (sporadic server) not provided
-posix2024	sched.h	member:structure:sched_param.sched_ss_max_repl	out	SS option (sporadic server) not provided
-posix2024	sched.h	member:structure:sched_param.sched_ss_repl_period	out	SS option (sporadic server) not provided
 posix2024	stdlib.h	setkey	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	sys/mman.h	O_CLOEXEC	out	hidden: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	O_CLOFORK	out	hidden: TYM option (typed memory objects) not provided
 posix2024	sys/mman.h	O_CREAT	out	hidden: SHM option (shared memory objects) not provided
 posix2024	sys/mman.h	O_EXCL	out	hidden: SHM option (shared memory objects) not provided
 posix2024	sys/mman.h	O_RDONLY	out	hidden: SHM option (shared memory objects) not provided
 posix2024	sys/mman.h	O_RDWR	out	hidden: SHM option (shared memory objects) not provided
 posix2024	sys/mman.h	O_TRUNC	out	hidden: SHM option (shared memory objects) not provided
-posix2024	sys/mman.h	O_WRONLY	out	hidden: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE_CONTIG	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	POSIX_TYPED_MEM_MAP_ALLOCATABLE	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	member:structure:posix_typed_mem_info.posix_tmi_length	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	proto:posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	proto:posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	proto:posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
-posix2024	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
-posix2024	sys/stat.h	S_IFMT	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	sys/stat.h	S_ISVTX	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	BSDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	CBAUD	allowed	missing: reserved for extensions, not required
-posix2024	termios.h	CRDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	DEFECHO	allowed	missing: reserved for extensions, not required
 posix2024	termios.h	ECHOCTL	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	ECHOKE	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	ECHOPRT	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	EXTA	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	EXTB	allowed	hidden: reserved for extensions, not required
-posix2024	termios.h	FFDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	FLUSHO	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	LOBLK	allowed	missing: reserved for extensions, not required
-posix2024	termios.h	NLDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	OCRNL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	OFDEL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	OFILL	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	ONLCR	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	ONLRET	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	termios.h	ONOCR	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	PENDIN	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	SWTCH	allowed	missing: reserved for extensions, not required
-posix2024	termios.h	TABDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	VDISCARD	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VDSUSP	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VLNEXT	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VREPRINT	allowed	hidden: reserved for extensions, not required
 posix2024	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
-posix2024	termios.h	VTDLY	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
-posix2024	unistd.h	F_LOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	unistd.h	F_TEST	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	unistd.h	F_TLOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
-posix2024	unistd.h	F_ULOCK	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 posix2024	unistd.h	_POSIX2_CHAR_TERM	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX2_C_DEV	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX2_FORT_RUN	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX2_LOCALEDEF	open	missing: option macro not defined yet
-posix2024	unistd.h	_POSIX2_SW_DEV	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX2_SYMLINKS	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
-posix2024	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
 posix2024	unistd.h	_POSIX_ASYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 posix2024	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
 posix2024	unistd.h	_POSIX_PRIO_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
@@ -684,14 +635,9 @@ posix2024	unistd.h	_POSIX_V8_ILP32_OFF32	allowed	defined only for the compilatio
 posix2024	unistd.h	_POSIX_V8_ILP32_OFFBIG	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V8_LP64_OFF64	allowed	defined only for the compilation environments a port supports
 posix2024	unistd.h	_POSIX_V8_LPBIG_OFFBIG	allowed	defined only for the compilation environments a port supports
-posix2024	unistd.h	_XOPEN_CRYPT	open	missing: option macro not defined yet
-posix2024	unistd.h	_XOPEN_VERSION	open	hidden: option macro not defined yet
 posix2024	unistd.h	encrypt	allowed	hidden: XSI or OB name: visible with _XOPEN_SOURCE=800 only
 xopen800	complex.h	_Imaginary_I	out	missing: imaginary types (Annex G) are optional; the compilers lack them
 xopen800	complex.h	imaginary	out	hidden: imaginary types (Annex G) are optional; the compilers lack them
-xopen800	devctl.h	posix_devctl	out	missing: DC option (posix_devctl) not provided
-xopen800	devctl.h	proto:posix_devctl	out	missing: DC option (posix_devctl) not provided
-xopen800	devctl.h	size_t	out	hidden: DC option (posix_devctl) not provided
 xopen800	limits.h	AIO_LISTIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
@@ -709,7 +655,6 @@ xopen800	limits.h	POSIX_REC_XFER_ALIGN	allowed	missing: may be omitted when path
 xopen800	limits.h	RTSIG_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	SEM_NSEMS_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	SIGQUEUE_MAX	allowed	missing: may be omitted when sysconf() reports the value
-xopen800	limits.h	SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
 xopen800	limits.h	STREAM_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	SYMLINK_MAX	allowed	missing: may be omitted when pathconf() reports the value
 xopen800	limits.h	SYMLOOP_MAX	allowed	missing: may be omitted when sysconf() reports the value
@@ -717,31 +662,11 @@ xopen800	limits.h	TEXTDOMAIN_MAX	allowed	missing: may be omitted when pathconf()
 xopen800	limits.h	TIMER_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	TTY_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
 xopen800	limits.h	TZNAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
-xopen800	limits.h	_POSIX_SS_REPL_MAX	allowed	missing: SS option (sporadic server) not provided
-xopen800	sched.h	SCHED_SPORADIC	out	missing: SS option (sporadic server) not provided
-xopen800	sched.h	member:structure:sched_param.sched_ss_init_budget	out	SS option (sporadic server) not provided
-xopen800	sched.h	member:structure:sched_param.sched_ss_low_priority	out	SS option (sporadic server) not provided
-xopen800	sched.h	member:structure:sched_param.sched_ss_max_repl	out	SS option (sporadic server) not provided
-xopen800	sched.h	member:structure:sched_param.sched_ss_repl_period	out	SS option (sporadic server) not provided
-xopen800	sys/mman.h	O_CLOEXEC	out	hidden: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	O_CLOFORK	out	hidden: TYM option (typed memory objects) not provided
 xopen800	sys/mman.h	O_CREAT	out	hidden: SHM option (shared memory objects) not provided
 xopen800	sys/mman.h	O_EXCL	out	hidden: SHM option (shared memory objects) not provided
 xopen800	sys/mman.h	O_RDONLY	out	hidden: SHM option (shared memory objects) not provided
 xopen800	sys/mman.h	O_RDWR	out	hidden: SHM option (shared memory objects) not provided
 xopen800	sys/mman.h	O_TRUNC	out	hidden: SHM option (shared memory objects) not provided
-xopen800	sys/mman.h	O_WRONLY	out	hidden: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	POSIX_TYPED_MEM_ALLOCATE_CONTIG	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	POSIX_TYPED_MEM_MAP_ALLOCATABLE	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	member:structure:posix_typed_mem_info.posix_tmi_length	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	proto:posix_mem_offset	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	proto:posix_typed_mem_get_info	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	proto:posix_typed_mem_open	out	missing: TYM option (typed memory objects) not provided
-xopen800	sys/mman.h	structure:posix_typed_mem_info	out	TYM option (typed memory objects) not provided
 xopen800	termios.h	CBAUD	allowed	missing: reserved for extensions, not required
 xopen800	termios.h	DEFECHO	allowed	missing: reserved for extensions, not required
 xopen800	termios.h	ECHOCTL	allowed	hidden: reserved for extensions, not required
@@ -760,12 +685,8 @@ xopen800	termios.h	VREPRINT	allowed	hidden: reserved for extensions, not require
 xopen800	termios.h	VSTATUS	allowed	hidden: reserved for extensions, not required
 xopen800	termios.h	VWERASE	allowed	hidden: reserved for extensions, not required
 xopen800	unistd.h	_POSIX2_CHAR_TERM	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX2_C_DEV	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX2_FORT_RUN	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX2_LOCALEDEF	open	missing: option macro not defined yet
-xopen800	unistd.h	_POSIX2_SW_DEV	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX2_SYMLINKS	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
-xopen800	unistd.h	_POSIX2_UPE	open	missing: option macro not defined yet
 xopen800	unistd.h	_POSIX_ASYNC_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
 xopen800	unistd.h	_POSIX_FALLOC	allowed	missing: left undefined because support varies per file system; pathconf(_PC_FALLOC) answers per file
 xopen800	unistd.h	_POSIX_PRIO_IO	allowed	missing: left undefined because the answer varies per file; pathconf() answers per file
