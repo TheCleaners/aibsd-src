@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <uvm/uvm.h>
 #include <uvm/uvm_aobj.h>
+#include <uvm/uvm_loan.h>
 
 #include <machine/pmap.h>
 #include <machine/pmap_private.h>
@@ -674,6 +675,47 @@ out:	if (f != NULL && !IS_ERR(f))
 		fput(f);
 }
 
+/*
+ * 14. Wiring a shmem page that is on loan (uvm_obj_wirepages breaks the
+ * loan): the object gets a copy of its own, the borrower keeps the
+ * loaned page, both hold the data.
+ */
+static void
+test_shmem_loaned(void)
+{
+	struct uvm_object *uobj;
+	struct vm_page *loan = NULL;
+	struct file *f = NULL;
+	struct page *page;
+	unsigned char *va;
+
+	f = shmem_file_setup("test", ptoa(SHM_NPAGES), EMPTY_VMA_FLAGS);
+	CHECK(!IS_ERR(f));
+	CHECK(shmem_fill(f) == 0);
+	uobj = f->f_mapping->a_obj;
+	CHECK(uvm_loanuobjpages(uobj, ptoa(5), 1, &loan) == 0);
+	CHECK(loan->loan_count == 1);
+
+	page = shmem_read_mapping_page(f->f_mapping, 5);
+	CHECK(!IS_ERR(page));
+	CHECK(&page->p_vmp != loan);
+	CHECK(page->p_vmp.loan_count == 0);
+	CHECK(page->p_vmp.wire_count == 1);
+	va = kmap_local_page(page);
+	CHECK(va[0] == 6 && va[PAGE_SIZE - 1] == 6);
+	kunmap_local(va);
+	put_page(page);
+	CHECK(loan->loan_count == 1 && loan->uobject == NULL);
+	va = kmap_local_page(container_of(loan, struct page, p_vmp));
+	CHECK(va[0] == 6 && va[PAGE_SIZE - 1] == 6);
+	kunmap_local(va);
+	strlcpy(result, "ok", sizeof(result));
+out:	if (loan != NULL)
+		uvm_unloan(&loan, 1, UVM_LOAN_TOPAGE);
+	if (f != NULL && !IS_ERR(f))
+		fput(f);
+}
+
 /* How many of the file's pages [from, to) have a swap copy.  */
 static int
 shmem_swapped(struct file *f, int from, int to)
@@ -934,6 +976,7 @@ run_test(int n)
 	case 11: test_shmem_swap();	break;
 	case 12: test_shmem_dma32();	break;
 	case 13: test_vmalloc();	break;
+	case 14: test_shmem_loaned();	break;
 	default: return EINVAL;
 	}
 	return 0;

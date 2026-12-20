@@ -123,6 +123,8 @@ TC(shmem_swap, 11, "shmem pages go to swap under memory pressure and "
     "holds most free memory for a while)")
 TC(shmem_dma32, 12, "a read with __GFP_DMA32 moves a page above 4GB "
     "below it, contents intact")
+TC(shmem_loaned, 14, "wiring a shmem page on loan gives the object a "
+    "copy; the borrower keeps the loaned page and its data")
 TC(vmalloc, 13, "vmalloc: page-aligned, recognized, walked page by page; "
     "kvmalloc/kvrealloc/kvfree across the kmalloc/vmalloc boundary")
 
@@ -494,6 +496,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, shmem);
 	ATF_TP_ADD_TC(tp, shmem_swap);
 	ATF_TP_ADD_TC(tp, shmem_dma32);
+	ATF_TP_ADD_TC(tp, shmem_loaned);
 	ATF_TP_ADD_TC(tp, vmalloc);
 	ATF_TP_ADD_TC(tp, mmap_fault);
 	ATF_TP_ADD_TC(tp, mmap_sigbus);

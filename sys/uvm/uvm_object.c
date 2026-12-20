@@ -132,7 +132,7 @@ uvm_obj_wirepages(struct uvm_object *uobj, off_t start, off_t end,
     struct pglist *list)
 {
 	int i, npages, error;
-	struct vm_page *pgs[FETCH_PAGECOUNT], *pg = NULL;
+	struct vm_page *pgs[FETCH_PAGECOUNT];
 	off_t offset = start, left;
 
 	left = (end - start) >> PAGE_SHIFT;
@@ -158,23 +158,23 @@ uvm_obj_wirepages(struct uvm_object *uobj, off_t start, off_t end,
 			KASSERT(!(pgs[i]->flags & PG_RELEASED));
 
 			/*
-			 * Loan break
+			 * Loan break: the object gets a copy of its own,
+			 * and the loaned page goes to the borrowers.  From
+			 * then on the copy is the page to wire.  If no copy
+			 * can be had, wait and look again: the last loan
+			 * may have ended meanwhile.
 			 */
-			if (pgs[i]->loan_count) {
-				while (pgs[i]->loan_count) {
-					uint64_t ticket =
-					    uvm_wait_prepare();
+			while (pgs[i]->loan_count != 0) {
+				uint64_t ticket = uvm_wait_prepare();
+				struct vm_page *pg = uvm_loanbreak(pgs[i]);
 
-					pg = uvm_loanbreak(pgs[i]);
-					if (!pg) {
-						rw_exit(uobj->vmobjlock);
-						uvm_wait("uobjwirepg", ticket);
-						rw_enter(uobj->vmobjlock,
-						    RW_WRITER);
-						continue;
-					}
+				if (pg != NULL) {
+					pgs[i] = pg;
+					break;
 				}
-				pgs[i] = pg;
+				rw_exit(uobj->vmobjlock);
+				uvm_wait("uobjwirepg", ticket);
+				rw_enter(uobj->vmobjlock, RW_WRITER);
 			}
 
 			if (pgs[i]->flags & PG_AOBJ) {
