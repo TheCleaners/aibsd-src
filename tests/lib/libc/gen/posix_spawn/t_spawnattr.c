@@ -418,6 +418,77 @@ ATF_TC_BODY(t_spawn_sigdef, tc)
 	}
 }
 
+ATF_TC(t_spawn_pgroup);
+ATF_TC_HEAD(t_spawn_pgroup, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "The process group set by POSIX_SPAWN_SETPGROUP exists as soon "
+	    "as posix_spawn returns");
+}
+/*
+ * Spawn cat n times into a new process group of its own and look the
+ * group up at once, as a job-control shell does before tcsetpgrp(3).
+ * Returns the number of the first spawn whose group was not in place,
+ * or -1.
+ */
+static int
+spawn_pgroup_loop(int n, pid_t *badpgid)
+{
+	posix_spawnattr_t attr;
+	posix_spawn_file_actions_t fa;
+	char *args[] = { __UNCONST("cat"), NULL };
+	int pfd[2], status, i, bad = -1;
+	pid_t pid, pg;
+
+	if (posix_spawnattr_init(&attr) != 0 ||
+	    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP) != 0 ||
+	    posix_spawnattr_setpgroup(&attr, 0) != 0)
+		return 0;
+	for (i = 0; i < n && bad < 0; i++) {
+		if (pipe(pfd) == -1)
+			return i;
+		posix_spawn_file_actions_init(&fa);
+		posix_spawn_file_actions_adddup2(&fa, pfd[0], STDIN_FILENO);
+		posix_spawn_file_actions_addclose(&fa, pfd[1]);
+		if (posix_spawn(&pid, "/bin/cat", &fa, &attr, args,
+		    NULL) != 0)
+			return i;
+		pg = getpgid(pid);
+		if (pg != pid || killpg(pid, 0) == -1) {
+			*badpgid = pg;
+			bad = i;
+		}
+		close(pfd[0]);
+		close(pfd[1]);
+		posix_spawn_file_actions_destroy(&fa);
+		if (waitpid(pid, &status, 0) != pid)
+			return i;
+	}
+	posix_spawnattr_destroy(&attr);
+	return bad;
+}
+
+ATF_TC_BODY(t_spawn_pgroup, tc)
+{
+	pid_t w[4], badpgid = 0;
+	int i, status, bad;
+
+	/* spawners in parallel, as for t_spawn_setsid */
+	for (i = 0; i < (int)__arraycount(w); i++) {
+		RL(w[i] = fork());
+		if (w[i] == 0)
+			_exit(spawn_pgroup_loop(500, &badpgid) < 0 ? 0 : 1);
+	}
+	bad = spawn_pgroup_loop(500, &badpgid);
+	ATF_CHECK_MSG(bad < 0, "spawn %d: process group %d", bad,
+	    (int)badpgid);
+	for (i = 0; i < (int)__arraycount(w); i++) {
+		RL(waitpid(w[i], &status, 0));
+		ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		    "spawner %d saw a child outside its new group", i);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, t_spawnattr);
@@ -425,6 +496,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, t_spawn_setsid);
 	ATF_TP_ADD_TC(tp, t_spawn_schedparam);
 	ATF_TP_ADD_TC(tp, t_spawn_sigdef);
+	ATF_TP_ADD_TC(tp, t_spawn_pgroup);
 
 	return atf_no_error();
 }
