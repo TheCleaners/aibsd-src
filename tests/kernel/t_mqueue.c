@@ -125,9 +125,47 @@ ATF_TC_BODY(mqueue, tc)
 	ATF_REQUIRE_MSG(status == 0, "mq_close failed: %d", errno);
 }
 
+ATF_TC(mqueue_accmode);
+ATF_TC_HEAD(mqueue_accmode, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Checks that mq_open takes only O_RDONLY, O_WRONLY and O_RDWR");
+}
+
+ATF_TC_BODY(mqueue_accmode, tc)
+{
+	static const int bad[] = {
+		O_EXEC, O_SEARCH, O_WRONLY | O_EXEC, O_RDWR | O_SEARCH,
+		O_ACCMODE,
+	};
+	char mq_name[64];
+	mqd_t mqfd;
+	size_t i;
+
+	snprintf(mq_name, sizeof(mq_name), "/t_mqueue_acc.%d", getpid());
+	for (i = 0; i < __arraycount(bad); i++) {
+		errno = 0;
+		mqfd = mq_open(mq_name, bad[i] | O_CREAT, 0600, NULL);
+		ATF_CHECK_MSG(mqfd == (mqd_t)-1 && errno == EINVAL,
+		    "oflag %#x: %s", bad[i],
+		    mqfd == (mqd_t)-1 ? strerror(errno) : "opened");
+		if (mqfd != (mqd_t)-1) {
+			mq_close(mqfd);
+			mq_unlink(mq_name);
+		}
+	}
+	mqfd = mq_open(mq_name, O_WRONLY | O_CREAT, 0600, NULL);
+	ATF_REQUIRE_MSG(mqfd != (mqd_t)-1, "mq_open O_WRONLY: %s",
+	    strerror(errno));
+	ATF_CHECK_EQ(mq_close(mqfd), 0);
+	ATF_CHECK_EQ(mq_unlink(mq_name), 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, mqueue); 
+	ATF_TP_ADD_TC(tp, mqueue_accmode);
 
 	return atf_no_error();
 }

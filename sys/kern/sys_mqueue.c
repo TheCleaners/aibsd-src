@@ -484,6 +484,12 @@ mq_handle_open(struct lwp *l, const char *u_name, int oflag, mode_t mode,
 	file_t *fp;
 	char *name;
 
+	/* A queue is opened to read, to write or both, nothing else. */
+	if ((oflag & O_ACCMODE) != O_RDONLY &&
+	    (oflag & O_ACCMODE) != O_WRONLY &&
+	    (oflag & O_ACCMODE) != O_RDWR)
+		return EINVAL;
+
 	/* Get the name from the user-space. */
 	name = kmem_alloc(MQ_NAMELEN, KM_SLEEP);
 	error = copyinstr(u_name, name, MQ_NAMELEN - 1, NULL);
@@ -600,9 +606,6 @@ sys_mq_open(struct lwp *l, const struct sys_mq_open_args *uap,
 	} */
 	struct mq_attr *attr = NULL, a;
 	int error;
-
-	if ((SCARG(uap, oflag) & O_EXEC) != 0)
-		return EINVAL;
 
 	if ((SCARG(uap, oflag) & O_CREAT) != 0 && SCARG(uap, attr) != NULL) {
 		error = copyin(SCARG(uap, attr), &a, sizeof(a));
