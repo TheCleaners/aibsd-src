@@ -227,7 +227,7 @@ ATF_TC_BODY(wide, tc)
 /* the classic entry point, which existing programs and binaries use */
 int	classic_sscanf(const char *, const char *, ...) __RENAME(sscanf);
 
-static int
+static int __scanflike(2, 3)
 v_narrow(const char *str, const char *fmt, ...)
 {
 	va_list ap;

@@ -17,6 +17,14 @@ __RCSID("$NetBSD: t_rpc.c,v 1.11 2019/02/04 04:20:13 mrg Exp $");
 #ifndef TEST
 #include <atf-c.h>
 
+/* xdr_void(3) takes no arguments; this one has xdrproc_t's own type. */
+static bool_t
+xdr_none(XDR *xdrs, const void *p)
+{
+
+	return xdr_void();
+}
+
 #define ERRX(ev, msg, ...)	do {			\
 	ATF_REQUIRE_MSG(0, msg, __VA_ARGS__);		\
 	return ev;					\
@@ -79,7 +87,7 @@ onehost(const char *host, const char *transp)
 
 	tv.tv_sec = 1;
 	tv.tv_usec = 0;
-	if (clnt_call(clnt, RPCBPROC_NULL, xdr_void, NULL, xdr_void, NULL, tv)
+	if (clnt_call(clnt, RPCBPROC_NULL, xdr_none, NULL, xdr_none, NULL, tv)
 	    != RPC_SUCCESS)
 		ERRX(, "clnt_call (%s)", clnt_sperror(clnt, ""));
 	clnt_control(clnt, CLGET_SVC_ADDR, (char *) &addr);
@@ -102,13 +110,13 @@ server(struct svc_req *rqstp, SVCXPRT *transp)
 
 	switch (rqstp->rq_proc) {
 	case NULLPROC:
-		if (!svc_sendreply(transp, (xdrproc_t)xdr_void, NULL))
+		if (!svc_sendreply(transp, (xdrproc_t)xdr_none, NULL))
 			ERRX(, "svc_sendreply failed %d", 0);
 		return;
 	case PLUSONE:
 		break;
 	case DESTROY:
-		if (!svc_sendreply(transp, (xdrproc_t)xdr_void, NULL))
+		if (!svc_sendreply(transp, (xdrproc_t)xdr_none, NULL))
 			ERRX(, "svc_sendreply failed %d", 0);
 		svc_destroy(transp);
 		exit(0);
@@ -205,8 +213,8 @@ regtest(const char *hostname, const char *transp, const char *arg, int p)
 	DPRINTF("Got %d\n", resp);
 	if (++num != resp)
 		ERRX(EXIT_FAILURE, "expected %d got %d", num, resp);
-	rv = clnt_call(clnt, DESTROY, (xdrproc_t)xdr_void, NULL,
-	    (xdrproc_t)xdr_void, NULL, tout);
+	rv = clnt_call(clnt, DESTROY, (xdrproc_t)xdr_none, NULL,
+	    (xdrproc_t)xdr_none, NULL, tout);
 	if (rv != RPC_SUCCESS)
 		ERRX(EXIT_FAILURE, "clnt_call: %s", clnt_sperrno(rv));
 	clnt_destroy(clnt);
@@ -222,7 +230,7 @@ allhosts(const char *transp)
 	enum clnt_stat  clnt_stat;
 
 	clnt_stat = rpc_broadcast(RPCBPROG, RPCBVERS, RPCBPROC_NULL,
-	    (xdrproc_t)xdr_void, NULL, (xdrproc_t)xdr_void,
+	    (xdrproc_t)xdr_none, NULL, (xdrproc_t)xdr_none,
 	    NULL, (resultproc_t)reply, transp);
 	if (clnt_stat != RPC_SUCCESS && clnt_stat != RPC_TIMEDOUT)
 		ERRX(EXIT_FAILURE, "%s", clnt_sperrno(clnt_stat));

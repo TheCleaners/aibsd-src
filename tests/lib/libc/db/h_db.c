@@ -92,7 +92,7 @@ static size_t lineno;			/* Current line in test script. */
 static u_int flags;				/* Current DB flags. */
 static int ofd = STDOUT_FILENO;		/* Standard output fd. */
 
-static DB *XXdbp;			/* Global for gdb. */
+static DB *volatile XXdbp;		/* Global for gdb. */
 static size_t XXlineno;			/* Fast breakpoint for gdb. */
 
 int

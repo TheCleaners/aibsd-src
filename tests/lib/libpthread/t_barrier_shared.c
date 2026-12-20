@@ -147,7 +147,6 @@ ATF_TC_BODY(pshared_rounds, tc)
  * returns; the other waiters must not touch it afterwards.
  */
 enum { NTHR = 6 };
-static pthread_barrier_t *volatile du_b;
 
 static void *
 du_wait(void *arg)

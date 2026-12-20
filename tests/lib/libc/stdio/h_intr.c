@@ -130,7 +130,6 @@ process(const char *fn)
 	FILE *ifp, *ofp;
 	char *buf, *abuf;
 	int rc = false;
-	size_t nw = 0;
 	ssize_t n;
 
 	abuf = NULL;
@@ -182,11 +181,9 @@ process(const char *fn)
 				warn("fflush failed");
 
 		sintr_fn(SIGALRM, 1);
-		nw += i;
 	}
 
 	alarm_fn(0);
-	// printf("%zu\n", nw);
 
 	fclose(ifp);
 	if (pclose(ofp) != 0)

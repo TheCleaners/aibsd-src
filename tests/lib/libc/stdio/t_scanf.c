@@ -257,7 +257,16 @@ ATF_TC_BODY(wscanf_alloc, tc)
 	char *a = NULL;
 	wchar_t *w = NULL, *v = NULL;
 
+#ifdef __clang__
+	/* clang's format check does not know m with l (POSIX.1-2008). */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wformat-invalid-specifier"
+#pragma clang diagnostic ignored "-Wformat-extra-args"
+#endif
 	ATF_REQUIRE_EQ(sscanf("wide chars", "%mls %ml[a-z]", &w, &v), 2);
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 	ATF_CHECK(wcscmp(w, L"wide") == 0);
 	ATF_CHECK(wcscmp(v, L"chars") == 0);
 	free(w);

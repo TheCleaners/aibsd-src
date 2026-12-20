@@ -90,10 +90,9 @@ ATF_TC_HEAD(fmtcheck_basic, tc)
 
 ATF_TC_BODY(fmtcheck_basic, tc)
 {
-	unsigned int	i, r;
+	unsigned int	i;
 	const char	*f, *cf, *f1, *f2;
 
-	r = 0;
 	for (i = 0 ; i < __arraycount(test_fmts); i++) {
 		f1 = test_fmts[i].fmt1;
 		f2 = test_fmts[i].fmt2;
@@ -104,7 +103,6 @@ ATF_TC_BODY(fmtcheck_basic, tc)
 			cf = f2;
 		}
 		if (f != cf) {
-			r++;
 			atf_tc_fail_nonfatal("Test %d: (%s) vs. (%s) failed "
 			    "(should have returned %s)", i, f1, f2,
 			    (test_fmts[i].correct == 1) ? "1st" : "2nd");
