@@ -99,8 +99,14 @@ ATF_TC_BODY(reallocarray_zero, tc)
 	/* overflow in the multiplication is ENOMEM, the object kept */
 	p = malloc(16);
 	ATF_REQUIRE(p != NULL);
+	/*
+	 * Through a volatile pointer: a compiler may drop an allocation
+	 * whose result is only compared with NULL, and then libc is
+	 * never asked.
+	 */
+	void *(*volatile ra)(void *, size_t, size_t) = reallocarray;
 	errno = 0;
-	ATF_CHECK(reallocarray(p, SIZE_MAX / 2, 4) == NULL);
+	ATF_CHECK(ra(p, SIZE_MAX / 2, 4) == NULL);
 	ATF_CHECK_EQ(errno, ENOMEM);
 	free(p);
 }

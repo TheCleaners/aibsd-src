@@ -60,11 +60,15 @@ bytes_transfer(int operation, size_t size, enum bytes_transfer_type type)
 	pid_t child, wpid;
 	bool skip = false;
 
-	int lookup_me = 0;
-	uint8_t lookup_me8 = 0;
-	uint16_t lookup_me16 = 0;
-	uint32_t lookup_me32 = 0;
-	uint64_t lookup_me64 = 0;
+	/*
+	 * The tracer reads and writes these in the child: volatile, or the
+	 * compiler may drop the child's stores and fold its reads.
+	 */
+	volatile int lookup_me = 0;
+	volatile uint8_t lookup_me8 = 0;
+	volatile uint16_t lookup_me16 = 0;
+	volatile uint32_t lookup_me32 = 0;
+	volatile uint64_t lookup_me64 = 0;
 
 	int magic = 0x13579246;
 	uint8_t magic8 = 0xab;
@@ -115,29 +119,29 @@ bytes_transfer(int operation, size_t size, enum bytes_transfer_type type)
 		case 8:
 			io.piod_offs = (type == BYTES_TRANSFER_TEXTIO) ?
 			               (void *)bytes_transfer_dummy :
-			               &lookup_me8;
-			io.piod_addr = &lookup_me8;
+			               __UNVOLATILE(&lookup_me8);
+			io.piod_addr = __UNVOLATILE(&lookup_me8);
 			io.piod_len = sizeof(lookup_me8);
 			break;
 		case 16:
 			io.piod_offs = (type == BYTES_TRANSFER_TEXTIO) ?
 			               (void *)bytes_transfer_dummy :
-			               &lookup_me16;
-			io.piod_addr = &lookup_me16;
+			               __UNVOLATILE(&lookup_me16);
+			io.piod_addr = __UNVOLATILE(&lookup_me16);
 			io.piod_len = sizeof(lookup_me16);
 			break;
 		case 32:
 			io.piod_offs = (type == BYTES_TRANSFER_TEXTIO) ?
 			               (void *)bytes_transfer_dummy :
-			               &lookup_me32;
-			io.piod_addr = &lookup_me32;
+			               __UNVOLATILE(&lookup_me32);
+			io.piod_addr = __UNVOLATILE(&lookup_me32);
 			io.piod_len = sizeof(lookup_me32);
 			break;
 		case 64:
 			io.piod_offs = (type == BYTES_TRANSFER_TEXTIO) ?
 			               (void *)bytes_transfer_dummy :
-			               &lookup_me64;
-			io.piod_addr = &lookup_me64;
+			               __UNVOLATILE(&lookup_me64);
+			io.piod_addr = __UNVOLATILE(&lookup_me64);
 			io.piod_len = sizeof(lookup_me64);
 			break;
 		default:
@@ -410,14 +414,14 @@ bytes_transfer(int operation, size_t size, enum bytes_transfer_type type)
 		case PT_READ_D:
 		case PT_READ_I:
 			errno = 0;
-			lookup_me = ptrace(operation, child, &lookup_me, 0);
+			lookup_me = ptrace(operation, child, __UNVOLATILE(&lookup_me), 0);
 			ATF_REQUIRE_EQ(lookup_me, magic);
 			SYSCALL_REQUIRE_ERRNO(errno, 0);
 			break;
 		case PT_WRITE_D:
 		case PT_WRITE_I:
 			lookup_me = magic;
-			SYSCALL_REQUIRE(ptrace(operation, child, &lookup_me,
+			SYSCALL_REQUIRE(ptrace(operation, child, __UNVOLATILE(&lookup_me),
 			                       magic) != -1);
 			break;
 		default:
