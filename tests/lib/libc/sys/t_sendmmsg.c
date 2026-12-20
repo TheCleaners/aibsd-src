@@ -34,6 +34,7 @@ __RCSID("$NetBSD: t_sendmmsg.c,v 1.3 2019/03/16 21:46:43 christos Exp $");
 #include <atf-c.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 
@@ -51,14 +52,6 @@ __RCSID("$NetBSD: t_sendmmsg.c,v 1.3 2019/03/16 21:46:43 christos Exp $");
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 static int debug = 1;
-static volatile sig_atomic_t rdied;
-
-static void
-handle_sigchld(__unused int pid)
-{
-
-	rdied = 1;
-}
 
 ATF_TC(sendmmsg_basic);
 ATF_TC_HEAD(sendmmsg_basic, tc)
@@ -85,10 +78,12 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 	struct iovec *iov;
 	unsigned int mmsgcnt, n;
 	int status;
+	pid_t pid;
+	struct timeval tv;
+	struct timespec t0, t;
 	off_t off;
 	uint8_t DGRAM[1316] = { 0, 2, 3, 4, 5, 6, 7, 8, 9, };
 	uint8_t rgram[sizeof(DGRAM)];
-	struct sigaction sa;
 	ssize_t overf = 0;
 
 	error = socketpair(AF_UNIX, SOCK_DGRAM, 0, fd);
@@ -118,19 +113,18 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 		mmsghdr[n].msg_hdr.msg_namelen = 0;
 	}
 
-	memset(&sa, 0, sizeof(sa));
-	sa.sa_flags = SA_RESTART;
-	sa.sa_handler = &handle_sigchld;
-	sigemptyset(&sa.sa_mask);
-	error = sigaction(SIGCHLD, &sa, 0);
-	ATF_REQUIRE_MSG(error != -1, "sigaction failed (%s)",
-	    strerror(errno));
+	/* the receiver looks for a dead sender between timeouts */
+	tv.tv_sec = 1;
+	tv.tv_usec = 0;
+	ATF_REQUIRE_MSG(setsockopt(fd[0], SOL_SOCKET, SO_RCVTIMEO, &tv,
+	    sizeof(tv)) != -1, "SO_RCVTIMEO (%s)", strerror(errno));
 
-	switch (fork()) {
+	switch (pid = fork()) {
 	case -1:
 		ATF_REQUIRE_MSG(0, "fork failed (%s)", strerror(errno));
 		break;
 	case 0:
+		ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &t0) != -1);
 		sched_yield();
 		if (debug)
 		    printf("sending %u messages (max %u per syscall)\n", n,
@@ -159,9 +153,11 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 				 * Wait for the receiver to drain the
 				 * socket; on a loaded machine yielding
 				 * alone may not let it run.  Give up
-				 * after about 5 seconds.
+				 * after 30 seconds without progress.
 				 */
-				if (overf > 5000)
+				ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC,
+				    &t) != -1);
+				if (t.tv_sec - t0.tv_sec > 30)
 					exit(1);
 				usleep(1000);
 				continue;
@@ -171,6 +167,7 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 			if (debug)
 				printf("sendmmsg: sent %u messages\n", cnt);
 			n += cnt;
+			ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC, &t0) != -1);
 			sched_yield();
 			sched_yield();
 			sched_yield();
@@ -180,29 +177,41 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 		exit(0);
 		/*NOTREACHED*/
 	default:
+		/* only the sender's copy, so that its exit is seen */
+		ATF_REQUIRE(close(fd[1]) != -1);
 		for (n = 0; n < mmsgcnt; n++) {
 			if (debug)
 				printf("receiving packet %u/%u...\n", n,
 				    mmsgcnt);
-			do {
-				if (rdied)
-					break;
-				cnt = recv(fd[0], rgram, sizeof(rgram), 0);
-				ATF_REQUIRE_MSG(cnt != -1 || errno != ENOBUFS,
+			/*
+			 * Every packet must arrive, also after the sender
+			 * has exited; a timeout with the sender gone ends
+			 * the test.
+			 */
+			while ((cnt = recv(fd[0], rgram, sizeof(rgram),
+			    0)) == -1) {
+				ATF_REQUIRE_MSG(errno == ENOBUFS ||
+				    errno == EAGAIN || errno == EINTR,
 				    "recv failed (%s)", strerror(errno));
-				ATF_CHECK_EQ_MSG(cnt, sizeof(rgram),
-				    "packet length");
-				ATF_CHECK_EQ_MSG(rgram[0], n,
-				    "number %u != %u", rgram[0], n);
-				ATF_REQUIRE_MSG(memcmp(rgram + 1, DGRAM + 1,
-				    sizeof(rgram) - 1) == 0, "bad data");
-			} while (cnt == -1 && errno == ENOBUFS);
+				if (errno != EAGAIN)
+					continue;
+				error = waitpid(pid, &status, WNOHANG);
+				ATF_REQUIRE_MSG(error != -1, "waitpid (%s)",
+				    strerror(errno));
+				ATF_REQUIRE_MSG(error == 0,
+				    "sender exited (status 0x%x) with "
+				    "packet %u of %u not received",
+				    status, n, mmsgcnt);
+			}
+			ATF_CHECK_EQ_MSG(cnt, sizeof(rgram), "packet length");
+			ATF_CHECK_EQ_MSG(rgram[0], n,
+			    "number %u != %u", rgram[0], n);
+			ATF_REQUIRE_MSG(memcmp(rgram + 1, DGRAM + 1,
+			    sizeof(rgram) - 1) == 0, "bad data");
 		}
-		error = wait(&status);
-		ATF_REQUIRE_MSG(error != -1, "wait failed (%s)",
-		    strerror(errno));
+		ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
 		ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
-		    "receiver died");
+		    "sender failed (status 0x%x)", status);
 		break;
 	}
 }
