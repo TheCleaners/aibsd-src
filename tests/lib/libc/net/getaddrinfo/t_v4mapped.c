@@ -95,8 +95,14 @@ ATF_TC_BODY(v4mapped_numeric, tc)
 	ATF_CHECK(res->ai_next == NULL);
 	freeaddrinfo(res);
 
-	/* without the flag: no IPv6 address for it */
-	ATF_CHECK(lookup("192.0.2.1", AF_INET6, 0, &res) != 0);
+	/*
+	 * Without the flag: no IPv6 address for it, and no DNS query
+	 * either (without a reachable server that gave EAI_AGAIN).  The
+	 * same for an IPv6 literal asked for as AF_INET.
+	 */
+	ATF_CHECK_EQ(lookup("192.0.2.1", AF_INET6, 0, &res), EAI_NONAME);
+	ATF_CHECK_EQ(lookup("2001:db8::1", AF_INET, 0, &res), EAI_NONAME);
+	ATF_CHECK_EQ(lookup("fe80::1%lo0", AF_INET, 0, &res), EAI_NONAME);
 
 	/* an IPv6 literal is unchanged */
 	e = lookup("2001:db8::1", AF_INET6, AI_V4MAPPED | AI_ALL, &res);
