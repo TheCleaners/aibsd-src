@@ -596,11 +596,19 @@ udf_readdir(void *v)
 		lb_size = udf_rw32(udf_node->ump->logical_vol->lb_size);
 		fid = malloc(lb_size, M_UDFTEMP, M_WAITOK);
 
-		if (uio->uio_offset == UDF_DIRCOOKIE_DOT)
-			uio->uio_offset = 0;
-
-		diroffset   = uio->uio_offset;
-		transoffset = diroffset;
+		/*
+		 * After "." the fid stream starts at 0; until an entry from
+		 * it is passed on, the offset to resume from stays the one
+		 * past ".", so a buffer that held only "." does not get it
+		 * again.
+		 */
+		if (uio->uio_offset == UDF_DIRCOOKIE_DOT) {
+			diroffset   = 0;
+			transoffset = UDF_DIRCOOKIE_DOT;
+		} else {
+			diroffset   = uio->uio_offset;
+			transoffset = diroffset;
+		}
 		while (diroffset < file_size) {
 			DPRINTF(READDIR, ("\tread in fid stream\n"));
 			/* transfer a new fid/dirent */

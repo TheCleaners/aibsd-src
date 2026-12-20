@@ -1459,6 +1459,40 @@ puffs_vnop_reclaim(void *v)
 }
 
 #define CSIZE sizeof(**ap->a_cookies)
+/*
+ * Whether the directory has an entry at offset, asked with room for the
+ * largest one.  Errors count as no entry: the caller then reports the
+ * end of the directory, as it did before asking.
+ */
+static bool
+puffs_readdir_more(struct vnode *vp, kauth_cred_t cred, off_t offset)
+{
+	PUFFS_MSG_VARS(vn, readdir);
+	struct puffs_mount *pmp = MPTOPUFFSMP(vp->v_mount);
+	const size_t resid = _DIRENT_RECLEN((struct dirent *)0, MAXNAMLEN);
+	bool more = false;
+	int error;
+
+	puffs_msgmem_alloc(sizeof(struct puffs_vnmsg_readdir) + resid,
+	    &park_readdir, (void *)&readdir_msg, 1);
+	puffs_credcvt(&readdir_msg->pvnr_cred, cred);
+	readdir_msg->pvnr_offset = offset;
+	readdir_msg->pvnr_resid = resid;
+	readdir_msg->pvnr_ncookies = 0;
+	readdir_msg->pvnr_eofflag = 0;
+	readdir_msg->pvnr_dentoff = 0;
+	puffs_msg_setinfo(park_readdir, PUFFSOP_VN,
+	    PUFFS_VN_READDIR, VPTOPNC(vp));
+	puffs_msg_setdelta(park_readdir, resid);
+
+	PUFFS_MSG_ENQUEUEWAIT2(pmp, park_readdir, vp->v_data, NULL, error);
+	error = checkerr(pmp, error, __func__);
+	if (error == 0 && readdir_msg->pvnr_resid < resid)
+		more = true;
+	puffs_msgmem_release(park_readdir);
+	return more;
+}
+
 int
 puffs_vnop_readdir(void *v)
 {
@@ -1497,6 +1531,9 @@ puffs_vnop_readdir(void *v)
 	 * (yes, I'm very afraid of this)
 	 */
 	KASSERT(CSIZE <= _DIRENT_MINSIZE((struct dirent *)0));
+
+	if (uio->uio_resid < _DIRENT_MINSIZE((struct dirent *)0))
+		return EINVAL;
 
 	if (ap->a_cookies) {
 		KASSERT(ap->a_ncookies != NULL);
@@ -1550,8 +1587,20 @@ puffs_vnop_readdir(void *v)
 	/* bouncy-wouncy with the directory data */
 	howmuch = resid - readdir_msg->pvnr_resid;
 
-	/* force eof if no data was returned (getcwd() needs this) */
+	/*
+	 * No data: the end of the directory, or a buffer too small for
+	 * the next entry.  A buffer that holds any entry is the end; for
+	 * a smaller one, ask again with room for the largest entry.  An
+	 * entry then means EINVAL, since an empty transfer would read as
+	 * the end.  Force eof otherwise (getcwd() needs this).
+	 */
 	if (howmuch == 0) {
+		if (!readdir_msg->pvnr_eofflag &&
+		    resid < _DIRENT_RECLEN((struct dirent *)0, MAXNAMLEN) &&
+		    puffs_readdir_more(vp, ap->a_cred, uio->uio_offset)) {
+			error = EINVAL;
+			goto out;
+		}
 		*ap->a_eofflag = 1;
 		goto out;
 	}

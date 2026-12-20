@@ -2303,10 +2303,14 @@ nfs_readdir(void *v)
 	if (vp->v_type != VDIR)
 		return (EPERM);
 
-	lost = uio->uio_resid & (NFS_DIRFRAGSIZ - 1);
-	count = uio->uio_resid - lost;
-	if (count <= 0)
-		return (EINVAL);
+	/*
+	 * Any buffer size: nfs_bioread() copies the entries that fit and
+	 * fails with EINVAL when not even the next one does.
+	 */
+	lost = 0;
+	count = uio->uio_resid;
+	if (count < _DIRENT_MINSIZE((struct dirent *)0))
+		return SET_ERROR(EINVAL);
 
 	/*
 	 * Call nfs_bioread() to do the real work.
@@ -2344,7 +2348,15 @@ nfs_readdir(void *v)
 			dp = (struct dirent *) base;
 			if (dp->d_reclen == 0)
 				break;
-			if (nmp->nm_flag & NFSMNT_XLATECOOKIE)
+			/*
+			 * The last entry's cookie is where the next read
+			 * starts.  Take it from there: a record handed out
+			 * shorter than its padding has no cookie behind it.
+			 */
+			if (base + dp->d_reclen >=
+			    (char *)uio->uio_iov->iov_base)
+				*(cookies++) = uio->uio_offset;
+			else if (nmp->nm_flag & NFSMNT_XLATECOOKIE)
 				*(cookies++) = (off_t)NFS_GETCOOKIE32(dp);
 			else
 				*(cookies++) = NFS_GETCOOKIE(dp);

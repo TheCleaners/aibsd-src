@@ -199,17 +199,49 @@ do_dir_slash(const atf_tc_t *tc, const char *mountpath, const char *addend)
 }
 
 /*
+ * Count the entries of one getdents result.
+ */
+static void
+readsmall_count(const char *buf, int n, char *seen, int *dot, int *dotdot,
+    int *other)
+{
+	const struct dirent *dp;
+	int i;
+
+	for (dp = (const struct dirent *)(const void *)buf;
+	    (const char *)dp < buf + n;
+	    dp = (const struct dirent *)(const void *)((const char *)dp +
+	    dp->d_reclen)) {
+		ATF_REQUIRE(dp->d_reclen > 0);
+		if (dp->d_fileno == 0)
+			continue;
+		if (strcmp(dp->d_name, ".") == 0)
+			(*dot)++;
+		else if (strcmp(dp->d_name, "..") == 0)
+			(*dotdot)++;
+		else if (sscanf(dp->d_name, "readsmall-%d", &i) == 1 &&
+		    i >= 0 && i < 20)
+			seen[i]++;
+		else
+			(*other)++;
+	}
+}
+
+/*
  * Read a directory with a buffer much smaller than a directory block:
  * every entry comes back, one call at a time, and a buffer too small
- * for the next entry is an error, not the end of the directory.
+ * for the next entry is an error, not the end of the directory.  First
+ * with a buffer that holds a one-character name and nothing longer:
+ * whatever such a buffer returns must not come back on the next call.
  */
 static void
 dir_readsmall(const atf_tc_t *tc, const char *mp)
 {
 	char pb[MAXPATHLEN], buf[64];
 	char seen[24];
-	struct dirent *dp;
-	int fd, i, n, dot = 0, dotdot = 0, other = 0;
+	struct dirent probe;
+	const size_t tiny = _DIRENT_RECLEN(&probe, 1);
+	int fd, i, n, calls, dot = 0, dotdot = 0, other = 0;
 
 	USES_DIRS;
 
@@ -226,23 +258,24 @@ dir_readsmall(const atf_tc_t *tc, const char *mp)
 	/* far too small for any entry */
 	ATF_CHECK_ERRNO(EINVAL, rump_sys_getdents(fd, buf, 8) == -1);
 
-	while ((n = rump_sys_getdents(fd, buf, sizeof(buf))) > 0) {
-		for (dp = (struct dirent *)(void *)buf;
-		    (char *)dp < buf + n;
-		    dp = (struct dirent *)(void *)((char *)dp + dp->d_reclen)) {
-			ATF_REQUIRE(dp->d_reclen > 0);
-			if (dp->d_fileno == 0)
-				continue;
-			if (strcmp(dp->d_name, ".") == 0)
-				dot++;
-			else if (strcmp(dp->d_name, "..") == 0)
-				dotdot++;
-			else if (sscanf(dp->d_name, "readsmall-%d", &i) == 1 &&
-			    i >= 0 && i < 20)
-				seen[i]++;
-			else
-				other++;
-		}
+	/* room for "." at most: never the same entry twice */
+	ATF_REQUIRE(tiny < sizeof(buf));
+	for (calls = 0; calls < 4; calls++) {
+		n = rump_sys_getdents(fd, buf, tiny);
+		if (n <= 0)
+			break;
+		readsmall_count(buf, n, seen, &dot, &dotdot, &other);
+	}
+	ATF_CHECK_MSG(n == -1 && errno == EINVAL,
+	    "%zu-byte buffer: %d calls, last returned %d (%s)", tiny, calls,
+	    n, n == -1 ? strerror(errno) : "no error");
+	ATF_CHECK_MSG(dot <= 1, "\".\" returned %d times", dot);
+
+	/* the rest, from where the small reads stopped */
+	for (calls = 0; calls < 200; calls++) {
+		if ((n = rump_sys_getdents(fd, buf, sizeof(buf))) <= 0)
+			break;
+		readsmall_count(buf, n, seen, &dot, &dotdot, &other);
 	}
 	ATF_CHECK_EQ_MSG(n, 0, "getdents: %s", strerror(errno));
 	RL(rump_sys_close(fd));

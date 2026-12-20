@@ -88,7 +88,9 @@ nfs_bioread(struct vnode *vp, struct uio *uio, int ioflag,
 	void *baddr;
 	int got_buf = 0, error = 0, n = 0, on = 0, en, enn;
 	int enough = 0;
-	struct dirent *dp, *pdp, *edp, *ep;
+	const size_t resid0 = uio->uio_resid;
+	struct dirent *dp, *pdp, *edp, *ep, *first, *trim = NULL;
+	uint16_t trimlen = 0;
 	off_t curoff = 0;
 	int advice;
 	struct lwp *l = curlwp;
@@ -306,18 +308,6 @@ diragain:
 
 		on = (char *)dp - (char *)bp->b_data;
 
-		/*
-		 * Cache all entries that may be exported to the
-		 * user, as they may be thrown back at us. The
-		 * NFSBIO_CACHECOOKIES flag indicates that all
-		 * entries are being 'exported', so cache them all.
-		 */
-
-		if (en == 0 && pdp == dp) {
-			dp = _DIRENT_NEXT(dp);
-			enn++;
-		}
-
 		if (uio->uio_resid < (bp->b_bcount - bp->b_resid - on)) {
 			n = uio->uio_resid;
 			enough = 1;
@@ -325,6 +315,23 @@ diragain:
 			n = bp->b_bcount - bp->b_resid - on;
 
 		ep = (struct dirent *)(void *)((char *)bp->b_data + on + n);
+
+		/*
+		 * Cache all entries that may be exported to the
+		 * user, as they may be thrown back at us. The
+		 * NFSBIO_CACHECOOKIES flag indicates that all
+		 * entries are being 'exported', so cache them all.
+		 *
+		 * The first entry of a block is taken only if it fits
+		 * the caller's buffer, like every other one.
+		 */
+
+		first = dp;
+		if (en == 0 && pdp == dp &&
+		    (struct dirent *)_DIRENT_NEXT(dp) <= ep) {
+			dp = _DIRENT_NEXT(dp);
+			enn++;
+		}
 
 		/*
 		 * Find last complete entry to copy, caching entries
@@ -345,7 +352,41 @@ diragain:
 			dp = _DIRENT_NEXT(dp);
 			enn++;
 		}
+		/*
+		 * The last record of each fragment is padded out to the
+		 * fragment's end, with the cookie at the end of the padding.
+		 * When that padding alone keeps the record from fitting, the
+		 * caller gets it at its real size: the record is shortened
+		 * for the copy only, the cookie stays where it is.
+		 */
+		if (dp == first && dp < edp &&
+		    (struct dirent *)_DIRENT_NEXT(dp) <= edp &&
+		    _DIRENT_SIZE(dp) <= uio->uio_resid) {
+			if (dp != pdp && (cflag & NFSBIO_CACHECOOKIES)) {
+				nndp = nfs_enterdircache(vp, NFS_GETCOOKIE(pdp),
+				    ndp->dc_blkcookie, enn, bp->b_lblkno);
+				if (nmp->nm_flag & NFSMNT_XLATECOOKIE) {
+					NFS_STASHCOOKIE32(pdp,
+					    nndp->dc_cookie32);
+				}
+				nfs_putdircache(np, nndp);
+			}
+			trim = dp;
+			pdp = dp;
+			dp = _DIRENT_NEXT(dp);
+			enn++;
+		}
 		nfs_putdircache(np, ndp);
+
+		/*
+		 * Not even the next entry fits: leave the offset where it
+		 * is.  The caller gets EINVAL if nothing was transferred,
+		 * since an empty transfer would read as end of directory.
+		 */
+		if (dp == first) {
+			brelse(bp, 0);
+			return uio->uio_resid == resid0 ? SET_ERROR(EINVAL) : 0;
+		}
 
 		/*
 		 * If the last requested entry was not the last in the
@@ -354,7 +395,7 @@ diragain:
 		 * set of the offset to it.
 		 */
 
-		if ((on + n) < bp->b_bcount - bp->b_resid) {
+		if ((struct dirent *)_DIRENT_NEXT(pdp) < edp) {
 			curoff = NFS_GETCOOKIE(pdp);
 			nndp = nfs_enterdircache(vp, curoff, ndp->dc_blkcookie,
 			    enn, bp->b_lblkno);
@@ -379,6 +420,13 @@ diragain:
 		}
 
 		n = (char *)_DIRENT_NEXT(pdp) - ((char *)bp->b_data + on);
+		if (trim != NULL) {
+			/* the one shortened record; restored after the copy */
+			trimlen = trim->d_reclen;
+			trim->d_reclen = _DIRENT_SIZE(trim);
+			n = trim->d_reclen;
+			enough = 1;
+		}
 
 		/*
 		 * If not eof and read aheads are enabled, start one.
@@ -412,6 +460,10 @@ diragain:
 		if (!baddr)
 			baddr = bp->b_data;
 		error = uiomove((char *)baddr + on, (int)n, uio);
+	    }
+	    if (trim != NULL) {
+		trim->d_reclen = trimlen;
+		trim = NULL;
 	    }
 	    switch (vp->v_type) {
 	    case VREG:
