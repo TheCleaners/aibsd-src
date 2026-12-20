@@ -1,6 +1,7 @@
 #	$NetBSD: Makefile,v 1.30 2022/06/06 10:56:29 nia Exp $
 #
 
+RUMPFIFO=yes	# FIFOs are made and asked about: the real rump fifofs
 .include <bsd.own.mk>
 
 TESTSDIR=	${TESTSBASE}/fs/vfs

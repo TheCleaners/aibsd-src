@@ -1339,10 +1339,6 @@ udf_pathconf(void *v)
 #endif
 		*ap->a_retval = bits;
 		return 0;
-	case _PC_TIMESTAMP_RESOLUTION:
-		/* timestamps hold microseconds */
-		*ap->a_retval = 1000;
-		return 0;
 	default:
 		return genfs_pathconf(ap);
 	}

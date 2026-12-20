@@ -196,6 +196,7 @@ procfs_mount(
 	pmnt = kmem_zalloc(sizeof(struct procfsmount), KM_SLEEP);
 
 	mp->mnt_stat.f_namemax = PROCFS_MAXNAMLEN;
+	mp->mnt_ts_res = 1;			/* the system clock */
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_data = pmnt;
 	vfs_getnewfsid(mp);

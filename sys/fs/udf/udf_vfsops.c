@@ -586,6 +586,7 @@ udf_mountfs(struct vnode *devvp, struct mount *mp,
 	mp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_UDF);
 	mp->mnt_stat.f_fsid = mp->mnt_stat.f_fsidx.__fsid_val[0];
 	mp->mnt_stat.f_namemax = UDF_MAXNAMLEN;
+	mp->mnt_ts_res = 1000;			/* microseconds */
 	mp->mnt_flag |= MNT_LOCAL;
 //	mp->mnt_iflag |= IMNT_MPSAFE;
 

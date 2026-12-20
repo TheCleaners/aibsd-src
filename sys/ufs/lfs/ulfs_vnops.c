@@ -1153,9 +1153,7 @@ ulfs_pathconf(void *v)
 		*ap->a_retval = 1;
 		return (0);
 	case _PC_TIMESTAMP_RESOLUTION:
-		/* inodes keep nanoseconds */
-		*ap->a_retval = 1;
-		return 0;
+		return genfs_pathconf(ap);
 	default:
 		return (EINVAL);
 	}

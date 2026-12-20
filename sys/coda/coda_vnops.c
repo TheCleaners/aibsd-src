@@ -1824,8 +1824,24 @@ coda_pathconf(void *v)
 	struct vop_pathconf_args *ap = v;
 
 	switch (ap->a_name) {
+	case _PC_LINK_MAX:
+		*ap->a_retval = LINK_MAX;
+		return 0;
+	case _PC_NAME_MAX:
+		*ap->a_retval = CODA_MAXNAMLEN;
+		return 0;
+	case _PC_NO_TRUNC:
+		/* namei refuses longer names; Venus never shortens one */
+		*ap->a_retval = 1;
+		return 0;
+	case _PC_CHOWN_RESTRICTED:
+		*ap->a_retval = 1;
+		return 0;
+	case _PC_PIPE_BUF:
+		*ap->a_retval = PIPE_BUF;
+		return 0;
 	default:
-		return EINVAL;
+		return genfs_pathconf(ap);
 	}
 	/* NOTREACHED */
 }

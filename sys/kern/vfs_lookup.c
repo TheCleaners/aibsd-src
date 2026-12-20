@@ -864,6 +864,15 @@ lookup_parsepath(struct namei_state *state, struct vnode *searchdir)
 	if (cnp->cn_namelen > KERNEL_NAME_MAX) {
 		return SET_ERROR(ENAMETOOLONG);
 	}
+	/*
+	 * _POSIX_NO_TRUNC: a component longer than the directory's file
+	 * system allows is an error, never shortened by the file system.
+	 */
+	if (searchdir->v_mount != NULL &&
+	    searchdir->v_mount->mnt_stat.f_namemax != 0 &&
+	    cnp->cn_namelen > searchdir->v_mount->mnt_stat.f_namemax) {
+		return SET_ERROR(ENAMETOOLONG);
+	}
 #ifdef NAMEI_DIAGNOSTIC
 	{ char c = *cp;
 		*(char *)cp = '\0';

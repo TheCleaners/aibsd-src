@@ -3190,6 +3190,11 @@ nfs_pathconf(void *v)
 	case _PC_NAME_MAX:
 	case _PC_CHOWN_RESTRICTED:
 		if (!v3) {
+			if (ap->a_name == _PC_NAME_MAX) {
+				/* the protocol's limit, enforced by namei */
+				*ap->a_retval = vp->v_mount->mnt_stat.f_namemax;
+				break;
+			}
 			error = EINVAL;
 			break;
 		}
@@ -3208,8 +3213,10 @@ nfs_pathconf(void *v)
 				    fxdr_unsigned(register_t, pcp->pc_linkmax);
 				break;
 			case _PC_NAME_MAX:
-				*ap->a_retval =
-				    fxdr_unsigned(register_t, pcp->pc_namemax);
+				/* no more than name lookup lets through */
+				*ap->a_retval = MIN(
+				    fxdr_unsigned(register_t, pcp->pc_namemax),
+				    (register_t)vp->v_mount->mnt_stat.f_namemax);
 				break;
 			case _PC_CHOWN_RESTRICTED:
 				*ap->a_retval =
@@ -3251,10 +3258,6 @@ nfs_pathconf(void *v)
 		{
 			*ap->a_retval = 32;	/* NFS V2 limitation */
 		}
-		break;
-	case _PC_TIMESTAMP_RESOLUTION:
-		/* NFSv3 times carry nanoseconds, NFSv2 microseconds */
-		*ap->a_retval = v3 ? 1 : 1000;
 		break;
 	default:
 		error = genfs_pathconf(ap);

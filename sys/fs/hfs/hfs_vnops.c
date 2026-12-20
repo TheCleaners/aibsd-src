@@ -138,6 +138,7 @@ int	hfs_vop_open(void *);
 int	hfs_vop_close(void *);
 int	hfs_vop_access(void *);
 int	hfs_vop_getattr(void *);
+int	hfs_vop_pathconf(void *);
 int	hfs_vop_setattr(void *);
 int	hfs_vop_bmap(void *);
 int	hfs_vop_read(void *);
@@ -196,7 +197,7 @@ const struct vnodeopv_entry_desc hfs_vnodeop_entries[] = {
 	{ &vop_strategy_desc, genfs_eopnotsupp },	/* strategy */
 	{ &vop_print_desc, hfs_vop_print },		/* print */
 	{ &vop_islocked_desc, genfs_islocked },		/* islocked */
-	{ &vop_pathconf_desc, genfs_eopnotsupp },	/* pathconf */
+	{ &vop_pathconf_desc, hfs_vop_pathconf },	/* pathconf */
 	{ &vop_advlock_desc, genfs_eopnotsupp },	/* advlock */
 	{ &vop_bwrite_desc, genfs_eopnotsupp },		/* bwrite */
 	{ &vop_getpages_desc, genfs_getpages },		/* getpages */
@@ -1047,4 +1048,35 @@ hfs_vop_print(void *v)
 	printf("\n");
 
 	return 0;
+}
+
+int
+hfs_vop_pathconf(void *v)
+{
+	struct vop_pathconf_args /* {
+		struct vnode *a_vp;
+		int a_name;
+		register_t *a_retval;
+	} */ *ap = v;
+
+	switch (ap->a_name) {
+	case _PC_LINK_MAX:
+		*ap->a_retval = LINK_MAX;
+		return 0;
+	case _PC_NAME_MAX:
+		/* what namei passes on; longer names cannot be looked up */
+		*ap->a_retval = NAME_MAX;
+		return 0;
+	case _PC_NO_TRUNC:
+		*ap->a_retval = 1;
+		return 0;
+	case _PC_CHOWN_RESTRICTED:
+		*ap->a_retval = 1;
+		return 0;
+	case _PC_PIPE_BUF:
+		*ap->a_retval = PIPE_BUF;
+		return 0;
+	default:
+		return genfs_pathconf(ap);
+	}
 }

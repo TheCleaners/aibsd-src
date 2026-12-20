@@ -147,6 +147,8 @@ struct mount {
 	int		mnt_iflag;		/* internal flags */
 	int		mnt_fs_bshift;		/* offset shift for lblkno */
 	int		mnt_dev_bshift;		/* shift for device sectors */
+	uint32_t	mnt_ts_res;		/* timestamp resolution in ns,
+						   0: whole seconds */
 	specificdata_reference
 			mnt_specdataref;	/* subsystem specific data */
 	kmutex_t	*mnt_updating;		/* to serialize updates */

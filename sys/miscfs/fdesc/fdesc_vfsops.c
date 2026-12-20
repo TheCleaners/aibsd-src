@@ -94,6 +94,7 @@ fdesc_mount(struct mount *mp, const char *path, void *data, size_t *data_len)
 		return error;
 
 	mp->mnt_stat.f_namemax = FDESC_MAXNAMLEN;
+	mp->mnt_ts_res = 1;			/* the system clock */
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_data = rvp;
 	vfs_getnewfsid(mp);

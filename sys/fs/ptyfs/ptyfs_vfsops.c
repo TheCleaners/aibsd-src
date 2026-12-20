@@ -330,6 +330,7 @@ ptyfs_mount(struct mount *mp, const char *path, void *data, size_t *data_len)
 	pmnt->pmnt_bitmap_size = 0;
 	pmnt->pmnt_bitmap = NULL;
 	mp->mnt_flag |= MNT_LOCAL;
+	mp->mnt_ts_res = 1;			/* the system clock */
 	vfs_getnewfsid(mp);
 
 	if ((error = set_statvfs_info(path, UIO_USERSPACE, "ptyfs",

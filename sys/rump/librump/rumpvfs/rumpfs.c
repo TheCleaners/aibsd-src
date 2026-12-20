@@ -1651,9 +1651,7 @@ rump_vop_pathconf(void *v)
 		*retval = 1;
 		return 0;
 	case _PC_TIMESTAMP_RESOLUTION:
-		/* timestamps are kept in nanoseconds */
-		*retval = 1;
-		return 0;
+		return genfs_pathconf(ap);
 	default:
 		return EINVAL;
 	}
@@ -1887,6 +1885,7 @@ rumpfs_mountfs(struct mount *mp)
 
 	mp->mnt_data = rfsmp;
 	mp->mnt_stat.f_namemax = RUMPFS_MAXNAMLEN;
+	mp->mnt_ts_res = 1;			/* nanoseconds */
 	mp->mnt_stat.f_iosize = 512;
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_iflag |= IMNT_MPSAFE | IMNT_CAN_RWTORO;

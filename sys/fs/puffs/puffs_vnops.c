@@ -81,6 +81,7 @@ int	puffs_vnop_ioctl(void *);
 int	puffs_vnop_inactive(void *);
 int	puffs_vnop_print(void *);
 int	puffs_vnop_pathconf(void *);
+static int	puffs_fifo_pathconf(void *);
 int	puffs_vnop_advlock(void *);
 int	puffs_vnop_strategy(void *);
 int	puffs_vnop_bmap(void *);
@@ -196,6 +197,7 @@ int (**puffs_fifoop_p)(void *);
 const struct vnodeopv_entry_desc puffs_fifoop_entries[] = {
 	{ &vop_default_desc, vn_default_error },
 	GENFS_FIFOOP_ENTRIES,
+	{ &vop_pathconf_desc, puffs_fifo_pathconf },	/* pathconf */
 	{ &vop_close_desc, vn_fifo_bypass },		/* close */
 	{ &vop_access_desc, puffs_vnop_checkop },	/* access */
 	{ &vop_accessx_desc, genfs_accessx },		/* accessx */
@@ -2648,7 +2650,8 @@ puffs_vnop_pathconf(void *v)
 
 	/*
 	 * Names the server does not know but the kernel can answer:
-	 * symbolic links exist when the server implements symlink.
+	 * symbolic links exist when the server implements symlink, and
+	 * posix_fallocate(2) works when it implements fallocate.
 	 */
 	if (error == EINVAL) {
 		switch (ap->a_name) {
@@ -2656,14 +2659,36 @@ puffs_vnop_pathconf(void *v)
 			*ap->a_retval = EXISTSOP(pmp, SYMLINK) ? 1 : 0;
 			error = 0;
 			break;
+		case _PC_FALLOC:
+			*ap->a_retval = EXISTSOP(pmp, FALLOCATE) ? 1 : 0;
+			error = 0;
+			break;
 		case _PC_SYMLINK_MAX:
 			*ap->a_retval = MAXPATHLEN;
 			error = 0;
+			break;
+		case _PC_TIMESTAMP_RESOLUTION:
+			/* what the mount said, else whole seconds */
+			error = genfs_pathconf(v);
 			break;
 		}
 	}
 
 	return error;
+}
+
+/*
+ * A FIFO's timestamps are the server's, like every other node's: ask it
+ * their resolution; the rest is the FIFO layer's.
+ */
+static int
+puffs_fifo_pathconf(void *v)
+{
+	struct vop_pathconf_args *ap = v;
+
+	if (ap->a_name == _PC_TIMESTAMP_RESOLUTION)
+		return puffs_vnop_pathconf(v);
+	return vn_fifo_bypass(v);
 }
 
 int

@@ -251,6 +251,7 @@ coda_mount(struct mount *vfsp,	/* Allocated and initialized by mount(2) */
     vfsp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_CODA);
     vfsp->mnt_stat.f_fsid = vfsp->mnt_stat.f_fsidx.__fsid_val[0];
     vfsp->mnt_stat.f_namemax = CODA_MAXNAMLEN;
+    vfsp->mnt_ts_res = 1;		/* Venus passes timespecs */
     mi->mi_vfsp = vfsp;
 
     /*

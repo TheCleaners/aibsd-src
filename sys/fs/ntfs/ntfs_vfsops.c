@@ -464,6 +464,7 @@ ntfs_mountfs(struct vnode *devvp, struct mount *mp, struct ntfs_args *argsp, str
 	mp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_NTFS);
 	mp->mnt_stat.f_fsid = mp->mnt_stat.f_fsidx.__fsid_val[0];
 	mp->mnt_stat.f_namemax = NTFS_MAXFILENAME;
+	mp->mnt_ts_res = 100;			/* 100-nanosecond units */
 	mp->mnt_flag |= MNT_LOCAL;
 	spec_node_setmountedfs(devvp, mp);
 	return (0);

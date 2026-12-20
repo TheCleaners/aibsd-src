@@ -425,6 +425,16 @@ vfs_set_lowermount(struct mount *mp, struct mount *lowermp)
 		if (error)
 			return error;
 		vfs_ref(lowermp);
+		/*
+		 * A layer hands names and timestamps to the file system
+		 * below: it has that file system's name limit (which namei
+		 * enforces at the layer) and timestamp resolution.
+		 */
+		if (lowermp->mnt_stat.f_namemax != 0 &&
+		    (mp->mnt_stat.f_namemax == 0 ||
+		     lowermp->mnt_stat.f_namemax < mp->mnt_stat.f_namemax))
+			mp->mnt_stat.f_namemax = lowermp->mnt_stat.f_namemax;
+		mp->mnt_ts_res = lowermp->mnt_ts_res;
 	}
 
 	oldlowermp = mp->mnt_lower;

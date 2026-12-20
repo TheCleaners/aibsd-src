@@ -786,7 +786,8 @@ ntfs_pathconf(void *v)
 		*ap->a_retval = 1;
 		return (0);
 	case _PC_NO_TRUNC:
-		*ap->a_retval = 0;
+		/* namei refuses names longer than f_namemax */
+		*ap->a_retval = 1;
 		return (0);
 	case _PC_SYNC_IO:
 		*ap->a_retval = 1;

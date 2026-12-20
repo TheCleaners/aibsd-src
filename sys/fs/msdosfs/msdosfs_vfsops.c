@@ -221,6 +221,8 @@ update_mp(struct mount *mp, struct msdosfs_args *argp)
 	}
 
 	mp->mnt_stat.f_namemax = MSDOSFS_NAMEMAX(pmp);
+	/* modification times: 2 s (access times only a date) */
+	mp->mnt_ts_res = 2000000000;
 
 	return 0;
 }
@@ -878,6 +880,8 @@ msdosfs_mountfs(struct vnode *devvp, struct mount *mp, struct lwp *l, struct msd
 	mp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_MSDOS);
 	mp->mnt_stat.f_fsid = mp->mnt_stat.f_fsidx.__fsid_val[0];
 	mp->mnt_stat.f_namemax = MSDOSFS_NAMEMAX(pmp);
+	/* modification times: 2 s (access times only a date) */
+	mp->mnt_ts_res = 2000000000;
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_iflag |= IMNT_SHRLOOKUP;
 	mp->mnt_dev_bshift = pmp->pm_bnshift;

@@ -2086,9 +2086,7 @@ ufs_pathconf(void *v)
 		*ap->a_retval = 1;
 		return 0;
 	case _PC_TIMESTAMP_RESOLUTION:
-		/* UFS1 and UFS2 inodes keep nanoseconds */
-		*ap->a_retval = 1;
-		return 0;
+		return genfs_pathconf(ap);
 	default:
 		return SET_ERROR(EINVAL);
 	}

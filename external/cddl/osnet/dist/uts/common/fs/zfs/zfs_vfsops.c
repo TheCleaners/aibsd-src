@@ -1461,6 +1461,7 @@ zfs_domount(vfs_t *vfsp, char *osname)
 #ifdef __NetBSD__
 	vfsp->mnt_flag |= MNT_LOCAL;
 	vfsp->mnt_iflag |= IMNT_MPSAFE | IMNT_NCLOOKUP;
+	vfsp->mnt_ts_res = 1;		/* znodes keep nanoseconds */
 #endif
 
 	/*

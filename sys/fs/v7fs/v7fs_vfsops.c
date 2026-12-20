@@ -278,6 +278,7 @@ v7fs_mountfs(struct vnode *devvp, struct mount *mp, int endian)
 	mp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_V7FS);
 	mp->mnt_stat.f_fsid = mp->mnt_stat.f_fsidx.__fsid_val[0];
 	mp->mnt_stat.f_namemax = V7FS_NAME_MAX;
+	mp->mnt_ts_res = 1000000000;		/* seconds */
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_dev_bshift = V7FS_BSHIFT;
 	mp->mnt_fs_bshift = V7FS_BSHIFT;

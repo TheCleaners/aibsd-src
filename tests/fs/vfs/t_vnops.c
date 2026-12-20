@@ -837,23 +837,21 @@ pathconf_names(const atf_tc_t *tc, const char *mp)
 	    "_PC_NAME_MAX %ld", val, name_max);
 
 	/*
-	 * No truncation: a name one byte over NAME_MAX is refused.  The
-	 * NFS client answers locally, since name lookup refuses such a
-	 * name before the server sees it.
+	 * No truncation: <unistd.h> claims _POSIX_NO_TRUNC for every file,
+	 * so every file system says so, and a name one byte over its
+	 * NAME_MAX is refused, by lookup as well as by creation (namei
+	 * checks the file system's limit before the file system sees it).
 	 */
+	__CTASSERT(_POSIX_NO_TRUNC > 0);
 	no_trunc = rump_sys_pathconf(mp, _PC_NO_TRUNC);
-	if (no_trunc == -1)
-		atf_tc_fail_errno("pathconf _PC_NO_TRUNC");
-	if (FSTYPE_NFS(tc) || FSTYPE_NFSRO(tc))
-		ATF_CHECK_EQ_MSG(no_trunc, 1, "_PC_NO_TRUNC %ld", no_trunc);
-	if (no_trunc > 0) {
-		len = (size_t)snprintf(path, sizeof(path), "%s/", mp);
-		ATF_REQUIRE(len + name_max + 2 <= sizeof(path));
-		memset(path + len, 'n', name_max + 1);
-		path[len + name_max + 1] = '\0';
-		ATF_CHECK_ERRNO(ENAMETOOLONG,
-		    rump_sys_open(path, O_RDWR | O_CREAT, 0644) == -1);
-	}
+	ATF_CHECK_EQ_MSG(no_trunc, 1, "_PC_NO_TRUNC %ld", no_trunc);
+	len = (size_t)snprintf(path, sizeof(path), "%s/", mp);
+	ATF_REQUIRE(len + name_max + 2 <= sizeof(path));
+	memset(path + len, 'n', name_max + 1);
+	path[len + name_max + 1] = '\0';
+	ATF_CHECK_ERRNO(ENAMETOOLONG,
+	    rump_sys_open(path, O_RDWR | O_CREAT, 0644) == -1);
+	ATF_CHECK_ERRNO(ENAMETOOLONG, rump_sys_access(path, F_OK) == -1);
 
 	/* the same on every file system */
 	errno = 0;
@@ -874,9 +872,11 @@ pathconf_names(const atf_tc_t *tc, const char *mp)
 	    "_PC_REC_XFER_ALIGN %ld", val);
 
 	/*
-	 * Timestamp resolution: nanoseconds where the format keeps them;
-	 * ext2fs by inode size, udf microseconds; msdosfs (a date-only
-	 * access time) and others that do not state it say EINVAL.
+	 * Timestamp resolution, for every file: nanoseconds where the
+	 * format keeps them; ext2fs by inode size, udf microseconds,
+	 * msdosfs the 2 s of its modification times, whole seconds for
+	 * the formats that keep only those.  A FIFO's timestamps are kept
+	 * by the file system it lives on, and answer the same.
 	 */
 	errno = 0;
 	val = rump_sys_pathconf(mp, _PC_TIMESTAMP_RESOLUTION);
@@ -891,10 +891,22 @@ pathconf_names(const atf_tc_t *tc, const char *mp)
 		ATF_CHECK_EQ_MSG(val, 1000, "_PC_TIMESTAMP_RESOLUTION %ld",
 		    val);
 	else if (FSTYPE_MSDOS(tc))
-		ATF_CHECK_ERRNO(EINVAL, val == -1);
+		ATF_CHECK_EQ_MSG(val, 2000000000,
+		    "_PC_TIMESTAMP_RESOLUTION %ld", val);
+	else if (FSTYPE_V7FS(tc) || FSTYPE_SYSVBFS(tc))
+		ATF_CHECK_EQ_MSG(val, 1000000000,
+		    "_PC_TIMESTAMP_RESOLUTION %ld", val);
 	else
-		ATF_CHECK_MSG(val > 0 || (val == -1 && errno == EINVAL),
-		    "_PC_TIMESTAMP_RESOLUTION %ld errno %d", val, errno);
+		ATF_CHECK_MSG(val > 0, "_PC_TIMESTAMP_RESOLUTION %ld errno %d",
+		    val, errno);
+	(void)snprintf(path, sizeof(path), "%s/pcfifo", mp);
+	if (rump_sys_mkfifo(path, 0644) == 0) {
+		long fval = rump_sys_pathconf(path, _PC_TIMESTAMP_RESOLUTION);
+
+		ATF_CHECK_EQ_MSG(fval, val, "FIFO: _PC_TIMESTAMP_RESOLUTION "
+		    "%ld, directory %ld (errno %d)", fval, val, errno);
+		RL(rump_sys_unlink(path));
+	}
 }
 
 static void

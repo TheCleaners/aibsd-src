@@ -76,6 +76,7 @@ efs_mount_common(struct mount *mp, const char *path, struct vnode *devvp,
 	emp->em_dev = devvp->v_rdev;
 	emp->em_devvp = devvp;
 	emp->em_mnt = mp;
+	mp->mnt_ts_res = 1000000000;		/* inodes keep seconds */
 
 	/* read in the superblock */
 	err = efs_bread(emp, EFS_BB_SB, l, &bp);

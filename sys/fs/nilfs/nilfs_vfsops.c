@@ -900,6 +900,7 @@ nilfs_mount(struct mount *mp, const char *path,
 	mp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_NILFS);
 	mp->mnt_stat.f_fsid = mp->mnt_stat.f_fsidx.__fsid_val[0];
 	mp->mnt_stat.f_namemax = NILFS_NAME_LEN;
+	mp->mnt_ts_res = 1;			/* inodes keep nanoseconds */
 	mp->mnt_flag  |= MNT_LOCAL;
 
 	/* XXX can't enable MPSAFE yet since genfs barfs on bad CV */

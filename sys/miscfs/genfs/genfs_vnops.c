@@ -1478,6 +1478,19 @@ genfs_pathconf(void *v)
 		/* readlink(2) and namei bound a link by MAXPATHLEN. */
 		*ap->a_retval = MAXPATHLEN;
 		return 0;
+	case _PC_TIMESTAMP_RESOLUTION: {
+		/*
+		 * What the file system keeps, as it said at mount time; for
+		 * device files and FIFOs too, whose timestamps it keeps as
+		 * well.  A file system that did not say keeps at least
+		 * whole seconds.
+		 */
+		struct mount *mp = ap->a_vp->v_mount;
+
+		*ap->a_retval = mp != NULL && mp->mnt_ts_res != 0 ?
+		    mp->mnt_ts_res : 1000000000;
+		return 0;
+	}
 	default:
 		return EINVAL;
 	}

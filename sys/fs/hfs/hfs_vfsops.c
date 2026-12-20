@@ -360,6 +360,7 @@ hfs_mountfs(struct vnode *devvp, struct mount *mp, struct lwp *l,
 
 	mp->mnt_data = hmp;
 	mp->mnt_flag |= MNT_LOCAL;
+	mp->mnt_ts_res = 1000000000;		/* HFS+ dates are seconds */
 	vfs_getnewfsid(mp);
 
 	hmp->hm_mountp = mp;

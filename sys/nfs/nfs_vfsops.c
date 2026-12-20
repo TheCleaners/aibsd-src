@@ -60,6 +60,7 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_vfsops.c,v 1.246 2024/05/13 00:11:22 msaitoh Exp
 #include <sys/timetc.h>
 #include <sys/kauth.h>
 #include <sys/module.h>
+#include <sys/unistd.h>
 
 #include <net/if.h>
 #include <net/route.h>
@@ -720,6 +721,8 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct mbuf *nam, const char *
 
 	mp->mnt_data = nmp;
 	mp->mnt_stat.f_namemax = NFS_MAXNAMLEN;
+	/* NFSv3 times carry nanoseconds, NFSv2 microseconds */
+	mp->mnt_ts_res = (argp->flags & NFSMNT_NFSV3) ? 1 : 1000;
 	vfs_getnewfsid(mp);
 	nmp->nm_mountp = mp;
 
@@ -794,6 +797,20 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct mbuf *nam, const char *
 		kauth_cred_free(cr);
 	}
 	free(attrs, M_TEMP);
+
+	/*
+	 * The server's name limit, where it is below the protocol's:
+	 * name lookup then refuses longer names here, which the server
+	 * might otherwise shorten.
+	 */
+	if (nmp->nm_flag & NFSMNT_NFSV3) {
+		register_t namemax;
+
+		if (VOP_PATHCONF(vp, _PC_NAME_MAX, &namemax) == 0 &&
+		    namemax > 0 &&
+		    (u_long)namemax < mp->mnt_stat.f_namemax)
+			mp->mnt_stat.f_namemax = namemax;
+	}
 
 	/*
 	 * A reference count is needed on the nfsnode representing the

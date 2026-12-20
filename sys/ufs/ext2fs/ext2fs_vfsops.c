@@ -783,6 +783,13 @@ ext2fs_mountfs(struct vnode *devvp, struct mount *mp)
 	mp->mnt_stat.f_fsidx.__fsid_val[1] = makefstype(MOUNT_EXT2FS);
 	mp->mnt_stat.f_fsid = mp->mnt_stat.f_fsidx.__fsid_val[0];
 	mp->mnt_stat.f_namemax = EXT2FS_MAXNAMLEN;
+	/*
+	 * Inodes larger than the original 128 bytes keep nanoseconds in
+	 * their extra fields (each inode answers for itself in
+	 * ext2fs_pathconf); this is for the device files and FIFOs.
+	 */
+	mp->mnt_ts_res = EXT2_DINODE_SIZE(m_fs) > EXT2_REV0_DINODE_SIZE ?
+	    1 : 1000000000;
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_dev_bshift = DEV_BSHIFT;	/* XXX */
 	mp->mnt_fs_bshift = m_fs->e2fs_bshift;
