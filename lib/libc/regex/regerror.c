@@ -105,7 +105,7 @@ static const struct rerr {
 	{REG_BADPAT,	"REG_BADPAT",	"invalid regular expression"},
 	{REG_ECOLLATE,	"REG_ECOLLATE",	"invalid collating element"},
 	{REG_ECTYPE,	"REG_ECTYPE",	"invalid character class"},
-	{REG_EESCAPE,	"REG_EESCAPE",	"trailing backslash (\\)"},
+	{REG_EESCAPE,	"REG_EESCAPE",	"invalid escape or trailing backslash (\\)"},
 	{REG_ESUBREG,	"REG_ESUBREG",	"invalid backreference number"},
 	{REG_EBRACK,	"REG_EBRACK",	"brackets ([ ]) not balanced"},
 	{REG_EPAREN,	"REG_EPAREN",	"parentheses not balanced"},

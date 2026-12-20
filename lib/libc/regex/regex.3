@@ -34,7 +34,7 @@
 .\"	@(#)regex.3	8.4 (Berkeley) 3/20/94
 .\" $FreeBSD: head/lib/libc/regex/regex.3 363817 2020-08-04 02:06:49Z kevans $
 .\"
-.Dd December 18, 2026
+.Dd December 19, 2026
 .Dt REGEX 3
 .Os
 .
@@ -270,6 +270,19 @@ Alias for
 .It Ic \eW
 Alias for
 .Ql [^[:alnum:]_]
+.It Ic \ed
+Alias for
+.Ql [[:digit:]]
+.It Ic \eD
+Alias for
+.Ql [^[:digit:]]
+.It Ic \ee
+Escape
+.Pq Tn ASCII No 27
+.It Ic \ex Ns Ar HH , Ic \ex{ Ns Ar H... Ns Ic }
+The character with the hexadecimal code
+.Ar HH ,
+or with the code between the braces
 .It Ic \e'
 Matches the end of the subject string (the string to be matched).
 .It Ic \e`
@@ -290,9 +303,9 @@ In an extended RE, make every repetition match as little as it can
 and let the repetition modifier
 .Ql \&?
 ask for the longest match instead.
-Ignored for basic REs.
-This is an extension; the modifier itself is specified by
-.St -p1003.1-2024 .
+Ignored for basic REs, as
+.St -p1003.1-2024 ,
+which specifies this flag, says.
 .El
 .Pp
 When successful,
@@ -978,6 +991,19 @@ and
 functions appeared in
 .Nx 8 .
 .Sh BUGS
+Sub-match positions do not follow the rule that each subexpression,
+from left to right, matches the longest string it can within the
+match:
+.Ql (a|ab)(c|bcd)(d*)
+against
+.Ql abcd
+reports
+.Ql a
+for the first subexpression where
+.Ql ab
+is due.
+The whole match is right.
+.Pp
 Sub-match positions are not always the ones
 .St -p1003.1-2024
 asks for when a parenthesized subexpression sits inside a repetition
@@ -987,7 +1013,10 @@ or inside a bounded repetition of an optional atom
 .Pq Ql X(.?){1,8}Y .
 .Pp
 A back-reference to a subexpression of a repetition can match where it
-should not.
+should not, also when the subexpression did not take part in the match:
+.Ql \e(a\e)*\e1
+matches the empty string at the start of
+.Ql a .
 .Pp
 A repetition with the modifier
 .Ql \&?

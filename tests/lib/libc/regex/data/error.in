@@ -21,7 +21,7 @@ ab|		-	ab	ab
 \|ab		b	ab	ab
 (*a)		C	BADRPT
 (+a)		C	BADRPT
-(?a)		C	BADPAT
+(?a)		C	BADRPT
 ({1}a)		C	BADRPT
 \(\{1\}a\)	bC	BADRPT
 (a|*b)		C	BADRPT

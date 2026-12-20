@@ -172,6 +172,27 @@ skip_bounds(const char *p, const char *end, bool ere)
 }
 
 /*
+ * TRE reads "(?" in an ERE as its own inline options; for POSIX a '?'
+ * at the start of a subexpression is undefined (XBD 9.4.6), and here it
+ * is an error, as regex(3) says.
+ */
+static bool
+ere_has_inline_options(const char *p, const char *end)
+{
+	while (p < end) {
+		if (*p == '[')
+			p = skip_bracket(p + 1, end);
+		else if (*p == '\\')
+			p += 2;
+		else if (*p == '(' && p + 1 < end && p[1] == '?')
+			return true;
+		else
+			p++;
+	}
+	return false;
+}
+
+/*
  * The longest run of ordinary characters in the top-level concatenation
  * of the RE, none of them repeated or optional: every match contains it.
  * Nothing when the RE has a top-level alternation.  Conservative: any
@@ -223,7 +244,8 @@ find_must(struct re_guts *g, const char *pat, size_t len, int cflags)
 		} else if (ere && *p == '(') {
 			depth++;
 			p++;
-		} else if (ere && *p == ')') {
+		} else if (ere && *p == ')' && depth > 0) {
+			/* an unmatched ')' is ordinary (XBD 9.4.3): below */
 			depth--;
 			p++;
 		} else if (ere && *p == '|') {
@@ -288,6 +310,9 @@ regcomp(regex_t * __restrict preg, const char * __restrict pattern,
 		len = (size_t)(preg->re_endp - pattern);
 	} else
 		len = strlen(pattern);
+	if ((cflags & REG_EXTENDED) &&
+	    ere_has_inline_options(pattern, pattern + len))
+		return REG_BADRPT;
 
 	if (cflags & REG_EXTENDED)
 		tflags |= TRE_EXTENDED;

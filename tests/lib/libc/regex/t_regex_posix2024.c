@@ -259,7 +259,13 @@ ATF_TC_BODY(undefined_constructs, tc)
 	/* Nothing to repeat (XBD 9.3.6, 9.4.6). */
 	CHECK_ERR("*a", REG_EXTENDED, REG_BADRPT);
 	CHECK_ERR("a|+b", REG_EXTENDED, REG_BADRPT);
-	CHECK_ERR("(?a)", REG_EXTENDED, REG_BADPAT);
+	/* TRE's inline options are not taken: '?' starts the group */
+	CHECK_ERR("(?a)", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("(?i)abc", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("x(?:a)", REG_EXTENDED, REG_BADRPT);
+	CHECK_ERR("(?#c)a", REG_EXTENDED, REG_BADRPT);
+	CHECK("[(?]a", REG_EXTENDED, "?a", 0, 0, 2);
+	CHECK("\\(?a", REG_EXTENDED, "a", 0, 0, 1);
 	CHECK_ERR("({1}a)", REG_EXTENDED, REG_BADRPT);
 	CHECK_ERR("^*", REG_EXTENDED, REG_BADRPT);
 	CHECK_ERR("a$+", REG_EXTENDED, REG_BADRPT);
@@ -299,6 +305,10 @@ ATF_TC_BODY(literal_prefilter, tc)
 	regmatch_t pm[1];
 	regoff_t xso, xeo;
 
+	/* An unmatched ')' in an ERE is an ordinary character. */
+	CHECK("a)|b", REG_EXTENDED, "b", 0, 0, 1);
+	CHECK("a)b|c", REG_EXTENDED, "c", 0, 0, 1);
+	CHECK("xa)b", REG_EXTENDED, "xa)b", 0, 0, 4);
 	/* Optional, repeated, grouped or bounded characters are no must. */
 	CHECK("ab*c", REG_EXTENDED, "ac", 0, 0, 2);
 	CHECK("xa?yz", REG_EXTENDED, "xyz", 0, 0, 3);
@@ -334,20 +344,67 @@ ATF_TC_BODY(literal_prefilter, tc)
 	regfree(&r);
 }
 
-ATF_TC(known_gaps);
-ATF_TC_HEAD(known_gaps, tc)
+/*
+ * What TRE gets wrong, one case per gap, so that fixing one shows as an
+ * unexpected pass.
+ */
+#define	GAP(name, why, body)						\
+ATF_TC(name);								\
+ATF_TC_HEAD(name, tc)							\
+{									\
+	atf_tc_set_md_var(tc, "descr", why);				\
+}									\
+ATF_TC_BODY(name, tc)							\
+{									\
+	regoff_t xso, xeo;						\
+									\
+	(void)xso;							\
+	(void)xeo;							\
+	atf_tc_expect_fail("TRE: %s", why);				\
+	body;								\
+}
+
+#define	NOMATCH(re, fl, s)						\
+	ATF_CHECK_EQ_MSG(match(re, fl, s, 0, &xso, &xeo), REG_NOMATCH,	\
+	    "%s matches \"%s\"", re, s)
+
+/* A shortest repetition last must not cut the earlier one short. */
+GAP(gap_minimal_last, "a shortest repetition ending the RE",
+    CHECK("(a*)(a*?)", REG_EXTENDED, "aaa", 0, 0, 3))
+GAP(gap_backref_group_1, "a back-reference inside a repeated group",
+    CHECK("a\\(\\([bc]\\)\\2\\)*d", 0, "abbccd", 0, 0, 6))
+GAP(gap_backref_group_2, "a back-reference to a repeated group's group",
+    CHECK("a\\(\\(b\\)*\\2\\)*d", 0, "abbbd", 0, 0, 5))
+/*
+ * XBD 9.1: each subpattern, from left to right, matches the longest
+ * possible string; TRE gives the first one the shorter.
+ */
+GAP(gap_subpattern_longest_1, "left-to-right longest subpatterns (XBD 9.1)",
+    CHECK("(a|ab)(c|bcd)(d*)", REG_EXTENDED, "abcd", 1, 0, 2))
+GAP(gap_subpattern_longest_2, "left-to-right longest subpatterns (XBD 9.1)",
+    CHECK("(a|ab)(bcd|c)(d*)", REG_EXTENDED, "abcd", 1, 0, 2))
+GAP(gap_subpattern_longest_3, "left-to-right longest subpatterns (XBD 9.1)",
+    CHECK("(a*)(b|abc)(c*)", REG_EXTENDED, "abc", 1, 0, 1))
+GAP(gap_subpattern_longest_4, "left-to-right longest subpatterns (XBD 9.1)",
+    CHECK("(a?)((ab)?)(b?)", REG_EXTENDED, "ab", 1, 0, 1))
+/* XBD 9.3.6: a back-reference to an unmatched subexpression fails. */
+GAP(gap_backref_unset_1, "a back-reference to an unset group (XBD 9.3.6)",
+    NOMATCH("\\(a\\)*\\1", 0, "a"))
+GAP(gap_backref_unset_2, "a back-reference to an unset group (XBD 9.3.6)",
+    NOMATCH("\\(a\\(b\\)*\\)*\\2", 0, "abab"))
+
+ATF_TC(spec_backref);
+ATF_TC_HEAD(spec_backref, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "Sub-match and back-reference cases TRE gets wrong");
+	    "The back-reference example of XBD 9.3.6 that TRE gets right");
 }
-ATF_TC_BODY(known_gaps, tc)
+ATF_TC_BODY(spec_backref, tc)
 {
-	atf_tc_expect_fail("TRE: a shortest repetition ending the RE, "
-	    "back-references inside repeated groups");
-	/* A shortest repetition last must not cut the earlier one short. */
-	CHECK("(a*)(a*?)", REG_EXTENDED, "aaa", 0, 0, 3);
-	CHECK("a\\(\\([bc]\\)\\2\\)*d", 0, "abbccd", 0, 0, 6);
-	CHECK("a\\(\\(b\\)*\\2\\)*d", 0, "abbbd", 0, 0, 5);
+	regoff_t xso, xeo;
+
+	CHECK("^\\(ab*\\)*\\1$", 0, "ababbabb", 0, 0, 8);
+	NOMATCH("^\\(ab*\\)*\\1$", 0, "ababbab");
 }
 
 ATF_TP_ADD_TCS(tp)
@@ -363,6 +420,15 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, bre_operators);
 	ATF_TP_ADD_TC(tp, undefined_constructs);
 	ATF_TP_ADD_TC(tp, literal_prefilter);
-	ATF_TP_ADD_TC(tp, known_gaps);
+	ATF_TP_ADD_TC(tp, gap_minimal_last);
+	ATF_TP_ADD_TC(tp, gap_backref_group_1);
+	ATF_TP_ADD_TC(tp, gap_backref_group_2);
+	ATF_TP_ADD_TC(tp, gap_subpattern_longest_1);
+	ATF_TP_ADD_TC(tp, gap_subpattern_longest_2);
+	ATF_TP_ADD_TC(tp, gap_subpattern_longest_3);
+	ATF_TP_ADD_TC(tp, gap_subpattern_longest_4);
+	ATF_TP_ADD_TC(tp, gap_backref_unset_1);
+	ATF_TP_ADD_TC(tp, gap_backref_unset_2);
+	ATF_TP_ADD_TC(tp, spec_backref);
 	return atf_no_error();
 }

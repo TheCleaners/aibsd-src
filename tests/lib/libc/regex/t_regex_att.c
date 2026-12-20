@@ -604,8 +604,13 @@ ATF_TC_HEAD(rightassoc, tc)
 ATF_TC_BODY(rightassoc, tc)
 {
 #if SKIP_RIGHTASSOC
-	/* The set wants concatenation grouped to the right. */
-	atf_tc_expect_fail("The implementation groups to the left");
+	/*
+	 * The set holds the POSIX answers (XBD 9.1: each subpattern, left
+	 * to right, matches the longest possible string); t_regex_posix2024
+	 * has the cases one by one.
+	 */
+	atf_tc_expect_fail("TRE does not give each subpattern, left to "
+	    "right, the longest match");
 #endif
 	att_test(tc, "rightassoc");
 }
