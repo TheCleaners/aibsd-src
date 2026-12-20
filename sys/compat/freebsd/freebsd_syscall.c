@@ -50,6 +50,9 @@ __KERNEL_RCSID(0, "$NetBSD: freebsd_syscall.c,v 1.7 2023/10/05 19:41:06 ad Exp $
 #include <compat/freebsd/freebsd_machdep.h>
 #include <compat/freebsd/freebsd_syscall.h>
 
+/* the mask below covers exactly the table */
+__CTASSERT(powerof2(FREEBSD_SYS_NSYSENT));
+
 void freebsd_syscall(struct trapframe *);
 
 void
@@ -108,7 +111,7 @@ freebsd_syscall(struct trapframe *frame)
 		break;
 	}
 
-	code &= (SYS_NSYSENT - 1);
+	code &= (FREEBSD_SYS_NSYSENT - 1);
 	callp += code;
 	argsize = callp->sy_argsize;
 	if (argsize) {
