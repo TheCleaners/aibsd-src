@@ -136,13 +136,27 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 			// XXX: ENOBUFS bug, on the receive side!!!
 			// in npkt = min(mmsgsize, mmsgcnt - n);
 			int npkt = min(3, mmsgcnt - n), a;
-			do {
+			/*
+			 * Wait for room on the receive side, as long as the
+			 * receiver makes progress: if it has failed, the
+			 * room never comes.
+			 */
+			for (;;) {
 				a = 0;
 				ATF_REQUIRE(ioctl(fd[1], FIONSPACE, &a) != -1);
-				printf("1 %d\n", a);
+				if (debug)
+					printf("1 %d\n", a);
 				ATF_REQUIRE(ioctl(fd[0], FIONSPACE, &a) != -1);
-				printf("0 %d\n", a);
-			} while ((size_t)a < sizeof(DGRAM));
+				if (debug)
+					printf("0 %d\n", a);
+				if ((size_t)a >= sizeof(DGRAM))
+					break;
+				ATF_REQUIRE(clock_gettime(CLOCK_MONOTONIC,
+				    &t) != -1);
+				if (t.tv_sec - t0.tv_sec > 30)
+					exit(1);
+				usleep(1000);
+			}
 			cnt = sendmmsg(fd[1], mmsghdr + n, npkt, 0);
 			if (cnt == -1 && errno == ENOBUFS) {
 				overf++;
