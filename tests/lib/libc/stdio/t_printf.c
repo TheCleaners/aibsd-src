@@ -176,14 +176,26 @@ ATF_TC_BODY(snprintf_float, tc)
 	char buf[1000];
 	struct rlimit rl;
 
+	time(&now);
+	srand(now);
+	printf("seed %u\n", (unsigned)now);
+
+	/*
+	 * The limits below are smaller than the process already is, so
+	 * no new mapping can be made from then on.  The conversion
+	 * allocates by the length of its digit string, so convert every
+	 * magnitude once first: then each allocation size has heap ready,
+	 * instead of passing by what happened to be there.  A leak still
+	 * runs out of it.
+	 */
+	for (double d = DBL_TRUE_MIN; d < DBL_MAX / 10; d *= 10)
+		ATF_CHECK(snprintf(buf, sizeof buf, " %.2f", d) != -1);
+	ATF_CHECK(snprintf(buf, sizeof buf, " %.2f", DBL_MAX) != -1);
+
 	rl.rlim_cur = rl.rlim_max = 1 * 1024 * 1024;
 	ATF_CHECK(setrlimit(RLIMIT_AS, &rl) != -1);
 	rl.rlim_cur = rl.rlim_max = 1 * 1024 * 1024;
 	ATF_CHECK(setrlimit(RLIMIT_DATA, &rl) != -1);
-
-	time(&now);
-	srand(now);
-	printf("seed %u\n", (unsigned)now);
 	for (size_t i = 0; i < 10000; i++) {
 		ul = rand();
 		uh = rand();
