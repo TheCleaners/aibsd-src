@@ -41,6 +41,7 @@ TESTS_C+=	t_linux_mm
 
 TESTS_SH=	t_abi_uvm
 TESTS_SH+=	t_affinity
+TESTS_SH+=	t_compat_load
 TESTS_SH+=	t_modload
 TESTS_SH+= 	t_klua_pr_52864
 TESTS_SH+=	t_recmutex

@@ -54,6 +54,18 @@ __KERNEL_RCSID(0, "$NetBSD: kern_sig_13.c,v 1.22 2021/09/07 11:43:02 riastradh E
 #include <compat/common/compat_sigaltstack.h>
 #include <compat/common/compat_mod.h>
 
+/*
+ * Only ports that ran NetBSD 1.3 binaries have the machine-dependent
+ * sigreturn13.  Ports that came later have no such binaries; without
+ * this the module refers to a function their kernel lacks and never loads.
+ */
+#if defined(__alpha__) || defined(__amd64__) || defined(__arm__) || \
+    defined(__i386__) || defined(__m68k__) || defined(__mips__) || \
+    defined(__powerpc__) || defined(__sparc__) || defined(__sparc64__) || \
+    defined(__vax__)
+#define	COMPAT_13_SIGRETURN
+#endif
+
 static const struct syscall_package kern_sig_13_syscalls[] = {
         { SYS_compat_13_sigaction13, 0, (sy_call_t *)compat_13_sys_sigaction },
         { SYS_compat_13_sigaltstack13, 0,
@@ -64,8 +76,10 @@ static const struct syscall_package kern_sig_13_syscalls[] = {
 	    (sy_call_t *)compat_13_sys_sigprocmask },
         { SYS_compat_13_sigsuspend13, 0,
 	    (sy_call_t *)compat_13_sys_sigsuspend },
+#ifdef COMPAT_13_SIGRETURN
 	/* compat_13_sigreturn13 is in MD code! */
         { SYS_compat_13_sigreturn13, 0, (sy_call_t *)compat_13_sys_sigreturn },
+#endif
 	{ 0, 0, NULL }
 };
 

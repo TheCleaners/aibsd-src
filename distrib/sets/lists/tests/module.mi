@@ -43,6 +43,7 @@
 ./usr/tests/modules/t_abi_uvm			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_affinity			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_builtin			tests-sys-tests		atf,rump
+./usr/tests/modules/t_compat_load			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_contig			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_uncached			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modmap			tests-sys-tests		atf,rump
