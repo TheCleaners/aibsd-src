@@ -146,6 +146,14 @@ ATF_TC_BODY(fnmatch_equivalence, tc)
 	MATCH("[[=\t=]]", "\t", 0);
 	NOMATCH("[[=\t=]]", "\xc3\x97", 0);
 	NOMATCH("[[=\t=]]", "\xc2\xa3", 0);
+	/* the primary-ignorable characters form one class of their own */
+	MATCH("[[=\x01=]]", "\x02", 0);
+	NOMATCH("[[=\x01=]]", "\t", 0);
+
+	/* a substitution key (an expansion) is a class too */
+	ATF_REQUIRE(setlocale(LC_ALL, "de_DE.UTF-8") != NULL);
+	MATCH("[[=\xc3\x9f=]]", "\xc3\x9f", 0);
+	NOMATCH("[[=\xc3\x9f=]]", "s", 0);
 
 	ATF_REQUIRE(setlocale(LC_ALL, "fr_FR.ISO8859-1") != NULL);
 	MATCH("[[=e=]]", "\xe9", 0);

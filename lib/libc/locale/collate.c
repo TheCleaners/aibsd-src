@@ -784,10 +784,12 @@ _collate_towcs(const char *s, wchar_t *buf, size_t buflen, wchar_t **alloc,
  * A class is one more than the primary weight of a collating element,
  * so that elements the locale ignores at the primary level (weight 0)
  * form a class of their own, distinct from every real weight, and 0
- * means the element is not in the locale's tables.  Weights are the
- * ordinal numbers localedef gives the table's entries, far below
- * INT_MAX.  In a locale without collation data every character is its
- * own class.
+ * means the element is not in the locale's tables.  A primary weight is
+ * either the ordinal number localedef gives a table entry or, for an
+ * element that expands to a sequence of weights, a substitution key
+ * (bit 30 set) shared by every element with the same expansion, so that
+ * those elements form one class; both are below INT_MAX.  In a locale
+ * without collation data every character is its own class.
  */
 
 /* The primary weight of the single character wc, or -1. */
