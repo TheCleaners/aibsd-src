@@ -99,19 +99,19 @@
 					/* device control (posix_devctl) */
 #define	_POSIX_DEVICE_CONTROL		-1
 					/* file synchronization is available */
-#define	_POSIX_FSYNC			1
+#define	_POSIX_FSYNC			200112L
 					/* support IPv6 */
 #define	_POSIX_IPV6			0
 					/* job control is available */
 #define	_POSIX_JOB_CONTROL		1
 					/* memory mapped files */
-#define	_POSIX_MAPPED_FILES		1
+#define	_POSIX_MAPPED_FILES		200112L
 					/* memory locking whole address space */
-#define	_POSIX_MEMLOCK			1
+#define	_POSIX_MEMLOCK			200112L
 					/* memory locking address ranges */
-#define	_POSIX_MEMLOCK_RANGE		1
+#define	_POSIX_MEMLOCK_RANGE		200112L
 					/* memory access protections */
-#define	_POSIX_MEMORY_PROTECTION	1
+#define	_POSIX_MEMORY_PROTECTION	200112L
 					/* message passing is available */
 #define	_POSIX_MESSAGE_PASSING		200112L
 					/* monotonic clock */
@@ -141,7 +141,7 @@
 					/* sporadic server */
 #define	_POSIX_SPORADIC_SERVER		-1
 					/* synchronized I/O is available */
-#define	_POSIX_SYNCHRONIZED_IO		1
+#define	_POSIX_SYNCHRONIZED_IO		200112L
 					/* threads */
 #define	_POSIX_THREADS			200112L
 					/* pthread_attr for stack size */
@@ -223,6 +223,13 @@
 #define	FDISKSYNC	0x0040	/* flush disk caches after sync */
 #endif
 
+/*
+ * The _PC_, _SC_ and _CS_ names below are in the namespace POSIX leaves
+ * to the implementation (a leading underscore and a capital), so every
+ * one is defined in every compilation mode, whichever revision or
+ * extension it comes from.
+ */
+
 /* configurable pathname variables; use as argument to pathconf(3) */
 #define	_PC_LINK_MAX		 1
 #define	_PC_MAX_CANON		 2
@@ -242,17 +249,12 @@
 /* From OpenSolaris, used by SEEK_DATA/SEEK_HOLE. */
 #define	_PC_MIN_HOLE_SIZE	15
 
-#ifdef _NETBSD_SOURCE
 #define _PC_ACL_PATH_MAX        16
 #define _PC_ACL_NFS4            17
-#endif
 
 /* Names added locally are numbered from 3001, clear of NetBSD's. */
-#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
-    defined(_NETBSD_SOURCE)
 #define	_PC_TEXTDOMAIN_MAX	3001
 #define	_PC_FALLOC		3002
-#endif
 #define	_PC_ASYNC_IO		3003
 #define	_PC_PRIO_IO		3004
 #define	_PC_TIMESTAMP_RESOLUTION 3005
@@ -376,21 +378,15 @@
  * 3001 so that NetBSD's own additions, which grow from below, never meet
  * them.
  */
-#if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0) >= 700 || \
-    defined(_NETBSD_SOURCE)
 #define	_SC_V7_ILP32_OFF32		3001
 #define	_SC_V7_ILP32_OFFBIG		3002
 #define	_SC_V7_LP64_OFF64		3003
 #define	_SC_V7_LPBIG_OFFBIG		3004
-#endif
-#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
-    defined(_NETBSD_SOURCE)
 #define	_SC_V8_ILP32_OFF32		3005
 #define	_SC_V8_ILP32_OFFBIG		3006
 #define	_SC_V8_LP64_OFF64		3007
 #define	_SC_V8_LPBIG_OFFBIG		3008
 #define	_SC_NSIG			3009
-#endif
 
 /* POSIX.1-2001/2024 names NetBSD did not number; local numbers again. */
 #define	_SC_ADVISORY_INFO		3010
@@ -416,21 +412,15 @@
 #define	_SC_PHYS_PAGES			 121
 #define	_SC_AVPHYS_PAGES		 122
 
-#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
 #define	_SC_NPROCESSORS_CONF		1001
 #define	_SC_NPROCESSORS_ONLN		1002
-#endif
-#ifdef _NETBSD_SOURCE
 /* Native variables */
 #define	_SC_SCHED_RT_TS			2001
 #define	_SC_SCHED_PRI_MIN		2002
 #define	_SC_SCHED_PRI_MAX		2003
-#endif	/* _NETBSD_SOURCE */
 
 /* configurable system strings */
 #define	_CS_PATH			   1
-#if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0) >= 700 || \
-    defined(_NETBSD_SOURCE)
 #define	_CS_POSIX_V7_ILP32_OFF32_CFLAGS	3001
 #define	_CS_POSIX_V7_ILP32_OFF32_LDFLAGS	3002
 #define	_CS_POSIX_V7_ILP32_OFF32_LIBS	3003
@@ -447,9 +437,6 @@
 #define	_CS_POSIX_V7_THREADS_LDFLAGS	3014
 #define	_CS_POSIX_V7_WIDTH_RESTRICTED_ENVS	3015
 #define	_CS_V7_ENV			3016
-#endif
-#if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0) >= 800 || \
-    defined(_NETBSD_SOURCE)
 #define	_CS_POSIX_V8_ILP32_OFF32_CFLAGS	3017
 #define	_CS_POSIX_V8_ILP32_OFF32_LDFLAGS	3018
 #define	_CS_POSIX_V8_ILP32_OFF32_LIBS	3019
@@ -466,6 +453,5 @@
 #define	_CS_POSIX_V8_THREADS_LDFLAGS	3030
 #define	_CS_POSIX_V8_WIDTH_RESTRICTED_ENVS	3031
 #define	_CS_V8_ENV			3032
-#endif
 
 #endif /* !_SYS_UNISTD_H_ */

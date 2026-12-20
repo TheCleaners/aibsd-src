@@ -269,7 +269,7 @@ SYSCTL_SETUP(sysctl_kern_setup, "sysctl kern subtree setup")
 		       SYSCTL_DESCR("Whether the POSIX 1003.1b File "
 				    "Synchronization Option is available on "
 				    "this system"),
-		       NULL, 1, NULL, 0,
+		       NULL, _POSIX_FSYNC, NULL, 0,
 		       CTL_KERN, KERN_FSYNC, CTL_EOL);
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT,
@@ -302,7 +302,7 @@ SYSCTL_SETUP(sysctl_kern_setup, "sysctl kern subtree setup")
 		       CTLTYPE_INT, "synchronized_io",
 		       SYSCTL_DESCR("Whether the POSIX 1003.1b Synchronized "
 				    "I/O Option is available on this system"),
-		       NULL, 1, NULL, 0,
+		       NULL, _POSIX_SYNCHRONIZED_IO, NULL, 0,
 		       CTL_KERN, KERN_SYNCHRONIZED_IO, CTL_EOL);
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT|CTLFLAG_IMMEDIATE,
@@ -316,7 +316,7 @@ SYSCTL_SETUP(sysctl_kern_setup, "sysctl kern subtree setup")
 		       CTLTYPE_INT, "mapped_files",
 		       SYSCTL_DESCR("Whether the POSIX 1003.1b Memory Mapped "
 				    "Files Option is available on this system"),
-		       NULL, 1, NULL, 0,
+		       NULL, _POSIX_MAPPED_FILES, NULL, 0,
 		       CTL_KERN, KERN_MAPPED_FILES, CTL_EOL);
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT|CTLFLAG_IMMEDIATE,
@@ -324,7 +324,7 @@ SYSCTL_SETUP(sysctl_kern_setup, "sysctl kern subtree setup")
 		       SYSCTL_DESCR("Whether the POSIX 1003.1b Process Memory "
 				    "Locking Option is available on this "
 				    "system"),
-		       NULL, 1, NULL, 0,
+		       NULL, _POSIX_MEMLOCK, NULL, 0,
 		       CTL_KERN, KERN_MEMLOCK, CTL_EOL);
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT|CTLFLAG_IMMEDIATE,
@@ -332,7 +332,7 @@ SYSCTL_SETUP(sysctl_kern_setup, "sysctl kern subtree setup")
 		       SYSCTL_DESCR("Whether the POSIX 1003.1b Range Memory "
 				    "Locking Option is available on this "
 				    "system"),
-		       NULL, 1, NULL, 0,
+		       NULL, _POSIX_MEMLOCK_RANGE, NULL, 0,
 		       CTL_KERN, KERN_MEMLOCK_RANGE, CTL_EOL);
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT|CTLFLAG_IMMEDIATE,
@@ -340,7 +340,7 @@ SYSCTL_SETUP(sysctl_kern_setup, "sysctl kern subtree setup")
 		       SYSCTL_DESCR("Whether the POSIX 1003.1b Memory "
 				    "Protection Option is available on this "
 				    "system"),
-		       NULL, 1, NULL, 0,
+		       NULL, _POSIX_MEMORY_PROTECTION, NULL, 0,
 		       CTL_KERN, KERN_MEMORY_PROTECTION, CTL_EOL);
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT|CTLFLAG_IMMEDIATE,

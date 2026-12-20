@@ -39,6 +39,10 @@
 
 /* POSIX 1003.1b semaphores */
 
-#define	SEM_VALUE_MAX	(~0U)
+/*
+ * The largest value sem_getvalue(3) can report through its int (INT_MAX,
+ * spelled out so this header stands alone).
+ */
+#define	SEM_VALUE_MAX	0x7fffffff
 
 #endif /* !_SYS_SEMAPHORE_H_ */

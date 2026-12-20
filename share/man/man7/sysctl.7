@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 13, 2026
+.Dd December 19, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -629,7 +629,7 @@ Maximum is 20 seconds.
 .It Li kern.fscale ( Dv KERN_FSCALE )
 The kernel fixed-point scale factor.
 .It Li kern.fsync ( Dv KERN_FSYNC )
-Return 1 if the
+Returns 200112L, the option's version, if the
 .St -p1003.1b-93
 File Synchronization Option is available
 on this system,
@@ -809,7 +809,7 @@ The
 structure is defined in
 .In sys/sysctl.h .
 .It Li kern.mapped_files ( Dv KERN_MAPPED_FILES )
-Returns 1 if the
+Returns 200112L, the option's version, if the
 .St -p1003.1b-93
 Memory Mapped Files Option is available on this system,
 otherwise\ 0.
@@ -875,17 +875,17 @@ direct-mapped pool pages.
 The limit of nmbclusters.
 .El
 .It Li kern.memlock ( Dv KERN_MEMLOCK )
-Returns 1 if the
+Returns 200112L, the option's version, if the
 .St -p1003.1b-93
 Process Memory Locking Option is available on this system,
 otherwise\ 0.
 .It Li kern.memlock_range ( Dv KERN_MEMLOCK_RANGE )
-Returns 1 if the
+Returns 200112L, the option's version, if the
 .St -p1003.1b-93
 Range Memory Locking Option is available on this system,
 otherwise\ 0.
 .It Li kern.memory_protection ( Dv KERN_MEMORY_PROTECTION )
-Returns 1 if the
+Returns 200112L, the option's version, if the
 .St -p1003.1b-93
 Memory Protection Option is available on this system,
 otherwise\ 0.
@@ -1298,7 +1298,7 @@ See
 .Xr setsockopt 2
 for a list of supported flags.
 .It Li kern.synchronized_io ( Dv KERN_SYNCHRONIZED_IO )
-Returns 1 if the
+Returns 200112L, the option's version, if the
 .St -p1003.1b-93
 Synchronized I/O Option is available on this system,
 otherwise\ 0.

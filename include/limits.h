@@ -110,7 +110,7 @@
 #define	_XOPEN_NAME_MAX		255
 #define	_XOPEN_PATH_MAX		1024
 
-#define	SEM_VALUE_MAX		(~0U)	/* as in <sys/semaphore.h> */
+#define	SEM_VALUE_MAX		0x7fffffff /* as in <sys/semaphore.h> */
 #define	AIO_PRIO_DELTA_MAX	0	/* aio_reqprio cannot lower priority */
 
 #define PASS_MAX		128		/* Legacy */

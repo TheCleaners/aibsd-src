@@ -162,7 +162,7 @@ user_sysctl(const int *name, unsigned int namelen,
 		     "The version of POSIX 1003.2 with which the system "
 		     "attempts to comply"),
 #ifdef _POSIX2_C_BIND
-		_INT("posix2_c_bind", USER_POSIX2_C_BIND, 1,
+		_INT("posix2_c_bind", USER_POSIX2_C_BIND, _POSIX2_C_BIND,
 		     "Whether the system's C-language development facilities "
 		     "support the C-Language Bindings Option"),
 #else

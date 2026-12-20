@@ -374,15 +374,25 @@ sysconf(int name)
 
 /* Unsorted */
 	case _SC_RTSIG_MAX:
-		return SIGRTMAX - SIGRTMIN;
+		return SIGRTMAX - SIGRTMIN + 1;
 	case _SC_HOST_NAME_MAX:
 		return MAXHOSTNAMELEN;
 	case _SC_PASS_MAX:
 		return _PASSWORD_LEN;
 	case _SC_REGEXP:
 		return _POSIX_REGEXP;
-	case _SC_SHARED_MEMORY_OBJECTS:
-		return shm_objects_available() ? 200112L : -1;
+	case _SC_SHARED_MEMORY_OBJECTS: {
+		/*
+		 * The answer may not change during the life of the
+		 * process: the first one is kept.
+		 */
+		static volatile int shm_answer;	/* 0 unknown, 1 yes, -1 no */
+
+		if (shm_answer == 0)
+			shm_answer = shm_objects_available() ? 1 : -1;
+		/* an option decided at run time has the version's value */
+		return shm_answer > 0 ? _POSIX_VERSION : -1;
+	}
 	case _SC_SHELL:
 		return _POSIX_SHELL;
 	case _SC_SPAWN:
@@ -473,8 +483,21 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 		return pathconf(_PATH_DEV, _PC_NAME_MAX);
 	case _SC_TIMER_MAX:
 		return _POSIX_TIMER_MAX;
-	case _SC_SEM_NSEMS_MAX:
-		return LONG_MAX;
+	case _SC_SEM_NSEMS_MAX: {
+		/*
+		 * The kernel's limit per user, which bounds one process;
+		 * _POSIX_SEM_NSEMS_MAX until the semaphore code is loaded.
+		 * Kept, like every answer, for the life of the process.
+		 */
+		static volatile long sem_nsems_max;
+		size_t vlen = sizeof(value);
+
+		if (sem_nsems_max == 0)
+			sem_nsems_max = sysctlbyname("kern.posix.semmax_user",
+			    &value, &vlen, NULL, 0) == 0 && value > 0 ?
+			    value : _POSIX_SEM_NSEMS_MAX;
+		return sem_nsems_max;
+	}
 	case _SC_CPUTIME:
 		return _POSIX_CPUTIME;
 	case _SC_THREAD_CPUTIME:
@@ -484,7 +507,7 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_SIGQUEUE_MAX:
 		return _POSIX_SIGQUEUE_MAX;
 	case _SC_REALTIME_SIGNALS:
-		return 200112L;
+		return _POSIX_REALTIME_SIGNALS;
 
 	case _SC_NSIG:
 		return NSIG;
@@ -498,12 +521,12 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 		size_t miblen = __arraycount(mib);
 
 		return sysctlnametomib("net.inet6.ip6.forwarding", mib,
-		    &miblen) == 0 ? 200112L : -1;
+		    &miblen) == 0 ? _POSIX_VERSION : -1;
 	}
 	case _SC_RAW_SOCKETS:
 		return _POSIX_RAW_SOCKETS;
 	case _SC_SEM_VALUE_MAX:
-		return SEM_VALUE_MAX > LONG_MAX ? LONG_MAX : (long)SEM_VALUE_MAX;
+		return SEM_VALUE_MAX;
 	case _SC_XOPEN_ENH_I18N:
 		return _XOPEN_ENH_I18N;
 	case _SC_DEVICE_CONTROL:

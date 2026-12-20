@@ -40,6 +40,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
@@ -47,65 +48,144 @@
 
 #include <atf-c.h>
 
-#define	OPT(macro, name)	{ #macro, (long)(macro), name }
+/*
+ * Every option of the system interfaces with a sysconf name, and the
+ * values the spec allows for each:
+ *  V	-1 or the version (_POSIX_VERSION; _POSIX2_VERSION for 2_C_BIND);
+ *	options defined as 0 in the header are decided at run time and
+ *	answer the same way;
+ *  P	greater than 0 (always supported);
+ *  X	an X/Open option: -1 or a value other than 0.
+ * Whatever the kind, sysconf agrees with a header value that is not 0.
+ * The utility options (_SC_2_* other than C_BIND) and the XSI version
+ * names belong to the utilities and XSI work and are not listed yet.
+ */
+#define	OPT(kind, macro, name)	{ kind, #macro, (long)(macro), name }
 
 static const struct {
+	char		kind;
 	const char	*macro;
 	long		value;
 	int		name;
 } options[] = {
-	OPT(_POSIX_BARRIERS, _SC_BARRIERS),
-	OPT(_POSIX_CLOCK_SELECTION, _SC_CLOCK_SELECTION),
-	OPT(_POSIX_MONOTONIC_CLOCK, _SC_MONOTONIC_CLOCK),
-	OPT(_POSIX_READER_WRITER_LOCKS, _SC_READER_WRITER_LOCKS),
-	OPT(_POSIX_SEMAPHORES, _SC_SEMAPHORES),
-	OPT(_POSIX_SPIN_LOCKS, _SC_SPIN_LOCKS),
-	OPT(_POSIX_THREADS, _SC_THREADS),
-	OPT(_POSIX_THREAD_PRIORITY_SCHEDULING, _SC_THREAD_PRIORITY_SCHEDULING),
-	OPT(_POSIX_THREAD_PRIO_PROTECT, _SC_THREAD_PRIO_PROTECT),
-	OPT(_POSIX_THREAD_PROCESS_SHARED, _SC_THREAD_PROCESS_SHARED),
-	OPT(_POSIX_THREAD_ROBUST_PRIO_INHERIT, _SC_THREAD_ROBUST_PRIO_INHERIT),
-	OPT(_POSIX_THREAD_ROBUST_PRIO_PROTECT, _SC_THREAD_ROBUST_PRIO_PROTECT),
-	OPT(_POSIX_TIMEOUTS, _SC_TIMEOUTS),
-	OPT(_POSIX_TIMERS, _SC_TIMERS),
-	OPT(_POSIX_ADVISORY_INFO, _SC_ADVISORY_INFO),
-	OPT(_POSIX_DEVICE_CONTROL, _SC_DEVICE_CONTROL),
-	OPT(_POSIX_IPV6, _SC_IPV6),
-	OPT(_POSIX_PRIORITIZED_IO, _SC_PRIORITIZED_IO),
-	OPT(_POSIX_RAW_SOCKETS, _SC_RAW_SOCKETS),
-	OPT(_POSIX_REALTIME_SIGNALS, _SC_REALTIME_SIGNALS),
-	OPT(_POSIX_SHARED_MEMORY_OBJECTS, _SC_SHARED_MEMORY_OBJECTS),
-	OPT(_POSIX_SPORADIC_SERVER, _SC_SPORADIC_SERVER),
-	OPT(_POSIX_THREAD_PRIO_INHERIT, _SC_THREAD_PRIO_INHERIT),
-	OPT(_POSIX_THREAD_SPORADIC_SERVER, _SC_THREAD_SPORADIC_SERVER),
-	OPT(_POSIX_TYPED_MEMORY_OBJECTS, _SC_TYPED_MEMORY_OBJECTS),
-	OPT(_XOPEN_ENH_I18N, _SC_XOPEN_ENH_I18N),
-	OPT(_XOPEN_REALTIME, _SC_XOPEN_REALTIME),
-	OPT(_XOPEN_REALTIME_THREADS, _SC_XOPEN_REALTIME_THREADS),
-	OPT(_XOPEN_UUCP, _SC_XOPEN_UUCP),
+	OPT('V', _POSIX_ADVISORY_INFO, _SC_ADVISORY_INFO),
+	OPT('V', _POSIX_ASYNCHRONOUS_IO, _SC_ASYNCHRONOUS_IO),
+	OPT('V', _POSIX_BARRIERS, _SC_BARRIERS),
+	OPT('V', _POSIX_CLOCK_SELECTION, _SC_CLOCK_SELECTION),
+	OPT('V', _POSIX_CPUTIME, _SC_CPUTIME),
+	OPT('V', _POSIX_DEVICE_CONTROL, _SC_DEVICE_CONTROL),
+	OPT('V', _POSIX_FSYNC, _SC_FSYNC),
+	OPT('V', _POSIX_IPV6, _SC_IPV6),
+	OPT('P', _POSIX_JOB_CONTROL, _SC_JOB_CONTROL),
+	OPT('V', _POSIX_MAPPED_FILES, _SC_MAPPED_FILES),
+	OPT('V', _POSIX_MEMLOCK, _SC_MEMLOCK),
+	OPT('V', _POSIX_MEMLOCK_RANGE, _SC_MEMLOCK_RANGE),
+	OPT('V', _POSIX_MEMORY_PROTECTION, _SC_MEMORY_PROTECTION),
+	OPT('V', _POSIX_MESSAGE_PASSING, _SC_MESSAGE_PASSING),
+	OPT('V', _POSIX_MONOTONIC_CLOCK, _SC_MONOTONIC_CLOCK),
+	OPT('V', _POSIX_PRIORITIZED_IO, _SC_PRIORITIZED_IO),
+	OPT('V', _POSIX_PRIORITY_SCHEDULING, _SC_PRIORITY_SCHEDULING),
+	OPT('V', _POSIX_RAW_SOCKETS, _SC_RAW_SOCKETS),
+	OPT('V', _POSIX_READER_WRITER_LOCKS, _SC_READER_WRITER_LOCKS),
+	OPT('V', _POSIX_REALTIME_SIGNALS, _SC_REALTIME_SIGNALS),
+	OPT('P', _POSIX_REGEXP, _SC_REGEXP),
+	OPT('P', _POSIX_SAVED_IDS, _SC_SAVED_IDS),
+	OPT('V', _POSIX_SEMAPHORES, _SC_SEMAPHORES),
+	OPT('V', _POSIX_SHARED_MEMORY_OBJECTS, _SC_SHARED_MEMORY_OBJECTS),
+	OPT('P', _POSIX_SHELL, _SC_SHELL),
+	OPT('V', _POSIX_SPAWN, _SC_SPAWN),
+	OPT('V', _POSIX_SPIN_LOCKS, _SC_SPIN_LOCKS),
+	OPT('V', _POSIX_SPORADIC_SERVER, _SC_SPORADIC_SERVER),
+	OPT('V', _POSIX_SYNCHRONIZED_IO, _SC_SYNCHRONIZED_IO),
+	OPT('V', _POSIX_THREAD_ATTR_STACKADDR, _SC_THREAD_ATTR_STACKADDR),
+	OPT('V', _POSIX_THREAD_ATTR_STACKSIZE, _SC_THREAD_ATTR_STACKSIZE),
+	OPT('V', _POSIX_THREAD_CPUTIME, _SC_THREAD_CPUTIME),
+	OPT('V', _POSIX_THREAD_PRIO_INHERIT, _SC_THREAD_PRIO_INHERIT),
+	OPT('V', _POSIX_THREAD_PRIO_PROTECT, _SC_THREAD_PRIO_PROTECT),
+	OPT('V', _POSIX_THREAD_PRIORITY_SCHEDULING,
+	    _SC_THREAD_PRIORITY_SCHEDULING),
+	OPT('V', _POSIX_THREAD_PROCESS_SHARED, _SC_THREAD_PROCESS_SHARED),
+	OPT('V', _POSIX_THREAD_ROBUST_PRIO_INHERIT,
+	    _SC_THREAD_ROBUST_PRIO_INHERIT),
+	OPT('V', _POSIX_THREAD_ROBUST_PRIO_PROTECT,
+	    _SC_THREAD_ROBUST_PRIO_PROTECT),
+	OPT('V', _POSIX_THREAD_SAFE_FUNCTIONS, _SC_THREAD_SAFE_FUNCTIONS),
+	OPT('V', _POSIX_THREAD_SPORADIC_SERVER, _SC_THREAD_SPORADIC_SERVER),
+	OPT('V', _POSIX_THREADS, _SC_THREADS),
+	OPT('V', _POSIX_TIMEOUTS, _SC_TIMEOUTS),
+	OPT('V', _POSIX_TIMERS, _SC_TIMERS),
+	OPT('V', _POSIX_TYPED_MEMORY_OBJECTS, _SC_TYPED_MEMORY_OBJECTS),
+	OPT('V', _POSIX2_C_BIND, _SC_2_C_BIND),
+	OPT('X', _XOPEN_ENH_I18N, _SC_XOPEN_ENH_I18N),
+	OPT('X', _XOPEN_REALTIME, _SC_XOPEN_REALTIME),
+	OPT('X', _XOPEN_REALTIME_THREADS, _SC_XOPEN_REALTIME_THREADS),
+	OPT('X', _XOPEN_SHM, _SC_XOPEN_SHM),
+	OPT('X', _XOPEN_UUCP, _SC_XOPEN_UUCP),
 };
+
+/*
+ * The version an option reports.  The values of the earlier revisions
+ * stay allowed until _POSIX_VERSION reaches 202405L; from then on every
+ * option has exactly that value.
+ */
+static bool
+version_value(long v, long version)
+{
+#if _POSIX_VERSION >= 202405L
+	return v == version;
+#else
+	(void)version;
+	return v == 200112L || v == 200809L;
+#endif
+}
 
 ATF_TC(posix_options);
 ATF_TC_HEAD(posix_options, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "sysconf agrees with the <unistd.h> option macros");
+	    "every option answers a value the spec allows, as the header says");
 }
 ATF_TC_BODY(posix_options, tc)
 {
 	size_t i;
-	long v;
+	long v, version;
+	bool ok;
+
+	errno = 0;
+	ATF_CHECK_EQ(sysconf(_SC_VERSION), _POSIX_VERSION);
+	ATF_CHECK_EQ(sysconf(_SC_2_VERSION), _POSIX2_VERSION);
+	ATF_CHECK_EQ(errno, 0);
 
 	for (i = 0; i < __arraycount(options); i++) {
 		errno = 0;
 		v = sysconf(options[i].name);
 		ATF_CHECK_MSG(errno == 0, "%s: errno %d", options[i].macro,
 		    errno);
-		/* An option defined as 0 may be supported at run time. */
-		if (options[i].value == 0)
-			continue;
-		ATF_CHECK_EQ_MSG(v, options[i].value, "%s: sysconf %ld, "
-		    "header %ld", options[i].macro, v, options[i].value);
+		version = options[i].name == _SC_2_C_BIND ?
+		    _POSIX2_VERSION : _POSIX_VERSION;
+		switch (options[i].kind) {
+		case 'V':
+			ok = v == -1 || version_value(v, version);
+			break;
+		case 'P':
+			ok = v > 0;
+			break;
+		default:
+			ok = v == -1 || v > 0;
+			break;
+		}
+		ATF_CHECK_MSG(ok, "%s: sysconf %ld not allowed",
+		    options[i].macro, v);
+		/* the header's value is the answer, unless it is 0 */
+		if (options[i].value != 0)
+			ATF_CHECK_EQ_MSG(v, options[i].value, "%s: sysconf %ld, "
+			    "header %ld", options[i].macro, v,
+			    options[i].value);
+		if (options[i].kind == 'V' && options[i].value != 0 &&
+		    options[i].value != -1)
+			ATF_CHECK_MSG(version_value(options[i].value, version),
+			    "%s: header %ld is not a version",
+			    options[i].macro, options[i].value);
 	}
 }
 
@@ -163,8 +243,8 @@ ATF_TC_BODY(runtime_options, tc)
 	errno = 0;
 	v = sysconf(_SC_SHARED_MEMORY_OBJECTS);
 	ATF_CHECK_EQ(errno, 0);
-	ATF_CHECK_MSG(v == -1 || v >= 200112L, "_SC_SHARED_MEMORY_OBJECTS %ld",
-	    v);
+	ATF_CHECK_MSG(v == -1 || v == _POSIX_VERSION,
+	    "_SC_SHARED_MEMORY_OBJECTS %ld", v);
 	(void)snprintf(name, sizeof(name), "/t_sysconf.%d", (int)getpid());
 	fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
 	if (fd != -1) {
@@ -178,7 +258,7 @@ ATF_TC_BODY(runtime_options, tc)
 	errno = 0;
 	v = sysconf(_SC_IPV6);
 	ATF_CHECK_EQ(errno, 0);
-	ATF_CHECK_MSG(v == -1 || v >= 200112L, "_SC_IPV6 %ld", v);
+	ATF_CHECK_MSG(v == -1 || v == _POSIX_VERSION, "_SC_IPV6 %ld", v);
 	s = socket(AF_INET6, SOCK_DGRAM, 0);
 	if (s != -1)
 		(void)close(s);
@@ -200,6 +280,9 @@ ATF_TC_BODY(limits, tc)
 	ATF_CHECK_EQ(sysconf(_SC_AIO_PRIO_DELTA_MAX), AIO_PRIO_DELTA_MAX);
 	v = sysconf(_SC_SEM_VALUE_MAX);
 	ATF_CHECK_MSG(v >= _POSIX_SEM_VALUE_MAX, "_SC_SEM_VALUE_MAX %ld", v);
+	/* SIGRTMIN to SIGRTMAX, both included */
+	ATF_CHECK_EQ(sysconf(_SC_RTSIG_MAX), SIGRTMAX - SIGRTMIN + 1);
+	ATF_CHECK(sysconf(_SC_RTSIG_MAX) >= _POSIX_RTSIG_MAX);
 	/* sporadic server not provided: no replenishment limit */
 	ATF_CHECK_EQ(sysconf(_SC_SS_REPL_MAX), -1);
 	ATF_CHECK_EQ(errno, 0);
