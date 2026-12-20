@@ -182,6 +182,7 @@ EMULNAME(syscall)(struct trapframe *tf)
 			args64buf.a64[i] = args32buf.a32[i];
 	}
 
+	error = 0;
 	if (__predict_false(do_trace || KDTRACE_ENTRY(callp->sy_entry)))
 		error = trace_enter(code, callp, args64buf.a64);
 
