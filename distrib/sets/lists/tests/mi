@@ -3360,6 +3360,7 @@
 ./usr/tests/lib/libc/ssp/h_vsnprintf			tests-lib-tests		compattestfile,atf,ssp
 ./usr/tests/lib/libc/ssp/h_vsprintf			tests-lib-tests		compattestfile,atf,ssp
 ./usr/tests/lib/libc/ssp/t_ssp				tests-lib-tests		compattestfile,atf,ssp
+./usr/tests/lib/libc/ssp/t_ssp_addr			tests-lib-tests		compattestfile,atf,ssp
 ./usr/tests/lib/libc/stdbit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdbit/Atffile		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdbit/Kyuafile		tests-lib-tests		compattestfile,atf,kyua

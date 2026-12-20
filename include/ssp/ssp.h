@@ -74,6 +74,37 @@
 #define __ssp_check(buf, len, bos) \
 	if (bos(buf) != (size_t)-1 && len > bos(buf)) \
 		__chk_fail()
+/*
+ * __ssp_pos and __ssp_pos0 mark the checked buffer parameter of a
+ * wrapper; they pass the caller's object size in, matching __ssp_bos
+ * and __ssp_bos0.
+ *
+ * clang does not use an inline definition whose body calls its own
+ * symbol (it takes it for recursion), so there the wrapper is an
+ * overload of the function, told apart by the passed object size.
+ * Calls choose the wrapper; the address of the function is still the
+ * plain one, since an overload that takes object sizes has none; and
+ * the wrapper calls the real function through that address.
+ */
+#if defined(__clang__) && __has_attribute(__overloadable__) && \
+    __has_attribute(__pass_object_size__)
+# if __SSP_FORTIFY_LEVEL > 2
+#  define __ssp_pos	__attribute__((__pass_dynamic_object_size__(1)))
+#  define __ssp_pos0	__attribute__((__pass_dynamic_object_size__(0)))
+# else
+#  define __ssp_pos \
+    __attribute__((__pass_object_size__(__SSP_FORTIFY_LEVEL > 1)))
+#  define __ssp_pos0	__attribute__((__pass_object_size__(0)))
+# endif
+#define __ssp_redirect_raw(rtype, fun, symbol, args, call, cond, bos) \
+__ssp_inline __attribute__((__overloadable__)) rtype fun args { \
+	if (cond) \
+		__ssp_check(__buf, __len, bos); \
+	return (&fun) call; \
+}
+#else
+# define __ssp_pos
+# define __ssp_pos0
 #define __ssp_redirect_raw(rtype, fun, symbol, args, call, cond, bos) \
 rtype __ssp_real_(fun) args __RENAME(symbol); \
 __ssp_inline rtype fun args { \
@@ -81,6 +112,7 @@ __ssp_inline rtype fun args { \
 		__ssp_check(__buf, __len, bos); \
 	return __ssp_real_(fun) call; \
 }
+#endif
 
 #define __ssp_redirect(rtype, fun, args, call) \
     __ssp_redirect_raw(rtype, fun, fun, args, call, 1, __ssp_bos)

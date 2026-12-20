@@ -36,13 +36,21 @@
 #if __SSP_FORTIFY_LEVEL > 0
 __BEGIN_DECLS
 
-__ssp_redirect0(ssize_t, read, (int __fd, void *__buf, size_t __len), \
+/* The plain functions, before the wrappers (see ssp.h). */
+ssize_t	read(int, void *, size_t);
+ssize_t	readlink(const char * __restrict, char * __restrict, size_t);
+char	*getcwd(char *, size_t);
+
+__ssp_redirect0(ssize_t, read,
+    (int __fd, void *const __ssp_pos0 __buf, size_t __len), \
     (__fd, __buf, __len));
 
 __ssp_redirect(ssize_t, readlink, (const char *__restrict __path, \
-    char *__restrict __buf, size_t __len), (__path, __buf, __len));
+    char *__restrict const __ssp_pos __buf, size_t __len),
+    (__path, __buf, __len));
 
-__ssp_redirect_raw(char *, getcwd, getcwd, (char *__buf, size_t __len),
+__ssp_redirect_raw(char *, getcwd, getcwd,
+    (char *const __ssp_pos __buf, size_t __len),
     (__buf, __len), __buf != 0, __ssp_bos);
 
 __END_DECLS

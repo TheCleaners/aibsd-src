@@ -25,6 +25,7 @@ LDFLAGS+=	-L.
 TESTSDIR=	${TESTSBASE}/lib/libc/ssp
 
 TESTS_SH+=	t_ssp
+TESTS_C+=	t_ssp_addr
 
 BINDIR=		${TESTSDIR}
 
