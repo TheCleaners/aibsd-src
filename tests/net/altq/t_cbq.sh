@@ -112,6 +112,9 @@ shutdown_altqd()
 	fi
 }
 
+# A ping must go through its class; an ARP refresh sent meanwhile goes
+# through the same classes, so those count at least the pings, not
+# exactly.  Drop counts stay exact.
 check_counter()
 {
 	local file=$1
@@ -155,8 +158,8 @@ test_altq_cbq_basic_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 	check_counter ./out drop   'pkts: 0'
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -168,8 +171,8 @@ test_altq_cbq_basic_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 
 	rm -f ./out
 
@@ -269,8 +272,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 -i shmif0 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 	check_counter ./out drop   'pkts: 0'
 
 	$ping $opts $IP_REMOTE21
@@ -278,8 +281,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 -i shmif1 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 	check_counter ./out drop   'pkts: 0'
 
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -291,8 +294,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 
 	atf_check -s not-exit:0 -o ignore -e match:"No buffer space available" \
 	    rump.ping $opts $IP_REMOTE22
@@ -302,8 +305,8 @@ test_altq_cbq_multi_ifaces_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 
 	rm -f ./out
 
@@ -384,8 +387,8 @@ test_altq_cbq_options_ipv4()
 	$HIJACKING_ALTQ altqstat -c 1 >./out
 	$DEBUG && cat ./out
 
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 	check_counter ./out drop   'pkts: 0'
 
 	atf_check -s not-exit:0 -o ignore -e match:"No buffer space available" \
@@ -396,8 +399,8 @@ test_altq_cbq_options_ipv4()
 
 	check_counter ./out drop   'drops: 1'
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 1'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [1-9]'
 
 	# The packet goes to the default class
 	$ping $opts $IP_REMOTE13
@@ -406,8 +409,8 @@ test_altq_cbq_options_ipv4()
 	$DEBUG && cat ./out
 
 	check_counter ./out drop   'pkts: 0'
-	check_counter ./out normal 'pkts: 1'
-	check_counter ./out root   'pkts: 2'
+	check_counter ./out normal 'pkts: [1-9]'
+	check_counter ./out root   'pkts: [2-9]'
 
 	rm -f ./out
 

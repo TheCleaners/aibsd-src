@@ -155,11 +155,15 @@ ATF_TC_BODY(sendmmsg_basic, tc)
 				if (debug)
 					printf("send buffer overflowed"
 					    " (%zu)\n",overf);
-				if (overf > 100)
+				/*
+				 * Wait for the receiver to drain the
+				 * socket; on a loaded machine yielding
+				 * alone may not let it run.  Give up
+				 * after about 5 seconds.
+				 */
+				if (overf > 5000)
 					exit(1);
-				sched_yield();
-				sched_yield();
-				sched_yield();
+				usleep(1000);
 				continue;
 			}
 			ATF_REQUIRE_MSG(cnt != -1, "sendmmsg %u failed (%s)",
