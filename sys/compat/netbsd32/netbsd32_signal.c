@@ -637,6 +637,7 @@ netbsd32_sigqueueinfo(struct lwp *l,
 	} */
 	struct __ksiginfo32 ksi32;
 	ksiginfo_t ksi;
+	pid_t pid;
 	int error;
 
 	if ((error = copyin(SCARG_P32(uap, info), &ksi32,
@@ -646,7 +647,11 @@ netbsd32_sigqueueinfo(struct lwp *l,
 	KSI_INIT(&ksi);
 	netbsd32_ksi32_to_ksi(&ksi.ksi_info, &ksi32);
 
-	return kill1(l, SCARG(uap, pid), &ksi, retval);
+	/* A process ID only, as sys_sigqueueinfo: never a group. */
+	if ((pid = SCARG(uap, pid)) <= 0)
+		return ESRCH;
+
+	return kill1(l, pid, &ksi, retval);
 }
 
 struct netbsd32_ktr_psig {
