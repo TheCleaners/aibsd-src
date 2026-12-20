@@ -2396,13 +2396,13 @@ out:
  * A child lwp of a posix_spawn operation starts here and ends up in
  * cpu_spawn_return, dealing with all filedescriptor and scheduler
  * manipulations in between.
- * The parent waits for the child, as it is not clear whether the child
- * will be able to acquire its own exec_lock. If it can, the parent can
- * be released early and continue running in parallel. If not (or if the
- * magic debug flag is passed in the scheduler attribute struct), the
- * child rides on the parent's exec lock until it is ready to return to
- * to userland - and only then releases the parent. This method loses
- * concurrency, but improves error reporting.
+ * The parent waits until the child has applied the spawn attributes and
+ * file actions.  If the child can then acquire its own exec_lock, it
+ * releases the parent and loads the new image in parallel with it.  If
+ * not, or with POSIX_SPAWN_RETURNERROR, the child rides on the parent's
+ * exec lock until it is ready to return to userland, and only then
+ * releases the parent; only POSIX_SPAWN_RETURNERROR passes an error back
+ * as posix_spawn's result, otherwise the child exits with status 127.
  */
 static void
 spawn_return(void *arg)
@@ -2413,37 +2413,10 @@ spawn_return(void *arg)
 	int error;
 	bool have_reflock;
 	bool parent_is_waiting = true;
-
-	/*
-	 * Check if we can release parent early.
-	 * We either need to have no sed_attrs, or sed_attrs does not
-	 * have POSIX_SPAWN_RETURNERROR or one of the flags, that require
-	 * safe access to the parent proc (passed in sed_parent).
-	 * The parent also waits for the attributes another process can
-	 * observe: when posix_spawn returns, the child leads its new
-	 * session, has its scheduling policy and priority and its reset
-	 * user and group IDs, and takes the default action for the
-	 * signals in its sigdefault set (a signal sent while it still
-	 * ignored one would be lost).  The signal mask needs no wait:
-	 * pending signals are delivered only after it is set.
-	 * We then try to get the exec_lock, and only if that works, we can
-	 * release the parent here already.
-	 */
 	struct posix_spawnattr *attrs = spawn_data->sed_attrs;
-	if ((!attrs || (attrs->sa_flags
-		& (POSIX_SPAWN_RETURNERROR|POSIX_SPAWN_SETPGROUP|
-		   POSIX_SPAWN_SETSID|POSIX_SPAWN_SETSCHEDULER|
-		   POSIX_SPAWN_SETSCHEDPARAM|POSIX_SPAWN_SETSIGDEF|
-		   POSIX_SPAWN_RESETIDS)) == 0)
-	    && rw_tryenter(&exec_lock, RW_READER)) {
-		parent_is_waiting = false;
-		mutex_enter(&spawn_data->sed_mtx_child);
-		KASSERT(!spawn_data->sed_child_ready);
-		spawn_data->sed_error = 0;
-		spawn_data->sed_child_ready = true;
-		cv_signal(&spawn_data->sed_cv_child_ready);
-		mutex_exit(&spawn_data->sed_mtx_child);
-	}
+	/* POSIX_SPAWN_RETURNERROR: the parent waits for the exec's result */
+	const bool wait_for_exec = attrs != NULL &&
+	    (attrs->sa_flags & POSIX_SPAWN_RETURNERROR) != 0;
 
 	/* don't allow debugger access yet */
 	rw_enter(&p->p_reflock, RW_WRITER);
@@ -2458,6 +2431,27 @@ spawn_return(void *arg)
 	error = handle_posix_spawn_file_actions(spawn_data->sed_actions);
 	if (error)
 		goto report_error;
+
+	/*
+	 * Release the parent now, before the exec, if we can get our
+	 * own exec_lock.  The attributes and file actions are applied
+	 * by now, so when posix_spawn returns the child leads its new
+	 * session or process group, has its scheduling policy and
+	 * priority and its reset IDs, and takes the default action for
+	 * the signals in its sigdefault set; and the parent, which
+	 * handle_posix_spawn_attrs may use (sed_parent), is no longer
+	 * needed.  Loading the new image, the slow part, runs in
+	 * parallel with the parent.
+	 */
+	if (!wait_for_exec && rw_tryenter(&exec_lock, RW_READER)) {
+		parent_is_waiting = false;
+		mutex_enter(&spawn_data->sed_mtx_child);
+		KASSERT(!spawn_data->sed_child_ready);
+		spawn_data->sed_error = 0;
+		spawn_data->sed_child_ready = true;
+		cv_signal(&spawn_data->sed_cv_child_ready);
+		mutex_exit(&spawn_data->sed_mtx_child);
+	}
 
 	/* now do the real exec */
 	error = execve_runproc(l, &spawn_data->sed_exec, parent_is_waiting,
@@ -2505,10 +2499,15 @@ spawn_return(void *arg)
 	}
 
 	if (parent_is_waiting) {
-		/* pass error to parent */
+		/*
+		 * Pass the error to the parent only if it asked for it
+		 * with POSIX_SPAWN_RETURNERROR; otherwise posix_spawn
+		 * succeeds, returns the pid, and the child exits with
+		 * status 127, so that the caller can reap it.
+		 */
 		mutex_enter(&spawn_data->sed_mtx_child);
 		KASSERT(!spawn_data->sed_child_ready);
-		spawn_data->sed_error = error;
+		spawn_data->sed_error = wait_for_exec ? error : 0;
 		spawn_data->sed_child_ready = true;
 		cv_signal(&spawn_data->sed_cv_child_ready);
 		mutex_exit(&spawn_data->sed_mtx_child);
