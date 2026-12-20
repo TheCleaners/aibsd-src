@@ -619,6 +619,10 @@ The information is read into the
 .Vt struct ptrace_siginfo
 pointed to by
 .Fa addr .
+After a stop for a signal,
+.Fa psi_lwpid
+is the LWP that took the signal and stopped, also for a signal sent to
+the whole process.
 The
 .Fa data
 argument should be set to

@@ -71,6 +71,7 @@ TESTS_C+=		t_posix_fallocate
 TESTS_C+=		t_ppoll
 TESTS_C+=		t_ptrace
 TESTS_C+=		t_ptrace_kill
+TESTS_C+=		t_ptrace_procsig
 TESTS_C+=		t_ptrace_sigchld
 TESTS_C+=		t_ptrace_wait
 TESTS_C+=		t_ptrace_wait3
@@ -121,6 +122,7 @@ LDADD.t_mmap+=		-lpthread
 LDADD.t_poll+=		-lpthread
 LDADD.t_truncate+=	-lpthread
 LDADD.t_ptrace_kill+=	-lpthread
+LDADD.t_ptrace_procsig+=	-lpthread
 LDADD.t_sigio+=		-lpthread
 LDADD.t_timerfd+=	-lpthread
 

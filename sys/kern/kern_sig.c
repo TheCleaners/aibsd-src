@@ -1857,7 +1857,7 @@ int
 issignal(struct lwp *l)
 {
 	struct proc *p;
-	int siglwp, signo, prop;
+	int signo, prop;
 	sigpend_t *sp;
 	sigset_t ss;
 	bool traced;
@@ -1900,7 +1900,6 @@ issignal(struct lwp *l)
 		if (signo == 0) {
 			sp = &l->l_sigpend;
 			ss = sp->sp_set;
-			siglwp = l->l_lid;
 			if ((p->p_lflag & PL_PPWAIT) != 0)
 				sigminusset(&vforksigmask, &ss);
 			sigminusset(&l->l_sigmask, &ss);
@@ -1908,7 +1907,6 @@ issignal(struct lwp *l)
 			if ((signo = firstsig(&ss)) == 0) {
 				sp = &p->p_sigpend;
 				ss = sp->sp_set;
-				siglwp = 0;
 				if ((p->p_lflag & PL_PPWAIT) != 0)
 					sigminusset(&vforksigmask, &ss);
 				sigminusset(&l->l_sigmask, &ss);
@@ -1938,13 +1936,19 @@ issignal(struct lwp *l)
 			 * when the signal comes from the queue, for signals
 			 * created by the debugger we assume it set correct
 			 * siginfo.
+			 *
+			 * A signal sent to the process has no LWP of its
+			 * own, but this LWP has taken it and is the one that
+			 * stops for the debugger: report it, or the debugger
+			 * cannot tell which thread stopped.
 			 */
 			ksiginfo_t *ksi = TAILQ_FIRST(&sp->sp_info);
 			if (ksi) {
-				p->p_sigctx.ps_lwp = ksi->ksi_lid;
+				p->p_sigctx.ps_lwp = ksi->ksi_lid != 0 ?
+				    ksi->ksi_lid : l->l_lid;
 				p->p_sigctx.ps_info = ksi->ksi_info;
 			} else {
-				p->p_sigctx.ps_lwp = siglwp;
+				p->p_sigctx.ps_lwp = l->l_lid;
 				memset(&p->p_sigctx.ps_info, 0,
 				    sizeof(p->p_sigctx.ps_info));
 				p->p_sigctx.ps_info._signo = signo;

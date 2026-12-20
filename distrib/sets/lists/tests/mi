@@ -3535,6 +3535,7 @@
 ./usr/tests/lib/libc/sys/t_ppoll			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_ptrace			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_ptrace_kill			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_ptrace_procsig		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_ptrace_sigchld		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_ptrace_wait			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_ptrace_wait3			tests-lib-tests		compattestfile,atf
