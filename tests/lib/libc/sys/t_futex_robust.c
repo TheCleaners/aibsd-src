@@ -35,7 +35,10 @@ __RCSID("$NetBSD: t_futex_robust.c,v 1.2 2020/05/01 01:44:30 thorpej Exp $");
 #include <errno.h>
 #include <lwp.h>
 #include <stdio.h>
+#include <stdint.h>
+#include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <atf-c.h>
 
@@ -394,6 +397,141 @@ ATF_TC_CLEANUP(futex_robust_bad_pending, tc)
 	do_cleanup();
 }
 
+/*
+ * A dead thread's pending entry: the futex it was taking or giving up.
+ * Waiters sleep on a shared word in a shared mapping (the robust list
+ * names no private keys), a raw LWP registers a robust list whose
+ * pending entry is that word and exits, and the waiters must wake.
+ */
+#define	NWAITERS	3
+
+struct pending_test {
+	struct futex_robust_list_head	rhead;
+	struct futex_lock_pos		*lock;	/* in the shared mapping */
+	int				sleepval;
+	int				exitval;	/* word at exit */
+	int				woken[NWAITERS];
+	int				waited[NWAITERS];
+	ucontext_t			wctx[NWAITERS];
+	void				*wstack[NWAITERS];
+	ucontext_t			dctx;
+	void				*dstack;
+};
+static struct pending_test pt;
+
+static void
+pending_waiter(void *arg)
+{
+	const int i = (int)(intptr_t)arg;
+	const struct timespec ts = { .tv_sec = 5, .tv_nsec = 0 };
+
+	/* FUTEX_WAIT without FUTEX_PRIVATE_FLAG: a shared key. */
+	pt.waited[i] = 1;
+	if (__futex(&pt.lock->fword, FUTEX_WAIT, pt.sleepval, &ts,
+	    NULL, 0, 0) == 0)
+		pt.woken[i] = 1;
+	_lwp_exit();
+}
+
+static void
+pending_dier(void *arg)
+{
+
+	pt.rhead.list.next = &pt.rhead.list;
+	pt.rhead.futex_offset = offsetof(struct futex_lock_pos, fword) -
+	    offsetof(struct futex_lock_pos, list);
+	pt.rhead.pending_list = &pt.lock->list;
+	if (__futex_set_robust_list(&pt.rhead, sizeof(pt.rhead)) != 0)
+		_lwp_exit();
+	pt.lock->fword = pt.exitval;
+	_lwp_exit();
+}
+
+static void *
+lwp_stack(void)
+{
+	void *p = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_STACK | MAP_PRIVATE, -1, 0);
+
+	ATF_REQUIRE(p != MAP_FAILED);
+	return p;
+}
+
+/* Run nwaiters waiters on sleepval, then a thread dying with exitval. */
+static int
+run_pending(int nwaiters, int sleepval, int exitval)
+{
+	lwpid_t wl[NWAITERS], dl;
+	int i, n;
+
+	memset(&pt, 0, sizeof(pt));
+	pt.lock = mmap(NULL, sizeof(*pt.lock), PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_SHARED, -1, 0);
+	ATF_REQUIRE(pt.lock != MAP_FAILED);
+	pt.lock->fword = pt.sleepval = sleepval;
+	pt.exitval = exitval;
+	for (i = 0; i < nwaiters; i++) {
+		pt.wstack[i] = lwp_stack();
+		_lwp_makecontext(&pt.wctx[i], pending_waiter,
+		    (void *)(intptr_t)i, NULL, pt.wstack[i], STACK_SIZE);
+		ATF_REQUIRE(_lwp_create(&pt.wctx[i], 0, &wl[i]) == 0);
+	}
+	/* Let them get to sleep: a wake before the wait is lost. */
+	for (i = 0; i < nwaiters; i++)
+		while (!pt.waited[i])
+			usleep(1000);
+	usleep(200000);
+	pt.dstack = lwp_stack();
+	_lwp_makecontext(&pt.dctx, pending_dier, NULL, NULL, pt.dstack,
+	    STACK_SIZE);
+	ATF_REQUIRE(_lwp_create(&pt.dctx, 0, &dl) == 0);
+	ATF_REQUIRE(_lwp_wait(dl, NULL) == 0);
+	for (n = i = 0; i < nwaiters; i++) {
+		ATF_REQUIRE(_lwp_wait(wl[i], NULL) == 0);
+		n += pt.woken[i];
+		munmap(pt.wstack[i], STACK_SIZE);
+	}
+	munmap(pt.dstack, STACK_SIZE);
+	/* The kernel only wakes: the word is as the dead thread left it. */
+	ATF_CHECK_EQ(pt.lock->fword, exitval);
+	munmap(pt.lock, sizeof(*pt.lock));
+	return n;
+}
+
+ATF_TC(futex_robust_pending_dead_owner);
+ATF_TC_HEAD(futex_robust_pending_dead_owner, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a thread woken to take a dead owner's futex dies first: "
+	    "the next waiter is woken");
+}
+
+ATF_TC_BODY(futex_robust_pending_dead_owner, tc)
+{
+	/* An owner ID no live LWP has, released for its death. */
+	const int w = 0x0abcdef | FUTEX_OWNER_DIED | FUTEX_WAITERS;
+
+	ATF_CHECK_EQ_MSG(run_pending(1, w, w), 1,
+	    "the waiter was not woken");
+}
+
+ATF_TC(futex_robust_pending_notrecoverable);
+ATF_TC_HEAD(futex_robust_pending_notrecoverable, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a thread dies after marking a robust mutex not recoverable, "
+	    "before its wake: every waiter is woken");
+}
+
+ATF_TC_BODY(futex_robust_pending_notrecoverable, tc)
+{
+
+	/* The waiters slept on the owned word; unlock stored the mark. */
+	ATF_CHECK_EQ_MSG(run_pending(NWAITERS, 0x0abcdef | FUTEX_WAITERS,
+	    FUTEX_TID_NOTRECOVERABLE), NWAITERS,
+	    "not every waiter was woken");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, futex_robust_positive);
@@ -401,6 +539,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, futex_robust_unmapped);
 	ATF_TP_ADD_TC(tp, futex_robust_evil_circular);
 	ATF_TP_ADD_TC(tp, futex_robust_bad_pending);
+	ATF_TP_ADD_TC(tp, futex_robust_pending_dead_owner);
+	ATF_TP_ADD_TC(tp, futex_robust_pending_notrecoverable);
 
 	return atf_no_error();
 }

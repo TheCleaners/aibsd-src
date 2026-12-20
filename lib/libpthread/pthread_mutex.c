@@ -82,14 +82,15 @@ __RCSID("$NetBSD: pthread_mutex.c,v 1.84 2026/05/06 09:03:08 yamt Exp $");
  * layout the kernel's robust-list code expects: the owner's LWP ID
  * (unique system-wide), FUTEX_WAITERS while threads sleep on it, and
  * FUTEX_OWNER_DIED once the kernel has released it for a dead owner.
- * MUTEX_NOTRECOVERABLE (all ID bits) marks a robust mutex unlocked
- * while inconsistent.  For a robust mutex, ptm_waiters is the entry on
+ * MUTEX_NOTRECOVERABLE (all ID bits, an ID no thread has) marks a
+ * robust mutex unlocked while inconsistent; should the unlocking thread
+ * die before it wakes the waiters, the kernel wakes them all.  For a robust mutex, ptm_waiters is the entry on
  * the owner's robust list and ptm_recursed carries MUTEX_INCONSISTENT
  * from EOWNERDEAD until pthread_mutex_consistent().
  */
 #define	MUTEX_WORD(ptm)			\
     ((volatile unsigned int *)&(ptm)->ptm_futex)
-#define	MUTEX_NOTRECOVERABLE		((unsigned int)FUTEX_TID_MASK)
+#define	MUTEX_NOTRECOVERABLE		((unsigned int)FUTEX_TID_NOTRECOVERABLE)
 #define	MUTEX_INCONSISTENT		0x80000000U
 #define	MUTEX_RECURSED(ptm)		((ptm)->ptm_recursed & ~MUTEX_INCONSISTENT)
 

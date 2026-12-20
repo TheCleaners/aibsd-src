@@ -1851,28 +1851,40 @@ release_futex(uintptr_t const uptr, lwpid_t const tid, bool const is_pi,
 		return;
 
 	/*
-	 * There are two race conditions we need to handle here:
+	 * The pending entry is the futex the thread was taking or giving
+	 * up when it died.  It may have died with the wake still owed to
+	 * the others, and the word tells which:
 	 *
-	 * 1. User space cleared the futex word but died before
-	 *    being able to issue the wakeup.  No wakeups will
-	 *    ever be issued, oops!
+	 * 1. It cleared the word on unlock but died before the wake:
+	 *    no owner.
 	 *
-	 * 2. Awakened waiter died before being able to acquire
-	 *    the futex in user space.  Any other waiters are
-	 *    now stuck, oops!
+	 * 2. It was woken to take a lock whose owner had died, and died
+	 *    before taking it: the word still names that dead owner,
+	 *    with FUTEX_OWNER_DIED.
 	 *
-	 * In both of these cases, the futex word will be 0 (because
-	 * it's updated before the wake is issued).  The best we can
-	 * do is detect this situation if it's the pending futex and
-	 * issue a wake without modifying the futex word.
+	 * 3. It gave up an inconsistent robust mutex, which marks it
+	 *    FUTEX_TID_NOTRECOVERABLE and owes a wake to every waiter.
+	 *
+	 * Issue the wake without changing the word.  A spurious wake
+	 * (the word changed hands since) costs a waiter one more look.
 	 *
 	 * XXX eventual PI handling?
 	 */
-	if (__predict_false(is_pending && (oldval & ~FUTEX_WAITERS) == 0)) {
+	if (__predict_false(is_pending)) {
+		const int owner = oldval & FUTEX_TID_MASK;
+		int nwake = 0;
 		register_t retval;
-		(void) futex_func_wake(/*shared*/true, uaddr, 1,
-		    FUTEX_BITSET_MATCH_ANY, &retval);
-		return;
+
+		if (owner == FUTEX_TID_NOTRECOVERABLE)
+			nwake = INT_MAX;
+		else if (owner == 0 ||
+		    (owner != tid && (oldval & FUTEX_OWNER_DIED) != 0))
+			nwake = 1;
+		if (nwake != 0) {
+			(void)futex_func_wake(/*shared*/true, uaddr, nwake,
+			    FUTEX_BITSET_MATCH_ANY, &retval);
+			return;
+		}
 	}
 
 	/* Optimistically test whether we need to do anything at all.  */

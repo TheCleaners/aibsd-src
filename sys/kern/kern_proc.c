@@ -1081,7 +1081,8 @@ expand_pid_table(void)
 	 * allocated pids we need it to be larger!
 	 */
 	if (pid_tbl_mask > PID_MAX) {
-		pid_max = pid_tbl_mask * 2 + 1;
+		pid_max = MIN(pid_tbl_mask * 2 + 1,
+		    FUTEX_TID_NOTRECOVERABLE - 1);
 		pid_alloc_lim |= pid_alloc_lim << 1;
 	} else
 		pid_alloc_lim <<= 1;	/* doubles number of free slots... */
@@ -1173,8 +1174,8 @@ proc_alloc_pid_slot(struct proc *p, uintptr_t slot)
 		pid &= pid_tbl_mask;
 	next_free_pt = nxt & pid_tbl_mask;
 
-	/* XXX For now.  The practical limit is much lower anyway. */
-	KASSERT(pid <= FUTEX_TID_MASK);
+	/* FUTEX_TID_NOTRECOVERABLE names no LWP (pid_max stays below). */
+	KASSERT(pid < FUTEX_TID_NOTRECOVERABLE);
 
 	/* Grab table slot */
 	pt->pt_slot = slot;

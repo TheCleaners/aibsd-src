@@ -130,6 +130,14 @@
 #define FUTEX_SYNCOBJ_0		((int)__BIT(28))
 #define FUTEX_TID_MASK		((int)__BITS(0,27))
 
+/*
+ * No LWP ID reaches FUTEX_TID_MASK, so an ID field of all ones names no
+ * thread.  Robust mutexes store it for "unlocked, not recoverable"; the
+ * kernel wakes every waiter when it finds it in a dead thread's pending
+ * robust entry.
+ */
+#define FUTEX_TID_NOTRECOVERABLE	FUTEX_TID_MASK
+
 #define FUTEX_BITSET_MATCH_ANY  ((int)__BITS(0,31))
 
 /*
