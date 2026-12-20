@@ -36,7 +36,7 @@
 .\"
 .\" $FreeBSD: src/lib/libc/gen/posix_spawnattr_getflags.3,v 1.1.2.1.4.1 2010/06/14 02:09:06 kensmith Exp $
 .\"
-.Dd December 18, 2026
+.Dd December 19, 2026
 .Dt POSIX_SPAWNATTR_GETFLAGS 3
 .Os
 .Sh NAME
@@ -80,6 +80,11 @@ It is the bitwise-inclusive OR of zero or more of the following flags
 .It Dv POSIX_SPAWN_SETSIGMASK
 .It Dv POSIX_SPAWN_SETSCHEDPARAM
 .It Dv POSIX_SPAWN_SETSCHEDULER
+.It Dv POSIX_SPAWN_RETURNERROR
+An extension: report an error in the child's setup or in loading the new
+process image as the return value of
+.Fn posix_spawn ,
+not as exit status 127 of the child.
 .El
 .Pp
 These flags are defined in

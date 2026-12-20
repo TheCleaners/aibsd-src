@@ -36,7 +36,7 @@
 .\"
 .\" $FreeBSD: src/lib/libc/gen/posix_spawn.3,v 1.2.2.1.4.1 2010/06/14 02:09:06 kensmith Exp $
 .\"
-.Dd December 18, 2026
+.Dd December 19, 2026
 .Dt POSIX_SPAWN 3
 .Os
 .Sh NAME
@@ -355,6 +355,21 @@ If the
 .Fa pid
 argument is a null pointer, the process ID of the child is not returned
 to the caller.
+.Pp
+.Fn posix_spawn
+and
+.Fn posix_spawnp
+return once the child has applied the spawn attributes.
+The spawn file actions and the loading of the new process image follow
+in the child, in parallel with the caller.
+An error the child meets in any of these steps is reported by the child
+exiting with exit status 127; the function itself returns zero and the
+child's process ID, so that the caller can reap it.
+With the
+.Dv POSIX_SPAWN_RETURNERROR
+flag set in the spawn-flags attribute (an extension), the caller instead
+waits until the new image is loaded and the error is returned as the
+function return value, with no child left behind.
 .Sh ERRORS
 .Bl -enum
 .It
