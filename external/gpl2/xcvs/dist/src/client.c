@@ -4893,9 +4893,7 @@ send_file_names (int argc, char **argv, unsigned int flags)
 
 /* Calculate and send max-dotdot to the server */
 static void
-send_max_dotdot (argc, argv)
-    int argc;
-    char **argv;
+send_max_dotdot (int argc, char **argv)
 {
     int i;
     int level = 0;

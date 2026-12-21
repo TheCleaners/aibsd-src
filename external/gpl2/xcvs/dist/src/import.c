@@ -1609,10 +1609,8 @@ write_error:
  *   no error message has yet been printed).
  */
 static int
-expand_and_copy_contents (fprcs, file_type, user, fpuser)
-    FILE *fprcs, *fpuser;
-    mode_t file_type;
-    const char *user;
+expand_and_copy_contents (FILE *fprcs, mode_t file_type, const char *user,
+    FILE *fpuser)
 {
     if (
 #ifdef PRESERVE_PERMISSIONS_SUPPORT

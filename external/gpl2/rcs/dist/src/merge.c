@@ -36,8 +36,7 @@ static char const usage[] =
  "\nmerge: usage: merge [-AeEpqxX3] [-L lab [-L lab [-L lab]]] file1 file2 file3";
 
 	static void
-badoption(a)
-	char const *a;
+badoption(char const *a)
 {
 	error("unknown option: %s%s", a, usage);
 }
@@ -108,7 +107,7 @@ mainProg(mergeId, "merge", "Id: merge.c,v 1.8 1995/06/16 06:19:24 eggert Exp ")
 #	define exiterr mergeExit
 #endif
 	void
-exiterr()
+exiterr(void)
 {
 	tempunlink();
 	_exit(DIFF_TROUBLE);

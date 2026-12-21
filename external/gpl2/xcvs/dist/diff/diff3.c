@@ -250,11 +250,8 @@ static struct option const longopts[] =
  * combines the two diffs, and outputs them.
  */
 int
-diff3_run (argc, argv, out, callbacks_arg)
-     int argc;
-     char **argv;
-     char *out;
-     const struct diff_callbacks *callbacks_arg;
+diff3_run (int argc, char **argv, char *out,
+    const struct diff_callbacks *callbacks_arg)
 {
   int c, i;
   int mapping[3];
@@ -512,8 +509,7 @@ diff3_run (argc, argv, out, callbacks_arg)
 }
 
 static int
-try_help (reason)
-     char const *reason;
+try_help (char const *reason)
 {
   if (reason)
     diff_error ("%s", reason, 0);
@@ -522,8 +518,7 @@ try_help (reason)
 }
 
 static void
-check_output (stream)
-     FILE *stream;
+check_output (FILE *stream)
 {
   if (ferror (stream) || fflush (stream) != 0)
     diff3_fatal ("write error");
@@ -533,7 +528,7 @@ check_output (stream)
  * Explain, patiently and kindly, how to use this program.
  */
 static void
-usage ()
+usage (void)
 {
   if (callbacks && callbacks->write_stdout)
     {
@@ -641,8 +636,7 @@ usage ()
  * FILE1--the other file in diff12, and FILEC--the common file.
  */
 static struct diff3_block *
-make_3way_diff (thread0, thread1)
-     struct diff_block *thread0, *thread1;
+make_3way_diff (struct diff_block *thread0, struct diff_block *thread1)
 {
 /*
  * This routine works on the two diffs passed to it as threads.
@@ -824,12 +818,9 @@ make_3way_diff (thread0, thread1)
  * are part of a diff3_block.
  */
 static struct diff3_block *
-using_to_diff3_block (using, last_using, low_thread, high_thread, last_diff3)
-     struct diff_block
-       *using[2],
-       *last_using[2];
-     int low_thread, high_thread;
-     struct diff3_block const *last_diff3;
+using_to_diff3_block (struct diff_block *using[2],
+    struct diff_block *last_using[2], int low_thread, int high_thread,
+    struct diff3_block const *last_diff3)
 {
   int low[2], high[2];
   struct diff3_block *result;
@@ -948,12 +939,8 @@ using_to_diff3_block (using, last_using, low_thread, high_thread, last_diff3)
  * Upon successful completion of the copy, it returns 1.
  */
 static int
-copy_stringlist (fromptrs, fromlengths, toptrs, tolengths, copynum)
-     char * const fromptrs[];
-     char *toptrs[];
-     size_t const fromlengths[];
-     size_t tolengths[];
-     int copynum;
+copy_stringlist (char * const fromptrs[], size_t const fromlengths[],
+    char *toptrs[], size_t tolengths[], int copynum)
 {
   register char * const *f = fromptrs;
   register char **t = toptrs;
@@ -978,8 +965,8 @@ copy_stringlist (fromptrs, fromlengths, toptrs, tolengths, copynum)
  * on the arguments passed.  Return the block as a result.
  */
 static struct diff3_block *
-create_diff3_block (low0, high0, low1, high1, low2, high2)
-     register int low0, high0, low1, high1, low2, high2;
+create_diff3_block (int low0, int high0, int low1, int high1, int low2,
+    int high2)
 {
   struct diff3_block *result = ALLOCATE (1, struct diff3_block);
   int numlines;
@@ -1047,10 +1034,8 @@ create_diff3_block (low0, high0, low1, high1, low2, high2)
  * Return 1 if they are equivalent, 0 if not.
  */
 static int
-compare_line_list (list1, lengths1, list2, lengths2, nl)
-     char * const list1[], * const list2[];
-     size_t const lengths1[], lengths2[];
-     int nl;
+compare_line_list (char * const list1[], size_t const lengths1[],
+    char * const list2[], size_t const lengths2[], int nl)
 {
   char
     * const *l1 = list1,
@@ -1073,10 +1058,8 @@ compare_line_list (list1, lengths1, list2, lengths2, nl)
 extern char **environ;
 
 static struct diff_block *
-process_diff (filea, fileb, last_block, diff_contents)
-     char const *filea, *fileb;
-     struct diff_block **last_block;
-     char **diff_contents;
+process_diff (char const *filea, char const *fileb,
+    struct diff_block **last_block, char **diff_contents)
 {
   char *diff_limit;
   char *scan_diff;
@@ -1190,9 +1173,7 @@ process_diff (filea, fileb, last_block, diff_contents)
  */
 
 static enum diff_type
-process_diff_control (string, db)
-     char **string;
-     struct diff_block *db;
+process_diff_control (char **string, struct diff_block *db)
 {
   char *s = *string;
   int holdnum;
@@ -1265,9 +1246,7 @@ process_diff_control (string, db)
 }
 
 static char *
-read_diff (filea, fileb, output_placement)
-     char const *filea, *fileb;
-     char **output_placement;
+read_diff (char const *filea, char const *fileb, char **output_placement)
 {
   char *diff_result;
   size_t bytes, current_chunk_size, total;
@@ -1374,11 +1353,8 @@ read_diff (filea, fileb, output_placement)
  * are used as call-by-reference values.
  */
 static char *
-scan_diff_line (scan_ptr, set_start, set_length, limit, leadingchar)
-     char *scan_ptr, **set_start;
-     size_t *set_length;
-     char *limit;
-     int leadingchar;
+scan_diff_line (char *scan_ptr, char **set_start, size_t *set_length,
+    char *limit, int leadingchar)
 {
   char *line_ptr;
 
@@ -1434,9 +1410,8 @@ scan_diff_line (scan_ptr, set_start, set_length, limit, leadingchar)
  * REV_MAPPING is the inverse of MAPPING.
  */
 static void
-output_diff3 (diff, mapping, rev_mapping)
-     struct diff3_block *diff;
-     int const mapping[3], rev_mapping[3];
+output_diff3 (struct diff3_block *diff, int const mapping[3],
+    int const rev_mapping[3])
 {
   int i;
   int oddoneout;
@@ -1522,9 +1497,7 @@ output_diff3 (diff, mapping, rev_mapping)
  * Double any initial '.'s; yield nonzero if any initial '.'s were doubled.
  */
 static int
-dotlines (b, filenum)
-     struct diff3_block *b;
-     int filenum;
+dotlines (struct diff3_block *b, int filenum)
 {
   int i;
   int leading_dot = 0;
@@ -1551,8 +1524,7 @@ dotlines (b, filenum)
  * starting with line START and continuing for NUM lines.
  */
 static void
-undotlines (leading_dot, start, num)
-     int leading_dot, start, num;
+undotlines (int leading_dot, int start, int num)
 {
   write_output (".\n", 2);
   if (leading_dot)
@@ -1587,10 +1559,9 @@ undotlines (leading_dot, start, num)
  */
 
 static int
-output_diff3_edscript (diff, mapping, rev_mapping, file0, file1, file2)
-     struct diff3_block *diff;
-     int const mapping[3], rev_mapping[3];
-     char const *file0, *file1, *file2;
+output_diff3_edscript (struct diff3_block *diff, int const mapping[3],
+    int const rev_mapping[3], char const *file0, char const *file1,
+    char const *file2)
 {
   int leading_dot;
   int conflicts_found = 0, conflict;
@@ -1710,12 +1681,9 @@ output_diff3_edscript (diff, mapping, rev_mapping, file0, file1, file2)
  */
 
 static int
-output_diff3_merge (infile, diff, mapping, rev_mapping,
-		    file0, file1, file2)
-     FILE *infile;
-     struct diff3_block *diff;
-     int const mapping[3], rev_mapping[3];
-     char const *file0, *file1, *file2;
+output_diff3_merge (FILE *infile, struct diff3_block *diff,
+    int const mapping[3], int const rev_mapping[3], char const *file0,
+    char const *file1, char const *file2)
 {
   int c, i;
   char cc;
@@ -1833,8 +1801,7 @@ output_diff3_merge (infile, diff, mapping, rev_mapping,
  * Reverse the order of the list of diff3 blocks.
  */
 static struct diff3_block *
-reverse_diff3_blocklist (diff)
-     struct diff3_block *diff;
+reverse_diff3_blocklist (struct diff3_block *diff)
 {
   register struct diff3_block *tmp, *next, *prev;
 
@@ -1849,10 +1816,7 @@ reverse_diff3_blocklist (diff)
 }
 
 static size_t
-myread (fd, ptr, size)
-     int fd;
-     char *ptr;
-     size_t size;
+myread (int fd, char *ptr, size_t size)
 {
   ssize_t result = read (fd, ptr, size);
   if (result == -1)
@@ -1861,25 +1825,21 @@ myread (fd, ptr, size)
 }
 
 static void
-diff3_fatal (string)
-     char const *string;
+diff3_fatal (char const *string)
 {
   diff_error ("%s", string, 0);
   DIFF3_ABORT (2);
 }
 
 static void
-diff3_perror_with_exit (string)
-     char const *string;
+diff3_perror_with_exit (char const *string)
 {
   perror_with_name (string);
   DIFF3_ABORT (2);
 }
 
 static void
-initialize_main (argcp, argvp)
-    int *argcp;
-    char ***argvp;
+initialize_main (int *argcp, char ***argvp)
 {
   always_text = 0;
   edscript = 0;
@@ -1895,8 +1855,7 @@ initialize_main (argcp, argvp)
 }
 
 static void
-free_diff_blocks(p)
-    struct diff_block *p;
+free_diff_blocks(struct diff_block *p)
 {
   register struct diff_block *next;
 
@@ -1913,8 +1872,7 @@ free_diff_blocks(p)
 }
 
 static void
-free_diff3_blocks(p)
-    struct diff3_block *p;
+free_diff3_blocks(struct diff3_block *p)
 {
   register struct diff3_block *next;
 

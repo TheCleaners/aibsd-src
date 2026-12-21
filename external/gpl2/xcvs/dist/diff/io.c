@@ -79,9 +79,7 @@ static void prepare_text_end PARAMS((struct file_data *));
    and if it appears to be a binary file.  */
 
 int
-sip (current, skip_test)
-     struct file_data *current;
-     int skip_test;
+sip (struct file_data *current, int skip_test)
 {
   /* If we have a nonexistent file at this stage, treat it as empty.  */
   if (current->desc < 0)
@@ -125,8 +123,7 @@ sip (current, skip_test)
 /* Slurp the rest of the current file completely into memory.  */
 
 void
-slurp (current)
-     struct file_data *current;
+slurp (struct file_data *current)
 {
   ssize_t cc;
 
@@ -185,8 +182,7 @@ slurp (current)
    each line. */
 
 static void
-find_and_hash_each_line (current)
-     struct file_data *current;
+find_and_hash_each_line (struct file_data *current)
 {
   unsigned h;
   unsigned char const *p = (unsigned char const *) current->prefix_end;
@@ -386,8 +382,7 @@ find_and_hash_each_line (current)
    but remember that we had to add one.  */
 
 static void
-prepare_text_end (current)
-     struct file_data *current;
+prepare_text_end (struct file_data *current)
 {
   size_t buffered_chars = current->buffered_chars;
   char *p = current->buffer;
@@ -410,8 +405,7 @@ prepare_text_end (current)
    prefixes and suffixes of each object. */
 
 static void
-find_identical_ends (filevec)
-     struct file_data filevec[];
+find_identical_ends (struct file_data filevec[])
 {
   word *w0, *w1;
   char *p0, *p1, *buffer0, *buffer1;
@@ -658,9 +652,7 @@ static int const primes[] =
    If PRETEND_BINARY is nonzero, pretend they are binary regardless.  */
 
 int
-read_files (filevec, pretend_binary)
-     struct file_data filevec[];
-     int pretend_binary;
+read_files (struct file_data filevec[], int pretend_binary)
 {
   int i;
   int skip_test = always_text_flag | pretend_binary;

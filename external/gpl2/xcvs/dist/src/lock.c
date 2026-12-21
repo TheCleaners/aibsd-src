@@ -1396,7 +1396,7 @@ history_lock (const char *xrepository)
 /* Remove the CVSROOT/history lock, if it exists.
  */
 void
-clear_history_lock ()
+clear_history_lock (void)
 {
     remove_lock_files (&global_history_lock, true);
 }
@@ -1416,7 +1416,7 @@ val_tags_lock (const char *xrepository)
 /* Remove the CVSROOT/val-tags lock, if it exists.
  */
 void
-clear_val_tags_lock ()
+clear_val_tags_lock (void)
 {
     remove_lock_files (&global_val_tags_lock, true);
 }

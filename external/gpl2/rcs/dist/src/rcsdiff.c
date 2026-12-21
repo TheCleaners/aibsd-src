@@ -442,7 +442,7 @@ mainProg(rcsdiffId, "rcsdiff", "Id: rcsdiff.c,v 5.19 1995/06/16 06:19:24 eggert 
 }
 
     static void
-cleanup()
+cleanup(void)
 {
     if (nerror) exitstatus = DIFF_TROUBLE;
     Izclose(&finptr);
@@ -453,7 +453,7 @@ cleanup()
 #	define exiterr rdiffExit
 #endif
     void
-exiterr()
+exiterr(void)
 {
     tempunlink();
     _exit(DIFF_TROUBLE);
@@ -461,10 +461,7 @@ exiterr()
 
 #if DIFF_L
 	static char const *
-setup_label(b, num, date)
-	struct buf *b;
-	char const *num;
-	char const date[datesize];
+setup_label(struct buf *b, char const *num, char const date[datesize])
 {
 	char *p;
 	char datestr[datesize + zonelenmax];

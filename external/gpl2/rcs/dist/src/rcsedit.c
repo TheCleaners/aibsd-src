@@ -238,8 +238,7 @@ static enum maker volatile dirtpmaker[DIRTEMPNAMES];	/* if these are set */
 
 #if has_NFS || bad_unlink
 	int
-un_link(s)
-	char const *s;
+un_link(char const *s)
 /*
  * Remove S, even if it is unwritable.
  * Ignore unlink() ENOENT failures; NFS generates bogus ones.
@@ -298,13 +297,13 @@ do_link(s, t)
 
 
 	static void
-editEndsPrematurely()
+editEndsPrematurely(void)
 {
 	fatserror("edit script ends prematurely");
 }
 
 	static void
-editLineNumberOverflow()
+editLineNumberOverflow(void)
 {
 	fatserror("edit script refers to line past end of file");
 }
@@ -354,9 +353,7 @@ static Iptr_type *line;
 static size_t gap, gapsize, linelim;
 
 	static void
-insertline(n, l)
-	long n;
-	Iptr_type l;
+insertline(long n, Iptr_type l)
 /* Before line N, insert line L.  N is 0-origin.  */
 {
 	if (linelim-gapsize < n)
@@ -380,8 +377,7 @@ insertline(n, l)
 }
 
 	static void
-deletelines(n, nlines)
-	long n, nlines;
+deletelines(long n, long nlines)
 /* Delete lines N through N+NLINES-1.  N is 0-origin.  */
 {
 	long l = n + nlines;
@@ -397,9 +393,7 @@ deletelines(n, nlines)
 }
 
 	static void
-snapshotline(f, l)
-	register FILE *f;
-	register Iptr_type l;
+snapshotline(FILE *f, Iptr_type l)
 {
 	register int c;
 	do {
@@ -410,8 +404,7 @@ snapshotline(f, l)
 }
 
 	void
-snapshotedit(f)
-	FILE *f;
+snapshotedit(FILE *f)
 /* Copy the current state of the edits to F.  */
 {
 	register Iptr_type *p, *lim, *l=line;
@@ -422,11 +415,7 @@ snapshotedit(f)
 }
 
 	static void
-finisheditline(fin, fout, l, delta)
-	RILE *fin;
-	FILE *fout;
-	Iptr_type l;
-	struct hshentry const *delta;
+finisheditline(RILE *fin, FILE *fout, Iptr_type l, struct hshentry const *delta)
 {
 	fin->ptr = l;
 	if (expandline(fin, fout, delta, true, (FILE*)0, true)  <  0)
@@ -434,10 +423,7 @@ finisheditline(fin, fout, l, delta)
 }
 
 	void
-finishedit(delta, outfile, done)
-	struct hshentry const *delta;
-	FILE *outfile;
-	int done;
+finishedit(struct hshentry const *delta, FILE *outfile, int done)
 /*
  * Doing expansion if DELTA is set, output the state of the edits to OUTFILE.
  * But do nothing unless DONE is set (which means we are on the last pass).
@@ -477,8 +463,7 @@ fopen_update_truncate(name)
 
 
 	void
-openfcopy(f)
-	FILE *f;
+openfcopy(FILE *f)
 {
 	if (!(fcopy = f)) {
 		if (!resultname)
@@ -598,8 +583,7 @@ copylines(upto, delta)
 
 
 	void
-xpandstring(delta)
-	struct hshentry const *delta;
+xpandstring(struct hshentry const *delta)
 /* Function: Reads a string terminated by SDELIM from finptr and writes it
  * to fcopy. Double SDELIM is replaced with single SDELIM.
  * Keyword expansion is performed with data from delta.
@@ -612,7 +596,7 @@ xpandstring(delta)
 
 
 	void
-copystring()
+copystring(void)
 /* Function: copies a string terminated with a single SDELIM from finptr to
  * fcopy, replacing all double SDELIM with a single SDELIM.
  * If foutptr is nonnull, the string also copied unchanged to foutptr.
@@ -658,7 +642,7 @@ copystring()
 
 
 	void
-enterstring()
+enterstring(void)
 /* Like copystring, except the string is put into the edit data structure.  */
 {
 #if !large_memory
@@ -848,11 +832,8 @@ edit_string()
 
 
 	int
-expandline(infile, outfile, delta, delimstuffed, frewfile, dolog)
-	RILE *infile;
-	FILE *outfile, *frewfile;
-	struct hshentry const *delta;
-	int delimstuffed, dolog;
+expandline(RILE *infile, FILE *outfile, struct hshentry const *delta,
+    int delimstuffed, FILE *frewfile, int dolog)
 /*
  * Read a line from INFILE and write it to OUTFILE.
  * Do keyword expansion with data from DELTA.
@@ -989,9 +970,7 @@ expandline(infile, outfile, delta, delimstuffed, frewfile, dolog)
 
 
 	static void
-escape_string(out, s)
-	register FILE *out;
-	register char const *s;
+escape_string(FILE *out, char const *s)
 /* Output to OUT the string S, escaping chars that would break `ci -k'.  */
 {
     register char c;
@@ -1011,13 +990,8 @@ escape_string(out, s)
 char const ciklog[ciklogsize] = "checked in with -k by ";
 
 	static void
-keyreplace(marker, delta, delimstuffed, infile, out, dolog)
-	enum markers marker;
-	register struct hshentry const *delta;
-	int delimstuffed;
-	RILE *infile;
-	register FILE *out;
-	int dolog;
+keyreplace(enum markers marker, struct hshentry const *delta, int delimstuffed,
+    RILE *infile, FILE *out, int dolog)
 /* function: outputs the keyword value(s) corresponding to marker.
  * Attributes are derived from delta.
  */
@@ -1239,8 +1213,7 @@ keyreplace(marker, delta, delimstuffed, infile, out, dolog)
 #if has_readlink
 	static int resolve_symlink P((struct buf*));
 	static int
-resolve_symlink(L)
-	struct buf *L;
+resolve_symlink(struct buf *L)
 /*
  * If L is a symbolic link, resolve it to the name that it points to.
  * If unsuccessful, set errno and yield -1.
@@ -1293,10 +1266,7 @@ resolve_symlink(L)
 #endif
 
 	RILE *
-rcswriteopen(RCSbuf, status, mustread)
-	struct buf *RCSbuf;
-	struct stat *status;
-	int mustread;
+rcswriteopen(struct buf *RCSbuf, struct stat *status, int mustread)
 /*
  * Create the lock file corresponding to RCSBUF.
  * Then try to open RCSBUF for reading and yield its RILE* descriptor.
@@ -1479,8 +1449,7 @@ rcswriteopen(RCSbuf, status, mustread)
 }
 
 	void
-keepdirtemp(name)
-	char const *name;
+keepdirtemp(char const *name)
 /* Do not unlink name, either because it's not there any more,
  * or because it has already been unlinked.
  */
@@ -1495,8 +1464,7 @@ keepdirtemp(name)
 }
 
 	char const *
-makedirtemp(isworkfile)
-	int isworkfile;
+makedirtemp(int isworkfile)
 /*
  * Create a unique pathname and store it into dirtpname.
  * Because of storage in tpnames, dirtempunlink() can unlink the file later.
@@ -1558,7 +1526,7 @@ makedirtemp(isworkfile)
 }
 
 	void
-dirtempunlink()
+dirtempunlink(void)
 /* Clean up makedirtemp() files.  May be invoked by signal handler. */
 {
 	register int i;
@@ -1675,9 +1643,7 @@ chnamemod(
 }
 
 	int
-setmtime(file, mtime)
-	char const *file;
-	time_t mtime;
+setmtime(char const *file, time_t mtime)
 /* Set FILE's last modified time to MTIME, but do nothing if MTIME is -1.  */
 {
 	static struct utimbuf amtime; /* static so unused fields are zero */
@@ -1691,9 +1657,7 @@ setmtime(file, mtime)
 
 
 	int
-findlock(delete, target)
-	int delete;
-	struct hshentry **target;
+findlock(int delete, struct hshentry **target)
 /*
  * Find the first lock held by caller and return a pointer
  * to the locked delta; also removes the lock if DELETE.
@@ -1724,9 +1688,7 @@ findlock(delete, target)
 }
 
 	int
-addlock(delta, verbose)
-	struct hshentry * delta;
-	int verbose;
+addlock(struct hshentry * delta, int verbose)
 /*
  * Add a lock held by caller to DELTA and yield 1 if successful.
  * Print an error message if verbose and yield -1 if no lock is added because
@@ -1758,9 +1720,7 @@ addlock(delta, verbose)
 
 
 	int
-addsymbol(num, name, rebind)
-	char const *num, *name;
-	int rebind;
+addsymbol(char const *num, char const *name, int rebind)
 /*
  * Associate with revision NUM the new symbolic NAME.
  * If NAME already exists and REBIND is set, associate NAME with NUM;
@@ -1795,7 +1755,7 @@ addsymbol(num, name, rebind)
 
 
 	char const *
-getcaller()
+getcaller(void)
 /* Get the caller's login name.  */
 {
 #	if has_setuid
@@ -1807,7 +1767,7 @@ getcaller()
 
 
 	int
-checkaccesslist()
+checkaccesslist(void)
 /*
  * Return true if caller is the superuser, the owner of the
  * file, the access list is empty, or caller is on the access list.
@@ -1831,8 +1791,7 @@ checkaccesslist()
 
 
 	int
-dorewrite(lockflag, changed)
-	int lockflag, changed;
+dorewrite(int lockflag, int changed)
 /*
  * Do nothing if LOCKFLAG is zero.
  * Prepare to rewrite an RCS file if CHANGED is positive.
@@ -1884,9 +1843,7 @@ dorewrite(lockflag, changed)
 }
 
 	int
-donerewrite(changed, newRCStime)
-	int changed;
-	time_t newRCStime;
+donerewrite(int changed, time_t newRCStime)
 /*
  * Finish rewriting an RCS file if CHANGED is nonzero.
  * Set its mode if CHANGED is positive.
@@ -1938,7 +1895,7 @@ donerewrite(changed, newRCStime)
 }
 
 	void
-ORCSclose()
+ORCSclose(void)
 {
 	if (0 <= fdlock) {
 		if (close(fdlock) != 0)
@@ -1949,7 +1906,7 @@ ORCSclose()
 }
 
 	void
-ORCSerror()
+ORCSerror(void)
 /*
 * Like ORCSclose, except we are cleaning up after an interrupt or fatal error.
 * Do not report errors, since this may loop.  This is needed only because

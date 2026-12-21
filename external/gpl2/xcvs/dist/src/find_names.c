@@ -395,9 +395,7 @@ strip_rcsext (Node *p, void *closure)
  *   <> 0, on error.
  */
 static int
-find_rcs (dir, list)
-    const char *dir;
-    List *list;
+find_rcs (const char *dir, List *list)
 {
     List *newlist;
     if (!(newlist = find_files (dir, RCSPAT)))

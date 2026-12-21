@@ -52,8 +52,7 @@ static struct msg **msg_chain_end = &msg_chain;
    TEXT should normally be the file name.  */
 
 void
-perror_with_name (text)
-     char const *text;
+perror_with_name (char const *text)
 {
   int e = errno;
 
@@ -70,8 +69,7 @@ perror_with_name (text)
 /* Use when a system call returns non-zero status and that is fatal.  */
 
 void
-pfatal_with_name (text)
-     char const *text;
+pfatal_with_name (char const *text)
 {
   int e = errno;
   print_message_queue ();
@@ -90,8 +88,7 @@ pfatal_with_name (text)
    with args ARG1 and ARG2.  */
 
 void
-diff_error (format, arg, arg1)
-     char const *format, *arg, *arg1;
+diff_error (char const *format, char const *arg, char const *arg1)
 {
   if (callbacks && callbacks->error)
     (*callbacks->error) (format, arg, arg1);
@@ -106,8 +103,7 @@ diff_error (format, arg, arg1)
 /* Print an error message containing the string TEXT, then exit.  */
 
 void
-fatal (m)
-     char const *m;
+fatal (char const *m)
 {
   print_message_queue ();
   diff_error ("%s", m, 0);
@@ -118,15 +114,14 @@ fatal (m)
    This is used for things like "binary files differ" and "Only in ...".  */
 
 void
-message (format, arg1, arg2)
-     char const *format, *arg1, *arg2;
+message (char const *format, char const *arg1, char const *arg2)
 {
   message5 (format, arg1, arg2, 0, 0);
 }
 
 void
-message5 (format, arg1, arg2, arg3, arg4)
-     char const *format, *arg1, *arg2, *arg3, *arg4;
+message5 (char const *format, char const *arg1, char const *arg2,
+    char const *arg3, char const *arg4)
 {
   if (paginate_flag)
     {
@@ -151,7 +146,7 @@ message5 (format, arg1, arg2, arg3, arg4)
 /* Output all the messages that were saved up by calls to `message'.  */
 
 void
-print_message_queue ()
+print_message_queue (void)
 {
   struct msg *m;
 
@@ -173,9 +168,7 @@ static int current_depth;
 static int output_in_progress = 0;
 
 void
-setup_output (name0, name1, depth)
-     char const *name0, *name1;
-     int depth;
+setup_output (char const *name0, char const *name1, int depth)
 {
   current_name0 = name0;
   current_name1 = name1;
@@ -187,7 +180,7 @@ static pid_t pr_pid;
 #endif
 
 void
-begin_output ()
+begin_output (void)
 {
   char *name;
 
@@ -295,7 +288,7 @@ begin_output ()
    If -l was given, close OUTFILE and get rid of the `pr' subfork.  */
 
 void
-finish_output ()
+finish_output (void)
 {
   if (paginate_flag && outfile != 0 && outfile != stdout)
     {
@@ -326,9 +319,7 @@ finish_output ()
 /* Write something to the output file.  */
 
 void
-write_output (text, len)
-     char const *text;
-     size_t len;
+write_output (char const *text, size_t len)
 {
   if (callbacks && callbacks->write_output)
     (*callbacks->write_output) (text, len);
@@ -411,7 +402,7 @@ printf_output (format, va_alist)
 /* Flush the output file.  */
 
 void
-flush_output ()
+flush_output (void)
 {
   if (callbacks && callbacks->flush_output)
     (*callbacks->flush_output) ();
@@ -426,8 +417,7 @@ flush_output ()
    Return nonzero if the lines differ.  */
 
 int
-line_cmp (s1, s2)
-     char const *s1, *s2;
+line_cmp (char const *s1, char const *s2)
 {
   register unsigned char const *t1 = (unsigned char const *) s1;
   register unsigned char const *t2 = (unsigned char const *) s2;
@@ -528,15 +518,13 @@ line_cmp (s1, s2)
    Return the last link before the first gap.  */
 
 struct change *
-find_change (start)
-     struct change *start;
+find_change (struct change *start)
 {
   return start;
 }
 
 struct change *
-find_reverse_change (start)
-     struct change *start;
+find_reverse_change (struct change *start)
 {
   return start;
 }
@@ -553,10 +541,9 @@ find_reverse_change (start)
    link at the end) and prints it.  */
 
 void
-print_script (script, hunkfun, printfun)
-     struct change *script;
-     struct change * (*hunkfun) PARAMS((struct change *));
-     void (*printfun) PARAMS((struct change *));
+print_script (struct change *script,
+    struct change * (*hunkfun) PARAMS((struct change *)),
+    void (*printfun) PARAMS((struct change *)))
 {
   struct change *next = script;
 
@@ -589,9 +576,7 @@ print_script (script, hunkfun, printfun)
    the line is inserted, deleted, changed, etc.).  */
 
 void
-print_1_line (line_flag, line)
-     char const *line_flag;
-     char const * const *line;
+print_1_line (char const *line_flag, char const * const *line)
 {
   char const *text = line[0], *limit = line[1]; /* Help the compiler.  */
   char const *flag_format = 0;
@@ -618,8 +603,8 @@ print_1_line (line_flag, line)
    internal carriage return, so that tab stops continue to line up.  */
 
 void
-output_1_line (text, limit, flag_format, line_flag)
-     char const *text, *limit, *flag_format, *line_flag;
+output_1_line (char const *text, char const *limit, char const *flag_format,
+    char const *line_flag)
 {
   if (!tab_expand_flag)
     write_output (text, limit - text);
@@ -670,8 +655,7 @@ output_1_line (text, limit, flag_format, line_flag)
 }
 
 int
-change_letter (inserts, deletes)
-     int inserts, deletes;
+change_letter (int inserts, int deletes)
 {
   if (!inserts)
     return 'd';
@@ -689,18 +673,14 @@ change_letter (inserts, deletes)
    Actual line numbers count from 1 within the entire file.  */
 
 int
-translate_line_number (file, lnum)
-     struct file_data const *file;
-     int lnum;
+translate_line_number (struct file_data const *file, int lnum)
 {
   return lnum + file->prefix_lines + 1;
 }
 
 void
-translate_range (file, a, b, aptr, bptr)
-     struct file_data const *file;
-     int a, b;
-     int *aptr, *bptr;
+translate_range (struct file_data const *file, int a, int b, int *aptr,
+    int *bptr)
 {
   *aptr = translate_line_number (file, a - 1) + 1;
   *bptr = translate_line_number (file, b + 1) - 1;
@@ -713,10 +693,7 @@ translate_range (file, a, b, aptr, bptr)
    We print the translated (real) line numbers.  */
 
 void
-print_number_range (sepchar, file, a, b)
-     int sepchar;
-     struct file_data *file;
-     int a, b;
+print_number_range (int sepchar, struct file_data *file, int a, int b)
 {
   int trans_a, trans_b;
   translate_range (file, a, b, &trans_a, &trans_b);
@@ -744,10 +721,8 @@ print_number_range (sepchar, file, a, b)
    set to 0.  */
 
 void
-analyze_hunk (hunk, first0, last0, first1, last1, deletes, inserts)
-     struct change *hunk;
-     int *first0, *last0, *first1, *last1;
-     int *deletes, *inserts;
+analyze_hunk (struct change *hunk, int *first0, int *last0, int *first1,
+    int *last1, int *deletes, int *inserts)
 {
   int l0, l1, show_from, show_to;
   int i;
@@ -817,8 +792,7 @@ analyze_hunk (hunk, first0, last0, first1, last1, deletes, inserts)
 /* Concatenate three strings, returning a newly malloc'd string.  */
 
 char *
-concat (s1, s2, s3)
-     char const *s1, *s2, *s3;
+concat (char const *s1, char const *s2, char const *s3)
 {
   size_t len = strlen (s1) + strlen (s2) + strlen (s3);
   char *new = xmalloc (len + 1);
@@ -830,16 +804,14 @@ concat (s1, s2, s3)
    of the file in DIR whose filename is FILE.  */
 
 char *
-dir_file_pathname (dir, file)
-     char const *dir, *file;
+dir_file_pathname (char const *dir, char const *file)
 {
   char const *p = filename_lastdirchar (dir);
   return concat (dir, "/" + (p && !p[1]), file);
 }
 
 void
-debug_script (sp)
-     struct change *sp;
+debug_script (struct change *sp)
 {
   fflush (stdout);
   for (; sp; sp = sp->link)

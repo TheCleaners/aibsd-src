@@ -282,7 +282,7 @@ mainProg(rcsmergeId, "rcsmerge", "Id: rcsmerge.c,v 5.15 1995/06/16 06:19:24 egge
 #	define exiterr rmergeExit
 #endif
 	void
-exiterr()
+exiterr(void)
 {
 	tempunlink();
 	_exit(DIFF_TROUBLE);

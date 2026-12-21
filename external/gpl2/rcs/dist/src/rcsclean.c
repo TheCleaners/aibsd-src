@@ -239,7 +239,7 @@ mainProg(rcscleanId, "rcsclean", "Id: rcsclean.c,v 5.9 1995/06/16 06:19:24 egger
 }
 
 	static void
-cleanup()
+cleanup(void)
 {
 	if (nerror) exitstatus = EXIT_FAILURE;
 	Izclose(&finptr);
@@ -253,7 +253,7 @@ cleanup()
 #	define exiterr rcscleanExit
 #endif
 	void
-exiterr()
+exiterr(void)
 {
 	ORCSerror();
 	dirtempunlink();
@@ -262,8 +262,7 @@ exiterr()
 }
 
 	static int
-unlock(delta)
-	struct hshentry *delta;
+unlock(struct hshentry *delta)
 {
 	register struct rcslock **al, *l;
 
@@ -279,9 +278,7 @@ unlock(delta)
 
 #if has_dirent
 	static int
-get_directory(dirname, aargv)
-	char const *dirname;
-	char ***aargv;
+get_directory(char const *dirname, char ***aargv)
 /*
  * Put a vector of all DIRNAME's directory entries names into *AARGV.
  * Ignore names of RCS files.

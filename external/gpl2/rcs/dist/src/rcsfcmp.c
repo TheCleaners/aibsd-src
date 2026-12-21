@@ -125,9 +125,7 @@ libId(fcmpId, "Id: rcsfcmp.c,v 5.14 1995/06/16 06:19:24 eggert Exp ")
 
 	static int discardkeyval P((int,RILE*));
 	static int
-discardkeyval(c, f)
-	register int c;
-	register RILE *f;
+discardkeyval(int c, RILE *f)
 {
 	for (;;)
 		switch (c) {
@@ -141,11 +139,8 @@ discardkeyval(c, f)
 }
 
 	int
-rcsfcmp(xfp, xstatp, uname, delta)
-	register RILE *xfp;
-	struct stat const *xstatp;
-	char const *uname;
-	struct hshentry const *delta;
+rcsfcmp(RILE *xfp, struct stat const *xstatp, char const *uname,
+    struct hshentry const *delta)
 /* Compare the files xfp and uname.  Return zero
  * if xfp has the same contents as uname and neither has keywords,
  * otherwise -1 if they are the same ignoring keyword values,

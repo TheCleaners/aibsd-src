@@ -459,7 +459,7 @@ fetch_wc (char const *eoferr)
    This function  parse a bracket expression and build a struct
    mb_char_classes.  */
 static void
-parse_bracket_exp_mb ()
+parse_bracket_exp_mb (void)
 {
   wchar_t wc, wc1, wc2;
 

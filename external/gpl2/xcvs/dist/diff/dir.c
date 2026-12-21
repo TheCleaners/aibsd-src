@@ -36,9 +36,7 @@ static int dir_sort PARAMS((struct file_data const *, struct dirdata *));
 #endif
 
 static int
-dir_sort (dir, dirdata)
-     struct file_data const *dir;
-     struct dirdata *dirdata;
+dir_sort (struct file_data const *dir, struct dirdata *dirdata)
 {
   register struct dirent *next;
   register int i;
@@ -127,8 +125,7 @@ dir_sort (dir, dirdata)
 /* Sort the files now in the table.  */
 
 static int
-compare_names (file1, file2)
-     void const *file1, *file2;
+compare_names (void const *file1, void const *file2)
 {
   return filename_cmp (* (char const *const *) file1,
 		       * (char const *const *) file2);
@@ -155,10 +152,9 @@ compare_names (file1, file2)
    or 2 if trouble is encountered in opening files.  */
 
 int
-diff_dirs (filevec, handle_file, depth)
-     struct file_data const filevec[];
-     int (*handle_file) PARAMS((char const *, char const *, char const *, char const *, int));
-     int depth;
+diff_dirs (struct file_data const filevec[],
+    int (*handle_file) PARAMS((char const *, char const *, char const *, char const *, int)),
+    int depth)
 {
   struct dirdata dirdata[2];
   int val = 0;			/* Return value.  */

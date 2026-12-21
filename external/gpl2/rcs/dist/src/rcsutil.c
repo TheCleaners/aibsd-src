@@ -242,8 +242,7 @@ static struct alloclist *alloced;
 
 	static malloc_type okalloc P((malloc_type));
 	static malloc_type
-okalloc(p)
-	malloc_type p;
+okalloc(malloc_type p)
 {
 	if (!p)
 		faterror("out of memory");
@@ -251,25 +250,21 @@ okalloc(p)
 }
 
 	malloc_type
-testalloc(size)
-	size_t size;
+testalloc(size_t size)
 /* Allocate a block, testing that the allocation succeeded.  */
 {
 	return okalloc(malloc(size));
 }
 
 	malloc_type
-testrealloc(ptr, size)
-	malloc_type ptr;
-	size_t size;
+testrealloc(malloc_type ptr, size_t size)
 /* Reallocate a block, testing that the allocation succeeded.  */
 {
 	return okalloc(realloc(ptr, size));
 }
 
 	malloc_type
-fremember(ptr)
-	malloc_type ptr;
+fremember(malloc_type ptr)
 /* Remember PTR in 'alloced' so that it can be freed later.  Yield PTR.  */
 {
 	register struct alloclist *q = talloc(struct alloclist);
@@ -279,15 +274,14 @@ fremember(ptr)
 }
 
 	malloc_type
-ftestalloc(size)
-	size_t size;
+ftestalloc(size_t size)
 /* Allocate a block, putting it in 'alloced' so it can be freed later. */
 {
 	return fremember(testalloc(size));
 }
 
 	void
-ffree()
+ffree(void)
 /* Free all blocks allocated with ftestalloc().  */
 {
 	register struct alloclist *p, *q;
@@ -300,8 +294,7 @@ ffree()
 }
 
 	void
-ffree1(f)
-	register char const *f;
+ffree1(char const *f)
 /* Free the block f, which was allocated by ftestalloc.  */
 {
 	register struct alloclist *p, **a = &alloced;
@@ -314,24 +307,21 @@ ffree1(f)
 }
 
 	char *
-str_save(s)
-	char const *s;
+str_save(char const *s)
 /* Save s in permanently allocated storage. */
 {
 	return strcpy(tnalloc(char, strlen(s)+1), s);
 }
 
 	char *
-fstr_save(s)
-	char const *s;
+fstr_save(char const *s)
 /* Save s in storage that will be deallocated when we're done with this file. */
 {
 	return strcpy(ftnalloc(char, strlen(s)+1), s);
 }
 
 	char *
-cgetenv(name)
-	char const *name;
+cgetenv(char const *name)
 /* Like getenv(), but yield a copy; getenv() can overwrite old results. */
 {
 	register char *p;
@@ -340,8 +330,7 @@ cgetenv(name)
 }
 
 	char const *
-getusername(suspicious)
-	int suspicious;
+getusername(int suspicious)
 /* Get the caller's login name.  Trust only getwpuid if SUSPICIOUS.  */
 {
 	static char *name;
@@ -410,9 +399,7 @@ static sig_atomic_t volatile heldsignal, holdlevel;
     static char const *accessName;
 
 	  void
-    readAccessFilenameBuffer(filename, p)
-	char const *filename;
-	unsigned char const *p;
+    readAccessFilenameBuffer(char const *filename, unsigned char const *p)
     {
 	unsigned char volatile t;
 	accessName = filename;
@@ -587,13 +574,13 @@ catchsigaction(s, i, c)
 }
 
 	void
-ignoreints()
+ignoreints(void)
 {
 	++holdlevel;
 }
 
 	void
-restoreints()
+restoreints(void)
 {
 	if (!--holdlevel && heldsignal)
 #	    ifdef SA_SIGINFO
@@ -610,17 +597,14 @@ static void setup_catchsig P((int const*,int));
 
 	static void check_sig P((int));
 	static void
-  check_sig(r)
-	int r;
+  check_sig(int r)
   {
 	if (r != 0)
 		efaterror("signal handling");
   }
 
 	static void
-  setup_catchsig(sig, sigs)
-	int const *sig;
-	int sigs;
+  setup_catchsig(int const *sig, int sigs)
   {
 	register int i, j;
 	struct sigaction act;
@@ -726,7 +710,7 @@ static int const regsigs[] = {
 };
 
 	void
-catchints()
+catchints(void)
 {
 	static int catching_ints;
 	if (!catching_ints) {
@@ -752,7 +736,7 @@ catchints()
     static int const mmapsigs[] = { mmap_signal };
 
 	    void
-    catchmmapints()
+    catchmmapints(void)
     {
 	static int catching_mmap_ints;
 	if (!catching_mmap_ints) {
@@ -766,9 +750,7 @@ catchints()
 
 
 	void
-fastcopy(inf,outf)
-	register RILE *inf;
-	FILE *outf;
+fastcopy(RILE *inf, FILE *outf)
 /* Function: copies the remainder of file inf to outf.
  */
 {
@@ -807,10 +789,7 @@ fastcopy(inf,outf)
 #endif
 
 	void
-awrite(buf, chars, f)
-	char const *buf;
-	size_t chars;
-	FILE *f;
+awrite(char const *buf, size_t chars, FILE *f)
 {
 	if (buf == NULL)
 		return;
@@ -830,8 +809,7 @@ awrite(buf, chars, f)
 /* dup a file descriptor; the result must not be stdin, stdout, or stderr.  */
 	static int dupSafer P((int));
 	static int
-dupSafer(fd)
-	int fd;
+dupSafer(int fd)
 {
 #	ifdef F_DUPFD
 	    return fcntl(fd, F_DUPFD, STDERR_FILENO + 1);
@@ -850,8 +828,7 @@ dupSafer(fd)
 
 /* Renumber a file descriptor so that it's not stdin, stdout, or stderr.  */
 	int
-fdSafer(fd)
-	int fd;
+fdSafer(int fd)
 {
 	if (STDIN_FILENO <= fd  &&  fd <= STDERR_FILENO) {
 		int f = dupSafer(fd);
@@ -865,9 +842,7 @@ fdSafer(fd)
 
 /* Like fopen, except the result is never stdin, stdout, or stderr.  */
 	FILE *
-fopenSafer(filename, type)
-	char const *filename;
-	char const *type;
+fopenSafer(char const *filename, char const *type)
 {
 	FILE *stream = fopen(filename, type);
 	if (stream) {
@@ -903,8 +878,7 @@ fopenSafer(filename, type)
 
 	static int movefd P((int,int));
 	static int
-movefd(old, new)
-	int old, new;
+movefd(int old, int new)
 {
 	if (old < 0  ||  old == new)
 		return old;
@@ -918,10 +892,7 @@ movefd(old, new)
 
 	static int fdreopen P((int,char const*,int));
 	static int
-fdreopen(fd, file, flags)
-	int fd;
-	char const *file;
-	int flags;
+fdreopen(int fd, char const *file, int flags)
 {
 	int newfd;
 	VOID close(fd);
@@ -993,8 +964,7 @@ bufargcat(b, c, s)
 */
 static void write_stderr P((char const *));
 	static void
-write_stderr(s)
-	char const *s;
+write_stderr(char const *s)
 {
 	size_t slen = strlen(s);
 	if (write(STDERR_FILENO, s, slen) != slen)
@@ -1009,9 +979,7 @@ write_stderr(s)
 * args[1..] form the command to be run; args[0] might be modified.
 */
 	int
-runv(infd, outname, args)
-	int infd;
-	char const *outname, **args;
+runv(int infd, char const *outname, char const **args)
 {
 	int wstatus;
 
@@ -1200,8 +1168,7 @@ run(infd, outname, va_alist)
 int RCSversion;
 
 	void
-setRCSversion(str)
-	char const *str;
+setRCSversion(char const *str)
 {
 	static int oldversion;
 
@@ -1231,9 +1198,7 @@ setRCSversion(str)
 }
 
 	int
-getRCSINIT(argc, argv, newargv)
-	int argc;
-	char **argv, ***newargv;
+getRCSINIT(int argc, char **argv, char ***newargv)
 {
 	register char *p, *q, **pp;
 	size_t n;
@@ -1314,10 +1279,10 @@ getRCSINIT(argc, argv, newargv)
 #define cacheid(E) static uid_t i; static int s; if (!s){ s=1; i=(E); } return i
 
 #if has_getuid
-	uid_t ruid() { cacheid(getuid()); }
+	uid_t ruid(void) { cacheid(getuid()); }
 #endif
 #if has_setuid
-	uid_t euid() { cacheid(geteuid()); }
+	uid_t euid(void) { cacheid(geteuid()); }
 #endif
 
 
@@ -1365,13 +1330,13 @@ static int stick_with_euid;
 
 	void
 /* Ignore all calls to seteid() and setrid().  */
-nosetid()
+nosetid(void)
 {
 	stick_with_euid = true;
 }
 
 	void
-seteid()
+seteid(void)
 /* Become effective user.  */
 {
 	if (!stick_with_euid)
@@ -1379,7 +1344,7 @@ seteid()
 }
 
 	void
-setrid()
+setrid(void)
 /* Become real user.  */
 {
 	if (!stick_with_euid)
@@ -1388,7 +1353,7 @@ setrid()
 #endif
 
 	time_t
-now()
+now(void)
 {
 	static time_t t;
 	if (!t  &&  time(&t) == -1)

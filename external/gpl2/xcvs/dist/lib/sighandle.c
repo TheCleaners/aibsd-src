@@ -93,7 +93,7 @@ static	int		SIG_crSectMask;		/* Signal mask */
  * Initialize the signal handler arrays
  */
 
-static int SIG_init()
+static int SIG_init(void)
 {
 	int i;
 #ifdef POSIX_SIGNALS

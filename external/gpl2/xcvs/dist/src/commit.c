@@ -1152,9 +1152,7 @@ check_direntproc (void *callerdat, const char *dir, const char *repos,
  * Walklist proc to generate an arg list from the line in commitinfo
  */
 static int
-precommit_list_to_args_proc (p, closure)
-    Node *p;
-    void *closure;
+precommit_list_to_args_proc (Node *p, void *closure)
 {
     struct format_cmdline_walklist_closure *c = closure;
     struct logfile_info *li;

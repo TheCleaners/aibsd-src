@@ -295,7 +295,7 @@ static char re_syntax_table[CHAR_SET_SIZE];
 static void init_syntax_once PARAMS ((void));
 
 static void
-init_syntax_once ()
+init_syntax_once (void)
 {
    register int c;
    static int done = 0;
@@ -1270,8 +1270,7 @@ reg_syntax_t re_syntax_options;
    defined in regex.h.  We return the old syntax.  */
 
 reg_syntax_t
-re_set_syntax (syntax)
-    reg_syntax_t syntax;
+re_set_syntax (reg_syntax_t syntax)
 {
   reg_syntax_t ret = re_syntax_options;
 
@@ -4218,10 +4217,7 @@ regex_compile (pattern, size, syntax, bufp)
 /* ifdef MBS_SUPPORT, integer parameter is 1 wchar_t.  */
 
 static void
-store_op1 (op, loc, arg)
-    re_opcode_t op;
-    US_CHAR_TYPE *loc;
-    int arg;
+store_op1 (re_opcode_t op, US_CHAR_TYPE *loc, int arg)
 {
   *loc = (US_CHAR_TYPE) op;
   STORE_NUMBER (loc + 1, arg);
@@ -4232,10 +4228,7 @@ store_op1 (op, loc, arg)
 /* ifdef MBS_SUPPORT, integer parameter is 1 wchar_t.  */
 
 static void
-store_op2 (op, loc, arg1, arg2)
-    re_opcode_t op;
-    US_CHAR_TYPE *loc;
-    int arg1, arg2;
+store_op2 (re_opcode_t op, US_CHAR_TYPE *loc, int arg1, int arg2)
 {
   *loc = (US_CHAR_TYPE) op;
   STORE_NUMBER (loc + 1, arg1);
@@ -4248,11 +4241,7 @@ store_op2 (op, loc, arg1, arg2)
 /* ifdef MBS_SUPPORT, integer parameter is 1 wchar_t.  */
 
 static void
-insert_op1 (op, loc, arg, end)
-    re_opcode_t op;
-    US_CHAR_TYPE *loc;
-    int arg;
-    US_CHAR_TYPE *end;
+insert_op1 (re_opcode_t op, US_CHAR_TYPE *loc, int arg, US_CHAR_TYPE *end)
 {
   register US_CHAR_TYPE *pfrom = end;
   register US_CHAR_TYPE *pto = end + 1 + OFFSET_ADDRESS_SIZE;
@@ -4268,11 +4257,8 @@ insert_op1 (op, loc, arg, end)
 /* ifdef MBS_SUPPORT, integer parameter is 1 wchar_t.  */
 
 static void
-insert_op2 (op, loc, arg1, arg2, end)
-    re_opcode_t op;
-    US_CHAR_TYPE *loc;
-    int arg1, arg2;
-    US_CHAR_TYPE *end;
+insert_op2 (re_opcode_t op, US_CHAR_TYPE *loc, int arg1, int arg2,
+    US_CHAR_TYPE *end)
 {
   register US_CHAR_TYPE *pfrom = end;
   register US_CHAR_TYPE *pto = end + 1 + 2 * OFFSET_ADDRESS_SIZE;
@@ -4289,9 +4275,8 @@ insert_op2 (op, loc, arg1, arg2, end)
    least one character before the ^.  */
 
 static boolean
-at_begline_loc_p (pattern, p, syntax)
-    const CHAR_TYPE *pattern, *p;
-    reg_syntax_t syntax;
+at_begline_loc_p (const CHAR_TYPE *pattern, const CHAR_TYPE *p,
+    reg_syntax_t syntax)
 {
   const CHAR_TYPE *prev = p - 2;
   boolean prev_prev_backslash = prev > pattern && prev[-1] == '\\';
@@ -4308,9 +4293,8 @@ at_begline_loc_p (pattern, p, syntax)
    at least one character after the $, i.e., `P < PEND'.  */
 
 static boolean
-at_endline_loc_p (p, pend, syntax)
-    const CHAR_TYPE *p, *pend;
-    reg_syntax_t syntax;
+at_endline_loc_p (const CHAR_TYPE *p, const CHAR_TYPE *pend,
+    reg_syntax_t syntax)
 {
   const CHAR_TYPE *next = p;
   boolean next_backslash = *next == '\\';
@@ -4330,9 +4314,7 @@ at_endline_loc_p (p, pend, syntax)
    false if it's not.  */
 
 static boolean
-group_in_compile_stack (compile_stack, regnum)
-    compile_stack_type compile_stack;
-    regnum_t regnum;
+group_in_compile_stack (compile_stack_type compile_stack, regnum_t regnum)
 {
   int this_element;
 
@@ -4451,12 +4433,9 @@ compile_range (range_start_char, p_ptr, pend, translate, syntax, b,
    `regex_compile' itself.  */
 
 static reg_errcode_t
-compile_range (range_start_char, p_ptr, pend, translate, syntax, b)
-     unsigned int range_start_char;
-     const char **p_ptr, *pend;
-     RE_TRANSLATE_TYPE translate;
-     reg_syntax_t syntax;
-     unsigned char *b;
+compile_range (unsigned int range_start_char, const char **p_ptr,
+    const char *pend, RE_TRANSLATE_TYPE translate, reg_syntax_t syntax,
+    unsigned char *b)
 {
   unsigned this_char;
   const char *p = *p_ptr;
@@ -4547,8 +4526,7 @@ truncate_wchar (c)
 #endif /* MBS_SUPPORT */
 
 int
-re_compile_fastmap (bufp)
-     struct re_pattern_buffer *bufp;
+re_compile_fastmap (struct re_pattern_buffer *bufp)
 {
   int j, k;
 #ifdef MATCH_MAY_ALLOCATE
@@ -4880,11 +4858,8 @@ weak_alias (__re_compile_fastmap, re_compile_fastmap)
    freeing the old data.  */
 
 void
-re_set_registers (bufp, regs, num_regs, starts, ends)
-    struct re_pattern_buffer *bufp;
-    struct re_registers *regs;
-    unsigned num_regs;
-    regoff_t *starts, *ends;
+re_set_registers (struct re_pattern_buffer *bufp, struct re_registers *regs,
+    unsigned num_regs, regoff_t *starts, regoff_t *ends)
 {
   if (num_regs)
     {
@@ -4910,11 +4885,8 @@ weak_alias (__re_set_registers, re_set_registers)
    doesn't let you say where to stop matching.  */
 
 int
-re_search (bufp, string, size, startpos, range, regs)
-     struct re_pattern_buffer *bufp;
-     const char *string;
-     int size, startpos, range;
-     struct re_registers *regs;
+re_search (struct re_pattern_buffer *bufp, const char *string, int size,
+    int startpos, int range, struct re_registers *regs)
 {
   return re_search_2 (bufp, NULL, 0, string, size, startpos, range,
 		      regs, size);
@@ -4946,14 +4918,9 @@ weak_alias (__re_search, re_search)
    stack overflow).  */
 
 int
-re_search_2 (bufp, string1, size1, string2, size2, startpos, range, regs, stop)
-     struct re_pattern_buffer *bufp;
-     const char *string1, *string2;
-     int size1, size2;
-     int startpos;
-     int range;
-     struct re_registers *regs;
-     int stop;
+re_search_2 (struct re_pattern_buffer *bufp, const char *string1, int size1,
+    const char *string2, int size2, int startpos, int range,
+    struct re_registers *regs, int stop)
 {
   int val;
   register char *fastmap = bufp->fastmap;
@@ -5221,11 +5188,8 @@ weak_alias (__re_search_2, re_search_2)
 /* re_match is like re_match_2 except it takes only a single string.  */
 
 int
-re_match (bufp, string, size, pos, regs)
-     struct re_pattern_buffer *bufp;
-     const char *string;
-     int size, pos;
-     struct re_registers *regs;
+re_match (struct re_pattern_buffer *bufp, const char *string, int size, int pos,
+    struct re_registers *regs)
 {
   int result = re_match_2_internal (bufp, NULL, 0, string, size,
 				    pos, regs, size);
@@ -5267,13 +5231,9 @@ static int bcmp_translate _RE_ARGS ((const CHAR_TYPE *s1, const CHAR_TYPE *s2,
    matched substring.  */
 
 int
-re_match_2 (bufp, string1, size1, string2, size2, pos, regs, stop)
-     struct re_pattern_buffer *bufp;
-     const char *string1, *string2;
-     int size1, size2;
-     int pos;
-     struct re_registers *regs;
-     int stop;
+re_match_2 (struct re_pattern_buffer *bufp, const char *string1, int size1,
+    const char *string2, int size2, int pos, struct re_registers *regs,
+    int stop)
 {
   int result = re_match_2_internal (bufp, string1, size1, string2, size2,
 				    pos, regs, stop);
@@ -7249,9 +7209,8 @@ re_match_2_internal (bufp, string1, size1, string2, size2, pos, regs, stop)
    We don't handle duplicates properly (yet).  */
 
 static boolean
-group_match_null_string_p (p, end, reg_info)
-    US_CHAR_TYPE **p, *end;
-    register_info_type *reg_info;
+group_match_null_string_p (US_CHAR_TYPE **p, US_CHAR_TYPE *end,
+    register_info_type *reg_info)
 {
   int mcnt;
   /* Point to after the args to the start_memory.  */
@@ -7361,9 +7320,8 @@ group_match_null_string_p (p, end, reg_info)
    byte past the last. The alternative can contain groups.  */
 
 static boolean
-alt_match_null_string_p (p, end, reg_info)
-    US_CHAR_TYPE *p, *end;
-    register_info_type *reg_info;
+alt_match_null_string_p (US_CHAR_TYPE *p, US_CHAR_TYPE *end,
+    register_info_type *reg_info)
 {
   int mcnt;
   US_CHAR_TYPE *p1 = p;
@@ -7398,9 +7356,8 @@ alt_match_null_string_p (p, end, reg_info)
    Sets P to one after the op and its arguments, if any.  */
 
 static boolean
-common_op_match_null_string_p (p, end, reg_info)
-    US_CHAR_TYPE **p, *end;
-    register_info_type *reg_info;
+common_op_match_null_string_p (US_CHAR_TYPE **p, US_CHAR_TYPE *end,
+    register_info_type *reg_info)
 {
   int mcnt;
   boolean ret;
@@ -7486,10 +7443,8 @@ common_op_match_null_string_p (p, end, reg_info)
    bytes; nonzero otherwise.  */
 
 static int
-bcmp_translate (s1, s2, len, translate)
-     const CHAR_TYPE *s1, *s2;
-     register int len;
-     RE_TRANSLATE_TYPE translate;
+bcmp_translate (const CHAR_TYPE *s1, const CHAR_TYPE *s2, int len,
+    RE_TRANSLATE_TYPE translate)
 {
   register const US_CHAR_TYPE *p1 = (const US_CHAR_TYPE *) s1;
   register const US_CHAR_TYPE *p2 = (const US_CHAR_TYPE *) s2;
@@ -7519,10 +7474,8 @@ bcmp_translate (s1, s2, len, translate)
    We call regex_compile to do the actual compilation.  */
 
 const char *
-re_compile_pattern (pattern, length, bufp)
-     const char *pattern;
-     size_t length;
-     struct re_pattern_buffer *bufp;
+re_compile_pattern (const char *pattern, size_t length,
+    struct re_pattern_buffer *bufp)
 {
   reg_errcode_t ret;
 
@@ -7659,10 +7612,7 @@ re_exec (s)
    the return codes and their meanings.)  */
 
 int
-regcomp (preg, pattern, cflags)
-    regex_t *preg;
-    const char *pattern;
-    int cflags;
+regcomp (regex_t *preg, const char *pattern, int cflags)
 {
   reg_errcode_t ret;
   reg_syntax_t syntax
@@ -7750,12 +7700,8 @@ weak_alias (__regcomp, regcomp)
    We return 0 if we find a match and REG_NOMATCH if not.  */
 
 int
-regexec (preg, string, nmatch, pmatch, eflags)
-    const regex_t *preg;
-    const char *string;
-    size_t nmatch;
-    regmatch_t pmatch[];
-    int eflags;
+regexec (const regex_t *preg, const char *string, size_t nmatch,
+    regmatch_t pmatch[], int eflags)
 {
   int ret;
   struct re_registers regs;
@@ -7817,11 +7763,7 @@ weak_alias (__regexec, regexec)
    from either regcomp or regexec.   We don't use PREG here.  */
 
 size_t
-regerror (errcode, preg, errbuf, errbuf_size)
-    int errcode;
-    const regex_t *preg;
-    char *errbuf;
-    size_t errbuf_size;
+regerror (int errcode, const regex_t *preg, char *errbuf, size_t errbuf_size)
 {
   const char *msg;
   size_t msg_size;
@@ -7864,8 +7806,7 @@ weak_alias (__regerror, regerror)
 /* Free dynamically allocated space used by PREG.  */
 
 void
-regfree (preg)
-    regex_t *preg;
+regfree (regex_t *preg)
 {
   if (preg->buffer != NULL)
     free (preg->buffer);

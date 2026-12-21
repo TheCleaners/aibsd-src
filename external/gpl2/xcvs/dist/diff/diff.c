@@ -80,9 +80,8 @@ static int binary_I_O;
    the length of that vector.  */
 
 static char *
-option_list (optionvec, count)
-     char **optionvec;  /* Was `vector', but that collides on Alliant.  */
-     int count;
+option_list (char **optionvec,	/* Was `vector', but that collides on Alliant.  */
+    int count)
 {
   int i;
   size_t length = 0;
@@ -106,9 +105,7 @@ option_list (optionvec, count)
 /* Convert STR to a positive integer, storing the result in *OUT.
    If STR is not a valid integer, return -1 (otherwise 0). */
 static int
-ck_atoi (str, out)
-     char const *str;
-     int *out;
+ck_atoi (char const *str, int *out)
 {
   char const *p;
   for (p = str; *p; p++)
@@ -125,8 +122,7 @@ static char const **exclude;
 static int exclude_alloc, exclude_count;
 
 int
-excluded_filename (f)
-     char const *f;
+excluded_filename (char const *f)
 {
   int i;
   for (i = 0;  i < exclude_count;  i++)
@@ -136,8 +132,7 @@ excluded_filename (f)
 }
 
 static void
-add_exclude (pattern)
-     char const *pattern;
+add_exclude (char const *pattern)
 {
   if (exclude_alloc <= exclude_count)
     exclude = (char const **)
@@ -149,8 +144,7 @@ add_exclude (pattern)
 }
 
 static int
-add_exclude_file (name)
-     char const *name;
+add_exclude_file (char const *name)
 {
   struct file_data f;
   char *p, *q, *lim;
@@ -237,11 +231,8 @@ static struct option const longopts[] =
 
 
 int
-diff_run (argc, argv, out, callbacks_arg)
-     int argc;
-     char *argv[];
-     const char *out;
-     const struct diff_callbacks *callbacks_arg;
+diff_run (int argc, char *argv[], const char *out,
+    const struct diff_callbacks *callbacks_arg)
 {
   int val;
   int c;
@@ -726,9 +717,7 @@ diff_run (argc, argv, out, callbacks_arg)
 /* Add the compiled form of regexp PATTERN to REGLIST.  */
 
 static void
-add_regexp (reglist, pattern)
-     struct regexp_list **reglist;
-     char const *pattern;
+add_regexp (struct regexp_list **reglist, char const *pattern)
 {
   struct regexp_list *r;
   char const *m;
@@ -746,8 +735,7 @@ add_regexp (reglist, pattern)
 }
 
 static int
-try_help (reason)
-     char const *reason;
+try_help (char const *reason)
 {
   if (reason)
     diff_error ("%s", reason, 0);
@@ -756,8 +744,7 @@ try_help (reason)
 }
 
 static void
-check_output (file)
-    FILE *file;
+check_output (FILE *file)
 {
   if (ferror (file) || fflush (file) != 0)
     fatal ("write error");
@@ -829,7 +816,7 @@ static char const * const option_help[] = {
 };
 
 static void
-usage ()
+usage (void)
 {
   char const * const *p;
 
@@ -857,9 +844,7 @@ usage ()
 }
 
 static int
-specify_format (var, value)
-     char **var;
-     char *value;
+specify_format (char **var, char *value)
 {
   int err = *var ? strcmp (*var, value) : 0;
   *var = value;
@@ -867,8 +852,7 @@ specify_format (var, value)
 }
 
 static void
-specify_style (style)
-     enum output_style style;
+specify_style (enum output_style style)
 {
   if (output_style != OUTPUT_NORMAL
       && output_style != style)
@@ -877,8 +861,7 @@ specify_style (style)
 }
 
 static char const *
-filetype (st)
-     struct stat const *st;
+filetype (struct stat const *st)
 {
   /* See Posix.2 section 4.17.6.1.1 and Table 5-1 for these formats.
      To keep diagnostics grammatical, the returned string must start
@@ -936,10 +919,8 @@ filetype (st)
    2 if there is a problem opening them.  */
 
 static int
-compare_files (dir0, name0, dir1, name1, depth)
-     char const *dir0, *dir1;
-     char const *name0, *name1;
-     int depth;
+compare_files (char const *dir0, char const *name0, char const *dir1,
+    char const *name1, int depth)
 {
   struct file_data inf[2];
   register int i;
@@ -1214,9 +1195,7 @@ compare_files (dir0, name0, dir1, name1, depth)
    to permit repeated calls to diff_run. */
 
 static void
-initialize_main (argcp, argvp)
-    int *argcp;
-    char ***argvp;
+initialize_main (int *argcp, char ***argvp)
 {
   /* These variables really must be reset each time diff_run is called. */
   output_style = OUTPUT_NORMAL;

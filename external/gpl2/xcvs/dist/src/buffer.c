@@ -116,8 +116,7 @@ get_buffer_data (void)
 
 /* See whether a buffer and its file descriptor is empty.  */
 int
-buf_empty (buf)
-    struct buffer *buf;
+buf_empty (struct buffer *buf)
 {
 	/* Try and read any data on the file descriptor first.
 	 * We already know the descriptor is non-blocking.
