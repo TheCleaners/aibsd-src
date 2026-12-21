@@ -326,6 +326,42 @@ ATF_TC_BODY(clock_getres, tc)
 }
 
 /*
+ * The wall and monotonic clocks are read from the timecounter, as is
+ * the thread CPU-time clock, so they report the same resolution: the
+ * counter's period.  The process CPU-time clock alone is kept in
+ * microseconds.
+ */
+ATF_TC(clock_getres_timecounter);
+ATF_TC_HEAD(clock_getres_timecounter, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "CLOCK_REALTIME and CLOCK_MONOTONIC report the timecounter's "
+	    "resolution, not the process CPU-time clock's");
+}
+ATF_TC_BODY(clock_getres_timecounter, tc)
+{
+	static const struct {
+		const char *name;
+		clockid_t id;
+	} c[] = {
+		{ "CLOCK_REALTIME", CLOCK_REALTIME },
+		{ "CLOCK_MONOTONIC", CLOCK_MONOTONIC },
+	};
+	struct timespec tcres, ts;
+	size_t i;
+
+	RL(clock_getres(CLOCK_THREAD_CPUTIME_ID, &tcres));
+	for (i = 0; i < __arraycount(c); i++) {
+		RL(clock_getres(c[i].id, &ts));
+		ATF_CHECK_MSG(ts.tv_sec == tcres.tv_sec &&
+		    ts.tv_nsec == tcres.tv_nsec,
+		    "%s resolution %jd.%09ld, timecounter %jd.%09ld",
+		    c[i].name, (intmax_t)ts.tv_sec, ts.tv_nsec,
+		    (intmax_t)tcres.tv_sec, tcres.tv_nsec);
+	}
+}
+
+/*
  * clock_getres() takes every clock id clock_gettime() takes, including
  * the CPU-time clocks named by clock_getcpuclockid() and
  * pthread_getcpuclockid(); an id of a process that does not exist is
@@ -372,6 +408,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, clock_gettime_process_cputime_is_monotonic);
 	ATF_TP_ADD_TC(tp, clock_gettime_thread_cputime_is_monotonic);
 	ATF_TP_ADD_TC(tp, clock_getres);
+	ATF_TP_ADD_TC(tp, clock_getres_timecounter);
 	ATF_TP_ADD_TC(tp, clock_getres_cpuclockid);
 
 	return atf_no_error();
