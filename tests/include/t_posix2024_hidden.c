@@ -48,6 +48,7 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <glob.h>
+#include <limits.h>
 #include <math.h>
 #include <mqueue.h>
 #include <netdb.h>
@@ -96,7 +97,8 @@ HIDDEN_FUNCS(DEFINE_OBJECT)
     defined(SUNPATHLEN) || defined(WAIT_ANY) || defined(W_EXITCODE) || \
     defined(CLOCK_VIRTUAL) || \
     defined(IN6ADDR_LINKLOCAL_ALLNODES_INIT) || defined(ipi_spec_dst) || \
-    defined(CTL_IPPROTO_IPSEC) || defined(fae_path) || defined(fae_mode)
+    defined(CTL_IPPROTO_IPSEC) || defined(fae_path) || defined(fae_mode) || \
+    defined(NAME_MAX) || defined(LINK_MAX)	/* vary by file system */
 #error "a header leaks a name strict POSIX.1-2024 does not allow"
 #endif
 
@@ -119,6 +121,8 @@ ATF_TC_BODY(hidden, tc)
 	ATF_CHECK_EQ(ntohs(htons(0x1234)), 0x1234);
 	ATF_CHECK_EQ(ST_RDONLY, 1);
 	ATF_CHECK(sizeof(((struct sockaddr_un *)0)->sun_path) == 104);
+	ATF_CHECK_EQ(PATH_MAX, 1024);
+	ATF_CHECK_EQ(_XOPEN_NAME_MAX, 255);
 }
 
 ATF_TP_ADD_TCS(tp)

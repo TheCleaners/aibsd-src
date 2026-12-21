@@ -47,17 +47,32 @@
 #define	CHILD_MAX		  160	/* max simultaneous processes */
 #endif
 #define	GID_MAX		   2147483647U	/* max value for a gid_t (2^31-2) */
-#define	LINK_MAX		32767	/* max file link count */
 #define	MAX_CANON		  255	/* max bytes in term canon input line */
 #define	MAX_INPUT		  255	/* max bytes in terminal input */
-#define	NAME_MAX		  511	/* max bytes in a file name, must be */
-					/* kept in sync with MAXNAMLEN */
 #define	NGROUPS_MAX		   16	/* max supplemental group id's */
 #define	UID_MAX		   2147483647U	/* max value for a uid_t (2^31-2) */
 #ifndef OPEN_MAX
 #define	OPEN_MAX		  128	/* max open files per process */
 #endif
 #define	PATH_MAX		 1024	/* max bytes in pathname */
+#endif
+
+/*
+ * POSIX omits a limit from <limits.h> where its value varies with the
+ * file it applies to, as these do between file systems; pathconf(2)
+ * and fpathconf(2) answer _PC_NAME_MAX and _PC_LINK_MAX for a file.  As
+ * an extension they stay: NAME_MAX as the longest name any file system
+ * here takes, so that a buffer of NAME_MAX + 1 holds any file name, and
+ * LINK_MAX as the limit of FFS and tmpfs, which some file systems (UDF)
+ * exceed.
+ */
+#if defined(_NETBSD_SOURCE)
+#define	LINK_MAX		32767	/* max file link count */
+#define	NAME_MAX		  511	/* max bytes in a file name, must be */
+					/* kept in sync with MAXNAMLEN */
+#endif
+#if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
+    defined(_NETBSD_SOURCE)
 #define	PIPE_BUF		  512	/* max bytes for atomic pipe writes */
 
 #define	BC_BASE_MAX	      INT_MAX	/* max ibase/obase values in bc(1) */
