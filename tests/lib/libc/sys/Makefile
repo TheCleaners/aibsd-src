@@ -91,6 +91,7 @@ TESTS_C+=		t_setpgid
 TESTS_C+=		t_setresuid
 TESTS_C+=		t_setuid
 TESTS_C+=		t_shm_open
+TESTS_C+=		t_shutdown
 TESTS_C+=		t_sigaction
 TESTS_C+=		t_sigaltstack
 TESTS_C+=		t_sigio

@@ -1684,16 +1684,33 @@ soshutdown(struct socket *so, int how)
 	KASSERT(solocked(so));
 
 	pr = so->so_proto;
+	bool notconn;
+
 	if (!(how == SHUT_RD || how == SHUT_WR || how == SHUT_RDWR))
 		return SET_ERROR(EINVAL);
 
-	if (how == SHUT_RD || how == SHUT_RDWR) {
+	/*
+	 * POSIX: ENOTCONN when the socket is not connected.  A stream
+	 * socket that is not connected is left as it is, so it can
+	 * still connect.  Datagram and listening sockets are shut down
+	 * all the same, because programs use that to wake a thread
+	 * waiting in recv() or accept() on a shared socket; they get
+	 * ENOTCONN afterwards (as on FreeBSD).
+	 */
+	notconn = (so->so_state & (SS_ISCONNECTED | SS_ISCONNECTING |
+	    SS_ISDISCONNECTING)) == 0;
+	if (notconn && so->so_type != SOCK_DGRAM &&
+	    (so->so_options & SO_ACCEPTCONN) == 0)
+		return SET_ERROR(ENOTCONN);
+
+	error = 0;
+	if (how == SHUT_RD || how == SHUT_RDWR)
 		sorflush(so);
-		error = 0;
-	}
 	if (how == SHUT_WR || how == SHUT_RDWR)
 		error = (*pr->pr_usrreqs->pr_shutdown)(so);
 
+	if (error == 0 && notconn)
+		error = SET_ERROR(ENOTCONN);
 	return error;
 }
 

@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)shutdown.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd August 18, 2002
+.Dd December 21, 2026
 .Dt SHUTDOWN 2
 .Os
 .Sh NAME
@@ -74,6 +74,9 @@ The
 argument is invalid.
 .It Bq Er ENOTCONN
 The specified socket is not connected.
+A datagram socket or a listening socket is still shut down as asked,
+so that threads blocked on it wake up, and the call then fails with this
+error.
 .It Bq Er ENOTSOCK
 .Fa s
 is a file, not a socket.
