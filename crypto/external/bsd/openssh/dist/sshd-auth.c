@@ -219,15 +219,24 @@ privsep_child_demote(void)
 	if (pledge("stdio", NULL) == -1)
 		fatal_f("pledge()");
 #else
-	struct rlimit rl_zero;
+	struct rlimit rl_zero, rl_one;
 
 	rl_zero.rlim_cur = rl_zero.rlim_max = 0;
 
 	if (setrlimit(RLIMIT_FSIZE, &rl_zero) == -1)
 		fatal_f("setrlimit(RLIMIT_FSIZE, { 0, 0 }): %s",
 			strerror(errno));
-	if (setrlimit(RLIMIT_NOFILE, &rl_zero) == -1)
-		fatal_f("setrlimit(RLIMIT_NOFILE, { 0, 0 }): %s",
+	/*
+	 * poll(2) fails with EINVAL when nfds exceeds the soft limit
+	 * ({OPEN_MAX}), and the packet code polls one descriptor.  With
+	 * descriptor 0 open (stdin is /dev/null by now), a limit of one
+	 * still leaves no descriptor to allocate.
+	 */
+	rl_one.rlim_cur = rl_one.rlim_max = 1;
+	if (fcntl(STDIN_FILENO, F_GETFD) == -1)
+		fatal_f("stdin not open");
+	if (setrlimit(RLIMIT_NOFILE, &rl_one) == -1)
+		fatal_f("setrlimit(RLIMIT_NOFILE, { 1, 1 }): %s",
 			strerror(errno));
 	if (setrlimit(RLIMIT_NPROC, &rl_zero) == -1)
 		fatal_f("setrlimit(RLIMIT_NPROC, { 0, 0 }): %s",
