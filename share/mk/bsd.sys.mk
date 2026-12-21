@@ -69,6 +69,13 @@ CFLAGS+=	${${ACTIVE_CC} == "gcc":? -std=${CSTD} :}
 CFLAGS+=	${${ACTIVE_CC} == "pcc":? -std=gnu11 :}
 .endif
 
+# C23 has no function definitions without prototypes: an error at every
+# warning level, for third-party code too.  Not in older dialects, where
+# the warning includes empty parentheses, which mean (void) in C23.
+.if !empty(CFLAGS:M-std=*23)
+CFLAGS+=	${${ACTIVE_CC} == "gcc":? -Werror=old-style-definition :}
+.endif
+
 .if defined(WARNS)
 CFLAGS+=	${${ACTIVE_CC} == "clang":? -Wno-sign-compare -Wno-pointer-sign :}
 .if ${WARNS} > 0

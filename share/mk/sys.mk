@@ -61,7 +61,7 @@ CTFCONVERT_RUN	?= ${defined(CTFCONVERT):?${CTFCONVERT} ${CTFFLAGS} -o ${.TARGET}
 CXX?=		c++
 # Strip flags unsupported by C++ compilers
 # Remove -Wsystem-headers because C++ headers aren't clean of warnings
-CXXFLAGS?=	${CFLAGS:N-Wno-traditional:N-Wstrict-prototypes:N-Wmissing-prototypes:N-Wno-pointer-sign:N-ffreestanding:N-std=gnu[0-9][0-9x]:N-Wold-style-definition:N-Wno-format-zero-length:N-Wsystem-headers}
+CXXFLAGS?=	${CFLAGS:N-Wno-traditional:N-Wstrict-prototypes:N-Wmissing-prototypes:N-Wno-pointer-sign:N-ffreestanding:N-std=gnu[0-9][0-9x]:N-Wold-style-definition:N-Werror=old-style-definition:N-Wno-format-zero-length:N-Wsystem-headers}
 
 # Use the sources, as the seed... Normalize all paths...
 __ALLSRC1=	${empty(DESTDIR):?${.ALLSRC}:${.ALLSRC:S|^${DESTDIR}|^destdir|}}
