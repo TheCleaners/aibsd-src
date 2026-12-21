@@ -252,10 +252,10 @@ compat_43_sys_recvmsg(struct lwp *l, const struct compat_43_sys_recvmsg_args *ua
 
 		if (cmsg->cmsg_level == SOL_SOCKET
 		    && cmsg->cmsg_type == SCM_RIGHTS
-		    && cmsg->cmsg_len < omsg.msg_accrightslen
+		    && cmsg->cmsg_len - CMSG_LEN(0) <= omsg.msg_accrightslen
 		    && copyout(CMSG_DATA(cmsg), omsg.msg_accrights,
-			    cmsg->cmsg_len) == 0) {
-			omsg.msg_accrightslen = cmsg->cmsg_len;
+			    cmsg->cmsg_len - CMSG_LEN(0)) == 0) {
+			omsg.msg_accrightslen = cmsg->cmsg_len - CMSG_LEN(0);
 			free_control_mbuf(l, control, control->m_next);
 		} else {
 			omsg.msg_accrightslen = 0;
