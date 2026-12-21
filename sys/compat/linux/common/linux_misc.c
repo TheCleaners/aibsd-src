@@ -309,6 +309,11 @@ linux_sys_waitid(struct lwp *l, const struct linux_sys_waitid_args *uap, registe
 
 	options = linux_to_native_wait_options(linux_options);
 	id = SCARG(uap, id);
+	/* Linux: P_PGID 0 is the caller's group; P_PID needs a pid. */
+	if (idtype == P_PGID && id == 0)
+		id = (id_t)curproc->p_pgid;
+	else if (idtype == P_PID && (pid_t)id <= 0)
+		return EINVAL;
 
 	error = do_sys_waitid(idtype, id, &pid, &status, options, &wru, &info);
 	if (pid == 0 && options & WNOHANG) {

@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)wait.2	8.2 (Berkeley) 4/19/94
 .\"
-.Dd October 17, 2022
+.Dd December 21, 2026
 .Dt WAIT 2
 .Os
 .Sh NAME
@@ -185,21 +185,21 @@ and
 wait for any child process and the
 .Dv id
 is ignored.
-.It
-If
-.Fa idtype
-is
-.Dv P_PID
-or
-.Dv P_PGID
-and the
-.Dv id
-is zero,
-.Fn waitid
-and
-.Fn wait6
-wait for any child process in the same process group as the caller.
 .El
+.Pp
+An
+.Fa id
+of zero has no special meaning: no process has process ID zero
+or belongs to process group zero.
+Only
+.Fn wait ,
+.Fn waitpid ,
+.Fn wait3
+and
+.Fn wait4
+take a
+.Fa pid
+of zero to mean the caller's process group.
 .Pp
 Non-standard identifier types supported by this
 implementation of

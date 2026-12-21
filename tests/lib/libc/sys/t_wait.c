@@ -325,11 +325,51 @@ ATF_TC_BODY(wait6_stopgo_loop, tc)
 	    (uintmax_t)si.si_utime);
 }
 
+/*
+ * POSIX waitid(): P_PGID waits for "any child with a process group ID
+ * equal to (pid_t)id", P_PID for "the child with a process ID equal
+ * to (pid_t)id".  An id of 0 names no group and no process; only
+ * waitpid() and wait4() take pid 0 as the caller's own group.
+ */
+ATF_TC(waitid_id_zero);
+ATF_TC_HEAD(waitid_id_zero, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "waitid with P_PGID or P_PID and id 0 matches no child");
+}
+
+ATF_TC_BODY(waitid_id_zero, tc)
+{
+	siginfo_t si;
+	pid_t pid;
+	int st;
+
+	/* A child in the caller's own group, which exits. */
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0)
+		_exit(7);
+
+	errno = 0;
+	ATF_CHECK_MSG(waitid(P_PGID, 0, &si, WEXITED | WNOWAIT) == -1 &&
+	    errno == ECHILD, "waitid(P_PGID, 0): errno %d, expected ECHILD",
+	    errno);
+	errno = 0;
+	ATF_CHECK_MSG(waitid(P_PID, 0, &si, WEXITED | WNOWAIT) == -1 &&
+	    errno == ECHILD, "waitid(P_PID, 0): errno %d, expected ECHILD",
+	    errno);
+
+	/* waitpid(0) still means the caller's group. */
+	ATF_REQUIRE(waitpid(0, &st, 0) == pid);
+	ATF_CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 7);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, wait6_invalid);
 	ATF_TP_ADD_TC(tp, waitid_bad_idtype);
+	ATF_TP_ADD_TC(tp, waitid_id_zero);
 	ATF_TP_ADD_TC(tp, wait6_exited);
 	ATF_TP_ADD_TC(tp, wait6_terminated);
 	ATF_TP_ADD_TC(tp, wait6_coredumped);

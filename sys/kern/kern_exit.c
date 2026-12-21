@@ -722,12 +722,16 @@ do_sys_wait(int *pid, int *status, int options, struct rusage *ru)
 
 	/*
 	 * Translate the special pid values into the (idtype, pid)
-	 * pair for wait6. The WAIT_MYPGRP case is handled by
-	 * find_stopped_child() on its own.
+	 * pair for wait6.  Pid 0, the caller's own group, is wait's
+	 * alone: for waitid and wait6 an id of 0 names no process and
+	 * no group.
 	 */
 	if (*pid == WAIT_ANY) {
 		idtype = P_ALL;
 		id = 0;
+	} else if (*pid == WAIT_MYPGRP) {
+		idtype = P_PGID;
+		id = (id_t)curproc->p_pgid;
 	} else if (*pid < 0) {
 		idtype = P_PGID;
 		id = (id_t)-*pid;
@@ -1041,11 +1045,6 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 		 */
 		*child_p = NULL;
 		return SET_ERROR(EINVAL);
-	}
-
-	if ((pid_t)id == WAIT_MYPGRP && (idtype == P_PID || idtype == P_PGID)) {
-		id = (id_t)parent->p_pgid;
-		idtype = P_PGID;
 	}
 
 	for (;;) {
