@@ -424,6 +424,22 @@ rename_dir(const atf_tc_t *tc, const char *mp)
 	if (rump_sys_rename(pb3, pb1) != -1 || errno != EINVAL)
 		atf_tc_fail_errno("rename 3");
 
+	/*
+	 * POSIX: EINVAL when the last component of either path is dot
+	 * or dot-dot, also with trailing slashes, whatever the file
+	 * system's own lookup would answer.
+	 */
+	md(pb1, sizeof(pb1), mp, "dir3/..");
+	if (rump_sys_rename(pb1, pb3) != -1 || errno != EINVAL)
+		atf_tc_fail_errno("rename dotdot source");
+	if (rump_sys_rename(pb3, pb1) != -1 || errno != EINVAL)
+		atf_tc_fail_errno("rename dotdot target");
+	md(pb1, sizeof(pb1), mp, "dir3/./");
+	if (rump_sys_rename(pb1, pb3) != -1 || errno != EINVAL)
+		atf_tc_fail_errno("rename dot-slash source");
+	if (rump_sys_rename(pb3, pb1) != -1 || errno != EINVAL)
+		atf_tc_fail_errno("rename dot-slash target");
+
 	checkfile(pb3, &ref);
 
 	/* rename father of directory into directory */

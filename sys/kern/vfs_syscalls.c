@@ -4482,7 +4482,7 @@ do_sys_renameat(struct lwp *l, int fromfd, const char *from, int tofd,
 	 * lookup: file systems refuse a RENAME lookup of "." or ".." in
 	 * their own ways (EISDIR, mostly), before the checks below run.
 	 */
-	if (pathbuf_final_isdot(tpb)) {
+	if (pathbuf_final_isdot(fpb) || pathbuf_final_isdot(tpb)) {
 		error = SET_ERROR(EINVAL);
 		goto out2;
 	}
