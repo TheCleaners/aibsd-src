@@ -223,6 +223,61 @@ ATF_TC_BODY(utimensat_fdlink, tc)
 	checkstattime(&st, &fs);
 }
 
+/*
+ * POSIX futimens(): "[EINVAL] Either of the times argument structures
+ * specified a tv_nsec value that was neither UTIME_NOW nor UTIME_OMIT,
+ * and was a value less than zero or greater than or equal to 1000
+ * million."  utimes() has no special values: "[EINVAL] Either of the
+ * times argument structures specified a tv_usec value that was less
+ * than zero or greater than or equal to 1000000."
+ */
+ATF_TC(utimensat_range);
+ATF_TC_HEAD(utimensat_range, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "utimensat and utimes reject out-of-range sub-second fields");
+}
+ATF_TC_BODY(utimensat_range, tc)
+{
+	struct timespec ts[2];
+	struct timeval tv[2];
+	struct stat st0, st1;
+	int fd;
+
+	RL(fd = open("f", O_CREAT | O_RDWR, 0644));
+	RL(close(fd));
+	RL(stat("f", &st0));
+
+	ts[0].tv_sec = ts[1].tv_sec = 1000;
+	ts[0].tv_nsec = 1000000000L;
+	ts[1].tv_nsec = 0;
+	ATF_CHECK_ERRNO(EINVAL, utimensat(AT_FDCWD, "f", ts, 0) == -1);
+	ts[0].tv_nsec = 0;
+	ts[1].tv_nsec = -5;
+	ATF_CHECK_ERRNO(EINVAL, utimensat(AT_FDCWD, "f", ts, 0) == -1);
+
+	tv[0].tv_sec = tv[1].tv_sec = 1000;
+	tv[0].tv_usec = UTIME_NOW;
+	tv[1].tv_usec = 0;
+	ATF_CHECK_ERRNO(EINVAL, utimes("f", tv) == -1);
+	tv[0].tv_usec = 0;
+	tv[1].tv_usec = UTIME_OMIT;
+	ATF_CHECK_ERRNO(EINVAL, utimes("f", tv) == -1);
+
+	/* Nothing changed. */
+	RL(stat("f", &st1));
+	ATF_CHECK_EQ(st1.st_mtime, st0.st_mtime);
+	ATF_CHECK_EQ(st1.st_atime, st0.st_atime);
+
+	/* The limits themselves are fine. */
+	ts[0].tv_nsec = 999999999L;
+	ts[1].tv_nsec = 0;
+	RL(utimensat(AT_FDCWD, "f", ts, 0));
+	tv[0].tv_usec = 999999;
+	tv[1].tv_usec = 0;
+	RL(utimes("f", tv));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -233,6 +288,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, utimensat_fderr2);
 	ATF_TP_ADD_TC(tp, utimensat_fderr3);
 	ATF_TP_ADD_TC(tp, utimensat_fdlink);
+	ATF_TP_ADD_TC(tp, utimensat_range);
 
 	return atf_no_error();
 }

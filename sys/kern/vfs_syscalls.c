@@ -4111,6 +4111,16 @@ do_sys_utimensat(struct lwp *l, int fdat, struct vnode *vp,
 			ts[0] = tptr[0];
 			ts[1] = tptr[1];
 		}
+		/*
+		 * POSIX futimens(): EINVAL for a tv_nsec that is neither
+		 * UTIME_NOW nor UTIME_OMIT and lies outside [0, 1e9).
+		 */
+		for (int i = 0; i < 2; i++) {
+			if (ts[i].tv_nsec != UTIME_NOW &&
+			    ts[i].tv_nsec != UTIME_OMIT &&
+			    (ts[i].tv_nsec < 0 || ts[i].tv_nsec >= 1000000000L))
+				return SET_ERROR(EINVAL);
+		}
 	}
 
 	if (ts[0].tv_nsec == UTIME_NOW) {
@@ -4173,24 +4183,15 @@ do_sys_utimes(struct lwp *l, struct vnode *vp, const char *path, int flag,
 			tptr = tv;
 		}
 
-		if ((tptr[0].tv_usec == UTIME_NOW) ||
-		    (tptr[0].tv_usec == UTIME_OMIT))
-			ts[0].tv_nsec = tptr[0].tv_usec;
-		else {
-			if (tptr[0].tv_usec < 0 || tptr[0].tv_usec >= 1000000)
+		/*
+		 * utimes() has no special values: UTIME_NOW and UTIME_OMIT
+		 * belong to futimens() and utimensat() only, and every
+		 * tv_usec outside [0, 1e6) is EINVAL.
+		 */
+		for (int i = 0; i < 2; i++) {
+			if (tptr[i].tv_usec < 0 || tptr[i].tv_usec >= 1000000)
 				return SET_ERROR(EINVAL);
-
-			TIMEVAL_TO_TIMESPEC(&tptr[0], &ts[0]);
-		}
-
-		if ((tptr[1].tv_usec == UTIME_NOW) ||
-		    (tptr[1].tv_usec == UTIME_OMIT))
-			ts[1].tv_nsec = tptr[1].tv_usec;
-		else {
-			if (tptr[1].tv_usec < 0 || tptr[1].tv_usec >= 1000000)
-				return SET_ERROR(EINVAL);
-
-			TIMEVAL_TO_TIMESPEC(&tptr[1], &ts[1]);
+			TIMEVAL_TO_TIMESPEC(&tptr[i], &ts[i]);
 		}
 
 		tsptr = &ts[0];
