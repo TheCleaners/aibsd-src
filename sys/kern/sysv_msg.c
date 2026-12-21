@@ -1084,26 +1084,43 @@ restart:
 				}
 			}
 		} else {
-			struct __msg *previous;
-			struct __msg **prev;
+			struct __msg *previous, *best, *bestprevious;
+			struct __msg **prev, **bestprev;
 
+			/*
+			 * POSIX msgrcv(): msgtyp > 0 takes the first message
+			 * of that type; msgtyp < 0 takes "the first message of
+			 * the lowest type that is less than or equal to the
+			 * absolute value of msgtyp", so the whole queue is
+			 * scanned for the lowest type.  msg_type is always
+			 * positive; -LONG_MIN does not fit in a long and
+			 * matches every type.
+			 */
+			best = bestprevious = NULL;
+			bestprev = NULL;
 			for (previous = NULL, prev = &msqptr->_msg_first;
 			     (msghdr = *prev) != NULL;
 			     previous = msghdr, prev = &msghdr->msg_next) {
-				/*
-				 * Is this message's type an exact match or is
-				 * this message's type less than or equal to
-				 * the absolute value of a negative msgtyp?
-				 * Note that the second half of this test can
-				 * NEVER be true if msgtyp is positive since
-				 * msg_type is always positive!
-				 */
+				if (msgtyp > 0) {
+					if (msghdr->msg_type != msgtyp)
+						continue;
+				} else {
+					if (msgtyp != LONG_MIN &&
+					    msghdr->msg_type > -msgtyp)
+						continue;
+					if (best != NULL &&
+					    msghdr->msg_type >= best->msg_type)
+						continue;
+				}
+				best = msghdr;
+				bestprev = prev;
+				bestprevious = previous;
+				if (msgtyp > 0)
+					break;
+			}
 
-				if (msgtyp != msghdr->msg_type &&
-				    msgtyp != LONG_MIN &&
-				    msghdr->msg_type > -msgtyp)
-					continue;
-
+			msghdr = best;
+			if (msghdr != NULL) {
 				MSG_PRINTF(("found message type %ld, requested %ld\n",
 				    msghdr->msg_type, msgtyp));
 				if (msgsz < msghdr->msg_ts &&
@@ -1114,18 +1131,19 @@ restart:
 					error = E2BIG;
 					goto unlock;
 				}
-				*prev = msghdr->msg_next;
-				if (msghdr != msqptr->_msg_last)
-					break;
-				if (previous == NULL) {
-					KASSERT(prev == &msqptr->_msg_first);
-					msqptr->_msg_first = NULL;
-					msqptr->_msg_last = NULL;
-				} else {
-					KASSERT(prev != &msqptr->_msg_first);
-					msqptr->_msg_last = previous;
+				*bestprev = msghdr->msg_next;
+				if (msghdr == msqptr->_msg_last) {
+					if (bestprevious == NULL) {
+						KASSERT(bestprev ==
+						    &msqptr->_msg_first);
+						msqptr->_msg_first = NULL;
+						msqptr->_msg_last = NULL;
+					} else {
+						KASSERT(bestprev !=
+						    &msqptr->_msg_first);
+						msqptr->_msg_last = bestprevious;
+					}
 				}
-				break;
 			}
 		}
 

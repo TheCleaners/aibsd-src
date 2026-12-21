@@ -370,6 +370,54 @@ ATF_TC_BODY(msgrcv_query, tc)
 	atf_tc_skip("No SYSVMSG in kernel");
 }
 
+/*
+ * POSIX msgrcv(): "If msgtyp is less than 0, the first message of the
+ * lowest type that is less than or equal to the absolute value of
+ * msgtyp shall be received."  Not the first message in queue order.
+ */
+ATF_TC_WITH_CLEANUP(msgrcv_lowest_type);
+ATF_TC_HEAD(msgrcv_lowest_type, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "msgrcv with a negative type takes the lowest type first");
+}
+
+ATF_TC_BODY(msgrcv_lowest_type, tc)
+{
+	static const long sent[] = { 3, 1, 2, 1, 9 };
+	static const long expect[] = { 1, 1, 2, 3 };
+	struct msg m;
+	size_t i;
+	int id;
+
+	id = msgget(MSG_KEY, IPC_CREAT | 0600);
+	ATF_REQUIRE(id != -1);
+	for (i = 0; i < __arraycount(sent); i++) {
+		m.mtype = sent[i];
+		memset(m.buf, (int)('a' + i), sizeof(m.buf));
+		ATF_REQUIRE(msgsnd(id, &m, MSG_LEN, IPC_NOWAIT) == 0);
+	}
+	for (i = 0; i < __arraycount(expect); i++) {
+		ATF_REQUIRE(msgrcv(id, &m, MSG_LEN, -5, IPC_NOWAIT) == MSG_LEN);
+		ATF_CHECK_EQ_MSG(m.mtype, expect[i], "message %zu: type %ld, "
+		    "expected %ld", i, m.mtype, expect[i]);
+		/* Of two messages of type 1, the earlier comes first. */
+		if (i == 0)
+			ATF_CHECK_EQ(m.buf[0], 'b');
+	}
+	errno = 0;
+	ATF_CHECK_EQ(msgrcv(id, &m, MSG_LEN, -5, IPC_NOWAIT), -1);
+	ATF_CHECK_EQ(errno, ENOMSG);
+	ATF_REQUIRE(msgrcv(id, &m, MSG_LEN, LONG_MIN, IPC_NOWAIT) == MSG_LEN);
+	ATF_CHECK_EQ(m.mtype, 9);
+	ATF_REQUIRE(msgctl(id, IPC_RMID, 0) == 0);
+}
+
+ATF_TC_CLEANUP(msgrcv_lowest_type, tc)
+{
+	clean();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -382,6 +430,7 @@ ATF_TP_ADD_TCS(tp)
 		ATF_TP_ADD_TC(tp, msgrcv_mtype);
 		ATF_TP_ADD_TC(tp, msgrcv_nonblock);
 		ATF_TP_ADD_TC(tp, msgrcv_truncate);
+		ATF_TP_ADD_TC(tp, msgrcv_lowest_type);
 	}
 
 	return atf_no_error();
