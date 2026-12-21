@@ -338,6 +338,16 @@ dosetrlimit(struct lwp *l, struct proc *p, int which, struct rlimit *limp)
 	if ((u_int)which >= RLIM_NLIMITS)
 		return SET_ERROR(EINVAL);
 
+	/*
+	 * Above RLIM_INFINITY means no limit too (the unsigned -1 some
+	 * code uses for it): stored as more, it would turn negative where a
+	 * limit is compared as an off_t or other signed value.
+	 */
+	if (limp->rlim_cur > RLIM_INFINITY)
+		limp->rlim_cur = RLIM_INFINITY;
+	if (limp->rlim_max > RLIM_INFINITY)
+		limp->rlim_max = RLIM_INFINITY;
+
 	if (limp->rlim_cur > limp->rlim_max) {
 		/*
 		 * This is programming error. According to SUSv2, we should

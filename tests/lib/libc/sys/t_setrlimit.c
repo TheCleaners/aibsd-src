@@ -668,10 +668,34 @@ ATF_TC_BODY(setrlimit_stack_growshrink, tc)
 	checkstack(n, /*expectsegv*/1);
 }
 
+ATF_TC(setrlimit_above_infinity);
+ATF_TC_HEAD(setrlimit_above_infinity, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a limit above RLIM_INFINITY, such as (rlim_t)-1, is no limit: "
+	    "it reads back as RLIM_INFINITY and writes still work");
+}
+ATF_TC_BODY(setrlimit_above_infinity, tc)
+{
+	struct rlimit rl;
+	int fd;
+
+	rl.rlim_cur = rl.rlim_max = (rlim_t)-1;
+	RL(setrlimit(RLIMIT_FSIZE, &rl));
+	RL(getrlimit(RLIMIT_FSIZE, &rl));
+	ATF_CHECK_EQ(rl.rlim_cur, RLIM_INFINITY);
+	ATF_CHECK_EQ(rl.rlim_max, RLIM_INFINITY);
+	(void)signal(SIGXFSZ, SIG_IGN);
+	RL(fd = open("f", O_RDWR | O_CREAT | O_TRUNC, 0600));
+	ATF_CHECK_EQ(write(fd, "x", 1), 1);
+	RL(close(fd));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, setrlimit_basic);
+	ATF_TP_ADD_TC(tp, setrlimit_above_infinity);
 	ATF_TP_ADD_TC(tp, setrlimit_current);
 	ATF_TP_ADD_TC(tp, setrlimit_err);
 	ATF_TP_ADD_TC(tp, setrlimit_fsize);
