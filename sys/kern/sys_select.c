@@ -386,7 +386,12 @@ int
 selcommon(register_t *retval, int nd, fd_set *u_in, fd_set *u_ou,
     fd_set *u_ex, struct timespec *ts, sigset_t *mask)
 {
-	char		smallbits[howmany(FD_SETSIZE, NFDBITS) *
+	/*
+	 * Six sets of 256 descriptors on the stack, as before FD_SETSIZE
+	 * grew to 1024: larger sets are allocated, which keeps this frame
+	 * small on ports with small kernel stacks.
+	 */
+	char		smallbits[howmany(256, NFDBITS) *
 			    sizeof(fd_mask) * 6];
 	char 		*bits;
 	int		error, nf, fb, db;
