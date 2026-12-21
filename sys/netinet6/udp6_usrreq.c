@@ -287,6 +287,14 @@ udp6_ctlinput(int cmd, const struct sockaddr *sa, void *d)
 			 */
 		}
 
+		/*
+		 * To in6pcb_notify() port 0 means any port, for callers
+		 * that have none.  A quoted packet has ports, and one
+		 * with port 0 is from no socket of ours.
+		 */
+		if (uh.uh_sport == 0 || uh.uh_dport == 0)
+			return NULL;
+
 		(void)in6pcb_notify(&udbtable, sa, uh.uh_dport,
 		    sin6tocsa(sa6_src), uh.uh_sport, cmd, cmdarg,
 		    notify);

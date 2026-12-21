@@ -1358,6 +1358,14 @@ tcp6_ctlinput(int cmd, const struct sockaddr *sa, void *d)
 			return NULL;
 		}
 
+		/*
+		 * To in6pcb_notify() port 0 means any port, for callers
+		 * that have none.  A quoted packet has ports, and one
+		 * with port 0 is from no socket of ours.
+		 */
+		if (th.th_sport == 0 || th.th_dport == 0)
+			return NULL;
+
 		nmatch = in6pcb_notify(&tcbtable, sa, th.th_dport,
 		    (const struct sockaddr *)sa6_src, th.th_sport, cmd, NULL, notify);
 		if (nmatch == 0 && syn_cache_count &&
