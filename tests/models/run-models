@@ -53,7 +53,35 @@ work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
 [ $# -gt 0 ] || set -- "$dir"/*/*.cfg "$dir"/*/*.c
-if [ $# -gt 1 ] && [ -z "$RUN_MODELS_ONE" ]; then
+
+# RUN_MODELS_CACHE=file: skip a model that passed with the same files in
+# its directory (all a model reads) and the same checkers.
+cache=${RUN_MODELS_CACHE:-}
+modelkey()
+{
+	{ printf '%s\n' "$toolkey" "$1"
+	  for f in "$(dirname "$1")"/*; do [ -f "$f" ] && cat "$f"; done
+	} | sha256sum | cut -c1-32
+}
+if [ -n "$cache" ] && [ -z "$RUN_MODELS_ONE" ]; then
+	mkdir -p "$(dirname "$cache")" && touch "$cache" || exit 1
+	toolkey=$({ ls -lL "$TLA2TOOLS" "${GENMC:-/nonexistent}" 2>/dev/null
+		    cbmc --version 2>/dev/null; } | sha256sum | cut -c1-32)
+	keep=
+	for m; do
+		if grep -qx "$(modelkey "$m")" "$cache"; then
+			n=$(basename "$m"); n=${n%.cfg}; n=${n%.c}; n=${n%.run}
+			n=${n%.genmc}; n=${n%.seq}; n=${n%.sc}
+			echo "$n: ok, unchanged since it last passed"
+		else
+			keep="$keep $m"
+		fi
+	done
+	[ -n "$keep" ] || exit 0
+	set -- $keep
+	[ $# -gt 1 ] || RUN_MODELS_FORCE_LIST=1
+fi
+if { [ $# -gt 1 ] || [ -n "${RUN_MODELS_FORCE_LIST:-}" ]; } && [ -z "$RUN_MODELS_ONE" ]; then
 	jobs=${MODELS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 	[ "$jobs" -le 32 ] || jobs=32
 	times=${MODELS_TIMES:-$HOME/.cache/run-models.times}
@@ -90,8 +118,13 @@ if [ $# -gt 1 ] && [ -z "$RUN_MODELS_ONE" ]; then
 	n=1
 	while [ "$n" -le "$i" ]; do
 		cat "$work/$n.out"
-		[ "$(cat "$work/$n.rc" 2>/dev/null)" = 0 ] ||
-		    { echo "model $n of $i: no verdict or failed"; status=1; }
+		if [ "$(cat "$work/$n.rc" 2>/dev/null)" = 0 ]; then
+			[ -z "$cache" ] ||
+			    modelkey "$(awk -v n="$n" '$1 == n { print $3 }' \
+				"$work/list")" >> "$cache"
+		else
+			echo "model $n of $i: no verdict or failed"; status=1
+		fi
 		n=$((n + 1))
 	done
 	exit $status
