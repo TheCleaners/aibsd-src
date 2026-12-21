@@ -2061,14 +2061,11 @@ nfsrv_rename(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *l
 			error = ENOTEMPTY;
 	}
 	/*
-	 * If source is the same as the destination (that is the
-	 * same vnode with the same name in the same directory),
-	 * then there is nothing to do.
+	 * POSIX rename(): if source and target are links to the same
+	 * file, there is nothing to do; neither link is removed (as in
+	 * the local rename and the new server).
 	 */
-	if (fvp == tvp && fromnd.ni_dvp == tdvp &&
-	    fromnd.ni_cnd.cn_namelen == tond.ni_cnd.cn_namelen &&
-	    !memcmp(fromnd.ni_cnd.cn_nameptr, tond.ni_cnd.cn_nameptr,
-	      fromnd.ni_cnd.cn_namelen))
+	if (fvp == tvp)
 		error = -1;
 out:
 	if (!error) {
