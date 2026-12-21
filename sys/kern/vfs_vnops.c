@@ -94,6 +94,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_vnops.c,v 1.246 2025/07/09 07:39:39 bad Exp $");
 #include <sys/systm.h>
 #include <sys/tty.h>
 #include <sys/verified_exec.h>
+#include <sys/vfs_syscalls.h>
 #include <sys/vnode_impl.h>
 #include <sys/wapbl.h>
 
@@ -127,6 +128,8 @@ static int vn_fpathconf(struct file *, int, register_t *);
 static int vn_posix_fadvise(struct file *, off_t, off_t, int);
 static int vn_truncate(file_t *, off_t);
 static int vn_fallocate(file_t *, off_t, off_t);
+static int vn_chmod(file_t *, mode_t, struct lwp *);
+static int vn_chown(file_t *, uid_t, gid_t, struct lwp *, int);
 
 const struct fileops vnops = {
 	.fo_name = "vn",
@@ -146,6 +149,8 @@ const struct fileops vnops = {
 	.fo_posix_fadvise = vn_posix_fadvise,
 	.fo_truncate = vn_truncate,
 	.fo_fallocate = vn_fallocate,
+	.fo_chmod = vn_chmod,
+	.fo_chown = vn_chown,
 };
 
 /*
@@ -1572,6 +1577,21 @@ vn_posix_fadvise(struct file *fp, off_t offset, off_t len, int advice)
 	}
 
 	return error;
+}
+
+/* fchmod(2) and fchown(2) of an open vnode. */
+static int
+vn_chmod(file_t *fp, mode_t mode, struct lwp *l)
+{
+
+	return vn_change_mode(fp->f_vnode, mode, l);
+}
+
+static int
+vn_chown(file_t *fp, uid_t uid, gid_t gid, struct lwp *l, int posix)
+{
+
+	return vn_change_owner(fp->f_vnode, uid, gid, l, posix);
 }
 
 static int

@@ -127,8 +127,6 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_syscalls.c,v 1.572 2026/01/03 23:08:53 riastradh
 #endif
 
 static int change_flags(struct vnode *, u_long, struct lwp *);
-static int change_mode(struct vnode *, int, struct lwp *);
-static int change_owner(struct vnode *, uid_t, gid_t, struct lwp *, int);
 static int do_sys_openat(lwp_t *, int, const char *, int, int, int *);
 static int do_sys_mkdirat(struct lwp *l, int, const char *, mode_t,
     enum uio_seg);
@@ -3618,7 +3616,7 @@ do_sys_chmodat(struct lwp *l, int fdat, const char *path, int mode, int flags)
 	if (error != 0)
 		return error;
 
-	error = change_mode(vp, mode, l);
+	error = vn_change_mode(vp, mode, l);
 
 	vrele(vp);
 
@@ -3640,10 +3638,12 @@ sys_fchmod(struct lwp *l, const struct sys_fchmod_args *uap,
 	file_t *fp;
 	int error;
 
-	/* fd_getvnode() will use the descriptor for us */
-	if ((error = fd_getvnode(SCARG(uap, fd), &fp)) != 0)
-		return (error);
-	error = change_mode(fp->f_vnode, SCARG(uap, mode), l);
+	if ((fp = fd_getfile(SCARG(uap, fd))) == NULL)
+		return SET_ERROR(EBADF);
+	if (fp->f_ops->fo_chmod == NULL)
+		error = SET_ERROR(EINVAL);
+	else
+		error = (*fp->f_ops->fo_chmod)(fp, SCARG(uap, mode), l);
 	fd_putfile(SCARG(uap, fd));
 	return (error);
 }
@@ -3683,7 +3683,7 @@ sys_lchmod(struct lwp *l, const struct sys_lchmod_args *uap,
 	if (error != 0)
 		return (error);
 
-	error = change_mode(vp, SCARG(uap, mode), l);
+	error = vn_change_mode(vp, SCARG(uap, mode), l);
 
 	vrele(vp);
 	return (error);
@@ -3692,8 +3692,8 @@ sys_lchmod(struct lwp *l, const struct sys_lchmod_args *uap,
 /*
  * Common routine to set mode given a vnode.
  */
-static int
-change_mode(struct vnode *vp, int mode, struct lwp *l)
+int
+vn_change_mode(struct vnode *vp, int mode, struct lwp *l)
 {
 	struct vattr vattr;
 	int error;
@@ -3739,7 +3739,7 @@ do_sys_chownat(struct lwp *l, int fdat, const char *path, uid_t uid,
 	if (error != 0)
 		return error;
 
-	error = change_owner(vp, uid, gid, l, 0);
+	error = vn_change_owner(vp, uid, gid, l, 0);
 
 	vrele(vp);
 
@@ -3768,7 +3768,7 @@ sys___posix_chown(struct lwp *l, const struct sys___posix_chown_args *uap,
 	if (error != 0)
 		return (error);
 
-	error = change_owner(vp, SCARG(uap, uid), SCARG(uap, gid), l, 1);
+	error = vn_change_owner(vp, SCARG(uap, uid), SCARG(uap, gid), l, 1);
 
 	vrele(vp);
 	return (error);
@@ -3790,11 +3790,13 @@ sys_fchown(struct lwp *l, const struct sys_fchown_args *uap,
 	int error;
 	file_t *fp;
 
-	/* fd_getvnode() will use the descriptor for us */
-	if ((error = fd_getvnode(SCARG(uap, fd), &fp)) != 0)
-		return (error);
-	error = change_owner(fp->f_vnode, SCARG(uap, uid), SCARG(uap, gid),
-	    l, 0);
+	if ((fp = fd_getfile(SCARG(uap, fd))) == NULL)
+		return SET_ERROR(EBADF);
+	if (fp->f_ops->fo_chown == NULL)
+		error = SET_ERROR(EINVAL);
+	else
+		error = (*fp->f_ops->fo_chown)(fp, SCARG(uap, uid),
+		    SCARG(uap, gid), l, 0);
 	fd_putfile(SCARG(uap, fd));
 	return (error);
 }
@@ -3832,11 +3834,13 @@ sys___posix_fchown(struct lwp *l, const struct sys___posix_fchown_args *uap,
 	int error;
 	file_t *fp;
 
-	/* fd_getvnode() will use the descriptor for us */
-	if ((error = fd_getvnode(SCARG(uap, fd), &fp)) != 0)
-		return (error);
-	error = change_owner(fp->f_vnode, SCARG(uap, uid), SCARG(uap, gid),
-	    l, 1);
+	if ((fp = fd_getfile(SCARG(uap, fd))) == NULL)
+		return SET_ERROR(EBADF);
+	if (fp->f_ops->fo_chown == NULL)
+		error = SET_ERROR(EINVAL);
+	else
+		error = (*fp->f_ops->fo_chown)(fp, SCARG(uap, uid),
+		    SCARG(uap, gid), l, 1);
 	fd_putfile(SCARG(uap, fd));
 	return (error);
 }
@@ -3862,7 +3866,7 @@ sys_lchown(struct lwp *l, const struct sys_lchown_args *uap,
 	if (error != 0)
 		return (error);
 
-	error = change_owner(vp, SCARG(uap, uid), SCARG(uap, gid), l, 0);
+	error = vn_change_owner(vp, SCARG(uap, uid), SCARG(uap, gid), l, 0);
 
 	vrele(vp);
 	return (error);
@@ -3890,7 +3894,7 @@ sys___posix_lchown(struct lwp *l, const struct sys___posix_lchown_args *uap,
 	if (error != 0)
 		return (error);
 
-	error = change_owner(vp, SCARG(uap, uid), SCARG(uap, gid), l, 1);
+	error = vn_change_owner(vp, SCARG(uap, uid), SCARG(uap, gid), l, 1);
 
 	vrele(vp);
 	return (error);
@@ -3899,8 +3903,8 @@ sys___posix_lchown(struct lwp *l, const struct sys___posix_lchown_args *uap,
 /*
  * Common routine to set ownership given a vnode.
  */
-static int
-change_owner(struct vnode *vp, uid_t uid, gid_t gid, struct lwp *l,
+int
+vn_change_owner(struct vnode *vp, uid_t uid, gid_t gid, struct lwp *l,
     int posix_semantics)
 {
 	struct vattr vattr;

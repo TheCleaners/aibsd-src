@@ -3490,6 +3490,7 @@
 ./usr/tests/lib/libc/sys/t_context			tests-obsolete		obsolete
 ./usr/tests/lib/libc/sys/t_dup				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_eventfd			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_fchmod				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_fork				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_fsync			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_futex_ops			tests-lib-tests		compattestfile,atf

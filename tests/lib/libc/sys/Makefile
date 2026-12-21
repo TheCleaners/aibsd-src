@@ -21,6 +21,7 @@ TESTS_C+=		t_clone
 TESTS_C+=		t_connect
 TESTS_C+=		t_dup
 TESTS_C+=		t_eventfd
+TESTS_C+=		t_fchmod
 TESTS_C+=		t_fork
 TESTS_C+=		t_fsync
 TESTS_C+=		t_futex_ops

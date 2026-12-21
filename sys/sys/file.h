@@ -105,6 +105,9 @@ struct fileops {
 				(struct file *, off_t, off_t, int);
 	int	(*fo_truncate)	(struct file *, off_t);
 	int	(*fo_fallocate)	(struct file *, off_t, off_t);
+	int	(*fo_chmod)	(struct file *, mode_t, struct lwp *);
+	int	(*fo_chown)	(struct file *, uid_t, gid_t, struct lwp *,
+				 int);
 };
 
 union file_data {

@@ -81,6 +81,8 @@ int	do_posix_mknodat(struct lwp *, int, const char *, mode_t, dev_t);
 int	do_sys_mknod(struct lwp *, const char *, mode_t, dev_t, enum uio_seg);
 int	do_sys_mknodat(struct lwp *, int, const char *, mode_t, dev_t, enum uio_seg);
 int	do_sys_chmodat(struct lwp *, int, const char *, int, int);
+int	vn_change_mode(struct vnode *, int, struct lwp *);
+int	vn_change_owner(struct vnode *, uid_t, gid_t, struct lwp *, int);
 int	do_sys_chownat(struct lwp *, int, const char *, uid_t, gid_t, int);
 int	do_sys_accessat(struct lwp *, int, const char *, int ,int);
 int	do_sys_mkdir(const char *, mode_t, enum uio_seg);
