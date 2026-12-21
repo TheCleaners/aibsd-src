@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)madvise.2	8.1 (Berkeley) 6/9/93
 .\"
-.Dd March 29, 2011
+.Dd December 21, 2026
 .Dt MADVISE 2
 .Os
 .Sh NAME
@@ -104,6 +104,10 @@ is set to indicate the error.
 .Fn madvise
 will fail if:
 .Bl -tag -width Er
+.It Bq Er EBUSY
+.Dv MADV_FREE
+was given and part of the range is wired
+.Pq see Xr mlock 2 .
 .It Bq Er EINVAL
 Invalid parameters were provided.
 .El
