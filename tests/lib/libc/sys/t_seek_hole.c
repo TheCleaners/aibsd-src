@@ -39,6 +39,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -184,6 +185,48 @@ ATF_TC_BODY(seek_data_hole_memfd, tc)
 	ATF_REQUIRE(close(fd) == 0);
 }
 
+/*
+ * POSIX lseek()/fseeko(): "[EOVERFLOW] The resulting file offset would
+ * be a value which cannot be represented correctly in an object of
+ * type off_t."  Not clamped to the largest offset.
+ */
+ATF_TC(seek_eoverflow);
+ATF_TC_HEAD(seek_eoverflow, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "lseek and fseeko past the largest off_t fail with EOVERFLOW");
+}
+ATF_TC_BODY(seek_eoverflow, tc)
+{
+	const off_t max = INT64_MAX;
+	FILE *fp;
+	int fd;
+
+	ATF_REQUIRE((fd = open("f", O_RDWR | O_CREAT, 0600)) != -1);
+	ATF_REQUIRE(write(fd, "abc", 3) == 3);
+
+	errno = 0;
+	ATF_CHECK_EQ(lseek(fd, max, SEEK_END), -1);
+	ATF_CHECK_EQ(errno, EOVERFLOW);
+	ATF_CHECK_EQ(lseek(fd, 0, SEEK_CUR), 3);
+	errno = 0;
+	ATF_CHECK_EQ(lseek(fd, max, SEEK_CUR), -1);
+	ATF_CHECK_EQ(errno, EOVERFLOW);
+	ATF_CHECK_EQ(lseek(fd, max - 3, SEEK_END), max);
+
+	ATF_REQUIRE(lseek(fd, 0, SEEK_SET) == 0);
+	ATF_REQUIRE((fp = fdopen(fd, "r")) != NULL);
+	ATF_REQUIRE(fgetc(fp) == 'a');
+	errno = 0;
+	ATF_CHECK_EQ(fseeko(fp, max, SEEK_CUR), -1);
+	ATF_CHECK_EQ(errno, EOVERFLOW);
+	errno = 0;
+	ATF_CHECK_EQ(fseeko(fp, max, SEEK_END), -1);
+	ATF_CHECK_EQ(errno, EOVERFLOW);
+	ATF_CHECK_EQ(fgetc(fp), 'b');
+	fclose(fp);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, seek_data_hole);
@@ -191,6 +234,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, seek_data_hole_errors);
 	ATF_TP_ADD_TC(tp, seek_data_hole_negative);
 	ATF_TP_ADD_TC(tp, seek_data_hole_memfd);
+	ATF_TP_ADD_TC(tp, seek_eoverflow);
 
 	return atf_no_error();
 }

@@ -114,7 +114,12 @@ fseeko(FILE *fp, off_t offset, int whence)
 		} else if (fp->_flags & __SWR && fp->_p != NULL)
 			curoff += fp->_p - fp->_bf._base;
 
-		offset += curoff;
+		/* POSIX: EOVERFLOW when the result does not fit in off_t. */
+		if (__builtin_add_overflow(offset, curoff, &offset)) {
+			errno = EOVERFLOW;
+			FUNLOCKFILE(fp);
+			return -1;
+		}
 		if (offset < 0) {
 			errno = EINVAL;
 			FUNLOCKFILE(fp);
@@ -174,7 +179,11 @@ fseeko(FILE *fp, off_t offset, int whence)
 	else {
 		if (fstat(__sfileno(fp), &st))
 			goto dumb;
-		target = st.st_size + offset;
+		if (__builtin_add_overflow(st.st_size, offset, &target)) {
+			errno = EOVERFLOW;
+			FUNLOCKFILE(fp);
+			return -1;
+		}
 	}
 
 	if (!havepos) {

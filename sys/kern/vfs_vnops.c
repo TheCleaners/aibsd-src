@@ -1272,7 +1272,6 @@ vn_mmap(struct file *fp, off_t *offp, size_t size, int prot, int *flagsp,
 static int
 vn_seek(struct file *fp, off_t delta, int whence, off_t *newoffp, int flags)
 {
-	const off_t OFF_MIN = __type_min(off_t);
 	const off_t OFF_MAX = __type_max(off_t);
 	kauth_cred_t cred = fp->f_cred;
 	off_t oldoff, newoff;
@@ -1324,30 +1323,26 @@ vn_seek(struct file *fp, off_t delta, int whence, off_t *newoffp, int flags)
 	if (vp->v_type == VDIR && (flags & FOF_UPDATE_OFFSET) == 0)
 		mutex_exit(&fp->f_lock);
 	switch (whence) {
+	/*
+	 * POSIX: EOVERFLOW when the resulting offset cannot be
+	 * represented in an off_t.
+	 */
 	case SEEK_CUR:
-		if (delta > 0) {
-			if (oldoff > 0 && delta > OFF_MAX - oldoff) {
-				newoff = OFF_MAX;
-				break;
-			}
-		} else {
-			if (oldoff < 0 && delta < OFF_MIN - oldoff) {
-				newoff = OFF_MIN;
-				break;
-			}
+		if (__builtin_add_overflow(oldoff, delta, &newoff)) {
+			error = SET_ERROR(EOVERFLOW);
+			goto out;
 		}
-		newoff = oldoff + delta;
 		break;
 	case SEEK_END:
 		error = VOP_GETATTR(vp, &vattr, cred);
 		if (error)
 			goto out;
 		if (vattr.va_size > OFF_MAX ||
-		    delta > OFF_MAX - (off_t)vattr.va_size) {
-			newoff = OFF_MAX;
-			break;
+		    __builtin_add_overflow(delta, (off_t)vattr.va_size,
+		    &newoff)) {
+			error = SET_ERROR(EOVERFLOW);
+			goto out;
 		}
-		newoff = delta + vattr.va_size;
 		break;
 	case SEEK_SET:
 		newoff = delta;

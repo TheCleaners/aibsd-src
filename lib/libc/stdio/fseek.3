@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)fseek.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd September 11, 2021
+.Dd December 21, 2026
 .Dt FSEEK 3
 .Os
 .Sh NAME
@@ -199,6 +199,12 @@ For
 .Fn ftell ,
 the current file offset cannot be represented correctly in an object of type
 .Fa long .
+For
+.Fn fseek
+and
+.Fn fseeko ,
+the resulting file offset cannot be represented in an
+.Vt off_t .
 .El
 .Pp
 The function

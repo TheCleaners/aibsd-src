@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)lseek.2	8.3 (Berkeley) 4/19/94
 .\"
-.Dd December 20, 2026
+.Dd December 21, 2026
 .Dt LSEEK 2
 .Os
 .Sh NAME
@@ -156,6 +156,9 @@ is
 .Dv SEEK_DATA
 and there is no data after
 .Fa offset .
+.It Bq Er EOVERFLOW
+The resulting file offset cannot be represented in an
+.Vt off_t .
 .It Bq Er ESPIPE
 .Fa fildes
 is associated with a pipe, socket, or FIFO.
