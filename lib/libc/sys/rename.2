@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)rename.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd February 14, 2025
+.Dd December 21, 2026
 .Dt RENAME 2
 .Os
 .Sh NAME
@@ -77,7 +77,8 @@ If both
 .Fa from
 and
 .Fa to
-refer to the same name in the same directory,
+refer to the same existing file, whether through the same name or
+through two hard links,
 .Fn rename
 returns successfully and performs no other action.
 .Pp
@@ -152,7 +153,11 @@ points outside the process's allocated address space.
 .Fa from
 is a parent directory of
 .Fa to ,
-or an attempt is made to rename
+or the final component of
+.Fa from
+or
+.Fa to
+is
 .Ql \&.
 or
 .Ql \&.. .
@@ -250,34 +255,6 @@ respectively, is a file descriptor associated with a non-directory file.
 .Xr symlink 7
 .Sh STANDARDS
 The
-.Fn rename
-function deviates from the semantics defined in
-.St -p1003.1-90 ,
-which specifies that if both
-.Fa from
-and
-.Fa to
-.Em link
-to the same existing file,
-.Fn rename
-shall return successfully and performs no further action, whereas this
-implementation will remove the file specified by
-.Fa from
-unless both
-.Fa from
-and
-.Fa to
-are the same name in the same directory.
-.Pp
-To retain conformance, a compatibility interface is provided by the
-.Lb libposix
-which is also be brought into scope if any of the
-.Dv _POSIX_SOURCE ,
-.Dv _POSIX_C_SOURCE
-or
-.Dv _XOPEN_SOURCE
-preprocessor symbols are defined at compile-time:
-the
 .Fn rename
 function conforms to
 .St -p1003.1-90

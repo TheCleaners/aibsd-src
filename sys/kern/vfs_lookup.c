@@ -354,6 +354,29 @@ pathbuf_copystring(const struct pathbuf *pb, char *buf, size_t maxlen)
 }
 
 /*
+ * True if the final component of the path, trailing slashes aside, is
+ * "." or "..".  Call it before namei, which takes the buffer apart.
+ */
+bool
+pathbuf_final_isdot(const struct pathbuf *pb)
+{
+	const char *path = pb->pb_path;
+	size_t end, start;
+
+	end = strlen(path);
+	while (end > 0 && path[end - 1] == '/')
+		end--;
+	start = end;
+	while (start > 0 && path[start - 1] != '/')
+		start--;
+	if (end - start == 1)
+		return path[start] == '.';
+	if (end - start == 2)
+		return path[start] == '.' && path[start + 1] == '.';
+	return false;
+}
+
+/*
  * These two functions allow access to a saved copy of the original
  * path string. The first copy should be gotten before namei is
  * called. Each copy that is gotten should be put back.

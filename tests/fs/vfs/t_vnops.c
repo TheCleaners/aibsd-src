@@ -421,7 +421,7 @@ rename_dir(const atf_tc_t *tc, const char *mp)
 	md(pb1, sizeof(pb1), mp, "dir3/.");
 	if (rump_sys_rename(pb1, pb3) != -1 || errno != EINVAL)
 		atf_tc_fail_errno("rename 2");
-	if (rump_sys_rename(pb3, pb1) != -1 || errno != EISDIR)
+	if (rump_sys_rename(pb3, pb1) != -1 || errno != EINVAL)
 		atf_tc_fail_errno("rename 3");
 
 	checkfile(pb3, &ref);
@@ -569,14 +569,18 @@ rename_reg_nodir(const atf_tc_t *tc, const char *mp)
 		atf_tc_fail_errno("source 2");
 
 	if (haslinks) {
+		/*
+		 * POSIX rename(): two links to the same file: "rename()
+		 * shall return successfully and perform no other action".
+		 */
 		if (rump_sys_rename("file2", "file_link") == -1)
 			atf_tc_fail_errno("rename hardlink");
-		if (rump_sys_stat("file2", &sb) != -1 || errno != ENOENT)
+		if (rump_sys_stat("file2", &sb) == -1)
 			atf_tc_fail_errno("source 3");
 		if (rump_sys_stat("file_link", &sb) == -1)
 			atf_tc_fail_errno("stat 2");
 		ATF_REQUIRE_EQ(sb.st_ino, f1ino);
-		ATF_REQUIRE_EQ(sb.st_nlink, 1);
+		ATF_REQUIRE_EQ(sb.st_nlink, 2);
 	}
 
 	ATF_CHECK_ERRNO(EFAULT, rump_sys_rename("file2", NULL) == -1);

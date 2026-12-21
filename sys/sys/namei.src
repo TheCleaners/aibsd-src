@@ -73,6 +73,7 @@ void pathbuf_copystring(const struct pathbuf *, char *buf, size_t maxlen);
 /* hold a reference copy of the original path string */
 const char *pathbuf_stringcopy_get(struct pathbuf *);
 void pathbuf_stringcopy_put(struct pathbuf *, const char *);
+bool pathbuf_final_isdot(const struct pathbuf *);
 
 // XXX remove this
 int pathbuf_maybe_copyin(const char *userpath, enum uio_seg seg, struct pathbuf **ret);

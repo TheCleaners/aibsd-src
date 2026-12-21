@@ -134,7 +134,7 @@ static int do_sys_mkfifoat(struct lwp *, int, const char *, mode_t);
 static int do_sys_symlinkat(struct lwp *, const char *, int, const char *,
     enum uio_seg);
 static int do_sys_renameat(struct lwp *l, int, const char *, int, const char *,
-    enum uio_seg, int);
+    enum uio_seg);
 static int do_sys_readlinkat(struct lwp *, int, const char *, char *,
     size_t, register_t *);
 static int do_sys_unlinkat(struct lwp *, int, const char *, int, enum uio_seg);
@@ -4401,7 +4401,7 @@ sys_rename(struct lwp *l, const struct sys_rename_args *uap,
 	} */
 
 	return do_sys_renameat(l, AT_FDCWD, SCARG(uap, from), AT_FDCWD,
-	    SCARG(uap, to), UIO_USERSPACE, 0);
+	    SCARG(uap, to), UIO_USERSPACE);
 }
 
 int
@@ -4416,7 +4416,7 @@ sys_renameat(struct lwp *l, const struct sys_renameat_args *uap,
 	} */
 
 	return do_sys_renameat(l, SCARG(uap, fromfd), SCARG(uap, from),
-	    SCARG(uap, tofd), SCARG(uap, to), UIO_USERSPACE, 0);
+	    SCARG(uap, tofd), SCARG(uap, to), UIO_USERSPACE);
 }
 
 /*
@@ -4433,32 +4433,28 @@ sys___posix_rename(struct lwp *l, const struct sys___posix_rename_args *uap,
 	} */
 
 	return do_sys_renameat(l, AT_FDCWD, SCARG(uap, from), AT_FDCWD,
-	    SCARG(uap, to), UIO_USERSPACE, 1);
+	    SCARG(uap, to), UIO_USERSPACE);
 }
 
 /*
  * Rename files.  Source and destination must either both be directories,
  * or both not be directories.  If target is a directory, it must be empty.
- * If `from' and `to' refer to the same object, the value of the `retain'
- * argument is used to determine whether `from' will be
- *
- * (retain == 0)	deleted unless `from' and `to' refer to the same
- *			object in the file system's name space (BSD).
- * (retain == 1)	always retained (POSIX).
+ * If `from' and `to' are two links to the same file, nothing happens
+ * and the call succeeds (POSIX); rename(2), renameat(2) and
+ * __posix_rename(2) all behave so.
  *
  * XXX Synchronize with nfsrv_rename in nfs_serv.c.
  */
 int
-do_sys_rename(const char *from, const char *to, enum uio_seg seg, int retain)
+do_sys_rename(const char *from, const char *to, enum uio_seg seg)
 {
 
-	return do_sys_renameat(NULL, AT_FDCWD, from, AT_FDCWD, to, seg,
-	    retain);
+	return do_sys_renameat(NULL, AT_FDCWD, from, AT_FDCWD, to, seg);
 }
 
 static int
 do_sys_renameat(struct lwp *l, int fromfd, const char *from, int tofd,
-    const char *to, enum uio_seg seg, int retain)
+    const char *to, enum uio_seg seg)
 {
 	struct pathbuf *fpb, *tpb;
 	struct nameidata fnd, tnd;
@@ -4479,6 +4475,17 @@ do_sys_renameat(struct lwp *l, int fromfd, const char *from, int tofd,
 	if (error)
 		goto out1;
 	KASSERT(tpb != NULL);
+
+	/*
+	 * POSIX rename(): EINVAL when "the last component of either path
+	 * argument is dot or dot-dot".  Checked on the text, before any
+	 * lookup: file systems refuse a RENAME lookup of "." or ".." in
+	 * their own ways (EISDIR, mostly), before the checks below run.
+	 */
+	if (pathbuf_final_isdot(tpb)) {
+		error = SET_ERROR(EINVAL);
+		goto out2;
+	}
 
 	/*
 	 * Lookup from.
@@ -4583,8 +4590,9 @@ do_sys_renameat(struct lwp *l, int fromfd, const char *from, int tofd,
 	 * until the VOP_RENAME protocol changes, because file systems
 	 * will no doubt begin to depend on this check.
 	 */
+	/* POSIX EINVAL; the text check above catches these first. */
 	if (tnd.ni_cnd.cn_namelen == 1 && tnd.ni_cnd.cn_nameptr[0] == '.') {
-		error = SET_ERROR(EISDIR);
+		error = SET_ERROR(EINVAL);
 		goto abort1;
 	}
 	if (tnd.ni_cnd.cn_namelen == 2 &&
@@ -4689,22 +4697,13 @@ do_sys_renameat(struct lwp *l, int fromfd, const char *from, int tofd,
 	}
 
 	/*
-	 * Acknowledge that POSIX has a wacky screw case.
-	 *
-	 * XXX Eventually the retain flag needs to be passed on to
-	 * VOP_RENAME.
+	 * POSIX rename(): when the two names resolve to the same file,
+	 * "rename() shall return successfully and perform no other
+	 * action", whether they are one directory entry or two links.
 	 */
 	if (fvp == tvp) {
-		if (retain) {
-			error = 0;
-			goto abort3;
-		} else if (fdvp == tdvp &&
-		    fnd.ni_cnd.cn_namelen == tnd.ni_cnd.cn_namelen &&
-		    0 == memcmp(fnd.ni_cnd.cn_nameptr, tnd.ni_cnd.cn_nameptr,
-			fnd.ni_cnd.cn_namelen)) {
-			error = 0;
-			goto abort3;
-		}
+		error = 0;
+		goto abort3;
 	}
 
 	/*
