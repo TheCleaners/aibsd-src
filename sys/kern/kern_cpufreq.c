@@ -1328,7 +1328,7 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 	CPU_INFO_ITERATOR cii;
 	struct cpu_info *ci;
 	struct cpufreq_domain *cd;
-	struct cpufreq_cpu *cpus;
+	struct cpufreq_cpu *ccs;
 	struct cpufreq_req *cr, *ncr;
 	bool taken = false;
 	u_int i;
@@ -1378,8 +1378,8 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 
 	mutex_enter(&cpufreq_list_lock);
 	if (cpufreq_cpus == NULL) {
-		cpus = kmem_zalloc(maxcpus * sizeof(*cpus), KM_SLEEP);
-		atomic_store_release(&cpufreq_cpus, cpus);
+		ccs = kmem_zalloc(maxcpus * sizeof(*ccs), KM_SLEEP);
+		atomic_store_release(&cpufreq_cpus, ccs);
 	}
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		if (kcpuset_isset(cd->cd_cpus, cpu_index(ci)) &&
