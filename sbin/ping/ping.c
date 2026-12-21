@@ -266,9 +266,10 @@ main(int argc, char *argv[])
 
 	/*
 	 * sloop is never read on.  This prevents packets from
-	 * queueing in its recv buffer.
+	 * queueing in its recv buffer.  The socket is not connected:
+	 * it is shut down, then ENOTCONN (POSIX).
 	 */
-	if (prog_shutdown(sloop, SHUT_RD) == -1)
+	if (prog_shutdown(sloop, SHUT_RD) == -1 && errno != ENOTCONN)
 		warn("Cannot shutdown for read");
 
 	if (prog_setuid(prog_getuid()) == -1)

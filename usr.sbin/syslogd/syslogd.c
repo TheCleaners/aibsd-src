@@ -3667,7 +3667,12 @@ init(int fd, short event, void *ev)
 	if (finet) {
 		if (SecureMode) {
 			for (i = 0; i < finet->fd; i++) {
-				if (shutdown(finet[i+1].fd, SHUT_RD) < 0) {
+				/*
+				 * An unconnected datagram socket is
+				 * shut down, then ENOTCONN (POSIX).
+				 */
+				if (shutdown(finet[i+1].fd, SHUT_RD) < 0 &&
+				    errno != ENOTCONN) {
 					logerror("shutdown() failed");
 					die(0, 0, NULL);
 				}
