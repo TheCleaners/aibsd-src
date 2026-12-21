@@ -5622,7 +5622,7 @@ const char *z_errmsg[10] = {
 
 
 #if 0
-const char * ZEXPORT zlibVersion()
+const char * ZEXPORT zlibVersion(void)
 {
     return ZLIB_VERSION;
 }

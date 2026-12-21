@@ -46,9 +46,7 @@ extern char kgdbstep;
 
 /* Doesn't handle overlapping regions */
 __inline extern void
-kgdbcopy(s,d,n)
-	void *s, *d;
-	int n;
+kgdbcopy(void *s, void *d, int n)
 {
 	char *sp = s, *dp = d;
 	
@@ -57,9 +55,7 @@ kgdbcopy(s,d,n)
 }
 
 __inline extern void
-kgdbzero(d,n)
-	void *d;
-	int n;
+kgdbzero(void *d, int n)
 {
 	char *dp = d;
 	
@@ -68,8 +64,7 @@ kgdbzero(d,n)
 }
 
 __inline extern int
-kgdbcmp(s,d,n)
-	void *s, *d;
+kgdbcmp(void *s, void *d, int n)
 {
 	char *sp = s, *dp = d;
 	

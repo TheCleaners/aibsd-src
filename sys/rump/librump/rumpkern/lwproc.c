@@ -556,7 +556,7 @@ rump_lwproc_curlwp(void)
 /* this interface is under construction (like the proverbial 90's web page) */
 int rump_i_know_what_i_am_doing_with_sysents = 0;
 void
-rump_lwproc_sysent_usenative()
+rump_lwproc_sysent_usenative(void)
 {
 
 	if (!rump_i_know_what_i_am_doing_with_sysents)

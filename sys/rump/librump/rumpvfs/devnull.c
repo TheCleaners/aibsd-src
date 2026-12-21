@@ -61,7 +61,7 @@ static struct cdevsw null_cdevsw = {
 };
 
 int
-rump_devnull_init()
+rump_devnull_init(void)
 {
 	devmajor_t null_bmaj, null_cmaj;
 	int error;

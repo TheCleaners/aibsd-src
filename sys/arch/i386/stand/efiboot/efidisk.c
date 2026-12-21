@@ -406,7 +406,7 @@ efidisk_get_efi_system_partition(int dev, int *partition)
 }
 
 void
-efidisk_getbiosgeom()
+efidisk_getbiosgeom(void)
 {
 	/* Without block devices (diskless boot) there is no table. */
 	if (bibg == NULL)

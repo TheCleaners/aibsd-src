@@ -5365,10 +5365,8 @@ ipf_resolvefunc(ipf_main_softc_t *softc, void *data)
  * ppsratecheck(): packets (or events) per second limitation.
  */
 int
-ppsratecheck(lasttime, curpps, maxpps)
-	struct timeval *lasttime;
-	int *curpps;
-	int maxpps;	/* maximum pps allowed */
+ppsratecheck(struct timeval *lasttime, int *curpps,
+    int maxpps /* maximum pps allowed */)
 {
 	struct timeval tv, delta;
 	int rv;
@@ -6001,9 +5999,7 @@ ipf_updateipid(fr_info_t *fin)
 /* as a NULL pointer then return a pointer to a static array.               */
 /* ------------------------------------------------------------------------ */
 char *
-ipf_getifname(ifp, buffer)
-	struct ifnet *ifp;
-	char *buffer;
+ipf_getifname(struct ifnet *ifp, char *buffer)
 {
 	static char namebuf[LIFNAMSIZ];
 # if defined(MENTAT) || defined(__FreeBSD__) || defined(__osf__) || \

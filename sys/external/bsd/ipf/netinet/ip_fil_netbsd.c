@@ -314,8 +314,7 @@ ipf_pfilsync(void *hdr, struct mbuf **mp, struct ifnet *ifp, int dir)
 
 #if defined(IPFILTER_LKM)
 int
-ipf_identify(s)
-	char *s;
+ipf_identify(char *s)
 {
 	if (strcmp(s, "ipl") == 0)
 		return 1;

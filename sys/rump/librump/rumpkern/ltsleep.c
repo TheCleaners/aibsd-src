@@ -170,7 +170,7 @@ wakeup(wchan_t ident)
 }
 
 void
-rump_tsleep_init()
+rump_tsleep_init(void)
 {
 
 	mutex_init(&qlock, MUTEX_SPIN, IPL_NONE);

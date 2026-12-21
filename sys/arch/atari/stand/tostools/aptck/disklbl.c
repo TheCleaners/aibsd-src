@@ -295,10 +295,7 @@ ahdi_display(disk_t *dd)
 }
 
 static u_int
-ahdi_getparts(dd, rsec, esec)
-	disk_t			*dd;
-	u_int			rsec,
-				esec;
+ahdi_getparts(disk_t *dd, u_int rsec, u_int esec)
 {
 	struct ahdi_part	*part, *end;
 	struct ahdi_root	*root;

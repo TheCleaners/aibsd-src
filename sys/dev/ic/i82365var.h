@@ -197,9 +197,7 @@ void	pcic_chip_socket_settype(pcmcia_chipset_handle_t, int);
 
 static __inline int pcic_read(struct pcic_handle *, int);
 static __inline int
-pcic_read(h, idx)
-	struct pcic_handle *h;
-	int idx;
+pcic_read(struct pcic_handle *h, int idx)
 {
 	if (idx != -1)
 		bus_space_write_1(h->sc->iot, h->sc->ioh, PCIC_REG_INDEX,
@@ -209,10 +207,7 @@ pcic_read(h, idx)
 
 static __inline void pcic_write(struct pcic_handle *, int, int);
 static __inline void
-pcic_write(h, idx, data)
-	struct pcic_handle *h;
-	int idx;
-	int data;
+pcic_write(struct pcic_handle *h, int idx, int data)
 {
 	if (idx != -1)
 		bus_space_write_1(h->sc->iot, h->sc->ioh, PCIC_REG_INDEX,

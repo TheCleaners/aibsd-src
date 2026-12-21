@@ -696,7 +696,7 @@ rump_kernelfsym_load(void *symtab, uint64_t symsize,
 }
 
 int
-rump_boot_gethowto()
+rump_boot_gethowto(void)
 {
 
 	return boothowto;
@@ -723,7 +723,7 @@ __strong_alias(rump_pub_getversion,rump_getversion);
  * of allevents (currently that's not even available).
  */
 void
-rump_printevcnts()
+rump_printevcnts(void)
 {
 	struct evcnt *ev;
 

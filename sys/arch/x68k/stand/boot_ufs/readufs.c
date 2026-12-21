@@ -326,9 +326,7 @@ ufs_list_dir(ino32_t dirino)
 
 #ifdef DEBUG_WITH_STDIO
 int
-main(argc, argv)
-	int argc __attribute__((unused));
-	char *argv[];
+main(int argc __attribute__((unused)), char *argv[])
 {
 	union ufs_dinode dinode;
 

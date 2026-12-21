@@ -73,8 +73,8 @@ static char *default_boot=STR(DEFAULT_BOOTFILE);
 static char *default_boot="net:";
 #endif
 
-time_t getsecs();
-time_t getusecs();
+time_t getsecs(void);
+time_t getusecs(void);
 
 /* Local functions */
 static void s3c24x0_clock_freq2(vaddr_t clkman_base, int *fclk, int *hclk,
@@ -337,7 +337,7 @@ void time_init(uint32_t pclk)
 }
 
 time_t
-getsecs()
+getsecs(void)
 {
 	time_t secs = getusecs()/1000000;
 	return secs;
@@ -385,7 +385,7 @@ usleep(int us) {
 
 
 void
-mini2440_panic()
+mini2440_panic(void)
 {
 	int i, l;
 	int v;
@@ -476,7 +476,7 @@ putchar(int c)
 }
 
 void
-_rtt()
+_rtt(void)
 {
 	int cpsr_save, tmp;
 	/* Disable interrupts */

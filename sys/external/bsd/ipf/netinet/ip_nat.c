@@ -6123,8 +6123,7 @@ ipf_nat_log(ipf_main_softc_t *softc, ipf_nat_softc_t *softn, struct nat *nat,
 /* interface references within IPFilter.                                    */
 /* ------------------------------------------------------------------------ */
 void
-ipf_nat_ifdetach(ifp)
-	void *ifp;
+ipf_nat_ifdetach(void *ifp)
 {
 	ipf_main_softc_t *softc;
 

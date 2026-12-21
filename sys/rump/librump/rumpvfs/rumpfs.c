@@ -2003,7 +2003,7 @@ rumpfs_loadvnode(struct mount *mp, struct vnode *vp,
 }
 
 void
-rumpfs_init()
+rumpfs_init(void)
 {
 	extern rump_etfs_register_withsize_fn rump__etfs_register;
 	extern rump_etfs_remove_fn rump__etfs_remove;
@@ -2025,7 +2025,7 @@ rumpfs_init()
 }
 
 void
-rumpfs_done()
+rumpfs_done(void)
 {
 
 	mutex_destroy(&reclock);
@@ -2033,7 +2033,7 @@ rumpfs_done()
 }
 
 int
-rumpfs_mountroot()
+rumpfs_mountroot(void)
 {
 	struct mount *mp;
 	int error;

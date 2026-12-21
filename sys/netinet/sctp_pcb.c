@@ -143,7 +143,7 @@ SCTP_INP_WLOCK(struct sctp_inpcb *inp)
 }
 
 void
-SCTP_INP_INFO_RLOCK()
+SCTP_INP_INFO_RLOCK(void)
 {
 	struct sctp_inpcb *inp;
 	struct sctp_tcb *stcb;
@@ -161,13 +161,13 @@ SCTP_INP_INFO_RLOCK()
 }
 
 void
-SCTP_INP_INFO_WLOCK()
+SCTP_INP_INFO_WLOCK(void)
 {
 	SCTP_INP_INFO_RLOCK();
 }
 
 
-void sctp_validate_no_locks()
+void sctp_validate_no_locks(void)
 {
 	struct sctp_inpcb *inp;
 	struct sctp_tcb *stcb;

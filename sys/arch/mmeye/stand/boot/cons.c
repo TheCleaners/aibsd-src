@@ -125,7 +125,7 @@ static struct consdev constab[] = {
 static struct consdev *cn_tab;
 
 char *
-cninit()
+cninit(void)
 {
 	register struct consdev *cp;
 

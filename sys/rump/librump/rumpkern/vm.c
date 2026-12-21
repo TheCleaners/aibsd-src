@@ -1366,7 +1366,7 @@ uvm_pageout(void *arg)
 }
 
 void
-uvm_kick_pdaemon()
+uvm_kick_pdaemon(void)
 {
 
 	/*

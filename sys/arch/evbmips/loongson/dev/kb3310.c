@@ -439,7 +439,7 @@ ykbec_apminfo(struct apm_power_info *info)
 }
 
 int
-ykbec_suspend()
+ykbec_suspend(void)
 {
 	struct ykbec_softc *sc = ykbec_sc;
 	int ctrl;
@@ -483,7 +483,7 @@ ykbec_suspend()
 }
 
 int
-ykbec_resume()
+ykbec_resume(void)
 {
 	struct ykbec_softc *sc = ykbec_sc;
 

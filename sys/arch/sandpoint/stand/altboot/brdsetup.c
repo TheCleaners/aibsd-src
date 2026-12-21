@@ -351,7 +351,7 @@ brd_lookup(int brd)
 }
 
 static void
-setup()
+setup(void)
 {
 
 	if (brdprop->setup == NULL)
@@ -360,7 +360,7 @@ setup()
 }
 
 static void
-brdfixup()
+brdfixup(void)
 {
 
 	if (brdprop->brdfix == NULL)
@@ -369,7 +369,7 @@ brdfixup()
 }
 
 void
-pcifixup()
+pcifixup(void)
 {
 
 	if (brdprop->pcifix == NULL)
@@ -378,7 +378,7 @@ pcifixup()
 }
 
 void
-launchfixup()
+launchfixup(void)
 {
 
 	if (brdprop->launch == NULL)
@@ -705,7 +705,7 @@ kurobrdfix(struct brdprop *brd)
 }
 
 void
-kuroreset()
+kuroreset(void)
 {
 
 	send_sat("CCGG");
@@ -921,7 +921,7 @@ synolaunch(struct brdprop *brd)
 }
 
 void
-synoreset()
+synoreset(void)
 {
 
 	send_sat("C");
@@ -938,7 +938,7 @@ qnapbrdfix(struct brdprop *brd)
 }
 
 void
-qnapreset()
+qnapreset(void)
 {
 
 	send_sat("f");
@@ -955,7 +955,7 @@ iomegabrdfix(struct brdprop *brd)
 }
 
 void
-iomegareset()
+iomegareset(void)
 {
 
 	send_iomega('g', 0, 0, 0, 0, 0);
@@ -980,7 +980,7 @@ nhnasbrdfix(struct brdprop *brd)
 }
 
 void
-nhnasreset()
+nhnasreset(void)
 {
 
 	/* status LED on, assert system-reset to all devices */

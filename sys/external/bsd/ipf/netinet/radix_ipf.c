@@ -1004,9 +1004,7 @@ void test_addr(ipf_rdx_head_t *rnh, int pref, addrfamily_t *, int);
 
 
 static void
-ipf_rx_freenode(node, arg)
-	ipf_rdx_node_t *node;
-	void *arg;
+ipf_rx_freenode(ipf_rdx_node_t *node, void *arg)
 {
 	ipf_rdx_head_t *head = arg;
 	ipf_rdx_node_t *rv;
@@ -1021,8 +1019,7 @@ ipf_rx_freenode(node, arg)
 
 
 const char *
-addrname(ap)
-	addrfamily_t *ap;
+addrname(addrfamily_t *ap)
 {
 	static char name[80];
 	const char *txt;
@@ -1035,9 +1032,7 @@ addrname(ap)
 
 
 void
-fill6bits(bits, msk)
-	int bits;
-	u_int *msk;
+fill6bits(int bits, u_int *msk)
 {
 	if (bits == 0) {
 		msk[0] = 0;
@@ -1073,9 +1068,7 @@ fill6bits(bits, msk)
 
 
 void
-setaddr(afp, str)
-	addrfamily_t *afp;
-	char *str;
+setaddr(addrfamily_t *afp, char *str)
 {
 
 	bzero((char *)afp, sizeof(*afp));
@@ -1092,9 +1085,7 @@ setaddr(afp, str)
 
 
 void
-setmask(afp, str)
-	addrfamily_t *afp;
-	char *str;
+setmask(addrfamily_t *afp, char *str)
 {
 	if (strchr(str, '.') != NULL) {
 		afp->adf_addr.in4.s_addr = inet_addr(str);
@@ -1110,9 +1101,7 @@ setmask(afp, str)
 
 
 void
-nodeprinter(node, arg)
-	ipf_rdx_node_t *node;
-	void *arg;
+nodeprinter(ipf_rdx_node_t *node, void *arg)
 {
 	myst_t *stp = (myst_t *)node;
 
@@ -1129,8 +1118,7 @@ nodeprinter(node, arg)
 
 
 void
-printnode(stp)
-	myst_t *stp;
+printnode(myst_t *stp)
 {
 	ipf_rdx_node_t *node = &stp->nodes[0];
 
@@ -1182,8 +1170,7 @@ buildtab(void)
 
 
 void
-printroots(rnh)
-	ipf_rdx_head_t *rnh;
+printroots(ipf_rdx_head_t *rnh)
 {
 	printf("Root.0.%s b %3d p %-9.9s l %-9.9s r %-9.9s\n",
 		GNAME(&rnh->nodes[0]),
@@ -1280,8 +1267,7 @@ main(int argc, char *argv[])
 
 
 void
-dumptree(rnh)
-	ipf_rdx_head_t *rnh;
+dumptree(ipf_rdx_head_t *rnh)
 {
 	myst_t *stp;
 
@@ -1294,10 +1280,7 @@ dumptree(rnh)
 
 
 void
-test_addr(rnh, pref, addr, limit)
-	ipf_rdx_head_t *rnh;
-	int pref;
-	addrfamily_t *addr;
+test_addr(ipf_rdx_head_t *rnh, int pref, addrfamily_t *addr, int limit)
 {
 	static int extras[14] = { 0, -1, 1, 3, 5, 8, 9,
 				  15, 16, 19, 255, 256, 65535, 65536
@@ -1335,9 +1318,7 @@ test_addr(rnh, pref, addr, limit)
 
 
 void
-delete_addr(rnh, item)
-	ipf_rdx_head_t *rnh;
-	int item;
+delete_addr(ipf_rdx_head_t *rnh, int item)
 {
 	ipf_rdx_node_t *rn;
 	addrfamily_t mask;
@@ -1379,9 +1360,7 @@ delete_addr(rnh, item)
 
 
 void
-add_addr(rnh, n, item)
-	ipf_rdx_head_t *rnh;
-	int n, item;
+add_addr(ipf_rdx_head_t *rnh, int n, int item)
 {
 	ipf_rdx_node_t *rn;
 	myst_t *stp;
@@ -1467,8 +1446,7 @@ randomize(int *pnitems)
 
 
 void
-random_add(rnh)
-	ipf_rdx_head_t *rnh;
+random_add(ipf_rdx_head_t *rnh)
 {
 	int *order;
 	int nitems;
@@ -1486,8 +1464,7 @@ random_add(rnh)
 
 
 void
-random_delete(rnh)
-	ipf_rdx_head_t *rnh;
+random_delete(ipf_rdx_head_t *rnh)
 {
 	int *order;
 	int nitems;

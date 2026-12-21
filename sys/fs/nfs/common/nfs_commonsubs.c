@@ -595,8 +595,7 @@ nfsaddr2_match(NFSSOCKADDR_T nam1, NFSSOCKADDR_T nam2)
  * Trim the stuff already dissected off the mbuf list.
  */
 APPLESTATIC void
-newnfs_trimleading(nd)
-	struct nfsrv_descript *nd;
+newnfs_trimleading(struct nfsrv_descript *nd)
 {
 	mbuf_t m, n;
 	int offs;
@@ -641,10 +640,7 @@ newnfs_trimleading(nd)
  * Trim trailing data off the mbuf list being built.
  */
 APPLESTATIC void
-newnfs_trimtrailing(nd, mb, bpos)
-	struct nfsrv_descript *nd;
-	mbuf_t mb;
-	caddr_t bpos;
+newnfs_trimtrailing(struct nfsrv_descript *nd, mbuf_t mb, caddr_t bpos)
 {
 
 	if (mbuf_next(mb)) {

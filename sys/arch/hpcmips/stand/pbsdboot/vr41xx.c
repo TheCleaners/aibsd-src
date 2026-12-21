@@ -37,8 +37,8 @@
  */
 #include <pbsdboot.h>
 
-extern void vr41xx_asm_code();
-extern void vr41xx_asm_code_end();
+extern void vr41xx_asm_code(void);
+extern void vr41xx_asm_code_end(void);
 void vr41xx_asm_code_holder(void);
 
 void
@@ -58,7 +58,7 @@ vr41xx_init(SYSTEM_INFO *info)
 }
 
 void
-vr41xx_asm_code_holder()
+vr41xx_asm_code_holder(void)
 {
 /*
  * void

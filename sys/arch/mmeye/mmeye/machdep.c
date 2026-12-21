@@ -595,7 +595,7 @@ LoadAndReset(const char *osimage)
 #define	INP(port)	(*(volatile unsigned char *)(UART_BASE+port))
 
 void
-Init16550()
+Init16550(void)
 {
 	int diviser;
 	int tmp;

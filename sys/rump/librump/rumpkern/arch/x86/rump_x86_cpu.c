@@ -60,14 +60,14 @@ rump_cpu_attach(struct cpu_info *ci)
 }
 
 struct cpu_info *
-x86_curcpu()
+x86_curcpu(void)
 {
 
 	return curlwp->l_cpu;
 }
 
 struct lwp *
-x86_curlwp()
+x86_curlwp(void)
 {
 
 	return rump_curlwp_fast();

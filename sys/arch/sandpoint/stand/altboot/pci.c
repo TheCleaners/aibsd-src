@@ -83,10 +83,7 @@ pcifinddev(unsigned vend, unsigned prod, unsigned *tag)
 }
 
 int
-pcilookup(type, list, max)
-	unsigned type;
-	struct pcidev *list;
-	int max;
+pcilookup(unsigned type, struct pcidev *list, int max)
 {
 
 	return _pcilookup(0, clsmatch, type, list, 0, max);

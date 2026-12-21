@@ -243,7 +243,7 @@ lwp0rele(void)
  * a 1:1 mapping between the lwp and rump kernel cpu.
  */
 void
-rump_schedule()
+rump_schedule(void)
 {
 	struct lwp *l;
 
@@ -392,7 +392,7 @@ rump_schedule_cpu_interlock(struct lwp *l, void *interlock)
 }
 
 void
-rump_unschedule()
+rump_unschedule(void)
 {
 	struct lwp *l = curlwp;
 #ifdef DIAGNOSTIC
@@ -508,7 +508,7 @@ rump_unschedule_cpu1(struct lwp *l, void *interlock)
 
 /* Give up and retake CPU (perhaps a different one) */
 void
-yield()
+yield(void)
 {
 	struct lwp *l = curlwp;
 	int nlocks;
@@ -520,7 +520,7 @@ yield()
 }
 
 void
-preempt()
+preempt(void)
 {
 
 	yield();

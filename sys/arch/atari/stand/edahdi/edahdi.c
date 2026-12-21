@@ -393,11 +393,7 @@ ahdi_cksum(void *buf)
 
 
 u_int
-ahdi_getparts(fd, ptable, rsec, esec)
-	int			fd;
-	ptable_t		*ptable;
-	u_int			rsec,
-				esec;
+ahdi_getparts(int fd, ptable_t *ptable, u_int rsec, u_int esec)
 {
 	struct ahdi_part	*part, *end;
 	struct ahdi_root	*root;
@@ -450,10 +446,7 @@ done:
 }
 
 void *
-disk_read(fd, start, count)
-	int	fd;
-	u_int	start,
-		count;
+disk_read(int fd, u_int start, u_int count)
 {
 	char	*buffer;
 	off_t	offset;
@@ -512,11 +505,7 @@ update_disk(ptable_t *ptable, int fd, int pno)
 }
 
 void
-disk_write(fd, start, count, buf)
-	int	fd;
-	u_int	start,
-		count;
-	void	*buf;
+disk_write(int fd, u_int start, u_int count, void *buf)
 {
 	off_t	offset;
 	size_t	size;

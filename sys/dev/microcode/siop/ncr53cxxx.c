@@ -1462,7 +1462,7 @@ void	memory_to_memory ()
 	dsps -= 4;
 }
 
-void	error_line()
+void	error_line(void)
 {
 	if (errfp != listfp && errfp && err_listed == 0) {
 		fprintf (errfp, "%3d:  %s", lineno, inbuf);
@@ -1486,7 +1486,7 @@ char *	makefn (base, sub)
 	return (fn);
 }
 
-void	usage()
+void	usage(void)
 {
 	fprintf (stderr, "usage: scc sourcfile [options]\n");
 	exit(1);

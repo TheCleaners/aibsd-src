@@ -38,8 +38,8 @@
 
 #include <pbsdboot.h>
 
-extern void tx39xx_asm_code();
-extern void tx39xx_asm_code_end();
+extern void tx39xx_asm_code(void);
+extern void tx39xx_asm_code_end(void);
 void tx39xx_asm_code_holder(void);
 
 #define TX39_SYSADDR_CONFIG_REG		0x10C00000
@@ -87,7 +87,7 @@ tx39xx_init(SYSTEM_INFO *info)
 }
 
 void
-tx39xx_asm_code_holder()
+tx39xx_asm_code_holder(void)
 {
 	/*
 	 * void

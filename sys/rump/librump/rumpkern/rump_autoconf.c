@@ -88,7 +88,7 @@ rump_pdev_add(void (*pdev_attach)(int), int pdev_count)
 }
 
 void
-rump_pdev_finalize()
+rump_pdev_finalize(void)
 {
 
 	rump_pdev_add(NULL, 0);

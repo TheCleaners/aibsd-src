@@ -84,10 +84,7 @@ disk_close(disk_t *dd)
 }
 
 void *
-disk_read(dd, start, count)
-	disk_t	*dd;
-	u_int	start,
-		count;
+disk_read(disk_t *dd, u_int start, u_int count)
 {
 	char	*buffer;
 	int	bdev;
@@ -111,11 +108,7 @@ disk_read(dd, start, count)
 }
 
 int
-disk_write(dd, start, count, buffer)
-	disk_t	*dd;
-	u_int	start,
-		count;
-	void	*buffer;
+disk_write(disk_t *dd, u_int start, u_int count, void *buffer)
 {
 	int	bdev;
 	long	e;
