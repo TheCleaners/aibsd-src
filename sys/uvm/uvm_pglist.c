@@ -1765,7 +1765,7 @@ static int
 sysctl_vm_fragmentation(SYSCTLFN_ARGS)
 {
 	struct uvm_fragstat *buf;
-	size_t need, have;
+	size_t need = 0, have;
 	bool stale, priv;
 	int error;
 
