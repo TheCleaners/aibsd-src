@@ -91,8 +91,8 @@ public:
   int page_ejector();
   int hyphen_indicator();
   int zero_width_break();
-  int operator==(const token &); // need this for delimiters, and for conditions
-  int operator!=(const token &); // ditto
+  int operator==(const token &) const; // need this for delimiters, and for conditions
+  int operator!=(const token &) const; // ditto
   unsigned char ch();
   charinfo *get_char(int required = 0);
   int add_to_node_list(node **);

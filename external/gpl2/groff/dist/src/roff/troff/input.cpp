@@ -2233,7 +2233,7 @@ void token::next()
   }
 }
 
-int token::operator==(const token &t)
+int token::operator==(const token &t) const
 {
   if (type != t.type)
     return 0;
@@ -2249,7 +2249,7 @@ int token::operator==(const token &t)
   }
 }
 
-int token::operator!=(const token &t)
+int token::operator!=(const token &t) const
 {
   return !(*this == t);
 }

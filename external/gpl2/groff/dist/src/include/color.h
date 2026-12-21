@@ -42,7 +42,7 @@ private:
 
 public:
   symbol nm;
-  enum {MAX_COLOR_VAL = 0xffff};
+  static const unsigned int MAX_COLOR_VAL = 0xffff;
   color(symbol s = default_symbol) : scheme(DEFAULT), nm(s) {}
   color(const color * const);
   ~color();
