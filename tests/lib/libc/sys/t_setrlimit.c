@@ -488,23 +488,32 @@ ATF_TC_HEAD(setrlimit_perm, tc)
 ATF_TC_BODY(setrlimit_perm, tc)
 {
 	struct rlimit res;
-	size_t i;
+	size_t i, tried = 0;
 
 	/*
-	 * Try to raise the maximum limits as an user.
+	 * Try to raise the maximum limits as an user.  A maximum of
+	 * RLIM_INFINITY cannot be raised: any larger value also means no
+	 * limit.  A finite one cannot be raised by one, nor to the
+	 * unsigned -1 that stands for no limit.
 	 */
 	for (i = 0; i < __arraycount(rlimit); i++) {
 
 		ATF_REQUIRE(getrlimit(rlimit[i], &res) == 0);
 
-		if (res.rlim_max == UINT64_MAX) /* Overflow. */
+		if (res.rlim_max == RLIM_INFINITY)
 			continue;
+		tried++;
 
 		errno = 0;
 		res.rlim_max = res.rlim_max + 1;
+		ATF_CHECK_ERRNO(EPERM, setrlimit(rlimit[i], &res) != 0);
 
+		errno = 0;
+		res.rlim_max = (rlim_t)-1;
 		ATF_CHECK_ERRNO(EPERM, setrlimit(rlimit[i], &res) != 0);
 	}
+	if (tried == 0)
+		atf_tc_skip("no finite hard limit to try");
 }
 
 ATF_TC(setrlimit_stack);
