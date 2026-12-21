@@ -221,7 +221,7 @@ main(int argc, char *argv[])
 		char *tinfo;
 		if ((fd = open(termpath, O_RDONLY)) == -1)
 			err(1, "Cannot open `%s'", termpath);
-		if ((tinfo = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_FILE,
+		if ((tinfo = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_FILE | MAP_PRIVATE,
 			fd, 0)) == MAP_FAILED)
 			err(1, "Cannot map `%s'", termpath);
 		if (setenv("TERMINFO", tinfo, 1) != 0)

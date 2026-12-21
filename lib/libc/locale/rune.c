@@ -87,7 +87,7 @@ alloc_guarded(size_t elemsize, size_t nelem)
 	if (nelem > SIZE_MAX/elemsize)
 		goto fail;
 	nbytes = page_size + roundup(elemsize*nelem, page_size);
-	p = mmap(NULL, nbytes, PROT_READ|PROT_WRITE, MAP_ANON,
+	p = mmap(NULL, nbytes, PROT_READ|PROT_WRITE, MAP_ANON | MAP_PRIVATE,
 	    /*fd*/-1, /*offset*/0);
 	if (p == MAP_FAILED)
 		goto fail;

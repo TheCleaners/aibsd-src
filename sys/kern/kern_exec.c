@@ -1339,6 +1339,16 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	l->l_ctxlink = NULL;	/* reset ucontext link */
 	p->p_acflag &= ~AFORK;
 	p->p_flag |= PK_EXEC;
+	/*
+	 * POSIX mmap() requires MAP_SHARED or MAP_PRIVATE.  Programs
+	 * built before the kernel enforced it, static ones included
+	 * (libc's own start-up code mapped with MAP_ANON alone), keep the
+	 * old leniency; the version their NetBSD note records tells.
+	 */
+	if (epp->ep_osversion >= MMAP_STRICT_VERSION)
+		p->p_flag |= PK_MMAPSTRICT;
+	else
+		p->p_flag &= ~PK_MMAPSTRICT;
 	p->p_stackbase = epp->ep_minsaddr;
 	mutex_exit(p->p_lock);
 
@@ -2757,7 +2767,8 @@ do_posix_spawn(struct lwp *l1, pid_t *pid_res, bool *child_ok, const char *path,
 	 * child will be too.
 	 */
 	p2->p_flag =
-	    p1->p_flag & (PK_SUGID | PK_NOCLDWAIT | PK_CLDSIGIGN | PK_32);
+	    p1->p_flag & (PK_SUGID | PK_NOCLDWAIT | PK_CLDSIGIGN | PK_32 |
+	    PK_MMAPSTRICT);
 	p2->p_emul = p1->p_emul;
 	p2->p_execsw = p1->p_execsw;
 

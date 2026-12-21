@@ -126,6 +126,12 @@ struct ps_strings32 {
 
 #ifdef _KERNEL
 /*
+ * NetBSD note versions from which on a program gets the POSIX rules
+ * that older binaries were built without.
+ */
+#define	MMAP_STRICT_VERSION	1199001700	/* mmap needs SHARED|PRIVATE */
+
+/*
  * the following structures allow execve() to put together processes
  * in a more extensible and cleaner way.
  *

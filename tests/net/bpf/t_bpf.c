@@ -130,7 +130,7 @@ ATF_TC_BODY(bpfwritetrunc, tc)
 	sz = round_page((total + (iov_max - 1)) / iov_max);
 
 	iov[0].iov_len = sz;
-	iov[0].iov_base = mmap(NULL, sz, PROT_READ, MAP_ANON, -1, 0);
+	iov[0].iov_base = mmap(NULL, sz, PROT_READ, MAP_ANON | MAP_PRIVATE, -1, 0);
 	ATF_REQUIRE(iov[0].iov_base != MAP_FAILED);
 
 	iovlen = 1;

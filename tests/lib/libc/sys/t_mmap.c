@@ -198,7 +198,7 @@ ATF_TC_BODY(mmap_block, tc)
 	if (fd < 0)
 		atf_tc_skip("failed to find suitable block device");
 
-	map = mmap(NULL, 4096, PROT_READ, MAP_FILE, fd, 0);
+	map = mmap(NULL, 4096, PROT_READ, MAP_FILE | MAP_PRIVATE, fd, 0);
 	ATF_REQUIRE_MSG(map != MAP_FAILED, "mmap: %s", strerror(errno));
 
 	(void)fprintf(stderr, "first byte %x\n", *map);
@@ -620,24 +620,53 @@ ATF_TC_BODY(mmap_va0, tc)
 	map_check(map, val);
 }
 
+ATF_TC_WITHOUT_HEAD(mmap_sharing_required);
+ATF_TC_BODY(mmap_sharing_required, tc)
+{
+	static const int bad[] = {
+		0, MAP_SHARED | MAP_PRIVATE,
+	};
+	char tmpl[] = "mmap.XXXXXX";
+	size_t i;
+	int fd;
+
+	/* POSIX: one of MAP_SHARED and MAP_PRIVATE, anonymous or not. */
+	for (i = 0; i < __arraycount(bad); i++) {
+		errno = 0;
+		ATF_CHECK_EQ_MSG(mmap(NULL, page, PROT_READ, MAP_ANON | bad[i],
+		    -1, 0), MAP_FAILED, "anon flags %#x", bad[i]);
+		ATF_CHECK_EQ(errno, EINVAL);
+	}
+	ATF_REQUIRE((fd = mkstemp(tmpl)) != -1);
+	ATF_REQUIRE(ftruncate(fd, page) == 0);
+	for (i = 0; i < __arraycount(bad); i++) {
+		errno = 0;
+		ATF_CHECK_EQ_MSG(mmap(NULL, page, PROT_READ, MAP_FILE | bad[i],
+		    fd, 0), MAP_FAILED, "file flags %#x", bad[i]);
+		ATF_CHECK_EQ(errno, EINVAL);
+	}
+	ATF_CHECK(close(fd) == 0);
+	ATF_CHECK(unlink(tmpl) == 0);
+}
+
 static void
 test_mmap_hint(uintptr_t hintaddr)
 {
 	void *hint = (void *)hintaddr;
 	void *map1 = MAP_FAILED, *map2 = MAP_FAILED, *map3 = MAP_FAILED;
 
-	map1 = mmap(hint, page, PROT_READ|PROT_WRITE, MAP_ANON, -1, 0);
+	map1 = mmap(hint, page, PROT_READ|PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
 	if (map1 == MAP_FAILED) {
 		atf_tc_fail_nonfatal("mmap1 hint=%p: errno=%d", hint, errno);
 		goto out;
 	}
-	map2 = mmap(map1, page, PROT_READ|PROT_WRITE, MAP_ANON, -1, 0);
+	map2 = mmap(map1, page, PROT_READ|PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
 	if (map2 == MAP_FAILED) {
 		atf_tc_fail_nonfatal("mmap2 hint=%p map1=%p failed: errno=%d",
 		    hint, map1, errno);
 		goto out;
 	}
-	map3 = mmap(hint, page, PROT_READ|PROT_WRITE, MAP_ANON, -1, 0);
+	map3 = mmap(hint, page, PROT_READ|PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
 	if (map3 == MAP_FAILED) {
 		atf_tc_fail_nonfatal("mmap3 hint=%p map1=%p failed: errno=%d",
 		    hint, map1, errno);
@@ -701,6 +730,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mmap_truncate_signal);
 	ATF_TP_ADD_TC(tp, mmap_va0);
 	ATF_TP_ADD_TC(tp, mmap_hint);
+	ATF_TP_ADD_TC(tp, mmap_sharing_required);
 
 	return atf_no_error();
 }

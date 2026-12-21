@@ -95,7 +95,7 @@ _rtld_tls_allocate(void)
 
 		initial_thread_tcb = p = mmap(NULL,
 		    tls_allocation + sizeof(*tcb), PROT_READ | PROT_WRITE,
-		    MAP_ANON, -1, 0);
+		    MAP_ANON | MAP_PRIVATE, -1, 0);
 		if (p == MAP_FAILED)
 			initial_thread_tcb = p = NULL;
 	} else {

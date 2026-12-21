@@ -172,7 +172,7 @@ ATF_TC_BODY(mprotect_exec, tc)
 	 */
 
 	map = mmap(NULL, page, PROT_MPROTECT(PROT_EXEC)|PROT_WRITE|PROT_READ,
-	    MAP_ANON, -1, 0);
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
 	ATF_REQUIRE(map != MAP_FAILED);
 
 	memcpy(map, (void *)return_one,
@@ -255,7 +255,7 @@ ATF_TC_BODY(mprotect_pax, tc)
 	 */
 	for (i = 0; i < __arraycount(prot); i++) {
 
-		map = mmap(NULL, page, prot[i], MAP_ANON, -1, 0);
+		map = mmap(NULL, page, prot[i], MAP_ANON | MAP_PRIVATE, -1, 0);
 
 		if (map == MAP_FAILED)
 			continue;
@@ -292,7 +292,7 @@ ATF_TC_BODY(mprotect_write, tc)
 	 * to read-only with mprotect(2), and try to write
 	 * to the page. This should generate a SIGSEGV.
 	 */
-	map = mmap(NULL, page, PROT_WRITE|PROT_READ, MAP_ANON, -1, 0);
+	map = mmap(NULL, page, PROT_WRITE|PROT_READ, MAP_ANON | MAP_PRIVATE, -1, 0);
 	ATF_REQUIRE(map != MAP_FAILED);
 
 	ATF_REQUIRE(strlcpy(map, "XXX", 3) == 3);
@@ -337,7 +337,7 @@ ATF_TC_BODY(mprotect_mremap_exec, tc)
 	 */
 
 	map = mmap(NULL, page, PROT_MPROTECT(PROT_EXEC|PROT_WRITE|PROT_READ),
-	    MAP_ANON, -1, 0);
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
 	ATF_REQUIRE(map != MAP_FAILED);
 	map2 = mremap(map, page, NULL, page, MAP_REMAPDUP);
 	ATF_REQUIRE(map2 != MAP_FAILED);
@@ -408,7 +408,7 @@ ATF_TC_BODY(mprotect_mremap_fork_exec, tc)
 	 */
 
 	map = mmap(NULL, page, PROT_READ|PROT_WRITE|PROT_MPROTECT(PROT_EXEC),
-	    MAP_ANON, -1, 0);
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
 	ATF_REQUIRE(map != MAP_FAILED);
 	map2 = mremap(map, page, NULL, page, MAP_REMAPDUP);
 	ATF_REQUIRE(map2 != MAP_FAILED);

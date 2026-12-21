@@ -357,7 +357,8 @@ fork1(struct lwp *l1, int flags, int exitsig, void *stack, size_t stacksize,
 	 * child will be too.
 	 */
 	p2->p_flag =
-	    p1->p_flag & (PK_SUGID | PK_NOCLDWAIT | PK_CLDSIGIGN | PK_32);
+	    p1->p_flag & (PK_SUGID | PK_NOCLDWAIT | PK_CLDSIGIGN | PK_32 |
+	    PK_MMAPSTRICT);
 	p2->p_emul = p1->p_emul;
 	p2->p_execsw = p1->p_execsw;
 

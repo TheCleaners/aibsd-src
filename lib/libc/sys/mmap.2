@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)mmap.2	8.4 (Berkeley) 5/11/95
 .\"
-.Dd September 8, 2019
+.Dd December 21, 2026
 .Dt MMAP 2
 .Os
 .Sh NAME
@@ -332,6 +332,14 @@ valid address range for a process.
 was specified and
 .Fa fd
 was not \-1.
+.Pp
+Neither
+.Dv MAP_SHARED
+nor
+.Dv MAP_PRIVATE
+was specified, or both were.
+Programs whose NetBSD note records a version before 11.99.17 get a
+private mapping instead of the error for the first case.
 .It Bq Er ENODEV
 .Fa fd
 did not reference a regular or character special file.

@@ -114,7 +114,7 @@ pthread_tsd_init(size_t *tlen)
 	    + sizeof(*pthread__tsd_list) * pthread_keys_max
 	    + sizeof(*pthread__tsd_destructors) * pthread_keys_max;
 
-	arena = mmap(NULL, alen, PROT_READ|PROT_WRITE, MAP_ANON, -1, 0);
+	arena = mmap(NULL, alen, PROT_READ|PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
 	if (arena == MAP_FAILED) {
 		pthread_keys_max = 0;
 		return NULL;

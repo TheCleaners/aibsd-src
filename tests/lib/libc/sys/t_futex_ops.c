@@ -1444,7 +1444,7 @@ ATF_TC_HEAD(futex_wait_evil_unmapped_anon, tc)
 }
 ATF_TC_BODY(futex_wait_evil_unmapped_anon, tc)
 {
-	do_futex_wait_evil_unmapped(MAP_ANON);
+	do_futex_wait_evil_unmapped(MAP_ANON | MAP_PRIVATE);
 }
 ATF_TC_CLEANUP(futex_wait_evil_unmapped_anon, tc)
 {

@@ -147,7 +147,7 @@ ATF_TC_BODY(dladdr_after__end, tc)
 	 * testing for past bugs, we would like to make it as close to
 	 * a real object as we can.
 	 */
-	REQUIRE_LIBC(page = mmap((void *)nextp, pagesize, PROT_NONE, MAP_ANON,
+	REQUIRE_LIBC(page = mmap((void *)nextp, pagesize, PROT_NONE, MAP_ANON | MAP_PRIVATE,
 		/*fd*/-1, /*off*/0),
 	    MAP_FAILED);
 

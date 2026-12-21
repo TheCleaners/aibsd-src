@@ -235,9 +235,9 @@ ATF_TC_BODY(mincore_resid, tc)
 		    "%zu pages of the newly mapped %zu pages are resident",
 		    resident, npgs);
 
-	addr2 = mmap(NULL, npgs * page, PROT_READ, MAP_ANON, -1, (off_t)0);
+	addr2 = mmap(NULL, npgs * page, PROT_READ, MAP_ANON | MAP_PRIVATE, -1, (off_t)0);
 	addr3 = mmap(NULL, npgs * page, PROT_MPROTECT(PROT_READ) | PROT_NONE,
-	    MAP_ANON, -1, (off_t)0);
+	    MAP_ANON | MAP_PRIVATE, -1, (off_t)0);
 
 	if (addr2 == MAP_FAILED || addr3 == MAP_FAILED)
 		atf_tc_skip("could not mmap more anonymous test pages with "

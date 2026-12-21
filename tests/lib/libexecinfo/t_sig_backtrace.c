@@ -189,7 +189,7 @@ ATF_TC_HEAD(sig_backtrace_deref, tc)
 ATF_TC_BODY(sig_backtrace_deref, tc)
 {
 	sig_stack.ss_sp = mmap(NULL, SIGSTKSZ, PROT_READ | PROT_WRITE,
-	    MAP_ANON | MAP_STACK, -1, 0);
+	    MAP_ANON | MAP_PRIVATE | MAP_STACK, -1, 0);
 	ATF_REQUIRE(sig_stack.ss_sp != MAP_FAILED);
 
 	sig_stack.ss_size = SIGSTKSZ;
@@ -222,7 +222,7 @@ ATF_TC_HEAD(sig_backtrace_jump, tc)
 ATF_TC_BODY(sig_backtrace_jump, tc)
 {
 	sig_stack.ss_sp = mmap(NULL, SIGSTKSZ, PROT_READ | PROT_WRITE,
-	    MAP_ANON | MAP_STACK, -1, 0);
+	    MAP_ANON | MAP_PRIVATE | MAP_STACK, -1, 0);
 	ATF_REQUIRE(sig_stack.ss_sp != MAP_FAILED);
 
 	sig_stack.ss_size = SIGSTKSZ;

@@ -149,7 +149,7 @@ alloc(size_t nbytes)
 	void *ptr;
 
 	REQUIRE_LIBC((ptr = mmap(/*hint*/NULL, nbytes,
-		    PROT_READ|PROT_WRITE, MAP_ANON, /*fd*/-1, /*offset*/0)),
+		    PROT_READ|PROT_WRITE, MAP_ANON | MAP_PRIVATE, /*fd*/-1, /*offset*/0)),
 	    MAP_FAILED);
 
 	return ptr;
