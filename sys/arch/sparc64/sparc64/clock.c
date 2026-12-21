@@ -211,14 +211,11 @@ static u_int counter_get_timecount(struct timecounter *);
  */
 
 static struct timecounter counter_timecounter = {
-	counter_get_timecount,	/* get_timecount */
-	0,			/* no poll_pps */
-	TMR_LIM_MASK,		/* counter_mask */
-	1000000,		/* frequency */
-	"counter-timer",	/* name */
-	200,			/* quality */
-	0,			/* private reference - UNUSED */
-	NULL			/* next timecounter */
+	.tc_get_timecount = counter_get_timecount,
+	.tc_counter_mask = TMR_LIM_MASK,
+	.tc_frequency = 1000000,
+	.tc_name = "counter-timer",
+	.tc_quality = 200,
 };
 
 /*
