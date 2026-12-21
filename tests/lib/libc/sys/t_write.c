@@ -269,6 +269,34 @@ ATF_TC_BODY(read_fault, tc)
 	close(fd);         
 }
 
+ATF_TC_WITH_CLEANUP(pwrite_append);
+ATF_TC_HEAD(pwrite_append, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "with O_APPEND, write(2) appends and pwrite(2) writes where it "
+	    "is told (POSIX: regardless of whether O_APPEND is set)");
+}
+ATF_TC_BODY(pwrite_append, tc)
+{
+	char buf[3];
+	int fd;
+
+	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_APPEND,
+	    0600)) != -1);
+	ATF_REQUIRE_EQ(write(fd, "ab", 2), 2);
+	ATF_REQUIRE_EQ(pwrite(fd, "X", 1, 0), 1);
+	ATF_REQUIRE_EQ(pread(fd, buf, 3, 0), 2);
+	ATF_CHECK(memcmp(buf, "Xb", 2) == 0);
+	ATF_REQUIRE_EQ(write(fd, "c", 1), 1);
+	ATF_REQUIRE_EQ(pread(fd, buf, 3, 0), 3);
+	ATF_CHECK(memcmp(buf, "Xbc", 3) == 0);
+	ATF_REQUIRE(close(fd) == 0);
+}
+ATF_TC_CLEANUP(pwrite_append, tc)
+{
+	(void)unlink(path);
+}
+
 ATF_TC_WITH_CLEANUP(write_past_4g);
 ATF_TC_HEAD(write_past_4g, tc)
 {
@@ -312,6 +340,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, writev_iovmax);
 	ATF_TP_ADD_TC(tp, write_fault);
 	ATF_TP_ADD_TC(tp, read_fault);
+	ATF_TP_ADD_TC(tp, pwrite_append);
 	ATF_TP_ADD_TC(tp, write_past_4g);
 
 	return atf_no_error();

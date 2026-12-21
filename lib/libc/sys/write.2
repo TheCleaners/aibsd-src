@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)write.2	8.5 (Berkeley) 4/2/94
 .\"
-.Dd September 2, 2019
+.Dd December 20, 2026
 .Dt WRITE 2
 .Os
 .Sh NAME
@@ -70,7 +70,9 @@ array: iov[0], iov[1], ..., iov[iovcnt\|-\|1].
 and
 .Fn pwritev
 perform the same functions, but write to the specified position in
-the file without modifying the file pointer.
+the file without modifying the file pointer, whether or not the file
+was opened with
+.Dv O_APPEND .
 .Pp
 For
 .Fn writev

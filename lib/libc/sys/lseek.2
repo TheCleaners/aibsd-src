@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)lseek.2	8.3 (Berkeley) 4/19/94
 .\"
-.Dd December 18, 2026
+.Dd December 20, 2026
 .Dt LSEEK 2
 .Os
 .Sh NAME
@@ -92,7 +92,10 @@ If
 is
 .Dv SEEK_DATA ,
 the offset is set to the start of the next region of data at or after
-.Fa offset .
+.Fa offset ;
+an
+.Fa offset
+before the start of the file searches from the start.
 .It
 If
 .Fa whence
@@ -147,7 +150,7 @@ or
 .Dv SEEK_HOLE
 and
 .Fa offset
-is negative or at or past the end of the file, or
+is at or past the end of the file, or
 .Fa whence
 is
 .Dv SEEK_DATA

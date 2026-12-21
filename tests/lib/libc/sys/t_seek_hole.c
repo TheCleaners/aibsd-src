@@ -117,7 +117,6 @@ ATF_TC_BODY(seek_data_hole_errors, tc)
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 4096, SEEK_DATA) == -1);
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 4096, SEEK_HOLE) == -1);
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 1 << 20, SEEK_DATA) == -1);
-	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, -1, SEEK_DATA) == -1);
 	ATF_REQUIRE_EQ(lseek(fd, 0, SEEK_CUR), 10);
 	ATF_REQUIRE_ERRNO(EINVAL, lseek(fd, 0, 5) == -1);
 	ATF_REQUIRE(close(fd) == 0);
@@ -126,11 +125,31 @@ ATF_TC_BODY(seek_data_hole_errors, tc)
 	fd = mkfile(0, 0);
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 0, SEEK_DATA) == -1);
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 0, SEEK_HOLE) == -1);
+	/* before the start: no data, the hole at the end is at 0 */
+	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, -1, SEEK_DATA) == -1);
+	ATF_REQUIRE_EQ(lseek(fd, -1, SEEK_HOLE), 0);
 	ATF_REQUIRE(close(fd) == 0);
 
 	ATF_REQUIRE(pipe(p) == 0);
 	ATF_REQUIRE_ERRNO(ESPIPE, lseek(p[0], 0, SEEK_DATA) == -1);
 	ATF_REQUIRE_ERRNO(ESPIPE, lseek(p[0], 0, SEEK_HOLE) == -1);
+}
+
+ATF_TC(seek_data_hole_negative);
+ATF_TC_HEAD(seek_data_hole_negative, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "an offset before the start finds the first data and the first "
+	    "hole: POSIX wants the smallest such location not less than "
+	    "offset, and ENXIO only at or past the end");
+}
+ATF_TC_BODY(seek_data_hole_negative, tc)
+{
+	int fd = mkfile(4096, 4096);
+
+	ATF_REQUIRE_EQ(lseek(fd, -1, SEEK_DATA), 0);
+	ATF_REQUIRE_EQ(lseek(fd, -1000, SEEK_HOLE), 4096);
+	ATF_REQUIRE(close(fd) == 0);
 }
 
 ATF_TC(seek_data_hole_memfd);
@@ -157,6 +176,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, seek_data_hole);
 	ATF_TP_ADD_TC(tp, seek_data_hole_sparse);
 	ATF_TP_ADD_TC(tp, seek_data_hole_errors);
+	ATF_TP_ADD_TC(tp, seek_data_hole_negative);
 	ATF_TP_ADD_TC(tp, seek_data_hole_memfd);
 
 	return atf_no_error();

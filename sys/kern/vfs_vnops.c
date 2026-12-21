@@ -806,7 +806,14 @@ vn_write(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 
 	ioflag = IO_ADV_ENCODE(fp->f_advice) | IO_UNIT;
 	fflag = fp->f_flag;
-	if (vp->v_type == VREG && (fflag & O_APPEND))
+	/*
+	 * O_APPEND moves write(2) to the end, not pwrite(2), which writes
+	 * where it is told "regardless of whether O_APPEND is set" (POSIX).
+	 * A file system's append-only flag still refuses a positioned write
+	 * anywhere but at the end.
+	 */
+	if (vp->v_type == VREG && (fflag & O_APPEND) &&
+	    (flags & FOF_UPDATE_OFFSET))
 		ioflag |= IO_APPEND;
 	if (fflag & FNONBLOCK)
 		ioflag |= IO_NDELAY;
@@ -1282,16 +1289,26 @@ vn_seek(struct file *fp, off_t delta, int whence, off_t *newoffp, int flags)
 	 * answers FIOSEEKDATA/FIOSEEKHOLE (ZFS); it is asked first,
 	 * unlocked as ioctls are.  Others get the generic answer below.
 	 */
+	/*
+	 * An offset before the start searches from it (POSIX: the
+	 * smallest such location not less than offset).  A file system
+	 * that cannot answer falls back to the generic answer; any other
+	 * error is the call's.
+	 */
 	if ((whence == SEEK_DATA || whence == SEEK_HOLE) &&
-	    vp->v_type == VREG && delta >= 0) {
-		off_t off = delta;
+	    vp->v_type == VREG) {
+		off_t off = MAX(delta, 0);
 
 		error = VOP_IOCTL(vp,
 		    whence == SEEK_DATA ? FIOSEEKDATA : FIOSEEKHOLE,
 		    &off, 0, cred);
 		if (error == 0 && off >= 0)
 			holeoff = off;
-		else if (error == ENXIO)
+		else if (error == ENXIO && delta < 0 && whence == SEEK_HOLE)
+			holeoff = 0;	/* empty: the hole at its end */
+		else if (error != 0 && error != EPASSTHROUGH &&
+		    error != ENOTTY && error != EINVAL &&
+		    error != EOPNOTSUPP && error != ENODEV)
 			return error;
 	}
 
@@ -1348,11 +1365,13 @@ vn_seek(struct file *fp, off_t delta, int whence, off_t *newoffp, int flags)
 		error = VOP_GETATTR(vp, &vattr, cred);
 		if (error)
 			goto out;
-		if (delta < 0 || (uint64_t)delta >= vattr.va_size) {
+		if ((delta >= 0 && (uint64_t)delta >= vattr.va_size) ||
+		    (whence == SEEK_DATA && vattr.va_size == 0)) {
 			error = SET_ERROR(ENXIO);
 			goto out;
 		}
-		newoff = whence == SEEK_DATA ? delta : (off_t)vattr.va_size;
+		newoff = whence == SEEK_DATA ? MAX(delta, 0) :
+		    (off_t)vattr.va_size;
 		break;
 	default:
 		error = SET_ERROR(EINVAL);
