@@ -270,6 +270,8 @@ struct callout_cpu {
 	struct callout_circq cc_wheel[BUCKETS];	/* Queues of timeouts */
 	rb_tree_t	cc_tree;		/* TIMED callouts by c_key */
 	uint64_t	cc_armed;		/* cc_event's time, or ~0 */
+	int64_t		cc_rtbase;		/* boot time its REALTIME
+						   callouts were keyed by, ns */
 	char		cc_name1[12];
 	char		cc_name2[12];
 	struct cpu_info	*cc_cpu;
@@ -296,6 +298,8 @@ static struct callout_cpu ccb;
 
 #ifndef CRASH /* _KERNEL */
 static void	callout_softclock(void *);
+static int64_t	callout_rtbase(void);
+static void	callout_rebase(struct callout_cpu *);
 static void	callout_wait(callout_impl_t *, void *, kmutex_t *);
 static bool	callout_wait_locked(callout_impl_t *, kmutex_t *);
 
@@ -419,6 +423,7 @@ callout_cpu_init_lists(struct callout_cpu *cc)
 		CIRCQ_INIT(&cc->cc_wheel[b]);
 	rb_tree_init(&cc->cc_tree, &callout_tree_ops);
 	cc->cc_armed = UINT64_MAX;
+	cc->cc_rtbase = callout_rtbase();
 }
 
 /*
@@ -432,6 +437,65 @@ callout_nsecuptime(void)
 
 	nanouptime(&ts);
 	return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+/*
+ * CLOCK_REALTIME callouts.  A callout scheduled for a time of the
+ * realtime clock, nanoseconds since the Epoch, goes on the time tree
+ * like any other, keyed by the uptime that time stands for: the
+ * realtime deadline less the boot time its CPU keys realtime callouts
+ * by, cc_rtbase.  When the realtime clock is stepped, the boot time
+ * changes and callout_realtime_stepped() rebases each CPU: it moves
+ * the CPU's realtime callouts by the change, under the CPU's lock, so
+ * that they come due by the clock as it now reads; POSIX asks that of
+ * absolute timers and waits on CLOCK_REALTIME (clock_settime).  A
+ * realtime schedule rebases the CPU it takes first, so a new callout is
+ * keyed by the boot time as it is.  A callout due by the time it was
+ * scheduled for (key 0, a time before boot) stays due.  Only steps move
+ * them: adjtime(2) and NTP slew the rate, and the uptime clock follows.
+ * tests/models/kern/CalloutTime.tla is the model.
+ */
+static int64_t
+callout_rtbase(void)
+{
+	struct bintime bt;
+
+	getbinboottime(&bt);
+	return (int64_t)bt.sec * 1000000000 +
+	    (int64_t)(((uint64_t)1000000000 * (uint32_t)(bt.frac >> 32)) >> 32);
+}
+
+/*
+ * The uptime key of a realtime deadline on cc, rebased (cc_lock held).
+ * One that has passed by boot is due at once.
+ */
+static uint64_t
+callout_rt2uptime(struct callout_cpu *cc, uint64_t rtwhen)
+{
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	/*
+	 * KeyedByBase (tests/models/kern/CalloutTime.tla): keyed by
+	 * cc_rtbase.  A step after the caller's rebase moves this key
+	 * with the rest, when it takes this CPU's lock.
+	 */
+	if (cc->cc_rtbase < 0)
+		return rtwhen + (uint64_t)-cc->cc_rtbase;
+	if (rtwhen <= (uint64_t)cc->cc_rtbase)
+		return 0;
+	return rtwhen - (uint64_t)cc->cc_rtbase;
+}
+
+/* t moved by -delta, kept in [0, UINT64_MAX]; 0, due, stays due. */
+static uint64_t
+callout_shift(uint64_t t, int64_t delta)
+{
+
+	if (t == 0)
+		return 0;
+	if (delta > 0)
+		return t > (uint64_t)delta ? t - (uint64_t)delta : 0;
+	return t + (uint64_t)-delta < t ? UINT64_MAX : t + (uint64_t)-delta;
 }
 
 /* Ask cc's clockintr event for key (cc_lock held). */
@@ -1050,7 +1114,7 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 		if (__predict_false((c->c_flags & CALLOUT_TIMED) != 0)) {
 			/* From the time tree or the todo list to ticks. */
 			callout_unlink(c);
-			c->c_flags &= ~CALLOUT_TIMED;
+			c->c_flags &= ~(CALLOUT_TIMED | CALLOUT_REALTIME);
 			c->c_time = to_ticks + occ->cc_ticks;
 			CIRCQ_INSERT(&c->c_list, &occ->cc_todo);
 			CALLOUT_TODO_WAKE(occ, c->c_time);
@@ -1075,7 +1139,7 @@ callout_schedule_locked(callout_impl_t *c, kmutex_t *lock, int to_ticks)
 	 */
 	if (__predict_false((c->c_flags & CALLOUT_LOCKED) != 0))
 		(void)callout_cancel_exec(c, occ);
-	c->c_flags &= ~CALLOUT_TIMED;
+	c->c_flags &= ~(CALLOUT_TIMED | CALLOUT_REALTIME);
 
 	/*
 	 * A callout whose function is running stays with the CPU it
@@ -1159,19 +1223,25 @@ callout_schedule(callout_t *cs, int to_ticks)
  */
 static void
 callout_schedule_ns_locked(callout_impl_t *c, kmutex_t *lock, uint64_t when,
-    uint64_t slack)
+    uint64_t slack, bool realtime)
 {
 	struct callout_cpu *cc, *occ;
+	const uint64_t rtwhen = when;
 	uint64_t key;
 
 	KASSERT(c->c_func != NULL);
 	KASSERT((c->c_flags & CALLOUT_LOCKED) == 0 || callout_lock_owned(c));
 
+	occ = c->c_cpu;
+	c->c_flags &= ~(CALLOUT_FIRED | CALLOUT_INVOKING | CALLOUT_REALTIME);
+	if (realtime) {
+		c->c_flags |= CALLOUT_REALTIME;
+		callout_rebase(occ);
+		when = callout_rt2uptime(occ, rtwhen);
+	}
 	key = when + slack;
 	if (key < when)
 		key = UINT64_MAX;
-	occ = c->c_cpu;
-	c->c_flags &= ~(CALLOUT_FIRED | CALLOUT_INVOKING);
 
 	if ((c->c_flags & CALLOUT_PENDING) != 0) {
 		/*
@@ -1205,6 +1275,14 @@ callout_schedule_ns_locked(callout_impl_t *c, kmutex_t *lock, uint64_t when,
 		}
 	}
 
+	if (realtime && cc != occ) {
+		/* Keyed by the base of the CPU it goes to. */
+		callout_rebase(cc);
+		when = callout_rt2uptime(cc, rtwhen);
+		key = when + slack;
+		if (key < when)
+			key = UINT64_MAX;
+	}
 	c->c_flags |= CALLOUT_PENDING | CALLOUT_TIMED;
 	c->c_when = when;
 	c->c_key = key;
@@ -1230,7 +1308,7 @@ callout_reset_ns(callout_t *cs, uint64_t when, uint64_t slack,
 	SDT_PROBE4(sdt, kernel, callout, setfunc,  cs, func, arg, c->c_flags);
 	c->c_func = func;
 	c->c_arg = arg;
-	callout_schedule_ns_locked(c, lock, when, slack);
+	callout_schedule_ns_locked(c, lock, when, slack, false);
 }
 
 void
@@ -1242,7 +1320,112 @@ callout_schedule_ns(callout_t *cs, uint64_t when, uint64_t slack)
 	KASSERT(c->c_magic == CALLOUT_MAGIC);
 
 	lock = callout_lock(c);
-	callout_schedule_ns_locked(c, lock, when, slack);
+	callout_schedule_ns_locked(c, lock, when, slack, false);
+}
+
+/*
+ * As callout_reset_ns() and callout_schedule_ns(), for a time of a
+ * clock: CLOCK_MONOTONIC, nanoseconds of uptime, or CLOCK_REALTIME,
+ * nanoseconds since the Epoch, which runs when the realtime clock
+ * reads when, should it be stepped meanwhile.
+ */
+void
+callout_reset_clock(callout_t *cs, clockid_t clock, uint64_t when,
+    uint64_t slack, void (*func)(void *), void *arg)
+{
+	callout_impl_t *c = (callout_impl_t *)cs;
+	kmutex_t *lock;
+
+	KASSERT(c->c_magic == CALLOUT_MAGIC);
+	KASSERT(func != NULL);
+	KASSERT(clock == CLOCK_MONOTONIC || clock == CLOCK_REALTIME);
+
+	lock = callout_lock(c);
+	SDT_PROBE4(sdt, kernel, callout, setfunc,  cs, func, arg, c->c_flags);
+	c->c_func = func;
+	c->c_arg = arg;
+	callout_schedule_ns_locked(c, lock, when, slack,
+	    clock == CLOCK_REALTIME);
+}
+
+void
+callout_schedule_clock(callout_t *cs, clockid_t clock, uint64_t when,
+    uint64_t slack)
+{
+	callout_impl_t *c = (callout_impl_t *)cs;
+	kmutex_t *lock;
+
+	KASSERT(c->c_magic == CALLOUT_MAGIC);
+	KASSERT(clock == CLOCK_MONOTONIC || clock == CLOCK_REALTIME);
+
+	lock = callout_lock(c);
+	callout_schedule_ns_locked(c, lock, when, slack,
+	    clock == CLOCK_REALTIME);
+}
+
+/*
+ * Key cc's realtime callouts by the boot time as it is now (cc_lock
+ * held): those that came due go to the head of the tree, and the CPU's
+ * event is set by the head.  Callouts on the todo list are only moved;
+ * the soft interrupt looks at their time when it takes them.
+ */
+static void
+callout_rebase(struct callout_cpu *cc)
+{
+	struct callout_circq moved;
+	callout_impl_t *c, *next;
+	int64_t base, delta;
+
+	KASSERT(mutex_owned(cc->cc_lock));
+	base = callout_rtbase();
+	delta = base - cc->cc_rtbase;
+	if (delta == 0)
+		return;
+	cc->cc_rtbase = base;
+
+	/* Off the tree, as their keys change. */
+	CIRCQ_INIT(&moved);
+	for (c = RB_TREE_MIN(&cc->cc_tree); c != NULL; c = next) {
+		next = RB_TREE_NEXT(&cc->cc_tree, c);
+		if ((c->c_flags & CALLOUT_REALTIME) == 0)
+			continue;
+		rb_tree_remove_node(&cc->cc_tree, c);
+		c->c_flags &= ~CALLOUT_INTREE;
+		CIRCQ_INSERT(&c->c_list, &moved);
+	}
+	for (c = CIRCQ_EMPTY(&cc->cc_todo) ? NULL : CIRCQ_FIRST(&cc->cc_todo);
+	    c != NULL; c = CIRCQ_LAST(&c->c_list, &cc->cc_todo) ? NULL :
+	    CIRCQ_NEXT(&c->c_list)) {
+		if ((c->c_flags & CALLOUT_REALTIME) == 0)
+			continue;
+		c->c_when = callout_shift(c->c_when, delta);
+		c->c_key = callout_shift(c->c_key, delta);
+	}
+	while (!CIRCQ_EMPTY(&moved)) {
+		c = CIRCQ_FIRST(&moved);
+		CIRCQ_REMOVE(&c->c_list);
+		c->c_when = callout_shift(c->c_when, delta);
+		c->c_key = callout_shift(c->c_key, delta);
+		callout_tree_insert(cc, c);
+	}
+	callout_event_rearm(cc);
+}
+
+/* The realtime clock was stepped: rebase every CPU. */
+void
+callout_realtime_stepped(void)
+{
+	struct callout_cpu *cc;
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if ((cc = ci->ci_data.cpu_callout) == NULL)
+			continue;
+		mutex_spin_enter(cc->cc_lock);
+		callout_rebase(cc);
+		mutex_spin_exit(cc->cc_lock);
+	}
 }
 
 /*

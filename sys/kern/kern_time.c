@@ -498,6 +498,7 @@ nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
 {
 	struct timespec rmtstart, rmtend, t0, *t;
 	uint64_t when = 0;
+	clockid_t base = CLOCK_MONOTONIC;
 	int error, err, timo = 0;
 
 	/*
@@ -505,7 +506,7 @@ nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
 	 * sleep until a deadline in nanoseconds; the others, the CPU
 	 * time clocks, for ticks.
 	 */
-	error = ts2deadline(clock_id, flags, rqt, &when, &rmtstart);
+	error = ts2deadline(clock_id, flags, rqt, &base, &when, &rmtstart);
 	if (error == EOPNOTSUPP &&
 	    (clock_id & (CLOCK_THREAD_CPUTIME_ID | CLOCK_PROCESS_CPUTIME_ID))) {
 		/*
@@ -536,7 +537,7 @@ nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
 
 again:
 	if (when != 0)
-		error = kpause_ns("nanoslp", true, when, 0, NULL);
+		error = kpause_clock("nanoslp", true, base, when, 0, NULL);
 	else
 		error = kpause("nanoslp", true, timo, NULL);
 	if (error == EWOULDBLOCK)
@@ -563,7 +564,9 @@ again:
 			timespecclear(t);
 		if (error == 0 && timespecisset(t)) {
 			if (when != 0) {
-				when = tsdeadline(t);
+				/* A realtime deadline stays the deadline. */
+				if (base == CLOCK_MONOTONIC)
+					when = tsdeadline(t);
 				goto again;
 			}
 			timo = tstohz(t);
@@ -798,6 +801,7 @@ itimer_init(struct itimer * const it, const struct itimer_ops * const ops,
 	timespecclear(&it->it_time.it_value);
 	it->it_ops = ops;
 	it->it_clockid = id;
+	it->it_base = id;
 	it->it_overruns = 0;
 	it->it_dying = false;
 	if (!CLOCK_VIRTUAL_P(id)) {
@@ -952,21 +956,25 @@ itimer_arm_real(struct itimer * const it)
 	KASSERT(!callout_pending(&it->it_ch));
 
 	/*
-	 * The callout is due at the timer's value, in nanoseconds of
-	 * uptime: CLOCK_MONOTONIC is uptime, CLOCK_REALTIME the time
-	 * left from now.  A value in the past is due at once.
+	 * The callout is due at the timer's value, on the clock it is
+	 * kept in, it_base: uptime, or the realtime clock for an
+	 * absolute CLOCK_REALTIME timer, which comes due when that clock
+	 * reads its value, should it be stepped meanwhile.  A value in
+	 * the past is due at once.
 	 */
-	if (it->it_clockid == CLOCK_MONOTONIC &&
-	    value->tv_sec < ((time_t)1 << 33)) {
+	if (value->tv_sec < ((time_t)1 << 33)) {
 		when = timespec2ns(value);
-	} else {
-		if (it->it_clockid == CLOCK_MONOTONIC)
-			nanouptime(&now);
-		else
-			nanotime(&now);
-		timespecsub(value, &now, &left);
-		when = tsdeadline(&left);
+		if (when == 0)
+			when = 1;
+		callout_schedule_clock(&it->it_ch, it->it_base, when, 0);
+		return;
 	}
+	if (it->it_base == CLOCK_MONOTONIC)
+		nanouptime(&now);
+	else
+		nanotime(&now);
+	timespecsub(value, &now, &left);
+	when = tsdeadline(&left);
 	callout_schedule_ns(&it->it_ch, when, 0);
 }
 
@@ -999,7 +1007,7 @@ itimer_callout(void *arg)
 	 * The precise time: the callout runs at its deadline, and the
 	 * time of the last tick may still be before it.
 	 */
-	if (it->it_clockid == CLOCK_MONOTONIC) {
+	if (it->it_base == CLOCK_MONOTONIC) {
 		nanouptime(&now);
 	} else {
 		nanotime(&now);
@@ -1127,7 +1135,7 @@ itimer_gettime(const struct itimer *it, struct itimerspec *aits)
 		 * off.
 		 */
 		if (timespecisset(&aits->it_value)) {
-			if (it->it_clockid == CLOCK_REALTIME) {
+			if (it->it_base == CLOCK_REALTIME) {
 				nanotime(&now);
 			} else { /* CLOCK_MONOTONIC */
 				nanouptime(&now);
@@ -1580,12 +1588,16 @@ dotimer_settime(int timerid, struct itimerspec *value,
 	 */
 	if (timespecisset(&it->it_time.it_value)) {
 		if (!CLOCK_VIRTUAL_P(it->it_clockid)) {
+			/*
+			 * An absolute time is kept on the timer's clock;
+			 * a relative one in uptime, which a step of the
+			 * realtime clock does not move (POSIX
+			 * clock_settime()), with its reloads.
+			 */
+			it->it_base = (flags & TIMER_ABSTIME) != 0 ?
+			    it->it_clockid : CLOCK_MONOTONIC;
 			if ((flags & TIMER_ABSTIME) == 0) {
-				if (it->it_clockid == CLOCK_REALTIME) {
-					nanotime(&now);
-				} else { /* CLOCK_MONOTONIC */
-					nanouptime(&now);
-				}
+				nanouptime(&now);
 				if (!timespecaddok(&it->it_time.it_value,
 					&now)) {
 					error = SET_ERROR(EINVAL);
@@ -1881,7 +1893,9 @@ dosetitimer(struct proc *p, int which, struct itimerval *itvp)
 		/* XXX need to wrap in splclock for timecounters case? */
 		switch (which) {
 		case ITIMER_REAL:
-			nanotime(&now);
+			/* Relative: in uptime, not moved by clock steps. */
+			it->it_base = CLOCK_MONOTONIC;
+			nanouptime(&now);
 			if (!timespecaddok(&it->it_time.it_value, &now)) {
 				error = SET_ERROR(EINVAL);
 				goto out;

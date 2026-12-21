@@ -108,7 +108,7 @@ linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		queue_rcu_work_cb	
 linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work		9ab2e8aa1cec939773bdf8d7429b0ea34cde2340bf7c20583b7538fbe99b2791
 linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		cancel_work_wait		600aa05281b67a8a27011a8fd713f9734140a46cb27d03f51e3551518de9f806
 linux/RcuWork.tla	sys/external/bsd/common/linux/linux_work.c		work_awaits_rcu		d872ea791f9b3e3271f5f6b91ba305279725a40130ef71a44e0fbbc8df8c080d
-kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_schedule_locked		b4fd4215037f2b1e66b370773e59b26c11b0792c4060595e66a3360f87e89e73
+kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_schedule_locked		39858b23b2fa40160f48be1d008ebce716ef56c99cbddde891898e5ff5b7d1f4
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_halt		73ee1293d70a6203dd51588c4b8eef2bb21280d8c930867a869678374987dfe8
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_wait		93afae9fcdf6afa1a02c17532246d4da9e97876c85981eff7b6626832c7bc0df
 kern/CalloutMove.tla	sys/kern/kern_timeout.c		callout_softclock		6aca31920cf36fc6ce710fce550eb6c87ed30116c1a493830d8b80fff63d006e
@@ -209,7 +209,7 @@ kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		pserialize_defer		ec897f02
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		psz_defer_kick		d9d2c16331b9632575323cd9ffc1102285bf5b4120b6baf4f93fb88b3a03a98b
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		psz_defer_thread		cce25ad1969ff655a0255e49af785db4204e02e5b505e73d51e378f058f434bd
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_cancel_exec		ed23a317a90969aa156d3a7f988a3705fa24b01d9a9c79e0132c04bc2b6637a3
-kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_schedule_locked		b4fd4215037f2b1e66b370773e59b26c11b0792c4060595e66a3360f87e89e73
+kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_schedule_locked		39858b23b2fa40160f48be1d008ebce716ef56c99cbddde891898e5ff5b7d1f4
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_stop		5d201dc30099000220e71c3c8584e8996b373de9459e381d5e7591b0220bceae
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_halt		73ee1293d70a6203dd51588c4b8eef2bb21280d8c930867a869678374987dfe8
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_wait_locked		64a562e958c0c6b336ae84a1767e4bc0f83aed5b3a186c187c9c7730e125e8bd
@@ -310,11 +310,15 @@ kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockintr_cancel_locked		29e615cbd
 kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockqueue_rearm		432ebbffcacc71c786f28d0f4896b1dc22f19d34e52bdd63473808c04c0310d4
 kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockqueue_intrclock_reprogram		7aaf9ad261a11b482ff84afb2fbe09b07c3540c8c24d79c1e5c7d509cd6449b1
 kern/ClockIntr.tla	sys/kern/kern_clockintr.c		clockintr_kick		3f0ebfb409b8e10d3da35681cff3ce47ca58e18da77b68f4c7990af86e8730df
-kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_schedule_ns_locked		755485a1ca83da5c7973236d40b6ccf7ecab086cf2075d75496b066becb4f39d
+kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_schedule_ns_locked		7b1d62d31ecbf53b57e7f1ad630649903b110cb3d913d287a8bc3356e928bce5
 kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_softclock		6aca31920cf36fc6ce710fce550eb6c87ed30116c1a493830d8b80fff63d006e
 kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_tree_take_due		63c1d194e519171c1b64acdb2898e44eab72b9e81c0470c4b9904ace14aa0f9a
 kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_event_rearm		82aed7ccc1f5cb522c63928682867fb9bf150996cdbc81553c007cd5b62b7aa7
 kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_hardclock		f907e292025b2f4e388a7c3a1700df70ebec07fe5e9f18309aad9f3854ded50c
+kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_rebase		37211739253efcb01499cdfea62a74b528d39c5392e40d8264987291ba838ec4
+kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_rt2uptime		a8e9526ec72230d62cc5c569102fab6675a0624d0c2c11cb5be9b02976a73d06
+kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_shift		454b57a1bd6bfa0164255c0de1e61e7ba6b241a2d46b98ee3a2852313e97242e
+kern/CalloutTime.tla	sys/kern/kern_timeout.c		callout_realtime_stepped		3e3955df7b6063d9857c5f2c08c3ce942219a0df187a9dab812cddf9ab1443ce
 kern/TickIdle.tla	sys/kern/kern_clock.c		hardclock_keep		dca8e2088381c435e1872ca5d62afb1cf89415b582d45eaccd4309477d634301
 kern/TickIdle.tla	sys/kern/kern_clock.c		tick_raise		4383795d1f65624620608fb519a4349387c60a91b3fd41eac90beb5c731ecc5f
 kern/TickIdle.tla	sys/kern/kern_clock.c		getticks		8509a80932a61dca9b85994586ac937b62ce95c7874b4eb8001398713ff9b5b5
@@ -330,7 +334,7 @@ kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_cpu_current		3edb2c6b607fdbd7
 kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_todo_wake		29a6a7604208ba783e9efd4caa1fd8d05b19abdbde8c7c8044e9a9a3c0d867dd
 kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_idle_enter		d879823e1b386f9bf55f307e30ffe1f7406aafa99d591b69800a081095f8344a
 kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_idle_exit		b27d90ec23fd8a53ab8e30bc6a31dbed0c247d074858308bfefe7cd8d128e4d4
-kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_schedule_locked		b4fd4215037f2b1e66b370773e59b26c11b0792c4060595e66a3360f87e89e73
+kern/TickIdle.tla	sys/kern/kern_timeout.c		callout_schedule_locked		39858b23b2fa40160f48be1d008ebce716ef56c99cbddde891898e5ff5b7d1f4
 kern/TickIdle.tla	sys/kern/kern_clock.c		hardclock_bytime		597f41219c593f8a63ee5a15b5fd09125dd23113be7bcbb1e6bad948c3d4c801
 kern/TickIdle.tla	sys/kern/kern_tc.c		tc_retire		66ba74c4e00386b04b727f572762a3d756fbeea025ecb86e4586f5675c2eab48
 kern/TickIdle.tla	sys/kern/kern_clockintr.c		clockintr_windup_bound		86f4b87996f15b7fb5d7f6b245020cebf5da5855343bade830b707c4f4fb8ed3

@@ -292,6 +292,34 @@ kpause_ns(const char *wmesg, bool intr, uint64_t when, uint64_t slack,
 }
 
 /*
+ * kpause_clock: as kpause_ns, for a deadline of a clock (see
+ * sleepq_block_clock()).
+ */
+int
+kpause_clock(const char *wmesg, bool intr, clockid_t clock, uint64_t when,
+    uint64_t slack, kmutex_t *mtx)
+{
+	struct lwp *l = curlwp;
+	int error, nlocks;
+
+	KASSERT(when != 0);
+
+	if (sleepq_dontsleep(l))
+		return sleepq_abort(NULL, 0);
+
+	if (mtx != NULL)
+		mutex_exit(mtx);
+	nlocks = sleepq_enter(NULL, l, NULL);
+	sleepq_enqueue(NULL, l, wmesg, &kpause_syncobj, intr);
+	error = sleepq_block_clock(clock, when, slack, intr, &kpause_syncobj,
+	    nlocks);
+	if (mtx != NULL)
+		mutex_enter(mtx);
+
+	return error;
+}
+
+/*
  * OBSOLETE INTERFACE
  *
  * Make all LWPs sleeping on the specified identifier runnable.

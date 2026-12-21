@@ -32,8 +32,27 @@
  * tree what is not due after all, and at the end, under the lock,
  * schedules the event for the tree's earliest deadline plus slack.
  *
+ * Realtime callouts (callout_schedule_clock with CLOCK_REALTIME): the
+ * realtime clock is now + gbase, gbase the boot time, which a step of
+ * the clock (Step, tc_setclock) changes.  A realtime callout has a
+ * deadline rtdl on that clock and is keyed on its CPU's tree by
+ * rtdl - base, base the CPU's cc_rtbase, 0 if that is negative (due).
+ * A CPU is rebased (Rebase, callout_rebase) after a step: its base
+ * becomes gbase, its realtime callouts on the tree and the todo list
+ * move by the change (a key of 0 stays 0), and its event is set by the
+ * tree's head.  A realtime schedule rebases the CPU it takes first.
+ * Clocks is {FALSE} for uptime callouts only, {FALSE, TRUE} with
+ * realtime ones; the clock starts at MaxB \div 2 so that a step goes
+ * either way.
+ *
  * Checked:
  * - a callout's function never runs before its deadline (NoEarly);
+ * - a realtime callout never runs before the realtime clock reads its
+ *   deadline, unless that had passed when it was scheduled or its CPU
+ *   is not yet rebased after a step, a step concurrent with it
+ *   (RtNoEarly);
+ * - a pending realtime callout not yet due is keyed by its CPU's base
+ *   (KeyedByBase);
  * - when no soft interrupt is pending or running on a CPU, its event
  *   is due by every deadline plus slack on its tree (Covered), and
  *   armed is the event's time (ArmedTrue).
@@ -44,28 +63,49 @@
  *   starts and schedules the event for that at the end, missing
  *   callouts scheduled while it ran (Covered);
  * - "norecheck": the soft interrupt runs what it takes off the todo
- *   list without looking at its time again (NoEarly).
+ *   list without looking at its time again (NoEarly);
+ * - "norebase": a realtime schedule keys the callout by its CPU's base
+ *   without rebasing the CPU first: after a step back, a deadline
+ *   between the new and the old boot time is taken as passed
+ *   (RtNoEarly);
+ * - "noshift": a rebase takes the new base without moving the keys
+ *   (KeyedByBase);
+ * - "norearm": a rebase leaves the event where it was, later than the
+ *   keys a step forward brought nearer (Covered).
  *
  * Not modelled: the execution protocol of a running callout, its lock
  * and callout_halt() (CalloutLock.tla, CalloutMove.tla); tick
  * callouts and the wheel; the timer and the kick (ClockIntr.tla).
  *)
-EXTENDS Naturals, FiniteSets
+EXTENDS Integers, FiniteSets
 
-CONSTANTS CPUs, Callouts, MaxT, MaxD, Slack, Rounds, Variant
+CONSTANTS CPUs, Callouts, MaxT, MaxD, Slack, Rounds, Clocks, MaxB, Steps,
+          Variant
 
-Inf == MaxT + MaxD + Slack + 1
+Inf == MaxT + MaxD + Slack + 2 * MaxB + 1
 
 VARIABLES now, home, store, todo, dl, sl, armed, ev, softpend, sc, snap,
-          rounds, early
+          rounds, early, gbase, base, rt, rtdl, duesched, steps, rtearly
 
 vars == <<now, home, store, todo, dl, sl, armed, ev, softpend, sc, snap,
-          rounds, early>>
+          rounds, early, gbase, base, rt, rtdl, duesched, steps, rtearly>>
 
-Key(c) == dl[c] + sl[c]
-MinKey(S) == IF S = {} THEN Inf
-             ELSE CHOOSE k \in {Key(c) : c \in S} : \A c \in S : k <= Key(c)
+KeyD(c, D) == D[c] + sl[c]
+Key(c) == KeyD(c, dl)
+MinKeyD(S, D) == IF S = {} THEN Inf
+                 ELSE CHOOSE k \in {KeyD(c, D) : c \in S} :
+                          \A c \in S : k <= KeyD(c, D)
+MinKey(S) == MinKeyD(S, dl)
 Pending(c) == \E p \in CPUs : c \in store[p] \cup todo[p]
+
+Clamp(x) == IF x < 0 THEN 0 ELSE x
+(* callout_shift: moved by -delta, a key of 0 (due) stays 0. *)
+Shift(t, delta) == IF t = 0 THEN 0 ELSE Clamp(t - delta)
+(* The keys of p's realtime callouts once p is rebased. *)
+RebasedDl(p) ==
+    [c \in Callouts |->
+        IF rt[c] /\ c \in store[p] \cup todo[p] /\ Variant # "noshift"
+        THEN Shift(dl[c], gbase - base[p]) ELSE dl[c]]
 
 Init ==
     /\ now = 0
@@ -81,28 +121,76 @@ Init ==
     /\ snap = [p \in CPUs |-> Inf]
     /\ rounds = 0
     /\ early = FALSE
+    /\ gbase = MaxB \div 2
+    /\ base = [p \in CPUs |-> MaxB \div 2]
+    /\ rt = [c \in Callouts |-> FALSE]
+    /\ rtdl = [c \in Callouts |-> 0]
+    /\ duesched = [c \in Callouts |-> FALSE]
+    /\ steps = 0
+    /\ rtearly = FALSE
 
-(* callout_schedule_ns(c, now + d, s) from a thread on CPU t. *)
-Schedule(t, c, d, s) ==
+(*
+ * callout_schedule_ns(c, now + d, s), or callout_schedule_clock(c,
+ * CLOCK_REALTIME, rtnow + d, s) if r, from a thread on CPU t.  A
+ * realtime schedule rebases the CPU it takes (q), then keys the callout
+ * by q's base.
+ *)
+Schedule(t, c, d, s, r) ==
     /\ rounds < Rounds
     /\ rounds' = rounds + 1
     /\ now + d <= MaxT + MaxD
     /\ \E q \in (IF Pending(c) THEN {home[c]} ELSE {home[c], t}) :
-        LET k == now + d + s
+        LET rebase == r /\ Variant # "norebase" /\ base[q] # gbase
+            d0 == IF rebase THEN RebasedDl(q) ELSE dl
+            b == IF rebase THEN gbase ELSE base[q]
+            R == now + gbase + d
+            nd == IF r THEN Clamp(R - b) ELSE now + d
+            k == nd + s
             ontodo == c \in todo[q]
-            lazy == ontodo /\ now + d >= dl[c]
-            arm == ~lazy /\ Variant # "noarm" /\ k < armed[q]
+            lazy == ontodo /\ nd >= d0[c]
+            (* The event as the rebase left it. *)
+            arm0 == IF rebase /\ Variant # "norearm"
+                    THEN MinKeyD(store[q], d0) ELSE armed[q]
+            ev0 == IF rebase /\ Variant # "norearm"
+                   THEN MinKeyD(store[q], d0) ELSE ev[q]
+            arm == ~lazy /\ Variant # "noarm" /\ k < arm0
         IN /\ home' = [home EXCEPT ![c] = q]
-           /\ dl' = [dl EXCEPT ![c] = now + d]
+           /\ dl' = [d0 EXCEPT ![c] = nd]
            /\ sl' = [sl EXCEPT ![c] = s]
+           /\ base' = IF rebase THEN [base EXCEPT ![q] = gbase] ELSE base
+           /\ rt' = [rt EXCEPT ![c] = r]
+           /\ rtdl' = [rtdl EXCEPT ![c] = R]
+           /\ duesched' = [duesched EXCEPT ![c] = r /\ R <= now + gbase]
            /\ todo' = IF lazy THEN todo
                       ELSE [p \in CPUs |-> todo[p] \ {c}]
            /\ store' = IF lazy THEN store
                        ELSE [p \in CPUs |-> IF p = q THEN store[p] \cup {c}
                                             ELSE store[p] \ {c}]
-           /\ armed' = IF arm THEN [armed EXCEPT ![q] = k] ELSE armed
-           /\ ev' = IF arm THEN [ev EXCEPT ![q] = k] ELSE ev
-    /\ UNCHANGED <<now, softpend, sc, snap, early>>
+           /\ armed' = [armed EXCEPT ![q] = IF arm THEN k ELSE arm0]
+           /\ ev' = [ev EXCEPT ![q] = IF arm THEN k ELSE ev0]
+    /\ UNCHANGED <<now, softpend, sc, snap, early, gbase, steps, rtearly>>
+
+(* tc_setclock: the realtime clock is stepped to now + g. *)
+Step(g) ==
+    /\ steps < Steps
+    /\ steps' = steps + 1
+    /\ g # gbase
+    /\ gbase' = g
+    /\ UNCHANGED <<now, home, store, todo, dl, sl, armed, ev, softpend, sc,
+                   snap, rounds, early, base, rt, rtdl, duesched, rtearly>>
+
+(* callout_realtime_stepped rebases p (callout_rebase). *)
+Rebase(p) ==
+    /\ base[p] # gbase
+    /\ LET nd == RebasedDl(p)
+           m == MinKeyD(store[p], nd)
+       IN /\ dl' = nd
+          /\ armed' = IF Variant = "norearm" THEN armed
+                      ELSE [armed EXCEPT ![p] = m]
+          /\ ev' = IF Variant = "norearm" THEN ev ELSE [ev EXCEPT ![p] = m]
+    /\ base' = [base EXCEPT ![p] = gbase]
+    /\ UNCHANGED <<now, home, store, todo, sl, softpend, sc, snap, rounds,
+                   early, gbase, rt, rtdl, duesched, steps, rtearly>>
 
 (* callout_stop(c): off the tree or the todo list; the event stays. *)
 Stop(c) ==
@@ -111,7 +199,8 @@ Stop(c) ==
     /\ Pending(c)
     /\ store' = [p \in CPUs |-> store[p] \ {c}]
     /\ todo' = [p \in CPUs |-> todo[p] \ {c}]
-    /\ UNCHANGED <<now, home, dl, sl, armed, ev, softpend, sc, snap, early>>
+    /\ UNCHANGED <<now, home, dl, sl, armed, ev, softpend, sc, snap, early,
+                   gbase, base, rt, rtdl, duesched, steps, rtearly>>
 
 (* The clockintr event fires: its callback schedules the softint. *)
 Fire(p) ==
@@ -119,7 +208,7 @@ Fire(p) ==
     /\ ev' = [ev EXCEPT ![p] = Inf]
     /\ softpend' = [softpend EXCEPT ![p] = TRUE]
     /\ UNCHANGED <<now, home, store, todo, dl, sl, armed, sc, snap, rounds,
-                   early>>
+                   early, gbase, base, rt, rtdl, duesched, steps, rtearly>>
 
 (*
  * callout_softclock starts: it takes callouts off the tree in the
@@ -136,7 +225,8 @@ Start(p) ==
           /\ snap' = [snap EXCEPT ![p] = MinKey(store[p] \ due)]
     /\ softpend' = [softpend EXCEPT ![p] = FALSE]
     /\ sc' = [sc EXCEPT ![p] = "run"]
-    /\ UNCHANGED <<now, home, dl, sl, armed, ev, rounds, early>>
+    /\ UNCHANGED <<now, home, dl, sl, armed, ev, rounds, early,
+                   gbase, base, rt, rtdl, duesched, steps, rtearly>>
 
 (* It takes one callout off the todo list and runs it, or puts it back. *)
 Run(p, c) ==
@@ -145,9 +235,14 @@ Run(p, c) ==
     /\ IF dl[c] > now /\ Variant # "norecheck"
        THEN /\ store' = [store EXCEPT ![p] = store[p] \cup {c}]
             /\ early' = early
+            /\ rtearly' = rtearly
        ELSE /\ store' = store
             /\ early' = (early \/ dl[c] > now)
-    /\ UNCHANGED <<now, home, dl, sl, armed, ev, softpend, sc, snap, rounds>>
+            /\ rtearly' = (rtearly \/
+                    (rt[c] /\ ~duesched[c] /\ base[p] = gbase /\
+                     rtdl[c] > now + gbase))
+    /\ UNCHANGED <<now, home, dl, sl, armed, ev, softpend, sc, snap, rounds,
+                   gbase, base, rt, rtdl, duesched, steps>>
 
 (* The todo list is empty: schedule the event for the tree's minimum. *)
 End(p) ==
@@ -157,18 +252,22 @@ End(p) ==
           /\ ev' = [ev EXCEPT ![p] = m]
     /\ sc' = [sc EXCEPT ![p] = "idle"]
     /\ UNCHANGED <<now, home, store, todo, dl, sl, softpend, snap, rounds,
-                   early>>
+                   early, gbase, base, rt, rtdl, duesched, steps, rtearly>>
 
 Tick ==
     /\ now < MaxT
     /\ now' = now + 1
     /\ UNCHANGED <<home, store, todo, dl, sl, armed, ev, softpend, sc, snap,
-                   rounds, early>>
+                   rounds, early, gbase, base, rt, rtdl, duesched, steps,
+                   rtearly>>
 
 Next ==
     \/ Tick
-    \/ \E t \in CPUs, c \in Callouts, d \in 0..MaxD, s \in 0..Slack :
-        Schedule(t, c, d, s)
+    \/ \E t \in CPUs, c \in Callouts, d \in 0..MaxD, s \in 0..Slack,
+          r \in Clocks :
+        Schedule(t, c, d, s, r)
+    \/ \E g \in 0..MaxB : Step(g)
+    \/ \E p \in CPUs : Rebase(p)
     \/ \E c \in Callouts : Stop(c)
     \/ \E p \in CPUs : Fire(p) \/ Start(p) \/ End(p)
     \/ \E p \in CPUs, c \in Callouts : Run(p, c)
@@ -182,6 +281,12 @@ TypeOK ==
                                c \in store[p] \cup todo[p]}) <= 1
 
 NoEarly == ~early
+
+RtNoEarly == ~rtearly
+
+KeyedByBase ==
+    \A c \in Callouts :
+        (rt[c] /\ Pending(c) /\ dl[c] # 0) => dl[c] = rtdl[c] - base[home[c]]
 
 Quiet(p) == sc[p] = "idle" /\ ~softpend[p]
 

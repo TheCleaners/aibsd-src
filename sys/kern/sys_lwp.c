@@ -517,6 +517,7 @@ lwp_park(clockid_t clock_id, int flags, struct timespec *ts)
 {
 	int timo = 0, error;
 	uint64_t when = 0;
+	clockid_t base = CLOCK_MONOTONIC;
 	struct timespec start;
 	lwp_t *l;
 	bool timeremain = !(flags & TIMER_ABSTIME) && ts;
@@ -526,7 +527,7 @@ lwp_park(clockid_t clock_id, int flags, struct timespec *ts)
 	 * nanoseconds, other clocks for ticks.
 	 */
 	if (ts != NULL) {
-		error = ts2deadline(clock_id, flags, ts, &when,
+		error = ts2deadline(clock_id, flags, ts, &base, &when,
 		    timeremain ? &start : NULL);
 		if (error == EOPNOTSUPP) {
 			error = ts2timo(clock_id, flags, ts, &timo,
@@ -550,7 +551,8 @@ lwp_park(clockid_t clock_id, int flags, struct timespec *ts)
 	}
 	sleepq_enqueue(NULL, l, "parked", &lwp_park_syncobj, true);
 	if (when != 0)
-		error = sleepq_block_ns(when, 0, true, &lwp_park_syncobj, 0);
+		error = sleepq_block_clock(base, when, 0, true,
+		    &lwp_park_syncobj, 0);
 	else
 		error = sleepq_block(timo, true, &lwp_park_syncobj, 0);
 	switch (error) {

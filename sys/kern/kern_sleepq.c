@@ -343,11 +343,14 @@ sleepq_uncatch(lwp_t *l)
  *	timo is a timeout in ticks.  timo = 0 specifies an infinite timeout.
  *	sleepq_block_ns() takes a deadline instead: not before when,
  *	nanoseconds of uptime (callout_nsecuptime()), and by when + slack
- *	as far as the timer goes.
+ *	as far as the timer goes.  sleepq_block_clock() takes the clock
+ *	of the deadline: CLOCK_MONOTONIC for uptime, or CLOCK_REALTIME
+ *	for nanoseconds since the Epoch, which ends the sleep when the
+ *	realtime clock reads when, should it be stepped meanwhile.
  */
 static int
-sleepq_block1(int timo, uint64_t when, uint64_t slack, bool catch_p,
-    syncobj_t *syncobj, int nlocks)
+sleepq_block1(int timo, clockid_t clock, uint64_t when, uint64_t slack,
+    bool catch_p, syncobj_t *syncobj, int nlocks)
 {
 	const bool timed = timo != 0 || when != 0;
 	const int mask = LW_CANCELLED|LW_WEXIT|LW_WCORE|LW_PENDSIG;
@@ -398,7 +401,8 @@ sleepq_block1(int timo, uint64_t when, uint64_t slack, bool catch_p,
 			callout_schedule(&l->l_timeout_ch, timo);
 		} else if (when) {
 			l->l_flag &= ~LW_STIMO;
-			callout_schedule_ns(&l->l_timeout_ch, when, slack);
+			callout_schedule_clock(&l->l_timeout_ch, clock, when,
+			    slack);
 		}
 		l->l_boostpri = l->l_syncobj->sobj_boostpri;
 		spc_lock(l->l_cpu);
@@ -466,7 +470,8 @@ int
 sleepq_block(int timo, bool catch_p, syncobj_t *syncobj, int nlocks)
 {
 
-	return sleepq_block1(timo, 0, 0, catch_p, syncobj, nlocks);
+	return sleepq_block1(timo, CLOCK_MONOTONIC, 0, 0, catch_p, syncobj,
+	    nlocks);
 }
 
 int
@@ -475,7 +480,18 @@ sleepq_block_ns(uint64_t when, uint64_t slack, bool catch_p,
 {
 
 	KASSERT(when != 0);
-	return sleepq_block1(0, when, slack, catch_p, syncobj, nlocks);
+	return sleepq_block1(0, CLOCK_MONOTONIC, when, slack, catch_p,
+	    syncobj, nlocks);
+}
+
+int
+sleepq_block_clock(clockid_t clock, uint64_t when, uint64_t slack,
+    bool catch_p, syncobj_t *syncobj, int nlocks)
+{
+
+	KASSERT(when != 0);
+	KASSERT(clock == CLOCK_MONOTONIC || clock == CLOCK_REALTIME);
+	return sleepq_block1(0, clock, when, slack, catch_p, syncobj, nlocks);
 }
 
 /*

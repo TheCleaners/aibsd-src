@@ -28,13 +28,14 @@
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
 .\" ------------------------------------------------------------
-.Dd December 12, 2026
+.Dd December 21, 2026
 .Dt KPAUSE 9
 .Os
 .\" ------------------------------------------------------------
 .Sh NAME
 .Nm kpause ,
-.Nm kpause_ns
+.Nm kpause_ns ,
+.Nm kpause_clock
 .Nd make the calling LWP sleep
 .\" ------------------------------------------------------------
 .Sh SYNOPSIS
@@ -47,6 +48,10 @@
 .Fn kpause_ns \
 "const char *wmesg" "bool intr" "uint64_t when" "uint64_t slack" \
 "kmutex_t *mtx"
+.Ft int
+.Fn kpause_clock \
+"const char *wmesg" "bool intr" "clockid_t clock" "uint64_t when" \
+"uint64_t slack" "kmutex_t *mtx"
 .\" ------------------------------------------------------------
 .Sh DESCRIPTION
 .Fn kpause
@@ -102,6 +107,21 @@ and no later than
 .Fa when No + Fa slack
 as far as the clock interrupt hardware allows; see
 .Xr callout_schedule_ns 9 .
+.It Fa clock
+For
+.Fn kpause_clock ,
+the clock of
+.Fa when :
+.Dv CLOCK_MONOTONIC
+for nanoseconds of uptime, as
+.Fn kpause_ns ,
+or
+.Dv CLOCK_REALTIME
+for nanoseconds since the Epoch, which ends the sleep when the realtime
+clock reads
+.Fa when ,
+should it be stepped meanwhile; see
+.Xr callout_schedule_clock 9 .
 .It Fa mtx
 Convenience and symmetry with other synchronization operations.
 If not

@@ -106,6 +106,7 @@ struct itimer {
 	const struct itimer_ops *it_ops;
 	struct itimerspec it_time;
 	clockid_t it_clockid;
+	clockid_t it_base;	/* clock of a non-virtual it_value */
 	int	it_overruns;	/* Overruns currently accumulating */
 	bool	it_dying;
 };
@@ -188,9 +189,10 @@ void	getmicroboottime(struct timeval *);
 
 /* Other functions */
 int	ts2timo(clockid_t, int, struct timespec *, int *, struct timespec *);
-int	ts2deadline(clockid_t, int, const struct timespec *, uint64_t *,
-	    struct timespec *);
+int	ts2deadline(clockid_t, int, const struct timespec *, clockid_t *,
+	    uint64_t *, struct timespec *);
 uint64_t tsdeadline(const struct timespec *);
+uint64_t deadline_uptime(clockid_t, uint64_t);
 void	adjtime1(const struct timeval *, struct timeval *, struct proc *);
 int	clock_getres1(clockid_t, struct timespec *);
 int	clock_gettime1(clockid_t, struct timespec *);

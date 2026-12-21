@@ -291,6 +291,31 @@ cv_timedwait_sig_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when,
 	return error;
 }
 
+/*
+ * cv_timedwait_sig_clock:
+ *
+ *	As cv_timedwait_sig_ns, for a deadline of a clock: CLOCK_MONOTONIC,
+ *	nanoseconds of uptime, or CLOCK_REALTIME, nanoseconds since the
+ *	Epoch, which ends the wait when the realtime clock reads when,
+ *	should it be stepped meanwhile.
+ */
+int
+cv_timedwait_sig_clock(kcondvar_t *cv, kmutex_t *mtx, clockid_t clock,
+    uint64_t when, uint64_t slack)
+{
+	lwp_t *l = curlwp;
+	int error, nlocks;
+
+	KASSERT(mutex_owned(mtx));
+	KASSERT(when != 0);
+
+	nlocks = cv_enter(cv, mtx, l, true);
+	error = sleepq_block_clock(clock, when, slack, true, &cv_syncobj,
+	    nlocks);
+	mutex_enter(mtx);
+	return error;
+}
+
 /* A bintime in nanoseconds, cut at 2^33 seconds. */
 static uint64_t
 cv_bintime2ns(const struct bintime *bt)

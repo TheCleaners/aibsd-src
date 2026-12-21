@@ -436,6 +436,15 @@ cv_timedwait_sig_ns(kcondvar_t *cv, kmutex_t *mtx, uint64_t when,
 	return cv_timedwait_ns(cv, mtx, when, slack);
 }
 
+/* The realtime clock is not stepped under a waiting rump kernel. */
+int
+cv_timedwait_sig_clock(kcondvar_t *cv, kmutex_t *mtx, clockid_t clock,
+    uint64_t when, uint64_t slack)
+{
+
+	return cv_timedwait_ns(cv, mtx, deadline_uptime(clock, when), slack);
+}
+
 void
 cv_signal(kcondvar_t *cv)
 {

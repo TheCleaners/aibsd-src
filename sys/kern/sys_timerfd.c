@@ -631,14 +631,14 @@ do_timerfd_settime(struct lwp *l, int fd, int flags,
 	 * to zero or lets it go negative.
 	 * XXXJRT re-factor.
 	 */
+	/* Relative values run in uptime, absolute on the timer's clock. */
+	it->it_base = (flags & TFD_TIMER_ABSTIME) != 0 ? it->it_clockid :
+	    CLOCK_MONOTONIC;
 	if (timespecisset(&it->it_time.it_value) &&
 	    (flags & TFD_TIMER_ABSTIME) == 0) {
 		struct timespec now;
-		if (it->it_clockid == CLOCK_REALTIME) {
-			nanotime(&now);
-		} else { /* CLOCK_MONOTONIC */
-			nanouptime(&now);
-		}
+
+		nanouptime(&now);
 		timespecadd(&it->it_time.it_value, &now,
 		    &it->it_time.it_value);
 	}

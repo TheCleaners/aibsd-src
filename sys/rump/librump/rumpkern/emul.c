@@ -179,6 +179,15 @@ kpause_ns(const char *wmesg, bool intr, uint64_t when, uint64_t slack,
 	return 0;
 }
 
+int
+kpause_clock(const char *wmesg, bool intr, clockid_t clock, uint64_t when,
+    uint64_t slack, kmutex_t *mtx)
+{
+
+	return kpause_ns(wmesg, intr, deadline_uptime(clock, when), slack,
+	    mtx);
+}
+
 vaddr_t
 calc_cache_size(vsize_t vasz, int pct, int va_pct)
 {

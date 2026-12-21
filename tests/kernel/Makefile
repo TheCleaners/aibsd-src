@@ -7,6 +7,7 @@ NOMAN=		# defined
 TESTSDIR=	${TESTSBASE}/kernel
 
 TESTS_SUBDIRS+=	kqueue
+TESTS_C+=	t_clock_step
 TESTS_C+=	t_cloexec
 TESTS_C+=	t_clofork
 #TESTS_C+=	t_epoll
@@ -100,6 +101,7 @@ LDADD.t_fdrestart+=	-lrumpnet
 LDADD.t_fdrestart+=	${LIBRUMPBASE}
 
 LDADD.t_mqueue+= -lrt
+LDADD.t_clock_step+=	-lrt -lpthread
 
 LDADD.t_unmount+=	-lrumpfs_tmpfs
 LDADD.t_unmount+=	${LIBRUMPBASE}

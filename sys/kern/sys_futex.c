@@ -981,8 +981,16 @@ futex_wait(struct futex_wait *fw, const struct timespec *deadline,
 			 * timeout ourselves on the next iteration of
 			 * the loop, on the futex's own clock.
 			 */
-			error = cv_timedwait_sig_ns(&fw->fw_cv, &fw->fw_lock,
-			    tsdeadline(&ts), 0);
+			if (clkid == CLOCK_REALTIME &&
+			    deadline->tv_sec < ((time_t)1 << 33)) {
+				/* Due when the realtime clock reads it. */
+				error = cv_timedwait_sig_clock(&fw->fw_cv,
+				    &fw->fw_lock, CLOCK_REALTIME,
+				    timespec2ns(deadline), 0);
+			} else {
+				error = cv_timedwait_sig_ns(&fw->fw_cv,
+				    &fw->fw_lock, tsdeadline(&ts), 0);
+			}
 			if (error == EWOULDBLOCK)
 				error = 0;
 		} else {
@@ -1243,6 +1251,11 @@ futex_func_wait(bool shared, int *uaddr, int cmpval, int bitset,
 	if (timeout == NULL || (clkflags & TIMER_ABSTIME) == TIMER_ABSTIME) {
 		deadline = timeout;
 	} else {
+		/*
+		 * A relative timeout runs in uptime, whatever the
+		 * clock: a step of the realtime clock does not move it.
+		 */
+		clkid = CLOCK_MONOTONIC;
 		error = clock_gettime1(clkid, &ts);
 		if (error)
 			return error;

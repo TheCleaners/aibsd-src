@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 12, 2026
+.Dd December 21, 2026
 .Dt CONDVAR 9
 .Os
 .Sh NAME
@@ -43,6 +43,7 @@
 .Nm cv_timedwaitbt_sig ,
 .Nm cv_timedwait_ns ,
 .Nm cv_timedwait_sig_ns ,
+.Nm cv_timedwait_sig_clock ,
 .Nm cv_signal ,
 .Nm cv_broadcast ,
 .Nm cv_has_waiters
@@ -73,6 +74,9 @@
 .Ft int
 .Fn cv_timedwait_sig_ns "kcondvar_t *cv" "kmutex_t *mtx" "uint64_t when" \
 "uint64_t slack"
+.Ft int
+.Fn cv_timedwait_sig_clock "kcondvar_t *cv" "kmutex_t *mtx" "clockid_t clock" \
+"uint64_t when" "uint64_t slack"
 .Ft void
 .Fn cv_signal "kcondvar_t *cv"
 .Ft void
@@ -291,6 +295,19 @@ as far as the clock interrupt hardware allows; see
 A caller that waits in a loop keeps the same
 .Fa when ,
 so that the waits add up to the timeout it was given.
+.It Fn cv_timedwait_sig_clock "cv" "mtx" "clock" "when" "slack"
+.Pp
+As per
+.Fn cv_timedwait_sig_ns ,
+for a deadline of a clock:
+.Dv CLOCK_MONOTONIC
+for nanoseconds of uptime, or
+.Dv CLOCK_REALTIME
+for nanoseconds since the Epoch, which ends the wait when the realtime
+clock reads
+.Fa when ,
+should it be stepped meanwhile; see
+.Xr callout_schedule_clock 9 .
 .It Fn cv_signal "cv"
 .Pp
 Awaken one LWP waiting on the specified condition variable.

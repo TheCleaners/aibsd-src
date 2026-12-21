@@ -988,6 +988,7 @@ do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, clockid_t clock_id,
 {
 	int fd, error, timeo;
 	uint64_t when;
+	clockid_t base = CLOCK_MONOTONIC;
 	ksem_t *ks;
 
 	error = ksem_get(id, &ks, &fd);
@@ -1005,7 +1006,7 @@ do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, clockid_t clock_id,
 			 * allows, else for ticks.
 			 */
 			error = ts2deadline(clock_id, TIMER_ABSTIME, abstime,
-			    &when, NULL);
+			    &base, &when, NULL);
 			if (error == EOPNOTSUPP)
 				error = ts2timo(clock_id, TIMER_ABSTIME,
 				    abstime, &timeo, NULL);
@@ -1017,8 +1018,8 @@ do_ksem_wait(lwp_t *l, intptr_t id, bool try_p, clockid_t clock_id,
 		if (try_p)
 			error = SET_ERROR(EAGAIN);
 		else if (when != 0)
-			error = cv_timedwait_sig_ns(&ks->ks_cv, &ks->ks_lock,
-			    when, 0);
+			error = cv_timedwait_sig_clock(&ks->ks_cv,
+			    &ks->ks_lock, base, when, 0);
 		else
 			error = cv_timedwait_sig(&ks->ks_cv, &ks->ks_lock,
 			    timeo);

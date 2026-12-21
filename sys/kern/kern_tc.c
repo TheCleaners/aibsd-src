@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_tc.c,v 1.80 2026/01/04 01:54:31 riastradh Exp $
 #include <sys/param.h>
 
 #include <sys/atomic.h>
+#include <sys/callout.h>
 #include <sys/evcnt.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
@@ -994,6 +995,9 @@ tc_setclock(const struct timespec *ts)
 	timebase.gen++;		/* commit change */
 	tc_windup();
 	mutex_spin_exit(&timecounter_lock);
+
+	/* Callouts for times of the realtime clock come due by it now. */
+	callout_realtime_stepped();
 
 	if (timestepwarnings) {
 		bintime2timespec(&bt2, &ts2);

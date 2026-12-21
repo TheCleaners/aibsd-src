@@ -66,6 +66,8 @@ void	sleepq_changepri(lwp_t *, pri_t);
 void	sleepq_lendpri(lwp_t *, pri_t);
 int	sleepq_block(int, bool, const struct syncobj *, int);
 int	sleepq_block_ns(uint64_t, uint64_t, bool, const struct syncobj *, int);
+int	sleepq_block_clock(clockid_t, uint64_t, uint64_t, bool,
+	    const struct syncobj *, int);
 
 #ifdef _KERNEL
 

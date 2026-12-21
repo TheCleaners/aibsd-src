@@ -51,6 +51,8 @@ int	cv_timedwait(kcondvar_t *, struct kmutex *, int);
 int	cv_timedwait_sig(kcondvar_t *, struct kmutex *, int);
 int	cv_timedwait_ns(kcondvar_t *, struct kmutex *, uint64_t, uint64_t);
 int	cv_timedwait_sig_ns(kcondvar_t *, struct kmutex *, uint64_t, uint64_t);
+int	cv_timedwait_sig_clock(kcondvar_t *, struct kmutex *, clockid_t,
+	    uint64_t, uint64_t);
 int	cv_timedwaitbt(kcondvar_t *, struct kmutex *, struct bintime *,
 	    const struct bintime *);
 int	cv_timedwaitbt_sig(kcondvar_t *, struct kmutex *, struct bintime *,

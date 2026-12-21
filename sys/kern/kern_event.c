@@ -1324,10 +1324,13 @@ struct filt_timer {
 #define	FILT_TIMER_MAX		(((uint64_t)1 << 33) * 1000000000)
 
 static int
-filt_timercompute(struct kevent *kev, uint64_t *firstp, uint64_t *periodp)
+filt_timercompute(struct kevent *kev, uint64_t *firstp, uint64_t *periodp,
+    uint64_t *rtwhenp)
 {
 	struct timespec ts;
 	uint64_t ns;
+
+	*rtwhenp = 0;
 
 	if (kev->fflags & ~(NOTE_TIMER_UNITMASK | NOTE_ABSTIME)) {
 		return SET_ERROR(EINVAL);
@@ -1382,6 +1385,13 @@ filt_timercompute(struct kevent *kev, uint64_t *firstp, uint64_t *periodp)
 			*firstp = 0;
 			return 0;
 		}
+
+		/*
+		 * Due when the realtime clock reads the deadline,
+		 * should it be stepped meanwhile.
+		 */
+		if (deadline.tv_sec < ((time_t)1 << 33))
+			*rtwhenp = timespec2ns(&deadline);
 
 		/* Calculate how much time is left. */
 		timespecsub(&deadline, &ts, &ts);
@@ -1441,7 +1451,8 @@ filt_timerexpire(void *knx)
 }
 
 static inline void
-filt_timerstart(struct knote *kn, uint64_t first, uint64_t period)
+filt_timerstart(struct knote *kn, uint64_t first, uint64_t period,
+    uint64_t rtwhen)
 {
 	struct filt_timer *ft = kn->kn_hook;
 
@@ -1453,8 +1464,14 @@ filt_timerstart(struct knote *kn, uint64_t first, uint64_t period)
 		kn->kn_data = 1;
 	} else {
 		ft->ft_next = callout_nsecuptime() + first;
-		callout_reset_ns(&ft->ft_callout, ft->ft_next, 0,
-		    filt_timerexpire, kn);
+		if (rtwhen != 0) {
+			KASSERT(period == 0);
+			callout_reset_clock(&ft->ft_callout, CLOCK_REALTIME,
+			    rtwhen, 0, filt_timerexpire, kn);
+		} else {
+			callout_reset_ns(&ft->ft_callout, ft->ft_next, 0,
+			    filt_timerexpire, kn);
+		}
 	}
 }
 
@@ -1463,7 +1480,7 @@ filt_timerattach(struct knote *kn)
 {
 	struct filt_timer *ft;
 	struct kqueue *kq;
-	uint64_t first, period;
+	uint64_t first, period, rtwhen;
 	int error;
 
 	struct kevent kev = {
@@ -1472,7 +1489,7 @@ filt_timerattach(struct knote *kn)
 		.data = kn->kn_sdata,
 	};
 
-	error = filt_timercompute(&kev, &first, &period);
+	error = filt_timercompute(&kev, &first, &period, &rtwhen);
 	if (error) {
 		return error;
 	}
@@ -1492,7 +1509,7 @@ filt_timerattach(struct knote *kn)
 	KASSERT(kn->kn_sfflags == kev.fflags);
 	kn->kn_hook = ft;
 
-	filt_timerstart(kn, first, period);
+	filt_timerstart(kn, first, period, rtwhen);
 
 	mutex_spin_exit(&kq->kq_lock);
 
@@ -1528,7 +1545,7 @@ filt_timertouch(struct knote *kn, struct kevent *kev, long type)
 {
 	struct kqueue *kq = kn->kn_kq;
 	struct filt_timer *ft;
-	uint64_t first, period;
+	uint64_t first, period, rtwhen;
 	int error;
 
 	KASSERT(mutex_owned(&kq->kq_lock));
@@ -1557,14 +1574,14 @@ filt_timertouch(struct knote *kn, struct kevent *kev, long type)
 		knote_deactivate_locked(kn);
 		kn->kn_data = 0;
 
-		error = filt_timercompute(kev, &first, &period);
+		error = filt_timercompute(kev, &first, &period, &rtwhen);
 		if (error) {
 			return error;
 		}
 		kn->kn_sdata = kev->data;
 		kn->kn_flags = kev->flags;
 		kn->kn_sfflags = kev->fflags;
-		filt_timerstart(kn, first, period);
+		filt_timerstart(kn, first, period, rtwhen);
 		break;
 
 	case EVENT_PROCESS:

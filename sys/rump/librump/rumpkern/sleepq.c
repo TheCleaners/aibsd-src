@@ -129,6 +129,15 @@ sleepq_block_ns(uint64_t when, uint64_t slack __unused, bool catch,
 	return sleepq_block1(0, when, nlocks);
 }
 
+int
+sleepq_block_clock(clockid_t clock, uint64_t when, uint64_t slack __unused,
+    bool catch, syncobj_t *syncobj __unused, int nlocks)
+{
+
+	KASSERT(when != 0);
+	return sleepq_block1(0, deadline_uptime(clock, when), nlocks);
+}
+
 void
 sleepq_wake(sleepq_t *sq, wchan_t wchan, u_int expected, kmutex_t *mp)
 {

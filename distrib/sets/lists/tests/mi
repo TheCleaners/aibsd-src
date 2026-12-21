@@ -2327,6 +2327,7 @@
 ./usr/tests/kernel/posix_spawn/t_fileactions		tests-obsolete		obsolete
 ./usr/tests/kernel/posix_spawn/t_spawn			tests-obsolete		obsolete
 ./usr/tests/kernel/posix_spawn/t_spawnattr		tests-obsolete		obsolete
+./usr/tests/kernel/t_clock_step				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_cloexec				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_clofork				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_epoll				tests-obsolete		obsolete

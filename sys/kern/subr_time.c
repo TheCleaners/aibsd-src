@@ -262,16 +262,19 @@ tsdeadline(const struct timespec *left)
 
 /*
  * ts2deadline: as ts2timo, but the deadline rather than ticks, for the
- * clocks that run with uptime or are stepped against it.  An absolute
- * CLOCK_MONOTONIC time is the deadline itself; otherwise the deadline
- * is the time left from now, and should CLOCK_REALTIME be stepped
- * meanwhile, the caller finds time left, or none, when it wakes.
- * EOPNOTSUPP for other clocks: those go by ts2timo.  ts is not
- * changed.
+ * clocks that run with uptime or are stepped against it, and the clock
+ * the deadline is of (sleepq_block_clock(), cv_timedwait_sig_clock(),
+ * kpause_clock()).  An absolute CLOCK_MONOTONIC time is the deadline
+ * itself, in uptime.  An absolute CLOCK_REALTIME time is a deadline
+ * of the realtime clock: it comes due when that clock reads it, should
+ * the clock be stepped meanwhile, as POSIX asks of clock_settime().
+ * A relative time is the time left from now, in uptime: a step of the
+ * realtime clock does not change it.  EOPNOTSUPP for other clocks:
+ * those go by ts2timo.  ts is not changed.
  */
 int
 ts2deadline(clockid_t clock_id, int flags, const struct timespec *ts,
-    uint64_t *whenp, struct timespec *start)
+    clockid_t *basep, uint64_t *whenp, struct timespec *start)
 {
 	struct timespec now, left;
 	int error;
@@ -298,10 +301,32 @@ ts2deadline(clockid_t clock_id, int flags, const struct timespec *ts,
 	if (left.tv_sec < 0 || (left.tv_sec == 0 && left.tv_nsec == 0))
 		return SET_ERROR(ETIMEDOUT);
 
-	if (clock_id == CLOCK_MONOTONIC && (flags & TIMER_ABSTIME) != 0 &&
-	    ts->tv_sec < TSDEADLINE_MAX)
+	*basep = CLOCK_MONOTONIC;
+	if ((flags & TIMER_ABSTIME) != 0 && ts->tv_sec < TSDEADLINE_MAX) {
+		/* Past now, so not zero. */
+		if (clock_id == CLOCK_REALTIME)
+			*basep = CLOCK_REALTIME;
 		*whenp = timespec2ns(ts);
-	else
+	} else
 		*whenp = tsdeadline(&left);
 	return 0;
+}
+
+/*
+ * The uptime that a deadline of a clock stands for now: for whoever
+ * cannot follow a step of the realtime clock.
+ */
+uint64_t
+deadline_uptime(clockid_t clock, uint64_t when)
+{
+	struct timespec ts;
+	uint64_t now, rt;
+
+	if (clock == CLOCK_MONOTONIC)
+		return when;
+	KASSERT(clock == CLOCK_REALTIME);
+	now = callout_nsecuptime();
+	nanotime(&ts);
+	rt = timespec2ns(&ts);
+	return when <= rt ? now : now + (when - rt);
 }

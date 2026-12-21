@@ -265,7 +265,8 @@ MLINKS+=callout.9 callout_init.9 callout.9 callout_destroy.9 \
 	callout.9 timeout.9 callout.9 untimeout.9 \
 	callout.9 callout_halt.9 callout.9 callout_lock_barrier.9 \
 	callout.9 callout_lock_held.9 callout.9 callout_schedule_ns.9 \
-	callout.9 callout_reset_ns.9 callout.9 callout_nsecuptime.9
+	callout.9 callout_reset_ns.9 callout.9 callout_nsecuptime.9 \
+	callout.9 callout_schedule_clock.9 callout.9 callout_reset_clock.9
 MLINKS+=cardbus.9 cardbus_attach_card.9 \
 	cardbus.9 cardbus_detach_card.9 \
 	cardbus.9 cardbus_function_enable.9 \
@@ -316,7 +317,7 @@ MLINKS+=condvar.9 cv.9 condvar.9 cv_init.9 condvar.9 cv_destroy.9 \
 	condvar.9 cv_timedwait.9 condvar.9 cv_timedwait_sig.9 \
 	condvar.9 cv_signal.9 condvar.9 cv_broadcast.9 \
 	condvar.9 cv_has_waiters.9 condvar.9 cv_timedwait_ns.9 \
-	condvar.9 cv_timedwait_sig_ns.9
+	condvar.9 cv_timedwait_sig_ns.9 condvar.9 cv_timedwait_sig_clock.9
 MLINKS+=cons.9 cnbell.9 cons.9 cngetc.9 cons.9 cngetsn.9 cons.9 cnpollc.9 \
 	cons.9 cnputc.9
 MLINKS+=copy.9 copyin.9 copy.9 copyout.9 copy.9 copystr.9 \
@@ -509,7 +510,7 @@ MLINKS+=kmem.9 kmem_alloc.9 \
 	kmem.9 kmem_tmpbuf_alloc.9 \
 	kmem.9 kmem_tmpbuf_free.9
 MAN+=	kpreempt.9
-MLINKS+=kpause.9 kpause_ns.9
+MLINKS+=kpause.9 kpause_ns.9 kpause.9 kpause_clock.9
 MLINKS+=kpreempt.9 kpreempt_disable.9 \
 	kpreempt.9 kpreempt_disabled.9 \
 	kpreempt.9 kpreempt_enable.9

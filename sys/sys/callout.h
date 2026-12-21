@@ -62,6 +62,7 @@ typedef struct callout {
 #define	CALLOUT_LOCKED		(CALLOUT_MTX | CALLOUT_RECMTX)
 #define	CALLOUT_TIMED		0x0040	/* scheduled by time, not ticks */
 #define	CALLOUT_INTREE		0x0080	/* pending on the time tree */
+#define	CALLOUT_REALTIME	0x10000	/* TIMED by CLOCK_REALTIME */
 
 /* End-user flags. */
 #define	CALLOUT_MPSAFE		0x0100	/* does not need kernel_lock */
@@ -78,7 +79,8 @@ b\05RECMTX\0\
 b\06TIMED\0\
 b\07INTREE\0\
 b\10MPSAFE\0\
-b\11RETURNUNLOCKED\0"
+b\11RETURNUNLOCKED\0\
+b\20REALTIME\0"
 
 #ifdef _CALLOUT_PRIVATE
 
@@ -144,6 +146,10 @@ void	callout_schedule(callout_t *, int);
 void	callout_reset_ns(callout_t *, uint64_t, uint64_t,
 	    void (*)(void *), void *);
 void	callout_schedule_ns(callout_t *, uint64_t, uint64_t);
+void	callout_reset_clock(callout_t *, clockid_t, uint64_t, uint64_t,
+	    void (*)(void *), void *);
+void	callout_schedule_clock(callout_t *, clockid_t, uint64_t, uint64_t);
+void	callout_realtime_stepped(void);
 uint64_t callout_nsecuptime(void);
 bool	callout_stop(callout_t *);
 bool	callout_halt(callout_t *, void *);
