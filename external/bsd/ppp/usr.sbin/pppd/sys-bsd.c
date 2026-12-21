@@ -324,7 +324,7 @@ sys_cleanup(void)
  * sys_close - Clean up in a child process before execing.
  */
 void
-ppp_sys_close()
+ppp_sys_close(void)
 {
     if (sock_fd >= 0)
 	close(sock_fd);
@@ -521,8 +521,7 @@ extern int hungup;
  * This shouldn't call die() because it's called from die().
  */
 void
-tty_disestablish_ppp(fd)
-    int fd;
+tty_disestablish_ppp(int fd)
 {
     if (!doing_cleanup && demand)
 	restore_loop();

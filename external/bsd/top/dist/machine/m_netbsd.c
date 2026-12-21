@@ -312,8 +312,7 @@ get_command(const struct process_select *sel, struct kinfo_proc2 *pp)
 }
 
 int
-machine_init(statics)
-	struct statics *statics;
+machine_init(struct statics *statics)
 {
 	int pagesize;
 	int mib[2];
@@ -1110,8 +1109,7 @@ static int sorted_state[] = {
 /* compare_cpu - the comparison function for sorting by CPU percentage */
 
 static int
-compare_cpu(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_cpu(struct proc **pp1, struct proc **pp2)
 {
 	int result;
 	pctcpu lresult;
@@ -1144,8 +1142,7 @@ compare_cpu(pp1, pp2)
 /* compare_prio - the comparison function for sorting by process priority */
 
 static int
-compare_prio(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_prio(struct proc **pp1, struct proc **pp2)
 {
 	int result;
 	pctcpu lresult;
@@ -1178,8 +1175,7 @@ compare_prio(pp1, pp2)
 /* compare_res - the comparison function for sorting by resident set size */
 
 static int
-compare_res(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_res(struct proc **pp1, struct proc **pp2)
 {
 	int result;
 	pctcpu lresult;
@@ -1210,8 +1206,7 @@ compare_res(pp1, pp2)
 }
 
 static int
-compare_pid(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_pid(struct proc **pp1, struct proc **pp2)
 {
 	if (threadmode) {
 		struct kinfo_lwp *l1 = *(struct kinfo_lwp **) pp1;
@@ -1229,8 +1224,7 @@ compare_pid(pp1, pp2)
 }
 
 static int
-compare_command(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_command(struct proc **pp1, struct proc **pp2)
 {
 	if (threadmode) {
 		struct kinfo_lwp *l1 = *(struct kinfo_lwp **) pp1;
@@ -1248,8 +1242,7 @@ compare_command(pp1, pp2)
 }
 
 static int
-compare_username(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_username(struct proc **pp1, struct proc **pp2)
 {
 	if (threadmode) {
 		struct kinfo_lwp *l1 = *(struct kinfo_lwp **) pp1;
@@ -1268,8 +1261,7 @@ compare_username(pp1, pp2)
 /* compare_size - the comparison function for sorting by total memory usage */
 
 static int
-compare_size(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_size(struct proc **pp1, struct proc **pp2)
 {
 	int result;
 	pctcpu lresult;
@@ -1302,8 +1294,7 @@ compare_size(pp1, pp2)
 /* compare_state - the comparison function for sorting by process state */
 
 static int
-compare_state(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_state(struct proc **pp1, struct proc **pp2)
 {
 	int result;
 	pctcpu lresult;
@@ -1336,8 +1327,7 @@ compare_state(pp1, pp2)
 /* compare_time - the comparison function for sorting by total CPU time */
 
 static int
-compare_time(pp1, pp2)
-	struct proc **pp1, **pp2;
+compare_time(struct proc **pp1, struct proc **pp2)
 {
 	int result;
 	pctcpu lresult;
@@ -1379,8 +1369,7 @@ compare_time(pp1, pp2)
  */
 
 int
-proc_owner(pid)
-	int pid;
+proc_owner(int pid)
 {
 	int cnt;
 	struct kinfo_proc2 **prefp;
@@ -1409,12 +1398,8 @@ proc_owner(pid)
  */
 
 static void
-percentages64(cnt, out, new, old, diffs)
-	int cnt;
-	int *out;
-	u_int64_t *new;
-	u_int64_t *old;
-	u_int64_t *diffs;
+percentages64(int cnt, int *out, u_int64_t *new, u_int64_t *old,
+    u_int64_t *diffs)
 {
 	int i;
 	u_int64_t change;

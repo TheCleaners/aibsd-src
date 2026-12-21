@@ -455,7 +455,7 @@ struct option general_options[] = {
 #endif
 
 int
-ppp_get_max_idle_time()
+ppp_get_max_idle_time(void)
 {
     return idle_time_limit;
 }
@@ -467,7 +467,7 @@ ppp_set_max_idle_time(unsigned int max)
 }
 
 int
-ppp_get_max_connect_time()
+ppp_get_max_connect_time(void)
 {
     return maxconnect;
 }
@@ -493,7 +493,7 @@ ppp_set_session_limit_dir(unsigned int dir)
 }
 
 bool
-debug_on()
+debug_on(void)
 {
     return !!debug;
 }
@@ -1758,8 +1758,7 @@ callfile(char **argv)
  * setpassfilter_in - Set the pass filter for incoming packets
  */
 static int
-setpassfilter_in(argv)
-    char **argv;
+setpassfilter_in(char **argv)
 {
     pcap_t *pc;
     int ret = 1;
@@ -1779,8 +1778,7 @@ setpassfilter_in(argv)
  * setpassfilter_out - Set the pass filter for outgoing packets
  */
 static int
-setpassfilter_out(argv)
-    char **argv;
+setpassfilter_out(char **argv)
 {
     pcap_t *pc;
     int ret = 1;
