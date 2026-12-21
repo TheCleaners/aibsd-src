@@ -33,6 +33,7 @@ __RCSID("$NetBSD: t_write.c,v 1.7 2019/07/16 17:29:18 martin Exp $");
 
 #include <sys/uio.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 
 #include <atf-c.h>
 #include <errno.h>
@@ -307,17 +308,36 @@ ATF_TC_HEAD(write_past_4g, tc)
 ATF_TC_BODY(write_past_4g, tc)
 {
 	char buf[8192] = { 0 };
+	struct rlimit rl;
+	long bits;
 	ssize_t n;
 	int fd;
 
+	/* No file size limit below what the case writes. */
+	ATF_REQUIRE(getrlimit(RLIMIT_FSIZE, &rl) == 0);
+	rl.rlim_cur = rl.rlim_max;
+	ATF_REQUIRE(setrlimit(RLIMIT_FSIZE, &rl) == 0);
+	if (rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur < 0x200002000ULL)
+		atf_tc_skip("RLIMIT_FSIZE hard limit %ju",
+		    (uintmax_t)rl.rlim_cur);
+
 	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600)) !=
 	    -1);
+	bits = fpathconf(fd, _PC_FILESIZEBITS);
 	n = pwrite(fd, buf, sizeof(buf), 0xfffff000LL);
-	if (n == -1 && (errno == ENOSPC || errno == EFBIG)) {
+	if (n == -1 && errno == ENOSPC) {
 		/* tmpfs charges a file's whole size, holes included */
 		(void)close(fd);
 		atf_tc_skip("no room for an 8 GiB sparse file here: %s",
 		    strerror(errno));
+	}
+	/*
+	 * EFBIG only where the file system cannot hold such a file: with
+	 * no limit, EFBIG is the very failure this case looks for.
+	 */
+	if (n == -1 && errno == EFBIG && bits != -1 && bits <= 33) {
+		(void)close(fd);
+		atf_tc_skip("file system holds files of %ld bits", bits);
 	}
 	ATF_CHECK_EQ(n, (ssize_t)sizeof(buf));
 	ATF_CHECK_EQ(pwrite(fd, buf, 1, 0xffffffffLL), 1);

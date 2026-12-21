@@ -336,29 +336,23 @@ ATF_TC_CLEANUP(write_fsize_short, tc)
 }
 
 /*
- * SIGXFSZ is generated for the thread that made the call.  The other
- * thread here accepts the signal and the caller blocks it: sent to the
- * process, the signal is taken by the other thread; sent to the
- * caller, it stays pending there until the caller takes it.
+ * SIGXFSZ is generated for the thread that made the call.  Both threads
+ * block it, so it stays pending wherever it was sent: the worker sees it
+ * pending; once the worker has exited, a signal sent to the thread is
+ * gone with it, while one sent to the process would still be pending in
+ * the thread that is left.  No handler, no sleep.
  */
 static int xfsz_fd;
 
 static void *
 xfsz_grow(void *arg __unused)
 {
-	sigset_t set;
-	struct timespec ts = { 0, 0 };
-	int sig;
+	sigset_t pend;
 
-	sigemptyset(&set);
-	sigaddset(&set, SIGXFSZ);
-	ATF_REQUIRE(pthread_sigmask(SIG_BLOCK, &set, NULL) == 0);
 	errno = 0;
 	ATF_CHECK_ERRNO(EFBIG, ftruncate(xfsz_fd, 8192) == -1);
-	/* time for another thread to take a signal sent to the process */
-	(void)usleep(200000);
-	sig = sigtimedwait(&set, NULL, &ts);
-	return (void *)(intptr_t)sig;
+	ATF_REQUIRE(sigpending(&pend) == 0);
+	return (void *)(intptr_t)sigismember(&pend, SIGXFSZ);
 }
 
 ATF_TC_WITH_CLEANUP(truncate_fsize_thread);
@@ -371,20 +365,28 @@ ATF_TC_HEAD(truncate_fsize_thread, tc)
 ATF_TC_BODY(truncate_fsize_thread, tc)
 {
 	struct rlimit rl;
+	sigset_t set, pend;
 	pthread_t t;
-	void *sig;
+	void *inworker;
 
-	ATF_REQUIRE(signal(SIGXFSZ, on_xfsz) != SIG_ERR);
+	sigemptyset(&set);
+	sigaddset(&set, SIGXFSZ);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+	ATF_REQUIRE(sigpending(&pend) == 0);
+	ATF_REQUIRE(!sigismember(&pend, SIGXFSZ));
 	ATF_REQUIRE((xfsz_fd = open(path, O_RDWR | O_CREAT, 0600)) >= 0);
 	ATF_REQUIRE(getrlimit(RLIMIT_FSIZE, &rl) == 0);
 	rl.rlim_cur = 4096;
 	ATF_REQUIRE(setrlimit(RLIMIT_FSIZE, &rl) == 0);
 
+	/* The new thread inherits the blocked mask. */
 	ATF_REQUIRE(pthread_create(&t, NULL, xfsz_grow, NULL) == 0);
-	ATF_REQUIRE(pthread_join(t, &sig) == 0);
-	ATF_CHECK_EQ_MSG(nxfsz, 0, "SIGXFSZ was taken by another thread");
-	ATF_CHECK_EQ_MSG((intptr_t)sig, SIGXFSZ,
+	ATF_REQUIRE(pthread_join(t, &inworker) == 0);
+	ATF_CHECK_EQ_MSG((intptr_t)inworker, 1,
 	    "SIGXFSZ was not pending for the calling thread");
+	ATF_REQUIRE(sigpending(&pend) == 0);
+	ATF_CHECK_MSG(!sigismember(&pend, SIGXFSZ),
+	    "SIGXFSZ was sent to the process, not to the thread");
 	ATF_REQUIRE(close(xfsz_fd) == 0);
 }
 

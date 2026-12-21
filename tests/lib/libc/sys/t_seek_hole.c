@@ -163,11 +163,24 @@ ATF_TC_BODY(seek_data_hole_memfd, tc)
 
 	ATF_REQUIRE((fd = memfd_create("seekhole", 0)) != -1);
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 0, SEEK_DATA) == -1);
+	/*
+	 * Written bytes are data.  Whether the untouched rest is data or a
+	 * hole is the implementation's choice; either way SEEK_DATA finds
+	 * no data before what was written and SEEK_HOLE stops at the end
+	 * at the latest.
+	 */
+	ATF_REQUIRE(pwrite(fd, "data", 4, 100) == 4);
 	ATF_REQUIRE(ftruncate(fd, 8192) == 0);
+	off_t d = lseek(fd, 0, SEEK_DATA);
+	ATF_CHECK_MSG(d >= 0 && d <= 100, "SEEK_DATA from 0: %jd",
+	    (intmax_t)d);
 	ATF_REQUIRE_EQ(lseek(fd, 100, SEEK_DATA), 100);
-	ATF_REQUIRE_EQ(lseek(fd, 100, SEEK_HOLE), 8192);
+	off_t h = lseek(fd, 100, SEEK_HOLE);
+	ATF_CHECK_MSG(h >= 104 && h <= 8192, "SEEK_HOLE from 100: %jd",
+	    (intmax_t)h);
 	ATF_REQUIRE_ERRNO(ENXIO, lseek(fd, 8192, SEEK_HOLE) == -1);
-	ATF_REQUIRE_EQ(lseek(fd, 0, SEEK_CUR), 8192);
+	/* A failed seek leaves the offset where the last good one put it. */
+	ATF_REQUIRE_EQ(lseek(fd, 0, SEEK_CUR), h);
 	ATF_REQUIRE(close(fd) == 0);
 }
 

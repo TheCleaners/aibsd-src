@@ -79,6 +79,21 @@ cleanup(const char *tag)
 	(void)shm_unlink(nm(tag));
 }
 
+/*
+ * A name of exactly NAME_MAX bytes after the slash, still this run's:
+ * the usual prefix padded with 'x'.  extra adds that many more bytes.
+ */
+static void
+longnm(char *buf, size_t size, size_t extra)
+{
+	size_t len;
+
+	ATF_REQUIRE(size >= NAME_MAX + extra + 2);
+	len = strlcpy(buf, nm("L."), size);
+	memset(buf + len, 'x', NAME_MAX + 1 + extra - len);
+	buf[NAME_MAX + 1 + extra] = '\0';
+}
+
 static ino_t
 inode(int fd)
 {
@@ -120,16 +135,14 @@ ATF_TC_BODY(names, tc)
 	errno = 0;
 	ATF_CHECK(shm_unlink("/a/b") == -1 && errno == EINVAL);
 
-	longname[0] = '/';
-	memset(longname + 1, 'x', NAME_MAX);
-	longname[NAME_MAX + 1] = '\0';
+	longnm(longname, sizeof(longname), 0);
 	ATF_REQUIRE((fd = shm_open(longname, O_RDWR | O_CREAT, 0600)) != -1);
 	/* F_GETPATH gives the whole name back, slash and all. */
 	ATF_REQUIRE(fcntl(fd, F_GETPATH, path) != -1);
 	ATF_CHECK_STREQ(path, longname);
 	ATF_CHECK(shm_unlink(longname) == 0);
-	longname[NAME_MAX + 1] = 'x';
-	longname[NAME_MAX + 2] = '\0';
+	RL(close(fd));
+	longnm(longname, sizeof(longname), 1);
 	errno = 0;
 	ATF_CHECK(shm_open(longname, O_RDWR | O_CREAT, 0600) == -1 &&
 	    errno == ENAMETOOLONG);
@@ -137,7 +150,11 @@ ATF_TC_BODY(names, tc)
 }
 ATF_TC_CLEANUP(names, tc)
 {
+	char longname[NAME_MAX + 3];
+
 	cleanup("n");
+	longnm(longname, sizeof(longname), 0);
+	(void)shm_unlink(longname);
 }
 
 ATF_TC_WITH_CLEANUP(flags);
@@ -432,6 +449,9 @@ ATF_TC_BODY(no_file_system, tc)
 		fd2 = shm_open(nm("c"), O_RDWR, 0);
 		if (fd2 == -1)
 			_exit(15);
+		/* Only this root can remove it: the cleanup outside cannot. */
+		if (shm_unlink(nm("c")) == -1)
+			_exit(16);
 		_exit(0);
 	}
 	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
@@ -872,9 +892,17 @@ ATF_TC_BODY(seek_data_negative, tc)
 	RL(fd = memfd_create("seek", 0));
 	ATF_CHECK_ERRNO(ENXIO, lseek(fd, -5, SEEK_DATA) == -1);
 	ATF_CHECK_EQ(lseek(fd, -5, SEEK_HOLE), 0);
+	/*
+	 * Written bytes are data; whether the untouched rest counts as data
+	 * or as a hole is the implementation's choice, so the first hole
+	 * lies anywhere from the end of the data to the end of the object.
+	 */
+	RL(write(fd, "abc", 3));
 	RL(ftruncate(fd, 100));
 	ATF_CHECK_EQ(lseek(fd, -5, SEEK_DATA), 0);
-	ATF_CHECK_EQ(lseek(fd, -5, SEEK_HOLE), 100);
+	off_t hole = lseek(fd, -5, SEEK_HOLE);
+	ATF_CHECK_MSG(hole >= 3 && hole <= 100, "SEEK_HOLE from -5: %jd",
+	    (intmax_t)hole);
 	ATF_CHECK_ERRNO(ENXIO, lseek(fd, 100, SEEK_DATA) == -1);
 	RL(close(fd));
 }
