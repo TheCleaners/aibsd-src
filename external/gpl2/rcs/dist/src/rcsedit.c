@@ -707,10 +707,9 @@ enterstring(void)
 
 	void
 #if large_memory
-edit_string()
+edit_string(void)
 #else
-  editstring(delta)
-	struct hshentry const *delta;
+  editstring(struct hshentry const *delta)
 #endif
 /*
  * Read an edit script from finptr and applies it to the edit file.
