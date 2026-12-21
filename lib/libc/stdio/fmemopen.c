@@ -32,115 +32,114 @@
 __RCSID("$NetBSD: fmemopen.c,v 1.8 2012/03/29 14:27:33 christos Exp $");
 #endif /* LIBC_SCCS and not lint */
 
+#include <sys/param.h>
+
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "reentrant.h"
 #include "local.h"
 
+/*
+ * POSIX fmemopen(): a current position and an end position.  In
+ * mode r the end is max_size and never moves; otherwise it starts at 0
+ * (w), or at the first null byte (a), and a write that moves it puts a
+ * null byte at the new end when that fits.  Reads stop at the end;
+ * null bytes mean nothing to them.
+ */
 struct fmemopen_cookie {
-	char *head, *tail, *cur, *eob;
+	char *buf;
+	size_t size;		/* max_size */
+	size_t pos;		/* current position */
+	size_t end;		/* end of the contents */
+	bool append;		/* mode a: every write goes to the end */
+	bool fixedend;		/* mode r: the end is max_size */
 };
 
 static ssize_t
 fmemopen_read(void *cookie, void *buf, size_t nbytes)
 {
-	struct fmemopen_cookie *p;
-	char *s, *b = buf;
+	struct fmemopen_cookie *p = cookie;
+	size_t n;
 
 	_DIAGASSERT(cookie != NULL);
 	_DIAGASSERT(buf != NULL && nbytes > 0);
 
-	p = (struct fmemopen_cookie *)cookie;
-	s = p->cur;
-	do {
-		if (p->cur == p->tail)
-			break;
-		*b++ = *p->cur++;
-	} while (--nbytes > 0);
-
-	return (ssize_t)(p->cur - s);
+	if (p->pos >= p->end)
+		return 0;
+	n = MIN(nbytes, p->end - p->pos);
+	if (n > SSIZE_MAX)
+		n = SSIZE_MAX;
+	memcpy(buf, p->buf + p->pos, n);
+	p->pos += n;
+	return (ssize_t)n;
 }
 
 static ssize_t
 fmemopen_write(void *cookie, const void *buf, size_t nbytes)
 {
-	struct fmemopen_cookie *p;
-	char *s;
-	const char *b = buf;
+	struct fmemopen_cookie *p = cookie;
+	size_t n;
 
 	_DIAGASSERT(cookie != NULL);
 	_DIAGASSERT(buf != NULL && nbytes > 0);
 
-	p = (struct fmemopen_cookie *)cookie;
-	if (p->cur >= p->tail)
-		return 0;
-	s = p->cur;
-	do {
-		if (p->cur == p->tail - 1) {
-			if (*b == '\0') {
-				*p->cur++ = '\0';
-				goto ok;
-			}
-			break;
-		}
-		*p->cur++ = *b++;
-	} while (--nbytes > 0);
-	*p->cur = '\0';
-ok:
-	if (p->cur > p->eob)
-		p->eob = p->cur;
-
-	return (ssize_t)(p->cur - s);
-}
-
-#ifdef notyet
-static int
-fmemopen_flush(void *cookie)
-{
-	struct fmemopen_cookie *p;
-
-	_DIAGASSERT(cookie != NULL);
-
-	p = (struct fmemopen_cookie *)cookie;
-	if (p->cur >= p->tail)
+	if (p->append)
+		p->pos = p->end;
+	if (p->pos >= p->size) {
+		errno = ENOSPC;
 		return -1;
-	*p->cur = '\0';
-	return 0;
+	}
+	n = MIN(nbytes, p->size - p->pos);
+	if (n > SSIZE_MAX)
+		n = SSIZE_MAX;
+	memcpy(p->buf + p->pos, buf, n);
+	p->pos += n;
+	if (!p->fixedend && p->pos > p->end) {
+		p->end = p->pos;
+		if (p->end < p->size)
+			p->buf[p->end] = '\0';
+	}
+	return (ssize_t)n;
 }
-#endif
 
 static off_t
 fmemopen_seek(void *cookie, off_t offset, int whence)
 {
-	struct fmemopen_cookie *p;
- 
+	struct fmemopen_cookie *p = cookie;
+	off_t base;
+
 	_DIAGASSERT(cookie != NULL);
 
-	p = (struct fmemopen_cookie *)cookie;
 	switch (whence) {
 	case SEEK_SET:
+		base = 0;
 		break;
 	case SEEK_CUR:
-		offset += p->cur - p->head;
+		base = (off_t)p->pos;
 		break;
 	case SEEK_END:
-		offset += p->eob - p->head;
+		base = (off_t)p->end;
 		break;
 	default:
 		errno = EINVAL;
-		goto error;
+		return (off_t)-1;
 	}
-	if (offset >= (off_t)0 && offset <= p->tail - p->head) {
-		p->cur = p->head + (ptrdiff_t)offset;
-		return (off_t)(p->cur - p->head);
+	if (__builtin_add_overflow(base, offset, &offset) ||
+	    offset < 0 || (uintmax_t)offset > p->size) {
+		errno = EINVAL;
+		return (off_t)-1;
 	}
-error:
-	return (off_t)-1;
+	p->pos = (size_t)offset;
+	return offset;
 }
 
 static int
@@ -161,7 +160,7 @@ fmemopen_close1(void *cookie)
 	_DIAGASSERT(cookie != NULL);
 
 	p = (struct fmemopen_cookie *)cookie;
-	free(p->head);
+	free(p->buf);
 	free(p);
 
 	return 0;
@@ -194,38 +193,41 @@ fmemopen(void * __restrict buf, size_t size, const char * __restrict mode)
 	if (cookie == NULL)
 		goto release;
 
+	cookie->size = size;
+	cookie->append = (oflags & O_APPEND) != 0;
+	cookie->fixedend = mode[0] == 'r';
 	if (buf == NULL) {
-		cookie->head = malloc(size);
-		if (cookie->head == NULL) {
+		cookie->buf = malloc(size);
+		if (cookie->buf == NULL) {
 			free(cookie);
 			goto release;
 		}
-		*cookie->head = '\0';
+		cookie->buf[0] = '\0';
+		cookie->end = cookie->fixedend ? size : 0;
 		fp->_close = fmemopen_close1;
 	} else {
-		cookie->head = (char *)buf;
+		cookie->buf = buf;
 		if (oflags & O_TRUNC)
-			*cookie->head = '\0';
+			cookie->buf[0] = '\0';
+		if (cookie->fixedend)
+			cookie->end = size;
+		else if (oflags & O_TRUNC)
+			cookie->end = 0;
+		else {
+			/* Mode a: the first null byte, or max_size. */
+			char *nul = memchr(cookie->buf, '\0', size);
+
+			cookie->end = nul != NULL ? (size_t)(nul - cookie->buf) :
+			    size;
+		}
 		fp->_close = fmemopen_close0;
 	}
-
-	cookie->tail = cookie->head + size;
-	cookie->eob  = cookie->head;
-	do {
-		if (*cookie->eob == '\0')
-			break;
-		++cookie->eob;
-	} while (--size > 0);
-
-	cookie->cur = (oflags & O_APPEND) ? cookie->eob : cookie->head;
+	cookie->pos = cookie->append ? cookie->end : 0;
 
 	fp->_flags  = flags;
 	fp->_write  = (flags & __SRD) ? NULL : fmemopen_write;
 	fp->_read   = (flags & __SWR) ? NULL : fmemopen_read;
 	fp->_seek   = fmemopen_seek;
-#ifdef notyet
-	fp->_flush  = fmemopen_flush;
-#endif
 	fp->_cookie = (void *)cookie;
 
 	return fp;

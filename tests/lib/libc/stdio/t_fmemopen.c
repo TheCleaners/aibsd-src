@@ -571,51 +571,42 @@ ATF_TC_HEAD(test12, tc)
 ATF_TC_BODY(test12, tc)
 {
 	struct testcase *t;
-	off_t len, rest, i;
+	off_t i;
 	const char **p;
 	char buf[BUFSIZ];
 	FILE *fp;
 
-	/* test fmemopen_seek(SEEK_END) */
+	/*
+	 * test fmemopen_seek(SEEK_END).  POSIX: "If mode starts with 'r',
+	 * the end position shall be set to the value given by the max_size
+	 * argument and shall not change."
+	 */
 	for (t = &testcases[0]; t->s != NULL; ++t) {
-		len = (off_t)strnlen(t->s, t->n);
-		rest = t->n - len;
 		for (p = &mode_r[0]; *p != NULL; ++p) {
 
 			memcpy(buf, t->s, t->n);
 			fp = fmemopen(&buf[0], t->n, *p);
 			ATF_CHECK(fp != NULL);
 
-/*
- * test fmemopen_seek(SEEK_END)
- */
-#if !defined(__GLIBC__)
 			ATF_CHECK(ftello(fp) == (off_t)0);
 
 			/* zero */
 			ATF_CHECK(fseeko(fp, (off_t)0, SEEK_END) == 0);
-			ATF_CHECK(ftello(fp) == len);
+			ATF_CHECK(ftello(fp) == t->n);
 
 			/* positive + OOB */
-			ATF_CHECK(fseeko(fp, rest + 1, SEEK_END) == -1);
-			ATF_CHECK(ftello(fp) == len);
+			ATF_CHECK(fseeko(fp, (off_t)1, SEEK_END) == -1);
+			ATF_CHECK(ftello(fp) == t->n);
 
 			/* negative + OOB */
-			ATF_CHECK(fseeko(fp, -(len + 1), SEEK_END) == -1);
-			ATF_CHECK(ftello(fp) == len);
-
-			/* positive */
-			for (i = 1; i <= rest; ++i) {
-				ATF_CHECK(fseeko(fp, i, SEEK_END) == 0);
-				ATF_CHECK(ftello(fp) == len + i);
-			}
+			ATF_CHECK(fseeko(fp, -(t->n + 1), SEEK_END) == -1);
+			ATF_CHECK(ftello(fp) == t->n);
 
 			/* negative */
-			for (i = 1; i < len; ++i) {
+			for (i = 1; i <= t->n; ++i) {
 				ATF_CHECK(fseeko(fp, -i, SEEK_END) == 0);
-				ATF_CHECK(ftello(fp) == len - i);
+				ATF_CHECK(ftello(fp) == t->n - i);
 			}
-#endif
 			ATF_CHECK(fclose(fp) == 0);
 		}
 	}
@@ -760,8 +751,18 @@ ATF_TC_BODY(test15, tc)
 			fp = fmemopen(&buf0[0], t->n, *p);
 			ATF_CHECK(fp != NULL);
 /*
- * test fmemopen_read + fgetc(3)
+ * test fmemopen_read + fgetc(3).  Mode r: the end is max_size and null
+ * bytes mean nothing to reads.  Mode w+: the buffer is truncated and
+ * the end starts at zero.
  */
+			if (**p == 'w') {
+				ATF_CHECK(buf0[0] == '\0');
+				ATF_CHECK(fgetc(fp) == EOF);
+				ATF_CHECK(feof(fp) != 0);
+				ATF_CHECK(ftello(fp) == (off_t)0);
+				ATF_CHECK(fclose(fp) == 0);
+				continue;
+			}
 			for (i = 0; i < t->n; ++i) {
 				ATF_CHECK(ftello(fp) == (off_t)i);
 				ATF_CHECK(fgetc(fp) == buf0[i]);
@@ -792,13 +793,22 @@ ATF_TC_BODY(test16, tc)
 		for (p = &mode_rw1[0]; *p != NULL; ++p) {
 
 			memcpy(&buf0[0], t->s, t->n);
+			buf1[0] = 0x1;
 			buf1[t->n] = 0x1;
 			fp = fmemopen(&buf0[0], t->n, *p);
 			ATF_CHECK(fp != NULL);
 /*
- * test fmemopen_read + fread(4)
+ * test fmemopen_read + fread(3); see test15.
  */
 			ATF_CHECK(ftello(fp) == (off_t)0);
+			if (**p == 'w') {
+				ATF_CHECK(fread(&buf1[0], 1, sizeof(buf1), fp)
+				    == 0);
+				ATF_CHECK(feof(fp) != 0);
+				ATF_CHECK((unsigned char)buf1[0] == 0x1);
+				ATF_CHECK(fclose(fp) == 0);
+				continue;
+			}
 			ATF_CHECK(fread(&buf1[0], 1, sizeof(buf1), fp) == (size_t)t->n);
 			ATF_CHECK(feof(fp) != 0);
 			ATF_CHECK(memcmp(&buf0[0], &buf1[0], t->n) == 0);
@@ -820,7 +830,7 @@ ATF_TC_BODY(test17, tc)
 {
 	struct testcase *t;
 	size_t len;
-	int i;
+	size_t i;
 	const char **p;
 	char buf[BUFSIZ];
 	FILE *fp;
@@ -833,22 +843,15 @@ ATF_TC_BODY(test17, tc)
 			fp = fmemopen(&buf[0], t->n, *p);
 			ATF_CHECK(fp != NULL);
 /*
- * test fmemopen_read + fgetc(3)
+ * test fmemopen_read + fgetc(3).  Mode a+: position and end start at
+ * the first null byte (max_size if none); reads stop at the end.
  */
-#if defined(__GLIBC__)
-			if (i < t->n) {
-#endif
-			for (i = len; i < t->n; ++i) {
-				ATF_CHECK(ftello(fp) == (off_t)i);
-				ATF_CHECK(fgetc(fp) == buf[i]);
-				ATF_CHECK(feof(fp) == 0);
-				ATF_CHECK(ftello(fp) == (off_t)i + 1);
-			}
+			ATF_CHECK(ftello(fp) == (off_t)len);
 			ATF_CHECK(fgetc(fp) == EOF);
 			ATF_CHECK(feof(fp) != 0);
-			ATF_CHECK(ftello(fp) == (off_t)t->n);
+			ATF_CHECK(ftello(fp) == (off_t)len);
 			rewind(fp);
-			for (i = 0; i < t->n; ++i) {
+			for (i = 0; i < len; ++i) {
 				ATF_CHECK(ftello(fp) == (off_t)i);
 				ATF_CHECK(fgetc(fp) == buf[i]);
 				ATF_CHECK(feof(fp) == 0);
@@ -856,10 +859,7 @@ ATF_TC_BODY(test17, tc)
 			}
 			ATF_CHECK(fgetc(fp) == EOF);
 			ATF_CHECK(feof(fp) != 0);
-			ATF_CHECK(ftello(fp) == (off_t)t->n);
-#if defined(__GLIBC__)
-			}
-#endif
+			ATF_CHECK(ftello(fp) == (off_t)len);
 			ATF_CHECK(fclose(fp) == 0);
 		}
 	}
@@ -883,42 +883,35 @@ ATF_TC_BODY(test18, tc)
 		for (p = &mode_a1[0]; *p != NULL; ++p) {
 
 			memcpy(&buf0[0], t->s, t->n);
-			buf1[t->n - len] = 0x1;
+			buf1[0] = 0x1;
 			fp = fmemopen(&buf0[0], t->n, *p);
 			ATF_CHECK(fp != NULL);
 /*
- * test fmemopen_read + fread(3)
+ * test fmemopen_read + fread(3); see test17.
  */
-#if defined(__GLIBC__)
-			if (i < t->n) {
-#endif
 			ATF_CHECK(ftello(fp) == (off_t)len);
-			ATF_CHECK(fread(&buf1[0], 1, sizeof(buf1), fp)
-			    == t->n - len);
+			ATF_CHECK(fread(&buf1[0], 1, sizeof(buf1), fp) == 0);
 			ATF_CHECK(feof(fp) != 0);
-			ATF_CHECK(!memcmp(&buf0[len], &buf1[0], t->n - len));
-			ATF_CHECK((unsigned char)buf1[t->n - len] == 0x1);
+			ATF_CHECK((unsigned char)buf1[0] == 0x1);
 			rewind(fp);
-			buf1[t->n] = 0x1;
+			buf1[len] = 0x1;
 			ATF_CHECK(ftello(fp) == (off_t)0);
-			ATF_CHECK(fread(&buf1[0], 1, sizeof(buf1), fp)
-			    == (size_t)t->n);
+			ATF_CHECK(fread(&buf1[0], 1, sizeof(buf1), fp) == len);
 			ATF_CHECK(feof(fp) != 0);
-			ATF_CHECK(!memcmp(&buf0[0], &buf1[0], t->n));
-			ATF_CHECK((unsigned char)buf1[t->n] == 0x1);
-#if defined(__GLIBC__)
-			}
-#endif
+			ATF_CHECK(!memcmp(&buf0[0], &buf1[0], len));
+			ATF_CHECK((unsigned char)buf1[len] == 0x1);
 			ATF_CHECK(fclose(fp) == 0);
 		}
 	}
 }
 
 /*
- * test19 - test22:
- * If a stream open for update is flushed or closed and the last write has
- * advanced the current buffer size, a null byte is written at the end of the
- * buffer if it fits.
+ * test19 - test22, POSIX: "When a stream open for update (the mode
+ * argument includes '+') or for writing only is successfully written and
+ * the write advances the current buffer end position, a null byte shall
+ * be written at the new buffer end position if it fits."  Writes may
+ * fill the whole max_size bytes; in mode r+ the end never moves, so no
+ * null byte is written.
  */
 
 const char *mode_rw2[] = {
@@ -956,31 +949,25 @@ ATF_TC_BODY(test19, tc)
 				ATF_CHECK(fputc(t->s[i], fp) == t->s[i]);
 				ATF_CHECK(buf[i] == t->s[i]);
 				ATF_CHECK(ftello(fp) == (off_t)i + 1);
-				ATF_CHECK(buf[i] == t->s[i]);
-#if !defined(__GLIBC__)
-				ATF_CHECK(buf[i + 1] == '\0');
-#endif
+				if (**p == 'w')
+					ATF_CHECK(buf[i + 1] == '\0');
+				else
+					ATF_CHECK(buf[i + 1] == (i + 1 < t->n ?
+					    t->s[i + 1] : 0x1));
 			}
 
-/* don't accept non nul character at end of buffer */
-			ATF_CHECK(fputc(0x1, fp) == EOF);
-			ATF_CHECK_MSG(ftello(fp) == (off_t)t->n,
-				"%jd != %jd", (intmax_t)ftello(fp),
-				(intmax_t)t->n);
-			ATF_CHECK(feof(fp) == 0);
-
-/* accept nul character at end of buffer */
-			ATF_CHECK(fputc('\0', fp) == '\0');
+/* the last byte takes data; the null byte no longer fits */
+			ATF_CHECK(fputc(0x2, fp) == 0x2);
 			ATF_CHECK(ftello(fp) == (off_t)t->n + 1);
 			ATF_CHECK(feof(fp) == 0);
 
-/* reach EOF */
+/* full */
 			ATF_CHECK(fputc('\0', fp) == EOF);
 			ATF_CHECK(ftello(fp) == (off_t)t->n + 1);
 
 			/* compare */
 			ATF_CHECK(memcmp(&buf[0], t->s, t->n) == 0);
-			ATF_CHECK(buf[t->n] == '\0');
+			ATF_CHECK(buf[t->n] == 0x2);
 
 			ATF_CHECK(fclose(fp) == 0);
 		}
@@ -1011,27 +998,20 @@ ATF_TC_BODY(test20, tc)
 /*
  * test fmemopen_write + fwrite(3)
  */
-#if !defined(__GLIBC__)
-			ATF_CHECK(buf[t->n] == '\0');
+			ATF_CHECK(buf[t->n] == (**p == 'w' ? '\0' : 0x1));
 
-/* don't accept non nul character at end of buffer */
-			ATF_CHECK(fwrite("\x1", 1, 1, fp) == 0);
-			ATF_CHECK(ftello(fp) == (off_t)t->n);
-			ATF_CHECK(feof(fp) == 0);
-#endif
-
-/* accept nul character at end of buffer */
-			ATF_CHECK(fwrite("\x0", 1, 1, fp) == 1);
+/* the last byte takes data; the null byte no longer fits */
+			ATF_CHECK(fwrite("\x2", 1, 1, fp) == 1);
 			ATF_CHECK(ftello(fp) == (off_t)t->n + 1);
 			ATF_CHECK(feof(fp) == 0);
 
-/* reach EOF */
+/* full */
 			ATF_CHECK(fputc('\0', fp) == EOF);
 			ATF_CHECK(ftello(fp) == (off_t)t->n + 1);
 
 /* compare */
 			ATF_CHECK(memcmp(&buf[0], t->s, t->n) == 0);
-			ATF_CHECK(buf[t->n] == '\0');
+			ATF_CHECK(buf[t->n] == 0x2);
 
 			ATF_CHECK(fclose(fp) == 0);
 		}
@@ -1059,32 +1039,19 @@ ATF_TC_BODY(test21, tc)
 			ATF_CHECK(fp != NULL);
 			setbuf(fp, NULL);
 /*
- * test fmemopen_write + fputc(3)
+ * test fmemopen_write + fputc(3): appends fill the buffer to max_size,
+ * each followed by a null byte while one fits.
  */
-			if (len < t->n) {
-				for (i = len; i < t->n - 1; ++i) {
-					ATF_CHECK(ftello(fp) == (off_t)i);
-					ATF_CHECK(fputc(t->s[i - len], fp)
-					    == t->s[i - len]);
-					ATF_CHECK(buf[i] == t->s[i - len]);
-					ATF_CHECK(ftello(fp) == (off_t)i + 1);
-#if !defined(__GLIBC__)
+			for (i = len; i < t->n; ++i) {
+				ATF_CHECK(ftello(fp) == (off_t)i);
+				ATF_CHECK(fputc(0x2, fp) == 0x2);
+				ATF_CHECK(buf[i] == 0x2);
+				ATF_CHECK(ftello(fp) == (off_t)i + 1);
+				if (i + 1 < t->n)
 					ATF_CHECK(buf[i + 1] == '\0');
-#endif
-				}
-
-/* don't accept non nul character at end of buffer */
-				ATF_CHECK(ftello(fp) == (off_t)t->n - 1);
-				ATF_CHECK(fputc(0x1, fp) == EOF);
-				ATF_CHECK(ftello(fp) == (off_t)t->n - 1);
-
-/* accept nul character at end of buffer */
-				ATF_CHECK(ftello(fp) == (off_t)t->n - 1);
-				ATF_CHECK(fputc('\0', fp) == '\0');
-				ATF_CHECK(ftello(fp) == (off_t)t->n);
 			}
 
-/* reach EOF */
+/* full */
 			ATF_CHECK(ftello(fp) == (off_t)t->n);
 			ATF_CHECK(fputc('\0', fp) == EOF);
 			ATF_CHECK(ftello(fp) == (off_t)t->n);
@@ -1102,7 +1069,7 @@ ATF_TC_HEAD(test22, tc)
 ATF_TC_BODY(test22, tc)
 {
 	struct testcase *t0, *t1;
-	size_t len0, len1, nleft;
+	size_t len0, nleft, nwrite;
 	const char **p;
 	char buf[BUFSIZ];
 	FILE *fp;
@@ -1110,7 +1077,6 @@ ATF_TC_BODY(test22, tc)
 	for (t0 = &testcases[0]; t0->s != NULL; ++t0) {
 		len0 = strnlen(t0->s, t0->n);
 		for (t1 = &testcases[0]; t1->s != NULL; ++t1) {
-			len1 = strnlen(t1->s, t1->n);
 			for (p = &mode_a[0]; *p != NULL; ++p) {
 
 				memcpy(&buf[0], t0->s, t0->n);
@@ -1118,24 +1084,79 @@ ATF_TC_BODY(test22, tc)
 				ATF_CHECK(fp != NULL);
 				setbuf(fp, NULL);
 /*
- * test fmemopen_write + fwrite(3)
+ * test fmemopen_write + fwrite(3): an append takes all the room left.
  */
 				nleft = t0->n - len0;
-#if !defined(__GLIBC__)
-				if (nleft == 0 || len1 == nleft - 1) {
-					ATF_CHECK(fwrite(t1->s, 1, t1->n, fp)
-					    == nleft);
-					ATF_CHECK(ftell(fp) == t1->n);
-				} else {
-					ATF_CHECK(fwrite(t1->s, 1, t1->n, fp)
-					    == nleft - 1);
-					ATF_CHECK(ftell(fp) == t1->n - 1);
-				}
-#endif
+				nwrite = (size_t)t1->n < nleft ?
+				    (size_t)t1->n : nleft;
+				ATF_CHECK(fwrite(t1->s, 1, t1->n, fp) == nwrite);
+				ATF_CHECK(ftell(fp) == (long)(len0 + nwrite));
+				ATF_CHECK(memcmp(&buf[len0], t1->s, nwrite) == 0);
 				ATF_CHECK(fclose(fp) == 0);
 			}
 		}
 	}
+}
+
+/*
+ * POSIX fmemopen() cases: the end position, and the null byte that a
+ * write puts at the new end only when the end advances and it fits.
+ */
+ATF_TC(test23);
+ATF_TC_HEAD(test23, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "fmemopen end position and null byte");
+}
+ATF_TC_BODY(test23, tc)
+{
+	char b[6], big[100];
+	FILE *fp;
+
+	/* r+: a write inside the contents leaves the bytes after it. */
+	memcpy(b, "hello", 6);
+	ATF_CHECK((fp = fmemopen(b, 6, "r+")) != NULL);
+	ATF_CHECK(fputc('J', fp) == 'J');
+	ATF_CHECK(fflush(fp) == 0);
+	ATF_CHECK(memcmp(b, "Jello", 6) == 0);
+	ATF_CHECK(fclose(fp) == 0);
+
+	/* w: max_size bytes of data fit; the null byte only if it fits. */
+	memset(b, 'x', sizeof(b));
+	ATF_CHECK((fp = fmemopen(b, 4, "w")) != NULL);
+	ATF_CHECK(fwrite("abcd", 1, 4, fp) == 4);
+	ATF_CHECK(fflush(fp) == 0);
+	ATF_CHECK(memcmp(b, "abcdxx", 6) == 0);
+	ATF_CHECK(fclose(fp) == 0);
+
+	/* w+: a read stops at the end position. */
+	ATF_CHECK((fp = fmemopen(NULL, 100, "w+")) != NULL);
+	ATF_CHECK(fputs("abc", fp) >= 0);
+	rewind(fp);
+	ATF_CHECK(fread(big, 1, sizeof(big), fp) == 3);
+	ATF_CHECK(feof(fp));
+	ATF_CHECK(fclose(fp) == 0);
+
+	/* r: the end position is max_size, null bytes or not. */
+	memcpy(b, "hello", 6);
+	ATF_CHECK((fp = fmemopen(b, 6, "r")) != NULL);
+	ATF_CHECK(fseek(fp, 0, SEEK_END) == 0);
+	ATF_CHECK(ftell(fp) == 6);
+	ATF_CHECK(fclose(fp) == 0);
+
+	/* a: the end is the first null byte; writes go there. */
+	memcpy(b, "ab\0xyz", 6);
+	ATF_CHECK((fp = fmemopen(b, 6, "a")) != NULL);
+	ATF_CHECK(ftell(fp) == 2);
+	ATF_CHECK(fputc('c', fp) == 'c');
+	ATF_CHECK(fflush(fp) == 0);
+	ATF_CHECK(memcmp(b, "abc\0yz", 6) == 0);
+	ATF_CHECK(fclose(fp) == 0);
+
+	/* A failed seek sets errno. */
+	ATF_CHECK((fp = fmemopen(b, 6, "r")) != NULL);
+	errno = 0;
+	ATF_CHECK(fseek(fp, 7, SEEK_SET) == -1 && errno == EINVAL);
+	ATF_CHECK(fclose(fp) == 0);
 }
 
 ATF_TP_ADD_TCS(tp)
@@ -1163,6 +1184,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, test20);
 	ATF_TP_ADD_TC(tp, test21);
 	ATF_TP_ADD_TC(tp, test22);
+	ATF_TP_ADD_TC(tp, test23);
 
 	return atf_no_error();
 }
