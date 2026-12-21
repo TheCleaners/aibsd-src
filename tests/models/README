@@ -534,6 +534,16 @@ usb/XhciHalt.tla	xhci(4) bringing back an endpoint the controller
 			nothing of the recovery outlives the pipe or
 			begins on one being closed, and every transfer
 			completes or the endpoint is given up.
+kern/ShmNames.tla	A design model, for code not yet written: the
+			names of POSIX shared memory objects in the
+			kernel and the life of the objects behind
+			them, with opens, O_CREAT|O_EXCL creators,
+			mappings, closes and unlinks interleaved.  A
+			name never leads to a freed object, nothing a
+			process holds is freed, each object has at
+			most one name and is freed with its last
+			reference, and O_EXCL has one winner per life
+			of a name.
 
 Running them
 
