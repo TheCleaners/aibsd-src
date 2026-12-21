@@ -102,6 +102,7 @@ int	unp_connect(struct socket *, struct sockaddr *, struct lwp *);
 int	unp_connect2(struct socket *, struct socket *);
 void 	unp_dispose(struct mbuf *);
 int 	unp_externalize(struct mbuf *, struct lwp *, int);
+void	unp_externalize_finish(struct mbuf *, struct lwp *, bool);
 
 #else /* !_KERNEL */
 

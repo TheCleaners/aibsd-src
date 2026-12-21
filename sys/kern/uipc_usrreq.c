@@ -1424,30 +1424,82 @@ unp_drain(void)
 }
 #endif
 
+/*
+ * Receiving descriptors happens in two steps, so that a descriptor
+ * appears in the receiver's table only if its number reaches the
+ * receiver.  unp_externalize() reserves a slot for each file and
+ * writes the slot numbers into the message, which recvmsg then copies
+ * out as far as the caller's buffer allows; unp_externalize_finish()
+ * then installs the files of each message that was copied and frees
+ * the slots of each message that was not.  Until then the files are
+ * kept past the end of the message (see unp_rights_bufsize()) and the
+ * mbuf carries M_PROTO1.
+ *
+ * The files stop counting as in flight when they are taken off the
+ * socket, so the garbage collector, which looks only at socket
+ * buffers, sees them as held by the receiver meanwhile.
+ */
+struct unp_pending {
+	int		up_flags;	/* O_CLOEXEC, O_CLOFORK */
+	u_int		up_nfds;
+	file_t		*up_fp[];
+};
+
+static size_t
+unp_pending_off(size_t nfds)
+{
+
+	return ALIGN(CMSG_SPACE(nfds * sizeof(int)));
+}
+
+/* Size of the buffer unp_internalize() allocates for nfds rights. */
+static size_t
+unp_rights_bufsize(size_t nfds)
+{
+
+	return MAX(CMSG_SPACE(nfds * sizeof(file_t *)),
+	    unp_pending_off(nfds) + sizeof(struct unp_pending) +
+	    nfds * sizeof(file_t *));
+}
+
 int
 unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 {
 	struct cmsghdr * const cm = mtod(rights, struct cmsghdr *);
 	struct proc * const p = l->l_proc;
-	file_t **rp;
+	struct unp_pending *up;
+	file_t **fpv = NULL;
+	int *fdv = NULL;
+	size_t i, nfds;
 	int error = 0;
 
-	const size_t nfds = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) /
-	    sizeof(file_t *);
+	nfds = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(file_t *);
 	if (nfds == 0)
 		goto noop;
+	KASSERT(rights->m_flags & M_EXT);
+	KASSERT(rights->m_ext.ext_size >= unp_rights_bufsize(nfds));
+	KASSERT((rights->m_flags & M_PROTO1) == 0);
 
-	int * const fdp = kmem_alloc(nfds * sizeof(int), KM_SLEEP);
+	/* Off the socket: no longer in flight (see above). */
+	fpv = kmem_alloc(nfds * sizeof(file_t *), KM_SLEEP);
+	memcpy(fpv, CMSG_DATA(cm), nfds * sizeof(file_t *));
+	for (i = 0; i < nfds; i++) {
+		file_t * const fp = fpv[i];
+
+		KASSERT(fp != NULL);
+		mutex_enter(&fp->f_lock);
+		KASSERT(fp->f_msgcount > 0);
+		fp->f_msgcount--;
+		mutex_exit(&fp->f_lock);
+		atomic_dec_uint(&unp_rights);
+	}
+
+	fdv = kmem_alloc(nfds * sizeof(int), KM_SLEEP);
 	rw_enter(&p->p_cwdi->cwdi_lock, RW_READER);
 
 	/* Make sure the recipient should be able to see the files.. */
-	rp = (file_t **)CMSG_DATA(cm);
-	for (size_t i = 0; i < nfds; i++) {
-		file_t * const fp = *rp++;
-		if (fp == NULL) {
-			error = SET_ERROR(EINVAL);
-			goto out;
-		}
+	for (i = 0; i < nfds; i++) {
+		file_t * const fp = fpv[i];
 		/*
 		 * If we are in a chroot'ed directory, and
 		 * someone wants to pass us a directory, make
@@ -1465,17 +1517,14 @@ unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 	}
 
  restart:
-	/*
-	 * First loop -- allocate file descriptor table slots for the
-	 * new files.
-	 */
-	for (size_t i = 0; i < nfds; i++) {
-		if ((error = fd_alloc(p, 0, &fdp[i])) != 0) {
+	/* Reserve a descriptor table slot for each file. */
+	for (i = 0; i < nfds; i++) {
+		if ((error = fd_alloc(p, 0, &fdv[i])) != 0) {
 			/*
 			 * Back out what we've done so far.
 			 */
 			while (i-- > 0) {
-				fd_abort(p, NULL, fdp[i]);
+				fd_abort(p, NULL, fdv[i]);
 			}
 			if (error == ENOSPC) {
 				fd_tryexpand(p);
@@ -1492,48 +1541,21 @@ unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 		}
 	}
 
-	/*
-	 * Now that adding them has succeeded, update all of the
-	 * file passing state and affix the descriptors.
-	 */
-	rp = (file_t **)CMSG_DATA(cm);
-	int *ofdp = (int *)CMSG_DATA(cm);
-	for (size_t i = 0; i < nfds; i++) {
-		file_t * const fp = *rp++;
-		const int fd = fdp[i];
-		atomic_dec_uint(&unp_rights);
-		fd_set_exclose(l, fd, (flags & O_CLOEXEC) != 0);
-		fd_set_foclose(l, fd, (flags & O_CLOFORK) != 0);
-		fd_affix(p, fp, fd);
-		/*
-		 * Done with this file pointer, replace it with a fd;
-		 */
-		*ofdp++ = fd;
-		mutex_enter(&fp->f_lock);
-		fp->f_msgcount--;
-		mutex_exit(&fp->f_lock);
-		/*
-		 * Note that fd_affix() adds a reference to the file.
-		 * The file may already have been closed by another
-		 * LWP in the process, so we must drop the reference
-		 * added by unp_internalize() with closef().
-		 */
-		closef(fp);
-	}
+	/* The slot numbers go out; the files wait past them. */
+	memcpy(CMSG_DATA(cm), fdv, nfds * sizeof(int));
+	cm->cmsg_len = CMSG_LEN(nfds * sizeof(int));
+	rights->m_len = CMSG_SPACE(nfds * sizeof(int));
+	up = (struct unp_pending *)(mtod(rights, char *) +
+	    unp_pending_off(nfds));
+	up->up_flags = flags & (O_CLOEXEC | O_CLOFORK);
+	up->up_nfds = nfds;
+	memcpy(up->up_fp, fpv, nfds * sizeof(file_t *));
+	rights->m_flags |= M_PROTO1;
 
-	/*
-	 * Adjust length, in case of transition from large file_t
-	 * pointers to ints.
-	 */
-	if (sizeof(file_t *) != sizeof(int)) {
-		cm->cmsg_len = CMSG_LEN(nfds * sizeof(int));
-		rights->m_len = CMSG_SPACE(nfds * sizeof(int));
-	}
  out:
 	if (__predict_false(error != 0)) {
-		file_t **const fpp = (file_t **)CMSG_DATA(cm);
-		for (size_t i = 0; i < nfds; i++)
-			unp_discard_now(fpp[i]);
+		for (i = 0; i < nfds; i++)
+			(void)closef(fpv[i]);
 		/*
 		 * Truncate the array so that nobody will try to interpret
 		 * what is now garbage in it.
@@ -1542,7 +1564,8 @@ unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 		rights->m_len = CMSG_SPACE(0);
 	}
 	rw_exit(&p->p_cwdi->cwdi_lock);
-	kmem_free(fdp, nfds * sizeof(int));
+	kmem_free(fdv, nfds * sizeof(int));
+	kmem_free(fpv, nfds * sizeof(file_t *));
 
  noop:
 	/*
@@ -1552,6 +1575,49 @@ unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 	memset(&mtod(rights, char *)[cm->cmsg_len], 0, rights->m_len -
 	    cm->cmsg_len);
 	return error;
+}
+
+/*
+ * Second step of receiving descriptors (see unp_externalize()): with
+ * deliver, install the files in the slots whose numbers were copied
+ * out; otherwise free the slots and drop the files.  Does nothing for
+ * a message unp_externalize() did not leave pending.
+ */
+void
+unp_externalize_finish(struct mbuf *rights, struct lwp *l, bool deliver)
+{
+	struct cmsghdr * const cm = mtod(rights, struct cmsghdr *);
+	struct proc * const p = l->l_proc;
+	struct unp_pending *up;
+	const int *fdv;
+	size_t i, nfds;
+
+	if ((rights->m_flags & M_PROTO1) == 0)
+		return;
+	rights->m_flags &= ~M_PROTO1;
+	KASSERT(cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS);
+
+	nfds = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(int);
+	up = (struct unp_pending *)(mtod(rights, char *) +
+	    unp_pending_off(nfds));
+	KASSERT(up->up_nfds == nfds);
+	fdv = (const int *)CMSG_DATA(cm);
+
+	for (i = 0; i < nfds; i++) {
+		file_t * const fp = up->up_fp[i];
+		const int fd = fdv[i];
+
+		if (deliver) {
+			fd_set_exclose(l, fd, (up->up_flags & O_CLOEXEC) != 0);
+			fd_set_foclose(l, fd, (up->up_flags & O_CLOFORK) != 0);
+			/* fd_affix() takes a reference of its own. */
+			fd_affix(p, fp, fd);
+		} else
+			fd_abort(p, NULL, fd);
+		/* Drop the reference unp_internalize() took. */
+		(void)closef(fp);
+	}
+	up->up_nfds = 0;
 }
 
 static int
@@ -1633,7 +1699,7 @@ unp_internalize(struct mbuf **controlp)
 	}
 
 	/* Allocate new space and copy header into it. */
-	newcm = malloc(CMSG_SPACE(nfds * sizeof(file_t *)), M_MBUF, M_WAITOK);
+	newcm = malloc(unp_rights_bufsize(nfds), M_MBUF, M_WAITOK);
 	if (newcm == NULL) {
 		error = SET_ERROR(E2BIG);
 		goto out;
@@ -1676,7 +1742,7 @@ unp_internalize(struct mbuf **controlp)
 			m_freem(control);
 			*controlp = control = m_get(M_WAIT, MT_CONTROL);
 		}
-		MEXTADD(control, newcm, CMSG_SPACE(nfds * sizeof(file_t *)),
+		MEXTADD(control, newcm, unp_rights_bufsize(nfds),
 		    M_MBUF, NULL, NULL);
 		cm = newcm;
 		/*

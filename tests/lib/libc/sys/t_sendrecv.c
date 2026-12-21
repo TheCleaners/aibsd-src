@@ -34,10 +34,12 @@ __RCSID("$NetBSD: t_sendrecv.c,v 1.8 2021/03/28 17:30:01 christos Exp $");
 #include <atf-c.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 
 #include <string.h>
 #include <stdint.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sched.h>
@@ -269,12 +271,111 @@ ATF_TC_BODY(sendmsg_several_rights, tc)
 	ATF_CHECK_ERRNO(EINVAL, sendmsg(sv[0], &msg, 0) == -1);
 }
 
+/*
+ * Descriptors that do not fit the receiver's control buffer are
+ * dropped (MSG_CTRUNC) without ever appearing in its descriptor table.
+ * Had they been installed and closed again, the close would have
+ * released the receiver's own fcntl locks on the file (POSIX close():
+ * "All outstanding record locks owned by the process on the file
+ * associated with the file descriptor shall be removed") and could
+ * have hit a descriptor another thread had opened in the meantime.
+ */
+ATF_TC(recvmsg_rights_truncated);
+ATF_TC_HEAD(recvmsg_rights_truncated, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "SCM_RIGHTS that do not fit are dropped without being installed");
+}
+
+ATF_TC_BODY(recvmsg_rights_truncated, tc)
+{
+	union {
+		char buf[CMSG_SPACE(sizeof(int))];
+		struct cmsghdr align;
+	} u;
+	struct flock fl;
+	struct msghdr msg;
+	struct cmsghdr *cm;
+	struct iovec iov;
+	int sv[2], p[2], fd, lockfd, next, status;
+	char c = 'x';
+	pid_t pid;
+
+	ATF_REQUIRE(socketpair(AF_LOCAL, SOCK_STREAM, 0, sv) == 0);
+	ATF_REQUIRE(pipe(p) == 0);
+	lockfd = open("lockfile", O_RDWR | O_CREAT, 0600);
+	ATF_REQUIRE(lockfd != -1);
+	memset(&fl, 0, sizeof(fl));
+	fl.l_type = F_WRLCK;
+	fl.l_whence = SEEK_SET;
+	ATF_REQUIRE(fcntl(lockfd, F_SETLK, &fl) == 0);
+
+	/* Send the locked file and the pipe's write end. */
+	memset(&u, 0, sizeof(u));
+	memset(&msg, 0, sizeof(msg));
+	iov.iov_base = &c;
+	iov.iov_len = 1;
+	msg.msg_iov = &iov;
+	msg.msg_iovlen = 1;
+	msg.msg_control = u.buf;
+	msg.msg_controllen = CMSG_SPACE(sizeof(int));
+	cm = CMSG_FIRSTHDR(&msg);
+	cm->cmsg_level = SOL_SOCKET;
+	cm->cmsg_type = SCM_RIGHTS;
+	cm->cmsg_len = CMSG_LEN(sizeof(int));
+	memcpy(CMSG_DATA(cm), &lockfd, sizeof(int));
+	ATF_REQUIRE(sendmsg(sv[0], &msg, 0) == 1);
+	memcpy(CMSG_DATA(cm), &p[1], sizeof(int));
+	ATF_REQUIRE(sendmsg(sv[0], &msg, 0) == 1);
+	ATF_REQUIRE(close(p[1]) == 0);
+
+	/* The lowest free descriptor before the receives. */
+	ATF_REQUIRE((next = dup(0)) != -1);
+	ATF_REQUIRE(close(next) == 0);
+
+	/* Receive both with room for a header but no descriptor. */
+	for (int i = 0; i < 2; i++) {
+		memset(&u, 0, sizeof(u));
+		msg.msg_control = u.buf;
+		msg.msg_controllen = CMSG_LEN(0);
+		msg.msg_flags = 0;
+		ATF_REQUIRE(recvmsg(sv[1], &msg, 0) == 1);
+		ATF_CHECK_MSG(msg.msg_flags & MSG_CTRUNC,
+		    "receive %d: no MSG_CTRUNC", i);
+		ATF_CHECK_EQ_MSG(msg.msg_controllen, 0,
+		    "receive %d: msg_controllen %u", i,
+		    (unsigned)msg.msg_controllen);
+	}
+
+	/* No descriptor was left behind... */
+	ATF_REQUIRE((fd = dup(0)) != -1);
+	ATF_CHECK_EQ(fd, next);
+	ATF_REQUIRE(close(fd) == 0);
+	/* ... the dropped write end is gone (EOF)... */
+	ATF_CHECK_EQ(read(p[0], &c, 1), 0);
+
+	/* ... and the lock taken through lockfd still holds. */
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		int cfd = open("lockfile", O_RDWR);
+
+		fl.l_type = F_WRLCK;
+		_exit(cfd != -1 && fcntl(cfd, F_SETLK, &fl) == -1 &&
+		    (errno == EAGAIN || errno == EACCES) ? 0 : 1);
+	}
+	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "the receiver's record lock was released");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, sendrecv_basic);
 	ATF_TP_ADD_TC(tp, sendrecv_rerror);
 	ATF_TP_ADD_TC(tp, sendmsg_several_rights);
+	ATF_TP_ADD_TC(tp, recvmsg_rights_truncated);
 
 	return atf_no_error();
 }

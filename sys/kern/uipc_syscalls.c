@@ -796,32 +796,6 @@ sys_sendmmsg(struct lwp *l, const struct sys_sendmmsg_args *uap,
 	return error;
 }
 
-/*
- * Adjust for a truncated SCM_RIGHTS control message.
- *  This means closing any file descriptors that aren't present
- *  in the returned buffer.
- *  m is the mbuf holding the (already externalized) SCM_RIGHTS message.
- */
-static void
-free_rights(struct mbuf *m)
-{
-	struct cmsghdr *cm;
-	int *fdv;
-	unsigned int nfds, i;
-
-	KASSERT(sizeof(*cm) <= m->m_len);
-	cm = mtod(m, struct cmsghdr *);
-
-	KASSERT(CMSG_ALIGN(sizeof(*cm)) <= cm->cmsg_len);
-	KASSERT(cm->cmsg_len <= m->m_len);
-	nfds = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(int);
-	fdv = (int *)CMSG_DATA(cm);
-
-	for (i = 0; i < nfds; i++)
-		if (fd_getfile(fdv[i]) != NULL)
-			(void)fd_close(fdv[i]);
-}
-
 void
 free_control_mbuf(struct lwp *l, struct mbuf *control, struct mbuf *uncopied)
 {
@@ -829,13 +803,18 @@ free_control_mbuf(struct lwp *l, struct mbuf *control, struct mbuf *uncopied)
 	struct cmsghdr *cmsg;
 	bool do_free_rights = false;
 
+	/*
+	 * Received descriptors are installed only now, for the messages
+	 * before uncopied, whose slot numbers reached the caller; the
+	 * others' slots are freed without ever holding a file.
+	 */
 	while (control != NULL) {
 		cmsg = mtod(control, struct cmsghdr *);
 		if (control == uncopied)
 			do_free_rights = true;
-		if (do_free_rights && cmsg->cmsg_level == SOL_SOCKET
+		if (cmsg->cmsg_level == SOL_SOCKET
 		    && cmsg->cmsg_type == SCM_RIGHTS)
-			free_rights(control);
+			unp_externalize_finish(control, l, !do_free_rights);
 		next = control->m_next;
 		m_free(control);
 		control = next;
