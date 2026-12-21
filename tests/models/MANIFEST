@@ -136,7 +136,7 @@ kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_pick		9a7c7731f3e8c81ded0dc1
 kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_range		aa8c875461b680a3df03c865b0ff77ad0886d49b1e012c537d5ed23f52476aef
 kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_util_step		279595e1195323fcba77df84282617fa11c631c2c79d1ace2234c2ec705c631d
 kern/CpuFreqPick.c	sys/kern/kern_cpufreq.c		cpufreq_want		06095e305e9cf3111eb95806979c7a112171647918f182a725510a5cf29c3deb
-kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_register		de301477165e67969c74c35d2cde198c47cb588c7680dd21a42bb36dd0356bc9
+kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_register		2a3b85ad5f4272356497f19f25326301a160256840fe8ab176a9be9c67042861
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_domain_unregister		8d192671382c08280363857fd7813b12943edcf7a20ef47ceb0d812dbbb769df
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_add_cpu		31faa083d0fe72f2e89f7009eeb827f55f73e3647be440647fc903f3016e8cf5
 kern/CpuFreqGone.tla	sys/kern/kern_cpufreq.c		cpufreq_req_update		7d3c4d63d432bacddd5070ab4269893e56403735b17e284e67788099c1b564af
