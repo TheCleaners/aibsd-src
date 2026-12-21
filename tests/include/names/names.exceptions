@@ -578,8 +578,10 @@ posix2024	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports
 posix2024	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+posix2024	limits.h	LINK_MAX	allowed	hidden: may be omitted when pathconf() reports the value
 posix2024	limits.h	MQ_OPEN_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+posix2024	limits.h	NAME_MAX	allowed	hidden: may be omitted when pathconf() reports the value
 posix2024	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
 posix2024	limits.h	POSIX_ALLOC_SIZE_MIN	allowed	missing: may be omitted when pathconf() reports the value
 posix2024	limits.h	POSIX_REC_INCR_XFER_SIZE	allowed	missing: may be omitted when pathconf() reports the value
@@ -643,8 +645,10 @@ xopen800	limits.h	AIO_MAX	allowed	hidden: may be omitted when sysconf() reports 
 xopen800	limits.h	ATEXIT_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	FILESIZEBITS	allowed	missing: may be omitted when pathconf() reports the value
 xopen800	limits.h	HOST_NAME_MAX	allowed	missing: may be omitted when sysconf() reports the value
+xopen800	limits.h	LINK_MAX	allowed	hidden: may be omitted when pathconf() reports the value
 xopen800	limits.h	MQ_OPEN_MAX	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	MQ_PRIO_MAX	allowed	hidden: may be omitted when sysconf() reports the value
+xopen800	limits.h	NAME_MAX	allowed	hidden: may be omitted when pathconf() reports the value
 xopen800	limits.h	PAGESIZE	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	PAGE_SIZE	allowed	hidden: may be omitted when sysconf() reports the value
 xopen800	limits.h	POSIX_ALLOC_SIZE_MIN	allowed	missing: may be omitted when pathconf() reports the value
