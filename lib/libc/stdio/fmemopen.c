@@ -197,7 +197,8 @@ fmemopen(void * __restrict buf, size_t size, const char * __restrict mode)
 	cookie->append = (oflags & O_APPEND) != 0;
 	cookie->fixedend = mode[0] == 'r';
 	if (buf == NULL) {
-		cookie->buf = malloc(size);
+		/* "r+" reads the whole buffer: zeroed, not left over. */
+		cookie->buf = calloc(1, size);
 		if (cookie->buf == NULL) {
 			free(cookie);
 			goto release;
