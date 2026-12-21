@@ -142,12 +142,42 @@ ATF_TC_BODY(sigaction_resethand, tc)
 	}
 }
 
+static void
+resethand_info(int signo, siginfo_t *si, void *ctx)
+{
+	struct sigaction sa;
+
+	/* POSIX: on entry the action is SIG_DFL and SA_SIGINFO clear. */
+	if (sigaction(signo, NULL, &sa) == 0 &&
+	    sa.sa_handler == SIG_DFL && (sa.sa_flags & SA_SIGINFO) == 0)
+		handler_called = true;
+}
+
+ATF_TC_WITHOUT_HEAD(sigaction_resethand_siginfo);
+ATF_TC_BODY(sigaction_resethand_siginfo, tc)
+{
+	struct sigaction sa;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = resethand_info;
+	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	sigemptyset(&sa.sa_mask);
+	ATF_REQUIRE(sigaction(SIGUSR1, &sa, NULL) == 0);
+	handler_called = false;
+	ATF_REQUIRE(raise(SIGUSR1) == 0);
+	ATF_CHECK_MSG(handler_called,
+	    "SA_RESETHAND left SA_SIGINFO set or the handler in place");
+	ATF_REQUIRE(sigaction(SIGUSR1, NULL, &sa) == 0);
+	ATF_CHECK((sa.sa_flags & SA_SIGINFO) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, sigaction_basic);
 	ATF_TP_ADD_TC(tp, sigaction_noflags);
 	ATF_TP_ADD_TC(tp, sigaction_resethand);
+	ATF_TP_ADD_TC(tp, sigaction_resethand_siginfo);
 
 	return atf_no_error();
 }

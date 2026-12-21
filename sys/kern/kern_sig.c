@@ -2226,6 +2226,8 @@ sendsig_reset(struct lwp *l, int signo)
 		if (signo != SIGCONT && sigprop[signo] & SA_IGNORE)
 			sigaddset(&p->p_sigctx.ps_sigignore, signo);
 		SIGACTION_PS(ps, signo).sa_handler = SIG_DFL;
+		/* POSIX: "and the SA_SIGINFO flag shall be cleared". */
+		SIGACTION_PS(ps, signo).sa_flags &= ~SA_SIGINFO;
 	}
 	mutex_exit(&ps->sa_mutex);
 }
