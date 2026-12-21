@@ -56,17 +56,19 @@
 static char shmname[64];
 
 /*
- * Names carry the test process's ID, taken at the start, so that forked
- * children use the same names as their parent.
+ * Names carry the identity of the test's work directory, taken at the
+ * start: forked children use the same names as their parent, and a
+ * cleanup, which runs in another process but in the same directory,
+ * finds the names its body made.
  */
-static pid_t testpid;
+static unsigned long long testid;
 
 static const char *
 nm(const char *tag)
 {
 
-	(void)snprintf(shmname, sizeof(shmname), "/t_shm_open.%d.%s",
-	    (int)testpid, tag);
+	(void)snprintf(shmname, sizeof(shmname), "/t_shm_open.%llx.%s",
+	    testid, tag);
 	return shmname;
 }
 
@@ -399,38 +401,54 @@ ATF_TC_HEAD(no_file_system, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
 	    "shared memory needs no file system: it works in an empty "
-	    "chroot, and names are not files");
+	    "chroot; names belong to the root directory, so a chroot and "
+	    "the host do not see each other's");
 	atf_tc_set_md_var(tc, "require.user", "root");
 }
 ATF_TC_BODY(no_file_system, tc)
 {
 	pid_t pid;
-	int status;
+	int status, hfd;
 
 	ATF_REQUIRE(mkdir("emptyroot", 0755) == 0);
+	RL(hfd = shm_open(nm("h"), O_RDWR | O_CREAT | O_EXCL, 0666));
 	ATF_REQUIRE((pid = fork()) != -1);
 	if (pid == 0) {
-		int fd;
+		int fd, fd2;
 
 		if (chroot("emptyroot") == -1 || chdir("/") == -1)
 			_exit(10);
+		/* The host's name is not there. */
+		if (shm_open(nm("h"), O_RDWR, 0) != -1 || errno != ENOENT)
+			_exit(13);
+		if (shm_unlink(nm("h")) != -1 || errno != ENOENT)
+			_exit(14);
 		fd = shm_open(nm("c"), O_RDWR | O_CREAT | O_EXCL, 0600);
 		if (fd == -1)
 			_exit(11);
 		if (ftruncate(fd, 100) == -1)
 			_exit(12);
+		/* The same root sees the same name. */
+		fd2 = shm_open(nm("c"), O_RDWR, 0);
+		if (fd2 == -1)
+			_exit(15);
 		_exit(0);
 	}
 	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
 	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
 	    "in an empty chroot: status %#x", status);
-	/* The object made in the chroot is the one seen outside. */
-	ATF_CHECK_MSG(shm_unlink(nm("c")) == 0, "shm_unlink %s: %s",
-	    nm("c"), strerror(errno));
+	/* The chroot's name is not the host's. */
+	errno = 0;
+	ATF_CHECK_MSG(shm_unlink(nm("c")) == -1 && errno == ENOENT,
+	    "shm_unlink %s outside the chroot: %s", nm("c"),
+	    strerror(errno));
+	RL(shm_unlink(nm("h")));
+	RL(close(hfd));
 }
 ATF_TC_CLEANUP(no_file_system, tc)
 {
 	cleanup("c");
+	cleanup("h");
 }
 
 ATF_TC_WITH_CLEANUP(no_seals);
@@ -543,8 +561,9 @@ ATF_TC(accounting);
 ATF_TC_HEAD(accounting, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "A named object counts, in whole pages, from creation until it "
-	    "is freed, after its name is gone; a memfd does not count");
+	    "An object counts, in whole pages, from creation until it is "
+	    "freed, after its name is gone; a memfd counts its pages but "
+	    "is no named object");
 	atf_tc_set_md_var(tc, "is.exclusive", "true");
 }
 
@@ -580,8 +599,9 @@ ATF_TC_BODY(accounting, tc)
 	RL(mfd = memfd_create("acct", 0));
 	RL(ftruncate(mfd, 8 * pg));
 	ATF_CHECK_EQ(shmctl_get("shm_objects"), objects + 1);
-	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 2 * pg);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 10 * pg);
 	RL(close(mfd));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 2 * pg);
 
 	RL(close(fd));
 	ATF_CHECK_EQ(shmctl_get("shm_objects"), objects);
@@ -627,6 +647,18 @@ ATF_TC_BODY(limits, tc)
 	ATF_CHECK_ERRNO(ENOSPC, ftruncate(fd, 5 * pg) == -1);
 	ATF_CHECK_EQ(posix_fallocate(fd, 0, 5 * pg), ENOSPC);
 	RL(ftruncate(fd, 3 * pg));
+
+	/* No room up to the offset: ENOSPC, and nothing grows. */
+	{
+		int64_t b = shmctl_get("shm_bytes");
+		struct stat st;
+		char c = 'c';
+
+		ATF_CHECK_ERRNO(ENOSPC, pwrite(fd, &c, 1, 10 * pg) == -1);
+		RL(fstat(fd, &st));
+		ATF_CHECK_EQ(st.st_size, 3 * pg);
+		ATF_CHECK_EQ(shmctl_get("shm_bytes"), b);
+	}
 
 	/* 3 pages asked for at 2: only the 2 pages up to the limit. */
 	buf = calloc(3, pg);
@@ -723,10 +755,174 @@ ATF_TC_BODY(file_size_limit, tc)
 	RL(close(fd));
 }
 
+ATF_TC(fsize_below_size);
+ATF_TC_HEAD(fsize_below_size, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "below the current size there is room whatever RLIMIT_FSIZE "
+	    "says: a write there succeeds without SIGXFSZ");
+}
+ATF_TC_BODY(fsize_below_size, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	char buf[10] = { 0 };
+	struct rlimit rl;
+	int fd;
+
+	ATF_REQUIRE(signal(SIGXFSZ, on_xfsz) != SIG_ERR);
+	RL(fd = memfd_create("below", 0));
+	RL(ftruncate(fd, 4 * pg));
+	rl.rlim_cur = rl.rlim_max = 2 * pg;
+	RL(setrlimit(RLIMIT_FSIZE, &rl));
+	xfsz = 0;
+	ATF_CHECK_EQ(pwrite(fd, buf, sizeof(buf), 3 * pg), (ssize_t)sizeof(buf));
+	ATF_CHECK_EQ(xfsz, 0);
+	/* Crossing the end: what fits below it. */
+	ATF_CHECK_EQ(pwrite(fd, buf, sizeof(buf), 4 * pg - 4), 4);
+	ATF_CHECK_ERRNO(EFBIG, pwrite(fd, buf, 1, 4 * pg) == -1);
+	ATF_CHECK_EQ(xfsz, 1);
+	RL(close(fd));
+}
+
+ATF_TC(failed_write_keeps_size);
+ATF_TC_HEAD(failed_write_keeps_size, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a write that copies nothing leaves the size as it was, under "
+	    "F_SEAL_SHRINK too");
+}
+ATF_TC_BODY(failed_write_keeps_size, tc)
+{
+	void *bad = (void *)1;	/* unmapped */
+	struct stat st;
+	int fd, seals;
+
+	for (seals = 0; seals <= 1; seals++) {
+		RL(fd = memfd_create("fault", MFD_ALLOW_SEALING));
+		if (seals)
+			RL(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK));
+		ATF_CHECK_ERRNO(EFAULT, pwrite(fd, bad, 10, 1000) == -1);
+		RL(fstat(fd, &st));
+		ATF_CHECK_EQ_MSG(st.st_size, 0, "seals %d: size %jd", seals,
+		    (intmax_t)st.st_size);
+		RL(close(fd));
+	}
+}
+
+ATF_TC(max_size);
+ATF_TC_HEAD(max_size, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a size past the largest an object can have fails with EFBIG "
+	    "and leaves the data alone");
+}
+ATF_TC_BODY(max_size, tc)
+{
+	char buf[4];
+	int fd;
+
+	RL(fd = memfd_create("max", 0));
+	ATF_REQUIRE_EQ(pwrite(fd, "data", 4, 0), 4);
+	ATF_CHECK_ERRNO(EFBIG, ftruncate(fd, INT64_MAX) == -1);
+	ATF_CHECK_ERRNO(EFBIG, ftruncate(fd, INT64_MAX - 100) == -1);
+	ATF_CHECK_ERRNO(EFBIG, pwrite(fd, "x", 1, INT64_MAX - 1) == -1);
+	ATF_REQUIRE_EQ(pread(fd, buf, 4, 0), 4);
+	ATF_CHECK(memcmp(buf, "data", 4) == 0);
+	RL(close(fd));
+}
+
+ATF_TC(pwrite_append);
+ATF_TC_HEAD(pwrite_append, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "with O_APPEND, write appends and pwrite writes where it is "
+	    "told (POSIX)");
+}
+ATF_TC_BODY(pwrite_append, tc)
+{
+	char buf[3];
+	struct stat st;
+	int fd;
+
+	RL(fd = memfd_create("append", 0));
+	RL(fcntl(fd, F_SETFL, O_APPEND));
+	ATF_REQUIRE_EQ(write(fd, "ab", 2), 2);
+	ATF_REQUIRE_EQ(pwrite(fd, "X", 1, 0), 1);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, 2);
+	ATF_REQUIRE_EQ(pread(fd, buf, 2, 0), 2);
+	ATF_CHECK(memcmp(buf, "Xb", 2) == 0);
+	ATF_REQUIRE_EQ(write(fd, "c", 1), 1);
+	ATF_REQUIRE_EQ(pread(fd, buf, 3, 0), 3);
+	ATF_CHECK(memcmp(buf, "Xbc", 3) == 0);
+	RL(close(fd));
+}
+
+ATF_TC(seek_data_negative);
+ATF_TC_HEAD(seek_data_negative, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "SEEK_DATA and SEEK_HOLE from before the start find the first "
+	    "data and the first hole (POSIX)");
+}
+ATF_TC_BODY(seek_data_negative, tc)
+{
+	int fd;
+
+	RL(fd = memfd_create("seek", 0));
+	ATF_CHECK_ERRNO(ENXIO, lseek(fd, -5, SEEK_DATA) == -1);
+	ATF_CHECK_EQ(lseek(fd, -5, SEEK_HOLE), 0);
+	RL(ftruncate(fd, 100));
+	ATF_CHECK_EQ(lseek(fd, -5, SEEK_DATA), 0);
+	ATF_CHECK_EQ(lseek(fd, -5, SEEK_HOLE), 100);
+	ATF_CHECK_ERRNO(ENXIO, lseek(fd, 100, SEEK_DATA) == -1);
+	RL(close(fd));
+}
+
+ATF_TC(times_on_change);
+ATF_TC_HEAD(times_on_change, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "timestamps move only when something happens: not for a read "
+	    "of 0 bytes, a truncate to the same size or posix_fallocate "
+	    "inside the size");
+}
+ATF_TC_BODY(times_on_change, tc)
+{
+	struct stat a, b;
+	char c;
+	int fd;
+
+	RL(fd = memfd_create("times", 0));
+	RL(ftruncate(fd, 100));
+	RL(fstat(fd, &a));
+	(void)usleep(50000);	/* past the clock's tick */
+	ATF_REQUIRE_EQ(read(fd, &c, 0), 0);
+	RL(ftruncate(fd, 100));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 50), 0);
+	RL(fstat(fd, &b));
+	ATF_CHECK(timespeccmp(&a.st_atim, &b.st_atim, ==));
+	ATF_CHECK(timespeccmp(&a.st_mtim, &b.st_mtim, ==));
+	ATF_CHECK(timespeccmp(&a.st_ctim, &b.st_ctim, ==));
+	/* A change does move them. */
+	RL(ftruncate(fd, 200));
+	RL(fstat(fd, &b));
+	ATF_CHECK(timespeccmp(&a.st_mtim, &b.st_mtim, <));
+	RL(close(fd));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
-	testpid = getpid();
+	{
+		struct stat st;
+
+		if (stat(".", &st) == 0)
+			testid = ((unsigned long long)st.st_dev << 40) ^
+			    (unsigned long long)st.st_ino;
+		else
+			testid = (unsigned long long)getpid();
+	}
 	ATF_TP_ADD_TC(tp, names);
 	ATF_TP_ADD_TC(tp, flags);
 	ATF_TP_ADD_TC(tp, attributes);
@@ -740,6 +936,12 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, accounting);
 	ATF_TP_ADD_TC(tp, limits);
 	ATF_TP_ADD_TC(tp, file_size_limit);
+	ATF_TP_ADD_TC(tp, fsize_below_size);
+	ATF_TP_ADD_TC(tp, failed_write_keeps_size);
+	ATF_TP_ADD_TC(tp, max_size);
+	ATF_TP_ADD_TC(tp, pwrite_append);
+	ATF_TP_ADD_TC(tp, seek_data_negative);
+	ATF_TP_ADD_TC(tp, times_on_change);
 
 	return atf_no_error();
 }

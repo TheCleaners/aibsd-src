@@ -12,7 +12,10 @@
  * by the kernel, and the life of the objects behind them
  * (sys/kern/uipc_shm.c).
  *
- * ns is the name space (a hash table under a reader/writer lock); an
+ * ns is the name space (a hash table under a reader/writer lock).  In
+ * the code a name is the pair of the caller's root directory and the
+ * string; Names stands for those pairs, which the rules below do not
+ * look inside.  An
  * object counts one reference for its name entry, one for each open
  * file and one for each mapping, and is freed with the last.  In the
  * code the object is two: struct shmobj, referenced by the name and the

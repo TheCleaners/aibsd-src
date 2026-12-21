@@ -1044,9 +1044,9 @@ in the system and for each user, and
 the number in use; they are there while semaphores are in the kernel.
 Of the shared memory objects of
 .Xr shm_open 2 ,
-the values are those of the calling process's name space; objects of
-.Xr memfd_create 2
-are not counted.
+the values are those of the calling process's name space, whose
+bytes include objects of
+.Xr memfd_create 2 .
 .Bl -tag -width "123456"
 .It Li kern.posix.shm_names
 The names in use.
@@ -1054,7 +1054,9 @@ The names in use.
 The objects created by name and not yet freed, with their names or
 without (an object outlives its name while open or mapped).
 .It Li kern.posix.shm_bytes
-The size of those objects, each rounded up to whole pages.
+The size of all shared memory objects, named or made by
+.Xr memfd_create 2 ,
+each rounded up to whole pages.
 .It Li kern.posix.shm_maxobjects
 The most objects;
 .Xr shm_open 2

@@ -131,8 +131,15 @@ with
 of the same name creates a new object.
 Only the object's owner and the super-user may remove its name.
 .Pp
+A name belongs to the process's root directory, as a file in a
+directory would: processes under
+.Xr chroot 2
+see the names made under the same root, not those of the system.
+.Pp
 The objects created by name in a name space are counted until freed,
-with their sizes rounded up to whole pages, against the limits
+and their sizes, rounded up to whole pages and together with those of
+.Xr memfd_create 2
+objects, are counted against the limits
 .Li kern.posix.shm_maxobjects
 and
 .Li kern.posix.shm_maxbytes
@@ -153,7 +160,10 @@ The process's file size limit
 applies as to a regular file, with
 .Er EFBIG
 and
-.Dv SIGXFSZ .
+.Dv SIGXFSZ ;
+a write within the current size is never refused by it.
+A size past the largest an object can have fails with
+.Er EFBIG .
 .Sh RETURN VALUES
 .Fn shm_open
 returns a file descriptor,

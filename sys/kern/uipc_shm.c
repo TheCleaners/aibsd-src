@@ -43,7 +43,9 @@
  * second lookup under it held exclusive, and shm_unlink(2) drops only the
  * name's reference (tests/models/kern/ShmNames.tla).  One name space for
  * now; shm_ns_of() picks it from the credential, so that containers can
- * have their own.
+ * have their own.  Within it a name belongs to the process's root
+ * directory, as a file in a shared memory directory would: a chrooted
+ * process sees the names made under its root, not those of the host.
  *
  * Locking: the name space's lock before so_mtx; so_lock (a reader/writer
  * lock, held across copies to and from user space) before so_mtx
@@ -101,6 +103,7 @@ static int shm_truncate(file_t *, off_t);
 static int shm_fallocate(file_t *, off_t, off_t);
 static int shm_chmod(file_t *, mode_t, struct lwp *);
 static int shm_chown(file_t *, uid_t, gid_t, struct lwp *, int);
+static struct shm_ns *shm_ns_of(kauth_cred_t);
 
 const struct fileops shmobj_fileops = {
 	.fo_name = "shm",
@@ -126,6 +129,7 @@ const struct fileops shmobj_fileops = {
 struct shm_name {
 	LIST_ENTRY(shm_name)	sn_hash;
 	struct shmobj		*sn_obj;
+	struct vnode		*sn_root;	/* referenced; NULL: real root */
 	size_t			sn_len;
 	char			sn_name[NAME_MAX + 1];
 };
@@ -134,13 +138,12 @@ LIST_HEAD(shm_bucket, shm_name);
 
 /*
  * A name space: the names under ns_lock, and under ns_acct what its
- * objects use.  An object created under a name is charged to the name
- * space from creation until it is freed, named or not: one object, and
- * its size in whole pages.  Charging the size rather than the pages
- * touched keeps the limit to the calls that set the size (ftruncate,
- * write, posix_fallocate), which can report ENOSPC; a page fault
- * cannot.  memfd objects have no name space and are not charged, like
- * other anonymous memory.
+ * objects use.  Every object, memfd included, is charged to the name
+ * space of the credential that made it, from creation until it is
+ * freed: its size in whole pages, and for one made under a name also one
+ * object.  Charging the size rather than the pages touched keeps the
+ * limit to the calls that set the size (ftruncate, write,
+ * posix_fallocate), which can report ENOSPC; a page fault cannot.
  */
 struct shm_ns {
 	krwlock_t		ns_lock;
@@ -156,6 +159,12 @@ struct shm_ns {
 };
 
 static struct shm_ns	shm_ns0;
+
+/*
+ * The largest size: whole pages, so that rounding a size up never
+ * overflows, within what the uvm object was made to hold.
+ */
+#define	SHM_MAXSIZE	((off_t)trunc_page(__type_max(off_t) - PAGE_SIZE))
 
 static kauth_listener_t	shm_listener;
 static kmutex_t		shm_ino_lock;
@@ -274,7 +283,7 @@ shmobj_create(kauth_cred_t cred, mode_t mode, const char *label)
 	so = kmem_zalloc(sizeof(*so), KM_SLEEP);
 	rw_init(&so->so_lock);
 	mutex_init(&so->so_mtx, MUTEX_DEFAULT, IPL_NONE);
-	so->so_uobj = uao_create(INT64_MAX - PAGE_SIZE, 0);
+	so->so_uobj = uao_create(SHM_MAXSIZE, 0);
 	rw_enter(so->so_uobj->vmobjlock, RW_WRITER);
 	uao_set_bound(so->so_uobj, 0);
 	rw_exit(so->so_uobj->vmobjlock);
@@ -284,6 +293,7 @@ shmobj_create(kauth_cred_t cred, mode_t mode, const char *label)
 	getnanotime(&so->so_btime);
 	so->so_atime = so->so_mtime = so->so_ctime = so->so_btime;
 	so->so_refcnt = 1;
+	so->so_ns = shm_ns_of(cred);
 	strlcpy(so->so_label, label, sizeof(so->so_label));
 
 	mutex_enter(&shm_ino_lock);
@@ -313,15 +323,17 @@ shmobj_rele(struct shmobj *so)
 	membar_acquire();
 
 	KASSERT(so->so_nlink == 0);
-	if (so->so_ns != NULL) {
+	{
 		struct shm_ns *ns = so->so_ns;
 		const uint64_t bytes = round_page(so->so_size);
 
 		mutex_enter(&ns->ns_acct);
-		KASSERT(ns->ns_objects > 0);
 		KASSERT(ns->ns_bytes >= bytes);
-		ns->ns_objects--;
 		ns->ns_bytes -= bytes;
+		if (so->so_counted) {
+			KASSERT(ns->ns_objects > 0);
+			ns->ns_objects--;
+		}
 		mutex_exit(&ns->ns_acct);
 	}
 	uao_detach(so->so_uobj);
@@ -361,7 +373,7 @@ shm_charge(struct shmobj *so, off_t oldsize, off_t newsize)
 	const uint64_t oldb = round_page(oldsize), newb = round_page(newsize);
 	int error = 0;
 
-	if (ns == NULL || oldb == newb)
+	if (oldb == newb)
 		return 0;
 	mutex_enter(&ns->ns_acct);
 	if (newb > oldb) {
@@ -389,8 +401,6 @@ shm_room(struct shmobj *so, off_t want)
 	const off_t base = round_page(so->so_size);
 	uint64_t avail;
 
-	if (ns == NULL)
-		return want;
 	mutex_enter(&ns->ns_acct);
 	avail = ns->ns_maxbytes > ns->ns_bytes ?
 	    ns->ns_maxbytes - ns->ns_bytes : 0;
@@ -424,23 +434,17 @@ shm_fsizechk(struct shmobj *so, off_t length)
  * after it to be allocated, zero-filled, when first touched.
  */
 static int
-shm_resize_locked(struct shmobj *so, off_t length)
+shm_setsize_locked(struct shmobj *so, off_t length)
 {
 	struct uvm_object *uobj = so->so_uobj;
 	voff_t start, end;
 	int error = 0;
 
 	KASSERT(rw_write_held(&so->so_lock));
+	KASSERT(length >= 0 && length <= SHM_MAXSIZE);
 
-	if (length < 0)
-		return SET_ERROR(EINVAL);
 	if (length == so->so_size)
 		return 0;
-	if ((so->so_seals & F_SEAL_SHRINK) && length < so->so_size)
-		return SET_ERROR(EPERM);
-	if ((so->so_seals & F_SEAL_GROW) && length > so->so_size)
-		return SET_ERROR(EPERM);
-
 	if (length > so->so_size) {
 		error = shm_charge(so, so->so_size, length);
 		if (error != 0)
@@ -474,12 +478,33 @@ shm_resize_locked(struct shmobj *so, off_t length)
 	return error;
 }
 
+/* A change of size asked for by a call: the limits and the seals. */
+static int
+shm_resize_locked(struct shmobj *so, off_t length)
+{
+
+	KASSERT(rw_write_held(&so->so_lock));
+
+	if (length < 0)
+		return SET_ERROR(EINVAL);
+	if (length > SHM_MAXSIZE)
+		return SET_ERROR(EFBIG);
+	if (length == so->so_size)
+		return 0;
+	if ((so->so_seals & F_SEAL_SHRINK) && length < so->so_size)
+		return SET_ERROR(EPERM);
+	if ((so->so_seals & F_SEAL_GROW) && length > so->so_size)
+		return SET_ERROR(EPERM);
+	return shm_setsize_locked(so, length);
+}
+
 static int
 shm_read(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
     int flags)
 {
 	struct shmobj *so = fp->f_shm;
 	const krw_t op = (flags & FOF_UPDATE_OFFSET) ? RW_WRITER : RW_READER;
+	const bool touch = uio->uio_resid > 0;	/* POSIX: nbyte > 0 */
 	off_t off;
 	vsize_t todo;
 	int error = 0;
@@ -500,7 +525,7 @@ shm_read(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 	}
 out:
 	rw_exit(&so->so_lock);
-	if (error == 0)
+	if (error == 0 && touch)
 		shm_touch(so, SHM_ATIME);
 	return error;
 }
@@ -509,9 +534,8 @@ static int
 shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
     int flags)
 {
-	const off_t OFF_MAX = __type_max(off_t);
 	struct shmobj *so = fp->f_shm;
-	off_t off, end, oldsize, limit;
+	off_t off, end, oldsize, limit, room, keep;
 	vsize_t todo;
 	int error = 0;
 
@@ -520,27 +544,39 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 		error = SET_ERROR(EPERM);
 		goto out;
 	}
-	off = (fp->f_flag & FAPPEND) ? so->so_size : *offp;
+	/* O_APPEND moves write(2), not pwrite(2) (POSIX). */
+	off = (fp->f_flag & FAPPEND) && (flags & FOF_UPDATE_OFFSET) ?
+	    so->so_size : *offp;
 	if (off < 0) {
 		error = SET_ERROR(EINVAL);
 		goto out;
 	}
 	if (uio->uio_resid == 0)
 		goto out;
-	if (uio->uio_resid > OFF_MAX - off) {
+
+	/*
+	 * Each limit leaves what fits below it (POSIX: as many bytes as
+	 * there is room for), and fails only when not one byte does: the
+	 * largest size, the file size limit, a seal against growth, the
+	 * room left in the name space.  Room below the current size
+	 * always counts.
+	 */
+	if (off >= SHM_MAXSIZE) {
 		error = SET_ERROR(EFBIG);
 		goto out;
 	}
-	end = off + uio->uio_resid;
+	end = off + (off_t)MIN((uint64_t)uio->uio_resid,
+	    (uint64_t)(SHM_MAXSIZE - off));
 
-	/* Past the file size limit, only what fits below it (POSIX). */
-	limit = (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur;
+	limit = (off_t)MIN(curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur,
+	    (rlim_t)SHM_MAXSIZE);
 	if (end > limit && end > so->so_size) {
-		if (off >= limit) {
+		room = MAX(limit, so->so_size);
+		if (off >= room) {
 			error = rlimit_fsize_fail();
 			goto out;
 		}
-		end = MAX(limit, so->so_size);
+		end = room;
 	}
 
 	oldsize = so->so_size;
@@ -551,18 +587,16 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 				goto out;
 			}
 			end = so->so_size;
-		} else if ((error = shm_resize_locked(so, end)) == ENOSPC) {
-			/*
-			 * Out of room: write what fits, within the size and
-			 * the pages the name space still has; ENOSPC only
-			 * when not one byte does.
-			 */
-			end = shm_room(so, end);
-			if (end > so->so_size &&
-			    shm_resize_locked(so, end) != 0)
-				end = so->so_size;
-			if (end <= off)
+		} else if ((error = shm_setsize_locked(so, end)) == ENOSPC) {
+			room = MAX(shm_room(so, end), so->so_size);
+			if (room <= off)
+				goto out;		/* ENOSPC, nothing changed */
+			if (room > so->so_size &&
+			    shm_setsize_locked(so, room) != 0)
+				room = so->so_size;
+			if (room <= off)
 				goto out;
+			end = room;
 			error = 0;
 		} else if (error != 0)
 			goto out;
@@ -573,9 +607,16 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 	error = ubc_uiomove(so->so_uobj, uio, todo, UVM_ADV_SEQUENTIAL,
 	    UBC_WRITE | UBC_PARTIALOK);
 
-	/* A short copy keeps only the growth it filled. */
-	if (so->so_size > oldsize && uio->uio_offset < so->so_size)
-		(void)shm_resize_locked(so, MAX(oldsize, uio->uio_offset));
+	/*
+	 * A short copy keeps only the growth it filled; none, when nothing
+	 * was copied.  Below the seals: this undoes the call's own growth.
+	 */
+	if (so->so_size > oldsize) {
+		keep = uio->uio_offset > off ?
+		    MAX(oldsize, uio->uio_offset) : oldsize;
+		if (keep < so->so_size)
+			(void)shm_setsize_locked(so, keep);
+	}
 
 	if (flags & FOF_UPDATE_OFFSET)
 		*offp = uio->uio_offset;
@@ -752,7 +793,7 @@ shm_mmap(file_t *fp, off_t *offp, size_t size, int prot, int *flagsp,
 	 * A mapping may reach past the end: its whole pages there give
 	 * SIGBUS until the object grows over them (uao_set_bound).
 	 */
-	if (size > (size_t)(__type_max(off_t) - *offp)) {
+	if ((uint64_t)size > (uint64_t)(__type_max(off_t) - *offp)) {
 		error = SET_ERROR(EOVERFLOW);
 		goto out;
 	}
@@ -809,14 +850,17 @@ shm_seek(file_t *fp, off_t delta, int whence, off_t *newoffp, int flags)
 		break;
 	case SEEK_DATA:
 	case SEEK_HOLE:
-		/* All data, then the virtual hole at the end. */
-		if (delta < 0 || delta >= so->so_size) {
+		/*
+		 * All data, then the virtual hole at the end; an offset
+		 * before the start finds the first of either.
+		 */
+		if (delta >= so->so_size ||
+		    (whence == SEEK_DATA && so->so_size == 0)) {
 			error = SET_ERROR(ENXIO);
 			goto out;
 		}
 		base = 0;
-		if (whence == SEEK_HOLE)
-			delta = so->so_size;
+		delta = whence == SEEK_HOLE ? so->so_size : MAX(delta, 0);
 		break;
 	default:
 		error = SET_ERROR(EINVAL);
@@ -882,17 +926,20 @@ static int
 shm_truncate(file_t *fp, off_t length)
 {
 	struct shmobj *so = fp->f_shm;
+	bool changed;
 	int error;
 
 	if ((fp->f_flag & FWRITE) == 0)
 		return SET_ERROR(EINVAL);
 
 	rw_enter(&so->so_lock, RW_WRITER);
+	changed = length != so->so_size;
 	error = shm_fsizechk(so, length);
 	if (error == 0)
 		error = shm_resize_locked(so, length);
 	rw_exit(&so->so_lock);
-	if (error == 0)
+	/* POSIX: the times change when the size does. */
+	if (error == 0 && changed)
 		shm_touch(so, SHM_MTIME | SHM_CTIME);
 	return error;
 }
@@ -906,17 +953,20 @@ static int
 shm_fallocate(file_t *fp, off_t pos, off_t len)
 {
 	struct shmobj *so = fp->f_shm;
+	bool grow;
 	int error = 0;
 
 	rw_enter(&so->so_lock, RW_WRITER);
-	if (pos + len > so->so_size) {
+	grow = pos + len > so->so_size;
+	if (grow) {
 		error = shm_fsizechk(so, pos + len);
 		if (error == 0)
 			error = shm_resize_locked(so, pos + len);
 	}
 	rw_exit(&so->so_lock);
-	if (error == 0)
-		shm_touch(so, SHM_CTIME);
+	/* POSIX: the times change when the size does. */
+	if (error == 0 && grow)
+		shm_touch(so, SHM_MTIME | SHM_CTIME);
 	return error;
 }
 
@@ -973,6 +1023,34 @@ shm_ns_of(kauth_cred_t cred)
 }
 
 /*
+ * The process's root directory, referenced, for the names it sees:
+ * NULL for the real root, so that chroot("/") changes nothing.
+ */
+static struct vnode *
+shm_root(struct proc *p)
+{
+	struct cwdinfo *cwdi = p->p_cwdi;
+	struct vnode *vp;
+
+	rw_enter(&cwdi->cwdi_lock, RW_READER);
+	vp = cwdi->cwdi_rdir;
+	if (vp == rootvnode)
+		vp = NULL;
+	if (vp != NULL)
+		vref(vp);
+	rw_exit(&cwdi->cwdi_lock);
+	return vp;
+}
+
+static void
+shm_root_rele(struct vnode *vp)
+{
+
+	if (vp != NULL)
+		vrele(vp);
+}
+
+/*
  * Copy in a name: leading slashes go (POSIX leaves a name without one
  * implementation-defined; this treats "x" and "/x" alike, as Linux does),
  * the rest must be a nonempty component without another slash.
@@ -1007,22 +1085,27 @@ out:
 }
 
 static struct shm_bucket *
-shm_bucket(struct shm_ns *ns, const char *name, size_t len)
+shm_bucket(struct shm_ns *ns, struct vnode *root, const char *name,
+    size_t len)
 {
+	uint32_t h;
 
-	return &ns->ns_hash[hash32_buf(name, len, HASH32_BUF_INIT) &
-	    ns->ns_mask];
+	h = hash32_buf(&root, sizeof(root), HASH32_BUF_INIT);
+	h = hash32_buf(name, len, h);
+	return &ns->ns_hash[h & ns->ns_mask];
 }
 
 static struct shm_name *
-shm_lookup(struct shm_ns *ns, const char *name, size_t len)
+shm_lookup(struct shm_ns *ns, struct vnode *root, const char *name,
+    size_t len)
 {
 	struct shm_name *sn;
 
 	KASSERT(rw_lock_held(&ns->ns_lock));
 
-	LIST_FOREACH(sn, shm_bucket(ns, name, len), sn_hash) {
-		if (sn->sn_len == len && memcmp(sn->sn_name, name, len) == 0) {
+	LIST_FOREACH(sn, shm_bucket(ns, root, name, len), sn_hash) {
+		if (sn->sn_root == root && sn->sn_len == len &&
+		    memcmp(sn->sn_name, name, len) == 0) {
 			/* NameLive: a name leads to a live, named object. */
 			KASSERT(sn->sn_obj->so_refcnt > 0);
 			KASSERT(sn->sn_obj->so_nlink == 1);
@@ -1073,6 +1156,7 @@ sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
 	struct shm_ns *ns;
 	struct shm_name *sn, *newsn = NULL;
 	struct shmobj *so = NULL, *newso = NULL;
+	struct vnode *root;
 	char name[NAME_MAX + 1], label[NAME_MAX + 2];
 	size_t len;
 	file_t *fp;
@@ -1103,9 +1187,10 @@ sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
 	error = fd_allocfile(&fp, &fd);
 	if (error != 0)
 		return error;
+	root = shm_root(p);
 
 	rw_enter(&ns->ns_lock, RW_READER);
-	sn = shm_lookup(ns, name, len);
+	sn = shm_lookup(ns, root, name, len);
 	if (sn != NULL) {
 		if ((oflag & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL))
 			error = SET_ERROR(EEXIST);
@@ -1133,14 +1218,16 @@ sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
 		memcpy(label + 1, name, len + 1);
 		newso = shmobj_create(cred,
 		    SCARG(uap, mode) & ~p->p_cwdi->cwdi_cmask, label);
-		newso->so_ns = ns;	/* with the count taken above */
+		KASSERT(newso->so_ns == ns);
+		newso->so_counted = true;	/* the count taken above */
 		newso->so_seals = F_SEAL_SEAL;
 		newsn = kmem_alloc(sizeof(*newsn), KM_SLEEP);
 		memcpy(newsn->sn_name, name, len + 1);
 		newsn->sn_len = len;
+		newsn->sn_root = root;
 
 		rw_enter(&ns->ns_lock, RW_WRITER);
-		sn = shm_lookup(ns, name, len);
+		sn = shm_lookup(ns, root, name, len);
 		if (sn != NULL) {
 			if (oflag & O_EXCL)
 				error = SET_ERROR(EEXIST);
@@ -1154,12 +1241,13 @@ sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
 			newsn->sn_obj = newso;
 			newso->so_nlink = 1;
 			shmobj_ref(newso);
-			LIST_INSERT_HEAD(shm_bucket(ns, name, len), newsn,
-			    sn_hash);
+			LIST_INSERT_HEAD(shm_bucket(ns, root, name, len),
+			    newsn, sn_hash);
 			ns->ns_count++;
 			so = newso;
 			newso = NULL;
 			newsn = NULL;
+			root = NULL;	/* the name holds it now */
 		}
 		rw_exit(&ns->ns_lock);
 		if (newso != NULL)
@@ -1191,10 +1279,12 @@ sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
 	fd_set_foclose(l, fd, (oflag & O_CLOFORK) != 0);
 	fd_affix(p, fp, fd);
 
+	shm_root_rele(root);
 	*retval = fd;
 	return 0;
 
 fail:
+	shm_root_rele(root);
 	fd_abort(p, fp, fd);
 	return error;
 }
@@ -1210,6 +1300,7 @@ sys_shm_unlink(struct lwp *l, const struct sys_shm_unlink_args *uap,
 	struct shm_ns *ns;
 	struct shm_name *sn;
 	struct shmobj *so;
+	struct vnode *root;
 	char name[NAME_MAX + 1];
 	size_t len;
 	int error;
@@ -1220,11 +1311,13 @@ sys_shm_unlink(struct lwp *l, const struct sys_shm_unlink_args *uap,
 
 	RUN_ONCE(&shm_once, shm_init);
 	ns = shm_ns_of(cred);
+	root = shm_root(l->l_proc);
 
 	rw_enter(&ns->ns_lock, RW_WRITER);
-	sn = shm_lookup(ns, name, len);
+	sn = shm_lookup(ns, root, name, len);
 	if (sn == NULL) {
 		rw_exit(&ns->ns_lock);
+		shm_root_rele(root);
 		return SET_ERROR(ENOENT);
 	}
 	so = sn->sn_obj;
@@ -1238,13 +1331,16 @@ sys_shm_unlink(struct lwp *l, const struct sys_shm_unlink_args *uap,
 	mutex_exit(&so->so_mtx);
 	if (error != 0) {
 		rw_exit(&ns->ns_lock);
+		shm_root_rele(root);
 		return SET_ERROR(EACCES);
 	}
 	LIST_REMOVE(sn, sn_hash);
 	ns->ns_count--;
 	rw_exit(&ns->ns_lock);
+	shm_root_rele(root);	/* only compared; the name holds its own */
 
 	/* Only the name's reference: opens and mappings keep the object. */
+	shm_root_rele(sn->sn_root);
 	kmem_free(sn, sizeof(*sn));
 	shmobj_rele(so);
 	return 0;

@@ -76,7 +76,8 @@ struct shmobj {
 
 	volatile unsigned	so_refcnt;	/* files + name entry */
 	ino_t			so_ino;		/* unique, for st_ino */
-	struct shm_ns		*so_ns;		/* charged to; NULL: memfd */
+	struct shm_ns		*so_ns;		/* charged to */
+	bool			so_counted;	/* one of ns_objects */
 	char			so_label[NAME_MAX + 2];	/* F_GETPATH: "/" name */
 };
 
