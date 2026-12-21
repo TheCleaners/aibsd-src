@@ -28,7 +28,19 @@ own_group_body() {
 	atf_check -s exit:124 timeout -f 1 "$(atf_get_srcdir)/h_newpgrp"
 }
 
+atf_test_case session_leader
+session_leader_head()
+{
+	atf_set "descr" "timeout works when it leads a session (setpgid is EPERM)"
+}
+session_leader_body()
+{
+	atf_check -s exit:0 "$(atf_get_srcdir)/h_sessleader" timeout 5 true
+	atf_check -s exit:124 "$(atf_get_srcdir)/h_sessleader" timeout 1 sleep 10
+}
+
 atf_init_test_cases() {
 	atf_add_test_case expires
 	atf_add_test_case own_group
+	atf_add_test_case session_leader
 }

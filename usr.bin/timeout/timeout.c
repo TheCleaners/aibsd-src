@@ -278,7 +278,11 @@ main(int argc, char **argv)
 	if (!foreground) {
 		pgid = setpgid(0,0);
 
-		if (pgid == -1)
+		/*
+		 * A session leader cannot change its process group
+		 * (EPERM), but it already leads a group of its own.
+		 */
+		if (pgid == -1 && !(errno == EPERM && getsid(0) == getpid()))
 			err(EX_OSERR, "setpgid()");
 	}
 

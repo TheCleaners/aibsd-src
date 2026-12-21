@@ -9,6 +9,6 @@ TESTSDIR=	${TESTSBASE}/usr.bin/timeout
 TESTS_SH=	t_timeout
 
 BINDIR=		${TESTSDIR}
-PROG=		h_newpgrp
+PROGS=		h_newpgrp h_sessleader
 
 .include <bsd.test.mk>

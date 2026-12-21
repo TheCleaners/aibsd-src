@@ -6992,6 +6992,7 @@
 ./usr/tests/usr.bin/timeout/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/timeout/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/timeout/h_newpgrp			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/timeout/h_sessleader			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/timeout/t_timeout			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tmux				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/tmux/Atffile			tests-usr.bin-tests	compattestfile,atf
