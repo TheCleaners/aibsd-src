@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 19, 2026
+.Dd December 20, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -358,7 +358,7 @@ privilege may change the value.
 .\".It kern.panic_now	integer	yes
 .It kern.pipe	node	not applicable
 .It kern.pool	struct pool_sysctl	no
-.\" .It kern.posix	node	not applicable
+.It kern.posix	node	not applicable
 .It kern.posix1version	integer	no
 .It kern.posix_aio	integer	no
 .It kern.posix_barriers	integer	no
@@ -1030,8 +1030,48 @@ Provides statistics about the
 and
 .Xr pool_cache 9
 subsystems.
-.\" XXX: Undocumented .It Li kern.posix ( ? )
-.\"	 This is a node in which the only variable is semmax.
+.It Li kern.posix
+POSIX interprocess communication.
+.Li kern.posix.semmax
+and
+.Li kern.posix.semmax_user
+are the most named and unnamed semaphores of
+.Xr sem_open 3
+and
+.Xr sem_init 3
+in the system and for each user, and
+.Li kern.posix.semcnt
+the number in use; they are there while semaphores are in the kernel.
+Of the shared memory objects of
+.Xr shm_open 2 ,
+the values are those of the calling process's name space; objects of
+.Xr memfd_create 2
+are not counted.
+.Bl -tag -width "123456"
+.It Li kern.posix.shm_names
+The names in use.
+.It Li kern.posix.shm_objects
+The objects created by name and not yet freed, with their names or
+without (an object outlives its name while open or mapped).
+.It Li kern.posix.shm_bytes
+The size of those objects, each rounded up to whole pages.
+.It Li kern.posix.shm_maxobjects
+The most objects;
+.Xr shm_open 2
+fails with
+.Er ENOSPC
+past it.
+The default is one for each 16 pages of physical memory, and at least
+1024.
+.It Li kern.posix.shm_maxbytes
+The most bytes of
+.Li kern.posix.shm_bytes ;
+growing an object past it fails with
+.Er ENOSPC .
+The default is half of physical memory.
+.El
+.Pp
+Lowering a limit below the use refuses only new use.
 .It Li kern.posix1version ( Dv KERN_POSIX1 )
 The version of ISO/IEC 9945
 .Pq St -p1003.1

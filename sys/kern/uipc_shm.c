@@ -71,10 +71,12 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/once.h>
 #include <sys/poll.h>
 #include <sys/proc.h>
+#include <sys/resourcevar.h>
 #include <sys/sdt.h>
 #include <sys/shmobj.h>
 #include <sys/stat.h>
 #include <sys/syscallargs.h>
+#include <sys/sysctl.h>
 #include <sys/unistd.h>
 #include <sys/vnode.h>
 
@@ -129,11 +131,27 @@ struct shm_name {
 
 LIST_HEAD(shm_bucket, shm_name);
 
+/*
+ * A name space: the names under ns_lock, and under ns_acct what its
+ * objects use.  An object created under a name is charged to the name
+ * space from creation until it is freed, named or not: one object, and
+ * its size in whole pages.  Charging the size rather than the pages
+ * touched keeps the limit to the calls that set the size (ftruncate,
+ * write, posix_fallocate), which can report ENOSPC; a page fault
+ * cannot.  memfd objects have no name space and are not charged, like
+ * other anonymous memory.
+ */
 struct shm_ns {
 	krwlock_t		ns_lock;
 	struct shm_bucket	*ns_hash;
 	u_long			ns_mask;
-	u_int			ns_count;
+	u_int			ns_count;	/* names */
+
+	kmutex_t		ns_acct;
+	uint64_t		ns_bytes;
+	uint64_t		ns_maxbytes;
+	uint64_t		ns_objects;
+	uint64_t		ns_maxobjects;
 };
 
 static struct shm_ns	shm_ns0;
@@ -228,6 +246,14 @@ shm_init(void)
 	shm_nextino = 1;
 	rw_init(&shm_ns0.ns_lock);
 	shm_ns0.ns_hash = hashinit(256, HASH_LIST, true, &shm_ns0.ns_mask);
+	mutex_init(&shm_ns0.ns_acct, MUTEX_DEFAULT, IPL_NONE);
+	/*
+	 * Half of memory, the default size of Linux's /dev/shm, and one
+	 * object for each 16 pages, which bounds the kernel memory the
+	 * objects themselves take.
+	 */
+	shm_ns0.ns_maxbytes = ptoa((uint64_t)physmem) / 2;
+	shm_ns0.ns_maxobjects = MAX(physmem / 16, 1024);
 	shm_listener = kauth_listen_scope(KAUTH_SCOPE_SYSTEM,
 	    shm_listener_cb, NULL);
 	return 0;
@@ -283,6 +309,17 @@ shmobj_rele(struct shmobj *so)
 	membar_acquire();
 
 	KASSERT(so->so_nlink == 0);
+	if (so->so_ns != NULL) {
+		struct shm_ns *ns = so->so_ns;
+		const uint64_t bytes = round_page(so->so_size);
+
+		mutex_enter(&ns->ns_acct);
+		KASSERT(ns->ns_objects > 0);
+		KASSERT(ns->ns_bytes >= bytes);
+		ns->ns_objects--;
+		ns->ns_bytes -= bytes;
+		mutex_exit(&ns->ns_acct);
+	}
 	uao_detach(so->so_uobj);
 	mutex_destroy(&so->so_mtx);
 	rw_destroy(&so->so_lock);
@@ -307,6 +344,72 @@ shm_touch(struct shmobj *so, int which)
 	if (which & SHM_CTIME)
 		so->so_ctime = now;
 	mutex_exit(&so->so_mtx);
+}
+
+/*
+ * Charge a change of size to the object's name space, in whole pages:
+ * growth past the limit fails with ENOSPC.
+ */
+static int
+shm_charge(struct shmobj *so, off_t oldsize, off_t newsize)
+{
+	struct shm_ns *ns = so->so_ns;
+	const uint64_t oldb = round_page(oldsize), newb = round_page(newsize);
+	int error = 0;
+
+	if (ns == NULL || oldb == newb)
+		return 0;
+	mutex_enter(&ns->ns_acct);
+	if (newb > oldb) {
+		if (newb - oldb > ns->ns_maxbytes ||
+		    ns->ns_bytes > ns->ns_maxbytes - (newb - oldb))
+			error = SET_ERROR(ENOSPC);
+		else
+			ns->ns_bytes += newb - oldb;
+	} else {
+		KASSERT(ns->ns_bytes >= oldb - newb);
+		ns->ns_bytes -= oldb - newb;
+	}
+	mutex_exit(&ns->ns_acct);
+	return error;
+}
+
+/*
+ * The largest size up to want that the name space has room for now:
+ * what a write may still fill when the whole of it does not fit.
+ */
+static off_t
+shm_room(struct shmobj *so, off_t want)
+{
+	struct shm_ns *ns = so->so_ns;
+	const off_t base = round_page(so->so_size);
+	uint64_t avail;
+
+	if (ns == NULL)
+		return want;
+	mutex_enter(&ns->ns_acct);
+	avail = ns->ns_maxbytes > ns->ns_bytes ?
+	    ns->ns_maxbytes - ns->ns_bytes : 0;
+	mutex_exit(&ns->ns_acct);
+	avail = trunc_page(avail);
+	if (avail >= (uint64_t)(want - base))
+		return want;
+	return base + (off_t)avail;
+}
+
+/*
+ * The process's file size limit, for calls that grow an object: POSIX
+ * applies it to shared memory objects as to regular files, and Linux to
+ * memfd.  Shrinking, or growing within the limit, passes.
+ */
+static int
+shm_fsizechk(struct shmobj *so, off_t length)
+{
+
+	if (length <= so->so_size ||
+	    length <= (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur)
+		return 0;
+	return rlimit_fsize_fail();
 }
 
 /*
@@ -335,6 +438,9 @@ shm_resize_locked(struct shmobj *so, off_t length)
 		return SET_ERROR(EPERM);
 
 	if (length > so->so_size) {
+		error = shm_charge(so, so->so_size, length);
+		if (error != 0)
+			return error;
 		end = MIN(length, (off_t)round_page(so->so_size));
 		if (end > so->so_size)
 			ubc_zerorange(uobj, so->so_size, end - so->so_size, 0);
@@ -351,8 +457,11 @@ shm_resize_locked(struct shmobj *so, off_t length)
 			    PGO_FREE);
 		}
 	}
-	if (error == 0)
+	if (error == 0) {
+		if (length < so->so_size)
+			(void)shm_charge(so, so->so_size, length);
 		so->so_size = length;
+	}
 
 	return error;
 }
@@ -394,7 +503,7 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 {
 	const off_t OFF_MAX = __type_max(off_t);
 	struct shmobj *so = fp->f_shm;
-	off_t off, end, oldsize;
+	off_t off, end, oldsize, limit;
 	vsize_t todo;
 	int error = 0;
 
@@ -415,7 +524,16 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 		goto out;
 	}
 	end = off + uio->uio_resid;
-	todo = uio->uio_resid;
+
+	/* Past the file size limit, only what fits below it (POSIX). */
+	limit = (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur;
+	if (end > limit && end > so->so_size) {
+		if (off >= limit) {
+			error = rlimit_fsize_fail();
+			goto out;
+		}
+		end = MAX(limit, so->so_size);
+	}
 
 	oldsize = so->so_size;
 	if (end > so->so_size) {
@@ -424,10 +542,24 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 				error = SET_ERROR(EPERM);
 				goto out;
 			}
-			todo = so->so_size - off;
-		} else if ((error = shm_resize_locked(so, end)) != 0)
+			end = so->so_size;
+		} else if ((error = shm_resize_locked(so, end)) == ENOSPC) {
+			/*
+			 * Out of room: write what fits, within the size and
+			 * the pages the name space still has; ENOSPC only
+			 * when not one byte does.
+			 */
+			end = shm_room(so, end);
+			if (end > so->so_size &&
+			    shm_resize_locked(so, end) != 0)
+				end = so->so_size;
+			if (end <= off)
+				goto out;
+			error = 0;
+		} else if (error != 0)
 			goto out;
 	}
+	todo = end - off;
 
 	uio->uio_offset = off;
 	error = ubc_uiomove(so->so_uobj, uio, todo, UVM_ADV_SEQUENTIAL,
@@ -746,7 +878,9 @@ shm_truncate(file_t *fp, off_t length)
 		return SET_ERROR(EINVAL);
 
 	rw_enter(&so->so_lock, RW_WRITER);
-	error = shm_resize_locked(so, length);
+	error = shm_fsizechk(so, length);
+	if (error == 0)
+		error = shm_resize_locked(so, length);
 	rw_exit(&so->so_lock);
 	if (error == 0)
 		shm_touch(so, SHM_MTIME | SHM_CTIME);
@@ -765,8 +899,11 @@ shm_fallocate(file_t *fp, off_t pos, off_t len)
 	int error = 0;
 
 	rw_enter(&so->so_lock, RW_WRITER);
-	if (pos + len > so->so_size)
-		error = shm_resize_locked(so, pos + len);
+	if (pos + len > so->so_size) {
+		error = shm_fsizechk(so, pos + len);
+		if (error == 0)
+			error = shm_resize_locked(so, pos + len);
+	}
 	rw_exit(&so->so_lock);
 	if (error == 0)
 		shm_touch(so, SHM_CTIME);
@@ -974,10 +1111,19 @@ sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
 
 	if (so == NULL) {
 		/* Missed with O_CREAT: allocate, then insert unless beaten. */
+		mutex_enter(&ns->ns_acct);
+		if (ns->ns_objects >= ns->ns_maxobjects)
+			error = SET_ERROR(ENOSPC);
+		else
+			ns->ns_objects++;
+		mutex_exit(&ns->ns_acct);
+		if (error != 0)
+			goto fail;
 		label[0] = '/';
 		memcpy(label + 1, name, len + 1);
 		newso = shmobj_create(cred,
 		    SCARG(uap, mode) & ~p->p_cwdi->cwdi_cmask, label);
+		newso->so_ns = ns;	/* with the count taken above */
 		newso->so_seals = F_SEAL_SEAL;
 		newsn = kmem_alloc(sizeof(*newsn), KM_SLEEP);
 		memcpy(newsn->sn_name, name, len + 1);
@@ -1092,4 +1238,95 @@ sys_shm_unlink(struct lwp *l, const struct sys_shm_unlink_args *uap,
 	kmem_free(sn, sizeof(*sn));
 	shmobj_rele(so);
 	return 0;
+}
+
+/*
+ * kern.posix.shm_*: the caller's name space, its use and its limits.
+ * Each node's data pointer says which value it is.
+ */
+enum shm_sysctl { SHM_NAMES, SHM_OBJECTS, SHM_BYTES, SHM_MAXOBJECTS,
+    SHM_MAXBYTES, SHM_NSYSCTL };
+
+static u_quad_t shm_sysctl_which[SHM_NSYSCTL] = { SHM_NAMES, SHM_OBJECTS,
+    SHM_BYTES, SHM_MAXOBJECTS, SHM_MAXBYTES };
+
+static int
+sysctl_kern_posix_shm(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	const int which = (int)*(const u_quad_t *)rnode->sysctl_data;
+	struct shm_ns *ns;
+	quad_t val;
+	int error;
+
+	RUN_ONCE(&shm_once, shm_init);
+	ns = shm_ns_of(l->l_cred);
+
+	switch (which) {
+	case SHM_NAMES:
+		rw_enter(&ns->ns_lock, RW_READER);
+		val = ns->ns_count;
+		rw_exit(&ns->ns_lock);
+		break;
+	default:
+		mutex_enter(&ns->ns_acct);
+		val = which == SHM_OBJECTS ? ns->ns_objects :
+		    which == SHM_BYTES ? ns->ns_bytes :
+		    which == SHM_MAXOBJECTS ? ns->ns_maxobjects :
+		    ns->ns_maxbytes;
+		mutex_exit(&ns->ns_acct);
+		break;
+	}
+
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error != 0 || newp == NULL)
+		return error;
+	if (val < 0)
+		return SET_ERROR(EINVAL);
+
+	/* Lowering a limit below the use refuses only new use. */
+	mutex_enter(&ns->ns_acct);
+	if (which == SHM_MAXOBJECTS)
+		ns->ns_maxobjects = val;
+	else
+		ns->ns_maxbytes = val;
+	mutex_exit(&ns->ns_acct);
+	return 0;
+}
+
+SYSCTL_SETUP(sysctl_kern_posix_shm_setup, "kern.posix.shm_* sysctls")
+{
+	static const struct {
+		const char *name, *descr;
+		bool writable;
+	} nodes[SHM_NSYSCTL] = {
+		[SHM_NAMES] = { "shm_names",
+		    "Names of POSIX shared memory objects", false },
+		[SHM_OBJECTS] = { "shm_objects",
+		    "POSIX shared memory objects, named or once named",
+		    false },
+		[SHM_BYTES] = { "shm_bytes",
+		    "Size of POSIX shared memory objects, in whole pages",
+		    false },
+		[SHM_MAXOBJECTS] = { "shm_maxobjects",
+		    "Most POSIX shared memory objects", true },
+		[SHM_MAXBYTES] = { "shm_maxbytes",
+		    "Most bytes in POSIX shared memory objects", true },
+	};
+	const struct sysctlnode *rnode;
+	size_t i;
+
+	if (sysctl_createv(clog, 0, NULL, &rnode, CTLFLAG_PERMANENT,
+	    CTLTYPE_NODE, "posix", SYSCTL_DESCR("POSIX options"),
+	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	for (i = 0; i < SHM_NSYSCTL; i++) {
+		(void)sysctl_createv(clog, 0, &rnode, NULL,
+		    CTLFLAG_PERMANENT | (nodes[i].writable ?
+		    CTLFLAG_READWRITE : CTLFLAG_READONLY),
+		    CTLTYPE_QUAD, nodes[i].name, SYSCTL_DESCR(nodes[i].descr),
+		    sysctl_kern_posix_shm, 0, &shm_sysctl_which[i], 0,
+		    CTL_CREATE, CTL_EOL);
+	}
 }

@@ -130,6 +130,30 @@ with
 .Dv O_CREAT
 of the same name creates a new object.
 Only the object's owner and the super-user may remove its name.
+.Pp
+The objects created by name in a name space are counted until freed,
+with their sizes rounded up to whole pages, against the limits
+.Li kern.posix.shm_maxobjects
+and
+.Li kern.posix.shm_maxbytes
+of
+.Xr sysctl 7 .
+Growing an object past the bytes limit with
+.Xr ftruncate 2
+or
+.Xr posix_fallocate 2
+fails with
+.Er ENOSPC ;
+.Xr write 2
+writes what still fits and fails with
+.Er ENOSPC
+only when nothing does.
+The process's file size limit
+.Pq Dv RLIMIT_FSIZE
+applies as to a regular file, with
+.Er EFBIG
+and
+.Dv SIGXFSZ .
 .Sh RETURN VALUES
 .Fn shm_open
 returns a file descriptor,
@@ -179,6 +203,10 @@ The system file table is full.
 .It Bq Er ENOENT
 .Dv O_CREAT
 is not set and the object does not exist.
+.It Bq Er ENOSPC
+The object would be created, and the name space has
+.Li kern.posix.shm_maxobjects
+objects already.
 .El
 .Pp
 .Fn shm_unlink
@@ -206,7 +234,9 @@ The object does not exist.
 .Xr ftruncate 2 ,
 .Xr memfd_create 2 ,
 .Xr mmap 2 ,
-.Xr munmap 2
+.Xr munmap 2 ,
+.Xr posix_fallocate 2 ,
+.Xr sysctl 7
 .Sh STANDARDS
 .Fn shm_open
 and

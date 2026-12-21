@@ -87,6 +87,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_vnops.c,v 1.246 2025/07/09 07:39:39 bad Exp $");
 #include <sys/namei.h>
 #include <sys/poll.h>
 #include <sys/proc.h>
+#include <sys/resourcevar.h>
 #include <sys/signalvar.h>
 #include <sys/sdt.h>
 #include <sys/stat.h>
@@ -538,14 +539,16 @@ vn_close(struct vnode *vp, int flags, kauth_cred_t cred)
 }
 
 /*
- * vn_fsizechk: a write to a regular file may not reach past the
- * caller's RLIMIT_FSIZE: refuse it with EFBIG, and send SIGXFSZ to the
- * calling thread, as POSIX has it.  Writes check here with the end of
- * the write, truncate, ftruncate and posix_fallocate through
+ * rlimit_fsize_fail: a file may not grow past the caller's RLIMIT_FSIZE;
+ * refuse with EFBIG and send SIGXFSZ to the calling thread, as POSIX has
+ * it.
+ *
+ * vn_fsizechk: the check for a regular file.  Writes check here with the
+ * end of the write, truncate, ftruncate and posix_fallocate through
  * vn_fsizechk_grow().
  */
-static int
-vn_fsizefail(void)
+int
+rlimit_fsize_fail(void)
 {
 	struct lwp *l = curlwp;
 	struct proc *p = l->l_proc;
@@ -567,7 +570,7 @@ vn_fsizechk(struct vnode *vp, off_t size)
 	if (vp->v_type != VREG ||
 	    size <= (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur)
 		return 0;
-	return vn_fsizefail();
+	return rlimit_fsize_fail();
 }
 
 /*
@@ -614,7 +617,7 @@ enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag,
 
 	limit = (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur;
 	if (testoff >= limit)
-		return vn_fsizefail();
+		return rlimit_fsize_fail();
 	if (uio->uio_resid > (size_t)(limit - testoff)) {
 		*excessp = uio->uio_resid - (size_t)(limit - testoff);
 		uio->uio_resid -= *excessp;
@@ -659,7 +662,7 @@ vn_rdwr(enum uio_rw rw, struct vnode *vp, void *base, int len, off_t offset,
 		goto out;
 	/* a caller that takes no residual count gets all or nothing */
 	if (excess != 0 && aresid == NULL) {
-		error = vn_fsizefail();
+		error = rlimit_fsize_fail();
 		goto out;
 	}
 

@@ -106,6 +106,7 @@ extern gid_t security_setidcore_group;
 extern mode_t security_setidcore_mode;
 
 void	addupc_intr(struct lwp *, u_long);
+int	rlimit_fsize_fail(void);
 void	addupc_task(struct lwp *, u_long, u_int);
 void	calcru(struct proc *, struct timeval *, struct timeval *,
 	    struct timeval *, struct timeval *);

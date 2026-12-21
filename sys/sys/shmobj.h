@@ -48,6 +48,7 @@
 #include <sys/time.h>
 
 struct file;
+struct shm_ns;
 struct uvm_object;
 
 struct shmobj {
@@ -75,6 +76,7 @@ struct shmobj {
 
 	volatile unsigned	so_refcnt;	/* files + name entry */
 	ino_t			so_ino;		/* unique, for st_ino */
+	struct shm_ns		*so_ns;		/* charged to; NULL: memfd */
 	char			so_label[NAME_MAX + 1];	/* F_GETPATH */
 };
 
@@ -85,7 +87,6 @@ struct shmobj {
 
 extern const struct fileops shmobj_fileops;
 
-void	shmobj_init(void);
 struct shmobj *shmobj_create(kauth_cred_t, mode_t, const char *);
 void	shmobj_ref(struct shmobj *);
 void	shmobj_rele(struct shmobj *);
