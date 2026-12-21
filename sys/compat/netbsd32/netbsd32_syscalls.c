@@ -811,8 +811,8 @@ const char *const netbsd32_syscallnames[] = {
 	/* 770 */	"netbsd32_getresgid",
 	/* 771 */	"netbsd32_setresuid",
 	/* 772 */	"netbsd32_setresgid",
-	/* 773 */	"# filler",
-	/* 774 */	"# filler",
+	/* 773 */	"netbsd32_shm_open",
+	/* 774 */	"netbsd32_shm_unlink",
 	/* 775 */	"# filler",
 	/* 776 */	"# filler",
 	/* 777 */	"# filler",
@@ -1848,8 +1848,8 @@ const char *const altnetbsd32_syscallnames[] = {
 	/* 770 */	"getresgid",
 	/* 771 */	"setresuid",
 	/* 772 */	"setresgid",
-	/* 773 */	NULL, /* filler */
-	/* 774 */	NULL, /* filler */
+	/* 773 */	"shm_open",
+	/* 774 */	"shm_unlink",
 	/* 775 */	NULL, /* filler */
 	/* 776 */	NULL, /* filler */
 	/* 777 */	NULL, /* filler */

@@ -126,7 +126,7 @@ union file_data {
 	struct mqueue *fd_mq;		// DTYPE_MQUEUE
 	struct ksem *fd_ks;		// DTYPE_SEM
 	struct iscsifd *fd_iscsi;	// DTYPE_MISC (iscsi)
-	struct memfd *fd_memfd;		// DTYPE_MEMFD
+	struct shmobj *fd_shm;		// DTYPE_MEMFD, DTYPE_SHM
 };
 
 /*
@@ -166,7 +166,7 @@ struct file {
 #define f_ksem		f_undata.fd_ks
 #define f_eventfd	f_undata.fd_eventfd
 #define f_timerfd	f_undata.fd_timerfd
-#define f_memfd		f_undata.fd_memfd
+#define f_shm		f_undata.fd_shm
 
 #define f_rndctx	f_undata.fd_rndctx
 #define f_audioctx	f_undata.fd_audioctx
@@ -192,10 +192,11 @@ struct file {
 #define	DTYPE_EVENTFD	9		/* eventfd */
 #define	DTYPE_TIMERFD	10		/* timerfd */
 #define	DTYPE_MEMFD	11		/* memfd */
+#define	DTYPE_SHM	12		/* POSIX shared memory object */
 
 #define DTYPE_NAMES	\
     "0", "file", "socket", "pipe", "kqueue", "misc", "crypto", "mqueue", \
-    "semaphore", "eventfd", "timerfd", "memfd"
+    "semaphore", "eventfd", "timerfd", "memfd", "shm"
 
 #ifdef _KERNEL
 

@@ -2883,6 +2883,38 @@ netbsd32_memfd_create(struct lwp *l,
 	return sys_memfd_create(l, &ua, retval);
 }
 
+int
+netbsd32_shm_open(struct lwp *l, const struct netbsd32_shm_open_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(const netbsd32_charp)	name;
+		syscallarg(int)				oflag;
+		syscallarg(mode_t)			mode;
+	} */
+	struct sys_shm_open_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TOP_UAP(name, const char);
+	NETBSD32TO64_UAP(oflag);
+	NETBSD32TO64_UAP(mode);
+	return sys_shm_open(l, &ua, retval);
+}
+
+int
+netbsd32_shm_unlink(struct lwp *l, const struct netbsd32_shm_unlink_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(const netbsd32_charp)	name;
+	} */
+	struct sys_shm_unlink_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TOP_UAP(name, const char);
+	return sys_shm_unlink(l, &ua, retval);
+}
+
 /*
  * MI indirect system call support.
  * Only used if the MD netbsd32_syscall.c doesn't intercept the calls.

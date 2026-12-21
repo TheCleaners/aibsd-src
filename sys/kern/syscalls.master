@@ -1085,3 +1085,6 @@
 			    uid_t suid); }
 772	STD	RUMP	{ int|sys||setresgid(gid_t rgid, gid_t egid, \
 			    gid_t sgid); }
+773	STD		{ int|sys||shm_open(const char *name, int oflag, \
+			    mode_t mode); }
+774	STD		{ int|sys||shm_unlink(const char *name); }

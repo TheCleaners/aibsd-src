@@ -1440,6 +1440,12 @@
 /* syscall: "setresgid" ret: "int" args: "gid_t" "gid_t" "gid_t" */
 #define	SYS_setresgid	772
 
-#define	SYS_MAXSYSCALL	773
+/* syscall: "shm_open" ret: "int" args: "const char *" "int" "mode_t" */
+#define	SYS_shm_open	773
+
+/* syscall: "shm_unlink" ret: "int" args: "const char *" */
+#define	SYS_shm_unlink	774
+
+#define	SYS_MAXSYSCALL	775
 #define	SYS_NSYSENT	1024
 #endif /* _SYS_SYSCALL_H_ */

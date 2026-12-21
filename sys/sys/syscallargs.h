@@ -3454,6 +3454,22 @@ struct sys_setresgid_args {
 };
 check_syscall_args(sys_setresgid)
 
+#ifndef RUMP_CLIENT
+struct sys_shm_open_args {
+	syscallarg(const char *) name;
+	syscallarg(int) oflag;
+	syscallarg(mode_t) mode;
+};
+check_syscall_args(sys_shm_open)
+#endif /* !RUMP_CLIENT */
+
+#ifndef RUMP_CLIENT
+struct sys_shm_unlink_args {
+	syscallarg(const char *) name;
+};
+check_syscall_args(sys_shm_unlink)
+#endif /* !RUMP_CLIENT */
+
 /*
  * System call prototypes.
  */
@@ -4401,6 +4417,10 @@ int	sys_getresgid(struct lwp *, const struct sys_getresgid_args *, register_t *)
 int	sys_setresuid(struct lwp *, const struct sys_setresuid_args *, register_t *);
 
 int	sys_setresgid(struct lwp *, const struct sys_setresgid_args *, register_t *);
+
+int	sys_shm_open(struct lwp *, const struct sys_shm_open_args *, register_t *);
+
+int	sys_shm_unlink(struct lwp *, const struct sys_shm_unlink_args *, register_t *);
 
 #endif /* !RUMP_CLIENT */
 #endif /* _SYS_SYSCALLARGS_H_ */

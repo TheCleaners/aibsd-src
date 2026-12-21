@@ -2877,6 +2877,18 @@ struct netbsd32_setresgid_args {
 };
 check_syscall_args(netbsd32_setresgid)
 
+struct netbsd32_shm_open_args {
+	syscallarg(const netbsd32_charp) name;
+	syscallarg(int) oflag;
+	syscallarg(mode_t) mode;
+};
+check_syscall_args(netbsd32_shm_open)
+
+struct netbsd32_shm_unlink_args {
+	syscallarg(const netbsd32_charp) name;
+};
+check_syscall_args(netbsd32_shm_unlink)
+
 /*
  * System call prototypes.
  */
@@ -3770,5 +3782,9 @@ int	netbsd32_getresgid(struct lwp *, const struct netbsd32_getresgid_args *, reg
 int	netbsd32_setresuid(struct lwp *, const struct netbsd32_setresuid_args *, register_t *);
 
 int	netbsd32_setresgid(struct lwp *, const struct netbsd32_setresgid_args *, register_t *);
+
+int	netbsd32_shm_open(struct lwp *, const struct netbsd32_shm_open_args *, register_t *);
+
+int	netbsd32_shm_unlink(struct lwp *, const struct netbsd32_shm_unlink_args *, register_t *);
 
 #endif /* _NETBSD32_SYS_SYSCALLARGS_H_ */

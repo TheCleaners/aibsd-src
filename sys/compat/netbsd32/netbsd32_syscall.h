@@ -1374,6 +1374,12 @@
 /* syscall: "netbsd32_setresgid" ret: "int" args: "gid_t" "gid_t" "gid_t" */
 #define	NETBSD32_SYS_netbsd32_setresgid	772
 
-#define	NETBSD32_SYS_MAXSYSCALL	773
+/* syscall: "netbsd32_shm_open" ret: "int" args: "const netbsd32_charp" "int" "mode_t" */
+#define	NETBSD32_SYS_netbsd32_shm_open	773
+
+/* syscall: "netbsd32_shm_unlink" ret: "int" args: "const netbsd32_charp" */
+#define	NETBSD32_SYS_netbsd32_shm_unlink	774
+
+#define	NETBSD32_SYS_MAXSYSCALL	775
 #define	NETBSD32_SYS_NSYSENT	1024
 #endif /* _NETBSD32_SYS_SYSCALL_H_ */

@@ -352,3 +352,9 @@ kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setegid		c3911dd4d427d4ae24e25a5ef58
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setregid		42b8c0225828c6a0f254647a157aa6052e3b95ae4e3c68e270b1d5920264f084
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setresgid		2aae7e23b89855464c3211a4348e0c12607668c0be9a882c22008ad5a5c8f029
 dev/VirtioDequeue.sc.c	sys/dev/pci/virtio.c		virtio_dequeue		82ce5c90a888a2eca20a9575151f35f908e55da58132f2e356b9a937684c3c3c
+kern/ShmNames.tla	sys/kern/uipc_shm.c		sys_shm_open		2220c14a2622eec7633877227b797f720eac5d8b7da82938d60860b0b744a01c
+kern/ShmNames.tla	sys/kern/uipc_shm.c		sys_shm_unlink		269f0302592f48d8ff6778f624e1fd08d084d7ef6f8f6861d9cd0faa983897d5
+kern/ShmNames.tla	sys/kern/uipc_shm.c		shm_lookup		3e23f5569e8961579a94c18616eda5974198f33385e37f6d196928af65ced0e9
+kern/ShmNames.tla	sys/kern/uipc_shm.c		shm_open_existing		1e692ed8927c6a83e93ac02a9c28f1095309729e5ae44945455ec6dc96c5feea
+kern/ShmNames.tla	sys/kern/uipc_shm.c		shmobj_ref		1cb7a7788656e505ed4047f1f36256c54a55066076a488ae83ae066d57d3adf4
+kern/ShmNames.tla	sys/kern/uipc_shm.c		shmobj_rele		296f381358cc844c4678bdf795fb35e80c7c51faa4ff9b1e6a3a426d2c9a7d33

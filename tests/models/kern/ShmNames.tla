@@ -8,13 +8,16 @@
  *)
 
 (*
- * A design model, for code not yet written: the names of POSIX shared
- * memory objects (shm_open, shm_unlink) kept by the kernel, and the
- * life of the objects behind them.
+ * The names of POSIX shared memory objects (shm_open, shm_unlink) kept
+ * by the kernel, and the life of the objects behind them
+ * (sys/kern/uipc_shm.c).
  *
  * ns is the name space (a hash table under a reader/writer lock); an
  * object counts one reference for its name entry, one for each open
- * file and one for each mapping, and is freed with the last.  Open
+ * file and one for each mapping, and is freed with the last.  In the
+ * code the object is two: struct shmobj, referenced by the name and the
+ * files, holds one reference to the memory (a uvm object), which the
+ * mappings reference too; "freed" here is the memory going.  Open
  * looks a name up and takes its reference in one step under the lock.
  * O_CREAT|O_EXCL looks up under the shared lock, allocates the object
  * without the lock, and inserts it under the exclusive lock after a
@@ -32,8 +35,8 @@
  *                  second: RefExact (a name entry replaced, the old
  *                  object's reference lost)
  *
- * Invariants the code is to assert (KASSERT): a name entry's object is
- * live (NameLive); a live object has a reference (NoLeak).
+ * The code asserts NameLive in shm_lookup (a name's object has a
+ * reference and its link) and that no reference is dropped from zero.
  *)
 EXTENDS Naturals, FiniteSets
 

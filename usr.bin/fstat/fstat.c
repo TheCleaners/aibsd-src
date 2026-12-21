@@ -552,6 +552,7 @@ ftrans(fdfile_t *fp, int i)
 	case DTYPE_MQUEUE:
 	case DTYPE_SEM:
 	case DTYPE_MEMFD:
+	case DTYPE_SHM:
 		if (checkfile == 0)
 			misctrans(&file, i);
 		break;

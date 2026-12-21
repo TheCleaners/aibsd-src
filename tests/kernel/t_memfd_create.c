@@ -35,10 +35,15 @@ __RCSID("$NetBSD: t_memfd_create.c,v 1.8 2026/12/18 22:29:22 christos Exp $");
 #include <sys/types.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/event.h>
+#include <sys/sysctl.h>
+#include <uvm/uvm_extern.h>
 #include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include <atf-c.h>
 
@@ -641,6 +646,252 @@ ATF_TC_BODY(clofork, tc)
 }
 
 
+/*
+ * A memfd is a regular file to fstat(2): S_IFREG with the mode a Linux
+ * memfd has, no links, and the creator as owner.  Its mode and owner
+ * change with fchmod(2) and fchown(2), and stay with the object, not
+ * with whoever asks.
+ */
+ATF_TC(stat_attributes);
+ATF_TC_HEAD(stat_attributes, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "fstat of a memfd: S_IFREG|0777, no links, the creator's IDs");
+}
+ATF_TC_BODY(stat_attributes, tc)
+{
+	struct stat st, st2;
+	int fd, fd2;
+
+	RL(fd = memfd_create("attr", 0));
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ_MSG(st.st_mode, S_IFREG | 0777, "mode %o", st.st_mode);
+	ATF_CHECK_EQ(st.st_nlink, 0);
+	ATF_CHECK_EQ(st.st_uid, geteuid());
+	ATF_CHECK_EQ(st.st_gid, getegid());
+	ATF_CHECK_EQ(st.st_size, 0);
+
+	RL(fchmod(fd, 0640));
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ_MSG(st.st_mode, S_IFREG | 0640, "mode %o", st.st_mode);
+
+	/* Two memfds are two objects. */
+	RL(fd2 = memfd_create("attr", 0));
+	RL(fstat(fd2, &st2));
+	ATF_CHECK(st.st_ino != st2.st_ino);
+	ATF_CHECK_EQ_MSG(st2.st_mode, S_IFREG | 0777, "mode %o",
+	    st2.st_mode);
+}
+
+ATF_TC(chown_owner);
+ATF_TC_HEAD(chown_owner, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "the super-user changes a memfd's owner, which then decides "
+	    "who may change its mode");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(chown_owner, tc)
+{
+	struct stat st;
+	pid_t pid;
+	int fd, status;
+
+	RL(fd = memfd_create("owner", 0));
+	RL(fchown(fd, 4242, 4343));
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_uid, 4242);
+	ATF_CHECK_EQ(st.st_gid, 4343);
+
+	RL(pid = fork());
+	if (pid == 0) {
+		/* Not the owner: no mode change, no owner change. */
+		if (setgid(4444) == -1 || setuid(4444) == -1)
+			_exit(10);
+		if (fchmod(fd, 0600) != -1 || errno != EPERM)
+			_exit(11);
+		if (fchown(fd, 4444, (gid_t)-1) != -1 || errno != EPERM)
+			_exit(12);
+		_exit(0);
+	}
+	RL(waitpid(pid, &status, 0));
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "non-owner child: status %#x", status);
+
+	RL(pid = fork());
+	if (pid == 0) {
+		/* The owner: mode yes, owner no, group only to its own. */
+		if (setgid(4343) == -1 || setuid(4242) == -1)
+			_exit(10);
+		if (fchmod(fd, 0600) == -1)
+			_exit(11);
+		if (fchown(fd, 4444, (gid_t)-1) != -1 || errno != EPERM)
+			_exit(12);
+		if (fchown(fd, (uid_t)-1, 4545) != -1 || errno != EPERM)
+			_exit(13);
+		if (fchown(fd, (uid_t)-1, 4343) == -1)
+			_exit(14);
+		_exit(0);
+	}
+	RL(waitpid(pid, &status, 0));
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "owner child: status %#x", status);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ_MSG(st.st_mode, S_IFREG | 0600, "mode %o", st.st_mode);
+}
+
+ATF_TC(nonblock_poll);
+ATF_TC_HEAD(nonblock_poll, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "a memfd takes O_NONBLOCK and is always ready to poll(2) and "
+	    "kqueue(2), as a regular file is");
+}
+ATF_TC_BODY(nonblock_poll, tc)
+{
+	const struct timespec ts = { 0, 0 };
+	struct pollfd pfd;
+	struct kevent ev;
+	int fd, fl, kq;
+
+	RL(fd = memfd_create("poll", 0));
+	RL(fl = fcntl(fd, F_GETFL));
+	RL(fcntl(fd, F_SETFL, fl | O_NONBLOCK));
+	RL(fl = fcntl(fd, F_GETFL));
+	ATF_CHECK(fl & O_NONBLOCK);
+
+	pfd.fd = fd;
+	pfd.events = POLLIN | POLLOUT;
+	pfd.revents = 0;
+	ATF_CHECK_EQ(poll(&pfd, 1, 0), 1);
+	ATF_CHECK_EQ(pfd.revents, POLLIN | POLLOUT);
+
+	RL(kq = kqueue());
+	EV_SET(&ev, fd, EVFILT_READ, EV_ADD, 0, 0, 0);
+	RL(kevent(kq, &ev, 1, NULL, 0, NULL));
+	ATF_CHECK_EQ(kevent(kq, NULL, 0, &ev, 1, &ts), 1);
+}
+
+ATF_TC(seek_negative);
+ATF_TC_HEAD(seek_negative, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "lseek to a negative offset fails with EINVAL and leaves the "
+	    "offset");
+}
+ATF_TC_BODY(seek_negative, tc)
+{
+	int fd;
+
+	RL(fd = memfd_create("seek", 0));
+	RL(lseek(fd, 10, SEEK_SET));
+	ATF_CHECK_ERRNO(EINVAL, lseek(fd, -11, SEEK_CUR) == -1);
+	ATF_CHECK_ERRNO(EINVAL, lseek(fd, -1, SEEK_END) == -1);
+	ATF_CHECK_ERRNO(EINVAL, lseek(fd, -1, SEEK_SET) == -1);
+	ATF_CHECK_EQ(lseek(fd, 0, SEEK_CUR), 10);
+}
+
+ATF_TC(mprotect_write);
+ATF_TC_HEAD(mprotect_write, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "a read-only shared mapping of a writable memfd may be made "
+	    "writable, as for a file opened for writing (PROT_MPROTECT "
+	    "asks for it when PaX MPROTECT is on)");
+}
+ATF_TC_BODY(mprotect_write, tc)
+{
+	size_t pg = (size_t)sysconf(_SC_PAGESIZE);
+	char *p, c;
+	int fd;
+
+	RL(fd = memfd_create("prot", 0));
+	RL(ftruncate(fd, (off_t)pg));
+	REQUIRE_LIBC(p = mmap(NULL, pg, PROT_READ | PROT_MPROTECT(PROT_WRITE),
+	    MAP_SHARED, fd, 0), MAP_FAILED);
+	RL(mprotect(p, pg, PROT_READ | PROT_WRITE));
+	p[0] = 'x';
+	RL(pread(fd, &c, 1, 0));
+	ATF_CHECK_EQ(c, 'x');
+}
+
+static uint64_t
+freepages(void)
+{
+	struct uvmexp_sysctl u;
+	size_t len = sizeof(u);
+
+	RL(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0));
+	return (uint64_t)u.free;
+}
+
+ATF_TC(truncate_grow_lazy);
+ATF_TC_HEAD(truncate_grow_lazy, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "growing a memfd with ftruncate takes no memory until the pages "
+	    "are touched, and the new range reads as zero");
+}
+ATF_TC_BODY(truncate_grow_lazy, tc)
+{
+	const off_t big = (off_t)512 << 20;
+	size_t pg = (size_t)sysconf(_SC_PAGESIZE);
+	uint64_t before, after;
+	struct stat st;
+	char c = 1;
+	int fd;
+
+	RL(fd = memfd_create("lazy", 0));
+	RL(write(fd, "abc", 3));
+	before = freepages();
+	RL(ftruncate(fd, big));
+	after = freepages();
+	ATF_CHECK_MSG(before < after ||
+	    (before - after) * pg < (uint64_t)(big / 8),
+	    "free pages fell by %ju", (uintmax_t)(before - after));
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, big);
+	RL(pread(fd, &c, 1, big - 1));
+	ATF_CHECK_EQ(c, 0);
+	RL(pread(fd, &c, 1, 3));
+	ATF_CHECK_EQ(c, 0);
+}
+
+ATF_TC(shrink_grow_zero);
+ATF_TC_HEAD(shrink_grow_zero, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "bytes cut off by a shrink read as zero after growing again, "
+	    "through read and through a new mapping");
+}
+ATF_TC_BODY(shrink_grow_zero, tc)
+{
+	size_t pg = (size_t)sysconf(_SC_PAGESIZE);
+	char buf[64], *p;
+	int fd;
+
+	RL(fd = memfd_create("zero", 0));
+	memset(buf, 'y', sizeof(buf));
+	RL(write(fd, buf, sizeof(buf)));
+	RL(ftruncate(fd, 8));
+	RL(ftruncate(fd, (off_t)pg));
+	RL(pread(fd, buf, sizeof(buf), 0));
+	ATF_CHECK_EQ(buf[7], 'y');
+	for (size_t i = 8; i < sizeof(buf); i++)
+		ATF_CHECK_EQ_MSG(buf[i], 0, "byte %zu", i);
+	REQUIRE_LIBC(p = mmap(NULL, pg, PROT_READ, MAP_SHARED, fd, 0),
+	    MAP_FAILED);
+	for (size_t i = 8; i < sizeof(buf); i++)
+		ATF_CHECK_EQ_MSG(p[i], 0, "mapped byte %zu", i);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, create_null_name);
@@ -660,6 +911,13 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, seal_future_write_mmap);
 	ATF_TP_ADD_TC(tp, clofork);
 	ATF_TP_ADD_TC(tp, cloexec);
+	ATF_TP_ADD_TC(tp, stat_attributes);
+	ATF_TP_ADD_TC(tp, chown_owner);
+	ATF_TP_ADD_TC(tp, nonblock_poll);
+	ATF_TP_ADD_TC(tp, seek_negative);
+	ATF_TP_ADD_TC(tp, mprotect_write);
+	ATF_TP_ADD_TC(tp, truncate_grow_lazy);
+	ATF_TP_ADD_TC(tp, shrink_grow_zero);
 
 	return atf_no_error();
 }

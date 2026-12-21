@@ -2928,11 +2928,13 @@ struct sysent netbsd32_sysent[] = {
 		.sy_call = (sy_call_t *)netbsd32_setresgid
 	},		/* 772 = netbsd32_setresgid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 773 = filler */
+		ns(struct netbsd32_shm_open_args),
+		.sy_call = (sy_call_t *)netbsd32_shm_open
+	},		/* 773 = netbsd32_shm_open */
 	{
-		.sy_call = sys_nosys,
-	},		/* 774 = filler */
+		ns(struct netbsd32_shm_unlink_args),
+		.sy_call = (sy_call_t *)netbsd32_shm_unlink
+	},		/* 774 = netbsd32_shm_unlink */
 	{
 		.sy_call = sys_nosys,
 	},		/* 775 = filler */

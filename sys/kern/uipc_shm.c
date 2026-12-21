@@ -1,0 +1,1095 @@
+/*	$NetBSD$	*/
+
+/*-
+ * Copyright (c) 2026 The aiBSD contributors
+ * Copyright (c) 2023 The NetBSD Foundation, Inc.
+ * All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Parts are derived from sys_memfd.c, software contributed to The NetBSD
+ * Foundation by Theodore Preduta.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
+ * ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+ * TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+ * PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
+ * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+/*
+ * Shared memory objects (see <sys/shmobj.h>): anonymous memory with the
+ * attributes of a regular file, opened by memfd_create(2) without a name
+ * and by shm_open(2) with one.
+ *
+ * Names live in a name space, a hash table under a reader/writer lock;
+ * the lookup and the reference it takes happen together under that lock,
+ * an O_CREAT that misses allocates without the lock and inserts after a
+ * second lookup under it held exclusive, and shm_unlink(2) drops only the
+ * name's reference (tests/models/kern/ShmNames.tla).  One name space for
+ * now; shm_ns_of() picks it from the credential, so that containers can
+ * have their own.
+ *
+ * Locking: the name space's lock before so_mtx; so_lock (a reader/writer
+ * lock, held across copies to and from user space) before so_mtx
+ * (attributes and times) before the file's f_lock.  An offset that a call moves (read(2), write(2), lseek(2)) is
+ * read and stored with so_lock held exclusive, so the calls on one open
+ * file are atomic with respect to each other.
+ */
+
+#include <sys/cdefs.h>
+__KERNEL_RCSID(0, "$NetBSD$");
+
+#include <sys/param.h>
+#include <sys/types.h>
+
+#include <sys/atomic.h>
+#include <sys/event.h>
+#include <sys/fcntl.h>
+#include <sys/file.h>
+#include <sys/filedesc.h>
+#include <sys/filio.h>
+#include <sys/hash.h>
+#include <sys/kauth.h>
+#include <sys/kmem.h>
+#include <sys/mman.h>
+#include <sys/once.h>
+#include <sys/poll.h>
+#include <sys/proc.h>
+#include <sys/sdt.h>
+#include <sys/shmobj.h>
+#include <sys/stat.h>
+#include <sys/syscallargs.h>
+#include <sys/unistd.h>
+#include <sys/vnode.h>
+
+#include <uvm/uvm_extern.h>
+#include <uvm/uvm_object.h>
+
+static int shm_read(file_t *, off_t *, struct uio *, kauth_cred_t, int);
+static int shm_write(file_t *, off_t *, struct uio *, kauth_cred_t, int);
+static int shm_ioctl(file_t *, u_long, void *);
+static int shm_fcntl(file_t *, u_int, void *);
+static int shm_poll(file_t *, int);
+static int shm_stat(file_t *, struct stat *);
+static int shm_close(file_t *);
+static int shm_kqfilter(file_t *, struct knote *);
+static int shm_mmap(file_t *, off_t *, size_t, int, int *, int *,
+    struct uvm_object **, int *);
+static int shm_seek(file_t *, off_t, int, off_t *, int);
+static int shm_fpathconf(file_t *, int, register_t *);
+static int shm_posix_fadvise(file_t *, off_t, off_t, int);
+static int shm_truncate(file_t *, off_t);
+static int shm_fallocate(file_t *, off_t, off_t);
+static int shm_chmod(file_t *, mode_t, struct lwp *);
+static int shm_chown(file_t *, uid_t, gid_t, struct lwp *, int);
+
+const struct fileops shmobj_fileops = {
+	.fo_name = "shm",
+	.fo_read = shm_read,
+	.fo_write = shm_write,
+	.fo_ioctl = shm_ioctl,
+	.fo_fcntl = shm_fcntl,
+	.fo_poll = shm_poll,
+	.fo_stat = shm_stat,
+	.fo_close = shm_close,
+	.fo_kqfilter = shm_kqfilter,
+	.fo_restart = fnullop_restart,
+	.fo_mmap = shm_mmap,
+	.fo_seek = shm_seek,
+	.fo_fpathconf = shm_fpathconf,
+	.fo_posix_fadvise = shm_posix_fadvise,
+	.fo_truncate = shm_truncate,
+	.fo_fallocate = shm_fallocate,
+	.fo_chmod = shm_chmod,
+	.fo_chown = shm_chown,
+};
+
+struct shm_name {
+	LIST_ENTRY(shm_name)	sn_hash;
+	struct shmobj		*sn_obj;
+	size_t			sn_len;
+	char			sn_name[NAME_MAX + 1];
+};
+
+LIST_HEAD(shm_bucket, shm_name);
+
+struct shm_ns {
+	krwlock_t		ns_lock;
+	struct shm_bucket	*ns_hash;
+	u_long			ns_mask;
+	u_int			ns_count;
+};
+
+static struct shm_ns	shm_ns0;
+
+static kauth_listener_t	shm_listener;
+static kmutex_t		shm_ino_lock;
+static ino_t		shm_nextino;
+
+static ONCE_DECL(shm_once);
+
+/*
+ * The owner's rights, for kauth(9) to grant; secmodel_suser grants the
+ * super-user the rest.
+ */
+static int
+shm_listener_cb(kauth_cred_t cred, kauth_action_t action, void *cookie,
+    void *arg0, void *arg1, void *arg2, void *arg3)
+{
+	struct shmobj *so;
+	enum kauth_system_req req;
+	uid_t uid;
+	gid_t gid;
+	int ismember;
+
+	if (action != KAUTH_SYSTEM_POSIXSHM)
+		return KAUTH_RESULT_DEFER;
+
+	req = (enum kauth_system_req)(uintptr_t)arg0;
+	so = arg1;
+	KASSERT(mutex_owned(&so->so_mtx));
+
+	switch (req) {
+	case KAUTH_REQ_SYSTEM_POSIXSHM_OPEN: {
+		const int acc = (int)(uintptr_t)arg2;
+		mode_t want = 0;
+
+		/* The owner's bits, else the group's, else the others'. */
+		if (kauth_cred_geteuid(cred) == so->so_uid) {
+			want = ((acc & VREAD) ? S_IRUSR : 0) |
+			    ((acc & VWRITE) ? S_IWUSR : 0);
+		} else if (kauth_cred_ismember_gid(cred, so->so_gid,
+		    &ismember) == 0 && ismember) {
+			want = ((acc & VREAD) ? S_IRGRP : 0) |
+			    ((acc & VWRITE) ? S_IWGRP : 0);
+		} else {
+			want = ((acc & VREAD) ? S_IROTH : 0) |
+			    ((acc & VWRITE) ? S_IWOTH : 0);
+		}
+		if ((so->so_mode & want) == want)
+			return KAUTH_RESULT_ALLOW;
+		break;
+	}
+
+	case KAUTH_REQ_SYSTEM_POSIXSHM_UNLINK:
+		/* As in the sticky /tmp-like directory names once lived in. */
+		if (kauth_cred_geteuid(cred) == so->so_uid)
+			return KAUTH_RESULT_ALLOW;
+		break;
+
+	case KAUTH_REQ_SYSTEM_POSIXSHM_CHMOD:
+		if (kauth_cred_geteuid(cred) == so->so_uid)
+			return KAUTH_RESULT_ALLOW;
+		break;
+
+	case KAUTH_REQ_SYSTEM_POSIXSHM_CHOWN:
+		/* _POSIX_CHOWN_RESTRICTED: the owner may change the group. */
+		uid = (uid_t)(uintptr_t)arg2;
+		gid = (gid_t)(uintptr_t)arg3;
+		if (kauth_cred_geteuid(cred) != so->so_uid)
+			break;
+		if (uid != (uid_t)-1 && uid != so->so_uid)
+			break;
+		if (gid == (gid_t)-1 || gid == so->so_gid)
+			return KAUTH_RESULT_ALLOW;
+		if (kauth_cred_ismember_gid(cred, gid, &ismember) == 0 &&
+		    ismember)
+			return KAUTH_RESULT_ALLOW;
+		break;
+
+	default:
+		break;
+	}
+
+	return KAUTH_RESULT_DEFER;
+}
+
+static int
+shm_init(void)
+{
+
+	mutex_init(&shm_ino_lock, MUTEX_DEFAULT, IPL_NONE);
+	shm_nextino = 1;
+	rw_init(&shm_ns0.ns_lock);
+	shm_ns0.ns_hash = hashinit(256, HASH_LIST, true, &shm_ns0.ns_mask);
+	shm_listener = kauth_listen_scope(KAUTH_SCOPE_SYSTEM,
+	    shm_listener_cb, NULL);
+	return 0;
+}
+
+/*
+ * A new object, with one reference for the caller: size 0, the given
+ * permission bits, owned by the credential's effective IDs.
+ */
+struct shmobj *
+shmobj_create(kauth_cred_t cred, mode_t mode, const char *label)
+{
+	struct shmobj *so;
+
+	RUN_ONCE(&shm_once, shm_init);
+
+	so = kmem_zalloc(sizeof(*so), KM_SLEEP);
+	rw_init(&so->so_lock);
+	mutex_init(&so->so_mtx, MUTEX_DEFAULT, IPL_NONE);
+	so->so_uobj = uao_create(INT64_MAX - PAGE_SIZE, 0);
+	so->so_mode = mode & ACCESSPERMS;
+	so->so_uid = kauth_cred_geteuid(cred);
+	so->so_gid = kauth_cred_getegid(cred);
+	getnanotime(&so->so_btime);
+	so->so_atime = so->so_mtime = so->so_ctime = so->so_btime;
+	so->so_refcnt = 1;
+	strlcpy(so->so_label, label, sizeof(so->so_label));
+
+	mutex_enter(&shm_ino_lock);
+	so->so_ino = shm_nextino++;
+	mutex_exit(&shm_ino_lock);
+
+	return so;
+}
+
+void
+shmobj_ref(struct shmobj *so)
+{
+	unsigned refs __diagused;
+
+	refs = atomic_inc_uint_nv(&so->so_refcnt);
+	KASSERT(refs > 1);
+}
+
+void
+shmobj_rele(struct shmobj *so)
+{
+
+	KASSERT(so->so_refcnt > 0);
+	membar_release();
+	if (atomic_dec_uint_nv(&so->so_refcnt) > 0)
+		return;
+	membar_acquire();
+
+	KASSERT(so->so_nlink == 0);
+	uao_detach(so->so_uobj);
+	mutex_destroy(&so->so_mtx);
+	rw_destroy(&so->so_lock);
+	kmem_free(so, sizeof(*so));
+}
+
+#define	SHM_ATIME	0x1
+#define	SHM_MTIME	0x2
+#define	SHM_CTIME	0x4
+
+static void
+shm_touch(struct shmobj *so, int which)
+{
+	struct timespec now;
+
+	getnanotime(&now);
+	mutex_enter(&so->so_mtx);
+	if (which & SHM_ATIME)
+		so->so_atime = now;
+	if (which & SHM_MTIME)
+		so->so_mtime = now;
+	if (which & SHM_CTIME)
+		so->so_ctime = now;
+	mutex_exit(&so->so_mtx);
+}
+
+/*
+ * Set the size, under the seals.  The last page reads as zero past the
+ * end, as mmap(2) requires: shrinking zeroes it from the new end and
+ * frees the whole pages after it; growing zeroes the old last page past
+ * the old end (a mapping may have written there) and leaves the pages
+ * after it to be allocated, zero-filled, when first touched.
+ */
+static int
+shm_resize_locked(struct shmobj *so, off_t length)
+{
+	struct uvm_object *uobj = so->so_uobj;
+	voff_t start, end;
+	int error = 0;
+
+	KASSERT(rw_write_held(&so->so_lock));
+
+	if (length < 0)
+		return SET_ERROR(EINVAL);
+	if (length == so->so_size)
+		return 0;
+	if ((so->so_seals & F_SEAL_SHRINK) && length < so->so_size)
+		return SET_ERROR(EPERM);
+	if ((so->so_seals & F_SEAL_GROW) && length > so->so_size)
+		return SET_ERROR(EPERM);
+
+	if (length > so->so_size) {
+		end = MIN(length, (off_t)round_page(so->so_size));
+		if (end > so->so_size)
+			ubc_zerorange(uobj, so->so_size, end - so->so_size, 0);
+	} else {
+		start = round_page(length);
+		end = MIN(so->so_size, (off_t)start);
+		if (end > length)
+			ubc_zerorange(uobj, length, end - length, 0);
+		end = round_page(so->so_size);
+		if (start < end) {
+			rw_enter(uobj->vmobjlock, RW_WRITER);
+			/* pgo_put releases vmobjlock */
+			error = (*uobj->pgops->pgo_put)(uobj, start, end,
+			    PGO_FREE);
+		}
+	}
+	if (error == 0)
+		so->so_size = length;
+
+	return error;
+}
+
+static int
+shm_read(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
+    int flags)
+{
+	struct shmobj *so = fp->f_shm;
+	const krw_t op = (flags & FOF_UPDATE_OFFSET) ? RW_WRITER : RW_READER;
+	off_t off;
+	vsize_t todo;
+	int error = 0;
+
+	rw_enter(&so->so_lock, op);
+	off = *offp;
+	if (off < 0) {
+		error = SET_ERROR(EINVAL);
+		goto out;
+	}
+	if (off < so->so_size) {
+		uio->uio_offset = off;
+		todo = MIN(uio->uio_resid, so->so_size - off);
+		error = ubc_uiomove(so->so_uobj, uio, todo,
+		    UVM_ADV_SEQUENTIAL, UBC_READ | UBC_PARTIALOK);
+		if (flags & FOF_UPDATE_OFFSET)
+			*offp = uio->uio_offset;
+	}
+out:
+	rw_exit(&so->so_lock);
+	if (error == 0)
+		shm_touch(so, SHM_ATIME);
+	return error;
+}
+
+static int
+shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
+    int flags)
+{
+	const off_t OFF_MAX = __type_max(off_t);
+	struct shmobj *so = fp->f_shm;
+	off_t off, end, oldsize;
+	vsize_t todo;
+	int error = 0;
+
+	rw_enter(&so->so_lock, RW_WRITER);
+	if (so->so_seals & SHM_SEAL_ANY_WRITE) {
+		error = SET_ERROR(EPERM);
+		goto out;
+	}
+	off = (fp->f_flag & FAPPEND) ? so->so_size : *offp;
+	if (off < 0) {
+		error = SET_ERROR(EINVAL);
+		goto out;
+	}
+	if (uio->uio_resid == 0)
+		goto out;
+	if (uio->uio_resid > OFF_MAX - off) {
+		error = SET_ERROR(EFBIG);
+		goto out;
+	}
+	end = off + uio->uio_resid;
+	todo = uio->uio_resid;
+
+	oldsize = so->so_size;
+	if (end > so->so_size) {
+		if (so->so_seals & F_SEAL_GROW) {
+			if (off >= so->so_size) {
+				error = SET_ERROR(EPERM);
+				goto out;
+			}
+			todo = so->so_size - off;
+		} else if ((error = shm_resize_locked(so, end)) != 0)
+			goto out;
+	}
+
+	uio->uio_offset = off;
+	error = ubc_uiomove(so->so_uobj, uio, todo, UVM_ADV_SEQUENTIAL,
+	    UBC_WRITE | UBC_PARTIALOK);
+
+	/* A short copy keeps only the growth it filled. */
+	if (so->so_size > oldsize && uio->uio_offset < so->so_size)
+		(void)shm_resize_locked(so, MAX(oldsize, uio->uio_offset));
+
+	if (flags & FOF_UPDATE_OFFSET)
+		*offp = uio->uio_offset;
+	if (uio->uio_offset > off)
+		shm_touch(so, SHM_MTIME | SHM_CTIME);
+out:
+	rw_exit(&so->so_lock);
+	return error;
+}
+
+static int
+shm_ioctl(file_t *fp, u_long cmd, void *data)
+{
+	struct shmobj *so = fp->f_shm;
+	off_t n;
+
+	switch (cmd) {
+	case FIONBIO:
+	case FIOASYNC:
+		/* Memory never blocks and never signals. */
+		return 0;
+
+	case FIONREAD:
+		rw_enter(&so->so_lock, RW_READER);
+		n = so->so_size - fp->f_offset;
+		rw_exit(&so->so_lock);
+		*(int *)data = (int)MAX(0, MIN(n, INT_MAX));
+		return 0;
+
+	case FIONWRITE:
+	case FIONSPACE:
+		*(int *)data = 0;
+		return 0;
+
+	default:
+		return SET_ERROR(EPASSTHROUGH);
+	}
+}
+
+static int
+shm_fcntl(file_t *fp, u_int cmd, void *data)
+{
+	struct shmobj *so = fp->f_shm;
+	int seals, error = 0;
+
+	switch (cmd) {
+	case F_SETFL:
+		/* O_NONBLOCK and O_ASYNC go to shm_ioctl. */
+		return 0;
+
+	case F_GETPATH:
+		strlcpy(data, so->so_label, MAXPATHLEN);
+		return 0;
+
+	case F_ADD_SEALS:
+		seals = *(int *)data;
+		rw_enter(&so->so_lock, RW_WRITER);
+		if (so->so_seals & F_SEAL_SEAL)
+			error = SET_ERROR(EPERM);
+		else if (seals & ~SHM_KNOWN_SEALS)
+			error = SET_ERROR(EINVAL);
+		else if ((fp->f_flag & FWRITE) == 0)
+			error = SET_ERROR(EPERM);
+		else if ((so->so_seals & F_SEAL_WRITE) == 0 &&
+		    (seals & F_SEAL_WRITE) != 0 &&
+		    so->so_uobj->uo_refs > 1) {
+			/*
+			 * Mappings hold the memory; refuse while any does.
+			 * XXX only writable shared mappings matter.
+			 */
+			error = SET_ERROR(EBUSY);
+		} else
+			so->so_seals |= seals;
+		rw_exit(&so->so_lock);
+		return error;
+
+	case F_GET_SEALS:
+		rw_enter(&so->so_lock, RW_READER);
+		*(int *)data = so->so_seals;
+		rw_exit(&so->so_lock);
+		return 0;
+
+	default:
+		return SET_ERROR(EINVAL);
+	}
+}
+
+/* Like a regular file: always ready. */
+static int
+shm_poll(file_t *fp, int events)
+{
+
+	return events & (POLLIN | POLLOUT | POLLRDNORM | POLLWRNORM);
+}
+
+static int
+shm_kqfilter(file_t *fp, struct knote *kn)
+{
+
+	switch (kn->kn_filter) {
+	case EVFILT_READ:
+	case EVFILT_WRITE:
+		kn->kn_fop = &seltrue_filtops;
+		return 0;
+	default:
+		return SET_ERROR(EINVAL);
+	}
+}
+
+static int
+shm_stat(file_t *fp, struct stat *st)
+{
+	struct shmobj *so = fp->f_shm;
+
+	memset(st, 0, sizeof(*st));
+	st->st_ino = so->so_ino;
+	st->st_blksize = PAGE_SIZE;
+
+	rw_enter(&so->so_lock, RW_READER);
+	st->st_size = so->so_size;
+	st->st_blocks = (blkcnt_t)so->so_uobj->uo_npages *
+	    (PAGE_SIZE / S_BLKSIZE);
+	rw_exit(&so->so_lock);
+
+	mutex_enter(&so->so_mtx);
+	st->st_mode = S_IFREG | so->so_mode;
+	st->st_nlink = so->so_nlink;
+	st->st_uid = so->so_uid;
+	st->st_gid = so->so_gid;
+	st->st_birthtimespec = so->so_btime;
+	st->st_atimespec = so->so_atime;
+	st->st_mtimespec = so->so_mtime;
+	st->st_ctimespec = so->so_ctime;
+	mutex_exit(&so->so_mtx);
+
+	return 0;
+}
+
+static int
+shm_close(file_t *fp)
+{
+	struct shmobj *so = fp->f_shm;
+
+	fp->f_shm = NULL;
+	shmobj_rele(so);
+	return 0;
+}
+
+/*
+ * The largest protection a mapping may have follows the open file, as
+ * for a vnode: read with FREAD, write to a shared mapping with FWRITE and
+ * no write seal, write to a private one always.
+ */
+static int
+shm_mmap(file_t *fp, off_t *offp, size_t size, int prot, int *flagsp,
+    int *advicep, struct uvm_object **uobjp, int *maxprotp)
+{
+	struct shmobj *so = fp->f_shm;
+	vm_prot_t maxprot = VM_PROT_EXECUTE;
+	off_t maxoff;
+	int error = 0;
+
+	/* uvm_mmap guarantees page-aligned offset and size.  */
+	KASSERT(*offp == round_page(*offp));
+	KASSERT(size == round_page(size));
+	KASSERT(size > 0);
+
+	rw_enter(&so->so_lock, RW_READER);
+
+	if (*offp < 0) {
+		error = SET_ERROR(EINVAL);
+		goto out;
+	}
+	maxoff = round_page(so->so_size);
+	if (*offp > maxoff || size > maxoff - *offp) {
+		error = SET_ERROR(EINVAL);
+		goto out;
+	}
+
+	if (fp->f_flag & FREAD)
+		maxprot |= VM_PROT_READ;
+	else if (prot & PROT_READ) {
+		error = SET_ERROR(EACCES);
+		goto out;
+	}
+	if (*flagsp & MAP_PRIVATE)
+		maxprot |= VM_PROT_WRITE;
+	else if ((fp->f_flag & FWRITE) == 0) {
+		if (prot & PROT_WRITE) {
+			error = SET_ERROR(EACCES);
+			goto out;
+		}
+	} else if (so->so_seals & SHM_SEAL_ANY_WRITE) {
+		if (prot & PROT_WRITE) {
+			error = SET_ERROR(EPERM);
+			goto out;
+		}
+	} else
+		maxprot |= VM_PROT_WRITE;
+
+	uao_reference(so->so_uobj);
+	*uobjp = so->so_uobj;
+	*maxprotp = maxprot;
+	*advicep = UVM_ADV_RANDOM;
+out:
+	rw_exit(&so->so_lock);
+	return error;
+}
+
+static int
+shm_seek(file_t *fp, off_t delta, int whence, off_t *newoffp, int flags)
+{
+	struct shmobj *so = fp->f_shm;
+	const krw_t op = (flags & FOF_UPDATE_OFFSET) ? RW_WRITER : RW_READER;
+	off_t base, newoff;
+	int error = 0;
+
+	rw_enter(&so->so_lock, op);
+
+	switch (whence) {
+	case SEEK_CUR:
+		base = fp->f_offset;
+		break;
+	case SEEK_END:
+		base = so->so_size;
+		break;
+	case SEEK_SET:
+		base = 0;
+		break;
+	case SEEK_DATA:
+	case SEEK_HOLE:
+		/* All data, then the virtual hole at the end. */
+		if (delta < 0 || delta >= so->so_size) {
+			error = SET_ERROR(ENXIO);
+			goto out;
+		}
+		base = 0;
+		if (whence == SEEK_HOLE)
+			delta = so->so_size;
+		break;
+	default:
+		error = SET_ERROR(EINVAL);
+		goto out;
+	}
+
+	if (delta > 0 ? base > __type_max(off_t) - delta : base + delta < 0) {
+		error = SET_ERROR(delta > 0 ? EOVERFLOW : EINVAL);
+		goto out;
+	}
+	newoff = base + delta;
+
+	if (newoffp)
+		*newoffp = newoff;
+	if (flags & FOF_UPDATE_OFFSET)
+		fp->f_offset = newoff;
+out:
+	rw_exit(&so->so_lock);
+	return error;
+}
+
+static int
+shm_fpathconf(file_t *fp, int name, register_t *retval)
+{
+
+	switch (name) {
+	case _PC_FALLOC:
+		*retval = 1;
+		return 0;
+	case _PC_FILESIZEBITS:
+		*retval = 64;
+		return 0;
+	case _PC_LINK_MAX:
+		*retval = 1;
+		return 0;
+	default:
+		return SET_ERROR(EINVAL);
+	}
+}
+
+/* Advice is accepted and has nothing to act on. */
+static int
+shm_posix_fadvise(file_t *fp, off_t offset, off_t len, int advice)
+{
+
+	if (offset < 0 || len < 0 ||
+	    (len > 0 && __type_max(off_t) - offset < len))
+		return SET_ERROR(EINVAL);
+	switch (advice) {
+	case POSIX_FADV_NORMAL:
+	case POSIX_FADV_RANDOM:
+	case POSIX_FADV_SEQUENTIAL:
+	case POSIX_FADV_WILLNEED:
+	case POSIX_FADV_DONTNEED:
+	case POSIX_FADV_NOREUSE:
+		return 0;
+	default:
+		return SET_ERROR(EINVAL);
+	}
+}
+
+static int
+shm_truncate(file_t *fp, off_t length)
+{
+	struct shmobj *so = fp->f_shm;
+	int error;
+
+	if ((fp->f_flag & FWRITE) == 0)
+		return SET_ERROR(EINVAL);
+
+	rw_enter(&so->so_lock, RW_WRITER);
+	error = shm_resize_locked(so, length);
+	rw_exit(&so->so_lock);
+	if (error == 0)
+		shm_touch(so, SHM_MTIME | SHM_CTIME);
+	return error;
+}
+
+/*
+ * The pages come from anonymous memory, which has no per-object space to
+ * run out of, so allocating is extending: only a range past the end needs
+ * work, and F_SEAL_GROW refuses it.
+ */
+static int
+shm_fallocate(file_t *fp, off_t pos, off_t len)
+{
+	struct shmobj *so = fp->f_shm;
+	int error = 0;
+
+	rw_enter(&so->so_lock, RW_WRITER);
+	if (pos + len > so->so_size)
+		error = shm_resize_locked(so, pos + len);
+	rw_exit(&so->so_lock);
+	if (error == 0)
+		shm_touch(so, SHM_CTIME);
+	return error;
+}
+
+static int
+shm_chmod(file_t *fp, mode_t mode, struct lwp *l)
+{
+	struct shmobj *so = fp->f_shm;
+	int error;
+
+	mutex_enter(&so->so_mtx);
+	error = kauth_authorize_system(l->l_cred, KAUTH_SYSTEM_POSIXSHM,
+	    KAUTH_REQ_SYSTEM_POSIXSHM_CHMOD, so, NULL, NULL);
+	if (error == 0) {
+		so->so_mode = mode & ACCESSPERMS;
+		getnanotime(&so->so_ctime);
+	}
+	mutex_exit(&so->so_mtx);
+	return error;
+}
+
+/*
+ * The mode holds no set-ID bits, so the two fchown calls do the same.
+ */
+static int
+shm_chown(file_t *fp, uid_t uid, gid_t gid, struct lwp *l, int posix)
+{
+	struct shmobj *so = fp->f_shm;
+	int error;
+
+	mutex_enter(&so->so_mtx);
+	error = kauth_authorize_system(l->l_cred, KAUTH_SYSTEM_POSIXSHM,
+	    KAUTH_REQ_SYSTEM_POSIXSHM_CHOWN, so,
+	    (void *)(uintptr_t)uid, (void *)(uintptr_t)gid);
+	if (error == 0) {
+		if (uid != (uid_t)-1)
+			so->so_uid = uid;
+		if (gid != (gid_t)-1)
+			so->so_gid = gid;
+		getnanotime(&so->so_ctime);
+	}
+	mutex_exit(&so->so_mtx);
+	return error;
+}
+
+/*
+ * Names.
+ */
+
+static struct shm_ns *
+shm_ns_of(kauth_cred_t cred)
+{
+
+	return &shm_ns0;
+}
+
+/*
+ * Copy in a name: leading slashes go (POSIX leaves a name without one
+ * implementation-defined; this treats "x" and "/x" alike, as Linux does),
+ * the rest must be a nonempty component without another slash.
+ */
+static int
+shm_copyin_name(const char *uname, char *name, size_t *lenp)
+{
+	char *path, *p;
+	size_t len;
+	int error;
+
+	path = PNBUF_GET();
+	error = copyinstr(uname, path, MAXPATHLEN, NULL);
+	if (error != 0)
+		goto out;
+	for (p = path; *p == '/'; p++)
+		continue;
+	len = strlen(p);
+	if (len == 0 || strchr(p, '/') != NULL) {
+		error = SET_ERROR(EINVAL);
+		goto out;
+	}
+	if (len > NAME_MAX) {
+		error = SET_ERROR(ENAMETOOLONG);
+		goto out;
+	}
+	memcpy(name, p, len + 1);
+	*lenp = len;
+out:
+	PNBUF_PUT(path);
+	return error;
+}
+
+static struct shm_bucket *
+shm_bucket(struct shm_ns *ns, const char *name, size_t len)
+{
+
+	return &ns->ns_hash[hash32_buf(name, len, HASH32_BUF_INIT) &
+	    ns->ns_mask];
+}
+
+static struct shm_name *
+shm_lookup(struct shm_ns *ns, const char *name, size_t len)
+{
+	struct shm_name *sn;
+
+	KASSERT(rw_lock_held(&ns->ns_lock));
+
+	LIST_FOREACH(sn, shm_bucket(ns, name, len), sn_hash) {
+		if (sn->sn_len == len && memcmp(sn->sn_name, name, len) == 0) {
+			/* NameLive: a name leads to a live, named object. */
+			KASSERT(sn->sn_obj->so_refcnt > 0);
+			KASSERT(sn->sn_obj->so_nlink == 1);
+			return sn;
+		}
+	}
+	return NULL;
+}
+
+/*
+ * Take a reference to a named object for an open, if the credential may
+ * have the access asked for.  Under the name space's lock, so that the
+ * object cannot lose its last reference meanwhile.
+ */
+static int
+shm_open_existing(struct shm_ns *ns, struct shmobj *so, kauth_cred_t cred,
+    int acc)
+{
+	int error;
+
+	KASSERT(rw_lock_held(&ns->ns_lock));
+
+	mutex_enter(&so->so_mtx);
+	error = kauth_authorize_system(cred, KAUTH_SYSTEM_POSIXSHM,
+	    KAUTH_REQ_SYSTEM_POSIXSHM_OPEN, so, (void *)(uintptr_t)acc, NULL);
+	mutex_exit(&so->so_mtx);
+	if (error != 0)
+		return SET_ERROR(EACCES);
+	shmobj_ref(so);
+	return 0;
+}
+
+#define	SHM_OPEN_FLAGS	(O_ACCMODE | O_CREAT | O_EXCL | O_TRUNC | \
+			 O_CLOEXEC | O_CLOFORK | O_NOFOLLOW | O_NONBLOCK)
+
+int
+sys_shm_open(struct lwp *l, const struct sys_shm_open_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(const char *) name;
+		syscallarg(int) oflag;
+		syscallarg(mode_t) mode;
+	} */
+	const int oflag = SCARG(uap, oflag);
+	kauth_cred_t cred = l->l_cred;
+	struct proc *p = l->l_proc;
+	struct shm_ns *ns;
+	struct shm_name *sn, *newsn = NULL;
+	struct shmobj *so = NULL, *newso = NULL;
+	char name[NAME_MAX + 1], label[NAME_MAX + 2];
+	size_t len;
+	file_t *fp;
+	int acc, error, fd;
+
+	if (oflag & ~SHM_OPEN_FLAGS)
+		return SET_ERROR(EINVAL);
+	switch (oflag & O_ACCMODE) {
+	case O_RDONLY:
+		if (oflag & O_TRUNC)
+			return SET_ERROR(EINVAL);
+		acc = VREAD;
+		break;
+	case O_RDWR:
+		acc = VREAD | VWRITE;
+		break;
+	default:
+		return SET_ERROR(EINVAL);
+	}
+
+	error = shm_copyin_name(SCARG(uap, name), name, &len);
+	if (error != 0)
+		return error;
+
+	RUN_ONCE(&shm_once, shm_init);
+	ns = shm_ns_of(cred);
+
+	error = fd_allocfile(&fp, &fd);
+	if (error != 0)
+		return error;
+
+	rw_enter(&ns->ns_lock, RW_READER);
+	sn = shm_lookup(ns, name, len);
+	if (sn != NULL) {
+		if ((oflag & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL))
+			error = SET_ERROR(EEXIST);
+		else
+			error = shm_open_existing(ns, sn->sn_obj, cred, acc);
+		if (error == 0)
+			so = sn->sn_obj;
+	} else if ((oflag & O_CREAT) == 0)
+		error = SET_ERROR(ENOENT);
+	rw_exit(&ns->ns_lock);
+	if (error != 0)
+		goto fail;
+
+	if (so == NULL) {
+		/* Missed with O_CREAT: allocate, then insert unless beaten. */
+		label[0] = '/';
+		memcpy(label + 1, name, len + 1);
+		newso = shmobj_create(cred,
+		    SCARG(uap, mode) & ~p->p_cwdi->cwdi_cmask, label);
+		newso->so_seals = F_SEAL_SEAL;
+		newsn = kmem_alloc(sizeof(*newsn), KM_SLEEP);
+		memcpy(newsn->sn_name, name, len + 1);
+		newsn->sn_len = len;
+
+		rw_enter(&ns->ns_lock, RW_WRITER);
+		sn = shm_lookup(ns, name, len);
+		if (sn != NULL) {
+			if (oflag & O_EXCL)
+				error = SET_ERROR(EEXIST);
+			else
+				error = shm_open_existing(ns, sn->sn_obj, cred,
+				    acc);
+			if (error == 0)
+				so = sn->sn_obj;
+		} else {
+			/* One reference for the name, one for the file. */
+			newsn->sn_obj = newso;
+			newso->so_nlink = 1;
+			shmobj_ref(newso);
+			LIST_INSERT_HEAD(shm_bucket(ns, name, len), newsn,
+			    sn_hash);
+			ns->ns_count++;
+			so = newso;
+			newso = NULL;
+			newsn = NULL;
+		}
+		rw_exit(&ns->ns_lock);
+		if (newso != NULL)
+			shmobj_rele(newso);
+		if (newsn != NULL)
+			kmem_free(newsn, sizeof(*newsn));
+		if (error != 0)
+			goto fail;
+	}
+
+	if (oflag & O_TRUNC) {
+		rw_enter(&so->so_lock, RW_WRITER);
+		error = shm_resize_locked(so, 0);
+		rw_exit(&so->so_lock);
+		if (error != 0) {
+			shmobj_rele(so);
+			goto fail;
+		}
+		shm_touch(so, SHM_MTIME | SHM_CTIME);
+	}
+
+	fp->f_flag = FREAD | ((acc & VWRITE) ? FWRITE : 0) |
+	    (oflag & O_NONBLOCK ? FNONBLOCK : 0);
+	fp->f_type = DTYPE_SHM;
+	fp->f_ops = &shmobj_fileops;
+	fp->f_shm = so;
+	/* POSIX: FD_CLOEXEC is set, whatever oflag says. */
+	fd_set_exclose(l, fd, true);
+	fd_set_foclose(l, fd, (oflag & O_CLOFORK) != 0);
+	fd_affix(p, fp, fd);
+
+	*retval = fd;
+	return 0;
+
+fail:
+	fd_abort(p, fp, fd);
+	return error;
+}
+
+int
+sys_shm_unlink(struct lwp *l, const struct sys_shm_unlink_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(const char *) name;
+	} */
+	kauth_cred_t cred = l->l_cred;
+	struct shm_ns *ns;
+	struct shm_name *sn;
+	struct shmobj *so;
+	char name[NAME_MAX + 1];
+	size_t len;
+	int error;
+
+	error = shm_copyin_name(SCARG(uap, name), name, &len);
+	if (error != 0)
+		return error;
+
+	RUN_ONCE(&shm_once, shm_init);
+	ns = shm_ns_of(cred);
+
+	rw_enter(&ns->ns_lock, RW_WRITER);
+	sn = shm_lookup(ns, name, len);
+	if (sn == NULL) {
+		rw_exit(&ns->ns_lock);
+		return SET_ERROR(ENOENT);
+	}
+	so = sn->sn_obj;
+	mutex_enter(&so->so_mtx);
+	error = kauth_authorize_system(cred, KAUTH_SYSTEM_POSIXSHM,
+	    KAUTH_REQ_SYSTEM_POSIXSHM_UNLINK, so, NULL, NULL);
+	if (error == 0) {
+		so->so_nlink = 0;
+		getnanotime(&so->so_ctime);
+	}
+	mutex_exit(&so->so_mtx);
+	if (error != 0) {
+		rw_exit(&ns->ns_lock);
+		return SET_ERROR(EACCES);
+	}
+	LIST_REMOVE(sn, sn_hash);
+	ns->ns_count--;
+	rw_exit(&ns->ns_lock);
+
+	/* Only the name's reference: opens and mappings keep the object. */
+	kmem_free(sn, sizeof(*sn));
+	shmobj_rele(so);
+	return 0;
+}

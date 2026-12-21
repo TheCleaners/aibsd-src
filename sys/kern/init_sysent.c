@@ -3292,11 +3292,15 @@ struct sysent sysent[] = {
 		.sy_call = (sy_call_t *)sys_setresgid
 	},		/* 772 = setresgid */
 	{
-		.sy_call = sys_nosys,
-	},		/* 773 = filler */
+		ns(struct sys_shm_open_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)sys_shm_open
+	},		/* 773 = shm_open */
 	{
-		.sy_call = sys_nosys,
-	},		/* 774 = filler */
+		ns(struct sys_shm_unlink_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)sys_shm_unlink
+	},		/* 774 = shm_unlink */
 	{
 		.sy_call = sys_nosys,
 	},		/* 775 = filler */

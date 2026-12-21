@@ -3999,6 +3999,22 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
+	/* sys_shm_open */
+	case 773: {
+		const struct sys_shm_open_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, name); /* const char * */
+		iarg[1] = SCARG(p, oflag); /* int */
+		iarg[2] = SCARG(p, mode); /* mode_t */
+		*n_args = 3;
+		break;
+	}
+	/* sys_shm_unlink */
+	case 774: {
+		const struct sys_shm_unlink_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, name); /* const char * */
+		*n_args = 1;
+		break;
+	}
 	default:
 		*n_args = 0;
 		break;
@@ -10808,6 +10824,32 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* sys_shm_open */
+	case 773:
+		switch(ndx) {
+		case 0:
+			p = "const char *";
+			break;
+		case 1:
+			p = "int";
+			break;
+		case 2:
+			p = "mode_t";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* sys_shm_unlink */
+	case 774:
+		switch(ndx) {
+		case 0:
+			p = "const char *";
+			break;
+		default:
+			break;
+		};
+		break;
 	default:
 		break;
 	};
@@ -13067,6 +13109,16 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* sys_setresgid */
 	case 772:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* sys_shm_open */
+	case 773:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* sys_shm_unlink */
+	case 774:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
