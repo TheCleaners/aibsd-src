@@ -335,6 +335,14 @@ extern struct pollfd *svc_pollfd_copy(const struct pollfd *);
 extern void	svc_getreq	(int);
 extern void	svc_getreqset	(fd_set *);
 extern void	svc_getreqset2	(fd_set *, int);
+#ifndef _LIBC
+/*
+ * The svc_getreqset symbol reads sets of 256 descriptors, the size
+ * fd_set had when older programs were built; programs built now pass
+ * their own size.
+ */
+#define	svc_getreqset(fds)	svc_getreqset2((fds), FD_SETSIZE)
+#endif
 extern void	svc_getreq_common	(int);
 struct pollfd;
 extern void	svc_getreq_poll(struct pollfd *, int);

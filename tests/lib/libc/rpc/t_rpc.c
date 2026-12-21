@@ -4,6 +4,8 @@
 __RCSID("$NetBSD: t_rpc.c,v 1.11 2019/02/04 04:20:13 mrg Exp $");
 
 #include <sys/types.h>
+#include <sys/mman.h>
+#include <sys/param.h>
 #include <sys/socket.h>
 #include <rpc/rpc.h>
 #include <stdlib.h>
@@ -374,8 +376,34 @@ ATF_TC_BODY(udp_poll, tc)
 
 }
 
+ATF_TC(getreqset_old_size);
+ATF_TC_HEAD(getreqset_old_size, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that the svc_getreqset "
+	    "symbol, called by programs built when fd_set held 256 "
+	    "descriptors, reads no more than that");
+}
+
+ATF_TC_BODY(getreqset_old_size, tc)
+{
+	size_t pg = (size_t)sysconf(_SC_PAGESIZE), len = 256 / NBBY;
+	char *p;
+
+	/* An empty 256-descriptor set ending where an inaccessible page starts. */
+	p = mmap(NULL, 2 * pg, PROT_READ|PROT_WRITE, MAP_ANON|MAP_PRIVATE,
+	    -1, 0);
+	ATF_REQUIRE(p != MAP_FAILED);
+	ATF_REQUIRE(mprotect(p + pg, pg, PROT_NONE) == 0);
+	memset(p + pg - len, 0, len);
+
+	/* The symbol itself, not the macro newer programs get. */
+	(svc_getreqset)((fd_set *)(void *)(p + pg - len));
+	ATF_REQUIRE(munmap(p, 2 * pg) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
+	ATF_TP_ADD_TC(tp, getreqset_old_size);
 	ATF_TP_ADD_TC(tp, get_svc_addr_udp);
 	ATF_TP_ADD_TC(tp, get_svc_addr_tcp);
 	ATF_TP_ADD_TC(tp, raw);

@@ -56,7 +56,7 @@ typedef	__uint32_t	__fd_mask;
  */
 
 #ifndef	FD_SETSIZE
-#define	FD_SETSIZE	256
+#define	FD_SETSIZE	1024
 #endif
 
 #define	__NFD_LEN(a)	(((a) + (__NFDBITS - 1)) / __NFDBITS)

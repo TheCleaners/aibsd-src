@@ -665,10 +665,14 @@ svc_getreqset2(fd_set *readfds, int maxsize)
 	}
 }
 
+/*
+ * Only programs built when FD_SETSIZE was 256 call this; <rpc/svc.h>
+ * maps newer calls to svc_getreqset2() with their own size.
+ */
 void
 svc_getreqset(fd_set *readfds)
 {
-	svc_getreqset2(readfds, FD_SETSIZE);
+	svc_getreqset2(readfds, 256);
 }
 
 void
