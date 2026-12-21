@@ -802,12 +802,14 @@ mq_send1(mqd_t mqdes, const char *msg_ptr, size_t msg_len, u_int msg_prio,
 	if (msg_prio >= mq_prio_max)
 		return EINVAL;
 
-	/* Allocate a new message */
+	/*
+	 * Allocate a new message.  The limit is on the message, not on
+	 * the message plus its header: a queue whose mq_msgsize is
+	 * mq_max_msgsize takes messages of that size.
+	 */
 	if (msg_len > mq_max_msgsize)
 		return EMSGSIZE;
 	size = sizeof(struct mq_msg) + msg_len;
-	if (size > mq_max_msgsize)
-		return EMSGSIZE;
 
 	if (size > MQ_DEF_MSGSIZE) {
 		msg = kmem_alloc(size, KM_SLEEP);
@@ -832,8 +834,8 @@ mq_send1(mqd_t mqdes, const char *msg_ptr, size_t msg_len, u_int msg_prio,
 	getnanotime(&mq->mq_mtime);
 	mqattr = &mq->mq_attrib;
 
-	/* Check the message size limit */
-	if (msg_len <= 0 || msg_len > mqattr->mq_msgsize) {
+	/* Check the message size limit; an empty message is a message. */
+	if (msg_len > mqattr->mq_msgsize) {
 		error = EMSGSIZE;
 		goto error;
 	}
