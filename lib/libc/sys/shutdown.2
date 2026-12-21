@@ -74,9 +74,11 @@ The
 argument is invalid.
 .It Bq Er ENOTCONN
 The specified socket is not connected.
-A datagram socket or a listening socket is still shut down as asked,
-so that threads blocked on it wake up, and the call then fails with this
-error.
+A socket of a connectionless protocol (datagram, raw or routing) or a
+listening socket is still shut down as asked, so that it stops queueing
+what arrives and threads blocked on it wake up, and the call then fails
+with this error.
+A socket of a protocol that needs a connection is left as it is.
 .It Bq Er ENOTSOCK
 .Fa s
 is a file, not a socket.

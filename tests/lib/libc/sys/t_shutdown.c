@@ -94,11 +94,42 @@ ATF_TC_HEAD(shutdown_udp_unconnected, tc)
 
 ATF_TC_BODY(shutdown_udp_unconnected, tc)
 {
+	char c;
 	int s;
 
 	s = socket(AF_INET, SOCK_DGRAM, 0);
 	ATF_REQUIRE(s != -1);
 	ATF_CHECK_ERRNO(ENOTCONN, shutdown(s, SHUT_RD) == -1);
+	/* Shut down all the same: reading finds the end, not EAGAIN. */
+	ATF_CHECK_MSG(recv(s, &c, 1, MSG_DONTWAIT) == 0,
+	    "recv after shutdown(SHUT_RD): %s", strerror(errno));
+	(void)close(s);
+}
+
+/*
+ * A routing socket, like a raw one, belongs to a connectionless
+ * protocol: programs that only write on it shut it down for reading so
+ * that it queues nothing (route(8) does).  It is shut down, then
+ * ENOTCONN.
+ */
+ATF_TC(shutdown_route_unconnected);
+ATF_TC_HEAD(shutdown_route_unconnected, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "shutdown(SHUT_RD) on a routing socket shuts it down and "
+	    "gives ENOTCONN");
+}
+
+ATF_TC_BODY(shutdown_route_unconnected, tc)
+{
+	char c;
+	int s;
+
+	s = socket(PF_ROUTE, SOCK_RAW, 0);
+	ATF_REQUIRE(s != -1);
+	ATF_CHECK_ERRNO(ENOTCONN, shutdown(s, SHUT_RD) == -1);
+	ATF_CHECK_MSG(recv(s, &c, 1, MSG_DONTWAIT) == 0,
+	    "recv after shutdown(SHUT_RD): %s", strerror(errno));
 	(void)close(s);
 }
 
@@ -131,6 +162,7 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, shutdown_tcp_unconnected);
 	ATF_TP_ADD_TC(tp, shutdown_udp_unconnected);
+	ATF_TP_ADD_TC(tp, shutdown_route_unconnected);
 	ATF_TP_ADD_TC(tp, shutdown_local);
 
 	return atf_no_error();

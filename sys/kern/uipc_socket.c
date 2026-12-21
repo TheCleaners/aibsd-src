@@ -1690,16 +1690,18 @@ soshutdown(struct socket *so, int how)
 		return SET_ERROR(EINVAL);
 
 	/*
-	 * POSIX: ENOTCONN when the socket is not connected.  A stream
-	 * socket that is not connected is left as it is, so it can
-	 * still connect.  Datagram and listening sockets are shut down
-	 * all the same, because programs use that to wake a thread
-	 * waiting in recv() or accept() on a shared socket; they get
-	 * ENOTCONN afterwards (as on FreeBSD).
+	 * POSIX: ENOTCONN when the socket is not connected.  A socket of
+	 * a protocol that needs a connection (a stream socket, say) and
+	 * has none is left as it is, so it can still connect.  Sockets
+	 * of connectionless protocols (datagram, raw, routing) and
+	 * listening sockets are shut down all the same, because programs
+	 * use that to stop a socket they only send on from queueing
+	 * what arrives, or to wake a thread waiting in recv() or
+	 * accept() on a shared socket; they get ENOTCONN afterwards.
 	 */
 	notconn = (so->so_state & (SS_ISCONNECTED | SS_ISCONNECTING |
 	    SS_ISDISCONNECTING)) == 0;
-	if (notconn && so->so_type != SOCK_DGRAM &&
+	if (notconn && (pr->pr_flags & PR_CONNREQUIRED) != 0 &&
 	    (so->so_options & SO_ACCEPTCONN) == 0)
 		return SET_ERROR(ENOTCONN);
 
