@@ -387,7 +387,7 @@ struct proc {
 #define	PK_NOCLDWAIT	0x00020000 /* No zombies if child dies */
 #define	PK_32		0x00040000 /* 32-bit process (used on 64-bit kernels) */
 #define	PK_CLDSIGIGN	0x00080000 /* Process is ignoring SIGCHLD */
-#define	PK_MMAPSTRICT	0x00100000 /* mmap needs MAP_SHARED or MAP_PRIVATE */
+#define	PK_POSIXSTRICT	0x00100000 /* POSIX rules, not old leniencies */
 #define	PK_MARKER	0x80000000 /* Is a dummy marker process */
 
 /*

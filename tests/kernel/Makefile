@@ -8,6 +8,7 @@ TESTSDIR=	${TESTSBASE}/kernel
 
 TESTS_SUBDIRS+=	kqueue
 TESTS_C+=	t_clock_step
+TESTS_C+=	t_posixstrict
 TESTS_C+=	t_cloexec
 TESTS_C+=	t_clofork
 #TESTS_C+=	t_epoll
@@ -77,6 +78,7 @@ PROGS+=		h_getprocpath
 PROGS+=		h_getstack
 PROGS+=		h_ps_strings1
 PROGS+=		h_ps_strings2
+PROGS+=		h_posixstrict
 PROGS+=		h_segv
 PROGS+=		h_wakelat
 

@@ -30,6 +30,7 @@
  */
 
 #include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <sys/stat.h>
@@ -46,6 +47,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <signal.h>
+#include <stdint.h>
 #include <string.h>
 #include <termios.h>
 #include <unistd.h>
@@ -274,6 +276,44 @@ ATF_TC_BODY(basic, tc)
 
 	RL(close(fds[0]));
 	RL(close(fds[1]));
+}
+
+ATF_TC(nfds_limit);
+ATF_TC_HEAD(nfds_limit, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Check poll(2) takes nfds up to {OPEN_MAX}, the soft "
+	    "descriptor limit, only");
+}
+
+ATF_TC_BODY(nfds_limit, tc)
+{
+	struct rlimit rl;
+	struct pollfd *pfd;
+	long open_max;
+	nfds_t i;
+
+	/* A soft limit below the hard one, as the slack used to hide. */
+	RL(getrlimit(RLIMIT_NOFILE, &rl));
+	if (rl.rlim_max < 128)
+		atf_tc_skip("hard descriptor limit %ju too low",
+		    (uintmax_t)rl.rlim_max);
+	rl.rlim_cur = 64;
+	RL(setrlimit(RLIMIT_NOFILE, &rl));
+	RL(open_max = sysconf(_SC_OPEN_MAX));
+	ATF_REQUIRE_EQ(open_max, 64);
+
+	ATF_REQUIRE((pfd = calloc(open_max + 1, sizeof(*pfd))) != NULL);
+	for (i = 0; i <= (nfds_t)open_max; i++)
+		pfd[i].fd = -1;
+
+	ATF_CHECK_EQ(poll(pfd, open_max, 0), 0);
+	errno = 0;
+	ATF_CHECK_ERRNO(EINVAL, poll(pfd, open_max + 1, 0) == -1);
+	errno = 0;
+	ATF_CHECK_ERRNO(EINVAL, ppoll(pfd, open_max + 1,
+	    &(struct timespec){ 0, 0 }, NULL) == -1);
+	free(pfd);
 }
 
 ATF_TC(err);
@@ -2771,6 +2811,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, 3way);
 	ATF_TP_ADD_TC(tp, basic);
 	ATF_TP_ADD_TC(tp, err);
+	ATF_TP_ADD_TC(tp, nfds_limit);
 
 	ATF_TP_ADD_TC(tp, fifo_inout);
 	ATF_TP_ADD_TC(tp, fifo_hup1);

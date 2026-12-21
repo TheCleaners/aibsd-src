@@ -2285,6 +2285,7 @@
 ./usr/tests/kernel/h_getprocpath			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_getstack				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_interpreter			tests-kernel-tests	compattestfile,atf
+./usr/tests/kernel/h_posixstrict			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_ps_strings1			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_ps_strings2			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/h_segv				tests-kernel-tests	compattestfile,atf
@@ -2362,6 +2363,7 @@
 ./usr/tests/kernel/t_pollts				tests-obsolete		obsolete
 ./usr/tests/kernel/t_posix_fadvise			tests-obsolete		obsolete
 ./usr/tests/kernel/t_posix_fallocate			tests-obsolete		obsolete
+./usr/tests/kernel/t_posixstrict				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_proccwd				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_procpath				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_ps_strings				tests-kernel-tests	compattestfile,atf

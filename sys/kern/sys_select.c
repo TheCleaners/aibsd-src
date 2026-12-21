@@ -637,31 +637,19 @@ pollcommon(register_t *retval, struct pollfd *u_fds, u_int nfds,
 	int		error;
 	size_t		ni;
 
-	if (nfds > curlwp->l_proc->p_rlimit[RLIMIT_NOFILE].rlim_max + 1000) {
-		/*
-		 * Prevent userland from causing over-allocation.
-		 * Raising the default limit too high can still cause
-		 * a lot of memory to be allocated, but this also means
-		 * that the file descriptor array will also be large.
-		 *
-		 * To reduce the memory requirements here, we could 
-		 * process the 'fds' array in chunks, but that
-		 * is a lot of code that isn't normally useful.
-		 * (Or just move the copyin/out into pollscan().)
-		 *
-		 * Historically the code silently truncated 'fds' to
-		 * dt_nfiles entries - but that does cause issues.
-		 *
-		 * Using the max limit equivalent to sysctl
-		 * kern.maxfiles is the moral equivalent of OPEN_MAX
-		 * as specified by POSIX.
-		 *
-		 * We add a slop of 1000 in case the resource limit was
-		 * changed after opening descriptors or the same descriptor
-		 * was specified more than once.
-		 */
+	/*
+	 * POSIX: EINVAL for nfds above {OPEN_MAX}, which
+	 * sysconf(_SC_OPEN_MAX) reports as the soft limit on descriptors;
+	 * Linux has the same rule.  Programs built before it was enforced
+	 * get the old bound, the hard limit with slack for descriptors
+	 * repeated in the array or a limit lowered after opening (sandboxes
+	 * that lower it to 0 and then poll).  Either bounds the array
+	 * copied in.
+	 */
+	if ((curlwp->l_proc->p_flag & PK_POSIXSTRICT) != 0 ?
+	    nfds > curlwp->l_proc->p_rlimit[RLIMIT_NOFILE].rlim_cur :
+	    nfds > curlwp->l_proc->p_rlimit[RLIMIT_NOFILE].rlim_max + 1000)
 		return EINVAL;
-	}
 	ni = nfds * sizeof(struct pollfd);
 	if (ni > sizeof(smallfds))
 		fds = kmem_alloc(ni, KM_SLEEP);

@@ -1341,15 +1341,17 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	p->p_acflag &= ~AFORK;
 	p->p_flag |= PK_EXEC;
 	/*
-	 * POSIX mmap() requires MAP_SHARED or MAP_PRIVATE.  Programs
-	 * built before the kernel enforced it, static ones included
-	 * (libc's own start-up code mapped with MAP_ANON alone), keep the
-	 * old leniency; the version their NetBSD note records tells.
+	 * Programs built before the kernel enforced POSIX rules it used
+	 * to relax keep the old leniencies; the version their NetBSD note
+	 * records tells.  The rules: mmap() needs MAP_SHARED or
+	 * MAP_PRIVATE (libc's own start-up code mapped with MAP_ANON
+	 * alone, so static programs too); poll() takes no nfds above the
+	 * soft descriptor limit.
 	 */
-	if (epp->ep_osversion >= MMAP_STRICT_VERSION)
-		p->p_flag |= PK_MMAPSTRICT;
+	if (epp->ep_osversion >= POSIX_STRICT_VERSION)
+		p->p_flag |= PK_POSIXSTRICT;
 	else
-		p->p_flag &= ~PK_MMAPSTRICT;
+		p->p_flag &= ~PK_POSIXSTRICT;
 	p->p_stackbase = epp->ep_minsaddr;
 	mutex_exit(p->p_lock);
 
@@ -2769,7 +2771,7 @@ do_posix_spawn(struct lwp *l1, pid_t *pid_res, bool *child_ok, const char *path,
 	 */
 	p2->p_flag =
 	    p1->p_flag & (PK_SUGID | PK_NOCLDWAIT | PK_CLDSIGIGN | PK_32 |
-	    PK_MMAPSTRICT);
+	    PK_POSIXSTRICT);
 	p2->p_emul = p1->p_emul;
 	p2->p_execsw = p1->p_execsw;
 

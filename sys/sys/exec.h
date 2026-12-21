@@ -129,7 +129,7 @@ struct ps_strings32 {
  * NetBSD note versions from which on a program gets the POSIX rules
  * that older binaries were built without.
  */
-#define	MMAP_STRICT_VERSION	1199001700	/* mmap needs SHARED|PRIVATE */
+#define	POSIX_STRICT_VERSION	1199001700	/* PK_POSIXSTRICT */
 
 /*
  * the following structures allow execve() to put together processes

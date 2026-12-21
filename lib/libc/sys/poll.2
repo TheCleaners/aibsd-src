@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd February 8, 2021
+.Dd December 21, 2026
 .Dt POLL 2
 .Os
 .Sh NAME
@@ -258,8 +258,13 @@ A signal was delivered before the time limit expired and
 before any of the selected events occurred.
 .It Bq Er EINVAL
 The specified time limit is negative or
-the number of pollfd structures specified is larger than the current
-file descriptor resource limit.
+.Fa nfds
+is larger than
+.Brq Dv OPEN_MAX ,
+the soft limit on file descriptors
+.Pq Dv RLIMIT_NOFILE .
+Programs whose NetBSD note records a version before 11.99.17 may pass
+up to the hard limit plus 1000.
 .El
 .Sh SEE ALSO
 .Xr accept 2 ,

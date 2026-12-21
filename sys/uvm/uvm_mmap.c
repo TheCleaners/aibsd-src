@@ -327,7 +327,7 @@ sys_mmap(struct lwp *l, const struct sys_mmap_args *uap, register_t *retval)
 		return EINVAL;
 	/* One of them is required; older programs get MAP_PRIVATE. */
 	if ((flags & (MAP_SHARED|MAP_PRIVATE)) == 0 &&
-	    (p->p_flag & PK_MMAPSTRICT) != 0)
+	    (p->p_flag & PK_POSIXSTRICT) != 0)
 		return EINVAL;
 
 	/*
