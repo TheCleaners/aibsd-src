@@ -250,6 +250,30 @@ __sprint(FILE *fp, struct __suio *uio)
  */
 #define	to_digit(c)	((c) - '0')
 #define is_digit(c)	((unsigned)to_digit(c) <= 9)
+
+/*
+ * Append a digit to a decimal number from the format: -1 when the
+ * number no longer fits in an int (POSIX: EOVERFLOW).
+ */
+static __inline int
+add_digit(int *n, int d)
+{
+
+	if (*n > (INT_MAX - d) / 10)
+		return -1;
+	*n = *n * 10 + d;
+	return 0;
+}
+
+static __inline int
+add_digit_sz(size_t *n, int d)
+{
+
+	if (*n > (size_t)(INT_MAX - d) / 10)
+		return -1;
+	*n = *n * 10 + d;
+	return 0;
+}
 #define	to_char(n)	(CHAR_T)((n) + '0')
 
 /*
@@ -883,7 +907,8 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 	n2 = 0; \
 	cp = fmt; \
 	while (is_digit(*cp)) { \
-		n2 = 10 * n2 + to_digit(*cp); \
+		if (add_digit(&n2, to_digit(*cp)) != 0) \
+			goto overflow; \
 		cp++; \
 	} \
 	if (*cp == '$') { \
@@ -891,7 +916,7 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 		if (argtable == NULL) { \
 			argtable = statargtable; \
 			if (__find_arguments(fmt0, orgap, &argtable) == -1) \
-				goto oomem; \
+				goto argfail; \
 		} \
 		nextarg = n2; \
 		val = GETARG (int); \
@@ -953,10 +978,8 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 			continue;
 		_DIAGASSERT(__type_fit(int, fmt - cp));
 		if ((n = (int)(fmt - cp)) != 0) {
-			if ((unsigned)ret + n > INT_MAX) {
-				ret = END_OF_FILE;
-				goto error;
-			}
+			if ((unsigned)ret + n > INT_MAX)
+				goto overflow;
 			PRINT(cp, n);
 			ret += n;
 		}
@@ -1003,6 +1026,8 @@ reswitch:	switch (ch) {
 			GETASTER (width);
 			if (width >= 0)
 				goto rflag;
+			if (width == INT_MIN)
+				goto overflow;
 			width = -width;
 			/* FALLTHROUGH */
 		case '-':
@@ -1038,7 +1063,8 @@ reswitch:	switch (ch) {
 			}
 			prec = 0;
 			while (is_digit(ch)) {
-				prec = 10 * prec + to_digit(ch);
+				if (add_digit(&prec, to_digit(ch)) != 0)
+					goto overflow;
 				ch = *fmt++;
 			}
 			goto reswitch;
@@ -1054,7 +1080,8 @@ reswitch:	switch (ch) {
 		case '5': case '6': case '7': case '8': case '9':
 			n = 0;
 			do {
-				n = 10 * n + to_digit(ch);
+				if (add_digit(&n, to_digit(ch)) != 0)
+					goto overflow;
 				ch = *fmt++;
 			} while (is_digit(ch));
 			if (ch == '$') {
@@ -1063,7 +1090,7 @@ reswitch:	switch (ch) {
 					argtable = statargtable;
 					if (__find_arguments(fmt0, orgap,
 					    &argtable) == -1)
-						goto oomem;
+						goto argfail;
 				}
 				goto rflag;
 			}
@@ -1545,10 +1572,8 @@ number:			if ((dprec = prec) >= 0)
 			realsz += 2;
 
 		prsize = width > realsz ? width : realsz;
-		if ((unsigned)ret + prsize > INT_MAX) {
-			ret = END_OF_FILE;
-			goto error;
-		}
+		if ((unsigned)ret + prsize > INT_MAX)
+			goto overflow;
 
 		/* right-adjusting blank padding */
 		if ((flags & (LADJUST|ZEROPAD)) == 0)
@@ -1651,6 +1676,15 @@ oomem:
 	errno = ENOMEM;
 	ret = END_OF_FILE;
 	goto error;
+overflow:
+	/* POSIX: the count to return, or a number in the format, is > INT_MAX. */
+	errno = EOVERFLOW;
+	ret = END_OF_FILE;
+	goto error;
+argfail:
+	/* __find_arguments() has set errno (ENOMEM or EOVERFLOW). */
+	ret = END_OF_FILE;
+	goto error;
 }
 
 /*
@@ -1683,6 +1717,7 @@ __find_arguments(const CHAR_T *fmt0, va_list ap, union arg **argtable)
 		if (nextarg > SIZE_MAX / sizeof(**argtable)) { \
 			if (typetable != stattypetable) \
 				free(typetable); \
+			errno = EOVERFLOW; \
 			return -1; \
 		} \
 		if (nextarg >= tablesize) \
@@ -1733,7 +1768,10 @@ __find_arguments(const CHAR_T *fmt0, va_list ap, union arg **argtable)
 	n2 = 0; \
 	cp = fmt; \
 	while (is_digit(*cp)) { \
-		n2 = 10 * n2 + to_digit(*cp); \
+		if (add_digit_sz(&n2, to_digit(*cp)) != 0) { \
+			errno = EOVERFLOW; \
+			return -1; \
+		} \
 		cp++; \
 	} \
 	if (*cp == '$') { \
@@ -1792,7 +1830,10 @@ reswitch:	switch (ch) {
 		case '5': case '6': case '7': case '8': case '9':
 			n = 0;
 			do {
-				n = 10 * n + to_digit(ch);
+				if (add_digit_sz(&n, to_digit(ch)) != 0) {
+					errno = EOVERFLOW;
+					return -1;
+				}
 				ch = *fmt++;
 			} while (is_digit(ch));
 			if (ch == '$') {
@@ -1939,6 +1980,7 @@ done:
 	if (nitems < tablemax) {
 		if (typetable != stattypetable)
 			free(typetable);
+		errno = EINVAL;		/* an argument number is left out */
 		return -1;
 	}
 	/*

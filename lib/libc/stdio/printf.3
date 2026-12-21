@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)printf.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 18, 2026
+.Dd December 21, 2026
 .Dt PRINTF 3
 .Os
 .Sh NAME
@@ -861,10 +861,17 @@ The format has a
 or
 .Cm wf
 length modifier with an unsupported width.
+.It Bq Er EINVAL
+The format uses numbered arguments
+.Pq Cm % Ns Ar n Ns Cm $
+and leaves one of the numbers out.
 .It Bq Er ENOMEM
 Insufficient storage space is available.
 .It Bq Er EOVERFLOW
 The return value would be too large to be represented by an
+.Vt int ,
+or a field width, precision or argument number in the format does not
+fit in an
 .Vt int .
 A
 .Fa size

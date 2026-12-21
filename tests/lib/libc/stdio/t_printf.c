@@ -34,6 +34,7 @@
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -377,6 +378,65 @@ ATF_TC_BODY(nan_sign, tc)
 	    wb);
 }
 
+/*
+ * POSIX fprintf(): "[EOVERFLOW] The value to be returned is greater
+ * than {INT_MAX}."  A width, precision or argument number that does
+ * not fit in an int gives the same, without undefined behaviour.
+ */
+/*
+ * Formats the compiler must not check: they are wrong on purpose.
+ */
+static int
+snprintf_unchecked(char *buf, size_t size, const char *fmt, ...)
+{
+	va_list ap;
+	int rv;
+
+	va_start(ap, fmt);
+	rv = vsnprintf(buf, size, fmt, ap);
+	va_end(ap);
+	return rv;
+}
+
+ATF_TC(printf_eoverflow);
+ATF_TC_HEAD(printf_eoverflow, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "printf output or numbers beyond INT_MAX fail with EOVERFLOW");
+}
+
+ATF_TC_BODY(printf_eoverflow, tc)
+{
+	char buf[16];
+
+	errno = 0;
+	ATF_CHECK_EQ(snprintf_unchecked(NULL, 0, "%*d%*d", INT_MAX, 1, 2, 3), -1);
+	ATF_CHECK_EQ_MSG(errno, EOVERFLOW, "long output: errno %d", errno);
+	errno = 0;
+	ATF_CHECK_EQ(snprintf_unchecked(buf, sizeof(buf), "%99999999999d", 1), -1);
+	ATF_CHECK_EQ_MSG(errno, EOVERFLOW, "width digits: errno %d", errno);
+	errno = 0;
+	ATF_CHECK_EQ(snprintf_unchecked(buf, sizeof(buf), "%.99999999999d", 1), -1);
+	ATF_CHECK_EQ_MSG(errno, EOVERFLOW, "precision digits: errno %d",
+	    errno);
+	errno = 0;
+	ATF_CHECK_EQ(snprintf_unchecked(buf, sizeof(buf), "%*d", INT_MIN, 1), -1);
+	ATF_CHECK_EQ_MSG(errno, EOVERFLOW, "width INT_MIN: errno %d", errno);
+	errno = 0;
+	ATF_CHECK_EQ(snprintf_unchecked(buf, sizeof(buf), "%99999999999$d", 1), -1);
+	ATF_CHECK_EQ_MSG(errno, EOVERFLOW, "argument number: errno %d",
+	    errno);
+	errno = 0;
+	ATF_CHECK_EQ(snprintf_unchecked(buf, sizeof(buf), "%1$d %99999999999$d", 1, 2),
+	    -1);
+	ATF_CHECK_EQ_MSG(errno, EOVERFLOW, "later argument number: errno %d",
+	    errno);
+
+	/* Positional arguments still work. */
+	ATF_CHECK_EQ(snprintf_unchecked(buf, sizeof(buf), "%2$d%1$d", 1, 2), 2);
+	ATF_CHECK_STREQ(buf, "21");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -395,6 +455,7 @@ ATF_TP_ADD_TCS(tp)
 #endif
 
 	ATF_TP_ADD_TC(tp, nan_sign);
+	ATF_TP_ADD_TC(tp, printf_eoverflow);
 
 	return atf_no_error();
 }
