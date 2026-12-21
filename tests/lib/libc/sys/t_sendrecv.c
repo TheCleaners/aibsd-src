@@ -178,11 +178,103 @@ ATF_TC_BODY(sendrecv_rerror, tc)
 	sendrecv(1);
 }
 
+/*
+ * A control buffer may hold several headers; every SCM_RIGHTS one must
+ * be passed (CMSG_NXTHDR walks them; sendmsg() sends "the ancillary
+ * data" as a whole).  Anything that is not SCM_RIGHTS is refused, in
+ * any position.
+ */
+static int
+count_received_fds(int s, int *fdsout, int max)
+{
+	char cbuf[CMSG_SPACE(8 * sizeof(int))];
+	struct msghdr msg;
+	struct cmsghdr *cm;
+	struct iovec iov;
+	char c;
+	int n = 0;
+
+	memset(&msg, 0, sizeof(msg));
+	iov.iov_base = &c;
+	iov.iov_len = 1;
+	msg.msg_iov = &iov;
+	msg.msg_iovlen = 1;
+	msg.msg_control = cbuf;
+	msg.msg_controllen = sizeof(cbuf);
+	if (recvmsg(s, &msg, 0) != 1)
+		return -1;
+	for (cm = CMSG_FIRSTHDR(&msg); cm != NULL; cm = CMSG_NXTHDR(&msg, cm)) {
+		if (cm->cmsg_level != SOL_SOCKET || cm->cmsg_type != SCM_RIGHTS)
+			continue;
+		for (size_t i = 0;
+		    i < (cm->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++)
+			if (n < max)
+				memcpy(&fdsout[n++],
+				    CMSG_DATA(cm) + i * sizeof(int),
+				    sizeof(int));
+	}
+	return n;
+}
+
+ATF_TC(sendmsg_several_rights);
+ATF_TC_HEAD(sendmsg_several_rights, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "sendmsg passes the descriptors of every SCM_RIGHTS header");
+}
+
+ATF_TC_BODY(sendmsg_several_rights, tc)
+{
+	union {
+		char buf[CMSG_SPACE(sizeof(int)) * 2];
+		struct cmsghdr align;
+	} u;
+	struct msghdr msg;
+	struct cmsghdr *cm;
+	struct iovec iov;
+	int sv[2], p0[2], fds[8], n;
+	char c = 'x';
+
+	ATF_REQUIRE(socketpair(AF_LOCAL, SOCK_STREAM, 0, sv) == 0);
+	ATF_REQUIRE(pipe(p0) == 0);
+
+	memset(&u, 0, sizeof(u));
+	memset(&msg, 0, sizeof(msg));
+	iov.iov_base = &c;
+	iov.iov_len = 1;
+	msg.msg_iov = &iov;
+	msg.msg_iovlen = 1;
+	msg.msg_control = u.buf;
+	msg.msg_controllen = sizeof(u.buf);
+	cm = CMSG_FIRSTHDR(&msg);
+	cm->cmsg_level = SOL_SOCKET;
+	cm->cmsg_type = SCM_RIGHTS;
+	cm->cmsg_len = CMSG_LEN(sizeof(int));
+	memcpy(CMSG_DATA(cm), &p0[0], sizeof(int));
+	cm = CMSG_NXTHDR(&msg, cm);
+	ATF_REQUIRE(cm != NULL);
+	cm->cmsg_level = SOL_SOCKET;
+	cm->cmsg_type = SCM_RIGHTS;
+	cm->cmsg_len = CMSG_LEN(sizeof(int));
+	memcpy(CMSG_DATA(cm), &p0[1], sizeof(int));
+
+	ATF_REQUIRE(sendmsg(sv[0], &msg, 0) == 1);
+	n = count_received_fds(sv[1], fds, 8);
+	ATF_REQUIRE_EQ_MSG(n, 2, "received %d descriptors, expected 2", n);
+	ATF_CHECK_MSG(write(fds[1], "y", 1) == 1 && read(fds[0], &c, 1) == 1 &&
+	    c == 'y', "the received pipe ends are not read and write ends");
+
+	/* A second header that is not SCM_RIGHTS is refused. */
+	cm->cmsg_type = SCM_TIMESTAMP;
+	ATF_CHECK_ERRNO(EINVAL, sendmsg(sv[0], &msg, 0) == -1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, sendrecv_basic);
 	ATF_TP_ADD_TC(tp, sendrecv_rerror);
+	ATF_TP_ADD_TC(tp, sendmsg_several_rights);
 
 	return atf_no_error();
 }

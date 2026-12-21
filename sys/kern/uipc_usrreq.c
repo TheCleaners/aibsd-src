@@ -1560,28 +1560,58 @@ unp_internalize(struct mbuf **controlp)
 	filedesc_t *fdescp = curlwp->l_fd;
 	fdtab_t *dt;
 	struct mbuf *control = *controlp;
-	struct cmsghdr *newcm, *cm = mtod(control, struct cmsghdr *);
+	struct cmsghdr *newcm, *cm;
 	file_t **rp, **files;
 	file_t *fp;
-	int i, fd, *fdp;
+	int i, fd, *fdp, *fds;
 	int nfds, error;
+	size_t off, fdslen;
 	u_int maxmsg;
 
 	error = 0;
 	newcm = NULL;
 
-	/* Sanity check the control message header. */
-	if (cm->cmsg_type != SCM_RIGHTS || cm->cmsg_level != SOL_SOCKET ||
-	    cm->cmsg_len > control->m_len ||
-	    cm->cmsg_len < CMSG_ALIGN(sizeof(*cm)))
+	/*
+	 * Check every control message header, not only the first: a
+	 * sender may pass descriptors in several SCM_RIGHTS headers,
+	 * and the receiver gets them all in one.  Anything but
+	 * SCM_RIGHTS is refused.  A tail too short for a header is
+	 * padding.
+	 */
+	nfds = 0;
+	for (off = 0; off < (size_t)control->m_len &&
+	    control->m_len - off >= CMSG_ALIGN(sizeof(*cm));
+	    off += CMSG_ALIGN(cm->cmsg_len)) {
+		cm = (struct cmsghdr *)(mtod(control, char *) + off);
+		if (cm->cmsg_type != SCM_RIGHTS ||
+		    cm->cmsg_level != SOL_SOCKET ||
+		    cm->cmsg_len > control->m_len - off ||
+		    cm->cmsg_len < CMSG_ALIGN(sizeof(*cm)))
+			return SET_ERROR(EINVAL);
+		nfds += (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(int);
+	}
+	if (off == 0)
 		return SET_ERROR(EINVAL);
+
+	/* Gather the descriptors in the order they were given. */
+	fdslen = MAX(nfds, 1) * sizeof(int);
+	fds = kmem_alloc(fdslen, KM_SLEEP);
+	fdp = fds;
+	for (off = 0; off < (size_t)control->m_len &&
+	    control->m_len - off >= CMSG_ALIGN(sizeof(*cm));
+	    off += CMSG_ALIGN(cm->cmsg_len)) {
+		cm = (struct cmsghdr *)(mtod(control, char *) + off);
+		i = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(int);
+		memcpy(fdp, CMSG_DATA(cm), i * sizeof(int));
+		fdp += i;
+	}
+	cm = mtod(control, struct cmsghdr *);
 
 	/*
 	 * Verify that the file descriptors are valid, and acquire
 	 * a reference to each.
 	 */
-	nfds = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(int);
-	fdp = (int *)CMSG_DATA(cm);
+	fdp = fds;
 	maxmsg = maxfiles / unp_rights_ratio;
 	for (i = 0; i < nfds; i++) {
 		fd = *fdp++;
@@ -1613,12 +1643,11 @@ unp_internalize(struct mbuf **controlp)
 	files = (file_t **)CMSG_DATA(newcm);
 
 	/*
-	 * Transform the file descriptors into file_t pointers, in
-	 * reverse order so that if pointers are bigger than ints, the
-	 * int won't get until we're done.  No need to lock, as we have
-	 * already validated the descriptors with fd_getfile().
+	 * Transform the file descriptors into file_t pointers.  No
+	 * need to lock, as we have already validated the descriptors
+	 * with fd_getfile().
 	 */
-	fdp = (int *)CMSG_DATA(cm) + nfds;
+	fdp = fds + nfds;
 	rp = files + nfds;
 	for (i = 0; i < nfds; i++) {
 		dt = atomic_load_consume(&fdescp->fd_dt);
@@ -1633,13 +1662,14 @@ unp_internalize(struct mbuf **controlp)
 
  out:
 	/* Release descriptor references. */
-	fdp = (int *)CMSG_DATA(cm);
+	fdp = fds;
 	for (i = 0; i < nfds; i++) {
 		fd_putfile(*fdp++);
 		if (error != 0) {
 			atomic_dec_uint(&unp_rights);
 		}
 	}
+	kmem_free(fds, fdslen);
 
 	if (error == 0) {
 		if (control->m_flags & M_EXT) {
