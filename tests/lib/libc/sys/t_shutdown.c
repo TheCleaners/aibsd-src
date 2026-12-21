@@ -107,27 +107,53 @@ ATF_TC_BODY(shutdown_udp_unconnected, tc)
 }
 
 /*
- * A routing socket, like a raw one, belongs to a connectionless
- * protocol: programs that only write on it shut it down for reading so
- * that it queues nothing (route(8) does).  It is shut down, then
- * ENOTCONN.
+ * A raw IP socket belongs to a connectionless protocol: ping(8) shuts
+ * its send-only socket down for reading so that it queues nothing.  It
+ * is shut down, then ENOTCONN.
  */
-ATF_TC(shutdown_route_unconnected);
-ATF_TC_HEAD(shutdown_route_unconnected, tc)
+ATF_TC(shutdown_raw_unconnected);
+ATF_TC_HEAD(shutdown_raw_unconnected, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "shutdown(SHUT_RD) on a routing socket shuts it down and "
-	    "gives ENOTCONN");
+	    "shutdown(SHUT_RD) on an unconnected raw IP socket shuts it "
+	    "down and gives ENOTCONN");
+	atf_tc_set_md_var(tc, "require.user", "root");
 }
 
-ATF_TC_BODY(shutdown_route_unconnected, tc)
+ATF_TC_BODY(shutdown_raw_unconnected, tc)
+{
+	char c;
+	int s;
+
+	s = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
+	ATF_REQUIRE(s != -1);
+	ATF_CHECK_ERRNO(ENOTCONN, shutdown(s, SHUT_RD) == -1);
+	ATF_CHECK_MSG(recv(s, &c, 1, MSG_DONTWAIT) == 0,
+	    "recv after shutdown(SHUT_RD): %s", strerror(errno));
+	(void)close(s);
+}
+
+/*
+ * A routing socket is connected from the start (it has its one peer,
+ * the kernel), so shutdown(SHUT_RD) succeeds; route(8) uses it so that
+ * the socket queues nothing.
+ */
+ATF_TC(shutdown_route);
+ATF_TC_HEAD(shutdown_route, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "shutdown(SHUT_RD) on a routing socket succeeds and stops input");
+}
+
+ATF_TC_BODY(shutdown_route, tc)
 {
 	char c;
 	int s;
 
 	s = socket(PF_ROUTE, SOCK_RAW, 0);
 	ATF_REQUIRE(s != -1);
-	ATF_CHECK_ERRNO(ENOTCONN, shutdown(s, SHUT_RD) == -1);
+	ATF_CHECK_MSG(shutdown(s, SHUT_RD) == 0, "shutdown: %s",
+	    strerror(errno));
 	ATF_CHECK_MSG(recv(s, &c, 1, MSG_DONTWAIT) == 0,
 	    "recv after shutdown(SHUT_RD): %s", strerror(errno));
 	(void)close(s);
@@ -162,7 +188,8 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, shutdown_tcp_unconnected);
 	ATF_TP_ADD_TC(tp, shutdown_udp_unconnected);
-	ATF_TP_ADD_TC(tp, shutdown_route_unconnected);
+	ATF_TP_ADD_TC(tp, shutdown_raw_unconnected);
+	ATF_TP_ADD_TC(tp, shutdown_route);
 	ATF_TP_ADD_TC(tp, shutdown_local);
 
 	return atf_no_error();
