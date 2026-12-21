@@ -480,17 +480,13 @@ static signal_type catchsig P((int));
 #endif
 
 	static signal_type
-catchsig(s)
-	int s;
+catchsig(int s)
 #ifdef SA_SIGINFO
 {
 	catchsigaction(s, (siginfo_t *)0, (void *)0);
 }
 	static signal_type
-catchsigaction(s, i, c)
-	int s;
-	siginfo_t *i;
-	void *c;
+catchsigaction(int s, siginfo_t *i, void *c)
 #endif
 {
 #   if sig_zaps_handler

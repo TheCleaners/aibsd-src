@@ -24,7 +24,7 @@ GNU General Public License for more details.
 #endif
 
 #ifndef strerror
-extern char *strerror ();
+extern char *strerror (int);
 #endif
 
 /* Queue up one-line messages to be printed at the end,

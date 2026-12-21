@@ -65,7 +65,7 @@ char *realloc ();
 #endif
 
 #ifndef stpcpy
-char *stpcpy ();
+char *stpcpy (char *, const char *);
 #endif
 
 #include <fnmatch.h>

@@ -34,9 +34,8 @@
 #include "system.h"
 
 /* Some of our other include files use these.  */
-typedef int Function ();
-typedef void VFunction ();
-typedef char *CFunction ();
+struct window_struct;
+typedef void VFunction (struct window_struct *, int, unsigned char);
 
 #include "filesys.h"
 #include "doc.h"

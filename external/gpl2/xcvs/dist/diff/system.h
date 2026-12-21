@@ -177,7 +177,7 @@ VOID *malloc ();
 VOID *realloc ();
 #endif
 #ifndef getenv
-char *getenv ();
+char *getenv (const char *);
 #endif
 
 #include <limits.h>

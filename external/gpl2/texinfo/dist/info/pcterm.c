@@ -720,7 +720,7 @@ kill (pid_t pid, int sig)
 
 /* These should never be called, but they make the linker happy.  */
 
-void       tputs (char *a, int b, int (*c)())
+void       tputs (char *a, int b, int (*c)(int))
 {
   perror ("tputs");
 }

@@ -81,15 +81,15 @@ extern int errno;
 #include "xstrtol.h"
 
 #ifndef strtol
-long int strtol ();
+long int strtol (const char *, char **, int);
 #endif
 
 #ifndef strtoul
-unsigned long int strtoul ();
+unsigned long int strtoul (const char *, char **, int);
 #endif
 
 #ifndef strtoumax
-uintmax_t strtoumax ();
+uintmax_t strtoumax (const char *, char **, int);
 #endif
 
 static int

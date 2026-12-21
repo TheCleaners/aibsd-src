@@ -58,7 +58,7 @@ char *malloc();
 
 /* Define linked list of signal handlers structure */
 struct SIG_hlist {
-	RETSIGTYPE		(*handler)();
+	RETSIGTYPE		(*handler)(int);
 	struct SIG_hlist	*next;
 };
 
@@ -222,7 +222,7 @@ static RETSIGTYPE SIG_handle (int sig)
  * restoration later.
  */
 
-int SIG_register(int sig, RETSIGTYPE (*fn)())
+int SIG_register(int sig, RETSIGTYPE (*fn)(int))
 {
 	int			val;
 	struct SIG_hlist	*this;
@@ -325,7 +325,7 @@ int SIG_register(int sig, RETSIGTYPE (*fn)())
  * a given signal is deregistered, the default sigvec information is restored.
  */
 
-int SIG_deregister(int sig, RETSIGTYPE (*fn)())
+int SIG_deregister(int sig, RETSIGTYPE (*fn)(int))
 {
 	int			val;
 	struct SIG_hlist	*this;

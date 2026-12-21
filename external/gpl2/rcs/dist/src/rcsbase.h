@@ -405,7 +405,7 @@ struct assoc {
 };
 
 
-#define mainArgs (argc,argv) int argc; char **argv;
+#define mainArgs (int argc, char **argv)
 
 #if RCS_lint
 #	define libId(name,rcsid)

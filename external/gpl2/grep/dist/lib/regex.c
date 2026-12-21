@@ -2264,16 +2264,12 @@ static boolean group_in_compile_stack _RE_ARGS ((compile_stack_type
 
 static reg_errcode_t
 #ifdef MBS_SUPPORT
-regex_compile (cpattern, csize, syntax, bufp)
-     const char *cpattern;
-     size_t csize;
+regex_compile (const char *cpattern, size_t csize, reg_syntax_t syntax,
+    struct re_pattern_buffer *bufp)
 #else
-regex_compile (pattern, size, syntax, bufp)
-     const char *pattern;
-     size_t size;
+regex_compile (const char *pattern, size_t size, reg_syntax_t syntax,
+    struct re_pattern_buffer *bufp)
 #endif /* MBS_SUPPORT */
-     reg_syntax_t syntax;
-     struct re_pattern_buffer *bufp;
 {
   /* We fetch characters from PATTERN here.  Even though PATTERN is
      `char *' (i.e., signed), we declare these variables as unsigned, so
@@ -5289,19 +5285,14 @@ count_mbs_length(offset_buffer, length)
    afterwards.  */
 static int
 #ifdef MBS_SUPPORT
-re_match_2_internal (bufp, cstring1, csize1, cstring2, csize2, pos, regs, stop)
-     struct re_pattern_buffer *bufp;
-     const char *cstring1, *cstring2;
-     int csize1, csize2;
+re_match_2_internal (struct re_pattern_buffer *bufp, const char *cstring1,
+    int csize1, const char *cstring2, int csize2, int pos,
+    struct re_registers *regs, int stop)
 #else
-re_match_2_internal (bufp, string1, size1, string2, size2, pos, regs, stop)
-     struct re_pattern_buffer *bufp;
-     const char *string1, *string2;
-     int size1, size2;
+re_match_2_internal (struct re_pattern_buffer *bufp, const char *string1,
+    int size1, const char *string2, int size2, int pos,
+    struct re_registers *regs, int stop)
 #endif
-     int pos;
-     struct re_registers *regs;
-     int stop;
 {
   /* General temporaries.  */
   int mcnt;

@@ -914,16 +914,13 @@ checkssym(char *sym)
 #if large_memory && maps_memory
 	static RILE *fd2_RILE P((int,char const*,struct stat*));
 	static RILE *
-fd2_RILE(fd, name, status)
+fd2_RILE(int fd, char const *name, register struct stat *status)
 #else
 	static RILE *fd2RILE P((int,char const*,char const*,struct stat*));
 	static RILE *
-fd2RILE(fd, name, type, status)
-	char const *type;
+fd2RILE(int fd, char const *name, char const *type,
+    register struct stat *status)
 #endif
-	int fd;
-	char const *name;
-	register struct stat *status;
 {
 	struct stat st;
 
@@ -1082,13 +1079,10 @@ advise_access(RILE *f, int advice)
 
 	RILE *
 #if large_memory && maps_memory
-I_open(name, status)
+I_open(char const *name, struct stat *status)
 #else
-Iopen(name, type, status)
-	char const *type;
+Iopen(char const *name, char const *type, struct stat *status)
 #endif
-	char const *name;
-	struct stat *status;
 /* Open NAME for reading, yield its descriptor, and set *STATUS.  */
 {
 	int fd = fdSafer(open(name, O_RDONLY
