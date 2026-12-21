@@ -28,13 +28,13 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <sys/types.h>
 #include <err.h>
 
 #define MAXLINE		133
 
-typedef char	bool;
 #define TRUE	1
 #define FALSE	0
 

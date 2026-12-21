@@ -81,6 +81,7 @@ __RCSID("$NetBSD: msgs.c,v 1.25 2016/09/05 00:40:29 sevan Exp $");
 #include <pwd.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,8 +105,6 @@ __RCSID("$NetBSD: msgs.c,v 1.25 2016/09/05 00:40:29 sevan Exp $");
 #define NEXT	"Next message? [yq]"
 #define MORE	"More? [ynq]"
 #define NOMORE	"(No more) [q] ?"
-
-typedef	char	bool;
 
 FILE	*msgsrc;
 FILE	*newmsg;
