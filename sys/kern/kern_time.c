@@ -1011,7 +1011,7 @@ itimer_callout(void *arg)
 	 */
 	itimer_transition(&it->it_time, &now, &next, &overruns);
 	it->it_time.it_value = next;
-	it->it_overruns += MIN(INT_MAX - overruns, overruns);
+	it->it_overruns += MIN(INT_MAX - it->it_overruns, overruns);
 
 	/*
 	 * Reset the callout, if it's not going away.
@@ -1132,9 +1132,33 @@ itimer_gettime(const struct itimer *it, struct itimerspec *aits)
 			} else { /* CLOCK_MONOTONIC */
 				nanouptime(&now);
 			}
-			if (timespeccmp(&aits->it_value, &now, <))
-				timespecclear(&aits->it_value);
-			else
+			if (timespeccmp(&aits->it_value, &now, <)) {
+				/*
+				 * Expired, and the callout has not run
+				 * yet.  The timer is still armed: a
+				 * periodic one is due at its next
+				 * period, a one-shot one at once; it
+				 * must not read as disarmed.
+				 */
+				aits->it_value.tv_sec = 0;
+				aits->it_value.tv_nsec = 1;
+				if (timespecisset(&aits->it_interval)) {
+					struct timespec late;
+					uint64_t ns, per;
+
+					timespecsub(&now, &it->it_time.it_value,
+					    &late);
+					ns = timespec2ns(&late);
+					per = timespec2ns(&aits->it_interval);
+					if (per != 0) {
+						ns = per - ns % per;
+						aits->it_value.tv_sec =
+						    ns / 1000000000;
+						aits->it_value.tv_nsec =
+						    ns % 1000000000;
+					}
+				}
+			} else
 				timespecsub(&aits->it_value, &now,
 				    &aits->it_value);
 		}
@@ -1724,7 +1748,16 @@ dogetitimer(struct proc *p, int which, struct itimerval *itvp)
 		timerclear(&itvp->it_interval);
 	} else {
 		itimer_gettime(it, &its);
+		/*
+		 * Round the time left up: an armed timer with less
+		 * than a microsecond to go must not read as disarmed.
+		 */
 		TIMESPEC_TO_TIMEVAL(&itvp->it_value, &its.it_value);
+		if (its.it_value.tv_nsec % 1000 != 0 &&
+		    ++itvp->it_value.tv_usec == 1000000) {
+			itvp->it_value.tv_sec++;
+			itvp->it_value.tv_usec = 0;
+		}
 		TIMESPEC_TO_TIMEVAL(&itvp->it_interval, &its.it_interval);
 	}
 	itimer_unlock();
