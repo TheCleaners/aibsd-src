@@ -11533,6 +11533,8 @@
 ./usr/share/man/cat2/setsockopt.0		comp-c-catman		.cat
 ./usr/share/man/cat2/settimeofday.0		comp-c-catman		.cat
 ./usr/share/man/cat2/setuid.0			comp-c-catman		.cat
+./usr/share/man/cat2/shm_open.0			comp-c-catman		.cat
+./usr/share/man/cat2/shm_unlink.0		comp-c-catman		.cat
 ./usr/share/man/cat2/shmat.0			comp-c-catman		.cat
 ./usr/share/man/cat2/shmctl.0			comp-c-catman		.cat
 ./usr/share/man/cat2/shmdt.0			comp-c-catman		.cat
@@ -17287,8 +17289,8 @@
 ./usr/share/man/cat3/sha.0			comp-obsolete		obsolete
 ./usr/share/man/cat3/sha1.0			comp-c-catman		.cat
 ./usr/share/man/cat3/sha2.0			comp-c-catman		.cat
-./usr/share/man/cat3/shm_open.0			comp-c-catman		.cat
-./usr/share/man/cat3/shm_unlink.0		comp-c-catman		.cat
+./usr/share/man/cat3/shm_open.0			comp-obsolete		obsolete
+./usr/share/man/cat3/shm_unlink.0		comp-obsolete		obsolete
 ./usr/share/man/cat3/show_panel.0		comp-c-catman		.cat
 ./usr/share/man/cat3/shquote.0			comp-c-catman		.cat
 ./usr/share/man/cat3/shquotev.0			comp-c-catman		.cat
@@ -20736,6 +20738,8 @@
 ./usr/share/man/html2/setsockopt.html		comp-c-htmlman		html
 ./usr/share/man/html2/settimeofday.html		comp-c-htmlman		html
 ./usr/share/man/html2/setuid.html		comp-c-htmlman		html
+./usr/share/man/html2/shm_open.html		comp-c-htmlman		html
+./usr/share/man/html2/shm_unlink.html		comp-c-htmlman		html
 ./usr/share/man/html2/shmat.html		comp-c-htmlman		html
 ./usr/share/man/html2/shmctl.html		comp-c-htmlman		html
 ./usr/share/man/html2/shmdt.html		comp-c-htmlman		html
@@ -26424,8 +26428,8 @@
 ./usr/share/man/html3/setvbuf.html		comp-c-htmlman		html
 ./usr/share/man/html3/sha1.html			comp-c-htmlman		html
 ./usr/share/man/html3/sha2.html			comp-c-htmlman		html
-./usr/share/man/html3/shm_open.html		comp-c-htmlman		html
-./usr/share/man/html3/shm_unlink.html		comp-c-htmlman		html
+./usr/share/man/html3/shm_open.html		comp-obsolete		obsolete
+./usr/share/man/html3/shm_unlink.html		comp-obsolete		obsolete
 ./usr/share/man/html3/show_panel.html		comp-c-htmlman		html
 ./usr/share/man/html3/shquote.html		comp-c-htmlman		html
 ./usr/share/man/html3/shquotev.html		comp-c-htmlman		html
@@ -29798,6 +29802,8 @@
 ./usr/share/man/man2/setsockopt.2		comp-c-man		.man
 ./usr/share/man/man2/settimeofday.2		comp-c-man		.man
 ./usr/share/man/man2/setuid.2			comp-c-man		.man
+./usr/share/man/man2/shm_open.2			comp-c-man		.man
+./usr/share/man/man2/shm_unlink.2		comp-c-man		.man
 ./usr/share/man/man2/shmat.2			comp-c-man		.man
 ./usr/share/man/man2/shmctl.2			comp-c-man		.man
 ./usr/share/man/man2/shmdt.2			comp-c-man		.man
@@ -35594,8 +35600,8 @@
 ./usr/share/man/man3/sha.3			comp-obsolete		obsolete
 ./usr/share/man/man3/sha1.3			comp-c-man		.man
 ./usr/share/man/man3/sha2.3			comp-c-man		.man
-./usr/share/man/man3/shm_open.3			comp-c-man		.man
-./usr/share/man/man3/shm_unlink.3		comp-c-man		.man
+./usr/share/man/man3/shm_open.3			comp-obsolete		obsolete
+./usr/share/man/man3/shm_unlink.3		comp-obsolete		obsolete
 ./usr/share/man/man3/show_panel.3		comp-c-man		.man
 ./usr/share/man/man3/shquote.3			comp-c-man		.man
 ./usr/share/man/man3/shquotev.3			comp-c-man		.man

@@ -46,14 +46,9 @@ __RCSID("$NetBSD: sysconf.c,v 1.45 2024/12/22 23:17:26 riastradh Exp $");
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <uvm/uvm_extern.h>
 
 #include <errno.h>
-#include <fcntl.h>
-#include <stdbool.h>
-#include <string.h>
 #include <limits.h>
 #include <time.h>
 #include <unistd.h>
@@ -64,33 +59,6 @@ __RCSID("$NetBSD: sysconf.c,v 1.45 2024/12/22 23:17:26 riastradh Exp $");
 #ifdef __weak_alias
 __weak_alias(sysconf,__sysconf)
 #endif
-
-/*
- * Whether shm_open(3) can work: librt keeps shared memory objects in
- * /var/shm, which must be a tmpfs open to everyone with the sticky bit.
- * The same test as librt's, so that the answer is conclusive.
- * Not inlined: struct statvfs is kilobytes, and sysconf() must stay
- * cheap in stack for threads with the minimum stack size.
- */
-static __noinline bool
-shm_objects_available(void)
-{
-	const mode_t mode = S_ISVTX | S_IRWXU | S_IRWXG | S_IRWXO;
-	struct statvfs sv;
-	struct stat st;
-	bool ok = false;
-	int fd;
-
-	fd = open("/var/shm", O_DIRECTORY | O_RDONLY | O_CLOEXEC);
-	if (fd == -1)
-		return false;
-	if (fstatvfs1(fd, &sv, ST_NOWAIT) == 0 &&
-	    strncmp(sv.f_fstypename, "tmpfs", sizeof(sv.f_fstypename)) == 0 &&
-	    fstat(fd, &st) == 0 && (st.st_mode & mode) == mode)
-		ok = true;
-	(void)close(fd);
-	return ok;
-}
 
 /*
  * sysconf --
@@ -383,18 +351,8 @@ sysconf(int name)
 		return _PASSWORD_LEN;
 	case _SC_REGEXP:
 		return _POSIX_REGEXP;
-	case _SC_SHARED_MEMORY_OBJECTS: {
-		/*
-		 * The answer may not change during the life of the
-		 * process: the first one is kept.
-		 */
-		static volatile int shm_answer;	/* 0 unknown, 1 yes, -1 no */
-
-		if (shm_answer == 0)
-			shm_answer = shm_objects_available() ? 1 : -1;
-		/* an option decided at run time has the version's value */
-		return shm_answer > 0 ? _POSIX_VERSION : -1;
-	}
+	case _SC_SHARED_MEMORY_OBJECTS:
+		return _POSIX_SHARED_MEMORY_OBJECTS;
 	case _SC_SHELL:
 		return _POSIX_SHELL;
 	case _SC_SPAWN:

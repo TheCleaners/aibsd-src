@@ -1,0 +1,223 @@
+.\" $NetBSD: shm_open.3,v 1.2 2013/12/20 13:48:45 wiz Exp $
+.\"
+.\" Copyright 2000 Massachusetts Institute of Technology
+.\"
+.\" Permission to use, copy, modify, and distribute this software and
+.\" its documentation for any purpose and without fee is hereby
+.\" granted, provided that both the above copyright notice and this
+.\" permission notice appear in all copies, that both the above
+.\" copyright notice and this permission notice appear in all
+.\" supporting documentation, and that the name of M.I.T. not be used
+.\" in advertising or publicity pertaining to distribution of the
+.\" software without specific, written prior permission.  M.I.T. makes
+.\" no representations about the suitability of this software for any
+.\" purpose.  It is provided "as is" without express or implied
+.\" warranty.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY M.I.T. ``AS IS''.  M.I.T. DISCLAIMS
+.\" ALL EXPRESS OR IMPLIED WARRANTIES WITH REGARD TO THIS SOFTWARE,
+.\" INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+.\" MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT
+.\" SHALL M.I.T. BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+.\" SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+.\" LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+.\" USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+.\" ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+.\" OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+.\" OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.\" $FreeBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" SPDX-License-Identifier: BSD-2-Clause (the changes)
+.\"
+.\"
+.Dd December 20, 2026
+.Dt SHM_OPEN 2
+.Os
+.Sh NAME
+.Nm shm_open ,
+.Nm shm_unlink
+.Nd open or remove a shared memory object
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.In sys/mman.h
+.Ft int
+.Fn shm_open "const char *name" "int oflag" "mode_t mode"
+.Ft int
+.Fn shm_unlink "const char *name"
+.Sh DESCRIPTION
+A shared memory object is memory with a name, which processes that open
+the same name share, typically by
+.Xr mmap 2 .
+The kernel keeps the names and the objects; no file system is involved.
+.Pp
+.Fn shm_open
+opens the object called
+.Fa name
+and returns a file descriptor for it.
+Leading slashes in
+.Fa name
+are skipped, so
+.Ql /x
+and
+.Ql x
+name the same object; what remains must be a nonempty name of at most
+.Dv NAME_MAX
+bytes without another slash.
+.Pp
+.Fa oflag
+holds one access mode,
+.Dv O_RDONLY
+or
+.Dv O_RDWR ,
+and any of:
+.Bl -tag -width O_CLOFORK
+.It Dv O_CREAT
+Create the object if it does not exist, size 0, owned by the effective
+user and group IDs of the process, with the permission bits of
+.Fa mode
+less those of the process's file creation mask.
+.It Dv O_EXCL
+With
+.Dv O_CREAT ,
+fail if the object exists.
+Of several processes creating the same name at once, exactly one
+succeeds.
+.It Dv O_TRUNC
+Cut an existing object to size 0.
+Needs
+.Dv O_RDWR .
+.It Dv O_CLOFORK
+Set the descriptor's close-on-fork flag.
+.El
+.Pp
+.Dv O_CLOEXEC ,
+.Dv O_NOFOLLOW
+and
+.Dv O_NONBLOCK
+are accepted and change nothing.
+The close-on-exec flag of the new descriptor is always set.
+.Pp
+The object answers
+.Xr read 2 ,
+.Xr write 2 ,
+.Xr lseek 2 ,
+.Xr ftruncate 2 ,
+.Xr posix_fallocate 2 ,
+.Xr fstat 2 ,
+.Xr fchmod 2
+and
+.Xr fchown 2
+as a regular file does;
+.Xr fstat 2
+reports
+.Dv S_IFREG ,
+a link count of 1 while the object has its name and 0 after,
+and an
+.Va st_ino
+unique to the object.
+Opening an existing object checks its mode against the process's
+effective IDs and groups, as for a file.
+.Pp
+.Fn shm_unlink
+removes the name.
+The object lives on while descriptors or mappings refer to it; a later
+.Fn shm_open
+with
+.Dv O_CREAT
+of the same name creates a new object.
+Only the object's owner and the super-user may remove its name.
+.Sh RETURN VALUES
+.Fn shm_open
+returns a file descriptor,
+and
+.Fn shm_unlink
+returns zero.
+On failure both return \-1 and set
+.Va errno .
+.Sh ERRORS
+.Fn shm_open
+fails if:
+.Bl -tag -width Er
+.It Bq Er EACCES
+The object exists and its mode denies the access asked for.
+.It Bq Er EEXIST
+.Dv O_CREAT
+and
+.Dv O_EXCL
+are set and the object exists.
+.It Bq Er EFAULT
+.Fa name
+points outside the process's address space.
+.It Bq Er EINVAL
+The access mode is neither
+.Dv O_RDONLY
+nor
+.Dv O_RDWR ,
+.Dv O_TRUNC
+is set with
+.Dv O_RDONLY ,
+.Fa oflag
+holds another flag than those above,
+or
+.Fa name
+is empty or holds a slash after its leading ones.
+.It Bq Er EMFILE
+The process has no free file descriptor.
+.It Bq Er ENAMETOOLONG
+The name is longer than
+.Dv NAME_MAX
+bytes, or
+.Fa name
+is longer than
+.Dv PATH_MAX .
+.It Bq Er ENFILE
+The system file table is full.
+.It Bq Er ENOENT
+.Dv O_CREAT
+is not set and the object does not exist.
+.El
+.Pp
+.Fn shm_unlink
+fails if:
+.Bl -tag -width Er
+.It Bq Er EACCES
+The process is neither the object's owner nor the super-user.
+.It Bq Er EFAULT
+.Fa name
+points outside the process's address space.
+.It Bq Er EINVAL
+.Fa name
+is empty or holds a slash after its leading ones.
+.It Bq Er ENAMETOOLONG
+As for
+.Fn shm_open .
+.It Bq Er ENOENT
+The object does not exist.
+.El
+.Sh SEE ALSO
+.Xr close 2 ,
+.Xr fchmod 2 ,
+.Xr fchown 2 ,
+.Xr fstat 2 ,
+.Xr ftruncate 2 ,
+.Xr memfd_create 2 ,
+.Xr mmap 2 ,
+.Xr munmap 2
+.Sh STANDARDS
+.Fn shm_open
+and
+.Fn shm_unlink
+conform to
+.St -p1003.1-2024 .
+.Sh HISTORY
+These functions first appeared in
+.Nx 7.0
+as part of librt, which kept the objects as files on a
+.Xr tmpfs 5
+mounted on
+.Pa /var/shm .
+They became system calls in libc in aiBSD.

@@ -133,7 +133,7 @@
 					/* semaphores */
 #define	_POSIX_SEMAPHORES		200112L
 					/* shared memory objects */
-#define	_POSIX_SHARED_MEMORY_OBJECTS	0
+#define	_POSIX_SHARED_MEMORY_OBJECTS	200112L
 					/* shell */
 #define	_POSIX_SHELL			1
 					/* spin locks */

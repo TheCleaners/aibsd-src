@@ -89,6 +89,7 @@ TESTS_C+=		t_setrlimit
 TESTS_C+=		t_seek_hole
 TESTS_C+=		t_setresuid
 TESTS_C+=		t_setuid
+TESTS_C+=		t_shm_open
 TESTS_C+=		t_sigaction
 TESTS_C+=		t_sigaltstack
 TESTS_C+=		t_sigio
@@ -118,6 +119,7 @@ LDADD.t_aio_rw+=	-lrt -lpthread
 LDADD.t_aio_lio+=	-lrt -lpthread
 
 LDADD.t_eventfd+=	-lpthread
+LDADD.t_shm_open+=	-lpthread
 LDADD.t_getpid+=	-lpthread
 LDADD.t_mmap+=		-lpthread
 LDADD.t_poll+=		-lpthread

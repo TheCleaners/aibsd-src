@@ -3554,6 +3554,7 @@
 ./usr/tests/lib/libc/sys/t_setresuid			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_setrlimit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_setuid			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_shm_open			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_sigaction			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_sigaltstack			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_sigio			tests-lib-tests		compattestfile,atf
