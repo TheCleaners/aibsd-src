@@ -74,6 +74,9 @@ __weak_alias(pppoedisc_input,rumpnet_stub);
 /* vlan */
 __weak_alias(vlan_input,rumpnet_stub);
 
+/* local domain: SCM_RIGHTS messages exist only with it */
+__weak_alias(unp_externalize_finish,rumpnet_stub);
+
 /* ipsec */
 /* FIXME: should modularize netipsec and reduce reverse symbol references */
 int ipsec_debug;
