@@ -927,7 +927,17 @@ udp6_output(struct inpcb * const inp, struct mbuf *m,
 			if (error)
 				goto release;
 
+			/*
+			 * The hash algorithms of RFC 6056 pick the port from
+			 * the destination as well: show it in the PCB while
+			 * the port is chosen.  Without it they put the choice
+			 * off, and the datagram left with source port 0.
+			 */
+			in6p_faddr(inp) = *faddr;
+			inp->inp_fport = fport;
 			error = in6pcb_set_port(&lsin6, inp, l);
+			in6p_faddr(inp) = in6addr_any;
+			inp->inp_fport = 0;
 
 			if (error) {
 				in6p_laddr(inp) = in6addr_any;

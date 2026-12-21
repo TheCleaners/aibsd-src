@@ -33,6 +33,7 @@ __RCSID("$NetBSD: t_rfc6056.c,v 1.3 2012/06/22 14:54:35 christos Exp $");
 
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <netinet/in.h>
 #include <netinet/udp.h>
 #include <arpa/inet.h>
@@ -143,10 +144,112 @@ ATF_TC_BODY(inet6, tc)
 		test("localhost", "http", AF_INET6, i);
 }
 
+/*
+ * An unconnected socket's first datagram carries a source port the
+ * receiver can answer, whichever algorithm picks it, bound to port 0
+ * before or not, and later datagrams keep it.
+ */
+static void
+source_port(int family, int al, bool dobind)
+{
+	struct sockaddr_storage dst, any, from, self;
+	struct timeval tv = { .tv_sec = 5 };
+	socklen_t len, fromlen, selflen;
+	in_port_t port, first = 0;
+	int r, s, proto, option;
+	char c;
+
+	memset(&dst, 0, sizeof(dst));
+	memset(&any, 0, sizeof(any));
+	if (family == AF_INET) {
+		struct sockaddr_in *sin = (struct sockaddr_in *)&dst;
+
+		len = sizeof(*sin);
+		sin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		proto = IPPROTO_IP;
+		option = IP_PORTALGO;
+	} else {
+		struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)&dst;
+
+		len = sizeof(*sin6);
+		sin6->sin6_addr = in6addr_loopback;
+		proto = IPPROTO_IPV6;
+		option = IPV6_PORTALGO;
+	}
+	dst.ss_family = any.ss_family = family;
+	dst.ss_len = any.ss_len = len;
+
+	ATF_REQUIRE((r = socket(family, SOCK_DGRAM, 0)) != -1);
+	ATF_REQUIRE(bind(r, (struct sockaddr *)&dst, len) == 0);
+	ATF_REQUIRE(getsockname(r, (struct sockaddr *)&dst, &len) == 0);
+	ATF_REQUIRE(setsockopt(r, SOL_SOCKET, SO_RCVTIMEO, &tv,
+	    sizeof(tv)) == 0);
+
+	ATF_REQUIRE((s = socket(family, SOCK_DGRAM, 0)) != -1);
+	ATF_REQUIRE(setsockopt(s, proto, option, &al, sizeof(al)) == 0);
+	if (dobind)
+		ATF_REQUIRE(bind(s, (struct sockaddr *)&any, len) == 0);
+
+	for (int i = 0; i < 2; i++) {
+		ATF_REQUIRE(sendto(s, "x", 1, 0, (struct sockaddr *)&dst,
+		    len) == 1);
+		fromlen = sizeof(from);
+		ATF_REQUIRE(recvfrom(r, &c, 1, 0, (struct sockaddr *)&from,
+		    &fromlen) == 1);
+		port = family == AF_INET ?
+		    ((struct sockaddr_in *)&from)->sin_port :
+		    ((struct sockaddr_in6 *)&from)->sin6_port;
+		ATF_CHECK_MSG(port != 0, "algorithm %d%s: source port 0", al,
+		    dobind ? ", bound" : "");
+		if (i == 0)
+			first = port;
+		ATF_CHECK_EQ_MSG(port, first, "algorithm %d%s: port changed",
+		    al, dobind ? ", bound" : "");
+	}
+
+	/* The socket is not left connected to the destination. */
+	selflen = sizeof(self);
+	ATF_CHECK_ERRNO(ENOTCONN, getpeername(s, (struct sockaddr *)&self,
+	    &selflen) == -1);
+
+	ATF_REQUIRE(close(s) == 0);
+	ATF_REQUIRE(close(r) == 0);
+}
+
+ATF_TC(source_port4);
+ATF_TC_HEAD(source_port4, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "An unconnected IPv4 UDP socket never "
+	    "sends from port 0");
+}
+ATF_TC_BODY(source_port4, tc)
+{
+	for (int i = 0; i < 6; i++) {
+		source_port(AF_INET, i, false);
+		source_port(AF_INET, i, true);
+	}
+}
+
+ATF_TC(source_port6);
+ATF_TC_HEAD(source_port6, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "An unconnected IPv6 UDP socket never "
+	    "sends from port 0");
+}
+ATF_TC_BODY(source_port6, tc)
+{
+	for (int i = 0; i < 6; i++) {
+		source_port(AF_INET6, i, false);
+		source_port(AF_INET6, i, true);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
         ATF_TP_ADD_TC(tp, inet4);
         ATF_TP_ADD_TC(tp, inet6);
+        ATF_TP_ADD_TC(tp, source_port4);
+        ATF_TP_ADD_TC(tp, source_port6);
 
 	return atf_no_error();
 }
