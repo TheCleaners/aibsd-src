@@ -80,6 +80,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/unistd.h>
 #include <sys/vnode.h>
 
+#include <uvm/uvm_aobj.h>
 #include <uvm/uvm_extern.h>
 #include <uvm/uvm_object.h>
 
@@ -274,6 +275,9 @@ shmobj_create(kauth_cred_t cred, mode_t mode, const char *label)
 	rw_init(&so->so_lock);
 	mutex_init(&so->so_mtx, MUTEX_DEFAULT, IPL_NONE);
 	so->so_uobj = uao_create(INT64_MAX - PAGE_SIZE, 0);
+	rw_enter(so->so_uobj->vmobjlock, RW_WRITER);
+	uao_set_bound(so->so_uobj, 0);
+	rw_exit(so->so_uobj->vmobjlock);
 	so->so_mode = mode & ACCESSPERMS;
 	so->so_uid = kauth_cred_geteuid(cred);
 	so->so_gid = kauth_cred_getegid(cred);
@@ -441,6 +445,9 @@ shm_resize_locked(struct shmobj *so, off_t length)
 		error = shm_charge(so, so->so_size, length);
 		if (error != 0)
 			return error;
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+		uao_set_bound(uobj, length);
+		rw_exit(uobj->vmobjlock);
 		end = MIN(length, (off_t)round_page(so->so_size));
 		if (end > so->so_size)
 			ubc_zerorange(uobj, so->so_size, end - so->so_size, 0);
@@ -449,13 +456,14 @@ shm_resize_locked(struct shmobj *so, off_t length)
 		end = MIN(so->so_size, (off_t)start);
 		if (end > length)
 			ubc_zerorange(uobj, length, end - length, 0);
-		end = round_page(so->so_size);
-		if (start < end) {
-			rw_enter(uobj->vmobjlock, RW_WRITER);
-			/* pgo_put releases vmobjlock */
-			error = (*uobj->pgops->pgo_put)(uobj, start, end,
-			    PGO_FREE);
-		}
+		/*
+		 * The whole pages past the new end go, from every mapping
+		 * and from swap: touching one gets SIGBUS, as POSIX has it,
+		 * and growing again shows zeros, not the old data.
+		 */
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+		uao_truncate(uobj, length);
+		rw_exit(uobj->vmobjlock);
 	}
 	if (error == 0) {
 		if (length < so->so_size)
@@ -727,7 +735,6 @@ shm_mmap(file_t *fp, off_t *offp, size_t size, int prot, int *flagsp,
 {
 	struct shmobj *so = fp->f_shm;
 	vm_prot_t maxprot = VM_PROT_EXECUTE;
-	off_t maxoff;
 	int error = 0;
 
 	/* uvm_mmap guarantees page-aligned offset and size.  */
@@ -741,9 +748,12 @@ shm_mmap(file_t *fp, off_t *offp, size_t size, int prot, int *flagsp,
 		error = SET_ERROR(EINVAL);
 		goto out;
 	}
-	maxoff = round_page(so->so_size);
-	if (*offp > maxoff || size > maxoff - *offp) {
-		error = SET_ERROR(EINVAL);
+	/*
+	 * A mapping may reach past the end: its whole pages there give
+	 * SIGBUS until the object grows over them (uao_set_bound).
+	 */
+	if (size > (size_t)(__type_max(off_t) - *offp)) {
+		error = SET_ERROR(EOVERFLOW);
 		goto out;
 	}
 

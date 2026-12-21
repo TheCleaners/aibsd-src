@@ -42,7 +42,11 @@ __RCSID("$NetBSD: t_memfd_create.c,v 1.8 2026/12/18 22:29:22 christos Exp $");
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -892,6 +896,109 @@ ATF_TC_BODY(shrink_grow_zero, tc)
 		ATF_CHECK_EQ_MSG(p[i], 0, "mapped byte %zu", i);
 }
 
+/* Touch *p in a child; the signal that ended it, or 0. */
+static int
+touch_signal(volatile char *p, bool write)
+{
+	pid_t pid;
+	int status;
+
+	RL(pid = fork());
+	if (pid == 0) {
+		if (write)
+			*p = 'w';
+		else
+			(void)*p;
+		_exit(0);
+	}
+	RL(waitpid(pid, &status, 0));
+	if (WIFSIGNALED(status))
+		return WTERMSIG(status);
+	ATF_REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	return 0;
+}
+
+ATF_TC(mmap_past_end);
+ATF_TC_HEAD(mmap_past_end, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A mapping may reach past the end of the object; its whole pages "
+	    "there give SIGBUS, also after a shrink, and read zero once the "
+	    "object grows over them (POSIX mmap, ftruncate)");
+}
+
+ATF_TC_BODY(mmap_past_end, tc)
+{
+	const size_t pg = (size_t)sysconf(_SC_PAGESIZE);
+	struct stat st;
+	char *p;
+	int fd;
+
+	RL(fd = memfd_create("past", 0));
+	RL(ftruncate(fd, (off_t)pg));
+	REQUIRE_LIBC(p = mmap(NULL, 3 * pg, PROT_READ | PROT_WRITE,
+	    MAP_SHARED, fd, 0), MAP_FAILED);
+
+	ATF_CHECK_EQ(touch_signal(p, true), 0);
+	ATF_CHECK_EQ(touch_signal(p + pg, false), SIGBUS);
+	ATF_CHECK_EQ(touch_signal(p + 2 * pg, true), SIGBUS);
+	/* No page came into being: the size is still one page. */
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, (off_t)pg);
+	ATF_CHECK(st.st_blocks <= (blkcnt_t)(pg / 512));
+
+	RL(ftruncate(fd, (off_t)(3 * pg)));
+	ATF_CHECK_EQ(touch_signal(p + 2 * pg, false), 0);
+	ATF_CHECK_EQ(p[2 * pg], 0);
+	ATF_CHECK_EQ(p[0], 'w');
+	RL(munmap(p, 3 * pg));
+	RL(close(fd));
+}
+
+ATF_TC(shrink_discards_pages);
+ATF_TC_HEAD(shrink_discards_pages, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "After ftruncate shrinks an object, its mapped whole pages past "
+	    "the new end give SIGBUS and allocate nothing, and read zero "
+	    "once it grows again (POSIX ftruncate)");
+}
+
+ATF_TC_BODY(shrink_discards_pages, tc)
+{
+	const size_t pg = (size_t)sysconf(_SC_PAGESIZE);
+	struct stat st;
+	char *p;
+	int fd;
+
+	RL(fd = memfd_create("shrink", 0));
+	RL(ftruncate(fd, (off_t)(3 * pg)));
+	REQUIRE_LIBC(p = mmap(NULL, 3 * pg, PROT_READ | PROT_WRITE,
+	    MAP_SHARED, fd, 0), MAP_FAILED);
+	memset(p, 'x', 3 * pg);
+	/* A wired page goes too, and unwiring it afterwards is harmless. */
+	RL(mlock(p + 2 * pg, pg));
+
+	RL(ftruncate(fd, (off_t)pg));
+	RL(munlock(p + 2 * pg, pg));
+	ATF_CHECK_EQ(touch_signal(p + pg, false), SIGBUS);
+	ATF_CHECK_EQ(touch_signal(p + 2 * pg, true), SIGBUS);
+	RL(fstat(fd, &st));
+	ATF_CHECK_MSG(st.st_blocks <= (blkcnt_t)(pg / 512),
+	    "%jd blocks for a one-page object", (intmax_t)st.st_blocks);
+
+	RL(ftruncate(fd, (off_t)(3 * pg)));
+	for (size_t i = pg; i < 3 * pg; i++) {
+		if (p[i] != 0) {
+			atf_tc_fail("byte %zu is %#x after shrink and grow",
+			    i, (unsigned char)p[i]);
+		}
+	}
+	ATF_CHECK_EQ(p[0], 'x');
+	RL(munmap(p, 3 * pg));
+	RL(close(fd));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, create_null_name);
@@ -900,6 +1007,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, truncate);
 	ATF_TP_ADD_TC(tp, mmap);
 	ATF_TP_ADD_TC(tp, mmap_partial_page);
+	ATF_TP_ADD_TC(tp, mmap_past_end);
+	ATF_TP_ADD_TC(tp, shrink_discards_pages);
 	ATF_TP_ADD_TC(tp, mmap_small);
 	ATF_TP_ADD_TC(tp, create_no_sealing);
 	ATF_TP_ADD_TC(tp, seal_seal);

@@ -46,6 +46,7 @@
 #define	UAO_FLAG_KERNOBJ	0x1	/* create kernel object */
 #define	UAO_FLAG_KERNSWAP	0x2	/* enable kernel swap */
 #define	UAO_FLAG_NOSWAP		0x8	/* aobj may not swap */
+#define	UAO_FLAG_BOUNDED	0x10	/* internal: uao_set_bound() */
 
 #ifdef _KERNEL
 #if defined(_KERNEL_OPT)

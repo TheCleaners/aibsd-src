@@ -684,6 +684,8 @@ void		ktext_write(void *, const void *, size_t);
 /* uvm_aobj.c */
 struct uvm_object	*uao_create(voff_t, int);
 void			uao_set_pgfl(struct uvm_object *, int);
+void			uao_set_bound(struct uvm_object *, voff_t);
+void			uao_truncate(struct uvm_object *, voff_t);
 void			uao_detach(struct uvm_object *);
 void			uao_reference(struct uvm_object *);
 

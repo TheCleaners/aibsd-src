@@ -150,6 +150,7 @@ struct uvm_aobj {
 	u_long u_swhashmask;		/* mask for hashtable */
 	LIST_ENTRY(uvm_aobj) u_list;	/* global list of aobjs */
 	int u_freelist;		  /* freelist to allocate pages from */
+	voff_t u_bound;		  /* UAO_FLAG_BOUNDED: no pages from here */
 };
 
 static void	uao_free(struct uvm_aobj *);
@@ -530,6 +531,73 @@ uao_set_pgfl(struct uvm_object *uobj, int freelist)
 }
 
 /*
+ * uao_set_bound: from now on the object has no pages at or past bound
+ * (rounded up to a page): uao_get fails with EINVAL, which a fault turns
+ * into SIGBUS, for a page there, and allocates none.  This is the end of
+ * a memory object that can be mapped past its end, as POSIX has it for
+ * shared memory objects.  Pages already there are the caller's to free.
+ *
+ * => the object must be write-locked.
+ */
+
+void
+uao_set_bound(struct uvm_object *uobj, voff_t bound)
+{
+	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	KASSERT(rw_write_held(uobj->vmobjlock));
+	KASSERT(bound >= 0);
+
+	aobj->u_bound = round_page(bound);
+	aobj->u_flags |= UAO_FLAG_BOUNDED;
+}
+
+/*
+ * uao_truncate: end a bounded object at size: no pages from the page
+ * after it on (uao_set_bound), and the pages and swap there discarded,
+ * whoever maps them.  uao_put(PGO_FREE) only deactivates the pages of
+ * an object with more than one reference, as an msync(MS_INVALIDATE)
+ * must leave other mappers their data; a truncation takes the data from
+ * all of them, and their next touch there gets SIGBUS.  Wired pages go
+ * too, as on a vnode's truncation; unwiring skips what is unmapped.
+ *
+ * => the object must be write-locked, and is returned write-locked.
+ */
+
+void
+uao_truncate(struct uvm_object *uobj, voff_t size)
+{
+	struct uvm_page_array a;
+	struct vm_page *pg;
+	voff_t start;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	KASSERT(rw_write_held(uobj->vmobjlock));
+
+	uao_set_bound(uobj, size);
+	start = round_page(size);
+
+	uvm_page_array_init(&a, uobj, 0);
+	while ((pg = uvm_page_array_fill_and_peek(&a, start, 0)) != NULL) {
+		if (pg->flags & PG_BUSY) {
+			uvm_pagewait(pg, uobj->vmobjlock, "uaotrunc");
+			uvm_page_array_clear(&a);
+			rw_enter(uobj->vmobjlock, RW_WRITER);
+			continue;
+		}
+		uvm_page_array_advance(&a);
+		pmap_page_protect(pg, VM_PROT_NONE);
+		uao_dropswap(uobj, pg->offset >> PAGE_SHIFT);
+		uvm_pagefree(pg);
+	}
+	uvm_page_array_fini(&a);
+
+	/* The pages that were out on swap. */
+	uao_dropswap_range(uobj, atop(start), 0);
+}
+
+/*
  * uao_pagealloc: allocate a page for aobj.
  */
 
@@ -805,6 +873,7 @@ static int
 uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
     int *npagesp, int centeridx, vm_prot_t access_type, int advice, int flags)
 {
+	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
 	voff_t current_offset;
 	uint64_t ticket;
 	struct vm_page *ptmp;
@@ -831,6 +900,21 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
  	 */
 
 	maxpages = *npagesp;
+
+	/*
+	 * a bounded object has no pages past its bound: the page asked for
+	 * there is an error, the pages around it are not looked for.
+	 */
+	if (aobj->u_flags & UAO_FLAG_BOUNDED) {
+		if (offset + ((voff_t)centeridx << PAGE_SHIFT) >=
+		    aobj->u_bound) {
+			if ((flags & PGO_LOCKED) == 0)
+				rw_exit(uobj->vmobjlock);
+			return EINVAL;
+		}
+		if (offset + ((voff_t)maxpages << PAGE_SHIFT) > aobj->u_bound)
+			maxpages = (aobj->u_bound - offset) >> PAGE_SHIFT;
+	}
 
 	/*
  	 * step 1: handled the case where fault data structures are locked.
@@ -1303,7 +1387,9 @@ uao_pagein_page(struct uvm_aobj *aobj, int pageidx)
  * uao_dropswap_range: drop swapslots in the range.
  *
  * => aobj must be locked and is returned locked.
- * => start is inclusive.  end is exclusive.
+ * => start and end are page indices, not offsets; start is inclusive,
+ *    end is exclusive, and an end of 0 means the end of the object.
+ * => no page in the range may be resident.
  */
 
 void
