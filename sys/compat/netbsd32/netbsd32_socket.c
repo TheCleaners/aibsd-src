@@ -146,10 +146,13 @@ copyout32_msg_control(struct lwp *l, struct msghdr *mp, struct mbuf *control)
 	for (m = control; len > 0 && m != NULL; m = m->m_next) {
 		error = copyout32_msg_control_mbuf(l, mp, &len, m, &q,
 		    &truncated);
-		if (truncated) {
-			m = control;
+		/*
+		 * Rights that do not fit stay undelivered from this
+		 * mbuf on; the ones already copied out are kept (as in
+		 * the native copyout_msg_control()).
+		 */
+		if (truncated)
 			break;
-		}
 		if (error)
 			break;
 	}
