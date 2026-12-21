@@ -33,14 +33,17 @@
 
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/select.h>
 
 #include <errno.h>
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 int
 main(void)
 {
+	fd_set *set;
 	void *p;
 	int n;
 
@@ -52,6 +55,20 @@ main(void)
 		printf("mmap lenient\n");
 	else
 		printf("mmap error %d\n", errno);
+
+	/* select() with nfds above FD_SETSIZE, on empty sets */
+	set = calloc(2, sizeof(fd_set));
+	if (set == NULL)
+		return 1;
+	n = select(FD_SETSIZE + 1, set, NULL, NULL,
+	    &(struct timeval){ 0, 0 });
+	if (n == -1 && errno == EINVAL)
+		printf("select strict\n");
+	else if (n == 0)
+		printf("select lenient\n");
+	else
+		printf("select error %d\n", n == -1 ? errno : 0);
+	free(set);
 
 	/* poll() with nfds above the soft descriptor limit */
 	{

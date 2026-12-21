@@ -394,6 +394,14 @@ selcommon(register_t *retval, int nd, fd_set *u_in, fd_set *u_ou,
 
 	if (nd < 0)
 		return EINVAL;
+	/*
+	 * POSIX: EINVAL for nfds above FD_SETSIZE.  Programs built
+	 * before that was enforced may pass larger sets of their own
+	 * (FD_SETSIZE raised before <sys/select.h>, sets allocated to
+	 * size), up to the limit below.
+	 */
+	if (nd > FD_SETSIZE && (curlwp->l_proc->p_flag & PK_POSIXSTRICT) != 0)
+		return EINVAL;
 
 	nf = atomic_load_consume(&curlwp->l_fd->fd_dt)->dt_nfiles;
 

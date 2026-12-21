@@ -133,7 +133,8 @@ ATF_TC(current_binary_strict);
 ATF_TC_HEAD(current_binary_strict, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "A program built now gets the POSIX rules for mmap and poll");
+	    "A program built now gets the POSIX rules for mmap, select "
+	    "and poll");
 }
 ATF_TC_BODY(current_binary_strict, tc)
 {
@@ -141,7 +142,7 @@ ATF_TC_BODY(current_binary_strict, tc)
 
 	helper_path(tc, prog, sizeof(prog));
 	run(prog, out, sizeof(out));
-	ATF_CHECK_STREQ(out, "mmap strict\npoll strict\n");
+	ATF_CHECK_STREQ(out, "mmap strict\nselect strict\npoll strict\n");
 }
 
 ATF_TC(old_binary_lenient);
@@ -158,7 +159,7 @@ ATF_TC_BODY(old_binary_lenient, tc)
 	helper_path(tc, prog, sizeof(prog));
 	copy_as_old(prog, "h_old");
 	run("./h_old", out, sizeof(out));
-	ATF_CHECK_STREQ(out, "mmap lenient\npoll lenient\n");
+	ATF_CHECK_STREQ(out, "mmap lenient\nselect lenient\npoll lenient\n");
 }
 
 ATF_TP_ADD_TCS(tp)

@@ -38,6 +38,7 @@
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -209,6 +210,37 @@ ATF_TC_BODY(pselect_timeout, tc)
 	}
 }
 
+ATF_TC(select_nfds_limit);
+ATF_TC_HEAD(select_nfds_limit, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Checks select and pselect take nfds up to FD_SETSIZE only");
+}
+
+ATF_TC_BODY(select_nfds_limit, tc)
+{
+	struct timespec ts0 = { 0, 0 };
+	struct timeval tv0 = { 0, 0 };
+	fd_set *set;
+
+	/* Twice the size, so that a kernel reading past the set is caught. */
+	ATF_REQUIRE((set = calloc(2, sizeof(fd_set))) != NULL);
+
+	ATF_CHECK_EQ(select(FD_SETSIZE, &set[0], NULL, NULL, &tv0), 0);
+	ATF_CHECK_EQ(pselect(FD_SETSIZE, &set[0], NULL, NULL, &ts0, NULL), 0);
+
+	errno = 0;
+	ATF_CHECK_ERRNO(EINVAL,
+	    select(FD_SETSIZE + 1, set, NULL, NULL, &tv0) == -1);
+	errno = 0;
+	ATF_CHECK_ERRNO(EINVAL,
+	    pselect(FD_SETSIZE + 1, set, NULL, NULL, &ts0, NULL) == -1);
+	errno = 0;
+	ATF_CHECK_ERRNO(EINVAL, select(INT_MAX, NULL, NULL, NULL, &tv0) == -1);
+	free(set);
+}
+
 ATF_TC(select_badfd);
 ATF_TC_HEAD(select_badfd, tc)
 {
@@ -245,6 +277,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pselect_sigmask);
 	ATF_TP_ADD_TC(tp, pselect_timeout);
 	ATF_TP_ADD_TC(tp, select_badfd);
+	ATF_TP_ADD_TC(tp, select_nfds_limit);
 
 	return atf_no_error();
 }

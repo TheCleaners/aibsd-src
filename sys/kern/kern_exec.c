@@ -1346,7 +1346,8 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	 * records tells.  The rules: mmap() needs MAP_SHARED or
 	 * MAP_PRIVATE (libc's own start-up code mapped with MAP_ANON
 	 * alone, so static programs too); poll() takes no nfds above the
-	 * soft descriptor limit.
+	 * soft descriptor limit, select() and pselect() none above
+	 * FD_SETSIZE.
 	 */
 	if (epp->ep_osversion >= POSIX_STRICT_VERSION)
 		p->p_flag |= PK_POSIXSTRICT;
