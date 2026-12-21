@@ -330,7 +330,11 @@ sys_mmap(struct lwp *l, const struct sys_mmap_args *uap, register_t *retval)
 	    (p->p_flag & PK_MMAPSTRICT) != 0)
 		return EINVAL;
 
-	if (size == 0 && (flags & MAP_ANON) == 0)
+	/*
+	 * POSIX mmap(): "If len is zero, mmap() shall fail and no mapping
+	 * shall be established", anonymous memory included.
+	 */
+	if (size == 0)
 		return EINVAL;
 
 	/*

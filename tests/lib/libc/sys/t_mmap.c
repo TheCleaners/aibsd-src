@@ -714,6 +714,26 @@ ATF_TC_BODY(mmap_hint, tc)
 	test_mmap_hint(maxaddress);
 }
 
+/*
+ * POSIX mmap(): "If len is zero, mmap() shall fail and no mapping shall
+ * be established", with EINVAL; anonymous mappings are no exception.
+ */
+ATF_TC(mmap_len_zero);
+ATF_TC_HEAD(mmap_len_zero, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "mmap of zero bytes fails with EINVAL");
+}
+
+ATF_TC_BODY(mmap_len_zero, tc)
+{
+	void *p;
+
+	errno = 0;
+	p = mmap(NULL, 0, PROT_READ, MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_CHECK_EQ_MSG(p, MAP_FAILED, "anonymous: got %p", p);
+	ATF_CHECK_EQ(errno, EINVAL);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	page = sysconf(_SC_PAGESIZE);
@@ -731,6 +751,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mmap_va0);
 	ATF_TP_ADD_TC(tp, mmap_hint);
 	ATF_TP_ADD_TC(tp, mmap_sharing_required);
+	ATF_TP_ADD_TC(tp, mmap_len_zero);
 
 	return atf_no_error();
 }

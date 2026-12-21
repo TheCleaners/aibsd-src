@@ -338,6 +338,9 @@ Neither
 nor
 .Dv MAP_PRIVATE
 was specified, or both were.
+.Pp
+.Fa len
+was zero, for anonymous mappings too.
 Programs whose NetBSD note records a version before 11.99.17 get a
 private mapping instead of the error for the first case.
 .It Bq Er ENODEV
