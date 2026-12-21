@@ -23,21 +23,21 @@ __RCSID("$NetBSD: exec.c,v 1.28 2018/06/03 12:18:29 kamil Exp $");
 # define PS4_SUBSTITUTE(s)	(s)
 #endif /* KSH */
 
-static int	comexec	 ARGS((struct op *, struct tbl *volatile, char **,
-			      int volatile));
-static void	scriptexec ARGS((struct op *, char **));
-static int	call_builtin ARGS((struct tbl *, char **));
-static int	iosetup ARGS((struct ioword *, struct tbl *));
-static int	herein ARGS((const char *, int));
+static int	comexec(struct op *, struct tbl *volatile, char **,
+			      int volatile);
+static void	scriptexec(struct op *, char **);
+static int	call_builtin(struct tbl *, char **);
+static int	iosetup(struct ioword *, struct tbl *);
+static int	herein(const char *, int);
 #ifdef KSH
 static char 	*do_selectargs(char **, bool);
 #endif /* KSH */
 #ifdef KSH
-static int	dbteste_isa ARGS((Test_env *, Test_meta));
-static const char *dbteste_getopnd ARGS((Test_env *, Test_op, int));
-static int	dbteste_eval ARGS((Test_env *, Test_op, const char *,
-				const char *, int));
-static void	dbteste_error ARGS((Test_env *, int, const char *));
+static int	dbteste_isa(Test_env *, Test_meta);
+static const char *dbteste_getopnd(Test_env *, Test_op, int);
+static int	dbteste_eval(Test_env *, Test_op, const char *,
+				const char *, int);
+static void	dbteste_error(Test_env *, int, const char *);
 #endif /* KSH */
 
 /*
@@ -845,7 +845,7 @@ define(const char *name, struct op *t)
  * add builtin
  */
 void
-builtin(const char *name, int (*func) ARGS((char **)))
+builtin(const char *name, int (*func)(char **))
 {
 	struct tbl *tp;
 	Tflag flag;
@@ -1333,7 +1333,7 @@ struct select_menu_info {
 	int	num_width;
 } info;
 
-static char *select_fmt_entry ARGS((void *arg, int i, char *buf, int buflen));
+static char *select_fmt_entry(void *arg, int i, char *buf, int buflen);
 
 /* format a single select menu item */
 static char *
@@ -1390,7 +1390,7 @@ pr_menu(char *const *ap)
 
 /* XXX: horrible kludge to fit within the framework */
 
-static char *plain_fmt_entry ARGS((void *arg, int i, char *buf, int buflen));
+static char *plain_fmt_entry(void *arg, int i, char *buf, int buflen);
 
 static char *
 plain_fmt_entry(void *arg, int i, char *buf, int buflen)

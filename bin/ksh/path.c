@@ -19,7 +19,7 @@ __RCSID("$NetBSD: path.c,v 1.14 2022/10/31 21:22:05 andvar Exp $");
  */
 
 #ifdef S_ISLNK
-static char	*do_phys_path ARGS((XString *, char *, const char *));
+static char	*do_phys_path(XString *, char *, const char *);
 #endif /* S_ISLNK */
 
 /*

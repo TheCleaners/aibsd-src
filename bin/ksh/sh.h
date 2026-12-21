@@ -8,8 +8,6 @@
 
 #include "config.h"	/* system and option configuration info */
 
-#define	ARGS(args)	args	/* prototype declaration */
-
 /* Start of common headers */
 
 #include <stdio.h>
@@ -75,7 +73,7 @@
 # define KSH_SA_FLAGS	0
 #endif /* SA_INTERRUPT */
 
-typedef	RETSIGTYPE (*handler_t) ARGS((int));	/* signal handler */
+typedef	RETSIGTYPE (*handler_t)(int);	/* signal handler */
 
 #ifdef HAVE_PATHS_H
 # include <paths.h>

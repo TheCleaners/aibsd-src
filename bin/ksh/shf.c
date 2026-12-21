@@ -25,8 +25,8 @@ __RCSID("$NetBSD: shf.c,v 1.17 2026/03/13 21:13:45 andvar Exp $");
  * file descriptors.
  */
 
-static int	shf_fillbuf	ARGS((struct shf *shf));
-static int	shf_emptybuf	ARGS((struct shf *shf, int flags));
+static int	shf_fillbuf(struct shf *shf);
+static int	shf_emptybuf(struct shf *shf, int flags);
 
 /* Open a file.  First three args are for open(), last arg is flags for
  * this package.  Returns NULL if file could not be opened, or if a dup

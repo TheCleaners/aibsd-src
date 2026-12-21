@@ -93,17 +93,17 @@ static const struct t_op b_ops [] = {
 	{"",	TO_NONOP }
     };
 
-static int	test_stat ARGS((const char *, struct stat *));
-static int	test_eaccess ARGS((const char *, int));
-static int	test_oexpr ARGS((Test_env *, int));
-static int	test_aexpr ARGS((Test_env *, int));
-static int	test_nexpr ARGS((Test_env *, int));
-static int	test_primary ARGS((Test_env *, int));
-static int	ptest_isa ARGS((Test_env *, Test_meta));
-static const char *ptest_getopnd ARGS((Test_env *, Test_op, int));
-static int	ptest_eval ARGS((Test_env *, Test_op, const char *,
-				const char *, int));
-static void	ptest_error ARGS((Test_env *, int, const char *));
+static int	test_stat(const char *, struct stat *);
+static int	test_eaccess(const char *, int);
+static int	test_oexpr(Test_env *, int);
+static int	test_aexpr(Test_env *, int);
+static int	test_nexpr(Test_env *, int);
+static int	test_primary(Test_env *, int);
+static int	ptest_isa(Test_env *, Test_meta);
+static const char *ptest_getopnd(Test_env *, Test_op, int);
+static int	ptest_eval(Test_env *, Test_op, const char *,
+				const char *, int);
+static void	ptest_error(Test_env *, int, const char *);
 
 int
 c_test(char **wp)

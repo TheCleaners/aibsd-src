@@ -26,17 +26,17 @@ __RCSID("$NetBSD: edit.c,v 1.36 2024/10/03 20:14:01 rillig Exp $");
 
 
 #if defined(TIOCGWINSZ)
-static RETSIGTYPE x_sigwinch ARGS((int sig));
+static RETSIGTYPE x_sigwinch(int sig);
 static int got_sigwinch;
-static void check_sigwinch ARGS((void));
+static void check_sigwinch(void);
 #endif /* TIOCGWINSZ */
 
-static int	x_file_glob ARGS((int flags, const char *str, int slen,
-				  char ***wordsp));
-static int	x_command_glob ARGS((int flags, const char *str, int slen,
-				     char ***wordsp));
-static int	x_locate_word ARGS((const char *buf, int buflen, int pos,
-				    int *startp, int *is_command));
+static int	x_file_glob(int flags, const char *str, int slen,
+				  char ***wordsp);
+static int	x_command_glob(int flags, const char *str, int slen,
+				     char ***wordsp);
+static int	x_locate_word(const char *buf, int buflen, int pos,
+				    int *startp, int *is_command);
 
 static char vdisable_c;
 
@@ -91,7 +91,7 @@ x_sigwinch(int sig)
 }
 
 static void
-check_sigwinch ARGS((void))
+check_sigwinch(void)
 {
 	if (got_sigwinch) {
 		struct winsize ws;
@@ -435,9 +435,9 @@ x_do_comment(char *buf, int bsize, int *lenp)
 /*           Common file/command completion code for vi/emacs	             */
 
 
-static char	*add_glob ARGS((const char *, int));
-static void	glob_table ARGS((const char *, XPtrV *, struct table *));
-static void	glob_path ARGS((int, const char *, XPtrV *, const char *));
+static char	*add_glob(const char *, int);
+static void	glob_table(const char *, XPtrV *, struct table *);
+static void	glob_path(int, const char *, XPtrV *, const char *);
 
 void
 x_print_expansions(int nwords, char *const *words, int is_command)
@@ -970,7 +970,7 @@ glob_path(int flags, const char *pat, XPtrV *wp, const char *xpath)
  */
 int
 x_escape(const char *s, size_t len,
-    int (*putbuf_func) ARGS((const char *, size_t)))
+    int (*putbuf_func)(const char *, size_t))
 {
 	size_t add, wlen;
 	const char *ifs = str_val(local("IFS", 0));

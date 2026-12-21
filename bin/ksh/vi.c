@@ -33,45 +33,45 @@ struct edstate {
 };
 
 
-static int	vi_hook	ARGS((int));
-static void 	vi_reset ARGS((char *, size_t));
-static int	nextstate ARGS((int));
-static int	vi_insert ARGS((int));
-static int	vi_cmd ARGS((int, const char *));
-static int	domove ARGS((int, const char *, int));
-static int	redo_insert ARGS((int));
-static void	yank_range ARGS((int, int));
-static int	bracktype ARGS((int));
-static void	save_cbuf ARGS((void));
-static void	restore_cbuf ARGS((void));
-static void	edit_reset ARGS((char *, size_t));
-static int	putbuf ARGS((const char *, int, int));
-static void	del_range ARGS((int, int));
-static int	findch ARGS((int, int, int, int));
-static int	forwword ARGS((int));
-static int	backword ARGS((int));
-static int	endword ARGS((int));
-static int	Forwword ARGS((int));
-static int	Backword ARGS((int));
-static int	Endword ARGS((int));
-static int	grabhist ARGS((int, int));
-static int	grabsearch ARGS((int, int, int, char *));
-static void	redraw_line ARGS((int));
-static void	refresh ARGS((int));
-static int	outofwin ARGS((void));
-static void	rewindow ARGS((void));
-static int	newcol ARGS((int, int));
-static void	display ARGS((char *, char *, int));
-static void	ed_mov_opt ARGS((int, char *));
-static int	expand_word ARGS((int));
-static int	complete_word ARGS((int, int));
-static int	print_expansions ARGS((struct edstate *, int));
-static int 	char_len ARGS((int));
-static void 	x_vi_zotc ARGS((int));
-static void	vi_pprompt ARGS((int));
-static void	vi_error ARGS((void));
-static void	vi_macro_reset ARGS((void));
-static int	x_vi_putbuf	ARGS((const char *, size_t));
+static int	vi_hook(int);
+static void 	vi_reset(char *, size_t);
+static int	nextstate(int);
+static int	vi_insert(int);
+static int	vi_cmd(int, const char *);
+static int	domove(int, const char *, int);
+static int	redo_insert(int);
+static void	yank_range(int, int);
+static int	bracktype(int);
+static void	save_cbuf(void);
+static void	restore_cbuf(void);
+static void	edit_reset(char *, size_t);
+static int	putbuf(const char *, int, int);
+static void	del_range(int, int);
+static int	findch(int, int, int, int);
+static int	forwword(int);
+static int	backword(int);
+static int	endword(int);
+static int	Forwword(int);
+static int	Backword(int);
+static int	Endword(int);
+static int	grabhist(int, int);
+static int	grabsearch(int, int, int, char *);
+static void	redraw_line(int);
+static void	refresh(int);
+static int	outofwin(void);
+static void	rewindow(void);
+static int	newcol(int, int);
+static void	display(char *, char *, int);
+static void	ed_mov_opt(int, char *);
+static int	expand_word(int);
+static int	complete_word(int, int);
+static int	print_expansions(struct edstate *, int);
+static int 	char_len(int);
+static void 	x_vi_zotc(int);
+static void	vi_pprompt(int);
+static void	vi_error(void);
+static void	vi_macro_reset(void);
+static int	x_vi_putbuf(const char *, size_t);
 
 #define C_	0x1		/* a valid command that isn't a M_, E_, U_ */
 #define M_	0x2		/* movement command (h, l, etc.) */
@@ -147,9 +147,9 @@ const unsigned char	classify[128] = {
 
 static char		undocbuf[CMDLEN];
 
-static struct edstate 	*save_edstate ARGS((struct edstate *old));
-static void		restore_edstate ARGS((struct edstate *old, struct edstate *new));
-static void 		free_edstate ARGS((struct edstate *old));
+static struct edstate 	*save_edstate(struct edstate *old);
+static void		restore_edstate(struct edstate *old, struct edstate *new);
+static void 		free_edstate(struct edstate *old);
 
 static struct edstate	ebuf;
 static struct edstate	undobuf = { 0, undocbuf, CMDLEN, 0, 0 };

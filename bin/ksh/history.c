@@ -45,13 +45,13 @@ __RCSID("$NetBSD: history.c,v 1.20 2024/09/08 17:28:36 rillig Exp $");
 static int	histfd;
 static int	hsize;
 
-static int hist_count_lines ARGS((unsigned char *, int));
-static int hist_shrink ARGS((unsigned char *, int));
-static unsigned char *hist_skip_back ARGS((unsigned char *,int *,int));
-static void histload ARGS((Source *, unsigned char *, int));
-static void histinsert ARGS((Source *, int, unsigned char *));
-static void writehistfile ARGS((int, char *));
-static int sprinkle ARGS((int));
+static int hist_count_lines(unsigned char *, int);
+static int hist_shrink(unsigned char *, int);
+static unsigned char *hist_skip_back(unsigned char *,int *,int);
+static void histload(Source *, unsigned char *, int);
+static void histinsert(Source *, int, unsigned char *);
+static void writehistfile(int, char *);
+static int sprinkle(int);
 
 #  ifdef MAP_FILE
 #   define MAP_FLAGS	(MAP_FILE|MAP_PRIVATE)
@@ -61,12 +61,12 @@ static int sprinkle ARGS((int));
 
 # endif	/* of EASY_HISTORY */
 
-static int	hist_execute ARGS((char *));
-static int	hist_replace ARGS((char **, const char *, const char *, int));
-static char   **hist_get ARGS((const char *, int, int));
-static char   **hist_get_newest ARGS((int));
-static char   **hist_get_oldest ARGS((void));
-static void	histbackup ARGS((void));
+static int	hist_execute(char *);
+static int	hist_replace(char **, const char *, const char *, int);
+static char   **hist_get(const char *, int, int);
+static char   **hist_get_newest(int);
+static char   **hist_get_oldest(void);
+static void	histbackup(void);
 
 static char   **current;	/* current position in history[] */
 static int	curpos;		/* current index in history[] */
