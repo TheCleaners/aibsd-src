@@ -33,6 +33,7 @@
 __RCSID("$NetBSD: misc.c,v 1.27 2023/07/29 08:46:47 riastradh Exp $");
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/time.h>
@@ -56,7 +57,7 @@ __RCSID("$NetBSD: misc.c,v 1.27 2023/07/29 08:46:47 riastradh Exp $");
 #undef _KERNEL
 #include <sys/cprng.h>
 #include <sys/vnode.h>
-#include <sys/memfd.h>
+#include <sys/shmobj.h>
 #include <sys/mount.h>
 
 #include <net/bpfdesc.h>
@@ -111,8 +112,8 @@ static struct nlist nl[] = {
     { .n_name = "audio_fileops" },
 #define NL_PAD		19
     { .n_name = "pad_fileops" },
-#define NL_MEMFD	20
-    { .n_name = "memfd_fileops" },
+#define NL_SHMOBJ	20
+    { .n_name = "shmobj_fileops" },
 #define NL_MAX		21
     { .n_name = NULL }
 };
@@ -276,24 +277,27 @@ p_memfd_seal(int seen, int all, int target, const char *name)
 }
 
 static int
-p_memfd(struct file *f)
+p_shmobj(struct file *f)
 {
 	int seal_yet = 0;
-	struct memfd mfd;
+	struct shmobj so;
 
-	if (!KVM_READ(f->f_data, &mfd, sizeof(mfd))) {
-		dprintf("can't read memfd at %p for pid %d", f->f_data, Pid);
+	if (!KVM_READ(f->f_data, &so, sizeof(so))) {
+		dprintf("can't read shm object at %p for pid %d", f->f_data,
+		    Pid);
 		return 0;
 	}
-	(void)printf("* %s, seals=", mfd.mfd_name);
-	if (mfd.mfd_seals == 0)
+	so.so_label[sizeof(so.so_label) - 1] = '\0';
+	(void)printf("* %s, size=%jd, seals=", so.so_label,
+	    (intmax_t)so.so_size);
+	if (so.so_seals == 0)
 		(void)printf("0");
 	else {
-		seal_yet = p_memfd_seal(seal_yet, mfd.mfd_seals, F_SEAL_SEAL, "F_SEAL_SEAL");
-		seal_yet = p_memfd_seal(seal_yet, mfd.mfd_seals, F_SEAL_SHRINK, "F_SEAL_SHRINK");
-		seal_yet = p_memfd_seal(seal_yet, mfd.mfd_seals, F_SEAL_GROW, "F_SEAL_GROW");
-		seal_yet = p_memfd_seal(seal_yet, mfd.mfd_seals, F_SEAL_WRITE, "F_SEAL_WRITE");
-		seal_yet = p_memfd_seal(seal_yet, mfd.mfd_seals, F_SEAL_FUTURE_WRITE, "F_SEAL_FUTURE_WRITE");
+		seal_yet = p_memfd_seal(seal_yet, so.so_seals, F_SEAL_SEAL, "F_SEAL_SEAL");
+		seal_yet = p_memfd_seal(seal_yet, so.so_seals, F_SEAL_SHRINK, "F_SEAL_SHRINK");
+		seal_yet = p_memfd_seal(seal_yet, so.so_seals, F_SEAL_GROW, "F_SEAL_GROW");
+		seal_yet = p_memfd_seal(seal_yet, so.so_seals, F_SEAL_WRITE, "F_SEAL_WRITE");
+		seal_yet = p_memfd_seal(seal_yet, so.so_seals, F_SEAL_FUTURE_WRITE, "F_SEAL_FUTURE_WRITE");
 	}
 
 	oprint(f, "\n");
@@ -347,8 +351,8 @@ pmisc(struct file *f, const char *name)
 	case NL_PAD:
 		printf("* pad %p", f->f_data);
 		break;
-	case NL_MEMFD:
-		return p_memfd(f);
+	case NL_SHMOBJ:
+		return p_shmobj(f);
 	case NL_MAX:
 		printf("* %s ops=%p %p", name, f->f_ops, f->f_data);
 		break;

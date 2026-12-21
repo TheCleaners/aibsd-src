@@ -95,7 +95,7 @@ ATF_TC_HEAD(names, tc)
 }
 ATF_TC_BODY(names, tc)
 {
-	char longname[NAME_MAX + 3];
+	char longname[NAME_MAX + 3], path[PATH_MAX];
 	int fd, fd2, fd3;
 
 	ATF_REQUIRE((fd = shm_open(nm("n"), O_RDWR | O_CREAT | O_EXCL,
@@ -122,6 +122,9 @@ ATF_TC_BODY(names, tc)
 	memset(longname + 1, 'x', NAME_MAX);
 	longname[NAME_MAX + 1] = '\0';
 	ATF_REQUIRE((fd = shm_open(longname, O_RDWR | O_CREAT, 0600)) != -1);
+	/* F_GETPATH gives the whole name back, slash and all. */
+	ATF_REQUIRE(fcntl(fd, F_GETPATH, path) != -1);
+	ATF_CHECK_STREQ(path, longname);
 	ATF_CHECK(shm_unlink(longname) == 0);
 	longname[NAME_MAX + 1] = 'x';
 	longname[NAME_MAX + 2] = '\0';

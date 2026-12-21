@@ -33,13 +33,13 @@
 
 /*
  * Shared memory objects: the memory behind memfd_create(2) and, with a
- * name, shm_open(3).  An object is anonymous memory with a size, a mode,
+ * name, shm_open(2).  An object is anonymous memory with a size, a mode,
  * an owner and times; every open file holds a reference, and so does a
  * name entry while the object has one.  Mappings hold the memory (the
  * uvm object), not the shmobj.
  */
 
-#ifdef _KERNEL
+#if defined(_KERNEL) || defined(_KMEMUSER)
 
 #include <sys/param.h>
 #include <sys/types.h>
@@ -77,13 +77,17 @@ struct shmobj {
 	volatile unsigned	so_refcnt;	/* files + name entry */
 	ino_t			so_ino;		/* unique, for st_ino */
 	struct shm_ns		*so_ns;		/* charged to; NULL: memfd */
-	char			so_label[NAME_MAX + 1];	/* F_GETPATH */
+	char			so_label[NAME_MAX + 2];	/* F_GETPATH: "/" name */
 };
 
 /* fcntl(2) seals; F_SEAL_ANY_WRITE: either write seal. */
 #define	SHM_SEAL_ANY_WRITE	(F_SEAL_WRITE | F_SEAL_FUTURE_WRITE)
 #define	SHM_KNOWN_SEALS		(F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | \
 				 F_SEAL_WRITE | F_SEAL_FUTURE_WRITE)
+
+#endif	/* _KERNEL || _KMEMUSER */
+
+#ifdef _KERNEL
 
 extern const struct fileops shmobj_fileops;
 
