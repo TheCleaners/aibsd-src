@@ -159,7 +159,7 @@ exit_psignal(struct proc *p, struct proc *pp, ksiginfo_t *ksi)
 	 * It's safe to access p->p_cred unlocked here.
 	 */
 	ksi->ksi_pid = p->p_pid;
-	ksi->ksi_uid = kauth_cred_geteuid(p->p_cred);
+	ksi->ksi_uid = kauth_cred_getuid(p->p_cred);
 	/* XXX: is this still valid? */
 	ksi->ksi_utime = p->p_stats->p_ru.ru_utime.tv_sec;
 	ksi->ksi_stime = p->p_stats->p_ru.ru_stime.tv_sec;
@@ -928,7 +928,7 @@ match_process(const struct proc *pp, struct proc **q, idtype_t idtype, id_t id,
 		}
 
 		siginfo->si_pid = p->p_pid;
-		siginfo->si_uid = kauth_cred_geteuid(p->p_cred);
+		siginfo->si_uid = kauth_cred_getuid(p->p_cred);
 		siginfo->si_utime = p->p_stats->p_ru.ru_utime.tv_sec;
 		siginfo->si_stime = p->p_stats->p_ru.ru_stime.tv_sec;
 	}

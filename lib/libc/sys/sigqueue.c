@@ -54,7 +54,7 @@ sigqueue(pid_t pid, int signo, const union sigval value)
 	info.si_signo = signo;
 	info.si_code = SI_QUEUE;
 	info.si_pid = getpid();
-	info.si_uid = geteuid();
+	info.si_uid = getuid();
 	info.si_value = value;
 
 	return sigqueueinfo(pid, &info);

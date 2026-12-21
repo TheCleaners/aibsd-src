@@ -143,7 +143,7 @@ float_raise( fp_except newflags )
 	memset(&info, 0, sizeof info);
 	info.si_signo = SIGFPE;
 	info.si_pid = getpid();
-	info.si_uid = geteuid();
+	info.si_uid = getuid();
 	if (flags & float_flag_underflow)
 	    info.si_code = FPE_FLTUND;
 	else if (flags & float_flag_overflow)

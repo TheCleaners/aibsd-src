@@ -976,7 +976,7 @@ ptrace_sendsig(struct lwp *l, int req, struct proc *t, struct lwp *lt, int signo
 	ksi.ksi_signo = signo;
 	ksi.ksi_code = SI_USER;
 	ksi.ksi_pid = l->l_proc->p_pid;
-	ksi.ksi_uid = kauth_cred_geteuid(l->l_cred);
+	ksi.ksi_uid = kauth_cred_getuid(l->l_cred);
 
 	t->p_sigctx.ps_faked = false;
 

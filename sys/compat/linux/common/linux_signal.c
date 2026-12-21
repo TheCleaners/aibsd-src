@@ -821,7 +821,7 @@ linux_do_tkill(struct lwp *l, int tgid, int tid, int signum)
 	ksi.ksi_signo = signum;
 	ksi.ksi_code = SI_LWP;
 	ksi.ksi_pid = l->l_proc->p_pid;
-	ksi.ksi_uid = kauth_cred_geteuid(l->l_cred);
+	ksi.ksi_uid = kauth_cred_getuid(l->l_cred);
 	ksi.ksi_lid = tid;
 
 	mutex_enter(&proc_lock);

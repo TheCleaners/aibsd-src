@@ -234,8 +234,17 @@ kill1(struct lwp *l, pid_t pid, ksiginfo_t *ksi, register_t *retval)
 		if (ksi->ksi_pid != l->l_proc->p_pid)
 			return EPERM;
 
-		if (ksi->ksi_uid != kauth_cred_geteuid(l->l_cred))
+		/*
+		 * The sender names itself by its real user ID (POSIX:
+		 * si_uid is the "real user ID of sending process").
+		 * Programs built when it was the effective one still
+		 * pass that; both are the sender's own, and the
+		 * receiver gets the real one either way.
+		 */
+		if (ksi->ksi_uid != kauth_cred_getuid(l->l_cred) &&
+		    ksi->ksi_uid != kauth_cred_geteuid(l->l_cred))
 			return EPERM;
+		ksi->ksi_uid = kauth_cred_getuid(l->l_cred);
 
 		switch (ksi->ksi_code) {
 		case SI_USER:
@@ -318,7 +327,7 @@ sys_kill(struct lwp *l, const struct sys_kill_args *uap, register_t *retval)
 	ksi.ksi_signo = SCARG(uap, signum);
 	ksi.ksi_code = SI_USER;
 	ksi.ksi_pid = l->l_proc->p_pid;
-	ksi.ksi_uid = kauth_cred_geteuid(l->l_cred);
+	ksi.ksi_uid = kauth_cred_getuid(l->l_cred);
 
 	return kill1(l, SCARG(uap, pid), &ksi, retval);
 }

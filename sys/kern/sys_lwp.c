@@ -386,7 +386,7 @@ sys__lwp_kill(struct lwp *l, const struct sys__lwp_kill_args *uap,
 	ksi.ksi_signo = signo;
 	ksi.ksi_code = SI_LWP;
 	ksi.ksi_pid = p->p_pid;
-	ksi.ksi_uid = kauth_cred_geteuid(l->l_cred);
+	ksi.ksi_uid = kauth_cred_getuid(l->l_cred);
 	ksi.ksi_lid = SCARG(uap, target);
 
 	mutex_enter(&proc_lock);

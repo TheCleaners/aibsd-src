@@ -274,7 +274,7 @@ compat_43_sys_killpg(struct lwp *l, const struct compat_43_sys_killpg_args *uap,
 	ksi.ksi_signo = SCARG(uap, signum);
 	ksi.ksi_code = SI_USER;
 	ksi.ksi_pid = l->l_proc->p_pid;
-	ksi.ksi_uid = kauth_cred_geteuid(l->l_cred);
+	ksi.ksi_uid = kauth_cred_getuid(l->l_cred);
 	return killpg1(l, &ksi, pgid, 0);
 }
 

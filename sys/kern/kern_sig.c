@@ -1013,7 +1013,7 @@ child_psignal(struct proc *p, int mask)
 	ksi.ksi_signo = SIGCHLD;
 	ksi.ksi_code = (xsig == SIGCONT ? CLD_CONTINUED : CLD_STOPPED);
 	ksi.ksi_pid = p->p_pid;
-	ksi.ksi_uid = kauth_cred_geteuid(p->p_cred);
+	ksi.ksi_uid = kauth_cred_getuid(p->p_cred);
 	ksi.ksi_status = xsig;
 	ksi.ksi_utime = p->p_stats->p_ru.ru_utime.tv_sec;
 	ksi.ksi_stime = p->p_stats->p_ru.ru_stime.tv_sec;

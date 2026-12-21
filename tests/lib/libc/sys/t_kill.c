@@ -38,6 +38,7 @@ __RCSID("$NetBSD: t_kill.c,v 1.2 2024/07/15 06:19:07 riastradh Exp $");
 #include <pwd.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -368,6 +369,69 @@ ATF_TC_BODY(kill_pgrp_eperm, tc)
 	ATF_CHECK_ERRNO(ESRCH, kill(-leader, 0) == -1);
 }
 
+static volatile sig_atomic_t siuid_seen = -1;
+
+static void
+siuid_handler(int signo, siginfo_t *si, void *ctx)
+{
+
+	siuid_seen = (sig_atomic_t)si->si_uid;
+}
+
+/*
+ * si_uid is the real user ID of the sender (POSIX <signal.h>), for
+ * kill() and for sigqueue() alike.
+ */
+ATF_TC(kill_siginfo_real_uid);
+ATF_TC_HEAD(kill_siginfo_real_uid, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "si_uid carries the real user ID of the sender");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(kill_siginfo_real_uid, tc)
+{
+	struct sigaction sa;
+	struct passwd *pw;
+	sigset_t set, old;
+	pid_t me, sender;
+	int sta, round;
+
+	pw = getpwnam("nobody");
+	ATF_REQUIRE(pw != NULL && pw->pw_uid != 0);
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = siuid_handler;
+	sa.sa_flags = SA_SIGINFO;
+	ATF_REQUIRE(sigaction(SIGUSR1, &sa, NULL) == 0);
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR1);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, &old) == 0);
+	me = getpid();
+
+	for (round = 0; round < 2; round++) {
+		siuid_seen = -1;
+		sender = fork();
+		ATF_REQUIRE(sender >= 0);
+		if (sender == 0) {
+			/* Real ID root, effective ID nobody. */
+			if (seteuid(pw->pw_uid) != 0)
+				_exit(1);
+			if (round == 0 ? kill(me, SIGUSR1) != 0 :
+			    sigqueue(me, SIGUSR1, (union sigval){0}) != 0)
+				_exit(2);
+			_exit(0);
+		}
+		ATF_REQUIRE(waitpid(sender, &sta, 0) == sender);
+		ATF_REQUIRE_MSG(WIFEXITED(sta) && WEXITSTATUS(sta) == 0,
+		    "sender failed: %d", sta);
+		sigsuspend(&old);
+		ATF_CHECK_EQ_MSG(siuid_seen, 0, "%s: si_uid %d, expected 0",
+		    round == 0 ? "kill" : "sigqueue", (int)siuid_seen);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -378,6 +442,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, kill_pgrp_zero);
 	ATF_TP_ADD_TC(tp, kill_int_min);
 	ATF_TP_ADD_TC(tp, kill_pgrp_eperm);
+	ATF_TP_ADD_TC(tp, kill_siginfo_real_uid);
 
 	return atf_no_error();
 }
