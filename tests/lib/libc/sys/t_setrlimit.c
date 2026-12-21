@@ -474,7 +474,7 @@ ATF_TC_BODY(setrlimit_nthr, tc)
 	c.uc_stack.ss_flags = 0;
 	c.uc_stack.ss_size = 4096;
 	ATF_REQUIRE((c.uc_stack.ss_sp = malloc(c.uc_stack.ss_size)) != NULL);
-	makecontext(&c, func, 1, &lwpid);
+	makecontext(&c, (void (*)(void))func, 1, &lwpid);
 	ATF_CHECK_ERRNO(EAGAIN, _lwp_create(&c, 0, &lwpid) == -1);
 }
 

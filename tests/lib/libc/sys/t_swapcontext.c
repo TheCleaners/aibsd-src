@@ -47,7 +47,7 @@ int alter_tlsbase;
 
 /* ARGSUSED0 */
 static void
-swapfunc(void *arg)
+swapfunc(void)
 {
 	ntls = _lwp_getprivate();
 	printf("after swapcontext TLS pointer = %p\n", ntls);

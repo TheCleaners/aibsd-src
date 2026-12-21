@@ -415,7 +415,7 @@ ULONG
 fileinfo(struct k_data * k,
 	 UCHAR * filename, UCHAR * buf, int buflen, short * type, short mode) {
     struct stat statbuf;
-    struct tm * timestamp, * localtime();
+    struct tm * timestamp;
 
 #ifdef F_SCAN
     FILE * fp;				/* File scan pointer */
