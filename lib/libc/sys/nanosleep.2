@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)sleep.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd November 11, 2016
+.Dd December 21, 2026
 .Dt NANOSLEEP 2
 .Os
 .Sh NAME
@@ -157,15 +157,22 @@ was interrupted by the delivery of a signal.
 .It Bq Er EINVAL
 .Fa rqtp
 specified a nanosecond value less than zero or greater than 1000 million.
+.It Bq Er EINVAL
+For
+.Fn clock_nanosleep ,
+the
+.Fa clock_id
+argument names the CPU-time clock of the calling thread.
 .It Bq Er ENOSYS
 .Nm
 is not supported by this implementation.
 .It Bq Er ENOTSUP
-for
+For
 .Fn clock_nanosleep ,
 the clock specified in the
 .Fa clock_id
-argument is not supported.
+argument is not supported, such as the CPU-time clock of a process or
+of another thread.
 .El
 .Sh SEE ALSO
 .Xr clock_gettime 2 ,

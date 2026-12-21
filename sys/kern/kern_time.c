@@ -351,10 +351,42 @@ int
 clock_getres1(clockid_t clock_id, struct timespec *ts)
 {
 
+	struct proc *p;
+	bool found;
+
+	/*
+	 * The CPU-time clocks of other processes and threads, as
+	 * clock_getcpuclockid() and pthread_getcpuclockid() name them,
+	 * have the resolution of the caller's own.
+	 */
+	if ((clock_id & CLOCK_PROCESS_CPUTIME_ID) != 0 &&
+	    (clock_id & ~CLOCK_PROCESS_CPUTIME_ID) != 0) {
+		mutex_enter(&proc_lock);
+		found = proc_find(clock_id & ~CLOCK_PROCESS_CPUTIME_ID) != NULL;
+		mutex_exit(&proc_lock);
+		if (!found)
+			return SET_ERROR(EINVAL);
+		clock_id = CLOCK_PROCESS_CPUTIME_ID;
+	} else if ((clock_id & CLOCK_THREAD_CPUTIME_ID) != 0 &&
+	    (clock_id & ~CLOCK_THREAD_CPUTIME_ID) != 0) {
+		p = curproc;
+		mutex_enter(p->p_lock);
+		found = lwp_find(p, clock_id & ~CLOCK_THREAD_CPUTIME_ID) !=
+		    NULL;
+		mutex_exit(p->p_lock);
+		if (!found)
+			return SET_ERROR(EINVAL);
+		clock_id = CLOCK_THREAD_CPUTIME_ID;
+	}
+
 	switch (clock_id) {
 	case CLOCK_REALTIME:
 	case CLOCK_MONOTONIC:
 	case CLOCK_PROCESS_CPUTIME_ID:
+		/* Process CPU time is kept in microseconds (calcru). */
+		ts->tv_sec = 0;
+		ts->tv_nsec = 1000;
+		break;
 	case CLOCK_THREAD_CPUTIME_ID:
 		ts->tv_sec = 0;
 		if (tc_getfrequency() > 1000000000)
@@ -474,6 +506,19 @@ nanosleep1(struct lwp *l, clockid_t clock_id, int flags, struct timespec *rqt,
 	 * time clocks, for ticks.
 	 */
 	error = ts2deadline(clock_id, flags, rqt, &when, &rmtstart);
+	if (error == EOPNOTSUPP &&
+	    (clock_id & (CLOCK_THREAD_CPUTIME_ID | CLOCK_PROCESS_CPUTIME_ID))) {
+		/*
+		 * A CPU-time clock does not advance while its sleeper
+		 * sleeps.  POSIX: EINVAL for the calling thread's own
+		 * clock; other CPU-time clocks are not supported.
+		 */
+		if ((clock_id & CLOCK_THREAD_CPUTIME_ID) &&
+		    ((clock_id & ~CLOCK_THREAD_CPUTIME_ID) == 0 ||
+		    (lwpid_t)(clock_id & ~CLOCK_THREAD_CPUTIME_ID) == l->l_lid))
+			return SET_ERROR(EINVAL);
+		return SET_ERROR(ENOTSUP);
+	}
 	if (error == EOPNOTSUPP) {
 		error = ts2timo(clock_id, flags, rqt, &timo, &rmtstart);
 		/* Avoid inadvertently sleeping forever. */

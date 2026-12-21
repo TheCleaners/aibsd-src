@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd September 23, 2016
+.Dd December 21, 2026
 .Dt CLOCK_SETTIME 2
 .Os
 .Sh NAME
@@ -75,6 +75,13 @@ unless
 .Fa res
 is
 .Dv NULL .
+It takes every clock ID that
+.Fn clock_gettime
+takes, including the CPU-time clocks of other processes and threads
+returned by
+.Xr clock_getcpuclockid 3
+and
+.Xr pthread_getcpuclockid 3 .
 .Pp
 The following
 .Fa clock_id
@@ -145,7 +152,8 @@ functions will fail if:
 .It Bq Er EINVAL
 The
 .Fa clock_id
-argument does not specify a known clock.
+argument does not specify a known clock, or names the CPU-time clock
+of a process or thread that does not exist.
 .It Bq Er ENOSYS
 The function is not supported by this implementation.
 .El

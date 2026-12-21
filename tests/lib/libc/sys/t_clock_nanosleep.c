@@ -30,6 +30,8 @@
 __RCSID("$NetBSD: t_clock_nanosleep.c,v 1.1 2016/11/11 15:30:44 njoly Exp $");
 
 #include <atf-c.h>
+#include <errno.h>
+#include <pthread.h>
 #include <time.h>
 
 ATF_TC(clock_nanosleep_remain);
@@ -54,10 +56,43 @@ ATF_TC_BODY(clock_nanosleep_remain, tc)
 	ATF_CHECK(rmtp.tv_sec == -1 && rmtp.tv_nsec == -1);
 }
 
+/*
+ * POSIX clock_nanosleep(): "[EINVAL] ... The clock_id argument
+ * specifies the CPU-time clock of the calling thread."  Other CPU-time
+ * clocks may be refused with ENOTSUP.  Either way the call returns at
+ * once instead of sleeping on a clock that does not advance.
+ */
+ATF_TC(clock_nanosleep_cputime);
+ATF_TC_HEAD(clock_nanosleep_cputime, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "clock_nanosleep on CPU-time clocks fails at once");
+	atf_tc_set_md_var(tc, "timeout", "10");
+}
+
+ATF_TC_BODY(clock_nanosleep_cputime, tc)
+{
+	struct timespec ts = { 1, 0 };
+	clockid_t cid;
+	int error;
+
+	error = clock_nanosleep(CLOCK_THREAD_CPUTIME_ID, 0, &ts, NULL);
+	ATF_CHECK_EQ_MSG(error, EINVAL, "own thread clock: %d, expected "
+	    "EINVAL", error);
+	ATF_REQUIRE(pthread_getcpuclockid(pthread_self(), &cid) == 0);
+	error = clock_nanosleep(cid, 0, &ts, NULL);
+	ATF_CHECK_EQ_MSG(error, EINVAL, "own thread clock by id: %d, "
+	    "expected EINVAL", error);
+	error = clock_nanosleep(CLOCK_PROCESS_CPUTIME_ID, 0, &ts, NULL);
+	ATF_CHECK_MSG(error == ENOTSUP || error == EINVAL,
+	    "process clock: %d, expected ENOTSUP", error);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, clock_nanosleep_remain);
+	ATF_TP_ADD_TC(tp, clock_nanosleep_cputime);
 
 	return atf_no_error();
 }

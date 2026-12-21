@@ -120,6 +120,8 @@ LDADD.t_aio_suspend+=	-lrt -lpthread
 LDADD.t_aio_rw+=	-lrt -lpthread
 LDADD.t_aio_lio+=	-lrt -lpthread
 
+LDADD.t_clock_gettime+=	-lpthread
+LDADD.t_clock_nanosleep+=	-lpthread
 LDADD.t_eventfd+=	-lpthread
 LDADD.t_shm_open+=	-lpthread
 LDADD.t_getpid+=	-lpthread

@@ -64,11 +64,14 @@ __RCSID("$NetBSD: t_clock_gettime.c,v 1.10 2025/03/25 19:51:32 riastradh Exp $")
 
 #include <sys/ioctl.h>
 #include <sys/sysctl.h>
+#include <sys/wait.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -322,6 +325,46 @@ ATF_TC_BODY(clock_getres, tc)
 	check_resolution("CLOCK_THREAD_CPUTIME_ID", CLOCK_THREAD_CPUTIME_ID);
 }
 
+/*
+ * clock_getres() takes every clock id clock_gettime() takes, including
+ * the CPU-time clocks named by clock_getcpuclockid() and
+ * pthread_getcpuclockid(); an id of a process that does not exist is
+ * EINVAL.
+ */
+ATF_TC(clock_getres_cpuclockid);
+ATF_TC_HEAD(clock_getres_cpuclockid, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "clock_getres accepts the ids of clock_getcpuclockid");
+}
+
+ATF_TC_BODY(clock_getres_cpuclockid, tc)
+{
+	struct timespec res;
+	clockid_t cid;
+	pid_t child;
+
+	ATF_REQUIRE(clock_getcpuclockid(getpid(), &cid) == 0);
+	ATF_CHECK_MSG(clock_getres(cid, &res) == 0, "own process: %s",
+	    strerror(errno));
+	ATF_REQUIRE(pthread_getcpuclockid(pthread_self(), &cid) == 0);
+	ATF_CHECK_MSG(clock_getres(cid, &res) == 0, "own thread: %s",
+	    strerror(errno));
+
+	child = fork();
+	ATF_REQUIRE(child != -1);
+	if (child == 0) {
+		pause();
+		_exit(0);
+	}
+	ATF_REQUIRE(clock_getcpuclockid(child, &cid) == 0);
+	ATF_CHECK_MSG(clock_getres(cid, &res) == 0, "child process: %s",
+	    strerror(errno));
+	ATF_REQUIRE(kill(child, SIGKILL) == 0);
+	ATF_REQUIRE(waitpid(child, NULL, 0) == child);
+	ATF_CHECK_ERRNO(EINVAL, clock_getres(cid, &res) == -1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -329,6 +372,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, clock_gettime_process_cputime_is_monotonic);
 	ATF_TP_ADD_TC(tp, clock_gettime_thread_cputime_is_monotonic);
 	ATF_TP_ADD_TC(tp, clock_getres);
+	ATF_TP_ADD_TC(tp, clock_getres_cpuclockid);
 
 	return atf_no_error();
 }
