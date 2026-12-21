@@ -35,7 +35,7 @@
  *
  */
 
-#include <strings.h>
+#include <string.h>
 #include "gram.h"
 
 #include "platid_gen.h"
@@ -43,8 +43,6 @@
 int	yyline;
 char	*getstr(char *);
 void	getcomment(void);
-int	yyparse(void);
-void	yyerror(const char *);
 %}
 
 %option	noyywrap
@@ -79,7 +77,7 @@ getstr(char*s)
 }
 
 void
-getcomment()
+getcomment(void)
 {
 	int c;
 
@@ -106,7 +104,7 @@ getcomment()
 }
 
 int
-read_def()
+read_def(void)
 {
 	yyline = 1;
 	def_tree = NULL;

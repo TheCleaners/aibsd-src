@@ -36,7 +36,8 @@
  */
 
 #include <stdio.h>
-#include <strings.h>
+#include <stdlib.h>
+#include <string.h>
 #include <ctype.h>
 
 #include "platid_gen.h"
@@ -132,11 +133,8 @@ sym:
 
 %%
 
-extern int YYLEX_DECL();
-
 char*
-touppers(s)
-	char *s;
+touppers(char *s)
 {
 	char *p;
 
@@ -146,8 +144,7 @@ touppers(s)
 }
 
 void*
-mem_alloc(size)
-	int size;
+mem_alloc(int size)
 {
 	void *res;
 
@@ -159,11 +156,7 @@ mem_alloc(size)
 }
 
 node_t*
-new_node(type, val, ptr1, ptr2, link)
-	int type;
-	int val;
-	const void *ptr1, *ptr2;
-	node_t *link;
+new_node(int type, int val, const void *ptr1, const void *ptr2, node_t *link)
 {
 	node_t *res;
 
@@ -177,9 +170,7 @@ new_node(type, val, ptr1, ptr2, link)
 }
 
 void
-dump_node(prefix, n)
-	char *prefix;
-	node_t* n;
+dump_node(char *prefix, node_t *n)
 {
 	char prefix2[1024];
 	node_t *np;
@@ -218,8 +209,7 @@ dump_node(prefix, n)
 }
 
 void
-yyerror(s)
-	const char *s;
+yyerror(const char *s)
 {
 	extern int yyline;
 

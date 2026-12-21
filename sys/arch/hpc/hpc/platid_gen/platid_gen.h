@@ -47,4 +47,7 @@ node_t *new_node(int, int, const void *, const void *, node_t *);
 void *mem_alloc(int);
 void dump_node(char *, node_t *);
 char *touppers(char*);
-int read_def();
+int read_def(void);
+int yylex(void);
+int yyparse(void);
+void yyerror(const char *);
