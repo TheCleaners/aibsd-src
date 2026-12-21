@@ -367,7 +367,7 @@ vn_rename(char *from, char *to, enum uio_seg seg)
 
 	ASSERT(seg == UIO_SYSSPACE);
 
-	return (do_sys_rename(from, to, seg, 0));
+	return (do_sys_rename(from, to, seg));
 }
 
 static inline int
