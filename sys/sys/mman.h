@@ -214,10 +214,12 @@ typedef	__off_t		off_t;		/* file offset */
 #define	MAP_INHERIT_DEFAULT	MAP_INHERIT_COPY
 
 /*
- * Flags to memfd_create
+ * Flags to memfd_create.  The first two are spelled as Linux spells
+ * them, so that software defining them itself when it finds no header
+ * redefines them identically.
  */
-#define	MFD_CLOEXEC		0x1U
-#define	MFD_ALLOW_SEALING	0x2U
+#define	MFD_CLOEXEC		0x0001U
+#define	MFD_ALLOW_SEALING	0x0002U
 #define	MFD_CLOFORK		0x4U
 #endif /* _NETBSD_SOURCE */
 

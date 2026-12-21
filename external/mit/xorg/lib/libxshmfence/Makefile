@@ -11,6 +11,8 @@ SRCS=	 	xshmfence_alloc.c xshmfence_semaphore.c
 INCS=	xshmfence.h
 INCSDIR=${X11INCDIR}/X11
 
+# Fences in memfd objects; /var/shm only if memfd_create fails.
+CPPFLAGS+=	-DHAVE_MEMFD_CREATE=1
 CPPFLAGS+=	-DSHMDIR=\"/var/shm\"
 CPPFLAGS+=	-DHAVE_SEMAPHORE
 # XXX
