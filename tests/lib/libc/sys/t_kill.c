@@ -311,6 +311,63 @@ ATF_TC_BODY(kill_int_min, tc)
 	ATF_CHECK_ERRNO(ESRCH, kill(INT_MIN, 0));
 }
 
+/*
+ * A group whose members the caller may not signal: EPERM, not ESRCH
+ * (POSIX kill(), "[EPERM] The process does not have permission to
+ * send the signal to any receiving process").
+ */
+ATF_TC(kill_pgrp_eperm);
+ATF_TC_HEAD(kill_pgrp_eperm, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "kill(-pgid) with no permission for any member gives EPERM");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(kill_pgrp_eperm, tc)
+{
+	struct passwd *pw;
+	pid_t leader, sender;
+	int sta;
+
+	pw = getpwnam("nobody");
+	ATF_REQUIRE(pw != NULL && pw->pw_uid != 0);
+
+	leader = fork();
+	ATF_REQUIRE(leader >= 0);
+	if (leader == 0) {
+		if (setpgid(0, 0) != 0)
+			_exit(EXIT_FAILURE);
+		pause();
+		_exit(EXIT_SUCCESS);
+	}
+	/* Make sure the group exists before it is signalled. */
+	(void)setpgid(leader, leader);
+
+	sender = fork();
+	ATF_REQUIRE(sender >= 0);
+	if (sender == 0) {
+		if (setgid(pw->pw_gid) != 0 || setuid(pw->pw_uid) != 0)
+			_exit(1);
+		errno = 0;
+		if (kill(-leader, 0) != -1 || errno != EPERM)
+			_exit(2);
+		errno = 0;
+		if (kill(-leader, SIGKILL) != -1 || errno != EPERM)
+			_exit(3);
+		_exit(EXIT_SUCCESS);
+	}
+	ATF_REQUIRE(waitpid(sender, &sta, 0) == sender);
+	ATF_REQUIRE(kill(leader, SIGKILL) == 0);
+	(void)waitpid(leader, NULL, 0);
+	ATF_REQUIRE_MSG(WIFEXITED(sta), "sender died");
+	ATF_CHECK_EQ_MSG(WEXITSTATUS(sta), 0,
+	    "step %d: expected EPERM", WEXITSTATUS(sta));
+
+	/* A group that does not exist stays ESRCH. */
+	ATF_CHECK_ERRNO(ESRCH, kill(-leader, 0) == -1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -320,6 +377,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, kill_pgrp_neg);
 	ATF_TP_ADD_TC(tp, kill_pgrp_zero);
 	ATF_TP_ADD_TC(tp, kill_int_min);
+	ATF_TP_ADD_TC(tp, kill_pgrp_eperm);
 
 	return atf_no_error();
 }

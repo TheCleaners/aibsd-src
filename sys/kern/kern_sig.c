@@ -794,12 +794,12 @@ killpg1(struct lwp *l, ksiginfo_t *ksi, int pgid, int all)
 	struct proc	*p, *cp;
 	kauth_cred_t	pc;
 	struct pgrp	*pgrp;
-	int		nfound;
+	int		nmatch, nfound;
 	int		signo = ksi->ksi_signo;
 
 	cp = l->l_proc;
 	pc = l->l_cred;
-	nfound = 0;
+	nmatch = nfound = 0;
 
 	mutex_enter(&proc_lock);
 	if (all) {
@@ -810,6 +810,7 @@ killpg1(struct lwp *l, ksiginfo_t *ksi, int pgid, int all)
 			if (p->p_pid <= 1 || p == cp ||
 			    (p->p_flag & PK_SYSTEM) != 0)
 				continue;
+			nmatch++;
 			mutex_enter(p->p_lock);
 			if (kauth_authorize_process(pc,
 			    KAUTH_PROCESS_SIGNAL, p, KAUTH_ARG(signo), NULL,
@@ -832,6 +833,7 @@ killpg1(struct lwp *l, ksiginfo_t *ksi, int pgid, int all)
 		LIST_FOREACH(p, &pgrp->pg_members, p_pglist) {
 			if (p->p_pid <= 1 || p->p_flag & PK_SYSTEM)
 				continue;
+			nmatch++;
 			mutex_enter(p->p_lock);
 			if (kauth_authorize_process(pc, KAUTH_PROCESS_SIGNAL,
 			    p, KAUTH_ARG(signo), NULL, NULL) == 0) {
@@ -844,7 +846,13 @@ killpg1(struct lwp *l, ksiginfo_t *ksi, int pgid, int all)
 	}
 out:
 	mutex_exit(&proc_lock);
-	return nfound ? 0 : SET_ERROR(ESRCH);
+	/*
+	 * POSIX: ESRCH when nothing matches, EPERM when something does
+	 * but the caller may signal none of it.
+	 */
+	if (nfound != 0)
+		return 0;
+	return nmatch != 0 ? SET_ERROR(EPERM) : SET_ERROR(ESRCH);
 }
 
 /*
