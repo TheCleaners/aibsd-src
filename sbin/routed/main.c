@@ -517,7 +517,10 @@ usage:
 		}
 		nready = npollfds;
 		memcpy(ready, pollfds, npollfds * sizeof(*ready));
-		if (wtime.tv_sec > INT_MAX / 1000 - 1)
+		/* A time already past polls once; -1 would wait forever. */
+		if (wtime.tv_sec < 0)
+			timo = 0;
+		else if (wtime.tv_sec > INT_MAX / 1000 - 1)
 			timo = INT_MAX;
 		else
 			timo = wtime.tv_sec * 1000 +
