@@ -79,6 +79,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_exec.c,v 1.536 2026/11/04 18:18:00 riastradh Ex
 #include <sys/atomic.h>
 #include <sys/cprng.h>
 #include <sys/cpu.h>
+#include <sys/evcnt.h>
 #include <sys/exec.h>
 #include <sys/file.h>
 #include <sys/filedesc.h>
