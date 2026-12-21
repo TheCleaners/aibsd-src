@@ -120,11 +120,12 @@ ATF_TC_BODY(mlock_err, tc)
 	fprintf(stderr, "mlock_err: buf = %p (page=%ld)\n", buf, page);
 
 	/*
-	 * unlocking memory that is not locked is an error...
+	 * POSIX munlock(): pages are unlocked "regardless of how many times
+	 * mlock() has been called"; ENOMEM is only for a range that is not
+	 * mapped.  Unlocking mapped memory that is not locked succeeds.
 	 */
-
-	errno = 0;
-	ATF_REQUIRE_ERRNO(ENOMEM, munlock(buf, page) == -1);
+	ATF_REQUIRE_MSG(munlock(buf, page) == 0, "munlock of unlocked "
+	    "memory: %s", strerror(errno));
 
 	/*
 	 * These are permitted to fail (EINVAL) but do not on NetBSD

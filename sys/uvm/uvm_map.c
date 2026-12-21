@@ -3531,15 +3531,16 @@ uvm_map_pageable(struct vm_map *map, vaddr_t start, vaddr_t end,
 		UVM_MAP_CLIP_START(map, entry, start);
 
 		/*
-		 * unwiring.  first ensure that the range to be unwired is
-		 * really wired down and that there are no holes.
+		 * unwiring.  first ensure that the range has no holes.
+		 * Parts that are not wired are left as they are: POSIX
+		 * munlock() unlocks a mapped range whether or not it was
+		 * locked, and fails only for one not mapped.
 		 */
 
 		while ((entry != &map->header) && (entry->start < end)) {
-			if (entry->wired_count == 0 ||
-			    (entry->end < end &&
-			     (entry->next == &map->header ||
-			      entry->next->start > entry->end))) {
+			if (entry->end < end &&
+			    (entry->next == &map->header ||
+			     entry->next->start > entry->end)) {
 				if ((lockflags & UVM_LK_EXIT) == 0)
 					vm_map_unlock(map);
 				UVMHIST_LOG(maphist, "<- done (INVAL)",0,0,0,0);
