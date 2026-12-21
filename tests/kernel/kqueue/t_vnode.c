@@ -674,12 +674,12 @@ ATF_TC_CLEANUP(interest, tc)
 ATF_TC_WITH_CLEANUP(rename_over_self_hardlink);
 ATF_TC_HEAD(rename_over_self_hardlink, tc)
 {
-	atf_tc_set_md_var(tc, "descr", "This test case tests "
-		"renaming a file over a hard-link to itself");
+	atf_tc_set_md_var(tc, "descr", "Renaming a file over a hard link "
+		"to itself does nothing (POSIX rename()), so no events");
 }
 ATF_TC_BODY(rename_over_self_hardlink, tc)
 {
-	struct kevent event[2], *dir_ev, *file_ev;
+	struct kevent event[2];
 	int dir_fd, file_fd;
 
 	ATF_REQUIRE((kq = kqueue()) != -1);
@@ -699,20 +699,15 @@ ATF_TC_BODY(rename_over_self_hardlink, tc)
 
 	ATF_REQUIRE(rename(file_inside1, file_inside2) == 0);
 
-	ATF_REQUIRE(kevent(kq, NULL, 0, event, 2, &ts) == 2);
-	ATF_REQUIRE(event[0].ident == (uintptr_t)dir_fd ||
-		    event[0].ident == (uintptr_t)file_fd);
-	ATF_REQUIRE(event[1].ident == (uintptr_t)dir_fd ||
-		    event[1].ident == (uintptr_t)file_fd);
-	if (event[0].ident == (uintptr_t)dir_fd) {
-		dir_ev = &event[0];
-		file_ev = &event[1];
-	} else {
-		dir_ev = &event[1];
-		file_ev = &event[0];
-	}
-	ATF_REQUIRE(dir_ev->fflags == NOTE_WRITE);
-	ATF_REQUIRE(file_ev->fflags == NOTE_LINK);
+	/*
+	 * "If the old argument and the new argument resolve to ... different
+	 * directory entries for the same existing file, rename() shall return
+	 * successfully and perform no other action": both names stay, and
+	 * neither the directory nor the file changes.
+	 */
+	ATF_REQUIRE(kevent(kq, NULL, 0, event, 2, &ts) == 0);
+	ATF_REQUIRE(access(file_inside1, F_OK) == 0);
+	ATF_REQUIRE(access(file_inside2, F_OK) == 0);
 }
 ATF_TC_CLEANUP(rename_over_self_hardlink, tc)
 {
