@@ -66,12 +66,19 @@ main(int argc, char *argv[])
 		errx(EXIT_FAILURE, "invalid argument");
 	target = argv[1];
 
+	/*
+	 * POSIX: shutdown() on a stream socket that is not connected fails
+	 * with ENOTCONN and leaves the socket as it was, so every
+	 * operation below still works as on a fresh socket.
+	 */
 	s = socket(AF_INET, SOCK_STREAM, 0);
 	if (s == -1)
 		err(EXIT_FAILURE, "socket");
 	e = shutdown(s, SHUT_RDWR);
-	if (e == -1)
-		err(EXIT_FAILURE, "shutdown");
+	if (e == 0)
+		errx(EXIT_FAILURE, "shutdown of an unconnected socket succeeded");
+	if (errno != ENOTCONN)
+		err(EXIT_FAILURE, "shutdown failed with unexpected error");
 
 	if (match(target, "connect")) {
 		struct sockaddr_in sin;
@@ -81,32 +88,27 @@ main(int argc, char *argv[])
 		sin.sin_addr.s_addr = inet_addr("127.0.0.1");
 		sin.sin_family = AF_INET;
 
+		/* Nobody listens there: refused, not EINVAL. */
 		e = connect(s, (struct sockaddr *)&sin, sizeof(sin));
 		if (e == 0)
-			err(EXIT_FAILURE, "connect didn't fail on a shudown socket");
-		if (e == -1 && errno != EINVAL)
+			errx(EXIT_FAILURE, "connect to a closed port succeeded");
+		if (errno != ECONNREFUSED)
 			err(EXIT_FAILURE, "connect failed with unexpected error");
 	} else if (match(target, "setsockopt")) {
 		int opt = 1;
 		e = setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &opt, sizeof(opt));
-		if (e == 0)
-			err(EXIT_FAILURE, "setsockopt didn't fail on a shutdown socket");
-		if (e == -1 && errno != ECONNRESET)
-			err(EXIT_FAILURE, "setsockopt failed with unexpected error");
+		if (e == -1)
+			err(EXIT_FAILURE, "setsockopt");
 	} else if (match(target, "getsockname")) {
 		struct sockaddr_storage ss;
-		socklen_t len;
+		socklen_t len = sizeof(ss);
 		e = getsockname(s, (struct sockaddr *)&ss, &len);
-		if (e == 0)
-			err(EXIT_FAILURE, "getsockname didn't fail on a shutdown socket");
-		if (e == -1 && errno != EINVAL)
-			err(EXIT_FAILURE, "getsockname failed with unexpected error");
+		if (e == -1)
+			err(EXIT_FAILURE, "getsockname");
 	} else if (match(target, "listen")) {
 		e = listen(s, 5);
-		if (e == 0)
-			err(EXIT_FAILURE, "listen didn't fail on a shutdown socket");
-		if (e == -1 && errno != EINVAL)
-			err(EXIT_FAILURE, "listen failed with unexpected error");
+		if (e == -1)
+			err(EXIT_FAILURE, "listen");
 	} else if (match(target, "bind")) {
 		struct sockaddr_in sin;
 
@@ -116,15 +118,13 @@ main(int argc, char *argv[])
 		sin.sin_family = AF_INET;
 
 		e = bind(s, (struct sockaddr *)&sin, sizeof(sin));
-		if (e == 0)
-			err(EXIT_FAILURE, "bind didn't fail on a shutdown socket");
-		if (e == -1 && errno != EINVAL)
-			err(EXIT_FAILURE, "bind failed with unexpected error");
+		if (e == -1)
+			err(EXIT_FAILURE, "bind");
 	} else if (match(target, "shutdown")) {
 		e = shutdown(s, SHUT_RDWR);
 		if (e == 0)
-			err(EXIT_FAILURE, "shutdown didn't fail on a shutdown socket");
-		if (e == -1 && errno != EINVAL)
+			errx(EXIT_FAILURE, "second shutdown succeeded");
+		if (errno != ENOTCONN)
 			err(EXIT_FAILURE, "shutdown failed with unexpected error");
 	} else {
 		errx(EXIT_FAILURE, "unknown target: %s", target);

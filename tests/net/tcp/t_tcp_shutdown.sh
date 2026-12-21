@@ -51,7 +51,7 @@ add_test_tcp_shutdown()
 	local target=$1
 	local name= desc=
 
-	desc="Test TCP; call $target after shtudown"
+	desc="Test TCP; call $target after a refused shutdown of an unconnected socket"
 	name="tcp_shutdown_${target}"
 
 	atf_test_case ${name} cleanup
