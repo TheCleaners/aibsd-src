@@ -1488,9 +1488,8 @@ dotimer_settime(int timerid, struct itimerspec *value,
 	if (pts == NULL || !IS_POSIX_TIMER(timerid))
 		return SET_ERROR(EINVAL);
 	val = *value;
-	if (itimespecfix(&val.it_value) != 0 ||
-	    itimespecfix(&val.it_interval) != 0)
-		return SET_ERROR(EINVAL);
+	if ((error = itimerspecfix(&val)) != 0)
+		return error;
 
 	itimer_lock();
  restart:

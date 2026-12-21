@@ -600,9 +600,8 @@ do_timerfd_settime(struct lwp *l, int fd, int flags,
 	if (flags & ~(TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET)) {
 		return EINVAL;
 	}
-	if (itimespecfix(&value.it_value) != 0 ||
-	    itimespecfix(&value.it_interval) != 0) {
-		return EINVAL;
+	if ((error = itimerspecfix(&value)) != 0) {
+		return error;
 	}
 
 	if ((fp = fd_getfile(fd)) == NULL) {

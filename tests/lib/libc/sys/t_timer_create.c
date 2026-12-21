@@ -425,14 +425,13 @@ ATF_TC_HEAD(timer_invalidtime, tc)
 ATF_TC_BODY(timer_invalidtime, tc)
 {
 	const struct itimerspec einval_its[] = {
-		[0] = { .it_value = {-1, 0} },
-		[1] = { .it_value = {0, -1} },
-		[2] = { .it_value = {0, 1000000001} },
-		[3] = { .it_value = {1, 0}, .it_interval = {-1, 0} },
-		[4] = { .it_value = {1, 0}, .it_interval = {0, -1} },
-		[5] = { .it_value = {1, 0}, .it_interval = {0, 1000000001} },
-		[6] = { .it_value = {TIME_MAX - 1, 0}, .it_interval = {0, 0} },
-		[7] = { .it_value = {TIME_MAX, 0}, .it_interval = {0, 0} },
+		[0] = { .it_value = {0, -1} },
+		[1] = { .it_value = {0, 1000000001} },
+		[2] = { .it_value = {1, 0}, .it_interval = {-1, 0} },
+		[3] = { .it_value = {1, 0}, .it_interval = {0, -1} },
+		[4] = { .it_value = {1, 0}, .it_interval = {0, 1000000001} },
+		[5] = { .it_value = {TIME_MAX - 1, 0}, .it_interval = {0, 0} },
+		[6] = { .it_value = {TIME_MAX, 0}, .it_interval = {0, 0} },
 	};
 	struct timespec now;
 	sigset_t sigs, mask;
@@ -455,10 +454,11 @@ ATF_TC_BODY(timer_invalidtime, tc)
 		    timer_settime(t, 0, &einval_its[i], NULL) == -1);
 
 		/*
-		 * Try the same with an absolute time near now (unless
-		 * that makes it a valid time, in case 0).
+		 * The same with an absolute time near now.  Only the
+		 * relative forms near TIME_MAX overflow; as absolute times
+		 * they are merely far off, and valid.
 		 */
-		if (i == 0)
+		if (einval_its[i].it_value.tv_sec > TIME_MAX - now.tv_sec)
 			continue;
 		its.it_value = einval_its[i].it_value;
 		its.it_value.tv_sec += now.tv_sec;
@@ -551,6 +551,42 @@ ATF_TC_BODY(timer_create_real_never_early, tc)
 	timer_never_early(CLOCK_REALTIME);
 }
 
+ATF_TC(timer_disarm_past);
+ATF_TC_HEAD(timer_disarm_past, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "POSIX timer_settime: a zero it_value disarms whatever the "
+	    "interval holds; an it_value already past expires at once");
+}
+ATF_TC_BODY(timer_disarm_past, tc)
+{
+	const struct itimerspec disarm = {
+		.it_value = {0, 0}, .it_interval = {0, -1},
+	};
+	const struct itimerspec past = { .it_value = {-1, 0} };
+	struct timespec wait = { 5, 0 };
+	struct itimerspec its;
+	sigset_t sigs;
+	timer_t tt;
+
+	RL(sigemptyset(&sigs));
+	RL(sigaddset(&sigs, SIGALRM));
+	RL(sigprocmask(SIG_BLOCK, &sigs, NULL));
+	RL(timer_create(CLOCK_MONOTONIC, NULL, &tt));
+
+	/* EINVAL only "if it_value ... did not specify zero". */
+	ATF_CHECK_MSG(timer_settime(tt, 0, &disarm, NULL) == 0,
+	    "disarm with a bad interval: %s", strerror(errno));
+	RL(timer_gettime(tt, &its));
+	ATF_CHECK(its.it_value.tv_sec == 0 && its.it_value.tv_nsec == 0);
+
+	ATF_CHECK_MSG(timer_settime(tt, 0, &past, NULL) == 0,
+	    "relative it_value of -1 s: %s", strerror(errno));
+	ATF_CHECK_EQ_MSG(sigtimedwait(&sigs, NULL, &wait), SIGALRM,
+	    "a timer set in the past did not expire: %s", strerror(errno));
+	RL(timer_delete(tt));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -569,5 +605,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, timer_create_mono_never_early);
 	ATF_TP_ADD_TC(tp, timer_create_real_never_early);
 
+	ATF_TP_ADD_TC(tp, timer_disarm_past);
 	return atf_no_error();
 }

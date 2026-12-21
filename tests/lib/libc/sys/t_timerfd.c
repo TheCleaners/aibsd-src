@@ -201,12 +201,11 @@ ATF_TC_HEAD(timerfd_invalidtime, tc)
 ATF_TC_BODY(timerfd_invalidtime, tc)
 {
 	const struct itimerspec einval_its[] = {
-		[0] = { .it_value = {-1, 0} },
-		[1] = { .it_value = {0, -1} },
-		[2] = { .it_value = {0, 1000000001} },
-		[3] = { .it_value = {1, 0}, .it_interval = {-1, 0} },
-		[4] = { .it_value = {1, 0}, .it_interval = {0, -1} },
-		[5] = { .it_value = {1, 0}, .it_interval = {0, 1000000001} },
+		[0] = { .it_value = {0, -1} },
+		[1] = { .it_value = {0, 1000000001} },
+		[2] = { .it_value = {1, 0}, .it_interval = {-1, 0} },
+		[3] = { .it_value = {1, 0}, .it_interval = {0, -1} },
+		[4] = { .it_value = {1, 0}, .it_interval = {0, 1000000001} },
 	};
 	struct timespec now;
 	unsigned i;
@@ -225,12 +224,7 @@ ATF_TC_BODY(timerfd_invalidtime, tc)
 		ATF_CHECK_ERRNO(EINVAL,
 		    timerfd_settime(fd, 0, &einval_its[i], NULL) == -1);
 
-		/*
-		 * Try the same with an absolute time near now (unless
-		 * that makes it a valid time, in case 0).
-		 */
-		if (i == 0)
-			continue;
+		/* The same with an absolute time near now. */
 		its.it_value = einval_its[i].it_value;
 		its.it_value.tv_sec += now.tv_sec;
 		its.it_interval = einval_its[i].it_interval;
@@ -832,6 +826,40 @@ ATF_TC_BODY(timerfd_never_early, tc)
 	(void)close(fd);
 }
 
+ATF_TC(timerfd_disarm_past);
+ATF_TC_HEAD(timerfd_disarm_past, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a zero it_value disarms whatever the interval holds; an "
+	    "it_value already past expires at once");
+}
+ATF_TC_BODY(timerfd_disarm_past, tc)
+{
+	const struct itimerspec disarm = {
+		.it_value = {0, 0}, .it_interval = {0, -1},
+	};
+	const struct itimerspec past = { .it_value = {-1, 0} };
+	struct itimerspec its;
+	struct pollfd pfd;
+	uint64_t val;
+	int fd;
+
+	RL(fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK));
+	ATF_CHECK_MSG(timerfd_settime(fd, 0, &disarm, NULL) == 0,
+	    "disarm with a bad interval: %s", strerror(errno));
+	RL(timerfd_gettime(fd, &its));
+	ATF_CHECK(its.it_value.tv_sec == 0 && its.it_value.tv_nsec == 0);
+
+	ATF_CHECK_MSG(timerfd_settime(fd, 0, &past, NULL) == 0,
+	    "relative it_value of -1 s: %s", strerror(errno));
+	pfd.fd = fd;
+	pfd.events = POLLIN;
+	ATF_CHECK_EQ_MSG(poll(&pfd, 1, 5000), 1,
+	    "a timer set in the past did not expire");
+	ATF_CHECK_EQ(read(fd, &val, sizeof(val)), (ssize_t)sizeof(val));
+	RL(close(fd));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -851,5 +879,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, timerfd_fcntl);
 	ATF_TP_ADD_TC(tp, timerfd_never_early);
 
+	ATF_TP_ADD_TC(tp, timerfd_disarm_past);
 	return atf_no_error();
 }

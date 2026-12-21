@@ -223,6 +223,35 @@ itimespecfix(struct timespec *ts)
 }
 
 /*
+ * itimerspecfix(its)
+ *
+ *	Check and round a timer setting as timer_settime() takes it.
+ *	POSIX gives EINVAL for a nanosecond field out of range only when
+ *	it_value is not zero: a setting that disarms takes any interval,
+ *	and is stored with none.  An it_value already past (negative
+ *	seconds) expires as soon as it can.
+ */
+int
+itimerspecfix(struct itimerspec *its)
+{
+	int error;
+
+	if (its->it_value.tv_sec == 0 && its->it_value.tv_nsec == 0) {
+		timespecclear(&its->it_interval);
+		return 0;
+	}
+	error = itimespecfix(&its->it_value);
+	if (error == ETIMEDOUT) {
+		its->it_value.tv_sec = 0;
+		its->it_value.tv_nsec = 1;
+		error = itimespecfix(&its->it_value);
+	}
+	if (error != 0 || itimespecfix(&its->it_interval) != 0)
+		return SET_ERROR(EINVAL);
+	return 0;
+}
+
+/*
  * timespecaddok(tsp, usp)
  *
  *	True if tsp + usp can be computed without overflow, i.e., if it

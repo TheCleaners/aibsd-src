@@ -69,6 +69,7 @@ int	tvtohz(const struct timeval *);
 
 int	itimerfix(struct timeval *);
 int	itimespecfix(struct timespec *);
+int	itimerspecfix(struct itimerspec *);
 
 void	itimer_transition(const struct itimerspec *restrict,
 	    const struct timespec *restrict,
