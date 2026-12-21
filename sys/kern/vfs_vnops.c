@@ -618,8 +618,9 @@ enforce_rlimit_fsize(struct vnode *vp, struct uio *uio, int ioflag,
 	limit = (off_t)curproc->p_rlimit[RLIMIT_FSIZE].rlim_cur;
 	if (testoff >= limit)
 		return rlimit_fsize_fail();
-	if (uio->uio_resid > (size_t)(limit - testoff)) {
-		*excessp = uio->uio_resid - (size_t)(limit - testoff);
+	/* In off_t: on ILP32 a size_t would cut the room to 32 bits. */
+	if ((off_t)uio->uio_resid > limit - testoff) {
+		*excessp = (size_t)((off_t)uio->uio_resid - (limit - testoff));
 		uio->uio_resid -= *excessp;
 	}
 	return 0;

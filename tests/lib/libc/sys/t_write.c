@@ -269,6 +269,39 @@ ATF_TC_BODY(read_fault, tc)
 	close(fd);         
 }
 
+ATF_TC_WITH_CLEANUP(write_past_4g);
+ATF_TC_HEAD(write_past_4g, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "writes across and past 2^32 bytes are whole, with no file "
+	    "size limit (32-bit kernels too)");
+}
+ATF_TC_BODY(write_past_4g, tc)
+{
+	char buf[8192] = { 0 };
+	ssize_t n;
+	int fd;
+
+	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600)) !=
+	    -1);
+	n = pwrite(fd, buf, sizeof(buf), 0xfffff000LL);
+	if (n == -1 && (errno == ENOSPC || errno == EFBIG)) {
+		/* tmpfs charges a file's whole size, holes included */
+		(void)close(fd);
+		atf_tc_skip("no room for an 8 GiB sparse file here: %s",
+		    strerror(errno));
+	}
+	ATF_CHECK_EQ(n, (ssize_t)sizeof(buf));
+	ATF_CHECK_EQ(pwrite(fd, buf, 1, 0xffffffffLL), 1);
+	ATF_CHECK_EQ(pwrite(fd, buf, sizeof(buf), 0x200000000LL - 100),
+	    (ssize_t)sizeof(buf));
+	ATF_REQUIRE(close(fd) == 0);
+}
+ATF_TC_CLEANUP(write_past_4g, tc)
+{
+	(void)unlink(path);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -279,6 +312,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, writev_iovmax);
 	ATF_TP_ADD_TC(tp, write_fault);
 	ATF_TP_ADD_TC(tp, read_fault);
+	ATF_TP_ADD_TC(tp, write_past_4g);
 
 	return atf_no_error();
 }
