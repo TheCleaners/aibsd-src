@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)kill.2	8.3 (Berkeley) 4/19/94
 .\"
-.Dd February 8, 2021
+.Dd December 21, 2026
 .Dt KILL 2
 .Os
 .Sh NAME
@@ -117,10 +117,11 @@ will fail and no signal will be sent if:
 .Fa sig
 is not a valid signal number.
 .It Bq Er EPERM
-The sending process is not the super-user and its effective
-user id does not match the effective user-id of the receiving process.
-When signaling a process group, this error is returned if any members
-of the group could not be signaled.
+The sending process is not the super-user and neither its real nor its
+effective user id matches the real or saved user id of the receiving
+process.
+When signaling a process group, or all processes, this error is returned
+if processes were found but none of them could be signaled.
 .It Bq Er ESRCH
 No process can be found corresponding to that specified by
 .Fa pid ;

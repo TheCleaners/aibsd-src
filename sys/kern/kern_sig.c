@@ -189,7 +189,19 @@ signal_listener_cb(kauth_cred_t cred, kauth_action_t action, void *cookie,
 	if (action != KAUTH_PROCESS_SIGNAL)
 		return result;
 
-	if (kauth_cred_uidmatch(cred, p->p_cred) ||
+	/*
+	 * POSIX kill(): the real or effective user ID of the sender
+	 * matches the real or saved set-user-ID of the receiver.  The
+	 * receiver's effective ID does not count: a daemon that has
+	 * switched it to a user for a moment is not that user's.
+	 */
+	const uid_t sruid = kauth_cred_getuid(cred);
+	const uid_t seuid = kauth_cred_geteuid(cred);
+	const uid_t truid = kauth_cred_getuid(p->p_cred);
+	const uid_t tsvuid = kauth_cred_getsvuid(p->p_cred);
+
+	if (sruid == truid || sruid == tsvuid ||
+	    seuid == truid || seuid == tsvuid ||
 	    (signum == SIGCONT && (curproc->p_session == p->p_session)))
 		result = KAUTH_RESULT_ALLOW;
 

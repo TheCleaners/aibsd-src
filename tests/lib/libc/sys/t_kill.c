@@ -432,6 +432,81 @@ ATF_TC_BODY(kill_siginfo_real_uid, tc)
 	}
 }
 
+/*
+ * POSIX kill(): "the real or effective user ID of the sending process
+ * shall match the real or saved set-user-ID of the receiving process".
+ * The receiver's effective user ID alone gives no permission; its
+ * saved set-user-ID does.
+ */
+static pid_t
+spawn_with_ids(uid_t r, uid_t e, uid_t s)
+{
+	int fds[2];
+	pid_t pid;
+	char c;
+
+	ATF_REQUIRE(pipe(fds) == 0);
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		close(fds[0]);
+		if (setresuid(r, e, s) != 0)
+			_exit(1);
+		(void)write(fds[1], "x", 1);
+		for (;;)
+			pause();
+	}
+	close(fds[1]);
+	ATF_REQUIRE(read(fds[0], &c, 1) == 1);
+	close(fds[0]);
+	return pid;
+}
+
+ATF_TC(kill_saved_uid);
+ATF_TC_HEAD(kill_saved_uid, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "kill permission uses the receiver's real and saved user IDs");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(kill_saved_uid, tc)
+{
+	struct passwd *pw;
+	pid_t eonly, saved, sender;
+	uid_t nobody, other = 1;
+	int st;
+
+	pw = getpwnam("nobody");
+	ATF_REQUIRE(pw != NULL);
+	nobody = pw->pw_uid;
+	ATF_REQUIRE(nobody != other);
+
+	eonly = spawn_with_ids(other, nobody, other);
+	saved = spawn_with_ids(other, other, nobody);
+
+	ATF_REQUIRE((sender = fork()) != -1);
+	if (sender == 0) {
+		if (setuid(nobody) != 0)
+			_exit(10);
+		errno = 0;
+		if (kill(eonly, 0) != -1 || errno != EPERM)
+			_exit(11);
+		if (kill(saved, 0) != 0)
+			_exit(12);
+		_exit(0);
+	}
+	ATF_REQUIRE(waitpid(sender, &st, 0) == sender);
+	kill(eonly, SIGKILL);
+	kill(saved, SIGKILL);
+	(void)waitpid(eonly, NULL, 0);
+	(void)waitpid(saved, NULL, 0);
+	ATF_REQUIRE(WIFEXITED(st));
+	ATF_CHECK_MSG(WEXITSTATUS(st) != 11,
+	    "receiver's effective user ID alone allowed the signal");
+	ATF_CHECK_MSG(WEXITSTATUS(st) != 12,
+	    "receiver's saved set-user-ID did not allow the signal");
+	ATF_CHECK_EQ(WEXITSTATUS(st), 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -443,6 +518,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, kill_int_min);
 	ATF_TP_ADD_TC(tp, kill_pgrp_eperm);
 	ATF_TP_ADD_TC(tp, kill_siginfo_real_uid);
+	ATF_TP_ADD_TC(tp, kill_saved_uid);
 
 	return atf_no_error();
 }
