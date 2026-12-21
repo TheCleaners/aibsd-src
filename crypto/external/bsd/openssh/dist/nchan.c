@@ -407,7 +407,11 @@ chan_shutdown_read(struct ssh *ssh, Channel *c)
 	    c->self, c->istate, c->ostate, c->sock, c->rfd, c->efd,
 	    channel_format_extended_usage(c));
 	if (c->sock != -1) {
-		if (shutdown(c->sock, SHUT_RD) == -1) {
+		/*
+		 * A socket whose peer has gone is no longer connected:
+		 * shutdown() gives ENOTCONN there (POSIX).
+		 */
+		if (shutdown(c->sock, SHUT_RD) == -1 && errno != ENOTCONN) {
 			error_f("channel %d: shutdown() failed for "
 			    "fd %d [i%d o%d]: %.100s", c->self, c->sock,
 			    c->istate, c->ostate, strerror(errno));

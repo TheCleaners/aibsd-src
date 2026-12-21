@@ -667,7 +667,8 @@ perfused_fdnotify(struct puffs_usermount *pu, int fd, int what)
 	if (perfuse_unmount(pu) != 0)
 		DWARN("unmount() failed");
 
-	if (shutdown(fd, SHUT_RDWR) != 0)
+	/* ENOTCONN: the file system has already gone. */
+	if (shutdown(fd, SHUT_RDWR) != 0 && errno != ENOTCONN)
 		DWARN("shutdown() failed");
 
 	if (perfuse_diagflags & PDF_MISC)
@@ -683,7 +684,8 @@ perfused_umount(struct puffs_usermount *pu)
 
 	fd = (int)(intptr_t)perfuse_getspecific(pu);
 
-	if (shutdown(fd, SHUT_RDWR) != 0)
+	/* ENOTCONN: the file system has already gone. */
+	if (shutdown(fd, SHUT_RDWR) != 0 && errno != ENOTCONN)
 		DWARN("shutdown() failed");
 
 	if (perfuse_diagflags & PDF_MISC)

@@ -1967,7 +1967,8 @@ dispatch_SSL_shutdown(int fd, short event, void *arg)
 	    && (conn_info->state != ST_CLOSING1)) {
 		int sock = SSL_get_fd(conn_info->sslptr);
 
-		if (shutdown(sock, SHUT_RDWR) == -1)
+		/* ENOTCONN: the peer has already gone. */
+		if (shutdown(sock, SHUT_RDWR) == -1 && errno != ENOTCONN)
 			logerror("Cannot shutdown socket");
 		DEL_EVENT(conn_info->retryevent);
 		DEL_EVENT(conn_info->event);

@@ -477,7 +477,9 @@ ps_stopprocess(struct ps_process *psp)
 		}
 		shutdown(psp->psp_fd, SHUT_WR);
 #else
-		if (shutdown(psp->psp_fd, SHUT_WR) == -1) {
+		/* ENOTCONN: the process has already gone. */
+		if (shutdown(psp->psp_fd, SHUT_WR) == -1 &&
+		    errno != ENOTCONN) {
 			logerr(__func__);
 			err = -1;
 		}
