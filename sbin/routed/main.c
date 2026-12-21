@@ -38,6 +38,8 @@
 #if defined(__NetBSD__)
 #include <util.h>
 #endif
+#include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -86,8 +88,9 @@ struct timeval no_flash = {		/* inhibit flash update */
 
 struct timeval flush_kern_timer;
 
-fd_set	*fdbitsp;
-int	sock_max;
+struct pollfd *pollfds;			/* sockets to wait on */
+int	npollfds;
+static int npollfds_alloc;
 int	rip_sock = -1;			/* RIP socket */
 struct interface *rip_sock_mcast;	/* current multicast interface */
 int	rt_sock;			/* routing socket */
@@ -95,6 +98,7 @@ int	rt_sock_seqno;
 
 
 static  int get_rip_sock(naddr, int);
+static int poll_ready(const struct pollfd *, int, int);
 static void timevalsub(struct timeval *, struct timeval *, struct timeval *);
 
 int
@@ -107,7 +111,8 @@ main(int argc,
 	const char *cp;
 	struct timeval wtime, t2;
 	time_t dt;
-	fd_set *ibitsp = NULL;
+	struct pollfd *ready = NULL;
+	int nready, nready_alloc = 0, timo;
 	naddr p_net, p_mask;
 	struct interface *ifp;
 	struct parm parm;
@@ -499,37 +504,47 @@ usage:
 		/* wait for input or a timer to expire.
 		 */
 		trace_flush();
-		if (ibitsp)
-			free(ibitsp);
-		ibitsp = (fd_set *)calloc(howmany(sock_max, NFDBITS),
-		    sizeof(fd_mask));
-		if (ibitsp == NULL)
-			BADERR(1, "calloc");
-		memcpy(ibitsp, fdbitsp, howmany(sock_max, NFDBITS) *
-		    sizeof(fd_mask));
-		n = select(sock_max, ibitsp, 0, 0, &wtime);
+		/*
+		 * The handlers may open and close sockets and rebuild
+		 * pollfds, so the results are read from a copy.
+		 */
+		if (nready_alloc < npollfds) {
+			free(ready);
+			ready = calloc(npollfds, sizeof(*ready));
+			if (ready == NULL)
+				BADERR(1, "calloc");
+			nready_alloc = npollfds;
+		}
+		nready = npollfds;
+		memcpy(ready, pollfds, npollfds * sizeof(*ready));
+		if (wtime.tv_sec > INT_MAX / 1000 - 1)
+			timo = INT_MAX;
+		else
+			timo = wtime.tv_sec * 1000 +
+			    (wtime.tv_usec + 999) / 1000;
+		n = poll(ready, nready, timo);
 		if (n <= 0) {
 			if (n < 0 && errno != EINTR && errno != EAGAIN)
-				BADERR(1,"select");
+				BADERR(1,"poll");
 			continue;
 		}
 
-		if (FD_ISSET(rt_sock, ibitsp)) {
+		if (poll_ready(ready, nready, rt_sock)) {
 			read_rt();
 			n--;
 		}
-		if (rdisc_sock >= 0 && FD_ISSET(rdisc_sock, ibitsp)) {
+		if (rdisc_sock >= 0 && poll_ready(ready, nready, rdisc_sock)) {
 			read_d();
 			n--;
 		}
-		if (rip_sock >= 0 && FD_ISSET(rip_sock, ibitsp)) {
+		if (rip_sock >= 0 && poll_ready(ready, nready, rip_sock)) {
 			read_rip(rip_sock, 0);
 			n--;
 		}
 
 		for (ifp = ifnet; n > 0 && 0 != ifp; ifp = ifp->int_next) {
 			if (ifp->int_rip_sock >= 0
-			    && FD_ISSET(ifp->int_rip_sock, ibitsp)) {
+			    && poll_ready(ready, nready, ifp->int_rip_sock)) {
 				read_rip(ifp->int_rip_sock, ifp);
 				n--;
 			}
@@ -559,43 +574,54 @@ sigterm(int sig)
 }
 
 
+/* Was fd reported readable (or in error, which its read reports)? */
+static int
+poll_ready(const struct pollfd *fds, int nfds, int fd)
+{
+	int i;
+
+	for (i = 0; i < nfds; i++)
+		if (fds[i].fd == fd)
+			return (fds[i].revents & (POLLIN|POLLERR|POLLHUP)) != 0;
+	return 0;
+}
+
+static void
+poll_add(int fd)
+{
+	struct pollfd *nfds;
+	int n;
+
+	if (npollfds == npollfds_alloc) {
+		n = npollfds_alloc == 0 ? 8 : npollfds_alloc * 2;
+		nfds = reallocarray(pollfds, n, sizeof(*pollfds));
+		if (nfds == NULL)
+			BADERR(1, "reallocarray");
+		pollfds = nfds;
+		npollfds_alloc = n;
+	}
+	pollfds[npollfds].fd = fd;
+	pollfds[npollfds].events = POLLIN;
+	pollfds[npollfds].revents = 0;
+	npollfds++;
+}
+
+/* Rebuild the set of sockets the main loop waits on. */
 void
 fix_select(void)
 {
 	struct interface *ifp;
 
-	sock_max = 0;
-
-	if (sock_max <= rt_sock)
-		sock_max = rt_sock + 1;
+	npollfds = 0;
+	poll_add(rt_sock);
 	if (rip_sock >= 0)
-		if (sock_max <= rip_sock)
-			sock_max = rip_sock + 1;
+		poll_add(rip_sock);
 	for (ifp = ifnet; 0 != ifp; ifp = ifp->int_next) {
 		if (ifp->int_rip_sock >= 0)
-			if (sock_max <= ifp->int_rip_sock)
-				sock_max = ifp->int_rip_sock + 1;
+			poll_add(ifp->int_rip_sock);
 	}
 	if (rdisc_sock >= 0)
-		if (sock_max <= rdisc_sock)
-			sock_max = rdisc_sock + 1;
-
-	if (fdbitsp)
-		free(fdbitsp);
-	fdbitsp = (fd_set *)calloc(howmany(sock_max, NFDBITS),
-	    sizeof(fd_mask));
-	if (fdbitsp == NULL)
-		BADERR(1, "calloc");
-
-	FD_SET(rt_sock, fdbitsp);
-	if (rip_sock >= 0)
-		FD_SET(rip_sock, fdbitsp);
-	for (ifp = ifnet; 0 != ifp; ifp = ifp->int_next) {
-		if (ifp->int_rip_sock >= 0)
-			FD_SET(ifp->int_rip_sock, fdbitsp);
-	}
-	if (rdisc_sock >= 0)
-		FD_SET(rdisc_sock, fdbitsp);
+		poll_add(rdisc_sock);
 }
 
 
