@@ -229,10 +229,11 @@ ATF_TC_BODY(mkfifo_perm, tc)
 	ATF_REQUIRE(mkfifo(path, 0600) == 0);
 
 	/*
-	 * For some reason this fails with EFTYPE...
+	 * An unprivileged user may not set the sticky bit on anything
+	 * but a directory: NetBSD reports EFTYPE.
 	 */
 	errno = 0;
-	ATF_REQUIRE_ERRNO(EFTYPE, chmod(path, 1777) == -1);
+	ATF_REQUIRE_ERRNO(EFTYPE, chmod(path, 01777) == -1);
 
 	ATF_REQUIRE(unlink(path) == 0);
 }

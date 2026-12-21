@@ -83,7 +83,7 @@
 	X(getw) X(putw) X(gethostbyname) X(gethostbyaddr)		\
 	X(wait3) X(wait4) X(wait6) X(getmntinfo) X(getvfsstat)		\
 	X(paccept) X(finite) X(gamma) X(scalb) X(lgamma_r)		\
-	X(bswap16) X(bswap32) X(pthread_atfork) X(cuserid)		\
+	X(bswap16) X(bswap32) X(cuserid)				\
 	X(wmempcpy) X(fgetwln) X(wcwidth_l) X(semtimedop)		\
 	X(isascii) X(toascii)
 

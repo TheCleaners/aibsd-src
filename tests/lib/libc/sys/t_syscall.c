@@ -33,6 +33,8 @@ __RCSID("$NetBSD: t_syscall.c,v 1.4 2021/01/18 05:44:20 simonb Exp $");
 
 
 #include <atf-c.h>
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -106,6 +108,38 @@ ATF_TC_BODY(mmap___syscall, tc)
 	ATF_REQUIRE(strcmp(p, secrect_data) == 0);
 }
 
+ATF_TC(syscall_unknown);
+ATF_TC_HEAD(syscall_unknown, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "syscall(2) and __syscall(2) with numbers that name no system "
+	    "call fail with ENOSYS");
+}
+ATF_TC_BODY(syscall_unknown, tc)
+{
+	/*
+	 * Unassigned slots of the table.  Numbers past it are reduced
+	 * modulo SYS_NSYSENT by the trap path and so name other calls.
+	 */
+	static const long nums[] = {
+		SYS_MAXSYSCALL, (SYS_MAXSYSCALL + SYS_NSYSENT) / 2,
+		SYS_NSYSENT - 1,
+	};
+	size_t i;
+
+	/* An unknown number also raises SIGSYS. */
+	ATF_REQUIRE(signal(SIGSYS, SIG_IGN) != SIG_ERR);
+	for (i = 0; i < __arraycount(nums); i++) {
+		errno = 0;
+		ATF_CHECK_MSG(syscall((int)nums[i]) == -1 && errno == ENOSYS,
+		    "syscall(%ld): errno %d", nums[i], errno);
+		errno = 0;
+		ATF_CHECK_MSG(__syscall((quad_t)nums[i]) == -1 &&
+		    errno == ENOSYS, "__syscall(%ld): errno %d", nums[i],
+		    errno);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -113,6 +147,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mmap_syscall);
 #endif
 	ATF_TP_ADD_TC(tp, mmap___syscall);
+	ATF_TP_ADD_TC(tp, syscall_unknown);
 
 	return atf_no_error();
 }

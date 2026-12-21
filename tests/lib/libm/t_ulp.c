@@ -46,6 +46,8 @@ struct ulp_casen_l { long double in; long long n; long double out[4]; };
 #include "ulp_cases.h"
 
 #define	DIRECTED_GUARD	4	/* values off, directed modes, no claim */
+/* The most a known_directed entry excuses: 2^11 ulps, ~10 bits plus one. */
+#define	KNOWN_DIRECTED_ULPS	((uint64_t)1 << 11)
 
 static const int modes[4] = {
 	FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD
@@ -296,7 +298,14 @@ check(const struct fn *f)
 			uint64_t lim = (m == 0 || f->allmodes) ?
 			    (uint64_t)(f->bound + x87_slack(f)) :
 			    DIRECTED_GUARD;
-			if (d > lim && m != 0 && f->known_directed) {
+			/*
+			 * A known directed-mode loss excuses only what it
+			 * states: about 10 bits.  A NaN mismatch (UINT64_MAX),
+			 * an infinity or a wrong order of magnitude still
+			 * fails.
+			 */
+			if (d > lim && m != 0 && f->known_directed &&
+			    d <= KNOWN_DIRECTED_ULPS) {
 				if (known++ < 3) {
 					atf_tc_expect_fail("%s", f->known_directed);
 					atf_tc_fail_nonfatal("%s(%s) %s = %s, "
