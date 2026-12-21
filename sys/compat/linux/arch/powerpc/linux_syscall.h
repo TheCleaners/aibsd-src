@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscall.h,v 1.103 2026/09/15 10:42:50 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call numbers.
@@ -776,6 +776,9 @@
 
 /* syscall: "getrandom" ret: "ssize_t" args: "void *" "size_t" "unsigned int" */
 #define	LINUX_SYS_getrandom	359
+
+/* syscall: "memfd_create" ret: "int" args: "const char *" "unsigned int" */
+#define	LINUX_SYS_memfd_create	360
 
 /* syscall: "copy_file_range" ret: "ssize_t" args: "int" "off_t *" "int" "off_t *" "size_t" "unsigned int" */
 #define	LINUX_SYS_copy_file_range	379

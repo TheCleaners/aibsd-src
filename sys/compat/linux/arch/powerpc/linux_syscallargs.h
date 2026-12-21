@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscallargs.h,v 1.102 2026/09/15 10:42:50 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call argument lists.
@@ -1287,6 +1287,12 @@ check_syscall_args(linux_sys_renameat2)
 
 struct sys_getrandom_args;
 
+struct linux_sys_memfd_create_args {
+	syscallarg(const char *) name;
+	syscallarg(unsigned int) flags;
+};
+check_syscall_args(linux_sys_memfd_create)
+
 struct linux_sys_copy_file_range_args {
 	syscallarg(int) fd_in;
 	syscallarg(off_t *) off_in;
@@ -1843,6 +1849,8 @@ int	linux_sys_sendmmsg(struct lwp *, const struct linux_sys_sendmmsg_args *, reg
 int	linux_sys_renameat2(struct lwp *, const struct linux_sys_renameat2_args *, register_t *);
 
 int	sys_getrandom(struct lwp *, const struct sys_getrandom_args *, register_t *);
+
+int	linux_sys_memfd_create(struct lwp *, const struct linux_sys_memfd_create_args *, register_t *);
 
 int	linux_sys_copy_file_range(struct lwp *, const struct linux_sys_copy_file_range_args *, register_t *);
 

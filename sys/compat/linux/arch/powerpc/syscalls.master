@@ -633,7 +633,8 @@
 358	UNIMPL		seccomp
 359	NOARGS		{ ssize_t|sys||getrandom(void *buf, size_t buflen, \
 			    unsigned int flags); }
-360	UNIMPL		memfd_create
+360	STD		{ int|linux_sys||memfd_create(const char *name, \
+			    unsigned int flags); }
 361	UNIMPL		bpf
 362	UNIMPL		execveat
 363	UNIMPL		switch_endian

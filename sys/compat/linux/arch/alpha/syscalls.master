@@ -844,8 +844,10 @@
 510	STD		{ int|linux_sys||renameat2(int fromfd, \
 			    const char *from, int tofd, const char *to, \
 			    unsigned int flags); }
-511	UNIMPL
-512	UNIMPL
+511	NOARGS		{ ssize_t|sys||getrandom(void *buf, size_t buflen, \
+			    unsigned int flags); }
+512	STD		{ int|linux_sys||memfd_create(const char *name, \
+			    unsigned int flags); }
 513	UNIMPL
 514	UNIMPL
 515	UNIMPL

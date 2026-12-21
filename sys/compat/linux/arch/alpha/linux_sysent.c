@@ -1,4 +1,4 @@
-/* $NetBSD: linux_sysent.c,v 1.127 2026/09/15 10:42:49 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call switch table.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux_sysent.c,v 1.127 2026/09/15 10:42:49 sborrill Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #if defined(_KERNEL_OPT)
 #include "opt_sysv.h"
@@ -2070,11 +2070,15 @@ struct sysent linux_sysent[] = {
 		.sy_call = (sy_call_t *)linux_sys_renameat2
 	},		/* 510 = renameat2 */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 511 = filler */
+		ns(struct sys_getrandom_args),
+		.sy_flags = SYCALL_ARG_PTR | SYCALL_RET_WIDE,
+		.sy_call = (sy_call_t *)sys_getrandom
+	},		/* 511 = getrandom */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 512 = filler */
+		ns(struct linux_sys_memfd_create_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_memfd_create
+	},		/* 512 = memfd_create */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 513 = filler */

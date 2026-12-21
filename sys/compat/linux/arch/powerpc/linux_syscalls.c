@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscalls.c,v 1.102 2026/09/15 10:42:50 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call names.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux_syscalls.c,v 1.102 2026/09/15 10:42:50 sborrill Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #if defined(_KERNEL_OPT)
 #include <sys/param.h>
@@ -395,7 +395,7 @@ const char *const linux_syscallnames[] = {
 	/* 357 */	"renameat2",
 	/* 358 */	"#358 (unimplemented seccomp)",
 	/* 359 */	"getrandom",
-	/* 360 */	"#360 (unimplemented memfd_create)",
+	/* 360 */	"memfd_create",
 	/* 361 */	"#361 (unimplemented bpf)",
 	/* 362 */	"#362 (unimplemented execveat)",
 	/* 363 */	"#363 (unimplemented switch_endian)",
@@ -917,7 +917,7 @@ const char *const altlinux_syscallnames[] = {
 	/* 357 */	NULL, /* renameat2 */
 	/* 358 */	NULL, /* unimplemented seccomp */
 	/* 359 */	NULL, /* getrandom */
-	/* 360 */	NULL, /* unimplemented memfd_create */
+	/* 360 */	NULL, /* memfd_create */
 	/* 361 */	NULL, /* unimplemented bpf */
 	/* 362 */	NULL, /* unimplemented execveat */
 	/* 363 */	NULL, /* unimplemented switch_endian */

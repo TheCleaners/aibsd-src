@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscalls.c,v 1.128 2026/09/15 10:42:49 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call names.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux_syscalls.c,v 1.128 2026/09/15 10:42:49 sborrill Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #if defined(_KERNEL_OPT)
 #if defined(_KERNEL_OPT)
@@ -573,8 +573,8 @@ const char *const linux_syscallnames[] = {
 	/* 508 */	"#508 (unimplemented sched_setattr)",
 	/* 509 */	"#509 (unimplemented sched_getattr)",
 	/* 510 */	"renameat2",
-	/* 511 */	"#511 (unimplemented)",
-	/* 512 */	"#512 (unimplemented)",
+	/* 511 */	"getrandom",
+	/* 512 */	"memfd_create",
 	/* 513 */	"#513 (unimplemented)",
 	/* 514 */	"#514 (unimplemented)",
 	/* 515 */	"#515 (unimplemented)",
@@ -1626,8 +1626,8 @@ const char *const altlinux_syscallnames[] = {
 	/* 508 */	NULL, /* unimplemented sched_setattr */
 	/* 509 */	NULL, /* unimplemented sched_getattr */
 	/* 510 */	NULL, /* renameat2 */
-	/* 511 */	NULL, /* unimplemented */
-	/* 512 */	NULL, /* unimplemented */
+	/* 511 */	NULL, /* getrandom */
+	/* 512 */	NULL, /* memfd_create */
 	/* 513 */	NULL, /* unimplemented */
 	/* 514 */	NULL, /* unimplemented */
 	/* 515 */	NULL, /* unimplemented */
