@@ -703,21 +703,6 @@ fail:
 }
 
 /*
- * p_inferior: is p an inferior of q?
- */
-static inline bool
-p_inferior(struct proc *p, struct proc *q)
-{
-
-	KASSERT(mutex_owned(&proc_lock));
-
-	for (; p != q; p = p->p_pptr)
-		if (p->p_pid == 0)
-			return false;
-	return true;
-}
-
-/*
  * proc_find_lwp: locate an lwp in said proc by the ID.
  *
  * => Must be called with p::p_lock held.
@@ -1358,9 +1343,14 @@ proc_enterpgrp(struct proc *curp, pid_t pid, pid_t pgid, bool mksess)
 
 	/* Can only set another process under restricted circumstances. */
 	if (pid != curp->p_pid) {
-		/* Must exist and be one of our children... */
+		/*
+		 * Must exist and be one of our children (POSIX: a
+		 * child, not any descendant; while it is traced, its
+		 * parent is the one it had before)...
+		 */
 		p = proc_find_internal(pid, false);
-		if (p == NULL || !p_inferior(p, curp)) {
+		if (p == NULL || (p->p_pptr != curp &&
+		    ((p->p_slflag & PSL_TRACED) == 0 || p->p_opptr != curp))) {
 			rval = SET_ERROR(ESRCH);
 			goto done;
 		}
@@ -1383,16 +1373,14 @@ proc_enterpgrp(struct proc *curp, pid_t pid, pid_t pgid, bool mksess)
 		p = curp;
 	}
 
-	/* Changing the process group/session of a session
-	   leader is definitely off limits. */
-	if (SESS_LEADER(p)) {
-		if (sess == NULL && p->p_pgrp == pgrp) {
-			/* unless it's a definite noop */
-			rval = 0;
-			goto done;
-		}
+	/*
+	 * Changing the process group/session of a session leader is
+	 * off limits, even to the group it is in already (POSIX:
+	 * EPERM when "the process indicated by the pid argument is a
+	 * session leader").
+	 */
+	if (SESS_LEADER(p))
 		goto eperm;
-	}
 
 	/* Can only create a process group with id of process */
 	if (pgrp == NULL && pgid != pid)

@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)setpgid.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd March 15, 2022
+.Dd December 21, 2026
 .Dt SETPGID 2
 .Os
 .Sh NAME
@@ -97,14 +97,25 @@ The value of the
 .Fa pgrp
 argument is less than zero.
 .It Bq Er EPERM
-The effective user ID of the requested process is different
-from that of the caller and the process is not a descendant
-of the calling process.
+The process indicated by the
+.Fa pid
+argument is a session leader, even if its process group would not change.
+.It Bq Er EPERM
+The process indicated by the
+.Fa pid
+argument is a child of the calling process in a different session.
+.It Bq Er EPERM
+The value of the
+.Fa pgrp
+argument does not match the process ID of the process indicated by
+.Fa pid
+and there is no process group in the caller's session with that ID.
 .It Bq Er ESRCH
 The value of the
 .Fa pid
 argument does not match the process ID of the calling process or of a
 child process of the calling process.
+A grandchild or other descendant does not count.
 .El
 .Sh SEE ALSO
 .Xr getpgrp 2
