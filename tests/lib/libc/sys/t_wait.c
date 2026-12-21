@@ -61,6 +61,34 @@ ATF_TC_BODY(wait6_invalid, tc)
 	    && errno == EINVAL);
 }
 
+ATF_TC_WITHOUT_HEAD(waitid_bad_idtype);
+ATF_TC_BODY(waitid_bad_idtype, tc)
+{
+	static const idtype_t bad[] = {
+		P_LWPID, P_PPID, P_CID, P_TASKID, P_CPUID, P_PSETID,
+		(idtype_t)1234,
+	};
+	siginfo_t si;
+	size_t i;
+	pid_t pid;
+
+	/* A child to wait for, so ECHILD cannot stand in for EINVAL. */
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		pause();
+		_exit(0);
+	}
+	for (i = 0; i < __arraycount(bad); i++) {
+		errno = 0;
+		ATF_CHECK_EQ_MSG(waitid(bad[i], 0, &si, WEXITED | WNOHANG),
+		    -1, "idtype %d", (int)bad[i]);
+		ATF_CHECK_EQ_MSG(errno, EINVAL, "idtype %d: errno %d",
+		    (int)bad[i], errno);
+	}
+	ATF_REQUIRE(kill(pid, SIGKILL) == 0);
+	ATF_REQUIRE(waitid(P_PID, pid, &si, WEXITED) == 0);
+}
+
 ATF_TC(wait6_exited);
 ATF_TC_HEAD(wait6_exited, tc)
 {
@@ -301,6 +329,7 @@ ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, wait6_invalid);
+	ATF_TP_ADD_TC(tp, waitid_bad_idtype);
 	ATF_TP_ADD_TC(tp, wait6_exited);
 	ATF_TP_ADD_TC(tp, wait6_terminated);
 	ATF_TP_ADD_TC(tp, wait6_coredumped);

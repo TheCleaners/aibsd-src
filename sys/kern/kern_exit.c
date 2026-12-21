@@ -665,6 +665,18 @@ do_sys_waitid(idtype_t idtype, id_t id, int *pid, int *status, int options,
 	proc_t *child;
 	int error;
 
+	/* An idtype with nothing behind it names no set of processes. */
+	switch (idtype) {
+	case P_ALL:
+	case P_PID:
+	case P_PGID:
+	case P_SID:
+	case P_UID:
+	case P_GID:
+		break;
+	default:
+		return EINVAL;
+	}
 
 	if (wru != NULL)
 		memset(wru, 0, sizeof(*wru));
