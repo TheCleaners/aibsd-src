@@ -126,9 +126,16 @@ selected_real_kind.inc: ${GFORTRAN}/mk-srk-inc.sh
 fpu.c: fpu-target.h
 
 COPTS.date_and_time.c+=	${CC_WNO_FORMAT_TRUNCATION}
+COPTS.in_pack_class.c+=	-Wno-error=pointer-arith
+COPTS.in_unpack_class.c+=	-Wno-error=pointer-arith
 COPTS.list_read.c+=	-Wno-error=pointer-arith
 COPTS.transfer.c+=	-Wno-error=pointer-arith
 COPTS.write.c+=		-Wno-error=pointer-arith
+
+# The stride is only unset for a mask of rank 0, which UNPACK cannot have.
+.for _k in c10 c16 c17 c4 c8 i1 i16 i2 i4 i8 r10 r16 r17 r4 r8
+COPTS.unpack_${_k}.c+=	${CC_WNO_MAYBE_UNINITIALIZED}
+.endfor
 
 # ieee_arithmetic needs ieee_exceptions.mod to be already built
 ieee_arithmetic.o ieee_arithmetic.pico ieee_arithmetic.po ieee_arithmetic.go: ieee_exceptions.pico ieee_exceptions.po ieee_exceptions.o ieee_exceptions.go
