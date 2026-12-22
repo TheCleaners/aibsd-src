@@ -120,15 +120,28 @@ ts2d(const struct timespec *ts)
 	return (double)ts->tv_sec + (double)ts->tv_nsec / 1e9;
 }
 
+/*
+ * Keep the processor busy until the clock `base' has moved on by 0.15 s.
+ * On a crowded machine that can take a while; 10 s is too long.  A clock
+ * that counts one busy thread cannot be faster than real time.
+ */
 static void
-spin(double seconds, int base)
+check_busy(int base, const char *what)
 {
-	struct timespec a, b;
+	struct timespec a, b, ra, rb;
+	double grown, real;
 
+	ATF_REQUIRE_EQ(timespec_get(&ra, TIME_MONOTONIC), TIME_MONOTONIC);
 	ATF_REQUIRE_EQ(timespec_get(&a, base), base);
-	do
+	do {
 		ATF_REQUIRE_EQ(timespec_get(&b, base), base);
-	while (ts2d(&b) - ts2d(&a) < seconds);
+		ATF_REQUIRE_EQ(timespec_get(&rb, TIME_MONOTONIC),
+		    TIME_MONOTONIC);
+		grown = ts2d(&b) - ts2d(&a);
+		real = ts2d(&rb) - ts2d(&ra);
+	} while (grown < 0.15 && real < 10);
+	ATF_CHECK_MSG(grown >= 0.15 && grown < real + 0.05,
+	    "%s: %.3f s in %.3f s", what, grown, real);
 }
 
 /* C23 7.29.2.6: TIME_ACTIVE counts the process's processor time. */
@@ -142,11 +155,7 @@ ATF_TC_BODY(timespec_get_active, tc)
 	ATF_CHECK(r.tv_sec > 0 || r.tv_nsec > 0);
 
 	/* busy: grows */
-	ATF_REQUIRE_EQ(timespec_get(&a, TIME_ACTIVE), TIME_ACTIVE);
-	spin(0.3, TIME_MONOTONIC);
-	ATF_REQUIRE_EQ(timespec_get(&b, TIME_ACTIVE), TIME_ACTIVE);
-	ATF_CHECK_MSG(ts2d(&b) - ts2d(&a) > 0.15, "busy 0.3 s: %.3f s",
-	    ts2d(&b) - ts2d(&a));
+	check_busy(TIME_ACTIVE, "busy process");
 
 	/* asleep: barely grows */
 	ATF_REQUIRE_EQ(timespec_get(&a, TIME_ACTIVE), TIME_ACTIVE);
@@ -175,6 +184,7 @@ ATF_TC_BODY(timespec_get_thread_active, tc)
 {
 	struct timespec pa, pb, ta, tb, r;
 	pthread_t t;
+	int i;
 
 	ATF_CHECK(TIME_THREAD_ACTIVE != TIME_UTC &&
 	    TIME_THREAD_ACTIVE != TIME_MONOTONIC &&
@@ -186,7 +196,11 @@ ATF_TC_BODY(timespec_get_thread_active, tc)
 	ATF_REQUIRE_EQ(timespec_get(&ta, TIME_THREAD_ACTIVE),
 	    TIME_THREAD_ACTIVE);
 	ATF_REQUIRE(pthread_create(&t, NULL, burner, NULL) == 0);
-	usleep(500000);
+	i = 0;
+	do {
+		usleep(100000);
+		ATF_REQUIRE_EQ(timespec_get(&pb, TIME_ACTIVE), TIME_ACTIVE);
+	} while (ts2d(&pb) - ts2d(&pa) <= 0.2 && ++i < 100);
 	stop = 1;
 	ATF_REQUIRE(pthread_join(t, NULL) == 0);
 	ATF_REQUIRE_EQ(timespec_get(&tb, TIME_THREAD_ACTIVE),
@@ -199,13 +213,7 @@ ATF_TC_BODY(timespec_get_thread_active, tc)
 	    ts2d(&tb) - ts2d(&ta));
 
 	/* and it does count this thread's own work */
-	ATF_REQUIRE_EQ(timespec_get(&ta, TIME_THREAD_ACTIVE),
-	    TIME_THREAD_ACTIVE);
-	spin(0.3, TIME_MONOTONIC);
-	ATF_REQUIRE_EQ(timespec_get(&tb, TIME_THREAD_ACTIVE),
-	    TIME_THREAD_ACTIVE);
-	ATF_CHECK_MSG(ts2d(&tb) - ts2d(&ta) > 0.15, "busy thread: %.3f s",
-	    ts2d(&tb) - ts2d(&ta));
+	check_busy(TIME_THREAD_ACTIVE, "busy thread");
 }
 
 ATF_TP_ADD_TCS(tp)
