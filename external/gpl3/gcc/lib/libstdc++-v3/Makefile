@@ -99,7 +99,6 @@ COPTS.functexcept.cc += -Wno-stack-protector
 COPTS.valarray-inst.cc += -Wno-stack-protector
 COPTS.wlocale-inst.cc += -Wno-stack-protector
 COPTS.snprintf_lite.cc += -Wno-stack-protector
-COPTS.std_stacktrace-cp-demangle.c += -Wno-stack-protector
 # From system headers.
 COPTS.cxx11-wlocale-inst.cc +=-Wno-stack-protector
 COPTS.cxx11-locale-inst.cc +=-Wno-stack-protector
@@ -139,10 +138,6 @@ cp-demangle.d cp-demangle.o: cp-demangle.h
 .if ${MACHINE_ARCH} == "i386"
 COPTS.random.cc += -Wno-error=psabi
 COPTS.cow-string-inst.cc += -Wno-error=psabi
-.endif
-
-.if ${MACHINE} == "sun2"
-COPTS.std_stacktrace-cp-demangle.c += -Wno-stack-protector
 .endif
 
 # XXX
@@ -232,26 +227,6 @@ tzdata.zi.h: ${GLIBCXX_SRCDIR}/src/c++20/tzdata.zi
 	echo 'static const char tzdata_chars[] = R"__libstdcxx__(' > ${.TARGET}.tmp && \
 	cat $^ >> ${.TARGET}.tmp && \
 	echo ')__libstdcxx__";' >> ${.TARGET}.tmp && mv ${.TARGET}.tmp $@
-
-# libbacktrace
-# XXX This is not new, but GCC 14 is the first to start demanding it properly.
-.for f in ${G_LIBBACKTRACE_SOURCES} ${G_LIBBACKTRACE_DEPS}
-. if ${f} == "cp-demangle.c"
-BUILDSYMLINKS+=	\
-	${DIST}/libiberty/${f} std_stacktrace-${f}
-CPPFLAGS.std_stacktrace-${f}+= \
-	-I${.CURDIR}/../libiberty/arch/${LIBSTDCXX_MACHINE_ARCH}
-. else
-BUILDSYMLINKS+=	\
-	${DIST}/libbacktrace/${f} std_stacktrace-${f}
-CPPFLAGS.std_stacktrace-${f}+= \
-	-I${.CURDIR}/../libbacktrace/arch/${LIBSTDCXX_MACHINE_ARCH} \
-	-I${DIST}/libbacktrace
-. endif
-SRCS+=	std_stacktrace-${f}
-CPPFLAGS.std_stacktrace-${f}+= \
-	-include ${GLIBCXX_SRCDIR}/src/libbacktrace/backtrace-rename.h
-.endfor
 
 tzdb.cc: tzdata.zi.h
 

@@ -6293,6 +6293,7 @@
 ./usr/lib/libstdc++.a				comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
 ./usr/lib/libstdc++_p.a				comp-cxx-proflib	compatfile,cxx,libstdcxx,gcc,profile
 ./usr/lib/libstdc++.modules.json		comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
+./usr/lib/libstdc++exp.a			comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
 ./usr/lib/libsupc++.a				comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
 ./usr/lib/libtddl.a				comp-c-lib		compatfile,tpm
 ./usr/lib/libtddl_p.a				comp-c-proflib		compatfile,tpm,profile

@@ -16,8 +16,6 @@ LIBSTDCXX_MACHINE_ARCH=${GCC_MACHINE_ARCH}
 .include "${.CURDIR}/../libstdc++-v3/arch/${LIBSTDCXX_MACHINE_ARCH}/defs.mk"
 
 # Deal with renamed sources.  Needs to match a loop in libstdc++-v3/Makefile.
-# format.cc includes text_encoding.cc.
-BUILD_CPP26_SOURCES=	${G_CPP26_SOURCES:Ntext_encoding.cc}
 BUILD_CPP98_SOURCES=	${G_CPP98_SOURCES:Ncodecvt.cc} \
 			c98-codecvt.cc
 BUILD_CPP11_SOURCES=	${G_CPP11_SOURCES:Ncodecvt.cc:Ncow-string-inst.cc:Nostream-inst.cc:Nstring-inst.cc:Nsstream-inst.cc} \
@@ -39,9 +37,8 @@ LIBSTDCXXSRCS=	${G_SRC_SOURCES} \
 		${BUILD_CPP98_SOURCES} \
 		${BUILD_CPP11_SOURCES} \
 		${BUILD_CPP17_SOURCES} \
-		${BUILD_CPP20_SOURCES} \
-		${G_CPP23_SOURCES} \
-		${BUILD_CPP26_SOURCES}
+		${BUILD_CPP20_SOURCES}
+# C++23 and 26 are in libstdc++exp.
 # XXX XXX dir.o doesn't have <deque> stuff properly, leave it out for now
 #LIBSTDCXXSRCS+=	${G_FILESYSTEM_SOURCES}
 
@@ -115,7 +112,7 @@ COPTS.${_f}+=	-std=gnu++20 -fimplicit-templates
 COPTS.${_f}+=	-std=gnu++23 -fimplicit-templates
 .endfor
 
-.for _f in ${BUILD_CPP26_SOURCES}
+.for _f in ${G_CPP26_SOURCES}
 COPTS.${_f}+=	-std=gnu++26 -fimplicit-templates
 .endfor
 

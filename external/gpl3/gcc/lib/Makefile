@@ -9,7 +9,7 @@ SUBDIR+= libbacktrace
 SUBDIR+= liblto_plugin
 
 .if (${MKLIBSTDCXX} != "no") && (${MKCXX} != "no")
-SUBDIR+= libsupc++ libstdc++-v3
+SUBDIR+= libsupc++ libstdc++-v3 libstdc++exp
 
 .if ${MKGCCCMDS} != "no"
 SUBDIR+= .WAIT libasan liblsan libubsan
