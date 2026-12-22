@@ -42,6 +42,12 @@
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
 
+/* C23 */
+#if defined(_NETBSD_SOURCE) || defined(_ISOC23_SOURCE) || \
+    (__STDC_VERSION__ - 0) >= 202311L
+#define	__STDC_VERSION_FLOAT_H__	202311L
+#endif
+
 /*
  * feature macro to test for IEEE754
  */
@@ -160,6 +166,42 @@ __END_DECLS
 #define	FLT_TRUE_MIN		__FLT_DENORM_MIN__
 #define	DBL_TRUE_MIN		__DBL_DENORM_MIN__
 #define	LDBL_TRUE_MIN		__LDBL_DENORM_MIN__
+#ifdef __FLT_HAS_DENORM__
+#define	FLT_HAS_SUBNORM		__FLT_HAS_DENORM__
+#define	DBL_HAS_SUBNORM		__DBL_HAS_DENORM__
+#define	LDBL_HAS_SUBNORM	__LDBL_HAS_DENORM__
+#endif
 #endif	/* C11 || POSIX.1-2024 || _NETBSD_SOURCE */
+
+/* C23 additions */
+#if ((__STDC_VERSION__ - 0) >= 202311L) || \
+    defined(_ISOC23_SOURCE) || defined(_NETBSD_SOURCE)
+#ifdef __FLT_IS_IEC_60559__
+#define	FLT_IS_IEC_60559	__FLT_IS_IEC_60559__
+#define	DBL_IS_IEC_60559	__DBL_IS_IEC_60559__
+#define	LDBL_IS_IEC_60559	__LDBL_IS_IEC_60559__
+#endif
+#ifdef __FLT_NORM_MAX__
+#define	FLT_NORM_MAX		__FLT_NORM_MAX__
+#define	DBL_NORM_MAX		__DBL_NORM_MAX__
+#define	LDBL_NORM_MAX		__LDBL_NORM_MAX__
+#endif
+#define	FLT_SNAN		__builtin_nansf("")
+#define	DBL_SNAN		__builtin_nans("")
+#define	LDBL_SNAN		__builtin_nansl("")
+#endif	/* C23 || _NETBSD_SOURCE */
+
+/*
+ * Also in <math.h>, with the same definitions.  Here only for C23: older
+ * programs may have their own after including this header alone.
+ */
+#if ((__STDC_VERSION__ - 0) >= 202311L) || defined(_ISOC23_SOURCE)
+#ifndef INFINITY
+#define	INFINITY	__builtin_inff()
+#endif
+#ifndef NAN
+#define	NAN	__builtin_nanf("")
+#endif
+#endif	/* C23 */
 
 #endif	/* _SYS_FLOAT_IEEE754_H_ */

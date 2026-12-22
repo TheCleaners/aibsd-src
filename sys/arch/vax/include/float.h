@@ -37,6 +37,12 @@
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
 
+/* C23 */
+#if defined(_NETBSD_SOURCE) || defined(_ISOC23_SOURCE) || \
+    (__STDC_VERSION__ - 0) >= 202311L
+#define	__STDC_VERSION_FLOAT_H__	202311L
+#endif
+
 #define FLT_RADIX	2		/* b */
 #define FLT_ROUNDS	1		/* FP addition rounds to nearest */
 
@@ -98,6 +104,20 @@
 #define	FLT_TRUE_MIN		__FLT_MIN__
 #define	DBL_TRUE_MIN		__DBL_MIN__
 #define	LDBL_TRUE_MIN		__LDBL_MIN__
+#define	FLT_HAS_SUBNORM		0
+#define	DBL_HAS_SUBNORM		0
+#define	LDBL_HAS_SUBNORM	0
 #endif	/* C11 || POSIX.1-2024 || _NETBSD_SOURCE */
+
+/* C23 additions; the formats have neither infinities nor NaNs */
+#if ((__STDC_VERSION__ - 0) >= 202311L) || \
+    defined(_ISOC23_SOURCE) || defined(_NETBSD_SOURCE)
+#define	FLT_IS_IEC_60559	0
+#define	DBL_IS_IEC_60559	0
+#define	LDBL_IS_IEC_60559	0
+#define	FLT_NORM_MAX		FLT_MAX
+#define	DBL_NORM_MAX		DBL_MAX
+#define	LDBL_NORM_MAX		LDBL_MAX
+#endif	/* C23 || _NETBSD_SOURCE */
 
 #endif	/* _VAX_FLOAT_H_ */

@@ -106,7 +106,8 @@ extern const union __long_double_u __infinityl;
 #define	HUGE_VALL	__infinityl.__val
 #endif
 
-/* 7.12#4 INFINITY */
+/* 7.12#4 INFINITY, also in C23's <float.h> */
+#undef INFINITY
 #if defined(__INFINITY)
 #define	INFINITY	__INFINITY	/* float constant which overflows */
 #elif __GNUC_PREREQ__(3, 3)
@@ -115,7 +116,8 @@ extern const union __long_double_u __infinityl;
 #define	INFINITY	HUGE_VALF	/* positive infinity */
 #endif /* __INFINITY */
 
-/* 7.12#5 NAN: a quiet NaN, if supported */
+/* 7.12#5 NAN: a quiet NaN, if supported; also in C23's <float.h> */
+#undef NAN
 #ifdef __HAVE_NANF
 #if __GNUC_PREREQ__(3,3)
 #define	NAN	__builtin_nanf("")

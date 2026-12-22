@@ -38,6 +38,12 @@
 #include <sys/ansi.h>
 #include <sys/featuretest.h>
 
+/* C23 */
+#if defined(_NETBSD_SOURCE) || defined(_ISOC23_SOURCE) || \
+    (__STDC_VERSION__ - 0) >= 202311L
+#define	__STDC_VERSION_STDARG_H__	202311L
+#endif
+
 #ifdef __lint__
 #define __builtin_next_arg(t)		((t) ? 0 : 0)
 #define	__builtin_va_start(a, l)	((a) = (va_list)(void *)&(l))
