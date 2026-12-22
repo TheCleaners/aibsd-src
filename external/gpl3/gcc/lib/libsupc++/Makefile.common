@@ -28,8 +28,10 @@ BUILD_CPP17_SOURCES=	${G_CPP17_SOURCES:Ncow-string-inst.cc:Nostream-inst.cc:Nstr
 			c17-cow-string-inst.cc \
 			c17-ostream-inst.cc \
 			c17-string-inst.cc
-BUILD_CPP20_SOURCES=	${G_CPP20_SOURCES:Nsstream-inst.cc} \
-			c20-sstream-inst.cc
+BUILD_CPP20_SOURCES=	${G_CPP20_SOURCES:Ncow-string-inst.cc:Nsstream-inst.cc:Nstring-inst.cc} \
+			c20-cow-string-inst.cc \
+			c20-sstream-inst.cc \
+			c20-string-inst.cc
 
 LIBSTDCXXSRCS=	${G_SRC_SOURCES} \
 		${BUILD_CPP98_SOURCES} \
@@ -55,6 +57,8 @@ CPPFLAGS.cp-demangle.c=-DIN_GLIBCPP_V3
 .for _f in ${BUILD_CPP98_SOURCES}
 COPTS.${_f}+=	-std=gnu++98
 .endfor
+
+COPTS.atomicity.cc+=	-fwrapv
 
 STD_GNU11=	\
 		eh_aux_runtime.cc \
@@ -100,7 +104,8 @@ COPTS.${_f}+=	-std=gnu++1z
 COPTS.${_f}+=	-std=gnu++17 -fimplicit-templates
 .endfor
 
-.for _f in ${BUILD_CPP20_SOURCES}
+# format.cc has its own standard, in libstdc++-v3/Makefile.
+.for _f in ${BUILD_CPP20_SOURCES:Nformat.cc}
 COPTS.${_f}+=	-std=gnu++20 -fimplicit-templates
 .endfor
 

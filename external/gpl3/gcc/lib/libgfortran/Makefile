@@ -14,9 +14,9 @@ NOLINT=	# defined
 
 LIB=		gfortran
 
-# Match GCC 14.
+# The major version is that of GCC.
 SHLIB_MAJOR=	5
-SHLIB_MINOR=	0
+SHLIB_MINOR=	1
 
 DIST=		${GCCDIST}
 GNUHOSTDIST=    ${DIST}

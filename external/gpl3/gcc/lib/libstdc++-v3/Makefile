@@ -55,7 +55,7 @@ CWARNFLAGS.clang+=	-Wno-logical-op-parentheses \
 .include "${.CURDIR}/arch/${LIBSTDCXX_MACHINE_ARCH}/defs.mk"
 
 SHLIB_MAJOR=	9
-SHLIB_MINOR=	2
+SHLIB_MINOR=	3
 
 SUBDIR=		include
 
@@ -127,6 +127,12 @@ CPPFLAGS.compatibility-parallel_list.cc += -D_GLIBCXX_PARALLEL
 CPPFLAGS.compatibility.cc+=	-I${GLIBCXX_SRCDIR}/config
 CPPFLAGS.c11-cow-string-inst.cc+=	-I${GLIBCXX_SRCDIR}/src/c++11
 CPPFLAGS.c17-cow-string-inst.cc+=	-I${GLIBCXX_SRCDIR}/src/c++17
+CPPFLAGS.c20-cow-string-inst.cc+=	-I${GLIBCXX_SRCDIR}/src/c++20
+
+# format.cc uses std::text_encoding and the internals of std::locale;
+# format-inst.cc has the formatters of the Unicode literal encoding.
+COPTS.format.cc+=	-std=gnu++26 -fno-access-control
+COPTS.format-inst.cc+=	-fexec-charset=UTF-8
 
 cp-demangle.d cp-demangle.o: cp-demangle.h
 
@@ -160,20 +166,23 @@ BUILDSYMLINKS+=	\
 	${GLIBCXX_SRCDIR}/${G_CMONEY_CC} monetary_members_cow.cc \
 	${GLIBCXX_SRCDIR}/${G_CNUMERIC_CC} numeric_members_cow.cc
 
-# both c++98 and c++11 have codecvt.cc files.
-# both c++11 and c++17 have cow-string-inst.cc, ostream-inst.cc,
-# and string-inst.cc.
-.for _N _V1 _V2 in \
-	codecvt 98 11 \
-	cow-string-inst 11 17 \
-	ostream-inst 11 17 \
-	string-inst 11 17 \
-	sstream-inst 11 20
+# Files whose name is in more than one of the c++NN directories.
+.for _N _V in \
+	codecvt 98 \
+	codecvt 11 \
+	cow-string-inst 11 \
+	cow-string-inst 17 \
+	cow-string-inst 20 \
+	ostream-inst 11 \
+	ostream-inst 17 \
+	sstream-inst 11 \
+	sstream-inst 20 \
+	string-inst 11 \
+	string-inst 17 \
+	string-inst 20
 
 BUILDSYMLINKS+=	\
-	${GLIBCXX_SRCDIR}/src/c++${_V1}/${_N}.cc c${_V1}-${_N}.cc
-BUILDSYMLINKS+=	\
-	${GLIBCXX_SRCDIR}/src/c++${_V2}/${_N}.cc c${_V2}-${_N}.cc
+	${GLIBCXX_SRCDIR}/src/c++${_V}/${_N}.cc c${_V}-${_N}.cc
 
 .endfor
 

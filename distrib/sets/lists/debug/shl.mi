@@ -112,10 +112,10 @@
 ./usr/libdata/debug/usr/lib/libfido2.so.5.1.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libform.so.8.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libgcc_s.so.1.0.debug		comp-sys-debug	debug,compatfile,gcc
-./usr/libdata/debug/usr/lib/libgfortran.so.5.0.debug		comp-sys-debug	debug,compatfile,gcc=16
+./usr/libdata/debug/usr/lib/libgfortran.so.5.1.debug		comp-sys-debug	debug,compatfile,gcc=16
 ./usr/libdata/debug/usr/lib/libgnuctf.so.3.0.debug		comp-sys-debug	debug,compatfile,binutils=247
 ./usr/libdata/debug/usr/lib/libgnumalloc.so.1.0.debug		comp-sys-debug	debug,compatfile
-./usr/libdata/debug/usr/lib/libgomp.so.2.3.debug		comp-sys-debug	debug,compatfile,gcc=16
+./usr/libdata/debug/usr/lib/libgomp.so.2.4.debug		comp-sys-debug	debug,compatfile,gcc=16
 ./usr/libdata/debug/usr/lib/libgssapi.so.12.1.debug		comp-krb5-debug	debug,compatfile,kerberos
 ./usr/libdata/debug/usr/lib/libhdb.so.16.0.debug		comp-krb5-debug	debug,compatfile,kerberos
 ./usr/libdata/debug/usr/lib/libheimbase.so.2.0.debug		comp-krb5-debug	debug,compatfile,kerberos
@@ -288,7 +288,7 @@
 ./usr/libdata/debug/usr/lib/libsl.so.7.0.debug			comp-krb5-debug	debug,compatfile,kerberos
 ./usr/libdata/debug/usr/lib/libsqlite3.so.1.6.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libssl.so.16.0.debug		comp-crypto-debug	debug,compatfile
-./usr/libdata/debug/usr/lib/libstdc++.so.9.2.debug		comp-sys-debug	debug,compatfile,gcc=16,cxx,libstdcxx
+./usr/libdata/debug/usr/lib/libstdc++.so.9.3.debug		comp-sys-debug	debug,compatfile,gcc=16,cxx,libstdcxx
 ./usr/libdata/debug/usr/lib/libterminfo.so.2.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libtpm_unseal.so.2.0.debug		comp-tpm-debug	debug,compatfile,tpm
 ./usr/libdata/debug/usr/lib/libtre.so.1.0.debug			comp-sys-debug	debug,compatfile

@@ -70,7 +70,7 @@ get_libgcc () {
 	{
 		getvars $_PLATFORM/libgcc/Makefile \
 			enable_execute_stack \
-			unwind_header md_unwind_header \
+			unwind_header md_unwind_def_header md_unwind_header \
 			sfp_machine_header thread_header
 	}	| sanitise_includes \
 		| write_mk $_OUTDIRBASE/lib/lib$_subdir/arch/$_MACHINE_ARCH/gthr-defs.mk

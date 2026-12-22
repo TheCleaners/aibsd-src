@@ -1,0 +1,22 @@
+# Copyright (c) 2026 The aiBSD contributors
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# The C23 _BitInt functions of libgcc_s.  GCC 14 had the first six for
+# every machine; since then GCC lists them in the files of the systems
+# that use them, and NetBSD has none for most machines.  A name that the
+# library of a machine does not have is ignored.
+
+GCC_14.0.0 {
+  __mulbitint3
+  __divmodbitint4
+  __fixsfbitint
+  __fixdfbitint
+  __floatbitintsf
+  __floatbitintdf
+  __fixxfbitint
+  __fixtfbitint
+  __floatbitintbf
+  __floatbitinthf
+  __floatbitintxf
+  __floatbitinttf
+}

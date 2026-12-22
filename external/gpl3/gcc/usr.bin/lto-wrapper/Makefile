@@ -5,7 +5,9 @@ PROG=		lto-wrapper
 # XXX pullout from LTO_WRAPPER_OBJS
 SRCS=		lto-wrapper.cc \
 		collect-utils.cc \
-		ggc-none.cc
+		ggc-none.cc \
+		lockfile.cc \
+		lto-ltrans-cache.cc
 
 BINDIR=		/usr/libexec
 

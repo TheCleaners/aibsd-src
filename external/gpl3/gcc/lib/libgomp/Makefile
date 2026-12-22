@@ -32,7 +32,7 @@ CPPFLAGS+= \
 CFLAGS+=-pthread
 
 SHLIB_MAJOR=	2
-SHLIB_MINOR=	3
+SHLIB_MINOR=	4
 
 LDFLAGS+=	-Wl,--version-script,${DIST}/libgomp/libgomp.map
 

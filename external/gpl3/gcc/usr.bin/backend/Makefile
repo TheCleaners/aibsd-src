@@ -8,7 +8,7 @@ LIBISPRIVATE=	yes
 
 LIB=		backend
 
-SRCS=		${G_OBJS:S,analyzer/,,:S,rtl-ssa/,,} ${G_out_file:T} regsub.cc
+SRCS=		${G_OBJS:S,analyzer/,,:S,rtl-ssa/,,:S,sym-exec/,,} ${G_out_file:T} regsub.cc
 
 # XXX: something misses these.
 CLEANDIRFILES+=	${G_OBJS:.o=.d}
@@ -30,8 +30,6 @@ CPPFLAGS+=	-I${.CURDIR}/../../lib/libgcc/libgcov/arch/${GCC_MACHINE_ARCH}
 CPPFLAGS.cppdefault.cc+=	-DPREFIX=\"/usr\" \
 				-DNATIVE_SYSTEM_HEADER_DIR=\"${G_NATIVE_SYSTEM_HEADER_DIR}\"
 CPPFLAGS.lto-streamer-in.cc+=	-DTARGET_MACHINE=\"${MACHINE_GNU_PLATFORM}\"
-
-HOST_CXXFLAGS+=	-std=gnu++11
 
 HOST_LIBIBERTYOBJ!=	cd ${.CURDIR}/../host-libiberty && ${PRINTOBJDIR}
 
@@ -358,7 +356,7 @@ CLEANFILES+=	gen${f} gen${f}.lo
 
 # RTL based files
 .for f in attr.h attr-common.h codes.h config.h flags.h \
-	  automata.cc extract.cc output.cc peep.cc recog.cc \
+	  automata.cc extract.cc output.cc peep.cc \
 	  target-def.h
 insn-${f}: gen${f:R} ${G_md_file} insn-conditions.md
 	${_MKTARGET_CREATE}
@@ -370,6 +368,7 @@ CLEANFILES+=	insn-${f}
 # Third, there are some that emit multiple files.
 #
 # - genemit creates the insn-emit-*.cc files.
+# - genrecog creates the insn-recog-*.cc files and insn-recog.h.
 # - genmatch creates the {generic,gimple}-match-*.cc files.
 #
 # These are kind of ugly, but they suffice for correctness I think.
@@ -385,6 +384,22 @@ CLEANFILES+=	${file}.cc tmp-${file}.cc
 tmp-insn-emit-1.cc: genemit ${G_md_file} insn-conditions.md
 	${_MKTARGET_CREATE}
 	./genemit ${G_md_file} insn-conditions.md ${EMITARGS}
+
+.for file in ${G_OBJS:Minsn-recog*[0-9].o:S/.o//}
+${file}.cc: tmp-insn-recog-1.cc
+	${_MKTARGET_CREATE}
+	cp tmp-${file}.cc ${file}.cc
+${file}.o ${file}.d: insn-recog.h insn-codes.h insn-config.h \
+	insn-constants.h insn-flags.h tm-constrs.h
+RECOGARGS+=	-Otmp-${file}.cc
+CLEANFILES+=	${file}.cc tmp-${file}.cc
+.endfor
+CLEANFILES+=	insn-recog.h
+
+insn-recog.h: tmp-insn-recog-1.cc
+tmp-insn-recog-1.cc: genrecog ${G_md_file} insn-conditions.md
+	${_MKTARGET_CREATE}
+	./genrecog ${G_md_file} insn-conditions.md -Hinsn-recog.h ${RECOGARGS}
 
 .for f in generic gimple
 
@@ -529,8 +544,7 @@ vec.o: ${G_HASH_TABLE_H}
 ${_f}.o ${_f}.d: insn-attr-common.h insn-attr.h
 .endfor
 .for _f in insn-attrtab insn-automata insn-dfatab insn-emit insn-extract \
-	   insn-latencytab insn-opinit insn-output insn-peep insn-preds \
-	   insn-recog
+	   insn-latencytab insn-opinit insn-output insn-peep insn-preds
 ${_f}.o ${_f}.d: insn-codes.h insn-config.h insn-constants.h insn-flags.h
 .endfor
 .for _f in insn-enums insn-modes
@@ -605,6 +619,7 @@ CFLAGS+= -fno-exceptions -fno-rtti -fasynchronous-unwind-tables
 .PATH: ${DIST}/gcc/config
 .PATH: ${DIST}/gcc/analyzer
 .PATH: ${DIST}/gcc/rtl-ssa
+.PATH: ${DIST}/gcc/sym-exec
 .if ${MACHINE_CPU} == "aarch64"
 .PATH: ${DIST}/gcc/config/arm
 .endif

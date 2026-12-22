@@ -65,11 +65,13 @@ libgcc-std.ver:	${LIBGCC_STD_VER_IN}
 	${TOOL_SED}  -e 's/__PFX__/__/g' -e 's/__FIXPTPFX__/__/g' < ${LIBGCC_STD_VER_IN}  > ${.TARGET}.tmp
 	mv ${.TARGET}.tmp ${.TARGET}
 
-libgcc.map:	${LIBGCC_S_OBJS} ${G_SHLIB_MKMAP} ${G_SHLIB_MAPFILES}
+SHLIB_MAPFILES=	${G_SHLIB_MAPFILES} ${.CURDIR}/bitint.ver
+
+libgcc.map:	${LIBGCC_S_OBJS} ${G_SHLIB_MKMAP} ${SHLIB_MAPFILES}
 	{ \
 		${NM} ${G_SHLIB_NM_FLAGS} ${LIBGCC_S_OBJS}; \
 		echo %%; \
-		for f in ${G_SHLIB_MAPFILES}; do \
+		for f in ${SHLIB_MAPFILES}; do \
 			if [ -f ${.OBJDIR}/$${f} ]; then \
 				cat ${.OBJDIR}/$${f}; \
 			else \

@@ -9,7 +9,14 @@ LIBISPRIVATE=	yes
 LIB=		common
 
 .include "${.CURDIR}/defs.mk"
-SRCS=	${G_OBJS-libcommon:S/text-art\///:.o=.cc}
+
+# digraphs.cc is the name of two files, so those of custom-sarif-properties
+# get a prefix.
+SRCS=	${G_OBJS-libcommon:S/text-art\///:S/^diagnostics\///:S/^custom-sarif-properties\//sarif-properties-/:.o=.cc}
+.for _f in ${G_OBJS-libcommon:Mcustom-sarif-properties/*:T:R}
+BUILDSYMLINKS+=	${DIST}/gcc/custom-sarif-properties/${_f}.cc \
+		sarif-properties-${_f}.cc
+.endfor
 
 # XXX make sure this doesn't have more than it needs
 CPPFLAGS+=	-I${GCCARCH} -I${BACKENDOBJ} -I. \
@@ -39,4 +46,4 @@ HOST_CFLAGS:=	${HOST_CXXFLAGS}
 CC:=		${CXX}
 CFLAGS:=	${CXXFLAGS}
 
-.PATH: ${DIST}/gcc ${DIST}/gcc/text-art
+.PATH: ${DIST}/gcc ${DIST}/gcc/text-art ${DIST}/gcc/diagnostics

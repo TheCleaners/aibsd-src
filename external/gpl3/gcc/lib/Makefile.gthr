@@ -19,6 +19,11 @@ CONFIG_LINKS+= \
 	${G_unwind_header}		unwind.h
 .endif
 
+.if !empty(G_md_unwind_def_header)
+CONFIG_LINKS+= \
+	${G_md_unwind_def_header}	md-unwind-def.h
+.endif
+
 .if !empty(G_md_unwind_header)
 CONFIG_LINKS+= \
 	${G_md_unwind_header}		md-unwind-support.h
