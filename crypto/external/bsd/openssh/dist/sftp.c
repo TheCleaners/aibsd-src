@@ -1142,7 +1142,7 @@ do_df(struct sftp_conn *conn, const char *path, int hflag, int iflag)
 	struct sftp_statvfs st;
 	char s_used[FMT_SCALED_STRSIZE], s_avail[FMT_SCALED_STRSIZE];
 	char s_root[FMT_SCALED_STRSIZE], s_total[FMT_SCALED_STRSIZE];
-	char s_icapacity[16], s_dcapacity[16];
+	char s_icapacity[24], s_dcapacity[24];
 
 	if (sftp_statvfs(conn, path, &st, 1) == -1)
 		return -1;

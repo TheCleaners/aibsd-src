@@ -13,6 +13,8 @@ USE_BUILTIN_REGEX?=no
 
 WARNS=	5
 
+COPTS.delete.c+=	${CC_WNO_ARRAY_BOUNDS} ${CC_WNO_STRINGOP_OVERFLOW} \
+			${${ACTIVE_CC} == "gcc":? -Wno-restrict :}
 COPTS.exf.c+=		-Wno-format-nonliteral
 COPTS.msg.c+=		-Wno-format-nonliteral
 .if ${USE_WIDECHAR} != "yes"

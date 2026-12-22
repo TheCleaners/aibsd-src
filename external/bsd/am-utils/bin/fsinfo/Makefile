@@ -16,6 +16,7 @@ YPREFIX.fsi_gram.y =	fsi_
 LPREFIX.fsi_lex.l =	fsi_
 
 CWARNFLAGS.clang+=	-Wno-unneeded-internal-declaration
+COPTS.wr_bparam.c+=	-Wno-error=unused-but-set-variable
 
 FSINFOOBJDIR!=cd ${.CURDIR} && ${PRINTOBJDIR}
 

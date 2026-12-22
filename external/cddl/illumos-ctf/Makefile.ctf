@@ -54,7 +54,7 @@ ILLUMOS_CTF_LIBPATH=	${ILLUMOS_CTF_DIST}/common/ctf \
 # Imported code; its warnings are illumos's and libbpf's to fix.
 CWARNFLAGS+=	-Wno-unknown-pragmas -Wno-sign-compare \
 		-Wno-missing-prototypes -Wno-char-subscripts -Wno-format
-CWARNFLAGS+=	${CC_WNO_MAYBE_UNINITIALIZED}
+CWARNFLAGS+=	${CC_WNO_MAYBE_UNINITIALIZED} -Wno-unused-but-set-variable
 WARNS?=		1
 
 # libbpf does arithmetic on void pointers (a GNU C extension).

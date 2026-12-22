@@ -467,7 +467,8 @@ COPTS.archive_acl.c+=				${CC_WNO_IMPLICIT_FALLTHROUGH}
 COPTS.archive_read.c+=				${CC_WNO_IMPLICIT_FALLTHROUGH}
 COPTS.archive_read_support_format_7zip.c+=	${CC_WNO_IMPLICIT_FALLTHROUGH}
 COPTS.archive_read_support_format_mtree.c+=	${CC_WNO_IMPLICIT_FALLTHROUGH}
-COPTS.archive_read_support_format_rar5.c+=	${CC_WNO_MAYBE_UNINITIALIZED}
+COPTS.archive_read_support_format_rar.c+=	${CC_WNO_STRINGOP_OVERFLOW}
+COPTS.archive_read_support_format_rar5.c+=	${CC_WNO_MAYBE_UNINITIALIZED} ${CC_WNO_STRINGOP_OVERFLOW}
 COPTS.target.c+=				${CC_WNO_STRINGOP_TRUNCATION}
 COPTS.archive_write_set_format_iso9660.c+=	${CC_WNO_STRINGOP_TRUNCATION}
 COPTS.archive_hmac.c+=	-Wno-error=deprecated-declarations

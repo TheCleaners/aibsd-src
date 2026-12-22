@@ -1990,10 +1990,10 @@ static char *nawk_convert(const char *s, int (*fun_c)(int),
 		 * Reset internal state here too.
 		 * Assign result to avoid a compiler warning. (Casting to void
 		 * doesn't work.)
-		 * Increment said variable to avoid a different warning.
+		 * Read said variable to avoid a different warning.
 		 */
 		unused = wctomb(NULL, L'\0');
-		unused++;
+		(void)unused;
 
 		ps   = s;
 		pbuf = buf;

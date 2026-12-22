@@ -14,4 +14,6 @@ CPPFLAGS+=	-I${DIST}
 LDADD+=		-lrpcsvc
 DPADD+=		${LIBRPCSVC}
 
+COPTS.hlfsd.c+=	-Wno-error=unused-but-set-variable
+
 .include <bsd.prog.mk>

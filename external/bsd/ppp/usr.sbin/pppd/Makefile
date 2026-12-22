@@ -73,5 +73,6 @@ COPTS.${f}.c+=	-Wno-pointer-sign
 CWARNFLAGS.clang+=	-Wno-tautological-compare
 
 COPTS.session.c+=	${CC_WNO_STRINGOP_TRUNCATION}
+COPTS.ipv6cp.c+=	-Wno-error=unused-but-set-variable
 
 .include <bsd.prog.mk>

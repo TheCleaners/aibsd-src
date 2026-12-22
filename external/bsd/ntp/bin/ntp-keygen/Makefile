@@ -22,6 +22,7 @@ CPPFLAGS+=-I${IDIST}/include -I${IDIST}/sntp/libopts
 
 COPTS.ntp-keygen.c+=	${${ACTIVE_CC} == "gcc" && ${HAVE_GCC:U0} == 8:? -Wno-error=restrict :}
 COPTS.ntp-keygen.c+=	-Wno-error=deprecated-declarations
+COPTS.ntp-keygen.c+=	-Wno-error=unused-but-set-variable
 
 CLEANFILES+=${MAN}
 
