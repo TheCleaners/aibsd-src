@@ -141,7 +141,7 @@ The supported mk.conf(5) make variables are:
 	TOOLDIR, USETOOLS, USE_FORT, USE_HESIOD, USE_INET6, USE_JEMALLOC,
 	USE_KERBEROS, USE_LDAP, USE_LIBCSANITIZER, USE_PAM, USE_PIGZGZIP,
 	USE_SANITIZER, USE_SKEY, USE_SSP, USE_XZ_SETS, USE_YP, X11MOTIFPATH,
-	X11SRCDIR.
+	X11SRCDIR, X86_64_LEVEL.
 
 The obsolete mk.conf(5) make variables are:
 
@@ -383,6 +383,18 @@ X11SRCDIR	Directory containing the modular Xorg source.  If
 
 		Default: ${NETBSDSRCDIR}/../xsrc, if that exists; otherwise
 		"/usr/xsrc".
+
+X86_64_LEVEL	The x86-64 psABI level that the 64-bit userland of ports
+		with a MACHINE_ARCH of x86_64 is built for: 1 is every
+		amd64 processor, 2 adds SSE4.2, 3 adds AVX2, BMI and FMA,
+		4 adds AVX-512.  Programs die with SIGILL on a processor
+		below the level.  The kernel, its modules, the boot loaders,
+		the rump kernels and the 32-bit libraries do not change.
+
+		Objects are not rebuilt when this changes: use a clean
+		object directory.
+
+		Default: 1
 
 X11SRCDIR.local The path to the local X11 src tree.  [${X11SRCDIR}/local]
 

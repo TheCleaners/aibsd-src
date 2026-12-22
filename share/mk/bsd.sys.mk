@@ -252,6 +252,20 @@ CPUFLAGS+=	-Wa,--fatal-warnings
 #.if ${MACHINE_MIPS64} && defined(MKPIC) && ${MKPIC} == "no"
 #CPUFLAGS+=	-mno-abicalls -fno-PIC
 #.endif
+
+# X86_64_LEVEL: the x86-64 psABI level the 64-bit userland is built for.
+# Not for anything under sys/ (kernel, modules, boot loaders, rump), which
+# must run, or at least start, on any amd64 processor, nor for the 32-bit
+# libraries, which choose their own (compat/amd64/i386/bsd.i386.mk).
+.if ${MACHINE_ARCH} == "x86_64" && ${X86_64_LEVEL:U1} != "1"
+.  if empty(X86_64_LEVEL:M[234])
+.    error X86_64_LEVEL must be 1, 2, 3 or 4, not "${X86_64_LEVEL}"
+.  endif
+.  if !defined(NOX86_64_LEVEL) && !defined(_COMPAT_AMD64_I386_MARCH_) && \
+      empty(.CURDIR:M${NETBSDSRCDIR}/sys/*)
+CPUFLAGS+=	-march=x86-64-v${X86_64_LEVEL} -mtune=generic
+.  endif
+.endif
 CFLAGS+=	${CPUFLAGS}
 AFLAGS+=	${CPUFLAGS}
 

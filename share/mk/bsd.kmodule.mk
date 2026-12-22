@@ -27,6 +27,7 @@ CTFMFLAGS+=    -g
 .endif
 .endif
 
+NOX86_64_LEVEL=	# built for any amd64 processor
 .include <bsd.sys.mk>
 
 ##### Basic targets

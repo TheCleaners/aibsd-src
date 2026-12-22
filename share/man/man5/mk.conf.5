@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 5, 2026
+.Dd December 21, 2026
 .Dt MK.CONF 5
 .Os
 .\" turn off hyphenation
@@ -3122,6 +3122,35 @@ The main modular Xorg source is found in
 .Sy NETBSDSRCDIR Ns Pa /../xsrc ,
 if that exists; otherwise
 .Dq Pa /usr/xsrc .
+.
+.It Sy X86_64_LEVEL
+The x86-64 psABI level that the 64-bit userland is built for, on
+ports whose
+.Dq Sy MACHINE_ARCH
+is
+.Sy x86_64 :
+.Bl -tag -width "1" -compact
+.It Sy 1
+every amd64 processor
+.It Sy 2
+adds SSE3, SSSE3, SSE4.1, SSE4.2 and POPCNT
+.It Sy 3
+adds AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT and MOVBE
+.It Sy 4
+adds AVX-512F, BW, CD, DQ and VL
+.El
+.Pp
+Programs built for a level above the processor's die with
+.Dv SIGILL .
+Those built later against the installed static libraries need the
+level too.
+The kernel, its modules, the boot loaders, the rump kernels and the
+32-bit compatibility libraries are the same at every level.
+.Pp
+Objects are not rebuilt when the level changes: use a clean object
+directory.
+.DFLT
+.Sy 1 .
 .
 .El
 .

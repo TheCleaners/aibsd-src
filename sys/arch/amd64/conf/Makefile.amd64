@@ -21,6 +21,7 @@ MACHINE_ARCH=x86_64
 USETOOLS?=	no
 NEED_OWN_INSTALL_TARGET?=no
 NOSANITIZER=
+NOX86_64_LEVEL=	# the kernel starts on any amd64 processor
 .include <bsd.init.mk>
 
 USE_SSP_DEFAULT=yes
