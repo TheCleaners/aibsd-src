@@ -140,7 +140,7 @@ int
 igc_get_phy_id(struct igc_hw *hw)
 {
 	struct igc_phy_info *phy = &hw->phy;
-	uint16_t phy_id;
+	uint16_t phy_id = 0;	/* igc_null_read_reg leaves it alone */
 	int ret_val = IGC_SUCCESS;
 
 	DEBUGFUNC("igc_get_phy_id");
