@@ -21,6 +21,10 @@ CFLAGS+=	-DEFIBOOT_ALIGN=0x1000000
 CFLAGS+=	-DEFIBOOT_MODULE_MACHINE=\"evbarm\"
 #CPPFLAGS.efifdt.c+=   -Wconversion
 LDFLAGS+=	-N -EL
+# gnu-efi's script with named program headers (no PT_PHDR); the loader
+# is one read-write-execute segment by design.
+LDSCRIPT=	${.CURDIR}/efiboot.lds
+LDFLAGS+=	--no-warn-rwx-segments
 
 .include "${.CURDIR}/../Makefile.efiboot"
 
