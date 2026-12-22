@@ -173,6 +173,15 @@ mmap_write_body() {
 	atf_check -s exit:0 -o empty -e empty \
 	    $(atf_get_srcdir)/h_tools mmapwrite a 3
 
+	# Also a store to a page the first one only mapped along.  Twice:
+	# the first time the pages are still modified, by dd.
+	atf_check -s exit:0 -o empty -e ignore \
+	    dd if=/dev/zero of=b bs=64k count=1
+	atf_check -s exit:0 -o empty -e empty \
+	    $(atf_get_srcdir)/h_tools mmapwrite b 3
+	atf_check -s exit:0 -o empty -e empty \
+	    $(atf_get_srcdir)/h_tools mmapwrite b 3
+
 	test_unmount
 }
 

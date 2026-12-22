@@ -286,6 +286,7 @@ mmapwrite_main(int argc, char **argv)
 {
 	struct stat before, after;
 	char *p;
+	size_t pgsz = sysconf(_SC_PAGESIZE), npages;
 	int cycles = 1, fd;
 
 	if (argc != 2 && argc != 3)
@@ -294,17 +295,32 @@ mmapwrite_main(int argc, char **argv)
 		cycles = atoi(argv[2]);
 	if ((fd = open(argv[1], O_RDWR)) == -1)
 		err(EXIT_FAILURE, "open");
-	p = mmap(NULL, 1, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (fstat(fd, &before) == -1)
+		err(EXIT_FAILURE, "fstat");
+	if ((npages = howmany((size_t)before.st_size, pgsz)) == 0)
+		errx(EXIT_FAILURE, "empty file");
+	p = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd, 0);
 	if (p == MAP_FAILED)
 		err(EXIT_FAILURE, "mmap");
+	/*
+	 * Once: read, then store, in two accesses on every machine; the
+	 * read must not leave the page writable.  More often: store only,
+	 * and to one page after the other, for the first store may have
+	 * mapped the neighbours too.
+	 */
+	if (cycles == 1)
+		(void)*(volatile char *)p;
 	for (int i = 0; i < cycles; i++) {
+		volatile char *q = p + (i % npages) * pgsz;
+
 		if (i > 0) {
 			sleep(1);
 			if (fstat(fd, &before) == -1)
 				err(EXIT_FAILURE, "fstat");
 		}
-		p[0] ^= 1;
-		if (msync(p, 1, MS_SYNC) == -1)
+		*q = 'a' + i % 26;
+		if (msync(p, npages * pgsz, MS_SYNC) == -1)
 			err(EXIT_FAILURE, "msync");
 		if (i == 0)
 			continue;
@@ -315,7 +331,7 @@ mmapwrite_main(int argc, char **argv)
 		if (timespeccmp(&after.st_mtim, &before.st_mtim, <=))
 			errx(EXIT_FAILURE, "cycle %d: st_mtime not updated", i + 1);
 	}
-	munmap(p, 1);
+	munmap(p, npages * pgsz);
 	close(fd);
 	return EXIT_SUCCESS;
 }
