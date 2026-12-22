@@ -5031,6 +5031,7 @@
 ./usr/tests/usr.bin/c++/t_fuzzer_simple			tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/c++/t_fuzzer_timeout		tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/c++/t_hello				tests-usr.bin-tests	compattestfile,atf,cxx
+./usr/tests/usr.bin/c++/t_libstdcxx				tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/c++/t_msan_allocated_memory		tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/c++/t_msan_check_mem		tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/c++/t_msan_free			tests-usr.bin-tests	compattestfile,atf,cxx

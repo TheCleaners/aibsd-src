@@ -26,6 +26,7 @@ TESTS_SH+=	t_call_once
 TESTS_SH+=	t_call_once2
 TESTS_SH+=	t_cxxruntime
 TESTS_SH+=	t_hello
+TESTS_SH+=	t_libstdcxx
 TESTS_SH+=	t_pthread_once
 TESTS_SH+=	t_static_destructor
 
