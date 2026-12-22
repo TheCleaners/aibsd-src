@@ -344,6 +344,13 @@ fillpipebuf(int writefd)
 		n += (size_t)nwrit;
 	}
 	ATF_CHECK_EQ_MSG(errno, EAGAIN, "errno=%d", errno);
+	/*
+	 * Less than a whole buffer may still fit (a stream socket with
+	 * the mbufs of 32-bit ports): fill it to the last byte.
+	 */
+	while ((nwrit = write(writefd, buf, 1)) != -1)
+		n += (size_t)nwrit;
+	ATF_CHECK_EQ_MSG(errno, EAGAIN, "errno=%d", errno);
 	RL(fcntl(writefd, F_SETFL, flags));
 	fprintf(stderr, "filled %d with %zu bytes\n", writefd, n);
 }
