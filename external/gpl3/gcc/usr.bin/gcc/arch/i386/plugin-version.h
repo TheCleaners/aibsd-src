@@ -4,13 +4,13 @@
 
 #include "configargs.h"
 
-#define GCCPLUGIN_VERSION_MAJOR   14
-#define GCCPLUGIN_VERSION_MINOR   4
+#define GCCPLUGIN_VERSION_MAJOR   16
+#define GCCPLUGIN_VERSION_MINOR   2
 #define GCCPLUGIN_VERSION_PATCHLEVEL   0
 #define GCCPLUGIN_VERSION  (GCCPLUGIN_VERSION_MAJOR*1000 + GCCPLUGIN_VERSION_MINOR)
 
-static char basever[] = "14.4.0";
-static char datestamp[] = "20260626";
+static char basever[] = "16.2.0";
+static char datestamp[] = "20260807";
 static char devphase[] = "";
 static char revision[] = "";
 

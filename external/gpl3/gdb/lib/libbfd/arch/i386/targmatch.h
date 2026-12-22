@@ -15,7 +15,7 @@
     
 #if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_le_vec)
 
-{ "aarch64-*-elf", NULL },{ "aarch64-*-rtems*", NULL },{ "aarch64-*-genode*",
+{ "aarch64-*-elf", NULL },{ "aarch64-*-linux*", NULL },{ "aarch64-*-netbsd*", NULL },{ "aarch64-*-gnu*", NULL },{ "aarch64-*-nto*", NULL },{ "aarch64-*-rtems*", NULL },{ "aarch64-*-genode*",
 &aarch64_elf64_le_vec },
 #endif
 
@@ -34,7 +34,7 @@
     
 #if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_be_vec)
 
-{ "aarch64_be-*-elf",
+{ "aarch64_be-*-elf", NULL },{ "aarch64_be-*-linux*", NULL },{ "aarch64_be-*-netbsd*",
 &aarch64_elf64_be_vec },
 #endif
 
@@ -43,25 +43,7 @@
     
 #if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_le_vec)
 
-{ "aarch64-*-freebsd*",
-&aarch64_elf64_le_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_le_vec)
-
-{ "aarch64-*-openbsd*",
-&aarch64_elf64_le_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_le_vec)
-
-{ "aarch64-*-fuchsia*",
+{ "aarch64-*-freebsd*", NULL },{ "aarch64-*-openbsd*", NULL },{ "aarch64-*-fuchsia*", NULL },{ "aarch64-*-phoenix*",
 &aarch64_elf64_le_vec },
 #endif
 
@@ -72,24 +54,6 @@
 
 { "aarch64-*-haiku*",
 &aarch64_elf64_le_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_le_vec)
-
-{ "aarch64-*-linux*", NULL },{ "aarch64-*-netbsd*", NULL },{ "aarch64-*-nto*", NULL },{ "aarch64-*-gnu*",
-&aarch64_elf64_le_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_aarch64_elf64_be_vec)
-
-{ "aarch64_be-*-linux*", NULL },{ "aarch64_be-*-netbsd*",
-&aarch64_elf64_be_vec },
 #endif
 
 
@@ -149,41 +113,6 @@
 
 
     
-#if !defined (SELECT_VECS) || defined (HAVE_amdgcn_elf64_le_vec)
-
-{ "amdgcn-*-*",
-&amdgcn_elf64_le_vec },
-#endif
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_ia64_elf64_le_vec)
-
-{ "ia64*-*-freebsd*", NULL },{ "ia64*-*-netbsd*", NULL },{ "ia64*-*-linux-*", NULL },{ "ia64*-*-elf*", NULL },{ "ia64*-*-kfreebsd*-gnu",
-&ia64_elf64_le_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_ia64_elf32_hpux_be_vec)
-
-{ "ia64*-*-hpux*",
-&ia64_elf32_hpux_be_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_ia64_elf64_vms_vec)
-
-{ "ia64*-*-*vms*",
-&ia64_elf64_vms_vec },
-#endif
-
-
-
-    
 #endif /* BFD64 */
 
 #if !defined (SELECT_VECS) || defined (HAVE_am33_elf32_linux_vec)
@@ -193,6 +122,17 @@
 #endif
 
     
+
+#ifdef BFD64
+#if !defined (SELECT_VECS) || defined (HAVE_amdgcn_elf64_le_vec)
+
+{ "amdgcn-*-*",
+&amdgcn_elf64_le_vec },
+#endif
+
+
+    
+#endif /* BFD64 */
 
 #if !defined (SELECT_VECS) || defined (HAVE_arc_elf32_be_vec)
 
@@ -350,6 +290,18 @@
 
     
 
+#ifdef BFD64
+#if !defined (SELECT_VECS) || defined (HAVE_bpf_elf64_le_vec)
+
+{ "bpf-*-none",
+&bpf_elf64_le_vec },
+#endif
+
+
+
+    
+#endif
+
 #if !defined (SELECT_VECS) || defined (HAVE_tic30_coff_vec)
 
 { "c30-*-*coff*", NULL },{ "tic30-*-*coff*",
@@ -389,9 +341,31 @@
 
 #if !defined (SELECT_VECS) || defined (HAVE_cris_aout_vec)
 
-{ "cris-*-*", NULL },{ "crisv32-*-*",
+{ "cris-*-*aout*",
 &cris_aout_vec },
 #endif
+
+
+
+
+    
+
+#if !defined (SELECT_VECS) || defined (HAVE_cris_elf32_vec)
+
+{ "cris-*-linux-*", NULL },{ "crisv32-*-linux-*",
+&cris_elf32_vec },
+#endif
+
+
+
+    
+
+#if !defined (SELECT_VECS) || defined (HAVE_cris_elf32_us_vec)
+
+{ "cris-*-*", NULL },{ "crisv32-*-*",
+&cris_elf32_us_vec },
+#endif
+
 
 
 
@@ -423,15 +397,6 @@
 
     
 
-#if !defined (SELECT_VECS) || defined (HAVE_dlx_elf32_be_vec)
-
-{ "dlx-*-elf*",
-&dlx_elf32_be_vec },
-#endif
-
-
-    
-
 #if !defined (SELECT_VECS) || defined (HAVE_d30v_elf32_vec)
 
 { "d30v-*-*",
@@ -440,17 +405,14 @@
 
     
 
-#ifdef BFD64
-#if !defined (SELECT_VECS) || defined (HAVE_bpf_elf64_le_vec)
+#if !defined (SELECT_VECS) || defined (HAVE_dlx_elf32_be_vec)
 
-{ "bpf-*-none",
-&bpf_elf64_le_vec },
+{ "dlx-*-elf*",
+&dlx_elf32_be_vec },
 #endif
-
 
 
     
-#endif
 
 #if !defined (SELECT_VECS) || defined (HAVE_epiphany_elf32_vec)
 
@@ -495,19 +457,10 @@
 
     
 
-#if !defined (SELECT_VECS) || defined (HAVE_moxie_elf32_be_vec)
+#if !defined (SELECT_VECS) || defined (HAVE_ft32_elf32_vec)
 
-{ "moxie-*-elf", NULL },{ "moxie-*-rtems*", NULL },{ "moxie-*-uclinux",
-&moxie_elf32_be_vec },
-#endif
-
-
-    
-
-#if !defined (SELECT_VECS) || defined (HAVE_moxie_elf32_le_vec)
-
-{ "moxie-*-moxiebox*",
-&moxie_elf32_le_vec },
+{ "ft32*-*-*",
+&ft32_elf32_vec },
 #endif
 
     
@@ -600,9 +553,18 @@
 
     
 
+#if !defined (SELECT_VECS) || defined (HAVE_iamcu_elf32_vec)
+
+{ "i[3-7]86-*-elfiamcu*",
+&iamcu_elf32_vec },
+#endif
+
+
+
+    
 #if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
 
-{ "i[3-7]86-*-elf*", NULL },{ "i[3-7]86-*-rtems*", NULL },{ "i[3-7]86-*-genode*",
+{ "i[3-7]86-*-elf*", NULL },{ "i[3-7]86-*-genode*", NULL },{ "i[3-7]86-*-nto*", NULL },{ "i[3-7]86-*-rtems*", NULL },{ "i[3-7]86-*-rdos*",
 &i386_elf32_vec },
 #endif
 
@@ -618,39 +580,11 @@
 
 
     
-#ifdef BFD64
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_sol2_vec)
-
-{ "x86_64-*-solaris2*",
-&i386_elf32_sol2_vec },
-#endif
-
-
-
-    
-#endif
 #if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
 
-{ "i[3-7]86-*-nto*",
+{ "i[3-7]86-*-dicos*", NULL },{ "i[3-7]86-*-dragonfly*", NULL },{ "i[3-7]86-*-netbsd*", NULL },{ "i[3-7]86-*-knetbsd*-gnu", NULL },{ "i[3-7]86-*-redox*",
 &i386_elf32_vec },
 #endif
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-aros*",
-&i386_elf32_vec },
-#endif
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-dicos*",
-&i386_elf32_vec },
-#endif
-
 
 
     
@@ -680,15 +614,6 @@
 
 
     
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-dragonfly*",
-&i386_elf32_vec },
-#endif
-
-
-
-    
 #if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_fbsd_vec)
 
 { "i[3-7]86-*-freebsd*", NULL },{ "i[3-7]86-*-kfreebsd*-gnu",
@@ -696,23 +621,6 @@
 #endif
 
 
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-netbsd*", NULL },{ "i[3-7]86-*-knetbsd*-gnu",
-&i386_elf32_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-openbsd*",
-&i386_elf32_vec },
-#endif
 
 
     
@@ -727,126 +635,6 @@
     
 #if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
 
-{ "i[3-7]86-*-redox*",
-&i386_elf32_vec },
-#endif
-
-
-
-    
-#ifdef BFD64
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_mach_o_vec)
-
-{ "x86_64-*-darwin*",
-&x86_64_mach_o_vec },
-#endif
-
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-dicos*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-elf*", NULL },{ "x86_64-*-rtems*", NULL },{ "x86_64-*-fuchsia", NULL },{ "x86_64-*-genode*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-dragonfly*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_fbsd_vec)
-
-{ "x86_64-*-freebsd*", NULL },{ "x86_64-*-kfreebsd*-gnu",
-&x86_64_elf64_fbsd_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-haiku*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-netbsd*", NULL },{ "x86_64-*-openbsd*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-linux-*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_pe_vec)
-
-{ "x86_64-*-mingw*", NULL },{ "x86_64-*-pe", NULL },{ "x86_64-*-pep", NULL },{ "x86_64-*-cygwin",
-&x86_64_pe_vec },
-#endif
-
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-rdos*",
-&x86_64_elf64_vec },
-#endif
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-redox*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
-
-{ "x86_64-*-gnu*",
-&x86_64_elf64_vec },
-#endif
-
-
-
-    
-#endif
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
 { "i[3-7]86-*-lynxos*",
 &i386_elf32_vec },
 #endif
@@ -855,10 +643,9 @@
     
 #if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
 
-{ "i[3-7]86-*-gnu*",
+{ "i[3-7]86-*-aros*", NULL },{ "i[3-7]86-*-gnu*", NULL },{ "i[3-7]86-*-openbsd*", NULL },{ "i[3-6]86-*-phoenix*",
 &i386_elf32_vec },
 #endif
-
 
     
 #if !defined (SELECT_VECS) || defined (HAVE_i386_aout_vec)
@@ -872,22 +659,6 @@
 #if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
 
 { "i[3-7]86-*-moss*",
-&i386_elf32_vec },
-#endif
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_pe_vec)
-
-{ "i[3-7]86-*-beospe*",
-&i386_pe_vec },
-#endif
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-beos*",
 &i386_elf32_vec },
 #endif
 
@@ -908,14 +679,6 @@
 #endif
 
 
-
-
-    
-#if !defined (SELECT_VECS) || defined (HAVE_i386_elf32_vec)
-
-{ "i[3-7]86-*-rdos*",
-&i386_elf32_vec },
-#endif
 
 
     
@@ -946,6 +709,36 @@
 
     
 
+#ifdef BFD64
+#if !defined (SELECT_VECS) || defined (HAVE_ia64_elf64_le_vec)
+
+{ "ia64*-*-freebsd*", NULL },{ "ia64*-*-netbsd*", NULL },{ "ia64*-*-linux-*", NULL },{ "ia64*-*-elf*", NULL },{ "ia64*-*-kfreebsd*-gnu",
+&ia64_elf64_le_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_ia64_elf32_hpux_be_vec)
+
+{ "ia64*-*-hpux*",
+&ia64_elf32_hpux_be_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_ia64_elf64_vms_vec)
+
+{ "ia64*-*-*vms*",
+&ia64_elf64_vms_vec },
+#endif
+
+
+
+    
+#endif /* BFD64 */
+
 #if !defined (SELECT_VECS) || defined (HAVE_ip2k_elf32_vec)
 
 { "ip2k-*-elf",
@@ -964,16 +757,6 @@
     
 
 #ifdef BFD64
-#if !defined (SELECT_VECS) || defined (HAVE_kvx_elf64_vec)
-
-{ "kvx-*-linux*",
-&kvx_elf64_vec },
-#endif
-
-
-
-    
-
 #if !defined (SELECT_VECS) || defined (HAVE_kvx_elf64_vec)
 
 { "kvx-*-*",
@@ -1002,6 +785,28 @@
 
 
     
+
+#ifdef BFD64
+#if !defined (SELECT_VECS) || defined (HAVE_loongarch_elf32_vec)
+
+{ "loongarch32-*",
+&loongarch_elf32_vec },
+#endif
+
+
+
+    
+
+#if !defined (SELECT_VECS) || defined (HAVE_loongarch_elf64_vec)
+
+{ "loongarch64-*",
+&loongarch_elf64_vec },
+#endif
+
+
+
+    
+#endif
 
 #if !defined (SELECT_VECS) || defined (HAVE_m32c_elf32_vec)
 
@@ -1084,13 +889,6 @@
 
     
 
-#if !defined (SELECT_VECS) || defined (HAVE_s12z_elf32_vec)
-
-{ "s12z-*-*",
-&s12z_elf32_vec },
-#endif
-
-    
 #if !defined (SELECT_VECS) || defined (HAVE_mcore_elf32_be_vec)
 
 { "mcore-*-elf",
@@ -1407,6 +1205,7 @@
 
     
 #endif
+
 #if !defined (SELECT_VECS) || defined (HAVE_mn10200_elf32_vec)
 
 { "mn10200-*-*",
@@ -1425,10 +1224,19 @@
 
     
 
-#if !defined (SELECT_VECS) || defined (HAVE_mt_elf32_vec)
+#if !defined (SELECT_VECS) || defined (HAVE_moxie_elf32_be_vec)
 
-{ "mt-*-elf",
-&mt_elf32_vec },
+{ "moxie-*-elf", NULL },{ "moxie-*-rtems*", NULL },{ "moxie-*-uclinux",
+&moxie_elf32_be_vec },
+#endif
+
+
+    
+
+#if !defined (SELECT_VECS) || defined (HAVE_moxie_elf32_le_vec)
+
+{ "moxie-*-moxiebox*",
+&moxie_elf32_le_vec },
 #endif
 
     
@@ -1439,6 +1247,14 @@
 &msp430_elf32_vec },
 #endif
 
+
+    
+
+#if !defined (SELECT_VECS) || defined (HAVE_mt_elf32_vec)
+
+{ "mt-*-elf",
+&mt_elf32_vec },
+#endif
 
     
 
@@ -1591,7 +1407,7 @@
 
 #if !defined (SELECT_VECS) || defined (HAVE_rs6000_xcoff_vec)
 
-{ "powerpc-*-aix*", NULL },{ "powerpc-*-beos*", NULL },{ "rs6000-*-*",
+{ "powerpc-*-aix*", NULL },{ "rs6000-*-*",
 &rs6000_xcoff_vec },
 #endif
 
@@ -1658,8 +1474,7 @@
 #if !defined (SELECT_VECS) || defined (HAVE_powerpc_elf32_vec)
 
 { "powerpc-*-*bsd*", NULL },{ "powerpc-*-elf*", NULL },{ "powerpc-*-sysv4*", NULL },{ "powerpc-*-eabi*", NULL },
-{ "powerpc-*-solaris2*", NULL },{ "powerpc-*-linux-*", NULL },{ "powerpc-*-rtems*", NULL },
-{ "powerpc-*-chorus*",
+{ "powerpc-*-linux-*", NULL },{ "powerpc-*-rtems*", NULL },{ "powerpc-*-chorus*",
 &powerpc_elf32_vec },
 #endif
 
@@ -1728,7 +1543,7 @@
 #if !defined (SELECT_VECS) || defined (HAVE_powerpc_elf32_le_vec)
 
 { "powerpcle-*-elf*", NULL },{ "powerpcle-*-sysv4*", NULL },{ "powerpcle-*-eabi*", NULL },
-{ "powerpcle-*-solaris2*", NULL },{ "powerpcle-*-linux-*", NULL },{ "powerpcle-*-vxworks*",
+{ "powerpcle-*-linux-*", NULL },{ "powerpcle-*-vxworks*",
 &powerpc_elf32_le_vec },
 #endif
 
@@ -1807,6 +1622,14 @@
 &rx_elf32_linux_le_vec },
 #endif
 
+
+    
+
+#if !defined (SELECT_VECS) || defined (HAVE_s12z_elf32_vec)
+
+{ "s12z-*-*",
+&s12z_elf32_vec },
+#endif
 
     
 
@@ -1961,21 +1784,21 @@
 
 
     
-
-
 #if !defined (SELECT_VECS) || defined (HAVE_sparc_elf32_sol2_vec)
 
-{ "sparc-*-solaris2.[0-6]", NULL },{ "sparc-*-solaris2.[0-6].*",
+{ "sparc-*-solaris2*",
 &sparc_elf32_sol2_vec },
 #endif
 
+
+
+
     
 #ifdef BFD64
+#if !defined (SELECT_VECS) || defined (HAVE_sparc_elf64_sol2_vec)
 
-#if !defined (SELECT_VECS) || defined (HAVE_sparc_elf32_sol2_vec)
-
-{ "sparc-*-solaris2*", NULL },{ "sparcv9-*-solaris2*", NULL },{ "sparc64-*-solaris2*",
-&sparc_elf32_sol2_vec },
+{ "sparcv9-*-solaris2*", NULL },{ "sparc64-*-solaris2*",
+&sparc_elf64_sol2_vec },
 #endif
 
 
@@ -2086,14 +1909,6 @@
 
     
 
-#if !defined (SELECT_VECS) || defined (HAVE_ft32_elf32_vec)
-
-{ "ft32*-*-*",
-&ft32_elf32_vec },
-#endif
-
-    
-
 #if !defined (SELECT_VECS) || defined (HAVE_v850_elf32_vec)
 
 { "v850*-*-*",
@@ -2157,6 +1972,100 @@
 
     
 
+#ifdef BFD64
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_mach_o_vec)
+
+{ "x86_64-*-darwin*",
+&x86_64_mach_o_vec },
+#endif
+
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
+
+{ "x86_64-*-dicos*", NULL },{ "x86_64-*-dragonfly*", NULL },{ "x86_64-*-haiku*", NULL },{ "x86_64-*-redox*",
+&x86_64_elf64_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_fbsd_vec)
+
+{ "x86_64-*-freebsd*", NULL },{ "x86_64-*-kfreebsd*-gnu",
+&x86_64_elf64_fbsd_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
+
+{ "x86_64-*-netbsd*", NULL },{ "x86_64-*-openbsd*",
+&x86_64_elf64_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
+
+{ "x86_64-*-linux-*",
+&x86_64_elf64_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_pe_vec)
+
+{ "x86_64-*-mingw*", NULL },{ "x86_64-*-pe", NULL },{ "x86_64-*-pep", NULL },{ "x86_64-*-cygwin",
+&x86_64_pe_vec },
+#endif
+
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
+
+{ "x86_64-*-rdos*",
+&x86_64_elf64_vec },
+#endif
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
+
+{ "x86_64-*-rtems*",
+&x86_64_elf64_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_sol2_vec)
+
+{ "x86_64-*-solaris2*",
+&x86_64_elf64_sol2_vec },
+#endif
+
+
+
+    
+#if !defined (SELECT_VECS) || defined (HAVE_x86_64_elf64_vec)
+
+{ "x86_64-*-elf*", NULL },{ "x86_64-*-fuchsia", NULL },{ "x86_64-*-genode*", NULL },{ "x86_64-*-gnu*",
+&x86_64_elf64_vec },
+#endif
+
+
+
+    
+#endif
+
 #if !defined (SELECT_VECS) || defined (HAVE_xgate_elf32_vec)
 
 { "xgate-*-*",
@@ -2209,26 +2118,4 @@
 
 
     
-
-#ifdef BFD64
-#if !defined (SELECT_VECS) || defined (HAVE_loongarch_elf32_vec)
-
-{ "loongarch32-*",
-&loongarch_elf32_vec },
-#endif
-
-
-
-    
-
-#if !defined (SELECT_VECS) || defined (HAVE_loongarch_elf64_vec)
-
-{ "loongarch64-*",
-&loongarch_elf64_vec },
-#endif
-
-
-
-    
-#endif
 
