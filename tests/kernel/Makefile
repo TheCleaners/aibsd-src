@@ -59,6 +59,7 @@ TESTS_SH+=	t_ps_strings
 TESTS_SH+=	t_setjmp
 .endif
 .if ${MKRUMP} != "no"
+TESTS_SH+=	t_sigcode
 TESTS_SH+=	t_simplehook
 .endif
 TESTS_SH+=	t_trapsignal

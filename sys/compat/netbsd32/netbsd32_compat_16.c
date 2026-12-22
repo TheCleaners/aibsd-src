@@ -85,15 +85,20 @@ compat_netbsd32_16_init(void)
 	emul_netbsd32.e_sigcode = netbsd32_sigcode;
 	emul_netbsd32.e_esigcode = netbsd32_esigcode;
 	emul_netbsd32.e_sigobject = &emul_netbsd32_object;
-	error = exec_sigcode_alloc(&emul_netbsd);
+	error = exec_sigcode_alloc(&emul_netbsd32);
 	if (error) {
 		emul_netbsd32.e_sigcode = NULL;
 		emul_netbsd32.e_esigcode = NULL;
 		emul_netbsd32.e_sigobject = NULL;
 	}
 	rw_exit(&exec_lock);
-	if (error)
+	if (error) {
+#ifdef __HAVE_MD_NETBSD32_SIGRETURN14
+		syscall_disestablish(&emul_netbsd32,
+		    netbsd32_kern_sig_16_syscalls);
+#endif
 		return error;
+	}
 	netbsd32_machdep_md_16_init();
 #endif
 	return 0;
@@ -134,7 +139,9 @@ compat_netbsd32_16_fini(void)
 
 #ifdef __HAVE_MD_NETBSD32_SIGCODE
 	rw_enter(&exec_lock, RW_WRITER);
-	exec_sigcode_free(&emul_netbsd);
+	/* Processes may still map the object; it goes with the last. */
+	exec_sigcode_free(&emul_netbsd32);
+	emul_netbsd32_object = NULL;
 	emul_netbsd32.e_sigcode = NULL;
 	emul_netbsd32.e_esigcode = NULL;
 	emul_netbsd32.e_sigobject = NULL;
