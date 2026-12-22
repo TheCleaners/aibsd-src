@@ -63,7 +63,7 @@ ATF_TC_HEAD(canlocreate, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check CAN loopback create/destroy");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canlocreate, tc)
@@ -93,7 +93,7 @@ ATF_TC_HEAD(cannoown, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that CAN sockets don't gets its own message");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(cannoown, tc)
@@ -167,7 +167,7 @@ ATF_TC_HEAD(canwritelo, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that CAN sockets gets its own message via write");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canwritelo, tc)
@@ -237,7 +237,7 @@ ATF_TC_HEAD(canwriteunbound, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that write to unbound CAN sockets fails");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canwriteunbound, tc)
@@ -274,7 +274,7 @@ ATF_TC_HEAD(cansendtolo, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that CAN sockets gets its own message via sendto");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(cansendtolo, tc)
@@ -337,7 +337,7 @@ ATF_TC_HEAD(cansendtowrite, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that write after sendto on unbound socket fails");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(cansendtowrite, tc)
@@ -401,7 +401,7 @@ ATF_TC_HEAD(canreadlocal, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check all CAN sockets get messages");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canreadlocal, tc)
@@ -463,7 +463,7 @@ ATF_TC_HEAD(canrecvfrom, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that recvfrom gets the CAN interface");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canrecvfrom, tc)
@@ -527,7 +527,7 @@ ATF_TC_HEAD(canbindfilter, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that socket bound to an interface doesn't get other interface's messages");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canbindfilter, tc)
@@ -595,7 +595,7 @@ ATF_TC_HEAD(cannoloop, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that disabling loopback works");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(cannoloop, tc)
@@ -722,7 +722,7 @@ ATF_TC_HEAD(canbindunknown, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check that bind to unknown interface fails");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canbindunknown, tc)

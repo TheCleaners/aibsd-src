@@ -28,7 +28,7 @@
 escape_key()
 {
 
-	echo $1 | sed 's/\+/\\+/g' | sed 's|\/|\\/|g'
+	echo $1 | sed 's/+/\\+/g' | sed 's|\/|\\/|g'
 }
 
 setup_servers()

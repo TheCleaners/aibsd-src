@@ -287,6 +287,8 @@ pppoe_sppp_filter_head()
 
 	atf_set "descr" "Test for a part of SPPP_FILTER"
 	atf_set "require.progs" "rump_server pppoectl"
+	# mostly waiting: over two minutes on a fast machine
+	atf_set "timeout" "900"
 }
 
 pppoe_sppp_filter_body()
