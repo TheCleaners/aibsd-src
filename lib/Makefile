@@ -121,6 +121,7 @@ SUBDIR+=	../external/lgpl3/gmp/lib/libgmp
 # Libraries that depend upon any listed previously
 # (and those that depend upon these [and ...])
 #
+SUBDIR+=	../external/bsd/zstd/lib
 #==================== 1st library dependency barrier ====================
 SUBDIR+=	.WAIT
 
@@ -174,7 +175,7 @@ SUBDIR+=	../external/gpl2/lvm2/lib	# depends on libprop
 .endif
 
 .if (${MKBINUTILS} != "no")
-SUBDIR+=	../external/gpl3/${EXTERNAL_BINUTILS_SUBDIR}/lib	# libbfd depends on libz
+SUBDIR+=	../external/gpl3/${EXTERNAL_BINUTILS_SUBDIR}/lib	# libbfd depends on libz, libzstd
 .endif
 
 .if (${MKLIBCXX} != "no")
@@ -188,7 +189,6 @@ SUBDIR+=	../external/gpl3/${EXTERNAL_GCC_SUBDIR}/lib/libsupc++
 
 SUBDIR+=	../external/mit/libcbor/lib
 
-SUBDIR+=	../external/bsd/zstd/lib
 #==================== 2nd library dependency barrier ====================
 SUBDIR+=	.WAIT
 
