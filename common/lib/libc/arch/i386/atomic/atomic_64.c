@@ -171,6 +171,7 @@ _atomic_cas_64_select(void)
 
 uint64_t __atomic_load_8(const volatile void *, int);
 void __atomic_store_8(volatile void *, uint64_t, int);
+void _sync_lock_release_64(volatile void *);
 /*
  * As GCC declares it (and as the common sources define the smaller
  * ones): the calls pass no `weak', but the arguments used come first.
@@ -194,6 +195,15 @@ __atomic_store_8(volatile void *ptr, uint64_t val, int memmodel __unused)
 	for (old = *p; (prev = atomic_cas_64(p, old, val)) != old; old = prev)
 		continue;
 }
+
+/* GCC calls this for an 8-byte __sync_lock_release(). */
+void
+_sync_lock_release_64(volatile void *ptr)
+{
+
+	__atomic_store_8(ptr, 0, __ATOMIC_RELEASE);
+}
+__strong_alias(__sync_lock_release_8,_sync_lock_release_64)
 
 bool
 __atomic_compare_exchange_8(volatile void *ptr, void *expected,
