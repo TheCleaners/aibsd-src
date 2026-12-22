@@ -124,6 +124,7 @@ sendsig_siginfo(const ksiginfo_t *ksi, const sigset_t *mask)
 	tf->tf_sp = sp;
 	tf->tf_lr = (uint64_t)sd->sd_tramp;
 	tf->tf_pc = handler;
+	tf->tf_spsr &= ~SPSR_A64_BTYPE;	/* not reached by a branch */
 
 	/*
 	 * Remember if we're now on the signal stack.

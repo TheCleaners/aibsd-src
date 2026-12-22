@@ -166,7 +166,7 @@ cpu_mcontext_validate(struct lwp *l, const mcontext_t *mcp)
 	 * 16-bytes boundaries because it can be legally misaligned as long
 	 * as it's not used for accessing memory.
 	 */
-	if ((mcp->__gregs[_REG_SPSR] & ~SPSR_NZCV)
+	if ((mcp->__gregs[_REG_SPSR] & ~(__greg_t)SPSR_A64_USER)
 	    || (mcp->__gregs[_REG_PC] & 3))
 		return EINVAL;
 
@@ -196,7 +196,11 @@ cpu_getmcontext(struct lwp *l, mcontext_t *mcp, unsigned int *flagsp)
 
 	memcpy(mcp->__gregs, &tf->tf_regs, sizeof(mcp->__gregs));
 	mcp->__gregs[_REG_TPIDR] = (uintptr_t)l->l_private;
-	mcp->__gregs[_REG_SPSR] &= ~SPSR_A64_BTYPE;
+	/*
+	 * Only what cpu_mcontext_validate takes back: not, for one, the
+	 * single-step bit of a traced process.
+	 */
+	mcp->__gregs[_REG_SPSR] &= SPSR_A64_USER & ~SPSR_A64_BTYPE;
 
 	if (fpu_used_p(l)) {
 		const struct pcb * const pcb = lwp_getpcb(l);
@@ -218,7 +222,9 @@ cpu_setmcontext(struct lwp *l, const mcontext_t *mcp, unsigned int flags)
 		if (error)
 			return error;
 
+		const uint64_t spsr = tf->tf_spsr & ~SPSR_A64_USER;
 		memcpy(&tf->tf_regs, mcp->__gregs, sizeof(tf->tf_regs));
+		tf->tf_spsr |= spsr;
 	}
 
 	if (flags & _UC_TLSBASE)

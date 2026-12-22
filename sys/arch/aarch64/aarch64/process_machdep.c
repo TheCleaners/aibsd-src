@@ -54,7 +54,11 @@ process_read_regs(struct lwp *l, struct reg *regs)
 int
 process_write_regs(struct lwp *l, const struct reg *regs)
 {
-	if ((regs->r_spsr & ~SPSR_NZCV) != 0
+	/*
+	 * The debugger may change what the program itself could, and
+	 * must be able to write back whatever process_read_regs gave it.
+	 */
+	if (((regs->r_spsr ^ lwp_trapframe(l)->tf_spsr) & ~SPSR_A64_USER) != 0
 	    || (regs->r_sp & 15) || regs->r_sp >= VM_MAXUSER_ADDRESS
 	    || (regs->r_pc &  3) || regs->r_pc >= VM_MAXUSER_ADDRESS)
 		return EINVAL;

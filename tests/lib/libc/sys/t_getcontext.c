@@ -31,6 +31,13 @@ __COPYRIGHT("@(#) Copyright (c) 2008\
  The NetBSD Foundation, inc. All rights reserved.");
 __RCSID("$NetBSD: t_getcontext.c,v 1.3 2011/07/14 04:59:14 jruoho Exp $");
 
+#ifdef __aarch64__
+#include <sys/auxv.h>
+#include <sys/exec_elf.h>
+#include <signal.h>
+#include <stdint.h>
+#endif
+
 #include <atf-c.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -118,12 +125,70 @@ ATF_TC_BODY(setcontext_link, tc)
 		ATF_REQUIRE_EQ(setcontext(&uc[DEPTH-1]), 0);
 }
 
+#ifdef __aarch64__
+/* PSTATE.DIT, which a program sets around code with secrets. */
+#define	DIT	(UINT64_C(1) << 24)
+
+static uint64_t
+dit_read(void)
+{
+	uint64_t x;
+
+	__asm volatile("mrs %0, S3_3_C4_C2_5" : "=r"(x));
+	return x;
+}
+
+static void
+dit_write(uint64_t x)
+{
+
+	__asm volatile("msr S3_3_C4_C2_5, %0" :: "r"(x));
+}
+
+static volatile sig_atomic_t handled;
+
+static void
+dit_handler(int signo)
+{
+
+	handled = 1;
+	dit_write(0);
+}
+
+ATF_TC(signal_pstate);
+ATF_TC_HEAD(signal_pstate, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Processor state that the program "
+	    "may set itself survives a signal handler");
+}
+
+ATF_TC_BODY(signal_pstate, tc)
+{
+	unsigned long hwcap;
+
+	if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0 ||
+	    (hwcap & HWCAP_DIT) == 0)
+		atf_tc_skip("no data-independent timing on this processor");
+
+	ATF_REQUIRE(signal(SIGUSR1, dit_handler) != SIG_ERR);
+	dit_write(DIT);
+	ATF_REQUIRE_EQ(dit_read(), DIT);
+	ATF_REQUIRE_EQ(raise(SIGUSR1), 0);
+	ATF_CHECK_EQ(handled, 1);
+	ATF_CHECK_EQ(dit_read(), DIT);
+	dit_write(0);
+}
+#endif
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, getcontext_err);
 	ATF_TP_ADD_TC(tp, setcontext_err);
 	ATF_TP_ADD_TC(tp, setcontext_link);
+#ifdef __aarch64__
+	ATF_TP_ADD_TC(tp, signal_pstate);
+#endif
 
 	return atf_no_error();
 }

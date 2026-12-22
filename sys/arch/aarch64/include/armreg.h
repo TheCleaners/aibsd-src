@@ -1122,6 +1122,8 @@ AARCH64REG_READWRITE_INLINE(spsr_el1)	// Saved Program Status Register
 #define	SPSR_A32_Q 		__BIT(27)	// A32: Overflow
 #define	SPSR_A32_IT1 		__BIT(26)	// A32: IT[1]
 #define	SPSR_A32_IT0 		__BIT(25)	// A32: IT[0]
+#define	SPSR_A64_TCO	 	__BIT(25)	// A64: Tag Check Override
+#define	SPSR_A64_DIT	 	__BIT(24)	// A64: Data Independent Timing
 #define	SPSR_PAN	 	__BIT(22)	// Privileged Access Never
 #define	SPSR_SS	 		__BIT(21)	// Software Step
 #define	SPSR_SS_SHIFT		21
@@ -1133,7 +1135,11 @@ AARCH64REG_READWRITE_INLINE(spsr_el1)	// Saved Program Status Register
 #define	SPSR_IT4 		__BIT(12)	// A32: IT[4]
 #define	SPSR_IT3 		__BIT(11)	// A32: IT[3]
 #define	SPSR_IT2 		__BIT(10)	// A32: IT[2]
+#define	SPSR_A64_SSBS 		__BIT(12)	// A64: Speculative Store Bypass
 #define	SPSR_A64_BTYPE 		__BITS(11,10)	// A64: BTYPE
+/* What a 64-bit program can set by itself (MSR, or by branching). */
+#define	SPSR_A64_USER		(SPSR_NZCV | SPSR_A64_TCO | SPSR_A64_DIT | \
+				 SPSR_A64_SSBS | SPSR_A64_BTYPE)
 #define	SPSR_A64_D 		__BIT(9)	// A64: Debug Exception Mask
 #define	SPSR_A32_E 		__BIT(9)	// A32: BE Endian Mode
 #define	SPSR_A	 		__BIT(8)	// Async abort (SError) Mask
