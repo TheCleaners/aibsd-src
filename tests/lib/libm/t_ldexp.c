@@ -35,6 +35,7 @@ __RCSID("$NetBSD: t_ldexp.c,v 1.17 2018/11/07 03:59:36 riastradh Exp $");
 
 #include <atf-c.h>
 
+#include <fenv.h>
 #include <float.h>
 #include <limits.h>
 #include <math.h>
@@ -207,6 +208,54 @@ ATF_TC_BODY(ldexp_exp2, tc)
 			atf_tc_fail_nonfatal("ldexp(%.17g, %.17g) = %.17g "
 			    "!= %.17g * exp2(%.17g) = %.17g",
 			    x, n[i], y, x, n[i], (x * exp2(n[i])));
+		}
+	}
+}
+
+ATF_TC(ldexp_rounding);
+ATF_TC_HEAD(ldexp_rounding, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "ldexp(3) beyond both ends of the "
+	    "range, in every rounding mode");
+}
+ATF_TC_BODY(ldexp_rounding, tc)
+{
+	static const int modes[] = { FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD,
+	    FE_DOWNWARD };
+	/* the results for x > 0, in units of 2^-1074 if small */
+	static const struct {
+		double x;
+		int n;
+		double r[4];
+	} t[] = {
+		{ 1, 1024, { INFINITY, DBL_MAX, INFINITY, DBL_MAX } },
+		{ 1.5, 5000, { INFINITY, DBL_MAX, INFINITY, DBL_MAX } },
+		{ 1.5, -1074, { 0x2p-1074, 0x1p-1074, 0x2p-1074, 0x1p-1074 } },
+		{ 1.5, -1075, { 0x1p-1074, 0, 0x1p-1074, 0 } },
+		{ 1, -1075, { 0, 0, 0x1p-1074, 0 } },
+		{ 1.5, -1076, { 0, 0, 0x1p-1074, 0 } },
+		{ 1.5, -5000, { 0, 0, 0x1p-1074, 0 } },
+		/* from a subnormal number */
+		{ 0x1.8p-1023, -52, { 0x1p-1074, 0, 0x1p-1074, 0 } },
+		{ 0x1.8p-1023, -53, { 0, 0, 0x1p-1074, 0 } },
+	};
+
+	for (size_t i = 0; i < __arraycount(t); i++) {
+		for (int neg = 0; neg < 2; neg++) {
+			for (int m = 0; m < 4; m++) {
+				/* rounding -x up is rounding x down */
+				const int w = neg && m >= 2 ? 5 - m : m;
+				volatile double x = neg ? -t[i].x : t[i].x, r;
+				double want = neg ? -t[i].r[w] : t[i].r[w];
+
+				ATF_REQUIRE_EQ(fesetround(modes[m]), 0);
+				r = ldexp(x, t[i].n);
+				fesetround(FE_TONEAREST);
+				ATF_CHECK_MSG(r == want &&
+				    signbit(r) == signbit(want),
+				    "ldexp(%a, %d) mode %d = %a, want %a",
+				    x, t[i].n, m, r, want);
+			}
 		}
 	}
 }
@@ -458,6 +507,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ldexp_denormal_large);
 
 	ATF_TP_ADD_TC(tp, ldexp_exp2);
+	ATF_TP_ADD_TC(tp, ldexp_rounding);
 	ATF_TP_ADD_TC(tp, ldexp_nan);
 	ATF_TP_ADD_TC(tp, ldexp_inf_neg);
 	ATF_TP_ADD_TC(tp, ldexp_inf_pos);
