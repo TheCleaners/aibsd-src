@@ -18,14 +18,17 @@
    You should have received a copy of the GNU General Public License
    along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
 
-#include "defs.h"
+/* defs.h is included by the compiler flags, as for all of gdb.  */
 #include "main.h"
 #include "interps.h"
-#include <string.h>
+#include "run-on-main-thread.h"
 
 int
 main (int argc, char **argv)
 {
+  /* See gdb.c: the first call has to come from the main thread.  */
+  gdb_assert (is_main_thread ());
+
   struct captured_main_args args;
 
   memset (&args, 0, sizeof args);
