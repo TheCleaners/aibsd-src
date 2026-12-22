@@ -123,13 +123,18 @@ EXPSYM_SRCS=	m.common.expsym m.ieee754.expsym m.alpha.expsym
 COMMON_SRCS+= fenv.c
 EXPSYM_SRC_MD=	m.armhf.expsym
 .endif
-.for f in fenv.c lrint.S lrintf.S s_fabsf.S s_fma.S s_fmaf.S
+.for f in fenv.c lrint.S lrintf.S s_fabsf.S
 COPTS.$f +=	-mfpu=vfp
 .endfor
 COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 .if (${MKSOFTFLOAT} == "no")
 .PATH.S: ${.CURDIR}/arch/arm
-ARCH_SRCS = e_sqrt.S e_sqrtf.S lrint.S lrintf.S s_fabsf.S s_fma.S s_fmaf.S
+ARCH_SRCS = e_sqrt.S e_sqrtf.S lrint.S lrintf.S s_fabsf.S
+# fma and fmaf: the VFPv4 instruction or the software version, picked
+# when the library is loaded (arch/arm/libm_dispatch.c).
+COMMON_SRCS+=	libm_dispatch.c s_fma_vfpv4.S
+COPTS.s_fma.c+=	-Dfma=__fma_sw -fvisibility=hidden
+COPTS.s_fmaf.c+= -Dfmaf=__fmaf_sw -fvisibility=hidden
 .endif
 
 .elif (${LIBC_MACHINE_ARCH} == "ia64")

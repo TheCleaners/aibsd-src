@@ -42,7 +42,7 @@ __RCSID("$NetBSD: s_fma.c,v 1.7 2017/05/06 18:02:52 christos Exp $");
 
 #include "math_private.h"
 
-#ifndef __HAVE_LONG_DOUBLE
+#if !defined(__HAVE_LONG_DOUBLE) && !defined(fma) /* not a renamed build */
 __strong_alias(fmal, fma)
 #endif
 
