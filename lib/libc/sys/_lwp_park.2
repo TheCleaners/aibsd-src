@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd July 30, 2019
+.Dd December 22, 2026
 .Dt _LWP_PARK 2
 .Os
 .Sh NAME
@@ -74,8 +74,8 @@ The LWP is awoken by another LWP in the same process that has made
 a call to
 .Fn _lwp_wakeup .
 .It
-The LWP is awoken by another LWP in the same process that has made
-a call to
+The LWP is awoken by another LWP that shares its address space and has
+made a call to
 .Fn _lwp_unpark
 or
 .Fn _lwp_unpark_all .
@@ -154,7 +154,7 @@ The time value specified by
 .Fa ts
 is invalid.
 .It Bq Er ESRCH
-No LWP can be found in the current process corresponding to
+No LWP that shares the caller's address space corresponds to
 .Fa unpark .
 .It Bq Er ETIMEDOUT
 The UTC time specified by

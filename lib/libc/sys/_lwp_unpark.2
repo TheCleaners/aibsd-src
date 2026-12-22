@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd January 20, 2007
+.Dd December 22, 2026
 .Dt _LWP_UNPARK 2
 .Os
 .Sh NAME
@@ -51,6 +51,13 @@ If the target LWP is not currently waiting, it will return immediately
 upon the next call to
 .Fn _lwp_park .
 .Pp
+The target may belong to another process if that shares the address space
+of the caller, as a child made by
+.Xr vfork 2
+does until it calls
+.Xr execve 2
+or exits.
+.Pp
 See
 .Xr _lwp_park 2
 for a description of the
@@ -61,8 +68,7 @@ argument.
 .Sh ERRORS
 .Bl -tag -width Er
 .It Bq Er ESRCH
-No LWP can be found in the current process corresponding to that
-specified by
+No LWP that shares the caller's address space corresponds to
 .Fa lwp .
 .El
 .Sh SEE ALSO

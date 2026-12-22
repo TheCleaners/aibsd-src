@@ -44,6 +44,7 @@ TESTS_C+=		t_link
 TESTS_C+=		t_listen
 TESTS_C+=		t_lwp_create
 TESTS_C+=		t_lwp_ctl
+TESTS_C+=		t_lwp_park
 TESTS_C+=		t_mincore
 TESTS_C+=		t_minherit
 TESTS_C+=		t_mkdir
@@ -132,6 +133,7 @@ LDADD.t_ptrace_kill+=	-lpthread
 LDADD.t_ptrace_procsig+=	-lpthread
 LDADD.t_sigio+=		-lpthread
 LDADD.t_timerfd+=	-lpthread
+LDADD.t_lwp_park+=	-lpthread
 
 LDADD.t_ptrace_sigchld+=	-pthread -lm
 

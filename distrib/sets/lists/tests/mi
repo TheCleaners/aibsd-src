@@ -3518,6 +3518,7 @@
 ./usr/tests/lib/libc/sys/t_listen			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_lwp_create			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_lwp_ctl			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_lwp_park			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_mincore			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_minherit			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_mkdir			tests-lib-tests		compattestfile,atf

@@ -773,7 +773,8 @@ proc_find_lwp(proc_t *p, pid_t pid)
 }
 
 /*
- * proc_find_lwp_unlocked: locate an lwp in said proc by the ID.
+ * proc_find_lwp_unlocked: locate an lwp by the ID, in said proc or in
+ * one that shares its address space.
  *
  * => Called in a pserialize read section with no locks held.
  * => LSIDL lwps are not returned because they are only partially
@@ -830,7 +831,20 @@ proc_find_lwp_unlocked(proc_t *p, pid_t pid)
 	 * LSIDL, so check those fields too to make sure we found the
 	 * right thing.
 	 */
-	if (__predict_false(l->l_proc != p || l->l_lid != pid)) {
+	if (__predict_false(l->l_lid != pid)) {
+		lwp_unlock(l);
+		return NULL;
+	}
+
+	/*
+	 * LWPs synchronize in memory, so what counts is whether they
+	 * share it: a vfork(2) child waits for locks held by its parent's
+	 * threads, and they for the child's.  If the other process is
+	 * just changing its address space, either answer is good.
+	 */
+	if (__predict_false(l->l_proc != p &&
+	    atomic_load_relaxed(&l->l_proc->p_vmspace) !=
+	    atomic_load_relaxed(&p->p_vmspace))) {
 		lwp_unlock(l);
 		return NULL;
 	}
