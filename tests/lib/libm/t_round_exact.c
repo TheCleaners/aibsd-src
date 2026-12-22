@@ -137,6 +137,9 @@ ATF_TC_BODY(NAME, tc)							\
 	static const T fixed[] = {					\
 		0, (T)0.25, (T)0.5, (T)0.75, 1, (T)1.5, 2, (T)2.5,	\
 		(T)3.5, (T)-0.0, (T)1e-30, (T)123456.75,		\
+		/* rintf (float) and rint (double) lost a bit here */	\
+		(T)2773618.25, (T)2773618.75, (T)393216.25,		\
+		(T)393216.0009765625, (T)393216.5009765625,		\
 		(T)(1ULL << 20) + (T)0.5,				\
 	};								\
 	const int mant = sizeof(T) == sizeof(float) ? FLT_MANT_DIG :	\

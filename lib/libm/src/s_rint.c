@@ -60,7 +60,12 @@ rint(double x)
 		if(((i0&i)|i1)==0) return x; /* x is integral */
 		i>>=1;
 		if(((i0&i)|i1)!=0) {
+		    /*
+		     * Keep one bit below the 0.5 bit for all the others.
+		     * For jj0 of 18 and 19 it is in the low word.
+		     */
 		    if(jj0==19) i1 = 0x40000000; else
+		    if(jj0==18) i1 = 0x80000000; else
 		    i0 = (i0&(~i))|((0x20000)>>jj0);
 		}
 	    }
