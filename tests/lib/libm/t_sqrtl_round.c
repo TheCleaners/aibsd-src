@@ -100,6 +100,8 @@ ATF_TC_BODY(sqrtl_modes, tc)
 	long double x, mm;
 	volatile long double r;
 	const int half = (LDBL_MANT_DIG + 1) / 2;
+	/* so that x and the remainder in check() are normal numbers */
+	const int range = LDBL_MAX_EXP > 2100 ? 2000 : 900;
 
 	for (i = 0; i < 20000; i++) {
 		if (i % 2) {
@@ -110,7 +112,7 @@ ATF_TC_BODY(sqrtl_modes, tc)
 		} else
 			x = ldexpl(1 + (long double)(next(&s) >> 11) * 0x1p-53L +
 			    (long double)(next(&s) >> 11) * 0x1p-106L,
-			    (int)(next(&s) % 4000) - 2000);
+			    (int)(next(&s) % (2 * range)) - range);
 		for (m = 0; m < 4; m++) {
 			fesetround(modes[m]);
 			feclearexcept(EXC);
