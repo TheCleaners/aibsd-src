@@ -1798,6 +1798,11 @@ try_shrink_wrapping_separate (basic_block first_bb)
   if (!use_shrink_wrapping_separate ())
     return;
 
+  /* As in try_shrink_wrapping: code may not move ahead of the call to
+     mcount after the prologue, which does not preserve all registers.  */
+  if (crtl->profile && !targetm.profile_before_prologue ())
+    return;
+
   /* Ask the target what components there are.  If it returns NULL, don't
      do anything.  */
   sbitmap components = targetm.shrink_wrap.get_separate_components ();
