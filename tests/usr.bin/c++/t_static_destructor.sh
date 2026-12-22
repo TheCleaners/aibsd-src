@@ -194,7 +194,7 @@ static_destructor_pic_profile_body() {
 	mkmain pic
 	cclib -pg 
 	case $(uname -p) in
-	i?86|powerpc*|sparc|vax)
+	powerpc*|sparc|vax)
 		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
 		;;
 	esac

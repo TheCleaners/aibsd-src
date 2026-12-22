@@ -240,7 +240,7 @@ EOF
 	    c++ -pg -o call_once test.cpp -L. -ltest -pthread
 
 	case $(uname -p) in
-	*arm*|i?86|mips*|powerpc*|sparc|vax)
+	*arm*|mips*|powerpc*|sparc|vax)
 		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
 		;;
 	esac
