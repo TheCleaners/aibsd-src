@@ -558,12 +558,9 @@ uvm_pageout(void *arg)
 	for (;;) {
 		bool needsscan, needsfree, kmem_va_starved;
 
-		kmem_va_starved = uvm_km_va_starved_p();
-
 		mutex_spin_enter(&uvmpd_kick_lock);
-		if ((atomic_load_relaxed(&uvm_pagedaemon_waiters) == 0 ||
-			uvmexp.paging > 0) &&
-		    !kmem_va_starved) {
+		if (atomic_load_relaxed(&uvm_pagedaemon_waiters) == 0 ||
+		    uvmexp.paging > 0) {
 			UVMHIST_LOG(pdhist,"  <<SLEEPING>>",0,0,0,0);
 
 			/*
@@ -607,6 +604,13 @@ uvm_pageout(void *arg)
 		} else {
 			mutex_spin_exit(&uvmpd_kick_lock);
 		}
+
+		/*
+		 * Paging out frees no kernel address space, so a shortage
+		 * of that is no reason to stay awake: the pool drainer
+		 * goes on by itself once woken.
+		 */
+		kmem_va_starved = uvm_km_va_starved_p();
 
 		/*
 		 * now recompute inactive count
@@ -1353,17 +1357,22 @@ uvmpd_pool_drain_thread(void *arg)
 {
 	struct pool *firstpool, *curpool;
 	uint64_t all;
-	int bufcnt, lastslept;
-	bool cycled;
+	int bufcnt, lastslept, pause;
+	bool cycled, va_starved;
 
 	firstpool = NULL;
 	cycled = true;
+	pause = 1;
 	for (;;) {
 		/*
 		 * sleep until awoken by the pagedaemon.
+		 * while kernel address space is short, go on without.
 		 */
+		va_starved = uvm_km_va_starved_p();
+		if (!va_starved)
+			pause = 1;
 		mutex_enter(&uvmpd_pool_drain_lock);
-		if (!uvmpd_pool_drain_run) {
+		if (!uvmpd_pool_drain_run && !va_starved) {
 			lastslept = getticks();
 			cv_wait(&uvmpd_pool_drain_cv, &uvmpd_pool_drain_lock);
 			if (getticks() != lastslept) {
@@ -1378,9 +1387,22 @@ uvmpd_pool_drain_thread(void *arg)
 		/*
 		 * rate limit draining, otherwise in desperate circumstances
 		 * this can totally saturate the system with xcall activity.
+		 * if address space stays short after a whole round, what
+		 * holds it is not ours to free: go round less and less
+		 * often, down to once a second, unless somebody asks.
 		 */
 		if (cycled) {
 			kpause("uvmpdlmt", false, 1, NULL);
+			if (va_starved) {
+				mutex_enter(&uvmpd_pool_drain_lock);
+				if (!uvmpd_pool_drain_run &&
+				    all == uvmpd_pool_drain_all_done) {
+					(void)cv_timedwait(&uvmpd_pool_drain_cv,
+					    &uvmpd_pool_drain_lock, pause);
+				}
+				mutex_exit(&uvmpd_pool_drain_lock);
+				pause = MIN(pause * 2, hz);
+			}
 			cycled = false;
 			firstpool = NULL;
 		}
