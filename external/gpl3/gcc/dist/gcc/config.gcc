@@ -1046,7 +1046,7 @@ case ${target} in
     "" | yes | posix) thread_file='posix' ;;
   esac
   case ${target} in
-    arm*-* | i[34567]86-* | powerpc*-* | sparc*-* | x86_64-*)
+    aarch64*-* | arm*-* | i[34567]86-* | powerpc*-* | sparc*-* | x86_64-*)
       default_gnu_indirect_function=yes
       ;;
   esac
