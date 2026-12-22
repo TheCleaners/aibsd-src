@@ -139,8 +139,67 @@ test_case ipv6_3 dotest6 hex hex
 test_case ipv6_5 dotest6 hex hex
 test_case ipv6_6 dotest6 hex text
 
+# A capture of two UDP packets on Ethernet, 10.0.0.1 to 10.0.0.2 and back,
+# in little-endian byte order.
+pcap_header()
+{
+	printf '\324\303\262\241\002\000\004\000\000\000\000\000'
+	printf '\000\000\000\000\377\377\000\000\001\000\000\000'
+}
+
+pcap_packet_1a()
+{
+	printf '\001\000\000\000'
+}
+
+pcap_packet_1b()
+{
+	printf '\002\000\000\000\052\000\000\000\052\000\000\000'
+	printf '\002\000\000\000\000\002\002\000\000\000\000\001'
+	printf '\010\000\105\000\000\034\000\000\000\000\100\021'
+}
+
+pcap_packet_1c()
+{
+	printf '\146\317\012\000\000\001\012\000\000\002\004\000'
+	printf '\010\000\000\010\000\000'
+}
+
+pcap_packet_2()
+{
+	printf '\003\000\000\000\004\000\000\000\052\000\000\000'
+	printf '\052\000\000\000\002\000\000\000\000\001\002\000'
+	printf '\000\000\000\002\010\000\105\000\000\034\000\000'
+	printf '\000\000\100\021\146\317\012\000\000\002\012\000'
+	printf '\000\001\010\000\004\000\000\010\000\000'
+}
+
+atf_test_case pcap_pipe
+pcap_pipe_head()
+{
+	atf_set descr "a capture arrives through a pipe in pieces"
+}
+pcap_pipe_body()
+{
+	echo 'block in from 10.0.0.1 to any' >rules
+
+	{ pcap_header; pcap_packet_1a; pcap_packet_1b; pcap_packet_1c
+	  pcap_packet_2; } >capture
+	atf_check -o save:whole ipftest -F pcap -b -r rules -i capture
+	atf_check_equal "$(grep -cx block whole)" 1
+	atf_check_equal "$(grep -cx nomatch whole)" 1
+
+	{ pcap_header; pcap_packet_1a; sleep 1; pcap_packet_1b; sleep 1
+	  pcap_packet_1c; pcap_packet_2; } |
+	    ipftest -F pcap -b -r rules -i - >pieces ||
+	    atf_fail "ipftest failed"
+	atf_check -o save:whole.p grep -x -e block -e nomatch whole
+	atf_check -o file:whole.p grep -x -e block -e nomatch pieces
+}
+
 atf_init_test_cases()
 {
+	atf_add_test_case pcap_pipe
 	atf_add_test_case f1
 	atf_add_test_case f2
 	atf_add_test_case f3

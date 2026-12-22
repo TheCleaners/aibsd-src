@@ -78,6 +78,25 @@ static	void	iswap_hdr(p)
 	p->type = SWAPLONG(p->type);
 }
 
+/*
+ * read len bytes, or fewer at the end of the file only; a pipe hands over what
+ * it has.  returns the number of bytes read, or -1.
+ */
+static	int	ipcap_readall(int fd, void *buf, int len)
+{
+	char	*s = buf;
+	int	i, n;
+
+	for (n = 0; n < len; n += i) {
+		i = read(fd, s + n, len - n);
+		if (i < 0)
+			return -1;
+		if (i == 0)
+			break;
+	}
+	return n;
+}
+
 static	int	ipcap_open(fname)
 	char	*fname;
 {
@@ -92,7 +111,7 @@ static	int	ipcap_open(fname)
 	else if ((fd = open(fname, O_RDONLY)) == -1)
 		return -1;
 
-	if (read(fd, (char *)&ph, sizeof(ph)) != sizeof(ph))
+	if (ipcap_readall(fd, &ph, sizeof(ph)) != sizeof(ph))
 		return -2;
 
 	if (ph.id != 0xa1b2c3d4) {
@@ -137,19 +156,13 @@ static	int	ipcap_close()
 static	int	ipcap_read_rec(rec)
 	packetheader_t *rec;
 {
-	int	n, p, i;
-	char	*s;
+	int	n, p;
 
-	s = (char *)rec;
-	n = sizeof(*rec);
-
-	while (n > 0) {
-		i = read(pfd, (char *)rec, sizeof(*rec));
-		if (i <= 0)
-			return -2;
-		s += i;
-		n -= i;
-	}
+	n = ipcap_readall(pfd, rec, sizeof(*rec));
+	if (n == 0)
+		return 0;	/* no more records */
+	if (n != sizeof(*rec))
+		return -2;
 
 	if (swapped) {
 		rec->caplen = SWAPLONG(rec->caplen);
@@ -189,7 +202,7 @@ static	int	ipcap_read(buf, cnt)
 	else
 		bufp = realloc(bufp, i);
 
-	if (read(pfd, bufp, i) != i)
+	if (ipcap_readall(pfd, bufp, i) != i)
 		return -2;
 
 	n = MIN(i, cnt);
@@ -211,7 +224,7 @@ static	int	ipcap_readip(mb, ifn, dir)
 	packetheader_t	rec;
 	struct	llc	*l;
 	char	*s, ty[4];
-	int	i, j, n;
+	int	i, n;
 	char	*buf;
 	int	cnt;
 
@@ -231,16 +244,12 @@ static	int	ipcap_readip(mb, ifn, dir)
 			bufp = realloc(bufp, i);
 		s = bufp;
 
-		for (j = i, n = 0; j > 0; ) {
-			n = read(pfd, s, j);
-			if (n <= 0)
-				return -2;
-			j -= n;
-			s += n;
-		}
-		s = bufp;
+		if (ipcap_readall(pfd, s, i) != i)
+			return -2;
 
 		i -= l->lc_sz;
+		if (i <= 0)
+			return -4;	/* no more than the link's header */
 		s += l->lc_to;
 		bcopy(s, ty, l->lc_tl);
 		s += l->lc_tl;
