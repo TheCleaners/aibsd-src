@@ -2340,6 +2340,24 @@ static const char *RegNumToRegName(int reg) {
     case REG_ESP:
       return "esp";
 #    elif defined(__arm__)
+#      if SANITIZER_NETBSD
+#        define REG_R0 _REG_R0
+#        define REG_R1 _REG_R1
+#        define REG_R2 _REG_R2
+#        define REG_R3 _REG_R3
+#        define REG_R4 _REG_R4
+#        define REG_R5 _REG_R5
+#        define REG_R6 _REG_R6
+#        define REG_R7 _REG_R7
+#        define REG_R8 _REG_R8
+#        define REG_R9 _REG_R9
+#        define REG_R10 _REG_R10
+#        define REG_R11 _REG_R11
+#        define REG_R12 _REG_R12
+#        define REG_R13 _REG_R13
+#        define REG_R14 _REG_R14
+#        define REG_R15 _REG_R15
+#      endif
 #      ifdef MAKE_CASE
 #        undef MAKE_CASE
 #      endif
@@ -2446,6 +2464,9 @@ static uptr GetArmRegister(ucontext_t *ctx, int RegNum) {
       return ctx->uc_mcontext.arm_lr;
     case REG_R15:
       return ctx->uc_mcontext.arm_pc;
+#    elif defined(__arm__)
+    case 0 ... 15:
+      return ctx->uc_mcontext.__gregs[RegNum];
 #    elif defined(__aarch64__)
 #      if SANITIZER_LINUX
     case 0 ... 30:
@@ -2541,7 +2562,7 @@ void SignalContext::DumpAllRegisters(void *context) {
   DumpSingleReg(ucontext, REG_EBP);
   DumpSingleReg(ucontext, REG_ESP);
   Printf("\n");
-#    elif defined(__arm__) && !SANITIZER_NETBSD
+#    elif defined(__arm__)
   Report("Register values:\n");
   DumpSingleReg(ucontext, REG_R0);
   DumpSingleReg(ucontext, REG_R1);
