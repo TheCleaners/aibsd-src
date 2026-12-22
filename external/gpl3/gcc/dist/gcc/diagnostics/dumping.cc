@@ -69,7 +69,8 @@ emit_size_t_field (FILE *outfile, int indent,
 		   const char *label, size_t value)
 {
   emit_indent (outfile, indent);
-  fprintf (outfile, "%s: " HOST_SIZE_T_PRINT_DEC "\n", label, value);
+  fprintf (outfile, "%s: " HOST_SIZE_T_PRINT_DEC "\n", label,
+	   (fmt_size_t) value);
 }
 
 void

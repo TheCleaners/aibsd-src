@@ -573,7 +573,8 @@ file_cache_slot::dump (FILE *out, int indent) const
 		     " line " HOST_SIZE_T_PRINT_DEC ":"
 		     " byte offsets: " HOST_SIZE_T_PRINT_DEC
 		     "-" HOST_SIZE_T_PRINT_DEC "\n"),
-	       idx++, line.line_num, line.start_pos, line.end_pos);
+	       idx++, (fmt_size_t) line.line_num,
+	       (fmt_size_t) line.start_pos, (fmt_size_t) line.end_pos);
     }
 }
 
