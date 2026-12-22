@@ -1386,6 +1386,9 @@ static const char *const multilib_defaults_raw[] = MULTILIB_DEFAULTS;
 
 static const char *const driver_self_specs[] = {
   "%{fdump-final-insns:-fdump-final-insns=.} %<fdump-final-insns",
+#ifdef NETBSD_DRIVER_SELF_SPECS
+  NETBSD_DRIVER_SELF_SPECS,
+#endif
   DRIVER_SELF_SPECS, CONFIGURE_SPECS, GOMP_SELF_SPECS, GTM_SELF_SPECS,
   /* This discards -fmultiflags at the end of self specs processing in the
      driver, so that it is effectively Ignored, without actually marking it as

@@ -132,6 +132,12 @@ along with GCC; see the file COPYING3.  If not see
 #define LIBSTDCXX_PROFILE "stdc++_p"
 #define MATH_LIBRARY_PROFILE "m_p"
 
+/* The profiled libraries only exist as archives.  The shared libgcc, listed
+   ahead of them, would bring in the shared libc and ld.elf_so beside the
+   profiled libc: two runtimes in one program.  */
+#define NETBSD_DRIVER_SELF_SPECS \
+  "%{p|pg:%{!static-libgcc:-static-libgcc}}"
+
 /* Provide a LIBGCC_SPEC appropriate for NetBSD.  */
 #ifdef NETBSD_NATIVE
 #define NETBSD_LIBGCC_SPEC	\
