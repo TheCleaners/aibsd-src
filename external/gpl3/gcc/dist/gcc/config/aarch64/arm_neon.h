@@ -28525,7 +28525,7 @@ vusmmlaq_s32 (int32x4_t __r, uint8x16_t __a, int8x16_t __b)
   return __builtin_aarch64_simd_usmmlav16qi_ssus (__r, __a, __b);
 }
 
-#pragma GCC diagnostics pop
+#pragma GCC diagnostic pop
 #pragma GCC pop_options
 
 __extension__ extern __inline poly8x8_t
