@@ -345,13 +345,7 @@ linux_vma_enter(struct linux_vmfault *lf, unsigned long off, paddr_t pa,
 	va = entry->start + (off - entry->offset);
 	vmprot = (prot & VM_PROT_ALL) & entry->protection;
 	cache = prot & PMAP_CACHE_MASK;
-#if defined(__x86_64__) || defined(__i386__)
-	/* pmap_enter is a weak alias, which modules cannot link.  */
-	error = pmap_enter_ma(pmap, va, pa, pa, vmprot,
-	    PMAP_CANFAIL | vmprot | cache, 0);
-#else
 	error = pmap_enter(pmap, va, pa, vmprot, PMAP_CANFAIL | vmprot | cache);
-#endif
 	if (error)
 		return VM_FAULT_OOM;
 	lf->lf_entered = true;

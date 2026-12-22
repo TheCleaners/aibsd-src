@@ -1149,7 +1149,7 @@ kobj_checksyms(kobj_t ko, bool undefined)
 		 */
 		name = ko->ko_strtab + sym->st_name;
 		if (ksyms_getval_unlocked(NULL, name, &ksym, &rval,
-		    KSYMS_EXTERN) != 0) {
+		    undefined ? KSYMS_LINK : KSYMS_EXTERN) != 0) {
 			if (undefined) {
 				kobj_error(ko, "symbol `%s' not found",
 				    name);

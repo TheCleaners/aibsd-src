@@ -63,6 +63,7 @@ struct ksyms_symtab {
 #ifdef _KERNEL
 	struct pslist_entry sd_pslist;
 #endif
+	int sd_nweak;		/* Number of weak symbols, after the globals */
 };
 
 /*
@@ -148,6 +149,7 @@ struct ksyms_gnmap {
 #define KSYMS_EXTERN	0000	/* Only external symbols (pseudo) */
 #define KSYMS_PROC	0100	/* Procedures only */
 #define KSYMS_ANY	0200	/* Also local symbols (DDB use only) */
+#define KSYMS_LINK	0400	/* As a linker: external, else weak ones */
 
 #if defined(_KERNEL)
 

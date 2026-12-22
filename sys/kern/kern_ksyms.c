@@ -225,9 +225,9 @@ findsym(const char *name, struct ksyms_symtab *table, int type)
 	}
 
 	/*
-	 * Perform a linear search of local symbols (rare).  Many local
-	 * symbols with the same name can exist so are not included in
-	 * the binary search.
+	 * Perform a linear search of weak and local symbols (rare).
+	 * Many local symbols with the same name can exist so are not
+	 * included in the binary search.
 	 */
 	if (type != KSYMS_EXTERN) {
 		maxsym = sym + table->sd_symsize / sizeof(Elf_Sym);
@@ -236,6 +236,26 @@ findsym(const char *name, struct ksyms_symtab *table, int type)
 				return sym;
 			}
 		}
+	}
+	return NULL;
+}
+
+/*
+ * Finds a weak symbol that has a definition.  A table has few of them,
+ * and they are only wanted when no table has a global one of the name.
+ */
+static Elf_Sym *
+findweak(const char *name, struct ksyms_symtab *table)
+{
+	Elf_Sym *sym, *maxsym;
+	char *str;
+
+	str = table->sd_strstart - table->sd_usroffset;
+	sym = table->sd_symstart + table->sd_nglob;
+	for (maxsym = sym + table->sd_nweak; sym < maxsym; sym++) {
+		if (sym->st_value != 0 &&
+		    strcmp(name, sym->st_name + str) == 0)
+			return sym;
 	}
 	return NULL;
 }
@@ -311,14 +331,20 @@ addsymtab_compar(const void *a, const void *b)
 	sb = b;
 
 	/*
-	 * Split the symbol table into two, with globals at the start
-	 * and locals at the end.
+	 * Split the symbol table into three, with globals at the start,
+	 * weak symbols after them and locals at the end.
 	 */
 	if (ELF_ST_BIND(sa->st_info) != ELF_ST_BIND(sb->st_info)) {
 		if (ELF_ST_BIND(sa->st_info) == STB_GLOBAL) {
 			return -1;
 		}
 		if (ELF_ST_BIND(sb->st_info) == STB_GLOBAL) {
+			return 1;
+		}
+		if (ELF_ST_BIND(sa->st_info) == STB_WEAK) {
+			return -1;
+		}
+		if (ELF_ST_BIND(sb->st_info) == STB_WEAK) {
 			return 1;
 		}
 	}
@@ -334,7 +360,7 @@ addsymtab(const char *name, void *symstart, size_t symsize,
 	  void *newstart, void *ctfstart, size_t ctfsize, uint32_t *nmap)
 {
 	Elf_Sym *sym, *nsym, ts;
-	int i, j, n, nglob;
+	int i, j, n, nglob, nweak;
 	char *str;
 	int nsyms = symsize / sizeof(Elf_Sym);
 	int s;
@@ -374,7 +400,7 @@ addsymtab(const char *name, void *symstart, size_t symsize,
 	sym = tab->sd_symstart;
 	nsym = (Elf_Sym *)newstart;
 	str = tab->sd_strstart;
-	nglob = 0;
+	nglob = nweak = 0;
 	for (i = n = 0; i < nsyms; i++) {
 
 		/*
@@ -425,6 +451,7 @@ addsymtab(const char *name, void *symstart, size_t symsize,
 		if (j > ksyms_maxlen)
 			ksyms_maxlen = j;
 		nglob += (ELF_ST_BIND(nsym[n].st_info) == STB_GLOBAL);
+		nweak += (ELF_ST_BIND(nsym[n].st_info) == STB_WEAK);
 
 		/* Compute min and max symbols. */
 		if (strcmp(str + sym[i].st_name, "*ABS*") != 0
@@ -443,6 +470,7 @@ addsymtab(const char *name, void *symstart, size_t symsize,
 	tab->sd_symstart = nsym;
 	tab->sd_symsize = n * sizeof(Elf_Sym);
 	tab->sd_nglob = nglob;
+	tab->sd_nweak = nweak;
 
 	addsymtab_strstart = str;
 	if (kheapsort(nsym, n, sizeof(Elf_Sym), addsymtab_compar, &ts) != 0)
@@ -639,6 +667,7 @@ ksyms_getval_unlocked(const char *mod, const char *sym, Elf_Sym **symp,
 {
 	struct ksyms_symtab *st;
 	Elf_Sym *es;
+	bool weak = false;
 	int s, error = ENOENT;
 
 #ifdef KSYMS_DEBUG
@@ -647,17 +676,27 @@ ksyms_getval_unlocked(const char *mod, const char *sym, Elf_Sym **symp,
 #endif
 
 	s = pserialize_read_enter();
+again:
 	PSLIST_READER_FOREACH(st, &ksyms_symtabs_psz, struct ksyms_symtab,
 	    sd_pslist) {
 		if (mod != NULL && strcmp(st->sd_name, mod))
 			continue;
-		if ((es = findsym(sym, st, type)) != NULL) {
+		if (weak)
+			es = findweak(sym, st);
+		else
+			es = findsym(sym, st,
+			    type == KSYMS_LINK ? KSYMS_EXTERN : type);
+		if (es != NULL) {
 			*val = es->st_value;
 			if (symp)
 				*symp = es;
 			error = 0;
 			break;
 		}
+	}
+	if (error && type == KSYMS_LINK && !weak) {
+		weak = true;
+		goto again;
 	}
 	pserialize_read_exit(s);
 	return error ? SET_ERROR(error) : 0;
