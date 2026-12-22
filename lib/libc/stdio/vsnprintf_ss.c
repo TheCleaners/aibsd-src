@@ -147,6 +147,9 @@ vsnprintf_ss(char *sbuf, size_t slen, const char *fmt0, va_list ap)
 	/* slen only bounds what is stored (see vsnprintf) */
 	if (slen > (size_t)INT_MAX + 1)
 		slen = (size_t)INT_MAX + 1;
+	/* and the end must not wrap around the address space */
+	if (slen > UINTPTR_MAX - (uintptr_t)sbuf)
+		slen = UINTPTR_MAX - (uintptr_t)sbuf;
 
 	tailp = sbuf + slen;
 
