@@ -74,6 +74,15 @@
 #include <dt_program.h>
 #include <dt_string.h>
 
+/*
+ * Machines on which the call to a probe cannot be replaced yet, for want
+ * of both dt_modtext() and the kernel's fasttrap provider.
+ */
+#if defined(__aarch64__) || defined(__arm__) || defined(__mips__) || \
+    defined(__riscv__)
+#define	DT_NO_USDT
+#endif
+
 #define	ESHDR_NULL	0
 #define	ESHDR_SHSTRTAB	1
 #define	ESHDR_DOF	2
@@ -238,20 +247,16 @@ prepare_elf32(dtrace_hdl_t *dtp, const dof_hdr_t *dof, dof_elf32_t *dep)
 		s = &dofs[dofrh->dofr_tgtsec];
 
 		for (j = 0; j < nrel; j++) {
-#if defined(__aarch64__)
-/* XXX */
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
-#elif defined(__arm__)
-/* XXX */
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
+#if defined(__aarch64__) || defined(__arm__)
+			rel->r_offset = s->dofs_offset +
+			    dofr[j].dofr_offset;
+			rel->r_info = ELF32_R_INFO(count + dep->de_global,
+			    R_ARM_REL32);
 #elif defined(__i386) || defined(__amd64)
 			rel->r_offset = s->dofs_offset +
 			    dofr[j].dofr_offset;
 			rel->r_info = ELF32_R_INFO(count + dep->de_global,
 			    R_386_PC32);
-#elif defined(__mips__)
-/* XXX */
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
 #elif defined(__powerpc__)
 			/*
 			 * Add 4 bytes to hit the low half of this 64-bit
@@ -270,9 +275,12 @@ printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
 			    dofr[j].dofr_offset + 4;
 			rel->r_info = ELF32_R_INFO(count + dep->de_global,
 			    R_SPARC_32);
-#elif defined(__riscv__)
-/* XXX */
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
+#elif defined(DT_NO_USDT)
+			/* Not reached: process_obj() refuses probe sites. */
+			rel->r_offset = s->dofs_offset +
+			    dofr[j].dofr_offset;
+			rel->r_info = ELF32_R_INFO(count + dep->de_global,
+			    0);
 #else
 #error unknown ISA
 #endif
@@ -440,18 +448,15 @@ prepare_elf64(dtrace_hdl_t *dtp, const dof_hdr_t *dof, dof_elf64_t *dep)
 
 		for (j = 0; j < nrel; j++) {
 #if defined(__aarch64__)
-/* XXX */
-#elif defined(__arm__)
-/* XXX */
-#elif defined(__mips__)
-/* XXX */
+			rel->r_offset = s->dofs_offset +
+			    dofr[j].dofr_offset;
+			rel->r_info = ELF64_R_INFO(count + dep->de_global,
+			    R_AARCH64_PREL64);
 #elif defined(__powerpc__)
 			rel->r_offset = s->dofs_offset +
 			    dofr[j].dofr_offset;
 			rel->r_info = ELF64_R_INFO(count + dep->de_global,
 			    R_PPC64_REL64);
-#elif defined(__riscv__)
-/* XXX */
 #elif defined(__i386) || defined(__amd64)
 #ifndef R_X86_64_PC64
 #define R_X86_64_PC64           24
@@ -460,6 +465,12 @@ prepare_elf64(dtrace_hdl_t *dtp, const dof_hdr_t *dof, dof_elf64_t *dep)
 			    dofr[j].dofr_offset;
 			rel->r_info = ELF64_R_INFO(count + dep->de_global,
 			    R_X86_64_PC64);
+#elif defined(DT_NO_USDT)
+			/* Not reached: process_obj() refuses probe sites. */
+			rel->r_offset = s->dofs_offset +
+			    dofr[j].dofr_offset;
+			rel->r_info = ELF64_R_INFO(count + dep->de_global,
+			    0);
 #else
 #error unknown ISA
 #endif
@@ -550,10 +561,10 @@ dump_elf32(dtrace_hdl_t *dtp, const dof_hdr_t *dof, int fd)
 	elf_file.ehdr.e_ident[EI_OSABI] = ELFOSABI_FREEBSD;
 #endif
 	elf_file.ehdr.e_type = ET_REL;
-#if defined(__aarch64__)
-	elf_file.ehdr.e_machine = EM_AARCH64;
-#elif defined(__arm__)
+#if defined(__arm__) || defined(__aarch64__)
 	elf_file.ehdr.e_machine = EM_ARM;
+#elif defined(__riscv__)
+	elf_file.ehdr.e_machine = EM_RISCV;
 #elif defined(__mips__)
 	elf_file.ehdr.e_machine = EM_MIPS;
 #elif defined(__powerpc__)
@@ -699,10 +710,12 @@ dump_elf64(dtrace_hdl_t *dtp, const dof_hdr_t *dof, int fd)
 	elf_file.ehdr.e_ident[EI_OSABI] = ELFOSABI_FREEBSD;
 #endif
 	elf_file.ehdr.e_type = ET_REL;
-#if defined(__arm__)
-	elf_file.ehdr.e_machine = EM_ARM;
+#if defined(__aarch64__)
+	elf_file.ehdr.e_machine = EM_AARCH64;
 #elif defined(__mips__)
 	elf_file.ehdr.e_machine = EM_MIPS;
+#elif defined(__riscv__)
+	elf_file.ehdr.e_machine = EM_RISCV;
 #elif defined(__powerpc64__)
 	elf_file.ehdr.e_machine = EM_PPC64;
 #elif defined(__sparc)
@@ -823,32 +836,12 @@ dt_symtab_lookup(Elf_Data *data_sym, int start, int end, uintptr_t addr,
 	return (-1);
 }
 
-#if defined(__aarch64__)
-/* XXX */
+#if defined(DT_NO_USDT)
 static int
 dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
     uint32_t *off)
 {
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
-	return (0);
-}
-#elif defined(__arm__)
-/* XXX */
-static int
-dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
-    uint32_t *off)
-{
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
-	return (0);
-}
-#elif defined(__mips__)
-/* XXX */
-static int
-dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
-    uint32_t *off)
-{
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
-	return (0);
+	return (-1);
 }
 #elif defined(__powerpc__)
 /* The sentinel is 'xor r3,r3,r3'. */
@@ -929,15 +922,6 @@ dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
 			ip[0] = DT_OP_BLR;
 	}
 
-	return (0);
-}
-#elif defined(__riscv__)
-/* XXX */
-static int
-dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
-    uint32_t *off)
-{
-printf("%s:%s(%d): DOODAD\n",__FUNCTION__,__FILE__,__LINE__);
 	return (0);
 }
 #elif defined(__sparc)
@@ -1268,6 +1252,8 @@ process_obj(dtrace_hdl_t *dtp, const char *obj, int *eprobesp)
 		emachine1 = emachine2 = EM_AARCH64;
 #elif defined(__mips__)
 		emachine1 = emachine2 = EM_MIPS;
+#elif defined(__riscv__)
+		emachine1 = emachine2 = EM_RISCV;
 #elif defined(__powerpc__)
 		emachine1 = emachine2 = EM_PPC64;
 #elif defined(__sparc)
@@ -1282,6 +1268,8 @@ process_obj(dtrace_hdl_t *dtp, const char *obj, int *eprobesp)
 		emachine1 = emachine2 = EM_ARM;
 #elif defined(__mips__)
 		emachine1 = emachine2 = EM_MIPS;
+#elif defined(__riscv__)
+		emachine1 = emachine2 = EM_RISCV;
 #elif defined(__powerpc__)
 		emachine1 = emachine2 = EM_PPC;
 #elif defined(__sparc)
@@ -1632,6 +1620,12 @@ process_obj(dtrace_hdl_t *dtp, const char *obj, int *eprobesp)
 			if ((prp = dt_probe_lookup(pvp, probename)) == NULL)
 				return (dt_link_error(dtp, elf, fd, bufs,
 				    "no such probe %s", probename));
+
+#ifdef DT_NO_USDT
+			return (dt_link_error(dtp, elf, fd, bufs,
+			    "%s: user-defined probes are not supported on "
+			    "this machine", obj));
+#endif
 
 			assert(fsym.st_value <= rela.r_offset);
 
