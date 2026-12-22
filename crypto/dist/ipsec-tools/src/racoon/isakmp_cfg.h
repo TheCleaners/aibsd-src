@@ -104,7 +104,8 @@ struct isakmp_cfg_config {
 };
 
 /* For utmp updating */
-#define TERMSPEC	"vpn%d"
+#define TERMSPEC	"vpn%d"		/* the line */
+#define TERMID		"v%03u"		/* ut_id holds four characters */
 
 /* For authsource */
 #define ISAKMP_CFG_AUTH_SYSTEM	0

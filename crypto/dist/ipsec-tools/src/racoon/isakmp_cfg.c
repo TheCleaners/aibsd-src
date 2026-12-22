@@ -1605,7 +1605,8 @@ isakmp_cfg_accounting_system(int port, struct sockaddr *raddr, char *usr,
 {
 	struct utmpx ut;
 	char addr[NI_MAXHOST];
-	
+	char id[sizeof(ut.ut_id) + 1];
+
 	if (usr == NULL || usr[0]=='\0') {
 		plog(LLV_ERROR, LOCATION, NULL,
 			"system accounting : no login found\n");
@@ -1614,7 +1615,9 @@ isakmp_cfg_accounting_system(int port, struct sockaddr *raddr, char *usr,
 
 	memset(&ut, 0, sizeof ut);
 	gettimeofday((struct timeval *)&ut.ut_tv, NULL);
-	snprintf(ut.ut_id, sizeof ut.ut_id, TERMSPEC, port);
+	snprintf(ut.ut_line, sizeof ut.ut_line, TERMSPEC, port);
+	snprintf(id, sizeof id, TERMID, (unsigned)port % 1000);
+	memcpy(ut.ut_id, id, sizeof ut.ut_id);
 
 	switch (inout) {
 	case ISAKMP_CFG_LOGIN:
@@ -1626,7 +1629,7 @@ isakmp_cfg_accounting_system(int port, struct sockaddr *raddr, char *usr,
 
 		plog(LLV_INFO, LOCATION, NULL,
 			"Accounting : '%s' logging on '%s' from %s.\n",
-			ut.ut_user, ut.ut_id, addr);
+			ut.ut_user, ut.ut_line, addr);
 
 		pututxline(&ut);
 
@@ -1636,7 +1639,7 @@ isakmp_cfg_accounting_system(int port, struct sockaddr *raddr, char *usr,
 
 		plog(LLV_INFO, LOCATION, NULL,
 			"Accounting : '%s' unlogging from '%s'.\n",
-			usr, ut.ut_id);
+			usr, ut.ut_line);
 
 		pututxline(&ut);
 

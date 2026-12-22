@@ -67,7 +67,7 @@ DPADD+= ${LIBCRYPTO} ${LIBCRYPT}
 CWARNFLAGS.gcc+=        ${CC_WNO_ADDRESS_OF_PACKED_MEMBER}
 COPTS.cftoken.c+=-Wno-error=unused-function
 COPTS.isakmp.c+=${CC_WNO_STRINGOP_TRUNCATION}
-COPTS.isakmp_cfg.c+=${CC_WNO_STRINGOP_TRUNCATION} ${${ACTIVE_CC} == "gcc" :? -Wno-error=format-truncation :}
+COPTS.isakmp_cfg.c+=${CC_WNO_STRINGOP_TRUNCATION}
 
 #COPTS+=		-fcommon
 
