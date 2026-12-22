@@ -244,6 +244,7 @@ EXPSYM_SRCS=	m.common.expsym m.vax.expsym
 .PATH:	${.CURDIR}/arch/riscv
 
 COMMON_SRCS+= s_nexttoward.c s_rintl.c
+COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 
 .if ${MKSOFTFLOAT} == "no"
 COMMON_SRCS += fenv.c

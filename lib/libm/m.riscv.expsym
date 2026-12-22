@@ -29,4 +29,7 @@ __kernel_sinl
 __kernel_tanl
 __mulxc3
 fabsl
+fma
+fmaf
+fmal
 imprecise_tgammal
