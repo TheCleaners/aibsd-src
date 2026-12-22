@@ -4078,7 +4078,7 @@
 ./usr/include/g++/std/valarray_array.h		comp-obsolete		obsolete
 ./usr/include/g++/std/valarray_array.tcc	comp-obsolete		obsolete
 ./usr/include/g++/std/valarray_meta.h		comp-obsolete		obsolete
-./usr/include/g++/stdatomic.h			comp-obsolete		obsolete
+./usr/include/g++/stdatomic.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/stddef			comp-obsolete		obsolete
 ./usr/include/g++/stdexcept			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/stdfloat			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16

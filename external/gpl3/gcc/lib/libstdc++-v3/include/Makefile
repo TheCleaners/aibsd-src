@@ -21,6 +21,8 @@ INCS=		compare cxxabi.h exception initializer_list new typeinfo
 INCS+=		cerrno
 INCS+=		${G_std_headers} ${G_c_base_headers}
 INCS+=		${G_c_compatibility_headers_extra}
+# That of the compiler is for C only.
+INCS+=		c_compatibility/stdatomic.h
 INCSDIR=	/usr/include/g++
 
 .PATH: ${DIST}/libstdc++-v3
