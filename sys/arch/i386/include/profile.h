@@ -35,53 +35,36 @@
 #include <machine/cpufunc.h>
 #endif
 
-#define	_MCOUNT_DECL static __inline void _mcount
+#define	_MCOUNT_DECL static void _mcount
 
-#ifdef __ELF__
-#define MCOUNT_ENTRY	"__mcount"
-#define MCOUNT_COMPAT	__weak_alias(mcount, __mcount)
-#else
-#define MCOUNT_ENTRY	"mcount"
-#define MCOUNT_COMPAT	/* nothing */
-#endif
-
-#if defined(_REENTRANT) && !defined(_KERNEL) 
-#define MCOUNT_ACTIVE	if (_gmonparam.state != GMON_PROF_ON) return
-#else
-#define MCOUNT_ACTIVE	
-#endif
-
-#define	MCOUNT \
-MCOUNT_COMPAT								\
-extern void mcount(void) __asm(MCOUNT_ENTRY)				\
-	__attribute__((__no_instrument_function__));			\
-void									\
-mcount(void)								\
-{									\
-	int selfpc, frompcindex;					\
-	int eax, ecx, edx;						\
-									\
-	MCOUNT_ACTIVE;							\
-	__asm volatile("movl %%eax,%0" : "=g" (eax));			\
-	__asm volatile("movl %%ecx,%0" : "=g" (ecx));			\
-	__asm volatile("movl %%edx,%0" : "=g" (edx));			\
-	/*								\
-	 * find the return address for mcount,				\
-	 * and the return address for mcount's caller.			\
-	 *								\
-	 * selfpc = pc pushed by mcount call				\
-	 */								\
-	selfpc = (int)__builtin_return_address(0);			\
-	/*								\
-	 * frompcindex = stack frame of caller, assuming frame pointer	\
-	 */								\
-	frompcindex = ((int *)__builtin_frame_address(1))[1];		\
-	_mcount((u_long)frompcindex, (u_long)selfpc);			\
-									\
-	__asm volatile("movl %0,%%edx" : : "g" (edx));			\
-	__asm volatile("movl %0,%%ecx" : : "g" (ecx));			\
-	__asm volatile("movl %0,%%eax" : : "g" (eax));			\
-}
+/*
+ * Called at the start of a function, whose arguments may be in %eax, %edx
+ * and %ecx: save them before anything else.  _mcount(frompc, selfpc) gets
+ * the return address of the caller, found through its frame pointer, and
+ * our own.  The stack is aligned to 16 bytes at the call.
+ */
+#define	MCOUNT						\
+__weak_alias(mcount, __mcount)				\
+__asm(" .globl __mcount		\n"			\
+"	.type __mcount,@function\n"			\
+"__mcount:			\n"			\
+"	pushl	%ebp		\n"			\
+"	movl	%esp,%ebp	\n"			\
+"	pushl	%eax		\n"			\
+"	pushl	%ecx		\n"			\
+"	pushl	%edx		\n"			\
+"	subl	$4,%esp		\n"			\
+"	pushl	4(%ebp)		\n"			\
+"	movl	0(%ebp),%eax	\n"			\
+"	pushl	4(%eax)		\n"			\
+"	call	_mcount		\n"			\
+"	addl	$12,%esp	\n"			\
+"	popl	%edx		\n"			\
+"	popl	%ecx		\n"			\
+"	popl	%eax		\n"			\
+"	popl	%ebp		\n"			\
+"	ret			\n"			\
+"	.size __mcount,.-__mcount");
 
 #ifdef _KERNEL
 static inline __always_inline void
