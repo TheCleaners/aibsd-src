@@ -52,6 +52,9 @@ ATF_TC_HEAD(t_tls_static, tc)
 }
 
 void testf_helper(void);
+int *pic_var1(void);
+int *pic_var2(void);
+int *pic_local(void);
 
 __thread int var1 = 1;
 __thread int var2;
@@ -66,6 +69,13 @@ testf(void *dummy)
 	testf_helper();
 	CHECK(1, -1);
 	CHECK(2, -1);
+
+	/* The same variables, seen from position-independent code */
+	ATF_CHECK_EQ(pic_var1(), &var1);
+	ATF_CHECK_EQ(pic_var2(), &var2);
+	ATF_CHECK_EQ_MSG(*pic_local(), 3, "%d", *pic_local());
+	*pic_local() = 4;
+	ATF_CHECK_EQ_MSG(*pic_local(), 4, "%d", *pic_local());
 
 	return NULL;
 }
