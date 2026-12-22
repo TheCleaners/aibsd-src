@@ -16,9 +16,9 @@ y (yes), n (no), ? (not tried)
 architecture	tools	libgcc	native	kernels	release	runs	atf
 ------------	-----	------	------	-------	-------	----	---
 aarch64		y	?	y	?	?	?	?
-earmv7hf	?	?	?	?	?	?	?
+earmv7hf	y	y	y	?	?	?	?
 i386		y	?	y	?	?	?	?
-riscv64		?	?	?	?	?	?	?
+riscv64		y	y	y	?	?	?	?
 x86_64		y	y	y	?	?	?	?
 
 architecture	tools	libgcc	native	kernels	release	runs	atf
