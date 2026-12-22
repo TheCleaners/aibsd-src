@@ -306,6 +306,14 @@ aligned_alloc(size_t alignment, size_t size)
 typedef RUMP_REGISTER_T register_t;
 #define	PRIxREGISTER	PRIx64
 #endif /* __NetBSD__ && __mips_n32 */		/* XXX */
+/*
+ * NetBSD's <sys/types.h> has register_t for those who ask for the
+ * kernel's types, and it is not long everywhere.
+ */
+#if defined(__NetBSD__) && (defined(_KERNEL) || defined(_KMEMUSER) || \
+    defined(_KERNTYPES) || defined(_STANDALONE))
+#define	HAVE_REGISTER_T	1
+#endif
 #if !defined(HAVE_REGISTER_T) && !defined(RUMP_REGISTER_T)
 #define RUMP_REGISTER_T long
 typedef RUMP_REGISTER_T register_t;
