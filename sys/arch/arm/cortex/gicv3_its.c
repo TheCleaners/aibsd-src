@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: gicv3_its.c,v 1.43 2026/09/20 11:00:31 skrll Exp $")
 
 #include <dev/pci/pcireg.h>
 #include <dev/pci/pcivar.h>
+#include <dev/pci/pcidevs.h>
 
 #include <machine/cpufunc.h>
 
@@ -445,15 +446,92 @@ gicv3_its_free_eventid(struct gicv3_its_device *dev, uint32_t eventid)
 	dev->dev_eventid[index] &= ~__BIT(bit);
 }
 
+/*
+ * Find the bridge whose secondary bus is the given one.  It is on a bus
+ * with a lower number, as a rule the one just below.
+ */
+static bool
+gicv3_its_find_bridge(pci_chipset_tag_t pc, int bus, pcitag_t *btagp)
+{
+	int b, d, f;
+
+	for (b = bus - 1; b >= 0; b--) {
+		for (d = 0; d < pci_bus_maxdevs(pc, b); d++) {
+			int nfuncs = 1;
+
+			for (f = 0; f < nfuncs; f++) {
+				const pcitag_t tag = pci_make_tag(pc, b, d, f);
+				pcireg_t reg;
+
+				reg = pci_conf_read(pc, tag, PCI_ID_REG);
+				if (PCI_VENDOR(reg) == PCI_VENDOR_INVALID ||
+				    PCI_VENDOR(reg) == 0)
+					continue;
+				reg = pci_conf_read(pc, tag, PCI_BHLC_REG);
+				if (f == 0 && PCI_HDRTYPE_MULTIFN(reg))
+					nfuncs = 8;
+				if (PCI_HDRTYPE_TYPE(reg) != PCI_HDRTYPE_PPB)
+					continue;
+				reg = pci_conf_read(pc, tag,
+				    PCI_BRIDGE_BUS_REG);
+				if (PCI_BRIDGE_BUS_NUM_SECONDARY(reg) == bus) {
+					*btagp = tag;
+					return true;
+				}
+			}
+		}
+	}
+
+	return false;
+}
+
+/*
+ * The requester ID with which a function's MSI writes arrive: its own,
+ * unless there is conventional PCI on the way.  A write from there bears
+ * no ID; the PCI Express to PCI bridge takes it on with the number of its
+ * secondary bus, device 0, function 0 (PCI Express to PCI/PCI-X Bridge
+ * Specification, 2.3), and all devices behind the bridge share that.
+ */
+static uint32_t
+gicv3_its_requester_id(pci_chipset_tag_t pc, pcitag_t tag)
+{
+	uint32_t rid;
+	int b, d, f, off;
+
+	pci_decompose_tag(pc, tag, &b, &d, &f);
+	rid = (b << 8) | (d << 3) | f;
+
+	while (gicv3_its_find_bridge(pc, b, &tag)) {
+		if (pci_get_capability(pc, tag, PCI_CAP_PCIEXPRESS, &off,
+		    NULL)) {
+			const pcireg_t xcap =
+			    pci_conf_read(pc, tag, off + PCIE_XCAP);
+
+			switch (PCIE_XCAP_TYPE(xcap)) {
+			case PCIE_XCAP_TYPE_PCIE2PCI:
+				return b << 8;
+			case PCIE_XCAP_TYPE_PCI2PCIE:
+				break;
+			default:
+				/* Root and switch ports pass the ID on. */
+				return rid;
+			}
+		}
+		/*
+		 * There is conventional PCI above: look further up.  If it
+		 * goes up to the root, the ID is that of the last bridge.
+		 */
+		pci_decompose_tag(pc, tag, &b, &d, &f);
+		rid = (b << 8) | (d << 3) | f;
+	}
+
+	return rid;
+}
+
 static uint32_t
 gicv3_its_devid(pci_chipset_tag_t pc, pcitag_t tag)
 {
-	uint32_t devid;
-	int b, d, f;
-
-	pci_decompose_tag(pc, tag, &b, &d, &f);
-
-	devid = (b << 8) | (d << 3) | f;
+	const uint32_t devid = gicv3_its_requester_id(pc, tag);
 
 	return pci_get_devid(pc, devid);
 }
@@ -1145,7 +1223,7 @@ gicv3_its_set_affinity(void *priv, size_t irq, const kcpuset_t *affinity)
 	its->its_targets[irq] = ci;
 
 	if (its->its_cpuonline[cpu_index(ci)] == true) {
-		const uint32_t devid = gicv3_its_devid(pa->pa_pc, pa->pa_tag);
+		const uint32_t devid = its->its_devid[irq];
 		const uint32_t eventid = its->its_eventid[irq];
 		KASSERT(eventid != ITS_INVALID_EVENTID);
 		mutex_enter(its->its_lock);
