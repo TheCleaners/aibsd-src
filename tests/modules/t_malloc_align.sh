@@ -12,11 +12,16 @@ aligned_head() {
 }
 aligned_body() {
 	if ! modload $(atf_get_srcdir)/malloc_align_tester/malloc_align_tester.kmod; then
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load malloc_align_tester.kmod"
+		fi
 		atf_fail "$(dmesg | grep malloc_align_tester | tail -1)"
 	fi
 }
 aligned_cleanup() {
-	modunload malloc_align_tester >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload malloc_align_tester >/dev/null 2>&1 || true
 }
 
 atf_init_test_cases() {

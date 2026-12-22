@@ -48,7 +48,8 @@ luastate_body() {
 }
 
 luastate_cleanup() {
-	modunload lua >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload lua >/dev/null 2>&1 || true
 }
 
 atf_init_test_cases() {

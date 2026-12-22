@@ -92,7 +92,8 @@ unbound_body() {
 	write_sysctl kern.threadpool_tester.put_unbound $tp_pri
 }
 unbound_cleanup() {
-	modunload threadpool_tester >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload threadpool_tester >/dev/null 2>&1 || true
 }
 
 atf_test_case percpu cleanup
@@ -138,7 +139,8 @@ percpu_body() {
 	write_sysctl kern.threadpool_tester.put_percpu $tp_pri
 }
 percpu_cleanup() {
-	modunload threadpool_tester >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload threadpool_tester >/dev/null 2>&1 || true
 }
 
 atf_init_test_cases()

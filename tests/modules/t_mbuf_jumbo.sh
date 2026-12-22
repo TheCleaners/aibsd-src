@@ -45,7 +45,8 @@ run_test() {
 }
 
 unload() {
-	modunload mbuf_jumbo_tester >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload mbuf_jumbo_tester >/dev/null 2>&1 || true
 }
 
 atf_test_case class cleanup
@@ -130,7 +131,8 @@ limit_body() {
 	atf_check -s not-exit:0 -e ignore \
 	    sysctl -q -w kern.mbuf.nmbjumbop=$((n - 1))
 	atf_check -s exit:0 sysctl -q -w kern.mbuf.nmbjumbop=$n
-	atf_check -s exit:0 -o match:mjumpgpl vmstat -m
+	# Without -v, vmstat leaves out a pool nobody has used yet.
+	atf_check -s exit:0 -o match:mjumpgpl vmstat -mv
 }
 
 atf_init_test_cases() {

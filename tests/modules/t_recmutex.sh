@@ -45,7 +45,8 @@ run_test() {
 }
 
 unload() {
-	modunload recmutex_tester >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload recmutex_tester >/dev/null 2>&1 || true
 }
 
 atf_test_case basic cleanup

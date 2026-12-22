@@ -15,6 +15,8 @@ loaded_modules() {
 compat_load_body() {
 	moddir=/stand/$(sysctl -n hw.machine)/$(sysctl -n kern.osrelease)/modules
 	[ -d "$moddir" ] || atf_skip "no modules in $moddir"
+	[ "$(sysctl -n kern.securelevel)" -le 0 ] ||
+	    atf_skip "the securelevel forbids loading modules"
 
 	loaded_modules >before
 	bad=

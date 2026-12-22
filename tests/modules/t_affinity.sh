@@ -48,7 +48,8 @@ run_test() {
 }
 
 unload() {
-	modunload affinity_tester >/dev/null 2>&1
+	# Not loaded when the body skipped; a cleanup must succeed.
+	modunload affinity_tester >/dev/null 2>&1 || true
 }
 
 atf_test_case self cleanup
