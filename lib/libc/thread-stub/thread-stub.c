@@ -235,6 +235,7 @@ __weak_alias(__libc_cond_signal,__libc_cond_catchall_stub)
 __weak_alias(__libc_cond_broadcast,__libc_cond_catchall_stub)
 __weak_alias(__libc_cond_wait,__libc_cond_catchall_stub)
 __weak_alias(__libc_cond_timedwait,__libc_cond_timedwait_stub)
+__weak_alias(__libc_cond_clockwait,__libc_cond_clockwait_stub)
 __weak_alias(__libc_cond_destroy,__libc_cond_catchall_stub)
 
 __strong_alias(__libc_cond_signal_stub,__libc_cond_catchall_stub)
@@ -274,6 +275,24 @@ __libc_cond_timedwait_stub(cond_t *c, mutex_t *m, const struct timespec *t)
 	(void)c;
 	/* LINTED deliberate lack of effect */
 	(void)m;
+	/* LINTED deliberate lack of effect */
+	(void)t;
+
+	CHECK_NOT_THREADED();
+
+	return (0);
+}
+
+int
+__libc_cond_clockwait_stub(cond_t *c, mutex_t *m, clockid_t clkid,
+    const struct timespec *t)
+{
+	/* LINTED deliberate lack of effect */
+	(void)c;
+	/* LINTED deliberate lack of effect */
+	(void)m;
+	/* LINTED deliberate lack of effect */
+	(void)clkid;
 	/* LINTED deliberate lack of effect */
 	(void)t;
 

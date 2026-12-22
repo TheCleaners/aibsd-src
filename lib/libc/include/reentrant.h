@@ -244,6 +244,8 @@ int	__libc_cond_broadcast_stub(cond_t *);
 int	__libc_cond_wait_stub(cond_t *, mutex_t *);
 int	__libc_cond_timedwait_stub(cond_t *, mutex_t *,
 				   const struct timespec *);
+int	__libc_cond_clockwait_stub(cond_t *, mutex_t *, clockid_t,
+				   const struct timespec *);
 int	__libc_cond_destroy_stub(cond_t *);
 
 int	__libc_rwlock_init_stub(rwlock_t *, const rwlockattr_t *);

@@ -3,6 +3,7 @@ ___nanosleep50
 __aio_suspend50
 __kevent100
 __libc_cond_broadcast
+__libc_cond_clockwait
 __libc_cond_destroy
 __libc_cond_init
 __libc_cond_signal

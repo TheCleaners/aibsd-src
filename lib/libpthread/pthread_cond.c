@@ -65,6 +65,7 @@ __strong_alias(__libc_cond_signal,pthread_cond_signal)
 __strong_alias(__libc_cond_broadcast,pthread_cond_broadcast)
 __strong_alias(__libc_cond_wait,pthread_cond_wait)
 __strong_alias(__libc_cond_timedwait,pthread_cond_timedwait)
+__strong_alias(__libc_cond_clockwait,pthread_cond_clockwait)
 __strong_alias(__libc_cond_destroy,pthread_cond_destroy)
 
 /*
@@ -216,6 +217,9 @@ pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	struct pthread__waiter waiter, *next, *head;
 	pthread_t self;
 	int error, lerror, cancel;
+
+	if (__predict_false(__uselibcstub))
+		return __libc_cond_clockwait_stub(cond, mutex, clkid, abstime);
 
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);

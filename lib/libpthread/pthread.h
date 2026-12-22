@@ -424,6 +424,11 @@ int	__libc_cond_wait(pthread_cond_t * __restrict,
 int	__libc_cond_timedwait(pthread_cond_t * __restrict,
 	    pthread_mutex_t * __restrict, const struct timespec * __restrict);
 #endif
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+int	__libc_cond_clockwait(pthread_cond_t * __restrict,
+	    pthread_mutex_t * __restrict, clockid_t,
+	    const struct timespec * __restrict);
+#endif
 int	__libc_cond_destroy(pthread_cond_t *);
 __END_DECLS
 
@@ -436,6 +441,7 @@ __END_DECLS
 #define	pthread_cond_broadcast		__libc_cond_broadcast
 #define	pthread_cond_wait		__libc_cond_wait
 #define	pthread_cond_timedwait		__libc_cond_timedwait
+#define	pthread_cond_clockwait		__libc_cond_clockwait
 #define	pthread_cond_destroy		__libc_cond_destroy
 
 __BEGIN_DECLS
