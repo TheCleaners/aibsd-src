@@ -126,7 +126,7 @@ add_and_denormalize(long double a, long double b, int scale)
 		if ((bits_lost != 1) ^ (int)(u.extu_ext.ext_fracl & 1))
 			sum.hi = nextafterl(sum.hi, INFINITY * sum.lo);
 	}
-	return (ldexp((double)sum.hi, scale));
+	return (ldexpl(sum.hi, scale));
 }
 
 /*

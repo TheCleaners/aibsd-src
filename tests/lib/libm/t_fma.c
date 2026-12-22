@@ -38,6 +38,7 @@
 
 #include <atf-c.h>
 #include <fenv.h>
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -108,9 +109,44 @@ ATF_TC_BODY(fma_f, tc)
 		    4 * __arraycount(fma_cases_f));
 }
 
+ATF_TC(fmal_subnormal);
+ATF_TC_HEAD(fmal_subnormal, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "fmal keeps results too small for a normal number");
+}
+ATF_TC_BODY(fmal_subnormal, tc)
+{
+	/* D is the smallest number, N the smallest normal one. */
+	const long double D = LDBL_TRUE_MIN, N = LDBL_MIN;
+	const struct { long double x, y, z, want; } c[] = {
+		{ D, 1, D, 2 * D },
+		{ D, 3, -D, 2 * D },
+		{ -D, 1, -D, -2 * D },
+		{ N, 0.5L, D, N / 2 + D },
+		{ N, 0.5L, -D, N / 2 - D },
+		{ sqrtl(N) , 0, D, D },
+		{ N, 1, -D, N - D },
+		/* 1.5 D + D is halfway between 2 D and 3 D: to even */
+		{ N * 1.5L, D / N, D, 2 * D },
+		/* 1.25 D + D rounds down, 1.75 D + D up */
+		{ N * 1.25L, D / N, D, 2 * D },
+		{ N * 1.75L, D / N, D, 3 * D },
+	};
+
+	for (size_t i = 0; i < __arraycount(c); i++) {
+		volatile long double x = c[i].x, y = c[i].y, z = c[i].z;
+		long double r = fmal(x, y, z);
+
+		ATF_CHECK_MSG(r == c[i].want, "fmal(%La, %La, %La) = %La, "
+		    "want %La", c[i].x, c[i].y, c[i].z, r, c[i].want);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, fma_d);
 	ATF_TP_ADD_TC(tp, fma_f);
+	ATF_TP_ADD_TC(tp, fmal_subnormal);
 	return atf_no_error();
 }
