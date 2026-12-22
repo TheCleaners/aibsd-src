@@ -994,7 +994,7 @@ doit(u_char *packet, u_int packlen)
 			 * worst case seen, or 10 times as long as the
 			 * maximum interpacket interval, whichever is longer.
 			 */
-			sec = MAX(2 * tmax, 10 * interval.tv_sec) -
+			sec = MAX(2 * tmax, 10 * timespec_to_sec(&interval)) -
 			    diffsec(&now, &last_tx);
 			if (d_last < sec)
 				sec = d_last;
