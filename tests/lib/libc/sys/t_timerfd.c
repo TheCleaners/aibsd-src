@@ -419,6 +419,8 @@ ATF_TC_HEAD(timerfd_cancel_on_set_immed, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "validates cancel-on-set - immediate");
 	atf_tc_set_md_var(tc, "require.user", "root");
+	/* It sets the clock back by the time that takes.  */
+	atf_tc_set_md_var(tc, "is.exclusive", "true");
 }
 ATF_TC_BODY(timerfd_cancel_on_set_immed, tc)
 {
@@ -464,6 +466,8 @@ ATF_TC_HEAD(timerfd_cancel_on_set_block, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "validates cancel-on-set - blocking");
 	atf_tc_set_md_var(tc, "require.user", "root");
+	/* It sets the clock back by the time that takes.  */
+	atf_tc_set_md_var(tc, "is.exclusive", "true");
 }
 ATF_TC_BODY(timerfd_cancel_on_set_block, tc)
 {
