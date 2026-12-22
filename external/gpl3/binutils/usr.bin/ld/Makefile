@@ -113,5 +113,5 @@ cleandir: __cleanldscripts
 __cleanldscripts:
 	-rm -rf ldscripts tmpdir
 
-LDADD+=		-lintl -lz
-DPADD+=		${LIBINTL} ${LIBZ}
+LDADD+=		-lintl -lz -lzstd
+DPADD+=		${LIBINTL} ${LIBZ} ${LIBZSTD}

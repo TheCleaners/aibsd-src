@@ -27,5 +27,5 @@ LDADD+=		-lintl
 DPADD+=		${LIBINTL}
 .endif # HOSTPROG
 
-LDADD+=         -lz
+LDADD+=         -lz -lzstd
 # No DPADD because we don't know the format and we didn't build it.

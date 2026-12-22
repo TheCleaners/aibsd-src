@@ -35,8 +35,8 @@ CFLAGS+=-Wno-error=stack-protector
 
 LDADD+= ${LIBIBERTYOBJ}/libiberty.a
 DPADD+= ${LIBIBERTYOBJ}/libiberty.a
-LDADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} -lintl -lz -lm
-DPADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} ${LIBINTL} ${LIBZ} ${LIBM}
+LDADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} -lintl -lz -lzstd -lm
+DPADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} ${LIBINTL} ${LIBZ} ${LIBZSTD} ${LIBM}
 
 .PATH: ${DIST}/gcc/fortran ${DIST}/gcc ${DIST}/gcc/config
 #.PATH: ${G_out_file:H}

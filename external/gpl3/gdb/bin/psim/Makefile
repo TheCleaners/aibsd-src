@@ -53,8 +53,8 @@ PROGDPLIBS+=	sim ${GDBLIBDIR}/libsim \
 .include <bsd.prog.mk>
 
 
-LDADD+=		-lintl -lz
-DPADD+=		${LIBINTL} ${LIBZ}
+LDADD+=		-lintl -lz -lzstd
+DPADD+=		${LIBINTL} ${LIBZ} ${LIBZSTD}
 
 CLEANFILES+=	version.c
 

@@ -61,8 +61,8 @@ COPTS.objc-next-runtime-abi-01.cc+=	-Wno-error=stack-protector
 #COPTS.cc-common.cc+=-O3
 .endif
 
-LDADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} -lintl -lz -lm
-DPADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} ${LIBINTL} ${LIBZ} ${LIBM}
+LDADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} -lintl -lz -lzstd -lm
+DPADD+=	${LIBMPC} ${LIBMPFR} ${LIBGMP} ${LIBINTL} ${LIBZ} ${LIBZSTD} ${LIBM}
 
 .PATH: ${DIST}/gcc/objc ${DIST}/gcc/c ${DIST}/gcc/c-family
 .PATH: ${DIST}/gcc ${DIST}/gcc/config

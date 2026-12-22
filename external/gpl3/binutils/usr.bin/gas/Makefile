@@ -37,5 +37,5 @@ as.info:	${DIST}/bfd/doc/bfdver.texi
 .include <bsd.prog.mk>
 .include <bsd.info.mk>
 
-LDADD+=		-lintl -lz -lm
-DPADD+=		${LIBINTL} ${LIBZ} ${LIBM}
+LDADD+=		-lintl -lz -lzstd -lm
+DPADD+=		${LIBINTL} ${LIBZ} ${LIBZSTD} ${LIBM}

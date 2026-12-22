@@ -23,5 +23,5 @@ gprof.info:	${DIST}/bfd/doc/bfdver.texi
 .include <bsd.prog.mk>
 .include <bsd.info.mk>
 
-LDADD+=	-lintl -lz
-DPADD+=	${LIBINTL} ${LIBZ}
+LDADD+=	-lintl -lz -lzstd
+DPADD+=	${LIBINTL} ${LIBZ} ${LIBZSTD}

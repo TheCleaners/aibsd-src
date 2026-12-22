@@ -190,7 +190,8 @@ _LIBLIST=\
 	wind \
 	wrap \
 	y \
-	z
+	z \
+	zstd
 
 .for _lib in ${_LIBLIST}
 .ifndef LIB${_lib:tu}

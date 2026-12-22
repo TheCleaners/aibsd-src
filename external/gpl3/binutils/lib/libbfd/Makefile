@@ -32,6 +32,7 @@ SHLIB_MAJOR=	22
 SHLIB_MINOR=	0
 
 LIBDPLIBS+=	z	${.CURDIR}/../../../../../lib/libz
+LIBDPLIBS+=	zstd	${.CURDIR}/../../../../bsd/zstd/lib
 
 GCPPFLAGS=	${G_archdefs} ${G_DEFS} ${G_INCLUDES} ${G_TDEFAULTS}
 GCPPFLAGS+=	${G_HAVEVECS}

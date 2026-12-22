@@ -86,8 +86,8 @@ LIBGMP!=	cd ${.CURDIR}/../../../../lgpl3/gmp/lib/libgmp && ${PRINTOBJDIR}
 LDADD+= -L${LIBGMP} -lgmp
 DPADD+= ${LIBGMP}/libgmp.a
 
-LDADD+=	-lexpat -llzma -lz -lcurses -lterminfo -lintl -lm -lkvm -lutil -lpthread
-DPADD+=	${LIBEXPAT} ${LIBLZMA} ${LIBZ} ${LIBCURSES} ${LIBTERMINFO} ${LIBINTL} \
+LDADD+=	-lexpat -llzma -lz -lzstd -lcurses -lterminfo -lintl -lm -lkvm -lutil -lpthread
+DPADD+=	${LIBEXPAT} ${LIBLZMA} ${LIBZ} ${LIBZSTD} ${LIBCURSES} ${LIBTERMINFO} ${LIBINTL} \
     ${LIBM} ${LIBKVM} ${LIBUTIL} ${LIBPTHREAD}
 
 # Force c++

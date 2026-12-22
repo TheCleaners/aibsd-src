@@ -37,8 +37,8 @@ PROGDPLIBS+=	iberty	${TOP}/${BFDSUBDIR}/libiberty
 
 .include <bsd.prog.mk>
 
-LDADD+=		-lintl -lz -lm
-DPADD+=		${LIBINTL} ${LIBZ} ${LIBM}
+LDADD+=		-lintl -lz -lzstd -lm
+DPADD+=		${LIBINTL} ${LIBZ} ${LIBZSTD} ${LIBM}
 
 # Override the .y.c and .y.l rules *after* <bsd.prog.mk>
 .y.c .l.c:

@@ -21,8 +21,8 @@ CONFIGURE_ARGS+=--enable-obsolete
 
 # XXX
 # Unfortunately, our in-tree makeinfo(1) (latest GPLv2 release) is
-# too old to generate *.info. Use external tool from pkgsrc.
-EXTERN_MAKEINFO?=	/usr/pkg/bin/makeinfo
+# too old to generate *.info.  Use the one of whoever runs mknative.
+EXTERN_MAKEINFO?=	makeinfo
 MAKEINFOFLAGS?=		--no-split
 
 MAKE_ARGS=	MACHINE=
@@ -140,7 +140,6 @@ native-gdb: .native/.configure_done
 			${MKNATIVE_ENV} ${HOST_SH} ${GNUHOSTDIST}/configure \
 			--prefix=/usr \
 			--with-separate-debug-dir=/usr/libdata/debug \
-			--with-zstd=no \
 			${CONFIGURE_ARGS_SIM} \
 			${CONFIGURE_ARGS_GDBSERVER} \
 			--build=`${GNUHOSTDIST}/config.guess` \
