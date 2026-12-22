@@ -739,6 +739,73 @@ wg_toomanyallowedips_cleanup()
 	cleanup
 }
 
+# Send $1 packets, $2 seconds apart, while the peer is down.  Once it is up
+# its wg0 must have received $3 in all.
+ping_early_packets()
+{
+	local i=0 n=
+
+	export RUMP_SERVER=$SOCK_PEER
+	atf_check -s exit:0 rump.ifconfig shmif0 down
+
+	# ping does not wait for the handshake; nobody needs the replies.
+	export RUMP_SERVER=$SOCK_LOCAL
+	atf_check -s not-exit:0 -o ignore rump.ping -n -c $1 -i $2 10.0.0.2
+
+	export RUMP_SERVER=$SOCK_PEER
+	atf_check -s exit:0 rump.ifconfig shmif0 up
+
+	# The next attempt at a handshake is up to five seconds away.
+	while [ $i -lt 20 ]; do
+		sleep 1
+		n=$(rump.ifconfig -v wg0 | awk '/input:/ {print $2;}')
+		[ $n -ge $3 ] && break
+		i=$((i + 1))
+	done
+	atf_check_equal $3 "$n"
+}
+
+atf_test_case wg_early_packets cleanup
+wg_early_packets_head()
+{
+
+	atf_set "descr" "packets sent before the handshake is done arrive"
+	atf_set "require.progs" "rump_server" "wgconfig" "wg-keygen"
+}
+
+wg_early_packets_body()
+{
+	local port=51820
+
+	setup_servers
+	generate_keys
+
+	export RUMP_SERVER=$SOCK_PEER
+	setup_common shmif0 inet 192.168.1.2 24
+	setup_wg_common wg0 inet 10.0.0.2 24 $port "$key_priv_peer"
+	add_peer wg0 peer0 $key_pub_local 192.168.1.1:$port 10.0.0.1/32
+
+	export RUMP_SERVER=$SOCK_LOCAL
+	setup_common shmif0 inet 192.168.1.1 24
+	setup_wg_common wg0 inet 10.0.0.1 24 $port "$key_priv_local"
+	add_peer wg0 peer0 $key_pub_peer 192.168.1.2:$port 10.0.0.2/32
+
+	ping_early_packets 5 0.2 5
+
+	# Start without a session again.  128 packets may wait.
+	export RUMP_SERVER=$SOCK_LOCAL
+	delete_peer wg0 peer0
+	add_peer wg0 peer0 $key_pub_peer 192.168.1.2:$port 10.0.0.2/32
+	ping_early_packets 140 0.01 133
+}
+
+wg_early_packets_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
 atf_init_test_cases()
 {
 
@@ -750,4 +817,5 @@ atf_init_test_cases()
 	atf_add_test_case wg_psk
 	atf_add_test_case wg_malformed
 	atf_add_test_case wg_toomanyallowedips
+	atf_add_test_case wg_early_packets
 }

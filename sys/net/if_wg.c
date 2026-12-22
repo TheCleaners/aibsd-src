@@ -170,6 +170,10 @@ __KERNEL_RCSID(0, "$NetBSD: if_wg.c,v 1.145 2026/09/16 13:54:37 riastradh Exp $"
  *     - On a session swap, we must wait for all readers to release a
  *       reference to a stable session before changing wgs_state and
  *       session states
+ *   - Packets that find no usable session wait in wgp_pending, under
+ *     wgp_intr_lock.  A new session is published before the lock is taken
+ *     to send them, and the stable session is looked at again under the lock
+ *     before a packet is queued, so that none is left behind.
  * - Lock order: wg_lock -> wgp_lock
  */
 
@@ -623,6 +627,9 @@ struct wg_ppsratecheck {
 	int			wgprc_curpps;
 };
 
+/* How many outgoing packets may wait for a session, per peer */
+#define WG_MAX_PENDING		128
+
 struct wg_softc;
 struct wg_peer {
 	struct wg_softc		*wgp_sc;
@@ -645,8 +652,9 @@ struct wg_peer {
 	struct wg_session	*volatile wgp_session_stable;
 	struct wg_session	*wgp_session_unstable;
 
-	/* first outgoing packet awaiting session initiation */
-	struct mbuf		*volatile wgp_pending;
+	/* outgoing packets awaiting a session; under wgp_intr_lock */
+	MBUFQ_HEAD(wg_pendq)	wgp_pending;
+	unsigned		wgp_npending;
 
 	/* timestamp in big-endian */
 	wg_timestamp_t	wgp_timestamp_latest_init;
@@ -803,6 +811,11 @@ static void	wg_stop(struct ifnet *, int);
 static void	wg_peer_work(struct work *, void *);
 static void	wg_job(struct threadpool_job *);
 static void	wgintr(void *);
+static bool	wg_defer_packet(struct wg_peer *, const struct wg_session *,
+		    struct mbuf *);
+static struct mbuf *
+		wg_take_pending_packets(struct wg_peer *);
+static void	wg_free_pending_packets(struct wg_peer *);
 static void	wg_purge_pending_packets(struct wg_peer *);
 
 static int	wg_clone_create(struct if_clone *, int);
@@ -2071,16 +2084,14 @@ wg_send_handshake_msg_init(struct wg_softc *wg, struct wg_peer *wgp)
 	if (error) {
 		/*
 		 * Sending out an initiation packet failed; give up on
-		 * this session and toss packet waiting for it if any.
+		 * this session and toss the packets waiting for it.
 		 *
 		 * XXX Why don't we just let the periodic handshake
 		 * retry logic work in this case?
 		 */
 		WG_DLOG("send_hs_msg failed, error=%d\n", error);
 		wg_put_session_index(wg, wgs);
-		m = atomic_swap_ptr(&wgp->wgp_pending, NULL);
-		membar_acquire(); /* matches membar_release in wgintr */
-		m_freem(m);
+		wg_free_pending_packets(wgp);
 		return;
 	}
 
@@ -2242,16 +2253,20 @@ wg_swap_sessions(struct wg_softc *wg, struct wg_peer *wgp)
 	wgp->wgp_last_sent_mac1_valid = false;
 
 	/*
-	 * If we had a data packet queued up, send it.
+	 * If we had data packets queued up, send them, in order.
 	 *
 	 * If not, but we're the initiator, send a keepalive message --
 	 * if we're the initiator we have to send something immediately
 	 * or else the responder will never answer.
 	 */
-	if ((m = atomic_swap_ptr(&wgp->wgp_pending, NULL)) != NULL) {
-		membar_acquire(); /* matches membar_release in wgintr */
-		wg_send_data_msg(wgp, wgs, m); /* consumes m */
-		m = NULL;
+	if ((m = wg_take_pending_packets(wgp)) != NULL) {
+		struct mbuf *next;
+
+		for (; m != NULL; m = next) {
+			next = m->m_nextpkt;
+			m->m_nextpkt = NULL;
+			wg_send_data_msg(wgp, wgs, m); /* consumes m */
+		}
 	} else if (wgs->wgs_is_initiator) {
 		wg_send_keepalive_msg(wgp, wgs);
 	}
@@ -3966,69 +3981,119 @@ wgintr(void *cookie)
 
 	while ((m = pktq_dequeue(wg_pktq)) != NULL) {
 		wgp = M_GETCTX(m, struct wg_peer *);
+again:
 		if ((wgs = wg_get_stable_session(wgp, &psref)) == NULL) {
-			/*
-			 * No established session.  If we're the first
-			 * to try sending data, schedule a handshake
-			 * and queue the packet for when the handshake
-			 * is done; otherwise just drop the packet and
-			 * let the ongoing handshake attempt continue.
-			 * We could queue more data packets but it's
-			 * not clear that's worthwhile.
-			 */
 			WG_TRACE("no stable session");
-			membar_release();
-			if ((m = atomic_swap_ptr(&wgp->wgp_pending, m)) ==
-			    NULL) {
-				WG_TRACE("queued first packet;"
-				    " init handshake");
-				wg_schedule_peer_task(wgp,
-				    WGP_TASK_SEND_INIT_MESSAGE);
-			} else {
-				membar_acquire();
-				WG_TRACE("first packet already queued,"
-				    " dropping");
-			}
-			goto next0;
+			if (!wg_defer_packet(wgp, NULL, m))
+				goto again;
+			continue;
 		}
 		if (__predict_false(wg_session_hit_limits(wgs))) {
+			bool deferred;
+
 			WG_TRACE("stable session hit limits");
-			membar_release();
-			if ((m = atomic_swap_ptr(&wgp->wgp_pending, m)) ==
-			    NULL) {
-				WG_TRACE("queued first packet in a while;"
-				    " reinit handshake");
-				atomic_store_relaxed(&wgs->wgs_force_rekey,
-				    true);
-				wg_schedule_peer_task(wgp,
-				    WGP_TASK_SEND_INIT_MESSAGE);
-			} else {
-				membar_acquire();
-				WG_TRACE("first packet in already queued,"
-				    " dropping");
-			}
-			goto next1;
+			deferred = wg_defer_packet(wgp, wgs, m);
+			wg_put_session(wgs, &psref);
+			if (!deferred)
+				goto again;
+			continue;
 		}
-		wg_send_data_msg(wgp, wgs, m);
-		m = NULL;	/* consumed */
-next1:		wg_put_session(wgs, &psref);
-next0:		m_freem(m);
+		wg_send_data_msg(wgp, wgs, m);	/* consumes m */
+		wg_put_session(wgs, &psref);
 		/* XXX Yield to avoid userland starvation?  */
+	}
+}
+
+/*
+ * wg_defer_packet(wgp, wgs, m)
+ *
+ *	Queue m until there is a session to send it with, because the stable
+ *	session wgs has hit its limits, or there is none and wgs is null.
+ *	The first packet starts a handshake.  If too many wait, drop the
+ *	oldest, which matters least by the time the handshake is done.
+ *
+ *	Return false, with m left to the caller, if another session was
+ *	established in the meantime.
+ */
+static bool
+wg_defer_packet(struct wg_peer *wgp, const struct wg_session *wgs,
+    struct mbuf *m)
+{
+	struct wg_session *stable;
+	struct mbuf *drop = NULL;
+	bool first;
+
+	mutex_enter(wgp->wgp_intr_lock);
+	stable = atomic_load_consume(&wgp->wgp_session_stable);
+	if (stable != wgs &&
+	    atomic_load_relaxed(&stable->wgs_state) == WGS_STATE_ESTABLISHED) {
+		mutex_exit(wgp->wgp_intr_lock);
+		return false;
+	}
+	first = wgp->wgp_npending == 0;
+	if (wgp->wgp_npending == WG_MAX_PENDING)
+		MBUFQ_DEQUEUE(&wgp->wgp_pending, drop);
+	else
+		wgp->wgp_npending++;
+	MBUFQ_ENQUEUE(&wgp->wgp_pending, m);
+	mutex_exit(wgp->wgp_intr_lock);
+
+	if (first) {
+		WG_TRACE("queued first packet; init handshake");
+		if (wgs != NULL)
+			atomic_store_relaxed(&stable->wgs_force_rekey, true);
+		wg_schedule_peer_task(wgp, WGP_TASK_SEND_INIT_MESSAGE);
+	}
+	if (drop != NULL) {
+		WG_TRACE("too many packets queued, dropping the oldest");
+		if_statinc(&wgp->wgp_sc->wg_if, if_oerrors);
+		m_freem(drop);
+	}
+	return true;
+}
+
+/*
+ * wg_take_pending_packets(wgp)
+ *
+ *	Empty the queue of waiting packets and return them, oldest first,
+ *	linked by m_nextpkt.
+ */
+static struct mbuf *
+wg_take_pending_packets(struct wg_peer *wgp)
+{
+	struct mbuf *m;
+
+	mutex_enter(wgp->wgp_intr_lock);
+	m = MBUFQ_FIRST(&wgp->wgp_pending);
+	MBUFQ_INIT(&wgp->wgp_pending);
+	wgp->wgp_npending = 0;
+	mutex_exit(wgp->wgp_intr_lock);
+
+	return m;
+}
+
+static void
+wg_free_pending_packets(struct wg_peer *wgp)
+{
+	struct mbuf *m, *next;
+
+	for (m = wg_take_pending_packets(wgp); m != NULL; m = next) {
+		next = m->m_nextpkt;
+		m->m_nextpkt = NULL;
+		m_freem(m);
 	}
 }
 
 static void
 wg_purge_pending_packets(struct wg_peer *wgp)
 {
-	struct mbuf *m;
 
-	m = atomic_swap_ptr(&wgp->wgp_pending, NULL);
-	membar_acquire();     /* matches membar_release in wgintr */
-	m_freem(m);
+	/* Let the packets on their way to the queue arrive there first. */
 #ifdef ALTQ
 	wg_start(&wgp->wgp_sc->wg_if);
 #endif
 	pktq_barrier(wg_pktq);
+	wg_free_pending_packets(wgp);
 }
 
 static void
@@ -4049,6 +4114,7 @@ wg_alloc_peer(struct wg_softc *wg)
 	wgp = kmem_zalloc(sizeof(*wgp), KM_SLEEP);
 
 	wgp->wgp_sc = wg;
+	MBUFQ_INIT(&wgp->wgp_pending);
 	callout_init(&wgp->wgp_handshake_timeout_timer, CALLOUT_MPSAFE);
 	callout_setfunc(&wgp->wgp_handshake_timeout_timer,
 	    wg_handshake_timeout_timer, wgp);
