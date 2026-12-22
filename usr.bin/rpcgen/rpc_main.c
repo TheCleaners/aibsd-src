@@ -53,8 +53,10 @@ __RCSID("$NetBSD: rpc_main.c,v 1.45 2022/03/04 21:12:04 andvar Exp $");
 #include <sys/param.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <ctype.h>
 #include <err.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,6 +87,7 @@ static char *cmdname;
 
 static const char *svcclosetime = "120";
 static const char *CPP;
+static pid_t cpp_pid = -1;	/* its process, until waited for */
 static char CPPFLAGS[] = "-C";
 static char pathbuf[MAXPATHLEN + 1];
 
@@ -375,7 +378,7 @@ open_input(const char *infile, const char *define)
 	}
 #else
 	(void) pipe(pd);
-	switch (fork()) {
+	switch (cpp_pid = fork()) {
 	case 0:
 		putarg(0, CPP);
 		putarg(1, CPPFLAGS);
@@ -386,7 +389,8 @@ open_input(const char *infile, const char *define)
 		(void) dup2(pd[1], 1);
 		(void) close(pd[0]);
 		execvp(arglist[0], __UNCONST(arglist));
-		err(EXIT_FAILURE, "$RPCGEN_CPP: %s", CPP);
+		warn("$RPCGEN_CPP: %s", CPP);
+		_exit(EXIT_FAILURE);
 	case -1:
 		err(EXIT_FAILURE, "fork");
 	}
@@ -397,6 +401,32 @@ open_input(const char *infile, const char *define)
 		err(EXIT_FAILURE, "Can't open `%s'", infilename);
 	}
 }
+
+/*
+ * The input has ended.  If that is because the C preprocessor failed,
+ * what has been read of it is not the whole.
+ */
+void
+input_done(void)
+{
+#ifndef __MSDOS__
+	pid_t	pid = cpp_pid;
+	int	status;
+
+	if (pid == -1)
+		return;
+	cpp_pid = -1;
+	while (waitpid(pid, &status, 0) == -1) {
+		if (errno != EINTR)
+			err(EXIT_FAILURE, "waitpid");
+	}
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		warnx("%s: C preprocessor failed", infilename);
+		exit(EXIT_FAILURE);
+	}
+#endif
+}
+
 /* valid tirpc nettypes */
 static const char *valid_ti_nettypes[] =
 {

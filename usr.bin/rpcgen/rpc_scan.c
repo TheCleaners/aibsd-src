@@ -158,6 +158,7 @@ get_token(token *tokp)
 		if (*where == 0) {
 			for (;;) {
 				if (!fgets(curline, MAXLINESIZE, fin)) {
+					input_done();
 					tokp->kind = TOK_EOF;
 					*where = 0;
 					return;
