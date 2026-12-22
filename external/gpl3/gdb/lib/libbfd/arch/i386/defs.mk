@@ -7,3 +7,4 @@ G_libbfd_la_OBJECTS=archive.lo archures.lo bfd.lo bfdio.lo cache.lo coff-bfd.lo 
 G_DEFS=-DHAVE_CONFIG_H
 G_INCLUDES=
 G_TDEFAULTS=-DDEFAULT_VECTOR=i386_elf32_vec -DSELECT_VECS='&i386_elf32_vec,&elf32_le_vec,&elf32_be_vec' -DSELECT_ARCHITECTURES='&bfd_i386_arch'
+G_TDEFINES=-DOBJ_MAYBE_ELF

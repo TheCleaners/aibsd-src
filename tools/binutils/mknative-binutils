@@ -25,7 +25,7 @@ get_libbfd () {
 
 	getvars bfd/Makefile \
 	    libbfd_la_DEPENDENCIES libbfd_la_OBJECTS DEFS \
-	    INCLUDES TDEFAULTS HAVEVECS | write_mk $d/defs.mk
+	    INCLUDES TDEFAULTS TDEFINES HAVEVECS | write_mk $d/defs.mk
 
 	for i in bfd.h bfdver.h config.h; do
 	    write_c $d/$i < $_TMPDIR/bfd/$i

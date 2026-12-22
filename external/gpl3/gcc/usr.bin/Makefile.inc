@@ -7,6 +7,9 @@ NOLINT=yes
 NOCTF=	# defined
 .include <bsd.init.mk>
 
+# The dialect that upstream builds with: the default of GCC 16.
+CSTD=	gnu23
+
 .sinclude "../../Makefile.gcc_path"
 
 GCC_MACHINE_ARCH?=${MACHINE_ARCH:S/earmv5/earm/}

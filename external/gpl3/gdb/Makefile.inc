@@ -3,6 +3,9 @@
 USE_LIBEDIT=no
 USE_TUI=yes
 BINDIR=/usr/bin
+
+# The dialect that upstream builds with: the default of GCC 16.
+CSTD=	gnu23
 WARNS?=		0
 CPPFLAGS+=	-D_KERNTYPES
 GMPDIR=		${NETBSDSRCDIR}/external/lgpl3/gmp/lib/libgmp

@@ -34,7 +34,7 @@ SHLIB_MINOR=	0
 LIBDPLIBS+=	z	${.CURDIR}/../../../../../lib/libz
 LIBDPLIBS+=	zstd	${.CURDIR}/../../../../bsd/zstd/lib
 
-GCPPFLAGS=	${G_archdefs} ${G_DEFS} ${G_INCLUDES} ${G_TDEFAULTS}
+GCPPFLAGS=	${G_archdefs} ${G_DEFS} ${G_INCLUDES} ${G_TDEFAULTS} ${G_TDEFINES}
 GCPPFLAGS+=	${G_HAVEVECS}
 
 CPPFLAGS+=	-I${.CURDIR}/arch/${BFD_MACHINE_ARCH} -I${DIST}/include -I. \
