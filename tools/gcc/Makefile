@@ -11,7 +11,7 @@ GNUHOSTDIST=	${GCCDIST}
 MKNATIVE=		${.CURDIR}/mknative-${EXTERNAL_GCC_SUBDIR}
 
 # Defaults
-CC_FOR_BUILD=		${HOST_CXX:Q}
+CC_FOR_BUILD=		${HOST_CC:Q}
 MKNATIVE?=		${.CURDIR}/mknative-gcc
 
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "sparc64"
@@ -57,10 +57,13 @@ COMMON_CONFIGURE_ARGS+=	--enable-fix-cortex-a53-835769 \
 
 COMMON_CONFIGURE_ARGS+=	--with-default-libstdcxx-abi=new
 
-.if ${HAVE_GCC} < 12 || defined(NOGCCISL)
+.if defined(NOGCCISL)
 COMMON_CONFIGURE_ARGS+=	--without-isl
 .else
-COMMON_CONFIGURE_ARGS+=	--with-isl=${TOOLDIR}
+ISL_CONFIGURE_ARGS=	--with-isl=${TOOLDIR}
+ISLOBJ!=		cd ${NETBSDSRCDIR}/external/mit/isl/lib/libisl && ${PRINTOBJDIR}
+NATIVE_ISL_ARGS=	--with-isl-include=${TOOLDIR}/include \
+			--with-isl-lib=${ISLOBJ}
 .endif
 
 .if ${HAVE_GCC} >= 14 && ${MACHINE} == "ia64"
@@ -139,7 +142,7 @@ MKNATIVE_ENV=	${BINENV} ${CONFIGURE_ENV:NC*:NLD*} \
 			CFLAGS_FOR_BUILD="-I${TOOLDIR}/include" \
 			CC=${CC:Q}' '${CCADDFLAGS:Q} \
 			CXX=${CXX:Q}' '${CCADDFLAGS:Q}' '${CXXADDFLAGS:Q} \
-			CPP=${CPP:Q}' '-I${DESTDIR}/usr/include' '-I${DESTDIR}/usr/include/g++/bits \
+			CPP=${CPP:Q}' '--sysroot=${DESTDIR}' '-I${DESTDIR}/usr/include/g++/bits \
 			CFLAGS= CPPFLAGS= CXXFLAGS= LDFLAGS= \
 			AS=${AS:Q} AWK=${TOOL_AWK:Q} LD=${LD:Q} \
 			MSGFMT=${TOOLDIR}/bin/${_TOOL_PREFIX}msgfmt \
@@ -184,7 +187,7 @@ native-gcc: .native/.configure_done
 		${.OBJDIR}/.native ${NEWCONFIGDIR} ${NETBSDSRCDIR} \
 		${MACHINE_GNU_PLATFORM} ${GCC_MACHINE_ARCH} ${DESTDIR} ${TOOLDIR}
 
-NATIVE_CONFIGURE_ARGS=	${COMMON_CONFIGURE_ARGS}
+NATIVE_CONFIGURE_ARGS=	${COMMON_CONFIGURE_ARGS} ${NATIVE_ISL_ARGS}
 .include "lgpl3.mk"
 
 .if ${MACHINE_ARCH} != "vax"
@@ -216,7 +219,7 @@ MKENV_BUILD_MAKE=cd .native && ${MKNATIVE_ENV} ${BUILD_MAKE}
 .native/.configure_done: ${_GNU_CFGSRC} ${.CURDIR}/Makefile
 	mkdir .native .native/gcc .native/gcc/include 2>/dev/null || true
 	# If this fails, gthreads won't be configured initially, but reconfig will.
-	cp ${DESTDIR}/usr/include/g++/bits/gthr-default.h .native/gcc/include || true
+	cp -f ${DESTDIR}/usr/include/g++/bits/gthr-default.h .native/gcc/include || true
 	PATH=${TOOLDIR}/bin:$$PATH; export PATH; \
 		(cd .native && ${MKNATIVE_ENV} \
 			${HOST_SH} ${GNUHOSTDIST}/configure \
@@ -253,7 +256,7 @@ MKENV_BUILD_MAKE=cd .native && ${MKNATIVE_ENV} ${BUILD_MAKE}
 			CC_FOR_TARGET=${CC:Q}' '${CCADDFLAGS:Q} \
 			CXX_FOR_TARGET=${CXX:Q}' '${CCADDFLAGS:Q}' '${CXXADDFLAGS:Q} \
 			RAW_CXX_FOR_TARGET=${CXX:Q}' '${CCADDFLAGS:Q}' '${CXXADDFLAGS:Q} \
-			CPP=${CPP:Q}' '-I${DESTDIR}/usr/include \
+			CPP=${CPP:Q}' '--sysroot=${DESTDIR} \
 			ac_cv_prog_cc_cross=yes) && \
 	true
 .endfor
@@ -262,7 +265,7 @@ MKENV_BUILD_MAKE=cd .native && ${MKNATIVE_ENV} ${BUILD_MAKE}
 			${MKNATIVE_ENV} ${BUILD_MAKE} \
 			CC_FOR_TARGET=${CC:Q}' '${CCADDFLAGS:Q} \
 			CXX_FOR_TARGET=${CXX:Q}' '${CCADDFLAGS:Q}' '${CXXADDFLAGS:Q} \
-			CPP=${CPP:Q}' '-I${DESTDIR}/usr/include \
+			CPP=${CPP:Q}' '--sysroot=${DESTDIR} \
 			all-local) && \
 	true
 	@touch $@
