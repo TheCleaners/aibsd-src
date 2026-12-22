@@ -49,8 +49,7 @@ test_bpf_code(void *code, size_t size)
 	bpf_args_t bc_args;
 	npf_cache_t *npc;
 	struct mbuf *m;
-	int ret, jret;
-	void *jcode;
+	int ret;
 
 	/* Layer 3 (IP + TCP). */
 	m = mbuf_get_pkt(AF_INET, IPPROTO_TCP,
@@ -62,10 +61,11 @@ test_bpf_code(void *code, size_t size)
 	/* BPF byte code */
 	ret = npf_bpf_filter(&bc_args, code, NULL);
 
+#ifdef HAVE_BPFJIT
 	/* JIT-compiled code. */
-	jcode = npf_bpf_compile(code, size);
+	void *jcode = npf_bpf_compile(code, size);
 	assert(jcode);
-	jret = npf_bpf_filter(&bc_args, NULL, jcode);
+	int jret = npf_bpf_filter(&bc_args, NULL, jcode);
 
 	assert(ret == jret); (void)jret;
 	bpf_jit_freecode(jcode);
@@ -73,6 +73,7 @@ test_bpf_code(void *code, size_t size)
 	if (lverbose) {
 		printf("JIT-compilation succeeded\n");
 	}
+#endif
 	put_cached_pkt(npc);
 	return ret;
 }

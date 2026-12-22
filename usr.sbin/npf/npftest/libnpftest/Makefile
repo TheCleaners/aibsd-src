@@ -3,6 +3,8 @@
 # Public Domain
 #
 
+.include <bsd.own.mk>
+
 RUMPTOP=	${.CURDIR}/../../../../sys/rump
 
 LIB=		npftest
@@ -26,6 +28,9 @@ SRCS+=		npf_ext_test.c
 SRCS+=		npf_perf_test.c
 
 CPPFLAGS+=	-D_NPF_TESTING
+.if ${MKSLJIT} != "no"
+CPPFLAGS+=	-DHAVE_BPFJIT
+.endif
 CPPFLAGS+=	-I${.CURDIR}/../../../../sys/net/npf
 CPPFLAGS+=	-I${RUMPTOP}/librump/rumpkern
 
