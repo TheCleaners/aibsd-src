@@ -56,10 +56,6 @@ COPTS.input.c+=	-Wno-error	# uses XKeycodeToKeysym
 DPSRCS+= Tekparse.hin VTparse.hin
 CLEANFILES+= Tekparse.hin VTparse.hin
 
-.if ${MACHINE_CPU} == "m68k" && ${HAVE_GCC:U0} == 12
-CPUFLAGS.charsets.c+=   -fno-jump-tables
-.endif
-
 .include "Makefile.inc"
 
 .include <bsd.x11.mk>

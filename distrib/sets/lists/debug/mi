@@ -76,7 +76,7 @@
 ./usr/lib/libgcc_g.a				comp-c-debuglib		debuglib,compatfile,gcc
 ./usr/lib/libgcc_s_g.a				comp-c-debuglib		debuglib,compatfile,gcc,pic
 ./usr/lib/libgcov_g.a				comp-c-debuglib		debuglib,compatfile,gcc
-./usr/lib/libgfortran_g.a			comp-c-debuglib		debuglib,compatfile,gcc=14
+./usr/lib/libgfortran_g.a			comp-c-debuglib		debuglib,compatfile,gcc=16
 ./usr/lib/libgnuctf_g.a				comp-obsolete		debuglib,compatfile,obsolete
 ./usr/lib/libgnumalloc_g.a			comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libgomp_g.a				comp-c-debuglib		debuglib,compatfile,gcc
@@ -140,7 +140,7 @@
 ./usr/lib/libpthread_dbg_g.a			comp-obsolete		obsolete
 ./usr/lib/libpthread_g.a			comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libpuffs_g.a				comp-c-debuglib		debuglib,compatfile
-./usr/lib/libquadmath_g.a			comp-c-debuglib		quadmath,debuglib,compatfile,gcc=14
+./usr/lib/libquadmath_g.a			comp-c-debuglib		quadmath,debuglib,compatfile,gcc=16
 ./usr/lib/libquota_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libradius_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/librefuse_g.a				comp-c-debuglib		debuglib,compatfile
@@ -594,7 +594,7 @@
 ./usr/libdata/debug/usr/bin/getnameinfo.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/getopt.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/gettext.debug	comp-c-debug		debug
-./usr/libdata/debug/usr/bin/gfortran.debug	comp-c-debug		gcccmds,debug,gcc=14
+./usr/libdata/debug/usr/bin/gfortran.debug	comp-c-debug		gcccmds,debug,gcc=16
 ./usr/libdata/debug/usr/bin/gkermit.debug	comp-obsolete		debug,obsolete
 ./usr/libdata/debug/usr/bin/gprof.debug		comp-debug-debug	binutils,debug
 ./usr/libdata/debug/usr/bin/grep.debug		comp-util-debug		debug
@@ -1081,7 +1081,7 @@
 ./usr/libdata/debug/usr/libexec/cxxcom.debug	comp-cxx-debug		pcc,debug
 ./usr/libdata/debug/usr/libexec/digest-service.debug	comp-krb5-debug		kerberos,debug
 ./usr/libdata/debug/usr/libexec/f771.debug	comp-obsolete		obsolete
-./usr/libdata/debug/usr/libexec/f951.debug	comp-c-debug		gcccmds,debug,gcc=14
+./usr/libdata/debug/usr/libexec/f951.debug	comp-c-debug		gcccmds,debug,gcc=16
 ./usr/libdata/debug/usr/libexec/fingerd.debug	comp-netutil-debug	debug
 ./usr/libdata/debug/usr/libexec/ftp-proxy.debug	comp-obsolete		obsolete
 ./usr/libdata/debug/usr/libexec/ftpd.debug	comp-netutil-debug	debug

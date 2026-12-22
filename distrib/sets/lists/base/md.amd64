@@ -5,12 +5,8 @@
 ./usr/bin/fdformat				base-util-bin
 ./usr/bin/pmc					base-obsolete		obsolete
 ./usr/lib/libtsan.so				base-sys-shlib		cxx,gcccmds,gcc
-./usr/lib/libtsan.so.1				base-sys-shlib		cxx,gcccmds,gcc=10
-./usr/lib/libtsan.so.1.0			base-sys-shlib		cxx,gcccmds,gcc=10
-./usr/lib/libtsan.so.2				base-sys-shlib		cxx,gcccmds,gcc=12
-./usr/lib/libtsan.so.2.0			base-sys-shlib		cxx,gcccmds,gcc=12
-./usr/lib/libtsan.so.3				base-sys-shlib		cxx,gcccmds,gcc=14
-./usr/lib/libtsan.so.3.0			base-sys-shlib		cxx,gcccmds,gcc=14
+./usr/lib/libtsan.so.3				base-sys-shlib		cxx,gcccmds,gcc=16
+./usr/lib/libtsan.so.3.0			base-sys-shlib		cxx,gcccmds,gcc=16
 ./usr/lib/libx86_64.so				base-sys-shlib		pic
 ./usr/lib/libx86_64.so.0			base-sys-shlib		pic
 ./usr/lib/libx86_64.so.0.0			base-sys-shlib		pic

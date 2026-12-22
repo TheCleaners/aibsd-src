@@ -1,6 +1,6 @@
-This is gdc.info, produced by makeinfo version 7.2 from gdc.texi.
+This is gdc.info, produced by makeinfo version 7.1 from gdc.texi.
 
-Copyright © 2006-2024 Free Software Foundation, Inc.
+Copyright © 2006-2026 Free Software Foundation, Inc.
 
    Permission is granted to copy, distribute and/or modify this document
 under the terms of the GNU Free Documentation License, Version 1.3 or
@@ -13,7 +13,8 @@ START-INFO-DIR-ENTRY
 * gdc: (gdc).               A GCC-based compiler for the D language
 END-INFO-DIR-ENTRY
 
-   Copyright © 2006-2024 Free Software Foundation, Inc.
+
+   Copyright © 2006-2026 Free Software Foundation, Inc.
 
    Permission is granted to copy, distribute and/or modify this document
 under the terms of the GNU Free Documentation License, Version 1.3 or
@@ -191,6 +192,13 @@ These options affect the runtime behavior of programs compiled with
           the default.
      ‘c++20’
           Sets ‘__traits(getTargetInfo, "cppStd")’ to ‘202002’.
+     ‘c++23’
+          Sets ‘__traits(getTargetInfo, "cppStd")’ to ‘202302’.
+
+‘-finclude-imports’
+     Include imported modules in the compilation, as if they were given
+     on the command line.  When this option is enabled, all imported
+     modules are compiled except those that are part of libphobos.
 
 ‘-fno-invariants’
      Turns off code generation for class ‘invariant’ contracts.
@@ -1177,6 +1185,7 @@ follows:
      @attribute("fentry_name", "nop")
      @attribute("fentry_section", "__entry_loc")
      @attribute("nodirect_extern_access")
+
 
 
 File: gdc.info,  Node: Builtin Functions,  Next: ImportC,  Prev: Attributes,  Up: D Implementation
@@ -2357,6 +2366,11 @@ which you are using GNU D. Their names all start with ‘GNU’.
      know is whether or not your D program is being compiled by GDC, or
      a non-GDC compiler, you can simply test ‘version(GNU)’.
 
+‘GNU_CET’
+     This version is defined when ‘-fcf-protection’ is used.  The
+     protection level is also set in ‘__traits(getTargetInfo, "CET")’
+     (*note Traits::).
+
 ‘GNU_DWARF2_Exceptions’
 ‘GNU_SEH_Exceptions’
 ‘GNU_SjLj_Exceptions’
@@ -2573,6 +2587,11 @@ must recognize.  These are documented by the D language specification
 hosted at <https://dlang.org/spec/traits.html#getTargetInfo>.
 
    The following keys are recognized by GNU D.
+
+‘CET’
+     When ‘-fcf-protection’ is used, the first bit is set to 1 for the
+     value ‘branch’ and the second bit is set to 1 for the value
+     ‘return’.
 
 ‘cppRuntimeLibrary’
      The C++ runtime library affinity for this toolchain.
@@ -4148,11 +4167,12 @@ look up both forms.
 * fdump-d-original:                      Developer Options.   (line   9)
 * fextern-std:                           Runtime Options.     (line  74)
 * fignore-unknown-pragmas:               Warnings.            (line  70)
-* finvariants:                           Runtime Options.     (line  91)
-* fmain:                                 Runtime Options.     (line  94)
+* finclude-imports:                      Runtime Options.     (line  93)
+* finvariants:                           Runtime Options.     (line  98)
+* fmain:                                 Runtime Options.     (line 101)
 * fmax-errors:                           Warnings.            (line  75)
 * fmodule-file:                          Directory Options.   (line  27)
-* fmoduleinfo:                           Runtime Options.     (line 101)
+* fmoduleinfo:                           Runtime Options.     (line 108)
 * fno-all-instantiations:                Runtime Options.     (line   9)
 * fno-assert:                            Runtime Options.     (line  16)
 * fno-bounds-check:                      Runtime Options.     (line  19)
@@ -4161,30 +4181,30 @@ look up both forms.
 * fno-debug:                             Runtime Options.     (line  56)
 * fno-druntime:                          Runtime Options.     (line  66)
 * fno-ignore-unknown-pragmas:            Warnings.            (line  70)
-* fno-invariants:                        Runtime Options.     (line  91)
-* fno-moduleinfo:                        Runtime Options.     (line 101)
-* fno-postconditions:                    Runtime Options.     (line 114)
-* fno-preconditions:                     Runtime Options.     (line 117)
-* fno-release:                           Runtime Options.     (line 170)
-* fno-rtti:                              Runtime Options.     (line 202)
-* fno-switch-errors:                     Runtime Options.     (line 207)
+* fno-invariants:                        Runtime Options.     (line  98)
+* fno-moduleinfo:                        Runtime Options.     (line 108)
+* fno-postconditions:                    Runtime Options.     (line 121)
+* fno-preconditions:                     Runtime Options.     (line 124)
+* fno-release:                           Runtime Options.     (line 177)
+* fno-rtti:                              Runtime Options.     (line 209)
+* fno-switch-errors:                     Runtime Options.     (line 214)
 * fno-syntax-only:                       Warnings.            (line  81)
-* fno-unittest:                          Runtime Options.     (line 213)
-* fno-weak-templates:                    Runtime Options.     (line 224)
-* fonly:                                 Runtime Options.     (line 109)
-* fpostconditions:                       Runtime Options.     (line 114)
-* fpreconditions:                        Runtime Options.     (line 117)
-* fpreview:                              Runtime Options.     (line 120)
-* frelease:                              Runtime Options.     (line 170)
-* frevert:                               Runtime Options.     (line 181)
-* frtti:                                 Runtime Options.     (line 202)
+* fno-unittest:                          Runtime Options.     (line 220)
+* fno-weak-templates:                    Runtime Options.     (line 231)
+* fonly:                                 Runtime Options.     (line 116)
+* fpostconditions:                       Runtime Options.     (line 121)
+* fpreconditions:                        Runtime Options.     (line 124)
+* fpreview:                              Runtime Options.     (line 127)
+* frelease:                              Runtime Options.     (line 177)
+* frevert:                               Runtime Options.     (line 188)
+* frtti:                                 Runtime Options.     (line 209)
 * fsave-mixins:                          Code Generation.     (line 104)
-* fswitch-errors:                        Runtime Options.     (line 207)
+* fswitch-errors:                        Runtime Options.     (line 214)
 * fsyntax-only:                          Warnings.            (line  81)
 * ftransition:                           Warnings.            (line  87)
-* funittest:                             Runtime Options.     (line 213)
-* fversion:                              Runtime Options.     (line 217)
-* fweak-templates:                       Runtime Options.     (line 224)
+* funittest:                             Runtime Options.     (line 220)
+* fversion:                              Runtime Options.     (line 224)
+* fweak-templates:                       Runtime Options.     (line 231)
 * H:                                     Code Generation.     (line   9)
 * Hd:                                    Code Generation.     (line  15)
 * Hf:                                    Code Generation.     (line  20)
@@ -4497,50 +4517,51 @@ Keyword Index
 * weak function attribute:               Common Attributes.   (line 279)
 * weak variable attribute:               Common Attributes.   (line 279)
 
+
 
 Tag Table:
-Node: Top1072
-Node: Invoking gdc1938
-Node: Input and Output files2809
-Node: Runtime Options4209
-Node: Directory Options13264
-Node: Code Generation15747
-Node: Warnings19901
-Node: Linking23875
-Node: Developer Options25620
-Node: D Implementation26406
-Node: Attributes28158
-Node: Attribute Syntax29172
-Node: Common Attributes30792
-Node: Other Attributes43504
-Node: Target Attributes45772
-Node: Builtin Functions47184
-Node: Builtin Types47759
-Node: Query Builtins49026
-Node: Other Builtins50264
-Node: ImportC57883
-Node: Inline Assembly60006
-Node: Intrinsics62194
-Node: Bit Operation Intrinsics63007
-Node: Integer Overflow Intrinsics67861
-Node: Math Intrinsics70566
-Node: Variadic Intrinsics73806
-Node: Volatile Intrinsics75402
-Node: CTFE Intrinsics77821
-Node: Predefined Pragmas83761
-Node: Predefined Versions87927
-Node: Standard Predefined Versions88578
-Node: Common Predefined Versions92748
-Node: Target Predefined Versions94319
-Node: Special Enums96899
-Node: Traits98745
-Node: Vector Extensions100041
-Node: Vector Intrinsics103909
-Node: Missing Features108568
-Node: Copying113304
-Node: GNU Free Documentation License150869
-Node: Option Index176001
-Node: Keyword Index183926
+Node: Top1073
+Node: Invoking gdc1939
+Node: Input and Output files2810
+Node: Runtime Options4210
+Node: Directory Options13587
+Node: Code Generation16070
+Node: Warnings20224
+Node: Linking24198
+Node: Developer Options25943
+Node: D Implementation26729
+Node: Attributes28481
+Node: Attribute Syntax29495
+Node: Common Attributes31115
+Node: Other Attributes43827
+Node: Target Attributes46095
+Node: Builtin Functions47508
+Node: Builtin Types48083
+Node: Query Builtins49350
+Node: Other Builtins50588
+Node: ImportC58207
+Node: Inline Assembly60330
+Node: Intrinsics62518
+Node: Bit Operation Intrinsics63331
+Node: Integer Overflow Intrinsics68185
+Node: Math Intrinsics70890
+Node: Variadic Intrinsics74130
+Node: Volatile Intrinsics75726
+Node: CTFE Intrinsics78145
+Node: Predefined Pragmas84085
+Node: Predefined Versions88251
+Node: Standard Predefined Versions88902
+Node: Common Predefined Versions93072
+Node: Target Predefined Versions94825
+Node: Special Enums97405
+Node: Traits99251
+Node: Vector Extensions100721
+Node: Vector Intrinsics104589
+Node: Missing Features109248
+Node: Copying113984
+Node: GNU Free Documentation License151549
+Node: Option Index176681
+Node: Keyword Index184679
 
 End Tag Table
 

@@ -2,8 +2,8 @@
 #
 ./usr/include/gcc-10/tgmath.h			comp-obsolete		obsolete
 ./usr/include/gcc-10/visintrin.h		comp-obsolete		obsolete
-./usr/include/gcc-12/visintrin.h		comp-c-include		gcc=12
-./usr/include/gcc-14/visintrin.h		comp-c-include		gcc=14
+./usr/include/gcc-14/visintrin.h		comp-obsolete		obsolete,gcc=16
+./usr/include/gcc-16/visintrin.h		comp-c-include		gcc=16
 ./usr/include/gcc-4.5/tgmath.h			comp-obsolete		obsolete
 ./usr/include/gcc-4.8/tgmath.h			comp-obsolete		obsolete
 ./usr/include/gcc-4.8/visintrin.h		comp-obsolete		obsolete

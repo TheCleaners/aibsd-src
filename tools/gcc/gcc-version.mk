@@ -2,9 +2,6 @@
 
 # common location for tools and native build
 
-.if ${HAVE_GCC} == 12
-NETBSD_GCC_VERSION=nb3 20260326
-.endif
-.if ${HAVE_GCC} == 14
-NETBSD_GCC_VERSION=nb4 20260926
+.if ${HAVE_GCC} == 16
+NETBSD_GCC_VERSION=nb1 20261221
 .endif

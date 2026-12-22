@@ -4,7 +4,7 @@
 # Shell script for generating all the constants needed for a native
 # platform build of gcc.
 #
-# This version is for GCC 14.3
+# This version is for GCC 16.2
 
 # initialise
 
@@ -25,14 +25,7 @@ fi
 
 . $_TOP/tools/gcc/mknative.common
 
-case $0 in
-	*mknative-gcc.old)
-		_OUTDIRBASE="external/gpl3/gcc.old"
-		;;
-	*)
-		_OUTDIRBASE="external/gpl3/gcc"
-		;;
-esac
+_OUTDIRBASE="external/gpl3/gcc"
 _OUTDIR="$_TOP/$_OUTDIRBASE"
 
 sanitise_includes () {

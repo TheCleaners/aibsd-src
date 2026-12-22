@@ -1,4 +1,4 @@
-This is cppinternals.info, produced by makeinfo version 7.2 from
+This is cppinternals.info, produced by makeinfo version 7.1 from
 cppinternals.texi.
 
 INFO-DIR-SECTION Software development
@@ -8,7 +8,7 @@ END-INFO-DIR-ENTRY
 
 This file documents the internals of the GNU C Preprocessor.
 
-   Copyright (C) 2000-2024 Free Software Foundation, Inc.
+   Copyright (C) 2000-2026 Free Software Foundation, Inc.
 
    Permission is granted to make and distribute verbatim copies of this
 manual provided the copyright notice and this permission notice are
@@ -1021,6 +1021,7 @@ Concept Index
 * spacing:                               Token Spacing.       (line   6)
 * token run:                             Lexer.               (line 191)
 * token spacing:                         Token Spacing.       (line   6)
+
 
 
 Tag Table:

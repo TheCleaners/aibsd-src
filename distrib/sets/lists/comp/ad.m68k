@@ -3,9 +3,9 @@
 ./usr/bin/elf2aout				comp-sysutil-bin
 ./usr/include/gcc-10/math-68881.h		comp-obsolete		obsolete
 ./usr/include/gcc-10/tgmath.h			comp-obsolete		obsolete
-./usr/include/gcc-12/math-68881.h		comp-c-include		gcc=12
-./usr/include/gcc-12/math-68881.h		comp-obsolete		obsolete,gcc=14
-./usr/include/gcc-14/math-68881.h		comp-c-include		gcc=14
+./usr/include/gcc-12/math-68881.h		comp-obsolete		obsolete,gcc=16
+./usr/include/gcc-14/math-68881.h		comp-obsolete		obsolete,gcc=16
+./usr/include/gcc-16/math-68881.h		comp-c-include		gcc=16
 ./usr/include/gcc-4.5/math-68881.h		comp-obsolete		obsolete
 ./usr/include/gcc-4.5/tgmath.h			comp-obsolete		obsolete
 ./usr/include/gcc-4.8/math-68881.h		comp-obsolete		obsolete

@@ -2,9 +2,9 @@
 #
 ./usr/include/gcc-10/ia64intrin.h	comp-obsolete		obsolete
 ./usr/include/gcc-10/tgmath.h		comp-obsolete		obsolete
-./usr/include/gcc-12/ia64intrin.h	comp-c-include		gcc=12
-./usr/include/gcc-12/ia64intrin.h	comp-c-include		obsolete,gcc=14
-./usr/include/gcc-14/ia64intrin.h	comp-c-include		gcc=14
+./usr/include/gcc-12/ia64intrin.h	comp-c-include		obsolete,gcc=16
+./usr/include/gcc-14/ia64intrin.h		comp-obsolete		obsolete,gcc=16
+./usr/include/gcc-16/ia64intrin.h	comp-c-include		gcc=16
 ./usr/include/gcc-4.8/ia64intrin.h	comp-obsolete		obsolete
 ./usr/include/gcc-4.8/tgmath.h		comp-obsolete		obsolete
 ./usr/include/gcc-5/ia64intrin.h	comp-obsolete		obsolete

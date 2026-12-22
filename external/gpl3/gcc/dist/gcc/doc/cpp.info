@@ -1,7 +1,6 @@
-This is doc/cpp.info, produced by makeinfo version 4.8 from
-/usr/src/tools/gcc/../../external/gpl3/gcc/dist/gcc/doc/cpp.texi.
+This is cpp.info, produced by makeinfo version 7.1 from cpp.texi.
 
-   Copyright (C) 1987-2024 Free Software Foundation, Inc.
+Copyright © 1987-2026 Free Software Foundation, Inc.
 
    Permission is granted to copy, distribute and/or modify this document
 under the terms of the GNU Free Documentation License, Version 1.3 or
@@ -46,6 +45,7 @@ useful on its own.
 * Diagnostics::
 * Line Control::
 * Pragmas::
+* Binary Resource Inclusion::
 * Other Directives::
 * Preprocessor Output::
 * Traditional Mode::
@@ -131,7 +131,8 @@ Obsolete Features
 
 * Obsolete Features::
 
-   Copyright (C) 1987-2024 Free Software Foundation, Inc.
+
+   Copyright © 1987-2026 Free Software Foundation, Inc.
 
    Permission is granted to copy, distribute and/or modify this document
 under the terms of the GNU Free Documentation License, Version 1.3 or
@@ -1694,9 +1695,10 @@ with `__FILE__' and `__LINE__', though.
      the 1999 revision of the C standard; the value `201112L' signifies
      the 2011 revision of the C standard; the value `201710L' signifies
      the 2017 revision of the C standard (which is otherwise identical
-     to the 2011 version apart from correction of defects).  An
-     unspecified value larger than `201710L' is used for the
-     experimental `-std=c23' and `-std=gnu23' modes.
+     to the 2011 version apart from correction of defects).  The value
+     ‘202311L’ is used for the ‘-std=c23’ and ‘-std=gnu23’ modes.  An
+     unspecified value larger than ‘202311L’ is used for the
+     experimental ‘-std=c2y’ and ‘-std=gnu2y’ modes.
 
      This macro is not defined if the `-traditional-cpp' option is
      used, nor when compiling C++ or Objective-C.
@@ -2915,13 +2917,15 @@ directive": `#if', `#ifdef' or `#ifndef'.
 * Defined::
 * Else::
 * Elif::
-* `__has_attribute'::
-* `__has_cpp_attribute'::
-* `__has_c_attribute'::
-* `__has_builtin'::
-* `__has_feature'::
-* `__has_extension'::
-* `__has_include'::
+* __has_attribute::
+* __has_cpp_attribute::
+* __has_c_attribute::
+* __has_builtin::
+* __has_feature::
+* __has_extension::
+* __has_include::        ‘__has_include’ and
+                                 ‘__has_include_next’
+* __has_embed::
 
 
 File: cpp.info,  Node: Ifdef,  Next: If,  Up: Conditional Syntax
@@ -2960,8 +2964,8 @@ practice if there is a lot of CONTROLLED TEXT, because it helps people
 match the `#endif' to the corresponding `#ifdef'.  Older programs
 sometimes put MACRO directly after the `#endif' without enclosing it in
 a comment.  This is invalid code according to the C standard.  CPP
-accepts it with a warning.  It never affects which `#ifndef' the
-`#endif' matches.
+accepts it with a warning.  It never affects which ‘#ifdef’ the ‘#endif’
+matches.
 
    Sometimes you wish to use some code if a macro is _not_ defined.
 You can do this by writing `#ifndef' instead of `#ifdef'.  One common
@@ -3296,25 +3300,27 @@ function-like macros, see
 the Clang documentation (https://clang.llvm.org/docs/LanguageExtensions.html#has-feature-and-has-extension).
 
 
-File: cpp.info,  Node: `__has_include',  Prev: `__has_extension',  Up: Conditional Syntax
+File: cpp.info,  Node: __has_include,  Next: __has_embed,  Prev: __has_extension,  Up: Conditional Syntax
 
-4.2.12 `__has_include'
-----------------------
+4.2.12 ‘__has_include’, ‘__has_include_next’
+--------------------------------------------
 
-The special operator `__has_include (OPERAND)' may be used in `#if' and
-`#elif' expressions to test whether the header referenced by its
-OPERAND can be included using the `#include' directive.  Using the
-operator in other contexts is not valid.  The OPERAND takes the same
-form as the file in the `#include' directive (*note Include Syntax::)
-and evaluates to a nonzero value if the header can be included and to
-zero otherwise.  Note that that the ability to include a header doesn't
-imply that the header doesn't contain invalid constructs or `#error'
-directives that would cause the preprocessor to fail.
+The special operators ‘__has_include (OPERAND)’ and ‘__has_include_next
+(OPERAND)’ may be used in ‘#if’ and ‘#elif’ expressions to test whether
+the header referenced by their OPERAND can be included using the
+‘#include’ and ‘#include_next’ directive, respectively.  Using the
+operators in other contexts is not valid.  The OPERAND takes the same
+form as the file in the ‘#include’ and ‘#include_next’ directives
+respectively (*note Include Syntax::) and the operators evaluate to a
+nonzero value if the header can be included and to zero otherwise.  Note
+that that the ability to include a header doesn't imply that the header
+doesn't contain invalid constructs or ‘#error’ directives that would
+cause the preprocessor to fail.
 
-   The `__has_include' operator by itself, without any OPERAND or
-parentheses, acts as a predefined macro so that support for it can be
-tested in portable code.  Thus, the recommended use of the operator is
-as follows:
+   The ‘__has_include’ and ‘__has_include_next’ operators by themselves,
+without any OPERAND or parentheses, act as predefined macros so that
+support for them can be tested in portable code.  Thus, the recommended
+use of the operators is as follows:
 
      #if defined __has_include
      #  if __has_include (<stdatomic.h>)
@@ -3332,6 +3338,37 @@ operator but not with others that don't.
      #if defined __has_include && __has_include ("header.h")   /* not portable */
      ...
      #endif
+
+   The same holds for ‘__has_include_next’.
+
+
+File: cpp.info,  Node: __has_embed,  Prev: __has_include,  Up: Conditional Syntax
+
+4.2.13 ‘__has_embed’
+--------------------
+
+The special operator ‘__has_embed (OPERANDS)’ may be used in ‘#if’ and
+‘#elif’ expressions to test whether a binary resource specified by the
+first operand with optional ‘#embed’ parameters can be included using
+the ‘#embed’ directive (*note Binary Resource Inclusion::) with the same
+parameters.  The operator returns ‘__STDC_EMBED_NOT_FOUND__’ if either
+the binary resource does not exist or at least one of the parameters is
+not supported by the implementation, ‘__STDC_EMBED_FOUND__’ if all the
+parameters are supported and the resource is not empty and finally
+‘__STDC_EMBED_EMPTY__’ if all the parameters are supported and the
+resource is empty.  The support of ‘__has_embed’ operator can be tested
+with ‘#ifdef’ etc.  similarly to ‘__has_include’ and the same rules on
+how to test it apply.  ‘__FILE__’ can be often used to test if an
+implementation supports some implementation defined parameter, e.g.
+
+     #ifdef __has_embed
+     #if __has_embed (__FILE__ limit (4) myvendor::myattr (42)) != __STDC_EMBED_NOT_FOUND__
+     #embed "foo.dat" limit (4) myvendor::myattr (42)
+     #endif
+     #endif
+
+   The ‘__has_embed’ operator is not supported in the Traditional Mode
+(*note Traditional Mode::).
 
 
 File: cpp.info,  Node: Deleted Code,  Prev: Conditional Syntax,  Up: Conditionals
@@ -3450,7 +3487,7 @@ Predefined Macros::.  They do not have any effect on `#include''s idea
 of the directory containing the current file.
 
 
-File: cpp.info,  Node: Pragmas,  Next: Other Directives,  Prev: Line Control,  Up: Top
+File: cpp.info,  Node: Pragmas,  Next: Binary Resource Inclusion,  Prev: Line Control,  Up: Top
 
 7 Pragmas
 *********
@@ -3557,9 +3594,76 @@ compilers.  They are documented in the GCC manual.
 
 
 
-File: cpp.info,  Node: Other Directives,  Next: Preprocessor Output,  Prev: Pragmas,  Up: Top
+File: cpp.info,  Node: Binary Resource Inclusion,  Next: Other Directives,  Prev: Pragmas,  Up: Top
 
-8 Other Directives
+8 Binary Resource Inclusion
+***************************
+
+The ‘#embed’ directive as specified in the C23 standard allows efficient
+inclusion of binary data, usually in initializers of arrays.  GCC
+supports this directive in C23 mode and as an extension in older C
+versions and in C++.
+
+   Similarly to the ‘#include’ directive (*note Include Syntax::) the
+first argument of the directive is a filename in the same forms as
+‘#include’.
+
+‘#embed <FILE>’
+     If FILE is an absolute filename, this includes the mentioned file,
+     otherwise searches it in directories specified by the
+     ‘--embed-dir=’ command line option for the FILE.
+
+‘#embed "FILE"’
+     This variant searches FILE in the same directory as the source file
+     which uses the ‘#embed’ directive and only if not found there
+     continues searching directories specified by the ‘--embed-dir=’
+     command line option.
+
+   The ‘#embed’ directive is expanded as if it was a sequence of integer
+literals from 0 to ‘UCHAR_MAX’ separated by commas, e.g. ‘#embed
+__FILE__ limit(4)’ could act as if it expanded to ‘35,101,109,98’.  No
+character set conversion is performed.
+
+   Optional embed parameters can be specified after the required
+filename argument.  There are either standard attributes, specified by
+an identifier or identifier prefixed and suffixed by 2 underscores (both
+treated the same), followed by parameter argument in parentheses, like
+‘#embed "foo.dat" limit(1) __prefix__(32, ) suffix(, 0)’ with currently
+supported standard parameters ‘limit’, ‘prefix’, ‘suffix’ and
+‘if_empty’, or implementation defined parameters specified by a unique
+vendor prefix followed by ‘::’ followed by name of the parameter.  GCC
+uses the ‘gnu’ prefix for vendor parameters and currently supports the
+‘gnu::offset’ and ‘gnu::base64’ parameters.
+
+   The ‘limit’ parameter argument is a constant expression which
+specifies the maximum number of bytes included by the directive,
+‘prefix’ and ‘suffix’ arguments are balanced token sequences which are
+prepended and appended to the integer literal sequence if that sequence
+is not empty and ‘if_empty’ argument is balanced token sequence which is
+used as expansion for ‘#embed’ directive if the resource is empty.
+
+   The ‘gnu::offset’ parameter argument is a constant expression which
+specifies how many bytes to skip from the start of the resource.
+‘limit’ is then counted from that position.
+
+   The ‘gnu::base64’ parameter argument is a possibly concatenated
+character string literal with base64 encoded data.  See
+<https://datatracker.ietf.org/doc/html/rfc4648#section-4>.  There should
+be no newlines in the string literal and because this parameter is meant
+namely for use by the preprocessor itself, there is no support for any
+escape sequences in the string literal argument.  If ‘gnu::base64’
+parameter is specified, the ‘limit’ and ‘gnu::offset’ parameters should
+not be specified and the filename should be always ‘"."’.  Instead of
+reading a file the directive will decode the base64 encoded data and use
+that as the data to include.
+
+   The ‘#embed’ directive is not supported in the Traditional Mode
+(*note Traditional Mode::).
+
+
+File: cpp.info,  Node: Other Directives,  Next: Preprocessor Output,  Prev: Binary Resource Inclusion,  Up: Top
+
+9 Other Directives
 ******************
 
 The `#ident' directive takes one argument, a string constant.  On some
@@ -3582,8 +3686,8 @@ Supposedly some old C programs contain such lines.
 
 File: cpp.info,  Node: Preprocessor Output,  Next: Traditional Mode,  Prev: Other Directives,  Up: Top
 
-9 Preprocessor Output
-*********************
+10 Preprocessor Output
+**********************
 
 When the C preprocessor is used with the C, C++, or Objective-C
 compilers, it is integrated into the compiler and communicates a stream
@@ -3654,7 +3758,7 @@ be inserted between the `#' and the directive name.
 
 File: cpp.info,  Node: Traditional Mode,  Next: Implementation Details,  Prev: Preprocessor Output,  Up: Top
 
-10 Traditional Mode
+11 Traditional Mode
 *******************
 
 Traditional (pre-standard) C preprocessing is rather different from the
@@ -3684,7 +3788,7 @@ preprocessors in all ways that actually matter.
 
 File: cpp.info,  Node: Traditional lexical analysis,  Next: Traditional macros,  Up: Traditional Mode
 
-10.1 Traditional lexical analysis
+11.1 Traditional lexical analysis
 =================================
 
 The traditional preprocessor does not decompose its input into tokens
@@ -3746,7 +3850,7 @@ be escaped with a backslash to prevent the quoted text from closing.
 
 File: cpp.info,  Node: Traditional macros,  Next: Traditional miscellany,  Prev: Traditional lexical analysis,  Up: Traditional Mode
 
-10.2 Traditional macros
+11.2 Traditional macros
 =======================
 
 The major difference between traditional and ISO macros is that the
@@ -3832,7 +3936,7 @@ pasting.
 
 File: cpp.info,  Node: Traditional miscellany,  Next: Traditional warnings,  Prev: Traditional macros,  Up: Traditional Mode
 
-10.3 Traditional miscellany
+11.3 Traditional miscellany
 ===========================
 
 Here are some things to be aware of when using the traditional
@@ -3860,7 +3964,7 @@ preprocessor.
 
 File: cpp.info,  Node: Traditional warnings,  Prev: Traditional miscellany,  Up: Traditional Mode
 
-10.4 Traditional warnings
+11.4 Traditional warnings
 =========================
 
 You can request warnings about features that did not exist, or worked
@@ -3906,7 +4010,7 @@ using a conforming compiler, such as the `#' and `##' operators.
 
 File: cpp.info,  Node: Implementation Details,  Next: Invocation,  Prev: Traditional Mode,  Up: Top
 
-11 Implementation Details
+12 Implementation Details
 *************************
 
 Here we document details of how the preprocessor's implementation
@@ -3925,7 +4029,7 @@ change subtly in future implementations.
 
 File: cpp.info,  Node: Implementation-defined behavior,  Next: Implementation limits,  Up: Implementation Details
 
-11.1 Implementation-defined behavior
+12.1 Implementation-defined behavior
 ====================================
 
 This is how CPP behaves in all the cases which the C standard describes
@@ -4017,7 +4121,7 @@ it.
 
 File: cpp.info,  Node: Implementation limits,  Next: Obsolete Features,  Prev: Implementation-defined behavior,  Up: Implementation Details
 
-11.2 Implementation limits
+12.2 Implementation limits
 ==========================
 
 CPP has a small number of internal limits.  This section lists the
@@ -4083,14 +4187,14 @@ consumed by other processes on the same computer, etc.
 
 File: cpp.info,  Node: Obsolete Features,  Prev: Implementation limits,  Up: Implementation Details
 
-11.3 Obsolete Features
+12.3 Obsolete Features
 ======================
 
 CPP has some features which are present mainly for compatibility with
 older programs.  We discourage their use in new code.  In some cases,
 we plan to remove the feature in a future version of GCC.
 
-11.3.1 Assertions
+12.3.1 Assertions
 -----------------
 
 "Assertions" are a deprecated alternative to macros in writing
@@ -4156,7 +4260,7 @@ effect.
 
 File: cpp.info,  Node: Invocation,  Next: Environment Variables,  Prev: Implementation Details,  Up: Top
 
-12 Invocation
+13 Invocation
 *************
 
 Most often when you use the C preprocessor you do not have to invoke it
@@ -4195,10 +4299,14 @@ the option, or with a space between option and argument: `-Ifoo' and
 single-letter options may _not_ be grouped: `-dM' is very different from
 `-d -M'.
 
-`-D NAME'
-     Predefine NAME as a macro, with definition `1'.
+‘-D NAME’
+‘--define-macro=NAME’
+‘--define-macro NAME’
+     Predefine NAME as a macro, with definition ‘1’.
 
-`-D NAME=DEFINITION'
+‘-D NAME=DEFINITION’
+‘--define-macro=NAME=DEFINITION’
+‘--define-macro NAME=DEFINITION’
      The contents of DEFINITION are tokenized and processed as if they
      appeared during translation phase three in a `#define' directive.
      In particular, the definition is truncated by embedded newline
@@ -4218,14 +4326,18 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      the command line.  All `-imacros FILE' and `-include FILE' options
      are processed after all `-D' and `-U' options.
 
-`-U NAME'
-     Cancel any previous definition of NAME, either built in or
-     provided with a `-D' option.
+‘-U NAME’
+‘--undefine-macro=NAME’
+‘--undefine-macro NAME’
+     Cancel any previous definition of NAME, either built in or provided
+     with a ‘-D’ option.
 
-`-include FILE'
-     Process FILE as if `#include "file"' appeared as the first line of
-     the primary source file.  However, the first directory searched
-     for FILE is the preprocessor's working directory _instead of_ the
+‘-include FILE’
+‘--include=FILE’
+‘--include FILE’
+     Process FILE as if ‘#include "file"’ appeared as the first line of
+     the primary source file.  However, the first directory searched for
+     FILE is the preprocessor's working directory _instead of_ the
      directory containing the main source file.  If not found there, it
      is searched for in the remainder of the `#include "..."' search
      chain as normal.
@@ -4233,8 +4345,10 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      If multiple `-include' options are given, the files are included
      in the order they appear on the command line.
 
-`-imacros FILE'
-     Exactly like `-include', except that any output produced by
+‘-imacros FILE’
+‘--imacros=FILE’
+‘--imacros FILE’
+     Exactly like ‘-include’, except that any output produced by
      scanning FILE is thrown away.  Macros it defines remain defined.
      This allows you to acquire all the macros from a header without
      also processing its declarations.
@@ -4254,7 +4368,8 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      targets, most other Unix derivatives, and also on x86 Cygwin and
      MinGW targets.
 
-`-M'
+‘-M’
+‘--dependencies’
      Instead of outputting the result of preprocessing, output a rule
      suitable for `make' describing the dependencies of the main source
      file.  The preprocessor outputs one `make' rule containing the
@@ -4279,10 +4394,11 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      Passing `-M' to the driver implies `-E', and suppresses warnings
      with an implicit `-w'.
 
-`-MM'
-     Like `-M' but do not mention header files that are found in system
-     header directories, nor header files that are included, directly
-     or indirectly, from such a header.
+‘-MM’
+‘--user-dependencies’
+     Like ‘-M’ but do not mention header files that are found in system
+     header directories, nor header files that are included, directly or
+     indirectly, from such a header.
 
      This implies that the choice of angle brackets or double quotes in
      an `#include' directive does not in itself determine whether that
@@ -4299,13 +4415,14 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 
      If FILE is `-', then the dependencies are written to `stdout'.
 
-`-MG'
-     In conjunction with an option such as `-M' requesting dependency
-     generation, `-MG' assumes missing header files are generated files
-     and adds them to the dependency list without raising an error.
-     The dependency filename is taken directly from the `#include'
-     directive without prepending any path.  `-MG' also suppresses
-     preprocessed output, as a missing header file renders this useless.
+‘-MG’
+‘--print-missing-file-dependencies’
+     In conjunction with an option such as ‘-M’ requesting dependency
+     generation, ‘-MG’ assumes missing header files are generated files
+     and adds them to the dependency list without raising an error.  The
+     dependency filename is taken directly from the ‘#include’ directive
+     without prepending any path.  ‘-MG’ also suppresses preprocessed
+     output, as a missing header file renders this useless.
 
      This feature is used in automatic updating of makefiles.
 
@@ -4347,12 +4464,13 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      The default target is automatically quoted, as if it were given
      with `-MQ'.
 
-`-MD'
-     `-MD' is equivalent to `-M -MF FILE', except that `-E' is not
-     implied.  The driver determines FILE based on whether an `-o'
-     option is given.  If it is, the driver uses its argument but with
-     a suffix of `.d', otherwise it takes the name of the input file,
-     removes any directory components and suffix, and applies a `.d'
+‘-MD’
+‘--write-dependencies’
+     ‘-MD’ is equivalent to ‘-M -MF FILE’, except that ‘-E’ is not
+     implied.  The driver determines FILE based on whether an ‘-o’
+     option is given.  If it is, the driver uses its argument but with a
+     suffix of ‘.d’, otherwise it takes the name of the input file,
+     removes any directory components and suffix, and applies a ‘.d’
      suffix.
 
      If `-MD' is used in conjunction with `-E', any `-o' switch is
@@ -4363,9 +4481,10 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      Since `-E' is not implied, `-MD' can be used to generate a
      dependency output file as a side effect of the compilation process.
 
-`-MMD'
-     Like `-MD' except mention only user header files, not system
-     header files.
+‘-MMD’
+‘--write-user-dependencies’
+     Like ‘-MD’ except mention only user header files, not system header
+     files.
 
 `-fpreprocessed'
      Indicate to the preprocessor that the input file has already been
@@ -4429,7 +4548,19 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 `-fmax-include-depth=DEPTH'
      Set the maximum depth of the nested #include. The default is 200.
 
-`-ftabstop=WIDTH'
+‘-fsearch-include-path[=KIND]’
+     Look for input files on the #include path, not just the current
+     directory.  This is particularly useful with C++20 modules, for
+     which both header units and module interface units need to be
+     compiled directly:
+
+          g++ -c -std=c++20 -fmodules -fsearch-include-path bits/stdc++.h bits/std.cc
+
+     KIND defaults to ‘user’, which looks on the ‘#include "..."’ search
+     path; you can also explicitly specify ‘system’ for the ‘#include
+     <...>’ search path.
+
+‘-ftabstop=WIDTH’
      Set the distance between tab stops.  This helps the preprocessor
      report correct column numbers in warnings or errors, even if tabs
      appear on the line.  If the value is less than 1 or greater than
@@ -4478,13 +4609,16 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 
 `-finput-charset=CHARSET'
      Set the input character set, used for translation from the
-     character set of the input file to the source character set used
-     by GCC.  If the locale does not specify, or GCC cannot get this
-     information from the locale, the default is UTF-8.  This can be
-     overridden by either the locale or this command-line option.
-     Currently the command-line option takes precedence if there's a
-     conflict.  CHARSET can be any encoding supported by the system's
-     `iconv' library routine.
+     character set of the input file to the source character set used by
+     GCC.  The default is UTF-8.  CHARSET can be any encoding supported
+     by the system's ‘iconv’ library routine.
+
+     If the input character set is UTF-8, warnings about ill-formed code
+     unit sequences are issued if ‘-Winvalid-utf8’ is enabled.
+     Otherwise no diagnostics are issued when the input character set
+     matches the execution character set.  If they are different,
+     ill-formed code unit sequences result in an error during
+     transcoding to the execution character set.
 
 `-fworking-directory'
      Enable generation of linemarkers in the preprocessor output that
@@ -4500,16 +4634,25 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      is present in the command line, this option has no effect, since no
      `#line' directives are emitted whatsoever.
 
-`-A PREDICATE=ANSWER'
+‘-A PREDICATE=ANSWER’
+‘--assert PREDICATE=ANSWER’
+‘--assert=PREDICATE=ANSWER’
      Make an assertion with the predicate PREDICATE and answer ANSWER.
      This form is preferred to the older form `-A PREDICATE(ANSWER)',
      which is still supported, because it does not use shell special
-     characters.  *Note Obsolete Features::.
+     characters.
 
-`-A -PREDICATE=ANSWER'
+     Assertions are an obsolete feature of the preprocessor, supported
+     only for compatibility with legacy system headers on some targets.
+     *Note Obsolete Features::, for more details on use.
+
+‘-A -PREDICATE=ANSWER’
+‘--assert -PREDICATE=ANSWER’
+‘--assert=-PREDICATE=ANSWER’
      Cancel an assertion with the predicate PREDICATE and answer ANSWER.
 
-`-C'
+‘-C’
+‘--comments’
      Do not discard comments.  All comments are passed through to the
      output file, except for comments in processed directives, which
      are deleted along with the directive.
@@ -4521,7 +4664,8 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      ordinary source line, since the first token on the line is no
      longer a `#'.
 
-`-CC'
+‘-CC’
+‘--comments-in-macros’
      Do not discard comments, including during macro expansion.  This is
      like `-C', except that comments contained within macros are also
      passed through to the output file where the macro is expanded.
@@ -4534,15 +4678,19 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 
      The `-CC' option is generally used to support lint comments.
 
-`-P'
+‘-P’
+‘--no-line-commands’
      Inhibit generation of linemarkers in the output from the
      preprocessor.  This might be useful when running the preprocessor
      on something that is not C code, and will be sent to a program
      which might be confused by the linemarkers.  *Note Preprocessor
      Output::.
 
-`-traditional'
-`-traditional-cpp'
+‘-traditional’
+‘--traditional’
+‘-traditional-cpp’
+‘--traditional-cpp’
+
      Try to imitate the behavior of pre-standard C preprocessors, as
      opposed to ISO C preprocessors.  *Note Traditional Mode::.
 
@@ -4550,7 +4698,8 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      C compiler, and these options are only supported with the `-E'
      switch, or when invoking CPP explicitly.
 
-`-trigraphs'
+‘-trigraphs’
+‘--trigraphs’
      Support ISO C trigraphs.  These are three-character sequences, all
      starting with `??', that are defined by ISO C to stand for single
      characters.  For example, `??/' stands for `\', so `'??/n'' is a
@@ -4563,7 +4712,8 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      Enable special code to work around file systems which only permit
      very short file names, such as MS-DOS.
 
-`-H'
+‘-H’
+‘--trace-includes’
      Print the name of each header file used, in addition to other
      normal activities.  Each name is indented to show how deep in the
      `#include' stack it is.  Precompiled header files are also
@@ -4571,7 +4721,9 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      precompiled header file is printed with `...x' and a valid one
      with `...!' .
 
-`-dLETTERS'
+‘-dLETTERS’
+‘--dump=LETTERS’
+‘--dump LETTERS’
      Says to make debugging dumps during compilation as specified by
      LETTERS.  The flags documented here are those relevant to the
      preprocessor.  Other LETTERS are interpreted by the compiler
@@ -4579,8 +4731,9 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      silently ignored.  If you specify LETTERS whose behavior
      conflicts, the result is undefined.
 
-    `-dM'
-          Instead of the normal output, generate a list of `#define'
+     ‘-dM’
+     ‘--dump=M’
+          Instead of the normal output, generate a list of ‘#define’
           directives for all the macros defined during the execution of
           the preprocessor, including predefined macros.  This gives
           you a way of finding out what is predefined in your version
@@ -4591,21 +4744,25 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 
           shows all the predefined macros.
 
-    `-dD'
-          Like `-dM' except that it outputs _both_ the `#define'
+     ‘-dD’
+     ‘--dump=D’
+          Like ‘-dM’ except that it outputs _both_ the ‘#define’
           directives and the result of preprocessing.  Both kinds of
           output go to the standard output file.
 
-    `-dN'
-          Like `-dD', but emit only the macro names, not their
+     ‘-dN’
+     ‘--dump=N’
+          Like ‘-dD’, but emit only the macro names, not their
           expansions.
 
-    `-dI'
-          Output `#include' directives in addition to the result of
+     ‘-dI’
+     ‘--dump=I’
+          Output ‘#include’ directives in addition to the result of
           preprocessing.
 
-    `-dU'
-          Like `-dD' except that only macros that are expanded, or whose
+     ‘-dU’
+     ‘--dump=U’
+          Like ‘-dD’ except that only macros that are expanded, or whose
           definedness is tested in preprocessor directives, are output;
           the output is delayed until the use or test of the macro; and
           `#undef' directives are also output for macros tested but
@@ -4619,14 +4776,20 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 
      When used from GCC without `-E', this option has no effect.
 
-`-I DIR'
-`-iquote DIR'
-`-isystem DIR'
-`-idirafter DIR'
-     Add the directory DIR to the list of directories to be searched
-     for header files during preprocessing.  *Note Search Path::.  If
-     DIR begins with `=' or `$SYSROOT', then the `=' or `$SYSROOT' is
-     replaced by the sysroot prefix; see `--sysroot' and `-isysroot'.
+‘-I DIR’
+‘-iquote DIR’
+‘-isystem DIR’
+‘-idirafter DIR’
+‘--include-directory-after=DIR’
+‘--include-directory-after DIR’
+‘--include-directory=DIR’
+‘--include-directory DIR’
+     Add the directory DIR to the list of directories to be searched for
+     header files during preprocessing.  ‘--include-directory’ is an
+     alias for ‘-I’, while ‘--include-directory-after’ is an alias for
+     ‘-idirafter’.  *Note Search Path::.  If DIR begins with ‘=’ or
+     ‘$SYSROOT’, then the ‘=’ or ‘$SYSROOT’ is replaced by the sysroot
+     prefix; see ‘--sysroot’ and ‘-isysroot’.
 
      Directories specified with `-iquote' apply only to the quote form
      of the directive, `#include "FILE"'.  Directories specified with
@@ -4676,7 +4839,8 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      order for system directories, use the `-nostdinc' and/or
      `-isystem' options.  *Note System Headers::.
 
-`-I-'
+‘-I-’
+‘--include-barrier’
      Split the include path.  This option has been deprecated.  Please
      use `-iquote' instead for `-I' directories before the `-I-' and
      remove the `-I-' option.
@@ -4692,20 +4856,32 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      `#include "FILE"'.  There is no way to override this effect of
      `-I-'.  *Note Search Path::.
 
-`-iprefix PREFIX'
-     Specify PREFIX as the prefix for subsequent `-iwithprefix'
-     options.  If the prefix represents a directory, you should include
-     the final `/'.
+‘-iprefix PREFIX’
+‘--include-prefix=PREFIX’
+‘--include-prefix PREFIX’
+     Specify PREFIX as the prefix for subsequent ‘-iwithprefix’ options.
+     If the prefix represents a directory, you should include the final
+     ‘/’.
 
-`-iwithprefix DIR'
-`-iwithprefixbefore DIR'
-     Append DIR to the prefix specified previously with `-iprefix', and
+‘-iwithprefix DIR’
+‘-iwithprefixbefore DIR’
+‘--include-with-prefix=PREFIX’
+‘--include-with-prefix PREFIX’
+‘--include-with-prefix-after=PREFIX’
+‘--include-with-prefix-after PREFIX’
+‘--include-with-prefix-before=PREFIX’
+‘--include-with-prefix-before PREFIX’
+     Append DIR to the prefix specified previously with ‘-iprefix’, and
      add the resulting directory to the include search path.
      `-iwithprefixbefore' puts it in the same place `-I' would;
      `-iwithprefix' puts it where `-idirafter' would.
 
-`-isysroot DIR'
-     This option is like the `--sysroot' option, but applies only to
+     ‘--include-with-prefix’ and ‘--include-with-prefix-after’ are both
+     aliases for ‘-iwithprefix’, while ‘--include-with-prefix-before’ is
+     an alias for ‘-iwithprefixbefore’.
+
+‘-isysroot DIR’
+     This option is like the ‘--sysroot’ option, but applies only to
      header files (except for Darwin targets, where it applies to both
      header files and libraries).  See the `--sysroot' option for more
      information.
@@ -4714,7 +4890,12 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      Use DIR as a subdirectory of the directory containing
      target-specific C++ headers.
 
-`-nostdinc'
+‘-imultiarch DIR’
+     Use DIR as a subdirectory of the directory containing
+     architecture-specific C++ headers.
+
+‘-nostdinc’
+‘--no-standard-includes’
      Do not search the standard system directories for header files.
      Only the directories explicitly specified with `-I', `-iquote',
      `-isystem', and/or `-idirafter' options (and the directory of the
@@ -4725,11 +4906,21 @@ single-letter options may _not_ be grouped: `-dM' is very different from
      directories, but do still search the other standard directories.
      (This option is used when building the C++ library.)
 
-`-Wcomment'
-`-Wcomments'
-     Warn whenever a comment-start sequence `/*' appears in a `/*'
-     comment, or whenever a backslash-newline appears in a `//' comment.
-     This warning is enabled by `-Wall'.
+‘--embed-dir=DIR’
+‘--embed-directory=DIR’
+‘--embed-directory DIR’
+     Append DIR directory to the list of searched directories for
+     ‘#embed’ preprocessing directive or ‘__has_embed’ macro.  There are
+     no default directories for ‘#embed’.
+
+     If DIR begins with ‘=’ or ‘$SYSROOT’, then the ‘=’ or ‘$SYSROOT’ is
+     replaced by the sysroot prefix; see ‘--sysroot’ and ‘-isysroot’.
+
+‘-Wcomment’
+‘-Wcomments’
+     Warn whenever a comment-start sequence ‘/*’ appears in a ‘/*’
+     comment, or whenever a backslash-newline appears in a ‘//’ comment.
+     This warning is enabled by ‘-Wall’.
 
 `-Wtrigraphs'
      Warn if any trigraphs are encountered that might change the
@@ -4787,7 +4978,7 @@ single-letter options may _not_ be grouped: `-dM' is very different from
 
 File: cpp.info,  Node: Environment Variables,  Next: GNU Free Documentation License,  Prev: Invocation,  Up: Top
 
-13 Environment Variables
+14 Environment Variables
 ************************
 
 This section describes the environment variables that affect how CPP
@@ -5410,11 +5601,14 @@ without any initial `-' or `--'.
  [index ]
 * Menu:
 
-* A:                                     Invocation.          (line 347)
-* C:                                     Invocation.          (line 356)
+* A:                                     Invocation.          (line 366)
+* assert:                                Invocation.          (line 366)
+* C:                                     Invocation.          (line 383)
 * C_INCLUDE_PATH:                        Environment Variables.
                                                               (line  16)
-* CC:                                    Invocation.          (line 368)
+* CC:                                    Invocation.          (line 396)
+* comments:                              Invocation.          (line 383)
+* comments-in-macros:                    Invocation.          (line 396)
 * CPATH:                                 Environment Variables.
                                                               (line  15)
 * CPLUS_INCLUDE_PATH:                    Environment Variables.
@@ -5423,78 +5617,111 @@ without any initial `-' or `--'.
                                                               (line  66)
 * cxxisystem:                            Invocation.          (line 227)
 * D:                                     Invocation.          (line  42)
-* d:                                     Invocation.          (line 418)
-* dD:                                    Invocation.          (line 438)
+* d:                                     Invocation.          (line 451)
+* dD:                                    Invocation.          (line 473)
+* define-macro:                          Invocation.          (line  42)
+* dependencies:                          Invocation.          (line 111)
 * DEPENDENCIES_OUTPUT:                   Environment Variables.
                                                               (line  44)
-* dI:                                    Invocation.          (line 447)
-* dM:                                    Invocation.          (line 426)
-* dN:                                    Invocation.          (line 443)
-* dU:                                    Invocation.          (line 451)
-* fdebug-cpp:                            Invocation.          (line 458)
-* fdirectives-only:                      Invocation.          (line 234)
-* fdollars-in-identifiers:               Invocation.          (line 261)
-* fexec-charset:                         Invocation.          (line 308)
-* fextended-identifiers:                 Invocation.          (line 264)
-* finput-charset:                        Invocation.          (line 323)
-* fmacro-prefix-map:                     Invocation.          (line 299)
-* fmax-include-depth:                    Invocation.          (line 273)
-* fno-canonical-system-headers:          Invocation.          (line 269)
-* fno-working-directory:                 Invocation.          (line 333)
-* fpreprocessed:                         Invocation.          (line 214)
-* ftabstop:                              Invocation.          (line 276)
-* ftrack-macro-expansion:                Invocation.          (line 282)
-* fwide-exec-charset:                    Invocation.          (line 313)
-* fworking-directory:                    Invocation.          (line 333)
-* H:                                     Invocation.          (line 410)
-* I:                                     Invocation.          (line 466)
-* I-:                                    Invocation.          (line 523)
-* idirafter:                             Invocation.          (line 466)
-* imacros:                               Invocation.          (line  80)
-* imultilib:                             Invocation.          (line 557)
-* include:                               Invocation.          (line  69)
-* iprefix:                               Invocation.          (line 539)
-* iquote:                                Invocation.          (line 466)
-* iremap:                                Invocation.          (line 256)
-* isysroot:                              Invocation.          (line 551)
-* isystem:                               Invocation.          (line 466)
-* iwithprefix:                           Invocation.          (line 544)
-* iwithprefixbefore:                     Invocation.          (line 544)
-* M:                                     Invocation.          (line 101)
-* MD:                                    Invocation.          (line 194)
-* MF:                                    Invocation.          (line 135)
-* MG:                                    Invocation.          (line 146)
-* MM:                                    Invocation.          (line 126)
-* MMD:                                   Invocation.          (line 210)
-* Mno-modules:                           Invocation.          (line 156)
-* MP:                                    Invocation.          (line 159)
-* MQ:                                    Invocation.          (line 185)
-* MT:                                    Invocation.          (line 171)
-* nostdinc:                              Invocation.          (line 561)
-* nostdinc++:                            Invocation.          (line 567)
+* dI:                                    Invocation.          (line 484)
+* dM:                                    Invocation.          (line 461)
+* dN:                                    Invocation.          (line 479)
+* dU:                                    Invocation.          (line 489)
+* dump:                                  Invocation.          (line 451)
+* embed-dir:                             Invocation.          (line 635)
+* embed-directory:                       Invocation.          (line 635)
+* fcanonical-system-headers:             Invocation.          (line 273)
+* fdebug-cpp:                            Invocation.          (line 497)
+* fdirectives-only:                      Invocation.          (line 244)
+* fdollars-in-identifiers:               Invocation.          (line 265)
+* fexec-charset:                         Invocation.          (line 324)
+* fextended-identifiers:                 Invocation.          (line 268)
+* finput-charset:                        Invocation.          (line 339)
+* fmacro-prefix-map:                     Invocation.          (line 315)
+* fmax-include-depth:                    Invocation.          (line 277)
+* fno-canonical-system-headers:          Invocation.          (line 273)
+* fno-debug-cpp:                         Invocation.          (line 497)
+* fno-directives-only:                   Invocation.          (line 244)
+* fno-dollars-in-identifiers:            Invocation.          (line 265)
+* fno-extended-identifiers:              Invocation.          (line 268)
+* fno-preprocessed:                      Invocation.          (line 231)
+* fno-search-include-path:               Invocation.          (line 280)
+* fno-working-directory:                 Invocation.          (line 352)
+* fpreprocessed:                         Invocation.          (line 231)
+* fsearch-include-path:                  Invocation.          (line 280)
+* ftabstop:                              Invocation.          (line 292)
+* ftrack-macro-expansion:                Invocation.          (line 298)
+* fwide-exec-charset:                    Invocation.          (line 329)
+* fworking-directory:                    Invocation.          (line 352)
+* H:                                     Invocation.          (line 443)
+* I:                                     Invocation.          (line 505)
+* I-:                                    Invocation.          (line 568)
+* idirafter:                             Invocation.          (line 505)
+* imacros:                               Invocation.          (line  88)
+* imultiarch:                            Invocation.          (line 619)
+* imultilib:                             Invocation.          (line 615)
+* include:                               Invocation.          (line  75)
+* include-barrier:                       Invocation.          (line 568)
+* include-directory:                     Invocation.          (line 505)
+* include-directory-after:               Invocation.          (line 505)
+* include-prefix:                        Invocation.          (line 585)
+* include-with-prefix:                   Invocation.          (line 592)
+* include-with-prefix-after:             Invocation.          (line 592)
+* include-with-prefix-before:            Invocation.          (line 592)
+* iprefix:                               Invocation.          (line 585)
+* iquote:                                Invocation.          (line 505)
+* isysroot:                              Invocation.          (line 609)
+* isystem:                               Invocation.          (line 505)
+* iwithprefix:                           Invocation.          (line 592)
+* iwithprefixbefore:                     Invocation.          (line 592)
+* M:                                     Invocation.          (line 111)
+* MD:                                    Invocation.          (line 209)
+* MF:                                    Invocation.          (line 147)
+* MG:                                    Invocation.          (line 158)
+* MM:                                    Invocation.          (line 137)
+* MMD:                                   Invocation.          (line 226)
+* Mno-modules:                           Invocation.          (line 169)
+* MP:                                    Invocation.          (line 172)
+* MQ:                                    Invocation.          (line 199)
+* MT:                                    Invocation.          (line 184)
+* no-line-commands:                      Invocation.          (line 409)
+* no-standard-includes:                  Invocation.          (line 623)
+* nostdinc:                              Invocation.          (line 623)
+* nostdinc++:                            Invocation.          (line 630)
 * OBJC_INCLUDE_PATH:                     Environment Variables.
                                                               (line  18)
-* P:                                     Invocation.          (line 381)
-* pthread:                               Invocation.          (line  94)
-* remap:                                 Invocation.          (line 406)
+* P:                                     Invocation.          (line 409)
+* print-missing-file-dependencies:       Invocation.          (line 158)
+* pthread:                               Invocation.          (line 104)
+* remap:                                 Invocation.          (line 439)
 * SOURCE_DATE_EPOCH:                     Environment Variables.
                                                               (line  72)
 * SUNPRO_DEPENDENCIES:                   Environment Variables.
                                                               (line  60)
-* traditional:                           Invocation.          (line 388)
-* traditional-cpp:                       Invocation.          (line 388)
-* trigraphs:                             Invocation.          (line 397)
-* U:                                     Invocation.          (line  65)
-* undef:                                 Invocation.          (line  89)
-* Wcomment:                              Invocation.          (line 572)
-* Wcomments:                             Invocation.          (line 572)
-* Wendif-labels:                         Invocation.          (line 617)
-* Wexpansion-to-defined:                 Invocation.          (line 592)
-* Wno-endif-labels:                      Invocation.          (line 617)
-* Wno-undef:                             Invocation.          (line 588)
-* Wtrigraphs:                            Invocation.          (line 578)
-* Wundef:                                Invocation.          (line 588)
-* Wunused-macros:                        Invocation.          (line 598)
+* trace-includes:                        Invocation.          (line 443)
+* traditional:                           Invocation.          (line 417)
+* traditional-cpp:                       Invocation.          (line 417)
+* trigraphs:                             Invocation.          (line 429)
+* U:                                     Invocation.          (line  69)
+* undef:                                 Invocation.          (line  99)
+* undefine-macro:                        Invocation.          (line  69)
+* user-dependencies:                     Invocation.          (line 137)
+* Wcomment:                              Invocation.          (line 645)
+* Wcomments:                             Invocation.          (line 645)
+* Wendif-labels:                         Invocation.          (line 690)
+* Wexpansion-to-defined:                 Invocation.          (line 665)
+* Wno-comment:                           Invocation.          (line 645)
+* Wno-comments:                          Invocation.          (line 645)
+* Wno-endif-labels:                      Invocation.          (line 690)
+* Wno-expansion-to-defined:              Invocation.          (line 665)
+* Wno-trigraphs:                         Invocation.          (line 651)
+* Wno-undef:                             Invocation.          (line 661)
+* Wno-unused-macros:                     Invocation.          (line 671)
+* write-dependencies:                    Invocation.          (line 209)
+* write-user-dependencies:               Invocation.          (line 226)
+* Wtrigraphs:                            Invocation.          (line 651)
+* Wundef:                                Invocation.          (line 661)
+* Wunused-macros:                        Invocation.          (line 671)
 
 
 File: cpp.info,  Node: Concept Index,  Prev: Option Index,  Up: Top
@@ -5511,9 +5738,11 @@ Concept Index
 * __has_builtin:                         __has_builtin.       (line   6)
 * __has_c_attribute:                     __has_c_attribute.   (line   6)
 * __has_cpp_attribute:                   __has_cpp_attribute. (line   6)
+* __has_embed:                           __has_embed.         (line   6)
 * __has_extension:                       __has_extension.     (line   6)
 * __has_feature:                         __has_feature.       (line   6)
 * __has_include:                         __has_include.       (line   6)
+* __has_include_next:                    __has_include.       (line   6)
 * _Pragma:                               Pragmas.             (line  13)
 * alternative tokens:                    Tokenization.        (line 101)
 * arguments:                             Macro Arguments.     (line   6)
@@ -5522,12 +5751,12 @@ Concept Index
 * assertions, canceling:                 Obsolete Features.   (line  59)
 * backslash-newline:                     Initial processing.  (line  61)
 * block comments:                        Initial processing.  (line  77)
-* C language, traditional:               Invocation.          (line 388)
+* C language, traditional:               Invocation.          (line 417)
 * C++ named operators:                   C++ Named Operators. (line   6)
-* character constants:                   Tokenization.        (line  82)
-* character set, execution:              Invocation.          (line 308)
-* character set, input:                  Invocation.          (line 323)
-* character set, wide execution:         Invocation.          (line 313)
+* character constants:                   Tokenization.        (line  81)
+* character set, execution:              Invocation.          (line 324)
+* character set, input:                  Invocation.          (line 339)
+* character set, wide execution:         Invocation.          (line 329)
 * command line:                          Invocation.          (line   6)
 * commenting out code:                   Deleted Code.        (line   6)
 * comments:                              Initial processing.  (line  77)
@@ -5542,7 +5771,7 @@ Concept Index
 * defined:                               Defined.             (line   6)
 * dependencies for make as output:       Environment Variables.
                                                               (line  60)
-* dependencies, make:                    Invocation.          (line 101)
+* dependencies, make:                    Invocation.          (line 111)
 * diagnostic:                            Diagnostics.         (line   6)
 * digraphs:                              Tokenization.        (line 101)
 * directive line:                        The preprocessing language.
@@ -5550,6 +5779,8 @@ Concept Index
 * directive name:                        The preprocessing language.
                                                               (line   6)
 * directives:                            The preprocessing language.
+                                                              (line   6)
+* embed directive:                       Binary Resource Inclusion.
                                                               (line   6)
 * empty macro arguments:                 Macro Arguments.     (line  66)
 * environment variables:                 Environment Variables.
@@ -5581,7 +5812,7 @@ Concept Index
 * macros in include:                     Computed Includes.   (line   6)
 * macros with arguments:                 Macro Arguments.     (line   6)
 * macros with variable arguments:        Variadic Macros.     (line   6)
-* make:                                  Invocation.          (line 101)
+* make:                                  Invocation.          (line 111)
 * manifest constants:                    Object-like Macros.  (line   6)
 * named operators:                       C++ Named Operators. (line   6)
 * newlines in macro arguments:           Newlines in Arguments.
@@ -5638,7 +5869,7 @@ Concept Index
 * token concatenation:                   Concatenation.       (line   6)
 * token pasting:                         Concatenation.       (line   6)
 * tokens:                                Tokenization.        (line   6)
-* traditional C language:                Invocation.          (line 388)
+* traditional C language:                Invocation.          (line 417)
 * trigraphs:                             Initial processing.  (line  32)
 * undefining macros:                     Undefining and Redefining Macros.
                                                               (line   6)
@@ -5649,6 +5880,93 @@ Concept Index
 * wrapper #ifndef:                       Once-Only Headers.   (line   6)
 * wrapper headers:                       Wrapper Headers.     (line   6)
 
+
+
+Tag Table:
+Node: Top944
+Node: Overview3534
+Node: Character sets6412
+Ref: Character sets-Footnote-18620
+Node: Initial processing8805
+Ref: trigraphs10376
+Node: Tokenization14656
+Ref: Tokenization-Footnote-121650
+Node: The preprocessing language21769
+Node: Header Files24722
+Node: Include Syntax26654
+Node: Include Operation28343
+Node: Search Path30215
+Node: Once-Only Headers32501
+Node: Alternatives to Wrapper #ifndef34200
+Node: Computed Includes35917
+Node: Wrapper Headers39151
+Node: System Headers41638
+Node: Macros43275
+Node: Object-like Macros44432
+Node: Function-like Macros48126
+Node: Macro Arguments49758
+Node: Stringizing53951
+Node: Concatenation57192
+Node: Variadic Macros60373
+Node: Predefined Macros65425
+Node: Standard Predefined Macros66013
+Node: Common Predefined Macros72774
+Node: System-specific Predefined Macros96974
+Node: C++ Named Operators99045
+Node: Undefining and Redefining Macros100105
+Node: Directives Within Macro Arguments102239
+Node: Macro Pitfalls103180
+Node: Misnesting103713
+Node: Operator Precedence Problems104825
+Node: Swallowing the Semicolon106715
+Node: Duplication of Side Effects108774
+Node: Self-Referential Macros111029
+Node: Argument Prescan113538
+Node: Newlines in Arguments117375
+Node: Conditionals118330
+Node: Conditional Uses120050
+Node: Conditional Syntax121414
+Node: Ifdef121995
+Node: If125239
+Node: Defined127611
+Node: Else129072
+Node: Elif129658
+Node: __has_attribute131043
+Node: __has_cpp_attribute132677
+Node: __has_c_attribute133595
+Node: __has_builtin134404
+Node: __has_feature135565
+Node: __has_extension136468
+Node: __has_include137642
+Node: __has_embed139558
+Node: Deleted Code140948
+Node: Diagnostics142239
+Node: Line Control143828
+Node: Pragmas146170
+Node: Binary Resource Inclusion150843
+Node: Other Directives154235
+Node: Preprocessor Output155331
+Node: Traditional Mode158558
+Node: Traditional lexical analysis159699
+Node: Traditional macros162226
+Node: Traditional miscellany166043
+Node: Traditional warnings167077
+Node: Implementation Details169344
+Node: Implementation-defined behavior169907
+Ref: Identifier characters170677
+Node: Implementation limits173804
+Node: Obsolete Features176509
+Node: Invocation179409
+Ref: dashMF185993
+Ref: fdollars-in-identifiers191022
+Ref: Wtrigraphs208478
+Node: Environment Variables210601
+Node: GNU Free Documentation License214424
+Node: Index of Directives239577
+Node: Option Index241876
+Node: Concept Index250687
+
+End Tag Table
 
 
 Tag Table:

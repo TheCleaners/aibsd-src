@@ -18,7 +18,3 @@ SRCS += ${SHA_SRCS}
 CPPFLAGS.${cryptosrc} += -I${OPENSSLSRC}/crypto/sha ${SHACPPFLAGS}
 .endfor
 
-.if (${MACHINE_ARCH:S/m68ksf/m68k/} == "m68k" || ${MACHINE_ARCH} == "m68000") && \
-    ${HAVE_GCC:U0} == 12
-COPTS.libc-sha2xx.c+=	-fno-stack-protector
-.endif

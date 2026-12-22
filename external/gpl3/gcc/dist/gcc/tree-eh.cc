@@ -1,5 +1,5 @@
 /* Exception handling semantics and decomposition for trees.
-   Copyright (C) 2003-2024 Free Software Foundation, Inc.
+   Copyright (C) 2003-2026 Free Software Foundation, Inc.
 
 This file is part of GCC.
 
@@ -517,6 +517,48 @@ replace_goto_queue_1 (gimple *stmt, struct leh_tf_state *tf,
 	}
       break;
 
+    case GIMPLE_ASM:
+      if (int n = gimple_asm_nlabels (as_a <gasm *> (stmt)))
+	{
+	  temp.g = stmt;
+	  gasm *asm_stmt = as_a <gasm *> (stmt);
+	  location_t loc = gimple_location (stmt);
+	  tree bypass_label = NULL_TREE;
+	  for (int i = 0; i < n; ++i)
+	    {
+	      tree elt = gimple_asm_label_op (asm_stmt, i);
+	      temp.tp = &TREE_VALUE (elt);
+	      seq = find_goto_replacement (tf, temp);
+	      if (!seq)
+		continue;
+	      if (gimple_seq_singleton_p (seq)
+		  && gimple_code (gimple_seq_first_stmt (seq)) == GIMPLE_GOTO)
+		{
+		  TREE_VALUE (elt)
+		    = gimple_goto_dest (gimple_seq_first_stmt (seq));
+		  continue;
+		}
+
+	      if (bypass_label == NULL_TREE)
+		{
+		  bypass_label = create_artificial_label (loc);
+		  gsi_insert_after (gsi, gimple_build_goto (bypass_label),
+				    GSI_CONTINUE_LINKING);
+		}
+
+	      tree label = create_artificial_label (loc);
+	      TREE_VALUE (elt) = label;
+	      gsi_insert_after (gsi, gimple_build_label (label),
+				GSI_CONTINUE_LINKING);
+	      gsi_insert_seq_after (gsi, gimple_seq_copy (seq),
+				    GSI_CONTINUE_LINKING);
+	    }
+	  if (bypass_label)
+	    gsi_insert_after (gsi, gimple_build_label (bypass_label),
+			      GSI_CONTINUE_LINKING);
+	}
+      break;
+
     case GIMPLE_COND:
       replace_goto_queue_cond_clause (gimple_op_ptr (stmt, 2), tf, gsi);
       replace_goto_queue_cond_clause (gimple_op_ptr (stmt, 3), tf, gsi);
@@ -685,10 +727,26 @@ maybe_record_in_goto_queue (struct leh_state *state, gimple *stmt)
 				    EXPR_LOCATION (*new_stmt.tp));
       }
       break;
+
     case GIMPLE_GOTO:
       new_stmt.g = stmt;
       record_in_goto_queue_label (tf, new_stmt, gimple_goto_dest (stmt),
 				  gimple_location (stmt));
+      break;
+
+    case GIMPLE_ASM:
+      if (int n = gimple_asm_nlabels (as_a <gasm *> (stmt)))
+	{
+	  new_stmt.g = stmt;
+	  gasm *asm_stmt = as_a <gasm *> (stmt);
+	  for (int i = 0; i < n; ++i)
+	    {
+	      tree elt = gimple_asm_label_op (asm_stmt, i);
+	      new_stmt.tp = &TREE_VALUE (elt);
+	      record_in_goto_queue_label (tf, new_stmt, TREE_VALUE (elt),
+					  gimple_location (stmt));
+	    }
+	}
       break;
 
     case GIMPLE_RETURN:
@@ -2082,6 +2140,7 @@ lower_eh_constructs_2 (struct leh_state *state, gimple_stmt_iterator *gsi)
     case GIMPLE_COND:
     case GIMPLE_GOTO:
     case GIMPLE_RETURN:
+    case GIMPLE_ASM:
       maybe_record_in_goto_queue (state, stmt);
       break;
 
@@ -2533,8 +2592,17 @@ operation_could_trap_helper_p (enum tree_code op,
 
     case COMPLEX_EXPR:
     case CONSTRUCTOR:
+    case VEC_DUPLICATE_EXPR:
+    case PAREN_EXPR:
       /* Constructing an object cannot trap.  */
       return false;
+
+    case FIX_TRUNC_EXPR:
+    case VEC_PACK_FIX_TRUNC_EXPR:
+    case VEC_UNPACK_FIX_TRUNC_HI_EXPR:
+    case VEC_UNPACK_FIX_TRUNC_LO_EXPR:
+      /* The FIX_TRUNC family are always potentially trapping.  */
+      return flag_trapping_math;
 
     case COND_EXPR:
     case VEC_COND_EXPR:
@@ -2644,6 +2712,46 @@ range_in_array_bounds_p (tree ref)
   return true;
 }
 
+/* Return true iff a BIT_FIELD_REF <(TYPE)???, SIZE, OFFSET> would access a bit
+   range that is known to be in bounds for TYPE.  */
+
+bool
+access_in_bounds_of_type_p (tree type, poly_uint64 size, poly_uint64 offset)
+{
+  tree type_size_tree;
+  poly_uint64 type_size_max, min = offset, wid = size, max;
+
+  type_size_tree = TYPE_SIZE (type);
+  if (!type_size_tree || !poly_int_tree_p (type_size_tree, &type_size_max))
+    return false;
+
+  max = min + wid;
+  if (maybe_lt (max, min)
+      || maybe_lt (type_size_max, max))
+    return false;
+
+  return true;
+}
+
+/* Return whether an access at [off, refsz[ to an object spanning [0, size[
+   accesses storage outside of the object.  */
+
+static bool
+ref_outside_object_p (tree size, poly_offset_int off, tree refsz)
+{
+  if (size == NULL_TREE
+      || refsz == NULL_TREE
+      || !poly_int_tree_p (size)
+      || !poly_int_tree_p (refsz)
+      || maybe_le (wi::to_poly_offset (size), off)
+      || maybe_gt (off + wi::to_poly_offset (refsz),
+		   wi::to_poly_offset (size)))
+    return true;
+  /* Now we are sure the whole base of the access is inside
+     the object.  */
+  return false;
+}
+
 /* Return true if EXPR can trap, as in dereferencing an invalid pointer
    location or floating point arithmetic.  C.f. the rtl version, may_trap_p.
    This routine expects only GIMPLE lhs or rhs input.  */
@@ -2686,10 +2794,17 @@ tree_could_trap_p (tree expr)
  restart:
   switch (code)
     {
+    case BIT_FIELD_REF:
+      if (DECL_P (TREE_OPERAND (expr, 0))
+	  && !access_in_bounds_of_type_p (TREE_TYPE (TREE_OPERAND (expr, 0)),
+					  bit_field_size (expr),
+					  bit_field_offset (expr)))
+	return true;
+      /* Fall through.  */
+
     case COMPONENT_REF:
     case REALPART_EXPR:
     case IMAGPART_EXPR:
-    case BIT_FIELD_REF:
     case VIEW_CONVERT_EXPR:
     case WITH_SIZE_EXPR:
       expr = TREE_OPERAND (expr, 0);
@@ -2734,17 +2849,23 @@ tree_could_trap_p (tree expr)
 	    return maybe_le (TREE_STRING_LENGTH (base), off);
 	  tree size = DECL_SIZE_UNIT (base);
 	  tree refsz = TYPE_SIZE_UNIT (TREE_TYPE (expr));
-	  if (size == NULL_TREE
-	      || refsz == NULL_TREE
-	      || !poly_int_tree_p (size)
-	      || !poly_int_tree_p (refsz)
-	      || maybe_le (wi::to_poly_offset (size), off)
-	      || maybe_gt (off + wi::to_poly_offset (refsz),
-			   wi::to_poly_offset (size)))
+	  return ref_outside_object_p (size, off, refsz);
+	}
+      if (cfun
+	  && TREE_CODE (TREE_TYPE (cfun->decl)) == METHOD_TYPE
+	  && ((TREE_CODE (TREE_OPERAND (expr, 0)) == SSA_NAME
+	       && SSA_NAME_IS_DEFAULT_DEF (TREE_OPERAND (expr, 0))
+	       && (SSA_NAME_VAR (TREE_OPERAND (expr, 0))
+		   == DECL_ARGUMENTS (cfun->decl)))
+	      || TREE_OPERAND (expr, 0) == DECL_ARGUMENTS (cfun->decl)))
+	{
+	  poly_offset_int off = mem_ref_offset (expr);
+	  if (maybe_lt (off, 0))
 	    return true;
-	  /* Now we are sure the whole base of the access is inside
-	     the object.  */
-	  return false;
+	  tree size = TYPE_SIZE_UNIT
+			(TYPE_METHOD_BASETYPE (TREE_TYPE (cfun->decl)));
+	  tree refsz = TYPE_SIZE_UNIT (TREE_TYPE (expr));
+	  return ref_outside_object_p (size, off, refsz);
 	}
       return true;
 
@@ -3776,7 +3897,7 @@ sink_clobbers (basic_block bb,
   return todo;
 }
 
-/* At the end of inlining, we can lower EH_DISPATCH.  Return true when 
+/* At the end of inlining, we can lower EH_DISPATCH.  Return true when
    we have found some duplicate labels and removed some edges.  */
 
 static bool
@@ -3825,10 +3946,10 @@ lower_eh_dispatch (basic_block src, geh_dispatch *stmt)
 	      }
 	    do
 	      {
-		/* Filter out duplicate labels that arise when this handler 
-		   is shadowed by an earlier one.  When no labels are 
-		   attached to the handler anymore, we remove 
-		   the corresponding edge and then we delete unreachable 
+		/* Filter out duplicate labels that arise when this handler
+		   is shadowed by an earlier one.  When no labels are
+		   attached to the handler anymore, we remove
+		   the corresponding edge and then we delete unreachable
 		   blocks at the end of this pass.  */
 		if (! seen_values.contains (TREE_VALUE (flt_node)))
 		  {
@@ -4036,7 +4157,7 @@ make_pass_lower_eh_dispatch (gcc::context *ctxt)
 
 /* Walk statements, see what regions and, optionally, landing pads
    are really referenced.
-   
+
    Returns in R_REACHABLEP an sbitmap with bits set for reachable regions,
    and in LP_REACHABLE an sbitmap with bits set for reachable landing pads.
 

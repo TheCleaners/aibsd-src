@@ -55,7 +55,7 @@
 ./usr/lib/libgcc_eh_p.a				comp-obsolete		obsolete
 ./usr/lib/libgcc_eh_pic.a			comp-obsolete		obsolete
 ./usr/lib/libgcc_pic.a				comp-obsolete		obsolete
-./usr/lib/libgfortran_pic.a			comp-c-piclib		compatfile,picinstall,gcc=14
+./usr/lib/libgfortran_pic.a			comp-c-piclib		compatfile,picinstall,gcc=16
 ./usr/lib/libgmp.so				comp-obsolete		obsolete
 ./usr/lib/libgmp_pic.a				comp-obsolete		obsolete
 ./usr/lib/libgnuctf.so.3			base-sys-shlib		compatfile,binutils=247
@@ -103,13 +103,7 @@
 ./usr/lib/libmpc_pic.a				comp-obsolete		obsolete
 ./usr/lib/libmpfr.so				comp-obsolete		obsolete
 ./usr/lib/libmpfr_pic.a				comp-obsolete		obsolete
-./usr/lib/libmudflap.so				comp-c-shlib		compatfile,gcc=48
-./usr/lib/libmudflap.so.0			comp-c-shlib		compatfile,gcc=48
-./usr/lib/libmudflap.so.0.0			comp-c-shlib		compatfile,gcc=48
 ./usr/lib/libmudflap_pic.a			comp-c-piclib		obsolete
-./usr/lib/libmudflapth.so			comp-c-shlib		compatfile,gcc=48
-./usr/lib/libmudflapth.so.0			comp-c-shlib		compatfile,gcc=48
-./usr/lib/libmudflapth.so.0.0			comp-c-shlib		compatfile,gcc=48
 ./usr/lib/libmudflapth_pic.a			comp-c-piclib		obsolete
 ./usr/lib/libnetpgp_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libnetpgpverify_pic.a			comp-c-piclib		compatfile,picinstall
@@ -138,7 +132,7 @@
 ./usr/lib/libpthread_dbg_pic.a			comp-obsolete		obsolete
 ./usr/lib/libpthread_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libpuffs_pic.a			comp-puffs-piclib	compatfile,picinstall
-./usr/lib/libquadmath_pic.a			comp-c-piclib		quadmath,compatfile,picinstall,gcc=14
+./usr/lib/libquadmath_pic.a			comp-c-piclib		quadmath,compatfile,picinstall,gcc=16
 ./usr/lib/libquota_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libradius_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/librefuse_pic.a			comp-refuse-piclib	compatfile,picinstall

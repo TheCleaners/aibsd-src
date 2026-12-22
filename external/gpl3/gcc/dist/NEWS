@@ -5,7 +5,2301 @@ that led to GCC 3. For information on GCC 2.8.1 and older releases of GCC 2,
 see ONEWS.
 
 ======================================================================
+http://gcc.gnu.org/gcc-16/index.html
+
+                             GCC 16 Release Series
+
+   August 7, 2026
+
+   The GCC developers are pleased to announce the release of GCC 16.2.
+
+   This release is a bug-fix release, containing fixes for regressions in
+   GCC 16.1 relative to previous releases of GCC.
+
+Release History
+
+   GCC 16.2
+          August 7, 2026 ([1]changes, [2]documentation)
+
+   GCC 16.1
+          April 30, 2026 ([3]changes, [4]documentation)
+
+References and Acknowledgements
+
+   GCC used to stand for the GNU C Compiler, but since the compiler
+   supports several other languages aside from C, it now stands for the
+   GNU Compiler Collection.
+
+   The GCC developers would like to thank the numerous people that have
+   contributed new features, improvements, bug fixes, and other changes as
+   well as test results to GCC. This [5]amazing group of volunteers is
+   what makes GCC successful.
+
+   For additional information about GCC please refer to the [6]GCC project
+   web site or contact the [7]GCC development mailing list.
+
+   To obtain GCC please use [8]our mirror sites or [9]our version control
+   system.
+
+
+    For questions related to the use of GCC, please consult these web
+    pages and the [10]GCC manuals. If that fails, the
+    [11]gcc-help@gcc.gnu.org mailing list might help. Comments on these
+    web pages and the development of GCC are welcome on our developer
+    list at [12]gcc@gcc.gnu.org. All of [13]our lists have public
+    archives.
+
+   Copyright (C) [14]Free Software Foundation, Inc. Verbatim copying and
+   distribution of this entire article is permitted in any medium,
+   provided this notice is preserved.
+
+   These pages are [15]maintained by the GCC team. Last modified
+   2026-08-07.
+
+References
+
+   1. https://gcc.gnu.org/gcc-16/changes.html
+   2. https://gcc.gnu.org/onlinedocs/16.2.0/
+   3. https://gcc.gnu.org/gcc-16/changes.html
+   4. https://gcc.gnu.org/onlinedocs/16.1.0/
+   5. http://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Contributors.html
+   6. https://gcc.gnu.org/index.html
+   7. mailto:gcc@gcc.gnu.org
+   8. https://gcc.gnu.org/mirrors.html
+   9. https://gcc.gnu.org/git.html
+  10. https://gcc.gnu.org/onlinedocs/
+  11. mailto:gcc-help@gcc.gnu.org
+  12. mailto:gcc@gcc.gnu.org
+  13. https://gcc.gnu.org/lists.html
+  14. https://www.fsf.org/
+  15. https://gcc.gnu.org/about.html
+======================================================================
+http://gcc.gnu.org/gcc-16/changes.html
+
+                             GCC 16 Release Series
+                        Changes, New Features, and Fixes
+
+   This page is a "brief" summary of some of the huge number of
+   improvements in GCC 16. You may also want to check out our [1]Porting
+   to GCC 16 page and the [2]full GCC documentation.
+
+Caveats
+
+     * int8_t etc. are now signed char on Solaris for conformance with the
+       C99 standard. However, this is an incompatible change. See [3]the
+       porting notes for more information.
+     * The -pthread option no longer predefines _REENTRANT on Solaris. See
+       [4]the porting notes for more information.
+     * The so-called "json" format for [5]-fdiagnostics-format= has been
+       removed in this release. Users seeking machine-readable diagnostics
+       from GCC should use [6]SARIF.
+     * In the AArch64 port, support for PC relative literal loads
+       (-mpc-relative-literal-loads) has been deprecated with the
+       improvements in usages of constant anchors. The option will be
+       removed in a future version.
+
+[7]General Improvements
+
+     * Link-Time Optimization now supports better handling of toplevel asm
+       statements with -flto-toplevel-asm-heuristics.
+     * Speculative devirtualization now handles general indirect function
+       calls and supports speculating of more than one target.
+     * The vectorizer is now more flexible in identifying in-loop
+       parallelism of reductions.
+     * The vectorizer now supports vectorizing uncounted loops or loops
+       for which the number of iterations could not be determined.
+     * The vectorizer now supports peeling for alignment for vector length
+       agnostic loops using masking.
+     * The vectorizer now supports mutual peeling for alignment.
+     * The vectorizer now generates more efficient code for loops with
+       early breaks by eliminating the vector induction computations.
+
+  [8]Documentation
+
+     * The documentation for [9]GCC Command Options and the [10]option
+       index have been corrected to include many previously missing
+       options.
+     * The documentation for [11]GCC-specific attributes has been
+       modernized to put more emphasis on the standard attribute syntax,
+       which GCC accepts in all supported dialects of C and C++. The
+       material has also been reorganized to be less repetitive, and there
+       is a new [12]index for attributes.
+     * Documentation for parameters and option spec files has been moved
+       from the main GCC manual to the [13]GCC internals manual. These
+       features are intended for use by GCC developers and those who need
+       to build custom GCC configurations.
+
+[14]New Languages and Language specific improvements
+
+  [15]OpenMP
+
+   See the [16]GNU Offloading and Multi-Processing Project (GOMP) page for
+   general information.
+     * The [17]memory allocation support has been enhanced: for allocators
+       with the pinned trait, including ompx_gnu_pinned_mem_alloc, the
+       [18]CUDA API (if available) is used; this improves the performance
+       when accessing this memory on Nvidia GPUs. The newly added
+       ompx_gnu_managed_mem_alloc allocator and the
+       ompx_gnu_managed_mem_space (both GNU extensions) allocate
+       device-accessible memory on the host. Such memory is device
+       accessible even when unified-shared memory is not supported and
+       might have different page-migration behavior than other memory on
+       systems even if all host memory is device accessible.
+     * OpenMP 5.0: Limited support for declare mapper has been added for C
+       and C++, only. The uses_allocators clause is now supported,
+       including the OpenMP 5.2 syntax changes and supporting semicolons
+       (OpenMP 6.0); for now, only predefined allocators are supported.
+     * OpenMP 5.1: Initial support for the iterator modifier in map
+       clauses and the target update construct has been added for C and
+       C++.
+     * OpenMP 5.2: The begin declare variant directive for C and C++ is
+       now supported.
+     * OpenMP 6.0: The [19]omp_target_memset and
+       [20]omp_target_memset_async API routines have been added. The
+       no_openmp_constructs assumptions clause can now be used.
+     * OpenMP Technical Report 14 (TR14): The named omp_default_device
+       constant has been added to denote the default-device number.
+     * For OpenMP directives and clauses that have been deprecated in
+       OpenMP 5.0, 5.1, or 5.2, a deprecation warning is shown, hinting at
+       the to-be-used syntax; the warning is on by default and can be
+       silenced using -Wno-deprecated-openmp. Additionally, a deprecation
+       warning is shown when using a deprecated named constant or API
+       routine; this warning can be silenced using
+       -Wno-deprecated-declarations.
+
+  [21]OpenACC
+
+   See the GCC [22]OpenACC wiki page for general information.
+     * The [23]acc_memcpy_device and acc_memcpy_device_async API routines
+       have been added for C, C++ and Fortran.
+     * OpenACC 3.0: The wait directive now accepts the if clause.
+     * OpenACC 3.3: The Fortran API routines [24]acc_attach and
+       [25]acc_detach now augment their OpenACC 2.6 C/C++ counterparts.
+     * OpenACC 3.4: In Fortran, named constants (PARAMETER) used as var in
+       data clauses are now permitted by the specification and GCC for
+       better compatibility with existing code; however, with GCC,
+       specifying them in data clauses affects neither compile-time nor
+       runtime behavior.
+
+  [26]Ada
+
+    GNAT Extensions
+
+     * The [27]Constructor [28][RFC] and [29]Destructor [30][RFC]
+       extensions add new construction/finalization mechanisms that differ
+       significantly from standard Ada. Those features are inspired by
+       object-oriented programming in other widely used languages (such as
+       C++).
+     * [31]Implicit with allows a stand-alone use clause in the context
+       clause of a compilation unit to imply an implicit with of the same
+       library unit where an equivalent with clause would be allowed.
+     * [32]Structural Generic instantiation [33][RFC] allows reference to
+       an implicit instance of a generic unit, that is denoted directly by
+       the unit's name and actual parameters, rather than by a separately
+       declared name.
+     * The [34]Extended_Access aspect can be specified on a general access
+       type declaration designating an unconstrained array subtype. It
+       changes the pointer representation and allows easier interfacing
+       with foreign languages when memory for the designated object is not
+       allocated by Ada. In particular, it allows the creation of
+       [35]access to an array slice [36][RFC].
+
+    Other
+
+     * VAST (Verifier for the Ada Semantic Tree), enabled with -gnatd_V
+       (or -gnatd_W for verbose mode), can be used to debug the compiler.
+       It checks various properties of the produced Ada Semantic Tree and
+       reports detected violations.
+     * The semantic analysis of Ada 2022's Reduction Expressions has been
+       enhanced.
+     * The Ada.Containers.Bounded_Indefinite_Holders unit has been added.
+     * Various loopholes in the implementation of accessibility rules have
+       been plugged.
+     * Android support has been improved.
+
+  [37]C
+
+     * Improvements to GNU extensions including:
+          + The [38]counted_by attribute supports members of pointer type.
+          + The [39]_Maxof and [40]_Minof operators can be used to
+            determine maximum and minimum representable values of an
+            integer type.
+          + A compound literal with empty initializer can have a variable
+            size.
+          + Nested functions that do not access the environment are
+            guaranteed not to require run-time generation of a trampoline
+            (even when not optimizing).
+     * Some more C2y features have been implemented:
+          + Static assertions can be used in expressions.
+          + Unspecified and variably-modified arrays can be used as type
+            names in generic associations.
+          + Many diagnostics were implemented for situations that have
+            undefined behavior in previous language modes and which are
+            now constraint violations.
+
+  [41]C++
+
+     * C++20 by default: GCC 16 changes the default language version for
+       C++ compilation from [42]-std=gnu++17 to [43]-std=gnu++20. If your
+       code relies on older versions of the C++ standard, you will need to
+       either add [44]-std= to your build flags, or port your code; see
+       [45]the porting notes. N.B. C++20 modules support is still
+       experimental and must be enabled by [46]-fmodules.
+     * Several C++26 features have been implemented:
+          + [47]P2996R13, Reflection ([48]PR120775, enabled by -std=c++26
+            -freflection)
+          + [49]P3394R4, Annotations for Reflection
+          + [50]P3293R3, Splicing a base class subobject
+          + [51]P3096R12, Function Parameter Reflection
+          + [52]P3491R3, define_static_{string,object,array}
+            ([53]PR120783)
+          + [54]P3560R2, Error Handling in Reflection
+          + [55]P1306R5, Expansion statements ([56]PR120776)
+          + [57]P2900R14, Contracts ([58]PR119061)
+          + [59]P2795R5, Erroneous behavior for uninitialized reads
+            ([60]PR114457)
+          + [61]P1061R10, Structured bindings can introduce a pack
+            ([62]PR117783)
+          + [63]P3068R5, constexpr exceptions ([64]PR117785)
+          + [65]P3533R2, constexpr virtual inheritance ([66]PR120777)
+          + [67]P1494R5, Partial program correctness ([68]PR119060)
+          + [69]P3618R0, Allow attaching main to the global module
+            ([70]PR120773)
+          + [71]P2843R3, Preprocessing is never undefined ([72]PR120778)
+          + [73]P2686R4, constexpr structured bindings and references to
+            constexpr variables ([74]PR117784, only partially, structured
+            bindings can be constexpr but references to constexpr
+            automatic variables still not allowed)
+     * Several C++23 features have been implemented:
+          + [75]P2036R3, Change scope of lambda trailing-return-type
+            ([76]PR102610)
+          + [77]P2590R2, Explicit lifetime management ([78]PR106658)
+          + [79]P2246R1, Character encoding of diagnostic text
+            ([80]PR102613)
+     * Various C++ error messages (such as for problems involving
+       templates) now have a hierarchical structure. This nesting of
+       messages is presented using indentation and bullet points. The old
+       behavior can be restored via [81]-fno-diagnostics-show-nesting or
+       [82]-fdiagnostics-plain-output.
+     * Improved experimental C++20 modules support:
+          + New command-line option --compile-std-module that conveniently
+            builds the <bits/stdc++.h> header unit and the std and
+            std.compat modules before compiling any source files
+            explicitly specified on the command line.
+          + Whenever the <bits/stdc++.h> header unit has been built, GCC
+            now transparently translates an #include of any importable
+            standard library header into an import of <bits/stdc++.h>.
+          + Many reported bugs have been fixed, thanks to Nathaniel Shead.
+     * Constraint failure diagnostics for standard library type traits
+       such as is_constructible_v and is_invocable_v are improved to
+       further elaborate why the trait is false instead of just reporting
+       expression is_foo_v<...> evaluated to false, thanks to Nathaniel
+       Shead.
+
+    [83]Runtime Library (libstdc++)
+
+     * For targets that support [84]128-bit integers,
+       std::is_integral<__int128> and similar traits are always true.
+       Previously this was only the case when compiling with GNU dialects
+       (-std=gnu++17, -std=gnu++14, etc.) and not with strict dialects
+       (-std=c++17, etc.)
+     * The proposal [85]P0952R2: A new specification for
+       std::generate_canonical was implemented in all affected modes
+       (since C++11), impacting the observed output. The previous behavior
+       can be restored by defining _GLIBCXX_USE_OLD_GENERATE_CANONICAL.
+     * The std::variant ABI was updated to make it conforming and
+       consistent with C++20 and later modes. This impacts the layout of
+       classes which have a std::variant as the first member and a base
+       class of the same type as one of the variant's alternatives, if
+       that type is an empty class and has a non-trivial destructor:
+struct E { ~E(); };
+struct Affected : E
+{
+  std::variant<E, int> mem; // previously stored at offset zero,
+                            // uses non-zero offset now
+};
+       The previous behavior can be restored by defining
+       _GLIBCXX_USE_VARIANT_CXX17_OLD_ABI. This impacts only C++17 mode.
+     * std::regex execution has been rewritten to use a heap-based stack
+       instead of the system stack, avoiding stack overflows when matching
+       larger strings.
+     * Improved support for C++20, including:
+          + The C++20 implementation is no longer experimental.
+          + Working std::chrono::current_zone() on Windows (thanks to
+            Bj�rn Sch�pers).
+     * There are several changes to C++20 components which are
+       incompatible with the experimental C++20 support in previous
+       releases. The following C++20 components have ABI changes in GCC
+       16:
+          + Atomic waiting/notifying functions in <atomic> and semaphore
+            types in <semaphore>. Synchronization for <syncstream>.
+          + The representation of std::format args and std::formatter
+            specializations.
+          + The representation of the std::partial_ordering type in
+            <compare>.
+          + Semantics of std::variant with std::jthread, std::stop_token,
+            and std::stop_source alternatives.
+          + Representation of some range adaptors in <ranges>.
+       This list is not necessarily complete. As C++20 support was
+       experimental before GCC 16, programs using C++20 components should
+       assume that those components are not compatible with older
+       releases.
+     * Improved experimental support for C++23, including:
+          + std::mdspan, thanks to Luc Grosheintz.
+          + ranges::starts_with and ranges::ends_with.
+          + ranges::shift_left and ranges::shift_right.
+          + std::allocator_traits::allocate_at_least.
+     * Improved experimental support for C++26, including:
+          + std::simd.
+          + std::inplace_vector.
+          + std::optional<T&>.
+          + std::copyable_function and std::function_ref.
+          + std::indirect and std::polymorphic.
+          + std::owner_equal for shared pointers, thanks to Paul Keir.
+          + <debugging> header and contents.
+          + New std::stringstream and std::bitset member functions
+            accepting std::string_view arguments, thanks to Nathan Myers.
+          + Padded mdspan layouts, aligned accessor, std::dims,
+            std::constant_wrapper, and std::submdspan thanks to Luc
+            Grosheintz.
+          + std::philox_engine, thanks to 1nfocalypse.
+          + std::atomic_ref::address(), thanks to Yuao Ma.
+
+  [86]Fortran
+
+     * Coarrays using native shared memory mulithreading on single node
+       machines and handling Fortran 2018's TEAM feature.
+     * Fortran 2003: Parameterized Derived Types support is improved.
+       Handling of LEN parameters works but still requires a future change
+       of representation (see PR82649).
+     * Fortran 2018: Support the extensions to the IMPORT statement, the
+       REDUCE intrinsic and the new GENERIC statement.
+     * The Fortran 2023 additions to the trigonometric functions are now
+       supported (such as the sinpi intrinsic).
+     * Fortran 2023: The split intrinsic subroutine is now supported and
+       c_f_pointer now accepts an optional lower bound as a argument.
+     * The -fexternal-blas64 option has been added to call external BLAS
+       routines with 64-bit integer arguments for MATMUL. This option is
+       only valid for 64-bit systems and when -ffrontend-optimize is in
+       effect.
+
+  [87]Modula-2
+
+     * Spelling hints have been implemented. Currently spelling hints are
+       issued when processing: import lists, module names and all symbols
+       within nested scopes.
+     * A new implementation of wide set is used and this is accompanied
+       with a library module M2WIDESET. This has changed the ABI and may
+       lead to link-time errors with object files generated with a
+       previous GCC version.
+     * A binary dictionary module BinDict has been added to the base
+       libraries.
+     * The procedures Write and WriteLn are available in the modules:
+       ARRAYOFCHAR, CFileSysOp, CHAR, FileSysOp, String and
+       StringFileSysOp.
+     * The -fm2-pathname-root= option has been added to improve access to
+       external library modules.
+
+  [88]Algol 68
+
+     * GCC now includes an experimental Algol 68 compiler, ga68. It aims
+       to implement the language described by the Revised Report,
+       including all errata approved by the Algol 68 Support subcommittee
+       of IFIP WG2.1. Some GNU extensions and a POSIX prelude are also
+       implemented.
+       More information about the language can be found on [89]the Algol
+       68 website.
+       More information about the front end can be found on [90]the wiki.
+
+[91]New Targets and Target Specific Improvements
+
+  [92]AArch64
+
+     * As noted above, support for PC relative literal loads
+       (-mpc-relative-literal-loads) has been deprecated and will be
+       removed in a future release. This feature is no longer required
+       with the improvements in constant anchors.
+     * An option to specify which ISA will be used for auto-vectorization
+       (-mautovec-preference) has been added.
+     * GCC and Binutils no longer gate access to system registers by
+       default. A new flag (-menable-sysreg-checking), enables the checks
+       that were being applied in previous versions.
+     * AArch64 now supports MTE stack tagging through -fsanitize=memtag.
+       You are still required to enable the MTE extensions via an
+       appropriate -march= or -mcpu=.
+     * ARM SPE has been added as a profiler to gcc-auto-profile and
+       AutoFDO is now regularly tested on AArch64.
+     * A target specific pass that tranforms writes to 64-bit x-registers
+       to use 32-bit w-registers equivalents when the upper 32 bits are
+       provably zero was added. It is currently only enabled for
+       -mcpu=olympus.
+     * The following architecture level is now supported by -march and
+       related source-level constructs (GCC identifiers in parentheses):
+          + Armv9.6-A (armv9.6-a)
+     * The following CPUs are now supported by -mcpu, -mtune, and related
+       source-level constructs (GCC identifiers in parentheses):
+          + Ampere1c (ampere1c)
+          + Apple M4 (apple-m4)
+          + Apple M5 (apple-m5)
+          + Arm AGI CPU (armagicpu)
+          + Arm C1 Nano (c1-nano)
+          + Arm C1 Pro (c1-pro)
+          + Arm C1 Premium (c1-premium)
+          + Arm C1 Ultra (c1-ultra)
+          + Arm Cortex-A320 (cortex-a320)
+          + Hisilicon's hip12 (hip12)
+          + NVIDIA GB10 (gb10)
+     * Support for the following CPUs has been improved (GCC identifiers
+       in parentheses):
+          + FUJITSU-MONAKA (fujitsu-monaka) now supports FAMINMAX, FP8FMA,
+            FP8DOT2, FP8DOT4, LUT features.
+          + Olympus (olympus) has an improved tuning model.
+          + Apple M3 (apple-m3) has an improved model.
+     * Build attributes are now supported for marking GCS enabled code.
+     * C & C++ support for packed boolean vectors has been added enabling
+       the use of normal operators with SVE booleans.
+     * The C++ spaceship operator (<=>) has been optimized.
+     * Function Multi Versioning (FMV) is no longer experimental and is
+       now fully supported.
+     * Support for the preserve_none calling convention has been added to
+       support applications that require fewer caller saved registers.
+     * The following features are now accepted by -march, -mcpu, and
+       related source-level constructs (GCC modifiers in parentheses):
+          + FEAT_CMPBR (+cmpbr), enabled by default for Arm9.6-A and above
+          + FEAT_F16F32DOT (+f16f32dot)
+          + FEAT_F16F32MM (+f16f32mm)
+          + FEAT_F16MM (+f16mm)
+          + FEAT_F8F16MM (+f8f16mm)
+          + FEAT_F8F32MM (+f8f32mm)
+          + FEAT_FPRCVT (+fprcvt)
+          + FEAT_GCIE (+gcie)
+          + FEAT_LSCP (+lscp)
+          + FEAT_LSCP (+lscp)
+          + FEAT_LSFE (+lsfe)
+          + FEAT_LSUI (+lsui), enabled by default for Arm9.6-A and above
+          + FEAT_MOPS_GO (+mops-go)
+          + FEAT_MPAMv2 (+mpamv2)
+          + FEAT_MTETC (+mtetc)
+          + FEAT_OCCMO (+occmo), enabled by default for Arm9.6-A and above
+          + FEAT_PCDPHINT (+pcdphint)
+          + FEAT_POE2 (+poe2)
+          + FEAT_PoPS (+pops)
+          + FEAT_SME_F8F16 (+sme-f8f16)
+          + FEAT_SME_F8F32 (+sme-f8f32)
+          + FEAT_SME_LUTv2 (+sme-lutv2)
+          + FEAT_SME_MOP4 (+sme-mop4)
+          + FEAT_SME2p2 (+sme2p2)
+          + FEAT_SME2p3 (+sme2p3)
+          + FEAT_SSVE_AES (+ssve-aes)
+          + FEAT_SSVE_BitPerm (+ssve-bitperm)
+          + FEAT_SSVE_FEXPA (+ssve-fexpa)
+          + FEAT_SVE_AES2 (+sve-aes2)
+          + FEAT_SVE_B16MM (+sve-b16mm)
+          + FEAT_SVE_BFSCALE (+sve-bfscale)
+          + FEAT_SVE_F16F32MM (+sve-f16f32mm)
+          + FEAT_SVE2p2 (+sve2p2)
+          + FEAT_SVE2p3 (+sve2p3)
+          + FEAT_TEV (+tev)
+          + FEAT_TLBID (+tlbid)
+          + FEAT_TMOP (+sme-tmop)
+     * The following additional changes have been made to the command-line
+       options:
+          + SME without SVE is now supported.
+     * Support has been added for the following features of the Arm C
+       Language Extensions ([93]ACLE):
+          + __sqrt (in arm_acle.h)
+          + __sqrtf (in arm_acle.h)
+          + __atomic_store_with_stshh (in arm_acle.h)
+          + __pldir (in arm_acle.h)
+          + svamin and svamax instrinsics (enabled by +sme2+faminmax)
+          + svluti4_zt, svwrite_lane_zt and svwrite_zt intrinsics (enabled
+            by +sme-lutv2)
+          + SME/SME2/SVE2.1/SME2.1 intrinsics like svread*, svwrite*,
+            svsel*, svzip*, svzipq*, svuzp*, svuzpq*, svld1*, svld1_vnum*,
+            svldnt1*, svldnt1_vnum*, svrevd*, svst1*, svst1_vnum*,
+            svstnt1*, svstnt1_vnum*, svreadz_hor*, svreadz_ver*,
+            svreadz_za* now support svmfloat8_t types.
+          + Widening and narrowing SME2 FP8 conversions (enabled by
+            +sme2+fp8)
+          + Multi-vector floating-point adjust exponent fscale instrinsics
+            (enabled by +sme2+fp8)
+          + Multi-vector 8-bit floating-point multiply-add long
+            instrinsics (enabled by +sme-f8f16 or +sme-f8f32)
+          + 8-bit floating-point sum of outer products and accumulate
+            instrinsics (enabled by +sme-f8f16 or +sme-f8f32)
+          + 8-bit floating-point floating point dot product instrinsics
+            (enabled by +sme-f8f16 or +sme-f8f32)
+          + SVE and Streaming SVE floating-point matrix
+            multiply-accumulate instrinsics (enabled by +ssve-f16f32mm,
+            +sve2+f8f16mm or +sve2+f8f32mm)
+          + AdvSIMD floating-point matrix multiply-accumulate instrinsics
+            (enabled by +f8f16mm or +f8f32mm)
+          + SVE floating-point adjust exponent instrinsics (enabled by
+            +sve-bfscale)
+          + The predefined macro __ARM_BUILDATTR64_FV (enabled when build
+            attributes support is available in gas)
+          + The predefined macro __ARM_FEATURE_F8F16MM (enabled by
+            +f8f16mm)
+          + The predefined macro __ARM_FEATURE_F8F32MM (enabled by
+            +f8f32mm)
+          + The predefined macro __ARM_FEATURE_SME_F8F16 (enabled by
+            +sme-f8f16)
+          + The predefined macro __ARM_FEATURE_SME_F8F32 (enabled by
+            +sme-f8f32)
+          + The predefined macro __ARM_FEATURE_SVE_BFSCALE (enabled by
+            +sve-bfscale)
+          + The predefined macro __ARM_FEATURE_SVE_PREDICATE_OPERATORS
+            (enabled by +sve)
+          + The predefined macro __HAVE_FUNCTION_MULTI_VERSIONING
+          + The predefined macro __ARM_FEATURE_SME_LUTv2 (enabled by
+            +sme-lutv2)
+     * In addition, the following changes have been made to preexisting
+       ACLE features:
+          + FP8 intrinsics can use constants for the fpm_t argument
+          + +sve2-sm4, +sve2-sha3, +sve2-bitperm, and +sve2-aes now imply
+            both +sve2 and the new options +sve-sm4, +sve-sha3,
+            +sve-bitperm, or +sve-aes respectively.
+
+  [94]arm
+
+     * C23's _BitInt feature is now supported.
+     * libatomic is now automatically linked as needed.
+     * Support for the deprecated iWMMXT extension has been removed.
+
+  [95]IA-32/x86-64
+
+     * GCC now supports AMD CPUs based on the Zen6 core via -march=znver6.
+       This switch enables the AVX512_BMM, AVX_NE_CONVERT, AVX_IFMA,
+       AVX_VNNI_INT8 and AVX512_FP16 ISA extensions on top of ISA
+       extensions enabled for Zen5.
+     * Auto-vectorization will now try to use a masked vector epilog when
+       AVX512 support is enabled and tuning for znver4, znver5 or znver6,
+       saving code size and improving performance.
+     * GCC now supports the Intel CPU named Wildcat Lake through
+       -march=wildcatlake. Wildcat Lake is based on Panther Lake.
+     * GCC now supports the Intel CPU named Nova Lake through
+       -march=novalake. Based on ISA extensions enabled on Panther Lake,
+       the switch in addition enables the APX_F, AVX10.1, AVX10.2 and
+       PREFETCHI ISA extensions.
+     * Since GCC 16, AMX-TRANSPOSE and USER_MSR are not enabled through
+       the compiler switch -march=diamondrapids any longer. CLDEMOTE is
+       not enabled through the compiler switches -march=alderlake,
+       -march=arrowlake, -march=arrowlake-s, -march=gracemont,
+       -march=lunarlake, -march=meteorlake, -march=pantherlake and
+       -march=raptorlake any longer. KL and WIDEKL are not enabled through
+       the compiler switches -march=clearwaterforest and
+       -march=pantherlake any longer. PREFETCHI is not enabled through the
+       compiler switch -march=pantherlake any longer.
+     * -mavx10.1-256, -mavx10.1-512, and -mevex512 were removed together
+       with the warning for the behavior change on -mavx10.1. -mavx10.1
+       has enabled AVX10.1 intrinsics with 512-bit vector support since
+       GCC 15.
+     * Support for AMX-TRANSPOSE was removed in GCC 16. GCC will no longer
+       accept -mamx-transpose,
+     * The new --enable-x86-64-mfentry configure option enables -mfentry
+       which uses __fentry__, instead of mcount for profiling on x86-64.
+       This option is enabled by default for glibc targets.
+     * --enable-tls=DIALECT is now supported to control the default TLS
+       dialect. The default remains gnu. The accepted values are gnu and
+       gnu2 (for TLS descriptors).
+
+  [96]AMD GPU (GCN)
+
+     * For offloading to AMD GPUs: The launch overhead of OpenMP target
+       regions and OpenACC compute regions has been drastically reduced.
+     * Experimental support for AMD Instinct MI300 (gfx942) devices has
+       been added, including the generic gfx9-4-generic and mostly
+       compatible gfx950.
+     * By default, the following multilibs are now built: gfx908, gfx90a,
+       gfx9-generic, gfx9-4-generic, gfx10-3-generic, and gfx11-generic.
+       Multilibs for specific devices are no longer built by default if a
+       generic arch exists. Note:
+          + When compiling for a specific arch and the multilib only
+            exists for the associated generic arch, GCC's error message
+            suggests the command-line option to do so.
+          + Generic architectures require ROCm 6.4.0 or newer.
+          + The new default-built set of multilibs now requires the
+            assembler and linker of LLVM 20 or newer.
+          + Consult GCC's [97]AMD installation notes and [98]configuration
+            notes for setting the multilibs to be build.
+
+  [99]LoongArch
+
+     * Bit-precise integer types (_BitInt (N) and unsigned _BitInt (N))
+       are supported.
+     * Added FunctionMulti-Versioning (FMV) support. The
+       [100]target_clones attribute can be used to generate multiple
+       function versions for different LoongArch CPU features (e.g., lsx,
+       lasx), with automatic runtime selection of the optimal version
+       based on CPU capabilities.
+     * Added support for the LoongArch32 architecture, including the
+       ilp32d (default), ilp32f, and ilp32s ABIs.
+       This covers both the standard 32-bit version (LA32) and the reduced
+       32-bit version (LA32R), enabling GCC to generate 32-bit target code
+       for a wider range of embedded applications.
+       (Note: This feature depends on corresponding Binutils and glibc
+       support.)
+     * Switch the default code model to medium.
+     * Implement [101]intrinsics for 128-bit and 256-bit vector
+       conversions.
+
+  [102]S/390, System z, IBM z Systems
+
+     * Bit-precise integer types (_BitInt (N) and unsigned _BitInt (N))
+       are supported, now.
+     * Floating-point type _Float16 is supported. All operations are
+       carried out in software or by float instructions.
+     * Global stack protector support has been added and exported via
+       -mstack-protector-guard=global. Option
+       -mstack-protector-guard-record was added, too. The primary use is
+       for the Linux kernel in order to support run-time patching of the
+       address loading of the canary.
+     * Support for -m31 is deprecated and will be removed in a future
+       release.
+
+[103]Operating Systems
+
+  [104]Solaris
+
+     * GCC now supports the easy generation of Solaris CTF (Compact C Type
+       Format) with the -gsctf option. More information can be found in
+       the ctf(5) manual page.
+
+  [105]Windows
+
+     * GCC now supports native TLS (Thread-Local Storage) on Windows. In
+       order to enable it, --enable-tls must be specified at configure
+       time and recent GNU binutils must be used (version 2.44 or later).
+
+[106]Improvements to GCC Diagnostics
+
+     * GCC can now output diagnostics in HTML form via
+       [107]-fdiagnostics-add-output=experimental-html
+     * GCC's SARIF output now respects the [108]dump directory. For
+       example, given
+      gcc \
+        -o build-dir/foo.o \
+        -fdiagnostics-add-output=sarif
+        foo.c
+
+       GCC 15 would write the SARIF to foo.c.sarif, whereas GCC 16 now
+       writes it to build-dir/foo.c.sarif.
+     * GCC's SARIF output now captures the nesting of logical locations.
+     * In GCC's SARIF output, fix objects now contain description
+       properties in many cases.
+     * GCC's SARIF output has gained 5 new values for the [109]�3.38.8
+       kinds property of threadFlowLocation, for expressing non-standard
+       control flow:
+          + throw for throwing an exception
+          + catch for catching an exception
+          + unwind for unwinding stack frame(s) during exception-handling
+          + setjmp for calls to setjmp
+          + longjmp for calls to longjmp that rewind the program
+            counter/stack to the location of a previous setjmp call
+     * GCC diagnostics can now have directed graphs associated with them,
+       and can also report "global" directed graphs. Graphs are ignored by
+       text sinks, but are captured by SARIF sinks, and the
+       "experimental-html" renders any such graphs in SVG-based form using
+       dot. For example, setting cfgs=yes on a SARIF or HTML diagnostic
+       sink will enable capturing GCC's intermediate representation of
+       every function at every optimization pass.
+     * GCC diagnostics can now refer to logical locations inside XML and
+       JSON files (such as via libgdiagnostics). The sarif-replay tool now
+       uses this to provide JSON pointers when it reports on issues in its
+       SARIF input.
+     * If [110]GCC_DIAGNOSTICS_LOG is set in the environment, GCC's
+       diagnostic subsystem will emit a text log to stderr (or a named
+       file) to track what it's doing and the decisions it's making (e.g.
+       exactly when and why a diagnostic is being rejected).
+     * If [111]EXPERIMENTAL_SARIF_SOCKET is set in the environment, GCC
+       will attempt to connect to that socket on startup and send JSON-RPC
+       notifications to it for every diagnostic emitted.
+
+[112]Improvements for plugin authors
+
+     * GCC has gained a "publish/subscribe" framework, allowing for
+       loosely-coupled senders and receivers, with strongly-typed messages
+       passing between them. In this release the only topics for plugins
+       to subscribe to are:
+          + events relating to optimization passes starting/stopping on
+            particular functions
+          + events relating to the static analyzer
+     * GCC diagnostic sinks can now have extension objects associated with
+       them, with a finalizer hook. Plugins can use this to capture
+       additional information in SARIF output files.
+     * GCC's diagnostic machinery has been substantially cleaned up in GCC
+       16. This should not affect plugins that use just the
+       diagnostic-core.h header, but maintainers of plugins making more
+       sophisticated uses of diagnostics may need to refer to the
+       [113]porting guide.
+
+[114]Improvements to Static Analyzer
+
+     * The analyzer is now usable on simple C++ examples, as it now
+       handles C++'s Named Return Value Optimization and has some initial
+       support for exceptions. However due to scaling issues it is not
+       likely to be usable on production C++ code in this release.
+     * With the added support for exception-handling, -fanalyzer assumes
+       that a call to an external function not marked with attribute
+       nothrow could throw an exception if -fexceptions is enabled. GCC 16
+       adds a new option [115]-fanalyzer-assume-nothrow, for disabling
+       this assumption. This is intended as a workaround for projects
+       where the exception-handling generates large numbers of new
+       warnings, such as C code where -fexceptions is used for
+       interoperability with C++ but where the C APIs in use are unlikely
+       to throw exceptions.
+     * The data structure used by -fanalyzer for representing the user's
+       code has been rewritten in a way that makes it easier to understand
+       and debug, and slightly improves locations used when reporting
+       diagnostics. This comes at the cost of increasing the memory usage
+       of the analyzer.
+     * The data structure used by -fanalyzer for simulating the contents
+       of memory in the user's program has been reimplemented. The new
+       implementation is faster and easier to maintain.
+     * The analyzer has started to make use of GCC's value_range
+       machinery, eliminating some false positives.
+
+[116]Improvements to libgdiagnostics
+
+   [117]libgdiagnostics has gained 37 entrypoints:
+     * 5 new entrypoints for working with logical locations
+          + [118]diagnostic_logical_location_get_kind()
+          + [119]diagnostic_logical_location_get_parent()
+          + [120]diagnostic_logical_location_get_short_name()
+          + [121]diagnostic_logical_location_get_fully_qualified_name()
+          + [122]diagnostic_logical_location_get_decorated_name()
+     * 2 new entrypoints for supporting command-line options and SARIF
+       playback
+          + [123]diagnostic_manager_add_sink_from_spec()
+          + [124]diagnostic_manager_set_analysis_target()
+     * 12 new entrypoints for working with directed graphs:
+          + [125]diagnostic_manager_new_graph()
+          + [126]diagnostic_manager_take_global_graph()
+          + [127]diagnostic_take_graph()
+          + [128]diagnostic_graph_release()
+          + [129]diagnostic_graph_set_description()
+          + [130]diagnostic_graph_add_node()
+          + [131]diagnostic_graph_add_edge()
+          + [132]diagnostic_graph_get_node_by_id()
+          + [133]diagnostic_graph_get_edge_by_id()
+          + [134]diagnostic_node_set_label()
+          + [135]diagnostic_node_set_location()
+          + [136]diagnostic_node_set_logical_location()
+     * 17 new entrypoints for building up text for a diagnostic via a
+       buffer:
+          + [137]diagnostic_message_buffer_new()
+          + [138]diagnostic_message_buffer_release()
+          + [139]diagnostic_message_buffer_append_str()
+          + [140]diagnostic_message_buffer_append_text()
+          + [141]diagnostic_message_buffer_append_byte()
+          + [142]diagnostic_message_buffer_append_printf()
+          + [143]diagnostic_message_buffer_append_event_id()
+          + [144]diagnostic_message_buffer_begin_url()
+          + [145]diagnostic_message_buffer_end_url()
+          + [146]diagnostic_message_buffer_begin_quote()
+          + [147]diagnostic_message_buffer_end_quote()
+          + [148]diagnostic_message_buffer_begin_color()
+          + [149]diagnostic_message_buffer_end_color()
+          + [150]diagnostic_message_buffer_dump()
+          + [151]diagnostic_finish_via_msg_buf()
+          + [152]diagnostic_add_location_with_label_via_msg_buf()
+          + [153]diagnostic_execution_path_add_event_via_msg_buf()
+     * [154]diagnostic_manager_set_debug_physical_locations()
+
+Other significant improvements
+
+[155]GCC 16.1
+
+   This is the [156]list of problem reports (PRs) from GCC's bug tracking
+   system that are known to be fixed in the 16.1 release. This list might
+   not be complete (that is, it is possible that some PRs that have been
+   fixed are not listed here).
+
+[157]GCC 16.2
+
+   This is the [158]list of problem reports (PRs) from GCC's bug tracking
+   system that are known to be fixed in the 16.2 release. This list might
+   not be complete (that is, it is possible that some PRs that have been
+   fixed are not listed here).
+
+
+    For questions related to the use of GCC, please consult these web
+    pages and the [159]GCC manuals. If that fails, the
+    [160]gcc-help@gcc.gnu.org mailing list might help. Comments on these
+    web pages and the development of GCC are welcome on our developer
+    list at [161]gcc@gcc.gnu.org. All of [162]our lists have public
+    archives.
+
+   Copyright (C) [163]Free Software Foundation, Inc. Verbatim copying and
+   distribution of this entire article is permitted in any medium,
+   provided this notice is preserved.
+
+   These pages are [164]maintained by the GCC team. Last modified
+   2026-08-07.
+
+References
+
+   1. https://gcc.gnu.org/gcc-16/porting_to.html
+   2. https://gcc.gnu.org/onlinedocs/index.html#current
+   3. https://gcc.gnu.org/gcc-16/porting_to.html#solaris
+   4. https://gcc.gnu.org/gcc-16/porting_to.html#solaris
+   5. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-format
+   6. https://gcc.gnu.org/wiki/SARIF
+   7. https://gcc.gnu.org/gcc-16/changes.html#general
+   8. https://gcc.gnu.org/gcc-16/changes.html#documentation
+   9. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Invoking-GCC.html
+  10. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Option-Index.html
+  11. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Attributes.html
+  12. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Attribute-Index.html
+  13. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gccint/
+  14. https://gcc.gnu.org/gcc-16/changes.html#languages
+  15. https://gcc.gnu.org/gcc-16/changes.html#openmp
+  16. https://gcc.gnu.org/projects/gomp/
+  17. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/Memory-allocation.html
+  18. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/nvptx.html
+  19. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/omp_005ftarget_005fmemset.html
+  20. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/omp_005ftarget_005fmemset_005fasync.html
+  21. https://gcc.gnu.org/gcc-16/changes.html#openacc
+  22. https://gcc.gnu.org/wiki/OpenACC
+  23. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/acc_005fmemcpy_005fdevice.html
+  24. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/acc_005fattach.html
+  25. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgomp/acc_005fdetach.html
+  26. https://gcc.gnu.org/gcc-16/changes.html#ada
+  27. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/rfc-oop-constructors.rst
+  28. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/rfc-oop-constructors.rst
+  29. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gnat_rm/Destructors.html
+  30. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/rfc-oop-destructors.rst
+  31. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gnat_rm/Implicit-With.html
+  32. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gnat_rm/Structural-Generic-Instantiation.html
+  33. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/rfc-structural-generic-instantiation.md
+  34. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gnat_rm/Aspect-Extended_005fAccess.html
+  35. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gnat_rm/Aspect-Extended_005fAccess.html
+  36. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/array_slice_access.md
+  37. https://gcc.gnu.org/gcc-16/changes.html#c
+  38. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Common-Attributes.html
+  39. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/_005fMaxof-and-_005fMinof.html
+  40. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/_005fMaxof-and-_005fMinof.html
+  41. https://gcc.gnu.org/gcc-16/changes.html#cxx
+  42. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/C-Dialect-Options.html#index-std-1
+  43. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/C-Dialect-Options.html#index-std-1
+  44. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/C-Dialect-Options.html#index-std-1
+  45. https://gcc.gnu.org/gcc-16/porting_to.html#cpp
+  46. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/C_002b_002b-Dialect-Options.html#index-fmodules
+  47. https://wg21.link/P2996R13
+  48. https://gcc.gnu.org/PR120775
+  49. https://wg21.link/P3394R4
+  50. https://wg21.link/P3293R3
+  51. https://wg21.link/P3096R12
+  52. https://wg21.link/P3491R3
+  53. https://gcc.gnu.org/PR120783
+  54. https://wg21.link/P3560R2
+  55. https://wg21.link/P1306R5
+  56. https://gcc.gnu.org/PR120776
+  57. https://wg21.link/P2900R14
+  58. https://gcc.gnu.org/PR119061
+  59. https://wg21.link/P2795R5
+  60. https://gcc.gnu.org/PR114457
+  61. https://wg21.link/P1061R10
+  62. https://gcc.gnu.org/PR117783
+  63. https://wg21.link/P3068R5
+  64. https://gcc.gnu.org/PR117785
+  65. https://wg21.link/P3533R2
+  66. https://gcc.gnu.org/PR120777
+  67. https://wg21.link/P1494R5
+  68. https://gcc.gnu.org/PR119060
+  69. https://wg21.link/P3618R0
+  70. https://gcc.gnu.org/PR120773
+  71. https://wg21.link/P2843R3
+  72. https://gcc.gnu.org/PR120778
+  73. https://wg21.link/P2686R4
+  74. https://gcc.gnu.org/PR117784
+  75. https://wg21.link/P2036R3
+  76. https://gcc.gnu.org/PR102610
+  77. https://wg21.link/P2590R2
+  78. https://gcc.gnu.org/PR106658
+  79. https://wg21.link/P2246R1
+  80. https://gcc.gnu.org/PR102613
+  81. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Diagnostic-Message-Formatting-Options.html#index-fno-diagnostics-show-nesting
+  82. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-plain-output
+  83. https://gcc.gnu.org/gcc-16/changes.html#libstdcxx
+  84. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/_005f_005fint128.html
+  85. https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2023/p0952r2.html
+  86. https://gcc.gnu.org/gcc-16/changes.html#fortran
+  87. https://gcc.gnu.org/gcc-16/changes.html#modula2
+  88. https://gcc.gnu.org/gcc-16/changes.html#algol68
+  89. https://algol68-lang.org/
+  90. https://gcc.gnu.org/wiki/Algol68FrontEnd
+  91. https://gcc.gnu.org/gcc-16/changes.html#targets
+  92. https://gcc.gnu.org/gcc-16/changes.html#aarch64
+  93. https://github.com/ARM-software/acle
+  94. https://gcc.gnu.org/gcc-16/changes.html#arm
+  95. https://gcc.gnu.org/gcc-16/changes.html#x86
+  96. https://gcc.gnu.org/gcc-16/changes.html#amdgcn
+  97. https://gcc.gnu.org/install/specific.html#amdgcn-x-amdhsa
+  98. https://gcc.gnu.org/install/configure.html#:~:text=%2D%2Dwith%2Dmultilib%2Dlist
+  99. https://gcc.gnu.org/gcc-16/changes.html#loongarch
+ 100. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/LoongArch-Attributes.html#index-target_005fclones_002c-LoongArch
+ 101. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Directly-mapped-SX-and-ASX-Conversion-Builtin-Functions.html#Directly-mapped-SX-and-ASX-Conversion-Builtin-Functions-1
+ 102. https://gcc.gnu.org/gcc-16/changes.html#s390
+ 103. https://gcc.gnu.org/gcc-16/changes.html#os
+ 104. https://gcc.gnu.org/gcc-16/changes.html#solaris
+ 105. https://gcc.gnu.org/gcc-16/changes.html#windows
+ 106. https://gcc.gnu.org/gcc-16/changes.html#diagnostics
+ 107. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-add-output_003dexperimental-html
+ 108. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Overall-Options.html#index-dumpdir
+ 109. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141791009
+ 110. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Environment-Variables.html#index-GCC_005fDIAGNOSTICS_005fLOG
+ 111. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Environment-Variables.html#index-EXPERIMENTAL_005fSARIF_005fSOCKET
+ 112. https://gcc.gnu.org/gcc-16/changes.html#plugins
+ 113. https://gcc.gnu.org/gcc-16/porting_to.html#plugins
+ 114. https://gcc.gnu.org/gcc-16/changes.html#analyzer
+ 115. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/gcc/Static-Analyzer-Options.html#index-fanalyzer-assume-nothrow
+ 116. https://gcc.gnu.org/gcc-16/changes.html#libgdiagnostics
+ 117. https://gcc.gnu.org/wiki/libgdiagnostics
+ 118. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/logical-locations.html#c.diagnostic_logical_location_get_kind
+ 119. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/logical-locations.html#c.diagnostic_logical_location_get_parent
+ 120. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/logical-locations.html#c.diagnostic_logical_location_get_short_name
+ 121. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/logical-locations.html#c.diagnostic_logical_location_get_fully_qualified_name
+ 122. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/logical-locations.html#c.diagnostic_logical_location_get_decorated_name
+ 123. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/diagnostic-manager.html#c.diagnostic_manager_add_sink_from_spec
+ 124. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/diagnostic-manager.html#c.diagnostic_manager_set_analysis_target
+ 125. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_manager_new_graph
+ 126. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_manager_take_global_graph
+ 127. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_take_graph
+ 128. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_graph_release
+ 129. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_graph_set_description
+ 130. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_graph_add_node
+ 131. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_graph_add_edge
+ 132. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_graph_get_node_by_id
+ 133. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_graph_get_edge_by_id
+ 134. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_node_set_label
+ 135. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_node_set_location
+ 136. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/graphs.html#c.diagnostic_node_set_logical_location
+ 137. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_new
+ 138. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_release
+ 139. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_append_str
+ 140. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_append_text
+ 141. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_append_byte
+ 142. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_append_printf
+ 143. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_append_event_id
+ 144. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_begin_url
+ 145. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_end_url
+ 146. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_begin_quote
+ 147. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_end_quote
+ 148. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_begin_color
+ 149. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_end_color
+ 150. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/message-buffers.html#c.diagnostic_message_buffer_dump
+ 151. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/diagnostics.html#c.diagnostic_finish_via_msg_buf
+ 152. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/physical-locations.html#c.diagnostic_add_location_with_label_via_msg_buf
+ 153. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/execution-paths.html#c.diagnostic_execution_path_add_event_via_msg_buf
+ 154. https://gcc.gnu.org/onlinedocs/gcc-16.1.0/libgdiagnostics/topics/physical-locations.html#c.diagnostic_manager_set_debug_physical_locations
+ 155. https://gcc.gnu.org/gcc-16/changes.html#16.1
+ 156. https://gcc.gnu.org/bugzilla/buglist.cgi?bug_status=RESOLVED&resolution=FIXED&target_milestone=16.0
+ 157. https://gcc.gnu.org/gcc-16/changes.html#16.2
+ 158. https://gcc.gnu.org/bugzilla/buglist.cgi?bug_status=RESOLVED&resolution=FIXED&target_milestone=16.2
+ 159. https://gcc.gnu.org/onlinedocs/
+ 160. mailto:gcc-help@gcc.gnu.org
+ 161. mailto:gcc@gcc.gnu.org
+ 162. https://gcc.gnu.org/lists.html
+ 163. https://www.fsf.org/
+ 164. https://gcc.gnu.org/about.html
+======================================================================
+http://gcc.gnu.org/gcc-15/index.html
+
+                             GCC 15 Release Series
+
+   June 12, 2026
+
+   The GCC developers are pleased to announce the release of GCC 15.3.
+
+   This release is a bug-fix release, containing fixes for regressions in
+   GCC 15.2 relative to previous releases of GCC.
+
+Release History
+
+   GCC 15.3
+          June 12, 2026 ([1]changes, [2]documentation)
+
+   GCC 15.2
+          August 8, 2025 ([3]changes, [4]documentation)
+
+   GCC 15.1
+          April 25, 2025 ([5]changes, [6]documentation)
+
+References and Acknowledgements
+
+   GCC used to stand for the GNU C Compiler, but since the compiler
+   supports several other languages aside from C, it now stands for the
+   GNU Compiler Collection.
+
+   The GCC developers would like to thank the numerous people that have
+   contributed new features, improvements, bug fixes, and other changes as
+   well as test results to GCC. This [7]amazing group of volunteers is
+   what makes GCC successful.
+
+   For additional information about GCC please refer to the [8]GCC project
+   web site or contact the [9]GCC development mailing list.
+
+   To obtain GCC please use [10]our mirror sites or [11]our version
+   control system.
+
+
+    For questions related to the use of GCC, please consult these web
+    pages and the [12]GCC manuals. If that fails, the
+    [13]gcc-help@gcc.gnu.org mailing list might help. Comments on these
+    web pages and the development of GCC are welcome on our developer
+    list at [14]gcc@gcc.gnu.org. All of [15]our lists have public
+    archives.
+
+   Copyright (C) [16]Free Software Foundation, Inc. Verbatim copying and
+   distribution of this entire article is permitted in any medium,
+   provided this notice is preserved.
+
+   These pages are [17]maintained by the GCC team. Last modified
+   2026-07-21.
+
+References
+
+   1. https://gcc.gnu.org/gcc-15/changes.html
+   2. https://gcc.gnu.org/onlinedocs/15.3.0/
+   3. https://gcc.gnu.org/gcc-15/changes.html
+   4. https://gcc.gnu.org/onlinedocs/15.2.0/
+   5. https://gcc.gnu.org/gcc-15/changes.html
+   6. https://gcc.gnu.org/onlinedocs/15.1.0/
+   7. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Contributors.html
+   8. https://gcc.gnu.org/index.html
+   9. mailto:gcc@gcc.gnu.org
+  10. https://gcc.gnu.org/mirrors.html
+  11. https://gcc.gnu.org/git.html
+  12. https://gcc.gnu.org/onlinedocs/
+  13. mailto:gcc-help@gcc.gnu.org
+  14. mailto:gcc@gcc.gnu.org
+  15. https://gcc.gnu.org/lists.html
+  16. https://www.fsf.org/
+  17. https://gcc.gnu.org/about.html
+======================================================================
+http://gcc.gnu.org/gcc-15/changes.html
+
+                             GCC 15 Release Series
+                        Changes, New Features, and Fixes
+
+   This page is a "brief" summary of some of the huge number of
+   improvements in GCC 15. You may also want to check out our [1]Porting
+   to GCC 15 page and the [2]full GCC documentation.
+
+Caveats
+
+     * Support for Nios II targets, which was marked obsolete in GCC 14,
+       has now been removed entirely.
+     * In the AArch64 port, support for ILP32 (-mabi=ilp32) has been
+       deprecated and will be removed in a future release.
+     * Support for Solaris 11.3 (*-*-solaris2.11.3) has been removed.
+       Details can be found in the [3]obsoletion announcement.
+     * This is the last release supporting the old reload local register
+       allocation code. It will be removed for GCC 16, causing targets
+       that do not support the new LRA local register allocation code to
+       be removed. See the list of supported [4]targets for which ports
+       are going to be affected (look for missing a, the ports that do not
+       use LRA by default).
+     * {0} initializer in C or C++ for unions no longer guarantees
+       clearing of the whole union (except for static storage duration
+       initialization), it just initializes the first union member to
+       zero. If initialization of the whole union including padding bits
+       is desirable, use {} (valid in C23 or C++) or use
+       -fzero-init-padding-bits=unions option to restore the old GCC
+       behavior.
+     * [5]-fanalyzer is still only suitable for analyzing C code. In
+       particular, using it on C++ is unlikely to give meaningful output.
+     * The json format for [6]-fdiagnostics-format= is deprecated and may
+       be removed in a future release. Users seeking machine-readable
+       diagnostics from GCC should use [7]SARIF.
+
+[8]General Improvements
+
+     * The default vectorizer cost model at -O2 has been enhanced to
+       handle an unknown tripcount. It still disables vectorization of
+       loops when any run-time check for data dependence or alignment is
+       required. It also disables vectorization of epilogue loops, but is
+       otherwise equal to the cheap cost model.
+     * The vectorizer now supports vectorizing loops with early exits
+       where the number of elements for the input pointers are unknown
+       through peeling for alignment. This is supported only for loops
+       with fixed vector lengths.
+     * -ftime-report now only reports monotonic run time instead of system
+       and user time. This reduces the overhead of the option
+       significantly, making it possible to use in standard build systems.
+     * Incremental Link-Time Optimizations significantly reduce average
+       recompilation time of LTO when doing small code edits (e.g. editing
+       a single function). Enable with [9]-flto-incremental=.
+     * For offloading using OpenMP and OpenACC, issues preventing some
+       host-device architecture combinations have been resolved. In
+       particular, offloading from aarch64 hosts to nvptx devices is now
+       supported. Additionally, the support for using C++ in offload
+       regions has been extended.
+     * Improvements for compiling very large input files. The compile time
+       for large input files with -Wmisleading-indentation has been
+       significantly improved. The compiler can now track column numbers
+       larger than 4096. Very large source files have more accurate
+       location reporting.
+     * GCC can now emit diagnostics in multiple formats simultaneously,
+       via the new option [10]-fdiagnostics-add-output=. For example, use
+       [11]-fdiagnostics-add-output=sarif to get both GCC's classic text
+       output on stderr and [12]SARIF output to a file. There is also a
+       new option [13]-fdiagnostics-set-output= which exposes more control
+       than existing options for some experimental cases. These new
+       options are an alternative to the existing
+       [14]-fdiagnostics-format= which only supports a single output
+       format at a time.
+
+[15]New Languages and Language specific improvements
+
+  [16]OpenMP
+
+   See the [17]GNU Offloading and Multi-Processing Project (GOMP) page for
+   general information.
+     * Support for unified-shared memory has been added for some AMD and
+       Nvidia GPU devices, enabled when using the unified_shared_memory
+       clause to the requires directive. The OpenMP 6.0 self_maps clause
+       is also now supported. For details, see the offload-target
+       specifics section in the [18]GNU Offloading and Multi Processing
+       Runtime Library Manual.
+     * GCC added ompx_gnu_pinned_mem_alloc as a [19]predefined allocator
+       and, for C++, allocator class templates in the omp::allocator
+       namespace for the predefined allocators as specified in the OpenMP
+       specification 5.0, including omp::allocator::null_allocator of
+       OpenMP 6.0 and ompx::allocator::gnu_pinned_mem; the allocator
+       templates can be used with C++ containers such as std::vector.
+     * In C and Fortran, the allocate directive now supports static
+       variables; stack variables were previously supported in those
+       languages. C++ support is not available yet.
+     * Offloading improvements: On [20]Nvidia GPUs, writing to the
+       terminal from OpenMP target regions (but not from OpenACC compute
+       regions) is now also supported in Fortran; in C/C++ and on AMD GPUs
+       this was already supported before with both OpenMP and OpenACC.
+       Constructors and destructors on the device side for declare target
+       static aggregates are now handled.
+     * For Fortran, mapping derived-type variables with allocatable
+       components is now supported.
+     * The OpenMP 5.1 unroll and tile loop-transforming constructs are now
+       supported.
+     * OpenMP 5.0 metadirectives are now supported, as are OpenMP 5.1
+       dynamic selectors in both metadirective and declare variant (the
+       latter with some restrictions).
+     * The interop construct and the OpenMP interoperability API routines
+       for C, C++ and Fortran are now implemented, including the OpenMP
+       6.0 additions. This includes foreign-runtime support for [21]Cuda,
+       Cuda Driver, and HIP on Nvida GPUs and for [22]HIP and HSA on AMD
+       GPUs.
+     * The OpenMP 5.1 dispatch construct has been implemented with support
+       for the adjust_args and append_args clauses to the declare variant
+       directive, including the following OpenMP 6.0 additions: the
+       interop clause to dispatch and the syntax extensions to append_args
+       are supported.
+     * OpenMP 6.0: The [23]get_device_from_uid and
+       [24]omp_get_uid_from_device API routines have been added.
+
+  [25]COBOL
+
+     * GCC now includes an ISO COBOL compiler, gcobol. It has been tested
+       on x86-64 and AArch64 targets. It is not expected to work on 32-bit
+       systems. Efforts are underway to adapt it to other machine
+       architectures that support native 128-bit computation.
+     * gcobol passes much of the NIST CCVS/85 test suite (except for parts
+       that are now obsolete). It uses ISO/IEC 1989:2023 as a reference
+       specification. Some parts of that document, notably
+       object-orientation features, are yet to be implemented. Beyond ISO,
+       gcobol recognizes some syntax common on other compilers, with
+       special attention given to IBM.
+       More information about GCC COBOL can be found at [26]the COBOLworx
+       website.
+
+  [27]Ada
+
+     * GNAT now allows the [28]'Round attribute also for ordinary
+       fixed-point types.
+     * The new GNAT attribute [29]'Super can be applied to objects of
+       tagged types in order to obtain a view conversion to the most
+       immediate specific parent type.
+     * [30]Mutably tagged types with a defined size are now available
+       through the use of Size'Class. This allows defining a maximum size
+       for the tagged. Example:
+type Base is tagged null record with Size'Class => 16 * 8;
+     -- Size in bits (128 bits, or 16 bytes)
+
+type Derived_Type is new Base with record Data_Field : Integer; end record;
+     -- ERROR if Derived_Type exceeds 16 bytes
+
+     * New [31]Finalizable aspect. It is a GNAT language extension which
+       serves as a lightweight alternative to controlled types.
+type T is record
+     ...
+end record with Finalizable => (Initialize           => Initialize,
+                                Adjust               => Adjust,
+                                Finalize             => Finalize,
+                                Relaxed_Finalization => True);
+
+procedure Adjust     (Obj : in out T);
+procedure Finalize   (Obj : in out T);
+procedure Initialize (Obj : in out T);
+
+     * The aspect [32]No_Raise has been added, it declares that a
+       subprogram cannot raise an exception.
+     * The aspect [33]External_Initialization has been added, it allows
+       for data to be initialized using an external file which is loaded
+       during compilation time.
+     * The aspect [34]Exit_Cases has been added to annotate functions and
+       procedures with side effects in SPARK (see [35]SPARK reference
+       manual) . It can be used to partition the input state into a list
+       of cases and specify, for each case, how the subprogram is allowed
+       to terminate.
+     * Language extensions are enabled through the use of pragma
+       Extensions_Allowed (On | Off | All_Extensions); which has had its
+       syntax changed. An argument of All_Extensions has the same effect
+       as On, except that [36]some extra experimental extensions are
+       enabled.
+     * Several new compilation flags have been added, some examples
+       include [37]-gnatis, [38]-gnatw.n, [39]-gnatw_l and [40]-gnatw.v.
+       The internal debugging utilities for the compiler have also
+       received a lot of new options, please refer to [41]debug.adb for
+       more information.
+     * The diagnostics code has seen major refactoring, it now supports
+       the sarif format -fdiagnostics-format=sarif-file among other
+       improvements. More changes are expected in following releases.
+     * System.Image_A has now printing routines to output address
+       information in HEX.
+     * Several program units have had contracts added to them and SPARK
+       analysis has been enabled.
+     * Support for FreeBSD, Android and aarch64 targets has been improved.
+     * Task priorities on MinGW have been reworked.
+     * The documentation has been rearanged for clarity, mainly the
+       sections related to tasking and platform dependent information.
+     * REMOVAL: Generic_Formal_Hash_Table has been removed, the [42]SPARK
+       Library is recommended as a substitute.
+     * The new [43]finally [44][RFC] keyword makes it possible to specify
+       a sequence of statements that shall be executed when another
+       sequence of statements is completed, regardless of whether the
+       completion was normal or abnormal.
+     * [45]String interpolation [46][RFC], inspired by python f-strings
+       (e.g. f"The name is {Name} and the sum is {X + Y}."), has been
+       added.
+
+  [47]C family
+
+     * A [48]musttail statement attribute was added to enforce tail calls.
+     * [49]Extended inline assembler statements can now be used with some
+       limitations outside of functions as well. New constraints have been
+       added for defining symbols or using symbols inside of inline
+       assembler, and a new generic operand modifier has been added to
+       allow printing those regardless of PIC. For example:
+struct S { int a, b, c; };
+extern foo (void);
+extern char var;
+int var2;
+asm (".text; %cc0: mov %cc2, %%r0; .previous;"
+     ".rodata: %cc1: .byte %3; .previous" : :
+     ":" (foo), /* Tell compiler asm defines foo function. */
+     ":" (&var), /* Tell compiler asm defines var variable.  */
+     "-s" (var2), /* Tell compiler asm uses var2 variable.  */
+                  /* "s" would work too but might not work with -fpic.  */
+     "i" (sizeof (struct S))); /* It is possible to pass constants to toplevel a
+sm.  */
+
+     * The "redzone" clobber is now allowed in inline assembler statements
+       to describe that the assembler can overwrite memory in the stack
+       red zone (e.g. on x86-64 or PowerPC).
+     * The [50]nonnull_if_nonzero function attribute has been added to
+       describe functions where some pointer parameter may be NULL only if
+       some other parameter is zero.
+     * The [51]-Wtrailing-whitespace= and [52]-Wleading-whitespace=
+       options have been added to diagnose certain whitespace characters
+       at the end of source lines or whitespace characters at the start of
+       source lines violating certain indentation styles.
+     * The [53]-Wheader-guard warning has been added and enabled in -Wall
+       to warn about some inconsistencies in header file guarding macros.
+     * The C and C++ front ends now provide fix-it hints for some cases of
+       missing '&' and '*'. For example, note the ampersand fix-it hint in
+       the following:
+    demo.c: In function 'int main()':
+    demo.c:5:22: error: invalid conversion from 'pthread_key_t' {aka 'unsigned i
+nt'}
+       to 'pthread_key_t*' {aka 'unsigned int*'} [-fpermissive]
+        5 |   pthread_key_create(key, NULL);
+          |                      ^~~
+          |                      |
+          |                      pthread_key_t {aka unsigned int}
+    demo.c:5:22: note: possible fix: take the address with '&'
+        5 |   pthread_key_create(key, NULL);
+          |                      ^~~
+          |                      &
+    In file included from demo.c:1:
+    /usr/include/pthread.h:1122:47: note:   initializing argument 1 of
+       'int pthread_key_create(pthread_key_t*, void (*)(void*))'
+     1122 | extern int pthread_key_create (pthread_key_t *__key,
+          |                                ~~~~~~~~~~~~~~~^~~~~
+
+     * Diagnostic messages referring to attributes now provide URLs to the
+       documentation of the pertinent attributes in sufficiently capable
+       terminals, and in SARIF output.
+     * Diagnostics in which two different things in the source are being
+       contrasted (such as type mismatches) now use color to visually
+       highlight and distinguish the differences, in both the text message
+       of the diagnostic, and the quoted source. For example, in:
+       screenshot of a C type error from GCC 15 showing color usage
+       the left-hand type is shown in green and the right-hand type in
+       dark blue.
+
+  [54]C
+
+     * C23 by default: GCC 15 changes the default language version for C
+       compilation from [55]-std=gnu17 to [56]-std=gnu23. If your code
+       relies on older versions of the C standard, you will need to either
+       add [57]-std= to your build flags, or port your code; see [58]the
+       porting notes.
+     * Some more C23 features have been implemented:
+          + #embed preprocessing directive support.
+          + Support for unsequenced and reproducible attributes.
+          + __STDC_VERSION__ predefined macro value changed for -std=c23
+            or -std=gnu23 to 202311L.
+     * To aid the transition to C23, various diagnostics have been
+       enhanced to clarify type errors such as incompatible function
+       types, incorrect argument counts, and those involving bool.
+     * Some new features from the upcoming C2Y revision of the ISO C
+       standard are supported with -std=c2y and -std=gnu2y. Some of these
+       features are also supported as extensions when compiling for older
+       language versions.
+          + Generic selection expression with a type operand.
+          + Support ++ and -- on complex values.
+          + Accessing byte arrays.
+          + alignof of an incomplete array type.
+          + Obsolete implicitly octal literals and add delimited escape
+            sequences (just partially implemented, support for new syntax
+            added but nothing deprecated yet).
+          + Named loops.
+          + More Modern Bit Utilities (addition of
+            __builtin_stdc_rotate_left and __builtin_stdc_rotate_right
+            builtins for use in future C library <stdbit.h> headers).
+          + Case range expressions.
+          + if declarations.
+          + Introduce complex literals.
+          + Abs Without Undefined Behavior (addition of builtins for use
+            in future C library <stdlib.h> headers).
+          + Allow zero length operations on null pointers (just the
+            compiler side, C library headers will need adjustments too if
+            using nonnull attribute).
+
+  [59]C++
+
+     * Several C++26 features have been implemented:
+          + [60]P2558R2, Add @, $, and ` to the basic character set
+            ([61]PR110343)
+          + [62]P2552R3, On the ignorability of standard attributes
+            ([63]PR110345)
+          + [64]P2662R3, Pack indexing ([65]PR113798)
+          + [66]P0609R3, Attributes for structured bindings ([67]PR114456)
+          + [68]P2573R2, = delete("reason"); ([69]PR114458)
+          + [70]P2893R3, Variadic friends ([71]PR114459)
+          + [72]P3034R1, Disallow module declarations to be macros
+            ([73]PR114461)
+          + [74]P2747R2, constexpr placement new ([75]PR115744)
+          + [76]P0963R3, Structured binding declaration as a condition
+            ([77]PR115745)
+          + [78]P3144R2, Deleting a pointer to an incomplete type should
+            be ill-formed ([79]PR115747)
+          + [80]P3176R0, Oxford variadic comma ([81]PR117786)
+          + [82]P2865R5, Removing deprecated array comparisons
+            ([83]PR117788)
+          + [84]P1967R14, #embed ([85]PR119065)
+          + [86]P3247R2, Deprecating the notion of trivial types
+            ([87]PR117787)
+     * Several C++23 features have been implemented:
+          + [88]P2615R1, Meaningful exports ([89]PR107688)
+          + [90]P2718R0, Wording for P2644R1 Fix for Range-based for Loop
+            ([91]PR107637)
+     * Several C++ Defect Reports have been resolved, e.g.:
+          + [92]DR 36, using-declarations in multiple-declaration contexts
+          + [93]DR 882, Defining main as deleted
+          + [94]DR 1363, Triviality vs multiple default constructors
+          + [95]DR 1496, Triviality with deleted and missing default
+            constructors
+          + [96]DR 2387, Linkage of const-qualified variable template
+          + [97]DR 2521, User-defined literals and reserved identifiers
+          + [98]DR 2627, Bit-fields and narrowing conversions
+          + [99]DR 2819, Cast from null pointer value in a constant
+            expression (C++26 only)
+          + [100]DR 2867, Order of initialization for structured bindings
+          + [101]DR 2918, Consideration of constraints for address of
+            overloaded function
+     * Inline assembler statements now support [102]constexpr generated
+       strings, analoguous to static_assert.
+     * Qualified name lookup failure into the current instantiation, e.g.
+       this->non_existent, is now proactively diagnosed when parsing a
+       template.
+     * The [103]-fassume-sane-operators-new-delete option has been added
+       and enabled by default. This option allows control over some
+       optimizations around calls to replaceable global operators new and
+       delete. If a program overrides those replaceable global operators
+       and the replaced definitions read or modify global state visible to
+       the rest of the program, programs might need to be compiled with
+       -fno-assume-sane-operators-new-delete.
+     * The [104]-Wself-move warning now warns even in a
+       member-initializer-list.
+     * The support for Concepts TS was removed. -fconcepts-ts has no
+       effect anymore.
+     * A new option [105]-Wtemplate-body was added, which can be used to
+       disable diagnosing errors when parsing a template.
+     * C++ Modules have been greatly improved.
+     * C++11 attributes are now supported even in C++98.
+     * New [106]flag_enum attribute to indicate that the enumerators are
+       used in bitwise operations; this suppresses a -Wswitch warning.
+     * The [107]-Wdangling-reference warning has been improved: for
+       example, it doesn't warn for empty classes anymore.
+     * The front end's handling of explicitly-defaulted functions has been
+       corrected to properly handle [dcl.fct.def.default]. The new
+       [108]-Wdefaulted-function-deleted warning warns when an explicitly
+       defaulted function is deleted.
+     * The implementation of [109]DR 2789 was refined.
+     * Compilation time speed ups, e.g. by improving hashing of template
+       specializations.
+     * Support for __builtin_operator_new and __builtin_operator_delete
+       was added. See [110]the manual for more info.
+     * More prvalues are evaluated at compile time ([111]git).
+     * A new way of presenting complicated diagnostics (such as C++
+       template errors) is available via
+       [112]-fdiagnostics-set-output=text:experimental-nesting=yes; an
+       example can be seen [113]here. This should be regarded as
+       experimental in this release and is subject to change.
+     * Various other diagnostic improvements.
+
+    [114]Runtime Library (libstdc++)
+
+     * Debug assertions are now enabled by default for unoptimized builds.
+       Use -D_GLIBCXX_NO_ASSERTIONS to override this.
+     * Associative containers and lists now use custom pointer types
+       internally, instead of only when interacting with their allocator.
+     * Improved experimental support for C++26, including:
+          + views::concat, views::to_input, views::cache_latest.
+          + Sorting algorithms and raw memory algorithms are constexpr so
+            can be used during constant evaluation.
+          + <stdbit.h> and <stdckdint.h> headers.
+          + std::is_virtual_base_of type trait.
+          + Member visit.
+          + Type-checking std::format args.
+     * Improved experimental support for C++23, including:
+          + std and std.compat modules (also supported for C++20).
+          + std::flat_map and std::flat_set.
+          + std::from_range_t constructors added to all containers, as
+            well as new member functions such as insert_range.
+          + Formatting of ranges and tuples with std::format, as well as
+            string escaping for debug formats, thanks to Tomasz Kaminski.
+          + Clarify handling of encodings in localized formatting of
+            chrono types.
+
+  [115]D
+
+     * Support for the D programming language has been updated to version
+       2.111.0 of the language and run-time library. Full changelog for
+       this release and previous releases can be found on the
+       [116]dlang.org website.
+     * On supported targets, the version GNU_CET is now predefined when
+       the option -fcf-protection is used. The protection level is also
+       set in the traits key __traits(getTargetInfo, "CET").
+     * A new option [117]-finclude-imports was added, which tells the
+       compiler to include imported modules in the compilation, as if they
+       were given on the command-line.
+
+  [118]Fortran
+
+     * Fortran 2018 and 2023 locality specifiers to do concurrent are now
+       supported.
+     * Experimental support for unsigned modular integers, enabled by
+       -funsigned; see [119]gfortran documentation for details. This
+       follows ([120]J3/24-116). With this option in force, the
+       selected_logical_kind intrinsic function and, in the
+       ISO_FORTRAN_ENV module, the named constants logical{8,16,32,64} and
+       real16 were added. The ISO_C_BINDING module has been extended
+       accordingly.
+     * Missing commas separating descriptors in input/output format
+       strings are no longer permitted by default and are rejected at
+       run-time unless -std=legacy is used when compiling the main program
+       unit. See Fortran 2023 constraint C1302.
+     * The Fortran module *.mod format generated by GCC 15 is incompatible
+       with the module format generated by GCC 8 - 14, but GCC 15 can for
+       compatibility still read GCC 8 - 14 created module files.
+     * Coarray support has been reworked to allow access to components in
+       derived types that have not been compiled with coarray support
+       enabled; especially, when the derived type is in a binary only
+       module. This has changed the ABI and may lead to link-time errors
+       with object files generated with a previous GCC version and to be
+       linked to the current caf_single library. If this library is to be
+       used, then it is recommended to recompile all artifacts. The
+       OpenCoarrays library is not affected, because it provides backwards
+       compatibility with the older ABI.
+     * The -Wexternal-arguments-mismatch option has been added. This
+       checks for mismatches between the argument lists in dummy external
+       arguments, and is implied by -Wall and -fc-prototypes-external
+       options.
+     * The -fc-prototypes option now also generates prototypes for
+       interoperable procedures with assumed shape and assumed rank
+       arguments that require the header file <ISO_Fortran_binding.h>.
+
+  [121]Modula-2
+
+     * The keyword FORWARD has been implemented in the compiler and is
+       available by default in all dialects.
+     * The SYSTEM module now exports the datatype COFF_T mapping onto the
+       POSIX off_t type. The size of this datatype can be controlled by
+       the new option -fm2-file-offset-bits=.
+     * Access to the GCC builtins clz, clzll, ctz and ctzll is now
+       available from the module Builtins.
+
+  [122]Rust
+
+     * Basic inline assembly support has been added to the front end,
+       which enables us to compile the architecture specific functions of
+       core 1.49.
+     * Support for for-loops has been added.
+     * Fixes to our automatic dereferencing algorithm for Deref and
+       DerefMut. This makes gccrs more correct and allows handling
+       complicated cases where the type-checker would previously fail.
+     * Fixes to our indexing and iterator traits handling, which was
+       required for for-loops to be properly implemented.
+     * Our parser is now fully implemented and fully capable of parsing
+       the entirety of core, alloc and std. It was still lacking in some
+       areas, especially around unstable features like specialization.
+     * Support for the question-mark operator has been added. This enables
+       gccrs to handle all the error handling code and machinery often
+       used in real world Rust programs, as well as in core.
+     * Fixes to our macro expansion pass which now correctly expands all
+       of core 1.49. This also includes fixes to our format_args!()
+       handling code, which received numerous improvements.
+     * Support for let-else has been added. While this is not used in core
+       1.49, it is used in the Rust-for-Linux project, our next major
+       objective for gccrs.
+     * Support for the unstable specialization feature has been added.
+       This is required for compiling core 1.49 correctly, in which
+       specialization is used to improve the runtime performance of Rust
+       binaries.
+     * Support for more lang-items has been added.
+     * Lowered minimum required Rust version to 1.49. This allows more
+       systems to compile the Rust front end, and also brings us closer to
+       gccrs compiling its own dependencies down the line.
+     * Rewrite of our name resolution algorithm to properly handle the
+       complex import/export structure used in core 1.49.
+
+[123]New Targets and Target Specific Improvements
+
+  [124]AArch64
+
+     * Support has been added for the AArch64 MinGW target
+       (aarch64-w64-mingw32). At present, this target supports C and C++
+       for base Armv8-A, but with some caveats:
+          + Although most variadic functions work, the implementation of
+            them is not yet complete.
+          + C++ exception handling is not yet implemented.
+       Further work is planned for GCC 16.
+     * As noted above, support for ILP32 (-mabi=ilp32) has been deprecated
+       and will be removed in a future release. aarch64*-elf targets no
+       longer build the ILP32 multilibs.
+     * The following architecture level is now supported by -march and
+       related source-level constructs (GCC identifiers in parentheses):
+          + Armv9.5-A (armv9.5-a)
+     * The following CPUs are now supported by -mcpu, -mtune, and related
+       source-level constructs (GCC identifiers in parentheses):
+          + Apple A12 (apple-a12)
+          + Apple M1 (apple-m1)
+          + Apple M2 (apple-m2)
+          + Apple M3 (apple-m3)
+          + Arm Cortex-A520AE (cortex-a520ae)
+          + Arm Cortex-A720AE (cortex-a720ae)
+          + Arm Cortex-A725 (cortex-a725)
+          + Arm Cortex-R82AE (cortex-r82ae)
+          + Arm Cortex-X925 (cortex-x925)
+          + Arm Neoverse N3 (neoverse-n3)
+          + Arm Neoverse V3 (neoverse-v3)
+          + Arm Neoverse V3AE (neoverse-v3ae)
+          + FUJITSU-MONAKA (fujitsu-monaka)
+          + NVIDIA Grace (grace)
+          + NVIDIA Olympus (olympus)
+          + Qualcomm Oryon-1 (oryon-1)
+     * The following features are now supported by -march, -mcpu, and
+       related source-level constructs (GCC modifiers in parentheses):
+          + FEAT_CPA (+cpa), enabled by default for Arm9.5-A and above
+          + FEAT_FAMINMAX (+faminmax), enabled by default for Arm9.5-A and
+            above
+          + FEAT_FCMA (+fcma), enabled by default for Armv8.3-A and above
+          + FEAT_FLAGM2 (+flagm2), enabled by default for Armv8.5-A and
+            above
+          + FEAT_FP8 (+fp8)
+          + FEAT_FP8DOT2 (+fp8dot2)
+          + FEAT_FP8DOT4 (+fp8dot4)
+          + FEAT_FP8FMA (+fp8fma)
+          + FEAT_FRINTTS (+frintts), enabled by default for Armv8.5-A and
+            above
+          + FEAT_JSCVT (+jscvt), enabled by default for Armv8.3-A and
+            above
+          + FEAT_LUT (+lut), enabled by default for Arm9.5-A and above
+          + FEAT_LRCPC2 (+rcpc2), enabled by default for Armv8.4-A and
+            above
+          + FEAT_SME_B16B16 (+sme-b16b16)
+          + FEAT_SME_F16F16 (+sme-f16f16)
+          + FEAT_SME2p1 (+sme2p1)
+          + FEAT_SSVE_FP8DOT2 (+ssve-fp8dot2)
+          + FEAT_SSVE_FP8DOT4 (+ssve-fp8dot4)
+          + FEAT_SSVE_FP8FMA (+ssve-fp8fma)
+          + FEAT_SVE_B16B16 (+sve-b16b16)
+          + FEAT_SVE2p1 (+sve2p1), enabled by default for Armv9.4-A and
+            above
+          + FEAT_WFXT (+wfxt), enabled by default for Armv8.7-A and above
+          + FEAT_XS (+xs), enabled by default for Armv8.7-A and above
+       The features listed as being enabled by default for Armv8.7-A or
+       earlier were previously only selectable using the associated
+       architecture level. For example, FEAT_FCMA was previously selected
+       by -march=armv8.3-a and above (as it still is), but it wasn't
+       previously selectable independently.
+     * -mbranch-protection has been extended to support the Guarded
+       Control Stack (GCS) extension. This support is included in
+       -mbranch-protection=standard and can be enabled individually using
+       -mbranch-protection=gcs.
+     * The following additional changes have been made to the command-line
+       options:
+          + In order to align with other tools, the SME feature modifier
+            +sme no longer enables SVE. However, GCC does not yet support
+            using SME without SVE and instead rejects such combinations
+            with a "not implemented" error.
+          + The options -mfix-cortex-a53-835769 and
+            -mfix-cortex-a53-843419 are now silently ignored if the
+            selected architecture is incompatible with Cortex-A53. This is
+            particularly useful for toolchains that are configured to
+            apply the Cortex-A53 workarounds by default. For example, all
+            other things being equal, a toolchain configured with
+            --enable-fix-cortex-a53-835769 now produces the same code for
+            -mcpu=neoverse-n2 as a toolchain configured without
+            --enable-fix-cortex-a53-835769.
+          + -mcpu=native now handles unrecognized heterogeneous systems by
+            detecting which individual architecture features are supported
+            by the CPUs. This matches the preexisting behavior for unknown
+            homogeneous systems.
+          + The first scheduling pass (-fschedule-insns) is no longer
+            enabled by default at -O2 for AArch64 targets. The pass is
+            still enabled by default at -O3 and -Ofast.
+     * Support has been added for the following features of the Arm C
+       Language Extensions ([125]ACLE):
+          + guarded control stacks
+          + lookup table instructions with 2-bit and 4-bit indices
+            (predefined macro __ARM_FEATURE_LUT, enabled by +lut)
+          + floating-point absolute minimum and maximum instructions
+            (predefined macro __ARM_FEATURE_FAMINMAX, enabled by
+            +faminmax)
+          + FP8 conversions (predefined macro __ARM_FEATURE_FP8, enabled
+            by +fp8)
+          + FP8 2-way dot product to half precision instructions
+            (predefined macro __ARM_FEATURE_FP8DOT2, enabled by +fp8dot2)
+          + FP8 4-way dot product to single precision instructions
+            (predefined macro __ARM_FEATURE_FP8DOT4, enabled by +fp8dot4)
+          + FP8 multiply-accumulate to half precision and single precision
+            instructions (predefined macro __ARM_FEATURE_FP8FMA, enabled
+            by +fp8fma)
+          + SVE FP8 2-way dot product to half precision instructions in
+            Streaming SVE mode (predefined macro
+            __ARM_FEATURE_SSVE_FP8DOT2, enabled by +ssve-fp8dot2)
+          + SVE FP8 4-way dot product to single precision instructions in
+            Streaming SVE mode (predefined macro
+            __ARM_FEATURE_SSVE_FP8DOT4, enabled by +ssve-fp8dot4)
+          + SVE FP8 multiply-accumulate to half precision and single
+            precision instructions in Streaming SVE mode (predefined macro
+            __ARM_FEATURE_SSVE_FP8FMA, enabled by +ssve-fp8fma)
+          + SVE2.1 instructions (predefined macro __ARM_FEATURE_SVE2p1,
+            enabled by +sve2p1)
+          + SVE non-widening bfloat16 instructions (predefined macro
+            __ARM_FEATURE_SVE_B16B16, enabled by +sve-b16b16)
+          + SME2.1 instructions (predefined macro __ARM_FEATURE_SME2p1,
+            enabled by +sme2p1)
+          + SME non-widening bfloat16 instructions (predefined macro
+            __ARM_FEATURE_SME_B16B16, enabled by +sme-b16b16)
+          + SME half-precision instructions (predefined macro
+            __ARM_FEATURE_SME_F16F16, enabled by +sme-f16f16)
+          + using C and C++ prefix operators, infix operators, and postfix
+            operators with scalable SVE ACLE types (predefined macro
+            __ARM_FEATURE_SVE_VECTOR_OPERATORS==2, enabled by +sve)
+          + __fma (in arm_acle.h)
+          + __fmaf (in arm_acle.h)
+          + __chkfeat (in arm_acle.h)
+     * In addition, the following changes have been made to preexisting
+       ACLE features:
+          + The macros __ARM_FEATURE_BF16 and __ARM_FEATURE_SVE_BF16 are
+            now predefined when the associated support is available.
+            Previous versions of GCC provided the associated intrinsics
+            but did not predefine the macros.
+          + OpenMP tasks can now share scalable SVE vectors and
+            predicates. However, offloading of scalable vectors and
+            predicates is not supported.
+          + ACLE system register functions (such as __arm_rsr and
+            __arm_wsr) no longer try to enforce the minimum architectural
+            requirement.
+          + A warning is reported if code attempts to use the Function
+            Multi-Versioning feature. GCC's current implementation of this
+            feature is still experimental and it does not conform to the
+            ACLE specification.
+     * Support has been added for the indirect_return function-type
+       attribute, which indicates that a function might return via an
+       indirect branch instead of via a normal return instruction.
+     * 128-bit atomic operations have been extended to make use of
+       FEAT_LRCPC3 instructions, when support for the instructions is
+       detected at runtime.
+     * There have been many code-generation improvements to the AArch64
+       port. Some examples are:
+          + automatic use of AArch64 CRC instructions
+          + automatic use of AArch64 saturating vector arithmetic
+            instructions
+          + better code generation of population counts
+          + improved handling of floating-point and vector immediates
+          + improved handling of vector permutations
+          + more use of SVE instructions to optimize Advanced SIMD code
+          + more folding and simplification of SVE ACLE intrinsics
+          + improved CPU-specific tuning
+          + improved register allocation, such as eliminating some vector
+            moves
+
+  [126]AMD GPU (GCN)
+
+     * The standard C++ library (libstdc++) is now supported and enabled.
+     * Experimental support for supporting generic devices has been added;
+       specifying gfx9-generic, gfx10-3-generic, or gfx11-generic to
+       [127]-march= will generate code that can run on all devices of a
+       series. Additionally, the following specific devices are now have
+       experimental support, all of which are compatible with a listed
+       generic: gfx902, gfx904, gfx909, gfx1031, gfx1032, gfx1033,
+       gfx1034, gfx1035, gfx1101, gfx1102, gfx1150, and gfx1151. To use
+       any of the listed new devices including the generic ones, GCC has
+       to be configured to build the runtime library for the device. Note
+       that generic support requires ROCm 6.4.0 (or newer). For details,
+       consult GCC's [128]installation notes.
+     * Support for Fiji (gfx803) devices has been removed (this was
+       already deprecated in GCC 14).
+
+  [129]AVR
+
+     * Support has been added for the signal(num) and interrupt(num)
+       [130]function attributes that allow to specify the interrupt vector
+       number num as an argument. It allows to use static functions as
+       interrupt handlers, and also functions defined in a C++ namespace.
+     * Support has been added for the noblock function attribute. It can
+       be specified together with the signal attribute to indicate that
+       the interrupt service routine should start with a SEI instruction
+       to globally re-enable interrupts. The difference to the interrupt
+       attribute is that the noblock attribute just acts like a flag and
+       does not impose a specific function name.
+     * Support has been added for the __builtin_avr_mask1 [131]built-in
+       function. It can be used to compute some bit masks when code like
+       1 << offset is not fast enough.
+     * Support has been added for a new 24-bit [132]named address space
+       __flashx. It is similar to the __memx address space introduced in
+       GCC 4.7, but reading is more efficient since it only supports
+       reading from program memory. Objects in the __flashx address space
+       are located in the .progmemx.data section. The address space is
+       available when the feature-test macro __FLASHX is defined.
+     * Apart from the built-in types __int24 and __uint24 supported since
+       GCC 4.7, support has been added for the signed __int24 and unsigned
+       __int24 types.
+     * Code generation for the 32-bit integer shifts with constant offset
+       has been improved. The code size may slightly increase even when
+       optimizing for code size with -Os.
+     * Support has been added for a compact vector table as supported by
+       some AVR devices. It can be activated by the new command-line
+       option [133]-mcvt. It links crtmcu-cvt.o as startup code which is
+       supported since AVR-LibC v2.3.
+     * Support has been added for the new option [134]-mno-call-main.
+       Instead of calling main, it will be located in section .init9.
+     * New AVR specific optimizations have been added. They can be
+       controlled by the new command-line options [135]-mfuse-move,
+       [136]-msplit-ldst, [137]-msplit-bit-shift and
+       [138]-muse-nonzero-bits.
+     * Support for the following devices has been added in GCC 15.2:
+          + AVR32DA28S, AVR32DA32S, AVR32DA48S, AVR64DA28S, AVR64DA32S,
+            AVR64DA48S AVR64DA64S, AVR128DA28S, AVR128DA32S, AVR128DA48S,
+            AVR128DA64S.
+     * Support for the following devices has been added in GCC 15.3:
+          + AVR32EB14, AVR32EB20, AVR32EB28, AVR32EB32, AVR16LA14,
+            AVR16LA20, AVR16LA28, AVR16LA32, AVR32LA14, AVR32LA20,
+            AVR32LA28, AVR32LA32.
+     * Support for the IEEE double functions sincos and sincosl has been
+       added in GCC 15.3.
+
+  [139]IA-32/x86-64
+
+     * New ISA extension support for Intel AMX-AVX512 was added.
+       AMX-AVX512 intrinsics are available via the -mamx-avx512 compiler
+       switch.
+     * New ISA extension support for Intel AMX-FP8 was added. AMX-FP8
+       intrinsics are available via the -mamx-fp8 compiler switch.
+     * New ISA extension support for Intel AMX-MOVRS was added. AMX-MOVRS
+       intrinsics are available via the -mamx-movrs compiler switch.
+     * New ISA extension support for Intel AMX-TF32 was added. AMX-TF32
+       intrinsics are available via the -mamx-tf32 compiler switch.
+     * New ISA extension support for Intel AMX-TRANSPOSE was added.
+       AMX-TRANSPOSE intrinsics are available via the -mamx-transpose
+       compiler switch.
+     * All of new feature support for Intel APX except for CFCMOV was
+       added, including CCMP/CTEST, NF and ZU. APX support is available
+       via the -mapxf compiler switch.
+     * New ISA extension support for Intel AVX10.2 was added. AVX10.2
+       intrinsics are available via the -mavx10.2 compiler switch.
+     * New ISA extension support for Intel MOVRS was added. MOVRS
+       intrinsics are available via the -mmovrs compiler switch. MOVRS
+       vector intrinsics are available via the -mmovrs -mavx10.2 compiler
+       switches.
+     * EVEX version support for Intel SM4 was added. New 512-bit SM4
+       intrinsics are available via the -msm4 -mavx10.2 compiler switches.
+     * GCC now supports the Intel CPU named Diamond Rapids through
+       -march=diamondrapids. Based on ISA extensions enabled on Granite
+       Rapids D, the switch in addition further enables the AMX-AVX512,
+       AMX-FP8, AMX-MOVRS, AMX-TF32, AMX-TRANSPOSE, APX_F, AVX10.2,
+       AVX-IFMA, AVX-NE-CONVERT, AVX-VNNI-INT16, AVX-VNNI-INT8, CMPccXADD,
+       MOVRS, SHA512, SM3, SM4, and USER_MSR ISA extensions. Since GCC
+       15.2, AMX-TRANSPOSE and USER_MSR are not enabled any longer.
+     * Since GCC 15.2, CLDEMOTE is not enabled through the compiler
+       switches -march=alderlake, -march=arrowlake, -march=arrowlake-s,
+       -march=gracemont, -march=lunarlake, -march=meteorlake,
+       -march=pantherlake and -march=raptorlake any longer. KL and WIDEKL
+       are not enabled through the compiler switches
+       -march=clearwaterforest and -march=pantherlake any longer.
+       PREFETCHI is not enabled through the compiler switch
+       -march=pantherlake any longer.
+     * Support for Xeon Phi CPUs (a.k.a. Knight Landing and Knight Mill)
+       were removed in GCC 15. GCC will no longer accept -march=knl,
+       -march=knm, -mavx5124fmaps, -mavx5124vnniw, -mavx512er, -mavx512pf,
+       -mprefetchwt1, -mtune=knl, and -mtune=knm compiler switches.
+     * -mavx10.1-256, -mavx10.1-512, and -mevex512 are deprecated.
+       Meanwhile, -mavx10.1 enables AVX10.1 intrinsics with 512-bit vector
+       support, while in GCC 14.1 and GCC 14.2, it only enables 256-bit
+       vector support. GCC will emit a warning when using these compiler
+       switches. -mavx10.1-256, -mavx10.1-512, and -mevex512 will be
+       removed in GCC 16 together with the warning for the behavior change
+       on -mavx10.1.
+     * With the -mveclibabi compiler switch GCC is able to generate
+       vectorized calls to external libraries. GCC 15 newly supports
+       generating vectorized math calls to the math library from AMD
+       Optimizing CPU Libraries (AOCL LibM). This option is available
+       through -mveclibabi=aocl. GCC still supports generating calls to
+       AMD Core Math Library (ACML). However, that library is end-of-life
+       and AOCL offers many more vectorized functions.
+
+  [140]LoongArch
+
+     * Support has been added for target attributes and pragmas. For more
+       details on available attributes and pragmas, including their proper
+       usage, please refer to the provided [141]documentation.
+     * Support has been added for the new option
+       [142]-mannotate-tablejump, which can create an annotation section
+       .discard.tablejump_annotate to correlate the jirl instruction and
+       the jump table.
+     * Add CRC expander to generate faster CRC.
+     * Add ABI names for FPR.
+
+  [143]NVPTX
+
+     * The standard C++ library (libstdc++) is now supported and enabled.
+     * GCC's nvptx target now supports constructors and destructors. For
+       this, a recent version of [144]nvptx-tools is required.
+
+  [145]S/390, System z, IBM z Systems
+
+     * Support for the z17 architecture has been added. When using option
+       -march=z17, the compiler will generate code making use of the new
+       instructions introduced with the vector enhancement facility 3 and
+       the miscellaneous instruction extension facility 4. Option
+       -mtune=z17 enables z17 specific instruction scheduling without
+       making use of new instructions.
+     * Builtins for the new vector instructions have been added and can be
+       enabled as before using option -mzvector.
+     * Option -mlra and its counterpart -mno-lra have been removed.
+
+  [146]SH
+
+     * Bare metal sh-elf targets are now using the newer soft-fp library
+       for improved performance of floating-point emulation on CPUs
+       without hardware floating-point support.
+
+[147]Operating Systems
+
+  PowerPC Darwin
+
+     * Fortran's IEEE modules are now supported on Darwin PowerPC.
+
+[148]Improvements to SARIF support
+
+     * GCC's [149]SARIF output has been extended in the following ways
+          + GCC's SARIF output now captures all locations and labelled
+            source ranges associated with a diagnostic, so that e.g. for
+      PATH/missing-semicolon.c: In function 'missing_semicolon':
+      PATH/missing-semicolon.c:9:12: error: expected ';' before '}' token
+          9 |   return 42
+            |            ^
+            |            ;
+         10 | }
+            | ~
+
+            GCC's SARIF output now captures the secondary location (that
+            of the trailing close brace), as well as that of the missing
+            semicolon.
+          + For every location in a diagnostic that isn't in the main
+            source file, GCC's SARIF output now captures the chain of
+            #include directives that led to that location, using
+            locationRelationship objects ([150]�3.34).
+          + SARIF [151]message objects now capture embedded URLs in GCC
+            diagnostics ([152]�3.11.6). In particular, references to other
+            events in diagnostic paths now capture URLs to the pertinent
+            threadFlowLocation object for the other event, such as
+          "text": "second 'free' here; first 'free' was at [(1)](sarif:/runs/0/r
+esults/0/codeFlows/0/threadFlows/0/locations/0)"
+
+          + GCC's SARIF output now captures the command-line arguments
+            ([153]�3.20.2), timestamps for the start and end of
+            compilation ([154]��3.20.7-8), and the working directory
+            ([155]�3.20.19). It also now sets the roles property for SARIF
+            artifact objects ([156]�3.24.6).
+          + For warnings where encoding is significant, such as
+            [157]-Wbidi-chars for a "trojan source" attack GCC's SARIF
+            output gains a rendered property ([158]�3.3.4) that escapes
+            non-ASCII text in source snippets, such as:
+    "rendered": {"text":
+
+            where "text" has a string value such as:
+            "22 |     /* end admins only <U+202E> {{ <U+2066>:*/\n"
+            "   |                        ~~~~~~~~   ~~~~~~~~ ^\n"
+            "   |                        |          |        |\n"
+            "   |                        |          |        end of bidirectiona
+l context\n"
+            "   |                        |          U+2066 (LEFT-TO-RIGHT ISOLAT
+E)\n"
+            "   |                        U+202E (RIGHT-TO-LEFT OVERRIDE)\n"}}}},
+
+            (shown here with the JSON string split into multiple lines for
+            clarity).
+          + Experimental SARIF 2.2 output has been added, via
+            [159]-fdiagnostics-add-output=sarif:version=2.2-prerelease.
+            Given that the SARIF 2.2 specification is still under
+            development, this uses an unofficial draft of the
+            specification, and is subject to change.
+          + The crash handler has been extended so that it will attempt to
+            capture a backtrace of GCC's stack in JSON form within a
+            property bag in SARIF output. The precise format of the
+            property is subject to change
+     * GCC 15 adds a new sarif-replay command-line tool for viewing .sarif
+       files. It uses [160]libgdiagnostics to "replay" any diagnostics
+       found in the .sarif files in text form as if they were GCC
+       diagnostics, with support for details such as fix-it hints,
+       underlined ranges, and diagnostic paths.
+
+[161]Improvements to Static Analyzer
+
+     * GCC's logic for printing execution paths has been improved in
+       various ways
+          + The problematic event in an analyzer path is now highlighted
+            with a warning emoji (!!!), where the locale supports this,
+            such as in the examples below.
+          + Paths can show control flow using ASCII art, such as:
+infinite-loop-linked-list.c: In function `while_loop_missing_next':
+infinite-loop-linked-list.c:30:10: warning: infinite loop [CWE-835] [-Wanalyzer-
+infinite-loop]
+   30 |   while (n)
+      |          ^
+  `while_loop_missing_next': events 1-3
+   30 |   while (n)
+      |          ^
+      |          |
+      |          (1) !!!  infinite loop here
+      |          (2) when `n' is non-NULL: always following `true' branch... ->-
++
+      |
+|
+      |
+|
+      |+------------------------------------------------------------------------
++
+   31 ||    {
+   32 ||      sum += n->val;
+      ||             ~~~~~~
+      ||              |
+      |+------------->(3) ...to here
+  `while_loop_missing_next': event 4
+   32 |       sum += n->val;
+      |       ~~~~^~~~~~~~~
+      |           |
+      |           (4) looping back... ->-+
+      |                                  |
+  `while_loop_missing_next': event 5
+      |                                  |
+      |+---------------------------------+
+   30 ||  while (n)
+      ||         ^
+      ||         |
+      |+-------->(5) ...to here
+
+          + Interprocedural depth markers now use unicode box-drawing
+            characters where the locale supports this, and they are
+            eliminated for purely intraprocedural paths, such as in the
+            example of [162]-Wanalyzer-infinite-loop above.
+     * A new [163]-fanalyzer warning
+       [164]-Wanalyzer-undefined-behavior-ptrdiff warns about pointer
+       subtractions involving different chunks of memory. For example:
+    demo.c: In function `test_invalid_calc_of_array_size':
+    demo.c:9:20: warning: undefined behavior when subtracting pointers [CWE-469]
+ [-Wanalyzer-undefined-behavior-ptrdiff]
+        9 |   return &sentinel - arr;
+          |                    ^
+      events 1-2
+        |
+        |    3 | int arr[42];
+        |      |     ~~~
+        |      |     |
+        |      |     (2) underlying object for right-hand side of subtraction cr
+eated here
+        |    4 | int sentinel;
+        |      |     ^~~~~~~~
+        |      |     |
+        |      |     (1) underlying object for left-hand side of subtraction cre
+ated here
+        |
+        +--> `test_invalid_calc_of_array_size': event 3
+               |
+               |    9 |   return &sentinel - arr;
+               |      |                    ^
+               |      |                    |
+               |      |                    (3) !!!  subtraction of pointers has
+undefined behavior if they do not point into the same array object
+               |
+
+Other significant improvements
+
+  [165]libgdiagnostics
+
+   GCC's code for emitting diagnostics is now available to other
+   GPL3-compatible projects as a shared library, [166]libgdiagnostics.
+   This covers such features as colorization, quoting lines of source
+   code, labelling ranges of source, fix-it hints, execution paths, SARIF
+   output, and so on. There is a C API, along with C++ and Python
+   bindings.
+
+[167]GCC 15.1
+
+   This is the [168]list of problem reports (PRs) from GCC's bug tracking
+   system that are known to be fixed in the 15.1 release. This list might
+   not be complete (that is, it is possible that some PRs that have been
+   fixed are not listed here).
+
+[169]GCC 15.2
+
+   This is the [170]list of problem reports (PRs) from GCC's bug tracking
+   system that are known to be fixed in the 15.2 release. This list might
+   not be complete (that is, it is possible that some PRs that have been
+   fixed are not listed here).
+
+[171]GCC 15.3
+
+   This is the [172]list of problem reports (PRs) from GCC's bug tracking
+   system that are known to be fixed in the 15.3 release. This list might
+   not be complete (that is, it is possible that some PRs that have been
+   fixed are not listed here).
+
+
+    For questions related to the use of GCC, please consult these web
+    pages and the [173]GCC manuals. If that fails, the
+    [174]gcc-help@gcc.gnu.org mailing list might help. Comments on these
+    web pages and the development of GCC are welcome on our developer
+    list at [175]gcc@gcc.gnu.org. All of [176]our lists have public
+    archives.
+
+   Copyright (C) [177]Free Software Foundation, Inc. Verbatim copying and
+   distribution of this entire article is permitted in any medium,
+   provided this notice is preserved.
+
+   These pages are [178]maintained by the GCC team. Last modified
+   2026-08-02.
+
+References
+
+   1. https://gcc.gnu.org/gcc-15/porting_to.html
+   2. https://gcc.gnu.org/onlinedocs/index.html#current
+   3. https://gcc.gnu.org/pipermail/gcc/2022-December/240322.html
+   4. https://gcc.gnu.org/backends.html
+   5. https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html
+   6. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-format
+   7. https://gcc.gnu.org/wiki/SARIF
+   8. https://gcc.gnu.org/gcc-15/changes.html#general
+   9. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Optimize-Options.html#index-flto-incremental
+  10. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-add-output
+  11. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-add-output
+  12. https://gcc.gnu.org/wiki/SARIF
+  13. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-set-output
+  14. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-format
+  15. https://gcc.gnu.org/gcc-15/changes.html#languages
+  16. https://gcc.gnu.org/gcc-15/changes.html#openmp
+  17. https://gcc.gnu.org/projects/gomp/
+  18. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/Offload-Target-Specifics.html
+  19. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/OMP_005fALLOCATOR.html
+  20. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/nvptx.html
+  21. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/Foreign-runtime-support-for-Nvidia-GPUs.html
+  22. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/Foreign-runtime-support-for-AMD-GPUs.html
+  23. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/omp_005fget_005fdevice_005ffrom_005fuid.html
+  24. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/libgomp/omp_005fget_005fuid_005ffrom_005fdevice.html
+  25. https://gcc.gnu.org/gcc-15/changes.html#cobol
+  26. https://www.cobolworx.com/
+  27. https://gcc.gnu.org/gcc-15/changes.html#ada
+  28. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/Attribute-Round.html#index-Round
+  29. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/Attribute-Super.html#index-Super
+  30. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/Mutably-Tagged-Types-with-Size_2019Class-Aspect.html
+  31. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/Generalized-Finalization.html
+  32. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/No_005fRaise-aspect.html
+  33. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/External_005fInitialization-Aspect.html
+  34. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/Pragma-Exit_005fCases.html#index-Exit_005fCases
+  35. https://docs.adacore.com/spark2014-docs/html/lrm/subprograms.html#program-exit-aspects
+  36. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_rm/Experimental-Language-Extensions.html
+  37. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_ugn/Info-message-Control.html
+  38. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_ugn/Warning-Message-Control.html#index--gnatw_002en-_0028gcc_0029
+  39. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_ugn/Warning-Message-Control.html#index--gnatw_005fl-_0028gcc_0029
+  40. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gnat_ugn/Warning-Message-Control.html#index--gnatw_002ev-_0028gcc_0029
+  41. https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=gcc/ada/debug.adb
+  42. https://docs.adacore.com/spark2014-docs/html/ug/en/source/spark_libraries.html
+  43. https://gcc.gnu.org/onlinedocs/gnat_rm/Finally-construct.html
+  44. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/rfc-finally.md
+  45. https://gcc.gnu.org/onlinedocs/gnat_rm/String-interpolation.html
+  46. https://github.com/AdaCore/ada-spark-rfcs/blob/master/features/rfc-string-interpolation.md
+  47. https://gcc.gnu.org/gcc-15/changes.html#c-family
+  48. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Statement-Attributes.html#index-musttail-statement-attribute
+  49. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Extended-Asm.html
+  50. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Common-Function-Attributes.html#index-nonnull_005fif_005fnonzero-function-attribute
+  51. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Warning-Options.html#index-Wtrailing-whitespace_003d
+  52. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Warning-Options.html#index-Wleading-whitespace_003d
+  53. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Warning-Options.html#index-Wheader-guard
+  54. https://gcc.gnu.org/gcc-15/changes.html#c
+  55. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C-Dialect-Options.html#index-std-1
+  56. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C-Dialect-Options.html#index-std-1
+  57. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C-Dialect-Options.html#index-std-1
+  58. https://gcc.gnu.org/gcc-15/porting_to.html#c23
+  59. https://gcc.gnu.org/gcc-15/changes.html#cxx
+  60. https://wg21.link/P2558R2
+  61. https://gcc.gnu.org/PR110343
+  62. https://wg21.link/P2552R3
+  63. https://gcc.gnu.org/PR110345
+  64. https://wg21.link/P2662R3
+  65. https://gcc.gnu.org/PR113798
+  66. https://wg21.link/P0609R3
+  67. https://gcc.gnu.org/PR114456
+  68. https://wg21.link/P2573R2
+  69. https://gcc.gnu.org/PR114458
+  70. https://wg21.link/P2893R3
+  71. https://gcc.gnu.org/PR114459
+  72. https://wg21.link/P3034R1
+  73. https://gcc.gnu.org/PR114461
+  74. https://wg21.link/P2747R2
+  75. https://gcc.gnu.org/PR115744
+  76. https://wg21.link/P0963R3
+  77. https://gcc.gnu.org/PR115745
+  78. https://wg21.link/P3144R2
+  79. https://gcc.gnu.org/PR115747
+  80. https://wg21.link/P3176R0
+  81. https://gcc.gnu.org/PR117786
+  82. https://wg21.link/P2865R5
+  83. https://gcc.gnu.org/PR117788
+  84. https://wg21.link/P1967R14
+  85. https://gcc.gnu.org/PR119065
+  86. https://wg21.link/P3247R2
+  87. https://gcc.gnu.org/PR117787
+  88. https://wg21.link/P2615R1
+  89. https://gcc.gnu.org/PR107688
+  90. https://wg21.link/P2718R0
+  91. https://gcc.gnu.org/PR107637
+  92. https://wg21.link/cwg36
+  93. https://wg21.link/cwg882
+  94. https://wg21.link/cwg1363
+  95. https://wg21.link/cwg1496
+  96. https://wg21.link/cwg2387
+  97. https://wg21.link/cwg2521
+  98. https://wg21.link/cwg2627
+  99. https://wg21.link/cwg2819
+ 100. https://wg21.link/cwg2867
+ 101. https://wg21.link/cwg2918
+ 102. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Asm-constexprs.html
+ 103. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C_002b_002b-Dialect-Options.html#index-fassume-sane-operators-new-delete
+ 104. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Warning-Options.html#index-Wself-move
+ 105. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C_002b_002b-Dialect-Options.html#index-Wtemplate-body
+ 106. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Common-Type-Attributes.html#index-flag_005fenum-type-attribute
+ 107. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C_002b_002b-Dialect-Options.html#index-Wdangling-reference
+ 108. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/C_002b_002b-Dialect-Options.html#index-Wdefaulted-function-deleted
+ 109. https://wg21.link/cwg2789
+ 110. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/New_002fDelete-Builtins.html
+ 111. https://gcc.gnu.org/git/?p=gcc.git;a=commitdiff;h=12de1942a0a673f9f2f1c2bfce4279a666061ffc
+ 112. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-set-output
+ 113. https://godbolt.org/z/K4jGrhao1
+ 114. https://gcc.gnu.org/gcc-15/changes.html#libstdcxx
+ 115. https://gcc.gnu.org/gcc-15/changes.html#d
+ 116. https://dlang.org/changelog/2.111.0.html
+ 117. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gdc/Runtime-Options.html#index-finclude-imports
+ 118. https://gcc.gnu.org/gcc-15/changes.html#fortran
+ 119. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gfortran/Unsigned-integers.html
+ 120. https://j3-fortran.org/doc/year/24/24-116.txt
+ 121. https://gcc.gnu.org/gcc-15/changes.html#modula2
+ 122. https://gcc.gnu.org/gcc-15/changes.html#rust
+ 123. https://gcc.gnu.org/gcc-15/changes.html#targets
+ 124. https://gcc.gnu.org/gcc-15/changes.html#aarch64
+ 125. https://github.com/ARM-software/acle
+ 126. https://gcc.gnu.org/gcc-15/changes.html#amdgcn
+ 127. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AMD-GCN-Options.html
+ 128. https://gcc.gnu.org/install/specific.html#amdgcn-x-amdhsa
+ 129. https://gcc.gnu.org/gcc-15/changes.html#avr
+ 130. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Function-Attributes.html#index-signal_0028num_0029-function-attribute_002c-AVR
+ 131. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Built-in-Functions.html#index-_005f_005fbuiltin_005favr_005fmask1
+ 132. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/Named-Address-Spaces.html#AVR-Named-Address-Spaces-1
+ 133. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Options.html#index-mcvt
+ 134. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Options.html#index-mno-call-main
+ 135. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Options.html#index-mfuse-move
+ 136. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Options.html#index-msplit-ldst
+ 137. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Options.html#index-msplit-bit-shift
+ 138. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/AVR-Options.html#index-muse-nonzero-bits
+ 139. https://gcc.gnu.org/gcc-15/changes.html#x86
+ 140. https://gcc.gnu.org/gcc-15/changes.html#loongarch
+ 141. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/LoongArch-Function-Attributes.html#LoongArch-Function-Attributes-1
+ 142. https://gcc.gnu.org/onlinedocs/gcc-15.1.0/gcc/LoongArch-Options.html#index-mannotate-tablejump
+ 143. https://gcc.gnu.org/gcc-15/changes.html#nvptx
+ 144. https://gcc.gnu.org/install/specific.html#nvptx-x-none
+ 145. https://gcc.gnu.org/gcc-15/changes.html#s390
+ 146. https://gcc.gnu.org/gcc-15/changes.html#sh
+ 147. https://gcc.gnu.org/gcc-15/changes.html#os
+ 148. https://gcc.gnu.org/gcc-15/changes.html#sarif
+ 149. https://gcc.gnu.org/wiki/SARIF
+ 150. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790978
+ 151. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790709
+ 152. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790717
+ 153. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790819
+ 154. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790824
+ 155. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790836
+ 156. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790867
+ 157. https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html#index-Wbidi-chars
+ 158. https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html#_Toc141790676
+ 159. https://gcc.gnu.org/onlinedocs/gcc/Diagnostic-Message-Formatting-Options.html#index-fdiagnostics-add-output
+ 160. https://gcc.gnu.org/wiki/libgdiagnostics
+ 161. https://gcc.gnu.org/gcc-15/changes.html#analyzer
+ 162. https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html#index-Wanalyzer-infinite-loop
+ 163. https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html
+ 164. https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html#index-Wanalyzer-undefined-behavior-ptrdiff
+ 165. https://gcc.gnu.org/gcc-15/changes.html#libgdiagnostics
+ 166. https://gcc.gnu.org/wiki/libgdiagnostics
+ 167. https://gcc.gnu.org/gcc-15/changes.html#15.1
+ 168. https://gcc.gnu.org/bugzilla/buglist.cgi?bug_status=RESOLVED&resolution=FIXED&target_milestone=15.0
+ 169. https://gcc.gnu.org/gcc-15/changes.html#15.2
+ 170. https://gcc.gnu.org/bugzilla/buglist.cgi?bug_status=RESOLVED&resolution=FIXED&target_milestone=15.2
+ 171. https://gcc.gnu.org/gcc-15/changes.html#15.3
+ 172. https://gcc.gnu.org/bugzilla/buglist.cgi?bug_status=RESOLVED&resolution=FIXED&target_milestone=15.3
+ 173. https://gcc.gnu.org/onlinedocs/
+ 174. mailto:gcc-help@gcc.gnu.org
+ 175. mailto:gcc@gcc.gnu.org
+ 176. https://gcc.gnu.org/lists.html
+ 177. https://www.fsf.org/
+ 178. https://gcc.gnu.org/about.html
+======================================================================
 http://gcc.gnu.org/gcc-14/index.html
+
                              GCC 14 Release Series
 
    June 26, 2026
@@ -18,7 +2312,7 @@ http://gcc.gnu.org/gcc-14/index.html
 Release History
 
    GCC 14.4
-          Jun 23, 2026 ([1]changes, [2]documentation)
+          Jun 26, 2026 ([1]changes, [2]documentation)
 
    GCC 14.3
           May 23, 2025 ([3]changes, [4]documentation)
@@ -59,7 +2353,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [19]maintained by the GCC team. Last modified
-   2026-06-26.
+   2026-07-21.
 
 References
 
@@ -84,6 +2378,7 @@ References
   19. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-14/changes.html
+
                              GCC 14 Release Series
                         Changes, New Features, and Fixes
 
@@ -483,7 +2778,7 @@ Caveats
 
      * Experimental support for the Rust programming language has been
        added. The compiler is incomplete, but already supports a subset of
-       the Rust programming language. The frontend does not support
+       the Rust programming language. The front end does not support
        compiling the Rust standard library, so it cannot be used for most
        real-world Rust code yet. However, you can experiment with the
        compiler to run Rust code on #[no_core] targets.
@@ -618,7 +2913,7 @@ Caveats
           + When AVR-LibC with #931 is used, then defining the symbol
             __flmap_lock to a non-zero value will set bit
             NVMCTRL_CTRLB.FLMAPLOCK. This will protect NVMCTRL_CTRLB.FLMAP
-            from any further changes — which would be Undefined Behaviour
+            from any further changes -- which would be Undefined Behaviour
             in C/C++. If you prefer to define the symbol in a C/C++ file,
             an asm statement can be used:
 __asm (".global __flmap_lock"  "\n\t"
@@ -660,8 +2955,8 @@ __asm (".global __flmap_lock"  "\n\t"
        by the new compiler option -mfuse-add=level where level may be 0, 1
        or 2.
      * On the Reduced Tiny devices, the meaning of register constraint "w"
-       has been changed. It now constrains the registers R24…R31 as is the
-       case for all the other devices.
+       has been changed. It now constrains the registers R24...R31 as is
+       the case for all the other devices.
      * Support for the following devices has been added in GCC 14.3:
           + AVR32SD20, AVR32SD28, AVR32SD32, AVR64SD28, AVR64SD32,
             AVR64SD48.
@@ -763,7 +3058,7 @@ __asm (".global __flmap_lock"  "\n\t"
        It is now recommended to use -march=la64v1.0 as the only compiler
        option to describe the target ISA when building binaries for
        distribution. For more information on LoongArch ISA versions, see
-       [139]Toolchain Conventions of the LoongArch™ Architecture.
+       [139]Toolchain Conventions of the LoongArch(TM) Architecture.
      * Support for the following [140]-mtune parameters has been added:
           + generic
           + la664
@@ -1025,31 +3320,28 @@ void test (void)
 }
 
        it emits:
-                                 ┌────┬────┬────┬────┬────┐┌─────┬─────┬─────┐
-                                 │[0] │[1] │[2] │[3] │[4] ││ [5] │ [6] │ [7] │
-                                 ├────┼────┼────┼────┼────┤├─────┼─────┼─────┤
-                                 │' ' │'w' │'o' │'r' │'l' ││ 'd' │ '!' │ NUL │
-                                 ├────┴────┴────┴────┴────┴┴─────┴─────┴─────┤
-                                 │     string literal (type: 'char[8]')      │
-                                 └───────────────────────────────────────────┘
-                                   │    │    │    │    │      │     │     │
-                                   │    │    │    │    │      │     │     │
+                                 +----+----+----+----+----++-----+-----+-----+
+                                 |[0] |[1] |[2] |[3] |[4] || [5] | [6] | [7] |
+                                 +----+----+----+----+----++-----+-----+-----+
+                                 |' ' |'w' |'o' |'r' |'l' || 'd' | '!' | NUL |
+                                 +----+----+----+----+----++-----+-----+-----+
+                                 |     string literal (type: 'char[8]')      |
+                                 +-------------------------------------------+
+                                   |    |    |    |    |      |     |     |
+                                   |    |    |    |    |      |     |     |
                                    v    v    v    v    v      v     v     v
-      ┌─────┬────────────────────┬────┬──────────────┬────┐┌─────────────────┐
-      │ [0] │        ...         │[5] │     ...      │[9] ││                 │
-      ├─────┼────┬────┬────┬────┬┼────┼──────────────┴────┘│                 │
-      │ 'h' │'e' │'l' │'l' │'o' ││NUL │                    │after valid range│
-      ├─────┴────┴────┴────┴────┴┴────┴───────────────────┐│                 │
-      │             'buf' (type: 'char[10]')              ││                 │
-      └───────────────────────────────────────────────────┘└─────────────────┘
-      ├─────────────────────────┬─────────────────────────┤├────────┬────────┤
-                                │                                   │
-                      ╭─────────┴────────╮                ╭─────────┴─────────
-╮
-                      │capacity: 10 bytes│                │overflow of 3 bytes
-│
-                      ╰──────────────────╯                ╰───────────────────
-╯
+      +-----+--------------------+----+--------------+----++-----------------+
+      | [0] |        ...         |[5] |     ...      |[9] ||                 |
+      +-----+----+----+----+----++----+--------------+----+|                 |
+      | 'h' |'e' |'l' |'l' |'o' ||NUL |                    |after valid range|
+      +-----+----+----+----+----++----+-------------------+|                 |
+      |             'buf' (type: 'char[10]')              ||                 |
+      +---------------------------------------------------++-----------------+
+      +-------------------------+-------------------------++--------+--------+
+                                |                                   |
+                      �---------+--------�                �---------+---------�
+                      |capacity: 10 bytes|                |overflow of 3 bytes|
+                      �------------------�                �-------------------�
 
        showing that the overflow occurs partway through the second string
        fragment.
@@ -1124,7 +3416,7 @@ void test (void)
    provided this notice is preserved.
 
    These pages are [213]maintained by the GCC team. Last modified
-   2026-06-26.
+   2026-07-31.
 
 References
 
@@ -1209,7 +3501,7 @@ References
   79. https://gcc.gnu.org/PR100157
   80. https://cplusplus.github.io/CWG/issues/2256.html
   81. https://gcc.gnu.org/onlinedocs/gcc-14.1.0/gcc/C_002b_002b-Dialect-Options.html#index-Wdangling-reference
-  82. https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=gcc/testsuite/g++.dg/opt/nrv23.C;h=9e1253cd830a84ad4de5ff3076a07c543afe344f;hb=7e0b65b239c3a0d68ce94896b236b03de666ffd6
+  82. https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=gcc/testsuite/g%2B%2B.dg/opt/nrv23.C;h=9e1253cd830a84ad4de5ff3076a07c543afe344f;hb=7e0b65b239c3a0d68ce94896b236b03de666ffd6
   83. https://gcc.gnu.org/onlinedocs/gcc-14.1.0/gcc/Warning-Options.html#index-Wnrvo
   84. https://gcc.gnu.org/git/?p=gcc.git;a=commitdiff;h=4d935f52b0d5c00fcc154461b87415ebd8791a94
   85. https://gcc.gnu.org/PR110164
@@ -1343,6 +3635,7 @@ References
  213. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-13/index.html
+
                              GCC 13 Release Series
 
    June 5, 2025
@@ -1396,7 +3689,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [19]maintained by the GCC team. Last modified
-   2025-06-05.
+   2026-07-21.
 
 References
 
@@ -1421,6 +3714,7 @@ References
   19. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-13/changes.html
+
                              GCC 13 Release Series
                         Changes, New Features, and Fixes
 
@@ -1674,7 +3968,7 @@ Caveats
      * Support for the <experimental/synchronized_value> header from v2 of
        the Concurrency Technical Specification.
      * Support for many previously unavailable features in freestanding
-       mode, thanks to Arsen Arsenović. For example, std::tuple is now
+       mode, thanks to Arsen Arsenovic. For example, std::tuple is now
        available for freestanding compilation. The freestanding subset
        contains all the components made freestanding by [80]P1642, and
        libstdc++ adds more components such as std::array and
@@ -2057,7 +4351,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [145]maintained by the GCC team. Last modified
-   2026-03-15.
+   2026-07-21.
 
 References
 
@@ -2208,6 +4502,7 @@ References
  145. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-12/index.html
+
                              GCC 12 Release Series
 
    (This release series is no longer supported.)
@@ -2266,7 +4561,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [21]maintained by the GCC team. Last modified
-   2025-08-04.
+   2026-07-21.
 
 References
 
@@ -2293,6 +4588,7 @@ References
   21. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-12/changes.html
+
                              GCC 12 Release Series
                         Changes, New Features, and Fixes
 
@@ -3069,7 +5365,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [181]maintained by the GCC team. Last modified
-   2025-12-29.
+   2026-07-21.
 
 References
 
@@ -3085,7 +5381,7 @@ References
   10. https://gcc.gnu.org/gcc-12/changes.html#languages
   11. https://gcc.gnu.org/onlinedocs/gcc-12.1.0/libgomp/OpenMP-Implementation-Status.html
   12. https://www.openacc.org/
-  13. https://gcc.gnu.org/wiki/OpenACC/Implementation Status#status-12
+  13. https://gcc.gnu.org/wiki/OpenACC/Implementation%20Status#status-12
   14. https://gcc.gnu.org/onlinedocs/gcc-12.1.0/libgomp/Enabling-OpenACC.html
   15. https://gcc.gnu.org/gcc-12/changes.html#amdgcn
   16. https://gcc.gnu.org/gcc-12/changes.html#nvptx
@@ -3256,6 +5552,7 @@ References
  181. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-11/index.html
+
                              GCC 11 Release Series
 
    (This release series is no longer supported.)
@@ -3314,7 +5611,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [21]maintained by the GCC team. Last modified
-   2025-08-04.
+   2026-07-21.
 
 References
 
@@ -3341,6 +5638,7 @@ References
   21. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-11/changes.html
+
                              GCC 11 Release Series
                         Changes, New Features, and Fixes
 
@@ -3393,10 +5691,10 @@ Caveats
             and
           + multicolumn characters (requiring more than one column to
             display in a monospace font)
-       For example, the character π ("GREEK SMALL LETTER PI (U+03C0)")
+       For example, the character p ("GREEK SMALL LETTER PI (U+03C0)")
        occupies one column, and its UTF-8 encoding requires two bytes; the
-       character 🙂 ("SLIGHTLY SMILING FACE (U+1F642)") occupies two
-       columns, and its UTF-8 encoding requires four bytes.
+       character &#x1F642; ("SLIGHTLY SMILING FACE (U+1F642)") occupies
+       two columns, and its UTF-8 encoding requires four bytes.
        In GCC 11 the column numbers default to being column numbers,
        respecting multi-column characters. The old behavior can be
        restored using a new option [8]-fdiagnostics-column-unit=byte.
@@ -4092,7 +6390,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [107]maintained by the GCC team. Last modified
-   2026-06-07.
+   2026-07-21.
 
 References
 
@@ -4118,7 +6416,7 @@ References
   20. https://gcc.gnu.org/gcc-11/changes.html#languages
   21. https://www.openmp.org/specifications/
   22. https://www.openacc.org/
-  23. https://gcc.gnu.org/wiki/OpenACC/Implementation Status#status-11
+  23. https://gcc.gnu.org/wiki/OpenACC/Implementation%20Status#status-11
   24. https://gcc.gnu.org/onlinedocs/gcc-11.1.0/libgomp/Enabling-OpenACC.html
   25. https://gcc.gnu.org/gcc-11/changes.html#c-family
   26. https://gcc.gnu.org/onlinedocs/gcc-11.1.0/gcc/Common-Function-Attributes.html#index-no_005fstack_005fprotector-function-attribute
@@ -4205,6 +6503,7 @@ References
  107. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-10/index.html
+
                              GCC 10 Release Series
 
    (This release series is no longer supported.)
@@ -4264,7 +6563,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [22]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -4292,6 +6591,7 @@ References
   22. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-10/changes.html
+
                              GCC 10 Release Series
                         Changes, New Features, and Fixes
 
@@ -4461,9 +6761,9 @@ Caveats
        the input encoding (UTF-8, by default), in addition to the UCN
        syntax (\uNNNN or \UNNNNNNNN) that is already supported:
 
-static const int π = 3;
-int get_naïve_pi() {
-  return π;
+static const int p = 3;
+int get_na�ve_pi() {
+  return p;
 }
 
   [33]C
@@ -4743,7 +7043,7 @@ typedef svbool_t pred512 __attribute__((arm_sve_vector_bits(512)));
             one. Previously it would always use SVE if possible.
           + If a vector loop uses Advanced SIMD rather than SVE, the
             vectorizer now considers using SVE to vectorize the left-over
-            elements (the “scalar tail” or “epilog”).
+            elements (the "scalar tail" or "epilog").
           + Besides these specific points, there have been many general
             improvements to the way that the vectorizer uses SVE.
      * The -mbranch-protection=pac-ret option now accepts the optional
@@ -5052,7 +7352,7 @@ GCC 10.1
    provided this notice is preserved.
 
    These pages are [95]maintained by the GCC team. Last modified
-   2026-06-16.
+   2026-07-21.
 
 References
 
@@ -5075,7 +7375,7 @@ References
   17. https://gcc.gnu.org/onlinedocs/gcc-10.1.0/gcc/Optimize-Options.html#index-fprofile-values
   18. https://gcc.gnu.org/gcc-10/changes.html#languages
   19. https://www.openacc.org/
-  20. https://gcc.gnu.org/wiki/OpenACC/Implementation Status#status-10
+  20. https://gcc.gnu.org/wiki/OpenACC/Implementation%20Status#status-10
   21. https://gcc.gnu.org/onlinedocs/gcc-10.1.0/libgomp/#toc-Enabling-OpenACC-1
   22. https://www.openmp.org/specifications/
   23. https://gcc.gnu.org/wiki/Offloading
@@ -5113,7 +7413,7 @@ References
   55. https://gcc.gnu.org/gcc-10/changes.html#aarch64
   56. https://gcc.gnu.org/gcc-10/changes.html#arm
   57. https://github.com/ARM-software/acle/releases
-  58. https://developer.arm.com/Architectures/M-Profile Architecture
+  58. https://developer.arm.com/Architectures/M-Profile%20Architecture
   59. https://developer.arm.com/architectures/instruction-sets/intrinsics/
   60. https://gcc.gnu.org/gcc-10/changes.html#amdgcn
   61. https://gcc.gnu.org/gcc-10/changes.html#arc
@@ -5153,6 +7453,7 @@ References
   95. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-9/index.html
+
                               GCC 9 Release Series
 
    (This release series is no longer supported.)
@@ -5212,7 +7513,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [22]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -5240,6 +7541,7 @@ References
   22. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-9/changes.html
+
                               GCC 9 Release Series
                         Changes, New Features, and Fixes
 
@@ -6039,7 +8341,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [105]maintained by the GCC team. Last modified
-   2026-06-10.
+   2026-07-21.
 
 References
 
@@ -6080,7 +8382,7 @@ References
   35. https://gcc.gnu.org/onlinedocs/gcc-9.1.0/gcc/Invoking-Gcov.html#Invoking-Gcov
   36. https://gcc.gnu.org/gcc-9/changes.html#languages
   37. https://www.openacc.org/
-  38. https://gcc.gnu.org/wiki/OpenACC/Implementation Status#status-9
+  38. https://gcc.gnu.org/wiki/OpenACC/Implementation%20Status#status-9
   39. https://gcc.gnu.org/gcc-9/changes.html#c-family
   40. https://www.openmp.org/specifications/
   41. https://gcc.gnu.org/ml/gcc-patches/2018-11/msg00628.html
@@ -6150,6 +8452,7 @@ References
  105. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-8/index.html
+
                               GCC 8 Release Series
 
    (This release series is no longer supported.)
@@ -6212,7 +8515,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -6241,6 +8544,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-8/changes.html
+
                               GCC 8 Release Series
                         Changes, New Features, and Fixes
 
@@ -6526,7 +8830,7 @@ void copy (const char *s)
 {
     char buf[80];
     strncpy (buf, s, sizeof buf);
-    …
+    ...
 }
 warning: 'strncpy' specified bound 80 equals destination size [-Wstringop-trunca
 tion]
@@ -6599,7 +8903,7 @@ void f (void)
 {
     char a[] = "abcd1234";
     strcpy (a, a + 4);
-    …
+    ...
 }
 warning: 'strcpy' accessing 5 bytes at offsets 0 and 4 overlaps 1 byte at offset
  4 [-Wrestrict]
@@ -7328,7 +9632,7 @@ ctor<double> >()' from 'map<map<int,vector<double>>,vector<double>>' to 'map<map
    provided this notice is preserved.
 
    These pages are [74]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -7408,6 +9712,7 @@ References
   74. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-7/index.html
+
                               GCC 7 Release Series
 
    (This release series is no longer supported.)
@@ -7470,7 +9775,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -7499,6 +9804,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-7/changes.html
+
                               GCC 7 Release Series
                         Changes, New Features, and Fixes
 
@@ -7867,7 +10173,7 @@ void f (int n)
     d = alloca (n);
   else
     d = malloc (n);
-  …
+  ...
 }
 
 warning: argument to 'alloca may be too large due to conversion from 'int' to 'l
@@ -7880,7 +10186,7 @@ ong unsigned int' [-Walloca-larger-than=]
 void f (size_t n)
 {
   char *d = alloca (n);
-  …
+  ...
 }
 
 warning: unbounded use of 'alloca' [-Walloca-larger-than=]
@@ -7928,7 +10234,7 @@ void f (unsigned x)
 {
   char d[4];
   snprintf (d, sizeof d, "%#02x", x & 0xff);
-  …
+  ...
 }
 
 warning: 'snprintf' output may be truncated before the last format character [-W
@@ -7956,7 +10262,7 @@ void f (const char *fname)
   char d[8];
   strncpy (d, "/tmp/", sizeof d);
   strncat (d, fname, sizeof d);
-  …
+  ...
 }
 
 warning: specified bound 8 equals the size of the destination [-Wstringop-overfl
@@ -8094,10 +10400,10 @@ test.cc:4:11: error: expected ';' after class definition
           + std::as_const, std::not_fn,
             std::has_unique_object_representations, constexpr
             std::addressof.
-       Thanks to Daniel Krügler, Tim Shen, Edward Smith-Rowland, and Ville
+       Thanks to Daniel Kr�gler, Tim Shen, Edward Smith-Rowland, and Ville
        Voutilainen for work on the C++17 support.
      * A new power-of-two rehashing policy for use with the _Hashtable
-       internals, thanks to François Dumont.
+       internals, thanks to Fran�ois Dumont.
 
   [20]Fortran
 
@@ -8267,7 +10573,7 @@ const int* get_address (unsigned idx)
 }
 
      * A new command-line option -Wmisspelled-isr has been added. It turns
-       off — or turns into errors — warnings that are reported for
+       off -- or turns into errors -- warnings that are reported for
        interrupt service routines (ISRs) which don't follow AVR-LibC's
        naming convention of prefixing ISR names with __vector.
      * __builtin_avr_nops(n) is a new [34]built-in function that inserts n
@@ -8566,7 +10872,7 @@ x-early-inliner-iterations'?
    provided this notice is preserved.
 
    These pages are [67]maintained by the GCC team. Last modified
-   2026-06-13.
+   2026-07-21.
 
 References
 
@@ -8585,7 +10891,7 @@ References
   13. https://gcc.gnu.org/onlinedocs/gcc-7.1.0/gcc/Object-Size-Checking.html
   14. https://gcc.gnu.org/gcc-7/changes.html#c
   15. https://gcc.gnu.org/gcc-7/changes.html#cxx
-  16. https://gcc.gnu.org/projects/cxx-status.html#cxx1z
+  16. https://gcc.gnu.org/projects/cxx-status.html#cxx17
   17. https://wg21.link/p0136
   18. https://gcc.gnu.org/gcc-7/changes.html#libstdcxx
   19. https://gcc.gnu.org/onlinedocs/gcc-7.1.0/libstdc++/manual/using_dual_abi.html
@@ -8639,6 +10945,7 @@ References
   67. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-6/index.html
+
                               GCC 6 Release Series
 
    (This release series is no longer supported.)
@@ -8701,7 +11008,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -8730,6 +11037,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-6/changes.html
+
                               GCC 6 Release Series
                         Changes, New Features, and Fixes
 
@@ -9437,7 +11745,7 @@ Target Specific Changes
    provided this notice is preserved.
 
    These pages are [62]maintained by the GCC team. Last modified
-   2026-06-20.
+   2026-07-21.
 
 References
 
@@ -9457,7 +11765,7 @@ References
   14. https://gcc.gnu.org/gcc-6/changes.html#c
   15. https://gcc.gnu.org/gcc-6/changes.html#cxx
   16. https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2015/n4377.pdf
-  17. https://gcc.gnu.org/projects/cxx-status.html#cxx1z
+  17. https://gcc.gnu.org/projects/cxx-status.html#cxx17
   18. https://gcc.gnu.org/gcc-6/changes.html#libstdcxx
   19. https://gcc.gnu.org/gcc-6/changes.html#fortran
   20. https://gcc.gnu.org/gcc-6/changes.html#jit
@@ -9505,6 +11813,7 @@ References
   62. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-5/index.html
+
                               GCC 5 Release Series
 
    (This release series is no longer supported.)
@@ -9567,7 +11876,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -9596,6 +11905,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-5/changes.html
+
                               GCC 5 Release Series
                         Changes, New Features, and Fixes
 
@@ -10475,13 +12785,13 @@ Target Specific Changes
    provided this notice is preserved.
 
    These pages are [76]maintained by the GCC team. Last modified
-   2026-06-03.
+   2026-07-21.
 
 References
 
    1. https://gcc.gnu.org/gcc-5/changes.html#libstdcxx
    2. https://gcc.gnu.org/gcc-5/changes.html#general
-   3. https://gcc.gnu.org/wiki/Intel MPX support in the GCC compiler
+   3. https://gcc.gnu.org/wiki/Intel%20MPX%20support%20in%20the%20GCC%20compiler
    4. https://gcc.gnu.org/gcc-5/changes.html#languages
    5. https://www.openmp.org/wp-content/uploads/OpenMP4.0.0.pdf
    6. https://www.openmp.org/wp-content/uploads/OpenMP4.0.0.Examples.pdf
@@ -10557,6 +12867,7 @@ References
   76. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.9/index.html
+
                              GCC 4.9 Release Series
 
    (This release series is no longer supported.)
@@ -10619,7 +12930,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2024-05-30.
+   2026-07-21.
 
 References
 
@@ -10648,6 +12959,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.9/changes.html
+
                              GCC 4.9 Release Series
                         Changes, New Features, and Fixes
 
@@ -10761,21 +13073,21 @@ General Optimizer Improvements
        -fdiagnostics-color=never.
        Sample diagnostics output:
     $ g++ -fdiagnostics-color=always -S -Wall test.C
-    test.C: In function ‘int foo()’:
+    test.C: In function `int foo()':
     test.C:1:14: warning: no return statement in function returning non-void [-W
 return-type]
      int foo () { }
                   ^
     test.C:2:46: error: template instantiation depth exceeds maximum of 900 (use
- -ftemplate-depth= to increase the maximum) instantiating ‘struct X<100>’
+ -ftemplate-depth= to increase the maximum) instantiating `struct X<100>'
      template <int N> struct X { static const int value = X<N-1>::value; }; temp
 late struct X<1000>;
                                                   ^
-    test.C:2:46:   recursively required from ‘const int X<999>::value’
-    test.C:2:46:   required from ‘const int X<1000>::value’
+    test.C:2:46:   recursively required from `const int X<999>::value'
+    test.C:2:46:   required from `const int X<1000>::value'
     test.C:2:88:   required from here
 
-    test.C:2:46: error: incomplete type ‘X<100>’ used in nested name specifier
+    test.C:2:46: error: incomplete type `X<100>' used in nested name specifier
 
      * With the new [10]#pragma GCC ivdep, the user can assert that there
        are no loop-carried dependencies which would prevent concurrent
@@ -10880,8 +13192,8 @@ auto incr = [](auto x) { return x++; };
 // a functional object that will add two like-type objects
 auto add = [] <typename T> (T a, T b) { return a + b; };
 
-     * G++ supports unconstrained generic functions as specified by §4.1.2
-       and §5.1.1 of [20]N3889: Concepts Lite Specification. Briefly, auto
+     * G++ supports unconstrained generic functions as specified by �4.1.2
+       and �5.1.1 of [20]N3889: Concepts Lite Specification. Briefly, auto
        may be used as a type-specifier in a parameter declaration of any
        function declarator in order to introduce an implicit function
        template parameter, akin to generic lambdas.
@@ -10974,7 +13286,7 @@ auto incr(T x) { return x++; }
        be used as argument to ISO_C_BINDING's C_LOC and as actual argument
        to another NO_ARG_CHECK dummy argument; also the other constraints
        of TYPE(*) apply. The dummy arguments should be declared as scalar
-       or assumed-size variable of type type(*) (recommended) – or of type
+       or assumed-size variable of type type(*) (recommended) - or of type
        integer, real, complex or logical. With NO_ARG_CHECK, a pointer to
        the data without further type or shape information is passed,
        similar to C's void*. Note that also TS 29113's
@@ -11257,7 +13569,7 @@ auto incr(T x) { return x++; }
    provided this notice is preserved.
 
    These pages are [56]maintained by the GCC team. Last modified
-   2026-06-01.
+   2026-07-21.
 
 References
 
@@ -11319,6 +13631,7 @@ References
   56. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.8/index.html
+
                              GCC 4.8 Release Series
 
    (This release series is no longer supported.)
@@ -11384,7 +13697,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [25]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -11415,6 +13728,7 @@ References
   25. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.8/changes.html
+
                              GCC 4.8 Release Series
                         Changes, New Features, and Fixes
 
@@ -11533,8 +13847,8 @@ New Languages and Language specific improvements
        diagnostics. Combined with the caret information, an example
        diagnostic showing these two features is:
 
-t.c:1:94: error: invalid operands to binary < (have ‘struct mystruct’ and ‘float
-’)
+t.c:1:94: error: invalid operands to binary < (have `struct mystruct' and `float
+')
  #define MYMAX(A,B)    __extension__ ({ __typeof__(A) __a = (A); __typeof__(B) _
 _b = (B); __a < __b ? __b : __a; })
 
@@ -11658,8 +13972,8 @@ int i = A().f();  // error, f() requires an lvalue object
             older versions except as noted below.
           + ABI: Some internal names (used in the assembler/object file)
             have changed for symbols declared in the specification part of
-            a module. If an affected module – or a file using it via use
-            association – is recompiled, the module and all files which
+            a module. If an affected module - or a file using it via use
+            association - is recompiled, the module and all files which
             directly use such symbols have to be recompiled as well. This
             change only affects the following kind of module symbols:
                o Procedure pointers. Note: C-interoperable function
@@ -11686,7 +14000,7 @@ int i = A().f();  // error, f() requires an lvalue object
      * The [21]-Wcompare-reals command-line option has been added. When
        this is set, warnings are issued when comparing REAL or COMPLEX
        types for equality and inequality; consider replacing a == b by
-       abs(a−b) < eps with a suitable eps. -Wcompare-reals is enabled by
+       abs(a-b) < eps with a suitable eps. -Wcompare-reals is enabled by
        -Wextra.
      * The [22]-Wtarget-lifetime command-line option has been added
        (enabled with -Wall), which warns if the pointer in a pointer
@@ -11698,7 +14012,7 @@ int i = A().f();  // error, f() requires an lvalue object
        4.0e0).
        (For Fortran source code, consider replacing the "q" in
        floating-point literals by a kind parameter (e.g. 4.0e0_qp with a
-       suitable qp). Note that – in Fortran source code – replacing "q" by
+       suitable qp). Note that - in Fortran source code - replacing "q" by
        a simple "e" is not equivalent.)
      * The GFORTRAN_TMPDIR environment variable for specifying a
        non-default directory for files opened with STATUS="SCRATCH", is
@@ -11801,8 +14115,8 @@ int i = A().f();  // error, f() requires an lvalue object
     }
        The inline assembler in this example will generate code like
     mov r24, 8+7
-       provided c is allocated to R24 and val is allocated to R8…R15. This
-       works because the GNU assembler accepts plain register numbers
+       provided c is allocated to R24 and val is allocated to R8...R15.
+       This works because the GNU assembler accepts plain register numbers
        without register prefix.
      * Static initializers with 3-byte symbols are supported now:
     extern const __memx char foo;
@@ -12136,7 +14450,7 @@ int i = A().f();  // error, f() requires an lvalue object
    provided this notice is preserved.
 
    These pages are [67]maintained by the GCC team. Last modified
-   2026-06-08.
+   2026-07-21.
 
 References
 
@@ -12209,6 +14523,7 @@ References
   67. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.7/index.html
+
                              GCC 4.7 Release Series
 
    (This release series is no longer supported.)
@@ -12271,7 +14586,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -12300,6 +14615,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.7/changes.html
+
                              GCC 4.7 Release Series
                         Changes, New Features, and Fixes
 
@@ -12613,7 +14929,7 @@ long double pi = 180.0_degrees;
 template <class T> using Ptr = T*;
 Ptr<int> ip;  // decltype(ip) is int*
 
-     * Thanks to Ville Voutilainen and Pedro Lamarão, G++ now implements
+     * Thanks to Ville Voutilainen and Pedro Lamar�o, G++ now implements
        [12]C++11 delegating constructors.
 
 struct A {
@@ -12823,7 +15139,7 @@ const int &y = f(2);
        -Wl,-u,__do_clear_bss resp. -Wl,-u,__do_copy_data.
      * GCC now supports the XMEGA architecture. This requires GNU Binutils
        2.22 or later.
-     * Support for the [42]named address spaces __flash, __flash1, …,
+     * Support for the [42]named address spaces __flash, __flash1, ...,
        __flash5 and __memx has been added. These address spaces locate
        read-only data in flash memory and allow reading from flash memory
        by means of ordinary C code, i.e. without the need of (inline)
@@ -12867,7 +15183,7 @@ void set_portb (uint8_t value)
        suitable to be used as operand in an I/O command. The address must
        be a constant integer known at compile time.
      * The inline assembler constraint "R" to represent integers in the
-       range −6 … 5 has been removed without replacement.
+       range -6 ... 5 has been removed without replacement.
      * Many optimizations to:
           + 64-bit integer arithmetic
           + Widening multiplication
@@ -12879,7 +15195,7 @@ void set_portb (uint8_t value)
           + If-else decision trees generated by switch instructions
           + Merging of data located in flash memory
           + New libgcc variants for devices with 8-bit wide stack pointer
-          + …
+          + ...
      * Better documentation:
           + Handling of EIND and indirect jumps on devices with more than
             128 KiB of program memory.
@@ -13090,7 +15406,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [66]maintained by the GCC team. Last modified
-   2026-04-30.
+   2026-07-21.
 
 References
 
@@ -13138,7 +15454,7 @@ References
   42. https://gcc.gnu.org/onlinedocs/gcc-4.7.1/gcc/Named-Address-Spaces.html
   43. http://www.nongnu.org/avr-libc/
   44. https://gcc.gnu.org/PR54461
-  45. https://gcc.gnu.org/onlinedocs/gcc-4.7.1/gcc/AVR-Built_002din-Functions.html
+  45. https://gcc.gnu.org/onlinedocs/gcc-4.7.1/gcc/AVR-Built%5f002din-Functions.html
   46. https://sites.google.com/site/x32abi/
   47. https://gcc.gnu.org/gcc-4.7/changes.html#mips
   48. https://dwarfstd.org/issues/100909.1.html
@@ -13162,6 +15478,7 @@ References
   66. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.6/index.html
+
                              GCC 4.6 Release Series
 
    (This release series is no longer supported.)
@@ -13224,7 +15541,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [23]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -13253,6 +15570,7 @@ References
   23. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.6/changes.html
+
                              GCC 4.6 Release Series
                         Changes, New Features, and Fixes
 
@@ -13592,7 +15910,7 @@ New Languages and Language specific improvements
 
      * [14]Improved experimental support for the upcoming ISO C++
        standard, C++0x, including using constexpr and nullptr.
-     * Performance improvements to the [15]Debug Mode, thanks to François
+     * Performance improvements to the [15]Debug Mode, thanks to Fran�ois
        Dumont.
      * Atomic operations used for reference-counting are annotated so that
        they can be understood by race detectors such as Helgrind, see
@@ -13647,7 +15965,7 @@ New Languages and Language specific improvements
             allocated (if unallocated) or reallocated (if the shape or
             type parameter is different). To avoid the small performance
             penalty, you can use a(:) = ... instead of a = ... for arrays
-            and character strings – or disable the feature using -std=f95
+            and character strings - or disable the feature using -std=f95
             or -fno-realloc-lhs.
           + Deferred type parameter: For scalar allocatable and pointer
             variables the character length can be deferred.
@@ -13702,7 +16020,7 @@ New Languages and Language specific improvements
             be declared in a single PROCEDURE statement; implied-shape
             arrays are supported for named constants (PARAMETER). The
             transformational, three argument versions of BESSEL_JN and
-            BESSEL_YN were added – the elemental, two-argument version had
+            BESSEL_YN were added - the elemental, two-argument version had
             been added in GCC 4.4; note that the transformational
             functions use a recurrence algorithm.
 
@@ -14147,7 +16465,7 @@ Changes for GCC Developers
    provided this notice is preserved.
 
    These pages are [46]maintained by the GCC team. Last modified
-   2026-06-07.
+   2026-07-21.
 
 References
 
@@ -14199,6 +16517,7 @@ References
   46. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.5/index.html
+
                              GCC 4.5 Release Series
 
    (This release series is no longer supported.)
@@ -14261,7 +16580,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [18]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -14285,6 +16604,7 @@ References
   18. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.5/changes.html
+
                              GCC 4.5 Release Series
                         Changes, New Features, and Fixes
 
@@ -14521,7 +16841,7 @@ New Languages and Language specific improvements
        defined ([13]DR 757).
      * Labels may now have attributes, as has been permitted for a while
        in C. This is only permitted when the label definition and the
-       attribute specifier is followed by a semicolon—i.e., the label
+       attribute specifier is followed by a semicolon--i.e., the label
        applies to an empty statement. The only useful attribute for a
        label is unused.
      * G++ now implements [14]DR 176. Previously G++ did not support using
@@ -14603,7 +16923,7 @@ vector-size: improvement = 3: call stack = 0x804842c ...
 
   [17]Fortran
 
-     * The COMMON default padding has been changed – instead of adding the
+     * The COMMON default padding has been changed - instead of adding the
        padding before a variable it is now added afterwards, which
        increases the compatibility with other vendors and helps to obtain
        the correct output in some cases. Cf. also the -falign-commons
@@ -14932,7 +17252,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [44]maintained by the GCC team. Last modified
-   2025-09-29.
+   2026-07-21.
 
 References
 
@@ -14982,6 +17302,7 @@ References
   44. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.4/index.html
+
                              GCC 4.4 Release Series
 
    This release series is no longer maintained.
@@ -15053,7 +17374,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [21]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -15080,6 +17401,7 @@ References
   21. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.4/changes.html
+
                              GCC 4.4 Release Series
                         Changes, New Features, and Fixes
 
@@ -15682,7 +18004,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [32]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -15720,6 +18042,7 @@ References
   32. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.3/index.html
+
                              GCC 4.3 Release Series
 
    (This release series is no longer supported.)
@@ -15788,7 +18111,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [20]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -15814,6 +18137,7 @@ References
   20. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.3/changes.html
+
                              GCC 4.3 Release Series
                         Changes, New Features, and Fixes
 
@@ -16592,7 +18916,7 @@ Target Specific Changes
    provided this notice is preserved.
 
    These pages are [39]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -16637,6 +18961,7 @@ References
   39. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.2/index.html
+
                              GCC 4.2 Release Series
 
    (This release series is no longer supported.)
@@ -16699,7 +19024,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [18]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -16723,6 +19048,7 @@ References
   18. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.2/changes.html
+
                              GCC 4.2 Release Series
                         Changes, New Features, and Fixes
 
@@ -17027,7 +19353,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [13]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -17046,6 +19372,7 @@ References
   13. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.1/index.html
+
                              GCC 4.1 Release Series
 
    (This release series is no longer supported.)
@@ -17102,7 +19429,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [16]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -17124,6 +19451,7 @@ References
   16. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.1/changes.html
+
                              GCC 4.1 Release Series
                         Changes, New Features, and Fixes
 
@@ -17661,7 +19989,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [15]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -17682,6 +20010,7 @@ References
   15. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.0/index.html
+
                              GCC 4.0 Release Series
 
    (This release series is no longer supported.)
@@ -17744,7 +20073,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [18]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -17768,6 +20097,7 @@ References
   18. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-4.0/changes.html
+
                              GCC 4.0 Release Series
                         Changes, New Features, and Fixes
 
@@ -18269,7 +20599,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [27]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -18302,6 +20632,7 @@ References
   27. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.4/index.html
+
                              GCC 3.4 Release Series
 
    (This release series is no longer supported.)
@@ -18375,7 +20706,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [22]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -18403,6 +20734,7 @@ References
   22. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.4/changes.html
+
                              GCC 3.4 Release Series
                         Changes, New Features, and Fixes
 
@@ -20162,7 +22494,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [425]maintained by the GCC team. Last modified
-   2025-01-31.
+   2026-07-21.
 
 References
 
@@ -20175,7 +22507,7 @@ References
    7. https://www.boost.org/
    8. https://gcc.gnu.org/PR11953
    9. https://gcc.gnu.org/PR8361
-  10. https://gcc.gnu.org/onlinedocs/gcc-3.4.3/gcc/Other-Builtins.html#Other Builtins
+  10. https://gcc.gnu.org/onlinedocs/gcc-3.4.3/gcc/Other-Builtins.html#Other%20Builtins
   11. https://gcc.gnu.org/gcc-3.4/changes.html#cplusplus
   12. https://www.open-std.org/jtc1/sc22/wg21/docs/cwg_closed.html#209
   13. https://gcc.gnu.org/bugs/#cxx_rvalbind
@@ -20194,7 +22526,7 @@ References
   26. https://gcc.gnu.org/gcc-3.4/sparc-abi.html
   27. https://gcc.gnu.org/gcc-3.4/changes.html#obsolete_systems
   28. https://gcc.gnu.org/gcc-3.4/changes.html#GCC3.4.0
-  29. https://gcc.gnu.org/bugzilla/buglist.cgi?short_desc_type=notregexp&short_desc=\[3\.4.*[Rr]egression&target_milestone=3.4.0&bug_status=RESOLVED&resolution=FIXED
+  29. https://gcc.gnu.org/bugzilla/buglist.cgi?short_desc_type=notregexp&short_desc=%5C%5B3%5C.4.*%5BRr%5Degression&target_milestone=3.4.0&bug_status=RESOLVED&resolution=FIXED
   30. https://gcc.gnu.org/gcc-3.4/changes.html#GCC3.4.1
   31. https://gcc.gnu.org/PR10129
   32. https://gcc.gnu.org/PR14576
@@ -20593,6 +22925,7 @@ References
  425. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.3/index.html
+
                              GCC 3.3 Release Series
 
    (This release series is no longer supported.)
@@ -20666,7 +22999,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [21]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -20693,6 +23026,7 @@ References
   21. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.3/changes.html
+
                              GCC 3.3 Release Series
                         Changes, New Features, and Fixes
 
@@ -22040,7 +24374,7 @@ GCC 3.3
    provided this notice is preserved.
 
    These pages are [563]maintained by the GCC team. Last modified
-   2025-06-05.
+   2026-07-21.
 
 References
 
@@ -22609,6 +24943,7 @@ References
  563. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.2/index.html
+
                              GCC 3.2 Release Series
 
    (This release series is no longer supported.)
@@ -22676,7 +25011,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [17]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -22699,6 +25034,7 @@ References
   17. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.2/changes.html
+
                              GCC 3.2 Release Series
                         Changes, New Features, and Fixes
 
@@ -23298,7 +25634,7 @@ Caveats and New Features
    provided this notice is preserved.
 
    These pages are [255]maintained by the GCC team. Last modified
-   2025-04-08.
+   2026-07-21.
 
 References
 
@@ -23559,6 +25895,7 @@ References
  255. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.1/index.html
+
                                     GCC 3.1
 
    (This release series is no longer supported.)
@@ -23606,7 +25943,7 @@ http://gcc.gnu.org/gcc-3.1/index.html
    provided this notice is preserved.
 
    These pages are [13]maintained by the GCC team. Last modified
-   2024-07-04.
+   2026-07-21.
 
 References
 
@@ -23625,6 +25962,7 @@ References
   13. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.1/changes.html
+
                              GCC 3.1 Release Series
                         Changes, New Features, and Fixes
 
@@ -23842,7 +26180,7 @@ New Targets and Target Specific Improvements
           + For those targets that support it, -mfpmath=sse will cause the
             compiler to generate SSE/SSE2 instructions for floating point
             math instead of x87 instructions. Usually, this will lead to
-            quicker code — especially on the Pentium 4. Note that only
+            quicker code -- especially on the Pentium 4. Note that only
             scalar floating point instructions are used and GCC does not
             exploit SIMD features yet.
           + Prefetch support has been added to the Pentium III, Pentium 4,
@@ -23958,7 +26296,7 @@ Documentation improvements
    provided this notice is preserved.
 
    These pages are [14]maintained by the GCC team. Last modified
-   2026-06-07.
+   2026-07-21.
 
 References
 
@@ -23978,6 +26316,7 @@ References
   14. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.0/index.html
+
                                    GCC 3.0.4
 
    (This release series is no longer supported.)
@@ -24032,7 +26371,7 @@ Previous 3.0.x Releases
    provided this notice is preserved.
 
    These pages are [14]maintained by the GCC team. Last modified
-   2024-07-04.
+   2026-07-21.
 
 References
 
@@ -24052,6 +26391,7 @@ References
   14. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.0/features.html
+
                               GCC 3.0 New Features
 
 Additional changes in GCC 3.0.4
@@ -24222,7 +26562,7 @@ Other significant improvements
    provided this notice is preserved.
 
    These pages are [18]maintained by the GCC team. Last modified
-   2026-01-02.
+   2026-07-21.
 
 References
 
@@ -24246,6 +26586,7 @@ References
   18. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-3.0/caveats.html
+
                                 GCC 3.0 Caveats
 
      * -fstrict-aliasing is now part of -O2 and higher optimization
@@ -24292,7 +26633,7 @@ http://gcc.gnu.org/gcc-3.0/caveats.html
    provided this notice is preserved.
 
    These pages are [7]maintained by the GCC team. Last modified
-   2026-01-02.
+   2026-07-21.
 
 References
 
@@ -24305,6 +26646,7 @@ References
    7. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-2.95/index.html
+
                                     GCC 2.95
 
    (This release series is no longer supported.)
@@ -24373,7 +26715,7 @@ References and Acknowledgements
    provided this notice is preserved.
 
    These pages are [15]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -24394,6 +26736,7 @@ References
   15. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-2.95/features.html
+
                              GCC 2.95 New Features
 
      * General Optimizer Improvements:
@@ -24637,7 +26980,7 @@ Additional Changes in GCC 2.95.3
    provided this notice is preserved.
 
    These pages are [22]maintained by the GCC team. Last modified
-   2025-10-08.
+   2026-07-21.
 
 References
 
@@ -24665,6 +27008,7 @@ References
   22. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/gcc-2.95/caveats.html
+
                                 GCC 2.95 Caveats
 
      * GCC 2.95 will issue an error for invalid asm statements that had
@@ -24719,7 +27063,7 @@ http://gcc.gnu.org/gcc-2.95/caveats.html
    provided this notice is preserved.
 
    These pages are [7]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -24732,6 +27076,7 @@ References
    7. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/egcs-1.1/index.html
+
                                     EGCS 1.1
 
    September 3, 1998: We are pleased to announce the release of EGCS 1.1.
@@ -24939,7 +27284,7 @@ http://gcc.gnu.org/egcs-1.1/index.html
    provided this notice is preserved.
 
    These pages are [15]maintained by the GCC team. Last modified
-   2024-05-18.
+   2026-07-21.
 
 References
 
@@ -24960,6 +27305,7 @@ References
   15. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/egcs-1.1/features.html
+
                              EGCS 1.1 new features
 
      * Integrated GNU Fortran (g77) compiler and runtime library with
@@ -25037,7 +27383,7 @@ http://gcc.gnu.org/egcs-1.1/features.html
    provided this notice is preserved.
 
    These pages are [10]maintained by the GCC team. Last modified
-   2023-09-02.
+   2026-07-21.
 
 References
 
@@ -25053,6 +27399,7 @@ References
   10. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/egcs-1.1/caveats.html
+
                                 EGCS 1.1 Caveats
 
      * EGCS has an integrated libstdc++, but does not have an integrated
@@ -25090,7 +27437,7 @@ http://gcc.gnu.org/egcs-1.1/caveats.html
    provided this notice is preserved.
 
    These pages are [6]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -25102,6 +27449,7 @@ References
    6. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/egcs-1.0/index.html
+
                                     EGCS 1.0
 
    December 3, 1997: We are pleased to announce the release of EGCS 1.0.
@@ -25285,7 +27633,7 @@ http://gcc.gnu.org/egcs-1.0/index.html
    provided this notice is preserved.
 
    These pages are [10]maintained by the GCC team. Last modified
-   2023-09-02.
+   2026-07-21.
 
 References
 
@@ -25301,6 +27649,7 @@ References
   10. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/egcs-1.0/features.html
+
                                EGCS 1.0 features
 
      * Core compiler is based on the gcc2 development tree from Aug 2,
@@ -25350,7 +27699,7 @@ http://gcc.gnu.org/egcs-1.0/features.html
    provided this notice is preserved.
 
    These pages are [8]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 
@@ -25364,6 +27713,7 @@ References
    8. https://gcc.gnu.org/about.html
 ======================================================================
 http://gcc.gnu.org/egcs-1.0/caveats.html
+
                                 EGCS 1.0 Caveats
 
      * EGCS has an integrated libstdc++, but does not have an integrated
@@ -25402,7 +27752,7 @@ http://gcc.gnu.org/egcs-1.0/caveats.html
    provided this notice is preserved.
 
    These pages are [6]maintained by the GCC team. Last modified
-   2022-10-26.
+   2026-07-21.
 
 References
 

@@ -1,6 +1,6 @@
-This is gccgo.info, produced by makeinfo version 7.2 from gccgo.texi.
+This is gccgo.info, produced by makeinfo version 7.1 from gccgo.texi.
 
-Copyright © 2010-2024 Free Software Foundation, Inc.
+Copyright © 2010-2026 Free Software Foundation, Inc.
 
    Permission is granted to copy, distribute and/or modify this document
 under the terms of the GNU Free Documentation License, Version 1.3 or
@@ -23,7 +23,8 @@ START-INFO-DIR-ENTRY
 * Gccgo: (gccgo).           A GCC-based compiler for the Go language
 END-INFO-DIR-ENTRY
 
-   Copyright © 2010-2024 Free Software Foundation, Inc.
+
+   Copyright © 2010-2026 Free Software Foundation, Inc.
 
    Permission is granted to copy, distribute and/or modify this document
 under the terms of the GNU Free Documentation License, Version 1.3 or
@@ -52,7 +53,7 @@ This manual describes how to use ‘gccgo’, the GNU compiler for the Go
 programming language.  This manual is specifically about ‘gccgo’.  For
 more information about the Go programming language in general, including
 language specifications and standard package documentation, see
-<https://golang.org/>.
+<https://go.dev>.
 
 * Menu:
 
@@ -1503,7 +1504,7 @@ code compiled using ‘extern "C"’.
 
    This information is provided largely for documentation purposes.  For
 ordinary use it is best to build programs with the go tool and then use
-‘import "C"’, as described at <https://golang.org/cmd/cgo>.
+‘import "C"’, as described at <https://pkg.go.dev/cmd/cgo>.
 
 * Menu:
 
@@ -1658,18 +1659,19 @@ Index
 * string in C:                           C Type Interoperability.
                                                               (line  11)
 
+
 
 Tag Table:
-Node: Top1685
-Node: Copying2553
-Node: GNU Free Documentation License40107
-Node: Invoking gccgo65243
-Node: Import and Export72033
-Node: Compiler Directives73689
-Node: C Interoperability75729
-Node: C Type Interoperability76328
-Node: Function Names78963
-Node: Index81035
+Node: Top1686
+Node: Copying2549
+Node: GNU Free Documentation License40103
+Node: Invoking gccgo65239
+Node: Import and Export72029
+Node: Compiler Directives73685
+Node: C Interoperability75725
+Node: C Type Interoperability76324
+Node: Function Names78959
+Node: Index81031
 
 End Tag Table
 

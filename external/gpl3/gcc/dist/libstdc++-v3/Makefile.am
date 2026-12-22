@@ -1,6 +1,6 @@
 ## Makefile for the toplevel directory of the GNU C++ Standard library.
 ##
-## Copyright (C) 1997-2024 Free Software Foundation, Inc.
+## Copyright (C) 1997-2026 Free Software Foundation, Inc.
 ##
 ## This file is part of the libstdc++ version 3 distribution.
 ## Process this file with automake to produce Makefile.in.
@@ -37,7 +37,7 @@ ACLOCAL_AMFLAGS = -I . -I .. -I ../config
 
 # Documentation forwarding targets.
 doc-%:
-	cd doc && $(MAKE) $@
+	$(MAKE) -C doc $@
 
 # Documentation conditionals for output.
 if BUILD_XML
@@ -122,6 +122,9 @@ install-ps:
 
 dvi:
 install-dvi:
+
+new-abi-baseline:
+	$(MAKE) -C testsuite $@
 
 # Multilib support.
 MAKEOVERRIDES=

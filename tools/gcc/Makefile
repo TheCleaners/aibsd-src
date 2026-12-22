@@ -14,9 +14,6 @@ MKNATIVE=		${.CURDIR}/mknative-${EXTERNAL_GCC_SUBDIR}
 CC_FOR_BUILD=		${HOST_CXX:Q}
 MKNATIVE?=		${.CURDIR}/mknative-gcc
 
-# GCC since 10.x (at least) needs C++11
-HOST_CXXFLAGS+=		-std=c++11
-
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "sparc64"
 MULTILIB_ARGS= --enable-multilib
 .else

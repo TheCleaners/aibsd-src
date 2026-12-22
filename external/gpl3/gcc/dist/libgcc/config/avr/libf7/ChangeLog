@@ -1,6 +1,24 @@
-2026-06-26  Release Manager
+2026-08-07  Release Manager
 
-	* GCC 14.4.0 released.
+	* GCC 16.2.0 released.
+
+2026-06-28  Georg-Johann Lay  <avr@gjlay.de>
+
+	Backported from master:
+	2026-06-28  Georg-Johann Lay  <avr@gjlay.de>
+
+	PR target/125752
+	* libf7.c (d_to_ufx, d_to_sfx): Remove prototypes.
+	(__fractdfda, __fractdfuda, __fractdfta, __fractdfuta)
+	(__fractdfdq, __fractdfudq): Move implementation to...
+	* libf7-asm.sx: ...here.
+	(d_to_fx64): Remove.
+	* libf7-common.mk (F7_ASM_PARTS): Add D2dq, D2udq, D2da,
+	D2uda, D2ta, D2uta.
+	(F7F_asm): Remove d_to_fx64.
+	* t-libf7 (LIBF7_DF_CONV): Remove fractdfda, fractdfta,
+	fractdfdq, fractdfuda, fractdfuta, fractdfudq.
+	* f7-renames.h: Rebuild.
 
 2026-06-11  Georg-Johann Lay  <avr@gjlay.de>
 
@@ -21,10 +39,11 @@
 	fractdfta, fractdfdq, fractdfuda, fractdfuta, fractdfudq.
 	* f7-renames.h: Rebuild.
 
-2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
+2026-04-30  Release Manager
 
-	Backported from master:
-	2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
+	* GCC 16.1.0 released.
+
+2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
 
 	PR target/122222
 	* libf7-asm.sx (D_floatsidf, D_floatunsidf): New modules.
@@ -37,16 +56,10 @@
 
 2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
 
-	Backported from master:
-	2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
 	PR target/122220
 	* libf7-asm.sx (to_integer): Return 0x80... on negative overflow.
 
 2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
 
 	PR target/122210
 	* libf7-common.mk (F7_ASM_PARTS): Add D2<fx> modules.
@@ -54,25 +67,16 @@
 
 2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
 
-	Backported from master:
-	2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
 	PR target/122210
 	* libf7-common.mk (F7_ASM_PARTS): Add <fx>2D modules.
 	* libf7-asm.sx: Implement the <fx>2D modules.
 
-2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2025-10-06  Georg-Johann Lay  <avr@gjlay.de>
+2025-10-06  Georg-Johann Lay  <avr@gjlay.de>
 
 	* libf7-common.mk (F7_ASM_PARTS): Add D_sincos.
 	* libf7-asm.sx: (D_sincos): New module implements sincos / sincosl.
 
-2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2025-10-06  Georg-Johann Lay  <avr@gjlay.de>
+2025-10-06  Georg-Johann Lay  <avr@gjlay.de>
 
 	PR target/122177
 	* libf7-common.mk (m_ddd): Remove: fmin, fmax.
@@ -80,10 +84,7 @@
 	* libf7-asm.sx (D_fmanfmax): New module.
 	* f7-wraps.h: Rebuild.
 
-2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2025-10-06  Georg-Johann Lay  <avr@gjlay.de>
+2025-10-06  Georg-Johann Lay  <avr@gjlay.de>
 
 	* libf7-common.mk (g_xdd_cmp): Remove le, lt, ge, gt, ne, eq, unord.
 	(F7_ASM_PARTS): Add D_cmp, D_eq, D_ne, D_ge, D_gt, D_le, D_lt, D_unord.
@@ -91,10 +92,7 @@
 	New modules.
 	* f7-wraps.h: Rebuild.
 
-2025-10-09  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2025-05-27  Georg-Johann Lay  <avr@gjlay.de>
+2025-05-27  Georg-Johann Lay  <avr@gjlay.de>
 
 	PR target/120442
 	* libf7-common.mk (LIBF_C_PARTS, m_ddd): Add fdim.
@@ -106,42 +104,39 @@
 
 2025-05-27  Georg-Johann Lay  <avr@gjlay.de>
 
-	Backported from master:
-	2025-05-27  Georg-Johann Lay  <avr@gjlay.de>
-
 	PR target/120441
 	* libf7.c (f7_exp): Limit aa->expo to 10 (not to 9).
 
-2025-05-23  Release Manager
+2025-03-22  Georg-Johann Lay  <avr@gjlay.de>
 
-	* GCC 14.3.0 released.
+	* t-libf7 (libgcc-objects): Only add objects when building
+	for non-AVRrc.
 
-2024-08-01  Release Manager
+2024-11-16  Georg-Johann Lay  <avr@gjlay.de>
 
-	* GCC 14.2.0 released.
+	* libf7.h (bool, true, false): Don't define in C23 or higher.
+
+2024-10-25  Jakub Jelinek  <jakub@redhat.com>
+
+	* f7-renames.h: Remove trailing whitespace.
+
+2024-06-14  Georg-Johann Lay  <avr@gjlay.de>
+
+	PR target/115419
+	* libf7.c (f7_get_double): Round tie breaks to even LSB.
 
 2024-06-01  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2024-06-01  Georg-Johann Lay  <avr@gjlay.de>
 
 	PR target/115317
 	* libf7-asm.sx (__isinf): Map -Inf to -1.
 
-2024-05-09  Georg-Johann Lay  <avr@gjlay.de>
-
-	Backported from master:
-	2024-05-08  Georg-Johann Lay  <avr@gjlay.de>
+2024-05-08  Georg-Johann Lay  <avr@gjlay.de>
 
 	PR target/114981
 	* libf7-common.mk (F7_ASM_PARTS): Add D_powi
 	* libf7-asm.sx (F7MOD_D_powi_, __powidf2): New module and function.
 	* libf7.c (f7_powi): Fix last (wrong) statement.
 	Tweak trivial multiplications with 1.0.
-
-2024-05-07  Release Manager
-
-	* GCC 14.1.0 released.
 
 2023-11-14  Georg-Johann Lay  <avr@gjlay.de>
 

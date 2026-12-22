@@ -47,6 +47,8 @@ cleantags "$DIR"
 RM="
 boehm-gc
 gcc/ada
+gcc/algol68
+gcc/cobol
 gcc/d
 gcc/go
 gcc/java
@@ -61,6 +63,8 @@ libatomic
 libcilkrts
 libcpp/po
 libffi
+libga68
+libgcobol
 libgm2
 libgo
 libgomp/testsuite

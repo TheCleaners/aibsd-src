@@ -97,7 +97,7 @@ CSTD?=		gnu11
 #
 # What GCC is used?
 #
-HAVE_GCC?=	14
+HAVE_GCC?=	16
 
 #
 # Platforms that can't run a modern GCC natively
@@ -106,12 +106,10 @@ MKGCCCMDS?=	no
 .endif
 
 #
-# We import the old gcc as "gcc.old" when upgrading.  EXTERNAL_GCC_SUBDIR is
-# set to the relevant subdirectory in src/external/gpl3 for this HAVE_GCC.
+# EXTERNAL_GCC_SUBDIR is the directory in src/external/gpl3 that has this
+# HAVE_GCC.
 #
-.if ${HAVE_GCC} == 12
-EXTERNAL_GCC_SUBDIR?=	gcc.old
-.elif ${HAVE_GCC} == 14
+.if ${HAVE_GCC} == 16
 EXTERNAL_GCC_SUBDIR?=	gcc
 .else
 EXTERNAL_GCC_SUBDIR?=	/does/not/exist
@@ -1061,7 +1059,7 @@ GNU_ARCH.earmv7hfeb=armv7eb
 GNU_ARCH.i386=i486
 GCC_CONFIG_ARCH.i386=i486
 GCC_CONFIG_TUNE.i386=nocona
-GCC_CONFIG_TUNE.x86_64=nocona
+GCC_CONFIG_TUNE.x86_64=generic
 GNU_ARCH.m68000=m68010
 GNU_ARCH.m68ksf=m68k
 GNU_ARCH.mips64eb=mips64

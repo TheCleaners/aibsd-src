@@ -6,10 +6,8 @@
 ./usr/lib/eabi/lua/5.3				base-obsolete		obsolete
 ./usr/lib/eabihf/lua/5.3			base-obsolete		obsolete
 ./usr/lib/libtsan.so				base-sys-shlib		cxx,gcccmds
-./usr/lib/libtsan.so.2				base-sys-shlib		cxx,gcccmds,gcc=12
-./usr/lib/libtsan.so.2.0			base-sys-shlib		cxx,gcccmds,gcc=12
-./usr/lib/libtsan.so.3				base-sys-shlib		cxx,gcccmds,gcc=14
-./usr/lib/libtsan.so.3.0			base-sys-shlib		cxx,gcccmds,gcc=14
+./usr/lib/libtsan.so.3				base-sys-shlib		cxx,gcccmds,gcc=16
+./usr/lib/libtsan.so.3.0			base-sys-shlib		cxx,gcccmds,gcc=16
 ./usr/lib/oabi					base-obsolete		obsolete
 ./usr/lib/oabi/i18n				base-obsolete		obsolete
 ./usr/lib/oabi/lua				base-obsolete		obsolete
