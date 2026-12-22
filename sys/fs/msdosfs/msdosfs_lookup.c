@@ -911,11 +911,21 @@ msdosfs_removede(struct denode *pdep, struct denode *dep,
 #ifndef MAKEFS
 		struct denode_key old_key = dep->de_key;
 		struct denode_key new_key = dep->de_key;
+		static u_long dirgen;
+		int rekey_error __diagused;
 
-		KASSERT(new_key.dk_dirgen == NULL);
-		new_key.dk_dirgen = dep;
-		vcache_rekey_enter(pmp->pm_mountp, DETOV(dep), &old_key,
-		    sizeof(old_key), &new_key, sizeof(new_key));
+		/*
+		 * The address of the denode would not do: it is free for
+		 * the next file in this slot before the vnode that had it
+		 * is gone from the vnode cache.
+		 */
+		KASSERT(new_key.dk_dirgen == 0);
+		do {
+			new_key.dk_dirgen = atomic_inc_ulong_nv(&dirgen);
+		} while (new_key.dk_dirgen == 0);
+		rekey_error = vcache_rekey_enter(pmp->pm_mountp, DETOV(dep),
+		    &old_key, sizeof(old_key), &new_key, sizeof(new_key));
+		KASSERTMSG(rekey_error == 0, "error=%d", rekey_error);
 		dep->de_key = new_key;
 		vcache_rekey_exit(pmp->pm_mountp, DETOV(dep), &old_key,
 		    sizeof(old_key), &dep->de_key, sizeof(dep->de_key));

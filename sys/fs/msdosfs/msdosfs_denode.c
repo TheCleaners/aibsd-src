@@ -199,7 +199,7 @@ msdosfs_deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
 	memset(&key, 0, sizeof(key));
 	key.dk_dirclust = dirclust;
 	key.dk_diroffset = diroffset;
-	/* key.dk_dirgen = NULL; */
+	/* key.dk_dirgen = 0; */
 
 	error = vcache_get(pmp->pm_mountp, &key, sizeof(key), vpp);
 	return error;
@@ -220,7 +220,7 @@ msdosfs_loadvnode(struct mount *mp, struct vnode *vp,
 
 	KASSERT(key_len == sizeof(dkey));
 	memcpy(&dkey, key, key_len);
-	KASSERT(dkey.dk_dirgen == NULL);
+	KASSERT(dkey.dk_dirgen == 0);
 
 	pmp = VFSTOMSDOSFS(mp);
 	is_root = ((dkey.dk_dirclust == MSDOSFSROOT ||

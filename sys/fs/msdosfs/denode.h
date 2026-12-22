@@ -163,7 +163,7 @@ struct msdosfs_lookup_results {
 struct denode_key {
 	u_long dk_dirclust;	/* cluster of the directory file containing this entry */
 	u_long dk_diroffset;	/* offset of this entry in the directory cluster */
-	void *dk_dirgen;	/* non zero and unique for unlinked nodes */
+	u_long dk_dirgen;	/* non zero and unique for unlinked nodes */
 };
 struct denode {
 	struct genfs_node de_gnode;
