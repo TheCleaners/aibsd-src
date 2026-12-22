@@ -810,6 +810,43 @@ ndp_cache_state_cleanup()
 	cleanup
 }
 
+atf_test_case ndp_hold_queue cleanup
+ndp_hold_queue_head()
+{
+
+	atf_set "descr" "Tests if packets wait for the neighbor discovery"
+	atf_set "require.progs" "rump_server"
+}
+
+ndp_hold_queue_body()
+{
+
+	rump_server_start $SOCKSRC netinet6
+	rump_server_start $SOCKDST netinet6
+
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet6.ip6.dad_count=0
+	setup_dst_server no
+	setup_src_server
+
+	# Packets sent while the address is being resolved wait for the answer
+	rump.ping6 -n -c 5 -i 0.2 -X 20 $IP6DST > ping.out 2>&1 &
+	sleep 0.6
+	atf_check -s exit:0 env RUMP_SERVER=$SOCKDST \
+	    rump.ifconfig shmif0 inet6 $IP6DST
+	wait $!
+	atf_check -s exit:0 -o match:' 5 packets received' cat ping.out
+
+	rump_server_destroy_ifaces
+}
+
+ndp_hold_queue_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case ndp_cache_expiration
@@ -823,4 +860,5 @@ atf_init_test_cases()
 	atf_add_test_case ndp_purge_on_ifdown
 	atf_add_test_case ndp_stray_entries
 	atf_add_test_case ndp_cache_state
+	atf_add_test_case ndp_hold_queue
 }

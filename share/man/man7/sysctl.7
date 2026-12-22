@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 20, 2026
+.Dd December 22, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -1580,6 +1580,7 @@ The currently defined protocols and names are:
 .It arp	nd_retrans	integer	yes
 .It arp	nd_nud		integer	yes
 .It arp	nd_maxnudhint	integer	yes
+.It arp	maxqueuelen	integer	yes
 .It arp	log_movements	integer	yes
 .It arp	log_permanent_modify	integer	yes
 .It arp	log_unknown_network	integer	yes
@@ -1696,6 +1697,11 @@ For example, by setting the variable to 3, neighbor discovery layer
 will take 3 consecutive hints in maximum.
 After receiving 3 hints, neighbor discovery layer will perform
 normal neighbor discovery process.
+.It Li arp.maxqueuelen
+The number of packets that wait while the link-layer address of their
+destination is being resolved.
+When another one arrives, the oldest is dropped.
+The default is 16.
 .It Li carp.allow
 If set to 0, incoming
 .Xr carp 4
@@ -2020,6 +2026,7 @@ The currently defined protocols and names are:
 .It icmp6	nd6_debug	integer	yes
 .It icmp6	nd6_delay	integer	yes
 .It icmp6	nd6_maxnudhint	integer	yes
+.It icmp6	maxqueuelen	integer	yes
 .It icmp6	nd6_mmaxtries	integer	yes
 .It icmp6	nd6_gctimer	integer	yes
 .It icmp6	nd6_prune	integer	yes
@@ -2266,6 +2273,11 @@ For example, by setting the variable to 3, neighbor discovery layer
 will take 3 consecutive hints in maximum.
 After receiving 3 hints, neighbor discovery layer will perform
 normal neighbor discovery process.
+.It Li icmp6.maxqueuelen
+The number of packets that wait while the link-layer address of their
+destination is being resolved.
+When another one arrives, the oldest is dropped.
+The default is 16.
 .It Li icmp6.nd6_mmaxtries
 The variable specifies
 .Dv MAX_MULTICAST_SOLICIT

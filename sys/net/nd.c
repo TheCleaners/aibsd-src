@@ -377,6 +377,8 @@ nd_resolve(struct llentry *ln, const struct rtentry *rt, struct mbuf *m,
 #ifdef MBUFTRACE
 	m_claimm(m, ln->lle_tbl->llt_mowner);
 #endif
+	/* The limit is a sysctl variable: read it once, and hold at least m. */
+	const int maxqueuelen = MAX(atomic_load_relaxed(&nd->nd_maxqueuelen), 1);
 	if (ln->ln_hold != NULL) {
 		struct mbuf *m_hold;
 		int i;
@@ -391,7 +393,7 @@ nd_resolve(struct llentry *ln, const struct rtentry *rt, struct mbuf *m,
 		}
 		KASSERTMSG(ln->la_numheld == i, "la_numheld=%d i=%d",
 		    ln->la_numheld, i);
-		while (i >= nd->nd_maxqueuelen) {
+		while (i >= maxqueuelen) {
 			m_hold = ln->ln_hold;
 			ln->ln_hold = ln->ln_hold->m_nextpkt;
 			m_freem(m_hold);
@@ -404,9 +406,9 @@ nd_resolve(struct llentry *ln, const struct rtentry *rt, struct mbuf *m,
 		ln->ln_hold = m;
 	}
 
-	KASSERTMSG(ln->la_numheld < nd->nd_maxqueuelen,
-	    "la_numheld=%d nd_maxqueuelen=%d",
-	    ln->la_numheld, nd->nd_maxqueuelen);
+	KASSERTMSG(ln->la_numheld < maxqueuelen,
+	    "la_numheld=%d maxqueuelen=%d",
+	    ln->la_numheld, maxqueuelen);
 	ln->la_numheld++;
 
 	if ((ln->la_flags & LLE_UNRESOLVED) != 0)

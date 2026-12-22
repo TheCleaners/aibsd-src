@@ -932,6 +932,30 @@ test_keep_sending()
 	rump_server_destroy_ifaces
 }
 
+test_hold_queue()
+{
+
+	rump_server_start $SOCKSRC
+	rump_server_start $SOCKDST
+
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.ip.dad_count=0
+	setup_dst_server
+	setup_src_server
+
+	# Packets sent while the address is being resolved wait for the answer
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 rump.ifconfig shmif0 down
+	export RUMP_SERVER=$SOCKSRC
+	rump.ping -n -c 5 -i 0.2 -w 20 $IP4DST > ping.out 2>&1 &
+	sleep 0.6
+	atf_check -s exit:0 env RUMP_SERVER=$SOCKDST rump.ifconfig shmif0 up
+	wait $!
+	atf_check -s exit:0 -o match:' 5 packets received' cat ping.out
+
+	rump_server_destroy_ifaces
+}
+
 add_test()
 {
 	local name=$1
@@ -972,5 +996,6 @@ atf_init_test_cases()
 	add_test cache_creation        "Tests for ARP cache creation"
 	add_test cache_creation_nodad  "Tests for ARP cache creation without DAD"
 	add_test resolution            "Tests for ARP resolution"
+	add_test hold_queue            "Tests if packets wait for the ARP resolution"
 	add_test keep_sending          "Tests if ARP keeps sending requests"
 }
