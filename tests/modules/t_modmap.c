@@ -21,22 +21,17 @@
 
 #include <atf-c.h>
 
+#include "load.h"
+
 #define	MODULE_PATH	"/usr/tests/modules/modmap_tester/modmap_tester.kmod"
-#define	MODULE_NAME	"modmap_tester"
 
 static void
 run(int n)
 {
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
 	char result[512];
 	size_t len = sizeof(result);
 
-	if (modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
-		atf_tc_skip("loading '%s' module failed: %s", MODULE_NAME,
-		    strerror(errno));
+	load_tester(MODULE_PATH);
 	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.modmap_test.run", NULL,
 		NULL, &n, sizeof(n)), 0, "run: %s", strerror(errno));
 	ATF_REQUIRE_EQ(sysctlbyname("kern.modmap_test.result", result,

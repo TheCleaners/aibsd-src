@@ -60,25 +60,19 @@ __RCSID("$NetBSD$");
 
 #include <atf-c.h>
 
+#include "load.h"
+
 #define	MODULE_PATH	"/usr/tests/modules/contig_tester/contig_tester.kmod"
-#define	MODULE_NAME	"contig_tester"
 
 static void
 load(void)
 {
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
-
 	size_t len;
 
 	/* Loaded already, maybe at boot (securelevel blocks loads later). */
 	if (sysctlbyname("kern.contig_test.result", NULL, &len, NULL, 0) == 0)
 		return;
-	if (modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
-		atf_tc_skip("loading '%s' module failed: %s", MODULE_NAME,
-		    strerror(errno));
+	load_tester(MODULE_PATH);
 }
 
 static void

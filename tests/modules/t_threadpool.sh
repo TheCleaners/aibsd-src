@@ -57,7 +57,11 @@ unbound_head() {
 unbound_body() {
 	modload $(atf_get_srcdir)/threadpool_tester/threadpool_tester.kmod
 	if [ $? -ne 0 ]; then
-		atf_skip "cannot load threadpool_tester.kmod"
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load threadpool_tester.kmod"
+		fi
+		atf_fail "cannot load threadpool_tester.kmod"
 	fi
 
 	# Ensure that the state is clean.
@@ -99,7 +103,11 @@ percpu_head() {
 percpu_body() {
 	modload $(atf_get_srcdir)/threadpool_tester/threadpool_tester.kmod
 	if [ $? -ne 0 ]; then
-		atf_skip "cannot load threadpool_tester.kmod"
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load threadpool_tester.kmod"
+		fi
+		atf_fail "cannot load threadpool_tester.kmod"
 	fi
 
 	# Ensure that the state is clean.

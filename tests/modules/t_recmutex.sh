@@ -33,7 +33,11 @@
 run_test() {
 	modload $(atf_get_srcdir)/recmutex_tester/recmutex_tester.kmod
 	if [ $? -ne 0 ]; then
-		atf_skip "cannot load recmutex_tester.kmod"
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load recmutex_tester.kmod"
+		fi
+		atf_fail "cannot load recmutex_tester.kmod"
 	fi
 	if ! sysctl -q -w kern.recmutex_tester.run="$1"; then
 		atf_fail "$(sysctl -n kern.recmutex_tester.result)"

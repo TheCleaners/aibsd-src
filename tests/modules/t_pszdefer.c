@@ -24,6 +24,8 @@ __RCSID("$NetBSD$");
 #include <sys/wait.h>
 
 #include <atf-c.h>
+
+#include "load.h"
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -34,16 +36,11 @@ __RCSID("$NetBSD$");
 static void
 load(void)
 {
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
 	size_t len;
 
 	if (sysctlbyname("kern.psz_test.result", NULL, &len, NULL, 0) == 0)
 		return;
-	if (modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
-		atf_tc_skip("loading psz_tester failed: %s", strerror(errno));
+	load_tester(MODULE_PATH);
 }
 
 static void

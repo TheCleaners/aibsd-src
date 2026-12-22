@@ -41,6 +41,8 @@ __RCSID("$NetBSD: t_x86_pte.c,v 1.2 2020/04/26 11:56:38 maxv Exp $");
 #include <errno.h>
 #include <atf-c.h>
 
+#include "load.h"
+
 #define mib_name	"kern.x86_pte_test.test"
 #define MODULE_PATH	"/usr/tests/modules/x86_pte_tester/x86_pte_tester.kmod"
 #define MODULE_NAME	"x86_pte_tester"
@@ -61,17 +63,12 @@ fetch_results(void)
 	static bool fetched = false;
 	size_t len = sizeof(x86_pte_results);
 	char module_name[] = MODULE_NAME;
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
 	int rv;
 
 	if (fetched)
 		return;
 
-	if (modctl(MODCTL_LOAD, &params) != 0)
-		atf_tc_skip("loading '%s' module failed.", MODULE_NAME);
+	load_tester(MODULE_PATH);
 
 	rv = sysctlbyname(mib_name, &x86_pte_results, &len, 0, 0);
 	ATF_REQUIRE_EQ(rv, 0);

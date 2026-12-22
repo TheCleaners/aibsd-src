@@ -36,7 +36,11 @@ run_test() {
 	fi
 	modload $(atf_get_srcdir)/affinity_tester/affinity_tester.kmod
 	if [ $? -ne 0 ]; then
-		atf_skip "cannot load affinity_tester.kmod"
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load affinity_tester.kmod"
+		fi
+		atf_fail "cannot load affinity_tester.kmod"
 	fi
 	if ! sysctl -q -w kern.affinity_tester.run="$1"; then
 		atf_fail "$(sysctl -n kern.affinity_tester.result)"

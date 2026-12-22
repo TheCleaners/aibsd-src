@@ -33,7 +33,11 @@
 run_test() {
 	modload $(atf_get_srcdir)/taskqueue_tester/taskqueue_tester.kmod
 	if [ $? -ne 0 ]; then
-		atf_skip "cannot load taskqueue_tester.kmod"
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load taskqueue_tester.kmod"
+		fi
+		atf_fail "cannot load taskqueue_tester.kmod"
 	fi
 	if ! sysctl -q -w kern.taskqueue_tester.run="$1"; then
 		atf_fail "$(sysctl -n kern.taskqueue_tester.result)"

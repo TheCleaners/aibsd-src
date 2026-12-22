@@ -22,6 +22,8 @@ __RCSID("$NetBSD$");
 
 #include <atf-c.h>
 
+#include "load.h"
+
 #include "h_macros.h"
 #include "copy_nofault_tester/copy_nofault_tester.h"
 
@@ -35,10 +37,6 @@ static size_t pgsz;
 static void
 setup(void)
 {
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
 	int supported;
 	size_t len = sizeof(supported);
 
@@ -46,9 +44,7 @@ setup(void)
 	/* Loaded already, maybe at boot (securelevel blocks loads later). */
 	if (sysctlbyname("kern.copy_nofault_tester.supported", &supported,
 		&len, NULL, 0) != 0) {
-		if (modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
-			atf_tc_skip("loading '%s' module failed: %s",
-			    MODULE_NAME, strerror(errno));
+		load_tester(MODULE_PATH);
 		len = sizeof(supported);
 		RL(sysctlbyname("kern.copy_nofault_tester.supported",
 		    &supported, &len, NULL, 0));

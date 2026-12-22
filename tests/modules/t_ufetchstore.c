@@ -46,6 +46,7 @@ __RCSID("$NetBSD: t_ufetchstore.c,v 1.1 2019/04/15 23:41:23 christos Exp $");
 #include <atf-c.h>
 
 #include "common.h"
+#include "load.h"
 
 #define	mib_name	"kern.ufetchstore_test.test"
 
@@ -58,9 +59,6 @@ static bool module_loaded;
 #define	CHECK_MODULE()							\
 do {									\
 	load_module();							\
-	if (! module_loaded) {						\
-		atf_tc_skip("loading '%s' module failed.", MODULE_NAME);\
-	}								\
 } while (/*CONSTCOND*/0)
 
 static void
@@ -70,19 +68,9 @@ load_module(void)
 	if (module_loaded)
 		return;
 
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
-
-	if (modctl(MODCTL_LOAD, &params) != 0) {
-		warn("failed to load module '%s'", MODULE_PATH);
-	} else {
-		module_loaded = true;
-	}
-#else
-	module_loaded = true;
+	load_tester(MODULE_PATH);
 #endif /* ! SKIP_MODULE */
+	module_loaded = true;
 }
 
 #define	UADDR(x)	((uintptr_t)(x))

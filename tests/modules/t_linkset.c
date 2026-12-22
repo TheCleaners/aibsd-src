@@ -17,6 +17,8 @@ __RCSID("$NetBSD$");
 
 #include <atf-c.h>
 
+#include "load.h"
+
 #define	MODULE_PATH	"/usr/tests/modules/linkset_tester/linkset_tester.kmod"
 #define	MODULE_NAME	"linkset_tester"
 
@@ -30,22 +32,12 @@ ATF_TC_HEAD(own_bounds, tc)
 }
 ATF_TC_BODY(own_bounds, tc)
 {
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
 	char result[128];
 	size_t len = sizeof(result);
 
 	/* Loaded already, maybe at boot (securelevel blocks loads later). */
-	if (sysctlbyname("kern.linkset_test.result", NULL, &len, NULL, 0) != 0
-	    && modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST) {
-		if (errno == EPERM)
-			atf_tc_skip("loading '%s' module not permitted",
-			    MODULE_NAME);
-		atf_tc_fail("loading '%s' module failed: %s", MODULE_NAME,
-		    strerror(errno));
-	}
+	if (sysctlbyname("kern.linkset_test.result", NULL, &len, NULL, 0) != 0)
+		load_tester(MODULE_PATH);
 
 	len = sizeof(result);
 	ATF_REQUIRE_EQ(sysctlbyname("kern.linkset_test.result", result, &len,

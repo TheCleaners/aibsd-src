@@ -33,7 +33,11 @@
 run_test() {
 	modload $(atf_get_srcdir)/mbuf_jumbo_tester/mbuf_jumbo_tester.kmod
 	if [ $? -ne 0 ]; then
-		atf_skip "cannot load mbuf_jumbo_tester.kmod"
+		# Refused where the securelevel forbids it; else a defect.
+		if [ "$(sysctl -n kern.securelevel)" -gt 0 ]; then
+			atf_skip "cannot load mbuf_jumbo_tester.kmod"
+		fi
+		atf_fail "cannot load mbuf_jumbo_tester.kmod"
 	fi
 	if ! sysctl -q -w kern.mbuf_jumbo_tester.run="$1"; then
 		atf_fail "$(sysctl -n kern.mbuf_jumbo_tester.result)"

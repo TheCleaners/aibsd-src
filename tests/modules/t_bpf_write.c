@@ -40,6 +40,8 @@ __RCSID("$NetBSD$");
 
 #include <atf-c.h>
 
+#include "load.h"
+
 #include "h_macros.h"
 #include "../rump/kernspace/bpf_write_tests.h"
 
@@ -85,20 +87,13 @@ ATF_TC_HEAD(write_function, tc)
 
 ATF_TC_BODY(write_function, tc)
 {
-	modctl_load_t params = {
-		.ml_filename = MODULE_PATH,
-		.ml_flags = MODCTL_NO_PROP,
-	};
-
 	int count;
 	size_t len = sizeof(count);
 
 	/* Loaded already, maybe at boot (securelevel blocks loads later). */
 	if (sysctlbyname("kern.bpf_write_tester.count", &count, &len, NULL,
-		0) != 0
-	    && modctl(MODCTL_LOAD, &params) != 0 && errno != EEXIST)
-		atf_tc_skip("loading '%s' module failed: %s", MODULE_NAME,
-		    strerror(errno));
+		0) != 0)
+		load_tester(MODULE_PATH);
 	ATF_REQUIRE_EQ(system("ifconfig " IFNAME " create"), 0);
 	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.bpf_write_tester.setup", NULL,
 	    NULL, IFNAME, sizeof(IFNAME)), 0, "setup: %s", strerror(errno));
