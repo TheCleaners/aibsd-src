@@ -1919,7 +1919,6 @@ pmap_vac_me_user(struct vm_page_md *md, paddr_t pa, pmap_t pm, vaddr_t va)
 	u_int entries = 0;
 	u_int writable = 0;
 	u_int cacheable_entries = 0;
-	u_int kern_cacheable = 0;
 	u_int other_writable = 0;
 
 	/*
@@ -1936,11 +1935,8 @@ pmap_vac_me_user(struct vm_page_md *md, paddr_t pa, pmap_t pm, vaddr_t va)
 				npv = pv;
 
 			/* Cacheable mappings */
-			if ((pv->pv_flags & PVF_NC) == 0) {
+			if ((pv->pv_flags & PVF_NC) == 0)
 				cacheable_entries++;
-				if (kpmap == pv->pv_pmap)
-					kern_cacheable++;
-			}
 
 			/* Writable mappings */
 			if (pv->pv_flags & PVF_WRITE)
@@ -2944,8 +2940,8 @@ pmap_page_remove(struct vm_page_md *md, paddr_t pa)
 	pt_entry_t *ptep;
 #ifndef ARM_MMU_EXTENDED
 	bool flush = false;
-#endif
 	u_int flags = 0;
+#endif
 
 	UVMHIST_FUNC(__func__);
 	UVMHIST_CALLARGS(maphist, "md %#jx pa %#jx", (uintptr_t)md, pa, 0, 0);
@@ -3049,10 +3045,12 @@ pmap_page_remove(struct vm_page_md *md, paddr_t pa)
 		--pm->pm_stats.resident_count;
 
 		/* Wired bit */
+#ifndef ARM_MMU_EXTENDED
+		flags |= pv->pv_flags;
+#endif
 		if (pv->pv_flags & PVF_WIRED)
 			--pm->pm_stats.wired_count;
 
-		flags |= pv->pv_flags;
 
 		/*
 		 * Invalidate the PTEs.

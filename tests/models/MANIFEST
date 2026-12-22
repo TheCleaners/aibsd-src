@@ -39,7 +39,7 @@ dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_enter		b937d8467a2cd660c07622794db3e
 dma/FreshPage.tla	sys/arch/riscv/riscv/pmap_machdep.c		pmap_md_pte_uncached_ram_p		cae8aa99431ba51d3a1dfcffbc66dcef42d1ee74734464027fd377678d70b3f9
 dma/FreshPage.tla	sys/arch/riscv/riscv/pmap_machdep.c		pmap_md_sync_uncached_ram		861c72c2db589d38daac743ea3966bae2f322642486a0210078c1a452a3e4ea6
 dma/FreshPage.tla	sys/arch/arm/arm32/pmap.c		pmap_remove		dbefc947d80667810521b18f1bd33d2ff9dad186821bf385aa50db9d26799cfb
-dma/FreshPage.tla	sys/arch/arm/arm32/pmap.c		pmap_page_remove		eb1079f3896d45ea80cd90233a215758a321f61c679347b9d614a19a19f4a824
+dma/FreshPage.tla	sys/arch/arm/arm32/pmap.c		pmap_page_remove		ee38bd3b2aea09e8a08e9facbdb2bf84a34b41a0a0b851c78e51a611d79db831
 dma/FreshPage.tla	sys/arch/arm/arm32/pmap.c		pmap_kremove		fc9743e4cf469ccfc9ff111ab50b50408c529a4c0c59af431c533dd4bd1459f6
 dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_kenter_pa		540b2e70b12699998486816bd6839fc4014c83f2aef5b114dabf996fdd5abb21
 dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_page_remove		c0aa9bb2a11eb8de31a4d8902f09203a6cabd56b0baff48e841a81d8c3a5b4d1
