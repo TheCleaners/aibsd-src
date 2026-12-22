@@ -71,6 +71,8 @@ CPPFLAGS+=	-std=${CSTD:Ugnu11}
 .if ${KERNEL_DIR:Uno} == "yes"
 CPPFLAGS+=	-DKERNEL_DIR
 .endif
+# As bsd.sys.mk: an initialiser of a union zeroes all of it.
+CFLAGS+=	${${ACTIVE_CC} == "gcc" && ${HAVE_GCC:U0} >= 15:? -fzero-init-padding-bits=unions :}
 DEFCOPTS?=	-O2
 COPTS?=		${DEFCOPTS}
 DBG=		# might contain unwanted -Ofoo

@@ -67,6 +67,10 @@ FFLAGS+=	${REPROFLAGS}
 CFLAGS+=	${${ACTIVE_CC} == "clang":? -std=${CSTD} :}
 CFLAGS+=	${${ACTIVE_CC} == "gcc":? -std=${CSTD} :}
 CFLAGS+=	${${ACTIVE_CC} == "pcc":? -std=gnu11 :}
+
+# An initialiser of a union zeroes all of it, not its first member only:
+# GCC stopped doing so in version 15, and code relies on it.
+CFLAGS+=	${${ACTIVE_CC} == "gcc" && ${HAVE_GCC:U0} >= 15:? -fzero-init-padding-bits=unions :}
 .endif
 
 # C23 has no function definitions without prototypes: an error at every
