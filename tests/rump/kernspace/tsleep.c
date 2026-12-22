@@ -36,6 +36,8 @@ __RCSID("$NetBSD: tsleep.c,v 1.4 2014/03/21 22:18:57 dholland Exp $");
 #include <sys/kernel.h>
 #include <sys/kthread.h>
 #include <sys/proc.h>
+#include <sys/sleepq.h>
+#include <sys/syncobj.h>
 
 #include "kernspace.h"
 
@@ -97,4 +99,28 @@ rumptest_tsleep()
 	for (i = 0; i < NTHREADS; i++) {
 		kthread_join(notbigl[i]);
 	}
+}
+
+/*
+ * A sleep whose deadline has passed already returns without a switch,
+ * and must leave the LWP with its CPU's lock (rump_unschedule checks).
+ */
+void
+rumptest_sleepq_passed(void)
+{
+	static sleepq_t sq;
+	static kmutex_t lock;
+	int nlocks, rv;
+
+	mutex_init(&lock, MUTEX_DEFAULT, IPL_SCHED);
+	sleepq_init(&sq);
+
+	mutex_spin_enter(&lock);
+	nlocks = sleepq_enter(&sq, curlwp, &lock);
+	sleepq_enqueue(&sq, &sq, "passed", &sleep_syncobj, false);
+	rv = sleepq_block_ns(1, 0, false, &sleep_syncobj, nlocks);
+	if (rv != EWOULDBLOCK)
+		panic("sleepq_block_ns unexpected return value %d", rv);
+
+	mutex_destroy(&lock);
 }

@@ -55,9 +55,28 @@ ATF_TC_BODY(tsleep, tc)
 	rump_unschedule();
 }
 
+ATF_TC(passed);
+ATF_TC_HEAD(passed, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Check a sleep whose deadline has passed already");
+}
+
+ATF_TC_BODY(passed, tc)
+{
+
+	rump_init();
+
+	rump_schedule();
+	rumptest_sleepq_passed();
+	rump_unschedule(); /* panics if the lock is wrong */
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, tsleep);
+	ATF_TP_ADD_TC(tp, passed);
 
 	return atf_no_error();
 }

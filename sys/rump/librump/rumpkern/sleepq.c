@@ -105,6 +105,12 @@ sleepq_block1(int timo, uint64_t when, int nlocks)
 			}
 		}
 	}
+
+	/*
+	 * Scheduling in again has set l_mutex, but there was none if the
+	 * wait returned at once, for its deadline had passed.
+	 */
+	atomic_store_release(&l->l_mutex, l->l_cpu->ci_schedstate.spc_mutex);
 	mutex_spin_exit(mp);
 
 	if (nlocks)
