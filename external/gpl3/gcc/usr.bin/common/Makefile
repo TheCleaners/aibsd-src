@@ -34,7 +34,8 @@ MKPICLIB:=	no
 
 version.cc: ${GCCARCH}/defs.mk ${TOP}/tools/gcc/gcc-version.mk
 
-${SRCS}: ${GCCARCH}/defs.mk
+# Not the links, which are made from all that they depend on.
+${SRCS:Nsarif-properties-*}: ${GCCARCH}/defs.mk
 
 COPTS.intl.cc +=	-Wno-error=stack-protector
 
