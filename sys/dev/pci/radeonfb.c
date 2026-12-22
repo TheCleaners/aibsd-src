@@ -3735,14 +3735,15 @@ radeonfb_engine_flush(struct radeonfb_softc *sc)
 
 	if (IS_R300(sc) || IS_AVIVO(sc)) {
 		SET32(sc, R300_DSTCACHE_CTLSTAT, R300_RB2D_DC_FLUSH_ALL);
-		while (GET32(sc, R300_DSTCACHE_CTLSTAT) & R300_RB2D_DC_BUSY) {
+		while ((GET32(sc, R300_DSTCACHE_CTLSTAT) &
+			R300_RB2D_DC_BUSY) && i <= RADEON_TIMEOUT) {
 			i++;
 		}
 	} else {
 		SET32(sc, RADEON_RB2D_DSTCACHE_CTLSTAT, 
 		    RADEON_RB2D_DC_FLUSH_ALL);
-		while (GET32(sc, RADEON_RB2D_DSTCACHE_CTLSTAT) &
-			RADEON_RB2D_DC_BUSY) {
+		while ((GET32(sc, RADEON_RB2D_DSTCACHE_CTLSTAT) &
+			RADEON_RB2D_DC_BUSY) && i <= RADEON_TIMEOUT) {
 			i++;
 		}
 	}
