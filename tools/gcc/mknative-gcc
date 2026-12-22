@@ -471,7 +471,7 @@ __EOF__
 			sed -i -E -e "s,$_srcquoted,/usr/src,g" \
 				  -e 's/ --with-(isl|mpc|mpfr|gmp)(-lib|-include)?=[^ "]*//g' \
 				  -e 's/ --with-sysroot=[^ "]*//g' \
-				  -e 's/--build=[^ ]+ --host=([^ ]+)/--build=\1 --host=\1/' \
+				  -e 's/--build=[^ ]+ --host=([^ "]+)/--build=\1 --host=\1/' \
 				$_OUTDIR/usr.bin/$_subdir/arch/$_MACHINE_ARCH/$f.h
 		fi
 	done
