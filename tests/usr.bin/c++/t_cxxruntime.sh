@@ -214,7 +214,7 @@ EOF
 	    c++ -pg -o hello test.cpp -L. -ltest
 
 	case $(uname -p) in
-	*arm*|mips*|powerpc*|sparc|vax)
+	mips*|powerpc*|sparc|vax)
 		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
 		;;
 	esac
