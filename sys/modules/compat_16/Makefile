@@ -22,6 +22,11 @@ COPTS.compat_16_sigreturn14.s+=	${CPPFLAGS} -I. -x assembler-with-cpp
 .if ${MACHINE_CPU} == "powerpc"
 COMPAT_MACHDEP_SRCS+=	sigcode.S
 .endif
+.if ${MACHINE_CPU} == "arm"
+.include "../Makefile.assym"
+
+COMPAT_MACHDEP_SRCS+=	sigcode.S
+.endif
 
 .include "../Makefile.compat"
 

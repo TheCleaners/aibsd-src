@@ -36,7 +36,9 @@
 RCSID("$NetBSD: sigcode.S,v 1.8 2005/12/11 12:16:41 christos Exp $")
 
 #include "assym.h"
+#ifdef _KERNEL_OPT
 #include "opt_compat_netbsd.h"
+#endif
 #include <sys/syscall.h>
 
 #ifdef COMPAT_16
