@@ -23,6 +23,12 @@
 #ifndef _AVX10_2COPYINTRIN_H_INCLUDED
 #define _AVX10_2COPYINTRIN_H_INCLUDED
 
+#if !defined(__AVX10_2__)
+#pragma GCC push_options
+#pragma GCC target("avx10.2")
+#define __DISABLE_AVX10_2__
+#endif /* __AVX10_2__ */
+
 extern __inline __m128i __attribute__((__gnu_inline__, __always_inline__, __artificial__))
 _mm_move_epi32 (__m128i __A)
 {
@@ -34,5 +40,10 @@ _mm_move_epi16 (__m128i __A)
 {
   return _mm_set_epi16 (0, 0, 0, 0, 0, 0, 0, ((__v8hi) __A)[0]);
 }
+
+#ifdef __DISABLE_AVX10_2__
+#undef __DISABLE_AVX10_2__
+#pragma GCC pop_options
+#endif /* __DISABLE_AVX10_2__ */
 
 #endif /* _AVX10_2COPYINTRIN_H_INCLUDED */
