@@ -65,7 +65,7 @@ CPPFLAGS+=	-DBASE_VERSION=\"${G_version}\"
 .include <bsd.lib.mk>
 
 .PATH:	${DIST}/lto-plugin ${DIST}/libiberty
-COPTS.lto-plugin.c+= -Wno-missing-prototypes
+COPTS.lto-plugin.c+= -Wno-missing-prototypes -Wno-error=discarded-qualifiers
 
 .else
 .include <bsd.prog.mk> # do nothing

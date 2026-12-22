@@ -35,6 +35,8 @@ CLEANFILES+=	elf32-target.h elf64-target.h targmatch.h \
 .include <bsd.lib.mk>
 
 COPTS+=         -Wno-stack-protector
+# Upstream prints time stamps with ctime.
+COPTS+=		-Wno-error=deprecated-declarations
 
 ${OBJS} ${SOBJS}: elf32-target.h elf64-target.h
 targets.o targets.pico: targmatch.h Makefile

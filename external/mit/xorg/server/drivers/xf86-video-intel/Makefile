@@ -219,6 +219,8 @@ CWARNFLAGS.clang+=	-Wno-parentheses -Wno-tautological-compare \
 			-Wno-empty-body -Wno-error
 
 COPTS+=	-fcommon
+# regparm is for i386; elsewhere GCC ignores it and says so.
+COPTS+=	${${ACTIVE_CC} == "gcc" && ${MACHINE_ARCH} != "i386":? -Wno-error=attributes :}
 
 COPTS.sna_display.c+=	-Wno-stack-protector
 COPTS.sna_threads.c+=	-Wno-stack-protector
