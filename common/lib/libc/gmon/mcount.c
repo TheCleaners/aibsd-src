@@ -90,7 +90,12 @@ __RCSID("$NetBSD: mcount.c,v 1.18 2024/02/23 13:32:28 christos Exp $");
 #endif
 
 #if defined(_REENTRANT) && !defined(_RUMPKERNEL)
-extern thread_key_t _gmonkey;
+/*
+ * The thread's own counts.  A thread-local variable and not a key: setting
+ * a key takes a lock, which the function being entered may hold.
+ */
+extern __dso_hidden __thread struct gmonparam *_gmonself
+    __attribute__((__tls_model__("initial-exec")));
 extern struct gmonparam _gmondummy;
 struct gmonparam *_m_gmon_alloc(void);
 #endif
@@ -140,17 +145,14 @@ _MCOUNT_DECL(u_long frompc, u_long selfpc)
 
 #if defined(_REENTRANT) && !defined(_KERNEL) && !defined(_RUMPKERNEL)
 	if (__isthreaded) {
-		/* prevent re-entry via thr_getspecific */
 		if (_gmonparam.state != GMON_PROF_ON)
 			return;
-		_gmonparam.state = GMON_PROF_BUSY;
-		p = thr_getspecific(_gmonkey);
+		p = _gmonself;
 		if (p == NULL) {
 			/* Prevent recursive calls while allocating */
-			thr_setspecific(_gmonkey, &_gmondummy);
+			_gmonself = &_gmondummy;
 			p = _m_gmon_alloc();
 		}
-		_gmonparam.state = GMON_PROF_ON;
 	} else
 #endif
 		p = &_gmonparam;

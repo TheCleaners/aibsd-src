@@ -28,6 +28,7 @@ TESTS_SH+=	t_ctype_abuse
 TESTS_SH+=	t_hello
 TESTS_SH+=	t_libgomp
 TESTS_SH+=	t_libm_cabs
+TESTS_SH+=	t_profile_threads
 TESTS_SH+=	t_pthread_abuse
 TESTS_SH+=	t_stdckdint
 

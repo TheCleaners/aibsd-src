@@ -96,8 +96,10 @@ struct gmonparam _gmonparam = { .state = GMON_PROF_OFF };
 struct gmonparam *_gmonfree;
 struct gmonparam *_gmoninuse;
 mutex_t _gmonlock = MUTEX_INITIALIZER;
-thread_key_t _gmonkey;
-struct gmonparam _gmondummy;
+static thread_key_t _gmonkey;	/* only for its destructor */
+struct gmonparam _gmondummy = { .state = GMON_PROF_BUSY };
+__dso_hidden __thread struct gmonparam *_gmonself
+    __attribute__((__tls_model__("initial-exec")));
 #endif
 
 static u_int	s_scale;
@@ -182,7 +184,6 @@ monstartup(u_long lowpc, u_long highpc)
 		s_scale = SCALE_1_TO_1;
 
 #ifdef _REENTRANT
-	_gmondummy.state = GMON_PROF_BUSY;
 	thr_keycreate(&_gmonkey, _m_gmon_destructor);
 #endif
 	moncontrol(1);
@@ -194,10 +195,8 @@ _m_gmon_destructor(void *arg)
 {
 	struct gmonparam *p = arg, *q, **prev;
 
-	if (p == &_gmondummy)
-		return;
-
-	thr_setspecific(_gmonkey, &_gmondummy);
+	/* The thread is exiting: count no more. */
+	_gmonself = &_gmondummy;
 
 	mutex_lock(&_gmonlock);
 	/* XXX eww, linear list traversal. */
@@ -211,8 +210,6 @@ _m_gmon_destructor(void *arg)
 	p->kcount = (u_short *)(void *)_gmonfree;
 	_gmonfree = p;
 	mutex_unlock(&_gmonlock);
-
-	thr_setspecific(_gmonkey, NULL);
 }
 
 struct gmonparam *
@@ -234,6 +231,8 @@ _m_gmon_alloc(void)
 			__alignof(*_gmonparam.froms) + _gmonparam.fromssize +
 			__alignof(*_gmonparam.tos) + _gmonparam.tossize),
 		    PROT_READ|PROT_WRITE, MAP_ANON|MAP_PRIVATE, -1, (off_t)0);
+		if (cp == MAP_FAILED)
+			return &_gmondummy;
 
 		GMON_ALLOC(cp, p, sizeof(*p));
 		*p = _gmonparam;
@@ -252,6 +251,7 @@ _m_gmon_alloc(void)
 	}
 	mutex_unlock(&_gmonlock);
 	thr_setspecific(_gmonkey, p);
+	_gmonself = p;
 
 	return p;
 }
