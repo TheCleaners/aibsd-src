@@ -903,7 +903,7 @@ clean(struct lfs *fs)
 {
 	struct buf *bp;
 	SEGUSE *sup;
-	int sn, maxsn, nclean, nready, nempty, nerror, nzero, again, target;
+	int sn, maxsn, nclean, nready, nempty, nerror, nzero __unused, again, target;
 	long prio, maxprio, maxeprio, thresh;
 	long (*func)(struct lfs *, int, SEGUSE *);
 	uint32_t __debugused segflags = 0;

@@ -4416,13 +4416,12 @@ sctp_handle_forward_tsn(struct sctp_tcb *stcb,
 	struct sctp_strseq *stseq;
 	struct sctp_association *asoc;
 	u_int32_t new_cum_tsn, gap, back_out_htsn;
-	unsigned int i, cnt_gone, fwd_sz, cumack_set_flag, m_size;
+	unsigned int i, fwd_sz, cumack_set_flag, m_size;
 	struct sctp_stream_in *strm;
 	struct sctp_tmit_chunk *chk, *at;
 
 	cumack_set_flag = 0;
 	asoc = &stcb->asoc;
-	cnt_gone = 0;
 	if ((fwd_sz = ntohs(fwd->ch.chunk_length)) < sizeof(struct sctp_forward_tsn_chunk)) {
 #ifdef SCTP_DEBUG
 		if (sctp_debug_on & SCTP_DEBUG_INDATA1) {
@@ -4551,7 +4550,6 @@ sctp_handle_forward_tsn(struct sctp_tcb *stcb,
 				}
 				asoc->size_on_reasm_queue -= chk->send_size;
 				asoc->cnt_on_reasm_queue--;
-				cnt_gone++;
 
 				/* Clear up any stream problem */
 				if ((chk->rec.data.rcv_flags & SCTP_DATA_UNORDERED) !=
@@ -4610,7 +4608,7 @@ sctp_handle_forward_tsn(struct sctp_tcb *stcb,
 	}
 	if (asoc->fragmented_delivery_inprogress) {
 		/*
-		 * Ok we removed cnt_gone chunks in the PD-API queue that
+		 * Ok we removed chunks in the PD-API queue that
 		 * were being delivered. So now we must turn off the
 		 * flag.
 		 */

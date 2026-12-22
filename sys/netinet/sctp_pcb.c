@@ -2004,7 +2004,7 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate)
 	struct inpcb *ip_pcb;
 	struct socket *so;
 	struct sctp_socket_q_list *sq;
-	int s, cnt;
+	int s;
 	struct rtentry *rt;
 
 	s = splsoftnet();
@@ -2147,7 +2147,6 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate)
 	 * the macro here since le_next will get freed as part of the
 	 * sctp_free_assoc() call.
 	 */
-	cnt = 0;
 	for ((asoc = LIST_FIRST(&inp->sctp_asoc_list)); asoc != NULL;
 	     asoc = nasoc) {
 		nasoc = LIST_NEXT(asoc, sctp_tcblist);
@@ -2166,7 +2165,6 @@ sctp_inpcb_free(struct sctp_inpcb *inp, int immediate)
 			}
 			sctp_send_abort_tcb(asoc, op_err);
 		}
-		cnt++;
 		/*
 		 * sctp_free_assoc() will call sctp_inpcb_free(),
 		 * if SCTP_PCB_FLAGS_SOCKET_GONE set.

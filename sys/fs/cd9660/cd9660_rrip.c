@@ -59,7 +59,7 @@ __KERNEL_RCSID(0, "$NetBSD: cd9660_rrip.c,v 1.19 2026/05/05 08:39:45 mrg Exp $")
 #include <fs/cd9660/iso_rrip.h>
 
 typedef struct {
-	char type[2];
+	char type[2] __nonstring;
 	int (*func)(void *, ISO_RRIP_ANALYZE *);
 	void (*func2)(void *, ISO_RRIP_ANALYZE *);
 	int result;

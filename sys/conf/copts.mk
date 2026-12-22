@@ -28,6 +28,10 @@ COPTS.in6_pcb.c+=	${CC_WNO_RETURN_LOCAL_ADDR}
 COPTS.magma.c+=		${CC_WNO_MAYBE_UNINITIALIZED}
 .endif
 
+.if defined(HAVE_GCC) && ${HAVE_GCC} >= 16 && ${ACTIVE_CC} == "gcc"
+COPTS.sctp_usrreq.c+=	-Wno-error=unused-but-set-variable
+.endif
+
 # Some of these indicate a potential GCC bug:
 #   https://gcc.gnu.org/bugzilla/show_bug.cgi?id=110878
 .if defined(HAVE_GCC) && ${HAVE_GCC} >= 12 && ${ACTIVE_CC} == "gcc" && \

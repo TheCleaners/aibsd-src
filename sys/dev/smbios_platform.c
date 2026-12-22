@@ -48,7 +48,7 @@ __KERNEL_RCSID(0, "$NetBSD: smbios_platform.c,v 1.3 2026/10/19 18:26:40 skrll Ex
 static int platform_dminode = CTL_EOL;
 
 void		platform_init(void);	/* XXX */
-static void	platform_add(struct smbtable *, const char *, int);
+static void	platform_add(struct smbtable *, const char *, int) __noinline;
 static void	platform_add_word(struct smbtable *, const char *, uint16_t,
 				const char *);
 static void	platform_add_date(struct smbtable *, const char *, int);

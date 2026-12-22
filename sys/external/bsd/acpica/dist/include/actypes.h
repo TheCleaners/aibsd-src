@@ -542,7 +542,7 @@ typedef UINT64                          ACPI_INTEGER;
 
 /* Use a union to align  string s to type t */
 #define ACPI_ALIGNED_STR_UNION(t, s)	\
-    (&((const union { char _s[sizeof(t)]; t _t; }){ s }._t))
+    (&((const union { char _s[sizeof(t)] ACPI_NONSTRING; t _t; }){ s }._t))
 
 /* Pointer manipulation */
 

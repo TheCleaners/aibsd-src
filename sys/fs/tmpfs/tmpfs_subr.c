@@ -492,13 +492,11 @@ tmpfs_free_dirent(tmpfs_mount_t *tmp, tmpfs_dirent_t *de)
  * => Increases link count on the associated node.
  * => Increases link count on directory node if our node is VDIR.
  * => It is caller's responsibility to check for the LINK_MAX limit.
- * => Triggers kqueue events here.
  */
 void
 tmpfs_dir_attach(tmpfs_node_t *dnode, tmpfs_dirent_t *de, tmpfs_node_t *node)
 {
 	vnode_t *dvp = dnode->tn_vnode;
-	int events = NOTE_WRITE;
 
 	KASSERT(dvp != NULL);
 	KASSERT(VOP_ISLOCKED(dvp));
@@ -534,7 +532,6 @@ tmpfs_dir_attach(tmpfs_node_t *dnode, tmpfs_dirent_t *de, tmpfs_node_t *node)
 		/* Increase the link count of parent. */
 		KASSERT(dnode->tn_links < LINK_MAX);
 		dnode->tn_links++;
-		events |= NOTE_LINK;
 
 		TMPFS_VALIDATE_DIR(node);
 	}
@@ -546,7 +543,6 @@ tmpfs_dir_attach(tmpfs_node_t *dnode, tmpfs_dirent_t *de, tmpfs_node_t *node)
  *
  * => Decreases link count on the associated node.
  * => Decreases the link count on directory node, if our node is VDIR.
- * => Triggers kqueue events here.
  *
  * => Note: dvp and vp may be NULL only if called by tmpfs_unmount().
  */

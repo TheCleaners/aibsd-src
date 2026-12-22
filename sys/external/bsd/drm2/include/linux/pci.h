@@ -443,7 +443,8 @@ pci_ignore_hotplug(struct pci_dev *pdev)
  * resize its BAR, which NetBSD cannot yet do).
  */
 #define	pci_bus_for_each_resource(bus, res, i)				      \
-	for ((void)(bus), (i) = 0, (res) = NULL; (res) != NULL; (i)++)
+	for ((void)(bus), (i) = 0, (res) = NULL;			      \
+	    (void)(i), (res) != NULL; (i)++)
 
 /* The NetBSD side: a cfattach's softc and methods.  */
 struct linux_pci_softc {

@@ -1517,7 +1517,7 @@ cas_pint(struct cas_softc *sc)
 {
 	bus_space_tag_t t = sc->sc_memt;
 	bus_space_handle_t seb = sc->sc_memh;
-	uint32_t status;
+	uint32_t status __unused;
 
 	status = bus_space_read_4(t, seb, CAS_MII_INTERRUP_STATUS);
 	status |= bus_space_read_4(t, seb, CAS_MII_INTERRUP_STATUS);

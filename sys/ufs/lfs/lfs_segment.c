@@ -193,7 +193,6 @@ lfs_vflush(struct vnode *vp)
 	struct segment *sp;
 	struct buf *bp, *nbp;
 	int error;
-	int flushed;
 	int relock;
 
 	ip = VTOI(vp);
@@ -300,10 +299,8 @@ lfs_vflush(struct vnode *vp)
 	}
 	sp = fs->lfs_sp;
 
-	flushed = 0;
 	if (VPISEMPTY(vp)) {
 		lfs_writevnodes(fs, vp->v_mount, sp, VN_EMPTY);
-		++flushed;
 	} else if (lfs_dostats) {
 		if (!VPISEMPTY(vp) || (VTOI(vp)->i_state & IN_ALLMOD))
 			++lfs_stats.vflush_invoked;
@@ -469,7 +466,6 @@ lfs_writevnodes(struct lfs *fs, struct mount *mp, struct segment *sp, int op)
 	struct vnode *vp;
 	struct vnode_iterator *marker;
 	struct lfs_writevnodes_ctx ctx;
-	int inodes_written = 0;
 	int error = 0;
 
 	/*
@@ -528,7 +524,6 @@ lfs_writevnodes(struct lfs *fs, struct mount *mp, struct segment *sp, int op)
 				}
 			}
 			(void) lfs_writeinode(fs, sp, ip);
-			inodes_written++;
 		}
 		vrele(vp);
 	}

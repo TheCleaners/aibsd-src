@@ -807,22 +807,17 @@ neo_trigger_input(void *addr, void *start, void *end, int blksize,
     void (*intr)(void *), void *arg, const audio_params_t *param)
 {
 	struct neo_softc *sc;
-	int ssz;
 
 	sc = addr;
 	sc->rintr = intr;
 	sc->rarg = arg;
-
-	ssz = (param->precision == 16) ? 2 : 1;
-	if (param->channels == 2)
-		ssz <<= 1;
 
 	sc->rbufsize = ((char*)end - (char *)start);
 	sc->rblksize = blksize;
 	sc->rwmark = blksize;
 
 	/*
-	 * XXX Doesn't it need to subtract ssz from BUFFER_END like
+	 * XXX Doesn't it need to subtract a frame from BUFFER_END like
 	 * trigger_output()?
 	 */
 	nm_wr_4(sc, NM_RBUFFER_START, sc->rbuf);

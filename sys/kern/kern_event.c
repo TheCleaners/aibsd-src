@@ -2237,8 +2237,8 @@ kqueue_printit(struct kqueue *kq, bool full, void (*pr)(const char *, ...))
 		}
 	}
 	if (count != KQ_COUNT(kq)) {
-		(*pr)("  !!! count(%u) != KQ_COUNT(%u)\n",
-		    count, KQ_COUNT(kq));
+		(*pr)("  !!! count(%u) != KQ_COUNT(%u), nmarker=%d\n",
+		    count, KQ_COUNT(kq), nmarker);
 	}
 }
 #endif /* DDB */

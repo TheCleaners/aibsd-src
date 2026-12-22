@@ -23,4 +23,6 @@ ARMV:= 0
 CPPFLAGS+=	-D__HAVE_CPU_COUNTER
 .endif
 
+CPPFLAGS+=	-Wno-unknown-pragmas
+
 .include <bsd.kmodule.mk>

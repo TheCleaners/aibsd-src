@@ -280,7 +280,7 @@ acpimcfg_probe(struct acpi_softc *sc)
 	ACPI_MCFG_ALLOCATION *ama;
 	ACPI_STATUS status;
 	uint32_t offset;
-	int i, nsegs;
+	int nsegs;
 
 	if (acpi_sc != NULL)
 		panic("acpi_sc != NULL");
@@ -295,8 +295,7 @@ acpimcfg_probe(struct acpi_softc *sc)
 	nsegs = 0;
 	offset = sizeof(ACPI_TABLE_MCFG);
 	ama = ACPI_ADD_PTR(ACPI_MCFG_ALLOCATION, mcfg, offset);
-	for (i = 0; offset + sizeof(ACPI_MCFG_ALLOCATION) <=
-	    mcfg->Header.Length; i++) {
+	while (offset + sizeof(ACPI_MCFG_ALLOCATION) <= mcfg->Header.Length) {
 		aprint_debug_dev(sc->sc_dev,
 		    "MCFG: segment %d, bus %d-%d, address 0x%016" PRIx64 "\n",
 		    ama->PciSegment, ama->StartBusNumber, ama->EndBusNumber,
