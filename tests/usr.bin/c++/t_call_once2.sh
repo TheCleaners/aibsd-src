@@ -127,7 +127,6 @@ EOF
 }
 
 call_once2_profile_body() {
-	atf_expect_fail "profiling option doesn't work with shared libraries"
 	cat > test.cpp << EOF
 #include <mutex>
 #include <thread>
@@ -164,7 +163,6 @@ EOF
 }
 
 call_once2_profile_32_body() {
-	atf_expect_fail "profiling option doesn't work now"
 	# check whether this arch is 64bit
 	if ! c++ -dM -E - < /dev/null | fgrep -q _LP64; then
 		atf_skip "this is not a 64 bit architecture"
@@ -205,7 +203,6 @@ int main(void) {
 EOF
 	atf_check -s exit:0 -o ignore -e ignore c++ -m32 -pg -o call_once2 test.cpp -pthread
 	atf_check -s exit:0 -o inline:"hello, world!\n" ./call_once2
-	atf_expect_fail "The combination of 32-bit and profiling should be fail"
 }
 
 call_once2_pic_body() {

@@ -283,12 +283,6 @@ EOF
 	atf_check -s exit:0 -o ignore -e ignore \
 	    c++ -m32 -pg -o call_once test.cpp -L. -ltest -pthread
 
-	case $(uname -p) in
-	x86_64)
-		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
-		;;
-	esac
-
 	export LD_LIBRARY_PATH=.
 	atf_check -s exit:0 -o inline:"hello, world!\n" ./call_once
 }

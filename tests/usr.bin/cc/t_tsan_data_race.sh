@@ -60,6 +60,7 @@ data_race_pie_head() {
 data_race_body(){
 	cat > test.c << EOF
 #include <pthread.h>
+#include <unistd.h>
 int GlobalData; pthread_barrier_t barrier;
 void *Thread(void *a) { pthread_barrier_wait(&barrier); GlobalData = 42; return 0; }
 int main() {
@@ -67,6 +68,7 @@ int main() {
   pthread_barrier_init(&barrier, NULL, 2);
   pthread_create(&t, NULL, Thread, NULL);
   pthread_barrier_wait(&barrier);
+  usleep(20000);	/* TSan can miss writes at the same instant. */
   GlobalData = 43;
   pthread_join(t, NULL);
   return 0;
@@ -82,6 +84,7 @@ data_race_profile_body(){
 	atf_expect_fail "PR toolchain/55760"
 	cat > test.c << EOF
 #include <pthread.h>
+#include <unistd.h>
 int GlobalData; pthread_barrier_t barrier;
 void *Thread(void *a) { pthread_barrier_wait(&barrier); GlobalData = 42; return 0; }
 int main() {
@@ -89,6 +92,7 @@ int main() {
   pthread_barrier_init(&barrier, NULL, 2);
   pthread_create(&t, NULL, Thread, NULL);
   pthread_barrier_wait(&barrier);
+  usleep(20000);	/* TSan can miss writes at the same instant. */
   GlobalData = 43;
   pthread_join(t, NULL);
   return 0;
@@ -110,6 +114,7 @@ EOF
 
 	cat > pic.c << EOF
 #include <pthread.h>
+#include <unistd.h>
 int GlobalData; pthread_barrier_t barrier;
 void *Thread(void *a) { pthread_barrier_wait(&barrier); GlobalData = 42; return 0; }
 int help(int argc) {
@@ -117,6 +122,7 @@ int help(int argc) {
   pthread_barrier_init(&barrier, NULL, 2);
   pthread_create(&t, NULL, Thread, NULL);
   pthread_barrier_wait(&barrier);
+  usleep(20000);	/* TSan can miss writes at the same instant. */
   GlobalData = 43;
   pthread_join(t, NULL);
   return 0;
@@ -138,6 +144,7 @@ data_race_pie_body(){
 	fi
 	cat > test.c << EOF
 #include <pthread.h>
+#include <unistd.h>
 int GlobalData; pthread_barrier_t barrier;
 void *Thread(void *a) { pthread_barrier_wait(&barrier); GlobalData = 42; return 0; }
 int main() {
@@ -145,6 +152,7 @@ int main() {
   pthread_barrier_init(&barrier, NULL, 2);
   pthread_create(&t, NULL, Thread, NULL);
   pthread_barrier_wait(&barrier);
+  usleep(20000);	/* TSan can miss writes at the same instant. */
   GlobalData = 43;
   pthread_join(t, NULL);
   return 0;

@@ -207,11 +207,6 @@ static_destructor_pic_profile_32_body() {
 	mktest pic
 	mkmain pic
 	cclib -m32 -pg 
-	case $(uname -p) in
-	x86_64)
-		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
-		;;
-	esac
 	ccmain -m32 -pg -L${PWD} -Wl,-R${PWD} -lpic
 }
 
