@@ -2,7 +2,7 @@
 /* Generated from: NetBSD: mknative-gcc,v 1.126 2026/02/09 06:12:38 mrg Exp  */
 /* Generated from: NetBSD: mknative.common,v 1.16 2018/04/15 15:13:37 christos Exp  */
 
-#define BUILDING_GCC_MAJOR 14
-#define BUILDING_GCC_MINOR 4
+#define BUILDING_GCC_MAJOR 16
+#define BUILDING_GCC_MINOR 2
 #define BUILDING_GCC_PATCHLEVEL 0
 #define BUILDING_GCC_VERSION (BUILDING_GCC_MAJOR * 1000 + BUILDING_GCC_MINOR)

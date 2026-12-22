@@ -80,6 +80,10 @@
    don't. */
 #define HAVE_DECL_STRNLEN 1
 
+/* Define to 1 if you have the declaration of `strtoull', and to 0 if you
+   don't. */
+#define HAVE_DECL_STRTOULL 1
+
 /* Define to 1 if you have the declaration of `vasprintf', and to 0 if you
    don't. */
 #define HAVE_DECL_VASPRINTF 1
@@ -263,7 +267,7 @@
 /* #undef HAVE_WINDOWS_H */
 
 /* Define to 1 if zstd is enabled. */
-/* #undef HAVE_ZSTD */
+#define HAVE_ZSTD 1
 
 /* Define to the sub-directory in which libtool stores uninstalled libraries.
    */
@@ -279,7 +283,7 @@
 #define PACKAGE_NAME "bfd"
 
 /* Define to the full name and version of this package. */
-#define PACKAGE_STRING "bfd 2.45.50"
+#define PACKAGE_STRING "bfd 2.47.50"
 
 /* Define to the one symbol short name of this package. */
 #define PACKAGE_TARNAME "bfd"
@@ -288,7 +292,7 @@
 #define PACKAGE_URL ""
 
 /* Define to the version of this package. */
-#define PACKAGE_VERSION "2.45.50"
+#define PACKAGE_VERSION "2.47.50"
 
 /* The size of `int', as computed by sizeof. */
 #define SIZEOF_INT 4
@@ -309,7 +313,7 @@
 #define STDC_HEADERS 1
 
 /* If the compiler supports a TLS storage class, define it to that here */
-#define TLS _Thread_local
+#define TLS thread_local
 
 /* Name of host specific header file to include in trad-core.c. */
 /* #undef TRAD_HEADER */
@@ -352,7 +356,7 @@
 
 
 /* Version number of package */
-#define VERSION "2.45.50"
+#define VERSION "2.47.50"
 
 /* Define WORDS_BIGENDIAN to 1 if your processor stores words with the most
    significant byte first (like Motorola and SPARC, unlike Intel). */
