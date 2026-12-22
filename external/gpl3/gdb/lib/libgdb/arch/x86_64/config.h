@@ -115,6 +115,12 @@
    the CoreFoundation framework. */
 /* #undef HAVE_CFPREFERENCESCOPYAPPVALUE */
 
+/* Define if cfsetispeed/cfsetospeed accept arbitrary baud rates. */
+#define HAVE_CFSETSPEED_ARBITRARY 1
+
+/* Define to 1 if you have the `clearenv' function. */
+/* #undef HAVE_CLEARENV */
+
 /* Define if compiling support to gdb compile. */
 #define HAVE_COMPILE 1
 
@@ -214,7 +220,7 @@
 /* #undef HAVE_FPREGSET_T */
 
 /* Define to 1 if you have the `getauxval' function. */
-/* #undef HAVE_GETAUXVAL */
+#define HAVE_GETAUXVAL 1
 
 /* Define to 1 if you have the `getgid' function. */
 #define HAVE_GETGID 1
@@ -243,14 +249,14 @@
 /* Define if Guile interpreter is being linked in. */
 /* #undef HAVE_GUILE */
 
-/* Define if Guile supports manual finalization. */
-/* #undef HAVE_GUILE_MANUAL_FINALIZATION */
-
 /* Define if you have the iconv() function and it works. */
 #define HAVE_ICONV 1
 
 /* Define to 1 if you have the `iconvlist' function. */
 /* #undef HAVE_ICONVLIST */
+
+/* Define to 1 if you have the `init_extended_pair' function. */
+/* #undef HAVE_INIT_EXTENDED_PAIR */
 
 /* Define to 1 if you have the <inttypes.h> header file. */
 #define HAVE_INTTYPES_H 1
@@ -267,8 +273,8 @@
 /* Define if your <locale.h> file defines LC_MESSAGES. */
 #define HAVE_LC_MESSAGES 1
 
-/* Define if you have the babeltrace library. */
-/* #undef HAVE_LIBBABELTRACE */
+/* Define to 1 if you have the `atomic' library (-latomic). */
+/* #undef HAVE_LIBATOMIC */
 
 /* Define if libbacktrace is being used. */
 #define HAVE_LIBBACKTRACE 1
@@ -426,9 +432,6 @@
 /* Define to 1 if you have the `sbrk' function. */
 #define HAVE_SBRK 1
 
-/* Define to 1 if you have the `scm_new_smob' function. */
-/* #undef HAVE_SCM_NEW_SMOB */
-
 /* Define to 1 if you have the `setlocale' function. */
 #define HAVE_SETLOCALE 1
 
@@ -521,6 +524,9 @@
 
 /* Define to 1 if `st_blocks' is a member of `struct stat'. */
 #define HAVE_STRUCT_STAT_ST_BLOCKS 1
+
+/* Define to 1 if `c_ospeed' is a member of `struct termios'. */
+#define HAVE_STRUCT_TERMIOS_C_OSPEED 1
 
 /* Define to 1 if `td_pcb' is a member of `struct thread'. */
 /* #undef HAVE_STRUCT_THREAD_TD_PCB */
@@ -625,7 +631,7 @@
 #define HAVE_XML_STOPPARSER 1
 
 /* Define to 1 if zstd is enabled. */
-/* #undef HAVE_ZSTD */
+#define HAVE_ZSTD 1
 
 /* Define to 1 if your system has the _etext variable. */
 #define HAVE__ETEXT 1
@@ -652,9 +658,6 @@
 /* Define to the sub-directory in which libtool stores uninstalled libraries.
    */
 #define LT_OBJDIR ".libs/"
-
-/* defined if mdebug format was requested. */
-#define MDEBUG_FORMAT_AVAILABLE 1
 
 /* Name of this package. */
 #define PACKAGE "gdb"
@@ -714,6 +717,9 @@
 
 /* Define if the python directory should be relocated when GDB is moved. */
 /* #undef PYTHON_PATH_RELOCATABLE */
+
+/* Define if GDB should be built against the Python limited C API. */
+/* #undef Py_LIMITED_API */
 
 /* Relocated directory for source files. */
 /* #undef RELOC_SRCDIR */

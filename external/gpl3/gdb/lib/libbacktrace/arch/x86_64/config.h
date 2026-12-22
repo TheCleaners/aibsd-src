@@ -116,7 +116,7 @@
 #define HAVE_ZLIB 1
 
 /* Define if -lzstd is available. */
-/* #undef HAVE_ZSTD */
+#define HAVE_ZSTD 1
 
 /* Define to the sub-directory in which libtool stores uninstalled libraries.
    */
