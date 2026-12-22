@@ -11,4 +11,7 @@ _EXTERNAL_GPL3_GCC_LIB_MAKEFILE_INC_=1
 
 WARNS=1
 
+# The dialect that GCC builds its libraries in: the default of 16.
+CSTD=	gnu23
+
 .endif

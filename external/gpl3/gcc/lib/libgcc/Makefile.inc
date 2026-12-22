@@ -35,6 +35,9 @@ G_LIB2_DIVMOD_FUNCS:=	${NG_LIB2_DIVMOD_FUNCS}
 
 UNSUPPORTED_COMPILER.clang=	# defined
 
+# As ../Makefile.inc
+CSTD=		gnu23
+
 DIST=		${GCCDIST}
 GNUHOSTDIST=	${DIST}
 GCCARCH=	${GCC_SUBDIR}/usr.bin/gcc/arch/${LIBGCC_MACHINE_ARCH}
