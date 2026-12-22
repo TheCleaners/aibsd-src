@@ -38,6 +38,7 @@
 
 #include <atf-c.h>
 #include <fenv.h>
+#include <float.h>
 #include <stdint.h>
 
 #define	FLAGS	(FE_ALL_EXCEPT)
@@ -193,6 +194,40 @@ setfpcr(uint64_t v)
 	__asm volatile("msr fpcr, %0" : : "r"(v));
 }
 #endif
+#if defined(__arm__) && defined(__ARM_FP)
+static uint32_t
+getfpscr(void)
+{
+	uint32_t v;
+
+	__asm volatile("vmrs %0, fpscr" : "=r"(v));
+	return v;
+}
+static void
+setfpscr(uint32_t v)
+{
+
+	__asm volatile("vmsr fpscr, %0" : : "r"(v));
+}
+#endif
+
+ATF_TC(default_subnormals);
+ATF_TC_HEAD(default_subnormals, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "the default environment is the one a program starts with, "
+	    "and has subnormal numbers");
+}
+ATF_TC_BODY(default_subnormals, tc)
+{
+	volatile double min = DBL_MIN, half;
+
+	half = min / 2;
+	ATF_CHECK_MSG(half > 0, "at the start: %a", half);
+	ATF_REQUIRE_EQ(fesetenv(FE_DFL_ENV), 0);
+	half = min / 2;
+	ATF_CHECK_MSG(half > 0, "FE_DFL_ENV: %a", half);
+}
 
 ATF_TC(hardware_modes);
 ATF_TC_HEAD(hardware_modes, tc)
@@ -202,7 +237,7 @@ ATF_TC_HEAD(hardware_modes, tc)
 }
 ATF_TC_BODY(hardware_modes, tc)
 {
-	femode_t m;
+	femode_t m __unused;
 	int n = 0;
 
 	fesetmode(FE_DFL_MODE);
@@ -240,6 +275,17 @@ ATF_TC_BODY(hardware_modes, tc)
 	fesetmode(FE_DFL_MODE);
 	n++;
 #endif
+#if defined(__arm__) && defined(__ARM_FP)
+	/* FPSCR.FZ (bit 24). */
+	setfpscr(getfpscr() | (1u << 24));
+	fegetmode(&m);
+	fesetmode(FE_DFL_MODE);
+	ATF_CHECK_EQ(getfpscr() & (1u << 24), 0);
+	fesetmode(&m);
+	ATF_CHECK_EQ(getfpscr() & (1u << 24), 1u << 24);
+	fesetmode(FE_DFL_MODE);
+	n++;
+#endif
 	if (n == 0)
 		atf_tc_skip("no hardware-specific mode checked on this port");
 }
@@ -251,5 +297,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, modes);
 	ATF_TP_ADD_TC(tp, trap_enables);
 	ATF_TP_ADD_TC(tp, hardware_modes);
+	ATF_TP_ADD_TC(tp, default_subnormals);
 	return atf_no_error();
 }
