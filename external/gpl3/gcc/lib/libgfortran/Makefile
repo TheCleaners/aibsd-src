@@ -129,6 +129,8 @@ COPTS.date_and_time.c+=	${CC_WNO_FORMAT_TRUNCATION}
 COPTS.in_pack_class.c+=	-Wno-error=pointer-arith
 COPTS.in_unpack_class.c+=	-Wno-error=pointer-arith
 COPTS.list_read.c+=	-Wno-error=pointer-arith
+# Prints lengths with %ld; with 32 bits they are unsigned int, as wide.
+COPTS.string_intrinsics.c+=	-Wno-error=format
 COPTS.transfer.c+=	-Wno-error=pointer-arith
 COPTS.write.c+=		-Wno-error=pointer-arith
 
