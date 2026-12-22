@@ -67,25 +67,17 @@ compat_16_netbsd32___sigreturn14(struct lwp *l,
 	return compat_16_sys___sigreturn14(l, &ua, retval);
 }
 
-static struct syscall_package compat_arm32_netbsd32_16_syscalls[] = {
-        { NETBSD32_SYS_compat_16_netbsd32___sigreturn14, 0,
-            (sy_call_t *)compat_16_netbsd32___sigreturn14 },
-	{ 0, 0, NULL }
-};
-
 void
 netbsd32_machdep_md_16_init(void)
 {
 
-	(void)syscall_establish(&emul_netbsd32,
-	    compat_arm32_netbsd32_16_syscalls);
+	/* nothing to do: the MI code establishes the system call */
 }
 
 void
 netbsd32_machdep_md_16_fini(void)
 {
 
-	(void)syscall_disestablish(&emul_netbsd32,
-	    compat_arm32_netbsd32_16_syscalls);
+	/* nothing to do */
 }
 #endif
