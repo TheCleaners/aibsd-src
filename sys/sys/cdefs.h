@@ -268,6 +268,16 @@
 #define	__noinline	/* nothing */
 #endif
 
+/* A character array that need not end with a NUL. */
+#ifdef __has_attribute
+#if __has_attribute(__nonstring__)
+#define	__nonstring	__attribute__((__nonstring__))
+#endif
+#endif
+#ifndef __nonstring
+#define	__nonstring	/* nothing */
+#endif
+
 #if __GNUC_PREREQ__(3, 0) || defined(__lint__)
 #define	__always_inline	__attribute__((__always_inline__))
 #else

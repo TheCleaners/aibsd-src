@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd September 14, 2018
+.Dd December 21, 2026
 .Dt ATTRIBUTE 3
 .Os
 .Sh NAME
@@ -43,6 +43,8 @@
 .Ic __constfunc
 .Pp
 .Ic __noinline
+.Pp
+.Ic __nonstring
 .Pp
 .Ic __unused
 .Pp
@@ -161,6 +163,14 @@ of whether the function was declared with the
 keyword.
 The attribute takes precedence over all
 other compiler options related to inlining.
+.It Ic __nonstring
+Marks a character array whose contents need not end with a
+.Dv NUL ,
+such as a field of fixed width that a name may fill.
+The compiler then does not warn when a string constant fills the array
+without room for the terminating
+.Dv NUL ,
+and warns when the array is given to a function that expects a string.
 .It Ic __unused
 Marking an unused function with the
 .Ic __unused

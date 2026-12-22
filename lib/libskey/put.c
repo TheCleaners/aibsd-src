@@ -27,7 +27,7 @@ static void insert(char *s, int x, int start, int length);
 static int wsrch(const char *w, int low, int high);
 
 /* Dictionary for integer-word translations */
-char Wp[2048][4] = {
+char Wp[2048][4] __nonstring = {
   "A",
   "ABE",
   "ACE",
