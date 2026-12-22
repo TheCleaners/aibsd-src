@@ -6193,7 +6193,7 @@ elif test x"$gcc_cv_as" != x -a x"$gcc_cv_ld" != x -a x"$gcc_cv_objdump" != x ; 
 .globl _start
         .type _start, @function
 _start:
-	.long foo
+	.dc.a foo
 	.size _start, .-_start
 	.section	.text.foo,"ax",@progbits
 	.type foo, @function
@@ -6204,7 +6204,7 @@ foo:
 .L0:
 	.long 0
 	.section	.eh_frame,"a",@progbits
-	.long .L0
+	.dc.a .L0
 EOF
   if $gcc_cv_as -o conftest.o conftest.s > /dev/null 2>&1; then
     if $gcc_cv_ld -o conftest conftest.o --entry=_start --gc-sections 2>&1 \
@@ -6221,7 +6221,7 @@ EOF
 .globl _start
         .type _start, @function
 _start:
-	.long foo
+	.dc.a foo
 	.size _start, .-_start
 	.section	.gnu.linkonce.t.foo,"ax",@progbits
 	.type foo, @function
@@ -6232,7 +6232,7 @@ foo:
 .L0:
 	.long 0
 	.section	.eh_frame,"a",@progbits
-	.long .L0
+	.dc.a .L0
 EOF
 	if $gcc_cv_as -o conftest.o conftest.s > /dev/null 2>&1; then
 	  if $gcc_cv_ld -o conftest conftest.o --entry=_start --gc-sections 2>&1 \
@@ -6275,7 +6275,7 @@ elif test x"$gcc_cv_as" != x -a x"$gcc_cv_ld" != x -a x"$gcc_cv_objdump" != x -a
 .globl _start
 	.type _start, @function
 _start:
-	.long foo
+	.dc.a foo
 	.size _start, .-_start
 	.section	.text.startup.foo,"ax",@progbits
 	.type foo, @function
@@ -6286,7 +6286,7 @@ foo:
 .L0:
 	.long 0
 	.section	.eh_frame,"a",@progbits
-	.long .L0
+	.dc.a .L0
 EOF
   if $gcc_cv_as -o conftest.o conftest.s > /dev/null 2>&1; then
     if $gcc_cv_ld -o conftest conftest.o --entry=_start --gc-sections 2>&1 \
