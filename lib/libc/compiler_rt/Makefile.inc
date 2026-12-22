@@ -300,6 +300,10 @@ GENERIC_SRCS+= \
 .endif
 GENERIC_SRCS+= \
 	clear_cache.c
+# These are in the assembler files of the other function (upstream's
+# crt_supersedes): __subsf3 in addsf3.S, __subdf3 in adddf3.S and
+# __floatundisf in floatdisf.S.
+GENERIC_SRCS:=	${GENERIC_SRCS:Nsubsf3.c:Nsubdf3.c:Nfloatundisf.c}
 # Not yet, overlaps with softfloat
 #	aeabi_dcmp.S \
 #	aeabi_fcmp.S
