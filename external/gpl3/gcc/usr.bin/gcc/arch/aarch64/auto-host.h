@@ -1623,7 +1623,7 @@
 
 /* Define if your system supports gnu indirect functions. */
 #ifndef USED_FOR_TARGET
-#define HAVE_GNU_INDIRECT_FUNCTION 0
+#define HAVE_GNU_INDIRECT_FUNCTION 1
 #endif
 
 
@@ -1782,14 +1782,14 @@
 /* Define if your linker supports garbage collection of sections in presence
    of EH frames. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_LD_EH_GC_SECTIONS */
+#define HAVE_LD_EH_GC_SECTIONS 1
 #endif
 
 
 /* Define if your linker has buggy garbage collection of sections support when
    .text.startup.foo like sections are used. */
 #ifndef USED_FOR_TARGET
-#define HAVE_LD_EH_GC_SECTIONS_BUG 1
+/* #undef HAVE_LD_EH_GC_SECTIONS_BUG */
 #endif
 
 
