@@ -115,7 +115,7 @@
 /* #undef HAVE_FPREGSET_T */
 
 /* Define to 1 if you have the `getauxval' function. */
-/* #undef HAVE_GETAUXVAL */
+#define HAVE_GETAUXVAL 1
 
 /* Define to 1 if you have the `getpagesize' function. */
 #define HAVE_GETPAGESIZE 1
@@ -275,6 +275,9 @@
 
 /* Define to 1 if `st_blocks' is a member of `struct stat'. */
 #define HAVE_STRUCT_STAT_ST_BLOCKS 1
+
+/* Define to 1 if your system has struct user_gcs. */
+/* #undef HAVE_STRUCT_USER_GCS */
 
 /* Define to 1 if you have the <sys/param.h> header file. */
 #define HAVE_SYS_PARAM_H 1
