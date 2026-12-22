@@ -1,6 +1,6 @@
 # This testcase is part of GDB, the GNU debugger.
 #
-# Copyright 2019-2025 Free Software Foundation, Inc.
+# Copyright 2019-2026 Free Software Foundation, Inc.
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -24,7 +24,7 @@ require allow_gdbserver_tests
 
 standard_testfile
 if {[build_executable "failed to prepare" $testfile $srcfile "additional_flags=--no-builtin"] == -1} {
-    return -1
+    return
 }
 
 set target_binfile [gdb_remote_download target $binfile]
@@ -88,7 +88,30 @@ foreach_with_prefix sysroot $modes {
 
 	# Test that we can stop inside a library.
 	gdb_breakpoint printf
-	gdb_test "continue" "Breakpoint $decimal.* (__)?printf.*" \
-	    "continue to printf"
+	set unsupported 0
+	gdb_test_multiple "continue" "continue to printf" {
+	    -re -wrap "Breakpoint $decimal.* (__|___ieee128_)?printf.*" {
+		pass $gdb_test_name
+	    }
+	    -re -wrap $inferior_exited_re\[^\r\n\]+ {
+		if {[istarget "powerpc64*-linux*"]} {
+		    # On ppc64, glibc without commit f05ab7c4a9
+		    # ("ldbl-128ibm-compat: Add local aliases for printf
+		    # family symbols") may have two printf breakpoint
+		    # locations, but export only one of them.  Consequently,
+		    # gdb sets a breakpoint on only one location, and there's
+		    # no guarantee that the breakpoint will trigger.
+		    xfail "$gdb_test_name (the program exited)"
+		} else {
+		    fail "$gdb_test_name (the program exited)"
+		}
+		set unsupported 1
+	    }
+	}
+    }
+
+    if {$unsupported} {
+	unsupported "printf breakpoint didn't trigger"
+	return
     }
 }

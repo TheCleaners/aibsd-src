@@ -161,19 +161,24 @@ aarch64*-*-netbsd*)
 			arch/aarch64-insn.o"
 	;;
 
+aarch64-*-mingw*)
+        # Target: MingW/aarch64
+	gdb_target_obs="aarch64-windows-tdep.o windows-tdep.o"
+        ;;
+
 alpha*-*-linux*)
 	# Target: Little-endian Alpha running Linux
-	gdb_target_obs="alpha-mdebug-tdep.o alpha-linux-tdep.o \
+	gdb_target_obs="alpha-linux-tdep.o \
 			linux-tdep.o solib-svr4.o solib-svr4-linux.o"
 	;;
 alpha*-*-netbsd* | alpha*-*-knetbsd*-gnu)
 	# Target: NetBSD/alpha
-	gdb_target_obs="alpha-mdebug-tdep.o alpha-bsd-tdep.o \
+	gdb_target_obs="alpha-bsd-tdep.o \
 			alpha-netbsd-tdep.o"
 	;;
 alpha*-*-openbsd*)
 	# Target: OpenBSD/alpha
-	gdb_target_obs="alpha-mdebug-tdep.o alpha-bsd-tdep.o \
+	gdb_target_obs="alpha-bsd-tdep.o \
 			alpha-netbsd-tdep.o alpha-obsd-tdep.o netbsd-tdep.o"
 	;;
 
@@ -372,15 +377,15 @@ iq2000-*-*)
 	gdb_target_obs="iq2000-tdep.o"
 	;;
 
-lm32-*-*)		
-	gdb_target_obs="lm32-tdep.o" 
+lm32-*-*)
+	gdb_target_obs="lm32-tdep.o"
 	;;
 
 loongarch*-*-linux*)
 	# Target: LoongArch running Linux
 	gdb_target_obs="loongarch-linux-tdep.o glibc-tdep.o \
 			linux-tdep.o solib-svr4.o solib-svr4-linux.o \
-			linux-record.o"
+			linux-record.o svr4-tls-tdep.o"
 	;;
 
 m32c-*-*)
@@ -433,7 +438,8 @@ mep-*-*)
 microblaze*-linux-*|microblaze*-*-linux*)
 	# Target: Xilinx MicroBlaze running Linux
 	gdb_target_obs="microblaze-tdep.o microblaze-linux-tdep.o solib-svr4.o \
-			solib-svr4-linux.o symfile-mem.o linux-tdep.o"
+			glibc-tdep.o solib-svr4-linux.o symfile-mem.o \
+			linux-tdep.o"
 	;;
 microblaze*-*-*)
 	# Target: Xilinx MicroBlaze running standalone
@@ -557,9 +563,9 @@ riscv*-*-freebsd*)
 
 riscv*-*-linux*)
 	# Target: Linux/RISC-V
-	gdb_target_obs="riscv-linux-tdep.o riscv-canonicalize-syscall-gen.o \
-			glibc-tdep.o linux-tdep.o solib-svr4.o solib-svr4-linux.o \
-			symfile-mem.o \
+	gdb_target_obs="riscv-linux-canonicalize-syscall-gen.o \
+			riscv-linux-tdep.o glibc-tdep.o linux-tdep.o \
+			solib-svr4.o solib-svr4-linux.o symfile-mem.o \
 			linux-record.o svr4-tls-tdep.o"
 	;;
 
@@ -681,7 +687,7 @@ tic6x-*-*linux)
 	;;
 
 tic6x-*-*)
-	# Target: TI C6X 
+	# Target: TI C6X
 	gdb_target_obs="tic6x-tdep.o"
 	;;
 

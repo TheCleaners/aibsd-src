@@ -60,6 +60,7 @@ hppa*)			gdb_host_cpu=pa ;;
 i[34567]86*)		gdb_host_cpu=i386 ;;
 loongarch*)		gdb_host_cpu=loongarch ;;
 m68*)			gdb_host_cpu=m68k ;;
+microblaze*)		gdb_host_cpu=microblaze ;;
 mips*)			gdb_host_cpu=mips ;;
 powerpc* | rs6000)	gdb_host_cpu=powerpc ;;
 sparcv9 | sparc64)	gdb_host_cpu=sparc ;;
@@ -82,6 +83,9 @@ case "${host}" in
 aarch64*-*-linux*)	gdb_host=linux ;;
 aarch64*-*-netbsd*)	gdb_host=nbsd ;;
 aarch64*-*-freebsd*)	gdb_host=fbsd ;;
+aarch64*-*-mingw*)	gdb_host=mingw64a
+			gdb_host_obs=mingw-hdep.o
+			;;
 
 alpha*-*-linux*)	gdb_host=alpha-linux ;;
 alpha*-*-netbsd* | alpha*-*-knetbsd*-gnu)
@@ -126,6 +130,8 @@ m68*-*-netbsd* | m68*-*-knetbsd*-gnu | m5407-*-netbsd*)
 m68*-*-openbsd*)	gdb_host=obsd ;;
 
 m88*-*-openbsd*)	gdb_host=obsd ;;
+
+microblaze*-*-linux*)	gdb_host=linux ;;
 
 mips*-*-linux*)		gdb_host=linux ;;
 mips*-*-netbsd* | mips*-*-knetbsd*-gnu)

@@ -1,6 +1,6 @@
 /* This testcase is part of GDB, the GNU debugger.
 
-   Copyright 2020-2025 Free Software Foundation, Inc.
+   Copyright 2020-2026 Free Software Foundation, Inc.
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -27,9 +27,23 @@ enum uchar_enum : unsigned char
   uchar_val = 128
 };
 
+enum int_enum : int
+{
+  int_three = 3,
+  int_val = 128
+};
+
+enum schar_enum : signed char
+{
+  schar_neg = -128,
+  schar_val = 127
+};
+
 int main()
 {
   int v1 = byte_val;
   int v2 = uchar_val;
-  return v1 == v2;
+  int v3 = int_val;
+  int v4 = schar_neg;
+  return v1 == v2 && v3 == v4;
 }

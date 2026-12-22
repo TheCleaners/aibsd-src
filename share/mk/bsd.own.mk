@@ -158,12 +158,10 @@ EXTERNAL_BINUTILS_SUBDIR=	/does/not/exist
 #
 # What GDB is used?
 #
-HAVE_GDB?=	1710
+HAVE_GDB?=	1810
 
-.if ${HAVE_GDB} == 1710
+.if ${HAVE_GDB} == 1810
 EXTERNAL_GDB_SUBDIR=		gdb
-.elif ${HAVE_GDB} == 1630
-EXTERNAL_GDB_SUBDIR=		gdb.old
 .else
 EXTERNAL_GDB_SUBDIR=		/does/not/exist
 .endif

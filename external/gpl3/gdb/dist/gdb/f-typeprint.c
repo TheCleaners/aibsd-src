@@ -1,6 +1,6 @@
 /* Support for printing Fortran types for GDB, the GNU debugger.
 
-   Copyright (C) 1986-2025 Free Software Foundation, Inc.
+   Copyright (C) 1986-2026 Free Software Foundation, Inc.
 
    Contributed by Motorola.  Adapted from the C version by Farooq Butt
    (fmbutt@engage.sps.mot.com).
@@ -173,12 +173,12 @@ f_language::f_type_print_varspec_suffix (struct type *type,
 	print_rank_only = true;
       else if (type_not_allocated (type))
 	print_rank_only = true;
-      else if ((TYPE_ASSOCIATED_PROP (type)
-		&& !TYPE_ASSOCIATED_PROP (type)->is_constant ())
-	       || (TYPE_ALLOCATED_PROP (type)
-		   && !TYPE_ALLOCATED_PROP (type)->is_constant ())
-	       || (TYPE_DATA_LOCATION (type)
-		   && !TYPE_DATA_LOCATION (type)->is_constant ()))
+      else if ((type->dyn_prop (DYN_PROP_ASSOCIATED)
+		&& !type->dyn_prop (DYN_PROP_ASSOCIATED)->is_constant ())
+	       || (type->dyn_prop (DYN_PROP_ALLOCATED)
+		   && !type->dyn_prop (DYN_PROP_ALLOCATED)->is_constant ())
+	       || (type->dyn_prop (DYN_PROP_DATA_LOCATION)
+		   && !type->dyn_prop (DYN_PROP_DATA_LOCATION)->is_constant ()))
 	{
 	  /* This case exist when we ptype a typename which has the dynamic
 	     properties but cannot be resolved as there is no object.  */
@@ -364,7 +364,7 @@ f_language::f_type_print_base (struct type *type, struct ui_file *stream,
       break;
 
     case TYPE_CODE_ERROR:
-      gdb_printf (stream, "%*s%s", level, "", TYPE_ERROR_NAME (type));
+      gdb_printf (stream, "%*s%s", level, "", type->error_name ());
       break;
 
     case TYPE_CODE_RANGE:
@@ -378,7 +378,7 @@ f_language::f_type_print_base (struct type *type, struct ui_file *stream,
 	 through as TYPE_CODE_INT since dbxstclass.h is so
 	 C-oriented, we must change these to "character" from "char".  */
 
-      if (strcmp (type->name (), "char") == 0)
+      if (streq (type->name (), "char"))
 	gdb_printf (stream, "%*scharacter", level, "");
       else
 	goto default_case;

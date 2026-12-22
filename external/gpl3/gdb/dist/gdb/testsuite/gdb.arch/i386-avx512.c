@@ -1,6 +1,6 @@
 /* Test program for AVX 512 registers.
 
-   Copyright 2014-2025 Free Software Foundation, Inc.
+   Copyright 2014-2026 Free Software Foundation, Inc.
 
    This file is part of GDB.
 
@@ -18,6 +18,8 @@
    along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
 
 #include "x86-cpuid.h"
+
+volatile int should_dump_core_p = 1;
 
 typedef struct
 {
@@ -232,6 +234,13 @@ main (int argc, char **argv)
       /* Move initial values from array to registers and read from ZMM regs.  */
       move_zmm_data_to_reg ();
       asm ("nop"); /* third breakpoint here  */
+
+      /* Crash for OS core file.  */
+      if (should_dump_core_p)
+	{
+	  /* Generate SIGSEGV to crash.  */
+	  *(volatile int *) 0;
+	}
 
       /* Test script incremented values,
 	 move back to array and check values.  */

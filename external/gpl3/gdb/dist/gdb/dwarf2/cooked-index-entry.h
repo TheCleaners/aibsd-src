@@ -1,6 +1,6 @@
 /* Entry in the cooked index
 
-   Copyright (C) 2022-2025 Free Software Foundation, Inc.
+   Copyright (C) 2022-2026 Free Software Foundation, Inc.
 
    This file is part of GDB.
 
@@ -44,6 +44,11 @@ enum cooked_index_flag_enum : unsigned char
   /* True if this entry was synthesized by gdb (as opposed to coming
      directly from the DWARF).  */
   IS_SYNTHESIZED = 32,
+  /* True if this is a function that has DW_AT_inline set in a way
+     that indicates it was inlined.  */
+  IS_INLINED = 64,
+  /* True if m_name.deferred has a value rather than m_name.resolved.  */
+  IS_NAME_DEFERRED = 128,
 };
 DEF_ENUM_FLAGS_TYPE (enum cooked_index_flag_enum, cooked_index_flag);
 
@@ -76,6 +81,31 @@ union cooked_index_entry_ref
   parent_map::addr_type deferred;
 };
 
+/* Type representing either a resolved or deferred cooked_index_entry
+   name.  A deferred name is held as the DW_AT_signature of the DIE
+   that carries the real name.  */
+
+union cooked_index_entry_name_ref
+{
+  cooked_index_entry_name_ref (ULONGEST deferred_)
+  {
+    deferred = deferred_;
+  }
+
+  cooked_index_entry_name_ref (const char *resolved_)
+  {
+    resolved = resolved_;
+  }
+
+  const char *resolved;
+  ULONGEST deferred;
+};
+
+/* Type that maps DW_AT_signature values for a TU to the name of the
+   primary type within the TU.  */
+
+using signature_to_name_map = gdb::unordered_map<ULONGEST, const char *>;
+
 /* Return a string representation of FLAGS.  */
 
 std::string to_string (cooked_index_flag flags);
@@ -91,15 +121,16 @@ struct cooked_index_entry : public allocate_on_obstack<cooked_index_entry>
 {
   cooked_index_entry (sect_offset die_offset_, enum dwarf_tag tag_,
 		      cooked_index_flag flags_,
-		      enum language lang_, const char *name_,
+		      enum language lang_,
+		      cooked_index_entry_name_ref name_,
 		      cooked_index_entry_ref parent_entry_,
 		      dwarf2_per_cu *per_cu_)
-    : name (name_),
-      tag (tag_),
+    : tag (tag_),
       flags (flags_),
       lang (lang_),
       die_offset (die_offset_),
       per_cu (per_cu_),
+      m_name (name_),
       m_parent_entry (parent_entry_)
   {
   }
@@ -193,17 +224,21 @@ struct cooked_index_entry : public allocate_on_obstack<cooked_index_entry>
     return compare (canonical, other.canonical, SORT) < 0;
   }
 
+  /* Return true if this entry's parent still has to be resolved.  */
+  bool parent_is_deferred () const
+  { return (flags & IS_PARENT_DEFERRED) != 0; }
+
   /* Set parent entry to PARENT.  */
   void set_parent (const cooked_index_entry *parent)
   {
-    gdb_assert ((flags & IS_PARENT_DEFERRED) == 0);
+    gdb_assert (!parent_is_deferred ());
     m_parent_entry.resolved = parent;
   }
 
   /* Resolve deferred parent entry to PARENT.  */
   void resolve_parent (const cooked_index_entry *parent)
   {
-    gdb_assert ((flags & IS_PARENT_DEFERRED) != 0);
+    gdb_assert (parent_is_deferred ());
     flags = flags & ~IS_PARENT_DEFERRED;
     m_parent_entry.resolved = parent;
   }
@@ -211,33 +246,90 @@ struct cooked_index_entry : public allocate_on_obstack<cooked_index_entry>
   /* Return parent entry.  */
   const cooked_index_entry *get_parent () const
   {
-    gdb_assert ((flags & IS_PARENT_DEFERRED) == 0);
+    gdb_assert (!parent_is_deferred ());
     return m_parent_entry.resolved;
   }
 
   /* Return deferred parent entry.  */
   parent_map::addr_type get_deferred_parent () const
   {
-    gdb_assert ((flags & IS_PARENT_DEFERRED) != 0);
+    gdb_assert (parent_is_deferred ());
     return m_parent_entry.deferred;
   }
 
-  /* The name as it appears in DWARF.  This always points into one of
-     the mapped DWARF sections.  Note that this may be the name or the
-     linkage name -- two entries are created for DIEs which have both
-     attributes.  */
-  const char *name;
-  /* The canonical name.  This may be equal to NAME.  */
+  /* Return the entry's name.  This may be the name or the linkage
+     name -- two entries are created for DIEs which have both
+     attributes.  It points to a string that outlives this entry,
+     which in practice means the mapped DWARF or the storage of one of
+     the cooked_index_shard objects.  */
+  const char *name () const
+  {
+    gdb_assert (!name_is_deferred ());
+    return m_name.resolved;
+  }
+
+  /* Return true if this entry's name still has to be resolved.  */
+  bool name_is_deferred () const
+  { return (flags & IS_NAME_DEFERRED) != 0; }
+
+  /* Return the signature of the DIE holding this entry's name.  */
+  ULONGEST get_deferred_name () const
+  {
+    gdb_assert (name_is_deferred ());
+    return m_name.deferred;
+  }
+
+  /* Resolve deferred name to NAME.  */
+  void resolve_name (const char *name)
+  {
+    gdb_assert (name_is_deferred ());
+    flags = flags & ~IS_NAME_DEFERRED;
+    m_name.resolved = name;
+  }
+
+  /* Force the language to be set to the CU's language.  This may only
+     be called when the language is unknown, which can only happen
+     with .gdb_index.  This method is const because it is called from
+     a location that normally handles const entries.  */
+  void force_set_language () const;
+
+  /* Type of callback used when visiting defining CUs.  */
+  using per_cu_callback
+    = gdb::function_view<iteration_status (dwarf2_per_cu *)>;
+
+  /* Calls CALLBACK for each CU that "defines" this entry.
+
+     If any call to CALLBACK returns iteration_status::stop, this
+     immediately returns iteration_status::stop (skipping the remaining
+     calls); otherwise returns iteration_status::keep_going.
+
+     For most entries, there is a single defining CU, which is the
+     canonical outermost includer of the CU holding the entry.  In the
+     most typical case (i.e., where "dwz" has not been used), this is
+     just the entry's CU.
+
+     However, conceptually an inlined subroutine is defined in each
+     such outermost includer -- if a subroutine is inlined in many
+     places, and then "dwz" is run, the IS_INLINED subroutine may be
+     defined in some CU that is included by many other CUs.  */
+  iteration_status visit_defining_cus (per_cu_callback callback) const;
+
+  /* The canonical name.  This may be equal to the name.  */
   const char *canonical = nullptr;
   /* The DWARF tag.  */
   enum dwarf_tag tag;
   /* Any flags attached to this entry.  */
   cooked_index_flag flags;
-  /* The language of this symbol.  */
-  ENUM_BITFIELD (language) lang : LANGUAGE_BITS;
+  /* The language of this symbol.  This is mutable because there is a
+     situation where the language is initially unknown, and then only
+     filled in later.  In particular this can happen when using
+     .gdb_index.  See also cooked_index_functions::search.  */
+  mutable language lang : LANGUAGE_BITS;
   /* The offset of this DIE.  */
   sect_offset die_offset;
-  /* The CU from which this entry originates.  */
+  /* The CU from which this entry originates.  This may point to a
+     partial CU, which can't be expanded in isolation; see
+     visit_defining_cus.  */
   dwarf2_per_cu *per_cu;
 
 private:
@@ -248,6 +340,10 @@ private:
      for a description of the FLAGS parameter.  */
   void write_scope (struct obstack *storage, const char *sep,
 		    cooked_index_full_name_flag flags) const;
+
+  /* The entry's name, or the signature by which it can be found.  See
+     IS_NAME_DEFERRED and the accessors above.  */
+  cooked_index_entry_name_ref m_name;
 
   /* The parent entry.  This is NULL for top-level entries.
      Otherwise, it points to the parent entry, such as a namespace or

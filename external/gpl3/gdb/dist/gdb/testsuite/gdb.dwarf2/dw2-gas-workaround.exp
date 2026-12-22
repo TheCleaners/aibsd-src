@@ -1,4 +1,4 @@
-# Copyright 2023-2025 Free Software Foundation, Inc.
+# Copyright 2023-2026 Free Software Foundation, Inc.
 
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -30,7 +30,7 @@ with_shared_gdb {
 proc line_for { l } {
     global srcfile
     set line [gdb_get_line_number "$l:" $srcfile]
-    return [expr $line + 1]
+    return [expr {$line + 1}]
 }
 
 # A helper proc to create the DWARF assembly for the test.
@@ -49,17 +49,17 @@ proc create_dwarf_assembly {source_file one_diridx} {
 
 	cu { version 5 } {
 	    compile_unit {
-		{language @DW_LANG_Mips_Assembler}
-		{name $srcfile}
-		{comp_dir $objdir}
-		{stmt_list $Llines DW_FORM_sec_offset}
-		{producer "GNU AS 2.35.2"}
+		DW_AT_language @DW_LANG_Mips_Assembler
+		DW_AT_name $srcfile
+		DW_AT_comp_dir $objdir
+		DW_AT_stmt_list $Llines DW_FORM_sec_offset
+		DW_AT_producer "GNU AS 2.35.2"
 	    } {
 		subprogram {
-		    {external 1 flag}
-		    {name bar}
-		    {low_pc $bar_start addr}
-		    {high_pc "$bar_start + $bar_len" addr}
+		    DW_AT_external 1 flag
+		    DW_AT_name bar
+		    DW_AT_low_pc $bar_start addr
+		    DW_AT_high_pc "$bar_start + $bar_len" addr
 		}
 	    }
 	}
@@ -90,7 +90,7 @@ proc create_dwarf_assembly {source_file one_diridx} {
 set asm_file [create_dwarf_assembly $srcfile2 false]
 if { [prepare_for_testing "failed to prepare" ${testfile} \
 	  [list $srcfile $asm_file] {nodebug}] } {
-    return -1
+    return
 }
 
 gdb_test_no_output "set debug symtab-create 1"
@@ -108,7 +108,7 @@ gdb_test_multiple "ptype bar" "" {
 set asm_file [create_dwarf_assembly $srcfile3 true]
 if {[prepare_for_testing "failed to prepare" ${testfile}-one-diridx \
 	 [list $srcfile $asm_file] {nodebug}] } {
-    return -1
+    return
 }
 
 gdb_test "ptype bar" ".*" "do not crash with only one directory table entry"

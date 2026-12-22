@@ -1,4 +1,4 @@
-# Copyright 2012-2025 Free Software Foundation, Inc.
+# Copyright 2012-2026 Free Software Foundation, Inc.
 
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -38,9 +38,9 @@ set dwo_options $options
 lappend dwo_options split-dwo
 lappend dwo_options additional_flags=-DDWO=\"$dwo\"
 
-if [build_executable_and_dwo_files "$testfile.exp" "${binfile}" $options \
-	[list $srcfile $dwo_options $obj]] {
-    return -1
+if {[build_executable_and_dwo_files "$testfile.exp" "${binfile}" $options \
+	 [list $srcfile $dwo_options $obj]]} {
+    return
 }
 
 # Load FILENAME, perform some basic tests to confirm that the debug

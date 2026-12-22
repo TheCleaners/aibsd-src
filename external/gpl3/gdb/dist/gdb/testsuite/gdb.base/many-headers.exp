@@ -1,4 +1,4 @@
-# Copyright 2018-2025 Free Software Foundation, Inc.
+# Copyright 2018-2026 Free Software Foundation, Inc.
 
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -24,17 +24,32 @@ if { [target_info gdb_protocol] != "" } {
     return
 }
 
+if { [istarget "*-*-solaris*"] } {
+    # This quote is taken from PR gdb/34555:
+    #
+    #   When running the gdb.base/many-headers.exp test on Solaris,
+    #   gdb consumes excessive amounts of memory.  Because Solaris
+    #   doesn't use lazy allocation, this eventually consumes all
+    #   swap, slows the machine to a crawl, and often requires a
+    #   reboot.
+    #
+    # To avoid this, and make running the testsuite easier, let's skip
+    # this test for now.
+    untested "test triggers memory exhaustion (PR gdb/34555)"
+    return
+}
+
 standard_testfile
 
 if {[build_executable "failed to prepare" $testfile $srcfile debug]} {
-    return -1
+    return
 }
 
 # Generate core file.
 set corefile [core_find $binfile]
 if {$corefile == ""} {
     untested "unable to create or find corefile"
-    return 0
+    return
 }
 
 # Limit is in kb, so this is 4MB.
@@ -49,7 +64,7 @@ catch {
 } msg
 if { "$msg" != "" } {
     untested "Can't set stack limit"
-    return -1
+    return
 }
 
 set cmd \

@@ -1,6 +1,6 @@
 /* Test program for AVX registers.
 
-   Copyright 2010-2025 Free Software Foundation, Inc.
+   Copyright 2010-2026 Free Software Foundation, Inc.
 
    This file is part of GDB.
 
@@ -22,6 +22,8 @@
 
 /* Align sufficient to be able to use vmovaps.  */
 #define ALIGN 32
+
+volatile int should_dump_core_p = 1;
 
 typedef struct {
   _Alignas (ALIGN) float f[8];
@@ -86,6 +88,13 @@ main (int argc, char **argv)
 #endif
 
   asm ("nop"); /* first breakpoint here */
+
+  /* Crash for OS core file.  */
+  if (should_dump_core_p)
+    {
+      /* Generate SIGSEGV to crash.  */
+      *(volatile int *) 0;
+    }
 
   asm (
        "vmovaps %%ymm0, 0(%0)\n\t"

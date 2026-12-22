@@ -1,6 +1,6 @@
 /* Test program for PKEYS registers.
 
-   Copyright 2015-2025 Free Software Foundation, Inc.
+   Copyright 2015-2026 Free Software Foundation, Inc.
 
    This file is part of GDB.
 
@@ -24,6 +24,8 @@
 #define NOINLINE __attribute__ ((noinline))
 #endif
 
+volatile int should_dump_core_p = 1;
+
 unsigned int have_pkru (void) NOINLINE;
 
 static inline unsigned long
@@ -34,8 +36,8 @@ rdpkru (void)
   unsigned int pkru;
 
   asm volatile (".byte 0x0f,0x01,0xee\n\t"
-               : "=a" (eax), "=d" (edx)
-               : "c" (ecx));
+	       : "=a" (eax), "=d" (edx)
+	       : "c" (ecx));
   pkru = eax;
   return pkru;
 }
@@ -48,7 +50,7 @@ wrpkru (unsigned int pkru)
   unsigned int edx = 0;
 
   asm volatile (".byte 0x0f,0x01,0xef\n\t"
-               : : "a" (eax), "c" (ecx), "d" (edx));
+	       : : "a" (eax), "c" (ecx), "d" (edx));
 }
 
 unsigned int NOINLINE
@@ -82,6 +84,13 @@ main (int argc, char **argv)
     {
       wrpkru (wr_value);
       asm ("nop\n\t");	/* break here 1.  */
+
+      /* Crash for OS core file.  */
+      if (should_dump_core_p)
+	{
+	  /* Generate SIGSEGV to crash.  */
+	  *(volatile int *) 0;
+	}
 
       rd_value = rdpkru ();
       asm ("nop\n\t");	/* break here 2.  */

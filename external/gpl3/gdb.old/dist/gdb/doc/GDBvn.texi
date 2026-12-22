@@ -1,3 +1,0 @@
-@set GDBVN 16.3
-@set VERSION_PACKAGE (GDB) 
-@set BUGURL @uref{https://www.gnu.org/software/gdb/bugs/}

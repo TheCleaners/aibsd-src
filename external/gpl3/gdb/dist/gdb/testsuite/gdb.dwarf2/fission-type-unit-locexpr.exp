@@ -1,4 +1,4 @@
-# Copyright 2025 Free Software Foundation, Inc.
+# Copyright 2025-2026 Free Software Foundation, Inc.
 
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -45,9 +45,9 @@ Dwarf::assemble $asm_file {
     } 0xCAFE1 the_type_1 {
 	type_unit {} {
 	    the_type_1: base_type {
-		{DW_AT_byte_size 4 DW_FORM_sdata}
-		{DW_AT_encoding  @DW_ATE_signed}
-		{DW_AT_name      int}
+		DW_AT_byte_size 4 DW_FORM_sdata
+		DW_AT_encoding  @DW_ATE_signed
+		DW_AT_name      int
 	    }
 	}
     }
@@ -59,14 +59,16 @@ Dwarf::assemble $asm_file {
     } 0xCAFE2 the_type_2 {
 	type_unit {} {
 	    the_type_2: DW_TAG_structure_type {
-		{DW_AT_name struct_type}
-		{DW_AT_byte_size 4 DW_FORM_data1}
+		DW_AT_name struct_type
+		DW_AT_byte_size 4 DW_FORM_data1
 	    } {
 		DW_TAG_member {
-			{DW_AT_name field}
-			{DW_AT_type 0xCAFE1 DW_FORM_ref_sig8}
+			DW_AT_name field
+			DW_AT_type 0xCAFE1 DW_FORM_ref_sig8
 
-			{DW_AT_data_member_location {
+			# This is the expression that is going to be evaluated
+			# by printing the variable.
+			DW_AT_data_member_location {
 			    # In order to coax GDB to actually run this
 			    # expression in the evaluator, it needs to contain
 			    # something that will make decode_locdesc unable
@@ -78,7 +80,7 @@ Dwarf::assemble $asm_file {
 			    DW_OP_dup
 			    DW_OP_deref_size 1
 			    DW_OP_drop
-			} SPECIAL_expr}
+			} SPECIAL_expr
 		}
 	    }
 	}
@@ -92,14 +94,14 @@ Dwarf::assemble $asm_file {
 	set cu_debug_addr_label [debug_addr_label]
 
 	compile_unit {
-	    {DW_AT_GNU_dwo_id 0xF00D DW_FORM_data8}
+	    DW_AT_GNU_dwo_id 0xF00D DW_FORM_data8
 	} {
 	    DW_TAG_variable {
-		{DW_AT_name global_var}
-		{DW_AT_type 0xCAFE2 DW_FORM_ref_sig8}
-		{DW_AT_location {
+		DW_AT_name global_var
+		DW_AT_type 0xCAFE2 DW_FORM_ref_sig8
+		DW_AT_location {
 		    DW_OP_GNU_addr_index [gdb_target_symbol buf]
-		} SPECIAL_expr}
+		} SPECIAL_expr
 	    }
 	}
     }
@@ -111,8 +113,8 @@ Dwarf::assemble $asm_file {
 	version 4
     } 0xCAFE1 "" {
 	type_unit {
-	    {DW_AT_GNU_dwo_name ${::gdb_test_file_name}.dwo DW_FORM_strp}
-	    {DW_AT_comp_dir ${outdir}}
+	    DW_AT_GNU_dwo_name ${::gdb_test_file_name}.dwo DW_FORM_strp
+	    DW_AT_comp_dir ${outdir}
 	} {
 	}
     }
@@ -122,8 +124,8 @@ Dwarf::assemble $asm_file {
 	version 4
     } 0xCAFE2 "" {
 	type_unit {
-	    {DW_AT_GNU_dwo_name ${::gdb_test_file_name}.dwo DW_FORM_strp}
-	    {DW_AT_comp_dir ${outdir}}
+	    DW_AT_GNU_dwo_name ${::gdb_test_file_name}.dwo DW_FORM_strp
+	    DW_AT_comp_dir ${outdir}
 	} {
 	}
     }
@@ -133,10 +135,10 @@ Dwarf::assemble $asm_file {
 	version 4
     } {
 	compile_unit {
-	    {DW_AT_GNU_dwo_name ${::gdb_test_file_name}.dwo DW_FORM_strp}
-	    {DW_AT_comp_dir ${outdir}}
-	    {DW_AT_GNU_dwo_id 0xF00D DW_FORM_data8}
-	    {DW_AT_GNU_addr_base $cu_debug_addr_label}
+	    DW_AT_GNU_dwo_name ${::gdb_test_file_name}.dwo DW_FORM_strp
+	    DW_AT_comp_dir ${outdir}
+	    DW_AT_GNU_dwo_id 0xF00D DW_FORM_data8
+	    DW_AT_GNU_addr_base $cu_debug_addr_label
 	} {}
     }
 }
@@ -145,7 +147,7 @@ set object_file [standard_output_file ${testfile}.o]
 if { [build_executable_and_dwo_files "${testfile}.exp" ${binfile} {nodebug} \
 	  [list $asm_file {nodebug split-dwo} ${object_file}] \
 	  [list $srcfile {nodebug}]] } {
-    return -1
+    return
 }
 
 proc run_test { testfile } {

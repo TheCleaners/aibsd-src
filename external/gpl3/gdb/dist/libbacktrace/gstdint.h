@@ -1,4 +1,4 @@
-/* generated for  gcc (Ubuntu 11.4.0-1ubuntu1~22.04.2) 11.4.0 */
+/* generated for  gcc (GCC) 9.3.1 20200408 (Red Hat 9.3.1-2) */
 
 #ifndef GCC_GENERATED_STDINT_H
 #define GCC_GENERATED_STDINT_H 1

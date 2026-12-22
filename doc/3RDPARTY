@@ -507,7 +507,7 @@ Before importing a new version of external/gpl3/gcc:
 	  XXX GCC 14.4.0 made generating cpp.1 more annoying.
 
 Package:	gdb
-Version:	17.1
+Version:	18.1
 Current Vers:	18.1
 Maintainer:	FSF
 Archive Site:	ftp://ftp.gnu.org/gnu/gdb/
