@@ -108,7 +108,12 @@ quota_test1(const char *testopts)
 			if (error != sizeof(buf))
 				err(1, "write failed early");
 		}
-		sleep(2);
+		/*
+		 * One second of grace is over when the file system's
+		 * clock, in whole seconds, has moved on by two.  That
+		 * clock can lag on a busy machine: leave some margin.
+		 */
+		sleep(3);
 		/* now try to write an extra .5k */
 		if (rump_sys_write(fd, buf, sizeof(buf)) != sizeof(buf))
 			error = errno;
@@ -192,7 +197,7 @@ quota_test3(const char *testopts)
 		rump_sys_close(fd);
 	}
 	/* now create an extra file after grace time: this should fail */
-	sleep(2);
+	sleep(3);
 	sprintf(buf, "file%d", i);
 	fd = rump_sys_open(buf, O_EXCL| O_CREAT | O_RDWR, 0644);
 	if (fd < 0)
