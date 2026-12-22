@@ -173,7 +173,7 @@ CFATTACH_DECL_NEW(gcscaudio, sizeof (struct gcscaudio_softc),
 
 
 static struct audio_device gcscaudio_device = {
-	"AMD Geode CS5536",
+	"Geode CS5536",
 	"",
 	"gcscaudio"
 };
