@@ -74,10 +74,10 @@ intEMT(void)
 	char *pline = line;
 	char reply;
 
-	(void)read(fildes[0], &c, 1);		/* We got the message */
-	while (c != '\n' && line + sizeof line - pline > 0) {
-		*pline++ = c;
-		(void)read(fildes[0], &c, 1);
+	/* The rest of a name that is too long is read, not kept. */
+	while (read(fildes[0], &c, 1) == 1 && c != '\n') {
+		if (pline < line + sizeof line - 1)
+			*pline++ = c;
 	}
 	*pline = '\0';
 	if (boolean(value(SCRIPT)) && fscript != NULL)
