@@ -493,18 +493,21 @@ gicv3_its_device_map(struct gicv3_its *its, uint32_t devid, u_int count)
 		const u_int index = devid / itstab->tab_l2_num_ids;
 
 		if ((l1_tab[index] & GITS_BASER_Valid) == 0) {
-			/* Need to allocate the L2 table. */
+			/*
+			 * Need to allocate the L2 table: a whole page of the
+			 * ITS's size, tab_l2_num_ids entries.
+			 */
 			struct gicv3_its_page_table *pt;
 
 			pt = kmem_alloc(sizeof(*pt), KM_SLEEP);
 			pt->pt_index = index;
-			gicv3_dma_alloc(its->its_gic, &pt->pt_dma, itstab->tab_l2_entry_size,
+			gicv3_dma_alloc(its->its_gic, &pt->pt_dma, itstab->tab_page_size,
 			    itstab->tab_page_size);
 			LIST_INSERT_HEAD(&itstab->tab_pt, pt, pt_list);
 
 			if (!itstab->tab_shareable) {
 				cpu_dcache_wb_range((vaddr_t)pt->pt_dma.base,
-				    itstab->tab_l2_entry_size);
+				    itstab->tab_page_size);
 			}
 			l1_tab[index] = pt->pt_dma.segs[0].ds_addr | GITS_BASER_Valid;
 			if (!itstab->tab_shareable) {
