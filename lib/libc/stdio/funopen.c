@@ -105,23 +105,11 @@ static ssize_t
 cwritefn(void *dookie, const void *buf, size_t len)
 {
 	dookie_t *d = dookie;
-	ssize_t nr;
-	size_t l = len;
-	const char *b = buf;
 
-	while (l) {
-		size_t nw = l > INT_MAX ? INT_MAX : l;
-		nr = (*d->writefn)(d->cookie, buf, (int)nw);
-		if (nr == -1) {
-			if (len == l)
-				return -1;
-			else
-				return len - l;
-		}
-		b += nr;
-		l -= nr;
-	}
-	return len;
+	/* The caller goes on after a short write. */
+	if (len > INT_MAX)
+		len = INT_MAX;
+	return (*d->writefn)(d->cookie, buf, (int)len);
 }
 
 static off_t

@@ -13,6 +13,7 @@ TESTS_C+=	t_fmemopen
 TESTS_C+=	t_fopen
 TESTS_C+=	t_open_memstream
 TESTS_C+=	t_fputc
+TESTS_C+=	t_funopen
 TESTS_C+=	t_popen
 TESTS_C+=	t_printf
 TESTS_C+=	t_printf_c23
