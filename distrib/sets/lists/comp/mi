@@ -3053,6 +3053,7 @@
 ./usr/include/g++/bits/basic_ios.tcc		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/basic_string.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/basic_string.tcc		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/binders.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/boost_concept_check.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/c++0x_warning.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/c++14_warning.h		comp-cxx-include	obsolete
@@ -3072,6 +3073,7 @@
 ./usr/include/g++/bits/cow_string.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/cpp_type_traits.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/cpu_defines.h		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/cpyfunc_impl.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/ctype_base.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/ctype_inline.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/ctype_noninline.h	comp-obsolete		obsolete
@@ -3087,6 +3089,7 @@
 ./usr/include/g++/bits/exception_defines.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/exception_ptr.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/extc++.h			comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/formatfwd.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/forward_list.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/forward_list.tcc		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/fpos.h			comp-obsolete		obsolete
@@ -3095,8 +3098,10 @@
 ./usr/include/g++/bits/fs_ops.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/fs_path.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/fstream.tcc		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/funcref_impl.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/functexcept.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/functional_hash.h	comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/funcwrap.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/gslice.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/gslice_array.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/gthr-default.h		comp-cxx-include	gcc,cxx,libstdcxx
@@ -3107,7 +3112,9 @@
 ./usr/include/g++/bits/hash_bytes.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/hashtable.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/hashtable_policy.h	comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/indirect.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/indirect_array.h		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/intcmp.h			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/invoke.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/ios_base.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/istream.tcc		comp-cxx-include	gcc,cxx,libstdcxx
@@ -3127,19 +3134,25 @@
 ./usr/include/g++/bits/memoryfwd.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/messages_members.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/mofunc_impl.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/monostate.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/move.h			comp-cxx-include	gcc,cxx,libstdcxx
-./usr/include/g++/bits/move_only_function.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/move_only_function.h	comp-obsolete		obsolete
 ./usr/include/g++/bits/nested_exception.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/new_allocator.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/new_except.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/new_throw.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/node_handle.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/opt_random.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/os_defines.h		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/ostream.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/ostream.tcc		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/ostream_insert.h		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/ostream_print.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/out_ptr.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/parse_numbers.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/postypes.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/predefined_ops.h		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/print.h			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/pthread_allocimpl.h	comp-obsolete		obsolete
 ./usr/include/g++/bits/ptr_traits.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/quoted_string.h		comp-cxx-include	gcc,cxx,libstdcxx
@@ -3177,6 +3190,16 @@
 ./usr/include/g++/bits/shared_ptr.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/shared_ptr_atomic.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/shared_ptr_base.h	comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/simd_alg.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_details.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_flags.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_iterator.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_loadstore.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_mask.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_mask_reductions.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_reductions.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_vec.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/simd_x86.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/slice_array.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/specfun.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/sstream.tcc		comp-cxx-include	gcc,cxx,libstdcxx
@@ -3187,6 +3210,10 @@
 ./usr/include/g++/bits/std_mutex.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/std_thread.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/stdc++.h			comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/stdexcept_except.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/stdexcept_throw.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/stdexcept_throwdef.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/bits/stdexcept_throwfwd.h	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/stdtr1c++.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/stl_algo.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/stl_algobase.h		comp-cxx-include	gcc,cxx,libstdcxx
@@ -3240,6 +3267,7 @@
 ./usr/include/g++/bits/valarray_array.tcc	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/valarray_before.h	comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/valarray_meta.h		comp-obsolete		obsolete
+./usr/include/g++/bits/vec_ops.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bits/vector.tcc		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/version.h		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/bitset			comp-cxx-include	gcc,cxx,libstdcxx
@@ -3268,6 +3296,7 @@
 ./usr/include/g++/complex.h			comp-obsolete		obsolete
 ./usr/include/g++/concepts			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/condition_variable		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/contracts			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/coroutine			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/csetjmp			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/csignal			comp-cxx-include	gcc,cxx,libstdcxx
@@ -3301,6 +3330,7 @@
 ./usr/include/g++/debug/hash_set		comp-obsolete		obsolete
 ./usr/include/g++/debug/hash_set.h		comp-obsolete		obsolete
 ./usr/include/g++/debug/helper_functions.h	comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/debug/inplace_vector		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/debug/list			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/debug/macros.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/debug/map			comp-cxx-include	gcc,cxx,libstdcxx
@@ -3325,6 +3355,7 @@
 ./usr/include/g++/debug/unordered_map		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/debug/unordered_set		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/debug/vector			comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/debugging			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/decimal/decimal		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/decimal/decimal.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/defalloc.h			comp-obsolete		obsolete
@@ -3362,7 +3393,7 @@
 ./usr/include/g++/experimental/bits/string_view.tcc	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/experimental/buffer		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/experimental/chrono		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
-./usr/include/g++/experimental/contract		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/experimental/contract		comp-obsolete		obsolete
 ./usr/include/g++/experimental/deque		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/experimental/executor		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/experimental/filesystem	comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
@@ -3696,6 +3727,8 @@
 ./usr/include/g++/fdeque.h			comp-obsolete		obsolete
 ./usr/include/g++/fenv.h			comp-obsolete		obsolete
 ./usr/include/g++/filesystem			comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/flat_map			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
+./usr/include/g++/flat_set			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/flist.h			comp-obsolete		obsolete
 ./usr/include/g++/floatio.h			comp-obsolete		obsolete
 ./usr/include/g++/fmap.h			comp-obsolete		obsolete
@@ -3848,6 +3881,7 @@
 ./usr/include/g++/hvector.h			comp-obsolete		obsolete
 ./usr/include/g++/indstream.h			comp-obsolete		obsolete
 ./usr/include/g++/initializer_list		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/inplace_vector		comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/iolibio.h			comp-obsolete		obsolete
 ./usr/include/g++/iomanip			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/iomanip.h			comp-obsolete		obsolete
@@ -3880,8 +3914,10 @@
 ./usr/include/g++/lset.h			comp-obsolete		obsolete
 ./usr/include/g++/map				comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/map.h				comp-obsolete		obsolete
+./usr/include/g++/mdspan			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/memory			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/memory_resource		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/meta				comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/minmax.h			comp-obsolete		obsolete
 ./usr/include/g++/multimap.h			comp-obsolete		obsolete
 ./usr/include/g++/multiset.h			comp-obsolete		obsolete
@@ -4020,6 +4056,7 @@
 ./usr/include/g++/set				comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/set.h				comp-obsolete		obsolete
 ./usr/include/g++/shared_mutex		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/simd				comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/slist				comp-obsolete		obsolete
 ./usr/include/g++/slist.h			comp-obsolete		obsolete
 ./usr/include/g++/source_location			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16

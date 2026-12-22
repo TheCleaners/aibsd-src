@@ -258,7 +258,7 @@ std.compat.${_s}: std.${_s}
 
 FILES+=		libstdc++.modules.json
 FILESDIR_libstdc++.modules.json=	${LIBDIR}
-CLEANFILES+=	libstdc++.modules.json
+FILESBUILD_libstdc++.modules.json=	yes
 libstdc++.modules.json: ${GLIBCXX_SRCDIR}/src/c++23/libstdc++.modules.json.in
 	${TOOL_SED} -e 's,@MODPATH@,${MLIBDIR:D../}../include/g++/bits,' < ${.ALLSRC} \
 	    > ${.TARGET}.tmp && mv ${.TARGET}.tmp ${.TARGET}
