@@ -4,11 +4,16 @@
 #
 # shell-fragment common to all "mknative" scripts
 
+# This may run in a pipeline that ends in write_c or write_mk: tell them not
+# to replace the file by what came out so far, and end the script itself.
 bomb()
 {
 	echo >&2 "ABORT: $*"
+	[ -z "$_TMPDIR" ] || : >"$_TMPDIR/.mknative_failed"
+	kill -TERM $$
 	exit 1
 }
+[ -z "$_TMPDIR" ] || rm -f "$_TMPDIR/.mknative_failed"
 
 # Make sure we can run OK.
 if [ -x "$MAKE" ]; then
@@ -87,6 +92,11 @@ writefile()
 	sed -e 's,netbsd\(elf\)*1[0-9\.]*\(_\)*[A-Z]*,netbsd\1,' \
 	    -e 's,^/\* #undef HAVE_MMAP \*/$,#define HAVE_MMAP 1,' \
 	    >>$_TOP/$1.tmp
+
+	if [ -e "$_TMPDIR/.mknative_failed" ]; then
+		rm -f $_TOP/$1.tmp
+		exit 1
+	fi
 
 		# Compare new file, sans "generated from" comments and RCS Id,
 		# to old file.  If they match, don't change anything.
