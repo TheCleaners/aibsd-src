@@ -56,6 +56,7 @@ libinstall::
 
 COPTS+=	-Wno-stack-protector -Wno-missing-prototypes
 COPTS.oacc-mem.c+= -Wno-pointer-arith
+COPTS.simple-allocator.c+= -Wno-pointer-arith
 
 COPTS.lock.c+=		-Wno-error=incompatible-pointer-types
 COPTS.target.c+=	-Wno-error=pointer-arith
