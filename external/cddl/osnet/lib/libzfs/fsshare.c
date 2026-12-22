@@ -73,8 +73,7 @@ zgetline(FILE *fd, const char *skip)
 	size_t len, skiplen;
 	char *s, last;
 
-	if (skip != NULL)
-		skiplen = strlen(skip);
+	skiplen = skip != NULL ? strlen(skip) : 0;
 	for (;;) {
 		s = fgets(line, sizeof(line), fd);
 		if (s == NULL)
