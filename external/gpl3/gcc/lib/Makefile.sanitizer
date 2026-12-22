@@ -110,16 +110,6 @@ COPTS.ubsan_handlers_cxx.cpp+=-Wno-error=maybe-uninitialized
 # Can't profile without it
 #-fomit-frame-pointer
 
-# XXX GCC 14 hard codes types and printf formats causing various errors,
-# so this is the ugly method to avoid it.
-#
-# XXX If this list gets too huge, consider removing it, or at least moving
-# into per-file issues (there are a lot of files.)
-.if ${MACHINE} == "hppa" || \
-    ${MACHINE} == "sparc64" || \
-    ${MACHINE} == "sparc" || \
-    ${MACHINE} == "vax" || \
-    ${MACHINE_CPU} == "arm" || \
-    ${MACHINE_CPU} == "mips"
+# The sources print with the types of the systems upstream tests on; ours
+# are spelled differently, with the same width.
 COPTS+=	-Wno-format
-.endif
