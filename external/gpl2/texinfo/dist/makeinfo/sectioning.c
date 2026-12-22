@@ -191,8 +191,9 @@ what_section (char *text, char **secname)
 
   text = text + j + 1;
 
-  /* We skip @c, @comment, and @?index commands. */
+  /* We skip @c, @comment, @anchor, and @?index commands. */
   if ((strncmp (text, "comment", strlen ("comment")) == 0) ||
+      (strncmp (text, "anchor{", strlen ("anchor{")) == 0) ||
       (text[0] == 'c' && cr_or_whitespace (text[1])) ||
       (strcmp (text + 1, "index") == 0))
     {
