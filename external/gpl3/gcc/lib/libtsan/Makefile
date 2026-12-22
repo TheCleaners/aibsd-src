@@ -69,6 +69,7 @@ LIBDPLIBS+= pthread ${NETBSDSRCDIR}/lib/libpthread
 CPPFLAGS+=-DCAN_SANITIZE_UB=0
 
 COPTS.tsan_interceptors.cpp += -Wno-unused-function
+COPTS.tsan_interceptors_posix.cpp += -Wno-error=unused-but-set-variable
 COPTS.tsan_sync.cpp += -Wno-error=parentheses
 COPTS.tsan_sync.cpp += -Wno-error=maybe-uninitialized
 

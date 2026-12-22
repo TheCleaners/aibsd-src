@@ -28,6 +28,8 @@ LDFLAGS+=	-Wl,--version-script,${DIST}/libquadmath/quadmath.map
 
 COPTS.mul.c += -Wno-error=stack-protector
 COPTS.printf_fp.c += -Wno-error=stack-protector
+# A constant that only some of the rounding macros use.
+COPTS+=	-Wno-error=unused-but-set-variable
 
 .include <bsd.lib.mk>
 
