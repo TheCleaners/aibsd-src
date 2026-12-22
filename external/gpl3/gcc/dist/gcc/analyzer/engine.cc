@@ -386,8 +386,8 @@ public:
 			&& SSA_NAME_VAR (lhs) == SSA_NAME_VAR (m_var))
 		      {
 			if (logger)
-			  logger->log ("using location 0%lx from gassign",
-				       assign->location);
+			  logger->log ("using location 0x%llx from gassign",
+				       (unsigned long long) assign->location);
 			ploc.m_event_loc_info.m_loc = assign->location;
 			return;
 		      }
@@ -444,8 +444,8 @@ public:
 		    if (useful_location_p (stmt->location))
 		      {
 			if (logger)
-			  logger->log ("using location 0x%lx from stmt",
-				       stmt->location);
+			  logger->log ("using location 0x%llx from stmt",
+				       (unsigned long long) stmt->location);
 			ploc.m_event_loc_info.m_loc = stmt->location;
 			return;
 		      }
@@ -2279,7 +2279,7 @@ strongly_connected_components::dump () const
   for (size_t i = 0; i < m_sg.m_nodes.length (); i++)
     {
       const per_node_data &v = m_per_node[i];
-      fprintf (stderr, "SN %lu: index: %i lowlink: %i on_stack: %i\n",
+      fprintf (stderr, "SN %zu: index: %i lowlink: %i on_stack: %i\n",
 	       i, v.m_id, v.m_lowlink, v.m_on_stack);
     }
 }

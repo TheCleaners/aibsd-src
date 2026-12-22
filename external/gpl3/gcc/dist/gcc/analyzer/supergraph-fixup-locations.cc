@@ -75,8 +75,8 @@ public:
 	    node->m_loc = in_edge->m_src->m_loc;
 	    m_stats.m_num_copies++;
 	    if (m_logger)
-	      m_logger->log ("copying location 0x%lx from SN %i to SN %i",
-			     node->m_loc,
+	      m_logger->log ("copying location 0x%llx from SN %i to SN %i",
+			     (unsigned long long) node->m_loc,
 			     in_edge->m_src->m_id, node->m_id);
 	    for (auto out_edge : node->m_succs)
 	      m_worklist.ensure_node_queued (out_edge->m_dest, m_logger);
