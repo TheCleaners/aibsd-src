@@ -767,68 +767,6 @@ unlock:
 }
 
 int
-v7fs_rename(void *v)
-{
-	struct vop_rename_args /* {
-				  struct vnode *a_fdvp;	from parent-directory
-				  struct vnode *a_fvp;	from file
-				  struct componentname *a_fcnp;
-				  struct vnode *a_tdvp;	to parent-directory
-				  struct vnode *a_tvp;	to file
-				  struct componentname *a_tcnp;
-				  } */ *a = v;
-	struct vnode *fvp = a->a_fvp;
-	struct vnode *tvp = a->a_tvp;
-	struct vnode *fdvp = a->a_fdvp;
-	struct vnode *tdvp = a->a_tdvp;
-	struct v7fs_node *parent_from = fdvp->v_data;
-	struct v7fs_node *parent_to = tdvp->v_data;
-	struct v7fs_node *v7node = fvp->v_data;
-	struct v7fs_self *fs = v7node->v7fsmount->core;
-	const char *from_name = a->a_fcnp->cn_nameptr;
-	const char *to_name = a->a_tcnp->cn_nameptr;
-	size_t from_len = a->a_fcnp->cn_namelen;
-	size_t to_len = a->a_tcnp->cn_namelen;
-	int error;
-
-	DPRINTF("%.*s->%.*s %p %p\n", (int)from_len, from_name, (int)to_len,
-	    to_name, fvp, tvp);
-
-	if ((fvp->v_mount != tdvp->v_mount) ||
-	    (tvp && (fvp->v_mount != tvp->v_mount))) {
-		error = EXDEV;
-		DPRINTF("cross-device link\n");
-		goto out;
-	}
-	// XXXsource file lock?
-	error = v7fs_file_rename(fs, &parent_from->inode, from_name, from_len,
-	    &parent_to->inode, to_name, to_len);
-	/* 'to file' inode may be changed. (hard-linked and it is cached.)
-	   t_vnops rename_reg_nodir */
-	if (error == 0 && tvp) {
-		struct v7fs_inode *inode =
-		    &((struct v7fs_node *)tvp->v_data)->inode;
-
-		error = v7fs_inode_load(fs, inode, inode->inode_number);
-		uvm_vnp_setsize(tvp, v7fs_inode_filesize(inode));
-	}
-	/* Sync dirent size change. */
-	uvm_vnp_setsize(tdvp, v7fs_inode_filesize(&parent_to->inode));
-	uvm_vnp_setsize(fdvp, v7fs_inode_filesize(&parent_from->inode));
-out:
-	if (tvp)
-		vput(tvp);  /* locked on entry */
-	if (tdvp == tvp)
-		vrele(tdvp);
-	else
-		vput(tdvp);
-	vrele(fdvp);
-	vrele(fvp);
-
-	return error;
-}
-
-int
 v7fs_mkdir(void *v)
 {
 	struct vop_mkdir_v3_args /* {

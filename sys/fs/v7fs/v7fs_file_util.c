@@ -136,6 +136,14 @@ v7fs_file_rename(struct v7fs_self *fs, struct v7fs_inode *parent_from,
 	v7fs_inode_load(fs, &inode, from_ino);
 	dir_move = v7fs_inode_isdir(&inode);
 
+	/* Check directory hierarchy. t_vnops rename_dir(5) */
+	if (dir_move && (error = can_dirmove(fs, from_ino,
+	    parent_to->inode_number))) {
+		DPRINTF("dst '%.*s' is child dir of '%.*s'. error=%d\n",
+		    (int)tolen, to, (int)fromlen, from, error);
+		return error;
+	}
+
 	/* Check target file */
 	error = v7fs_file_lookup_by_name(fs, parent_to, to, tolen, &to_ino);
 	if (error == 0) {	/* found */
@@ -149,14 +157,6 @@ v7fs_file_rename(struct v7fs_self *fs, struct v7fs_inode *parent_from,
 		DPRINTF("error=%d\n", error);
 		return error;
 	}
-	/* Check directory hierarchy. t_vnops rename_dir(5) */
-	if (dir_move && (error = can_dirmove(fs, from_ino,
-	    parent_to->inode_number))) {
-		DPRINTF("dst '%.*s' is child dir of '%.*s'. error=%d\n",
-		    (int)tolen, to, (int)fromlen, from, error);
-		return error;
-	}
-
 	if ((error = v7fs_directory_add_entry(fs, parent_to, from_ino, to,
 	    tolen))) {
 		DPRINTF("can't add entry");
@@ -280,11 +280,29 @@ struct lookup_parent_arg {
 	v7fs_ino_t parent_ino;
 };
 
+/* The inode number in the ".." entry of a directory. */
+int
+v7fs_directory_parent(struct v7fs_self *fs, struct v7fs_inode *dir,
+    v7fs_ino_t *parent)
+{
+	struct lookup_parent_arg arg = { .parent_ino = 0 };
+
+	v7fs_datablock_foreach(fs, dir, lookup_parent_from_dir_subr, &arg);
+	if (arg.parent_ino == 0) {
+		DPRINTF("***parent missing\n");
+		return ENOENT;
+	}
+	*parent = arg.parent_ino;
+
+	return 0;
+}
+
 static int
 can_dirmove(struct v7fs_self *fs, v7fs_ino_t from_ino, v7fs_ino_t to_ino)
 {
 	struct v7fs_inode inode;
 	v7fs_ino_t parent;
+	uint32_t depth = 0;
 	int error;
 
 	/* Start dir. */
@@ -296,15 +314,16 @@ can_dirmove(struct v7fs_self *fs, v7fs_ino_t from_ino, v7fs_ino_t to_ino)
 
 	/* Lookup the parent. */
 	do {
-		struct lookup_parent_arg arg;
-		/* Search parent dir */
-		arg.parent_ino = 0;
-		v7fs_datablock_foreach(fs, &inode, lookup_parent_from_dir_subr,
-		    &arg);
-		if ((parent = arg.parent_ino) == 0) {
-			DPRINTF("***parent missing\n");
-			return ENOENT;
+		/*
+		 * No path is longer than there are inode numbers: the
+		 * ".." entries of a damaged file system form a loop.
+		 */
+		if (depth++ > (v7fs_ino_t)~0) {
+			DPRINTF("#%d: directory loop\n", to_ino);
+			return EIO;
 		}
+		if ((error = v7fs_directory_parent(fs, &inode, &parent)))
+			return error;
 		/* Load parent dir */
 		if ((error = v7fs_inode_load(fs, &inode, parent)))
 			return error;

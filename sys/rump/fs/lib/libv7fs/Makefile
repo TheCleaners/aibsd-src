@@ -11,7 +11,7 @@ v7fs_datablock.c v7fs_file.c v7fs_io.c
 
 SRCS+=	v7fs_file_util.c v7fs_inode_util.c v7fs_superblock_util.c
 
-SRCS+=	v7fs_io_kern.c v7fs_extern.c v7fs_vnops.c v7fs_vfsops.c
+SRCS+=	v7fs_io_kern.c v7fs_extern.c v7fs_rename.c v7fs_vnops.c v7fs_vfsops.c
 
 CPPFLAGS+= -DV7FS_EI
 

@@ -19,6 +19,7 @@ SRCS+=	v7fs_inode_util.c
 SRCS+=	v7fs_superblock_util.c
 SRCS+=	v7fs_io_kern.c
 SRCS+=	v7fs_extern.c
+SRCS+=	v7fs_rename.c
 SRCS+=	v7fs_vnops.c
 SRCS+=	v7fs_vfsops.c
 

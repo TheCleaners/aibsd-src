@@ -53,6 +53,8 @@ int v7fs_directory_remove_entry(struct v7fs_self *,struct v7fs_inode *,
     const char *, size_t);
 
 /* util */
+int v7fs_directory_parent(struct v7fs_self *, struct v7fs_inode *,
+    v7fs_ino_t *);
 int v7fs_file_rename(struct v7fs_self *, struct v7fs_inode *, const char *,
     size_t, struct v7fs_inode *, const char *, size_t);
 int v7fs_directory_replace_entry(struct v7fs_self *, struct v7fs_inode *,

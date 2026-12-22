@@ -19,5 +19,6 @@ file	fs/v7fs/v7fs_superblock_util.c	v7fs
 # OS glue
 file	fs/v7fs/v7fs_io_kern.c		v7fs
 file	fs/v7fs/v7fs_extern.c		v7fs
+file	fs/v7fs/v7fs_rename.c		v7fs
 file	fs/v7fs/v7fs_vnops.c		v7fs
 file	fs/v7fs/v7fs_vfsops.c		v7fs
