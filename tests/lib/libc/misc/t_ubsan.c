@@ -32,8 +32,10 @@ __COPYRIGHT("@(#) Copyright (c) 2018\
 __RCSID("$NetBSD: t_ubsan.c,v 1.6 2019/10/28 18:10:22 joerg Exp $");
 
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 
+#include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -634,6 +636,20 @@ test_shift_out_of_bounds_signedoverflow(void)
 UBSAN_TC_BODY(shift_out_of_bounds_signedoverflow, tc)
 {
 
+#if defined(__cplusplus) && __cplusplus >= 202002L
+	/* C++20 defines the result, so there is nothing to report. */
+	volatile int32_t a = atoi("1073741824");
+	struct stat st;
+	int fd, r;
+
+	ATF_REQUIRE((fd = open("err", O_RDWR|O_CREAT|O_TRUNC, 0600)) != -1);
+	ATF_REQUIRE(dup2(fd, STDERR_FILENO) != -1);
+	r = a << 10;
+	ATF_REQUIRE_EQ(r, 0);
+	ATF_REQUIRE_EQ(fstat(fd, &st), 0);
+	ATF_REQUIRE_EQ(st.st_size, 0);
+	return;
+#endif
 	test_case(test_shift_out_of_bounds_signedoverflow, " left shift of ");
 }
 
