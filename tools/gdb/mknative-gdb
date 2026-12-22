@@ -178,8 +178,13 @@ get_gdb_libgnulib () {
 	    import/unistd.h import/wchar.h \
 	    import/wctype.h
 	do
-	    write_c $_GNULIB/arch/$_MACHINE_SUBDIR/gnulib/$i \
-		< $_TMPDIR/gnulib/$i
+	    # Only the headers that the target needs replaced are made.
+	    if [ -f $_TMPDIR/gnulib/$i ]; then
+		write_c $_GNULIB/arch/$_MACHINE_SUBDIR/gnulib/$i \
+		    < $_TMPDIR/gnulib/$i
+	    else
+		rm -f $_TOP/$_GNULIB/arch/$_MACHINE_SUBDIR/gnulib/$i
+	    fi
 	done
 }
 
@@ -271,6 +276,10 @@ get_gdb_info () {
 	mkdir -p $_TOP/$_INFO
 
 	for i in $_SRC/*.info; do
+		if [ ! -f $i ]; then
+			echo "$0: no manuals: is there a makeinfo?" >&2
+			exit 1
+		fi
 		j=`basename $i`
 		writefile $_INFO/$j < $i
 	done
