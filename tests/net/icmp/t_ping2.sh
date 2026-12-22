@@ -71,8 +71,42 @@ basic_cleanup()
 	env RUMP_SERVER=unix://commsock2 rump.halt
 }
 
+atf_test_case busy6 cleanup
+busy6_head()
+{
+
+	atf_set "descr" "Checks that ping6 ignores what its socket received" \
+	    "before it was set up"
+}
+
+busy6_body()
+{
+
+	atf_check -s exit:0 ${netserver} -lrumpnet_netinet6 \
+	    unix://commsock1
+	export RUMP_SERVER=unix://commsock1
+
+	# Every raw socket receives the replies to these.
+	rump.ping6 -n -f ::1 >/dev/null 2>&1 &
+	echo $! >flood.pid
+
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		atf_check -s exit:0 -o ignore -e empty \
+		    rump.ping6 -n -c 1 -X 10 ::1
+	done
+	kill -0 $(cat flood.pid) || atf_fail "nothing else was received"
+}
+
+busy6_cleanup()
+{
+
+	[ -s flood.pid ] && kill $(cat flood.pid)
+	env RUMP_SERVER=unix://commsock1 rump.halt
+}
+
 atf_init_test_cases()
 {
 
 	atf_add_test_case basic
+	atf_add_test_case busy6
 }

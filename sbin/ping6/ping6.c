@@ -259,6 +259,7 @@ static int	 myechoreply(const struct icmp6_hdr *);
 static int	 mynireply(const struct icmp6_nodeinfo *);
 static char *dnsdecode(const u_char **, const u_char *, const u_char *,
 	char *, size_t);
+static void	 discard_early(void);
 static void	 pr_pack(u_char *, int, struct msghdr *);
 static void	 pr_exthdrs(struct msghdr *);
 static void	 pr_ip6opt(void *);
@@ -880,6 +881,8 @@ main(int argc, char *argv[])
 	if (prog_setsockopt(s, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, &optval,
 	    sizeof(optval)) < 0)
 		warn("setsockopt(IPV6_RECVHOPLIMIT)"); /* XXX err? */
+	else
+		discard_early();
 
 	printf("PING6(%lu=40+8+%lu bytes) ", (unsigned long)(40 + pingerlen()),
 	    (unsigned long)(pingerlen() - 8));
@@ -902,6 +905,33 @@ main(int argc, char *argv[])
 	doit(packet, packlen);
 	/*NOTREACHED*/
 	return 0;
+}
+
+/*
+ * The socket receives from the moment it exists, but a packet has its hop
+ * limit and packet information attached only if it arrives after we asked
+ * for them.  Discard the earlier ones: nothing was sent yet, so they are
+ * not for us.  The first packet with a hop limit ends it.
+ */
+static void
+discard_early(void)
+{
+	struct msghdr m;
+	struct iovec iov;
+	u_long buf[1024 / sizeof(u_long)];
+	u_char byte;
+
+	do {
+		memset(&m, 0, sizeof(m));
+		iov.iov_base = &byte;
+		iov.iov_len = sizeof(byte);
+		m.msg_iov = &iov;
+		m.msg_iovlen = 1;
+		m.msg_control = buf;
+		m.msg_controllen = sizeof(buf);
+		if (prog_recvmsg(s, &m, MSG_DONTWAIT) < 0)
+			break;
+	} while (get_hoplim(&m) == -1);
 }
 
 static void
