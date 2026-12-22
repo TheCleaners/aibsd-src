@@ -31,7 +31,7 @@
 extern __inline void __attribute__((__gnu_inline__, __always_inline__, __artificial__))
 _m_prefetchw (volatile const void *__P)
 {
-  __builtin_prefetch ((const void *) __P, 1, 3 /* _MM_HINT_T0 */);
+  __builtin_prefetch ((const void *) (__UINTPTR_TYPE__) __P, 1, 3 /* _MM_HINT_T0 */);
 }
 
 #endif /* _PRFCHWINTRIN_H_INCLUDED */
