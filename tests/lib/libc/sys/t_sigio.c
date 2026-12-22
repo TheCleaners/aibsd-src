@@ -41,7 +41,6 @@ __RCSID("$NetBSD: t_sigio.c,v 1.7 2026/10/03 16:26:51 riastradh Exp $");
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <termios.h>
@@ -54,7 +53,6 @@ static int expected_si_code = -1;
 static long expected_si_band = 0;
 static long si_band_mask = 0;
 static int siginfo_received;
-static bool writable_first = false;
 
 static void
 formatbit(char **bufp, size_t *lenp, bool *firstp, const char *name)
@@ -461,19 +459,6 @@ static void
 on_sigio(int signo, siginfo_t *si, void *ctx)
 {
 
-	/*
-	 * A socket whose peer is closed becomes writable and readable,
-	 * with a signal for each.  The second one usually replaces the
-	 * first while that is pending, but the first may get here before.
-	 */
-	if (writable_first && siginfo_received == 0 &&
-	    si->si_code == POLL_OUT) {
-		ATF_CHECK_EQ(si->si_fd, expected_si_fd);
-		ATF_CHECK_EQ(si->si_band, (POLLOUT|POLLWRNORM));
-		writable_first = false;
-		return;
-	}
-
 	check_sigio(signo, si);
 	siginfo_received++;
 }
@@ -496,13 +481,7 @@ static void
 wait_for_io(sigset_t *omask)
 {
 
-	do {
-		const bool retry = writable_first;
-
-		ATF_CHECK_ERRNO(EINTR, sigsuspend(omask) == -1);
-		if (!retry || writable_first)
-			break;
-	} while (siginfo_received == 0);
+	ATF_CHECK_ERRNO(EINTR, sigsuspend(omask) == -1);
 	ATF_CHECK_EQ_MSG(siginfo_received, 1, "siginfo_received=%d",
 	    siginfo_received);
 }
@@ -1911,7 +1890,6 @@ ATF_TC_BODY(socket_local_read_closed, tc)
 	expected_si_code = POLL_IN;
 	expected_si_band = POLLIN|POLLRDNORM;
 	si_band_mask = ~0;
-	writable_first = true;
 
 	REQUIRE_LIBC(alarm(1), (unsigned)-1);
 	(void)pthread_barrier_wait(&bar);
@@ -2058,7 +2036,6 @@ ATF_TC_BODY(socket_local_write_closed, tc)
 	expected_si_code = POLL_IN;
 	expected_si_band = POLLIN|POLLRDNORM;
 	si_band_mask = ~0;
-	writable_first = true;
 
 	REQUIRE_LIBC(alarm(1), (unsigned)-1);
 	(void)pthread_barrier_wait(&bar);

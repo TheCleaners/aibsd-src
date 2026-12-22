@@ -216,6 +216,25 @@ soisconnected(struct socket *so)
 	}
 }
 
+/*
+ * Wake up readers and writers of a socket that is done in both directions,
+ * with one SIGIO, for reading.  With one for each, a program would see the
+ * first or the second, depending on whether the first was still pending when
+ * the second came.
+ */
+static void
+sorwwakeup(struct socket *so)
+{
+	const int async = so->so_rcv.sb_flags & so->so_snd.sb_flags & SB_ASYNC;
+
+	KASSERT(solocked(so));
+
+	so->so_snd.sb_flags &= ~async;
+	sowwakeup(so);
+	so->so_snd.sb_flags |= async;
+	sorwakeup(so);
+}
+
 void
 soisdisconnecting(struct socket *so)
 {
@@ -225,8 +244,7 @@ soisdisconnecting(struct socket *so)
 	so->so_state &= ~SS_ISCONNECTING;
 	so->so_state |= (SS_ISDISCONNECTING|SS_CANTRCVMORE|SS_CANTSENDMORE);
 	cv_broadcast(&so->so_cv);
-	sowwakeup(so);
-	sorwakeup(so);
+	sorwwakeup(so);
 }
 
 void
@@ -238,8 +256,7 @@ soisdisconnected(struct socket *so)
 	so->so_state &= ~(SS_ISCONNECTING|SS_ISCONNECTED|SS_ISDISCONNECTING);
 	so->so_state |= (SS_CANTRCVMORE|SS_CANTSENDMORE|SS_ISDISCONNECTED);
 	cv_broadcast(&so->so_cv);
-	sowwakeup(so);
-	sorwakeup(so);
+	sorwwakeup(so);
 }
 
 void
