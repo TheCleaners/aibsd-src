@@ -49,6 +49,8 @@ struct clockframe {
 #include <sys/evcnt.h>
 #include <sys/intr.h>
 
+#include <riscv/sysreg.h>
+
 struct cpu_info {
 	struct cpu_data ci_data;
 	device_t ci_dev;
@@ -234,7 +236,15 @@ vaddr_t	cpu_lwp_pc(struct lwp *);
 static inline void
 cpu_idle(void)
 {
-	asm volatile("wfi" ::: "memory");
+	/*
+	 * An interrupt taken since the idle loop looked may have found
+	 * work.  With interrupts off one stays pending, and ends the wfi
+	 * all the same.
+	 */
+	csr_sstatus_clear(SR_SIE);
+	if (!atomic_load_relaxed(&curcpu()->ci_want_resched))
+		asm volatile("wfi" ::: "memory");
+	csr_sstatus_set(SR_SIE);
 }
 
 #endif /* _KERNEL */

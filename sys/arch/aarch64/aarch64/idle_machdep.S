@@ -50,16 +50,6 @@ RCSID("$NetBSD: idle_machdep.S,v 1.13 2024/12/30 19:13:48 jmcneill Exp $");
 
 
 ENTRY(aarch64_cpu_idle_wfi)
-#ifdef LAZY_CPUIDLE
-
-	/*
-	 * hardware interrupt -> trap handler -> interrupt handler
-	 */
-	dsb	sy
-	wfi
-
-#else /* LAZY_CPUIDLE */
-
 	/*
 	 * hardware interrupt -> interrupt handler
 	 */
@@ -97,6 +87,13 @@ ENTRY(aarch64_cpu_idle_wfi)
 	 */
 	str	w2, [x28, #CI_INTR_DEPTH]	/* ci->ci_intr_depth = 1 */
 
+	/*
+	 * An interrupt taken since the idle loop looked may have found
+	 * work.  From here on one stays pending and ends the wfi.
+	 */
+	ldr	w3, [x28, #CI_WANT_RESCHED]
+	cbnz	w3, 1f
+
 	dsb	sy
 	wfi
 	bl	ARM_IRQ_HANDLER			/* irqhandler(trapframe) */
@@ -119,7 +116,6 @@ ENTRY(aarch64_cpu_idle_wfi)
 	add	sp, sp, #TF_SIZE		/* pop trapframe */
 
 	ENABLE_INTERRUPT
-#endif /* LAZY_CPUIDLE */
 
 	ret
 END(aarch64_cpu_idle_wfi)

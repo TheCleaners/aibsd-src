@@ -44,7 +44,13 @@ cpu_idle(void)
 
 	if (cpu_do_powersave) {
 		IRQdisable;
-		cpu_sleep(0);
+		/*
+		 * An interrupt taken since the idle loop looked may have
+		 * found work.  From here on one stays pending and ends
+		 * the sleep.
+		 */
+		if (!atomic_load_relaxed(&curcpu()->ci_want_resched))
+			cpu_sleep(0);
 		IRQenable;
 	}
 }
