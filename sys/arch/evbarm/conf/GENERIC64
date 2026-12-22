@@ -633,6 +633,7 @@ mpt*		at pci? dev ? function ?
 # SCSI bus support
 scsibus*	at scsi?
 sd*		at scsibus? target ? lun ?	# SCSI disk drives
+cd*		at scsibus? target ? lun ?	# SCSI CD-ROM drives
 
 # Pull in optional local configuration - always at end
 cinclude	"arch/evbarm/conf/GENERIC64.local"
