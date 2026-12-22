@@ -2384,7 +2384,8 @@ GLIBCXX_3.4.28 {
 
 GLIBCXX_3.4.29 {
 
-#ifdef HAVE_USELOCALE
+# NetBSD had these before it had uselocale: they stay in GLIBCXX_3.4.30.
+#if defined(HAVE_USELOCALE) && !defined(__NetBSD__)
     # std::from_chars
     _ZSt10from_charsPKcS0_R[def]St12chars_format;
 #endif
@@ -2465,7 +2466,7 @@ GLIBCXX_3.4.29 {
 
 GLIBCXX_3.4.30 {
 
-#ifndef HAVE_USELOCALE
+#if !defined(HAVE_USELOCALE) || defined(__NetBSD__)
     # std::from_chars
     _ZSt10from_charsPKcS0_R[def]St12chars_format;
 #endif
