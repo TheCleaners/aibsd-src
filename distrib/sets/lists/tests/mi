@@ -6905,6 +6905,10 @@
 ./usr/tests/usr.bin/realpath/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/realpath/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/realpath/t_realpath			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/refer				tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/refer/Atffile			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/refer/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
+./usr/tests/usr.bin/refer/t_refer			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/rpcgen				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/rpcgen/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/rpcgen/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
