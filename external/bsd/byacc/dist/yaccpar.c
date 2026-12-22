@@ -232,6 +232,7 @@ const char *const body_3[] =
     "    /* yym is set below */",
     "    /* yyn is set below */",
     "    yynerrs = 0;",
+    "    (void)yynerrs;",
     "    yyerrflag = 0;",
     "    yychar = YYEMPTY;",
     "    yystate = 0;",
