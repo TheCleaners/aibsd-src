@@ -255,6 +255,39 @@ CPPFLAGS.std_stacktrace-${f}+= \
 
 tzdb.cc: tzdata.zi.h
 
+# The std and std.compat modules: their sources are installed for the
+# programs that import them, their initialisers are in the library.
+STDMODULES=	std std.compat
+.for _m in ${STDMODULES}
+SRCS+=		${_m}.cc
+DPSRCS+=	${_m}.cc
+CLEANFILES+=	${_m}.cc
+COPTS.${_m}.cc+=	-std=gnu++23 -fimplicit-templates \
+			-fmodules -Mno-modules \
+			-Wno-unknown-pragmas -Wno-error
+CPPFLAGS.${_m}.cc+=	-isystem ${GLIBCPP_INCLUDE_DIR}/backward
+
+${_m}.cc: ${GLIBCXX_SRCDIR}/src/c++23/${_m}.cc.in \
+    ${GLIBCXX_SRCDIR}/src/c++23/std-clib.cc.in
+	cat ${.ALLSRC:M*.cc.in} > ${.TARGET}.tmp && mv ${.TARGET}.tmp ${.TARGET}
+.endfor
+CLEANDIRFILES+=	gcm.cache
+
+# Each compilation writes gcm.cache/<module>.gcm, and std.compat reads
+# that of std: one at a time.
+.ORDER: std.o std.po std.pico std.go \
+	std.compat.o std.compat.po std.compat.pico std.compat.go
+.for _s in o po pico go
+std.compat.${_s}: std.${_s}
+.endfor
+
+FILES+=		libstdc++.modules.json
+FILESDIR_libstdc++.modules.json=	${LIBDIR}
+CLEANFILES+=	libstdc++.modules.json
+libstdc++.modules.json: ${GLIBCXX_SRCDIR}/src/c++23/libstdc++.modules.json.in
+	${TOOL_SED} -e 's,@MODPATH@,${MLIBDIR:D../}../include/g++/bits,' < ${.ALLSRC} \
+	    > ${.TARGET}.tmp && mv ${.TARGET}.tmp ${.TARGET}
+
 .include <bsd.lib.mk>
 .include <bsd.subdir.mk>
 .include <bsd.info.mk>

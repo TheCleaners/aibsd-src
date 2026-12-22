@@ -15,7 +15,7 @@ INCS= ${G_EXTRA_HEADERS:T:Ntgmath.h}
 .include "../rs6000-inc.mk"
 
 # Part of the standard headers, the rest of which we replace.
-INCS+=	stdatomic.h
+INCS+=	stdatomic.h stdcountof.h
 
 # XXX missed some how
 .if ${GCC_MACHINE_ARCH} == "i386" || ${GCC_MACHINE_ARCH} == "x86_64"

@@ -31,6 +31,15 @@ INCS+=		atomic_lockfree_defines.h \
 		hash_bytes.h \
 		nested_exception.h
 
+# The sources of the std and std.compat modules
+.for _m in std std.compat
+INCS+=		${_m}.cc
+CLEANFILES+=	${_m}.cc
+${_m}.cc: ${DIST}/libstdc++-v3/src/c++23/${_m}.cc.in \
+    ${DIST}/libstdc++-v3/src/c++23/std-clib.cc.in
+	cat ${.ALLSRC:M*.cc.in} > ${.TARGET}.tmp && mv ${.TARGET}.tmp ${.TARGET}
+.endfor
+
 # Build the gthr*.h files
 gthr.h: ${DIST}/libgcc/gthr.h Makefile
 	${TOOL_SED} \

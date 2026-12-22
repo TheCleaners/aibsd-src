@@ -3180,6 +3180,8 @@
 ./usr/include/g++/bits/slice_array.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/specfun.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/sstream.tcc		comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/std.cc			comp-cxx-include	gcc,cxx,libstdcxx
+./usr/include/g++/bits/std.compat.cc		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/std_abs.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/std_function.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/bits/std_mutex.h		comp-cxx-include	gcc,cxx,libstdcxx
@@ -4292,6 +4294,7 @@
 ./usr/include/gcc-16/sanitizer/tsan_interface.h		comp-gcc-include	gcc=16
 ./usr/include/gcc-16/sanitizer/tsan_interface_atomic.h	comp-gcc-include	gcc=16
 ./usr/include/gcc-16/stdatomic.h			comp-gcc-include	gcc=16
+./usr/include/gcc-16/stdcountof.h			comp-gcc-include	gcc=16
 ./usr/include/gcc-14/tgmath.h				comp-obsolete	obsolete
 ./usr/include/gcc-4.5/mf-runtime.h		comp-obsolete		obsolete
 ./usr/include/gcc-4.5/omp.h			comp-obsolete		obsolete
@@ -6287,6 +6290,7 @@
 ./usr/lib/libssp_p.a				comp-obsolete		obsolete
 ./usr/lib/libstdc++.a				comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
 ./usr/lib/libstdc++_p.a				comp-cxx-proflib	compatfile,cxx,libstdcxx,gcc,profile
+./usr/lib/libstdc++.modules.json		comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
 ./usr/lib/libsupc++.a				comp-cxx-lib		compatfile,cxx,libstdcxx,gcc
 ./usr/lib/libtddl.a				comp-c-lib		compatfile,tpm
 ./usr/lib/libtddl_p.a				comp-c-proflib		compatfile,tpm,profile
