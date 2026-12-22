@@ -30336,7 +30336,7 @@ if ${gdb_cv_func_ptrace_ret+:} false; then :
 else
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
- $gdb_ptrace_headers
+ $gdb_ptrace_headers
 int
 main ()
 {
@@ -30355,7 +30355,7 @@ $gdb_ptrace_headers
 int
 main ()
 {
-extern int ptrace ();
+int *ret = (__typeof__ (ptrace (0, 0, 0, 0)) *) 0;
 
   ;
   return 0;

@@ -38,7 +38,7 @@ AC_CACHE_CHECK(
   [return type of ptrace],
   [gdb_cv_func_ptrace_ret],
   [AC_COMPILE_IFELSE(
-     [AC_LANG_PROGRAM(
+     [AC_LANG_PROGRAM(
 	[$gdb_ptrace_headers],
 	[extern long ptrace (enum __ptrace_request, ...);]
       )],
@@ -46,7 +46,7 @@ AC_CACHE_CHECK(
      [AC_COMPILE_IFELSE(
 	[AC_LANG_PROGRAM(
 	   [$gdb_ptrace_headers],
-	   [extern int ptrace ();]
+	   [int *ret = (__typeof__ (ptrace (0, 0, 0, 0)) *) 0;]
 	 )],
 	[gdb_cv_func_ptrace_ret='int'],
 	[gdb_cv_func_ptrace_ret='long']
