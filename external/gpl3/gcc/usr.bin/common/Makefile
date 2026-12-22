@@ -47,4 +47,5 @@ HOST_CFLAGS:=	${HOST_CXXFLAGS}
 CC:=		${CXX}
 CFLAGS:=	${CXXFLAGS}
 
-.PATH: ${DIST}/gcc ${DIST}/gcc/text-art ${DIST}/gcc/diagnostics
+# diagnostics first: there is another context.cc in gcc itself.
+.PATH: ${DIST}/gcc/diagnostics ${DIST}/gcc ${DIST}/gcc/text-art
