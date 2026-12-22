@@ -57,7 +57,7 @@ typedef struct {
 	bool	m_bad_on_enum: 1;
 	bool	m_warn_if_operand_eq: 1;
 	bool	m_has_operands: 1;
-	const char m_name[8];
+	const char m_name[sizeof("constant")];
 } mod_t;
 
 typedef enum {
