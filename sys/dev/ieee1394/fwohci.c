@@ -2806,7 +2806,13 @@ fwohci_arcv(struct fwohci_softc *sc, struct fwohci_dbch *dbch)
 					buf = (char *)dbch->pdb_tr->buf +
 					    psize - rlen;
 
-					KASSERT(rlen <= sizeof(pktbuf));
+					/* less than a header, or not split */
+					if (rlen >= (int)sizeof(pktbuf)) {
+						aprint_error_dev(sc->fc.dev,
+						    "split header of %d bytes\n",
+						    rlen);
+						goto err;
+					}
 
 					p = (char *)&pktbuf;
 					memcpy(p, buf, rlen);
