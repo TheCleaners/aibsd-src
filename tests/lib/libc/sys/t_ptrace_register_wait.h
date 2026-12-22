@@ -141,6 +141,10 @@ access_regs(const char *regset, const char *aux)
 		DPRINTF("Before calling %s() for the child\n", TWAIT_FNAME);
 		TWAIT_REQUIRE_SUCCESS(wpid = TWAIT_GENERIC(child, &status, 0),
 		    child);
+#if defined(TWAIT_HAVE_STATUS)
+		ATF_REQUIRE_MSG(!WIFSTOPPED(status),
+		    "killed child stopped with signal %d", WSTOPSIG(status));
+#endif
 
 		DPRINTF("Before calling %s() for the child\n", TWAIT_FNAME);
 		TWAIT_REQUIRE_FAILURE(ECHILD,

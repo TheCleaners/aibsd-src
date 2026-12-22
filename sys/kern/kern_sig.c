@@ -1916,7 +1916,16 @@ issignal(struct lwp *l)
 		 * If the debugger didn't provide a signal, find a pending
 		 * signal from our set.  Check per-LWP signals first, and
 		 * then per-process.
+		 *
+		 * SIGKILL goes before all of them: a traced process would
+		 * otherwise stop to report the other signal, and stay
+		 * stopped although it has been killed.
 		 */
+		if (signo == 0 &&
+		    sigismember(&p->p_sigpend.sp_set, SIGKILL)) {
+			sp = &p->p_sigpend;
+			signo = SIGKILL;
+		}
 		if (signo == 0) {
 			sp = &l->l_sigpend;
 			ss = sp->sp_set;

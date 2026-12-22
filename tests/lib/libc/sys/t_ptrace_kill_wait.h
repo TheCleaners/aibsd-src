@@ -55,10 +55,19 @@ ptrace_kill(const char *type)
 
 	validate_status_stopped(status, sigval);
 
+	if (strstr(type, "SIGHUP") != NULL) {
+		/*
+		 * A signal that is already pending, with a lower number
+		 * than SIGKILL, must not stop the killed child.
+		 */
+		DPRINTF("Before sending SIGHUP to the stopped child\n");
+		SYSCALL_REQUIRE(kill(child, SIGHUP) != -1);
+	}
+
 	DPRINTF("Before killing the child process with %s\n", type);
-	if (strcmp(type, "ptrace(PT_KILL)") == 0) {
+	if (strstr(type, "ptrace(PT_KILL)") != NULL) {
 		SYSCALL_REQUIRE(ptrace(PT_KILL, child, (void*)1, 0) != -1);
-	} else if (strcmp(type, "kill(SIGKILL)") == 0) {
+	} else if (strstr(type, "kill(SIGKILL)") != NULL) {
 		kill(child, SIGKILL);
 	} else if (strcmp(type, "killpg(SIGKILL)") == 0) {
 		setpgid(child, 0);
@@ -92,8 +101,12 @@ ATF_TC_BODY(test, tc)							\
 PTRACE_KILL(kill1, "ptrace(PT_KILL)")
 PTRACE_KILL(kill2, "kill(SIGKILL)")
 PTRACE_KILL(kill3, "killpg(SIGKILL)")
+PTRACE_KILL(kill_sighup_pending, "SIGHUP pending, kill(SIGKILL)")
+PTRACE_KILL(ptkill_sighup_pending, "SIGHUP pending, ptrace(PT_KILL)")
 
 #define ATF_TP_ADD_TCS_PTRACE_WAIT_KILL() \
 	ATF_TP_ADD_TC(tp, kill1); \
 	ATF_TP_ADD_TC(tp, kill2); \
-	ATF_TP_ADD_TC(tp, kill3);
+	ATF_TP_ADD_TC(tp, kill3); \
+	ATF_TP_ADD_TC(tp, kill_sighup_pending); \
+	ATF_TP_ADD_TC(tp, ptkill_sighup_pending);
