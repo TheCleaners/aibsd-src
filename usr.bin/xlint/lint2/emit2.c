@@ -45,8 +45,8 @@ static void outfiles(void);
 static void
 outtype(const type_t *tp)
 {
-	static const char tt[NTSPEC] = "???BCCCSSIILLQQJJDDD?XXXV?TTTPAF";
-	static const char ss[NTSPEC] = "???  su u u u u us l?s l ?sue   ";
+	static const char tt[NTSPEC] __nonstring = "???BCCCSSIILLQQJJDDD?XXXV?TTTPAF";
+	static const char ss[NTSPEC] __nonstring = "???  su u u u u us l?s l ?sue   ";
 
 	while (tp != NULL) {
 		tspec_t ts = tp->t_tspec;

@@ -40,7 +40,7 @@ void
 poke(int *b, size_t index)
 {
 	size_t i;
-	volatile int sum = 0;
+	volatile int sum __unused = 0;
 
 	b[index] = 42;
 	for (i = 0; i < 10; i++) 

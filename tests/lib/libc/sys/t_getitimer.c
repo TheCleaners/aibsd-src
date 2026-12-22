@@ -312,7 +312,7 @@ static void
 burn_cpu(double seconds)
 {
 	struct timespec t0, t;
-	volatile unsigned long x = 0;
+	volatile unsigned long x __unused = 0;
 
 	ATF_REQUIRE(clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t0) == 0);
 	do {

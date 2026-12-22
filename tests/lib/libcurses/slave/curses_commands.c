@@ -157,7 +157,7 @@ set_scrn(const char *arg, SCREEN **x)
 	args++
 
 #define ARG_IGNORE() \
-	args++
+	(void)args++
 
 void
 cmd_DRAIN(int nargs, char **args)

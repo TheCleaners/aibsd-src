@@ -292,7 +292,7 @@ static void
 make_dinode(ino_t ino, union lfs_dinode *dip, int nfrags, struct lfs *fs)
 {
 	int i;
-	int nblocks, bb, base, factor, lvl;
+	int nblocks, bb, lvl;
 	time_t t;
 
 	nblocks = howmany(nfrags, lfs_sb_getfrag(fs));
@@ -333,15 +333,11 @@ make_dinode(ino_t ino, union lfs_dinode *dip, int nfrags, struct lfs *fs)
 	if (nblocks > ULFS_NDADDR) {
 		lfs_dino_setib(fs, dip, 0, 0x0);
 		bb = howmany(nblocks - ULFS_NDADDR, LFS_NINDIR(fs)) - 1;
-		factor = LFS_NINDIR(fs);
-		base = -ULFS_NDADDR - factor;
 		lvl = 1;
 		while (bb > 0) {
 			lfs_dino_setib(fs, dip, lvl, 0x0);
 			bb = howmany(bb, LFS_NINDIR(fs));
 			--bb;
-			factor *= LFS_NINDIR(fs);
-			base -= factor;
 			++lvl;
 		}
 	}

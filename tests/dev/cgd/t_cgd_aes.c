@@ -89,7 +89,7 @@ static const char aes_cbc_256_key[33] = {
 	0
 };
 
-static const uint8_t aes_cbc_ptxt[SECSIZE] __aligned(4) =
+static const uint8_t aes_cbc_ptxt[SECSIZE] __aligned(4) __nonstring =
 	"                abcdefghijklmnop"
 	"                abcdefghijklmnop"
 	"                abcdefghijklmnop"

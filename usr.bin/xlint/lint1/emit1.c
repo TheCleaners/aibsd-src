@@ -90,8 +90,8 @@ void
 outtype(const type_t *tp)
 {
 	/* Available letters: ------GH--K-MNO--R--U-W-YZ */
-	static const char tt[NTSPEC] = "???BCCCSSIILLQQJJDDD?XXXV?TTTPAF";
-	static const char ss[NTSPEC] = "???  su u u u u us l?s l ?sue   ";
+	static const char tt[NTSPEC] __nonstring = "???BCCCSSIILLQQJJDDD?XXXV?TTTPAF";
+	static const char ss[NTSPEC] __nonstring = "???  su u u u u us l?s l ?sue   ";
 	int na;
 	tspec_t ts;
 

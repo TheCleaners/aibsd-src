@@ -90,10 +90,9 @@ pass5(void)
 	struct inodesc idesc[3];
 	struct bufarea *ino_bitmap = NULL, *blk_bitmap = NULL;
 	char *ibmap, *bbmap;
-	u_int32_t cs_ndir, cs_nbfree, cs_nifree;
+	u_int32_t cs_nbfree, cs_nifree;
 	char msg[255];
 
-	cs_ndir = 0;
 	cs_nbfree = 0;
 	cs_nifree = 0;
 
@@ -190,7 +189,6 @@ pass5(void)
 		}
 		cs_nbfree += nbfree;
 		cs_nifree += nifree;
-		cs_ndir += ndirs;
 
 		if (debug && (fs2h16(fs->e2fs_gd[c].ext2bgd_nbfree) != nbfree ||
 					  fs2h16(fs->e2fs_gd[c].ext2bgd_nifree) != nifree ||

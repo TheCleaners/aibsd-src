@@ -48,11 +48,7 @@ __RCSID("$NetBSD: fusermount.c,v 1.4 2023/04/05 21:53:56 andvar Exp $");
 #endif
 
 enum {
-	FlagCheckPerm = 1,
-	FlagKernelCache,
-	FlagNonrootUsers,
-
-	ActionMount,
+	ActionMount = 1,
 	ActionUnmount
 };
 
@@ -93,12 +89,10 @@ main(int argc, char **argv)
 {
 	char	*progname;
 	char	*execme;
-	int	 flags;
 	int	 action;
 	int	 i;
 
 	progname = NULL;
-	flags = 0;
 	action = ActionMount;
 	while ((i = getopt(argc, argv, "Vcd:hpux")) != -1) {
 		switch(i) {
@@ -107,7 +101,7 @@ main(int argc, char **argv)
 			exit(EXIT_SUCCESS);
 			/* NOTREACHED */
 		case 'c':
-			flags |= FlagKernelCache;
+			/* accepted, without effect */
 			break;
 		case 'd':
 			progname = optarg;
@@ -116,7 +110,7 @@ main(int argc, char **argv)
 			usage(*argv);
 			exit(EXIT_SUCCESS);
 		case 'p':
-			flags |= FlagCheckPerm;
+			/* accepted, without effect */
 			break;
 		case 'u':
 			action = ActionUnmount;
@@ -126,7 +120,6 @@ main(int argc, char **argv)
 				err(EXIT_FAILURE,
 				"-x option is only allowed for use by root");
 			}
-			flags |= FlagNonrootUsers;
 			break;
 		default:
 			warnx("Unrecognised argument `%c'", i);

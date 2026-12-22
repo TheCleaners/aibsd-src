@@ -40,7 +40,7 @@
 
 const struct {
 	size_t len;
-	unsigned char plaintx[80];
+	unsigned char plaintx[80] __nonstring;
 	unsigned char digest[16];
 } tests[] = {
 	{ 0, "",

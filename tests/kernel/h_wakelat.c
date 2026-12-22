@@ -195,7 +195,7 @@ sleeper(void *arg)
 static void *
 spinner(void *arg)
 {
-	volatile uint64_t n = 0;
+	volatile uint64_t n __unused = 0;
 
 	(void)arg;
 	while (!atomic_load(&stop))

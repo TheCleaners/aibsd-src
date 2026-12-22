@@ -121,7 +121,7 @@ ATF_TC_BODY(overflow, tc)
 ATF_TC_WITHOUT_HEAD(real);
 ATF_TC_BODY(real, tc)
 {
-	volatile unsigned long n = 0;
+	volatile unsigned long n __unused = 0;
 	clock_t a, b;
 
 	fake = 0;

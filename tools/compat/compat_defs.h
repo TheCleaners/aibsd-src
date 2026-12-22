@@ -218,6 +218,8 @@ struct group;
 #define __restrict
 #undef __unused
 #define __unused
+#undef __nonstring
+#define __nonstring
 #undef __arraycount
 #define	__arraycount(__x)	(sizeof(__x) / sizeof(__x[0]))
 #undef __USE

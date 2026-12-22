@@ -150,10 +150,10 @@ audio_wav_parse_hdr(void *hdr, size_t sz, u_int *enc, u_int *prec,
 	uint32_t len = 0;
 	u_int16_t fmttag;
 	static const char
-	    strfmt[RIFFNAMELEN] = "fmt ",
-	    strRIFF[RIFFNAMELEN] = "RIFF",
-	    strWAVE[RIFFNAMELEN] = "WAVE",
-	    strdata[RIFFNAMELEN] = "data";
+	    strfmt[RIFFNAMELEN] __nonstring = "fmt ",
+	    strRIFF[RIFFNAMELEN] __nonstring = "RIFF",
+	    strWAVE[RIFFNAMELEN] __nonstring = "WAVE",
+	    strdata[RIFFNAMELEN] __nonstring = "data";
 	bool found;
 
 	if (sz < 32)

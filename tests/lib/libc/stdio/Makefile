@@ -25,6 +25,9 @@ TESTS_SH+=	t_intr
 
 COPTS.t_printf.c += -Wno-format-nonliteral
 COPTS.t_printf_c23.c += -std=gnu23
+
+# snprintf_huge_n passes sizes above INT_MAX on purpose.
+COPTS.t_printf.c += ${${ACTIVE_CC} == "gcc":? -Wno-format-truncation :}
 COPTS.t_scanf_c23.c += -std=gnu23
 
 PROGS+=		h_intr h_makenumbers h_testnumbers

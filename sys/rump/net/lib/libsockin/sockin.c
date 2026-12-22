@@ -620,7 +620,7 @@ sockin_send(struct socket *so, struct mbuf *m, struct sockaddr *saddr,
 	size_t iov_max, i;
 	struct iovec iov_buf[32], *iov;
 	struct mbuf *m2;
-	size_t tot, n;
+	size_t n;
 	int error = 0;
 	int s;
 
@@ -640,11 +640,9 @@ sockin_send(struct socket *so, struct mbuf *m, struct sockaddr *saddr,
 		    KM_SLEEP);
 	}
 
-	tot = 0;
 	for (i = 0, m2 = m; m2 != NULL; m2 = m2->m_next, i++) {
 		iov[i].iov_base = m2->m_data;
 		iov[i].iov_len = m2->m_len;
-		tot += m2->m_len;
 	}
 	mhdr.msg_iov = iov;
 	mhdr.msg_iovlen = i;
