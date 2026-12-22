@@ -186,6 +186,22 @@ fix_iplt(void)
 	const Elf_Rel *rel, *rellim;
 	uintptr_t relocbase = 0;
 	Elf_Addr *where, target;
+#ifdef __arm__
+	/*
+	 * On arm a resolver's argument is the AT_HWCAP word.  The
+	 * auxiliary vector follows the environment.
+	 */
+	unsigned long hwcap = 0;
+	char **envp = __ps_strings->ps_envstr;
+
+	while (*envp != NULL)
+		envp++;
+	for (const AuxInfo *aux = (const void *)(envp + 1);
+	    aux->a_type != AT_NULL; aux++) {
+		if (aux->a_type == AT_HWCAP)
+			hwcap = aux->a_v;
+	}
+#endif
 
 	rel = __rel_iplt_start;
 	rellim = __rel_iplt_end;
@@ -193,7 +209,11 @@ fix_iplt(void)
 		if (ELF_R_TYPE(rel->r_info) != IFUNC_RELOCATION)
 			abort();
 		where = (Elf_Addr *)(relocbase + rel->r_offset);
+#ifdef __arm__
+		target = ((Elf_Addr(*)(unsigned long))*where)(hwcap);
+#else
 		target = ((Elf_Addr(*)(void))*where)();
+#endif
 		*where = target;
 	}
 }

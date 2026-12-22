@@ -114,6 +114,9 @@ Search_Path    *_rtld_paths;
 
 Library_Xform  *_rtld_xforms;
 static void    *auxinfo;
+#ifdef __arm__
+unsigned long	_rtld_hwcap;	/* AT_HWCAP, for resolvers */
+#endif
 
 /*
  * Global declarations normally provided by crt0.
@@ -963,6 +966,11 @@ _rtld(Elf_Addr *sp, Elf_Addr relocbase)
 		case AT_PAGESZ:
 			pAUX_pagesz = auxp;
 			break;
+#ifdef __arm__
+		case AT_HWCAP:
+			_rtld_hwcap = auxp->a_v;
+			break;
+#endif
 		}
 	}
 

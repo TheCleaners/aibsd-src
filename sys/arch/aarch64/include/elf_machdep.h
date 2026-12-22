@@ -369,6 +369,26 @@
 #define	ELF_MD_PROBE_FUNC	ELFNAME2(aarch64_netbsd,probe)
 #endif
 
+/* The bits of a 32-bit process: HWCAP_ in <arm/elf_machdep.h>. */
+#define	ARM32_HWCAP_HALF	(1 << 1)
+#define	ARM32_HWCAP_THUMB	(1 << 2)
+#define	ARM32_HWCAP_FAST_MULT	(1 << 4)
+#define	ARM32_HWCAP_VFP		(1 << 6)
+#define	ARM32_HWCAP_EDSP	(1 << 7)
+#define	ARM32_HWCAP_NEON	(1 << 12)
+#define	ARM32_HWCAP_VFPv3	(1 << 13)
+#define	ARM32_HWCAP_TLS		(1 << 15)
+#define	ARM32_HWCAP_VFPv4	(1 << 16)
+#define	ARM32_HWCAP_IDIVA	(1 << 17)
+#define	ARM32_HWCAP_IDIVT	(1 << 18)
+#define	ARM32_HWCAP_VFPD32	(1 << 19)
+#define	ARM32_HWCAP_LPAE	(1 << 20)
+#define	ARM32_HWCAP2_AES	(1 << 0)
+#define	ARM32_HWCAP2_PMULL	(1 << 1)
+#define	ARM32_HWCAP2_SHA1	(1 << 2)
+#define	ARM32_HWCAP2_SHA2	(1 << 3)
+#define	ARM32_HWCAP2_CRC32	(1 << 4)
+
 struct exec_package;
 
 int aarch64_netbsd_elf64_probe(struct lwp *, struct exec_package *, void *,

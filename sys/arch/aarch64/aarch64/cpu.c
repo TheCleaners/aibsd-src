@@ -1021,11 +1021,29 @@ bool
 cpu_elf_hwcap(int elfsize, u_long *hwcapp, u_long *hwcap2p)
 {
 
-	/* 32-bit processes use the AArch32 layout; none given yet. */
-	if (elfsize != 64) {
-		*hwcapp = *hwcap2p = 0;
-		return false;
-	}
 	aarch64_hwcap_all(hwcapp, hwcap2p);
+	if (elfsize != 64) {
+		/*
+		 * The words of a 32-bit process.  Every processor that
+		 * runs AArch32 code has the first group.
+		 */
+		const u_long h = *hwcapp;
+
+		*hwcapp = ARM32_HWCAP_HALF | ARM32_HWCAP_THUMB |
+		    ARM32_HWCAP_FAST_MULT | ARM32_HWCAP_EDSP |
+		    ARM32_HWCAP_TLS | ARM32_HWCAP_IDIVA |
+		    ARM32_HWCAP_IDIVT | ARM32_HWCAP_LPAE;
+		if (h & HWCAP_FP)
+			*hwcapp |= ARM32_HWCAP_VFP | ARM32_HWCAP_VFPv3 |
+			    ARM32_HWCAP_VFPv4 | ARM32_HWCAP_VFPD32;
+		if (h & HWCAP_ASIMD)
+			*hwcapp |= ARM32_HWCAP_NEON;
+		*hwcap2p =
+		    (h & HWCAP_AES ? ARM32_HWCAP2_AES : 0) |
+		    (h & HWCAP_PMULL ? ARM32_HWCAP2_PMULL : 0) |
+		    (h & HWCAP_SHA1 ? ARM32_HWCAP2_SHA1 : 0) |
+		    (h & HWCAP_SHA2 ? ARM32_HWCAP2_SHA2 : 0) |
+		    (h & HWCAP_CRC32 ? ARM32_HWCAP2_CRC32 : 0);
+	}
 	return true;
 }

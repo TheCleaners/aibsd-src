@@ -52,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD: arm32_machdep.c,v 1.149 2026/02/25 05:30:11 skrll Ex
 #include "opt_multiprocessor.h"
 
 #include <sys/param.h>
+#include <sys/exec_elf.h>
 
 #include <sys/atomic.h>
 #include <sys/buf.h>
@@ -921,3 +922,71 @@ cpu_kernel_vm_init(paddr_t memory_start, psize_t memory_size)
 }
 #endif
 
+/*
+ * The AT_HWCAP and AT_HWCAP2 words.  They come from the ID registers,
+ * which processors before ARMv6 (with the revised ID scheme) lack: those
+ * report only what every processor we run on has, and VFP.
+ */
+bool
+cpu_elf_hwcap(int elfsize, u_long *hwcapp, u_long *hwcap2p)
+{
+	const uint32_t pfr0 = cpu_processor_features[0];
+	const uint32_t isar0 = cpu_instruction_set_attributes[0];
+	const uint32_t isar5 = cpu_instruction_set_attributes[5];
+	const uint32_t mvfr0 = cpu_media_and_vfp_features[0];
+	const uint32_t mvfr1 = cpu_media_and_vfp_features[1];
+	u_long hwcap = HWCAP_HALF | HWCAP_FAST_MULT, hwcap2 = 0;
+
+	if (pfr0 != 0)
+		hwcap |= HWCAP_EDSP | HWCAP_TLS;
+	if (__SHIFTOUT(pfr0, __BITS(7,4)) != 0)
+		hwcap |= HWCAP_THUMB;
+	if ((pfr0 & ARM_PFR0_THUMBEE_MASK) != 0)
+		hwcap |= HWCAP_THUMBEE;
+	switch (__SHIFTOUT(isar0, __BITS(27,24))) {	/* divide */
+	case 2:
+		hwcap |= HWCAP_IDIVA;
+		/* FALLTHROUGH */
+	case 1:
+		hwcap |= HWCAP_IDIVT;
+		break;
+	}
+	if ((cpu_memory_model_features[0] & 0xf) >= 5)
+		hwcap |= HWCAP_LPAE;
+
+	if (cpu_fpu_present) {
+		hwcap |= HWCAP_VFP;
+		/* Double precision: 2 is VFPv3 (or later), 1 VFPv2. */
+		if (__SHIFTOUT(mvfr0, ARM_MVFR0_DFLOAT_MASK) >= 2) {
+			hwcap |= HWCAP_VFPv3;
+			if (__SHIFTOUT(mvfr0, ARM_MVFR0_ASIMD_MASK) >= 2)
+				hwcap |= HWCAP_VFPD32;
+			else
+				hwcap |= HWCAP_VFPv3D16;
+			/* Fused multiply-add came with VFPv4. */
+			if ((mvfr1 & ARM_MVFR1_ASIMD_FMACS_MASK) != 0)
+				hwcap |= HWCAP_VFPv4;
+		}
+		if (cpu_neon_present)
+			hwcap |= HWCAP_NEON;
+	}
+
+	switch (__SHIFTOUT(isar5, __BITS(7,4))) {
+	case 2:
+		hwcap2 |= HWCAP2_PMULL;
+		/* FALLTHROUGH */
+	case 1:
+		hwcap2 |= HWCAP2_AES;
+		break;
+	}
+	if (__SHIFTOUT(isar5, __BITS(11,8)) != 0)
+		hwcap2 |= HWCAP2_SHA1;
+	if (__SHIFTOUT(isar5, __BITS(15,12)) != 0)
+		hwcap2 |= HWCAP2_SHA2;
+	if (__SHIFTOUT(isar5, __BITS(19,16)) != 0)
+		hwcap2 |= HWCAP2_CRC32;
+
+	*hwcapp = hwcap;
+	*hwcap2p = hwcap2;
+	return true;
+}

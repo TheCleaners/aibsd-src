@@ -395,7 +395,12 @@ _rtld_resolve_ifunc2(const Obj_Entry *obj, Elf_Addr addr)
 {
 	Elf_Addr target;
 
+#ifdef __arm__
+	/* On arm a resolver's argument is the AT_HWCAP word. */
+	target = ((Elf_Addr (*)(unsigned long))addr)(_rtld_hwcap);
+#else
 	target = _rtld_call_function_addr(obj, addr);
+#endif
 
 	return target;
 }

@@ -98,6 +98,18 @@ ATF_TC_BODY(hwcap, tc)
 	ATF_CHECK(hwcap & HWCAP_ASIMD);
 	/* Features the kernel does not support for processes. */
 	ATF_CHECK((hwcap & HWCAP_SVE) == 0);
+#elif defined(__arm__)
+	ATF_REQUIRE_EQ(elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)), 0);
+	ATF_CHECK(hwcap & HWCAP_HALF);
+#if __ARM_ARCH >= 7
+	ATF_CHECK(hwcap & HWCAP_THUMB);
+#endif
+#ifdef __ARM_FP
+	ATF_CHECK(hwcap & HWCAP_VFP);
+	/* VFPv4 implies VFPv3. */
+	if (hwcap & HWCAP_VFPv4)
+		ATF_CHECK(hwcap & HWCAP_VFPv3);
+#endif
 #else
 	atf_tc_skip("no AT_HWCAP on this architecture yet");
 #endif

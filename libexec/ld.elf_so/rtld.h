@@ -498,6 +498,9 @@ int _rtld_relocate_nonplt_objects(Obj_Entry *);
 int _rtld_relocate_plt_lazy(Obj_Entry *);
 int _rtld_relocate_plt_objects(const Obj_Entry *);
 void _rtld_setup_pltgot(const Obj_Entry *);
+#ifdef __arm__
+extern unsigned long _rtld_hwcap __dso_hidden;
+#endif
 Elf_Addr _rtld_resolve_ifunc(const Obj_Entry *, const Elf_Sym *);
 Elf_Addr _rtld_resolve_ifunc2(const Obj_Entry *, Elf_Addr);
 
