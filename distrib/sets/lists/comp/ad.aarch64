@@ -171,6 +171,8 @@
 ./usr/include/gcc-16/arm_fp16.h			comp-c-include		gcc=16
 ./usr/include/gcc-16/arm_neon.h			comp-c-include		gcc=16
 ./usr/include/gcc-16/arm_neon_sve_bridge.h	comp-c-include		gcc=16
+./usr/include/gcc-16/arm_private_fp8.h		comp-c-include		gcc=16
+./usr/include/gcc-16/arm_private_neon_types.h	comp-c-include		gcc=16
 ./usr/include/gcc-16/arm_sme.h			comp-c-include		gcc=16
 ./usr/include/gcc-16/arm_sve.h			comp-c-include		gcc=16
 ./usr/include/gcc-6/arm_acle.h			comp-obsolete		obsolete
