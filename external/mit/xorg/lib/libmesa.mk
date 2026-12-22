@@ -573,6 +573,9 @@ CPPFLAGS+=	-DLLVM_AVAILABLE -DDRAW_LLVM_AVAILABLE
 CXXFLAGS+=	-fno-rtti
 .endif
 
+# as in Mesa's own build
+CXXFLAGS+=	-std=c++14
+
 CPPFLAGS+=	\
 	-DLITTLEENDIAN_CPU
 
