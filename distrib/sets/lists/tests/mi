@@ -180,6 +180,7 @@
 ./usr/libdata/debug/usr/tests/net/icmp			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/if			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/if_loop		tests-net-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/net/if_shmif		tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/if_tap		tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/if_vether		tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/if_vlan		tests-net-debug		compattestfile,atf
@@ -4601,6 +4602,7 @@
 ./usr/tests/net/if_shmif				tests-net-tests		compattestfile,atf
 ./usr/tests/net/if_shmif/Atffile			tests-net-tests		atf,rump
 ./usr/tests/net/if_shmif/Kyuafile			tests-net-tests		atf,rump,kyua
+./usr/tests/net/if_shmif/t_ring				tests-net-tests		atf,rump
 ./usr/tests/net/if_shmif/t_shmif			tests-net-tests		atf,rump
 ./usr/tests/net/if_tap					tests-net-tests		compattestfile,atf
 ./usr/tests/net/if_tap/Atffile				tests-net-tests		atf,rump

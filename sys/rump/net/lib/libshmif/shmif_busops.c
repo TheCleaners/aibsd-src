@@ -142,3 +142,51 @@ shmif_nextpktoff(struct shmif_mem *busmem, uint32_t oldoff)
 
 	return shmif_advance(oldoff, sizeof(sp) + sp.sp_len);
 }
+
+/*
+ * The generation of the packet that starts at off.  The bus's generation goes
+ * up when a write reaches the end of the ring, also when that is in the middle
+ * of a packet: then the last packet itself, and everything before it, still
+ * starts in the generation before.
+ */
+uint64_t
+shmif_pktgen(struct shmif_mem *busmem, uint32_t off)
+{
+
+	if (off >= shmif_nextpktoff(busmem, busmem->shm_last))
+		return busmem->shm_gen - 1;
+	return busmem->shm_gen;
+}
+
+/*
+ * Check if a reader has been sleeping too long.  Basically, its next packet,
+ * at devoff in generation devgen, must be first <= next <= last"+1".
+ * We use the fact that first is guaranteed to never overlap with the last
+ * frame in the ring.
+ */
+bool
+shmif_stillvalid(struct shmif_mem *busmem, uint64_t devgen, uint32_t devoff)
+{
+	uint64_t gendiff = busmem->shm_gen - devgen;
+	uint32_t lastoff;
+
+	KASSERT(busmem->shm_first != busmem->shm_last);
+
+	lastoff = shmif_nextpktoff(busmem, busmem->shm_last);
+
+	/* trivial case */
+	if (gendiff > 1)
+		return false;
+
+	/* Normalize onto 2x busmem chunk */
+	if (busmem->shm_first >= lastoff) {
+		lastoff += BUSMEM_DATASIZE;
+		if (gendiff == 0)
+			devoff += BUSMEM_DATASIZE;
+	} else {
+		if (gendiff)
+			return false;
+	}
+
+	return devoff >= busmem->shm_first && devoff <= lastoff;
+}

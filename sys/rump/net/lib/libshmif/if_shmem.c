@@ -276,7 +276,7 @@ initbackend(struct shmif_sc *sc, int memfd)
 	}
 
 	sc->sc_nextpacket = sc->sc_busmem->shm_last;
-	sc->sc_devgen = sc->sc_busmem->shm_gen;
+	sc->sc_devgen = shmif_pktgen(sc->sc_busmem, sc->sc_nextpacket);
 
 #ifdef PREFAULT_RW
 	for (p = (uint8_t *)sc->sc_busmem;
@@ -439,12 +439,14 @@ shmif_init(struct ifnet *ifp)
 		return ENXIO;
 	KASSERT(sc->sc_busmem);
 
-	ifp->if_flags |= IFF_RUNNING;
+	/* Others write to the bus, and our receiver may still be reading it. */
+	shmif_lockbus(sc->sc_busmem);
+	sc->sc_nextpacket = sc->sc_busmem->shm_last;
+	sc->sc_devgen = shmif_pktgen(sc->sc_busmem, sc->sc_nextpacket);
+	shmif_unlockbus(sc->sc_busmem);
 
 	mutex_enter(&sc->sc_mtx);
-	sc->sc_nextpacket = sc->sc_busmem->shm_last;
-	sc->sc_devgen = sc->sc_busmem->shm_gen;
-
+	ifp->if_flags |= IFF_RUNNING;
 	cv_broadcast(&sc->sc_cv);
 	mutex_exit(&sc->sc_mtx);
 
@@ -699,44 +701,6 @@ shmif_stop(struct ifnet *ifp, int disable)
 	}
 }
 
-
-/*
- * Check if we have been sleeping too long.  Basically,
- * our in-sc nextpkt must by first <= nextpkt <= last"+1".
- * We use the fact that first is guaranteed to never overlap
- * with the last frame in the ring.
- */
-static __inline bool
-stillvalid_p(struct shmif_sc *sc)
-{
-	struct shmif_mem *busmem = sc->sc_busmem;
-	unsigned gendiff = busmem->shm_gen - sc->sc_devgen;
-	uint32_t lastoff, devoff;
-
-	KASSERT(busmem->shm_first != busmem->shm_last);
-
-	/* normalize onto a 2x busmem chunk */
-	devoff = sc->sc_nextpacket;
-	lastoff = shmif_nextpktoff(busmem, busmem->shm_last);
-
-	/* trivial case */
-	if (gendiff > 1)
-		return false;
-	KASSERT(gendiff <= 1);
-
-	/* Normalize onto 2x busmem chunk */
-	if (busmem->shm_first >= lastoff) {
-		lastoff += BUSMEM_DATASIZE;
-		if (gendiff == 0)
-			devoff += BUSMEM_DATASIZE;
-	} else {
-		if (gendiff)
-			return false;
-	}
-
-	return devoff >= busmem->shm_first && devoff <= lastoff;
-}
-
 static void
 shmif_rcv(void *arg)
 {
@@ -788,15 +752,13 @@ shmif_rcv(void *arg)
 			continue;
 		}
 
-		if (stillvalid_p(sc)) {
+		if (shmif_stillvalid(busmem, sc->sc_devgen,
+		    sc->sc_nextpacket)) {
 			nextpkt = sc->sc_nextpacket;
 		} else {
 			KASSERT(busmem->shm_gen > 0);
 			nextpkt = busmem->shm_first;
-			if (busmem->shm_first > busmem->shm_last)
-				sc->sc_devgen = busmem->shm_gen - 1;
-			else
-				sc->sc_devgen = busmem->shm_gen;
+			sc->sc_devgen = shmif_pktgen(busmem, nextpkt);
 			DPRINTF(("dev %p overrun, new data: %d/%" PRIu64 "\n",
 			    sc, nextpkt, sc->sc_devgen));
 		}
@@ -818,14 +780,14 @@ shmif_rcv(void *arg)
 		DPRINTF(("shmif_rcv: read packet of length %d at %d\n",
 		    sp.sp_len, nextpkt));
 
+		/* shmif_init sets both, with the bus locked. */
 		sc->sc_nextpacket = nextpkt;
-		shmif_unlockbus(sc->sc_busmem);
-
 		if (wrap) {
 			sc->sc_devgen++;
 			DPRINTF(("dev %p generation now %" PRIu64 "\n",
 			    sc, sc->sc_devgen));
 		}
+		shmif_unlockbus(sc->sc_busmem);
 
 		/*
 		 * Ignore packets too short to possibly be valid.

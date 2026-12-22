@@ -86,5 +86,7 @@ void		shmif_advancefirst(struct shmif_mem *, uint32_t, size_t);
 uint32_t	shmif_buswrite(struct shmif_mem *, uint32_t,
 			       void *, size_t, bool *);
 uint32_t	shmif_nextpktoff(struct shmif_mem *, uint32_t);
+uint64_t	shmif_pktgen(struct shmif_mem *, uint32_t);
+bool		shmif_stillvalid(struct shmif_mem *, uint64_t, uint32_t);
 
 #endif
