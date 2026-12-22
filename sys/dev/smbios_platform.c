@@ -75,7 +75,7 @@ platform_init(void)
 	struct smbios_chassis *pchassis;
 	struct smbios_processor *pproc;
 	struct smbios_slot *pslot;
-	int nisa, nother;
+	int nisa __unused, nother __unused;	/* for the isa bus */
 
 	if (smbios_entry.hdrphys) {
 		int err;

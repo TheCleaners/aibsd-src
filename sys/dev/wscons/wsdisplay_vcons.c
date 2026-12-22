@@ -871,7 +871,7 @@ vcons_redraw_screen(struct vcons_screen *scr)
 	struct rasops_info *ri = &scr->scr_ri;
 	struct vcons_data *vd = scr->scr_vd;
 	struct vcons_data_private *vdp = vd->private;
-	int i, j, offset, boffset = 0, start = -1;
+	int i, j, offset, boffset __unused = 0, start = -1;
 
 	mask = 0x00ff00ff;	/* background and flags */
 	cmp = 0xffffffff;	/* never match anything */
