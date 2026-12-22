@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "AS 1"
-.TH AS 1 2026-02-10 binutils-2.46.0 "GNU Development Tools"
+.TH AS 1 2026-07-26 binutils-2.47 "GNU Development Tools"
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -98,6 +98,7 @@ as [\fB\-a\fR[\fBcdghilns\fR][=\fIfile\fR]]
  [\fB\-\-multibyte\-handling=[allow|warn|warn\-sym\-only]\fR]
  [\fB\-\-no\-pad\-sections\fR]
  [\fB\-o\fR \fIobjfile\fR] [\fB\-R\fR]
+ [\fB\-\-reloc\-section\-sym=[all|internal|none]\fR]
  [\fB\-\-scfi=experimental\fR]
  [\fB\-\-sectname\-subst\fR]
  [\fB\-\-size\-check=[error|warning]\fR]
@@ -454,7 +455,7 @@ by commas.  For example:
 .PP
 This passes two options to the assembler: \fB\-alh\fR (emit a listing to
 standard output with high\-level and assembly source) and \fB\-L\fR (retain
-local symbols in the symbol table).
+internal symbols in the symbol table).
 .PP
 Usually you do not need to use this \fB\-Wa\fR mechanism, since many compiler
 command\-line options are automatically passed to the assembler by the compiler.
@@ -715,7 +716,7 @@ Issue warnings when difference tables altered for long displacements.
 .IP \fB\-\-keep\-locals\fR 4
 .IX Item "--keep-locals"
 .PD
-Keep (in the symbol table) local symbols.  These symbols start with
+Keep (in the symbol table) internal symbols.  These symbols start with
 system\-specific local label prefixes, typically \fB.L\fR for ELF systems
 or \fBL\fR for traditional a.out systems.
 .IP \fB\-\-listing\-lhs\-width=\fR\fInumber\fR 4
@@ -767,6 +768,20 @@ Fold the data section into the text section.
 .IX Item "--reduce-memory-overheads"
 Ignored.  Supported for compatibility with tools that pass the same option to
 both the assembler and the linker.
+.IP \fB\-\-reloc\-section\-sym=all\fR 4
+.IX Item "--reloc-section-sym=all"
+.PD 0
+.IP \fB\-\-reloc\-section\-sym=internal\fR 4
+.IX Item "--reloc-section-sym=internal"
+.IP \fB\-\-reloc\-section\-sym=none\fR 4
+.IX Item "--reloc-section-sym=none"
+.PD
+Control whether relocations referencing local binding symbols are adjusted to
+use section symbols instead.  With \f(CW\*(C`all\*(C'\fR (the default), relocations
+against all eligible local binding symbols are converted.  With
+\&\f(CW\*(C`internal\*(C'\fR, only relocations against internal labels (symbols matching the
+\&\f(CW\*(C`.L\*(C'\fR prefix) are converted.  With \f(CW\*(C`none\*(C'\fR, no such conversions are
+performed.
 .IP \fB\-\-scfi=experimental\fR 4
 .IX Item "--scfi=experimental"
 This option controls whether the assembler should synthesize CFI for
@@ -2049,6 +2064,15 @@ DIFF relocations will not be emitted.
 Do not warn if a label name matches a register name. Usually assembler
 programmers will want this warning to be emitted. C compilers may want
 to turn this off.
+.IP \fB\-mcore\-revision=\fR\fIrevision\fR 4
+.IX Item "-mcore-revision=revision"
+This option specifies the PRU core revision to assemble for.
+The following revisions are recognized:
+\&\f(CW\*(C`V1\*(C'\fR,
+\&\f(CW\*(C`V2\*(C'\fR,
+\&\f(CW\*(C`V3\*(C'\fR and
+\&\f(CW\*(C`V4\*(C'\fR.
+The assembler defaults to \f(CW\*(C`V3\*(C'\fR.
 .PP
 The following options are available when as is configured for
 a MIPS processor.

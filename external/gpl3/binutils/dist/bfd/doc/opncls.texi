@@ -106,6 +106,17 @@ A copy of the @var{filename} argument is stored in the newly created
 BFD.  It can be accessed via the bfd_get_filename() macro.
 
 @end deftypefn
+@findex bfd_openr_fake_archive
+@subsubsection @code{bfd_openr_fake_archive}
+@deftypefn {Function} bfd *bfd_openr_fake_archive (bfd *fbfd); 
+Open a list of BFDs starting from @var{fbfd} as an artificial
+archive.  Subsequent members of the archive are indicated by each
+BFD's proxy_handle.abfd member, with the final one holding a NULL
+pointer there.  The newly opened archive will necessarily also be
+a thin archive as there will be member files only to refer to and
+no containing archive file.
+
+@end deftypefn
 @findex bfd_openr_iovec
 @subsubsection @code{bfd_openr_iovec}
 @deftypefn {Function} bfd *bfd_openr_iovec (const char *filename, const char *target, void *(*open_func) (struct bfd *nbfd, void *open_closure), void *open_closure, file_ptr (*pread_func) (struct bfd *nbfd, void *stream, void *buf, file_ptr nbytes, file_ptr offset), int (*close_func) (struct bfd *nbfd, void *stream), int (*stat_func) (struct bfd *abfd, void *stream, struct stat *sb)); 

@@ -27,7 +27,7 @@ to determine which parts of a program are taking most of the execution
 time.  We assume that you know how to write, compile, and execute
 programs.  GNU ‘gprof’ was written by Jay Fenlason.
 
-   This manual is for ‘gprof’ (GNU Binutils) version 2.46.0.
+   This manual is for ‘gprof’ (GNU Binutils) version 2.47.
 
    This document is distributed under the terms of the GNU Free
 Documentation License version 1.3.  A copy of the license is included in
@@ -2428,35 +2428,35 @@ their use in free software.
 
 Tag Table:
 Node: Top718
-Node: Introduction2071
-Node: Compiling4588
-Node: Executing8768
-Node: Invoking11753
-Node: Output Options13371
-Node: Analysis Options20922
-Node: Miscellaneous Options25022
-Node: Deprecated Options26392
-Node: Symspecs28575
-Node: Output30489
-Node: Flat Profile31541
-Node: Call Graph36610
-Node: Primary39874
-Node: Callers42522
-Node: Subroutines44728
-Node: Cycles46673
-Node: Line-by-line53670
-Node: Annotated Source57820
-Node: Inaccuracy60901
-Node: Sampling Error61163
-Node: Assumptions64111
-Node: How do I?65661
-Node: Incompatibilities67234
-Node: Details68808
-Node: Implementation69217
-Node: File Format75268
-Node: Internals79584
-Node: Debugging88230
-Node: GNU Free Documentation License89848
+Node: Introduction2069
+Node: Compiling4586
+Node: Executing8766
+Node: Invoking11751
+Node: Output Options13369
+Node: Analysis Options20920
+Node: Miscellaneous Options25020
+Node: Deprecated Options26390
+Node: Symspecs28573
+Node: Output30487
+Node: Flat Profile31539
+Node: Call Graph36608
+Node: Primary39872
+Node: Callers42520
+Node: Subroutines44726
+Node: Cycles46671
+Node: Line-by-line53668
+Node: Annotated Source57818
+Node: Inaccuracy60899
+Node: Sampling Error61161
+Node: Assumptions64109
+Node: How do I?65659
+Node: Incompatibilities67232
+Node: Details68806
+Node: Implementation69215
+Node: File Format75266
+Node: Internals79582
+Node: Debugging88228
+Node: GNU Free Documentation License89846
 
 End Tag Table
 

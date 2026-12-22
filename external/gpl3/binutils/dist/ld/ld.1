@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "LD 1"
-.TH LD 1 2026-02-10 binutils-2.46.0 "GNU Development Tools"
+.TH LD 1 2026-07-26 binutils-2.47 "GNU Development Tools"
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -305,7 +305,7 @@ does not insert a version string.  This is the default.
 .IX Item "--enable-non-contiguous-regions"
 This option avoids generating an error if an input section does not
 fit a matching output section. The linker tries to allocate the input
-section to subseque nt matching output sections, and generates an
+section to subsequent matching output sections, and generates an
 error only if no output section is large enough.  This is useful when
 several non\-contiguous memory regions are available and the input
 section does not require a particular one.  The order in which input
@@ -360,8 +360,8 @@ and/or the trailing stdcall \fR\f(CB@number\fR\fB\fR when applicable).
 Specifies a list of archive libraries from which symbols should not be automatically
 exported.  The library names may be delimited by commas or colons.  Specifying
 \&\f(CW\*(C`\-\-exclude\-libs ALL\*(C'\fR excludes symbols in all archive libraries from
-automatic export.  This option is available only for the i386 PE targeted
-port of the linker and for ELF targeted ports.  For i386 PE, symbols
+automatic export.  This option is available only for ELF and PE targeted
+ports of the linker.  For PE targets, symbols
 explicitly listed in a .def file are still exported, regardless of this
 option.  For ELF targeted ports, symbols affected by this option will
 be treated as hidden.
@@ -374,9 +374,9 @@ may be delimited by commas or colons, and must match exactly the filenames
 used by \fBld\fR to open the files; for archive members, this is simply
 the member name, but for object files the name listed must include and
 match precisely any path used to specify the input file on the linker\*(Aqs
-command\-line.  This option is available only for the i386 PE targeted port
-of the linker.  Symbols explicitly listed in a .def file are still exported,
+command\-line. Symbols explicitly listed in a .def file are still exported,
 regardless of this option.
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-E\fR 4
 .IX Item "-E"
 .PD 0
@@ -825,6 +825,16 @@ option only affects ELF shared library generation.  Future releases of
 the linker may make more use of this option.  Also currently there is
 no difference in the linker\*(Aqs behaviour for different non\-zero values
 of this option.  Again this may change with future releases.
+.Sp
+If \fIlevel\fR is zero or the string \fBfast\fR then \fBld\fR
+instead skips operations that are optional, resulting in a faster link
+but producing slower, larger binaries.  Currently the only operation
+that is skipped is the combining of mergeable sections, but this may
+change in the future.
+.Sp
+If \fIlevel\fR is the string \fBdefault\fR or just the \fB\-\fR
+character then the linker\*(Aqs default behaviour of neither optimizing
+nor skipping operations is selected.
 .IP "\fB\-plugin\fR \fIname\fR" 4
 .IX Item "-plugin name"
 Involve a plugin in the linking process.  The \fIname\fR parameter is
@@ -849,7 +859,8 @@ restored with one corresponding \fB\-\-pop\-state\fR option.
 The option which are covered are: \fB\-Bdynamic\fR, \fB\-Bstatic\fR,
 \&\fB\-dn\fR, \fB\-dy\fR, \fB\-call_shared\fR, \fB\-non_shared\fR,
 \&\fB\-static\fR, \fB\-N\fR, \fB\-n\fR, \fB\-\-whole\-archive\fR,
-\&\fB\-\-no\-whole\-archive\fR, \fB\-r\fR, \fB\-Ur\fR,
+\&\fB\-\-no\-whole\-archive\fR, \fB\-\-link\-mapless\fR,
+\&\fB\-\-no\-link\-mapless\fR, \fB\-r\fR, \fB\-Ur\fR,
 \&\fB\-\-copy\-dt\-needed\-entries\fR, \fB\-\-no\-copy\-dt\-needed\-entries\fR,
 \&\fB\-\-as\-needed\fR, \fB\-\-no\-as\-needed\fR, and \fB\-a\fR.
 .Sp
@@ -1634,9 +1645,32 @@ would not be able to resolve that reference.  By grouping the archives,
 they will all be searched repeatedly until all possible references are
 resolved.
 .Sp
+This option is not allowed within a \fB\-\-start\-lib\fR/\fB\-\-end\-lib\fR
+option pair.
+.Sp
 Using this option has a significant performance cost.  It is best to use
 it only when there are unavoidable circular references between two or
 more archives.
+.IP "\fB\-\-start\-lib\fR \fIobjects\fR \fB\-\-end\-lib\fR" 4
+.IX Item "--start-lib objects --end-lib"
+The \fIobjects\fR should be a list of object files.
+.Sp
+The specified objects are treated as if they were members of an archive
+the name of which has been placed at the location of \fB\-\-start\-lib\fR
+on the command line.  All the usual linker archive handling properties
+and command line options apply to such an artificial archive.
+.Sp
+This option may be used multiple times, in which case each set of the
+objects specified will be treated as an individual archive.  Nesting this
+option is not allowed though.
+.Sp
+Options that affect archive processing are not allowed between
+\&\fB\-\-start\-lib\fR and \fB\-\-end\-lib\fR as it would make no sense
+to apply them midway through handling an archive.  These options include:
+\&\fB\-(\fR/\fB\-\-start\-group\fR, \fB\-)\fR/\fB\-\-end\-group\fR,
+\&\fB\-\-whole\-archive\fR, and \fB\-\-no\-whole\-archive\fR, as well as
+\&\fB\-\-pop\-state\fR where it would change the state of
+\&\fB\-\-whole\-archive\fR setting.
 .IP \fB\-\-accept\-unknown\-input\-arch\fR 4
 .IX Item "--accept-unknown-input-arch"
 .PD 0
@@ -2184,7 +2218,13 @@ library during a library search.  This option silences the warning.
 .IP \fB\-\-no\-whole\-archive\fR 4
 .IX Item "--no-whole-archive"
 Turn off the effect of the \fB\-\-whole\-archive\fR option for subsequent
-archive files.
+archive files.  Not allowed within a \fB\-\-start\-lib\fR/\fB\-\-end\-lib\fR
+option pair.
+.IP \fB\-\-no\-link\-mapless\fR 4
+.IX Item "--no-link-mapless"
+Reject archives that lack an index aka symbol map for all the subsequent
+archives referred on the command line.  If such a file is encountered,
+a link error occurs.  This is the traditional behavior.
 .IP \fB\-\-noinhibit\-exec\fR 4
 .IX Item "--noinhibit-exec"
 Retain the executable output file whenever it is still usable.
@@ -2217,7 +2257,7 @@ library (which should be called \f(CW\*(C`*.dll.a\*(C'\fR or \f(CW\*(C`*.a\*(C'\
 may be used to link clients against the generated executable; this
 behaviour makes it possible to skip a separate import library creation
 step (eg. \f(CW\*(C`dlltool\*(C'\fR for DLLs).  This option is only available for
-the i386 PE and ELF targetted ports of the linker.
+the PE and ELF targetted ports of the linker.
 .IP \fB\-pie\fR 4
 .IX Item "-pie"
 .PD 0
@@ -2922,11 +2962,19 @@ files.  This is normally used to turn an archive file into a shared
 library, forcing every object to be included in the resulting shared
 library.  This option may be used more than once.
 .Sp
+This option is not allowed within a \fB\-\-start\-lib\fR/\fB\-\-end\-lib\fR
+option pair.
+.Sp
 Two notes when using this option from gcc: First, gcc doesn\*(Aqt know
 about this option, so you have to use \fB\-Wl,\-whole\-archive\fR.
 Second, don\*(Aqt forget to use \fB\-Wl,\-no\-whole\-archive\fR after your
 list of archives, because gcc will add its own list of archives to
 your link and you may not want this flag to affect those as well.
+.IP \fB\-\-link\-mapless\fR 4
+.IX Item "--link-mapless"
+Accept archives that lack an index aka symbol map for all the subsequent
+archives referred on the command line.  If missing, such an index is made
+internally on the fly at performance cost.  This is the default.
 .IP \fB\-\-wrap=\fR\fIsymbol\fR 4
 .IX Item "--wrap=symbol"
 Use a wrapper function for \fIsymbol\fR.  Any undefined reference to
@@ -3130,7 +3178,7 @@ occurrence of the \-\-package\-metadata option.
 If the linker has been built with libjansson, then the JSON string
 will be validated.
 .PP
-The i386 PE linker supports the \fB\-shared\fR option, which causes
+The PE linker supports the \fB\-shared\fR option, which causes
 the output to be a dynamically linked library (DLL) instead of a
 normal executable.  You should name the output \f(CW\*(C`*.dll\*(C'\fR when you
 use this option.  In addition, the linker fully supports the standard
@@ -3139,27 +3187,27 @@ like an object file (in fact, it should precede archives it exports
 symbols from, to ensure that they get linked in, just like a normal
 object file).
 .PP
-In addition to the options common to all targets, the i386 PE linker
-support additional command\-line options that are specific to the i386
+In addition to the options common to all targets, the PE linker
+supports additional command\-line options that are specific to the
 PE target.  Options that take values may be separated from their
 values by either a space or an equals sign.
 .IP \fB\-\-add\-stdcall\-alias\fR 4
 .IX Item "--add-stdcall-alias"
 If given, symbols with a stdcall suffix (@\fInn\fR) will be exported
 as\-is and also with the suffix stripped.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-base\-file\fR \fIfile\fR" 4
 .IX Item "--base-file file"
 Use \fIfile\fR as the name of a file in which to save the base
 addresses of all the relocations needed for generating DLLs with
 \&\fIdlltool\fR.
-[This is an i386 PE specific option]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-dll\fR 4
 .IX Item "--dll"
 Create a DLL instead of a regular executable.  You may also use
 \&\fB\-shared\fR or specify a \f(CW\*(C`LIBRARY\*(C'\fR in a given \f(CW\*(C`.def\*(C'\fR
 file.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-enable\-long\-section\-names\fR 4
 .IX Item "--enable-long-section-names"
 .PD 0
@@ -3182,7 +3230,7 @@ option is specified on the command\-line, \fBld\fR will enable long
 section names, overriding the default and technically correct behaviour,
 when it finds the presence of debug information while linking an executable
 image and not stripping symbols.
-[This option is valid for all PE targeted ports of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-enable\-stdcall\-fixup\fR 4
 .IX Item "--enable-stdcall-fixup"
 .PD 0
@@ -3202,7 +3250,7 @@ to be usable.  If you specify \fB\-\-enable\-stdcall\-fixup\fR, this
 feature is fully enabled and warnings are not printed.  If you specify
 \&\fB\-\-disable\-stdcall\-fixup\fR, this feature is disabled and such
 mismatches are considered to be errors.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-leading\-underscore\fR 4
 .IX Item "--leading-underscore"
 .PD 0
@@ -3212,6 +3260,7 @@ mismatches are considered to be errors.
 For most targets default symbol\-prefix is an underscore and is defined
 in target\*(Aqs description. By this option it is possible to
 disable/enable the default underscore symbol\-prefix.
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-export\-all\-symbols\fR 4
 .IX Item "--export-all-symbols"
 If given, all global symbols in the objects used to build a DLL will
@@ -3236,22 +3285,22 @@ These cygwin\-excludes are: \f(CW\*(C`_cygwin_dll_entry@12\*(C'\fR,
 \&\f(CW\*(C`_fmode\*(C'\fR, \f(CW\*(C`_impure_ptr\*(C'\fR, \f(CW\*(C`cygwin_attach_dll\*(C'\fR,
 \&\f(CW\*(C`cygwin_premain0\*(C'\fR, \f(CW\*(C`cygwin_premain1\*(C'\fR, \f(CW\*(C`cygwin_premain2\*(C'\fR,
 \&\f(CW\*(C`cygwin_premain3\*(C'\fR, and \f(CW\*(C`environ\*(C'\fR.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-exclude\-symbols\fR \fIsymbol\fR\fB,\fR\fIsymbol\fR\fB,...\fR" 4
 .IX Item "--exclude-symbols symbol,symbol,..."
 Specifies a list of symbols which should not be automatically
 exported.  The symbol names may be delimited by commas or colons.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-exclude\-all\-symbols\fR 4
 .IX Item "--exclude-all-symbols"
 Specifies no symbols should be automatically exported.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-file\-alignment\fR 4
 .IX Item "--file-alignment"
 Specify the file alignment.  Sections in the file will always begin at
 file offsets which are multiples of this number.  This defaults to
 512.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-heap\fR \fIreserve\fR" 4
 .IX Item "--heap reserve"
 .PD 0
@@ -3261,12 +3310,12 @@ file offsets which are multiples of this number.  This defaults to
 Specify the number of bytes of memory to reserve (and optionally commit)
 to be used as heap for this program.  The default is 1MB reserved, 4K
 committed.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-kill\-at\fR 4
 .IX Item "--kill-at"
 If given, the stdcall suffixes (@\fInn\fR) will be stripped from
 symbols before they are exported.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-large\-address\-aware\fR 4
 .IX Item "--large-address-aware"
 If given, the appropriate bit in the "Characteristics" field of the COFF
@@ -3274,38 +3323,38 @@ header is set to indicate that this executable supports virtual addresses
 greater than 2 gigabytes.  This should be used in conjunction with the /3GB
 or /USERVA=\fIvalue\fR megabytes switch in the "[operating systems]"
 section of the BOOT.INI.  Otherwise, this bit has no effect.
-[This option is specific to PE targeted ports of the linker]
+[This option is specific to the i386 PE targeted port of the linker]
 .IP \fB\-\-disable\-large\-address\-aware\fR 4
 .IX Item "--disable-large-address-aware"
 Reverts the effect of a previous \fB\-\-large\-address\-aware\fR option.
 This is useful if \fB\-\-large\-address\-aware\fR is always set by the compiler
 driver (e.g. Cygwin gcc) and the executable does not support virtual
 addresses greater than 2 gigabytes.
-[This option is specific to PE targeted ports of the linker]
+[This option is specific to the i386 PE targeted port of the linker]
 .IP "\fB\-\-major\-image\-version\fR \fIvalue\fR" 4
 .IX Item "--major-image-version value"
 Sets the major number of the "image version".  Defaults to 1.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-major\-os\-version\fR \fIvalue\fR" 4
 .IX Item "--major-os-version value"
 Sets the major number of the "os version".  Defaults to 4.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-major\-subsystem\-version\fR \fIvalue\fR" 4
 .IX Item "--major-subsystem-version value"
 Sets the major number of the "subsystem version".  Defaults to 4.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-minor\-image\-version\fR \fIvalue\fR" 4
 .IX Item "--minor-image-version value"
 Sets the minor number of the "image version".  Defaults to 0.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-minor\-os\-version\fR \fIvalue\fR" 4
 .IX Item "--minor-os-version value"
 Sets the minor number of the "os version".  Defaults to 0.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-minor\-subsystem\-version\fR \fIvalue\fR" 4
 .IX Item "--minor-subsystem-version value"
 Sets the minor number of the "subsystem version".  Defaults to 0.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-output\-def\fR \fIfile\fR" 4
 .IX Item "--output-def file"
 The linker will create the file \fIfile\fR which will contain a DEF
@@ -3313,7 +3362,7 @@ file corresponding to the DLL the linker is generating.  This DEF file
 (which should be called \f(CW\*(C`*.def\*(C'\fR) may be used to create an import
 library with \f(CW\*(C`dlltool\*(C'\fR or may be used as a reference to
 automatically or implicitly exported symbols.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-enable\-auto\-image\-base\fR 4
 .IX Item "--enable-auto-image-base"
 .PD 0
@@ -3325,13 +3374,13 @@ Automatically choose the image base for DLLs, optionally starting with base
 By using a hash generated from the dllname to create unique image bases
 for each DLL, in\-memory collisions and relocations which can delay program
 execution are avoided.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-disable\-auto\-image\-base\fR 4
 .IX Item "--disable-auto-image-base"
 Do not automatically generate a unique image base.  If there is no
 user\-specified image base (\f(CW\*(C`\-\-image\-base\*(C'\fR) then use the platform
 default.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-dll\-search\-prefix\fR \fIstring\fR" 4
 .IX Item "--dll-search-prefix string"
 When linking dynamically to a dll without an import library,
@@ -3340,13 +3389,13 @@ search for \f(CW\*(C`<string><basename>.dll\*(C'\fR in preference to
 between DLLs built for the various "subplatforms": native, cygwin,
 uwin, pw, etc.  For instance, cygwin DLLs typically use
 \&\f(CW\*(C`\-\-dll\-search\-prefix=cyg\*(C'\fR.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-enable\-auto\-import\fR 4
 .IX Item "--enable-auto-import"
 Do sophisticated linking of \f(CW\*(C`_symbol\*(C'\fR to \f(CW\*(C`_\|_imp_\|_symbol\*(C'\fR for
 DATA imports from DLLs, thus making it possible to bypass the dllimport
 mechanism on the user side and to reference unmangled symbol names.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .Sp
 The following remarks pertain to the original implementation of the
 feature and are obsolete nowadays for Cygwin and MinGW targets.
@@ -3482,27 +3531,27 @@ functions).
 .IX Item "--disable-auto-import"
 Do not attempt to do sophisticated linking of \f(CW\*(C`_symbol\*(C'\fR to
 \&\f(CW\*(C`_\|_imp_\|_symbol\*(C'\fR for DATA imports from DLLs.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-enable\-runtime\-pseudo\-reloc\fR 4
 .IX Item "--enable-runtime-pseudo-reloc"
 If your code contains expressions described in \-\-enable\-auto\-import section,
 that is, DATA imports from DLL with non\-zero offset, this switch will create
 a vector of \*(Aqruntime pseudo relocations\*(Aq which can be used by runtime
 environment to adjust references to such data in your client code.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-disable\-runtime\-pseudo\-reloc\fR 4
 .IX Item "--disable-runtime-pseudo-reloc"
 Do not create pseudo relocations for non\-zero offset DATA imports from DLLs.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-enable\-extra\-pe\-debug\fR 4
 .IX Item "--enable-extra-pe-debug"
 Show additional debug info related to auto\-import symbol thunking.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP \fB\-\-section\-alignment\fR 4
 .IX Item "--section-alignment"
 Sets the section alignment.  Sections in memory will always begin at
 addresses which are a multiple of this number.  Defaults to 0x1000.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-stack\fR \fIreserve\fR" 4
 .IX Item "--stack reserve"
 .PD 0
@@ -3512,7 +3561,7 @@ addresses which are a multiple of this number.  Defaults to 0x1000.
 Specify the number of bytes of memory to reserve (and optionally commit)
 to be used as stack for this program.  The default is 2MB reserved, 4K
 committed.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .IP "\fB\-\-subsystem\fR \fIwhich\fR" 4
 .IX Item "--subsystem which"
 .PD 0
@@ -3526,7 +3575,7 @@ legal values for \fIwhich\fR are \f(CW\*(C`native\*(C'\fR, \f(CW\*(C`windows\*(C
 \&\f(CW\*(C`console\*(C'\fR, \f(CW\*(C`posix\*(C'\fR, and \f(CW\*(C`xbox\*(C'\fR.  You may optionally set
 the subsystem version also.  Numeric values are also accepted for
 \&\fIwhich\fR.
-[This option is specific to the i386 PE targeted port of the linker]
+[This option is specific to PE targeted ports of the linker]
 .Sp
 The following options set flags in the \f(CW\*(C`DllCharacteristics\*(C'\fR field
 of the PE file header:
@@ -3543,6 +3592,7 @@ MinGW targets.
 .Sp
 This option also implies \fB\-\-dynamicbase\fR and
 \&\fB\-\-enable\-reloc\-section\fR.
+[This options is specific to 64\-bit PE targeted ports of the linker]
 .IP \fB\-\-dynamicbase\fR 4
 .IX Item "--dynamicbase"
 .PD 0
@@ -3551,9 +3601,9 @@ This option also implies \fB\-\-dynamicbase\fR and
 .PD
 The image base address may be relocated using address space layout
 randomization (ASLR).  This feature was introduced with MS Windows
-Vista for i386 PE targets.  This option is enabled by default for MinGW
-targets but can be disabled via the \fB\-\-disable\-dynamicbase\fR
-option. This option also implies \fB\-\-enable\-reloc\-section\fR.
+Vista.  This option is enabled by default for MinGW targets but can be
+disabled via the \fB\-\-disable\-dynamicbase\fR option. This option
+also implies \fB\-\-enable\-reloc\-section\fR.
 .IP \fB\-\-forceinteg\fR 4
 .IX Item "--forceinteg"
 .PD 0
@@ -3569,8 +3619,8 @@ default.
 .IX Item "--disable-nxcompat"
 .PD
 The image is compatible with the Data Execution Prevention.
-This feature was introduced with MS Windows XP SP2 for i386 PE
-targets.  The option is enabled by default for MinGW targets.
+This feature was introduced with MS Windows XP SP2. The option is
+enabled by default for MinGW targets.
 .IP \fB\-\-no\-isolation\fR 4
 .IX Item "--no-isolation"
 .PD 0

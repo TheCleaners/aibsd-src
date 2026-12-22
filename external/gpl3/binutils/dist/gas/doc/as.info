@@ -24,7 +24,7 @@ Using as
 ********
 
 This file is a user guide to the GNU assembler ‘as’ (GNU Binutils)
-version 2.46.0.
+version 2.47.
 
    This document is distributed under the terms of the GNU Free
 Documentation License.  A copy of the license is included in the section
@@ -86,6 +86,7 @@ Command-Line Options: Invoking.
       [--multibyte-handling=[allow|warn|warn-sym-only]]
       [--no-pad-sections]
       [-o OBJFILE] [-R]
+      [--reloc-section-sym=[all|internal|none]]
       [--scfi=experimental]
       [--sectname-subst]
       [--size-check=[error|warning]]
@@ -619,8 +620,8 @@ Command-Line Options: Invoking.
 
 ‘-L’
 ‘--keep-locals’
-     Keep (in the symbol table) local symbols.  These symbols start with
-     system-specific local label prefixes, typically ‘.L’ for ELF
+     Keep (in the symbol table) internal symbols.  These symbols start
+     with system-specific local label prefixes, typically ‘.L’ for ELF
      systems or ‘L’ for traditional a.out systems.  *Note Symbol
      Names::.
 
@@ -669,6 +670,16 @@ Command-Line Options: Invoking.
 ‘--reduce-memory-overheads’
      Ignored.  Supported for compatibility with tools that pass the same
      option to both the assembler and the linker.
+
+‘--reloc-section-sym=all’
+‘--reloc-section-sym=internal’
+‘--reloc-section-sym=none’
+     Control whether relocations referencing local binding symbols are
+     adjusted to use section symbols instead.  With ‘all’ (the default),
+     relocations against all eligible local binding symbols are
+     converted.  With ‘internal’, only relocations against internal
+     labels (symbols matching the ‘.L’ prefix) are converted.  With
+     ‘none’, no such conversions are performed.
 
 ‘--scfi=experimental’
      This option controls whether the assembler should synthesize CFI
@@ -1613,7 +1624,7 @@ For example:
 
 This passes two options to the assembler: ‘-alh’ (emit a listing to
 standard output with high-level and assembly source) and ‘-L’ (retain
-local symbols in the symbol table).
+internal symbols in the symbol table).
 
    Usually you do not need to use this ‘-Wa’ mechanism, since many
 compiler command-line options are automatically passed to the assembler
@@ -1631,7 +1642,7 @@ including the assembler.)
 * I::             -I for .include search path
 * K::             -K for difference tables
 
-* L::             -L to retain local symbols
+* L::             -L to retain internal symbols
 * listing::       -listing-XXX to configure listing output
 * M::		  -M or -mri to assemble in MRI compatibility mode
 * MD::            -MD for dependency tracking
@@ -1771,18 +1782,18 @@ want a warning issued when this is done.
 
 File: as.info,  Node: L,  Next: listing,  Prev: K,  Up: Invoking
 
-2.8 Include Local Symbols: ‘-L’
-===============================
+2.8 Include Internal Symbols: ‘-L’
+==================================
 
 Symbols beginning with system-specific local label prefixes, typically
 ‘.L’ for ELF systems or ‘L’ for traditional a.out systems, are called
-“local symbols”.  *Note Symbol Names::.  Normally you do not see such
+“internal symbols”.  *Note Symbol Names::.  Normally you do not see such
 symbols when debugging, because they are intended for the use of
 programs (like compilers) that compose assembler programs, not for your
 notice.  Normally both ‘as’ and ‘ld’ discard such symbols, so you do not
 normally debug with them.
 
-   This option tells ‘as’ to retain those local symbols in the object
+   This option tells ‘as’ to retain those internal symbols in the object
 file.  Usually if you do this you also tell the linker ‘ld’ to preserve
 those symbols.
 
@@ -2811,7 +2822,7 @@ only to ‘\’ itself and ‘"’, at the time of writing.
 ‘Foo’.
 
    Symbol names do not start with a digit.  An exception to this rule is
-made for Local Labels.  See below.
+made for Numeric Local Labels.  See below.
 
    Multibyte characters are supported, but note that the setting of the
 ‘multibyte-handling’ option might prevent their use.  To generate a
@@ -2829,41 +2840,41 @@ is defined.
 program refers to exactly one symbol.  You may use that symbol name any
 number of times in a program.
 
-Local Symbol Names
-------------------
+Internal Symbol Names
+---------------------
 
-A local symbol is any symbol beginning with certain local label
+An internal symbol is any symbol beginning with certain local label
 prefixes.  By default, the local label prefix is ‘.L’ for ELF systems or
 ‘L’ for traditional a.out systems, but each target may have its own set
-of local label prefixes.  On the HPPA local symbols begin with ‘L$’.
+of local label prefixes.  On the HPPA internal symbols begin with ‘L$’.
 
-   Local symbols are defined and used within the assembler, but they are
-normally not saved in object files.  Thus, they are not visible when
-debugging.  You may use the ‘-L’ option (*note Include Local Symbols:
-L.) to retain the local symbols in the object files.
+   Internal symbols are defined and used within the assembler, but they
+are normally not saved in object files.  Thus, they are not visible when
+debugging.  You may use the ‘-L’ option (*note Include Internal Symbols:
+L.) to retain the internal symbols in the object files.
 
-Local Labels
-------------
+Numeric Local Labels
+--------------------
 
-Local labels are different from local symbols.  Local labels help
-compilers and programmers use names temporarily.  They create symbols
-which are guaranteed to be unique over the entire scope of the input
-source code and which can be referred to by a simple notation.  To
-define a local label, write a label of the form ‘N:’ (where N represents
-any non-negative integer).  To refer to the most recent previous
-definition of that label write ‘Nb’, using the same number as when you
-defined the label.  To refer to the next definition of a local label,
-write ‘Nf’.  The ‘b’ stands for "backwards" and the ‘f’ stands for
-"forwards".
+Numeric local labels are different from internal symbols.  Numeric local
+labels help compilers and programmers use names temporarily.  They
+create symbols which are guaranteed to be unique over the entire scope
+of the input source code and which can be referred to by a simple
+notation.  To define a numeric local label, write a label of the form
+‘N:’ (where N represents any non-negative integer).  To refer to the
+most recent previous definition of that label write ‘Nb’, using the same
+number as when you defined the label.  To refer to the next definition
+of a numeric local label, write ‘Nf’.  The ‘b’ stands for "backwards"
+and the ‘f’ stands for "forwards".
 
    There is no restriction on how you can use these labels, and you can
 reuse them too.  So that it is possible to repeatedly define the same
-local label (using the same number ‘N’), although you can only refer to
-the most recently defined local label of that number (for a backwards
-reference) or the next definition of a specific local label for a
-forward reference.  It is also worth noting that the first 10 local
-labels (‘0:’...‘9:’) are implemented in a slightly more efficient manner
-than the others.
+numeric local label (using the same number ‘N’), although you can only
+refer to the most recently defined numeric local label of that number
+(for a backwards reference) or the next definition of a specific numeric
+local label for a forward reference.  It is also worth noting that the
+first 10 numeric local labels (‘0:’...‘9:’) are implemented in a
+slightly more efficient manner than the others.
 
    Here is an example:
 
@@ -2879,14 +2890,14 @@ than the others.
      label_3:  branch label_4
      label_4:  branch label_3
 
-   Local label names are only a notational device.  They are immediately
-transformed into more conventional symbol names before the assembler
-uses them.  The symbol names are stored in the symbol table, appear in
-error messages, and are optionally emitted to the object file.  The
-names are constructed using these parts:
+   Numeric local label names are only a notational device.  They are
+immediately transformed into more conventional symbol names before the
+assembler uses them.  The symbol names are stored in the symbol table,
+appear in error messages, and are optionally emitted to the object file.
+The names are constructed using these parts:
 
 ‘_local label prefix_’
-     All local symbols begin with the system-specific local label
+     All internal symbols begin with the system-specific local label
      prefix.  Normally both ‘as’ and ‘ld’ forget symbols that start with
      the local label prefix.  These labels are used for symbols you are
      never intended to see.  If you use the ‘-L’ option then ‘as’
@@ -2894,8 +2905,9 @@ names are constructed using these parts:
      ‘ld’ to retain these symbols, you may use them in debugging.
 
 ‘NUMBER’
-     This is the number that was used in the local label definition.  So
-     if the label is written ‘55:’ then the number is ‘55’.
+     This is the number that was used in the numeric local label
+     definition.  So if the label is written ‘55:’ then the number is
+     ‘55’.
 
 ‘C-B’
      This unusual character is included so you do not accidentally
@@ -2915,21 +2927,22 @@ names are constructed using these parts:
 Dollar Local Labels
 -------------------
 
-On some targets ‘as’ also supports an even more local form of local
-labels called dollar labels.  These labels go out of scope (i.e., they
-become undefined) as soon as a non-local label is defined.  Thus they
-remain valid for only a small region of the input source code.  Normal
-local labels, by contrast, remain in scope for the entire file, or until
-they are redefined by another occurrence of the same local label.
+On some targets ‘as’ also supports an even more local form of numeric
+local labels called dollar labels.  These labels go out of scope (i.e.,
+they become undefined) as soon as a non-local label is defined.  Thus
+they remain valid for only a small region of the input source code.
+Normal numeric local labels, by contrast, remain in scope for the entire
+file, or until they are redefined by another occurrence of the same
+numeric local label.
 
-   Dollar labels are defined in exactly the same way as ordinary local
-labels, except that they have a dollar sign suffix to their numeric
-value, e.g., ‘55$:’.
+   Dollar labels are defined in exactly the same way as ordinary numeric
+local labels, except that they have a dollar sign suffix to their
+numeric value, e.g., ‘55$:’.
 
-   They can also be distinguished from ordinary local labels by their
-transformed names which use ASCII character ‘\001’ (control-A) as the
-magic character to distinguish them from ordinary labels.  For example,
-the fifth definition of ‘6$’ may be named ‘.L6‘C-A’5’.
+   They can also be distinguished from ordinary numeric local labels by
+their transformed names which use ASCII character ‘\001’ (control-A) as
+the magic character to distinguish them from ordinary labels.  For
+example, the fifth definition of ‘6$’ may be named ‘.L6‘C-A’5’.
 
 
 File: as.info,  Node: Dot,  Next: Symbol Attributes,  Prev: Symbol Names,  Up: Symbols
@@ -3421,8 +3434,7 @@ Dependencies::.
 * Val::                         ‘.val ADDR’
 
 * Version::                     ‘.version "STRING"’
-* VTableEntry::                 ‘.vtable_entry TABLE, OFFSET’
-* VTableInherit::               ‘.vtable_inherit CHILD, PARENT’
+
 
 * Warnif::			‘.warnif EXPRESSION’
 * Warning::			‘.warning STRING’
@@ -5743,9 +5755,10 @@ constants:
    Many targets only support the first three section types.  The type
 may be enclosed in double quotes if necessary.
 
-   Note on targets where the ‘@’ character is the start of a comment (eg
-ARM) then another character is used instead.  For example the ARM port
-uses the ‘%’ character.
+   Note - certain targets treat ‘@’ as the start of a comment (e.g.,
+ARM). On such platforms, ‘%’ is used instead.  On platforms where
+neither ‘@’ nor ‘%’ indicate the start of a comment, ‘@’ and ‘%’ may be
+used interchangeably.
 
    Note - some sections, eg ‘.text’ and ‘.data’ are considered to be
 special and have fixed types.  Any attempt to declare them with a
@@ -6297,7 +6310,7 @@ This directive, permitted only within ‘.def’/‘.endef’ pairs, records the
 address ADDR as the value attribute of a symbol table entry.
 
 
-File: as.info,  Node: Version,  Next: VTableEntry,  Prev: Val,  Up: Pseudo Ops
+File: as.info,  Node: Version,  Next: Warnif,  Prev: Val,  Up: Pseudo Ops
 
 7.108 ‘.version "STRING"’
 =========================
@@ -6306,29 +6319,9 @@ This directive creates a ‘.note’ section and places into it an ELF
 formatted note of type NT_VERSION. The note's name is set to ‘string’.
 
 
-File: as.info,  Node: VTableEntry,  Next: VTableInherit,  Prev: Version,  Up: Pseudo Ops
+File: as.info,  Node: Warnif,  Next: Warning,  Prev: Version,  Up: Pseudo Ops
 
-7.109 ‘.vtable_entry TABLE, OFFSET’
-===================================
-
-This directive finds or creates a symbol ‘table’ and creates a
-‘VTABLE_ENTRY’ relocation for it with an addend of ‘offset’.
-
-
-File: as.info,  Node: VTableInherit,  Next: Warnif,  Prev: VTableEntry,  Up: Pseudo Ops
-
-7.110 ‘.vtable_inherit CHILD, PARENT’
-=====================================
-
-This directive finds the symbol ‘child’ and finds or creates the symbol
-‘parent’ and then creates a ‘VTABLE_INHERIT’ relocation for the parent
-whose addend is the value of the child symbol.  As a special case the
-parent name of ‘0’ is treated as referring to the ‘*ABS*’ section.
-
-
-File: as.info,  Node: Warnif,  Next: Warning,  Prev: VTableInherit,  Up: Pseudo Ops
-
-7.111 ‘.warnif "EXPRESSION"’
+7.109 ‘.warnif "EXPRESSION"’
 ============================
 
 Record EXPRESSION for evaluation at the end of assembly.  Raise a
@@ -6337,7 +6330,7 @@ warning if the expression evaluates to non-zero.
 
 File: as.info,  Node: Warning,  Next: Weak,  Prev: Warnif,  Up: Pseudo Ops
 
-7.112 ‘.warning "STRING"’
+7.110 ‘.warning "STRING"’
 =========================
 
 Similar to the directive ‘.error’ (*note ‘.error "STRING"’: Error.), but
@@ -6346,7 +6339,7 @@ just emits a warning.
 
 File: as.info,  Node: Weak,  Next: Weakref,  Prev: Warning,  Up: Pseudo Ops
 
-7.113 ‘.weak NAMES’
+7.111 ‘.weak NAMES’
 ===================
 
 This directive sets the weak attribute on the comma separated list of
@@ -6365,7 +6358,7 @@ creates an alternate symbol to hold the default value.
 
 File: as.info,  Node: Weakref,  Next: Word,  Prev: Weak,  Up: Pseudo Ops
 
-7.114 ‘.weakref ALIAS, TARGET’
+7.112 ‘.weakref ALIAS, TARGET’
 ==============================
 
 This directive creates an alias to the target symbol that enables the
@@ -6388,7 +6381,7 @@ handled within the assembler.
 
 File: as.info,  Node: Word,  Next: Zero,  Prev: Weakref,  Up: Pseudo Ops
 
-7.115 ‘.word EXPRESSIONS’
+7.113 ‘.word EXPRESSIONS’
 =========================
 
 This directive expects zero or more EXPRESSIONS, of any section,
@@ -6426,7 +6419,7 @@ and so on, for as many entries in the original jump table as necessary.
 
 File: as.info,  Node: Zero,  Next: 2byte,  Prev: Word,  Up: Pseudo Ops
 
-7.116 ‘.zero SIZE’
+7.114 ‘.zero SIZE’
 ==================
 
 This directive emits SIZE 0-valued bytes.  SIZE must be an absolute
@@ -6438,7 +6431,7 @@ confusing however.
 
 File: as.info,  Node: 2byte,  Next: 4byte,  Prev: Zero,  Up: Pseudo Ops
 
-7.117 ‘.2byte EXPRESSION [, EXPRESSION]*’
+7.115 ‘.2byte EXPRESSION [, EXPRESSION]*’
 =========================================
 
 This directive expects zero or more expressions, separated by commas.
@@ -6458,7 +6451,7 @@ alignment.
 
 File: as.info,  Node: 4byte,  Next: 8byte,  Prev: 2byte,  Up: Pseudo Ops
 
-7.118 ‘.4byte EXPRESSION [, EXPRESSION]*’
+7.116 ‘.4byte EXPRESSION [, EXPRESSION]*’
 =========================================
 
 Like the ‘.2byte’ directive, except that it inserts unaligned, four byte
@@ -6467,7 +6460,7 @@ long values into the output.
 
 File: as.info,  Node: 8byte,  Next: Deprecated,  Prev: 4byte,  Up: Pseudo Ops
 
-7.119 ‘.8byte EXPRESSION [, EXPRESSION]*’
+7.117 ‘.8byte EXPRESSION [, EXPRESSION]*’
 =========================================
 
 For 64-bit architectures, or more generally with any GAS configured to
@@ -6479,7 +6472,7 @@ zero or more bignums, separated by commas.
 
 File: as.info,  Node: Deprecated,  Prev: 8byte,  Up: Pseudo Ops
 
-7.120 Deprecated Directives
+7.118 Deprecated Directives
 ===========================
 
 One day these directives won't work.  They are included for
@@ -6963,7 +6956,6 @@ Extension    Depends upon     Description
                               acceleration instructions.
 ‘mops-go’    ‘mops’,          Enable tag only variants of MOPS
              ‘memtag’         instructions.
-‘mpamv2’                      Enable MPAMv2 system registers.
 ‘mtetc’      ‘memtag’         Enable Data cache tag block operations.
 ‘occmo’                       Enable Outer Cacheable Cache Maintenance
                               Operations.
@@ -7009,6 +7001,7 @@ Extension    Depends upon     Description
 ‘sme-f8f32’  ‘sme2’, ‘fp8’    Enable the SME F8F32 Extension.
 ‘sme-f16f16’ ‘sme2’           Enable the SME2 F16F16 Extension.
 ‘sme-f64f64’ ‘sme’            Enable SME F64F64 Extension.
+‘sme-fa64’   ‘sme’, ‘sve2’    Enable SME F64F64 Extension.
 ‘sme-i16i64’ ‘sme’            Enable SME I16I64 Extension.
 ‘sme-lutv2’                   Enable SME Lookup Table v2 (LUTv2)
                               extension.
@@ -7293,9 +7286,10 @@ File: as.info,  Node: AArch64 Directives,  Next: AArch64 Opcodes,  Prev: AArch64
                   foo .req w0
                   .unreq foo
 
-     An error occurs if the name is undefined.  Note - this pseudo op
-     can be used to delete builtin in register name aliases (eg 'w0').
-     This should only be done if it is really necessary.
+     An error occurs if the name was not defined.  This directive can be
+     used to undefine the built-in register aliases ‘ip0’, ‘ip1’, ‘lr’
+     and ‘fp’, but this should only be done if it is really necessary.
+     Other built-in register names cannot be undefined.
 
 ‘.variant_pcs SYMBOL’
      This directive marks SYMBOL referencing a function that may follow
@@ -9564,7 +9558,7 @@ File: as.info,  Node: AVR Options,  Next: AVR Syntax,  Up: AVR-Dependent
 -------------
 
 ‘-mmcu=MCU’
-     Specify ATMEL AVR instruction set or MCU type.
+     Specify AVR instruction set or MCU type.
 
      Instruction set avr1 is for the minimal AVR core, not supported by
      the C compiler, only for assembler programs (MCU types: at90s1200,
@@ -9694,7 +9688,7 @@ File: as.info,  Node: AVR Options,  Next: AVR Syntax,  Up: AVR-Dependent
 
 ‘-mno-dollar-line-separator’
      Do not treat the ‘$’ character as a line separator character.  This
-     is for languages where ‘$’ is valid character inside symbol names.
+     is for languages where ‘$’ is valid in symbol names.
 
 
 File: as.info,  Node: AVR Syntax,  Next: AVR Opcodes,  Prev: AVR Options,  Up: AVR-Dependent
@@ -9723,8 +9717,7 @@ line number directive (*note Comments::) or a preprocessor control
 command (*note Preprocessing::).
 
    The ‘$’ character can be used instead of a newline to separate
-statements.  Note: the ‘-mno-dollar-line-separator’ option disables this
-behaviour.
+statements.  A ‘$’ does not terminate a ‘;’ single-line comment.
 
 
 File: as.info,  Node: AVR-Regs,  Next: AVR-Modifiers,  Prev: AVR-Chars,  Up: AVR Syntax
@@ -9733,15 +9726,24 @@ File: as.info,  Node: AVR-Regs,  Next: AVR-Modifiers,  Prev: AVR-Chars,  Up: AVR
 ......................
 
 The AVR has 32 x 8-bit general purpose working registers ‘r0’, ‘r1’, ...
-‘r31’.  Six of the 32 registers can be used as three 16-bit indirect
-address register pointers for Data Space addressing.  One of the these
-address pointers can also be used as an address pointer for look up
-tables in Flash program memory.  These added function registers are the
-16-bit ‘X’, ‘Y’ and ‘Z’ - registers.
+‘r31’ (‘r16’, ...  ‘r31’ on the Reduced Core).  Six of these registers
+can be used as three 16-bit address registers for data addressing.  One
+of the these address registers can also be used as an address pointer
+for lookup tables in Flash memory.  These added function registers are
+the 16-bit ‘X’, ‘Y’ and ‘Z’ registers.
 
      X = r26:r27
      Y = r28:r29
      Z = r30:r31
+
+   • The low part of the ‘X’ register, ‘r26’, can be written as ‘XL’.
+     The high part can be written as ‘XH’.  Similar notations exist for
+     the parts of the ‘Y’ and ‘Z’ registers.
+
+   • Registers can be accessed by their register number and without the
+     ‘r’ register prefix.  For example, ‘20+1’ denotes ‘r21’.
+
+   • Both lowercase and uppercase register names are recognized.
 
 
 File: as.info,  Node: AVR-Modifiers,  Prev: AVR-Regs,  Up: AVR Syntax
@@ -9755,73 +9757,114 @@ following:
 
      modifier(relocatable-expression)
 
-‘lo8’
+   When the argument of a modifier is not computable at assemble time,
+then the assembler has to encode the expression in an abstract form
+using some target-specific _reloc_.  The consequence is that only a very
+limited number of argument expressions is supported when they are not
+computable at assemble time.
 
-     This modifier allows you to use bits 0 through 7 of an address
-     expression as an 8 bit relocatable expression.
+‘lo8’
+     Bits 0 through 7 of an expression as an 8-bit relocatable
+     expression.
 
 ‘hi8’
+     Bits 8 through 15 of an expression as an 8-bit relocatable
+     expression.  This is useful with instructions that have an
+     immediate operand, for example:
 
-     This modifier allows you to use bits 7 through 15 of an address
-     expression as an 8 bit relocatable expression.  This is useful
-     with, for example, the AVR ‘ldi’ instruction and ‘lo8’ modifier.
-
-     For example
-
-          ldi r26, lo8(sym+10)
-          ldi r27, hi8(sym+10)
-
-‘hh8’
-
-     This modifier allows you to use bits 16 through 23 of an address
-     expression as an 8 bit relocatable expression.  Also, can be useful
-     for loading 32 bit constants.
+          ;; my_array is an array of 8-bit values in RAM.
+          ;; Load the N-th element to R24 where the 16-bit
+          ;; value N is provided in the Z register (r30 and r31).
+          subi r30, lo8(-(my_array))
+          sbci r31, hi8(-(my_array))
+          ld   r24, Z
 
 ‘hlo8’
-
-     Synonym of ‘hh8’.
+‘hh8’
+     Bits 16 through 23 of an expression as an 8-bit relocatable
+     expression.
 
 ‘hhi8’
+     Bits 24 through 31 of an expression as an 8-bit relocatable
+     expression.
 
-     This modifier allows you to use bits 24 through 31 of an expression
-     as an 8 bit expression.  This is useful with, for example, the AVR
-     ‘ldi’ instruction and ‘lo8’, ‘hi8’, ‘hlo8’, ‘hhi8’, modifier.
+‘gs’
+     A function address divided by 2 in order to get a word address.
+     Generate a stub (linker trampoline) as needed.  This is required to
+     handle function pointers on devices with more than 128 KiB of
+     program memory without the need for function pointers wider than 16
+     bits.  For the rationale, see the GCC documentation.
 
-     For example
+     On devices with less program memory, ‘gs()’ behaves like ‘pm()’.
 
-          ldi r26, lo8(285774925)
-          ldi r27, hi8(285774925)
-          ldi r28, hlo8(285774925)
-          ldi r29, hhi8(285774925)
-          ; r29,r28,r27,r26 = 285774925
+     The following example loads a 16-bit address related to ‘func’ and
+     calls it:
+
+          ;; Invoke func by means of an indirect call.
+          ldi r30, lo8(gs(func))
+          ldi r31, hi8(gs(func))
+          #idef __AVR_HAVE_EIJMP_EICALL__
+             eicall
+          #else
+             icall
+          #endif
+
+     This will always be a 16-bit address, even on devices with a 3-byte
+     PC. With a 3-byte PC and when the target address is not reachable
+     by an ‘EICALL’, the linker will generate a stub with a single ‘JMP
+     func’ instruction that _is_ reachable by ‘EIND’.  ‘gs()’ evaluates
+     to the lower 16 bits of the word address of that stub.
+
+     Notice that ‘EIND’ is set by the startup code and never read or
+     changed by the compiler.  The default linker script locates the
+     stubs such that they are in the reach of ‘EIND’ as set by the
+     startup code, so that the code above works in all situations and
+     without the need to touch ‘EIND’.
 
 ‘pm_lo8’
-
-     This modifier allows you to use bits 0 through 7 of an address
-     expression as an 8 bit relocatable expression.  This modifier is
-     useful for addressing data or code from Flash/Program memory by
-     two-byte words.  The use of ‘pm_lo8’ is similar to ‘lo8’.
+     Bits 1 through 8 of an expression as an 8-bit relocatable
+     expression.  This modifier is useful for accessing code from
+     program memory with a word address.
 
 ‘pm_hi8’
-
-     This modifier allows you to use bits 8 through 15 of an address
-     expression as an 8 bit relocatable expression.  This modifier is
-     useful for addressing data or code from Flash/Program memory by
-     two-byte words.
-
-     For example, when setting the AVR ‘Z’ register with the ‘ldi’
-     instruction for subsequent use by the ‘ijmp’ instruction:
-
-          ldi r30, pm_lo8(sym)
-          ldi r31, pm_hi8(sym)
-          ijmp
+     Bits 9 through 16 of an expression as an 8-bit relocatable
+     expression.  This modifier is useful for accessing code from
+     program memory with a word address.
 
 ‘pm_hh8’
+     Bits 17 through 24 of an expression as an 8-bit relocatable
+     expression.  This modifier is useful for accessing code from
+     program memory with a word address.
 
-     This modifier allows you to use bits 15 through 23 of an address
-     expression as an 8 bit relocatable expression.  This modifier is
-     useful for addressing data or code from Flash/Program memory by
-     two-byte words.
+     The code below performs an indirect call by hand to function ‘func’
+     using the following steps:
+
+       1. Put the word address of the ‘1:’ label on the stack.  This is
+          the return address.
+       2. Put the word address of ‘func’ on the stack.
+       3. Invoke ‘func’ by means of a ‘RET’ instruction.
+       4. The ‘RET’ instruction at the end of ‘func’ will jump to the
+          ‘1:’ label.
+
+          ;; Push the word address of the return location.
+          ldi r24, pm_lo8(1f)  $  push r24
+          ldi r24, pm_hi8(1f)  $  push r24
+          #ifdef __AVR_3_BYTE_PC__
+          ldi r24, pm_hh8(1f)  $  push r24
+          #endif
+
+          ;; Push the word address of func using alternative syntax.
+          ldi r24, lo8(pm(func))  $  push r24
+          ldi r24, hi8(pm(func))  $  push r24
+          #ifdef __AVR_3_BYTE_PC__
+          ldi r24, hh8(pm(func))  $  push r24
+          #endif
+
+          ;; Indirect jump to the word address on the stack
+          ret
+
+          ;; The location to which func will return.
+          1:
 
 
 File: as.info,  Node: AVR Opcodes,  Next: AVR Pseudo Instructions,  Prev: AVR Syntax,  Up: AVR-Dependent
@@ -9830,31 +9873,34 @@ File: as.info,  Node: AVR Opcodes,  Next: AVR Pseudo Instructions,  Prev: AVR Sy
 -------------
 
 For detailed information on the AVR machine instruction set, see
-<www.atmel.com/products/AVR>.
+<www.atmel.com/products/AVR> (pdf).
 
-   ‘as’ implements all the standard AVR opcodes.  The following table
-summarizes the AVR opcodes, and their arguments.
+   The GNU assembler implements all the standard AVR opcodes.  The
+following table summarizes the AVR opcodes and their arguments.
 
      Legend:
         r   any register
         d   'ldi' register (r16-r31)
         v   'movw' even register (r0, r2, ..., r28, r30)
         a   'fmul' register (r16-r23)
-        w   'adiw' register (r24,r26,r28,r30)
-        e   pointer registers (X,Y,Z)
-        b   base pointer register and displacement ([YZ]+disp)
-        z   Z pointer register (for [e]lpm Rd,Z[+])
+        w   'adiw' register (r24, r26, r28, r30)
+        e   pointer registers (X, Y, Z)
+        b   base-pointer register and displacement ([YZ]+disp)
+        z   Z pointer register
         M   immediate value from 0 to 255
-        n   immediate value from 0 to 255 ( n = ~M ). Relocation impossible
+        n   immediate value from 0 to 255 (n = ~M). Relocation impossible
+        N   immediate value from 0 to 255. Relocation impossible
         s   immediate value from 0 to 7
-        P   Port address value from 0 to 63. (in, out)
-        p   Port address value from 0 to 31. (cbi, sbi, sbic, sbis)
-        K   immediate value from 0 to 63 (used in 'adiw', 'sbiw')
+        P   port address from 0 to 63 (in, out)
+        p   port address from 0 to 31 (cbi, sbi, sbic, sbis)
+        K   immediate value from 0 to 63 (adiw, sbiw)
         i   immediate value
-        l   signed pc relative offset from -64 to 63
-        L   signed pc relative offset from -2048 to 2047
+        j   7-bit immediate value from 0x40 to 0xBF (16-bit lds, sts)
+        l   PC-relative offset from -64 to 63
+        L   PC-relative offset from -2048 to 2047
         h   absolute code address (call, jmp)
         S   immediate value from 0 to 7 (S = s << 4)
+        E   immediate value from 0 to 15, shifted left by 4 (des)
         ?   use this opcode entry if no parameters, else use next opcode entry
 
      1001010010001000   clc
@@ -9887,7 +9933,8 @@ summarizes the AVR opcodes, and their arguments.
      1001010110001000   sleep
      1001010110011000   break
      1001010110101000   wdr
-     1001010111101000   spm
+     1001010111101000   spm     ?
+     10010101111+1000   spm     z
      000111rdddddrrrr   adc     r,r
      000011rdddddrrrr   add     r,r
      001000rdddddrrrr   and     r,r
@@ -9959,20 +10006,27 @@ summarizes the AVR opcodes, and their arguments.
      1001001rrrrr1111   push    r
      1001010rrrrr0111   ror     r
      1001010rrrrr0010   swap    r
+     1001001rrrrr0100   xch     z,r
+     1001001rrrrr0101   las     z,r
+     1001001rrrrr0110   lac     z,r
+     1001001rrrrr0111   lat     z,r
      00000001ddddrrrr   movw    v,v
      00000010ddddrrrr   muls    d,d
      000000110ddd0rrr   mulsu   a,a
      000000110ddd1rrr   fmul    a,a
      000000111ddd0rrr   fmuls   a,a
      000000111ddd1rrr   fmulsu  a,a
-     1001001ddddd0000   sts     i,r
-     1001000ddddd0000   lds     r,i
+     1001001ddddd0000   sts     i,r   32-bit opcode
+     1001000ddddd0000   lds     r,i   32-bit opcode
+     10101kkkddddkkkk   sts     j,d   16-bit AVRrc opcode
+     10100kkkddddkkkk   lds     d,j   16-bit AVRrc opcode
      10o0oo0dddddbooo   ldd     r,b
      100!000dddddee-+   ld      r,e
      10o0oo1rrrrrbooo   std     b,r
      100!001rrrrree-+   st      e,r
      1001010100011001   eicall
      1001010000011001   eijmp
+     10010100EEEE1011   des     E
 
 
 File: as.info,  Node: AVR Pseudo Instructions,  Prev: AVR Opcodes,  Up: AVR-Dependent
@@ -19607,6 +19661,11 @@ File: as.info,  Node: PRU Options,  Next: PRU Syntax,  Up: PRU-Dependent
      assembler programmers will want this warning to be emitted.  C
      compilers may want to turn this off.
 
+‘-mcore-revision=REVISION’
+     This option specifies the PRU core revision to assemble for.  The
+     following revisions are recognized: ‘V1’, ‘V2’, ‘V3’ and ‘V4’.  The
+     assembler defaults to ‘V3’.
+
 
 File: as.info,  Node: PRU Syntax,  Next: PRU Relocations,  Prev: PRU Options,  Up: PRU-Dependent
 
@@ -19683,7 +19742,8 @@ File: as.info,  Node: PRU Opcodes,  Prev: PRU Directives,  Up: PRU-Dependent
 --------------
 
 ‘as’ implements all the standard PRU core V3 opcodes in the original
-pasm assembler.  Older cores are not supported by ‘as’.
+pasm assembler.  Opcodes unique to older cores are not supported by
+‘as’.
 
    GAS also implements the LDI32 pseudo instruction for loading a 32-bit
 immediate value into a register.
@@ -19888,7 +19948,7 @@ The following table lists all available RISC-V specific directives.
           version 2.0.  ‘.option arch, rv32imac’ means reset and
           overwrite the previous settings by rv32imac.
 
-‘.insn TYPE, OPERAND [,...,OPERAND_N]’
+‘.insn TYPE OPERAND [,...,OPERAND_N]’
 ‘.insn INSN_LENGTH, VALUE’
 ‘.insn VALUE’
      This directive permits the numeric representation of an
@@ -19898,13 +19958,13 @@ The following table lists all available RISC-V specific directives.
      could be written as ‘.insn r 0x33, 0, 0, a0, a1, a2’.  But in fact,
      the instruction formats are difficult to use for some users, so
      most of them are using ‘.word’ to encode the instruction directly,
-     rather than using ‘.insn’.  It is fine for now, but will be wrong
-     when the mapping symbols are supported, since ‘.word’ will not be
-     shown as an instruction, it should be shown as data.  Therefore, we
-     also support two more formats of the ‘.insn’, the instruction ‘add
-     a0, a1, a2’ could also be written as ‘.insn 0x4, 0xc58533’ or
-     ‘.insn 0xc58533’.  When the INSN_LENGTH is set, then assembler will
-     check if the VALUE is a valid INSN_LENGTH bytes instruction.
+     rather than using ‘.insn’.  This goes wrong with the use of mapping
+     symbols, since ‘.word’ will not be shown as an instruction; it is
+     shown as data.  Therefore, we also support two more formats of
+     ‘.insn’.  Said instruction could also be written as ‘.insn 0x4,
+     0xc58533’ or ‘.insn 0xc58533’.  When the INSN_LENGTH form is used,
+     the assembler will check if VALUE is a valid INSN_LENGTH bytes
+     instruction.
 
 ‘.attribute TAG, VALUE’
      Set the object attribute TAG to VALUE.
@@ -20555,6 +20615,28 @@ XMipsSlsp
 
      It is documented in
      <https://mips.com/wp-content/uploads/2025/03/P8700-F_Programmers_Reference_Manual_Rev1.82_3-19-2025.pdf>.
+
+XSmtVdot
+     The XSmtVdot extension provides instructions for vector dot.
+
+     SpacemiT defines Intrinsic Matrix Extension (IME) specification,
+     documented in
+     <https://github.com/spacemit-com/riscv-ime-extension-spec/releases/download/v1.0/spacemit-ime-asciidoc.pdf>.
+     SpacemiT X60 implements version 1.0 of the SpacemiT Vector Dot
+     Product Extension (XsmtVdot v1.0), a subset of the full IME
+     specification, documented in
+     <https://github.com/spacemit-com/docs-ai/blob/main/en/architecture/ime_extension.md>.
+
+XSmtVdotII
+     The XSmtVdotII extension provides instructions for vector dot.
+
+     SpacemiT defines Intrinsic Matrix Extension (IME) specification,
+     documented in
+     <https://github.com/spacemit-com/riscv-ime-extension-spec/releases/download/v1.0/spacemit-ime-asciidoc.pdf>.
+     SpacemiT A100 implements version 1.0 of the SpacemiT Vector Dot
+     Product II Extension (XsmtVdotII v1.0), a subset of the full IME
+     specification, documented in
+     <https://github.com/spacemit-com/docs-ai/blob/main/en/architecture/ime_extension.md>.
 
 
 File: as.info,  Node: RL78-Dependent,  Next: RX-Dependent,  Prev: RISC-V-Dependent,  Up: Machine Dependencies
@@ -27857,7 +27939,7 @@ AS Index
 * --big:                                 SH Options.         (line    9)
 * --bitwise-or option, M680x0:           M68K-Opts.          (line   59)
 * --check-resources option, KVX:         KVX Options.        (line   12)
-* --compress-debug-sections= option:     Overview.           (line  401)
+* --compress-debug-sections= option:     Overview.           (line  402)
 * --diagnostics option, KVX:             KVX Options.        (line   45)
 * --disp-size-default-16:                M68K-Opts.          (line   75)
 * --disp-size-default-32:                M68K-Opts.          (line   75)
@@ -28372,6 +28454,7 @@ AS Index
 * -x command-line option, MMIX:          MMIX-Opts.          (line   44)
 * -z8001 command-line option, Z8000:     Z8000 Options.      (line    6)
 * -z8002 command-line option, Z8000:     Z8000 Options.      (line    9)
+* ;, AVR:                                AVR-Chars.          (line    6)
 * : (label):                             Statements.         (line   31)
 * . (symbol):                            Dot.                (line    6)
 * .aeabi_attribute TAG, VALUE:           AArch64 Directives. (line   31)
@@ -28398,7 +28481,7 @@ AS Index
 * .c6xabi_attribute directive, TIC6X:    TIC6X Directives.   (line   20)
 * .cantunwind directive, ARM:            ARM Directives.     (line   33)
 * .cantunwind directive, TIC6X:          TIC6X Directives.   (line   13)
-* .cfi_b_key_frame directive, AArch64:   AArch64 Directives. (line  137)
+* .cfi_b_key_frame directive, AArch64:   AArch64 Directives. (line  138)
 * .cfi_mte_tagged_frame directive, AArch64: AArch64 Directives.
                                                              (line   55)
 * .code directive, ARM:                  ARM Directives.     (line   37)
@@ -28594,10 +28677,10 @@ AS Index
 * .v850e2v3 directive, V850:             V850 Directives.    (line   38)
 * .v850e2v4 directive, V850:             V850 Directives.    (line   44)
 * .v850e3v5 directive, V850:             V850 Directives.    (line   50)
-* .variant_pcs directive, AArch64:       AArch64 Directives. (line  128)
+* .variant_pcs directive, AArch64:       AArch64 Directives. (line  129)
 * .vsave directive, ARM:                 ARM Directives.     (line  306)
 * .word directive, KVX:                  KVX Directives.     (line   40)
-* .xword directive, AArch64:             AArch64 Directives. (line  133)
+* .xword directive, AArch64:             AArch64 Directives. (line  134)
 * .z8001:                                Z8000 Directives.   (line   11)
 * .z8002:                                Z8000 Directives.   (line   15)
 * @gotoff(SYMBOL), ARC modifier:         ARC Modifiers.      (line   20)
@@ -28618,6 +28701,7 @@ AS Index
 * $ in symbol names <1>:                 D30V-Chars.         (line   70)
 * $ in symbol names <2>:                 Meta-Chars.         (line   10)
 * $ in symbol names <3>:                 SH-Chars.           (line   15)
+* $, AVR:                                AVR-Chars.          (line   14)
 * $a:                                    ARM Mapping Symbols.
                                                              (line    9)
 * $acos math builtin, TIC54X:            TIC54X-Builtins.    (line   10)
@@ -28881,8 +28965,8 @@ AS Index
 * bes directive, TIC54X:                 TIC54X-Directives.  (line  194)
 * bfloat16 directive, i386:              i386-Float.         (line   14)
 * bfloat16 directive, x86-64:            i386-Float.         (line   14)
-* big endian output, MIPS:               Overview.           (line  953)
-* big endian output, PJ:                 Overview.           (line  857)
+* big endian output, MIPS:               Overview.           (line  964)
+* big endian output, PJ:                 Overview.           (line  868)
 * big-endian output, MIPS:               MIPS Options.       (line   13)
 * big-endian output, TIC6X:              TIC6X Options.      (line   46)
 * bignums:                               Bignums.            (line    6)
@@ -29059,7 +29143,7 @@ AS Index
 * D10V floating point:                   D10V-Float.         (line    6)
 * D10V line comment character:           D10V-Chars.         (line    6)
 * D10V opcode summary:                   D10V-Opcodes.       (line    6)
-* D10V optimization:                     Overview.           (line  739)
+* D10V optimization:                     Overview.           (line  750)
 * D10V options:                          D10V-Opts.          (line    6)
 * D10V registers:                        D10V-Regs.          (line    6)
 * D10V size modifiers:                   D10V-Size.          (line    6)
@@ -29072,10 +29156,10 @@ AS Index
 * D30V floating point:                   D30V-Float.         (line    6)
 * D30V Guarded Execution:                D30V-Guarded.       (line    6)
 * D30V line comment character:           D30V-Chars.         (line    6)
-* D30V nops:                             Overview.           (line  747)
-* D30V nops after 32-bit multiply:       Overview.           (line  750)
+* D30V nops:                             Overview.           (line  758)
+* D30V nops after 32-bit multiply:       Overview.           (line  761)
 * D30V opcode summary:                   D30V-Opcodes.       (line    6)
-* D30V optimization:                     Overview.           (line  744)
+* D30V optimization:                     Overview.           (line  755)
 * D30V options:                          D30V-Opts.          (line    6)
 * D30V registers:                        D30V-Regs.          (line    6)
 * D30V size modifiers:                   D30V-Size.          (line    6)
@@ -29141,7 +29225,7 @@ AS Index
 * Disable single-precision floating-point operations: MIPS Floating-Point.
                                                              (line   12)
 * displacement sizing character, VAX:    VAX-operands.       (line   12)
-* dollar local symbols:                  Symbol Names.       (line  123)
+* dollar local labels:                   Symbol Names.       (line  124)
 * dot (symbol):                          Dot.                (line    6)
 * double directive:                      Double.             (line    6)
 * double directive, i386:                i386-Float.         (line   14)
@@ -29174,14 +29258,14 @@ AS Index
 * elseif directive:                      Elseif.             (line    6)
 * empty expressions:                     Empty Exprs.        (line    6)
 * emsg directive, TIC54X:                TIC54X-Directives.  (line   75)
-* emulation:                             Overview.           (line 1207)
+* emulation:                             Overview.           (line 1218)
 * encoding options, i386:                i386-Mnemonics.     (line   38)
 * encoding options, x86-64:              i386-Mnemonics.     (line   38)
 * end directive:                         End.                (line    6)
 * endef directive:                       Endef.              (line    6)
 * endfunc directive:                     Endfunc.            (line    6)
-* endianness, MIPS:                      Overview.           (line  953)
-* endianness, PJ:                        Overview.           (line  857)
+* endianness, MIPS:                      Overview.           (line  964)
+* endianness, PJ:                        Overview.           (line  868)
 * endif directive:                       Endif.              (line    6)
 * endloop directive, TIC54X:             TIC54X-Directives.  (line  141)
 * endm directive:                        Macro.              (line  183)
@@ -29321,6 +29405,7 @@ AS Index
 * gp register, MIPS:                     MIPS Small Data.    (line    6)
 * gp register, V850:                     V850-Regs.          (line   14)
 * grouping data:                         Sub-Sections.       (line    6)
+* gs, AVR:                               AVR-Modifiers.      (line   43)
 * H8/300 addressing modes:               H8/300-Addressing.  (line    6)
 * H8/300 floating point (IEEE):          H8/300 Floating Point.
                                                              (line    6)
@@ -29343,11 +29428,15 @@ AS Index
 * hfloat directive, i386:                i386-Float.         (line   14)
 * hfloat directive, VAX:                 VAX-directives.     (line   21)
 * hfloat directive, x86-64:              i386-Float.         (line   14)
+* hh8, AVR:                              AVR-Modifiers.      (line   34)
+* hhi8, AVR:                             AVR-Modifiers.      (line   39)
 * hi pseudo-op, V850:                    V850 Opcodes.       (line   33)
 * hi0 pseudo-op, V850:                   V850 Opcodes.       (line   10)
+* hi8, AVR:                              AVR-Modifiers.      (line   22)
 * hidden directive:                      Hidden.             (line    6)
 * high directive, M32R:                  M32R-Directives.    (line   18)
 * hilo pseudo-op, V850:                  V850 Opcodes.       (line   55)
+* hlo8, AVR:                             AVR-Modifiers.      (line   34)
 * HPPA directives not supported:         HPPA Directives.    (line   11)
 * HPPA floating point (IEEE):            HPPA Floating Point.
                                                              (line    6)
@@ -29479,6 +29568,8 @@ AS Index
 * intel_syntax pseudo op, x86-64:        i386-Variations.    (line    6)
 * internal assembler sections:           As Sections.        (line    6)
 * internal directive:                    Internal.           (line    6)
+* internal symbol names:                 Symbol Names.       (line   40)
+* internal symbols, retaining in output: L.                  (line    6)
 * interrupt link register, ARC:          ARC-Regs.           (line   27)
 * Interrupt Vector Base address, ARC:    ARC-Regs.           (line   66)
 * invalid input:                         Bug Criteria.       (line   14)
@@ -29648,8 +29739,8 @@ AS Index
                                                              (line    6)
 * literal_prefix directive:              Literal Prefix Directive.
                                                              (line    6)
-* little endian output, MIPS:            Overview.           (line  956)
-* little endian output, PJ:              Overview.           (line  860)
+* little endian output, MIPS:            Overview.           (line  967)
+* little endian output, PJ:              Overview.           (line  871)
 * little-endian output, MIPS:            MIPS Options.       (line   13)
 * little-endian output, TIC6X:           TIC6X Options.      (line   46)
 * LM32 line comment character:           LM32-Chars.         (line    6)
@@ -29661,13 +29752,11 @@ AS Index
 * LM32 support:                          LM32-Dependent.     (line    6)
 * ln directive:                          Ln.                 (line    6)
 * lo pseudo-op, V850:                    V850 Opcodes.       (line   22)
+* lo8, AVR:                              AVR-Modifiers.      (line   18)
 * loc directive:                         Loc.                (line    6)
 * loc_mark_labels directive:             Loc_mark_labels.    (line    6)
 * local common symbols:                  Lcomm.              (line    6)
 * local directive:                       Local.              (line    6)
-* local labels:                          Symbol Names.       (line   53)
-* local symbol names:                    Symbol Names.       (line   40)
-* local symbols, retaining in output:    L.                  (line    6)
 * location counter:                      Dot.                (line    6)
 * location counter, advancing:           Org.                (line    6)
 * location counter, Z80:                 Z80-Chars.          (line   15)
@@ -29794,6 +29883,7 @@ AS Index
 * mbig-endian command-line option, C-SKY: C-SKY Options.     (line   18)
 * mbranch-stub command-line option, C-SKY: C-SKY Options.    (line   34)
 * mcache command-line option, C-SKY:     C-SKY Options.      (line  100)
+* mcore-revision= command-line option, PRU: PRU Options.     (line   21)
 * mcp command-line option, C-SKY:        C-SKY Options.      (line   97)
 * mcpu command-line option, C-SKY:       C-SKY Options.      (line   10)
 * mdsp command-line option, C-SKY:       C-SKY Options.      (line  109)
@@ -29839,14 +29929,14 @@ AS Index
                                                              (line   26)
 * MIPS DSP Release 3 instruction generation override: MIPS ASE Instruction Generation Overrides.
                                                              (line   31)
-* MIPS endianness:                       Overview.           (line  953)
+* MIPS endianness:                       Overview.           (line  964)
 * MIPS eXtended Physical Address (XPA) instruction generation override: MIPS ASE Instruction Generation Overrides.
                                                              (line   57)
 * MIPS Global INValidate (GINV) instruction generation override: MIPS ASE Instruction Generation Overrides.
                                                              (line   72)
 * MIPS IEEE 754 NaN data encoding selection: MIPS NaN Encodings.
                                                              (line    6)
-* MIPS ISA:                              Overview.           (line  959)
+* MIPS ISA:                              Overview.           (line  970)
 * MIPS ISA override:                     MIPS ISA.           (line    6)
 * MIPS line comment character:           MIPS-Chars.         (line    6)
 * MIPS line separator:                   MIPS-Chars.         (line   14)
@@ -30015,6 +30105,7 @@ AS Index
 * number of times a macro has been executed: Macro.          (line  193)
 * numbered subsections:                  Sub-Sections.       (line    6)
 * numbers, 16-bit:                       hword.              (line    6)
+* numeric local labels:                  Symbol Names.       (line   53)
 * numeric values:                        Expressions.        (line    6)
 * nword directive, SPARC:                Sparc-Directives.   (line   20)
 * Object Attribute, RISC-V:              RISC-V-ATTRIBUTE.   (line    6)
@@ -30069,8 +30160,8 @@ AS Index
 * operator precedence:                   Infix Ops.          (line   11)
 * operators, in expressions:             Operators.          (line    6)
 * operators, permitted arguments:        Infix Ops.          (line    6)
-* optimization, D10V:                    Overview.           (line  739)
-* optimization, D30V:                    Overview.           (line  744)
+* optimization, D10V:                    Overview.           (line  750)
+* optimization, D30V:                    Overview.           (line  755)
 * optimizations:                         Xtensa Optimizations.
                                                              (line    6)
 * Option directive:                      RISC-V-Directives.  (line   32)
@@ -30153,12 +30244,16 @@ AS Index
 * PIC code generation for M32R:          M32R-Opts.          (line   42)
 * pic command-line option, C-SKY:        C-SKY Options.      (line   22)
 * PIC selection, MIPS:                   MIPS Options.       (line   21)
-* PJ endianness:                         Overview.           (line  857)
+* PJ endianness:                         Overview.           (line  868)
 * PJ line comment character:             PJ-Chars.           (line    6)
 * PJ line separator:                     PJ-Chars.           (line   14)
 * PJ options:                            PJ Options.         (line    6)
 * PJ support:                            PJ-Dependent.       (line    6)
 * plus, permitted arguments:             Infix Ops.          (line   45)
+* pm_hh8, AVR:                           AVR-Modifiers.      (line   86)
+* pm_hi8, AVR:                           AVR-Modifiers.      (line   81)
+* pm_lo8, AVR:                           AVR-Modifiers.      (line   76)
+* pm, AVR:                               AVR-Modifiers.      (line   76)
 * pmem directive, PRU:                   PRU Relocations.    (line    6)
 * popsection directive:                  PopSection.         (line    6)
 * Position-independent code, CRIS:       CRIS-Opts.          (line   27)
@@ -30546,10 +30641,10 @@ AS Index
 * symbol attributes, COFF:               COFF Symbols.       (line    6)
 * symbol attributes, SOM:                SOM Symbols.        (line    6)
 * symbol descriptor, COFF:               Desc.               (line    6)
-* symbol modifiers:                      AVR-Modifiers.      (line   12)
-* symbol modifiers <1>:                  LM32-Modifiers.     (line   12)
-* symbol modifiers <2>:                  M32C-Modifiers.     (line   11)
-* symbol modifiers <3>:                  M68HC11-Modifiers.  (line   12)
+* symbol modifiers:                      LM32-Modifiers.     (line   12)
+* symbol modifiers <1>:                  M32C-Modifiers.     (line   11)
+* symbol modifiers <2>:                  M68HC11-Modifiers.  (line   12)
+* symbol modifiers, AVR:                 AVR-Modifiers.      (line   18)
 * symbol modifiers, TILE-Gx:             TILE-Gx Modifiers.  (line    6)
 * symbol modifiers, TILEPro:             TILEPro Modifiers.  (line    6)
 * symbol names:                          Symbol Names.       (line    6)
@@ -30557,7 +30652,7 @@ AS Index
 * symbol names, $ in <1>:                D30V-Chars.         (line   70)
 * symbol names, $ in <2>:                Meta-Chars.         (line   10)
 * symbol names, $ in <3>:                SH-Chars.           (line   15)
-* symbol names, local:                   Symbol Names.       (line   40)
+* symbol names, internal:                Symbol Names.       (line   40)
 * symbol names, temporary:               Symbol Names.       (line   53)
 * symbol prefix character, ARC:          ARC-Chars.          (line   20)
 * symbol storage class (COFF):           Scl.                (line    6)
@@ -30716,8 +30811,6 @@ AS Index
 * Visium registers:                      Visium Registers.   (line    6)
 * Visium support:                        Visium-Dependent.   (line    6)
 * VMS (VAX) options:                     VAX-Opts.           (line   42)
-* vtable_entry directive:                VTableEntry.        (line    6)
-* vtable_inherit directive:              VTableInherit.      (line    6)
 * warning directive:                     Warning.            (line    6)
 * warning for altered difference tables: K.                  (line    6)
 * warning messages:                      Errors.             (line    6)
@@ -30840,691 +30933,689 @@ AS Index
 
 Tag Table:
 Node: Top732
-Node: Overview1723
-Node: Manual49783
-Node: GNU Assembler50739
-Node: Object Formats51950
-Node: Command Line52402
-Node: Input Files53516
-Node: Object55569
-Node: Errors56493
-Node: Invoking58083
-Node: a60200
-Node: alternate62304
-Node: D62484
-Node: f62797
-Node: info63329
-Node: I64439
-Node: K65018
-Node: L65342
-Node: listing66113
-Node: M67836
-Node: MD71971
-Node: no-pad-sections72423
-Node: o72802
-Node: R73245
-Node: statistics74323
-Node: traditional-format74742
-Node: v75235
-Node: W75522
-Node: Z76590
-Node: Syntax77136
-Node: Preprocessing77736
-Node: Whitespace79442
-Node: Comments79842
-Node: Symbol Intro81924
-Node: Statements83019
-Node: Constants85035
-Node: Characters85666
-Node: Strings86172
-Node: Chars88457
-Node: Numbers89361
-Node: Integers89909
-Node: Bignums90605
-Node: Flonums90965
-Node: Sections92684
-Node: Secs Background93062
-Node: Ld Sections98285
-Node: As Sections100693
-Node: Sub-Sections101616
-Node: bss104844
-Node: Symbols105826
-Node: Labels106529
-Node: Setting Symbols107276
-Node: Symbol Names107862
-Node: Dot114125
-Node: Symbol Attributes114604
-Node: Symbol Value115372
-Node: Symbol Type116429
-Node: a.out Symbols116817
-Node: Symbol Desc117083
-Node: Symbol Other117391
-Node: COFF Symbols117564
-Node: SOM Symbols118285
-Node: Predefined Symbols118747
-Node: Expressions119713
-Node: Empty Exprs120474
-Node: Integer Exprs120825
-Node: Arguments121224
-Node: Operators122346
-Node: Prefix Ops122693
-Node: Infix Ops123044
-Node: Pseudo Ops125616
-Node: Abort132618
-Node: ABORT (COFF)133043
-Node: Align133263
-Node: Altmacro135679
-Node: Ascii137263
-Node: Asciz137580
-Node: Attach_to_group137986
-Node: Balign138408
-Node: Base64140438
-Node: Bss141442
-Node: Bundle directives141885
-Node: Byte144973
-Node: CFI directives145519
-Node: Comm155926
-Ref: Comm-Footnote-1157562
-Node: Data157936
-Node: Dc158264
-Node: Dcb159598
-Node: Ds160447
-Node: Def161461
-Node: Desc161699
-Node: Dim162223
-Node: Double162492
-Node: Eject162842
-Node: Else163021
-Node: Elseif163341
-Node: End163659
-Node: Endef163890
-Node: Endfunc164075
-Node: Endif164262
-Node: Equ164539
-Node: Equiv165082
-Node: Eqv165654
-Node: Err166030
-Node: Errif166357
-Node: Error166605
-Node: Exitm167064
-Node: Extern167237
-Node: Fail167510
-Node: File167967
-Node: Fill170307
-Node: Float171279
-Node: Func171633
-Node: Global172255
-Node: Gnu_attribute173044
-Node: Gnu_subsection173658
-Node: Hidden175211
-Node: hword175826
-Node: Ident176166
-Node: If176760
-Node: Incbin179937
-Node: Include180647
-Node: Int181210
-Node: Internal181875
-Node: Irp182550
-Node: Irpc183439
-Node: Lcomm184419
-Node: Lflags185190
-Node: Line185392
-Node: Linkonce186354
-Node: List187607
-Node: Ln188234
-Node: Loc188396
-Node: Loc_mark_labels190861
-Node: Local191361
-Node: Long191993
-Node: Macro192187
-Ref: altmacro-keyword-arguments195304
-Node: MRI200746
-Node: Noaltmacro201100
-Node: Nolist201273
-Node: Nop201717
-Node: Nops202413
-Node: Octa203272
-Node: Offset203611
-Node: Org203946
-Node: P2align205259
-Node: PopSection207345
-Node: Previous207873
-Node: Print209309
-Node: Protected209546
-Node: Psize210209
-Node: Purgem210917
-Node: PushSection211142
-Node: Quad211930
-Node: Reloc212857
-Node: Rept213622
-Node: Sbttl214604
-Node: Scl214973
-Node: Section215326
-Ref: Section Name Substitutions217480
-Node: Set226558
-Node: Short227674
-Node: Single228296
-Node: Size228653
-Node: Skip229339
-Node: Sleb128229671
-Node: Space230001
-Node: Stab230666
-Node: String232721
-Node: Struct233749
-Node: SubSection234492
-Node: Symver235077
-Node: Tag238012
-Node: Text238406
-Node: Title238736
-Node: Tls_common239127
-Node: Type239454
-Node: Uleb128241998
-Node: Val242330
-Node: Version242592
-Node: VTableEntry242878
-Node: VTableInherit243184
-Node: Warnif243657
-Node: Warning243923
-Node: Weak244162
-Node: Weakref244843
-Node: Word245812
-Node: Zero247732
-Node: 2byte248151
-Node: 4byte249105
-Node: 8byte249377
-Node: Deprecated249883
-Node: Object Attributes250118
-Node: Object Attributes v1251586
-Node: Object Attributes v2252490
-Node: GNU Object Attributes253318
-Node: Defining New Object Attributes258077
-Node: Machine Dependencies258901
-Node: AArch64-Dependent262937
-Node: AArch64 Options263419
-Node: AArch64 Extensions267263
-Node: AArch64 Syntax280922
-Node: AArch64-Chars281222
-Node: AArch64-Regs281724
-Node: AArch64-Relocations282053
-Node: AArch64 Floating Point283167
-Node: AArch64 Directives283392
-Node: AArch64 Opcodes289509
-Node: AArch64 Mapping Symbols290225
-Node: Alpha-Dependent290614
-Node: Alpha Notes291054
-Node: Alpha Options291339
-Node: Alpha Syntax293978
-Node: Alpha-Chars294447
-Node: Alpha-Regs294871
-Node: Alpha-Relocs295286
-Node: Alpha Floating Point301828
-Node: Alpha Directives302050
-Node: Alpha Opcodes307805
-Node: ARC-Dependent308100
-Node: ARC Options308545
-Node: ARC Syntax311831
-Node: ARC-Chars312059
-Node: ARC-Regs313237
-Node: ARC Directives316149
-Node: ARC Modifiers325120
-Node: ARC Symbols326150
-Node: ARC Opcodes326720
-Node: ARM-Dependent326970
-Node: ARM Options327435
-Node: ARM Syntax350471
-Node: ARM-Instruction-Set350839
-Node: ARM-Chars352106
-Node: ARM-Regs352837
-Node: ARM-Relocations353046
-Node: ARM-Neon-Alignment354852
-Node: ARM Floating Point355329
-Node: ARM Directives355528
-Ref: arm_fnend360947
-Ref: arm_fnstart361270
-Ref: arm_pacspval363770
-Ref: arm_pad363879
-Ref: arm_save364501
-Ref: arm_setfp365130
-Node: ARM Opcodes368508
-Node: ARM Mapping Symbols371142
-Node: ARM Unwinding Tutorial371963
-Node: AVR-Dependent378282
-Node: AVR Options378621
-Node: AVR Syntax385174
-Node: AVR-Chars385461
-Node: AVR-Regs386108
-Node: AVR-Modifiers386713
-Node: AVR Opcodes389165
-Node: AVR Pseudo Instructions394447
-Node: Blackfin-Dependent396174
-Node: Blackfin Options396485
-Node: Blackfin Syntax397611
-Node: Blackfin Directives403909
-Node: BPF-Dependent404694
-Node: BPF Options405141
-Node: BPF Special Characters406173
-Node: BPF Registers406755
-Node: BPF Directives408092
-Node: BPF Instructions408534
-Node: CR16-Dependent426653
-Node: CR16 Operand Qualifiers426948
-Node: CR16 Syntax429749
-Node: CR16-Chars429935
-Node: CRIS-Dependent430484
-Node: CRIS-Opts430831
-Ref: march-option432584
-Node: CRIS-Expand434447
-Node: CRIS-Symbols435686
-Node: CRIS-Syntax436889
-Node: CRIS-Chars437225
-Node: CRIS-Pic437788
-Ref: crispic437983
-Node: CRIS-Regs441652
-Node: CRIS-Pseudos442081
-Ref: crisnous442886
-Node: C-SKY-Dependent444226
-Node: C-SKY Options444488
-Node: C-SKY Syntax447725
-Node: D10V-Dependent447978
-Node: D10V-Opts448332
-Node: D10V-Syntax449351
-Node: D10V-Size449882
-Node: D10V-Subs450883
-Node: D10V-Chars451920
-Node: D10V-Regs453793
-Node: D10V-Addressing454930
-Node: D10V-Word455654
-Node: D10V-Float456179
-Node: D10V-Opcodes456500
-Node: D30V-Dependent456903
-Node: D30V-Opts457260
-Node: D30V-Syntax457966
-Node: D30V-Size458500
-Node: D30V-Subs459501
-Node: D30V-Chars460538
-Node: D30V-Guarded463252
-Node: D30V-Regs463957
-Node: D30V-Addressing465200
-Node: D30V-Float465906
-Node: D30V-Opcodes466227
-Node: Epiphany-Dependent466630
-Node: Epiphany Options466918
-Node: Epiphany Syntax467329
-Node: Epiphany-Chars467530
-Node: H8/300-Dependent468096
-Node: H8/300 Options468512
-Node: H8/300 Syntax468988
-Node: H8/300-Chars469289
-Node: H8/300-Regs469600
-Node: H8/300-Addressing470575
-Node: H8/300 Floating Point471699
-Node: H8/300 Directives472030
-Node: H8/300 Opcodes473198
-Node: HPPA-Dependent481577
-Node: HPPA Notes482009
-Node: HPPA Options482780
-Node: HPPA Syntax482979
-Node: HPPA Floating Point484281
-Node: HPPA Directives484487
-Node: HPPA Opcodes493661
-Node: i386-Dependent493924
-Node: i386-Options495311
-Node: i386-Directives513148
-Node: i386-Syntax521826
-Node: i386-Variations522131
-Node: i386-Chars525237
-Node: i386-Mnemonics525986
-Node: i386-Regs531680
-Node: i386-Prefixes534814
-Node: i386-Memory537710
-Node: i386-Jumps540785
-Node: i386-Float541946
-Node: i386-SIMD543959
-Node: i386-LWP545088
-Node: i386-BMI545930
-Node: i386-TBM546312
-Node: i386-16bit546846
-Node: i386-Arch549017
-Node: i386-ISA554772
-Node: i386-Bugs555677
-Node: i386-Notes556447
-Node: IA-64-Dependent557362
-Node: IA-64 Options557663
-Node: IA-64 Syntax560950
-Node: IA-64-Chars561356
-Node: IA-64-Regs561594
-Node: IA-64-Bits562632
-Node: IA-64-Relocs563182
-Node: IA-64 Opcodes563661
-Node: IP2K-Dependent563933
-Node: IP2K-Opts564205
-Node: IP2K-Syntax564720
-Node: IP2K-Chars564894
-Node: LM32-Dependent565445
-Node: LM32 Options565739
-Node: LM32 Syntax566408
-Node: LM32-Regs566704
-Node: LM32-Modifiers567785
-Node: LM32-Chars569189
-Node: LM32 Opcodes569709
-Node: KVX-Dependent570017
-Node: KVX Options570320
-Node: KVX Directives571787
-Node: M32C-Dependent572961
-Node: M32C-Opts573474
-Node: M32C-Syntax573913
-Node: M32C-Modifiers574148
-Node: M32C-Chars575996
-Node: M32R-Dependent576574
-Node: M32R-Opts576895
-Node: M32R-Directives581193
-Node: M32R-Warnings585255
-Node: M68K-Dependent588344
-Node: M68K-Opts588811
-Node: M68K-Syntax596733
-Node: M68K-Moto-Syntax598773
-Node: M68K-Float601505
-Node: M68K-Directives602057
-Node: M68K-opcodes603440
-Node: M68K-Branch603666
-Node: M68K-Chars607949
-Node: M68HC11-Dependent608832
-Node: M68HC11-Opts609363
-Node: M68HC11-Syntax613915
-Node: M68HC11-Modifiers616937
-Node: M68HC11-Directives618784
-Node: M68HC11-Float620222
-Node: M68HC11-opcodes620782
-Node: M68HC11-Branch620964
-Node: S12Z-Dependent623445
-Node: S12Z Options623792
-Node: S12Z Syntax624816
-Node: S12Z Syntax Overview625135
-Node: S12Z Addressing Modes626849
-Node: S12Z Register Notation630933
-Node: Meta-Dependent632133
-Node: Meta Options632415
-Node: Meta Syntax633093
-Node: Meta-Chars633305
-Node: Meta-Regs633617
-Node: MicroBlaze-Dependent633905
-Node: MicroBlaze Directives634667
-Node: MicroBlaze Syntax636150
-Node: MicroBlaze-Chars636409
-Node: MicroBlaze Options636973
-Node: MIPS-Dependent637311
-Node: MIPS Options638753
-Node: MIPS Macros659260
-Ref: MIPS Macros-Footnote-1662050
-Node: MIPS Symbol Sizes662201
-Node: MIPS Small Data663917
-Node: MIPS ISA666169
-Node: MIPS assembly options667997
-Node: MIPS autoextend669158
-Node: MIPS insn669912
-Node: MIPS FP ABIs671228
-Node: MIPS FP ABI History671680
-Node: MIPS FP ABI Variants672444
-Node: MIPS FP ABI Selection675029
-Node: MIPS FP ABI Compatibility676124
-Node: MIPS NaN Encodings676954
-Node: MIPS Option Stack678977
-Node: MIPS ASE Instruction Generation Overrides679782
-Node: MIPS Floating-Point684703
-Node: MIPS Syntax685641
-Node: MIPS-Chars685903
-Node: MMIX-Dependent686457
-Node: MMIX-Opts686841
-Node: MMIX-Expand690615
-Node: MMIX-Syntax692003
-Ref: mmixsite692363
-Node: MMIX-Chars693213
-Node: MMIX-Symbols694122
-Node: MMIX-Regs696269
-Node: MMIX-Pseudos697450
-Ref: MMIX-loc697596
-Ref: MMIX-local698705
-Ref: MMIX-is699242
-Ref: MMIX-greg699530
-Ref: GREG-base700576
-Ref: MMIX-byte701935
-Ref: MMIX-constants702427
-Ref: MMIX-prefix703085
-Ref: MMIX-spec703484
-Node: MMIX-mmixal703834
-Node: MSP430-Dependent707477
-Node: MSP430 Options707946
-Node: MSP430 Syntax711698
-Node: MSP430-Macros712014
-Node: MSP430-Chars712764
-Node: MSP430-Regs713495
-Node: MSP430-Ext714100
-Node: MSP430 Floating Point716083
-Node: MSP430 Directives716307
-Node: MSP430 Opcodes718212
-Node: MSP430 Profiling Capability718615
-Node: NDS32-Dependent721031
-Node: NDS32 Options721643
-Node: NDS32 Syntax723646
-Node: NDS32-Chars723914
-Node: NDS32-Regs724405
-Node: NDS32-Ops725291
-Node: NS32K-Dependent729184
-Node: NS32K Syntax729412
-Node: NS32K-Chars729561
-Node: OpenRISC-Dependent730317
-Node: OpenRISC-Syntax730660
-Node: OpenRISC-Chars730981
-Node: OpenRISC-Regs731312
-Node: OpenRISC-Relocs732386
-Node: OpenRISC-Float737488
-Node: OpenRISC-Directives737694
-Node: OpenRISC-Opcodes738524
-Node: PDP-11-Dependent738820
-Node: PDP-11-Options739213
-Node: PDP-11-Pseudos745036
-Node: PDP-11-Syntax745397
-Node: PDP-11-Mnemonics746293
-Node: PDP-11-Synthetic746635
-Node: PJ-Dependent746861
-Node: PJ Options747124
-Node: PJ Syntax747431
-Node: PJ-Chars747596
-Node: PPC-Dependent748161
-Node: PowerPC-Opts748493
-Node: PowerPC-Pseudo752718
-Node: PowerPC-Syntax753363
-Node: PowerPC-Chars753553
-Node: PRU-Dependent754117
-Node: PRU Options754500
-Node: PRU Syntax755255
-Node: PRU Chars755442
-Node: PRU Relocations755605
-Node: PRU Directives756164
-Node: PRU Opcodes757107
-Node: RISC-V-Dependent757532
-Node: RISC-V-Options758076
-Node: RISC-V-Directives760894
-Node: RISC-V-Modifiers766851
-Node: RISC-V-Floating-Point770966
-Node: RISC-V-Formats772446
-Node: RISC-V-ATTRIBUTE781424
-Node: RISC-V-CustomExts783820
-Node: RL78-Dependent791145
-Node: RL78-Opts791546
-Node: RL78-Modifiers792420
-Node: RL78-Directives793211
-Node: RL78-Syntax793843
-Node: RL78-Chars794039
-Node: RX-Dependent794607
-Node: RX-Opts795038
-Node: RX-Modifiers799496
-Node: RX-Directives800607
-Node: RX-Float801358
-Node: RX-Syntax802025
-Node: RX-Chars802204
-Node: S/390-Dependent802768
-Node: s390 Options803647
-Node: s390 Characters806022
-Node: s390 Syntax806555
-Node: s390 Register807457
-Node: s390 Mnemonics808281
-Node: s390 Operands811373
-Node: s390 Formats814090
-Node: s390 Aliases823817
-Node: s390 Operand Modifier827798
-Node: s390 Instruction Marker831681
-Node: s390 Literal Pool Entries832711
-Node: s390 Directives834684
-Node: s390 Floating Point840349
-Node: SCORE-Dependent840817
-Node: SCORE-Opts841119
-Node: SCORE-Pseudo842470
-Node: SCORE-Syntax844600
-Node: SCORE-Chars844782
-Node: SH-Dependent845352
-Node: SH Options845764
-Node: SH Syntax846871
-Node: SH-Chars847144
-Node: SH-Regs847703
-Node: SH-Addressing848409
-Node: SH Floating Point849377
-Node: SH Directives850478
-Node: SH Opcodes850919
-Node: Sparc-Dependent855264
-Node: Sparc-Opts855673
-Node: Sparc-Aligned-Data861714
-Node: Sparc-Syntax862562
-Node: Sparc-Chars863136
-Node: Sparc-Regs863711
-Node: Sparc-Constants869976
-Node: Sparc-Relocs874944
-Node: Sparc-Size-Translations880428
-Node: Sparc-Float882114
-Node: Sparc-Directives882309
-Node: TIC54X-Dependent884395
-Node: TIC54X-Opts885158
-Node: TIC54X-Block886243
-Node: TIC54X-Env886603
-Node: TIC54X-Constants886967
-Node: TIC54X-Subsyms887367
-Node: TIC54X-Locals889311
-Node: TIC54X-Builtins890067
-Node: TIC54X-Ext892605
-Node: TIC54X-Directives893188
-Node: TIC54X-Macros904652
-Node: TIC54X-MMRegs906783
-Node: TIC54X-Syntax907020
-Node: TIC54X-Chars907210
-Node: TIC6X-Dependent907913
-Node: TIC6X Options908216
-Node: TIC6X Syntax910323
-Node: TIC6X Directives911462
-Node: TILE-Gx-Dependent913866
-Node: TILE-Gx Options914176
-Node: TILE-Gx Syntax914533
-Node: TILE-Gx Opcodes916801
-Node: TILE-Gx Registers917093
-Node: TILE-Gx Modifiers917924
-Node: TILE-Gx Directives923063
-Node: TILEPro-Dependent923986
-Node: TILEPro Options924295
-Node: TILEPro Syntax924483
-Node: TILEPro Opcodes926751
-Node: TILEPro Registers927046
-Node: TILEPro Modifiers927876
-Node: TILEPro Directives932817
-Node: V850-Dependent933740
-Node: V850 Options934136
-Node: V850 Syntax938498
-Node: V850-Chars938738
-Node: V850-Regs939298
-Node: V850 Floating Point940984
-Node: V850 Directives941190
-Node: V850 Opcodes943292
-Node: Vax-Dependent949291
-Node: VAX-Opts949875
-Node: VAX-float953728
-Node: VAX-directives954397
-Node: VAX-opcodes955289
-Node: VAX-branch955690
-Node: VAX-operands958414
-Node: VAX-no959217
-Node: VAX-Syntax959477
-Node: VAX-Chars959643
-Node: Visium-Dependent960209
-Node: Visium Options960522
-Node: Visium Syntax961008
-Node: Visium Characters961253
-Node: Visium Registers961846
-Node: Visium Opcodes962122
-Node: WebAssembly-Dependent962560
-Node: WebAssembly-Notes963001
-Node: WebAssembly-Syntax963291
-Node: WebAssembly-Chars963857
-Node: WebAssembly-Relocs964248
-Node: WebAssembly-Signatures964994
-Node: WebAssembly-Floating-Point965527
-Node: WebAssembly-Opcodes965768
-Node: WebAssembly-module-layout966413
-Node: XGATE-Dependent966900
-Node: XGATE-Opts967327
-Node: XGATE-Syntax968356
-Node: XGATE-Directives970611
-Node: XGATE-Float970854
-Node: XGATE-opcodes971383
-Node: XSTORMY16-Dependent971495
-Node: XStormy16 Syntax971841
-Node: XStormy16-Chars972031
-Node: XStormy16 Directives972660
-Node: XStormy16 Opcodes973338
-Node: Xtensa-Dependent974417
-Node: Xtensa Options975152
-Node: Xtensa Syntax979865
-Node: Xtensa Opcodes982033
-Node: Xtensa Registers983858
-Node: Xtensa Optimizations984519
-Node: Density Instructions984975
-Node: Xtensa Automatic Alignment986085
-Node: Xtensa Relaxation988552
-Node: Xtensa Branch Relaxation989529
-Node: Xtensa Call Relaxation990921
-Node: Xtensa Jump Relaxation992746
-Node: Xtensa Immediate Relaxation994870
-Node: Xtensa Directives997525
-Node: Schedule Directive999293
-Node: Longcalls Directive999641
-Node: Transform Directive1000197
-Node: Literal Directive1000947
-Ref: Literal Directive-Footnote-11004654
-Node: Literal Position Directive1004808
-Node: Literal Prefix Directive1006551
-Node: Absolute Literals Directive1007457
-Node: Z80-Dependent1008816
-Node: Z80 Options1009204
-Node: Z80 Syntax1011823
-Node: Z80-Chars1012575
-Node: Z80-Regs1013446
-Node: Z80-Case1013826
-Node: Z80-Labels1014298
-Node: Z80 Floating Point1014806
-Node: Z80 Directives1015287
-Node: Z80 Opcodes1017855
-Node: Z8000-Dependent1019621
-Node: Z8000 Options1020565
-Node: Z8000 Syntax1020790
-Node: Z8000-Chars1021080
-Node: Z8000-Regs1021574
-Node: Z8000-Addressing1022384
-Node: Z8000 Directives1023550
-Node: Z8000 Opcodes1025259
-Node: Reporting Bugs1035205
-Node: Bug Criteria1035943
-Node: Bug Reporting1036734
-Node: Acknowledgements1043493
-Ref: Acknowledgements-Footnote-11048495
-Node: GNU Free Documentation License1048521
-Node: AS Index1073674
+Node: Overview1721
+Node: Manual50337
+Node: GNU Assembler51293
+Node: Object Formats52504
+Node: Command Line52956
+Node: Input Files54070
+Node: Object56123
+Node: Errors57047
+Node: Invoking58637
+Node: a60760
+Node: alternate62864
+Node: D63044
+Node: f63357
+Node: info63889
+Node: I64999
+Node: K65578
+Node: L65902
+Node: listing66685
+Node: M68408
+Node: MD72543
+Node: no-pad-sections72995
+Node: o73374
+Node: R73817
+Node: statistics74895
+Node: traditional-format75314
+Node: v75807
+Node: W76094
+Node: Z77162
+Node: Syntax77708
+Node: Preprocessing78308
+Node: Whitespace80014
+Node: Comments80414
+Node: Symbol Intro82496
+Node: Statements83591
+Node: Constants85607
+Node: Characters86238
+Node: Strings86744
+Node: Chars89029
+Node: Numbers89933
+Node: Integers90481
+Node: Bignums91177
+Node: Flonums91537
+Node: Sections93256
+Node: Secs Background93634
+Node: Ld Sections98857
+Node: As Sections101265
+Node: Sub-Sections102188
+Node: bss105416
+Node: Symbols106398
+Node: Labels107101
+Node: Setting Symbols107848
+Node: Symbol Names108434
+Node: Dot114872
+Node: Symbol Attributes115351
+Node: Symbol Value116119
+Node: Symbol Type117176
+Node: a.out Symbols117564
+Node: Symbol Desc117830
+Node: Symbol Other118138
+Node: COFF Symbols118311
+Node: SOM Symbols119032
+Node: Predefined Symbols119494
+Node: Expressions120460
+Node: Empty Exprs121221
+Node: Integer Exprs121572
+Node: Arguments121971
+Node: Operators123093
+Node: Prefix Ops123440
+Node: Infix Ops123791
+Node: Pseudo Ops126363
+Node: Abort133232
+Node: ABORT (COFF)133657
+Node: Align133877
+Node: Altmacro136293
+Node: Ascii137877
+Node: Asciz138194
+Node: Attach_to_group138600
+Node: Balign139022
+Node: Base64141052
+Node: Bss142056
+Node: Bundle directives142499
+Node: Byte145587
+Node: CFI directives146133
+Node: Comm156540
+Ref: Comm-Footnote-1158176
+Node: Data158550
+Node: Dc158878
+Node: Dcb160212
+Node: Ds161061
+Node: Def162075
+Node: Desc162313
+Node: Dim162837
+Node: Double163106
+Node: Eject163456
+Node: Else163635
+Node: Elseif163955
+Node: End164273
+Node: Endef164504
+Node: Endfunc164689
+Node: Endif164876
+Node: Equ165153
+Node: Equiv165696
+Node: Eqv166268
+Node: Err166644
+Node: Errif166971
+Node: Error167219
+Node: Exitm167678
+Node: Extern167851
+Node: Fail168124
+Node: File168581
+Node: Fill170921
+Node: Float171893
+Node: Func172247
+Node: Global172869
+Node: Gnu_attribute173658
+Node: Gnu_subsection174272
+Node: Hidden175825
+Node: hword176440
+Node: Ident176780
+Node: If177374
+Node: Incbin180551
+Node: Include181261
+Node: Int181824
+Node: Internal182489
+Node: Irp183164
+Node: Irpc184053
+Node: Lcomm185033
+Node: Lflags185804
+Node: Line186006
+Node: Linkonce186968
+Node: List188221
+Node: Ln188848
+Node: Loc189010
+Node: Loc_mark_labels191475
+Node: Local191975
+Node: Long192607
+Node: Macro192801
+Ref: altmacro-keyword-arguments195918
+Node: MRI201360
+Node: Noaltmacro201714
+Node: Nolist201887
+Node: Nop202331
+Node: Nops203027
+Node: Octa203886
+Node: Offset204225
+Node: Org204560
+Node: P2align205873
+Node: PopSection207959
+Node: Previous208487
+Node: Print209923
+Node: Protected210160
+Node: Psize210823
+Node: Purgem211531
+Node: PushSection211756
+Node: Quad212544
+Node: Reloc213471
+Node: Rept214236
+Node: Sbttl215218
+Node: Scl215587
+Node: Section215940
+Ref: Section Name Substitutions218094
+Node: Set227249
+Node: Short228365
+Node: Single228987
+Node: Size229344
+Node: Skip230030
+Node: Sleb128230362
+Node: Space230692
+Node: Stab231357
+Node: String233412
+Node: Struct234440
+Node: SubSection235183
+Node: Symver235768
+Node: Tag238703
+Node: Text239097
+Node: Title239427
+Node: Tls_common239818
+Node: Type240145
+Node: Uleb128242689
+Node: Val243021
+Node: Version243283
+Node: Warnif243564
+Node: Warning243824
+Node: Weak244063
+Node: Weakref244744
+Node: Word245713
+Node: Zero247633
+Node: 2byte248052
+Node: 4byte249006
+Node: 8byte249278
+Node: Deprecated249784
+Node: Object Attributes250019
+Node: Object Attributes v1251487
+Node: Object Attributes v2252391
+Node: GNU Object Attributes253219
+Node: Defining New Object Attributes257978
+Node: Machine Dependencies258802
+Node: AArch64-Dependent262838
+Node: AArch64 Options263320
+Node: AArch64 Extensions267164
+Node: AArch64 Syntax280828
+Node: AArch64-Chars281128
+Node: AArch64-Regs281630
+Node: AArch64-Relocations281959
+Node: AArch64 Floating Point283073
+Node: AArch64 Directives283298
+Node: AArch64 Opcodes289504
+Node: AArch64 Mapping Symbols290220
+Node: Alpha-Dependent290609
+Node: Alpha Notes291049
+Node: Alpha Options291334
+Node: Alpha Syntax293973
+Node: Alpha-Chars294442
+Node: Alpha-Regs294866
+Node: Alpha-Relocs295281
+Node: Alpha Floating Point301823
+Node: Alpha Directives302045
+Node: Alpha Opcodes307800
+Node: ARC-Dependent308095
+Node: ARC Options308540
+Node: ARC Syntax311826
+Node: ARC-Chars312054
+Node: ARC-Regs313232
+Node: ARC Directives316144
+Node: ARC Modifiers325115
+Node: ARC Symbols326145
+Node: ARC Opcodes326715
+Node: ARM-Dependent326965
+Node: ARM Options327430
+Node: ARM Syntax350466
+Node: ARM-Instruction-Set350834
+Node: ARM-Chars352101
+Node: ARM-Regs352832
+Node: ARM-Relocations353041
+Node: ARM-Neon-Alignment354847
+Node: ARM Floating Point355324
+Node: ARM Directives355523
+Ref: arm_fnend360942
+Ref: arm_fnstart361265
+Ref: arm_pacspval363765
+Ref: arm_pad363874
+Ref: arm_save364496
+Ref: arm_setfp365125
+Node: ARM Opcodes368503
+Node: ARM Mapping Symbols371137
+Node: ARM Unwinding Tutorial371958
+Node: AVR-Dependent378277
+Node: AVR Options378616
+Node: AVR Syntax385149
+Node: AVR-Chars385436
+Node: AVR-Regs386068
+Node: AVR-Modifiers387118
+Node: AVR Opcodes391604
+Node: AVR Pseudo Instructions397409
+Node: Blackfin-Dependent399136
+Node: Blackfin Options399447
+Node: Blackfin Syntax400573
+Node: Blackfin Directives406871
+Node: BPF-Dependent407656
+Node: BPF Options408103
+Node: BPF Special Characters409135
+Node: BPF Registers409717
+Node: BPF Directives411054
+Node: BPF Instructions411496
+Node: CR16-Dependent429615
+Node: CR16 Operand Qualifiers429910
+Node: CR16 Syntax432711
+Node: CR16-Chars432897
+Node: CRIS-Dependent433446
+Node: CRIS-Opts433793
+Ref: march-option435546
+Node: CRIS-Expand437409
+Node: CRIS-Symbols438648
+Node: CRIS-Syntax439851
+Node: CRIS-Chars440187
+Node: CRIS-Pic440750
+Ref: crispic440945
+Node: CRIS-Regs444614
+Node: CRIS-Pseudos445043
+Ref: crisnous445848
+Node: C-SKY-Dependent447188
+Node: C-SKY Options447450
+Node: C-SKY Syntax450687
+Node: D10V-Dependent450940
+Node: D10V-Opts451294
+Node: D10V-Syntax452313
+Node: D10V-Size452844
+Node: D10V-Subs453845
+Node: D10V-Chars454882
+Node: D10V-Regs456755
+Node: D10V-Addressing457892
+Node: D10V-Word458616
+Node: D10V-Float459141
+Node: D10V-Opcodes459462
+Node: D30V-Dependent459865
+Node: D30V-Opts460222
+Node: D30V-Syntax460928
+Node: D30V-Size461462
+Node: D30V-Subs462463
+Node: D30V-Chars463500
+Node: D30V-Guarded466214
+Node: D30V-Regs466919
+Node: D30V-Addressing468162
+Node: D30V-Float468868
+Node: D30V-Opcodes469189
+Node: Epiphany-Dependent469592
+Node: Epiphany Options469880
+Node: Epiphany Syntax470291
+Node: Epiphany-Chars470492
+Node: H8/300-Dependent471058
+Node: H8/300 Options471474
+Node: H8/300 Syntax471950
+Node: H8/300-Chars472251
+Node: H8/300-Regs472562
+Node: H8/300-Addressing473537
+Node: H8/300 Floating Point474661
+Node: H8/300 Directives474992
+Node: H8/300 Opcodes476160
+Node: HPPA-Dependent484539
+Node: HPPA Notes484971
+Node: HPPA Options485742
+Node: HPPA Syntax485941
+Node: HPPA Floating Point487243
+Node: HPPA Directives487449
+Node: HPPA Opcodes496623
+Node: i386-Dependent496886
+Node: i386-Options498273
+Node: i386-Directives516110
+Node: i386-Syntax524788
+Node: i386-Variations525093
+Node: i386-Chars528199
+Node: i386-Mnemonics528948
+Node: i386-Regs534642
+Node: i386-Prefixes537776
+Node: i386-Memory540672
+Node: i386-Jumps543747
+Node: i386-Float544908
+Node: i386-SIMD546921
+Node: i386-LWP548050
+Node: i386-BMI548892
+Node: i386-TBM549274
+Node: i386-16bit549808
+Node: i386-Arch551979
+Node: i386-ISA557734
+Node: i386-Bugs558639
+Node: i386-Notes559409
+Node: IA-64-Dependent560324
+Node: IA-64 Options560625
+Node: IA-64 Syntax563912
+Node: IA-64-Chars564318
+Node: IA-64-Regs564556
+Node: IA-64-Bits565594
+Node: IA-64-Relocs566144
+Node: IA-64 Opcodes566623
+Node: IP2K-Dependent566895
+Node: IP2K-Opts567167
+Node: IP2K-Syntax567682
+Node: IP2K-Chars567856
+Node: LM32-Dependent568407
+Node: LM32 Options568701
+Node: LM32 Syntax569370
+Node: LM32-Regs569666
+Node: LM32-Modifiers570747
+Node: LM32-Chars572151
+Node: LM32 Opcodes572671
+Node: KVX-Dependent572979
+Node: KVX Options573282
+Node: KVX Directives574749
+Node: M32C-Dependent575923
+Node: M32C-Opts576436
+Node: M32C-Syntax576875
+Node: M32C-Modifiers577110
+Node: M32C-Chars578958
+Node: M32R-Dependent579536
+Node: M32R-Opts579857
+Node: M32R-Directives584155
+Node: M32R-Warnings588217
+Node: M68K-Dependent591306
+Node: M68K-Opts591773
+Node: M68K-Syntax599695
+Node: M68K-Moto-Syntax601735
+Node: M68K-Float604467
+Node: M68K-Directives605019
+Node: M68K-opcodes606402
+Node: M68K-Branch606628
+Node: M68K-Chars610911
+Node: M68HC11-Dependent611794
+Node: M68HC11-Opts612325
+Node: M68HC11-Syntax616877
+Node: M68HC11-Modifiers619899
+Node: M68HC11-Directives621746
+Node: M68HC11-Float623184
+Node: M68HC11-opcodes623744
+Node: M68HC11-Branch623926
+Node: S12Z-Dependent626407
+Node: S12Z Options626754
+Node: S12Z Syntax627778
+Node: S12Z Syntax Overview628097
+Node: S12Z Addressing Modes629811
+Node: S12Z Register Notation633895
+Node: Meta-Dependent635095
+Node: Meta Options635377
+Node: Meta Syntax636055
+Node: Meta-Chars636267
+Node: Meta-Regs636579
+Node: MicroBlaze-Dependent636867
+Node: MicroBlaze Directives637629
+Node: MicroBlaze Syntax639112
+Node: MicroBlaze-Chars639371
+Node: MicroBlaze Options639935
+Node: MIPS-Dependent640273
+Node: MIPS Options641715
+Node: MIPS Macros662222
+Ref: MIPS Macros-Footnote-1665012
+Node: MIPS Symbol Sizes665163
+Node: MIPS Small Data666879
+Node: MIPS ISA669131
+Node: MIPS assembly options670959
+Node: MIPS autoextend672120
+Node: MIPS insn672874
+Node: MIPS FP ABIs674190
+Node: MIPS FP ABI History674642
+Node: MIPS FP ABI Variants675406
+Node: MIPS FP ABI Selection677991
+Node: MIPS FP ABI Compatibility679086
+Node: MIPS NaN Encodings679916
+Node: MIPS Option Stack681939
+Node: MIPS ASE Instruction Generation Overrides682744
+Node: MIPS Floating-Point687665
+Node: MIPS Syntax688603
+Node: MIPS-Chars688865
+Node: MMIX-Dependent689419
+Node: MMIX-Opts689803
+Node: MMIX-Expand693577
+Node: MMIX-Syntax694965
+Ref: mmixsite695325
+Node: MMIX-Chars696175
+Node: MMIX-Symbols697084
+Node: MMIX-Regs699231
+Node: MMIX-Pseudos700412
+Ref: MMIX-loc700558
+Ref: MMIX-local701667
+Ref: MMIX-is702204
+Ref: MMIX-greg702492
+Ref: GREG-base703538
+Ref: MMIX-byte704897
+Ref: MMIX-constants705389
+Ref: MMIX-prefix706047
+Ref: MMIX-spec706446
+Node: MMIX-mmixal706796
+Node: MSP430-Dependent710439
+Node: MSP430 Options710908
+Node: MSP430 Syntax714660
+Node: MSP430-Macros714976
+Node: MSP430-Chars715726
+Node: MSP430-Regs716457
+Node: MSP430-Ext717062
+Node: MSP430 Floating Point719045
+Node: MSP430 Directives719269
+Node: MSP430 Opcodes721174
+Node: MSP430 Profiling Capability721577
+Node: NDS32-Dependent723993
+Node: NDS32 Options724605
+Node: NDS32 Syntax726608
+Node: NDS32-Chars726876
+Node: NDS32-Regs727367
+Node: NDS32-Ops728253
+Node: NS32K-Dependent732146
+Node: NS32K Syntax732374
+Node: NS32K-Chars732523
+Node: OpenRISC-Dependent733279
+Node: OpenRISC-Syntax733622
+Node: OpenRISC-Chars733943
+Node: OpenRISC-Regs734274
+Node: OpenRISC-Relocs735348
+Node: OpenRISC-Float740450
+Node: OpenRISC-Directives740656
+Node: OpenRISC-Opcodes741486
+Node: PDP-11-Dependent741782
+Node: PDP-11-Options742175
+Node: PDP-11-Pseudos747998
+Node: PDP-11-Syntax748359
+Node: PDP-11-Mnemonics749255
+Node: PDP-11-Synthetic749597
+Node: PJ-Dependent749823
+Node: PJ Options750086
+Node: PJ Syntax750393
+Node: PJ-Chars750558
+Node: PPC-Dependent751123
+Node: PowerPC-Opts751455
+Node: PowerPC-Pseudo755680
+Node: PowerPC-Syntax756325
+Node: PowerPC-Chars756515
+Node: PRU-Dependent757079
+Node: PRU Options757462
+Node: PRU Syntax758446
+Node: PRU Chars758633
+Node: PRU Relocations758796
+Node: PRU Directives759355
+Node: PRU Opcodes760298
+Node: RISC-V-Dependent760741
+Node: RISC-V-Options761285
+Node: RISC-V-Directives764103
+Node: RISC-V-Modifiers770001
+Node: RISC-V-Floating-Point774116
+Node: RISC-V-Formats775596
+Node: RISC-V-ATTRIBUTE784574
+Node: RISC-V-CustomExts786970
+Node: RL78-Dependent795381
+Node: RL78-Opts795782
+Node: RL78-Modifiers796656
+Node: RL78-Directives797447
+Node: RL78-Syntax798079
+Node: RL78-Chars798275
+Node: RX-Dependent798843
+Node: RX-Opts799274
+Node: RX-Modifiers803732
+Node: RX-Directives804843
+Node: RX-Float805594
+Node: RX-Syntax806261
+Node: RX-Chars806440
+Node: S/390-Dependent807004
+Node: s390 Options807883
+Node: s390 Characters810258
+Node: s390 Syntax810791
+Node: s390 Register811693
+Node: s390 Mnemonics812517
+Node: s390 Operands815609
+Node: s390 Formats818326
+Node: s390 Aliases828053
+Node: s390 Operand Modifier832034
+Node: s390 Instruction Marker835917
+Node: s390 Literal Pool Entries836947
+Node: s390 Directives838920
+Node: s390 Floating Point844585
+Node: SCORE-Dependent845053
+Node: SCORE-Opts845355
+Node: SCORE-Pseudo846706
+Node: SCORE-Syntax848836
+Node: SCORE-Chars849018
+Node: SH-Dependent849588
+Node: SH Options850000
+Node: SH Syntax851107
+Node: SH-Chars851380
+Node: SH-Regs851939
+Node: SH-Addressing852645
+Node: SH Floating Point853613
+Node: SH Directives854714
+Node: SH Opcodes855155
+Node: Sparc-Dependent859500
+Node: Sparc-Opts859909
+Node: Sparc-Aligned-Data865950
+Node: Sparc-Syntax866798
+Node: Sparc-Chars867372
+Node: Sparc-Regs867947
+Node: Sparc-Constants874212
+Node: Sparc-Relocs879180
+Node: Sparc-Size-Translations884664
+Node: Sparc-Float886350
+Node: Sparc-Directives886545
+Node: TIC54X-Dependent888631
+Node: TIC54X-Opts889394
+Node: TIC54X-Block890479
+Node: TIC54X-Env890839
+Node: TIC54X-Constants891203
+Node: TIC54X-Subsyms891603
+Node: TIC54X-Locals893547
+Node: TIC54X-Builtins894303
+Node: TIC54X-Ext896841
+Node: TIC54X-Directives897424
+Node: TIC54X-Macros908888
+Node: TIC54X-MMRegs911019
+Node: TIC54X-Syntax911256
+Node: TIC54X-Chars911446
+Node: TIC6X-Dependent912149
+Node: TIC6X Options912452
+Node: TIC6X Syntax914559
+Node: TIC6X Directives915698
+Node: TILE-Gx-Dependent918102
+Node: TILE-Gx Options918412
+Node: TILE-Gx Syntax918769
+Node: TILE-Gx Opcodes921037
+Node: TILE-Gx Registers921329
+Node: TILE-Gx Modifiers922160
+Node: TILE-Gx Directives927299
+Node: TILEPro-Dependent928222
+Node: TILEPro Options928531
+Node: TILEPro Syntax928719
+Node: TILEPro Opcodes930987
+Node: TILEPro Registers931282
+Node: TILEPro Modifiers932112
+Node: TILEPro Directives937053
+Node: V850-Dependent937976
+Node: V850 Options938372
+Node: V850 Syntax942734
+Node: V850-Chars942974
+Node: V850-Regs943534
+Node: V850 Floating Point945220
+Node: V850 Directives945426
+Node: V850 Opcodes947528
+Node: Vax-Dependent953527
+Node: VAX-Opts954111
+Node: VAX-float957964
+Node: VAX-directives958633
+Node: VAX-opcodes959525
+Node: VAX-branch959926
+Node: VAX-operands962650
+Node: VAX-no963453
+Node: VAX-Syntax963713
+Node: VAX-Chars963879
+Node: Visium-Dependent964445
+Node: Visium Options964758
+Node: Visium Syntax965244
+Node: Visium Characters965489
+Node: Visium Registers966082
+Node: Visium Opcodes966358
+Node: WebAssembly-Dependent966796
+Node: WebAssembly-Notes967237
+Node: WebAssembly-Syntax967527
+Node: WebAssembly-Chars968093
+Node: WebAssembly-Relocs968484
+Node: WebAssembly-Signatures969230
+Node: WebAssembly-Floating-Point969763
+Node: WebAssembly-Opcodes970004
+Node: WebAssembly-module-layout970649
+Node: XGATE-Dependent971136
+Node: XGATE-Opts971563
+Node: XGATE-Syntax972592
+Node: XGATE-Directives974847
+Node: XGATE-Float975090
+Node: XGATE-opcodes975619
+Node: XSTORMY16-Dependent975731
+Node: XStormy16 Syntax976077
+Node: XStormy16-Chars976267
+Node: XStormy16 Directives976896
+Node: XStormy16 Opcodes977574
+Node: Xtensa-Dependent978653
+Node: Xtensa Options979388
+Node: Xtensa Syntax984101
+Node: Xtensa Opcodes986269
+Node: Xtensa Registers988094
+Node: Xtensa Optimizations988755
+Node: Density Instructions989211
+Node: Xtensa Automatic Alignment990321
+Node: Xtensa Relaxation992788
+Node: Xtensa Branch Relaxation993765
+Node: Xtensa Call Relaxation995157
+Node: Xtensa Jump Relaxation996982
+Node: Xtensa Immediate Relaxation999106
+Node: Xtensa Directives1001761
+Node: Schedule Directive1003529
+Node: Longcalls Directive1003877
+Node: Transform Directive1004433
+Node: Literal Directive1005183
+Ref: Literal Directive-Footnote-11008890
+Node: Literal Position Directive1009044
+Node: Literal Prefix Directive1010787
+Node: Absolute Literals Directive1011693
+Node: Z80-Dependent1013052
+Node: Z80 Options1013440
+Node: Z80 Syntax1016059
+Node: Z80-Chars1016811
+Node: Z80-Regs1017682
+Node: Z80-Case1018062
+Node: Z80-Labels1018534
+Node: Z80 Floating Point1019042
+Node: Z80 Directives1019523
+Node: Z80 Opcodes1022091
+Node: Z8000-Dependent1023857
+Node: Z8000 Options1024801
+Node: Z8000 Syntax1025026
+Node: Z8000-Chars1025316
+Node: Z8000-Regs1025810
+Node: Z8000-Addressing1026620
+Node: Z8000 Directives1027786
+Node: Z8000 Opcodes1029495
+Node: Reporting Bugs1039441
+Node: Bug Criteria1040179
+Node: Bug Reporting1040970
+Node: Acknowledgements1047729
+Ref: Acknowledgements-Footnote-11052731
+Node: GNU Free Documentation License1052757
+Node: AS Index1077910
 
 End Tag Table
 

@@ -1,6 +1,6 @@
 This is ld.info, produced by makeinfo version 7.2 from ld.texi.
 
-This file documents the GNU linker LD (GNU Binutils) version 2.46.0.
+This file documents the GNU linker LD (GNU Binutils) version 2.47.
 
    Copyright © 1991-2026 Free Software Foundation, Inc.
 
@@ -21,7 +21,7 @@ File: ld.info,  Node: Top,  Next: Overview,  Up: (dir)
 LD
 **
 
-This file documents the GNU linker ld (GNU Binutils) version 2.46.0.
+This file documents the GNU linker ld (GNU Binutils) version 2.47.
 
    This document is distributed under the terms of the GNU Free
 Documentation License version 1.3.  A copy of the license is included in
@@ -274,12 +274,11 @@ GNU linker:
 ‘--enable-non-contiguous-regions’
      This option avoids generating an error if an input section does not
      fit a matching output section.  The linker tries to allocate the
-     input section to subseque nt matching output sections, and
-     generates an error only if no output section is large enough.  This
-     is useful when several non-contiguous memory regions are available
-     and the input section does not require a particular one.  The order
-     in which input sections are evaluated does not change, for
-     instance:
+     input section to subsequent matching output sections, and generates
+     an error only if no output section is large enough.  This is useful
+     when several non-contiguous memory regions are available and the
+     input section does not require a particular one.  The order in
+     which input sections are evaluated does not change, for instance:
 
             MEMORY {
               MEM1 (rwx) : ORIGIN = 0x1000, LENGTH = 0x14
@@ -326,11 +325,10 @@ GNU linker:
      be automatically exported.  The library names may be delimited by
      commas or colons.  Specifying ‘--exclude-libs ALL’ excludes symbols
      in all archive libraries from automatic export.  This option is
-     available only for the i386 PE targeted port of the linker and for
-     ELF targeted ports.  For i386 PE, symbols explicitly listed in a
-     .def file are still exported, regardless of this option.  For ELF
-     targeted ports, symbols affected by this option will be treated as
-     hidden.
+     available only for ELF and PE targeted ports of the linker.  For PE
+     targets, symbols explicitly listed in a .def file are still
+     exported, regardless of this option.  For ELF targeted ports,
+     symbols affected by this option will be treated as hidden.
 
 ‘--exclude-modules-for-implib MODULE,MODULE,...’
      Specifies a list of object files or archive members, from which
@@ -340,10 +338,10 @@ GNU linker:
      must match exactly the filenames used by ‘ld’ to open the files;
      for archive members, this is simply the member name, but for object
      files the name listed must include and match precisely any path
-     used to specify the input file on the linker's command-line.  This
-     option is available only for the i386 PE targeted port of the
-     linker.  Symbols explicitly listed in a .def file are still
-     exported, regardless of this option.
+     used to specify the input file on the linker's command-line.
+     Symbols explicitly listed in a .def file are still exported,
+     regardless of this option.  [This option is specific to PE targeted
+     ports of the linker]
 
 ‘-E’
 ‘--export-dynamic’
@@ -737,6 +735,16 @@ GNU linker:
      different non-zero values of this option.  Again this may change
      with future releases.
 
+     If LEVEL is zero or the string ‘fast’ then ‘ld’ instead skips
+     operations that are optional, resulting in a faster link but
+     producing slower, larger binaries.  Currently the only operation
+     that is skipped is the combining of mergeable sections, but this
+     may change in the future.
+
+     If LEVEL is the string ‘default’ or just the ‘-’ character then the
+     linker's default behaviour of neither optimizing nor skipping
+     operations is selected.
+
 ‘-plugin NAME’
      Involve a plugin in the linking process.  The NAME parameter is the
      absolute filename of the plugin.  Usually this parameter is
@@ -759,9 +767,10 @@ GNU linker:
 
      The option which are covered are: ‘-Bdynamic’, ‘-Bstatic’, ‘-dn’,
      ‘-dy’, ‘-call_shared’, ‘-non_shared’, ‘-static’, ‘-N’, ‘-n’,
-     ‘--whole-archive’, ‘--no-whole-archive’, ‘-r’, ‘-Ur’,
-     ‘--copy-dt-needed-entries’, ‘--no-copy-dt-needed-entries’,
-     ‘--as-needed’, ‘--no-as-needed’, and ‘-a’.
+     ‘--whole-archive’, ‘--no-whole-archive’, ‘--link-mapless’,
+     ‘--no-link-mapless’, ‘-r’, ‘-Ur’, ‘--copy-dt-needed-entries’,
+     ‘--no-copy-dt-needed-entries’, ‘--as-needed’, ‘--no-as-needed’, and
+     ‘-a’.
 
      One target for this option are specifications for ‘pkg-config’.
      When used with the ‘--libs’ option all possibly needed libraries
@@ -1430,9 +1439,32 @@ GNU linker:
      reference.  By grouping the archives, they will all be searched
      repeatedly until all possible references are resolved.
 
+     This option is not allowed within a ‘--start-lib’/‘--end-lib’
+     option pair.
+
      Using this option has a significant performance cost.  It is best
      to use it only when there are unavoidable circular references
      between two or more archives.
+
+‘--start-lib OBJECTS --end-lib’
+     The OBJECTS should be a list of object files.
+
+     The specified objects are treated as if they were members of an
+     archive the name of which has been placed at the location of
+     ‘--start-lib’ on the command line.  All the usual linker archive
+     handling properties and command line options apply to such an
+     artificial archive.
+
+     This option may be used multiple times, in which case each set of
+     the objects specified will be treated as an individual archive.
+     Nesting this option is not allowed though.
+
+     Options that affect archive processing are not allowed between
+     ‘--start-lib’ and ‘--end-lib’ as it would make no sense to apply
+     them midway through handling an archive.  These options include:
+     ‘-(’/‘--start-group’, ‘-)’/‘--end-group’, ‘--whole-archive’, and
+     ‘--no-whole-archive’, as well as ‘--pop-state’ where it would
+     change the state of ‘--whole-archive’ setting.
 
 ‘--accept-unknown-input-arch’
 ‘--no-accept-unknown-input-arch’
@@ -1922,7 +1954,14 @@ GNU linker:
 
 ‘--no-whole-archive’
      Turn off the effect of the ‘--whole-archive’ option for subsequent
-     archive files.
+     archive files.  Not allowed within a ‘--start-lib’/‘--end-lib’
+     option pair.
+
+‘--no-link-mapless’
+     Reject archives that lack an index aka symbol map for all the
+     subsequent archives referred on the command line.  If such a file
+     is encountered, a link error occurs.  This is the traditional
+     behavior.
 
 ‘--noinhibit-exec’
      Retain the executable output file whenever it is still usable.
@@ -1955,7 +1994,7 @@ GNU linker:
      used to link clients against the generated executable; this
      behaviour makes it possible to skip a separate import library
      creation step (eg.  ‘dlltool’ for DLLs).  This option is only
-     available for the i386 PE and ELF targetted ports of the linker.
+     available for the PE and ELF targetted ports of the linker.
 
 ‘-pie’
 ‘--pic-executable’
@@ -2590,11 +2629,20 @@ GNU linker:
      shared library, forcing every object to be included in the
      resulting shared library.  This option may be used more than once.
 
+     This option is not allowed within a ‘--start-lib’/‘--end-lib’
+     option pair.
+
      Two notes when using this option from gcc: First, gcc doesn't know
      about this option, so you have to use ‘-Wl,-whole-archive’.
      Second, don't forget to use ‘-Wl,-no-whole-archive’ after your list
      of archives, because gcc will add its own list of archives to your
      link and you may not want this flag to affect those as well.
+
+‘--link-mapless’
+     Accept archives that lack an index aka symbol map for all the
+     subsequent archives referred on the command line.  If missing, such
+     an index is made internally on the fly at performance cost.  This
+     is the default.
 
 ‘--wrap=SYMBOL’
      Use a wrapper function for SYMBOL.  Any undefined reference to
@@ -2775,36 +2823,36 @@ GNU linker:
      -package-metadata option.  If the linker has been built with
      libjansson, then the JSON string will be validated.
 
-2.1.1 Options Specific to i386 PE Targets
------------------------------------------
+2.1.1 Options Specific to PE Targets
+------------------------------------
 
-The i386 PE linker supports the ‘-shared’ option, which causes the
-output to be a dynamically linked library (DLL) instead of a normal
-executable.  You should name the output ‘*.dll’ when you use this
-option.  In addition, the linker fully supports the standard ‘*.def’
-files, which may be specified on the linker command line like an object
-file (in fact, it should precede archives it exports symbols from, to
-ensure that they get linked in, just like a normal object file).
+The PE linker supports the ‘-shared’ option, which causes the output to
+be a dynamically linked library (DLL) instead of a normal executable.
+You should name the output ‘*.dll’ when you use this option.  In
+addition, the linker fully supports the standard ‘*.def’ files, which
+may be specified on the linker command line like an object file (in
+fact, it should precede archives it exports symbols from, to ensure that
+they get linked in, just like a normal object file).
 
-   In addition to the options common to all targets, the i386 PE linker
-support additional command-line options that are specific to the i386 PE
+   In addition to the options common to all targets, the PE linker
+supports additional command-line options that are specific to the PE
 target.  Options that take values may be separated from their values by
 either a space or an equals sign.
 
 ‘--add-stdcall-alias’
      If given, symbols with a stdcall suffix (@NN) will be exported
      as-is and also with the suffix stripped.  [This option is specific
-     to the i386 PE targeted port of the linker]
+     to PE targeted ports of the linker]
 
 ‘--base-file FILE’
      Use FILE as the name of a file in which to save the base addresses
      of all the relocations needed for generating DLLs with ‘dlltool’.
-     [This is an i386 PE specific option]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--dll’
      Create a DLL instead of a regular executable.  You may also use
      ‘-shared’ or specify a ‘LIBRARY’ in a given ‘.def’ file.  [This
-     option is specific to the i386 PE targeted port of the linker]
+     option is specific to PE targeted ports of the linker]
 
 ‘--enable-long-section-names’
 ‘--disable-long-section-names’
@@ -2825,7 +2873,7 @@ either a space or an equals sign.
      command-line, ‘ld’ will enable long section names, overriding the
      default and technically correct behaviour, when it finds the
      presence of debug information while linking an executable image and
-     not stripping symbols.  [This option is valid for all PE targeted
+     not stripping symbols.  [This option is specific to PE targeted
      ports of the linker]
 
 ‘--enable-stdcall-fixup’
@@ -2843,13 +2891,14 @@ either a space or an equals sign.
      is fully enabled and warnings are not printed.  If you specify
      ‘--disable-stdcall-fixup’, this feature is disabled and such
      mismatches are considered to be errors.  [This option is specific
-     to the i386 PE targeted port of the linker]
+     to PE targeted ports of the linker]
 
 ‘--leading-underscore’
 ‘--no-leading-underscore’
      For most targets default symbol-prefix is an underscore and is
      defined in target's description.  By this option it is possible to
-     disable/enable the default underscore symbol-prefix.
+     disable/enable the default underscore symbol-prefix.  [This option
+     is specific to PE targeted ports of the linker]
 
 ‘--export-all-symbols’
      If given, all global symbols in the objects used to build a DLL
@@ -2872,36 +2921,35 @@ either a space or an equals sign.
      ‘_cygwin_crt0_common@8’, ‘_cygwin_noncygwin_dll_entry@12’,
      ‘_fmode’, ‘_impure_ptr’, ‘cygwin_attach_dll’, ‘cygwin_premain0’,
      ‘cygwin_premain1’, ‘cygwin_premain2’, ‘cygwin_premain3’, and
-     ‘environ’.  [This option is specific to the i386 PE targeted port
-     of the linker]
+     ‘environ’.  [This option is specific to PE targeted ports of the
+     linker]
 
 ‘--exclude-symbols SYMBOL,SYMBOL,...’
      Specifies a list of symbols which should not be automatically
      exported.  The symbol names may be delimited by commas or colons.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--exclude-all-symbols’
      Specifies no symbols should be automatically exported.  [This
-     option is specific to the i386 PE targeted port of the linker]
+     option is specific to PE targeted ports of the linker]
 
 ‘--file-alignment’
      Specify the file alignment.  Sections in the file will always begin
      at file offsets which are multiples of this number.  This defaults
-     to 512.  [This option is specific to the i386 PE targeted port of
-     the linker]
+     to 512.  [This option is specific to PE targeted ports of the
+     linker]
 
 ‘--heap RESERVE’
 ‘--heap RESERVE,COMMIT’
      Specify the number of bytes of memory to reserve (and optionally
      commit) to be used as heap for this program.  The default is 1MB
-     reserved, 4K committed.  [This option is specific to the i386 PE
-     targeted port of the linker]
+     reserved, 4K committed.  [This option is specific to PE targeted
+     ports of the linker]
 
 ‘--kill-at’
      If given, the stdcall suffixes (@NN) will be stripped from symbols
-     before they are exported.  [This option is specific to the i386 PE
-     targeted port of the linker]
+     before they are exported.  [This option is specific to PE targeted
+     ports of the linker]
 
 ‘--large-address-aware’
      If given, the appropriate bit in the "Characteristics" field of the
@@ -2909,43 +2957,39 @@ either a space or an equals sign.
      virtual addresses greater than 2 gigabytes.  This should be used in
      conjunction with the /3GB or /USERVA=VALUE megabytes switch in the
      "[operating systems]" section of the BOOT.INI. Otherwise, this bit
-     has no effect.  [This option is specific to PE targeted ports of
-     the linker]
+     has no effect.  [This option is specific to the i386 PE targeted
+     port of the linker]
 
 ‘--disable-large-address-aware’
      Reverts the effect of a previous ‘--large-address-aware’ option.
      This is useful if ‘--large-address-aware’ is always set by the
      compiler driver (e.g.  Cygwin gcc) and the executable does not
      support virtual addresses greater than 2 gigabytes.  [This option
-     is specific to PE targeted ports of the linker]
+     is specific to the i386 PE targeted port of the linker]
 
 ‘--major-image-version VALUE’
      Sets the major number of the "image version".  Defaults to 1.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--major-os-version VALUE’
      Sets the major number of the "os version".  Defaults to 4.  [This
-     option is specific to the i386 PE targeted port of the linker]
+     option is specific to PE targeted ports of the linker]
 
 ‘--major-subsystem-version VALUE’
      Sets the major number of the "subsystem version".  Defaults to 4.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--minor-image-version VALUE’
      Sets the minor number of the "image version".  Defaults to 0.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--minor-os-version VALUE’
      Sets the minor number of the "os version".  Defaults to 0.  [This
-     option is specific to the i386 PE targeted port of the linker]
+     option is specific to PE targeted ports of the linker]
 
 ‘--minor-subsystem-version VALUE’
      Sets the minor number of the "subsystem version".  Defaults to 0.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--output-def FILE’
      The linker will create the file FILE which will contain a DEF file
@@ -2953,7 +2997,7 @@ either a space or an equals sign.
      (which should be called ‘*.def’) may be used to create an import
      library with ‘dlltool’ or may be used as a reference to
      automatically or implicitly exported symbols.  [This option is
-     specific to the i386 PE targeted port of the linker]
+     specific to PE targeted ports of the linker]
 
 ‘--enable-auto-image-base’
 ‘--enable-auto-image-base=VALUE’
@@ -2962,13 +3006,13 @@ either a space or an equals sign.
      argument.  By using a hash generated from the dllname to create
      unique image bases for each DLL, in-memory collisions and
      relocations which can delay program execution are avoided.  [This
-     option is specific to the i386 PE targeted port of the linker]
+     option is specific to PE targeted ports of the linker]
 
 ‘--disable-auto-image-base’
      Do not automatically generate a unique image base.  If there is no
      user-specified image base (‘--image-base’) then use the platform
-     default.  [This option is specific to the i386 PE targeted port of
-     the linker]
+     default.  [This option is specific to PE targeted ports of the
+     linker]
 
 ‘--dll-search-prefix STRING’
      When linking dynamically to a dll without an import library, search
@@ -2976,15 +3020,13 @@ either a space or an equals sign.
      This behaviour allows easy distinction between DLLs built for the
      various "subplatforms": native, cygwin, uwin, pw, etc.  For
      instance, cygwin DLLs typically use ‘--dll-search-prefix=cyg’.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--enable-auto-import’
      Do sophisticated linking of ‘_symbol’ to ‘__imp__symbol’ for DATA
      imports from DLLs, thus making it possible to bypass the dllimport
      mechanism on the user side and to reference unmangled symbol names.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
      The following remarks pertain to the original implementation of the
      feature and are obsolete nowadays for Cygwin and MinGW targets.
@@ -3106,38 +3148,37 @@ either a space or an equals sign.
 ‘--disable-auto-import’
      Do not attempt to do sophisticated linking of ‘_symbol’ to
      ‘__imp__symbol’ for DATA imports from DLLs.  [This option is
-     specific to the i386 PE targeted port of the linker]
+     specific to PE targeted ports of the linker]
 
 ‘--enable-runtime-pseudo-reloc’
      If your code contains expressions described in -enable-auto-import
      section, that is, DATA imports from DLL with non-zero offset, this
      switch will create a vector of 'runtime pseudo relocations' which
      can be used by runtime environment to adjust references to such
-     data in your client code.  [This option is specific to the i386 PE
-     targeted port of the linker]
+     data in your client code.  [This option is specific to PE targeted
+     ports of the linker]
 
 ‘--disable-runtime-pseudo-reloc’
      Do not create pseudo relocations for non-zero offset DATA imports
-     from DLLs.  [This option is specific to the i386 PE targeted port
-     of the linker]
+     from DLLs.  [This option is specific to PE targeted ports of the
+     linker]
 
 ‘--enable-extra-pe-debug’
      Show additional debug info related to auto-import symbol thunking.
-     [This option is specific to the i386 PE targeted port of the
-     linker]
+     [This option is specific to PE targeted ports of the linker]
 
 ‘--section-alignment’
      Sets the section alignment.  Sections in memory will always begin
      at addresses which are a multiple of this number.  Defaults to
-     0x1000.  [This option is specific to the i386 PE targeted port of
-     the linker]
+     0x1000.  [This option is specific to PE targeted ports of the
+     linker]
 
 ‘--stack RESERVE’
 ‘--stack RESERVE,COMMIT’
      Specify the number of bytes of memory to reserve (and optionally
      commit) to be used as stack for this program.  The default is 2MB
-     reserved, 4K committed.  [This option is specific to the i386 PE
-     targeted port of the linker]
+     reserved, 4K committed.  [This option is specific to PE targeted
+     ports of the linker]
 
 ‘--subsystem WHICH’
 ‘--subsystem WHICH:MAJOR’
@@ -3146,7 +3187,7 @@ either a space or an equals sign.
      legal values for WHICH are ‘native’, ‘windows’, ‘console’, ‘posix’,
      and ‘xbox’.  You may optionally set the subsystem version also.
      Numeric values are also accepted for WHICH.  [This option is
-     specific to the i386 PE targeted port of the linker]
+     specific to PE targeted ports of the linker]
 
      The following options set flags in the ‘DllCharacteristics’ field
      of the PE file header: [These options are specific to PE targeted
@@ -3159,15 +3200,16 @@ either a space or an equals sign.
      MinGW targets.
 
      This option also implies ‘--dynamicbase’ and
-     ‘--enable-reloc-section’.
+     ‘--enable-reloc-section’.  [This options is specific to 64-bit PE
+     targeted ports of the linker]
 
 ‘--dynamicbase’
 ‘--disable-dynamicbase’
      The image base address may be relocated using address space layout
      randomization (ASLR). This feature was introduced with MS Windows
-     Vista for i386 PE targets.  This option is enabled by default for
-     MinGW targets but can be disabled via the ‘--disable-dynamicbase’
-     option.  This option also implies ‘--enable-reloc-section’.
+     Vista.  This option is enabled by default for MinGW targets but can
+     be disabled via the ‘--disable-dynamicbase’ option.  This option
+     also implies ‘--enable-reloc-section’.
 
 ‘--forceinteg’
 ‘--disable-forceinteg’
@@ -3177,8 +3219,8 @@ either a space or an equals sign.
 ‘--nxcompat’
 ‘--disable-nxcompat’
      The image is compatible with the Data Execution Prevention.  This
-     feature was introduced with MS Windows XP SP2 for i386 PE targets.
-     The option is enabled by default for MinGW targets.
+     feature was introduced with MS Windows XP SP2.  The option is
+     enabled by default for MinGW targets.
 
 ‘--no-isolation’
 ‘--disable-no-isolation’
@@ -3714,6 +3756,12 @@ Several linker script commands deal with files.
      should all be archives, and they are searched repeatedly until no
      new undefined references are created.  See the description of ‘-(’
      in *note Command-line Options: Options.
+
+‘LIB(FILE, FILE, ...)’
+‘LIB(FILE FILE ...)’
+     The ‘LIB’ command is like ‘INPUT’, except that the named files are
+     treated as if they were members of an archive.  See the description
+     of ‘--start-lib’ in *note Command-line Options: Options.
 
 ‘AS_NEEDED(FILE, FILE, ...)’
 ‘AS_NEEDED(FILE FILE ...)’
@@ -9023,187 +9071,189 @@ LD Index
  [index ]
 * Menu:
 
-* --accept-unknown-input-arch:           Options.            (line 1351)
-* --add-needed:                          Options.            (line 1382)
-* --add-stdcall-alias:                   Options.            (line 2708)
-* --allow-multiple-definition:           Options.            (line 1764)
-* --allow-shlib-undefined:               Options.            (line 1770)
-* --as-needed:                           Options.            (line 1361)
+* --accept-unknown-input-arch:           Options.            (line 1383)
+* --add-needed:                          Options.            (line 1414)
+* --add-stdcall-alias:                   Options.            (line 2756)
+* --allow-multiple-definition:           Options.            (line 1796)
+* --allow-shlib-undefined:               Options.            (line 1802)
+* --as-needed:                           Options.            (line 1393)
 * --audit AUDITLIB:                      Options.            (line  111)
-* --auxiliary=NAME:                      Options.            (line  310)
-* --bank-window:                         Options.            (line 3196)
-* --base-file:                           Options.            (line 2713)
+* --auxiliary=NAME:                      Options.            (line  308)
+* --bank-window:                         Options.            (line 3238)
+* --base-file:                           Options.            (line 2761)
 * --be8:                                 ARM.                (line   28)
-* --branch-stub on C-SKY:                Options.            (line 3168)
+* --branch-stub on C-SKY:                Options.            (line 3210)
 * --bss-plt:                             PowerPC ELF32.      (line   16)
-* --build-id:                            Options.            (line 2656)
-* --build-id=STYLE:                      Options.            (line 2656)
-* --check-sections:                      Options.            (line 1464)
+* --build-id:                            Options.            (line 2704)
+* --build-id=STYLE:                      Options.            (line 2704)
+* --check-sections:                      Options.            (line 1496)
 * --cmse-implib:                         ARM.                (line  231)
 * --code-region:                         MSP430.             (line   34)
-* --compact-branches:                    Options.            (line 3241)
-* --compress-debug-sections=none:        Options.            (line 2603)
-* --compress-debug-sections=zlib:        Options.            (line 2603)
-* --compress-debug-sections=zlib-gabi:   Options.            (line 2603)
-* --compress-debug-sections=zlib-gnu:    Options.            (line 2603)
-* --compress-debug-sections=zstd:        Options.            (line 2603)
-* --copy-dt-needed-entries:              Options.            (line 1476)
-* --cref:                                Options.            (line 1496)
-* --ctf-share-types:                     Options.            (line 1520)
-* --ctf-variables:                       Options.            (line 1509)
+* --compact-branches:                    Options.            (line 3283)
+* --compress-debug-sections=none:        Options.            (line 2651)
+* --compress-debug-sections=zlib:        Options.            (line 2651)
+* --compress-debug-sections=zlib-gabi:   Options.            (line 2651)
+* --compress-debug-sections=zlib-gnu:    Options.            (line 2651)
+* --compress-debug-sections=zstd:        Options.            (line 2651)
+* --copy-dt-needed-entries:              Options.            (line 1508)
+* --cref:                                Options.            (line 1528)
+* --ctf-share-types:                     Options.            (line 1552)
+* --ctf-variables:                       Options.            (line 1541)
 * --data-region:                         MSP430.             (line   39)
-* --default-imported-symver:             Options.            (line 1820)
-* --default-script=SCRIPT:               Options.            (line  807)
-* --default-symver:                      Options.            (line 1816)
-* --defsym=SYMBOL=EXP:                   Options.            (line 1564)
-* --demangle[=STYLE]:                    Options.            (line 1584)
+* --default-imported-symver:             Options.            (line 1852)
+* --default-script=SCRIPT:               Options.            (line  816)
+* --default-symver:                      Options.            (line 1848)
+* --defsym=SYMBOL=EXP:                   Options.            (line 1596)
+* --demangle[=STYLE]:                    Options.            (line 1616)
 * --depaudit AUDITLIB:                   Options.            (line  164)
-* --dependency-file=DEPFILE:             Options.            (line  631)
-* --disable-auto-image-base:             Options.            (line 2881)
-* --disable-auto-import:                 Options.            (line 3020)
-* --disable-large-address-aware:         Options.            (line 2829)
+* --dependency-file=DEPFILE:             Options.            (line  629)
+* --disable-auto-image-base:             Options.            (line 2925)
+* --disable-auto-import:                 Options.            (line 3062)
+* --disable-large-address-aware:         Options.            (line 2877)
 * --disable-linker-version:              Options.            (line  184)
-* --disable-long-section-names:          Options.            (line 2723)
-* --disable-multiple-abs-defs:           Options.            (line 1615)
-* --disable-new-dtags:                   Options.            (line 2575)
-* --disable-runtime-pseudo-reloc:        Options.            (line 3033)
+* --disable-long-section-names:          Options.            (line 2771)
+* --disable-multiple-abs-defs:           Options.            (line 1647)
+* --disable-new-dtags:                   Options.            (line 2623)
+* --disable-runtime-pseudo-reloc:        Options.            (line 3075)
 * --disable-sec-transformation:          MSP430.             (line   45)
-* --disable-stdcall-fixup:               Options.            (line 2745)
-* --discard-all:                         Options.            (line  900)
-* --discard-locals:                      Options.            (line  904)
-* --discard-sframe:                      Options.            (line 2570)
-* --dll:                                 Options.            (line 2718)
-* --dll-search-prefix:                   Options.            (line 2887)
+* --disable-stdcall-fixup:               Options.            (line 2793)
+* --discard-all:                         Options.            (line  909)
+* --discard-locals:                      Options.            (line  913)
+* --discard-sframe:                      Options.            (line 2618)
+* --dll:                                 Options.            (line 2766)
+* --dll-search-prefix:                   Options.            (line 2931)
 * --dotsyms:                             PowerPC64 ELF64.    (line   33)
-* --dsbt-index:                          Options.            (line 3155)
-* --dsbt-size:                           Options.            (line 3150)
-* --dynamic-linker=FILE:                 Options.            (line 1597)
-* --dynamic-list-cpp-new:                Options.            (line 1456)
-* --dynamic-list-cpp-typeinfo:           Options.            (line 1460)
-* --dynamic-list-data:                   Options.            (line 1453)
-* --dynamic-list=DYNAMIC-LIST-FILE:      Options.            (line 1440)
-* --dynamicbase:                         Options.            (line 3078)
-* --eh-frame-hdr:                        Options.            (line 2559)
-* --embedded-relocs:                     Options.            (line 1610)
-* --emit-relocs:                         Options.            (line  691)
+* --dsbt-index:                          Options.            (line 3197)
+* --dsbt-size:                           Options.            (line 3192)
+* --dynamic-linker=FILE:                 Options.            (line 1629)
+* --dynamic-list-cpp-new:                Options.            (line 1488)
+* --dynamic-list-cpp-typeinfo:           Options.            (line 1492)
+* --dynamic-list-data:                   Options.            (line 1485)
+* --dynamic-list=DYNAMIC-LIST-FILE:      Options.            (line 1472)
+* --dynamicbase:                         Options.            (line 3120)
+* --eh-frame-hdr:                        Options.            (line 2607)
+* --embedded-relocs:                     Options.            (line 1642)
+* --emit-relocs:                         Options.            (line  700)
 * --emit-stack-syms:                     SPU ELF.            (line   46)
 * --emit-stub-syms:                      PowerPC ELF32.      (line   47)
 * --emit-stub-syms <1>:                  PowerPC64 ELF64.    (line   29)
 * --emit-stub-syms <2>:                  SPU ELF.            (line   15)
-* --enable-auto-image-base:              Options.            (line 2872)
-* --enable-auto-import:                  Options.            (line 2896)
-* --enable-extra-pe-debug:               Options.            (line 3038)
+* --enable-auto-image-base:              Options.            (line 2916)
+* --enable-auto-import:                  Options.            (line 2939)
+* --enable-extra-pe-debug:               Options.            (line 3080)
 * --enable-linker-version:               Options.            (line  174)
-* --enable-long-section-names:           Options.            (line 2723)
-* --enable-new-dtags:                    Options.            (line 2575)
+* --enable-long-section-names:           Options.            (line 2771)
+* --enable-new-dtags:                    Options.            (line 2623)
 * --enable-non-contiguous-regions:       Options.            (line  188)
-* --enable-non-contiguous-regions-warnings: Options.         (line  220)
-* --enable-reloc-section:                Options.            (line 3137)
-* --enable-runtime-pseudo-reloc:         Options.            (line 3025)
-* --enable-stdcall-fixup:                Options.            (line 2745)
-* --entry=ENTRY:                         Options.            (line  226)
-* --error-execstack:                     Options.            (line 2420)
-* --error-handling-script=SCRIPTNAME:    Options.            (line 1797)
-* --error-rwx-segments:                  Options.            (line 2463)
-* --error-unresolved-symbols:            Options.            (line 2495)
-* --exclude-all-symbols:                 Options.            (line 2798)
-* --exclude-libs:                        Options.            (line  238)
-* --exclude-modules-for-implib:          Options.            (line  249)
-* --exclude-symbols:                     Options.            (line 2792)
-* --export-all-symbols:                  Options.            (line 2768)
-* --export-dynamic:                      Options.            (line  262)
-* --export-dynamic-symbol-list=FILE:     Options.            (line  298)
-* --export-dynamic-symbol=GLOB:          Options.            (line  289)
+* --enable-non-contiguous-regions-warnings: Options.         (line  219)
+* --enable-reloc-section:                Options.            (line 3179)
+* --enable-runtime-pseudo-reloc:         Options.            (line 3067)
+* --enable-stdcall-fixup:                Options.            (line 2793)
+* --entry=ENTRY:                         Options.            (line  225)
+* --error-execstack:                     Options.            (line 2459)
+* --error-handling-script=SCRIPTNAME:    Options.            (line 1829)
+* --error-rwx-segments:                  Options.            (line 2502)
+* --error-unresolved-symbols:            Options.            (line 2534)
+* --exclude-all-symbols:                 Options.            (line 2846)
+* --exclude-libs:                        Options.            (line  237)
+* --exclude-modules-for-implib:          Options.            (line  247)
+* --exclude-symbols:                     Options.            (line 2841)
+* --export-all-symbols:                  Options.            (line 2817)
+* --export-dynamic:                      Options.            (line  260)
+* --export-dynamic-symbol-list=FILE:     Options.            (line  296)
+* --export-dynamic-symbol=GLOB:          Options.            (line  287)
 * --extra-overlay-stubs:                 SPU ELF.            (line   19)
-* --fatal-warnings:                      Options.            (line 1619)
-* --file-alignment:                      Options.            (line 2802)
-* --filter=NAME:                         Options.            (line  331)
+* --fatal-warnings:                      Options.            (line 1651)
+* --file-alignment:                      Options.            (line 2850)
+* --filter=NAME:                         Options.            (line  329)
 * --fix-arm1176:                         ARM.                (line  108)
 * --fix-cortex-a53-835769:               ARM.                (line  208)
 * --fix-cortex-a8:                       ARM.                (line  199)
 * --fix-stm32l4xx-629360:                ARM.                (line  117)
 * --fix-v4bx:                            ARM.                (line   48)
 * --fix-v4bx-interworking:               ARM.                (line   61)
-* --force-dynamic:                       Options.            (line  700)
-* --force-exe-suffix:                    Options.            (line 1631)
-* --force-group-allocation:              Options.            (line 1556)
-* --forceinteg:                          Options.            (line 3086)
+* --force-dynamic:                       Options.            (line  709)
+* --force-exe-suffix:                    Options.            (line 1663)
+* --force-group-allocation:              Options.            (line 1588)
+* --forceinteg:                          Options.            (line 3128)
 * --format=FORMAT:                       Options.            (line  121)
 * --format=VERSION:                      TI COFF.            (line    6)
-* --gc-keep-exported:                    Options.            (line 1679)
-* --gc-sections:                         Options.            (line 1641)
-* --got:                                 Options.            (line 3208)
+* --gc-keep-exported:                    Options.            (line 1711)
+* --gc-sections:                         Options.            (line 1673)
+* --got:                                 Options.            (line 3250)
 * --got=TYPE:                            M68K.               (line    6)
-* --gpsize=VALUE:                        Options.            (line  363)
-* --hash-size=NUMBER:                    Options.            (line 2585)
-* --hash-style=STYLE:                    Options.            (line 2595)
-* --heap:                                Options.            (line 2808)
-* --help:                                Options.            (line 1710)
-* --high-entropy-va:                     Options.            (line 3069)
-* --ignore-branch-isa:                   Options.            (line 3229)
+* --gpsize=VALUE:                        Options.            (line  361)
+* --hash-size=NUMBER:                    Options.            (line 2633)
+* --hash-style=STYLE:                    Options.            (line 2643)
+* --heap:                                Options.            (line 2856)
+* --help:                                Options.            (line 1742)
+* --high-entropy-va:                     Options.            (line 3110)
+* --ignore-branch-isa:                   Options.            (line 3271)
 * --ignore-branch-isa <1>:               MIPS.               (line   13)
-* --image-base=ORG:                      Options.            (line 2235)
-* --imagic:                              Options.            (line 3278)
+* --image-base=ORG:                      Options.            (line 2274)
+* --imagic:                              Options.            (line 3320)
 * --in-implib=FILE:                      ARM.                (line  236)
-* --insert-timestamp:                    Options.            (line 3121)
-* --insn32:                              Options.            (line 3220)
+* --insert-timestamp:                    Options.            (line 3163)
+* --insn32:                              Options.            (line 3262)
 * --insn32 <1>:                          MIPS.               (line    6)
-* --just-symbols=FILE:                   Options.            (line  734)
-* --kill-at:                             Options.            (line 2815)
-* --large-address-aware:                 Options.            (line 2820)
-* --ld-generated-unwind-info:            Options.            (line 2565)
-* --leading-underscore:                  Options.            (line 2762)
-* --library-path=DIR:                    Options.            (line  421)
-* --library=NAMESPEC:                    Options.            (line  388)
+* --just-symbols=FILE:                   Options.            (line  743)
+* --kill-at:                             Options.            (line 2863)
+* --large-address-aware:                 Options.            (line 2868)
+* --ld-generated-unwind-info:            Options.            (line 2613)
+* --leading-underscore:                  Options.            (line 2810)
+* --library-path=DIR:                    Options.            (line  419)
+* --library=NAMESPEC:                    Options.            (line  386)
+* --link-mapless:                        Options.            (line 2555)
 * --local-store=lo:hi:                   SPU ELF.            (line   24)
 * --long-plt:                            ARM.                (line  219)
-* --major-image-version:                 Options.            (line 2836)
-* --major-os-version:                    Options.            (line 2841)
-* --major-subsystem-version:             Options.            (line 2845)
-* --max-cache-size=SIZE:                 Options.            (line 2649)
+* --major-image-version:                 Options.            (line 2884)
+* --major-os-version:                    Options.            (line 2888)
+* --major-subsystem-version:             Options.            (line 2892)
+* --max-cache-size=SIZE:                 Options.            (line 2697)
 * --merge-exidx-entries:                 ARM.                (line  216)
-* --minor-image-version:                 Options.            (line 2850)
-* --minor-os-version:                    Options.            (line 2855)
-* --minor-subsystem-version:             Options.            (line 2859)
+* --minor-image-version:                 Options.            (line 2896)
+* --minor-os-version:                    Options.            (line 2900)
+* --minor-subsystem-version:             Options.            (line 2904)
 * --mri-script=MRI-CMDFILE:              Options.            (line  145)
 * --multi-subspace:                      HPPA ELF32.         (line    6)
-* --nmagic:                              Options.            (line  584)
-* --nmagic <1>:                          Options.            (line 3268)
-* --no-accept-unknown-input-arch:        Options.            (line 1351)
-* --no-add-needed:                       Options.            (line 1382)
-* --no-allow-shlib-undefined:            Options.            (line 1770)
+* --nmagic:                              Options.            (line  582)
+* --nmagic <1>:                          Options.            (line 3310)
+* --no-accept-unknown-input-arch:        Options.            (line 1383)
+* --no-add-needed:                       Options.            (line 1414)
+* --no-allow-shlib-undefined:            Options.            (line 1802)
 * --no-apply-dynamic-relocs:             ARM.                (line  223)
-* --no-as-needed:                        Options.            (line 1361)
-* --no-bind:                             Options.            (line 3107)
-* --no-check-sections:                   Options.            (line 1464)
-* --no-compact-branches:                 Options.            (line 3242)
-* --no-copy-dt-needed-entries:           Options.            (line 1476)
-* --no-ctf-variables:                    Options.            (line 1509)
-* --no-define-common:                    Options.            (line 1540)
-* --no-demangle:                         Options.            (line 1584)
+* --no-as-needed:                        Options.            (line 1393)
+* --no-bind:                             Options.            (line 3149)
+* --no-check-sections:                   Options.            (line 1496)
+* --no-compact-branches:                 Options.            (line 3284)
+* --no-copy-dt-needed-entries:           Options.            (line 1508)
+* --no-ctf-variables:                    Options.            (line 1541)
+* --no-define-common:                    Options.            (line 1572)
+* --no-demangle:                         Options.            (line 1616)
 * --no-dotsyms:                          PowerPC64 ELF64.    (line   33)
-* --no-dynamic-linker:                   Options.            (line 1604)
-* --no-eh-frame-hdr:                     Options.            (line 2559)
+* --no-dynamic-linker:                   Options.            (line 1636)
+* --no-eh-frame-hdr:                     Options.            (line 2607)
 * --no-enum-size-warning:                ARM.                (line  155)
-* --no-export-dynamic:                   Options.            (line  262)
-* --no-fatal-warnings:                   Options.            (line 1619)
+* --no-export-dynamic:                   Options.            (line  260)
+* --no-fatal-warnings:                   Options.            (line 1651)
 * --no-fix-arm1176:                      ARM.                (line  108)
 * --no-fix-cortex-a53-835769:            ARM.                (line  208)
 * --no-fix-cortex-a8:                    ARM.                (line  199)
-* --no-gc-sections:                      Options.            (line 1641)
-* --no-ignore-branch-isa:                Options.            (line 3230)
+* --no-gc-sections:                      Options.            (line 1673)
+* --no-ignore-branch-isa:                Options.            (line 3272)
 * --no-ignore-branch-isa <1>:            MIPS.               (line   13)
 * --no-inline-optimize:                  PowerPC64 ELF64.    (line  101)
-* --no-insn32:                           Options.            (line 3221)
+* --no-insn32:                           Options.            (line 3263)
 * --no-insn32 <1>:                       MIPS.               (line    6)
-* --no-isolation:                        Options.            (line 3097)
-* --no-keep-memory:                      Options.            (line 1747)
-* --no-leading-underscore:               Options.            (line 2762)
-* --no-merge-exidx-entries:              Options.            (line 3162)
+* --no-isolation:                        Options.            (line 3139)
+* --no-keep-memory:                      Options.            (line 1779)
+* --no-leading-underscore:               Options.            (line 2810)
+* --no-link-mapless:                     Options.            (line 1874)
+* --no-merge-exidx-entries:              Options.            (line 3204)
 * --no-merge-exidx-entries <1>:          ARM.                (line  216)
 * --no-multi-toc:                        PowerPC64 ELF64.    (line  109)
-* --no-omagic:                           Options.            (line  599)
-* --no-omagic <1>:                       Options.            (line 3292)
+* --no-omagic:                           Options.            (line  597)
+* --no-omagic <1>:                       Options.            (line 3334)
 * --no-opd-optimize:                     PowerPC64 ELF64.    (line   75)
 * --no-overlays:                         SPU ELF.            (line    9)
 * --no-plt-align:                        PowerPC64 ELF64.    (line  131)
@@ -9211,217 +9261,218 @@ LD Index
 * --no-plt-static-chain:                 PowerPC64 ELF64.    (line  142)
 * --no-plt-thread-safe:                  PowerPC64 ELF64.    (line  148)
 * --no-power10-stubs:                    PowerPC64 ELF64.    (line  176)
-* --no-print-gc-sections:                Options.            (line 1670)
-* --no-print-map-discarded:              Options.            (line  571)
-* --no-print-map-locals:                 Options.            (line  576)
+* --no-print-gc-sections:                Options.            (line 1702)
+* --no-print-map-discarded:              Options.            (line  569)
+* --no-print-map-locals:                 Options.            (line  574)
 * --no-save-restore-funcs:               PowerPC64 ELF64.    (line   44)
-* --no-seh:                              Options.            (line 3102)
-* --no-stats:                            Options.            (line 2199)
-* --no-strip-discarded:                  Options.            (line  770)
+* --no-seh:                              Options.            (line 3144)
+* --no-stats:                            Options.            (line 2238)
+* --no-strip-discarded:                  Options.            (line  779)
 * --no-tls-get-addr-optimize:            PowerPC64 ELF64.    (line   56)
 * --no-tls-get-addr-regsave:             PowerPC64 ELF64.    (line   56)
 * --no-tls-optimize:                     PowerPC ELF32.      (line   51)
 * --no-tls-optimize <1>:                 PowerPC64 ELF64.    (line   51)
 * --no-toc-optimize:                     PowerPC64 ELF64.    (line   87)
 * --no-toc-sort:                         PowerPC64 ELF64.    (line  121)
-* --no-trampoline:                       Options.            (line 3190)
-* --no-undefined:                        Options.            (line 1754)
-* --no-undefined-version:                Options.            (line 1811)
-* --no-warn-mismatch:                    Options.            (line 1824)
-* --no-warn-search-mismatch:             Options.            (line 1833)
-* --no-warnings:                         Options.            (line 1624)
+* --no-trampoline:                       Options.            (line 3232)
+* --no-undefined:                        Options.            (line 1786)
+* --no-undefined-version:                Options.            (line 1843)
+* --no-warn-mismatch:                    Options.            (line 1856)
+* --no-warn-search-mismatch:             Options.            (line 1865)
+* --no-warnings:                         Options.            (line 1656)
 * --no-wchar-size-warning:               ARM.                (line  162)
-* --no-whole-archive:                    Options.            (line 1837)
-* --noinhibit-exec:                      Options.            (line 1841)
+* --no-whole-archive:                    Options.            (line 1869)
+* --noinhibit-exec:                      Options.            (line 1880)
 * --non-overlapping-opd:                 PowerPC64 ELF64.    (line   81)
-* --nxcompat:                            Options.            (line 3091)
-* --oformat=OUTPUT-FORMAT:               Options.            (line 1852)
-* --omagic:                              Options.            (line  590)
-* --omagic <1>:                          Options.            (line 3257)
-* --orphan-handling=MODE:                Options.            (line  856)
-* --out-implib:                          Options.            (line 1865)
-* --output-def:                          Options.            (line 2864)
-* --output=OUTPUT:                       Options.            (line  605)
-* --package-metadata=JSON:               Options.            (line 2678)
-* --pic-executable:                      Options.            (line 1874)
+* --nxcompat:                            Options.            (line 3133)
+* --oformat=OUTPUT-FORMAT:               Options.            (line 1891)
+* --omagic:                              Options.            (line  588)
+* --omagic <1>:                          Options.            (line 3299)
+* --orphan-handling=MODE:                Options.            (line  865)
+* --out-implib:                          Options.            (line 1904)
+* --output-def:                          Options.            (line 2908)
+* --output=OUTPUT:                       Options.            (line  603)
+* --package-metadata=JSON:               Options.            (line 2726)
+* --pic-executable:                      Options.            (line 1913)
 * --pic-veneer:                          ARM.                (line  168)
 * --plt-align:                           PowerPC64 ELF64.    (line  131)
 * --plt-localentry:                      PowerPC64 ELF64.    (line  160)
 * --plt-static-chain:                    PowerPC64 ELF64.    (line  142)
 * --plt-thread-safe:                     PowerPC64 ELF64.    (line  148)
 * --plugin:                              SPU ELF.            (line    6)
-* --pop-state:                           Options.            (line  687)
+* --pop-state:                           Options.            (line  696)
 * --power10-stubs:                       PowerPC64 ELF64.    (line  176)
-* --print-gc-sections:                   Options.            (line 1670)
-* --print-map:                           Options.            (line  508)
-* --print-map-discarded:                 Options.            (line  571)
-* --print-map-locals:                    Options.            (line  576)
-* --print-memory-usage:                  Options.            (line 1695)
-* --print-output-format:                 Options.            (line 1689)
-* --push-state:                          Options.            (line  669)
-* --reduce-memory-overheads:             Options.            (line 2635)
-* --relax:                               Options.            (line 1894)
+* --print-gc-sections:                   Options.            (line 1702)
+* --print-map:                           Options.            (line  506)
+* --print-map-discarded:                 Options.            (line  569)
+* --print-map-locals:                    Options.            (line  574)
+* --print-memory-usage:                  Options.            (line 1727)
+* --print-output-format:                 Options.            (line 1721)
+* --push-state:                          Options.            (line  677)
+* --reduce-memory-overheads:             Options.            (line 2683)
+* --relax:                               Options.            (line 1933)
 * --relax on PowerPC:                    PowerPC ELF32.      (line    6)
 * --relax on Xtensa:                     Xtensa.             (line   27)
-* --relocatable:                         Options.            (line  704)
-* --remap-inputs-file=file:              Options.            (line  456)
-* --remap-inputs=pattern=filename:       Options.            (line  456)
-* --require-defined=SYMBOL:              Options.            (line  833)
-* --retain-symbols-file=FILENAME:        Options.            (line 1919)
+* --relocatable:                         Options.            (line  713)
+* --remap-inputs-file=file:              Options.            (line  454)
+* --remap-inputs=pattern=filename:       Options.            (line  454)
+* --require-defined=SYMBOL:              Options.            (line  842)
+* --retain-symbols-file=FILENAME:        Options.            (line 1958)
 * --s390-pgste:                          S/390 ELF.          (line    6)
 * --save-restore-funcs:                  PowerPC64 ELF64.    (line   44)
-* --script=SCRIPT:                       Options.            (line  786)
+* --script=SCRIPT:                       Options.            (line  795)
 * --sdata-got:                           PowerPC ELF32.      (line   33)
-* --section-alignment:                   Options.            (line 3043)
-* --section-ordering-file:               Options.            (line 2045)
-* --section-start=SECTIONNAME=ORG:       Options.            (line 2226)
+* --section-alignment:                   Options.            (line 3084)
+* --section-ordering-file:               Options.            (line 2084)
+* --section-start=SECTIONNAME=ORG:       Options.            (line 2265)
 * --secure-plt:                          PowerPC ELF32.      (line   26)
-* --sort-common:                         Options.            (line 2091)
-* --sort-section=alignment:              Options.            (line 2106)
-* --sort-section=name:                   Options.            (line 2102)
-* --spare-dynamic-tags:                  Options.            (line 2110)
-* --split-by-file:                       Options.            (line 2115)
-* --split-by-reloc:                      Options.            (line 2120)
-* --stack:                               Options.            (line 3049)
+* --sort-common:                         Options.            (line 2130)
+* --sort-section=alignment:              Options.            (line 2145)
+* --sort-section=name:                   Options.            (line 2141)
+* --spare-dynamic-tags:                  Options.            (line 2149)
+* --split-by-file:                       Options.            (line 2154)
+* --split-by-reloc:                      Options.            (line 2159)
+* --stack:                               Options.            (line 3090)
 * --stack-analysis:                      SPU ELF.            (line   29)
-* --stats:                               Options.            (line 2133)
-* --strip-all:                           Options.            (line  761)
-* --strip-debug:                         Options.            (line  765)
-* --strip-discarded:                     Options.            (line  770)
+* --start-lib:                           Options.            (line 1363)
+* --stats:                               Options.            (line 2172)
+* --strip-all:                           Options.            (line  770)
+* --strip-debug:                         Options.            (line  774)
+* --strip-discarded:                     Options.            (line  779)
 * --stub-group-size:                     PowerPC64 ELF64.    (line    6)
-* --stub-group-size on C-SKY:            Options.            (line 3175)
+* --stub-group-size on C-SKY:            Options.            (line 3217)
 * --stub-group-size=N:                   ARM.                (line  173)
 * --stub-group-size=N <1>:               HPPA ELF32.         (line   12)
-* --subsystem:                           Options.            (line 3056)
+* --subsystem:                           Options.            (line 3097)
 * --support-old-code:                    ARM.                (line    6)
-* --sysroot=DIRECTORY:                   Options.            (line 2204)
-* --target-help:                         Options.            (line 1714)
+* --sysroot=DIRECTORY:                   Options.            (line 2243)
+* --target-help:                         Options.            (line 1746)
 * --target1-abs:                         ARM.                (line   33)
 * --target1-rel:                         ARM.                (line   33)
 * --target2=TYPE:                        ARM.                (line   38)
-* --task-link:                           Options.            (line 2209)
+* --task-link:                           Options.            (line 2248)
 * --thumb-entry=ENTRY:                   ARM.                (line   17)
 * --tls-get-addr-optimize:               PowerPC64 ELF64.    (line   56)
 * --tls-get-addr-regsave:                PowerPC64 ELF64.    (line   56)
-* --trace:                               Options.            (line  778)
-* --trace-symbol=SYMBOL:                 Options.            (line  910)
-* --traditional-format:                  Options.            (line 2214)
-* --tsaware:                             Options.            (line 3116)
-* --undefined=SYMBOL:                    Options.            (line  820)
-* --unique[=SECTION]:                    Options.            (line  882)
-* --unresolved-symbols:                  Options.            (line 2270)
+* --trace:                               Options.            (line  787)
+* --trace-symbol=SYMBOL:                 Options.            (line  919)
+* --traditional-format:                  Options.            (line 2253)
+* --tsaware:                             Options.            (line 3158)
+* --undefined=SYMBOL:                    Options.            (line  829)
+* --unique[=SECTION]:                    Options.            (line  891)
+* --unresolved-symbols:                  Options.            (line 2309)
 * --use-blx:                             ARM.                (line   73)
 * --use-nul-prefixed-import-tables:      ARM.                (line   23)
-* --verbose[=NUMBER]:                    Options.            (line 2299)
-* --version:                             Options.            (line  891)
-* --version-script=VERSION-SCRIPTFILE:   Options.            (line 2307)
+* --verbose[=NUMBER]:                    Options.            (line 2338)
+* --version:                             Options.            (line  900)
+* --version-script=VERSION-SCRIPTFILE:   Options.            (line 2346)
 * --vfp11-denorm-fix:                    ARM.                (line   79)
-* --warn-alternate-em:                   Options.            (line 2487)
-* --warn-common:                         Options.            (line 2317)
-* --warn-constructors:                   Options.            (line 2385)
-* --warn-execstack:                      Options.            (line 2390)
-* --warn-multiple-gp:                    Options.            (line 2432)
-* --warn-once:                           Options.            (line 2446)
-* --warn-rwx-segments:                   Options.            (line 2450)
-* --warn-section-align:                  Options.            (line 2476)
-* --warn-textrel:                        Options.            (line 2483)
-* --warn-unresolved-symbols:             Options.            (line 2490)
-* --wdmdriver:                           Options.            (line 3111)
-* --whole-archive:                       Options.            (line 2499)
-* --wrap=SYMBOL:                         Options.            (line 2513)
-* -(:                                    Options.            (line 1333)
+* --warn-alternate-em:                   Options.            (line 2526)
+* --warn-common:                         Options.            (line 2356)
+* --warn-constructors:                   Options.            (line 2424)
+* --warn-execstack:                      Options.            (line 2429)
+* --warn-multiple-gp:                    Options.            (line 2471)
+* --warn-once:                           Options.            (line 2485)
+* --warn-rwx-segments:                   Options.            (line 2489)
+* --warn-section-align:                  Options.            (line 2515)
+* --warn-textrel:                        Options.            (line 2522)
+* --warn-unresolved-symbols:             Options.            (line 2529)
+* --wdmdriver:                           Options.            (line 3153)
+* --whole-archive:                       Options.            (line 2538)
+* --wrap=SYMBOL:                         Options.            (line 2561)
+* -(:                                    Options.            (line 1342)
 * -a KEYWORD:                            Options.            (line  104)
-* -assert KEYWORD:                       Options.            (line 1389)
+* -assert KEYWORD:                       Options.            (line 1421)
 * -b FORMAT:                             Options.            (line  121)
-* -Bdynamic:                             Options.            (line 1392)
-* -Bgroup:                               Options.            (line 1402)
-* -Bno-symbolic:                         Options.            (line 1436)
-* -Bshareable:                           Options.            (line 2084)
-* -Bstatic:                              Options.            (line 1409)
-* -Bsymbolic:                            Options.            (line 1423)
-* -Bsymbolic-functions:                  Options.            (line 1430)
+* -Bdynamic:                             Options.            (line 1424)
+* -Bgroup:                               Options.            (line 1434)
+* -Bno-symbolic:                         Options.            (line 1468)
+* -Bshareable:                           Options.            (line 2123)
+* -Bstatic:                              Options.            (line 1441)
+* -Bsymbolic:                            Options.            (line 1455)
+* -Bsymbolic-functions:                  Options.            (line 1462)
 * -c MRI-CMDFILE:                        Options.            (line  145)
-* -call_shared:                          Options.            (line 1392)
+* -call_shared:                          Options.            (line 1424)
 * -d:                                    Options.            (line  155)
 * -dc:                                   Options.            (line  155)
-* -dn:                                   Options.            (line 1409)
+* -dn:                                   Options.            (line 1441)
 * -dp:                                   Options.            (line  155)
-* -dT SCRIPT:                            Options.            (line  807)
-* -dy:                                   Options.            (line 1392)
-* -E:                                    Options.            (line  262)
-* -e ENTRY:                              Options.            (line  226)
-* -EB:                                   Options.            (line  303)
-* -EL:                                   Options.            (line  306)
-* -f NAME:                               Options.            (line  310)
-* -F NAME:                               Options.            (line  331)
-* -fini=NAME:                            Options.            (line  354)
-* -g:                                    Options.            (line  360)
-* -G VALUE:                              Options.            (line  363)
-* -h NAME:                               Options.            (line  370)
-* -i:                                    Options.            (line  379)
-* -IFILE:                                Options.            (line 1597)
-* -init=NAME:                            Options.            (line  382)
-* -L DIR:                                Options.            (line  421)
-* -l NAMESPEC:                           Options.            (line  388)
-* -M:                                    Options.            (line  508)
-* -m EMULATION:                          Options.            (line  446)
-* -Map=MAPFILE:                          Options.            (line 1718)
-* -n:                                    Options.            (line  584)
-* -N:                                    Options.            (line  590)
-* -N <1>:                                Options.            (line 3256)
-* -n <1>:                                Options.            (line 3267)
-* -no-pie:                               Options.            (line 1885)
-* -no-relax:                             Options.            (line 1894)
-* -non_shared:                           Options.            (line 1409)
-* -nostdlib:                             Options.            (line 1847)
-* -O LEVEL:                              Options.            (line  644)
-* -o OUTPUT:                             Options.            (line  605)
+* -dT SCRIPT:                            Options.            (line  816)
+* -dy:                                   Options.            (line 1424)
+* -E:                                    Options.            (line  260)
+* -e ENTRY:                              Options.            (line  225)
+* -EB:                                   Options.            (line  301)
+* -EL:                                   Options.            (line  304)
+* -f NAME:                               Options.            (line  308)
+* -F NAME:                               Options.            (line  329)
+* -fini=NAME:                            Options.            (line  352)
+* -g:                                    Options.            (line  358)
+* -G VALUE:                              Options.            (line  361)
+* -h NAME:                               Options.            (line  368)
+* -i:                                    Options.            (line  377)
+* -IFILE:                                Options.            (line 1629)
+* -init=NAME:                            Options.            (line  380)
+* -L DIR:                                Options.            (line  419)
+* -l NAMESPEC:                           Options.            (line  386)
+* -M:                                    Options.            (line  506)
+* -m EMULATION:                          Options.            (line  444)
+* -Map=MAPFILE:                          Options.            (line 1750)
+* -n:                                    Options.            (line  582)
+* -N:                                    Options.            (line  588)
+* -N <1>:                                Options.            (line 3298)
+* -n <1>:                                Options.            (line 3309)
+* -no-pie:                               Options.            (line 1924)
+* -no-relax:                             Options.            (line 1933)
+* -non_shared:                           Options.            (line 1441)
+* -nostdlib:                             Options.            (line 1886)
+* -O LEVEL:                              Options.            (line  642)
+* -o OUTPUT:                             Options.            (line  603)
 * -P AUDITLIB:                           Options.            (line  164)
-* -pie:                                  Options.            (line 1874)
-* -plugin NAME:                          Options.            (line  654)
-* -plugin-save-temps:                    Options.            (line  775)
-* -q:                                    Options.            (line  691)
-* -qmagic:                               Options.            (line 1888)
-* -Qy:                                   Options.            (line 1891)
-* -r:                                    Options.            (line  704)
-* -R FILE:                               Options.            (line  734)
-* -rpath-link=DIR:                       Options.            (line 1960)
-* -rpath=DIR:                            Options.            (line 1933)
-* -s:                                    Options.            (line  761)
-* -S:                                    Options.            (line  765)
-* -shared:                               Options.            (line 2084)
-* -soname=NAME:                          Options.            (line  370)
-* -static:                               Options.            (line 1409)
-* -t:                                    Options.            (line  778)
-* -T SCRIPT:                             Options.            (line  786)
-* -Tbss=ORG:                             Options.            (line 2246)
-* -Tdata=ORG:                            Options.            (line 2246)
-* -Tldata-segment=ORG:                   Options.            (line 2265)
-* -Trodata-segment=ORG:                  Options.            (line 2259)
-* -Ttext-segment=ORG:                    Options.            (line 2252)
-* -Ttext=ORG:                            Options.            (line 2246)
-* -u SYMBOL:                             Options.            (line  820)
-* -Ur:                                   Options.            (line  841)
-* -v:                                    Options.            (line  891)
-* -V:                                    Options.            (line  891)
-* -w:                                    Options.            (line 1624)
-* -x:                                    Options.            (line  900)
-* -X:                                    Options.            (line  904)
-* -Y PATH:                               Options.            (line  919)
-* -y SYMBOL:                             Options.            (line  910)
-* -z:                                    Options.            (line 3277)
+* -pie:                                  Options.            (line 1913)
+* -plugin NAME:                          Options.            (line  662)
+* -plugin-save-temps:                    Options.            (line  784)
+* -q:                                    Options.            (line  700)
+* -qmagic:                               Options.            (line 1927)
+* -Qy:                                   Options.            (line 1930)
+* -r:                                    Options.            (line  713)
+* -R FILE:                               Options.            (line  743)
+* -rpath-link=DIR:                       Options.            (line 1999)
+* -rpath=DIR:                            Options.            (line 1972)
+* -s:                                    Options.            (line  770)
+* -S:                                    Options.            (line  774)
+* -shared:                               Options.            (line 2123)
+* -soname=NAME:                          Options.            (line  368)
+* -static:                               Options.            (line 1441)
+* -t:                                    Options.            (line  787)
+* -T SCRIPT:                             Options.            (line  795)
+* -Tbss=ORG:                             Options.            (line 2285)
+* -Tdata=ORG:                            Options.            (line 2285)
+* -Tldata-segment=ORG:                   Options.            (line 2304)
+* -Trodata-segment=ORG:                  Options.            (line 2298)
+* -Ttext-segment=ORG:                    Options.            (line 2291)
+* -Ttext=ORG:                            Options.            (line 2285)
+* -u SYMBOL:                             Options.            (line  829)
+* -Ur:                                   Options.            (line  850)
+* -v:                                    Options.            (line  900)
+* -V:                                    Options.            (line  900)
+* -w:                                    Options.            (line 1656)
+* -x:                                    Options.            (line  909)
+* -X:                                    Options.            (line  913)
+* -Y PATH:                               Options.            (line  928)
+* -y SYMBOL:                             Options.            (line  919)
+* -z:                                    Options.            (line 3319)
 * -z bti-report[=none|warning|error]:    ARM.                (line  252)
-* -z defs:                               Options.            (line 1754)
+* -z defs:                               Options.            (line 1786)
 * -z force-bti:                          ARM.                (line  246)
 * -z gcs-report-dynamic[=none|warning|error]: ARM.           (line  289)
 * -z gcs-report[=none|warning|error]:    ARM.                (line  277)
 * -z gcs=[always|never|implicit]:        ARM.                (line  267)
-* -z KEYWORD:                            Options.            (line  923)
+* -z KEYWORD:                            Options.            (line  932)
 * -z memtag-mode=MODE:                   ARM.                (line  303)
 * -z memtag-stack:                       ARM.                (line  310)
-* -z muldefs:                            Options.            (line 1764)
+* -z muldefs:                            Options.            (line 1796)
 * -z pac-plt:                            ARM.                (line  264)
-* -z undefs:                             Options.            (line 1754)
+* -z undefs:                             Options.            (line 1786)
 * :PHDR:                                 Output Section Phdr.
                                                              (line    6)
 * .:                                     Location Counter.   (line    6)
@@ -9456,13 +9507,15 @@ LD Index
 * allocating memory:                     MEMORY.             (line    6)
 * architecture:                          Miscellaneous Commands.
                                                              (line  127)
-* archive files, from cmd line:          Options.            (line  388)
-* archive search path in linker script:  File Commands.      (line   80)
+* archive files, from cmd line:          Options.            (line  386)
+* archive search path in linker script:  File Commands.      (line   86)
 * arithmetic:                            Expressions.        (line    6)
 * arithmetic operators:                  Operators.          (line    6)
 * ARM interworking support:              ARM.                (line    6)
 * ARM1176 erratum workaround:            ARM.                (line  108)
-* AS_NEEDED(FILES):                      File Commands.      (line   60)
+* artificial archives:                   Options.            (line 1363)
+* artificial archives in linker scripts: File Commands.      (line   60)
+* AS_NEEDED(FILES):                      File Commands.      (line   66)
 * ASCIZ ``STRING'':                      Output Section Data.
                                                              (line    6)
 * ASSERT:                                Miscellaneous Commands.
@@ -9478,7 +9531,7 @@ LD Index
 * BE8:                                   ARM.                (line   28)
 * BFD canonical format:                  Canonical format.   (line   11)
 * BFD requirements:                      BFD.                (line   16)
-* big-endian objects:                    Options.            (line  303)
+* big-endian objects:                    Options.            (line  301)
 * binary input format:                   Options.            (line  121)
 * BLOCK(EXP):                            Builtin Functions.  (line   79)
 * bug criteria:                          Bug Criteria.       (line    6)
@@ -9490,14 +9543,14 @@ LD Index
                                                              (line   19)
 * CHIP (MRI):                            MRI.                (line   57)
 * COLLECT_NO_DEMANGLE:                   Environment.        (line   29)
-* combining symbols, warnings on:        Options.            (line 2317)
-* COMDAT:                                Options.            (line 1556)
+* combining symbols, warnings on:        Options.            (line 2356)
+* COMDAT:                                Options.            (line 1588)
 * COMDAT <1>:                            Miscellaneous Commands.
                                                              (line   56)
 * command files:                         Scripts.            (line    6)
 * command line:                          Options.            (line    6)
 * common allocation:                     Options.            (line  155)
-* common allocation <1>:                 Options.            (line 1540)
+* common allocation <1>:                 Options.            (line 1572)
 * common allocation in linker script:    Miscellaneous Commands.
                                                              (line   46)
 * common allocation in linker script <1>: Miscellaneous Commands.
@@ -9510,7 +9563,7 @@ LD Index
 * constants in linker scripts:           Constants.          (line    6)
 * constraints on output sections:        Output Section Constraint.
                                                              (line    6)
-* constructors:                          Options.            (line  841)
+* constructors:                          Options.            (line  850)
 * CONSTRUCTORS:                          Output Section Keywords.
                                                              (line   19)
 * constructors, arranging in link:       Output Section Keywords.
@@ -9528,13 +9581,13 @@ LD Index
 * CREATE_OBJECT_SYMBOLS:                 Output Section Keywords.
                                                              (line    9)
 * creating a DEF file:                   WIN32.              (line  182)
-* cross reference table:                 Options.            (line 1496)
+* cross reference table:                 Options.            (line 1528)
 * cross references:                      Miscellaneous Commands.
                                                              (line   94)
 * cross references <1>:                  Miscellaneous Commands.
                                                              (line  110)
-* ctf type sharing:                      Options.            (line 1520)
-* ctf variables:                         Options.            (line 1509)
+* ctf type sharing:                      Options.            (line 1552)
+* ctf variables:                         Options.            (line 1541)
 * current output location:               Location Counter.   (line    6)
 * data:                                  Output Section Data.
                                                              (line    6)
@@ -9542,47 +9595,47 @@ LD Index
                                                              (line   84)
 * DATA_SEGMENT_END(EXP):                 Builtin Functions.  (line  108)
 * DATA_SEGMENT_RELRO_END(OFFSET, EXP):   Builtin Functions.  (line  114)
-* dbx:                                   Options.            (line 2219)
-* DEF files, creating:                   Options.            (line 2864)
+* dbx:                                   Options.            (line 2258)
+* DEF files, creating:                   Options.            (line 2908)
 * default emulation:                     Environment.        (line   21)
 * default input format:                  Environment.        (line    9)
-* defined symbol:                        Options.            (line  833)
+* defined symbol:                        Options.            (line  842)
 * DEFINED(SYMBOL):                       Builtin Functions.  (line  127)
-* deleting local symbols:                Options.            (line  900)
+* deleting local symbols:                Options.            (line  909)
 * demangling, default:                   Environment.        (line   29)
-* demangling, from command line:         Options.            (line 1584)
-* dependency file:                       Options.            (line  631)
+* demangling, from command line:         Options.            (line 1616)
+* dependency file:                       Options.            (line  629)
 * direct linking to a dll:               WIN32.              (line  262)
 * discarding sections:                   Output Section Discarding.
                                                              (line    6)
 * discontinuous memory:                  MEMORY.             (line    6)
-* DLLs, creating:                        Options.            (line 2768)
-* DLLs, creating <1>:                    Options.            (line 2864)
-* DLLs, creating <2>:                    Options.            (line 2872)
-* DLLs, linking to:                      Options.            (line 2887)
+* DLLs, creating:                        Options.            (line 2817)
+* DLLs, creating <1>:                    Options.            (line 2908)
+* DLLs, creating <2>:                    Options.            (line 2916)
+* DLLs, linking to:                      Options.            (line 2931)
 * dot:                                   Location Counter.   (line    6)
 * dot inside sections:                   Location Counter.   (line   36)
 * dot outside sections:                  Location Counter.   (line   66)
-* dynamic linker, from command line:     Options.            (line 1597)
-* dynamic symbol table:                  Options.            (line  262)
+* dynamic linker, from command line:     Options.            (line 1629)
+* dynamic symbol table:                  Options.            (line  260)
 * ELF program headers:                   PHDRS.              (line    6)
-* ELF symbol visibility:                 Options.            (line 1247)
-* emulation:                             Options.            (line  446)
+* ELF symbol visibility:                 Options.            (line 1256)
+* emulation:                             Options.            (line  444)
 * emulation, default:                    Environment.        (line   21)
 * END (MRI):                             MRI.                (line   61)
-* endianness:                            Options.            (line  303)
+* endianness:                            Options.            (line  301)
 * entry point:                           Entry Point.        (line    6)
-* entry point, from command line:        Options.            (line  226)
+* entry point, from command line:        Options.            (line  225)
 * entry point, thumb:                    ARM.                (line   17)
 * ENTRY(SYMBOL):                         Entry Point.        (line    6)
 * error on valid input:                  Bug Criteria.       (line   12)
 * example of linker script:              Simple Example.     (line    6)
 * EXCLUDE_FILE:                          Input Section Basics.
                                                              (line   17)
-* executable segments, warnings on:      Options.            (line 2450)
-* executable stack, warnings on:         Options.            (line 2390)
-* export dynamic symbol:                 Options.            (line  289)
-* export dynamic symbol list:            Options.            (line  298)
+* executable segments, warnings on:      Options.            (line 2489)
+* executable stack, warnings on:         Options.            (line 2429)
+* export dynamic symbol:                 Options.            (line  287)
+* export dynamic symbol list:            Options.            (line  296)
 * exporting DLL symbols:                 WIN32.              (line   48)
 * expression evaluation order:           Evaluation.         (line    6)
 * expression sections:                   Expression Section. (line    6)
@@ -9600,8 +9653,8 @@ LD Index
                                                              (line    6)
 * FILL(EXPRESSION):                      Output Section Data.
                                                              (line   49)
-* finalization function:                 Options.            (line  354)
-* first input file:                      File Commands.      (line   88)
+* finalization function:                 Options.            (line  352)
+* first input file:                      File Commands.      (line   94)
 * first instruction:                     Entry Point.        (line    6)
 * FIX_V4BX:                              ARM.                (line   48)
 * FIX_V4BX_INTERWORKING:                 ARM.                (line   61)
@@ -9613,49 +9666,49 @@ LD Index
                                                              (line    6)
 * forcing output section alignment:      Forced Output Alignment.
                                                              (line    6)
-* forcing the creation of dynamic sections: Options.         (line  700)
+* forcing the creation of dynamic sections: Options.         (line  709)
 * FORMAT (MRI):                          MRI.                (line   65)
 * functions in expressions:              Builtin Functions.  (line    6)
-* garbage collection:                    Options.            (line 1641)
-* garbage collection <1>:                Options.            (line 1670)
-* garbage collection <2>:                Options.            (line 1679)
+* garbage collection:                    Options.            (line 1673)
+* garbage collection <1>:                Options.            (line 1702)
+* garbage collection <2>:                Options.            (line 1711)
 * garbage collection <3>:                Input Section Keep. (line    6)
-* generating optimized output:           Options.            (line  644)
+* generating optimized output:           Options.            (line  642)
 * GNU linker:                            Overview.           (line    6)
 * GNUTARGET:                             Environment.        (line    9)
-* group allocation in linker script:     Options.            (line 1556)
+* group allocation in linker script:     Options.            (line 1588)
 * group allocation in linker script <1>: Miscellaneous Commands.
                                                              (line   56)
 * GROUP(FILES):                          File Commands.      (line   53)
 * grouping input files:                  File Commands.      (line   53)
-* groups of archives:                    Options.            (line 1333)
+* groups of archives:                    Options.            (line 1342)
 * H8/300 support:                        H8/300.             (line    6)
 * header size:                           Builtin Functions.  (line  197)
-* heap size:                             Options.            (line 2808)
-* help:                                  Options.            (line 1710)
+* heap size:                             Options.            (line 2856)
+* help:                                  Options.            (line 1742)
 * HIDDEN:                                HIDDEN.             (line    6)
 * holes:                                 Location Counter.   (line   12)
 * holes, filling:                        Output Section Data.
                                                              (line   49)
 * HPPA multiple sub-space stubs:         HPPA ELF32.         (line    6)
 * HPPA stub grouping:                    HPPA ELF32.         (line   12)
-* image base address, cmd line:          Options.            (line 2236)
+* image base address, cmd line:          Options.            (line 2275)
 * implicit linker scripts:               Implicit Linker Scripts.
                                                              (line    6)
 * import libraries:                      WIN32.              (line   10)
 * INCLUDE FILENAME:                      File Commands.      (line    9)
 * including a linker script:             File Commands.      (line    9)
-* including an entire archive:           Options.            (line 2499)
-* incremental link:                      Options.            (line  379)
+* including an entire archive:           Options.            (line 2538)
+* incremental link:                      Options.            (line  377)
 * INHIBIT_COMMON_ALLOCATION:             Miscellaneous Commands.
                                                              (line   51)
-* initialization function:               Options.            (line  382)
+* initialization function:               Options.            (line  380)
 * initialized data in ROM:               Output Section LMA. (line   39)
 * input file format in linker script:    Format Commands.    (line   35)
 * input filename symbols:                Output Section Keywords.
                                                              (line    9)
 * input files in linker scripts:         File Commands.      (line   19)
-* input files, displaying:               Options.            (line  778)
+* input files, displaying:               Options.            (line  787)
 * input format:                          Options.            (line  121)
 * input format <1>:                      Options.            (line  121)
 * Input import library:                  ARM.                (line  236)
@@ -9685,15 +9738,16 @@ LD Index
                                                              (line  133)
 * LD_STATS:                              Environment.        (line   40)
 * LD_STATS <1>:                          Environment.        (line   40)
-* ldata segment origin, cmd line:        Options.            (line 2266)
+* ldata segment origin, cmd line:        Options.            (line 2305)
 * LDEMULATION:                           Environment.        (line   21)
 * len =:                                 MEMORY.             (line   72)
 * LENGTH =:                              MEMORY.             (line   72)
 * LENGTH(MEMORY):                        Builtin Functions.  (line  144)
-* library search path in linker script:  File Commands.      (line   80)
-* link map:                              Options.            (line  508)
-* link map discarded:                    Options.            (line  571)
-* link-time runtime library search path: Options.            (line 1960)
+* LIB(FILES):                            File Commands.      (line   60)
+* library search path in linker script:  File Commands.      (line   86)
+* link map:                              Options.            (line  506)
+* link map discarded:                    Options.            (line  569)
+* link-time runtime library search path: Options.            (line 1999)
 * linker crash:                          Bug Criteria.       (line    9)
 * linker plugins:                        Plugins.            (line    6)
 * linker script concepts:                Basic Script Concepts.
@@ -9709,13 +9763,13 @@ LD Index
 * LINKER_VERSION <1>:                    Output Section Data.
                                                              (line   96)
 * LIST (MRI):                            MRI.                (line   69)
-* little-endian objects:                 Options.            (line  306)
+* little-endian objects:                 Options.            (line  304)
 * LOAD (MRI):                            MRI.                (line   76)
 * load address:                          Output Section LMA. (line    6)
 * LOADADDR(SECTION):                     Builtin Functions.  (line  147)
 * loading, preventing:                   Output Section Type.
                                                              (line   55)
-* local symbols, deleting:               Options.            (line  904)
+* local symbols, deleting:               Options.            (line  913)
 * location counter:                      Location Counter.   (line    6)
 * LOG2CEIL(EXP):                         Builtin Functions.  (line  151)
 * LONG(EXPRESSION):                      Output Section Data.
@@ -9734,8 +9788,8 @@ LD Index
 * memory regions:                        MEMORY.             (line    6)
 * memory regions and sections:           Output Section Region.
                                                              (line    6)
-* memory usage:                          Options.            (line 1695)
-* memory usage <1>:                      Options.            (line 1747)
+* memory usage:                          Options.            (line 1727)
+* memory usage <1>:                      Options.            (line 1779)
 * Merging exidx entries:                 ARM.                (line  216)
 * MIN:                                   Builtin Functions.  (line  157)
 * MIPS branch relocation check control:  MIPS.               (line   13)
@@ -9749,9 +9803,9 @@ LD Index
 * name, section:                         Output Section Name.
                                                              (line    6)
 * names:                                 Symbols.            (line    6)
-* naming the output file:                Options.            (line  605)
+* naming the output file:                Options.            (line  603)
 * NEXT(EXP):                             Builtin Functions.  (line  161)
-* NMAGIC:                                Options.            (line  584)
+* NMAGIC:                                Options.            (line  582)
 * NO_ENUM_SIZE_WARNING:                  ARM.                (line  155)
 * NO_WCHAR_SIZE_WARNING:                 ARM.                (line  162)
 * NOCROSSREFS_TO(TOSECTION FROMSECTIONS): Miscellaneous Commands.
@@ -9766,9 +9820,9 @@ LD Index
 * object file management:                BFD.                (line    6)
 * object files:                          Options.            (line   29)
 * object formats available:              BFD.                (line    6)
-* object size:                           Options.            (line  363)
-* OMAGIC:                                Options.            (line  590)
-* OMAGIC <1>:                            Options.            (line  599)
+* object size:                           Options.            (line  361)
+* OMAGIC:                                Options.            (line  588)
+* OMAGIC <1>:                            Options.            (line  597)
 * ONLY_IF_RO:                            Output Section Constraint.
                                                              (line    6)
 * ONLY_IF_RW:                            Output Section Constraint.
@@ -9781,11 +9835,11 @@ LD Index
 * ORIGIN =:                              MEMORY.             (line   67)
 * ORIGIN(MEMORY):                        Builtin Functions.  (line  167)
 * orphan:                                Orphan Sections.    (line    6)
-* orphan sections:                       Options.            (line  856)
-* output file after errors:              Options.            (line 1841)
+* orphan sections:                       Options.            (line  865)
+* output file after errors:              Options.            (line 1880)
 * output file format in linker script:   Format Commands.    (line   10)
-* output file name in linker script:     File Commands.      (line   70)
-* output format:                         Options.            (line 1689)
+* output file name in linker script:     File Commands.      (line   76)
+* output format:                         Options.            (line 1721)
 * output section alignment:              Forced Output Alignment.
                                                              (line    6)
 * output section attributes:             Output Section Attributes.
@@ -9795,21 +9849,21 @@ LD Index
 * OUTPUT_ARCH(BFDARCH):                  Miscellaneous Commands.
                                                              (line  127)
 * OUTPUT_FORMAT(BFDNAME):                Format Commands.    (line   10)
-* OUTPUT(FILENAME):                      File Commands.      (line   70)
+* OUTPUT(FILENAME):                      File Commands.      (line   76)
 * OVERLAY:                               Overlay Description.
                                                              (line    6)
 * overlays:                              Overlay Description.
                                                              (line    6)
-* partial link:                          Options.            (line  704)
+* partial link:                          Options.            (line  713)
 * PE import table prefixing:             ARM.                (line   23)
 * PHDRS:                                 PHDRS.              (line    6)
 * PHDRS <1>:                             PHDRS.              (line   62)
 * PIC_VENEER:                            ARM.                (line  168)
 * Placement of SG veneers:               ARM.                (line  226)
 * plugins:                               Plugins.            (line    6)
-* pop state governing input file handling: Options.          (line  687)
-* position dependent executables:        Options.            (line 1886)
-* position independent executables:      Options.            (line 1876)
+* pop state governing input file handling: Options.          (line  696)
+* position dependent executables:        Options.            (line 1925)
+* position independent executables:      Options.            (line 1915)
 * PowerPC ELF32 options:                 PowerPC ELF32.      (line   16)
 * PowerPC GOT:                           PowerPC ELF32.      (line   33)
 * PowerPC long branches:                 PowerPC ELF32.      (line    6)
@@ -9849,62 +9903,62 @@ LD Index
 * PROVIDE:                               PROVIDE.            (line    6)
 * PROVIDE_HIDDEN:                        PROVIDE_HIDDEN.     (line    6)
 * PUBLIC (MRI):                          MRI.                (line   95)
-* push state governing input file handling: Options.         (line  669)
+* push state governing input file handling: Options.         (line  677)
 * QUAD(EXPRESSION):                      Output Section Data.
                                                              (line    6)
 * quoted symbol names:                   Symbols.            (line    6)
-* read-only text:                        Options.            (line  584)
-* read/write from cmd line:              Options.            (line  590)
+* read-only text:                        Options.            (line  582)
+* read/write from cmd line:              Options.            (line  588)
 * region alias:                          REGION_ALIAS.       (line    6)
 * region names:                          REGION_ALIAS.       (line    6)
 * REGION_ALIAS(ALIAS, REGION):           REGION_ALIAS.       (line    6)
 * regions of memory:                     MEMORY.             (line    6)
 * relative expressions:                  Expression Section. (line    6)
-* relaxing addressing modes:             Options.            (line 1894)
+* relaxing addressing modes:             Options.            (line 1933)
 * relaxing on H8/300:                    H8/300.             (line    9)
 * relaxing on M68HC11:                   M68HC11/68HC12.     (line   12)
 * relaxing on NDS32:                     NDS32.              (line    6)
 * relaxing on Xtensa:                    Xtensa.             (line   27)
 * relocatable and absolute symbols:      Expression Section. (line    6)
-* relocatable output:                    Options.            (line  704)
-* remapping inputs:                      Options.            (line  456)
+* relocatable output:                    Options.            (line  713)
+* remapping inputs:                      Options.            (line  454)
 * removing sections:                     Output Section Discarding.
                                                              (line    6)
 * reporting bugs in ld:                  Reporting Bugs.     (line    6)
 * requirements for BFD:                  BFD.                (line   16)
-* retain relocations in final executable: Options.           (line  691)
-* retaining specified symbols:           Options.            (line 1919)
+* retain relocations in final executable: Options.           (line  700)
+* retaining specified symbols:           Options.            (line 1958)
 * REVERSE:                               Input Section Wildcards.
                                                              (line   60)
-* rodata segment origin, cmd line:       Options.            (line 2260)
+* rodata segment origin, cmd line:       Options.            (line 2299)
 * ROM initialized data:                  Output Section LMA. (line   39)
 * round up expression:                   Builtin Functions.  (line   38)
 * round up location counter:             Builtin Functions.  (line   38)
-* runtime library name:                  Options.            (line  370)
-* runtime library search path:           Options.            (line 1933)
+* runtime library name:                  Options.            (line  368)
+* runtime library search path:           Options.            (line 1972)
 * runtime pseudo-relocation:             WIN32.              (line  240)
 * S/390:                                 S/390 ELF.          (line    6)
 * S/390 ELF options:                     S/390 ELF.          (line    6)
 * scaled integers:                       Constants.          (line   15)
 * scommon section:                       Input Section Common.
                                                              (line   20)
-* script files:                          Options.            (line  786)
-* script files <1>:                      Options.            (line  807)
+* script files:                          Options.            (line  795)
+* script files <1>:                      Options.            (line  816)
 * scripts:                               Scripts.            (line    6)
-* search directory, from cmd line:       Options.            (line  421)
-* search path in linker script:          File Commands.      (line   80)
-* SEARCH_DIR(PATH):                      File Commands.      (line   80)
+* search directory, from cmd line:       Options.            (line  419)
+* search path in linker script:          File Commands.      (line   86)
+* SEARCH_DIR(PATH):                      File Commands.      (line   86)
 * SECT (MRI):                            MRI.                (line  101)
 * section address:                       Output Section Address.
                                                              (line    6)
 * section address in expression:         Builtin Functions.  (line   17)
 * section alignment:                     Builtin Functions.  (line   63)
-* section alignment, warnings on:        Options.            (line 2476)
+* section alignment, warnings on:        Options.            (line 2515)
 * section data:                          Output Section Data.
                                                              (line    6)
 * section fill pattern:                  Output Section Fill.
                                                              (line    6)
-* section groups:                        Options.            (line 1556)
+* section groups:                        Options.            (line 1588)
 * section groups <1>:                    Miscellaneous Commands.
                                                              (line   56)
 * section load address:                  Output Section LMA. (line    6)
@@ -9921,12 +9975,12 @@ LD Index
 * SECTIONS:                              SECTIONS.           (line    6)
 * sections, discarding:                  Output Section Discarding.
                                                              (line    6)
-* sections, orphan:                      Options.            (line  856)
+* sections, orphan:                      Options.            (line  865)
 * Secure gateway import library:         ARM.                (line  231)
-* segment origins, cmd line:             Options.            (line 2246)
+* segment origins, cmd line:             Options.            (line 2285)
 * SEGMENT_START(SEGMENT, DEFAULT):       Builtin Functions.  (line  170)
 * segments, ELF:                         PHDRS.              (line    6)
-* shared libraries:                      Options.            (line 2086)
+* shared libraries:                      Options.            (line 2125)
 * SHORT(EXPRESSION):                     Output Section Data.
                                                              (line    6)
 * SIZEOF_HEADERS:                        Builtin Functions.  (line  197)
@@ -9954,16 +10008,16 @@ LD Index
 * SPU plugins:                           SPU ELF.            (line    6)
 * SQUAD(EXPRESSION):                     Output Section Data.
                                                              (line    6)
-* stack size:                            Options.            (line 3049)
+* stack size:                            Options.            (line 3090)
 * standard Unix system:                  Options.            (line    7)
 * start of execution:                    Entry Point.        (line    6)
-* start-stop-gc:                         Options.            (line 1232)
-* STARTUP(FILENAME):                     File Commands.      (line   88)
+* start-stop-gc:                         Options.            (line 1241)
+* STARTUP(FILENAME):                     File Commands.      (line   94)
 * static library dependencies:           libdep Plugin.      (line    6)
 * STM32L4xx erratum workaround:          ARM.                (line  117)
-* strip all symbols:                     Options.            (line  761)
-* strip debugger symbols:                Options.            (line  765)
-* stripping all but some symbols:        Options.            (line 1919)
+* strip all symbols:                     Options.            (line  770)
+* strip debugger symbols:                Options.            (line  774)
+* stripping all but some symbols:        Options.            (line 1958)
 * STUB_GROUP_SIZE:                       ARM.                (line  173)
 * SUBALIGN(SUBSECTION_ALIGN):            Forced Input Alignment.
                                                              (line    6)
@@ -9971,54 +10025,54 @@ LD Index
 * symbol defaults:                       Builtin Functions.  (line  127)
 * symbol definition, scripts:            Assignments.        (line    6)
 * symbol names:                          Symbols.            (line    6)
-* symbol tracing:                        Options.            (line  910)
+* symbol tracing:                        Options.            (line  919)
 * symbol versions:                       VERSION.            (line    6)
-* symbol-only input:                     Options.            (line  734)
+* symbol-only input:                     Options.            (line  743)
 * symbolic constants:                    Symbolic Constants. (line    6)
-* symbols, from command line:            Options.            (line 1564)
+* symbols, from command line:            Options.            (line 1596)
 * symbols, relocatable and absolute:     Expression Section. (line    6)
-* symbols, require defined:              Options.            (line  833)
-* symbols, retaining selectively:        Options.            (line 1919)
-* synthesizing linker:                   Options.            (line 1894)
+* symbols, require defined:              Options.            (line  842)
+* symbols, retaining selectively:        Options.            (line 1958)
+* synthesizing linker:                   Options.            (line 1933)
 * synthesizing on H8/300:                H8/300.             (line   14)
 * TARGET(BFDNAME):                       Format Commands.    (line   35)
 * TARGET1:                               ARM.                (line   33)
 * TARGET2:                               ARM.                (line   38)
-* text segment origin, cmd line:         Options.            (line 2253)
+* text segment origin, cmd line:         Options.            (line 2292)
 * thumb entry point:                     ARM.                (line   17)
 * TI COFF versions:                      TI COFF.            (line    6)
 * timestamps:                            Environment.        (line   35)
-* traditional format:                    Options.            (line 2214)
+* traditional format:                    Options.            (line 2253)
 * trampoline generation on M68HC11:      M68HC11/68HC12.     (line   30)
 * trampoline generation on M68HC12:      M68HC11/68HC12.     (line   30)
 * unallocated address, next:             Builtin Functions.  (line  161)
-* undefined symbol:                      Options.            (line  820)
+* undefined symbol:                      Options.            (line  829)
 * undefined symbol in linker script:     Miscellaneous Commands.
                                                              (line   39)
-* undefined symbols, warnings on:        Options.            (line 2446)
+* undefined symbols, warnings on:        Options.            (line 2485)
 * uninitialized data placement:          Input Section Common.
                                                              (line    6)
 * unspecified memory:                    Output Section Data.
                                                              (line   49)
-* usage:                                 Options.            (line 1710)
+* usage:                                 Options.            (line 1742)
 * USE_BLX:                               ARM.                (line   73)
 * using a DEF file:                      WIN32.              (line   81)
 * using auto-export functionality:       WIN32.              (line   51)
 * Using decorations:                     WIN32.              (line  186)
 * variables, defining:                   Assignments.        (line    6)
-* verbose[=NUMBER]:                      Options.            (line 2299)
-* version:                               Options.            (line  891)
+* verbose[=NUMBER]:                      Options.            (line 2338)
+* version:                               Options.            (line  900)
 * VERSION {script text}:                 VERSION.            (line    6)
 * version script:                        VERSION.            (line    6)
-* version script, symbol versions:       Options.            (line 2307)
+* version script, symbol versions:       Options.            (line 2346)
 * versions of symbols:                   VERSION.            (line    6)
 * VFP11_DENORM_FIX:                      ARM.                (line   79)
-* visibility:                            Options.            (line 1247)
-* warnings, on combining symbols:        Options.            (line 2317)
-* warnings, on executable stack:         Options.            (line 2390)
-* warnings, on section alignment:        Options.            (line 2476)
-* warnings, on undefined symbols:        Options.            (line 2446)
-* warnings, on writeable and exectuable segments: Options.   (line 2450)
+* visibility:                            Options.            (line 1256)
+* warnings, on combining symbols:        Options.            (line 2356)
+* warnings, on executable stack:         Options.            (line 2429)
+* warnings, on section alignment:        Options.            (line 2515)
+* warnings, on undefined symbols:        Options.            (line 2485)
+* warnings, on writeable and exectuable segments: Options.   (line 2489)
 * weak externals:                        WIN32.              (line  430)
 * what is this?:                         Overview.           (line    6)
 * wildcard file name patterns:           Input Section Wildcards.
@@ -10028,98 +10082,98 @@ LD Index
 
 
 Tag Table:
-Node: Top704
-Node: Overview1583
-Node: Invocation2727
-Node: Options3139
-Ref: unrecognised-input-files5012
-Ref: -L24193
-Ref: --default-script42084
-Ref: --section-ordering-file102646
-Node: Environment161237
-Node: Scripts163692
-Node: Basic Script Concepts165436
-Node: Script Format168216
-Node: Simple Example169087
-Node: Simple Commands172313
-Node: Entry Point172818
-Node: File Commands173892
-Node: Format Commands178417
-Node: REGION_ALIAS180465
-Node: Miscellaneous Commands185460
-Node: Assignments191771
-Node: Simple Assignments192282
-Node: HIDDEN194085
-Node: PROVIDE194720
-Node: PROVIDE_HIDDEN196298
-Node: Source Code Reference196546
-Node: SECTIONS200499
-Node: Output Section Description202419
-Node: Output Section Name203668
-Node: Output Section Address204569
-Node: Input Section206820
-Node: Input Section Basics207621
-Node: Input Section Wildcards212775
-Node: Input Section Common219016
-Node: Input Section Keep220526
-Node: Input Section Example221032
-Node: Output Section Data222499
-Node: Output Section Keywords227827
-Node: Output Section Discarding231502
-Node: Output Section Attributes233444
-Node: Output Section Type234563
-Node: Output Section LMA237266
-Node: Forced Output Alignment240407
-Node: Forced Input Alignment240836
-Node: Output Section Constraint241224
-Node: Output Section Region241660
-Node: Output Section Phdr242097
-Node: Output Section Fill242773
-Node: Overlay Description244160
-Node: MEMORY248705
-Node: PHDRS253455
-Node: VERSION258933
-Node: Expressions267197
-Node: Constants268210
-Node: Symbolic Constants269152
-Node: Symbols269715
-Node: Orphan Sections270470
-Node: Location Counter272063
-Node: Operators276637
-Node: Evaluation277667
-Node: Expression Section279039
-Node: Builtin Functions283117
-Node: Implicit Linker Scripts292180
-Node: Plugins292967
-Node: libdep Plugin293527
-Node: Special Sections295372
-Node: Machine Dependent297530
-Node: H8/300298657
-Node: M68HC11/68HC12300858
-Node: ARM302365
-Node: HPPA ELF32318236
-Node: M68K319911
-Node: MIPS320860
-Node: MMIX322020
-Node: MSP430323241
-Node: NDS32325234
-Node: PowerPC ELF32326288
-Node: PowerPC64 ELF64329229
-Node: S/390 ELF339335
-Node: SPU ELF339694
-Node: TI COFF342418
-Node: WIN32342956
-Node: Xtensa364651
-Node: BFD368202
-Node: BFD outline369659
-Node: BFD information loss370947
-Node: Canonical format373501
-Node: Reporting Bugs377841
-Node: Bug Criteria378547
-Node: Bug Reporting379270
-Node: MRI386431
-Node: GNU Free Documentation License391106
-Node: LD Index416246
+Node: Top702
+Node: Overview1579
+Node: Invocation2723
+Node: Options3135
+Ref: unrecognised-input-files5008
+Ref: -L24139
+Ref: --default-script42573
+Ref: --section-ordering-file104560
+Node: Environment163359
+Node: Scripts165814
+Node: Basic Script Concepts167558
+Node: Script Format170338
+Node: Simple Example171209
+Node: Simple Commands174435
+Node: Entry Point174940
+Node: File Commands176014
+Node: Format Commands180811
+Node: REGION_ALIAS182859
+Node: Miscellaneous Commands187854
+Node: Assignments194165
+Node: Simple Assignments194676
+Node: HIDDEN196479
+Node: PROVIDE197114
+Node: PROVIDE_HIDDEN198692
+Node: Source Code Reference198940
+Node: SECTIONS202893
+Node: Output Section Description204813
+Node: Output Section Name206062
+Node: Output Section Address206963
+Node: Input Section209214
+Node: Input Section Basics210015
+Node: Input Section Wildcards215169
+Node: Input Section Common221410
+Node: Input Section Keep222920
+Node: Input Section Example223426
+Node: Output Section Data224893
+Node: Output Section Keywords230221
+Node: Output Section Discarding233896
+Node: Output Section Attributes235838
+Node: Output Section Type236957
+Node: Output Section LMA239660
+Node: Forced Output Alignment242801
+Node: Forced Input Alignment243230
+Node: Output Section Constraint243618
+Node: Output Section Region244054
+Node: Output Section Phdr244491
+Node: Output Section Fill245167
+Node: Overlay Description246554
+Node: MEMORY251099
+Node: PHDRS255849
+Node: VERSION261327
+Node: Expressions269591
+Node: Constants270604
+Node: Symbolic Constants271546
+Node: Symbols272109
+Node: Orphan Sections272864
+Node: Location Counter274457
+Node: Operators279031
+Node: Evaluation280061
+Node: Expression Section281433
+Node: Builtin Functions285511
+Node: Implicit Linker Scripts294574
+Node: Plugins295361
+Node: libdep Plugin295921
+Node: Special Sections297766
+Node: Machine Dependent299924
+Node: H8/300301051
+Node: M68HC11/68HC12303252
+Node: ARM304759
+Node: HPPA ELF32320630
+Node: M68K322305
+Node: MIPS323254
+Node: MMIX324414
+Node: MSP430325635
+Node: NDS32327628
+Node: PowerPC ELF32328682
+Node: PowerPC64 ELF64331623
+Node: S/390 ELF341729
+Node: SPU ELF342088
+Node: TI COFF344812
+Node: WIN32345350
+Node: Xtensa367045
+Node: BFD370596
+Node: BFD outline372053
+Node: BFD information loss373341
+Node: Canonical format375895
+Node: Reporting Bugs380235
+Node: Bug Criteria380941
+Node: Bug Reporting381664
+Node: MRI388825
+Node: GNU Free Documentation License393500
+Node: LD Index418640
 
 End Tag Table
 

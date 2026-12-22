@@ -524,7 +524,7 @@ When updating GDB, it is imperative to test that:
 	  ("options KGDB") works correctly.
 
 Package:	binutils
-Version:	2.46
+Version:	2.47
 Current Vers:	2.47
 Maintainer:	FSF
 Archive Site:	ftp://ftp.gnu.org/gnu/binutils/

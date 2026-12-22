@@ -147,12 +147,10 @@ HAVE_QUADMATH?=	no
 #
 # What binutils is used?
 #
-HAVE_BINUTILS?= 246
+HAVE_BINUTILS?= 247
 
-.if ${HAVE_BINUTILS} == 246
+.if ${HAVE_BINUTILS} == 247
 EXTERNAL_BINUTILS_SUBDIR=	binutils
-.elif ${HAVE_BINUTILS} == 245
-EXTERNAL_BINUTILS_SUBDIR=	binutils.old
 .else
 EXTERNAL_BINUTILS_SUBDIR=	/does/not/exist
 .endif

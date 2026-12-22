@@ -225,12 +225,8 @@
 ./usr/lib/libavl.so				base-zfs-shlib		compatfile,zfs
 ./usr/lib/libavl.so.0				base-zfs-shlib		compatfile,zfs
 ./usr/lib/libavl.so.0.0          		base-zfs-shlib		compatfile,zfs
-./usr/lib/libbfd.so.19				base-sys-shlib		compatfile,binutils=242
-./usr/lib/libbfd.so.19.0			base-sys-shlib		compatfile,binutils=242
-./usr/lib/libbfd.so.20				base-sys-shlib		compatfile,binutils=245
-./usr/lib/libbfd.so.20.0			base-sys-shlib		compatfile,binutils=245
-./usr/lib/libbfd.so.21				base-sys-shlib		compatfile,binutils=246
-./usr/lib/libbfd.so.21.0			base-sys-shlib		compatfile,binutils=246
+./usr/lib/libbfd.so.22				base-sys-shlib		compatfile,binutils=247
+./usr/lib/libbfd.so.22.0			base-sys-shlib		compatfile,binutils=247
 ./usr/lib/libbind9.so				base-obsolete		obsolete
 ./usr/lib/libbind9.so.22			base-obsolete		obsolete
 ./usr/lib/libbind9.so.22.0			base-obsolete		obsolete

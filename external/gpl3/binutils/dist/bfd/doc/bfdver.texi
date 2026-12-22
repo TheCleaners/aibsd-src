@@ -1,4 +1,4 @@
-@set VERSION 2.46.0
+@set VERSION 2.47
 @set VERSION_PACKAGE (GNU Binutils) 
-@set UPDATED February 2026
+@set UPDATED July 2026
 @set BUGURL @uref{https://sourceware.org/bugzilla/}

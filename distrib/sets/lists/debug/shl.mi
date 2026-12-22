@@ -81,9 +81,7 @@
 ./usr/libdata/debug/usr/lib/libatf-c++.so.2.0.debug		comp-atf-debug	debug,compatfile,atf
 ./usr/libdata/debug/usr/lib/libatf-c.so.0.0.debug		comp-atf-debug	debug,compatfile,atf
 ./usr/libdata/debug/usr/lib/libavl.so.0.0.debug			comp-zfs-debug	debug,compatfile,zfs
-./usr/libdata/debug/usr/lib/libbfd.so.19.0.debug		comp-sys-debug	debug,compatfile,binutils=242
-./usr/libdata/debug/usr/lib/libbfd.so.20.0.debug		comp-sys-debug	debug,compatfile,binutils=245
-./usr/libdata/debug/usr/lib/libbfd.so.21.0.debug		comp-sys-debug	debug,compatfile,binutils=246
+./usr/libdata/debug/usr/lib/libbfd.so.22.0.debug		comp-sys-debug	debug,compatfile,binutils=247
 ./usr/libdata/debug/usr/lib/libblocklist.so.0.1.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libbluetooth.so.4.2.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libbozohttpd.so.1.0.debug		comp-sys-debug	debug,compatfile
@@ -117,9 +115,7 @@
 ./usr/libdata/debug/usr/lib/libform.so.8.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libgcc_s.so.1.0.debug		comp-sys-debug	debug,compatfile,gcc
 ./usr/libdata/debug/usr/lib/libgfortran.so.5.0.debug		comp-sys-debug	debug,compatfile,gcc=14
-./usr/libdata/debug/usr/lib/libgnuctf.so.2.0.debug		comp-sys-debug	debug,compatfile,binutils=242
-./usr/libdata/debug/usr/lib/libgnuctf.so.3.0.debug		comp-sys-debug	debug,compatfile,binutils=245
-./usr/libdata/debug/usr/lib/libgnuctf.so.3.0.debug		comp-sys-debug	debug,compatfile,binutils=246
+./usr/libdata/debug/usr/lib/libgnuctf.so.3.0.debug		comp-sys-debug	debug,compatfile,binutils=247
 ./usr/libdata/debug/usr/lib/libgnumalloc.so.1.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libgomp.so.2.1.debug		comp-sys-debug	debug,compatfile,gcc=10
 ./usr/libdata/debug/usr/lib/libgomp.so.2.2.debug		comp-sys-debug	debug,compatfile,gcc=12
@@ -165,9 +161,7 @@
 ./usr/libdata/debug/usr/lib/libnvmm.so.0.1.debug		comp-sys-shlib		nvmm,pic,debug
 ./usr/libdata/debug/usr/lib/libnvpair.so.0.0.debug		comp-zfs-debug	debug,compatfile,zfs
 ./usr/libdata/debug/usr/lib/libobjc.so.4.0.debug		comp-sys-debug	debug,compatfile,gcc
-./usr/libdata/debug/usr/lib/libopcodes.so.12.0.debug		comp-c-debug	debug,compatfile,binutils=242
-./usr/libdata/debug/usr/lib/libopcodes.so.12.0.debug		comp-c-debug	debug,compatfile,binutils=245
-./usr/libdata/debug/usr/lib/libopcodes.so.13.0.debug		comp-c-debug	debug,compatfile,binutils=246
+./usr/libdata/debug/usr/lib/libopcodes.so.14.0.debug		comp-c-debug	debug,compatfile,binutils=247
 ./usr/libdata/debug/usr/lib/libossaudio.so.1.1.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libp2k.so.2.0.debug			comp-puffs-debug	debug,compatfile,rump
 ./usr/libdata/debug/usr/lib/libpam.so.4.1.debug			comp-sys-debug	debug,compatfile,pam

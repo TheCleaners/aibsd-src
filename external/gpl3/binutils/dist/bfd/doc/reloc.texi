@@ -299,7 +299,8 @@ struct reloc_howto_struct
 
   /* If this field is non null, then the supplied function is
      called rather than the normal function.  This allows really
-     strange relocation methods to be accommodated.  */
+     strange relocation methods to be accommodated.  See
+     bfd_perform_relocation.  */
   bfd_reloc_status_type (*special_function)
     (bfd *, arelent *, struct bfd_symbol *, void *, asection *,
      bfd *, char **);
@@ -370,20 +371,24 @@ applied at @var{OFFSET} octets in @var{SECTION}.
 @findex bfd_perform_relocation
 @subsubsection @code{bfd_perform_relocation}
 @deftypefn {Function} bfd_reloc_status_type bfd_perform_relocation (bfd *abfd, arelent *reloc_entry, void *data, asection *input_section, bfd *output_bfd, char **error_message); 
-If @var{output_bfd} is supplied to this function, the
-generated image will be relocatable; the relocations are
-copied to the output file after they have been changed to
-reflect the new state of the world. There are two ways of
-reflecting the results of partial linkage in an output file:
-by modifying the output data in place, and by modifying the
-relocation record.  Some native formats (e.g., basic a.out and
-basic coff) have no way of specifying an addend in the
-relocation type, so the addend has to go in the output data.
-This is no big deal since in these formats the output data
-slot will always be big enough for the addend. Complex reloc
-types with addends were invented to solve just this problem.
+@var{abfd} is the input bfd.  If @var{output_bfd} is equal to
+@var{abfd} then this function (well, bfd_install_relocation)
+is being called from gas.  If @var{output_bfd} is NULL then
+this function is being called for final linking.  Otherwise,
+with @var{output_bfd} being non-NULL and not equal to
+@var{abfd}, this function is being called for relocatable
+linking.
+There are two ways of reflecting the results of relocatable
+linking in an output file: by modifying the output data in
+place, and by modifying the relocation record.  Some native
+formats (e.g., basic a.out and basic coff) have no way of
+specifying an addend in the relocation type, so the addend has
+to go in the output data.  This is no big deal since in these
+formats the output data field will always be big enough for
+the addend.  Relocation types with addends were invented to
+solve the problem of fields not large enough for all addends.
 The @var{error_message} argument is set to an error message if
-this return @code{bfd_reloc_dangerous}.
+this function returns @code{bfd_reloc_dangerous}.
 
 @end deftypefn
 @findex bfd_install_relocation
@@ -442,9 +447,11 @@ specific target.
 @deffnx {} BFD_RELOC_16_SECIDX
 Section relative relocations.  Some targets need this for DWARF2.
 @end deffn
-@deffn {} BFD_RELOC_32_GOT_PCREL
+@deffn {} BFD_RELOC_64_GOT_PCREL
+@deffnx {} BFD_RELOC_32_GOT_PCREL
 @deffnx {} BFD_RELOC_16_GOT_PCREL
 @deffnx {} BFD_RELOC_8_GOT_PCREL
+@deffnx {} BFD_RELOC_64_GOTOFF
 @deffnx {} BFD_RELOC_32_GOTOFF
 @deffnx {} BFD_RELOC_16_GOTOFF
 @deffnx {} BFD_RELOC_LO16_GOTOFF
@@ -557,8 +564,7 @@ relocation types already defined.
 @deffnx {} BFD_RELOC_SPARC_BASE22
 I think these are specific to SPARC a.out (e.g., Sun 4).
 @end deffn
-@deffn {} BFD_RELOC_SPARC_64
-@deffnx {} BFD_RELOC_SPARC_10
+@deffn {} BFD_RELOC_SPARC_10
 @deffnx {} BFD_RELOC_SPARC_11
 @deffnx {} BFD_RELOC_SPARC_OLO10
 @deffnx {} BFD_RELOC_SPARC_HH22
@@ -572,7 +578,6 @@ I think these are specific to SPARC a.out (e.g., Sun 4).
 @deffnx {} BFD_RELOC_SPARC_7
 @deffnx {} BFD_RELOC_SPARC_6
 @deffnx {} BFD_RELOC_SPARC_5
-@deffnx {} BFD_RELOC_SPARC_DISP64
 @deffnx {} BFD_RELOC_SPARC_HIX22
 @deffnx {} BFD_RELOC_SPARC_LOX10
 @deffnx {} BFD_RELOC_SPARC_H44
@@ -905,8 +910,6 @@ FT32 ELF relocations.
 @deffnx {} BFD_RELOC_FRV_FUNCDESC_GOTOFFHI
 @deffnx {} BFD_RELOC_FRV_FUNCDESC_GOTOFFLO
 @deffnx {} BFD_RELOC_FRV_GOTOFF12
-@deffnx {} BFD_RELOC_FRV_GOTOFFHI
-@deffnx {} BFD_RELOC_FRV_GOTOFFLO
 @deffnx {} BFD_RELOC_FRV_GETTLSOFF
 @deffnx {} BFD_RELOC_FRV_TLSDESC_VALUE
 @deffnx {} BFD_RELOC_FRV_GOTTLSDESC12
@@ -960,18 +963,8 @@ at the offset's location, regardless of linker relaxation.
 @deffnx {} BFD_RELOC_MN10300_TLS_TPOFF
 Various TLS-related relocations.
 @end deffn
-@deffn {} BFD_RELOC_MN10300_32_PCREL
-This is a 32bit pcrel reloc for the mn10300, offset by two bytes in
-the instruction.
-@end deffn
-@deffn {} BFD_RELOC_MN10300_16_PCREL
-This is a 16bit pcrel reloc for the mn10300, offset by two bytes in
-the instruction.
-@end deffn
 @deffn {} BFD_RELOC_386_GOT32
 @deffnx {} BFD_RELOC_386_PLT32
-@deffnx {} BFD_RELOC_386_GOTOFF
-@deffnx {} BFD_RELOC_386_GOTPC
 @deffnx {} BFD_RELOC_386_TLS_TPOFF
 @deffnx {} BFD_RELOC_386_TLS_IE
 @deffnx {} BFD_RELOC_386_TLS_GOTIE
@@ -1001,11 +994,9 @@ i386/elf relocations.
 @deffnx {} BFD_RELOC_X86_64_DTPOFF32
 @deffnx {} BFD_RELOC_X86_64_GOTTPOFF
 @deffnx {} BFD_RELOC_X86_64_TPOFF32
-@deffnx {} BFD_RELOC_X86_64_GOTOFF64
 @deffnx {} BFD_RELOC_X86_64_GOTPC32
 @deffnx {} BFD_RELOC_X86_64_GOT64
 @deffnx {} BFD_RELOC_X86_64_GOTPCREL64
-@deffnx {} BFD_RELOC_X86_64_GOTPC64
 @deffnx {} BFD_RELOC_X86_64_GOTPLT64
 @deffnx {} BFD_RELOC_X86_64_GOTPC32_TLSDESC
 @deffnx {} BFD_RELOC_X86_64_TLSDESC_CALL
@@ -1039,16 +1030,13 @@ x86-64/elf relocations.
 @deffnx {} BFD_RELOC_NS32K_DISP_32_PCREL
 ns32k relocations.
 @end deffn
-@deffn {} BFD_RELOC_PDP11_DISP_8_PCREL
-@deffnx {} BFD_RELOC_PDP11_DISP_6_PCREL
-PDP11 relocations.
+@deffn {} BFD_RELOC_PDP11_DISP_6_PCREL
+PDP11 relocation(s).
 @end deffn
 @deffn {} BFD_RELOC_PJ_CODE_HI16
 @deffnx {} BFD_RELOC_PJ_CODE_LO16
 @deffnx {} BFD_RELOC_PJ_CODE_DIR16
 @deffnx {} BFD_RELOC_PJ_CODE_DIR32
-@deffnx {} BFD_RELOC_PJ_CODE_REL16
-@deffnx {} BFD_RELOC_PJ_CODE_REL32
 Picojava relocs.  Not all of these appear in object files.
 @end deffn
 @deffn {} BFD_RELOC_PPC_B26
@@ -1318,8 +1306,6 @@ Low and High halfword relocations for MOVW and MOVT instructions.
 ARM FDPIC specific relocations.
 @end deffn
 @deffn {} BFD_RELOC_ARM_GOT32
-@deffnx {} BFD_RELOC_ARM_GOTOFF
-@deffnx {} BFD_RELOC_ARM_GOTPC
 @deffnx {} BFD_RELOC_ARM_GOT_PREL
 Relocations for setting up GOTs and PLTs for shared libraries.
 @end deffn
@@ -1436,55 +1422,17 @@ These relocs are only used within the ARM assembler.  They are not
 @deffnx {} BFD_RELOC_SH_LABEL
 @deffnx {} BFD_RELOC_SH_LOOP_START
 @deffnx {} BFD_RELOC_SH_LOOP_END
-@deffnx {} BFD_RELOC_SH_GOTPC
-@deffnx {} BFD_RELOC_SH_GOT_LOW16
-@deffnx {} BFD_RELOC_SH_GOT_MEDLOW16
-@deffnx {} BFD_RELOC_SH_GOT_MEDHI16
-@deffnx {} BFD_RELOC_SH_GOT_HI16
-@deffnx {} BFD_RELOC_SH_GOTPLT_LOW16
-@deffnx {} BFD_RELOC_SH_GOTPLT_MEDLOW16
-@deffnx {} BFD_RELOC_SH_GOTPLT_MEDHI16
-@deffnx {} BFD_RELOC_SH_GOTPLT_HI16
-@deffnx {} BFD_RELOC_SH_PLT_LOW16
-@deffnx {} BFD_RELOC_SH_PLT_MEDLOW16
-@deffnx {} BFD_RELOC_SH_PLT_MEDHI16
-@deffnx {} BFD_RELOC_SH_PLT_HI16
-@deffnx {} BFD_RELOC_SH_GOTOFF_LOW16
-@deffnx {} BFD_RELOC_SH_GOTOFF_MEDLOW16
-@deffnx {} BFD_RELOC_SH_GOTOFF_MEDHI16
-@deffnx {} BFD_RELOC_SH_GOTOFF_HI16
-@deffnx {} BFD_RELOC_SH_GOTPC_LOW16
-@deffnx {} BFD_RELOC_SH_GOTPC_MEDLOW16
-@deffnx {} BFD_RELOC_SH_GOTPC_MEDHI16
-@deffnx {} BFD_RELOC_SH_GOTPC_HI16
 @deffnx {} BFD_RELOC_SH_COPY64
 @deffnx {} BFD_RELOC_SH_GLOB_DAT64
 @deffnx {} BFD_RELOC_SH_JMP_SLOT64
 @deffnx {} BFD_RELOC_SH_RELATIVE64
 @deffnx {} BFD_RELOC_SH_GOT10BY4
 @deffnx {} BFD_RELOC_SH_GOT10BY8
+@deffnx {} BFD_RELOC_SH_GOT32
 @deffnx {} BFD_RELOC_SH_GOTPLT10BY4
 @deffnx {} BFD_RELOC_SH_GOTPLT10BY8
 @deffnx {} BFD_RELOC_SH_GOTPLT32
 @deffnx {} BFD_RELOC_SH_SHMEDIA_CODE
-@deffnx {} BFD_RELOC_SH_IMMU5
-@deffnx {} BFD_RELOC_SH_IMMS6
-@deffnx {} BFD_RELOC_SH_IMMS6BY32
-@deffnx {} BFD_RELOC_SH_IMMU6
-@deffnx {} BFD_RELOC_SH_IMMS10
-@deffnx {} BFD_RELOC_SH_IMMS10BY2
-@deffnx {} BFD_RELOC_SH_IMMS10BY4
-@deffnx {} BFD_RELOC_SH_IMMS10BY8
-@deffnx {} BFD_RELOC_SH_IMMS16
-@deffnx {} BFD_RELOC_SH_IMMU16
-@deffnx {} BFD_RELOC_SH_IMM_LOW16
-@deffnx {} BFD_RELOC_SH_IMM_LOW16_PCREL
-@deffnx {} BFD_RELOC_SH_IMM_MEDLOW16
-@deffnx {} BFD_RELOC_SH_IMM_MEDLOW16_PCREL
-@deffnx {} BFD_RELOC_SH_IMM_MEDHI16
-@deffnx {} BFD_RELOC_SH_IMM_MEDHI16_PCREL
-@deffnx {} BFD_RELOC_SH_IMM_HI16
-@deffnx {} BFD_RELOC_SH_IMM_HI16_PCREL
 @deffnx {} BFD_RELOC_SH_PT_16
 @deffnx {} BFD_RELOC_SH_TLS_GD_32
 @deffnx {} BFD_RELOC_SH_TLS_LD_32
@@ -1542,8 +1490,6 @@ Renesas / SuperH SH relocs.  Not all of these appear in object files.
 @deffnx {} BFD_RELOC_ARC_SDA16_ST2
 @deffnx {} BFD_RELOC_ARC_32_PCREL
 @deffnx {} BFD_RELOC_ARC_GOT32
-@deffnx {} BFD_RELOC_ARC_GOTPC32
-@deffnx {} BFD_RELOC_ARC_GOTOFF
 @deffnx {} BFD_RELOC_ARC_GOTPC
 @deffnx {} BFD_RELOC_ARC_S21W_PCREL_PLT
 @deffnx {} BFD_RELOC_ARC_S25H_PCREL_PLT
@@ -1608,8 +1554,6 @@ ADI Blackfin Long Jump pcrel.
 @deffnx {} BFD_RELOC_BFIN_FUNCDESC_GOTOFFHI
 @deffnx {} BFD_RELOC_BFIN_FUNCDESC_GOTOFFLO
 @deffnx {} BFD_RELOC_BFIN_GOTOFF17M4
-@deffnx {} BFD_RELOC_BFIN_GOTOFFHI
-@deffnx {} BFD_RELOC_BFIN_GOTOFFLO
 ADI Blackfin FD-PIC relocations.
 @end deffn
 @deffn {} BFD_RELOC_BFIN_GOT
@@ -1782,9 +1726,6 @@ in add3, load, and store instructions.
 @deffn {} BFD_RELOC_M32R_GOT24
 @deffnx {} BFD_RELOC_M32R_26_PLTREL
 @deffnx {} BFD_RELOC_M32R_GOTOFF
-@deffnx {} BFD_RELOC_M32R_GOTOFF_HI_ULO
-@deffnx {} BFD_RELOC_M32R_GOTOFF_HI_SLO
-@deffnx {} BFD_RELOC_M32R_GOTOFF_LO
 @deffnx {} BFD_RELOC_M32R_GOTPC24
 @deffnx {} BFD_RELOC_M32R_GOT16_HI_ULO
 @deffnx {} BFD_RELOC_M32R_GOT16_HI_SLO
@@ -2105,13 +2046,10 @@ Low 16 bits.  16 bit shifted by 1.
 @deffn {} BFD_RELOC_V850_CALLT_15_16_OFFSET
 This is a 16 bit offset from the call table base pointer.
 @end deffn
-@deffn {} BFD_RELOC_V850_32_GOTPCREL
-@deffnx {} BFD_RELOC_V850_16_GOT
+@deffn {} BFD_RELOC_V850_16_GOT
 @deffnx {} BFD_RELOC_V850_32_GOT
 @deffnx {} BFD_RELOC_V850_22_PLT_PCREL
 @deffnx {} BFD_RELOC_V850_32_PLT_PCREL
-@deffnx {} BFD_RELOC_V850_16_GOTOFF
-@deffnx {} BFD_RELOC_V850_32_GOTOFF
 DSO relocations.
 @end deffn
 @deffn {} BFD_RELOC_V850_CODE
@@ -2212,9 +2150,7 @@ short offset into 11 bits.
 @deffn {} BFD_RELOC_MCORE_PCREL_IMM8BY4
 @deffnx {} BFD_RELOC_MCORE_PCREL_IMM11BY2
 @deffnx {} BFD_RELOC_MCORE_PCREL_IMM4BY2
-@deffnx {} BFD_RELOC_MCORE_PCREL_32
 @deffnx {} BFD_RELOC_MCORE_PCREL_JSR_IMM11BY2
-@deffnx {} BFD_RELOC_MCORE_RVA
 Motorola Mcore relocations.
 @end deffn
 @deffn {} BFD_RELOC_MEP_8
@@ -2247,8 +2183,6 @@ Toshiba Media Processor Relocations.
 @deffnx {} BFD_RELOC_METAG_LOOG
 @deffnx {} BFD_RELOC_METAG_REL8
 @deffnx {} BFD_RELOC_METAG_REL16
-@deffnx {} BFD_RELOC_METAG_HI16_GOTOFF
-@deffnx {} BFD_RELOC_METAG_LO16_GOTOFF
 @deffnx {} BFD_RELOC_METAG_GETSET_GOTOFF
 @deffnx {} BFD_RELOC_METAG_GETSET_GOT
 @deffnx {} BFD_RELOC_METAG_HI16_GOTPC
@@ -2256,7 +2190,6 @@ Toshiba Media Processor Relocations.
 @deffnx {} BFD_RELOC_METAG_HI16_PLT
 @deffnx {} BFD_RELOC_METAG_LO16_PLT
 @deffnx {} BFD_RELOC_METAG_RELBRANCH_PLT
-@deffnx {} BFD_RELOC_METAG_GOTOFF
 @deffnx {} BFD_RELOC_METAG_PLT
 @deffnx {} BFD_RELOC_METAG_TLS_GD
 @deffnx {} BFD_RELOC_METAG_TLS_LDM
@@ -2506,7 +2439,6 @@ number for the SBIC, SBIS, SBI and CBI instructions.
 @deffnx {} BFD_RELOC_RISCV_SET8
 @deffnx {} BFD_RELOC_RISCV_SET16
 @deffnx {} BFD_RELOC_RISCV_SET32
-@deffnx {} BFD_RELOC_RISCV_32_PCREL
 @deffnx {} BFD_RELOC_RISCV_SET_ULEB128
 @deffnx {} BFD_RELOC_RISCV_SUB_ULEB128
 RISC-V relocations.
@@ -2582,11 +2514,11 @@ Direct 12 bit.
 @deffn {} BFD_RELOC_390_GOT12
 12 bit GOT offset.
 @end deffn
-@deffn {} BFD_RELOC_390_GOTPC
-32 bit PC relative offset to GOT.
-@end deffn
 @deffn {} BFD_RELOC_390_GOT16
 16 bit GOT offset.
+@end deffn
+@deffn {} BFD_RELOC_390_GOT32
+32 bit GOT offset.
 @end deffn
 @deffn {} BFD_RELOC_390_PC12DBL
 PC relative 12 bit shifted by 1.
@@ -2620,9 +2552,6 @@ PC relative 32 bit shifted by 1.
 @end deffn
 @deffn {} BFD_RELOC_390_GOTENT
 32 bit rel. offset to GOT entry.
-@end deffn
-@deffn {} BFD_RELOC_390_GOTOFF64
-64 bit offset to GOT.
 @end deffn
 @deffn {} BFD_RELOC_390_GOTPLT12
 12-bit offset to symbol-entry within GOT, with PLT handling.
@@ -3050,10 +2979,6 @@ These relocs are only used within the CRIS assembler.  They are not
 @deffn {} BFD_RELOC_CRIS_32_PLT_GOTREL
 32-bit offset to symbol with PLT entry, relative to GOT.
 @end deffn
-@deffn {} BFD_RELOC_CRIS_32_PLT_PCREL
-32-bit offset to symbol with PLT entry, relative to this
-relocation.
-@end deffn
 @deffn {} BFD_RELOC_CRIS_32_GOT_GD
 @deffnx {} BFD_RELOC_CRIS_16_GOT_GD
 @deffnx {} BFD_RELOC_CRIS_32_GD
@@ -3144,8 +3069,6 @@ Morpho MT - 8 bit immediate relocation.
 @deffn {} BFD_RELOC_MSP430_10_PCREL
 @deffnx {} BFD_RELOC_MSP430_16_PCREL
 @deffnx {} BFD_RELOC_MSP430_16
-@deffnx {} BFD_RELOC_MSP430_16_PCREL_BYTE
-@deffnx {} BFD_RELOC_MSP430_16_BYTE
 @deffnx {} BFD_RELOC_MSP430_2X_PCREL
 @deffnx {} BFD_RELOC_MSP430_RL_PCREL
 @deffnx {} BFD_RELOC_MSP430_ABS8
@@ -3345,8 +3268,6 @@ CALR offset.
 @deffn {} BFD_RELOC_LM32_CALL
 @deffnx {} BFD_RELOC_LM32_BRANCH
 @deffnx {} BFD_RELOC_LM32_16_GOT
-@deffnx {} BFD_RELOC_LM32_GOTOFF_HI16
-@deffnx {} BFD_RELOC_LM32_GOTOFF_LO16
 Lattice Mico32 relocations.
 @end deffn
 @deffn {} BFD_RELOC_MACH_O_SECTDIFF
@@ -4426,7 +4347,6 @@ all zero then it may be truncated to 8 bits.
 @deffnx {} BFD_RELOC_LARCH_TLS_LD_HI20
 @deffnx {} BFD_RELOC_LARCH_TLS_GD_PC_HI20
 @deffnx {} BFD_RELOC_LARCH_TLS_GD_HI20
-@deffnx {} BFD_RELOC_LARCH_32_PCREL
 @deffnx {} BFD_RELOC_LARCH_RELAX
 @deffnx {} BFD_RELOC_LARCH_DELETE
 @deffnx {} BFD_RELOC_LARCH_ALIGN
@@ -4436,7 +4356,6 @@ all zero then it may be truncated to 8 bits.
 @deffnx {} BFD_RELOC_LARCH_SUB6
 @deffnx {} BFD_RELOC_LARCH_ADD_ULEB128
 @deffnx {} BFD_RELOC_LARCH_SUB_ULEB128
-@deffnx {} BFD_RELOC_LARCH_64_PCREL
 @deffnx {} BFD_RELOC_LARCH_CALL36
 @deffnx {} BFD_RELOC_LARCH_TLS_DESC_PC_HI20
 @deffnx {} BFD_RELOC_LARCH_TLS_DESC_PC_LO12

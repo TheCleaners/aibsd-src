@@ -43,10 +43,7 @@ LDADDFLAGS=	-L${DESTDIR}/lib -L${DESTDIR}/usr/lib
 CONFIGURE_ENV+= ac_cv_path_mkdir="${TOOLDIR}/bin/${MACHINE_GNU_PLATFORM}-install -d"
 
 NEWCONFIGDIR?=	${.CURDIR}/../..
-.if ${EXTERNAL_BINUTILS_SUBDIR} == "binutils.old"
-MKNATIVE=	${.CURDIR}/mknative-binutils.old
-.endif
-MKNATIVE?=	${.CURDIR}/mknative-binutils
+MKNATIVE=	${.CURDIR}/mknative-binutils
 
 native-binutils: .native/.configure_done
 	@echo 'Extracting GNU binutils configury for a native toolchain.'
