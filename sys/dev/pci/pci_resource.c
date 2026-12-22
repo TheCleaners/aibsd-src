@@ -77,6 +77,14 @@ static const char *pci_range_typenames[NUM_PCI_RANGES] = {
 	[PCI_RANGE_PMEM] = "pmem",
 };
 
+/*
+ * The lowest addresses given to a device.  A PC's root bus forwards the
+ * VGA window at 0xa0000 and the ISA ports too; both are taken, although
+ * no BAR says so.
+ */
+#define	PCI_RESOURCE_MIN_MEM	0x100000
+#define	PCI_RESOURCE_MIN_IO	0x1000
+
 struct pci_bus;
 
 struct pci_iores {
@@ -84,6 +92,7 @@ struct pci_iores {
 	uint64_t	pi_size;	/* Resource size */
 	uint8_t		pi_type;	/* PCI_MAPREG_TYPE_* */
 	u_int		pi_bar;		/* PCI bar number */
+	bool		pi_move;	/* Must move: out of the CPU's reach */
 	union {
 		struct {
 			uint8_t		memtype;
@@ -199,6 +208,25 @@ pci_resource_arena_add_range(struct pci_resource_arena **arenas,
 		    start, end);
 		return;
 	}
+
+	/*
+	 * The arenas hold vmem_addr_t, which has 32 bits on 32-bit
+	 * ports, while a 64-bit window may lie above 4 GB.  Nothing can
+	 * be allocated from there: ignore such a range, and cut one that
+	 * crosses the limit.  A device the firmware configured above the
+	 * limit keeps its address if the CPU can reach it, and is moved
+	 * if not (pci_resource_reachable).  The size must fit as well.
+	 */
+	if (start > VMEM_ADDR_MAX) {
+		aprint_debug("PCI: %s range %#" PRIx64 "-%#" PRIx64
+		    " out of reach, ignoring\n",
+		    pci_resource_typename(type), start, end);
+		return;
+	}
+	if (end > VMEM_ADDR_MAX)
+		end = VMEM_ADDR_MAX;
+	if (end - start >= VMEM_ADDR_MAX)
+		end = start + VMEM_ADDR_MAX - 1;
 
 	/*
 	 * Create an arena if we haven't already.
@@ -685,9 +713,13 @@ pci_resource_scan_bus(struct pci_resources *pr,
  */
 static int
 pci_resource_claim(struct pci_resource_arena *arena,
-    vmem_addr_t start, vmem_addr_t end)
+    uint64_t start, uint64_t end)
 {
 	KASSERT(end >= start);
+
+	/* Not in any arena: see pci_resource_arena_add_range. */
+	if (end > VMEM_ADDR_MAX || end - start >= VMEM_ADDR_MAX)
+		return ERANGE;
 
 	return vmem_xalloc(arena->vmem, end - start + 1, 0, 0, 0, start, end,
 	    VM_BESTFIT | VM_NOSLEEP, NULL);
@@ -700,8 +732,8 @@ pci_resource_claim(struct pci_resource_arena *arena,
  *   devices that were not already configured by system firmware.
  */
 static int
-pci_resource_alloc(struct pci_resource_arena *arena, vmem_size_t size,
-    vmem_size_t align,
+pci_resource_alloc(struct pci_resource_arena *arena, vmem_addr_t min,
+    uint64_t size, uint64_t align,
     uint64_t *base)
 {
 	vmem_addr_t addr;
@@ -709,13 +741,29 @@ pci_resource_alloc(struct pci_resource_arena *arena, vmem_size_t size,
 
 	KASSERT(size != 0);
 
-	error = vmem_xalloc(arena->vmem, size, align, 0, 0, VMEM_ADDR_MIN,
+	if (size > VMEM_ADDR_MAX)
+		return ENOMEM;
+	error = vmem_xalloc(arena->vmem, size, align, 0, 0, min,
 	    VMEM_ADDR_MAX, VM_BESTFIT | VM_NOSLEEP, &addr);
 	if (error == 0) {
 		*base = (uint64_t)addr;
 	}
 
 	return error;
+}
+
+/*
+ * pci_resource_reachable --
+ *
+ *   True if the CPU can map the resource where it is now.  Bus addresses
+ *   have 32 bits on some ports (i386 without PAE), while the firmware
+ *   may place 64-bit BARs above 4 GB.
+ */
+static bool
+pci_resource_reachable(const struct pci_iores *pi)
+{
+
+	return pi->pi_base + pi->pi_size - 1 <= (uint64_t)~(bus_addr_t)0;
 }
 
 /*
@@ -736,6 +784,7 @@ pci_resource_init_device(struct pci_resources *pr,
 	struct pci_resource_arena *res_pmem = pb->pb_res[PCI_RANGE_PMEM];
 	pcireg_t cmd;
 	u_int enabled, required;
+	bool move = false;
 	u_int iores;
 	int error;
 
@@ -799,6 +848,19 @@ pci_resource_init_device(struct pci_resources *pr,
 		}
 
 		KASSERT(pi->pi_type == PCI_MAPREG_TYPE_MEM);
+		if (!pci_resource_reachable(pi)) {
+			/*
+			 * The firmware put it where bus_space_map(9)
+			 * cannot go: find another place for it below.
+			 */
+			DPRINT("PCI: " PCI_SBDF_FMT " BAR%u"
+			       " %#" PRIx64 "-%#" PRIx64 " out of reach\n",
+			       PCI_SBDF_FMT_ARGS(pr, pd), pi->pi_bar,
+			       pi->pi_base, pi->pi_base + pi->pi_size - 1);
+			pi->pi_move = true;
+			move = true;
+			continue;
+		}
 		error = ERANGE;
 		if (pi->pi_mem.prefetch) {
 			/*
@@ -854,7 +916,7 @@ pci_resource_init_device(struct pci_resources *pr,
 		}
 	}
 
-	pd->pd_configured = (enabled & required) == required;
+	pd->pd_configured = (enabled & required) == required && !move;
 
 	if (!pd->pd_configured) {
 		DPRINT("PCI: " PCI_SBDF_FMT " [device] "
@@ -1001,7 +1063,8 @@ pci_resource_alloc_device(struct pci_resources *pr, struct pci_device *pd)
 	uint64_t addr;
 	u_int enabled;
 	u_int res;
-	u_int align;
+	uint64_t align;
+	vmem_addr_t min;
 	int error;
 
 	enabled = 0;
@@ -1017,17 +1080,19 @@ pci_resource_alloc_device(struct pci_resources *pr, struct pci_device *pd)
 	for (res = 0; res < pd->pd_niores; res++) {
 		pi = &pd->pd_iores[res];
 
-		if ((enabled & __BIT(pi->pi_type)) != 0) {
+		if ((enabled & __BIT(pi->pi_type)) != 0 && !pi->pi_move) {
 			continue;
 		}
 
 		if (pi->pi_type == PCI_MAPREG_TYPE_IO) {
 			arena = pd->pd_bus->pb_res[PCI_RANGE_IO];
-			align = uimax(pi->pi_size, 4);
+			min = PCI_RESOURCE_MIN_IO;
+			align = MAX(pi->pi_size, 4);
 		} else {
 			KASSERT(pi->pi_type == PCI_MAPREG_TYPE_MEM);
 			arena = NULL;
-			align = uimax(pi->pi_size, 16);
+			min = PCI_RESOURCE_MIN_MEM;
+			align = MAX(pi->pi_size, 16);
 			if (pi->pi_mem.prefetch) {
 				arena = pd->pd_bus->pb_res[PCI_RANGE_PMEM];
 			}
@@ -1042,7 +1107,8 @@ pci_resource_alloc_device(struct pci_resources *pr, struct pci_device *pd)
 			       pi->pi_bar, pi->pi_size);
 			return;
 		}
-		error = pci_resource_alloc(arena, pi->pi_size, align, &addr);
+		error = pci_resource_alloc(arena, min, pi->pi_size, align,
+		    &addr);
 		if (error != 0) {
 			DPRINT("PCI: " PCI_SBDF_FMT " BAR%u failed to"
 			       " allocate %#" PRIx64 " bytes (no space)\n",
@@ -1062,6 +1128,12 @@ pci_resource_alloc_device(struct pci_resources *pr, struct pci_device *pd)
 			    PCI_MAPREG_IO_ADDR(addr) | PCI_MAPREG_TYPE_IO);
 		} else {
 			cmd |= PCI_COMMAND_MEM_ENABLE;
+			if (pi->pi_move) {
+				/* No decoding with half of a new address. */
+				pci_conf_write(pr->pr_pc, pd->pd_tag,
+				    PCI_COMMAND_STATUS_REG,
+				    ocmd & ~PCI_COMMAND_MEM_ENABLE);
+			}
 			base = pci_conf_read(pr->pr_pc, pd->pd_tag,
 			    PCI_BAR(pi->pi_bar));
 			base = PCI_MAPREG_MEM_ADDR(addr) |
@@ -1073,6 +1145,10 @@ pci_resource_alloc_device(struct pci_resources *pr, struct pci_device *pd)
 				    (PCI_MAPREG_MEM64_ADDR(addr) >> 32);
 				pci_conf_write(pr->pr_pc, pd->pd_tag,
 				    PCI_BAR(pi->pi_bar + 1), base);
+			}
+			if (pi->pi_move) {
+				pci_conf_write(pr->pr_pc, pd->pd_tag,
+				    PCI_COMMAND_STATUS_REG, ocmd);
 			}
 		}
 	}
