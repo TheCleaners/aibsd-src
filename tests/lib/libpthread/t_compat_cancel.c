@@ -33,12 +33,15 @@ __RCSID("$NetBSD: t_compat_cancel.c,v 1.3 2025/04/25 13:09:44 riastradh Exp $");
 
 #include <sys/event.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 
 #include <aio.h>
 #include <atf-c.h>
+#include <errno.h>
 #include <mqueue.h>
 #include <pthread.h>
 #include <signal.h>
+#include <unistd.h>
 
 #include <compat/sys/event.h>
 #include <compat/sys/mman.h>
@@ -248,7 +251,19 @@ cancelpoint_compat50_sigtimedwait(void)
 
 TEST_CANCELPOINT(cancelpoint_compat100_kevent, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat12_msync, __nothing)
-TEST_CANCELPOINT(cancelpoint_compat13_sigsuspend, __nothing)
+
+/* A port younger than NetBSD 1.4 has no COMPAT_13 in its kernel. */
+static void
+require_compat13(void)
+{
+
+	REQUIRE_LIBC(signal(SIGSYS, SIG_IGN), SIG_ERR);
+	if (syscall(SYS_compat_13_sigprocmask13, SIG_BLOCK, 0) == -1 &&
+	    errno == ENOSYS)
+		atf_tc_skip("no NetBSD 1.3 system calls in this kernel");
+	REQUIRE_LIBC(signal(SIGSYS, SIG_DFL), SIG_ERR);
+}
+TEST_CANCELPOINT(cancelpoint_compat13_sigsuspend, require_compat13())
 TEST_CANCELPOINT(cancelpoint_compat50___sigtimedwait, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_aio_suspend, __nothing)
 TEST_CANCELPOINT(cancelpoint_compat50_kevent, __nothing)
