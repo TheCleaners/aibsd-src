@@ -45,6 +45,9 @@
 #ifndef _NET80211_COMPAT_IEEE80211_COMPAT_H_
 #define _NET80211_COMPAT_IEEE80211_COMPAT_H_
 
+/* also put in front of assembler files, such as a module's trampolines */
+#ifndef __ASSEMBLER__
+
 #ifdef _KERNEL_OPT
 #include "opt_inet.h"
 #include "opt_inet6.h"
@@ -627,4 +630,5 @@ SYSCTL_DECL(_net);
 SYSCTL_DECL(_net_wlan);
 int	ieee80211_sysctl_msecs_ticks(SYSCTL_HANDLER_ARGS);
 
+#endif /* !__ASSEMBLER__ */
 #endif /* _NET80211_COMPAT_IEEE80211_COMPAT_H_ */
