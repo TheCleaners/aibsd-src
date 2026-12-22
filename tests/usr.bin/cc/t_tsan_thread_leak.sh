@@ -57,6 +57,79 @@ thread_leak_pie_head() {
 	tsan_available_archs
 }
 
+atf_test_case no_leak
+no_leak_head() {
+	atf_set "descr" "Test that thread sanitizer sees threads joined, detached and waited for"
+	atf_set "require.progs" "cc paxctl"
+	tsan_available_archs
+}
+
+no_leak_body(){
+	cat > test.c << EOF
+#include <pthread.h>
+#include <time.h>
+
+int byjoin, bycond, byexit, ready;
+pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t c = PTHREAD_COND_INITIALIZER;
+
+void *joined(void *a) {
+  byjoin = 1;
+  return a;
+}
+
+void *exiting(void *a) {
+  byexit = 1;
+  pthread_exit(a);
+}
+
+void *waking(void *a) {
+  pthread_mutex_lock(&m);
+  bycond++;
+  ready = 1;
+  pthread_cond_signal(&c);
+  pthread_mutex_unlock(&m);
+  return a;
+}
+
+int main() {
+  pthread_t t;
+  struct timespec ts;
+  void *v;
+  int i;
+
+  if (pthread_create(&t, NULL, joined, &m) != 0 ||
+      pthread_join(t, &v) != 0 || v != &m || byjoin++ != 1)
+    return 1;
+  if (pthread_create(&t, NULL, exiting, &c) != 0 ||
+      pthread_join(t, &v) != 0 || v != &c || byexit++ != 1)
+    return 2;
+  for (i = 0; i < 2; i++) {
+    ready = 0;
+    if (pthread_create(&t, NULL, waking, NULL) != 0)
+      return 3;
+    clock_gettime(i ? CLOCK_MONOTONIC : CLOCK_REALTIME, &ts);
+    ts.tv_sec += 60;
+    pthread_mutex_lock(&m);
+    while (!ready) {
+      if ((i ? pthread_cond_clockwait(&c, &m, CLOCK_MONOTONIC, &ts) :
+          pthread_cond_timedwait(&c, &m, &ts)) != 0)
+        return 4;
+    }
+    bycond++;
+    pthread_mutex_unlock(&m);
+    if ((i ? pthread_detach(t) : pthread_join(t, NULL)) != 0)
+      return 5;
+  }
+  return 0;
+}
+EOF
+
+	atf_check -o ignore -e ignore cc -fsanitize=thread -o test test.c
+	paxctl +a test
+	atf_check ./test
+}
+
 thread_leak_body(){
 	cat > test.c << EOF
 #include <pthread.h>
@@ -182,6 +255,7 @@ EOF
 
 atf_init_test_cases()
 {
+	atf_add_test_case no_leak
 	atf_add_test_case thread_leak
 	atf_add_test_case thread_leak_profile
 	atf_add_test_case thread_leak_pie

@@ -1342,7 +1342,7 @@ INTERCEPTOR(int, pthread_cond_timedwait, void *c, void *m, void *abstime) {
       m);
 }
 
-#if SANITIZER_LINUX
+#if SANITIZER_LINUX || SANITIZER_NETBSD
 INTERCEPTOR(int, pthread_cond_clockwait, void *c, void *m,
             __sanitizer_clockid_t clock, void *abstime) {
   void *cond = init_cond(c);
@@ -2958,6 +2958,10 @@ TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_init, void *c, void *a)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_signal, void *c)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_broadcast, void *c)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_wait, void *c, void *m)
+TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_timedwait, void *c, void *m,
+  void *abstime)
+TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_clockwait, void *c, void *m,
+  __sanitizer_clockid_t clock, void *abstime)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, cond_destroy, void *c)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, mutex_init, void *m, void *a)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, mutex_destroy, void *m)
@@ -2971,6 +2975,11 @@ TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_tryrdlock, void *m)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_wrlock, void *m)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_trywrlock, void *m)
 TSAN_INTERCEPTOR_NETBSD_ALIAS(int, rwlock_unlock, void *m)
+TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, create, void *th, void *attr,
+  void *(*callback)(void *), void *param)
+TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, join, void *th, void **ret)
+TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, detach, void *th)
+TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(void, exit, void *retval)
 TSAN_INTERCEPTOR_NETBSD_ALIAS_THR(int, once, void *o, void (*f)())
 TSAN_INTERCEPTOR_NETBSD_ALIAS_THR2(int, sigsetmask, sigmask, int a, void *b,
   void *c)
@@ -3241,6 +3250,8 @@ void InitializeInterceptors() {
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(cond_signal);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(cond_broadcast);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(cond_wait);
+  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(cond_timedwait);
+  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(cond_clockwait);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(cond_destroy);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(mutex_init);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(mutex_destroy);
@@ -3254,6 +3265,10 @@ void InitializeInterceptors() {
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(rwlock_wrlock);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(rwlock_trywrlock);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS(rwlock_unlock);
+  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(create);
+  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(join);
+  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(detach);
+  TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(exit);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(once);
   TSAN_MAYBE_INTERCEPT_NETBSD_ALIAS_THR(sigsetmask);
 
