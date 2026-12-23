@@ -5428,9 +5428,11 @@ pmap_update(pmap_t pm)
 
 	/*
 	 * If pmap_remove_all was called, we deactivated ourselves and released
-	 * our ASID.  Now we have to reactivate ourselves.
+	 * our ASID.  Now we have to reactivate ourselves.  Only the owner
+	 * of the pmap does this.
 	 */
-	if (__predict_false(pm->pm_remove_all)) {
+	if (__predict_false(pm->pm_remove_all) &&
+	    pm == curlwp->l_proc->p_vmspace->vm_map.pmap) {
 		pm->pm_remove_all = false;
 
 		KASSERT(
@@ -5522,15 +5524,6 @@ pmap_destroy(pmap_t pm)
 	if (pm == NULL)
 		return;
 
-	if (pm->pm_remove_all) {
-#ifdef ARM_MMU_EXTENDED
- 		pmap_tlb_asid_release_all(pm);
-#else
-		pmap_tlb_flushID(pm);
-#endif
-		pm->pm_remove_all = false;
-	}
-
 	/*
 	 * Drop reference count
 	 */
@@ -5546,6 +5539,19 @@ pmap_destroy(pmap_t pm)
 		return;
 	}
 	membar_acquire();
+
+	/*
+	 * A pmap_remove_all() still pending is finished with the last
+	 * reference only: until then it belongs to the pmap's owner.
+	 */
+	if (pm->pm_remove_all) {
+#ifdef ARM_MMU_EXTENDED
+		pmap_tlb_asid_release_all(pm);
+#else
+		pmap_tlb_flushID(pm);
+#endif
+		pm->pm_remove_all = false;
+	}
 
 	/*
 	 * reference count is zero, free pmap resources and then free pmap.
