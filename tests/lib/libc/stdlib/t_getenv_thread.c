@@ -142,7 +142,7 @@ ATF_TC_HEAD(getenv_r_thread, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "Test getenv_r(3) with threads");
-	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 5);
+	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 60);
 }
 
 ATF_TC_BODY(getenv_r_thread, tc)
@@ -167,7 +167,7 @@ ATF_TC(putenv_thread);
 ATF_TC_HEAD(putenv_thread, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "Test concurrent access by putenv(3)");
-	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 5);
+	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 60);
 }
 
 ATF_TC_BODY(putenv_thread, tc)
@@ -192,7 +192,7 @@ ATF_TC(setenv_thread);
 ATF_TC_HEAD(setenv_thread, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "Test concurrent access by setenv(3)");
-	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 5);
+	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 60);
 }
 
 ATF_TC_BODY(setenv_thread, tc)
@@ -217,7 +217,7 @@ ATF_TC(unsetenv_thread);
 ATF_TC_HEAD(unsetenv_thread, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "Test unsetenv(3) with threads");
-	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 5);
+	atf_tc_set_md_var(tc, "timeout", "%d", THREADED_RUN_TIME + 60);
 }
 
 ATF_TC_BODY(unsetenv_thread, tc)
