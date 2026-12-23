@@ -2434,6 +2434,24 @@ static __inline void set_gp64_r8_regs(const union x86_test_register data[])
 #endif
 }
 
+/*
+ * A 32-bit guest sees segment selectors in the x87 instruction and data
+ * pointers.  A 64-bit hypervisor may save and restore the FPU in the 64-bit
+ * format, which has no room for them, whenever it switches the guest out.
+ */
+static __inline bool x86_fpu_selectors_reliable(void)
+{
+#if defined(__x86_64__)
+	return true;	/* 64-bit offsets, no selectors */
+#else
+	unsigned int eax, ebx, ecx, edx;
+
+	/* CPUID.1:ECX bit 31: running under a hypervisor */
+	return !__get_cpuid(1, &eax, &ebx, &ecx, &edx) ||
+	    (ecx & 0x80000000U) == 0;
+#endif
+}
+
 static __inline void get_fpu_regs(struct x86_test_fpu_registers *out)
 {
 	struct save87 fsave;
@@ -3319,10 +3337,19 @@ x86_register_test(enum x86_test_regset regset, enum x86_test_registers regs,
 				FORKEE_ASSERT_EQ(vals_fpu.tw, expected_fpu.tw);
 				FORKEE_ASSERT_EQ(vals_fpu.tw_abridged,
 				     expected_fpu.tw_abridged);
-				FORKEE_ASSERT_EQ(vals_fpu.ip.fa_64,
-				     expected_fpu.ip.fa_64);
-				FORKEE_ASSERT_EQ(vals_fpu.dp.fa_64,
-				     expected_fpu.dp.fa_64);
+				if (x86_fpu_selectors_reliable()) {
+					FORKEE_ASSERT_EQ(vals_fpu.ip.fa_64,
+					     expected_fpu.ip.fa_64);
+					FORKEE_ASSERT_EQ(vals_fpu.dp.fa_64,
+					     expected_fpu.dp.fa_64);
+				} else {
+					FORKEE_ASSERT_EQ(
+					    vals_fpu.ip.fa_32.fa_off,
+					    expected_fpu.ip.fa_32.fa_off);
+					FORKEE_ASSERT_EQ(
+					    vals_fpu.dp.fa_32.fa_off,
+					    expected_fpu.dp.fa_32.fa_off);
+				}
 
 				FORKEE_ASSERT_EQ(vals_fpu.st[0].sign_exp,
 				     expected_fpu.st[0].sign_exp);
