@@ -231,31 +231,53 @@ mover_thread(void *arg)
 	kthread_exit(0);
 }
 
+struct changer {
+	struct mover	*mover;
+	lwp_t		*lwp;
+};
+
+static void
+changer_thread(void *arg)
+{
+	struct changer *c = arg;
+	pri_t pri = c->lwp->l_priority;
+	u_int n;
+
+	for (n = 0; !atomic_load_acquire(&c->mover->done); n++) {
+		lwp_lock(c->lwp);
+		lwp_changepri(c->lwp, pri + (n & 1));
+		lwp_unlock(c->lwp);
+		if (n % 1024 == 0)
+			yield();
+	}
+	kthread_exit(0);
+}
+
 /*
  * A thread whose priority changes while it is on its way to another CPU
  * gets there all the same.
+ *
+ * Another thread makes the changes, one that holds no lock.  The caller
+ * holds sysctl's: whoever waits for that lends the caller its priority,
+ * and with a real-time one yield() would never let the mover run.
  */
 static const char *
 test_changepri(void)
 {
 	struct mover m = { .msg = NULL, .done = false };
+	struct changer c = { .mover = &m };
 	lwp_t *l;
-	pri_t pri;
-	u_int n;
 	int error;
 
 	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
-	    NULL, mover_thread, &m, &l, "afftest");
+	    NULL, mover_thread, &m, &c.lwp, "afftest");
 	CHECK(error == 0);
-	pri = l->l_priority;
-	for (n = 0; !atomic_load_acquire(&m.done); n++) {
-		lwp_lock(l);
-		lwp_changepri(l, pri + (n & 1));
-		lwp_unlock(l);
-		if (n % 1024 == 0)
-			yield();
-	}
-	kthread_join(l);
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, changer_thread, &c, &l, "affchange");
+	if (error == 0)
+		kthread_join(l);
+	kthread_join(c.lwp);
+	CHECK(error == 0);
 	return m.msg;
 }
 
