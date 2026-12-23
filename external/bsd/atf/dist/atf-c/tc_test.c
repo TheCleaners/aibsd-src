@@ -27,8 +27,14 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <sys/wait.h>
+
+#include <pthread.h>
 #include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <atf-c.h>
 
@@ -49,6 +55,37 @@ ATF_TC_BODY(empty, tc)
 ATF_TC_HEAD(test_var, tc)
 {
     atf_tc_set_md_var(tc, "test-var", "Test text");
+}
+
+#define NTHREADS 8
+
+static pthread_barrier_t barrier;
+
+static void *
+fail_thread(void *arg)
+{
+    pthread_barrier_wait(&barrier);
+    atf_tc_fail("thread %d", *(int *)arg);
+}
+
+ATF_TC_HEAD(fail_threads, tc)
+{
+    if (tc != NULL) {}
+}
+ATF_TC_BODY(fail_threads, tc)
+{
+    pthread_t t[NTHREADS];
+    int i, n[NTHREADS];
+
+    if (pthread_barrier_init(&barrier, NULL, NTHREADS) != 0)
+        abort();
+    for (i = 0; i < NTHREADS; i++) {
+        n[i] = i;
+        if (pthread_create(&t[i], NULL, fail_thread, &n[i]) != 0)
+            abort();
+    }
+    for (i = 0; i < NTHREADS; i++)
+        pthread_join(t[i], NULL);
 }
 
 /* ---------------------------------------------------------------------
@@ -166,6 +203,45 @@ ATF_TC_BODY(config, tcin)
  * but good tests here could allow us to avoid much of the indirect
  * testing done later on. */
 
+ATF_TC(run_fail_threads);
+ATF_TC_HEAD(run_fail_threads, tc)
+{
+    atf_tc_set_md_var(tc, "descr", "Tests that there is a result when "
+                      "several threads fail at the same time");
+}
+ATF_TC_BODY(run_fail_threads, tcin)
+{
+    int round;
+
+    for (round = 0; round < 500; round++) {
+        const char *const config[] = { NULL };
+        atf_tc_t tc;
+        char buf[64];
+        pid_t pid;
+        FILE *f;
+        int status;
+
+        ATF_REQUIRE((pid = fork()) != -1);
+        if (pid == 0) {
+            RE(atf_tc_init(&tc, "fail", ATF_TC_HEAD_NAME(fail_threads),
+                           ATF_TC_BODY_NAME(fail_threads), NULL, config));
+            RE(atf_tc_run(&tc, "result"));
+            _exit(99);
+        }
+        ATF_REQUIRE_EQ(pid, waitpid(pid, &status, 0));
+        ATF_REQUIRE(WIFEXITED(status));
+        ATF_REQUIRE_EQ(EXIT_FAILURE, WEXITSTATUS(status));
+
+        ATF_REQUIRE((f = fopen("result", "r")) != NULL);
+        ATF_REQUIRE_MSG(fgets(buf, sizeof(buf), f) != NULL,
+                        "round %d: the result is empty", round);
+        ATF_REQUIRE_MSG(strncmp(buf, "failed: ", 8) == 0 &&
+                        strchr(buf, '\n') != NULL &&
+                        fgetc(f) == EOF, "round %d: '%s'", round, buf);
+        fclose(f);
+    }
+}
+
 /* ---------------------------------------------------------------------
  * Tests cases for the header file.
  * --------------------------------------------------------------------- */
@@ -185,7 +261,7 @@ ATF_TP_ADD_TCS(tp)
     ATF_TP_ADD_TC(tp, config);
 
     /* Add the test cases for the free functions. */
-    /* TODO */
+    ATF_TP_ADD_TC(tp, run_fail_threads);
 
     /* Add the test cases for the header file. */
     ATF_TP_ADD_TC(tp, include);

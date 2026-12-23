@@ -33,6 +33,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -283,9 +284,35 @@ validate_expect(struct context *ctx)
         UNREACHABLE;
 }
 
+/** Makes the calling thread the one that ends the test case.
+ *
+ * Several threads may come to a result at the same time.  Creating the
+ * results file truncates it, so that if the process exited then, the result
+ * of another thread would be lost: only the first thread goes on. */
+static void
+claim_exit(void)
+{
+    static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
+    static bool claimed = false;
+    static pthread_t owner;
+    bool mine;
+
+    pthread_mutex_lock(&mtx);
+    if (!claimed) {
+        claimed = true;
+        owner = pthread_self();
+    }
+    mine = pthread_equal(owner, pthread_self());
+    pthread_mutex_unlock(&mtx);
+
+    while (!mine)
+        pause();
+}
+
 static void
 expected_failure(struct context *ctx, atf_dynstr_t *reason)
 {
+    claim_exit();
     check_fatal_error(atf_dynstr_prepend_fmt(reason, "%s: ",
         atf_dynstr_cstring(&ctx->expect_reason)));
     create_resfile(ctx->resfile, "expected_failure", -1, reason);
@@ -298,6 +325,7 @@ fail_requirement(struct context *ctx, atf_dynstr_t *reason)
     if (ctx->expect == EXPECT_FAIL) {
         expected_failure(ctx, reason);
     } else if (ctx->expect == EXPECT_PASS) {
+        claim_exit();
         create_resfile(ctx->resfile, "failed", -1, reason);
         exit(EXIT_FAILURE);
     } else {
@@ -333,6 +361,7 @@ pass(struct context *ctx)
         error_in_expect(ctx, "Test case was expecting a failure but got "
             "a pass instead");
     } else if (ctx->expect == EXPECT_PASS) {
+        claim_exit();
         create_resfile(ctx->resfile, "passed", -1, NULL);
         exit(EXIT_SUCCESS);
     } else {
@@ -346,6 +375,7 @@ static void
 skip(struct context *ctx, atf_dynstr_t *reason)
 {
     if (ctx->expect == EXPECT_PASS) {
+        claim_exit();
         create_resfile(ctx->resfile, "skipped", -1, reason);
         exit(EXIT_SUCCESS);
     } else {

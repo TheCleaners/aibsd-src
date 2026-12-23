@@ -28,6 +28,9 @@ SRCS.${test}=	${test}.c test_helpers.c
 .endfor
 .undef test
 
+LDADD.tc_test+=	-lpthread
+DPADD.tc_test+=	${LIBPTHREAD}
+
 TESTS_SH=	pkg_config_test
 
 .include <bsd.test.mk>
