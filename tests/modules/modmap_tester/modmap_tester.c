@@ -31,6 +31,8 @@
 
 #include <uvm/uvm.h>
 
+#include "../h_tester_run.h"
+
 static char result[512];
 
 static int
@@ -135,9 +137,12 @@ sysctl_run(SYSCTLFN_ARGS)
 	error = sysctl_lookup(SYSCTLFN_CALL(&node));
 	if (error || newp == NULL)
 		return error;
+	if (!tester_begin())
+		return ENXIO;
 	mutex_enter(&run_lock);
 	error = run_test(n);
 	mutex_exit(&run_lock);
+	tester_end();
 	return error;
 }
 
@@ -182,6 +187,7 @@ modmap_tester_modcmd(modcmd_t cmd, void *arg __unused)
 	case MODULE_CMD_INIT:
 		return modmap_tester_init();
 	case MODULE_CMD_FINI:
+		tester_close();
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;

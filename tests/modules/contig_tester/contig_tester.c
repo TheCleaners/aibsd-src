@@ -106,6 +106,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm_pdpolicy.h>
 #include <uvm/uvm_physseg.h>
 
+#include "../h_tester_run.h"
+
 static char result[1280];
 static kmutex_t run_lock;		/* one operation at a time */
 static struct pglist pinned;
@@ -1093,6 +1095,8 @@ sysctl_op(SYSCTLFN_ARGS)
 	error = sysctl_lookup(SYSCTLFN_CALL(&node));
 	if (error || newp == NULL)
 		return error;
+	if (!tester_begin())
+		return ENXIO;
 	mutex_enter(&run_lock);
 	switch (node.sysctl_num) {
 	case 1:		/* fragment */
@@ -1188,6 +1192,7 @@ sysctl_op(SYSCTLFN_ARGS)
 		break;
 	}
 	mutex_exit(&run_lock);
+	tester_end();
 	return error;
 }
 
@@ -1269,6 +1274,7 @@ contig_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		}
 		return error;
 	case MODULE_CMD_FINI:
+		tester_close();
 		/* No operation can start once the nodes are gone.  */
 		sysctl_teardown(&clog);
 		mutex_enter(&run_lock);

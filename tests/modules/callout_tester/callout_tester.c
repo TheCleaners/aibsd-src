@@ -31,6 +31,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include "callout_lock_tests.h"
 
+#include "../h_tester_run.h"
+
 MODULE(MODULE_CLASS_MISC, callout_tester, NULL);
 
 static char result[128];
@@ -228,6 +230,8 @@ sysctl_run(SYSCTLFN_ARGS)
 	if (error || newp == NULL)
 		return error;
 
+	if (!tester_begin())
+		return ENXIO;
 	mutex_enter(&run_lock);
 	strlcpy(result, "started", sizeof(result));
 	switch (n) {
@@ -246,6 +250,7 @@ sysctl_run(SYSCTLFN_ARGS)
 		error = EINVAL;
 	}
 	mutex_exit(&run_lock);
+	tester_end();
 	return error;
 }
 
@@ -280,6 +285,7 @@ callout_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		}
 		return error;
 	case MODULE_CMD_FINI:
+		tester_close();
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;

@@ -83,6 +83,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/mm_types.h>
 #include <linux/scatterlist.h>
 
+#include "../h_tester_run.h"
+
 static char result[256];
 
 #define	FAIL(...)	do {						      \
@@ -1321,9 +1323,12 @@ sysctl_run(SYSCTLFN_ARGS)
 	error = sysctl_lookup(SYSCTLFN_CALL(&node));
 	if (error || newp == NULL)
 		return error;
+	if (!tester_begin())
+		return ENXIO;
 	mutex_enter(&run_lock);
 	error = run_test(n);
 	mutex_exit(&run_lock);
+	tester_end();
 	return error;
 }
 
@@ -1392,8 +1397,11 @@ linux_mm_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		}
 		return error;
 	case MODULE_CMD_FINI:
-		if (mt_live != 0)
-			return EBUSY;		/* test files still open */
+		tester_close();
+		if (mt_live != 0) {	/* test files still open */
+			tester_reopen();
+			return EBUSY;
+		}
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;

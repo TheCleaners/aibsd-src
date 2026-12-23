@@ -56,6 +56,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm.h>
 #include <uvm/uvm_reclaim.h>
 
+#include "../h_tester_run.h"
+
 static char result[256];
 static kmutex_t hoard_lock;
 static struct pglist hoard;
@@ -198,9 +200,12 @@ sysctl_run(SYSCTLFN_ARGS)
 		return error;
 	if (n != 1)
 		return EINVAL;
+	if (!tester_begin())
+		return ENXIO;
 	mutex_enter(&run_lock);
 	test_pressure();
 	mutex_exit(&run_lock);
+	tester_end();
 	return 0;
 }
 
@@ -242,6 +247,7 @@ reclaim_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		}
 		return error;
 	case MODULE_CMD_FINI:
+		tester_close();
 		sysctl_teardown(&clog);
 		mutex_destroy(&hoard_lock);
 		mutex_destroy(&run_lock);

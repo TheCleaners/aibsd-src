@@ -38,6 +38,8 @@
 #include <uvm/uvm.h>
 #include <x86/pmap.h>
 
+#include "../h_tester_run.h"
+
 #if defined(__x86_64__)
 # include <amd64/pmap.h>
 # include <amd64/pmap_private.h>
@@ -428,7 +430,10 @@ x86_pte_sysctl_run(SYSCTLFN_ARGS)
 	if (oldlenp == NULL)
 		return EINVAL;
 
+	if (!tester_begin())
+		return ENXIO;
 	x86_pte_run_scans();
+	tester_end();
 
 	if (oldp == NULL) {
 		*oldlenp = sizeof(tester_ctx.results);
@@ -487,6 +492,7 @@ x86_pte_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		error = x86_pte_sysctl_init();
 		break;
 	case MODULE_CMD_FINI:
+		tester_close();
 		x86_pte_sysctl_destroy();
 		x86_pte_levels_destroy();
 		break;

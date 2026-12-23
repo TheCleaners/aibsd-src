@@ -54,6 +54,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/pserialize.h>
 #include <sys/sysctl.h>
 
+#include "../h_tester_run.h"
+
 #define	PSZT_LIVE	0x4c495645u
 #define	PSZT_DEAD	0x44454144u
 #define	PSZT_WRITERS	2
@@ -324,10 +326,11 @@ pszt_sysctl(SYSCTLFN_ARGS)
 	}
 	pszt_busy = true;
 	mutex_exit(&pszt_lock);
-	/* Seconds of work: not under the sysctl tree lock. */
-	sysctl_unlock();
-	error = pszt_run(ms, node.sysctl_num);
-	sysctl_relock();
+	if (tester_begin()) {
+		error = pszt_run(ms, node.sysctl_num);
+		tester_end();
+	} else
+		error = ENXIO;
 	mutex_enter(&pszt_lock);
 	pszt_busy = false;
 	mutex_exit(&pszt_lock);
@@ -374,6 +377,7 @@ psz_tester_modcmd(modcmd_t cmd, void *arg __unused)
 		}
 		return error;
 	case MODULE_CMD_FINI:
+		tester_close();
 		sysctl_teardown(&pszt_log);
 		pserialize_defer_barrier();
 		cv_destroy(&pszt_cv);

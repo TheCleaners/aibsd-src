@@ -51,6 +51,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/sched.h>
 #include <sys/sysctl.h>
 
+#include "../h_tester_run.h"
+
 MODULE(MODULE_CLASS_MISC, affinity_tester, NULL);
 
 #define	_STR(x)	#x
@@ -475,6 +477,8 @@ affinity_tester_run(SYSCTLFN_ARGS)
 	if (error || newp == NULL)
 		return error;
 
+	if (!tester_begin())
+		return ENXIO;
 	msg = "no such test";
 	mutex_enter(&run_lock);
 	for (i = 0; i < __arraycount(tests); i++) {
@@ -487,6 +491,7 @@ affinity_tester_run(SYSCTLFN_ARGS)
 	}
 	strlcpy(result, msg != NULL ? msg : "passed", sizeof(result));
 	mutex_exit(&run_lock);
+	tester_end();
 	if (msg != NULL)
 		printf("affinity_tester: %s: %s\n", tname, msg);
 	return msg != NULL ? EIO : 0;
@@ -541,8 +546,11 @@ affinity_tester_modcmd(modcmd_t cmd, void *arg)
 	case MODULE_CMD_INIT:
 		return affinity_tester_init();
 	case MODULE_CMD_FINI:
-		if (held_lwp != NULL)
+		tester_close();
+		if (held_lwp != NULL) {
+			tester_reopen();
 			return EBUSY;
+		}
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;

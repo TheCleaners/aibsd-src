@@ -46,6 +46,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include "taskqueue_tests.h"
 
+#include "../h_tester_run.h"
+
 MODULE(MODULE_CLASS_MISC, taskqueue_tester, NULL);
 
 static char result[160];
@@ -68,10 +70,13 @@ taskqueue_tester_run(SYSCTLFN_ARGS)
 	if (error || newp == NULL)
 		return error;
 
+	if (!tester_begin())
+		return ENXIO;
 	mutex_enter(&run_lock);
 	msg = taskqueue_test_run(tname);
 	strlcpy(result, msg != NULL ? msg : "passed", sizeof(result));
 	mutex_exit(&run_lock);
+	tester_end();
 	if (msg != NULL)
 		printf("taskqueue_tester: %s: %s\n", tname, msg);
 	return msg != NULL ? EIO : 0;
@@ -120,6 +125,7 @@ taskqueue_tester_modcmd(modcmd_t cmd, void *arg)
 	case MODULE_CMD_INIT:
 		return taskqueue_tester_init();
 	case MODULE_CMD_FINI:
+		tester_close();
 		sysctl_teardown(&clog);
 		mutex_destroy(&run_lock);
 		return 0;
