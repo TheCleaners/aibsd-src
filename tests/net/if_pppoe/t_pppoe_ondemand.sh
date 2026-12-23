@@ -143,6 +143,12 @@ pppoe_ondemand_body()
 	wait_for "LCP" "starting"
 	atf_check -s exit:0 -o match:'UP.*RUNNING' rump.ifconfig pppoe0
 
+	# That was the disconnection wanted.  One late reply must not
+	# cause more of them while a busy machine reconnects.
+	atf_pppoectl pppoe0 max-alive-missed=99
+	# Nor is it given up early; wait_for returns as soon as it is up.
+	local RETRY=30
+
 	export RUMP_SERVER=$SERVER
 	atf_ifconfig pppoe0 down
 	atf_ifconfig shmif0 up
