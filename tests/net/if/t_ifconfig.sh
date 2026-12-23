@@ -333,30 +333,27 @@ ifconfig_up_down_common()
 {
 	local family=$1
 	local ip=$2
+	local dad_count
 
 	if [ $family = inet6 ]; then
 		rump_server_start $RUMP_SERVER1 netinet6
+		dad_count=net.inet6.ip6.dad_count
 	else
 		rump_server_start $RUMP_SERVER1
+		dad_count=net.inet.ip.dad_count
 	fi
 	rump_server_add_iface $RUMP_SERVER1 shmif0 bus1
 
 	export RUMP_SERVER=$RUMP_SERVER1
 	rump.ifconfig shmif0
 
-	# Set the same number of trials to make the following test
-	# work for both IPv4 and IPv6
-	if [ $family = inet6 ]; then
-		atf_check -s exit:0 -o ignore \
-		    rump.sysctl -w net.inet6.ip6.dad_count=5
-	else
-		atf_check -s exit:0 -o ignore \
-		    rump.sysctl -w net.inet.ip.dad_count=5
-	fi
+	#
+	# First with a DAD that does not complete during the test, so that
+	# TENTATIVE can be seen however slow the machine is
+	#
+	atf_check -s exit:0 -o ignore rump.sysctl -w $dad_count=10000
 
-	#
 	# Assign an address and up the interface at once
-	#
 	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip/24 up
 	# UP
 	atf_check -s exit:0 \
@@ -364,19 +361,12 @@ ifconfig_up_down_common()
 	# The address is TENTATIVE
 	atf_check -s exit:0 \
 	    -o match:"$ip.*TENTATIVE" rump.ifconfig shmif0
-	# Waiting for DAD completion
-	atf_check -s exit:0 rump.ifconfig -w 10
-	# The address left TENTATIVE
-	atf_check -s exit:0 \
-	    -o not-match:"$ip.*TENTATIVE" rump.ifconfig shmif0
 
-	#
 	# ifconfig down
-	#
 	atf_check -s exit:0 rump.ifconfig shmif0 down
 	atf_check -s exit:0 \
 	    -o not-match:'shmif0.*UP.*RUNNING' rump.ifconfig shmif0
-	# The address becomes DETATCHED
+	# The address becomes DETACHED
 	atf_check -s exit:0 \
 	    -o match:"$ip.*DETACHED" rump.ifconfig shmif0
 	# ifconfig up
@@ -384,18 +374,11 @@ ifconfig_up_down_common()
 	# The address becomes TENTATIVE
 	atf_check -s exit:0 \
 	    -o match:"$ip.*TENTATIVE" rump.ifconfig shmif0
-	# Waiting for DAD completion
-	atf_check -s exit:0 rump.ifconfig -w 10
-	# The address left TENTATIVE
-	atf_check -s exit:0 \
-	    -o not-match:"$ip.*TENTATIVE" rump.ifconfig shmif0
 
 	# Clean up
 	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip delete
 
-	#
 	# Assign an address
-	#
 	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip/24
 	# UP automatically
 	atf_check -s exit:0 \
@@ -405,10 +388,47 @@ ifconfig_up_down_common()
 	# The IP becomes TENTATIVE
 	atf_check -s exit:0 \
 	    -o match:"$ip.*TENTATIVE" rump.ifconfig shmif0
+
+	# Clean up
+	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip delete
+
+	#
+	# Again with a DAD that completes.  The interface goes down first to
+	# end the DAD of its IPv6 link-local address too.
+	#
+	atf_check -s exit:0 rump.ifconfig shmif0 down
+	atf_check -s exit:0 -o ignore rump.sysctl -w $dad_count=2
+
+	# Assign an address and up the interface at once
+	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip/24 up
 	# Waiting for DAD completion
-	atf_check -s exit:0 rump.ifconfig -w 10
+	atf_check -s exit:0 rump.ifconfig -w 30
 	# The address left TENTATIVE
+	atf_check -s exit:0 -o match:"$ip" \
+	    -o not-match:"$ip.*TENTATIVE" rump.ifconfig shmif0
+
+	# ifconfig down and up
+	atf_check -s exit:0 rump.ifconfig shmif0 down
 	atf_check -s exit:0 \
+	    -o match:"$ip.*DETACHED" rump.ifconfig shmif0
+	atf_check -s exit:0 rump.ifconfig shmif0 up
+	# Waiting for DAD completion
+	atf_check -s exit:0 rump.ifconfig -w 30
+	# The address left TENTATIVE
+	atf_check -s exit:0 -o match:"$ip" \
+	    -o not-match:"$ip.*(TENTATIVE|DETACHED)" rump.ifconfig shmif0
+
+	# Clean up
+	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip delete
+
+	# Assign an address
+	atf_check -s exit:0 rump.ifconfig shmif0 $family $ip/24
+	# Need some delay
+	sleep 1
+	# Waiting for DAD completion
+	atf_check -s exit:0 rump.ifconfig -w 30
+	# The address left TENTATIVE
+	atf_check -s exit:0 -o match:"$ip" \
 	    -o not-match:"$ip.*TENTATIVE" rump.ifconfig shmif0
 
 	rump_server_destroy_ifaces
