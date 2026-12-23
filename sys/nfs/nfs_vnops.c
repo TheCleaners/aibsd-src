@@ -1651,10 +1651,11 @@ again:
 		 * make sure that we'll update timestamps as
 		 * most server implementations use them to store
 		 * the create verifier.
-		 *
-		 * XXX it's better to use TOSERVER always.
 		 */
 
+		if (vap->va_atime.tv_sec == VNOVAL &&
+		    vap->va_mtime.tv_sec == VNOVAL)
+			vap->va_vaflags |= VA_UTIMES_NULL;
 		if (vap->va_atime.tv_sec == VNOVAL)
 			vap->va_atime = ts;
 		if (vap->va_mtime.tv_sec == VNOVAL)
@@ -3540,6 +3541,8 @@ nfsfifo_close(void *v)
 				vattr.va_atime = np->n_atim;
 			if (np->n_flag & NUPD)
 				vattr.va_mtime = np->n_mtim;
+			/* The times are now: writers may set that, too. */
+			vattr.va_vaflags |= VA_UTIMES_NULL;
 			(void)VOP_SETATTR(vp, &vattr, ap->a_cred);
 		}
 	}

@@ -172,6 +172,59 @@ times(const atf_tc_t *tc, const char *mp)
 	FSTEST_EXIT();
 }
 
+/*
+ * A given time is stored as given and needs the owner, also when it happens
+ * to be the current second.
+ */
+static void
+times_given(const atf_tc_t *tc, const char *mp)
+{
+	const char *name = "file.test";
+	struct timespec now, ts[2];
+	struct stat st;
+	int fd;
+
+	FSTEST_ENTER();
+
+	if ((fd = rump_sys_open(name, O_RDWR|O_CREAT, 0666)) == -1)
+		atf_tc_fail_errno("open");
+	if (rump_sys_close(fd) == -1)
+		atf_tc_fail_errno("close");
+	if (rump_sys_chmod(name, 0666) == -1)
+		atf_tc_fail_errno("chmod");
+
+	for (int i = 0; i < 10; i++) {
+		if (rump_sys_clock_gettime(CLOCK_REALTIME, &now) == -1)
+			atf_tc_fail_errno("clock_gettime");
+		ts[0].tv_sec = ts[1].tv_sec = now.tv_sec;
+		ts[0].tv_nsec = 123456789;
+		ts[1].tv_nsec = 987654321;
+
+		if (rump_sys_utimensat(AT_FDCWD, name, ts, 0) == -1)
+			atf_tc_fail_errno("utimens");
+		if (rump_sys_stat(name, &st) == -1)
+			atf_tc_fail_errno("stat");
+		ATF_CHECK_EQ(st.st_atim.tv_sec, ts[0].tv_sec);
+		ATF_CHECK_EQ(st.st_atim.tv_nsec, ts[0].tv_nsec);
+		ATF_CHECK_EQ(st.st_mtim.tv_sec, ts[1].tv_sec);
+		ATF_CHECK_EQ(st.st_mtim.tv_nsec, ts[1].tv_nsec);
+
+		rump_pub_lwproc_rfork(RUMP_RFCFDG);
+		if (rump_sys_setuid(1) == -1)
+			atf_tc_fail_errno("setuid");
+		ATF_CHECK_ERRNO(EPERM,
+		    rump_sys_utimensat(AT_FDCWD, name, ts, 0) == -1);
+		if (rump_sys_utimensat(AT_FDCWD, name, NULL, 0) == -1)
+			atf_tc_fail_errno("utimens to the current time");
+		rump_pub_lwproc_releaselwp();
+	}
+
+	if (rump_sys_unlink(name) == -1)
+		atf_tc_fail_errno("unlink");
+
+	FSTEST_EXIT();
+}
+
 static void
 flags(const atf_tc_t *tc, const char *mp)
 {
@@ -220,6 +273,8 @@ flags(const atf_tc_t *tc, const char *mp)
 ATF_TC_FSAPPLY(owner, "owner unprivileged checks");
 ATF_TC_FSAPPLY(dirperms, "directory permission checks");
 ATF_TC_FSAPPLY(times, "time set checks");
+ATF_TC_FSADD(ffs, MOUNT_FFS, times_given, "given times are kept");
+ATF_TC_FSADD(nfs, MOUNT_NFS, times_given, "given times are kept");
 ATF_TC_FSAPPLY(flags, "file flags checks");
 
 ATF_TP_ADD_TCS(tp)
@@ -228,6 +283,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_FSAPPLY(owner);
 	ATF_TP_FSAPPLY(dirperms);
 	ATF_TP_FSAPPLY(times);
+	ATF_TP_FSADD(ffs, times_given);
+	ATF_TP_FSADD(nfs, times_given);
 	ATF_TP_FSAPPLY(flags);
 
 	return atf_no_error();

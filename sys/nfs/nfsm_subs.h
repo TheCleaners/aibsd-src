@@ -300,7 +300,12 @@
 			(f) = ttattrf; \
 		} }
 
-/* If full is true, set all fields, otherwise just set mode and time fields */
+/*
+ * If full is true, set all fields, otherwise just set mode and time fields.
+ *
+ * The server's own time is asked for only if the caller wanted the current
+ * time: it needs no more than write permission, a given time needs the owner.
+ */
 #define nfsm_v3attrbuild(a, full)						\
 		{ if ((a)->va_mode != (mode_t)VNOVAL) {				\
 			nfsm_build(tl, u_int32_t *, 2 * NFSX_UNSIGNED);		\
@@ -335,7 +340,7 @@
 			*tl = nfs_false;					\
 		}								\
 		if ((a)->va_atime.tv_sec != VNOVAL) {				\
-			if ((a)->va_atime.tv_sec != time_second) {		\
+			if (((a)->va_vaflags & VA_UTIMES_NULL) == 0) {	\
 				nfsm_build(tl, u_int32_t *, 3 * NFSX_UNSIGNED);	\
 				*tl++ = txdr_unsigned(NFSV3SATTRTIME_TOCLIENT);	\
 				txdr_nfsv3time(&(a)->va_atime, tl);		\
@@ -348,7 +353,7 @@
 			*tl = txdr_unsigned(NFSV3SATTRTIME_DONTCHANGE);		\
 		}								\
 		if ((a)->va_mtime.tv_sec != VNOVAL) {				\
-			if ((a)->va_mtime.tv_sec != time_second) {		\
+			if (((a)->va_vaflags & VA_UTIMES_NULL) == 0) {	\
 				nfsm_build(tl, u_int32_t *, 3 * NFSX_UNSIGNED);	\
 				*tl++ = txdr_unsigned(NFSV3SATTRTIME_TOCLIENT);	\
 				txdr_nfsv3time(&(a)->va_mtime, tl);		\
