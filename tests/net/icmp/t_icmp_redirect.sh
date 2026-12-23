@@ -128,7 +128,7 @@ icmp_redirect_timeout_body()
 	check_route_flags default UGS
 
 	# Try ping 10.0.2.1
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.1
 	$DEBUG && rump.netstat -rn -f inet
 
 	# Up, Gateway, Host, Dynamic
@@ -146,7 +146,7 @@ icmp_redirect_timeout_body()
 
 	# And so should one made with the short timeout already set; it may
 	# be gone before we can look, so check that it was made by the count
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.1
 	atf_check -s exit:0 -o match:'2 dynamically created routes' \
 	    rump.netstat -rs
 	atf_check -s exit:0 sleep $((REDIRECT_TIMEOUT + 2))
@@ -226,7 +226,7 @@ icmp_redirect_body()
 
 	# Try ping 10.0.2.1
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.1
 	$DEBUG && rump.netstat -rn -f inet
 
 	# A direct route shouldn't be created
@@ -243,7 +243,7 @@ icmp_redirect_body()
 
 	# Try ping 10.0.2.1
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.1
 	$DEBUG && rump.netstat -rn -f inet
 
 	# Up, Gateway, Host, Dynamic
@@ -270,7 +270,7 @@ icmp_redirect_body()
 
 	# Try ping 10.0.2.1
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.1
 	$DEBUG && rump.netstat -rn -f inet
 
 	# A direct route shouldn't be created

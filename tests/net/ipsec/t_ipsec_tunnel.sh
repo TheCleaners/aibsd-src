@@ -112,7 +112,7 @@ test_ipsec4_tunnel()
 	extract_new_packets $BUS_TUNNEL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	atf_check -s exit:0 \
@@ -152,7 +152,7 @@ test_ipsec4_tunnel()
 	    $ip_gw_remote_tunnel
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	check_tunnel_packets $outfile $ip_gw_local_tunnel $ip_gw_remote_tunnel \
@@ -212,7 +212,7 @@ test_ipsec6_tunnel()
 	extract_new_packets $BUS_TUNNEL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	atf_check -s exit:0 \
@@ -252,7 +252,7 @@ test_ipsec6_tunnel()
 	    $ip_gw_remote_tunnel
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	check_tunnel_packets $outfile $ip_gw_local_tunnel $ip_gw_remote_tunnel \

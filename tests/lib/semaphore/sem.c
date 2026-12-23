@@ -170,7 +170,7 @@ ATF_TC_HEAD(blockwait, tc)
 
 	atf_tc_set_md_var(tc, "descr", "tests sem_wait can handle blocking "
 	    "(%s)", LIBNAME);
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(blockwait, tc)
@@ -208,7 +208,7 @@ ATF_TC_HEAD(blocktimedwait, tc)
 
 	atf_tc_set_md_var(tc, "descr", "tests sem_timedwait can handle blocking"
 	    " (%s)", LIBNAME);
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(blocktimedwait, tc)

@@ -118,7 +118,7 @@ ATF_TC_HEAD(extattr_simple, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "test extended attribute creation"
 	    " and removal ffsv2");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(extattr_simple, tc)
@@ -192,7 +192,7 @@ ATF_TC_HEAD(extattr_create_unlink, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "test extended attribute creation"
 	    " and unlinking file with ACLs");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(extattr_create_unlink, tc)

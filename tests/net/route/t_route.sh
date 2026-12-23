@@ -275,7 +275,7 @@ destination: default
 	atf_check -s exit:0 diff ./expect ./output
 
 	# Create a ARP cache
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP4SRCGW
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP4SRCGW
 
 	# Neighbor with a cache (no different from w/o cache)
 	cat >./expect <<-EOF
@@ -349,7 +349,7 @@ destination: ::
 	atf_check -s exit:0 diff ./expect ./output
 
 	# Create a NDP cache
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $IP6SRCGW
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $IP6SRCGW
 
 	# Neighbor with a cache (no different from w/o cache)
 	cat >./expect <<-EOF

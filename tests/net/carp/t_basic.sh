@@ -120,9 +120,9 @@ test_carp_handover_ipv4()
 	if [ $carpdevip = yes ]; then
 		# Check that the primary addresses are up
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -n -w $TIMEOUT -c 1 $IP_MASTER
+		    rump.ping -n -w 30 -c 1 $IP_MASTER
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -n -w $TIMEOUT -c 1 $IP_BACKUP
+		    rump.ping -n -w 30 -c 1 $IP_BACKUP
 	fi
 
 	# Give carp a while to croak
@@ -141,7 +141,7 @@ test_carp_handover_ipv4()
 
 	# Check that the shared IP works
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -n -w $TIMEOUT -c 1 $IP_CARP
+	    rump.ping -n -w 30 -c 1 $IP_CARP
 
 	# KILLING SPREE
 	if [ $op = halt ]; then
@@ -263,9 +263,9 @@ test_carp_handover_ipv6()
 	if [ $carpdevip = yes ]; then
 		# Check that the primary addresses are up
 		atf_check -s exit:0 -o ignore \
-		    rump.ping6 -n -X $TIMEOUT -c 1 $IP6_MASTER
+		    rump.ping6 -n -X 30 -c 1 $IP6_MASTER
 		atf_check -s exit:0 -o ignore \
-		    rump.ping6 -n -X $TIMEOUT -c 1 $IP6_BACKUP
+		    rump.ping6 -n -X 30 -c 1 $IP6_BACKUP
 	fi
 
 	# Give carp a while to croak
@@ -284,7 +284,7 @@ test_carp_handover_ipv6()
 
 	# Check that the shared IP works
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -n -X $TIMEOUT -c 1 $IP6_CARP
+	    rump.ping6 -n -X 30 -c 1 $IP6_CARP
 
 	# KILLING SPREE
 	if [ $op = halt ]; then

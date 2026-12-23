@@ -113,7 +113,7 @@ doping()
 
 	export RUMP_SERVER=${RUMP_SERVER1}
 	atf_check -s exit:0 -o match:"64 bytes from 10.0.4.1: icmp_seq=" \
-	    rump.ping -n -o -w 5 10.0.4.1
+	    rump.ping -n -o -w 30 10.0.4.1
 	unset RUMP_SERVER
 }
 

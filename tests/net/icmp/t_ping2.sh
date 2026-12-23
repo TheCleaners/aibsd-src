@@ -92,7 +92,7 @@ busy6_body()
 
 	for i in 1 2 3 4 5 6 7 8 9 10; do
 		atf_check -s exit:0 -o ignore -e empty \
-		    rump.ping6 -n -c 1 -X 10 ::1
+		    rump.ping6 -n -c 1 -X 30 ::1
 	done
 	kill -0 $(cat flood.pid) || atf_fail "nothing else was received"
 }

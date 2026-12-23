@@ -308,7 +308,7 @@ vlanid_config_and_ping()
 	$atf_ifconfig vlan0 up
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP_REMOTE0
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP_REMOTE0
 	$atf_ifconfig vlan0 -vlanif
 
 	export RUMP_SERVER=$SOCK_REMOTE

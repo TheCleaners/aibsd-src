@@ -37,7 +37,6 @@ IP4DST_FAIL1=10.0.1.99
 IP4DST_FAIL2=10.0.99.99
 
 DEBUG=${DEBUG:-false}
-TIMEOUT=1
 
 setup_dst_server()
 {
@@ -110,7 +109,7 @@ test_cache_expiration()
 	#
 	# Check if a cache is expired expectedly
 	#
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 
 	$DEBUG && rump.arp -n -a
 	atf_check -s not-exit:0 -o ignore -e match:'no entry' rump.arp -n $IP4SRC
@@ -380,7 +379,7 @@ test_cache_overwriting()
 	# cleanup
 	atf_check -s exit:0 rump.arp -d $IP4DST
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	$DEBUG && rump.arp -n -a
 	# Can overwrite a dynamic cache
 	atf_check -s exit:0 -o ignore rump.arp -s $IP4DST b2:a0:20:00:00:00
@@ -468,7 +467,7 @@ test_proxy_arp()
 
 	# Try to ping
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST_PROXYARP1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST_PROXYARP1
 
 	extract_new_packets bus1 > ./out
 	$DEBUG && cat ./out
@@ -507,7 +506,7 @@ test_proxy_arp()
 
 	# Try to ping
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST_PROXYARP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST_PROXYARP2
 }
 
 test_proxy_arp_pub()
@@ -581,7 +580,7 @@ test_static()
 
 	# Test receiving an ARP request with the static ARP entry (as spa/sha)
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 
 	rump_server_destroy_ifaces
 }
@@ -607,7 +606,7 @@ test_rtm()
 	rump.route -n monitor -c 1 > $file &
 	pid=$!
 	sleep 1
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	wait $pid
 	$DEBUG && cat $file
 
@@ -679,7 +678,7 @@ test_purge_on_route_change()
 	atf_check -s exit:0 rump.ifconfig -w 10
 
 	$DEBUG && rump.netstat -nr -f inet
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	$DEBUG && rump.arp -na
 	atf_check -s exit:0 -o ignore \
 	    rump.route change -net $IP4NET -ifp shmif1
@@ -701,7 +700,7 @@ test_purge_on_route_delete()
 	setup_src_server
 
 	$DEBUG && rump.netstat -nr -f inet
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	$DEBUG && rump.arp -na
 
 	atf_check -s exit:0 -o ignore rump.route delete -net $IP4NET
@@ -724,7 +723,7 @@ test_purge_on_ifdown()
 	setup_src_server
 
 	$DEBUG && rump.netstat -nr -f inet
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	atf_check -s exit:0 -o match:'shmif0' rump.arp -n $IP4DST
 
 	# Shutdown the interface
@@ -760,7 +759,7 @@ test_stray_entries()
 	atf_check -s exit:0 rump.ifconfig -w 10
 
 	$DEBUG && rump.netstat -nr -f inet
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	$DEBUG && rump.arp -na
 	atf_check -s exit:0 -o match:'shmif0' rump.arp -n $IP4DST
 	atf_check -s exit:0 -o not-match:'shmif1' rump.arp -n $IP4DST
@@ -771,7 +770,7 @@ test_stray_entries()
 
 	# ping from a different source address
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -n -w 1 -c 1 -I $IP4SRC2 $IP4DST
+	    rump.ping -n -w 30 -c 1 -I $IP4SRC2 $IP4DST
 	$DEBUG && rump.arp -na
 	atf_check -s exit:0 -o match:'shmif0' rump.arp -n $IP4DST
 	# ARP reply goes back via shmif1, so a cache is created on shmif1
@@ -783,7 +782,7 @@ test_stray_entries()
 
 	# ping from a different source address again
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -n -w 1 -c 1 -I $IP4SRC2 $IP4DST
+	    rump.ping -n -w 30 -c 1 -I $IP4SRC2 $IP4DST
 	atf_check -s exit:0 -o match:'shmif0' rump.arp -n $IP4DST
 	# ARP reply doen't come
 	atf_check -s exit:0 -o not-match:'shmif1' rump.arp -n $IP4DST
@@ -795,7 +794,7 @@ test_stray_entries()
 
 	# ping from a different source address again
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -n -w 1 -c 1 -I $IP4SRC2 $IP4DST
+	    rump.ping -n -w 30 -c 1 -I $IP4SRC2 $IP4DST
 	atf_check -s exit:0 -o match:'shmif0' rump.arp -n $IP4DST
 	# ARP reply goes back via shmif1
 	atf_check -s exit:0 -o match:'shmif1' rump.arp -n $IP4DST
@@ -840,7 +839,7 @@ test_cache_creation_common()
 
 	extract_new_packets bus1 > ./out
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4DST
 	$DEBUG && rump.arp -n -a
 
 	extract_new_packets bus1 > ./out

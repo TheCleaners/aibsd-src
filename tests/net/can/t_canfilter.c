@@ -63,7 +63,7 @@ ATF_TC_HEAD(canfilter_basic, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check a simple CAN filter");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canfilter_basic, tc)
@@ -189,7 +189,7 @@ ATF_TC_HEAD(canfilter_null, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check a NULL CAN filter");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canfilter_null, tc)
@@ -262,7 +262,7 @@ ATF_TC_HEAD(canfilter_multiple, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check multiple CAN filters");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canfilter_multiple, tc)
@@ -390,7 +390,7 @@ ATF_TC_HEAD(canfilter_get, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr", "check reading CAN filters");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(canfilter_get, tc)

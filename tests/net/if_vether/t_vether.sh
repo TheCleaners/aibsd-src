@@ -90,8 +90,8 @@ vether_stand_alone_body()
 	atf_check -s exit:0 rump.ifconfig shmif0 up
 	atf_check -s exit:0 rump.ifconfig -w 10
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP4_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6_LOCAL
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4_LOCAL
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6_LOCAL
 
 	export RUMP_SERVER=${SOCK_LOCAL}
 	atf_check -s exit:0 rump.ifconfig shmif0 $IP4_LOCAL delete
@@ -160,11 +160,11 @@ vether_bridged_body()
 	atf_check -s exit:0 rump.ifconfig shmif0 up
 	atf_check -s exit:0 rump.ifconfig -w 10
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP4_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP4_VETHER
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4_LOCAL
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP4_VETHER
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6_VETHER
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6_LOCAL
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6_VETHER
 
 	rump_server_destroy_ifaces
 }

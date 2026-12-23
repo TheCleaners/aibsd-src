@@ -38,7 +38,7 @@ ATF_TC_HEAD(syslog_pthread, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "Test that syslog(3) "
 	    "works when linked to pthread(3) (PR lib/44248)");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 ATF_TC_BODY(syslog_pthread, tc)

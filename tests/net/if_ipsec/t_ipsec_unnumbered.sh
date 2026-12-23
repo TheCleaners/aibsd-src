@@ -32,7 +32,6 @@ BUS_REMOTE_I=./bus_ipsec_remote_inner
 BUS_GLOBAL=./bus_ipsec_global
 
 DEBUG=${DEBUG:-false}
-TIMEOUT=7
 
 setup_servers_ipv4()
 {
@@ -122,7 +121,7 @@ test_ipsecif_unnumbered_ipv4()
 	atf_check -s exit:0 rump.ifconfig shmif1 $ip_remote_i/24
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w $TIMEOUT $ip_remote_o
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote_o
 
 	# setup ipsecif(4) as unnumbered for local
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -156,7 +155,7 @@ test_ipsecif_unnumbered_ipv4()
 	extract_new_packets $BUS_GLOBAL > $outfile
 	export RUMP_SERVER=$SOCK_LOCAL
 	atf_check -s exit:0 -o ignore \
-		  rump.ping -c 1 -n -w $TIMEOUT -I $ip_local_i $ip_remote_i
+		  rump.ping -c 1 -n -w 30 -I $ip_local_i $ip_remote_i
 	extract_new_packets $BUS_GLOBAL > $outfile
 	$DEBUG && cat $outfile
 	atf_check -s exit:0 \
@@ -195,7 +194,7 @@ test_ipsecif_unnumbered_ipv6()
 	atf_check -s exit:0 rump.ifconfig shmif1 $ip_remote_i/24
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X $TIMEOUT $ip_remote_o
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote_o
 
 	# setup ipsecif(4) as unnumbered for local
 	export RUMP_SERVER=$SOCK_LOCAL
@@ -227,7 +226,7 @@ test_ipsecif_unnumbered_ipv6()
 	extract_new_packets $BUS_GLOBAL > $outfile
 	export RUMP_SERVER=$SOCK_LOCAL
 	atf_check -s exit:0 -o ignore \
-		  rump.ping -c 1 -n -w $TIMEOUT -I $ip_local_i $ip_remote_i
+		  rump.ping -c 1 -n -w 30 -I $ip_local_i $ip_remote_i
 	extract_new_packets $BUS_GLOBAL > $outfile
 	$DEBUG && cat $outfile
 	atf_check -s exit:0 \

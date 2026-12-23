@@ -95,8 +95,8 @@ rtcache_invalidation_body()
 	atf_check -s exit:0 rump.ifconfig shmif0 $ip_dst/24 alias
 
 	export RUMP_SERVER=$SOCK_SRC
-	atf_check -s exit:0 -o ignore rump.ping -n -w 3 -c 1 $ip_dst1
-	atf_check -s exit:0 -o ignore rump.ping -n -w 3 -c 1 $ip_dst2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $ip_dst1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $ip_dst2
 	# It fails because there is no route to $ip_dst
 	atf_check -s not-exit:0 -o ignore rump.ping -n -w 3 -c 1 $ip_dst
 

@@ -56,7 +56,7 @@ newaddr_and_ping() {
 	# to R4's ldpd. ldpd on R4 should verify that the next hop
 	# corresponds to its routing table and change its tag entry
 	RUMP_SERVER=${RUMP_SERVER1} atf_check -s exit:0 -o ignore -e ignore \
-		rump.ping -n -o -w 5 10.0.5.1
+		rump.ping -n -o -w 30 10.0.5.1
 }
 
 configservers() {

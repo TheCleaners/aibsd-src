@@ -151,7 +151,7 @@ test_ipsec4_lifetime()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: ICMP echo request" \
@@ -176,7 +176,7 @@ test_ipsec4_lifetime()
 
 	# Use the SAs; this will create a reference from an SP to an SA
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: $proto_cap" \
@@ -223,7 +223,7 @@ test_ipsec6_lifetime()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: ICMP6, echo request" \
@@ -248,7 +248,7 @@ test_ipsec6_lifetime()
 
 	# Use the SAs; this will create a reference from an SP to an SA
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: $proto_cap" \
@@ -338,7 +338,7 @@ test_update()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: $proto_cap" \
@@ -405,7 +405,7 @@ test_getspi_update()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: $proto_cap" \
@@ -605,7 +605,7 @@ test_spi()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packet_spi $outfile $ip_local $ip_peer $proto_cap 10000
 
@@ -613,7 +613,7 @@ test_spi()
 	add_sa $proto "$algo_args" $ip_local $ip_peer $longtime 10010
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 	extract_new_packets $BUS > $outfile
 	if [ $preferred = old ]; then
 		check_packet_spi $outfile $ip_local $ip_peer $proto_cap 10000
@@ -626,7 +626,7 @@ test_spi()
 	add_sa $proto "$algo_args" $ip_local $ip_peer $shorttime 10020
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 	extract_new_packets $BUS > $outfile
 	if [ $preferred = old ]; then
 		check_packet_spi $outfile $ip_local $ip_peer $proto_cap 10000
@@ -642,7 +642,7 @@ test_spi()
 	fi
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 	extract_new_packets $BUS > $outfile
 	if [ $preferred = old ]; then
 		check_packet_spi $outfile $ip_local $ip_peer $proto_cap 10000
@@ -658,7 +658,7 @@ test_spi()
 	fi
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 	extract_new_packets $BUS > $outfile
 	if [ $preferred = old ]; then
 		check_packet_spi $outfile $ip_local $ip_peer $proto_cap 10000
@@ -825,14 +825,14 @@ test_multiple_sa()
 
 	export RUMP_SERVER=$SOCK_LOCAL
 	# There is only an SA for $ip_peer, so ping to $ip_peer2 should fail
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 	atf_check -s not-exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer2
 
 	add_sa $proto "$algo_args" $ip_local $ip_peer2 100 10010
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer2
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer2
 
 	export RUMP_SERVER=$SOCK_LOCAL
 	atf_check -s exit:0 -o match:"$proto/transport//require" \

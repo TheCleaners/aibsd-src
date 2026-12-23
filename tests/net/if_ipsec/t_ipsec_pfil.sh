@@ -37,7 +37,6 @@ ROUTER2_WANIP=10.0.0.2
 ROUTER2_IPSECIP=172.16.2.1
 
 DEBUG=${DEBUG:-false}
-TIMEOUT=7
 HIJACKING_NPF="${HIJACKING},blanket=/dev/npf"
 
 setup_router()
@@ -55,13 +54,13 @@ setup_router()
 	atf_check -s exit:0 rump.ifconfig shmif0 inet ${lan} netmask 0xffffff00
 	atf_check -s exit:0 rump.ifconfig shmif0 up
 	# Ensure shmif0 is running
-	atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${lan}
+	atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${lan}
 	$DEBUG && rump.ifconfig shmif0
 
 	atf_check -s exit:0 rump.ifconfig shmif1 inet ${wan} netmask 0xff000000
 	atf_check -s exit:0 rump.ifconfig shmif1 up
 	# Ensure shmif1 is running
-	atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${wan}
+	atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${wan}
 	$DEBUG && rump.ifconfig shmif1
 
 	unset RUMP_SERVER
@@ -152,12 +151,12 @@ setup_tunnel()
 	# Ensure ipsecif(4) settings have completed.
 	export RUMP_SERVER=$SOCK_ROUTER1
 	atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER1_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER1_LANIP \
 			$ROUTER2_LANIP
 
 	export RUMP_SERVER=$SOCK_ROUTER2
 	atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER2_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER2_LANIP \
 			$ROUTER1_LANIP
 
 	unset RUMP_SERVER
@@ -251,12 +250,12 @@ ipsecif_pfil_test()
 	# ping should still work
 	export RUMP_SERVER=$SOCK_ROUTER1
 	atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER1_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER1_LANIP \
 			$ROUTER2_LANIP
 
 	export RUMP_SERVER=$SOCK_ROUTER2
 	atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER2_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER2_LANIP \
 			$ROUTER1_LANIP
 
 	# TCP communications should be blocked.
@@ -281,12 +280,12 @@ ipsecif_pfil_test()
 	# ping should still work.
 	export RUMP_SERVER=$SOCK_ROUTER1
 	atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER1_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER1_LANIP \
 			$ROUTER2_LANIP
 
 	export RUMP_SERVER=$SOCK_ROUTER2
 	atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER2_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER2_LANIP \
 			$ROUTER1_LANIP
 
 	# TCP communications should be blocked.

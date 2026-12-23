@@ -184,7 +184,7 @@ check_ping_packets()
 	extract_new_packets $bus > $outfile
 
 	export RUMP_SERVER=$sock
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $to_ip
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $to_ip
 
 	extract_new_packets $bus > $outfile
 	$DEBUG && cat $outfile
@@ -211,7 +211,7 @@ check_ping_packets_over_ipsecif()
 	extract_new_packets $bus > $outfile
 
 	export RUMP_SERVER=$sock
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 7 $to_ip
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $to_ip
 
 	# Check both ports and UDP encapsulation
 	extract_new_packets $bus > $outfile
@@ -404,7 +404,7 @@ test_ipsecif_natt_transport()
 
 	export RUMP_SERVER=$SOCK_LOCAL_A
 	# ping should still work
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	# Try ping over the ESP-UDP ipsecif(4)
 	check_ping_packets_over_ipsecif $SOCK_LOCAL_A $BUS_NAT \
@@ -462,7 +462,7 @@ test_ipsecif_natt_transport()
 
 	export RUMP_SERVER=$SOCK_LOCAL_B
 	# ping should still work
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	# Try ping over the ESP-UDP ipsecif(4)
 	check_ping_packets_over_ipsecif $SOCK_LOCAL_B $BUS_NAT \

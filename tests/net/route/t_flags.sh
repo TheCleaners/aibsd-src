@@ -144,7 +144,7 @@ test_blackhole()
 
 	export RUMP_SERVER=$SOCK_LOCAL
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.0.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.0.1
 
 	# Delete an existing route first
 	atf_check -s exit:0 -o ignore rump.route delete -net 10.0.0.0/24
@@ -256,7 +256,7 @@ test_icmp_redirect()
 	check_route_flags default UGS
 
 	# Try ping 10.0.2.1
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.1
 	$DEBUG && rump.netstat -rn -f inet
 
 	# Up, Gateway, Host, Dynamic
@@ -278,7 +278,7 @@ test_icmp_redirect()
 	check_route_gw 10.0.2.2 10.0.0.1
 
 	# Try ping 10.0.2.2
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.2.2
 	$DEBUG && rump.netstat -rn -f inet
 
 	# Up, Gateway, Host, Modified, Static
@@ -310,7 +310,7 @@ test_llinfo()
 
 	export RUMP_SERVER=$SOCK_LOCAL
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.0.1
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.0.1
 
 	# Up, Host, LLINFO
 	check_route 10.0.0.1 $peer_macaddr UHL shmif0

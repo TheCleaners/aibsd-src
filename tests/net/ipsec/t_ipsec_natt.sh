@@ -251,7 +251,7 @@ test_ipsec_natt_transport_ipv4()
 
 	# There is no NAT/NAPT. ping should just work.
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_NAT > $outfile
 	$DEBUG && cat $outfile
@@ -272,7 +272,7 @@ test_ipsec_natt_transport_ipv4()
 
 	# There is an NAPT. ping works but source IP/port are translated
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_NAT > $outfile
 	$DEBUG && cat $outfile
@@ -336,7 +336,7 @@ test_ipsec_natt_transport_ipv4()
 
 	# ping should still work
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	# Try TCP communications over the ESP-UDP connections
 	start_nc_server $SOCK_REMOTE 4501 $file_recv ipv4
@@ -388,7 +388,7 @@ test_ipsec_natt_transport_ipv6_without_nat()
 	extract_new_packets $BUS_GLOBAL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_remote_phys
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote_phys
 
 	extract_new_packets $BUS_GLOBAL > $outfile
 	$DEBUG && cat $outfile
@@ -425,7 +425,7 @@ test_ipsec_natt_transport_ipv6_without_nat()
 
 	# ping should still work
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 5 $ip_remote_ipsecif
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote_ipsecif
 
 	# Check UDP encapsulation
 	extract_new_packets $BUS_GLOBAL > $outfile

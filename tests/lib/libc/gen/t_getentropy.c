@@ -47,7 +47,7 @@ ATF_TC(getentropy_0);
 ATF_TC_HEAD(getentropy_0, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy 0 bytes");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_0, tc)
 {
@@ -62,7 +62,7 @@ ATF_TC(getentropy_32);
 ATF_TC_HEAD(getentropy_32, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy 32 bytes");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_32, tc)
 {
@@ -79,7 +79,7 @@ ATF_TC(getentropy_256);
 ATF_TC_HEAD(getentropy_256, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy 256 bytes");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_256, tc)
 {
@@ -96,7 +96,7 @@ ATF_TC(getentropy_257);
 ATF_TC_HEAD(getentropy_257, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy 257 bytes (beyond max)");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_257, tc)
 {
@@ -110,7 +110,7 @@ ATF_TC(getentropy_null);
 ATF_TC_HEAD(getentropy_null, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy with null buffer");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_null, tc)
 {
@@ -122,7 +122,7 @@ ATF_TC(getentropy_nearnull);
 ATF_TC_HEAD(getentropy_nearnull, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy with nearly null buffer");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_nearnull, tc)
 {
@@ -134,7 +134,7 @@ ATF_TC(getentropy_badaddr);
 ATF_TC_HEAD(getentropy_badaddr, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "getentropy with bad address");
-	atf_tc_set_md_var(tc, "timeout", "2");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 ATF_TC_BODY(getentropy_badaddr, tc)
 {

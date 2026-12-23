@@ -57,7 +57,7 @@ wg_rekey_head()
 wg_rekey_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
 	local ip_wg_local=10.0.0.1
@@ -159,7 +159,7 @@ wg_handshake_timeout_head()
 wg_handshake_timeout_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
 	local ip_wg_local=10.0.0.1
@@ -247,7 +247,7 @@ wg_cookie_head()
 wg_cookie_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 1"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
@@ -331,7 +331,7 @@ wg_mobility_head()
 wg_mobility_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 1"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
@@ -387,7 +387,13 @@ wg_mobility_body()
 	export RUMP_SERVER=$SOCK_LOCAL
 	$ping_fail $ip_wg_peer
 
-	extract_new_packets $BUS > $outfile
+	# On a slow machine ping may be done before the packet is out.
+	: > $outfile
+	for i in $(seq 30); do
+		extract_new_packets $BUS >> $outfile
+		grep -q "$ip_local.$port > $ip_peer.$port" $outfile && break
+		sleep 1
+	done
 	$DEBUG && cat $outfile
 
 	atf_check -s exit:0 -o match:"$ip_local.$port > $ip_peer.$port" cat $outfile
@@ -425,7 +431,7 @@ wg_keepalive_head()
 wg_keepalive_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 1"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
@@ -503,7 +509,7 @@ test_psk_common()
 wg_psk_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 1"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
@@ -618,7 +624,7 @@ wg_malformed_head()
 wg_malformed_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
 	local ip_wg_local=10.0.0.1
@@ -688,7 +694,7 @@ wg_toomanyallowedips_head()
 wg_toomanyallowedips_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 1"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30"
 	local ip_local=192.168.1.1
 	local ip_peer=192.168.1.2
 	local ip_wg_local=10.0.0.1

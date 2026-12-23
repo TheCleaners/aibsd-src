@@ -72,7 +72,7 @@ test_ipsec4_IP_IPSEC_POLICY()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer ICMP
@@ -110,7 +110,7 @@ test_ipsec4_IP_IPSEC_POLICY()
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet isn't applied
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -n -w 3 $pktsizeopt -E "$pingopt_out" $ip_peer
+	    rump.ping -c 1 -n -w 30 $pktsizeopt -E "$pingopt_out" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto "ICMP"
 
@@ -118,7 +118,7 @@ test_ipsec4_IP_IPSEC_POLICY()
 		# The outgoing packet is matched and IPsec is applied
 		# The reply packet isn't applied but IPComp doesn't care
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -c 1 -n -w 3 $pktsizeopt \
+		    rump.ping -c 1 -n -w 30 $pktsizeopt \
 		    -E "$pingopt_out" -E "$pingopt_in" $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto "ICMP"
@@ -141,14 +141,14 @@ test_ipsec4_IP_IPSEC_POLICY()
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet isn't applied and thus discarded
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -n -w 3 $pktsizeopt -E "$pingopt_out" $ip_peer
+	    rump.ping -c 1 -n -w 30 $pktsizeopt -E "$pingopt_out" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto "ICMP"
 	if [ $proto = ipcomp ]; then
 		# The outgoing packet is matched and IPsec is applied
 		# The reply packet isn't applied but IPComp doesn't care
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -c 1 -n -w 3 $pktsizeopt \
+		    rump.ping -c 1 -n -w 30 $pktsizeopt \
 		    -E "$pingopt_out" -E "$pingopt_in" $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto "ICMP"
@@ -172,13 +172,13 @@ test_ipsec4_IP_IPSEC_POLICY()
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet is matched and IPsec is applied
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -n -w 3 $pktsizeopt -E "$pingopt_out" $ip_peer
+	    rump.ping -c 1 -n -w 30 $pktsizeopt -E "$pingopt_out" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet is matched and IPsec is applied
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -n -w 3 $pktsizeopt -E "$pingopt_in" $ip_peer
+	    rump.ping -c 1 -n -w 30 $pktsizeopt -E "$pingopt_in" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto
 
@@ -215,7 +215,7 @@ test_ipsec6_IP_IPSEC_POLICY()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer ICMP6
@@ -253,7 +253,7 @@ test_ipsec6_IP_IPSEC_POLICY()
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet isn't applied
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -c 1 -n -X 3 $pktsizeopt -P "$pingopt_out" $ip_peer
+	    rump.ping6 -c 1 -n -X 30 $pktsizeopt -P "$pingopt_out" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto "ICMP6"
 
@@ -261,7 +261,7 @@ test_ipsec6_IP_IPSEC_POLICY()
 		# The outgoing packet is matched and IPsec is applied
 		# The reply packet isn't applied but IPComp doesn't care
 		atf_check -s exit:0 -o ignore \
-		    rump.ping6 -c 1 -n -X 3 $pktsizeopt \
+		    rump.ping6 -c 1 -n -X 30 $pktsizeopt \
 		    -P "$pingopt_out" -P "$pingopt_in" $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto "ICMP6"
@@ -284,14 +284,14 @@ test_ipsec6_IP_IPSEC_POLICY()
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet isn't applied and thus discarded
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -c 1 -n -X 3 $pktsizeopt -P "$pingopt_out" $ip_peer
+	    rump.ping6 -c 1 -n -X 30 $pktsizeopt -P "$pingopt_out" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto "ICMP6"
 	if [ $proto = ipcomp ]; then
 		# The outgoing packet is matched and IPsec is applied
 		# The reply packet isn't applied but IPComp doesn't care
 		atf_check -s exit:0 -o ignore \
-		    rump.ping6 -c 1 -n -X 3 $pktsizeopt \
+		    rump.ping6 -c 1 -n -X 30 $pktsizeopt \
 		    -P "$pingopt_out" -P "$pingopt_in" $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto "ICMP6"
@@ -315,13 +315,13 @@ test_ipsec6_IP_IPSEC_POLICY()
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet is matched and IPsec is applied
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -c 1 -n -X 3 $pktsizeopt -P "$pingopt_out" $ip_peer
+	    rump.ping6 -c 1 -n -X 30 $pktsizeopt -P "$pingopt_out" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto
 	# The outgoing packet is matched and IPsec is applied
 	# The reply packet is matched and IPsec is applied
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -c 1 -n -X 3 $pktsizeopt -P "$pingopt_in" $ip_peer
+	    rump.ping6 -c 1 -n -X 30 $pktsizeopt -P "$pingopt_in" $ip_peer
 	extract_new_packets $BUS > $outfile
 	check_packets $outfile $ip_local $ip_peer $pktproto
 

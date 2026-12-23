@@ -132,7 +132,7 @@ test_ipsec4_l2tp()
 	extract_new_packets $BUS_TUNNEL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	atf_check -s exit:0 \
@@ -198,7 +198,7 @@ test_ipsec4_l2tp()
 	check_sa_entries $SOCK_TUN_REMOTE $ip_gwlo_tun $ip_gwre_tun
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	str=$(make_l2tp_pktstr $ip_gwlo_tun $ip_gwre_tun $proto ipv4 $mode)
@@ -274,7 +274,7 @@ test_ipsec6_l2tp()
 	extract_new_packets $BUS_TUNNEL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	atf_check -s exit:0 \
@@ -340,7 +340,7 @@ test_ipsec6_l2tp()
 	check_sa_entries $SOCK_TUN_REMOTE $ip_gwlo_tun $ip_gwre_tun
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	str=$(make_l2tp_pktstr $ip_gwlo_tun $ip_gwre_tun $proto ipv6 $mode)

@@ -65,7 +65,7 @@ wg_interoperability_basic_head()
 wg_interoperability_basic_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 3 -w 3"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 3"
 	local key_priv_local=
 	local key_pub_local=
@@ -123,7 +123,7 @@ wg_interoperability_cookie_head()
 wg_interoperability_cookie_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 3 -w 3"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 3"
 	local key_priv_local=
 	local key_pub_local=

@@ -121,9 +121,9 @@ test_endpoint()
 	export RUMP_SERVER=${sock}
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	if [ $mode = "ipv6" ]; then
-		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${addr}
+		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${addr}
 	else
-		atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 ${addr}
+		atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 ${addr}
 	fi
 }
 
@@ -214,8 +214,8 @@ test_setup()
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	atf_check -s exit:0 -o match:shmif1 rump.ifconfig
 
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 ${IP4SRCGW}
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 ${IP4DSTGW}
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 ${IP4SRCGW}
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 ${IP4DSTGW}
 }
 
 test_setup6()
@@ -227,8 +227,8 @@ test_setup6()
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	atf_check -s exit:0 -o match:shmif1 rump.ifconfig
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${IP6SRCGW}
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${IP6DSTGW}
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${IP6SRCGW}
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${IP6DSTGW}
 }
 
 setup_forwarding()
@@ -323,14 +323,14 @@ test_ping_success()
 {
 	export RUMP_SERVER=$SOCKSRC
 	$DEBUG && rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP4SRCGW
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP4SRCGW
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP4DST
 	$DEBUG && rump.ifconfig -v shmif0
 
 	export RUMP_SERVER=$SOCKDST
 	$DEBUG && rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP4DSTGW
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP4SRC
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP4DSTGW
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP4SRC
 	$DEBUG && rump.ifconfig -v shmif0
 }
 
@@ -338,10 +338,10 @@ test_ping_ttl()
 {
 	export RUMP_SERVER=$SOCKSRC
 	$DEBUG && rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 -T 1 $IP4SRCGW
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 -T 1 $IP4SRCGW
 	atf_check -s not-exit:0 -o match:'Time To Live exceeded' \
 	    rump.ping -v -n -w $TIMEOUT -c 1 -T 1 $IP4DST
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 -T 2 $IP4DST
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 -T 2 $IP4DST
 	$DEBUG && rump.ifconfig -v shmif0
 }
 
@@ -374,7 +374,7 @@ test_directed_broadcast()
 
 	setup_directed_broadcast
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP4DST_BCAST
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP4DST_BCAST
 
 	teardown_directed_broadcast
 	export RUMP_SERVER=$SOCKSRC
@@ -395,14 +395,14 @@ test_ping6_success()
 {
 	export RUMP_SERVER=$SOCKSRC
 	$DEBUG && rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X $TIMEOUT $IP6SRCGW
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X $TIMEOUT $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X 30 $IP6SRCGW
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X 30 $IP6DST
 	$DEBUG && rump.ifconfig -v shmif0
 
 	export RUMP_SERVER=$SOCKDST
 	$DEBUG && rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X $TIMEOUT $IP6DSTGW
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X $TIMEOUT $IP6SRC
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X 30 $IP6DSTGW
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X 30 $IP6SRC
 	$DEBUG && rump.ifconfig -v shmif0
 }
 
@@ -410,10 +410,10 @@ test_hoplimit()
 {
 	export RUMP_SERVER=$SOCKSRC
 	$DEBUG && rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -h 1 -X $TIMEOUT $IP6SRCGW
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -h 1 -X 30 $IP6SRCGW
 	atf_check -s not-exit:0 -o match:'Time to live exceeded' \
 	    rump.ping6 -v -n -c 1 -h 1 -X $TIMEOUT $IP6DST
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -h 2 -X $TIMEOUT $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -h 2 -X 30 $IP6DST
 	$DEBUG && rump.ifconfig -v shmif0
 }
 

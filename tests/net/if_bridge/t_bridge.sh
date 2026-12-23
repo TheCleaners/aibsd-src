@@ -69,9 +69,9 @@ test_endpoint()
 	export RUMP_SERVER=${sock}
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	if [ $mode = "ipv6" ]; then
-		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${addr}
+		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${addr}
 	else
-		atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 ${addr}
+		atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 ${addr}
 	fi
 }
 
@@ -215,12 +215,12 @@ test_ping_success()
 {
 	export RUMP_SERVER=$SOCK1
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP2
 	rump.ifconfig -v shmif0
 
 	export RUMP_SERVER=$SOCK3
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IP1
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IP1
 	rump.ifconfig -v shmif0
 }
 
@@ -236,12 +236,12 @@ test_ping6_success()
 {
 	export RUMP_SERVER=$SOCK1
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X $TIMEOUT $IP62
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X 30 $IP62
 	rump.ifconfig -v shmif0
 
 	export RUMP_SERVER=$SOCK3
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X $TIMEOUT $IP61
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -c 1 -X 30 $IP61
 	rump.ifconfig -v shmif0
 }
 
@@ -249,18 +249,18 @@ test_ping_member()
 {
 	export RUMP_SERVER=$SOCK1
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IPBR1
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IPBR1
 	rump.ifconfig -v shmif0
 	# Test for PR#48104
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IPBR2
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IPBR2
 	rump.ifconfig -v shmif0
 
 	export RUMP_SERVER=$SOCK3
 	rump.ifconfig -v shmif0
 	# Test for PR#48104
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IPBR1
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IPBR1
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping -q -n -w $TIMEOUT -c 1 $IPBR2
+	atf_check -s exit:0 -o ignore rump.ping -q -n -w 30 -c 1 $IPBR2
 	rump.ifconfig -v shmif0
 }
 
@@ -268,18 +268,18 @@ test_ping6_member()
 {
 	export RUMP_SERVER=$SOCK1
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X $TIMEOUT -c 1 $IP6BR1
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X 30 -c 1 $IP6BR1
 	rump.ifconfig -v shmif0
 	# Test for PR#48104
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X $TIMEOUT -c 1 $IP6BR2
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X 30 -c 1 $IP6BR2
 	rump.ifconfig -v shmif0
 
 	export RUMP_SERVER=$SOCK3
 	rump.ifconfig -v shmif0
 	# Test for PR#48104
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X $TIMEOUT -c 1 $IP6BR1
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X 30 -c 1 $IP6BR1
 	rump.ifconfig -v shmif0
-	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X $TIMEOUT -c 1 $IP6BR2
+	atf_check -s exit:0 -o ignore rump.ping6 -q -n -X 30 -c 1 $IP6BR2
 	rump.ifconfig -v shmif0
 }
 

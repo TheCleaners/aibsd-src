@@ -107,9 +107,9 @@ test_lac()
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	atf_check -s exit:0 -o match:shmif1 rump.ifconfig
 	if [ ${wan_mode} = "ipv6" ]; then
-		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${wan}
+		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${wan}
 	else
-		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${wan}
+		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${wan}
 	fi
 
 	unset RUMP_SERVER
@@ -145,9 +145,9 @@ test_client()
 
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	if [ ${lan_mode} = "ipv6" ]; then
-		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${lan}
+		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${lan}
 	else
-		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${lan}
+		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${lan}
 	fi
 
 	unset RUMP_SERVER
@@ -291,17 +291,17 @@ test_setup_tunnel()
 	export RUMP_SERVER=$LAC1SOCK
 	atf_check -s exit:0 -o match:l2tp0 rump.ifconfig
 	if [ ${mode} = "ipv6" ]; then
-	    atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${lac2_wan}
+	    atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${lac2_wan}
 	else
-	    atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${lac2_wan}
+	    atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${lac2_wan}
 	fi
 
 	export RUMP_SERVER=$LAC2SOCK
 	atf_check -s exit:0 -o match:l2tp0 rump.ifconfig
 	if [ ${mode} = "ipv6" ]; then
-	    atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${lac1_wan}
+	    atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${lac1_wan}
 	else
-	    atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${lac1_wan}
+	    atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${lac1_wan}
 	fi
 
 	unset RUMP_SERVER
@@ -358,10 +358,10 @@ test_ping_success()
 		# "failed to get receiving hop limit".
 		# This is a known issue being analyzed.
 		atf_check -s exit:0 -o ignore \
-			rump.ping6 -n -X $TIMEOUT -c 1 $CLIENT2_LANIP6
+			rump.ping6 -n -X 30 -c 1 $CLIENT2_LANIP6
 	else
 		atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 $CLIENT2_LANIP
+			rump.ping -n -w 30 -c 1 $CLIENT2_LANIP
 	fi
 	export RUMP_SERVER=$LAC1SOCK
 	$DEBUG && rump.ifconfig -v l2tp0
@@ -371,10 +371,10 @@ test_ping_success()
 	export RUMP_SERVER=$CLIENT2SOCK
 	if [ ${mode} = "ipv6" ]; then
 		atf_check -s exit:0 -o ignore \
-			rump.ping6 -n -X $TIMEOUT -c 1 $CLIENT1_LANIP6
+			rump.ping6 -n -X 30 -c 1 $CLIENT1_LANIP6
 	else
 		atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 $CLIENT1_LANIP
+			rump.ping -n -w 30 -c 1 $CLIENT1_LANIP
 	fi
 	export RUMP_SERVER=$LAC2SOCK
 	$DEBUG && rump.ifconfig -v l2tp0

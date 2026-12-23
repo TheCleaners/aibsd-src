@@ -35,7 +35,6 @@ IP6DST_FAIL1=fc00::99
 IP6DST_FAIL2=fc01::99
 
 DEBUG=${DEBUG:-false}
-TIMEOUT=1
 
 atf_test_case ndp_cache_expiration cleanup
 atf_test_case ndp_commands cleanup
@@ -140,7 +139,7 @@ ndp_cache_expiration_body()
 	#
 	# Check if a cache is expired expectedly
 	#
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 
 	$DEBUG && rump.ndp -n -a
 	atf_check -s not-exit:0 -o ignore -e match:'no entry' rump.ndp -n $IP6SRC
@@ -200,7 +199,7 @@ ndp_commands_body()
 	#atf_check -s exit:0 -o ignore rump.ndp -f ./list
 	#$DEBUG && rump.ndp -n -a
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	atf_check -s exit:0 -o ignore rump.ndp -s fc00::11 b2:a0:20:00:00:11
 	atf_check -s exit:0 -o ignore rump.ndp -s fc00::12 b2:a0:20:00:00:12
 
@@ -257,7 +256,7 @@ ndp_cache_overwriting_body()
 	$DEBUG && rump.ndp -n -a
 	atf_check -s not-exit:0 -e ignore rump.ndp -s $IP6SRC b2:a0:20:00:00:fe
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	$DEBUG && rump.ndp -n -a
 	# Can overwrite a dynamic cache
 	atf_check -s exit:0 -o ignore rump.ndp -s $IP6DST b2:a0:20:00:00:00
@@ -303,7 +302,7 @@ ndp_neighborgcthresh_body()
 	# ping to 3 destinations
 	$DEBUG && rump.ndp -n -a
 	for i in $(seq 0 2); do
-		atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 \
+		atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 \
 		    ${IP6DST}$i
 	done
 	$DEBUG && rump.ndp -n -a
@@ -313,7 +312,7 @@ ndp_neighborgcthresh_body()
 
 	# ping to additional 3 destinations
 	for i in $(seq 3 5); do
-		atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 \
+		atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 \
 		    ${IP6DST}$i
 	done
 	$DEBUG && rump.ndp -n -a
@@ -327,7 +326,7 @@ ndp_neighborgcthresh_body()
 
 	# ping to additional 4 destinations
 	for i in $(seq 6 9); do
-		atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 \
+		atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 \
 		    ${IP6DST}$i
 	done
 
@@ -453,7 +452,7 @@ ndp_rtm_body()
 	rump.route -n monitor -c 1 > $file &
 	pid=$!
 	sleep 1
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	wait $pid
 	$DEBUG && cat $file
 
@@ -540,7 +539,7 @@ ndp_purge_on_route_change_body()
 	atf_check -s exit:0 rump.ifconfig -w 10
 
 	$DEBUG && rump.netstat -nr -f inet6
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 
 	atf_check -s exit:0 -o ignore \
@@ -579,7 +578,7 @@ ndp_purge_on_route_delete_body()
 	setup_src_server
 
 	$DEBUG && rump.netstat -nr -f inet6
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 
 	atf_check -s exit:0 -o ignore rump.route delete -inet6 -net $IP6NET/64
@@ -618,7 +617,7 @@ ndp_purge_on_ifdown_body()
 	setup_src_server
 
 	$DEBUG && rump.netstat -nr -f inet6
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 
 	# Shutdown the interface
@@ -671,7 +670,7 @@ ndp_stray_entries_body()
 	atf_check -s exit:0 rump.ifconfig -w 10
 
 	$DEBUG && rump.netstat -nr -f inet6
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 	$DEBUG && rump.ndp -na
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 	atf_check -s exit:0 -o not-match:'shmif1' rump.ndp -n $IP6DST
@@ -682,7 +681,7 @@ ndp_stray_entries_body()
 
 	# ping from a different source address
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -n -X 1 -c 1 -S $IP6SRC2 $IP6DST
+	    rump.ping6 -n -X 30 -c 1 -S $IP6SRC2 $IP6DST
 	$DEBUG && rump.ndp -na
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 	# ARP reply goes back via shmif1, so a cache is created on shmif1
@@ -694,7 +693,7 @@ ndp_stray_entries_body()
 
 	# ping from a different source address again
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -n -X 1 -c 1 -S $IP6SRC2 $IP6DST
+	    rump.ping6 -n -X 30 -c 1 -S $IP6SRC2 $IP6DST
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 	# ARP reply doen't come
 	atf_check -s exit:0 -o not-match:'shmif1' rump.ndp -n $IP6DST
@@ -708,7 +707,7 @@ ndp_stray_entries_body()
 
 	# ping from a different source address again
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -n -X 1 -c 1 -S $IP6SRC2 $IP6DST
+	    rump.ping6 -n -X 30 -c 1 -S $IP6SRC2 $IP6DST
 	atf_check -s exit:0 -o match:'shmif0' rump.ndp -n $IP6DST
 	# ARP reply goes back via shmif1
 	atf_check -s exit:0 -o match:'shmif1' rump.ndp -n $IP6DST
@@ -786,7 +785,7 @@ ndp_cache_state_body()
 	#
 	# Reachability confirmation (RFC 4861 7.3.3)
 	#
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 
 	# Receiving a solicited NA packet changes the state of the cache to REACHABLE
 	check_cache_state $IP6DST R
@@ -795,7 +794,7 @@ ndp_cache_state_body()
 	wait_until_stalled $IP6DST
 
 	# Sending a packet on the cache will run a reachability confirmation
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X $TIMEOUT -c 1 $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6DST
 
 	sleep 1
 

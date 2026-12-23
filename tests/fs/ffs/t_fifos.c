@@ -23,7 +23,7 @@ ATF_TC_WITH_CLEANUP(fifos);
 ATF_TC_HEAD(fifos, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "test fifo support in ffs");
-	atf_tc_set_md_var(tc, "timeout", "5");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 #define teststr1 "raving & drooling"

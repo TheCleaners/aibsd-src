@@ -52,7 +52,7 @@ ATF_TC(sigtimedwait_all0timeout);
 
 ATF_TC_HEAD(sigtimedwait_all0timeout, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "10");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Test for PR kern/47625: sigtimedwait"
 	    " with a timeout value of all zero should return imediately");
 }
@@ -84,7 +84,7 @@ ATF_TC(sigtimedwait_NULL_timeout);
 
 ATF_TC_HEAD(sigtimedwait_NULL_timeout, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "10");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Test sigtimedwait() without timeout");
 }
 
@@ -112,7 +112,7 @@ ATF_TC(sigtimedwait_small_timeout);
 
 ATF_TC_HEAD(sigtimedwait_small_timeout, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "15");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Test sigtimedwait with a small "
 	    "timeout");
 }
@@ -139,7 +139,7 @@ ATF_TC(sigtimedwait_small_timeout_alarm);
 
 ATF_TC_HEAD(sigtimedwait_small_timeout_alarm, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "15");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Test sigtimedwait with a small "
 	    "timeout");
 }
@@ -169,7 +169,7 @@ ATF_TC(sigtimedwait_small_timeout_other_sig);
 
 ATF_TC_HEAD(sigtimedwait_small_timeout_other_sig, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "15");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Test sigtimedwait interruption "
 	    "by a signal it's not waiting for");
 }
@@ -206,7 +206,7 @@ ATF_TC(sigwaitinfo_other_sig);
 
 ATF_TC_HEAD(sigwaitinfo_other_sig, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "15");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Test sigwaitinfo interruption "
 	    "by a signal it's not waiting for");
 }

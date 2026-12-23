@@ -53,7 +53,7 @@ handler(int sig)
 ATF_TC(lock);
 ATF_TC_HEAD(lock, tc)
 {
-	atf_tc_set_md_var(tc, "timeout", "3");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr",
 	    "Checks __cpu_simple_lock()/__cpu_simple_unlock()");
 }

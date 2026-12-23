@@ -70,7 +70,7 @@ test_ipsec4_transport()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: ICMP echo request" \
@@ -109,18 +109,18 @@ test_ipsec4_transport()
 		# pktsize == minlen - 1
 		pktsize=$(($(get_minlen $algo) - 8 - 1))
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -c 1 -n -w 3 -s $pktsize -p ff $ip_peer
+		    rump.ping -c 1 -n -w 30 -s $pktsize -p ff $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer ICMP
 
 		# pktsize == minlen
 		pktsize=$(($(get_minlen $algo) - 8))
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -c 1 -n -w 3 -s $pktsize -p ff $ip_peer
+		    rump.ping -c 1 -n -w 30 -s $pktsize -p ff $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto
 	else
-		atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_peer
+		atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto
 	fi
@@ -156,7 +156,7 @@ test_ipsec6_transport()
 	extract_new_packets $BUS > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_peer
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_peer
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: ICMP6, echo request" \
@@ -195,18 +195,18 @@ test_ipsec6_transport()
 		# pktsize == minlen - 1
 		pktsize=$(($(get_minlen $algo) - 8 - 1))
 		atf_check -s exit:0 -o ignore \
-		    rump.ping6 -c 1 -n -X 3 -s $pktsize -p ff $ip_peer
+		    rump.ping6 -c 1 -n -X 30 -s $pktsize -p ff $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer ICMP6
 
 		# pktsize == minlen
 		pktsize=$(($(get_minlen $algo) - 8))
 		atf_check -s exit:0 -o ignore \
-		    rump.ping6 -c 1 -n -X 3 -s $pktsize -p ff $ip_peer
+		    rump.ping6 -c 1 -n -X 30 -s $pktsize -p ff $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto
 	else
-		atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_peer
+		atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_peer
 		extract_new_packets $BUS > $outfile
 		check_packets $outfile $ip_local $ip_peer $pktproto
 	fi

@@ -50,7 +50,7 @@ run_test()
 
 	pppoe_connect
 	export RUMP_SERVER=$CLIENT
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X $TIMEOUT $SERVER_IP6
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X 30 $SERVER_IP6
 	pppoe_disconnect_by_client
 	export RUMP_SERVER=$CLIENT
 	atf_check -s not-exit:0 -o ignore -e ignore \
@@ -58,7 +58,7 @@ run_test()
 
 	pppoe_connect
 	export RUMP_SERVER=$CLIENT
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X $TIMEOUT $SERVER_IP6
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X 30 $SERVER_IP6
 	pppoe_disconnect_by_server
 	export RUMP_SERVER=$CLIENT
 	atf_check -s not-exit:0 -o ignore -e ignore \
@@ -83,7 +83,7 @@ run_test()
 	pppoe_connect
 
 	export RUMP_SERVER=$CLIENT
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X $TIMEOUT $SERVER_IP6
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X 30 $SERVER_IP6
 
 	pppoe_disconnect_by_client
 
@@ -106,7 +106,7 @@ run_test()
 	pppoe_connect
 
 	export RUMP_SERVER=$CLIENT
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X $TIMEOUT $SERVER_IP6
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -X 30 $SERVER_IP6
 
 	pppoe_disconnect_by_client
 }

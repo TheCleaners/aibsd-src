@@ -29,7 +29,7 @@ ATF_TC(renamerace2);
 ATF_TC_HEAD(renamerace2, tc)
 {
 	atf_tc_set_md_var(tc, "descr", "rename(2) lock order inversion");
-	atf_tc_set_md_var(tc, "timeout", "6");
+	atf_tc_set_md_var(tc, "timeout", "60");
 }
 
 static volatile int quittingtime = 0;

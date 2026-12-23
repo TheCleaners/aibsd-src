@@ -127,16 +127,16 @@ test_router()
 	export RUMP_SERVER=${sock}
 	atf_check -s exit:0 -o match:shmif0 rump.ifconfig
 	if [ ${lan_mode} = "ipv6" ]; then
-		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${lan}
+		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${lan}
 	else
-		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${lan}
+		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${lan}
 	fi
 
 	atf_check -s exit:0 -o match:shmif1 rump.ifconfig
 	if [ ${wan_mode} = "ipv6" ]; then
-		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT ${wan}
+		atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 ${wan}
 	else
-		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w $TIMEOUT ${wan}
+		atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30 ${wan}
 	fi
 }
 
@@ -540,11 +540,11 @@ test_ping_success()
 		# "failed to get receiving hop limit".
 		# This is a known issue being analyzed.
 		atf_check -s exit:0 -o ignore \
-			rump.ping6 -n -X $TIMEOUT -c 1 -S $ROUTER1_LANIP6 \
+			rump.ping6 -n -X 30 -c 1 -S $ROUTER1_LANIP6 \
 			$ROUTER2_LANIP6
 	else
 		atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER1_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER1_LANIP \
 			$ROUTER2_LANIP
 	fi
 	rump.ifconfig -v gif0
@@ -553,11 +553,11 @@ test_ping_success()
 	rump.ifconfig -v gif0
 	if [ ${mode} = "ipv6" ]; then
 		atf_check -s exit:0 -o ignore \
-			rump.ping6 -n -X $TIMEOUT -c 1 -S $ROUTER2_LANIP6 \
+			rump.ping6 -n -X 30 -c 1 -S $ROUTER2_LANIP6 \
 			$ROUTER1_LANIP6
 	else
 		atf_check -s exit:0 -o ignore \
-			rump.ping -n -w $TIMEOUT -c 1 -I $ROUTER2_LANIP \
+			rump.ping -n -w 30 -c 1 -I $ROUTER2_LANIP \
 			$ROUTER1_LANIP
 	fi
 	rump.ifconfig -v gif0

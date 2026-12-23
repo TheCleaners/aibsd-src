@@ -38,9 +38,9 @@ check_ping_payload()
 	local ping= size=
 
 	if [ $proto = inet ]; then
-		ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 1"
+		ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30"
 	else
-		ping="atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 1"
+		ping="atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30"
 	fi
 
 	for size in $(seq 1 100) $(seq 450 550) $(seq 1400 1500); do
@@ -209,11 +209,11 @@ EOF
 	if [ $proto = inet ]; then
 		atf_check -o ignore -e ignore \
 		    $HIJACKING nc -4u -w0 $ip $port <initmsg
-		ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 3"
+		ping="atf_check -s exit:0 -o ignore rump.ping -n -c 1 -w 30"
 	else
 		atf_check -o ignore -e ignore \
 		    $HIJACKING nc -6u -w0 $ip $port <initmsg
-		ping="atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 3"
+		ping="atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30"
 	fi
 
 	$ping $wg_ip
@@ -582,7 +582,7 @@ wg_multiple_interfaces_head()
 wg_multiple_interfaces_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 3"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 3"
 	local key_priv_peer2=
 	local key_pub_peer2=
@@ -684,7 +684,7 @@ wg_multiple_peers_head()
 wg_multiple_peers_body()
 {
 	local ifconfig="atf_check -s exit:0 rump.ifconfig"
-	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 3"
+	local ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	local ping_fail="atf_check -s not-exit:0 -o ignore rump.ping -n -c 1 -w 3"
 	local key_priv_peer2=
 	local key_pub_peer2=

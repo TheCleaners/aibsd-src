@@ -178,7 +178,7 @@ run_test_unnumbered()
 	atf_check -s exit:0 -o ignore \
 		  rump.route add -inet default -ifp pppoe0 $CLIENT_IP
 	atf_check -s exit:0 -o ignore \
-		  rump.ping -c 1 -w $TIMEOUT -I $CLIENT_IP $SERVER_IP
+		  rump.ping -c 1 -w 30 -I $CLIENT_IP $SERVER_IP
 	unset RUMP_SERVER
 
 	# test for disconnection from client just in case

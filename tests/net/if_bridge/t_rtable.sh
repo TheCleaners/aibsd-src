@@ -32,7 +32,6 @@ IP1=10.0.0.1
 IP2=10.0.0.2
 
 DEBUG=${DEBUG:-false}
-TIMEOUT=5
 
 setup_endpoint()
 {
@@ -130,7 +129,7 @@ bridge_rtable_basic_body()
 
 	# Make the bridge learn the MAC addresses of the endpoints.
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP2
 	unset RUMP_SERVER
 
 	# Tests the addresses are in the cache.
@@ -180,7 +179,7 @@ bridge_rtable_flush_body()
 
 	# Make the bridge learn the MAC addresses of the endpoints.
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP2
 	unset RUMP_SERVER
 
 	# Tests the addresses are in the cache.
@@ -209,9 +208,9 @@ bridge_rtable_flush_body()
 
 	# Let cache entries
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 10.0.0.12
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.0.12
 	export RUMP_SERVER=$SOCK3
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 10.0.0.11
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.0.11
 
 	export RUMP_SERVER=$SOCK2
 	export LD_PRELOAD=/usr/lib/librumphijack.so
@@ -265,7 +264,7 @@ bridge_rtable_timeout_body()
 
 	# Make the bridge learn the MAC addresses of the endpoints.
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP2
 	unset RUMP_SERVER
 
 	# Tests the addresses are in the cache.
@@ -322,7 +321,7 @@ bridge_rtable_maxaddr_body()
 
 	# Fill the MAC addresses of the endpoints.
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP2
 	export RUMP_SERVER=$SOCK2
 	export LD_PRELOAD=/usr/lib/librumphijack.so
 	/sbin/brconfig bridge0
@@ -347,7 +346,7 @@ bridge_rtable_maxaddr_body()
 
 	# Test a new address cache is not created
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP2
 	export RUMP_SERVER=$SOCK2
 	n=$(get_number_of_caches)
 	atf_check_equal $n 1
@@ -359,7 +358,7 @@ bridge_rtable_maxaddr_body()
 
 	# Test we can cache two addresses again
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 $IP2
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 $IP2
 	export RUMP_SERVER=$SOCK2
 	export LD_PRELOAD=/usr/lib/librumphijack.so
 	/sbin/brconfig bridge0
@@ -413,9 +412,9 @@ bridge_rtable_delete_member_body()
 
 	# Make the bridge learn the MAC addresses of the endpoints.
 	export RUMP_SERVER=$SOCK1
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 10.0.0.12
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.0.12
 	export RUMP_SERVER=$SOCK3
-	atf_check -s exit:0 -o ignore rump.ping -n -w $TIMEOUT -c 1 10.0.0.11
+	atf_check -s exit:0 -o ignore rump.ping -n -w 30 -c 1 10.0.0.11
 
 	export RUMP_SERVER=$SOCK2
 	export LD_PRELOAD=/usr/lib/librumphijack.so

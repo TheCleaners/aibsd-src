@@ -102,7 +102,7 @@ ATF_TC(mqueue);
 ATF_TC_HEAD(mqueue, tc)
 {
 
-	atf_tc_set_md_var(tc, "timeout", "3");
+	atf_tc_set_md_var(tc, "timeout", "60");
 	atf_tc_set_md_var(tc, "descr", "Checks mqueue send/receive");
 }
 

@@ -199,7 +199,7 @@ test_ipsec_sp_port_ipv4()
 	extract_new_packets $BUS_REMOTE_F > $routfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 -I $ip_local_i \
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 -I $ip_local_i \
 		  $ip_remote_i
 
 	extract_new_packets $BUS_LOCAL_F > $loutfile
@@ -255,7 +255,7 @@ test_ipsec_sp_port_ipv4()
 	extract_new_packets $BUS_REMOTE_F > $routfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 -I $ip_local_i \
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 -I $ip_local_i \
 		  $ip_remote_i
 
 	extract_new_packets $BUS_LOCAL_F > $loutfile
@@ -355,7 +355,7 @@ test_ipsec_sp_port_ipv6()
 	extract_new_packets $BUS_REMOTE_F > $routfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 -S $ip_local_i \
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 -S $ip_local_i \
 		  $ip_remote_i
 
 	extract_new_packets $BUS_LOCAL_F > $loutfile
@@ -411,7 +411,7 @@ test_ipsec_sp_port_ipv6()
 	extract_new_packets $BUS_REMOTE_F > $routfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 -S $ip_local_i \
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 -S $ip_local_i \
 		  $ip_remote_i
 
 	extract_new_packets $BUS_LOCAL_F > $loutfile

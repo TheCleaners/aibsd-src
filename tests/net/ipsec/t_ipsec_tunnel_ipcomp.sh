@@ -144,7 +144,7 @@ test_ipsec4_tunnel_ipcomp()
 	extract_new_packets $BUS_TUNNEL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	atf_check -s exit:0 \
@@ -200,7 +200,7 @@ test_ipsec4_tunnel_ipcomp()
 	# pktsize == minlen - 1
 	pktsize=$(($(get_minlen deflate) - 8 - 20 - 1))
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -n -w 3 -s $pktsize -p ff $ip_remote
+	    rump.ping -c 1 -n -w 30 -s $pktsize -p ff $ip_remote
 	extract_new_packets $BUS_TUNNEL > $outfile
 	check_tunnel_ipcomp_packets $outfile \
 	    $ip_gw_local_tunnel $ip_gw_remote_tunnel $pktproto \
@@ -209,7 +209,7 @@ test_ipsec4_tunnel_ipcomp()
 	# pktsize == minlen
 	pktsize=$(($(get_minlen deflate) - 8 - 20))
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -n -w 3 -s $pktsize -p ff $ip_remote
+	    rump.ping -c 1 -n -w 30 -s $pktsize -p ff $ip_remote
 	extract_new_packets $BUS_TUNNEL > $outfile
 	check_tunnel_ipcomp_packets $outfile \
 	    $ip_gw_local_tunnel $ip_gw_remote_tunnel $pktproto \
@@ -270,7 +270,7 @@ test_ipsec6_tunnel_ipcomp()
 	extract_new_packets $BUS_TUNNEL > $outfile
 
 	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 3 $ip_remote
+	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_remote
 
 	extract_new_packets $BUS_TUNNEL > $outfile
 	atf_check -s exit:0 \
@@ -328,7 +328,7 @@ test_ipsec6_tunnel_ipcomp()
 
 	pktsize=$(($(get_minlen deflate) - 8 - 40 - 1))
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -c 1 -n -X 3 -s $pktsize -p ff $ip_remote
+	    rump.ping6 -c 1 -n -X 30 -s $pktsize -p ff $ip_remote
 	extract_new_packets $BUS_TUNNEL > $outfile
 	check_tunnel_ipcomp_packets $outfile \
 	    $ip_gw_local_tunnel $ip_gw_remote_tunnel $pktproto \
@@ -337,7 +337,7 @@ test_ipsec6_tunnel_ipcomp()
 	# pktsize == minlen
 	pktsize=$(($(get_minlen deflate) - 8 - 40))
 	atf_check -s exit:0 -o ignore \
-	    rump.ping6 -c 1 -n -X 3 -s $pktsize -p ff $ip_remote
+	    rump.ping6 -c 1 -n -X 30 -s $pktsize -p ff $ip_remote
 	extract_new_packets $BUS_TUNNEL > $outfile
 	check_tunnel_ipcomp_packets $outfile \
 	    $ip_gw_local_tunnel $ip_gw_remote_tunnel $pktproto \

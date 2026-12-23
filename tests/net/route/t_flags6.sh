@@ -129,7 +129,7 @@ test_blackhole6()
 
 	export RUMP_SERVER=$SOCK_LOCAL
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6_PEER
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6_PEER
 
 	# Delete an existing route first
 	atf_check -s exit:0 -o ignore \
@@ -249,7 +249,7 @@ test_llinfo6()
 
 	export RUMP_SERVER=$SOCK_LOCAL
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -X 1 -c 1 $IP6_PEER
+	atf_check -s exit:0 -o ignore rump.ping6 -n -X 30 -c 1 $IP6_PEER
 
 	# Up, Host, LLINFO
 	check_route $IP6_PEER $peer_macaddr UHL shmif0

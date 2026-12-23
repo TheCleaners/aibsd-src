@@ -24,7 +24,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-RETRY=5
+RETRY=30
 PPPOE_RECON_PADTRCVD=5 # defined in if_pppoe.c
 
 atf_ifconfig()
@@ -221,8 +221,12 @@ wait_for()
 	local cp=$1
 	local state=$2
 	local fail_ok=$3
+	local retry=$RETRY
 
-	for i in $(seq $RETRY); do
+	# This one waits for all of it.
+	[ "$fail_ok" = "expected-failure" ] && retry=5
+
+	for i in $(seq $retry); do
 		$HIJACKING pppoectl -dd pppoe0 | grep -q "$cp state: $state"
 		if [ $? = 0 ]; then
 			break

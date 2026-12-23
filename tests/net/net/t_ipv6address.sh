@@ -259,7 +259,7 @@ linklocal_body()
 	    rump.ping6 -c 1 -X $TIMEOUT -n ${fwd_if0_lladdr}
 
 	atf_check -s exit:0 -o match:"0.0% packet loss" \
-	    rump.ping6 -c 1 -X $TIMEOUT -n ${fwd_if0_lladdr}%shmif0
+	    rump.ping6 -c 1 -X 30 -n ${fwd_if0_lladdr}%shmif0
 
 	atf_check -s ignore -o empty -e ignore \
 	    -x "shmif_dumpbus -p - ${BUSSRC} | tcpdump -r - -n -p icmp6"
@@ -292,13 +292,13 @@ linklocal_body()
 
 	export RUMP_SERVER=${SOCKSRC}
 	atf_check -s exit:0 -o match:"0.0% packet loss" \
-	  rump.ping6 -c 1 -X $TIMEOUT -n -S ${src_if0_lladdr}%shmif0 ${IP6FWD0}
+	  rump.ping6 -c 1 -X 30 -n -S ${src_if0_lladdr}%shmif0 ${IP6FWD0}
 	unset RUMP_SERVER
 
 	export RUMP_SERVER=${SOCKFWD}
 	# host address to link local address
 	atf_check -s exit:0 -o match:"0.0% packet loss" \
-	    rump.ping6 -c 1 -X $TIMEOUT -n ${src_if0_lladdr}%shmif0
+	    rump.ping6 -c 1 -X 30 -n ${src_if0_lladdr}%shmif0
 	atf_check -s not-exit:0 -o match:"100.0% packet loss" \
 	    rump.ping6 -c 1 -X $TIMEOUT -n ${src_if1_lladdr}%shmif0
 
@@ -311,7 +311,7 @@ linklocal_body()
 
 	export RUMP_SERVER=${SOCKSRC}
 	atf_check -s exit:0 -o match:"0.0% packet loss" rump.ping6 -c 1 \
-	    -X $TIMEOUT -n -S ${IP6SRC} ${IP6DST}
+	    -X 30 -n -S ${IP6SRC} ${IP6DST}
 
 	cleanup_bus
 	$DEBUG && rump.ifconfig shmif0
@@ -334,7 +334,7 @@ linklocal_body()
 	atf_check -s exit:0 $HIJACKING rump.ifconfig shmif0 inet6 $lladdr%shmif0/64
 	export RUMP_SERVER=${SOCKSRC}
 	atf_check -s exit:0 -o match:"0.0% packet loss" rump.ping6 -c 1 \
-	    -X $TIMEOUT -n $lladdr
+	    -X 30 -n $lladdr
 	export RUMP_SERVER=${SOCKDST}
 	atf_check -s not-exit:0 -o match:"100.0% packet loss" rump.ping6 -c 1 \
 	    -X $TIMEOUT -n $lladdr

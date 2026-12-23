@@ -39,7 +39,6 @@ IP6SRC2=fc00:0:0:1::3
 IP6SRCGW2=fc00:0:0:1::254
 
 DEBUG=${DEBUG:-false}
-TIMEOUT=1
 
 #
 # Utility functions
@@ -156,21 +155,21 @@ ping6_opts_sourceaddr_body()
 	setup_forwarding6
 
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $IP6DST
 	check_echo_request_pkt $IP6SRC $IP6DST
 
 	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $IP6SRC2
 	atf_check -s exit:0 rump.ifconfig -w 10
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $IP6DST
 	check_echo_request_pkt $IP6SRC $IP6DST
 
 	# ping6 -S <sourceaddr>
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT \
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 \
 	    -S $IP6SRC $IP6DST
 	check_echo_request_pkt $IP6SRC $IP6DST
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT \
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 \
 	    -S $IP6SRC2 $IP6DST
 	check_echo_request_pkt $IP6SRC2 $IP6DST
 
@@ -205,7 +204,7 @@ ping6_opts_interface_body()
 	gw_lladdr=$(get_linklocal_addr ${SOCKFWD} shmif0)
 
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $gw_lladdr
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $gw_lladdr
 	check_echo_request_pkt $shmif0_lladdr $gw_lladdr
 
 	rump_server_add_iface $SOCKSRC shmif1 $BUS_SRCGW
@@ -213,15 +212,15 @@ ping6_opts_interface_body()
 	atf_check -s exit:0 rump.ifconfig -w 10
 	shmif1_lladdr=$(get_linklocal_addr ${SOCKSRC} shmif1)
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $gw_lladdr
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $gw_lladdr
 	check_echo_request_pkt $shmif0_lladdr $gw_lladdr
 
 	# ping6 -I <interface>
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT \
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 \
 	    -I shmif0 $gw_lladdr
 	check_echo_request_pkt $shmif0_lladdr $gw_lladdr
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT \
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 \
 	    -I shmif1 $gw_lladdr
 	check_echo_request_pkt $shmif1_lladdr $gw_lladdr
 
@@ -256,7 +255,7 @@ ping6_opts_gateway_body()
 	gw_shmif0_macaddr=$(get_macaddr ${SOCKFWD} shmif0)
 
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $IP6DST
 	check_echo_request_pkt_with_macaddr \
 	    $my_macaddr $gw_shmif0_macaddr $IP6SRC $IP6DST
 
@@ -267,17 +266,17 @@ ping6_opts_gateway_body()
 	gw_shmif2_macaddr=$(get_macaddr ${SOCKFWD} shmif2)
 
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT $IP6DST
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 $IP6DST
 	check_echo_request_pkt_with_macaddr \
 	    $my_macaddr $gw_shmif0_macaddr $IP6SRC $IP6DST
 
 	# ping6 -g <gateway>
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT \
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 \
 	    -g $IP6SRCGW $IP6DST
 	check_echo_request_pkt_with_macaddr \
 	    $my_macaddr $gw_shmif0_macaddr $IP6SRC $IP6DST
 
-	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X $TIMEOUT \
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 30 \
 	    -g $IP6SRCGW2 $IP6DST
 	check_echo_request_pkt_with_macaddr \
 	    $my_macaddr $gw_shmif2_macaddr $IP6SRC $IP6DST

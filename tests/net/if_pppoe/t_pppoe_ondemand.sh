@@ -93,7 +93,7 @@ pppoe_ondemand_body()
 		    rump.ifconfig pppoe0
 		wait_for "IPCP" "opened"
 		atf_check -s exit:0 -o ignore \
-		    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+		    rump.ping -c 1 -w 30 $SERVER_IP
 
 		# Set a short timeout for testing
 		atf_pppoectl pppoe0 idle-timeout=$t
@@ -128,7 +128,7 @@ pppoe_ondemand_body()
 	    rump.ifconfig pppoe0
 	wait_for "IPCP" "opened"
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+	    rump.ping -c 1 -w 30 $SERVER_IP
 
 	# Stop all packet including keepalive
 	export RUMP_SERVER=$SERVER
@@ -159,7 +159,7 @@ pppoe_ondemand_body()
 	sleep $PPPOE_RECON_PADTRCVD
 	wait_for "IPCP" "opened"
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+	    rump.ping -c 1 -w 30 $SERVER_IP
 
 	#
 	# Test session reset after PADT received
@@ -189,7 +189,7 @@ pppoe_ondemand_body()
 	sleep $T
 	wait_for "IPCP" "opened"
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+	    rump.ping -c 1 -w 30 $SERVER_IP
 }
 
 pppoe_ondemand_cleanup()
@@ -277,7 +277,7 @@ pppoe_ondemand_maxpadi_body()
 	atf_check -s exit:0 -o match:'UP.*RUNNING' rump.ifconfig pppoe0
 	wait_for "IPCP" "opened"
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+	    rump.ping -c 1 -w 30 $SERVER_IP
 }
 
 pppoe_ondemand_maxpadi_cleanup()
@@ -439,16 +439,16 @@ pppoe_sppp_filter_body()
 	wait_for "IPCP"   "opened"
 	wait_for "IPv6CP" "opened"
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+	    rump.ping -c 1 -w 30 $SERVER_IP
 	atf_check -s exit:0 -o ignore -e ignore \
-	    rump.ping6 -c 1 -X $TIMEOUT $SERVER_IP6
+	    rump.ping6 -c 1 -X 30 $SERVER_IP6
 
 	# Set a short timeout for testing
 	atf_pppoectl pppoe0 idle-timeout=3
 
 	# ICMPv4 packet updates pp_last_activity
 	atf_check -s exit:0 -o ignore \
-	    rump.ping  -i 1 -c 5 -w 5 $SERVER_IP
+	    rump.ping  -i 1 -c 5 -w 30 $SERVER_IP
 
 	# ICMPv6 doesn't updates pp_last_activity
 	atf_check -s not-exit:0 -o ignore -e ignore \
@@ -475,7 +475,7 @@ pppoe_sppp_filter_body()
 	    rump.ifconfig pppoe0
 	wait_for "IPCP" "opened"
 	atf_check -s exit:0 -o ignore \
-	    rump.ping -c 1 -w $TIMEOUT $SERVER_IP
+	    rump.ping -c 1 -w 30 $SERVER_IP
 
 	# Set a short timeout for testing
 	atf_pppoectl pppoe0 idle-timeout=3

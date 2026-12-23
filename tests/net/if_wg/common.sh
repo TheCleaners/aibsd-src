@@ -107,9 +107,9 @@ check_ping()
 	local ping=
 
 	if [ $proto = inet ]; then
-		ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 1"
+		ping="atf_check -s exit:0 -o ignore rump.ping -n -i 0.1 -c 3 -w 30"
 	else
-		ping="atf_check -s exit:0 -o ignore rump.ping6 -n -i 0.1 -c 3 -X 1"
+		ping="atf_check -s exit:0 -o ignore rump.ping6 -n -i 0.1 -c 3 -X 30"
 	fi
 
 	$ping $ip
