@@ -823,6 +823,11 @@ test_cache_creation_common()
 		    rump.sysctl -w net.inet.ip.dad_count=0
 	fi
 
+	# An entry leaves the state "delay" when this time is over, too soon
+	# on a busy machine.  (Below a minute it is still printed as "50s".)
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.arp.nd_delay=50
+
 	setup_dst_server
 	setup_src_server
 
