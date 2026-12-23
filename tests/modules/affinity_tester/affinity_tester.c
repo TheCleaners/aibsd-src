@@ -212,6 +212,53 @@ test_other(void)
 	return NULL;
 }
 
+struct mover {
+	const char	*msg;
+	bool		done;
+};
+
+static void
+mover_thread(void *arg)
+{
+	struct mover *m = arg;
+	const char *msg = NULL;
+	int i;
+
+	for (i = 0; i < 3 && msg == NULL; i++)
+		msg = test_self();
+	m->msg = msg;
+	atomic_store_release(&m->done, true);
+	kthread_exit(0);
+}
+
+/*
+ * A thread whose priority changes while it is on its way to another CPU
+ * gets there all the same.
+ */
+static const char *
+test_changepri(void)
+{
+	struct mover m = { .msg = NULL, .done = false };
+	lwp_t *l;
+	pri_t pri;
+	u_int n;
+	int error;
+
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, mover_thread, &m, &l, "afftest");
+	CHECK(error == 0);
+	pri = l->l_priority;
+	for (n = 0; !atomic_load_acquire(&m.done); n++) {
+		lwp_lock(l);
+		lwp_changepri(l, pri + (n & 1));
+		lwp_unlock(l);
+		if (n % 1024 == 0)
+			yield();
+	}
+	kthread_join(l);
+	return m.msg;
+}
+
 struct starter {
 	struct cpu_info	*first;
 };
@@ -381,6 +428,7 @@ static const struct {
 	const char *(*fn)(void);
 } tests[] = {
 	{ "self",	test_self },
+	{ "changepri",	test_changepri },
 	{ "other",	test_other },
 	{ "idle",	test_idle },
 	{ "bound",	test_bound },

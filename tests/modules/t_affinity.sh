@@ -65,6 +65,19 @@ self_cleanup() {
 	unload
 }
 
+atf_test_case changepri cleanup
+changepri_head() {
+	atf_set "descr" "A change of priority does not undo a migration"
+	atf_set "require.user" "root"
+	atf_set "timeout" "300"
+}
+changepri_body() {
+	run_test changepri
+}
+changepri_cleanup() {
+	unload
+}
+
 atf_test_case other cleanup
 other_head() {
 	atf_set "descr" "A sleeping thread restricted by another wakes up in the set"
@@ -136,6 +149,7 @@ offline_cleanup() {
 
 atf_init_test_cases() {
 	atf_add_test_case self
+	atf_add_test_case changepri
 	atf_add_test_case other
 	atf_add_test_case idle
 	atf_add_test_case bound
