@@ -283,18 +283,23 @@ common_body() {
 		fi
 	fi
 
-	# Steps 14 and 15 are only if sensor is providing entropy
+	# Steps 14 and 15 are only if sensor is providing entropy.  The kernel
+	# drops a sample when it has no room for it, about one in twenty, so
+	# they change the value up to five times for one to be counted.
 	if [ $( expr \( 0$6 / 8192 \) % 2 ) -ne 1 ] ; then
 		return
 	fi
 
 	# Step 14 - make sure entropy collected when device is being polled
 	rump.envstat -c env0.conf
-	rump.sysctl -w hw.swsensor.cur_value=$3
-	sleep 5
-	rump.sysctl -w hw.swsensor.cur_value=$(( $3 + $4 ))
-	sleep 5
-	new_rnd_bits=$( get_rnd_bits_count )
+	for value in $3 $(( $3 + $4 )) $3 $(( $3 + $4 )) $3 ; do
+		rump.sysctl -w hw.swsensor.cur_value=$value
+		sleep 5
+		new_rnd_bits=$( get_rnd_bits_count )
+		if [ $new_rnd_bits -gt $rnd_bits ] ; then
+			break
+		fi
+	done
 	if [ $new_rnd_bits -le $rnd_bits ] ; then
 		atf_fail "14a: entropy bits did not increase after polling"
 	fi
@@ -310,9 +315,14 @@ common_body() {
 	rump.sysctl -w hw.swsensor.cur_value=$3
 	get_sensor_key cur-value
 	rnd_bits=$( get_rnd_bits_count )
-	rump.sysctl -w hw.swsensor.cur_value=$(( $3 + $4 ))
-	get_sensor_key cur-value
-	new_rnd_bits=$( get_rnd_bits_count )
+	for value in $(( $3 + $4 )) $3 $(( $3 + $4 )) $3 $(( $3 + $4 )) ; do
+		rump.sysctl -w hw.swsensor.cur_value=$value
+		get_sensor_key cur-value
+		new_rnd_bits=$( get_rnd_bits_count )
+		if [ $new_rnd_bits -gt $rnd_bits ] ; then
+			break
+		fi
+	done
 	if [ $new_rnd_bits -le $rnd_bits ] ; then
 		atf_fail "15a: entropy bits did not increase after interrogation"
 	fi
