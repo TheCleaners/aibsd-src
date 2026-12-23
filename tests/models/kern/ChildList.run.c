@@ -44,9 +44,8 @@
  *		stopped ones not yet reported (sys/proc.h);
  *   found	wait reports a stopped or continued child it was asked
  *		for if there is one;
- *   woken	nobody sleeps in wait while a dead child it waits for is
- *		there, but for one a tracer left uncollected when it
- *		exited, which goes back to its parent without a wakeup.
+ *   woken	nobody sleeps in wait while there is a child to report
+ *		to it.
  *
  * The program tries the code, which must hold, and then variants, each
  * of which must break the property named in runs[]:
@@ -71,7 +70,12 @@
  *   count-fork	a child that starts stopped is counted by who forked, not
  *		by its tracer or init, as it was before;
  *   count-attach  a stopped child that attaching makes one to report
- *		again is not counted, as it was not before.
+ *		again is not counted, as it was not before;
+ *   tracer-wakeup  a tracer that exits gives a child back without a
+ *		wakeup, as it did before;
+ *   continue-wakeup, attach-wakeup, fork-wakeup  the parent is not woken
+ *		for a continued child, one that attaching makes one to
+ *		report again, and one that starts stopped, as before.
  * And one property that the code does not have:
  *   "code, strict"  the dead are in the order of the deaths themselves.
  *		They are not: a child that dies while traced comes back
@@ -177,7 +181,6 @@ struct proc {
 	/* what the kernel does not keep */
 	int		died;		/* when it died */
 	int		came;		/* when it came to its parent, dead */
-	int		quiet;		/* it came from a tracer's exit */
 };
 
 static struct proc proc[NPROC];
@@ -200,7 +203,8 @@ static int sl_opt;
 
 enum { CODE, OLD, DEAD_REPARENT, LASTDEAD_PREV, LASTDEAD_BACK, OLD_PARENT,
     STAT_FIRST, MOVE, FORK_TAIL, NEXT_SAVED, WAIT_FIRST, WAIT_COUNT,
-    RETURN_WAKEUP, COUNT_CONTINUED, SCAN_END, COUNT_FORK, COUNT_ATTACH };
+    RETURN_WAKEUP, COUNT_CONTINUED, SCAN_END, COUNT_FORK, COUNT_ATTACH,
+    TRACER_WAKEUP, CONTINUE_WAKEUP, ATTACH_WAKEUP, FORK_WAKEUP };
 static int variant, check_strict;
 static int nproc;		/* how many of the slots are used */
 /* only tracers stop a process, and nobody sleeps */
@@ -221,6 +225,10 @@ static int plain;
 #define	NO_SCAN_END		(variant == SCAN_END)
 #define	NO_COUNT_FORK		(variant == COUNT_FORK)
 #define	NO_COUNT_ATTACH		(variant == COUNT_ATTACH)
+#define	NO_TRACER_WAKEUP	(variant == TRACER_WAKEUP)
+#define	NO_CONTINUE_WAKEUP	(variant == CONTINUE_WAKEUP)
+#define	NO_ATTACH_WAKEUP	(variant == ATTACH_WAKEUP)
+#define	NO_FORK_WAKEUP		(variant == FORK_WAKEUP)
 
 static void failed(const char *);
 static unsigned long cover[22];
@@ -357,6 +365,9 @@ proc_cont(struct proc *p, int kill)
 	if (!kill) {
 		p->p_xsig = XCONT;
 		p->p_continued = 1;
+		if (!NO_CONTINUE_WAKEUP) {
+			cv_broadcast(p->p_pptr);
+		}
 	}
 }
 
@@ -374,7 +385,7 @@ op_fork(struct proc *p1, struct proc *p2, int nowait, int traced, int stopped)
 	p2->p_xsig = XNONE;
 	p2->p_nstopchild = 0;
 	p2->p_opptr = NULL;
-	p2->died = p2->came = p2->quiet = 0;
+	p2->died = p2->came = 0;
 	p2->p_pptr = parent;
 	TAILQ_INIT(&p2->p_children);
 	p2->p_lastdead = NULL;
@@ -389,6 +400,9 @@ op_fork(struct proc *p1, struct proc *p2, int nowait, int traced, int stopped)
 			p1->p_nstopchild++;
 		} else {
 			p2->p_pptr->p_nstopchild++;
+		}
+		if (!NO_FORK_WAKEUP) {
+			cv_broadcast(p2->p_pptr);
 		}
 	} else
 		p2->p_stat = SACTIVE;
@@ -427,7 +441,9 @@ op_exit(struct proc *p)
 
 				COVER(DEAD(child) ? 9 : 10);
 				proc_reparent(child, t ? t : initproc);
-				child->quiet = DEAD(child) && t != NULL;
+				if (t != NULL && !NO_TRACER_WAKEUP) {
+					cv_broadcast(t);
+				}
 				child->p_opptr = NULL;
 			} else
 				proc_reparent(child, initproc);
@@ -487,7 +503,7 @@ proc_free(struct proc *p)
 	p->p_slflag = p->p_continued = p->p_waited = 0;
 	p->p_xsig = XNONE;
 	p->p_nstopchild = 0;
-	p->died = p->came = p->quiet = 0;
+	p->died = p->came = 0;
 }
 
 static int
@@ -678,11 +694,8 @@ check(void)
 		for (j = 1; j < NPROC; j++) {
 			if (!MATCH(&proc[j], sl_proc, sl_child))
 				continue;
-			/*
-			 * One that a tracer exits without having collected
-			 * goes back to its parent without a wakeup.
-			 */
-			CHECK(!DEAD(&proc[j]) || proc[j].quiet, "woken");
+			CHECK(!DEAD(&proc[j]) && !STOPPED(&proc[j], sl_opt) &&
+			    !CONTINUED(&proc[j], sl_opt), "woken");
 		}
 	}
 }
@@ -758,6 +771,9 @@ call(int op, int a, int b, int arg)
 				q->p_pptr->p_nstopchild++;
 			q->p_xsig = XSTOP;
 			q->p_waited = 0;
+			if (!NO_ATTACH_WAKEUP) {
+				cv_broadcast(p);
+			}
 		} else
 			proc_stop(q, XSTOP);
 		return 1;
@@ -818,7 +834,6 @@ save(struct state *s)
 		if ((b[0] = p->p_stat) == SFREE)
 			continue;
 		b[1] = p->p_slflag;
-		b[2] = p->quiet << 1;
 		b[3] = p->p_stat == SSTOP && p->p_waited;
 		if (!DEAD(p) && p->p_continued) {
 			b[2] |= 1;
@@ -863,7 +878,6 @@ load(const struct state *s)
 			continue;
 		p->p_slflag = b[1];
 		p->p_continued = b[2] & 1;
-		p->quiet = (b[2] >> 1) & 1;
 		p->p_waited = b[3];
 		p->p_xsig = b[4];
 		p->p_nstopchild = b[5];
@@ -1005,6 +1019,10 @@ static const struct {
 	{ "scan-end", SCAN_END, 0, "found", NPROC, 0 },
 	{ "count-fork", COUNT_FORK, 0, "count", NPROC, 0 },
 	{ "count-attach", COUNT_ATTACH, 0, "count", NPROC, 0 },
+	{ "tracer-wakeup", TRACER_WAKEUP, 0, "woken", NPROC, 0 },
+	{ "continue-wakeup", CONTINUE_WAKEUP, 0, "woken", NPROC, 0 },
+	{ "attach-wakeup", ATTACH_WAKEUP, 0, "woken", NPROC, 0 },
+	{ "fork-wakeup", FORK_WAKEUP, 0, "woken", NPROC, 0 },
 	{ "code, strict", CODE, 1, "strict", NPROC, 0 },
 };
 #define	NRUNS	(sizeof(runs) / sizeof(runs[0]))

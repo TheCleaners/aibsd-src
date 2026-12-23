@@ -1480,6 +1480,7 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 				p->p_xsig = SIGCONT;
 				p->p_sflag |= PS_CONTINUED;
 				child_psignal(p, 0);
+				cv_broadcast(&p->p_pptr->p_waitcv);
 				if (action == SIG_DFL) {
 					KASSERT(signo != SIGKILL);
 					goto deliver;

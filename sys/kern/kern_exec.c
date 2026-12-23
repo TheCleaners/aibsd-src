@@ -1495,6 +1495,7 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 		KASSERT(l->l_blcnt == 0);
 		p->p_pptr->p_nstopchild++;
 		p->p_waited = 0;
+		cv_broadcast(&p->p_pptr->p_waitcv);
 		mutex_enter(p->p_lock);
 		ksiginfo_queue_init(&kq);
 		sigclearall(p, &contsigmask, &kq);

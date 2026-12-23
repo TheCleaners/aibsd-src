@@ -249,6 +249,7 @@ exit1(struct lwp *l, int exitcode, int signo)
 		p->p_waited = 0;
 		p->p_pptr->p_nstopchild++;
 		p->p_stat = SSTOP;
+		cv_broadcast(&p->p_pptr->p_waitcv);
 		mutex_exit(&proc_lock);
 		lwp_lock(l);
 		p->p_nrlwps--;
@@ -482,6 +483,19 @@ exit1(struct lwp *l, int exitcode, int signo)
 				struct proc *t = child->p_opptr;
 				proc_reparent(child, t ? t : initproc);
 				child->p_opptr = NULL;
+				/*
+				 * The parent may be waiting for it, and has
+				 * not been told if it is dead.  For init,
+				 * see wakeinit.
+				 */
+				if (t != NULL) {
+					if (child->p_stat == SZOMB &&
+					    child->p_exitsig != 0) {
+						exit_psignal(child, t, &ksi);
+						kpsignal(t, &ksi, NULL);
+					}
+					cv_broadcast(&t->p_waitcv);
+				}
 			} else
 				proc_reparent(child, initproc);
 			killproc(child, "orphaned traced process");

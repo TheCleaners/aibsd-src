@@ -283,10 +283,10 @@ struct proc {
 	 * p_nstopchild is the number of children on p_children that are
 	 * dead (SDEAD, SZOMB), or stopped (SSTOP) and not yet reported to
 	 * this process (p_waited == 0).  It changes with p_stat, p_waited
-	 * and p_pptr of the child, under proc_lock.  A child that was
-	 * continued (PS_CONTINUED) is not counted, so that wait(2) for one
-	 * has to look at them all.  p_waited says something only of a
-	 * process that is stopped.
+	 * and p_pptr of the child, under proc_lock; whoever raises it
+	 * wakes p_waitcv.  A child that was continued (PS_CONTINUED) is
+	 * not counted, so that wait(2) for one has to look at them all.
+	 * p_waited says something only of a process that is stopped.
 	 */
 	u_int		p_nstopchild;	/* l: Count of stopped/dead children */
 	u_int		p_waited;	/* l: parent has waited on child */

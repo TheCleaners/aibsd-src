@@ -335,7 +335,7 @@ kern/ChildList.run.c	The list of a process's children, the dead first
 			p_lastdead and the count are right, none is lost,
 			wait returns the one that died first and misses
 			none that stopped or continued, and nobody sleeps
-			while there is a dead one.  Every state that calls
+			while there is one to report.  Every state that calls
 			of three processes lead to; run, not model-checked.
 kern/CalloutMove.tla	A callout scheduled again from another CPU
 			while its function runs, and halted: the

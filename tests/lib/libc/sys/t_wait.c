@@ -43,6 +43,7 @@ __RCSID("$NetBSD: t_wait.c,v 1.10 2021/07/17 14:03:35 martin Exp $");
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -527,6 +528,104 @@ ATF_TC_BODY(wait_attached_stopped, tc)
 	kill_idle(older);
 }
 
+/* A thread that slept in wait for ever: the alarm interrupts it */
+static void
+on_alarm(int sig)
+{
+}
+
+static void
+set_alarm(void)
+{
+	struct sigaction sa;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = on_alarm;	/* no SA_RESTART */
+	ATF_REQUIRE(sigaction(SIGALRM, &sa, NULL) == 0);
+	alarm(10);
+}
+
+ATF_TC(wait6_continued_wakeup);
+ATF_TC_HEAD(wait6_continued_wakeup, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that wait6(2) returns when a "
+	    "child is continued while it sleeps");
+}
+
+ATF_TC_BODY(wait6_continued_wakeup, tc)
+{
+	pid_t pid, other;
+	int st;
+
+	pid = fork_idle();
+	stop_idle(pid);
+
+	/* It stays, as its exit would wake us too */
+	ATF_REQUIRE((other = fork()) != -1);
+	if (other == 0) {
+		sleep(1);
+		(void)kill(pid, SIGCONT);
+		for (;;)
+			pause();
+	}
+
+	set_alarm();
+	ATF_CHECK_EQ_MSG(wait6(P_PID, pid, &st, WCONTINUED, NULL, NULL), pid,
+	    "%s", strerror(errno));
+	alarm(0);
+
+	kill_idle(other);
+	kill_idle(pid);
+}
+
+ATF_TC(wait_tracer_exit);
+ATF_TC_HEAD(wait_tracer_exit, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that waitpid(2) returns when a "
+	    "tracer exits that has not collected the dead child");
+}
+
+ATF_TC_BODY(wait_tracer_exit, tc)
+{
+	pid_t pid, middle;
+	int fd[2], st;
+	char c = 0;
+
+	pid = fork_idle();
+	ATF_REQUIRE(pipe(fd) == 0);
+
+	/* The tracer is no child of ours, as its exit would wake us too */
+	ATF_REQUIRE((middle = fork()) != -1);
+	if (middle == 0) {
+		switch (fork()) {
+		case -1:
+			_exit(1);
+		case 0:
+			break;
+		default:
+			_exit(0);
+		}
+		if (ptrace(PT_ATTACH, pid, NULL, 0) == 0 &&
+		    waitpid(pid, &st, 0) == pid && WIFSTOPPED(st) &&
+		    kill(pid, SIGKILL) == 0 &&
+		    wait6(P_PID, pid, &st, WEXITED | WNOWAIT, NULL, NULL) ==
+		    pid)
+			c = 1;
+		(void)write(fd[1], &c, 1);
+		sleep(1);
+		_exit(0);
+	}
+	ATF_REQUIRE(waitpid(middle, &st, 0) == middle);
+	ATF_REQUIRE_EQ(st, 0);
+	ATF_REQUIRE(read(fd[0], &c, 1) == 1);
+	ATF_REQUIRE_MSG(c == 1, "the tracer failed");
+
+	set_alarm();
+	ATF_CHECK_EQ_MSG(waitpid(pid, &st, 0), pid, "%s", strerror(errno));
+	alarm(0);
+	ATF_CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -542,6 +641,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, wait6_continued_second);
 	ATF_TP_ADD_TC(tp, wait6_stopped_after_continued);
 	ATF_TP_ADD_TC(tp, wait_attached_stopped);
+	ATF_TP_ADD_TC(tp, wait6_continued_wakeup);
+	ATF_TP_ADD_TC(tp, wait_tracer_exit);
 
 	return atf_no_error();
 }
