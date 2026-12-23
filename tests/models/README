@@ -320,6 +320,15 @@ linux/RcuWork.tla	Work queued after an RCU grace period, and
 			and waited for by a cancel that waits.  An
 			item is taken only off the list it is on; when
 			such a cancel returns the item may be freed.
+kern/SchedMigrate.tla	The run queues while threads migrate: a change of
+			priority, own or lent, of affinity, theft, sleep,
+			stop and exit, at any point of a migration.  A
+			runnable thread is on one queue, the counts are
+			right, a migration once begun is not undone, and
+			a thread that switched away after its affinity
+			was set runs in its set.  A second configuration
+			takes a CPU offline: none goes to it afterwards.
+			The variants named in the file each fail.
 kern/CalloutMove.tla	A callout scheduled again from another CPU
 			while its function runs, and halted: the
 			callout stays with the CPU it runs on, which
