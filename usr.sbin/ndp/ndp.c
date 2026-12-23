@@ -492,7 +492,7 @@ again:;
 			err(1, "malloc");
 		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0) {
 			free(buf);
-			if (errno == ENOBUFS)
+			if (errno == ENOMEM)	/* it grew */
 				goto again;
 			err(1, "sysctl(PF_ROUTE, NET_RT_FLAGS)");
 		}

@@ -590,7 +590,7 @@ retry:
 		err(1, "malloc");
 	if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0) {
 		free(buf);
-		if (errno == ENOBUFS)
+		if (errno == ENOMEM)	/* it grew in between */
 			goto retry;
 		err(1, "actual retrieval of routing table");
 	}
