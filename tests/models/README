@@ -329,6 +329,14 @@ kern/SchedMigrate.tla	The run queues while threads migrate: a change of
 			was set runs in its set.  A second configuration
 			takes a CPU offline: none goes to it afterwards.
 			The variants named in the file each fail.
+kern/ChildList.run.c	The list of a process's children, the dead first
+			and in order, and the count p_nstopchild, through
+			fork, exit, wait, ptrace, stop and continue:
+			p_lastdead and the count are right, none is lost,
+			wait returns the one that died first and misses
+			none that stopped or continued, and nobody sleeps
+			while there is a dead one.  Every state that calls
+			of three processes lead to; run, not model-checked.
 kern/CalloutMove.tla	A callout scheduled again from another CPU
 			while its function runs, and halted: the
 			callout stays with the CPU it runs on, which

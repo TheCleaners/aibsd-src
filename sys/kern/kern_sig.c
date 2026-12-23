@@ -2570,12 +2570,12 @@ proc_unstop(struct proc *p)
 	KASSERT(mutex_owned(&proc_lock));
 	KASSERT(mutex_owned(p->p_lock));
 
+	if (p->p_stat == SSTOP && !p->p_waited)
+		p->p_pptr->p_nstopchild--;
+
 	p->p_stat = SACTIVE;
 	p->p_sflag &= ~PS_STOPPING;
 	sig = p->p_xsig;
-
-	if (!p->p_waited)
-		p->p_pptr->p_nstopchild--;
 
 	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
 		lwp_lock(l);

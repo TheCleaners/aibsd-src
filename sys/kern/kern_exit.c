@@ -1091,13 +1091,11 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 			}
 
 			if ((options & WCONTINUED) != 0 &&
+			    child->p_stat != SSTOP &&
 			    child->p_xsig == SIGCONT &&
 			    (child->p_sflag & PS_CONTINUED)) {
-				if ((options & WNOWAIT) == 0) {
+				if ((options & WNOWAIT) == 0)
 					child->p_sflag &= ~PS_CONTINUED;
-					child->p_waited = 1;
-					parent->p_nstopchild--;
-				}
 				if (si) {
 					si->si_status = child->p_xsig;
 					si->si_code = CLD_CONTINUED;
@@ -1122,7 +1120,12 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 				}
 				break;
 			}
-			if (parent->p_nstopchild == 0 || rv == 2) {
+			/*
+			 * No other child is dead or stopped, but one may
+			 * have been continued: those are not counted.
+			 */
+			if ((parent->p_nstopchild == 0 &&
+			    (options & WCONTINUED) == 0) || rv == 2) {
 				child = NULL;
 				break;
 			}

@@ -31,6 +31,8 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: t_wait.c,v 1.10 2021/07/17 14:03:35 martin Exp $");
 
+#include <sys/types.h>
+#include <sys/ptrace.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
 
@@ -410,6 +412,121 @@ ATF_TC_BODY(wait_exit_order, tc)
 	ATF_CHECK_EQ(wait(&st), pid[3]);
 }
 
+/* A child that does nothing until it is killed */
+static pid_t
+fork_idle(void)
+{
+	pid_t pid;
+
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0)
+		for (;;)
+			pause();
+	return pid;
+}
+
+static void
+kill_idle(pid_t pid)
+{
+	int st;
+
+	ATF_REQUIRE(kill(pid, SIGKILL) == 0);
+	ATF_REQUIRE(waitpid(pid, &st, 0) == pid);
+	ATF_CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+}
+
+/* Stop a child and collect that */
+static void
+stop_idle(pid_t pid)
+{
+	int st;
+
+	ATF_REQUIRE(kill(pid, SIGSTOP) == 0);
+	ATF_REQUIRE(waitpid(pid, &st, WUNTRACED) == pid);
+	ATF_REQUIRE(WIFSTOPPED(st) && WSTOPSIG(st) == SIGSTOP);
+}
+
+ATF_TC(wait6_continued_second);
+ATF_TC_HEAD(wait6_continued_second, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that wait6(2) reports a "
+	    "continued child when an older one runs");
+}
+
+ATF_TC_BODY(wait6_continued_second, tc)
+{
+	pid_t older, pid;
+	int st;
+
+	older = fork_idle();
+	pid = fork_idle();
+	stop_idle(pid);
+	ATF_REQUIRE(kill(pid, SIGCONT) == 0);
+
+	ATF_CHECK_EQ(wait6(P_ALL, 0, &st, WCONTINUED | WNOHANG, NULL, NULL),
+	    pid);
+	ATF_CHECK(WIFCONTINUED(st));
+	ATF_CHECK_EQ(wait6(P_ALL, 0, &st, WCONTINUED | WNOHANG, NULL, NULL),
+	    0);
+
+	kill_idle(pid);
+	kill_idle(older);
+}
+
+ATF_TC(wait6_stopped_after_continued);
+ATF_TC_HEAD(wait6_stopped_after_continued, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that a stopped child is still "
+	    "reported after one that was continued has been");
+}
+
+ATF_TC_BODY(wait6_stopped_after_continued, tc)
+{
+	pid_t older, pid;
+	int st;
+
+	older = fork_idle();
+	pid = fork_idle();
+	stop_idle(older);
+	ATF_REQUIRE(kill(older, SIGCONT) == 0);
+	ATF_REQUIRE_EQ(wait6(P_PID, older, &st, WCONTINUED, NULL, NULL),
+	    older);
+	ATF_REQUIRE(WIFCONTINUED(st));
+
+	ATF_REQUIRE(kill(pid, SIGSTOP) == 0);
+	ATF_REQUIRE_EQ(wait6(P_PID, pid, &st, WSTOPPED | WNOWAIT, NULL, NULL),
+	    pid);
+	ATF_CHECK_EQ(waitpid(WAIT_ANY, &st, WUNTRACED | WNOHANG), pid);
+	ATF_CHECK(WIFSTOPPED(st));
+
+	kill_idle(pid);
+	kill_idle(older);
+}
+
+ATF_TC(wait_attached_stopped);
+ATF_TC_HEAD(wait_attached_stopped, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that a stopped child is "
+	    "reported again when its parent attaches to it");
+}
+
+ATF_TC_BODY(wait_attached_stopped, tc)
+{
+	pid_t older, pid;
+	int st;
+
+	older = fork_idle();
+	pid = fork_idle();
+	stop_idle(pid);
+	ATF_REQUIRE(ptrace(PT_ATTACH, pid, NULL, 0) == 0);
+
+	ATF_CHECK_EQ(waitpid(WAIT_ANY, &st, WNOHANG), pid);
+	ATF_CHECK(WIFSTOPPED(st) && WSTOPSIG(st) == SIGSTOP);
+
+	kill_idle(pid);
+	kill_idle(older);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -422,6 +539,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, wait6_stop_and_go);
 	ATF_TP_ADD_TC(tp, wait6_stopgo_loop);
 	ATF_TP_ADD_TC(tp, wait_exit_order);
+	ATF_TP_ADD_TC(tp, wait6_continued_second);
+	ATF_TP_ADD_TC(tp, wait6_stopped_after_continued);
+	ATF_TP_ADD_TC(tp, wait_attached_stopped);
 
 	return atf_no_error();
 }

@@ -594,7 +594,7 @@ fork1(struct lwp *l1, int flags, int exitsig, void *stack, size_t stacksize,
 		p2->p_nrlwps = 0;
 		p2->p_stat = SSTOP;
 		p2->p_waited = 0;
-		p1->p_nstopchild++;
+		p2->p_pptr->p_nstopchild++;	/* the tracer, or init */
 		l2->l_stat = LSSTOP;
 		KASSERT(l2->l_wchan == NULL);
 		lwp_unlock(l2);

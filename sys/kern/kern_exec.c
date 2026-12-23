@@ -2319,15 +2319,13 @@ handle_posix_spawn_attrs(struct posix_spawnattr *attrs, struct proc *parent)
 	 */
 	mutex_enter(&proc_lock);
 	/*
-	 * p_stat should be SACTIVE, so we need to adjust the
-	 * parent's p_nstopchild here.  For safety, just make
-	 * we're on the good side of SDEAD before we adjust.
+	 * This is not a stop to report to the parent: as if it had been
+	 * reported, it is not counted in the parent's p_nstopchild.
 	 */
 	int ostat = p->p_stat;
 	KASSERT(ostat < SSTOP);
 	p->p_stat = SSTOP;
-	p->p_waited = 0;
-	p->p_pptr->p_nstopchild++;
+	p->p_waited = 1;
 	mutex_exit(&proc_lock);
 
 	/* Set process group */
@@ -2401,7 +2399,6 @@ handle_posix_spawn_attrs(struct posix_spawnattr *attrs, struct proc *parent)
 out:
 	mutex_enter(&proc_lock);
 	p->p_stat = ostat;
-	p->p_pptr->p_nstopchild--;
 	mutex_exit(&proc_lock);
 	return error;
 }
