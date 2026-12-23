@@ -131,14 +131,22 @@ p_rttables(int paf, int flags, int pflags, int interesting)
 	mib[3] = paf;
 	mib[4] = NET_RT_DUMP;
 	mib[5] = 0;
-	if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
-		err(1, "route-sysctl-estimate");
-	if (needed > 0) {
-		if ((buf = malloc(needed)) == 0)
+	for (;;) {
+		if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
+			err(1, "route-sysctl-estimate");
+		if (needed == 0)
+			break;
+		if ((buf = malloc(needed)) == NULL)
 			err(1, NULL);
-		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0)
+		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) == 0) {
+			lim = buf + needed;
+			break;
+		}
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
 			err(1, "sysctl of routing table");
-		lim = buf + needed;
+		free(buf);
+		buf = NULL;
 	}
 
 	printf("Routing tables\n");

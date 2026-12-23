@@ -835,16 +835,20 @@ bind_current_routes()
 	mib[3] = 0;
 	mib[4] = NET_RT_DUMP;
 	mib[5] = 0;
-	if (sysctl(mib, 6, NULL, &needed, NULL, 0) < 0) {
-		fatalp("route-sysctl-estimate: %s",
-		    strerror(errno));
-		return LDP_E_ROUTE_ERROR;
-	}
-	if ((buf = malloc(needed)) == 0)
-		return LDP_E_ROUTE_ERROR;
-	if (sysctl(mib, 6, buf, &needed, NULL, 0) < 0) {
+	for (;;) {
+		if (sysctl(mib, 6, NULL, &needed, NULL, 0) < 0) {
+			fatalp("route-sysctl-estimate: %s",
+			    strerror(errno));
+			return LDP_E_ROUTE_ERROR;
+		}
+		if ((buf = malloc(needed)) == NULL)
+			return LDP_E_ROUTE_ERROR;
+		if (sysctl(mib, 6, buf, &needed, NULL, 0) == 0)
+			break;
 		free(buf);
-		return LDP_E_ROUTE_ERROR;
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
+			return LDP_E_ROUTE_ERROR;
 	}
 	lim = buf + needed;
 
@@ -947,17 +951,21 @@ flush_mpls_routes()
 	mib[3] = 0;
 	mib[4] = NET_RT_DUMP;
 	mib[5] = 0;
-	if (sysctl(mib, 6, NULL, &needed, NULL, 0) < 0) {
-		fatalp("route-sysctl-estimate: %s", strerror(errno));
-		return LDP_E_ROUTE_ERROR;
-	}
-	if ((buf = malloc(needed)) == NULL) {
-		fatalp("route-sysctl-estimate: %s", strerror(errno));
-		return LDP_E_MEMORY;
-	}
-	if (sysctl(mib, 6, buf, &needed, NULL, 0) < 0) {
+	for (;;) {
+		if (sysctl(mib, 6, NULL, &needed, NULL, 0) < 0) {
+			fatalp("route-sysctl-estimate: %s", strerror(errno));
+			return LDP_E_ROUTE_ERROR;
+		}
+		if ((buf = malloc(needed)) == NULL) {
+			fatalp("route-sysctl-estimate: %s", strerror(errno));
+			return LDP_E_MEMORY;
+		}
+		if (sysctl(mib, 6, buf, &needed, NULL, 0) == 0)
+			break;
 		free(buf);
-		return LDP_E_ROUTE_ERROR;
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
+			return LDP_E_ROUTE_ERROR;
 	}
 	lim = buf + needed;
 

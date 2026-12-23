@@ -9,6 +9,7 @@ FILES+=hosts resolv.conf
 
 TESTSDIR=	${TESTSBASE}/lib/libc/net
 
+TESTS_C+=	t_getifaddrs
 TESTS_C+=	t_getprotoent
 TESTS_C+=	t_ether_aton
 TESTS_C+=	t_if_nametoindex

@@ -2185,14 +2185,20 @@ getifmtu(int ifindex)
 	mib[3] = AF_INET6;
 	mib[4] = NET_RT_IFLIST;
 	mib[5] = ifindex;
-	if (sysctl(mib, 6, NULL, &msize, NULL, 0) < 0) {
-		fatal("sysctl estimate NET_RT_IFLIST");
-	}
-	if ((buf = malloc(msize)) == NULL) {
-		fatal("malloc");
-	}
-	if (sysctl(mib, 6, buf, &msize, NULL, 0) < 0) {
-		fatal("sysctl NET_RT_IFLIST");
+	for (;;) {
+		if (sysctl(mib, 6, NULL, &msize, NULL, 0) < 0) {
+			fatal("sysctl estimate NET_RT_IFLIST");
+		}
+		if ((buf = malloc(msize)) == NULL) {
+			fatal("malloc");
+		}
+		if (sysctl(mib, 6, buf, &msize, NULL, 0) == 0)
+			break;
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM) {
+			fatal("sysctl NET_RT_IFLIST");
+		}
+		free(buf);
 	}
 	ifm = (struct if_msghdr *)buf;
 	mtu = ifm->ifm_data.ifi_mtu;

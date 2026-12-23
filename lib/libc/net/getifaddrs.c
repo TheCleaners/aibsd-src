@@ -92,13 +92,19 @@ getifaddrs(struct ifaddrs **pif)
 
 	_DIAGASSERT(pif != NULL);
 
-	if (sysctl(mib, (u_int)__arraycount(mib), NULL, &needed, NULL, 0) < 0)
-		return (-1);
-	if ((buf = malloc(needed)) == NULL)
-		return (-1);
-	if (sysctl(mib, (u_int)__arraycount(mib), buf, &needed, NULL, 0) < 0) {
+	for (;;) {
+		if (sysctl(mib, (u_int)__arraycount(mib), NULL, &needed,
+		    NULL, 0) < 0)
+			return (-1);
+		if ((buf = malloc(needed)) == NULL)
+			return (-1);
+		if (sysctl(mib, (u_int)__arraycount(mib), buf, &needed,
+		    NULL, 0) == 0)
+			break;
 		free(buf);
-		return (-1);
+		/* Again if the list grew in between. */
+		if (errno != ENOMEM)
+			return (-1);
 	}
 
 	for (next = buf; next < buf + needed; next += rtm->rtm_msglen) {

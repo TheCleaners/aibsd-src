@@ -315,15 +315,23 @@ flushroutes(int argc, char * const argv[], int doall)
 	mib[3] = 0;		/* wildcard address family */
 	mib[4] = NET_RT_DUMP;
 	mib[5] = 0;		/* no flags */
-	if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
-		err(EXIT_FAILURE, "route-sysctl-estimate");
 	buf = lim = NULL;
-	if (needed) {
+	for (;;) {
+		if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
+			err(EXIT_FAILURE, "route-sysctl-estimate");
+		if (needed == 0)
+			break;
 		if ((buf = malloc(needed)) == NULL)
 			err(EXIT_FAILURE, "malloc");
-		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0)
+		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) == 0) {
+			lim = buf + needed;
+			break;
+		}
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
 			err(EXIT_FAILURE, "actual retrieval of routing table");
-		lim = buf + needed;
+		free(buf);
+		buf = NULL;
 	}
 	if (verbose) {
 		(void)printf("Examining routing table from sysctl\n");
@@ -1096,14 +1104,21 @@ interfaces(void)
 	mib[3] = 0;		/* wildcard address family */
 	mib[4] = NET_RT_IFLIST;
 	mib[5] = 0;		/* no flags */
-	if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
-		err(EXIT_FAILURE, "route-sysctl-estimate");
-	if (needed) {
+	for (;;) {
+		if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
+			err(EXIT_FAILURE, "route-sysctl-estimate");
+		if (needed == 0)
+			break;
 		if ((buf = malloc(needed)) == NULL)
 			err(EXIT_FAILURE, "malloc");
 		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0) {
-			err(EXIT_FAILURE,
-			    "actual retrieval of interface table");
+			/* Again if the table grew in between. */
+			if (errno != ENOMEM) {
+				err(EXIT_FAILURE,
+				    "actual retrieval of interface table");
+			}
+			free(buf);
+			continue;
 		}
 		lim = buf + needed;
 		for (next = buf; next < lim; next += rtm->rtm_msglen) {
@@ -1111,6 +1126,7 @@ interfaces(void)
 			print_rtmsg(rtm, rtm->rtm_msglen);
 		}
 		free(buf);
+		break;
 	}
 }
 

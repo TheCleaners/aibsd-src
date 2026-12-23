@@ -3279,6 +3279,7 @@
 ./usr/tests/lib/libc/net/hosts				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/resolv.conf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_ether_aton			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/net/t_getifaddrs			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_getprotoent			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_hostent			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_if_nametoindex		tests-lib-tests		compattestfile,atf

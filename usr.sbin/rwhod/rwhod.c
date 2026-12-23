@@ -487,12 +487,18 @@ configure(int s)
 	mib[3] = AF_INET;
 	mib[4] = NET_RT_IFLIST;
 	mib[5] = 0;
-	if (sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
-		quit("route-sysctl-estimate");
-	if ((buf = malloc(needed)) == NULL)
-		quit("malloc");
-	if (sysctl(mib, 6, buf, &needed, NULL, 0) < 0)
-		quit("actual retrieval of interface table");
+	for (;;) {
+		if (sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
+			quit("route-sysctl-estimate");
+		if ((buf = malloc(needed)) == NULL)
+			quit("malloc");
+		if (sysctl(mib, 6, buf, &needed, NULL, 0) == 0)
+			break;
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
+			quit("actual retrieval of interface table");
+		free(buf);
+	}
 	lim = buf + needed;
 
 	sdl = NULL;		/* XXX just to keep gcc -Wall happy */

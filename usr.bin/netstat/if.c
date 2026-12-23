@@ -62,6 +62,7 @@ __RCSID("$NetBSD: if.c,v 1.109 2022/12/28 18:34:33 mrg Exp $");
 #include <unistd.h>
 #include <netdb.h>
 #include <err.h>
+#include <errno.h>
 
 #include "netstat.h"
 #include "rtutil.h"
@@ -212,16 +213,21 @@ intpr_sysctl(void)
 	char origname[IFNAMSIZ];	/* without `*' */
 	int ifindex = 0;
 
-	if (prog_sysctl(mib, 6, NULL, &len, NULL, 0) == -1)
-		err(1, "sysctl");
-	if (len > olen) {
-		free(buf);
-		if ((buf = malloc(len)) == NULL)
-			err(1, NULL);
-		olen = len;
+	for (;;) {
+		if (prog_sysctl(mib, 6, NULL, &len, NULL, 0) == -1)
+			err(1, "sysctl");
+		if (len > olen) {
+			free(buf);
+			if ((buf = malloc(len)) == NULL)
+				err(1, NULL);
+			olen = len;
+		}
+		if (prog_sysctl(mib, 6, buf, &len, NULL, 0) == 0)
+			break;
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
+			err(1, "sysctl");
 	}
-	if (prog_sysctl(mib, 6, buf, &len, NULL, 0) == -1)
-		err(1, "sysctl");
 
 	intpr_header();
 
@@ -1135,16 +1141,21 @@ fetchifs(void)
 	char name[IFNAMSIZ];
 	size_t len;
 
-	if (prog_sysctl(mib, 6, NULL, &len, NULL, 0) == -1)
-		err(1, "sysctl");
-	if (len > olen) {
-		free(buf);
-		if ((buf = malloc(len)) == NULL)
-			err(1, NULL);
-		olen = len;
+	for (;;) {
+		if (prog_sysctl(mib, 6, NULL, &len, NULL, 0) == -1)
+			err(1, "sysctl");
+		if (len > olen) {
+			free(buf);
+			if ((buf = malloc(len)) == NULL)
+				err(1, NULL);
+			olen = len;
+		}
+		if (prog_sysctl(mib, 6, buf, &len, NULL, 0) == 0)
+			break;
+		/* Again if the table grew in between. */
+		if (errno != ENOMEM)
+			err(1, "sysctl");
 	}
-	if (prog_sysctl(mib, 6, buf, &len, NULL, 0) == -1)
-		err(1, "sysctl");
 
 	memset(&dext, 0, sizeof(dext));
 	lim = buf + len;
