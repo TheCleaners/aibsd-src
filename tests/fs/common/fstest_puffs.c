@@ -143,6 +143,12 @@ readshovel(void *arg)
 		n = phdr->pth_framelen;
 		if (xwrite(comfd, buf, n) != n) {
 			fprintf(stderr, "readshovel write %zd / %d\n", n, errno);
+			/*
+			 * If the server died, SIGCHLD is on its way and
+			 * childfail() ends the test with the right verdict.
+			 */
+			if (errno == EPIPE && mayquit == false)
+				sleep(5);
 			break;
 		}
 	}
@@ -270,6 +276,8 @@ donewfs(const atf_tc_t *tc, void **argp,
 		return errno;
 
 	signal(SIGCHLD, childfail);
+	/* A dead server is reported by childfail(), not by a failed write. */
+	signal(SIGPIPE, SIG_IGN);
 
 	switch ((childpid = fork())) {
 	case 0:
