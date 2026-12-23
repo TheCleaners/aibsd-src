@@ -33,7 +33,7 @@ __KERNEL_RCSID(0, "$NetBSD: psci.c,v 1.9 2026/05/15 22:44:58 jmcneill Exp $");
 #include <sys/bus.h>
 #include <sys/cpu.h>
 #include <sys/device.h>
-#include <sys/xcall.h>
+#include <sys/ipi.h>
 
 #include <arm/arm/psci.h>
 
@@ -178,25 +178,30 @@ psci_setfunc(enum psci_function func, uint32_t fid)
 }
 
 static void
-psci_cpu_off_xcall(void *arg1, void *arg2)
+psci_cpu_off_ipi(void *arg)
 {
-	if (curcpu() != arg1) {
-		aprint_debug("%s: power down\n", cpu_name(curcpu()));
-		psci_cpu_off();
-		printf("WARNING: %s power down failed\n", cpu_name(curcpu()));
-	}
+	psci_cpu_off();
+	printf("WARNING: %s power down failed\n", cpu_name(curcpu()));
 }
 
 void
 psci_poweroff(void)
 {
-	if (ncpuonline > 1) {
+	/* Early in boot there is no way to reach the other CPUs yet. */
+	if (ncpuonline > 1 && ipi_percpu_ready()) {
 		CPU_INFO_ITERATOR cii;
 		struct cpu_info *ci;
 		int ret;
 
-		/* Call PSCI_CPU_OFF on all CPUs except for ourselves. */
-		xc_broadcast(0, psci_cpu_off_xcall, curcpu(), NULL);
+		/*
+		 * Call PSCI_CPU_OFF on all CPUs except for ourselves.
+		 * Interrupts are off here, so this must not sleep, as
+		 * xcall(9) does while an earlier cross-call is under way.
+		 */
+		static ipi_msg_t msg = { .func = psci_cpu_off_ipi };
+
+		kpreempt_disable();
+		ipi_broadcast(&msg, true);
 
 		/* Wait for all CPUs to enter OFF state. */
 		for (CPU_INFO_FOREACH(cii, ci)) {
