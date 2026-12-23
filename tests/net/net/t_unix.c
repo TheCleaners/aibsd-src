@@ -227,6 +227,8 @@ test(bool forkit, bool closeit, bool statit, size_t len)
 	size_t slen;
 	socklen_t sl;
 	int srvr = -1, clnt = -1, acpt = -1;
+	int asked[2] = { -1, -1 };
+	char c;
 	pid_t srvrpid, clntpid;
 	struct sockaddr_un *sock_addr = NULL, *sun = NULL;
 	socklen_t sock_addrlen;
@@ -277,8 +279,16 @@ test(bool forkit, bool closeit, bool statit, size_t len)
 		FAIL("listen");
 
 	if (forkit) {
+		/*
+		 * The client keeps its socket open until the server has
+		 * asked for its name: a closed peer has none.
+		 */
+		if (pipe(asked) == -1)
+			FAIL("pipe");
 		switch (clntpid = fork()) {
 		case 0:	/* child */
+			(void)close(asked[1]);
+			asked[1] = -1;
 			srvrpid = getppid();
 			clntpid = getpid();
 			if (srvruid == 0) {
@@ -292,6 +302,8 @@ test(bool forkit, bool closeit, bool statit, size_t len)
 		case -1:
 			FAIL("fork");
 		default:
+			(void)close(asked[0]);
+			asked[0] = -1;
 			if (srvruid == 0) {
 				clntgid = GID;
 				clntuid = UID;
@@ -319,9 +331,20 @@ test(bool forkit, bool closeit, bool statit, size_t len)
 		    &peer_addrlen) == -1)
 			FAIL("getpeername");
 		print("peer", &peer_addr, peer_addrlen);
+		if (asked[1] != -1) {
+			(void)close(asked[1]);
+			asked[1] = -1;
+		}
 	}
 
 	if (clntpid == getpid()) {
+		if (asked[0] != -1) {
+			/* End of file: the server has asked, or is gone. */
+			if (read(asked[0], &c, 1) == -1)
+				FAIL("read");
+			(void)close(asked[0]);
+			asked[0] = -1;
+		}
 		if (closeit) {
 			if (close(clnt) == -1)
 				FAIL("close");
@@ -377,6 +400,10 @@ test(bool forkit, bool closeit, bool statit, size_t len)
 		_exit(0);
 	return 0;
 fail:
+	if (asked[0] != -1)
+		(void)close(asked[0]);
+	if (asked[1] != -1)
+		(void)close(asked[1]);
 	if (srvrpid == getpid()) {
 		if (acpt != -1)
 			(void)close(acpt);
