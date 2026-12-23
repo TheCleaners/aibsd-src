@@ -746,6 +746,13 @@ test_stray_entries()
 	setup_dst_server
 	setup_src_server
 
+	# A few seconds after the replies each side would probe the other's
+	# entry, and to answer a probe brings back an entry just deleted.
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.arp.nd_delay=3600
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 -o ignore rump.sysctl -w net.inet.arp.nd_delay=3600
+
 	rump_server_add_iface $SOCKSRC shmif1 bus1
 
 	export RUMP_SERVER=$SOCKSRC
