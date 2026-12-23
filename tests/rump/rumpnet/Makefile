@@ -6,6 +6,7 @@ TESTSDIR=	${TESTSBASE}/rump/rumpnet
 
 TESTS_C=	t_mbuf_jumbo
 TESTS_C+=	t_bpf_write
+TESTS_C+=	t_loopback_order
 
 PROGDPLIBS+=	kernspace	${.CURDIR}/../kernspace
 LDADD.t_bpf_write+=	-lrumpdev_bpf -lrumpdev

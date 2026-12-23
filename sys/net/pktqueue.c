@@ -413,13 +413,9 @@ sysctl_pktq_rps_hash_handler(SYSCTLFN_ARGS)
  * => Returns false on failure; caller is responsible to free the packet.
  */
 bool
-pktq_enqueue(pktqueue_t *pq, struct mbuf *m, const u_int hash __unused)
+pktq_enqueue(pktqueue_t *pq, struct mbuf *m, const u_int hash)
 {
-#if defined(_RUMPKERNEL) || defined(_RUMP_NATIVE_ABI)
-	struct cpu_info *ci = curcpu();
-#else
 	struct cpu_info *ci = cpu_lookup(hash % ncpu);
-#endif
 
 	KASSERT(kpreempt_disabled());
 

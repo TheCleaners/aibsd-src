@@ -260,6 +260,12 @@ rump_init_callback(void (*cpuinit_callback) (void))
 		panic("%s: mandatory hypervisor configuration (NCPU) missing",
 		    __func__);
 	numcpu = strtoll(buf, NULL, 10);
+	/*
+	 * Without threads a soft interrupt runs where it is scheduled, so
+	 * nothing can be handed to another CPU.
+	 */
+	if (!rump_threads && numcpu > 1)
+		numcpu = 1;
 	if (numcpu < 1) {
 		panic("%s: rump kernels are not lightweight enough for %d CPUs",
 		    __func__, numcpu);
