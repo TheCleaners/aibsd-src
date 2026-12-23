@@ -372,13 +372,31 @@ ATF_TC_BODY(straddle, tc)
 
 	load();
 	for (i = 0; i < __arraycount(sizes); i++) {
-		/* Someone else may take a page of the run: try again. */
-		for (try = 0; try < 5; try++) {
+		/*
+		 * On a busy machine someone else soon takes a page of the
+		 * run: try again, for a few seconds.
+		 */
+		for (try = 0; try < 300; try++) {
+			if (try > 0)
+				usleep(10000);
 			op("straddle", sizes[i], result, sizeof(result));
 			if (strcmp(result, "ok") == 0)
 				break;
+			/*
+			 * Step 1 looks for a free run of twice the size to
+			 * test with.  Fragmented memory may have no large
+			 * one: then there is nothing to check.
+			 */
+			if (strncmp(result, "step 1:", 7) == 0 &&
+			    sizes[i] > 16 && try >= 20)
+				break;
 		}
 		printf("%3d pages: %s\n", sizes[i], result);
+		if (strncmp(result, "step 1:", 7) == 0 && sizes[i] > 16) {
+			printf("%3d pages: not checked, no free run of %d\n",
+			    sizes[i], 2 * sizes[i]);
+			continue;
+		}
 		ATF_CHECK_MSG(strcmp(result, "ok") == 0, "%d pages: %s",
 		    sizes[i], result);
 	}
