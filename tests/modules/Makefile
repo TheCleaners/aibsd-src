@@ -37,6 +37,7 @@ LDADD.${i}+=	-lrumpfs_kernfs ${LIBRUMPBASE}
 TESTS_C+=	t_x86_pte
 TESTS_C+=	t_cacheattr
 TESTS_C+=	t_linux_mm
+TESTS_C+=	t_timecounter
 .endif
 
 TESTS_SH=	t_abi_uvm
@@ -76,6 +77,7 @@ SUBDIR+=	wlan_tester
 SUBDIR+=	x86_pte_tester
 SUBDIR+=	cacheattr_tester
 SUBDIR+=	linux_mm_tester
+SUBDIR+=	tc_tester
 .endif
 
 .include <bsd.test.mk>

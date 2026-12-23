@@ -432,6 +432,17 @@ TC_STATS(setclock);
 
 static void tc_windup(void);
 
+/* Readings older than the last windup, taken as no time passed. */
+static struct evcnt tc_ev_backwards =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "timecounter", "went backwards");
+EVCNT_ATTACH_STATIC(tc_ev_backwards);
+
+/* Not a number of events: by how many counts, at most. */
+static struct evcnt tc_ev_backwards_max =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "timecounter",
+    "went backwards by, at most");
+EVCNT_ATTACH_STATIC(tc_ev_backwards_max);
+
 /*
  * A counter's value at the width it is read with: 64 bits through
  * tc_get_timecount64 where the driver has it, 32 otherwise.
@@ -457,14 +468,30 @@ tc_mask(const struct timecounter *tc)
 /*
  * Return the difference between the timehands' counter value now and what
  * was when we copied it to the timehands' offset_count.
+ *
+ * The CPUs' counters may differ by a few counts, so the value may be a
+ * little older than offset_count: no time has passed then.  Taken for a
+ * wrapped counter, 64 bits wide, it would put the clock centuries ahead,
+ * for good if tc_windup() sees it, and a clock interrupt scheduled from it
+ * would never come.  No counter that wide advances by half its range
+ * between windups.  Narrower ones cannot tell the two apart.
  */
 static inline uint64_t
 tc_delta(struct timehands *th)
 {
 	struct timecounter *tc;
+	uint64_t mask, delta;
 
 	tc = th->th_counter;
-	return (tc_read(tc) - th->th_offset_count) & tc_mask(tc);
+	mask = tc_mask(tc);
+	delta = (tc_read(tc) - th->th_offset_count) & mask;
+	if (__predict_false(delta > mask / 2) && mask > UINT32_MAX) {
+		tc_ev_backwards.ev_count++;
+		if (tc_ev_backwards_max.ev_count < mask - delta + 1)
+			tc_ev_backwards_max.ev_count = mask - delta + 1;
+		return 0;
+	}
+	return delta;
 }
 
 /*
