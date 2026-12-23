@@ -247,6 +247,7 @@ struct pstats pstat0;
 struct vmspace vmspace0;
 struct sigacts sigacts0;
 struct proc proc0 = {
+	.p_children = TAILQ_HEAD_INITIALIZER(proc0.p_children),
 	.p_lwps = LIST_HEAD_INITIALIZER(&proc0.p_lwps),
 	.p_sigwaiters = LIST_HEAD_INITIALIZER(&proc0.p_sigwaiters),
 	.p_nlwps = 1,
@@ -1643,7 +1644,7 @@ fixjobc(struct proc *p, struct pgrp *pgrp, int entering)
 	 * their process groups; if so, adjust counts for children's
 	 * process groups.
 	 */
-	LIST_FOREACH(child, &p->p_children, p_sibling) {
+	TAILQ_FOREACH(child, &p->p_children, p_sibling) {
 		hispgrp = child->p_pgrp;
 		if (hispgrp != pgrp && hispgrp->pg_session == mysession &&
 		    !P_ZOMBIE(child)) {

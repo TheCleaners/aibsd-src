@@ -364,6 +364,52 @@ ATF_TC_BODY(waitid_id_zero, tc)
 	ATF_CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 7);
 }
 
+ATF_TC(wait_exit_order);
+ATF_TC_HEAD(wait_exit_order, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that wait(2) collects children "
+	    "in the order in which they exited");
+}
+
+ATF_TC_BODY(wait_exit_order, tc)
+{
+	enum { N = 6 };
+	/* the order in which they exit, by number of birth; 3 lives on */
+	static const int order[N - 1] = { 2, 5, 0, 4, 1 };
+	int fd[N][2], i, k, st;
+	pid_t pid[N], w;
+	siginfo_t si;
+
+	for (i = 0; i < N; i++) {
+		ATF_REQUIRE_EQ(pipe(fd[i]), 0);
+		ATF_REQUIRE((pid[i] = fork()) != -1);
+		if (pid[i] == 0) {
+			char c;
+
+			for (k = 0; k <= i; k++)
+				close(fd[k][1]);
+			(void)read(fd[i][0], &c, 1);
+			_exit(i);
+		}
+	}
+	for (k = 0; k < N - 1; k++) {
+		i = order[k];
+		close(fd[i][1]);
+		/* It is dead, but not collected. */
+		ATF_REQUIRE_EQ(waitid(P_PID, pid[i], &si, WEXITED | WNOWAIT),
+		    0);
+	}
+	for (k = 0; k < N - 1; k++) {
+		i = order[k];
+		ATF_REQUIRE((w = wait(&st)) != -1);
+		ATF_CHECK_EQ_MSG(w, pid[i], "place %d: child %d, not %d", k,
+		    WEXITSTATUS(st), i);
+	}
+	ATF_CHECK_EQ(waitpid(-1, &st, WNOHANG), 0);
+	close(fd[3][1]);
+	ATF_CHECK_EQ(wait(&st), pid[3]);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -375,6 +421,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, wait6_coredumped);
 	ATF_TP_ADD_TC(tp, wait6_stop_and_go);
 	ATF_TP_ADD_TC(tp, wait6_stopgo_loop);
+	ATF_TP_ADD_TC(tp, wait_exit_order);
 
 	return atf_no_error();
 }

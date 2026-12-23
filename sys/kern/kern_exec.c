@@ -2811,7 +2811,8 @@ do_posix_spawn(struct lwp *l1, pid_t *pid_res, bool *child_ok, const char *path,
 	p2->p_slflag = 0;
 	p2->p_pptr = p1;
 	p2->p_ppid = p1->p_pid;
-	LIST_INIT(&p2->p_children);
+	TAILQ_INIT(&p2->p_children);
+	p2->p_lastdead = NULL;
 
 	p2->p_aio = NULL;
 
@@ -2900,7 +2901,7 @@ do_posix_spawn(struct lwp *l1, pid_t *pid_res, bool *child_ok, const char *path,
 	if (p1->p_session->s_ttyvp != NULL && p1->p_lflag & PL_CONTROLT)
 		p2->p_lflag |= PL_CONTROLT;
 
-	LIST_INSERT_HEAD(&p1->p_children, p2, p_sibling);
+	proc_addchild(p1, p2);
 	p2->p_exitsig = SIGCHLD;	/* signal for parent on exit */
 
 	if ((p1->p_slflag & (PSL_TRACEPOSIX_SPAWN|PSL_TRACED)) ==

@@ -263,8 +263,11 @@ struct proc {
 	LIST_ENTRY(proc) p_pglist;	/* l: List of processes in pgrp. */
 	struct pgrp 	*p_pgrp;	/* l: Pointer to process group */
 	struct proc 	*p_pptr;	/* l: Pointer to parent process. */
-	LIST_ENTRY(proc) p_sibling;	/* l: List of sibling processes. */
-	LIST_HEAD(, proc) p_children;	/* l: List of children. */
+	TAILQ_ENTRY(proc) p_sibling;	/* l: List of sibling processes. */
+	TAILQ_HEAD(proc_children, proc) p_children;
+					/* l: List of children: the dead first,
+					   in the order in which they died */
+	struct proc	*p_lastdead;	/* l: The last dead one of them */
 	LIST_HEAD(, lwp) p_lwps;	/* p: List of LWPs. */
 	struct ras	*p_raslist;	/* a: List of RAS entries */
 
@@ -541,6 +544,7 @@ void	proc_free_pid(pid_t);
 pid_t	proc_alloc_lwpid(struct proc *, struct lwp *);
 void	proc_free_lwpid(struct proc *, pid_t);
 void	proc_free_mem(struct proc *);
+void	proc_addchild(struct proc *, struct proc *);
 void	exit_lwps(struct lwp *l);
 int	fork1(struct lwp *, int, int, void *, size_t,
 	    void (*)(void *), void *, register_t *);

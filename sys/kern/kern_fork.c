@@ -444,7 +444,8 @@ fork1(struct lwp *l1, int flags, int exitsig, void *stack, size_t stacksize,
 	parent = (flags & FORK_NOWAIT) ? initproc : p1;
 	p2->p_pptr = parent;
 	p2->p_ppid = parent->p_pid;
-	LIST_INIT(&p2->p_children);
+	TAILQ_INIT(&p2->p_children);
+	p2->p_lastdead = NULL;
 
 	p2->p_aio = NULL;
 
@@ -524,7 +525,7 @@ fork1(struct lwp *l1, int flags, int exitsig, void *stack, size_t stacksize,
 	if (p1->p_session->s_ttyvp != NULL && p1->p_lflag & PL_CONTROLT)
 		p2->p_lflag |= PL_CONTROLT;
 
-	LIST_INSERT_HEAD(&parent->p_children, p2, p_sibling);
+	proc_addchild(parent, p2);
 	p2->p_exitsig = exitsig;		/* signal for parent on exit */
 
 	/*

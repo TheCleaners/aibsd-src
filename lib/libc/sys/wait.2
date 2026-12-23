@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)wait.2	8.2 (Berkeley) 4/19/94
 .\"
-.Dd December 21, 2026
+.Dd December 23, 2026
 .Dt WAIT 2
 .Os
 .Sh NAME
@@ -186,6 +186,9 @@ wait for any child process and the
 .Dv id
 is ignored.
 .El
+.Pp
+If several of the children waited for have exited, the one that exited
+first is reported first.
 .Pp
 An
 .Fa id

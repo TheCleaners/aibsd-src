@@ -148,18 +148,18 @@ lwproc_proc_free(struct proc *p)
 	mutex_enter(&proc_lock);
 
 	/* childranee eunt initus */
-	while ((child = LIST_FIRST(&p->p_children)) != NULL) {
-		LIST_REMOVE(child, p_sibling);
+	while ((child = TAILQ_FIRST(&p->p_children)) != NULL) {
+		TAILQ_REMOVE(&p->p_children, child, p_sibling);
 		child->p_pptr = initproc;
 		child->p_ppid = 1;
-		LIST_INSERT_HEAD(&initproc->p_children, child, p_sibling);
+		TAILQ_INSERT_TAIL(&initproc->p_children, child, p_sibling);
 	}
 
 	KASSERT(p->p_nlwps == 0);
 	KASSERT(LIST_EMPTY(&p->p_lwps));
 
 	LIST_REMOVE(p, p_list);
-	LIST_REMOVE(p, p_sibling);
+	TAILQ_REMOVE(&p->p_pptr->p_children, p, p_sibling);
 	proc_free_pid(p->p_pid);
 	atomic_dec_uint(&nprocs);
 	proc_leavepgrp(p); /* releases proc_lock */
@@ -251,7 +251,7 @@ lwproc_newproc(struct proc *parent, struct vmspace *vm, int flags)
 	p->p_limit = parent->p_limit;
 
 	LIST_INIT(&p->p_lwps);
-	LIST_INIT(&p->p_children);
+	TAILQ_INIT(&p->p_children);
 
 	p->p_lock = mutex_obj_alloc(MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&p->p_stmutex, MUTEX_DEFAULT, IPL_HIGH);
@@ -274,7 +274,7 @@ lwproc_newproc(struct proc *parent, struct vmspace *vm, int flags)
 	/* publish proc various proc lists */
 	mutex_enter(&proc_lock);
 	LIST_INSERT_HEAD(&allproc, p, p_list);
-	LIST_INSERT_HEAD(&parent->p_children, p, p_sibling);
+	TAILQ_INSERT_TAIL(&parent->p_children, p, p_sibling);
 	p->p_pgrp = parent->p_pgrp;
 	LIST_INSERT_AFTER(parent, p, p_pglist);
 	mutex_exit(&proc_lock);

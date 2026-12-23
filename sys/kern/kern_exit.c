@@ -123,6 +123,7 @@ int debug_exit = 0;
 static int find_stopped_child(struct proc *, idtype_t, id_t, int,
     struct proc **, struct wrusage *, siginfo_t *);
 static void proc_free(struct proc *, struct wrusage *);
+static void proc_remchild(struct proc *, struct proc *);
 
 /*
  * DTrace SDT provider definitions
@@ -460,10 +461,10 @@ exit1(struct lwp *l, int exitcode, int signo)
 	/*
 	 * Give orphaned children to init(8).
 	 */
-	child = LIST_FIRST(&p->p_children);
+	child = TAILQ_FIRST(&p->p_children);
 	wakeinit = (child != NULL);
 	for (; child != NULL; child = next_child) {
-		next_child = LIST_NEXT(child, p_sibling);
+		next_child = TAILQ_NEXT(child, p_sibling);
 
 		/*
 		 * Traced processes are killed since their existence
@@ -511,14 +512,11 @@ exit1(struct lwp *l, int exitcode, int signo)
 		 (p->p_xsig ? CLD_KILLED : CLD_EXITED)),
 		0,0,0,0);
 
-	/* Put in front of parent's sibling list for parent to collect it */
+	/* Move it to the dead children, for the parent to collect it */
 	old_parent = p->p_pptr;
 	old_parent->p_nstopchild++;
-	if (LIST_FIRST(&old_parent->p_children) != p) {
-		/* Put child where it can be found quickly */
-		LIST_REMOVE(p, p_sibling);
-		LIST_INSERT_HEAD(&old_parent->p_children, p, p_sibling);
-	}
+	proc_remchild(old_parent, p);
+	proc_addchild(old_parent, p);
 
 	/*
 	 * Notify parent that we're gone.  If parent has the P_NOCLDWAIT
@@ -534,7 +532,7 @@ exit1(struct lwp *l, int exitcode, int signo)
 		 * parent, so in case he was wait(2)ing, he will
 		 * continue.
 		 */
-		if (LIST_FIRST(&old_parent->p_children) == NULL)
+		if (TAILQ_EMPTY(&old_parent->p_children))
 			cv_broadcast(&old_parent->p_waitcv);
 	}
 
@@ -1051,7 +1049,7 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 		error = ECHILD;
 		dead = NULL;
 
-		LIST_FOREACH(child, &parent->p_children, p_sibling) {
+		TAILQ_FOREACH(child, &parent->p_children, p_sibling) {
 			int rv = match_process(parent, &child, idtype, id,
 			    options, wru, si);
 			if (rv == -1)
@@ -1231,7 +1229,7 @@ proc_free(struct proc *p, struct wrusage *wru)
 	p->p_stat = SIDL;		/* not even a zombie any more */
 	LIST_REMOVE(p, p_list);	/* off zombproc */
 	parent->p_nstopchild--;
-	LIST_REMOVE(p, p_sibling);
+	proc_remchild(parent, p);
 
 	/*
 	 * Let pid be reallocated.
@@ -1345,7 +1343,43 @@ proc_reparent(struct proc *child, struct proc *parent)
 		child->p_ppid = parent->p_pid;
 	}
 
-	LIST_REMOVE(child, p_sibling);
-	LIST_INSERT_HEAD(&parent->p_children, child, p_sibling);
+	proc_remchild(child->p_pptr, child);
+	proc_addchild(parent, child);
 	child->p_pptr = parent;
+}
+
+/*
+ * The list of children has the dead ones first, where wait(2) finds them
+ * without a look at the others, and in the order in which they died: if the
+ * last to die were the first to be collected, a parent whose children keep
+ * exiting might never see the older ones.
+ */
+void
+proc_addchild(struct proc *parent, struct proc *child)
+{
+
+	KASSERT(mutex_owned(&proc_lock));
+
+	if (child->p_stat != SZOMB && child->p_stat != SDEAD) {
+		TAILQ_INSERT_TAIL(&parent->p_children, child, p_sibling);
+		return;
+	}
+	if (parent->p_lastdead == NULL)
+		TAILQ_INSERT_HEAD(&parent->p_children, child, p_sibling);
+	else
+		TAILQ_INSERT_AFTER(&parent->p_children, parent->p_lastdead,
+		    child, p_sibling);
+	parent->p_lastdead = child;
+}
+
+static void
+proc_remchild(struct proc *parent, struct proc *child)
+{
+
+	KASSERT(mutex_owned(&proc_lock));
+
+	if (parent->p_lastdead == child)
+		parent->p_lastdead = TAILQ_PREV(child, proc_children,
+		    p_sibling);
+	TAILQ_REMOVE(&parent->p_children, child, p_sibling);
 }

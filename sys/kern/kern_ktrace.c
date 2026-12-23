@@ -1281,15 +1281,15 @@ ktrsetchildren(lwp_t *curl, struct proc *top, int ops, int facs,
 		 * otherwise do any siblings, and if done with this level,
 		 * follow back up the tree (but not past top).
 		 */
-		if (LIST_FIRST(&p->p_children) != NULL) {
-			p = LIST_FIRST(&p->p_children);
+		if (TAILQ_FIRST(&p->p_children) != NULL) {
+			p = TAILQ_FIRST(&p->p_children);
 			continue;
 		}
 		for (;;) {
 			if (p == top)
 				return (ret);
-			if (LIST_NEXT(p, p_sibling) != NULL) {
-				p = LIST_NEXT(p, p_sibling);
+			if (TAILQ_NEXT(p, p_sibling) != NULL) {
+				p = TAILQ_NEXT(p, p_sibling);
 				break;
 			}
 			p = p->p_pptr;
