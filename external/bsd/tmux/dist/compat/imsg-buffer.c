@@ -791,7 +791,7 @@ msgbuf_write(int fd, struct msgbuf *msgbuf)
 
 	if (buf0 != NULL) {
 		msg.msg_control = (caddr_t)&cmsgbuf.buf;
-		msg.msg_controllen = CMSG_SPACE(sizeof(cmsgbuf.buf));
+		msg.msg_controllen = sizeof(cmsgbuf.buf);
 		cmsg = CMSG_FIRSTHDR(&msg);
 		cmsg->cmsg_len = CMSG_LEN(sizeof(int));
 		cmsg->cmsg_level = SOL_SOCKET;

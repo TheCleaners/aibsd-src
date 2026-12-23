@@ -43,7 +43,27 @@ stdin_body() {
 	stdincrash
 }
 
+atf_test_case session cleanup
+session_head() {
+	atf_set "descr" "Test that a server starts and keeps a session, " \
+			"to which the client passes its descriptors"
+}
+
+session_body() {
+	export TMUX_TMPDIR="${PWD}"
+	atf_check -s exit:0 -o empty -e empty \
+	    tmux -f /dev/null new-session -d -s one "sleep 60"
+	atf_check -s exit:0 -o match:"^one: 1 windows" -e empty \
+	    tmux list-sessions
+	atf_check -s exit:0 -o empty -e empty tmux kill-server
+}
+
+session_cleanup() {
+	TMUX_TMPDIR="${PWD}" tmux kill-server 2>/dev/null || true
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case stdin
+	atf_add_test_case session
 }
