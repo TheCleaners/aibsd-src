@@ -100,14 +100,14 @@ mkserver(int sfam, struct sockaddr_storage *ss)
 	switch (sfam) {
 	case AF_INET:
 		sin = (struct sockaddr_in *)ss;
-		sin->sin_port = htons(12345);
+		sin->sin_port = 0;	/* any free port */
 #ifdef BSD4_4
 		sin->sin_len = sizeof(*sin);
 #endif
 		return sizeof(*sin);
 	case AF_INET6:
 		sin6 = (struct sockaddr_in6 *)ss;
-		sin6->sin6_port = htons(12345);
+		sin6->sin6_port = 0;	/* any free port */
 #ifdef BSD4_4
 		sin6->sin6_len = sizeof(*sin6);
 #endif
@@ -133,7 +133,7 @@ mkclient(int sfam, struct sockaddr_storage *ss)
 	switch (sfam) {
 	case AF_INET:
 		sin = (struct sockaddr_in *)ss;
-		sin->sin_port = htons(12345);
+		sin->sin_port = 0;	/* the caller sets it */
 #ifdef BSD4_4
 		sin->sin_len = sizeof(*sin);
 #endif
@@ -141,7 +141,7 @@ mkclient(int sfam, struct sockaddr_storage *ss)
 		return sizeof(*sin);
 	case AF_INET6:
 		sin6 = (struct sockaddr_in6 *)ss;
-		sin6->sin6_port = htons(12345);
+		sin6->sin6_port = 0;	/* the caller sets it */
 #ifdef BSD4_4
 		sin6->sin6_len = sizeof(*sin6);
 #endif
@@ -169,6 +169,7 @@ test(int forkit, int sfam, int cfam)
 	pid_t sfdpid, cfdpid;
 	struct sockaddr_storage saddr, caddr, paddr;
 	socklen_t slen, clen, plen;
+	in_port_t port;
 
 	sfdpid = cfdpid = getpid();
 
@@ -178,6 +179,10 @@ test(int forkit, int sfam, int cfam)
 	if (bind(sfd, (struct sockaddr *)&saddr, slen) == -1) {
 		FAIL("bind");
 	}
+	if (getsockname(sfd, (struct sockaddr *)&saddr, &slen) == -1)
+		FAIL("getsockname");
+	port = sfam == AF_INET ? ((struct sockaddr_in *)&saddr)->sin_port :
+	    ((struct sockaddr_in6 *)&saddr)->sin6_port;
 
 	if (listen(sfd, SOMAXCONN) == -1)
 		FAIL("listen");
@@ -198,6 +203,10 @@ test(int forkit, int sfam, int cfam)
 	if (cfdpid == getpid()) {
 		cfd = mksocket(cfam);
 		clen = mkclient(cfam, &caddr);
+		if (cfam == AF_INET)
+			((struct sockaddr_in *)&caddr)->sin_port = port;
+		else
+			((struct sockaddr_in6 *)&caddr)->sin6_port = port;
 
 		if (connect(cfd, (const struct sockaddr *)&caddr, clen) == -1)
 			FAIL("connect");
