@@ -378,7 +378,15 @@ wg_mobility_body()
 
 	atf_check -s exit:0 -o match:"$ip_local.$port > $ip_peer.$port" cat $outfile
 
+	# Nobody will answer for the old address of the peer.  Keep its ARP
+	# entry, or on a slow machine it expires before the packet that the
+	# local sends there.
+	export RUMP_SERVER=$SOCK_LOCAL
+	atf_check -s exit:0 -o ignore rump.arp -s $ip_peer \
+	    $(get_macaddr $SOCK_PEER shmif0)
+
 	# Change the IP address of the peer
+	export RUMP_SERVER=$SOCK_PEER
 	setup_common shmif0 inet $ip_peer_new 24
 	$ifconfig -w 10
 
