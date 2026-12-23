@@ -70,6 +70,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_coredump.c,v 1.9 2025/08/10 19:49:39 andvar Exp 
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/kmem.h>
 #include <sys/proc.h>
 
 #include <uvm/uvm.h>
@@ -83,7 +84,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_coredump.c,v 1.9 2025/08/10 19:49:39 andvar Exp 
  * entry being processed is deleted (dsl).
  */
 
-int
+static int
 uvm_coredump_walkmap(struct proc *p, int (*func)(struct uvm_coredump_state *),
     void *cookie)
 {
@@ -200,18 +201,38 @@ uvm_coredump_walkmap(struct proc *p, int (*func)(struct uvm_coredump_state *),
 }
 
 static int
-count_segs(struct uvm_coredump_state *s)
+record_seg(struct uvm_coredump_state *s)
 {
-    (*(int *)s->cookie)++;
+	struct uvm_coredump_segs *r = s->cookie;
+	struct uvm_coredump_state *segs;
+	size_t max;
 
-    return 0;
+	if (r->nsegs == r->maxsegs) {
+		max = r->maxsegs == 0 ? 64 : 2 * r->maxsegs;
+		segs = kmem_alloc(max * sizeof(*segs), KM_SLEEP);
+		if (r->segs != NULL) {
+			memcpy(segs, r->segs, r->nsegs * sizeof(*segs));
+			kmem_free(r->segs, r->maxsegs * sizeof(*segs));
+		}
+		r->segs = segs;
+		r->maxsegs = max;
+	}
+	r->segs[r->nsegs++] = *s;
+
+	return 0;
 }
 
+/*
+ * uvm_coredump_getsegs: record the segments of a process's map in *r,
+ * which the caller has zeroed.
+ *
+ * Two walks of the same map need not find the same segments: reading
+ * the process's memory through uvm_io(), as ps(1) does for the arguments,
+ * splits map entries.  So a core file is written from a single walk.
+ */
 int
-uvm_coredump_count_segs(struct proc *p)
+uvm_coredump_getsegs(struct proc *p, struct uvm_coredump_segs *r)
 {
-	int count = 0;
 
-	uvm_coredump_walkmap(p, count_segs, &count);
-	return count;
+	return uvm_coredump_walkmap(p, record_seg, r);
 }

@@ -12,6 +12,7 @@ TEST_METADATA.t_clock_step+=	is_exclusive=true	# steps the clock
 TESTS_C+=	t_posixstrict
 TESTS_C+=	t_cloexec
 TESTS_C+=	t_clofork
+TESTS_C+=	t_coredump
 #TESTS_C+=	t_epoll
 TESTS_C+=	t_execregs
 TESTS_C+=	t_fcntl

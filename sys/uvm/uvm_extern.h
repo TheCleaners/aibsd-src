@@ -636,6 +636,15 @@ struct uvm_coredump_state {
 	int flags;		/* flags; see below */
 };
 
+/*
+ * the segments of one walk; the caller frees segs (maxsegs of them)
+ */
+struct uvm_coredump_segs {
+	struct uvm_coredump_state *segs;
+	size_t nsegs;		/* segments found */
+	size_t maxsegs;		/* segments allocated */
+};
+
 #define	UVM_COREDUMP_STACK	0x01	/* region is user stack */
 
 /*
@@ -709,9 +718,8 @@ void			uvm_chgkprot(void *, size_t, int);
 void			uvm_proc_fork(struct proc *, struct proc *, bool);
 void			uvm_lwp_fork(struct lwp *, struct lwp *,
 			    void *, size_t, void (*)(void *), void *);
-int			uvm_coredump_walkmap(struct proc *,
-			    int (*)(struct uvm_coredump_state *), void *);
-int			uvm_coredump_count_segs(struct proc *);
+int			uvm_coredump_getsegs(struct proc *,
+			    struct uvm_coredump_segs *);
 void			uvm_proc_exit(struct proc *);
 void			uvm_lwp_exit(struct lwp *);
 void			uvm_idle(void);

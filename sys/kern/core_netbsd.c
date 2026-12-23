@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD: core_netbsd.c,v 1.27 2026/01/03 23:57:09 riastradh E
 #include <sys/compat_stub.h>
 #include <sys/core.h>
 #include <sys/exec.h>
+#include <sys/kmem.h>
 #include <sys/module.h>
 #include <sys/proc.h>
 #include <sys/sdt.h>
@@ -74,11 +75,13 @@ struct coredump_state {
 	struct CORENAME(core) core;
 };
 
-static int	CORENAME(coredump_writesegs_netbsd)(struct uvm_coredump_state *);
+static int	CORENAME(coredump_writeseg_netbsd)(struct coredump_state *,
+		    const struct uvm_coredump_state *);
 
 int
 CORENAME(real_coredump_netbsd)(struct lwp *l, struct coredump_iostate *iocookie)
 {
+	struct uvm_coredump_segs segs;
 	struct coredump_state cs;
 	struct proc *p = l->l_proc;
 	struct vmspace *vm = p->p_vmspace;
@@ -98,32 +101,45 @@ CORENAME(real_coredump_netbsd)(struct lwp *l, struct coredump_iostate *iocookie)
 	error = CORENAME(cpu_coredump)(l, NULL, &cs.core);
 	if (error)
 		return (error);
-	MODULE_HOOK_CALL(uvm_coredump_count_segs_hook, (p), 0, cs.core.c_nseg);
+
+	/*
+	 * Walk the map only once: its entries may be split at any time,
+	 * and the header must tell how many segments follow.
+	 */
+	memset(&segs, 0, sizeof(segs));
+	MODULE_HOOK_CALL(uvm_coredump_getsegs_hook, (p, &segs),
+	    SET_ERROR(ENOSYS), error);
+	if (error)
+		goto out;
+	cs.core.c_nseg = segs.nsegs;
 
 	/* First write out the core header. */
 	MODULE_HOOK_CALL(coredump_write_hook, (iocookie, UIO_SYSSPACE, &cs.core,
 	    cs.core.c_hdrsize), SET_ERROR(ENOSYS), error);
 	if (error)
-		return (error);
+		goto out;
 
 	/* Then the CPU specific stuff */
 	error = CORENAME(cpu_coredump)(l, iocookie, &cs.core);
 	if (error)
-		return (error);
+		goto out;
 
 	/* Finally, the address space dump */
-	MODULE_HOOK_CALL(uvm_coredump_walkmap_hook,
-	    (p, CORENAME(coredump_writesegs_netbsd), &cs),
-	    SET_ERROR(ENOSYS),
-	    error);
+	for (size_t i = 0; i < segs.nsegs && error == 0; i++) {
+		error = CORENAME(coredump_writeseg_netbsd)(&cs,
+		    &segs.segs[i]);
+	}
 
+out:
+	if (segs.segs != NULL)
+		kmem_free(segs.segs, segs.maxsegs * sizeof(*segs.segs));
 	return error;
 }
 
 static int
-CORENAME(coredump_writesegs_netbsd)(struct uvm_coredump_state *us)
+CORENAME(coredump_writeseg_netbsd)(struct coredump_state *cs,
+    const struct uvm_coredump_state *us)
 {
-	struct coredump_state *cs = us->cookie;
 	struct CORENAME(coreseg) cseg;
 	int flag, error;
 

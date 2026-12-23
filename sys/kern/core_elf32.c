@@ -76,7 +76,6 @@ struct writesegs_state {
 	Elf_Phdr *psections;
 	proc_t   *p;
 	off_t	 secoff;
-	size_t   npsections;
 };
 
 /*
@@ -95,7 +94,8 @@ struct note_state {
 	unsigned int     ns_offset;      /* Write point in last buffer */
 };
 
-static int	ELFNAMEEND(coredump_getseghdrs)(struct uvm_coredump_state *);
+static void	ELFNAMEEND(coredump_getseghdr)(struct writesegs_state *,
+		    const struct uvm_coredump_state *);
 
 static int	ELFNAMEEND(coredump_notes)(struct lwp *, struct note_state *);
 static int	ELFNAMEEND(coredump_note)(struct lwp *, struct note_state *);
@@ -119,6 +119,7 @@ ELFNAMEEND(real_coredump)(struct lwp *l, struct coredump_iostate *cookie)
 	Elf_Phdr *psections;
 	size_t psectionssize;
 	int npsections;
+	struct uvm_coredump_segs segs;
 	struct writesegs_state ws;
 	off_t notestart;
 	size_t notesize;
@@ -129,6 +130,7 @@ ELFNAMEEND(real_coredump)(struct lwp *l, struct coredump_iostate *cookie)
 	struct note_buf *nb;
 
 	psections = NULL;
+	memset(&segs, 0, sizeof(segs));
 
 	/* Get all of the notes (mostly all the registers). */
 	ns.ns_first = kmem_alloc(sizeof *ns.ns_first, KM_SLEEP);
@@ -142,21 +144,25 @@ ELFNAMEEND(real_coredump)(struct lwp *l, struct coredump_iostate *cookie)
 	notesize = ns.ns_count * sizeof nb->nb_data + ns.ns_offset;
 
 	/*
-	 * We have to make a total of 3 passes across the map:
+	 * Walk the map once, and make a total of 3 passes across the
+	 * segments found:
 	 *
-	 *	1. Count the number of map entries (the number of
-	 *	   PT_LOAD sections in the dump).
+	 *	1. Count them (the number of PT_LOAD sections in the dump).
 	 *
 	 *	2. Write the P-section headers.
 	 *
 	 *	3. Write the P-sections.
+	 *
+	 * The map itself can't be walked for each: its entries may be
+	 * split at any time, for instance when ps(1) reads our arguments.
 	 */
+	MODULE_HOOK_CALL(uvm_coredump_getsegs_hook,
+	    (l->l_proc, &segs), SET_ERROR(ENOSYS), error);
+	if (error)
+		goto out;
 
-	/* Pass 1: count the entries. */
-	MODULE_HOOK_CALL(uvm_coredump_count_segs_hook,
-	    (l->l_proc), 0, npsections);
-	/* Allow for the PT_NOTE section. */
-	npsections++;
+	/* Pass 1: count the segments, and allow for the PT_NOTE section. */
+	npsections = segs.nsegs + 1;
 
 	/* Build the main elf header */
 	memset(&ehdr.e_ident[EI_PAD], 0, sizeof(ehdr.e_ident) - EI_PAD);
@@ -227,18 +233,9 @@ ELFNAMEEND(real_coredump)(struct lwp *l, struct coredump_iostate *cookie)
 	/* Pass 2: now find the P-section headers. */
 	ws.secoff = notestart + notesize;
 	ws.psections = psections;
-	ws.npsections = npsections - 1;
 	ws.p = l->l_proc;
-	MODULE_HOOK_CALL(uvm_coredump_walkmap_hook,
-	    (l->l_proc, ELFNAMEEND(coredump_getseghdrs), &ws),
-	    SET_ERROR(ENOSYS), error);
-	if (error)
-		goto out;
-	if (ws.npsections != 0) {
-		/* A section went away */
-		error = SET_ERROR(ENOMEM);
-		goto out;
-	}
+	for (i = 0; i < npsections - 1; i++)
+		ELFNAMEEND(coredump_getseghdr)(&ws, &segs.segs[i]);
 
 	/* Add the PT_NOTE header after the P-section headers. */
 	ws.psections->p_type = PT_NOTE;
@@ -297,6 +294,8 @@ ELFNAMEEND(real_coredump)(struct lwp *l, struct coredump_iostate *cookie)
   out:
 	if (psections)
 		kmem_free(psections, psectionssize);
+	if (segs.segs)
+		kmem_free(segs.segs, segs.maxsegs * sizeof(*segs.segs));
 	while ((nb = ns.ns_first) != NULL) {
 		ns.ns_first = nb->nb_next;
 		kmem_free(nb, sizeof *nb);
@@ -304,19 +303,13 @@ ELFNAMEEND(real_coredump)(struct lwp *l, struct coredump_iostate *cookie)
 	return (error);
 }
 
-static int
-ELFNAMEEND(coredump_getseghdrs)(struct uvm_coredump_state *us)
+static void
+ELFNAMEEND(coredump_getseghdr)(struct writesegs_state *ws,
+    const struct uvm_coredump_state *us)
 {
-	struct writesegs_state *ws = us->cookie;
 	Elf_Phdr phdr;
 	vsize_t size, realsize;
 	vaddr_t end;
-	int error;
-
-	/* Don't overrun if there are more sections */
-	if (ws->npsections == 0)
-		return SET_ERROR(ENOMEM);
-	ws->npsections--;
 
 	size = us->end - us->start;
 	realsize = us->realend - us->start;
@@ -330,7 +323,7 @@ ELFNAMEEND(coredump_getseghdrs)(struct uvm_coredump_state *us)
 		int i;
 
 		end -= slen;
-		if ((error = copyin_proc(ws->p, (void *)end, buf, slen)) != 0) {
+		if (copyin_proc(ws->p, (void *)end, buf, slen) != 0) {
 			/*
 			 * In case of any errors of scanning the segments reset
 			 * their content to a default value with zeros. This is
@@ -371,8 +364,6 @@ ELFNAMEEND(coredump_getseghdrs)(struct uvm_coredump_state *us)
 
 	ws->secoff += phdr.p_filesz;
 	*ws->psections++ = phdr;
-
-	return (0);
 }
 
 static void

@@ -283,8 +283,7 @@ struct coredump_netbsd_hook_t coredump_netbsd_hook;
 struct coredump_netbsd32_hook_t coredump_netbsd32_hook;
 struct coredump_elf32_hook_t coredump_elf32_hook;
 struct coredump_elf64_hook_t coredump_elf64_hook;
-struct uvm_coredump_walkmap_hook_t uvm_coredump_walkmap_hook;
-struct uvm_coredump_count_segs_hook_t uvm_coredump_count_segs_hook;
+struct uvm_coredump_getsegs_hook_t uvm_coredump_getsegs_hook;
 
 /*
  * Hooks for interacting with remnants of netinet6/nd6 removal

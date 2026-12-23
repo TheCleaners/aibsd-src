@@ -391,9 +391,8 @@ MODULE_HOOK(coredump_elf32_hook, int,
     (struct lwp *, struct coredump_iostate *));
 MODULE_HOOK(coredump_elf64_hook, int,
     (struct lwp *, struct coredump_iostate *));
-MODULE_HOOK(uvm_coredump_walkmap_hook, int,
-    (struct proc *, int (*)(struct uvm_coredump_state *), void *));
-MODULE_HOOK(uvm_coredump_count_segs_hook, int, (struct proc *));
+MODULE_HOOK(uvm_coredump_getsegs_hook, int,
+    (struct proc *, struct uvm_coredump_segs *));
 
 /*
  * Hook for amd64 handler for oosyscall for COMPAT_NETBSD32 && COMPAT_10)

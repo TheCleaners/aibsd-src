@@ -92,14 +92,11 @@ coredump_modcmd(modcmd_t cmd, void *arg)
 #elif defined(EXEC_ELF32)
 		MODULE_HOOK_SET(coredump_elf32_hook, real_coredump_elf32);
 #endif
-		MODULE_HOOK_SET(uvm_coredump_walkmap_hook,
-		    uvm_coredump_walkmap);
-		MODULE_HOOK_SET(uvm_coredump_count_segs_hook,
-		    uvm_coredump_count_segs);
+		MODULE_HOOK_SET(uvm_coredump_getsegs_hook,
+		    uvm_coredump_getsegs);
 		return 0;
 	case MODULE_CMD_FINI:
-		MODULE_HOOK_UNSET(uvm_coredump_count_segs_hook);
-		MODULE_HOOK_UNSET(uvm_coredump_walkmap_hook);
+		MODULE_HOOK_UNSET(uvm_coredump_getsegs_hook);
 #if defined(EXEC_ELF64)
 		MODULE_HOOK_UNSET(coredump_elf64_hook);
 #elif defined(EXEC_ELF32)
