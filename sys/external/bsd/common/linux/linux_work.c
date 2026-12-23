@@ -47,6 +47,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_work.c,v 1.61 2022/04/09 23:43:31 riastradh Ex
 #include <sys/stdarg.h>
 #endif
 #include <sys/queue.h>
+#include <sys/sched.h>
 #include <sys/sdt.h>
 
 #include <linux/workqueue.h>
@@ -470,6 +471,15 @@ linux_workqueue_thread(void *cookie)
 				SDT_PROBE2(sdt, linux, work, run,  work, wq);
 				(*func)(work);
 				SDT_PROBE2(sdt, linux, work, done,  work, wq);
+
+				/*
+				 * Work that is always queued again by the
+				 * time it is done never lets this thread
+				 * sleep, and on a kernel without kernel
+				 * preemption nothing else takes the CPU
+				 * from it.
+				 */
+				preempt_point();
 				mutex_enter(&wq->wq_lock);
 
 				KASSERT(wq->wq_current_work == work);
