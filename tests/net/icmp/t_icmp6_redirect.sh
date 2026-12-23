@@ -117,9 +117,6 @@ icmp6_redirect_basic_body()
 	    -inet6 default ${gw2_lladdr0}%shmif0
 	$DEBUG && rump.route get -inet6 ${IP6IF0_PEER}
 
-	atf_check -s exit:0 -o ignore rump.sysctl -w \
-	    net.inet6.icmp6.redirtimeout=$REDIRECT_TIMEOUT
-
 	#
 	# Tests
 	#
@@ -129,6 +126,10 @@ icmp6_redirect_basic_body()
 	atf_check -s exit:0 -o match:"gateway: ${gw1_lladdr0}" rump.route get \
 	    -inet6 ${IP6IF0_PEER}
 
+	# Shorten the timeout only now: the route must not expire before
+	# the check above, however slow the machine is
+	atf_check -s exit:0 -o ignore rump.sysctl -w \
+	    net.inet6.icmp6.redirtimeout=$REDIRECT_TIMEOUT
 	atf_check -s exit:0 sleep $((REDIRECT_TIMEOUT + 2))
 	$DEBUG && rump.route show -inet6
 	# Check if the created route is expired

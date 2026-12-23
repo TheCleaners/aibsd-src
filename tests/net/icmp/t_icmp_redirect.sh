@@ -55,9 +55,6 @@ setup_local()
 	atf_check -s exit:0 -o ignore rump.ifconfig shmif0 10.0.0.2/24
 	atf_check -s exit:0 -o ignore rump.ifconfig shmif0 up
 
-	atf_check -s exit:0 -o ignore rump.sysctl -w \
-	    net.inet.icmp.redirtimeout=$REDIRECT_TIMEOUT
-
 	$DEBUG && rump.ifconfig
 	$DEBUG && rump.netstat -rn -f inet
 }
@@ -138,9 +135,21 @@ icmp_redirect_timeout_body()
 	check_route_flags 10.0.2.1 UGHD
 	check_route_gw 10.0.2.1 10.0.0.254
 
+	# Shorten the timeout only now: the entry must not expire before
+	# the checks above, however slow the machine is
+	atf_check -s exit:0 -o ignore rump.sysctl -w \
+	    net.inet.icmp.redirtimeout=$REDIRECT_TIMEOUT
 	atf_check -s exit:0 sleep $((REDIRECT_TIMEOUT + 2))
 
 	# The dynamic entry should be expired and removed
+	check_route_no_entry 10.0.2.1
+
+	# And so should one made with the short timeout already set; it may
+	# be gone before we can look, so check that it was made by the count
+	atf_check -s exit:0 -o ignore rump.ping -n -w 1 -c 1 10.0.2.1
+	atf_check -s exit:0 -o match:'2 dynamically created routes' \
+	    rump.netstat -rs
+	atf_check -s exit:0 sleep $((REDIRECT_TIMEOUT + 2))
 	check_route_no_entry 10.0.2.1
 
 	export RUMP_SERVER=$SOCK_PEER
