@@ -842,7 +842,9 @@ License:	BSD 3-clause
 Location:	external/bsd/kyua/dist
 Notes:
 The release tarball unpacked into dist/ as is; config.h and the build glue
-in external/bsd/kyua are local.  kyua's own tests are not built yet.
+in external/bsd/kyua are local.  Of kyua's own tests, those of the timers
+are built, in tests/usr.bin/kyua.  utils/signals/timer.cpp has a local fix:
+its signal handler allocated memory.
 
 Package:	Lutok
 Version:	0.7.1

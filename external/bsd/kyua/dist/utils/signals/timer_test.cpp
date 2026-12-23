@@ -35,7 +35,9 @@ extern "C" {
 
 #include <cstddef>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <atf-c++.hpp>
@@ -482,6 +484,89 @@ ATF_TEST_CASE_BODY(calendar_forward)
 }
 
 
+ATF_TEST_CASE(fire_while_allocating);
+ATF_TEST_CASE_HEAD(fire_while_allocating)
+{
+    set_md_var("descr", "Timers that go off while the program allocates "
+               "memory do not damage it");
+    set_md_var("timeout", "120");
+}
+ATF_TEST_CASE_BODY(fire_while_allocating)
+{
+    // One that stays, so that the handler always has something to look at.
+    signals::timer last(datetime::delta(5000, 0));
+
+    std::map< int, std::string > model;
+    for (int i = 0; i < 300; ++i)
+        model[i] = std::string(20 + i % 50, 'x');
+
+    const datetime::monotonic_timestamp end =
+        datetime::monotonic_timestamp::now() + datetime::delta(10, 0);
+    for (int round = 0; datetime::monotonic_timestamp::now() < end; ++round) {
+        std::vector< std::unique_ptr< signals::timer > > timers;
+        for (int i = 0; i < 6; ++i)
+            timers.push_back(std::unique_ptr< signals::timer >(
+                new signals::timer(datetime::delta(
+                    0, 50 + 37 * i + round % 500))));
+
+        for (int i = 0; i < 6; ++i) {
+            const std::map< int, std::string > copy(model);
+            ATF_REQUIRE(copy == model);
+        }
+
+        for (std::size_t i = 0; i < timers.size(); ++i) {
+            while (!timers[i]->fired())
+                ::usleep(100);
+            timers[i]->unprogram();
+        }
+    }
+    last.unprogram();
+}
+
+
+ATF_TEST_CASE(unprogram_all_fired);
+ATF_TEST_CASE_HEAD(unprogram_all_fired)
+{
+    set_md_var("descr", "Several timers can be unprogrammed after the last "
+               "of them has fired");
+    set_md_var("timeout", "60");
+}
+ATF_TEST_CASE_BODY(unprogram_all_fired)
+{
+    signals::timer timer1(datetime::delta(0, 1000));
+    signals::timer timer2(datetime::delta(0, 2000));
+    signals::timer timer3(datetime::delta(0, 3000));
+    while (!timer1.fired() || !timer2.fired() || !timer3.fired())
+        ::usleep(1000);
+    timer1.unprogram();
+    timer2.unprogram();
+    timer3.unprogram();
+}
+
+
+ATF_TEST_CASE(unprogram_pending_signal);
+ATF_TEST_CASE_HEAD(unprogram_pending_signal)
+{
+    set_md_var("descr", "A signal that is pending when the last timer is "
+               "unprogrammed does not reach the original handler");
+    set_md_var("timeout", "60");
+}
+ATF_TEST_CASE_BODY(unprogram_pending_signal)
+{
+    signals::timer timer(datetime::delta(0, 1000));
+    {
+        signals::interrupts_inhibiter inhibiter;
+        sigset_t pending;
+        do {
+            ::usleep(1000);
+            ATF_REQUIRE(::sigpending(&pending) != -1);
+        } while (!timer.fired() && !sigismember(&pending, SIGALRM));
+        timer.unprogram();
+    }
+    ATF_REQUIRE(timer.fired());
+}
+
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, calendar_backward);
@@ -496,4 +581,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, reprogram_from_scratch);
     ATF_ADD_TEST_CASE(tcs, unprogram);
     ATF_ADD_TEST_CASE(tcs, infinitesimal);
+    ATF_ADD_TEST_CASE(tcs, fire_while_allocating);
+    ATF_ADD_TEST_CASE(tcs, unprogram_all_fired);
+    ATF_ADD_TEST_CASE(tcs, unprogram_pending_signal);
 }

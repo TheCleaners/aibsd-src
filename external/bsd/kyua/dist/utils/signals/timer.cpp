@@ -35,9 +35,9 @@ extern "C" {
 }
 
 #include <cerrno>
+#include <cstdlib>
 #include <map>
 #include <set>
-#include <vector>
 
 #include "utils/datetime.hpp"
 #include "utils/format/macros.hpp"
@@ -94,9 +94,6 @@ class global_state : utils::noncopyable {
     /// be unique, and we want all of these pointers to be valid.
     typedef std::set< signals::timer* > timers_set;
 
-    /// Sequence of ordered timers.
-    typedef std::vector< signals::timer* > timers_vector;
-
     /// Collection of active timestamps by their activation timestamp.
     ///
     /// This collection is ordered intentionally so that it can be scanned
@@ -112,6 +109,9 @@ class global_state : utils::noncopyable {
 
     /// Time of the current activation of the timer.
     datetime::monotonic_timestamp _timer_activation;
+
+    /// Whether the system timer is running, until _timer_activation.
+    bool _armed;
 
     /// Mapping of all active timers using their timestamp as the key.
     timers_by_timestamp_map _all_timers;
@@ -136,8 +136,8 @@ class global_state : utils::noncopyable {
     void
     remove_from_all_timers(signals::timer* timer)
     {
-        // We may not find the timer in _all_timers if the timer has fired,
-        // because fire() took it out from the map.
+        // A timer that has fired is still here: fire() runs in the signal
+        // handler and cannot take it out.
         timers_by_timestamp_map::iterator iter = _all_timers.find(
             timer->when());
         if (iter != _all_timers.end()) {
@@ -150,82 +150,70 @@ class global_state : utils::noncopyable {
         }
     }
 
-    /// Calculates all timers to execute at this timestamp.
+    /// Programs the system timer for the next timer that has not fired.
+    ///
+    /// The signal handler calls this too: nothing in here may allocate memory,
+    /// log or throw.
+    ///
+    /// \pre SIGALRM is blocked.
     ///
     /// \param now The current timestamp.
     ///
-    /// \post _all_timers is updated to contain only the timers that are
-    /// strictly in the future.
-    ///
-    /// \return A sequence of valid timers that need to be invoked in the order
-    /// of activation.  These are all previously registered timers with
-    /// activations in the past.
-    timers_vector
-    compute_timers_to_run_and_prune_old(
-        const datetime::monotonic_timestamp& now,
-        const signals::interrupts_inhibiter& /* inhibiter */)
+    /// \return False if setitimer(2) failed; errno says why.
+    bool
+    arm_next(const datetime::monotonic_timestamp& now)
     {
-        timers_vector to_run;
-
-        timers_by_timestamp_map::iterator iter = _all_timers.begin();
-        while (iter != _all_timers.end() && (*iter).first <= now) {
+        // Timers that have fired stay in the map until their owner unprograms
+        // them.
+        for (timers_by_timestamp_map::const_iterator iter = _all_timers.begin();
+             iter != _all_timers.end(); ++iter) {
             const timers_set& timers = (*iter).second;
-            to_run.insert(to_run.end(), timers.begin(), timers.end());
+            timers_set::const_iterator waiting = timers.begin();
+            while (waiting != timers.end() && (*waiting)->fired())
+                ++waiting;
+            if (waiting == timers.end())
+                continue;
 
-            // Remove expired entries here so that we can always assume that
-            // the first entry in all_timers corresponds to the next
-            // activation.
-            const timers_by_timestamp_map::iterator previous_iter = iter;
-            ++iter;
-            _all_timers.erase(previous_iter);
+            const datetime::monotonic_timestamp& next = (*iter).first;
+            if (_armed && next == _timer_activation)
+                return true;
+
+            // One that is due already must go off as well, and a value of zero
+            // would stop the system timer.
+            ::itimerval timeval;
+            timerclear(&timeval.it_interval);
+            timeval.it_value.tv_sec = 0;
+            timeval.it_value.tv_usec = 1;
+            if (now < next) {
+                const datetime::delta delta = next - now;
+                timeval.it_value.tv_sec = delta.seconds;
+                timeval.it_value.tv_usec = delta.useconds;
+            }
+            if (::setitimer(ITIMER_REAL, &timeval, NULL) == -1)
+                return false;
+            _timer_activation = next;
+            _armed = true;
+            return true;
         }
-
-        return to_run;
+        // Nothing to wait for.  If the system timer is running, it goes off
+        // without effect.
+        return true;
     }
 
     /// Adjusts the global system timer to point to the next activation.
     ///
     /// \param now The current timestamp.
     ///
-    /// \throw system_error If the programming fails.
+    /// \throw signals::system_error If the programming fails.
     void
     reprogram_system_timer(
         const datetime::monotonic_timestamp& now,
         const signals::interrupts_inhibiter& /* inhibiter */)
     {
-        if (_all_timers.empty()) {
-            // Nothing to do.  We can reach this case if all the existing timers
-            // are in the past and they all fired.  Just ignore the request and
-            // leave the global timer as is.
-            return;
-        }
-
-        // While fire() prunes old entries from the list of timers, it is
-        // possible for this routine to run with "expired" timers (i.e. timers
-        // whose deadline lies in the past but that have not yet fired for
-        // whatever reason that is out of our control) in the list.  We have to
-        // iterate until we find the next activation instead of assuming that
-        // the first entry represents the desired value.
-        timers_by_timestamp_map::const_iterator iter = _all_timers.begin();
-        PRE(!(*iter).second.empty());
-        datetime::monotonic_timestamp next = (*iter).first;
-        while (next < now) {
-            ++iter;
-            if (iter == _all_timers.end()) {
-                // Nothing to do.  We can reach this case if all the existing
-                // timers are in the past but they have not yet fired.
-                return;
-            }
-            PRE(!(*iter).second.empty());
-            next = (*iter).first;
-        }
-
-        if (next < _timer_activation || now > _timer_activation) {
-            INV(next >= now);
-            const datetime::delta delta = next - now;
-            LD(F("Reprogramming timer; firing on %s; now is %s") % next % now);
-            safe_setitimer(delta, NULL);
-            _timer_activation = next;
+        if (!arm_next(now)) {
+            const int original_errno = errno;
+            throw signals::system_error("Failed to program system's interval "
+                                        "timer", original_errno);
         }
     }
 
@@ -242,7 +230,7 @@ public:
     /// \throw system_error If the programming fails.
     global_state(signals::timer* timer,
                  const datetime::monotonic_timestamp& now) :
-        _timer_activation(timer->when())
+        _timer_activation(timer->when()), _armed(false)
     {
         PRE(now < timer->when());
 
@@ -257,6 +245,7 @@ public:
         try {
             safe_setitimer(delta, &_old_timeval);
             _timer_activation = timer->when();
+            _armed = true;
             add_to_all_timers(timer);
         } catch (...) {
             _sigalrm_programmer.reset();
@@ -273,12 +262,23 @@ public:
 
         LD("Unprogramming all timers");
 
-        if (::setitimer(ITIMER_REAL, &_old_timeval, NULL) == -1) {
-            UNREACHABLE_MSG("Failed to restore original timer");
+        // The timer may have expired while SIGALRM was blocked.  Ignoring the
+        // signal discards the pending one, which would otherwise be delivered
+        // to the original handler, by default one that ends the program.
+        ::itimerval off;
+        timerclear(&off.it_interval);
+        timerclear(&off.it_value);
+        if (::setitimer(ITIMER_REAL, &off, NULL) == -1 ||
+            ::signal(SIGALRM, SIG_IGN) == SIG_ERR) {
+            UNREACHABLE_MSG("Failed to stop the timer");
         }
 
         _sigalrm_programmer->unprogram();
         _sigalrm_programmer.reset();
+
+        if (::setitimer(ITIMER_REAL, &_old_timeval, NULL) == -1) {
+            UNREACHABLE_MSG("Failed to restore original timer");
+        }
     }
 
     /// Programs a new timer, possibly adjusting the global system timer.
@@ -326,25 +326,29 @@ public:
         }
     }
 
-    /// Executes active timers.
+    /// Executes the timers that are due.
     ///
-    /// Active timers are all those that fire on or before 'now'.
+    /// This runs in the signal handler, whatever the program was doing, which
+    /// may have been to allocate memory.  So it only walks the map, which does
+    /// not change while SIGALRM can be delivered, and leaves it to unprogram()
+    /// to take the timers out.
     ///
-    /// \param now The current time.
+    /// \param now The current timestamp.
     void
     fire(const datetime::monotonic_timestamp& now)
     {
-        timers_vector to_run;
-        {
-            signals::interrupts_inhibiter inhibiter;
-            to_run = compute_timers_to_run_and_prune_old(now, inhibiter);
-            reprogram_system_timer(now, inhibiter);
+        _armed = false;
+        for (timers_by_timestamp_map::const_iterator iter = _all_timers.begin();
+             iter != _all_timers.end() && (*iter).first <= now; ++iter) {
+            const timers_set& timers = (*iter).second;
+            for (timers_set::const_iterator iter2 = timers.begin();
+                 iter2 != timers.end(); ++iter2) {
+                if (!(*iter2)->fired())
+                    signals::detail::invoke_do_fired(*iter2);
+            }
         }
-
-        for (timers_vector::iterator iter = to_run.begin();
-             iter != to_run.end(); ++iter) {
-            signals::detail::invoke_do_fired(*iter);
-        }
+        if (!arm_next(now))
+            std::abort();
     }
 };
 
@@ -359,8 +363,10 @@ static std::unique_ptr< global_state > globals;
 static void
 sigalrm_handler(const int signo)
 {
+    const int original_errno = errno;
     PRE(signo == SIGALRM);
     globals->fire(datetime::monotonic_timestamp::now());
+    errno = original_errno;
 }
 
 

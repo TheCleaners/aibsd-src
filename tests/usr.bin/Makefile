@@ -18,4 +18,8 @@ TESTS_SUBDIRS=	awk basename bzip2 cc cmp compress config cpio col ctfconvert \
 TESTS_SUBDIRS+=	c++
 .endif
 
+.if ${MKKYUA} != "no" && ${MKCXX} != "no"
+TESTS_SUBDIRS+=	kyua
+.endif
+
 .include <bsd.test.mk>

@@ -214,6 +214,7 @@
 ./usr/libdata/debug/usr/tests/usr.bin			tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/cpio		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/id		tests-usr.bin-debug	compattestfile,atf
+./usr/libdata/debug/usr/tests/usr.bin/kyua		tests-usr.bin-debug	compattestfile,atf,kyua,cxx
 ./usr/libdata/debug/usr/tests/usr.bin/mkdep		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/netpgpverify	tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/tar		tests-usr.bin-debug	compattestfile,atf
@@ -5875,6 +5876,10 @@
 ./usr/tests/usr.bin/jot/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/jot/d_basic.out			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/jot/t_jot				tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/kyua				tests-usr.bin-tests	compattestfile,atf,kyua,cxx
+./usr/tests/usr.bin/kyua/Atffile			tests-usr.bin-tests	compattestfile,atf,kyua,cxx
+./usr/tests/usr.bin/kyua/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua,cxx
+./usr/tests/usr.bin/kyua/t_timer			tests-usr.bin-tests	compattestfile,atf,kyua,cxx
 ./usr/tests/usr.bin/ld					tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/ld/Atffile				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/ld/Kyuafile				tests-usr.bin-tests	compattestfile,atf,kyua
