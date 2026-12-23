@@ -620,7 +620,7 @@ xc_highpri(xcfunc_t func, void *arg1, void *arg2, struct cpu_info *ci,
 	 */
 
 #ifdef _RUMPKERNEL
-	rump_xc_highpri(ci);
+	rump_xc_highpri(xc_sihs[ipl], ci);
 #else
 #ifdef MULTIPROCESSOR
 	kpreempt_disable();

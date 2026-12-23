@@ -747,21 +747,32 @@ rump_allbetsareoff_setid(pid_t pid, int lid)
 	p->p_pid = pid;
 }
 
+/*
+ * High priority cross-calls run from a soft interrupt, as they do elsewhere.
+ * They must not wait for the low priority ones: a caller may hold a lock
+ * that one of those is waiting for.
+ */
 static void
-ipiemu(void *a1, void *a2)
+xc_highpri_cpu(void *sih, struct cpu_info *ci)
 {
 
-	xc__highpri_intr(NULL);
+	if (rump_threads)
+		softint_schedule_cpu(sih, ci);
+	else
+		softint_schedule(sih);
 }
 
 void
-rump_xc_highpri(struct cpu_info *ci)
+rump_xc_highpri(void *sih, struct cpu_info *ci)
 {
+	CPU_INFO_ITERATOR cii;
 
-	if (ci)
-		xc_unicast(0, ipiemu, NULL, NULL, ci);
-	else
-		xc_broadcast(0, ipiemu, NULL, NULL);
+	if (ci != NULL) {
+		xc_highpri_cpu(sih, ci);
+		return;
+	}
+	for (CPU_INFO_FOREACH(cii, ci))
+		xc_highpri_cpu(sih, ci);
 }
 
 int

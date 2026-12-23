@@ -194,7 +194,7 @@ void	rump_softint_run(struct cpu_info *);
 void	*rump_hypermalloc(size_t, int, bool, const char *);
 void	rump_hyperfree(void *, size_t);
 
-void	rump_xc_highpri(struct cpu_info *);
+void	rump_xc_highpri(void *, struct cpu_info *);
 
 void	rump_thread_init(void);
 void	rump_thread_allow(struct lwp *);

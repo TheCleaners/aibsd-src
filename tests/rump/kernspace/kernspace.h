@@ -54,6 +54,7 @@ struct bpf_write_result;
 void rumptest_bpf_write_setup(const char *);
 void rumptest_bpf_write_result(struct bpf_write_result *);
 void rumptest_callout_lock(const char *);
+void rumptest_xcall_highpri(void);
 
 void rumptest_sendsig(char *);
 void rumptest_localsig(int);

@@ -21,6 +21,7 @@ TESTS_C+=	t_threadpool
 TESTS_C+=	t_tsleep
 TESTS_C+=	t_workqueue
 TESTS_C+=	t_vm
+TESTS_C+=	t_xcall
 
 TESTS_SH=	t_sp
 
