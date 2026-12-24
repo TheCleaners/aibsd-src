@@ -15,6 +15,10 @@ COPTS+=		-mcmodel=medany
 AFLAGS+=	-x assembler-with-cpp
 CFLAGS+=	-DEFIBOOT_ALIGN=0x200000
 CFLAGS+=	-DEFIBOOT_MODULE_MACHINE=\"riscv\"
+# gnu-efi's script with named program headers (no PT_PHDR); the loader
+# is one read-write-execute segment by design.
+LDSCRIPT=	${.CURDIR}/efiboot.lds
+LDFLAGS+=	--no-warn-rwx-segments
 
 .include "${.CURDIR}/../Makefile.efiboot"
 
