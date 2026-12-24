@@ -1,0 +1,9 @@
+# $NetBSD$
+
+certctl_init=YES
+resize_gpt=YES
+resize_root=YES
+resize_root_flags="-p"
+resize_root_postcmd="/sbin/reboot -n"
+dhcpcd=YES
+sshd=YES

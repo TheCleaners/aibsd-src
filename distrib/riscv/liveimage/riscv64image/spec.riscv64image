@@ -1,0 +1,2 @@
+# $NetBSD$
+./etc/rc.d/resize_gpt			type=file mode=0555 uname=root gname=wheel

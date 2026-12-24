@@ -1,0 +1,11 @@
+#	$NetBSD$
+
+.include <bsd.own.mk>
+
+KERN_SET=		kern-GENERIC64
+EFIBOOT=		${WORKDIR}/usr/mdec/bootriscv64.efi
+
+USE_MBR=		yes
+USE_GPT=		yes
+
+.include "${.CURDIR}/../../../common/bootimage/Makefile.liveimage"
