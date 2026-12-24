@@ -101,9 +101,11 @@ LIB2FUNCS_ALL+= \
 
 EXTRA_FUNC_SIZES=	sf df xf
 
+# These take all the tf conversions from soft-fp.
 .if ${LIBGCC_MACHINE_ARCH} != "x86_64" && \
     ${LIBGCC_MACHINE_ARCH} != "i386" && \
-    ${LIBGCC_MACHINE_ARCH} != "ia64"
+    ${LIBGCC_MACHINE_ARCH} != "ia64" && \
+    empty(LIBGCC_MACHINE_ARCH:Mriscv*)
 EXTRA_FUNC_SIZES+=	tf
 .endif
 
