@@ -248,6 +248,8 @@ minwrites=false
 rootdev=ld
 endian=
 
+# dash 0.5.13 does not start again on OPTIND=1 alone
+set -- "$@"
 OPTIND=1
 while getopts "$OPTS" f
 do
