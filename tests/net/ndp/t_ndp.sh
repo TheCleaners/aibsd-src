@@ -115,7 +115,8 @@ get_timeout()
 
 ndp_cache_expiration_body()
 {
-	local macaddr=
+	local macaddr= reachable=
+	local start=$(date +%s)
 
 	rump_server_start $SOCKSRC netinet6
 	rump_server_start $SOCKDST netinet6
@@ -123,10 +124,12 @@ ndp_cache_expiration_body()
 	setup_dst_server
 	setup_src_server
 
-	# Shorten the expire time of cache entries
+	# Shorten the expire time of cache entries.  An entry lives for half
+	# to one and a half times this; get_timeout reads less than a minute.
+	reachable=$(scaled_time $start 7 39)
 	export RUMP_SERVER=$SOCKSRC
-	atf_check -s exit:0 -o match:'basereachable=7s0ms' \
-	    rump.ndp -i shmif0 basereachable=7000
+	atf_check -s exit:0 -o match:"basereachable=${reachable}s0ms" \
+	    rump.ndp -i shmif0 basereachable=$((reachable * 1000))
 
 	# Make a permanent cache entry to avoid sending an NS packet disturbing
 	# the test

@@ -35,6 +35,23 @@ HIJACKING="env LD_PRELOAD=/usr/lib/librumphijack.so \
     RUMPHIJACK=path=/rump,socket=all:nolocal,sysctl=yes"
 ONEDAYISH="(23h5[0-9]m|1d0h0m)[0-9]+s ?"
 
+#
+# scaled_time start min max
+#
+# Prints a lifetime in seconds, for something a test has to look at while
+# it lasts: twice the time since start (of "date +%s"), within min and max.
+# Start should be taken before a few commands more than the test needs
+# within the lifetime, so that a slow machine gets a longer one.
+#
+scaled_time()
+{
+	local t=$((($(date +%s) - $1) * 2))
+
+	[ $t -lt $2 ] && t=$2
+	[ $t -gt $3 ] && t=$3
+	echo $t
+}
+
 extract_new_packets()
 {
 	local bus=$1

@@ -90,12 +90,16 @@ get_timeout()
 
 test_cache_expiration()
 {
-	local arp_keep=7
+	local arp_keep=
+	local start=$(date +%s)
 
 	rump_server_start $SOCKSRC
 	rump_server_start $SOCKDST
 
 	setup_dst_server
+	# The entry lives for half to one and a half times this; get_timeout
+	# reads less than a minute.
+	arp_keep=$(scaled_time $start 7 39)
 	setup_src_server $arp_keep
 
 	# Make a permanent cache entry to avoid sending an NS packet disturbing

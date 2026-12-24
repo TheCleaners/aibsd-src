@@ -42,7 +42,8 @@ basic_head()
 
 basic_body()
 {
-	local time=5
+	local time=
+	local start=$(date +%s)
 	local bonus=2
 	local ip="fc00::1"
 
@@ -59,6 +60,9 @@ basic_body()
 	atf_check -s exit:0 -o not-match:'pltime' rump.ifconfig -L shmif0
 	atf_check -s exit:0 -o not-match:'vltime' rump.ifconfig -L shmif0
 	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $ip delete
+
+	# An address must last until it has been looked at twice.
+	time=$(scaled_time $start 5 30)
 
 	# Setting only a preferred lifetime
 	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $ip pltime $time
