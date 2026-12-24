@@ -38,7 +38,10 @@ __RCSID("$NetBSD: t_ttypty.c,v 1.3 2019/02/15 18:57:15 mgorny Exp $");
 #include <sys/time.h>
 #include <sys/wait.h>
 
+#include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <termios.h>
 #include <unistd.h>
@@ -173,11 +176,133 @@ ATF_TC_BODY(closed_slave, tc)
 	ATF_REQUIRE_EQ(event[0].flags & EV_EOF, EV_EOF);
 }
 
+/*
+ * After a hang-up both filters of the side that is left report EV_EOF:
+ * read(2) returns end of file and write(2) fails, neither of them waits.
+ */
+static void
+h_hangup(bool close_master, bool before)
+{
+	char slavetty[1024];
+	const struct timespec timeout = {5, 0};
+	const struct timespec zero = {0, 0};
+	struct kevent event[2];
+	struct termios tio;
+	int amaster, aslave, left, gone;
+	int kq, n, i;
+	bool rd = false, wr = false;
+	char c;
+
+	RL(openpty(&amaster, &aslave, slavetty, NULL, NULL));
+	left = close_master ? aslave : amaster;
+	gone = close_master ? amaster : aslave;
+
+	/* Not my controlling terminal, but stay alive in any case. */
+	REQUIRE_LIBC(signal(SIGHUP, SIG_IGN), SIG_ERR);
+	RL(tcgetattr(aslave, &tio));
+	cfmakeraw(&tio);
+	RL(tcsetattr(aslave, TCSANOW, &tio));
+
+	RL(kq = kqueue());
+	if (before)
+		RL(close(gone));
+	EV_SET(&event[0], left, EVFILT_READ, EV_ADD, 0, 0, 0);
+	EV_SET(&event[1], left, EVFILT_WRITE, EV_ADD|EV_CLEAR, 0, 0, 0);
+	RL(kevent(kq, event, 2, NULL, 0, NULL));
+	if (!before) {
+		/* It can be written: take that one off. */
+		RL(n = kevent(kq, NULL, 0, event, 2, &zero));
+		ATF_REQUIRE_EQ_MSG(n, 1, "n=%d", n);
+		ATF_REQUIRE_EQ(event[0].filter, EVFILT_WRITE);
+		ATF_REQUIRE_EQ(event[0].flags & EV_EOF, 0);
+		RL(close(gone));
+	}
+
+	RL(n = kevent(kq, NULL, 0, event, 2, &timeout));
+	for (i = 0; i < n; i++) {
+		ATF_CHECK_MSG(event[i].flags & EV_EOF, "filter %d flags %#x",
+		    (int)event[i].filter, event[i].flags);
+		if (event[i].filter == EVFILT_READ)
+			rd = true;
+		if (event[i].filter == EVFILT_WRITE)
+			wr = true;
+	}
+	ATF_CHECK_MSG(rd, "no event for reading");
+	ATF_CHECK_MSG(wr, "no event for writing");
+
+	RL(n = read(left, &c, 1));
+	ATF_CHECK_EQ(n, 0);
+	ATF_CHECK_ERRNO(EIO, write(left, "x", 1) == -1);
+}
+
+ATF_TC(hangup_master);
+ATF_TC_HEAD(hangup_master, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Checks both filters of a slave whose master is closed");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(hangup_master, tc)
+{
+	h_hangup(true, false);
+	h_hangup(true, true);
+}
+
+ATF_TC(hangup_slave);
+ATF_TC_HEAD(hangup_slave, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Checks both filters of a master whose slave is closed");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(hangup_slave, tc)
+{
+	h_hangup(false, false);
+	h_hangup(false, true);
+}
+
+ATF_TC(reopened_slave);
+ATF_TC_HEAD(reopened_slave, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Checks that EV_EOF ends when the slave is opened again");
+}
+ATF_TC_BODY(reopened_slave, tc)
+{
+	char slavetty[1024];
+	const struct timespec zero = {0, 0};
+	struct kevent event[1];
+	int amaster, aslave;
+	int kq, n;
+
+	RL(openpty(&amaster, &aslave, slavetty, NULL, NULL));
+	RL(kq = kqueue());
+	EV_SET(&event[0], amaster, EVFILT_READ, EV_ADD, 0, 0, 0);
+	RL(kevent(kq, event, 1, NULL, 0, NULL));
+	RL(close(aslave));
+	RL(n = kevent(kq, NULL, 0, event, 1, &zero));
+	ATF_REQUIRE_EQ(n, 1);
+	ATF_REQUIRE(event[0].flags & EV_EOF);
+
+	RL(aslave = open(slavetty, O_RDWR|O_NOCTTY));
+	RL(n = kevent(kq, NULL, 0, event, 1, &zero));
+	ATF_CHECK_EQ_MSG(n, 0, "n=%d flags %#x", n, event[0].flags);
+
+	RL(n = write(aslave, "x", 1));
+	RL(n = kevent(kq, NULL, 0, event, 1, &zero));
+	ATF_REQUIRE_EQ(n, 1);
+	ATF_CHECK_EQ_MSG(event[0].flags & EV_EOF, 0, "flags %#x",
+	    event[0].flags);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, master);
 	ATF_TP_ADD_TC(tp, slave);
 	ATF_TP_ADD_TC(tp, closed_slave);
+	ATF_TP_ADD_TC(tp, hangup_master);
+	ATF_TP_ADD_TC(tp, hangup_slave);
+	ATF_TP_ADD_TC(tp, reopened_slave);
 
 	return atf_no_error();
 }

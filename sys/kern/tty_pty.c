@@ -508,7 +508,7 @@ ptspoll(dev_t dev, int events, struct lwp *l)
 	struct tty *tp = pti->pt_tty;
 
 	if (tp->t_oproc == NULL)
-		return POLLHUP;
+		return POLLHUP | (events & (POLLIN | POLLRDNORM));
 
 	return (*tp->t_linesw->l_poll)(tp, events, l);
 }
@@ -879,9 +879,10 @@ ptcpoll(dev_t dev, int events, struct lwp *l)
 		      (tp->t_canq.c_cc == 0 && ISSET(tp->t_lflag, ICANON)))))
 			revents |= events & (POLLOUT | POLLWRNORM);
 
-	if (events & POLLHUP)
-		if (!ISSET(tp->t_state, TS_CARR_ON))
-			revents |= POLLHUP;
+	/* As in ttpoll(): POLLHUP goes with POLLIN and excludes POLLOUT. */
+	if (!ISSET(tp->t_state, TS_CARR_ON)) {
+		revents = events & (POLLIN | POLLRDNORM | POLLHUP);
+	}
 
 	if (revents == 0) {
 		if (events & (POLLIN | POLLHUP | POLLRDNORM))
@@ -941,6 +942,9 @@ filt_ptcread(struct knote *kn, long hint)
 	if (!ISSET(tp->t_state, TS_CARR_ON)) {
 		knote_set_eof(kn, 0);
 		canread = 1;
+	} else {
+		/* The other side can be opened again. */
+		knote_clear_eof(kn);
 	}
 
 	if ((hint & NOTE_SUBMIT) == 0) {
@@ -992,6 +996,13 @@ filt_ptcwrite(struct knote *kn, long hint)
 				- (tp->t_rawq.c_cc + tp->t_canq.c_cc);
 		}
 		kn->kn_data = nwrite;
+	}
+	if (!ISSET(tp->t_state, TS_CARR_ON)) {
+		/* write(2) fails at once */
+		knote_set_eof(kn, 0);
+		canwrite = 1;
+	} else {
+		knote_clear_eof(kn);
 	}
 
 	if ((hint & NOTE_SUBMIT) == 0) {

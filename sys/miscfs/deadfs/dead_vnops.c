@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: dead_vnops.c,v 1.67 2022/10/26 23:39:43 riastradh Ex
 #include <sys/errno.h>
 #include <sys/namei.h>
 #include <sys/buf.h>
+#include <sys/poll.h>
 #include <sys/proc.h>
 
 #include <miscfs/deadfs/deadfs.h>
@@ -219,8 +220,11 @@ dead_poll(void *v)
 
 	/*
 	 * Let the user find out that the descriptor is gone.
+	 * POLLHUP excludes POLLOUT.
 	 */
-	return (ap->a_events);
+	if (ap->a_events & POLLHUP)
+		return ap->a_events & ~(POLLOUT | POLLWRNORM);
+	return ap->a_events;
 }
 
 int

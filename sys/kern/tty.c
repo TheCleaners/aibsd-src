@@ -1594,9 +1594,14 @@ ttpoll(struct tty *tp, int events, struct lwp *l)
 		if (tp->t_outq.c_cc <= tp->t_lowat)
 			revents |= events & (POLLOUT | POLLWRNORM);
 
-	if (events & POLLHUP)
-		if (!CONNECTED(tp))
-			revents |= POLLHUP;
+	/*
+	 * After a hang-up read(2) returns at once, with what is left or
+	 * end of file, and write(2) fails: POLLHUP goes with POLLIN and
+	 * excludes POLLOUT.
+	 */
+	if (!CONNECTED(tp)) {
+		revents = events & (POLLIN | POLLRDNORM | POLLHUP);
+	}
 
 	if (revents == 0) {
 		if (events & (POLLIN | POLLHUP | POLLRDNORM))
@@ -1633,6 +1638,12 @@ filt_ttyread(struct knote *kn, long hint)
 		mutex_spin_enter(&tty_lock);
 	kn->kn_data = ttnread(tp);
 	rv = kn->kn_data > 0;
+	if (!CONNECTED(tp)) {
+		knote_set_eof(kn, 0);
+		rv = 1;
+	} else {
+		knote_clear_eof(kn);
+	}
 	if ((hint & NOTE_SUBMIT) == 0)
 		mutex_spin_exit(&tty_lock);
 	return rv;
@@ -1659,7 +1670,14 @@ filt_ttywrite(struct knote *kn, long hint)
 	if ((hint & NOTE_SUBMIT) == 0)
 		mutex_spin_enter(&tty_lock);
 	kn->kn_data = tp->t_outq.c_cn - tp->t_outq.c_cc;
-	canwrite = (tp->t_outq.c_cc <= tp->t_lowat) && CONNECTED(tp);
+	canwrite = tp->t_outq.c_cc <= tp->t_lowat;
+	if (!CONNECTED(tp)) {
+		/* write(2) fails at once */
+		knote_set_eof(kn, 0);
+		canwrite = 1;
+	} else {
+		knote_clear_eof(kn);
+	}
 	if ((hint & NOTE_SUBMIT) == 0)
 		mutex_spin_exit(&tty_lock);
 	return (canwrite);

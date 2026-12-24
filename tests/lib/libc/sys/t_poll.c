@@ -1181,6 +1181,7 @@ pollclosed_ptyapp_setup(int *writefdp, int *readfdp)
 
 	RL(tcgetattr(appfd, &t));
 	t.c_lflag &= ~ICANON;	/* block rather than drop input */
+	t.c_lflag &= ~ECHO;	/* no output that close(2) waits for */
 	RL(tcsetattr(appfd, TCSANOW, &t));
 
 	*readfdp = appfd;
@@ -1202,6 +1203,7 @@ pollclosed_ptyhost_setup(int *writefdp, int *readfdp)
 
 	RL(tcgetattr(appfd, &t));
 	t.c_lflag &= ~ICANON;	/* block rather than drop input */
+	t.c_lflag &= ~ECHO;	/* no output that close(2) waits for */
 	RL(tcsetattr(appfd, TCSANOW, &t));
 
 	*writefdp = appfd;
@@ -1669,12 +1671,6 @@ ATF_TC_BODY(pollclosedpeer_ptyapp_immediate_readsome, tc)
 {
 	int writefd, readfd;
 
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
-
 	pollclosed_ptyhost_setup(&writefd, &readfd); /* reverse r/w */
 	fillpipebuf(writefd);
 	check_pollclosedpeer_immediate_readsome(readfd, writefd, POLLHUP);
@@ -1690,12 +1686,6 @@ ATF_TC_BODY(pollclosedpeer_ptyapp_immediate_readnone, tc)
 {
 	int writefd, readfd;
 
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
-
 	pollclosed_ptyhost_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill the pipe buf */
 	check_pollclosedpeer_immediate_readnone(readfd, writefd, POLLHUP);
@@ -1710,12 +1700,6 @@ ATF_TC_HEAD(pollclosedpeer_ptyapp_delayed_process_write, tc)
 ATF_TC_BODY(pollclosedpeer_ptyapp_delayed_process_write, tc)
 {
 	int writefd, readfd;
-
-	/*
-	 * The poll(2) call is not woken by the concurrent close(2)
-	 * call.
-	 */
-	atf_tc_expect_signal(SIGALRM, "PR kern/59056: poll POLLHUP bugs");
 
 	pollclosed_ptyapp_setup(&writefd, &readfd);
 	fillpipebuf(writefd);
@@ -1733,12 +1717,6 @@ ATF_TC_BODY(pollclosedpeer_ptyapp_delayed_process_read, tc)
 {
 	int writefd, readfd;
 
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
-
 	pollclosed_ptyhost_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill pipe buf */
 	check_pollclosedpeer_delayed_process(readfd, writefd,
@@ -1755,12 +1733,6 @@ ATF_TC_BODY(pollclosedpeer_ptyapp_delayed_thread_write, tc)
 {
 	int writefd, readfd;
 
-	/*
-	 * The poll(2) call is not woken by the concurrent close(2)
-	 * call.
-	 */
-	atf_tc_expect_signal(SIGALRM, "PR kern/59056: poll POLLHUP bugs");
-
 	pollclosed_ptyapp_setup(&writefd, &readfd);
 	fillpipebuf(writefd);
 	check_pollclosedpeer_delayed_thread(writefd, readfd,
@@ -1776,12 +1748,6 @@ ATF_TC_HEAD(pollclosedpeer_ptyapp_delayed_thread_read, tc)
 ATF_TC_BODY(pollclosedpeer_ptyapp_delayed_thread_read, tc)
 {
 	int writefd, readfd;
-
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
 
 	pollclosed_ptyhost_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill pipe buf */
@@ -1829,12 +1795,6 @@ ATF_TC_BODY(pollclosedpeer_ptyhost_immediate_readsome, tc)
 {
 	int writefd, readfd;
 
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
-
 	pollclosed_ptyapp_setup(&writefd, &readfd); /* reverse r/w */
 	fillpipebuf(writefd);
 	check_pollclosedpeer_immediate_readsome(readfd, writefd, POLLHUP);
@@ -1849,12 +1809,6 @@ ATF_TC_HEAD(pollclosedpeer_ptyhost_immediate_readnone, tc)
 ATF_TC_BODY(pollclosedpeer_ptyhost_immediate_readnone, tc)
 {
 	int writefd, readfd;
-
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
 
 	pollclosed_ptyapp_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill the pipe buf */
@@ -1887,12 +1841,6 @@ ATF_TC_BODY(pollclosedpeer_ptyhost_delayed_process_read, tc)
 {
 	int writefd, readfd;
 
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
-
 	pollclosed_ptyapp_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill pipe buf */
 	check_pollclosedpeer_delayed_process(readfd, writefd,
@@ -1924,12 +1872,6 @@ ATF_TC_HEAD(pollclosedpeer_ptyhost_delayed_thread_read, tc)
 ATF_TC_BODY(pollclosedpeer_ptyhost_delayed_thread_read, tc)
 {
 	int writefd, readfd;
-
-	/*
-	 * poll(2) returns POLLHUP but not POLLIN even though read(2)
-	 * would return EOF without blocking.
-	 */
-	atf_tc_expect_fail("PR kern/59056: poll POLLHUP bugs");
 
 	pollclosed_ptyapp_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill pipe buf */
