@@ -1209,6 +1209,46 @@ pmap_pv_protect(paddr_t pa, vm_prot_t prot)
 #endif
 
 /*
+ * Call the callback for the PTEs of a range that can be large.  Let other
+ * threads run after each segment: where every page takes a request to all
+ * other CPUs, a whole range can take seconds.  Without kernel preemption,
+ * and on some ports without it soft interrupts too, nothing else would run
+ * on this CPU until the end.
+ *
+ * Stay on this CPU: the callbacks flush its TLB, and that of the others is
+ * left to pmap_update.
+ */
+static void
+pmap_pte_process_range(pmap_t pmap, vaddr_t sva, vaddr_t eva,
+    pte_callback_t callback, uintptr_t flags)
+{
+	const int bound = curlwp_bind();
+
+	while (sva < eva) {
+		vaddr_t va = pmap_trunc_seg(sva) + NBSEG;
+		if (va == 0 || va > eva)
+			va = eva;
+
+		kpreempt_disable();
+		pmap_pte_process(pmap, sva, va, callback, flags);
+		kpreempt_enable();
+		sva = va;
+
+		/*
+		 * The kernel's mappings are also removed with spin locks
+		 * held.  Don't ask kpreempt_disabled(): it is always true
+		 * on ports without kernel preemption.
+		 */
+		if (sva < eva && pmap != pmap_kernel() &&
+		    curlwp->l_nopreempt == 0 &&
+		    (curlwp->l_pflag & LP_INTR) == 0)
+			preempt_point();
+	}
+
+	curlwp_bindx(bound);
+}
+
+/*
  *	Remove the given range of addresses from the specified map.
  *
  *	It is assumed that the start and end are properly
@@ -1284,10 +1324,8 @@ pmap_remove(pmap_t pmap, vaddr_t sva, vaddr_t eva)
 	curpcb->pcb_faultinfo.pfi_repeats = 0;
 	curpcb->pcb_faultinfo.pfi_faultptep = NULL;
 #endif
-	kpreempt_disable();
 	pmap_addr_range_check(pmap, sva, eva, __func__);
-	pmap_pte_process(pmap, sva, eva, pmap_pte_remove, rpte);
-	kpreempt_enable();
+	pmap_pte_process_range(pmap, sva, eva, pmap_pte_remove, rpte);
 
 	UVMHIST_LOG(pmaphist, " <-- done", 0, 0, 0, 0);
 }
@@ -1443,10 +1481,8 @@ pmap_protect(pmap_t pmap, vaddr_t sva, vaddr_t eva, vm_prot_t prot)
 	/*
 	 * Change protection on every valid mapping within this segment.
 	 */
-	kpreempt_disable();
 	pmap_addr_range_check(pmap, sva, eva, __func__);
-	pmap_pte_process(pmap, sva, eva, pmap_pte_protect, prot);
-	kpreempt_enable();
+	pmap_pte_process_range(pmap, sva, eva, pmap_pte_protect, prot);
 
 	UVMHIST_LOG(pmaphist, " <-- done", 0, 0, 0, 0);
 }
