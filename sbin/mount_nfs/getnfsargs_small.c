@@ -228,6 +228,7 @@ getnfsargs(char *spec, struct nfs_args *nfsargsp)
 	}
 
 	d.socket = -1;
+	d.resends = 0;
 	for (d.ai = ai_nfs; ; d.ai = d.ai->ai_next) {
 		if (d.ai == NULL) {
 			if (nfsvers == NFS_VER3 && !force3) {

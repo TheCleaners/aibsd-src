@@ -42,6 +42,7 @@ struct iodesc {
     struct addrinfo *ai;
     int             socket;
     int             destport;
+    unsigned int    resends;	/* counted by libsa's sendrecv() */
 };
 
 void set_port(struct sockaddr *, int);
