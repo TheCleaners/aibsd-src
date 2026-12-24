@@ -264,16 +264,24 @@ vunmapbuf(struct buf *bp, vsize_t len)
 int
 mm_md_physacc(paddr_t pa, vm_prot_t prot)
 {
-        return (atop(pa) < physmem) ? 0 : EFAULT;
+	extern char __kernel_text[], _end[];
+
+	/* The kernel's own image is not among the managed pages. */
+	if (uvm_pageismanaged(pa) ||
+	    (pa >= KERN_VTOPHYS(trunc_page((vaddr_t)__kernel_text)) &&
+	     pa < KERN_VTOPHYS(round_page((vaddr_t)_end))))
+		return 0;
+
+	return kauth_authorize_machdep(kauth_cred_get(),
+	    KAUTH_MACHDEP_UNMANAGEDMEM, NULL, NULL, NULL, NULL);
 }
 
 #ifdef __HAVE_MM_MD_DIRECT_MAPPED_PHYS
 bool
 mm_md_direct_mapped_phys(paddr_t pa, vaddr_t *vap)
 {
-	if (pa >= physical_start && pa <= physical_end) {
-		if (*vap)
-			*vap = pmap_md_direct_map_paddr(pa);
+	if (pa >= physical_start && pa < physical_end) {
+		*vap = pmap_md_direct_map_paddr(pa);
 		return true;
 	}
 
