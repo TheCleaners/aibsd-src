@@ -237,8 +237,6 @@ jh7100_pinctrl_set_config_group(struct jh7100_pinctrl_softc *sc, int group)
 	int pins_len, pinmux_len;
 	const u_int *pins = fdtbus_get_prop(group, "pins", &pins_len);
 	const u_int *pinmux = fdtbus_get_prop(group, "pinmux", &pinmux_len);
-	size_t plen;
-	const u_int *parray;
 
 	aprint_debug_dev(sc->sc_dev, "set_config: group   %d\n", group);
 
@@ -252,16 +250,9 @@ jh7100_pinctrl_set_config_group(struct jh7100_pinctrl_softc *sc, int group)
 		return;
 	}
 
-	if (pins != NULL) {
-		KASSERT(pinmux == NULL);
-		plen = pins_len;
-		parray = pins;
-	}
-	if (pinmux != NULL) {
-		KASSERT(pins == NULL);
-		plen = pinmux_len;
-		parray = pinmux;
-	}
+	/* One of the two is set. */
+	const size_t plen = pins != NULL ? pins_len : pinmux_len;
+	const u_int * const parray = pins != NULL ? pins : pinmux;
 	const size_t npins = plen / sizeof(uint32_t);
 
 	uint16_t val, mask;
