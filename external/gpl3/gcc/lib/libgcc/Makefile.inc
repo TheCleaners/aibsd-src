@@ -250,6 +250,10 @@ COPTS.${_f}+=	-msse2
 
 .endif # } x86
 
+.if !empty(LIBGCC_MACHINE_ARCH:Mearm*)
+COPTS.floatbitinthf.c+=	-mfp16-format=ieee
+.endif
+
 # Use dynamic sources to arrange for the C file to be the first dependency
 # so ${.IMPSRC} will work.
 

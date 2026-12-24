@@ -6,6 +6,16 @@ LIB1ASMFUNCS += _dvmd_tls _bb_init_func _call_via_rX _interwork_call_via_rX \
 # Add the BPABI C functions.
 LIB2ADD +=    $(srcdir)/config/arm/unaligned-funcs.c
 
+# Conversions between _BitInt and floating point, as in arm/t-softfp.
+# The rest of soft-fp is not needed: libc has the arithmetic.
+LIB2ADD += $(srcdir)/config/arm/sfp-exceptions.c \
+  $(addprefix $(srcdir)/soft-fp/, fixsfbitint.c fixdfbitint.c \
+    floatbitinthf.c floatbitintsf.c floatbitintdf.c)
+floatbitinthf$(objext) floatbitinthf_s$(objext): \
+  INTERNAL_CFLAGS += -mfp16-format=ieee
+
+LIB2ADD_ST += $(srcdir)/config/arm/fp16.c
+
 #LIB2ADDEH = $(srcdir)/config/arm/unwind-arm.c \
 #  $(srcdir)/config/arm/libunwind.S \
 #  $(srcdir)/config/arm/pr-support.c $(srcdir)/unwind-c.c

@@ -4,9 +4,9 @@
 #
 G_INCLUDES=-I. -I. -I../.././gcc -I${GNUHOSTDIST}/libgcc -I${GNUHOSTDIST}/libgcc/. -I${GNUHOSTDIST}/libgcc/../gcc -I${GNUHOSTDIST}/libgcc/../include 
 G_INTERNAL_CFLAGS=-g -O2 -O2  -DIN_GCC   -W -Wall -Wno-narrowing -Wwrite-strings -Wcast-qual -Wstrict-prototypes -Wmissing-prototypes -Wold-style-definition  -isystem ./include   -fPIC -g -DIN_LIBGCC2 -fbuilding-libgcc -fno-stack-protector   -fPIC -I. -I. -I../.././gcc -I${GNUHOSTDIST}/libgcc -I${GNUHOSTDIST}/libgcc/. -I${GNUHOSTDIST}/libgcc/../gcc -I${GNUHOSTDIST}/libgcc/../include  -DHAVE_CC_TLS 
-G_LIB2ADD= ${GNUHOSTDIST}/libgcc/config/arm/unaligned-funcs.c enable-execute-stack.c ${GNUHOSTDIST}/libgcc/hardcfr.c ${GNUHOSTDIST}/libgcc/strub.c
+G_LIB2ADD= ${GNUHOSTDIST}/libgcc/config/arm/unaligned-funcs.c ${GNUHOSTDIST}/libgcc/config/arm/sfp-exceptions.c ${GNUHOSTDIST}/libgcc/soft-fp/fixsfbitint.c ${GNUHOSTDIST}/libgcc/soft-fp/fixdfbitint.c ${GNUHOSTDIST}/libgcc/soft-fp/floatbitinthf.c ${GNUHOSTDIST}/libgcc/soft-fp/floatbitintsf.c ${GNUHOSTDIST}/libgcc/soft-fp/floatbitintdf.c enable-execute-stack.c ${GNUHOSTDIST}/libgcc/hardcfr.c ${GNUHOSTDIST}/libgcc/strub.c
 G_LIB2ADDEH=${GNUHOSTDIST}/libgcc/unwind-dw2.c ${GNUHOSTDIST}/libgcc/unwind-dw2-fde-dip.c ${GNUHOSTDIST}/libgcc/unwind-sjlj.c ${GNUHOSTDIST}/libgcc/unwind-c.c ${GNUHOSTDIST}/libgcc/emutls.c
-G_LIB2ADD_ST=
+G_LIB2ADD_ST= ${GNUHOSTDIST}/libgcc/config/arm/fp16.c
 G_LIB1ASMFUNCS=_thumb1_case_sqi _thumb1_case_uqi _thumb1_case_shi _thumb1_case_uhi _thumb1_case_si _speculation_barrier _dvmd_tls _bb_init_func _call_via_rX _interwork_call_via_rX _clzsi2 _clzdi2 _ctzsi2
 G_LIB1ASMSRC=arm/lib1funcs.S
 G_LIB2_DIVMOD_FUNCS=_divdi3 _moddi3 _divmoddi4 _udivdi3 _umoddi3 _udivmoddi4 _udiv_w_sdiv _divmodbitint4
