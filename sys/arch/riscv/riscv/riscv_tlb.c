@@ -66,6 +66,18 @@ tlb_invalidate_all(void)
 	    : "memory");
 }
 
+#if defined(MULTIPROCESSOR) && PMAP_TLB_MAX == 1
+/*
+ * sfence.vma orders only what this hart does.  The others must see the new
+ * PTEs before they are asked to flush.
+ */
+static inline void
+tlb_remote_fence(void)
+{
+	asm volatile("fence rw, rw" ::: "memory");
+}
+#endif
+
 void
 tlb_invalidate_globals(void)
 {
@@ -97,6 +109,7 @@ tlb_invalidate_asids(tlb_asid_t lo, tlb_asid_t hi)
 		KASSERT(hartid < sizeof(unsigned long) * NBBY);
 		hartmask |= __BIT(hartid);
 	}
+	tlb_remote_fence();
 	for (asid = lo; asid <= hi; asid++) {
 		struct sbiret sbiret = sbi_remote_sfence_vma_asid(hartmask,
 		    0 /* hartmask_base */, 0, ~0UL, asid);
@@ -136,6 +149,7 @@ tlb_invalidate_addr(vaddr_t va, tlb_asid_t asid)
 		KASSERT(hartid < sizeof(unsigned long) * NBBY);
 		hartmask |= __BIT(hartid);
 	}
+	tlb_remote_fence();
 	struct sbiret sbiret = sbi_remote_sfence_vma(hartmask,
 	    0 /* hartmask_base */, va, PAGE_SIZE);
 
@@ -145,12 +159,25 @@ tlb_invalidate_addr(vaddr_t va, tlb_asid_t asid)
 #endif
 }
 
+/*
+ * From this many pages on, flush the whole address space instead of each
+ * page: refilling the TLB is then cheaper.  A guess, not measured.
+ */
+u_int tlb_range_pages_max = 64;
+
 void
 tlb_invalidate_range(vaddr_t sva, vaddr_t eva, tlb_asid_t asid)
 {
-	/* From some size on it is cheaper to flush everything. */
-	if (eva - sva > 64 * PAGE_SIZE) {
+	const bool all = eva - sva > (vsize_t)tlb_range_pages_max * PAGE_SIZE;
+
+	/* ASID 0 is the kernel's, and everybody's if there are no ASIDs. */
+	if (all && asid == KERNEL_PID) {
 		tlb_invalidate_all();
+	} else if (all) {
+		asm volatile("sfence.vma zero, %[asid]"
+		    : /* output operands */
+		    : [asid] "r" (asid)
+		    : "memory");
 	} else for (vaddr_t va = sva; va < eva; va += PAGE_SIZE) {
 		if (asid == KERNEL_PID) {
 			asm volatile("sfence.vma %[va]"
@@ -179,9 +206,20 @@ tlb_invalidate_range(vaddr_t sva, vaddr_t eva, tlb_asid_t asid)
 		KASSERT(hartid < sizeof(unsigned long) * NBBY);
 		hartmask |= __BIT(hartid);
 	}
+	tlb_remote_fence();
+
 	/* The firmware decides for itself when to flush everything. */
-	struct sbiret sbiret = sbi_remote_sfence_vma(hartmask,
-	    0 /* hartmask_base */, sva, eva - sva);
+	struct sbiret sbiret;
+	if (asid == KERNEL_PID) {
+		sbiret = sbi_remote_sfence_vma(hartmask,
+		    0 /* hartmask_base */, sva, eva - sva);
+	} else if (all) {
+		sbiret = sbi_remote_sfence_vma_asid(hartmask,
+		    0 /* hartmask_base */, 0, ~0UL, asid);
+	} else {
+		sbiret = sbi_remote_sfence_vma_asid(hartmask,
+		    0 /* hartmask_base */, sva, eva - sva, asid);
+	}
 
 	KASSERTMSG(sbiret.error == SBI_SUCCESS, "error %ld",
 	    sbiret.error);

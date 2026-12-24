@@ -34,6 +34,15 @@ uvm/RelocTlb.tla	A page moved to another physical page while
 			if the other CPUs are asked and not waited
 			for, asked later, or asked before the page
 			table entry is gone.
+uvm/TlbGather.tla	One TLB flush for all the pages of a segment that
+			pmap_remove() or pmap_protect() changes, where the
+			CPUs share one ASID space (pmap_tlb_range_flush):
+			no CPU can use an entry for a page that has been
+			freed, or write to a protected one, once the call
+			has returned -- given that the flush is waited
+			for before the lock of the pages' owner is given
+			up.  Also a new mapping that only its own CPU
+			flushes (PMAP_TLB_NEW).
 uvm/ClockProLock.tla	The locks taken where the CLOCK-Pro policy
 			moves a page's reference bit out of the pmap
 			(clockpro_movereferencebit), by a fault that

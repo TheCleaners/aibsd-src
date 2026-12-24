@@ -191,6 +191,10 @@ PMAP_COUNTER(update, "updates");
 #ifdef MULTIPROCESSOR
 PMAP_COUNTER(shootdown_ipis, "shootdown IPIs");
 #endif
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+PMAP_COUNTER(tlb_range_flushes, "TLB flushes for a range");
+PMAP_COUNTER(tlb_range_pages, "pages in those ranges");
+#endif
 PMAP_COUNTER(unwire, "unwires");
 PMAP_COUNTER(copy, "copies");
 PMAP_COUNTER(clear_modify, "clear_modifies");
@@ -1249,6 +1253,62 @@ pmap_pte_process_range(pmap_t pmap, vaddr_t sva, vaddr_t eva,
 	curlwp_bindx(bound);
 }
 
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+/*
+ * The pages whose PTEs a callback has changed and which are still to be
+ * flushed from the TLBs, for ports where one request for many pages costs
+ * about as much as one for a single page.
+ *
+ * This lives on the callback's stack, and the callback flushes before it
+ * returns, without having been preempted: a page that has no mappings is
+ * taken to be in no TLB.
+ * Until then a PTE of the range can be invalid while TLBs still have the old
+ * entry, which pmap_enter() takes to be impossible (PMAP_TLB_NEW).  The locks
+ * of the map and of the pages' owner keep it out.
+ * See tests/models/uvm/TlbGather.tla.
+ */
+struct pmap_tlb_range {
+	vaddr_t	tr_first;
+	vaddr_t	tr_last;	/* end of the last page */
+	u_int	tr_pages;
+};
+
+static inline void
+pmap_tlb_range_add(struct pmap_tlb_range *tr, vaddr_t va)
+{
+	if (tr->tr_pages++ == 0)
+		tr->tr_first = va;
+	tr->tr_last = va + NBPG;
+}
+
+static void
+pmap_tlb_range_flush(pmap_t pmap, const struct pmap_tlb_range *tr)
+{
+	KASSERT(kpreempt_disabled());
+
+	if (tr->tr_pages == 0)
+		return;
+
+	/*
+	 * After pmap_remove_all() the pmap has no ASID and is not active, so
+	 * there is no TLB entry.
+	 */
+	if (__predict_false(pmap->pm_flags & PMAP_DEFERRED_ACTIVATE))
+		return;
+
+	PMAP_COUNT(tlb_range_flushes);
+	pmap_evcnt_tlb_range_pages.ev_count += tr->tr_pages;
+
+	/*
+	 * A software TLB miss handler that read a PTE before it changed has
+	 * loaded it once we have the lock.
+	 */
+	pmap_tlb_miss_lock_enter();
+	pmap_tlb_invalidate_range(pmap, tr->tr_first, tr->tr_last);
+	pmap_tlb_miss_lock_exit();
+}
+#endif /* PMAP_TLB_INVALIDATE_RANGE */
+
 /*
  *	Remove the given range of addresses from the specified map.
  *
@@ -1271,6 +1331,10 @@ pmap_pte_remove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 
 	KASSERT(kpreempt_disabled());
 
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+	struct pmap_tlb_range tr = { .tr_pages = 0 };
+#endif
+
 	for (; sva < eva; sva += NBPG, ptep++) {
 		const pt_entry_t pte = atomic_load_relaxed(ptep);
 		if (!pte_valid_p(pte))
@@ -1287,6 +1351,14 @@ pmap_pte_remove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 		if (__predict_true(pg != NULL)) {
 			pmap_remove_pv(pmap, sva, pg, pte_modified_p(pte));
 		}
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+		/* An uncached page is cleaned below, after its own flush.  */
+		if (!pmap_md_pte_uncached_ram_p(pte)) {
+			pmap_pte_replace(ptep, npte, pte);
+			pmap_tlb_range_add(&tr, sva);
+			continue;
+		}
+#endif
 		pmap_tlb_miss_lock_enter();
 		pmap_pte_replace(ptep, npte, pte);
 		if (__predict_true(!(pmap->pm_flags & PMAP_DEFERRED_ACTIVATE))) {
@@ -1299,6 +1371,9 @@ pmap_pte_remove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 		if (pmap_md_pte_uncached_ram_p(pte))
 			pmap_md_sync_uncached_ram(pte_to_paddr(pte));
 	}
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+	pmap_tlb_range_flush(pmap, &tr);
+#endif
 
 	UVMHIST_LOG(pmaphist, " <-- done", 0, 0, 0, 0);
 
@@ -1413,6 +1488,11 @@ pmap_pte_protect(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 	    (uintptr_t)ptep, flags, 0, 0);
 
 	KASSERT(kpreempt_disabled());
+
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+	struct pmap_tlb_range tr = { .tr_pages = 0 };
+#endif
+
 	/*
 	 * Change protection on every valid mapping within this segment.
 	 */
@@ -1444,6 +1524,10 @@ pmap_pte_protect(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 		}
 		pt_entry_t npte = pte_prot_downgrade(opte, prot);
 		if (atomic_load_relaxed(ptep) != npte) {
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+			pmap_pte_replace(ptep, npte, opte);
+			pmap_tlb_range_add(&tr, sva);
+#else
 			pmap_tlb_miss_lock_enter();
 			pmap_pte_replace(ptep, npte, opte);
 			/*
@@ -1451,10 +1535,14 @@ pmap_pte_protect(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 			 */
 			pmap_tlb_update_addr(pmap, sva, npte, PMAP_TLB_NEED_IPI);
 			pmap_tlb_miss_lock_exit();
+#endif
 		}
 		UVMHIST_LOG(pmaphist, " pm=%p va=#%#jx pte=%#jx -> %#jx",
 		    (uintptr_t)pmap, (uintptr_t)sva, opte, npte);
 	}
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+	pmap_tlb_range_flush(pmap, &tr);
+#endif
 
 	UVMHIST_LOG(pmaphist, " <-- done", 0, 0, 0, 0);
 
