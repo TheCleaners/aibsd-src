@@ -7,6 +7,7 @@ NOMAN=		# defined
 
 .if ${MKPIC} != "no"
 
+SUBDIR+=	helper_args
 SUBDIR+=	helper_atexit_dso
 SUBDIR+=	helper_dso1
 SUBDIR+=	helper_dso3
@@ -57,6 +58,7 @@ TESTS_C+=	t_ifunc
 TESTS_C+=	t_ifunc_norelro
 TESTS_C+=	t_ifunc_norelro_now
 TESTS_C+=	t_ifunc_now
+TESTS_C+=	t_lazy_args
 TESTS_C+=	t_rtld_r_debug
 TESTS_C+=	t_rtld_r_debug_nopie
 TESTS_C+=	t_tls_extern
@@ -104,6 +106,9 @@ LDADD.t_dlvsym=		-Wl,-rpath,${TESTSDIR}/h_helper_symver_dso2
 LDADD.${t}+=		-Wl,-rpath,${TESTSDIR} -lutil
 DPADD.${t}+=		${LIBUTIL}
 .endfor
+ARGSDIR!=		cd ${.CURDIR}/helper_args && ${PRINTOBJDIR}
+LDADD.t_lazy_args=	-Wl,-z,lazy -Wl,-rpath,${TESTSDIR} \
+			-L${ARGSDIR} -lh_helper_args
 LDADD.t_tls_extern+=	-Wl,-rpath,${TESTSDIR}
 
 TESTS_SH+=		t_df_1_noopen
