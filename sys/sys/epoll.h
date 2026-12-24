@@ -61,6 +61,7 @@ struct timespec;
 
 #ifdef _KERNEL
 #define	EPOLL_MAX_EVENTS	(4 * 1024 * 1024)
+#define	EPOLL_WAIT_MAX		1024	/* results per call */
 typedef uint64_t		epoll_data_t;
 #else
 union epoll_data {
@@ -81,6 +82,7 @@ struct epoll_event {
 #ifdef _KERNEL
 int	epoll_ctl_common(struct lwp *l, register_t *retval, int epfd, int op,
 	    int fd, struct epoll_event *event);
+int	epoll_wait_count(int maxevents);
 int	epoll_wait_common(struct lwp *l, register_t *retval, int epfd,
 	    struct epoll_event *events, int maxevents, struct timespec *tsp,
 	    const sigset_t *nss);

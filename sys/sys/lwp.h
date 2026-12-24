@@ -287,6 +287,7 @@ extern int		maxlwp __read_mostly;	/* max number of lwps */
 #define	LP_MUSTJOIN	0x00000100 /* Must join kthread on exit */
 #define	LP_SINGLESTEP	0x00000400 /* Single step thread in ptrace(2) */
 #define	LP_NOFAULT	0x00000800 /* User page faults fail, are not served */
+#define	LP_NOSELREC	0x00001000 /* selrecord(9) does nothing */
 #define	LP_TIMEINTR	0x00010000 /* Time this soft interrupt */
 #define	LP_PREEMPTING	0x00020000 /* mi_switch called involuntarily */
 #define	LP_RUNNING	0x20000000 /* Active on a CPU */

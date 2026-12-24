@@ -766,8 +766,13 @@ selrecord(lwp_t *selector, struct selinfo *sip)
 	sc = selector->l_selcluster;
 	other = sip->sel_lwp;
 
-	if (selector->l_selflag == SEL_RESET) {
-		/* 0. We're not going to block - will poll again if needed. */
+	if (selector->l_selflag == SEL_RESET ||
+	    (selector->l_pflag & LP_NOSELREC) != 0) {
+		/*
+		 * 0. We're not going to block - will poll again if needed;
+		 * or an epoll(2) queue asks on its own behalf, and hears of
+		 * changes through its knotes.
+		 */
 	} else if (other == selector) {
 		/* 1. We (selector) already claimed to be the first LWP. */
 		KASSERT(sip->sel_cluster == sc);

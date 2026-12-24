@@ -70,6 +70,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_event.c,v 1.154 2026/07/10 14:32:21 riastradh E
 
 #include <sys/atomic.h>
 #include <sys/conf.h>
+#include <sys/epoll.h>
 #include <sys/event.h>
 #include <sys/eventvar.h>
 #include <sys/file.h>
@@ -123,6 +124,10 @@ static int	filt_userattach(struct knote *);
 static void	filt_userdetach(struct knote *);
 static int	filt_user(struct knote *, long hint);
 static int	filt_usertouch(struct knote *, struct kevent *, long type);
+
+static bool	kqueue_nest_ok(struct kqueue *, struct kqueue *);
+static void	epoll_activate(struct knote *);
+static int	epoll_scan(struct kqueue *, struct epoll_event *, int);
 
 /*
  * Private knote state that should never be exposed outside
@@ -892,6 +897,16 @@ filt_kqueue(struct knote *kn, long hint)
 	int rv;
 
 	kq = ((file_t *)kn->kn_obj)->f_kqueue;
+
+	if (kq->kq_epoll && hint != NOTE_SUBMIT) {
+		/* Its list has the items to look at: are they ready? */
+		if (epoll_scan(kq, NULL, 1) == 0) {
+			kn->kn_data = 0;
+			return 0;
+		}
+		kn->kn_data = 1;
+		return 1;
+	}
 
 	if (hint != NOTE_SUBMIT)
 		mutex_spin_enter(&kq->kq_lock);
@@ -1761,10 +1776,10 @@ seltrue_kqfilter(dev_t dev, struct knote *kn)
 }
 
 /*
- * kqueue(2) system call.
+ * Make a kqueue, for kqueue(2) or epoll_create1(2).
  */
-static int
-kqueue1(struct lwp *l, int flags, register_t *retval)
+int
+kqueue_create(struct lwp *l, int flags, bool epoll, register_t *retval)
 {
 	struct kqueue *kq;
 	file_t *fp;
@@ -1780,6 +1795,9 @@ kqueue1(struct lwp *l, int flags, register_t *retval)
 	cv_init(&kq->kq_cv, "kqueue");
 	selinit(&kq->kq_sel);
 	TAILQ_INIT(&kq->kq_head);
+	kq->kq_epoll = epoll;
+	mutex_init(&kq->kq_scanlock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&kq->kq_waitcv, "epoll");
 	fp->f_kqueue = kq;
 	*retval = fd;
 	kq->kq_fdp = curlwp->l_fd;
@@ -1794,7 +1812,7 @@ kqueue1(struct lwp *l, int flags, register_t *retval)
 int
 sys_kqueue(struct lwp *l, const void *v, register_t *retval)
 {
-	return kqueue1(l, 0, retval);
+	return kqueue_create(l, 0, false, retval);
 }
 
 int
@@ -1804,7 +1822,7 @@ sys_kqueue1(struct lwp *l, const struct sys_kqueue1_args *uap,
 	/* {
 		syscallarg(int) flags;
 	} */
-	return kqueue1(l, SCARG(uap, flags), retval);
+	return kqueue_create(l, SCARG(uap, flags), false, retval);
 }
 
 /*
@@ -1871,7 +1889,7 @@ kevent1(register_t *retval, int fd,
 	if (fp == NULL)
 		return SET_ERROR(EBADF);
 
-	if (fp->f_type != DTYPE_KQUEUE) {
+	if (fp->f_type != DTYPE_KQUEUE || fp->f_kqueue->kq_epoll) {
 		fd_putfile(fd);
 		return SET_ERROR(EBADF);
 	}
@@ -2297,6 +2315,7 @@ kqueue_restart(file_t *fp)
 	mutex_spin_enter(&kq->kq_lock);
 	kq->kq_count |= KQ_RESTART;
 	cv_broadcast(&kq->kq_cv);
+	cv_broadcast(&kq->kq_waitcv);
 	mutex_spin_exit(&kq->kq_lock);
 }
 
@@ -2666,6 +2685,17 @@ kqueue_poll(file_t *fp, int events)
 	kq = fp->f_kqueue;
 
 	revents = 0;
+	if (kq->kq_epoll) {
+		if ((events & (POLLIN | POLLRDNORM)) == 0)
+			return 0;
+		/* First, so that no activation after the scan is missed. */
+		mutex_spin_enter(&kq->kq_lock);
+		selrecord(curlwp, &kq->kq_sel);
+		mutex_spin_exit(&kq->kq_lock);
+		if (epoll_scan(kq, NULL, 1) != 0)
+			revents = events & (POLLIN | POLLRDNORM);
+		return revents;
+	}
 	if (events & (POLLIN | POLLRDNORM)) {
 		mutex_spin_enter(&kq->kq_lock);
 		if (KQ_COUNT(kq) != 0) {
@@ -2786,7 +2816,9 @@ kqueue_close(file_t *fp)
 	KASSERT(TAILQ_EMPTY(&kq->kq_head));
 	KASSERT(KQ_COUNT(kq) == 0);
 	mutex_destroy(&kq->kq_lock);
+	mutex_destroy(&kq->kq_scanlock);
 	cv_destroy(&kq->kq_cv);
+	cv_destroy(&kq->kq_waitcv);
 	seldestroy(&kq->kq_sel);
 	kmem_free(kq, sizeof(*kq));
 
@@ -2809,6 +2841,9 @@ kqueue_kqfilter(file_t *fp, struct knote *kn)
 	if (kn->kn_filter != EVFILT_READ)
 		return SET_ERROR(EINVAL);
 
+	if (!kqueue_nest_ok(kn->kn_kq, kq))
+		return SET_ERROR(ELOOP);
+
 	kn->kn_fop = &kqread_filtops;
 	mutex_enter(&kq->kq_lock);
 	selrecord_knote(&kq->kq_sel, kn);
@@ -2829,6 +2864,11 @@ knote(struct klist *list, long hint)
 	struct knote *kn, *tmpkn;
 
 	SLIST_FOREACH_SAFE(kn, list, kn_selnext, tmpkn) {
+		if (kn->kn_item != NULL) {
+			/* epoll(2) asks the object when it scans. */
+			epoll_activate(kn->kn_item);
+			continue;
+		}
 		/*
 		 * We assume here that the backing object's lock is
 		 * already held if we're traversing the klist, and
@@ -3093,4 +3133,529 @@ klist_remove(struct klist *list, struct knote *kn)
 {
 	SLIST_REMOVE(list, kn, knote, kn_selnext);
 	return SLIST_EMPTY(list);
+}
+
+/*
+ * The kqueues of a process that watch each other must not form a loop:
+ * a wake-up goes from the watched to the watching one, with the locks of
+ * all those on the way held.  For the same reason limit how many there
+ * can be in a row.
+ *
+ * kq is about to watch target.  Both, and all that they watch or are
+ * watched by, belong to this descriptor table, whose lock is held, so
+ * nobody changes who watches whom.
+ */
+static bool
+kqueue_nest_ok(struct kqueue *kq, struct kqueue *target)
+{
+	filedesc_t * const fdp = kq->kq_fdp;
+	fdtab_t * const dt = atomic_load_consume(&fdp->fd_dt);
+	struct kqueue *watched;
+	struct knote *kn;
+	fdfile_t *ff;
+	file_t *fp;
+	int i, pass;
+	bool changed;
+
+	KASSERT(mutex_owned(&fdp->fd_lock));
+
+	/*
+	 * kq_nest: the number of kqueues in the longest chain that starts
+	 * at a kqueue and goes to those it watches.  Pass 0 resets it.
+	 */
+	kq->kq_nest = target->kq_nest = 1;
+	for (pass = 0;; pass++) {
+		changed = false;
+		for (i = 0; i <= fdp->fd_lastfile; i++) {
+			if ((ff = dt->dt_ff[i]) == NULL ||
+			    (fp = atomic_load_consume(&ff->ff_file)) == NULL ||
+			    fp->f_type != DTYPE_KQUEUE)
+				continue;
+			watched = fp->f_kqueue;
+			if (pass == 0)
+				watched->kq_nest = 1;
+			SLIST_FOREACH(kn, &watched->kq_sel.sel_klist,
+			    kn_selnext) {
+				if (pass == 0) {
+					kn->kn_kq->kq_nest = 1;
+				} else if (kn->kn_kq->kq_nest <=
+				    watched->kq_nest) {
+					kn->kn_kq->kq_nest =
+					    watched->kq_nest + 1;
+					if (kn->kn_kq->kq_nest > KQ_MAXNEST)
+						return false;
+					changed = true;
+				}
+			}
+		}
+		if (pass == 0)
+			continue;
+		if (kq->kq_nest <= target->kq_nest) {
+			kq->kq_nest = target->kq_nest + 1;
+			if (kq->kq_nest > KQ_MAXNEST)
+				return false;
+			changed = true;
+		}
+		if (!changed)
+			return true;
+	}
+}
+
+/*
+ * epoll(2) queues
+ *
+ * epoll_wait(2) reports what poll(2) would.  So the knotes of an epoll
+ * queue don't judge: they say that something happened to the object, and
+ * the scan asks the object with fo_poll.  kq_head is the list of items to
+ * look at, not of those that are ready.
+ *
+ * - An item is the pair (queue, descriptor).  It has two knotes, as many
+ *   objects have separate lists for readers and writers.  The one for
+ *   EVFILT_READ is the item itself and the one for EVFILT_WRITE only
+ *   passes activations on to it (kn_item).  If the object takes only one
+ *   of them, that is the item.  kn_sfflags has the events asked for and
+ *   kn_kevent.ext[0] the user's data, both under kq_lock.
+ *
+ * - The second knote is in front of the item on the descriptor's list, so
+ *   everybody who detaches knotes detaches it first.  f_detach takes the
+ *   object's lock, and after that no knote() can be about to activate the
+ *   item.
+ *
+ * - epoll_scan() takes an item off the list before it asks the object, so
+ *   that anything that happens from then on puts it back on the list.  An
+ *   item is in-flux while its object is asked: that keeps the item, its
+ *   descriptor and its file, without fd_lock.
+ *
+ * - The object of an item can be another epoll queue, whose fo_poll scans
+ *   that one.  An activation is always passed on to such an outer queue,
+ *   also if the item was on the inner queue's list already: the outer one
+ *   may have asked since (it is an event for EPOLLET).
+ *
+ * - One thread is woken for an item, not all of them, and when it leaves
+ *   and there is more on the list, for whatever reason it leaves, it
+ *   wakes the next.
+ *
+ * Lock order:
+ *
+ *	fd_lock
+ *	-> kq_scanlock of the outer queue
+ *	-> kq_scanlock of the inner queue
+ *	-> object lock
+ *	-> kq_lock of the inner queue
+ *	-> kq_lock of the outer queue
+ *
+ * Models: tests/models/kern/EpollScan.tla, EpollNest.tla.
+ */
+
+#define	EPOLL_POLLSAME	(POLLIN | POLLPRI | POLLOUT | POLLERR | POLLHUP | \
+			 POLLRDNORM | POLLRDBAND | POLLRDHUP)
+
+/* The events with the same meaning have the same value, but for two. */
+CTASSERT(EPOLLIN == POLLIN);
+CTASSERT(EPOLLPRI == POLLPRI);
+CTASSERT(EPOLLOUT == POLLOUT);
+CTASSERT(EPOLLERR == POLLERR);
+CTASSERT(EPOLLHUP == POLLHUP);
+CTASSERT(EPOLLRDNORM == POLLRDNORM);
+CTASSERT(EPOLLRDBAND == POLLRDBAND);
+CTASSERT(EPOLLRDHUP == POLLRDHUP);
+
+/* What poll(2) says about the object, of the events asked for. */
+static uint32_t
+epoll_ask(struct knote *kn, uint32_t events)
+{
+	file_t * const fp = kn->kn_obj;
+	int want, revents;
+
+	want = (events & EPOLL_POLLSAME) | POLLERR | POLLHUP;
+	if (events & EPOLLWRNORM)
+		want |= POLLWRNORM;
+	if (events & EPOLLWRBAND)
+		want |= POLLWRBAND;
+
+	revents = (*fp->f_ops->fo_poll)(fp, want) & want;
+
+	events &= ~EPOLL_POLLSAME;
+	events &= (revents & POLLWRNORM ? EPOLLWRNORM : 0) |
+	    (revents & POLLWRBAND ? EPOLLWRBAND : 0);
+	/* POLLWRNORM is POLLOUT here: say only what was asked for. */
+	if ((want & POLLOUT) == 0)
+		revents &= ~POLLOUT;
+	return (revents & EPOLL_POLLSAME) | events;
+}
+
+/* Something happened to the object of the item kn. */
+static void
+epoll_activate(struct knote *kn)
+{
+	struct kqueue * const kq = kn->kn_kq;
+
+	KASSERT(kn->kn_item == kn);
+
+	mutex_spin_enter(&kq->kq_lock);
+	if ((kn->kn_status & (KN_WILLDETACH | KN_DISABLED)) == 0) {
+		if ((kn->kn_status & KN_QUEUED) == 0) {
+			kn->kn_status |= KN_ACTIVE | KN_QUEUED;
+			TAILQ_INSERT_TAIL(&kq->kq_head, kn, kn_tqe);
+			KASSERT(KQ_COUNT(kq) < KQ_MAXCOUNT);
+			kq->kq_count++;
+			cv_signal(&kq->kq_waitcv);
+		}
+		kq_check(kq);
+		selnotify(&kq->kq_sel, 0, NOTE_SUBMIT);
+	}
+	mutex_spin_exit(&kq->kq_lock);
+}
+
+/*
+ * Ask the objects of the items on the list and store up to maxevents
+ * results.  If ev is NULL, only find out if there is a result.
+ */
+static int
+epoll_scan(struct kqueue *kq, struct epoll_event *ev, int maxevents)
+{
+	struct lwp * const l = curlwp;
+	const int noselrec = l->l_pflag & LP_NOSELREC;
+	struct knote_impl morker;
+	struct knote * const marker = &morker.ki_knote;
+	struct knote *kn;
+	uint32_t events, revents;
+	int n = 0;
+
+	KASSERT(kq->kq_epoll);
+
+	memset(&morker, 0, sizeof(morker));
+	marker->kn_kq = kq;
+	marker->kn_status = KN_MARKER;
+
+	l->l_pflag |= LP_NOSELREC;
+	mutex_enter(&kq->kq_scanlock);
+	mutex_spin_enter(&kq->kq_lock);
+
+	/* What is put on the list from now on is for the next scan. */
+	TAILQ_INSERT_TAIL(&kq->kq_head, marker, kn_tqe);
+	while (n < maxevents &&
+	    (kn = TAILQ_FIRST(&kq->kq_head)) != marker) {
+		KASSERT((kn->kn_status & (KN_MARKER | KN_QUEUED)) == KN_QUEUED);
+		TAILQ_REMOVE(&kq->kq_head, kn, kn_tqe);
+		kn->kn_status &= ~(KN_ACTIVE | KN_QUEUED);
+		kq->kq_count--;
+		if (!kn_enter_flux(kn))
+			continue;	/* being removed */
+		events = kn->kn_sfflags;
+		mutex_spin_exit(&kq->kq_lock);
+
+		revents = epoll_ask(kn, events);
+
+		mutex_spin_enter(&kq->kq_lock);
+		if (kn_leave_flux(kn))
+			KQ_FLUX_WAKEUP(kq);
+		/* Until kq_lock is released nobody frees it. */
+		if (revents == 0 || (kn->kn_status & KN_WILLDETACH) != 0)
+			continue;
+
+		n++;
+		if (ev == NULL) {
+			/* Nothing is reported: leave it in its place. */
+			if ((kn->kn_status & KN_QUEUED) == 0) {
+				kn->kn_status |= KN_ACTIVE | KN_QUEUED;
+				TAILQ_INSERT_HEAD(&kq->kq_head, kn, kn_tqe);
+				kq->kq_count++;
+			}
+			break;
+		}
+
+		memset(ev, 0, sizeof(*ev));
+		ev->events = revents;
+		ev->data = kn->kn_kevent.ext[0];
+		ev++;
+
+		if (events & EPOLLONESHOT) {
+			/* No more until EPOLL_CTL_MOD. */
+			kn->kn_status |= KN_DISABLED;
+			if ((kn->kn_status & KN_QUEUED) != 0) {
+				TAILQ_REMOVE(&kq->kq_head, kn, kn_tqe);
+				kn->kn_status &= ~(KN_ACTIVE | KN_QUEUED);
+				kq->kq_count--;
+			}
+		} else if ((events & EPOLLET) == 0 &&
+		    (kn->kn_status & KN_QUEUED) == 0) {
+			/* It will be ready until the program did something. */
+			kn->kn_status |= KN_ACTIVE | KN_QUEUED;
+			TAILQ_INSERT_TAIL(&kq->kq_head, kn, kn_tqe);
+			kq->kq_count++;
+		}
+	}
+	TAILQ_REMOVE(&kq->kq_head, marker, kn_tqe);
+	kq_check(kq);
+
+	mutex_spin_exit(&kq->kq_lock);
+	mutex_exit(&kq->kq_scanlock);
+	if (!noselrec)
+		l->l_pflag &= ~LP_NOSELREC;
+
+	return n;
+}
+
+/*
+ * Wait for events: until the deadline that tsp gives, not at all if that
+ * is zero, for ever without one.
+ */
+int
+kqueue_epoll_wait(file_t *fp, int fd, struct epoll_event *ev, int maxevents,
+    const struct timespec *tsp, int *countp)
+{
+	struct kqueue * const kq = fp->f_kqueue;
+	fdfile_t * const ff =
+	    atomic_load_consume(&curlwp->l_fd->fd_dt)->dt_ff[fd];
+	uint64_t when = 0;
+	int error = 0, n;
+
+	*countp = 0;
+	if (tsp != NULL) {
+		if (tsp->tv_sec < 0 || tsp->tv_nsec < 0 ||
+		    tsp->tv_nsec >= 1000000000)
+			return SET_ERROR(EINVAL);
+		if (timespecisset(tsp))
+			when = tsdeadline(tsp);
+	}
+
+	for (;;) {
+		n = epoll_scan(kq, ev, maxevents);
+		mutex_spin_enter(&kq->kq_lock);
+		if (n != 0 || (tsp != NULL && when == 0))
+			break;
+		while (KQ_COUNT(kq) == 0 && error == 0) {
+			/*
+			 * fd_close() clears ff_file and then wakes us
+			 * (kqueue_restart), with kq_lock.  Come back to find
+			 * the descriptor closed.
+			 */
+			if (atomic_load_relaxed(&ff->ff_file) != fp) {
+				error = SET_ERROR(ERESTART);
+				goto out;
+			}
+			if (when != 0)
+				error = cv_timedwait_sig_ns(&kq->kq_waitcv,
+				    &kq->kq_lock, when, 0);
+			else
+				error = cv_wait_sig(&kq->kq_waitcv,
+				    &kq->kq_lock);
+		}
+		if (error != 0) {
+			/* don't restart after signals... */
+			if (error == ERESTART)
+				error = SET_ERROR(EINTR);
+			if (error == EWOULDBLOCK)
+				error = 0;
+			break;
+		}
+		mutex_spin_exit(&kq->kq_lock);
+	}
+out:
+	/*
+	 * The wake-up for these may have been ours, also if we return an
+	 * error.
+	 */
+	if (KQ_COUNT(kq) != 0)
+		cv_signal(&kq->kq_waitcv);
+	mutex_spin_exit(&kq->kq_lock);
+
+	*countp = n;
+	return error;
+}
+
+/*
+ * Attach kn to the file of descriptor fd, for the item given.  The caller
+ * has a reference to the descriptor for it, which it keeps on success.
+ */
+static int
+epoll_attach(struct kqueue *kq, struct knote *kn, struct knote *item,
+    file_t *fp, int fd, uint32_t filter)
+{
+	filedesc_t * const fdp = kq->kq_fdp;
+	fdfile_t * const ff = fdp->fd_dt->dt_ff[fd];
+	struct klist * const list = (struct klist *)&ff->ff_knlist;
+	struct kfilter * const kfilter = kfilter_byfilter(filter);
+	int error;
+
+	KASSERT(mutex_owned(&fdp->fd_lock));
+	KASSERT(kfilter->filtops == &file_filtops);
+
+	kn->kn_obj = fp;
+	kn->kn_id = fd;
+	kn->kn_kq = kq;
+	kn->kn_filter = filter;
+	kn->kn_flags = EV_ADD;
+	kn->kn_fop = kfilter->filtops;
+	kn->kn_kfilter = kfilter;
+	kn->kn_item = item;
+
+	knote_foplock_enter(kn);
+	error = filter_attach(kn);
+	knote_foplock_exit(kn);
+	if (error != 0)
+		return error;
+
+	atomic_inc_uint(&kfilter->refcnt);
+	if (fd > fdp->fd_lastkqfile)
+		fdp->fd_lastkqfile = fd;
+	SLIST_INSERT_HEAD(list, kn, kn_link);
+	return 0;
+}
+
+/* The first knote of the item for descriptor fd, or NULL. */
+static struct knote *
+epoll_lookup(struct kqueue *kq, int fd)
+{
+	filedesc_t * const fdp = kq->kq_fdp;
+	struct knote *kn;
+
+	KASSERT(mutex_owned(&fdp->fd_lock));
+
+	if (fd > fdp->fd_lastkqfile)
+		return NULL;
+	SLIST_FOREACH(kn, &fdp->fd_dt->dt_ff[fd]->ff_knlist, kn_link) {
+		if (kn->kn_kq == kq)
+			break;
+	}
+	return kn;
+}
+
+/*
+ * EPOLL_CTL_ADD
+ */
+int
+kqueue_epoll_add(struct kqueue *kq, int fd, const struct epoll_event *ev)
+{
+	filedesc_t * const fdp = kq->kq_fdp;
+	struct knote *item, *peer;
+	file_t *fp;
+	int error, nref = 1;
+
+	KASSERT(kq->kq_epoll);
+
+	if ((fp = fd_getfile(fd)) == NULL)
+		return SET_ERROR(EBADF);
+
+	item = knote_alloc(true);
+	peer = knote_alloc(true);
+	item->kn_sfflags = ev->events;
+	item->kn_kevent.ext[0] = ev->data;
+
+	rw_enter(&kqueue_filter_lock, RW_READER);
+	mutex_enter(&fdp->fd_lock);
+	if ((fdp->fd_dt->dt_ff[fd]->ff_refcnt & FR_CLOSING) != 0) {
+		error = SET_ERROR(EBADF);
+		goto out;
+	}
+	if (epoll_lookup(kq, fd) != NULL) {
+		error = SET_ERROR(EEXIST);
+		goto out;
+	}
+	/* Each knote has a reference to the descriptor. */
+	if (fd_getfile(fd) == NULL) {
+		error = SET_ERROR(EBADF);
+		goto out;
+	}
+	nref++;
+
+	error = epoll_attach(kq, item, item, fp, fd, EVFILT_READ);
+	if (error == ELOOP)
+		goto out;
+	if (error != 0) {
+		error = epoll_attach(kq, item, item, fp, fd, EVFILT_WRITE);
+		if (error != 0) {
+			/* Not a file that can be waited for. */
+			error = SET_ERROR(EPERM);
+			goto out;
+		}
+		nref--;
+	} else {
+		nref--;
+		if (epoll_attach(kq, peer, item, fp, fd, EVFILT_WRITE) == 0) {
+			nref--;
+			peer = NULL;
+		}
+	}
+
+	/* The first scan finds out what there is. */
+	epoll_activate(item);
+	item = NULL;
+	error = 0;
+out:
+	mutex_exit(&fdp->fd_lock);
+	rw_exit(&kqueue_filter_lock);
+	while (nref-- > 0)
+		fd_putfile(fd);
+	if (item != NULL)
+		knote_free(item);
+	if (peer != NULL)
+		knote_free(peer);
+	return error;
+}
+
+/*
+ * EPOLL_CTL_MOD
+ */
+int
+kqueue_epoll_mod(struct kqueue *kq, int fd, const struct epoll_event *ev)
+{
+	filedesc_t * const fdp = kq->kq_fdp;
+	struct knote *kn;
+
+	KASSERT(kq->kq_epoll);
+
+	mutex_enter(&fdp->fd_lock);
+	if ((kn = epoll_lookup(kq, fd)) == NULL) {
+		mutex_exit(&fdp->fd_lock);
+		return SET_ERROR(ENOENT);
+	}
+	kn = kn->kn_item;
+
+	/*
+	 * Not while a scan is asking: what it found before this call must
+	 * not be reported after it, least of all if this arms an
+	 * EPOLLONESHOT item again.
+	 */
+	mutex_enter(&kq->kq_scanlock);
+	mutex_spin_enter(&kq->kq_lock);
+	kn->kn_sfflags = ev->events;
+	kn->kn_kevent.ext[0] = ev->data;
+	kn->kn_status &= ~KN_DISABLED;
+	mutex_spin_exit(&kq->kq_lock);
+	mutex_exit(&kq->kq_scanlock);
+
+	epoll_activate(kn);
+	mutex_exit(&fdp->fd_lock);
+	return 0;
+}
+
+/*
+ * EPOLL_CTL_DEL
+ */
+int
+kqueue_epoll_del(struct kqueue *kq, int fd)
+{
+	filedesc_t * const fdp = kq->kq_fdp;
+	struct knote *kn;
+	bool last;
+
+	KASSERT(kq->kq_epoll);
+
+	/* The second knote, if there is one, and then the item. */
+	do {
+		mutex_enter(&fdp->fd_lock);
+		if ((kn = epoll_lookup(kq, fd)) == NULL) {
+			mutex_exit(&fdp->fd_lock);
+			return SET_ERROR(ENOENT);
+		}
+		last = false;
+		if (knote_detach_quiesce(kn))
+			continue;	/* look again */
+		last = kn->kn_item == kn;
+		knote_detach(kn, fdp, true);
+	} while (!last);
+
+	return 0;
 }

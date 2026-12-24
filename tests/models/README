@@ -329,6 +329,11 @@ kern/SchedMigrate.tla	The run queues while threads migrate: a change of
 			was set runs in its set.  A second configuration
 			takes a CPU offline: none goes to it afterwards.
 			The variants named in the file each fail.
+kern/EpollScan.tla	The list of items an epoll queue has to look at:
+			objects that become ready, several waiters, items
+			that are removed, and no wake-up lost.
+kern/EpollNest.tla	An epoll queue watched by another one, level- and
+			edge-triggered (EpollNest_level.cfg).
 kern/ChildList.run.c	The list of a process's children, the dead first
 			and in order, and the count p_nstopchild, through
 			fork, exit, wait, ptrace, stop and continue:

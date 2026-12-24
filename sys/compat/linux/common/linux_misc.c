@@ -1912,7 +1912,7 @@ linux_epoll_pwait2_common(struct lwp *l, register_t *retval, int epfd,
 	struct linux_epoll_event *leep;
 	int i, error;
 
-	if (maxevents <= 0 || maxevents > EPOLL_MAX_EVENTS)
+	if ((maxevents = epoll_wait_count(maxevents)) == 0)
 		return EINVAL;
 
 	if (timeout != NULL) {
@@ -1936,7 +1936,7 @@ linux_epoll_pwait2_common(struct lwp *l, register_t *retval, int epfd,
 	error = epoll_wait_common(l, retval, epfd, eep, maxevents, tsp,
 	    ssp);
 	if (error == 0 && *retval > 0) {
-		leep = kmem_alloc((*retval) * sizeof(*leep), KM_SLEEP);
+		leep = kmem_zalloc((*retval) * sizeof(*leep), KM_SLEEP);
 
 		/* Translate the events (because of packing). */
 		for (i = 0; i < *retval; i++) {

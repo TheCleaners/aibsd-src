@@ -52,7 +52,16 @@ struct kqueue {
 	struct selinfo	kq_sel;
 	kcondvar_t	kq_cv;
 	uint32_t	kq_count;		/* number of pending events */
+
+	/* For epoll(2): see "epoll(2) queues" in kern_event.c. */
+	bool		kq_epoll;		/* made by epoll_create1(2) */
+	u_int		kq_nest;		/* f: scratch, kqueue_nest_ok */
+	kmutex_t	kq_scanlock;		/* serialises epoll_scan */
+	kcondvar_t	kq_waitcv;		/* threads in epoll_wait(2) */
 };
+
+/* Longest chain of kqueues that watch each other. */
+#define	KQ_MAXNEST	5
 
 #define	KQ_RESTART	__BIT(31)		/* force ERESTART */
 #define	KQ_CLOSING	__BIT(30)		/* kqueue is closing for good */
@@ -60,6 +69,17 @@ struct kqueue {
 #define	KQ_COUNT(kq)	((unsigned int)((kq)->kq_count & KQ_MAXCOUNT))
 
 #ifdef _KERNEL
+
+struct epoll_event;
+struct lwp;
+struct timespec;
+
+int	kqueue_create(struct lwp *, int, bool, register_t *);
+int	kqueue_epoll_add(struct kqueue *, int, const struct epoll_event *);
+int	kqueue_epoll_mod(struct kqueue *, int, const struct epoll_event *);
+int	kqueue_epoll_del(struct kqueue *, int);
+int	kqueue_epoll_wait(file_t *, int, struct epoll_event *, int,
+	    const struct timespec *, int *);
 
 #if defined(DDB)
 void	kqueue_printit(struct kqueue *, bool,

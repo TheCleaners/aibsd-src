@@ -407,3 +407,12 @@ kern/ChildList.run.c	sys/kern/kern_sig.c		kpsignal2		14ee606d90ca6386693c2cca6d4
 kern/ChildList.run.c	sys/kern/sys_ptrace_common.c		ptrace_sendsig		1d7b93aabe8aedc299d91dc56f4927f5c3464cbb97f30c73d4ade2d5d6a6501d
 kern/ChildList.run.c	sys/kern/sys_ptrace_common.c		do_ptrace		e9c422a06dffe43f64662cbdce8910e7850c23776e89ec4504308f4b850608cb
 kern/ChildList.run.c	sys/kern/kern_lwp.c		lwp_unstop		d0c8545cd94742532e54e259bea875221fb7342f075f5da77263800b2d052a9d
+kern/EpollScan.tla	sys/kern/kern_event.c		epoll_scan		2abe703e5380e5372c307b9137eaeb2ec80f197c21e23b28cc1f78f6b758b09e
+kern/EpollScan.tla	sys/kern/kern_event.c		epoll_activate		8f44589ba67ce69959b31b6f062e00fa0eaa92157d1e010522420efc590dd4fc
+kern/EpollScan.tla	sys/kern/kern_event.c		kqueue_epoll_wait		dcb6a492aa1f01bb86484aa61c2b0a0638c324f0af46b664f793291ed404562b
+kern/EpollScan.tla	sys/kern/kern_event.c		kqueue_epoll_del		701460b591f9b0b1fd0b2276be55741f42ebc327adc9529500d72742933ab2fc
+kern/EpollNest.tla	sys/kern/kern_event.c		epoll_scan		2abe703e5380e5372c307b9137eaeb2ec80f197c21e23b28cc1f78f6b758b09e
+kern/EpollNest.tla	sys/kern/kern_event.c		epoll_activate		8f44589ba67ce69959b31b6f062e00fa0eaa92157d1e010522420efc590dd4fc
+kern/EpollNest.tla	sys/kern/kern_event.c		kqueue_poll		3e70c94f27844787ce4c91e1c2ad95d10856b749833c3e00c60002502316c5a5
+kern/EpollNest.tla	sys/kern/kern_event.c		filt_kqueue		a145fe3d592b0592e4acdcd2ee92c1d3d5d21d4d8bc7dfeaee2368be68c934ba
+kern/EpollNest.tla	sys/kern/kern_event.c		knote		328f80060c77ee9cb62e81eb0ca71e1d52c7262c971b04e25548089133d2f5ce

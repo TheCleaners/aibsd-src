@@ -100,9 +100,9 @@ netbsd32_epoll_pwait2(struct lwp *l,
 	struct timespec ts, *tsp;
 	sigset_t ss, *ssp;
 	int error;
-	const int maxevents = SCARG(uap, maxevents);
+	const int maxevents = epoll_wait_count(SCARG(uap, maxevents));
 
-	if (maxevents <= 0 || maxevents >= EPOLL_MAX_EVENTS)
+	if (maxevents == 0)
 		return EINVAL;
 
 	if (SCARG_P32(uap, timeout) != NULL) {
@@ -134,12 +134,12 @@ netbsd32_epoll_pwait2(struct lwp *l,
 		goto out;
 
 	struct netbsd32_epoll_event *events32 =
-	    kmem_alloc(*retval * sizeof(*events32), KM_SLEEP);
+	    kmem_zalloc(*retval * sizeof(*events32), KM_SLEEP);
 
 	for (register_t i = 0; i < *retval; i++)
 		netbsd32_from_epoll_event(&events[i], &events32[i]);
 
-	error = copyout(events, SCARG_P32(uap, events),
+	error = copyout(events32, SCARG_P32(uap, events),
 	    *retval * sizeof(*events32));
 
 	kmem_free(events32, *retval * sizeof(*events32));
