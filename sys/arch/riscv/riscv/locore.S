@@ -488,11 +488,14 @@ vmpstart:
 	/* Set SP to VA */
 	add	sp, sp, s8
 
-	/* Set supervisor trap vector base register with ipi_handler */
-	PTR_LA	a0, _C_LABEL(ipi_handler)
+	/*
+	 * There's no curlwp yet, so nothing may trap.  Interrupts stay
+	 * disabled in sstatus: with the IPI enabled in sie, wfi wakes up
+	 * for it all the same.
+	 */
+	PTR_LA	a0, .Lap_trap
 	csrw	stvec, a0
 	csrsi	sie, SIE_SSIE
-	csrsi	sstatus, SR_SIE		// enable interrupts
 
 	li	tp, 0
 	mv	a0, s11
@@ -511,6 +514,7 @@ vmpstart:
 
 	/* wait for the mailbox start bit to become true */
 1:
+	csrci	sip, SIP_SSIP	/* before looking, so that no IPI is missed */
 	fence	rw, r		/* matches cpu_boot_secondary_processors */
 	LONG_L	t0, 0(t4)
 	and	t0, t0, t3
@@ -542,6 +546,8 @@ vmpstart:
 	addi	sp, t2, -TF_LEN		/* sp = pcb + USPACE - TF_LEN */
 
 	li	s0, 0			/* trace back starts here (fp = 0) */
+	csrsi	sstatus, SR_SIE		// curlwp and stack are set up
+
 	PTR_L	a0, L_CPU(tp)		/* curlwp->l_cpu */
 	mv	a1, s11			/* cpuindex */
 	call	_C_LABEL(cpu_hatch)
@@ -558,31 +564,14 @@ toomanyharts:
 	j	1b
 
 /*
- * A very basic exception handler to just return when an IPI comes in during
- * AP bringup.
+ * A trap before an AP has a curlwp: stop here, where a debugger finds it.
  *
  * The handler address needs to have bottom two bits as zero.
  */
 	.align 2
-
-ipi_handler:
-	csrrw	tp, sscratch, tp	// swap scratch and thread pointer
-	bnez	tp, 1f			//   tp != 0, something went wrong.
-
-	csrr	tp, scause		// get cause
-	bgez	tp, 2f			// MSB is set if interrupt
-
-	csrw	sip, zero		// clear all interrupts
-
-	csrrw	tp, sscratch, zero	// get back our thread pointer
-	sret
-
-1:
+.Lap_trap:
 	wfi
-	j	1b
-2:
-	wfi
-	j	2b
+	j	.Lap_trap
 #endif
 
 	.align 3
