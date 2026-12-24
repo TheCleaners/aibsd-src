@@ -23,6 +23,9 @@ CDKERNELS=	netbsd-GENERIC.gz		netbsd
 .endif
 CDRELEASE_NOISOS=	true
 CD_SETS+=	base etc gpufw
+# Large, and of no use to the installer.
+CDSETS_EXCLUDE+=	usr/lib/llvm-*/lib/lib*.so*
+CDSETS_EXCLUDE+=	usr/share/locale/*/LC_COLLATE
 .if ${MKKMOD} != "no"
 CD_SETS+=	modules
 .endif
@@ -36,9 +39,6 @@ SPEC_EXTRA:=${.PARSEDIR}/spec.in
 ${EFIBOOTIMG}: ${DESTDIR}/usr/mdec/bootx64.efi ${DESTDIR}/usr/mdec/bootia32.efi
 	${RM} -f ${EFIBOOTIMG}
 	${RM} -rf efiboot/EFI/boot
-.for file in ${CDSETS_EXCLUDE}
-	${RM} -f cdrom/${file}
-.endfor
 	${MKDIR} ${MKDIRPERM} efiboot/EFI/boot
 	${INSTALL} ${COPY} -m 0444 ${.ALLSRC} efiboot/EFI/boot/
 .if defined(CDBOOTOPTIONS)
@@ -51,6 +51,9 @@ ${EFIBOOTIMG}: ${DESTDIR}/usr/mdec/bootx64.efi ${DESTDIR}/usr/mdec/bootia32.efi
 		-t msdos -o F=12,c=1 ${EFIBOOTIMG} efiboot
 
 image_md_pre: ${EFIBOOTIMG}
+.for file in ${CDSETS_EXCLUDE}
+	${RM} -f cdrom/${file}
+.endfor
 	${RM} -f cdrom/etc/gettytab cdrom/etc/ttys cdrom/etc/rc
 	${HOST_LN} -fs /tmp/gettytab cdrom/etc/gettytab
 	${INSTALL} ${COPY} ${.CURDIR}/../etc.ttys cdrom/etc/ttys

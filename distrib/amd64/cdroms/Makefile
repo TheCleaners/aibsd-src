@@ -7,7 +7,8 @@ SUBDIR+=	installdvd
 
 .include <bsd.own.mk>
 
-.if !defined(CDSOURCE) && ${USE_XZ_SETS:Uno:tl} != "no"
+# 700 MB are too few for the sets with LLVM.
+.if !defined(CDSOURCE) && ${USE_XZ_SETS:Uno:tl} != "no" && ${MKLLVM} == "no"
 SUBDIR+=	installcd
 .endif
 

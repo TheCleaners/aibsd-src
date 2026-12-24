@@ -5,7 +5,10 @@ SUBDIR+=	bootcd
 SUBDIR+=	bootcd-com
 SUBDIR+=	installdvd
 
-.if !defined(CDSOURCE)
+.include <bsd.own.mk>
+
+# 700 MB are too few for the sets with LLVM.
+.if !defined(CDSOURCE) && ${MKLLVM} == "no"
 SUBDIR+=	installcd
 .endif
 

@@ -16,6 +16,9 @@ CDKERNELS=	netbsd-GENERIC.gz		netbsd
 .endif
 CDRELEASE_NOISOS=	true
 CD_SETS+=	base etc gpufw
+# Large, and of no use to the installer.
+CDSETS_EXCLUDE+=	usr/lib/llvm-*/lib/lib*.so*
+CDSETS_EXCLUDE+=	usr/share/locale/*/LC_COLLATE
 
 .if ${KERNEL_DIR:Uno} == "yes"
 SPEC_EXTRA:=${.PARSEDIR}/spec-dir.in
