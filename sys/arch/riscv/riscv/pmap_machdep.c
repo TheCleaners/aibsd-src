@@ -213,20 +213,8 @@ pmap_md_pdetab_init(struct pmap *pmap)
 	/* XXXSB most (all?) of these ptes are  in two consecutive ranges. */
 	for (size_t i = NPDEPG / 2; i < NPDEPG; ++i) {
 		/*
-		 * XXXSB where/when do new entries in pmap_kernel()->pm_pdetab
-		 * XXXSB get added to existing pmaps?
-		 *
-		 * pmap_growkernel doesn't have support for fixing up exiting
-		 * pmaps. (yet)
-		 *
-		 * Various options:
-		 *
-		 * - do the x86 thing. maintain a list of pmaps and update them
-		 *   all in pmap_growkernel.
-		 * - make sure the top level entries are populated and them simply
-		 *   copy "them all" here.  If pmap_growkernel runs the new entries
-		 *   will become visible to all pmaps.
-		 * - ...
+		 * pmap_bootstrap has filled in all of the kernel's entries,
+		 * so none are added later that this copy would lack.
 		 */
 
 		/* XXXSB is this any faster than blindly copying all "high" entries? */
@@ -458,6 +446,25 @@ pmap_bootstrap(vaddr_t vstart, vaddr_t vend)
 	    pmap_curmaxkvaddr);
 
 	pmap_md_grow(pmap_kernel()->pm_pdetab, kvmstart, XSEGSHIFT, &kvmsize);
+
+#ifdef _LP64
+	/*
+	 * Each pmap has a copy of the root entries of the kernel
+	 * (pmap_md_pdetab_init).  Fill in all of them now, so that what
+	 * pmap_growkernel adds is always below an entry that they share.
+	 */
+	for (vaddr_t va = VM_MIN_KERNEL_ADDRESS; va < VM_MAX_KERNEL_ADDRESS;
+	    va += XSEGOFSET + 1) {
+		pd_entry_t * const pde_p = &pmap_kernel()->pm_pdetab->
+		    pde_pde[(va >> XSEGSHIFT) & (PMAP_PDETABSIZE - 1)];
+
+		if (pte_pde_valid_p(*pde_p))
+			continue;
+		const vaddr_t pdeva = uvm_pageboot_alloc(PAGE_SIZE);
+		memset((void *)pdeva, 0, PAGE_SIZE);
+		*pde_p = pte_pde_pdetab(RISCV_KVA_TO_PA(pdeva), true);
+	}
+#endif
 
 	/*
 	 * Initialize the pools.

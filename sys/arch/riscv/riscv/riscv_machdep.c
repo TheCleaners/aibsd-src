@@ -786,7 +786,15 @@ init_riscv(register_t hartid, paddr_t dtb)
 
 	/* Cannot map memory above largest page number */
 	const uint64_t maxppn = __SHIFTOUT_MASK(PTE_PPN) - 1;
-	const uint64_t memory_limit = ptoa(maxppn);
+	uint64_t memory_limit = ptoa(maxppn);
+#ifdef _LP64
+	/*
+	 * Nor use what is not in the direct map, which has no last gigapage
+	 * (see cpu_kernel_vm_init).
+	 */
+	memory_limit = MIN(memory_limit,
+	    RISCV_DIRECTMAP_SIZE & ~(uint64_t)XSEGOFSET);
+#endif
 
 	if (memory_end > memory_limit) {
 		fdt_memory_remove_range(memory_limit, memory_end - memory_limit);
