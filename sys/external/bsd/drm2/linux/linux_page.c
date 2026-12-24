@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/kmem.h>
+#include <sys/lockdebug.h>
 #include <sys/mutex.h>
 #include <sys/rbtree.h>
 #include <sys/systm.h>
@@ -424,6 +425,7 @@ vfree(const void *addr)
 	    addr);
 	rb_tree_remove_node(&linux_kva_tree, lk);
 	mutex_exit(&linux_kva_lock);
+	LOCKDEBUG_MEM_RELEASE(addr, lk->lk_size);
 	uvm_km_free(kernel_map, lk->lk_va, lk->lk_size, UVM_KMF_WIRED);
 	kmem_free(lk, sizeof(*lk));
 }

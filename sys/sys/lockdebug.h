@@ -79,6 +79,7 @@ void	lockdebug_barrier(const char *, size_t, volatile void *, int);
 void	lockdebug_sleep(const char *, size_t, const char *, bool);
 void	lockdebug_callout(volatile void *, bool);
 void	lockdebug_mem_check(const char *, size_t, void *, size_t);
+void	lockdebug_mem_release(const char *, size_t, const void *, size_t);
 
 #define	LOCKDEBUG_ALLOC(lock, ops, addr) \
     lockdebug_alloc(__func__, __LINE__, lock, ops, addr)
@@ -94,6 +95,8 @@ void	lockdebug_mem_check(const char *, size_t, void *, size_t);
     lockdebug_barrier(__func__, __LINE__, lock, slp)
 #define	LOCKDEBUG_MEM_CHECK(base, sz)	\
     lockdebug_mem_check(__func__, __LINE__, base, sz)
+#define	LOCKDEBUG_MEM_RELEASE(base, sz)	\
+    lockdebug_mem_release(__func__, __LINE__, base, sz)
 #define	LOCKDEBUG_SLEEP(wmesg, timed) \
     lockdebug_sleep(__func__, __LINE__, wmesg, timed)
 #define	LOCKDEBUG_CALLOUT(lock, bound) \
@@ -127,6 +130,7 @@ void	lockdebug_mem_check(const char *, size_t, void *, size_t);
 #define	LOCKDEBUG_UNLOCKED(dodebug, lock, where, s)	__nothing
 #define	LOCKDEBUG_BARRIER(lock, slp)			__nothing
 #define	LOCKDEBUG_MEM_CHECK(base, sz)			__nothing
+#define	LOCKDEBUG_MEM_RELEASE(base, sz)			__nothing
 #define	LOCKDEBUG_SLEEP(wmesg, timed)			__nothing
 #define	LOCKDEBUG_CALLOUT(lock, bound)			__nothing
 

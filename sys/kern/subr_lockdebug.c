@@ -974,6 +974,60 @@ lockdebug_mem_check(const char *func, size_t line, void *base, size_t sz)
 
 	kcov_silence_leave();
 }
+
+/*
+ * lockdebug_mem_release:
+ *
+ *	Memory is about to be freed by code that never destroys its locks,
+ *	such as code from Linux, where that is allowed.  Forget the locks in
+ *	it; it is still an error if one of them is held.
+ */
+void
+lockdebug_mem_release(const char *func, size_t line, const void *base,
+    size_t sz)
+{
+	lockdebug_t *ld;
+	struct cpu_info *ci;
+	int s;
+
+	if (__predict_false(panicstr != NULL || ld_panic))
+		return;
+
+	kcov_silence_enter();
+
+	s = splhigh();
+	__cpu_simple_lock(&ld_mod_lk);
+	for (;;) {
+		ci = curcpu();
+		__cpu_simple_lock(&ci->ci_data.cpu_ld_lock);
+		ld = (lockdebug_t *)rb_tree_find_node_geq(&ld_rb_tree, base);
+		__cpu_simple_unlock(&ci->ci_data.cpu_ld_lock);
+		/* Nothing leaves the tree while we have ld_mod_lk. */
+		if (ld == NULL ||
+		    (uintptr_t)ld->ld_lock >= (uintptr_t)base + sz)
+			break;
+		__cpu_simple_lock(&ld->ld_spinlock);
+		if (__predict_false((ld->ld_flags & LD_LOCKED) != 0 ||
+		    ld->ld_shares != 0)) {
+			__cpu_simple_unlock(&ld_mod_lk);
+			lockdebug_abort1(func, line, ld, s,
+			    "allocation contains held lock", true);
+			kcov_silence_leave();
+			return;
+		}
+		lockdebug_lock_cpus();
+		rb_tree_remove_node(&ld_rb_tree, __UNVOLATILE(ld));
+		lockdebug_unlock_cpus();
+		ld->ld_lock = NULL;
+		TAILQ_INSERT_TAIL(&ld_free, ld, ld_chain);
+		ld_nfree++;
+		__cpu_simple_unlock(&ld->ld_spinlock);
+	}
+	__cpu_simple_unlock(&ld_mod_lk);
+	splx(s);
+
+	kcov_silence_leave();
+}
 #endif /* _KERNEL */
 
 /*

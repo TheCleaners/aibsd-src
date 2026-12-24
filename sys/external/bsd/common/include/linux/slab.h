@@ -34,6 +34,7 @@
 
 #include <sys/param.h>
 #include <sys/kmem.h>
+#include <sys/lockdebug.h>
 
 #include <machine/limits.h>
 
@@ -163,6 +164,9 @@ kfree(const void *ptr)
 	if (ptr == NULL)
 		return;
 
+	/* Linux doesn't destroy the locks in what it frees. */
+	LOCKDEBUG_MEM_RELEASE(ptr, ksize(ptr));
+
 	if (linux_kmalloc_is_run(ptr)) {
 		linux_kfree_run(ptr);
 		return;
@@ -200,7 +204,15 @@ kmem_cache_dtor(void *cookie, void *ptr)
 
 	if (kc->kc_dtor)
 		(*kc->kc_dtor)(ptr);
+	LOCKDEBUG_MEM_RELEASE(ptr, kc->kc_size);
 }
+
+/* With LOCKDEBUG there is always something to do. */
+#ifdef LOCKDEBUG
+#define	KMEM_CACHE_DTOR(dtor)	(&kmem_cache_dtor)
+#else
+#define	KMEM_CACHE_DTOR(dtor)	((dtor) != NULL ? &kmem_cache_dtor : NULL)
+#endif
 
 /* XXX extension */
 static inline struct kmem_cache *
@@ -217,8 +229,7 @@ kmem_cache_create_dtor(const char *name, size_t size, size_t align,
 
 	kc = kmem_alloc(sizeof(*kc), KM_SLEEP);
 	kc->kc_pool_cache = pool_cache_init(size, align, 0, pcflags, name, NULL,
-	    IPL_VM, &kmem_cache_ctor, dtor != NULL ? &kmem_cache_dtor : NULL,
-	    kc);
+	    IPL_VM, &kmem_cache_ctor, KMEM_CACHE_DTOR(dtor), kc);
 	kc->kc_size = size;
 	kc->kc_ctor = ctor;
 	kc->kc_dtor = dtor;
@@ -277,6 +288,9 @@ static inline void
 kmem_cache_free(struct kmem_cache *kc, void *ptr)
 {
 
+	/* What a constructor made stays, locks too, while it is cached. */
+	if (kc->kc_ctor == NULL)
+		LOCKDEBUG_MEM_RELEASE(ptr, kc->kc_size);
 	pool_cache_put(kc->kc_pool_cache, ptr);
 }
 

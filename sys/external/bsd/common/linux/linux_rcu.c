@@ -209,8 +209,6 @@ void
 _kfree_rcu(struct rcu_head *head, void *obj)
 {
 
-	LOCKDEBUG_MEM_CHECK(obj, ksize(obj));
-
 	head->rcuh_u.obj = obj;
 
 	mutex_enter(&gc.lock);
