@@ -91,8 +91,11 @@ static struct pool phpool[PHPOOL_MAX];
 #define	PHPOOL_FREELIST_NELEM(idx) \
 	(((idx) == 0) ? BITMAP_MIN_SIZE : BITMAP_SIZE * (1 << (idx)))
 
-#if !defined(KMSAN) && (defined(DIAGNOSTIC) || defined(KASAN))
+#if (defined(DEBUG) || defined(KASAN)) && !defined(POOL_REDZONE)
 #define POOL_REDZONE
+#endif
+#if defined(KMSAN)
+#undef POOL_REDZONE
 #endif
 
 #if defined(POOL_QUARANTINE)

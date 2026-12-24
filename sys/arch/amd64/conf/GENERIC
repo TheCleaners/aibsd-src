@@ -119,6 +119,8 @@ options 	DIAGNOSTIC	# inexpensive kernel consistency checks
 				# XXX to be commented out on release branch
 #options 	DEBUG		# expensive debugging checks/support
 #options 	LOCKDEBUG	# expensive locking checks/support
+#options 	KMEM_SIZE	# check the size given to kmem_free(9)
+#options 	POOL_REDZONE	# detect writes past the end of pool items
 
 #
 # Because gcc omits the frame pointer for any -O level, the line below

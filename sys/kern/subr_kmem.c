@@ -66,7 +66,11 @@
  *	user-requested allocation size in it.  When freeing, compare it with
  *	kmem_free's "size" argument.
  *
- * This option is enabled on DIAGNOSTIC.
+ *	It costs memory rather than time: an object whose size is a cache's
+ *	size goes to the next larger cache, 64 bytes to the one of 128,
+ *	and a page goes to none.
+ *
+ * This option is enabled on DEBUG.
  *
  * KMEM_PATTERN: make reads of memory that was never written, or was
  *	freed, give the same wrong answer every time.
@@ -237,7 +241,7 @@ static size_t kmem_cache_maxidx __read_mostly;
 static pool_cache_t kmem_cache_big[KMEM_CACHE_BIG_COUNT] __cacheline_aligned;
 static size_t kmem_cache_big_maxidx __read_mostly;
 
-#if defined(DIAGNOSTIC) && defined(_HARDKERNEL)
+#if defined(DEBUG) && defined(_HARDKERNEL) && !defined(KMEM_SIZE)
 #define	KMEM_SIZE
 #endif
 

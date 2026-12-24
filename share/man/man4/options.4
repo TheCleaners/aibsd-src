@@ -690,6 +690,24 @@ and faults when followed; on a 32-bit port it can be a mapped kernel
 address, and following it may go unnoticed.
 It cannot be combined with
 .Em options KMSAN .
+.It Cd options KMEM_SIZE
+Records the size of each allocation from
+.Xr kmem 9
+behind the object, and panics when
+.Xr kmem_free 9
+is given another one.
+The record makes objects larger: many take twice the memory, and
+allocations of a page no longer come from a cache.
+.Em options DEBUG
+includes it.
+.It Cd options POOL_REDZONE
+Puts two bytes of a known value behind each item of a
+.Xr pool 9 ,
+and panics when an item is returned and they have changed.
+Items grow to the next multiple of their alignment, which is often a
+whole cache line.
+.Em options DEBUG
+includes it.
 .It Cd options KDTRACE_HOOKS
 Adds hooks for the DTrace tracing facility, which allows users to
 analyze many aspects of system and application behavior.

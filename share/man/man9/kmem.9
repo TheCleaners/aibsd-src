@@ -308,8 +308,8 @@ Allocations of more than a few kilobytes, which are made of whole pages,
 are not checked.
 .Pp
 .Dv KMEM_SIZE
-is enabled by default on
-.Dv DIAGNOSTIC .
+is an option of its own, and included in
+.Dv DEBUG .
 .Sh RETURN VALUES
 On success,
 .Fn kmem_alloc ,
