@@ -440,6 +440,30 @@ ATF_TC_BODY(hangup_unasked, tc)
 	RL(waitpid(pid, NULL, 0));
 }
 
+ATF_TC(only_asked);
+ATF_TC_HEAD(only_asked, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Checks that EPOLLOUT and EPOLLWRNORM are told apart");
+}
+ATF_TC_BODY(only_asked, tc)
+{
+	static const uint32_t asks[] = {
+		EPOLLOUT, EPOLLWRNORM, EPOLLOUT | EPOLLWRNORM, 0,
+	};
+	int epfd, s[2];
+
+	RL(epfd = epoll_create1(0));
+	RL(socketpair(AF_UNIX, SOCK_STREAM, 0, s));
+	ctl(epfd, EPOLL_CTL_ADD, s[0], 0);
+	for (size_t i = 0; i < __arraycount(asks); i++) {
+		ctl(epfd, EPOLL_CTL_MOD, s[0], asks[i]);
+		ATF_CHECK_EQ_MSG(now(epfd), asks[i],
+		    "asked for %#x, got %#x", asks[i], now(epfd));
+	}
+}
+
 ATF_TC(unasked_sleeps);
 ATF_TC_HEAD(unasked_sleeps, tc)
 {
@@ -758,6 +782,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, watch_depth);
 	ATF_TP_ADD_TC(tp, like_poll);
 	ATF_TP_ADD_TC(tp, hangup_unasked);
+	ATF_TP_ADD_TC(tp, only_asked);
 	ATF_TP_ADD_TC(tp, unasked_sleeps);
 	ATF_TP_ADD_TC(tp, edge);
 	ATF_TP_ADD_TC(tp, oneshot);

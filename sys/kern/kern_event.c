@@ -3265,9 +3265,10 @@ static uint32_t
 epoll_ask(struct knote *kn, uint32_t events)
 {
 	file_t * const fp = kn->kn_obj;
+	const int same = (events & EPOLL_POLLSAME) | POLLERR | POLLHUP;
 	int want, revents;
 
-	want = (events & EPOLL_POLLSAME) | POLLERR | POLLHUP;
+	want = same;
 	if (events & EPOLLWRNORM)
 		want |= POLLWRNORM;
 	if (events & EPOLLWRBAND)
@@ -3279,9 +3280,7 @@ epoll_ask(struct knote *kn, uint32_t events)
 	events &= (revents & POLLWRNORM ? EPOLLWRNORM : 0) |
 	    (revents & POLLWRBAND ? EPOLLWRBAND : 0);
 	/* POLLWRNORM is POLLOUT here: say only what was asked for. */
-	if ((want & POLLOUT) == 0)
-		revents &= ~POLLOUT;
-	return (revents & EPOLL_POLLSAME) | events;
+	return (revents & same) | events;
 }
 
 /* Something happened to the object of the item kn. */
