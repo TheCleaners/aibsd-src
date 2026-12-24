@@ -66,10 +66,11 @@ __RCSID("$NetBSD: trap.c,v 1.32 2026/05/21 11:37:16 skrll Exp $");
 
 #define	INSTRUCTION_TRAP_MASK	(__BIT(CAUSE_ILLEGAL_INSTRUCTION))
 
-#define	FAULT_TRAP_MASK		(__BIT(CAUSE_FETCH_ACCESS) 		\
+#define	ACCESS_TRAP_MASK	(__BIT(CAUSE_FETCH_ACCESS) 		\
 				|__BIT(CAUSE_LOAD_ACCESS) 		\
-				|__BIT(CAUSE_STORE_ACCESS)		\
-				|__BIT(CAUSE_FETCH_PAGE_FAULT) 		\
+				|__BIT(CAUSE_STORE_ACCESS))
+
+#define	FAULT_TRAP_MASK		(__BIT(CAUSE_FETCH_PAGE_FAULT) 		\
 				|__BIT(CAUSE_LOAD_PAGE_FAULT) 		\
 				|__BIT(CAUSE_STORE_PAGE_FAULT))
 
@@ -185,15 +186,37 @@ kcopy(const void *kfaddr, void *kdaddr, size_t len)
 	return error;
 }
 
+/*
+ * Copy a string of at most len bytes, the NUL included.  Nothing past len is
+ * looked at: the string may well end only after the end of what is mapped.
+ */
+static int
+copy_str(char *to, const char *from, size_t len, size_t *done)
+{
+	size_t i;
+
+	for (i = 0; i < len; i++) {
+		if ((to[i] = from[i]) == '\0') {
+			if (done != NULL)
+				*done = i + 1;
+			return 0;
+		}
+	}
+	if (done != NULL)
+		*done = len;
+	return ENAMETOOLONG;
+}
+
 int
 copyinstr(const void *uaddr, void *kaddr, size_t len, size_t *done)
 {
 	struct faultbuf fb;
-	size_t retlen;
 	int error;
 
 	if (__predict_false(len == 0)) {
-		return 0;
+		if (done != NULL)
+			*done = 0;
+		return ENAMETOOLONG;
 	}
 
 	if (__predict_false(uaddr == NULL))
@@ -208,13 +231,8 @@ copyinstr(const void *uaddr, void *kaddr, size_t len, size_t *done)
 
 	csr_sstatus_set(SR_SUM);
 	if ((error = cpu_set_onfault(&fb)) == 0) {
-		retlen = strlcpy(kaddr, uaddr, len);
+		error = copy_str(kaddr, uaddr, len, done);
 		cpu_unset_onfault();
-		if (retlen >= len) {
-			error = ENAMETOOLONG;
-		} else if (done != NULL) {
-			*done = retlen + 1;
-		}
 	}
 	csr_sstatus_clear(SR_SUM);
 
@@ -225,11 +243,12 @@ int
 copyoutstr(const void *kaddr, void *uaddr, size_t len, size_t *done)
 {
 	struct faultbuf fb;
-	size_t retlen;
 	int error;
 
 	if (__predict_false(len == 0)) {
-		return 0;
+		if (done != NULL)
+			*done = 0;
+		return ENAMETOOLONG;
 	}
 
 	if (__predict_false(uaddr == NULL))
@@ -244,13 +263,8 @@ copyoutstr(const void *kaddr, void *uaddr, size_t len, size_t *done)
 
 	csr_sstatus_set(SR_SUM);
 	if ((error = cpu_set_onfault(&fb)) == 0) {
-		retlen = strlcpy(uaddr, kaddr, len);
+		error = copy_str(uaddr, kaddr, len, done);
 		cpu_unset_onfault();
-		if (retlen >= len) {
-			error = ENAMETOOLONG;
-		} else if (done != NULL) {
-			*done = retlen + 1;
-		}
 	}
 	csr_sstatus_clear(SR_SUM);
 
@@ -322,11 +336,11 @@ cpu_trapsignal(struct trapframe *tf, ksiginfo_t *ksi)
 static inline vm_prot_t
 get_faulttype(register_t cause)
 {
-	if (cause == CAUSE_LOAD_ACCESS || cause == CAUSE_LOAD_PAGE_FAULT)
+	if (cause == CAUSE_LOAD_PAGE_FAULT)
 		return VM_PROT_READ;
-	if (cause == CAUSE_STORE_ACCESS || cause == CAUSE_STORE_PAGE_FAULT)
+	if (cause == CAUSE_STORE_PAGE_FAULT)
 		return VM_PROT_WRITE;
-	KASSERT(cause == CAUSE_FETCH_ACCESS || cause == CAUSE_FETCH_PAGE_FAULT);
+	KASSERT(cause == CAUSE_FETCH_PAGE_FAULT);
 	return VM_PROT_EXECUTE;
 }
 
@@ -365,14 +379,8 @@ trap_pagefault_fixup(struct trapframe *tf, struct pmap *pmap, register_t cause,
 				attr |= VM_PAGEMD_REFERENCED;
 			}
 			break;
-		case CAUSE_STORE_ACCESS:
-			if ((npte & (PTE_W | PTE_D)) == PTE_W) {
-				npte |= PTE_A | PTE_D;
-				attr |= VM_PAGEMD_REFERENCED | VM_PAGEMD_MODIFIED;
-			}
-			break;
 		case CAUSE_STORE_PAGE_FAULT:
-			if ((npte & PTE_D) == 0) {
+			if ((npte & (PTE_W | PTE_D)) == PTE_W) {
 				npte |= PTE_A | PTE_D;
 				attr |= VM_PAGEMD_REFERENCED | VM_PAGEMD_MODIFIED;
 			}
@@ -382,8 +390,6 @@ trap_pagefault_fixup(struct trapframe *tf, struct pmap *pmap, register_t cause,
 				npte |= PTE_A;
 				attr |= VM_PAGEMD_REFERENCED;
 			}
-			break;
-		case CAUSE_FETCH_ACCESS:
 			break;
 		default:
 			panic("%s: Unhandled cause (%#" PRIxREGISTER
@@ -424,7 +430,7 @@ trap_pagefault(struct trapframe *tf, register_t epc, register_t status,
 		|| ((p->p_flag & PK_32) && (int32_t) addr != addr)
 #endif
 		|| false))) {
-		trap_ksi_init(ksi, SIGSEGV, SEGV_MAPERR, addr, cause);
+		trap_ksi_init(ksi, SIGSEGV, SEGV_MAPERR, (intptr_t)tval, cause);
 		return false;
 	}
 
@@ -502,12 +508,17 @@ trap_pagefault(struct trapframe *tf, register_t epc, register_t status,
 		return true;
 	}
 
-	// Page faults are not allowed while dealing with interrupts
-	if (cpu_intr_p())
-		return false;
-
 	struct faultbuf * const fb = cpu_disable_onfault();
-	int error = uvm_fault(map, addr, ftype);
+	int error;
+	if (cpu_intr_p()) {
+		// Page faults are not allowed while dealing with interrupts
+		error = EFAULT;
+	} else if (map != kernel_map && (tf->tf_sr & SR_SUM) == 0) {
+		// Not a copyin or the like: no mapping would let it through.
+		error = EFAULT;
+	} else {
+		error = uvm_fault(map, addr, ftype);
+	}
 	cpu_enable_onfault(fb);
 
 	if (error == 0) {
@@ -535,8 +546,8 @@ trap_instruction(struct trapframe *tf, register_t epc, register_t status,
 			return true;
 		}
 
-		trap_ksi_init(ksi, SIGILL, ILL_ILLOPC,
-		    (intptr_t)tval, cause);
+		// tval may hold the instruction, but not where it is.
+		trap_ksi_init(ksi, SIGILL, ILL_ILLOPC, epc, cause);
 	}
 	return false;
 }
@@ -552,13 +563,33 @@ trap_misalignment(struct trapframe *tf, register_t epc, register_t status,
 	return false;
 }
 
+/*
+ * The hardware refuses the access, whatever the page tables say.
+ */
+static bool
+trap_access(struct trapframe *tf, register_t epc, register_t status,
+    register_t cause, register_t tval, bool usertrap_p, ksiginfo_t *ksi)
+{
+	if (usertrap_p) {
+		trap_ksi_init(ksi, SIGBUS, BUS_OBJERR, (intptr_t)tval, cause);
+		return false;
+	}
+
+	struct faultbuf * const fb = cpu_disable_onfault();
+	cpu_enable_onfault(fb);
+	if (fb == NULL)
+		return false;
+
+	cpu_jump_onfault(tf, fb, EFAULT);
+	return true;
+}
+
 static bool
 trap_breakpoint(struct trapframe *tf, register_t epc, register_t status,
     register_t cause, register_t tval, bool usertrap_p, ksiginfo_t *ksi)
 {
 	if (usertrap_p) {
-		trap_ksi_init(ksi, SIGTRAP, TRAP_BRKPT,
-		    (intptr_t)tval, cause);
+		trap_ksi_init(ksi, SIGTRAP, TRAP_BRKPT, epc, cause);
 	} else {
 		dump_trapframe(tf, printf);
 #if defined(DDB)
@@ -577,7 +608,8 @@ cpu_trap(struct trapframe *tf, register_t epc, register_t status,
     register_t cause, register_t tval)
 {
 	const register_t code = CAUSE_CODE(cause);
-	const register_t fault_mask = __BIT(code);
+	const register_t fault_mask =
+	    code < sizeof(register_t) * NBBY ? __BIT(code) : 0;
 	const intptr_t addr = tval;
 	const bool usertrap_p = (status & SR_SPP) == 0;
 	bool ok = true;
@@ -605,6 +637,9 @@ cpu_trap(struct trapframe *tf, register_t epc, register_t status,
 #endif
 		ok = trap_pagefault(tf, epc, status, cause, addr,
 		    usertrap_p, &ksi);
+	} else if (fault_mask & ACCESS_TRAP_MASK) {
+		ok = trap_access(tf, epc, status, cause, addr,
+		    usertrap_p, &ksi);
 	} else if (fault_mask & INSTRUCTION_TRAP_MASK) {
 		ok = trap_instruction(tf, epc, status, cause, addr,
 		    usertrap_p, &ksi);
@@ -616,6 +651,11 @@ cpu_trap(struct trapframe *tf, register_t epc, register_t status,
 	} else if (fault_mask & BREAKPOINT_TRAP_MASK) {
 		ok = trap_breakpoint(tf, epc, status, cause, addr,
 		    usertrap_p, &ksi);
+	} else {
+		// Going back would only bring it up again.
+		if (usertrap_p)
+			trap_ksi_init(&ksi, SIGILL, ILL_ILLTRP, epc, cause);
+		ok = false;
 	}
 
 	if (usertrap_p) {
@@ -750,7 +790,7 @@ store_user_data(void *uaddr, const void *valp, size_t size)
 		*(volatile uint8_t *)uaddr = *(const uint8_t *)valp;
 		break;
 	case 2:
-		*(volatile uint16_t *)uaddr = *(const uint8_t *)valp;
+		*(volatile uint16_t *)uaddr = *(const uint16_t *)valp;
 		break;
 	case 4:
 		*(volatile uint32_t *)uaddr = *(const uint32_t *)valp;

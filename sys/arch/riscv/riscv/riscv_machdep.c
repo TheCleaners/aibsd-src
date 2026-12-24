@@ -79,7 +79,7 @@ __RCSID("$NetBSD: riscv_machdep.c,v 1.51 2026/07/25 15:49:49 skrll Exp $");
 #include <dev/fdt/fdt_private.h>
 #include <dev/fdt/fdt_platform.h>
 
-int cpu_printfataltraps = 1;
+int cpu_printfataltraps = 0;
 char machine[] = MACHINE;
 char machine_arch[] = MACHINE_ARCH;
 
