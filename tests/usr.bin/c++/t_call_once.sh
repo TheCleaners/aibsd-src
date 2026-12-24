@@ -112,11 +112,6 @@ int main(void) {
 }
 EOF
 	atf_check -s exit:0 -o ignore -e ignore c++ -static -pg -o call_once test.cpp -pthread
-	case $(uname -p) in
-	riscv*)
-		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
-		;;
-	esac
 	atf_check -s exit:0 -o inline:"hello, world!\n" ./call_once
 }
 

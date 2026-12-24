@@ -106,7 +106,7 @@ int main(void) {std::cout << "hello world" << std::endl;exit(0);}
 EOF
 	atf_check -s exit:0 -o ignore -e ignore c++ -static -pg -o hello test.cpp
 	case $(uname -p) in
-	mips*|riscv*)
+	mips*)
 		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
 		;;
 	esac
