@@ -78,7 +78,7 @@ unsigned int		ld_panic;
 #define	LD_BATCH	(1 << LD_BATCH_SHIFT)
 #define	LD_BATCH_MASK	(LD_BATCH - 1)
 #define	LD_MAX_LOCKS	1048576
-#define	LD_SLOP		16
+#define	LD_SLOP		64
 
 #define	LD_LOCKED	0x01
 #define	LD_SLEEPER	0x02
@@ -310,6 +310,7 @@ lockdebug_alloc(const char *func, size_t line, volatile void *lock,
 		s = lockdebug_more(s);
 	}
 	if (__predict_false((ld = TAILQ_FIRST(&ld_free)) == NULL)) {
+		ci->ci_lkdebug_recurse--;
 		__cpu_simple_unlock(&ld_mod_lk);
 		splx(s);
 		return false;
@@ -396,12 +397,19 @@ lockdebug_more(int s)
 	int i, base, m;
 
 	/*
-	 * Can't call kmem_alloc() if in interrupt context.  XXX We could
-	 * deadlock, because we don't know which locks the caller holds.
+	 * Can't call kmem_alloc() if in interrupt context, or if the
+	 * caller holds a spin mutex, under which locks may be initialized.
+	 * XXX We could deadlock, because we don't know which other locks
+	 * the caller holds.
 	 */
 	if (cpu_intr_p() || cpu_softintr_p()) {
 		return s;
 	}
+#ifndef _RUMPKERNEL
+	if (curcpu()->ci_mtx_count != 0) {
+		return s;
+	}
+#endif
 
 	while (ld_nfree < LD_SLOP) {
 		__cpu_simple_unlock(&ld_mod_lk);
