@@ -106,27 +106,25 @@ test_empty(int readfd, int writefd, bool is_tcp)
 		    SO_RCVBUF, &val, sizeof(val)) == 0);
 	}
 
-	/* Read all of the data that's available. */
-	for (rv = 0; rv != -1;) {
-		rv = read(readfd, buf, sizeof(buf));
-		error = errno;
-		ATF_REQUIRE(rv > 0 || (rv == -1 && error == EAGAIN));
-	}
-
 	/*
-	 * Check that EMPTY is true.  Check a few times (TCP might
-	 * not drain immediately).
+	 * Read until EMPTY is true.  Having nothing to read does not mean
+	 * that all has arrived, and the send buffer may have grown beyond
+	 * what the receive buffer holds: whoever stops reading too early
+	 * leaves data in the send buffer for good.
 	 */
-	if (is_tcp) {
-		for (rv = 0; rv < 5; rv++) {
-			if (kevent(kq, NULL, 0, &event, 1, &ts) == 1) {
-				break;
-			}
+	const struct timespec wait = { 0, 10 * 1000 * 1000 };
+	int nev = 0;
+	for (int tries = 0; nev == 0 && tries < 6000; tries++) {
+		for (rv = 0; rv != -1;) {
+			rv = read(readfd, buf, sizeof(buf));
+			error = errno;
+			ATF_REQUIRE(rv > 0 || (rv == -1 && error == EAGAIN));
 		}
-		sleep(1);
+		memset(&event, 0, sizeof(event));
+		ATF_REQUIRE((nev = kevent(kq, NULL, 0, &event, 1, &wait))
+		    != -1);
 	}
-	memset(&event, 0, sizeof(event));
-	ATF_REQUIRE(kevent(kq, NULL, 0, &event, 1, &ts) == 1);
+	ATF_REQUIRE_EQ(nev, 1);
 	ATF_REQUIRE(event.ident == (uintptr_t)writefd);
 	ATF_REQUIRE(event.filter == EVFILT_EMPTY);
 }
