@@ -38,7 +38,7 @@
 
 #define SIZE_T __sanitizer::usize
 #define SSIZE_T __sanitizer::ssize
-typedef __sanitizer::sptr    PTRDIFF_T;
+typedef __PTRDIFF_TYPE__     PTRDIFF_T;
 typedef __sanitizer::s64     INTMAX_T;
 typedef __sanitizer::u64     UINTMAX_T;
 typedef __sanitizer::OFF_T   OFF_T;

@@ -988,7 +988,7 @@ INTERCEPTOR(long double, frexpl, long double x, int *exp) {
 static void write_iovec(void *ctx, struct __sanitizer_iovec *iovec,
                         SIZE_T iovlen, SIZE_T maxlen) {
   for (SIZE_T i = 0; i < iovlen && maxlen; ++i) {
-    SSIZE_T sz = Min(iovec[i].iov_len, maxlen);
+    SSIZE_T sz = Min<uptr>(iovec[i].iov_len, maxlen);
     COMMON_INTERCEPTOR_WRITE_RANGE(ctx, iovec[i].iov_base, sz);
     maxlen -= sz;
   }
@@ -998,7 +998,7 @@ static void read_iovec(void *ctx, struct __sanitizer_iovec *iovec,
                        SIZE_T iovlen, SIZE_T maxlen) {
   COMMON_INTERCEPTOR_READ_RANGE(ctx, iovec, sizeof(*iovec) * iovlen);
   for (SIZE_T i = 0; i < iovlen && maxlen; ++i) {
-    SSIZE_T sz = Min(iovec[i].iov_len, maxlen);
+    SSIZE_T sz = Min<uptr>(iovec[i].iov_len, maxlen);
     COMMON_INTERCEPTOR_READ_RANGE(ctx, iovec[i].iov_base, sz);
     maxlen -= sz;
   }
@@ -7643,7 +7643,7 @@ INTERCEPTOR(SIZE_T, strlcpy, char *dst, char *src, SIZE_T size) {
   if (src) {
     // Keep strnlen as macro argument, as macro may ignore it.
     COMMON_INTERCEPTOR_READ_STRING(
-        ctx, src, Min(internal_strnlen(src, size), size - 1) + 1);
+        ctx, src, Min<uptr>(internal_strnlen(src, size), size - 1) + 1);
   }
   res = REAL(strlcpy)(dst, src, size);
   COMMON_INTERCEPTOR_COPY_STRING(ctx, dst, src, internal_strlen(dst) + 1);
@@ -8266,7 +8266,7 @@ INTERCEPTOR(int, sysctl, int *name, unsigned int namelen, void *oldp,
             SIZE_T *oldlenp, void *newp, SIZE_T newlen) {
   void *ctx;
   if (COMMON_INTERCEPTOR_NOTHING_IS_INITIALIZED)
-    return internal_sysctl(name, namelen, oldp, oldlenp, newp, newlen);
+    return internal_sysctl(name, namelen, oldp, (uptr *)oldlenp, newp, newlen);
   COMMON_INTERCEPTOR_ENTER(ctx, sysctl, name, namelen, oldp, oldlenp, newp,
                            newlen);
   if (name)
@@ -8290,7 +8290,7 @@ INTERCEPTOR(int, sysctlbyname, char *sname, void *oldp, SIZE_T *oldlenp,
             void *newp, SIZE_T newlen) {
   void *ctx;
   if (COMMON_INTERCEPTOR_NOTHING_IS_INITIALIZED)
-    return internal_sysctlbyname(sname, oldp, oldlenp, newp, newlen);
+    return internal_sysctlbyname(sname, oldp, (uptr *)oldlenp, newp, newlen);
   COMMON_INTERCEPTOR_ENTER(ctx, sysctlbyname, sname, oldp, oldlenp, newp,
                            newlen);
   if (sname)

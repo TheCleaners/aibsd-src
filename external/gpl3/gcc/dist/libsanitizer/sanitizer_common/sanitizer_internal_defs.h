@@ -205,6 +205,9 @@ typedef uptr usize;
 
 #if defined(__s390__) && !defined(__s390x__)
 typedef long ssize;
+#elif defined(__NetBSD__)
+// ssize_t is int where intptr_t is long on 32-bit RISC-V.
+typedef __PTRDIFF_TYPE__ ssize;
 #else
 typedef sptr ssize;
 #endif
