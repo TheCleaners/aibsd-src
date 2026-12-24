@@ -244,7 +244,11 @@ nd_set_timertick(struct llentry *ln, time_t xtick)
 			LLE_REMREF(ln);
 	}
 
-	ln->ln_expire = time_uptime + xtick / hz;
+	/*
+	 * Rounded up: whoever reads this must not find it over long
+	 * before the timer has gone off.
+	 */
+	ln->ln_expire = time_uptime + howmany(xtick, hz);
 	LLE_ADDREF(ln);
 	if (xtick > INT_MAX) {
 		ln->ln_ntick = xtick - INT_MAX;
