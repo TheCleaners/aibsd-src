@@ -73,6 +73,10 @@ include 	"conf/filesystems.config"
 
 # File system options
 options 	FFS_EI		# FFS Endian Independent support
+options 	UFS_ACL		# UFS Access Control Lists
+options 	UFS_DIRHASH	# UFS Large Directory Hashing
+options 	UFS_EXTATTR	# Extended attribute support for UFS1
+options 	DISKLABEL_EI	# disklabel Endian Independent support
 #options 	FFS_NO_SNAPSHOT	# No FFS snapshot support
 options 	QUOTA		# legacy UFS quotas
 options 	QUOTA2		# new, in-filesystem UFS quotas
@@ -87,6 +91,9 @@ options 	NFS_BOOT_DHCP	# Support DHCP NFS root
 options 	INET		# IP + ICMP + TCP + UDP
 options 	INET6		# IPV6
 options 	IPSEC		# IP security
+options 	PPP_BSDCOMP	# BSD-Compress compression support for PPP
+options 	PPP_DEFLATE	# Deflate compression support for PPP
+options 	PPP_FILTER	# Active filter support for PPP (requires bpf)
 #options 	IPSEC_DEBUG	# debug for IP security
 #options 	MPLS		# MultiProtocol Label Switching (needs mpls)
 #options 	MROUTING	# IP multicast routing
@@ -168,6 +175,18 @@ pseudo-device 	sequencer		# MIDI sequencer
 nvme* 		at pci? dev ? function ?
 ld* 		at nvme? nsid ?
 
+# ATA
+ahcisata* 	at pci? dev ? function ?	# AHCI SATA
+atabus* 	at ata?
+atapibus* 	at atapi?
+wd* 		at atabus? drive ?
+cd* 		at atapibus? drive ?
+
+# SCSI
+scsibus* 	at scsi?
+sd* 		at scsibus? target ? lun ?	# SCSI disk drives
+cd* 		at scsibus? target ? lun ?	# SCSI CD-ROM drives
+
 # Audio
 audio*		at audiobus?
 auich*		at pci? dev ? function ?	# Intel AC'97 Audio (QEMU)
@@ -183,11 +202,9 @@ iic* 		at i2cbus?
 
 # Virtio devices
 virtio* 	at fdt?			# Virtio MMIO device
+virtio* 	at pci? dev ? function ?	# Virtio PCI device
 
 include "dev/virtio/virtio.config"
-no vio9p* 	at virtio?		# XXX ?
-no viomb* 	at virtio?		# XXX ?
-no vioscsi* 	at virtio?		# XXX ?
 
 # Pseudo-Devices
 # network pseudo-devices
@@ -224,11 +241,20 @@ pseudo-device 	swwdog			# software watchdog timer -- swwdog(4)
 #options 	MEMORY_DISK_HOOKS	# enable root ramdisk
 #options 	MEMORY_DISK_DYNAMIC	# loaded via kernel module(7)
 
+pseudo-device	fss			# file system snapshot device
+pseudo-device	cgd			# cryptographic disk devices
+pseudo-device	raid			# RAIDframe disk driver
+options 	RAID_AUTOCONFIG		# auto-configuration of RAID components
 pseudo-device	vnd			# disk-like interface to files
 options 	VND_COMPRESSION		# compressed vnd(4)
 
 # userland interface to drivers, including autoconf and properties retrieval
 pseudo-device 	drvctl
+
+# mouse & keyboard multiplexor pseudo-devices
+pseudo-device	wsmux
+
+include "dev/veriexec.config"
 
 options 	PAX_MPROTECT=0		# PaX mprotect(2) restrictions
 options 	PAX_ASLR=0		# PaX Address Space Layout Randomization
