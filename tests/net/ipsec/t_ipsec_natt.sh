@@ -142,8 +142,12 @@ build_npf_conf()
 	local outfile=$1
 	local localnet=$2
 
+	# The tests need the mapping of an idle connection to stay, however
+	# slow the machine; by default one packet makes it last for 30 s.
 	cat > $outfile <<-EOF
 	set bpf.jit off
+	set state.generic.timeout.new 3600
+	set state.generic.timeout.established 3600
 	\$int_if = inet4(shmif0)
 	\$ext_if = inet4(shmif1)
 	\$localnet = { $localnet }
