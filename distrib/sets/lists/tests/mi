@@ -212,6 +212,7 @@
 ./usr/libdata/debug/usr/tests/sys/x86			tests-sys-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/syscall			tests-obsolete		obsolete
 ./usr/libdata/debug/usr/tests/usr.bin			tests-usr.bin-debug	compattestfile,atf
+./usr/libdata/debug/usr/tests/usr.bin/cc		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/cpio		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/id		tests-usr.bin-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/usr.bin/kyua		tests-usr.bin-debug	compattestfile,atf,kyua,cxx
@@ -5080,6 +5081,7 @@
 ./usr/tests/usr.bin/cc/t_asan_uaf			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_bitint			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_ctype_abuse			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/cc/t_float_helpers			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_fuzzer_oom			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_fuzzer_simple			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_fuzzer_timeout			tests-usr.bin-tests	compattestfile,atf

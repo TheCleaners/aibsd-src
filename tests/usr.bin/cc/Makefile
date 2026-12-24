@@ -19,6 +19,14 @@ UBSAN_TESTS+=	t_ubsan_vla_out_of_bounds
 UBSAN_TESTS+=	t_ubsan_int_sub_overflow
 UBSAN_TESTS+=	t_ubsan_int_divzero
 
+TESTS_C+=	t_float_helpers
+COPTS.t_float_helpers.c+=	-std=gnu23
+.if ${MACHINE_CPU} == "arm"
+COPTS.t_float_helpers.c+=	-mfp16-format=ieee
+.endif
+LDADD.t_float_helpers+=		-lm
+DPADD.t_float_helpers+=		${LIBM}
+
 TESTS_SH=	#
 TESTS_SH+=	$(ASAN_TESTS)
 TESTS_SH+=	$(UBSAN_TESTS)
