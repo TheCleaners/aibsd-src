@@ -145,9 +145,14 @@ int
 riscv_ipi_intr(void *arg)
 {
 	struct cpu_info * const ci = curcpu();
-	membar_acquire();
 
 	csr_sip_clear(SIP_SSIP);	/* clean pending interrupt status */
+
+	/*
+	 * Clear first, then look: a request that is not seen below raises
+	 * the interrupt again.  For a fence, a CSR counts as a device.
+	 */
+	asm volatile("fence iorw,iorw" ::: "memory");
 
 	unsigned long pending;
 	while ((pending = atomic_swap_ulong(&ci->ci_request_ipis, 0)) != 0) {

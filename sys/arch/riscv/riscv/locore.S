@@ -515,7 +515,8 @@ vmpstart:
 	/* wait for the mailbox start bit to become true */
 1:
 	csrci	sip, SIP_SSIP	/* before looking, so that no IPI is missed */
-	fence	rw, r		/* matches cpu_boot_secondary_processors */
+	fence	iorw, iorw	/* a CSR counts as a device; and matches */
+				/* cpu_boot_secondary_processors */
 	LONG_L	t0, 0(t4)
 	and	t0, t0, t3
 	bne	t0, zero, 9f
