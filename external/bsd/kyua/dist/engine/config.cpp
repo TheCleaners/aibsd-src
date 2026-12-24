@@ -64,6 +64,7 @@ init_tree(config::tree& tree)
     tree.define< config::strings_set_node >("execenvs");
     tree.define< config::positive_int_node >("parallelism");
     tree.define< config::string_node >("platform");
+    tree.define< config::positive_int_node >("timeout_factor");
     tree.define< engine::user_node >("unprivileged_user");
     tree.define_dynamic("test_suites");
 }

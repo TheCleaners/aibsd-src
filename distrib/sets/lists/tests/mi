@@ -5881,6 +5881,7 @@
 ./usr/tests/usr.bin/kyua				tests-usr.bin-tests	compattestfile,atf,kyua,cxx
 ./usr/tests/usr.bin/kyua/Atffile			tests-usr.bin-tests	compattestfile,atf,kyua,cxx
 ./usr/tests/usr.bin/kyua/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua,cxx
+./usr/tests/usr.bin/kyua/t_timeout_factor	tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/kyua/t_timer			tests-usr.bin-tests	compattestfile,atf,kyua,cxx
 ./usr/tests/usr.bin/ld					tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/ld/Atffile				tests-usr.bin-tests	compattestfile,atf

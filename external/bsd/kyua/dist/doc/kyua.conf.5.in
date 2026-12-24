@@ -25,7 +25,7 @@
 .\" THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 .\" OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-.Dd March 22, 2024
+.Dd December 23, 2026
 .Dt KYUA.CONF 5
 .Os
 .Sh NAME
@@ -39,6 +39,7 @@ Variables:
 .Va execenvs ,
 .Va platform ,
 .Va test_suites ,
+.Va timeout_factor ,
 .Va unprivileged_user .
 .Sh DESCRIPTION
 The configuration of Kyua is a simple collection of key/value pairs called
@@ -85,6 +86,12 @@ for the list of possible execution environments.
 Maximum number of test cases to execute concurrently.
 .It Va platform
 Name of the system platform (aka machine type).
+.It Va timeout_factor
+Positive integer by which the time limits of test cases, of their cleanup
+routines and of listing the test cases of a program are multiplied.
+This is for machines that are much slower than the limits allow for, such as
+emulated ones.
+If not set, the limits are used as they are.
 .It Va unprivileged_user
 Name or UID of the unprivileged user.
 .Pp

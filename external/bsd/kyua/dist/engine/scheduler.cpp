@@ -120,6 +120,22 @@ static const int exit_skipped = 84;
 static const char* skipped_cookie = "skipped.txt";
 
 
+/// Applies the user's timeout_factor, if any, to a time limit.
+///
+/// \param timeout The time limit as the test or this program has it.
+/// \param user_config User-provided configuration variables.
+///
+/// \return The time limit for this machine.
+static datetime::delta
+scaled_timeout(const datetime::delta& timeout, const config::tree& user_config)
+{
+    if (!user_config.is_set("timeout_factor"))
+        return timeout;
+    return timeout * static_cast< std::size_t >(
+        user_config.lookup< config::positive_int_node >("timeout_factor"));
+}
+
+
 /// Mapping of interface names to interface definitions.
 typedef std::map< std::string, std::shared_ptr< scheduler::interface > >
     interfaces_map;
@@ -1052,7 +1068,7 @@ struct engine::scheduler::scheduler_handle::impl : utils::noncopyable {
         const executor::exec_handle handle = generic.spawn_followup(
             run_test_cleanup(interface, test_program, test_case_name,
                              user_config),
-            body_handle, cleanup_timeout);
+            body_handle, scaled_timeout(cleanup_timeout, user_config));
 
         const exec_data_ptr data(new cleanup_exec_data(
             test_program, test_case_name, body_handle, body_result));
@@ -1238,7 +1254,7 @@ scheduler::scheduler_handle::list_tests(
     try {
         const executor::exec_handle exec_handle = _pimpl->generic.spawn(
             list_test_cases(interface, test_program, user_config),
-            list_timeout, none);
+            scaled_timeout(list_timeout, user_config), none);
         executor::exit_handle exit_handle = _pimpl->generic.wait(exec_handle);
 
         const model::test_cases_map test_cases = interface->parse_list(
@@ -1306,7 +1322,7 @@ scheduler::scheduler_handle::spawn_test(
     const executor::exec_handle handle = _pimpl->generic.spawn(
         run_test_program(interface, test_program, test_case_name,
                          user_config),
-        test_case.get_metadata().timeout(),
+        scaled_timeout(test_case.get_metadata().timeout(), user_config),
         unprivileged_user, stdout_target, stderr_target);
 
     const exec_data_ptr data(new test_exec_data(

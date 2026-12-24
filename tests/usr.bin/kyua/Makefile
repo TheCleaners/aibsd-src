@@ -1,7 +1,8 @@
 # Copyright (c) 2026 The aiBSD contributors
 # SPDX-License-Identifier: BSD-2-Clause
 
-# kyua(1)'s own tests of its timers, which end the tests that take too long.
+# kyua(1)'s own tests of its timers, which end the tests that take too long,
+# and a test of the factor for slow machines.
 
 NOMAN=		# defined
 
@@ -12,6 +13,7 @@ KYUADIR=	${NETBSDSRCDIR}/external/bsd/kyua
 KYUADIST=	${KYUADIR}/dist
 
 TESTS_CXX=	t_timer
+TESTS_SH=	t_timeout_factor
 
 SRCS.t_timer=	timer_test.cpp
 .for f in \
