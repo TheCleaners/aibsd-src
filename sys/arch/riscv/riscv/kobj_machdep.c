@@ -40,6 +40,8 @@ __RCSID("$NetBSD: kobj_machdep.c,v 1.6 2024/01/18 03:36:24 msaitoh Exp $");
 #include <sys/exec.h>
 #include <sys/exec_elf.h>
 
+#include <uvm/uvm_extern.h>
+
 #include <riscv/locore.h>
 
 struct hi20 {
@@ -179,6 +181,8 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data, bool isrela,
 		addend -= (intptr_t)where;		/* A -= P */
 		/* FALLTHROUGH */
 
+	case R_RISCV_32:	/* word32 S + A */
+	case R_RISCV_RVC_LUI:
 #ifdef _LP64
 	case R_RISCV_64:	/* doubleword64 S + A */
 	case R_RISCV_ADD64:
@@ -349,10 +353,13 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data, bool isrela,
 		*bwhere -= addend;
 		break;
 
-	case R_RISCV_SUB6:	/* word6 V - S - A */
-		// XXXNH
-		*bwhere -= addend;
+	case R_RISCV_SUB6: {	/* word6 V - S - A */
+		const uint8_t mask = __BITS(5, 0);
+
+		/* The upper two bits are not part of the word. */
+		*bwhere = (*bwhere & ~mask) | ((*bwhere - addend) & mask);
 		break;
+	    }
 
 	case R_RISCV_BRANCH: {
 		/*
@@ -540,7 +547,10 @@ kobj_reloc(kobj_t ko, uintptr_t relocbase, const void *data, bool isrela,
 		 *
 		 * ... | 12         | ... | 6           2 | ...
 		 * ... | offset[17] | ... | offset[16:12] | ...
+		 *
+		 * As for HI20, round for the signed low 12 bits.
 		 */
+		addend += 1U << 11;
 
 		const uint16_t immA = __SHIFTOUT(addend, __BIT(17));
 		const uint16_t immB = __SHIFTOUT(addend, __BITS(16,12));
@@ -563,7 +573,7 @@ int
 kobj_machdep(kobj_t ko, void *base, size_t size, bool load)
 {
 	if (load)
-		__asm("fence rw,rw; fence.i");
+		riscv_icache_sync_all();
 
 	return 0;
 }
