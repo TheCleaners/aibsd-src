@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 22, 2026
+.Dd December 24, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -1520,13 +1520,16 @@ On x86 (amd64 and i386):
 .Bl -tag -width "123456"
 .It Li machdep.reset_methods
 The ways the kernel tries to reset the machine at reboot, as a mask:
+0x40 a full reset, for which the chipset switches the power off and on again,
 0x01 the ACPI reset register,
 0x04 the keyboard controller,
 0x08 I/O port 0xcf9,
 0x10 I/O port 0x92,
 0x02 UEFI ResetSystem (only in a kernel with EFI runtime support),
 and 0x20 a triple fault, tried in that order.
-The default is every method except UEFI ResetSystem.
+The default is every method except UEFI ResetSystem and the full reset,
+which loses the message buffer of the previous boot;
+the full reset is on for boards known not to start after any other.
 A mask without the triple fault halts the machine if the others fail.
 Zero and unknown bits are refused.
 .El

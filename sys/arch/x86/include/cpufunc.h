@@ -601,8 +601,10 @@ void	x86_reset(void);
 #define	X86_RESET_CF9		0x08	/* Reset Control register */
 #define	X86_RESET_PORT92	0x10	/* Fast A20 and Init register */
 #define	X86_RESET_TRIPLE	0x20	/* triple fault (cpu_reset) */
-#define	X86_RESET_ALL		0x3f
+#define	X86_RESET_CF9FULL	0x40	/* the same, switching the power off */
+#define	X86_RESET_ALL		0x7f
 extern int x86_reset_methods;
+void	x86_reset_quirks(void);
 
 /* -------------------------------------------------------------------------- */
 

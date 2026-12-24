@@ -105,6 +105,7 @@ cpu_configure(void)
 	efi_init();
 	bios32_init();
 	platform_init();
+	x86_reset_quirks();
 	/* identify hypervisor type from SMBIOS */
 	identify_hypervisor();
 #endif

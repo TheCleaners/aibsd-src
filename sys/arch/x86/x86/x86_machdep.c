@@ -55,6 +55,7 @@ __KERNEL_RCSID(0, "$NetBSD: x86_machdep.c,v 1.160 2025/12/05 17:58:12 khorben Ex
 #include <sys/extent.h>
 #include <sys/rnd.h>
 #include <sys/reboot.h>
+#include <sys/pmf.h>
 
 #include <x86/bootspace.h>
 #include <x86/cpuvar.h>
@@ -1257,6 +1258,38 @@ x86_reset_kbc(void)
 int x86_reset_methods = X86_RESET_ACPI | X86_RESET_KBC | X86_RESET_CF9 |
     X86_RESET_PORT92 | X86_RESET_TRIPLE;
 
+/*
+ * Boards whose firmware hangs when it starts after an ordinary reset,
+ * however the reset was made (the boot loader's own, before any kernel
+ * ran, too).  They need their power off for a moment.
+ */
+static const struct {
+	const char *vendor, *product;
+} x86_reset_full_boards[] = {
+	{ "Micro-Star International Co., Ltd.",
+	  "MPG X670E CARBON WIFI (MS-7D70)" },
+};
+
+/*
+ * Called once the firmware's description of the machine has been read.
+ */
+void
+x86_reset_quirks(void)
+{
+	const char *vendor = pmf_get_platform("board-vendor");
+	const char *product = pmf_get_platform("board-product");
+
+	if (vendor == NULL || product == NULL)
+		return;
+	for (size_t i = 0; i < __arraycount(x86_reset_full_boards); i++) {
+		if (strcmp(vendor, x86_reset_full_boards[i].vendor) == 0 &&
+		    strcmp(product, x86_reset_full_boards[i].product) == 0) {
+			x86_reset_methods |= X86_RESET_CF9FULL;
+			break;
+		}
+	}
+}
+
 static void
 x86_reset_trying(const char *how)
 {
@@ -1269,6 +1302,20 @@ void
 x86_reset(void)
 {
 	uint8_t b;
+
+	/*
+	 * A full reset: with bit 3 of the Reset Control register the
+	 * chipset switches the power off and on again after some
+	 * seconds.  Memory is lost, with the message buffer in it, so
+	 * this is only for machines that don't start otherwise.
+	 */
+	if (x86_reset_methods & X86_RESET_CF9FULL) {
+		x86_reset_trying("full reset, power off and on");
+		outb(0xcf9, 0xa);
+		delay(50);
+		outb(0xcf9, 0xe);
+		delay(500000);
+	}
 
 #if NACPICA > 0
 	/*
@@ -1669,6 +1716,7 @@ SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
 		       CTLTYPE_INT, "reset_methods",
 		       SYSCTL_DESCR("Ways to reset the machine: "
+		           "0x40 full reset with the power off and on, "
 		           "0x01 ACPI reset register, 0x04 keyboard controller, "
 		           "0x08 port 0xcf9, 0x10 port 0x92, 0x02 UEFI "
 		           "ResetSystem (with EFI runtime support), "
