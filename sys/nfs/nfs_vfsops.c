@@ -41,6 +41,14 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_vfsops.c,v 1.246 2024/05/13 00:11:22 msaitoh Exp
 #include "opt_nfs.h"
 #endif
 
+/* Set in the kernel configuration, not by the headers' defaults below? */
+#ifdef NFS_RSIZE
+#define	NFS_RSIZE_CONFIG
+#endif
+#ifdef NFS_WSIZE
+#define	NFS_WSIZE_CONFIG
+#endif
+
 #include <sys/param.h>
 #include <sys/ioctl.h>
 #include <sys/signal.h>
@@ -745,6 +753,21 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct mbuf *nam, const char *
 	nmp->nm_retry = NFS_RETRANS;
 	nmp->nm_wsize = NFS_WSIZE;
 	nmp->nm_rsize = NFS_RSIZE;
+#ifndef NFS_V2_ONLY
+	/*
+	 * A stream has no fragments to lose: start with the largest size,
+	 * unless the kernel configuration sets one, and nfs_fsinfo() takes
+	 * what the server prefers, if that is less.
+	 */
+	if ((argp->flags & NFSMNT_NFSV3) != 0 && argp->sotype == SOCK_STREAM) {
+#ifndef NFS_WSIZE_CONFIG
+		nmp->nm_wsize = NFS_MAXDATA;
+#endif
+#ifndef NFS_RSIZE_CONFIG
+		nmp->nm_rsize = NFS_MAXDATA;
+#endif
+	}
+#endif
 	nmp->nm_readdirsize = NFS_READDIRSIZE;
 	nmp->nm_numgrps = NFS_MAXGRPS;
 	nmp->nm_readahead = NFS_DEFRAHEAD;

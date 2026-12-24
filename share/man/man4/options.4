@@ -1204,7 +1204,8 @@ See
 for details.
 .It Cd options NFS_BOOT_RWSIZE=value
 Set the initial NFS read and write sizes for diskless-boot requests.
-The normal default is 8Kbytes.
+The default is that of
+.Xr mount_nfs 8 .
 This option provides a way to lower the value (e.g., to 1024 bytes)
 as a workaround for buggy network interface cards or boot PROMs.
 Once booted, the read and write request sizes can be increased by

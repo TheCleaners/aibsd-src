@@ -356,18 +356,10 @@ interface can handle the larger packet sizes.
 The default size for NFS version 2 is 8K when using UDP,
 64K when using TCP.
 .Pp
-The default size for NFS version 3 is platform dependent:
-on
-.Nx Ns /aarch64 ,
-.Nx Ns /amd64 ,
-and
-.Nx Ns /i386 ,
-the default is 32K, for other platforms it is 8K.
-Values over 32K are only supported for TCP,
-where 64K is the maximum.
-.Pp
-Any value over 32K is unlikely to get you more performance, unless
-you have a very fast network.
+The default size for NFS version 3 is 64K when using TCP, which is the
+maximum, or what the server prefers, if that is less.
+When using UDP it is 32K, the maximum, on aarch64, amd64 and i386, and
+8K elsewhere.
 .It
 If the network interface cannot handle larger packet sizes or a
 long train of back to back packets, you may see low performance

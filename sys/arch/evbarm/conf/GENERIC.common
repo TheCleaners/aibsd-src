@@ -71,8 +71,6 @@ options 	NFS_BOOT_DHCP
 #options 	NFS_BOOTSTATIC_SERVADDR="\"192.168.1.1\""
 #options 	NFS_BOOTSTATIC_SERVER="\"192.168.1.1:/nfs/sdp2430\""
 
-options 	NFS_BOOT_RWSIZE=1024
-
 # Compatibility options
 
 include 	"conf/compat_netbsd60.config"
