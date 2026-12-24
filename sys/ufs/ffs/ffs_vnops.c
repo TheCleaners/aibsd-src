@@ -286,6 +286,82 @@ out:
 	return error;
 }
 
+#ifdef WAPBL
+/*
+ * The data of a file are written: bring what is needed to find them again
+ * to the disk.  The inode's buffer belongs to the device, and only a commit
+ * of the log makes it permanent, whether or not the file itself has dirty
+ * buffers.
+ */
+static int
+ffs_wapbl_fsync(struct vnode *vp, int flags)
+{
+	struct mount *mp = vp->v_mount;
+	struct inode *ip = VTOI(vp);
+	int error, datameta, i;
+	bool commit;
+
+	/*
+	 * Don't bother writing out metadata if the syncer is making the
+	 * request.  We will let the sync vnode write it out in a single
+	 * burst through a call to VFS_SYNC().
+	 */
+	if ((flags & FSYNC_LAZY) != 0)
+		return 0;
+
+	/* For the data alone, times and modes can wait. */
+	if ((flags & FSYNC_DATAONLY) != 0 && vp->v_type == VREG &&
+	    (ip->i_flag & IN_DATAMETA) == 0)
+		goto cache;
+
+	/*
+	 * A vnode that is reclaimed only has to get rid of its own buffers,
+	 * which could be in the log.
+	 */
+	commit = (flags & FSYNC_NOLOG) == 0 &&
+	    ((flags & FSYNC_RECLAIM) == 0 || !LIST_EMPTY(&vp->v_dirtyblkhd));
+
+	datameta = 0;
+	if (commit) {
+		datameta = ip->i_flag & IN_DATAMETA;
+		ip->i_flag &= ~IN_DATAMETA;
+	}
+
+	error = 0;
+	if ((ip->i_flag & (IN_ACCESS | IN_CHANGE | IN_UPDATE | IN_MODIFY |
+	    IN_MODIFIED | IN_ACCESSED)) != 0) {
+		error = UFS_WAPBL_BEGIN(mp);
+		if (error == 0) {
+			error = ffs_update(vp, NULL, NULL, UPDATE_CLOSE |
+			    ((flags & FSYNC_WAIT) ? UPDATE_WAIT : 0));
+			UFS_WAPBL_END(mp);
+		}
+	}
+	if (error == 0 && commit)
+		error = wapbl_flush(mp->mnt_wapbl, 0);
+	if (error) {
+		ip->i_flag |= datameta;
+		return error;
+	}
+
+	if ((flags & (FSYNC_WAIT | FSYNC_NOLOG)) == FSYNC_WAIT) {
+		mutex_enter(vp->v_interlock);
+		while (vp->v_numoutput != 0)
+			cv_wait(&vp->v_cv, vp->v_interlock);
+		mutex_exit(vp->v_interlock);
+	}
+
+cache:
+	if ((flags & FSYNC_CACHE) != 0) {
+		/* There may have been nothing to commit. */
+		i = 1;
+		(void)VOP_IOCTL(ip->i_devvp, DIOCCACHESYNC, &i, FWRITE,
+		    kauth_cred_get());
+	}
+	return 0;
+}
+#endif /* WAPBL */
+
 int
 ffs_fsync(void *v)
 {
@@ -333,32 +409,7 @@ ffs_fsync(void *v)
 #ifdef WAPBL
 	KASSERT(vp->v_type == VREG);
 	if (mp->mnt_wapbl) {
-		/*
-		 * Don't bother writing out metadata if the syncer is
-		 * making the request.  We will let the sync vnode
-		 * write it out in a single burst through a call to
-		 * VFS_SYNC().
-		 */
-		if ((ap->a_flags & (FSYNC_DATAONLY | FSYNC_LAZY)) != 0) {
-			return 0;
-		}
-		error = 0;
-		if (vp->v_tag == VT_UFS && VTOI(vp)->i_flag &
-		    (IN_ACCESS | IN_CHANGE | IN_UPDATE | IN_MODIFY |
-				 IN_MODIFIED | IN_ACCESSED)) {
-			error = UFS_WAPBL_BEGIN(mp);
-			if (error) {
-				return error;
-			}
-			error = ffs_update(vp, NULL, NULL, UPDATE_CLOSE |
-			    ((ap->a_flags & FSYNC_WAIT) ? UPDATE_WAIT : 0));
-			UFS_WAPBL_END(mp);
-		}
-		if (error || (ap->a_flags & FSYNC_NOLOG) != 0) {
-			return error;
-		}
-		error = wapbl_flush(mp->mnt_wapbl, 0);
-		return error;
+		return ffs_wapbl_fsync(vp, ap->a_flags);
 	}
 #endif /* WAPBL */
 
@@ -443,46 +494,7 @@ ffs_full_fsync(struct vnode *vp, int flags)
 				return error;
 		}
 
-		/*
-		 * Don't bother writing out metadata if the syncer is
-		 * making the request.  We will let the sync vnode
-		 * write it out in a single burst through a call to
-		 * VFS_SYNC().
-		 */
-		if ((flags & (FSYNC_DATAONLY | FSYNC_LAZY)) != 0)
-			return 0;
-
-		if ((VTOI(vp)->i_flag & (IN_ACCESS | IN_CHANGE | IN_UPDATE
-		    | IN_MODIFY | IN_MODIFIED | IN_ACCESSED)) != 0) {
-			error = UFS_WAPBL_BEGIN(mp);
-			if (error)
-				return error;
-			error = ffs_update(vp, NULL, NULL, uflags);
-			UFS_WAPBL_END(mp);
-		} else {
-			error = 0;
-		}
-		if (error || (flags & FSYNC_NOLOG) != 0)
-			return error;
-
-		/*
-		 * Don't flush the log if the vnode being flushed
-		 * contains no dirty buffers that could be in the log.
-		 */
-		if (!LIST_EMPTY(&vp->v_dirtyblkhd)) {
-			error = wapbl_flush(mp->mnt_wapbl, 0);
-			if (error)
-				return error;
-		}
-
-		if ((flags & FSYNC_WAIT) != 0) {
-			mutex_enter(vp->v_interlock);
-			while (vp->v_numoutput != 0)
-				cv_wait(&vp->v_cv, vp->v_interlock);
-			mutex_exit(vp->v_interlock);
-		}
-
-		return error;
+		return ffs_wapbl_fsync(vp, flags);
 	}
 #endif /* WAPBL */
 

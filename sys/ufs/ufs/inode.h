@@ -224,7 +224,7 @@ struct inode {
 #define	IN_UPDATE	0x0004		/* Inode written to; update mtime. */
 #define	IN_MODIFIED	0x0008		/* Inode has been modified. */
 #define	IN_ACCESSED	0x0010		/* Inode has been accessed. */
-/*	unused		0x0020 */	/* was IN_RENAME */
+#define	IN_DATAMETA	0x0020		/* Size or blocks changed since fsync. */
 #define	IN_SHLOCK	0x0040		/* File has shared lock. */
 #define	IN_EXLOCK	0x0080		/* File has exclusive lock. */
 /*	unused		0x0100 */	/* was LFS-only IN_CLEANING */

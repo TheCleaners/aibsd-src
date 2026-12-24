@@ -2294,6 +2294,7 @@ ufs_gop_alloc(struct vnode *vp, off_t off, off_t len, int flags,
                             (uintptr_t)vp, ip->i_size, off + bsize, 0);
                         ip->i_size = off + bsize;
 			DIP_ASSIGN(ip, size, ip->i_size);
+			ip->i_flag |= IN_DATAMETA;
                 }
 
                 off += bsize;

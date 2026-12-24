@@ -261,7 +261,7 @@ ffs_alloc(struct inode *ip, daddr_t lbn, daddr_t bpref, int size,
 		if (flags & IO_EXT)
 			ip->i_flag |= IN_CHANGE;
 		else
-			ip->i_flag |= IN_CHANGE | IN_UPDATE;
+			ip->i_flag |= IN_CHANGE | IN_UPDATE | IN_DATAMETA;
 		*bnp = bno;
 		return (0);
 	}
@@ -408,7 +408,7 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 		if (flags & IO_EXT)
 			ip->i_flag |= IN_CHANGE;
 		else
-			ip->i_flag |= IN_CHANGE | IN_UPDATE;
+			ip->i_flag |= IN_CHANGE | IN_UPDATE | IN_DATAMETA;
 
 		if (bpp != NULL) {
 			if (bp->b_blkno != FFS_FSBTODB(fs, bno)) {
@@ -511,7 +511,7 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 		if (flags & IO_EXT)
 			ip->i_flag |= IN_CHANGE;
 		else
-			ip->i_flag |= IN_CHANGE | IN_UPDATE;
+			ip->i_flag |= IN_CHANGE | IN_UPDATE | IN_DATAMETA;
 		if (bpp != NULL) {
 			bp->b_blkno = FFS_FSBTODB(fs, bno);
 			allocbuf(bp, nsize, 1);

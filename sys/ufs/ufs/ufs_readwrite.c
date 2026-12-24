@@ -456,6 +456,21 @@ out:
 	error = ufs_post_write_update(vp, uio, ioflag, cred, osize, resid,
 	    error);
 	UFS_WAPBL_END(vp->v_mount);
+#ifdef WAPBL
+	/*
+	 * A synchronous write is done when the log is committed: always
+	 * for file integrity, for data integrity if the data could not be
+	 * found otherwise.
+	 */
+	if (error == 0 && vp->v_mount->mnt_wapbl != NULL &&
+	    ((ioflag & IO_SYNC) == IO_SYNC ||
+	    ((ioflag & IO_DSYNC) != 0 && (ip->i_flag & IN_DATAMETA) != 0))) {
+		ip->i_flag &= ~IN_DATAMETA;
+		error = wapbl_flush(vp->v_mount->mnt_wapbl, 0);
+		if (error)
+			ip->i_flag |= IN_DATAMETA;
+	}
+#endif
 
 	return error;
 }

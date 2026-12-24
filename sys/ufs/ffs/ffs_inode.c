@@ -316,6 +316,7 @@ ffs_truncate(struct vnode *ovp, off_t length, int ioflag, kauth_cred_t cred)
 
 	osize = oip->i_size;
 	aflag = ioflag & IO_SYNC ? B_SYNC : 0;
+	oip->i_flag |= IN_DATAMETA;
 
 	/*
 	 * Lengthen the size of the file. We must ensure that the

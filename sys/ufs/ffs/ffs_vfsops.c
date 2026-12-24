@@ -2142,6 +2142,8 @@ ffs_init_vnode(struct ufsmount *ump, struct vnode *vp, ino_t ino)
 		    PR_WAITOK);
 	ffs_load_inode(bp, ip, fs, ino);
 	brelse(bp, 0);
+	/* What changed before it was last reclaimed may not be committed. */
+	ip->i_flag |= IN_DATAMETA;
 	ip->i_vnode = vp;
 #if defined(QUOTA) || defined(QUOTA2)
 	ufsquota_init(ip);
