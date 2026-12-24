@@ -124,6 +124,42 @@ ATF_TC_BODY(socket_afinet_bind_ok, tc)
 	close(sd);
 }
 
+ATF_TC(socket_afinet_connect_bound);
+ATF_TC_HEAD(socket_afinet_connect_bound, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A port that is bound, but not "
+	    "listened on, refuses connections at once");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(socket_afinet_connect_bound, tc)
+{
+	struct sockaddr_in sin = {
+		.sin_family = AF_INET,
+		.sin_len = sizeof(sin),
+		.sin_port = htons(6666),
+		.sin_addr = { .s_addr = htonl(INADDR_LOOPBACK) },
+	};
+	int bound, s;
+
+	RUMP_INIT();
+
+	ATF_REQUIRE((bound = socket(PF_INET, SOCK_STREAM, 0)) != -1);
+	ATF_REQUIRE_EQ(0, bind(bound, (struct sockaddr *)&sin, sizeof(sin)));
+
+	ATF_REQUIRE((s = socket(PF_INET, SOCK_STREAM, 0)) != -1);
+	ATF_REQUIRE_ERRNO(ECONNREFUSED,
+	    connect(s, (struct sockaddr *)&sin, sizeof(sin)) == -1);
+
+	/* The socket itself is none the worse for it. */
+	ATF_REQUIRE_EQ(0, listen(bound, 1));
+	close(s);
+	ATF_REQUIRE((s = socket(PF_INET, SOCK_STREAM, 0)) != -1);
+	ATF_REQUIRE_EQ(0, connect(s, (struct sockaddr *)&sin, sizeof(sin)));
+
+	close(s);
+	close(bound);
+}
+
 #ifdef POLLRDHUP
 ATF_TC_WITHOUT_HEAD(socket_afinet_poll_no_rdhup);
 ATF_TC_BODY(socket_afinet_poll_no_rdhup, tc)
@@ -274,6 +310,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, socket_afinet);
 	ATF_TP_ADD_TC(tp, socket_afinet_bind_zero);
 	ATF_TP_ADD_TC(tp, socket_afinet_bind_ok);
+	ATF_TP_ADD_TC(tp, socket_afinet_connect_bound);
 #ifdef POLLRDHUP
 	ATF_TP_ADD_TC(tp, socket_afinet_poll_no_rdhup);
 	ATF_TP_ADD_TC(tp, socket_afinet_poll_rdhup);

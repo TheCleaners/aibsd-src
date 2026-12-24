@@ -1478,8 +1478,14 @@ findpcb:
 
 	if (tp == NULL)
 		goto dropwithreset_ratelim;
-	if (tp->t_state == TCPS_CLOSED)
-		goto drop;
+	if (tp->t_state == TCPS_CLOSED) {
+		/*
+		 * Bound, but neither listening nor connected: as good as
+		 * no socket (RFC 9293, 3.10.7.1).
+		 */
+		tp = NULL;
+		goto dropwithreset_ratelim;
+	}
 
 	KASSERT(so->so_lock == softnet_lock);
 	KASSERT(solocked(so));
