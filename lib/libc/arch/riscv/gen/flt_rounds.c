@@ -40,14 +40,17 @@ __RCSID("$NetBSD: flt_rounds.c,v 1.2 2015/03/19 21:22:59 joerg Exp $");
 #include <stdint.h>
 #include <machine/ieeefp.h>
 
-static const int rounding_map =
-	  (1 << (FP_RN * 2))	/* round to nearest */
-	| (0 << (FP_RZ * 2))	/* round to zero */
-	| (2 << (FP_RP * 2))	/* round to positive infinity */
-	| (3 << (FP_RM * 2));	/* round to negative infinity */
+static const signed char rounding_map[8] = {
+	[FP_RN] = 1,		/* to nearest, ties to even */
+	[FP_RZ] = 0,		/* to zero */
+	[FP_RP] = 2,		/* to positive infinity */
+	[FP_RM] = 3,		/* to negative infinity */
+	[4] = 4,		/* to nearest, ties away from zero */
+	[5] = -1, [6] = -1, [7] = -1,	/* reserved */
+};
 
 int
 __flt_rounds(void)
 {
-	return (rounding_map >> (fpgetround() * 2)) & 3;
+	return rounding_map[fpgetround() & 7];
 }

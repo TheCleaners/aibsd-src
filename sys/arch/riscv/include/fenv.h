@@ -26,6 +26,9 @@ typedef int fexcept_t;
 #define	FE_TOWARDZERO	1	/* round to zero (truncate) */
 #define	FE_DOWNWARD	2	/* round toward negative infinity */
 #define	FE_UPWARD	3	/* round toward positive infinity */
+#if (__STDC_VERSION__ - 0) >= 202311L || defined(_NETBSD_SOURCE)
+#define	FE_TONEARESTFROMZERO 4	/* round to nearest, ties away from zero */
+#endif
 
 __BEGIN_DECLS
 

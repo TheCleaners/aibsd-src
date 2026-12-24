@@ -54,7 +54,7 @@ ENTRY_NP(__cerror)
 	INT_S		t0, 0(a0)		# update errno value
 	addi		sp, sp, CALLFRAME_SIZ
 #else
-	aiupc		a1, %hi(_C_LABEL(errno))
+	auipc		a1, %hi(_C_LABEL(errno))
 	INT_S		a0, %lo(_C_LABEL(errno))(a1)
 #endif /* _REENTRANT */
 	li		a0, -1

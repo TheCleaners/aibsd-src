@@ -10,6 +10,6 @@ __RCSID("$NetBSD: nanf.c,v 1.1 2014/09/19 17:36:25 matt Exp $");
 
 /* bytes for quiet NaN (IEEE single precision) */
 const union __float_u __nanf =
-		{ { 0x7f, 0xc0,    0,    0 } };
+		{ {    0,    0, 0xc0, 0x7f } };
 
 __warn_references(__nanf, "warning: <math.h> defines NAN incorrectly for your compiler.")
