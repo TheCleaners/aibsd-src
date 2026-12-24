@@ -35,7 +35,7 @@ ENTRY_NP(_atomic_dec_64)
 	li		a1, 1
 ENTRY_NP(_atomic_sub_64)
 	neg		t1, a1
-	amoadd.d.aq	a0, t1, 0(a0)
+	AMO(amoadd.d)	a0, t1, 0(a0)
 	ret
 END(_atomic_sub_64)
 END(_atomic_dec_64)
@@ -58,7 +58,7 @@ ENTRY_NP(_atomic_dec_64_nv)
 	li		a1, 1
 ENTRY_NP(_atomic_sub_64_nv)
 	neg		t1, a1
-	amoadd.d.aq	t0, t1, 0(a0)	/* update memory and get old value */
+	AMO(amoadd.d)	t0, t1, 0(a0)	/* update memory and get old value */
 	add		a0, t0, t1	/* turn into new value */
 	ret
 END(_atomic_sub_64_nv)

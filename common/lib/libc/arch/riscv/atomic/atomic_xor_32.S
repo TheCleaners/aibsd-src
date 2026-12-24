@@ -32,7 +32,7 @@
 #include "atomic_op_asm.h"
 
 ENTRY_NP(_atomic_xor_32)
-	amoxor.w.aq	a0, a1, 0(a0)
+	AMO(amoxor.w)	a0, a1, 0(a0)
 	ret
 END(_atomic_xor_32)
 
@@ -47,7 +47,7 @@ CRT_ALIAS(__sync_fetch_and_xor_4,_atomic_xor_32)
 CRT_ALIAS(__atomic_fetch_xor_4,_atomic_xor_32)
 
 ENTRY_NP(_atomic_xor_32_nv)
-	amoxor.w.aq	t0, a1, 0(a0)	/* update memory and get old value */
+	AMO(amoxor.w)	t0, a1, 0(a0)	/* update memory and get old value */
 	xor		a0, t0, a1	/* turn into new value */
 	ret
 END(_atomic_xor_32_nv)

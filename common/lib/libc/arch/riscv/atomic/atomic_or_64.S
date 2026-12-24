@@ -32,7 +32,7 @@
 #include "atomic_op_asm.h"
 
 ENTRY_NP(_atomic_or_64)
-	amoor.d.aq	a0, a1, 0(a0)
+	AMO(amoor.d)	a0, a1, 0(a0)
 	ret
 END(_atomic_or_64)
 
@@ -43,7 +43,7 @@ CRT_ALIAS(__sync_fetch_and_or_8,_atomic_or_64)
 CRT_ALIAS(__atomic_fetch_or_8,_atomic_or_64)
 
 ENTRY_NP(_atomic_or_64_nv)
-	amoor.d.aq	t0, a1, 0(a0)	/* update memory and get old value */
+	AMO(amoor.d)	t0, a1, 0(a0)	/* update memory and get old value */
 	or		a0, t0, a1	/* turn into new value */
 	ret
 END(_atomic_or_64_nv)

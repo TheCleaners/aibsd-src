@@ -47,6 +47,21 @@
 
 #endif /* _KERNEL */
 
+/*
+ * The atomic_ops(3) functions order nothing by themselves.  In libc the
+ * same code also has the names that compilers call for their __sync and
+ * __atomic operations, and those are full barriers.
+ */
+#ifdef _LIBC
+#define	AMO(op)			op.aqrl
+#define	LR(op)			op.aqrl
+#define	SC(op)			op.rl
+#else
+#define	AMO(op)			op.aq
+#define	LR(op)			op
+#define	SC(op)			op
+#endif
+
 #ifndef CRT_ALIAS
 #define	CRT_ALIAS(a,s)
 #endif

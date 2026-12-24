@@ -34,7 +34,7 @@
 ENTRY_NP(_atomic_inc_32)
 	li		a1, 1
 ENTRY_NP(_atomic_add_32)
-	amoadd.w.aq	a0, a1, 0(a0)
+	AMO(amoadd.w)	a0, a1, 0(a0)
 	ret
 END(_atomic_add_32)
 END(_atomic_inc_32)
@@ -64,7 +64,7 @@ STRONG_ALIAS(_atomic_inc_ptr,_atomic_inc_32)
 ENTRY_NP(_atomic_inc_32_nv)
 	li		a1, 1
 ENTRY_NP(_atomic_add_32_nv)
-	amoadd.w.aq	t0, a1, 0(a0)	/* update memory and get old value */
+	AMO(amoadd.w)	t0, a1, 0(a0)	/* update memory and get old value */
 	INT_ADD		a0, t0, a1	/* turn into new value */
 	ret
 END(_atomic_add_32_nv)

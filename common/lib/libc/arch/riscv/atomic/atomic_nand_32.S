@@ -32,10 +32,10 @@
 
 ENTRY_NP(_atomic_nand_32)
 	mv	t0, a0
-1:	lr.w	a0, 0(t0)
+1:	LR(lr.w)	a0, 0(t0)
 	not	t2, a0
 	and	t2, t2, a1
-	sc.w	t1, t2, 0(t0)
+	SC(sc.w)	t1, t2, 0(t0)
 	bnez	t1, 1b
 	ret
 END(_atomic_nand_32)
@@ -52,10 +52,10 @@ CRT_ALIAS(__atomic_fetch_nand_4,_atomic_nand_32)
 
 ENTRY_NP(_atomic_nand_32_nv)
 	mv	t0, a0
-1:	lr.w	a0, 0(t0)
+1:	LR(lr.w)	a0, 0(t0)
 	not	a0, a0
 	and	a0, a0, a1
-	sc.w	t1, a0, 0(t0)
+	SC(sc.w)	t1, a0, 0(t0)
 	bnez	t1, 1b
 	ret
 END(_atomic_nand_32_nv)

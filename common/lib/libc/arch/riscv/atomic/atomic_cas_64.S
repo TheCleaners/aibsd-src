@@ -33,9 +33,9 @@
 
 ENTRY_NP(_atomic_cas_64)
 	mv	t0, a0
-1:	lr.d	a0, 0(t0)
+1:	LR(lr.d)	a0, 0(t0)
 	bne	a1, a0, 2f
-	sc.d	t1, a2, 0(t0)
+	SC(sc.d)	t1, a2, 0(t0)
 	bnez	t1, 1b
 2:
 	ret
@@ -58,9 +58,9 @@ CRT_ALIAS(__sync_val_compare_and_swap_8,_atomic_cas_64)
 ENTRY_NP(_atomic_bool_cas_64)
 	mv	t0, a0
 	li	a0, 0
-1:	lr.d	t1, 0(t0)
+1:	LR(lr.d)	t1, 0(t0)
 	bne	a1, t1, 2f
-	sc.d	t1, a2, 0(t0)
+	SC(sc.d)	t1, a2, 0(t0)
 	bnez	t1, 1b
 	li	a0, 1
 2:
@@ -68,5 +68,5 @@ ENTRY_NP(_atomic_bool_cas_64)
 END(_atomic_bool_cas_64)
 
 ATOMIC_OP_ALIAS(atomic_bool_cas_64,_atomic_bool_cas_64)
-CRT_ALIAS(__bool_val_compare_and_swap_8,_atomic_bool_cas_64)
+CRT_ALIAS(__sync_bool_compare_and_swap_8,_atomic_bool_cas_64)
 #endif /* _LP64 */

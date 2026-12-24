@@ -35,7 +35,7 @@ ENTRY_NP(_atomic_dec_32)
 	li		a1, 1
 ENTRY_NP(_atomic_sub_32)
 	INT_SUB		t0, zero, a1
-	amoadd.w.aq	a0, t0, 0(a0)
+	AMO(amoadd.w)	a0, t0, 0(a0)
 	ret
 END(_atomic_sub_32)
 END(_atomic_dec_32)
@@ -66,7 +66,7 @@ ENTRY_NP(_atomic_dec_32_nv)
 	li		a1, 1
 ENTRY_NP(_atomic_sub_32_nv)
 	INT_SUB		t1, zero, a1
-	amoadd.w.aq	t0, t1, 0(a0)	/* update memory and get old value */
+	AMO(amoadd.w)	t0, t1, 0(a0)	/* update memory and get old value */
 	INT_ADD		a0, t0, t1	/* turn into new value */
 	ret
 END(_atomic_sub_32_nv)
