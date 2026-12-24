@@ -34,6 +34,7 @@ __RCSID("$NetBSD: t_futex_robust.c,v 1.2 2020/05/01 01:44:30 thorpej Exp $");
 #include <sys/mman.h>
 #include <errno.h>
 #include <lwp.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
@@ -545,7 +546,7 @@ static struct {
 	struct futex_robust_list_head	rhead;
 	struct futex_lock_pos		lk[2];
 	struct futex_robust_list_head	other;	/* the new owner's list */
-	volatile int			go, done;
+	int				go, done;
 	lwpid_t				dier;
 } wk;
 
@@ -553,14 +554,14 @@ static void
 walk_spinner(void *arg)
 {
 
-	while (!wk.done) {
-		if (!wk.go)
+	while (!__atomic_load_n(&wk.done, __ATOMIC_ACQUIRE)) {
+		if (!__atomic_load_n(&wk.go, __ATOMIC_ACQUIRE))
 			continue;
 		if ((__atomic_load_n(&wk.lk[0].fword, __ATOMIC_ACQUIRE) &
 		    FUTEX_OWNER_DIED) != 0) {
 			__atomic_store_n(&wk.lk[0].list.next, &wk.other.list,
 			    __ATOMIC_RELEASE);
-			wk.go = 0;
+			__atomic_store_n(&wk.go, 0, __ATOMIC_RELEASE);
 		}
 	}
 	_lwp_exit();
@@ -587,7 +588,7 @@ walk_dier(void *arg)
 	wk.lk[1].list.next = &wk.rhead.list;
 	wk.lk[0].list.next = &wk.lk[1].list;
 	wk.rhead.list.next = &wk.lk[0].list;
-	wk.go = 1;
+	__atomic_store_n(&wk.go, 1, __ATOMIC_RELEASE);
 	_lwp_exit();
 }
 
@@ -621,11 +622,19 @@ ATF_TC_BODY(futex_robust_walk_rewrite, tc)
 		    STACK_SIZE);
 		ATF_REQUIRE(_lwp_create(&dctx, 0, &dl) == 0);
 		ATF_REQUIRE(_lwp_wait(dl, NULL) == 0);
-		wk.go = 0;
+		ATF_REQUIRE_MSG((__atomic_load_n(&wk.lk[0].fword,
+		    __ATOMIC_ACQUIRE) & FUTEX_OWNER_DIED) != 0,
+		    "the first entry was left held in round %d", r);
+		/*
+		 * Let the spinner finish this round: a store of its that
+		 * comes late would cut the list of the next one.
+		 */
+		while (__atomic_load_n(&wk.go, __ATOMIC_ACQUIRE))
+			sched_yield();
 		if ((wk.lk[1].fword & FUTEX_OWNER_DIED) == 0)
 			missed++;
 	}
-	wk.done = 1;
+	__atomic_store_n(&wk.done, 1, __ATOMIC_RELEASE);
 	ATF_REQUIRE(_lwp_wait(sl, NULL) == 0);
 	munmap(sstack, STACK_SIZE);
 	munmap(dstack, STACK_SIZE);
