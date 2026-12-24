@@ -138,7 +138,7 @@
 #endif
 
 #define	ALSK	15		/* stack alignment */
-#define	ALMASK	-15		/* stack alignment */
+#define	ALMASK	-16		/* stack alignment */
 #define	SZFPREG	8
 #define	FP_L	fld
 #define	FP_S	fsd

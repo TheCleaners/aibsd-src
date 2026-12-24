@@ -30,7 +30,7 @@
 #include <machine/asm.h>
 #include "assym.h"
 
-#define	UCAS_FRAME_SIZE	(FB_LEN + 4 * SZREG)
+#define	UCAS_FRAME_SIZE	((FB_LEN + 4 * SZREG + ALSK) & ALMASK)
 #define	UCAS_FRAME_A0	(UCAS_FRAME_SIZE - 4 * SZREG)
 #define	UCAS_FRAME_A1	(UCAS_FRAME_SIZE - 3 * SZREG)
 #define	UCAS_FRAME_S0	(UCAS_FRAME_SIZE - 2 * SZREG)
@@ -82,8 +82,7 @@
  * int _ucas_32(volatile uint32_t *ptr, uint32_t old,
  *	uint32_t new, uint32_t *ret)
  *
- *	Implies release/acquire barriers until someone tells me
- *	otherwise about _ucas_32/64.
+ *	Implies release/acquire barriers.
  */
 ENTRY(_ucas_32)
 	li	t0, (VM_MAXUSER_ADDRESS - 4)
@@ -98,9 +97,9 @@ ENTRY(_ucas_32)
 
 	set_sum
 
-1:	lr.w	a0, 0(t0)		/* load old value		 */
+1:	lr.w.aqrl a0, 0(t0)		/* load old value		 */
 	bne	a0, a1, 2f		/*     return if different	 */
-	sc.w	t1, a2, 0(t0)		/* store new value		 */
+	sc.w.rl	t1, a2, 0(t0)		/* store new value		 */
 	bnez	t1, 1b			/*     succeed? nope, try again. */
 2:
 	clear_sum
@@ -123,8 +122,7 @@ END(_ucas_32)
  * int _ucas_64(volatile uint64_t *ptr, uint64_t old,
  *	uint64_t new, uint64_t *ret)
  *
- *	Implies release/acquire barriers until someone tells me
- *	otherwise about _ucas_32/64.
+ *	Implies release/acquire barriers.
  */
 ENTRY(_ucas_64)
 	li	t0, (VM_MAXUSER_ADDRESS - 8)
@@ -134,14 +132,14 @@ ENTRY(_ucas_64)
 
 	enter_cpu_onfault
 
-	REG_L	t0, (FB_LEN + 0 * SZREG)(sp)
-	REG_L	a1, (FB_LEN + 1 * SZREG)(sp)
+	REG_L	t0, UCAS_FRAME_A0(sp)
+	REG_L	a1, UCAS_FRAME_A1(sp)
 
 	set_sum
 
-1:	lr.d	a0, 0(t0)		/* load old value		 */
+1:	lr.d.aqrl a0, 0(t0)		/* load old value		 */
 	bne	a1, a0, 2f		/*     return if different	 */
-	sc.d	t1, a2, 0(t0)		/* store new value		 */
+	sc.d.rl	t1, a2, 0(t0)		/* store new value		 */
 	bnez	t1, 1b			/*     succeed? nope, try again. */
 2:
 	clear_sum
