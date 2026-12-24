@@ -1,5 +1,6 @@
 SRCDIR/gcc/../libcpp/include/line-map.h
 SRCDIR/gcc/../libcpp/include/rich-location.h
+SRCDIR/gcc/../libcpp/include/label-text.h
 SRCDIR/gcc/../libcpp/include/cpplib.h
 SRCDIR/gcc/input.h
 SRCDIR/gcc/coretypes.h
@@ -64,12 +65,14 @@ SRCDIR/gcc/ipa-sra.cc
 SRCDIR/gcc/ipa-modref.h
 SRCDIR/gcc/ipa-modref.cc
 SRCDIR/gcc/ipa-modref-tree.h
+SRCDIR/gcc/ipa-locality-cloning.cc
 SRCDIR/gcc/signop.h
-SRCDIR/gcc/diagnostic-spec.h
-SRCDIR/gcc/diagnostic-spec.cc
+SRCDIR/gcc/gcc-diagnostic-spec.h
+SRCDIR/gcc/gcc-diagnostic-spec.cc
 SRCDIR/gcc/dwarf2out.h
 SRCDIR/gcc/dwarf2asm.cc
 SRCDIR/gcc/dwarf2cfi.cc
+SRCDIR/gcc/dwarf2codeview.cc
 SRCDIR/gcc/dwarf2ctf.cc
 SRCDIR/gcc/dwarf2out.cc
 SRCDIR/gcc/ctfc.h
@@ -114,7 +117,10 @@ SRCDIR/gcc/tree-scalar-evolution.cc
 SRCDIR/gcc/tree-ssa-operands.h
 SRCDIR/gcc/tree-profile.cc
 SRCDIR/gcc/tree-nested.cc
+SRCDIR/gcc/path-coverage.cc
+SRCDIR/gcc/prime-paths.cc
 SRCDIR/gcc/omp-offload.h
+SRCDIR/gcc/omp-general.h
 SRCDIR/gcc/omp-general.cc
 SRCDIR/gcc/omp-low.cc
 SRCDIR/gcc/targhooks.cc
@@ -143,7 +149,6 @@ SRCDIR/gcc/ipa-devirt.cc
 SRCDIR/gcc/ipa-strub.cc
 SRCDIR/gcc/internal-fn.h
 SRCDIR/gcc/calls.cc
-SRCDIR/gcc/omp-general.h
 SRCDIR/gcc/analyzer/analyzer-language.cc
 SRCDIR/gcc/config/riscv/riscv-vector-builtins.cc
 SRCDIR/gcc/config/riscv/riscv-vector-builtins.h
@@ -197,6 +202,7 @@ SRCDIR/gcc/cp/module.cc
 SRCDIR/gcc/cp/name-lookup.cc
 SRCDIR/gcc/cp/parser.cc
 SRCDIR/gcc/cp/pt.cc
+SRCDIR/gcc/cp/reflect.cc
 SRCDIR/gcc/cp/rtti.cc
 SRCDIR/gcc/cp/semantics.cc
 SRCDIR/gcc/cp/tree.cc
@@ -279,6 +285,7 @@ SRCDIR/gcc/cp/module.cc
 SRCDIR/gcc/cp/name-lookup.cc
 SRCDIR/gcc/cp/parser.cc
 SRCDIR/gcc/cp/pt.cc
+SRCDIR/gcc/cp/reflect.cc
 SRCDIR/gcc/cp/rtti.cc
 SRCDIR/gcc/cp/semantics.cc
 SRCDIR/gcc/cp/tree.cc

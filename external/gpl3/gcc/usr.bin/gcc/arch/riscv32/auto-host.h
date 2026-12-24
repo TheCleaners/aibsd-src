@@ -100,6 +100,12 @@
 #endif
 
 
+/* Define to enable the use of a default windres. */
+#ifndef USED_FOR_TARGET
+/* #undef DEFAULT_WINDRES */
+#endif
+
+
 /* The default for -fdiagnostics-color option */
 #ifndef USED_FOR_TARGET
 #define DIAGNOSTICS_COLOR_DEFAULT -1
@@ -114,7 +120,7 @@
 
 /* Define to the root for documentation URLs. */
 #ifndef USED_FOR_TARGET
-#define DOCUMENTATION_ROOT_URL "https://gcc.gnu.org/onlinedocs/gcc-14.4.0/"
+#define DOCUMENTATION_ROOT_URL "https://gcc.gnu.org/onlinedocs/gcc-16.2.0/"
 #endif
 
 
@@ -323,6 +329,12 @@
 #endif
 
 
+/* Define to enable -mfentry by default on x86-64. */
+#ifndef USED_FOR_TARGET
+#define ENABLE_X86_64_MFENTRY 0
+#endif
+
+
 /* Define to the name of a file containing a list of extra machine modes for
    this architecture. */
 #ifndef USED_FOR_TARGET
@@ -348,6 +360,12 @@
 #endif
 
 
+/* Define if you have a working <afunix.h> header file. */
+#ifndef USED_FOR_TARGET
+/* #undef HAVE_AFUNIX_H */
+#endif
+
+
 /* Define if AF_INET6 supported. */
 #ifndef USED_FOR_TARGET
 #define HAVE_AF_INET6 1
@@ -357,6 +375,18 @@
 /* Define if AF_UNIX supported. */
 #ifndef USED_FOR_TARGET
 #define HAVE_AF_UNIX 1
+#endif
+
+
+/* Define if your assembler supports LSX and SCQ for 16B atomic. */
+#ifndef USED_FOR_TARGET
+/* #undef HAVE_AS_16B_ATOMIC */
+#endif
+
+
+/* Define if your assembler supports AEABI build attributes. */
+#ifndef USED_FOR_TARGET
+/* #undef HAVE_AS_AEABI_BUILD_ATTRIBUTES */
 #endif
 
 
@@ -449,12 +479,6 @@
 /* Define if your assembler supports explicit relocation. */
 #ifndef USED_FOR_TARGET
 /* #undef HAVE_AS_EXPLICIT_RELOCS */
-#endif
-
-
-/* Define if your assembler supports FMAF, HPC, and VIS 3.0 instructions. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_FMAF_HPC_VIS3 */
 #endif
 
 
@@ -634,6 +658,18 @@
 #endif
 
 
+/* Define if the assembler understands -march=rv*_b. */
+#ifndef USED_FOR_TARGET
+#define HAVE_AS_MARCH_B 1
+#endif
+
+
+/* Define if the assembler understands -march=rv*_zaamo_zalrsc. */
+#ifndef USED_FOR_TARGET
+#define HAVE_AS_MARCH_ZAAMO_ZALRSC 1
+#endif
+
+
 /* Define if the assembler understands -march=rv*_zifencei. */
 #ifndef USED_FOR_TARGET
 #define HAVE_AS_MARCH_ZIFENCEI 1
@@ -679,12 +715,6 @@
 /* Define if the assembler understands -mnan=. */
 #ifndef USED_FOR_TARGET
 /* #undef HAVE_AS_NAN */
-#endif
-
-
-/* Define if your assembler supports %gotoff relocation syntax. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_NIOS2_GOTOFF_RELOCATION */
 #endif
 
 
@@ -755,44 +785,6 @@
 #endif
 
 
-/* Define if your assembler supports SPARC4 instructions. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_SPARC4 */
-#endif
-
-
-/* Define if your assembler supports SPARC5 and VIS 4.0 instructions. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_SPARC5_VIS4 */
-#endif
-
-
-/* Define if your assembler supports SPARC6 instructions. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_SPARC6 */
-#endif
-
-
-/* Define if your assembler and linker support GOTDATA_OP relocs. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_SPARC_GOTDATA_OP */
-#endif
-
-
-/* Define if your assembler and linker support unaligned PC relative relocs.
-   */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_SPARC_UA_PCREL */
-#endif
-
-
-/* Define if your assembler and linker support unaligned PC relative relocs
-   against hidden symbols. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_SPARC_UA_PCREL_HIDDEN */
-#endif
-
-
 /* Define if your assembler supports call36 relocation. */
 #ifndef USED_FOR_TARGET
 /* #undef HAVE_AS_SUPPORT_CALL36 */
@@ -838,15 +830,15 @@
 #endif
 
 
-/* Define if your assembler supports -xbrace_comment option. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_AS_XBRACE_COMMENT_OPTION */
-#endif
-
-
 /* Define to 1 if you have the `atoq' function. */
 #ifndef USED_FOR_TARGET
 /* #undef HAVE_ATOQ */
+#endif
+
+
+/* Define to 1 if the host/build supports __attribute__((alias(...))). */
+#ifndef USED_FOR_TARGET
+/* #undef HAVE_ATTRIBUTE_ALIAS */
 #endif
 
 
@@ -866,13 +858,19 @@
 
 /* Define to 1 if you have the `clearerr_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_CLEARERR_UNLOCKED */
+#define HAVE_CLEARERR_UNLOCKED 1
 #endif
 
 
 /* Define to 1 if you have the `clock' function. */
 #ifndef USED_FOR_TARGET
 #define HAVE_CLOCK 1
+#endif
+
+
+/* Define to 1 if you have the `clock_gettime' function. */
+#ifndef USED_FOR_TARGET
+#define HAVE_CLOCK_GETTIME 1
 #endif
 
 
@@ -928,10 +926,10 @@
 #endif
 
 
-/* Define to 1 if you have the declaration of `basename(const char*)', and to
-   0 if you don't. */
+/* Define to 1 if you have the declaration of `basename(char*)', and to 0 if
+   you don't. */
 #ifndef USED_FOR_TARGET
-#define HAVE_DECL_BASENAME 0
+#define HAVE_DECL_BASENAME 1
 #endif
 
 
@@ -1008,6 +1006,13 @@
    define to 0. */
 #ifndef USED_FOR_TARGET
 #define HAVE_DECL_FILENO_UNLOCKED 1
+#endif
+
+
+/* Define to 1 if we found a declaration for 'fmemopen', otherwise define to
+   0. */
+#ifndef USED_FOR_TARGET
+#define HAVE_DECL_FMEMOPEN 1
 #endif
 
 
@@ -1147,6 +1152,13 @@
    */
 #ifndef USED_FOR_TARGET
 #define HAVE_DECL_MALLOC 1
+#endif
+
+
+/* Define to 1 if we found a declaration for 'mkstemps', otherwise define to
+   0. */
+#ifndef USED_FOR_TARGET
+#define HAVE_DECL_MKSTEMPS 1
 #endif
 
 
@@ -1322,19 +1334,19 @@
 
 /* Define to 1 if you have the `feof_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FEOF_UNLOCKED */
+#define HAVE_FEOF_UNLOCKED 1
 #endif
 
 
 /* Define to 1 if you have the `ferror_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FERROR_UNLOCKED */
+#define HAVE_FERROR_UNLOCKED 1
 #endif
 
 
 /* Define to 1 if you have the `fflush_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FFLUSH_UNLOCKED */
+#define HAVE_FFLUSH_UNLOCKED 1
 #endif
 
 
@@ -1358,7 +1370,7 @@
 
 /* Define to 1 if you have the `fileno_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FILENO_UNLOCKED */
+#define HAVE_FILENO_UNLOCKED 1
 #endif
 
 
@@ -1376,19 +1388,19 @@
 
 /* Define to 1 if you have the `fputc_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FPUTC_UNLOCKED */
+#define HAVE_FPUTC_UNLOCKED 1
 #endif
 
 
 /* Define to 1 if you have the `fputs_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FPUTS_UNLOCKED */
+#define HAVE_FPUTS_UNLOCKED 1
 #endif
 
 
 /* Define to 1 if you have the `fread_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FREAD_UNLOCKED */
+#define HAVE_FREAD_UNLOCKED 1
 #endif
 
 
@@ -1406,7 +1418,7 @@
 
 /* Define to 1 if you have the `fwrite_unlocked' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_FWRITE_UNLOCKED */
+#define HAVE_FWRITE_UNLOCKED 1
 #endif
 
 
@@ -1430,6 +1442,12 @@
 #endif
 
 
+/* Define if your assembler supports .base64. */
+#ifndef USED_FOR_TARGET
+#define HAVE_GAS_BASE64 1
+#endif
+
+
 /* Define 0/1 if your assembler supports CFI directives. */
 #define HAVE_GAS_CFI_DIRECTIVE 1
 
@@ -1438,6 +1456,12 @@
 
 /* Define 0/1 if your assembler supports .cfi_sections. */
 #define HAVE_GAS_CFI_SECTIONS_DIRECTIVE 1
+
+/* Define if your assembler supports .cv_ucomp. */
+#ifndef USED_FOR_TARGET
+/* #undef HAVE_GAS_CV_UCOMP */
+#endif
+
 
 /* Define if your assembler supports the .loc discriminator sub-directive. */
 #ifndef USED_FOR_TARGET
@@ -1545,7 +1569,7 @@
 
 /* Define to 1 if you have the `getauxval' function. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_GETAUXVAL */
+#define HAVE_GETAUXVAL 1
 #endif
 
 
@@ -1582,6 +1606,12 @@
 /* Define to 1 if you have the `gettimeofday' function. */
 #ifndef USED_FOR_TARGET
 #define HAVE_GETTIMEOFDAY 1
+#endif
+
+
+/* Define to 1 if you have the `get_current_dir_name' function. */
+#ifndef USED_FOR_TARGET
+/* #undef HAVE_GET_CURRENT_DIR_NAME */
 #endif
 
 
@@ -1677,13 +1707,6 @@
 #endif
 
 
-/* Define 0/1 if your linker supports the SHF_MERGE flag with section
-   alignment > 1. */
-#ifndef USED_FOR_TARGET
-#define HAVE_LD_ALIGNED_SHF_MERGE 1
-#endif
-
-
 /* Define if your linker supports --as-needed/--no-as-needed or equivalent
    options. */
 #ifndef USED_FOR_TARGET
@@ -1741,15 +1764,15 @@
 #endif
 
 
-/* Define if your linker supports --demangle option. */
+/* Define if your linker supports -z ctf. */
 #ifndef USED_FOR_TARGET
-#define HAVE_LD_DEMANGLE 1
+/* #undef HAVE_LD_CTF */
 #endif
 
 
-/* Define 0/1 if your linker supports CIE v3 in .eh_frame. */
+/* Define if your linker supports --demangle option. */
 #ifndef USED_FOR_TARGET
-#define HAVE_LD_EH_FRAME_CIEV3 1
+#define HAVE_LD_DEMANGLE 1
 #endif
 
 
@@ -1838,12 +1861,6 @@
 #endif
 
 
-/* Define if your linker supports the *_sol2 emulations. */
-#ifndef USED_FOR_TARGET
-/* #undef HAVE_LD_SOL2_EMULATION */
-#endif
-
-
 /* Define if your linker supports -Bstatic/-Bdynamic or equivalent options. */
 #ifndef USED_FOR_TARGET
 #define HAVE_LD_STATIC_DYNAMIC 1
@@ -1853,6 +1870,12 @@
 /* Define if your linker supports --sysroot. */
 #ifndef USED_FOR_TARGET
 #define HAVE_LD_SYSROOT 1
+#endif
+
+
+/* Define to 1 if you have the <libgen.h> header file. */
+#ifndef USED_FOR_TARGET
+#define HAVE_LIBGEN_H 1
 #endif
 
 
@@ -1922,6 +1945,12 @@
 #endif
 
 
+/* Define to 1 if you have the `memrchr' function. */
+#ifndef USED_FOR_TARGET
+#define HAVE_MEMRCHR 1
+#endif
+
+
 /* Define to 1 if you have the `mmap' function. */
 #ifndef USED_FOR_TARGET
 #define HAVE_MMAP 1
@@ -1943,6 +1972,18 @@
 /* Define if read-only mmap of a plain file works. */
 #ifndef USED_FOR_TARGET
 #define HAVE_MMAP_FILE 1
+#endif
+
+
+/* Define to 1 if you have the `msync' function. */
+#ifndef USED_FOR_TARGET
+#define HAVE_MSYNC 1
+#endif
+
+
+/* Define to 1 if you have the `munmap' function. */
+#ifndef USED_FOR_TARGET
+#define HAVE_MUNMAP 1
 #endif
 
 
@@ -2001,9 +2042,15 @@
 #endif
 
 
-/* Define if the system-provided CRTs are present on Solaris. */
+/* Define to 1 if using the Solaris assembler. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_SOLARIS_CRTS */
+#define HAVE_SOLARIS_AS 0
+#endif
+
+
+/* Define to 1 if using the Solaris linker. */
+#ifndef USED_FOR_TARGET
+#define HAVE_SOLARIS_LD 0
 #endif
 
 
@@ -2063,7 +2110,7 @@
 
 /* Define to 1 if you have the <sys/auxv.h> header file. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_SYS_AUXV_H */
+#define HAVE_SYS_AUXV_H 1
 #endif
 
 
@@ -2230,7 +2277,7 @@
 
 /* Define if you have a working <zstd.h> header file. */
 #ifndef USED_FOR_TARGET
-/* #undef HAVE_ZSTD_H */
+#define HAVE_ZSTD_H 1
 #endif
 
 
@@ -2304,6 +2351,12 @@
 /* Define to 1 if ld64 supports '-macos_version_min'. */
 #ifndef USED_FOR_TARGET
 /* #undef LD64_HAS_MACOS_VERSION_MIN */
+#endif
+
+
+/* Define to 1 if ld64 supports '-no_deduplicate'. */
+#ifndef USED_FOR_TARGET
+/* #undef LD64_HAS_NO_DEDUPLICATE */
 #endif
 
 
@@ -2552,6 +2605,12 @@
 #endif
 
 
+/* Define if libatomic is built for the target. */
+#ifndef USED_FOR_TARGET
+/* #undef TARGET_PROVIDES_LIBATOMIC */
+#endif
+
+
 /* Define to 1 if you can safely include both <sys/time.h> and <time.h>. */
 #ifndef USED_FOR_TARGET
 #define TIME_WITH_SYS_TIME 1
@@ -2578,9 +2637,9 @@
 #endif
 
 
-/* Define 0/1 if your linker supports hidden thunks in linkonce sections. */
+/* Define if your linker supports AS_NEEDED in linker scripts. */
 #ifndef USED_FOR_TARGET
-/* #undef USE_HIDDEN_LINKONCE */
+#define USE_LD_AS_NEEDED_LDSCRIPT 1
 #endif
 
 
