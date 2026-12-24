@@ -107,7 +107,7 @@ typedef __int32_t	__register_t;
 #define	__HAVE___LWP_GETTCB_FAST
 #define	__HAVE___LWP_SETTCB
 
-#ifdef __LP64
+#ifdef _LP64
 #define	__HAVE_ATOMIC64_OPS
 #define	__HAVE_CPU_UAREA_ROUTINES
 #endif
