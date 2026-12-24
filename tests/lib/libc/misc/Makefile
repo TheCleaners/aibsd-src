@@ -19,6 +19,8 @@ COPTS.t_vis.c+=	-no-integrated-as -Xassembler -Av9a
 
 .if ${HAVE_LLVM_UNWIND} == "yes"
 CPPFLAGS.t_unwind_dynamic.c+=	-DHAVE_LLVM_UNWIND
+# libgcc_s before libc, the order in which C++ programs search them.
+LDADD.t_unwind_dynamic+=	-Wl,--no-as-needed -lgcc_s
 .endif
 
 .PATH:		${NETBSDSRCDIR}/common/lib/libc/misc

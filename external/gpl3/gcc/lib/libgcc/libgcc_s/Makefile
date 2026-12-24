@@ -40,6 +40,11 @@ SRCS+=		${LIB2FUNCS} ${LIB2DIVMOD} ${LIB2_EH} ${LIB2_EHASM} \
 		${LIB2ADD_HACK:T:S/.asm/.S/} \
 		${G_LIB2ADD_ST:T} ${LIB1ASMFUNCS}
 
+# libc's unwinder under the versions of GCC's libgcc_s.
+.if ${HAVE_LIBGCC_EH} == "no" && ${HAVE_LLVM_UNWIND:Uno} == "yes"
+SRCS+=		unwind_libc.S
+.endif
+
 # Find just built libgcc.a
 LIBGCCOBJDIR!=	cd ${.CURDIR}/../libgcc && ${PRINTOBJDIR}
 LDADD+=		-L${LIBGCCOBJDIR} -lgcc
@@ -82,7 +87,12 @@ libgcc.map:	${LIBGCC_S_OBJS} ${G_SHLIB_MKMAP} ${SHLIB_MAPFILES}
 			    -e 's/^%\(if\|else\|elif\|endif\|define\)/#\1/' | \
 	  		${CC} ${G_LIBGCC2_CFLAGS} ${G_INCLUDES} -E -xassembler-with-cpp -; \
 	} | ${TOOL_AWK} -f ${G_SHLIB_MKMAP} > ${.TARGET}.tmp
-.if ${HAVE_LIBGCC_EH} == "no"
+.if ${HAVE_LIBGCC_EH} == "no" && ${HAVE_LLVM_UNWIND:Uno} == "yes"
+	# The first version has to be one without symbols: see unwind_libc.S.
+	{ echo "UNWIND_IN_LIBC {"; echo "};"; cat ${.TARGET}.tmp; } \
+	    > ${.TARGET}.tmp2
+	mv ${.TARGET}.tmp2 ${.TARGET}.tmp
+.elif ${HAVE_LIBGCC_EH} == "no"
 	# Without the unwinder (libc carries it), GCC_3.3 and GCC_3.3.1
 	# would hold no symbol and vanish; programs and libstdc++ built
 	# against the unwinder in libgcc_s need them (their references,
