@@ -156,7 +156,7 @@ riscv_ipi_intr(void *arg)
 
 		ipi_process(ci, pending);
 
-		atomic_and_ulong(&ci->ci_active_ipis, pending);
+		atomic_and_ulong(&ci->ci_active_ipis, ~pending);
 	}
 
 	return 1;

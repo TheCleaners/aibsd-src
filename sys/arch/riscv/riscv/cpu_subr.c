@@ -297,7 +297,7 @@ cpu_pause(void)
 		return;
 	}
 
-	do {
+	for (;;) {
 		kcpuset_atomic_set(cpus_paused, cii);
 		do {
 			;
@@ -309,7 +309,8 @@ cpu_pause(void)
 		if (ddb_running_on_any_cpu_p())
 			continue;
 #endif
-	} while (false);
+		break;
+	}
 
 	splx(s);
 }
