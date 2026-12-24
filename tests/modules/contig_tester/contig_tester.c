@@ -571,7 +571,7 @@ served(int n, int nreq, bool same)
 	voff_t off, *offs;
 	uint64_t *sp;
 	size_t w;
-	size_t moved = 0, bad = 0, taken = 0;
+	size_t moved = 0, bad = 0, taken = 0, paged = 0;
 	int error, k, q, found = 0;
 
 	KASSERT(nreq >= 1 && nreq <= (int)__arraycount(req));
@@ -713,21 +713,50 @@ served(int n, int nreq, bool same)
 			error = req[q].error;
 	}
 
-	/* Each page of each run: elsewhere now, with what it had. */
-	rw_enter(holder->vmobjlock, RW_READER);
-	rw_enter(scratch->vmobjlock, RW_WRITER);
+	/* No longer needed, and paging in may need them. */
+	while ((pg = TAILQ_FIRST(&pinned)) != NULL) {
+		TAILQ_REMOVE(&pinned, pg, pageq.queue);
+		uvm_pagefree(pg);
+	}
+
+	/*
+	 * Each page of each run: elsewhere now, with what it had.  The
+	 * page daemon may have paged one out meanwhile, or be at it: a
+	 * page that is being written to swap is busy, and encrypted in
+	 * place until that is done.  Then wait for it and read it back;
+	 * if it is lost, a page of zeroes comes instead.
+	 */
 	for (q = 0; q < nruns; q++) {
 		for (k = 0; k < n; k++) {
+			bool out = false;
+
+			rw_enter(holder->vmobjlock, RW_WRITER);
 			pg = uvm_pagelookup(holder, offs[q * n + k]);
-			if (pg == NULL) {
-				bad++;
-				continue;
+			if (pg == NULL || (pg->flags & PG_BUSY) != 0) {
+				int npages = 1;
+
+				/* Unlocks the object; the page is busy. */
+				out = true;
+				pg = NULL;
+				if ((*holder->pgops->pgo_get)(holder,
+				    offs[q * n + k], &pg, &npages, 0,
+				    VM_PROT_READ, UVM_ADV_RANDOM,
+				    PGO_SYNCIO) != 0) {
+					bad++;
+					continue;
+				}
+				rw_enter(holder->vmobjlock, RW_WRITER);
+				uvm_page_unbusy(&pg, 1);
+				paged++;
 			}
 			pa = VM_PAGE_TO_PHYS(pg);
-			if (pa < ptoa(req[q].base) ||
+			if (out || pa < ptoa(req[q].base) ||
 			    pa >= ptoa(req[q].base + n))
 				moved++;
+			rw_enter(scratch->vmobjlock, RW_WRITER);
 			uvm_pagecopy(pg, spg);
+			rw_exit(scratch->vmobjlock);
+			rw_exit(holder->vmobjlock);
 			for (w = 0; w < PAGE_SIZE / sizeof(*sp); w++) {
 				if (sp[w] != PATTERN(offs[q * n + k]) + w) {
 					bad++;
@@ -736,14 +765,14 @@ served(int n, int nreq, bool same)
 			}
 		}
 	}
-	rw_exit(scratch->vmobjlock);
-	rw_exit(holder->vmobjlock);
 
 	timespecsub(&t1, &t0, &t1);
 	snprintf(result, sizeof(result),
-	    "%s%.0d %" PRIu64 " moved %zu bad %zu taken %zu",
+	    "%s%.0d %" PRIu64 " moved %zu bad %zu taken %zu"
+	    " paged out %zu",
 	    error == 0 ? "ok" : "", error,
-	    (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec, moved, bad, taken);
+	    (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec, moved, bad, taken,
+	    paged);
 out:
 	release();
 	if (sva != 0)	/* drops the mapping's reference */
