@@ -78,6 +78,12 @@ fillfs(const atf_tc_t *tc, const char *mp)
 		if (n == -1)
 			break;
 	}
+	/*
+	 * An NFS client sends the data later: the error may come as late
+	 * as here, but no later.
+	 */
+	if (n != -1 && FSTYPE_NFS(tc))
+		n = rump_sys_fsync(fd);
 	if (n == -1) {
 		if (errno != ENOSPC)
 			atf_tc_fail_errno("write");
