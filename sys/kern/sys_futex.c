@@ -1905,6 +1905,17 @@ release_futex(uintptr_t const uptr, lwpid_t const tid, bool const is_pi,
 		return;
 
 	/*
+	 * Marking the word hands the futex to the next owner, just as an
+	 * unlock does.  Whoever takes it must see all that the dead
+	 * thread stored under it, and our read of the entry's link must
+	 * come before the new owner's store to it.
+	 *
+	 * This membar_release matches the acquire barrier with which
+	 * user space takes the lock.
+	 */
+	membar_release();
+
+	/*
 	 * We need to handle the case where this thread owned the futex,
 	 * but it was uncontended.  In this case, there won't be any
 	 * kernel state to look up.  All we can do is mark the futex
