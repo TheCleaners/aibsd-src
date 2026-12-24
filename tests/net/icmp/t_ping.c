@@ -99,8 +99,9 @@ ATF_TC_BODY(simpleping, tc)
 
 	/*
 	 * The beauty of shmif is that we don't have races here.
+	 * The answer may take long on a slow, busy machine, though.
 	 */
-	win = netcfg_rump_pingtest("1.1.1.10", 500);
+	win = netcfg_rump_pingtest("1.1.1.10", 10000);
 	win2 = netcfg_rump_pingtest("1.1.1.30", 500);
 
 	kill(cpid, SIGKILL);

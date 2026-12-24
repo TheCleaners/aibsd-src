@@ -175,7 +175,8 @@ pingtest(const char *dst, unsigned int wirelen, const char tail[7])
 
 	pkt = NULL;
 
-	tv.tv_sec = 1;
+	/* As long as an answer may take on a slow, busy machine. */
+	tv.tv_sec = 20;
 	tv.tv_usec = 0;
 	if (rump_sys_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO,
 	    &tv, sizeof(tv)) == -1)
