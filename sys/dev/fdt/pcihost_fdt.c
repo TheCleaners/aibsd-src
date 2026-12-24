@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD: pcihost_fdt.c,v 1.1 2026/09/20 11:00:34 skrll Exp $"
 #include <machine/cpu.h>
 
 #include <dev/pci/pcireg.h>
+#include <dev/pci/pcidevs.h>
 #include <dev/pci/pcivar.h>
 #include <dev/pci/pciconf.h>
 
@@ -480,6 +481,44 @@ pcihost_conf_interrupt(void *v, int bus, int dev, int ipin, int swiz, int *iline
 {
 }
 
+/*
+ * The root bus's device that leads to the given bus: interrupt-map
+ * describes only the slots of the root bus.  pa_intrpin is the pin there,
+ * since the PCI code swizzles it at each bridge.
+ */
+static bool
+pcihost_root_slot(struct pcihost_softc *sc, pci_chipset_tag_t pc, u_int bus,
+    u_int *devp, u_int *funcp)
+{
+	const u_int root = sc->sc_bus_min;
+
+	for (u_int dev = 0; dev < 32; dev++) {
+		u_int nfunc = 1;
+
+		for (u_int func = 0; func < nfunc; func++) {
+			const pcitag_t tag = pci_make_tag(pc, root, dev, func);
+			pcireg_t reg = pci_conf_read(pc, tag, PCI_ID_REG);
+
+			if (PCI_VENDOR(reg) == PCI_VENDOR_INVALID ||
+			    PCI_VENDOR(reg) == 0)
+				continue;
+			reg = pci_conf_read(pc, tag, PCI_BHLC_REG);
+			if (func == 0 && PCI_HDRTYPE_MULTIFN(reg))
+				nfunc = 8;
+			if (PCI_HDRTYPE_TYPE(reg) != PCI_HDRTYPE_PPB)
+				continue;
+			reg = pci_conf_read(pc, tag, PCI_BRIDGE_BUS_REG);
+			if (bus >= PCI_BRIDGE_BUS_NUM_SECONDARY(reg) &&
+			    bus <= PCI_BRIDGE_BUS_NUM_SUBORDINATE(reg)) {
+				*devp = dev;
+				*funcp = func;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 static int
 pcihost_intr_map(const struct pci_attach_args *pa, pci_intr_handle_t *ih)
 {
@@ -489,9 +528,16 @@ pcihost_intr_map(const struct pci_attach_args *pa, pci_intr_handle_t *ih)
 	int imaplen, imasklen;
 	u_int match[4];
 	int index;
+	u_int bus = pa->pa_bus, dev = pa->pa_device, func = pa->pa_function;
 
 	if (pa->pa_intrpin == 0)
 		return EINVAL;
+
+	if (bus != sc->sc_bus_min) {
+		if (!pcihost_root_slot(sc, pa->pa_pc, bus, &dev, &func))
+			return EINVAL;
+		bus = sc->sc_bus_min;
+	}
 
 	imap = fdtbus_get_prop(sc->sc_phandle, "interrupt-map", &imaplen);
 	imask = fdtbus_get_prop(sc->sc_phandle, "interrupt-map-mask", &imasklen);
@@ -500,9 +546,9 @@ pcihost_intr_map(const struct pci_attach_args *pa, pci_intr_handle_t *ih)
 
 	/* Convert attach args to specifier */
 	match[0] = htobe32(
-			__SHIFTIN(pa->pa_bus, PHYS_HI_BUS) |
-			__SHIFTIN(pa->pa_device, PHYS_HI_DEVICE) |
-			__SHIFTIN(pa->pa_function, PHYS_HI_FUNCTION)
+			__SHIFTIN(bus, PHYS_HI_BUS) |
+			__SHIFTIN(dev, PHYS_HI_DEVICE) |
+			__SHIFTIN(func, PHYS_HI_FUNCTION)
 		   ) & imask[0];
 	match[1] = htobe32(0) & imask[1];
 	match[2] = htobe32(0) & imask[2];
