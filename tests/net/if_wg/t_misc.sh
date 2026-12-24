@@ -64,7 +64,7 @@ wg_rekey_body()
 	local ip_wg_peer=10.0.0.2
 	local port=51820
 	local rekey_after_time=3
-	local latest_handshake=
+	local latest_handshake= cur= start= sock=
 
 	setup_servers
 
@@ -96,21 +96,46 @@ wg_rekey_body()
 
 	export RUMP_SERVER=$SOCK_LOCAL
 
-	echo ping1time=$(date)
-	$ping $ip_wg_peer
+	# No reinitiation is performed before rekey_after_time.  A slow
+	# machine may need longer than that for the two pings; only then
+	# try again with twice the time.
+	while :; do
+		start=$(date +%s)
+		echo ping1time=$(date)
+		$ping $ip_wg_peer
+		# When trying again: the ping starts a new handshake.
+		[ -n "$latest_handshake" ] &&
+		    wait_for_new_handshake "$latest_handshake"
 
-	latest_handshake=$($HIJACKING wgconfig wg0 show peer peer0 \
-	    | awk -F ': ' '/latest-handshake/ {print $2;}')
-	$DEBUG && echo handshake1=$latest_handshake
+		latest_handshake=$($HIJACKING wgconfig wg0 show peer peer0 \
+		    | awk -F ': ' '/latest-handshake/ {print $2;}')
+		$DEBUG && echo handshake1=$latest_handshake
 
-	sleep 1
+		sleep 1
 
-	echo ping2time=$(date)
-	$ping $ip_wg_peer
+		echo ping2time=$(date)
+		$ping $ip_wg_peer
 
-	# No reinitiation is performed
-	atf_check -s exit:0 -o match:"$latest_handshake" \
-	    $HIJACKING wgconfig wg0 show peer peer0
+		cur=$($HIJACKING wgconfig wg0 show peer peer0 \
+		    | awk -F ': ' '/latest-handshake/ {print $2;}')
+		[ -n "$cur" ] || atf_fail "no handshake"
+		[ "$cur" = "$latest_handshake" ] && break
+
+		if [ $(($(date +%s) - start)) -lt $rekey_after_time ]; then
+			atf_fail "reinitiation before $rekey_after_time sec."
+		fi
+		if [ $rekey_after_time -gt 60 ]; then
+			atf_fail "two pings took over $rekey_after_time sec."
+		fi
+		latest_handshake=$cur
+		rekey_after_time=$((rekey_after_time * 2))
+		for sock in $SOCK_PEER $SOCK_LOCAL; do
+			export RUMP_SERVER=$sock
+			atf_check -s exit:0 -o ignore rump.sysctl -w \
+			    net.wg.rekey_after_time=$rekey_after_time
+		done
+		sleep $rekey_after_time
+	done
 
 	# Wait for a reinitiation to be performed
 	sleep $rekey_after_time
