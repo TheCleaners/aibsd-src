@@ -92,32 +92,30 @@ extra_header_fields:
 	// Section table
 section_table:
 	/*
-	 * The EFI application loader requires a relocation section
-	 * because EFI applications must be relocatable.  This is a
-	 * dummy section as far as we are concerned.
+	 * Code and data apart: firmware may map code read-only, and
+	 * _relocate writes to the data.
 	 */
-	.ascii	".reloc\0\0"
-	.long	0
-	.long	0
-	.long	0				// SizeOfRawData
-	.long	0				// PointerToRawData
+	.ascii	".text\0\0\0"
+	.long	_data - _start			// VirtualSize
+	.long	_start - ImageBase		// VirtualAddress
+	.long	_data - _start			// SizeOfRawData
+	.long	_start - ImageBase		// PointerToRawData
 	.long	0				// PointerToRelocations
 	.long	0				// PointerToLineNumbers
 	.short	0				// NumberOfRelocations
 	.short	0				// NumberOfLineNumbers
-	.long	0x42100040			// Characteristics (section flags)
+	.long	0x60000020			// code, execute, read
 
-	.ascii	".text\0\0\0"
-	.long	_edata - _start			// VirtualSize
-	.long	_start - ImageBase		// VirtualAddress
-	.long	_edata - _start			// SizeOfRawData
-	.long	_start - ImageBase		// PointerToRawData
-
-	.long	0				// PointerToRelocations (0 for executables)
-	.long	0				// PointerToLineNumbers (0 for executables)
-	.short	0				// NumberOfRelocations  (0 for executables)
-	.short	0				// NumberOfLineNumbers  (0 for executables)
-	.long	0xe0500020			// Characteristics (section flags)
+	.ascii	".data\0\0\0"
+	.long	_data_size			// VirtualSize
+	.long	_data - ImageBase		// VirtualAddress
+	.long	_data_size			// SizeOfRawData
+	.long	_data - ImageBase		// PointerToRawData
+	.long	0				// PointerToRelocations
+	.long	0				// PointerToLineNumbers
+	.short	0				// NumberOfRelocations
+	.short	0				// NumberOfLineNumbers
+	.long	0xc0000040			// initialized data, read, write
 
 	.align	12
 	.globl _start

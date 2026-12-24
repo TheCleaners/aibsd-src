@@ -36,11 +36,32 @@
 
 typedef void (*riscv_kernel_entry_t)(register_t, register_t);
 
-static uint32_t
+/*
+ * RISCV_EFI_BOOT_PROTOCOL (RISC-V UEFI Protocol Specification): the hart
+ * the loader runs on.  The boot-hartid property of /chosen is its older
+ * form.
+ */
+struct riscv_efi_boot_protocol {
+	UINT64 Revision;
+	EFI_STATUS (EFIAPI *GetBootHartId)(struct riscv_efi_boot_protocol *,
+	    UINTN *);
+};
+static EFI_GUID RiscvBootProtocolGuid = {
+	0xccd15fec, 0x6f73, 0x4eec,
+	{ 0x83, 0x95, 0x3e, 0x69, 0xe4, 0xb9, 0x40, 0xbf }
+};
+
+static UINTN efi_boot_hartid;
+static bool efi_boot_hartid_valid;
+
+static register_t
 efi_fdt_get_boot_hartid(void)
 {
 	const int chosen = fdt_path_offset(efi_fdt_data(), "/chosen");
 	const uint32_t *data;
+
+	if (efi_boot_hartid_valid)
+		return efi_boot_hartid;
 
 	data = fdt_getprop(efi_fdt_data(), chosen, "boot-hartid", NULL);
 	if (data == NULL) {
@@ -62,7 +83,18 @@ efi_boot_kernel(u_long marks[MARK_MAX])
 	hart_id = efi_fdt_get_boot_hartid();
 	fdt_start = (register_t)efi_fdt_data();
 
-	asm volatile("fence rw,rw; fence.i" ::: "memory");
+	/*
+	 * The kernel starts with paging and interrupts off.  The firmware
+	 * maps memory one to one, so this code goes on where it is, but
+	 * may not let data pages, where the kernel is, be executed.
+	 */
+	asm volatile(
+	    "csrci	sstatus, 2\n\t"		/* SR_SIE */
+	    "csrw	sie, zero\n\t"
+	    "fence	rw, rw\n\t"
+	    "csrw	satp, zero\n\t"
+	    "sfence.vma\n\t"
+	    "fence.i" ::: "memory");
 
 	entry_fn(hart_id, fdt_start);
 }
@@ -80,5 +112,16 @@ efi_dcache_flush(u_long start, u_long size)
 int
 efi_md_prepare_boot(const char *fname, const char *args, u_long *marks)
 {
+	struct riscv_efi_boot_protocol *proto;
+	EFI_STATUS status;
+
+	/* Now, as the protocols end with the boot services. */
+	status = LibLocateProtocol(&RiscvBootProtocolGuid, (void **)&proto);
+	if (!EFI_ERROR(status)) {
+		status = uefi_call_wrapper(proto->GetBootHartId, 2, proto,
+		    &efi_boot_hartid);
+		efi_boot_hartid_valid = !EFI_ERROR(status);
+	}
+
 	return 0;
 }

@@ -620,6 +620,13 @@ efi_fdt_prepare_boot(const char *fname, const char *args, u_long *marks)
 		return EINVAL;
 	}
 
+	/* The kernels started here find their devices in it. */
+	if (efi_fdt_size() == 0) {
+		printf("boot: the firmware has no device tree; "
+		    "load one with the dtb command\n");
+		return ENOENT;
+	}
+
 	if (efi_fdt_size() > 0) {
 		/*
 		 * Load the rndseed as late as possible -- after we

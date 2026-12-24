@@ -54,7 +54,7 @@ SECTIONS
   .rela.plt : { *(.rela.plt) }
   .rela.got : { *(.rela.got) }
   .rela.data : { *(.rela.data) *(.rela.data*) }
-  . = ALIGN(512);
+  . = ALIGN(4096);	/* SizeOfImage is in SectionAlignment units */
   _edata = .;
   _data_size = . - _data;
 
