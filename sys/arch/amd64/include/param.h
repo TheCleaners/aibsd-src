@@ -81,7 +81,7 @@
 #define	UPAGES		\
 	(UPAGES_PCB + UPAGES_RED + UPAGES_STACK + UPAGES_SVS + UPAGES_KxSAN)
 
-#ifndef _STANDALONE
+#if !defined(_STANDALONE) && !defined(__ASSEMBLER__)
 #if defined(KASAN) || defined(KMSAN)
 __CTASSERT(UPAGES == 8);
 #elif defined(SVS)
@@ -89,7 +89,7 @@ __CTASSERT(UPAGES == 6);
 #else
 __CTASSERT(UPAGES == 5);
 #endif
-#endif	/* _STANDALONE */
+#endif	/* !_STANDALONE && !__ASSEMBLER__ */
 #define	USPACE		(UPAGES * NBPG)	/* total size of u-area */
 
 #ifndef MSGBUFSIZE
