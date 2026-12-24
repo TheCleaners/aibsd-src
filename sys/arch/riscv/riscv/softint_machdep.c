@@ -59,8 +59,6 @@ __RCSID("$NetBSD: softint_machdep.c,v 1.3 2023/05/07 12:41:49 skrll Exp $");
  */
 #define	SOFTIPLMASK(ipl) ((0x0f << (ipl)) & 0x0f)
 
-void softint_switch(lwp_t *, int);
-
 void
 softint_trigger(uintptr_t mask)
 {

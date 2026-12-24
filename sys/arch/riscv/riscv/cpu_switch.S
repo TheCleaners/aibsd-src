@@ -130,12 +130,23 @@ ENTRY_NP(lwp_trampoline)
 END(lwp_trampoline)
 
 
+#ifdef __HAVE_FAST_SOFTINTS
+/*
+ * A soft interrupt blocked, and mi_switch() went back to the LWP that it had
+ * interrupted: cpu_switchto() has loaded what cpu_fast_switchto() left in the
+ * trapframe, and dropped that.  We're at IPL_SCHED.
+ *	s1 = the interrupted LWP's sstatus
+ */
 ENTRY_NP(cpu_fast_switchto_cleanup)
-//	PTR_L	t0, L_CPU(tp)		// Get curcpu()
-//	INT_L	t1, CI_MTX_COUNT(t0)	// get mutex count
-//	addi	t1, t1, 1		// increment mutex count
-//	INT_S	t1, CI_MTX_COUNT(t0)	// save it
-	mv	ra, a1			// Restore real RA
+	PTR_L	t0, L_CPU(tp)		// get curcpu()
+	INT_L	t1, CI_MTX_COUNT(t0)	// mi_switch() left it at -1
+	addi	t1, t1, 1
+	INT_S	t1, CI_MTX_COUNT(t0)
+
+	csrw	sstatus, s1		// as it was
+	REG_L	ra, CALLFRAME_RA(sp)	// return to softint_deliver
+	REG_L	s1, CALLFRAME_S1(sp)
+	addi	sp, sp, CALLFRAME_SIZ
 #if IPL_SCHED != IPL_HIGH
 	tail	_C_LABEL(splhigh)	// go back to IPL HIGH
 #else
@@ -146,35 +157,40 @@ END(cpu_fast_switchto_cleanup)
 
 /*
  * void
- * cpu_fast_switchto(struct lwp *, int s);
+ * cpu_fast_switchto(struct lwp *softlwp, int ipl);
+ *
+ * Run the soft interrupt LWP on its own stack, on top of curlwp, which stays
+ * where it is until that returns or blocks.  Called at IPL_HIGH, and from the
+ * end of an interrupt also with interrupts disabled in sstatus.
  */
 ENTRY_NP(cpu_fast_switchto)
 	addi	sp, sp, -(TF_LEN + CALLFRAME_SIZ)
-	REG_S	a0, (TF_LEN + CALLFRAME_S0)(sp)
+	REG_S	s1, (TF_LEN + CALLFRAME_S1)(sp)
 	REG_S	ra, (TF_LEN + CALLFRAME_RA)(sp)
 
+	csrr	s1, sstatus		// for the way back, either one
 	PTR_LA	t2, _C_LABEL(cpu_fast_switchto_cleanup)
 
-	REG_S	t2, TF_RA(sp)		// return to someplace else
-	REG_S	s0, TF_S0(sp)		// save callee saved register
-	REG_S	s1, TF_S1(sp)		// save callee saved register
-	REG_S	s2, TF_S2(sp)		// save callee saved register
-	REG_S	s3, TF_S3(sp)		// save callee saved register
-	REG_S	s4, TF_S4(sp)		// save callee saved register
-	REG_S	s5, TF_S5(sp)		// save callee saved register
-	REG_S	s6, TF_S6(sp)		// save callee saved register
-	REG_S	s7, TF_S7(sp)		// save callee saved register
-	REG_S	s8, TF_S8(sp)		// save callee saved register
-	REG_S	s9, TF_S9(sp)		// save callee saved register
-	REG_S	s10, TF_S10(sp)		// save callee saved register
-	REG_S	s11, TF_S11(sp)		// save callee saved register
-	csrr	t4, sstatus		// get status register (for intr state)
-	REG_S	t4, TF_SR(sp)		// save it
+	// What cpu_switchto() loads if the soft interrupt blocks.
+	REG_S	t2, TF_RA(sp)
+	REG_S	s0, TF_S0(sp)
+	REG_S	s1, TF_S1(sp)
+	REG_S	s2, TF_S2(sp)
+	REG_S	s3, TF_S3(sp)
+	REG_S	s4, TF_S4(sp)
+	REG_S	s5, TF_S5(sp)
+	REG_S	s6, TF_S6(sp)
+	REG_S	s7, TF_S7(sp)
+	REG_S	s8, TF_S8(sp)
+	REG_S	s9, TF_S9(sp)
+	REG_S	s10, TF_S10(sp)
+	REG_S	s11, TF_S11(sp)
+	REG_S	s1, TF_SR(sp)
 
-	mv	s0, tp			// remember curlwp
-	mv	s1, sp			// remember kernel stack
+	mv	s2, tp			// remember curlwp
 
-	csrrci	t0, sstatus, SR_SIE	// disable interrupts
+	li	t0, SR_SIE | SR_SUM | SR_FS
+	csrc	sstatus, t0		// disable interrupts, user access, FP
 	PTR_L	t1, L_CPU(tp)		// get curcpu()
 
 	PTR_S	sp, L_MD_KTF(tp)	// save trapframe ptr in oldlwp
@@ -188,30 +204,32 @@ ENTRY_NP(cpu_fast_switchto)
 	 * need not participate in the protocol with mutex_vector_enter
 	 * barriers here.
 	 */
-	PTR_L	sp, L_MD_KTF(tp)	// switch to its stack
-#ifdef __HAVE_FAST_SOFTINTS
-	csrw	sstatus, t0		// reenable interrupts
+	/*
+	 * Start at the top of its stack each time.  L_MD_KTF isn't that: it
+	 * is where the LWP was when it blocked the last time.
+	 */
+	PTR_L	sp, L_MD_UTF(tp)
+	csrsi	sstatus, SR_SIE		// enable interrupts
+
+	mv	a0, s2			// the interrupted LWP; a1 is the IPL
 	call	_C_LABEL(softint_dispatch)
-	csrrci	t0, sstatus, SR_SIE	// disable interrupts
-#endif	/* __HAVE_FAST_SOFTINTS */
+
+	csrci	sstatus, SR_SIE		// disable interrupts
 	PTR_L	t1, L_CPU(tp)		// get curcpu() again
-	mv	tp, s0			// return to pinned lwp
+	mv	tp, s2			// return to pinned lwp
 	fence	w,w			// for mutex_enter; see cpu_switchto
 	PTR_S	tp, CI_CURLWP(t1)	// restore curlwp
 	fence	w,r			// for mutex_enter; see cpu_switchto
-	csrw	sstatus, t0		// reenable interrupts
-	mv	sp, s1			// restore stack pointer
+	PTR_L	sp, L_MD_KTF(tp)	// and its stack
+	csrw	sstatus, s1		// as it was
 
-	REG_L	ra, TF_RA(sp)		// get return address
-	REG_L	s0, TF_S0(sp)		// restore register we used
-	REG_L	s1, TF_S1(sp)		// restore register we used
-
-	REG_L	a0, (TF_LEN + CALLFRAME_S0)(sp)	// Pass the softlwp
-	REG_L	a1, (TF_LEN + CALLFRAME_RA)(sp)	// Pass the real RA
-
-	addi	sp, sp, TF_LEN+CALLFRAME_SIZ	// drop trapframe/callframe
-	ret				// return
+	REG_L	s2, TF_S2(sp)
+	REG_L	s1, (TF_LEN + CALLFRAME_S1)(sp)
+	REG_L	ra, (TF_LEN + CALLFRAME_RA)(sp)
+	addi	sp, sp, TF_LEN + CALLFRAME_SIZ
+	ret
 END(cpu_fast_switchto)
+#endif	/* __HAVE_FAST_SOFTINTS */
 
 
 /*

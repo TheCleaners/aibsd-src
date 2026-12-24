@@ -92,9 +92,7 @@ typedef __int32_t	__register_t;
 #define	__HAVE_CPU_LWP_USER_SP
 #define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_CPU_LWP_SETPRIVATE
-#if 0
-#define	__HAVE_FAST_SOFTINTS		// Not yet
-#endif
+#define	__HAVE_FAST_SOFTINTS
 #define	__HAVE_MM_MD_DIRECT_MAPPED_PHYS
 #define	__HAVE_MM_MD_KERNACC
 #define	__HAVE_NEW_STYLE_BUS_H

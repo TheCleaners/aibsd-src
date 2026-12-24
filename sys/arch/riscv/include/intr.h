@@ -111,7 +111,7 @@ typedef struct {
 
 #ifdef _KERNEL
 
-#if defined(MULTIPROCESSOR) && defined(__HAVE_FAST_SOFTINTS)
+#if 0 /* not yet: softint_deliver() has to call kpreempt() */
 #define __HAVE_PREEMPTION	1
 #define SOFTINT_KPREEMPT	(SOFTINT_COUNT+0)
 #endif

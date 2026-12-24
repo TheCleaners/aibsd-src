@@ -213,16 +213,6 @@ void	cpu_boot_secondary_processors(void);
 
 #define CPU_INFO_CURPMAP(ci)	(curlwp->l_proc->p_vmspace->vm_map.pmap)
 
-static inline void
-cpu_dosoftints(void)
-{
-	extern void dosoftints(void);
-	struct cpu_info * const ci = curcpu();
-	if (ci->ci_intr_depth == 0
-	    && (ci->ci_data.cpu_softints >> ci->ci_cpl) > 0)
-		dosoftints();
-}
-
 static inline bool
 cpu_intr_p(void)
 {
