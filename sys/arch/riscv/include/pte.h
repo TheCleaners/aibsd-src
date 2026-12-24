@@ -298,6 +298,20 @@ pte_set(pt_entry_t *ptep, pt_entry_t pte)
 	*ptep = pte;
 }
 
+/*
+ * With Svadu the hardware sets PTE_A and PTE_D by itself, at any time.
+ */
+#define	pte_exchange	pte_exchange
+static inline pt_entry_t
+pte_exchange(pt_entry_t *ptep, pt_entry_t pte)
+{
+#ifdef _LP64
+	return atomic_swap_64(ptep, pte);
+#else
+	return atomic_swap_32(ptep, pte);
+#endif
+}
+
 static inline pd_entry_t
 pte_invalid_pde(void)
 {

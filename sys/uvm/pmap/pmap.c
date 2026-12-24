@@ -467,6 +467,45 @@ pmap_page_set_attributes(struct vm_page_md *mdpg, u_long set_attributes)
 #endif
 }
 
+/*
+ * Change a PTE and return what it was.  Where the hardware sets bits in PTEs
+ * by itself, a port defines pte_exchange(), and it is atomic.
+ */
+static inline pt_entry_t
+pmap_pte_exchange(pt_entry_t *ptep, pt_entry_t npte)
+{
+#ifdef pte_exchange
+	return pte_exchange(ptep, npte);
+#else
+	const pt_entry_t opte = atomic_load_relaxed(ptep);
+
+	pte_set(ptep, npte);
+	return opte;
+#endif
+}
+
+/*
+ * Change a PTE that was looked at before, when it was "seen".  If the page
+ * has been written since, only the PTE knew.
+ */
+static inline void
+pmap_pte_replace(pt_entry_t *ptep, pt_entry_t npte, pt_entry_t seen)
+{
+#ifdef pte_exchange
+	const pt_entry_t opte = pte_exchange(ptep, npte);
+
+	if (!pte_valid_p(opte) || !pte_modified_p(opte) ||
+	    (pte_valid_p(seen) && pte_modified_p(seen)))
+		return;
+
+	struct vm_page * const pg = PHYS_TO_VM_PAGE(pte_to_paddr(opte));
+	if (pg != NULL)
+		pmap_page_set_attributes(VM_PAGE_TO_MD(pg), VM_PAGEMD_MODIFIED);
+#else
+	pte_set(ptep, npte);
+#endif
+}
+
 static void
 pmap_page_syncicache(struct vm_page *pg)
 {
@@ -1104,14 +1143,13 @@ pmap_page_remove(struct vm_page_md *mdpg)
 			pmap->pm_stats.wired_count--;
 		pmap->pm_stats.resident_count--;
 
+		pmap_tlb_miss_lock_enter();
+		const pt_entry_t rpte = pte_nv_entry(is_kernel_pmap_p);
+		pte = pmap_pte_exchange(ptep, rpte);
 		if (pte_modified_p(pte))
 			attrs |= VM_PAGEMD_MODIFIED;
 		if (pte_referenced_p(pte))
 			attrs |= VM_PAGEMD_REFERENCED;
-
-		pmap_tlb_miss_lock_enter();
-		const pt_entry_t rpte = pte_nv_entry(is_kernel_pmap_p);
-		pte_set(ptep, rpte);
 		if (__predict_true(!(pmap->pm_flags & PMAP_DEFERRED_ACTIVATE))) {
 			/*
 			 * Flush the TLB for the given address.
@@ -1209,7 +1247,7 @@ pmap_pte_remove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 			pmap_remove_pv(pmap, sva, pg, pte_modified_p(pte));
 		}
 		pmap_tlb_miss_lock_enter();
-		pte_set(ptep, npte);
+		pmap_pte_replace(ptep, npte, pte);
 		if (__predict_true(!(pmap->pm_flags & PMAP_DEFERRED_ACTIVATE))) {
 			/*
 			 * Flush the TLB for the given address.
@@ -1368,7 +1406,7 @@ pmap_pte_protect(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 		pt_entry_t npte = pte_prot_downgrade(opte, prot);
 		if (atomic_load_relaxed(ptep) != npte) {
 			pmap_tlb_miss_lock_enter();
-			pte_set(ptep, npte);
+			pmap_pte_replace(ptep, npte, opte);
 			/*
 			 * Update the TLB if needed.
 			 */
@@ -1620,7 +1658,8 @@ pmap_enter(pmap_t pmap, vaddr_t va, paddr_t pa, vm_prot_t prot, u_int flags)
 	if (nunc != ounc) {
 		if (resident && !remap) {
 			pmap_tlb_miss_lock_enter();
-			pte_set(ptep, pte_nv_entry(is_kernel_pmap_p));
+			pmap_pte_replace(ptep, pte_nv_entry(is_kernel_pmap_p),
+			    pte_nv_entry(is_kernel_pmap_p));
 			pmap_tlb_invalidate_addr(pmap, va);
 			pmap_tlb_miss_lock_exit();
 		}
@@ -1628,7 +1667,8 @@ pmap_enter(pmap_t pmap, vaddr_t va, paddr_t pa, vm_prot_t prot, u_int flags)
 	}
 
 	pmap_tlb_miss_lock_enter();
-	pte_set(ptep, npte);
+	/* The new entry may not have the old one's modified bit.  */
+	pmap_pte_replace(ptep, npte, pte_nv_entry(is_kernel_pmap_p));
 	pmap_tlb_update_addr(pmap, va, npte, update_flags);
 	pmap_tlb_miss_lock_exit();
 	kpreempt_enable();
@@ -1876,7 +1916,7 @@ pmap_unwire(pmap_t pmap, vaddr_t va)
 
 	if (pte_wired_p(pte)) {
 		pmap_tlb_miss_lock_enter();
-		pte_set(ptep, pte_unwire_entry(pte));
+		pmap_pte_replace(ptep, pte_unwire_entry(pte), pte);
 		pmap_tlb_miss_lock_exit();
 		pmap->pm_stats.wired_count--;
 	}
@@ -2017,10 +2057,14 @@ pmap_clear_attribute(struct vm_page *pg,
 		KASSERT(pte_valid_p(npte));
 		const uintptr_t gen = VM_PAGEMD_PVLIST_UNLOCK(mdpg);
 		pmap_tlb_miss_lock_enter();
-		pte_set(ptep, npte);
+		opte = pmap_pte_exchange(ptep, npte);
 		pmap_tlb_invalidate_addr(pmap, va);
 		pmap_tlb_miss_lock_exit();
 	        pmap_shootdown(pmap);
+		/* Clearing one attribute must not lose the other.  */
+		if (ops->pcao_attribute == VM_PAGEMD_REFERENCED &&
+		    pte_modified_p(opte) && !pte_modified_p(npte))
+			pmap_page_set_attributes(mdpg, VM_PAGEMD_MODIFIED);
 		if (__predict_false(gen != VM_PAGEMD_PVLIST_READLOCK(mdpg))) {
 			/*
 			 * The list changed!  So restart from the beginning.
