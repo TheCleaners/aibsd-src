@@ -366,21 +366,21 @@ void
 generic_bs_barrier(void *t, bus_space_handle_t bsh, bus_size_t offset,
     bus_size_t len, int flags)
 {
-#if 0
-	flags &= BUS_SPACE_BARRIER_READ|BUS_SPACE_BARRIER_WRITE;
-
-	switch (flags) {
+	/*
+	 * Both memory and I/O: prefetchable space can be mapped as either.
+	 * The sets are those that bus_space(9) promises.
+	 */
+	switch (flags & (BUS_SPACE_BARRIER_READ | BUS_SPACE_BARRIER_WRITE)) {
 	case BUS_SPACE_BARRIER_READ:
-		dmb(ishld);
+		asm volatile("fence ir,iorw" ::: "memory");
 		break;
 	case BUS_SPACE_BARRIER_WRITE:
-		dmb(ishst);
+		asm volatile("fence iorw,ow" ::: "memory");
 		break;
-	case BUS_SPACE_BARRIER_READ|BUS_SPACE_BARRIER_WRITE:
-		dmb(ish);
+	case BUS_SPACE_BARRIER_READ | BUS_SPACE_BARRIER_WRITE:
+		asm volatile("fence iorw,iorw" ::: "memory");
 		break;
 	}
-#endif
 }
 
 void *
