@@ -15,7 +15,8 @@ x*y+z is computed exactly with fractions.Fraction and rounded to
 binary64 (fma) and binary32 (fmaf) in each of the four rounding modes,
 subnormals and overflow included.  Inputs are finite: random operands
 over a wide exponent range, near-total cancellation (z close to -x*y),
-exact zero results, tiny (subnormal) results and overflowing ones.
+exact zero results, tiny (subnormal) results, overflowing ones, and
+sums just beside halfway between two results.
 Deterministic for a given seed.
 """
 
@@ -128,6 +129,26 @@ def cases(fmt, rng):
         y = rnd(fmt, rng, fmt.emax // 2 - 2, fmt.emax // 2 + 1)
         z = rnd(fmt, rng, fmt.emax - 3, fmt.emax)
         out.append((x, y, z))
+    for k in range(N // 3):    # just beside halfway between two results
+        # x*y is half a unit of z's last place, off by less than a wider
+        # format shows; every other case has a subnormal z
+        while True:
+            x = rnd(fmt, rng, 0, 0)
+            y = to_fmt(fmt, 1 / x)
+            d = Fraction(x) * Fraction(y) - 1
+            if d != 0 and abs(d) < Fraction(1, 2 ** (fmt.p + 5)):
+                break
+        if k % 2:
+            m = rng.getrandbits(fmt.p - 1) | 1
+            z = to_fmt(fmt, float(m * Fraction(2) ** (fmt.emin - fmt.p + 1)))
+            e = fmt.emin - fmt.p
+        else:
+            z = abs(rnd(fmt, rng, -20, 20))
+            e = ilog2(Fraction(z)) - fmt.p
+        h = e // 2
+        x = to_fmt(fmt, x * 2.0 ** h)
+        y = to_fmt(fmt, y * 2.0 ** (e - h) * rng.choice((1, -1)))
+        out.append((x, y, z * rng.choice((1, -1))))
     for x, y in ((1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (-0.0, -0.0)):
         for z in (0.0, -0.0):
             out.append((x, y, z))
