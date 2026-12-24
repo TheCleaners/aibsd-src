@@ -111,11 +111,14 @@ struct pmap_md {
 	paddr_t md_ppn;
 };
 
+/* Let no hart fetch instructions that are older than our stores. */
+void	riscv_icache_sync_all(void);
+
 #define	PMAP_NEED_PROCWR
 static inline void
 pmap_procwr(struct proc *p, vaddr_t va, vsize_t len)
 {
-	__asm __volatile("fence\trw,rw; fence.i" ::: "memory");
+	riscv_icache_sync_all();
 }
 
 
@@ -215,7 +218,11 @@ pmap_md_tlb_check_entry(void *ctx, vaddr_t va, tlb_asid_t asid, pt_entry_t pte)
 static inline void
 pmap_md_page_syncicache(struct vm_page_md *mdpg, const kcpuset_t *onproc)
 {
-	__asm __volatile("fence\trw,rw; fence.i" ::: "memory");
+	/*
+	 * Not only those of onproc: a thread can go to another hart, and
+	 * nothing there would tell that its instructions are stale.
+	 */
+	riscv_icache_sync_all();
 }
 
 /*

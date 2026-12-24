@@ -380,3 +380,22 @@ set_cpufuncs(void)
 	return 0;
 }
 
+/*
+ * fence.i orders the fetches of the hart that runs it only.  The firmware
+ * runs it on the others, on all that there are if the base is -1.  It does
+ * so also if they have interrupts disabled.
+ */
+void
+riscv_icache_sync_all(void)
+{
+
+	asm volatile("fence rw,rw; fence.i" ::: "memory");
+#ifdef MULTIPROCESSOR
+	if (ncpu > 1) {
+		const struct sbiret sbiret = sbi_remote_fence_i(0, -1UL);
+
+		KASSERTMSG(sbiret.error == SBI_SUCCESS, "error %ld",
+		    sbiret.error);
+	}
+#endif
+}
