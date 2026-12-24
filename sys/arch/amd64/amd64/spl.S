@@ -261,8 +261,14 @@ IDTVEC(resume_preempt)
 	CLI(ax)
 	jmp	*%r13			/* back to Xdoreti */
 1:
-	call	_C_LABEL(preempt)	/* from user */
+	/*
+	 * From user: post an AST.  Xdoreti then goes through userret(),
+	 * which preempts, and looks at what was posted to the LWP while
+	 * it was off the CPU.
+	 */
 	CLI(ax)
+	movq	CPUVAR(CURLWP),%r14
+	movl	$1,L_MD_ASTPENDING(%r14)
 	jmp	*%r13			/* back to Xdoreti */
 IDTVEC_END(resume_preempt)
 

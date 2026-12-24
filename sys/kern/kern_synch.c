@@ -489,6 +489,15 @@ kpreempt(uintptr_t where)
 		spc_lock(l->l_cpu);
 		mi_switch(l);
 		l->l_nopreempt++;
+
+		/*
+		 * lwp_need_userret() posts no AST to an LWP that is off
+		 * the CPU, as that one has yet to pass userret().  This
+		 * one may have been preempted behind the check there.
+		 */
+		if ((atomic_load_relaxed(&l->l_flag) & LW_USERRET) != 0) {
+			cpu_signotify(l);
+		}
 		splx(s);
 
 		/* Take care of any MD cleanup. */

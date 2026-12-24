@@ -1808,7 +1808,8 @@ lwp_need_userret(struct lwp *l)
 
 	/*
 	 * If the LWP is in any state other than LSONPROC, we know that it
-	 * is executing in-kernel and will hit userret() on the way out. 
+	 * is executing in-kernel and will hit userret() on the way out,
+	 * or, if it was preempted there, kpreempt() will post the AST.
 	 *
 	 * If the LWP is curlwp, then we know we'll be back out to userspace
 	 * soon (can't be called from a hardware interrupt here).

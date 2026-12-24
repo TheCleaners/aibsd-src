@@ -21,6 +21,7 @@ TESTS_C+=	t_fdpass
 TESTS_C+=	t_fdrestart
 .endif
 TESTS_C+=	t_kauth_pr_47598
+TESTS_C+=	t_kpreempt
 TESTS_C+=	t_ksem
 TESTS_C+=	t_lock
 TESTS_C+=	t_lockf
