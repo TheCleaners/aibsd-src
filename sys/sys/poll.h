@@ -52,6 +52,9 @@ struct pollfd {
 #define	POLLWRNORM	POLLOUT
 #define	POLLRDBAND	0x0080
 #define	POLLWRBAND	0x0100
+#if defined(_NETBSD_SOURCE)
+#define	POLLRDHUP	0x2000	/* the peer will send no more */
+#endif
 
 /*
  * Non-testable events (may not be specified in events field).

@@ -133,6 +133,11 @@ static inline int	selscan(char *, const int, const size_t, register_t *);
 static inline int	pollscan(struct pollfd *, const int, register_t *);
 static void		selclear(void);
 
+/*
+ * What makes a descriptor ready for each of select(2)'s sets.  An error
+ * pending on a socket is an exceptional condition (POSIX), a hangup is
+ * not; for other files errors have never been.
+ */
 static const int sel_flag[] = {
 	POLLRDNORM | POLLHUP | POLLERR,
 	POLLWRNORM | POLLHUP | POLLERR,
@@ -554,7 +559,11 @@ selscan(char *bits, const int nfd, const size_t ni, register_t *retval)
 				 * a file descriptor number.
 				 */
 				l->l_selrec = fd;
-				if ((*fp->f_ops->fo_poll)(fp, sel_flag[msk])) {
+				int want = sel_flag[msk];
+				if (msk == 2 && fp->f_type == DTYPE_SOCKET)
+					want |= POLLERR;
+				/* POLLHUP and POLLERR come unasked, too. */
+				if ((*fp->f_ops->fo_poll)(fp, want) & want) {
 					if (!direct_select) {
 						/*
 						 * Have events: do nothing in

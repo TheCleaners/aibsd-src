@@ -601,8 +601,21 @@ sowakeup(struct socket *so, struct sockbuf *sb, int code)
 		break;
 	}
 
-	sb->sb_flags &= ~SB_NOTIFY;
-	selnotify(&sb->sb_sel, band, NOTE_SUBMIT);
+	/*
+	 * Pollers are told the events, except at the end of a connection
+	 * or on an error: more than one thing is true then, so let them
+	 * look again.
+	 */
+	const bool look = so->so_error != 0 || so->so_rerror != 0 ||
+	    (so->so_state & (SS_CANTRCVMORE | SS_CANTSENDMORE)) != 0;
+
+	selnotify(&sb->sb_sel, look ? 0 : band, NOTE_SUBMIT);
+	/*
+	 * A poller that didn't ask for this event sleeps on, and must
+	 * hear of the next one.
+	 */
+	if (sb->sb_sel.sel_lwp == NULL && sb->sb_sel.sel_collision == 0)
+		sb->sb_flags &= ~SB_NOTIFY;
 	cv_broadcast(&sb->sb_cv);
 	if (sb->sb_flags & SB_ASYNC)
 		fownsignal(so->so_pgid, SIGIO, code, band, so);

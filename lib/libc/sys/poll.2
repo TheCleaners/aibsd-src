@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 21, 2026
+.Dd December 24, 2026
 .Dt POLL 2
 .Os
 .Sh NAME
@@ -152,7 +152,7 @@ Conditions that are true.
 (Output)
 .El
 .Ss Conditions
-There are four conditions that can be placed in
+There are five conditions that can be placed in
 .Fa events
 and reported in
 .Fa revents :
@@ -166,6 +166,12 @@ Urgent/out-of-band data may be read without blocking.
 Normal data may be written without blocking.
 .It POLLWRBAND
 Urgent/out-of-band data may be written without blocking.
+.It POLLRDHUP
+The other end of a stream socket will send no more, though there may
+still be data to read.
+Not in the standard; needs
+.Dv _NETBSD_SOURCE ,
+which is defined by default.
 .El
 .Pp
 There are three more conditions that are always checked for regardless
@@ -177,8 +183,14 @@ and thus may always be reported in
 .Bl -tag -width XXXPOLLWRNORM -compact
 .It POLLERR
 An exceptional condition has occurred on the object.
+On a socket: an error is pending, which the next operation on it, or
+.Dv SO_ERROR
+of
+.Xr getsockopt 2 ,
+returns.
 .It POLLHUP
 The object has been disconnected.
+On a socket: nothing can be received or sent any more.
 .It POLLNVAL
 The file descriptor is not open.
 .El
@@ -205,9 +217,13 @@ set.)
 .Pp
 No file descriptor will ever produce POLLHUP at the same time as POLLWRNORM.
 .\" (XXX but what about POLLWRBAND? POLLRDBAND? POLLRDNORM?)
+A socket that is disconnected in both directions is reported as POLLWRNORM
+if that was asked for, since a write does not block but fail, and as
+POLLHUP otherwise.
 .Pp
-Sockets produce POLLIN rather than POLLHUP when the remote
-end is closed.
+When only the remote end of a socket has been shut down, reading returns
+end-of-file without blocking, so this is POLLIN, and POLLRDHUP if asked for,
+but not POLLHUP: writing may still work.
 .Sh RETURN VALUES
 .Fn poll
 returns the number of descriptors that are ready for I/O, or returns

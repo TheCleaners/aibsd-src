@@ -37,6 +37,8 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 
+#include <netinet/in.h>
+
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -87,6 +89,10 @@ formatpollevents(char *buf, size_t len, int events)
 		formatbit(&buf, &len, &first, "POLLHUP");
 	if (events & POLLERR)
 		formatbit(&buf, &len, &first, "POLLERR");
+	if (events & POLLPRI)
+		formatbit(&buf, &len, &first, "POLLPRI");
+	if (events & POLLRDHUP)
+		formatbit(&buf, &len, &first, "POLLRDHUP");
 	if (events & POLLRDNORM)
 		formatbit(&buf, &len, &first, "POLLRDNORM");
 	if (events & POLLWRNORM)
@@ -99,6 +105,17 @@ formatpollevents(char *buf, size_t len, int events)
 		formatbit(&buf, &len, &first, "POLLNVAL");
 	snprintf(buf, len, ">");
 out:	return start;
+}
+
+/* For messages; good for a few calls in one statement. */
+static const char *
+fmt_event(int events)
+{
+	static char buf[4][128];
+	static unsigned n;
+
+	n = (n + 1) % __arraycount(buf);
+	return formatpollevents(buf[n], sizeof(buf[n]), events);
 }
 
 static int desc;
@@ -793,9 +810,8 @@ check_pollclosedpeer_delayed_read(int readfd, int writefd, int pollhup)
 	/*
 	 * Read will yield EOF without blocking, so POLLIN should be
 	 * set, and the write side has been closed, so POLLHUP should
-	 * also be set, unsolicited, if this is a pipe or FIFO -- but
-	 * not if it's a socket, where POLLHUP is never set.  Since we
-	 * didn't ask for POLLOUT, it should be clear.
+	 * also be set, unsolicited.  Since we didn't ask for POLLOUT,
+	 * it should be clear.
 	 */
 	ATF_CHECK_EQ_MSG(nfds, 1, "nfds=%d", nfds);
 	ATF_CHECK_EQ_MSG(pfd.fd, readfd, "pfd.fd=%d readfd=%d writefd=%d",
@@ -850,7 +866,7 @@ static void
 check_pollclosedpeer_delayed_read_socket(int readfd, int writefd)
 {
 
-	check_pollclosedpeer_delayed_read(readfd, writefd, /*no POLLHUP*/0);
+	check_pollclosedpeer_delayed_read(readfd, writefd, POLLHUP);
 }
 
 static void
@@ -981,9 +997,8 @@ check_pollclosedpeer_immediate_readnone(int readfd, int writefd, int pollhup)
 	/*
 	 * Read will yield EOF without blocking, so POLLIN should be
 	 * set, and the write side has been closed, so POLLHUP should
-	 * be set, unsolicited, if this is a pipe or FIFO -- but not if
-	 * it's a socket, where POLLHUP is never set.  Since we didn't
-	 * ask for POLLOUT, it should be clear.
+	 * be set, unsolicited.  Since we didn't ask for POLLOUT, it
+	 * should be clear.
 	 */
 	RL(nfds = poll(&pfd, 1, 0));
 	ATF_CHECK_EQ_MSG(nfds, 1, "nfds=%d", nfds);
@@ -1020,9 +1035,8 @@ check_pollclosedpeer_immediate_readsome(int readfd, int writefd, int pollhup)
 	/*
 	 * Some data should be ready to read, so POLLIN should be set,
 	 * and the write side has been closed, so POLLHUP should also
-	 * be set, unsolicited, if this is a pipe or FIFO -- but not if
-	 * it's a socket, where POLLHUP is never set.  Since we didn't
-	 * ask for POLLOUT, it should be clear.
+	 * be set, unsolicited.  Since we didn't ask for POLLOUT, it
+	 * should be clear.
 	 */
 	pfd = (struct pollfd) { .fd = readfd, .events = POLLIN };
 	RL(nfds = poll(&pfd, 1, 0));
@@ -1049,9 +1063,8 @@ check_pollclosedpeer_immediate_readsome(int readfd, int writefd, int pollhup)
 	/*
 	 * Read will yield EOF without blocking, so POLLIN should be
 	 * set, and the write side has been closed, so POLLHUP should
-	 * also be set, unsolicited, if this is a pipe or FIFO -- but
-	 * not if it's a socket, where POLLHUP is never set.  Since we
-	 * didn't ask for POLLOUT, it should be clear.
+	 * also be set, unsolicited.  Since we didn't ask for POLLOUT,
+	 * it should be clear.
 	 */
 	pfd = (struct pollfd) { .fd = readfd, .events = POLLIN };
 	RL(nfds = poll(&pfd, 1, 0));
@@ -1967,7 +1980,7 @@ ATF_TC_BODY(pollclosedpeer_socketpair0_immediate_readsome, tc)
 	pollclosed_socketpair1_setup(&writefd, &readfd); /* reverse r/w */
 	fillpipebuf(writefd);
 	check_pollclosedpeer_immediate_readsome(readfd, writefd,
-	    /*no POLLHUP*/0);
+	    POLLHUP);
 }
 
 ATF_TC(pollclosedpeer_socketpair0_immediate_readnone);
@@ -1983,7 +1996,7 @@ ATF_TC_BODY(pollclosedpeer_socketpair0_immediate_readnone, tc)
 	pollclosed_socketpair1_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill the pipe buf */
 	check_pollclosedpeer_immediate_readnone(readfd, writefd,
-	    /*no POLLHUP*/0);
+	    POLLHUP);
 }
 
 ATF_TC(pollclosedpeer_socketpair0_delayed_process_write);
@@ -2093,7 +2106,7 @@ ATF_TC_BODY(pollclosedpeer_socketpair1_immediate_readsome, tc)
 	pollclosed_socketpair0_setup(&writefd, &readfd); /* reverse r/w */
 	fillpipebuf(writefd);
 	check_pollclosedpeer_immediate_readsome(readfd, writefd,
-	    /*no POLLHUP*/0);
+	    POLLHUP);
 }
 
 ATF_TC(pollclosedpeer_socketpair1_immediate_readnone);
@@ -2109,7 +2122,7 @@ ATF_TC_BODY(pollclosedpeer_socketpair1_immediate_readnone, tc)
 	pollclosed_socketpair0_setup(&writefd, &readfd); /* reverse r/w */
 	/* don't fill the pipe buf */
 	check_pollclosedpeer_immediate_readnone(readfd, writefd,
-	    /*no POLLHUP*/0);
+	    POLLHUP);
 }
 
 ATF_TC(pollclosedpeer_socketpair1_delayed_process_write);
@@ -2805,6 +2818,197 @@ ATF_TC_BODY(pollclosedself_socketpair1_signal_write, tc)
 	check_pollclosedself_signal(writefd, POLLOUT);
 }
 
+static int
+poll1(int fd, int events, int ms)
+{
+	struct pollfd pfd = { .fd = fd, .events = events };
+	int n;
+
+	RL(n = poll(&pfd, 1, ms));
+	ATF_CHECK_EQ_MSG(n, pfd.revents != 0, "%d, revents=%s", n,
+	    fmt_event(pfd.revents));
+	return pfd.revents;
+}
+
+ATF_TC(socket_hup);
+ATF_TC_HEAD(socket_hup, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "The end of a socket's connection is "
+	    "reported as POLLHUP, asked for or not, but not with POLLOUT");
+	atf_tc_set_md_var(tc, "timeout", "10");
+}
+ATF_TC_BODY(socket_hup, tc)
+{
+	int sv[2], r;
+
+	RL(socketpair(AF_UNIX, SOCK_STREAM, 0, sv));
+	ATF_CHECK_EQ(poll1(sv[0], 0, 0), 0);
+	ATF_CHECK_EQ(poll1(sv[0], POLLIN | POLLOUT, 0), POLLOUT);
+	RL(close(sv[1]));
+	r = poll1(sv[0], 0, 0);
+	ATF_CHECK_EQ_MSG(r, POLLHUP, "%s", fmt_event(r));
+	r = poll1(sv[0], POLLIN, 0);
+	ATF_CHECK_EQ_MSG(r, POLLIN | POLLHUP, "%s", fmt_event(r));
+	/* The two exclude each other, and writers may only look for this. */
+	r = poll1(sv[0], POLLIN | POLLOUT, 0);
+	ATF_CHECK_EQ_MSG(r, POLLIN | POLLOUT, "%s", fmt_event(r));
+	RL(close(sv[0]));
+}
+
+ATF_TC(socket_hup_sleep);
+ATF_TC_HEAD(socket_hup_sleep, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "A poll(2) that sleeps hears of the "
+	    "end of the connection, also after data it didn't ask for");
+	atf_tc_set_md_var(tc, "timeout", "20");
+}
+ATF_TC_BODY(socket_hup_sleep, tc)
+{
+	static const int events[] = { 0, POLLPRI, POLLIN };
+	int sv[2], status, r;
+	pid_t pid;
+
+	for (size_t i = 0; i < __arraycount(events); i++) {
+		RL(socketpair(AF_UNIX, SOCK_STREAM, 0, sv));
+		RL(pid = fork());
+		if (pid == 0) {
+			struct pollfd pfd = { .fd = sv[0],
+			    .events = events[i] };
+
+			close(sv[1]);
+			if (poll(&pfd, 1, 5000) != 1)
+				_exit(255);
+			_exit(pfd.revents);
+		}
+		RL(close(sv[0]));
+		RL(usleep(300000));
+		if (events[i] != POLLIN) {
+			RL(write(sv[1], "x", 1));
+			RL(usleep(300000));
+		}
+		RL(close(sv[1]));
+		RL(waitpid(pid, &status, 0));
+		ATF_REQUIRE(WIFEXITED(status));
+		r = WEXITSTATUS(status);
+		ATF_CHECK_EQ_MSG(r, (events[i] & POLLIN) | POLLHUP,
+		    "events=%s: %s", fmt_event(events[i]),
+		    r == 255 ? "timeout" : fmt_event(r));
+	}
+}
+
+ATF_TC(socket_err);
+ATF_TC_HEAD(socket_err, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "An error pending on a socket is "
+	    "POLLERR, and an exceptional condition for select(2)");
+	atf_tc_set_md_var(tc, "timeout", "10");
+}
+ATF_TC_BODY(socket_err, tc)
+{
+	struct sockaddr_in sin = { .sin_family = AF_INET,
+	    .sin_len = sizeof(sin),
+	    .sin_addr = { .s_addr = htonl(INADDR_LOOPBACK) } };
+	struct timeval tv = { .tv_sec = 5 };
+	socklen_t len = sizeof(sin);
+	fd_set rs, ws, es;
+	int s, dead, r, error;
+
+	/* A port that nobody listens on. */
+	RL(dead = socket(AF_INET, SOCK_STREAM, 0));
+	RL(bind(dead, (struct sockaddr *)&sin, sizeof(sin)));
+	RL(getsockname(dead, (struct sockaddr *)&sin, &len));
+	RL(close(dead));
+
+	RL(s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0));
+	if (connect(s, (struct sockaddr *)&sin, sizeof(sin)) == -1 &&
+	    errno == ENETUNREACH)
+		atf_tc_skip("no loopback interface");
+	ATF_REQUIRE_EQ_MSG(errno, EINPROGRESS, "%s", strerror(errno));
+
+	r = poll1(s, POLLOUT, 5000);
+	ATF_CHECK_EQ_MSG(r, POLLOUT | POLLERR, "%s", fmt_event(r));
+	r = poll1(s, 0, 0);
+	ATF_CHECK_EQ_MSG(r, POLLERR, "%s", fmt_event(r));
+
+	FD_ZERO(&rs);
+	FD_ZERO(&ws);
+	FD_ZERO(&es);
+	FD_SET(s, &rs);
+	FD_SET(s, &ws);
+	FD_SET(s, &es);
+	RL(r = select(s + 1, &rs, &ws, &es, &tv));
+	ATF_CHECK_EQ_MSG(r, 3, "%d", r);
+	ATF_CHECK(FD_ISSET(s, &rs));
+	ATF_CHECK(FD_ISSET(s, &ws));
+	ATF_CHECK(FD_ISSET(s, &es));
+
+	/* Taking the error leaves a socket without a connection. */
+	len = sizeof(error);
+	RL(getsockopt(s, SOL_SOCKET, SO_ERROR, &error, &len));
+	ATF_CHECK_EQ_MSG(error, ECONNREFUSED, "%s", strerror(error));
+	r = poll1(s, 0, 0);
+	ATF_CHECK_EQ_MSG(r, POLLHUP, "%s", fmt_event(r));
+	RL(close(s));
+}
+
+ATF_TC(socket_rdhup);
+ATF_TC_HEAD(socket_rdhup, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "POLLRDHUP when the peer sends no "
+	    "more, if asked for; POLLHUP only when both directions ended");
+	atf_tc_set_md_var(tc, "timeout", "10");
+}
+ATF_TC_BODY(socket_rdhup, tc)
+{
+	int sv[2], r;
+
+	RL(socketpair(AF_UNIX, SOCK_STREAM, 0, sv));
+	RL(shutdown(sv[1], SHUT_WR));
+	r = poll1(sv[0], POLLRDHUP, 0);
+	ATF_CHECK_EQ_MSG(r, POLLRDHUP, "%s", fmt_event(r));
+	r = poll1(sv[0], POLLIN | POLLOUT, 0);
+	ATF_CHECK_EQ_MSG(r, POLLIN | POLLOUT, "%s", fmt_event(r));
+	ATF_CHECK_EQ(poll1(sv[1], 0, 0), 0);
+	RL(shutdown(sv[0], SHUT_WR));
+	r = poll1(sv[0], 0, 0);
+	ATF_CHECK_EQ_MSG(r, POLLHUP, "%s", fmt_event(r));
+	RL(close(sv[0]));
+	RL(close(sv[1]));
+}
+
+ATF_TC(select_except);
+ATF_TC_HEAD(select_except, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "The end of a pipe or a connection "
+	    "is no exceptional condition for select(2)");
+	atf_tc_set_md_var(tc, "timeout", "10");
+}
+ATF_TC_BODY(select_except, tc)
+{
+	int fds[2];
+
+	for (int i = 0; i < 2; i++) {
+		struct timeval tv = { .tv_sec = 0 };
+		fd_set rs, es;
+		int r;
+
+		if (i == 0)
+			RL(pipe(fds));
+		else
+			RL(socketpair(AF_UNIX, SOCK_STREAM, 0, fds));
+		RL(close(fds[1]));
+		FD_ZERO(&rs);
+		FD_ZERO(&es);
+		FD_SET(fds[0], &rs);
+		FD_SET(fds[0], &es);
+		RL(r = select(fds[0] + 1, &rs, NULL, &es, &tv));
+		ATF_CHECK_EQ_MSG(r, 1, "%d: %d", i, r);
+		ATF_CHECK(FD_ISSET(fds[0], &rs));
+		ATF_CHECK(!FD_ISSET(fds[0], &es));
+		RL(close(fds[0]));
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -2812,6 +3016,12 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, basic);
 	ATF_TP_ADD_TC(tp, err);
 	ATF_TP_ADD_TC(tp, nfds_limit);
+
+	ATF_TP_ADD_TC(tp, socket_hup);
+	ATF_TP_ADD_TC(tp, socket_hup_sleep);
+	ATF_TP_ADD_TC(tp, socket_err);
+	ATF_TP_ADD_TC(tp, socket_rdhup);
+	ATF_TP_ADD_TC(tp, select_except);
 
 	ATF_TP_ADD_TC(tp, fifo_inout);
 	ATF_TP_ADD_TC(tp, fifo_hup1);

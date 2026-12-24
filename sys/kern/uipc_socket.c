@@ -2478,6 +2478,26 @@ sodopoll(struct socket *so, int events)
 		if (so->so_state & SS_POLLRDBAND)
 			revents |= events & (POLLPRI | POLLRDBAND);
 
+	if (so->so_state & SS_CANTRCVMORE)
+		revents |= events & POLLRDHUP;
+
+	/*
+	 * Reported whether asked for or not.  A pending error comes
+	 * first: the socket of a failed connection was never connected,
+	 * and is writable for those who wait for connect(2) that way.
+	 *
+	 * POLLHUP and POLLOUT exclude each other (POSIX).  Writing would
+	 * not block but fail, so whoever asked for POLLOUT gets that, as
+	 * programs may look for nothing else then.
+	 */
+	if (so->so_error != 0 || so->so_rerror != 0) {
+		revents |= POLLERR;
+	} else if ((so->so_state & (SS_CANTRCVMORE | SS_CANTSENDMORE)) ==
+	    (SS_CANTRCVMORE | SS_CANTSENDMORE) &&
+	    (revents & (POLLOUT | POLLWRNORM)) == 0) {
+		revents |= POLLHUP;
+	}
+
 	return revents;
 }
 
@@ -2498,10 +2518,12 @@ sopoll(struct socket *so, int events)
 
 	solock(so);
 	if ((revents = sodopoll(so, events)) == 0) {
-		if (events & (POLLIN | POLLPRI | POLLRDNORM | POLLRDBAND)) {
-			selrecord(curlwp, &so->so_rcv.sb_sel);
-			so->so_rcv.sb_flags |= SB_NOTIFY;
-		}
+		/*
+		 * Always the receive side: errors and the end of the
+		 * connection wake both, and are reported unasked.
+		 */
+		selrecord(curlwp, &so->so_rcv.sb_sel);
+		so->so_rcv.sb_flags |= SB_NOTIFY;
 
 		if (events & (POLLOUT | POLLWRNORM)) {
 			selrecord(curlwp, &so->so_snd.sb_sel);
