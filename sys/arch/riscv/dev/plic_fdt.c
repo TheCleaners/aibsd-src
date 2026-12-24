@@ -181,11 +181,6 @@ plic_fdt_attach(device_t parent, device_t self, void *aux)
 		return;
 	}
 
-	if (bus_space_map(sc->sc_bst, addr, size, 0, &sc->sc_bsh) != 0) {
-		aprint_error(": couldn't map registers\n");
-		return;
-	}
-
 	error = of_getprop_uint32(phandle, "riscv,ndev", &sc->sc_ndev);
 	if (error) {
 		aprint_error("couldn't get supported number of external "

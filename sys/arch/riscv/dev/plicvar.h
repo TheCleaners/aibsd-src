@@ -32,12 +32,24 @@
 #ifndef _RISCV_PLICVAR_H
 #define	_RISCV_PLICVAR_H
 
+#include <sys/device.h>
+#include <sys/evcnt.h>
+#include <sys/mutex.h>
+#include <sys/pslist.h>
+
 struct plic_intrhand {
+	struct pslist_entry ih_entry;
 	int	(*ih_func)(void *);
 	void	*ih_arg;
 	bool	ih_mpsafe;
 	u_int	ih_irq;
-	u_int	ih_hartid;
+	struct evcnt ih_ev;		/* calls of this handler */
+	char	ih_xname[32];
+};
+
+struct plic_source {
+	struct pslist_head src_handlers;
+	u_int	src_hartid;
 };
 
 struct plic_softc {
@@ -48,8 +60,8 @@ struct plic_softc {
 	uint32_t		sc_ndev;
 
 	uint32_t		sc_context[MAXCPUS];
-	struct plic_intrhand	*sc_intr;
-	struct evcnt		*sc_intrevs;
+	kmutex_t		sc_lock;	/* changes of the handlers */
+	struct plic_source	*sc_source;	/* [sc_ndev + 1] */
 };
 
 

@@ -38,7 +38,12 @@ __KERNEL_RCSID(0, "$NetBSD: plic.c,v 1.5 2024/03/24 08:34:20 skrll Exp $");
 
 #include <sys/bus.h>
 #include <sys/cpu.h>
+#include <sys/kernel.h>
 #include <sys/kmem.h>
+#include <sys/mutex.h>
+#include <sys/pslist.h>
+#include <sys/systm.h>
+#include <sys/xcall.h>
 
 #include <riscv/sysreg.h>
 #include <riscv/dev/plicreg.h>
@@ -65,37 +70,59 @@ __KERNEL_RCSID(0, "$NetBSD: plic.c,v 1.5 2024/03/24 08:34:20 skrll Exp $");
 struct plic_softc *plic_sc;
 
 
+/*
+ * Each source has a list of handlers, as devices can share an interrupt:
+ * all of them are called every time.  sc_lock is for changing the lists;
+ * plic_intr() walks them without a lock, so a handler is freed only after
+ * every CPU has left the interrupts it was in.
+ *
+ * A source is delivered to one hart, the one that established its first
+ * handler.
+ */
 void *
 plic_intr_establish_xname(u_int irq, int ipl, int flags,
     int (*func)(void *), void *arg, const char *xname)
 {
 	struct plic_softc * const sc = plic_sc;
-	struct plic_intrhand *ih;
+	struct plic_intrhand *ih, *last, *it;
 
-	/*
-	 * Choose calling hart.
-	 * XXX need a better hart selection method
-	 */
-	u_int hartid = curcpu()->ci_cpuid;
-
-	evcnt_attach_dynamic(&sc->sc_intrevs[irq], EVCNT_TYPE_INTR, NULL,
-	    "plic", xname);
-
-	ih = &sc->sc_intr[irq];
-	KASSERTMSG(ih->ih_func == NULL,
-	    "Oops, we need to chain PLIC interrupt handlers");
-	if (ih->ih_func != NULL) {
-		aprint_error_dev(sc->sc_dev, "irq slot %d already used\n", irq);
+	if (irq < PLIC_FIRST_IRQ || irq > sc->sc_ndev) {
+		aprint_error_dev(sc->sc_dev, "no irq %u\n", irq);
 		return NULL;
 	}
+	struct plic_source * const src = &sc->sc_source[irq];
+
+	ih = kmem_zalloc(sizeof(*ih), KM_SLEEP);
+	PSLIST_ENTRY_INIT(ih, ih_entry);
 	ih->ih_mpsafe = (flags & IST_MPSAFE) != 0;
 	ih->ih_func = func;
 	ih->ih_arg = arg;
 	ih->ih_irq = irq;
-	ih->ih_hartid = hartid;
+	if (xname != NULL)
+		strlcpy(ih->ih_xname, xname, sizeof(ih->ih_xname));
+	else
+		snprintf(ih->ih_xname, sizeof(ih->ih_xname), "irq %u", irq);
+	evcnt_attach_dynamic(&ih->ih_ev, EVCNT_TYPE_INTR, NULL,
+	    "plic", ih->ih_xname);
 
-	plic_set_priority(sc, irq, 1);
-	plic_enable(sc, hartid, irq);
+	mutex_enter(&sc->sc_lock);
+	last = NULL;
+	PSLIST_WRITER_FOREACH(it, &src->src_handlers, struct plic_intrhand,
+	    ih_entry)
+		last = it;
+	if (last != NULL) {
+		PSLIST_WRITER_INSERT_AFTER(last, ih, ih_entry);
+	} else {
+		PSLIST_WRITER_INSERT_HEAD(&src->src_handlers, ih, ih_entry);
+
+		/*
+		 * XXX need a better hart selection method
+		 */
+		src->src_hartid = curcpu()->ci_cpuid;
+		plic_enable(sc, src->src_hartid, irq);
+		plic_set_priority(sc, irq, 1);
+	}
+	mutex_exit(&sc->sc_lock);
 
 	return ih;
 }
@@ -105,39 +132,63 @@ plic_intr_disestablish(void *cookie)
 {
 	struct plic_softc * const sc = plic_sc;
 	struct plic_intrhand * const ih = cookie;
-	const u_int hartid = ih->ih_hartid;
 	const u_int irq = ih->ih_irq;
+	struct plic_source * const src = &sc->sc_source[irq];
 
-	plic_disable(sc, hartid, irq);
-	plic_set_priority(sc, irq, 0);
+	mutex_enter(&sc->sc_lock);
+	PSLIST_WRITER_REMOVE(ih, ih_entry);
+	const bool last = PSLIST_WRITER_FIRST(&src->src_handlers,
+	    struct plic_intrhand, ih_entry) == NULL;
+	if (last)
+		plic_set_priority(sc, irq, 0);
 
-	memset(&sc->sc_intr[irq], 0, sizeof(*sc->sc_intr));
+	/*
+	 * Wait for interrupts in progress.  Low priority cross calls run
+	 * in a thread of each CPU, so not before it has left them.
+	 */
+	if (!cold)
+		xc_barrier(0);
+
+	/*
+	 * Not earlier: the PLIC ignores the completion of a source that
+	 * is not enabled, which would leave the source claimed for ever.
+	 */
+	if (last)
+		plic_disable(sc, src->src_hartid, irq);
+	mutex_exit(&sc->sc_lock);
+
+	evcnt_detach(&ih->ih_ev);
+	PSLIST_ENTRY_DESTROY(ih, ih_entry);
+	kmem_free(ih, sizeof(*ih));
 }
 
 int
 plic_intr(void *arg)
 {
 	struct plic_softc * const sc = arg;
-	const cpuid_t hartid = cpu_number();
+	const cpuid_t hartid = curcpu()->ci_cpuid;
 	const bus_addr_t claim_addr = PLIC_CLAIM(sc, hartid);
 	const bus_addr_t complete_addr = PLIC_COMPLETE(sc, hartid);
 	uint32_t pending;
 	int rv = 0;
 
 	while ((pending = PLIC_READ(sc, claim_addr)) > 0) {
-		struct plic_intrhand *ih = &sc->sc_intr[pending];
+		struct plic_intrhand *ih;
 
-		sc->sc_intrevs[pending].ev_count++;
+		KASSERTMSG(pending <= sc->sc_ndev, "irq %u", pending);
 
-		KASSERT(ih->ih_func != NULL);
+		PSLIST_READER_FOREACH(ih, &sc->sc_source[pending].src_handlers,
+		    struct plic_intrhand, ih_entry) {
+			ih->ih_ev.ev_count++;
 #ifdef MULTIPROCESSOR
-		if (!ih->ih_mpsafe) {
-			KERNEL_LOCK(1, NULL);
-			rv |= ih->ih_func(ih->ih_arg);
-			KERNEL_UNLOCK_ONE(NULL);
-		} else
+			if (!ih->ih_mpsafe) {
+				KERNEL_LOCK(1, NULL);
+				rv |= ih->ih_func(ih->ih_arg);
+				KERNEL_UNLOCK_ONE(NULL);
+			} else
 #endif
-			rv |= ih->ih_func(ih->ih_arg);
+				rv |= ih->ih_func(ih->ih_arg);
+		}
 
 		PLIC_WRITE(sc, complete_addr, pending);
 	}
@@ -190,16 +241,18 @@ plic_set_threshold(struct plic_softc *sc, cpuid_t hartid, uint32_t threshold)
 int
 plic_attach_common(struct plic_softc *sc, bus_addr_t addr, bus_size_t size)
 {
-	const size_t szintrs = sizeof(*sc->sc_intr) * sc->sc_ndev;
-	const size_t szintrevs = sizeof(*sc->sc_intrevs) * sc->sc_ndev;
+	/* The sources are numbered from 1 to sc_ndev. */
+	const size_t szsources = sizeof(*sc->sc_source) * (sc->sc_ndev + 1);
 
-	sc->sc_intr = kmem_zalloc(szintrs, KM_SLEEP);
-	sc->sc_intrevs = kmem_zalloc(szintrevs, KM_SLEEP);
+	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NONE);
+	sc->sc_source = kmem_zalloc(szsources, KM_SLEEP);
+	for (u_int i = 0; i <= sc->sc_ndev; i++)
+		PSLIST_INIT(&sc->sc_source[i].src_handlers);
 
 	if (bus_space_map(sc->sc_bst, addr, size, 0, &sc->sc_bsh) != 0) {
 		aprint_error_dev(sc->sc_dev, "couldn't map registers\n");
-		kmem_free(sc->sc_intr, szintrs);
-		kmem_free(sc->sc_intrevs, szintrevs);
+		kmem_free(sc->sc_source, szsources);
+		mutex_destroy(&sc->sc_lock);
 		return -1;
 	}
 
@@ -210,7 +263,7 @@ plic_attach_common(struct plic_softc *sc, bus_addr_t addr, bus_size_t size)
 
 	/* Start with all interrupts disabled. */
 	u_int irq;
-	for (irq = PLIC_FIRST_IRQ; irq < sc->sc_ndev; irq++) {
+	for (irq = PLIC_FIRST_IRQ; irq <= sc->sc_ndev; irq++) {
 		plic_set_priority(sc, irq, 0);
 	}
 

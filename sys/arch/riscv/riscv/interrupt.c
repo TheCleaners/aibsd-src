@@ -131,10 +131,10 @@ intr_establish(int irq, int ipl, int type, int (*func)(void *), void *arg)
 void
 intr_disestablish(void *ih)
 {
-//	struct intrsource * const is = ih;
-
 	KASSERT(!cpu_intr_p());
 	KASSERT(!cpu_softintr_p());
+
+	plic_intr_disestablish(ih);
 }
 
 

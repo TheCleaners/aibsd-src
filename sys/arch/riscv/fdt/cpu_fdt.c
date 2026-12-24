@@ -84,7 +84,7 @@ riscv_fdt_cpu_bootstrap(void)
 			continue;
 
 		const cpuid_t hartid = reg;
-		if (hartid > MAXCPUS) {
+		if (hartid >= MAXCPUS) {
 			aprint_error("hart id too big %lu (%u)", hartid,
 			    MAXCPUS);
 			continue;
