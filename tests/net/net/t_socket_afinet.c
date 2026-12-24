@@ -49,7 +49,10 @@ __FBSDID("$FreeBSD$");
 #define socket	rump_sys_socket
 #define bind	rump_sys_bind
 #define listen	rump_sys_listen
+#define accept	rump_sys_accept
 #define connect	rump_sys_connect
+#define setsockopt	rump_sys_setsockopt
+#define read	rump_sys_read
 #define write	rump_sys_write
 #define poll	rump_sys_poll
 #define close	rump_sys_close
