@@ -186,6 +186,9 @@ int	pmap_tlb_update_addr(pmap_t, vaddr_t, pt_entry_t, u_int);
 #define	PMAP_TLB_NEED_IPI	__BIT(0)
 #define	PMAP_TLB_INSERT		__BIT(1)
 void	pmap_tlb_invalidate_addr(pmap_t, vaddr_t);
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+void	pmap_tlb_invalidate_range(pmap_t, vaddr_t, vaddr_t);
+#endif
 void	pmap_tlb_check(pmap_t, bool (*)(void *, vaddr_t, tlb_asid_t, pt_entry_t));
 void	pmap_tlb_asid_check(void);
 

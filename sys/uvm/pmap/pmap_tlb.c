@@ -813,6 +813,37 @@ pmap_tlb_invalidate_addr(pmap_t pm, vaddr_t va)
 	UVMHIST_LOG(maphist, " <-- done", 0, 0, 0, 0);
 }
 
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+/*
+ * The same for all addresses in [sva, eva), for ports where one request for
+ * many pages costs about as much as one for a single page.
+ */
+void
+pmap_tlb_invalidate_range(pmap_t pm, vaddr_t sva, vaddr_t eva)
+{
+	KASSERT(kpreempt_disabled());
+
+	struct pmap_tlb_info * const ti = cpu_tlb_info(curcpu());
+	struct pmap_asid_info * const pai = PMAP_PAI(pm, ti);
+
+	UVMHIST_FUNC(__func__);
+	UVMHIST_CALLARGS(maphist, " (pm=%#jx sva=%#jx eva=%#jx) asid=%#jx",
+	    (uintptr_t)pm, sva, eva, pai->pai_asid);
+
+	TLBINFO_LOCK(ti);
+	if (pm == pmap_kernel() || PMAP_PAI_ASIDVALID_P(pai, ti)) {
+		pmap_tlb_asid_check();
+		tlb_invalidate_range(sva, eva, pai->pai_asid);
+		pmap_tlb_asid_check();
+	}
+#if defined(MULTIPROCESSOR) && defined(PMAP_TLB_NEED_SHOOTDOWN)
+	pm->pm_shootdown_pending = 1;
+#endif
+	TLBINFO_UNLOCK(ti);
+	UVMHIST_LOG(maphist, " <-- done", 0, 0, 0, 0);
+}
+#endif
+
 static inline void
 pmap_tlb_asid_alloc(struct pmap_tlb_info *ti, pmap_t pm,
     struct pmap_asid_info *pai)

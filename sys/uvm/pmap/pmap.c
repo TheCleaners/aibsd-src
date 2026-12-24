@@ -1839,6 +1839,14 @@ pmap_pte_kremove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 
 	KASSERT(kpreempt_disabled());
 
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+	/*
+	 * The mappings have to be gone from all TLBs when we return, not
+	 * sooner: nobody gives the pages away before.  So do that once.
+	 */
+	vaddr_t first = eva, last = sva;
+#endif
+
 	for (; sva < eva; sva += NBPG, ptep++) {
 		pt_entry_t pte = atomic_load_relaxed(ptep);
 		if (!pte_valid_p(pte))
@@ -1852,6 +1860,15 @@ pmap_pte_kremove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 		}
 #endif
 
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+		if (!pmap_md_pte_uncached_ram_p(pte)) {
+			pte_set(ptep, krpte);
+			if (first == eva)
+				first = sva;
+			last = sva + NBPG;
+			continue;
+		}
+#endif
 		pmap_tlb_miss_lock_enter();
 		pte_set(ptep, krpte);
 		pmap_tlb_invalidate_addr(pmap, sva);
@@ -1859,6 +1876,10 @@ pmap_pte_kremove(pmap_t pmap, vaddr_t sva, vaddr_t eva, pt_entry_t *ptep,
 		if (pmap_md_pte_uncached_ram_p(pte))
 			pmap_md_sync_uncached_ram(pte_to_paddr(pte));
 	}
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+	if (first < last)
+		pmap_tlb_invalidate_range(pmap, first, last);
+#endif
 
 	UVMHIST_LOG(pmaphist, " <-- done", 0, 0, 0, 0);
 

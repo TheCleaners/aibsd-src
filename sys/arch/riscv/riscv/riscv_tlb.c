@@ -145,6 +145,50 @@ tlb_invalidate_addr(vaddr_t va, tlb_asid_t asid)
 #endif
 }
 
+void
+tlb_invalidate_range(vaddr_t sva, vaddr_t eva, tlb_asid_t asid)
+{
+	/* From some size on it is cheaper to flush everything. */
+	if (eva - sva > 64 * PAGE_SIZE) {
+		tlb_invalidate_all();
+	} else for (vaddr_t va = sva; va < eva; va += PAGE_SIZE) {
+		if (asid == KERNEL_PID) {
+			asm volatile("sfence.vma %[va]"
+			    : /* output operands */
+			    : [va] "r" (va)
+			    : "memory");
+		} else {
+			asm volatile("sfence.vma %[va], %[asid]"
+			    : /* output operands */
+			    : [va] "r" (va), [asid] "r" (asid)
+			    : "memory");
+		}
+	}
+#ifdef MULTIPROCESSOR
+#if PMAP_TLB_MAX == 1
+	const cpuid_t myhartid = curcpu()->ci_cpuid;
+	unsigned long hartmask = 0;
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		const cpuid_t hartid = ci->ci_cpuid;
+
+		if (hartid == myhartid)
+			continue;
+
+		KASSERT(hartid < sizeof(unsigned long) * NBBY);
+		hartmask |= __BIT(hartid);
+	}
+	/* The firmware decides for itself when to flush everything. */
+	struct sbiret sbiret = sbi_remote_sfence_vma(hartmask,
+	    0 /* hartmask_base */, sva, eva - sva);
+
+	KASSERTMSG(sbiret.error == SBI_SUCCESS, "error %ld",
+	    sbiret.error);
+#endif
+#endif
+}
+
 bool
 tlb_update_addr(vaddr_t va, tlb_asid_t asid, pt_entry_t pte, bool insert_p)
 {

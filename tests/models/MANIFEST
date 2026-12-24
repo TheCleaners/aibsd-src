@@ -44,7 +44,7 @@ dma/FreshPage.tla	sys/arch/arm/arm32/pmap.c		pmap_kremove		fc9743e4cf469ccfc9ff1
 dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_kenter_pa		540b2e70b12699998486816bd6839fc4014c83f2aef5b114dabf996fdd5abb21
 dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_page_remove		738a7d76ef44d8713dfc660bdf05285887283d5410bd7e7de89402dd5b16ae8d
 dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_pte_remove		8dbbd66bf2d3714ec3c10d69fcd1fbdfe051cf22edee22e5428498a8b37c516a
-dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_pte_kremove		21fabcd7b72d0cb4151390c1e1115416fc1129c987dcb32f9a1055d18e0eacfe
+dma/FreshPage.tla	sys/uvm/pmap/pmap.c		pmap_pte_kremove		e9e4f97144372907e7086a46681b1ea8b05eb2f8f8606b29caed09c00c944b81
 dma/FreshPage.tla	sys/arch/riscv/riscv/pmap_machdep.c		pte_enter_flags_to_pbmt		b9692694747253ef84c1baa79e2b6ea9abe39c82a12035e146338e273ca3e061
 dma/FreshPage.tla	sys/arch/riscv/riscv/pmap_machdep.c		pmap_pte_svpbmt		ae3ad4b01ae777f02b87ae0ef27e9c93189d5866328727157022f35cb3bb7018
 dma/FreshPage.tla	sys/arch/riscv/riscv/cpufunc.c		set_cpufuncs		e5fb0e8c1694a0231fc5e6bde2cd743cf793943116e60917195571526c1cb961

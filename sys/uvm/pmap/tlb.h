@@ -60,6 +60,9 @@ void	tlb_invalidate_all(void);
 void	tlb_invalidate_globals(void);
 void	tlb_invalidate_asids(tlb_asid_t, tlb_asid_t);
 void	tlb_invalidate_addr(vaddr_t, tlb_asid_t);
+#ifdef PMAP_TLB_INVALIDATE_RANGE
+void	tlb_invalidate_range(vaddr_t, vaddr_t, tlb_asid_t);
+#endif
 bool	tlb_update_addr(vaddr_t, tlb_asid_t, pt_entry_t, bool);
 u_int	tlb_record_asids(u_long *, tlb_asid_t);
 void	tlb_enter_addr(size_t, const struct tlbmask *);

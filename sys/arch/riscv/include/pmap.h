@@ -94,6 +94,7 @@
 #define	PMAP_TLB_NUM_PIDS		(__SHIFTOUT_MASK(SATP_ASID) + 1)
 #define	PMAP_TLB_BITMAP_LENGTH		PMAP_TLB_NUM_PIDS
 #define	PMAP_TLB_FLUSH_ASID_ON_RESET	true
+#define	PMAP_TLB_INVALIDATE_RANGE	/* tlb_invalidate_range() */
 
 #define	pmap_phys_address(x)		(x)
 
