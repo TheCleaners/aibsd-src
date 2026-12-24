@@ -90,7 +90,8 @@ WARNS=		5
 # Many of these are probably GCC bugs, see
 #   https://gcc.gnu.org/bugzilla/show_bug.cgi?id=110878
 COPTS.aes_armv8.c+=	${CC_WNO_STRINGOP_OVERREAD} ${CC_WNO_STRINGOP_OVERFLOW}
-COPTS.aes_bear.c+=	${CC_WNO_STRINGOP_OVERFLOW} ${CC_WNO_ARRAY_BOUNDS}
+COPTS.aes_bear.c+=	${CC_WNO_STRINGOP_OVERFLOW} ${CC_WNO_ARRAY_BOUNDS} \
+			${CC_WNO_STRINGOP_OVERREAD}
 COPTS.aes_bear64.c+=	${CC_WNO_STRINGOP_OVERFLOW} ${CC_WNO_ARRAY_BOUNDS} \
 			${CC_WNO_STRINGOP_OVERREAD}
 COPTS.aes_neon_subr.c+=	${CC_WNO_ARRAY_BOUNDS}
