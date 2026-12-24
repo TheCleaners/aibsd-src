@@ -4,7 +4,7 @@
 
 .PATH:	${S}/ufs/chfs
 
-CPPFLAGS+=	-DDIAGNOSTIC -DDEBUG -DLOCKDEBUG
+CPPFLAGS+=	-DDEBUG -DLOCKDEBUG
 
 KMOD=	chfs
 SRCS=	ebh.c chfs_wbuf.c chfs_vnode_cache.c

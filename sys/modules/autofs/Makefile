@@ -8,7 +8,6 @@ KMOD=	autofs
 IOCONF= autofs.ioconf
 SRCS=	autofs.c autofs_vfsops.c autofs_vnops.c
 
-CPPFLAGS+=	-DDIAGNOSTIC
 DBG+=		-DDEBUG -DLOCKDEBUG
 
 WARNS=	3

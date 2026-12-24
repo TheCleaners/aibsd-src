@@ -9,8 +9,6 @@ IOCONF=	twa.ioconf
 
 SRCS+=	twa.c
 
-CPPFLAGS+=	-DDIAGNOSTIC
-
 WARNS=	3	# -Wsign-compare issues
 
 .include <bsd.kmodule.mk>

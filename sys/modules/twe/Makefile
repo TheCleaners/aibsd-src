@@ -9,6 +9,4 @@ IOCONF=	twe.ioconf
 
 SRCS+=	twe.c
 
-CPPFLAGS+=	-DDIAGNOSTIC
-
 .include <bsd.kmodule.mk>

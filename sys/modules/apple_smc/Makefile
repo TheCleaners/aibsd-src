@@ -7,7 +7,4 @@
 KMOD=	apple_smc
 SRCS=	apple_smc.c
 
-# XXX What's the right thing here?
-CPPFLAGS+=	-DDIAGNOSTIC
-
 .include <bsd.kmodule.mk>

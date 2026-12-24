@@ -8,6 +8,4 @@ KMOD=	apple_smc_temp
 IOCONF=	apple_smc_temp.ioconf
 SRCS=	apple_smc_temp.c
 
-CPPFLAGS+=	-DDIAGNOSTIC
-
 .include <bsd.kmodule.mk>

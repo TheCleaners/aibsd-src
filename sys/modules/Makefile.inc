@@ -5,13 +5,16 @@ CPPFLAGS+=	-I${NETBSDSRCDIR}/common/include
 USE_FORT=	no
 WARNS?=		5
 
-# inexpensive kernel consistency checks
-# XXX to be commented out on release branch
-CPPFLAGS+=	-DDIAGNOSTIC
-
 .if !empty(IOCONF)
 _BSD_IOCONF_MK_USER_=1
 .include <bsd.ioconf.mk>
 .endif
 
 .include <bsd.own.mk>
+
+# Inexpensive kernel consistency checks, as "options DIAGNOSTIC" in a kernel.
+# After <bsd.own.mk>, which reads mk.conf(5).
+KMODULE_DIAGNOSTIC?=	yes
+.if ${KMODULE_DIAGNOSTIC} == "yes"
+CPPFLAGS+=	-DDIAGNOSTIC
+.endif

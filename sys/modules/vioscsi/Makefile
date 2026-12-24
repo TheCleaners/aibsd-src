@@ -9,7 +9,7 @@ IOCONF=	vioscsi.ioconf
 
 SRCS+=	vioscsi.c
 
-DBG+=	-DDEBUG -DDIAGNOSTIC -DLOCKDEBUG
+DBG+=	-DDEBUG -DLOCKDEBUG
 
 WARNS=	3	# -Wsign-compare issues
 

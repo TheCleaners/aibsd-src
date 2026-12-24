@@ -9,8 +9,6 @@ IOCONF=	virtio_pci.ioconf
 
 SRCS+=	virtio_pci.c
 
-CPPFLAGS+=	-DDIAGNOSTIC
-
 WARNS=	3	# -Wsign-compare issues
 
 .include <bsd.kmodule.mk>

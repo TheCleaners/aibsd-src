@@ -9,8 +9,6 @@ IOCONF= virtio.ioconf
 
 SRCS+=	virtio.c
 
-CPPFLAGS+=	-DDIAGNOSTIC
-
 WARNS=	3	# -Wsign-compare issues
 
 .include <bsd.kmodule.mk>
