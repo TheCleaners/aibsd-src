@@ -103,7 +103,12 @@ riscv_timer_init(void)
 	ci->ci_lastintr_scheduled = next;
 
 	sbi_set_timer(next);		/* schedule next timer interrupt */
-	csr_sie_set(SIE_STIE);		/* enable supervisor timer intr */
+	/*
+	 * Enable the supervisor timer interrupt, unless the IPL blocks it:
+	 * then it is lowering the IPL that does.
+	 */
+	if (ci->ci_cpl < IPL_SCHED)
+		csr_sie_set(SIE_STIE);
 
 	if (cpu_index(ci) == 0) {
 		tc.tc_frequency = timer_frequency;

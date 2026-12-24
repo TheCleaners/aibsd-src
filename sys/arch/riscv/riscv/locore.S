@@ -546,7 +546,14 @@ vmpstart:
 	addi	sp, t2, -TF_LEN		/* sp = pcb + USPACE - TF_LEN */
 
 	li	s0, 0			/* trace back starts here (fp = 0) */
-	csrsi	sstatus, SR_SIE		// curlwp and stack are set up
+	/*
+	 * curlwp and the stack are set up, so traps are fine now.  The IPL
+	 * is still IPL_HIGH and sie has to agree: the handler leaves alone
+	 * what the IPL blocks, and would be entered for it over and over.
+	 * spl0() in idle_loop() enables them all.
+	 */
+	csrw	sie, zero
+	csrsi	sstatus, SR_SIE
 
 	PTR_L	a0, L_CPU(tp)		/* curlwp->l_cpu */
 	mv	a1, s11			/* cpuindex */

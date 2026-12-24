@@ -139,7 +139,9 @@ clint_cpu_initclocks(void)
 
 	clint_timer_set(sc, ci);
 
-	csr_sie_set(SIE_STIE);		/* enable supervisor timer intr */
+	/* If the IPL blocks it now, then lowering the IPL enables it. */
+	if (ci->ci_cpl < IPL_SCHED)
+		csr_sie_set(SIE_STIE);
 }
 
 static int
