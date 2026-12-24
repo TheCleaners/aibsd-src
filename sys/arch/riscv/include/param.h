@@ -74,7 +74,7 @@
 #define	NBPG			(1 << PGSHIFT)
 #define PGOFSET			(NBPG - 1)
 
-#define UPAGES			2
+#define UPAGES			4
 #define	USPACE			(UPAGES << PGSHIFT)
 #define USPACE_ALIGN		NBPG
 
