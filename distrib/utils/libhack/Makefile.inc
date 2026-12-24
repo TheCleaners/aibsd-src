@@ -23,7 +23,7 @@ CPPFLAGS+=	-DLIBHACK
 
 HACKOBJS+=	getcap.o getgrent.o getnet.o getnetgr.o getpwent.o jemalloc.o \
 		localeconv.o multibyte.o perror.o runetable.o setlocale.o \
-		nl_langinfo.o strcasecmp.o sysctl.o \
+		nl_langinfo.o nocollate.o strcasecmp.o sysctl.o \
 		strerror.o strsignal.o syslog.o utmp.o fmtcheck.o \
 		aligned_alloc.o wrap.o
 
@@ -90,6 +90,7 @@ getnetgr.o:	${HACKSRC}/getnetgr.c
 getpwent.o:	${HACKSRC}/getpwent.c
 localeconv.o:	${HACKSRC}/localeconv.c
 multibyte.o:	${HACKSRC}/multibyte.c
+nocollate.o:	${HACKSRC}/nocollate.c
 perror.o:	${HACKSRC}/perror.c
 jemalloc.o:	${HACKSRC}/../../../lib/libc/stdlib/jemalloc.c
 aligned_alloc.o:	${HACKSRC}/../../../lib/libc/stdlib/aligned_alloc.c
