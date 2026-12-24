@@ -139,7 +139,10 @@ bridge_rtable_basic_body()
 	atf_check -s exit:0 -o match:"$addr1 shmif0" /sbin/brconfig bridge0
 	atf_check -s exit:0 -o match:"$addr3 shmif1" /sbin/brconfig bridge0
 
-	# Tests brconfig deladdr
+	# Tests brconfig deladdr; no learning meanwhile, or the next packet
+	# brings the address back (see bridge_rtable_flush).
+	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 \
+	    -learn shmif0 -learn shmif1
 	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 deladdr "$addr1"
 	atf_check -s exit:0 -o not-match:"$addr1 shmif0" /sbin/brconfig bridge0
 	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 deladdr "$addr3"
