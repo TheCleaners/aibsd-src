@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)mount_nfs.8	8.3 (Berkeley) 3/29/95
 .\"
-.Dd May 25, 2026
+.Dd December 24, 2026
 .Dt MOUNT_NFS 8
 .Os
 .Sh NAME
@@ -89,7 +89,7 @@ In that case changes made elsewhere may be missed, leading to
 consistency issues.
 .It Fl a Ar maxreadahead
 Set the read-ahead count to the specified value.
-This may be in the range of 0 - 4, and determines how many blocks
+This may be in the range of 0 - 32, and determines how many blocks
 will be read ahead when a large file is being read sequentially.
 Trying a value greater than 1 for this is suggested for
 mounts with a large bandwidth * delay product.
