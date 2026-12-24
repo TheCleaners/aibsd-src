@@ -47,7 +47,6 @@ static void (*_riscv_timer_init)(void) = riscv_timer_init;
 
 static uint32_t timer_frequency;
 static uint32_t	timer_ticks_per_hz;
-static uint32_t timer_ticks_per_usec;
 
 static u_int
 timer_get_timecount(struct timecounter *tc)
@@ -68,7 +67,6 @@ riscv_timer_frequency_set(uint32_t freq)
 {
 	timer_frequency = freq;
 	timer_ticks_per_hz = freq / hz;
-	timer_ticks_per_usec = freq / 1000000;
 }
 
 uint32_t
@@ -163,7 +161,9 @@ setstatclockrate(int newhz)
 void
 delay(unsigned long us)
 {
-	const uint64_t ticks = (uint64_t)us * timer_ticks_per_usec;
+	/* Round up, and one more as the present tick has begun already. */
+	const uint64_t ticks =
+	    howmany((uint64_t)us * timer_frequency, 1000000) + 1;
 	const uint64_t finish = csr_time_read() + ticks;
 
 	while (csr_time_read() < finish) {
