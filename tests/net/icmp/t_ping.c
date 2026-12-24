@@ -339,10 +339,13 @@ ATF_TC_BODY(ping_of_death, tc)
 	struct icmp *icmp;
 	char ifname[IFNAMSIZ];
 	pid_t cpid;
+	int seen[2];
+	char c;
 	size_t tot, frag;
 	int s, x, loop;
 	ssize_t error;
 
+	RL(pipe2(seen, O_NONBLOCK));
 	cpid = fork();
 	rump_init();
 	netcfg_rump_makeshmif("jippikaiee", ifname);
@@ -376,7 +379,16 @@ ATF_TC_BODY(ping_of_death, tc)
 			usleep(10000);
 		}
 
-		_exit(0);
+		/*
+		 * Say so and stay: a process that exits while one of its
+		 * threads has the lock of the bus leaves it locked, and
+		 * the parent would wait for it forever.
+		 */
+		c = 1;
+		if (write(seen[1], &c, 1) != 1)
+			_exit(1);
+		for (;;)
+			pause();
 		break;
 	default:
 		break;
@@ -435,14 +447,17 @@ ATF_TC_BODY(ping_of_death, tc)
 			if ((size_t)error != frag)
 				atf_tc_fail("sendto did not write all data");
 		}
-		if (waitpid(-1, &status, WNOHANG) > 0) {
-			if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-				break;
-			atf_tc_fail("child did not exit clean");
-		}
+		if (read(seen[0], &c, 1) == 1)
+			break;
+		if (waitpid(cpid, &status, WNOHANG) > 0)
+			atf_tc_fail("child exited with status %#x", status);
 
 		usleep(10000);
 	}
+
+	/* The bus is of no more use to us. */
+	RL(kill(cpid, SIGKILL));
+	RL(waitpid(cpid, NULL, 0));
 }
 
 ATF_TP_ADD_TCS(tp)
