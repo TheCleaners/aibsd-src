@@ -189,10 +189,16 @@ bridge_rtable_flush_body()
 	atf_check -s exit:0 -o match:"$addr1 shmif0" /sbin/brconfig bridge0
 	atf_check -s exit:0 -o match:"$addr3 shmif1" /sbin/brconfig bridge0
 
-	# Tests brconfig flush.
+	# Tests brconfig flush.  Any packet, such as an ARP request to see
+	# whether a neighbour is still there, brings an entry back, so the
+	# bridge must not learn until the table has been looked at.
+	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 \
+	    -learn shmif0 -learn shmif1
 	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 flush
 	atf_check -s exit:0 -o not-match:"$addr1 shmif0" /sbin/brconfig bridge0
 	atf_check -s exit:0 -o not-match:"$addr3 shmif1" /sbin/brconfig bridge0
+	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 \
+	    learn shmif0 learn shmif1
 	unset LD_PRELOAD
 
 	# Add extra interfaces and addresses
@@ -218,6 +224,8 @@ bridge_rtable_flush_body()
 	n=$(get_number_of_caches)
 	atf_check_equal $n 4
 
+	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 \
+	    -learn shmif0 -learn shmif1
 	atf_check -s exit:0 -o ignore /sbin/brconfig bridge0 flush
 	n=$(get_number_of_caches)
 	atf_check_equal $n 0
