@@ -121,6 +121,44 @@ test_sad_disapper_until()
 	atf_fail "SAs didn't disappear after $time sec."
 }
 
+#
+# Set up SAs and use them before they expire.  On a slow machine they may
+# expire first; only then try again with twice the lifetime.  A ping that
+# fails within the lifetime is an error.  Sets used_lifetime.
+#
+setup_and_use_sasp()
+{
+	local proto=$1
+	local algo_args="$2"
+	local ip_local=$3
+	local ip_peer=$4
+	local ping="$6"
+	local start= sock=
+
+	used_lifetime=$5
+	while :; do
+		start=$(date +%s)
+		setup_sasp $proto "$algo_args" $ip_local $ip_peer \
+		    $used_lifetime
+		export RUMP_SERVER=$SOCK_LOCAL
+		if $ping; then
+			return
+		fi
+		if [ $(($(date +%s) - start)) -lt $used_lifetime ]; then
+			atf_fail "ping failed before the SAs expired"
+		fi
+		if [ $used_lifetime -gt 60 ]; then
+			atf_fail "SAs of $used_lifetime sec. expired unused"
+		fi
+		used_lifetime=$((used_lifetime * 2))
+		for sock in $SOCK_LOCAL $SOCK_PEER; do
+			export RUMP_SERVER=$sock
+			atf_check -s exit:0 -o empty $HIJACKING setkey -F
+			atf_check -s exit:0 -o empty $HIJACKING setkey -F -P
+		done
+	done
+}
+
 test_ipsec4_lifetime()
 {
 	local proto=$1
@@ -171,12 +209,11 @@ test_ipsec4_lifetime()
 	export RUMP_SERVER=$SOCK_PEER
 	atf_check -s exit:0 -o empty $HIJACKING setkey -F -P
 
-	# Set up SAs with lifetime with $lifetime
-	setup_sasp $proto "$algo_args" $ip_local $ip_peer $lifetime
-
-	# Use the SAs; this will create a reference from an SP to an SA
-	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping -c 1 -n -w 30 $ip_peer
+	# Set up SAs with lifetime with $lifetime and use them; this will
+	# create a reference from an SP to an SA
+	setup_and_use_sasp $proto "$algo_args" $ip_local $ip_peer $lifetime \
+	    "rump.ping -c 1 -n -w 30 $ip_peer"
+	lifetime=$used_lifetime
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: $proto_cap" \
@@ -243,12 +280,11 @@ test_ipsec6_lifetime()
 	export RUMP_SERVER=$SOCK_PEER
 	atf_check -s exit:0 -o empty $HIJACKING setkey -F -P
 
-	# Set up SAs with lifetime with $lifetime
-	setup_sasp $proto "$algo_args" $ip_local $ip_peer $lifetime
-
-	# Use the SAs; this will create a reference from an SP to an SA
-	export RUMP_SERVER=$SOCK_LOCAL
-	atf_check -s exit:0 -o ignore rump.ping6 -c 1 -n -X 30 $ip_peer
+	# Set up SAs with lifetime with $lifetime and use them; this will
+	# create a reference from an SP to an SA
+	setup_and_use_sasp $proto "$algo_args" $ip_local $ip_peer $lifetime \
+	    "rump.ping6 -c 1 -n -X 30 $ip_peer"
+	lifetime=$used_lifetime
 
 	extract_new_packets $BUS > $outfile
 	atf_check -s exit:0 -o match:"$ip_local > $ip_peer: $proto_cap" \
