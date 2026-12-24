@@ -76,7 +76,13 @@ END(_rtld_start)
  * Needs to be 12 so that stack alignment is preserved on both RV32 and RV64.
  */
 
-#define	XCALLFRAME_SIZ		(12 * SZREG)
+#ifdef __riscv_float_abi_double
+#define	XCALLFRAME_FSIZ		(8 * SZFPREG)
+#else
+#define	XCALLFRAME_FSIZ		0
+#endif
+#define	XCALLFRAME_SIZ		(12 * SZREG + XCALLFRAME_FSIZ)
+#define	XCALLFRAME_FA(n)	(12 * SZREG + (n) * SZFPREG)
 #define	XCALLFRAME_RA		( 8 * SZREG)
 #define	XCALLFRAME_A7		( 7 * SZREG)
 #define	XCALLFRAME_A6		( 6 * SZREG)
@@ -102,6 +108,16 @@ ENTRY_NP(_rtld_bind_start)
 	REG_S	a6,  XCALLFRAME_A6(sp)
 	REG_S	a7,  XCALLFRAME_A7(sp)
 	REG_S	ra,  XCALLFRAME_RA(sp)
+#ifdef __riscv_float_abi_double
+	FP_S	fa0, XCALLFRAME_FA(0)(sp)
+	FP_S	fa1, XCALLFRAME_FA(1)(sp)
+	FP_S	fa2, XCALLFRAME_FA(2)(sp)
+	FP_S	fa3, XCALLFRAME_FA(3)(sp)
+	FP_S	fa4, XCALLFRAME_FA(4)(sp)
+	FP_S	fa5, XCALLFRAME_FA(5)(sp)
+	FP_S	fa6, XCALLFRAME_FA(6)(sp)
+	FP_S	fa7, XCALLFRAME_FA(7)(sp)
+#endif
 
 	mv	a0, t0			/* object from got.plt[1] */
 	mv	a1, t1			/* reloc offset */
@@ -118,6 +134,16 @@ ENTRY_NP(_rtld_bind_start)
 	REG_L	a6, XCALLFRAME_A6(sp)
 	REG_L	a7, XCALLFRAME_A7(sp)
 	REG_L	ra, XCALLFRAME_RA(sp)
+#ifdef __riscv_float_abi_double
+	FP_L	fa0, XCALLFRAME_FA(0)(sp)
+	FP_L	fa1, XCALLFRAME_FA(1)(sp)
+	FP_L	fa2, XCALLFRAME_FA(2)(sp)
+	FP_L	fa3, XCALLFRAME_FA(3)(sp)
+	FP_L	fa4, XCALLFRAME_FA(4)(sp)
+	FP_L	fa5, XCALLFRAME_FA(5)(sp)
+	FP_L	fa6, XCALLFRAME_FA(6)(sp)
+	FP_L	fa7, XCALLFRAME_FA(7)(sp)
+#endif
 	addi	sp, sp, XCALLFRAME_SIZ
 	jr	t0
 END(_rtld_bind_start)
