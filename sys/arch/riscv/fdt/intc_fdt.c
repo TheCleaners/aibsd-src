@@ -139,7 +139,7 @@ static void *
 intc_intr_establish(struct intc_fdt_softc *sc, u_int source, u_int ipl,
     u_int istflags, int (*func)(void *), void *arg, const char *xname)
 {
-	if (source > IRQ_NSOURCES)
+	if (source >= IRQ_NSOURCES)
 		return NULL;
 
 	const device_t dev = sc->sc_dev;
@@ -268,7 +268,13 @@ intc_intr_handler(struct trapframe *tf, register_t epc, register_t status,
 		if (pending == 0)
 			continue;
 
+		/*
+		 * Only what this level masks has to wait: a handler may
+		 * spin for the kernel lock, whose holder may wait for an
+		 * IPI to be answered here.
+		 */
 		splx(ipl);
+		csr_sstatus_set(SR_SIE);
 
 		int source = ffs(pending) - 1;
 		struct intc_irq *irq = sc->sc_irq[source];
@@ -303,6 +309,7 @@ intc_intr_handler(struct trapframe *tf, register_t epc, register_t status,
 				KERNEL_UNLOCK_ONE(NULL);
 			}
 		}
+		csr_sstatus_clear(SR_SIE);
 		splhigh();
 	}
 	ci->ci_intr_depth--;
