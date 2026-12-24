@@ -2598,7 +2598,7 @@ vioif_ctrl_release(struct vioif_softc *sc)
 	mutex_enter(&ctrlq->ctrlq_wait_lock);
 	ctrlq->ctrlq_inuse = FREE;
 	ctrlq->ctrlq_owner = NULL;
-	cv_signal(&ctrlq->ctrlq_wait);
+	cv_broadcast(&ctrlq->ctrlq_wait);
 	mutex_exit(&ctrlq->ctrlq_wait_lock);
 }
 
@@ -2726,9 +2726,10 @@ vioif_ctrl_intr(void *arg)
 		return 0;
 	virtio_dequeue_commit(vsc, vq, slot);
 
+	/* Those waiting for DONE and for FREE share ctrlq_wait. */
 	mutex_enter(&ctrlq->ctrlq_wait_lock);
 	ctrlq->ctrlq_inuse = DONE;
-	cv_signal(&ctrlq->ctrlq_wait);
+	cv_broadcast(&ctrlq->ctrlq_wait);
 	mutex_exit(&ctrlq->ctrlq_wait_lock);
 
 	return 1;
