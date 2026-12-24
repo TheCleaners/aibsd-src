@@ -107,19 +107,34 @@ ffs_superblock_layout(struct fs *fs)
 /*
  * This function is invoked after a log is replayed to
  * disk to perform logical cleanup actions as described by
- * the log
+ * the log.
+ *
+ * It is recommended that you finish replay with logging enabled.
+ * However, even if logging is not enabled, the remaining log
+ * replay should be safely recoverable with an fsck, so perform
+ * it anyway.
+ *
+ * Quotas must be on already: the inodes freed here are taken off
+ * their owners' counts.
  */
 void
 ffs_wapbl_replay_finish(struct mount *mp)
 {
 	struct wapbl_replay *wr = mp->mnt_wapbl_replay;
+	const int saveflag = mp->mnt_flag & MNT_RDONLY;
 	int i;
 	int error;
 
 	if (!wr)
 		return;
 
-	KDASSERT((mp->mnt_flag & MNT_RDONLY) == 0);
+	KASSERT(VFSTOUFS(mp)->um_fs->fs_ronly == 0);
+
+	/*
+	 * Make sure MNT_RDONLY is not set so that the inode
+	 * cleanup in ufs_inactive will actually do its work.
+	 */
+	mp->mnt_flag &= ~MNT_RDONLY;
 
 	for (i = 0; i < wr->wr_inodescnt; i++) {
 		struct vnode *vp;
@@ -166,6 +181,7 @@ ffs_wapbl_replay_finish(struct mount *mp)
 	wapbl_replay_stop(wr);
 	wapbl_replay_free(wr);
 	mp->mnt_wapbl_replay = NULL;
+	mp->mnt_flag |= saveflag;
 }
 
 /* Callback for wapbl */
@@ -406,24 +422,6 @@ ffs_wapbl_start(struct mount *mp)
 			fs->fs_fmod = 1;
 			fs->fs_flags &= ~FS_DOWAPBL;
 		}
-	}
-
-	/*
-	 * It is recommended that you finish replay with logging enabled.
-	 * However, even if logging is not enabled, the remaining log
-	 * replay should be safely recoverable with an fsck, so perform
-	 * it anyway.
-	 */
-	if ((fs->fs_ronly == 0) && mp->mnt_wapbl_replay) {
-		int saveflag = mp->mnt_flag & MNT_RDONLY;
-		/*
-		 * Make sure MNT_RDONLY is not set so that the inode
-		 * cleanup in ufs_inactive will actually do its work.
-		 */
-		mp->mnt_flag &= ~MNT_RDONLY;
-		ffs_wapbl_replay_finish(mp);
-		mp->mnt_flag |= saveflag;
-		KASSERT(fs->fs_ronly == 0);
 	}
 
 	return 0;

@@ -761,9 +761,25 @@ ffs_mount(struct mount *mp, const char *path, void *data, size_t *data_len)
 			error = ffs_quota2_mount(mp);
 			if (error) {
 				DPRINTF("ffs_quota2_mount returned %d", error);
+#ifdef WAPBL
+				/*
+				 * The log is in use now.  The inodes that
+				 * the replay left to free stay unfreed
+				 * until fsck_ffs(8) finds them.
+				 */
+				if (mp->mnt_wapbl_replay) {
+					wapbl_replay_stop(mp->mnt_wapbl_replay);
+					wapbl_replay_free(mp->mnt_wapbl_replay);
+					mp->mnt_wapbl_replay = NULL;
+				}
+#endif
 				return error;
 			}
 		}
+#endif
+#ifdef WAPBL
+		if (!fs->fs_ronly)
+			ffs_wapbl_replay_finish(mp);
 #endif
 
 		if ((mp->mnt_flag & MNT_DISCARD) && !(ump->um_discarddata))
@@ -1632,6 +1648,9 @@ ffs_mountfs(struct vnode *devvp, struct mount *mp, struct lwp *l)
 				goto out1;
 			}
 		}
+#endif
+#ifdef WAPBL
+		ffs_wapbl_replay_finish(mp);
 #endif
 	 }
 

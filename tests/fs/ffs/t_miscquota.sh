@@ -159,9 +159,12 @@ quota_log()
 	# it open. The server halts itself without flush
 	atf_check -s exit:0 -o ignore \
 	    $(atf_get_srcdir)/h_quota2_tests -loU 5 ${IMG} ${RUMP_SERVER}
-	# we should have one unlinked file, but the log covers it.
+	# The file system is consistent only with its log: have a copy
+	# replayed.  The unlinked file is still there, and fsck clears it.
+	atf_check cp ${IMG} ${IMG}.replayed
+	atf_check -s exit:0 -o ignore -e ignore fsck_ffs -y -F ${IMG}.replayed
 	atf_check -s exit:0 -o match:'3 files' -e ignore \
-	    fsck_ffs -nf -F ${IMG}
+	    fsck_ffs -nf -F ${IMG}.replayed
 	# have a kernel mount the fs again; it should cleanup the
 	# unlinked file
 	atf_check -o ignore -e ignore $(atf_get_srcdir)/h_quota2_tests \
