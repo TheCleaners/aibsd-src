@@ -485,10 +485,10 @@ pmap_pte_exchange(pt_entry_t *ptep, pt_entry_t npte)
 }
 
 /*
- * Change a PTE that was looked at before, when it was "seen".  If the page
- * has been written since, only the PTE knew.
+ * Change a PTE that was looked at before, when it was "seen", and return
+ * what it was.  If the page has been written since, only the PTE knew.
  */
-static inline void
+static inline pt_entry_t
 pmap_pte_replace(pt_entry_t *ptep, pt_entry_t npte, pt_entry_t seen)
 {
 #ifdef pte_exchange
@@ -496,13 +496,14 @@ pmap_pte_replace(pt_entry_t *ptep, pt_entry_t npte, pt_entry_t seen)
 
 	if (!pte_valid_p(opte) || !pte_modified_p(opte) ||
 	    (pte_valid_p(seen) && pte_modified_p(seen)))
-		return;
+		return opte;
 
 	struct vm_page * const pg = PHYS_TO_VM_PAGE(pte_to_paddr(opte));
 	if (pg != NULL)
 		pmap_page_set_attributes(VM_PAGE_TO_MD(pg), VM_PAGEMD_MODIFIED);
+	return opte;
 #else
-	pte_set(ptep, npte);
+	return pmap_pte_exchange(ptep, npte);
 #endif
 }
 
@@ -1704,7 +1705,16 @@ pmap_enter(pmap_t pmap, vaddr_t va, paddr_t pa, vm_prot_t prot, u_int flags)
 
 	pmap_tlb_miss_lock_enter();
 	/* The new entry may not have the old one's modified bit.  */
-	pmap_pte_replace(ptep, npte, pte_nv_entry(is_kernel_pmap_p));
+	const pt_entry_t rpte =
+	    pmap_pte_replace(ptep, npte, pte_nv_entry(is_kernel_pmap_p));
+	/*
+	 * Where nothing was mapped, no TLB has an entry to get rid of.  At
+	 * worst another CPU faults because it remembers that, and comes here
+	 * for a second time.  Code that uses the kernel's mappings or those
+	 * of the EFI runtime may not be able to fault.
+	 */
+	if (!pte_valid_p(rpte) && !is_kernel_pmap_p && !is_efirt_pmap_p)
+		update_flags |= PMAP_TLB_NEW;
 	pmap_tlb_update_addr(pmap, va, npte, update_flags);
 	pmap_tlb_miss_lock_exit();
 	kpreempt_enable();

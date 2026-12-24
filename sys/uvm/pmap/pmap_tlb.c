@@ -765,6 +765,11 @@ pmap_tlb_update_addr(pmap_t pm, vaddr_t va, pt_entry_t pte, u_int flags)
 	TLBINFO_LOCK(ti);
 	if (pm == pmap_kernel() || PMAP_PAI_ASIDVALID_P(pai, ti)) {
 		pmap_tlb_asid_check();
+#ifdef PMAP_TLB_UPDATE_LOCAL
+		if (flags & PMAP_TLB_NEW)
+			rv = tlb_update_addr_local(va, pai->pai_asid);
+		else
+#endif
 		rv = tlb_update_addr(va, pai->pai_asid, pte,
 		    (flags & PMAP_TLB_INSERT) != 0);
 		pmap_tlb_asid_check();

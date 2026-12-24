@@ -64,6 +64,9 @@ void	tlb_invalidate_addr(vaddr_t, tlb_asid_t);
 void	tlb_invalidate_range(vaddr_t, vaddr_t, tlb_asid_t);
 #endif
 bool	tlb_update_addr(vaddr_t, tlb_asid_t, pt_entry_t, bool);
+#ifdef PMAP_TLB_UPDATE_LOCAL
+bool	tlb_update_addr_local(vaddr_t, tlb_asid_t);
+#endif
 u_int	tlb_record_asids(u_long *, tlb_asid_t);
 void	tlb_enter_addr(size_t, const struct tlbmask *);
 void	tlb_read_entry(size_t, struct tlbmask *);

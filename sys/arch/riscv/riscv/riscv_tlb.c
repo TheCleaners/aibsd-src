@@ -199,6 +199,24 @@ tlb_update_addr(vaddr_t va, tlb_asid_t asid, pt_entry_t pte, bool insert_p)
 	return true;
 }
 
+/*
+ * For a user address where nothing was mapped.  A hart may remember that
+ * too, but only this one is about to use the mapping.  Each request to the
+ * others waits until all of them have answered.
+ */
+bool
+tlb_update_addr_local(vaddr_t va, tlb_asid_t asid)
+{
+	KASSERT((va & PAGE_MASK) == 0);
+
+	asm volatile("sfence.vma %[va], %[asid]"
+	    : /* output operands */
+	    : [va] "r" (va), [asid] "r" (asid)
+	    : "memory");
+
+	return true;
+}
+
 u_int
 tlb_record_asids(u_long *ptr, tlb_asid_t asid_max)
 {

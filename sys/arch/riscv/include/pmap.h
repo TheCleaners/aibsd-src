@@ -95,6 +95,7 @@
 #define	PMAP_TLB_BITMAP_LENGTH		PMAP_TLB_NUM_PIDS
 #define	PMAP_TLB_FLUSH_ASID_ON_RESET	true
 #define	PMAP_TLB_INVALIDATE_RANGE	/* tlb_invalidate_range() */
+#define	PMAP_TLB_UPDATE_LOCAL		/* tlb_update_addr_local() */
 
 #define	pmap_phys_address(x)		(x)
 
