@@ -338,7 +338,7 @@ mount_nfs_parseargs(int argc, char *argv[],
 				nfsargsp->flags |= NFSMNT_WSIZE;
 			}
 			if (altflags & ALTF_RDIRSIZE) {
-				nfsargsp->rsize =
+				nfsargsp->readdirsize =
 				    (int)getmntoptnum(mp, "rdirsize");
 				nfsargsp->flags |= NFSMNT_READDIRSIZE;
 			}
