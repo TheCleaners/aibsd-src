@@ -41,6 +41,11 @@ sysctl_write() {
 	deadbeef="3735928559"
 	deadbeef_signed="-559038737"
 
+	# Run by hand as root this would write all the nodes.
+	if [ $(id -u) -eq 0 ]; then
+		atf_skip "must not run as root"
+	fi
+
 	sysctl $1 | cut -d= -f1 > $file
 
 	if [ ! -f $file ]; then
@@ -64,7 +69,7 @@ sysctl_write() {
 	# A functional verification that $deadbeef
 	# was not actually written to the node.
 	#
-	if [ ! -z $(sysctl $1 | grep -e $deadbeef -e $deadbeef_signed) ]; then
+	if sysctl $1 | grep -e $deadbeef -e $deadbeef_signed; then
 		atf_fail "value was written"
 	fi
 }
