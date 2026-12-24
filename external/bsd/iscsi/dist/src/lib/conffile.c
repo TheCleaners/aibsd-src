@@ -126,7 +126,7 @@ conffile_split(conffile_t *sp, ent_t *ep, char *from)
 
 			for (cp = from ; *cp ; cp++) {
 				if (strchr(seps, *cp) != NULL) {
-					(void) strcpy(cp - 1, cp);
+					(void) memmove(cp - 1, cp, strlen(cp) + 1);
 				}
 			}
 		}

@@ -616,7 +616,8 @@ process_kernel_args_liner(char *args)
 			console[i++] = c;
 		} while (c != '\0' && i < sizeof(console));
 		consinit();
-		strcpy(p, p + strlen(console_name) + i);
+		char *rest = p + strlen(console_name) + i;
+		memmove(p, rest, strlen(rest) + 1);
 	}
 #endif
 	boot_args = bootargs;

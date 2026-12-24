@@ -265,7 +265,7 @@ _get_next_token(
 		 */
 		if ((cp > npp + 1) && (cp[-2] != '\\')) {
 			/* shift r-o-s  onto the escaped token */
-			strcpy(&cp[-1], cp);  /* XXX: overlapping string copy */
+			memmove(&cp[-1], cp, strlen(cp) + 1);
 			/*
 			 * Do a recursive call.
 			 * We don't know how many escaped tokens there might be.

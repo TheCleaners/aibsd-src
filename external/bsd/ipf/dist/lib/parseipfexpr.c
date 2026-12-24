@@ -58,7 +58,7 @@ parseipfexpr(line, errorptr)
 	 */
 	for (s = temp; *s != '\0'; ) {
 		if (ISSPACE(*s))
-			strcpy(s, s + 1);
+			memmove(s, s + 1, strlen(s));
 		else
 			s++;
 	}
