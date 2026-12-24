@@ -39,6 +39,8 @@
 #include <sys/mman.h>
 
 #include <atf-c.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -144,6 +146,14 @@ start(void)
 	pagesize = (size_t)sysconf(_SC_PAGESIZE);
 }
 
+/* Sizes that mean no limit, too large to add to an address. */
+static size_t
+huge(void)
+{
+
+	return SIZE_MAX - (rnd(2) ? 0 : rnd(1 << 20));
+}
+
 ATF_TC_WITHOUT_HEAD(search);
 ATF_TC_BODY(search, tc)
 {
@@ -162,6 +172,7 @@ ATF_TC_BODY(search, tc)
 		ATF_REQUIRE_EQ(strlen(s), n);
 		m = rnd((uint32_t)n + 3);
 		ATF_REQUIRE_EQ(strnlen(s, m), m < n ? m : n);
+		ATF_REQUIRE_EQ(strnlen(s, huge()), n);
 
 		first = last = NULL;
 		for (i = 0; i <= n; i++)
@@ -210,7 +221,7 @@ ATF_TC_BODY(compare, tc)
 			continue;
 		want = sign((unsigned char)a[i] - (unsigned char)b[i]);
 		ATF_REQUIRE_EQ(sign(strcmp(a, b)), want);
-		m = rnd(4) ? rnd((uint32_t)an + 3) : SIZE_MAX;
+		m = rnd(4) ? rnd((uint32_t)an + 3) : huge();
 		ATF_REQUIRE_EQ(sign(strncmp(a, b, m)), i < m ? want : 0);
 
 		m = rnd((uint32_t)(an < bn ? an : bn) + 2);
@@ -302,6 +313,16 @@ ATF_TC_BODY(copy, tc)
 		    (memset(d, 'q', p), d[p] = '\0',
 		    ATF_REQUIRE_EQ_FN(strcat(d, s), d)),
 		    (memset(want, 'q', p), memcpy(want + p, s, n + 1)));
+		COPY(n + 1, ATF_REQUIRE_EQ(strlcpy(d, s, huge()), n),
+		    memcpy(want, s, n + 1));
+		COPY(p + n + 1,
+		    (memset(d, 'q', p), d[p] = '\0',
+		    ATF_REQUIRE_EQ_FN(strlcat(d, s, huge()), p + n)),
+		    (memset(want, 'q', p), memcpy(want + p, s, n + 1)));
+		COPY(p + n + 1,
+		    (memset(d, 'q', p), d[p] = '\0',
+		    ATF_REQUIRE_EQ_FN(strncat(d, s, huge()), d)),
+		    (memset(want, 'q', p), memcpy(want + p, s, n + 1)));
 		q = rnd((uint32_t)n + 3);
 		COPY(p + (q < n ? q : n) + 1,
 		    (memset(d, 'q', p), d[p] = '\0',
@@ -322,6 +343,67 @@ ATF_TC_BODY(copy, tc)
 	}
 }
 
+/*
+ * The byte after a string can belong to another thread: a copy must not
+ * even write back the value that it had.
+ */
+static struct {
+	_Alignas(8) char string[5];
+	volatile unsigned char next;
+} shared;
+static atomic_bool copied;
+
+static void *
+counter(void *arg)
+{
+
+	for (unsigned n = 0; !copied; n++) {
+		shared.next = (unsigned char)n;
+		if (shared.next != (unsigned char)n)
+			return shared.string;
+	}
+	return NULL;
+}
+
+ATF_TC_WITHOUT_HEAD(neighbour);
+ATF_TC_BODY(neighbour, tc)
+{
+	static const char src[8] = "abcd";
+	const char *volatile from = src;
+	char *volatile to = shared.string;
+	pthread_t t;
+	void *lost;
+
+	if (sysconf(_SC_NPROCESSORS_ONLN) < 2)
+		atf_tc_skip("needs two CPUs");
+	for (int which = 0; which < 5; which++) {
+		copied = false;
+		ATF_REQUIRE_EQ(pthread_create(&t, NULL, counter, NULL), 0);
+		for (int i = 0; i < 1000000; i++)
+			switch (which) {
+			case 0:
+				strcpy(to, from);
+				break;
+			case 1:
+				strncpy(to, from, sizeof(shared.string));
+				break;
+			case 2:
+				strlcpy(to, from, sizeof(shared.string));
+				break;
+			case 3:
+				stpcpy(to, from);
+				break;
+			case 4:
+				memcpy(to, from, sizeof(shared.string));
+				break;
+			}
+		copied = true;
+		ATF_REQUIRE_EQ(pthread_join(t, &lost), 0);
+		ATF_CHECK_MSG(lost == NULL, "copy %d undid a store to the "
+		    "byte after the string", which);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -329,5 +411,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, compare);
 	ATF_TP_ADD_TC(tp, span);
 	ATF_TP_ADD_TC(tp, copy);
+	ATF_TP_ADD_TC(tp, neighbour);
 	return atf_no_error();
 }

@@ -37,6 +37,11 @@ WARNS=		4
 # Explicitly tries to test this case
 COPTS.t_memchr.c+=	${CC_WNO_STRINGOP_OVERREAD}
 COPTS.t_strlen.c+=	${CC_WNO_STRINGOP_OVERREAD}
+COPTS.t_string_random.c+=	${CC_WNO_STRINGOP_OVERREAD}
+
+LDADD.t_string_random+=	-lpthread
+DPADD.t_string_random+=	${LIBPTHREAD}
+
 COPTS.t_const_generic.c+=	-std=gnu23
 
 .include <bsd.test.mk>
