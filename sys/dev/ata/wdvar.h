@@ -67,6 +67,7 @@ struct wd_softc {
 #define WDF_LBA48	0x100 /* using 48-bit LBA mode */
 #define WDF_DIRTY	0x200 /* disk cache dirty */
 #define WDF_OPEN	0x400 /* device is open */
+#define WDF_DYING	0x800 /* detaching: no new transfers or retries */
 	uint64_t sc_capacity; /* full capacity of the device */
 	uint64_t sc_capacity512; /* ... in DEV_BSIZE blocks */
 	uint32_t sc_capacity28; /* capacity accessible with LBA28 commands */

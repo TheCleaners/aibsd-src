@@ -538,6 +538,37 @@ wd_suspend(device_t dv, const pmf_qual_t *qual)
 	return true;
 }
 
+/*
+ * Complete the transfers that wait for a retry, with an error.
+ */
+static void
+wd_fail_retries(struct wd_softc *wd)
+{
+	struct ata_xfer *xfer;
+	struct buf *bp;
+
+	mutex_enter(&wd->sc_lock);
+	for (;;) {
+		if ((xfer = SLIST_FIRST(&wd->sc_retry_list)) != NULL)
+			SLIST_REMOVE_HEAD(&wd->sc_retry_list, c_retrychain);
+		else if ((xfer = SLIST_FIRST(&wd->sc_requeue_list)) != NULL)
+			SLIST_REMOVE_HEAD(&wd->sc_requeue_list, c_retrychain);
+		else
+			break;
+		wd->inflight--;
+		mutex_exit(&wd->sc_lock);
+
+		bp = xfer->c_bio.bp;
+		bp->b_error = EIO;
+		bp->b_resid = bp->b_bcount;
+		ata_free_xfer(wd->drvp->chnl_softc, xfer);
+		dk_done(&wd->sc_dksc, bp);
+
+		mutex_enter(&wd->sc_lock);
+	}
+	mutex_exit(&wd->sc_lock);
+}
+
 static int
 wddetach(device_t self, int flags)
 {
@@ -559,13 +590,12 @@ wddetach(device_t self, int flags)
 		vdevgone(cmaj, mn, mn, VCHR);
 	}
 
-	dk_drain(dksc);
+	/* From here on nothing starts, is retried, or sets a callout. */
+	mutex_enter(&wd->sc_lock);
+	wd->sc_flags |= WDF_DYING;
+	mutex_exit(&wd->sc_lock);
 
-	/*
-	 * Kill off any pending commands.  This calls wddone(), which
-	 * takes sc_lock.
-	 */
-	wd->atabus->ata_killpending(wd->drvp);
+	dk_drain(dksc);
 
 	mutex_enter(&wd->sc_lock);
 	callout_halt(&wd->sc_retry_callout, &wd->sc_lock);
@@ -576,6 +606,15 @@ wddetach(device_t self, int flags)
 	callout_destroy(&wd->sc_restart_diskqueue);
 
 	mutex_exit(&wd->sc_lock);
+
+	/*
+	 * Kill off any pending commands.  This calls wddone(), which
+	 * takes sc_lock.
+	 */
+	wd->atabus->ata_killpending(wd->drvp);
+
+	/* The callouts were to restart these. */
+	wd_fail_retries(wd);
 
 	bufq_free(dksc->sc_bufq);
 
@@ -815,6 +854,11 @@ wd_diskstart(device_t dev, struct buf *bp)
 
 	mutex_enter(&wd->sc_lock);
 
+	if (__predict_false(wd->sc_flags & WDF_DYING)) {
+		mutex_exit(&wd->sc_lock);
+		return EIO;
+	}
+
 	chp = wd->drvp->chnl_softc;
 
 	ata_channel_lock(chp);
@@ -895,6 +939,7 @@ wddone(device_t self, struct ata_xfer *xfer)
 	struct dk_softc *dksc = &wd->sc_dksc;
 	const char *errmsg;
 	int do_perror = 0;
+	bool retry;
 	struct buf *bp;
 
 	ATADEBUG_PRINT(("wddone %s\n", dksc->sc_xname),
@@ -946,7 +991,9 @@ retry2:
 
 		diskerr(bp, "wd", errmsg, LOG_PRINTF,
 		    xfer->c_bio.blkdone, dksc->sc_dkdev.dk_label);
-		if (xfer->c_retries < WDIORETRIES)
+		retry = xfer->c_retries < WDIORETRIES &&
+		    (wd->sc_flags & WDF_DYING) == 0;
+		if (retry)
 			printf(", xfer %"PRIxPTR", retry %d",
 			    (intptr_t)xfer & PAGE_MASK,
 			    xfer->c_retries);
@@ -954,7 +1001,7 @@ retry2:
 		if (do_perror)
 			wdperror(wd, xfer);
 
-		if (xfer->c_retries < WDIORETRIES) {
+		if (retry) {
 			xfer->c_retries++;
 
 			/* Rerun ASAP if just requeued */
