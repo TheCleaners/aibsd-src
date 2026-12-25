@@ -83,10 +83,12 @@ __KERNEL_RCSID(0, "$NetBSD: subr_devsw.c,v 1.55 2026/01/04 03:15:58 riastradh Ex
 #include <sys/conf.h>
 #include <sys/cpu.h>
 #include <sys/device.h>
+#include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/localcount.h>
 #include <sys/poll.h>
 #include <sys/pserialize.h>
+#include <sys/queue.h>
 #include <sys/reboot.h>
 #include <sys/sdt.h>
 #include <sys/systm.h>
@@ -118,6 +120,15 @@ extern int max_bdevsws, max_cdevsws, max_devsw_convs;
 static struct devswref *cdevswref;
 static struct devswref *bdevswref;
 static kcondvar_t devsw_cv;
+
+/* Calls of bdev_size that go on, for bdev_detached; under device_lock. */
+struct bdev_sizing {
+	const struct bdevsw		*bs_d;
+	int				bs_unit;
+	LIST_ENTRY(bdev_sizing)		bs_entry;
+};
+static LIST_HEAD(, bdev_sizing) bdev_sizing =
+    LIST_HEAD_INITIALIZER(bdev_sizing);
 
 static int bdevsw_attach(const struct bdevsw *, devmajor_t *);
 static int cdevsw_attach(const struct cdevsw *, devmajor_t *);
@@ -1368,11 +1379,43 @@ int
 bdev_size(dev_t dev)
 {
 	const struct bdevsw *d;
-	int rv, mpflag = 0;
+	struct localcount *lc = NULL;
+	struct bdev_sizing bs;
+	device_t dv = NULL;
+	int rv = -1, mpflag = 0;
 
-	if ((d = bdevsw_lookup(dev)) == NULL ||
-	    d->d_psize == NULL)
+	/*
+	 * The system may be about to dump, with the other CPUs stopped,
+	 * and from ddb.  Then nothing can be waited for, and no device
+	 * goes away.
+	 */
+	const bool hold = !shutting_down && panicstr == NULL &&
+	    (boothowto & RB_DUMP) == 0;
+
+	d = hold ? bdevsw_lookup_acquire(dev, &lc) : bdevsw_lookup(dev);
+	if (d == NULL)
 		return -1;
+	if (d->d_psize == NULL)
+		goto out;
+
+	/*
+	 * .d_psize opens the device if it isn't open.  This is no open
+	 * of a vnode, which vdevgone would wait for, so keep the device
+	 * and tell bdev_detached.  Get on the list first: if we get the
+	 * reference then, the detach is not committed yet, and
+	 * bdev_detached, which looks at the list after that, finds us.
+	 */
+	if (hold && d->d_devtounit) {
+		bs.bs_d = d;
+		if ((bs.bs_unit = (*d->d_devtounit)(dev)) == -1)
+			goto out;
+		mutex_enter(&device_lock);
+		LIST_INSERT_HEAD(&bdev_sizing, &bs, bs_entry);
+		mutex_exit(&device_lock);
+		dv = device_lookup_acquire(d->d_cfdriver, bs.bs_unit);
+		if (dv == NULL)
+			goto unlist;
+	}
 
 	/*
 	 * Don't to try lock the device if we're dumping.
@@ -1386,6 +1429,15 @@ bdev_size(dev_t dev)
 	if ((boothowto & RB_DUMP) == 0)
 		DEV_UNLOCK(d);
 
+	if (hold && d->d_devtounit) {
+		device_release(dv);
+unlist:		mutex_enter(&device_lock);
+		LIST_REMOVE(&bs, bs_entry);
+		cv_broadcast(&devsw_cv);
+		mutex_exit(&device_lock);
+	}
+
+out:	bdevsw_release(d, lc);
 	return rv;
 }
 
@@ -1411,6 +1463,7 @@ void
 bdev_detached(dev_t dev)
 {
 	const struct bdevsw *d;
+	struct bdev_sizing *bs;
 	device_t dv;
 	int unit;
 
@@ -1423,6 +1476,20 @@ bdev_detached(dev_t dev)
 	if ((dv = device_lookup(d->d_cfdriver, unit)) == NULL)
 		return;
 	config_detach_commit(dv);
+
+	/*
+	 * Nobody gets into bdev_size any more; wait for those who are
+	 * there.  Opens, reads and so on are left to the caller, who
+	 * finds them by their vnodes.
+	 */
+	mutex_enter(&device_lock);
+again:	LIST_FOREACH(bs, &bdev_sizing, bs_entry) {
+		if (bs->bs_d == d && bs->bs_unit == unit) {
+			cv_wait(&devsw_cv, &device_lock);
+			goto again;
+		}
+	}
+	mutex_exit(&device_lock);
 }
 
 int

@@ -105,6 +105,15 @@ opener()
 	done
 }
 
+# Have the kernel ask for the size of the disk until the disk is gone.  It
+# opens the disk for that, and closes it.
+dumper()
+{
+	while [ ! -e stop ]; do
+		swapctl -D $1
+	done
+}
+
 # Wait for the processes, which must end by themselves.
 reap()
 {
@@ -248,6 +257,47 @@ opens_cleanup()
 	modunload $helper >/dev/null 2>&1 || true
 }
 
+atf_test_case dumpdev cleanup
+dumpdev_head()
+{
+	atf_set "descr" "Detach a disk that is being made the dump device"
+	atf_set "require.user" "root"
+	atf_set "require.progs" "swapctl"
+	atf_set "timeout" "1800"
+}
+dumpdev_body()
+{
+	setup
+	blk=/dev/${raw#/dev/r}
+	[ -b $blk ] || atf_fail "there is no $blk"
+	swapctl -z | sed -n 's,^dump device is ,/dev/,p' >olddump
+	i=0
+	while [ $i -lt $rounds ]; do
+		rm -f stop
+		for j in 0 1 2 3; do
+			start dumper $blk
+		done
+		sleep 2
+		force_detach
+		sleep 1
+		touch stop
+		reap
+		reattach
+		i=$((i + 1))
+	done
+	atf_check -s exit:0 drvctl -d $disk
+	reattach
+}
+dumpdev_cleanup()
+{
+	touch stop
+	modunload $helper >/dev/null 2>&1 || true
+	[ -e olddump ] || return 0
+	old=$(cat olddump)
+	swapctl -D ${old:-none} >/dev/null 2>&1 ||
+	    swapctl -D none >/dev/null 2>&1 || true
+}
+
 atf_test_case held cleanup
 held_head()
 {
@@ -311,6 +361,7 @@ atf_init_test_cases()
 	atf_add_test_case idle
 	atf_add_test_case busy
 	atf_add_test_case opens
+	atf_add_test_case dumpdev
 	atf_add_test_case held
 	atf_add_test_case twice
 }

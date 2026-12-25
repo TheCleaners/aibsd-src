@@ -748,6 +748,11 @@ later opens fail with
 .Er ENXIO
 without a call of the driver, and the detach function must not fail
 any more.
+For
+.Dv VBLK
+it waits for calls of
+.Va d_psize ,
+too.
 Without them, the device can be opened again until the detach function
 has returned.
 May sleep.
