@@ -200,11 +200,9 @@ extern union descriptor *gdtstore, *ldtstore;
 
 void setgate(struct gate_descriptor *, void *, int, int, int, int);
 void set_idtgate(idt_descriptor_t *, void *, int, int, int, int);
-void unset_idtgate(idt_descriptor_t *);
 void setregion(struct region_descriptor *, void *, size_t);
 void setsegment(struct segment_descriptor *, const void *, size_t, int, int,
     int, int);
-void unsetgate(struct gate_descriptor *);
 void update_descriptor(union descriptor *, union descriptor *);
 
 struct idt_vec;

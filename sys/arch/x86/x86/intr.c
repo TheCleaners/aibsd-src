@@ -189,6 +189,7 @@ extern void Xrecurse_hyperv_hypercall(void);
 #endif
 
 #if NLAPIC > 0
+#include <machine/i82489reg.h>
 #include <machine/i82489var.h>
 #endif
 
@@ -216,7 +217,22 @@ extern void Xrecurse_hyperv_hypercall(void);
 static SIMPLEQ_HEAD(, intrsource) io_interrupt_sources =
 	SIMPLEQ_HEAD_INITIALIZER(io_interrupt_sources);
 
-static kmutex_t intr_distribute_lock;
+/* The most interrupt sources that move from CPU to CPU at once. */
+#define	INTR_MOVE_MAX		1
+
+struct intr_move {
+	struct cpu_info		*im_oci;	/* old CPU */
+	struct cpu_info		*im_nci;	/* new CPU */
+	bool			im_busy;	/* not detached: try again */
+	u_int			im_n;
+	struct intr_move_source {
+		struct intrsource	*ims_isp;
+		int			ims_oslot;	/* on the old CPU */
+		int			ims_nslot;	/* on the new one */
+		int			ims_nvec;
+		bool			ims_pending;	/* to run again */
+	} im_src[INTR_MOVE_MAX];
+};
 
 static int intr_allocate_slot_cpu(struct cpu_info *, struct pic *, int, int *,
 				  struct intrsource *);
@@ -238,17 +254,11 @@ static inline bool redzone_const_or_false(bool);
 static inline int redzone_const_or_zero(int);
 #endif
 
-static void intr_redistribute_xc_t(void *, void *);
-static void intr_redistribute_xc_s1(void *, void *);
-static void intr_redistribute_xc_s2(void *, void *);
-static bool intr_redistribute(struct cpu_info *);
+static void intr_redistribute(struct cpu_info *);
 static struct intrsource *intr_get_io_intrsource(const char *);
 static void intr_free_io_intrsource_direct(struct intrsource *);
 static int intr_num_handlers(struct intrsource *);
-static int intr_find_unused_slot(struct cpu_info *, int *);
-static void intr_activate_xcall(void *, void *);
-static void intr_deactivate_xcall(void *, void *);
-static void intr_get_affinity(struct intrsource *, kcpuset_t *);
+static int intr_find_slots(struct cpu_info *, struct pic *, int *, u_int);
 static int intr_set_affinity(struct intrsource *, const kcpuset_t *);
 
 SDT_PROBE_DEFINE3(sdt, kernel, intr, entry,
@@ -281,8 +291,38 @@ intr_default_setup(void)
 	 * Eventually might want to check if it's actually there.
 	 */
 	i8259_default_setup();
+}
 
-	mutex_init(&intr_distribute_lock, MUTEX_DEFAULT, IPL_NONE);
+/*
+ * Run a function on a CPU, and wait for it.  Before the other CPUs run
+ * it is called here, whichever CPU it is for.
+ */
+static void
+intr_call_on(struct cpu_info *ci, xcfunc_t func, void *arg1, void *arg2)
+{
+
+	KASSERT(mutex_owned(&cpu_lock));
+
+	/* No change of CPU between looking which it is and the call. */
+	kpreempt_disable();
+	if (ci == curcpu() || !mp_online) {
+		(*func)(arg1, arg2);
+		kpreempt_enable();
+		return;
+	}
+	kpreempt_enable();
+
+	xc_wait(xc_unicast(0, func, arg1, arg2, ci));
+}
+
+/*
+ * Whether interrupts of devices may be sent to a CPU.
+ */
+static bool
+intr_cpu_ok(const struct cpu_info *ci)
+{
+
+	return (SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0;
 }
 
 /*
@@ -465,11 +505,38 @@ intr_free_unestablished(struct intrsource *isp, struct pic *pic)
 		intr_free_io_intrsource_direct(isp);
 }
 
+/*
+ * Find n free slots on a CPU for sources of a pic.
+ */
+static int
+intr_find_slots(struct cpu_info *ci, struct pic *pic, int *slots, u_int n)
+{
+	int start = 0;
+	int max = MAX_INTR_SOURCES;
+	u_int found = 0;
+
+	KASSERT(mutex_owned(&cpu_lock));
+
+	/* avoid reserved slots for legacy interrupts. */
+	if (CPU_IS_PRIMARY(ci) && msipic_is_msi_pic(pic))
+		start = NUM_LEGACY_IRQS;
+	/* don't step over Xen's slots */
+	if (vm_guest == VM_GUEST_XENPVH)
+		max = SIR_XENIPL_VM;
+
+	for (int i = start; i < max && found < n; i++) {
+		if (ci->ci_isources[i] == NULL)
+			slots[found++] = i;
+	}
+
+	return found == n ? 0 : EBUSY;
+}
+
 static int
 intr_allocate_slot_cpu(struct cpu_info *ci, struct pic *pic, int pin,
 		       int *index, struct intrsource *chained)
 {
-	int slot, i;
+	int slot, error;
 	struct intrsource *isp;
 
 	KASSERT(mutex_owned(&cpu_lock));
@@ -478,29 +545,13 @@ intr_allocate_slot_cpu(struct cpu_info *ci, struct pic *pic, int pin,
 		KASSERT(CPU_IS_PRIMARY(ci));
 		slot = pin;
 	} else {
-		int start = 0;
-		int max = MAX_INTR_SOURCES;
-		slot = -1;
-
-		/* avoid reserved slots for legacy interrupts. */
-		if (CPU_IS_PRIMARY(ci) && msipic_is_msi_pic(pic))
-			start = NUM_LEGACY_IRQS;
-		/* don't step over Xen's slots */
-		if (vm_guest == VM_GUEST_XENPVH)
-			max = SIR_XENIPL_VM;
 		/*
 		 * intr_allocate_slot has checked for an existing mapping.
 		 * Now look for a free slot.
 		 */
-		for (i = start; i < max ; i++) {
-			if (ci->ci_isources[i] == NULL) {
-				slot = i;
-				break;
-			}
-		}
-		if (slot == -1) {
-			return EBUSY;
-		}
+		error = intr_find_slots(ci, pic, &slot, 1);
+		if (error != 0)
+			return error;
 	}
 
 	isp = ci->ci_isources[slot];
@@ -583,7 +634,7 @@ intr_allocate_slot(struct pic *pic, int pin, int level,
 		 */
 		ci = NULL;
 		for (CPU_INFO_FOREACH(cii, lci)) {
-			if ((SPC_FLAGS(&lci->ci_schedstate) & SPCF_NOINTR) != 0) {
+			if (!intr_cpu_ok(lci)) {
 				continue;
 			}
 #if 0
@@ -603,8 +654,7 @@ intr_allocate_slot(struct pic *pic, int pin, int level,
 		 */
 		if (error != 0) {
 			for (CPU_INFO_FOREACH(cii, ci)) {
-				if ((SPC_FLAGS(&ci->ci_schedstate) &
-				    SPCF_NOINTR) != 0) {
+				if (!intr_cpu_ok(ci)) {
 					continue;
 				}
 				error = intr_allocate_slot_cpu(ci, pic,
@@ -865,7 +915,6 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 #ifdef MULTIPROCESSOR
 	bool mpsafe = (known_mpsafe || level != IPL_VM);
 #endif /* MULTIPROCESSOR */
-	uint64_t where;
 	const char *intrstr;
 	char intrstr_buf[INTRIDBUF];
 
@@ -1030,26 +1079,12 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 	}
 #endif /* MULTIPROCESSOR */
 
-	/*
-	 * Call out to the remote CPU to update its interrupt state.
-	 * Only make RPCs if the APs are up and running.
-	 */
-	if (ci == curcpu() || !mp_online) {
-		intr_establish_xcall(ih, (void *)(intptr_t)idt_vec);
-	} else {
-		where = xc_unicast(0, intr_establish_xcall, ih,
-		    (void *)(intptr_t)idt_vec, ci);
-		xc_wait(where);
-	}
+	/* Update the interrupt state of the CPU. */
+	intr_call_on(ci, intr_establish_xcall, ih, (void *)(intptr_t)idt_vec);
 
 	/* All set up, so add a route for the interrupt and unmask it. */
 	(*pic->pic_addroute)(pic, ci, pin, idt_vec, type);
-	if (ci == curcpu() || !mp_online) {
-		intr_hwunmask_xcall(ih, NULL);
-	} else {
-		where = xc_unicast(0, intr_hwunmask_xcall, ih, NULL, ci);
-		xc_wait(where);
-	}
+	intr_call_on(ci, intr_hwunmask_xcall, ih, NULL);
 	mutex_exit(&cpu_lock);
 
 	if (bootverbose || cpu_index(ci) != 0)
@@ -1106,13 +1141,7 @@ intr_mask_xcall(void *arg1, void *arg2)
 	} else {
 		KASSERT(source->is_mask_count != 0);
 		if (--source->is_mask_count == 0) {
-			/*
-			 * If this interrupt source is being moved, don't
-			 * unmask it at the hw.
-			 */
-			if (! source->is_distribute_pending) {
-				(*pic->pic_hwunmask)(pic, ih->ih_pin);
-			}
+			(*pic->pic_hwunmask)(pic, ih->ih_pin);
 
 			/*
 			 * For level-sensitive interrupts, the hardware
@@ -1144,20 +1173,10 @@ static void
 intr_mask_internal(struct intrhand * const ih, const bool mask)
 {
 
-	/*
-	 * Call out to the remote CPU to update its interrupt state.
-	 * Only make RPCs if the APs are up and running.
-	 */
+	/* The source stays on its CPU while we hold cpu_lock. */
 	mutex_enter(&cpu_lock);
-	struct cpu_info * const ci = ih->ih_cpu;
-	void * const mask_arg = (void *)(uintptr_t)mask;
-	if (ci == curcpu() || !mp_online) {
-		intr_mask_xcall(ih, mask_arg);
-	} else {
-		const uint64_t where =
-		    xc_unicast(0, intr_mask_xcall, ih, mask_arg, ci);
-		xc_wait(where);
-	}
+	intr_call_on(ih->ih_cpu, intr_mask_xcall, ih,
+	    (void *)(uintptr_t)mask);
 	mutex_exit(&cpu_lock);
 }
 
@@ -1297,24 +1316,17 @@ intr_disestablish(struct intrhand *ih)
 {
 	struct cpu_info *ci;
 	struct intrsource *isp;
-	uint64_t where;
 
 	/*
-	 * Count the removal for load balancing.
-	 * Call out to the remote CPU to update its interrupt state.
-	 * Only make RPCs if the APs are up and running.
+	 * Count the removal for load balancing, and update the interrupt
+	 * state of the CPU.
 	 */
 	mutex_enter(&cpu_lock);
 	ci = ih->ih_cpu;
 	(ci->ci_nintrhand)--;
 	KASSERT(ci->ci_nintrhand >= 0);
 	isp = ci->ci_isources[ih->ih_slot];
-	if (ci == curcpu() || !mp_online) {
-		intr_disestablish_xcall(ih, NULL);
-	} else {
-		where = xc_unicast(0, intr_disestablish_xcall, ih, NULL, ci);
-		xc_wait(where);
-	}
+	intr_call_on(ci, intr_disestablish_xcall, ih, NULL);
 	if (!msipic_is_msi_pic(isp->is_pic) && intr_num_handlers(isp) < 1) {
 		intr_free_io_intrsource_direct(isp);
 	}
@@ -1603,184 +1615,357 @@ intr_restore_evcnt(struct intrsource *source, cpuid_t cpuid)
 	}
 }
 
-static void
-intr_redistribute_xc_t(void *arg1, void *arg2)
+/*
+ * Moving interrupts from one CPU to another
+ *
+ * A CPU knows an interrupt source by a slot in its ci_isources[] and by
+ * an IDT vector, whose gate leads to the stub for that slot.  Both are
+ * the CPU's, so a source that moves is given new ones, and its pic is
+ * told the new vector together with the new CPU.  cpu_lock is held all
+ * the time, so nothing else about the source changes meanwhile, except
+ * is_mask_count for as long as a handler may run.
+ *
+ *	1. Find slots and vectors on the new CPU.
+ *	2. Stop the source at its pic.
+ *	3. On the old CPU, take it out of its slot.  From here on no
+ *	   handler runs.
+ *	4. On the new CPU, put it into its slot and set the gate.
+ *	5. Give the pic the new route.
+ *	6. On the new CPU, unmask it.
+ *
+ * An interrupt sent before step 2 may still be anywhere on its way to
+ * the handler:
+ *
+ * - On its way from a pin of an IOAPIC.  A level-triggered pin stays
+ *   closed until the local APIC's acknowledgement comes back, which
+ *   names the pin by its vector: with the new vector in place it would
+ *   miss the pin, and the pin stay closed for good.  So step 3 does
+ *   nothing while the pin waits, and is tried again.
+ *
+ * - Waiting in the old CPU's local APIC, or held back by us in
+ *   ci_ipending or ci_imasked.  A level-triggered interrupt will come
+ *   again on the new CPU, as the device still asserts it.  Of an edge or
+ *   a message there is no other trace; the handlers are run once on the
+ *   new CPU in its place.
+ *
+ * What waits in the local APIC is delivered to the old CPU all the same
+ * after step 3.  The gate is still there, see idt_vec_free(), and its
+ * stub finds the slot empty and acknowledges.
+ */
+
+/*
+ * Whether the local APIC of this CPU has an interrupt with this vector
+ * that it has not yet delivered.
+ */
+static bool
+intr_lapic_requested(int vec)
 {
-	struct cpu_info *ci;
-	struct intrsource *isp;
-	int slot;
-	u_long psl;
+#if NLAPIC > 0
+	const uint32_t irr = lapic_readreg(LAPIC_IRR + (vec / 32) * 0x10);
 
-	ci = curcpu();
-	isp = arg1;
-	slot = (int)(intptr_t)arg2;
-
-	/* Disable interrupts locally. */
-	psl = x86_read_psl();
-	x86_disable_intr();
-
-	/* Hook it in and re-calculate masks. */
-	ci->ci_isources[slot] = isp;
-	x86_intr_calculatemasks(curcpu());
-
-	/* Re-enable interrupts locally. */
-	x86_write_psl(psl);
+	return (irr & __BIT(vec % 32)) != 0;
+#else
+	return false;
+#endif
 }
 
+/*
+ * Step 3: take the sources out of their slots on the old CPU.
+ *
+ * => caller (on initiating CPU) holds cpu_lock on our behalf
+ * => arg1: struct intr_move *im
+ */
 static void
-intr_redistribute_xc_s1(void *arg1, void *arg2)
+intr_move_detach_xcall(void *arg1, void *arg2)
 {
-	struct pic *pic;
-	struct intrsource *isp;
-	struct cpu_info *nci;
-	u_long psl;
+	struct intr_move * const im = arg1;
+	struct cpu_info * const ci = im->im_oci;
+	struct idt_vec * const iv = idt_vec_ref(&ci->ci_idtvec);
 
-	isp = arg1;
-	nci = arg2;
+	KASSERT(ci == curcpu() || !mp_online);
 
 	/*
-	 * Disable interrupts on-chip and mask the pin.  Back out
-	 * and let the interrupt be processed if one is pending.
+	 * The last message has left the device when the masking in step 2
+	 * has been read back.  Let it reach the local APIC.
 	 */
-	pic = isp->is_pic;
-	for (;;) {
-		psl = x86_read_psl();
-		x86_disable_intr();
-		if ((*pic->pic_trymask)(pic, isp->is_pin)) {
-			break;
-		}
-		x86_write_psl(psl);
-		DELAY(1000);
-	}
+	DELAY(1);
 
-	/* pic_addroute will unmask the interrupt. */
-	(*pic->pic_addroute)(pic, nci, isp->is_pin, isp->is_idtvec,
-	    isp->is_type);
-	x86_write_psl(psl);
-}
-
-static void
-intr_redistribute_xc_s2(void *arg1, void *arg2)
-{
-	struct cpu_info *ci;
-	u_long psl;
-	int slot;
-
-	ci = curcpu();
-	slot = (int)(uintptr_t)arg1;
-
-	/* Disable interrupts locally. */
-	psl = x86_read_psl();
+	const u_long psl = x86_read_psl();
 	x86_disable_intr();
 
-	/* Patch out the source and re-calculate masks. */
-	ci->ci_isources[slot] = NULL;
+	struct intrsource *isp = im->im_src[0].ims_isp;
+	struct pic * const pic = isp->is_pic;
+	if (pic->pic_trymask != NULL) {
+		KASSERT(im->im_n == 1);
+		if (!(*pic->pic_trymask)(pic, isp->is_pin)) {
+			im->im_busy = true;
+			x86_write_psl(psl);
+			return;
+		}
+	}
+	im->im_busy = false;
+
+	for (u_int i = 0; i < im->im_n; i++) {
+		struct intr_move_source * const ims = &im->im_src[i];
+		const uint64_t bit = 1ULL << ims->ims_oslot;
+
+		isp = ims->ims_isp;
+		KASSERT(ci->ci_isources[ims->ims_oslot] == isp);
+
+		ims->ims_pending = isp->is_type != IST_LEVEL &&
+		    (((ci->ci_ipending | ci->ci_imasked) & bit) != 0 ||
+			(ci == curcpu() &&
+			    intr_lapic_requested(isp->is_idtvec)));
+		ci->ci_ipending &= ~bit;
+		ci->ci_imasked &= ~bit;
+
+		ci->ci_isources[ims->ims_oslot] = NULL;
+		idt_vec_free(iv, isp->is_idtvec);
+	}
 	x86_intr_calculatemasks(ci);
 
-	/* Re-enable interrupts locally. */
 	x86_write_psl(psl);
 }
 
+/*
+ * Step 4: put the sources into their slots on the new CPU.
+ *
+ * => caller (on initiating CPU) holds cpu_lock on our behalf
+ * => arg1: struct intr_move *im
+ */
+static void
+intr_move_attach_xcall(void *arg1, void *arg2)
+{
+	struct intr_move * const im = arg1;
+	struct cpu_info * const ci = im->im_nci;
+	struct idt_vec * const iv = idt_vec_ref(&ci->ci_idtvec);
+
+	KASSERT(ci == curcpu() || !mp_online);
+
+	const u_long psl = x86_read_psl();
+	x86_disable_intr();
+
+	for (u_int i = 0; i < im->im_n; i++) {
+		struct intr_move_source * const ims = &im->im_src[i];
+		struct intrsource * const isp = ims->ims_isp;
+		struct pic * const pic = isp->is_pic;
+		const struct intrstub * const stubp =
+		    isp->is_type == IST_LEVEL ?
+		    &pic->pic_level_stubs[ims->ims_nslot] :
+		    &pic->pic_edge_stubs[ims->ims_nslot];
+
+		KASSERT(ci->ci_isources[ims->ims_nslot] == NULL);
+
+		isp->is_idtvec = ims->ims_nvec;
+		isp->is_resume = stubp->ist_resume;
+		isp->is_recurse = stubp->ist_recurse;
+		ci->ci_isources[ims->ims_nslot] = isp;
+		idt_vec_set(iv, ims->ims_nvec, stubp->ist_entry);
+	}
+	x86_intr_calculatemasks(ci);
+
+	x86_write_psl(psl);
+}
+
+/*
+ * Step 6: let the interrupts come, and run the handlers for those that
+ * came while the sources moved.
+ *
+ * => caller (on initiating CPU) holds cpu_lock on our behalf
+ * => arg1: struct intr_move *im
+ */
+static void
+intr_move_unmask_xcall(void *arg1, void *arg2)
+{
+	struct intr_move * const im = arg1;
+	struct cpu_info * const ci = im->im_nci;
+	bool force_pending = false;
+
+	KASSERT(ci == curcpu() || !mp_online);
+
+	const u_long psl = x86_read_psl();
+	x86_disable_intr();
+
+	for (u_int i = 0; i < im->im_n; i++) {
+		struct intr_move_source * const ims = &im->im_src[i];
+		struct intrsource * const isp = ims->ims_isp;
+		struct pic * const pic = isp->is_pic;
+		const uint64_t bit = 1ULL << ims->ims_nslot;
+
+		if (isp->is_mask_count == 0) {
+			(*pic->pic_hwunmask)(pic, isp->is_pin);
+			if (ims->ims_pending) {
+				ci->ci_ipending |= bit;
+				force_pending = true;
+			}
+		} else {
+			/* The new route may have unmasked it. */
+			(*pic->pic_hwmask)(pic, isp->is_pin);
+			if (ims->ims_pending)
+				ci->ci_imasked |= bit;
+		}
+	}
+
+	x86_write_psl(psl);
+
+	if (force_pending) {
+		/* Force processing of any pending interrupts. */
+		splx(splhigh());
+	}
+}
+
+/*
+ * Whether a source can be moved at all.
+ */
 static bool
+intr_is_movable(const struct pic *pic)
+{
+
+	switch (pic->pic_type) {
+	case PIC_IOAPIC:
+	case PIC_MSI:
+	case PIC_MSIX:
+		return true;
+	default:
+		/* The i8259 interrupts the primary only, see i8259.c. */
+		return false;
+	}
+}
+
+/*
+ * Move an established interrupt source to another CPU.
+ */
+static int
+intr_move(struct intrsource *isp, struct cpu_info *nci)
+{
+	struct intr_move im;
+	struct intrhand *ih;
+	struct pic * const pic = isp->is_pic;
+	struct cpu_info * const oci = isp->is_handlers->ih_cpu;
+	struct idt_vec * const iv = idt_vec_ref(&nci->ci_idtvec);
+	const int level = isp->is_handlers->ih_level;
+	int slots[INTR_MOVE_MAX];
+	int error, tries;
+
+	KASSERT(mutex_owned(&cpu_lock));
+	KASSERT(intr_is_movable(pic));
+	KASSERT(nci != oci);
+
+	/* 1. */
+	memset(&im, 0, sizeof(im));
+	im.im_oci = oci;
+	im.im_nci = nci;
+	im.im_n = 1;
+	im.im_src[0].ims_isp = isp;
+	im.im_src[0].ims_oslot = isp->is_handlers->ih_slot;
+
+	error = intr_find_slots(nci, pic, slots, im.im_n);
+	if (error != 0) {
+		DPRINTF(("no interrupt slot for %s on %s\n", isp->is_intrid,
+		    device_xname(nci->ci_dev)));
+		return error;
+	}
+	im.im_src[0].ims_nslot = slots[0];
+	im.im_src[0].ims_nvec = idt_vec_alloc(iv, APIC_LEVEL(level),
+	    IDT_INTR_HIGH);
+	if (im.im_src[0].ims_nvec < 0) {
+		DPRINTF(("no vector for %s on %s\n", isp->is_intrid,
+		    device_xname(nci->ci_dev)));
+		return EBUSY;
+	}
+
+	/* 2.  A pic that can tell whether a pin is idle is asked in 3. */
+	if (pic->pic_trymask == NULL) {
+		(*pic->pic_delroute)(pic, oci, isp->is_pin, isp->is_idtvec,
+		    isp->is_type);
+	}
+
+	/* 3.  A pin is busy for the time of an interrupt, not for seconds. */
+	for (tries = 0;; tries++) {
+		intr_call_on(oci, intr_move_detach_xcall, &im, NULL);
+		if (!im.im_busy)
+			break;
+		if (tries == hz) {
+			idt_vec_free(iv, im.im_src[0].ims_nvec);
+			return EBUSY;
+		}
+		(void)kpause("intrdist", false, 1, NULL);
+	}
+
+	DPRINTF(("%s from %s slot %d vec %d to %s slot %d vec %d\n",
+	    isp->is_intrid, device_xname(oci->ci_dev), im.im_src[0].ims_oslot,
+	    isp->is_idtvec, device_xname(nci->ci_dev), im.im_src[0].ims_nslot,
+	    im.im_src[0].ims_nvec));
+
+	for (u_int i = 0; i < im.im_n; i++) {
+		isp = im.im_src[i].ims_isp;
+		for (ih = isp->is_handlers; ih != NULL; ih = ih->ih_next) {
+			oci->ci_nintrhand--;
+			nci->ci_nintrhand++;
+			ih->ih_cpu = nci;
+			ih->ih_slot = im.im_src[i].ims_nslot;
+		}
+		intr_save_evcnt(isp, oci->ci_cpuid);
+		intr_restore_evcnt(isp, nci->ci_cpuid);
+		isp->is_active_cpu = nci->ci_cpuid;
+	}
+
+	/* 4. */
+	intr_call_on(nci, intr_move_attach_xcall, &im, NULL);
+
+	/* 5. */
+	for (u_int i = 0; i < im.im_n; i++) {
+		isp = im.im_src[i].ims_isp;
+		(*pic->pic_addroute)(pic, nci, isp->is_pin, isp->is_idtvec,
+		    isp->is_type);
+	}
+
+	/* 6. */
+	intr_call_on(nci, intr_move_unmask_xcall, &im, NULL);
+
+	return 0;
+}
+
+/*
+ * Move the interrupts of devices away from a CPU, each to the CPU with
+ * the fewest handlers or, if that has no room, to any.
+ */
+static void
 intr_redistribute(struct cpu_info *oci)
 {
 	struct intrsource *isp;
-	struct intrhand *ih;
 	CPU_INFO_ITERATOR cii;
 	struct cpu_info *nci, *ici;
-	int oslot, nslot;
-	uint64_t where;
+	int slot;
 
 	KASSERT(mutex_owned(&cpu_lock));
+	KASSERT(!intr_cpu_ok(oci));
 
-	/* Look for an interrupt source that we can migrate. */
-	for (oslot = 0; oslot < MAX_INTR_SOURCES; oslot++) {
-		if ((isp = oci->ci_isources[oslot]) == NULL) {
+	for (slot = 0; slot < MAX_INTR_SOURCES; slot++) {
+		isp = oci->ci_isources[slot];
+		if (isp == NULL || isp->is_handlers == NULL ||
+		    isp->is_pic == NULL || !intr_is_movable(isp->is_pic))
 			continue;
-		}
-		if (isp->is_pic->pic_type == PIC_IOAPIC) {
-			break;
-		}
-	}
-	if (oslot == MAX_INTR_SOURCES) {
-		return false;
-	}
 
-	/* Find least loaded CPU and try to move there. */
-	nci = NULL;
-	for (CPU_INFO_FOREACH(cii, ici)) {
-		if ((SPC_FLAGS(&ici->ci_schedstate) & SPCF_NOINTR) != 0) {
-			continue;
-		}
-		KASSERT(ici != oci);
-		if (nci == NULL || nci->ci_nintrhand > ici->ci_nintrhand) {
-			nci = ici;
-		}
-	}
-	if (nci == NULL) {
-		return false;
-	}
-	for (nslot = 0; nslot < MAX_INTR_SOURCES; nslot++) {
-		if (nci->ci_isources[nslot] == NULL) {
-			break;
-		}
-	}
-
-	/* If that did not work, allocate anywhere. */
-	if (nslot == MAX_INTR_SOURCES) {
-		for (CPU_INFO_FOREACH(cii, nci)) {
-			if ((SPC_FLAGS(&nci->ci_schedstate) & SPCF_NOINTR) != 0) {
+		nci = NULL;
+		for (CPU_INFO_FOREACH(cii, ici)) {
+			if (!intr_cpu_ok(ici))
 				continue;
-			}
-			KASSERT(nci != oci);
-			for (nslot = 0; nslot < MAX_INTR_SOURCES; nslot++) {
-				if (nci->ci_isources[nslot] == NULL) {
-					break;
-				}
-			}
-			if (nslot != MAX_INTR_SOURCES) {
+			if (nci == NULL ||
+			    nci->ci_nintrhand > ici->ci_nintrhand)
+				nci = ici;
+		}
+		if (nci == NULL)
+			return;
+		if (intr_move(isp, nci) == 0)
+			continue;
+
+		for (CPU_INFO_FOREACH(cii, ici)) {
+			if (intr_cpu_ok(ici) && ici != nci &&
+			    intr_move(isp, ici) == 0)
 				break;
-			}
 		}
 	}
-	if (nslot == MAX_INTR_SOURCES) {
-		return false;
-	}
-
-	/*
-	 * Now we have new CPU and new slot.  Run a cross-call to set up
-	 * the new vector on the target CPU.
-	 */
-	where = xc_unicast(0, intr_redistribute_xc_t, isp,
-	    (void *)(intptr_t)nslot, nci);
-	xc_wait(where);
-
-	/*
-	 * We're ready to go on the target CPU.  Run a cross call to
-	 * reroute the interrupt away from the source CPU.
-	 */
-	where = xc_unicast(0, intr_redistribute_xc_s1, isp, nci, oci);
-	xc_wait(where);
-
-	/* Sleep for (at least) 10ms to allow the change to take hold. */
-	(void)kpause("intrdist", false, mstohz(10), NULL);
-
-	/* Complete removal from the source CPU. */
-	where = xc_unicast(0, intr_redistribute_xc_s2,
-	    (void *)(uintptr_t)oslot, NULL, oci);
-	xc_wait(where);
-
-	/* Finally, take care of book-keeping. */
-	for (ih = isp->is_handlers; ih != NULL; ih = ih->ih_next) {
-		oci->ci_nintrhand--;
-		nci->ci_nintrhand++;
-		ih->ih_cpu = nci;
-	}
-	intr_save_evcnt(isp, oci->ci_cpuid);
-	intr_restore_evcnt(isp, nci->ci_cpuid);
-	isp->is_active_cpu = nci->ci_cpuid;
-
-	return true;
 }
 
 void
@@ -1797,9 +1982,7 @@ cpu_intr_redistribute(void)
 		if ((SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0) {
 			continue;
 		}
-		while (intr_redistribute(ci)) {
-			/* nothing */
-		}
+		intr_redistribute(ci);
 	}
 
 	/* XXX should now re-balance */
@@ -1815,162 +1998,11 @@ cpu_intr_count(struct cpu_info *ci)
 }
 
 static int
-intr_find_unused_slot(struct cpu_info *ci, int *index)
-{
-	int slot, i;
-
-	KASSERT(mutex_owned(&cpu_lock));
-
-	slot = -1;
-	for (i = 0; i < MAX_INTR_SOURCES ; i++) {
-		if (ci->ci_isources[i] == NULL) {
-			slot = i;
-			break;
-		}
-	}
-	if (slot == -1) {
-		DPRINTF(("cannot allocate ci_isources\n"));
-		return EBUSY;
-	}
-
-	*index = slot;
-	return 0;
-}
-
-/*
- * Let cpu_info ready to accept the interrupt.
- */
-static void
-intr_activate_xcall(void *arg1, void *arg2)
-{
-	struct cpu_info *ci;
-	struct intrsource *source;
-	struct intrstub *stubp;
-	struct intrhand *ih;
-	struct idt_vec *iv;
-	u_long psl;
-	int idt_vec;
-	int slot;
-
-	ih = arg1;
-
-	kpreempt_disable();
-
-	KASSERT(ih->ih_cpu == curcpu() || !mp_online);
-
-	ci = ih->ih_cpu;
-	slot = ih->ih_slot;
-	source = ci->ci_isources[slot];
-	idt_vec = source->is_idtvec;
-	iv = idt_vec_ref(&ci->ci_idtvec);
-
-	psl = x86_read_psl();
-	x86_disable_intr();
-
-	x86_intr_calculatemasks(ci);
-
-	if (source->is_type == IST_LEVEL) {
-		stubp = &source->is_pic->pic_level_stubs[slot];
-	} else {
-		stubp = &source->is_pic->pic_edge_stubs[slot];
-	}
-
-	source->is_resume = stubp->ist_resume;
-	source->is_recurse = stubp->ist_recurse;
-	idt_vec_set(iv, idt_vec, stubp->ist_entry);
-
-	x86_write_psl(psl);
-
-	kpreempt_enable();
-}
-
-/*
- * Let cpu_info not accept the interrupt.
- */
-static void
-intr_deactivate_xcall(void *arg1, void *arg2)
-{
-	struct cpu_info *ci;
-	struct intrhand *ih, *lih;
-	struct intrsource *isp;
-	u_long psl;
-	int idt_vec;
-	int slot;
-
-	ih = arg1;
-
-	kpreempt_disable();
-
-	KASSERT(ih->ih_cpu == curcpu() || !mp_online);
-
-	ci = ih->ih_cpu;
-	slot = ih->ih_slot;
-	isp = ci->ci_isources[slot];
-	idt_vec = isp->is_idtvec;
-
-	psl = x86_read_psl();
-	x86_disable_intr();
-
-	/* Move all devices sharing IRQ number. */
-	ci->ci_isources[slot] = NULL;
-	for (lih = ih; lih != NULL; lih = lih->ih_next) {
-		ci->ci_nintrhand--;
-	}
-
-	x86_intr_calculatemasks(ci);
-
-	if (idt_vec_is_pcpu()) {
-		idt_vec_free(&ci->ci_idtvec, idt_vec);
-	} else {
-		/*
-		 * Skip unsetgate(), because the same idt[] entry is
-		 * overwritten in intr_activate_xcall().
-		 */
-	}
-
-	x86_write_psl(psl);
-
-	kpreempt_enable();
-}
-
-static void
-intr_get_affinity(struct intrsource *isp, kcpuset_t *cpuset)
-{
-	struct cpu_info *ci;
-
-	KASSERT(mutex_owned(&cpu_lock));
-
-	if (isp == NULL) {
-		kcpuset_zero(cpuset);
-		return;
-	}
-
-	KASSERTMSG(isp->is_handlers != NULL,
-	    "Don't get affinity for the device which is not established.");
-
-	ci = isp->is_handlers->ih_cpu;
-	if (ci == NULL) {
-		kcpuset_zero(cpuset);
-		return;
-	}
-
-	kcpuset_set(cpuset, cpu_index(ci));
-	return;
-}
-
-static int
 intr_set_affinity(struct intrsource *isp, const kcpuset_t *cpuset)
 {
-	struct cpu_info *oldci, *newci;
-	struct intrhand *ih, *lih;
-	struct pic *pic;
+	struct cpu_info *newci;
 	u_int cpu_idx;
-	int old_idtvec, new_idtvec;
-	int oldslot, newslot;
-	int err;
-	int pin;
 
-	KASSERT(mutex_owned(&intr_distribute_lock));
 	KASSERT(mutex_owned(&cpu_lock));
 
 	/* XXX
@@ -1982,111 +2014,18 @@ intr_set_affinity(struct intrsource *isp, const kcpuset_t *cpuset)
 		DPRINTF(("invalid cpu index: %u\n", cpu_idx));
 		return EINVAL;
 	}
-	if ((SPC_FLAGS(&newci->ci_schedstate) & SPCF_NOINTR) != 0) {
-		DPRINTF(("the cpu is set nointr shield. index:%u\n", cpu_idx));
+	if (!intr_cpu_ok(newci)) {
+		DPRINTF(("no interrupts for the cpu. index:%u\n", cpu_idx));
 		return EINVAL;
 	}
 
-	if (isp == NULL) {
-		DPRINTF(("invalid intrctl handler\n"));
-		return EINVAL;
-	}
-
-	/* i8259_pic supports only primary cpu, see i8259.c. */
-	pic = isp->is_pic;
-	if (pic == &i8259_pic) {
-		DPRINTF(("i8259 pic does not support set_affinity\n"));
-		return ENOTSUP;
-	}
-
-	ih = isp->is_handlers;
-	KASSERTMSG(ih != NULL,
+	KASSERTMSG(isp->is_handlers != NULL,
 	    "Don't set affinity for the device which is not established.");
 
-	oldci = ih->ih_cpu;
-	if (newci == oldci) /* nothing to do */
+	if (newci == isp->is_handlers->ih_cpu) /* nothing to do */
 		return 0;
 
-	oldslot = ih->ih_slot;
-
-	err = intr_find_unused_slot(newci, &newslot);
-	if (err) {
-		DPRINTF(("failed to allocate interrupt slot for PIC %s intrid "
-			"%s\n", isp->is_pic->pic_name, isp->is_intrid));
-		return err;
-	}
-
-	old_idtvec = isp->is_idtvec;
-
-	if (idt_vec_is_pcpu()) {
-		new_idtvec = idt_vec_alloc(&newci->ci_idtvec,
-		    APIC_LEVEL(ih->ih_level), IDT_INTR_HIGH);
-		if (new_idtvec < 0)
-			return EBUSY;
-		DPRINTF(("interrupt from cpu%d vec %d to cpu%d vec %d\n",
-		    cpu_index(oldci), old_idtvec, cpu_index(newci),
-			new_idtvec));
-	} else {
-		new_idtvec = isp->is_idtvec;
-	}
-
-	/* Prevent intr_unmask() from reenabling the source at the hw. */
-	isp->is_distribute_pending = true;
-
-	pin = isp->is_pin;
-	(*pic->pic_hwmask)(pic, pin); /* for ci_ipending check */
-	membar_sync();
-	while (oldci->ci_ipending & (1ULL << oldslot)) {
-		(void)kpause("intrdist", false, 1, &cpu_lock);
-		membar_sync();
-	}
-
-	kpreempt_disable();
-
-	/* deactivate old interrupt setting */
-	if (oldci == curcpu() || !mp_online) {
-		intr_deactivate_xcall(ih, NULL);
-	} else {
-		uint64_t where;
-		where = xc_unicast(0, intr_deactivate_xcall, ih,
-				   NULL, oldci);
-		xc_wait(where);
-	}
-	intr_save_evcnt(isp, oldci->ci_cpuid);
-	(*pic->pic_delroute)(pic, oldci, pin, old_idtvec, isp->is_type);
-
-	/* activate new interrupt setting */
-	isp->is_idtvec =  new_idtvec;
-	newci->ci_isources[newslot] = isp;
-	for (lih = ih; lih != NULL; lih = lih->ih_next) {
-		newci->ci_nintrhand++;
-		lih->ih_cpu = newci;
-		lih->ih_slot = newslot;
-	}
-	if (newci == curcpu() || !mp_online) {
-		intr_activate_xcall(ih, NULL);
-	} else {
-		uint64_t where;
-		where = xc_unicast(0, intr_activate_xcall, ih,
-				   NULL, newci);
-		xc_wait(where);
-	}
-	intr_restore_evcnt(isp, newci->ci_cpuid);
-	isp->is_active_cpu = newci->ci_cpuid;
-	(*pic->pic_addroute)(pic, newci, pin, new_idtvec, isp->is_type);
-
-	isp->is_distribute_pending = false;
-	if (newci == curcpu() || !mp_online) {
-		intr_hwunmask_xcall(ih, NULL);
-	} else {
-		uint64_t where;
-		where = xc_unicast(0, intr_hwunmask_xcall, ih, NULL, newci);
-		xc_wait(where);
-	}
-
-	kpreempt_enable();
-
-	return err;
+	return intr_move(isp, newci);
 }
 
 static bool
@@ -2245,7 +2184,7 @@ interrupt_get_available(kcpuset_t *cpuset)
 
 	mutex_enter(&cpu_lock);
 	for (CPU_INFO_FOREACH(cii, ci)) {
-		if ((SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0) {
+		if (intr_cpu_ok(ci)) {
 			kcpuset_set(cpuset, cpu_index(ci));
 		}
 	}
@@ -2278,20 +2217,23 @@ intr_distribute_locked(struct intrhand *ih, const kcpuset_t *newset,
     kcpuset_t *oldset)
 {
 	struct intrsource *isp;
-	int slot;
 
-	KASSERT(mutex_owned(&intr_distribute_lock));
 	KASSERT(mutex_owned(&cpu_lock));
 
 	if (ih == NULL)
 		return EINVAL;
 
-	slot = ih->ih_slot;
-	isp = ih->ih_cpu->ci_isources[slot];
-	KASSERT(isp != NULL);
-
 	if (oldset != NULL)
-		intr_get_affinity(isp, oldset);
+		kcpuset_set(oldset, cpu_index(ih->ih_cpu));
+
+	if (!intr_is_movable(ih->ih_pic)) {
+		DPRINTF(("%s does not support set_affinity\n",
+		    ih->ih_pic->pic_name));
+		return ENOTSUP;
+	}
+
+	isp = ih->ih_cpu->ci_isources[ih->ih_slot];
+	KASSERT(isp != NULL);
 
 	return intr_set_affinity(isp, newset);
 }
@@ -2305,11 +2247,9 @@ interrupt_distribute(void *cookie, const kcpuset_t *newset, kcpuset_t *oldset)
 	int error;
 	struct intrhand *ih = cookie;
 
-	mutex_enter(&intr_distribute_lock);
 	mutex_enter(&cpu_lock);
 	error = intr_distribute_locked(ih, newset, oldset);
 	mutex_exit(&cpu_lock);
-	mutex_exit(&intr_distribute_lock);
 
 	return error;
 }
@@ -2324,7 +2264,6 @@ interrupt_distribute_handler(const char *intrid, const kcpuset_t *newset,
 	int error;
 	struct intrhand *ih;
 
-	mutex_enter(&intr_distribute_lock);
 	mutex_enter(&cpu_lock);
 
 	ih = intr_get_handler(intrid);
@@ -2336,7 +2275,6 @@ interrupt_distribute_handler(const char *intrid, const kcpuset_t *newset,
 
  out:
 	mutex_exit(&cpu_lock);
-	mutex_exit(&intr_distribute_lock);
 	return error;
 }
 

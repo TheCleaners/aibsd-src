@@ -992,20 +992,6 @@ setgate(struct gate_descriptor *gd, void *func, int args, int type, int dpl,
 }
 
 void
-unsetgate(struct gate_descriptor *gd)
-{
-
-	gd->gd_p = 0;
-	gd->gd_hioffset = 0;
-	gd->gd_looffset = 0;
-	gd->gd_selector = 0;
-	gd->gd_xx = 0;
-	gd->gd_stkcpy = 0;
-	gd->gd_type = 0;
-	gd->gd_dpl = 0;
-}
-
-void
 setregion(struct region_descriptor *rd, void *base, size_t limit)
 {
 

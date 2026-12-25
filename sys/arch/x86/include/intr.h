@@ -104,11 +104,8 @@ struct intrsource {
 	 * or examined on the CPU that owns the interrupt source, and such
 	 * references need to be protected by disabling interrupts.  This
 	 * is because intr_mask() can be called from an interrupt handler.
-	 * is_distribute_pending does not require such special handling
-	 * because intr_unmask() cannot be called from an interrupt handler.
 	 */
 	u_int is_mask_count;		/* masked? (nested) [see above] */
-	int is_distribute_pending;	/* ci<->ci move pending [cpu_lock] */
 	int is_flags;			/* see below */
 	int is_type;			/* level, edge */
 	int is_idtvec;

@@ -1619,22 +1619,6 @@ setgate(struct gate_descriptor *gd, void *func,
 }
 
 void
-unsetgate(struct gate_descriptor *gd)
-{
-	vaddr_t vaddr;
-
-	vaddr = ((vaddr_t)gd) & ~PAGE_MASK;
-
-	kpreempt_disable();
-	pmap_changeprot_local(vaddr, VM_PROT_READ|VM_PROT_WRITE);
-
-	memset(gd, 0, sizeof (*gd));
-
-	pmap_changeprot_local(vaddr, VM_PROT_READ);
-	kpreempt_enable();
-}
-
-void
 setregion(struct region_descriptor *rd, void *base, uint16_t limit)
 {
 	rd->rd_limit = limit;

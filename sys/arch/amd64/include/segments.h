@@ -242,9 +242,7 @@ extern char *gdtstore;
 extern char *ldtstore;
 
 void setgate(struct gate_descriptor *, void *, int, int, int, int);
-void unsetgate(struct gate_descriptor *);
 void set_idtgate(idt_descriptor_t *, void *, int, int, int, int);
-void unset_idtgate(idt_descriptor_t *);
 void setregion(struct region_descriptor *, void *, uint16_t);
 void set_sys_segment(struct sys_segment_descriptor *, void *, size_t,
     int, int, int);

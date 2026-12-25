@@ -128,34 +128,11 @@ set_idtgate(struct trap_info *xen_idd, void *function, int ist,
 #endif /* __x86_64 */
 	//kpreempt_enable();
 }
-void
-unset_idtgate(struct trap_info *xen_idd)
-{
-#if defined(__x86_64__)
-	vaddr_t xen_idt_vaddr = ((vaddr_t) xen_idd) & ~PAGE_MASK;
-
-	/* Make it writeable, so we can update the values. */
-	pmap_changeprot_local(xen_idt_vaddr, VM_PROT_READ | VM_PROT_WRITE);
-#endif /* __x86_64 */
-
-	/* Zero it */
-	memset(xen_idd, 0, sizeof (*xen_idd));
-
-#if defined(__x86_64__)
-	/* Back to read-only, as it should be. */
-	pmap_changeprot_local(xen_idt_vaddr, VM_PROT_READ);
-#endif /* __x86_64 */
-}
 #else /* XENPV */
 void
 set_idtgate(struct gate_descriptor *idd, void *function, int ist, int type, int dpl, int sel)
 {
 	setgate(idd, function, ist, type, dpl,	sel);
-}
-void
-unset_idtgate(struct gate_descriptor *idd)
-{
-	unsetgate(idd);
 }
 #endif /* XENPV */
 
@@ -218,17 +195,20 @@ idt_vec_set(struct idt_vec *iv, int vec, void (*function)(void))
 
 /*
  * Free IDT vector.  No locking required as release is atomic.
+ *
+ * The gate stays as it is until the vector is used again.  An interrupt
+ * may still be waiting in a local APIC, sent before its source was
+ * masked, and nothing takes it back: it is delivered as soon as the CPU
+ * allows.  Without a gate that is a trap, and the interrupt is never
+ * acknowledged; with it, the stub finds no source and acknowledges.
  */
 void
 idt_vec_free(struct idt_vec *iv, int vec)
 {
-	idt_descriptor_t *idt;
 	char *idt_allocmap = iv->iv_allocmap;
 
 	KASSERT(atomic_load_relaxed(&idt_allocmap[vec]) == 1);
 
-	idt = iv->iv_idt;
-	unset_idtgate(&idt[vec]);
 	/* pairs with atomic_load_acquire in idt_vec_alloc */
 	atomic_store_release(&idt_allocmap[vec], 0);
 }
