@@ -102,7 +102,11 @@ kobj_read_vfs(kobj_t ko, void **basep, size_t size, off_t off,
 	KASSERT(ko->ko_source != NULL);
 
 	if (allocate) {
-		base = kmem_alloc(size, KM_SLEEP);
+		base = kmem_alloc(size, KM_SLEEP | KM_CANFAIL);
+		if (base == NULL) {
+			*basep = NULL;
+			return SET_ERROR(ENOMEM);
+		}
 	} else {
 		base = *basep;
 #ifdef DIAGNOSTIC

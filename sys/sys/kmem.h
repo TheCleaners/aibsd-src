@@ -59,5 +59,6 @@ void	kmem_tmpbuf_free(void *, size_t, void *);
  */
 #define	KM_SLEEP	0x00000001	/* can sleep */
 #define	KM_NOSLEEP	0x00000002	/* don't sleep */
+#define	KM_CANFAIL	0x00000004	/* with KM_SLEEP: may fail */
 
 #endif /* !_SYS_KMEM_H_ */

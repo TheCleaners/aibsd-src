@@ -87,6 +87,7 @@ void		vmem_printall(const char *, void (*)(const char *, ...)
 /* vm_flag_t */
 #define	VM_SLEEP	0x00000001
 #define	VM_NOSLEEP	0x00000002
+#define	VM_CANFAIL	0x00000004	/* for uvm_km_kmem_alloc() */
 #define	VM_INSTANTFIT	0x00001000
 #define	VM_BESTFIT	0x00002000
 #define	VM_BOOTSTRAP	0x00010000

@@ -1521,7 +1521,11 @@ ffs_mountfs(struct vnode *devvp, struct mount *mp, struct lwp *l)
 		bsize += fs->fs_ncg * sizeof(int32_t);
 	bsize += fs->fs_ncg * sizeof(*fs->fs_contigdirs);
 	allocsbsize = bsize;
-	space = kmem_alloc((u_long)allocsbsize, KM_SLEEP);
+	space = kmem_alloc((u_long)allocsbsize, KM_SLEEP | KM_CANFAIL);
+	if (space == NULL) {
+		error = ENOMEM;
+		goto out;
+	}
 	fs->fs_csp = space;
 
 	for (i = 0; i < blks; i += fs->fs_frag) {

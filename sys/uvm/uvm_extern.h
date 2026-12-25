@@ -763,6 +763,7 @@ int			uvm_km_kmem_alloc(vmem_t *, vmem_size_t, vm_flag_t,
 			    vmem_addr_t *);
 void			uvm_km_kmem_free(vmem_t *, vmem_addr_t, vmem_size_t);
 bool			uvm_km_va_starved_p(void);
+vsize_t			uvm_km_maxsize(void);
 
 /* uvm_map.c */
 int			uvm_map(struct vm_map *, vaddr_t *, vsize_t,

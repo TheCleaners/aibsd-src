@@ -150,8 +150,6 @@ static struct uvm_contigstat uvm_contig_stats[UVM_CONTIG_ORDERS];
 /* The pages the kernel pools hold when drained; 0: not drained yet. */
 static int uvm_contig_poolfloor;
 
-extern u_int uvm_extrapages;
-
 /* vm.contig.relocate: make runs by relocating pages. */
 static bool uvm_contig_relocate = true;
 
@@ -915,28 +913,6 @@ uvm_contig_scan(int num, paddr_t low, paddr_t high, paddr_t alignment,
 }
 
 /*
- * The page daemon frees memory up to its target, which may be less
- * than a run takes: raise the target for its next pass to what the run
- * takes.  The largest such wish stands, not their sum: those who wait
- * are served one after the other from the same memory.
- */
-static void
-uvm_contig_want_free(int num)
-{
-	const int want = num + uvmexp.reserve_pagedaemon +
-	    uvmexp.reserve_kernel - uvmexp.freetarg;
-	u_int old;
-
-	if (want <= 0)
-		return;
-	do {
-		old = atomic_load_relaxed(&uvm_extrapages);
-		if (old >= (u_int)want)
-			return;
-	} while (atomic_cas_uint(&uvm_extrapages, old, (u_int)want) != old);
-}
-
-/*
  * A run of contiguous pages.  Called with the per-CPU free page caches
  * paused: every free page is on the free lists.
  *
@@ -1131,7 +1107,7 @@ uvm_pglistalloc_contig(int num, paddr_t low, paddr_t high, paddr_t alignment,
 			 * The page daemon frees up to its target, which
 			 * may be less than this run still takes: tell it.
 			 */
-			uvm_contig_want_free(num - spare.n);
+			uvmpd_want_free(num - spare.n);
 			uvm_pgflcache_resume();
 			*waitedp = true;
 			uvm_wait("pglcontig", ticket);

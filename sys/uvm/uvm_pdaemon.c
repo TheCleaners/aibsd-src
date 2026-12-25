@@ -340,6 +340,33 @@ uvm_wait_prepare(void)
 }
 
 /*
+ * uvmpd_want_free: somebody waits for num free pages at once.
+ *
+ * The page daemon frees memory up to its target, which may be less:
+ * raise the target for its next pass.  The largest such wish stands, not
+ * their sum: those who wait are served one after the other from the same
+ * memory.
+ */
+void
+uvmpd_want_free(int num)
+{
+	int want;
+	u_int old;
+
+	/* The page daemon calculates with four times the target. */
+	num = MIN(num, INT_MAX / 8);
+	want = num + uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel -
+	    uvmexp.freetarg;
+	if (want <= 0)
+		return;
+	do {
+		old = atomic_load_relaxed(&uvm_extrapages);
+		if (old >= (u_int)want)
+			return;
+	} while (atomic_cas_uint(&uvm_extrapages, old, (u_int)want) != old);
+}
+
+/*
  * uvm_wait: wait (sleep) for the page daemon to free some pages
  *
  * => should be called with all locks released

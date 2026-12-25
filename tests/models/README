@@ -22,6 +22,13 @@ uvm/PageStore.run.c	The free pages of a bucket, kept as blocks of
 			as large as they can be, the count is right,
 			and what is handed out was free.
 
+uvm/KmemPages.tla	The pages of one kernel memory allocation that may
+			sleep (uvm_km_getpages): all or none, and none in hand
+			while it sleeps.  Checked: every allocation that fits
+			in memory is had in the end, others like it present.
+			Variants, all fail: the pages kept while asleep (the
+			old code), attempts not in turn, the page daemon not
+			told how many are wanted.
 uvm/ContigSpare.tla	The pages a request for a run of contiguous
 			pages sets aside while it waits for memory
 			(uvm_pglistalloc_contig, uvm_contig_take): it

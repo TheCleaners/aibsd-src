@@ -759,7 +759,11 @@ ext2fs_mountfs(struct vnode *devvp, struct mount *mp)
 	int32_t sh = m_fs->e2fs_bsize >> m_fs->e2fs_group_desc_shift;
 	/* XXX: should be added in ext2fs_sbfill()? */
 	m_fs->e2fs_gd = kmem_alloc(m_fs->e2fs_ngdb * sh
-	    * sizeof(struct ext2_gd), KM_SLEEP);
+	    * sizeof(struct ext2_gd), KM_SLEEP | KM_CANFAIL);
+	if (m_fs->e2fs_gd == NULL) {
+		error = ENOMEM;
+		goto out;
+	}
 	for (i = 0; i < m_fs->e2fs_ngdb; i++) {
 		error = bread(devvp,
 		    EXT2_FSBTODB(m_fs, m_fs->e2fs.e2fs_first_dblock +

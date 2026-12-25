@@ -321,6 +321,18 @@ CTASSERT(KM_SLEEP == PR_WAITOK);
 CTASSERT(KM_NOSLEEP == PR_NOWAIT);
 
 /*
+ * kmem_toolarge: a size that the machine can never satisfy.  Who sleeps
+ * for it and does not expect to fail has a bug.
+ */
+static void
+kmem_toolarge(size_t size, km_flag_t kmflags, const void *caller)
+{
+
+	if ((kmflags & (KM_SLEEP|KM_CANFAIL)) == KM_SLEEP)
+		panic("kmem: allocation of %zu bytes from %p", size, caller);
+}
+
+/*
  * kmem_large_count: count memory that has no pool cache.
  */
 static void
@@ -354,16 +366,15 @@ kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 
 	KASSERT((kmflags & KM_SLEEP) || (kmflags & KM_NOSLEEP));
 	KASSERT(!(kmflags & KM_SLEEP) || !(kmflags & KM_NOSLEEP));
+	KASSERT((kmflags & (KM_SLEEP|KM_CANFAIL)) != KM_CANFAIL);
 
 	/*
 	 * Nothing is as large as half the address space, and what is
 	 * smaller does not wrap when it is rounded up below.
 	 */
 	if (__predict_false(requested_size > SIZE_MAX / 2)) {
-		if (kmflags & KM_SLEEP) {
-			panic("kmem: allocation of %zu bytes from %p",
-			    requested_size, __builtin_return_address(0));
-		}
+		kmem_toolarge(requested_size, kmflags,
+		    __builtin_return_address(0));
 		return NULL;
 	}
 
@@ -374,19 +385,29 @@ kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 	if ((index = ((allocsz - 1) >> KMEM_SHIFT))
 	    < kmem_cache_maxidx) {
 		pc = kmem_cache[index];
-		p = pool_cache_get_sized(pc, kmflags, requested_size);
+		p = pool_cache_get_sized(pc, kmflags & ~KM_CANFAIL,
+		    requested_size);
 		KMEM_CACHE_ALLOC_PROBE(index,
 		    p, requested_size, allocsz, kmflags);
 	} else if ((index = ((allocsz - 1) >> KMEM_BIG_SHIFT))
 	    < kmem_cache_big_maxidx) {
 		pc = kmem_cache_big[index];
-		p = pool_cache_get_sized(pc, kmflags, requested_size);
+		p = pool_cache_get_sized(pc, kmflags & ~KM_CANFAIL,
+		    requested_size);
 		KMEM_CACHE_BIG_ALLOC_PROBE(index,
 		    p, requested_size, allocsz, kmflags);
 	} else {
-		int ret = uvm_km_kmem_alloc(kmem_va_arena,
+		int ret;
+
+		if (__predict_false(round_page(size) > uvm_km_maxsize())) {
+			kmem_toolarge(requested_size, kmflags,
+			    __builtin_return_address(0));
+			return NULL;
+		}
+		ret = uvm_km_kmem_alloc(kmem_va_arena,
 		    (vsize_t)round_page(size),
 		    ((kmflags & KM_SLEEP) ? VM_SLEEP : VM_NOSLEEP)
+		     | ((kmflags & KM_CANFAIL) ? VM_CANFAIL : 0)
 		     | VM_INSTANTFIT, (vmem_addr_t *)&p);
 		SDT_PROBE4(sdt, kmem, alloc, large,
 		    ret ? NULL : p, requested_size, round_page(size), kmflags);
@@ -492,7 +513,7 @@ kmem_alloc(size_t size, km_flag_t kmflags)
 		kmsan_mark(v, size, KMSAN_STATE_UNINIT);
 		kmsan_orig(v, size, KMSAN_TYPE_KMEM, __RET_ADDR);
 	}
-	KASSERT(v || (kmflags & KM_NOSLEEP) != 0);
+	KASSERT(v || (kmflags & (KM_NOSLEEP|KM_CANFAIL)) != 0);
 	return v;
 }
 
@@ -509,7 +530,7 @@ kmem_zalloc(size_t size, km_flag_t kmflags)
 	KASSERT(!cpu_softintr_p());
 
 	v = kmem_intr_zalloc(size, kmflags);
-	KASSERT(v || (kmflags & KM_NOSLEEP) != 0);
+	KASSERT(v || (kmflags & (KM_NOSLEEP|KM_CANFAIL)) != 0);
 	return v;
 }
 

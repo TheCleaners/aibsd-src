@@ -198,6 +198,7 @@ struct vm_map *kernel_map = NULL;
  */
 
 static struct vm_map		kernel_map_store;
+static kmutex_t			uvm_km_turn_lock	__cacheline_aligned;
 static struct vm_map_entry	kernel_image_mapent_store;
 static struct vm_map_entry	kernel_kmem_mapent_store;
 
@@ -380,6 +381,8 @@ uvm_km_bootstrap(vaddr_t start, vaddr_t end)
 void
 uvm_km_init(void)
 {
+
+	mutex_init(&uvm_km_turn_lock, MUTEX_DEFAULT, IPL_NONE);
 	kmem_init();
 }
 
@@ -604,22 +607,133 @@ uvm_km_check_empty(struct vm_map *map, vaddr_t start, vaddr_t end)
 #endif /* defined(DEBUG) */
 
 /*
+ * uvm_km_maxpages: more pages than one allocation can ever have.
+ */
+static vsize_t
+uvm_km_maxpages(void)
+{
+
+	return uvmexp.npages - uvmexp.reserve_kernel -
+	    uvmexp.reserve_pagedaemon;
+}
+
+/*
+ * uvm_km_maxsize: the largest size that uvm_km_kmem_alloc() can ever
+ * satisfy, with all memory and address space there is.
+ */
+vsize_t
+uvm_km_maxsize(void)
+{
+
+	return ptoa(MIN(uvm_km_maxpages(), atop(kmemsize)));
+}
+
+/*
+ * uvm_km_getpages: get the pages for an allocation, all or none.
+ *
+ * => offset is that of the first page, for its colour.
+ * => with wait, sleep until they are had, with none in hand: one who
+ *    keeps some while it waits for the others may wait for one who does
+ *    the same.  (tests/models/uvm/KmemPages.tla)
+ * => with canfail as well, give up when no more memory can be reclaimed.
+ */
+static bool
+uvm_km_getpages(struct pglist *pgl, vaddr_t offset, vsize_t npages,
+    int pgaflags, bool wait, bool canfail, const char *wmsg)
+{
+	struct vm_page *pg;
+	uint64_t ticket;
+	bool again = false;
+	vsize_t n;
+
+	TAILQ_INIT(pgl);
+	for (;;) {
+		ticket = uvm_wait_prepare();
+
+		/*
+		 * Those who found too few pages take turns, or two could
+		 * take half of them each, time after time.
+		 */
+		if (again)
+			mutex_enter(&uvm_km_turn_lock);
+		for (n = 0; n < npages; n++) {
+			pg = uvm_pagealloc_strat(NULL, offset + ptoa(n), NULL,
+			    pgaflags,
+#ifdef UVM_KM_VMFREELIST
+			    UVM_PGA_STRAT_ONLY, UVM_KM_VMFREELIST
+#else
+			    UVM_PGA_STRAT_NORMAL, 0
+#endif
+			    );
+			if (__predict_false(pg == NULL))
+				break;
+			pg->flags &= ~PG_BUSY;	/* new page */
+			UVM_PAGE_OWN(pg, NULL);
+			TAILQ_INSERT_TAIL(pgl, pg, pageq.queue);
+		}
+		if (__predict_false(n < npages)) {
+			while ((pg = TAILQ_FIRST(pgl)) != NULL) {
+				TAILQ_REMOVE(pgl, pg, pageq.queue);
+				uvm_pagefree(pg);
+			}
+		}
+		if (again)
+			mutex_exit(&uvm_km_turn_lock);
+		if (__predict_true(n == npages))
+			return true;
+
+		if (!wait)
+			return false;
+		again = true;
+
+		/* Sleep until it is worth another attempt. */
+		do {
+			if (canfail && !uvm_reclaimable())
+				return false;
+			uvmpd_want_free((int)npages);
+			uvm_wait(wmsg, ticket);
+			ticket = uvm_wait_prepare();
+		} while (uvm_availmem(false) < npages);
+	}
+}
+
+/*
+ * uvm_km_enterpages: map the pages of an allocation.
+ */
+static void
+uvm_km_enterpages(struct pglist *pgl, vaddr_t va, vm_prot_t prot)
+{
+	struct vm_page *pg;
+
+	while ((pg = TAILQ_FIRST(pgl)) != NULL) {
+		paddr_t pa __diagused;
+
+		TAILQ_REMOVE(pgl, pg, pageq.queue);
+		KASSERTMSG(!pmap_extract(pmap_kernel(), va, &pa),
+		    "va=%#"PRIxVADDR" pa=%#"PRIxPADDR, va, pa);
+		pmap_kenter_pa(va, VM_PAGE_TO_PHYS(pg), prot, PMAP_KMPAGE);
+		va += PAGE_SIZE;
+	}
+	pmap_update(pmap_kernel());
+}
+
+/*
  * uvm_km_alloc: allocate an area of kernel memory.
  *
  * => NOTE: we can return 0 even if we can wait if there is not enough
  *	free VM space in the map... caller should be prepared to handle
  *	this case.
+ * => with UVM_KMF_WAITVA and without UVM_KMF_CANFAIL we never return 0,
+ *	and a size that memory can never satisfy is a bug of the caller.
  * => we return KVA of memory allocated
  */
 
 vaddr_t
 uvm_km_alloc(struct vm_map *map, vsize_t size, vsize_t align, uvm_flag_t flags)
 {
-	vaddr_t kva, loopva;
+	vaddr_t kva;
 	vaddr_t offset;
-	vsize_t loopsize;
-	uint64_t ticket;
-	struct vm_page *pg;
+	struct pglist pgl;
 	struct uvm_object *obj;
 	int pgaflags;
 	vm_prot_t prot, vaprot;
@@ -641,6 +755,16 @@ uvm_km_alloc(struct vm_map *map, vsize_t size, vsize_t align, uvm_flag_t flags)
 	obj = (flags & UVM_KMF_PAGEABLE) ? uvm_kernel_object : NULL;
 	UVMHIST_LOG(maphist,"  (map=%#jx, obj=%#jx, size=%#jx, flags=%#jx)",
 	    (uintptr_t)map, (uintptr_t)obj, size, flags);
+
+	if ((flags & UVM_KMF_TYPEMASK) == UVM_KMF_WIRED &&
+	    __predict_false(atop(size) > uvm_km_maxpages())) {
+		if ((flags & (UVM_KMF_WAITVA | UVM_KMF_CANFAIL)) ==
+		    UVM_KMF_WAITVA) {
+			panic("uvm_km_alloc: %#"PRIxVSIZE" bytes from %p",
+			    size, __builtin_return_address(0));
+		}
+		return 0;
+	}
 
 	/*
 	 * allocate some virtual space
@@ -677,9 +801,6 @@ uvm_km_alloc(struct vm_map *map, vsize_t size, vsize_t align, uvm_flag_t flags)
 	 * whom should ever get a handle on this area of VM.
 	 */
 
-	loopva = kva;
-	loopsize = size;
-
 	pgaflags = UVM_FLAG_COLORMATCH;
 	if (flags & UVM_KMF_NOWAIT)
 		pgaflags |= UVM_PGA_USERESERVE;
@@ -688,52 +809,15 @@ uvm_km_alloc(struct vm_map *map, vsize_t size, vsize_t align, uvm_flag_t flags)
 	prot = VM_PROT_READ | VM_PROT_WRITE;
 	if (flags & UVM_KMF_EXEC)
 		prot |= VM_PROT_EXECUTE;
-	while (loopsize) {
-		KASSERTMSG(!pmap_extract(pmap_kernel(), loopva, NULL),
-		    "loopva=%#"PRIxVADDR, loopva);
 
-		ticket = uvm_wait_prepare();
-		pg = uvm_pagealloc_strat(NULL, offset, NULL, pgaflags,
-#ifdef UVM_KM_VMFREELIST
-		   UVM_PGA_STRAT_ONLY, UVM_KM_VMFREELIST
-#else
-		   UVM_PGA_STRAT_NORMAL, 0
-#endif
-		   );
-
-		/*
-		 * out of memory?
-		 */
-
-		if (__predict_false(pg == NULL)) {
-			if ((flags & UVM_KMF_NOWAIT) ||
-			    ((flags & UVM_KMF_CANFAIL) && !uvm_reclaimable())) {
-				/* free everything! */
-				uvm_km_free(map, kva, size,
-				    flags & UVM_KMF_TYPEMASK);
-				return (0);
-			} else {
-				/* sleep here */
-				uvm_wait("km_getwait2", ticket);
-				continue;
-			}
-		}
-
-		pg->flags &= ~PG_BUSY;	/* new page */
-		UVM_PAGE_OWN(pg, NULL);
-
-		/*
-		 * map it in
-		 */
-
-		pmap_kenter_pa(loopva, VM_PAGE_TO_PHYS(pg),
-		    prot, PMAP_KMPAGE);
-		loopva += PAGE_SIZE;
-		offset += PAGE_SIZE;
-		loopsize -= PAGE_SIZE;
+	if (__predict_false(!uvm_km_getpages(&pgl, offset, atop(size),
+	    pgaflags, (flags & UVM_KMF_NOWAIT) == 0,
+	    (flags & UVM_KMF_CANFAIL) != 0, "km_getwait2"))) {
+		/* Nothing is mapped: give back the address space. */
+		uvm_km_free(map, kva, size, UVM_KMF_VAONLY);
+		return 0;
 	}
-
-	pmap_update(pmap_kernel());
+	uvm_km_enterpages(&pgl, kva, prot);
 
 	if ((flags & UVM_KMF_ZERO) == 0) {
 		kmsan_orig((void *)kva, size, KMSAN_TYPE_UVM, __RET_ADDR);
@@ -801,21 +885,30 @@ uvm_km_free(struct vm_map *map, vaddr_t addr, vsize_t size, uvm_flag_t flags)
 #error Must specify ALLOC with MAP and UNMAP
 #endif
 
+/*
+ * uvm_km_kmem_alloc: memory for kmem(9) and pools.
+ *
+ * => with VM_SLEEP it is had in the end, if size is not larger than
+ *	uvm_km_maxsize().
+ * => with VM_CANFAIL as well, fail if address space is short or no more
+ *	memory can be reclaimed.
+ */
 int
 uvm_km_kmem_alloc(vmem_t *vm, vmem_size_t size, vm_flag_t flags,
     vmem_addr_t *addr)
 {
-	uint64_t ticket;
-	struct vm_page *pg;
+	const bool canfail = (flags & VM_CANFAIL) != 0;
+	struct pglist pgl;
 	vmem_addr_t va;
 	int rc;
-	vaddr_t loopva;
-	vsize_t loopsize;
 
+	flags &= ~VM_CANFAIL;
 	size = round_page(size);
 
 #if defined(PMAP_MAP_POOLPAGE)
 	if (size == PAGE_SIZE) {
+		struct vm_page *pg;
+		uint64_t ticket;
 again:
 		ticket = uvm_wait_prepare();
 #ifdef PMAP_ALLOC_POOLPAGE
@@ -826,7 +919,8 @@ again:
 		   (flags & VM_SLEEP) ? 0 : UVM_PGA_USERESERVE);
 #endif /* PMAP_ALLOC_POOLPAGE */
 		if (__predict_false(pg == NULL)) {
-			if (flags & VM_SLEEP) {
+			if ((flags & VM_SLEEP) &&
+			    !(canfail && !uvm_reclaimable())) {
 				uvm_wait("plpg", ticket);
 				goto again;
 			}
@@ -839,7 +933,8 @@ again:
 	}
 #endif /* PMAP_MAP_POOLPAGE */
 
-	rc = vmem_alloc(vm, size, flags, &va);
+	rc = vmem_alloc(vm, size,
+	    canfail ? (flags & ~VM_SLEEP) | VM_NOSLEEP : flags, &va);
 	if (rc != 0)
 		return rc;
 
@@ -853,41 +948,14 @@ again:
 	    uvm_maxkaddr, va, size);
 #endif
 
-	loopva = va;
-	loopsize = size;
-
-	while (loopsize) {
-		paddr_t pa __diagused;
-		KASSERTMSG(!pmap_extract(pmap_kernel(), loopva, &pa),
-		    "loopva=%#"PRIxVADDR" loopsize=%#"PRIxVSIZE
-		    " pa=%#"PRIxPADDR" vmem=%p",
-		    loopva, loopsize, pa, vm);
-
-		ticket = uvm_wait_prepare();
-		pg = uvm_pagealloc(NULL, loopva, NULL,
-		    UVM_FLAG_COLORMATCH
-		    | ((flags & VM_SLEEP) ? 0 : UVM_PGA_USERESERVE));
-		if (__predict_false(pg == NULL)) {
-			if (flags & VM_SLEEP) {
-				uvm_wait("plpg", ticket);
-				continue;
-			} else {
-				uvm_km_pgremove_intrsafe(kernel_map, va,
-				    va + size);
-				vmem_free(vm, va, size);
-				return ENOMEM;
-			}
-		}
-
-		pg->flags &= ~PG_BUSY;	/* new page */
-		UVM_PAGE_OWN(pg, NULL);
-		pmap_kenter_pa(loopva, VM_PAGE_TO_PHYS(pg),
-		    VM_PROT_READ|VM_PROT_WRITE, PMAP_KMPAGE);
-
-		loopva += PAGE_SIZE;
-		loopsize -= PAGE_SIZE;
+	if (__predict_false(!uvm_km_getpages(&pgl, va, atop(size),
+	    UVM_FLAG_COLORMATCH |
+	    ((flags & VM_SLEEP) ? 0 : UVM_PGA_USERESERVE),
+	    (flags & VM_SLEEP) != 0, canfail, "plpg"))) {
+		vmem_free(vm, va, size);
+		return ENOMEM;
 	}
-	pmap_update(pmap_kernel());
+	uvm_km_enterpages(&pgl, va, VM_PROT_READ|VM_PROT_WRITE);
 
 	*addr = va;
 

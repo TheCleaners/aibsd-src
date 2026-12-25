@@ -87,6 +87,7 @@ uint64_t uvm_wait_prepare(void);
 void uvm_wait(const char *, uint64_t);
 bool uvm_reclaimable(void);
 bool uvm_pool_drain_all(void);
+void uvmpd_want_free(int);
 
 struct krwlock *uvmpd_trylockowner(struct vm_page *);
 struct krwlock *uvmpd_tryownerlock(struct vm_page *, bool *);

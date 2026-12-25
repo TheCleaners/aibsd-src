@@ -924,7 +924,7 @@ uvm_km_kmem_alloc(vmem_t *vm, vmem_size_t size, vm_flag_t flags,
 {
 	vaddr_t va;
 	va = (vaddr_t)rump_hypermalloc(size, PAGE_SIZE,
-	    (flags & VM_SLEEP), "kmalloc");
+	    (flags & (VM_SLEEP | VM_CANFAIL)) == VM_SLEEP, "kmalloc");
 
 	if (va) {
 		*addr = va;
@@ -932,6 +932,14 @@ uvm_km_kmem_alloc(vmem_t *vm, vmem_size_t size, vm_flag_t flags,
 	} else {
 		return ENOMEM;
 	}
+}
+
+vsize_t
+uvm_km_maxsize(void)
+{
+
+	return rump_physmemlimit == RUMPMEM_UNLIMITED ? SIZE_MAX / 2 :
+	    trunc_page(rump_physmemlimit);
 }
 
 void

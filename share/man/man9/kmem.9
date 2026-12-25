@@ -95,7 +95,7 @@ It takes the following arguments.
 .It Fa size
 Specify the size of allocation in bytes.
 .It Fa kmflags
-Either of the following:
+One of the following:
 .Bl -tag -width KM_NOSLEEP
 .It Dv KM_SLEEP
 If the allocation cannot be satisfied immediately, sleep until enough
@@ -103,6 +103,19 @@ memory is available.
 If
 .Dv KM_SLEEP
 is specified, then the allocation cannot fail.
+A size that is larger than the memory of the machine is a bug of the caller,
+and the kernel panics.
+.It Dv KM_SLEEP | KM_CANFAIL
+Sleep as above, but return
+.Dv NULL
+if
+.Fa size
+is more than the machine can ever provide, or if no more memory can be
+reclaimed.
+To be used when
+.Fa size
+comes from outside of the kernel, for example from a file or a disk, and
+nothing else limits it.
 .It Dv KM_NOSLEEP
 Don't sleep.
 Immediately return
@@ -246,6 +259,9 @@ and frees the memory using
 if it is not the specified stack buffer.
 .\" ------------------------------------------------------------
 .Sh NOTES
+An allocation of many pages that sleeps does so without holding any of them,
+so two that together exceed the memory do not wait for each other for ever.
+.Pp
 Making
 .Dv KM_SLEEP
 allocations while holding mutexes or reader/writer locks is discouraged, as the

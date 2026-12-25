@@ -64,6 +64,28 @@ kt_huge_malloc(void)
 	return NULL;
 }
 
+/*
+ * KM_CANFAIL: like KM_SLEEP, but what cannot be had is refused.  The
+ * caller has limited the memory to 64 MB.
+ */
+static const char *
+kt_canfail(void)
+{
+	void *p;
+
+	p = kmem_alloc(100, KM_SLEEP | KM_CANFAIL);
+	CHECK(p != NULL);
+	kmem_free(p, 100);
+	p = kmem_zalloc(100000, KM_SLEEP | KM_CANFAIL);
+	CHECK(p != NULL);
+	kmem_free(p, 100000);
+
+	CHECK(kmem_alloc((size_t)100 << 20, KM_SLEEP | KM_CANFAIL) == NULL);
+	CHECK(kmem_alloc((size_t)100 << 20, KM_NOSLEEP) == NULL);
+	CHECK(kmem_zalloc(SIZE_MAX, KM_SLEEP | KM_CANFAIL) == NULL);
+	return NULL;
+}
+
 void
 rumptest_kmem(const char *name)
 {
@@ -73,6 +95,8 @@ rumptest_kmem(const char *name)
 		msg = kt_huge_kmem();
 	else if (strcmp(name, "huge_malloc") == 0)
 		msg = kt_huge_malloc();
+	else if (strcmp(name, "canfail") == 0)
+		msg = kt_canfail();
 	else
 		msg = "no such test";
 	if (msg != NULL)

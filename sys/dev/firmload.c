@@ -496,7 +496,8 @@ firmware_read(firmware_handle_t fh, off_t offset, void *buf, size_t len)
 /*
  * firmware_malloc:
  *
- *	Allocate a firmware buffer of the specified size.
+ *	Allocate a firmware buffer of the specified size, or return NULL
+ *	if there is not that much memory.
  *
  *	NOTE: This routine may block.
  */
@@ -504,7 +505,7 @@ void *
 firmware_malloc(size_t size)
 {
 
-	return (kmem_alloc(size, KM_SLEEP));
+	return (kmem_alloc(size, KM_SLEEP | KM_CANFAIL));
 }
 
 /*
