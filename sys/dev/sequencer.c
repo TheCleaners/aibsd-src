@@ -520,11 +520,19 @@ sequencerclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 		return 0;
 	}
 	sc->closing = 0;
-	seq_drain(sc);
+	/*
+	 * Play what is queued, unless nobody is there to wait for it: a
+	 * revoke or a detach closes with FNONBLOCK, as does a program that
+	 * has set O_NONBLOCK.
+	 */
+	error = (flags & FNONBLOCK) ? EWOULDBLOCK : seq_drain(sc);
 	if (sc->timeout) {
 		callout_halt(&sc->sc_callout, &sc->lock);
 		sc->timeout = 0;
 	}
+	/* The end of a note may be in what is thrown away. */
+	if (error)
+		seq_reset(sc);
 	/* Bin input from MIDI devices. */
 	for (unit = 0; unit < sc->nmidi; unit++) {
 		msc = device_lookup_private(&midi_cd, unit);
