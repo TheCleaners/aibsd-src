@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE_UTF8 3
 .Os
 .Sh NAME
@@ -22,6 +22,10 @@
 .Sh DESCRIPTION
 These constants define integer codes that represent the various text
 encodings supported by SQLite.
+.Pp
+If any value other than the ones defined here are passed into the "encoding"
+argument of an API function, then the results are unspecified and subject
+to change.
 .Bl -tag -width Ds
 .It SQLITE_UTF8
 Text is encoding as UTF-8
@@ -78,7 +82,7 @@ byte is not zero, undefined behavior may result.
 .Pp
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 5825.
+interface documentation at line 5918.
 .Bd -literal
 #define SQLITE_UTF8           1    /* IMP: R-37514-35566 */
 #define SQLITE_UTF16LE        2    /* IMP: R-03371-37637 */

@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE_TESTCTRL_FIRST 3
 .Os
 .Sh NAME
@@ -39,6 +39,8 @@
 .Nm SQLITE_TESTCTRL_LOGEST ,
 .Nm SQLITE_TESTCTRL_USELONGDOUBLE ,
 .Nm SQLITE_TESTCTRL_ATOF ,
+.Nm SQLITE_TESTCTRL_EXPIRE_STMTS ,
+.Nm SQLITE_TESTCTRL_FP_DIGITS ,
 .Nm SQLITE_TESTCTRL_LAST
 .Nd testing interface operation codes
 .Sh SYNOPSIS
@@ -80,6 +82,8 @@
 .Fd #define SQLITE_TESTCTRL_LOGEST
 .Fd #define SQLITE_TESTCTRL_USELONGDOUBLE
 .Fd #define SQLITE_TESTCTRL_ATOF
+.Fd #define SQLITE_TESTCTRL_EXPIRE_STMTS
+.Fd #define SQLITE_TESTCTRL_FP_DIGITS
 .Fd #define SQLITE_TESTCTRL_LAST
 .Sh DESCRIPTION
 These constants are the valid operation code parameters used as the
@@ -92,7 +96,7 @@ Applications should not use any of these parameters or the
 interface.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 8676.
+interface documentation at line 8789.
 .Bd -literal
 #define SQLITE_TESTCTRL_FIRST                    5
 #define SQLITE_TESTCTRL_PRNG_SAVE                5
@@ -131,7 +135,9 @@ interface documentation at line 8676.
 #define SQLITE_TESTCTRL_LOGEST                  33
 #define SQLITE_TESTCTRL_USELONGDOUBLE           34  /* NOT USED */
 #define SQLITE_TESTCTRL_ATOF                    34
-#define SQLITE_TESTCTRL_LAST                    34  /* Largest TESTCTRL */
+#define SQLITE_TESTCTRL_EXPIRE_STMTS            35
+#define SQLITE_TESTCTRL_FP_DIGITS               36
+#define SQLITE_TESTCTRL_LAST                    36  /* Largest TESTCTRL */
 .Ed
 .Sh SEE ALSO
 .Xr sqlite3_test_control 3

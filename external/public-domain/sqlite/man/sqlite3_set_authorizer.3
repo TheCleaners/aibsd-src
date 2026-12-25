@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_SET_AUTHORIZER 3
 .Os
 .Sh NAME
@@ -95,7 +95,9 @@ a time.
 Each call to sqlite3_set_authorizer overrides the previous call.
 Disable the authorizer by installing a NULL callback.
 The authorizer is disabled by default.
-.Pp
+.Ss Limitations And Caveats
+.Bl -bullet
+.It
 The authorizer callback must not do anything that will modify the database
 connection that invoked the authorizer callback.
 Note that
@@ -104,7 +106,7 @@ and
 .Fn sqlite3_step
 both modify their database connections for the meaning of "modify"
 in this paragraph.
-.Pp
+.It
 When
 .Fn sqlite3_prepare_v2
 is used to prepare a statement, the statement might be re-prepared
@@ -114,16 +116,27 @@ due to a schema change.
 Hence, the application should ensure that the correct authorizer callback
 remains in place during the
 .Fn sqlite3_step .
-Note that the authorizer callback is invoked only during
+.It
+The authorizer callback is invoked only during
 .Fn sqlite3_prepare
 or its variants.
 Authorization is not performed during statement evaluation in
 .Fn sqlite3_step ,
 unless as stated in the previous paragraph, sqlite3_step() invokes
 sqlite3_prepare_v2() to reprepare a statement after a schema change.
+.It
+Authorizer callbacks for the expressions of a generated column
+are invoked when the schema is parsed (and specifically when the CREATE TABLE
+statement that contains the generated column is parsed) not when the
+generated column is used in a DML statement.
+This is deliberate, as one of the purposes of generated columns is
+to give schema designers the ability to provide gated access to privileged
+columns and/or functions.
+.El
+.Pp
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 3375.
+interface documentation at line 3421.
 .Bd -literal
 SQLITE_API int sqlite3_set_authorizer(
   sqlite3*,

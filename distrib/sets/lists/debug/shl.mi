@@ -286,7 +286,7 @@
 ./usr/libdata/debug/usr/lib/libsaslc.so.1.0.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libskey.so.2.0.debug		comp-sys-debug	debug,compatfile,skey
 ./usr/libdata/debug/usr/lib/libsl.so.7.0.debug			comp-krb5-debug	debug,compatfile,kerberos
-./usr/libdata/debug/usr/lib/libsqlite3.so.1.6.debug		comp-sys-debug	debug,compatfile
+./usr/libdata/debug/usr/lib/libsqlite3.so.1.7.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libssl.so.16.0.debug		comp-crypto-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libstdc++.so.9.3.debug		comp-sys-debug	debug,compatfile,gcc=16,cxx,libstdcxx
 ./usr/libdata/debug/usr/lib/libterminfo.so.2.0.debug		comp-sys-debug	debug,compatfile

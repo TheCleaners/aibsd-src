@@ -12170,10 +12170,11 @@
 ./usr/share/man/cat3/SQLITE_CHANGESET_DATA.0	comp-3-catman	.cat
 ./usr/share/man/cat3/SQLITE_CHANGESET_OMIT.0	comp-3-catman	.cat
 ./usr/share/man/cat3/SQLITE_CHECKPOINT_NOOP.0	comp-c-catman	.cat
-./usr/share/man/cat3/SQLITE_CHECKPOINT_PASSIVE.0	comp-c-catman		.cat
+./usr/share/man/cat3/SQLITE_CHECKPOINT_PASSIVE.0	comp-obsolete		obsolete
 ./usr/share/man/cat3/SQLITE_CONFIG_SINGLETHREAD.0	comp-c-catman		.cat
+./usr/share/man/cat3/SQLITE_COPY.0	comp-c-catman		.cat
 ./usr/share/man/cat3/SQLITE_CREATE_INDEX.0	comp-c-catman		.cat
-./usr/share/man/cat3/SQLITE_DBCONFIG_LOOKASIDE.0	comp-c-catman		.cat
+./usr/share/man/cat3/SQLITE_DBCONFIG_LOOKASIDE.0	comp-obsolete		obsolete
 ./usr/share/man/cat3/SQLITE_DBCONFIG_MAINDBNAME.0 comp-c-catman .cat
 ./usr/share/man/cat3/SQLITE_DBSTATUS_LOOKASIDE_USED.0	comp-c-catman		.cat
 ./usr/share/man/cat3/SQLITE_DENY.0	comp-c-catman		.cat
@@ -12185,7 +12186,7 @@
 ./usr/share/man/cat3/SQLITE_INDEX_SCAN_UNIQUE.0	comp-3-catman	.cat
 ./usr/share/man/cat3/SQLITE_INTEGER.0	comp-c-catman		.cat
 ./usr/share/man/cat3/SQLITE_IOCAP_ATOMIC.0	comp-c-catman		.cat
-./usr/share/man/cat3/SQLITE_IOERR_READ.0	comp-c-catman		.cat
+./usr/share/man/cat3/SQLITE_IOERR_READ.0	comp-obsolete		obsolete
 ./usr/share/man/cat3/SQLITE_LIMIT_LENGTH.0	comp-c-catman		.cat
 ./usr/share/man/cat3/SQLITE_LOCK_NONE.0	comp-c-catman		.cat
 ./usr/share/man/cat3/SQLITE_MUTEX_FAST.0	comp-c-catman		.cat
@@ -17368,6 +17369,7 @@
 ./usr/share/man/cat3/sqlite3_reset.0	comp-c-catman		.cat
 ./usr/share/man/cat3/sqlite3_reset_auto_extension.0	comp-c-catman		.cat
 ./usr/share/man/cat3/sqlite3_result_blob.0	comp-c-catman		.cat
+./usr/share/man/cat3/sqlite3_result_str.0	comp-c-catman		.cat
 ./usr/share/man/cat3/sqlite3_result_subtype.0	comp-3-catman	.cat
 ./usr/share/man/cat3/sqlite3_serialize.0   comp-c-catman           .cat
 ./usr/share/man/cat3/sqlite3_session.0		comp-3-catman	.cat
@@ -17466,7 +17468,7 @@
 ./usr/share/man/cat3/sqlite3changeset_op.0	comp-3-catman	.cat
 ./usr/share/man/cat3/sqlite3changeset_pk.0	comp-3-catman	.cat
 ./usr/share/man/cat3/sqlite3changeset_start.0	comp-3-catman	.cat
-./usr/share/man/cat3/sqlite3changeset_upgrade.0		comp-c-catman	.cat
+./usr/share/man/cat3/sqlite3changeset_upgrade.0	comp-obsolete		obsolete
 ./usr/share/man/cat3/sqlite3rebaser_configure.0   comp-c-catman           .cat
 ./usr/share/man/cat3/sqlite3rebaser_create.0   comp-c-catman           .cat
 ./usr/share/man/cat3/sqlite3rebaser_delete.0   comp-c-catman           .cat
@@ -21382,10 +21384,11 @@
 ./usr/share/man/html3/SQLITE_CHANGESET_DATA.html	comp-c-htmlman	html
 ./usr/share/man/html3/SQLITE_CHANGESET_OMIT.html	comp-c-htmlman	html
 ./usr/share/man/html3/SQLITE_CHECKPOINT_NOOP.html	comp-c-htmlman	html
-./usr/share/man/html3/SQLITE_CHECKPOINT_PASSIVE.html	comp-c-htmlman		html
+./usr/share/man/html3/SQLITE_CHECKPOINT_PASSIVE.html	comp-obsolete		obsolete
 ./usr/share/man/html3/SQLITE_CONFIG_SINGLETHREAD.html	comp-c-htmlman		html
+./usr/share/man/html3/SQLITE_COPY.html	comp-c-htmlman		html
 ./usr/share/man/html3/SQLITE_CREATE_INDEX.html	comp-c-htmlman		html
-./usr/share/man/html3/SQLITE_DBCONFIG_LOOKASIDE.html	comp-c-htmlman		html
+./usr/share/man/html3/SQLITE_DBCONFIG_LOOKASIDE.html	comp-obsolete		obsolete
 ./usr/share/man/html3/SQLITE_DBCONFIG_MAINDBNAME.html comp-c-htmlman html
 ./usr/share/man/html3/SQLITE_DBSTATUS_LOOKASIDE_USED.html	comp-c-htmlman		html
 ./usr/share/man/html3/SQLITE_DENY.html	comp-c-htmlman		html
@@ -21397,7 +21400,7 @@
 ./usr/share/man/html3/SQLITE_INDEX_SCAN_UNIQUE.html	comp-c-htmlman	html
 ./usr/share/man/html3/SQLITE_INTEGER.html	comp-c-htmlman		html
 ./usr/share/man/html3/SQLITE_IOCAP_ATOMIC.html	comp-c-htmlman		html
-./usr/share/man/html3/SQLITE_IOERR_READ.html	comp-c-htmlman		html
+./usr/share/man/html3/SQLITE_IOERR_READ.html	comp-obsolete		obsolete
 ./usr/share/man/html3/SQLITE_LIMIT_LENGTH.html	comp-c-htmlman		html
 ./usr/share/man/html3/SQLITE_LOCK_NONE.html	comp-c-htmlman		html
 ./usr/share/man/html3/SQLITE_MUTEX_FAST.html	comp-c-htmlman		html
@@ -26503,6 +26506,7 @@
 ./usr/share/man/html3/sqlite3_reset.html	comp-c-htmlman		html
 ./usr/share/man/html3/sqlite3_reset_auto_extension.html	comp-c-htmlman		html
 ./usr/share/man/html3/sqlite3_result_blob.html	comp-c-htmlman		html
+./usr/share/man/html3/sqlite3_result_str.html	comp-c-htmlman		html
 ./usr/share/man/html3/sqlite3_result_subtype.html	comp-c-htmlman	html
 ./usr/share/man/html3/sqlite3_serialize.html       comp-c-htmlman          html
 ./usr/share/man/html3/sqlite3_session.html	comp-c-htmlman	html
@@ -26601,7 +26605,7 @@
 ./usr/share/man/html3/sqlite3changeset_op.html	comp-c-htmlman	html
 ./usr/share/man/html3/sqlite3changeset_pk.html	comp-c-htmlman	html
 ./usr/share/man/html3/sqlite3changeset_start.html	comp-c-htmlman	html
-./usr/share/man/html3/sqlite3changeset_upgrade.html	comp-c-htmlman	html
+./usr/share/man/html3/sqlite3changeset_upgrade.html	comp-obsolete		obsolete
 ./usr/share/man/html3/sqlite3rebaser_configure.html       comp-c-htmlman          html
 ./usr/share/man/html3/sqlite3rebaser_create.html       comp-c-htmlman          html
 ./usr/share/man/html3/sqlite3rebaser_delete.html       comp-c-htmlman          html
@@ -30462,10 +30466,11 @@
 ./usr/share/man/man3/SQLITE_CHANGESET_DATA.3	comp-c-man	.man
 ./usr/share/man/man3/SQLITE_CHANGESET_OMIT.3	comp-c-man	.man
 ./usr/share/man/man3/SQLITE_CHECKPOINT_NOOP.3	comp-c-man	.man
-./usr/share/man/man3/SQLITE_CHECKPOINT_PASSIVE.3	comp-c-man		.man
+./usr/share/man/man3/SQLITE_CHECKPOINT_PASSIVE.3	comp-obsolete		obsolete
 ./usr/share/man/man3/SQLITE_CONFIG_SINGLETHREAD.3	comp-c-man		.man
+./usr/share/man/man3/SQLITE_COPY.3	comp-c-man		.man
 ./usr/share/man/man3/SQLITE_CREATE_INDEX.3	comp-c-man		.man
-./usr/share/man/man3/SQLITE_DBCONFIG_LOOKASIDE.3	comp-c-man		.man
+./usr/share/man/man3/SQLITE_DBCONFIG_LOOKASIDE.3	comp-obsolete		obsolete
 ./usr/share/man/man3/SQLITE_DBCONFIG_MAINDBNAME.3 comp-c-man .man
 ./usr/share/man/man3/SQLITE_DBSTATUS_LOOKASIDE_USED.3	comp-c-man		.man
 ./usr/share/man/man3/SQLITE_DENY.3	comp-c-man		.man
@@ -30477,7 +30482,7 @@
 ./usr/share/man/man3/SQLITE_INDEX_SCAN_UNIQUE.3	comp-c-man	.man
 ./usr/share/man/man3/SQLITE_INTEGER.3	comp-c-man		.man
 ./usr/share/man/man3/SQLITE_IOCAP_ATOMIC.3	comp-c-man		.man
-./usr/share/man/man3/SQLITE_IOERR_READ.3	comp-c-man		.man
+./usr/share/man/man3/SQLITE_IOERR_READ.3	comp-obsolete		obsolete
 ./usr/share/man/man3/SQLITE_LIMIT_LENGTH.3	comp-c-man		.man
 ./usr/share/man/man3/SQLITE_LOCK_NONE.3	comp-c-man		.man
 ./usr/share/man/man3/SQLITE_MUTEX_FAST.3	comp-c-man		.man
@@ -35697,6 +35702,7 @@
 ./usr/share/man/man3/sqlite3_reset.3		comp-c-man		.man
 ./usr/share/man/man3/sqlite3_reset_auto_extension.3	comp-c-man		.man
 ./usr/share/man/man3/sqlite3_result_blob.3	comp-c-man		.man
+./usr/share/man/man3/sqlite3_result_str.3	comp-c-man		.man
 ./usr/share/man/man3/sqlite3_result_subtype.3	comp-c-man	.man
 ./usr/share/man/man3/sqlite3_serialize.3   comp-c-man              .man
 ./usr/share/man/man3/sqlite3_session.3		comp-c-man	.man
@@ -35795,7 +35801,7 @@
 ./usr/share/man/man3/sqlite3changeset_op.3	comp-c-man	.man
 ./usr/share/man/man3/sqlite3changeset_pk.3	comp-c-man	.man
 ./usr/share/man/man3/sqlite3changeset_start.3	comp-c-man	.man
-./usr/share/man/man3/sqlite3changeset_upgrade.3		comp-c-man	.man
+./usr/share/man/man3/sqlite3changeset_upgrade.3	comp-obsolete		obsolete
 ./usr/share/man/man3/sqlite3rebaser_configure.3   comp-c-man              .man
 ./usr/share/man/man3/sqlite3rebaser_create.3   comp-c-man              .man
 ./usr/share/man/man3/sqlite3rebaser_delete.3   comp-c-man              .man

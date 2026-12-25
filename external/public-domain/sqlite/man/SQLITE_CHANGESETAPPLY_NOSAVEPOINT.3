@@ -1,11 +1,12 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE_CHANGESETAPPLY_NOSAVEPOINT 3
 .Os
 .Sh NAME
 .Nm SQLITE_CHANGESETAPPLY_NOSAVEPOINT ,
 .Nm SQLITE_CHANGESETAPPLY_INVERT ,
 .Nm SQLITE_CHANGESETAPPLY_IGNORENOOP ,
-.Nm SQLITE_CHANGESETAPPLY_FKNOACTION
+.Nm SQLITE_CHANGESETAPPLY_FKNOACTION ,
+.Nm SQLITE_CHANGESETAPPLY_NOUPDATELOOP
 .Nd flags for sqlite3changeset_apply_v2
 .Sh SYNOPSIS
 .In sqlite3.h
@@ -13,6 +14,7 @@
 .Fd #define SQLITE_CHANGESETAPPLY_INVERT
 .Fd #define SQLITE_CHANGESETAPPLY_IGNORENOOP
 .Fd #define SQLITE_CHANGESETAPPLY_FKNOACTION
+.Fd #define SQLITE_CHANGESETAPPLY_NOUPDATELOOP
 .Sh DESCRIPTION
 The following flags may passed via the 9th parameter to sqlite3changeset_apply_v2
 and sqlite3changeset_apply_v2_strm:
@@ -51,14 +53,27 @@ If this flag it set, then all foreign key constraints in the target
 database behave as if they were declared with "ON UPDATE NO ACTION
 ON DELETE NO ACTION", even if they are actually CASCADE, RESTRICT,
 SET NULL or SET DEFAULT.
+.It SQLITE_CHANGESETAPPLY_NOUPDATELOOP
+Sometimes, a changeset contains two or more update statements such
+that although after applying all updates the database will contain
+no constraint violations, no single update can be applied before the
+others.
+The simplest example of this is a pair of UPDATEs that have "swapped"
+two column values with a UNIQUE constraint.
+.Pp
+Usually, sqlite3changeset_apply() and similar functions work hard to
+try to find a way to apply such a changeset.
+However, if this flag is set, then all such updates are considered
+CONSTRAINT conflicts.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 12818.
+interface documentation at line 12998.
 .Bd -literal
 #define SQLITE_CHANGESETAPPLY_NOSAVEPOINT   0x0001
 #define SQLITE_CHANGESETAPPLY_INVERT        0x0002
 #define SQLITE_CHANGESETAPPLY_IGNORENOOP    0x0004
 #define SQLITE_CHANGESETAPPLY_FKNOACTION    0x0008
+#define SQLITE_CHANGESETAPPLY_NOUPDATELOOP  0x0010
 .Ed
 .Sh SEE ALSO
 .Xr sqlite3changeset_apply 3 ,

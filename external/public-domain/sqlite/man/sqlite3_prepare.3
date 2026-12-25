@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_PREPARE 3
 .Os
 .Sh NAME
@@ -108,6 +108,8 @@ there is a small performance advantage to passing an nByte parameter
 that is the number of bytes in the input string \fIincluding\fP the nul-terminator.
 Note that nByte measures the length of the input in bytes, not characters,
 even for the UTF-16 interfaces.
+For the sqlite3_prepare16() and sqlite3_prepare16_v2() interfaces,
+the nByte value must be even or undefined behavior can result.
 .Pp
 If pzTail is not NULL then *pzTail is made to point to the first byte
 past the end of the first SQL statement in zSql.
@@ -181,7 +183,7 @@ The sqlite3_prepare_v2() interface works exactly the same as sqlite3_prepare_v3(
 with a zero prepFlags parameter.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 4489.
+interface documentation at line 4580.
 .Bd -literal
 SQLITE_API int sqlite3_prepare(
   sqlite3 *db,            /* Database handle */

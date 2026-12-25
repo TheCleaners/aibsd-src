@@ -1,0 +1,45 @@
+.Dd December 25, 2026
+.Dt SQLITE3_RESULT_STR 3
+.Os
+.Sh NAME
+.Nm sqlite3_result_str
+.Nd return a dynamic string from an SQL function
+.Sh SYNOPSIS
+.In sqlite3.h
+.Ft void
+.Fo sqlite3_result_str
+.Fa "sqlite3_context*"
+.Fa "sqlite3_str*"
+.Fa "int"
+.Fc
+.Sh DESCRIPTION
+The sqlite3_result_str(C,S,F) interface causes
+the dynamic string S to become the return value for the
+application-defined function or virtual table that uses sqlite3_context
+C.
+The F flag can be one of SQLITE_COPY or SQLITE_XFER
+or SQLITE_FINISH.
+.Pp
+If the dynamic string is invalid or incomplete due to an out-of-memory
+or string-too-large error, then this routine transfers that error over
+to the SQL function.
+.Pp
+If the F argument is SQLITE_COPY, then a copy of the dynamic string
+content is made and the dynamic string object is unchanged.
+If the F argument is SQLITE_XFER, then ownership of the content in
+the dynamic is transferred to the SQL function (via a pointer copy
+rather than a string copy) and the dynamic string is reset to an empty
+string.
+The SQLITE_FINISH value for F works like SQLITE_RESET except that it
+also invokes the sqlite3_str_free(S) destructor
+on the dynamic string object.
+.Sh IMPLEMENTATION NOTES
+These declarations were extracted from the
+interface documentation at line 8957.
+.Bd -literal
+SQLITE_API void sqlite3_result_str(sqlite3_context*, sqlite3_str*, int);
+.Ed
+.Sh SEE ALSO
+.Xr sqlite3_context 3 ,
+.Xr sqlite3_str 3 ,
+.Xr SQLITE_COPY 3

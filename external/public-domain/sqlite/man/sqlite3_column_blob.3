@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_COLUMN_BLOB 3
 .Os
 .Sh NAME
@@ -227,7 +227,7 @@ The following table details the conversions that are applied:
    INTEGER      BLOB      Same as INTEGER->TEXT
     FLOAT     INTEGER     CAST to INTEGER
     FLOAT       TEXT      ASCII rendering of the float
-    FLOAT       BLOB      CAST to BLOB
+    FLOAT       BLOB      Same as FLOAT->TEXT
     TEXT      INTEGER     CAST to INTEGER
     TEXT       FLOAT      CAST to REAL
     TEXT        BLOB      No change
@@ -324,7 +324,7 @@ immediately after the suspect return value is obtained and before any
 other SQLite interface is called on the same database connection.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 5366.
+interface documentation at line 5459.
 .Bd -literal
 SQLITE_API const void *sqlite3_column_blob(sqlite3_stmt*, int iCol);
 SQLITE_API double sqlite3_column_double(sqlite3_stmt*, int iCol);

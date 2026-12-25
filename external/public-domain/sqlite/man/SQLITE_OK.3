@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE_OK 3
 .Os
 .Sh NAME
@@ -31,6 +31,7 @@
 .Nm SQLITE_NOTADB ,
 .Nm SQLITE_NOTICE ,
 .Nm SQLITE_WARNING ,
+.Nm SQLITE_MOVED ,
 .Nm SQLITE_ROW ,
 .Nm SQLITE_DONE
 .Nd result codes
@@ -65,6 +66,7 @@
 .Fd #define SQLITE_NOTADB
 .Fd #define SQLITE_NOTICE
 .Fd #define SQLITE_WARNING
+.Fd #define SQLITE_MOVED
 .Fd #define SQLITE_ROW
 .Fd #define SQLITE_DONE
 .Sh DESCRIPTION
@@ -94,7 +96,7 @@ interface documentation at line 439.
 #define SQLITE_FULL        13   /* Insertion failed because database is full */
 #define SQLITE_CANTOPEN    14   /* Unable to open the database file */
 #define SQLITE_PROTOCOL    15   /* Database lock protocol error */
-#define SQLITE_EMPTY       16   /* Internal use only */
+#define SQLITE_EMPTY       16   /* No content */
 #define SQLITE_SCHEMA      17   /* The database schema changed */
 #define SQLITE_TOOBIG      18   /* String or BLOB exceeds size limit */
 #define SQLITE_CONSTRAINT  19   /* Abort due to constraint violation */
@@ -107,6 +109,7 @@ interface documentation at line 439.
 #define SQLITE_NOTADB      26   /* File opened that is not a database file */
 #define SQLITE_NOTICE      27   /* Notifications from sqlite3_log() */
 #define SQLITE_WARNING     28   /* Warnings from sqlite3_log() */
+#define SQLITE_MOVED       29   /* Internal use only:  Cursor moved */
 #define SQLITE_ROW         100  /* sqlite3_step() has another row ready */
 #define SQLITE_DONE        101  /* sqlite3_step() has finished executing */
 /* end-of-error-codes */

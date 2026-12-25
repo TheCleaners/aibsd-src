@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_VFS 3
 .Os
 .Sh NAME
@@ -166,6 +166,15 @@ in the second argument is illegal.
 If SQLITE_OK is returned, then non-zero or zero is written into *pResOut
 to indicate whether or not the file is accessible.
 .Pp
+The xDelete() method deletes the file named by its second argument.
+If the third argument, syncDir, is non-zero, then xDelete should not
+return until the deletion has been made durable, presumably by syncing
+the directory structure to disk.
+The xDelete method must return SQLITE_OK if it succeeds, or
+else SQLITE_IOERR or one of its extended variants
+(e.g. SQLITE_IOERR_DELETE) if it fails.
+Returning any other value from xDelete may lead to undefined behavior.
+.Pp
 SQLite will always allocate at least mxPathname+1 bytes for the output
 buffer xFullPathname.
 The exact size of the output buffer is also passed as a parameter to
@@ -210,7 +219,7 @@ Applications must not attempt to access any of these methods if the
 iVersion of the VFS is less than 3.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 1343.
+interface documentation at line 1344.
 .Bd -literal
 typedef struct sqlite3_vfs sqlite3_vfs;
 typedef void (*sqlite3_syscall_ptr)(void);
@@ -259,5 +268,6 @@ struct sqlite3_vfs {
 .Xr sqlite3_open 3 ,
 .Xr sqlite3_vfs_find 3 ,
 .Xr SQLITE_ACCESS_EXISTS 3 ,
+.Xr SQLITE_ERROR_MISSING_COLLSEQ 3 ,
 .Xr SQLITE_OK 3 ,
 .Xr SQLITE_OPEN_READONLY 3

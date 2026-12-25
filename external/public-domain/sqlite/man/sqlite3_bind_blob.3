@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_BIND_BLOB 3
 .Os
 .Sh NAME
@@ -196,7 +196,7 @@ These three options exist:  (1) A destructor to dispose of the BLOB
 or string after SQLite has finished with it may be passed.
 It is called to dispose of the BLOB or string even if the call to the
 bind API fails, except the destructor is not called if the third parameter
-is a NULL pointer or the fourth parameter is negative.
+is a NULL pointer or the fifth parameter is negative.
 (2) The special constant, SQLITE_STATIC, may be passed
 to indicate that the application remains responsible for disposing
 of the object.
@@ -268,7 +268,7 @@ SQLITE_NOMEM is returned if malloc() fails.
 .Pp
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 4861.
+interface documentation at line 4954.
 .Bd -literal
 SQLITE_API int sqlite3_bind_blob(sqlite3_stmt*, int, const void*, int n, void(*)(void*));
 SQLITE_API int sqlite3_bind_blob64(sqlite3_stmt*, int, const void*, sqlite3_uint64,

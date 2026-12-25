@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_STEP 3
 .Os
 .Sh NAME
@@ -77,7 +77,7 @@ on the prepared statement.
 In the "v2" interface, the more specific error code is returned directly
 by sqlite3_step().
 .Pp
-SQLITE_MISUSE means that the this routine was called inappropriately.
+SQLITE_MISUSE means that this routine was called inappropriately.
 Perhaps it was called on a prepared statement that
 has already been finalized or on one that had previously returned
 SQLITE_ERROR or SQLITE_DONE.
@@ -128,7 +128,7 @@ directly by sqlite3_step().
 The use of the "vX" interfaces is recommended.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 5229.
+interface documentation at line 5322.
 .Bd -literal
 SQLITE_API int sqlite3_step(sqlite3_stmt*);
 .Ed

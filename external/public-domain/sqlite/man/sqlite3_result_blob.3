@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_RESULT_BLOB 3
 .Os
 .Sh NAME
@@ -163,6 +163,10 @@ and which is N bytes long where N is the third parameter.
 The sqlite3_result_zeroblob(C,N) and sqlite3_result_zeroblob64(C,N)
 interfaces set the result of the application-defined function to be
 a BLOB containing all zero bytes and N bytes in size.
+The zeroblob64(C,N) interface returns a result code, which
+is normally SQLITE_OK but might be some other value if the
+requested operation could not be complete, for example if insufficient
+memory is available or if the value of N is out of range.
 .Pp
 The sqlite3_result_double() interface sets the result from an application-defined
 function to be a floating point value specified by its 2nd argument.
@@ -300,7 +304,7 @@ one containing the application-defined function that received the sqlite3_contex
 pointer, the results are undefined.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 6431.
+interface documentation at line 6528.
 .Bd -literal
 SQLITE_API void sqlite3_result_blob(sqlite3_context*, const void*, int, void(*)(void*));
 SQLITE_API void sqlite3_result_blob64(sqlite3_context*,const void*,
@@ -332,4 +336,5 @@ SQLITE_API int sqlite3_result_zeroblob64(sqlite3_context*, sqlite3_uint64 n);
 .Xr sqlite3_malloc 3 ,
 .Xr sqlite3_value 3 ,
 .Xr sqlite3_value_blob 3 ,
+.Xr SQLITE_OK 3 ,
 .Xr SQLITE_UTF8 3

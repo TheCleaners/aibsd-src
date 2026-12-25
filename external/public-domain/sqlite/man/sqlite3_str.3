@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_STR 3
 .Os
 .Sh NAME
@@ -22,18 +22,20 @@ as
 .Fn sqlite3_str_appendf .
 .It
 The sqlite3_str object is destroyed and the string it created is returned
-using the
+using
 .Fn sqlite3_str_finish
-interface.
+or
+.Fn sqlite3_result_str .
 .El
 .Pp
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 8777.
+interface documentation at line 8892.
 .Bd -literal
 typedef struct sqlite3_str sqlite3_str;
 .Ed
 .Sh SEE ALSO
+.Xr sqlite3_result_str 3 ,
 .Xr sqlite3_str_appendf 3 ,
 .Xr sqlite3_str_finish 3 ,
 .Xr sqlite3_str_new 3

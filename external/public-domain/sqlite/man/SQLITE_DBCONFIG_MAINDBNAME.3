@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE_DBCONFIG_MAINDBNAME 3
 .Os
 .Sh NAME
@@ -26,6 +26,7 @@
 .Nm SQLITE_DBCONFIG_ENABLE_ATTACH_WRITE ,
 .Nm SQLITE_DBCONFIG_ENABLE_COMMENTS ,
 .Nm SQLITE_DBCONFIG_FP_DIGITS ,
+.Nm SQLITE_DBCONFIG_VDBE_TRACE ,
 .Nm SQLITE_DBCONFIG_MAX
 .Nd database connection configuration options
 .Sh SYNOPSIS
@@ -54,6 +55,7 @@
 .Fd #define SQLITE_DBCONFIG_ENABLE_ATTACH_WRITE
 .Fd #define SQLITE_DBCONFIG_ENABLE_COMMENTS
 .Fd #define SQLITE_DBCONFIG_FP_DIGITS
+.Fd #define SQLITE_DBCONFIG_VDBE_TRACE
 .Fd #define SQLITE_DBCONFIG_MAX
 .Sh DESCRIPTION
 These constants are the available integer configuration options that
@@ -487,21 +489,22 @@ If the second argument is not NULL, then 0 or 1 is written into the
 integer that the second argument points to depending on if comments
 are allowed in SQL text after processing the first argument.
 .It SQLITE_DBCONFIG_FP_DIGITS
-The SQLITE_DBCONFIG_FP_DIGITS setting is a small integer that determines
-the number of significant digits that SQLite will attempt to preserve
-when converting floating point numbers (IEEE 754 "doubles") into text.
-The default value 17, as of SQLite version 3.52.0.
-The value was 15 in all prior versions.
-.Pp
-This option takes two arguments which are an integer and a pointer
-to an integer.
-The first argument is a small integer, between 3 and 23, or zero.
-The FP_DIGITS setting is changed to that small integer, or left unaltered
-if the first argument is zero or out of range.
-The second argument is a pointer to an integer.
-If the pointer is not NULL, then the value of the FP_DIGITS setting,
-after possibly being modified by the first arguments, is written into
-the integer to which the second argument points.
+The configuration settings is a no-op as of version 3.55.0 (dateof:3.55.0).
+Originally, the SQLITE_DBCONFIG_FP_DIGITS setting was is a small integer
+that determines the number of significant digits that SQLite wwould
+attempt to preserve when converting floating point numbers (IEEE 754
+"doubles") into text.
+Third-party LLM-assisted bug hunters later discovered that changing
+this value from its default can create stale indexes.
+For that reason, the setting has been removed.
+There is still a test-control that can be used to change the value
+for testing purposes, but as with all test-controls, it should not
+be used by ordinary application.
+.It SQLITE_DBCONFIG_VDBE_TRACE
+The SQLITE_DBCONFIG_VDBE_TRACE setting enables or disables tracing
+of the bytecode engine.
+This setting is only available when SQLite has be compiled with -DSQLITE_DEBUG.
+It is the equivalent of using PRAGMA vdbe_trace.
 .El
 .Pp
 .Ss Arguments To SQLITE_DBCONFIG Options
@@ -529,7 +532,7 @@ options are different.
 See the documentation of those exceptional options for details.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 2246.
+interface documentation at line 2270.
 .Bd -literal
 #define SQLITE_DBCONFIG_MAINDBNAME            1000 /* const char* */
 #define SQLITE_DBCONFIG_LOOKASIDE             1001 /* void* int int */
@@ -555,7 +558,8 @@ interface documentation at line 2246.
 #define SQLITE_DBCONFIG_ENABLE_ATTACH_WRITE   1021 /* int int* */
 #define SQLITE_DBCONFIG_ENABLE_COMMENTS       1022 /* int int* */
 #define SQLITE_DBCONFIG_FP_DIGITS             1023 /* int int* */
-#define SQLITE_DBCONFIG_MAX                   1023 /* Largest DBCONFIG */
+#define SQLITE_DBCONFIG_VDBE_TRACE            1024 /* int int* */
+#define SQLITE_DBCONFIG_MAX                   1024 /* Largest DBCONFIG */
 .Ed
 .Sh SEE ALSO
 .Xr sqlite3_db_config 3 ,

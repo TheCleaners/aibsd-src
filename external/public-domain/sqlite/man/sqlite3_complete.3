@@ -1,9 +1,10 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_COMPLETE 3
 .Os
 .Sh NAME
 .Nm sqlite3_complete ,
-.Nm sqlite3_complete16
+.Nm sqlite3_complete16 ,
+.Nm sqlite3_incomplete
 .Nd determine if an SQL statement is complete
 .Sh SYNOPSIS
 .In sqlite3.h
@@ -15,13 +16,17 @@
 .Fo sqlite3_complete16
 .Fa "const void *sql"
 .Fc
+.Ft sqlite3_int64
+.Fo sqlite3_incomplete
+.Fa "const char *sql"
+.Fc
 .Sh DESCRIPTION
 These routines are useful during command-line input to determine if
 the currently entered text seems to form a complete SQL statement or
 if additional input is needed before sending the text into SQLite for
 parsing.
-These routines return 1 if the input string appears to be a complete
-SQL statement.
+The sqlite3_complete(X) and sqlite3_complete16(X) routines return 1
+if the input string X appears to be a complete SQL statement.
 A statement is judged to be complete if it ends with a semicolon token
 and is not a prefix of a well-formed CREATE TRIGGER statement.
 Semicolons that are embedded within string literals or quoted identifier
@@ -30,11 +35,26 @@ token in which they are embedded) and thus do not count as a statement
 terminator.
 Whitespace and comments that follow the final semicolon are ignored.
 .Pp
-These routines return 0 if the statement is incomplete.
+The sqlite3_complete(X) and sqlite3_complete16(X) routines return 0
+if the statement is incomplete.
 If a memory allocation fails, then SQLITE_NOMEM is returned.
 .Pp
-These routines do not parse the SQL statements and thus will not detect
-syntactically incorrect SQL.
+The sqlite3_incomplete(X) routine is similar to
+sqlite3_complete(X) except that sqlite3_incomplete(X)
+returns SQLITE_OK if the input X is complete, SQLITE_EMPTY if input
+X consists entirely of whitespace and/or comments, SQLITE_MISUSE if
+X is a NULL pointer, and some other non-zero value  if X is incomplete.
+The non-zero return from sqlite3_incomplete(X) contains additional
+information about what is needed to complete the input X.
+See the header comment on the implemenation of the sqlite3_incomplete()
+routine for a full description of its non-zero return values.
+The sqlite3_incomplete(X) interface is only available for UTF-8 text.
+.Pp
+None of these routines do a full parse the SQL statements and thus
+will not detect syntactically incorrect SQL.
+They only determine if input text has properly terminated comments,
+string literals, and quoted identifiers, and if the statement ends
+with a semicolon.
 .Pp
 If SQLite has not been initialized using
 .Fn sqlite3_initialize
@@ -43,8 +63,7 @@ invoked automatically by sqlite3_complete16().
 If that initialization fails, then the return value from sqlite3_complete16()
 will be non-zero regardless of whether or not the input SQL is complete.
 .Pp
-The input to
-.Fn sqlite3_complete
+The X input to sqlite3_complete(X) and sqlite3_incomplete(X)
 must be a zero-terminated UTF-8 string.
 .Pp
 The input to
@@ -52,10 +71,11 @@ The input to
 must be a zero-terminated UTF-16 string in native byte order.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 2958.
+interface documentation at line 2988.
 .Bd -literal
 SQLITE_API int sqlite3_complete(const char *sql);
 SQLITE_API int sqlite3_complete16(const void *sql);
+SQLITE_API sqlite3_int64 sqlite3_incomplete(const char *sql);
 .Ed
 .Sh SEE ALSO
 .Xr sqlite3_initialize 3

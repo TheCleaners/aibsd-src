@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_URI_PARAMETER 3
 .Os
 .Sh NAME
@@ -77,9 +77,7 @@ any of the above, then sqlite3_uri_boolean(F,P,B) returns (B!=0).
 .Pp
 The sqlite3_uri_int64(F,P,D) routine converts the value of P into a
 64-bit signed integer and returns that integer, or D if P does not
-exist.
-If the value of P is something other than an integer, then zero is
-returned.
+exist or if the value of P is something other than an integer.
 .Pp
 The sqlite3_uri_key(F,N) returns a pointer to the name (not the value)
 of the N-th query parameter for filename F, or a NULL pointer if N
@@ -106,7 +104,7 @@ main database file.
 See the URI filename documentation for additional information.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 4006.
+interface documentation at line 4074.
 .Bd -literal
 SQLITE_API const char *sqlite3_uri_parameter(sqlite3_filename z, const char *zParam);
 SQLITE_API int sqlite3_uri_boolean(sqlite3_filename z, const char *zParam, int bDefault);

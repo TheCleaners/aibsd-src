@@ -1,4 +1,4 @@
-.Dd April 29, 2026
+.Dd December 25, 2026
 .Dt SQLITE3_DESERIALIZE 3
 .Os
 .Sh NAME
@@ -24,7 +24,21 @@ The serialized database P is N bytes in size.
 M is the size of the buffer P, which might be larger than N.
 If M is larger than N, and the SQLITE_DESERIALIZE_READONLY bit is not
 set in F, then SQLite is permitted to add content to the in-memory
-database as long as the total size does not exceed M bytes.
+database, in page-sized chunks, as long as the total size does not
+exceed M bytes.
+.Pp
+The parameter M must be greater than or equal to N.
+Ideally, M should have a value which is N+(512&times;K)+20 where K
+determines how must extra space is available to hold new content as
+the database grows.
+K can be 0 if the database is read-only.
+.Pp
+If the database content in P is malformed in a malicious way then it
+is possible that SQLite might try to read a few more than N bytes from
+P.
+If the veracity of the database content P is uncertain, then applications
+are advised to allocate about 20 extra bytes on the end of the P buffer
+to avoid a memory error.
 .Pp
 If the SQLITE_DESERIALIZE_FREEONCLOSE bit is set in F, then SQLite
 will invoke sqlite3_free() on the serialization buffer when the database
@@ -61,7 +75,7 @@ This interface is omitted if SQLite is compiled with the SQLITE_OMIT_DESERIALIZE
 option.
 .Sh IMPLEMENTATION NOTES
 These declarations were extracted from the
-interface documentation at line 11197.
+interface documentation at line 11346.
 .Bd -literal
 SQLITE_API int sqlite3_deserialize(
   sqlite3 *db,            /* The database connection */

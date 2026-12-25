@@ -11,10 +11,9 @@ SQLITE_CHANGESETSTART_INVERT.3 \
 SQLITE_CHANGESET_DATA.3 \
 SQLITE_CHANGESET_OMIT.3 \
 SQLITE_CHECKPOINT_NOOP.3 \
-SQLITE_CHECKPOINT_PASSIVE.3 \
 SQLITE_CONFIG_SINGLETHREAD.3 \
+SQLITE_COPY.3 \
 SQLITE_CREATE_INDEX.3 \
-SQLITE_DBCONFIG_LOOKASIDE.3 \
 SQLITE_DBCONFIG_MAINDBNAME.3 \
 SQLITE_DBSTATUS_LOOKASIDE_USED.3 \
 SQLITE_DENY.3 \
@@ -26,7 +25,6 @@ SQLITE_INDEX_CONSTRAINT_EQ.3 \
 SQLITE_INDEX_SCAN_UNIQUE.3 \
 SQLITE_INTEGER.3 \
 SQLITE_IOCAP_ATOMIC.3 \
-SQLITE_IOERR_READ.3 \
 SQLITE_LIMIT_LENGTH.3 \
 SQLITE_LOCK_NONE.3 \
 SQLITE_MUTEX_FAST.3 \
@@ -159,6 +157,7 @@ sqlite3_release_memory.3 \
 sqlite3_reset.3 \
 sqlite3_reset_auto_extension.3 \
 sqlite3_result_blob.3 \
+sqlite3_result_str.3 \
 sqlite3_result_subtype.3 \
 sqlite3_serialize.3 \
 sqlite3_session.3 \
@@ -257,7 +256,6 @@ sqlite3changeset_old.3 \
 sqlite3changeset_op.3 \
 sqlite3changeset_pk.3 \
 sqlite3changeset_start.3 \
-sqlite3changeset_upgrade.3 \
 sqlite3rebaser_configure.3 \
 sqlite3rebaser_create.3 \
 sqlite3rebaser_delete.3 \
