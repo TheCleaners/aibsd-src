@@ -6,6 +6,7 @@ NOMAN=		# defined
 NOPIE=		# defined
 NOLIBCSANITIZER=# defined
 NOSANITIZER=	# defined
+NORELR=		# defined
 NORELRO=	# defined
 PROG?=		boot.efi
 NEWVERSWHAT?=	"EFI Boot"

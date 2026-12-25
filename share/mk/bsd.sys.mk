@@ -166,6 +166,10 @@ LDFLAGS+=	-Wl,-z,relro
 LDFLAGS+=	-Wl,-z,now
 .endif
 
+.if ${MKRELR:Uno} != "no"
+LDFLAGS+=	${LD_PACK_RELATIVE_RELOCS}
+.endif
+
 .if ${MKSANITIZER:Uno} == "yes"
 SANITIZERFLAGS:=	-fsanitize=${USE_SANITIZER} ${SANITIZERFLAGS}
 .else

@@ -807,6 +807,7 @@ CC_WNO_STRINGOP_OVERREAD=	${${ACTIVE_CC} == "gcc" && ${HAVE_GCC:U0} >= 12:? -Wno
 CC_WNO_STRINGOP_TRUNCATION=	${${ACTIVE_CC} == "gcc" && ${HAVE_GCC:U0} >= 8:? -Wno-stringop-truncation :}
 
 # relative relocs are only supported in gnu ld for ppc64 and x86
+# sync with MKRELR below
 .if \
     ${MACHINE_ARCH} == "i386"  || \
     ${MACHINE_ARCH} == "powerpc64" || \
@@ -1161,6 +1162,7 @@ _NOVARS= \
 	NOPICINSTALL \
 	NOPIE \
 	NOPROFILE \
+	NORELR \
 	NORELRO \
 	NOSANITIZER \
 	NOSHARE \
@@ -1297,6 +1299,19 @@ MKPIE?=		no
 MKRELRO?=	partial
 .else
 MKRELRO?=	no
+.endif
+
+#
+# Compact relative relocations, DT_RELR, where GNU ld can make them; the
+# dynamic linker and the startup code of static PIE know them.  powerpc64
+# is left out because nobody has tried it there.
+#
+.if \
+    ${MACHINE_ARCH} == "i386" || \
+    ${MACHINE_ARCH} == "x86_64"
+MKRELR?=	yes
+.else
+MKRELR?=	no
 .endif
 
 .if \

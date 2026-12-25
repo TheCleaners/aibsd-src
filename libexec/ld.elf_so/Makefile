@@ -4,6 +4,8 @@
 #
 NOLIBCSANITIZER=# defined
 NOSANITIZER=	# defined
+# Its own startup code does without: it relocates only what is in DT_REL(A).
+NORELR=		# defined
 WARNS?=4
 
 LDELFSO_MACHINE_ARCH?= ${MACHINE_ARCH}
