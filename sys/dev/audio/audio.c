@@ -1452,9 +1452,17 @@ audiodetach(device_t self, int flags)
 	/*
 	 * We are now guaranteed that there are no calls to audio fileops
 	 * that hold sc, and any new calls with files that were for sc will
-	 * fail.  Thus, we now have exclusive access to the softc.
+	 * fail.  What may be left is audiobellopen, which has neither a
+	 * vnode for vdevgone to revoke nor a file yet, only a reference
+	 * to the device, and that is waited for after we return.  If it
+	 * has the exclusive lock it finds sc_dying set and backs out; wait
+	 * for that.  Then we have exclusive access to the softc.
 	 */
+	mutex_enter(sc->sc_lock);
+	while (sc->sc_exlock != 0)
+		cv_wait(&sc->sc_exlockcv, sc->sc_lock);
 	sc->sc_exlock = 1;
+	mutex_exit(sc->sc_lock);
 
 	/*
 	 * Clean up all open instances.
