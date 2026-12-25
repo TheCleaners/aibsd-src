@@ -45,6 +45,14 @@ __KERNEL_RCSID(0, "$NetBSD: nvme.c,v 1.70 2026/11/13 14:25:16 skrll Exp $");
 
 #define	B4_CHK_RDY_DELAY_MS	2300	/* workaround controller bug */
 
+/*
+ * Returned by nvme_poll() if the command timed out.  Not a status: the
+ * phase bit is masked there.  The device may still execute the command,
+ * so the ccb stays taken until it completes, the done function is not
+ * called, and the caller must leave alone any memory the command uses.
+ */
+#define	NVME_POLL_TIMEDOUT	1
+
 int nvme_adminq_size = 32;
 int nvme_ioq_size = 1024;
 
@@ -732,6 +740,10 @@ nvme_ns_identify(struct nvme_softc *sc, uint16_t nsid)
 
 	nvme_dmamem_sync(sc, mem, BUS_DMASYNC_PREREAD);
 	rv = nvme_poll(sc, sc->sc_admin_q, ccb, nvme_sqe_fill, NVME_TIMO_IDENT);
+	if (rv == NVME_POLL_TIMEDOUT) {
+		/* The device may still write to mem: don't free it. */
+		return EIO;
+	}
 	nvme_dmamem_sync(sc, mem, BUS_DMASYNC_POSTREAD);
 
 	nvme_ccb_put(sc->sc_admin_q, ccb);
@@ -1390,6 +1402,8 @@ struct nvme_poll_state {
 	struct nvme_cqe c;
 	void *cookie;
 	void (*done)(struct nvme_queue *, struct nvme_ccb *, struct nvme_cqe *);
+	bool claimed;		/* q_cq_mtx: nvme_poll_done() uses this */
+	bool finished;		/* nvme_poll_done() is done with this */
 };
 
 static int
@@ -1400,7 +1414,6 @@ nvme_poll(struct nvme_softc *sc, struct nvme_queue *q, struct nvme_ccb *ccb,
 	uint16_t flags;
 	int step = 10;
 	int maxloop = timo_sec * 1000000 / step;
-	int error = 0;
 
 	memset(&state, 0, sizeof(state));
 	(*fill)(q, ccb, &state.s);
@@ -1412,34 +1425,36 @@ nvme_poll(struct nvme_softc *sc, struct nvme_queue *q, struct nvme_ccb *ccb,
 	ccb->ccb_cookie = &state;
 
 	nvme_q_submit(sc, q, ccb, nvme_poll_fill);
-	while (!ISSET(state.c.flags, htole16(NVME_CQE_PHASE))) {
+	/* The interrupt handler may complete it on another CPU. */
+	while (!atomic_load_acquire(&state.finished)) {
 		if (nvme_q_complete(sc, q) == 0)
 			delay(step);
 
-		if (timo_sec >= 0 && --maxloop <= 0) {
-			error = ETIMEDOUT;
-			break;
-		}
-	}
+		if (timo_sec < 0 || --maxloop > 0)
+			continue;
 
-	if (error == 0) {
-		flags = lemtoh16(&state.c.flags);
-		return flags & ~NVME_CQE_PHASE;
-	} else {
 		/*
-		 * If it succeds later, it would hit ccb which will have been
-		 * already reused for something else. Not good. Cross
-		 * fingers and hope for best. XXX do controller reset?
+		 * Give up, unless it is completing right now: then wait
+		 * for that, since it uses our stack.  After a panic the
+		 * other CPU may have been stopped in the middle.
+		 *
+		 * XXX do controller reset?
 		 */
+		maxloop = 1;
+		mutex_enter(&q->q_cq_mtx);
+		if (state.claimed && panicstr == NULL) {
+			mutex_exit(&q->q_cq_mtx);
+			continue;
+		}
+		ccb->ccb_cookie = NULL;
+		mutex_exit(&q->q_cq_mtx);
+
 		aprint_error_dev(sc->sc_dev, "polled command timed out\n");
-
-		/* Invoke the callback to clean state anyway */
-		struct nvme_cqe cqe;
-		memset(&cqe, 0, sizeof(cqe));
-		ccb->ccb_done(q, ccb, &cqe);
-
-		return 1;
+		return NVME_POLL_TIMEDOUT;
 	}
+
+	flags = lemtoh16(&state.c.flags);
+	return flags & ~NVME_CQE_PHASE;
 }
 
 static void
@@ -1455,13 +1470,29 @@ static void
 nvme_poll_done(struct nvme_queue *q, struct nvme_ccb *ccb,
     struct nvme_cqe *cqe)
 {
-	struct nvme_poll_state *state = ccb->ccb_cookie;
+	struct nvme_softc *sc = q->q_sc;
+	struct nvme_poll_state *state;
+
+	mutex_enter(&q->q_cq_mtx);
+	state = ccb->ccb_cookie;
+	if (state != NULL)
+		state->claimed = true;
+	mutex_exit(&q->q_cq_mtx);
+
+	if (state == NULL) {
+		/* nvme_poll() gave up on it; now the ccb is free. */
+		if (ccb->ccb_dmamap->dm_mapsize != 0)
+			bus_dmamap_unload(sc->sc_dmat, ccb->ccb_dmamap);
+		nvme_ccb_put(q, ccb);
+		return;
+	}
 
 	state->c = *cqe;
-	SET(state->c.flags, htole16(NVME_CQE_PHASE));
-
 	ccb->ccb_cookie = state->cookie;
 	state->done(q, ccb, &state->c);
+
+	/* The last access: nvme_poll() may return now. */
+	atomic_store_release(&state->finished, true);
 }
 
 static void
@@ -1600,6 +1631,10 @@ nvme_identify(struct nvme_softc *sc, u_int mps)
 	nvme_dmamem_sync(sc, mem, BUS_DMASYNC_PREREAD);
 	rv = nvme_poll(sc, sc->sc_admin_q, ccb, nvme_fill_identify,
 	    NVME_TIMO_IDENT);
+	if (rv == NVME_POLL_TIMEDOUT) {
+		/* The device may still write to mem: don't free it. */
+		return rv;
+	}
 	nvme_dmamem_sync(sc, mem, BUS_DMASYNC_POSTREAD);
 
 	nvme_ccb_put(sc->sc_admin_q, ccb);
@@ -1690,7 +1725,8 @@ fail:
 	if (sc->sc_use_mq)
 		sc->sc_intr_disestablish(sc, q->q_id);
 
-	nvme_ccb_put(sc->sc_admin_q, ccb);
+	if (rv != NVME_POLL_TIMEDOUT)
+		nvme_ccb_put(sc->sc_admin_q, ccb);
 	return rv;
 }
 
@@ -1727,7 +1763,8 @@ nvme_q_delete(struct nvme_softc *sc, struct nvme_queue *q)
 		goto fail;
 
 fail:
-	nvme_ccb_put(sc->sc_admin_q, ccb);
+	if (rv != NVME_POLL_TIMEDOUT)
+		nvme_ccb_put(sc->sc_admin_q, ccb);
 
 	if (rv == 0 && sc->sc_use_mq) {
 		if (sc->sc_intr_disestablish(sc, q->q_id))
