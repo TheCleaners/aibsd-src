@@ -1149,6 +1149,11 @@ static struct name_to_event amd_f19h_names[] = {
 
 	/* Only model 1x has bit 7 */
 	{ "LsAnyFillsFromSys",			0x44, 0xdf, true },
+	/* By where the data came from. */
+	{ "LsAnyFillsFromSys-l2",		0x44, __BIT(0), true },
+	{ "LsAnyFillsFromSys-ccx",		0x44, __BIT(1), true },
+	{ "LsAnyFillsFromSys-cache",		0x44, __BIT(2) | __BIT(4), true },
+	{ "LsAnyFillsFromSys-mem",		0x44, __BIT(3) | __BIT(6), true },
 
 	{ "LsL1DTlbMiss",			0x45, __BITS(7,0), true },
 	{ "LsMisalLoads-MA64",			0x47, __BIT(0), true },
