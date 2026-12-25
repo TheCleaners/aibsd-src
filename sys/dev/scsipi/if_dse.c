@@ -61,6 +61,7 @@
 #include <sys/disk.h>
 #include <sys/proc.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 
 #include <sys/workqueue.h>
 
@@ -262,6 +263,8 @@ const struct cdevsw dse_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &dse_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -439,6 +442,12 @@ dsedetach(device_t self, int flags)
 {
 	struct dse_softc *sc = device_private(self);
 	struct ifnet *ifp = &sc->sc_ethercom.ec_if;
+	int maj, mn;
+
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&dse_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
 
 	switch(sc->sc_attach_state) {
 	case 4:

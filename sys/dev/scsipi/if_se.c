@@ -72,6 +72,7 @@ __KERNEL_RCSID(0, "$NetBSD: if_se.c,v 1.119 2023/12/20 18:09:19 skrll Exp $");
 #include <sys/buf.h>
 #include <sys/callout.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/device.h>
 #include <sys/disk.h>
 #include <sys/disklabel.h>
@@ -263,6 +264,8 @@ const struct cdevsw se_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &se_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -408,6 +411,12 @@ sedetach(device_t self, int flags)
 {
 	struct se_softc *sc = device_private(self);
 	struct ifnet *ifp = &sc->sc_ethercom.ec_if;
+	int maj, mn;
+
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&se_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
 
 	switch(sc->sc_attach_state) {
 	case 4:
