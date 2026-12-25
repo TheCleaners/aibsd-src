@@ -62,30 +62,37 @@ gic_v2m_msi_data(struct gic_v2m_frame *frame, int spi)
 	return spi;
 }
 
+/*
+ * Allocate count consecutive SPIs.  The device makes the messages of an
+ * MSI by putting their number into the low bits of the data, so for them
+ * the data of the first must be a multiple of align.
+ */
 static int
-gic_v2m_msi_alloc_spi(struct gic_v2m_frame *frame, int count,
+gic_v2m_msi_alloc_spi(struct gic_v2m_frame *frame, int count, int align,
     const struct pci_attach_args *pa)
 {
+	const int end = frame->frame_base + frame->frame_count;
 	struct pci_attach_args *new_pa;
 	int spi, n;
 
-	for (spi = frame->frame_base;
-	     spi < frame->frame_base + frame->frame_count; ) {
-		if (frame->frame_pa[spi] == NULL) {
-			for (n = 1; n < count; n++)
-				if (frame->frame_pa[spi + n] != NULL)
-					goto next_spi;
+	KASSERT(powerof2(align));
 
-			for (n = 0; n < count; n++) {
-				new_pa = kmem_alloc(sizeof(*new_pa), KM_SLEEP);
-				memcpy(new_pa, pa, sizeof(*new_pa));
-				frame->frame_pa[spi + n] = new_pa;
-			}
-
-			return spi;
+	for (spi = frame->frame_base; spi + count <= end; spi++) {
+		if ((gic_v2m_msi_data(frame, spi) & (align - 1)) != 0)
+			continue;
+		for (n = 0; n < count; n++) {
+			if (frame->frame_pa[spi + n] != NULL)
+				break;
 		}
-next_spi:
-		spi += count;
+		if (n < count)
+			continue;
+
+		for (n = 0; n < count; n++) {
+			new_pa = kmem_alloc(sizeof(*new_pa), KM_SLEEP);
+			memcpy(new_pa, pa, sizeof(*new_pa));
+			frame->frame_pa[spi + n] = new_pa;
+		}
+		return spi;
 	}
 
 	return -1;
@@ -236,6 +243,16 @@ gic_v2m_msi_alloc(struct md_pci_msi *msi, int *count,
 	if (!pci_get_capability(pa->pa_pc, pa->pa_tag, PCI_CAP_MSI, &off, NULL))
 		return NULL;
 
+	/*
+	 * Here an SPI is chosen by the address, not the data, so all
+	 * messages of a device would be the same.
+	 */
+	if ((frame->frame_flags & GIC_V2M_FLAG_GRAVITON) != 0 && *count > 1) {
+		if (exact)
+			return NULL;
+		*count = 1;
+	}
+
 	const int avail = gic_v2m_msi_available_spi(frame);
 	if (exact && *count > avail)
 		return NULL;
@@ -246,7 +263,7 @@ gic_v2m_msi_alloc(struct md_pci_msi *msi, int *count,
 	if (*count == 0)
 		return NULL;
 
-	const int spi_base = gic_v2m_msi_alloc_spi(frame, *count, pa);
+	const int spi_base = gic_v2m_msi_alloc_spi(frame, *count, *count, pa);
 	if (spi_base == -1)
 		return NULL;
 
@@ -304,7 +321,7 @@ gic_v2m_msix_alloc(struct md_pci_msi *msi, u_int *table_indexes, int *count,
 	if (error)
 		return NULL;
 
-	const int spi_base = gic_v2m_msi_alloc_spi(frame, *count, pa);
+	const int spi_base = gic_v2m_msi_alloc_spi(frame, *count, 1, pa);
 	if (spi_base == -1) {
 		bus_space_unmap(bst, bsh, bsz);
 		return NULL;

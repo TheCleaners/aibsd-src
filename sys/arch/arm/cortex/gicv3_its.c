@@ -385,51 +385,36 @@ gicv3_its_msi_free_lpi(struct gicv3_its *its, int lpi)
 	vmem_free(its->its_gic->sc_lpi_pool, lpi - its->its_pic->pic_irqbase, 1);
 }
 
+/*
+ * Allocate count consecutive event IDs.  The device makes the messages
+ * of an MSI by putting their number into the low bits of the data, which
+ * is the event ID, so for them the first must be a multiple of align.
+ * The device ID, and with it the event IDs, may be shared by several
+ * devices.
+ */
 static uint32_t
-gicv3_its_alloc_eventid(struct gicv3_its_device *dev, unsigned count)
+gicv3_its_alloc_eventid(struct gicv3_its_device *dev, u_int count, u_int align)
 {
-	uint32_t eventid = ITS_INVALID_EVENTID;
-	unsigned index, bit, n;
-	unsigned nalloc = 0;
+	uint32_t eventid;
+	u_int n;
 
 	KASSERT(count > 0);
 
-	for (index = 0; index < __arraycount(dev->dev_eventid); index++) {
-		for (bit = 0; bit < 32; bit++) {
-			if ((dev->dev_eventid[index] & __BIT(bit)) == 0) {
-				if (nalloc++ == 0) {
-					eventid = index * 32 + bit;
-				}
-				if (nalloc == count) {
-					break;	
-				}
-			} else if (nalloc != 0) {
-				nalloc = 0;
-				eventid = ITS_INVALID_EVENTID;
-			}
+	for (eventid = 0; eventid + count <= ITS_MAX_EVENTS;
+	     eventid += align) {
+		for (n = eventid; n < eventid + count; n++) {
+			if ((dev->dev_eventid[n / 32] & __BIT(n % 32)) != 0)
+				break;
 		}
-		if (nalloc == count) {
-			break;
-		}
-	}
-	if (nalloc != count) {
-		eventid = ITS_INVALID_EVENTID;
-	} else {
-		for (n = 0; n < count; n++) {
-			index = (eventid + n) / 32;
-			bit = (eventid + n) % 32;
+		if (n < eventid + count)
+			continue;
 
-			KASSERT((dev->dev_eventid[index] & __BIT(bit)) == 0);
-			dev->dev_eventid[index] |= __BIT(bit);
-		}
+		for (n = eventid; n < eventid + count; n++)
+			dev->dev_eventid[n / 32] |= __BIT(n % 32);
+		return eventid;
 	}
 
-	if (__predict_false(eventid == ITS_INVALID_EVENTID)) {
-		panic("failed to allocate %u event ID(s) for device ID 0x%x; "
-		      "increase ITS_MAX_EVENTS", count, dev->dev_id);
-	}
-
-	return eventid;
+	return ITS_INVALID_EVENTID;
 }
 
 static void
@@ -750,8 +735,12 @@ gicv3_its_msi_alloc(struct md_pci_msi *msi, int *count,
 
 	vectors = kmem_alloc(sizeof(*vectors) * *count, KM_SLEEP);
 	mutex_enter(its->its_lock);
-	eventid = gicv3_its_alloc_eventid(dev, *count);
-	KASSERT(eventid != ITS_INVALID_EVENTID);
+	eventid = gicv3_its_alloc_eventid(dev, *count, *count);
+	if (eventid == ITS_INVALID_EVENTID) {
+		mutex_exit(its->its_lock);
+		kmem_free(vectors, sizeof(*vectors) * *count);
+		return NULL;
+	}
 	for (n = 0; n < *count; n++) {
 		const int lpi = gicv3_its_msi_alloc_lpi(its, pa);
 		KASSERT(lpi >= 0);
@@ -835,8 +824,13 @@ gicv3_its_msix_alloc(struct md_pci_msi *msi, u_int *table_indexes, int *count,
 
 	vectors = kmem_alloc(sizeof(*vectors) * *count, KM_SLEEP);
 	mutex_enter(its->its_lock);
-	eventid = gicv3_its_alloc_eventid(dev, *count);
-	KASSERT(eventid != ITS_INVALID_EVENTID);
+	eventid = gicv3_its_alloc_eventid(dev, *count, 1);
+	if (eventid == ITS_INVALID_EVENTID) {
+		mutex_exit(its->its_lock);
+		kmem_free(vectors, sizeof(*vectors) * *count);
+		bus_space_unmap(bst, bsh, bsz);
+		return NULL;
+	}
 	for (n = 0; n < *count; n++) {
 		const int lpi = gicv3_its_msi_alloc_lpi(its, pa);
 		KASSERT(lpi >= 0);

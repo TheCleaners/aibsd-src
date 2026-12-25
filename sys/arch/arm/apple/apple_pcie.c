@@ -393,39 +393,31 @@ apple_pcie_attach_hook(device_t parent, device_t self,
 	pba->pba_dmat = pba->pba_dmat64 = dmat;
 }
 
+/*
+ * Allocate count consecutive message numbers.  The device makes the
+ * messages of an MSI by putting their number into the low bits of the
+ * data, so for them the first must be a multiple of align.
+ */
 static int
-apple_pcie_msi_alloc_msi(struct apple_pcie_softc *sc, int count,
+apple_pcie_msi_alloc_msi(struct apple_pcie_softc *sc, int count, int align,
     const struct pci_attach_args *pa)
 {
 	struct pci_attach_args *new_pa;
 	int msi, n;
 
-	for (msi = 0; msi < sc->sc_nmsi; msi += n) {
-		/* Look for first empty slot */
-		if (sc->sc_msi_pa[msi] != NULL) {
-			/* skip the used entry */
-			n = 1;
-			continue;
-		}
-
-		/* Now check that 'count' entries are also empty */
-		for (n = 1; n < count && msi + n < sc->sc_nmsi; n++) {
-			if (sc->sc_msi_pa[msi + n] != NULL) {
+	for (msi = 0; msi + count <= sc->sc_nmsi; msi += align) {
+		for (n = 0; n < count; n++) {
+			if (sc->sc_msi_pa[msi + n] != NULL)
 				break;
-			}
 		}
-		/*
-		 * If 'count' empty entries weren't found then the search
-		 * continues.
-		 */
-		if (n != count)
+		if (n < count)
 			continue;
+
 		for (n = 0; n < count; n++) {
 			new_pa = kmem_alloc(sizeof(*new_pa), KM_SLEEP);
 			memcpy(new_pa, pa, sizeof(*new_pa));
 			sc->sc_msi_pa[msi + n] = new_pa;
 		}
-
 		return msi;
 	}
 
@@ -595,7 +587,7 @@ apple_pcie_msi_msi_alloc(struct md_pci_msi *msi, int *count,
 	if (*count == 0)
 		return NULL;
 
-	const int msi_base = apple_pcie_msi_alloc_msi(sc, *count, pa);
+	const int msi_base = apple_pcie_msi_alloc_msi(sc, *count, *count, pa);
 	if (msi_base == -1)
 		return NULL;
 
@@ -652,7 +644,7 @@ apple_pcie_msi_msix_alloc(struct md_pci_msi *msi, u_int *table_indexes,
 	if (error)
 		return NULL;
 
-	const int msi_base = apple_pcie_msi_alloc_msi(sc, *count, pa);
+	const int msi_base = apple_pcie_msi_alloc_msi(sc, *count, 1, pa);
 	if (msi_base == -1) {
 		bus_space_unmap(bst, bsh, bsz);
 		return NULL;
