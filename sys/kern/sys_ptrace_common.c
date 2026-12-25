@@ -1414,9 +1414,22 @@ do_ptrace(struct ptrace_methods *ptm, struct lwp *l, int req, pid_t pid,
 			/* not being traced any more */
 			t->p_opptr = NULL;
 
-			/* clear single step */
+			/*
+			 * Clear single step, and let go of the LWPs that
+			 * PT_SUSPEND holds: nobody could any more.  One that
+			 * was to run again after _lwp_suspend(2) is treated
+			 * as stopped, for proc_unstop() to start it.
+			 */
 			LIST_FOREACH(lt2, &t->p_lwps, l_sibling) {
 				CLR(lt2->l_pflag, LP_SINGLESTEP);
+				lwp_lock(lt2);
+				if ((lt2->l_flag & LW_DBGSUSPEND) != 0) {
+					lt2->l_flag &= ~LW_DBGSUSPEND;
+					if (lt2->l_stat == LSSUSPENDED &&
+					    (lt2->l_flag & LW_WSUSPEND) == 0)
+						lt2->l_stat = LSSTOP;
+				}
+				lwp_unlock(lt2);
 			}
 			CLR(lt->l_pflag, LP_SINGLESTEP);
 		}
