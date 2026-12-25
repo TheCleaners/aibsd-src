@@ -73,6 +73,74 @@ x86_cpu_get_numa_node(uint32_t apic_id)
 	return 0;
 }
 
+/*
+ * Find the last level cache of the CPU.  The CPUs that share a cache are
+ * those whose APIC IDs are the same without the lowest bits, as many as it
+ * takes to number the CPUs that can share it.
+ */
+static void
+x86_cpu_llc(struct cpu_info *ci)
+{
+	uint32_t leaf, descs[4];
+	u_int i, level, shift, llc_level, llc_shift;
+	uint64_t size, llc_size;
+
+	switch (cpu_vendor) {
+	case CPUVENDOR_INTEL:
+		leaf = 4;
+		if (ci->ci_max_cpuid < leaf)
+			return;
+		break;
+	case CPUVENDOR_AMD:
+		leaf = 0x8000001d;
+		if (ci->ci_max_ext_cpuid < leaf ||
+		    (ci->ci_feat_val[3] & CPUID_TOPOEXT) == 0)
+			return;
+		break;
+	default:
+		return;
+	}
+
+	/* One cache each, until there is no more; there are not that many. */
+	llc_level = llc_shift = 0;
+	llc_size = 0;
+	for (i = 0; i < 16; i++) {
+		x86_cpuid2(leaf, i, descs);
+		switch (__SHIFTOUT(descs[0], CPUID_DCP_CACHETYPE)) {
+		case CPUID_DCP_CACHETYPE_N:
+			i = 16;
+			continue;
+		case CPUID_DCP_CACHETYPE_D:
+		case CPUID_DCP_CACHETYPE_U:
+			break;
+		default:
+			continue;
+		}
+		level = __SHIFTOUT(descs[0], CPUID_DCP_CACHELEVEL);
+		if (level <= llc_level)
+			continue;
+		/* The field has the number of CPUs less one. */
+		shift = fls32(__SHIFTOUT(descs[0], CPUID_DCP_SHARING));
+		size = (uint64_t)(__SHIFTOUT(descs[1], CPUID_DCP_WAYS) + 1) *
+		    (__SHIFTOUT(descs[1], CPUID_DCP_PARTITIONS) + 1) *
+		    (__SHIFTOUT(descs[1], CPUID_DCP_LINESIZE) + 1) *
+		    ((uint64_t)descs[2] + 1);
+		llc_level = level;
+		llc_shift = shift;
+		llc_size = size;
+	}
+	if (llc_level == 0)
+		return;
+
+	/*
+	 * CPUs of a package may differ in their last level: keep an L2 and
+	 * an L3 with the same number apart.
+	 */
+	cpu_topology_setcache(ci,
+	    (llc_level << 28) | (ci->ci_initapicid >> llc_shift),
+	    (u_int)(llc_size / 1024));
+}
+
 void
 x86_cpu_topology(struct cpu_info *ci)
 {
@@ -90,6 +158,7 @@ x86_cpu_topology(struct cpu_info *ci)
 	core_id = 0;
 	smt_id = 0;
 	numa_id = x86_cpu_get_numa_node(apic_id);
+	x86_cpu_llc(ci);
 
 	switch (cpu_vendor) {
 	case CPUVENDOR_INTEL:
