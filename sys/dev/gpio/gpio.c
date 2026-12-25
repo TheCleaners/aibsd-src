@@ -121,6 +121,8 @@ const struct cdevsw gpio_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &gpio_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -276,26 +278,25 @@ static int
 gpio_detach(device_t self, int flags)
 {
 	struct gpio_softc *sc;
-	int rc;
+	int maj, mn, rc;
 
 	sc = device_private(self);
 
 	if ((rc = config_detach_children(self, flags)) != 0)
 		return rc;
-	mutex_destroy(&sc->sc_mtx);
-	cv_destroy(&sc->sc_ioctl);
-#if 0
-	int maj, mn;
 
-	/* Locate the major number */
-	for (maj = 0; maj < nchrdev; maj++)
-		if (cdevsw[maj].d_open == gpioopen)
-			break;
-
-	/* Nuke the vnodes for any open instances (calls close) */
+	/*
+	 * Close the node, and wait for all who use it.  This can't be
+	 * undone, so what one of them attached meanwhile has to go.
+	 */
+	maj = cdevsw_lookup_major(&gpio_cdevsw);
 	mn = device_unit(self);
 	vdevgone(maj, mn, mn, VCHR);
-#endif
+	(void)config_detach_children(self, flags | DETACH_FORCE);
+
+	cv_destroy(&sc->sc_ioctl);
+	mutex_destroy(&sc->sc_mtx);
+
 	return 0;
 }
 
