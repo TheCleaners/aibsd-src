@@ -551,6 +551,9 @@ pci_alloc_irq_vectors(struct pci_dev *pdev, unsigned min, unsigned max,
 			break;
 		}
 		for (n = MIN(max, avail); n >= min && n > 0; n--) {
+			/* A device sends 1, 2, 4... different MSIs. */
+			if (order[i] == PCI_IRQ_MSI && !powerof2(n))
+				continue;
 			if (linux_pci_alloc_exact(pdev, order[i], n) == 0)
 				goto found;
 		}
