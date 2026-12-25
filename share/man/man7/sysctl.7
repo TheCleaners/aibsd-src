@@ -1370,8 +1370,9 @@ A CPU on which threads still wait at a clock tick does the same.
 Defaults to 1.
 .It Li kern.sched.spread_llc ( dynamic )
 If not 0, which is the default, a new process starts on an idle core where
-most of the CPUs that share a last level cache are idle, and new threads of
-a process start near the thread that creates them.
+it gets the largest share of a last level cache: the size of the cache,
+divided by the number of busy CPUs that share it.
+New threads of a process start near the thread that creates them.
 If 0, both start on the first idle core of a package.
 .It Li kern.sched.fast_core ( dynamic )
 Of several idle cores that share a last level cache, the variables above

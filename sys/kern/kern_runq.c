@@ -706,14 +706,16 @@ sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
  * Find an idle CPU for an LWP that starts out: a new one, or one that has
  * just executed a new program.  Threads of a process stay together, as
  * they are likely to share data: an idle core in the cache group of the
- * CPU that made them comes first.  Processes go where most CPUs are idle.
+ * CPU that made them comes first.  Processes go where each busy CPU has the
+ * largest share of the cache, this one included.  Groups with caches of one
+ * size, or of an unknown size, just compare how many CPUs are busy.
  */
 static struct cpu_info *
 sched_spreadcpu(const struct lwp *l)
 {
 	struct cpu_info *ci = curcpu(), *tci;
 	const struct cpu_llc *llc, *best = NULL;
-	u_int i, n, bestn = 0;
+	u_int i, n, users, kb, bestusers = 1, bestkb = 0;
 
 	if (__predict_false(ci->ci_llc == NULL))
 		return NULL;
@@ -728,8 +730,18 @@ sched_spreadcpu(const struct lwp *l)
 		n = 0;
 		for (i = 0; i < howmany(llc->llc_nslot, CPU_LLC_BITS); i++)
 			n += popcount32(atomic_load_relaxed(&llc->llc_idle[i]));
-		if (n > bestn) {
-			bestn = n;
+		if (n == 0)
+			continue;
+		/* Idle CPUs that are offline or about to go make n too big. */
+		users = llc->llc_ncpu - MIN(n, llc->llc_ncpu) + 1;
+		/* It is one of the busy ones itself, if it runs here. */
+		if (l == curlwp && llc == ci->ci_llc && users > 1)
+			users--;
+		kb = MAX(llc->llc_kb, 1);
+		if (best == NULL ||
+		    (uint64_t)kb * bestusers > (uint64_t)bestkb * users) {
+			bestusers = users;
+			bestkb = kb;
 			best = llc;
 		}
 	} while ((llc = llc->llc_next) != ci->ci_llc);
