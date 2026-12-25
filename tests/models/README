@@ -405,6 +405,15 @@ vfs/HoldReplay.tla	A journalled file system on a disk that resets
 			if it fails the next flush and the journal
 			writes again from its log.  Repeating only the
 			requests in flight is not enough.
+vfs/WapblError.tla	Write errors in the journal (wapbl_flush,
+			wapbl_write_commit, wapbl_biodone) and a crash
+			at any time: the log replays to one whole
+			transaction, not older than the last one
+			reported committed, and no block it refers to
+			was given to another file -- if the error of
+			every log write is seen, nothing is written to
+			the log after an error, and the blocks to free
+			stay known until the commit.
 net/VapDeliver.tla	A frame handed to the interface of an 802.11
 			vap while the interface is detached
 			(ieee80211_vap_deliver_data, if_get_byindex,
@@ -428,6 +437,12 @@ net/VapDestroy.tla	net80211's destroy of a vap against its
 			with no lock held, bpf detached waiting for
 			writers, then freed; nothing looks at the vap
 			once it is freed, and the destroy finishes.
+net/RtUpdate.tla	Two updates of a route at a time
+			(rt_update_prepare, rt_update_finish): the one
+			that has its turn waits for the other references
+			to the route, except those of updaters waiting
+			for theirs; one update at a time, nobody reads
+			the route meanwhile, and all finish.
 
 dev/VioifDetach.tla	Detaching vioif(4) while the device raises
 			interrupts, soft interrupts are pending and a
@@ -455,6 +470,14 @@ dev/VconsDrawBarrier.c	The writer's count before its look at the
 			before its second look at the count: one sees
 			the other given membar_sync() between store
 			and load, and not without.
+dev/ReqLife.tla		A request to a disk or USB controller between the
+			submitter, who may give up after a timeout, the
+			device, the interrupt handler and detach: nobody
+			uses a stack frame, a buffer or driver memory
+			that is gone, no request gets the result of
+			another, and everyone returns.  One run each for
+			the ways of nvme(4), xhci(4), ata(4) and the
+			detach of ld_virtio(4).
 
 vfs/NfsRootPath.tla	A diskless root's network path
 			(nfs_bootroot.c): interfaces with the path's
