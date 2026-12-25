@@ -34,6 +34,7 @@ __KERNEL_RCSID(0, "$NetBSD: ata.c,v 1.173 2026/07/12 20:52:47 thorpej Exp $");
 #include <sys/kernel.h>
 #include <sys/device.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/fcntl.h>
 #include <sys/proc.h>
 #include <sys/kthread.h>
@@ -124,6 +125,8 @@ const struct cdevsw atabus_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &atabus_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -634,7 +637,7 @@ atabus_detach(device_t self, int flags)
 	struct atabus_softc *sc = device_private(self);
 	struct ata_channel *chp = sc->sc_chan;
 	device_t dev = NULL;
-	int i, error = 0;
+	int i, maj, mn, error = 0;
 
 	/*
 	 * Detach atapibus and its children.
@@ -670,6 +673,11 @@ atabus_detach(device_t self, int flags)
 			KASSERT(chp->ch_drive[i].drive_type == 0);
 		}
 	}
+
+	/* Close the node of the bus, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&atabus_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
 
 	/* Shutdown the channel. */
 	ata_channel_lock(chp);
