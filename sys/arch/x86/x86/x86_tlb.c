@@ -69,7 +69,7 @@ __KERNEL_RCSID(0, "$NetBSD: x86_tlb.c,v 1.22 2026/03/17 02:16:39 yamt Exp $");
  * state, and bus traffic to a minimum.
  *
  * In order to make maximal use of the available space, control fields are
- * overlaid into the lower 12 bits of the first 4 virtual addresses.  This
+ * overlaid into the lower 12 bits of the first 5 virtual addresses.  This
  * is very ugly, but it counts.
  *
  * On i386 the packet is 64 bytes in size.  On amd64 it's 128 bytes.  This
@@ -88,10 +88,12 @@ typedef struct {
 #define	TP_USERPMAP	1
 #define	TP_GLOBAL	2
 #define	TP_DONE		3
+#define	TP_KERNEL	4
 
 #define	TP_GET_COUNT(tp)	((tp)->tp_store[TP_COUNT] & PAGE_MASK)
 #define	TP_GET_USERPMAP(tp)	((tp)->tp_store[TP_USERPMAP] & 1)
 #define	TP_GET_GLOBAL(tp)	((tp)->tp_store[TP_GLOBAL] & 1)
+#define	TP_GET_KERNEL(tp)	((tp)->tp_store[TP_KERNEL] & 1)
 #define	TP_GET_DONE(tp)		(atomic_load_relaxed(&(tp)->tp_store[TP_DONE]) & 1)
 /* Slot TP_DONE also holds a VA: the last remote CPU sets its low bit. */
 #define	TP_GET_VA(tp, i)	\
@@ -103,6 +105,7 @@ typedef struct {
 
 #define	TP_SET_USERPMAP(tp)	((tp)->tp_store[TP_USERPMAP] |= 1)
 #define	TP_SET_GLOBAL(tp)	((tp)->tp_store[TP_GLOBAL] |= 1)
+#define	TP_SET_KERNEL(tp)	((tp)->tp_store[TP_KERNEL] |= 1)
 #define	TP_SET_DONE(tp)							     \
 	do {								     \
 		uintptr_t v = atomic_load_relaxed(&(tp)->tp_store[TP_DONE]); \
@@ -117,6 +120,7 @@ typedef struct {
 static volatile pmap_tlb_packet_t *volatile pmap_tlb_packet __cacheline_aligned;
 static volatile u_int		pmap_tlb_pendcount	__cacheline_aligned;
 static struct evcnt		pmap_tlb_evcnt		__cacheline_aligned;
+static struct evcnt		pmap_tlb_kernel_evcnt;
 
 /*
  * TLB shootdown statistics.
@@ -148,6 +152,9 @@ pmap_tlb_init(void)
 
 	evcnt_attach_dynamic(&pmap_tlb_evcnt, EVCNT_TYPE_INTR,
 	    NULL, "TLB", "shootdown");
+	/* Those of them with a mapping of the kernel: all CPUs take part. */
+	evcnt_attach_dynamic(&pmap_tlb_kernel_evcnt, EVCNT_TYPE_INTR,
+	    NULL, "TLB", "shootdown kernel");
 
 #ifdef TLBSTATS
 	int i;
@@ -289,6 +296,7 @@ pmap_tlb_shootdown(struct pmap *pm, vaddr_t va, pt_entry_t pte, tlbwhy_t why)
 		TP_SET_USERPMAP(tp);
 	} else {
 		kcpuset_copy(ci->ci_tlb_cpuset, kcpuset_running);
+		TP_SET_KERNEL(tp);
 	}
 	pmap_tlbstat_count(pm, va, why);
 	splx(s);
@@ -457,6 +465,8 @@ pmap_tlb_shootnow(void)
 	 */
 	pmap_tlb_pendcount = rcpucount;
 	pmap_tlb_evcnt.ev_count++;
+	if (TP_GET_KERNEL(ts) != 0)
+		pmap_tlb_kernel_evcnt.ev_count++;
 	pmap_tlb_processpacket(ts, target);
 
 	/*

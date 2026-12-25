@@ -99,8 +99,8 @@ vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_cache_sync		a59e7510c7c34dffd67b7
 vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_flush		fb65eba66b7ce670afc808c107a31482a91d8f867525e0d7ae29c7e376b3fd9b
 uvm/RelocTlb.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		fd5b3472c1fcfb6c8d788a6396f178437192347ff34d9f5d2f13070174df4953
 uvm/RelocTlb.tla	sys/arch/x86/x86/pmap.c		pmap_pp_remove		7fbd8b609cfac6cd2ec6827a90e0a5cc7f2007564735e1ce368c6f3db4f75ea1
-uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091
-x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		d2ff00474ff8e6ca1f5850d525af551cab0c075b30ee93add4c1984f37a64091
+uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		fbd8f87778c514347b1f9e951292b9bc460c33cff9a26716eb2f4c6d516849ea
+x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		fbd8f87778c514347b1f9e951292b9bc460c33cff9a26716eb2f4c6d516849ea
 x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		8df8e0762efe714e7937f0a1d1f013eaf7a351b8c7872c0d5534a44623bada57
 uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		8df8e0762efe714e7937f0a1d1f013eaf7a351b8c7872c0d5534a44623bada57
 x86/MemType.tla	sys/arch/x86/x86/pmap_cacheattr.c		cacheattr_set_locked		e417553cb198011233a738f3b382186347f0b21cd32ebb69be84e6ad5e25fb3e
