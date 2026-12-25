@@ -452,6 +452,19 @@ intr_free_io_intrsource(const char *intrid)
 	intr_free_io_intrsource_direct(isp);
 }
 
+/*
+ * Free the intrsource of an interrupt that could not be established, if
+ * it was made for that: not the one of a pin on which other handlers are
+ * established, and not the one of a message, which goes with the message.
+ */
+static void
+intr_free_unestablished(struct intrsource *isp, struct pic *pic)
+{
+
+	if (isp->is_handlers == NULL && !msipic_is_msi_pic(pic))
+		intr_free_io_intrsource_direct(isp);
+}
+
 static int
 intr_allocate_slot_cpu(struct cpu_info *ci, struct pic *pic, int pin,
 		       int *index, struct intrsource *chained)
@@ -500,10 +513,16 @@ intr_allocate_slot_cpu(struct cpu_info *ci, struct pic *pic, int pin,
 			via = "vec";
 		else
 			via = "pin";
-		snprintf(isp->is_evname, sizeof (isp->is_evname),
-		    "%s %d", via, pin);
-		evcnt_attach_dynamic(&isp->is_evcnt, EVCNT_TYPE_INTR, NULL,
-		    pic->pic_name, isp->is_evname);
+		/*
+		 * The counter of a message stays attached from its first
+		 * handler until the message is released.
+		 */
+		if (isp->is_evname[0] == '\0') {
+			snprintf(isp->is_evname, sizeof (isp->is_evname),
+			    "%s %d", via, pin);
+			evcnt_attach_dynamic(&isp->is_evcnt, EVCNT_TYPE_INTR,
+			    NULL, pic->pic_name, isp->is_evname);
+		}
 		isp->is_active_cpu = ci->ci_cpuid;
 		ci->ci_isources[slot] = isp;
 	}
@@ -654,8 +673,13 @@ intr_source_free(struct cpu_info *ci, int slot, struct pic *pic, int idtvec)
 	if (pic != &i8259_pic)
 		idt_vec_free(iv, idtvec);
 
+	/* Whoever masked the source is gone with its handlers. */
+	isp->is_mask_count = 0;
+	ci->ci_imasked &= ~(1ULL << slot);
+
 	isp->is_recurse = NULL;
 	isp->is_resume = NULL;
+	isp->is_xname[0] = '\0';
 }
 
 #ifdef MULTIPROCESSOR
@@ -878,7 +902,7 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 	error = intr_allocate_slot(pic, pin, level, &ci, &slot, &idt_vec,
 	    chained);
 	if (error != 0) {
-		intr_free_io_intrsource_direct(chained);
+		intr_free_unestablished(chained, pic);
 		mutex_exit(&cpu_lock);
 		kmem_free(ih, sizeof(*ih));
 		printf("failed to allocate interrupt slot for PIC %s pin %d\n",
@@ -890,7 +914,7 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 
 	if (source->is_handlers != NULL &&
 	    source->is_pic->pic_type != pic->pic_type) {
-		intr_free_io_intrsource_direct(chained);
+		intr_free_unestablished(chained, pic);
 		mutex_exit(&cpu_lock);
 		kmem_free(ih, sizeof(*ih));
 		printf("%s: can't share intr source between "
@@ -901,7 +925,6 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 
 	source->is_pin = pin;
 	source->is_pic = pic;
-	intr_append_intrsource_xname(source, xname);
 	switch (source->is_type) {
 	case IST_NONE:
 		source->is_type = type;
@@ -916,7 +939,7 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 			int otype = source->is_type;
 
 			intr_source_free(ci, slot, pic, idt_vec);
-			intr_free_io_intrsource_direct(chained);
+			intr_free_unestablished(chained, pic);
 			mutex_exit(&cpu_lock);
 			kmem_free(ih, sizeof(*ih));
 			printf("%s: pic %s pin %d: can't share "
@@ -931,6 +954,7 @@ intr_establish_xname(int legacy_irq, struct pic *pic, int pin, int type,
 		    __func__, source->is_type, pic->pic_name, pin);
 		/* NOTREACHED */
 	}
+	intr_append_intrsource_xname(source, xname);
 
 	/*
 	 * If the establishing interrupt uses shared IRQ, the interrupt uses
@@ -1096,7 +1120,7 @@ intr_mask_xcall(void *arg1, void *arg2)
 			 * need to explicitly handle interrupts that
 			 * happened when the source was masked.
 			 */
-			const uint64_t bit = (1U << ih->ih_slot);
+			const uint64_t bit = 1ULL << ih->ih_slot;
 			if (ci->ci_imasked & bit) {
 				ci->ci_imasked &= ~bit;
 				if (source->is_type != IST_LEVEL) {
@@ -1997,7 +2021,7 @@ intr_set_affinity(struct intrsource *isp, const kcpuset_t *cpuset)
 	if (idt_vec_is_pcpu()) {
 		new_idtvec = idt_vec_alloc(&newci->ci_idtvec,
 		    APIC_LEVEL(ih->ih_level), IDT_INTR_HIGH);
-		if (new_idtvec == 0)
+		if (new_idtvec < 0)
 			return EBUSY;
 		DPRINTF(("interrupt from cpu%d vec %d to cpu%d vec %d\n",
 		    cpu_index(oldci), old_idtvec, cpu_index(newci),
