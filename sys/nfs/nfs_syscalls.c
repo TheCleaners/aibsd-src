@@ -642,7 +642,7 @@ nfssvc_nfsd(struct nfssvc_copy_ops *ops, struct nfsd_srvargs *nsd,
 	 * Loop getting rpc requests until SIGKILL.
 	 */
 	for (;;) {
-		bool dummy;
+		bool more;
 
 		preempt_point();
 
@@ -687,8 +687,6 @@ nfssvc_nfsd(struct nfssvc_copy_ops *ops, struct nfsd_srvargs *nsd,
 			if ((slp = nfsd->nfsd_slp) == NULL)
 				continue;
 			if (slp->ns_flags & SLP_VALID) {
-				bool more;
-
 				if (nfsdsock_testbits(slp, SLP_A_NEEDQ)) {
 					nfsrv_rcv(slp);
 				}
@@ -713,9 +711,9 @@ nfssvc_nfsd(struct nfssvc_copy_ops *ops, struct nfsd_srvargs *nsd,
 					}
 					mutex_exit(&nfsd_lock);
 				}
-				if (error == 0 && more) {
+				/* Also when the first one was no request. */
+				if (more)
 					nfsrv_wakenfsd(slp);
-				}
 			}
 		} else {
 			error = 0;
@@ -882,7 +880,9 @@ nfssvc_nfsd(struct nfssvc_copy_ops *ops, struct nfsd_srvargs *nsd,
 				writes_todo = 0;
 			mutex_exit(&nfsd_lock);
 		} while (writes_todo);
-		if (nfsrv_dorec(slp, nfsd, &nd, &dummy)) {
+		if (nfsrv_dorec(slp, nfsd, &nd, &more)) {
+			if (more)
+				nfsrv_wakenfsd(slp);
 			nfsd->nfsd_slp = NULL;
 			nfsrv_slpderef(slp);
 		}
