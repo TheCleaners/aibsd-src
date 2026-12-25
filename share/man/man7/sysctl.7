@@ -1246,6 +1246,7 @@ distributed on and moved between CPUs.
 .It kern.sched.rtts	   integer	 no
 .It kern.sched.pri_min	   integer	 no
 .It kern.sched.pri_max	   integer	 no
+.It kern.sched.wake_idle	   integer	 yes
 .El
 .Pp
 The variables are as follows:
@@ -1336,6 +1337,16 @@ Provided both by the M2 and the 4BSD scheduler.
 Minimal POSIX real-time priority.
 See
 .Xr sched 3 .
+.It Li kern.sched.wake_idle ( dynamic )
+Whether a thread that wakes up looks for an idle CPU.
+If 0, the default, it mostly goes back to the CPU it last ran on, even if
+another thread runs there now.
+If 1, it takes, in this order, an idle core or an idle CPU with the same
+last level cache as before (see
+.Li kern.sched.llc ) ,
+or an idle one elsewhere.
+If 2, it takes an idle core elsewhere before an idle CPU whose core is
+in use.
 .It Li kern.sched.pri_max ( dynamic )
 Maximal POSIX real-time priority.
 See

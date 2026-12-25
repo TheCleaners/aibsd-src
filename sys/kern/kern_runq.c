@@ -116,6 +116,9 @@ int		sched_kpreempt_pri = 1000;
 static u_int	cacheht_time;	/* Cache hotness time */
 static u_int	min_catch;	/* Minimal LWP count for catching */
 static u_int	skim_interval;	/* Rate limit for stealing LWPs */
+#ifdef MULTIPROCESSOR
+static u_int	wake_idle;	/* Look for an idle CPU at wakeup */
+#endif
 
 #ifdef KDTRACE_HOOKS
 struct lwp *curthread;
@@ -521,6 +524,118 @@ sched_migratable(const struct lwp *l, struct cpu_info *ci)
 }
 
 /*
+ * Find an idle CPU in a cache group that LWP "l" may run on: if "core" a
+ * first class CPU whose whole core is idle, else any.  Start at the slot
+ * given and go round, so that not everybody takes the same one.
+ *
+ * What the map says may be out of date when the caller gets there.  Then
+ * the LWP waits behind another, as it would have if none had been idle.
+ */
+static struct cpu_info *
+sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc, u_int start,
+    bool core)
+{
+	const u_int nword = howmany(llc->llc_nslot, CPU_LLC_BITS);
+	struct cpu_info *ci;
+	uint32_t idle, left;
+	u_int i, slot, w;
+
+	if (start >= llc->llc_nslot)
+		start = 0;
+	w = CPU_LLC_WORD(start);
+
+	/* The first word comes twice: from "start" on, and up to there. */
+	for (i = 0; i <= nword; i++) {
+		idle = atomic_load_relaxed(&llc->llc_idle[w]);
+		if (i == 0)
+			left = idle & ~(CPU_LLC_BIT(start) - 1);
+		else if (i == nword)
+			left = idle & (CPU_LLC_BIT(start) - 1);
+		else
+			left = idle;
+		for (; left != 0; left &= left - 1) {
+			slot = w * CPU_LLC_BITS + ffs32(left) - 1;
+			ci = llc->llc_cpu[slot];
+			if (core && (!cpu_is_1stclass(ci) ||
+			    (llc->llc_core[slot] & ~idle) != 0))
+				continue;
+			if (sched_migratable(l, ci))
+				return ci;
+		}
+		if (++w == nword)
+			w = 0;
+	}
+	return NULL;
+}
+
+/*
+ * The same in all groups but that of "ci", the closest first.
+ */
+static struct cpu_info *
+sched_far_idlecpu(const struct lwp *l, const struct cpu_info *ci, bool core)
+{
+	const struct cpu_llc *llc;
+	struct cpu_info *tci;
+
+	for (llc = ci->ci_llc->llc_next; llc != ci->ci_llc;
+	    llc = llc->llc_next) {
+		tci = sched_llc_idlecpu(l, llc, ci->ci_llc_slot, core);
+		if (tci != NULL)
+			return tci;
+	}
+	return NULL;
+}
+
+/*
+ * Find an idle core for LWP "l", which last ran on "ci": that one, or one
+ * with the same last level cache, or if "far" any.
+ */
+static struct cpu_info *
+sched_idlecore(const struct lwp *l, const struct cpu_info *ci, bool far)
+{
+	const struct cpu_llc *llc = ci->ci_llc;
+	struct cpu_info *tci;
+	u_int start;
+
+	/* From the first CPU of the core on. */
+	start = rounddown2(ci->ci_llc_slot, CPU_LLC_BITS) +
+	    ffs32(llc->llc_core[ci->ci_llc_slot]) - 1;
+	tci = sched_llc_idlecpu(l, llc, start, true);
+	if (tci == NULL && far)
+		tci = sched_far_idlecpu(l, ci, true);
+	return tci;
+}
+
+/*
+ * Find an idle CPU for LWP "l", which last ran on "ci".  NULL if there is
+ * none.  A core of its own is worth more than anything but, perhaps, the
+ * data in the last level cache: "nearfirst" prefers sharing a core there
+ * to an idle core elsewhere.
+ */
+static struct cpu_info *
+sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
+{
+	struct cpu_info *tci;
+
+	if (__predict_false(ci->ci_llc == NULL))
+		return NULL;
+
+	/* Slow CPUs keep what they have while they are idle, as ever. */
+	if (ci->ci_is_slow && cpu_is_type(ci, SPCF_IDLE) &&
+	    sched_migratable(l, ci))
+		return ci;
+
+	if ((tci = sched_idlecore(l, ci, !nearfirst)) != NULL)
+		return tci;
+	tci = sched_llc_idlecpu(l, ci->ci_llc, ci->ci_llc_slot, false);
+	if (tci != NULL)
+		return tci;
+	if (nearfirst && (tci = sched_far_idlecpu(l, ci, true)) != NULL)
+		return tci;
+	return sched_far_idlecpu(l, ci, false);
+}
+
+/*
  * A small helper to do round robin through CPU packages.
  */
 static struct cpu_info *
@@ -654,6 +769,11 @@ sched_takecpu(struct lwp *l)
 		}
 		flags = SPCF_IDLE;
 	} else {
+		const u_int how = atomic_load_relaxed(&wake_idle);
+
+		if (how != 0 &&
+		    (tci = sched_idlecpu(l, ci, how == 1)) != NULL)
+			return tci;
 		flags = SPCF_IDLE | SPCF_1STCLASS;
 	}
 
@@ -1030,6 +1150,12 @@ sched_preempted(struct lwp *l)
 		 * keep L2/L3 cache locality, but expand to include the
 		 * whole system if needed.
 		 */
+		if (atomic_load_relaxed(&wake_idle) != 0 &&
+		    ci->ci_llc != NULL) {
+			/* Half a core is no better than what it has. */
+			l->l_target_cpu = sched_idlecore(l, ci, true);
+			return;
+		}
 		tci = sched_bestcpu(l, l->l_cpu);
 		if (tci != ci && cpu_is_idle_1stclass(tci)) {
 			l->l_target_cpu = tci;
@@ -1237,6 +1363,15 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("Rate limit for stealing from other CPUs (in ms)"),
 		NULL, 0, &skim_interval, 0,
 		CTL_CREATE, CTL_EOL);
+#ifdef MULTIPROCESSOR
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "wake_idle",
+		SYSCTL_DESCR("Look for an idle CPU at wakeup: 0 no, "
+		    "1 near ones first, 2 idle cores first"),
+		NULL, 0, &wake_idle, 0,
+		CTL_CREATE, CTL_EOL);
+#endif
 	sysctl_createv(clog, 0, &node, NULL,
 		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
 		CTLTYPE_INT, "min_catch",
