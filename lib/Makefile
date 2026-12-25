@@ -22,7 +22,7 @@ SUBDIR+=	i18n_module
 
 SUBDIR+=	libarch \
 		libbsdmalloc libbz2 \
-		libcompat libcrypt \
+		libcompat libcrypt libdl \
 		libintl libkvm libm \
 		libossaudio libpci libposix libprop libpthread \
 		libpuffs libresolv librmt librpcsvc librt \

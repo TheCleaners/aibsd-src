@@ -86,6 +86,9 @@ SRCS.t_ifunc_now=		t_ifunc.c
 SRCS.t_ifunc_norelro=		t_ifunc.c
 SRCS.t_ifunc_norelro_now=	t_ifunc.c
 
+# Programs written for other systems link with -ldl.
+LDADD.t_dlinfo+=		-ldl
+
 LDADD.t_dlclose_atexit+=	-Wl,-rpath,${TESTSDIR}
 
 LDADD.t_dlclose_thread+=	-lpthread

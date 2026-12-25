@@ -56,6 +56,7 @@
 ./usr/lib/libcurses_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libdes_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libdevmapper_g.a			comp-c-debuglib		debuglib,compatfile,lvm
+./usr/lib/libdl_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libdm_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libdns_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libdns_sd_g.a				comp-c-debuglib		debuglib,compatfile,mdns

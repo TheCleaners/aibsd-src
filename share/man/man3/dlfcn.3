@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 21, 2026
+.Dd December 25, 2026
 .Dt DLFCN 3
 .Os
 .Sh NAME
@@ -44,6 +44,10 @@
 (These functions are not in a library.
 They are included in every
 dynamically linked program automatically.)
+.Pp
+For programs that expect them in a library of that name,
+.Fl ldl
+is accepted, and adds nothing.
 .Sh SYNOPSIS
 .In dlfcn.h
 .Ft "void *"

@@ -5889,6 +5889,8 @@
 ./usr/lib/libdes_p.a				comp-c-proflib		compatfile,profile
 ./usr/lib/libdevmapper.a			comp-lvm-lib		compatfile,lvm
 ./usr/lib/libdevmapper_p.a			comp-lvm-proflib	compatfile,lvm,profile
+./usr/lib/libdl.a				comp-c-lib		compatfile
+./usr/lib/libdl_p.a				comp-c-proflib		compatfile,profile
 ./usr/lib/libdm.a				comp-c-lib		compatfile
 ./usr/lib/libdm_p.a				comp-c-proflib		compatfile,profile
 ./usr/lib/libdns.a				comp-bind-lib		compatfile,bind
