@@ -300,11 +300,11 @@ should be physical address of the object
 .Fa object
 or
 .Dv POOL_PADDR_INVALID .
-If the number of available items in the backing pool exceeds the maximum
-pool size set by
+The object stays in the cache, constructed, until it is allocated again or
+the cache is drained because the system is short of memory.
+Only then does it go back to the backing pool, and the limit set by
 .Fn pool_cache_sethiwat
-and there are no outstanding requests for pool items,
-the excess items will be returned to the system.
+applies.
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .It Fn pool_cache_put "pc" "object"
 .Pp
@@ -347,9 +347,10 @@ try to keep available are known as the high and low
 The function
 .Fn pool_cache_sethiwat
 sets the backing pool's high water mark.
-As items are freed and the number of free items in the pool is larger
-than the maximum set by this function,
+As items are returned to the backing pool and the number of free items in it
+is larger than the maximum set by this function,
 any completely unused pages are released immediately.
+Objects in the cache are not free items of the backing pool.
 If this function is not used to specify a maximum number of items,
 the pages will remain associated with the pool until the system runs low
 on memory,

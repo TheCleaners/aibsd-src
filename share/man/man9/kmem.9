@@ -25,7 +25,7 @@
 .\" SUCH DAMAGE.
 .\"
 .\" ------------------------------------------------------------
-.Dd December 11, 2026
+.Dd December 25, 2026
 .Dt KMEM 9
 .Os
 .\" ------------------------------------------------------------
@@ -298,14 +298,14 @@ option ensure the size given in
 matches the actual allocated size.
 On
 .Fn kmem_alloc ,
-the kernel will allocate an additional contiguous kmem page of eight
-bytes in the buffer, will register the allocated size in the first kmem
-page of that buffer, and will return a pointer to the second kmem page
-in that same buffer.
-When freeing, the kernel reads the first page, and compares the
-size registered with the one given in
+the kernel allocates some more bytes and stores the size there, right
+behind the memory that it returns.
+When freeing, it compares the size stored with the one given in
 .Fn kmem_free .
-Any mismatch triggers a panic.
+Any mismatch, also because something has been written past the end of
+the memory, triggers a panic.
+Allocations of more than a few kilobytes, which are made of whole pages,
+are not checked.
 .Pp
 .Dv KMEM_SIZE
 is enabled by default on
