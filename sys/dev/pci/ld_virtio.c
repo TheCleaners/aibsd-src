@@ -183,6 +183,8 @@ struct ld_virtio_softc {
 	kcondvar_t		sc_sync_wait;
 	kmutex_t		sc_sync_wait_lock;
 	bool			sc_dying;	/* sc_sync_wait_lock */
+	bool			sc_dead;	/* sc_sync_wait_lock: the
+						   device is reset */
 	u_int			sc_ndiscard;	/* sc_sync_wait_lock:
 						   discards being queued */
 	uint8_t			sc_sync_status;
@@ -784,6 +786,24 @@ again:
 	goto again;
 }
 
+/*
+ * One step of a polled wait: take what has completed.  After a panic,
+ * what we wait for may be in the hands of a CPU or a thread that never
+ * runs again, so return false after about 30 seconds then.
+ */
+static bool
+ld_virtio_poll(struct ld_virtio_softc *sc, int *steps)
+{
+	struct virtqueue *vq = &sc->sc_vq;
+
+	if (virtio_vq_is_enqueued(sc->sc_virtio, vq)) {
+		ld_virtio_vq_done(vq);
+		return true;
+	}
+	delay(100);
+	return panicstr == NULL || ++*steps < 300000;
+}
+
 static int
 ld_virtio_dump(struct ld_softc *ld, void *data, daddr_t blkno, int blkcnt)
 {
@@ -791,22 +811,21 @@ ld_virtio_dump(struct ld_softc *ld, void *data, daddr_t blkno, int blkcnt)
 	struct virtio_softc *vsc = sc->sc_virtio;
 	struct virtqueue *vq = &sc->sc_vq;
 	struct virtio_blk_req *vr;
-	int slot, r;
+	int slot, r, steps = 0;
 
 	if (sc->sc_readonly)
 		return EIO;
 
+again:
 	r = virtio_enqueue_prep(vsc, vq, &slot);
-	if (r != 0) {
-		if (r == EAGAIN) { /* no free slot; dequeue first */
-			while (!virtio_vq_is_enqueued(vsc, vq))
-				delay(100);
-			ld_virtio_vq_done(vq);
-			r = virtio_enqueue_prep(vsc, vq, &slot);
-		}
-		if (r != 0)
-			return r;
+	if (r == EAGAIN) {
+		/* No free slot; dequeue first. */
+		if (!ld_virtio_poll(sc, &steps))
+			return EIO;
+		goto again;
 	}
+	if (r != 0)
+		return r;
 	vr = &sc->sc_reqs[slot];
 	r = bus_dmamap_load(virtio_dmat(vsc), vr->vr_payload,
 			    data, blkcnt*ld->sc_secsize, NULL,
@@ -820,6 +839,12 @@ ld_virtio_dump(struct ld_softc *ld, void *data, daddr_t blkno, int blkcnt)
 	    VIRTIO_BLK_CTRL_SEGMENTS);
 	if (r != 0) {
 		bus_dmamap_unload(virtio_dmat(vsc), vr->vr_payload);
+		if (r == EAGAIN) {
+			/* No free descriptors; the slot is free again. */
+			if (!ld_virtio_poll(sc, &steps))
+				return EIO;
+			goto again;
+		}
 		return r;
 	}
 
@@ -964,6 +989,9 @@ ld_virtio_detach(device_t self, int flags)
 	 * Reset the device and wait for the interrupt handlers.  What
 	 * is left now will never complete: do it here, with an error.
 	 */
+	mutex_enter(&sc->sc_sync_wait_lock);
+	sc->sc_dead = true;
+	mutex_exit(&sc->sc_sync_wait_lock);
 	virtio_child_detach(sc->sc_virtio);
 	for (i = 0; i < qsize; i++) {
 		if (sc->sc_reqs[i].vr_bp != NULL)
@@ -1006,7 +1034,7 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 	struct virtqueue *vq = &sc->sc_vq;
 	struct virtio_blk_req *vr;
 	int slot;
-	int r;
+	int r, steps = 0;
 
 	if ((features & VIRTIO_BLK_F_FLUSH) == 0)
 		return 0;
@@ -1015,9 +1043,12 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 	while (sc->sc_sync_use != SYNC_FREE && !sc->sc_dying) {
 		if (poll) {
 			mutex_exit(&sc->sc_sync_wait_lock);
-			if (virtio_vq_is_enqueued(vsc, vq))
-				ld_virtio_vq_done(vq);
+			if (!ld_virtio_poll(sc, &steps))
+				return EIO;
 			mutex_enter(&sc->sc_sync_wait_lock);
+			/* Its thread will not run again to free it. */
+			if (panicstr != NULL && sc->sc_sync_use == SYNC_DONE)
+				sc->sc_sync_use = SYNC_FREE;
 			continue;
 		}
 		cv_wait(&sc->sc_sync_wait, &sc->sc_sync_wait_lock);
@@ -1047,8 +1078,10 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 			break;
 		}
 		if (poll) {
-			if (virtio_vq_is_enqueued(vsc, vq))
-				ld_virtio_vq_done(vq);
+			if (!ld_virtio_poll(sc, &steps)) {
+				r = EIO;
+				break;
+			}
 		} else
 			kpause("vblkfl", false, 1, NULL);
 	}
@@ -1057,10 +1090,17 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 		return r;
 	}
 
+	/* Either detach sees vr_bp and fails it, or we see sc_dead. */
 	vr = &sc->sc_reqs[slot];
+	mutex_enter(&sc->sc_sync_wait_lock);
+	if (sc->sc_dead) {
+		mutex_exit(&sc->sc_sync_wait_lock);
+		ld_virtio_sync_cancel(sc);
+		return ENXIO;
+	}
 	KASSERT(vr->vr_bp == NULL);
-
 	vr->vr_bp = DUMMY_VR_BP;
+	mutex_exit(&sc->sc_sync_wait_lock);
 	vr->vr_hdr.type   = virtio_rw32(vsc, VIRTIO_BLK_T_FLUSH);
 	vr->vr_hdr.ioprio = virtio_rw32(vsc, 0);
 	vr->vr_hdr.sector = virtio_rw64(vsc, 0);
@@ -1086,8 +1126,8 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 	while (sc->sc_sync_use != SYNC_DONE) {
 		if (poll) {
 			mutex_exit(&sc->sc_sync_wait_lock);
-			if (virtio_vq_is_enqueued(vsc, vq))
-				ld_virtio_vq_done(vq);
+			if (!ld_virtio_poll(sc, &steps))
+				return EIO;
 			mutex_enter(&sc->sc_sync_wait_lock);
 			continue;
 		}
