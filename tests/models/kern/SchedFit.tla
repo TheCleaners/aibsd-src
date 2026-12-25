@@ -36,9 +36,10 @@
  *
  * With Flips = 2, RealGain fails as it is: a program that gets faster just
  * for the trial, and slower again right after, can't be told from one that
- * gains.  The kernel guards against that as far as it can: if before and
- * after differ it wants more than one trial, see home_decide().  Such a
- * mistake is put right by a later trial.
+ * gains.  The kernel guards against that as far as it can: trials start at
+ * random, and how many it wants depends on how much the program changes its
+ * speed while nothing is tried, see home_decide().  Such a mistake is put
+ * right by a later trial.
  *)
 EXTENDS Integers, FiniteSets, TLC
 CONSTANTS Teams, Opts, Vals, Noise, Margin, Flips, PhaseGain,

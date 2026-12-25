@@ -35,10 +35,16 @@ struct sched_fit {
 	uint64_t	sf_when;	/* that was then, 2^-32 s */
 	uint64_t	sf_rate;	/* in the first window: speed */
 	uint64_t	sf_work;	/* and work */
+	uint64_t	sf_speed[2];	/* work in the last two scans */
+	uint64_t	sf_noise;	/* squares of changes, see home_note() */
+	uint64_t	sf_drift;	/* the same of those during trials */
 	int64_t		sf_sum;		/* the gain in each trial */
 	int64_t		sf_sum2;	/* the square of it */
 	const struct cpu_llc *sf_here;	/* the groups compared last */
 	const struct cpu_llc *sf_there;
+	u_int		sf_look;	/* the scan sf_ins and so on are of */
+	u_int		sf_speeds;	/* how many of sf_speed are good */
+	u_int		sf_calm;	/* how many are in sf_noise */
 	u_int		sf_rounds;	/* undecided trials */
 	u_int		sf_weight;	/* CPU time in the first window */
 	u_int		sf_away;	/* scans it wasn't at home */

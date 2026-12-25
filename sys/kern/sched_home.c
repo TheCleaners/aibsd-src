@@ -27,7 +27,10 @@
  *   are running: if each only looked at itself, two could chase each other
  *   from group to group for ever.
  * - Compare with before and after, as programs change what they do, and
- *   do that again until chance is ruled out.
+ *   do that again until chance is ruled out.  What chance does is known:
+ *   the same comparison is made all the time while nothing moves.
+ * - Trials begin at random, and so do their parts.  Programs have rhythms,
+ *   and one in step with the trials would look like a gain each time.
  * - What counts is the work by the clock on the wall.  Threads that wait
  *   for each other or for a CPU may do more in each cycle, and yet less.
  * - The gain must be larger than the noise by a margin.
@@ -51,6 +54,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/atomic.h>
 #include <sys/bitops.h>
 #include <sys/condvar.h>
+#include <sys/cprng.h>
 #include <sys/cpu.h>
 #include <sys/evcnt.h>
 #include <sys/kernel.h>
@@ -69,21 +73,23 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #ifdef MULTIPROCESSOR
 
-#define	HOME_SCAN	100	/* ms: look for a program to try */
+#define	HOME_SCAN	100	/* ms: look for a program to try, about */
 #define	HOME_WINDOW	50	/* ms: measure */
-#define	HOME_SETTLE	20	/* ms: fill the cache before that */
+#define	HOME_SETTLE	20	/* ms: fill the cache before that, or more */
 #define	HOME_FIRST	150	/* ms of CPU time before the first trial */
 #define	HOME_AGAIN	1	/* s: to the next one while undecided */
 #define	HOME_WAIT	4	/* s: to the next one after that; it doubles */
 #define	HOME_MAXWAIT	64	/* s */
 #define	HOME_MARGIN	3	/* %: a smaller gain is none */
-#define	HOME_STEADY	3	/* %: before and after are much the same */
-#define	HOME_SAME	1	/* %: they are the same */
+#define	HOME_WORTH	20	/* %: if this wouldn't show, don't try */
+#define	HOME_NOTES	32	/* changes of speed to remember */
 #define	HOME_ROUNDS	8	/* trials at most to decide */
 
 /* What was measured, relative to the first window, is a fixed point number. */
 #define	HOME_ONE	(1 << 16)
 #define	HOME_CPU	256	/* the weight of one busy CPU */
+#define	HOME_LEAST	(HOME_ONE / 500)	/* it is never less unsure */
+#define	HOME_ANY	(HOME_ONE / 10)	/* what programs may do, unseen */
 #define	HOME_ODD	(HOME_CPU / 4)	/* may come, go or change */
 #define	HOME_AWAY	50	/* scans until a home is given up */
 #define	HOME_UNSURE	3	/* the same if no trial has shown it */
@@ -98,6 +104,7 @@ struct trial {
 	u_int		t_ticks;	/* length of a window */
 	u_int		t_total;	/* weight of all programs */
 	u_int		t_busy;		/* that of this one */
+	uint64_t	t_noise;	/* what the others add by chance */
 };
 
 static kmutex_t		home_lock;	/* home_on, for home_cv */
@@ -106,6 +113,7 @@ static u_int		home_on;
 static struct lwp	*home_lwp;
 static volatile u_int	home_gen;	/* see sched_home_restricted() */
 static u_int		home_serial;	/* number of the trial */
+static u_int		home_look;	/* number of the scan */
 static u_int		*home_next;	/* per group: see sched_fetch() */
 
 static struct evcnt home_ev_trial =
@@ -178,6 +186,26 @@ home_ms(u_int ms)
 {
 
 	return MAX(mstohz(ms), 1);
+}
+
+/*
+ * A time from half of "ms" to one and a half.
+ */
+static u_int
+home_about(u_int ms)
+{
+
+	return ms / 2 + cprng_fast32() % (ms + 1);
+}
+
+/*
+ * To settle after a move, and then until chance starts the next window.
+ */
+static int
+home_settle(void)
+{
+
+	return home_ms(HOME_SETTLE + cprng_fast32() % HOME_WINDOW);
 }
 
 /*
@@ -279,6 +307,145 @@ home_other(const struct proc *p, const struct cpu_llc *here, u_int n)
 }
 
 /*
+ * What a process has done and the CPU time it had, and when that was.  The
+ * times are in units of 2^-32 s, and only good for differences.
+ */
+static void
+home_sum(struct proc *p, struct progress *sum, uint64_t *cpu, uint64_t *when)
+{
+	struct progress one;
+	struct bintime tm, now;
+	struct lwp *l;
+
+	KASSERT(mutex_owned(p->p_lock));
+
+	*sum = p->p_progress;
+	tm = p->p_rtime;
+	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
+		progress_get(l, &one);
+		sum->pg_ins += one.pg_ins;
+		sum->pg_ref += one.pg_ref;
+		addrulwp(l, &tm);
+	}
+	binuptime(&now);
+	*cpu = (uint64_t)tm.sec << 32 | tm.frac >> 32;
+	*when = (uint64_t)now.sec << 32 | now.frac >> 32;
+}
+
+/*
+ * The CPUs a process kept busy, and the work it did, both by the clock on
+ * the wall and in units of 2^-16 and 2^-24.  The counters are read by the
+ * clock tick, so that they don't give the work itself, but the speed.
+ */
+static uint64_t
+home_share(uint64_t cpu, uint64_t when)
+{
+	uint64_t share;
+
+	when = MAX(when >> 16, 1);
+	share = (int64_t)cpu > 0 ? cpu / when : 0;
+	return MIN(share, (uint64_t)ncpu << 16);
+}
+
+static uint64_t
+home_rate(uint64_t ins, uint64_t ref)
+{
+
+	return ref != 0 ? (ins << 12) / (ref >> 4 | 1) : 0;
+}
+
+static uint64_t
+home_work(uint64_t rate, uint64_t share)
+{
+
+	return MIN(rate, 64 << 16) * share >> 8;
+}
+
+/*
+ * Note the work of a process since the last scan, and compare it with that
+ * of the scans before and after it, just as a trial does.  As nothing was
+ * moved this gives what the result of a trial is by chance alone.
+ */
+static void
+home_note(struct proc *p)
+{
+	struct sched_fit * const sf = &p->p_fit;
+	struct progress sum;
+	uint64_t cpu, when, work = 0;
+	int64_t diff;
+
+	home_sum(p, &sum, &cpu, &when);
+	if (sf->sf_look == home_look - 1)
+		work = home_work(home_rate(sum.pg_ins - sf->sf_ins,
+		    sum.pg_ref - sf->sf_ref),
+		    home_share(cpu - sf->sf_cpu, when - sf->sf_when));
+	sf->sf_ins = sum.pg_ins;
+	sf->sf_ref = sum.pg_ref;
+	sf->sf_cpu = cpu;
+	sf->sf_when = when;
+	sf->sf_look = home_look;
+	if (work == 0) {
+		sf->sf_speeds = 0;
+		return;
+	}
+	if (sf->sf_speeds == 2) {
+		diff = (int64_t)(2 * sf->sf_speed[1] - sf->sf_speed[0] - work);
+		diff = diff * HOME_ONE / (int64_t)(2 * sf->sf_speed[0]);
+		diff = MAX(MIN(diff, HOME_ONE), -HOME_ONE);
+		sf->sf_noise += diff * diff;
+		if (++sf->sf_calm == HOME_NOTES) {
+			sf->sf_noise /= 2;
+			sf->sf_calm /= 2;
+		}
+	} else
+		sf->sf_speeds++;
+	sf->sf_speed[0] = sf->sf_speed[1];
+	sf->sf_speed[1] = work;
+}
+
+/*
+ * The sum of the squares in sf_noise, for windows of a trial: those are
+ * shorter than the time between scans, and see a little more.
+ */
+static uint64_t
+home_noise(const struct sched_fit *sf)
+{
+
+	return sf->sf_noise * 6 / 5;
+}
+
+/*
+ * Whether x, the mean of n trials or how far that is beyond a limit, is
+ * more than chance.  That is 2 + 5 / seen standard errors, if so many
+ * changes were seen to tell the variance of one trial.
+ */
+static bool
+home_beyond(int64_t x, uint64_t n, uint64_t seen, uint64_t var)
+{
+	const uint64_t many = 2 * seen + 5;
+
+	var = MAX(var, (uint64_t)HOME_LEAST * HOME_LEAST);
+	var = MIN(var, (uint64_t)16 * HOME_ONE * HOME_ONE);
+	return x > 0 && (uint64_t)(x * x) * n * seen * seen >
+	    many * many * var;
+}
+
+/*
+ * Whether trials can show anything.  A program that is so restless that
+ * even a large gain would be lost in what it does by itself had better be
+ * left alone: trials aren't free.
+ */
+static bool
+home_promising(const struct sched_fit *sf)
+{
+
+	return sf->sf_calm != 0 &&
+	    home_beyond(HOME_ONE * (HOME_WORTH - HOME_MARGIN) / 100,
+	    HOME_ROUNDS, sf->sf_calm + HOME_ROUNDS,
+	    home_noise(sf) / sf->sf_calm);
+}
+
+/*
  * Bring programs home that had to go elsewhere, and find the one that has
  * waited longest for a trial.  None while new programs start: that trial
  * would say nothing, and a new one might take the place of the program.
@@ -294,6 +461,7 @@ home_scan(struct trial *t, u_int nticks)
 	u_int busy, ncpus, late, latest = 0;
 	bool found = false, restless = false;
 
+	home_look++;
 	home_anew();
 	mutex_enter(&proc_lock);
 	PROCLIST_FOREACH(p, &allproc) {
@@ -310,6 +478,7 @@ home_scan(struct trial *t, u_int nticks)
 		if (busy == n - sf->sf_first)
 			restless = true;
 		mutex_enter(p->p_lock);
+		home_note(p);
 		ncpus = MAX((busy + nticks / 2) / nticks, 1);
 		here = home_current(p);
 		home = p->p_home;
@@ -327,7 +496,8 @@ home_scan(struct trial *t, u_int nticks)
 			}
 			home_move(p, home, home);
 		}
-		if (n - sf->sf_first < home_ms2ticks(HOME_FIRST))
+		if (n - sf->sf_first < home_ms2ticks(HOME_FIRST) ||
+		    (sf->sf_rounds == 0 && !home_promising(sf)))
 			goto next;
 		if (sf->sf_next == 0)
 			sf->sf_next = MAX(now, 1);
@@ -377,32 +547,6 @@ home_find(const struct trial *t)
 }
 
 /*
- * What a process has done and the CPU time it had, and when that was.  The
- * times are in units of 2^-32 s, and only good for differences.
- */
-static void
-home_sum(struct proc *p, struct progress *sum, uint64_t *cpu, uint64_t *when)
-{
-	struct progress one;
-	struct bintime tm, now;
-	struct lwp *l;
-
-	KASSERT(mutex_owned(p->p_lock));
-
-	*sum = p->p_progress;
-	tm = p->p_rtime;
-	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
-		progress_get(l, &one);
-		sum->pg_ins += one.pg_ins;
-		sum->pg_ref += one.pg_ref;
-		addrulwp(l, &tm);
-	}
-	binuptime(&now);
-	*cpu = (uint64_t)tm.sec << 32 | tm.frac >> 32;
-	*when = (uint64_t)now.sec << 32 | now.frac >> 32;
-}
-
-/*
  * Whether an LWP of a process runs outside of a group.
  */
 static bool
@@ -426,9 +570,6 @@ home_strayed(struct proc *p, const struct cpu_llc *llc)
  * Measure what everybody gets done, with the program on trial in "where":
  * each program counts by the CPU time it had in the first window, and
  * relative to the work it did then.  -1 if that can't be compared.
- *
- * The counters are read by the clock tick, so that they don't give the
- * work itself, but the speed.  The CPU time is exact.
  */
 static int64_t
 home_window(struct trial *t, const struct cpu_llc *where, bool first)
@@ -436,7 +577,7 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
 	struct sched_fit *sf;
 	struct progress sum;
 	struct proc *p;
-	uint64_t n, ins, ref, rate, cpu, when, work, then, share;
+	uint64_t n, ref, rate, cpu, when, work, then, share;
 	int64_t total = 0;
 	u_int weight, was, found = 0, odd = 0;
 	bool strayed = false, tried, changed;
@@ -478,14 +619,9 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
 			continue;
 		}
 		home_sum(p, &sum, &cpu, &when);
-		ins = sum.pg_ins - sf->sf_ins;
 		ref = sum.pg_ref - sf->sf_ref;
-		/* CPUs it kept busy, and its work, in units of 2^-16. */
-		when = MAX((when - sf->sf_when) >> 16, 1);
-		share = (int64_t)(cpu - sf->sf_cpu) > 0 ?
-		    (cpu - sf->sf_cpu) / when : 0;
-		share = MIN(share, (uint64_t)ncpu << 16);
-		rate = ref != 0 ? (ins << 12) / (ref >> 4 | 1) : 0;
+		share = home_share(cpu - sf->sf_cpu, when - sf->sf_when);
+		rate = home_rate(sum.pg_ins - sf->sf_ins, ref);
 		/*
 		 * If no clock tick saw it, its speed isn't known: then only
 		 * the CPU time counts.  That won't do for the one on trial.
@@ -496,7 +632,7 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
 			rate = sf->sf_rate;
 		if (rate == 0)
 			rate = HOME_ONE;
-		work = MIN(rate, 64 << 16) * share >> 8;
+		work = home_work(rate, share);
 		if (p->p_pid == t->t_pid && (ref == 0 ||
 		    home_strayed(p, where)))
 			strayed = true;
@@ -507,6 +643,14 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
 			t->t_total += sf->sf_weight;
 			if (p->p_pid == t->t_pid)
 				t->t_busy = sf->sf_weight;
+			else {
+				n = sf->sf_look != home_look ||
+				    sf->sf_calm == 0 ?
+				    (uint64_t)HOME_ANY * HOME_ANY :
+				    home_noise(sf) / sf->sf_calm;
+				t->t_noise += ((uint64_t)sf->sf_weight *
+				    sf->sf_weight / HOME_CPU) * (n >> 16);
+			}
 		}
 		was = sf->sf_weight;
 		then = sf->sf_work;
@@ -549,59 +693,52 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
  * after.  Returns whether that settles it, and if so in *verdict: 1 if
  * things went better there, -1 if worse, 0 if it makes no difference.
  *
- * One trial will do if before and after are much the same and the gain is
- * more than chance makes of all the "others" that run.  If not, programs
- * change what they do by themselves.  Then the mean gain of
- * several trials has to be larger than the margin by a multiple of its
- * standard error: three for the least number of trials, less for more.
- * One that stands out never is enough, as then the error is as large as
- * the mean.
+ * The mean gain of all trials so far has to be larger than the margin by a
+ * multiple of its standard error.  How much one trial is off by chance is
+ * known from the scans while nothing moved, see home_note(), so that a
+ * steady program needs only one trial, and a restless one several.  The
+ * others that run add their part ("noise"), as if each did what it does by
+ * itself: if they change in step it is more.  So does the difference
+ * between before and after, which would be nothing without chance.  The
+ * fewer changes that is from, the larger the multiple.
  */
 static bool
-home_decide(struct sched_fit *sf, u_int busy, u_int others, int64_t before,
+home_decide(struct sched_fit *sf, u_int busy, uint64_t noise, int64_t before,
     int64_t there, int64_t after, int *verdict)
 {
-	const int64_t one = (int64_t)busy * HOME_ONE;
-	int64_t margin, diff, clear, gain, mean, var, n, q, lim;
-
-	*verdict = 0;
-	margin = one * HOME_MARGIN / 100;
-	diff = llabs(before - after);
-	n = ++sf->sf_rounds;
-	if (n == 1 && diff < one * HOME_STEADY / 100) {
-		clear = margin + diff + (int64_t)others * HOME_ONE / 100;
-		if (there > MAX(before, after) + clear)
-			*verdict = 1;
-		else if (there < MIN(before, after) - clear)
-			*verdict = -1;
-		if (*verdict != 0 ||
-		    (diff < one * HOME_SAME / 100 && others <= busy))
-			return true;
-	}
+	const int64_t margin = HOME_ONE * HOME_MARGIN / 100;
+	int64_t diff, gain, mean, n, seen;
+	uint64_t var;
 
 	/* The gain for the CPU time of the program, without the trend. */
 	gain = (there - (before + after) / 2) / (int64_t)busy;
 	gain = MAX(MIN(gain, 4 * HOME_ONE), -4 * HOME_ONE);
+	diff = MIN(llabs(before - after) / (int64_t)busy, HOME_ONE);
+	n = ++sf->sf_rounds;
 	sf->sf_sum += gain;
 	sf->sf_sum2 += gain * gain;
-	if (n < 3)
-		return false;
-
+	sf->sf_drift += diff * diff;
 	mean = sf->sf_sum / n;
-	/* The square of the standard error. */
-	var = (sf->sf_sum2 - sf->sf_sum * sf->sf_sum / n) / (n - 1) / n;
-	/* Twice the factor: 3 * (1 + 2 / (n - 1)). */
-	q = 3 * (n + 1);
-	margin = HOME_ONE * HOME_MARGIN / 100;
-#define	BEYOND(x)							\
-	((lim = (x) * 2 * (n - 1) / q) > 0 && lim * lim > var)
-	if (BEYOND(mean - margin))
+
+	/*
+	 * The variance of one trial, of which "seen" changes tell.  If all
+	 * three windows vary by v the gain does by 3/2 v, and the difference
+	 * of two by 2 v.
+	 */
+	seen = sf->sf_calm + n;
+	var = (home_noise(sf) + sf->sf_drift * 3 / 4) / seen;
+	var += (noise << 16) / MAX((uint64_t)busy * busy / HOME_CPU, 1);
+	if (n >= 3)
+		var = MAX(var, (uint64_t)(sf->sf_sum2 -
+		    sf->sf_sum * sf->sf_sum / n) / (n - 1));
+
+	*verdict = 0;
+	if (home_beyond(mean - margin, n, seen, var))
 		*verdict = 1;
-	else if (BEYOND(-mean - margin))
+	else if (home_beyond(-mean - margin, n, seen, var))
 		*verdict = -1;
-	else if (!BEYOND(margin - llabs(mean)))
+	else if (!home_beyond(margin - llabs(mean), n, seen, var))
 		return n == HOME_ROUNDS;
-#undef BEYOND
 	return true;
 }
 
@@ -651,21 +788,22 @@ home_try(struct trial *t)
 	} else if (t->t_here != sf->sf_here || t->t_there != sf->sf_there) {
 		sf->sf_rounds = 0;
 		sf->sf_sum = sf->sf_sum2 = 0;
+		sf->sf_drift = 0;
 	}
 	sf->sf_here = t->t_here;
 	sf->sf_there = t->t_there;
-	sf->sf_next = getticks() + HOME_AGAIN * hz;
+	sf->sf_next = getticks() + home_ms(home_about(HOME_AGAIN * 1000));
 	home_move(p, t->t_here, NULL);
 	mutex_exit(p->p_lock);
 	home_ev_trial.ev_count++;
 
 	before = home_window(t, t->t_here, true);
 	if (before >= 0 && home_send(t, t->t_there, t->t_there)) {
-		kpause("hometry", false, home_ms(HOME_SETTLE), NULL);
+		kpause("hometry", false, home_settle(), NULL);
 		there = home_window(t, t->t_there, false);
 		/* Back, whatever that was. */
 		if (home_send(t, t->t_here, t->t_here) && there >= 0) {
-			kpause("homeback", false, home_ms(HOME_SETTLE), NULL);
+			kpause("homeback", false, home_settle(), NULL);
 			after = home_window(t, t->t_here, false);
 		}
 	}
@@ -680,14 +818,17 @@ home_try(struct trial *t)
 		home_ev_void.ev_count++;
 		sf->sf_void = sf->sf_void == 0 ? HOME_AGAIN :
 		    MIN(sf->sf_void * 2, HOME_MAXWAIT);
-		sf->sf_next = getticks() + sf->sf_void * hz;
-	} else if (sf->sf_void = 0, home_decide(sf, t->t_busy,
-	    t->t_total - t->t_busy, before, there, after, &verdict)) {
+		sf->sf_next = getticks() +
+		    home_ms(home_about(sf->sf_void * 1000));
+	} else if (sf->sf_void = 0, home_decide(sf, t->t_busy, t->t_noise,
+	    before, there, after, &verdict)) {
 		sf->sf_rounds = 0;
 		sf->sf_sum = sf->sf_sum2 = 0;
+		sf->sf_drift = 0;
 		sf->sf_wait = sf->sf_wait == 0 || verdict > 0 ? HOME_WAIT :
 		    MIN(sf->sf_wait * 2, HOME_MAXWAIT);
-		sf->sf_next = getticks() + sf->sf_wait * hz;
+		sf->sf_next = getticks() +
+		    home_ms(home_about(sf->sf_wait * 1000));
 		if (verdict > 0) {
 			home_ev_moved.ev_count++;
 			home = t->t_there;
@@ -742,7 +883,8 @@ home_thread(void *arg)
 		}
 		mutex_exit(&home_lock);
 
-		kpause("homescan", false, home_ms(HOME_SCAN), NULL);
+		kpause("homescan", false, home_ms(home_about(HOME_SCAN)),
+		    NULL);
 		if (atomic_load_relaxed(&progress_on) == 0) {
 			fresh = true;
 			continue;
@@ -758,8 +900,10 @@ home_thread(void *arg)
 		last = now;
 		fresh = false;
 		memset(&t, 0, sizeof(t));
-		if (home_scan(&t, MAX(n, 1)))
+		if (home_scan(&t, MAX(n, 1))) {
 			home_try(&t);
+			home_look++;	/* that wasn't time as usual */
+		}
 	}
 }
 

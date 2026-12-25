@@ -1415,7 +1415,9 @@ If 1, find out which last level cache each program runs best with.
 One that has run for a while and keeps no more than a few CPUs busy is
 moved for a moment to CPUs with another last level cache and back,
 and what it got done there is compared with before and after.
-This is repeated, less and less often.
+How much the program changes its speed by itself decides how often that
+is done before it counts, or whether it is worth trying at all.
+All this is repeated, less and less often.
 Threads of the program then prefer the CPUs where it did clearly better,
 or without a clear difference those where it was,
 but run elsewhere if no core is idle there.
