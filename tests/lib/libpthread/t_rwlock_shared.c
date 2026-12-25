@@ -40,6 +40,8 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
@@ -447,6 +449,186 @@ ATF_TC_BODY(pshared_writer_gives_up, tc)
 	PTHREAD_REQUIRE(pthread_rwlock_destroy(&gu_rw));
 }
 
+/*
+ * No wakeup is lost.  In each round two writers and two readers take the
+ * lock a few times each; nobody holds it for long, so a thread that
+ * cannot get it within STUCK_MS sleeps on a free lock.  The rounds are
+ * short because any later unlock wakes the sleeper and hides the loss.
+ */
+enum { LW_THREADS = 4, LW_ROUNDS = 20000, LW_LOCKS = 20, STUCK_MS = 10000 };
+
+static struct {
+	pthread_rwlock_t rw;
+	unsigned int	round;
+	unsigned int	ready;
+	unsigned int	stuck;
+} lw;
+
+static void
+lw_meet(unsigned int round)
+{
+
+	if (__atomic_add_fetch(&lw.ready, 1, __ATOMIC_ACQ_REL) == LW_THREADS) {
+		__atomic_store_n(&lw.ready, 0, __ATOMIC_RELAXED);
+		__atomic_store_n(&lw.round, round + 1, __ATOMIC_RELEASE);
+		return;
+	}
+	for (unsigned int n = 0;
+	    __atomic_load_n(&lw.round, __ATOMIC_ACQUIRE) == round; n++)
+		if (n > 1000)
+			sched_yield();
+}
+
+static int
+lw_lock(unsigned int me)
+{
+	struct timespec dl = deadline_in(CLOCK_MONOTONIC, STUCK_MS);
+	int error;
+
+	if (me % 2 == 0)
+		error = pthread_rwlock_clockwrlock(&lw.rw, CLOCK_MONOTONIC,
+		    &dl);
+	else
+		error = pthread_rwlock_clockrdlock(&lw.rw, CLOCK_MONOTONIC,
+		    &dl);
+	return error != 0 ? error : pthread_rwlock_unlock(&lw.rw);
+}
+
+static void *
+lw_thread(void *arg)
+{
+	const unsigned int me = (unsigned int)(uintptr_t)arg;
+	unsigned int i, n;
+
+	for (i = 0; i < LW_ROUNDS; i++) {
+		lw_meet(2 * i);
+		for (n = 0; n < LW_LOCKS; n++) {
+			/* Vary who comes late. */
+			for (volatile unsigned int d = (i + n) * (me + 3) % 64;
+			    d > 0; d--)
+				continue;
+			if (lw_lock(me) != 0) {
+				__atomic_store_n(&lw.stuck, i + 1,
+				    __ATOMIC_RELAXED);
+				break;
+			}
+		}
+		/* All see the same answer here, and stop together. */
+		lw_meet(2 * i + 1);
+		if (__atomic_load_n(&lw.stuck, __ATOMIC_RELAXED) != 0)
+			break;
+	}
+	return NULL;
+}
+
+ATF_TC(pshared_lost_wakeup);
+ATF_TC_HEAD(pshared_lost_wakeup, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "nobody sleeps on a shared rwlock that is free");
+	atf_tc_set_md_var(tc, "timeout", "300");
+}
+ATF_TC_BODY(pshared_lost_wakeup, tc)
+{
+	pthread_t t[LW_THREADS];
+	size_t i;
+
+	rwlock_init(&lw.rw, PTHREAD_PROCESS_SHARED);
+	for (i = 0; i < LW_THREADS; i++)
+		PTHREAD_REQUIRE(pthread_create(&t[i], NULL, lw_thread,
+		    (void *)i));
+	for (i = 0; i < LW_THREADS; i++)
+		PTHREAD_REQUIRE(pthread_join(t[i], NULL));
+	ATF_CHECK_MSG(lw.stuck == 0, "a thread slept on a free lock in round "
+	    "%u", lw.stuck - 1);
+	PTHREAD_REQUIRE(pthread_rwlock_destroy(&lw.rw));
+}
+
+/*
+ * The last user of a lock destroys and unmaps it as soon as it has
+ * unlocked it; the unlock of the one before must not touch it any more.
+ */
+enum { UD_ROUNDS = 20000 };
+
+struct ud {
+	pthread_rwlock_t rw;
+	int		users;
+};
+
+static struct ud *ud_page[UD_ROUNDS];
+
+static void *
+ud_thread(void *arg)
+{
+	struct ud *u;
+	int i, left;
+
+	for (i = 0; i < UD_ROUNDS; i++) {
+		u = ud_page[i];
+		PTHREAD_REQUIRE(pthread_rwlock_wrlock(&u->rw));
+		left = --u->users;
+		PTHREAD_REQUIRE(pthread_rwlock_unlock(&u->rw));
+		if (left == 0) {
+			PTHREAD_REQUIRE(pthread_rwlock_destroy(&u->rw));
+			ATF_REQUIRE(munmap(u, sizeof(*u)) == 0);
+		}
+	}
+	return NULL;
+}
+
+ATF_TC(pshared_unlock_destroy);
+ATF_TC_HEAD(pshared_unlock_destroy, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a shared rwlock is destroyed and unmapped by its last user");
+	atf_tc_set_md_var(tc, "timeout", "120");
+}
+ATF_TC_BODY(pshared_unlock_destroy, tc)
+{
+	pthread_t t[2];
+	int i;
+
+	for (i = 0; i < UD_ROUNDS; i++) {
+		ud_page[i] = mmap(NULL, sizeof(struct ud),
+		    PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+		ATF_REQUIRE(ud_page[i] != MAP_FAILED);
+		rwlock_init(&ud_page[i]->rw, PTHREAD_PROCESS_SHARED);
+		ud_page[i]->users = 2;
+	}
+	for (i = 0; i < 2; i++)
+		PTHREAD_REQUIRE(pthread_create(&t[i], NULL, ud_thread, NULL));
+	for (i = 0; i < 2; i++)
+		PTHREAD_REQUIRE(pthread_join(t[i], NULL));
+}
+
+ATF_TC(pshared_invalid_time);
+ATF_TC_HEAD(pshared_invalid_time, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a wait with nanoseconds out of range fails with EINVAL");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(pshared_invalid_time, tc)
+{
+	static const long bad[] = { -1, 1000000000L };
+	pthread_rwlock_t rw;
+	struct timespec ts;
+	size_t i;
+
+	rwlock_init(&rw, PTHREAD_PROCESS_SHARED);
+	PTHREAD_REQUIRE(pthread_rwlock_rdlock(&rw));
+	for (i = 0; i < __arraycount(bad); i++) {
+		ts = deadline_in(CLOCK_REALTIME, 1000);
+		ts.tv_nsec = bad[i];
+		ATF_CHECK_EQ(pthread_rwlock_timedwrlock(&rw, &ts), EINVAL);
+	}
+	/* The writer that gave up holds no reader back. */
+	PTHREAD_REQUIRE(pthread_rwlock_tryrdlock(&rw));
+	PTHREAD_REQUIRE(pthread_rwlock_unlock(&rw));
+	PTHREAD_REQUIRE(pthread_rwlock_unlock(&rw));
+	PTHREAD_REQUIRE(pthread_rwlock_destroy(&rw));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -457,6 +639,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, clocklock_private);
 	ATF_TP_ADD_TC(tp, clocklock_shared);
 	ATF_TP_ADD_TC(tp, pshared_writer_gives_up);
+	ATF_TP_ADD_TC(tp, pshared_lost_wakeup);
+	ATF_TP_ADD_TC(tp, pshared_unlock_destroy);
+	ATF_TP_ADD_TC(tp, pshared_invalid_time);
 
 	return atf_no_error();
 }

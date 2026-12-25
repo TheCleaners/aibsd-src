@@ -100,25 +100,37 @@ rw_cas(pthread_rwlock_t *ptr, uintptr_t o, uintptr_t n)
  * pointers, only 32-bit words in the storage of the two (then unused)
  * sleep queues:
  *
- *	state	RWS_WRLOCKED, or the number of readers holding the lock;
- *		the futex word every waiter sleeps on
- *	waiters	threads, in any process, counted before they sleep
- *	wwait	writers among them
+ *	state	who holds the lock and who waits for it; the futex word
+ *		every waiter sleeps on
  *	owner	LWP id of the writer holding the lock (LWP ids are
  *		unique in the system), for EDEADLK and wrheld
+ *
+ * The state is RWS_WRLOCKED or the number of readers holding the lock,
+ * plus RWS_WWAIT1 for each writer waiting, plus RWS_WAITERS while
+ * anybody may sleep.
  *
  * Writers are preferred, as for the private representation: a reader
  * does not take the lock while a writer waits.  A lock that becomes
  * free wakes every sleeper; they compete again.
+ *
+ * The state alone says whether a thread must wait.  A thread sleeps
+ * only on a state that refuses it the lock, with RWS_WAITERS set, and
+ * whoever ends that condition changes the state and wakes it.  Once
+ * unlock has changed the state, others may take, release and destroy
+ * the lock: it uses only the address after that, for the wakeup.
+ *
+ * A writer that finds RWS_WWAIT full waits without being counted; those
+ * counted keep the readers off.
  */
 #define	PTR_PSHARED		((void *)(uintptr_t)0x1)
 #define	PTR_SHARED(p)		((p)->ptr_private == PTR_PSHARED)
 #define	RWS_WRLOCKED		0x80000000U
-#define	RWS_READERS		0x7fffffffU
+#define	RWS_WAITERS		0x40000000U
+#define	RWS_WWAIT		0x3ff00000U
+#define	RWS_WWAIT1		0x00100000U
+#define	RWS_READERS		0x000fffffU
 #define	RWS_WORD(q, i)		(&((volatile pthread__word_t *)(void *)(q))[i])
 #define	RWS_STATE(p)		RWS_WORD(&(p)->ptr_rblocked, 0)
-#define	RWS_WAITERS(p)		RWS_WORD(&(p)->ptr_rblocked, 1)
-#define	RWS_WWAIT(p)		RWS_WORD(&(p)->ptr_wblocked, 0)
 #define	RWS_OWNER(p)		RWS_WORD(&(p)->ptr_wblocked, 1)
 
 __CTASSERT(sizeof(pthread_queue_t) >= 2 * sizeof(unsigned int));
@@ -153,44 +165,32 @@ pthread__rws_rdlock(pthread_rwlock_t *ptr, bool trylock, clockid_t clock,
 {
 	volatile unsigned int *state = RWS_STATE(ptr);
 	unsigned int lid = (unsigned int)pthread__self()->pt_lid;
-	bool counted = false;
 	unsigned int v;
-	int error = 0;
+	int error;
 
 	for (;;) {
 		v = *state;
-		if ((v & RWS_WRLOCKED) == 0 && *RWS_WWAIT(ptr) == 0) {
-			if (v == RWS_READERS) {
-				error = EAGAIN;
-				break;
-			}
+		if ((v & (RWS_WRLOCKED | RWS_WWAIT)) == 0) {
+			if ((v & RWS_READERS) == RWS_READERS)
+				return EAGAIN;
 			if (atomic_cas_uint(state, v, v + 1) == v)
 				break;
 			continue;
 		}
-		if ((v & RWS_WRLOCKED) && *RWS_OWNER(ptr) == lid) {
-			error = EDEADLK;
-			break;
-		}
-		if (trylock) {
-			error = EBUSY;
-			break;
-		}
-		if (!counted) {
-			/* Count first, then look again: unlock sees us. */
-			atomic_inc_uint(RWS_WAITERS(ptr));
-			membar_sync();
-			counted = true;
-			continue;
+		if ((v & RWS_WRLOCKED) && *RWS_OWNER(ptr) == lid)
+			return EDEADLK;
+		if (trylock)
+			return EBUSY;
+		if ((v & RWS_WAITERS) == 0) {
+			if (atomic_cas_uint(state, v, v | RWS_WAITERS) != v)
+				continue;
+			v |= RWS_WAITERS;
 		}
 		if ((error = pthread__rws_sleep(ptr, v, clock, ts)) != 0)
-			break;
+			return error;
 	}
-	if (counted)
-		atomic_dec_uint(RWS_WAITERS(ptr));
-	if (error == 0)
-		membar_acquire();
-	return error;
+	membar_acquire();
+	return 0;
 }
 
 static int
@@ -199,52 +199,54 @@ pthread__rws_wrlock(pthread_rwlock_t *ptr, bool trylock, clockid_t clock,
 {
 	volatile unsigned int *state = RWS_STATE(ptr);
 	unsigned int lid = (unsigned int)pthread__self()->pt_lid;
-	bool counted = false;
-	unsigned int v;
-	int error = 0;
+	unsigned int counted = 0;	/* our share of RWS_WWAIT */
+	unsigned int v, nv;
+	int error;
 
 	for (;;) {
 		v = *state;
-		if (v == 0) {
-			if (atomic_cas_uint(state, 0, RWS_WRLOCKED) == 0) {
-				*RWS_OWNER(ptr) = lid;
+		if ((v & (RWS_WRLOCKED | RWS_READERS)) == 0) {
+			nv = (v - counted) | RWS_WRLOCKED;
+			if (atomic_cas_uint(state, v, nv) == v)
 				break;
-			}
 			continue;
 		}
-		if ((v & RWS_WRLOCKED) && *RWS_OWNER(ptr) == lid) {
-			error = EDEADLK;
-			break;
+		if ((v & RWS_WRLOCKED) && *RWS_OWNER(ptr) == lid)
+			return EDEADLK;		/* not counted yet */
+		if (trylock)
+			return EBUSY;
+		nv = v | RWS_WAITERS;
+		if (counted == 0 && (v & RWS_WWAIT) != RWS_WWAIT)
+			nv += RWS_WWAIT1;
+		if (nv != v) {
+			if (atomic_cas_uint(state, v, nv) != v)
+				continue;
+			if ((nv ^ v) & RWS_WWAIT)
+				counted = RWS_WWAIT1;
 		}
-		if (trylock) {
-			error = EBUSY;
-			break;
-		}
-		if (!counted) {
-			atomic_inc_uint(RWS_WWAIT(ptr));
-			atomic_inc_uint(RWS_WAITERS(ptr));
-			membar_sync();
-			counted = true;
-			continue;
-		}
-		if ((error = pthread__rws_sleep(ptr, v, clock, ts)) != 0)
-			break;
+		if ((error = pthread__rws_sleep(ptr, nv, clock, ts)) != 0)
+			goto giveup;
 	}
-	if (counted) {
-		atomic_dec_uint(RWS_WWAIT(ptr));
-		atomic_dec_uint(RWS_WAITERS(ptr));
-		/*
-		 * Readers may sleep only because this writer waited:
-		 * if it gives up, let them look again.
-		 */
-		if (error != 0) {
-			membar_sync();
-			if (*RWS_WAITERS(ptr) != 0)
+	*RWS_OWNER(ptr) = lid;
+	membar_acquire();
+	return 0;
+
+ giveup:
+	/*
+	 * Readers may sleep only because this writer waited: if it was
+	 * the last one, let them look again.
+	 */
+	while (counted != 0) {
+		v = *state;
+		nv = v - counted;
+		if ((nv & RWS_WWAIT) == 0)
+			nv &= ~RWS_WAITERS;
+		if (atomic_cas_uint(state, v, nv) == v) {
+			if ((v & ~nv) & RWS_WAITERS)
 				pthread__rws_wakeall(ptr);
+			break;
 		}
 	}
-	if (error == 0)
-		membar_acquire();
 	return error;
 }
 
@@ -254,28 +256,24 @@ pthread__rws_unlock(pthread_rwlock_t *ptr)
 	volatile unsigned int *state = RWS_STATE(ptr);
 	unsigned int v, nv;
 
-	membar_release();
-	for (;;) {
-		v = *state;
-		if (v & RWS_WRLOCKED) {
-			if (*RWS_OWNER(ptr) !=
-			    (unsigned int)pthread__self()->pt_lid)
-				return EPERM;
-			*RWS_OWNER(ptr) = 0;
-			nv = 0;
-		} else if (v == 0) {
+	v = *state;
+	if (v & RWS_WRLOCKED) {
+		if (*RWS_OWNER(ptr) != (unsigned int)pthread__self()->pt_lid)
 			return EPERM;
-		} else {
-			nv = v - 1;
-		}
+		*RWS_OWNER(ptr) = 0;
+	} else if ((v & RWS_READERS) == 0)
+		return EPERM;
+
+	membar_release();
+	for (;; v = *state) {
+		nv = (v & RWS_WRLOCKED) ? v & ~RWS_WRLOCKED : v - 1;
+		if ((nv & RWS_READERS) == 0)
+			nv &= ~RWS_WAITERS;	/* free: wake them all */
 		if (atomic_cas_uint(state, v, nv) == v)
 			break;
 	}
-	if (nv == 0) {
-		membar_sync();
-		if (*RWS_WAITERS(ptr) != 0)
-			pthread__rws_wakeall(ptr);
-	}
+	if ((v & ~nv) & RWS_WAITERS)
+		pthread__rws_wakeall(ptr);
 	return 0;
 }
 
@@ -297,8 +295,6 @@ pthread_rwlock_init(pthread_rwlock_t *ptr,
 	ptr->ptr_private = NULL;
 	if (attr != NULL && attr->ptra_private == PTR_PSHARED) {
 		*RWS_STATE(ptr) = 0;
-		*RWS_WAITERS(ptr) = 0;
-		*RWS_WWAIT(ptr) = 0;
 		*RWS_OWNER(ptr) = 0;
 		ptr->ptr_private = PTR_PSHARED;
 	}
@@ -317,7 +313,7 @@ pthread_rwlock_destroy(pthread_rwlock_t *ptr)
 	    ptr->ptr_magic == _PT_RWLOCK_MAGIC);
 
 	if (PTR_SHARED(ptr)) {
-		if (*RWS_STATE(ptr) != 0 || *RWS_WAITERS(ptr) != 0)
+		if (*RWS_STATE(ptr) != 0)
 			return EBUSY;
 		ptr->ptr_magic = _PT_RWLOCK_DEAD;
 		return 0;
@@ -863,7 +859,7 @@ _pthread_rwlock_held_np(pthread_rwlock_t *ptr)
 		if (v & RWS_WRLOCKED)
 			return *RWS_OWNER(ptr) ==
 			    (unsigned int)pthread__self()->pt_lid;
-		return v != 0;
+		return (v & RWS_READERS) != 0;
 	}
 
 	if ((owner & RW_WRITE_LOCKED) != 0)
@@ -879,7 +875,7 @@ _pthread_rwlock_rdheld_np(pthread_rwlock_t *ptr)
 	if (PTR_SHARED(ptr)) {
 		unsigned int v = *RWS_STATE(ptr);
 
-		return v != 0 && (v & RWS_WRLOCKED) == 0;
+		return (v & RWS_READERS) != 0;
 	}
 
 	return (owner & RW_THREAD) != 0 && (owner & RW_WRITE_LOCKED) == 0;
