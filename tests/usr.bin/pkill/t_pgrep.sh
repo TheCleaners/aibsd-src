@@ -70,6 +70,44 @@ main(int argc, char **argv)
 	return 0
 }
 
+atf_test_case name cleanup
+name_head() {
+	atf_set "descr" "The name of a process is without the directory"
+}
+name_body() {
+	local pid long
+
+	mkdir t_pgrep_dir
+	cp /bin/sleep t_pgrep_dir/t_pgrep_prog
+	"$PWD/t_pgrep_dir/t_pgrep_prog" 60 &
+	pid=$!
+	echo $pid >pids
+	sleep 0.5
+	atf_check -o inline:"$pid\n" pgrep t_pgrep_prog
+	atf_check -o inline:"$pid\n" pgrep -x t_pgrep_prog
+	atf_check -s exit:1 pgrep t_pgrep_dir
+	atf_check -s exit:1 pgrep -x t_pgrep_pro
+	atf_check -o inline:"$pid\n" pgrep -f \
+	    '[t]_pgrep_dir/t_pgrep_prog'
+
+	# longer than what the kernel remembers
+	long=t_pgrep_with_a_long_name
+	cp /bin/sleep $long
+	./$long 60 &
+	pid=$!
+	echo $pid >>pids
+	sleep 0.5
+	atf_check -o inline:"$pid\n" pgrep -x $long
+	atf_check -s exit:1 pgrep -x "$(echo $long | cut -c 1-16)"
+	atf_check pkill -x $long
+	wait $pid
+	atf_check -s exit:1 pgrep $long
+}
+name_cleanup() {
+	[ ! -s pids ] || kill $(cat pids) 2>/dev/null || :
+}
+
 atf_init_test_cases() {
 	atf_add_test_case pr50934
+	atf_add_test_case name
 }

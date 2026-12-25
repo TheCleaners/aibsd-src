@@ -110,6 +110,7 @@ static struct listhead sidlist = SLIST_HEAD_INITIALIZER(list);
 
 static void	usage(void) __dead;
 static int	killact(const struct kinfo_proc2 *);
+static void	procname(const struct kinfo_proc2 *, char *, size_t);
 static int	reniceact(const struct kinfo_proc2 *);
 static int	grepact(const struct kinfo_proc2 *);
 static void	makelist(struct listhead *, enum listtype, char *);
@@ -316,10 +317,9 @@ main(int argc, char **argv)
 			if ((kp->p_flag & P_SYSTEM) != 0 || kp->p_pid == mypid)
 				continue;
 
-			if ((pargv = kvm_getargv2(kd, kp, 0)) == NULL)
-				continue;
 			if (matchargs) {
-
+				if ((pargv = kvm_getargv2(kd, kp, 0)) == NULL)
+					continue;
 				j = 0;
 				while (j < (int)sizeof(buf) && *pargv != NULL) {
 					j += snprintf(buf + j, sizeof(buf) - j,
@@ -327,10 +327,8 @@ main(int argc, char **argv)
 					    pargv[0]);
 					pargv++;
 				}
-			} else if (pargv[0] != NULL)
-				strlcpy(buf, pargv[0], sizeof(buf));
-			else
-				strlcpy(buf, kp->p_comm, sizeof(buf));
+			} else
+				procname(kp, buf, sizeof(buf));
 
 			rv = regexec(&reg, buf, 1, &regmatch, 0);
 			if (rv == 0) {
@@ -491,6 +489,29 @@ usage(void)
 	}
 
 	exit(STATUS_BADUSAGE);
+}
+
+/*
+ * The name of the process.  The kernel keeps the first MAXCOMLEN
+ * characters: if there may be more, they are in argv[0], after the
+ * directory, unless the program has changed that.
+ */
+static void
+procname(const struct kinfo_proc2 *kp, char *buf, size_t len)
+{
+	const char *name = kp->p_comm, *arg;
+	char **pargv;
+
+	if (strlen(name) >= MAXCOMLEN &&
+	    (pargv = kvm_getargv2(kd, kp, 0)) != NULL && pargv[0] != NULL) {
+		if ((arg = strrchr(pargv[0], '/')) != NULL)
+			arg++;
+		else
+			arg = pargv[0];
+		if (strncmp(arg, name, MAXCOMLEN) == 0)
+			name = arg;
+	}
+	strlcpy(buf, name, len);
 }
 
 static int
