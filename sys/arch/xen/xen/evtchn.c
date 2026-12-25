@@ -1052,8 +1052,10 @@ event_remove_handler(int evtch, int (*func)(void *), void *arg)
 
 	mutex_enter(&cpu_lock);
 	evts = evtsource[evtch];
-	if (evts == NULL)
+	if (evts == NULL) {
+		mutex_exit(&cpu_lock);
 		return ENOENT;
+	}
 
 	for (ih = evts->ev_handlers; ih != NULL; ih = ih->ih_evt_next) {
 		if (ih->ih_realfun == func && ih->ih_realarg == arg)
