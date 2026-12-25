@@ -210,7 +210,8 @@ struct wapbl {
 	kcondvar_t wl_reclaimable_cv;	/* m (obviously) */
 	size_t wl_reclaimable_bytes; /* m:	Amount of space available for
 						reclamation by truncate */
-	int wl_error_count;	/* m:	# of wl_entries with errors */
+	int wl_error_count;	/* m:	# of failed metadata and commit header
+					writes; the log is dead if not 0 */
 	size_t wl_reserved_bytes; /* never truncate log smaller than this */
 
 #ifdef WAPBL_DEBUG_BUFBYTES
@@ -2566,8 +2567,19 @@ wapbl_write_commit(struct wapbl *wl, off_t head, off_t tail)
 	if (error)
 		return error;
 	error = wapbl_buffered_flush(wl, true);
-	if (error)
+	if (error) {
+		/*
+		 * A write that failed may still have reached the disk,
+		 * and then the header names log records that the next
+		 * transaction would overwrite.  Nobody can tell, so
+		 * write nothing more to this log.
+		 */
+		mutex_enter(&wl->wl_mtx);
+		wl->wl_error_count++;
+		cv_broadcast(&wl->wl_reclaimable_cv);
+		mutex_exit(&wl->wl_mtx);
 		return error;
+	}
 
 	/*
 	 * Flush disk cache to ensure that the commit header is actually
