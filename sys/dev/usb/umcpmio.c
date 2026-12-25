@@ -95,6 +95,7 @@ static dev_type_read(umcpmio_dev_read);
 static dev_type_write(umcpmio_dev_write);
 static dev_type_close(umcpmio_dev_close);
 static dev_type_ioctl(umcpmio_dev_ioctl);
+static int umcpmio_devtounit(dev_t);
 
 const struct cdevsw umcpmio_cdevsw = {
 	.d_open = umcpmio_dev_open,
@@ -108,6 +109,8 @@ const struct cdevsw umcpmio_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &umcpmio_cd,
+	.d_devtounit = umcpmio_devtounit,
 	.d_flag = D_OTHER
 };
 
@@ -126,6 +129,12 @@ static const char umcpmio_valid_cds[] =
 #define UMCPMIO_DEV_UNIT(m) ((m) & 0x100 ? ((m) & 0xff) : (m) & 0x80 ? ((m) & 0x7f) / 3 : (m))
 #define UMCPMIO_DEV_WHAT(m) ((m) & 0x100 ? EEPROM_DEV : (m) & 0x80 ? (((m) & 0x7f) % 3) + 1 : CONTROL_DEV)
 
+static int
+umcpmio_devtounit(dev_t dev)
+{
+
+	return UMCPMIO_DEV_UNIT(minor(dev));
+}
 
 static int
 umcpmio_dev_open(dev_t dev, int flags, int fmt, struct lwp *l)
@@ -136,7 +145,7 @@ umcpmio_dev_open(dev_t dev, int flags, int fmt, struct lwp *l)
 	int error = 0;
 
 	sc = device_lookup_private(&umcpmio_cd, UMCPMIO_DEV_UNIT(minor(dev)));
-	if (!sc)
+	if (!sc || !sc->sc_hid_open || sc->sc_dying)
 		return ENXIO;
 
 	dunit = UMCPMIO_DEV_WHAT(minor(dev));
@@ -415,7 +424,7 @@ umcpmio_dev_close(dev_t dev, int flags, int fmt, struct lwp *l)
 	int error = 0;
 
 	sc = device_lookup_private(&umcpmio_cd, UMCPMIO_DEV_UNIT(minor(dev)));
-	if (sc->sc_dying)
+	if (sc == NULL || sc->sc_dying)
 		return EIO;
 
 	dunit = UMCPMIO_DEV_WHAT(minor(dev));
@@ -1552,10 +1561,7 @@ umcpmio_attach(device_t parent, device_t self, void *aux)
 
 	sc->sc_chipinfo = &umcpmio_chip_infos[info_index];
 
-	if ((err = umcpmio_sysctl_init(sc)) != 0) {
-		aprint_error_dev(self, "Can't setup sysctl tree (%d)\n", err);
-		return;
-	}
+	/* These first: detach destroys them, also if we fail below. */
 	mutex_init(&sc->sc_action_mutex, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&sc->sc_res_cv, "mcpres");
 	mutex_init(&sc->sc_res_mutex, MUTEX_DEFAULT, IPL_NONE);
@@ -1563,9 +1569,15 @@ umcpmio_attach(device_t parent, device_t self, void *aux)
 	sc->sc_res_ready = false;
 	mutex_init(&sc->sc_spi_mutex, MUTEX_DEFAULT, IPL_NONE);
 
+	if ((err = umcpmio_sysctl_init(sc)) != 0) {
+		aprint_error_dev(self, "Can't setup sysctl tree (%d)\n", err);
+		return;
+	}
+
 	err = umcpmio_hid_open(sc);
 	if (err)
 		return;
+	sc->sc_hid_open = true;
 
 	if (sc->sc_chipinfo->usb_id == USB_PRODUCT_MICROCHIP_MCP2210) {
 		aprint_normal_dev(sc->sc_dev, "MCP-2210\n");
@@ -1614,6 +1626,7 @@ umcpmio_detach(device_t self, int flags)
 {
 	struct umcpmio_softc *sc = device_private(self);
 	struct umcpmio_spi_received *r;
+	int maj, mn;
 	int err;
 
 	sc->sc_dying = true;
@@ -1626,8 +1639,22 @@ umcpmio_detach(device_t self, int flags)
 	if (err)
 		return err;
 
+	/*
+	 * Close the device nodes, and wait for whoever is using one:
+	 * the control device, the three pins and the EEPROM.
+	 */
+	maj = cdevsw_lookup_major(&umcpmio_cdevsw);
+	mn = device_unit(self);
+	if (mn < 0x80)
+		vdevgone(maj, mn, mn, VCHR);
+	if (mn * 3 + 2 < 0x80)
+		vdevgone(maj, 0x80 | (mn * 3), 0x80 | (mn * 3 + 2), VCHR);
+	if (mn < 0x100)
+		vdevgone(maj, 0x100 | mn, 0x100 | mn, VCHR);
+
 	mutex_enter(&sc->sc_action_mutex);
-	uhidev_close(sc->sc_hdev);
+	if (sc->sc_hid_open)
+		uhidev_close(sc->sc_hdev);
 	mutex_destroy(&sc->sc_res_mutex);
 	cv_destroy(&sc->sc_res_cv);
 	sysctl_teardown(&sc->sc_umcpmiolog);

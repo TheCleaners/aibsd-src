@@ -124,6 +124,7 @@ struct umcpmio_softc {
 
 	bool			sc_dev_open[UMCPMIO_NUM_DEVS];
 
+	bool			sc_hid_open;
 	bool			sc_dying;
 };
 
