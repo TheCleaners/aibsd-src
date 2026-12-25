@@ -45,7 +45,6 @@ __KERNEL_RCSID(0, "$NetBSD: virtio_mainbus.c,v 1.2 2024/03/09 11:16:31 isaki Exp
 
 static int	virtio_mainbus_match(device_t, cfdata_t, void *);
 static void	virtio_mainbus_attach(device_t, device_t, void *);
-static int	virtio_mainbus_rescan(device_t, const char *, const int *);
 static int	virtio_mainbus_detach(device_t, int);
 
 static int	virtio_mainbus_alloc_interrupts(struct virtio_mmio_softc *);
@@ -61,7 +60,9 @@ struct virtio_mainbus_softc {
 CFATTACH_DECL3_NEW(virtio_mainbus, sizeof(struct virtio_mainbus_softc),
     virtio_mainbus_match, virtio_mainbus_attach,
     virtio_mainbus_detach, NULL,
-    virtio_mainbus_rescan, (void *)voidop, 0);
+    virtio_rescan, virtio_childdet, 0);
+/* For virtio_rescan. */
+CTASSERT(offsetof(struct virtio_mainbus_softc, sc_msc.sc_sc) == 0);
 
 
 static const struct device_compatible_entry compat_data[] = {
@@ -108,32 +109,8 @@ virtio_mainbus_attach(device_t parent, device_t self, void *aux)
 	vsc->sc_dmat = ma->ma_dmat;
 	virtio_mmio_common_attach(msc);
 
-	virtio_mainbus_rescan(self, NULL, NULL);
+	virtio_rescan(self, NULL, NULL);
 }
-
-
-/* ARGSUSED */
-static int
-virtio_mainbus_rescan(device_t self, const char *ifattr, const int *locs)
-{
-	struct virtio_mainbus_softc *sc = device_private(self);
-	struct virtio_mmio_softc *msc = &sc->sc_msc;
-	struct virtio_softc *vsc = &msc->sc_sc;
-	struct virtio_attach_args va;
-
-	if (vsc->sc_child)	/* child already attached? */
-		return 0;
-
-	memset(&va, 0, sizeof(va));
-	va.sc_childdevid = vsc->sc_childdevid;
-
-	config_found(self, &va, NULL, CFARGS_NONE);
-
-	if (virtio_attach_failed(vsc))
-		return 0;
-	return 0;
-}
-
 
 static int
 virtio_mainbus_detach(device_t self, int flags)

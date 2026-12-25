@@ -88,7 +88,6 @@ static void	virtio_mmio_cmdline_attach(device_t, device_t, void *);
 static int	virtio_mmio_cmdline_do_attach(device_t,
 		    struct pv_attach_args *, struct mmio_args *);
 static int	virtio_mmio_cmdline_detach(device_t, int);
-static int	virtio_mmio_cmdline_rescan(device_t, const char *, const int *);
 static int	virtio_mmio_cmdline_alloc_interrupts(struct virtio_mmio_softc *);
 static void	virtio_mmio_cmdline_free_interrupts(struct virtio_mmio_softc *);
 
@@ -96,7 +95,9 @@ CFATTACH_DECL3_NEW(mmio_cmdline,
     sizeof(struct virtio_mmio_cmdline_softc),
     virtio_mmio_cmdline_match, virtio_mmio_cmdline_attach,
     virtio_mmio_cmdline_detach, NULL,
-    virtio_mmio_cmdline_rescan, NULL, 0);
+    virtio_rescan, virtio_childdet, 0);
+/* For virtio_rescan. */
+CTASSERT(offsetof(struct virtio_mmio_cmdline_softc, sc_msc.sc_sc) == 0);
 
 static int
 virtio_mmio_cmdline_match(device_t parent, cfdata_t match, void *aux)
@@ -259,7 +260,7 @@ virtio_mmio_cmdline_do_attach(device_t self,
 	msc->sc_free_interrupts = virtio_mmio_cmdline_free_interrupts;
 
 	virtio_mmio_common_attach(msc);
-	virtio_mmio_cmdline_rescan(self, "virtio", NULL);
+	virtio_rescan(self, "virtio", NULL);
 
 	return 0;
 }
@@ -271,28 +272,6 @@ virtio_mmio_cmdline_detach(device_t self, int flags)
 	struct virtio_mmio_softc * const msc = &sc->sc_msc;
 
 	return virtio_mmio_common_detach(msc, flags);
-}
-
-static int
-virtio_mmio_cmdline_rescan(device_t self, const char *ifattr, const int *locs)
-{
-	struct virtio_mmio_cmdline_softc *const sc = device_private(self);
-	struct virtio_mmio_softc *const msc = &sc->sc_msc;
-	struct virtio_softc *const vsc = &msc->sc_sc;
-	struct virtio_attach_args va;
-
-	if (vsc->sc_child)
-		return 0;
-
-	memset(&va, 0, sizeof(va));
-	va.sc_childdevid = vsc->sc_childdevid;
-
-	config_found(self, &va, NULL, CFARGS_NONE);
-
-	if (virtio_attach_failed(vsc))
-		return 0;
-
-	return 0;
 }
 
 

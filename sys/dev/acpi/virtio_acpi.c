@@ -53,7 +53,6 @@ struct virtio_acpi_softc {
 
 static int	virtio_acpi_match(device_t, cfdata_t, void *);
 static void	virtio_acpi_attach(device_t, device_t, void *);
-static int	virtio_acpi_rescan(device_t, const char *, const int *);
 static int	virtio_acpi_detach(device_t, int);
 
 static int	virtio_acpi_alloc_interrupts(struct virtio_mmio_softc *);
@@ -61,7 +60,9 @@ static void	virtio_acpi_free_interrupts(struct virtio_mmio_softc *);
 
 CFATTACH_DECL3_NEW(virtio_acpi, sizeof(struct virtio_acpi_softc),
     virtio_acpi_match, virtio_acpi_attach, virtio_acpi_detach, NULL,
-    virtio_acpi_rescan, NULL, 0);
+    virtio_rescan, virtio_childdet, 0);
+/* For virtio_rescan. */
+CTASSERT(offsetof(struct virtio_acpi_softc, sc_msc.sc_sc) == 0);
 
 static const struct device_compatible_entry compat_data[] = {
 	{ .compat = "LNRO0005" },
@@ -131,7 +132,7 @@ virtio_acpi_attach(device_t parent, device_t self, void *aux)
 	msc->sc_free_interrupts = virtio_acpi_free_interrupts;
 
 	virtio_mmio_common_attach(msc);
-	virtio_acpi_rescan(self, "virtio", NULL);
+	virtio_rescan(self, "virtio", NULL);
 
 done:
 	acpi_resource_cleanup(&res);
@@ -144,28 +145,6 @@ virtio_acpi_detach(device_t self, int flags)
 	struct virtio_mmio_softc * const msc = &sc->sc_msc;
 
 	return virtio_mmio_common_detach(msc, flags);
-}
-
-static int
-virtio_acpi_rescan(device_t self, const char *ifattr, const int *locs)
-{
-	struct virtio_acpi_softc * const sc = device_private(self);
-	struct virtio_mmio_softc * const msc = &sc->sc_msc;
-	struct virtio_softc * const vsc = &msc->sc_sc;
-	struct virtio_attach_args va;
-
-	if (vsc->sc_child)
-		return 0;
-
-	memset(&va, 0, sizeof(va));
-	va.sc_childdevid = vsc->sc_childdevid;
-
-	config_found(self, &va, NULL, CFARGS_NONE);
-
-	if (virtio_attach_failed(vsc))
-		return 0;
-
-	return 0;
 }
 
 static int

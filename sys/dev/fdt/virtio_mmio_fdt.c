@@ -41,7 +41,6 @@ __KERNEL_RCSID(0, "$NetBSD: virtio_mmio_fdt.c,v 1.11 2025/01/14 16:46:38 riastra
 
 static int	virtio_mmio_fdt_match(device_t, cfdata_t, void *);
 static void	virtio_mmio_fdt_attach(device_t, device_t, void *);
-static int	virtio_mmio_fdt_rescan(device_t, const char *, const int *);
 static int	virtio_mmio_fdt_detach(device_t, int);
 
 static int	virtio_mmio_fdt_alloc_interrupts(struct virtio_mmio_softc *);
@@ -54,7 +53,9 @@ struct virtio_mmio_fdt_softc {
 
 CFATTACH_DECL3_NEW(virtio_mmio_fdt, sizeof(struct virtio_mmio_fdt_softc),
     virtio_mmio_fdt_match, virtio_mmio_fdt_attach, virtio_mmio_fdt_detach, NULL,
-    virtio_mmio_fdt_rescan, NULL, 0);
+    virtio_rescan, virtio_childdet, 0);
+/* For virtio_rescan. */
+CTASSERT(offsetof(struct virtio_mmio_fdt_softc, sc_msc.sc_sc) == 0);
 
 static const struct device_compatible_entry compat_data[] = {
 	{ .compat = "virtio,mmio" },
@@ -105,30 +106,7 @@ virtio_mmio_fdt_attach(device_t parent, device_t self, void *aux)
 	msc->sc_free_interrupts = virtio_mmio_fdt_free_interrupts;
 
 	virtio_mmio_common_attach(msc);
-	virtio_mmio_fdt_rescan(self, NULL, NULL);
-}
-
-/* ARGSUSED */
-static int
-virtio_mmio_fdt_rescan(device_t self, const char *attr, const int *scan_flags)
-{
-	struct virtio_mmio_fdt_softc * const fsc = device_private(self);
-	struct virtio_mmio_softc * const msc = &fsc->sc_msc;
-	struct virtio_softc * const vsc = &msc->sc_sc;
-	struct virtio_attach_args va;
-
-	if (vsc->sc_child)	/* Child already attached? */
-		return 0;
-
-	memset(&va, 0, sizeof(va));
-	va.sc_childdevid = vsc->sc_childdevid;
-
-	config_found(self, &va, NULL, CFARGS_NONE);
-
-	if (virtio_attach_failed(vsc))
-		return 0;
-
-	return 0;
+	virtio_rescan(self, NULL, NULL);
 }
 
 static int

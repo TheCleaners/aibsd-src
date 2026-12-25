@@ -1413,7 +1413,7 @@ virtio_child_attach_start(struct virtio_softc *sc, device_t child, int ipl,
 	}
 	KASSERT(sc->sc_child_state == VIRTIO_NO_CHILD);
 
-	sc->sc_child = child;
+	sc->sc_child = sc->sc_childdev = child;
 	sc->sc_ipl = ipl;
 
 	virtio_negotiate_features(sc, req_features);
@@ -1554,6 +1554,7 @@ void
 virtio_child_attach_failed(struct virtio_softc *sc)
 {
 	virtio_child_detach(sc);
+	sc->sc_childdev = NULL;
 
 	virtio_set_status(sc, VIRTIO_CONFIG_DEVICE_STATUS_FAILED);
 
@@ -1588,6 +1589,46 @@ bool
 virtio_version_1(struct virtio_softc *sc)
 {
 	return sc->sc_version_1;
+}
+
+/*
+ * The .ca_rescan of all transports, whose softc begins with the struct
+ * virtio_softc.  A child that is being detached has given the device back
+ * already (virtio_child_detach), but still has its unit number: wait for
+ * virtio_childdet, or the same device gets another name.
+ */
+int
+virtio_rescan(device_t self, const char *ifattr, const int *locs)
+{
+	struct virtio_softc * const sc = device_private(self);
+	struct virtio_attach_args va;
+
+	if (sc->sc_child != NULL || sc->sc_childdev != NULL)
+		return 0;
+
+	memset(&va, 0, sizeof(va));
+	va.sc_childdevid = sc->sc_childdevid;
+
+	config_found(self, &va, NULL, CFARGS_NONE);
+
+	/* Say what is wrong. */
+	(void)virtio_attach_failed(sc);
+
+	return 0;
+}
+
+/*
+ * The .ca_childdetached of all transports: the next rescan may attach
+ * another driver.
+ */
+void
+virtio_childdet(device_t self, device_t child)
+{
+	struct virtio_softc * const sc = device_private(self);
+
+	KASSERT(sc->sc_child != child);
+	if (sc->sc_childdev == child)
+		sc->sc_childdev = NULL;
 }
 
 int

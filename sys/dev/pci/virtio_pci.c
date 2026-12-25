@@ -75,8 +75,6 @@ do {							\
 
 static int	virtio_pci_match(device_t, cfdata_t, void *);
 static void	virtio_pci_attach(device_t, device_t, void *);
-static int	virtio_pci_rescan(device_t, const char *, const int *);
-static void	virtio_pci_childdet(device_t, device_t);
 static int	virtio_pci_detach(device_t, int);
 
 #define NMAPREG		((PCI_MAPREG_END - PCI_MAPREG_START) / \
@@ -179,7 +177,9 @@ static bool	virtio_pci_msix_enabled(struct virtio_pci_softc *);
 
 CFATTACH_DECL3_NEW(virtio_pci, sizeof(struct virtio_pci_softc),
     virtio_pci_match, virtio_pci_attach, virtio_pci_detach, NULL,
-    virtio_pci_rescan, virtio_pci_childdet, 0);
+    virtio_rescan, virtio_childdet, 0);
+/* For virtio_rescan. */
+CTASSERT(offsetof(struct virtio_pci_softc, sc_sc) == 0);
 
 static const struct virtio_ops virtio_pci_ops_09 = {
 	.kick = virtio_pci_kick_09,
@@ -326,7 +326,7 @@ virtio_pci_attach(device_t parent, device_t self, void *aux)
 
 	sc->sc_childdevid = id;
 	sc->sc_child = NULL;
-	virtio_pci_rescan(self, NULL, NULL);
+	virtio_rescan(self, NULL, NULL);
 	return;
 }
 
@@ -345,41 +345,6 @@ virtio_pci_attach_args(device_t dev)
 	if (device_cfattach(dev) != &virtio_pci_ca)
 		return NULL;
 	return &psc->sc_pa;
-}
-
-/*
- * The child has detached; it released the device itself
- * (virtio_child_detach), so that drvctl may detach it and another
- * driver attach after a rescan.
- */
-static void
-virtio_pci_childdet(device_t self, device_t child)
-{
-	struct virtio_pci_softc * const psc = device_private(self);
-
-	KASSERT(psc->sc_sc.sc_child != child);
-}
-
-/* ARGSUSED */
-static int
-virtio_pci_rescan(device_t self, const char *ifattr, const int *locs)
-{
-	struct virtio_pci_softc * const psc = device_private(self);
-	struct virtio_softc * const sc = &psc->sc_sc;
-	struct virtio_attach_args va;
-
-	if (sc->sc_child)	/* Child already attached? */
-		return 0;
-
-	memset(&va, 0, sizeof(va));
-	va.sc_childdevid = sc->sc_childdevid;
-
-	config_found(self, &va, NULL, CFARGS_NONE);
-
-	if (virtio_attach_failed(sc))
-		return 0;
-
-	return 0;
 }
 
 static int

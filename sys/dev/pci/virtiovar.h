@@ -164,6 +164,7 @@ struct virtio_softc {
 
 	int			sc_childdevid;
 	device_t		sc_child; 		/* set by child */
+	device_t		sc_childdev;	/* until virtio_childdet */
 	enum {
 		VIRTIO_NO_CHILD = 0,
 		VIRTIO_CHILD_ATTACH_FINISHED,
@@ -254,6 +255,8 @@ bool		virtio_version_1(struct virtio_softc *);
 void virtio_set_status(struct virtio_softc *, int);
 void virtio_print_device_type(device_t, int, int);
 int virtio_attach_failed(struct virtio_softc *);
+int virtio_rescan(device_t, const char *, const int *);
+void virtio_childdet(device_t, device_t);
 
 #define virtio_device_reset(sc)	virtio_set_status((sc), 0)
 
