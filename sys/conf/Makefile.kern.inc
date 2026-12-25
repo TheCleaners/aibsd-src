@@ -515,9 +515,10 @@ ${_s:T:R}.d: ${_s}
 .endfor
 .endif # !___USE_SUFFIX_RULES___
 
+# The *.d files depend on the headers too: one may now include another.
 .depend: ${DEPS:O}
 	${_MKTARGET_CREATE}
-	echo "${.ALLSRC}" | ${MKDEP} -D
+	echo "${.ALLSRC}" | ${MKDEP} -D -s ".o .d"
 .endif
 
 ##
