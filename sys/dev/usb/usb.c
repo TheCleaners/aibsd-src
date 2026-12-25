@@ -1408,7 +1408,7 @@ usb_detach(device_t self, int flags)
 {
 	struct usb_softc *sc = device_private(self);
 	struct usb_event *ue;
-	int rc;
+	int maj, mn, rc;
 
 	USBHIST_FUNC(); USBHIST_CALLED(usbdebug);
 
@@ -1447,6 +1447,15 @@ usb_detach(device_t self, int flags)
 		mutex_exit(sc->sc_bus->ub_lock);
 	}
 	DPRINTF("event thread dead", 0, 0, 0, 0);
+
+	/*
+	 * Close the node of the bus, and wait for all who use it.  The
+	 * device switch can't say which bus a node is for, because
+	 * /dev/usb is for none; sc_dying keeps opens out.
+	 */
+	maj = cdevsw_lookup_major(&usb_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
 
 	if (sc->sc_bus->ub_soft != NULL) {
 		softint_disestablish(sc->sc_bus->ub_soft);
