@@ -2094,6 +2094,7 @@
 ./usr/libdata/debug/usr/tests/lib/csu/h_hello_relr.debug		tests-lib-debug		debug,atf,compattestfile,pie
 ./usr/libdata/debug/usr/tests/lib/csu/h_hello_sta.debug			tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/csu/h_hello_stapie.debug		tests-lib-debug		debug,atf,compattestfile,pie
+./usr/libdata/debug/usr/tests/lib/csu/h_ifunc_stapie.debug		tests-lib-debug		debug,atf,compattestfile,pie
 ./usr/libdata/debug/usr/tests/lib/csu/h_ifunc_static.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/csu/h_initfini.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/lib/csu/h_initfini1.debug			tests-lib-debug		debug,atf,compattestfile
@@ -2101,6 +2102,7 @@
 ./usr/libdata/debug/usr/tests/lib/csu/h_initfini3.debug			tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/csu/h_initfini_array.debug			tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/csu/h_preinit_array.debug		tests-lib-debug		debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/lib/csu/h_preinit_stapie.debug		tests-lib-debug		debug,atf,compattestfile,pie
 ./usr/libdata/debug/usr/tests/lib/libarchive/h_libarchive.debug		tests-lib-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libbluetooth/t_bluetooth.debug	tests-lib-debug		bluetooth,debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/lib/libbluetooth/t_sdp_data.debug		tests-lib-debug		bluetooth,debug,atf,compattestfile

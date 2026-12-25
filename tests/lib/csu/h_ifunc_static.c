@@ -61,12 +61,17 @@ long long (*resolve_ifunc(void))(void)
 __ifunc(ifunc, resolve_ifunc);
 extern long long ifunc(void);
 
+/* This one has a relocation of another kind than a call. */
+static long long (*volatile fp)(void) = ifunc;
+
 int
 main(int argc, char **argv)
 {
 
 	if (argc != 2)
 		return 1;
+	if (fp() != ifunc())
+		return 2;
 	return atoll(argv[1]) != ifunc();
 }
 #else

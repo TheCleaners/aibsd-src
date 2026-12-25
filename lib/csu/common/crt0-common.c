@@ -46,6 +46,7 @@ __RCSID("$NetBSD: crt0-common.c,v 1.31 2026/02/10 18:55:30 skrll Exp $");
 #include <machine/profile.h>
 
 #include <limits.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -235,6 +236,16 @@ fix_iplt(void)
 #include <elf.h>
 
 static void relocate_self(struct ps_strings *) __noinline;
+static void fix_irelative_self(void) __noinline;
+
+/*
+ * A static position-independent program has a dynamic section, but no
+ * dynamic linker: this is what it leaves to us.
+ */
+static bool static_pie;
+static uintptr_t self_relocbase;
+static const REL_TYPE *self_rel, *self_rellim;		/* DT_REL(A) */
+static const REL_TYPE *self_jmprel, *self_jmprellim;	/* DT_JMPREL */
 
 static void
 relocate_self(struct ps_strings *ps_strings)
@@ -277,8 +288,8 @@ relocate_self(struct ps_strings *ps_strings)
 	Elf_Dyn *dynp = (Elf_Dyn *)((uint8_t *)dynphdr->p_vaddr + relocbase);
 
 	const Elf_Relr *relr = 0, *relrlim;
-	const REL_TYPE *relocs = 0, *relocslim;
-	Elf_Addr relrsz = 0, relocssz = 0;
+	const REL_TYPE *relocs = 0, *relocslim, *jmprel = 0;
+	Elf_Addr relrsz = 0, relocssz = 0, jmprelsz = 0;
 
 	for (; dynp->d_tag != DT_NULL; dynp++) {
 		switch (dynp->d_tag) {
@@ -296,10 +307,26 @@ relocate_self(struct ps_strings *ps_strings)
 		case RELSZ_TAG:
 			relocssz = dynp->d_un.d_val;
 			break;
+		case DT_JMPREL:
+			jmprel =
+			    (const REL_TYPE *)(relocbase + dynp->d_un.d_ptr);
+			break;
+		case DT_PLTRELSZ:
+			jmprelsz = dynp->d_un.d_val;
+			break;
 		}
 	}
 	relrlim = (const Elf_Relr *)((const uint8_t *)relr + relrsz);
 	relocslim = (const REL_TYPE *)((const uint8_t *)relocs + relocssz);
+
+	static_pie = true;
+	self_relocbase = relocbase;
+	self_rel = relocs;
+	self_rellim = relocslim;
+	self_jmprel = jmprel;
+	self_jmprellim =
+	    (const REL_TYPE *)((const uint8_t *)jmprel + jmprelsz);
+
 	while (relr < relrlim) {
 		Elf_Addr *where;
 
@@ -329,11 +356,50 @@ relocate_self(struct ps_strings *ps_strings)
 			break;
 #ifdef IFUNC_RELOCATION
 		case IFUNC_RELOCATION:
-			break;
+			break;		/* fix_irelative_self() */
 #endif
 		default:
 			abort();
 		}
+	}
+}
+
+static void
+fix_irelative(const REL_TYPE *rel)
+{
+	Elf_Addr *where, target;
+
+	where = (Elf_Addr *)(self_relocbase + rel->r_offset);
+#ifdef RELA
+	target = (Elf_Addr)(self_relocbase + rel->r_addend);
+#else
+	target = (Elf_Addr)(self_relocbase + *where);
+#endif
+	*where = ((Elf_Addr(*)(void))target)();
+}
+
+/*
+ * Ask the resolvers of indirect functions.  Those that are called have
+ * their relocations in DT_JMPREL, those whose address is taken in
+ * DT_REL(A).  This is separate from the rest because a resolver may use
+ * libc.
+ */
+static void
+fix_irelative_self(void)
+{
+	const REL_TYPE *rel;
+
+	for (rel = self_rel; rel < self_rellim; rel++) {
+		if (ELF_R_TYPE(rel->r_info) == IFUNC_RELOCATION)
+			fix_irelative(rel);
+	}
+	for (rel = self_jmprel; rel < self_jmprellim; rel++) {
+		/* Some linkers count these as part of DT_REL(A), too. */
+		if (rel >= self_rel && rel < self_rellim)
+			continue;
+		if (ELF_R_TYPE(rel->r_info) != IFUNC_RELOCATION)
+			abort();
+		fix_irelative(rel);
 	}
 }
 #endif
@@ -342,8 +408,12 @@ void
 ___start(void (*cleanup)(void),			/* from shared loader */
     struct ps_strings *ps_strings)
 {
+	bool rtld = &rtld_DYNAMIC != NULL;	/* ran before us */
+
 #if defined(HAS_RELOCATE_SELF)
 	relocate_self(ps_strings);
+	if (static_pie)
+		rtld = false;
 #endif
 
 	if (ps_strings == NULL)
@@ -363,11 +433,15 @@ ___start(void (*cleanup)(void),			/* from shared loader */
 		__progname = empty_string;
 	}
 
-	if (&rtld_DYNAMIC == NULL)
+	if (!rtld)
 		_preinit();
 
 	_libc_init();
 
+#if defined(HAS_RELOCATE_SELF)
+	if (static_pie)
+		fix_irelative_self();
+#endif
 	if (&rtld_DYNAMIC == NULL) {
 #ifdef HAS_IPLTA
 		fix_iplta();

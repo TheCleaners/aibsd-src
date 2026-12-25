@@ -37,6 +37,8 @@ PROGS+=		${"${MKPIE}" != no:?h_hello_dynpie:}
 PROGS+=		${"${MKPIE}" != no:?h_hello_relr:}
 PROGS+=		h_hello_sta
 PROGS+=		${"${MKPIE}" != no:?h_hello_stapie:}
+PROGS+=		${"${MKPIE}" != no:?h_ifunc_stapie:}
+PROGS+=		${"${MKPIE}" != no:?h_preinit_stapie:}
 
 h_hello_relr: CTFMERGE=:	# PR toolchain/59364: ctf tools needs update
 h_hello_relr.link: CTFMERGE=:	# PR toolchain/59364: ctf tools needs update
@@ -46,14 +48,23 @@ SRCS.h_hello_dynpie+=		h_hello.c
 SRCS.h_hello_relr+=		h_hello.c
 SRCS.h_hello_sta+=		h_hello.c
 SRCS.h_hello_stapie+=		h_hello.c
+SRCS.h_ifunc_stapie+=		h_ifunc_static.c
+SRCS.h_preinit_stapie+=		h_preinit_array.c
 COPTS.h_hello.c+=		${"${MKPIE}" != no:?-fPIE:}
+COPTS.h_ifunc_static.c+=	${"${MKPIE}" != no:?-fPIE:}
+COPTS.h_preinit_array.c+=	${"${MKPIE}" != no:?-fPIE:}
 LDFLAGS.h_hello_dyn=		-no-pie
 LDFLAGS.h_hello_dynpie=		-pie
 LDFLAGS.h_hello_relr=		-pie ${LD_PACK_RELATIVE_RELOCS}
 LDFLAGS.h_hello_sta=		-no-pie
 LDFLAGS.h_hello_stapie=		-pie ${LD_NOPACK_RELATIVE_RELOCS}
+LDFLAGS.h_ifunc_static=		-no-pie
+LDFLAGS.h_ifunc_stapie=		-pie
+LDFLAGS.h_preinit_stapie=	-pie
 LDSTATIC.h_hello_relr=		-static
 LDSTATIC.h_hello_sta=		-static
 LDSTATIC.h_hello_stapie=	-static
+LDSTATIC.h_ifunc_stapie=	-static
+LDSTATIC.h_preinit_stapie=	-static
 
 .include <bsd.test.mk>

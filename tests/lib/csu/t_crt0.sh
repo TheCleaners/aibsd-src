@@ -115,6 +115,24 @@ preinit_array_body()
 	atf_check -x "$(atf_get_srcdir)/h_preinit_array"
 }
 
+atf_test_case preinit_array_stapie
+preinit_array_stapie_head()
+{
+	atf_set "descr" "Checks support for preinit_array sections in static" \
+	    "position-independent programs"
+}
+preinit_array_stapie_body()
+{
+	case `uname -p` in
+	i386|x86_64)
+		;;
+	*)
+		atf_skip "static PIE is only supported on i386 and x86-64"
+		;;
+	esac
+	atf_check -x "$(atf_get_srcdir)/h_preinit_stapie"
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case initfini1
@@ -123,4 +141,5 @@ atf_init_test_cases()
 	atf_add_test_case initfini4
 	atf_add_test_case initfini_array
 	atf_add_test_case preinit_array
+	atf_add_test_case preinit_array_stapie
 }

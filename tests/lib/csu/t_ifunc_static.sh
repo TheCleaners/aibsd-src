@@ -25,6 +25,14 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 
+check()
+{
+	atf_check -s exit:0 env USE_IFUNC2=0 "$(atf_get_srcdir)/$1" 3735928559
+	atf_check -s exit:1 env USE_IFUNC2=0 "$(atf_get_srcdir)/$1" 3203391149
+	atf_check -s exit:1 env USE_IFUNC2=1 "$(atf_get_srcdir)/$1" 3735928559
+	atf_check -s exit:0 env USE_IFUNC2=1 "$(atf_get_srcdir)/$1" 3203391149
+}
+
 atf_test_case ifunc_static
 ifunc_static_head()
 {
@@ -40,17 +48,30 @@ ifunc_static_body()
 		;;
 	esac
 
-	USE_IFUNC2=0 "$(atf_get_srcdir)/h_ifunc_static" 3735928559
-	atf_check_equal $? 0
-	USE_IFUNC2=0 "$(atf_get_srcdir)/h_ifunc_static" 3203391149
-	atf_check_equal $? 1
-	USE_IFUNC2=1 "$(atf_get_srcdir)/h_ifunc_static" 3735928559
-	atf_check_equal $? 1
-	USE_IFUNC2=1 "$(atf_get_srcdir)/h_ifunc_static" 3203391149
-	atf_check_equal $? 0
+	check h_ifunc_static
+}
+
+atf_test_case ifunc_stapie
+ifunc_stapie_head()
+{
+	atf_set "descr" "Checks support for ifunc relocations in static" \
+	    "position-independent binaries"
+}
+ifunc_stapie_body()
+{
+	case `uname -p` in
+	i386|x86_64)
+		;;
+	*)
+		atf_skip "static PIE is only supported on i386 and x86-64"
+		;;
+	esac
+
+	check h_ifunc_stapie
 }
 
 atf_init_test_cases()
 {
 	atf_add_test_case ifunc_static
+	atf_add_test_case ifunc_stapie
 }

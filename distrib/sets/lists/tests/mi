@@ -2614,6 +2614,7 @@
 ./usr/tests/lib/csu/h_hello_relr			tests-lib-tests		compattestfile,atf,pie
 ./usr/tests/lib/csu/h_hello_sta				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/csu/h_hello_stapie			tests-lib-tests		compattestfile,atf,pie
+./usr/tests/lib/csu/h_ifunc_stapie			tests-lib-tests		compattestfile,atf,pie
 ./usr/tests/lib/csu/h_ifunc_static			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/csu/h_initfini				tests-obsolete		obsolete
 ./usr/tests/lib/csu/h_initfini1				tests-lib-tests		compattestfile,atf
@@ -2621,6 +2622,7 @@
 ./usr/tests/lib/csu/h_initfini3				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/csu/h_initfini_array			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/csu/h_preinit_array			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/csu/h_preinit_stapie			tests-lib-tests		compattestfile,atf,pie
 ./usr/tests/lib/csu/t_crt0				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/csu/t_hello				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/csu/t_ifunc_static			tests-lib-tests		compattestfile,atf
