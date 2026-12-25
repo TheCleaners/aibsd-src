@@ -18,6 +18,13 @@ BASE_CONFIGURE_ARGS= \
 	--with-debuginfod=no \
 	${BRANDING}
 
+# ld.elf_so finds symbols faster with a GNU hash table.  Keep the older
+# table, too: the System V ABI requires it, and programs may look for it.
+# On mips, the ABI wants the symbols in an order that the new one can't use.
+.if ${MACHINE_CPU} != "mips"
+BASE_CONFIGURE_ARGS+=	--enable-default-hash-style=both
+.endif
+
 CONFIGURE_ARGS=	--disable-nls --disable-werror \
 		--with-zstd=no \
 		--program-transform-name="s,^,${MACHINE_GNU_PLATFORM}-," \
@@ -91,7 +98,7 @@ PREV_BINUTILS=
 CLEANFILES+=	PREV_BINUTILS
 
 # Include the local NetBSD BINUTILS version so that bumps to it trigger rebuilds.
-NETBSD_BINUTILS_VERSION_NOSPACE=nb1	# just to keep it the same with gcc
+NETBSD_BINUTILS_VERSION_NOSPACE=nb2
 
 realall realdepend: .MAKE
 .if !empty(PREV_BINUTILS) && "${PREV_BINUTILS}" != "${EXTERNAL_BINUTILS_SUBDIR}-${HAVE_BINUTILS}-${NETBSD_BINUTILS_VERSION_NOSPACE}"

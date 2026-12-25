@@ -16,7 +16,7 @@
 #define DEFAULT_COMPRESSED_DEBUG_ALGORITHM COMPRESS_DEBUG_GABI_ZLIB
 
 /* Define to 1 if you want to emit gnu hash in the ELF linker by default. */
-#define DEFAULT_EMIT_GNU_HASH 0
+#define DEFAULT_EMIT_GNU_HASH 1
 
 /* Define to 1 if you want to emit sysv hash in the ELF linker by default. */
 #define DEFAULT_EMIT_SYSV_HASH 1

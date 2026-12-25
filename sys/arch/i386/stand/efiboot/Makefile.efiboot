@@ -42,7 +42,7 @@ BINMODE=444
 
 LDSCRIPT?= ${.CURDIR}/ldscript
 LDFLAGS+= --no-dynamic-linker --noinhibit-exec -z nocombreloc
-LDFLAGS+= -nostdlib -T${LDSCRIPT} -Bsymbolic -shared
+LDFLAGS+= -nostdlib -T${LDSCRIPT} -Bsymbolic -shared --hash-style=sysv
 CPPFLAGS+= -I$S -I${.CURDIR} -I${.CURDIR}/.. -I$S/lib/libsa
 CPPFLAGS+= -I${.OBJDIR}
 CPPFLAGS+= -I${.CURDIR}/../../lib

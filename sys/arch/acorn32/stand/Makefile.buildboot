@@ -24,6 +24,7 @@ LINKFLAGS+=--no-dynamic-linker --noinhibit-exec
 .if ${MKMODULE} == "yes"
 RISCOSTYPE ?= ffa
 LINKFLAGS+=-shared -Bsymbolic --no-undefined -T ${.CURDIR}/../module.ldscript
+LINKFLAGS+=--hash-style=sysv
 CFLAGS+=-DRISCOS_MODULE
 .else
 RISCOSTYPE ?= ff8

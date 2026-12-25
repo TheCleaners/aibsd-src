@@ -60,7 +60,7 @@ BINMODE=444
 .PATH:	${.CURDIR}/../../lib
 
 LDFLAGS+= --no-dynamic-linker --noinhibit-exec
-LDFLAGS+= -nostdlib -T${LDSCRIPT} -Bsymbolic -shared
+LDFLAGS+= -nostdlib -T${LDSCRIPT} -Bsymbolic -shared --hash-style=sysv
 CPPFLAGS+= -I$S -I${.CURDIR} -I${.CURDIR}/../common -I$S/lib/libsa
 CPPFLAGS+= -I${.OBJDIR}
 CPPFLAGS+= -I${.CURDIR}/../../lib

@@ -30,6 +30,7 @@ BINDIR?=	/usr/mdec
 
 LDSCRIPT=	${.CURDIR}/ldscript.${MACHINE_ARCH}
 LDFLAGS=	-Wl,-T${LDSCRIPT} -shared -symbolic -nostdlib
+LDFLAGS+=	-Wl,--hash-style=sysv
 
 loader.sym: ${LDSCRIPT}
 
