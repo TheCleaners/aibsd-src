@@ -352,6 +352,11 @@ kern/SchedKick.genmc.c
 			sees the idle CPU and kicks it, and a kick is not
 			lost.  Each barrier and the order of the steps of
 			a kick are needed.
+kern/SchedPri.tla	The priority a CPU is said to run at while that of
+			the thread on it changes: it is the thread's, not
+			that of a soft interrupt that has borrowed the
+			CPU, and a real-time thread does not wait for one
+			with a lower priority.
 kern/EpollScan.tla	The list of items an epoll queue has to look at:
 			objects that become ready, several waiters, items
 			that are removed, and no wake-up lost.

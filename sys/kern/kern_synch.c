@@ -1128,6 +1128,40 @@ suspendsched(void)
 }
 
 /*
+ * sched_repri:
+ *
+ *	The effective priority of an LWP that is on a CPU has changed: note
+ *	it there, for the comparison with LWPs that wake up, and let one go
+ *	first that has the higher priority now.  LWPs that share time wait
+ *	for the end of the time slice if it is one of them that dropped.
+ */
+void
+sched_repri(struct lwp *l)
+{
+	struct cpu_info *ci = l->l_cpu;
+	struct schedstate_percpu *spc = &ci->ci_schedstate;
+
+	KASSERT(l->l_stat == LSONPROC);
+	KASSERT(lwp_locked(l, spc->spc_lwplock));
+
+	spc_lock(ci);
+	/*
+	 * Not for a soft interrupt that has borrowed the CPU: the LWP below
+	 * goes on after it without a pass through nextlwp().  ci_onproc is
+	 * looked at with spc_mutex held, as mi_switch() sets it later than
+	 * LSONPROC.
+	 */
+	if (ci->ci_onproc == l)
+		spc->spc_curpriority = lwp_eprio(l);
+	if (l->l_class != SCHED_OTHER || spc->spc_maxpriority > MAXPRI_USER) {
+		sched_resched_cpu(ci, spc->spc_maxpriority, true);
+		/* spc now unlocked */
+	} else {
+		spc_unlock(ci);
+	}
+}
+
+/*
  * sched_unsleep:
  *
  *	The is called when the LWP has not been awoken normally but instead
@@ -1145,61 +1179,40 @@ sched_unsleep(struct lwp *l, bool cleanup)
 static void
 sched_changepri(struct lwp *l, pri_t pri)
 {
-	struct schedstate_percpu *spc;
-	struct cpu_info *ci;
 
 	KASSERT(lwp_locked(l, NULL));
 
-	ci = l->l_cpu;
-	spc = &ci->ci_schedstate;
-
 	if (l->l_stat == LSRUN) {
-		KASSERT(lwp_locked(l, spc->spc_mutex));
+		KASSERT(lwp_locked(l, l->l_cpu->ci_schedstate.spc_mutex));
 		sched_dequeue(l);
 		l->l_priority = pri;
 		sched_enqueue(l);
 		sched_resched_lwp(l, false);
-	} else if (l->l_stat == LSONPROC && l->l_class != SCHED_OTHER) {
-		/* On priority drop, only evict realtime LWPs. */
-		KASSERT(lwp_locked(l, spc->spc_lwplock));
-		l->l_priority = pri;
-		spc_lock(ci);
-		sched_resched_cpu(ci, spc->spc_maxpriority, true);
-		/* spc now unlocked */
 	} else {
 		l->l_priority = pri;
+		if (l->l_stat == LSONPROC)
+			sched_repri(l);
 	}
 }
 
 static void
 sched_lendpri(struct lwp *l, pri_t pri)
 {
-	struct schedstate_percpu *spc;
-	struct cpu_info *ci;
 
 	KASSERT(lwp_locked(l, NULL));
 
-	ci = l->l_cpu;
-	spc = &ci->ci_schedstate;
-
 	if (l->l_stat == LSRUN) {
-		KASSERT(lwp_locked(l, spc->spc_mutex));
+		KASSERT(lwp_locked(l, l->l_cpu->ci_schedstate.spc_mutex));
 		sched_dequeue(l);
 		l->l_inheritedprio = pri;
 		l->l_auxprio = MAX(l->l_inheritedprio, l->l_protectprio);
 		sched_enqueue(l);
 		sched_resched_lwp(l, false);
-	} else if (l->l_stat == LSONPROC && l->l_class != SCHED_OTHER) {
-		/* On priority drop, only evict realtime LWPs. */
-		KASSERT(lwp_locked(l, spc->spc_lwplock));
-		l->l_inheritedprio = pri;
-		l->l_auxprio = MAX(l->l_inheritedprio, l->l_protectprio);
-		spc_lock(ci);
-		sched_resched_cpu(ci, spc->spc_maxpriority, true);
-		/* spc now unlocked */
 	} else {
 		l->l_inheritedprio = pri;
 		l->l_auxprio = MAX(l->l_inheritedprio, l->l_protectprio);
+		if (l->l_stat == LSONPROC)
+			sched_repri(l);
 	}
 }
 

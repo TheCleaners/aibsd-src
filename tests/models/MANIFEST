@@ -414,8 +414,8 @@ kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5a
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		mi_switch		8dc8b6432dce793349fe53998fa61fa63769ca4905ad62af58d34b809a435b6a
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		setrunnable		686fac3f45ddef1a6b1d0a433a31c28c57300f5d35063f92b78c69f5b6bde50e
-kern/SchedMigrate.tla	sys/kern/kern_synch.c		sched_changepri		546516446add06d375825d339ed0ea391d8511fe4ea5c86c40bed938f6b431da
-kern/SchedMigrate.tla	sys/kern/kern_synch.c		sched_lendpri		f74b441613b926b6c44fdfd17214bb019d31786cf399cf153bf87394cb034b83
+kern/SchedMigrate.tla	sys/kern/kern_synch.c		sched_changepri		d5199b5db2effc3e091fccd8919e036f1d7c72b091cfd4407b03e1abd9d9c754
+kern/SchedMigrate.tla	sys/kern/kern_synch.c		sched_lendpri		8180f83dc755686a94418c7a60ce5b6754b19462ed6c2e6b36a37058cc107eb0
 kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_migrate		bed44851a4093eb1b0c2b5488919869fa3d1fed433e5d3c01f7db72ab68938ef
 kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_lock		fc23541eec422a7e48e5413d3ef2fb9f18de0bde3ffe4b199571e602f5f9c68a
 kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_eprio		41516e564f5a8441c5e2b9d4015ec202a29d88289ece08ef5f651250c52d6e3c
@@ -437,6 +437,15 @@ kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_catchlwp		85687350fda87973004
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_idle		e8ae481b6a6ad36f9cc2d04a447ba5c552f7d489fff42da5bda5c79d8192f744
 kern/SchedKick.genmc.c	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedKick.genmc.c	sys/kern/kern_idle.c		idle_loop		3c985a74593add5c5bfa875f6cacb4d13c536c82cb0b8e9ecd2515a87dcdbddf
+kern/SchedPri.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
+kern/SchedPri.tla	sys/kern/kern_synch.c		mi_switch		8dc8b6432dce793349fe53998fa61fa63769ca4905ad62af58d34b809a435b6a
+kern/SchedPri.tla	sys/kern/kern_synch.c		sched_repri		866bbb31cb5cc5a9b94e6b0c281d8beb8e5ea1a96b8147a908d0a7bc61ec8e9a
+kern/SchedPri.tla	sys/kern/kern_synch.c		sched_changepri		d5199b5db2effc3e091fccd8919e036f1d7c72b091cfd4407b03e1abd9d9c754
+kern/SchedPri.tla	sys/kern/kern_synch.c		sched_lendpri		8180f83dc755686a94418c7a60ce5b6754b19462ed6c2e6b36a37058cc107eb0
+kern/SchedPri.tla	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
+kern/SchedPri.tla	sys/kern/kern_sleepq.c		sleepq_remove		930cfc9185e54b55b10ff873c196955d37adaff11b4f9f17fb19281d16b30861
+kern/SchedPri.tla	sys/kern/kern_softint.c		softint_dispatch		d886551b26864bf4823ddb5dd32bca8b5ff0e063eff4c159b2d7e685451aa218
+kern/SchedPri.tla	sys/kern/sys_sched.c		sys__sched_protect		ffc6766f394c735e22b1824665738f51639dd403a40f818f40741a9cf66e2c21
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_addchild		ca95c970851353c517cf91f7784ea28f42c5fb413a844342446d6a6e95bf84d6
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_remchild		ebb47dab7ee61c40a0282d0eedd69f128490c90ca802da5fed93426c1bcdab0d
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_reparent		22464031ebd01053118ac21b6ede832fe28d3cf1c5328b1e96ab11ce32447d73

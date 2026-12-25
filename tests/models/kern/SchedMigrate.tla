@@ -51,7 +51,7 @@
  *   "immove"	the move
  *   "steal", "catch"  spc_dlock, sched_catchlwp
  *   "off", "offl"  cpu_xc_offline
- *   "pri", "priq"  lwp_changepri or lwp_lendpri; sched_resched_cpu
+ *   "pri", "priq"  lwp_changepri or lwp_lendpri; sched_repri
  *   "aff", "affq"  sched_affinity_assign and lwp_migrate, also as
  *		_pset_bind() calls it; sched_resched_cpu
  *   "wake", "setrun"  sleepq_remove; lwp_continue, proc_stop of a

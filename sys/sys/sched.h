@@ -172,7 +172,7 @@ struct schedstate_percpu {
 	int		spc_psdiv;	/* s: prof/stat divisor */
 	int		spc_nextskim;	/* s: next time to skim other queues */
 	/* Run queue */
-	volatile pri_t	spc_curpriority;/* s: usrpri of curlwp */
+	volatile pri_t	spc_curpriority;/* m: priority of ci_onproc */
 	pri_t		spc_maxpriority;/* m: highest priority queued */
 	u_int		spc_count;	/* m: count of the threads */
 	u_int		spc_mcount;	/* m: count of migratable threads */
@@ -252,6 +252,7 @@ void		sched_enqueue(struct lwp *);
 void		sched_setidle(struct cpu_info *);
 void		sched_clearidle(struct cpu_info *);
 void		sched_preempted(struct lwp *);
+void		sched_repri(struct lwp *);
 void		sched_resched_cpu(struct cpu_info *, pri_t, bool);
 void		sched_resched_lwp(struct lwp *, bool);
 void		sched_resched_woken(struct lwp *);

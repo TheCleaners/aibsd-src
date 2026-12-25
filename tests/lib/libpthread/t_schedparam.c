@@ -31,8 +31,9 @@
 /*
  * Thread priority scheduling (TPS): parameters round-trip, the scope is
  * the system's, explicit and inherited scheduling take effect, an
- * explicit policy the caller may not set fails pthread_create, and a
- * higher FIFO thread preempts its creator on one CPU.
+ * explicit policy the caller may not set fails pthread_create, a
+ * higher FIFO thread preempts its creator on one CPU, and a thread that
+ * lowers its priority lets the one go first that is higher now.
  */
 
 #include <sys/cdefs.h>
@@ -244,6 +245,225 @@ ATF_TC_BODY(fifo_preempts, tc)
 	PTHREAD_REQUIRE(pthread_attr_destroy(&attr));
 }
 
+/*
+ * XSH 2.8.4: the thread at the head of the highest priority thread list
+ * that is not empty runs.  In the tests below that is the other thread
+ * as soon as this one, on the same CPU, has the lower priority; with
+ * SCHED_FIFO nothing but the change of priority can make it run.
+ */
+static atomic_int waiting, ran;
+static int pipefd[2];
+
+static void
+bind_to_cpu0(void)
+{
+	cpuset_t *cs;
+
+	cs = cpuset_create();
+	ATF_REQUIRE(cs != NULL);
+	cpuset_zero(cs);
+	ATF_REQUIRE(cpuset_set(0, cs) == 0);
+	PTHREAD_REQUIRE(pthread_setaffinity_np(pthread_self(),
+	    cpuset_size(cs), cs));	/* inherited by new threads */
+	cpuset_destroy(cs);
+}
+
+static void
+set_policy(int policy, int pri)
+{
+	struct sched_param sp = { .sched_priority = pri };
+
+	PTHREAD_REQUIRE(pthread_setschedparam(pthread_self(), policy, &sp));
+}
+
+static void
+create_fifo(pthread_t *t, int pri, void *(*func)(void *))
+{
+	struct sched_param sp = { .sched_priority = pri };
+	pthread_attr_t attr;
+
+	PTHREAD_REQUIRE(pthread_attr_init(&attr));
+	PTHREAD_REQUIRE(pthread_attr_setinheritsched(&attr,
+	    PTHREAD_EXPLICIT_SCHED));
+	PTHREAD_REQUIRE(pthread_attr_setschedpolicy(&attr, SCHED_FIFO));
+	PTHREAD_REQUIRE(pthread_attr_setschedparam(&attr, &sp));
+	PTHREAD_REQUIRE(pthread_create(t, &attr, func, NULL));
+	PTHREAD_REQUIRE(pthread_attr_destroy(&attr));
+}
+
+static void *
+note_ran(void *arg)
+{
+
+	atomic_store(&ran, 1);
+	return NULL;
+}
+
+static void *
+read_and_note(void *arg)
+{
+	char c;
+
+	atomic_store(&waiting, 1);
+	if (read(pipefd[0], &c, 1) == 1)
+		atomic_store(&ran, 1);
+	return NULL;
+}
+
+/*
+ * Raise the priority to lo + 3 with "raise", let a thread at lo + 2 wait
+ * for the CPU, and drop below it with "lower": it has to run before that
+ * returns.  If it ran before, this thread has slept in the meantime.
+ */
+static void
+check_lowered(void (*raise)(int), void (*lower)(int))
+{
+	const int lo = sched_get_priority_min(SCHED_FIFO);
+	int early, i, seen;
+	pthread_t t;
+
+	bind_to_cpu0();
+	for (i = 0; i < 10; i++) {
+		atomic_store(&ran, 0);
+		(*raise)(lo);
+		create_fifo(&t, lo + 2, note_ran);
+		early = atomic_load(&ran);
+		(*lower)(lo);
+		seen = atomic_load(&ran);
+		PTHREAD_REQUIRE(pthread_join(t, NULL));
+		if (early)
+			continue;
+		ATF_CHECK_MSG(seen == 1,
+		    "the higher FIFO thread had not run yet");
+		return;
+	}
+	atf_tc_fail("a FIFO thread ran before one of higher priority");
+}
+
+static void
+raise_fifo(int lo)
+{
+
+	set_policy(SCHED_FIFO, lo + 3);
+	ATF_REQUIRE_EQ(usleep(20000), 0);	/* go on the CPU anew */
+}
+
+static void
+lower_fifo(int lo)
+{
+
+	set_policy(SCHED_FIFO, lo + 1);
+}
+
+static void
+lower_other(int lo)
+{
+
+	set_policy(SCHED_OTHER, 0);
+}
+
+static pthread_mutex_t ceiling;
+
+static void
+raise_ceiling(int lo)
+{
+
+	set_policy(SCHED_FIFO, lo + 1);
+	PTHREAD_REQUIRE(pthread_mutex_lock(&ceiling));
+	ATF_REQUIRE_EQ(usleep(20000), 0);	/* as above */
+}
+
+static void
+lower_ceiling(int lo)
+{
+
+	PTHREAD_REQUIRE(pthread_mutex_unlock(&ceiling));
+}
+
+ATF_TC(fifo_lowered);
+ATF_TC_HEAD(fifo_lowered, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a SCHED_FIFO thread that lowers its priority below that of a "
+	    "thread waiting for the CPU does not run on before it");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(fifo_lowered, tc)
+{
+
+	check_lowered(raise_fifo, lower_fifo);
+}
+
+ATF_TC(fifo_to_other);
+ATF_TC_HEAD(fifo_to_other, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a SCHED_FIFO thread that becomes SCHED_OTHER does not run on "
+	    "before a SCHED_FIFO thread waiting for the CPU");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(fifo_to_other, tc)
+{
+
+	check_lowered(raise_fifo, lower_other);
+}
+
+ATF_TC(fifo_lowered_wakeup);
+ATF_TC_HEAD(fifo_lowered_wakeup, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a SCHED_FIFO thread that has lowered its priority is preempted "
+	    "by one it wakes up that is higher now");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(fifo_lowered_wakeup, tc)
+{
+	const int lo = sched_get_priority_min(SCHED_FIFO);
+	pthread_t t;
+	int seen;
+
+	ATF_REQUIRE_EQ(pipe(pipefd), 0);
+	bind_to_cpu0();
+	set_policy(SCHED_FIFO, lo + 3);
+	create_fifo(&t, lo + 2, read_and_note);
+	do {
+		ATF_REQUIRE_EQ(usleep(20000), 0);
+	} while (atomic_load(&waiting) == 0);
+	ATF_REQUIRE_EQ(usleep(20000), 0);	/* until it is in read */
+	set_policy(SCHED_FIFO, lo + 1);
+	ATF_REQUIRE_EQ(atomic_load(&ran), 0);
+	ATF_REQUIRE_EQ(write(pipefd[1], "", 1), 1);
+	seen = atomic_load(&ran);
+	PTHREAD_REQUIRE(pthread_join(t, NULL));
+	ATF_CHECK_MSG(seen == 1, "the higher FIFO thread had not run yet");
+}
+
+ATF_TC(ceiling_unlock);
+ATF_TC_HEAD(ceiling_unlock, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a SCHED_FIFO thread that unlocks a PTHREAD_PRIO_PROTECT mutex "
+	    "does not run on before a thread waiting for the CPU that is "
+	    "above its own priority");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(ceiling_unlock, tc)
+{
+	const int lo = sched_get_priority_min(SCHED_FIFO);
+	pthread_mutexattr_t ma;
+
+	PTHREAD_REQUIRE(pthread_mutexattr_init(&ma));
+	PTHREAD_REQUIRE(pthread_mutexattr_setprotocol(&ma,
+	    PTHREAD_PRIO_PROTECT));
+	PTHREAD_REQUIRE(pthread_mutexattr_setprioceiling(&ma, lo + 3));
+	PTHREAD_REQUIRE(pthread_mutex_init(&ceiling, &ma));
+	PTHREAD_REQUIRE(pthread_mutexattr_destroy(&ma));
+
+	check_lowered(raise_ceiling, lower_ceiling);
+
+	PTHREAD_REQUIRE(pthread_mutex_destroy(&ceiling));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -252,5 +472,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, explicit_and_inherit);
 	ATF_TP_ADD_TC(tp, explicit_eperm);
 	ATF_TP_ADD_TC(tp, fifo_preempts);
+	ATF_TP_ADD_TC(tp, fifo_lowered);
+	ATF_TP_ADD_TC(tp, fifo_to_other);
+	ATF_TP_ADD_TC(tp, fifo_lowered_wakeup);
+	ATF_TP_ADD_TC(tp, ceiling_unlock);
 	return atf_no_error();
 }

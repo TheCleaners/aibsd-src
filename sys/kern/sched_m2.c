@@ -273,6 +273,8 @@ sched_pstats_hook(struct lwp *l, int batch)
 	} else {
 		/* In other states, change the priority directly */
 		l->l_priority = prio;
+		if (l->l_stat == LSONPROC)
+			sched_repri(l);
 	}
 }
 
@@ -331,6 +333,8 @@ sched_tick(struct cpu_info *ci)
 			l->l_priority = imax(l->l_priority - n, 0);
 		} else
 			l->l_priority--;
+		if (l->l_stat == LSONPROC)
+			sched_repri(l);
 		break;
 	}
 

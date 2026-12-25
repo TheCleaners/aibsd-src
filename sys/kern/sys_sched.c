@@ -674,6 +674,7 @@ sys__sched_protect(struct lwp *l,
 			l->l_protectdepth = 0;
 			l->l_protectprio = -1;
 			l->l_auxprio = -1;
+			sched_repri(l);
 			break;
 		default:
 			l->l_protectdepth--;
@@ -697,6 +698,7 @@ sys__sched_protect(struct lwp *l,
 		    pri > l->l_protectprio)) {
 			l->l_protectprio = pri;
 			l->l_auxprio = pri;
+			sched_repri(l);
 		}
 	}
 	lwp_unlock(l);
