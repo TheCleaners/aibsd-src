@@ -20,7 +20,7 @@ SUBDIR+=	.WAIT
 
 SUBDIR+=	i18n_module
 
-SUBDIR+=	libarch \
+SUBDIR+=	libarch libatomic \
 		libbsdmalloc libbz2 \
 		libcompat libcrypt libdl \
 		libintl libkvm libm \

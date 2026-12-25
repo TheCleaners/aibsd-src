@@ -23,7 +23,8 @@ TESTS_C+=	t___sync_compare_and_swap
 TESTS_C+=	t___sync_lock
 TESTS_C+=	t___atomic_8
 TESTS_C+=	t___atomic_16
-LDADD.t___atomic_16+=	-lpthread
+# -latomic: there is one, for programs that ask for it.
+LDADD.t___atomic_16+=	-lpthread -latomic
 DPADD.t___atomic_16+=	${LIBPTHREAD}
 TESTS_C+=	t___atomic_generic
 LDADD.t___atomic_generic+=	-lpthread
