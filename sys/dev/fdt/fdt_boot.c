@@ -480,36 +480,46 @@ fdt_detect_root_device(device_t dev)
 
 		return;
 	}
+}
 
-	if (of_hasprop(chosen, "netbsd,booted-mac-address")) {
-		const uint8_t *macaddr =
-		    fdtbus_get_prop(chosen, "netbsd,booted-mac-address", &len);
-		const void *netboot6;
-		struct ifnet *ifp;
-		int len6;
+/*
+ * The interface that the loader came over.  This does not depend on any
+ * disk: a diskless machine may have none.
+ */
+static void
+fdt_detect_net_device(void)
+{
+	const uint8_t *macaddr;
+	const void *netboot6;
+	struct ifnet *ifp;
+	int len, len6, s;
 
-		if (macaddr == NULL || len != 6)
-			return;
-
-		/* What the loader learnt of an IPv6 network, for NFS. */
-		netboot6 = fdtbus_get_prop(chosen, "netbsd,netboot6", &len6);
-
-		int s = pserialize_read_enter();
-		IFNET_READER_FOREACH(ifp) {
-			if (memcmp(macaddr, CLLADDR(ifp->if_sadl), len) == 0) {
-				device_t dv = device_find_by_xname(ifp->if_xname);
-				if (dv != NULL)
-					booted_device = dv;
-				break;
-			}
-		}
-		pserialize_read_exit(s);
-		if (netboot6 != NULL && len6 > 0 && booted_device != NULL)
-			device_setprop_data(booted_device, "netboot6",
-			    netboot6, len6);
-
+	const int chosen = OF_finddevice("/chosen");
+	if (chosen < 0)
 		return;
+
+	macaddr = fdtbus_get_prop(chosen, "netbsd,booted-mac-address", &len);
+	if (macaddr == NULL || len != 6)
+		return;
+
+	s = pserialize_read_enter();
+	IFNET_READER_FOREACH(ifp) {
+		if (ifp->if_sadl->sdl_alen == len &&
+		    memcmp(macaddr, CLLADDR(ifp->if_sadl), len) == 0) {
+			device_t dv = device_find_by_xname(ifp->if_xname);
+			if (dv != NULL)
+				booted_device = dv;
+			break;
+		}
 	}
+	pserialize_read_exit(s);
+	if (booted_device == NULL)
+		return;
+
+	/* What the loader learnt of an IPv6 network, for NFS. */
+	netboot6 = fdtbus_get_prop(chosen, "netbsd,netboot6", &len6);
+	if (netboot6 != NULL && len6 > 0)
+		device_setprop_data(booted_device, "netboot6", netboot6, len6);
 }
 
 void
@@ -518,6 +528,10 @@ fdt_cpu_rootconf(void)
 	device_t dev;
 	deviter_t di;
 
+	if (booted_device != NULL)
+		return;
+
+	fdt_detect_net_device();
 	if (booted_device != NULL)
 		return;
 
