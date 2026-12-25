@@ -316,8 +316,6 @@ virtio_pci_attach(device_t parent, device_t self, void *aux)
 	}
 	KASSERT(sc->sc_ops);
 
-	/* preset config region */
-	psc->sc_devcfg_offset = VIRTIO_CONFIG_DEVICE_CONFIG_NOMSI;
 	if (virtio_pci_adjust_config_region(psc))
 		return;
 
@@ -658,16 +656,31 @@ virtio_pci_kick_09(struct virtio_softc *sc, uint16_t idx)
 	bus_space_write_2(psc->sc_notify_iot, psc->sc_notify_ioh, 0, idx);
 }
 
-/* only applicable for v 0.9 but also called for 1.0 */
+/*
+ * Only applicable for v 0.9, but also called for 1.0.  The registers of
+ * the device type come after two more of the transport's while MSI-X is
+ * enabled, and move back when it is disabled: to be called whenever that
+ * may have changed, that is, after interrupts are allocated or released.
+ */
 static int
 virtio_pci_adjust_config_region(struct virtio_pci_softc *psc)
 {
 	struct virtio_softc * const sc = &psc->sc_sc;
 	device_t self = sc->sc_dev;
+	pci_chipset_tag_t pc = psc->sc_pa.pa_pc;
+	pcitag_t tag = psc->sc_pa.pa_tag;
+	int off;
 
 	if (psc->sc_sc.sc_version_1)
 		return 0;
 
+	/* What counts is the device's view, not who has an interrupt. */
+	if (pci_get_capability(pc, tag, PCI_CAP_MSIX, &off, NULL) &&
+	    (pci_conf_read(pc, tag, off + PCI_MSIX_CTL) &
+	    PCI_MSIX_CTL_ENABLE) != 0)
+		psc->sc_devcfg_offset = VIRTIO_CONFIG_DEVICE_CONFIG_MSI;
+	else
+		psc->sc_devcfg_offset = VIRTIO_CONFIG_DEVICE_CONFIG_NOMSI;
 	sc->sc_devcfg_iosize = psc->sc_iosize - psc->sc_devcfg_offset;
 	sc->sc_devcfg_iot = psc->sc_iot;
 	if (bus_space_subregion(psc->sc_iot, psc->sc_ioh,
@@ -1229,8 +1242,6 @@ retry:
 		}
 
 		psc->sc_ihs_num = nmsix;
-		psc->sc_devcfg_offset = VIRTIO_CONFIG_DEVICE_CONFIG_MSI;
-		virtio_pci_adjust_config_region(psc);
 	} else if (pci_intr_type(pc, psc->sc_ihp[0]) == PCI_INTR_TYPE_INTX) {
 		psc->sc_intr_pervq = false;
 		psc->sc_ihs = kmem_zalloc(sizeof(*psc->sc_ihs) * 1,
@@ -1244,8 +1255,6 @@ retry:
 		}
 
 		psc->sc_ihs_num = 1;
-		psc->sc_devcfg_offset = VIRTIO_CONFIG_DEVICE_CONFIG_NOMSI;
-		virtio_pci_adjust_config_region(psc);
 
 		error = pci_get_capability(pc, tag, PCI_CAP_MSIX, &off, NULL);
 		if (error != 0) {
@@ -1254,6 +1263,8 @@ retry:
 			pci_conf_write(pc, tag, off + PCI_MSIX_CTL, ctl);
 		}
 	}
+
+	virtio_pci_adjust_config_region(psc);
 
 	if (!psc->sc_intr_pervq)
 		CLR(sc->sc_flags, VIRTIO_F_INTR_PERVQ);
@@ -1283,6 +1294,9 @@ virtio_pci_free_interrupts(struct virtio_softc *sc)
 		psc->sc_ihs = NULL;
 	}
 	psc->sc_ihs_num = 0;
+
+	/* The next child reads its registers before it has interrupts. */
+	virtio_pci_adjust_config_region(psc);
 }
 
 static bool
