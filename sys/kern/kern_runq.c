@@ -125,6 +125,7 @@ static u_int	skim_interval;	/* Rate limit for stealing LWPs */
 static u_int	wake_idle;	/* Look for an idle CPU at wakeup */
 static u_int	steal_near;	/* Steal within the cache group at once */
 static u_int	kick_idle;	/* Tell an idle CPU if an LWP has to wait */
+static u_int	spread_llc;	/* Spread processes over cache groups */
 #endif
 
 #ifdef KDTRACE_HOOKS
@@ -646,6 +647,44 @@ sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
 }
 
 /*
+ * Find an idle CPU for an LWP that starts out: a new one, or one that has
+ * just executed a new program.  Threads of a process stay together, as
+ * they are likely to share data: an idle core in the cache group of the
+ * CPU that made them comes first.  Processes go where most CPUs are idle.
+ */
+static struct cpu_info *
+sched_spreadcpu(const struct lwp *l)
+{
+	struct cpu_info *ci = curcpu(), *tci;
+	const struct cpu_llc *llc, *best = NULL;
+	u_int i, n, bestn = 0;
+
+	if (__predict_false(ci->ci_llc == NULL))
+		return NULL;
+
+	if (l != curlwp && l->l_proc == curproc &&
+	    (tci = sched_idlecore(l, ci, false)) != NULL)
+		return tci;
+
+	/* If in doubt the group we are in. */
+	llc = ci->ci_llc;
+	do {
+		n = 0;
+		for (i = 0; i < howmany(llc->llc_nslot, CPU_LLC_BITS); i++)
+			n += popcount32(atomic_load_relaxed(&llc->llc_idle[i]));
+		if (n > bestn) {
+			bestn = n;
+			best = llc;
+		}
+	} while ((llc = llc->llc_next) != ci->ci_llc);
+
+	if (best != NULL && (tci = sched_llc_idlecpu(l, best,
+	    ci->ci_llc_slot, true)) != NULL)
+		return tci;
+	return sched_idlecpu(l, ci, false);
+}
+
+/*
  * A small helper to do round robin through CPU packages.
  */
 static struct cpu_info *
@@ -775,6 +814,9 @@ sched_takecpu(struct lwp *l)
 				return curlwp->l_cpu;
 			}
 		} else {
+			if (atomic_load_relaxed(&spread_llc) != 0 &&
+			    (tci = sched_spreadcpu(l)) != NULL)
+				return tci;
 			return sched_bestcpu(l, sched_nextpkg());
 		}
 		flags = SPCF_IDLE;
@@ -1358,7 +1400,10 @@ sched_preempted(struct lwp *l)
 		 * done in sched_takecpu().
 		 */
 		l->l_pflag &= ~LP_TELEPORT;
-		tci = sched_bestcpu(l, sched_nextpkg());
+		tci = atomic_load_relaxed(&spread_llc) != 0 ?
+		    sched_spreadcpu(l) : NULL;
+		if (tci == NULL)
+			tci = sched_bestcpu(l, sched_nextpkg());
 		if (tci != ci) {
 			l->l_target_cpu = tci;
 		}
@@ -1620,6 +1665,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("Wake an idle CPU to steal a thread that "
 		    "has to wait"),
 		NULL, 0, &kick_idle, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "spread_llc",
+		SYSCTL_DESCR("New processes start where most CPUs that share "
+		    "a last level cache are idle"),
+		NULL, 0, &spread_llc, 0,
 		CTL_CREATE, CTL_EOL);
 #endif
 	sysctl_createv(clog, 0, &node, NULL,
