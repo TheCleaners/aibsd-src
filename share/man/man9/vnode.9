@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd March 19, 2022
+.Dd December 25, 2026
 .Dt VNODE 9
 .Os
 .Sh NAME
@@ -685,13 +685,72 @@ is used for the console and kernfs special devices.
 Lookup a vnode by device number.
 The vnode is referenced and returned in the address specified by
 .Fa vpp .
-.It Fn vdevgone "int maj" "int min" "int minh" "enum vtype type"
-Reclaim all vnodes that correspond to the specified minor number range
+.It Fn vdevgone "int maj" "int minl" "int minh" "enum vtype type"
+Close the devices with the major number
+.Fa maj
+and the minor numbers from
 .Fa minl
 to
-.Fa minh
-(endpoints inclusive) of the specified major
-.Fa maj .
+.Fa minh ,
+inclusive, whose
+.Fa type
+is
+.Dv VBLK
+or
+.Dv VCHR ,
+for a driver that is detaching them.
+For each number,
+.Fn vdevgone
+revokes all vnodes of the device, as
+.Xr revoke 2
+does.
+The driver's
+.Fn d_cancel
+function, if any, and its
+.Fn d_close
+function are called if the device is open.
+.Pp
+.Fn vdevgone
+returns when no thread is any more in the driver's
+.Fn d_open ,
+.Fn d_read ,
+.Fn d_write ,
+.Fn d_ioctl ,
+.Fn d_poll ,
+.Fn d_kqfilter
+or
+.Fn d_discard
+functions on behalf of such a vnode.
+It does not wake a thread that sleeps there: the driver has to do so,
+in
+.Fn d_cancel
+or before it calls
+.Fn vdevgone .
+It must not be called from one of these functions.
+.Pp
+If the driver has set
+.Va d_cfdriver
+and
+.Va d_devtounit
+.Po
+see
+.Xr driver 9
+.Pc ,
+.Fn vdevgone
+also commits the detach
+.Po
+see
+.Fn config_detach_commit
+in
+.Xr autoconf 9
+.Pc :
+later opens fail with
+.Er ENXIO
+without a call of the driver, and the detach function must not fail
+any more.
+Without them, the device can be opened again until the detach function
+has returned.
+May sleep.
 .It Fn vwakeup "bp"
 Update outstanding I/O count
 .Fa vp->v_numoutput

@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd April 30, 2017
+.Dd December 25, 2026
 .Dt DRIVER 9
 .Os
 .Sh NAME
@@ -124,6 +124,8 @@ const struct cdevsw foo_cdevsw {
         .d_mmap = nommap,
         .d_kqfilter = nokqfilter,
         .d_discard = nodiscard,
+        .d_cfdriver = &foo_cd,
+        .d_devtounit = dev_minor_unit,
         .d_flag = D_OTHER | D_MPSAFE,
 };
 .Ed
@@ -154,6 +156,8 @@ const struct bdevsw foo_bdevsw {
         .d_ioctl = fooioctl,
         .d_dump = nodump,
         .d_psize = nosize,
+        .d_cfdriver = &foo_cd,
+        .d_devtounit = disklabel_dev_unit,
         .d_flag = D_DISK | D_MPSAFE,
 };
 .Ed
@@ -164,6 +168,40 @@ by appending the letters
 .Ql _bdevsw
 to the driver's base name.
 This convention is mandated by the autoconfiguration framework.
+.Pp
+A driver whose devices can be detached should set
+.Va d_cfdriver
+to its
+.Vt struct cfdriver
+and
+.Va d_devtounit
+to a function that returns the unit for a
+.Vt dev_t ,
+or \-1 if there can be no such device.
+The kernel then holds the device instance while
+.Va d_open
+runs, and refuses to open a device that does not exist or is being
+detached.
+There are functions for common layouts of the minor number:
+.Fn dev_minor_unit ,
+where it is the unit,
+.Fn disklabel_dev_unit
+for disks with partitions, and
+.Fn tty_unit
+for terminals.
+.Pp
+If
+.Va d_cancel
+is set, it is called with the arguments of
+.Va d_close ,
+and before it, when the device is closed by
+.Xr revoke 2
+or
+.Fn vdevgone .
+It has to make the threads that sleep in the other functions of the
+driver return, and others not begin to sleep, until
+.Va d_close
+is called, which happens after all of them returned.
 .Pp
 During system bootstrap, the autoconfiguration framework searches the
 system for devices.
@@ -286,6 +324,55 @@ Valid values are
 and
 .Dv DETACH_QUIET
 .Pq do not print a notice .
+.Pp
+A detach function has to expect that the device is in use.
+It should do the following, in this order:
+.Bl -enum -offset indent
+.It
+Return
+.Er EBUSY
+if the device is in use and should not be detached, but only if
+.Dv DETACH_FORCE
+is not set.
+.It
+Detach the children of the device with
+.Fn config_detach_children ,
+and return its error if there is one.
+.It
+Make the threads that sleep in the driver return, and others not begin
+to sleep.
+.It
+Close the device nodes with
+.Fn vdevgone
+.Po
+see
+.Xr vnode 9
+.Pc ,
+for each minor number of the device.
+It calls
+.Va d_close
+if the device is open and waits for the threads in the driver, so the
+locks, condition variables and buffers they use must still exist, and
+no lock may be held that they take.
+From here on the detach function must return 0.
+.It
+Stop what else can call the driver: interrupt handlers, callouts, soft
+interrupts, threads,
+.Xr sysctl 9
+nodes, sensors, and
+.Xr pmf 9
+handlers.
+.It
+Call
+.Fn seldestroy
+for each
+.Vt struct selinfo .
+.It
+Destroy the locks and condition variables, and free the memory.
+.El
+.Pp
+The memory of the softc is freed by the autoconfiguration framework
+after the detach function returned.
 .Pp
 The activate function is used by some buses to notify drivers from
 interrupt context when detachment is imminent, with
