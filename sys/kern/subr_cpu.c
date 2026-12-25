@@ -640,7 +640,8 @@ cpu_topology_order(const struct cpu_llc *llc, const u_int *rank)
 
 /*
  * Tell which CPUs are faster than others: "rank" has a number for each by
- * cpu_index(), the higher the faster.  It counts within a cache group.
+ * cpu_index(), the higher the faster.  It counts within a cache group, and
+ * for which groups have the fastest cores.
  *
  * The drivers that know it attach after cpu_topology_init(), when the
  * scheduler uses the groups on all CPUs.  So nothing that is there changes:
@@ -652,13 +653,23 @@ cpu_topology_setrank(const u_int *rank)
 {
 	struct cpu_llc_order **order, *old;
 	struct cpu_llc *llc;
+	u_int i, r, best = 0, least = UINT_MAX, *top;
 
 	KASSERT(cpu_llcs != NULL);
 
 	order = kmem_zalloc(cpu_nllc * sizeof(order[0]), KM_SLEEP);
+	top = kmem_zalloc(cpu_nllc * sizeof(top[0]), KM_SLEEP);
 	llc = cpu_llcs;
 	do {
 		order[llc->llc_index] = cpu_topology_order(llc, rank);
+		r = 0;
+		for (i = 0; i < llc->llc_nslot; i++) {
+			if (llc->llc_cpu[i] != NULL)
+				r = MAX(r, rank[cpu_index(llc->llc_cpu[i])]);
+		}
+		top[llc->llc_index] = r;
+		best = MAX(best, r);
+		least = MIN(least, r);
 	} while ((llc = llc->llc_next) != cpu_llcs);
 
 	mutex_enter(&cpu_lock);
@@ -666,6 +677,8 @@ cpu_topology_setrank(const u_int *rank)
 		old = llc->llc_order;
 		atomic_store_release(&llc->llc_order, order[llc->llc_index]);
 		order[llc->llc_index] = old;
+		atomic_store_relaxed(&llc->llc_fast, best != least &&
+		    top[llc->llc_index] == best);
 	} while ((llc = llc->llc_next) != cpu_llcs);
 	mutex_exit(&cpu_lock);
 
@@ -678,6 +691,7 @@ cpu_topology_setrank(const u_int *rank)
 			    lo_slot[llc->llc_ncpu]));
 	} while ((llc = llc->llc_next) != cpu_llcs);
 	kmem_free(order, cpu_nllc * sizeof(order[0]));
+	kmem_free(top, cpu_nllc * sizeof(top[0]));
 }
 
 /*

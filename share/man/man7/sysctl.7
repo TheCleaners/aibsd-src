@@ -1277,6 +1277,7 @@ distributed on and moved between CPUs.
 .It kern.sched.steal_near	   integer	 yes
 .It kern.sched.kick_idle	   integer	 yes
 .It kern.sched.spread_llc	   integer	 yes
+.It kern.sched.fast_llc	   integer	 yes
 .It kern.sched.fast_core	   integer	 yes
 .It kern.sched.home	   integer	 yes
 .El
@@ -1402,6 +1403,19 @@ it gets the largest share of a last level cache: the size of the cache,
 divided by the number of busy CPUs that share it.
 New threads of a process start near the thread that creates them.
 If 0, both start on the first idle core of a package.
+.It Li kern.sched.fast_llc ( dynamic )
+On some machines one last level cache is larger, and the CPUs that share
+another one are faster.
+For
+.Li kern.sched.spread_llc
+the cache of the fastest CPUs counts as this many times its size, so that
+the first processes start there.
+The default is 1: only the size counts.
+Most programs with one thread gain from a larger value, but those that need
+a large cache lose, unless
+.Li kern.sched.home
+is 1, which finds them.
+It makes no difference if the system does not know which CPUs are faster.
 .It Li kern.sched.fast_core ( dynamic )
 Of several idle cores that share a last level cache, the variables above
 take the one the thread last ran on, and else the next one.

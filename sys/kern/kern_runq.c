@@ -127,6 +127,7 @@ static u_int	steal_near = 1;	/* Steal within the cache group at once */
 static u_int	kick_idle = 1;	/* Tell an idle CPU if an LWP has to wait */
 static u_int	spread_llc = 1;	/* Spread processes over cache groups */
 static u_int	fast_core;	/* Look for the fastest idle core */
+static u_int	fast_llc = 1;	/* What fast cores are worth in cache */
 #endif
 
 #ifdef KDTRACE_HOOKS
@@ -728,7 +729,9 @@ sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
  * they are likely to share data: an idle core in the cache group of the
  * CPU that made them comes first.  Processes go where each busy CPU has the
  * largest share of the cache, this one included.  Groups with caches of one
- * size, or of an unknown size, just compare how many CPUs are busy.
+ * size, or of an unknown size, just compare how many CPUs are busy.  Where
+ * the fastest cores are, a cache counts as "fast_llc" times as large: most
+ * programs with one thread gain more from the clock than from the cache.
  */
 static struct cpu_info *
 sched_spreadcpu(const struct lwp *l)
@@ -758,6 +761,8 @@ sched_spreadcpu(const struct lwp *l)
 		if (l == curlwp && llc == ci->ci_llc && users > 1)
 			users--;
 		kb = MAX(llc->llc_kb, 1);
+		if (atomic_load_relaxed(&llc->llc_fast))
+			kb *= MAX(atomic_load_relaxed(&fast_llc), 1);
 		if (best == NULL ||
 		    (uint64_t)kb * bestusers > (uint64_t)bestkb * users) {
 			bestusers = users;
@@ -1851,6 +1856,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("New processes start where most CPUs that share "
 		    "a last level cache are idle"),
 		NULL, 0, &spread_llc, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "fast_llc",
+		SYSCTL_DESCR("How many times larger a last level cache counts, "
+		    "for a program that starts, if it has the fastest cores"),
+		NULL, 0, &fast_llc, 0,
 		CTL_CREATE, CTL_EOL);
 	sysctl_createv(clog, 0, &node, NULL,
 		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
