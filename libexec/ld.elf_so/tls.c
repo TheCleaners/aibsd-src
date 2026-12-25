@@ -90,8 +90,8 @@ static void *_rtld_tls_module_allocate(struct tls_tcb *, size_t);
  *
  * - at the start of the aligned memory with data starting at the first
  *   object's required alignment.
- * - just below the second max alignment boundary so that data starts
- *   on the second max alignment boundary.
+ * - just below a max alignment boundary so that data starts on that
+ *   boundary.
  *
  * The code is written such that obj->tlsoffset is always relative to
  * the end of the struct tcb. Maybe this is suboptimal?
@@ -290,16 +290,19 @@ _rtld_tls_allocate_locked(void)
 	assert(ALIGNED_P(_rtld_tls_static_space, _rtld_tls_static_max_align));
 #endif
 
+#if defined(__HAVE_TLS_VARIANT_I) && defined(__HAVE___LWP_SETTCB)
+	/* What follows the tcb is to be aligned. */
+	p = xmalloc_aligned(_rtld_tls_static_space + sizeof(struct tls_tcb),
+	    _rtld_tls_static_max_align,
+	    _rtld_tls_static_max_align - sizeof(struct tls_tcb));
+#else
 	p = xmalloc_aligned(_rtld_tls_static_space + sizeof(struct tls_tcb),
 	    _rtld_tls_static_max_align, 0);
 	assert(ALIGNED_P(p, _rtld_tls_static_max_align));
+#endif
 
 	memset(p, 0, _rtld_tls_static_space + sizeof(struct tls_tcb));
 #ifdef __HAVE_TLS_VARIANT_I
-#ifdef __HAVE___LWP_SETTCB
-	if (_rtld_tls_static_max_align > sizeof(struct tls_tcb))
-		p += _rtld_tls_static_max_align - sizeof(struct tls_tcb);
-#endif
 	assert(ALIGNED_P(p, alignof(struct tls_tcb)));
 	tcb = (struct tls_tcb *)p;
 	p += sizeof(struct tls_tcb);
