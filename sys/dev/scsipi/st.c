@@ -99,6 +99,7 @@ __KERNEL_RCSID(0, "$NetBSD: st.c,v 1.244 2025/12/16 18:24:47 andvar Exp $");
 #endif
 
 static dev_type_open(stopen);
+static dev_type_cancel(stcancel);
 static dev_type_close(stclose);
 static dev_type_read(stread);
 static dev_type_write(stwrite);
@@ -115,6 +116,7 @@ st_unit(dev_t dev)
 
 const struct bdevsw st_bdevsw = {
 	.d_open = stopen,
+	.d_cancel = stcancel,
 	.d_close = stclose,
 	.d_strategy = ststrategy,
 	.d_ioctl = stioctl,
@@ -128,6 +130,7 @@ const struct bdevsw st_bdevsw = {
 
 const struct cdevsw st_cdevsw = {
 	.d_open = stopen,
+	.d_cancel = stcancel,
 	.d_close = stclose,
 	.d_read = stread,
 	.d_write = stwrite,
@@ -410,6 +413,7 @@ stattach(device_t parent, device_t self, void *aux)
 	bufq_alloc(&st->buf_defer, "fcfs", 0);
 	callout_init(&st->sc_callout, 0);
 	mutex_init(&st->sc_iolock, MUTEX_DEFAULT, IPL_VM);
+	st->sc_opendev = NODEV;
 
 	/*
 	 * Check if the drive is a known criminal and take
@@ -543,6 +547,16 @@ st_loadquirks(struct st_softc *st)
 	}
 }
 
+/* Let the next one open it. */
+static void
+st_notopen(struct st_softc *st)
+{
+
+	mutex_enter(&st->sc_iolock);
+	st->sc_opendev = NODEV;
+	mutex_exit(&st->sc_iolock);
+}
+
 /* open the device. */
 static int
 stopen(dev_t dev, int flags, int mode, struct lwp *l)
@@ -569,13 +583,19 @@ stopen(dev_t dev, int flags, int mode, struct lwp *l)
 	    st_cd.cd_ndevs));
 
 	/* Only allow one at a time */
-	if (periph->periph_flags & PERIPH_OPEN) {
+	mutex_enter(&st->sc_iolock);
+	if (st->sc_opendev != NODEV) {
+		mutex_exit(&st->sc_iolock);
 		aprint_error_dev(st->sc_dev, "already open\n");
 		return EBUSY;
 	}
+	st->sc_opendev = dev;
+	mutex_exit(&st->sc_iolock);
 
-	if ((error = scsipi_adapter_addref(adapt)) != 0)
+	if ((error = scsipi_adapter_addref(adapt)) != 0) {
+		st_notopen(st);
 		return error;
+	}
 
 	/* clear any latched errors. */
 	st->mt_resid = 0;
@@ -609,7 +629,7 @@ stopen(dev_t dev, int flags, int mode, struct lwp *l)
 		ntries = ST_MOUNT_DELAY;
 
 	for (error = tries = 0; tries < ntries; tries++) {
-		int slpintr, oflags;
+		int slpintr;
 
 		/*
 		 * If we had no error, or we're opening the control mode
@@ -661,16 +681,7 @@ stopen(dev_t dev, int flags, int mode, struct lwp *l)
 		st->asc = 0;
 		st->ascq = 0;
 
-		/*
-		 * Fake that we have the device open so
-		 * we block other apps from getting in.
-		 */
-		oflags = periph->periph_flags;
-		periph->periph_flags |= PERIPH_OPEN;
-
 		slpintr = kpause("stload", true, hz, NULL);
-
-		periph->periph_flags = oflags;	/* restore flags */
 		if (slpintr != 0 && slpintr != EWOULDBLOCK) {
 			device_printf(st->sc_dev, "load interrupted\n");
 			goto bad;
@@ -733,7 +744,19 @@ bad:
 	st_unmount(st, NOEJECT);
 	scsipi_adapter_delref(adapt);
 	periph->periph_flags &= ~PERIPH_OPEN;
+	st_notopen(st);
 	return error;
+}
+
+/*
+ * There is nothing to interrupt: commands, and the wait for a tape, end by
+ * themselves.  But stclose must not run before they have.
+ */
+static int
+stcancel(dev_t dev, int flags, int mode, struct lwp *l)
+{
+
+	return 0;
 }
 
 static int
@@ -743,6 +766,17 @@ stclose(dev_t dev, int flags, int mode, struct lwp *l)
 	struct st_softc *st = device_lookup_private(&st_cd, STUNIT(dev));
 	struct scsipi_periph *periph = st->sc_periph;
 	struct scsipi_adapter *adapt = periph->periph_channel->chan_adapter;
+
+	/*
+	 * A close comes without an open too, when the vnode is revoked
+	 * while it is being opened.  Another minor may be open then.
+	 */
+	mutex_enter(&st->sc_iolock);
+	if (st->sc_opendev != dev) {
+		mutex_exit(&st->sc_iolock);
+		return 0;
+	}
+	mutex_exit(&st->sc_iolock);
 
 	SC_DEBUG(st->sc_periph, SCSIPI_DB1, ("closing\n"));
 
@@ -845,6 +879,7 @@ stclose(dev_t dev, int flags, int mode, struct lwp *l)
 
 	scsipi_adapter_delref(adapt);
 	periph->periph_flags &= ~PERIPH_OPEN;
+	st_notopen(st);
 
 	return error;
 }

@@ -147,6 +147,7 @@ struct st_softc {
 
 	krndsource_t	rnd_source;
 	kmutex_t	sc_iolock;
+	dev_t		sc_opendev;	/* who has it open, or NODEV */
 };
 
 #define	ST_INFO_VALID	0x0001
