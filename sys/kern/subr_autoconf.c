@@ -1766,7 +1766,7 @@ config_devunlink(device_t dev, struct devicelist *garbage)
 	TAILQ_INSERT_TAIL(garbage, dev, dv_list);
 
 	/*
-	 * Remove from cfdriver's array, unless config_detach_release
+	 * Remove from cfdriver's array, unless config_detach_pinned
 	 * already gave the unit up and another device has it now.
 	 */
 	if (dev->dv_unit < cd->cd_ndevs && cd->cd_devs[dev->dv_unit] == dev)
@@ -2603,13 +2603,6 @@ config_detach_pinned(device_t dev, int flags)
 	mutex_exit(&alldevs_lock);
 #endif
 
-	/* notify the parent that the child is gone */
-	if (dev->dv_parent) {
-		device_t p = dev->dv_parent;
-		if (p->dv_cfattach->ca_childdetached)
-			(*p->dv_cfattach->ca_childdetached)(p, dev);
-	}
-
 	/*
 	 * Mark cfdata to show that the unit can be reused, if possible.
 	 */
@@ -2625,6 +2618,29 @@ config_detach_pinned(device_t dev, int flags)
 
 	if (dev->dv_cfdata != NULL && (flags & DETACH_QUIET) == 0)
 		aprint_normal_dev(dev, "detached\n");
+
+	/*
+	 * Give the unit up.  Lookups skip the device already, and the
+	 * unlink below may have to wait for the device list's readers and
+	 * writers; the unit need not.  A device that replaces this one
+	 * while they run -- a display taking the console over during a
+	 * driver's attach -- gets its unit, not the next one.
+	 */
+	mutex_enter(&alldevs_lock);
+	KASSERT(cd->cd_devs[dev->dv_unit] == dev);
+	cd->cd_devs[dev->dv_unit] = NULL;
+	mutex_exit(&alldevs_lock);
+
+	/*
+	 * Notify the parent that the child is gone.  Only now, because a
+	 * rescan of the parent may find the device again at once, and it
+	 * shall have the same name as before.
+	 */
+	if (dev->dv_parent) {
+		device_t p = dev->dv_parent;
+		if (p->dv_cfattach->ca_childdetached)
+			(*p->dv_cfattach->ca_childdetached)(p, dev);
+	}
 
 	/*
 	 * Not to be found through these once it is freed: cleared before
@@ -2655,15 +2671,6 @@ unpin:
 		else {
 			dev->dv_del_gen = alldevs_gen;
 			alldevs_garbage = true;
-			/*
-			 * The unlink waits for the device list's readers
-			 * and writers; the unit need not.  Lookups already
-			 * skip a device that is waiting for it, and a device
-			 * that replaces this one while they run -- a display
-			 * taking the console over during a driver's attach --
-			 * gets its unit, not the next one.
-			 */
-			device_cfdriver(dev)->cd_devs[dev->dv_unit] = NULL;
 		}
 	}
 	/* The device may have been waiting for us to be freed.  */

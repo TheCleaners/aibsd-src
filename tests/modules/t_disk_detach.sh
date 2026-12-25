@@ -147,7 +147,9 @@ reattach()
 	dk*)	# A wedge gets the first number that is free: its own.
 		atf_check -s exit:0 -o ignore dkctl $parent makewedges
 		;;
-	*)	atf_check -s exit:0 drvctl -r $parent
+	*)	# An ATA bus is busy when its drive is back already.
+		drvctl -r $parent || drvctl -p $disk >/dev/null ||
+		    atf_fail "can't rescan $parent"
 		;;
 	esac
 	n=0

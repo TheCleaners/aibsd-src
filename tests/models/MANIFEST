@@ -526,7 +526,7 @@ vfs/SpecDetach.tla	sys/kern/subr_devsw.c		bdev_size		4156074f4be233bac0347ed3fff
 vfs/SpecDetach.tla	sys/kern/subr_devsw.c		bdev_detached		715fadadd79fe5a6392b06ea5eee9a9834e2e5b7283d17112b4d79ac3f430b11
 vfs/SpecDetach.tla	sys/kern/subr_autoconf.c		device_lookup_acquire		f436a85ecff61cd643b5cc9dbd6ca64d820b6db38e10e4a3ed6ff59bcb97568e
 kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_release		f3e34954da0ddf01b78989fbdce8453d11173480125611d99225adfcdaaf280d
-kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_pinned		6192691ce38a7c1ba8c6f90c5ee864293d4469ca3073625b4d68b73acd3ff84d
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_pinned		0ce22e46b713474ac1ac4ca47240aa23f0dcd4603f7b07d914abb2be014c90b0
 kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_enter		13c977dda0cb6ae7bc236864007df67f80298e6297a875dfd201b00fd1bb563c
 kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_exit		327bd054a54f91696acd5c27672436d026215c8ce51824b9a3a59aaeb89830d6
 kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_collect_garbage		cfc217a1347f321fa96ca501dcc2105a2cd13cb117f2364b89315feb31417e2e
@@ -536,7 +536,7 @@ kern/Rescan.tla	sys/kern/subr_autoconf.c		config_rescan_exit		c09d704349f3911fd1
 kern/Rescan.tla	sys/kern/subr_autoconf.c		config_rescan		5c822e4f5675d1b0c7826fb0a7a9523e568a58b1cc72126dde2f21176ef928f3
 kern/Rescan.tla	sys/kern/subr_autoconf.c		config_rescan_left		cf79aba6d979d2f196ceafa70e8589d01a063019a8ef12f8d00f5b605a38b79e
 kern/Rescan.tla	sys/kern/subr_autoconf.c		config_detach_enter		13c977dda0cb6ae7bc236864007df67f80298e6297a875dfd201b00fd1bb563c
-kern/Rescan.tla	sys/kern/subr_autoconf.c		config_detach_pinned		6192691ce38a7c1ba8c6f90c5ee864293d4469ca3073625b4d68b73acd3ff84d
+kern/Rescan.tla	sys/kern/subr_autoconf.c		config_detach_pinned		0ce22e46b713474ac1ac4ca47240aa23f0dcd4603f7b07d914abb2be014c90b0
 kern/Rescan.tla	sys/kern/kern_drvctl.c		rescanbus		d14c26e54861623f70f4c707cbcbd5bdf2d9321be34f267270701cfe9f9f3e61
 dev/LdDetach.tla	sys/dev/ld.c		ldbegindetach		af94b193976abc8f99f5cb88e096d3604b46100bc72c0d242f825d730becdd19
 dev/LdDetach.tla	sys/dev/ld.c		ldenddetach		bf685b77abaad363c564d7604446b854a93e06072f6e064dc9e1bc70e9fafdf8
