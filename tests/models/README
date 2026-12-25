@@ -382,6 +382,16 @@ kern/SchedKick.genmc.c
 			sees the idle CPU and kicks it, and a kick is not
 			lost.  Each barrier and the order of the steps of
 			a kick are needed.
+kern/SchedFit.tla	Finding the last level cache a program runs best
+			with by trying, measured by the progress of all
+			programs.  With noise below half of the margin
+			each move is a real gain, so that they come to an
+			end; every trial ends; and programs that change
+			what they do once, sleep, exit or lose CPUs don't
+			lead to a wrong one.  That a program gets to where
+			it is sent, and how several trials with more noise
+			are put together, is left out.  The variants named
+			in the file each fail.
 kern/SchedPri.tla	The priority a CPU is said to run at while that of
 			the thread on it changes: it is the thread's, not
 			that of a soft interrupt that has borrowed the

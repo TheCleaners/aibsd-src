@@ -236,6 +236,7 @@ kern_pset_destroy(psetid_t psid)
 		l->l_psid = PS_NONE;
 	}
 	mutex_exit(&proc_lock);
+	sched_home_restricted();
 
 	/* Destroy the processor-set */
 	kmem_free(psets[psid - 1], sizeof(pset_info_t));
@@ -406,6 +407,7 @@ sys_pset_assign(struct lwp *l, const struct sys_pset_assign_args *uap,
 			lwp_migrate(t, tci);
 		}
 		mutex_exit(&proc_lock);
+		sched_home_restricted();
 		break;
 	}
 	mutex_exit(&cpu_lock);
@@ -522,6 +524,7 @@ sys__pset_bind(struct lwp *l, const struct sys__pset_bind_args *uap,
 		lcnt++;
 	}
 	mutex_exit(p->p_lock);
+	sched_home_restricted();
 	if (lcnt == 0) {
 		error = ESRCH;
 	}

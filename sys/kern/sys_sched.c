@@ -423,6 +423,7 @@ sched_affinity_assign(struct lwp *t, kcpuset_t *kcset, struct cpu_info *ci,
 		t->l_affinity = NULL;
 		lwp_unlock(t);
 	}
+	sched_home_restricted();
 	return true;
 }
 

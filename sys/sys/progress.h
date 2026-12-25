@@ -20,6 +20,34 @@ struct progress {
 	uint64_t	pg_ref;		/* the same time at a constant rate */
 };
 
+struct cpu_llc;
+
+/*
+ * What sched_home.c notes about a process.  Under p_lock.
+ */
+struct sched_fit {
+	uint64_t	sf_first;	/* ticks when the program started */
+	uint64_t	sf_scan;	/* ticks at the last look; no lock */
+	uint64_t	sf_ins;		/* at the start of a window */
+	uint64_t	sf_ref;
+	uint64_t	sf_cpu;		/* CPU time, 2^-32 s */
+	uint64_t	sf_when;	/* that was then, 2^-32 s */
+	uint64_t	sf_rate;	/* in the first window: speed */
+	uint64_t	sf_work;	/* and work */
+	int64_t		sf_sum;		/* the gain in each trial */
+	int64_t		sf_sum2;	/* the square of it */
+	const struct cpu_llc *sf_here;	/* the groups compared last */
+	const struct cpu_llc *sf_there;
+	u_int		sf_rounds;	/* undecided trials */
+	u_int		sf_weight;	/* CPU time in the first window */
+	u_int		sf_away;	/* scans it wasn't at home */
+	bool		sf_sure;	/* a trial has shown the home */
+	u_int		sf_serial;	/* the trial all this is from */
+	u_int		sf_wait;	/* seconds between trials */
+	u_int		sf_void;	/* after one that said nothing */
+	u_int		sf_next;	/* when the next one is due, or 0 */
+};
+
 #ifdef _KERNEL
 struct cpu_info;
 struct lwp;
@@ -34,6 +62,8 @@ struct progress_ops {
 extern u_int progress_on;
 
 void	progress_attach(const struct progress_ops *);
+int	progress_start(void);
+void	progress_get(const struct lwp *, struct progress *);
 void	progress_switch(struct cpu_info *, const struct lwp *);
 void	progress_tick(struct cpu_info *);
 void	progress_lwp_exit(struct proc *, struct lwp *);

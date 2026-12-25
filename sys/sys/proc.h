@@ -325,6 +325,8 @@ struct proc {
 	pid_t		p_oppid;	/* :: cached original parent pid */
 	char		*p_path;	/* :: full pathname of executable */
 	struct progress	p_progress;	/* p: of LWPs that are gone */
+	const struct cpu_llc *p_home;	/* (: cache it does best with, or NULL */
+	struct sched_fit p_fit;		/* p: how that was found */
 
 /*
  * End area that is zeroed on creation

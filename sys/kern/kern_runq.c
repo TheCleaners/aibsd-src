@@ -641,16 +641,32 @@ sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc,
 }
 
 /*
- * The same in all groups but that of "ci", the closest first.
+ * The cache group where LWP "l" should run: that of its program, if it has
+ * one (see sched_home.c), or the one of "ci", where it last ran.
+ */
+static inline const struct cpu_llc *
+sched_home(const struct lwp *l, const struct cpu_info *ci)
+{
+	const struct cpu_llc *home;
+
+	if (l != NULL &&
+	    (home = atomic_load_consume(&l->l_proc->p_home)) != NULL)
+		return home;
+	return ci->ci_llc;
+}
+
+/*
+ * The same as sched_llc_idlecpu() in all groups but "near", the closest
+ * first.
  */
 static struct cpu_info *
-sched_far_idlecpu(const struct lwp *l, const struct cpu_info *ci, bool core)
+sched_far_idlecpu(const struct lwp *l, const struct cpu_llc *near,
+    const struct cpu_info *ci, bool core)
 {
 	const struct cpu_llc *llc;
 	struct cpu_info *tci;
 
-	for (llc = ci->ci_llc->llc_next; llc != ci->ci_llc;
-	    llc = llc->llc_next) {
+	for (llc = near->llc_next; llc != near; llc = llc->llc_next) {
 		tci = sched_llc_idlecpu(l, llc, ci, core);
 		if (tci != NULL)
 			return tci;
@@ -660,16 +676,18 @@ sched_far_idlecpu(const struct lwp *l, const struct cpu_info *ci, bool core)
 
 /*
  * Find an idle core for LWP "l", which last ran on "ci": that one, or one
- * with the same last level cache, or if "far" any.
+ * with the same last level cache, or if "far" any.  If its program has a
+ * home, that takes the place of the group it ran in.
  */
 static struct cpu_info *
 sched_idlecore(const struct lwp *l, const struct cpu_info *ci, bool far)
 {
+	const struct cpu_llc *near = sched_home(l, ci);
 	struct cpu_info *tci;
 
-	tci = sched_llc_idlecpu(l, ci->ci_llc, ci, true);
+	tci = sched_llc_idlecpu(l, near, ci, true);
 	if (tci == NULL && far)
-		tci = sched_far_idlecpu(l, ci, true);
+		tci = sched_far_idlecpu(l, near, ci, true);
 	return tci;
 }
 
@@ -682,6 +700,7 @@ sched_idlecore(const struct lwp *l, const struct cpu_info *ci, bool far)
 static struct cpu_info *
 sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
 {
+	const struct cpu_llc *near;
 	struct cpu_info *tci;
 
 	if (__predict_false(ci->ci_llc == NULL))
@@ -694,12 +713,13 @@ sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
 
 	if ((tci = sched_idlecore(l, ci, !nearfirst)) != NULL)
 		return tci;
-	tci = sched_llc_idlecpu(l, ci->ci_llc, ci, false);
+	near = sched_home(l, ci);
+	tci = sched_llc_idlecpu(l, near, ci, false);
 	if (tci != NULL)
 		return tci;
-	if (nearfirst && (tci = sched_far_idlecpu(l, ci, true)) != NULL)
+	if (nearfirst && (tci = sched_far_idlecpu(l, near, ci, true)) != NULL)
 		return tci;
-	return sched_far_idlecpu(l, ci, false);
+	return sched_far_idlecpu(l, near, ci, false);
 }
 
 /*
@@ -1155,7 +1175,7 @@ sched_kick_tick(struct cpu_info *ci)
 	/* Mostly there is none: see before taking the lock. */
 	if (spc->spc_psid == PS_NONE &&
 	    sched_llc_idlecpu(NULL, ci->ci_llc, ci, false) == NULL &&
-	    sched_far_idlecpu(NULL, ci, false) == NULL)
+	    sched_far_idlecpu(NULL, ci->ci_llc, ci, false) == NULL)
 		return;
 
 	tci = NULL;
@@ -1175,6 +1195,80 @@ sched_kick_tick(struct cpu_info *ci)
 out:	spc_unlock(ci);
 	if (tci != NULL)
 		sched_kick(tci);
+}
+
+/*
+ * The next idle core of a cache group, from number *next on, that an LWP
+ * may run on.
+ */
+static struct cpu_info *
+sched_llc_nextcore(const struct lwp *l, const struct cpu_llc *llc, u_int *next)
+{
+	const struct cpu_llc_order *lo = NULL;
+	struct cpu_info *ci;
+	uint32_t core, idle;
+	u_int i, slot;
+
+	if (atomic_load_relaxed(&fast_core) != 0)
+		lo = atomic_load_consume(&llc->llc_order);
+	while ((i = *next) < (lo != NULL ? lo->lo_ncore : llc->llc_nslot)) {
+		(*next)++;
+		slot = lo != NULL ? lo->lo_slot[i] : i;
+		if (slot >= llc->llc_nslot || llc->llc_cpu[slot] == NULL)
+			continue;
+		core = llc->llc_core[slot];
+		if (lo == NULL && (core & (CPU_LLC_BIT(slot) - 1)) != 0)
+			continue;
+		idle = core &
+		    atomic_load_relaxed(&llc->llc_idle[CPU_LLC_WORD(slot)]);
+		if (idle != core)
+			continue;
+		for (; idle != 0; idle &= idle - 1) {
+			ci = llc->llc_cpu[rounddown2(slot, CPU_LLC_BITS) +
+			    ffs32(idle) - 1];
+			if (cpu_is_1stclass(ci) && sched_idle_usable(l, ci))
+				return ci;
+		}
+	}
+	return NULL;
+}
+
+/*
+ * Move an LWP to a cache group, unless it is there, is on its way or may
+ * not go: to an idle core if it wants to run.  One that sleeps will look
+ * for a CPU there first when it wakes up.
+ *
+ * With *next from one call to the next, 0 in the first, several LWPs get a
+ * core each: the CPU that one is sent to looks idle until it arrives.
+ */
+void
+sched_fetch(struct lwp *l, const struct cpu_llc *llc, u_int *next)
+{
+	struct cpu_info *ci, *tci = NULL;
+	u_int i;
+
+	lwp_lock(l);
+	/* It may still have the target of a move that it slept through. */
+	ci = l->l_target_cpu != NULL ? l->l_target_cpu : l->l_cpu;
+	if ((l->l_pflag & LP_BOUND) != 0 || ci->ci_llc == llc) {
+		lwp_unlock(l);
+		return;
+	}
+	if (l->l_stat == LSONPROC || l->l_stat == LSRUN)
+		tci = sched_llc_nextcore(l, llc, next);
+	else if (l->l_stat == LSSLEEP) {
+		/* Not all to the same one. */
+		for (i = 0; i < llc->llc_nslot && tci == NULL; i++) {
+			tci = llc->llc_cpu[(ci->ci_llc_slot + i) %
+			    llc->llc_nslot];
+			if (tci != NULL && !sched_migratable(l, tci))
+				tci = NULL;
+		}
+	}
+	if (tci != NULL)
+		lwp_migrate(l, tci);
+	else
+		lwp_unlock(l);
 }
 
 /*

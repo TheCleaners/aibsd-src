@@ -265,6 +265,12 @@ struct lwp *	sched_nextlwp(void);
 void		sched_oncpu(struct lwp *);
 void		sched_newts(struct lwp *);
 void		sched_vforkexec(struct lwp *, bool);
+void		sched_fetch(struct lwp *, const struct cpu_llc *, u_int *);
+
+/* Homes of programs */
+bool		sched_home_active(void);
+void		sched_home_restricted(void);
+void		sched_home_exec(struct proc *);
 
 /* Priority adjustment */
 void		sched_nice(struct proc *, int);

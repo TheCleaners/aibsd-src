@@ -1339,6 +1339,7 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	mutex_enter(p->p_lock);
 	l->l_ctxlink = NULL;	/* reset ucontext link */
 	p->p_acflag &= ~AFORK;
+	sched_home_exec(p);
 	p->p_flag |= PK_EXEC;
 	/*
 	 * Programs built before the kernel enforced POSIX rules it used

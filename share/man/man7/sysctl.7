@@ -1230,7 +1230,12 @@ If 1, the CPUs count what programs get done; see
 .Li kern.proc_progress .
 Setting it fails with
 .Er EOPNOTSUPP
-if the CPUs have no counters for it, or a hypervisor hides them.
+if the CPUs have no counters for it, or a hypervisor hides them,
+and setting it to 0 with
+.Er EBUSY
+while
+.Li kern.sched.home
+is 1.
 .\" .It Li kern.pset
 .\" XXX: Undocumented.
 .It Li kern.rawpartition ( Dv KERN_RAWPARTITION )
@@ -1273,6 +1278,7 @@ distributed on and moved between CPUs.
 .It kern.sched.kick_idle	   integer	 yes
 .It kern.sched.spread_llc	   integer	 yes
 .It kern.sched.fast_core	   integer	 yes
+.It kern.sched.home	   integer	 yes
 .El
 .Pp
 The variables are as follows:
@@ -1403,6 +1409,27 @@ If
 .Li kern.sched.fast_core
 is not 0, they take the fastest instead of the next one, in the order of
 .Li kern.sched.llc.llc0.cores .
+The default is 0.
+.It Li kern.sched.home ( dynamic )
+If 1, find out which last level cache each program runs best with.
+One that has run for a while and keeps no more than a few CPUs busy is
+moved for a moment to CPUs with another last level cache and back,
+and what it got done there is compared with before and after.
+This is repeated, less and less often.
+Threads of the program then prefer the CPUs where it did clearly better,
+or without a clear difference those where it was,
+but run elsewhere if no core is idle there.
+Programs with threads for more than half of the cores that share a cache
+are left alone.
+The affinity of a thread and processor sets come first.
+.Dq vmstat -e
+shows the number of trials and how they went, as
+.Dq sched home .
+Setting it to 1 turns on
+.Li kern.progress ,
+which can't be turned off then and stays on afterwards, and fails with
+.Er EOPNOTSUPP
+if that is not possible or all CPUs share one last level cache.
 The default is 0.
 .It Li kern.sched.pri_max ( dynamic )
 Maximal POSIX real-time priority.

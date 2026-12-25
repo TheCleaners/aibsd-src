@@ -459,6 +459,7 @@ cpu_setstate(struct cpu_info *ci, bool online)
 
 	where = xc_unicast(0, func, ci, NULL, ci);
 	xc_wait(where);
+	sched_home_restricted();
 	if (online) {
 		KASSERT((spc->spc_flags & SPCF_OFFLINE) == 0);
 		ncpuonline++;

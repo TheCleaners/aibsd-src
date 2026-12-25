@@ -134,6 +134,32 @@ progress_attach(const struct progress_ops *po)
 	atomic_store_release(&progress_ops, po);
 }
 
+/*
+ * Start to measure, if the CPUs can.
+ */
+int
+progress_start(void)
+{
+
+	if (atomic_load_consume(&progress_ops) == NULL)
+		return SET_ERROR(EOPNOTSUPP);
+	xc_wait(xc_broadcast(0, progress_enable_xc, NULL, NULL));
+	atomic_store_relaxed(&progress_on, 1);
+	return 0;
+}
+
+/*
+ * What an LWP has got done, which may be running.
+ */
+void
+progress_get(const struct lwp *l, struct progress *pg)
+{
+
+	pg->pg_ins = PG_LOAD(&l->l_progress.pg_ins);
+	pg->pg_act = PG_LOAD(&l->l_progress.pg_act);
+	pg->pg_ref = PG_LOAD(&l->l_progress.pg_ref);
+}
+
 static int
 sysctl_progress(SYSCTLFN_ARGS)
 {
@@ -147,12 +173,11 @@ sysctl_progress(SYSCTLFN_ARGS)
 		return error;
 	if (on > 1)
 		return SET_ERROR(EINVAL);
-	if (on != 0) {
-		if (atomic_load_consume(&progress_ops) == NULL)
-			return SET_ERROR(EOPNOTSUPP);
-		xc_wait(xc_broadcast(0, progress_enable_xc, NULL, NULL));
-	}
-	atomic_store_relaxed(&progress_on, on);
+	if (on != 0)
+		return progress_start();
+	if (sched_home_active())
+		return SET_ERROR(EBUSY);
+	atomic_store_relaxed(&progress_on, 0);
 	return 0;
 }
 
@@ -189,9 +214,7 @@ sysctl_proc_progress(SYSCTLFN_ARGS)
 	}
 	sum = p->p_progress;
 	LIST_FOREACH(t, &p->p_lwps, l_sibling) {
-		one.pg_ins = PG_LOAD(&t->l_progress.pg_ins);
-		one.pg_act = PG_LOAD(&t->l_progress.pg_act);
-		one.pg_ref = PG_LOAD(&t->l_progress.pg_ref);
+		progress_get(t, &one);
 		progress_add(&sum, &one);
 	}
 	mutex_exit(p->p_lock);
