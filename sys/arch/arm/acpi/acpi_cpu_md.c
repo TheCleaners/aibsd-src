@@ -130,6 +130,17 @@ acpicpu_md_cstate_enter(int method, int state)
 }
 
 /*
+ * acpicpu_md_cstate_io --
+ *
+ * 	Not implemented.
+ *
+ */
+void
+acpicpu_md_cstate_io(uint32_t port)
+{
+}
+
+/*
  * acpicpu_md_pstate_init --
  *
  * 	MD initialization for P-state support. Nothing to do here.

@@ -221,6 +221,7 @@ struct cpu_info {
 	 */
 	int		ci_want_resched __aligned(64);
 	uint32_t	ci_ipis; /* interprocessor interrupts pending */
+	int		ci_idle_ipi; /* idle so deeply that only an IPI wakes */
 
 	/*
 	 * These are largely static, and will be frequently fetched by other

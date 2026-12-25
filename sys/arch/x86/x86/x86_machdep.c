@@ -394,8 +394,15 @@ cpu_need_resched(struct cpu_info *ci, struct lwp *l, int flags)
 	KASSERT(kpreempt_disabled());
 
 	if ((flags & RESCHED_IDLE) != 0) {
+		/*
+		 * The store to ci_want_resched wakes a CPU in MWAIT.  It
+		 * was a locked instruction, so if this doesn't see
+		 * ci_idle_ipi set, then the CPU sees ci_want_resched
+		 * before it goes to sleep: acpicpu_md_cstate_io().
+		 */
 		if ((flags & RESCHED_REMOTE) != 0 &&
-		    x86_cpu_idle_ipi != false) {
+		    (x86_cpu_idle_ipi != false ||
+		    atomic_load_relaxed(&ci->ci_idle_ipi) != 0)) {
 			cpu_kick(ci);
 		}
 		return;

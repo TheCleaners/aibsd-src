@@ -36,6 +36,10 @@ __KERNEL_RCSID(0, "$NetBSD: acpi_cpu_cstate.c,v 1.64 2025/12/11 07:25:12 andvar 
 #include <sys/mutex.h>
 #include <sys/timetc.h>
 
+#if defined(__i386__) || defined(__x86_64__)
+#include <machine/cpu_counter.h>
+#endif
+
 #include <dev/acpi/acpireg.h>
 #include <dev/acpi/acpivar.h>
 #include <dev/acpi/acpi_cpu.h>
@@ -61,16 +65,17 @@ static void		 acpicpu_cstate_idle_enter(struct acpicpu_softc *,int);
 extern struct acpicpu_softc **acpicpu_sc;
 
 /*
- * XXX:	The local APIC timer (as well as TSC) is typically stopped in C3.
- *	For now, we cannot but disable C3. But there appears to be timer-
- *	related interrupt issues also in C2. The only entirely safe option
- *	at the moment is to use C1.
+ * The deepest state to use: hw.acpi.cpu.cstate_max.  0 leaves it to the
+ * driver: all of them where C3 needs no help, which is where they were
+ * measured, and C1 elsewhere.
  */
-#ifdef ACPICPU_ENABLE_C3
-static int cs_state_max = ACPI_STATE_C3;
-#else
-static int cs_state_max = ACPI_STATE_C1;
-#endif
+int acpicpu_cstate_max = 0;
+
+/*
+ * The longest that waking up may take, in us; states that need longer
+ * are not used: hw.acpi.cpu.cstate_latency_max.  0 is no limit.
+ */
+int acpicpu_cstate_latency_max = 0;
 
 void
 acpicpu_cstate_attach(device_t self)
@@ -614,33 +619,95 @@ acpicpu_cstate_quirks(struct acpicpu_softc *sc)
 	}
 }
 
+/*
+ * The deepest state that may be used at all.
+ */
+static int
+acpicpu_cstate_deepest(struct acpicpu_softc *sc)
+{
+	const uint32_t limit = atomic_load_relaxed(&acpicpu_cstate_latency_max);
+	int i;
+
+	/*
+	 * Below C1 the TSC, by which the sleeps are measured, and the
+	 * timer of the local APIC must go on.
+	 */
+	if ((sc->sc_flags & (ACPICPU_FLAG_C_TSC | ACPICPU_FLAG_C_APIC)) != 0)
+		return ACPI_STATE_C1;
+
+	i = atomic_load_relaxed(&acpicpu_cstate_max);
+	if (i == 0) {
+		i = (sc->sc_flags & ACPICPU_FLAG_C_COHERENT) != 0 ?
+		    ACPI_STATE_C3 : ACPI_STATE_C1;
+	}
+	for (; i > ACPI_STATE_C1; i--) {
+		if (sc->sc_cstate[i].cs_method != 0 &&
+		    (limit == 0 || sc->sc_cstate[i].cs_latency <= limit))
+			break;
+	}
+
+	return i;
+}
+
+/*
+ * Choose the deepest state that is worth it.  A sleep is worth a state
+ * if it is longer than waking up from there takes, times CS_FACTOR.
+ * The next sleep is expected to be, if the last CS_RUN all were: a CPU
+ * that is about to be woken by another is not to be found asleep too
+ * deeply, and one that has nothing to do gets there soon enough.
+ */
+#define	CS_FACTOR	3
+#define	CS_RUN		8
+
 static int
 acpicpu_cstate_latency(struct acpicpu_softc *sc)
 {
-	static const uint32_t cs_factor = 3;
-	struct acpicpu_cstate *cs;
 	int i;
 
-	KASSERT(mutex_owned(&sc->sc_mtx) != 0);
-
-	for (i = cs_state_max; i > 0; i--) {
-
-		cs = &sc->sc_cstate[i];
-
-		if (__predict_false(cs->cs_method == 0))
-			continue;
-
-		/*
-		 * Choose a state if we have previously slept
-		 * longer than the worst case latency of the
-		 * state times an arbitrary multiplier.
-		 */
-		if (sc->sc_cstate_sleep > cs->cs_latency * cs_factor)
+	for (i = acpicpu_cstate_deepest(sc); i > ACPI_STATE_C1; i--) {
+		if (sc->sc_cstate[i].cs_method != 0 &&
+		    sc->sc_cstate_run[i] >= CS_RUN)
 			return i;
 	}
 
 	return ACPI_STATE_C1;
 }
+
+/*
+ * Is this CPU, about to be idle, going to a state that is not the
+ * deepest?  Then it must not sleep for long: the choice rests on the
+ * sleeps before, and would stand until something else wakes it.
+ */
+bool
+acpicpu_cstate_shallow(struct cpu_info *ci)
+{
+	struct acpicpu_softc *sc;
+
+	if (ci->ci_acpiid >= maxcpus ||
+	    (sc = acpicpu_sc[ci->ci_acpiid]) == NULL || sc->sc_cold)
+		return false;
+
+	return acpicpu_cstate_latency(sc) < acpicpu_cstate_deepest(sc);
+}
+
+#if defined(__i386__) || defined(__x86_64__)
+/*
+ * The CPU slept: which states would have been worth it?
+ */
+static void
+acpicpu_cstate_slept(struct acpicpu_softc *sc, uint64_t ticks)
+{
+	const uint64_t us = ticks * 1000000 / cpu_frequency(curcpu());
+	int i;
+
+	for (i = ACPI_STATE_C2; i < ACPI_C_STATE_COUNT; i++) {
+		if (us <= (uint64_t)sc->sc_cstate[i].cs_latency * CS_FACTOR)
+			sc->sc_cstate_run[i] = 0;
+		else if (sc->sc_cstate_run[i] < CS_RUN)
+			sc->sc_cstate_run[i]++;
+	}
+}
+#endif
 
 /*
  * The main idle loop.
@@ -699,7 +766,8 @@ acpicpu_cstate_idle(void)
 
 	KASSERT(state != ACPI_STATE_C0);
 
-	if (state != ACPI_STATE_C3) {
+	if (state != ACPI_STATE_C3 ||
+	    (sc->sc_flags & ACPICPU_FLAG_C_COHERENT) != 0) {
 		acpicpu_cstate_idle_enter(sc, state);
 		return;
 	}
@@ -744,17 +812,8 @@ static void
 acpicpu_cstate_idle_enter(struct acpicpu_softc *sc, int state)
 {
 	struct acpicpu_cstate *cs = &sc->sc_cstate[state];
-	uint32_t val;
-
-#ifdef notyet
-	/*
-	 * XXX This has a significant performance impact because the ACPI
-	 * timer seems very slow and with many CPUs becomes a chokepoint.
-	 * Better to use the TSC (if invariant) or APIC timer instead.
-	 * Probably even getbintime().  Disabled for now as no functional
-	 * change - only C1 sleep is enabled.
-	 */
-	start = acpitimer_read_fast(NULL);
+#if defined(__i386__) || defined(__x86_64__)
+	const uint64_t start = cpu_counter();
 #endif
 
 	switch (cs->cs_method) {
@@ -765,19 +824,14 @@ acpicpu_cstate_idle_enter(struct acpicpu_softc *sc, int state)
 		break;
 
 	case ACPICPU_C_STATE_SYSIO:
-		(void)AcpiOsReadPort(cs->cs_addr, &val, 8);
+		acpicpu_md_cstate_io(cs->cs_addr);
 		break;
 	}
 
 	cs->cs_evcnt.ev_count++;
 
-#ifdef notyet
-	/*
-	 * XXX As above.  Also, hztoms() seems incorrect as the ACPI timer
-	 * is running the MHz region.
-	 */
-	end = acpitimer_read_fast(NULL);
-	sc->sc_cstate_sleep = hztoms(acpitimer_delta(end, start)) * 1000;
+#if defined(__i386__) || defined(__x86_64__)
+	acpicpu_cstate_slept(sc, cpu_counter() - start);
 #endif
 }
 

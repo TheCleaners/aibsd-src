@@ -417,6 +417,40 @@ out:
 	kmem_free(rates, sc->sc_pstate_count * sizeof(*rates));
 }
 
+static int
+acpicpu_sysctl_cstate_latency(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int error, val = acpicpu_cstate_latency_max;
+
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error != 0 || newp == NULL)
+		return error;
+	if (val < 0)
+		return EINVAL;
+	atomic_store_relaxed(&acpicpu_cstate_latency_max, val);
+
+	return 0;
+}
+
+static int
+acpicpu_sysctl_cstate_max(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	int error, val = acpicpu_cstate_max;
+
+	node.sysctl_data = &val;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error != 0 || newp == NULL)
+		return error;
+	if (val < 0 || val > ACPI_STATE_C3)
+		return EINVAL;
+	atomic_store_relaxed(&acpicpu_cstate_max, val);
+
+	return 0;
+}
+
 SYSCTL_SETUP(acpicpu_sysctl, "acpi_cpu sysctls")
 {
 	const struct sysctlnode *node;
@@ -448,6 +482,22 @@ SYSCTL_SETUP(acpicpu_sysctl, "acpi_cpu sysctls")
 	    CTLFLAG_READWRITE, CTLTYPE_BOOL, "passive",
 	    SYSCTL_DESCR("Passive cooling"), NULL, 0,
 	    &acpicpu_passive, 0, CTL_CREATE, CTL_EOL);
+
+	if (err != 0)
+		goto fail;
+
+	err = sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "cstate_max",
+	    SYSCTL_DESCR("Deepest idle state to use, 1 to 3 (0: auto)"),
+	    acpicpu_sysctl_cstate_max, 0, NULL, 0, CTL_CREATE, CTL_EOL);
+
+	if (err != 0)
+		goto fail;
+
+	err = sysctl_createv(clog, 0, &node, NULL,
+	    CTLFLAG_READWRITE, CTLTYPE_INT, "cstate_latency_max",
+	    SYSCTL_DESCR("Longest time to wake from idle, in us (0: any)"),
+	    acpicpu_sysctl_cstate_latency, 0, NULL, 0, CTL_CREATE, CTL_EOL);
 
 	if (err != 0)
 		goto fail;

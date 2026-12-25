@@ -2347,6 +2347,7 @@
 ./usr/tests/kernel/t_fexecve				tests-kernel-tests	atf
 ./usr/tests/kernel/t_filedesc				tests-kernel-tests	atf,rump
 ./usr/tests/kernel/t_fpufork				tests-kernel-tests	atf
+./usr/tests/kernel/t_idle_wakeup				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_interp				tests-kernel-tests	atf
 ./usr/tests/kernel/t_kauth_pr_47598			tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_kcsan				tests-kernel-tests	compattestfile,atf

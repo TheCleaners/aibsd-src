@@ -220,6 +220,9 @@ kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		psz_defer_wake		a1e02dce237a9d
 kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		psz_defer_thread		cce25ad1969ff655a0255e49af785db4204e02e5b505e73d51e378f058f434bd
 kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		pserialize_defer_barrier		d920b53ce4dde7e243cf4ba3c6b6cbee1fde1fa1d66c6899404b4b991961d733
 kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		pserialize_defer_start		6da2b17ff4117a68d8c282a0fc8de4ded176c104aa2e41794e507e8eecd5c4f9
+kern/IdleIpi.genmc.c	sys/arch/x86/acpi/acpi_cpu_md.c		acpicpu_md_cstate_io		2c4eaf9cbbe7e85cc855b513366524577b359f774f59612e4c86034955431c85
+kern/IdleIpi.genmc.c	sys/arch/x86/x86/x86_machdep.c		cpu_need_resched		29969dc3085ff8ea2726e2525ef4612d81d860171441876055cbcae2443b3e8a
+kern/IdleIpi.genmc.c	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		pserialize_defer		ec897f02f4fa0dd1ced5f2e3c84cd84c8762ae0aa23c01389b3f7bb62b122bf9
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		psz_defer_kick		d9d2c16331b9632575323cd9ffc1102285bf5b4120b6baf4f93fb88b3a03a98b
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		psz_defer_thread		cce25ad1969ff655a0255e49af785db4204e02e5b505e73d51e378f058f434bd

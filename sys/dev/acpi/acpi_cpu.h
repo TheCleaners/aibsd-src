@@ -123,6 +123,8 @@
 
 #define ACPICPU_FLAG_P_CEIL	 __BIT(22)	/* P-states: only the ceiling */
 
+#define ACPICPU_FLAG_C_COHERENT	 __BIT(23)	/* C3 needs no help          */
+
 /*
  * This is AML_RESOURCE_GENERIC_REGISTER,
  * included here separately for convenience.
@@ -205,7 +207,8 @@ struct acpicpu_softc {
 
 	struct acpicpu_cstate	 sc_cstate[ACPI_C_STATE_COUNT];
 	struct acpicpu_dep	 sc_cstate_dep;
-	uint32_t		 sc_cstate_sleep;
+	uint8_t			 sc_cstate_run[ACPI_C_STATE_COUNT];
+				/* sleeps in a row worth this state */
 
 	struct acpicpu_pstate	*sc_pstate;
 	struct acpicpu_dep	 sc_pstate_dep;
@@ -244,6 +247,10 @@ void		 acpicpu_cstate_suspend(void *);
 void		 acpicpu_cstate_resume(void *);
 void		 acpicpu_cstate_callback(void *);
 void		 acpicpu_cstate_idle(void);
+bool		 acpicpu_cstate_shallow(struct cpu_info *);
+
+extern int	 acpicpu_cstate_max;
+extern int	 acpicpu_cstate_latency_max;
 
 void		 acpicpu_pstate_attach(device_t);
 void		 acpicpu_pstate_detach(device_t);
@@ -271,6 +278,7 @@ bool		 acpicpu_md_pstate_taken(void);
 int		 acpicpu_md_cstate_start(struct acpicpu_softc *);
 int		 acpicpu_md_cstate_stop(void);
 void		 acpicpu_md_cstate_enter(int, int);
+void		 acpicpu_md_cstate_io(uint32_t);
 int		 acpicpu_md_pstate_start(struct acpicpu_softc *);
 int		 acpicpu_md_pstate_stop(void);
 int		 acpicpu_md_pstate_init(struct acpicpu_softc *);

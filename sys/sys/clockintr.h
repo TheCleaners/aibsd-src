@@ -185,6 +185,7 @@ void hardclock_keep(uint64_t);
 
 /* Tickless idle. */
 void clockintr_idle_enter(void);
+extern bool (*clockintr_idle_again)(struct cpu_info *);
 void clockintr_idle_exit(void);
 bool clockintr_hardclock_stop(u_int, uint64_t *, uint64_t *);
 uint64_t clockintr_hardclock_restart(uint64_t, struct clockrequest *);

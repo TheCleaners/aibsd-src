@@ -20,6 +20,7 @@ TESTS_C+=	t_fcntl
 TESTS_C+=	t_fdpass
 TESTS_C+=	t_fdrestart
 .endif
+TESTS_C+=	t_idle_wakeup
 TESTS_C+=	t_kauth_pr_47598
 TESTS_C+=	t_kpreempt
 TESTS_C+=	t_ksem
@@ -127,6 +128,7 @@ LDADD.t_rnd+=  -lrumpdev_rnd -lrumpdev ${LIBRUMPBASE}
 
 LDADD.t_timeleft+=	-lpthread
 LDADD.t_ofdlock+=	-lpthread
+LDADD.t_idle_wakeup+=	-lpthread
 LDADD.h_wakelat+=	-lpthread
 
 CPPFLAGS+=	-D_KERNTYPES

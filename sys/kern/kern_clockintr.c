@@ -556,15 +556,25 @@ clockintr_stagger(struct clockintr *cl, uint64_t period, uint32_t numer,
  * to stop also bounds its sleep so that the timecounter is wound
  * within the bound.
  */
+/*
+ * Set by a driver that chooses the state in which a CPU idles: true if
+ * the choice should be made again soon, so that the tick stays on.
+ */
+bool (*clockintr_idle_again)(struct cpu_info *);
+
 void
 clockintr_idle_enter(void)
 {
 	struct cpu_info *ci = curcpu();
 	struct clockqueue *cq = clockqueue_of(ci);
+	bool (*again)(struct cpu_info *);
 	int s;
 
 	if (!atomic_load_relaxed(&clockintr_tickless) || cq == NULL ||
 	    (cq->cq_flags & CQ_INTRCLOCK) == 0 || !tick_stop_ok(ci))
+		return;
+	again = atomic_load_relaxed(&clockintr_idle_again);
+	if (again != NULL && (*again)(ci))
 		return;
 	s = splsched();
 	callout_idle_enter(ci);

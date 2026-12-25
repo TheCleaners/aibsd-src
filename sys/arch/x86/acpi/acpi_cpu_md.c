@@ -32,6 +32,7 @@ __KERNEL_RCSID(0, "$NetBSD: acpi_cpu_md.c,v 1.84 2020/10/25 16:39:00 nia Exp $")
 #include <sys/param.h>
 #include <sys/atomic.h>
 #include <sys/bus.h>
+#include <sys/clockintr.h>
 #include <sys/cpufreq.h>
 #include <sys/device.h>
 #include <sys/kcore.h>
@@ -312,6 +313,18 @@ acpicpu_md_flags(void)
 			}
 
 			break;
+
+		default:
+			/*
+			 * Zen: the timer of the local APIC runs in every
+			 * state, and the hardware takes care of the caches
+			 * and the bus masters.
+			 */
+			if (family >= 0x17) {
+				val &= ~ACPICPU_FLAG_C_APIC;
+				val |= ACPICPU_FLAG_C_COHERENT;
+			}
+			break;
 		}
 
 		break;
@@ -381,6 +394,7 @@ acpicpu_md_cstate_start(struct acpicpu_softc *sc)
 	}
 
 	x86_cpu_idle_set(acpicpu_cstate_idle, "acpi", ipi);
+	atomic_store_release(&clockintr_idle_again, acpicpu_cstate_shallow);
 
 	return 0;
 }
@@ -399,6 +413,7 @@ acpicpu_md_cstate_stop(void)
 
 	ipi = (native_idle != x86_cpu_idle_halt) ? false : true;
 	x86_cpu_idle_set(native_idle, native_idle_text, ipi);
+	atomic_store_relaxed(&clockintr_idle_again, NULL);
 
 	/*
 	 * Run a cross-call to ensure that all CPUs are
@@ -443,6 +458,28 @@ acpicpu_md_cstate_enter(int method, int state)
 		x86_stihlt();
 		break;
 	}
+}
+
+/*
+ * Sleep by reading a port (AMD's way for everything below C1).  Called
+ * with interrupts enabled; an interrupt ends the sleep even while they
+ * are disabled, which they are so that none that sets ci_want_resched
+ * comes between the look at it and the sleep.
+ */
+void __nocsan
+acpicpu_md_cstate_io(uint32_t port)
+{
+	struct cpu_info *ci = curcpu();
+
+	KASSERT(ci->ci_ilevel == IPL_NONE);
+
+	x86_disable_intr();
+	atomic_store_relaxed(&ci->ci_idle_ipi, 1);
+	membar_sync();		/* matches the CAS in sched_resched_cpu() */
+	if (__predict_true(atomic_load_relaxed(&ci->ci_want_resched) == 0))
+		(void)inb(port);
+	atomic_store_relaxed(&ci->ci_idle_ipi, 0);
+	x86_enable_intr();
 }
 
 int
