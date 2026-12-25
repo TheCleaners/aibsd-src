@@ -60,6 +60,11 @@ __RCSID("$NetBSD: symbol.c,v 1.78 2025/11/11 21:20:23 jkoshy Exp $");
 #include "hash.h"
 #include "rtld.h"
 
+static const Elf_Sym *_rtld_symlook_obj_sysv(const char *, uint32_t,
+    const Obj_Entry *, u_int, const Ver_Entry *);
+static const Elf_Sym *_rtld_symlook_obj_gnu(const char *, uint32_t,
+    const Obj_Entry *, u_int, const Ver_Entry *);
+
 /*
  * If the given object is already in the donelist, return true.  Otherwise
  * add the object to the list and return false.
@@ -69,6 +74,8 @@ _rtld_donelist_check(DoneList *dlp, const Obj_Entry *obj)
 {
 	unsigned int i;
 
+	if (dlp->main && obj->mainref)
+		return true;
 	for (i = 0;  i < dlp->num_used;  i++)
 		if (dlp->objs[i] == obj)
 			return true;
@@ -81,6 +88,56 @@ _rtld_donelist_check(DoneList *dlp, const Obj_Entry *obj)
 	return false;
 }
 
+/*
+ * Whether the Bloom filter of the object's GNU hash table says that no
+ * symbol with this hash is there.  Most objects that a lookup goes
+ * through don't have the symbol, and are done with here.
+ */
+static inline bool
+_rtld_gnu_hash_absent(uint32_t hash, const Obj_Entry *obj)
+{
+	Elf_Addr bloom_word;
+	unsigned int h1, h2;
+
+	/* Pick right bitmask word from Bloom filter array */
+	bloom_word = obj->bloom_gnu[(hash / ELFSIZE) & obj->mask_bm_gnu];
+
+	/* Calculate modulus word size of gnu hash and its derivative */
+	h1 = hash & (ELFSIZE - 1);
+	h2 = ((hash >> obj->shift2_gnu) & (ELFSIZE - 1));
+
+	return ((bloom_word >> h1) & (bloom_word >> h2) & 1) == 0;
+}
+
+/*
+ * Search the symbol table of a single shared object: _rtld_symlook_obj,
+ * for the loops here.
+ */
+static inline const Elf_Sym *
+_rtld_symlook_obj_inline(const char *name, Elf_Hash *hash,
+    const Obj_Entry *obj, u_int flags, const Ver_Entry *ventry)
+{
+
+	/* Always prefer the GNU Hash as it is faster. */
+	if (__predict_true(obj->bloom_gnu != NULL)) {
+		if (__predict_false(!hash->have_gnu)) {
+			hash->gnu = _rtld_gnu_hash(name);
+			hash->have_gnu = true;
+		}
+		if (__predict_true(_rtld_gnu_hash_absent(hash->gnu, obj)))
+			return NULL;
+		return _rtld_symlook_obj_gnu(name, hash->gnu, obj, flags,
+		    ventry);
+	}
+
+	assert(obj->sysv_hash);
+	if (__predict_false(!hash->have_sysv)) {
+		hash->sysv = _rtld_sysv_hash(name);
+		hash->have_sysv = true;
+	}
+	return _rtld_symlook_obj_sysv(name, hash->sysv, obj, flags, ventry);
+}
+
 const Elf_Sym *
 _rtld_symlook_list(const char *name, Elf_Hash *hash, const Objlist *objlist,
     const Obj_Entry **defobj_out, u_int flags, const Ver_Entry *ventry,
@@ -90,15 +147,21 @@ _rtld_symlook_list(const char *name, Elf_Hash *hash, const Objlist *objlist,
 	const Elf_Sym *def;
 	const Obj_Entry *defobj;
 	const Objlist_Entry *elm;
+	/*
+	 * No object is on _rtld_list_main twice, and all that are have
+	 * mainref set, so there is no need to note each of them.
+	 */
+	const bool is_main = objlist == &_rtld_list_main;
 
 	def = NULL;
 	defobj = NULL;
 	SIMPLEQ_FOREACH(elm, objlist, link) {
-		if (_rtld_donelist_check(dlp, elm->obj))
+		if (!is_main && _rtld_donelist_check(dlp, elm->obj))
 			continue;
 		rdbg(("search object %p (%s) for %s", elm->obj, elm->obj->path,
 		    name));
-		symp = _rtld_symlook_obj(name, hash, elm->obj, flags, ventry);
+		symp = _rtld_symlook_obj_inline(name, hash, elm->obj, flags,
+		    ventry);
 		if (symp != NULL) {
 			if ((def == NULL) ||
 			    (ELF_ST_BIND(symp->st_info) != STB_WEAK)) {
@@ -109,6 +172,8 @@ _rtld_symlook_list(const char *name, Elf_Hash *hash, const Objlist *objlist,
 			}
 		}
 	}
+	if (is_main && elm == NULL)
+		dlp->main = true;
 	if (def != NULL)
 		*defobj_out = defobj;
 	return def;
@@ -292,7 +357,7 @@ _rtld_symlook_obj_matched_symbol(const char *name,
  * SysV Hash version.
  */
 static const Elf_Sym *
-_rtld_symlook_obj_sysv(const char *name, unsigned long hash,
+_rtld_symlook_obj_sysv(const char *name, uint32_t hash,
     const Obj_Entry *obj, u_int flags, const Ver_Entry *ventry)
 {
 	unsigned long symnum;
@@ -320,30 +385,17 @@ _rtld_symlook_obj_sysv(const char *name, unsigned long hash,
  * the given name.  Returns a pointer to the symbol, or NULL if no
  * definition was found.
  *
- * GNU Hash version.
+ * GNU Hash version.  The caller has asked the Bloom filter.
  */
 static const Elf_Sym *
-_rtld_symlook_obj_gnu(const char *name, unsigned long hash,
+_rtld_symlook_obj_gnu(const char *name, uint32_t hash,
     const Obj_Entry *obj, u_int flags, const Ver_Entry *ventry)
 {
 	unsigned long symnum;
 	const Elf_Sym *vsymp = NULL;
 	const Elf32_Word *hashval;
-	Elf_Addr bloom_word;
 	Elf32_Word bucket;
 	int vcount = 0;
-	unsigned int h1, h2;
-
-	/* Pick right bitmask word from Bloom filter array */
-	bloom_word = obj->bloom_gnu[(hash / ELFSIZE) & obj->mask_bm_gnu];
-
-	/* Calculate modulus word size of gnu hash and its derivative */
-	h1 = hash & (ELFSIZE - 1);
-	h2 = ((hash >> obj->shift2_gnu) & (ELFSIZE - 1));
-
-	/* Filter out the "definitely not in set" queries */
-	if (((bloom_word >> h1) & (bloom_word >> h2) & 1) == 0)
-		return NULL;
 
 	/* Locate hash chain and corresponding value element*/
 	bucket = obj->buckets_gnu[fast_remainder32(hash, obj->nbuckets_gnu,
@@ -382,13 +434,7 @@ _rtld_symlook_obj(const char *name, Elf_Hash *hash,
     const Obj_Entry *obj, u_int flags, const Ver_Entry *ventry)
 {
 
-	assert(obj->sysv_hash || obj->gnu_hash);
-
-	/* Always prefer the GNU Hash as it is faster. */
-	if (obj->gnu_hash)
-		return _rtld_symlook_obj_gnu(name, hash->gnu, obj, flags, ventry);
-	else
-		return _rtld_symlook_obj_sysv(name, hash->sysv, obj, flags, ventry);
+	return _rtld_symlook_obj_inline(name, hash, obj, flags, ventry);
 }
 
 /*
@@ -421,8 +467,7 @@ _rtld_find_symdef(unsigned long symnum, const Obj_Entry *refobj,
 			    refobj->path, symnum);
         	}
 
-		hash.sysv = _rtld_sysv_hash(name);
-		hash.gnu = _rtld_gnu_hash(name);
+		_rtld_hash_init(&hash);
 		defobj = NULL;
 		def = _rtld_symlook_default(name, &hash, refobj, &defobj, flags,
 		    _rtld_fetch_ventry(refobj, symnum));

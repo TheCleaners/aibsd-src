@@ -76,13 +76,24 @@ extern size_t _rtld_pagesz;
     ((dlp)->num_alloc = _rtld_objcount,					\
     (dlp)->objs = alloca((dlp)->num_alloc * sizeof((dlp)->objs[0])),	\
     assert((dlp)->objs != NULL),					\
-    (dlp)->num_used = 0)
+    (dlp)->num_used = 0,						\
+    (dlp)->main = false)
 
 
+/*
+ * The hashes of a name, each computed when the first object with that
+ * kind of hash table is searched: rarely are both needed.
+ */
 typedef struct Struct_Elf_Hash {
-	unsigned long sysv;
-	unsigned long gnu;
+	uint32_t sysv;
+	uint32_t gnu;
+	bool have_sysv;
+	bool have_gnu;
 } Elf_Hash;
+
+#define _rtld_hash_init(hash)						\
+    ((hash)->have_sysv = (hash)->have_gnu = false)
+
 #endif /* _RTLD_SOURCE */
 
 /*
@@ -357,6 +368,7 @@ typedef struct Struct_DoneList {
 	const Obj_Entry **objs;		/* Array of object pointers */
 	unsigned int num_alloc;		/* Allocated size of the array */
 	unsigned int num_used;		/* Number of array slots used */
+	bool main;			/* All of _rtld_list_main is done */
 } DoneList;
 
 

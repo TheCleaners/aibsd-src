@@ -1802,8 +1802,7 @@ _rtld_objmain_sym(const char *name)
 	const Obj_Entry *obj;
 	DoneList donelist;
 
-	hash.sysv = _rtld_sysv_hash(name);
-	hash.gnu = _rtld_gnu_hash(name);
+	_rtld_hash_init(&hash);
 	obj = _rtld_objmain;
 	_rtld_donelist_init(&donelist);
 
@@ -1867,8 +1866,7 @@ do_dlsym(void *handle, const char *name, const Ver_Entry *ventry, void *retaddr)
 
 	lookup_mutex_enter();
 
-	hash.sysv = _rtld_sysv_hash(name);
-	hash.gnu = _rtld_gnu_hash(name);
+	_rtld_hash_init(&hash);
 	def = NULL;
 	defobj = NULL;
 

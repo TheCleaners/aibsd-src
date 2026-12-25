@@ -74,8 +74,7 @@ _rtld_do_copy_relocation(const Obj_Entry *dstobj, const Elf_Rela *rela)
 	const Elf_Sym  *srcsym = NULL;
 	Obj_Entry      *srcobj;
 
-	hash.sysv = _rtld_sysv_hash(name);
-	hash.gnu = _rtld_gnu_hash(name);
+	_rtld_hash_init(&hash);
 
 	if (__predict_false(size == 0)) {
 #if defined(__powerpc__) && !defined(__LP64) /* PR port-macppc/47464 */
