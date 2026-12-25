@@ -110,6 +110,43 @@ _rtld_gnu_hash_absent(uint32_t hash, const Obj_Entry *obj)
 }
 
 /*
+ * Get the GNU hash of a symbol from the object that refers to it, if that
+ * defines the symbol, too.  This is so for nearly all references in large
+ * libraries, and names in C++ are long.
+ *
+ * The hash is in the table of the object but for its lowest bit, which
+ * marks the last one of a bucket there.  As the symbols are sorted by
+ * bucket, their number tells whether this one is in the bucket for a 0, or
+ * in the next, for a 1.
+ */
+static inline bool
+_rtld_gnu_hash_stored(const Obj_Entry *obj, unsigned long symnum,
+    uint32_t *hashp)
+{
+	const uint32_t nbuckets = obj->nbuckets_gnu;
+	uint32_t hash, bucket, first;
+	bool odd;
+
+	if (obj->bloom_gnu == NULL || symnum < obj->symndx_gnu ||
+	    nbuckets < 2)
+		return false;
+
+	hash = obj->chains_gnu[symnum] & ~1U;
+	bucket = fast_remainder32(hash, nbuckets, obj->nbuckets_m_gnu,
+	    obj->nbuckets_s1_gnu, obj->nbuckets_s2_gnu);
+	if (bucket + 1 < nbuckets) {
+		first = obj->buckets_gnu[bucket + 1];
+		odd = first != 0 && symnum >= first;
+	} else {
+		/* The next is the first one. */
+		first = obj->buckets_gnu[bucket];
+		odd = first == 0 || symnum < first;
+	}
+	*hashp = hash | odd;
+	return true;
+}
+
+/*
  * Search the symbol table of a single shared object: _rtld_symlook_obj,
  * for the loops here.
  */
@@ -248,7 +285,8 @@ _rtld_symlook_obj_matched_symbol(const char *name,
 	symp = obj->symtab + symnum;
 	strp = obj->strtab + symp->st_name;
 	rdbg(("check \"%s\" vs \"%s\" in %s", name, strp, obj->path));
-	if (name[1] != strp[1] || strcmp(name, strp))
+	/* The object that refers to it often defines it, too. */
+	if (name != strp && (name[1] != strp[1] || strcmp(name, strp) != 0))
 		return false;
 #if defined(__mips__) || defined(__vax__)
 	if (symp->st_shndx == SHN_UNDEF)
@@ -468,6 +506,8 @@ _rtld_find_symdef(unsigned long symnum, const Obj_Entry *refobj,
         	}
 
 		_rtld_hash_init(&hash);
+		hash.have_gnu = _rtld_gnu_hash_stored(refobj, symnum,
+		    &hash.gnu);
 		defobj = NULL;
 		def = _rtld_symlook_default(name, &hash, refobj, &defobj, flags,
 		    _rtld_fetch_ventry(refobj, symnum));
