@@ -197,10 +197,15 @@ ${G_OBJS} ${G_OBJS:.o=.d}:	tm.h tm_p.h insn-opinit.h
 .include "../Makefile.options"
 .include "../../Makefile.autobuild_h"
 
-pass-instances.def: passes.def gen-pass-instances.awk
+# Most CPUs have passes of their own (PASSES_EXTRA in GCC's t-* files).
+CPU_PASSES=	${G_out_file:H}/${G_out_file:H:T}-passes.def
+.if !exists(${CPU_PASSES})
+CPU_PASSES=
+.endif
+pass-instances.def: Makefile passes.def ${CPU_PASSES} gen-pass-instances.awk
 	${_MKTARGET_CREATE}
 	${TOOL_AWK} -f ${GNUHOSTDIST}/gcc/gen-pass-instances.awk \
-	  ${GNUHOSTDIST}/gcc/passes.def > pass-instances.def
+	  ${GNUHOSTDIST}/gcc/passes.def ${CPU_PASSES} > pass-instances.def
 CLEANFILES+=	pass-instances.def
 
 #
