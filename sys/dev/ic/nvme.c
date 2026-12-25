@@ -1280,15 +1280,19 @@ nvme_command_passthrough(struct nvme_softc *sc, struct nvme_pt_command *pt,
 		buf = kmem_alloc(pt->len, KM_SLEEP);
 		if (!pt->is_read) {
 			error = copyin(pt->buf, buf, pt->len);
-			if (error)
+			if (error) {
+				nvme_ccb_put(q, ccb);
 				goto kmem_free;
+			}
 		}
 		error = bus_dmamap_load(sc->sc_dmat, ccb->ccb_dmamap, buf,
 		    pt->len, NULL,
 		    BUS_DMA_WAITOK |
 		      (pt->is_read ? BUS_DMA_READ : BUS_DMA_WRITE));
-		if (error)
+		if (error) {
+			nvme_ccb_put(q, ccb);
 			goto kmem_free;
+		}
 		bus_dmamap_sync(sc->sc_dmat, ccb->ccb_dmamap,
 		    0, ccb->ccb_dmamap->dm_mapsize,
 		    pt->is_read ? BUS_DMASYNC_PREREAD : BUS_DMASYNC_PREWRITE);
@@ -1585,8 +1589,10 @@ nvme_identify(struct nvme_softc *sc, u_int mps)
 	KASSERT(ccb != NULL); /* it's a bug if we don't have spare ccb here */
 
 	mem = nvme_dmamem_alloc(sc, sizeof(*identify));
-	if (mem == NULL)
+	if (mem == NULL) {
+		nvme_ccb_put(sc->sc_admin_q, ccb);
 		return 1;
+	}
 
 	ccb->ccb_done = nvme_empty_done;
 	ccb->ccb_cookie = mem;
