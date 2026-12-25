@@ -1072,12 +1072,20 @@ tc_windup(void)
 	 * Capture a timecounter delta on the current timecounter and if
 	 * changing timecounters, a counter value from the new timecounter.
 	 * Update the offset fields accordingly.
+	 *
+	 * Others still read the clock by the old timecounter meanwhile, and
+	 * it must not go back for them after the change.  So read the new
+	 * one first: what passes between the two then counts twice, not
+	 * never.  And either may be about to tick, so that somebody sees
+	 * almost no time as one more count: allow for one count of each.
 	 */
-	delta = tc_delta(th);
-	if (th->th_counter != timecounter)
-		ncount = tc_read(timecounter);
-	else
+	if (th->th_counter != timecounter) {
+		ncount = tc_read(timecounter) - 1;
+		delta = tc_delta(th) + 1;
+	} else {
 		ncount = 0;
+		delta = tc_delta(th);
+	}
 	th->th_offset_count += delta;
 	bintime_add_tc_delta(&th->th_offset, th->th_scale,
 	    th->th_large_delta, delta);
