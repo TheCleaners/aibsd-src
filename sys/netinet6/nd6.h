@@ -185,7 +185,8 @@ void nd6_llinfo_release_pkts(struct llentry *, struct ifnet *);
 /* nd6_nbr.c */
 void nd6_na_input(struct mbuf *, int, int);
 void nd6_na_output(struct ifnet *, const struct in6_addr *,
-	const struct in6_addr *, u_long, int, const struct sockaddr *);
+	const struct in6_addr *, u_long, int, const struct sockaddr *,
+	const void *);
 void nd6_ns_input(struct mbuf *, int, int);
 void nd6_ns_output(struct ifnet *, const struct in6_addr *,
 	const struct in6_addr *, const struct in6_addr *, const uint8_t *);

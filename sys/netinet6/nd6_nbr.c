@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD: nd6_nbr.c,v 1.188 2026/07/23 20:25:49 riastradh Exp 
 #include <net/if.h>
 #include <net/if_types.h>
 #include <net/if_dl.h>
+#include <net/if_ether.h>
 #include <net/if_llatbl.h>
 #include <net/nd.h>
 #include <net/route.h>
@@ -92,6 +93,53 @@ static void nd6_dad_duplicated(struct ifaddr *, struct dadq *,
 static int dad_maxtry = 15;	/* max # of *tries* to transmit DAD packet */
 
 /*
+ * A solicitation came from an address that is no neighbor's: can it be
+ * answered by way of the link-layer address in it alone?
+ *
+ * A prefix may be on-link for the sender and not for us (RFC 5942), and
+ * then the sender still has to find out where our address is.  Whether
+ * its address is a neighbor does not follow from the solicitation, so it
+ * must not get into the neighbor cache: nd6_is_addr_neighbor() would then
+ * hold for whatever address somebody on the link makes up.
+ */
+static bool
+nd6_ns_direct(const struct ifnet *ifp, const struct in6_addr *saddr6,
+    const char *lladdr, int lladdroptlen)
+{
+	static const uint8_t zero[ETHER_ADDR_LEN];
+	struct sockaddr_in6 ssin6;
+	bool own;
+	int s;
+
+	/* ip6_output_lladdr() needs an Ethernet header. */
+	switch (ifp->if_type) {
+	case IFT_ETHER:
+	case IFT_L2VLAN:
+	case IFT_CARP:
+		break;
+	default:
+		return false;
+	}
+	if (ifp->if_addrlen != ETHER_ADDR_LEN)
+		return false;
+
+	/* Without the option there is nowhere to send the answer. */
+	if (lladdr == NULL || lladdroptlen !=
+	    roundup2(ETHER_ADDR_LEN + sizeof(struct nd_opt_hdr), 8))
+		return false;
+	if (ETHER_IS_MULTICAST((const uint8_t *)lladdr) ||
+	    memcmp(lladdr, zero, sizeof(zero)) == 0)
+		return false;
+
+	/* Nobody else has an address of ours. */
+	sockaddr_in6_init(&ssin6, saddr6, 0, 0, 0);
+	s = pserialize_read_enter();
+	own = ifa_ifwithaddr(sin6tosa(&ssin6)) != NULL;
+	pserialize_read_exit(s);
+	return !own;
+}
+
+/*
  * Input a Neighbor Solicitation Message.
  *
  * Based on RFC 2461
@@ -113,6 +161,7 @@ nd6_ns_input(struct mbuf *m, int off, int icmp6len)
 	int anycast = 0, proxy = 0, tentative = 0;
 	int router = ip6_forwarding;
 	int tlladdr;
+	bool direct = false;
 	union nd_opts ndopts;
 	const struct sockaddr_dl *proxydl = NULL;
 	struct psref psref;
@@ -158,15 +207,10 @@ nd6_ns_input(struct mbuf *m, int off, int icmp6len)
 		struct sockaddr_in6 ssin6;
 
 		/*
-		 * Make sure the source address is from a neighbor's address.
+		 * See whether the source address is a neighbor's address.
 		 */
 		sockaddr_in6_init(&ssin6, &saddr6, 0, 0, 0);
-		if (nd6_is_addr_neighbor(&ssin6, ifp) == 0) {
-			nd6log(LOG_INFO,
-			    "NS packet from non-neighbor %s on %s\n",
-			    IN6_PRINT(ip6buf, &saddr6), if_name(ifp));
-			goto bad;
-		}
+		direct = nd6_is_addr_neighbor(&ssin6, ifp) == 0;
 	}
 
 	if (IN6_IS_ADDR_MULTICAST(&taddr6)) {
@@ -185,6 +229,12 @@ nd6_ns_input(struct mbuf *m, int off, int icmp6len)
 	if (ndopts.nd_opts_src_lladdr) {
 		lladdr = (char *)(ndopts.nd_opts_src_lladdr + 1);
 		lladdroptlen = ndopts.nd_opts_src_lladdr->nd_opt_len << 3;
+	}
+
+	if (direct && !nd6_ns_direct(ifp, &saddr6, lladdr, lladdroptlen)) {
+		nd6log(LOG_INFO, "NS packet from non-neighbor %s on %s\n",
+		    IN6_PRINT(ip6buf, &saddr6), if_name(ifp));
+		goto bad;
 	}
 
 	if (IN6_IS_ADDR_UNSPECIFIED(&ip6->ip6_src) && lladdr) {
@@ -220,9 +270,15 @@ nd6_ns_input(struct mbuf *m, int off, int icmp6len)
 	 * (2) Unicast address for which I'm offering proxy service, or
 	 * (3) "tentative" address on which DAD is being performed.
 	 */
-	/* (1) and (3) check. */
+	/*
+	 * (1) and (3) check.
+	 *
+	 * A non-neighbor gets no answer for a carp address from the physical
+	 * interface: the carp interface sees the solicitation as well, and
+	 * its answer has the virtual link-layer address in the right places.
+	 */
 #if NCARP > 0
-	if (ifp->if_carp && ifp->if_type != IFT_CARP) {
+	if (!direct && ifp->if_carp && ifp->if_type != IFT_CARP) {
 		int s = pserialize_read_enter();
 		ifa = carp_iamatch6(ifp->if_carp, &taddr6);
 		if (ifa != NULL) {
@@ -244,8 +300,8 @@ nd6_ns_input(struct mbuf *m, int off, int icmp6len)
 	    &psref_ia);
 #endif
 
-	/* (2) check. */
-	if (ifa == NULL) {
+	/* (2) check.  We are no proxy for non-neighbors. */
+	if (ifa == NULL && !direct) {
 		struct rtentry *rt;
 		struct sockaddr_in6 tsin6;
 
@@ -361,17 +417,20 @@ nd6_ns_input(struct mbuf *m, int off, int icmp6len)
 		nd6_na_output(ifpc, &in6_all, &taddr6,
 		    ((anycast || proxy || !tlladdr) ? 0 : ND_NA_FLAG_OVERRIDE) |
 		    (ip6_forwarding ? ND_NA_FLAG_ROUTER : 0),
-		    tlladdr, (const struct sockaddr *)proxydl);
+		    tlladdr, (const struct sockaddr *)proxydl, NULL);
 		goto freeit;
 	}
 
-	nd6_cache_lladdr(ifpc, &saddr6, lladdr, lladdr ? ifp->if_addrlen : 0,
-	    ND_NEIGHBOR_SOLICIT, 0);
+	/* No neighbor cache entry for a non-neighbor, see nd6_ns_direct(). */
+	if (!direct) {
+		nd6_cache_lladdr(ifpc, &saddr6, lladdr,
+		    lladdr ? ifp->if_addrlen : 0, ND_NEIGHBOR_SOLICIT, 0);
+	}
 
 	nd6_na_output(ifp, &saddr6, &taddr6,
 	    ((anycast || proxy || !tlladdr) ? 0 : ND_NA_FLAG_OVERRIDE) |
 	    (router ? ND_NA_FLAG_ROUTER : 0) | ND_NA_FLAG_SOLICITED,
-	    tlladdr, (const struct sockaddr *)proxydl);
+	    tlladdr, (const struct sockaddr *)proxydl, direct ? lladdr : NULL);
  freeit:
 	ifa_release(ifa, &psref_ia);
 	m_put_rcvif_psref(ifp, &psref);
@@ -625,7 +684,6 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 	struct ifaddr *ifa;
 	struct llentry *ln = NULL;
 	union nd_opts ndopts;
-	struct sockaddr_in6 ssin6;
 	struct psref psref;
 	struct psref psref_ia;
 	char ip6buf[INET6_ADDRSTRLEN], ip6buf2[INET6_ADDRSTRLEN];
@@ -734,18 +792,13 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 	}
 
 	/*
-	 * Make sure the source address is from a neighbor's address.
-	 */
-	sockaddr_in6_init(&ssin6, &saddr6, 0, 0, 0);
-	if (nd6_is_addr_neighbor(&ssin6, ifp) == 0) {
-		nd6log(LOG_INFO, "ND packet from non-neighbor %s on %s\n",
-		    IN6_PRINT(ip6buf, &saddr6), if_name(ifp));
-		goto bad;
-	}
-
-	/*
 	 * If no neighbor cache entry is found, NA SHOULD silently be
 	 * discarded.
+	 *
+	 * The source address does not matter: the entry is the target's, and
+	 * exists only if we wanted to know it.  A router can answer for its
+	 * link-local address from another one, in a prefix that is not
+	 * on-link for us.
 	 */
 	ln = nd6_lookup(&taddr6, ifp, true);
 	if (ln == NULL)
@@ -862,8 +915,9 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 	nd6_llinfo_release_pkts(ln, ifp);
 
 	if (rt_cmd != 0) {
-		struct sockaddr_in6 sin6;
+		struct sockaddr_in6 ssin6, sin6;
 
+		sockaddr_in6_init(&ssin6, &saddr6, 0, 0, 0);
 		sockaddr_in6_init(&sin6, &ln->r_l3addr.addr6, 0, 0, 0);
 		rt_clonedmsg(rt_cmd, sin6tosa(&ssin6), sin6tosa(&sin6),
 		    (char *)&ln->ll_addr, ln->lle_tbl->llt_ifp);
@@ -887,6 +941,32 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 }
 
 /*
+ * The source of an advertisement that goes out without a route: the target
+ * itself, or a link-local address if the target is an anycast address.
+ */
+static int
+nd6_na_direct_src(const struct ifnet *ifp, const struct in6_addr *taddr6,
+    struct in6_addr *src)
+{
+	const struct in6_ifaddr *ia;
+	int error = EADDRNOTAVAIL;
+	int s;
+
+	s = pserialize_read_enter();
+	ia = in6ifa_ifpwithaddr(ifp, taddr6);
+	if (ia != NULL && (ia->ia6_flags & IN6_IFF_ANYCAST) != 0) {
+		ia = in6ifa_ifpforlinklocal(ifp,
+		    IN6_IFF_NOTREADY|IN6_IFF_ANYCAST);
+	}
+	if (ia != NULL) {
+		*src = ia->ia_addr.sin6_addr;
+		error = 0;
+	}
+	pserialize_read_exit(s);
+	return error;
+}
+
+/*
  * Neighbor advertisement output handling.
  *
  * Based on RFC 2461
@@ -902,7 +982,8 @@ nd6_na_output(
 	const struct in6_addr *taddr6,
 	u_long flags,
 	int tlladdr,		/* 1 if include target link-layer address */
-	const struct sockaddr *sdl0)	/* sockaddr_dl (= proxy NA) or NULL */
+	const struct sockaddr *sdl0,	/* sockaddr_dl (= proxy NA) or NULL */
+	const void *dlladdr)	/* send it there without a route, or NULL */
 {
 	struct mbuf *m;
 	struct ip6_hdr *ip6;
@@ -975,14 +1056,25 @@ nd6_na_output(
 	ip6->ip6_dst = daddr6;
 	sockaddr_in6_init(&u.dst6, &daddr6, 0, 0, 0);
 	dst = &u.dst;
-	if (rtcache_setdst(&ro, dst) != 0)
-		goto bad;
 
-	/*
-	 * Select a source whose scope is the same as that of the dest.
-	 */
-	error = in6_selectsrc(satosin6(dst), NULL, NULL, &ro, NULL, NULL, NULL,
-	    &ip6->ip6_src);
+	if (dlladdr != NULL) {
+		/*
+		 * The routing table knows the way to the destination by a
+		 * router if at all, and its choice of a source may be of
+		 * another interface.  The target is an address of this one,
+		 * and in the prefix that the receiver takes for on-link.
+		 */
+		error = nd6_na_direct_src(ifp, taddr6, &ip6->ip6_src);
+	} else {
+		if (rtcache_setdst(&ro, dst) != 0)
+			goto bad;
+
+		/*
+		 * Select a source whose scope is the same as that of the dest.
+		 */
+		error = in6_selectsrc(satosin6(dst), NULL, NULL, &ro, NULL,
+		    NULL, NULL, &ip6->ip6_src);
+	}
 	if (error != 0) {
 		char ip6buf[INET6_ADDRSTRLEN];
 		nd6log(LOG_DEBUG, "source can't be "
@@ -1040,7 +1132,10 @@ nd6_na_output(
 	nd_na->nd_na_cksum =
 	    in6_cksum(m, IPPROTO_ICMPV6, sizeof(struct ip6_hdr), icmp6len);
 
-	ip6_output(m, NULL, NULL, 0, &im6o, NULL, NULL);
+	if (dlladdr != NULL)
+		ip6_output_lladdr(m, ifp, dlladdr);
+	else
+		ip6_output(m, NULL, NULL, 0, &im6o, NULL, NULL);
 
 	icmp6_ifstat_inc(ifp, ifs6_out_msg);
 	icmp6_ifstat_inc(ifp, ifs6_out_neighboradvert);

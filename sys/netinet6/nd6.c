@@ -935,7 +935,7 @@ nd6_rtrequest(int req, struct rtentry *rt, const struct rt_addrinfo *info)
 #if 0
 		    | (ip6_forwarding ? ND_NA_FLAG_ROUTER : 0)
 #endif
-		    , 1, NULL);
+		    , 1, NULL, NULL);
 		return;
 	}
 
@@ -1040,7 +1040,7 @@ nd6_rtrequest(int req, struct rtentry *rt, const struct rt_addrinfo *info)
 			      &satocsin6(rt_getkey(rt))->sin6_addr,
 			      &satocsin6(rt_getkey(rt))->sin6_addr,
 			      ip6_forwarding ? ND_NA_FLAG_ROUTER : 0,
-			      1, NULL);
+			      1, NULL, NULL);
 #endif
 
 		if ((ifp->if_flags & (IFF_POINTOPOINT | IFF_LOOPBACK)) == 0) {

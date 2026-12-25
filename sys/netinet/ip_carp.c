@@ -1296,7 +1296,7 @@ carp_send_na(struct carp_softc *sc)
 
 		in6 = &ifatoia6(ifa)->ia_addr.sin6_addr;
 		nd6_na_output(sc->sc_carpdev, &mcast, in6,
-		    ND_NA_FLAG_OVERRIDE, 1, NULL);
+		    ND_NA_FLAG_OVERRIDE, 1, NULL, NULL);
 
 		s = pserialize_read_enter();
 		ifa_release(ifa, &psref);

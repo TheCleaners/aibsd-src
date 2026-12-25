@@ -477,9 +477,6 @@ If the root over IPv6 can not be mounted, the kernel tries IPv4.
 An address from DHCPv6 says nothing about the prefix on the link or about
 a router.
 Both come from router advertisements.
-The prefix that the server's own address is in should be announced as
-on-link: if it is not, the client does not answer when the server looks
-for it.
 On a link that has an IPv6 router nothing has to be added for this, and
 no other machine should send advertisements: every host on the link
 listens to them, and could lose its default route or get a wrong one.

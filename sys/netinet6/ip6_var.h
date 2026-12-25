@@ -316,6 +316,7 @@ void	ip6_forward(struct mbuf *, int, struct ifnet *);
 
 void	ip6_mloopback(struct ifnet *, struct mbuf *,
 	              const struct sockaddr_in6 *);
+int	ip6_output_lladdr(struct mbuf *, struct ifnet *, const void *);
 int	ip6_output(struct mbuf *, struct ip6_pktopts *, struct route *, int,
 	    struct ip6_moptions *, struct inpcb *, struct ifnet **);
 int	ip6_if_output(struct ifnet * const, struct ifnet * const,

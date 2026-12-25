@@ -82,6 +82,7 @@ __KERNEL_RCSID(0, "$NetBSD: ip6_output.c,v 1.235 2024/04/19 00:55:35 riastradh E
 #include <sys/kauth.h>
 
 #include <net/if.h>
+#include <net/if_ether.h>
 #include <net/route.h>
 #include <net/pfil.h>
 
@@ -3323,6 +3324,91 @@ ip6_optlen(struct inpcb *inp)
 	len += elen(in6p_outputopts(inp)->ip6po_dest2);
 	return len;
 #undef elen
+}
+
+/*
+ * Send a packet of our own to a link-layer address on an Ethernet
+ * interface, without a look at the routing table or the neighbor cache:
+ * for an answer to somebody who is on the link, but whom we would reach
+ * by a router.
+ *
+ * The packet is complete, has no extension headers and fits the MTU.  It
+ * passes the same checks as in ip6_output().  The one difference: if the
+ * policy asks for IPsec, the packet is dropped, for IPsec would send its
+ * result by way of the routing table.
+ */
+int
+ip6_output_lladdr(struct mbuf *m, struct ifnet *ifp, const void *lladdr)
+{
+	struct ip6_hdr *ip6 = mtod(m, struct ip6_hdr *);
+	struct ether_header *eh;
+	struct sockaddr dst;
+	int error;
+
+	KASSERT(ifp->if_addrlen == ETHER_ADDR_LEN);
+	CTASSERT(sizeof(dst.sa_data) >= sizeof(*eh));
+
+	M_CSUM_DATA_IPv6_SET(m->m_pkthdr.csum_data, sizeof(struct ip6_hdr));
+
+#ifdef IPSEC
+	if (ipsec_used) {
+		struct secpolicy *sp;
+		int needipsec = 0;
+
+		sp = ipsec6_check_policy(m, NULL, 0, &needipsec, &error);
+		if (sp != NULL)
+			KEY_SP_UNREF(&sp);
+		if (error != 0 || needipsec) {
+			/* -EINVAL: to be dropped without telling. */
+			if (error == -EINVAL)
+				error = 0;
+			else if (error == 0)
+				error = EACCES;
+			IP6_STATINC(IP6_STAT_IPSECDROP_OUT);
+			goto drop;
+		}
+	}
+#endif
+
+	IP6_STATINC(IP6_STAT_LOCALOUT);
+	in6_ifstat_inc(ifp, ifs6_out_request);
+
+	/* Ensure we only send from a valid address. */
+	error = ip6_ifaddrvalid(&ip6->ip6_src, &ip6->ip6_dst);
+	if (error != 0) {
+		IP6_STATINC(IP6_STAT_ODROPPED);
+		in6_ifstat_inc(ifp, ifs6_out_discard);
+		error = error == 1 ? 0 : EADDRNOTAVAIL;
+		goto drop;
+	}
+
+	m->m_flags &= ~(M_BCAST | M_MCAST);
+	in6_clearscope(&ip6->ip6_src);
+	in6_clearscope(&ip6->ip6_dst);
+
+	error = pfil_run_hooks(inet6_pfil_hook, &m, ifp, PFIL_OUT);
+	if (error != 0 || m == NULL) {
+		IP6_STATINC(IP6_STAT_PFILDROP_OUT);
+		return error;
+	}
+
+	/* discard the packet if IPv6 operation is disabled on the interface */
+	if ((ND_IFINFO(ifp)->flags & ND6_IFF_IFDISABLED)) {
+		error = ENETDOWN;
+		goto drop;
+	}
+
+	memset(&dst, 0, sizeof(dst));
+	dst.sa_len = sizeof(dst);
+	dst.sa_family = AF_UNSPEC;
+	eh = (struct ether_header *)dst.sa_data;
+	memcpy(eh->ether_dhost, lladdr, sizeof(eh->ether_dhost));
+	eh->ether_type = htons(ETHERTYPE_IPV6);
+	return if_output_lock(ifp, ifp, m, &dst, NULL);
+
+drop:
+	m_freem(m);
+	return error;
 }
 
 /*
