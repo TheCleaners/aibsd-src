@@ -360,6 +360,109 @@ no_kernel_sysvmsg(void)
 	return 0;
 }
 
+/*
+ * Fill what all message queues share with messages in one queue, let a
+ * child wait to send to another, empty one, and make room again.
+ */
+ATF_TC(msgsnd_shared);
+ATF_TC_HEAD(msgsnd_shared, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "msgsnd(2) waits for room that "
+	    "another queue gives back");
+	atf_tc_set_md_var(tc, "timeout", "30");
+	/* No other test can send messages meanwhile. */
+	atf_tc_set_md_var(tc, "is.exclusive", "true");
+}
+
+static int shared_full = -1, shared_empty = -1;
+
+static void
+shared_remove(void)
+{
+
+	if (shared_full != -1)
+		(void)msgctl(shared_full, IPC_RMID, NULL);
+	if (shared_empty != -1)
+		(void)msgctl(shared_empty, IPC_RMID, NULL);
+}
+
+static void
+shared_alarm(int sig)
+{
+
+	shared_remove();
+	_exit(EXIT_FAILURE);
+}
+
+ATF_TC_BODY(msgsnd_shared, tc)
+{
+	struct msg msg = { MSG_MTYPE_1, { 'a', 'b', 'c' } };
+	struct msqid_ds ds;
+	int n, status;
+	pid_t pid, w;
+
+	ATF_REQUIRE_MSG(signal(SIGALRM, shared_alarm) != SIG_ERR,
+	    "%s", strerror(errno));
+	(void)alarm(20);
+
+	if ((shared_full = msgget(IPC_PRIVATE, IPC_CREAT | 0600)) == -1 ||
+	    (shared_empty = msgget(IPC_PRIVATE, IPC_CREAT | 0600)) == -1) {
+		n = errno;
+		shared_remove();
+		atf_tc_fail("msgget: %s", strerror(n));
+	}
+	for (n = 0; msgsnd(shared_full, &msg, sizeof(msg.buf),
+	    IPC_NOWAIT) == 0; n++)
+		continue;
+	if (errno != EAGAIN || n == 0) {
+		n = errno;
+		shared_remove();
+		atf_tc_fail("msgsnd: %s", strerror(n));
+	}
+	/* Was it the queue itself that was full? */
+	if (msgsnd(shared_empty, &msg, sizeof(msg.buf), IPC_NOWAIT) == 0) {
+		shared_remove();
+		atf_tc_skip("one queue can't fill what all of them share");
+	}
+
+	if ((pid = fork()) == 0) {
+		_exit(msgsnd(shared_empty, &msg, sizeof(msg.buf), 0) == 0 ?
+		    0 : errno);
+	}
+	(void)sleep(1);
+	w = waitpid(pid, &status, WNOHANG);
+	if (w != 0) {
+		shared_remove();
+		atf_tc_fail("the child didn't wait: %d, status %#x", (int)w,
+		    status);
+	}
+
+	/* Room for one message. */
+	if (msgrcv(shared_full, &msg, sizeof(msg.buf), 0, IPC_NOWAIT) !=
+	    sizeof(msg.buf)) {
+		n = errno;
+		shared_remove();
+		atf_tc_fail("msgrcv: %s", strerror(n));
+	}
+	for (n = 0; n < 50; n++) {
+		if ((w = waitpid(pid, &status, WNOHANG)) != 0)
+			break;
+		(void)usleep(100000);
+	}
+	if (w == 0) {
+		(void)kill(pid, SIGKILL);
+		(void)waitpid(pid, NULL, 0);
+	}
+	memset(&ds, 0, sizeof(ds));
+	(void)msgctl(shared_empty, IPC_STAT, &ds);
+	shared_remove();
+	ATF_REQUIRE_MSG(w == pid, "the sender sleeps although there is room");
+	ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "status %#x", status);
+	ATF_CHECK_EQ_MSG(ds.msg_qnum, 1, "%ju messages",
+	    (uintmax_t)ds.msg_qnum);
+}
+
 ATF_TC(msgsnd_query);
 ATF_TC_HEAD(msgsnd_query, tc)
 {
@@ -381,6 +484,7 @@ ATF_TP_ADD_TCS(tp)
 		ATF_TP_ADD_TC(tp, msgsnd_err);
 		ATF_TP_ADD_TC(tp, msgsnd_nonblock);
 		ATF_TP_ADD_TC(tp, msgsnd_perm);
+	ATF_TP_ADD_TC(tp, msgsnd_shared);
 	}
 
 	return atf_no_error();

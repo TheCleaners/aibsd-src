@@ -84,6 +84,7 @@ kmsq_t	*msqs;				/* MSGMNI msqid_ds struct's */
 kmutex_t msgmutex;			/* subsystem lock */
 
 static u_int	msg_waiters = 0;	/* total number of msgrcv waiters */
+static u_int	msg_pool_waiters;	/* those for what all queues share */
 static bool	msg_realloc_state;
 static kcondvar_t msg_realloc_cv;
 
@@ -439,6 +440,15 @@ msg_freehdr(struct __msg *msghdr)
 	KASSERT(msghdr->msg_spot == -1);
 	msghdr->msg_next = free_msghdrs;
 	free_msghdrs = msghdr;
+
+	/*
+	 * Headers and segments are for all queues: somebody may wait for
+	 * them to send to another queue than the one this message was in.
+	 */
+	if (__predict_false(msg_pool_waiters != 0)) {
+		for (int i = 0; i < msginfo.msgmni; i++)
+			cv_broadcast(&msqs[i].msq_cv);
+	}
 }
 
 int
@@ -757,6 +767,7 @@ restart:
 	    (long long)msgsz, msginfo.msgssz, segs_needed));
 	for (;;) {
 		int need_more_resources = 0;
+		bool pool_short = false;
 
 		/*
 		 * check msgsz [cannot be negative since it is unsigned]
@@ -780,10 +791,12 @@ restart:
 		if (segs_needed > nfree_msgmaps) {
 			MSG_PRINTF(("segs_needed > nfree_msgmaps\n"));
 			need_more_resources = 1;
+			pool_short = true;
 		}
 		if (free_msghdrs == NULL) {
 			MSG_PRINTF(("no more msghdrs\n"));
 			need_more_resources = 1;
+			pool_short = true;
 		}
 
 		if (need_more_resources) {
@@ -808,9 +821,13 @@ restart:
 			}
 
 			msg_waiters++;
+			if (pool_short)
+				msg_pool_waiters++;
 			MSG_PRINTF(("goodnight\n"));
 			error = cv_wait_sig(&msq->msq_cv, &msgmutex);
 			MSG_PRINTF(("good morning, error=%d\n", error));
+			if (pool_short)
+				msg_pool_waiters--;
 			msg_waiters--;
 
 			if (we_own_it)
@@ -829,6 +846,9 @@ restart:
 			if (error != 0) {
 				MSG_PRINTF(("msgsnd: interrupted system "
 				    "call\n"));
+				/* Others waited for us to go first. */
+				if (we_own_it)
+					cv_broadcast(&msq->msq_cv);
 				error = EINTR;
 				goto unlock;
 			}
@@ -837,7 +857,8 @@ restart:
 			 * Make sure that the msq queue still exists
 			 */
 
-			if (msqptr->msg_qbytes == 0) {
+			if (msqptr->msg_qbytes == 0 ||
+			    msqptr->msg_perm._seq != IPCID_TO_SEQ(msqidr)) {
 				MSG_PRINTF(("msqid deleted\n"));
 				error = EIDRM;
 				goto unlock;
