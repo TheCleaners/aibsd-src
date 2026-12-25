@@ -335,13 +335,18 @@ intr_call_on(struct cpu_info *ci, xcfunc_t func, void *arg1, void *arg2)
 }
 
 /*
- * Whether interrupts of devices may be sent to a CPU.
+ * Whether interrupts of devices may be sent to a CPU.  In the address of
+ * a message, and in the redirection table of an IOAPIC, there are eight
+ * bits for the ID of the local APIC, and one with all bits set means all
+ * CPUs.  To reach the others takes the remapping of interrupts, which we
+ * do not do.
  */
 static bool
 intr_cpu_ok(const struct cpu_info *ci)
 {
 
-	return (SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0;
+	return (SPC_FLAGS(&ci->ci_schedstate) & SPCF_NOINTR) == 0 &&
+	    ci->ci_cpuid < 0xff;
 }
 
 /*
