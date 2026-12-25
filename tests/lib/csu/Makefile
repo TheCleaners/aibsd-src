@@ -25,10 +25,14 @@ SRCS.h_initfini3=	h_initfini3.cxx h_initfini_common.cxx \
 LDADD.h_initfini3+=	-Wl,-rpath,${TESTSDIR}
 
 PROGS+=			h_ifunc_static h_initfini_array h_preinit_array
+PROGS+=			h_init_order h_init_order_sta
 SRCS.h_ifunc_static=	h_ifunc_static.c
 SRCS.h_initfini_array=	h_initfini_array.c
 SRCS.h_preinit_array=	h_preinit_array.c
+SRCS.h_init_order=	h_init_order.c
+SRCS.h_init_order_sta=	h_init_order.c
 LDSTATIC.h_ifunc_static=-static
+LDSTATIC.h_init_order_sta=-static
 
 TESTS_SH+=		t_hello
 

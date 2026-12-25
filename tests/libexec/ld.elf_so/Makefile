@@ -11,6 +11,7 @@ SUBDIR+=	helper_args
 SUBDIR+=	helper_atexit_dso
 SUBDIR+=	helper_dso1
 SUBDIR+=	helper_dso3
+SUBDIR+=	helper_fini_order
 SUBDIR+=	helper_recurdso
 SUBDIR+=	.WAIT
 SUBDIR+=	helper_dso2
@@ -55,6 +56,7 @@ TESTS_C+=	t_dlsym_canonical
 TESTS_C+=	t_dlsym_canonical_nopie
 TESTS_C+=	t_dlsym_next
 TESTS_C+=	t_dlvsym
+TESTS_C+=	t_fini_order
 TESTS_C+=	t_hash
 TESTS_C+=	t_ifunc
 TESTS_C+=	t_ifunc_norelro
@@ -108,6 +110,7 @@ NEXTSDIR!=		cd ${.CURDIR}/helper_next_strong && ${PRINTOBJDIR}
 LDADD.t_dlsym_next=	-Wl,-rpath,${TESTSDIR} \
 			-L${NEXTWDIR} -lh_helper_next_weak \
 			-L${NEXTSDIR} -lh_helper_next_strong
+LDADD.t_fini_order=	-Wl,-rpath,${TESTSDIR} -Wl,--export-dynamic
 LDADD.t_dlvsym=		-Wl,-rpath,${TESTSDIR}/h_helper_symver_dso2
 .for t in t_ifunc t_ifunc_now t_ifunc_norelro t_ifunc_norelro_now
 LDADD.${t}+=		-Wl,-rpath,${TESTSDIR} -lutil

@@ -480,6 +480,29 @@ _rtld_call_fini_function(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 	if (obj->fini_arraysz == 0 && (obj->fini == NULL || obj->fini_called))
 		return;
 
+#ifdef HAVE_INITFINI_ARRAY
+	/*
+	 * First the fini_array, if it exists, from end to start: the
+	 * order opposite to that of the init_array, as the ELF
+	 * specification says, so that what was set up last goes first.
+	 * This needs to be restartable, so decrement the size each time
+	 * through the loop.
+	 *
+	 * Paranoia: avoid touching obj if the generation has changed.
+	 * The caller then starts over, and gets here again.
+	 */
+	while (obj->fini_arraysz > 0) {
+		fptr_t fini = obj->fini_array[--obj->fini_arraysz];
+		dbg (("calling fini array function %s at %p%s", obj->path,
+		    (void *)fini,
+		    obj->z_initfirst ? " (DF_1_INITFIRST)" : ""));
+		_rtld_call_initfini_function(fini, mask);
+		if (__predict_false(_rtld_objgen != cur_objgen))
+			return;
+	}
+#endif /* HAVE_INITFINI_ARRAY */
+
+	/* Then DT_FINI, which matches DT_INIT, the first to run. */
 	if (obj->fini != NULL && !obj->fini_called) {
 		dbg (("calling fini function %s at %p%s", obj->path,
 		    (void *)obj->fini,
@@ -487,25 +510,6 @@ _rtld_call_fini_function(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		obj->fini_called = 1;
 		_rtld_call_initfini_function(obj->fini, mask);
 	}
-#ifdef HAVE_INITFINI_ARRAY
-	/*
-	 * Now process the fini_array if it exists.  Simply go from
-	 * start to end.  We need to make restartable so just advance
-	 * the array pointer and decrement the size each time through
-	 * the loop.
-	 *
-	 * Paranoia: avoid touching obj if the generation has changed.
-	 */
-	while (__predict_true(_rtld_objgen == cur_objgen) &&
-	    obj->fini_arraysz > 0) {
-		fptr_t fini = *obj->fini_array++;
-		obj->fini_arraysz--;
-		dbg (("calling fini array function %s at %p%s", obj->path,
-		    (void *)fini,
-		    obj->z_initfirst ? " (DF_1_INITFIRST)" : ""));
-		_rtld_call_initfini_function(fini, mask);
-	}
-#endif /* HAVE_INITFINI_ARRAY */
 }
 
 static void

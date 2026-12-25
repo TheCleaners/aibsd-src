@@ -124,8 +124,9 @@ _initarray(void)
 static void
 _finiarray(void)
 {
-	for (const fptr_t *f = __fini_array_start; f < __fini_array_end; f++) {
-		(*f)();
+	/* The order opposite to that of the init_array. */
+	for (const fptr_t *f = __fini_array_end; f > __fini_array_start;) {
+		(*(*--f))();
 	}
 }
 
@@ -459,13 +460,17 @@ ___start(void (*cleanup)(void),			/* from shared loader */
 	monstartup((u_long)&__eprol, (u_long)&__etext);
 #endif
 
-	atexit(_finiarray);
-	_initarray();
-
+	/*
+	 * _init() comes before the init_array, and _fini() after the
+	 * fini_array: atexit(3) calls the last registered first.
+	 */
 #ifndef HAVE_INITFINI_ARRAY
 	atexit(_fini);
 	_init();
 #endif
+
+	atexit(_finiarray);
+	_initarray();
 
 	exit(main(ps_strings->ps_nargvstr, ps_strings->ps_argvstr, environ));
 }

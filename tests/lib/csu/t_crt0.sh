@@ -95,6 +95,20 @@ EOF
 	atf_check -o file:expout -x "env LD_PRELOAD=$(atf_get_srcdir)/h_initfini3_dso.so $(atf_get_srcdir)/h_initfini1"
 }
 
+atf_test_case order
+order_head()
+{
+	atf_set "descr" "Checks that destructors run in the order opposite" \
+	    "to constructors, after the functions registered with atexit"
+}
+order_body()
+{
+	printf 'abcmxCBA' >expout
+
+	atf_check -o file:expout "$(atf_get_srcdir)/h_init_order"
+	atf_check -o file:expout "$(atf_get_srcdir)/h_init_order_sta"
+}
+
 atf_test_case initfini_array
 initfini_array_head()
 {
@@ -139,6 +153,7 @@ atf_init_test_cases()
 	atf_add_test_case initfini2
 	atf_add_test_case initfini3
 	atf_add_test_case initfini4
+	atf_add_test_case order
 	atf_add_test_case initfini_array
 	atf_add_test_case preinit_array
 	atf_add_test_case preinit_array_stapie
