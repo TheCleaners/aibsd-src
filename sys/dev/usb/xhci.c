@@ -445,6 +445,7 @@ static usbd_status xhci_stop_endpoint_cmd(struct xhci_softc *,
     struct xhci_slot *, u_int, uint32_t);
 static usbd_status xhci_stop_endpoint(struct usbd_pipe *);
 
+static int xhci_hc_reset(struct xhci_softc * const);
 static void xhci_host_dequeue(struct xhci_ring * const);
 static usbd_status xhci_set_dequeue(struct usbd_pipe *, u_int *);
 
@@ -915,7 +916,7 @@ xhci_childdet(device_t self, device_t child)
 int
 xhci_detach(struct xhci_softc *sc, int flags)
 {
-	int rv = 0;
+	int i, rv = 0;
 
 	if (sc->sc_child2 != NULL) {
 		rv = config_detach(sc->sc_child2, flags);
@@ -936,7 +937,21 @@ xhci_detach(struct xhci_softc *sc, int flags)
 	/* verify: */
 	xhci_rt_write_4(sc, XHCI_IMAN(0), 0);
 	xhci_op_write_4(sc, XHCI_USBCMD, 0);
-	/* do we need to wait for stop? */
+
+	/*
+	 * The controller may use the rings and contexts until it has
+	 * halted, within 16 ms (5.4.1).  If it is gone, this reads as
+	 * all ones.
+	 */
+	for (i = 0; i < XHCI_WAIT_HCH; i++) {
+		if (xhci_op_read_4(sc, XHCI_USBSTS) & XHCI_STS_HCH)
+			break;
+		usb_delay_ms(&sc->sc_bus, 1);
+	}
+	if (i >= XHCI_WAIT_HCH) {
+		aprint_error_dev(sc->sc_dev, "halt timeout, resetting\n");
+		(void)xhci_hc_reset(sc);
+	}
 
 	xhci_op_write_8(sc, XHCI_CRCR, 0);
 	xhci_ring_free(sc, &sc->sc_cr);

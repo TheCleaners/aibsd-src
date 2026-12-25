@@ -132,6 +132,7 @@
 
 #define	XHCI_WAIT_CNR		100		/* in 1ms */
 #define	XHCI_WAIT_HCRST		100		/* in 1ms */
+#define	XHCI_WAIT_HCH		100		/* in 1ms */
 #define	XHCI_WAIT_RSS		100		/* in 1ms */
 #define	XHCI_WAIT_SSS		100		/* in 1ms */
 #define	XHCI_WAIT_PLS_U0	100		/* in 1ms */
