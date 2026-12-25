@@ -36,6 +36,7 @@
  * around the destination alone.
  */
 
+#include <sys/param.h>
 #include <sys/mman.h>
 
 #include <atf-c.h>
@@ -46,13 +47,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 /* ATF_REQUIRE_EQ as an expression */
 #define	ATF_REQUIRE_EQ_FN(a, b)	same((a) == (b), #a)
 
 #define	ROUNDS	50000
-#define	SPACE	(2 * pagesize)
+#define	SPACE	(4 * pagesize)
 
 static size_t pagesize;
 static uint64_t seed;
@@ -81,16 +83,17 @@ sign(int x)
 	return (x > 0) - (x < 0);
 }
 
-/* Two pages between two that cannot be touched. */
+/* Four pages between two that cannot be touched. */
 static char *
 region(void)
 {
-	char *p = mmap(NULL, 4 * pagesize, PROT_READ | PROT_WRITE,
+	char *p = mmap(NULL, SPACE + 2 * pagesize, PROT_READ | PROT_WRITE,
 	    MAP_PRIVATE | MAP_ANON, -1, 0);
 
 	ATF_REQUIRE(p != MAP_FAILED);
 	ATF_REQUIRE(mprotect(p, pagesize, PROT_NONE) == 0);
-	ATF_REQUIRE(mprotect(p + 3 * pagesize, pagesize, PROT_NONE) == 0);
+	ATF_REQUIRE(mprotect(p + pagesize + SPACE, pagesize,
+	    PROT_NONE) == 0);
 	return p + pagesize;
 }
 
@@ -105,7 +108,7 @@ place(char *space, size_t n)
 	case 1:
 		return space + rnd(64);
 	default:
-		return space + pagesize - rnd((uint32_t)n + 1);
+		return space + 2 * pagesize - rnd((uint32_t)n + 1);
 	}
 }
 
@@ -365,6 +368,109 @@ counter(void *arg)
 	return NULL;
 }
 
+/* Lengths around every size a version may treat on its own. */
+static size_t
+block(void)
+{
+
+	switch (rnd(8)) {
+	case 0:
+		return rnd((uint32_t)pagesize * 3 / 2);
+	case 1:
+		return rnd(700);
+	default:
+		return rnd(140);
+	}
+}
+
+/*
+ * memcpy, memmove, bcopy, memset and bzero: apart, overlapping either way,
+ * aligned alike and not, next to unmapped pages.
+ */
+ATF_TC_WITHOUT_HEAD(memory);
+ATF_TC_BODY(memory, tc)
+{
+	void *(*volatile copy)(void *, const void *, size_t) = memcpy;
+	void *(*volatile move)(void *, const void *, size_t) = memmove;
+	void *(*volatile set)(void *, int, size_t) = memset;
+	void (*volatile bmove)(const void *, void *, size_t) = bcopy;
+	void (*volatile zero)(void *, size_t) = bzero;
+	start();
+	char *sspace = region(), *dspace = region();
+	unsigned char *was = malloc(SPACE), *is;
+
+	ATF_REQUIRE(was != NULL);
+	for (size_t i = 0; i < SPACE; i++)
+		sspace[i] = dspace[i] = (char)rnd(256);
+
+	for (unsigned r = 0; r < ROUNDS; r++) {
+		const size_t n = block();
+		const unsigned what = rnd(5);
+		const bool overlap = what <= 1 && rnd(2);
+		char *d = place(dspace, n), *s;
+		const int c = (int)rnd(1000) - 500;
+		size_t at = d - dspace;
+
+		if (overlap) {
+			size_t far = rnd(rnd(4) ? 200 : (uint32_t)n + 1);
+
+			/* Processors compare the offsets in a page. */
+			if (n > pagesize / 2 && rnd(2))
+				far = pagesize - 128 + rnd(256);
+
+			if (rnd(2))
+				s = d + MIN(far, SPACE - n - at);
+			else
+				s = d - MIN(far, at);
+		} else {
+			s = place(sspace, n);
+			/* Aligned alike, for the versions that care. */
+			if (rnd(4) == 0 && ((at ^ (s - sspace)) & 63) != 0 &&
+			    SPACE - n >= 64)
+				s = sspace + (at & 63) %
+				    (SPACE - n - 63);
+		}
+
+		/* The model, a byte at a time. */
+		for (size_t i = 0; i < SPACE; i++) {
+			const volatile unsigned char *p =
+			    (unsigned char *)dspace + i;
+
+			if (i < at || i >= at + n)
+				was[i] = *p;
+			else if (what <= 2)
+				was[i] = (unsigned char)s[i - at];
+			else
+				was[i] = what == 3 ? (unsigned char)c : 0;
+		}
+		switch (what) {
+		case 0:
+			ATF_REQUIRE(move(d, s, n) == d);
+			break;
+		case 1:
+			bmove(s, d, n);
+			break;
+		case 2:
+			ATF_REQUIRE(copy(d, s, n) == d);
+			break;
+		case 3:
+			ATF_REQUIRE(set(d, c, n) == d);
+			break;
+		case 4:
+			zero(d, n);
+			break;
+		}
+		is = (unsigned char *)dspace;
+		for (size_t i = 0; i < SPACE; i++)
+			ATF_REQUIRE_MSG(is[i] == was[i], "function %u, "
+			    "%zu bytes to %zu, %sfrom %td: byte %zu is %#x, "
+			    "not %#x", what, n, at, overlap ? "overlapping "
+			    : "", overlap ? s - dspace : s - sspace, i,
+			    is[i], was[i]);
+	}
+	free(was);
+}
+
 ATF_TC_WITHOUT_HEAD(neighbour);
 ATF_TC_BODY(neighbour, tc)
 {
@@ -411,6 +517,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, compare);
 	ATF_TP_ADD_TC(tp, span);
 	ATF_TP_ADD_TC(tp, copy);
+	ATF_TP_ADD_TC(tp, memory);
 	ATF_TP_ADD_TC(tp, neighbour);
 	return atf_no_error();
 }

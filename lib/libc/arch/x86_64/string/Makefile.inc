@@ -1,8 +1,8 @@
 #	$NetBSD: Makefile.inc,v 1.7 2020/01/27 22:08:08 ad Exp $
 
 # objects built from assembler sources
-SRCS+=	bcopy.S ffs.S memcpy.S memmove.S memset.S swab.S
-NO_SRCS+= bzero.c
+SRCS+=	ffs.S swab.S
+NO_SRCS+= bzero.c memcpy.c		# in memset_simd.c, memmove_simd.c
 
 # The SSE2 versions from FreeBSD (simd/, unmodified; amd64_archlevel.h there
 # explains).  The integer ones in common/lib/libc/arch/x86_64/string and
@@ -10,9 +10,17 @@ NO_SRCS+= bzero.c
 # touch the vector registers.
 SIMD_STRING=	bcmp memccpy memchr memcmp memrchr stpcpy stpncpy strcat \
 		strchrnul strcmp strcspn strlcpy strlen strncmp strrchr strspn
-SIMD_STRING_C=	strcpy strchr strlcat strncat strncpy strnlen
+SIMD_STRING_C=	bcopy memmove memset strcpy strchr strlcat strncat strncpy \
+		strnlen
 
 SIMD_STRINGDIR:=	${.PARSEDIR}/simd
+
+# Or the compiler makes a call of memset out of memset.
+.for f in memmove memset
+COPTS.${f}_simd.c+=	-fno-builtin -momit-leaf-frame-pointer \
+			${${ACTIVE_CC} == "gcc":? \
+			    -fno-tree-loop-distribute-patterns :}
+.endfor
 
 CPPFLAGS.strcspn_simd.S+=	-DARCHLEVEL_NO_BASELINE
 CPPFLAGS.strspn_simd.S+=	-DARCHLEVEL_NO_BASELINE
