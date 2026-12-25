@@ -418,7 +418,7 @@ restart:
 				continue;
 
 			nobj = needed->obj;
-			if (nobj->z_nodelete && !obj->ref_nodel) {
+			if (nobj->z_nodelete && !nobj->ref_nodel) {
 				dbg(("obj %s nodelete", nobj->path));
 				_rtld_ref_dag(nobj);
 				nobj->ref_nodel = true;

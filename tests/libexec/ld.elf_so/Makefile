@@ -9,14 +9,17 @@ NOMAN=		# defined
 
 SUBDIR+=	helper_args
 SUBDIR+=	helper_atexit_dso
+SUBDIR+=	helper_cycle_a
 SUBDIR+=	helper_dso1
 SUBDIR+=	helper_dso3
 SUBDIR+=	helper_fini_order
 SUBDIR+=	helper_recurdso
 SUBDIR+=	.WAIT
+SUBDIR+=	helper_cycle_b
 SUBDIR+=	helper_dso2
 SUBDIR+=	helper_recurdso2
 SUBDIR+=	.WAIT
+SUBDIR+=	helper_cycle_user
 SUBDIR+=	helper_ifunc_dso
 SUBDIR+=	helper_next_strong
 SUBDIR+=	helper_next_weak
@@ -45,6 +48,8 @@ SUBDIR+=	helper_use_static
 
 TESTSDIR=	${TESTSBASE}/libexec/ld.elf_so
 
+TESTS_C+=	t_cycle
+TESTS_C+=	t_cycle_startup
 TESTS_C+=	t_dladdr
 TESTS_C+=	t_dlclose_atexit
 TESTS_C+=	t_dlclose_thread
@@ -110,6 +115,17 @@ NEXTSDIR!=		cd ${.CURDIR}/helper_next_strong && ${PRINTOBJDIR}
 LDADD.t_dlsym_next=	-Wl,-rpath,${TESTSDIR} \
 			-L${NEXTWDIR} -lh_helper_next_weak \
 			-L${NEXTSDIR} -lh_helper_next_strong
+# The same test, with the libraries that need each other there from the
+# start.
+SRCS.t_cycle_startup=	t_cycle_startup.c
+BUILDSYMLINKS+=		t_cycle.c t_cycle_startup.c
+CPPFLAGS.t_cycle_startup.c+=	-DSTARTUP
+CYCLEADIR!=		cd ${.CURDIR}/helper_cycle_a && ${PRINTOBJDIR}
+CYCLEBDIR!=		cd ${.CURDIR}/helper_cycle_b && ${PRINTOBJDIR}
+LDADD.t_cycle=		-Wl,-rpath,${TESTSDIR}
+LDADD.t_cycle_startup=	-Wl,-rpath,${TESTSDIR} \
+			-L${CYCLEADIR} -lh_helper_cycle_a \
+			-L${CYCLEBDIR} -Wl,-rpath-link,${CYCLEBDIR}
 LDADD.t_fini_order=	-Wl,-rpath,${TESTSDIR} -Wl,--export-dynamic
 LDADD.t_dlvsym=		-Wl,-rpath,${TESTSDIR}/h_helper_symver_dso2
 .for t in t_ifunc t_ifunc_now t_ifunc_norelro t_ifunc_norelro_now

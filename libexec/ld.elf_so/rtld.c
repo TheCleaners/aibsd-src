@@ -1467,14 +1467,21 @@ _rtld_init_dag1(Obj_Entry *root, Obj_Entry *obj)
 		obj->relocstate = OBJRELOC_READY;
 	}
 
-	if (!obj->mainref) {
-		if (_rtld_objlist_find(&obj->dldags, root))
-			return;
-		dbg(("add %p (%s) to %p (%s) DAG", obj, obj->path, root,
-		    root->path));
-		_rtld_objlist_push_tail(&obj->dldags, root);
-		_rtld_objlist_push_tail(&root->dagmembers, obj);
-	}
+	/*
+	 * An object loaded at program startup is found through
+	 * _rtld_list_main, and so is everything it needs.  Going on
+	 * from here would never end if two of them need each other.
+	 */
+	if (obj->mainref)
+		return;
+
+	if (_rtld_objlist_find(&obj->dldags, root))
+		return;
+	dbg(("add %p (%s) to %p (%s) DAG", obj, obj->path, root,
+	    root->path));
+	_rtld_objlist_push_tail(&obj->dldags, root);
+	_rtld_objlist_push_tail(&root->dagmembers, obj);
+
 	for (needed = obj->needed; needed != NULL; needed = needed->next) {
 		if (needed->obj != NULL) {
 			assert(needed->obj->refcount > 0);
@@ -1623,10 +1630,15 @@ restart:
 	}
 }
 
+/*
+ * Take a reference to root that is never dropped.  Root holds what it
+ * needs, and that in turn what it needs, as long as it is referenced
+ * (see _rtld_unref_dag), so there is no need to walk the graph, which
+ * may have cycles.
+ */
 void
 _rtld_ref_dag(Obj_Entry *root)
 {
-	const Needed_Entry *needed;
 
 	assert(root);
 	assert(root->refcount > 0);
@@ -1635,11 +1647,6 @@ _rtld_ref_dag(Obj_Entry *root)
 
 	dbg(("incremented reference on \"%s\" (%d)", root->path,
 	    root->refcount));
-	for (needed = root->needed; needed != NULL;
-	     needed = needed->next) {
-		if (needed->obj != NULL)
-			_rtld_ref_dag(needed->obj);
-	}
 }
 
 static void
