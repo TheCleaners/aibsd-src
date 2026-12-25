@@ -1283,10 +1283,23 @@ ipv6nd_handlera(struct dhcpcd_ctx *ctx, const struct sockaddr_in6 *from,
 			 * available via the router. */
 			if (pi.nd_opt_pi_flags_reserved & ND_OPT_PI_FLAG_ONLINK)
 				flags |= IPV6_AF_ONLINK;
+			/* RFC 4862 5.5.3.d
+			 * No address from a prefix that doesn't leave room
+			 * for the interface identifier, which has 64 bits
+			 * (RFC 4291 2.5.1).  One of 128 bits is the address
+			 * of somebody else. */
 			if (pi.nd_opt_pi_flags_reserved & ND_OPT_PI_FLAG_AUTO &&
 			    rap->iface->options->options &
-				DHCPCD_IPV6RA_AUTOCONF)
-				flags |= IPV6_AF_AUTOCONF;
+				DHCPCD_IPV6RA_AUTOCONF) {
+				if (pi.nd_opt_pi_prefix_len == 64)
+					flags |= IPV6_AF_AUTOCONF;
+				else
+					logmessage(new_data ? LOG_WARNING :
+					    LOG_DEBUG,
+					    "%s: no address from a prefix"
+					    " of length %d", ifp->name,
+					    pi.nd_opt_pi_prefix_len);
+			}
 			if (pi.nd_opt_pi_flags_reserved & ND_OPT_PI_FLAG_ROUTER)
 				flags |= IPV6_AF_ROUTER;
 

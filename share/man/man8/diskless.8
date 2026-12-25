@@ -490,9 +490,19 @@ one.
 An address that the boot program or the kernel makes for itself is from
 the prefix nearest to the server's address.
 .Pp
-The address that the kernel sets does not expire.
+The address that the kernel sets does not expire, and is often good only
+for the local network.
 .Xr dhcpcd 8
-can run on the interface and adds its own.
+can run on the interface and adds its own, for example those that reach
+the Internet:
+.Bd -literal -offset indent
+dhcpcd=YES
+dhcpcd_flags="-6 xxN"
+.Ed
+.Pp
+It holds up the boot until it knows a name server, for at most 30 seconds.
+If router advertisements don't name one, add
+.Fl \-ipv6ra_fork .
 .Sh SERVER CONFIGURATION
 Before a client can bootstrap over the network,
 its server must be configured.

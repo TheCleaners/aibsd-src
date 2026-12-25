@@ -1599,7 +1599,8 @@ ipv6_newaddr(struct interface *ifp, const struct in6_addr *addr,
 	TAILQ_INIT(&ia->pd_pfxs);
 #endif
 
-	if (prefix_len == 128)
+	/* A prefix from an RA is never an address, however long it is. */
+	if (prefix_len == 128 && !(ia->flags & IPV6_AF_RAPFX))
 		goto makepfx;
 	else if (ia->flags & IPV6_AF_AUTOCONF) {
 		ia->prefix = *addr;
