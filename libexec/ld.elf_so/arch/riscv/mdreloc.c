@@ -114,7 +114,8 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 	const Obj_Entry *defobj = NULL;
 	unsigned long last_symnum = ULONG_MAX;
 
-	for (rela = obj->rela; rela < obj->relalim; rela++) {
+	for (rela = _rtld_relocate_relative(obj, R_TYPE(RELATIVE));
+	    rela < obj->relalim; rela++) {
 		Elf_Addr * const where =
 		    (Elf_Addr *)(obj->relocbase + rela->r_offset);
 		const Elf_Word r_type = ELF_R_TYPE(rela->r_info);

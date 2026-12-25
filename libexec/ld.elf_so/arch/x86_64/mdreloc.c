@@ -149,7 +149,8 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 	const Obj_Entry *defobj = NULL;
 	unsigned long last_symnum = ULONG_MAX;
 
-	for (rela = obj->rela; rela < obj->relalim; rela++) {
+	for (rela = _rtld_relocate_relative(obj, R_TYPE(RELATIVE));
+	    rela < obj->relalim; rela++) {
 		Elf64_Addr *where64;
 		Elf32_Addr *where32;
 		Elf64_Addr tmp64;

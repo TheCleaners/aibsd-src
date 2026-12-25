@@ -222,7 +222,9 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 	const Obj_Entry *defobj = NULL;
 	unsigned long last_symnum = ULONG_MAX;
 
-	for (const Elf_Rela *rela = obj->rela; rela < obj->relalim; rela++) {
+	for (const Elf_Rela *rela =
+	    _rtld_relocate_relative(obj, R_TYPE(RELATIVE));
+	    rela < obj->relalim; rela++) {
 		Elf_Addr        *where;
 		Elf_Addr	tmp;
 		unsigned long	symnum = ULONG_MAX;

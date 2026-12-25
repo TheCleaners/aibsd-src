@@ -345,6 +345,7 @@ typedef struct Struct_Obj_Entry {
 	/* PLT slots of indirect functions when bound now: likewise. */
 	size_t		ifunc_remaining_pltsym;
 #endif
+	const Elf_Rela	*relarest;	/* First after the relative ones, if set */
 	size_t		cxa_refcount;	/* For TLS destructors. */
 #ifdef __ARM_EABI__
 	void		*exidx_start;
@@ -517,6 +518,31 @@ Elf_Addr _rtld_resolve_ifunc(const Obj_Entry *, const Elf_Sym *);
 Elf_Addr _rtld_resolve_ifunc2(const Obj_Entry *, Elf_Addr);
 
 void _rtld_call_ifunc(Obj_Entry *, sigset_t *, u_int);
+
+#ifdef RTLD_LOADER
+/*
+ * Do the relative relocations that the table begins with: the linker
+ * sorts them to the front, and most of the entries are of this kind.
+ * Returns the first entry that is something else.  For machines where
+ * the type means *where = B + A.
+ *
+ * The old contents are not looked at.  They are never the same, and a
+ * page read before it is written to can cost a fault for each.
+ */
+static inline const Elf_Rela *
+_rtld_relocate_relative(Obj_Entry *obj, Elf_Word type)
+{
+	const Elf_Addr base = (Elf_Addr)obj->relocbase;
+	const Elf_Rela *rela;
+
+	for (rela = obj->rela; rela < obj->relalim; rela++) {
+		if (__predict_false(ELF_R_TYPE(rela->r_info) != type))
+			break;
+		*(Elf_Addr *)(base + rela->r_offset) = base + rela->r_addend;
+	}
+	return obj->relarest = rela;
+}
+#endif /* RTLD_LOADER */
 
 /*
  * The relocation types that store a symbol's address in data and so

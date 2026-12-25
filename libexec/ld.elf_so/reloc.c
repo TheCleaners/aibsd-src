@@ -162,8 +162,10 @@ _rtld_do_copy_relocations(const Obj_Entry *dstobj)
 		}
 	}
 	if (dstobj->rela != NULL) {
-		const Elf_Rela *rela;
-		for (rela = dstobj->rela; rela < dstobj->relalim; ++rela) {
+		const Elf_Rela *rela = dstobj->relarest;
+		if (rela == NULL)
+			rela = dstobj->rela;
+		for (; rela < dstobj->relalim; ++rela) {
 			if (ELF_R_TYPE(rela->r_info) == R_TYPE(COPY)) {
 				if (_rtld_do_copy_relocation(dstobj, rela) < 0)
 					return (-1);
@@ -260,18 +262,17 @@ _rtld_relocate_relr(Obj_Entry *obj)
 		 * Process every bitmap entry after the address.
 		 */
 		while (++relr < obj->relrlim && *relr & 1) {
-			unsigned i;
+			unsigned long bits;
 
 			/*
 			 * Process every set bit in the bitmap.  Note
-			 * that the first bit (i=0) is not processed
-			 * here -- it's just metadata to mark a bitmap
-			 * entry.
+			 * that the lowest bit is not processed here --
+			 * it's just metadata to mark a bitmap entry.
 			 */
-			for (i = 1; i < CHAR_BIT*sizeof(*relr); i++, where++) {
-				if (*relr & ((Elf_Relr)1 << i))
-					*where += (Elf_Addr)obj->relocbase;
-			}
+			for (bits = *relr >> 1; bits != 0; bits &= bits - 1)
+				where[__builtin_ctzl(bits)] +=
+				    (Elf_Addr)obj->relocbase;
+			where += CHAR_BIT * sizeof(*relr) - 1;
 		}
 	}
 }
