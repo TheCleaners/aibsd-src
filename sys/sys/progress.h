@@ -8,6 +8,7 @@
 #define _SYS_PROGRESS_H_
 
 #include <sys/types.h>
+#include <sys/stdbool.h>
 
 /*
  * How far a program got, as the CPU counted it.  Only from the clock ticks
