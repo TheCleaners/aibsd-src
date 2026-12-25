@@ -44,6 +44,7 @@
 __KERNEL_RCSID(0, "$NetBSD: nfs_srvcache.c,v 1.45 2009/03/15 17:20:10 cegger Exp $");
 
 #include <sys/param.h>
+#include <sys/condvar.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
@@ -51,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_srvcache.c,v 1.45 2009/03/15 17:20:10 cegger Exp
 #include <sys/mutex.h>
 #include <sys/pool.h>
 #include <sys/socket.h>
+#include <sys/socketvar.h>
 #include <sys/systm.h>
 #include <sys/vnode.h>
 
@@ -80,8 +82,13 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_srvcache.c,v 1.45 2009/03/15 17:20:10 cegger Exp
  * because a client that has to connect again often has a new one.
  *
  * - Every request has an entry from the time it is taken up until its
- *   reply is made.  A copy that arrives meanwhile is dropped.  The entry
- *   belongs to the request (nd_rc) and is never taken away from it.
+ *   reply is made.  The entry belongs to the request (nd_rc) and is
+ *   never taken away from it.
+ * - A copy that arrives meanwhile is dropped if it came over UDP: the
+ *   reply to the first one goes to the same place.  Over TCP it came
+ *   because the first connection was lost, and that reply with it, and
+ *   the client will not ask again as long as the new one lasts.  So wait
+ *   for the first copy to be done, and answer.
  * - The reply to a request that must not be done twice stays, and is the
  *   answer to later copies.  Entries of other requests end with them:
  *   there are many, and doing those again is right.
@@ -259,6 +266,7 @@ nfsrv_putcache(struct nfsrvcache *rp)
 		return;
 	if (rp->rc_reply != NULL)
 		kmem_free(rp->rc_reply, rp->rc_replen);
+	cv_destroy(&rp->rc_cv);
 	pool_put(&nfs_reqcache_pool, rp);
 }
 
@@ -279,6 +287,7 @@ nfsrv_dropcache(struct nfsrvcache *rp)
 		KASSERT(nfsrv_keptsize >= nfsrv_cachesize(rp));
 		nfsrv_keptsize -= nfsrv_cachesize(rp);
 	}
+	cv_broadcast(&rp->rc_cv);
 	nfsrv_putcache(rp);
 }
 
@@ -286,7 +295,9 @@ nfsrv_dropcache(struct nfsrvcache *rp)
  * Look for a request in the cache.
  *
  * - It is new, or its reply was not kept: enter it, RC_DOIT.
- * - A copy is being worked on: RC_DROPIT.
+ * - A copy is being worked on: RC_DROPIT over UDP, wait over TCP.  The
+ *   nfsd that works on it does not wait here, so it gets done.  No nfsd
+ *   may be working on a gathered write; don't wait for those.
  * - It was done, and the reply is here: RC_REPLY with a copy of it.
  */
 int
@@ -295,6 +306,7 @@ nfsrv_getcache(struct nfsrv_descript *nd, struct nfssvc_sock *slp,
 {
 	struct nfsrvcache *rp, *nrp;
 	struct mbuf *m;
+	bool canwait;
 
 	KASSERT(nd->nd_rc == NULL);
 
@@ -304,8 +316,12 @@ nfsrv_getcache(struct nfsrv_descript *nd, struct nfssvc_sock *slp,
 		pool_put(&nfs_reqcache_pool, nrp);
 		return RC_DOIT;
 	}
+	cv_init(&nrp->rc_cv, "nfsdrc");
+	canwait = slp->ns_so->so_type == SOCK_STREAM &&
+	    ((nd->nd_flag & ND_NFSV3) != 0 || nd->nd_procnum != NFSPROC_WRITE);
 
 	mutex_enter(&nfsrv_reqcache_lock);
+again:
 	LIST_FOREACH(rp, NFSRCHASH(&nrp->rc_key), rc_hash) {
 		if (memcmp(&rp->rc_key, &nrp->rc_key, sizeof(rp->rc_key)) == 0)
 			break;
@@ -327,7 +343,16 @@ nfsrv_getcache(struct nfsrv_descript *nd, struct nfssvc_sock *slp,
 
 	if (rp->rc_reply == NULL) {
 		nfsstats.srvcache_inproghits++;
+		if (canwait) {
+			rp->rc_refs++;
+			while (rp->rc_hashed && rp->rc_reply == NULL)
+				cv_wait(&rp->rc_cv, &nfsrv_reqcache_lock);
+			rp->rc_refs--;
+			nfsrv_putcache(rp);
+			goto again;
+		}
 		mutex_exit(&nfsrv_reqcache_lock);
+		cv_destroy(&nrp->rc_cv);
 		pool_put(&nfs_reqcache_pool, nrp);
 		return RC_DROPIT;
 	}
@@ -338,6 +363,7 @@ nfsrv_getcache(struct nfsrv_descript *nd, struct nfssvc_sock *slp,
 	rp->rc_expire = time_uptime + NFSRV_KEEPTIME;
 	rp->rc_refs++;
 	mutex_exit(&nfsrv_reqcache_lock);
+	cv_destroy(&nrp->rc_cv);
 	pool_put(&nfs_reqcache_pool, nrp);
 
 	/* Leave room for the headers below, like nfs_rephead(). */
@@ -402,6 +428,7 @@ nfsrv_updatecache(struct nfsrv_descript *nd, struct mbuf *reply)
 	rp->rc_expire = time_uptime + NFSRV_KEEPTIME;
 	TAILQ_INSERT_TAIL(&nfsrv_kept, rp, rc_lru);
 	nfsrv_keptsize += nfsrv_cachesize(rp);
+	cv_broadcast(&rp->rc_cv);
 	while ((rp = TAILQ_FIRST(&nfsrv_kept)) != NULL &&
 	    (nfsrv_keptsize > nfsrv_keptmax || rp->rc_expire <= time_uptime))
 		nfsrv_dropcache(rp);

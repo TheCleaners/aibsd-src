@@ -38,6 +38,7 @@
 #define _NFS_NFSRVCACHE_H_
 
 #include <sys/types.h>
+#include <sys/condvar.h>
 #include <sys/queue.h>
 
 #include <netinet/in.h>
@@ -68,7 +69,8 @@ struct nfsrvcache {
 						 * request is worked on */
 	size_t		rc_replen;		/* and its length */
 	time_t		rc_expire;		/* Uptime when it goes */
-	u_int		rc_refs;		/* Threads copying the reply */
+	u_int		rc_refs;		/* Threads that look at it */
+	kcondvar_t	rc_cv;			/* and wait until it is done */
 	bool		rc_hashed;		/* Is in the table */
 };
 
