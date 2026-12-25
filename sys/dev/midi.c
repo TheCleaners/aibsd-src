@@ -112,6 +112,13 @@ static dev_type_ioctl(midiioctl);
 static dev_type_poll(midipoll);
 static dev_type_kqfilter(midikqfilter);
 
+static int
+midi_unit(dev_t dev)
+{
+
+	return MIDIUNIT(dev);
+}
+
 const struct cdevsw midi_cdevsw = {
 	.d_open = midiopen,
 	.d_close = midiclose,
@@ -124,6 +131,8 @@ const struct cdevsw midi_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = midikqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &midi_cd,
+	.d_devtounit = midi_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -208,6 +217,8 @@ mididetach(device_t self, int flags)
 	sc->dying = 1;
 	cv_broadcast(&sc->wchan);
 	cv_broadcast(&sc->rchan);
+	selnotify(&sc->rsel, 0, NOTE_SUBMIT);
+	selnotify(&sc->wsel, 0, NOTE_SUBMIT);
 
 	if (--sc->refcnt >= 0) {
 		(void)cv_timedwait(&sc->detach_cv, sc->lock, hz * 60);
@@ -255,6 +266,8 @@ mididetach(device_t self, int flags)
 	cv_destroy(&sc->wchan);
 	cv_destroy(&sc->rchan);
 	cv_destroy(&sc->detach_cv);
+	seldestroy(&sc->rsel);
+	seldestroy(&sc->wsel);
 
 	return (0);
 }
@@ -284,6 +297,8 @@ midi_attach(struct midi_softc *sc)
 	cv_init(&sc->rchan, "midird");
 	cv_init(&sc->wchan, "midiwr");
 	cv_init(&sc->detach_cv, "mididet");
+	selinit(&sc->rsel);
+	selinit(&sc->wsel);
 
 	sc->dying = 0;
 	sc->isopen = 0;
