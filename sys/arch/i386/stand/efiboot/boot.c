@@ -38,6 +38,8 @@
 #include "biosdisk.h"
 #include "devopen.h"
 
+#include <lib/libsa/net6.h>
+
 #ifdef _STANDALONE
 #include <bootinfo.h>
 #endif
@@ -682,6 +684,12 @@ void
 command_root(char *arg)
 {
 	struct btinfo_rootdevice *biv = &bi_root;
+
+	/* nfs://[address]/path is no device: the kernel gets it apart. */
+	if (net6_setroot(arg)) {
+		biv->devname[0] = '\0';
+		return;
+	}
 
 	strncpy(biv->devname, arg, sizeof(biv->devname));
 	if (biv->devname[sizeof(biv->devname)-1] != '\0') {

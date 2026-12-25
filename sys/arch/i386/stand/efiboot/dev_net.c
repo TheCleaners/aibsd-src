@@ -50,7 +50,7 @@
 #include <netinet/in.h>
 #include <netinet/in_systm.h>
 
-#include <lib/libkern/libkern.h>
+#include "efiboot.h"
 
 #include "stand.h"
 #include "net.h"
@@ -61,11 +61,12 @@
 #ifdef SUPPORT_BOOTP
 #include "bootp.h"
 #endif
+#include "efinet6.h"
 
 static int netdev_sock = -1;
 static int netdev_opens;
 
-static int net_getparams(int);
+static int net_getparams(int, bool);
 
 /*
  * Called by devopen after it sets f->f_dev to our devsw entry.
@@ -104,7 +105,7 @@ net_open(struct open_file *f, ...)
 		}
 		if (rootip.s_addr == 0) {
 			/* Get root IP address, and path, etc. */
-			error = net_getparams(netdev_sock);
+			error = efi_net6_getparams(netdev_sock, net_getparams);
 			if (error) {
 				/* getparams makes its own noise */
 				netif_close(netdev_sock);
@@ -169,7 +170,7 @@ int try_bootp;
 #endif
 
 static int
-net_getparams(int sock)
+net_getparams(int sock, bool rarp)
 {
 	char buf[MAXHOSTNAMELEN];
 	n_long smask;
@@ -185,6 +186,8 @@ net_getparams(int sock)
 		bootp(sock);
 	if (myip.s_addr != 0)
 		return 0;
+	if (!rarp)
+		return EIO;
 #ifdef NETIF_DEBUG
 	if (debug)
 		printf("BOOTP failed, trying RARP/RPC...\n");

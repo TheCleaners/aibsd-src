@@ -37,6 +37,8 @@ __FBSDID("$FreeBSD: head/stand/efi/libefi/efinet.c 321621 2017-07-27 15:06:34Z a
 #include <lib/libsa/net.h>
 #include <lib/libsa/netif.h>
 
+#include "efinet6.h"
+
 #include <bootinfo.h>
 #include "devopen.h"
 
@@ -133,6 +135,8 @@ static void	efinet_init(struct iodesc *, void *);
 static int	efinet_get(struct iodesc *, void *, size_t, saseconds_t);
 static int	efinet_put(struct iodesc *, void *, size_t);
 static void	efinet_end(struct netif *);
+static int	efinet_multicast(struct iodesc *,
+		    const u_char (*)[ETHER_ADDR_LEN], u_int);
 
 struct netif_driver efinetif = {
 	.netif_bname = "net",
@@ -143,7 +147,8 @@ struct netif_driver efinetif = {
 	.netif_put = efinet_put,
 	.netif_end = efinet_end,
 	.netif_ifs = NULL,
-	.netif_nifs = 0
+	.netif_nifs = 0,
+	.netif_multicast = efinet_multicast
 };
 
 #ifdef EFINET_DEBUG
@@ -369,6 +374,16 @@ efinet_init(struct iodesc *desc, void *machdep_hint)
 
 	memcpy(desc->myea, net->Mode->CurrentAddress.Addr, 6);
 	desc->xid = 1;
+}
+
+static int
+efinet_multicast(struct iodesc *desc, const u_char (*ea)[ETHER_ADDR_LEN],
+    u_int n)
+{
+	struct netif *nif = desc->io_netif;
+	struct efinetinfo *eni = nif->nif_devdata;
+
+	return eni == NULL ? -1 : efi_net6_multicast(eni->net, ea, n);
 }
 
 static void

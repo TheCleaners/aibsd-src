@@ -111,6 +111,9 @@
 #include "efidisk.h"
 #undef DEBUG	/* XXX */
 #endif
+#ifdef LIBSA_INET6
+#include <lib/libsa/net6.h>
+#endif
 
 #define BOOT_NARGS	6
 
@@ -124,6 +127,12 @@
 
 extern struct btinfo_console btinfo_console;
 extern struct btinfo_rootdevice bi_root;
+#ifdef LIBSA_INET6
+static struct {
+	struct btinfo_common common;
+	struct nb6_info info;		/* struct btinfo_netboot6 */
+} bi_netboot6;
+#endif
 
 boot_module_t *boot_modules;
 bool boot_modules_enabled = true;
@@ -506,6 +515,10 @@ exec_netbsd(const char *file, physaddr_t loadaddr, int boothowto, int floppy,
 #ifdef EFIBOOT
 	BI_ADD(&bi_disk, BTINFO_BOOTDISK, sizeof(bi_disk));
 	BI_ADD(&bi_wedge, BTINFO_BOOTWEDGE, sizeof(bi_wedge));
+#ifdef LIBSA_INET6
+	if (net6_record(&bi_netboot6.info))
+		BI_ADD(&bi_netboot6, BTINFO_NETBOOT6, sizeof(bi_netboot6));
+#endif
 	efidisk_getbiosgeom();
 
 	efi_load_start = marks[MARK_START];

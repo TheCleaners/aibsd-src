@@ -28,8 +28,11 @@
 
 #include "efiboot.h"
 
+#include <net/if_ether.h>
+
 #include "bootinfo.h"
 #include "devopen.h"
+#include "efinet6.h"
 
 EFI_HANDLE IH;
 EFI_DEVICE_PATH *efi_bootdp;
@@ -94,6 +97,7 @@ efi_main(EFI_HANDLE imageHandle, EFI_SYSTEM_TABLE *systemTable)
 	efi_memory_probe();
 	efi_disk_probe();
 	efi_pxe_probe();
+	efi_net6_probe(efi_li->DeviceHandle, efi_bootdp);
 	efi_net_probe();
 
 	status = uefi_call_wrapper(BS->SetWatchdogTimer, 4, 0, 0, 0, NULL);
