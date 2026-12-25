@@ -1127,11 +1127,10 @@ pool_get(struct pool *pp, int flags)
 	/*
 	 * Check to see if we've reached the hard limit.  If we have,
 	 * and we can wait, then wait until an item has been returned to
-	 * the pool.
+	 * the pool.  There are more items out than the limit if it has
+	 * been lowered since.
 	 */
-	KASSERTMSG((pp->pr_nout <= pp->pr_hardlimit),
-	    "%s: %s: crossed hard limit", __func__, pp->pr_wchan);
-	if (__predict_false(pp->pr_nout == pp->pr_hardlimit)) {
+	if (__predict_false(pp->pr_nout >= pp->pr_hardlimit)) {
 		if (pp->pr_drain_hook != NULL) {
 			/*
 			 * Since the drain hook is going to free things
@@ -1656,7 +1655,14 @@ pool_sethardlimit(struct pool *pp, int n, const char *warnmess, int ratecap)
 	pp->pr_hardlimit_warning_last.tv_sec = 0;
 	pp->pr_hardlimit_warning_last.tv_usec = 0;
 
-	pp->pr_maxpages = roundup(n, pp->pr_itemsperpage) / pp->pr_itemsperpage;
+	pp->pr_maxpages = pp->pr_hardlimit / pp->pr_itemsperpage +
+	    (pp->pr_hardlimit % pp->pr_itemsperpage != 0);
+
+	/* Those who wait at the old limit look at the new one. */
+	if (pp->pr_flags & PR_WANTED) {
+		pp->pr_flags &= ~PR_WANTED;
+		cv_broadcast(&pp->pr_cv);
+	}
 
 	mutex_exit(&pp->pr_lock);
 }

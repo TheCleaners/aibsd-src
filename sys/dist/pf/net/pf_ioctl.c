@@ -2187,6 +2187,11 @@ pfioctl(dev_t dev, u_long cmd, void *addr, int flags, struct lwp *l)
 			goto fail;
 		}
 #ifdef __NetBSD__
+		if (((struct pool *)pf_pool_limits[pl->index].pp)->pr_nout >
+		    pl->limit) {
+			error = EBUSY;
+			goto fail;
+		}
 		pool_sethardlimit(pf_pool_limits[pl->index].pp,
 		    pl->limit, NULL, 0);
 #else

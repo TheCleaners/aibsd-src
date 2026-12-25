@@ -39,11 +39,16 @@ ATF_TC_BODY(tname, tc)							      \
 
 PT_TC(reclaim, "Draining a pool gives back the pages that only its cache "
     "kept")
+PT_TC(limit_lower, "With the limit lowered below what is in use, no item is "
+    "had until enough have come back")
+PT_TC(limit_raise, "Those who wait at the limit go on when it is raised")
 
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, reclaim);
+	ATF_TP_ADD_TC(tp, limit_lower);
+	ATF_TP_ADD_TC(tp, limit_raise);
 
 	return atf_no_error();
 }
