@@ -63,8 +63,10 @@
 .Nm pool_cache_destroy ,
 .Nm pool_cache_get_paddr ,
 .Nm pool_cache_get ,
+.Nm pool_cache_get_sized ,
 .Nm pool_cache_put_paddr ,
 .Nm pool_cache_put ,
+.Nm pool_cache_put_sized ,
 .Nm pool_cache_destruct_object ,
 .Nm pool_cache_invalidate ,
 .Nm pool_cache_sethiwat ,
@@ -93,6 +95,10 @@
 .Fn pool_cache_get \
 "pool_cache_t pc" "int flags"
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+.Ft void *
+.Fn pool_cache_get_sized \
+"pool_cache_t pc" "int flags" "size_t asked"
+.\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .Ft void
 .Fn pool_cache_put_paddr \
 "pool_cache_t pc" "void *object" "paddr_t pa"
@@ -100,6 +106,10 @@
 .Ft void
 .Fn pool_cache_put \
 "pool_cache_t pc" "void *object"
+.\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+.Ft void
+.Fn pool_cache_put_sized \
+"pool_cache_t pc" "void *object" "size_t asked"
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .Ft void
 .Fn pool_cache_destruct_object \
@@ -289,6 +299,19 @@ with
 argument.
 It's implemented as a macro.
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+.It Fn pool_cache_get_sized "pc" "flags" "asked"
+.Pp
+The same as
+.Fn pool_cache_get
+for a caller that needs
+.Fa asked
+bytes of the object only.
+This is counted, for
+.Li kern.poolstat .
+The object must be given back by
+.Fn pool_cache_put_sized
+with the same size.
+.\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .It Fn pool_cache_put_paddr "pc" "object" "pa"
 .Pp
 Put an object
@@ -316,6 +339,12 @@ with
 .Fa pa
 argument.
 It's implemented as a macro.
+.\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+.It Fn pool_cache_put_sized "pc" "object" "asked"
+.Pp
+Put an object back that
+.Fn pool_cache_get_sized
+returned.
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .It Fn pool_cache_destruct_object "pc" "object"
 .Pp
@@ -394,12 +423,43 @@ to
 .Fa n .
 .El
 .\" ------------------------------------------------------------
+.Sh STATISTICS
+.Xr vmstat 1
+shows with
+.Fl k
+what pools and their caches do and where their memory is, from
+.Li kern.poolstat ;
+see
+.Xr sysctl 7 .
+.Pp
+What the counters cannot say, who does it and when, is for
+.Xr dtrace 1 .
+A kernel with
+.Cd options KDTRACE_HOOKS
+has these probes:
+.Bl -tag -width sdt
+.It Li sdt:pool:lock:wait Pq Fa "struct pool *" , Fa "uint64_t ns"
+Waited for the lock of a pool.
+.It Li sdt:pool:page:grow Pq Fa "struct pool *" , Fa "unsigned int seconds"
+A page was allocated so long after one was last released, or after the
+start of the system.
+.It Li sdt:pool:page:release Pq Fa "struct pool *" , Fa "unsigned int seconds"
+A page of this age is released.
+.It Li sdt:pool:depot:get Pq Fa "struct pool_cache *" , Fa "int retries" , Fa "unsigned int cpu"
+A CPU fetched a group of objects that
+.Fa cpu
+had filled.
+.It Li sdt:pool:depot:put Pq Fa "struct pool_cache *" , Fa "int retries"
+A CPU gave a group of objects away.
+.El
+.\" ------------------------------------------------------------
 .Sh CODE REFERENCES
 The
 .Nm
 subsystem is implemented within the file
 .Pa sys/kern/subr_pool.c .
 .Sh SEE ALSO
+.Xr vmstat 1 ,
 .Xr intro 9 ,
 .Xr kmem 9 ,
 .Xr memoryallocators 9 ,

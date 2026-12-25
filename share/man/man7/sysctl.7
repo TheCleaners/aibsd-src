@@ -325,6 +325,7 @@ privilege may change the value.
 .It kern.iov_max	integer	no
 .It kern.ipc	node	not applicable
 .It kern.job_control	integer	no
+.It kern.kmemstat	struct kmem_stat	no
 .It kern.labeloffset	integer	no
 .It kern.labelsector	integer	no
 .It kern.login_name_max	integer	no
@@ -358,6 +359,8 @@ privilege may change the value.
 .\".It kern.panic_now	integer	yes
 .It kern.pipe	node	not applicable
 .It kern.pool	struct pool_sysctl	no
+.It kern.poolsample	integer	yes
+.It kern.poolstat	struct pool_stat	no
 .It kern.posix	node	not applicable
 .It kern.posix1version	integer	no
 .It kern.posix_aio	integer	no
@@ -397,6 +400,7 @@ privilege may change the value.
 .It kern.userasymcrypto	integer	yes
 .It kern.veriexec	node	not applicable
 .It kern.version	string	no
+.It kern.vmemstat	struct vmem_stat	no
 .It kern.vnode	struct vnode	no
 .El
 .Bl -tag -width "123456"
@@ -777,6 +781,14 @@ Max number of undo structures in system.
 .El
 .It Li kern.job_control ( Dv KERN_JOB_CONTROL )
 Return 1 if job control is available on this system, otherwise\ 0.
+.It Li kern.kmemstat
+The allocations of
+.Xr kmem 9
+that are too large for a pool cache, and how often mappings were removed
+from the kernel's address space, as a
+.Vt struct kmem_stat
+from
+.In sys/kmemstat.h .
 .It Li kern.labeloffset ( Dv KERN_LABELOFFSET )
 The offset within the sector specified by
 .Dv KERN_LABELSECTOR
@@ -1032,6 +1044,25 @@ Provides statistics about the
 and
 .Xr pool_cache 9
 subsystems.
+.It Li kern.poolsample
+If 1, some of the objects of pool caches are followed: one address in 64.
+.Li kern.poolstat
+then tells how many of these were put back on another CPU than the one
+that got them, and how many on a CPU with another last level cache.
+Every request to a pool cache takes a little longer meanwhile.
+The default is 0.
+.It Li kern.poolstat
+What the pools and their caches do and where their memory is: an array of
+.Vt struct pool_stat
+from
+.In sys/kmemstat.h ,
+which
+.Xr vmstat 1
+shows with
+.Fl k .
+The first field of each is its length.
+Later versions may have further fields at the end, so a program should go
+from one to the next by this length.
 .It Li kern.posix
 POSIX interprocess communication.
 .Li kern.posix.semmax
@@ -1633,6 +1664,16 @@ Verbose level 2 is debug mode.
 .El
 .It Li kern.version ( Dv KERN_VERSION )
 The system version string.
+.It Li kern.vmemstat
+What the arenas of
+.Xr vmem 9
+do, as an array of
+.Vt struct vmem_stat
+from
+.In sys/kmemstat.h ;
+each begins with its length, as those of
+.Li kern.poolstat
+do.
 .It Li kern.vnode ( Dv KERN_VNODE )
 Return the entire vnode table.
 Note, the vnode table is not necessarily a consistent snapshot of

@@ -9,7 +9,7 @@
 
 (*
  * Waiting at the hard limit of a pool that has a cache (pool_cache_get_slow,
- * pool_cache_limit_wait, pool_cache_take, pool_cache_put_paddr,
+ * pool_cache_limit_wait, pool_cache_take, pool_cache_put1,
  * pool_cache_wake and pool_cache_transfer in sys/kern/subr_pool.c).
  *
  * The limit counts the objects that are out of the pool.  Those lying in
@@ -24,7 +24,7 @@
  * whole group.  So nothing lies where a waiter cannot reach it.
  *
  * Steps, each under splvm on its CPU or under the pool's lock:
- *   Get     pool_cache_get_paddr, and pool_cache_get_slow up to the pool
+ *   Get     pool_cache_get1, and pool_cache_get_slow up to the pool
  *   Rest    pool_cache_take: the rest of a group back to the depot
  *   RestW   the same: its wakeup
  *   PGet    pool_get, called by pool_cache_get_slow
@@ -35,7 +35,7 @@
  *   Look    look at the depot and the limit under the lock, and sleep
  *   Sleep   cv_wait
  *   Fin     the waiter's object is had: count down, drop the flag
- *   Put     pool_cache_put_paddr, and put_slow
+ *   Put     pool_cache_put1, and put_slow
  *   PWake   pool_cache_wake: its wakeup
  *   PPut    pool_put, where put_slow found no empty group
  *   DXc, DTrunc, DPut   a drain: the cross-call, the depot taken, and

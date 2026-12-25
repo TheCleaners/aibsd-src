@@ -203,6 +203,14 @@ struct pool {
 	unsigned long	pr_npagefree;	/* # of pages released */
 	unsigned int	pr_hiwat;	/* max # of pages in pool */
 	unsigned long	pr_nidle;	/* # of idle pages */
+	unsigned long	pr_nshort;	/* # of pages released soon after they
+					   were allocated */
+	unsigned long	pr_nagain;	/* # of pages allocated soon after one
+					   was released */
+	unsigned long	pr_nlimitwait_total; /* # of sleeps at the limit */
+	unsigned long	pr_nlockwait;	/* # of waits for pr_lock */
+	uint64_t	pr_lockwait_ns;	/* the time of these */
+	uint32_t	pr_lastfree;	/* time_uptime of the last release */
 
 	/*
 	 * Diagnostic aides.
@@ -238,21 +246,42 @@ typedef struct pcgpair {
 typedef struct pool_cache_group {
 	struct pool_cache_group	*pcg_next;	/* link to next group */
 	u_int			pcg_avail;	/* # available objects */
-	u_int			pcg_size;	/* max number objects */
+	uint8_t			pcg_size;	/* max number objects */
+	uint8_t			pcg_llc;	/* LLC of pcg_cpu, for statistics */
+	uint16_t		pcg_cpu;	/* who put it on a global list */
 	pcgpair_t 		pcg_objects[1];	/* the objects */
 } pcg_t;
 
-/* Pool cache CPU.  Sized to 64 bytes on _LP64. */
+/*
+ * Pool cache CPU.  Two lines of 64 bytes on _LP64: a get or a put that the
+ * CPU's own groups serve uses the first only.
+ *
+ * Only the CPU writes here, at splvm, except for cc_sample.  The 32-bit
+ * numbers wrap, and of those that go down as well only the sum over the CPUs
+ * has a meaning.
+ */
 typedef struct pool_cache_cpu {
 	struct pool_cache_group	*cc_current;
-	struct pool_cache_group	*cc_previous;	
-	pcg_t *volatile 	*cc_pcgcache;
-	uint64_t		cc_misses;
-	uint64_t		cc_hits;
-	uint64_t		cc_pcmisses;
-	uint64_t		cc_contended;
-	uint32_t		cc_nfull;
-	uint32_t		cc_npart;
+	struct pool_cache_group	*cc_previous;
+	uint64_t	cc_gets;	/* gets from a group of the CPU */
+	uint64_t	cc_puts;	/* puts into a group of the CPU */
+	uint64_t	cc_asked;	/* bytes that users of objects asked for */
+	uint64_t	cc_get_depot;	/* of cc_gets: a group was fetched */
+	uint32_t	cc_sample;	/* follow objects between CPUs */
+	uint32_t	cc_nfull;	/* full groups on the global list */
+	uint32_t	cc_npart;	/* others with objects */
+	uint32_t	cc_npartobj;	/* the objects in those */
+
+	uint64_t	cc_put_depot;	/* of cc_puts: a group was given away */
+	uint64_t	cc_get_pool;	/* gets served by the pool */
+	uint64_t	cc_put_pool;	/* puts without a group to be had */
+	uint64_t	cc_retry_depot;	/* retries on the lists of groups ... */
+	uint64_t	cc_retry_empty;	/* ... and of empty groups */
+	uint64_t	cc_from_cpu;	/* groups fetched, filled elsewhere */
+	uint32_t	cc_from_llc;	/* ... in another last level cache */
+	uint32_t	cc_nsample;	/* objects followed, */
+	uint32_t	cc_xcpu;	/* ... put on another CPU, */
+	uint32_t	cc_xllc;	/* ... in another last level cache */
 } pool_cache_cpu_t;
 
 struct pool_cache {
@@ -363,6 +392,13 @@ void		pool_cache_cpu_init(struct cpu_info *);
 
 unsigned int	pool_cache_nget(pool_cache_t);
 unsigned int	pool_cache_nput(pool_cache_t);
+
+/*
+ * For a cache with objects of one size for requests of many: the size asked
+ * for is counted.
+ */
+void		*pool_cache_get_sized(pool_cache_t, int, size_t);
+void		pool_cache_put_sized(pool_cache_t, void *, size_t);
 
 #define		pool_cache_get(pc, f) pool_cache_get_paddr((pc), (f), NULL)
 #define		pool_cache_put(pc, o) pool_cache_put_paddr((pc), (o), \

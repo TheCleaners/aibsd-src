@@ -142,6 +142,32 @@ vm_destroy(void)
 	return NULL;
 }
 
+/*
+ * Four free segments of the same size, of which the search takes the last.
+ * The arena stays for the caller, who reads kern.vmemstat.
+ */
+static const char *
+vm_counters(void)
+{
+	vmem_addr_t a;
+	vmem_t *vm;
+	unsigned i;
+
+	vm = vmem_create("counters", 0x10000, 0x8000, 0x1000, NULL, NULL,
+	    NULL, 0, VM_SLEEP, IPL_NONE);
+	CHECK(vm != NULL);
+	for (i = 0; i < 8; i++)
+		CHECK(vmem_alloc(vm, 0x1000, VM_BESTFIT | VM_NOSLEEP,
+		    &a) == 0);
+	CHECK(vmem_alloc(vm, 0x1000, VM_BESTFIT | VM_NOSLEEP, &a) == ENOMEM);
+	for (i = 0; i < 8; i += 2)
+		vmem_free(vm, 0x10000 + i * 0x1000, 0x1000);
+	CHECK(vmem_xalloc(vm, 0x1000, 0x10000, 0, 0, VMEM_ADDR_MIN,
+	    VMEM_ADDR_MAX, VM_BESTFIT | VM_NOSLEEP, &a) == 0);
+	CHECK(a == 0x10000);
+	return NULL;
+}
+
 void
 rumptest_vmem(const char *name)
 {
@@ -153,6 +179,8 @@ rumptest_vmem(const char *name)
 		msg = vm_destroy();
 	else if (strcmp(name, "huge") == 0)
 		msg = vm_huge();
+	else if (strcmp(name, "counters") == 0)
+		msg = vm_counters();
 	else if (strcmp(name, "qcache") == 0)
 		msg = vm_qcache();
 	else

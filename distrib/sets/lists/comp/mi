@@ -5462,6 +5462,7 @@
 ./usr/include/sys/keylock.h			comp-obsolete		obsolete
 ./usr/include/sys/kgdb.h			comp-c-include
 ./usr/include/sys/kmem.h			comp-c-include
+./usr/include/sys/kmemstat.h			comp-c-include
 ./usr/include/sys/ksem.h			comp-c-include
 ./usr/include/sys/ksyms.h			comp-c-include
 ./usr/include/sys/ktrace.h			comp-c-include
@@ -19613,11 +19614,13 @@
 ./usr/share/man/cat9/pool_cache_destruct_object.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_get.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_get_paddr.0	comp-sys-catman		.cat
+./usr/share/man/cat9/pool_cache_get_sized.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_init.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_invalidate.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_invalidate_local.0	comp-obsolete	obsolete
 ./usr/share/man/cat9/pool_cache_put.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_put_paddr.0	comp-sys-catman		.cat
+./usr/share/man/cat9/pool_cache_put_sized.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_sethardlimit.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_sethiwat.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/pool_cache_setlowat.0	comp-sys-catman		.cat
@@ -28712,11 +28715,13 @@
 ./usr/share/man/html9/pool_cache_destruct_object.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_get.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_get_paddr.html comp-sys-htmlman	html
+./usr/share/man/html9/pool_cache_get_sized.html comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_init.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_invalidate.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_invalidate_local.html	comp-obsolete	obsolete
 ./usr/share/man/html9/pool_cache_put.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_put_paddr.html comp-sys-htmlman	html
+./usr/share/man/html9/pool_cache_put_sized.html comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_sethardlimit.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_sethiwat.html	comp-sys-htmlman	html
 ./usr/share/man/html9/pool_cache_setlowat.html	comp-sys-htmlman	html
@@ -37971,11 +37976,13 @@
 ./usr/share/man/man9/pool_cache_destruct_object.9	comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_get.9		comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_get_paddr.9	comp-sys-man		.man
+./usr/share/man/man9/pool_cache_get_sized.9	comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_init.9		comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_invalidate.9	comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_invalidate_local.9	comp-obsolete	obsolete
 ./usr/share/man/man9/pool_cache_put.9		comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_put_paddr.9	comp-sys-man		.man
+./usr/share/man/man9/pool_cache_put_sized.9	comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_sethardlimit.9	comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_sethiwat.9	comp-sys-man		.man
 ./usr/share/man/man9/pool_cache_setlowat.9	comp-sys-man		.man

@@ -103,6 +103,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_kmem.c,v 1.89 2023/09/10 14:29:13 ad Exp $");
 #include <sys/param.h>
 #include <sys/callback.h>
 #include <sys/kmem.h>
+#include <sys/kmemstat.h>
 #include <sys/stddef.h>
 #include <sys/pool.h>
 #include <sys/debug.h>
@@ -111,6 +112,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_kmem.c,v 1.89 2023/09/10 14:29:13 ad Exp $");
 #include <sys/asan.h>
 #include <sys/msan.h>
 #include <sys/sdt.h>
+#include <sys/sysctl.h>
 
 #include <uvm/uvm_extern.h>
 #include <uvm/uvm_map.h>
@@ -315,6 +317,22 @@ CTASSERT(KM_SLEEP == PR_WAITOK);
 CTASSERT(KM_NOSLEEP == PR_NOWAIT);
 
 /*
+ * kmem_large_count: count memory that has no pool cache.
+ */
+static void
+kmem_large_count(int allocs, size_t size, size_t bytes)
+{
+	const int64_t sign = allocs != 0 ? 1 : -1;
+	int s;
+
+	s = splvm();
+	cpu_count(CPU_COUNT_KMEM_LARGE, allocs);
+	cpu_count(CPU_COUNT_KMEM_PAGES, sign * (int64_t)atop(size));
+	cpu_count(CPU_COUNT_KMEM_BYTES, sign * (int64_t)bytes);
+	splx(s);
+}
+
+/*
  * kmem_intr_alloc: allocate wired memory.
  */
 void *
@@ -352,13 +370,13 @@ kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 	if ((index = ((allocsz - 1) >> KMEM_SHIFT))
 	    < kmem_cache_maxidx) {
 		pc = kmem_cache[index];
-		p = pool_cache_get(pc, kmflags);
+		p = pool_cache_get_sized(pc, kmflags, requested_size);
 		KMEM_CACHE_ALLOC_PROBE(index,
 		    p, requested_size, allocsz, kmflags);
 	} else if ((index = ((allocsz - 1) >> KMEM_BIG_SHIFT))
 	    < kmem_cache_big_maxidx) {
 		pc = kmem_cache_big[index];
-		p = pool_cache_get(pc, kmflags);
+		p = pool_cache_get_sized(pc, kmflags, requested_size);
 		KMEM_CACHE_BIG_ALLOC_PROBE(index,
 		    p, requested_size, allocsz, kmflags);
 	} else {
@@ -371,6 +389,7 @@ kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 		if (ret) {
 			return NULL;
 		}
+		kmem_large_count(1, round_page(size), requested_size);
 		FREECHECK_OUT(&kmem_freecheck, p);
 		KASSERT(size < coherency_unit ||
 		    ALIGNED_POINTER(p, coherency_unit));
@@ -434,6 +453,7 @@ kmem_intr_free(void *p, size_t requested_size)
 		FREECHECK_IN(&kmem_freecheck, p);
 		SDT_PROBE3(sdt, kmem, free, large,
 		    p, requested_size, round_page(size));
+		kmem_large_count(0, round_page(size), requested_size);
 		uvm_km_kmem_free(kmem_va_arena, (vaddr_t)p,
 		    round_page(size));
 		return;
@@ -446,7 +466,7 @@ kmem_intr_free(void *p, size_t requested_size)
 	LOCKDEBUG_MEM_CHECK(p, size);
 	kmem_pattern(p, KMEM_PATTERN_FREED, size);
 
-	pool_cache_put(pc, p);
+	pool_cache_put_sized(pc, p, requested_size);
 }
 
 /* -------------------------------- Kmem API -------------------------------- */
@@ -702,3 +722,31 @@ kmem_size_check(void *p, size_t sz)
 	memset((char *)p + sz, 0xff, sizeof(size_t));
 }
 #endif /* defined(KMEM_SIZE) */
+
+static int
+kmem_stat_sysctl(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct kmem_stat ks;
+
+	cpu_count_sync(false);
+	memset(&ks, 0, sizeof(ks));
+	ks.ks_large = cpu_count_get(CPU_COUNT_KMEM_LARGE);
+	ks.ks_large_bytes = MAX(cpu_count_get(CPU_COUNT_KMEM_BYTES), 0);
+	ks.ks_large_pages = MAX(cpu_count_get(CPU_COUNT_KMEM_PAGES), 0);
+	ks.ks_unmap = cpu_count_get(CPU_COUNT_KUNMAP);
+	ks.ks_unmap_pages = cpu_count_get(CPU_COUNT_KUNMAP_PAGES);
+	node.sysctl_data = &ks;
+	node.sysctl_size = sizeof(ks);
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
+SYSCTL_SETUP(sysctl_kmem_setup, "sysctl kern.kmemstat setup")
+{
+
+	sysctl_createv(clog, 0, NULL, NULL,
+	    CTLFLAG_PERMANENT, CTLTYPE_STRUCT, "kmemstat",
+	    SYSCTL_DESCR("Large allocations of kmem(9), and unmapping"),
+	    kmem_stat_sysctl, 0, NULL, sizeof(struct kmem_stat),
+	    CTL_KERN, CTL_CREATE, CTL_EOL);
+}

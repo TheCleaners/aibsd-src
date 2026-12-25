@@ -25,7 +25,7 @@
 .\" SUCH DAMAGE.
 .\"
 .\" ------------------------------------------------------------
-.Dd December 2, 2023
+.Dd December 25, 2026
 .Dt VMEM 9
 .Os
 .\" ------------------------------------------------------------
@@ -581,6 +581,27 @@ passed to
 .Fn vmem_create .
 .El
 .\" ------------------------------------------------------------
+.Sh STATISTICS
+.Xr vmstat 1
+shows with
+.Fl k
+what the arenas do, from
+.Li kern.vmemstat ;
+see
+.Xr sysctl 7 .
+A kernel with
+.Cd options KDTRACE_HOOKS
+has these probes for
+.Xr dtrace 1 :
+.Bl -tag -width sdt
+.It Li sdt:vmem:lock:wait Pq Fa "vmem_t *" , Fa "uint64_t ns"
+Waited for the lock of an arena.
+.It Li sdt:vmem:alloc:search Pq Fa "vmem_t *" , Fa "vmem_size_t size" , Fa "unsigned int steps" , Fa "int error"
+Looked for a free segment, at
+.Fa steps
+of them.
+.El
+.\" ------------------------------------------------------------
 .Sh CODE REFERENCES
 The
 .Nm
@@ -588,6 +609,7 @@ subsystem is implemented within the file
 .Pa sys/kern/subr_vmem.c .
 .\" ------------------------------------------------------------
 .Sh SEE ALSO
+.Xr vmstat 1 ,
 .Xr intro 9 ,
 .Xr kmem 9 ,
 .Xr memoryallocators 9 ,

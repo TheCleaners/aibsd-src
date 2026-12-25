@@ -105,6 +105,16 @@ struct vmem {
 	int vm_quantum_shift;
 	size_t vm_size;
 	size_t vm_inuse;
+	/* statistics, under vm_lock */
+	uint64_t vm_nalloc;
+	uint64_t vm_nfail;
+	uint64_t vm_nfree;
+	uint64_t vm_nimport;
+	uint64_t vm_nsleep;
+	uint64_t vm_nstep;
+	uint64_t vm_maxstep;
+	uint64_t vm_nlockwait;
+	uint64_t vm_lockwait_ns;
 	char vm_name[VMEM_NAME_MAX+1];
 	LIST_ENTRY(vmem) vm_alllist;
 

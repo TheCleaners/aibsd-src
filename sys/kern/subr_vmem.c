@@ -65,9 +65,12 @@ __KERNEL_RCSID(0, "$NetBSD: subr_vmem.c,v 1.118 2024/12/06 19:17:59 riastradh Ex
 #include <sys/callout.h>
 #include <sys/kernel.h>	/* hz */
 #include <sys/kmem.h>
+#include <sys/kmemstat.h>
 #include <sys/pool.h>
 #include <sys/sdt.h>
+#include <sys/sysctl.h>
 #include <sys/systm.h>
+#include <sys/time.h>
 #include <sys/vmem.h>
 #include <sys/vmem_impl.h>
 #include <sys/workqueue.h>
@@ -156,12 +159,56 @@ static LIST_HEAD(, vmem) vmem_list = LIST_HEAD_INITIALIZER(vmem_list);
 
 /* ---- misc */
 
+#if defined(_KERNEL)
+#define	VMEM_LOCK(vm)		vmem_lock(vm)
+#else
 #define	VMEM_LOCK(vm)		mutex_enter(&(vm)->vm_lock)
+#endif
 #define	VMEM_TRYLOCK(vm)	mutex_tryenter(&(vm)->vm_lock)
 #define	VMEM_UNLOCK(vm)		mutex_exit(&(vm)->vm_lock)
 #define	VMEM_LOCK_INIT(vm, ipl)	mutex_init(&(vm)->vm_lock, MUTEX_DEFAULT, (ipl))
 #define	VMEM_LOCK_DESTROY(vm)	mutex_destroy(&(vm)->vm_lock)
 #define	VMEM_ASSERT_LOCKED(vm)	KASSERT(mutex_owned(&(vm)->vm_lock))
+
+#if defined(_KERNEL)
+SDT_PROBE_DEFINE2(sdt, vmem, lock, wait,
+    "vmem_t *"/*vm*/,
+    "uint64_t"/*ns*/);
+SDT_PROBE_DEFINE4(sdt, vmem, alloc, search,
+    "vmem_t *"/*vm*/,
+    "vmem_size_t"/*size*/,
+    "unsigned int"/*free segments looked at*/,
+    "int"/*error*/);
+#define	VMEM_SEARCH_PROBE(vm, size, steps, error)			      \
+	SDT_PROBE4(sdt, vmem, alloc, search, vm, size, steps, error)
+
+static void __noinline
+vmem_lock_wait(vmem_t *vm)
+{
+	struct timespec t0, t1;
+	uint64_t ns;
+
+	nanouptime(&t0);
+	mutex_enter(&vm->vm_lock);
+	nanouptime(&t1);
+	timespecsub(&t1, &t0, &t1);
+	ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
+	vm->vm_nlockwait++;
+	vm->vm_lockwait_ns += ns;
+	SDT_PROBE2(sdt, vmem, lock, wait, vm, ns);
+}
+
+/* Take the lock of the arena, and count it if that takes a wait.  */
+static inline void
+vmem_lock(vmem_t *vm)
+{
+
+	if (__predict_false(!mutex_tryenter(&vm->vm_lock)))
+		vmem_lock_wait(vm);
+}
+#else
+#define	VMEM_SEARCH_PROBE(vm, size, steps, error)	__nothing
+#endif /* defined(_KERNEL) */
 
 #define	VMEM_ALIGNUP(addr, align) \
 	(-(-(addr) & -(align)))
@@ -848,6 +895,7 @@ vmem_import(vmem_t *vm, vmem_size_t size, vm_flag_t flags)
 	if (rc) {
 		return SET_ERROR(ENOMEM);
 	}
+	vm->vm_nimport++;
 
 	if (vmem_add1(vm, addr, size, flags, BT_TYPE_SPAN) != 0) {
 		VMEM_UNLOCK(vm);
@@ -1041,6 +1089,10 @@ vmem_init(vmem_t *vm, const char *name,
 	vm->vm_maxbusytag = 0;
 	vm->vm_size = 0;
 	vm->vm_inuse = 0;
+	vm->vm_nalloc = vm->vm_nfail = vm->vm_nfree = 0;
+	vm->vm_nimport = vm->vm_nsleep = 0;
+	vm->vm_nstep = vm->vm_maxstep = 0;
+	vm->vm_nlockwait = vm->vm_lockwait_ns = 0;
 #if defined(QCACHE)
 	qc_init(vm, qcache_max, ipl);
 #endif /* defined(QCACHE) */
@@ -1125,6 +1177,90 @@ vmem_destroy(vmem_t *vm)
 
 	vmem_destroy1(vm);
 }
+
+#if defined(_KERNEL)
+/*
+ * sysctl kern.vmemstat: a struct vmem_stat for each arena.
+ */
+static int
+vmem_stat_sysctl(SYSCTLFN_ARGS)
+{
+	struct vmem_stat *vs = NULL;
+	vmem_t *vm;
+	size_t n, narenas, max = 0;
+	int error = 0, error1;
+
+	if (namelen != 0)
+		return SET_ERROR(EINVAL);
+	if (newp != NULL)
+		return SET_ERROR(EPERM);
+
+	for (;;) {
+		narenas = n = 0;
+		mutex_enter(&vmem_list_lock);
+		LIST_FOREACH(vm, &vmem_list, vm_alllist) {
+			narenas++;
+			if (n >= max)
+				continue;
+			memset(&vs[n], 0, sizeof(vs[n]));
+			vs[n].vs_len = sizeof(vs[n]);
+			strlcpy(vs[n].vs_name, vm->vm_name,
+			    sizeof(vs[n].vs_name));
+			VMEM_LOCK(vm);
+			vs[n].vs_quantum = vm->vm_quantum_mask + 1;
+			vs[n].vs_size = vm->vm_size;
+			vs[n].vs_inuse = vm->vm_inuse;
+			vs[n].vs_nalloc = vm->vm_nalloc;
+			vs[n].vs_nfail = vm->vm_nfail;
+			vs[n].vs_nfree = vm->vm_nfree;
+			vs[n].vs_nimport = vm->vm_nimport;
+			vs[n].vs_nsleep = vm->vm_nsleep;
+			vs[n].vs_nstep = vm->vm_nstep;
+			vs[n].vs_maxstep = vm->vm_maxstep;
+			vs[n].vs_nlockwait = vm->vm_nlockwait;
+			vs[n].vs_lockwait_ns = vm->vm_lockwait_ns;
+			VMEM_UNLOCK(vm);
+			n++;
+		}
+		mutex_exit(&vmem_list_lock);
+		if (oldp == NULL) {
+			*oldlenp = narenas * sizeof(*vs);
+			return 0;
+		}
+		if (narenas <= max)
+			break;
+		if (vs != NULL)
+			kmem_free(vs, max * sizeof(*vs));
+		max = narenas + 8;
+		vs = kmem_alloc(max * sizeof(*vs), KM_SLEEP);
+	}
+
+	n = MIN(n, *oldlenp / sizeof(*vs));
+	if (n < narenas)
+		error = SET_ERROR(ENOMEM);
+	if (n > 0) {
+		error1 = sysctl_copyout(l, vs, oldp, n * sizeof(*vs));
+		if (error1 != 0) {
+			error = error1;
+			n = 0;
+		}
+	}
+	if (vs != NULL)
+		kmem_free(vs, max * sizeof(*vs));
+	*oldlenp = n * sizeof(*vs);
+	return error;
+}
+
+SYSCTL_SETUP(sysctl_vmem_setup, "sysctl kern.vmemstat setup")
+{
+
+	sysctl_createv(clog, 0, NULL, NULL,
+	    CTLFLAG_PERMANENT, CTLTYPE_STRUCT, "vmemstat",
+	    SYSCTL_DESCR("What the arenas of vmem(9) do"),
+	    vmem_stat_sysctl, 0, NULL, 0,
+	    CTL_KERN, CTL_CREATE, CTL_EOL);
+}
+#endif /* defined(_KERNEL) */
 
 vmem_size_t
 vmem_roundup_size(vmem_t *vm, vmem_size_t size)
@@ -1214,6 +1350,7 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 	const vmem_size_t size = vmem_roundup_size(vm, size0);
 	vm_flag_t strat = flags & VM_FITMASK;
 	vmem_addr_t start;
+	unsigned int steps = 0;
 	int rc;
 
 	KASSERT(size0 > 0);
@@ -1276,6 +1413,7 @@ retry:
 		for (list = first; list < end; list++) {
 			bt = LIST_FIRST(list);
 			if (bt != NULL) {
+				steps++;
 				rc = vmem_fit(bt, size, align, phase,
 				    nocross, minaddr, maxaddr, &start);
 				if (rc == 0) {
@@ -1304,6 +1442,7 @@ retry:
 		 */
 		for (list = first; list < end; list++) {
 			LIST_FOREACH(bt, list, bt_freelist) {
+				steps++;
 				if (bt->bt_size >= size) {
 					rc = vmem_fit(bt, size, align, phase,
 					    nocross, minaddr, maxaddr, &start);
@@ -1337,16 +1476,27 @@ retry:
 
 	if ((flags & VM_SLEEP) != 0) {
 		vmem_kick_pdaemon();
+		vm->vm_nsleep++;
 		VMEM_CONDVAR_WAIT(vm);
 		goto retry;
 	}
 fail:
+	vm->vm_nfail++;
+	vm->vm_nstep += steps;
+	if (steps > vm->vm_maxstep)
+		vm->vm_maxstep = steps;
+	VMEM_SEARCH_PROBE(vm, size, steps, ENOMEM);
 	bt_free(vm, btnew);
 	bt_free(vm, btnew2);
 	VMEM_UNLOCK(vm);
 	return SET_ERROR(ENOMEM);
 
 gotit:
+	vm->vm_nalloc++;
+	vm->vm_nstep += steps;
+	if (steps > vm->vm_maxstep)
+		vm->vm_maxstep = steps;
+	VMEM_SEARCH_PROBE(vm, size, steps, 0);
 	KASSERT(bt->bt_type == BT_TYPE_FREE);
 	KASSERT(bt->bt_size >= size);
 	bt_remfree(vm, bt);
@@ -1440,6 +1590,8 @@ vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 	KASSERT(bt->bt_start == addr);
 	KASSERT(bt->bt_size == vmem_roundup_size(vm, size) ||
 	    bt->bt_size - vmem_roundup_size(vm, size) <= vm->vm_quantum_mask);
+
+	vm->vm_nfree++;
 
 	/* vmem_xfree_bt() drops the lock. */
 	vmem_xfree_bt(vm, bt);

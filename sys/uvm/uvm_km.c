@@ -466,6 +466,8 @@ uvm_km_pgremove(vaddr_t startva, vaddr_t endva)
 	rw_enter(uobj->vmobjlock, RW_WRITER);
 	pmap_remove(pmap_kernel(), startva, endva);
 	pmap_update(pmap_kernel());
+	cpu_count(CPU_COUNT_KUNMAP, 1);
+	cpu_count(CPU_COUNT_KUNMAP_PAGES, atop(endva - startva));
 	for (curoff = start; curoff < end; curoff = nextoff) {
 		nextoff = curoff + PAGE_SIZE;
 		pg = uvm_pagelookup(uobj, curoff);
@@ -542,6 +544,8 @@ uvm_km_pgremove_intrsafe(struct vm_map *map, vaddr_t start, vaddr_t end)
 		/* now remove the mappings */
 		pmap_kremove(batch_vastart, va - batch_vastart);
 		pmap_update(pmap_kernel());
+		cpu_count(CPU_COUNT_KUNMAP, 1);
+		cpu_count(CPU_COUNT_KUNMAP_PAGES, npgrm);
 		/* and free the pages */
 		for (i = 0; i < npgrm; i++) {
 			pg = PHYS_TO_VM_PAGE(pa[i]);

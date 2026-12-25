@@ -29,7 +29,7 @@ INCS=	_byteorder.h _null.h _oflags.h _sockaddr_storage.h _stdint.h _timer.h _tim
 	hook.h idtype.h ieee754.h intr.h intrio.h inttypes.h ioccom.h ioctl.h \
 	ioctl_compat.h iostat.h ipc.h ipmi.h \
 	joystick.h \
-	kcore.h kcov.h kcpuset.h kgdb.h kmem.h ksem.h ksyms.h ktrace.h \
+	kcore.h kcov.h kcpuset.h kgdb.h kmem.h kmemstat.h ksem.h ksyms.h ktrace.h \
 	kuserpage.h \
 	localcount.h localedef.h lock.h lockf.h lua.h lwp.h lwpctl.h \
 	malloc.h mallocvar.h mbuf.h md4.h md5.h midiio.h \

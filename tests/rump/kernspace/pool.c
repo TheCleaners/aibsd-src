@@ -317,6 +317,86 @@ pt_limit_stress(void)
 	return NULL;
 }
 
+/*
+ * Requests on CPUs of our choice, for the numbers of kern.poolstat.  The
+ * caches stay for the caller, who reads them.
+ */
+struct pt_work {
+	pool_cache_t	pc;
+	void		**v;
+	unsigned	n;
+	size_t		asked;
+	bool		get;
+};
+
+static void
+pt_worker(void *arg)
+{
+	struct pt_work *w = arg;
+	unsigned i;
+
+	for (i = 0; i < w->n; i++) {
+		if (w->get) {
+			w->v[i] = pool_cache_get_sized(w->pc, PR_WAITOK,
+			    w->asked);
+		} else
+			pool_cache_put_sized(w->pc, w->v[i], w->asked);
+	}
+	kthread_exit(0);
+}
+
+static bool
+pt_on_cpu(u_int cpu, struct pt_work w)
+{
+	struct lwp *l;
+
+	return kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    cpu_lookup(cpu), pt_worker, &w, &l, "ptworker") == 0 &&
+	    kthread_join(l) == 0;
+}
+
+static const char *
+pt_counters(void)
+{
+	pool_cache_t pc;
+	void **v;
+	unsigned g;
+
+	CHECK(ncpu > 2);
+	v = kmem_alloc(PT_N * sizeof(*v), KM_SLEEP);
+
+	/* Four groups of objects from the pool, put on another CPU ... */
+	pc = pool_cache_init(64, 0, 0, 0, "ptcount", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	g = pc->pc_pcgsize;
+	CHECK(4 * g <= PT_N);
+	CHECK(pt_on_cpu(0, (struct pt_work){ pc, v, 4 * g, 40, true }));
+	CHECK(pt_on_cpu(1, (struct pt_work){ pc, v, 4 * g, 40, false }));
+	/* ... and the third CPU gets one and a bit of those. */
+	CHECK(pt_on_cpu(2, (struct pt_work){ pc, v, g + 1, 30, true }));
+
+	/* Pages that are gone at once, and needed again. */
+	pc = pool_cache_init(1024, 0, 0, 0, "ptshort", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	v[0] = pool_cache_get(pc, PR_WAITOK);
+	pool_cache_put(pc, v[0]);
+	CHECK(pool_cache_reclaim(pc));
+	v[0] = pool_cache_get(pc, PR_WAITOK);
+
+	/* For kern.poolsample: here, from CPU to CPU, and there not. */
+	pc = pool_cache_init(64, 0, 0, 0, "ptcross", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	CHECK(pt_on_cpu(0, (struct pt_work){ pc, v, PT_N, 0, true }));
+	CHECK(pt_on_cpu(1, (struct pt_work){ pc, v, PT_N, 0, false }));
+	pc = pool_cache_init(64, 0, 0, 0, "ptstay", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	CHECK(pt_on_cpu(1, (struct pt_work){ pc, v, PT_N, 0, true }));
+	CHECK(pt_on_cpu(1, (struct pt_work){ pc, v, PT_N, 0, false }));
+
+	kmem_free(v, PT_N * sizeof(*v));
+	return NULL;
+}
+
 void
 rumptest_pool(const char *name)
 {
@@ -334,6 +414,8 @@ rumptest_pool(const char *name)
 		msg = pt_limit_cache();
 	else if (strcmp(name, "limit_stress") == 0)
 		msg = pt_limit_stress();
+	else if (strcmp(name, "counters") == 0)
+		msg = pt_counters();
 	else
 		msg = "no such test";
 	if (msg != NULL)

@@ -52,6 +52,8 @@ __KERNEL_RCSID(0, "$NetBSD: subr_pool.c,v 1.300 2026/12/17 21:02:33 andvar Exp $
 #include <sys/errno.h>
 #include <sys/fault.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
+#include <sys/kmemstat.h>
 #include <sys/lock.h>
 #include <sys/lockdebug.h>
 #include <sys/msan.h>
@@ -258,8 +260,28 @@ static struct pool_allocator pool_allocator_big[] = {
 
 static int pool_bigidx(size_t);
 
+SDT_PROBE_DEFINE2(sdt, pool, lock, wait,
+    "struct pool *"/*pool*/,
+    "uint64_t"/*ns*/);
+SDT_PROBE_DEFINE2(sdt, pool, page, grow,
+    "struct pool *"/*pool*/,
+    "unsigned int"/*seconds since a page was last released*/);
+SDT_PROBE_DEFINE2(sdt, pool, page, release,
+    "struct pool *"/*pool*/,
+    "unsigned int"/*age of the page in seconds*/);
+SDT_PROBE_DEFINE3(sdt, pool, depot, get,
+    "struct pool_cache *"/*cache*/,
+    "int"/*retries*/,
+    "unsigned int"/*index of the CPU that put the group there*/);
+SDT_PROBE_DEFINE2(sdt, pool, depot, put,
+    "struct pool_cache *"/*cache*/,
+    "int"/*retries*/);
+
 /* # of seconds to retain page after last use */
 int pool_inactive_time = 10;
+
+/* What is soon, in seconds, for pr_nshort and pr_nagain. */
+#define	POOL_SOON	10
 
 /* Next candidate for drainage (see pool_drain()) */
 static struct pool *drainpp;
@@ -294,7 +316,9 @@ struct pool_item_header {
 		} phu_onpage;
 	} ph_u1;
 	void *			ph_page;	/* this page's address */
-	uint32_t		ph_time;	/* last referenced */
+	/* Seconds of time_uptime: they wrap, once in 18 hours. */
+	uint16_t		ph_time;	/* last referenced */
+	uint16_t		ph_born;	/* allocated */
 	uint16_t		ph_nmissing;	/* # of chunks in use */
 	uint16_t		ph_off;		/* start offset in page */
 	union {
@@ -379,15 +403,18 @@ int pool_cache_disable;		/* global disable for caching */
 static const pcg_t pcg_dummy;	/* zero sized: always empty, yet always full */
 
 static bool	pool_cache_put_slow(pool_cache_t, pool_cache_cpu_t *, int,
-				    void *);
+				    void *, size_t);
 static bool	pool_cache_get_slow(pool_cache_t, pool_cache_cpu_t *, int,
 				    void **, paddr_t *, int);
 static void	pool_cache_cpu_init1(struct cpu_info *, pool_cache_t);
-static int	pool_cache_invalidate_groups(pool_cache_t, pcg_t *);
+static int	pool_cache_invalidate_groups(pool_cache_t, pcg_t *, int *);
 static void	pool_cache_invalidate_cpu(pool_cache_t, u_int);
 static void	pool_cache_transfer(pool_cache_t);
 static int	pool_pcg_get(pcg_t *volatile *, pcg_t **);
 static int	pool_pcg_put(pcg_t *volatile *, pcg_t *);
+static void	pool_cache_sample(pool_cache_t);
+static uint32_t	pool_sample;		/* pool_head_lock */
+static uint32_t	*pool_sample_table;
 static pcg_t *	pool_pcg_trunc(pcg_t *volatile *);
 
 static int	pool_catchup(struct pool *);
@@ -655,6 +682,7 @@ static inline void
 pr_rmpage(struct pool *pp, struct pool_item_header *ph,
      struct pool_pagelist *pq)
 {
+	unsigned int age;
 
 	KASSERT(mutex_owned(&pp->pr_lock));
 
@@ -688,6 +716,11 @@ pr_rmpage(struct pool *pp, struct pool_item_header *ph,
 
 	pp->pr_npages--;
 	pp->pr_npagefree++;
+	age = (uint16_t)(time_uptime - ph->ph_born);
+	if (age < POOL_SOON)
+		pp->pr_nshort++;
+	pp->pr_lastfree = time_uptime;
+	SDT_PROBE2(sdt, pool, page, release, pp, age);
 
 	pool_update_curpage(pp);
 }
@@ -994,6 +1027,12 @@ pool_init(struct pool *pp, size_t size, u_int align, u_int ioff, int flags,
 	pp->pr_npagefree = 0;
 	pp->pr_hiwat = 0;
 	pp->pr_nidle = 0;
+	pp->pr_nshort = 0;
+	pp->pr_nagain = 0;
+	pp->pr_nlimitwait_total = 0;
+	pp->pr_nlockwait = 0;
+	pp->pr_lockwait_ns = 0;
+	pp->pr_lastfree = 0;
 	pp->pr_refcnt = 0;
 
 	mutex_init(&pp->pr_lock, MUTEX_DEFAULT, ipl);
@@ -1098,6 +1137,33 @@ pool_alloc_item_header(struct pool *pp, void *storage, int flags)
 }
 
 /*
+ * Take the lock of the pool, and count it if that takes a wait.
+ */
+static void __noinline
+pool_lock_wait(struct pool *pp)
+{
+	struct timespec t0, t1;
+	uint64_t ns;
+
+	nanouptime(&t0);
+	mutex_enter(&pp->pr_lock);
+	nanouptime(&t1);
+	timespecsub(&t1, &t0, &t1);
+	ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
+	pp->pr_nlockwait++;
+	pp->pr_lockwait_ns += ns;
+	SDT_PROBE2(sdt, pool, lock, wait, pp, ns);
+}
+
+static inline void
+pool_lock(struct pool *pp)
+{
+
+	if (__predict_false(!mutex_tryenter(&pp->pr_lock)))
+		pool_lock_wait(pp);
+}
+
+/*
  * Grab an item from the pool.
  */
 void *
@@ -1123,7 +1189,7 @@ pool_get(struct pool *pp, int flags)
 			return NULL;
 	}
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
  startover:
 	/*
 	 * Check to see if we've reached the hard limit.  If we have,
@@ -1140,7 +1206,7 @@ pool_get(struct pool *pp, int flags)
 			 */
 			mutex_exit(&pp->pr_lock);
 			(*pp->pr_drain_hook)(pp->pr_drain_hook_arg, flags);
-			mutex_enter(&pp->pr_lock);
+			pool_lock(pp);
 			if (pp->pr_nout < pp->pr_hardlimit)
 				goto startover;
 		}
@@ -1151,6 +1217,7 @@ pool_get(struct pool *pp, int flags)
 			 * it be?
 			 */
 			pp->pr_flags |= PR_WANTED;
+			pp->pr_nlimitwait_total++;
 			do {
 				cv_wait(&pp->pr_cv, &pp->pr_lock);
 			} while (pp->pr_flags & PR_WANTED);
@@ -1390,7 +1457,7 @@ pool_put1(struct pool *pp, void *v, bool idle)
 
 	LIST_INIT(&pq);
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	if (!pool_put_quarantine(pp, v, &pq)) {
 		pool_do_put(pp, v, &pq, idle);
 	}
@@ -1460,9 +1527,14 @@ pool_grow(struct pool *pp, int flags)
 	}
 
 	if (flags & PR_WAITOK)
-		mutex_enter(&pp->pr_lock);
+		pool_lock(pp);
 	pool_prime_page(pp, storage, ph);
 	pp->pr_npagealloc++;
+	if (pp->pr_npagefree != 0 &&
+	    (uint32_t)time_uptime - pp->pr_lastfree < POOL_SOON)
+		pp->pr_nagain++;
+	SDT_PROBE2(sdt, pool, page, grow, pp,
+	    (uint32_t)time_uptime - pp->pr_lastfree);
 	KASSERT(pp->pr_flags & PR_GROWING);
 	if (beside)
 		return 0;
@@ -1475,7 +1547,7 @@ pool_grow(struct pool *pp, int flags)
 	return 0;
 out:
 	if (flags & PR_WAITOK)
-		mutex_enter(&pp->pr_lock);
+		pool_lock(pp);
 	KASSERT(pp->pr_flags & PR_GROWING);
 	if (!beside) {
 		/*
@@ -1492,7 +1564,7 @@ void
 pool_prime(struct pool *pp, int n)
 {
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	pp->pr_minpages = roundup(n, pp->pr_itemsperpage) / pp->pr_itemsperpage;
 	if (pp->pr_maxpages <= pp->pr_minpages)
 		pp->pr_maxpages = pp->pr_minpages + 1;	/* XXX */
@@ -1526,7 +1598,7 @@ pool_prime_page(struct pool *pp, void *storage, struct pool_item_header *ph)
 	LIST_INIT(&ph->ph_itemlist);
 	ph->ph_page = storage;
 	ph->ph_nmissing = 0;
-	ph->ph_time = time_uptime;
+	ph->ph_time = ph->ph_born = time_uptime;
 	if (pp->pr_roflags & PR_PHINPAGE)
 		ph->ph_poolid = pp->pr_poolid;
 	else
@@ -1625,7 +1697,7 @@ void
 pool_setlowat(struct pool *pp, int n)
 {
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	pp->pr_minitems = n;
 
 	/* Make sure we're caught up with the newly-set low water mark. */
@@ -1644,7 +1716,7 @@ void
 pool_sethiwat(struct pool *pp, int n)
 {
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 
 	pp->pr_maxitems = n;
 
@@ -1655,7 +1727,7 @@ void
 pool_sethardlimit(struct pool *pp, int n, const char *warnmess, int ratecap)
 {
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 
 	pp->pr_hardlimit = n;
 	pp->pr_hardlimit_warning = warnmess;
@@ -1745,7 +1817,7 @@ pool_reclaim1(struct pool *pp, bool now)
 	 * The cache is empty and has to fill again: that was for nothing
 	 * if the pages were not taken now.
 	 */
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 
 	LIST_INIT(&pq);
 
@@ -1759,7 +1831,8 @@ pool_reclaim1(struct pool *pp, bool now)
 			break;
 
 		KASSERT(ph->ph_nmissing == 0);
-		if (!now && curtime - ph->ph_time < pool_inactive_time)
+		if (!now &&
+		    (uint16_t)(curtime - ph->ph_time) < pool_inactive_time)
 			continue;
 
 		/*
@@ -2108,9 +2181,11 @@ pool_print1(struct pool *pp, const char *modif, void (*pr)(const char *, ...))
 		for (i = 0; i < __arraycount(pc->pc_cpus); i++) {
 			if ((cc = pc->pc_cpus[i]) == NULL)
 				continue;
-			cpuhit += cc->cc_hits;
-			cpumiss += cc->cc_misses;
-			pcmiss += cc->cc_pcmisses;
+			cpumiss += cc->cc_get_depot + cc->cc_put_depot +
+			    cc->cc_get_pool + cc->cc_put_pool;
+			cpuhit += cc->cc_gets - cc->cc_get_depot +
+			    cc->cc_puts - cc->cc_put_depot;
+			pcmiss += cc->cc_get_pool + cc->cc_put_pool;
 			nfull += cc->cc_nfull;
 		}
 		pchit = cpumiss - pcmiss;
@@ -2192,7 +2267,7 @@ pool_chk(struct pool *pp, const char *label)
 	struct pool_item_header *ph;
 	int r = 0;
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	LIST_FOREACH(ph, &pp->pr_emptypages, ph_pagelist) {
 		r = pool_chk_page(pp, label, ph);
 		if (r) {
@@ -2320,6 +2395,7 @@ pool_cache_bootstrap(pool_cache_t pc, size_t size, u_int align,
 		TAILQ_INSERT_TAIL(&pool_cache_head, pc, pc_cachelist);
 	else
 		TAILQ_INSERT_BEFORE(pc1, pc, pc_cachelist);
+	pool_cache_sample(pc);
 	if (__predict_true(!cold))
 		mutex_exit(&pool_head_lock);
 
@@ -2361,7 +2437,7 @@ pool_cache_bootstrap_destroy(pool_cache_t pc)
 	pool_cache_invalidate(pc);
 
 	/* Disassociate it from the pool. */
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	atomic_store_relaxed(&pp->pr_cache, NULL);
 	mutex_exit(&pp->pr_lock);
 
@@ -2404,15 +2480,10 @@ pool_cache_cpu_init1(struct cpu_info *ci, pool_cache_t pc)
 		cc = pool_get(&cache_cpu_pool, PR_WAITOK);
 	}
 
+	memset(cc, 0, sizeof(*cc));
 	cc->cc_current = __UNCONST(&pcg_dummy);
 	cc->cc_previous = __UNCONST(&pcg_dummy);
-	cc->cc_pcgcache = pc->pc_pcgcache;
-	cc->cc_hits = 0;
-	cc->cc_misses = 0;
-	cc->cc_pcmisses = 0;
-	cc->cc_contended = 0;
-	cc->cc_nfull = 0;
-	cc->cc_npart = 0;
+	cc->cc_sample = pool_sample;
 
 	pc->pc_cpus[index] = cc;
 }
@@ -2492,15 +2563,16 @@ pool_cache_destruct_object(pool_cache_t pc, void *object)
  * pool_cache_invalidate_groups:
  *
  *	Invalidate a chain of groups and destruct all objects.  Return the
- *	number of groups that were invalidated.
+ *	number of groups that were invalidated, and that of the objects.
  */
 static int
-pool_cache_invalidate_groups(pool_cache_t pc, pcg_t *pcg)
+pool_cache_invalidate_groups(pool_cache_t pc, pcg_t *pcg, int *nobjp)
 {
 	void *object;
 	pcg_t *next;
 	int i, n;
 
+	*nobjp = 0;
 	if (pcg == NULL) {
 		return 0;
 	}
@@ -2509,6 +2581,7 @@ pool_cache_invalidate_groups(pool_cache_t pc, pcg_t *pcg)
 
 	for (n = 0; pcg != NULL; pcg = next, n++) {
 		next = pcg->pcg_next;
+		*nobjp += pcg->pcg_avail;
 
 		for (i = 0; i < pcg->pcg_avail; i++) {
 			object = pcg->pcg_objects[i].pcgo_va;
@@ -2572,8 +2645,9 @@ pool_cache_transfer_all(pool_cache_t pc)
 void
 pool_cache_invalidate(pool_cache_t pc)
 {
+	pool_cache_cpu_t *cc;
 	pcg_t *pcg;
-	int n, s;
+	int n, nobj, s;
 
 	KASSERT(!cpu_intr_p());
 	KASSERT(!cpu_softintr_p());
@@ -2582,21 +2656,24 @@ pool_cache_invalidate(pool_cache_t pc)
 
 	/* Now dequeue and invalidate everything. */
 	pcg = pool_pcg_trunc(&pcg_normal_cache);
-	(void)pool_cache_invalidate_groups(pc, pcg);
+	(void)pool_cache_invalidate_groups(pc, pcg, &nobj);
 
 	pcg = pool_pcg_trunc(&pcg_large_cache);
-	(void)pool_cache_invalidate_groups(pc, pcg);
+	(void)pool_cache_invalidate_groups(pc, pcg, &nobj);
 
 	pcg = pool_pcg_trunc(&pc->pc_fullgroups);
-	n = pool_cache_invalidate_groups(pc, pcg);
+	n = pool_cache_invalidate_groups(pc, pcg, &nobj);
 	s = splvm();
-	((pool_cache_cpu_t *)pc->pc_cpus[curcpu()->ci_index])->cc_nfull -= n;
+	cc = pc->pc_cpus[curcpu()->ci_index];
+	cc->cc_nfull -= n;
 	splx(s);
 
 	pcg = pool_pcg_trunc(&pc->pc_partgroups);
-	n = pool_cache_invalidate_groups(pc, pcg);
+	n = pool_cache_invalidate_groups(pc, pcg, &nobj);
 	s = splvm();
-	((pool_cache_cpu_t *)pc->pc_cpus[curcpu()->ci_index])->cc_npart -= n;
+	cc = pc->pc_cpus[curcpu()->ci_index];
+	cc->cc_npart -= n;
+	cc->cc_npartobj -= nobj;
 	splx(s);
 }
 
@@ -2616,17 +2693,18 @@ pool_cache_invalidate_cpu(pool_cache_t pc, u_int index)
 {
 	pool_cache_cpu_t *cc;
 	pcg_t *pcg;
+	int nobj;
 
 	if ((cc = pc->pc_cpus[index]) == NULL)
 		return;
 
 	if ((pcg = cc->cc_current) != &pcg_dummy) {
 		pcg->pcg_next = NULL;
-		pool_cache_invalidate_groups(pc, pcg);
+		pool_cache_invalidate_groups(pc, pcg, &nobj);
 	}
 	if ((pcg = cc->cc_previous) != &pcg_dummy) {
 		pcg->pcg_next = NULL;
-		pool_cache_invalidate_groups(pc, pcg);
+		pool_cache_invalidate_groups(pc, pcg, &nobj);
 	}
 	if (cc != &pc->pc_cpu0)
 		pool_put(&cache_cpu_pool, cc);
@@ -2685,17 +2763,17 @@ pool_cache_nput(pool_cache_t pc)
 /*
  * pool_pcg_get:
  *
- *	Get a cache group from the specified list.  Return true if
- *	contention was encountered.  Must be called at IPL_VM because
+ *	Get a cache group from the specified list.  Return how often
+ *	that had to be tried again.  Must be called at IPL_VM because
  *	of spin wait vs. kernel_lock.
  */
 static int
 pool_pcg_get(pcg_t *volatile *head, pcg_t **pcgp)
 {
-	int count = SPINLOCK_BACKOFF_MIN;
+	int count = SPINLOCK_BACKOFF_MIN, tries = 0;
 	pcg_t *o, *n;
 
-	for (o = atomic_load_relaxed(head);; o = n) {
+	for (o = atomic_load_relaxed(head);; o = n, tries++) {
 		if (__predict_false(o == &pcg_dummy)) {
 			/* Wait for concurrent get to complete. */
 			SPINLOCK_BACKOFF(count);
@@ -2716,7 +2794,7 @@ pool_pcg_get(pcg_t *volatile *head, pcg_t **pcgp)
 		}
 	}
 	*pcgp = o;
-	return count != SPINLOCK_BACKOFF_MIN;
+	return tries;
 }
 
 /*
@@ -2750,17 +2828,17 @@ pool_pcg_trunc(pcg_t *volatile *head)
 /*
  * pool_pcg_put:
  *
- *	Put a pool cache group to the specified list.  Return true if
- *	contention was encountered.  Must be called at IPL_VM because of
+ *	Put a pool cache group to the specified list.  Return how often
+ *	that had to be tried again.  Must be called at IPL_VM because of
  *	spin wait vs. kernel_lock.
  */
 static int
 pool_pcg_put(pcg_t *volatile *head, pcg_t *pcg)
 {
-	int count = SPINLOCK_BACKOFF_MIN;
+	int count = SPINLOCK_BACKOFF_MIN, tries = 0;
 	pcg_t *o, *n;
 
-	for (o = atomic_load_relaxed(head);; o = n) {
+	for (o = atomic_load_relaxed(head);; o = n, tries++) {
 		if (__predict_false(o == &pcg_dummy)) {
 			/* Wait for concurrent get to complete. */
 			SPINLOCK_BACKOFF(count);
@@ -2771,8 +2849,156 @@ pool_pcg_put(pcg_t *volatile *head, pcg_t *pcg)
 		membar_release();
 		n = atomic_cas_ptr(head, o, pcg);
 		if (o == n) {
-			return count != SPINLOCK_BACKOFF_MIN;
+			return tries;
 		}
+	}
+}
+
+static inline u_int
+pool_llc(const struct cpu_info *ci)
+{
+
+	return ci->ci_llc != NULL ? MIN(ci->ci_llc->llc_index, 0xff) : 0;
+}
+
+/*
+ * pool_cache_fetch:
+ *
+ *	Get a group with objects from the global lists of the cache, or
+ *	NULL.  Called at splvm.
+ */
+static pcg_t *
+pool_cache_fetch(pool_cache_t pc, pool_cache_cpu_t *cc)
+{
+	struct cpu_info *ci;
+	pcg_t *pcg;
+	int tries;
+
+	tries = pool_pcg_get(&pc->pc_fullgroups, &pcg);
+	if (__predict_true(pcg != NULL)) {
+		KASSERT(pcg->pcg_avail == pcg->pcg_size);
+		cc->cc_nfull--;
+	} else {
+		tries += pool_pcg_get(&pc->pc_partgroups, &pcg);
+		if (pcg != NULL) {
+			KASSERT(pcg->pcg_avail > 0);
+			cc->cc_npart--;
+			cc->cc_npartobj -= pcg->pcg_avail;
+		}
+	}
+	cc->cc_retry_depot += tries;
+	if (pcg != NULL) {
+		ci = curcpu();
+		cc->cc_get_depot++;
+		if (pcg->pcg_cpu != ci->ci_index) {
+			cc->cc_from_cpu++;
+			if (pcg->pcg_llc != pool_llc(ci))
+				cc->cc_from_llc++;
+		}
+		SDT_PROBE3(sdt, pool, depot, get, pc, tries, pcg->pcg_cpu);
+	}
+	return pcg;
+}
+
+/*
+ * pool_cache_stow:
+ *
+ *	Put a group on the global list that it belongs on.  Called at splvm.
+ */
+static void
+pool_cache_stow(pool_cache_t pc, pool_cache_cpu_t *cc, pcg_t *pcg)
+{
+	struct cpu_info *ci;
+	int tries;
+
+	if (pcg->pcg_avail == 0) {
+		cc->cc_retry_empty += pool_pcg_put(pc->pc_pcgcache, pcg);
+		return;
+	}
+
+	ci = curcpu();
+	pcg->pcg_cpu = ci->ci_index;
+	pcg->pcg_llc = pool_llc(ci);
+	if (pcg->pcg_avail == pcg->pcg_size) {
+		cc->cc_nfull++;
+		tries = pool_pcg_put(&pc->pc_fullgroups, pcg);
+	} else {
+		cc->cc_npart++;
+		cc->cc_npartobj += pcg->pcg_avail;
+		tries = pool_pcg_put(&pc->pc_partgroups, pcg);
+	}
+	cc->cc_retry_depot += tries;
+	SDT_PROBE2(sdt, pool, depot, put, pc, tries);
+}
+
+/*
+ * Objects that are put on another CPU than the one that got them
+ *
+ *	To know them all is too dear.  While kern.poolsample is set, one
+ *	address in 64 is followed: a get notes the CPU in a table, and the
+ *	put looks there.  Entries are overwritten by others; the put knows by
+ *	the tag, and does not count the object then.
+ *
+ *	cc_sample, in the line that every get and put writes, says whether
+ *	to.
+ */
+#define	POOL_SAMPLE_SLOTS	4096		/* 2^12 */
+#define	POOL_SAMPLE_CPU		0xfff
+
+static bool
+pool_sample_slot(const void *object, uint32_t **slotp, uint32_t *tagp)
+{
+	const uint64_t h = (uint64_t)((uintptr_t)object >> 3) *
+	    0x9e3779b97f4a7c15ULL;
+
+	if ((h >> 58) != 0)
+		return false;
+	*slotp = &pool_sample_table[(h >> 46) & (POOL_SAMPLE_SLOTS - 1)];
+	*tagp = (uint32_t)(h >> 26) << 12;
+	return true;
+}
+
+static void __noinline
+pool_sample_get(const void *object)
+{
+	uint32_t *slot, tag;
+
+	if (pool_sample_slot(object, &slot, &tag))
+		atomic_store_relaxed(slot, tag | (curcpu()->ci_index + 1));
+}
+
+static void __noinline
+pool_sample_put(pool_cache_cpu_t *cc, const void *object)
+{
+	struct cpu_info *ci = curcpu(), *oci;
+	uint32_t *slot, tag, v;
+
+	if (!pool_sample_slot(object, &slot, &tag))
+		return;
+	v = atomic_load_relaxed(slot);
+	if ((v & POOL_SAMPLE_CPU) == 0 || (v & ~POOL_SAMPLE_CPU) != tag)
+		return;
+	atomic_store_relaxed(slot, 0);
+	cc->cc_nsample++;
+	v = (v & POOL_SAMPLE_CPU) - 1;
+	if (v != ci->ci_index) {
+		cc->cc_xcpu++;
+		oci = cpu_lookup(v);
+		if (oci != NULL && pool_llc(oci) != pool_llc(ci))
+			cc->cc_xllc++;
+	}
+}
+
+/* Tell the CPUs, with pool_head_lock held. */
+static void
+pool_cache_sample(pool_cache_t pc)
+{
+	pool_cache_cpu_t *cc;
+	u_int i;
+
+	for (i = 0; i < __arraycount(pc->pc_cpus); i++) {
+		if ((cc = pc->pc_cpus[i]) != NULL)
+			atomic_store_relaxed(&cc->cc_sample, pool_sample);
 	}
 }
 
@@ -2802,7 +3028,7 @@ pool_cache_wake(pool_cache_t pc)
 {
 	struct pool *pp = &pc->pc_pool;
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	if (pp->pr_flags & PR_WANTED) {
 		pp->pr_flags &= ~PR_WANTED;
 		cv_broadcast(&pp->pr_cv);
@@ -2825,18 +3051,10 @@ pool_cache_take(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	void *object;
 	bool left;
 
-	cc->cc_contended += pool_pcg_get(&pc->pc_fullgroups, &pcg);
-	if (pcg != NULL) {
-		cc->cc_nfull--;
-	} else {
-		(void)pool_pcg_get(&pc->pc_partgroups, &pcg);
-		if (pcg == NULL) {
-			return false;
-		}
-		cc->cc_npart--;
-	}
+	if ((pcg = pool_cache_fetch(pc, cc)) == NULL)
+		return false;
+	cc->cc_gets++;
 
-	KASSERT(pcg->pcg_avail > 0);
 	object = pcg->pcg_objects[--pcg->pcg_avail].pcgo_va;
 	if (pap != NULL)
 		*pap = pcg->pcg_objects[pcg->pcg_avail].pcgo_pa;
@@ -2845,12 +3063,7 @@ pool_cache_take(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	KASSERT(object != NULL);
 #endif
 	left = pcg->pcg_avail != 0;
-	if (left) {
-		(void)pool_pcg_put(&pc->pc_partgroups, pcg);
-		cc->cc_npart++;
-	} else {
-		(void)pool_pcg_put(cc->cc_pcgcache, pcg);
-	}
+	pool_cache_stow(pc, cc, pcg);
 	splx(s);
 
 	/* While the group was out of the list, others may have missed it. */
@@ -2881,7 +3094,7 @@ pool_cache_limit_wait(pool_cache_t pc, int flags, void **objectp,
 	bool cached;
 	int s;
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	if (pp->pr_nlimitwait++ == 0) {
 		atomic_store_relaxed(&pp->pr_roflags,
 		    pp->pr_roflags | PR_LIMITWAIT);
@@ -2909,17 +3122,18 @@ pool_cache_limit_wait(pool_cache_t pc, int flags, void **objectp,
 			break;
 		}
 
-		mutex_enter(&pp->pr_lock);
+		pool_lock(pp);
 		if (pp->pr_nout >= pp->pr_hardlimit &&
 		    atomic_load_relaxed(&pc->pc_fullgroups) == NULL &&
 		    atomic_load_relaxed(&pc->pc_partgroups) == NULL) {
 			pp->pr_flags |= PR_WANTED;
+			pp->pr_nlimitwait_total++;
 			cv_wait(&pp->pr_cv, &pp->pr_lock);
 		}
 		mutex_exit(&pp->pr_lock);
 	}
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	KASSERT(pp->pr_nlimitwait > 0);
 	if (--pp->pr_nlimitwait == 0) {
 		atomic_store_relaxed(&pp->pr_roflags,
@@ -2941,8 +3155,6 @@ pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	KASSERT(cc->cc_current->pcg_avail == 0);
 	KASSERT(cc->cc_previous->pcg_avail == 0);
 
-	cc->cc_misses++;
-
 	/*
 	 * While somebody waits at the hard limit, take one object and
 	 * leave the others where the waiter finds them.
@@ -2952,7 +3164,6 @@ pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 		if (pool_cache_take(pc, cc, s, objectp, pap)) {
 			return false;
 		}
-		cc->cc_pcmisses++;
 		goto pool;
 	}
 
@@ -2962,22 +3173,11 @@ pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	 * A group that is partly full, left from a time when the CPUs had
 	 * to give up theirs, does as well.
 	 */
-	cc->cc_contended += pool_pcg_get(&pc->pc_fullgroups, &pcg);
-	if (__predict_true(pcg != NULL)) {
-		KASSERT(pcg->pcg_avail == pcg->pcg_size);
-		cc->cc_nfull--;
-	} else if (__predict_false(atomic_load_relaxed(&pc->pc_partgroups) !=
-	    NULL)) {
-		(void)pool_pcg_get(&pc->pc_partgroups, &pcg);
-		if (pcg != NULL) {
-			KASSERT(pcg->pcg_avail > 0);
-			cc->cc_npart--;
-		}
-	}
+	pcg = pool_cache_fetch(pc, cc);
 	if (__predict_true(pcg != NULL)) {
 		if (__predict_true((cur = cc->cc_current) != &pcg_dummy)) {
 			KASSERT(cur->pcg_avail == 0);
-			(void)pool_pcg_put(cc->cc_pcgcache, cur);
+			pool_cache_stow(pc, cc, cur);
 		}
 		cc->cc_current = pcg;
 		return true;
@@ -2988,7 +3188,6 @@ pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	 * path: fetch a new object from the pool and construct
 	 * it.
 	 */
-	cc->cc_pcmisses++;
 pool:
 	splx(s);
 
@@ -3021,6 +3220,11 @@ pool:
 
 	KASSERT((((vaddr_t)object) & (pc->pc_pool.pr_align - 1)) == 0);
 
+	s = splvm();
+	cc = pc->pc_cpus[curcpu()->ci_index];
+	cc->cc_get_pool++;
+	splx(s);
+
 	if (pap != NULL) {
 #ifdef POOL_VTOPHYS
 		*pap = POOL_VTOPHYS(object);
@@ -3034,13 +3238,13 @@ pool:
 }
 
 /*
- * pool_cache_get{,_paddr}:
+ * pool_cache_get{,_paddr,_sized}:
  *
  *	Get an object from a pool cache (optionally returning
  *	the physical address of the object).
  */
-void *
-pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
+static inline __always_inline void *
+pool_cache_get1(pool_cache_t pc, int flags, paddr_t *pap, size_t asked)
 {
 	pool_cache_cpu_t *cc;
 	pcg_t *pcg;
@@ -3086,7 +3290,10 @@ pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
 			KASSERT(pcg->pcg_avail < pcg->pcg_size);
 			KASSERT(object != NULL);
 #endif
-			cc->cc_hits++;
+			cc->cc_gets++;
+			cc->cc_asked += asked;
+			if (__predict_false(cc->cc_sample))
+				pool_sample_get(object);
 			splx(s);
 			FREECHECK_OUT(&pc->pc_freecheck, object);
 			pool_redzone_fill(&pc->pc_pool, object);
@@ -3115,6 +3322,12 @@ pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
 		 */
 		if (!pool_cache_get_slow(pc, cc, s, &object, pap, flags)) {
 			if (object != NULL) {
+				s = splvm();
+				cc = pc->pc_cpus[curcpu()->ci_index];
+				cc->cc_asked += asked;
+				if (__predict_false(cc->cc_sample))
+					pool_sample_get(object);
+				splx(s);
 				kmsan_orig(object, pc->pc_pool.pr_size,
 				    KMSAN_TYPE_POOL, __RET_ADDR);
 				if (flags & PR_ZERO) {
@@ -3134,21 +3347,34 @@ pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
 	return object;
 }
 
+void *
+pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
+{
+
+	return pool_cache_get1(pc, flags, pap, 0);
+}
+
+void *
+pool_cache_get_sized(pool_cache_t pc, int flags, size_t asked)
+{
+
+	return pool_cache_get1(pc, flags, NULL, asked);
+}
+
 static bool __noinline
-pool_cache_put_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s, void *object)
+pool_cache_put_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s, void *object,
+    size_t asked)
 {
 	pcg_t *pcg, *cur;
 
 	KASSERT(cc->cc_current->pcg_avail == cc->cc_current->pcg_size);
 	KASSERT(cc->cc_previous->pcg_avail == cc->cc_previous->pcg_size);
 
-	cc->cc_misses++;
-
 	/*
 	 * Try to get an empty group from the cache.  If there are no empty
 	 * groups in the cache then allocate one.
 	 */
-	(void)pool_pcg_get(cc->cc_pcgcache, &pcg);
+	cc->cc_retry_empty += pool_pcg_get(pc->pc_pcgcache, &pcg);
 	if (__predict_false(pcg == NULL)) {
 		if (__predict_true(!pool_cache_disable)) {
 			pcg = pool_get(pc->pc_pcgpool, PR_NOWAIT);
@@ -3171,9 +3397,8 @@ pool_cache_put_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s, void *object)
 			cur = cc->cc_current;
 			if (__predict_true(cur != &pcg_dummy)) {
 				KASSERT(cur->pcg_avail == cur->pcg_size);
-				cc->cc_contended +=
-				    pool_pcg_put(&pc->pc_fullgroups, cur);
-				cc->cc_nfull++;
+				cc->cc_put_depot++;
+				pool_cache_stow(pc, cc, cur);
 			}
 			cc->cc_current = pcg;
 		}
@@ -3185,7 +3410,8 @@ pool_cache_put_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s, void *object)
 	 * allocate an empty group.  Take the slow path and destroy
 	 * the object here and now.
 	 */
-	cc->cc_pcmisses++;
+	cc->cc_put_pool++;
+	cc->cc_asked -= asked;
 	splx(s);
 	pool_cache_destruct_object(pc, object);
 
@@ -3193,13 +3419,13 @@ pool_cache_put_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s, void *object)
 }
 
 /*
- * pool_cache_put{,_paddr}:
+ * pool_cache_put{,_paddr,_sized}:
  *
  *	Put an object back to the pool cache (optionally caching the
  *	physical address of the object).
  */
-void
-pool_cache_put_paddr(pool_cache_t pc, void *object, paddr_t pa)
+static inline __always_inline void
+pool_cache_put1(pool_cache_t pc, void *object, paddr_t pa, size_t asked)
 {
 	pool_cache_cpu_t *cc;
 	pcg_t *pcg;
@@ -3228,7 +3454,10 @@ pool_cache_put_paddr(pool_cache_t pc, void *object, paddr_t pa)
 			pcg->pcg_objects[pcg->pcg_avail].pcgo_va = object;
 			pcg->pcg_objects[pcg->pcg_avail].pcgo_pa = pa;
 			pcg->pcg_avail++;
-			cc->cc_hits++;
+			cc->cc_puts++;
+			cc->cc_asked -= asked;
+			if (__predict_false(cc->cc_sample))
+				pool_sample_put(cc, object);
 			if (__predict_false(atomic_load_relaxed(
 			    &pc->pc_pool.pr_roflags) & PR_LIMITWAIT)) {
 				pool_cache_transfer(pc);
@@ -3256,9 +3485,23 @@ pool_cache_put_paddr(pool_cache_t pc, void *object, paddr_t pa)
 		 * If put_slow() releases the object for us, it
 		 * will return false.  Otherwise we need to retry.
 		 */
-		if (!pool_cache_put_slow(pc, cc, s, object))
+		if (!pool_cache_put_slow(pc, cc, s, object, asked))
 			break;
 	}
+}
+
+void
+pool_cache_put_paddr(pool_cache_t pc, void *object, paddr_t pa)
+{
+
+	pool_cache_put1(pc, object, pa, 0);
+}
+
+void
+pool_cache_put_sized(pool_cache_t pc, void *object, size_t asked)
+{
+
+	pool_cache_put1(pc, object, POOL_PADDR_INVALID, asked);
 }
 
 /*
@@ -3280,28 +3523,10 @@ pool_cache_transfer(pool_cache_t pc)
 	cc->cc_current = __UNCONST(&pcg_dummy);
 	prev = cc->cc_previous;
 	cc->cc_previous = __UNCONST(&pcg_dummy);
-	if (cur != &pcg_dummy) {
-		if (cur->pcg_avail == cur->pcg_size) {
-			(void)pool_pcg_put(&pc->pc_fullgroups, cur);
-			cc->cc_nfull++;
-		} else if (cur->pcg_avail == 0) {
-			(void)pool_pcg_put(pc->pc_pcgcache, cur);
-		} else {
-			(void)pool_pcg_put(&pc->pc_partgroups, cur);
-			cc->cc_npart++;
-		}
-	}
-	if (prev != &pcg_dummy) {
-		if (prev->pcg_avail == prev->pcg_size) {
-			(void)pool_pcg_put(&pc->pc_fullgroups, prev);
-			cc->cc_nfull++;
-		} else if (prev->pcg_avail == 0) {
-			(void)pool_pcg_put(pc->pc_pcgcache, prev);
-		} else {
-			(void)pool_pcg_put(&pc->pc_partgroups, prev);
-			cc->cc_npart++;
-		}
-	}
+	if (cur != &pcg_dummy)
+		pool_cache_stow(pc, cc, cur);
+	if (prev != &pcg_dummy)
+		pool_cache_stow(pc, cc, prev);
 	splx(s);
 }
 
@@ -3432,7 +3657,7 @@ pool_quarantine_flush(struct pool *pp)
 
 	LIST_INIT(&pq);
 
-	mutex_enter(&pp->pr_lock);
+	pool_lock(pp);
 	for (i = 0; i < POOL_QUARANTINE_DEPTH; i++) {
 		if (quar->list[i] == 0)
 			continue;
@@ -3829,10 +4054,16 @@ pool_sysctl(SYSCTLFN_ARGS)
 				cc = pc->pc_cpus[i];
 				if (cc == NULL)
 					continue;
-				data.pr_cache_ncontended += cc->cc_contended;
-				data.pr_cache_nmiss_pcpu += cc->cc_misses;
-				data.pr_cache_nhit_pcpu += cc->cc_hits;
-				data.pr_cache_nmiss_global += cc->cc_pcmisses;
+				data.pr_cache_ncontended += cc->cc_retry_depot +
+				    cc->cc_retry_empty;
+				data.pr_cache_nmiss_global += cc->cc_get_pool +
+				    cc->cc_put_pool;
+				data.pr_cache_nmiss_pcpu += cc->cc_get_depot +
+				    cc->cc_put_depot + cc->cc_get_pool +
+				    cc->cc_put_pool;
+				data.pr_cache_nhit_pcpu += cc->cc_gets -
+				    cc->cc_get_depot + cc->cc_puts -
+				    cc->cc_put_depot;
 				nfull += cc->cc_nfull; /* 32-bit rollover! */
 				data.pr_cache_npartial += cc->cc_npart;
 			}
@@ -3862,6 +4093,171 @@ pool_sysctl(SYSCTLFN_ARGS)
 	return error;
 }
 
+/*
+ * What kern.poolstat tells of a pool.  A cache that is being destroyed is
+ * left out: pool_drain_hold() says so.
+ */
+static void
+pool_stat_fill(struct pool *pp, struct pool_stat *ps)
+{
+	pool_cache_t pc;
+	pool_cache_cpu_t *cc;
+	uint32_t npartobj = 0, nfull = 0;
+	int64_t used;
+	uint64_t puts, gets;
+	u_int i;
+
+	KASSERT(mutex_owned(&pool_head_lock));
+
+	memset(ps, 0, sizeof(*ps));
+	ps->ps_len = sizeof(*ps);
+	strlcpy(ps->ps_name, pp->pr_wchan, sizeof(ps->ps_name));
+	ps->ps_flags = pp->pr_roflags | pp->pr_flags;
+	ps->ps_size = pp->pr_size;
+	ps->ps_pagesize = pp->pr_alloc->pa_pagesz;
+	ps->ps_itemsperpage = pp->pr_itemsperpage;
+	ps->ps_npages = pp->pr_npages;
+	ps->ps_nidle = pp->pr_nidle;
+	ps->ps_nitems = pp->pr_nitems;
+	ps->ps_nout = pp->pr_nout;
+	ps->ps_hardlimit = pp->pr_hardlimit;
+	ps->ps_nget = pp->pr_nget;
+	ps->ps_nput = pp->pr_nput;
+	ps->ps_nfail = pp->pr_nfail;
+	ps->ps_npagealloc = pp->pr_npagealloc;
+	ps->ps_npagefree = pp->pr_npagefree;
+	ps->ps_nshort = pp->pr_nshort;
+	ps->ps_nagain = pp->pr_nagain;
+	ps->ps_nlimitwait = pp->pr_nlimitwait_total;
+	ps->ps_nlockwait = pp->pr_nlockwait;
+	ps->ps_lockwait_ns = pp->pr_lockwait_ns;
+
+	if (!pool_drain_hold(pp, &pc))
+		return;
+	if (pc != NULL) {
+		ps->ps_groupsize = pc->pc_pcgsize;
+		for (i = 0; i < __arraycount(pc->pc_cpus); i++) {
+			if ((cc = pc->pc_cpus[i]) == NULL)
+				continue;
+			gets = cc->cc_gets + cc->cc_get_pool;
+			puts = cc->cc_puts + cc->cc_put_pool;
+			if (puts > gets)
+				ps->ps_putmore += puts - gets;
+			ps->ps_gets += cc->cc_gets;
+			ps->ps_puts += cc->cc_puts;
+			ps->ps_get_depot += cc->cc_get_depot;
+			ps->ps_put_depot += cc->cc_put_depot;
+			ps->ps_get_pool += cc->cc_get_pool;
+			ps->ps_put_pool += cc->cc_put_pool;
+			ps->ps_retry_depot += cc->cc_retry_depot;
+			ps->ps_retry_empty += cc->cc_retry_empty;
+			ps->ps_from_cpu += cc->cc_from_cpu;
+			ps->ps_from_llc += cc->cc_from_llc;
+			ps->ps_nsample += cc->cc_nsample;
+			ps->ps_xcpu += cc->cc_xcpu;
+			ps->ps_xllc += cc->cc_xllc;
+			ps->ps_asked += cc->cc_asked;
+			nfull += cc->cc_nfull;
+			npartobj += cc->cc_npartobj;
+		}
+		ps->ps_depotobj = MAX((int32_t)nfull, 0) *
+		    (uint64_t)pc->pc_pcgsize + MAX((int32_t)npartobj, 0);
+		if ((int64_t)ps->ps_asked < 0)
+			ps->ps_asked = 0;
+		used = ps->ps_gets + ps->ps_get_pool -
+		    ps->ps_puts - ps->ps_put_pool;
+		used = (int64_t)ps->ps_nout - MAX(used, 0) -
+		    (int64_t)ps->ps_depotobj;
+		ps->ps_cpuobj = MAX(used, 0);
+	}
+	pool_drain_rele(pp, pc);
+}
+
+static int
+pool_stat_sysctl(SYSCTLFN_ARGS)
+{
+	struct pool_stat *ps = NULL;
+	struct pool *pp;
+	size_t n, npools, max = 0;
+	int error = 0, error1;
+
+	if (namelen != 0)
+		return SET_ERROR(EINVAL);
+	if (newp != NULL)
+		return SET_ERROR(EPERM);
+
+	for (;;) {
+		npools = n = 0;
+		mutex_enter(&pool_head_lock);
+		TAILQ_FOREACH(pp, &pool_head, pr_poollist) {
+			npools++;
+			if (n < max)
+				pool_stat_fill(pp, &ps[n++]);
+		}
+		mutex_exit(&pool_head_lock);
+		if (oldp == NULL) {
+			*oldlenp = npools * sizeof(*ps);
+			return 0;
+		}
+		if (npools <= max)
+			break;
+		if (ps != NULL)
+			kmem_free(ps, max * sizeof(*ps));
+		max = npools + 8;
+		ps = kmem_alloc(max * sizeof(*ps), KM_SLEEP);
+	}
+
+	n = MIN(n, *oldlenp / sizeof(*ps));
+	if (n < npools)
+		error = SET_ERROR(ENOMEM);
+	if (n > 0) {
+		error1 = sysctl_copyout(l, ps, oldp, n * sizeof(*ps));
+		if (error1 != 0) {
+			error = error1;
+			n = 0;
+		}
+	}
+	kmem_free(ps, max * sizeof(*ps));
+	*oldlenp = n * sizeof(*ps);
+	return error;
+}
+
+static int
+pool_sample_sysctl(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	pool_cache_t pc;
+	uint32_t *table = NULL;
+	int error, on;
+
+	on = atomic_load_relaxed(&pool_sample);
+	node.sysctl_data = &on;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error != 0 || newp == NULL)
+		return error;
+	if (on != 0 && on != 1)
+		return SET_ERROR(EINVAL);
+
+	if (on) {
+		table = kmem_zalloc(POOL_SAMPLE_SLOTS * sizeof(*table),
+		    KM_SLEEP);
+	}
+	mutex_enter(&pool_head_lock);
+	if (on && pool_sample_table == NULL) {
+		/* It stays: a CPU may look at it at any time from now on. */
+		atomic_store_release(&pool_sample_table, table);
+		table = NULL;
+		xc_barrier(0);
+	}
+	atomic_store_relaxed(&pool_sample, on);
+	TAILQ_FOREACH(pc, &pool_cache_head, pc_cachelist)
+		pool_cache_sample(pc);
+	mutex_exit(&pool_head_lock);
+	if (table != NULL)
+		kmem_free(table, POOL_SAMPLE_SLOTS * sizeof(*table));
+	return 0;
+}
+
 SYSCTL_SETUP(sysctl_pool_setup, "sysctl kern.pool setup")
 {
 	const struct sysctlnode *rnode = NULL;
@@ -3871,5 +4267,18 @@ SYSCTL_SETUP(sysctl_pool_setup, "sysctl kern.pool setup")
 		       CTLTYPE_STRUCT, "pool",
 		       SYSCTL_DESCR("Get pool statistics"),
 		       pool_sysctl, 0, NULL, 0,
+		       CTL_KERN, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, NULL, NULL,
+		       CTLFLAG_PERMANENT,
+		       CTLTYPE_STRUCT, "poolstat",
+		       SYSCTL_DESCR("What pools and their caches do"),
+		       pool_stat_sysctl, 0, NULL, 0,
+		       CTL_KERN, CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, NULL, NULL,
+		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
+		       CTLTYPE_INT, "poolsample",
+		       SYSCTL_DESCR("Follow some objects of pool caches from "
+			   "CPU to CPU"),
+		       pool_sample_sysctl, 0, NULL, 0,
 		       CTL_KERN, CTL_CREATE, CTL_EOL);
 }

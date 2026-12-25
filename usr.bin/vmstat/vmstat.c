@@ -1874,7 +1874,7 @@ dopoolcache_sysctl(int verbose)
 			    6, "Spin",
 			    6, "GrpSz",
 			    5, "Full",
-			    5, "Emty",
+			    5, "Part",
 			    10, "PoolLayer",
 			    11, "CacheLayer",
 			    6, "Hit%",
@@ -1890,7 +1890,7 @@ dopoolcache_sysctl(int verbose)
 		PRWORD(ovflw, " %*" PRIu64, 6, 1, pp->pr_cache_ncontended);
 		PRWORD(ovflw, " %*" PRIu64, 6, 1, pp->pr_cache_meta_size);
 		PRWORD(ovflw, " %*" PRIu64, 5, 1, pp->pr_cache_nfull);
-		PRWORD(ovflw, " %*" PRIu64, 5, 1, pp->pr_cache_nempty);
+		PRWORD(ovflw, " %*" PRIu64, 5, 1, pp->pr_cache_npartial);
 		PRWORD(ovflw, " %*" PRIu64, 10, 1, pp->pr_cache_nmiss_global);
 
 		tot = pp->pr_cache_nhit_global + pp->pr_cache_nmiss_global;
@@ -1915,7 +1915,7 @@ dopoolcache(int verbose)
 	struct pool pool, *pp = &pool;
 	char name[32];
 	uint64_t cpuhit, cpumiss, pchit, pcmiss, contended, tot;
-	uint32_t nfull;
+	uint32_t nfull, npart;
 	void *addr;
 	int first, ovflw;
 	size_t i;
@@ -1943,16 +1943,20 @@ dopoolcache(int verbose)
 		pcmiss = 0;
 		contended = 0;
 		nfull = 0;
+		npart = 0;
 		for (i = 0; i < __arraycount(pc->pc_cpus); i++) {
 		    	if ((addr = pc->pc_cpus[i]) == NULL)
 		    		continue;
 			deref_kptr(addr, cc, sizeof(*cc),
 			    "pool cache cpu trashed");
-			cpuhit += cc->cc_hits;
-			cpumiss += cc->cc_misses;
-			pcmiss += cc->cc_pcmisses;
+			cpuhit += cc->cc_gets - cc->cc_get_depot +
+			    cc->cc_puts - cc->cc_put_depot;
+			cpumiss += cc->cc_get_depot + cc->cc_put_depot +
+			    cc->cc_get_pool + cc->cc_put_pool;
+			pcmiss += cc->cc_get_pool + cc->cc_put_pool;
 			nfull += cc->cc_nfull;
-			contended += cc->cc_contended;
+			npart += cc->cc_npart;
+			contended += cc->cc_retry_depot + cc->cc_retry_empty;
 		}
 		pchit = cpumiss - pcmiss;
 
@@ -1966,7 +1970,7 @@ dopoolcache(int verbose)
 			    6, "Spin",
 			    6, "GrpSz",
 			    5, "Full",
-			    5, "Emty",
+			    5, "Part",
 			    10, "PoolLayer",
 			    11, "CacheLayer",
 			    6, "Hit%",
@@ -1981,7 +1985,7 @@ dopoolcache(int verbose)
 		PRWORD(ovflw, " %*llu", 6, 1, (long long)contended);
 		PRWORD(ovflw, " %*u", 6, 1, pc->pc_pcgsize);
 		PRWORD(ovflw, " %*u", 5, 1, nfull);
-		PRWORD(ovflw, " %*u", 5, 1, 0);
+		PRWORD(ovflw, " %*u", 5, 1, npart);
 		PRWORD(ovflw, " %*llu", 10, 1, (long long)pcmiss);
 
 		tot = pchit + pcmiss;

@@ -827,8 +827,10 @@ MLINKS+=pool_cache.9 pool_cache_init.9 \
 	pool_cache.9 pool_cache_destroy.9 \
 	pool_cache.9 pool_cache_get_paddr.9 \
 	pool_cache.9 pool_cache_get.9 \
+	pool_cache.9 pool_cache_get_sized.9 \
 	pool_cache.9 pool_cache_put_paddr.9 \
 	pool_cache.9 pool_cache_put.9 \
+	pool_cache.9 pool_cache_put_sized.9 \
 	pool_cache.9 pool_cache_destruct_object.9 \
 	pool_cache.9 pool_cache_invalidate.9 \
 	pool_cache.9 pool_cache_sethiwat.9 \
