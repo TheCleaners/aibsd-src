@@ -224,6 +224,8 @@ const struct cdevsw wsmouse_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = wsmousekqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &wsmouse_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -323,6 +325,9 @@ wsmouse_detach(device_t self, int flags)
 	int maj, mn;
 	int s;
 
+	/* No more opens, reads or ioctls. */
+	sc->sc_dying = 1;
+
 #if NWSMUX > 0
 	/* Tell parent mux we're leaving. */
 	if (sc->sc_base.me_parent != NULL) {
@@ -358,6 +363,10 @@ wsmouse_detach(device_t self, int flags)
 	/* Nuke the vnodes for any open instances (calls close). */
 	mn = device_unit(self);
 	vdevgone(maj, mn, mn, VCHR);
+
+	/* The mouse is off, so that no button starts to repeat any more. */
+	callout_halt(&sc->sc_repeat_callout, NULL);
+	callout_destroy(&sc->sc_repeat_callout);
 
 	return (0);
 }
@@ -562,6 +571,20 @@ wsmouse_precision_scroll(device_t wsmousedev, int x, int y)
 	(void)wsevent_inject(evar, events, nevents);
 }
 
+/*
+ * Let go of the button that repeats, if there is one.
+ */
+static void
+wsmouse_stop_repeat(struct wsmouse_softc *sc)
+{
+
+	if (sc->sc_repeat_button != -1) {
+		KASSERT(sc->sc_repeat_button >= 0);
+		sc->sc_repeat_button = -1;
+		callout_stop(&sc->sc_repeat_callout);
+	}
+}
+
 static void
 wsmouse_repeat(void *v)
 {
@@ -573,10 +596,10 @@ wsmouse_repeat(void *v)
 	oldspl = spltty();
 	sc = (struct wsmouse_softc *)v;
 
-	if (sc->sc_repeat_button == -1) {
-		/* Race condition: a "button up" event came in when
-		 * this function was already called but did not do
-		 * spltty() yet. */
+	if (sc->sc_repeat_button == -1 || sc->sc_base.me_evp == NULL) {
+		/* Race condition: a "button up" event or a close came
+		 * in when this function was already called but did not
+		 * do spltty() yet. */
 		splx(oldspl);
 		return;
 	}
@@ -751,8 +774,9 @@ wsmouseclose(dev_t dev, int flags, int mode,
 		return (0);
 	}
 
-	sc->sc_base.me_evp = NULL;
 	(*sc->sc_accessops->disable)(sc->sc_accesscookie);
+	wsmouse_stop_repeat(sc);
+	sc->sc_base.me_evp = NULL;
 	wsevent_fini(evar);
 
 	return (0);
@@ -768,11 +792,7 @@ wsmousedoopen(struct wsmouse_softc *sc, struct wseventvar *evp)
 	sc->sc_w = INVALID_W;
 
 	/* Stop button repeating when messing with the device. */
-	if (sc->sc_repeat_button != -1) {
-		KASSERT(sc->sc_repeat_button >= 0);
-		sc->sc_repeat_button = -1;
-		callout_stop(&sc->sc_repeat_callout);
-	}
+	wsmouse_stop_repeat(sc);
 
 	/* enable the device, and punt if that's not possible */
 	return (*sc->sc_accessops->enable)(sc->sc_accesscookie);
@@ -951,8 +971,9 @@ wsmouse_mux_close(struct wsevsrc *me)
 {
 	struct wsmouse_softc *sc = (struct wsmouse_softc *)me;
 
-	sc->sc_base.me_evp = NULL;
 	(*sc->sc_accessops->disable)(sc->sc_accesscookie);
+	wsmouse_stop_repeat(sc);
+	sc->sc_base.me_evp = NULL;
 
 	return (0);
 }
