@@ -1441,7 +1441,7 @@ genfs_do_io(struct vnode *vp, off_t off, vaddr_t kva, size_t len, int flags,
 	size_t bytes, iobytes, skipbytes;
 	struct buf *mbp, *bp;
 	const bool async = (flags & PGO_SYNCIO) == 0;
-	const bool lazy = (flags & PGO_LAZY) == 0;
+	const bool lazy = (flags & PGO_LAZY) != 0;
 	const bool iowrite = rw == UIO_WRITE;
 	const int brw = iowrite ? B_WRITE : B_READ;
 	const bool pgdaemon = uvm_lwp_is_pagedaemon(curlwp);
