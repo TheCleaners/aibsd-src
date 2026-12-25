@@ -30,6 +30,7 @@ __KERNEL_RCSID(0, "$NetBSD: emcfan.c,v 1.3 2026/09/01 19:04:49 andvar Exp $");
 #include <sys/device.h>
 #include <sys/module.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/sysctl.h>
 #include <sys/mutex.h>
 #include <sys/condvar.h>
@@ -84,6 +85,8 @@ const struct cdevsw emcfan_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &emcfan_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -1901,17 +1904,20 @@ emcfanclose(dev_t dev, int flags, int fmt, struct lwp *l)
 static int
 emcfan_detach(device_t self, int flags)
 {
-	int err;
+	int err, maj, mn;
 	struct emcfan_sc *sc;
 
 	sc = device_private(self);
 
-	mutex_enter(&sc->sc_mutex);
-	sc->sc_dying = true;
-
 	err = config_detach_children(self, flags);
 	if (err)
 		return err;
+
+	/* Close the node, and wait for all who use it. */
+	sc->sc_dying = true;
+	maj = cdevsw_lookup_major(&emcfan_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
 
 	/* Remove the sysctl tree */
 	if (sc->sc_emcfanlog != NULL)
@@ -1922,8 +1928,6 @@ emcfan_detach(device_t self, int flags)
 		sysmon_envsys_unregister(sc->sc_sme);
 		sc->sc_sme = NULL;
 	}
-
-	mutex_exit(&sc->sc_mutex);
 
 	mutex_destroy(&sc->sc_mutex);
 
@@ -2210,8 +2214,8 @@ MODULE(MODULE_CLASS_DRIVER, emcfan, "iic,sysmon_envsys,gpio");
 static int
 emcfan_modcmd(modcmd_t cmd, void *opaque)
 {
-	int error;
 #ifdef _MODULE
+	int error;
 	int bmaj = -1, cmaj = -1;
 #endif
 
