@@ -33,6 +33,7 @@ __KERNEL_RCSID(0, "$NetBSD: nvme.c,v 1.70 2026/11/13 14:25:16 skrll Exp $");
 #include <sys/proc.h>
 #include <sys/queue.h>
 #include <sys/mutex.h>
+#include <sys/vnode.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -55,6 +56,8 @@ __KERNEL_RCSID(0, "$NetBSD: nvme.c,v 1.70 2026/11/13 14:25:16 skrll Exp $");
 
 int nvme_adminq_size = 32;
 int nvme_ioq_size = 1024;
+
+extern const struct cdevsw nvme_cdevsw;
 
 static int	nvme_print(void *, const char *);
 
@@ -572,11 +575,19 @@ nvme_print(void *aux, const char *pnp)
 int
 nvme_detach(struct nvme_softc *sc, int flags)
 {
-	int i, error;
+	int i, maj, mn, error;
 
 	error = config_detach_children(sc->sc_dev, flags);
 	if (error)
 		return error;
+
+	/*
+	 * Close the nodes of the controller and its namespaces, and wait
+	 * for the commands that somebody sends through them.
+	 */
+	maj = cdevsw_lookup_major(&nvme_cdevsw);
+	mn = device_unit(sc->sc_dev) * 0x10000;
+	vdevgone(maj, mn, mn + uimin(sc->sc_nn, 0xffff), VCHR);
 
 	error = nvme_shutdown(sc);
 	if (error)
@@ -2229,6 +2240,13 @@ dev_type_open(nvmeopen);
 dev_type_close(nvmeclose);
 dev_type_ioctl(nvmeioctl);
 
+static int
+nvme_unit(dev_t dev)
+{
+
+	return minor(dev) / 0x10000;
+}
+
 const struct cdevsw nvme_cdevsw = {
 	.d_open = nvmeopen,
 	.d_close = nvmeclose,
@@ -2241,6 +2259,8 @@ const struct cdevsw nvme_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &nvme_cd,
+	.d_devtounit = nvme_unit,
 	.d_flag = D_OTHER,
 };
 
