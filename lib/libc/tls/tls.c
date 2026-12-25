@@ -60,8 +60,28 @@ static bool is_dynamic;
 static const void *tls_initaddr;
 static size_t tls_initsize;
 static size_t tls_size;
+static size_t tls_align = alignof(max_align_t);
 static size_t tls_allocation;
-static void *initial_thread_tcb;
+static struct tls_tcb *initial_thread_tcb;
+
+/*
+ * Where the program's TLS block is, as the linker assumes: this far after
+ * the start of the tcb (variant I), or before it (variant II).  The other
+ * end of the layout is that the tcb is aligned as the block has to be, or
+ * the end of the tcb where that is what the thread pointer refers to
+ * (__HAVE___LWP_SETTCB).
+ */
+#ifdef __HAVE_TLS_VARIANT_I
+static size_t tls_offset = sizeof(struct tls_tcb);
+#else
+static size_t tls_offset;
+#endif
+
+#if defined(__HAVE_TLS_VARIANT_I) && defined(__HAVE___LWP_SETTCB)
+#define	TLS_ANCHOR	sizeof(struct tls_tcb)
+#else
+#define	TLS_ANCHOR	0
+#endif
 
 #ifndef TLS_DTV_OFFSET
 #define	TLS_DTV_OFFSET	0
@@ -91,9 +111,9 @@ __libc_tls_get_addr(void *arg)
 	if (is_dynamic)
 		abort();
 #ifdef __HAVE_TLS_VARIANT_I
-	return (uint8_t *)(tcb + 1) + ti[1] + TLS_DTV_OFFSET;
+	return (uint8_t *)tcb + tls_offset + ti[1] + TLS_DTV_OFFSET;
 #else
-	return (uint8_t *)tcb - tls_size + ti[1] + TLS_DTV_OFFSET;
+	return (uint8_t *)tcb - tls_offset + ti[1] + TLS_DTV_OFFSET;
 #endif
 }
 
@@ -111,45 +131,64 @@ __libc_tls_get_addr_reg(void *arg)
 }
 #endif
 
+/*
+ * Each allocation has room to align the tcb, and keeps its own address
+ * next to the tcb, on the side where the TLS block is not.  It comes from
+ * calloc() and not from an allocator that aligns, as a program with a
+ * malloc() of its own may have none.
+ */
+static inline void **
+tls_base(struct tls_tcb *tcb)
+{
+
+#ifdef __HAVE_TLS_VARIANT_I
+	return (void **)(void *)tcb - 1;
+#else
+	return (void **)(void *)(tcb + 1);
+#endif
+}
+
 __weak_alias(_rtld_tls_allocate, __libc_rtld_tls_allocate)
 
 struct tls_tcb *
 _rtld_tls_allocate(void)
 {
+	const bool initial = initial_thread_tcb == NULL;
 	struct tls_tcb *tcb;
-	uint8_t *p;
+	uint8_t *base, *p;
 
-	if (initial_thread_tcb == NULL) {
-#ifdef __HAVE_TLS_VARIANT_I
-		tls_allocation = tls_size;
-#else
-		tls_allocation = roundup2(tls_size, alignof(max_align_t));
-#endif
-
-		initial_thread_tcb = p = mmap(NULL,
-		    tls_allocation + sizeof(*tcb), PROT_READ | PROT_WRITE,
+	if (initial) {
+		tls_allocation = tls_offset + sizeof(*tcb) + tls_size +
+		    sizeof(void *) + tls_align;
+		base = mmap(NULL, tls_allocation, PROT_READ | PROT_WRITE,
 		    MAP_ANON | MAP_PRIVATE, -1, 0);
-		if (p == MAP_FAILED)
-			initial_thread_tcb = p = NULL;
+		if (base == MAP_FAILED)
+			base = NULL;
 	} else {
-		p = calloc(1, tls_allocation + sizeof(*tcb));
+		base = calloc(1, tls_allocation);
 	}
-	if (p == NULL) {
+	if (base == NULL) {
 		static const char msg[] =  "TLS allocation failed, terminating\n";
 		write(STDERR_FILENO, msg, sizeof(msg));
 		_exit(127);
 	}
 #ifdef __HAVE_TLS_VARIANT_I
+	p = (uint8_t *)roundup2((uintptr_t)base + sizeof(void *) + TLS_ANCHOR,
+	    tls_align) - TLS_ANCHOR;
 	/* LINTED */
 	tcb = (struct tls_tcb *)p;
-	p += sizeof(struct tls_tcb);
+	p += tls_offset;
 #else
-	/* LINTED tls_size is rounded above */
-	tcb = (struct tls_tcb *)(p + tls_allocation);
-	p = (uint8_t *)tcb - tls_size;
+	p = (uint8_t *)roundup2((uintptr_t)base + tls_offset, tls_align);
+	/* LINTED */
+	tcb = (struct tls_tcb *)p;
+	p -= tls_offset;
 	tcb->tcb_self = tcb;
 #endif
+	*tls_base(tcb) = base;
 	memcpy(p, tls_initaddr, tls_initsize);
+	if (initial)
+		initial_thread_tcb = tcb;
 
 	return tcb;
 }
@@ -159,19 +198,12 @@ __weak_alias(_rtld_tls_free, __libc_rtld_tls_free)
 void
 _rtld_tls_free(struct tls_tcb *tcb)
 {
-	uint8_t *p;
+	void *base = *tls_base(tcb);
 
-#ifdef __HAVE_TLS_VARIANT_I
-	/* LINTED */
-	p = (uint8_t *)tcb;
-#else
-	/* LINTED */
-	p = (uint8_t *)tcb - tls_allocation;
-#endif
-	if (p == initial_thread_tcb)
-		munmap(p, tls_allocation + sizeof(*tcb));
+	if (tcb == initial_thread_tcb)
+		munmap(base, tls_allocation);
 	else
-		free(p);
+		free(base);
 }
 
 static int __section(".text.startup")
@@ -180,6 +212,7 @@ __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 {
 	const Elf_Phdr *phdr = data->dlpi_phdr;
 	const Elf_Phdr *phlimit = data->dlpi_phdr + data->dlpi_phnum;
+	size_t align;
 
 	for (; phdr < phlimit; ++phdr) {
 		if (phdr->p_type == PT_INTERP) {
@@ -190,10 +223,21 @@ __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 			continue;
 		tls_initaddr = (void *)(phdr->p_vaddr + data->dlpi_addr);
 		tls_initsize = phdr->p_filesz;
-#ifdef __HAVE_TLS_VARIANT_I
 		tls_size = phdr->p_memsz;
+		align = MAX(phdr->p_align, 1);
+		tls_align = MAX(tls_align, align);
+
+		/*
+		 * The address of the block is congruent to p_vaddr modulo
+		 * the alignment, and the block is as close to the thread
+		 * pointer as that allows.
+		 */
+#ifdef __HAVE_TLS_VARIANT_I
+		tls_offset = sizeof(struct tls_tcb) + ((phdr->p_vaddr +
+		    TLS_ANCHOR - sizeof(struct tls_tcb)) & (align - 1));
 #else
-		tls_size = roundup2(phdr->p_memsz, phdr->p_align);
+		tls_offset = tls_size +
+		    ((-phdr->p_vaddr - tls_size) & (align - 1));
 #endif
 	}
 	return 0;

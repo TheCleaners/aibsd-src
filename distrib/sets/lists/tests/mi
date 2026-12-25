@@ -3627,6 +3627,8 @@
 ./usr/tests/lib/libc/tls				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/Atffile			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
+./usr/tests/lib/libc/tls/t_tls_align			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/tls/t_tls_align_large		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/t_tls_static			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/ttyio				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/ttyio/Atffile			tests-lib-tests		compattestfile,atf

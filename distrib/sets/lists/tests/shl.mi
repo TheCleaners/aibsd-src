@@ -8,6 +8,7 @@
 ./usr/tests/lib/libc/tls/h_tls_dlopen.so.1	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/libh_tls_dynamic.so	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/libh_tls_dynamic.so.1	tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/tls/t_tls_align_dynamic	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/t_tls_dlopen		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/tls/t_tls_dynamic		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libpthread/weak/libh_pthread_weak.so	tests-lib-tests		compattestfile,atf
