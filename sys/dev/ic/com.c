@@ -217,6 +217,8 @@ const struct cdevsw com_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = ttykqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &com_cd,
+	.d_devtounit = tty_unit,
 	.d_flag = D_TTY
 };
 
@@ -1002,6 +1004,18 @@ com_detach(device_t self, int flags)
 		cn_tab = NULL;
 	}
 
+	/*
+	 * There will be no carrier any more.  Wake whoever waits for one
+	 * in open, which vdevgone then waits for.
+	 */
+	if (sc->sc_tty != NULL) {
+		ttylock(sc->sc_tty);
+		CLR(sc->sc_tty->t_state, TS_CARR_ON);
+		CLR(sc->sc_tty->t_cflag, CLOCAL | MDMBUF);
+		ttyunlock(sc->sc_tty);
+		ttycancel(sc->sc_tty);
+	}
+
 	/* locate the major number */
 	maj = cdevsw_lookup_major(&com_cdevsw);
 
@@ -1279,6 +1293,9 @@ comopen(dev_t dev, int flag, int mode, struct lwp *l)
 	return (0);
 
 bad:
+	if (COM_ISALIVE(sc) == 0)
+		return (error);
+
 	if (!ISSET(tp->t_state, TS_ISOPEN) && tp->t_wopen == 0) {
 		/*
 		 * We failed to open the device, and nobody else had it opened.
