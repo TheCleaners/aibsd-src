@@ -46,6 +46,8 @@ extern const struct scsipi_periphsw atapi_probe_periphsw;
 struct atapi_adapter {
 	struct scsipi_adapter _generic;
 	void (*atapi_probe_device)(struct atapibus_softc *, int);
+	/* optional: the device of this drive has detached */
+	void (*atapi_drive_detached)(struct scsipi_channel *, int);
 };
 
 void 	*atapi_probe_device(struct atapibus_softc *, int,

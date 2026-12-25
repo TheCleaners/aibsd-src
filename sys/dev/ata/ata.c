@@ -752,6 +752,20 @@ atabus_detach(device_t self, int flags)
 	return (error);
 }
 
+/*
+ * The device of an ATAPI drive has detached from the atapibus.  The drive
+ * is still there: a rescan of the atapibus may attach it again.
+ */
+void
+ata_atapi_drive_detached(struct scsipi_channel *chan, int target)
+{
+	struct atac_softc *atac = device_private(chan->chan_adapter->adapt_dev);
+	struct ata_channel *chp = atac->atac_channels[chan->chan_channel];
+
+	KASSERT(target < chp->ch_ndrives);
+	chp->ch_drive[target].drv_softc = NULL;
+}
+
 void
 atabus_childdetached(device_t self, device_t child)
 {
@@ -770,8 +784,7 @@ atabus_childdetached(device_t self, device_t child)
 		for (i = 0; i < chp->ch_ndrives; i++) {
 			if (chp->ch_drive[i].drive_type != ATA_DRIVET_ATAPI)
 				continue;
-			KASSERT(chp->ch_drive[i].drv_softc != NULL);
-			chp->ch_drive[i].drv_softc = NULL;
+			KASSERT(chp->ch_drive[i].drv_softc == NULL);
 			chp->ch_drive[i].drive_flags = 0;
 			chp->ch_drive[i].drive_type = ATA_DRIVET_NONE;
 		}

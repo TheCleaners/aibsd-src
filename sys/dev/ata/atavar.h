@@ -565,6 +565,7 @@ void	ata_channel_lock_owned(struct ata_channel *);
 
 int	ata_addref(struct ata_channel *);
 void	ata_delref(struct ata_channel *);
+void	ata_atapi_drive_detached(struct scsipi_channel *, int);
 void	atastart(struct ata_channel *);
 void	ata_print_modes(struct ata_channel *);
 void	ata_probe_caps(struct ata_drive_datas *);

@@ -127,6 +127,7 @@ wdc_atapibus_attach(struct atabus_softc *ata_sc)
 	if (atac->atac_cap & ATAC_CAP_NOIRQ)
 		adapt->adapt_flags |= SCSIPI_ADAPT_POLL_ONLY;
 	atac->atac_atapi_adapter.atapi_probe_device = wdc_atapi_probe_device;
+	atac->atac_atapi_adapter.atapi_drive_detached = ata_atapi_drive_detached;
 
 	/*
 	 * Fill in the scsipi_channel.

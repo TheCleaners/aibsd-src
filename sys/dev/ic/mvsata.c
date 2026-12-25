@@ -721,6 +721,7 @@ mvsata_atapibus_attach(struct atabus_softc *ata_sc)
 	adapt->adapt_request = mvsata_atapi_scsipi_request;
 	adapt->adapt_minphys = mvsata_atapi_minphys;
 	atac->atac_atapi_adapter.atapi_probe_device = mvsata_atapi_probe_device;
+	atac->atac_atapi_adapter.atapi_drive_detached = ata_atapi_drive_detached;
 
         /*
 	 * Fill in the scsipi_channel.

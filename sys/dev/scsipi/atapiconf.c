@@ -55,6 +55,7 @@ const struct scsipi_periphsw atapi_probe_periphsw = {
 static int	atapibusmatch(device_t, cfdata_t, void *);
 static void	atapibusattach(device_t, device_t, void *);
 static int	atapibusdetach(device_t, int flags);
+static int	atapibusrescan(device_t, const char *, const int *);
 static void	atapibuschilddet(device_t, device_t);
 
 static int	atapibussubmatch(device_t, cfdata_t, const int *, void *);
@@ -64,8 +65,8 @@ static int	atapi_probe_bus(struct atapibus_softc *, int);
 static int	atapibusprint(void *, const char *);
 
 CFATTACH_DECL3_NEW(atapibus, sizeof(struct atapibus_softc),
-    atapibusmatch, atapibusattach, atapibusdetach, NULL, NULL,
-    atapibuschilddet, DVF_DETACH_SHUTDOWN);
+    atapibusmatch, atapibusattach, atapibusdetach, NULL,
+    atapibusrescan, atapibuschilddet, DVF_DETACH_SHUTDOWN);
 
 extern struct cfdriver atapibus_cd;
 
@@ -173,11 +174,25 @@ atapibusattach(device_t parent, device_t self, void *aux)
 	atapi_probe_bus(sc, -1);
 }
 
+/*
+ * Look again for drives that have no device: their device was detached,
+ * or its driver came later.
+ */
+static int
+atapibusrescan(device_t self, const char *ifattr, const int *locators)
+{
+
+	return atapi_probe_bus(device_private(self),
+	    locators[ATAPIBUSCF_DRIVE]);
+}
+
 static void
 atapibuschilddet(device_t self, device_t child)
 {
 	struct atapibus_softc *sc = device_private(self);
 	struct scsipi_channel *chan = sc->sc_channel;
+	struct atapi_adapter *atapi_adapter =
+	    (struct atapi_adapter *)chan->chan_adapter;
 	struct scsipi_periph *periph;
 	int target;
 
@@ -191,6 +206,10 @@ atapibuschilddet(device_t self, device_t child)
 		break;
 	}
 	mutex_exit(chan_mtx(chan));
+
+	if (target < chan->chan_ntargets &&
+	    atapi_adapter->atapi_drive_detached != NULL)
+		atapi_adapter->atapi_drive_detached(chan, target);
 }
 
 /* same as scsibusdetach */
