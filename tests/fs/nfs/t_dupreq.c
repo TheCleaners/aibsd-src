@@ -566,6 +566,24 @@ write_call(uint32_t xid, const struct fh *fh, uint64_t off, const char *data,
 }
 
 static const struct buf *
+truncate_call(uint32_t xid, const struct fh *fh, uint64_t size)
+{
+	static struct buf b;
+
+	start(&b, xid, NFSPROC_SETATTR, 0);
+	putopaque(&b, fh->data, fh->len);
+	put32(&b, 0);			/* not the mode, user, group */
+	put32(&b, 0);
+	put32(&b, 0);
+	put32(&b, 1);
+	put64(&b, size);
+	put32(&b, 0);			/* nor the times */
+	put32(&b, 0);
+	put32(&b, 0);			/* no condition */
+	return &b;
+}
+
+static const struct buf *
 getattr_call(uint32_t xid, const struct fh *fh)
 {
 	static struct buf b;
@@ -1116,6 +1134,35 @@ ATF_TC_BODY(readdir_limits, tc)
 	client_close(&cl);
 }
 
+/* What is refused is no I/O error. */
+ATF_TC(errors);
+ATF_TC_HEAD(errors, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "Errors keep their meaning");
+	atf_tc_set_md_var(tc, "require.progs", "newfs");
+}
+ATF_TC_BODY(errors, tc)
+{
+	struct client cl;
+	struct fh fh;
+
+	setup(tc);
+	client_open(&cl, UDP4, 1);
+
+	touch(EXPORT "/file");
+	RL(rump_sys_mkdir(EXPORT "/dir", 0755));
+	ATF_CHECK_EQ(ask(&cl, remove_call(1, 0, "dir"), &first), NFSERR_PERM);
+	RL(rump_sys_chmod(EXPORT, 01777));
+	ATF_CHECK_EQ(ask(&cl, remove_call(2, 5, "file"), &first), NFSERR_PERM);
+
+	getfh_path(EXPORT "/file", &fh);
+	ATF_CHECK_EQ(ask(&cl, truncate_call(3, &fh, 1ULL << 62), &first),
+	    NFSERR_FBIG);
+
+	client_close(&cl);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -1128,6 +1175,7 @@ ATF_TP_ADD_TCS(tp)
 	ADD_TCP(tp, bad_record);
 	ATF_TP_ADD_TC(tp, write_verifier);
 	ATF_TP_ADD_TC(tp, readdir_limits);
+	ATF_TP_ADD_TC(tp, errors);
 
 	return atf_no_error();
 }

@@ -262,6 +262,7 @@ static const short nfsv3err_setattr[] = {
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_INVAL,
+	NFSERR_FBIG,
 	NFSERR_NOSPC,
 	NFSERR_ROFS,
 	NFSERR_DQUOT,
@@ -321,6 +322,7 @@ static const short nfsv3err_read[] = {
 
 static const short nfsv3err_write[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_INVAL,
@@ -337,6 +339,7 @@ static const short nfsv3err_write[] = {
 
 static const short nfsv3err_create[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_EXIST,
@@ -354,12 +357,14 @@ static const short nfsv3err_create[] = {
 
 static const short nfsv3err_mkdir[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_EXIST,
 	NFSERR_NOTDIR,
 	NFSERR_NOSPC,
 	NFSERR_ROFS,
+	NFSERR_MLINK,
 	NFSERR_NAMETOL,
 	NFSERR_DQUOT,
 	NFSERR_STALE,
@@ -371,6 +376,7 @@ static const short nfsv3err_mkdir[] = {
 
 static const short nfsv3err_symlink[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_EXIST,
@@ -388,6 +394,7 @@ static const short nfsv3err_symlink[] = {
 
 static const short nfsv3err_mknod[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_EXIST,
@@ -406,6 +413,7 @@ static const short nfsv3err_mknod[] = {
 
 static const short nfsv3err_remove[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_NOENT,
 	NFSERR_IO,
 	NFSERR_ACCES,
@@ -420,6 +428,7 @@ static const short nfsv3err_remove[] = {
 
 static const short nfsv3err_rmdir[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_NOENT,
 	NFSERR_IO,
 	NFSERR_ACCES,
@@ -438,6 +447,7 @@ static const short nfsv3err_rmdir[] = {
 
 static const short nfsv3err_rename[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_NOENT,
 	NFSERR_IO,
 	NFSERR_ACCES,
@@ -461,6 +471,7 @@ static const short nfsv3err_rename[] = {
 
 static const short nfsv3err_link[] = {
 	NFSERR_IO,
+	NFSERR_PERM,
 	NFSERR_IO,
 	NFSERR_ACCES,
 	NFSERR_EXIST,
