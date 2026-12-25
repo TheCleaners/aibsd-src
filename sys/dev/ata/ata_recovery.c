@@ -218,7 +218,7 @@ ata_recovery_resume(struct ata_channel *chp, int drive, int tfd, int flags)
 		 * transfers.
 		 */
 		ata_channel_lock(chp);
-		ata_thread_run(chp, ATACH_TH_RESET, ATACH_NODRIVE, flags);
+		ata_thread_run(chp, flags, ATACH_TH_RESET, ATACH_NODRIVE);
 		ata_channel_unlock(chp);
 		goto out;
 		/* NOTREACHED */
