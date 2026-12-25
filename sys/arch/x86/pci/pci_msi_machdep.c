@@ -114,17 +114,35 @@ pci_msi_alloc_vectors(struct pic *msi_pic, uint *table_indexes, int *count)
 		    sizeof(intrstr_buf));
 		isp = intr_allocate_io_intrsource(intrstr);
 		if (isp == NULL) {
-			mutex_exit(&cpu_lock);
 			DPRINTF(("can't allocate io_intersource\n"));
-			kmem_free(vectors, sizeof(vectors[0]) * (*count));
-			return NULL;
+			goto fail;
 		}
 
 		vectors[i] = pih;
 	}
+#ifndef XENPV	/* the hypervisor allocates the vectors */
+	/*
+	 * Several messages of an MSI need consecutive vectors on one CPU.
+	 * A single message and those of MSI-X get theirs with a handler.
+	 */
+	if (msi_pic->pic_type == PIC_MSI && *count > 1 &&
+	    intr_allocate_msi_block(msi_pic, *count) != 0) {
+		DPRINTF(("no block of %d vectors\n", *count));
+		goto fail;
+	}
+#endif
 	mutex_exit(&cpu_lock);
 
 	return vectors;
+
+fail:
+	while (i-- > 0) {
+		intr_free_io_intrsource(x86_pci_msi_string(NULL, vectors[i],
+		    intrstr_buf, sizeof(intrstr_buf)));
+	}
+	mutex_exit(&cpu_lock);
+	kmem_free(vectors, sizeof(vectors[0]) * (*count));
+	return NULL;
 }
 #endif /* __HAVE_PCI_MSI_MSIX */
 
@@ -137,6 +155,10 @@ pci_msi_free_vectors(struct pic *msi_pic, pci_intr_handle_t *pihs, int count)
 	char intrstr_buf[INTRIDBUF];
 
 	mutex_enter(&cpu_lock);
+#ifndef XENPV
+	if (msi_pic->pic_type == PIC_MSI)
+		intr_free_msi_block(msi_pic);
+#endif
 	for (i = 0; i < count; i++) {
 		pih = pci_msi_calculate_handle(msi_pic, i);
 		intrstr = x86_pci_msi_string(NULL, pih, intrstr_buf,
@@ -519,7 +541,8 @@ x86_pci_msix_disestablish(pci_chipset_tag_t pc, void *cookie)
  *
  * "ihps" is the array of vector numbers which MSI used instead of IRQ number.
  * "count" must be power of 2.
- * "count" can decrease if struct intrsource cannot be allocated.
+ * "count" can decrease, to another power of 2, if the device has fewer
+ * messages or no CPU has that many consecutive vectors free.
  * if count == 0, return non-zero value.
  */
 int
@@ -550,7 +573,7 @@ pci_msi_alloc(const struct pci_attach_args *pa, pci_intr_handle_t **ihps,
  * "ihps" is the array  of vector numbers which MSI used instead of IRQ number.
  * "count" must be power of 2.
  * "count" can not decrease.
- * If "count" struct intrsources cannot be allocated, return non-zero value.
+ * If "count" messages cannot be allocated, return non-zero value.
  */
 int
 pci_msi_alloc_exact(const struct pci_attach_args *pa, pci_intr_handle_t **ihps,

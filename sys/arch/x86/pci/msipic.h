@@ -39,6 +39,7 @@ struct pic	*msipic_find_msi_pic(int);
 int		msipic_set_msi_vectors(struct pic *, pci_intr_handle_t *, int);
 
 bool		msipic_is_msi_pic(struct pic *);
+bool		msipic_is_maskable(struct pic *);
 int		msipic_get_devid(struct pic *);
 
 struct msipic_pci_info {

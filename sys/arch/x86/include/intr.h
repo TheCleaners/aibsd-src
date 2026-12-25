@@ -121,6 +121,7 @@ struct intrsource {
 #define IS_LEGACY	0x0001		/* legacy ISA irq source */
 #define IS_IPI		0x0002
 #define IS_LOG		0x0004
+#define IS_MSIBLOCK	0x0008		/* one of several messages of an MSI */
 
 /*
  * Interrupt handler chains.  *_intr_establish() insert a handler into
@@ -226,6 +227,8 @@ void intr_printconfig(void);
 const char *intr_create_intrid(int, struct pic *, int, char *, size_t);
 struct intrsource *intr_allocate_io_intrsource(const char *);
 void intr_free_io_intrsource(const char *);
+int intr_allocate_msi_block(struct pic *, u_int);
+void intr_free_msi_block(struct pic *);
 
 void x86_init_preempt(struct cpu_info *);
 void x86_intr_calculatemasks(struct cpu_info *);

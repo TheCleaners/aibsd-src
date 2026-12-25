@@ -253,6 +253,7 @@ void update_descriptor(void *, void *);
 struct idt_vec;
 void idt_vec_reserve(struct idt_vec *, int);
 int idt_vec_alloc(struct idt_vec *, int, int);
+int idt_vec_alloc_block(struct idt_vec *, int, int, int);
 void idt_vec_set(struct idt_vec *, int, void (*)(void));
 void idt_vec_free(struct idt_vec *, int);
 void idt_vec_init_cpu_md(struct idt_vec *, cpuid_t);

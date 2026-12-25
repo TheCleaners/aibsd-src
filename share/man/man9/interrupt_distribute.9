@@ -24,7 +24,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd August 17, 2015
+.Dd December 25, 2026
 .Dt INTERRUPT_DISTRIBUTE 9
 .Os
 .Sh NAME
@@ -53,3 +53,13 @@ To get the previous value, pass a
 .Pf non- Dv NULL
 value to
 .Ft oldset .
+.Pp
+Some interrupts can only go to the same CPU, such as several MSIs of one
+device that are not MSI-X on x86.
+Then the first of them that is established moves all, and for the others
+.Nm
+fails with
+.Er ENOTSUP ,
+unless they are on that CPU already.
+A driver that wants an interrupt per queue on a CPU of its own should
+carry on without it.

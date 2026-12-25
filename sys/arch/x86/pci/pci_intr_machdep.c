@@ -77,6 +77,7 @@ __KERNEL_RCSID(0, "$NetBSD: pci_intr_machdep.c,v 1.51 2020/08/01 12:36:35 jdolec
 
 #include <sys/types.h>
 #include <sys/param.h>
+#include <sys/bitops.h>
 #include <sys/time.h>
 #include <sys/systm.h>
 #include <sys/cpu.h>
@@ -556,11 +557,12 @@ pci_intr_alloc(const struct pci_attach_args *pa, pci_intr_handle_t **ihps,
 		}
 	}
 
-	/* try MSI */
+	/* try MSI, with fewer messages if need be: a power of 2 */
 	if (msi_count == -1) /* use hardware max */
 		msi_count = pci_msi_count(pa->pa_pc, pa->pa_tag);
 	if (msi_count > 0) {
-		error = pci_msi_alloc_exact(pa, ihps, msi_count);
+		msi_count = 1 << ilog2(msi_count);
+		error = pci_msi_alloc(pa, ihps, &msi_count);
 		if (error == 0) {
 			if (counts != NULL)
 				counts[PCI_INTR_TYPE_MSI] = msi_count;

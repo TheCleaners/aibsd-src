@@ -202,6 +202,7 @@ extern void Xrecurse_hyperv_hypercall(void);
 
 #if NPCI == 0 || !defined(__HAVE_PCI_MSI_MSIX)
 #define msipic_is_msi_pic(PIC)	(false)
+#define msipic_is_maskable(PIC)	(true)
 #endif
 
 #ifdef DDB
@@ -217,13 +218,31 @@ extern void Xrecurse_hyperv_hypercall(void);
 static SIMPLEQ_HEAD(, intrsource) io_interrupt_sources =
 	SIMPLEQ_HEAD_INITIALIZER(io_interrupt_sources);
 
-/* The most interrupt sources that move from CPU to CPU at once. */
-#define	INTR_MOVE_MAX		1
+/*
+ * The most interrupt sources that move from CPU to CPU at once: the
+ * messages of an MSI (PCI_MSI_MAX_VECTORS).
+ */
+#define	INTR_MOVE_MAX		32
+
+/*
+ * Where the vectors for several messages of an MSI may lie.  They need
+ * be consecutive, so they cannot all be in the priority class of their
+ * level, which is only about what the local APIC delivers first.  But
+ * they stay below the timer: the handlers run before the interrupt is
+ * acknowledged, and would keep it waiting.
+ */
+#define	INTR_MSI_BLOCK_LOW	APIC_LEVEL(IPL_VM)
+#if NLAPIC > 0
+#define	INTR_MSI_BLOCK_HIGH	(LAPIC_TIMER_VECTOR - 1)
+#else
+#define	INTR_MSI_BLOCK_HIGH	IDT_INTR_HIGH
+#endif
 
 struct intr_move {
 	struct cpu_info		*im_oci;	/* old CPU */
 	struct cpu_info		*im_nci;	/* new CPU */
 	bool			im_busy;	/* not detached: try again */
+	bool			im_lossy;	/* stopped, the pic forgets */
 	u_int			im_n;
 	struct intr_move_source {
 		struct intrsource	*ims_isp;
@@ -532,6 +551,27 @@ intr_find_slots(struct cpu_info *ci, struct pic *pic, int *slots, u_int n)
 	return found == n ? 0 : EBUSY;
 }
 
+/*
+ * Attach the event counter of a source.  The counter of a message stays
+ * from its first handler until the message is released.
+ */
+static void
+intr_attach_evcnt(struct intrsource *isp, struct pic *pic, int pin)
+{
+	const char *via;
+
+	if (isp->is_evname[0] != '\0')
+		return;
+
+	if (pic->pic_type == PIC_MSI || pic->pic_type == PIC_MSIX)
+		via = "vec";
+	else
+		via = "pin";
+	snprintf(isp->is_evname, sizeof (isp->is_evname), "%s %d", via, pin);
+	evcnt_attach_dynamic(&isp->is_evcnt, EVCNT_TYPE_INTR, NULL,
+	    pic->pic_name, isp->is_evname);
+}
+
 static int
 intr_allocate_slot_cpu(struct cpu_info *ci, struct pic *pic, int pin,
 		       int *index, struct intrsource *chained)
@@ -556,24 +596,9 @@ intr_allocate_slot_cpu(struct cpu_info *ci, struct pic *pic, int pin,
 
 	isp = ci->ci_isources[slot];
 	if (isp == NULL) {
-		const char *via;
-
 		isp = chained;
 		KASSERT(isp != NULL);
-		if (pic->pic_type == PIC_MSI || pic->pic_type == PIC_MSIX)
-			via = "vec";
-		else
-			via = "pin";
-		/*
-		 * The counter of a message stays attached from its first
-		 * handler until the message is released.
-		 */
-		if (isp->is_evname[0] == '\0') {
-			snprintf(isp->is_evname, sizeof (isp->is_evname),
-			    "%s %d", via, pin);
-			evcnt_attach_dynamic(&isp->is_evcnt, EVCNT_TYPE_INTR,
-			    NULL, pic->pic_name, isp->is_evname);
-		}
+		intr_attach_evcnt(isp, pic, pin);
 		isp->is_active_cpu = ci->ci_cpuid;
 		ci->ci_isources[slot] = isp;
 	}
@@ -605,6 +630,7 @@ intr_allocate_slot(struct pic *pic, int pin, int level,
 			}
 			if (isp->is_pic == pic &&
 			    pin != -1 && isp->is_pin == pin) {
+				intr_attach_evcnt(isp, pic, pin);
 				*idt_slot = isp->is_idtvec;
 				*index = slot;
 				*cip = ci;
@@ -678,17 +704,8 @@ intr_allocate_slot(struct pic *pic, int pin, int level,
 		idtvec = ICU_OFFSET + pin;
 	} else {
 		/*
-		 * TODO to support MSI (not MSI-X) multiple vectors
-		 *
-		 * PCI Local Bus Specification Revision 3.0 says the devices
-		 * which use MSI multiple vectors increment the low order bits
-		 * of MSI message data.
-		 * On the other hand, Intel SDM "10.11.2 Message Data Register
-		 * Format" says the 7:0 bits of MSI message data mean Interrupt
-		 * Descriptor Table(IDT) vector.
-		 * As the result of these two documents, the IDT vectors which
-		 * are used by a device using MSI multiple vectors must be
-		 * continuous.
+		 * Several messages of one MSI have theirs already, see
+		 * intr_allocate_msi_block().
 		 */
 		struct idt_vec *iv;
 
@@ -719,17 +736,22 @@ intr_source_free(struct cpu_info *ci, int slot, struct pic *pic, int idtvec)
 
 	if (isp->is_handlers != NULL)
 		return;
-	ci->ci_isources[slot] = NULL;
-	if (pic != &i8259_pic)
-		idt_vec_free(iv, idtvec);
 
 	/* Whoever masked the source is gone with its handlers. */
 	isp->is_mask_count = 0;
 	ci->ci_imasked &= ~(1ULL << slot);
+	isp->is_xname[0] = '\0';
+
+	/* The device may still send this message, along with the others. */
+	if ((isp->is_flags & IS_MSIBLOCK) != 0)
+		return;
+
+	ci->ci_isources[slot] = NULL;
+	if (pic != &i8259_pic)
+		idt_vec_free(iv, idtvec);
 
 	isp->is_recurse = NULL;
 	isp->is_resume = NULL;
-	isp->is_xname[0] = '\0';
 }
 
 #ifdef MULTIPROCESSOR
@@ -1648,9 +1670,31 @@ intr_restore_evcnt(struct intrsource *source, cpuid_t cpuid)
  *   a message there is no other trace; the handlers are run once on the
  *   new CPU in its place.
  *
+ * - Not sent at all.  An MSI without mask bits can only be stopped by
+ *   turning it off, and what the device has to say meanwhile is lost.
+ *   So the handlers are run in any case.
+ *
  * What waits in the local APIC is delivered to the old CPU all the same
  * after step 3.  The gate is still there, see idt_vec_free(), and its
  * stub finds the slot empty and acknowledges.
+ *
+ * Several messages of one MSI
+ *
+ * An MSI has one address and one data register, however many messages it
+ * has: the device puts the number of the message into the low bits of
+ * the data.  On this machine the address is the CPU and the data the
+ * vector, so all messages go to the same CPU, and their vectors are
+ * consecutive and begin at a multiple of their number.  Such a block is
+ * allocated with the messages, before any handler, and a message without
+ * a handler has its slot and its gate like the others: the device can
+ * send it, and then it stays pending until a handler comes.
+ *
+ * The block also moves as one.  Which message moves it?  A driver with
+ * an interrupt per queue, or an administrator, sends each somewhere else;
+ * if each took the others along they would all end up where the last one
+ * went, after a tour of the CPUs.  So the first message that has a
+ * handler takes the others along, and the others refuse (ENOTSUP) to be
+ * moved away from it.
  */
 
 /*
@@ -1715,7 +1759,8 @@ intr_move_detach_xcall(void *arg1, void *arg2)
 		ims->ims_pending = isp->is_type != IST_LEVEL &&
 		    (((ci->ci_ipending | ci->ci_imasked) & bit) != 0 ||
 			(ci == curcpu() &&
-			    intr_lapic_requested(isp->is_idtvec)));
+			    intr_lapic_requested(isp->is_idtvec)) ||
+			(im->im_lossy && isp->is_handlers != NULL));
 		ci->ci_ipending &= ~bit;
 		ci->ci_imasked &= ~bit;
 
@@ -1792,7 +1837,11 @@ intr_move_unmask_xcall(void *arg1, void *arg2)
 		struct pic * const pic = isp->is_pic;
 		const uint64_t bit = 1ULL << ims->ims_nslot;
 
-		if (isp->is_mask_count == 0) {
+		if (isp->is_handlers == NULL) {
+			/* Not routed, and kept for the first handler. */
+			if (ims->ims_pending)
+				ci->ci_ipending |= bit;
+		} else if (isp->is_mask_count == 0) {
 			(*pic->pic_hwunmask)(pic, isp->is_pin);
 			if (ims->ims_pending) {
 				ci->ci_ipending |= bit;
@@ -1833,18 +1882,87 @@ intr_is_movable(const struct pic *pic)
 }
 
 /*
- * Move an established interrupt source to another CPU.
+ * Step 1: find room for the sources on the new CPU.
  */
 static int
-intr_move(struct intrsource *isp, struct cpu_info *nci)
+intr_move_place(struct intr_move *im)
+{
+	struct intrsource * const isp = im->im_src[0].ims_isp;
+	const bool block = (isp->is_flags & IS_MSIBLOCK) != 0;
+	struct cpu_info * const ci = im->im_nci;
+	struct idt_vec * const iv = idt_vec_ref(&ci->ci_idtvec);
+	int slots[INTR_MOVE_MAX];
+	int error, vec;
+
+	KASSERT(mutex_owned(&cpu_lock));
+	KASSERT(block || im->im_n == 1);
+
+	error = intr_find_slots(ci, isp->is_pic, slots, im->im_n);
+	if (error != 0) {
+		DPRINTF(("no room for %u of %s on %s\n", im->im_n,
+		    isp->is_intrid, device_xname(ci->ci_dev)));
+		return error;
+	}
+
+	if (block) {
+		vec = idt_vec_alloc_block(iv, INTR_MSI_BLOCK_LOW,
+		    INTR_MSI_BLOCK_HIGH, im->im_n);
+	} else {
+		vec = idt_vec_alloc(iv,
+		    APIC_LEVEL(isp->is_handlers->ih_level), IDT_INTR_HIGH);
+	}
+	if (vec < 0) {
+		DPRINTF(("no vectors for %u of %s on %s\n", im->im_n,
+		    isp->is_intrid, device_xname(ci->ci_dev)));
+		return EBUSY;
+	}
+
+	for (u_int i = 0; i < im->im_n; i++) {
+		struct intr_move_source * const ims = &im->im_src[i];
+
+		ims->ims_nslot = slots[i];
+		ims->ims_nvec = block ? vec + ims->ims_isp->is_pin : vec;
+	}
+
+	return 0;
+}
+
+/*
+ * Collect the messages of an MSI that has several from their slots on
+ * the old CPU.
+ */
+static void
+intr_move_collect(struct intr_move *im, struct pic *pic)
+{
+	struct cpu_info * const ci = im->im_oci;
+	int slot;
+
+	KASSERT(mutex_owned(&cpu_lock));
+
+	im->im_n = 0;
+	for (slot = 0; slot < MAX_INTR_SOURCES; slot++) {
+		struct intrsource * const isp = ci->ci_isources[slot];
+
+		if (isp == NULL || isp->is_pic != pic ||
+		    (isp->is_flags & IS_MSIBLOCK) == 0)
+			continue;
+		KASSERT(im->im_n < INTR_MOVE_MAX);
+		im->im_src[im->im_n].ims_isp = isp;
+		im->im_src[im->im_n].ims_oslot = slot;
+		im->im_n++;
+	}
+}
+
+/*
+ * Move an interrupt source to another CPU, with the other messages if
+ * it is one of several of an MSI.
+ */
+static int
+intr_move(struct intrsource *isp, struct cpu_info *oci, struct cpu_info *nci)
 {
 	struct intr_move im;
 	struct intrhand *ih;
 	struct pic * const pic = isp->is_pic;
-	struct cpu_info * const oci = isp->is_handlers->ih_cpu;
-	struct idt_vec * const iv = idt_vec_ref(&nci->ci_idtvec);
-	const int level = isp->is_handlers->ih_level;
-	int slots[INTR_MOVE_MAX];
 	int error, tries;
 
 	KASSERT(mutex_owned(&cpu_lock));
@@ -1855,30 +1973,28 @@ intr_move(struct intrsource *isp, struct cpu_info *nci)
 	memset(&im, 0, sizeof(im));
 	im.im_oci = oci;
 	im.im_nci = nci;
-	im.im_n = 1;
-	im.im_src[0].ims_isp = isp;
-	im.im_src[0].ims_oslot = isp->is_handlers->ih_slot;
-
-	error = intr_find_slots(nci, pic, slots, im.im_n);
-	if (error != 0) {
-		DPRINTF(("no interrupt slot for %s on %s\n", isp->is_intrid,
-		    device_xname(nci->ci_dev)));
+	if ((isp->is_flags & IS_MSIBLOCK) != 0) {
+		intr_move_collect(&im, pic);
+	} else {
+		im.im_n = 1;
+		im.im_src[0].ims_isp = isp;
+		im.im_src[0].ims_oslot = isp->is_handlers->ih_slot;
+	}
+	error = intr_move_place(&im);
+	if (error != 0)
 		return error;
-	}
-	im.im_src[0].ims_nslot = slots[0];
-	im.im_src[0].ims_nvec = idt_vec_alloc(iv, APIC_LEVEL(level),
-	    IDT_INTR_HIGH);
-	if (im.im_src[0].ims_nvec < 0) {
-		DPRINTF(("no vector for %s on %s\n", isp->is_intrid,
-		    device_xname(nci->ci_dev)));
-		return EBUSY;
-	}
 
 	/* 2.  A pic that can tell whether a pin is idle is asked in 3. */
 	if (pic->pic_trymask == NULL) {
-		(*pic->pic_delroute)(pic, oci, isp->is_pin, isp->is_idtvec,
-		    isp->is_type);
+		for (u_int i = 0; i < im.im_n; i++) {
+			isp = im.im_src[i].ims_isp;
+			if (isp->is_handlers == NULL)
+				continue;
+			(*pic->pic_delroute)(pic, oci, isp->is_pin,
+			    isp->is_idtvec, isp->is_type);
+		}
 	}
+	im.im_lossy = msipic_is_msi_pic(pic) && !msipic_is_maskable(pic);
 
 	/* 3.  A pin is busy for the time of an interrupt, not for seconds. */
 	for (tries = 0;; tries++) {
@@ -1886,24 +2002,28 @@ intr_move(struct intrsource *isp, struct cpu_info *nci)
 		if (!im.im_busy)
 			break;
 		if (tries == hz) {
-			idt_vec_free(iv, im.im_src[0].ims_nvec);
+			KASSERT(im.im_n == 1);
+			idt_vec_free(idt_vec_ref(&nci->ci_idtvec),
+			    im.im_src[0].ims_nvec);
 			return EBUSY;
 		}
 		(void)kpause("intrdist", false, 1, NULL);
 	}
 
-	DPRINTF(("%s from %s slot %d vec %d to %s slot %d vec %d\n",
-	    isp->is_intrid, device_xname(oci->ci_dev), im.im_src[0].ims_oslot,
-	    isp->is_idtvec, device_xname(nci->ci_dev), im.im_src[0].ims_nslot,
-	    im.im_src[0].ims_nvec));
-
 	for (u_int i = 0; i < im.im_n; i++) {
-		isp = im.im_src[i].ims_isp;
+		const struct intr_move_source * const ims = &im.im_src[i];
+
+		isp = ims->ims_isp;
+		DPRINTF(("%s from %s slot %d vec %d to %s slot %d vec %d\n",
+		    isp->is_intrid, device_xname(oci->ci_dev),
+		    ims->ims_oslot, isp->is_idtvec,
+		    device_xname(nci->ci_dev), ims->ims_nslot,
+		    ims->ims_nvec));
 		for (ih = isp->is_handlers; ih != NULL; ih = ih->ih_next) {
 			oci->ci_nintrhand--;
 			nci->ci_nintrhand++;
 			ih->ih_cpu = nci;
-			ih->ih_slot = im.im_src[i].ims_nslot;
+			ih->ih_slot = ims->ims_nslot;
 		}
 		intr_save_evcnt(isp, oci->ci_cpuid);
 		intr_restore_evcnt(isp, nci->ci_cpuid);
@@ -1916,6 +2036,8 @@ intr_move(struct intrsource *isp, struct cpu_info *nci)
 	/* 5. */
 	for (u_int i = 0; i < im.im_n; i++) {
 		isp = im.im_src[i].ims_isp;
+		if (isp->is_handlers == NULL)
+			continue;
 		(*pic->pic_addroute)(pic, nci, isp->is_pin, isp->is_idtvec,
 		    isp->is_type);
 	}
@@ -1924,6 +2046,97 @@ intr_move(struct intrsource *isp, struct cpu_info *nci)
 	intr_call_on(nci, intr_move_unmask_xcall, &im, NULL);
 
 	return 0;
+}
+
+/*
+ * Allocate slots and vectors for several messages of an MSI, whose
+ * intrsources have been allocated.  Without room for all of them on one
+ * CPU this fails, and the caller frees the intrsources.
+ */
+int
+intr_allocate_msi_block(struct pic *pic, u_int count)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	struct intr_move im;
+	char intrid[INTRIDBUF];
+	int error;
+
+	KASSERT(mutex_owned(&cpu_lock));
+	KASSERT(pic->pic_type == PIC_MSI);
+	KASSERT(powerof2(count));
+	KASSERT(count > 1);
+	KASSERT(count <= INTR_MOVE_MAX);
+
+	memset(&im, 0, sizeof(im));
+	im.im_n = count;
+	for (u_int i = 0; i < count; i++) {
+		struct intrsource * const isp = intr_get_io_intrsource(
+		    intr_create_intrid(-1, pic, i, intrid, sizeof(intrid)));
+
+		KASSERT(isp != NULL);
+		isp->is_pic = pic;
+		isp->is_pin = i;
+		isp->is_type = IST_EDGE;
+		isp->is_flags |= IS_MSIBLOCK;
+		im.im_src[i].ims_isp = isp;
+	}
+
+	/* Like any other interrupt: on the primary, or else anywhere. */
+	error = EBUSY;
+	if (intr_cpu_ok(&cpu_info_primary)) {
+		im.im_nci = &cpu_info_primary;
+		error = intr_move_place(&im);
+	}
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (error == 0)
+			break;
+		if (!intr_cpu_ok(ci) || CPU_IS_PRIMARY(ci))
+			continue;
+		im.im_nci = ci;
+		error = intr_move_place(&im);
+	}
+	if (error != 0)
+		return error;
+
+	for (u_int i = 0; i < count; i++)
+		im.im_src[i].ims_isp->is_active_cpu = im.im_nci->ci_cpuid;
+	intr_call_on(im.im_nci, intr_move_attach_xcall, &im, NULL);
+
+	return 0;
+}
+
+/*
+ * Free the slots and vectors of the messages of an MSI, if it has
+ * several.  The handlers are gone.  The caller frees the intrsources.
+ */
+void
+intr_free_msi_block(struct pic *pic)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	struct intr_move im;
+
+	KASSERT(mutex_owned(&cpu_lock));
+
+	memset(&im, 0, sizeof(im));
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		im.im_oci = ci;
+		intr_move_collect(&im, pic);
+		if (im.im_n != 0)
+			break;
+	}
+	if (im.im_n == 0)
+		return;
+
+	for (u_int i = 0; i < im.im_n; i++) {
+		KASSERTMSG(im.im_src[i].ims_isp->is_handlers == NULL,
+		    "%s released with a handler",
+		    im.im_src[i].ims_isp->is_intrid);
+	}
+	intr_call_on(im.im_oci, intr_move_detach_xcall, &im, NULL);
+	for (u_int i = 0; i < im.im_n; i++)
+		im.im_src[i].ims_isp->is_flags &= ~IS_MSIBLOCK;
 }
 
 /*
@@ -1943,8 +2156,11 @@ intr_redistribute(struct cpu_info *oci)
 
 	for (slot = 0; slot < MAX_INTR_SOURCES; slot++) {
 		isp = oci->ci_isources[slot];
-		if (isp == NULL || isp->is_handlers == NULL ||
-		    isp->is_pic == NULL || !intr_is_movable(isp->is_pic))
+		if (isp == NULL || isp->is_pic == NULL ||
+		    !intr_is_movable(isp->is_pic))
+			continue;
+		if (isp->is_handlers == NULL &&
+		    (isp->is_flags & IS_MSIBLOCK) == 0)
 			continue;
 
 		nci = NULL;
@@ -1957,12 +2173,12 @@ intr_redistribute(struct cpu_info *oci)
 		}
 		if (nci == NULL)
 			return;
-		if (intr_move(isp, nci) == 0)
+		if (intr_move(isp, oci, nci) == 0)
 			continue;
 
 		for (CPU_INFO_FOREACH(cii, ici)) {
 			if (intr_cpu_ok(ici) && ici != nci &&
-			    intr_move(isp, ici) == 0)
+			    intr_move(isp, oci, ici) == 0)
 				break;
 		}
 	}
@@ -1997,10 +2213,33 @@ cpu_intr_count(struct cpu_info *ci)
 	return ci->ci_nintrhand;
 }
 
+/*
+ * Whether a source moves by its own: not if it is one of several
+ * messages of an MSI, and not the first that has a handler.
+ */
+static bool
+intr_leads(const struct intrsource *isp)
+{
+	const struct cpu_info * const ci = isp->is_handlers->ih_cpu;
+	int slot;
+
+	if ((isp->is_flags & IS_MSIBLOCK) == 0)
+		return true;
+
+	for (slot = 0; slot < MAX_INTR_SOURCES; slot++) {
+		const struct intrsource * const q = ci->ci_isources[slot];
+
+		if (q != NULL && q->is_pic == isp->is_pic &&
+		    q->is_pin < isp->is_pin && q->is_handlers != NULL)
+			return false;
+	}
+	return true;
+}
+
 static int
 intr_set_affinity(struct intrsource *isp, const kcpuset_t *cpuset)
 {
-	struct cpu_info *newci;
+	struct cpu_info *oldci, *newci;
 	u_int cpu_idx;
 
 	KASSERT(mutex_owned(&cpu_lock));
@@ -2022,10 +2261,17 @@ intr_set_affinity(struct intrsource *isp, const kcpuset_t *cpuset)
 	KASSERTMSG(isp->is_handlers != NULL,
 	    "Don't set affinity for the device which is not established.");
 
-	if (newci == isp->is_handlers->ih_cpu) /* nothing to do */
+	oldci = isp->is_handlers->ih_cpu;
+	if (newci == oldci) /* nothing to do */
 		return 0;
 
-	return intr_move(isp, newci);
+	if (!intr_leads(isp)) {
+		DPRINTF(("%s moves with the first message only\n",
+		    isp->is_intrid));
+		return ENOTSUP;
+	}
+
+	return intr_move(isp, oldci, newci);
 }
 
 static bool

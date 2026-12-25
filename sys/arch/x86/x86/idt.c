@@ -167,6 +167,40 @@ idt_vec_alloc(struct idt_vec *iv, int low, int high)
 	return -1;
 }
 
+/*
+ * Allocate count consecutive vectors, a power of two, within the given
+ * range, the first a multiple of count.  Returns the first.  Each is
+ * freed by itself.
+ */
+int
+idt_vec_alloc_block(struct idt_vec *iv, int low, int high, int count)
+{
+	char *idt_allocmap = iv->iv_allocmap;
+	int base, i;
+
+	KASSERT(mutex_owned(&cpu_lock) || !mp_online);
+	KASSERT(powerof2(count));
+
+	if (low < 0 || high >= __arraycount(iv->iv_allocmap))
+		return -1;
+
+	for (base = roundup2(low, count); base + count - 1 <= high;
+	     base += count) {
+		for (i = 0; i < count; i++) {
+			/* pairs with atomic_store_release in idt_vec_free */
+			if (atomic_load_acquire(&idt_allocmap[base + i]) != 0)
+				break;
+		}
+		if (i < count)
+			continue;
+		for (i = 0; i < count; i++)
+			atomic_store_relaxed(&idt_allocmap[base + i], 1);
+		return base;
+	}
+
+	return -1;
+}
+
 void
 idt_vec_reserve(struct idt_vec *iv, int vec)
 {

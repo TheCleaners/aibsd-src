@@ -38,6 +38,8 @@ __KERNEL_RCSID(0, "$NetBSD: msipic.c,v 1.27 2022/05/24 14:00:23 bouyer Exp $");
 #include <sys/kmem.h>
 #include <sys/mutex.h>
 #include <sys/bitops.h>
+#include <sys/atomic.h>
+#include <sys/cpu.h>
 
 #include <dev/pci/pcivar.h>
 
@@ -82,6 +84,13 @@ struct msipic {
 	bus_size_t mp_bssize;
 	struct pic *mp_pic;
 
+	int mp_capoff;		/* offset of the MSI capability */
+	bool mp_maskable;	/* whether each message can be masked */
+	uint32_t mp_allmask;	/* MSI: the mask bits the device has */
+	uint32_t mp_masked;	/* MSI: those that are set */
+	uint32_t mp_routed;	/* MSI: the messages with a route [cpu_lock] */
+	int mp_vecbase;		/* MSI: the vector of message 0 [cpu_lock] */
+
 	LIST_ENTRY(msipic) mp_list;
 };
 
@@ -114,7 +123,8 @@ static struct pic *msipic_construct_common_msi_pic(const struct pci_attach_args 
 						   const struct pic *);
 static void msipic_destruct_common_msi_pic(struct pic *);
 
-static void msi_set_msictl_enablebit(struct pic *, int, int);
+static void msi_enable(struct pic *, bool);
+static void msi_write_mask(struct pic *);
 static void msi_hwmask(struct pic *, int);
 static void msi_hwunmask(struct pic *, int);
 static void msi_addroute(struct pic *, struct cpu_info *, int, int, int);
@@ -307,6 +317,19 @@ msipic_is_msi_pic(struct pic *pic)
 }
 
 /*
+ * Whether a message can be masked in the device, which then remembers
+ * that it has one to send.
+ */
+bool
+msipic_is_maskable(struct pic *pic)
+{
+
+	KASSERT(msipic_is_msi_pic(pic));
+
+	return pic->pic_msipic->mp_maskable;
+}
+
+/*
  * Return the MSI/MSI-X devid which is unique for each devices.
  */
 int
@@ -329,45 +352,88 @@ msipic_get_pci_info(struct pic *pic)
 	return &pic->pic_msipic->mp_i;
 }
 
-#define MSI_MSICTL_ENABLE 1
-#define MSI_MSICTL_DISABLE 0
+/*
+ * MSI (not MSI-X)
+ *
+ * The messages of a device share one address and one data register and
+ * one enable bit.  The device puts the number of the message into the
+ * low bits of the data, so message n arrives at vector mp_vecbase + n.
+ *
+ * Some devices have a mask bit for each message as well.  They hold a
+ * masked message back and send it when it is unmasked.  With them MSI is
+ * enabled from the first route on until the pic is destroyed, and a
+ * message without a route is masked.
+ *
+ * With the others nothing but the enable bit stops a message, it stops
+ * all, and what the device has to say meanwhile is lost, or signalled by
+ * INTx.  So MSI is enabled as long as any message has a route, and
+ * masking does nothing here: the interrupt stubs hold back a source that
+ * is masked, and intr_unmask() runs it if something came.
+ */
 static void
-msi_set_msictl_enablebit(struct pic *pic, int msi_vec, int flag)
+msi_enable(struct pic *pic, bool enable)
 {
-	pci_chipset_tag_t pc;
-	struct pci_attach_args *pa;
-	pcitag_t tag;
+	struct msipic * const msipic = pic->pic_msipic;
+	const pcitag_t tag = msipic->mp_pa.pa_tag;
+	const int off = msipic->mp_capoff;
 	pcireg_t ctl;
-	int off, err __diagused;
 
-	pc = NULL;
-	pa = &pic->pic_msipic->mp_pa;
-	tag = pa->pa_tag;
-	err = pci_get_capability(pc, tag, PCI_CAP_MSI, &off, NULL);
-	KASSERT(err != 0);
-
-	/*
-	 * MSI can establish only one vector at once.
-	 * So, use whole device mask bit instead of a vector mask bit.
-	 */
-	ctl = pci_conf_read(pc, tag, off + PCI_MSI_CTL);
-	if (flag == MSI_MSICTL_ENABLE)
+	ctl = pci_conf_read(NULL, tag, off + PCI_MSI_CTL);
+	if (enable)
 		ctl |= PCI_MSI_CTL_MSI_ENABLE;
 	else
 		ctl &= ~PCI_MSI_CTL_MSI_ENABLE;
 
 #ifdef XENPV
-	pci_conf_write16(pc, tag, off + PCI_MSI_CTL + 2, ctl >> 16);
+	pci_conf_write16(NULL, tag, off + PCI_MSI_CTL + 2, ctl >> 16);
 #else
-	pci_conf_write(pc, tag, off, ctl);
+	pci_conf_write(NULL, tag, off + PCI_MSI_CTL, ctl);
 #endif
+}
+
+/*
+ * Bring the mask register in line with mp_masked.
+ *
+ * There is no lock: intr_mask() comes here from interrupt handlers, on
+ * the CPU of the interrupts, while another CPU may be setting a route
+ * under cpu_lock.  Whoever finds that mp_masked has changed since writes
+ * again, so the last write is of the last value.
+ */
+static void
+msi_write_mask(struct pic *pic)
+{
+	struct msipic * const msipic = pic->pic_msipic;
+	const pcitag_t tag = msipic->mp_pa.pa_tag;
+	const int off = msipic->mp_capoff;
+	uint32_t mask;
+	int reg;
+
+	if (pci_conf_read(NULL, tag, off + PCI_MSI_CTL) &
+	    PCI_MSI_CTL_64BIT_ADDR)
+		reg = off + PCI_MSI_MASK64;
+	else
+		reg = off + PCI_MSI_MASK;
+
+	do {
+		mask = atomic_load_relaxed(&msipic->mp_masked);
+		pci_conf_write(NULL, tag, reg, mask);
+		/*
+		 * Reading it back also brings in the messages that the
+		 * device sent before.
+		 */
+		(void)pci_conf_read(NULL, tag, reg);
+	} while (mask != atomic_load_relaxed(&msipic->mp_masked));
 }
 
 static void
 msi_hwmask(struct pic *pic, int msi_vec)
 {
+	struct msipic * const msipic = pic->pic_msipic;
 
-	msi_set_msictl_enablebit(pic, msi_vec, MSI_MSICTL_DISABLE);
+	if (!msipic->mp_maskable)
+		return;
+	atomic_or_32(&msipic->mp_masked, __BIT(msi_vec));
+	msi_write_mask(pic);
 }
 
 /*
@@ -377,69 +443,82 @@ msi_hwmask(struct pic *pic, int msi_vec)
 static void
 msi_hwunmask(struct pic *pic, int msi_vec)
 {
+	struct msipic * const msipic = pic->pic_msipic;
 
-	msi_set_msictl_enablebit(pic, msi_vec, MSI_MSICTL_ENABLE);
+	if (!msipic->mp_maskable)
+		return;
+	atomic_and_32(&msipic->mp_masked, ~__BIT(msi_vec));
+	msi_write_mask(pic);
 }
 
 static void
 msi_addroute(struct pic *pic, struct cpu_info *ci,
-	     int unused, int idt_vec, int type)
+	     int msi_vec, int idt_vec, int type)
 {
-	pci_chipset_tag_t pc;
-	struct pci_attach_args *pa;
-	pcitag_t tag;
+	struct msipic * const msipic = pic->pic_msipic;
+	const bool first = msipic->mp_routed == 0;
 #ifndef XENPV
+	const pcitag_t tag = msipic->mp_pa.pa_tag;
+	const int off = msipic->mp_capoff;
+	const int vecbase = idt_vec - msi_vec;
 	pcireg_t addr, data;
-#endif
-	pcireg_t ctl;
-	int off, err __diagused;
 
-	pc = NULL;
-	pa = &pic->pic_msipic->mp_pa;
-	tag = pa->pa_tag;
-	err = pci_get_capability(pc, tag, PCI_CAP_MSI, &off, NULL);
-	KASSERT(err != 0);
+	KASSERT(mutex_owned(&cpu_lock));
+	KASSERTMSG((vecbase & (msipic->mp_i.mp_veccnt - 1)) == 0,
+	    "%s: message %d of %d at vector %d", pic->pic_name, msi_vec,
+	    msipic->mp_i.mp_veccnt, idt_vec);
+	KASSERTMSG(first || vecbase == msipic->mp_vecbase,
+	    "%s: message %d at vector %d, message 0 at %d", pic->pic_name,
+	    msi_vec, idt_vec, msipic->mp_vecbase);
 
-	ctl = pci_conf_read(pc, tag, off + PCI_MSI_CTL);
-#ifndef XENPV
-	/*
-	 * See Intel 64 and IA-32 Architectures Software Developer's Manual
-	 * Volume 3 10.11 Message Signalled Interrupts.
-	 */
-	/*
-	 * "cpuid" for MSI address is local APIC ID. In NetBSD, the ID is
-	 * the same as ci->ci_cpuid.
-	 */
-	addr = LAPIC_MSIADDR_BASE | __SHIFTIN(ci->ci_cpuid,
-	    LAPIC_MSIADDR_DSTID_MASK);
-	/* If trigger mode is edge, it don't care level for trigger mode. */
-	data = __SHIFTIN(idt_vec, LAPIC_VECTOR_MASK)
-		| LAPIC_TRIGMODE_EDGE | LAPIC_DLMODE_FIXED;
+	if (first) {
+		/* Nothing is sent now, so the registers may change. */
+		KASSERT(!msipic->mp_maskable ||
+		    msipic->mp_masked == msipic->mp_allmask);
 
-	/*
-	 * The size of the message data register is 16bit if the extended
-	 * message data is not implemented. If it's 16bit and the per-vector
-	 * masking is not capable, the location of the upper 16bit is out of
-	 * the MSI capability structure's range. The PCI spec says the upper
-	 * 16bit is driven to 0 if the message data register is 16bit. It's the
-	 * spec, so it's OK just to write it regardless of the value of the
-	 * upper 16bit.
-	 */
-	if (ctl & PCI_MSI_CTL_64BIT_ADDR) {
-		pci_conf_write(pc, tag, off + PCI_MSI_MADDR64_LO, addr);
-		pci_conf_write(pc, tag, off + PCI_MSI_MADDR64_HI, 0);
-		pci_conf_write(pc, tag, off + PCI_MSI_MDATA64, data);
-	} else {
-		pci_conf_write(pc, tag, off + PCI_MSI_MADDR, addr);
-		pci_conf_write(pc, tag, off + PCI_MSI_MDATA, data);
+		/*
+		 * See Intel 64 and IA-32 Architectures Software Developer's
+		 * Manual Volume 3 10.11 Message Signalled Interrupts.
+		 */
+		/*
+		 * "cpuid" for MSI address is local APIC ID. In NetBSD, the ID
+		 * is the same as ci->ci_cpuid.
+		 */
+		addr = LAPIC_MSIADDR_BASE | __SHIFTIN(ci->ci_cpuid,
+		    LAPIC_MSIADDR_DSTID_MASK);
+		/*
+		 * If trigger mode is edge, it don't care level for trigger
+		 * mode.
+		 */
+		data = __SHIFTIN(vecbase, LAPIC_VECTOR_MASK)
+			| LAPIC_TRIGMODE_EDGE | LAPIC_DLMODE_FIXED;
+
+		/*
+		 * The size of the message data register is 16bit if the
+		 * extended message data is not implemented. If it's 16bit and
+		 * the per-vector masking is not capable, the location of the
+		 * upper 16bit is out of the MSI capability structure's range.
+		 * The PCI spec says the upper 16bit is driven to 0 if the
+		 * message data register is 16bit. It's the spec, so it's OK
+		 * just to write it regardless of the value of the upper 16bit.
+		 */
+		if (pci_conf_read(NULL, tag, off + PCI_MSI_CTL) &
+		    PCI_MSI_CTL_64BIT_ADDR) {
+			pci_conf_write(NULL, tag, off + PCI_MSI_MADDR64_LO,
+			    addr);
+			pci_conf_write(NULL, tag, off + PCI_MSI_MADDR64_HI, 0);
+			pci_conf_write(NULL, tag, off + PCI_MSI_MDATA64, data);
+		} else {
+			pci_conf_write(NULL, tag, off + PCI_MSI_MADDR, addr);
+			pci_conf_write(NULL, tag, off + PCI_MSI_MDATA, data);
+		}
+		msipic->mp_vecbase = vecbase;
 	}
 #endif /* !XENPV */
-	ctl |= PCI_MSI_CTL_MSI_ENABLE;
-#ifdef XENPV
-	pci_conf_write16(pc, tag, off + PCI_MSI_CTL + 2, ctl >> 16);
-#else
-	pci_conf_write(pc, tag, off + PCI_MSI_CTL, ctl);
-#endif
+
+	msipic->mp_routed |= __BIT(msi_vec);
+	if (first)
+		msi_enable(pic, true);
 }
 
 /*
@@ -450,8 +529,12 @@ static void
 msi_delroute(struct pic *pic, struct cpu_info *ci,
 	     int msi_vec, int idt_vec, int type)
 {
+	struct msipic * const msipic = pic->pic_msipic;
 
 	msi_hwmask(pic, msi_vec);
+	msipic->mp_routed &= ~__BIT(msi_vec);
+	if (msipic->mp_routed == 0 && !msipic->mp_maskable)
+		msi_enable(pic, false);
 }
 
 /*
@@ -479,7 +562,16 @@ struct pic *
 msipic_construct_msi_pic(const struct pci_attach_args *pa)
 {
 	struct pic *msi_pic;
+	struct msipic *msipic;
 	char pic_name_buf[MSIPICNAMEBUF];
+	pcireg_t ctl;
+	int off;
+
+	if (pci_get_capability(pa->pa_pc, pa->pa_tag, PCI_CAP_MSI, &off,
+	    &ctl) == 0) {
+		DPRINTF(("%s: no msi capability\n", __func__));
+		return NULL;
+	}
 
 	msi_pic = msipic_construct_common_msi_pic(pa, &msi_pic_tmpl);
 	if (msi_pic == NULL) {
@@ -494,6 +586,22 @@ msipic_construct_msi_pic(const struct pci_attach_args *pa)
 	    MSIPICNAMEBUF - 1);
 	msi_pic->pic_name = msi_pic->pic_msipic->mp_pic_name;
 
+	/* Start with MSI off, and with all messages masked if they can be. */
+	msipic = msi_pic->pic_msipic;
+	msipic->mp_capoff = off;
+	msi_enable(msi_pic, false);
+#ifndef XENPV	/* the hypervisor does the masking */
+	if ((ctl & PCI_MSI_CTL_PERVEC_MASK) != 0) {
+		const u_int n = MIN(1U << PCI_MSI_CTL_MMC(ctl),
+		    PCI_MSI_MAX_VECTORS);
+
+		msipic->mp_maskable = true;
+		msipic->mp_allmask = __BITS(n - 1, 0);
+		msipic->mp_masked = msipic->mp_allmask;
+		msi_write_mask(msi_pic);
+	}
+#endif
+
 	return msi_pic;
 }
 
@@ -503,6 +611,14 @@ msipic_construct_msi_pic(const struct pci_attach_args *pa)
 void
 msipic_destruct_msi_pic(struct pic *msi_pic)
 {
+	struct msipic * const msipic = msi_pic->pic_msipic;
+
+	/* Leave the device as it was found. */
+	msi_enable(msi_pic, false);
+	if (msipic->mp_maskable) {
+		msipic->mp_masked = 0;
+		msi_write_mask(msi_pic);
+	}
 
 	msipic_destruct_common_msi_pic(msi_pic);
 }
@@ -703,6 +819,7 @@ msipic_construct_msix_pic(const struct pci_attach_args *pa)
 	strncpy(msix_pic->pic_msipic->mp_pic_name, pic_name_buf,
 	    MSIPICNAMEBUF - 1);
 	msix_pic->pic_name = msix_pic->pic_msipic->mp_pic_name;
+	msix_pic->pic_msipic->mp_maskable = true;
 
 	tbl = pci_conf_read(pc, tag, off + PCI_MSIX_TBLOFFSET);
 	table_offset = tbl & PCI_MSIX_TBLOFFSET_MASK;
@@ -823,22 +940,16 @@ msipic_set_msi_vectors(struct pic *msi_pic, pci_intr_handle_t *pihs,
 	KASSERT(msipic_is_msi_pic(msi_pic));
 
 	if (msi_pic->pic_type == PIC_MSI) {
-		pci_chipset_tag_t pc;
-		struct pci_attach_args *pa;
-		pcitag_t tag;
-		int off, err __diagused;
+		const pcitag_t tag = msi_pic->pic_msipic->mp_pa.pa_tag;
+		const int off = msi_pic->pic_msipic->mp_capoff;
 		pcireg_t ctl;
 
-		pc = NULL;
-		pa = &msi_pic->pic_msipic->mp_pa;
-		tag = pa->pa_tag;
-		err = pci_get_capability(pc, tag, PCI_CAP_MSI, &off, NULL);
-		KASSERT(err != 0);
+		KASSERT(powerof2(count));
 
-		ctl = pci_conf_read(pc, tag, off + PCI_MSI_CTL);
+		ctl = pci_conf_read(NULL, tag, off + PCI_MSI_CTL);
 		ctl &= ~PCI_MSI_CTL_MME_MASK;
 		ctl |= __SHIFTIN(ilog2(count), PCI_MSI_CTL_MME_MASK);
-		pci_conf_write(pc, tag, off + PCI_MSI_CTL, ctl);
+		pci_conf_write(NULL, tag, off + PCI_MSI_CTL, ctl);
 	}
 
 	msi_pic->pic_msipic->mp_i.mp_veccnt = count;
