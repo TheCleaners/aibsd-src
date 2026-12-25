@@ -70,9 +70,7 @@ to avoid GPLv3:
 
 * diffutils - Replaced with FreeBSD-derived diff(1). MKBSDDIFF is now
   the default.
-* grep - Could be replaced with FreeBSD grep(1). Someone needs to
-  compare the performance. Other grep implementations in C likely
-  exist. A MKBSDGREP option exists, but the copy is probably old.
+* grep - Replaced with a grep(1) of our own, derived from FreeBSD's.
 * rcs - Supposedly OpenBSD developed a compatible replacement.
 * xcvs - Priority for removal as we transition away from CVS.
 * groff - Mostly replaced by mandoc(1), although some non-manual use

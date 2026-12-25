@@ -13,10 +13,6 @@ SUBDIR+= lvm2
 SUBDIR+= diffutils
 .endif
 
-.if ${MKBSDGREP} == "no"
-SUBDIR+= grep
-.endif
-
 .if ${MKGROFF} != "no"
 SUBDIR+=        groff
 .endif

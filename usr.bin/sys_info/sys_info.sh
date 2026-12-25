@@ -146,7 +146,7 @@ getversion() {
 		run "gcc --version | awk '{ print \$1 \"-\" \$4; exit }'"
 		$all || return 0 ;&
 	grep)
-		run "grep --version | awk '{ print \$1 \"-\" \$4 \$5; exit }'"
+		run "grep --version | awk '{ print \$1 \"-\" \$NF; exit }'"
 		$all || return 0 ;&
 	gzip)
 		run "gzip --version 2>&1 | awk '{ print \$2 \"-\" \$3 }'"

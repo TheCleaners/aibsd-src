@@ -12,7 +12,7 @@ SUBDIR= apply asa at atto \
 	eject elf2aout elf2ecoff env error expand extattr \
 	false fdformat fgen fincore find finger flock fmt fold fpr from \
 	fsplit fstat ftp gcore genassym gencat getaddrinfo getconf getent \
-	getnameinfo getopt gettext gprof \
+	getnameinfo getopt gettext gprof grep \
 	head hexdump iconv id indent infocmp innetgr ipcrm ipcs join jot \
 	kdump ktrace ktruss lam last lastcomm ldd leave \
 	locale locate lock logger login logname look lorder m4 \
@@ -65,10 +65,6 @@ SUBDIR+= rump_allserver rump_dhcpclient rump_halt rump_server shmif_dumpbus \
 
 .if (${MKBSDDIFF} != "no")
 SUBDIR+= diff diff3
-.endif
-
-.if (${MKBSDGREP} != "no")
-SUBDIR+= grep
 .endif
 
 .if (${MKPIGZGZIP} != "no")

@@ -2157,27 +2157,6 @@ GNU gettext is used for userland tools like msgfmt(1) only.  For libintl,
 we use BSD-licensed implementation from Citrus project (see entry for
 "Citrus XPG4DL").  We hope to replace userland tools with BSD-licensed one.
 
-Package:	grep
-Version:	2.5.1a (last GPLv2+ version)
-Current Vers:	3.12
-Maintainer:	FSF
-Archive Site:	https://ftp.gnu.org/gnu/grep/
-Home Page:	http://www.gnu.org/software/grep/
-Date:		2025-07-29
-Mailing List:	bug-gnu-utils@gnu.org
-Responsible:	simonb
-License:	GPLv2+ (2.5.1a), GPLv3+ (2.5.3 and later)
-Location:	external/gpl2/grep
-Notes:
-Use external/gpl2/grep/grep2netbsd for preparing the source tree
-for the import.
-On 2 Jan 2004, a non-GNU grep (FreeGrep, https://github.com/howardjp/freegrep;
-see also http://www.monkey.org/openbsd/archive/tech/0306/msg00129.html)
-was imported into src/usr.bin/grep;
-on 16 Feb 2011, the BSD grep implementation from FreeBSD was imported
-in src/usr.bin/grep, replacing FreeGrep
-(http://mail-index.NetBSD.org/source-changes/2011/02/16/msg018643.html).
-
 Package:	groff
 Version:	1.19.2 (last GPLv2+ version)
 Current Vers:	1.23.0
