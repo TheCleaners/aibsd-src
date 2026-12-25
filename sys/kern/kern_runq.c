@@ -1039,6 +1039,16 @@ sched_catchlwp(struct cpu_info *ci, int how)
 		}
 
 		/*
+		 * On its way to CPUs with another cache: the idle loop is
+		 * about to send it there.
+		 */
+		if (spc->spc_migrating == l && l->l_target_cpu != NULL &&
+		    l->l_target_cpu->ci_llc != curci->ci_llc) {
+			l = TAILQ_NEXT(l, l_runq);
+			continue;
+		}
+
+		/*
 		 * A child of vfork() waits here for its parent to sleep,
 		 * which it is about to.
 		 */
