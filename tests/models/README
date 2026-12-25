@@ -239,6 +239,16 @@ kern/DetachTwice.tla	Threads that detach one device at a time
 			back before they wait, keep the device from
 			being freed, and look again afterwards.
 
+kern/Rescan.tla		Threads that look for the children of one
+			device (config_rescan_enter, config_rescan)
+			while it is attached and detached: no child is
+			attached twice or to a device that is going
+			away, and one whose driver was loaded meanwhile
+			is found -- if there is one rescan at a time,
+			a detach waits for it, who waits for its turn
+			gives up when the device is detached, and who
+			can't wait leaves a note.
+
 kern/LwpContinue.tla	An LWP created suspended and the continue that
 			starts it (lwp_start, lwp_userret, lwp_continue):
 			the LWP suspends itself on its way to user

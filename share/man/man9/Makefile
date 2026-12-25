@@ -162,6 +162,9 @@ MLINKS+=autoconf.9 config_search.9 \
 	autoconf.9 config_interrupts.9 \
 	autoconf.9 config_mountroot.9 \
 	autoconf.9 config_pending_incr.9 \
+	autoconf.9 config_rescan.9 \
+	autoconf.9 config_rescan_enter.9 \
+	autoconf.9 config_rescan_exit.9 \
 	autoconf.9 config_pending_decr.9 \
 	autoconf.9 config_probe.9 \
 	autoconf.9 config_finalize_register.9 \

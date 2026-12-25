@@ -330,7 +330,7 @@ rescanbus(const char *busname, const char *ifattr,
 	for (i = 0; i < numlocators;i++)
 		locs[i] = locators[i];
 
-	if ((d = device_find_by_xname(busname)) == NULL)
+	if ((d = device_find_by_xname_acquire(busname)) == NULL)
 		return SET_ERROR(ENXIO);
 
 	/*
@@ -338,8 +338,17 @@ rescanbus(const char *busname, const char *ifattr,
 	 * to attach to
 	 */
 	if (!device_cfattach(d)->ca_rescan ||
-	    !device_cfdriver(d)->cd_attrs)
+	    !device_cfdriver(d)->cd_attrs) {
+		device_release(d);
 		return SET_ERROR(ENODEV);
+	}
+
+	/* One at a time, and not while the device is detached. */
+	rc = config_rescan_enter(d);
+	if (rc) {
+		device_release(d);
+		return rc;
+	}
 
 	/* rescan all ifattrs if none is specified */
 	if (!ifattr) {
@@ -355,10 +364,13 @@ rescanbus(const char *busname, const char *ifattr,
 		for (ap = device_cfdriver(d)->cd_attrs; *ap; ap++)
 			if (!strcmp((*ap)->ci_name, ifattr))
 				break;
-		if (!*ap)
-			return SET_ERROR(EINVAL);
-		rc = (*device_cfattach(d)->ca_rescan)(d, ifattr, locs);
+		if (*ap)
+			rc = (*device_cfattach(d)->ca_rescan)(d, ifattr, locs);
+		else
+			rc = SET_ERROR(EINVAL);
 	}
+	config_rescan_exit(d);
+	device_release(d);
 
 	config_deferred(NULL);
 	return rc;

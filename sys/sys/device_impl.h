@@ -147,6 +147,8 @@ struct device {
 
 	struct lwp	*dv_attaching;	/* thread not yet finished in attach */
 	struct lwp	*dv_detaching;	/* detach lock (config_misc_lock/cv) */
+	struct lwp	*dv_rescanning;	/* thread in ca_rescan, likewise */
+	bool		dv_rescan_again;	/* config_misc_lock */
 	bool		dv_detach_committed;	/* config_misc_lock */
 	bool		dv_detach_done;		/* dv_detaching */
 

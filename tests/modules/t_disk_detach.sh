@@ -16,6 +16,10 @@
 # wrong panics, or keeps processes that can't be killed.  Disks to use
 # there: ld at virtio or nvme, sd and cd at vioscsi(4) or a USB disk, wd
 # at ahcisata(4), and for dk a wedge on one of them.
+#
+# The test case "bus" takes away the parent of the disk.  It needs
+# disk_detach.bus, the device whose rescan finds that parent again, such
+# as pci0 for ld at virtio; not every bus can do it.
 
 helper=detach_tester
 
@@ -356,6 +360,99 @@ twice_cleanup()
 	modunload $helper >/dev/null 2>&1 || true
 }
 
+# Look for new devices at a bus until told to stop.
+rescanner()
+{
+	while [ ! -e stop ]; do
+		drvctl -r $1
+	done
+}
+
+children()
+{
+	drvctl -nl $1 | wc -l
+}
+
+atf_test_case rescans cleanup
+rescans_head()
+{
+	atf_set "descr" "Detach a disk while its bus is rescanned by several"
+	atf_set "require.user" "root"
+	atf_set "timeout" "1800"
+}
+rescans_body()
+{
+	setup
+	case $disk in
+	dk*)	atf_skip "the parent of a wedge is not rescanned";;
+	esac
+	before=$(children $parent)
+	i=0
+	while [ $i -lt $rounds ]; do
+		rm -f stop
+		for j in 0 1 2 3; do
+			start rescanner $parent
+		done
+		for j in 0 1 2 3 4; do
+			# Gone, or not back yet: both may be.
+			drvctl -d $disk >/dev/null 2>&1 || true
+			sleep 1
+		done
+		touch stop
+		reap
+		reattach
+		# Nothing was found twice.
+		after=$(children $parent)
+		[ $after -eq $before ] ||
+		    atf_fail "$parent had $before devices and has $after"
+		i=$((i + 1))
+	done
+}
+rescans_cleanup()
+{
+	touch stop
+}
+
+atf_test_case bus cleanup
+bus_head()
+{
+	atf_set "descr" "Detach the parent of a disk while it is rescanned"
+	atf_set "require.user" "root"
+	atf_set "timeout" "1800"
+}
+bus_body()
+{
+	setup
+	bus=$(atf_config_get disk_detach.bus "")
+	[ -n "$bus" ] || atf_skip "disk_detach.bus is not set"
+	i=0
+	while [ $i -lt $rounds ]; do
+		rm -f stop
+		for j in 0 1 2 3; do
+			start rescanner $parent
+		done
+		sleep 1
+		atf_check -s exit:0 -o ignore -e ignore modload \
+		    -s dev=$parent $(atf_get_srcdir)/$helper/$helper.kmod
+		atf_check -s exit:0 modunload $helper
+		touch stop
+		reap
+		atf_check -s exit:0 drvctl -r $bus
+		n=0
+		while ! drvctl -p $disk >/dev/null 2>&1; do
+			n=$((n + 1))
+			[ $n -lt 30 ] || atf_fail "$disk did not come back"
+			sleep 1
+		done
+		i=$((i + 1))
+	done
+}
+bus_cleanup()
+{
+	touch stop
+	modunload $helper >/dev/null 2>&1 || true
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case idle
@@ -364,4 +461,6 @@ atf_init_test_cases()
 	atf_add_test_case dumpdev
 	atf_add_test_case held
 	atf_add_test_case twice
+	atf_add_test_case rescans
+	atf_add_test_case bus
 }

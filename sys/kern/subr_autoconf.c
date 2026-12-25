@@ -1100,7 +1100,9 @@ rescan_with_cfdata(const struct cfdata *cf)
 	 * "alldevs" is likely longer than a modules's cfdata, so make it
 	 * the outer loop.
 	 */
-	for (d = deviter_first(&di, 0); d != NULL; d = deviter_next(&di)) {
+	for (d = deviter_first_acquire(&di, 0);
+	     d != NULL;
+	     device_release(d), d = deviter_next_acquire(&di)) {
 
 		if (!(d->dv_cfattach->ca_rescan))
 			continue;
@@ -1110,13 +1112,148 @@ rescan_with_cfdata(const struct cfdata *cf)
 			if (!cfparent_match(d, cf1->cf_pspec))
 				continue;
 
-			(*d->dv_cfattach->ca_rescan)(d,
-				cfdata_ifattr(cf1), cf1->cf_loc);
-
-			config_deferred(d);
+			(void)config_rescan(d, cfdata_ifattr(cf1),
+			    cf1->cf_loc);
 		}
 	}
 	deviter_release(&di);
+}
+
+/*
+ * config_rescan_enter(dev)
+ *
+ *	Begin to look for new children of dev.  Until the caller is done
+ *	and calls config_rescan_exit, nobody else does, so none is found
+ *	twice, and dev is not detached.
+ *
+ *	Waits for others who do it, and for dev to be attached.  So the
+ *	caller must not hold locks that these may need, among them the
+ *	one for loading modules.  Fails if dev is being detached: the
+ *	detach may be waiting for the caller, if only for a reference.
+ *
+ *	The caller has a reference to dev, or knows for another reason
+ *	that it stays.
+ */
+int
+config_rescan_enter(device_t dev)
+{
+	int error = 0;
+
+	mutex_enter(&config_misc_lock);
+	KASSERTMSG(dev->dv_rescanning != curlwp, "recursively rescanning %s",
+	    device_xname(dev));
+	while (dev->dv_detaching == NULL && !dev->dv_detach_committed &&
+	    (dev->dv_rescanning != NULL ||
+		(dev->dv_attaching != NULL && dev->dv_attaching != curlwp))) {
+		error = cv_wait_sig(&config_misc_cv, &config_misc_lock);
+		if (error)
+			goto out;
+	}
+	if (dev->dv_detach_committed)
+		error = SET_ERROR(ENXIO);
+	else if (dev->dv_detaching != NULL)
+		error = SET_ERROR(EBUSY);
+	else
+		dev->dv_rescanning = curlwp;
+out:	mutex_exit(&config_misc_lock);
+	return error;
+}
+
+/*
+ * config_rescan_exit(dev)
+ *
+ *	End what config_rescan_enter began.  If config_rescan was called
+ *	meanwhile, do its work first.
+ */
+void
+config_rescan_exit(device_t dev)
+{
+	const struct cfiattrdata * const *ap;
+	/* As many as drvctl(4) allows. */
+	static const int locs[100] = { [0 ... 99] = -1 };
+
+	KERNEL_LOCK(1, NULL);
+	mutex_enter(&config_misc_lock);
+	KASSERTMSG(dev->dv_rescanning == curlwp, "not rescanning %s",
+	    device_xname(dev));
+	while (dev->dv_rescan_again) {
+		dev->dv_rescan_again = false;
+		mutex_exit(&config_misc_lock);
+
+		for (ap = dev->dv_cfdriver->cd_attrs;
+		     ap != NULL && *ap != NULL; ap++) {
+			(void)(*dev->dv_cfattach->ca_rescan)(dev,
+			    (*ap)->ci_name, locs);
+		}
+		config_deferred(dev);
+
+		mutex_enter(&config_misc_lock);
+	}
+	dev->dv_rescanning = NULL;
+	cv_broadcast(&config_misc_cv);
+	mutex_exit(&config_misc_lock);
+	KERNEL_UNLOCK_ONE(NULL);
+}
+
+/*
+ * config_rescan(dev, ifattr, locs)
+ *
+ *	Look for new children of dev, without waiting for other threads:
+ *	if one attaches, detaches or rescans dev, it is left to that one,
+ *	which looks for all kinds of children when it is done, unless dev
+ *	is gone then.
+ *
+ *	The caller has a reference to dev, or knows for another reason
+ *	that it stays.
+ */
+int
+config_rescan(device_t dev, const char *ifattr, const int *locs)
+{
+	int error;
+
+	KASSERT(KERNEL_LOCKED_P());
+
+	if (dev->dv_cfattach->ca_rescan == NULL)
+		return SET_ERROR(ENODEV);
+
+	mutex_enter(&config_misc_lock);
+	if (dev->dv_attaching != NULL || dev->dv_detaching != NULL ||
+	    dev->dv_rescanning != NULL) {
+		dev->dv_rescan_again = true;
+		mutex_exit(&config_misc_lock);
+		return 0;
+	}
+	if (dev->dv_detach_committed) {
+		mutex_exit(&config_misc_lock);
+		return SET_ERROR(ENXIO);
+	}
+	dev->dv_rescanning = curlwp;
+	mutex_exit(&config_misc_lock);
+
+	error = (*dev->dv_cfattach->ca_rescan)(dev, ifattr, locs);
+	config_deferred(dev);
+	config_rescan_exit(dev);
+	return error;
+}
+
+/*
+ * The attach of dev, or a detach that failed, is done: do what
+ * config_rescan left to it.
+ */
+static void
+config_rescan_left(device_t dev)
+{
+
+	mutex_enter(&config_misc_lock);
+	if (!dev->dv_rescan_again || dev->dv_attaching != NULL ||
+	    dev->dv_detaching != NULL || dev->dv_rescanning != NULL ||
+	    dev->dv_detach_committed) {
+		mutex_exit(&config_misc_lock);
+		return;
+	}
+	dev->dv_rescanning = curlwp;
+	mutex_exit(&config_misc_lock);
+	config_rescan_exit(dev);
 }
 
 /*
@@ -2058,6 +2195,8 @@ config_attach_internal(device_t parent, cfdata_t cf, void *aux, cfprint_t print,
 
 	device_register_post_config(dev, aux);
 	rnd_add_uint32(&rnd_autoconf_source, 0);
+
+	config_rescan_left(dev);
 	return dev;
 }
 
@@ -2175,6 +2314,8 @@ config_attach_pseudo_acquire(cfdata_t cf, void *aux)
 
 	config_process_deferred(&deferred_config_queue, dev);
 
+	config_rescan_left(dev);
+
 out:	KERNEL_UNLOCK_ONE(NULL);
 	return dev;
 }
@@ -2254,17 +2395,19 @@ config_detach_enter(device_t dev)
 
 	/*
 	 * Wait until attach has fully completed, and until any
-	 * concurrent detach (e.g., drvctl racing with USB event
-	 * thread) has completed.
+	 * concurrent rescan or detach (e.g., drvctl racing with USB
+	 * event thread) has completed.
 	 *
 	 * Caller must hold alldevs_nwrite to ensure the winner of the
 	 * race doesn't free the device leading the loser of the race
 	 * into use-after-free, and must not hold a reference to the
 	 * device, which the winner of the race waits for.
 	 */
-	while (dev->dv_pending || dev->dv_detaching) {
+	while (dev->dv_pending || dev->dv_detaching || dev->dv_rescanning) {
 		KASSERTMSG(dev->dv_detaching != curlwp,
 		    "recursively detaching %s", device_xname(dev));
+		KASSERTMSG(dev->dv_rescanning != curlwp,
+		    "detaching %s in its own rescan", device_xname(dev));
 		error = cv_wait_sig(&config_misc_cv, &config_misc_lock);
 		if (error)
 			goto out;
@@ -2498,6 +2641,8 @@ config_detach_pinned(device_t dev, int flags)
 
 out:
 	config_detach_exit(dev);
+	if (!detached)
+		config_rescan_left(dev);
 
 unpin:
 	config_alldevs_enter(&af);

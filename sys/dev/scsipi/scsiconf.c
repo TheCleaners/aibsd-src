@@ -465,9 +465,12 @@ scsi_discover_luns(struct scsibus_softc *sc, int target, int minlun, int maxlun)
 /*
  * Probe the requested scsi bus. It must be already set up.
  * target and lun optionally narrow the search if not -1
+ *
+ * One thread at a time (config_rescan_enter): what is attached already is
+ * skipped, but that is known only after commands that sleep.
  */
-int
-scsi_probe_bus(struct scsibus_softc *sc, int target, int lun)
+static int
+scsi_probe_bus_locked(struct scsibus_softc *sc, int target, int lun)
 {
 	struct scsipi_channel *chan = sc->sc_channel;
 	int maxtarget, mintarget, maxlun, minlun;
@@ -518,6 +521,22 @@ ret:
 	return (error);
 }
 
+/*
+ * The same for threads that autoconf(9) did not call.
+ */
+int
+scsi_probe_bus(struct scsibus_softc *sc, int target, int lun)
+{
+	int error;
+
+	error = config_rescan_enter(sc->sc_dev);
+	if (error)
+		return error;
+	error = scsi_probe_bus_locked(sc, target, lun);
+	config_rescan_exit(sc->sc_dev);
+	return error;
+}
+
 static int
 scsibusrescan(device_t sc, const char *ifattr, const int *locators)
 {
@@ -525,7 +544,7 @@ scsibusrescan(device_t sc, const char *ifattr, const int *locators)
 	KASSERT(ifattr && !strcmp(ifattr, "scsibus"));
 	KASSERT(locators);
 
-	return (scsi_probe_bus(device_private(sc),
+	return (scsi_probe_bus_locked(device_private(sc),
 		locators[SCSIBUSCF_TARGET], locators[SCSIBUSCF_LUN]));
 }
 

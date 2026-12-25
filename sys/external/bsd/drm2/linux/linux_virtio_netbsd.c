@@ -650,6 +650,8 @@ lvio_evict_native(uint32_t devid, const char *name)
 			continue;
 		if (n < (int)__arraycount(devs)) {
 			devs[n] = d;
+			/* It has a child, so it can't be gone yet. */
+			device_acquire(parent);
 			parents[n] = parent;
 			n++;
 		}
@@ -666,15 +668,13 @@ lvio_evict_native(uint32_t devid, const char *name)
 		id = pci_conf_read(psc->sc_pc, tag, PCI_ID_REG);
 		if (PCI_VENDOR(id) != PCI_VENDOR_QUMRANET ||
 		    PCI_PRODUCT(id) != PCI_PRODUCT_QUMRANET_VIRTIO_1040 + devid)
-			continue;
+			goto next;
 		aprint_normal_dev(devs[i], "%s takes over the display\n",
 		    name);
 		/* lvio_exclude_genfb keeps genfb off it after the rescan.  */
-		if (config_detach(devs[i], DETACH_FORCE) != 0)
-			continue;
-		if (device_cfattach(parents[i])->ca_rescan != NULL)
-			(void)(*device_cfattach(parents[i])->ca_rescan)(
-			    parents[i], "pci", wildcard);
+		if (config_detach(devs[i], DETACH_FORCE) == 0)
+			(void)config_rescan(parents[i], "pci", wildcard);
+next:		device_release(parents[i]);
 	}
 
 	/* NetBSD's own driver for the virtio device.  */

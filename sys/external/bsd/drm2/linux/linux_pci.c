@@ -2097,10 +2097,11 @@ linux_pci_give_back_thread(void *cookie)
 	int error;
 
 	KERNEL_LOCK(1, NULL);
+	device_acquire(parent);
 	error = config_detach(self, DETACH_FORCE);
-	if (error == 0 && device_cfattach(parent)->ca_rescan != NULL)
-		(void)(*device_cfattach(parent)->ca_rescan)(parent, "pci",
-		    wildcard);
+	if (error == 0)
+		(void)config_rescan(parent, "pci", wildcard);
+	device_release(parent);
 	KERNEL_UNLOCK_ONE(NULL);
 	kthread_exit(0);
 }

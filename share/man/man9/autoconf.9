@@ -45,6 +45,9 @@
 .Nm config_defer ,
 .Nm config_interrupts ,
 .Nm config_mountroot ,
+.Nm config_rescan ,
+.Nm config_rescan_enter ,
+.Nm config_rescan_exit ,
 .Nm config_pending_incr ,
 .Nm config_pending_decr ,
 .Nm config_finalize_register ,
@@ -78,6 +81,12 @@
 .Fn config_detach_commit "device_t dev"
 .Ft int
 .Fn config_detach_children "device_t dev" "int flags"
+.Ft int
+.Fn config_rescan "device_t dev" "const char *ifattr" "const int *locators"
+.Ft int
+.Fn config_rescan_enter "device_t dev"
+.Ft void
+.Fn config_rescan_exit "device_t dev"
 .Ft int
 .Fn config_deactivate "device_t dev"
 .Ft int
@@ -453,6 +462,46 @@ does this for drivers whose device switches have
 .Fa d_devtounit ,
 see
 .Xr driver 9 .
+.\"
+.\"
+.It Fn config_rescan "dev" "ifattr" "locators"
+.\"
+Call the rescan function of
+.Fa dev ,
+which looks for new children at the interface attribute
+.Fa ifattr .
+If another thread is attaching, detaching or rescanning
+.Fa dev ,
+this does not wait but returns zero, and that thread looks for new
+children at all interface attributes when it is done, unless
+.Fa dev
+is gone then.
+The caller must hold the kernel lock, and a reference to
+.Fa dev .
+.\"
+.\"
+.It Fn config_rescan_enter "dev"
+.\"
+Begin to look for new children of
+.Fa dev ,
+for drivers that do so by themselves, not only in their rescan function,
+which is called this way already.
+Until
+.Fn config_rescan_exit
+nobody else does, and
+.Fa dev
+is not detached.
+Waits for other threads, and returns zero, or an error if interrupted by
+a signal or if
+.Fa dev
+is being detached.
+.\"
+.\"
+.It Fn config_rescan_exit "dev"
+.\"
+End what
+.Fn config_rescan_enter
+began.
 .\"
 .\"
 .It Fn config_detach_children "dev" "flags"

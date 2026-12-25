@@ -18815,6 +18815,9 @@
 ./usr/share/man/cat9/config_mountroot.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/config_pending_decr.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/config_pending_incr.0	comp-sys-catman		.cat
+./usr/share/man/cat9/config_rescan.0	comp-sys-catman		.cat
+./usr/share/man/cat9/config_rescan_enter.0	comp-sys-catman		.cat
+./usr/share/man/cat9/config_rescan_exit.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/config_probe.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/config_search.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/config_search_ia.0		comp-obsolete		obsolete
@@ -27927,6 +27930,9 @@
 ./usr/share/man/html9/config_mountroot.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_pending_decr.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_pending_incr.html	comp-sys-htmlman	html
+./usr/share/man/html9/config_rescan.html	comp-sys-htmlman	html
+./usr/share/man/html9/config_rescan_enter.html	comp-sys-htmlman	html
+./usr/share/man/html9/config_rescan_exit.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_probe.html		comp-sys-htmlman	html
 ./usr/share/man/html9/config_search.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_search_ia.html	comp-obsolete		obsolete
@@ -37156,6 +37162,9 @@
 ./usr/share/man/man9/config_mountroot.9		comp-sys-man		.man
 ./usr/share/man/man9/config_pending_decr.9	comp-sys-man		.man
 ./usr/share/man/man9/config_pending_incr.9	comp-sys-man		.man
+./usr/share/man/man9/config_rescan.9	comp-sys-man		.man
+./usr/share/man/man9/config_rescan_enter.9	comp-sys-man		.man
+./usr/share/man/man9/config_rescan_exit.9	comp-sys-man		.man
 ./usr/share/man/man9/config_probe.9		comp-sys-man		.man
 ./usr/share/man/man9/config_search.9		comp-sys-man		.man
 ./usr/share/man/man9/config_search_ia.9		comp-obsolete		obsolete
