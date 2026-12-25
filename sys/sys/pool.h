@@ -248,7 +248,7 @@ typedef struct pool_cache_group {
 	u_int			pcg_avail;	/* # available objects */
 	uint8_t			pcg_size;	/* max number objects */
 	uint8_t			pcg_llc;	/* LLC of pcg_cpu, for statistics */
-	uint16_t		pcg_cpu;	/* who put it on a global list */
+	uint16_t		pcg_cpu;	/* who put it into a depot */
 	pcgpair_t 		pcg_objects[1];	/* the objects */
 } pcg_t;
 
@@ -268,7 +268,7 @@ typedef struct pool_cache_cpu {
 	uint64_t	cc_asked;	/* bytes that users of objects asked for */
 	uint64_t	cc_get_depot;	/* of cc_gets: a group was fetched */
 	uint32_t	cc_sample;	/* follow objects between CPUs */
-	uint32_t	cc_nfull;	/* full groups on the global list */
+	uint32_t	cc_nfull;	/* full groups in the depots */
 	uint32_t	cc_npart;	/* others with objects */
 	uint32_t	cc_npartobj;	/* the objects in those */
 
@@ -284,6 +284,15 @@ typedef struct pool_cache_cpu {
 	uint32_t	cc_xllc;	/* ... in another last level cache */
 } pool_cache_cpu_t;
 
+/*
+ * A depot: groups of a cache that the CPUs of a last level cache share.
+ */
+typedef struct pool_depot {
+	pcg_t *volatile	pd_fullgroups	/* list of full cache groups */
+	    __aligned(CACHE_LINE_SIZE);
+	pcg_t *volatile	pd_partgroups;	/* groups for reclamation */
+} pool_depot_t;
+
 struct pool_cache {
 	/* Pool layer. */
 	struct pool	pc_pool;
@@ -292,7 +301,8 @@ struct pool_cache {
 	TAILQ_ENTRY(pool_cache)
 			pc_cachelist;	/* entry on global cache list */
 	struct pool	*pc_pcgpool;	/* Pool of cache groups */
-	pcg_t *volatile *pc_pcgcache;	/* list of empty cache groups */
+	struct pool_empties *pc_empties; /* lists of empty cache groups */
+	pool_depot_t	*pc_depots;	/* the depots but for the first */
 	int		pc_pcgsize;	/* Use large cache groups? */
 	int		pc_ncpu;	/* number cpus set up */
 	int		(*pc_ctor)(void *, void *, int);
@@ -307,10 +317,8 @@ struct pool_cache {
 	bool		pc_redzone;
 	size_t		pc_reqsize;
 
-	/* Hot items. */
-	pcg_t *volatile pc_fullgroups	/* list of full cache groups */
-	    __aligned(CACHE_LINE_SIZE);
-	pcg_t *volatile pc_partgroups;	/* groups for reclamation */
+	/* The first depot. */
+	pool_depot_t	pc_depot0;
 
 	/* Boot cpu. */
 	pool_cache_cpu_t pc_cpu0 __aligned(CACHE_LINE_SIZE);
@@ -389,6 +397,7 @@ void		pool_cache_sethiwat(pool_cache_t, int);
 void		pool_cache_sethardlimit(pool_cache_t, int, const char *, int);
 void		pool_cache_prime(pool_cache_t, int);
 void		pool_cache_cpu_init(struct cpu_info *);
+void		pool_cache_topology(u_int);
 
 unsigned int	pool_cache_nget(pool_cache_t);
 unsigned int	pool_cache_nput(pool_cache_t);

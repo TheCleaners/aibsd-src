@@ -73,6 +73,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_cpu.c,v 1.23 2025/06/23 22:50:23 ad Exp $");
 #include <sys/proc.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
+#include <sys/pool.h>
 #include <sys/xcall.h>
 
 static void	cpu_topology_fake1(struct cpu_info *);
@@ -483,6 +484,7 @@ cpu_topology_init(void)
 	}
 
 	cpu_topology_llc(faked);
+	pool_cache_topology(cpu_nllc);
 	cpu_topology_dump();
 }
 

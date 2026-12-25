@@ -377,6 +377,12 @@ struct pool_item {
  * pool, it first calls the object's destructor.  This allows the object
  * to persist in constructed form while freed to the cache.
  *
+ * Each CPU has two groups of every cache to itself.  Full ones that it has
+ * no use for go to a depot, and there it looks for one when its own are
+ * empty.  A depot belongs to the CPUs of one last level cache: a list that
+ * all CPUs share would be moved from cache to cache for every group, and
+ * the objects as well.
+ *
  * The pool references each cache, so that when a pool is drained by the
  * pagedaemon, it can drain each individual cache as well.  Each time a
  * cache is drained, the most idle cache group is freed to the pool in
@@ -392,8 +398,19 @@ static struct pool pcg_large_pool;
 static struct pool cache_pool;
 static struct pool cache_cpu_pool;
 
-static pcg_t *volatile pcg_large_cache __cacheline_aligned;
-static pcg_t *volatile pcg_normal_cache __cacheline_aligned;
+static struct pool cache_depot_pool;
+
+/*
+ * There is a depot for each last level cache, up to this many: beyond that
+ * several share one.  Boot begins with one, see pool_cache_topology().
+ */
+#define	POOL_MAXDEPOT	32
+static u_int pool_ndepot __read_mostly = 1;
+
+/* Empty groups, of all caches, by depot. */
+static struct pool_empties {
+	pcg_t *volatile	pe_groups __aligned(CACHE_LINE_SIZE);
+} pcg_large_cache[POOL_MAXDEPOT], pcg_normal_cache[POOL_MAXDEPOT];
 
 /* List of all caches. */
 TAILQ_HEAD(,pool_cache) pool_cache_head =
@@ -410,6 +427,9 @@ static void	pool_cache_cpu_init1(struct cpu_info *, pool_cache_t);
 static int	pool_cache_invalidate_groups(pool_cache_t, pcg_t *, int *);
 static void	pool_cache_invalidate_cpu(pool_cache_t, u_int);
 static void	pool_cache_transfer(pool_cache_t);
+static void	pool_cache_depot_init(pool_cache_t);
+static inline u_int pool_cache_ndepot(pool_cache_t);
+static inline pool_depot_t *pool_cache_depot(pool_cache_t, u_int);
 static int	pool_pcg_get(pcg_t *volatile *, pcg_t **);
 static int	pool_pcg_put(pcg_t *volatile *, pcg_t *);
 static void	pool_cache_sample(pool_cache_t);
@@ -2194,9 +2214,12 @@ pool_print1(struct pool *pp, const char *modif, void (*pr)(const char *, ...))
 		(*pr)("\tcache layer full groups %u\n", nfull);
 		if (print_cache) {
 			(*pr)("\tfull cache groups:\n");
-			for (pcg = pc->pc_fullgroups; pcg != NULL;
-			    pcg = pcg->pcg_next) {
-				PR_GROUPLIST(pcg);
+			for (i = 0; i < pool_cache_ndepot(pc); i++) {
+				for (pcg = pool_cache_depot(pc, i)->
+				    pd_fullgroups; pcg != NULL;
+				    pcg = pcg->pcg_next) {
+					PR_GROUPLIST(pcg);
+				}
 			}
 		}
 	}
@@ -2353,8 +2376,9 @@ pool_cache_bootstrap(pool_cache_t pc, size_t size, u_int align,
 
 	pool_init(pp, size, align, align_offset, ppflags, wchan, palloc, ipl);
 
-	pc->pc_fullgroups = NULL;
-	pc->pc_partgroups = NULL;
+	pc->pc_depot0.pd_fullgroups = NULL;
+	pc->pc_depot0.pd_partgroups = NULL;
+	pc->pc_depots = NULL;
 	pc->pc_ctor = ctor;
 	pc->pc_dtor = dtor;
 	pc->pc_arg  = arg;
@@ -2365,11 +2389,11 @@ pool_cache_bootstrap(pool_cache_t pc, size_t size, u_int align,
 	if ((flags & PR_LARGECACHE) != 0) {
 		pc->pc_pcgsize = PCG_NOBJECTS_LARGE;
 		pc->pc_pcgpool = &pcg_large_pool;
-		pc->pc_pcgcache = &pcg_large_cache;
+		pc->pc_empties = pcg_large_cache;
 	} else {
 		pc->pc_pcgsize = PCG_NOBJECTS_NORMAL;
 		pc->pc_pcgpool = &pcg_normal_pool;
-		pc->pc_pcgcache = &pcg_normal_cache;
+		pc->pc_empties = pcg_normal_cache;
 	}
 
 	/* Allocate per-CPU caches. */
@@ -2398,6 +2422,9 @@ pool_cache_bootstrap(pool_cache_t pc, size_t size, u_int align,
 	pool_cache_sample(pc);
 	if (__predict_true(!cold))
 		mutex_exit(&pool_head_lock);
+
+	/* On the list first: pool_cache_topology() may be at work. */
+	pool_cache_depot_init(pc);
 
 	atomic_store_release(&pp->pr_cache, pc);
 }
@@ -2444,6 +2471,9 @@ pool_cache_bootstrap_destroy(pool_cache_t pc)
 	/* Destroy per-CPU data */
 	for (i = 0; i < __arraycount(pc->pc_cpus); i++)
 		pool_cache_invalidate_cpu(pc, i);
+
+	if (pc->pc_depots != NULL)
+		pool_put(&cache_depot_pool, pc->pc_depots);
 
 	/* Finally, destroy it. */
 	pool_destroy(pp);
@@ -2504,6 +2534,63 @@ pool_cache_cpu_init(struct cpu_info *ci)
 		mutex_exit(&pool_head_lock);
 
 		pool_cache_cpu_init1(ci, pc);
+
+		mutex_enter(&pool_head_lock);
+		pc->pc_refcnt--;
+		cv_broadcast(&pool_busy);
+	}
+	mutex_exit(&pool_head_lock);
+}
+
+/*
+ * pool_cache_depot_init:
+ *
+ *	Give a cache its depots, if there is more than one.
+ */
+static void
+pool_cache_depot_init(pool_cache_t pc)
+{
+	pool_depot_t *pd;
+	u_int n = atomic_load_acquire(&pool_ndepot);
+
+	if (n == 1 || atomic_load_relaxed(&pc->pc_depots) != NULL)
+		return;
+
+	pd = pool_get(&cache_depot_pool, PR_WAITOK);
+	memset(pd, 0, (n - 1) * sizeof(*pd));
+	membar_release();
+	if (atomic_cas_ptr(&pc->pc_depots, NULL, pd) != NULL)
+		pool_put(&cache_depot_pool, pd);
+}
+
+/*
+ * pool_cache_topology:
+ *
+ *	It is known now how many last level caches there are, and to which
+ *	one a CPU belongs.  Called once.
+ */
+void
+pool_cache_topology(u_int nllc)
+{
+	pool_cache_t pc;
+	u_int n = MIN(nllc, POOL_MAXDEPOT);
+
+	KASSERT(pool_ndepot == 1);
+
+	if (n < 2)
+		return;
+
+	pool_init(&cache_depot_pool, (n - 1) * sizeof(pool_depot_t),
+	    MAX(coherency_unit, alignof(pool_depot_t)),
+	    0, 0, "pcachedepot", &pool_allocator_meta, IPL_NONE);
+	atomic_store_release(&pool_ndepot, n);
+
+	mutex_enter(&pool_head_lock);
+	TAILQ_FOREACH(pc, &pool_cache_head, pc_cachelist) {
+		pc->pc_refcnt++;
+		mutex_exit(&pool_head_lock);
+
+		pool_cache_depot_init(pc);
 
 		mutex_enter(&pool_head_lock);
 		pc->pc_refcnt--;
@@ -2601,7 +2688,7 @@ pool_cache_invalidate_groups(pool_cache_t pc, pcg_t *pcg, int *nobjp)
 /*
  * pool_cache_transfer_all:
  *
- *	Have every CPU move the groups it has to the global lists.
+ *	Have every CPU move the groups it has to its depot.
  */
 static void
 pool_cache_transfer_all(pool_cache_t pc)
@@ -2646,7 +2733,9 @@ void
 pool_cache_invalidate(pool_cache_t pc)
 {
 	pool_cache_cpu_t *cc;
+	pool_depot_t *pd;
 	pcg_t *pcg;
+	u_int i;
 	int n, nobj, s;
 
 	KASSERT(!cpu_intr_p());
@@ -2655,26 +2744,32 @@ pool_cache_invalidate(pool_cache_t pc)
 	pool_cache_transfer_all(pc);
 
 	/* Now dequeue and invalidate everything. */
-	pcg = pool_pcg_trunc(&pcg_normal_cache);
-	(void)pool_cache_invalidate_groups(pc, pcg, &nobj);
+	for (i = 0; i < pool_ndepot; i++) {
+		pcg = pool_pcg_trunc(&pcg_normal_cache[i].pe_groups);
+		(void)pool_cache_invalidate_groups(pc, pcg, &nobj);
 
-	pcg = pool_pcg_trunc(&pcg_large_cache);
-	(void)pool_cache_invalidate_groups(pc, pcg, &nobj);
+		pcg = pool_pcg_trunc(&pcg_large_cache[i].pe_groups);
+		(void)pool_cache_invalidate_groups(pc, pcg, &nobj);
+	}
 
-	pcg = pool_pcg_trunc(&pc->pc_fullgroups);
-	n = pool_cache_invalidate_groups(pc, pcg, &nobj);
-	s = splvm();
-	cc = pc->pc_cpus[curcpu()->ci_index];
-	cc->cc_nfull -= n;
-	splx(s);
+	for (i = 0; i < pool_cache_ndepot(pc); i++) {
+		pd = pool_cache_depot(pc, i);
 
-	pcg = pool_pcg_trunc(&pc->pc_partgroups);
-	n = pool_cache_invalidate_groups(pc, pcg, &nobj);
-	s = splvm();
-	cc = pc->pc_cpus[curcpu()->ci_index];
-	cc->cc_npart -= n;
-	cc->cc_npartobj -= nobj;
-	splx(s);
+		pcg = pool_pcg_trunc(&pd->pd_fullgroups);
+		n = pool_cache_invalidate_groups(pc, pcg, &nobj);
+		s = splvm();
+		cc = pc->pc_cpus[curcpu()->ci_index];
+		cc->cc_nfull -= n;
+		splx(s);
+
+		pcg = pool_pcg_trunc(&pd->pd_partgroups);
+		n = pool_cache_invalidate_groups(pc, pcg, &nobj);
+		s = splvm();
+		cc = pc->pc_cpus[curcpu()->ci_index];
+		cc->cc_npart -= n;
+		cc->cc_npartobj -= nobj;
+		splx(s);
+	}
 }
 
 /*
@@ -2862,28 +2957,118 @@ pool_llc(const struct cpu_info *ci)
 }
 
 /*
+ * pool_cache_ndepot, pool_cache_depot:
+ *
+ *	The depots of a cache.  There is one at first, and all of them once
+ *	pc_depots is set.
+ */
+static inline u_int
+pool_cache_ndepot(pool_cache_t pc)
+{
+
+	return atomic_load_consume(&pc->pc_depots) == NULL ? 1 : pool_ndepot;
+}
+
+static inline pool_depot_t *
+pool_cache_depot(pool_cache_t pc, u_int i)
+{
+
+	return i == 0 ? &pc->pc_depot0 : &pc->pc_depots[i - 1];
+}
+
+/*
+ * pool_depot_own:
+ *
+ *	The number of the depot of this CPU, of ndepot.  Called at splvm.
+ */
+static inline u_int
+pool_depot_own(u_int ndepot)
+{
+	const struct cpu_llc *llc;
+
+	if (ndepot == 1 || (llc = curcpu()->ci_llc) == NULL)
+		return 0;
+	return llc->llc_index % ndepot;
+}
+
+/*
+ * pool_cache_depots_empty:
+ *
+ *	Whether there is no group with objects in any depot.
+ */
+static bool
+pool_cache_depots_empty(pool_cache_t pc)
+{
+	pool_depot_t *pd;
+	u_int i, n;
+
+	n = pool_cache_ndepot(pc);
+	for (i = 0; i < n; i++) {
+		pd = pool_cache_depot(pc, i);
+		if (atomic_load_relaxed(&pd->pd_fullgroups) != NULL ||
+		    atomic_load_relaxed(&pd->pd_partgroups) != NULL)
+			return false;
+	}
+	return true;
+}
+
+/*
+ * pool_empties_get:
+ *
+ *	Get an empty group from the list of the own depot, or else from
+ *	another, or NULL.  Called at splvm.
+ */
+static pcg_t *
+pool_empties_get(pool_cache_t pc, pool_cache_cpu_t *cc)
+{
+	pcg_t *pcg = NULL;
+	u_int i, n, own;
+
+	n = pool_ndepot;
+	own = pool_depot_own(n);
+	for (i = 0; i < n; i++) {
+		cc->cc_retry_empty += pool_pcg_get(
+		    &pc->pc_empties[(own + i) % n].pe_groups, &pcg);
+		if (pcg != NULL)
+			break;
+	}
+	return pcg;
+}
+
+/*
  * pool_cache_fetch:
  *
- *	Get a group with objects from the global lists of the cache, or
- *	NULL.  Called at splvm.
+ *	Get a group with objects from the depots of the cache, or NULL.
+ *	Take one of the own depot if there is any: its objects are likely
+ *	to be in the cache of this CPU, and fewer CPUs compete for them.
+ *	But better one from far away than new objects from the pool.
+ *	Called at splvm.
  */
 static pcg_t *
 pool_cache_fetch(pool_cache_t pc, pool_cache_cpu_t *cc)
 {
 	struct cpu_info *ci;
-	pcg_t *pcg;
-	int tries;
+	pool_depot_t *pd;
+	pcg_t *pcg = NULL;
+	u_int i, n, own;
+	int tries = 0;
 
-	tries = pool_pcg_get(&pc->pc_fullgroups, &pcg);
-	if (__predict_true(pcg != NULL)) {
-		KASSERT(pcg->pcg_avail == pcg->pcg_size);
-		cc->cc_nfull--;
-	} else {
-		tries += pool_pcg_get(&pc->pc_partgroups, &pcg);
+	n = pool_cache_ndepot(pc);
+	own = pool_depot_own(n);
+	for (i = 0; i < n; i++) {
+		pd = pool_cache_depot(pc, (own + i) % n);
+		tries += pool_pcg_get(&pd->pd_fullgroups, &pcg);
+		if (__predict_true(pcg != NULL)) {
+			KASSERT(pcg->pcg_avail == pcg->pcg_size);
+			cc->cc_nfull--;
+			break;
+		}
+		tries += pool_pcg_get(&pd->pd_partgroups, &pcg);
 		if (pcg != NULL) {
 			KASSERT(pcg->pcg_avail > 0);
 			cc->cc_npart--;
 			cc->cc_npartobj -= pcg->pcg_avail;
+			break;
 		}
 	}
 	cc->cc_retry_depot += tries;
@@ -2903,29 +3088,34 @@ pool_cache_fetch(pool_cache_t pc, pool_cache_cpu_t *cc)
 /*
  * pool_cache_stow:
  *
- *	Put a group on the global list that it belongs on.  Called at splvm.
+ *	Put a group on the list of the own depot that it belongs on.
+ *	Called at splvm.
  */
 static void
 pool_cache_stow(pool_cache_t pc, pool_cache_cpu_t *cc, pcg_t *pcg)
 {
 	struct cpu_info *ci;
+	pool_depot_t *pd;
 	int tries;
 
 	if (pcg->pcg_avail == 0) {
-		cc->cc_retry_empty += pool_pcg_put(pc->pc_pcgcache, pcg);
+		cc->cc_retry_empty += pool_pcg_put(&pc->pc_empties[
+		    pool_depot_own(pool_ndepot)].pe_groups, pcg);
 		return;
 	}
+
+	pd = pool_cache_depot(pc, pool_depot_own(pool_cache_ndepot(pc)));
 
 	ci = curcpu();
 	pcg->pcg_cpu = ci->ci_index;
 	pcg->pcg_llc = pool_llc(ci);
 	if (pcg->pcg_avail == pcg->pcg_size) {
 		cc->cc_nfull++;
-		tries = pool_pcg_put(&pc->pc_fullgroups, pcg);
+		tries = pool_pcg_put(&pd->pd_fullgroups, pcg);
 	} else {
 		cc->cc_npart++;
 		cc->cc_npartobj += pcg->pcg_avail;
-		tries = pool_pcg_put(&pc->pc_partgroups, pcg);
+		tries = pool_pcg_put(&pd->pd_partgroups, pcg);
 	}
 	cc->cc_retry_depot += tries;
 	SDT_PROBE2(sdt, pool, depot, put, pc, tries);
@@ -3010,7 +3200,7 @@ pool_cache_sample(pool_cache_t pc)
  *	them, and to be told when an object is put into the cache.
  *
  *	The waiter sets PR_LIMITWAIT, which every put reads at splvm, and
- *	has all CPUs move their groups to the global lists.  From then on
+ *	has all CPUs move their groups to the depots.  From then on
  *	a put moves what its CPU has to the lists at once and wakes the
  *	waiters, and a get that finds nothing on its CPU takes one object
  *	from the lists and not a group.  So no object lies where a waiter
@@ -3020,7 +3210,7 @@ pool_cache_sample(pool_cache_t pc)
 /*
  * pool_cache_wake:
  *
- *	There are objects in the global lists: wake those who wait at the
+ *	There are objects in the depots: wake those who wait at the
  *	hard limit.
  */
 static void __noinline
@@ -3039,7 +3229,7 @@ pool_cache_wake(pool_cache_t pc)
 /*
  * pool_cache_take:
  *
- *	Take one object from the global lists, for when somebody waits at
+ *	Take one object from the depots, for when somebody waits at
  *	the hard limit.  Called at splvm; if there is an object, returns
  *	true and lowers the IPL to s.
  */
@@ -3124,8 +3314,7 @@ pool_cache_limit_wait(pool_cache_t pc, int flags, void **objectp,
 
 		pool_lock(pp);
 		if (pp->pr_nout >= pp->pr_hardlimit &&
-		    atomic_load_relaxed(&pc->pc_fullgroups) == NULL &&
-		    atomic_load_relaxed(&pc->pc_partgroups) == NULL) {
+		    pool_cache_depots_empty(pc)) {
 			pp->pr_flags |= PR_WANTED;
 			pp->pr_nlimitwait_total++;
 			cv_wait(&pp->pr_cv, &pp->pr_lock);
@@ -3374,7 +3563,7 @@ pool_cache_put_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s, void *object,
 	 * Try to get an empty group from the cache.  If there are no empty
 	 * groups in the cache then allocate one.
 	 */
-	cc->cc_retry_empty += pool_pcg_get(pc->pc_pcgcache, &pcg);
+	pcg = pool_empties_get(pc, cc);
 	if (__predict_false(pcg == NULL)) {
 		if (__predict_true(!pool_cache_disable)) {
 			pcg = pool_get(pc->pc_pcgpool, PR_NOWAIT);
@@ -3954,11 +4143,14 @@ found:
 			struct pool_cache_group *pcg;
 			int i;
 
-			for (pcg = pc->pc_fullgroups; pcg != NULL;
-			    pcg = pcg->pcg_next) {
-				if (pool_in_cg(pp, pcg, addr)) {
-					incache = true;
-					goto print;
+			for (i = 0; i < pool_cache_ndepot(pc); i++) {
+				for (pcg = pool_cache_depot(pc, i)->
+				    pd_fullgroups; pcg != NULL;
+				    pcg = pcg->pcg_next) {
+					if (pool_in_cg(pp, pcg, addr)) {
+						incache = true;
+						goto print;
+					}
 				}
 			}
 			for (i = 0; i < __arraycount(pc->pc_cpus); i++) {

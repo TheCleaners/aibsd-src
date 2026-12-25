@@ -320,13 +320,14 @@ usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd03
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_timer		8268e3c8518786284525a1b2102444eaa6407f5d21801c728e6675db2443154c
 kern/PoolGrow.tla	sys/kern/subr_pool.c		pool_grow		bc5d3bc46b2c644243e96451fe1538955805d0ec3639ce73fc4c982494f6dbbe
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_get_slow		4dcb4df43af19bf123a6151ed1e5a79970a41bb1977085b97cd56244e722a7a3
-kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_limit_wait		f74b7e07090b1731ad7aa0ffdd7c6ac1d3745aef2edd12fd8b4c7b15d8811808
+kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_limit_wait		6f26a161b14534f774ec9753dda8614a44523d276d17c5e869b67e252bfda55c
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_take		e71bbea63bc6599ee665d1c6aa2a2796b507cfdafc3bb93217007735cb58bb69
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_wake		4d07befffe18ab83ea6478a19b63494897ec21ddf1aca55bd628f5c3b2e9c441
-kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_fetch		567d488343afeb4bfc523940f87d7c1832343cb564fec86fefdd81d3aefc760d
-kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_stow		f6d2ca460bbb4a740d6eef5ba31721730ea8e99a88c74fbc5a61cf3bdb5d017d
+kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_fetch		241772b56b93866b5a8e1bb9a35e975f618cc2e21e90abef44bd331567374b89
+kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_stow		e7186ddaee9fa2c84b84e400948acf0b6c13b10ae55b9473306f82bf5432f2ec
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_put1		1e2a40056148b74a836edc5f0b418d6a297d1e37b9fbd46cb6007ff0ee6149c3
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_transfer		d3a28fb50a340b47b32100d239aa3e08031ee3811678cffa29b52d8a61757c71
+kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_depots_empty		00384e523889807fa2a7803c3d5992d4f752452a123d7c2ba2977d29ee09380a
 kern/VmemFit.seq.c	sys/kern/subr_vmem.c		vmem_fit		44e8e1cc86dbc49fbcc1e194ab54646a8166130dfb139517d8d3c00c93d28e5b
 net/VapDestroy.tla	sys/net80211/ieee80211.c		ieee80211_vap_detach		62c593e1f6c1913d4f0ed671cadcea39fe64e74311e10552e544cbba8b1539cb
 net/VapDeliver.tla	sys/net80211/ieee80211_netbsd.c		ieee80211_vap_deliver_data		16be697ec1bd29db2d6fd8efff61a4fb3c7b07342ecbc172cbd222b120c7867e

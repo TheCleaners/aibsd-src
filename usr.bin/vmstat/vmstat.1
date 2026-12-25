@@ -151,7 +151,7 @@ said so; the difference is lost to rounding up
 .It CPUs
 free objects in the caches of the CPUs
 .It Global
-free objects in the global lists of the cache
+free objects in the lists that CPUs share, one for each last level cache
 .It Partial
 free objects in pages with others that are not
 .It Empty
@@ -166,7 +166,7 @@ puts together:
 .It CPU%
 served by a group of objects that the CPU had
 .It Glob%
-served after a group was exchanged with the global lists
+served after a group was exchanged with these lists
 .It Pool%
 served by the pool
 .It NoGroup
