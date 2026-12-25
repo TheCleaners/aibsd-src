@@ -60,6 +60,7 @@ __KERNEL_RCSID(0, "$NetBSD: scsiconf.c,v 1.306 2024/11/22 06:52:57 mlelstv Exp $
 #include <sys/once.h>
 #include <sys/device.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/fcntl.h>
 #include <sys/scsiio.h>
 #include <sys/queue.h>
@@ -119,6 +120,8 @@ const struct cdevsw scsibus_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &scsibus_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -282,7 +285,7 @@ scsibusdetach(device_t self, int flags)
 {
 	struct scsibus_softc *sc = device_private(self);
 	struct scsipi_channel *chan = sc->sc_channel;
-	int error;
+	int error, maj, mn;
 
 	/*
 	 * Defer while discovery thread is running
@@ -296,6 +299,16 @@ scsibusdetach(device_t self, int flags)
 	error = scsipi_target_detach(chan, -1, -1, flags);
 	if (error)
 		return error;
+
+	/*
+	 * Close the node of the bus, and wait for all who use it.  This
+	 * can't be undone, so if one of them scanned the bus meanwhile,
+	 * what it found has to go.
+	 */
+	maj = cdevsw_lookup_major(&scsibus_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+	(void)scsipi_target_detach(chan, -1, -1, flags | DETACH_FORCE);
 
 	pmf_device_deregister(self);
 
