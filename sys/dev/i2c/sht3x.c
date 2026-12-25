@@ -30,6 +30,7 @@ __KERNEL_RCSID(0, "$NetBSD: sht3x.c,v 1.10 2025/01/23 19:14:46 brad Exp $");
 #include <sys/device.h>
 #include <sys/module.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/sysctl.h>
 #include <sys/mutex.h>
 #include <sys/condvar.h>
@@ -96,6 +97,8 @@ const struct cdevsw sht3x_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &sht3xtemp_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -1107,13 +1110,11 @@ sht3x_attach(device_t parent, device_t self, void *aux)
 
 	aprint_normal("\n");
 
-	mutex_init(&sc->sc_dying_mutex, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_read_mutex, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_threadmutex, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_mutex, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&sc->sc_condvar, "sht3xcv");
 	cv_init(&sc->sc_condreadready, "sht3xread");
-	cv_init(&sc->sc_cond_dying, "sht3xdie");
 	sc->sc_numsensors = __arraycount(sht3x_sensors);
 
 	if ((sc->sc_sme = sysmon_envsys_create()) == NULL) {
@@ -1499,6 +1500,10 @@ sht3xread(dev_t dev, struct uio *uio, int flags)
 				any = 1;
 				break;
 			}
+			if (sc->sc_dying) {
+				error = EIO;
+				break;
+			}
 			error = cv_wait_sig(&sc->sc_condreadready,
 			    &sc->sc_read_mutex);
 			if (sc->sc_dying)
@@ -1511,14 +1516,15 @@ sht3xread(dev_t dev, struct uio *uio, int flags)
 		if (any == 1 && error == 0) {
 			uint8_t *p = pp->measurement;
 			mutex_exit(&sc->sc_read_mutex);
-			pool_cache_put(sc->sc_readpool,pp);
 
 			DPRINTF(sc,2, ("%s: sending %02x%02x %02x -- %02x%02x "
 			    "%02x -- %x\n", device_xname(sc->sc_dev), p[0],
 			    p[1], p[2], p[3], p[4], p[5],
 			    mutex_owned(&sc->sc_read_mutex)));
-			if ((error = uiomove(pp->measurement,
-			    sizeof(pp->measurement), uio)) != 0) {
+			error = uiomove(pp->measurement,
+			    sizeof(pp->measurement), uio);
+			pool_cache_put(sc->sc_readpool,pp);
+			if (error != 0) {
 				DPRINTF(sc,2, ("%s: send error %d\n",
 				    device_xname(sc->sc_dev), error));
 				break;
@@ -1532,13 +1538,6 @@ sht3xread(dev_t dev, struct uio *uio, int flags)
 	}
 
 	DPRINTF(sc,2, ("%s: loop done: %d\n",device_xname(sc->sc_dev),error));
-	if (sc->sc_dying) {
-		DPRINTF(sc, 2, ("%s: Telling all we are almost dead\n",
-		    device_xname(sc->sc_dev)));
-		mutex_enter(&sc->sc_dying_mutex);
-		cv_signal(&sc->sc_cond_dying);
-		mutex_exit(&sc->sc_dying_mutex);
-	}
 	return error;
 }
 
@@ -1559,10 +1558,12 @@ sht3xclose(dev_t dev, int flags, int fmt, struct lwp *l)
 
 	mutex_enter(&sc->sc_mutex);
 	/* Drain any read pools */
+	mutex_enter(&sc->sc_read_mutex);
 	while ((pp = SIMPLEQ_FIRST(&sc->sc_read_queue)) != NULL) {
 		SIMPLEQ_REMOVE_HEAD(&sc->sc_read_queue, read_q);
 		pool_cache_put(sc->sc_readpool,pp);
 	}
+	mutex_exit(&sc->sc_read_mutex);
 
 	/* Say that the device is now free */
 	sc->sc_opened = false;
@@ -1576,65 +1577,49 @@ sht3x_detach(device_t self, int flags)
 {
 	struct sht3x_sc *sc;
 	struct sht3x_read_q *pp;
+	int maj, mn;
 
 	sc = device_private(self);
+
+	/* Wake whoever waits for a measurement. */
+	mutex_enter(&sc->sc_read_mutex);
+	sc->sc_dying = true;
+	cv_broadcast(&sc->sc_condreadready);
+	mutex_exit(&sc->sc_read_mutex);
+
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&sht3x_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
+	/* Remove the sysctl tree, which can start the thread. */
+	sysctl_teardown(&sc->sc_sht3xlog);
 
 	if (sc->sc_isperiodic) {
 		sht3x_stop_thread(sc);
 	}
-
-	mutex_enter(&sc->sc_mutex);
-
-	sc->sc_dying = true;
-
-	/* If this is true we are still open, destroy the condvar */
-	if (sc->sc_opened) {
-		mutex_enter(&sc->sc_dying_mutex);
-		mutex_enter(&sc->sc_read_mutex);
-		cv_signal(&sc->sc_condreadready);
-		mutex_exit(&sc->sc_read_mutex);
-		DPRINTF(sc, 2, ("%s: Will wait for anything to exit\n",
-		    device_xname(sc->sc_dev)));
-		/* In the worst case this will time out after 5 seconds.
-		 * It really should not take that long for the drain / whatever
-		 * to happen
-		 */
-		cv_timedwait_sig(&sc->sc_cond_dying,
-		    &sc->sc_dying_mutex, mstohz(5000));
-		mutex_exit(&sc->sc_dying_mutex);
-		cv_destroy(&sc->sc_condreadready);
-		cv_destroy(&sc->sc_cond_dying);
-	}
-
-	/* Drain any read pools */
-	while ((pp = SIMPLEQ_FIRST(&sc->sc_read_queue)) != NULL) {
-		SIMPLEQ_REMOVE_HEAD(&sc->sc_read_queue, read_q);
-		pool_cache_put(sc->sc_readpool,pp);
-	}
-
-	/* Destroy the pool cache now that nothing is using it */
-	pool_cache_destroy(sc->sc_readpool);
 
 	/* Remove the sensors */
 	if (sc->sc_sme != NULL) {
 		sysmon_envsys_unregister(sc->sc_sme);
 		sc->sc_sme = NULL;
 	}
-	mutex_exit(&sc->sc_mutex);
 
-	/* Remove the sysctl tree */
-	sysctl_teardown(&sc->sc_sht3xlog);
+	/* Drain any read pools, and destroy the pool cache */
+	if (sc->sc_readpoolname != NULL) {
+		while ((pp = SIMPLEQ_FIRST(&sc->sc_read_queue)) != NULL) {
+			SIMPLEQ_REMOVE_HEAD(&sc->sc_read_queue, read_q);
+			pool_cache_put(sc->sc_readpool,pp);
+		}
+		pool_cache_destroy(sc->sc_readpool);
+		kmem_strfree(sc->sc_readpoolname);
+	}
 
-	/* Remove the mutex */
+	cv_destroy(&sc->sc_condvar);
+	cv_destroy(&sc->sc_condreadready);
 	mutex_destroy(&sc->sc_mutex);
 	mutex_destroy(&sc->sc_threadmutex);
 	mutex_destroy(&sc->sc_read_mutex);
-	mutex_destroy(&sc->sc_dying_mutex);
-
-	/* Free the poolname string */
-        if (sc->sc_readpoolname != NULL) {
-                kmem_free(sc->sc_readpoolname,strlen(sc->sc_readpoolname) + 1);
-        }
 
 	return 0;
 }
@@ -1662,8 +1647,8 @@ MODULE(MODULE_CLASS_DRIVER, sht3xtemp, "iic,sysmon_envsys");
 static int
 sht3xtemp_modcmd(modcmd_t cmd, void *opaque)
 {
-	int error;
 #ifdef _MODULE
+	int error;
 	int bmaj = -1, cmaj = -1;
 #endif
 

@@ -32,13 +32,11 @@ struct sht3x_sc {
 	device_t 	sc_dev;
 	i2c_tag_t 	sc_tag;
 	i2c_addr_t 	sc_addr;
-	kmutex_t        sc_dying_mutex; /* for cleaning up */
 	kmutex_t        sc_threadmutex; /* for the measurement kthread */
 	kmutex_t 	sc_mutex; /* for reading the i2c bus */
 	kmutex_t 	sc_read_mutex; /* for from the data queue */
 	kcondvar_t	sc_condvar; /* for shutting down the thread */
 	kcondvar_t	sc_condreadready; /* when there is data to be read */
-	kcondvar_t	sc_cond_dying; /* interlock when cleaning up */
 	struct lwp      *sc_thread;
 	int 		sc_numsensors;
 	struct sysmon_envsys *sc_sme;
