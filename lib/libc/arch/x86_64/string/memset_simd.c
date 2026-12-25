@@ -12,6 +12,7 @@
  * both ends towards the middle, above in aligned pieces of 64.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -43,6 +44,9 @@ memset(void *dst, int value, size_t n)
 			*d = (char)w;
 		return dst;
 	}
+
+	if (n > 128 && have_avx2())
+		return __memset_avx2(dst, w, n);
 
 	const vec v = { (long long)w, (long long)w };
 

@@ -54,8 +54,9 @@
 #define	ATF_REQUIRE_EQ_FN(a, b)	same((a) == (b), #a)
 
 #define	ROUNDS	50000
-#define	SPACE	(4 * pagesize)
+#define	SPACE	(npages * pagesize)
 
+static size_t npages = 4;
 static size_t pagesize;
 static uint64_t seed;
 
@@ -83,7 +84,7 @@ sign(int x)
 	return (x > 0) - (x < 0);
 }
 
-/* Four pages between two that cannot be touched. */
+/* Some pages between two that cannot be touched. */
 static char *
 region(void)
 {
@@ -108,7 +109,7 @@ place(char *space, size_t n)
 	case 1:
 		return space + rnd(64);
 	default:
-		return space + 2 * pagesize - rnd((uint32_t)n + 1);
+		return space + SPACE / 2 - rnd((uint32_t)n + 1);
 	}
 }
 
@@ -387,8 +388,8 @@ block(void)
  * memcpy, memmove, bcopy, memset and bzero: apart, overlapping either way,
  * aligned alike and not, next to unmapped pages.
  */
-ATF_TC_WITHOUT_HEAD(memory);
-ATF_TC_BODY(memory, tc)
+static void
+memory_test(unsigned rounds, size_t (*size)(void))
 {
 	void *(*volatile copy)(void *, const void *, size_t) = memcpy;
 	void *(*volatile move)(void *, const void *, size_t) = memmove;
@@ -403,8 +404,8 @@ ATF_TC_BODY(memory, tc)
 	for (size_t i = 0; i < SPACE; i++)
 		sspace[i] = dspace[i] = (char)rnd(256);
 
-	for (unsigned r = 0; r < ROUNDS; r++) {
-		const size_t n = block();
+	for (unsigned r = 0; r < rounds; r++) {
+		const size_t n = size();
 		const unsigned what = rnd(5);
 		const bool overlap = what <= 1 && rnd(2);
 		char *d = place(dspace, n), *s;
@@ -471,6 +472,30 @@ ATF_TC_BODY(memory, tc)
 	free(was);
 }
 
+ATF_TC_WITHOUT_HEAD(memory);
+ATF_TC_BODY(memory, tc)
+{
+
+	memory_test(ROUNDS, block);
+}
+
+/* Lengths about those where versions change over to something else. */
+static size_t
+large(void)
+{
+
+	return ((size_t)1 << (12 + rnd(6))) - 200 + rnd(400);
+}
+
+ATF_TC_WITHOUT_HEAD(memory_large);
+ATF_TC_BODY(memory_large, tc)
+{
+
+	pagesize = sysconf(_SC_PAGESIZE);
+	npages = ((size_t)512 << 10) / pagesize;
+	memory_test(500, large);
+}
+
 ATF_TC_WITHOUT_HEAD(neighbour);
 ATF_TC_BODY(neighbour, tc)
 {
@@ -518,6 +543,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, span);
 	ATF_TP_ADD_TC(tp, copy);
 	ATF_TP_ADD_TC(tp, memory);
+	ATF_TP_ADD_TC(tp, memory_large);
 	ATF_TP_ADD_TC(tp, neighbour);
 	return atf_no_error();
 }

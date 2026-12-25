@@ -16,11 +16,12 @@ SIMD_STRING_C=	bcopy memmove memset strcpy strchr strlcat strncat strncpy \
 SIMD_STRINGDIR:=	${.PARSEDIR}/simd
 
 # Or the compiler makes a call of memset out of memset.
-.for f in memmove memset
-COPTS.${f}_simd.c+=	-fno-builtin -momit-leaf-frame-pointer \
+.for f in memmove_simd memset_simd mem_avx2
+COPTS.${f}.c+=	-fno-builtin -momit-leaf-frame-pointer \
 			${${ACTIVE_CC} == "gcc":? \
 			    -fno-tree-loop-distribute-patterns :}
 .endfor
+COPTS.mem_avx2.c+=	-mavx2 -mvzeroupper
 
 CPPFLAGS.strcspn_simd.S+=	-DARCHLEVEL_NO_BASELINE
 CPPFLAGS.strspn_simd.S+=	-DARCHLEVEL_NO_BASELINE
@@ -43,5 +44,5 @@ ${f}_simd.S: ${SIMD_STRINGDIR}/${f:S/bcmp/memcmp/}.S \
 	} > ${.TARGET}
 .endfor
 
-SRCS+=		${SIMD_STRING_C:=_simd.c}
+SRCS+=		${SIMD_STRING_C:=_simd.c} mem_avx2.c
 NO_SRCS+=	${SIMD_STRING:=.c} ${SIMD_STRING_C:=.c}

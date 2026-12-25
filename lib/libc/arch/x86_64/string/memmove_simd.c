@@ -17,6 +17,8 @@
  * "rep movs" takes long to start, and is several times slower than the loop
  * if source and target are not aligned alike.  It pays for large copies that
  * are, like whole pages.
+ *
+ * With AVX2, mem_avx2.c does what is longer than 128 bytes.
  */
 
 #include <stdbool.h>
@@ -76,6 +78,9 @@ memmove(void *dst, const void *src, size_t n)
 		STORE(vecu, d + n - 16, t0);
 		return dst;
 	}
+
+	if (n > 128 && have_avx2())
+		return __memmove_avx2(dst, src, n);
 
 	const vec h2 = LOAD(vecu, s + 32), t2 = LOAD(vecu, s + n - 48);
 	const vec h3 = LOAD(vecu, s + 48), t3 = LOAD(vecu, s + n - 64);
