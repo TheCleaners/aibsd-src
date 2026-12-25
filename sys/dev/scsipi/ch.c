@@ -102,9 +102,10 @@ struct ch_softc {
 /* Autoconfiguration glue */
 static int	chmatch(device_t, cfdata_t, void *);
 static void	chattach(device_t, device_t, void *);
+static int	chdetach(device_t, int);
 
 CFATTACH_DECL_NEW(ch, sizeof(struct ch_softc),
-    chmatch, chattach, NULL, NULL);
+    chmatch, chattach, chdetach, NULL);
 
 extern struct cfdriver ch_cd;
 
@@ -132,6 +133,8 @@ const struct cdevsw ch_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = chkqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &ch_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -258,6 +261,23 @@ chattach(device_t parent, device_t self, void *aux)
 
 	/* Default the current picker. */
 	sc->sc_picker = sc->sc_firsts[CHET_MT];
+}
+
+static int
+chdetach(device_t self, int flags)
+{
+	struct ch_softc *sc = device_private(self);
+	int maj, mn;
+
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&ch_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
+	selnotify(&sc->sc_selq, 0, 0);
+	seldestroy(&sc->sc_selq);
+
+	return 0;
 }
 
 static int
