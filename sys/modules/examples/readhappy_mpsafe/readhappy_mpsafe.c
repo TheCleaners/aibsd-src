@@ -68,8 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: readhappy_mpsafe.c,v 1.3 2025/06/27 21:36:22 andvar 
  */
 
 struct happy_softc {
-	kcondvar_t	cv;
-	bool	    inuse_cv;
+	bool		inuse;
 	unsigned	last;
 	kmutex_t	lock;
 	kmutex_t	read_lock;
@@ -136,29 +135,26 @@ static struct cdevsw happy_cdevsw = {
 /*
  * happy_open : used to open the device for read. mutex_enter and mutex_exit:
  * to lock the critical section and allow only a single process to open the
- * device at a time.
+ * device at a time.  Another one gets EBUSY.  It can't wait in here for its
+ * turn: happy_close is called for the last close of the device, and as long as
+ * somebody is in happy_open there is another one to come.
  */
 int
 happy_open(dev_t self __unused, int flag __unused, int mode __unused,
 	   struct lwp *l __unused)
 {
-	int error;
-
-	error = 0;
+	int error = 0;
 
 	mutex_enter(&sc.lock);
-	while (sc.inuse_cv == true) {
-		error = cv_wait_sig(&sc.cv, &sc.lock);
-		if (error)
-			break;
-	}
-	if (!error) {
-		sc.inuse_cv = true;
+	if (sc.inuse) {
+		error = EBUSY;
+	} else {
+		sc.inuse = true;
 		sc.last = 0;
 	}
 	mutex_exit(&sc.lock);
 
-	return 0;
+	return error;
 }
 
 /*
@@ -171,8 +167,7 @@ happy_close(dev_t self __unused, int flag __unused, int mode __unused,
 {
 
 	mutex_enter(&sc.lock);
-	sc.inuse_cv = false;
-	cv_signal(&sc.cv);
+	sc.inuse = false;
 	mutex_exit(&sc.lock);
 
 	return 0;
@@ -213,7 +208,7 @@ fin:
 MODULE(MODULE_CLASS_MISC, happy_mpsafe, NULL);
 
 /*
- * Initializing mutex and conditional variables for read() and open().
+ * Initializing mutexes for read() and open().
  * when the module is being loaded.
  */
 static int
@@ -223,19 +218,20 @@ happy_mpsafe_modcmd(modcmd_t cmd, void *arg __unused)
 
 	switch (cmd) {
 	case MODULE_CMD_INIT:
-		if (devsw_attach("happy_mpsafe", NULL, &bmajor, &happy_cdevsw,
-				 &cmajor))
-			return ENXIO;
-
+		/* From devsw_attach on, the device can be opened. */
 		mutex_init(&sc.lock, MUTEX_DEFAULT, IPL_NONE);
 		mutex_init(&sc.read_lock, MUTEX_DEFAULT, IPL_NONE);
-		cv_init(&sc.cv, "example conditional variable");
+		if (devsw_attach("happy_mpsafe", NULL, &bmajor, &happy_cdevsw,
+				 &cmajor)) {
+			mutex_destroy(&sc.read_lock);
+			mutex_destroy(&sc.lock);
+			return ENXIO;
+		}
 		return 0;
 	case MODULE_CMD_FINI:
-		mutex_destroy(&sc.lock);
-		mutex_destroy(&sc.read_lock);
-		cv_destroy(&sc.cv);
 		devsw_detach(NULL, &happy_cdevsw);
+		mutex_destroy(&sc.read_lock);
+		mutex_destroy(&sc.lock);
 		return 0;
 	default:
 		return ENOTTY;
