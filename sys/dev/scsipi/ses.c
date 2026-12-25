@@ -138,6 +138,8 @@ static dev_type_open(sesopen);
 static dev_type_close(sesclose);
 static dev_type_ioctl(sesioctl);
 
+extern struct cfdriver ses_cd;
+
 const struct cdevsw ses_cdevsw = {
 	.d_open = sesopen,
 	.d_close = sesclose,
@@ -150,6 +152,8 @@ const struct cdevsw ses_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &ses_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -185,8 +189,6 @@ static enctyp ses_device_type(struct scsipibus_attach_args *);
 
 CFATTACH_DECL_NEW(ses, sizeof (struct ses_softc),
     ses_match, ses_attach, ses_detach, NULL);
-
-extern struct cfdriver ses_cd;
 
 static const struct scsipi_periphsw ses_switch = {
 	NULL,
@@ -333,9 +335,11 @@ sesopen(dev_t dev, int flags, int fmt, struct lwp *l)
 	softc->ses_flags |= SES_FLAG_OPEN;
 	if ((softc->ses_flags & SES_FLAG_INITIALIZED) == 0) {
 		error = (*softc->ses_vec.softc_init)(softc, 1);
-		if (error)
+		if (error) {
 			softc->ses_flags &= ~SES_FLAG_OPEN;
-		else
+			scsipi_adapter_delref(
+			    softc->sc_periph->periph_channel->chan_adapter);
+		} else
 			softc->ses_flags |= SES_FLAG_INITIALIZED;
 	}
 
@@ -828,21 +832,16 @@ static int
 ses_detach(device_t self, int flags)
 {
 	struct ses_softc *ssc = device_private(self);
-	struct sscfg *cc = ssc->ses_private;
+	int maj, mn;
 
-	if (ssc->ses_objmap) {
-		SES_FREE(ssc->ses_objmap, (nobj * sizeof (encobj)));
-	}
-	if (cc != NULL) {
-		if (cc->ses_typidx) {
-			SES_FREE(cc->ses_typidx,
-			    (nobj * sizeof (struct typidx)));
-		}
-		if (cc->ses_eltmap) {
-			SES_FREE(cc->ses_eltmap, ntype);
-		}
-		SES_FREE(cc, sizeof (struct sscfg));
-	}
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&ses_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
+	/* Each type of enclosure knows how to free its own. */
+	if (ssc->ses_vec.softc_init != NULL)
+		(void)(*ssc->ses_vec.softc_init)(ssc, 0);
 
 	return 0;
 }
