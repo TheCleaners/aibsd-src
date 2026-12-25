@@ -1,11 +1,10 @@
-/*	$NetBSD: memset.S,v 1.5 2014/05/22 16:47:31 pooka Exp $	*/
+/*	$NetBSD$	*/
 
 /*-
- * Copyright (c) 2009 The NetBSD Foundation, Inc.
+ * Copyright (c) 2026 The aiBSD contributors
  * All rights reserved.
  *
- * This code is derived from software contributed to The NetBSD Foundation
- * by David Laight.
+ * SPDX-License-Identifier: BSD-2-Clause
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -16,81 +15,97 @@
  *    notice, this list of conditions and the following disclaimer in the
  *    documentation and/or other materials provided with the distribution.
  *
- * THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
- * ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
- * TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
- * PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
- * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
- * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
- * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
- * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
- * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
- * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
- * POSSIBILITY OF SUCH DAMAGE.
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
  */
 
 #include <machine/asm.h>
 
-#if defined(LIBC_SCCS)
-	RCSID("$NetBSD: memset.S,v 1.5 2014/05/22 16:47:31 pooka Exp $")
-#endif
+#include "copy.h"
 
-#ifndef _KERNEL
-/* bzero, %rdi is buffer, %rsi length */
-
-ENTRY(bzero)
-	mov	%rsi,%rdx		/* length */
-	xor	%eax,%eax		/* value to write */
-	jmp	1f
-#endif
-
-/* memset, %rdi is buffer, %rsi char to fill, %rdx length */
-
+/*
+ * void *memset(void *dst, int c, size_t len)
+ */
 ENTRY(memset)
-	movzbq	%sil,%rax		/* byte value to fill */
-	mov	%rdx,%rsi		/* copy of length */
-	mov	$0x0101010101010101,%r9
-	imul	%r9,%rax		/* fill value in all bytes */
+	movzbl	%sil,%eax
+	movabsq	$0x0101010101010101,%rcx
+	movq	%rdi,%r8
+	imulq	%rcx,%rax
 
-1:
-	mov	%rdi,%r9		/* Need to return buffer address */
-	or	%edi,%edx		/* address | length */
-	mov	%rsi,%rcx
-	cmp	$7,%rsi
-	jbe	10f			/* jump if short fill */
-	test	$7,%dl			/* check for misaligned fill */
-	jnz	20f			/* jump if misaligned */
-
-/* Target aligned and length multiple of 8 */
-2:
-	shr	$3,%rcx
-	rep	stosq
-	mov	%r9,%rax
+	cmpq	$32,%rdx
+	ja	3f
+	cmpl	$16,%edx
+	jae	2f
+	cmpl	$8,%edx
+	jae	1f
+	cmpl	$4,%edx
+	jae	4f
+	testl	%edx,%edx
+	jz	5f
+	movb	%al,(%rdi)
+	movb	%al,-1(%rdi,%rdx)
+	shrl	%edx
+	movb	%al,(%rdi,%rdx)
+5:	movq	%r8,%rax
 	ret
 
-/*
- * Short transfer, any faffing here will generate mispredicted branches.
- * So we keep it simple.
- */
-10:	rep	stosb
-	mov	%r9,%rax
+4:	movl	%eax,(%rdi)
+	movl	%eax,-4(%rdi,%rdx)
+	movq	%r8,%rax
 	ret
 
-/*
- * Buffer or length misaligned.
- * Write pattern to first and last word of buffer, then fill middle.
- * (This writes to some bytes more than once - possibly three times!.)
- */
-20:
-	mov	%rax,(%rdi)
-	movzbq	%dil,%rdx		/* low address for alignment */
-	mov	%rax,-8(%rcx,%rdi)
-	and	$7,%dl			/* offset in word */
-	sub	%rdx,%rcx		/* adjust length ... */
-	add	%rdx,%rdi		/* ... and target */
-	jmp	2b
+	.p2align 4
+1:	movq	%rax,(%rdi)
+	movq	%rax,-8(%rdi,%rdx)
+	movq	%r8,%rax
+	ret
+
+	.p2align 4
+2:	movq	%rax,(%rdi)
+	movq	%rax,8(%rdi)
+	movq	%rax,-16(%rdi,%rdx)
+	movq	%rax,-8(%rdi,%rdx)
+	movq	%r8,%rax
+	ret
+
+	.p2align 4
+3:	cmpq	$COPY_REP_MIN,%rdx
+	jae	7f
+	leaq	-32(%rdi,%rdx),%r9	/* the last 32 bytes */
+	.p2align 4
+6:	movq	%rax,(%rdi)
+	movq	%rax,8(%rdi)
+	movq	%rax,16(%rdi)
+	movq	%rax,24(%rdi)
+	addq	$32,%rdi
+	cmpq	%r9,%rdi
+	jb	6b
+	movq	%rax,(%r9)
+	movq	%rax,8(%r9)
+	movq	%rax,16(%r9)
+	movq	%rax,24(%r9)
+	movq	%r8,%rax
+	ret
+
+	/* The first and the last word, and the aligned ones between. */
+7:	movq	%rax,(%rdi)
+	movq	%rax,-8(%rdi,%rdx)
+	leaq	(%rdi,%rdx),%rcx
+	addq	$7,%rdi
+	andq	$-8,%rdi
+	subq	%rdi,%rcx
+	shrq	$3,%rcx
+	rep
+	stosq
+	movq	%r8,%rax
+	ret
 END(memset)
-
-#ifndef _KERNEL
-END(bzero)
-#endif

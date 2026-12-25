@@ -43,6 +43,8 @@
 #include <machine/asm.h>
 #include <machine/frameasm.h>
 
+#include "../../../../common/lib/libc/arch/x86_64/string/copy.h"
+
 #define GET_CURPCB(reg)	\
 	movq	CPUVAR(CURLWP),reg; \
 	movq	L_PCB(reg),reg
@@ -114,13 +116,7 @@ END(do_pmap_load)
  * I wonder if it's worthwhile to make these use SSE2 registers?
  * (dsl) Not from info I've read from the AMD guides.
  *
- * Also note that the setup time for 'rep movs' is horrid - especially on P4
- * netburst - but on my AMD X2 it manages one copy (read+write) per clock
- * which can be achieved with a code loop, but is probably impossible to beat.
- * However the use of 'rep movsb' for the final bytes should be killed.
- *
- * Newer Intel cpus have a much lower setup time, and may (someday)
- * be able to do cache-line size copies....
+ * common/lib/libc/arch/x86_64/string/copy.h has the copying itself.
  */
 
 /*
@@ -129,74 +125,27 @@ END(do_pmap_load)
  */
 ENTRY(kcopy)
 	xchgq	%rdi,%rsi
-	movq	%rdx,%rcx
 .Lkcopy_start:
-	movq	%rdi,%rax
-	subq	%rsi,%rax
-	cmpq	%rcx,%rax		/* overlapping? */
-	jb	1f
-	/* nope, copy forward */
-	shrq	$3,%rcx			/* copy by 64-bit words */
-	rep
-	movsq
-
-	movq	%rdx,%rcx
-	andl	$7,%ecx			/* any bytes left? */
-	rep
-	movsb
-
-	xorq	%rax,%rax
-	ret
-
-/*
- * Using 'rep movs' to copy backwards is not as fast as for forwards copies
- * and ought not be done when the copy doesn't actually overlap.
- * However kcopy() isn't used any that looks even vaguely used often.
- * I'm also not sure it is ever asked to do overlapping copies!
- */
-
-1:	addq	%rcx,%rdi		/* copy backward */
-	addq	%rcx,%rsi
-	std
-	andq	$7,%rcx			/* any fractional bytes? */
-	decq	%rdi
-	decq	%rsi
-	rep
-	movsb
-	movq	%rdx,%rcx		/* copy remainder by 64-bit words */
-	shrq	$3,%rcx
-	subq	$7,%rsi
-	subq	$7,%rdi
-	rep
-	movsq
-	cld
+	COPY	1, jmp .Lkcopy_end
 .Lkcopy_end:
-	xorq	%rax,%rax
+	xorl	%eax,%eax
 	ret
 END(kcopy)
 
 ENTRY(copyout)
 	DEFERRED_SWITCH_CHECK
 
-	xchgq	%rdi,%rsi		/* kernel address to %rsi, user to %rdi */
-	movq	%rdx,%rax		/* save transfer length (bytes) */
-
-	addq	%rdi,%rdx		/* end address to %rdx */
-	jc	_C_LABEL(copy_efault)	/* jump if wraps */
+	xchgq	%rdi,%rsi		/* source to %rsi, target to %rdi */
+	movq	%rdi,%rax
+	addq	%rdx,%rax		/* end of the user's area */
+	jc	_C_LABEL(copy_efault)	/* jump if it wraps */
 	movq	$VM_MAXUSER_ADDRESS,%r8
-	cmpq	%r8,%rdx
+	cmpq	%r8,%rax
 	ja	_C_LABEL(copy_efault)	/* jump if end in kernel space */
 
 	SMAP_DISABLE
 .Lcopyout_start:
-	movq	%rax,%rcx		/* length */
-	shrq	$3,%rcx			/* count of 8-byte words */
-	rep
-	movsq				/* copy from %rsi to %rdi */
-	movb	%al,%cl
-	andb	$7,%cl			/* remaining number of bytes */
-	rep
-	movsb				/* copy remaining bytes */
+	COPY	0, jmp .Lcopyout_end
 .Lcopyout_end:
 	SMAP_ENABLE
 
@@ -208,26 +157,17 @@ END(copyout)
 ENTRY(copyin)
 	DEFERRED_SWITCH_CHECK
 
-	xchgq	%rdi,%rsi
-	movq	%rdx,%rax
-
-	addq	%rsi,%rdx		/* check source address not wrapped */
-	jc	_C_LABEL(copy_efault)
+	xchgq	%rdi,%rsi		/* source to %rsi, target to %rdi */
+	movq	%rsi,%rax
+	addq	%rdx,%rax		/* end of the user's area */
+	jc	_C_LABEL(copy_efault)	/* jump if it wraps */
 	movq	$VM_MAXUSER_ADDRESS,%r8
-	cmpq	%r8,%rdx
-	ja	_C_LABEL(copy_efault)	/* j if end in kernel space */
+	cmpq	%r8,%rax
+	ja	_C_LABEL(copy_efault)	/* jump if end in kernel space */
 
 	SMAP_DISABLE
 .Lcopyin_start:
-3:	/* bcopy(%rsi, %rdi, %rax); */
-	movq	%rax,%rcx
-	shrq	$3,%rcx
-	rep
-	movsq
-	movb	%al,%cl
-	andb	$7,%cl
-	rep
-	movsb
+	COPY	0, jmp .Lcopyin_end
 .Lcopyin_end:
 	SMAP_ENABLE
 
@@ -242,7 +182,6 @@ ENTRY(copy_efault)
 END(copy_efault)
 
 ENTRY(kcopy_fault)
-	cld
 	ret
 END(kcopy_fault)
 

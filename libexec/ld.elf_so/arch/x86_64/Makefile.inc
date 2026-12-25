@@ -9,7 +9,7 @@ SRCS+=		rtld_start.S mdreloc.c
 .PATH:		${NETBSDSRCDIR}/common/lib/libc/string
 .PATH:		${NETBSDSRCDIR}/lib/libc/arch/x86_64/string
 SRCS+=		strchr.S strcmp.S strcpy.S strlen.S strncmp.S strrchr.S
-SRCS+=		memcmp.c memcpy.S memmove.S memset.S strlcpy.c
+SRCS+=		memcmp.c memmove.S memset.S strlcpy.c
 CPPFLAGS+=	-I${NETBSDSRCDIR}/lib/libc/include
 
 # XXX Should not be in CPPFLAGS!
