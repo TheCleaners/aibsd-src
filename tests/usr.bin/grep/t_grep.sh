@@ -402,7 +402,7 @@ oflag_zerolen_body()
 atf_test_case xflag
 xflag_head()
 {
-	atf_set "descr" "Check that we actually get a match with -x flag (PR 180990)"
+	atf_set "descr" "Check that we actually get a match with -x flag (FreeBSD PR 180990)"
 }
 xflag_body()
 {
@@ -458,7 +458,7 @@ color_body()
 atf_test_case f_file_empty
 f_file_empty_head()
 {
-	atf_set "descr" "Check for handling of a null byte in empty file, specified by -f (PR 202022)"
+	atf_set "descr" "Check for handling of a null byte in empty file, specified by -f (FreeBSD PR 202022)"
 }
 f_file_empty_body()
 {
@@ -471,7 +471,7 @@ f_file_empty_body()
 atf_test_case escmap
 escmap_head()
 {
-	atf_set "descr" "Check proper handling of escaped vs. unescaped dot expressions (PR 175314)"
+	atf_set "descr" "Check proper handling of escaped vs. unescaped dot expressions (FreeBSD PR 175314)"
 }
 escmap_body()
 {
@@ -483,7 +483,7 @@ escmap_body()
 atf_test_case egrep_empty_invalid
 egrep_empty_invalid_head()
 {
-	atf_set "descr" "Check for handling of an invalid empty pattern (PR 194823)"
+	atf_set "descr" "Check for handling of an invalid empty pattern (FreeBSD PR 194823)"
 }
 egrep_empty_invalid_body()
 {
@@ -507,7 +507,7 @@ zerolen_body()
 atf_test_case wflag_emptypat
 wflag_emptypat_head()
 {
-	atf_set "descr" "Check for proper handling of -w with an empty pattern (PR 105221)"
+	atf_set "descr" "Check for proper handling of -w with an empty pattern (FreeBSD PR 105221)"
 }
 wflag_emptypat_body()
 {
@@ -570,15 +570,14 @@ xflag_emptypat_plus_body()
 atf_test_case emptyfile
 emptyfile_descr()
 {
-	atf_set "descr" "Check for proper handling of empty pattern files (PR 253209)"
+	atf_set "descr" "Check for proper handling of empty pattern files (FreeBSD PR 253209)"
 }
 emptyfile_body()
 {
 	:> epatfile
 	echo "blubb" > subj
 
-	# From PR 253209, bsdgrep was short-circuiting completely on an empty
-	# file, but we should have still been processing lines.
+	# Without any pattern, no line matches, but -v selects them all.
 	atf_check -s exit:1 -o empty fgrep -f epatfile subj
 	atf_check -o file:subj fgrep -vf epatfile subj
 }
@@ -586,7 +585,7 @@ emptyfile_body()
 atf_test_case excessive_matches
 excessive_matches_head()
 {
-	atf_set "descr" "Check for proper handling of lines with excessive matches (PR 218811)"
+	atf_set "descr" "Check for proper handling of lines with excessive matches (FreeBSD PR 218811)"
 }
 excessive_matches_body()
 {
@@ -661,7 +660,7 @@ grep_sanity_body()
 atf_test_case wv_combo_break
 wv_combo_break_head()
 {
-	atf_set "descr" "Check for incorrectly matching lines with both -w and -v flags (PR 218467)"
+	atf_set "descr" "Check for incorrectly matching lines with both -w and -v flags (FreeBSD PR 218467)"
 }
 wv_combo_break_body()
 {
@@ -706,7 +705,7 @@ ocolor_metadata_body()
 atf_test_case grep_nomatch_flags
 grep_nomatch_flags_head()
 {
-	atf_set "descr" "Check for no match (-c, -l, -L, -q) flags not producing line matches or context (PR 219077)"
+	atf_set "descr" "Check for no match (-c, -l, -L, -q) flags not producing line matches or context (FreeBSD PR 219077)"
 }
 
 grep_nomatch_flags_body()
@@ -909,7 +908,7 @@ mflag_body()
 atf_test_case mflag_trail_ctx
 mflag_trail_ctx_head()
 {
-	atf_set "descr" "Check proper handling of -m with trailing context (PR 253350)"
+	atf_set "descr" "Check proper handling of -m with trailing context (FreeBSD PR 253350)"
 }
 mflag_trail_ctx_body()
 {
@@ -1374,6 +1373,49 @@ directory_body()
 	atf_check -s exit:1 grep -r bar d
 }
 
+atf_test_case zgrep_options
+zgrep_options_head()
+{
+	atf_set "descr" "Checks that zgrep(1) takes options as grep(1) does"
+	atf_set "require.progs" "gzip zgrep zegrep zfgrep"
+}
+zgrep_options_body()
+{
+	printf '%s\n' 'foo bar' foo 'b.r' bar > plain
+	cp plain a
+	cp plain b
+	gzip a
+	gzip b
+	atf_check -s exit:1 zgrep nothing a.gz
+	atf_check -s exit:2 -e match:nonexistent zgrep foo nonexistent
+	atf_check -s exit:2 -e match:usage zgrep
+
+	atf_check -o inline:'foo bar\n' zgrep 'foo bar' a.gz
+	atf_check -o inline:'foo bar\n' zgrep -e 'foo bar' a.gz
+	atf_check -o inline:'foo bar\nfoo\nb.r\n' \
+	    zgrep -e 'foo' -e 'b[.]r' a.gz
+	atf_check -o inline:'foo\n' zgrep --regexp foo -x a.gz
+	echo foo > 'a pattern'
+	atf_check -o inline:'foo bar\nfoo\n' zgrep -f 'a pattern' a.gz
+	atf_check -o inline:'foo\nb.r\n' zgrep -A 1 -x foo a.gz
+
+	atf_check -o inline:'foo\nb.r\n' zegrep -x 'foo|b[.]r' a.gz
+	atf_check -o inline:'b.r\n' zfgrep b.r a.gz
+
+	# Files that are not compressed, and the standard input.
+	atf_check -o inline:'a.gz:foo\nplain:foo\n(standard input):foo\n' \
+	    -x 'zgrep -x foo a.gz plain - < b.gz'
+	atf_check -o inline:'foo\n' -x 'zgrep -x foo < b.gz'
+	atf_check -o inline:'a.gz\nb.gz\n' zgrep -l foo a.gz b.gz
+	atf_check -o inline:'2:8:foo\n' grep --decompress -nbx foo a.gz
+
+	# More than the pipe holds, when the first line is enough.
+	jot 200000 | gzip > c.gz
+	atf_check -o inline:'1\n' zgrep -m 1 1 c.gz
+	atf_check zgrep -q 1 c.gz
+	atf_check -o inline:'200000\n' zgrep -c '' c.gz
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case basic
@@ -1443,4 +1485,5 @@ atf_init_test_cases()
 	atf_add_test_case select_files
 	atf_add_test_case recurse_special
 	atf_add_test_case directory
+	atf_add_test_case zgrep_options
 }
